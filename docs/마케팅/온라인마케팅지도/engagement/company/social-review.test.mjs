@@ -16,17 +16,17 @@ async function fixture(t){
   for(const id of ['a','b'])store.put('teams',id,{id,active:true});
   for(const id of ['ig','fb'])store.put('channels',id,{id,displayName:'검토 계정 '+id,platform:id==='ig'?'instagram':'facebook',active:true,teamId:'a',ownerIds:[users.writer.id],connectionVersion:1,url:'https://example.test/'+id});
   let time='2026-10-13T00:00:00.000Z',review,reads=0,sends=0,sourceValid=true,mediaHook=null;
-  let bytes=Buffer.from('verified local fixture media'),mimeType='image/png';
+  let bytes=Buffer.from('verified local fixture media'),mimeType='image/png';const files=new Map();
   const media={assetId:'private-asset',id:'private-asset',url:'/api/social/media/private-asset',sha256:digest(bytes),mimeType,type:'image',width:100,height:100};
   const validateSource=()=>{if(!sourceValid)throw Object.assign(Error('PRIVATE_SOURCE_DETAIL'),{status:403});};
   const publishing=createSocialPublishingService({store,clock:()=>time,provider:{capability:()=>({mode:'automatic',canPublish:true,formats:['image','post'],maxMediaCount:20,maxTextLength:30000}),publish:async()=>{sends++;return {status:'published',url:'https://www.instagram.com/p/ABC123/',publishedAt:time};}},validateSource,onApproved:args=>review.recordApproval(args),validateReview:args=>review.validateReview(args)});
-  review=createSocialReview({store,publishing,clock:()=>time,origin,validateSource,resolveMedia:async(ref,args)=>{reads++;if(mediaHook)await mediaHook(ref,args);return {bytes,fileName:'fixture.png',mimeType};}});
+  review=createSocialReview({store,publishing,clock:()=>time,origin,validateSource,resolveMedia:async(ref,args)=>{reads++;if(mediaHook)await mediaHook(ref,args);return {bytes:files.get(ref.assetId)||bytes,fileName:'fixture.png',mimeType};}});
   t.after(async()=>{await review.stop();await publishing.close();store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));await rm(directory,{recursive:true,force:true});});
   const create=(extra={})=>publishing.savePost(users.writer,{title:'검토 제목',body:'공통 문구',source:{privateReference:'never-public'},variants:[{channelId:'ig',text:'검토 원고',format:'image',media:[media],options:{altText:'사진 설명',hashtags:'#검토'}}],...extra}).post;
   const link=async(post,extra={})=>{const result=await review.create(users.writer,{postId:post.id,revision:post.revision,...extra});return {...result,token:new URL(result.url).hash.split('=')[1]};};
   const approve=post=>publishing.action(users.manager,post.id,{revision:post.revision,action:'approve'}).post;
   const respond=(token,extra={})=>review.respond(token,{revision:1,requestId:'request-0001',decision:'approve',name:'고객',...extra},context);
-  return {store,users,publishing,review,create,link,approve,respond,media,setTime:value=>time=value,now:()=>time,setBytes:value=>bytes=value,setMime:value=>mimeType=value,mediaHook:fn=>mediaHook=fn,sourceValid:value=>sourceValid=value,reads:()=>reads,sends:()=>sends};
+  return {store,users,publishing,review,create,link,approve,respond,media,setTime:value=>time=value,now:()=>time,setBytes:value=>bytes=value,setFile:(id,value)=>files.set(id,value),setMime:value=>mimeType=value,mediaHook:fn=>mediaHook=fn,sourceValid:value=>sourceValid=value,reads:()=>reads,sends:()=>sends};
 }
 
 test('review links store only token hashes and expose only the fixed post version',async t=>{
@@ -286,4 +286,24 @@ test('the comparison stays small for huge edits, keeps the last ten answers, and
   const answered=await f.respond(link.token,{requestId:'request-retry',decision:'comment',comment:'확인'}),again=await f.respond(link.token,{requestId:'request-retry',decision:'comment',comment:'확인'});
   const previous=answered.review.previous;assert.deepEqual(again.review.previous,previous);
   assert.ok(Buffer.byteLength(JSON.stringify(previous.changes))<=32768);assert.equal(previous.truncated,true);assert.equal(previous.requestTotal,12);assert.deepEqual(previous.requests.map(r=>r.comment),Array.from({length:10},(_,i)=>'의견 '+(i+2)));
+});
+
+test('릴스 표지 그림은 검토 화면에 따로 보이고, 파일이 바뀌면 링크가 닫힌다(2026-12-25)',async t=>{
+  const f=await fixture(t),picture=Buffer.from('our cover picture'),cover={...f.media,assetId:'private-cover',id:'private-cover',url:'/api/social/media/private-cover',sha256:digest(picture),width:1080,height:1920},variant={channelId:'ig',text:'검토 원고',format:'image',media:[f.media]};f.setFile('private-cover',picture);
+  const plain=await f.link(f.create({variants:[variant]})),before=await f.review.open(plain.token,context);
+  assert.deepEqual(Object.keys(before.review.snapshot.variants[0]),['key','account','title','text','format','options','copyVariants','media'],'표지가 없으면 모양이 그대로라 옛 링크의 판 열쇠도 그대로다');
+  const link=await f.link(f.create({variants:[{...variant,cover}]})),opened=await f.review.open(link.token,context),shown=opened.review.snapshot.variants[0];
+  assert.deepEqual(shown.cover,{key:'v0c',type:'image',mimeType:'image/png',width:1080,height:1920});assert.deepEqual(shown.media.map(m=>m.key),['v0m0']);
+  for(const hidden of ['private-cover','sha256'])assert.ok(!JSON.stringify(opened).includes(hidden),hidden);
+  assert.deepEqual((await f.review.media(link.token,{mediaKey:'v0c'},context)).bytes,picture);await assert.rejects(f.review.media(plain.token,{mediaKey:'v0c'},context));
+  f.setFile('private-cover',Buffer.from('swapped cover'));await assert.rejects(f.review.media(link.token,{mediaKey:'v0c'},context));await assert.rejects(f.review.open(link.token,context),'본문은 그대로이고 표지만 바뀌어도 닫힌다');
+});
+
+test('표지 그림이 바뀌면 작업실과 검토 화면의 바뀐 곳에 표지로 적힌다',async t=>{
+  const f=await fixture(t),variant=(cover)=>({channelId:'ig',text:'검토 원고',format:'image',media:[f.media],...(cover?{cover}:{})}),cover=id=>({...f.media,assetId:id,id,url:'/api/social/media/'+id,width:1080,height:1920});
+  const first=f.approve(f.create({variants:[variant()]})),link=await f.link(first);await f.respond(link.token,{decision:'reject',comment:'표지를 넣어 주세요.'});
+  const save=(post,next)=>f.publishing.savePost(f.users.writer,{revision:post.revision,variants:[next]},post.id).post,second=save(first,variant(cover('cover-one')));
+  assert.deepEqual(f.review.workspace(f.users.writer,{postId:second.id}).comparison.changes.map(c=>c.label),['검토 계정 ig · 표지 그림']);
+  const next=await f.link(second),{changes}=(await f.review.open(next.token,context)).review.previous;
+  assert.deepEqual(changes.map(({kind,field,items})=>({kind,field,items})),[{kind:'media',field:'cover',items:[{change:'added',index:1,key:'v0c',type:'image',width:1080,height:1920,duration:null}]}]);
 });

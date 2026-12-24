@@ -1512,7 +1512,7 @@ async function 실행(옵션 = {}) {
         detail: `앱 소개서 자동 점검이 멈췄어요(${까닭}). node tools/앱소개서점검.mjs로 지금 상태를 볼 수 있어요.` });
     }
   }
-  // 12-22 페이스북 표지(tools/lib/게시표지점검.js, 유호님 「아침 점검에 넣기」): 예약 도구가 표지를 못 넣고 건 편을 싣는다.
+  // 12-22 페이스북 표지(tools/lib/게시표지점검.js, 유호님 「아침 점검에 넣기」): 예약 도구가 표지를 못 넣고 건 편을 싣는다. 12-25부터 인스타 릴스도 본다.
   //   빠질 때마다 한 번만, 여러 편이면 한 줄로 묶어 싣고 못 보냈거나 여덟 줄 밖으로 잘린 편은 다음 날 다시 싣는다. 묻히지 않게
   //   최우선이벤트에 싣는다(드물게만 생긴다). 기록은 예약을 건 사본과 운영 사본에 남으므로 두 곳을 본다. 시험에서는 함수를 넘겼을 때만 본다.
   if (옵션.skipPostCoverCheck !== true && (옵션.postCoverCheck || !process.env.NODE_TEST_CONTEXT)) {
@@ -1524,7 +1524,7 @@ async function 실행(옵션 = {}) {
     } catch (e) {
       const 까닭 = String(e?.code || e?.name || 'UNKNOWN').slice(0, 60);
       최우선이벤트.push({ id: 'post-cover-check-failed', kind: 'post_cover', needs_attention: true, notify: true,
-        title: '페이스북 표지 점검 확인 못 함',
+        title: '게시 표지 점검 확인 못 함',
         detail: `게시 기록을 읽지 못해 표지가 빠진 편이 있는지 알 수 없어요(${까닭}).` });
     }
   }

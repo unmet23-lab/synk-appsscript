@@ -1231,3 +1231,11 @@ test('restoring a recovery copy keeps the original post participation and table,
   body=JSON.parse(f.run('JSON.stringify(snswPostInput())'));
   for(const k of ['koreanNamePost','nameRequestPost','dateRequestPost','birthdayKoreanNameTable'])assert.equal(k in body,false);
 });
+
+test('표지 그림은 앱에서 마무리할 때 따로 이름 붙여 내려받고, 원고를 다시 저장해도 지켜진다(2026-12-25)',()=>{
+  const f=fixture();f.context.post={...post,canPublish:true};f.run('socialWorkspaceState.data.posts=[post]');
+  f.context.job={id:'j',postId:'p',status:'manual',handoff:{title:'제목',text:'문구',contentVersion:1,profileUrl:'https://www.instagram.com/approved/',media:[{id:'film',url:'/api/social/media/film',type:'video'},{id:'cover',url:'/api/social/media/cover',type:'image',role:'cover'}]}};
+  const html=f.run('snswHandoff(job)');assert.match(html,/확정 영상/);assert.match(html,/확정 표지 그림/);assert.doesNotMatch(html,/확정 이미지/);assert.match(html,/data-sw-action="handoff-download" data-value="j:1"/);
+  f.run('socialWorkspaceState.draft={...snswBlank(),variants:[{channelId:"ch",format:"reel",text:"문구",options:{},media:[{id:"film",type:"video"}],cover:{id:"cover",assetId:"cover",type:"image"}}]}');
+  assert.equal(f.run('snswPostInput().variants[0].cover.assetId'),'cover');assert.equal(f.run('snswEditorDraft({title:"t",body:"b",variants:snswPostInput().variants}).variants[0].cover.assetId'),'cover');
+});

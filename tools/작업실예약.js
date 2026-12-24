@@ -40,7 +40,9 @@
  * 12-04부터 LAB도 새 원본(편 폴더 날짜 20261204 이후)만 같은 관문에 든다 — 원본 판 영상 기준이고, 그 앞 원본과 나라 판본 판의 기록은 보지 않는다.
  * 서버가 아직 못 보내는 칸이 있으면 그 판은 등록하지 않는다: 유튜브 언어 칸(서버 옵션 language — 다음 회사 릴리스), 인스타 AI 정보 표시(madeWithAi),
  * 인스타 첫 댓글(서버가 못 단다 — 캡션에 넣는다). 각각 --언어없이 · --AI표시없이 · --첫댓글빼고로 알고 넘길 수 있다.
- * 유튜브 고정 댓글과 표지 그림은 서버가 못 한다 — 게시결과.json 「후속」에 남긴다. 고정 댓글은 그날 20:52 스레드 예약 작업이 ego로 달고(11-03), 표지는 첫 화면. 인스타 표지는 판의 「표지시각」(초)이 있으면 그 장면.
+ * 유튜브 고정 댓글과 표지 그림은 서버가 못 한다 — 게시결과.json 「후속」에 남긴다. 고정 댓글은 그날 20:52 스레드 예약 작업이 ego로 달고(11-03), 표지는 첫 화면.
+ * 인스타 릴스는 판의 「표지」 그림을 JPEG로 바꿔 함께 보낸다(12-25). 그림을 못 보내면 표지 없이 예약하고 게시결과 줄에 coverSkipped · 표지빠짐을
+ * 남겨 아침 점검(tools/lib/게시표지점검.js)이 알린다. 그때는 「표지시각」(초)의 장면이, 그것도 없으면 첫 장면이 표지가 된다.
  *
  * 기록(11-20부터 편 하나에 등록 여럿): 게시/작업실.json은 늘 「지금 등록」 하나다 — 상태 · 취소 · 대기열 · 다른 자리 확인은 이 파일만 읽는다.
  * 앞선 등록이 끝났으면(완료 기록이고 서버의 그 원고 작업이 모두 게시됨 · 취소됨) 편 경로를 준 새 등록이 그 기록을 게시/작업실_끝_<시각>.json으로
@@ -68,6 +70,8 @@ const ORIGIN = 'https://workspace.synk.im';
 const CREDENTIAL = 'SYNK/SNS/workspace-automation';
 const FORMAT = { instagram: 'reel', youtube: 'shorts' };
 const MAX_BYTES = 100 * 1024 * 1024;
+const COVER_TYPE = 'image/jpeg'; // 인스타 릴스 표지는 JPEG 8MB까지(서버 social-direct-meta.mjs와 같은 한도)
+const COVER_BYTES = 8 * 1000 * 1000;
 const MIN_SCHEDULE_LEAD_MS = 10 * 60000;
 const TIMEZONE = 'Asia/Seoul';
 const LANG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
@@ -141,6 +145,31 @@ function saveCredentialInteractive() {
   if (r.status !== 0) throw new Error('자격을 저장하지 못했습니다.');
 }
 
+// ── 표지 그림(12-25) ──
+// 우리 표지는 PNG가 많고 이름만 JPG인 영상도 있다(12-14 현장 노트). 확장자를 믿지 않고 첫 장면을 JPEG로 굽는다.
+// 계획을 짤 때(최종 확인을 견준 그때)의 표지에서 바뀌었으면, 표지만 빼고 거는 대신 영상 올리기처럼 멈춘다.
+const bytesSha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+function coverJpeg({ path: file, sha256 }) {
+  const bytes = fs.readFileSync(file);
+  if (bytesSha(bytes) !== sha256) throw new Error('검사 뒤 표지가 바뀌었다 — 다시 검사');
+  // 대조한 바로 그 바이트를 변환한다. 영상은 표준입력으로 못 읽는 것이 있어 임시 파일로 준다.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cover-'));
+  let r;
+  try {
+    fs.writeFileSync(path.join(dir, 'cover'), bytes);
+    r = spawnSync(process.env.SYNK_FFMPEG_EXE || 'ffmpeg', ['-v', 'error', '-i', path.join(dir, 'cover'), '-frames:v', '1', '-vf', 'scale=min(1080\\,iw):-2',
+      '-pix_fmt', 'yuvj420p', '-q:v', '2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], { windowsHide: true, timeout: 60000, maxBuffer: 32 * 1024 * 1024 });
+  } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 임시 폴더가 잠깐 잡혀 있어도 예약은 이어 간다 */ } }
+  if (r.error && r.error.code !== 'ENOBUFS') throw new Error(`표지 변환을 돌리지 못함(${r.error.code || r.error.message})`); // 시간 초과 같은 이 PC의 사정이라 다음 회차에 다시 한다
+  if (r.status !== 0 || !r.stdout?.length || r.stdout.length > COVER_BYTES) throw Object.assign(new Error('표지 그림을 JPEG로 바꾸지 못함'), { code: 'COVER_FILE' });
+  return r.stdout;
+}
+
+// 게시결과 줄의 표지 칸. 까닭이 없으면 앞 예약이 남긴 두 칸을 지운다(JSON으로 쓸 때 빠진다). 아침 점검이 읽는다 — 페이스북 판과 같은 칸이다(tools/브라우저예약.mjs).
+const coverFields = (까닭, 때) => ({ coverSkipped: 까닭 ? true : undefined, 표지빠짐: 까닭 ? { 때: 때 || new Date().toISOString(), 까닭 } : undefined });
+// 시각이 돼 보낼 때 메타가 표지를 거절해 서버가 표지만 빼고 올린 판. 때는 조회할 때마다 같아야 아침 점검이 한 번만 알린다(게시 시각을 모르면 예약 시각).
+const droppedCover = (job) => (job?.coverDropped === true ? coverFields('인스타그램이 표지 그림을 받지 않음', job.publishedAt || job.scheduledAt) : {});
+
 // ── 작업실 API ──
 class Workspace {
   // base는 시험용(서버가 아는 출처와 실제 접속 주소가 다를 때). 보통은 origin과 같다.
@@ -207,6 +236,14 @@ class Workspace {
     const data = await this.parse(r, '영상 올리기');
     if (data.asset?.sha256 !== source.sha256) throw Error('작업실이 받은 영상이 오디오 검사본과 다르다 — 다시 검사');
     return data;
+  }
+
+  async uploadCover(cover, label) {
+    const name = path.basename(cover.path).replace(/\.[^.]*$/, '') + '.jpg';
+    const r = await this.fetch(this.base + '/api/social/media', { method: 'POST', redirect: 'error',
+      headers: this.headers({ 'content-type': COVER_TYPE, 'x-file-name': encodeURIComponent(name), 'x-version-label': encodeURIComponent(label.slice(0, 90)) }),
+      body: coverJpeg(cover), signal: AbortSignal.timeout(120000) });
+    return this.parse(r, '표지 올리기');
   }
 }
 
@@ -499,9 +536,13 @@ function planBundle(bundle, workspace, opts = {}) {
         if (opts.withoutFirstComment) row.notes.push('첫 댓글은 빼고 올린다(--첫댓글빼고) — 게시 뒤 손으로 달 수 있다');
         else row.reasons.push('첫 댓글은 서버가 못 단다 — 질문·해시태그를 캡션으로 옮기거나 --첫댓글빼고');
       }
+      // 표지시각은 그림이 빠졌을 때 쓸 장면이라, 그림을 보내도 함께 적는다(그림이 있으면 서버는 그림만 보낸다).
       const coverAt = Number(plate.raw.표지시각);
       if (Number.isFinite(coverAt) && coverAt >= 0) options.thumbnailTimestamp = Math.round(coverAt * 1000);
-      else if (plate.cover) row.notes.push('인스타 표지는 「표지시각」(영상 안 초)이 없어 첫 장면 — 따로 만든 표지 그림은 서버가 못 올린다');
+      if (plate.cover) {
+        if (cap.coverMediaTypes?.includes(COVER_TYPE)) row.cover = { path: plate.cover, rel: 묶음.rel(bundle, plate.cover), sha256: bytesSha(fs.readFileSync(plate.cover)) };
+        else row.coverMissed = '작업실 서버가 표지 그림을 함께 보내지 못함';
+      } else if (plate.coverMissing) row.coverMissed = '표지 파일이 없음';
     }
     row.variant = { channelId: channel.id, title: plate.platform === 'youtube' ? t.title : (prep.제목 || bundle.name).slice(0, 300), text: t.caption || '', format: FORMAT[plate.platform], options };
     row.video = { path: v.path, rel, size };
@@ -728,6 +769,16 @@ async function registerLocked(bundle, ws, rows, opts = {}) {
         shas[row.video.rel] = String(asset.sha256 || inspected?.sha256 || '').toLowerCase() || null;
       }
       row.variant.media = [{ assetId: state.자산[row.video.rel] }];
+      if (!row.cover) continue;
+      try {
+        const key = `표지 ${row.cover.rel}`; // 표지 칸이 영상 파일을 가리켜도 영상 자산과 섞이지 않게
+        state.자산[key] ??= (await ws.uploadCover(row.cover, `${bundle.name} · 표지`)).asset.id;
+        row.variant.cover = { assetId: state.자산[key] };
+      } catch (error) {
+        // 표지 파일이 문제면 표지만 빼고 건다. 연결이나 로그인이 문제면 영상 올리기처럼 멈추고 다음 회차에 다시 한다.
+        if (error.code !== 'COVER_FILE' && ![400, 409, 413, 415].includes(error.status)) throw error;
+        row.coverMissed = error.message;
+      }
     }
   } catch (error) {
     // 이 단계는 아직 원고 요청 전이다. 우리가 쓴 기록 그대로일 때만 거두어 재시도를 허용한다.
@@ -868,7 +919,8 @@ async function registerLocked(bundle, ws, rows, opts = {}) {
     const live = liveJobs.get(row.account);
     return { 계정: row.account, 상태: reviewFlow ? '승인 대기' : (live ? STATUS(live) : '예약됨'), ...(reviewFlow ? {} : { 승인: autoNote }),
     시각: row.time, 방법: '작업실', 작업: state.판.find((p) => p.계정 === row.account)?.작업 || null,
-    ...(shas[row.video.rel] ? { 지문: shas[row.video.rel] } : {}), ...(row.notes.length ? { 후속: row.notes } : {}) };
+    ...(shas[row.video.rel] ? { 지문: shas[row.video.rel] } : {}), ...(row.platform === 'instagram' ? { ...coverFields(row.coverMissed), ...droppedCover(live) } : {}),
+    ...(row.notes.length ? { 후속: row.notes } : {}) };
   }));
   if (!reviewFlow) return { post, jobs, url: null, expiresAt: null, rows: eligible, archived, autoPublish: true };
   return { post, jobs, url: review.url, expiresAt: review.link.expiresAt, rows: eligible, archived, autoPublish: false };
@@ -950,7 +1002,7 @@ async function status(bundle, ws, { save = true, jobs = null } = {}) {
     } else job = (detail.jobs || []).find((j) => j.id === p.작업) || (detail.jobs || []).find((j) => j.channelId === p.채널);
     rows.push({ 계정: p.계정, 상태: job ? STATUS(job) : '작업 없음', 시각: job?.scheduledAt ? new Date(job.scheduledAt).toISOString() : p.시각, 방법: '작업실', 작업: job?.id || p.작업,
       원고ID: state.postId, ...(job?.publishedAt ? { 게시관측시각: job.publishedAt } : {}),
-      ...(job?.publicationUrl ? { 주소: job.publicationUrl } : {}), ...(job?.message ? { 서버: String(job.message).slice(0, 200) } : {}) });
+      ...(job?.publicationUrl ? { 주소: job.publicationUrl } : {}), ...(job?.message ? { 서버: String(job.message).slice(0, 200) } : {}), ...droppedCover(job) });
     응답시각들.set(rows.at(-1), Date.parse(job?.updatedAt || job?.updated_at || ''));
   }
   // GA11 — 서버 조회는 잠금 밖에서 끝내고, 게시결과 병합만 편 잠금 안에서 한다(릴스 DM 흔적 기록 · 등록 · 취소와 같은 편 잠금)
@@ -1022,7 +1074,7 @@ function publishedPlan(bundle, cache, { 같은원고 = () => 1 } = {}) {
     // 스튜디오에서 비공개로 돌리고 「보류」 줄에 그 주소를 적었는데, 이 줄이 매 회차 「사람이 본다」로 예약큐를 종료 1로 끝냈다). 쓰지 않고 넘어간다.
     if (cur && WITHDRAWN.has(cur.상태) && (cur.주소 || cur.게시물ID) && sameAs(cur, id)) continue;
     if (cur && WITHDRAWN.has(cur.상태)) { out.막힘.push(`${plate.계정}: 그 계정 줄이 「${cur.상태}」(거둔 판)인데 서버는 게시됨이다 — 사람이 본다`); continue; }
-    out.rows.push({ 계정: plate.계정, 상태: '게시됨', 작업: job.id, 주소: job.publicationUrl, ...(job.publishedAt ? { 게시관측시각: job.publishedAt } : {}) });
+    out.rows.push({ 계정: plate.계정, 상태: '게시됨', 작업: job.id, 주소: job.publicationUrl, ...(job.publishedAt ? { 게시관측시각: job.publishedAt } : {}), ...droppedCover(job) });
     if (all.some((r) => r !== row && r.계정 === plate.계정 && !r.작업 && sameAs(r, id))) out.중복.push(`${plate.계정}: 같은 게시물이 작업ID 없는 줄에도 있다 — 중복 정리 필요`);
   }
   return out;
@@ -1221,6 +1273,8 @@ function printPlan(bundle, rows) {
     for (const why of r.reasons) console.log(`      - ${why}`);
     for (const note of r.notes) console.log(`      · ${note}`);
     if (r.eligible) console.log(`      옵션 ${JSON.stringify(r.variant.options)}`);
+    if (r.cover) console.log(`      표지 ${r.cover.rel}`);
+    else if (r.coverMissed) console.log(`      ! 표지 그림이 빠진다: ${r.coverMissed}`);
   }
 }
 
@@ -1265,6 +1319,7 @@ async function handleOne(dir, ws, o) {
   const done = await register(bundle, ws, rows, o);
   // 알림 표식 정리 실패는 이미 성공한 등록을 실패로 바꾸지 않는다.
   try { await clearFailureNotice(bundle.dir); } catch (error) { console.error(`  ! 등록 실패 알림 표식을 정리하지 못했다: ${error.message}`); }
+  for (const row of done.rows) if (row.coverMissed) console.error(`  ! ${row.account} 표지 그림 없이 예약했다: ${row.coverMissed}`);
   const moved = done.archived ? ` · 끝난 앞 등록은 게시/${done.archived}로 옮김` : '';
   const names = ['작업실.json', '게시결과.json', '작업실_자동등록중지.json', ...(done.archived ? [done.archived] : [])];
   if (done.autoPublish) {
