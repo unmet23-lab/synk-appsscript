@@ -68,6 +68,13 @@ test('놀이하는 사이에 연결이 끊겨도 돌아오면 이어지고, 놀�
   await assert.rejects(stay(async () => { throw new Error('webgl2'); }, () => false), /webgl2/);
 });
 
+test('그림 판을 잃었다 되찾으면 쪽을 새로 열지 않고 다시 그리고, 끝내 못 찾을 때만 새로 연다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); const { lasting } = await load('parts'), canvas = new EventTarget(), lose = () => canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true })), find = () => canvas.dispatchEvent(new Event('webglcontextrestored')); let back = 0, opened = 0;
+  const kept = [globalThis.document, globalThis.location]; globalThis.document = { hidden: false }; globalThis.location = { reload() { opened += 1; } }; t.after(() => { [globalThis.document, globalThis.location] = kept; });
+  lasting(canvas, () => { back += 1; }); assert.equal(lose(), false, '돌려받겠다고 알려야 한다'); find(); t.mock.timers.tick(20000); assert.deepEqual([back, opened], [1, 0]);
+  lose(); document.hidden = true; t.mock.timers.tick(9000); assert.equal(opened, 0, '보고 있지 않을 때는 기다린다'); document.hidden = false; t.mock.timers.tick(9000); assert.equal(opened, 1);
+});
+
 test('화면에 나오는 말에는 기록에서 쓰는 부호와 내부 말이 없다', async () => {
   const { KOREAN, ...words } = await load('words'), all = [];
   (function walk(value) { if (typeof value === 'string') all.push(value); else if (value && typeof value === 'object') Object.values(value).forEach(walk); })(words);

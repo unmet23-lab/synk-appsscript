@@ -2,7 +2,7 @@
 import { FocusView } from './focus-gl.js';
 import { LensView, RINGS } from './lens-gl.js';
 import { ALL, CUP, CUT as W, MISS, SPOT, TAG, WIDTH, MARK, PEOPLE, SEVEN, KOREAN } from './words.js';
-import { clamp, mix, calm, isWide, density, rise, button, keep, stay, parts, pause } from './parts.js';
+import { clamp, mix, calm, isWide, density, rise, button, keep, stay, lasting, parts, pause } from './parts.js';
 
 const Flow = globalThis.SynkFlow;
 const APERTURE = [.0074, .0105, .01475, .0211, .0295];          // f/8, 5.6, 4, 2.8, 2: 초점에서 벗어난 만큼 얼마나 번지나
@@ -52,6 +52,10 @@ export async function mountCut(root, shell) {
   const loads = new Map(), photoOf = k => photos.find(p => p.k === k), photoAt = i => photoOf(ORDER[i]), need = k => { if (!loads.has(k)) loads.set(k, keep(() => k === 'lens' ? lens.ready() : view.add(photoOf(k))).catch(e => { loads.delete(k); throw e; })); return loads.get(k); };
   const app = { scene: 'door', i: 0, shots: [], lens, view, now: { ...START } };
   let run, sweep, crop, frozen = null, live = null, hurry = null, born = 0, touched = false, ticket = 0, act = null, mine = null, clock = 0;
+  /* 그림 판을 되찾으면 보이던 사진부터 다시 올린다 */
+  const facing = () => app.scene === 'result' ? app.shots[app.pick]?.face : live ? SHARED : photoAt(app.i)?.k;
+  lasting(el.view, async () => { const all = view.revive(), era = view.era, first = facing(); for (const p of all.sort((a, b) => (b.k === first) - (a.k === first))) { await stay(() => view.add(p), () => era !== view.era); app.drawn = 0; beat.length = 0; doubt = false; } });
+  lasting(el.barrel, () => { if (!lens.gl) return; lens.gl = null; stay(() => lens.ready(), () => false).then(() => { lens.due = 2; lens.draw(); }); });
   let play = {}, seat = {}, box = {}, was = -1;                   // 놀이할 때의 사진 칸, 문 앞의 사진 칸, 지금 칸
 
   app.sweep = () => sweep; app.box = () => box;
@@ -173,7 +177,7 @@ export async function mountCut(root, shell) {
   const wait = ms => new Promise(done => { const id = setTimeout(done, hurry?.on ? Math.min(ms, 40) : ms); if (hurry) hurry.go = () => { hurry.on = true; clearTimeout(id); done(); }; });
 
   async function shoot(none = false) {
-    if (app.scene !== 'aim' || box.k < 1 || sweep.back) return; scene('shot'); const mark = ticket, left = () => mark !== ticket; hurry = { on: false, since: performance.now() };
+    if (app.scene !== 'aim' || box.k < 1 || sweep.back || !view.has(photoAt(app.i).k)) return; scene('shot'); const mark = ticket, left = () => mark !== ticket; hurry = { on: false, since: performance.now() };
     const photo = photoAt(app.i), u = sweep.u, r = none ? { hit: false, name: 'none' } : judge(photo, u, sweep.since, sweep.T), at = run.settings();
     frozen = landed(r, u); const shot = snap(480); app.shots.push({ canvas: shot, hit: r.hit, face: photo.k, u: frozen.u, at: frozen.at, blur: frozen.k, slack: frozen.slack, spot: r.at, eye: r.at === photo.near ? 0 : r.hit ? 1 : 2, off: Math.min(Math.abs(u), Math.abs(u - photo.far[2])) * frozen.at, was: u, lens: { ...app.now } });
     if (!none) { sound.shutter(); navigator.vibrate?.(12); blink(); } fill(el.film.children[app.i], shot);

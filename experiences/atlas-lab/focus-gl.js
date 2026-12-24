@@ -66,9 +66,13 @@ const load = src => new Promise((ok, no) => { const i = new Image(); i.crossOrig
 
 export class FocusView {
   constructor(canvas, { base = 'art/', scale = 1, detail = 1 } = {}) {
-    Object.assign(this, { canvas, base, scale, detail, photos: new Map(), samples: 72, blurH: 620 });
-    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-    if (!gl) throw new Error('webgl2');
+    Object.assign(this, { canvas, base, scale, detail, photos: new Map(), want: new Map(), samples: 72, blurH: 620, era: 0 });
+    this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    if (!this.gl) throw new Error('webgl2'); this.#setup();
+  }
+
+  #setup() {
+    const gl = this.gl; if (gl.isContextLost()) return;
     this.half = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     this.pack = this.#program(PACK); this.blur = this.#program(BLUR); this.mix = this.#program(MIX);
     this.vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -92,15 +96,21 @@ export class FocusView {
   #look(mip, wrap) { const gl = this.gl; for (const [k, x] of [[gl.TEXTURE_WRAP_S, wrap], [gl.TEXTURE_WRAP_T, wrap], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, x); if (mip) gl.generateMipmap(gl.TEXTURE_2D); }
   #gray(image, mip) { const gl = this.gl, t = gl.createTexture(); this.#bind(0, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, image); this.#look(mip, gl.MIRRORED_REPEAT); return t; }
 
+  /* 그림 판을 잃었다 되찾았을 때 처음부터 다시 준비한다. 다시 올려야 할 사진을 돌려준다 */
+  revive() { this.era += 1; this.photos.clear(); this.bw = 0; this.#setup(); if (this.room) this.buffer(...this.room); return [...this.want.values()]; }
+  /* 지금 그릴 수 있는 사진인지 */
+  has(k) { return this.photos.has(k) && !this.gl.isContextLost(); }
+
   async add(photo) {
-    if (this.photos.has(photo.k)) return;
-    const [img, mat, dep, back] = await Promise.all(['', '-a', '-d', '-b'].map(x => load(`${this.base}${photo.k}${x}.webp`))); if (this.photos.has(photo.k)) return;
-    const gl = this.gl, w = Math.round(img.naturalWidth * this.detail), h = Math.round(img.naturalHeight * this.detail), raw = [this.#gray(img), this.#gray(mat), this.#gray(dep), this.#gray(back, true)], man = gl.createTexture(), fb = gl.createFramebuffer();
+    this.want.set(photo.k, photo); if (this.photos.has(photo.k)) return;
+    const [img, mat, dep, back] = await Promise.all(['', '-a', '-d', '-b'].map(x => load(`${this.base}${photo.k}${x}.webp`))); if (this.photos.has(photo.k) || !this.want.has(photo.k)) return;
+    const bh = back.naturalHeight, gl = this.gl, w = Math.round(img.naturalWidth * this.detail), h = Math.round(img.naturalHeight * this.detail), raw = [this.#gray(img), this.#gray(mat), this.#gray(dep), this.#gray(back, true)], man = gl.createTexture(), fb = gl.createFramebuffer();
     this.#bind(0, man); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); this.#look(false, gl.MIRRORED_REPEAT);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, man, 0); gl.viewport(0, 0, w, h);
     const { p, u } = this.pack; gl.useProgram(p); raw.forEach((t, i) => this.#bind(i, t)); ['uImg', 'uMat', 'uDep', 'uBack'].forEach((n, i) => gl.uniform1i(u[n], i)); this.#fill(this.pack);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); this.#bind(0, man); this.#look(true, gl.MIRRORED_REPEAT); raw.slice(0, 3).forEach(t => gl.deleteTexture(t));
-    this.photos.set(photo.k, { photo, man, back: raw[3], w, h, bh: back.naturalHeight });
+    for (const i of [img, mat, dep, back]) { i.onload = i.onerror = null; i.removeAttribute('src'); }      // 다 옮긴 그림은 바로 놓아 준다
+    this.photos.set(photo.k, { photo, man, back: raw[3], w, h, bh });
   }
 
   /* 화면 크기에 맞춰 점 수를 정한다. 느린 기기에서는 scale을 낮춰 부른다 */
@@ -110,12 +120,12 @@ export class FocusView {
   }
 
   /* 다른 놀이로 넘어가면 자리를 비워 준다 */
-  drop(k) { const it = this.photos.get(k); if (it) { this.gl.deleteTexture(it.man); this.gl.deleteTexture(it.back); this.photos.delete(k); } }
+  drop(k) { this.want.delete(k); const it = this.photos.get(k); if (it) { this.gl.deleteTexture(it.man); this.gl.deleteTexture(it.back); this.photos.delete(k); } }
 
   /* 흐림을 모아 두는 작은 판. 그릴 칸의 크기에 맞춘다 */
   buffer(w, h) {
     const bh = Math.max(2, Math.min(this.blurH, Math.round(h * .5))), bw = Math.max(2, Math.round(bh * w / h));
-    if (this.bw === bw && this.bh === bh) return; const gl = this.gl; this.bw = bw; this.bh = bh;
+    this.room = [w, h]; if (this.bw === bw && this.bh === bh) return; const gl = this.gl; this.bw = bw; this.bh = bh;
     this.ft.forEach((t, i) => {
       this.#bind(0, t); gl.texImage2D(gl.TEXTURE_2D, 0, this.half ? gl.RGBA16F : gl.RGBA8, bw, bh, 0, gl.RGBA, this.half ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, null); this.#look(false, gl.CLAMP_TO_EDGE);
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0);
@@ -138,8 +148,8 @@ export class FocusView {
 
   /* rect: 화면에서 그릴 칸 [왼쪽, 위, 폭, 높이](화면 점). 안 주면 화면 전체 */
   draw({ k, focus, aperture, crop, time = 0, max = .036, slack = 0, rect }) {
-    const it = this.photos.get(k); if (!it) return false;
-    const gl = this.gl, ph = it.photo, [X, Y, W, H] = rect || [0, 0, this.canvas.width, this.canvas.height];
+    if (!this.has(k)) return false;
+    const it = this.photos.get(k), gl = this.gl, ph = it.photo, [X, Y, W, H] = rect || [0, 0, this.canvas.width, this.canvas.height];
     // 흐림의 가장 큰 반지름은 지금 초점에서 가장 먼 것에 맞춘다. 표본을 헛되이 넓게 흩지 않는다
     const m = Math.max(.002, Math.min(max, Math.max(Math.abs(ph.u0 - focus), Math.abs(ph.u1 - focus)) * aperture)), wall = Math.min(max, Math.abs(ph.uz - focus) * aperture);
     for (const [prog, fb, w, h] of [[this.blur, this.fb, this.bw, this.bh], [this.mix, null, W, H]]) {

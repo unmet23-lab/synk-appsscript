@@ -77,7 +77,6 @@ ears.forEach(b => { b.setAttribute('aria-label', ALL.sound); b.onclick = () => {
 addEventListener('popstate', () => route()); addEventListener('hashchange', () => route());
 addEventListener('resize', () => { shape(); put(); for (const p of Object.values(plays)) p.layout(); });
 document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) release(); else plays.cut?.wake(); });
-for (const c of root.querySelectorAll('canvas')) { c.addEventListener('webglcontextlost', e => e.preventDefault()); c.addEventListener('webglcontextrestored', () => location.reload()); }
 
 /* ── 켜기: 바로 온 놀이가 있으면 그쪽부터 불러온다. 불러오는 사이에 문을 눌렀으면 다 불러온 그 자리에서 시작한다 ── */
 const start = where(); app.at = start; root.dataset.at = start; edge = lean = REST[start]; shape(); put(); document.querySelector('meta[name=theme-color]').content = PAPER[start];

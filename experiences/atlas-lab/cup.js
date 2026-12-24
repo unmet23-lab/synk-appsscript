@@ -1,7 +1,7 @@
 /* 「한 잔」: 누르고 있으면 우유가 차오르고, 선에서 뗀다. 여덟 잔을 따르는 동안 순간 맞춤 엔진이 잔과 빠르기와 선을 나에게 맞춘다 */
 import { GlassView } from './glass-gl.js';
 import { ALL, CUP as W, CUT, PACE, PEOPLE, SEVEN, KOREAN } from './words.js';
-import { clamp, mix, calm, isWide, density, rise, button, keep, stay, parts, pause } from './parts.js';
+import { clamp, mix, calm, isWide, density, rise, button, keep, stay, lasting, parts, pause } from './parts.js';
 
 const Flow = globalThis.SynkFlow;
 const RATE = [98, 122, 152, 188, 234, 290];                      // 가운데 잔에서 우유 윗면이 오르는 빠르기(판의 점/초)
@@ -15,6 +15,7 @@ export async function mountCup(root, shell) {
   const el = parts(root, ['view', 'gap', 'shelf', 'side', 'say', 'bold', 'light', 'sub', 'do', 'who', 'door']), { sound } = shell, spec = await keep(() => fetch('art/cups.json').then(r => r.json()));
   const app = { scene: 'door', i: 0, pours: [], TOL }, view = new GlassView(el.view, spec), loads = new Map(), need = n => { if (!loads.has(n)) loads.set(n, keep(() => view.add(n)).catch(e => { loads.delete(n); throw e; })); return loads.get(n); };
   let run, now = null, gone = null, hurry = null, row = null, want = false, turn = 0, ticket = 0, act = null, mine = null;
+  lasting(el.view, async () => { const all = view.revive(), era = view.era; for (const n of all.sort((a, b) => (b === now?.n) - (a === now?.n))) { await stay(() => view.add(n), () => era !== view.era); app.drawn = 0; } });
   let play = {}, seat = {}, box = {}, was = -1;                  // 놀이할 때의 자리, 문 앞에 섰을 때의 자리, 지금 자리
 
   const scene = name => { app.scene = name; root.dataset.scene = name; }, past = () => app.scene === 'result' || app.scene === 'people';
@@ -142,7 +143,7 @@ export async function mountCup(root, shell) {
 
   /* ── 돌리기 ── */
   function frame(dt, t, edge) {
-    const moved = put(edge); if (row && past()) { view.clear(); return parade(dt, t); } if (!now) return;
+    const moved = put(edge); if (row && past()) { view.clear(); return parade(dt, t); } if (!now) return; if (!view.has(now.n)) return view.clear();      // 그림 판을 되찾는 동안에는 우유도 멈춘다
     if (app.scene === 'door' && !act && !moved && !gone && (now.slide ?? 1) >= 1 && now.still > 1.4 && app.drawn > 2) return; app.drawn += 1;      // 문 앞에서 쉬는 동안에는 그리지 않는다. 한 번만 그린 그림을 내보이지 않는 브라우저가 있어 세 번은 그린다
     view.clear(); if (app.scene === 'door') perform(dt); if (want && app.scene === 'aim' && (now.slide ?? 1) > .82) { want = false; open(); } if (flow(dt) === 'full') { close(); if (app.scene === 'aim') judge(); }
     const go = x => 1 - (1 - x) ** 3, D = Math.min(box.w - box.x, box.w * .5) + 330 * box.s;

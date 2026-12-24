@@ -44,11 +44,17 @@ void main(){
   o = vec4(vec3(max(g, .039)), 1);                         // 바탕은 순흑 #0a0a0a
 }`;
 
+/* 다 옮긴 그림은 바로 놓아 준다. 풀어 놓은 그림 한 장이 10MB쯤이다 */
+const release = image => { image.onload = image.onerror = null; image.removeAttribute('src'); };
+
 export class GlassView {
   constructor(canvas, spec, { base = 'art/' } = {}) {
-    Object.assign(this, { canvas, spec, base, cups: new Map() });
-    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!gl) throw new Error('webgl2');
-    const p = this.p = gl.createProgram();
+    Object.assign(this, { canvas, spec, base, cups: new Map(), want: new Set(), era: 0, u: {} });
+    this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!this.gl) throw new Error('webgl2'); this.#setup();
+  }
+
+  #setup() {
+    const gl = this.gl; if (gl.isContextLost()) return; const p = this.p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); gl.useProgram(p);
     this.u = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i += 1) { const n = gl.getActiveUniform(p, i).name; this.u[n] = gl.getUniformLocation(p, n); }
@@ -56,24 +62,30 @@ export class GlassView {
     gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.blendFunc(gl.ONE, gl.ONE);
   }
 
+  /* 그림 판을 잃었다 되찾았을 때 처음부터 다시 준비한다. 다시 올려야 할 잔을 돌려준다 */
+  revive() { this.era += 1; this.cups.clear(); this.#setup(); return [...this.want]; }
+  /* 지금 그릴 수 있는 잔인지 */
+  has(n) { return this.cups.has(n) && !this.gl.isContextLost(); }
+
   /* 잔 하나(1~5)를 올린다. 일곱 장씩 묶인 판을 풀어 한 채널로 담는다 */
   async add(n) {
-    if (this.cups.has(n)) return this.cups.get(n); const c = this.spec.cups[n - 1], { N, per } = this.spec, gl = this.gl;
+    this.want.add(n); if (this.cups.has(n)) return this.cups.get(n); const c = this.spec.cups[n - 1], { N, per } = this.spec, gl = this.gl;
     const sheets = await Promise.all(Array.from({ length: Math.ceil(N / per) }, (_, s) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = `${this.base}cup${n}-${s}.webp`; })));
     if (this.cups.has(n)) return this.cups.get(n);
-    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.R8, c.w, c.h, N); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    const era = this.era, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.R8, c.w, c.h, N); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
     const cv = document.createElement('canvas'); cv.width = c.w; cv.height = c.h; const g = cv.getContext('2d', { willReadFrequently: true });
     const layer = i => { g.drawImage(sheets[Math.floor(i / per)], 0, (i % per) * c.h, c.w, c.h, 0, 0, c.w, c.h); const d = g.getImageData(0, 0, c.w, c.h).data, one = new Uint8Array(c.w * c.h); for (let j = 0, k = 0; j < one.length; j += 1, k += 4) one[j] = d[k]; return one; };
     for (let i = 0; i < N; i += 1) {
       const one = layer(i);
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, c.w, c.h, 1, gl.RED, gl.UNSIGNED_BYTE, one); if (i % 6 === 5) await new Promise(r => setTimeout(r));
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, c.w, c.h, 1, gl.RED, gl.UNSIGNED_BYTE, one); if (i % per === per - 1 || i === N - 1) { release(sheets[Math.floor(i / per)]); await new Promise(r => setTimeout(r)); if (era !== this.era) return this.add(n); }        // 올리는 사이에 그림 판이 새로 왔으면 처음부터 다시 올린다
     }
+    if (this.cups.has(n) || !this.want.has(n)) { gl.deleteTexture(t); return this.cups.get(n); }
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); const cup = { ...c, t }; this.cups.set(n, cup); return cup;
   }
 
   /* 다른 놀이로 넘어가면 자리를 비워 준다. 잔 하나가 그래픽 메모리 20MB 남짓이다 */
-  drop(n) { const c = this.cups.get(n); if (c) { this.gl.deleteTexture(c.t); this.cups.delete(n); } }
+  drop(n) { this.want.delete(n); const c = this.cups.get(n); if (c) { this.gl.deleteTexture(c.t); this.cups.delete(n); } }
 
   size(w, h, dpr = Math.min(2, devicePixelRatio || 1)) { this.dpr = dpr; const W = Math.round(w * dpr), H = Math.round(h * dpr); if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; } }
   clear() { const gl = this.gl; gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(.039, .039, .039, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
@@ -85,7 +97,7 @@ export class GlassView {
   /* x, foot: 잔 바닥 가운데를 놓을 화면 점(css), s: 배율, fill: 채운 몫, bob: 윗면의 출렁임(판의 점)
    * pour: { r, tail, head, time } 줄기, line: { at, alpha, tick } 목표선 */
   draw(n, { x, foot, s, fill, bob = 0, pour, line, dim = 1, seed = 0, mirror = 170 }) {
-    const c = this.cups.get(n); if (!c) return; const gl = this.gl, u = this.u, { N, foot: FOOT } = this.spec, k = this.dpr;
+    if (!this.has(n)) return; const c = this.cups.get(n), gl = this.gl, u = this.u, { N, foot: FOOT } = this.spec, k = this.dpr;
     const W = c.span ?? c.w, v = Math.min(1, Math.max(0, fill)) * (N - 1), i = Math.max(fill > 0 ? 1 : 0, Math.min(N - 2, Math.floor(v))), mix = fill > 0 ? Math.max(0, v - i) : 0, ya = this.level(n, i / (N - 1)), yb = this.level(n, (i + 1) / (N - 1)), r = this.row(n, fill), y = (r[0] + r[1]) / 2 - bob;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, c.t); const top = pour ? FOOT - foot / s - 4 : c.y, wide = line ? 70 : 0;
     gl.uniform4f(u.uQuad, c.x - wide, Math.min(top, c.y), c.x + W + wide, c.y + c.h); gl.uniform3f(u.uPut, (x - 450 * s) * k, (foot - FOOT * s) * k, s * k); gl.uniform2f(u.uScreen, this.canvas.width, this.canvas.height);
