@@ -2,7 +2,6 @@
 // Provider contract: credential fields, connection check and publish implementation.
 const path = require('node:path');
 const fs = require('node:fs');
-const os = require('node:os');
 const crypto = require('node:crypto');
 module.exports = function createAdapter({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson }) {
 const fields = {"youtube": []};
@@ -182,7 +181,8 @@ function normalizedLocalizations(item) {
 const localizationQueue = new Map();
 async function withVideoLock(videoId, fn) {
   const { withFileLock } = await import('../파일잠금.mjs');
-  const lock = path.join(os.tmpdir(), `yt-loc-${String(videoId).replace(/[^\w-]/g, '_')}.lock`);
+  const { 공용임시 } = require('../공용임시.js');
+  const lock = path.join(공용임시(), `yt-loc-${String(videoId).replace(/[^\w-]/g, '_')}.lock`);
   const run = (localizationQueue.get(videoId) || Promise.resolve()).catch(() => {})
     .then(() => withFileLock(lock, 'youtube-localizations', fn, { retryMs: 50, maxWaitMs: 2 * 60 * 1000, checkPid: true }));
   localizationQueue.set(videoId, run);
