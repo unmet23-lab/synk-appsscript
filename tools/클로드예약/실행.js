@@ -235,14 +235,12 @@ function workerBudgetMs(task, hardDeadlineMs, nowMs) {
   return Math.min(task.timeoutMin * 60_000, left);
 }
 /**
- * 계정 임대 대기(오푸스워커 SYNK_OPUS_LEASE_WAIT_SEC, 기본 300초) — 다른 회차가 계정을 쥐고 있을 때 작업 예산 안에서 더 기다린다
- * (2026-12-08 06:42 synk-sns-final-check가 예산 90분 중 5분만 기다리고 종료 1). 예산의 1/4(300~900초), 예산이 10분 미만이면 1/3.
+ * 계정 임대 대기(오푸스워커 SYNK_OPUS_LEASE_WAIT_SEC, 기본 300초) — 다른 회차가 계정을 쥐고 있으면 작업 예산의 절반까지 기다린다.
+ * 기다리다 그만두면 그 회차는 아무 일도 못 한 실패로 끝나지만, 그 안에 자리가 나면 남은 절반으로 일한다. 전에는 1/4(최대 15분)이었는데
+ * 12-25 06:40 synk-sns-final-check가 44분을 남기고 11분 만에 그만뒀고, 자리는 4분 뒤에 났다.
  */
 function leaseWaitSecForBudget(budgetMs) {
-  const sec = Math.floor((Number(budgetMs) || 0) / 1000);
-  if (!(sec > 0)) return 0;
-  if (sec < 600) return Math.max(0, Math.floor(sec / 3));
-  return Math.min(900, Math.max(300, Math.floor(sec / 4)));
+  return Math.max(0, Math.floor((Number(budgetMs) || 0) / 2000));
 }
 /**
  * 워커에 넘길 env — 호출자가 SYNK_OPUS_LEASE_WAIT_SEC를 이미 정했거나 시험 안(NODE_TEST_CONTEXT)이면 그대로 둔다.
@@ -976,14 +974,14 @@ async function runScheduledTask(o = {}) {
         const fetch = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: Math.min(120_000, gitBudget()) });
         if (fetch.status !== 0) say('git fetch 실패로 로컬 origin/master를 쓴다');
         if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
-        const fallback = (why) => { poolExhausted = true; say('일회성 사본으로 진행한다 (' + why + ')'); return null; };
+        const fallback = (why, detail) => { poolExhausted = true; say('일회성 사본으로 진행한다 (' + String(detail || why).slice(0, 300) + ')'); return null; };
         try {
           poolLease = pool.acquireWarmWorktree({
             repoRoot: mainRepo, poolDir: o.poolDir, env, targetCommit: 'origin/master', fetchRemote: null,
             timeoutMs: gitBudget(),
             holderId: 'wsched/' + id, reconnectNodeModules: false, lightSparse: task.worktree === 'light', onFallback: fallback,
           });
-        } catch (e) { fallback(e.code || e.message); }
+        } catch (e) { fallback(e.message || e.code); }
         if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
         if (poolLease) {
           if (poolLease.preservedWorktree) say('이전 회차 보존 사본 ' + poolLease.preservedWorktree);
