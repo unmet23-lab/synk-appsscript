@@ -16,7 +16,7 @@ var SynkLearning = (() => {
       "use strict";
       var CONFIDENCE = ["authored", "measured", "ai_draft"];
       var KINDS = ["skill", "grammar_point", "expression", "situation", "letter", "syllable", "concept", "topic", "task", "word"];
-      var TYPES = ["part_of", "prerequisite", "recommended_before", "contrasts_with"];
+      var TYPES = ["part_of", "prerequisite", "contrasts_with"];
       var copy = (value) => JSON.parse(JSON.stringify(value));
       var fail = (message) => {
         throw new TypeError(`Strata: ${message}`);
@@ -61,10 +61,6 @@ var SynkLearning = (() => {
           if (uniqueEdges.has(key)) fail("duplicate edge");
           uniqueEdges.add(key);
           if (edge.type === "part_of" && (ids.get(edge.from).kind !== "grammar_point" || ids.get(edge.to).kind !== "skill")) fail("invalid grammar membership");
-          if (edge.type === "recommended_before") {
-            if (edge.blocking !== false || !text(edge.basis?.official_scope) || !text(edge.basis?.interpretation) || !text(edge.basis?.source_url) || !text(edge.reason_ko)) fail("recommendation needs nonblocking interpretation and source");
-            if (edge.reviewed && (!text(edge.review?.task) || !text(edge.review?.reviewer) || !text(edge.review?.evidence))) fail("reviewed recommendation needs review evidence");
-          }
           if (edge.type === "prerequisite") {
             const before = ids.get(edge.from).level?.intro, after = ids.get(edge.to).level?.intro;
             if (before != null && after != null && before > after) fail("prerequisite level inversion");
@@ -110,14 +106,6 @@ var SynkLearning = (() => {
         const nodes = new Map(data.nodes.map((node) => [node.id, node]));
         const tags = new Map(data.links.tags.map((link) => [link.tag, link]));
         const goals = new Map((data.links.goals || []).map((link) => [link.goal, link]));
-        const incoming = /* @__PURE__ */ new Map();
-        for (const edge of data.edges) {
-          const key = `${edge.type}\0${edge.to}`;
-          if (!incoming.has(key)) incoming.set(key, []);
-          incoming.get(key).push(edge);
-        }
-        for (const edges of incoming.values()) if (edges[0].type !== "part_of") edges.sort((a, b) => compare(a.from, b.from));
-        const edgesTo = (type, id) => incoming.get(`${type}\0${id}`) || [];
         function getNode(id) {
           return nodes.get(id) || null;
         }
@@ -137,7 +125,7 @@ var SynkLearning = (() => {
         function forSkill(id) {
           const skill = getNode(id);
           if (skill?.kind !== "skill") return null;
-          const edges = edgesTo("part_of", id);
+          const edges = data.edges.filter((edge) => edge.type === "part_of" && edge.to === id);
           const grammar = edges.map((edge) => getNode(edge.from));
           const refs = [...skill.source_refs, ...grammar.flatMap((node) => node.source_refs), ...edges.flatMap((edge) => edge.source_refs)];
           const sources = [...new Map(refs.map((ref) => [`${ref.source}\0${ref.selector}`, ref])).values()];
@@ -145,26 +133,12 @@ var SynkLearning = (() => {
         }
         function prerequisites(id) {
           if (!nodes.has(id)) return [];
-          return freeze(edgesTo("prerequisite", id).map((edge) => ({
+          return freeze(data.edges.filter((edge) => edge.type === "prerequisite" && edge.to === id).sort((a, b) => compare(a.from, b.from)).map((edge) => ({
             node: getNode(edge.from),
             confidence: edge.confidence,
             reviewed: edge.reviewed,
             blocking: edge.confidence !== "ai_draft" || edge.reviewed,
             source_refs: edge.source_refs
-          })));
-        }
-        function recommendedBefore(id) {
-          if (!nodes.has(id)) return [];
-          return freeze(edgesTo("recommended_before", id).filter((edge) => edge.reviewed).map((edge) => ({
-            node: getNode(edge.from),
-            target: id,
-            confidence: edge.confidence,
-            reviewed: true,
-            blocking: false,
-            reason_ko: edge.reason_ko,
-            basis: edge.basis,
-            source_refs: edge.source_refs,
-            review: edge.review
           })));
         }
         function candidates(state = { lines: [] }, { limit = 10 } = {}) {
@@ -187,7 +161,7 @@ var SynkLearning = (() => {
             targets: result.targets.sort(compare),
             reasons: result.reasons.sort(compare),
             blocked_by: result.prerequisites.filter((item) => item.blocking && !mastered.has(item.node.id)).map((item) => item.node.id),
-            advisory: [...new Set([...result.prerequisites.filter((item) => !item.blocking), ...recommendedBefore(result.id)].filter((item) => !mastered.has(item.node.id)).map((item) => item.node.id))]
+            advisory: result.prerequisites.filter((item) => !item.blocking && !mastered.has(item.node.id)).map((item) => item.node.id)
           })).slice(0, limit));
         }
         return Object.freeze({
@@ -197,7 +171,6 @@ var SynkLearning = (() => {
           forSkill,
           forGoal,
           prerequisites,
-          recommendedBefore,
           candidates,
           allNodes: () => Object.freeze([...nodes.values()])
         });
@@ -2224,12 +2197,12 @@ var SynkLearning = (() => {
   var require_topik_i = __commonJS({
     "strata/maps/topik-i.json"(exports, module) {
       module.exports = {
-        map_ver: "topik-i-practice-1-97dbd8601099",
+        map_ver: "topik-i-practice-1-c6e2390a4b06",
         subject: "ko",
         sources: {
           "practice-taxonomy": {
             path: "strata/topik-i.skills.json",
-            sha256: "5816eb6adeadc9274ebbd9c17ef0ff96c77e17d38dee89ea86b014695b7501d3"
+            sha256: "8923b769ed247dd6628df276fdd5e8ddf421d863b012f42aa34bce4e324c1513"
           },
           "practice-grammar": {
             path: "strata/topik-i.grammar.json",
@@ -2241,11 +2214,7 @@ var SynkLearning = (() => {
           },
           "practice-situations": {
             path: "strata/topik-i.situations.json",
-            sha256: "01062070e1071df130bf234cd5ff0127c0016d244d0e23494068e9cad441efc3"
-          },
-          "practice-recommendations": {
-            path: "strata/topik-i.recommendations.json",
-            sha256: "43c0e937fc4d6665f604e856293f2259fe4319c50fa14008b6c908b7516d269a"
+            sha256: "38fed71d3ce08007714ffaa50ffdaa1a291b2948a235db4988ffe978c4163c0a"
           }
         },
         nodes: [
@@ -2361,24 +2330,6 @@ var SynkLearning = (() => {
             id: "ko.listening.main",
             kind: "skill",
             label_ko: "듣고 핵심 이해하기",
-            domain: "listening",
-            level: null,
-            difficulty: {
-              authored: null,
-              measured: null,
-              n: 0
-            },
-            source_refs: [
-              {
-                source: "practice-taxonomy",
-                selector: "skills"
-              }
-            ]
-          },
-          {
-            id: "ko.listening.response",
-            kind: "skill",
-            label_ko: "듣고 알맞게 대답하기",
             domain: "listening",
             level: null,
             difficulty: {
@@ -5912,230 +5863,6 @@ var SynkLearning = (() => {
                 selector: "S227"
               }
             ]
-          },
-          {
-            id: "listening-detail-negation",
-            from: "ko.listening.detail",
-            to: "ko.listening.negation",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "effd277db03a4493c6e413b5f5487e1e28bbcbf02e2c4ffa66baa5befc23b423",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "listening-detail-negation"
-              }
-            ]
-          },
-          {
-            id: "listening-detail-sequence",
-            from: "ko.listening.detail",
-            to: "ko.listening.sequence",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "c8824e72dce08c3015bbd47da86690fcea2be245af86e5b40664e2c615de7bc8",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "listening-detail-sequence"
-              }
-            ]
-          },
-          {
-            id: "listening-detail-reason",
-            from: "ko.listening.detail",
-            to: "ko.listening.reason",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "341dbd0116f1f0a9ec8666fc4b94974bf2b4fa312c87a88a4fd5bf09205c4b65",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "listening-detail-reason"
-              }
-            ]
-          },
-          {
-            id: "listening-detail-condition",
-            from: "ko.listening.detail",
-            to: "ko.listening.condition",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "3767681c5c33e42f4bac2eda65b4a3454e9787f782a3d077bf1ea2ad6814ae83",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "listening-detail-condition"
-              }
-            ]
-          },
-          {
-            id: "reading-detail-negation",
-            from: "ko.reading.detail",
-            to: "ko.reading.negation",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "5b8acae1cb2b436d5b11656c6c2bb9eed55597bf022ca0320cef42797534d37c",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "reading-detail-negation"
-              }
-            ]
-          },
-          {
-            id: "reading-detail-sequence",
-            from: "ko.reading.detail",
-            to: "ko.reading.sequence",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "ce12f2c3c654bec0c953c2dae44d0c88532f1875e485073d5074d987f3d95908",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "reading-detail-sequence"
-              }
-            ]
-          },
-          {
-            id: "reading-detail-reason",
-            from: "ko.reading.detail",
-            to: "ko.reading.reason",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "637ebe95e00af9f8cadeabee924b9794d2f7cf0e63e0102c601508f2d960ec87",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "reading-detail-reason"
-              }
-            ]
-          },
-          {
-            id: "reading-detail-condition",
-            from: "ko.reading.detail",
-            to: "ko.reading.condition",
-            type: "recommended_before",
-            blocking: false,
-            confidence: "authored",
-            reviewed: true,
-            basis: {
-              source_url: "https://www.korean.go.kr/front/etcData/etcDataView.do?etc_seq=657&mn_id=46&pageIndex=2",
-              official_scope: "한국어 표준 교육과정(문체부 고시 제2020-54호)은 등급별·언어 기능별 성취 목표를 제시한다. 아래 두 능력의 필수 선행 관계를 규정하는 근거로 사용하지 않는다.",
-              interpretation: "SYNK의 연습 설계 가설: 같은 듣기·읽기 영역에서 먼저 구체적인 정보를 찾는 연습이 부정·변경, 순서, 이유, 조건을 이해하는 연습의 준비에 도움이 될 수 있다. 효과가 측정된 필수 순서가 아니다."
-            },
-            reason_ko: "목표 문장에서 구체적인 정보를 찾는 연습을 먼저 해 보도록 권장해요.",
-            review: {
-              status: "passed",
-              task: "atlas-world-learning-20261028",
-              hash: "98eb2792e79352b1faaccff7a88fe5d3707ec3c1d9d24ac45ed67402767ce13b",
-              reviewer: "/root",
-              evidence: "experiences/topik-items/review/atlas-world-learning-20261028.json"
-            },
-            source_refs: [
-              {
-                source: "practice-recommendations",
-                selector: "reading-detail-condition"
-              }
-            ]
           }
         ],
         tag_vocabulary: [],
@@ -6346,7 +6073,7 @@ var SynkLearning = (() => {
             if (![event.decisionId, event.taskId, event.taskVersion, event.itemKey].every(id) || !uniqueList(event.conceptIds, id, 32) || ![true, false, null].includes(event.firstExposure)) throw new TypeError("Trail: invalid presentation");
             if (event.measure != null) {
               const m = event.measure, keys = ["skillId", "modality", "difficulty", "familyKey", "audioRequired", "confounded"];
-              if (Object.keys(m).some((k) => !keys.includes(k) && k !== "responseFormat") || keys.some((k) => !Object.hasOwn(m, k)) || !id(m.skillId) || !event.conceptIds.includes(m.skillId) || !id(m.familyKey) || typeof m.modality !== "string" || !/^[a-z][a-z0-9_-]{0,40}$/.test(m.modality) || ![1, 2, 3].includes(m.difficulty) || Object.hasOwn(m, "responseFormat") && !["binary-choice", "single-choice", "cup-compose", "action", "spoken", "unknown"].includes(m.responseFormat) || typeof m.audioRequired !== "boolean" || typeof m.confounded !== "boolean") throw new TypeError("Trail: invalid measurement contract");
+              if (Object.keys(m).some((k) => !keys.includes(k) && k !== "responseFormat") || keys.some((k) => !Object.hasOwn(m, k)) || !id(m.skillId) || !event.conceptIds.includes(m.skillId) || !id(m.familyKey) || typeof m.modality !== "string" || !/^[a-z][a-z0-9_-]{0,40}$/.test(m.modality) || ![1, 2, 3].includes(m.difficulty) || Object.hasOwn(m, "responseFormat") && !["binary-choice", "single-choice", "cup-compose", "action", "unknown"].includes(m.responseFormat) || typeof m.audioRequired !== "boolean" || typeof m.confounded !== "boolean") throw new TypeError("Trail: invalid measurement contract");
             }
           } else if (event.type === TYPES[1]) {
             if (![event.presentationId, event.helpId, event.contentRef].every(id) || !["cue", "explanation", "answer"].includes(event.level)) throw new TypeError("Trail: invalid help");
@@ -6473,7 +6200,7 @@ var SynkLearning = (() => {
           let excludedAttempts = 0;
           visible.forEach((event, index) => {
             if (event.type === TYPES[3]) {
-              audioByPresentation.set(event.presentationId, { event, value: excluded.has(event.id) ? "pending" : event.audio });
+              audioByPresentation.set(event.presentationId, excluded.has(event.id) ? "pending" : event.audio);
               return;
             }
             if (event.type === TYPES[0]) {
@@ -6514,8 +6241,7 @@ var SynkLearning = (() => {
               const first = traces.get(traceKey)?.get(kind);
               return first && (first.index < index || first.at < at);
             }));
-            const proof = audioByPresentation.get(p.id);
-            const audio = proof && atOf(proof.event) <= at && recordedOf(proof.event) <= recordedOf(event) ? proof.value : "pending", j = judge(event, p, earlier, audio);
+            const audio = audioByPresentation.get(p.id) || "pending", j = judge(event, p, earlier, audio);
             meet(p, event.at, omitted || j.exclusionReason ? null : event.verdict);
             if (!reported(p.decisionId)) return;
             if (omitted) {
@@ -6588,7 +6314,7 @@ var SynkLearning = (() => {
             }
             if (event.type === TYPES[3]) {
               deliveries.set(event.id, event.presentationId);
-              audio.set(event.presentationId, { id: event.id, event, value: excluded.has(event.id) ? "pending" : event.audio });
+              audio.set(event.presentationId, { id: event.id, value: excluded.has(event.id) ? "pending" : event.audio });
               return null;
             }
             if (event.type !== TYPES[1] && event.type !== TYPES[2]) return null;
@@ -6606,7 +6332,7 @@ var SynkLearning = (() => {
               return null;
             }
             const prior2 = (kinds) => keys.some((k) => kinds.some((kind) => kind === "attempt" ? seen.has(`attempt|${k}`) : helped.has(`${kind}|${k}`)));
-            const proof = audio.get(p.id), delivered = proof && atOf(proof.event) <= at && recordedOf(proof.event) <= recordedOf(event) ? proof.value : "pending";
+            const proof = audio.get(p.id), delivered = proof?.value || "pending";
             const row = attemptRow(event, p, arms.get(p.decisionId) ?? null, delivered, judge(event, p, prior2, delivered));
             if (proof && row.measure) {
               if (!audioCover.has(proof.id)) audioCover.set(proof.id, []);
@@ -6743,7 +6469,6 @@ var SynkLearning = (() => {
         const ARMS = ["adapted", "baseline"];
         const DAY = 864e5, RECENT = 30 * DAY;
         const copy = (value) => JSON.parse(JSON.stringify(value));
-        const setOwn = (table, key, value) => Object.defineProperty(table, key, { value, enumerable: true, writable: true, configurable: true });
         const canonical = (value) => JSON.stringify(value, (_key, entry) => entry && typeof entry === "object" && !Array.isArray(entry) ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]])) : entry);
         const freeze = (value) => {
           if (value && typeof value === "object" && !Object.isFrozen(value)) {
@@ -6798,7 +6523,6 @@ var SynkLearning = (() => {
             if (!validId(event.decisionId) || !validId(event.experienceId) || !validId(event.variant)) throw new TypeError("Atlas: invalid completion");
           } else if (event.type === "feedback.given") {
             if (!validId(event.completionId) || !["helpful", "too_much", "want_more", "not_fit"].includes(event.value)) throw new TypeError("Atlas: invalid feedback");
-            if (event.decisionId !== void 0 && !validId(event.decisionId)) throw new TypeError("Atlas: invalid feedback");
           } else if (event.type === "signal.observed") {
             if (!SIGNALS.includes(event.kind) || !validId(event.key) || !unit(event.strength) || !Number.isInteger(event.n) || event.n < 0 || !flag(event.assisted)) throw new TypeError("Atlas: invalid signal");
             if (event.until != null && ms(event.until) <= ms(event.at)) throw new TypeError("Atlas: invalid expiry");
@@ -6849,7 +6573,6 @@ var SynkLearning = (() => {
           if (event.type === "feedback.given") {
             const completion = find(event.completionId, "experience.completed");
             if (!completion || scopeKey(completion.scope) !== scopeKey(event.scope) || ms(completion.at) > ms(event.at)) throw new Error("Atlas: feedback requires a prior completion in the same scope");
-            if (event.decisionId !== void 0 && event.decisionId !== completion.decisionId) throw new Error("Atlas: feedback names another decision than its completion");
           }
           if (event.type === "experience.completed") {
             const decision = find(event.decisionId, "decision.made");
@@ -6872,52 +6595,9 @@ var SynkLearning = (() => {
         function append(events, event) {
           return admit(events, event) ? [...copy(events), copy(event)] : copy(events);
         }
-        function validationNeeds(events) {
-          if (!Array.isArray(events)) throw new TypeError("Atlas: invalid events");
-          const ids = /* @__PURE__ */ new Set(), presentations = /* @__PURE__ */ new Set();
-          for (const event of events) {
-            validate(event);
-            ids.add(event.id);
-            if (isPractice(event)) {
-              ids.add(event.type === "practice.presented" ? event.decisionId : event.presentationId);
-              if (event.type === "practice.attempted") presentations.add(event.presentationId);
-            }
-            if (event.type === "experience.completed" || event.type === "outcome.observed") ids.add(event.decisionId);
-            if (event.type === "outcome.observed" && event.attemptId != null) ids.add(event.attemptId);
-            if (event.type === "feedback.given") ids.add(event.completionId);
-            if (event.type === "record.excluded") ids.add(event.targetId);
-          }
-          return { ids: [...ids], presentations: [...presentations] };
-        }
-        function validateIncrement({ events, scope, references = [], attempts = [] }) {
-          const key = scopeKey(scope), needs = validationNeeds(events);
-          const wanted = new Set(needs.ids), parents = /* @__PURE__ */ new Map(), stats = /* @__PURE__ */ new Map();
-          for (const event of references) {
-            validate(event);
-            if (!wanted.has(event.id) || parents.has(event.id)) throw new TypeError("Atlas: invalid reference lookup");
-            parents.set(event.id, event);
-          }
-          for (const event of attempts) {
-            validate(event);
-            if (event.type !== "practice.attempted" || !needs.presentations.includes(event.presentationId) || stats.has(event.presentationId) || scopeKey(event.scope) !== key) throw new TypeError("Atlas: invalid attempt lookup");
-            stats.set(event.presentationId, { count: event.attemptNo, latest: ms(event.at) });
-          }
-          if (typeof trail().link !== "function") throw new Error("Atlas: indexed Trail validation unavailable");
-          const fresh = /* @__PURE__ */ new Map(), lookup = {
-            byId: (id) => fresh.get(id) || parents.get(id),
-            attempts: (id) => stats.get(id) || { count: 0, latest: -Infinity }
-          };
-          for (const event of events) {
-            if (scopeKey(event.scope) !== key) throw new TypeError("Atlas: event outside session scope");
-            if (!admitWith(lookup, event)) continue;
-            fresh.set(event.id, event);
-            if (event.type === "practice.attempted") stats.set(event.presentationId, { count: event.attemptNo, latest: ms(event.at) });
-          }
-          return [...fresh.values()];
-        }
         function read(events, scope, asOf, recordedAsOf = asOf) {
           const key = scopeKey(scope), cutoff = ms(asOf), recordedCutoff = ms(recordedAsOf);
-          const rows = [], positions = /* @__PURE__ */ new Map();
+          const rows = [];
           let sorted = true, last = null;
           for (const e of events) {
             const known = admitted.get(e);
@@ -6925,7 +6605,6 @@ var SynkLearning = (() => {
             const row = known || { key: scopeKey(e.scope), at: ms(e.at), recordedAt: ms(e.recordedAt) };
             if (row.key !== key || row.at > cutoff || row.recordedAt > recordedCutoff) continue;
             if (last && (row.at < last.at || row.at === last.at && row.recordedAt < last.recordedAt)) sorted = false;
-            if (!positions.has(e.id)) positions.set(e.id, rows.length);
             rows.push({ e, at: row.at, recordedAt: row.recordedAt });
             last = row;
           }
@@ -6956,11 +6635,8 @@ var SynkLearning = (() => {
               expired.push(line);
               continue;
             }
-            const response = latestAnswer[line];
-            const answeredAt = response && ms(response.at), sourceRecordedAt = ms(event.recordedAt);
-            const covers = response && (answeredAt > sourceRecordedAt || answeredAt === sourceRecordedAt && ms(response.recordedAt) === sourceRecordedAt && positions.get(response.id) > positions.get(event.id));
-            const answer = response && !excluded.has(response.id) && (covers || event.kind === "trait" && response.value === "no") ? response : null;
-            const denied = answer?.value === "no";
+            const answer = latestAnswer[line] && !excluded.has(latestAnswer[line].id) ? latestAnswer[line] : null;
+            const denied = answer?.value === "no" && (event.kind === "trait" || ms(answer.at) >= ms(event.at));
             const status = denied ? "denied" : answer?.value === "yes" ? "confirmed" : "unconfirmed";
             const sufficiency = event.n >= 8 ? "solid" : event.n >= 3 ? "fair" : "thin";
             lines.push({
@@ -6975,33 +6651,27 @@ var SynkLearning = (() => {
               until,
               evidence: [event.id, ...answer ? [answer.id] : []],
               status,
-              usable: !denied && (status === "confirmed" || event.kind !== "trait" && sufficiency !== "thin")
+              usable: !denied && (sufficiency !== "thin" || status === "confirmed")
             });
           }
           const decisions = new Map(ordered.filter((e) => e.type === "decision.made" && !excluded.has(e.id)).map((e) => [e.id, e]));
-          const completedRaw = new Map(ordered.filter((e) => e.type === "experience.completed" && decisions.has(e.decisionId)).map((e) => [e.id, e]));
-          const byDecision = /* @__PURE__ */ new Map();
-          for (const done of completedRaw.values()) if (!excluded.has(done.id) && !byDecision.has(done.decisionId)) byDecision.set(done.decisionId, done);
+          const completed = new Map(ordered.filter((e) => e.type === "experience.completed" && !excluded.has(e.id) && decisions.has(e.decisionId)).map((e) => [e.id, e]));
           const responses = /* @__PURE__ */ new Map();
           if (personal) for (const event of ordered) {
-            if (event.type !== "feedback.given" || !completedRaw.has(event.completionId)) continue;
+            if (event.type !== "feedback.given" || !completed.has(event.completionId)) continue;
             if (cutoff - ms(event.at) > RECENT) continue;
-            const completion = completedRaw.get(event.completionId);
+            const completion = completed.get(event.completionId);
             if (ms(completion.at) <= ms(event.at)) {
-              responses.delete(completion.decisionId);
-              responses.set(completion.decisionId, copy({ ...event, experienceId: completion.experienceId, variant: completion.variant }));
-              if (!excluded.has(completion.id)) byDecision.set(completion.decisionId, completion);
+              responses.delete(event.completionId);
+              responses.set(event.completionId, copy({ ...event, experienceId: completion.experienceId, variant: completion.variant }));
             }
           }
           const latestOutcome = /* @__PURE__ */ new Map();
           if (personal) for (const event of ordered) {
             if (event.type === "outcome.observed" && decisions.has(event.decisionId)) latestOutcome.set(`${event.decisionId}|${event.measure}|${event.window}|${event.targetLine ?? ""}`, event);
           }
-          const rounds = {}, finished = /* @__PURE__ */ new Set(), completed = new Map([...byDecision.values()].map((e) => [e.id, e]));
-          for (const event of ordered) if (event.type === "experience.completed" && !finished.has(event.decisionId)) {
-            finished.add(event.decisionId);
-            setOwn(rounds, event.experienceId, (Object.hasOwn(rounds, event.experienceId) ? rounds[event.experienceId] : 0) + 1);
-          }
+          const rounds = {};
+          for (const event of ordered) if (event.type === "experience.completed") rounds[event.experienceId] = (rounds[event.experienceId] || 0) + 1;
           const state = {
             version: VERSION,
             scope: copy(scope),
@@ -7010,7 +6680,7 @@ var SynkLearning = (() => {
             context,
             evidence,
             expired,
-            feedback: [...responses.values()].filter((e) => !excluded.has(e.id) && !excluded.has(e.completionId)),
+            feedback: [...responses.values()].filter((e) => !excluded.has(e.id)),
             excluded: [...excluded],
             lines,
             outcomes: [...latestOutcome.values()].filter((e) => !excluded.has(e.id)).map(copy),
@@ -7040,7 +6710,7 @@ var SynkLearning = (() => {
           const seen = /* @__PURE__ */ new Set();
           for (const lever of levers) checkLever(lever, seen);
           const view = read(events, scope, at, recordedAt), state = view.state, c = state.context;
-          const round = Object.hasOwn(state.rounds, experienceId) ? state.rounds[experienceId] : 0, seed = `${scopeKey(scope)}|${experienceId}|${round}`;
+          const round = state.rounds[experienceId] || 0, seed = `${scopeKey(scope)}|${experienceId}|${round}`;
           const share = view.personal ? explore : 0, arm = random(seed)() < share ? "baseline" : "adapted", adapted = arm === "adapted";
           const ids = /* @__PURE__ */ new Set();
           const feasible = (item) => !(c.audio === "off" && item.requiresAudio) && !(c.time === "short" && item.minutes > 5) && !(c.support && item.supports && !item.supports.includes(c.support));
@@ -7094,10 +6764,10 @@ var SynkLearning = (() => {
           const recent = feedback.at(-1);
           const targetPace = c.time === "short" ? "short" : recent?.value === "too_much" ? "short" : recent?.value === "want_more" && c.time !== "short" ? "deep" : "standard";
           const latest = new Map(feedback.map((f) => [f.variant, f.value]));
-          const another = eligible.filter((item) => latest.get(item.id) !== "not_fit");
+          const another = recent?.value === "not_fit" ? eligible.filter((item) => latest.get(item.id) !== "not_fit") : [];
           const fallback = recent?.value === "not_fit" && !another.length ? eligible.filter((item) => item.id !== recent.variant) : [];
           const selectable = another.length ? another : fallback.length ? fallback : eligible;
-          if (another.length < eligible.length) reasons.push(another.length || fallback.length ? "feedback.alternative" : "feedback.no_alternative");
+          if (recent?.value === "not_fit") reasons.push(another.length || fallback.length ? "feedback.alternative" : "feedback.no_alternative");
           const scored = selectable.map((item) => {
             const notes = [], proof = [];
             let score = item.pace === targetPace ? 4 : 0;
@@ -7134,18 +6804,18 @@ var SynkLearning = (() => {
           for (const lever of [...levers].sort((a, b) => a.id.localeCompare(b.id))) {
             const options = lever.options.filter(feasible), content = lever.class === "content";
             if (!options.length) {
-              setOwn(bundle, lever.id, { option: null, basis: "unavailable", reasons: ["no.feasible.option"], evidence: [] });
+              bundle[lever.id] = { option: null, basis: "unavailable", reasons: ["no.feasible.option"], evidence: [] };
               continue;
             }
             const declared = lever.follows && c[lever.follows] != null ? options.find((option) => option.id === c[lever.follows]) : null;
             if (declared) {
-              setOwn(bundle, lever.id, { option: declared.id, basis: "declared", reasons: [`declared.${lever.follows}`], evidence: [state.evidence[lever.follows]] });
+              bundle[lever.id] = { option: declared.id, basis: "declared", reasons: [`declared.${lever.follows}`], evidence: [state.evidence[lever.follows]] };
               continue;
             }
             const turn = (index) => (index - round % options.length + options.length) % options.length;
             if (!adapted) {
               const option = content ? options.find((_, index) => turn(index) === 0) : options.find((item) => item.id === lever.default) || options[0];
-              setOwn(bundle, lever.id, { option: option.id, basis: "baseline", reasons: ["arm.baseline"], evidence: [] });
+              bundle[lever.id] = { option: option.id, basis: "baseline", reasons: ["arm.baseline"], evidence: [] };
               continue;
             }
             const before = last ? picked(last, lever.id) : void 0;
@@ -7185,7 +6855,7 @@ var SynkLearning = (() => {
               best.notes.push("learned", tallies.get(best.option.id).helped ? "learned.works" : away ? "learned.switch" : "learned.keep");
               for (const t of answered) best.proof.push(...t.proof);
             }
-            setOwn(bundle, lever.id, { option: best.option.id, basis: best.basis || (content ? "rotation" : "default"), reasons: best.notes.length ? best.notes : [content ? "rotation" : "default"], evidence: [...new Set(best.proof)] });
+            bundle[lever.id] = { option: best.option.id, basis: best.basis || (content ? "rotation" : "default"), reasons: best.notes.length ? best.notes : [content ? "rotation" : "default"], evidence: [...new Set(best.proof)] };
             evidence.push(...best.proof);
           }
           const following = levers.find((lever) => lever.follows === "support");
@@ -7294,7 +6964,7 @@ var SynkLearning = (() => {
               const existing = completions.get(decision.id);
               return existing ? copy(existing) : record({ type: "experience.completed", decisionId: decision.id, experienceId: decision.experienceId, variant: decision.selected.id });
             },
-            feedback: (completionId, value, decisionId) => record({ type: "feedback.given", completionId, value, ...decisionId !== void 0 ? { decisionId } : {} }),
+            feedback: (completionId, value) => record({ type: "feedback.given", completionId, value }),
             practice: (kind, fields) => {
               if (!fields || typeof fields !== "object" || Array.isArray(fields) || typeof kind !== "string") throw new TypeError("Atlas: invalid practice fields");
               return record({ ...fields, type: kind.startsWith("practice.") ? kind : `practice.${kind}` });
@@ -7321,7 +6991,7 @@ var SynkLearning = (() => {
             lines: () => understand(log, scope, clock()).lines
           };
         }
-        return Object.freeze({ VERSION, POLICIES, CONTEXT, validate, append, validationNeeds, validateIncrement, understand, decide, choice, createSession });
+        return Object.freeze({ VERSION, POLICIES, CONTEXT, validate, append, understand, decide, choice, createSession });
       });
     }
   });
@@ -7331,7 +7001,7 @@ var SynkLearning = (() => {
     "atlas/education.js"(exports, module) {
       "use strict";
       var VERDICTS = ["correct", "incorrect", "unassessed", "skipped"];
-      var { choiceRecord, summarize } = require_trail();
+      var { choiceRecord } = require_trail();
       function conceptsFor(map, task) {
         const ids = [];
         for (const id of task.concepts || []) {
@@ -7375,7 +7045,7 @@ var SynkLearning = (() => {
           firstExposure,
           ...task.measure ? { measure: task.measure } : {}
         });
-        let attempts = 0, broken = false, met = null, metCount = -1, qualifiedMet = null;
+        let attempts = 0, broken = false, met = null;
         const shown = /* @__PURE__ */ new Set();
         const guarded = (work) => {
           try {
@@ -7418,16 +7088,7 @@ var SynkLearning = (() => {
           // The record to append to the game's pending history once this item was answered
           // or its answer shown (see Trail.openHistory). Null until then.
           met() {
-            if (!met) return null;
-            const events = session.events();
-            if (events.length !== metCount) {
-              const ids = /* @__PURE__ */ new Set([decision.id, presentation.id, ...events.filter((e) => e.presentationId === presentation.id).map((e) => e.id)]);
-              const owned = events.filter((e) => ids.has(e.id) || e.type === "record.excluded" && ids.has(e.targetId));
-              const latest = owned.reduce((at, e) => Math.max(at, Date.parse(e.at), Date.parse(e.recordedAt)), -Infinity);
-              qualifiedMet = summarize(owned, { scope: presentation.scope, asOf: new Date(latest).toISOString() }).met.find((r) => r.itemKey === task.itemKey) || null;
-              metCount = events.length;
-            }
-            return qualifiedMet && { ...qualifiedMet, conceptIds: [...qualifiedMet.conceptIds] };
+            return met && { ...met, conceptIds: [...met.conceptIds] };
           }
         };
       }
@@ -7462,18 +7123,14 @@ var SynkLearning = (() => {
       }
       function learningReason({ status, label }) {
         if (typeof label !== "string") throw new TypeError("Vellum: invalid learning reason");
-        const named = `「${label}」`, topic = `${named}${particle(label, "은", "는")}`, object = `${named}${particle(label, "을", "를")}`;
+        const topic = `${label}${particle(label, "은", "는")}`, object = `${label}${particle(label, "을", "를")}`;
         const reasons = {
           unseen: `${topic} 아직 기록이 적어요. 짧게 확인해 봐요.`,
           checking: `${object} 조금 더 확인해 봐요.`,
           practice: `최근 놓친 ${object} 조금 더 연습해 봐요.`,
           supported: `${object} 도움과 함께 해냈어요. 이어서 살펴봐요.`,
           "recent-independent": `${object} 최근 혼자 해냈어요. 가볍게 이어가요.`,
-          review: `${object} 다시 살펴볼 때예요.`,
-          // Policy 5 (learning.js reasonStatus): the cell is new, the ability is not; and a missed item's one comeback.
-          "step-up": `${named} 앞 단계를 최근 혼자 해냈어요. 한 단계 올려 봐요.`,
-          "new-format": `${object} 다른 방식으로 확인해 봐요.`,
-          retry: `${named}에서 놓친 문제를 한 번 더 풀어 봐요.`
+          review: `${object} 다시 살펴볼 때예요.`
         };
         if (!Object.hasOwn(reasons, status)) throw new TypeError("Vellum: invalid learning reason");
         return reasons[status];
@@ -7482,94 +7139,7 @@ var SynkLearning = (() => {
         if (typeof when !== "string" || !when.trim()) throw new TypeError("Vellum: invalid situation line");
         return `${when} 쓰는 말이라 골랐어요.`;
       }
-      function activityReason({ reasons = [], state = "unseen", label } = {}) {
-        if (!Array.isArray(reasons)) throw new TypeError("Vellum: invalid activity reason");
-        if (reasons.includes("activity.none")) return "지금 조건에 맞는 활동이 없어요. 시간이나 소리 설정을 바꿔 볼 수 있어요.";
-        if (reasons.includes("review.due")) return "복습할 시간이 된 내용이 있어요. 짧게 다시 만나 봐요.";
-        const goal = reasons.includes("goal.declared");
-        if (reasons.includes("activity.retry")) return `처음에 놓친 부분을 다시 연습해 봐요.${goal ? " 고른 목표와 이어지는 활동이에요." : ""}`;
-        if (reasons.includes("activity.assisted")) return `도움과 함께 해낸 부분이에요. 한 번 더 살펴봐요.${goal ? " 고른 목표와 이어지는 활동이에요." : ""}`;
-        if (reasons.includes("practice.spent")) return `이 활동의 새 문항은 모두 만났어요. 다시 해도 좋지만 연습 기록은 새 문항으로만 바뀌어요.${goal ? " 고른 목표와 이어지는 활동이에요." : ""}`;
-        if (label && state !== "unseen") return `${learningReason({ status: state, label })}${goal ? " 고른 목표와 이어지는 활동이에요." : ""}`;
-        if (goal) return "직접 고른 목표와 이어지는 활동이에요. 짧게 시작해 봐요.";
-        if (reasons.includes("history.incomplete")) return "기록을 모두 확인하기 전이라 기본 활동으로 시작해요.";
-        return "아직 연습 기록이 적어요. 짧게 해 보며 맞춰 갈게요.";
-      }
-      function memberActivityReason({ kind, action = false } = {}) {
-        if (!["favorite", "opened"].includes(kind)) throw new TypeError("Vellum: invalid member activity basis");
-        if (kind === "favorite") return action ? "직접 즐겨찾기에 고른 앱에서 이어서 시작해요." : "직접 즐겨찾기에 고른 앱이에요. 이용 횟수와는 별개의 선택이에요.";
-        return action ? "최근 60일에 열어 본 앱에서 이어서 시작해요." : "연결을 허용한 뒤 최근 60일에 앱을 연 기록이에요. 실제 활동 완료나 좋아하는 정도를 뜻하지 않아요.";
-      }
-      function periodComparisonReason({ source, state } = {}) {
-        if (!["activity", "practice"].includes(source) || !["ready", "empty", "partial", "disabled"].includes(state)) throw new TypeError("Vellum: invalid period comparison");
-        if (state === "disabled") return "앱 이용 기록 연결이 꺼져 있어요. 연결을 허용한 뒤의 기록부터 모아요.";
-        if (state === "partial") return "연결 시작 시점이나 보관 범위 때문에 두 기간의 기록을 모두 확인할 수 없어요. 있는 기록만 보여드리고 차이는 계산하지 않아요.";
-        if (state === "empty") return "두 기간 모두에 기록이 있어야 차이를 비교해요. 기록이 없는 기간을 성향이나 실력의 변화로 판단하지 않아요.";
-        return source === "activity" ? "같은 길이의 두 기간에 앱을 연 횟수와 날짜를 비교해요. 활동 완료나 관심의 강도를 뜻하지 않아요." : "같은 길이의 두 기간에 답한 횟수를 비교해요. 혼자 응답에는 오답도 포함하며, 실력 성장이나 학습 효과를 뜻하지 않아요.";
-      }
-      var memberDate = (value) => {
-        const time = typeof value === "string" ? Date.parse(value) : NaN;
-        if (!Number.isFinite(time)) throw new TypeError("Vellum: invalid member evidence date");
-        const [year, month, day] = new Date(time + 9 * 36e5).toISOString().slice(0, 10).split("-").map(Number);
-        return `${year}년 ${month}월 ${day}일`;
-      };
-      function memberUnderstandingLine({ kind, label, count = 0, activeDays = 0, state = "observed", selection = null, periodEnd = null } = {}) {
-        if (typeof label !== "string" || !["observed", "agreed", "contextual", "disagreed", "declared", "empty", "disabled"].includes(state)) throw new TypeError("Vellum: invalid member understanding");
-        if (state === "disabled") return "이 자료의 연결이 꺼져 있어 관찰과 그에 대한 확인을 요약에 사용하지 않아요.";
-        if (state === "empty") return "아직 여러 날의 기록이 충분하지 않아요. 지금 선호하는 방식을 직접 고를 수 있어요.";
-        if (state === "declared") {
-          if (kind === "learning-topic") {
-            if (selection === "interested") return `${label}에 관심이 있다고 직접 알려 줬어요. 다음 설명에서도 이 선택을 먼저 참고해요.`;
-            if (selection === "practice-only") return `${label}${particle(label, "은", "는")} 연습에서 다룬 내용일 뿐이라고 직접 알려 줬어요.`;
-            if (selection === "not-now") return `${label}${particle(label, "은", "는")} 지금 관심 있는 내용이 아니라고 직접 알려 줬어요.`;
-            throw new TypeError("Vellum: invalid member topic selection");
-          }
-          return `직접 고른 내용: ${label}. 다음 설명에서도 이 선택을 먼저 참고해요.`;
-        }
-        if (!Number.isSafeInteger(count) || !Number.isSafeInteger(activeDays)) throw new TypeError("Vellum: invalid member observation count");
-        const period = periodEnd ? `${memberDate(periodEnd)} 기준 최근 30일` : "최근 30일";
-        const fact = kind === "usage-repeat" ? `${period}의 연결된 기록에서 ${label}${particle(label, "을", "를")} ${activeDays}일에 걸쳐 ${count}번 열었어요.` : kind === "learning-topic" ? `${period}의 학습 기록에서 ${label}${particle(label, "을", "를")} 다룬 응답이 ${activeDays}일에 걸쳐 ${count}건 있어요.` : `${period}의 학습 기록에서 ${label} 방식의 응답이 ${activeDays}일에 걸쳐 ${count}건 있어요.`;
-        if (state === "agreed") return `${fact} ${kind === "learning-topic" ? "관심 있는 내용이라고 직접 확인했어요." : "자신에게 맞는 이용 방식이라고 직접 확인했어요."}`;
-        if (state === "contextual") return `${fact} 다만 상황에 따라 달라지는 내용이라고 직접 알려 줬어요.`;
-        if (state === "disagreed") return `${fact} 이 기록을 자신의 관심이나 선호로 해석하지 않기로 했어요.`;
-        return `${fact} ${kind === "learning-topic" ? "다뤘다는 사실만으로 관심이라고 정하지 않아요." : "기록된 방식이며 선호나 효과를 뜻하지는 않아요."}`;
-      }
-      function memberUnderstandingSummary({ hasDeclaration, hasFeedback, practice = null, learning, usage, learningAt = null, usageAt = null }) {
-        if (typeof hasDeclaration !== "boolean" || typeof hasFeedback !== "boolean" || !["ready", "disabled", "unavailable"].includes(learning) || !["ready", "disabled", "unavailable"].includes(usage)) throw new TypeError("Vellum: invalid member summary");
-        let observation = "";
-        if (learning === "ready" && practice) {
-          const { answered, independent, assisted, activeDays, to } = practice;
-          if (![answered, independent, assisted, activeDays].every((n) => Number.isSafeInteger(n) && n >= 0) || independent + assisted > answered || activeDays > Math.min(answered, 31)) throw new TypeError("Vellum: invalid member practice summary");
-          const period = `${memberDate(to)} 기준 최근 30일`;
-          observation = answered ? `학습 기록은 ${period} 중 ${activeDays}일, 응답 ${answered}건이에요. 그중 도움 없이 답한 응답은 ${independent}건, 도움을 받은 응답은 ${assisted}건이에요. ${activeDays === 1 ? "하루의 기록만으로 반복되는 경향이나 선호를 정하지 않아요." : "연습에서 사용한 방식과 본인이 원하는 방식은 다를 수 있어요."}` : `${period}에는 학습 응답 기록이 없어요. 기록이 없다는 사실을 관심이나 실력이 없다는 뜻으로 보지 않아요.`;
-        }
-        const scope = [];
-        if (learning === "disabled") scope.push("학습 기록 연결이 꺼져 있어 이번 설명에 사용하지 않았어요.");
-        else if (learning === "unavailable") scope.push("학습 기록은 이번 설명에 연결되지 않았어요.");
-        else if (!practice) scope.push(learningAt ? `학습 자료는 ${memberDate(learningAt)} 기준이며, 기간별 응답 수를 함께 확인할 수 없어 요약하지 않았어요.` : "기간별 학습 응답 수를 확인할 수 없어 요약하지 않았어요.");
-        else if (hasDeclaration) scope.push(`학습 기록은 ${memberDate(practice.to)} 기준 최근 30일의 자료예요. 직접 알려준 선호와 연습에서 관찰한 사실을 구분해요.`);
-        if (usage === "disabled") scope.push("앱 이용 기록 연결이 꺼져 있어 이번 설명에 사용하지 않았어요.");
-        else if (usage === "unavailable") scope.push("앱 이용 기록은 이번 설명에 연결되지 않았어요.");
-        else if (usageAt) scope.push(`앱 이용 기록은 ${memberDate(usageAt)} 기준으로 확인했어요. 앱을 연 사실만으로 구체적인 관심을 정하지 않아요.`);
-        return {
-          headline: hasDeclaration ? "내가 확인한 선호와 지금의 기록" : "아직 나의 선호를 알아가는 중이에요",
-          opening: hasDeclaration ? "" : hasFeedback ? "기록에 대한 본인의 확인을 먼저 반영했어요. 아직 확인하지 않은 관심이나 편한 방식은 추측하지 않아요." : "아직 관심사와 편한 방식을 정리할 만큼 직접 확인한 내용이 없어요. 원하는 방식을 직접 알려 주면 다음 설명에 먼저 반영해요.",
-          observation,
-          scope: scope.join(" ")
-        };
-      }
-      function memberUnderstandingNote({ line, note }) {
-        if (typeof line !== "string" || typeof note !== "string" || [...note].length > 200 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]|[\uD800-\uDFFF]/u.test(note)) throw new TypeError("Vellum: invalid member note");
-        return note.trim() ? `${line} 직접 남긴 설명: “${note}”` : line;
-      }
-      function memberUnderstandingActivityReason({ kind, labels }) {
-        if (!["topic", "learning", "app"].includes(kind) || !Array.isArray(labels) || !labels.length || labels.some((label) => typeof label !== "string")) throw new TypeError("Vellum: invalid member activity link");
-        const named = labels.join(" · ");
-        if (kind === "learning") return `관심 있다고 직접 확인한 '${named}'에서 이어서 학습을 골라 볼 수 있어요.`;
-        if (kind === "app") return `이어서 이용할 앱으로 ${named}${particle(named, "을", "를")} 직접 골랐어요.`;
-        return `직접 고른 '${named}' 관심과 연결되는 앱이에요.`;
-      }
-      module.exports = { SUPPORTS, STUCK, reviewOpen, offerCue, learningReason, situationLine, activityReason, memberActivityReason, periodComparisonReason, memberUnderstandingLine, memberUnderstandingSummary, memberUnderstandingNote, memberUnderstandingActivityReason };
+      module.exports = { SUPPORTS, STUCK, reviewOpen, offerCue, learningReason, situationLine };
     }
   });
 
@@ -7608,11 +7178,6 @@ var SynkLearning = (() => {
             const key = scopeKey(row.scope);
             if (seen.has(key)) throw new TypeError("Temper: duplicate scope would double-count evidence");
             seen.add(key);
-            const attempts = /* @__PURE__ */ new Set();
-            for (const attempt of row.attempts) {
-              if (attempts.has(attempt.eventId)) throw new TypeError("Temper: duplicate attempt");
-              attempts.add(attempt.eventId);
-            }
           }
           return rows;
         }
@@ -7642,7 +7207,10 @@ var SynkLearning = (() => {
           for (const row of rows) {
             result.presented += row.presentations.length;
             result.excludedAttempts += row.excludedAttempts || 0;
+            const seen = /* @__PURE__ */ new Set();
             for (const a of row.attempts) {
+              if (seen.has(a.eventId)) throw new TypeError("Temper: duplicate attempt");
+              seen.add(a.eventId);
               result.attempts += 1;
               if (a.assisted === true) result.assisted += 1;
               else if (a.assisted === null) result.unknownAssistance += 1;
@@ -7778,363 +7346,6 @@ var SynkLearning = (() => {
             significanceTested: false
           };
         }
-        const FOLLOWUP = Object.freeze({
-          version: "temper-followup-3",
-          maxAnchorsPerGame: 96,
-          keepDays: 45,
-          table: 1,
-          windows: Object.freeze([["d1", 1, 3], ["d7", 7, 10], ["d30", 30, 37]].map(Object.freeze))
-        });
-        const cellOf = (row) => JSON.stringify([row.g, row.s, row.d, row.f, row.m, row.a]);
-        const validRow = (r) => !!r && typeof r === "object" && typeof r.id === "string" && typeof r.g === "string" && typeof r.s === "string" && Number.isFinite(r.at) && (r.ps === void 0 || Number.isFinite(r.ps)) && (r.pc === void 0 || Array.isArray(r.pc) && r.pc.every(Number.isFinite)) && (r.lf === void 0 || Number.isFinite(r.lf)) && (!r.p || Number.isFinite(r.ra) && Array.isArray(r.pf) && Array.isArray(r.fx) && r.fx.every(Array.isArray) && !!r.t && typeof r.t === "object" && Object.values(r.t).every((pair) => !!pair && Number.isFinite(pair.at)));
-        const sights = (s) => s === void 0 || !!s && typeof s === "object" && !Array.isArray(s) && Object.values(s).every(Number.isFinite);
-        const tableOf = (prior) => {
-          const t = prior?.followups;
-          return t && t.v === FOLLOWUP.table && Array.isArray(t.rows) && t.rows.every(validRow) && sights(t.fs) ? t : null;
-        };
-        function floorOf(prior, table) {
-          if (!prior) return -Infinity;
-          const clean = table ? table.folded === prior.folded : !prior.folded || prior.followupsPreserved === true && !prior.followupsLost;
-          const floor = Number.isFinite(table?.floor) ? table.floor : -Infinity;
-          return clean ? floor : Math.max(floor, Number.isFinite(prior.cutoff) ? prior.cutoff : -Infinity);
-        }
-        function followups({ events, summary, original = summary, prior = null, complete = true, asOf = summary?.asOf } = {}) {
-          summaries(summary);
-          summaries(original);
-          const now = Date.parse(asOf), day = 864e5, keep = FOLLOWUP.keepDays * day, own = scopeKey(summary.scope);
-          if (!Array.isArray(events) || !Number.isFinite(now) || scopeKey(original.scope) !== own) throw new TypeError("Temper: invalid follow-up evidence");
-          const visible = events.filter((e) => scopeKey(e.scope) === own && Date.parse(e.at) <= now && Date.parse(e.recordedAt) <= now);
-          const byId = new Map(visible.map((e) => [e.id, e])), position = new Map(visible.map((e, i) => [e.id, i]));
-          const withdrawn = new Set(prior?.withdrawn || []), excluded = new Set(visible.filter((e) => e.type === "record.excluded").map((e) => e.targetId));
-          const gone = (id) => excluded.has(id) || withdrawn.has(id);
-          const completion = new Map(visible.filter((e) => e.type === "experience.completed").map((e) => [e.decisionId, e]));
-          const current = new Map(summary.attempts.map((a) => [a.eventId, a]));
-          const stamp = (a) => Date.parse(a.at), before = (a, b) => position.get(a.eventId ?? a.id) < position.get(b.eventId ?? b.id) && stamp(a) <= stamp(b) && Date.parse(a.recordedAt) <= Date.parse(b.recordedAt);
-          const game = (a) => byId.get(a.decisionId)?.experienceId;
-          const tuple = (a) => JSON.stringify([
-            game(a),
-            a.measure?.skillId,
-            a.measure?.difficulty,
-            a.measure?.responseFormat,
-            a.measure?.modality,
-            a.measure?.audioRequired
-          ]);
-          const framed = (a) => {
-            const p = byId.get(a.presentationId), d = byId.get(a.decisionId), done = completion.get(a.decisionId);
-            return p?.type === "practice.presented" && d?.type === "decision.made" && done && before(d, p) && before(p, a) && before(a, done);
-          };
-          const qualified = (a) => a?.attemptNo === 1 && a.measure && a.measure.responseFormat !== "unknown" && !a.exclusionReason && [true, false].includes(a.assisted) && ["correct", "incorrect"].includes(a.verdict) && framed(a);
-          const aside = /* @__PURE__ */ new Map();
-          for (const e of visible) if (["practice.helped", "practice.delivery"].includes(e.type)) {
-            if (!aside.has(e.presentationId)) aside.set(e.presentationId, []);
-            aside.get(e.presentationId).push(e);
-          }
-          const proofs = (a) => (aside.get(a.presentationId) || []).filter((e) => before(e, a)).map((e) => e.id);
-          const invalidated = (a) => [a.eventId, a.presentationId, a.decisionId, completion.get(a.decisionId)?.id, ...proofs(a)].some(gone);
-          const shown = /* @__PURE__ */ new Map(), firstShown = /* @__PURE__ */ new Map(), foldedShown = /* @__PURE__ */ new Set();
-          const trace = (p) => [`item:${p.itemKey}`, `family:${p.measure?.familyKey || p.itemKey}`];
-          for (const p of visible.filter((e) => e.type === "practice.presented")) for (const key of trace(p)) {
-            const first = shown.get(key);
-            if (!first || stamp(p) < stamp(first) || stamp(p) === stamp(first) && before(p, first)) shown.set(key, p);
-            firstShown.set(key, Math.min(firstShown.get(key) ?? Infinity, stamp(p)));
-          }
-          for (const [, item, family] of prior?.presented || []) {
-            foldedShown.add(`item:${item}`);
-            foldedShown.add(`family:${family}`);
-          }
-          const fresh = (a) => trace(byId.get(a.presentationId)).every((key) => !foldedShown.has(key) && shown.get(key)?.id === a.presentationId);
-          const trailKeys = (p) => [`item:${p.itemKey}`, ...p.measure ? [`family:${p.measure.familyKey}`] : []];
-          const metAt = /* @__PURE__ */ new Map();
-          for (const e of visible) if (["practice.helped", "practice.attempted"].includes(e.type) && byId.get(e.presentationId)?.type === "practice.presented")
-            for (const key of trailKeys(byId.get(e.presentationId))) {
-              if (!metAt.has(key)) metAt.set(key, []);
-              metAt.get(key).push(e);
-            }
-          const metLate = (answer, at) => [`item:${answer.i}`, `family:${answer.fa}`].some((key) => (metAt.get(key) || []).some((e) => stamp(e) < at && !(answer.pf || []).includes(e.id)));
-          const kindOf = (e) => e.type === "practice.attempted" ? "attempt" : e.level === "answer" ? "answer" : "help";
-          const foldedKind = (key, kind) => !!prior?.keys && Object.prototype.hasOwnProperty.call(prior.keys, key) && (prior.keys[key] & { attempt: 1, answer: 2, help: 4 }[kind]) !== 0;
-          const foldedKey = (key) => foldedShown.has(key) || !!prior?.keys && Object.prototype.hasOwnProperty.call(prior.keys, key);
-          const byTime = (a) => {
-            const p = byId.get(a.presentationId), at = stamp(a), pos = position.get(a.eventId);
-            const earlierOf = (kinds) => trailKeys(p).some((key) => kinds.some((kind) => foldedKind(key, kind)) || (metAt.get(key) || []).some((e) => e.id !== a.eventId && kinds.includes(kindOf(e)) && (stamp(e) < at || stamp(e) === at && position.get(e.id) < pos)));
-            const assisted = earlierOf(["help", "answer"]) ? true : p.firstExposure === true ? false : null;
-            const exposure = earlierOf(["attempt", "answer"]) || p.firstExposure === false ? "repeat" : p.firstExposure === true ? "new" : "unknown";
-            return { ...a, assisted, exposure, independent: !a.exclusionReason && assisted === false && exposure === "new" && ["correct", "incorrect"].includes(a.verdict) };
-          };
-          const standing = (a) => JSON.stringify([qualified(a), counted(a) && a.verdict === "correct"]);
-          const misread = (a) => {
-            const t = byTime(a);
-            return (t.assisted !== a.assisted || t.exposure !== a.exposure) && standing(t) !== standing(a);
-          };
-          const ordered = [...original.attempts].sort((a, b) => stamp(a) - stamp(b) || position.get(a.eventId) - position.get(b.eventId));
-          const inCell = /* @__PURE__ */ new Map();
-          for (const a of ordered) {
-            const cell = tuple(a);
-            if (!inCell.has(cell)) inCell.set(cell, []);
-            inCell.get(cell).push(a);
-          }
-          const table = tableOf(prior), floor = floorOf(prior, table), usable = complete === true, iso = (ms) => new Date(ms).toISOString();
-          const folded = table && Number.isFinite(prior.cutoff) ? prior.cutoff : -Infinity;
-          const frozenSight = table?.fs || {};
-          const timely = (a) => {
-            const p = byId.get(a.presentationId), keys = trace(p), sight = frozenSight[keys[1]] ?? (Number.isFinite(floor) && foldedShown.has(keys[1]) ? floor : void 0);
-            return keys.every((key) => shown.get(key)?.id === p.id) && (Number.isFinite(sight) ? sight >= stamp(p) : keys.every((key) => !foldedShown.has(key)));
-          };
-          const frozen = (a) => typeof a.at === "number", when = (a) => frozen(a) ? a.at : stamp(a);
-          const chain = /* @__PURE__ */ new Map(), cycles = /* @__PURE__ */ new Map(), overtaken = /* @__PURE__ */ new Set(), begin = (cell, a) => {
-            chain.set(cell, a);
-            if (!cycles.has(cell)) cycles.set(cell, []);
-            cycles.get(cell).push(a);
-          };
-          const bounds = /* @__PURE__ */ new Map(), known = /* @__PURE__ */ new Map();
-          for (const row of [...table?.rows || []].sort((x, y) => x.at - y.at)) {
-            const cell = cellOf(row), running = chain.get(cell), before2 = [...row.pc || [], ...Number.isFinite(row.ps) ? [row.ps] : []];
-            known.set(cell, [...known.get(cell) || [], ...before2]);
-            if (row.at > now) bounds.set(cell, [...bounds.get(cell) || [], ...before2]);
-            else if (!running || row.at > when(running) + keep) {
-              if (running && Number.isFinite(running.lf) && when(running) + keep < running.lf) overtaken.add(row.id);
-              begin(cell, row);
-            }
-          }
-          const inside = (cell, at) => (bounds.get(cell) || []).some((ps) => at >= ps && at <= ps + keep);
-          const history = (cell) => {
-            const head = when(cycles.get(cell)[0]);
-            return (known.get(cell) || []).filter((at) => at < head);
-          };
-          const lateStarts = /* @__PURE__ */ new Map(), unsure = /* @__PURE__ */ new Set(), covered = (cell, at) => [...history(cell), ...lateStarts.get(cell) || [], ...cycles.get(cell).map(when)].some((start) => at >= start && at <= start + keep);
-          for (const a of ordered) {
-            if (!qualified(a)) continue;
-            const cell = tuple(a), running = chain.get(cell);
-            if (running && frozen(running) && stamp(a) < running.at) {
-              if (!covered(cell, stamp(a))) {
-                overtaken.add(running.id);
-                lateStarts.set(cell, [...lateStarts.get(cell) || [], stamp(a)]);
-              }
-            } else if (stamp(a) > floor && (!running || stamp(a) > when(running) + keep) && !inside(cell, stamp(a))) {
-              const lateBy = running && (frozen(running) ? running.lf : stamp(running) <= folded ? folded : void 0);
-              if (Number.isFinite(lateBy) && when(running) + keep < lateBy) unsure.add(a.eventId);
-              begin(cell, a);
-            }
-          }
-          const prevStart = /* @__PURE__ */ new Map(), earlier = /* @__PURE__ */ new Map();
-          for (const [cell, list] of cycles) {
-            const all = [.../* @__PURE__ */ new Set([...history(cell), ...lateStarts.get(cell) || [], ...list.map(when)])].sort((x, y) => x - y);
-            for (const a of list) {
-              const before2 = all.filter((start) => start < when(a));
-              if (before2.length) prevStart.set(a, before2.at(-1));
-              if (before2.length > 1) earlier.set(a, before2.slice(0, -1));
-            }
-          }
-          const withPs = (a) => ({ ...prevStart.has(a) ? { ps: prevStart.get(a) } : {}, ...earlier.has(a) ? { pc: earlier.get(a) } : {} });
-          const toRow = (a) => {
-            const actual = current.get(a.eventId), m = a.measure;
-            return {
-              g: game(a),
-              s: m.skillId,
-              d: m.difficulty,
-              f: m.responseFormat,
-              m: m.modality,
-              a: m.audioRequired,
-              tv: a.taskVersion,
-              id: a.eventId,
-              at: stamp(a),
-              ra: Date.parse(a.recordedAt),
-              i: a.itemKey,
-              fa: m.familyKey,
-              p: a.presentationId,
-              dc: a.decisionId,
-              cp: completion.get(a.decisionId).id,
-              k: counted(a) && a.verdict === "correct" ? "retention" : "recovery",
-              x: invalidated(a) || !actual || !qualified(actual) ? 1 : 0,
-              pf: proofs(a),
-              fx: [],
-              t: {},
-              ...withPs(a),
-              ...stamp(a) <= folded ? { lf: folded } : {}
-            };
-          };
-          const pairOf = (a) => {
-            const actual = current.get(a.eventId), p = byId.get(a.presentationId);
-            const pair = { id: a.eventId, at: stamp(a), pa: stamp(p), i: a.itemKey, fa: a.measure.familyKey, p: a.presentationId, dc: a.decisionId, cp: completion.get(a.decisionId).id, pf: proofs(a), x: 0, s: null, o: null, r: null };
-            const result = (x) => !qualified(x) || x.exposure !== "new" || x.assisted === false && !counted(x) ? { s: "unavailable", r: x.exclusionReason || "unassessable-target" } : { s: "observed", o: `${x.assisted ? "assisted" : "independent"}-${x.verdict}` };
-            if (invalidated(a) || !actual) pair.x = 1;
-            else {
-              const read = result(actual);
-              Object.assign(pair, read);
-              if (JSON.stringify(result(byTime(actual))) !== JSON.stringify(read) || stamp(a) <= folded && trailKeys(p).some(foldedKey)) pair.l = 1;
-            }
-            return pair;
-          };
-          const live = [...chain.values()].filter((a) => now - when(a) <= keep && (!frozen(a) || a.p)).sort((x, y) => when(x) - when(y));
-          const used = /* @__PURE__ */ new Map(), selected = /* @__PURE__ */ new Set();
-          for (const a of live) {
-            const g = frozen(a) ? a.g : game(a), n = used.get(g) || 0;
-            used.set(g, n + 1);
-            if (n < FOLLOWUP.maxAnchorsPerGame) selected.add(a);
-          }
-          const items = [], rows = [];
-          for (const anchor of live) {
-            const row = frozen(anchor) ? { ...anchor, fx: [...anchor.fx || []], t: { ...anchor.t }, pf: anchor.pf || [] } : toRow(anchor), cell = cellOf(row);
-            if (frozen(anchor)) Object.assign(row, withPs(anchor));
-            if ([row.id, row.p, row.dc, row.cp, ...row.pf].some(gone)) row.x = 1;
-            if (overtaken.has(row.id) || row.k === "retention" && metLate(row, row.at)) row.l = 1;
-            if (!frozen(anchor) && stamp(anchor) <= folded && trace(byId.get(anchor.presentationId)).some(foldedKey)) row.l = 1;
-            if (!frozen(anchor) && (misread(anchor) || unsure.has(anchor.eventId))) row.l = 1;
-            const logged = position.has(row.id) ? { eventId: row.id, at: iso(row.at), recordedAt: iso(row.ra) } : null;
-            const follows = (e) => row.ra <= Date.parse(e.recordedAt) && (row.at < stamp(e) || row.at === stamp(e) && (!logged || before(logged, e)));
-            for (const h of summary.help) if (h.presentationId === row.p && ["answer", "explanation"].includes(h.level) && follows(h) && !row.fx.some(([id]) => id === h.eventId)) row.fx.push([h.eventId, stamp(h)]);
-            row.fx = row.fx.filter(([id]) => !gone(id));
-            const candidates = (inCell.get(cell) || []).filter((a) => a.eventId !== row.id && a.attemptNo === 1 && framed(a) && follows(byId.get(a.presentationId)) && a.measure.familyKey !== row.fa && a.itemKey !== row.i);
-            const targets = candidates.filter(fresh), early = candidates.filter(timely);
-            const measure2 = { skillId: row.s, modality: row.m, difficulty: row.d, audioRequired: row.a, responseFormat: row.f, taskVersion: row.tv };
-            for (const [window2, start, end] of FOLLOWUP.windows) {
-              const due = row.at + start * day, expires = row.at + end * day, within = (a) => stamp(a) >= due && stamp(a) < expires;
-              const lost = due <= row.lf && Object.values(frozenSight).some((at) => at >= row.at && at < expires && at <= row.lf);
-              const first = early.find(within), found = due <= floor || lost ? null : targets.find(within);
-              const stored = row.t[window2] || null, ahead = !!stored && stored.at > now, kept = ahead ? null : stored;
-              const reread = !ahead && !!found && (!kept || found.eventId === kept.id);
-              const pair = reread ? pairOf(found) : stored ? { ...stored } : first && !lost && due > floor ? { ...pairOf(first), l: 1 } : null;
-              if (pair) row.t[window2] = pair;
-              if (pair && [pair.id, pair.p, pair.dc, pair.cp, ...pair.pf || []].some(gone)) pair.x = 1;
-              const late = (key) => firstShown.get(key) < pair.pa;
-              if (pair && (stored?.l || first && stamp(first) < pair.at || [`item:${pair.i}`, `family:${pair.fa}`].some(late) || /^independent/.test(pair.o) && metLate(pair, pair.at))) pair.l = 1;
-              const shown2 = ahead ? null : pair;
-              let status = now < due ? "not_due" : now < expires ? "due" : "missed", outcome = null, reason = null;
-              if (!usable) {
-                status = "unavailable";
-                reason = "incomplete-history";
-              } else if (row.x) {
-                status = "invalidated";
-                reason = "source-withdrawn";
-              } else if (row.l) {
-                status = "unavailable";
-                reason = "adjusted-history";
-              } else if (shown2?.x) {
-                status = "invalidated";
-                reason = "target-withdrawn";
-              } else if (shown2?.l) {
-                status = "unavailable";
-                reason = "adjusted-history";
-              } else if (shown2) {
-                status = shown2.s;
-                outcome = shown2.o;
-                reason = shown2.r;
-              } else if (due <= floor) {
-                status = "unavailable";
-                reason = "older-source-unavailable";
-              } else if (lost) {
-                status = "unavailable";
-                reason = "adjusted-history";
-              }
-              if (selected.has(anchor)) items.push({
-                id: `${row.id}:${window2}`,
-                sourceAttemptId: row.id,
-                sourceAt: iso(row.at),
-                gameId: row.g,
-                measure: measure2,
-                kind: row.k,
-                window: window2,
-                dueAt: iso(due),
-                expiresAt: iso(expires),
-                status,
-                reason,
-                targetAttemptId: shown2?.id || null,
-                targetAt: shown2 ? iso(shown2.at) : null,
-                outcome,
-                correctionEventIds: row.fx.filter(([, at]) => !shown2 || at <= shown2.pa).map(([id]) => id)
-              });
-            }
-            rows.push(row);
-          }
-          const starts = [...cycles.values()].map((list) => list.map((a) => frozen(a) ? { g: a.g, s: a.s, d: a.d, f: a.f, m: a.m, a: a.a, id: a.id, at: a.at, ...withPs(a), ...Number.isFinite(a.lf) ? { lf: a.lf } : {} } : {
-            g: game(a),
-            s: a.measure.skillId,
-            d: a.measure.difficulty,
-            f: a.measure.responseFormat,
-            m: a.measure.modality,
-            a: a.measure.audioRequired,
-            id: a.eventId,
-            at: stamp(a),
-            ...withPs(a),
-            ...stamp(a) <= folded ? { lf: folded } : {}
-          }));
-          const report = {
-            policy: FOLLOWUP.version,
-            asOf,
-            observationOpportunities: true,
-            evidenceComplete: usable,
-            coverage: {
-              folded: prior?.folded || 0,
-              adjusted: prior?.adjusted || 0,
-              limited: live.length > selected.size,
-              excludedAnchors: live.length - selected.size,
-              floor: Number.isFinite(floor) ? iso(floor) : null,
-              reason: !usable ? "incomplete-history" : floor > now - keep ? "older-source-unavailable" : null
-            },
-            items,
-            learningEffectClaim: false,
-            causalClaim: false,
-            policyPromotion: false
-          };
-          const markAhead = (row) => {
-            const out = { ...row, t: { ...row.t } };
-            if (out.k === "retention" && metLate(out, out.at)) out.l = 1;
-            for (const [window2, pair] of Object.entries(out.t)) if ([`item:${pair.i}`, `family:${pair.fa}`].some((key) => firstShown.get(key) < pair.pa) || /^independent/.test(pair.o) && metLate(pair, pair.at)) out.t[window2] = { ...pair, l: 1 };
-            return out;
-          };
-          Object.defineProperty(report, "sealing", { enumerable: false, value: {
-            rows,
-            starts,
-            floor,
-            now,
-            later: (table?.rows || []).filter((row) => row.at > now).map(markAhead),
-            // A family folded before without a frozen time was seen before anything left in the log: a later sight never stands in for it.
-            sights: [...Object.entries(frozenSight), ...[...firstShown].filter(([key]) => Number.isFinite(frozenSight[key]) || !foldedShown.has(key))]
-          } });
-          return report;
-        }
-        function sealFollowups(report, { cutoff, folded, presented = [] }) {
-          const { rows, starts, floor, now, later, sights: seen = [] } = report.sealing, full = new Map(rows.map((row) => [row.id, row])), out = [];
-          const fs = {}, oldest = now - FOLLOWUP.keepDays * 864e5;
-          const first = /* @__PURE__ */ new Map();
-          for (const [key, at] of seen) if (key.startsWith("family:") && !(first.get(key) <= at)) first.set(key, at);
-          for (const [key, at] of first) if (at <= cutoff && at >= oldest) fs[key] = at;
-          const met = new Set(presented.flatMap(([, item, family]) => [`item:${item}`, `family:${family}`]));
-          const held = (pair) => !!pair.l || pair.at <= cutoff || pair.at > now || met.has(`item:${pair.i}`) || met.has(`family:${pair.fa}`);
-          for (const cycle of starts) {
-            const start = cycle.filter((a) => a.at <= cutoff).at(-1), row = start && full.get(start.id);
-            if (row) out.push({ ...row, t: Object.fromEntries(Object.entries(row.t).filter(([, pair]) => held(pair))) });
-            else if (start) out.push(start);
-          }
-          return { v: FOLLOWUP.table, folded, ...Number.isFinite(floor) ? { floor } : {}, ...Object.keys(fs).length ? { fs } : {}, rows: [...out, ...later] };
-        }
-        function lateHelp(table, helps) {
-          const came = (p, at) => helps.some((h) => h.type === "practice.helped" && h.presentationId === p && Date.parse(h.at) < at);
-          const hit = (pair) => /^independent/.test(pair.o) && came(pair.p, pair.at), anchored = (row) => row.k === "retention" && came(row.p, row.at);
-          const marked = (row) => anchored(row) || !!row.t && Object.values(row.t).some(hit);
-          if (!tableOf({ followups: table }) || !table.rows.some(marked)) return table;
-          return { ...table, rows: table.rows.map((row) => !marked(row) ? row : {
-            ...row,
-            ...anchored(row) ? { l: 1 } : {},
-            t: Object.fromEntries(Object.entries(row.t).map(([w, pair]) => [w, hit(pair) ? { ...pair, l: 1 } : pair]))
-          }) };
-        }
-        function carryMarks(table, others) {
-          if (!tableOf({ followups: table })) return table;
-          const marks = /* @__PURE__ */ new Set();
-          for (const other of others) if (other && other !== table && tableOf({ followups: other })) for (const row of other.rows) {
-            if (row.l) marks.add(row.id);
-            for (const [window2, pair] of Object.entries(row.t || {})) if (pair.l) marks.add(`${row.id}:${window2}:${pair.id}`);
-          }
-          let changed = false;
-          const rows = !marks.size ? table.rows : table.rows.map((row) => {
-            const lost = Object.entries(row.t || {}).filter(([window2, pair]) => !pair.l && marks.has(`${row.id}:${window2}:${pair.id}`)).map(([window2]) => window2);
-            if (!lost.length && (row.l || !marks.has(row.id))) return row;
-            changed = true;
-            return { ...row, ...marks.has(row.id) ? { l: 1 } : {}, ...lost.length ? { t: { ...row.t, ...Object.fromEntries(lost.map((window2) => [window2, { ...row.t[window2], l: 1 }])) } } : {} };
-          });
-          return changed ? { ...table, rows } : table;
-        }
         const FLIP_WINDOW = 2;
         const COOL_DOWN = 2;
         function check({ spec, knob, from, to, step, phase = "response", history = [], frozen = false } = {}) {
@@ -8154,7 +7365,7 @@ var SynkLearning = (() => {
           }
           return { ok: true, rail: null };
         }
-        return Object.freeze({ VERSION, MINIMUM_PER_CELL, measure, combine, compare, groups, FOLLOWUP, followups, sealFollowups, lateHelp, carryMarks, FLIP_WINDOW, COOL_DOWN, check });
+        return Object.freeze({ VERSION, MINIMUM_PER_CELL, measure, combine, compare, groups, FLIP_WINDOW, COOL_DOWN, check });
       });
     }
   });
@@ -8173,7 +7384,6 @@ var SynkLearning = (() => {
         "decision.made",
         "experience.completed",
         "record.excluded",
-        "feedback.given",
         "practice.presented",
         "practice.helped",
         "practice.attempted",
@@ -8187,7 +7397,7 @@ var SynkLearning = (() => {
       }
       function validate(ledger) {
         const cellOk = (cell) => plain(cell) && Array.isArray(cell.ind) && cell.ind.length <= KEEP && cell.ind.every((r) => Array.isArray(r) && (r.length === 4 || r.length === 5 && typeof r[4] === "string") && typeof r[0] === "string" && Number.isFinite(r[1]) && ["correct", "incorrect"].includes(r[2]) && typeof r[3] === "string") && Array.isArray(cell.helped) && cell.helped.length <= MAX_ENTRIES && cell.helped.every((h) => Number.isFinite(h) || Array.isArray(h) && h.length === 2 && typeof h[0] === "string" && Number.isFinite(h[1])) && Number.isInteger(cell.unassessed) && cell.unassessed >= 0;
-        if (!plain(ledger) || ledger.version !== VERSION || !Number.isInteger(ledger.folded) || ledger.folded < 0 || !(ledger.cutoff === null || Number.isFinite(ledger.cutoff)) || !plain(ledger.keys) || Object.keys(ledger.keys).length > MAX_ENTRIES || Object.values(ledger.keys).some((v) => !Number.isInteger(v) || v < 1 || v > 7) || !Array.isArray(ledger.presented) || ledger.presented.length > MAX_ENTRIES || ledger.presented.some((r) => !Array.isArray(r) || r.length !== 4 || r.slice(0, 3).some((v) => typeof v !== "string") || !Number.isInteger(r[3]) || r[3] < 1) || !plain(ledger.cells) || !Object.values(ledger.cells).every(cellOk) || !plain(ledger.content) || !Object.values(ledger.content).every(cellOk) || !(ledger.counts === null || plain(ledger.counts)) || !(ledger.adjusted === void 0 || Number.isInteger(ledger.adjusted) && ledger.adjusted >= 0) || !(ledger.parents === void 0 || plain(ledger.parents) && Object.keys(ledger.parents).length <= MAX_ENTRIES && Object.values(ledger.parents).every((p) => Array.isArray(p) && (p.length === 2 || p.length === 3) && p.every((id, i) => i === 2 && id === null || typeof id === "string" && id.length > 0))) || !(ledger.withdrawn === void 0 || Array.isArray(ledger.withdrawn) && ledger.withdrawn.length <= MAX_ENTRIES && ledger.withdrawn.every((id) => typeof id === "string" && id.length > 0)) || !(ledger.followupsLost === void 0 || plain(ledger.followupsLost) && Number.isInteger(ledger.followupsLost.anchors) && ledger.followupsLost.anchors > 0 && ledger.followupsLost.anchors <= 24 && Number.isFinite(ledger.followupsLost.at)) || !(ledger.followupsPreserved === void 0 || typeof ledger.followupsPreserved === "boolean") || !(ledger.local === void 0 || ledger.local === true)) throw new TypeError("Ledger: unreadable");
+        if (!plain(ledger) || ledger.version !== VERSION || !Number.isInteger(ledger.folded) || ledger.folded < 0 || !(ledger.cutoff === null || Number.isFinite(ledger.cutoff)) || !plain(ledger.keys) || Object.keys(ledger.keys).length > MAX_ENTRIES || Object.values(ledger.keys).some((v) => !Number.isInteger(v) || v < 1 || v > 7) || !Array.isArray(ledger.presented) || ledger.presented.length > MAX_ENTRIES || ledger.presented.some((r) => !Array.isArray(r) || r.length !== 4 || r.slice(0, 3).some((v) => typeof v !== "string") || !Number.isInteger(r[3]) || r[3] < 1) || !plain(ledger.cells) || !Object.values(ledger.cells).every(cellOk) || !plain(ledger.content) || !Object.values(ledger.content).every(cellOk) || !(ledger.counts === null || plain(ledger.counts)) || !(ledger.adjusted === void 0 || Number.isInteger(ledger.adjusted) && ledger.adjusted >= 0) || !(ledger.local === void 0 || ledger.local === true)) throw new TypeError("Ledger: unreadable");
         return ledger;
       }
       var before = (ledger, traceKey, kinds) => {
@@ -8205,31 +7415,14 @@ var SynkLearning = (() => {
       }
       var cellOf = (ledger, key) => ledger && own(ledger.cells, key) ? ledger.cells[key] : null;
       var contentOf = (ledger, key) => ledger && own(ledger.content, key) ? ledger.content[key] : null;
-      function trimParents(ledger) {
-        if (!ledger.parents) return ledger;
-        const ids = /* @__PURE__ */ new Set();
-        for (const table of [ledger.cells, ledger.content]) for (const cell of Object.values(table)) {
-          for (const row of cell.ind) ids.add(row[0]);
-          for (const row of cell.helped) if (Array.isArray(row)) ids.add(row[0]);
-        }
-        ledger.parents = Object.fromEntries(Object.entries(ledger.parents).filter(([id]) => ids.has(id)));
-        return ledger;
-      }
       function fold(previous, events, { scope, log = events, local = false }) {
         const base = previous || empty();
-        const ledger = { ...base, keys: { ...base.keys }, cells: { ...base.cells }, content: { ...base.content }, parents: Object.assign(/* @__PURE__ */ Object.create(null), base.parents) };
+        const ledger = { ...base, keys: { ...base.keys }, cells: { ...base.cells }, content: { ...base.content } };
         if (!events.length) return ledger;
         const time = (e) => Math.max(Date.parse(e.at), Date.parse(e.recordedAt));
         const latest = log.reduce((max, e) => Math.max(max, time(e)), -Infinity);
         const decisions = events.filter((e) => e.type === "decision.made").map((e) => e.id);
         const summary = Trail.summarize(log, { scope, asOf: new Date(latest).toISOString(), prior: previous, decisions });
-        const deliveries = /* @__PURE__ */ new Map(), proof = /* @__PURE__ */ new Map(), seen = /* @__PURE__ */ new Set();
-        for (const e of log) {
-          if (seen.has(e.id) || e.scope.domain !== scope.domain || e.scope.workspace !== scope.workspace || e.scope.subject !== scope.subject) continue;
-          seen.add(e.id);
-          if (e.type === "practice.delivery") deliveries.set(e.presentationId, e.id);
-          if (e.type === "practice.attempted") proof.set(e.id, deliveries.get(e.presentationId));
-        }
         const presented = new Map(events.filter((e) => e.type === "practice.presented").map((e) => [e.id, e]));
         for (const e of events) {
           if (e.type !== "practice.helped" && e.type !== "practice.attempted") continue;
@@ -8252,7 +7445,6 @@ var SynkLearning = (() => {
           const at = Date.parse(a.at);
           if (a.independent) cell.ind.push([a.eventId, at, a.verdict, a.measure.familyKey, ...a.itemKey !== a.measure.familyKey ? [a.itemKey] : []]);
           if (!a.exclusionReason && a.assisted === true && a.verdict === "correct") cell.helped.push([a.eventId, at]);
-          if (a.independent || !a.exclusionReason && a.assisted === true && a.verdict === "correct") ledger.parents[a.eventId] = [a.presentationId, a.decisionId, a.measure.audioRequired ? proof.get(a.eventId) : null];
           if (a.verdict === "unassessed" || a.verdict === "skipped") cell.unassessed += 1;
         };
         for (const a of summary.attempts) {
@@ -8270,19 +7462,18 @@ var SynkLearning = (() => {
         ledger.cutoff = Math.max(ledger.cutoff ?? -Infinity, events.reduce((max, e) => Math.max(max, time(e)), -Infinity));
         ledger.folded += events.length;
         if (local) ledger.local = true;
-        return trimParents(ledger);
+        return ledger;
       }
-      function plan(events, { keep, olderThan, unfinishedBefore = olderThan, respondedBefore = -Infinity, open = [] }) {
+      function plan(events, { keep, olderThan, unfinishedBefore = olderThan, open = [] }) {
         if (events.length <= keep) return null;
         const groupOf = /* @__PURE__ */ new Map(), groups = /* @__PURE__ */ new Map();
         const join = (id, event) => {
-          if (!groups.has(id)) groups.set(id, { id, events: [], max: -Infinity, open: false, done: false, responded: -Infinity });
+          if (!groups.has(id)) groups.set(id, { id, events: [], max: -Infinity, open: false, done: false });
           const g = groups.get(id);
           g.events.push(event);
           g.max = Math.max(g.max, Date.parse(event.at), Date.parse(event.recordedAt));
           groupOf.set(event.id, id);
           if (event.type === "experience.completed") g.done = true;
-          if (event.type === "feedback.given") g.responded = Math.max(g.responded, Date.parse(event.at));
         };
         const pinned = /* @__PURE__ */ new Set();
         for (const e of events) {
@@ -8307,7 +7498,7 @@ var SynkLearning = (() => {
         const folded2 = /* @__PURE__ */ new Set();
         for (const g of order) {
           if (remaining <= keep || g.max >= olderThan) break;
-          if (g.open || !g.done && g.max >= unfinishedBefore || g.responded > -Infinity && g.responded >= respondedBefore) continue;
+          if (g.open || !g.done && g.max >= unfinishedBefore) continue;
           for (const e of g.events) folded2.add(e.id);
           remaining -= g.events.length;
           cutoff = g.max;
@@ -8316,7 +7507,7 @@ var SynkLearning = (() => {
         return { cutoff, folded: events.filter((e) => folded2.has(e.id)), kept: events.filter((e) => !folded2.has(e.id)) };
       }
       var folded = (ledger, event) => !!ledger && ledger.cutoff !== null && FOLDABLE.includes(event.type) && Date.parse(event.at) <= ledger.cutoff;
-      var reference = (e) => e?.type === "decision.made" ? void 0 : e?.decisionId ?? e?.presentationId ?? e?.targetId ?? e?.completionId;
+      var reference = (e) => e?.type === "decision.made" ? void 0 : e?.decisionId ?? e?.presentationId ?? e?.targetId;
       var stray = (event, known) => {
         const ref = reference(event);
         return typeof ref === "string" && !known.has(ref);
@@ -8327,24 +7518,7 @@ var SynkLearning = (() => {
         const ca = a?.cutoff ?? -Infinity, cb = b?.cutoff ?? -Infinity;
         return ca === cb ? 0 : ca > cb ? 1 : -1;
       }
-      function reconcile(a, b) {
-        if (!a || !b || !Math.max(a.adjusted || 0, b.adjusted || 0, a.withdrawn?.length || 0, b.withdrawn?.length || 0)) return null;
-        if (a === b || JSON.stringify(a) === JSON.stringify(b)) return a;
-        const order = (x, y) => {
-          const delta = helpedAt(x) - helpedAt(y), u = JSON.stringify(x), v = JSON.stringify(y);
-          return delta || (u === v ? 0 : u < v ? -1 : 1);
-        };
-        const withdrawn = [.../* @__PURE__ */ new Set([...a.withdrawn || [], ...b.withdrawn || []])].sort();
-        const next = { ...demote(compare(a, b) < 0 ? b : a, { excluded: withdrawn, linkedOnly: true }, () => null) };
-        for (const name of ["cells", "content"]) next[name] = Object.fromEntries(Object.entries(next[name]).sort(([x], [y]) => x.localeCompare(y)).map(([key, cell]) => [key, { ...cell, ind: [...cell.ind].sort(order), helped: [...cell.helped].sort(order) }]));
-        next.adjusted = Math.max(a.adjusted || 0, b.adjusted || 0, next.withdrawn?.length || 0);
-        if (a.local || b.local) next.local = true;
-        if (a.followupsPreserved !== void 0 || b.followupsPreserved !== void 0) next.followupsPreserved = a.followupsPreserved === true && b.followupsPreserved === true;
-        if (a.followupsLost || b.followupsLost) next.followupsLost = { anchors: Math.max(a.followupsLost?.anchors || 0, b.followupsLost?.anchors || 0), at: Math.min(a.followupsLost?.at ?? Infinity, b.followupsLost?.at ?? Infinity) };
-        trimParents(next);
-        return JSON.stringify(next) === JSON.stringify(a) ? a : next;
-      }
-      function demote(ledger, { late = [], excluded = [], strays = 0, linkedOnly = false }, find) {
+      function demote(ledger, { late = [], excluded = [], strays = 0 }, find) {
         const marks = [], gone = new Set(excluded);
         for (const e of late) {
           if (e.type !== "practice.attempted" && e.type !== "practice.helped") continue;
@@ -8352,34 +7526,15 @@ var SynkLearning = (() => {
           if (p) marks.push({ keys: new Set(Trail.traceKeys(p)), at: Date.parse(e.at) });
         }
         if (!ledger || !late.length && !gone.size && !strays) return ledger;
-        const parents = ledger.parents || {}, direct = /* @__PURE__ */ new Set(), retired = new Set(ledger.withdrawn || []);
-        for (const table of [ledger.cells, ledger.content]) for (const cell of Object.values(table)) {
-          for (const row of cell.ind) direct.add(row[0]);
-          for (const row of cell.helped) if (Array.isArray(row)) direct.add(row[0]);
-        }
-        for (const p of Object.values(parents)) for (const id of p) if (id !== null) direct.add(id);
-        const parentGone = [...gone].some((id) => !retired.has(id) && !direct.has(id));
-        const withdrawn = (id) => gone.has(id) || own(parents, id) && parents[id].some((p) => p !== null && gone.has(p)) || !linkedOnly && parentGone && (!own(parents, id) || parents[id].length === 2);
-        const after = ([eventId, at, , familyKey, itemKey = familyKey]) => withdrawn(eventId) || marks.some((m) => (m.keys.has(`item:${itemKey}`) || m.keys.has(`family:${familyKey}`)) && at > m.at);
-        const excludedHelp = (h) => Array.isArray(h) ? withdrawn(h[0]) : !linkedOnly && parentGone;
-        const next = { ...ledger, cells: { ...ledger.cells }, content: { ...ledger.content }, adjusted: (ledger.adjusted || 0) + late.length + Math.max(strays, gone.size) };
+        const after = ([eventId, at, , familyKey, itemKey = familyKey]) => gone.has(eventId) || marks.some((m) => (m.keys.has(`item:${itemKey}`) || m.keys.has(`family:${familyKey}`)) && at > m.at);
+        const excludedHelp = (h) => Array.isArray(h) && gone.has(h[0]);
+        const next = { ...ledger, cells: { ...ledger.cells }, content: { ...ledger.content }, adjusted: (ledger.adjusted || 0) + late.length + strays };
         for (const table of [next.cells, next.content]) for (const [key, cell] of Object.entries(table)) {
-          if (cell.ind.some(after) || cell.helped.some(excludedHelp)) table[key] = { ...cell, ind: cell.ind.filter((row) => {
-            if (!after(row)) return true;
-            retired.add(row[0]);
-            return false;
-          }), helped: cell.helped.filter((h) => {
-            if (!excludedHelp(h)) return true;
-            if (Array.isArray(h)) retired.add(h[0]);
-            return false;
-          }) };
+          if (cell.ind.some(after) || cell.helped.some(excludedHelp)) table[key] = { ...cell, ind: cell.ind.filter((row) => !after(row)), helped: cell.helped.filter((h) => !excludedHelp(h)) };
         }
-        for (const id of gone) if (typeof id === "string" && id.length) retired.add(id);
-        if (retired.size > MAX_ENTRIES) throw new Error("Ledger: withdrawal capacity");
-        if (retired.size) next.withdrawn = [...retired].sort();
-        return trimParents(next);
+        return next;
       }
-      module.exports = { VERSION, BITS, FOLDABLE, empty, validate, before, rows, cellOf, contentOf, fold, plan, folded, stray, compare, reconcile, demote, reference };
+      module.exports = { VERSION, BITS, FOLDABLE, empty, validate, before, rows, cellOf, contentOf, fold, plan, folded, stray, compare, demote };
     }
   });
 
@@ -8387,9 +7542,9 @@ var SynkLearning = (() => {
   var require_learning = __commonJS({
     "atlas/learning.js"(exports, module) {
       "use strict";
-      var POLICY = Object.freeze({ version: "learning-priority-5", recentDays: 30, reviewDays: 7, sample: 4, stableRatio: 0.8 });
-      var RESPONSE_FORMATS = Object.freeze(["binary-choice", "single-choice", "cup-compose", "action", "spoken", "unknown"]);
-      var { learningReason, activityReason, SUPPORTS } = require_vellum();
+      var POLICY = Object.freeze({ version: "learning-priority-3", recentDays: 30, reviewDays: 7, sample: 4, stableRatio: 0.8 });
+      var RESPONSE_FORMATS = Object.freeze(["binary-choice", "single-choice", "cup-compose", "action", "unknown"]);
+      var { learningReason } = require_vellum();
       var Ledger = require_learning_ledger();
       var DAY = 864e5;
       function formatEvidence(rows, { now, complete, difficulty, responseFormat, base = null }) {
@@ -8402,7 +7557,10 @@ var SynkLearning = (() => {
         const lastAt = valid.at(-1)?.at || null;
         const helped = rows.filter((a) => !a.exclusionReason && a.assisted === true && a.verdict === "correct" && Date.parse(a.at) <= now && now - Date.parse(a.at) <= POLICY.recentDays * DAY);
         let status = "unseen", priority = 0.65;
-        if (n >= POLICY.sample && correct / n >= POLICY.stableRatio) {
+        if (lastAt && now - Date.parse(lastAt) > POLICY.reviewDays * DAY) {
+          status = "review";
+          priority = 0.8;
+        } else if (n >= POLICY.sample && correct / n >= POLICY.stableRatio) {
           status = "recent-independent";
           priority = 0.15;
         } else if (n >= 3 && incorrect >= 2) {
@@ -8415,12 +7573,6 @@ var SynkLearning = (() => {
           status = "supported";
           priority = 0.9;
         }
-        if (lastAt && now - Date.parse(lastAt) > POLICY.reviewDays * DAY && priority < 0.8) {
-          status = "review";
-          priority = 0.8;
-        }
-        const reasonEvidence = status === "supported" ? helped.slice(-12) : status === "review" && !recent.length ? valid.slice(-1) : recent;
-        const missed = recent.filter((a) => a.verdict === "incorrect").map((a) => a.measure?.familyKey).filter((key) => typeof key === "string");
         return {
           difficulty,
           responseFormat,
@@ -8430,10 +7582,8 @@ var SynkLearning = (() => {
           correct,
           incorrect,
           lastAt,
-          missed,
           assisted: helped.length,
           evidence: recent.map((a) => a.eventId),
-          reasonEvidence: reasonEvidence.map((a) => a.eventId),
           unassessed: rows.filter((a) => a.verdict === "unassessed" || a.verdict === "skipped").length + (base?.unassessed || 0)
         };
       }
@@ -8470,10 +7620,9 @@ var SynkLearning = (() => {
         };
       }
       var CONTENT_LIFT = Object.freeze({ practice: 0.2, review: 0.1, supported: 0.05 });
-      var RETRY = Object.freeze({ lift: 0.05, gapMs: 6e4 });
-      function rankLearning({ profile, candidates, presentations = [], audioAvailable = true, excludeIds = [], prior = null }) {
+      function recommend({ profile, candidates, presentations = [], audioAvailable = true, excludeIds = [], prior = null }) {
         if (!Array.isArray(candidates)) throw new TypeError("Core: candidates must be an array");
-        const ids = /* @__PURE__ */ new Set(), skills = new Map(profile.skills.map((s) => [s.id, s])), now = Date.parse(profile.asOf);
+        const ids = /* @__PURE__ */ new Set(), skills = new Map(profile.skills.map((s) => [s.id, s]));
         const content = new Map((profile.concepts || []).map((c) => [c.id, c.status]));
         const history = { task: /* @__PURE__ */ new Map(), item: /* @__PURE__ */ new Map(), family: /* @__PURE__ */ new Map() };
         for (const [index, presentation] of presentations.entries()) {
@@ -8502,8 +7651,6 @@ var SynkLearning = (() => {
           if (!candidate || typeof candidate.id !== "string" || !/^[a-zA-Z0-9_.:-]{1,120}$/.test(candidate.id) || ids.has(candidate.id) || !Array.isArray(candidate.skillIds) || !candidate.skillIds.length || !candidate.skillIds.every((id) => skills.has(id)) || ![1, 2, 3].includes(candidate.difficulty) || typeof candidate.modality !== "string" || !/^[a-z][a-z0-9_-]{0,40}$/.test(candidate.modality) || !RESPONSE_FORMATS.includes(candidate.responseFormat ?? "unknown") || candidate.skillIds.some((id) => skills.get(id).domain !== candidate.modality)) throw new TypeError("Core: invalid learning candidate");
           ids.add(candidate.id);
           if (excludeIds.includes(candidate.id) || !audioAvailable && (candidate.audioRequired ?? candidate.modality === "listening")) continue;
-          if (candidate.conceptIds != null && (!Array.isArray(candidate.conceptIds) || candidate.conceptIds.some((id) => typeof id !== "string"))) throw new TypeError("Core: invalid learning candidate");
-          if (candidate.familyKeys != null && (!Array.isArray(candidate.familyKeys) || !candidate.familyKeys.length || candidate.familyKeys.length > 500 || candidate.familyKeys.some((key) => typeof key !== "string"))) throw new TypeError("Core: invalid learning candidate");
           const responseFormat = candidate.responseFormat ?? "unknown";
           const states = candidate.skillIds.map((id) => ({ ...skills.get(id).levels[candidate.difficulty].formats[responseFormat], skill: skills.get(id) }));
           const focus = states.sort((a, b) => b.priority - a.priority)[0];
@@ -8512,145 +7659,29 @@ var SynkLearning = (() => {
             ...history.item.get(candidate.itemKey) || [],
             ...history.family.get(candidate.familyKey || candidate.itemKey) || []
           ]);
+          const immediate = [...previous].some((index) => typeof index === "number" && index >= presentations.length - 4);
           const count = [...previous].reduce((n, index) => n + (weight.get(index) || 1), 0);
-          const family = candidate.familyKey || candidate.itemKey;
-          const seen = candidate.familyKeys ? candidate.familyKeys.every((key) => history.family.has(key)) : typeof family === "string" && history.family.has(family);
-          const times = [...previous].filter((index) => typeof index === "number").map((index) => Date.parse(presentations[index]?.at)), timed = times.every(Number.isFinite);
-          const retry = !candidate.familyKeys && seen && count === 1 && states.some((state) => state.missed?.includes(family));
-          const lastFour = [...previous].some((index) => typeof index === "number" && index >= presentations.length - 4);
-          const waiting = retry && (timed ? times.some((time) => now - time < RETRY.gapMs) : lastFour), due = retry && !waiting, shownAt = timed ? times[0] : Math.max(-1, ...[...previous].filter((index) => typeof index === "number"));
-          const immediate = !due && lastFour;
           const readyForHarder = candidate.difficulty === 1 || candidate.skillIds.every((id) => skills.get(id).levels[candidate.difficulty - 1].formats[responseFormat].status === "recent-independent");
+          if (candidate.conceptIds != null && (!Array.isArray(candidate.conceptIds) || candidate.conceptIds.some((id) => typeof id !== "string"))) throw new TypeError("Core: invalid learning candidate");
+          if (candidate.familyKeys != null && (!Array.isArray(candidate.familyKeys) || !candidate.familyKeys.length || candidate.familyKeys.length > 500 || candidate.familyKeys.some((key) => typeof key !== "string"))) throw new TypeError("Core: invalid learning candidate");
           const lift = Math.max(0, ...(candidate.conceptIds || []).map((id) => CONTENT_LIFT[content.get(id)] || 0));
-          const exhausted = seen && !due, base = focus.priority + (due ? RETRY.lift : 0) - (previous.size && !due ? 0.1 : 0) - (!readyForHarder ? 0.25 * (candidate.difficulty - 1) : 0);
-          const score = base - (immediate ? 0.45 : 0) - (exhausted ? 0.5 : 0);
-          const spent = !!candidate.familyKeys && seen, activityScore = base - (immediate || waiting ? 0.45 : 0) - (spent ? 0.5 : 0);
-          ranked.push({ candidate, focus, score, activityScore, lift, count, exhausted, spent, retry, shownAt, tier: waiting ? 2 : exhausted ? 1 : 0 });
+          const exhausted = !!candidate.familyKeys && candidate.familyKeys.every((key) => history.family.has(key));
+          const score = focus.priority - (immediate ? 0.45 : 0) - (previous.size ? 0.1 : 0) - (!readyForHarder ? 0.25 * (candidate.difficulty - 1) : 0) - (exhausted ? 0.5 : 0);
+          ranked.push({ candidate, focus, score, lift, count });
         }
-        ranked.sort((a, b) => a.tier - b.tier || (a.tier === 1 ? a.count - b.count : a.tier === 2 ? a.shownAt - b.shownAt : 0) || b.score - a.score || b.lift - a.lift || a.count - b.count || a.candidate.difficulty - b.candidate.difficulty || a.candidate.id.localeCompare(b.candidate.id));
-        return ranked;
-      }
-      function reasonOf({ focus, candidate, retry }) {
-        if (retry) return { status: "retry", cell: null };
-        if (focus.status !== "unseen") return { status: focus.status, cell: null };
-        const levels = focus.skill.levels, format = candidate.responseFormat ?? "unknown", difficulty = candidate.difficulty, below = difficulty > 1 && levels[difficulty - 1].formats[format];
-        if (below?.status === "recent-independent") return { status: "step-up", cell: below };
-        const other = Object.entries(levels[difficulty].formats).find(([name, cell]) => name !== format && (cell.n || cell.assisted));
-        return other ? { status: "new-format", cell: other[1] } : { status: "unseen", cell: null };
-      }
-      function recommend(input) {
-        const ranked = rankLearning(input);
+        ranked.sort((a, b) => b.score - a.score || b.lift - a.lift || a.count - b.count || a.candidate.difficulty - b.candidate.difficulty || a.candidate.id.localeCompare(b.candidate.id));
         if (!ranked.length) return { status: "unavailable", selected: null, reason: "지금 조건에 맞는 연습이 없어요.", alternatives: [] };
-        const best = ranked[0], label = best.focus.skill.label, why = reasonOf(best);
+        const best = ranked[0], label = best.focus.skill.label;
         return {
           status: "ready",
           selected: best.candidate,
-          reason: learningReason({ status: why.status, label }),
+          reason: learningReason({ status: best.focus.status, label }),
           focusSkillId: best.focus.skill.id,
           state: best.focus.status,
           responseFormat: best.focus.responseFormat,
           policy: POLICY.version,
           evidence: best.focus.evidence,
-          ...why.cell ? { reasonEvidence: why.cell.reasonEvidence } : {},
-          alternatives: ranked.slice(1).map((r) => r.candidate),
-          waiting: ranked.filter((r) => r.tier === 2).map((r) => r.candidate.id)
-        };
-      }
-      var ACTIVITY_POLICY = "learning-activity-1";
-      var activityToken = (value) => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
-      var activityTime = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
-      var activityList = (value) => Array.isArray(value) && value.every(activityToken) && new Set(value).size === value.length;
-      function recommendActivities({ profile, candidates, settings = {}, at = profile?.asOf, presentations = [], prior = null } = {}) {
-        if (!profile || !Array.isArray(profile.skills) || typeof profile.evidenceComplete !== "boolean" || !activityTime(at) || !Array.isArray(candidates) || candidates.length > 500 || !settings || typeof settings !== "object" || Array.isArray(settings) || Object.keys(settings).some((key) => !["goals", "minutes", "support", "audioAvailable"].includes(key)) || settings.goals != null && !activityList(settings.goals) || settings.minutes != null && (!Number.isFinite(settings.minutes) || settings.minutes <= 0) || settings.support != null && !SUPPORTS.includes(settings.support) || settings.audioAvailable != null && typeof settings.audioAvailable !== "boolean") throw new TypeError("Core: invalid activity recommendation");
-        const usable = profile.evidenceComplete ? profile : { ...profile, concepts: [], skills: profile.skills.map((skill) => ({
-          ...skill,
-          levels: Object.fromEntries([1, 2, 3].map((difficulty) => [difficulty, { formats: Object.fromEntries(RESPONSE_FORMATS.map((responseFormat) => [
-            responseFormat,
-            { difficulty, responseFormat, status: "unseen", priority: 0.65, n: 0, correct: 0, incorrect: 0, assisted: 0, evidence: [] }
-          ])) }]))
-        })) };
-        const goals = new Set(settings.goals || []), ids = /* @__PURE__ */ new Set(), ranked = [], excluded = [];
-        for (const candidate of candidates) {
-          if (!candidate || !activityToken(candidate.id) || ids.has(candidate.id) || !Number.isFinite(candidate.minutes) || candidate.minutes <= 0 || !Array.isArray(candidate.targets) || candidate.targets.length > 500 || candidate.goals != null && !activityList(candidate.goals) || candidate.supports != null && (!Array.isArray(candidate.supports) || !candidate.supports.length || candidate.supports.some((support) => !SUPPORTS.includes(support)) || new Set(candidate.supports).size !== candidate.supports.length) || candidate.audioRequired != null && typeof candidate.audioRequired !== "boolean" || candidate.available != null && typeof candidate.available !== "boolean" || candidate.reviewAt != null && !activityTime(candidate.reviewAt) || candidate.practiceNeed != null && (!["retry", "assisted"].includes(candidate.practiceNeed.kind) || Object.keys(candidate.practiceNeed).some((key) => !["kind", "at", "evidenceRefs"].includes(key)) || !activityTime(candidate.practiceNeed.at) || Date.parse(candidate.practiceNeed.at) > Date.parse(at) || !activityList(candidate.practiceNeed.evidenceRefs) || !candidate.practiceNeed.evidenceRefs.length)) throw new TypeError("Core: invalid learning activity");
-          ids.add(candidate.id);
-          const targets = rankLearning({
-            profile: usable,
-            candidates: candidate.targets,
-            presentations,
-            prior,
-            audioAvailable: settings.audioAvailable !== false
-          });
-          const blocked = [];
-          if (candidate.available === false) blocked.push("activity.unavailable");
-          if (settings.minutes != null && candidate.minutes > settings.minutes) blocked.push("time.limit");
-          if (settings.audioAvailable === false && (candidate.audioRequired || candidate.targets.length && !targets.length)) blocked.push("audio.unavailable");
-          if (settings.support && settings.support !== "choose" && candidate.supports && !candidate.supports.includes(settings.support)) blocked.push("support.mismatch");
-          if (blocked.length) {
-            excluded.push({ id: candidate.id, reasons: blocked });
-            continue;
-          }
-          const byActivity = (a, b) => (a.tier === 2) - (b.tier === 2) || b.activityScore - a.activityScore || b.lift - a.lift || a.count - b.count || a.candidate.difficulty - b.candidate.difficulty || a.candidate.id.localeCompare(b.candidate.id);
-          const fresh = targets.filter((row) => !row.spent).sort(byActivity), spent = targets.length > 0 && !fresh.length;
-          const target = fresh[0] || [...targets].sort(byActivity)[0] || null, state = target?.focus.status || "unseen", why = target && !spent ? reasonOf(target) : null;
-          const due = candidate.reviewAt != null && Date.parse(candidate.reviewAt) <= Date.parse(at);
-          const hostNeed = candidate.practiceNeed && Date.parse(at) - Date.parse(candidate.practiceNeed.at) <= POLICY.recentDays * DAY ? candidate.practiceNeed : null;
-          const held = fresh.length > 0 && fresh.every((row) => row.tier === 2);
-          const urgent = !held && (due || hostNeed || !spent && ["practice", "supported", "review"].includes(state));
-          const tier = urgent ? 0 : held ? 3 : spent || state === "recent-independent" ? 2 : 1;
-          const matchedGoals = (candidate.goals || []).filter((goal) => goals.has(goal));
-          const reasons = [
-            ...due ? ["review.due"] : [],
-            ...hostNeed ? [`activity.${hostNeed.kind}`] : [],
-            ...spent ? ["practice.spent"] : target && state !== "unseen" ? [`practice.${state}`] : [],
-            ...matchedGoals.length ? ["goal.declared"] : [],
-            ...!profile.evidenceComplete ? ["history.incomplete"] : [],
-            ...!due && !hostNeed && !spent && state === "unseen" && !matchedGoals.length ? ["practice.unseen"] : []
-          ];
-          ranked.push({ candidate, target, state, tier, matchedGoals, due, hostNeed, reasons, spent, why });
-        }
-        ranked.sort((a, b) => a.tier - b.tier || b.matchedGoals.length - a.matchedGoals.length || Number(b.due) - Number(a.due) || (b.target?.activityScore ?? 0.65) - (a.target?.activityScore ?? 0.65) || (b.target?.lift ?? 0) - (a.target?.lift ?? 0) || (a.target?.count ?? 0) - (b.target?.count ?? 0) || a.candidate.minutes - b.candidate.minutes || a.candidate.id.localeCompare(b.candidate.id));
-        const best = ranked[0];
-        const common = {
-          policy: ACTIVITY_POLICY,
-          asOf: at,
-          evidenceComplete: profile.evidenceComplete,
-          excluded,
-          learningEffectClaim: false,
-          abilityClaim: false,
-          grade: null
-        };
-        if (!best) return {
-          ...common,
-          status: "unavailable",
-          selected: null,
-          alternatives: [],
-          reasons: ["activity.none"],
-          reason: activityReason({ reasons: ["activity.none"] }),
-          evidence: [],
-          focusSkillId: null,
-          state: null,
-          matchedGoals: []
-        };
-        const detail = (row) => ({
-          id: row.candidate.id,
-          reasons: [...row.reasons],
-          state: row.state,
-          focusSkillId: row.target?.focus.skill.id || null,
-          matchedGoals: [...row.matchedGoals],
-          evidence: [...row.target?.focus.reasonEvidence || row.target?.focus.evidence || []],
-          ...row.why?.cell ? { reasonEvidence: [...row.why.cell.reasonEvidence] } : {},
-          ...row.due ? { reviewAt: row.candidate.reviewAt, reviewSource: "host-schedule" } : {},
-          ...row.hostNeed ? { hostEvidence: { kind: row.hostNeed.kind, at: row.hostNeed.at, evidenceRefs: [...row.hostNeed.evidenceRefs], source: "host-practice" } } : {}
-        });
-        return {
-          ...common,
-          status: "ready",
-          selected: best.candidate,
-          alternatives: ranked.slice(1).map((row) => row.candidate),
-          ...detail(best),
-          reason: activityReason({ reasons: best.reasons, state: best.why?.status ?? best.state, label: best.target?.focus.skill.label }),
-          basis: best.due ? "review-schedule" : best.hostNeed ? "host-practice" : best.target && best.state !== "unseen" ? "practice" : best.matchedGoals.length ? "declared" : "cold-start",
-          assessments: ranked.map(detail)
+          alternatives: ranked.slice(1).map((r) => r.candidate)
         };
       }
       var CONTENT = Object.freeze(["word", "grammar_point"]);
@@ -8681,192 +7712,7 @@ var SynkLearning = (() => {
           return { id: node.id, kind: node.kind, label: node.label_ko, status: focus.status, priority: focus.priority, formats };
         }).sort((a, b) => b.priority - a.priority || a.id.localeCompare(b.id));
       }
-      module.exports = { POLICY, ACTIVITY_POLICY, RESPONSE_FORMATS, CONTENT, summarizeLearning, summarizeConcepts, recommend, recommendActivities, formatEvidence };
-    }
-  });
-
-  // atlas/learning-pages.js
-  var require_learning_pages = __commonJS({
-    "atlas/learning-pages.js"(exports, module) {
-      "use strict";
-      var PAGE_ITEMS = 128;
-      var THRESHOLD = 1024;
-      var failure = () => Object.assign(new Error("Atlas: unreadable paged history"), { code: "STORAGE_ERROR" });
-      function encodePage(rows) {
-        const plain = JSON.stringify(rows), strings = [], ids = /* @__PURE__ */ new Map();
-        const intern = (value) => {
-          if (!ids.has(value)) {
-            ids.set(value, strings.length);
-            strings.push(value);
-          }
-          return ids.get(value);
-        };
-        const pack = (value) => typeof value === "string" ? [2, intern(value)] : Array.isArray(value) ? [0, ...value.map(pack)] : value && typeof value === "object" ? [1, ...Object.entries(value).flatMap(([name, entry]) => [intern(name), pack(entry)])] : value;
-        const entries = JSON.parse(plain).map(pack), packed = JSON.stringify({ codec: 1, strings, entries });
-        return packed.length < plain.length ? packed : plain;
-      }
-      function decodePage(text) {
-        const value = JSON.parse(text);
-        if (Array.isArray(value)) return value;
-        if (!value || value.codec !== 1 || Object.keys(value).some((k) => !["codec", "strings", "entries"].includes(k)) || !Array.isArray(value.strings) || !value.strings.every((s) => typeof s === "string") || !Array.isArray(value.entries)) throw failure();
-        const string = (index) => {
-          if (!Number.isInteger(index) || index < 0 || index >= value.strings.length) throw failure();
-          return value.strings[index];
-        };
-        function unpack(entry, depth = 0) {
-          if (depth > 64) throw failure();
-          if (entry === null || typeof entry === "boolean" || typeof entry === "number") return entry;
-          if (!Array.isArray(entry)) throw failure();
-          if (entry[0] === 2 && entry.length === 2) return string(entry[1]);
-          if (entry[0] === 0) return entry.slice(1).map((child) => unpack(child, depth + 1));
-          if (entry[0] === 1 && entry.length % 2 === 1) {
-            const out = {};
-            for (let at = 1; at < entry.length; at += 2) {
-              const name = string(entry[at]);
-              if (Object.hasOwn(out, name)) throw failure();
-              Object.defineProperty(out, name, { value: unpack(entry[at + 1], depth + 1), enumerable: true, configurable: true, writable: true });
-            }
-            return out;
-          }
-          throw failure();
-        }
-        return value.entries.map((entry) => unpack(entry));
-      }
-      function createPages(storage, key, arrays) {
-        const prefix = `${key}.page.`, cache = /* @__PURE__ */ new Map();
-        const writers = `${key}.writer.`;
-        const keys = () => {
-          if (typeof storage.key !== "function" || !Number.isSafeInteger(storage.length) || storage.length < 0) return null;
-          return Array.from({ length: storage.length }, (_, index) => storage.key(index)).filter((name) => typeof name === "string").sort();
-        };
-        let root = null, decodedRaw = null;
-        const validKey = (name) => typeof name === "string" && name.startsWith(prefix) && /^[a-zA-Z0-9_.:-]+$/.test(name.slice(prefix.length));
-        function protection(snapshot, self) {
-          const held = /* @__PURE__ */ new Set(), staged = [];
-          for (const name of snapshot.filter((name2) => name2.startsWith(writers) && name2 !== self)) {
-            const fence = JSON.parse(storage.getItem(name));
-            if (!fence || fence.version !== 1 || fence.prefix !== `${prefix}${name.slice(writers.length)}-` || !Array.isArray(fence.pages) || !fence.pages.every(validKey)) return null;
-            fence.pages.forEach((name2) => held.add(name2));
-            staged.push(fence.prefix);
-          }
-          return (name) => held.has(name) || staged.some((prefix2) => name.startsWith(prefix2));
-        }
-        const manifest = (value) => value && value.paged === 1 && value.version === 1 && value.data && typeof value.data === "object" && !Array.isArray(value.data) && value.arrays && typeof value.arrays === "object" && !Array.isArray(value.arrays);
-        function decodeOnce(raw) {
-          const value = JSON.parse(raw);
-          if (value?.paged !== 1) {
-            root = null;
-            decodedRaw = raw;
-            return value;
-          }
-          if (!manifest(value) || Object.keys(value).some((k) => !["paged", "version", "data", "arrays"].includes(k)) || Object.keys(value.arrays).some((k) => !arrays.includes(k))) throw failure();
-          const data = { ...value.data }, seen = /* @__PURE__ */ new Set();
-          for (const [name, pages] of Object.entries(value.arrays)) {
-            if (Object.hasOwn(data, name) || !Array.isArray(pages)) throw failure();
-            data[name] = [];
-            for (const page of pages) {
-              if (!page || !validKey(page.key) || seen.has(page.key) || !Number.isInteger(page.count) || page.count < 1 || page.count > PAGE_ITEMS) throw failure();
-              seen.add(page.key);
-              const text = storage.getItem(page.key);
-              if (typeof text !== "string") throw failure();
-              const rows = decodePage(text);
-              if (!Array.isArray(rows) || rows.length !== page.count) throw failure();
-              cache.set(page.key, text);
-              data[name].push(...rows);
-            }
-          }
-          root = value;
-          decodedRaw = raw;
-          return data;
-        }
-        function decode(raw) {
-          for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-              return decodeOnce(raw);
-            } catch (error) {
-              const current = storage.getItem(key);
-              if (current === raw || current == null || attempt === 2) throw error;
-              raw = current;
-            }
-          }
-        }
-        const remove = (names) => {
-          if (typeof storage.removeItem === "function") for (const name of names) {
-            try {
-              storage.removeItem(name);
-            } catch {
-            }
-          }
-        };
-        function write(data, expectedRaw) {
-          const next = { paged: 1, version: 1, data: { ...data }, arrays: {} }, created = [];
-          const generation = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`, staging = `${prefix}${generation}-`;
-          const writer = typeof storage.key === "function" ? `${writers}${generation}` : null;
-          let publishedRaw = null;
-          try {
-            if (writer) {
-              try {
-                storage.setItem(writer, JSON.stringify({ version: 1, prefix: staging, pages: Object.values(root?.arrays || {}).flat().map((page) => page.key) }));
-              } catch (error) {
-                if (error?.name !== "QuotaExceededError") throw error;
-                storage.setItem(writer, "1");
-              }
-            }
-            for (const name of arrays) {
-              if (!Object.hasOwn(data, name)) continue;
-              if (!Array.isArray(data[name])) throw failure();
-              delete next.data[name];
-              next.arrays[name] = [];
-              for (let at = 0; at < data[name].length; at += PAGE_ITEMS) {
-                const rows = data[name].slice(at, at + PAGE_ITEMS), text = encodePage(rows), prior = root?.arrays?.[name]?.[at / PAGE_ITEMS];
-                if (prior && (cache.get(prior.key) ?? storage.getItem(prior.key)) === text) next.arrays[name].push(prior);
-                else {
-                  const pageKey = `${staging}${at}-${name}`;
-                  created.push(pageKey);
-                  storage.setItem(pageKey, text);
-                  cache.set(pageKey, text);
-                  next.arrays[name].push({ key: pageKey, count: rows.length });
-                }
-              }
-            }
-            if (storage.getItem(key) !== expectedRaw) throw Object.assign(failure(), { message: "Atlas: history changed during persistence" });
-            const raw = JSON.stringify(next);
-            publishedRaw = raw;
-            storage.setItem(key, raw);
-            const retained = new Set(Object.values(next.arrays).flat().map((page) => page.key));
-            root = next;
-            try {
-              const snapshot = keys(), checked = keys();
-              if (snapshot && checked && snapshot.length === checked.length && snapshot.every((name, i) => name === checked[i]) && storage.getItem(key) === raw) {
-                const protectedByWriter = protection(checked, writer);
-                if (protectedByWriter) {
-                  const obsolete = snapshot.filter((name) => validKey(name) && !retained.has(name) && !protectedByWriter(name));
-                  remove(obsolete);
-                  for (const name of obsolete) cache.delete(name);
-                }
-              }
-            } catch {
-            }
-            return raw;
-          } catch (error) {
-            if (publishedRaw) {
-              const current = storage.getItem(key);
-              if (current === publishedRaw) {
-                root = next;
-                return publishedRaw;
-              }
-              if (current !== expectedRaw) throw error;
-            }
-            remove(created);
-            for (const name of created) cache.delete(name);
-            throw error;
-          } finally {
-            if (writer) remove([writer]);
-          }
-        }
-        return { decode, write, active: () => !!root, decodedRaw: () => decodedRaw };
-      }
-      module.exports = { createPages, encodePage, decodePage, PAGE_ITEMS, THRESHOLD };
+      module.exports = { POLICY, RESPONSE_FORMATS, CONTENT, summarizeLearning, summarizeConcepts, recommend, formatEvidence };
     }
   });
 
@@ -8875,7 +7721,6 @@ var SynkLearning = (() => {
     "atlas/learning-sync.js"(exports, module) {
       "use strict";
       var SYNC_KEY = "synk.atlas.learning-sync.v1";
-      var { createPages, THRESHOLD } = require_learning_pages();
       var id = (value) => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
       var clone = (value) => JSON.parse(JSON.stringify(value));
       var canonical = (value) => JSON.stringify(value, function(_key, entry) {
@@ -8921,12 +7766,9 @@ var SynkLearning = (() => {
         auto = true
       } = {}) {
         const port = adapter?.syncPort;
-        const canPersist = () => typeof port?.canPersist !== "function" || port.canPersist();
         if (!id(accountKey) || !Number.isSafeInteger(revision) || revision < 1 || !port || port.scope !== "account" || port.accountKey !== accountKey || !storage?.getItem || !storage?.setItem || typeof transport?.get !== "function" || typeof transport?.post !== "function") throw new TypeError("Atlas sync: an authenticated account adapter, isolated durable store and transport are required");
         if (![batchSize, maxAttempts, maxPages, timeoutMs].every((n) => Number.isInteger(n) && n > 0) || batchSize > 500 || maxAttempts > 10 || !Array.isArray(backoffMs) || !backoffMs.length || backoffMs.some((ms) => !Number.isFinite(ms) || ms < 0)) throw new TypeError("Atlas sync: invalid retry bounds");
         const key = `${SYNC_KEY}.${accountKey}`;
-        const pages = createPages(storage, key, ["acknowledged", "pending", "missing"]);
-        let lastStoredRaw = null, exhaustedRecovery = null, era = 0;
         let state = { version: 2, accountKey, revision, cursor: 0, complete: false, acknowledged: [], pending: [], missing: [] };
         let phase = "idle", code = null, message = null, stopped = false, started = false, generation = 0, running = null, timer = null, flushRequested = false;
         const controllers = /* @__PURE__ */ new Set();
@@ -8959,59 +7801,36 @@ var SynkLearning = (() => {
           port.markComplete(false);
           publish();
         };
-        const readState = (raw) => {
-          const stored = pages.decode(raw), v1 = stored?.version === 1;
-          if (!stored || ![1, 2].includes(stored.version) || stored.accountKey !== accountKey || !Number.isSafeInteger(stored.cursor) || stored.cursor < 0 || typeof stored.complete !== "boolean" || !Array.isArray(stored.acknowledged) || !stored.acknowledged.every(id) || !Array.isArray(stored.pending) || !stored.pending.every(v1 ? (e) => id(e?.id) : id) || !(stored.missing === void 0 || Array.isArray(stored.missing) && stored.missing.every(id)) || !(stored.recoveryCursor === void 0 || Number.isSafeInteger(stored.recoveryCursor) && stored.recoveryCursor >= 0 && stored.recoveryCursor <= stored.cursor)) throw failure("STORAGE_ERROR", "Atlas sync: unreadable outbox; preserved without replacement");
-          if (stored.revision !== revision) throw failure("REVISION_CONFLICT", "Atlas sync: a new consent revision requires a fresh account store");
-          return { ...stored, version: 2, pending: v1 ? stored.pending.map((e) => e.id) : stored.pending, missing: stored.missing || [] };
-        };
-        const adopt = () => {
-          try {
-            const current = storage.getItem(key);
-            if (current == null || current === lastStoredRaw) return false;
-            state = readState(current);
-            lastStoredRaw = pages.decodedRaw();
-          } catch (error) {
-            throw error?.code ? error : failure("STORAGE_ERROR", "Atlas sync: unreadable outbox; preserved without replacement");
-          }
-          port.markComplete(whole());
-          era += 1;
-          return true;
-        };
         const save = () => {
-          if (!canPersist()) throw failure("STORAGE_BUSY", "Atlas sync: another browser context owns this history");
           try {
-            if (storage.getItem(key) !== lastStoredRaw) throw failure("STORAGE_ERROR", "Atlas sync: the outbox was removed or changed outside this context");
-            if (pages.active() || state.acknowledged.length + state.pending.length + state.missing.length > THRESHOLD) lastStoredRaw = pages.write(state, lastStoredRaw);
-            else {
-              lastStoredRaw = JSON.stringify(state);
-              storage.setItem(key, lastStoredRaw);
-            }
+            storage.setItem(key, JSON.stringify(state));
           } catch {
             throw failure("STORAGE_ERROR", "Atlas sync: the durable outbox could not be saved");
           }
         };
         try {
-          if (!adopt()) port.markComplete(whole());
+          const raw = storage.getItem(key);
+          if (raw != null) {
+            const stored = JSON.parse(raw), v1 = stored?.version === 1;
+            if (!stored || ![1, 2].includes(stored.version) || stored.accountKey !== accountKey || !Number.isSafeInteger(stored.cursor) || stored.cursor < 0 || typeof stored.complete !== "boolean" || !Array.isArray(stored.acknowledged) || !stored.acknowledged.every(id) || !Array.isArray(stored.pending) || !stored.pending.every(v1 ? (e) => id(e?.id) : id) || !(stored.missing === void 0 || Array.isArray(stored.missing) && stored.missing.every(id)) || stored.pending.length + stored.acknowledged.length + (stored.missing?.length || 0) > 4e4) throw failure("STORAGE_ERROR", "Atlas sync: unreadable outbox; preserved without replacement");
+            if (stored.revision !== revision) throw failure("REVISION_CONFLICT", "Atlas sync: a new consent revision requires a fresh account store");
+            state = { ...stored, version: 2, pending: v1 ? stored.pending.map((e) => e.id) : stored.pending, missing: stored.missing || [] };
+          }
+          port.markComplete(whole());
         } catch (error) {
-          block(error);
+          block(error?.code ? error : failure("STORAGE_ERROR", "Atlas sync: unreadable outbox; preserved without replacement"));
         }
         const collect = () => {
-          adopt();
           if (typeof port.partial === "function" && port.partial()) throw failure("HISTORY_FOLDED", "Atlas sync: this log summarised entries no server received; it cannot be sent");
           const local = port.events(), localIds = new Set(local.map((event) => event.id));
-          const folded = new Set(typeof port.dropped === "function" ? port.dropped() : []);
-          state.pending = state.pending.filter((eventId) => localIds.has(eventId) || !folded.has(eventId));
           if (state.pending.some((eventId) => !localIds.has(eventId))) throw failure("STORAGE_ERROR", "Atlas sync: queued history does not match its account log");
+          const folded = new Set(typeof port.dropped === "function" ? port.dropped() : []);
           const lost = state.acknowledged.filter((eventId) => !localIds.has(eventId) && !folded.has(eventId));
           if (lost.length) {
-            const missing = new Set(state.missing);
-            if (lost.some((eventId) => !missing.has(eventId))) state.recoveryCursor = 0;
             state.missing = [.../* @__PURE__ */ new Set([...state.missing, ...lost])];
             port.markComplete(false);
           }
           state.acknowledged = state.acknowledged.filter((eventId) => localIds.has(eventId));
-          if (state.missing.some((eventId) => localIds.has(eventId))) exhaustedRecovery = null;
           state.missing = state.missing.filter((eventId) => !localIds.has(eventId));
           const queued = new Set(state.pending), acknowledged = new Set(state.acknowledged);
           for (const event of local) if (!queued.has(event.id) && !acknowledged.has(event.id)) {
@@ -9022,9 +7841,7 @@ var SynkLearning = (() => {
           if (folded.size && typeof port.forget === "function") port.forget([...folded]);
         };
         const schedule = () => {
-          if (!auto || !started || stopped || phase === "blocked" || phase === "offline" && (code !== "INCOMPLETE_HISTORY" || !state.pending.length)) return;
-          flushRequested = true;
-          if (timer) return;
+          if (!auto || !started || stopped || phase === "blocked" || phase === "offline" || timer) return;
           timer = setTimeout(() => {
             timer = null;
             void run();
@@ -9032,26 +7849,9 @@ var SynkLearning = (() => {
         };
         const unsubscribe = port.subscribe((change) => {
           if (stopped || phase === "blocked" || change.kind === "import") return;
-          if (change.kind === "storage-wait") {
-            generation++;
-            clearTimeout(timer);
-            timer = null;
-            for (const controller of controllers) controller.abort();
-            phase = "offline";
-            code = "STORAGE_BUSY";
-            message = "Atlas sync: waiting for the other browser context";
-            publish();
-            return;
-          }
           if (change.kind === "storage-error") {
             block(failure(change.code || "STORAGE_ERROR", "Atlas sync: local learning could not be saved"));
             return;
-          }
-          if (!canPersist()) return;
-          if (code === "STORAGE_BUSY") {
-            phase = "idle";
-            code = null;
-            message = null;
           }
           try {
             collect();
@@ -9060,18 +7860,15 @@ var SynkLearning = (() => {
           } catch (error) {
             block(error);
           }
-          if (change.kind === "storage-ready" && started) void Promise.resolve(running).then(() => {
-            if (!stopped && canPersist()) return run(!flushRequested);
-          });
         });
-        if (phase !== "blocked" && canPersist()) {
+        if (phase !== "blocked") {
           try {
             collect();
           } catch (error) {
             block(error);
           }
         }
-        const active = (token) => !stopped && token === generation && canPersist();
+        const active = (token) => !stopped && token === generation;
         const request = async (method, body, token) => {
           let last;
           for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -9107,10 +7904,9 @@ var SynkLearning = (() => {
         };
         const pullPages = async (token) => {
           for (let page = 0; page < maxPages; page++) {
-            const before = state.cursor, asked = era, response = await request("get", { after: before, revision }, token);
+            const before = state.cursor, response = await request("get", { after: before, revision }, token);
             if (!Array.isArray(response.events) || !Number.isSafeInteger(response.cursor) || response.cursor < before || typeof response.hasMore !== "boolean" || response.hasMore && response.cursor <= before || response.events.length && response.cursor <= before) throw failure("INVALID_RESPONSE", "Atlas sync: invalid or stalled server cursor");
             if (!active(token)) return;
-            if (adopt() || asked !== era) continue;
             let result;
             try {
               result = port.importEvents(response.events);
@@ -9122,29 +7918,23 @@ var SynkLearning = (() => {
             state.acknowledged = [...remote];
             state.pending = state.pending.filter((eventId) => !remote.has(eventId));
             state.cursor = response.cursor;
-            state.complete = !response.hasMore;
+            if (!response.hasMore) state.complete = true;
             save();
             port.markComplete(whole());
             publish();
             if (!response.hasMore) {
               if (typeof port.settle === "function") port.settle(state.acknowledged);
-              return true;
+              return;
             }
           }
-          return false;
+          throw failure("INVALID_RESPONSE", "Atlas sync: page limit exceeded");
         };
         const recover = async (token) => {
-          const signature = state.missing.slice().sort().join("\0");
-          if (signature && exhaustedRecovery === signature) throw failure("INCOMPLETE_HISTORY", "Atlas sync: previously acknowledged history is still missing");
-          let after = state.recoveryCursor || 0;
+          let after = 0;
           for (let page = 0; page < maxPages && state.missing.length; page++) {
-            const asked = era, response = await request("get", { after, revision }, token);
+            const response = await request("get", { after, revision }, token);
             if (!Array.isArray(response.events) || !Number.isSafeInteger(response.cursor) || response.cursor < after || typeof response.hasMore !== "boolean" || response.hasMore && response.cursor <= after) throw failure("INVALID_RESPONSE", "Atlas sync: invalid or stalled server cursor");
             if (!active(token)) return;
-            if (adopt() || asked !== era) {
-              after = state.recoveryCursor || 0;
-              continue;
-            }
             const wanted = new Set(state.missing), found = response.events.filter((event) => wanted.has(event.id));
             if (found.length) {
               let result;
@@ -9155,23 +7945,16 @@ var SynkLearning = (() => {
               }
               const skipped = new Set(result?.skipped || []), back = new Set(found.map((event) => event.id));
               state.acknowledged = [.../* @__PURE__ */ new Set([...state.acknowledged, ...[...back].filter((eventId) => !skipped.has(eventId))])];
-              if (state.missing.some((eventId) => back.has(eventId) && !skipped.has(eventId))) exhaustedRecovery = null;
-              state.missing = state.missing.filter((eventId) => !back.has(eventId) || skipped.has(eventId));
+              state.missing = state.missing.filter((eventId) => !back.has(eventId));
             }
             after = response.cursor;
-            state.recoveryCursor = Math.min(after, state.cursor);
-            const exhausted = (!response.hasMore || after >= state.cursor) && state.missing.length > 0;
-            if (exhausted) {
-              state.recoveryCursor = 0;
-              exhaustedRecovery = state.missing.slice().sort().join("\0");
+            if (!response.hasMore || after >= state.cursor) {
+              state.missing = [];
             }
-            if (!state.missing.length) state.recoveryCursor = 0;
             save();
             port.markComplete(whole());
             publish();
-            if (exhausted) throw failure("INCOMPLETE_HISTORY", "Atlas sync: previously acknowledged history is still missing");
           }
-          return !state.missing.length;
         };
         const flushQueue = async (token) => {
           let emptyAcks = 0;
@@ -9182,10 +7965,9 @@ var SynkLearning = (() => {
             if (batch >= maxPages) throw failure("NETWORK_ERROR", "Atlas sync: batch limit reached; remaining events stay queued");
             const local = new Map(port.events().map((event) => [event.id, event]));
             const events = state.pending.slice(0, batchSize).map((eventId) => clone(local.get(eventId))), sent = new Set(events.map((event) => event.id));
-            const asked = era, response = await request("post", { revision, events }, token);
+            const response = await request("post", { revision, events }, token);
             if (!Array.isArray(response.accepted) || new Set(response.accepted).size !== response.accepted.length || response.accepted.some((eventId) => !sent.has(eventId))) throw failure("INVALID_RESPONSE", "Atlas sync: acknowledgement contains an unsent event");
             if (!active(token)) return;
-            if (adopt() || asked !== era) continue;
             if (!response.accepted.length) {
               if (++emptyAcks >= maxAttempts) throw failure("NETWORK_ERROR", "Atlas sync: no acknowledged progress");
               await sleep(backoffMs[Math.min(emptyAcks - 1, backoffMs.length - 1)]);
@@ -9202,42 +7984,21 @@ var SynkLearning = (() => {
         };
         function run(pullOnly = false) {
           if (stopped || phase === "blocked") return Promise.resolve(status());
-          if (!canPersist()) {
-            flushRequested ||= !pullOnly;
-            phase = "offline";
-            code = "STORAGE_BUSY";
-            message = "Atlas sync: waiting for the other browser context";
-            publish();
-            return Promise.resolve(status());
-          }
           if (running) {
             if (!pullOnly) flushRequested = true;
             return running;
           }
           flushRequested = !pullOnly;
           const token = generation;
-          let continuation = false;
           phase = "syncing";
           code = null;
           message = null;
           publish();
-          const incomplete = () => {
-            continuation = auto && started;
-            if (!continuation) {
-              phase = "offline";
-              code = "INCOMPLETE_HISTORY";
-              message = "Atlas sync: bounded history scan needs another pull";
-              publish();
-            }
-            return status();
-          };
           running = (async () => {
             try {
-              const pulled = await pullPages(token);
-              if (active(token) && !pulled) return incomplete();
+              await pullPages(token);
+              if (active(token) && state.missing.length) await recover(token);
               if (active(token) && flushRequested) await flushQueue(token);
-              if (active(token) && state.missing.length && !await recover(token)) return incomplete();
-              while (active(token) && flushRequested && state.pending.length) await flushQueue(token);
               if (active(token)) {
                 phase = "synced";
                 code = null;
@@ -9256,12 +8017,6 @@ var SynkLearning = (() => {
               }
             } finally {
               running = null;
-              if (continuation && active(token) && auto && started && !timer) {
-                timer = setTimeout(() => {
-                  timer = null;
-                  void run(!flushRequested);
-                }, 0);
-              } else if (active(token) && state.pending.length) schedule();
             }
             return status();
           })();
@@ -9274,24 +8029,8 @@ var SynkLearning = (() => {
           },
           pull: () => run(true),
           flush: () => run(),
-          retry: () => {
-            exhaustedRecovery = null;
-            return run();
-          },
+          retry: () => run(),
           status,
-          // What the server has not acknowledged, counted again from the log: entries queued or not yet collected (Atlas stage 4-5 — the count a
-          // practice-record clear asks the learner to confirm). A blocked sync collects nothing more, so status().queued stays what was queued when
-          // it blocked while later answers wait in the log only. Only the context holding the write lease writes the log, so only it counts; other
-          // contexts get null. Reading only: nothing is collected, saved or sent.
-          unsent() {
-            if (stopped || !canPersist()) return null;
-            const acknowledged = new Set(state.acknowledged);
-            try {
-              return port.events().filter((event) => !acknowledged.has(event.id)).length;
-            } catch {
-              return null;
-            }
-          },
           invalidate(code2 = "STORAGE_ERROR") {
             if (!stopped) block(failure(code2 === "HISTORY_CAPACITY" ? code2 : "STORAGE_ERROR", "Atlas sync: local learning could not be saved"));
             return status();
@@ -9347,7 +8086,6 @@ var SynkLearning = (() => {
       ]);
       var keyOf = (entry) => `${entry.kind}\0${entry.key}`;
       var canonical = (value) => JSON.stringify(value, (_key, part) => object(part) ? Object.fromEntries(Object.keys(part).sort().map((key) => [key, part[key]])) : part);
-      var sameEntry = (a, b) => canonical(a) === canonical(b);
       var sameValue = (a, b) => canonical(a.value ?? null) === canonical(b.value ?? null);
       function entriesOf(state) {
         const out = [];
@@ -9388,26 +8126,15 @@ var SynkLearning = (() => {
         if (!ID.test(accountKey || "") || !Number.isSafeInteger(revision) || revision < 1 || !port || port.scope !== "account" || port.accountKey !== accountKey || typeof port.state !== "function" || typeof port.merge !== "function" || typeof port.subscribe !== "function" || typeof transport?.get !== "function" || typeof transport?.post !== "function") throw new TypeError("Atlas memory sync: an authenticated account adapter and transport are required");
         if (!Number.isFinite(delayMs) || delayMs < 0 || !Number.isInteger(timeoutMs) || timeoutMs < 1) throw new TypeError("Atlas memory sync: invalid timing");
         const remote = /* @__PURE__ */ new Map(), refused = /* @__PURE__ */ new Map();
-        const durable = ["pending", "prepare", "acknowledge"].every((name) => typeof port[name] === "function");
         let serverTime = null;
-        const failedLocalEdits = /* @__PURE__ */ new Set();
         let phase = "idle", code = null, stopped = false, timer = null, running = null, again = false, pulled = false, generation = 0;
         const controllers = /* @__PURE__ */ new Set();
-        const epoch = typeof port.epoch === "function" ? port.epoch() : void 0;
-        const checkEpoch = () => {
-          if (typeof port.epoch === "function" && port.epoch() !== epoch) throw failure("MEMORY_SESSION_ENDED", "Atlas memory sync: local memory epoch changed");
-        };
         const newer = (at, than) => than == null || Date.parse(at) > Date.parse(than);
         const contested = (entry) => {
           const there = remote.get(keyOf(entry));
           return !!there && Date.parse(there.at) === Date.parse(entry.at) && !sameValue(there, entry);
         };
-        const intents = () => durable ? port.pending() : [];
-        const legacyPending = () => {
-          const owned = new Set(intents().map((item) => keyOf(item.entry)));
-          return entriesOf(port.state()).filter((entry) => !owned.has(keyOf(entry)) && instant(entry.at) && (newer(entry.at, remote.get(keyOf(entry))?.at) || contested(entry)) && refused.get(keyOf(entry)) !== entry.at);
-        };
-        const pending = () => [...intents().map((item) => item.entry), ...legacyPending()];
+        const pending = () => entriesOf(port.state()).filter((entry) => instant(entry.at) && (newer(entry.at, remote.get(keyOf(entry))?.at) || contested(entry)) && refused.get(keyOf(entry)) !== entry.at);
         const status = () => {
           let queued = 0;
           try {
@@ -9424,7 +8151,6 @@ var SynkLearning = (() => {
         };
         const active = (token) => !stopped && token === generation;
         const call = async (method, body, token) => {
-          checkEpoch();
           if (!active(token)) throw failure("STOPPED", "Atlas memory sync: stopped");
           const controller = new AbortController();
           controllers.add(controller);
@@ -9441,12 +8167,10 @@ var SynkLearning = (() => {
               })
             ]);
             if (!active(token)) throw failure("STOPPED", "Atlas memory sync: stale request");
-            checkEpoch();
             if (response?.ok === false) throw failure(response.error?.code || "INVALID_RESPONSE", response.error?.message || "Atlas memory sync: rejected");
             if (!response || response.revision !== revision) throw failure("REVISION_CONFLICT", "Atlas memory sync: server revision changed");
             if (!Array.isArray(response.entries) || !response.entries.every(received)) throw failure("INVALID_RESPONSE", "Atlas memory sync: invalid entries");
-            if (response.serverTime !== void 0 && !instant(response.serverTime)) throw failure("INVALID_RESPONSE", "Atlas memory sync: invalid server clock");
-            if (response.serverTime !== void 0) serverTime = response.serverTime;
+            if (instant(response.serverTime)) serverTime = response.serverTime;
             return response;
           } finally {
             clearTimeout(deadline);
@@ -9455,46 +8179,26 @@ var SynkLearning = (() => {
         };
         const accept = (entries) => {
           port.merge(stateOf(entries));
-          for (const entry of entries) {
-            const previous = remote.get(keyOf(entry));
-            if (!previous || Date.parse(entry.at) >= Date.parse(previous.at)) remote.set(keyOf(entry), entry);
-          }
+          for (const entry of entries) if (newer(entry.at, remote.get(keyOf(entry))?.at)) remote.set(keyOf(entry), entry);
         };
         async function cycle(token, held) {
-          checkEpoch();
-          if (!pulled || intents().some((item) => !item.assignedAt)) {
+          if (!pulled) {
             accept((await call("get", { revision }, token)).entries);
             pulled = true;
           }
           for (let round = 0; round < ROUNDS; round++) {
-            const prepared = [];
-            for (const item of intents().slice(0, BATCH)) {
-              if (!sendable(item.entry)) throw failure("INVALID_MEMORY", "Atlas memory sync: local intent is invalid");
-              const baseline = serverTime == null ? Date.parse(item.entry.at) : Date.parse(serverTime);
-              const at = item.assignedAt || new Date(Math.max(baseline, (Date.parse(remote.get(keyOf(item.entry))?.at) || 0) + 1)).toISOString();
-              if (!item.assignedAt && serverTime != null && Date.parse(at) > Date.parse(serverTime) + AHEAD_MS) throw failure("MEMORY_CLOCK_AHEAD", "Atlas memory sync: server memory is ahead of its clock");
-              const value = port.prepare(item.id, at);
-              if (value) prepared.push(value);
-            }
-            const all = legacyPending().filter((entry) => held.get(keyOf(entry)) !== entry.at);
+            const all = pending().filter((entry) => held.get(keyOf(entry)) !== entry.at);
             for (const entry of all) if (!sendable(entry)) refused.set(keyOf(entry), entry.at);
-            const batch = [...prepared.map((item) => item.entry), ...all.filter(sendable)].slice(0, BATCH);
+            const batch = all.filter(sendable).slice(0, BATCH);
             if (!batch.length) return;
-            const sent = new Set(batch.map(keyOf));
             const known = serverTime;
             const response = await call("post", { revision, entries: batch }, token);
             if (!active(token)) return;
             const returned = new Map(response.entries.map((entry) => [keyOf(entry), entry]));
-            if (returned.size !== response.entries.length || response.entries.some((entry) => !sent.has(keyOf(entry)))) throw failure("INVALID_RESPONSE", "Atlas memory sync: invalid acknowledgement");
-            for (const item of prepared) {
-              const accepted = returned.get(keyOf(item.entry));
-              if (!accepted || Date.parse(accepted.at) < Date.parse(item.entry.at)) throw failure("INVALID_RESPONSE", "Atlas memory sync: missing acknowledgement");
-              if (Date.parse(accepted.at) === Date.parse(item.entry.at) && !sameEntry(accepted, item.entry)) throw failure("MEMORY_CONFLICT", "Atlas memory sync: another value has the same timestamp; local choice preserved");
-              port.acknowledge(item.id, accepted);
-            }
+            if (returned.size !== response.entries.length || response.entries.some((entry) => !batch.some((sent) => keyOf(sent) === keyOf(entry)))) throw failure("INVALID_RESPONSE", "Atlas memory sync: invalid acknowledgement");
             const clock = known ?? serverTime;
             let invalid = false;
-            for (const entry of batch.slice(prepared.length)) {
+            for (const entry of batch) {
               const accepted = returned.get(keyOf(entry));
               if (accepted) {
                 if (Date.parse(accepted.at) < Date.parse(entry.at)) invalid = true;
@@ -9506,10 +8210,9 @@ var SynkLearning = (() => {
             if (invalid) throw failure("INVALID_RESPONSE", "Atlas memory sync: missing acknowledgement");
           }
           if (!active(token)) return;
-          checkEpoch();
-          const rest = legacyPending().filter((entry) => held.get(keyOf(entry)) !== entry.at);
+          const rest = pending().filter((entry) => held.get(keyOf(entry)) !== entry.at);
           for (const entry of rest) if (!sendable(entry)) refused.set(keyOf(entry), entry.at);
-          if (intents().length || rest.some(sendable)) throw failure("NETWORK_ERROR", "Atlas memory sync: too many rounds; the rest waits for the next sync");
+          if (rest.some(sendable)) throw failure("NETWORK_ERROR", "Atlas memory sync: too many rounds; the rest waits for the next sync");
         }
         function run({ pull = false } = {}) {
           if (stopped || phase === "blocked") return Promise.resolve(status());
@@ -9530,15 +8233,15 @@ var SynkLearning = (() => {
                 await cycle(token, held);
               } while (again && active(token));
               if (active(token)) {
-                const left = held.size > 0 ? legacyPending().filter((entry) => held.get(keyOf(entry)) === entry.at) : [];
-                code = failedLocalEdits.size ? "STORAGE_ERROR" : left.some(contested) ? "MEMORY_CONFLICT" : left.length ? "MEMORY_CLOCK_AHEAD" : null;
+                const left = held.size > 0 ? pending().filter((entry) => held.get(keyOf(entry)) === entry.at) : [];
+                code = left.some(contested) ? "MEMORY_CONFLICT" : left.length ? "MEMORY_CLOCK_AHEAD" : null;
                 phase = code === "MEMORY_CONFLICT" ? "conflict" : code ? "offline" : "synced";
                 publish();
               }
             } catch (error) {
               if (active(token)) {
                 code = errorCode(error);
-                phase = code === "MEMORY_CONFLICT" ? "conflict" : FATAL.has(code) ? "blocked" : "offline";
+                phase = FATAL.has(code) ? "blocked" : "offline";
                 publish();
               }
             } finally {
@@ -9556,16 +8259,7 @@ var SynkLearning = (() => {
           }, delayMs);
         };
         const unsubscribe = port.subscribe((change) => {
-          if (stopped || phase === "blocked" || change?.kind === "import") return;
-          if (change?.kind === "storage-error") {
-            failedLocalEdits.add(keyOf({ kind: change.targetKind, key: change.key }));
-            code = "STORAGE_ERROR";
-            phase = "offline";
-            publish();
-            return;
-          }
-          failedLocalEdits.delete(keyOf(change));
-          schedule();
+          if (!stopped && change?.kind !== "import") schedule();
         });
         return Object.freeze({
           // Reads the server first, then sends what is newer here.
@@ -9597,6 +8291,188 @@ var SynkLearning = (() => {
         });
       }
       module.exports = { createMemorySync, entriesOf, stateOf, MAX_BYTES };
+    }
+  });
+
+  // atlas/temper-flow.js
+  var require_temper_flow = __commonJS({
+    "atlas/temper-flow.js"(exports, module) {
+      (function(root, factory) {
+        if (typeof module === "object" && module.exports) {
+          const Flow = require_flow();
+          module.exports = factory(require_temper(), () => Flow);
+        } else {
+          let built = null;
+          const ready = () => built || (typeof root.SynkTemper?.check === "function" ? built = factory(root.SynkTemper, () => root.SynkFlow) : null);
+          const later = (name) => (...args) => {
+            if (!ready()) throw new Error("Temper: load temper.js (the guard) before using temper-flow.js");
+            return built[name](...args);
+          };
+          const calls = { check: later("check"), truth: later("truth"), simulate: later("simulate") };
+          const waiting = Object.freeze(Object.defineProperties({}, Object.fromEntries(["VERSION", "FLIP_WINDOW", "COOL_DOWN", "PERSONAS", "check", "truth", "simulate"].map((name) => [name, { enumerable: true, get: () => ready()?.[name] ?? calls[name] }]))));
+          const keep = (value) => Object.defineProperty(root, "SynkTemperFlow", { value, writable: true, enumerable: true, configurable: true });
+          Object.defineProperty(root, "SynkTemperFlow", { enumerable: true, configurable: true, set: keep, get: () => ready() ? keep(built).SynkTemperFlow : waiting });
+        }
+      })(typeof globalThis !== "undefined" ? globalThis : exports, function(guard, getFlow) {
+        "use strict";
+        if (!guard || typeof guard.check !== "function") throw new Error("Temper: load temper.js (the guard) before using temper-flow.js");
+        const VERSION = "temper-flow-1";
+        const { FLIP_WINDOW, COOL_DOWN, check } = guard;
+        const seeded = (seed) => {
+          let h = 2166136261;
+          for (let i = 0; i < seed.length; i += 1) {
+            h ^= seed.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+          }
+          let a = h >>> 0;
+          return () => {
+            a = a + 1831565813 >>> 0;
+            let t = a;
+            t = Math.imul(t ^ t >>> 15, t | 1);
+            t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+            return ((t ^ t >>> 14) >>> 0) / 4294967296;
+          };
+        };
+        const normal = (rng) => Math.sqrt(-2 * Math.log(Math.max(rng(), 1e-12))) * Math.cos(2 * Math.PI * rng());
+        const phi = (x) => {
+          const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2), y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
+          return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
+        };
+        const sigmoid = (x) => 1 / (1 + Math.exp(-x));
+        const SPREAD = 0.35, PACE0 = 0.55, CONTENT0 = 1.6;
+        const PERSONAS = Object.freeze([
+          { id: "new-careful", label: "처음이라 천천히, 그러나 정확하게", content: -0.3, speed: -1.4, slip: 0.03, growth: 0.03, assist: 0.2 },
+          { id: "quick-slips", label: "빠르지만 실수가 잦은", content: 0, speed: 1.6, slip: 0.12, growth: 0.02, assist: 0.05 },
+          { id: "experienced", label: "이미 익숙한", content: 2.2, speed: 1.2, slip: 0.03, growth: 0.01, assist: 0 },
+          { id: "steady-growth", label: "하면서 빠르게 느는", content: -1.5, speed: -0.2, slip: 0.05, growth: 0.08, assist: 0.2 },
+          { id: "knows-but-rushed", label: "내용은 알지만 시간에 쫓기는", content: 1.4, speed: -1.8, slip: 0.03, growth: 0.01, assist: 0.05 },
+          { id: "returning", label: "오랜만에 다시 온", content: 1, speed: 0.4, slip: 0.05, growth: 0.02, assist: 0.1, pause: { at: 30, days: 30, forget: 1 } },
+          { id: "struggling", label: "지금은 많이 어려운", content: -2.4, speed: -0.8, slip: 0.06, growth: 0.03, assist: 0.5 }
+        ].map(Object.freeze));
+        const part = (spec, indices, kinds) => spec.scale * spec.knobs.reduce((sum, knob) => sum + (kinds.includes(knob.kind) ? knob.weight * (indices[knob.id] - knob.start) : 0), 0);
+        function truth(spec, indices, person) {
+          const content = part(spec, indices, ["content", "support"]), pace = part(spec, indices, ["pace"]);
+          const timed = spec.knobs.some((knob) => knob.kind === "pace");
+          const correct = (1 - person.slip) * sigmoid(CONTENT0 + person.content - content);
+          const median = PACE0 * Math.exp(0.5 * (pace - person.speed));
+          const inTime = timed ? phi(-Math.log(median) / SPREAD) : 1;
+          return { correct, inTime, success: correct * inTime, median, timed };
+        }
+        function run(Flow, spec, person, { steps, seed, adaptive }) {
+          const rng = seeded(`${seed}|${person.id}|${adaptive ? "adapted" : "fixed"}`);
+          const self = { ...person };
+          let at = Date.parse("2026-10-02T00:00:00.000Z");
+          const stamp = () => new Date(at).toISOString();
+          let flow = Flow.start({ spec, now: stamp(), declared: adaptive ? {} : { mode: "fixed" } });
+          const rows = [];
+          let offered = -Infinity;
+          for (let step = 1; step <= steps; step += 1) {
+            if (self.pause && step === self.pause.at) {
+              const memory = flow.memory(stamp());
+              at += self.pause.days * 864e5;
+              self.content -= self.pause.forget;
+              self.speed -= self.pause.forget / 2;
+              flow = Flow.start({ spec, memory, now: stamp(), declared: adaptive ? {} : { mode: "fixed" } });
+            }
+            const before = flow.settings(), chance = truth(spec, before.indices, self);
+            let correct = chance.correct, assisted = false;
+            if (correct < 0.5 && rng() < (self.assist || 0)) {
+              assisted = true;
+              correct = Math.max(correct, 0.8);
+            }
+            const duration = chance.median * Math.exp(SPREAD * normal(rng));
+            const timeout = chance.timed && duration > 1, success = !timeout && rng() < correct;
+            const outcome = timeout ? "timeout" : success ? "success" : "fail";
+            const result = flow.observe({ outcome, assisted, pressure: chance.timed ? Math.min(1, duration) : null, latencyMs: Math.round(duration * 1e4) });
+            let change = result.change;
+            if (adaptive && !change && flow.quietStreak() >= 3 && step - offered >= 10 && flow.lessHelpAllowed()) {
+              offered = step;
+              if (rng() < (self.accepts ?? 0.6)) change = flow.acceptLessHelp();
+            }
+            rows.push({ step, outcome, assisted, truth: chance.success, indices: before.indices, change });
+            if (success && !assisted) {
+              self.content += self.growth;
+              self.speed += self.growth / 2;
+            }
+            at += 2e4;
+          }
+          return { rows, final: flow.settings() };
+        }
+        function metrics(spec, rows, target) {
+          const half = rows.slice(Math.floor(rows.length / 2));
+          const off = (row) => Math.abs(row.truth - target);
+          const adjustable = spec.knobs.filter((knob) => knob.follows !== "declared");
+          const dimensions = [adjustable.filter((k) => k.kind !== "pace"), adjustable.filter((k) => k.kind === "pace")].filter((list) => list.length);
+          const atFloor = (row) => dimensions.some((list) => list.every((k) => row.indices[k.id] === 0));
+          const runLength = (test) => {
+            let best = 0, current = 0;
+            for (const row of rows) {
+              current = test(row) ? current + 1 : 0;
+              best = Math.max(best, current);
+            }
+            return best;
+          };
+          let settleAt = null;
+          for (let i = 0; i + 5 < rows.length && settleAt === null; i += 1) if (rows.slice(i, i + 6).every((row) => off(row) <= 0.2)) settleAt = rows[i].step;
+          const changes = rows.map((row) => row.change).filter(Boolean);
+          let bounces = 0, undone = 0;
+          for (let i = 2; i < rows.length; i += 1) {
+            const a = rows[i - 2].change, b = rows[i].change || rows[i - 1].change;
+            if (a && b && a !== b && a.knob === b.knob && a.direction === -b.direction) bounces += 1;
+          }
+          rows.forEach((row, i) => {
+            const c = row.change;
+            if (c && c.direction < 0 && row.outcome === "success" && rows.slice(Math.max(0, i - 2), i).some((r) => r.change?.knob === c.knob && r.change.direction > 0)) undone += 1;
+          });
+          return {
+            inBand: Math.round(half.filter((row) => off(row) <= 0.15).length / half.length * 100) / 100,
+            meanError: Math.round(half.reduce((sum, row) => sum + off(row), 0) / half.length * 1e3) / 1e3,
+            successRate: Math.round(rows.filter((row) => row.outcome === "success").length / rows.length * 100) / 100,
+            timeouts: rows.filter((row) => row.outcome === "timeout").length,
+            settleAt,
+            changes: changes.length,
+            bounces,
+            undone,
+            maxJump: changes.reduce((max, c) => Math.max(max, Math.abs(c.to - c.from)), 0),
+            helpRaises: rows.filter((row) => row.assisted && row.outcome === "success" && row.change?.direction > 0).length,
+            floorTooHard: runLength((row) => atFloor(row) && row.truth < target - 0.15),
+            ceilingTooEasy: runLength((row) => adjustable.every((k) => row.indices[k.id] === k.values.length - 1) && row.truth > target + 0.15)
+          };
+        }
+        function simulate({ spec: input, personas = PERSONAS, steps = 60, seed = "temper-flow", flow = null } = {}) {
+          const Flow = flow || getFlow();
+          if (!Flow || typeof Flow.start !== "function") throw new Error("Temper: Flow unavailable");
+          const spec = Flow.defineContent(input);
+          if (!Number.isInteger(steps) || steps < 12 || steps > 2e3 || typeof seed !== "string") throw new TypeError("Temper: invalid simulation size");
+          const results = personas.map((person) => {
+            const adapted = run(Flow, spec, person, { steps, seed, adaptive: true });
+            const fixed = run(Flow, spec, person, { steps, seed, adaptive: false });
+            return {
+              id: person.id,
+              label: person.label,
+              adapted: metrics(spec, adapted.rows, spec.target),
+              fixed: metrics(spec, fixed.rows, spec.target),
+              final: adapted.final.values,
+              path: adapted.rows.map((row) => Math.round(row.truth * 100) / 100),
+              fixedPath: fixed.rows.map((row) => Math.round(row.truth * 100) / 100)
+            };
+          });
+          const all = results.map((r) => r.adapted);
+          return {
+            version: VERSION,
+            content: `${spec.id}@${spec.version}`,
+            policy: Flow.VERSION,
+            steps,
+            seed,
+            target: spec.target,
+            personas: results,
+            invariants: { maxJump: Math.max(0, ...all.map((m) => m.maxJump)), helpRaises: all.reduce((n, m) => n + m.helpRaises, 0) },
+            learningEffectClaim: false,
+            note: "가상 사람으로 구현과 규칙을 확인한 결과다. 실제 사람의 학습 효과·만족·성과의 증거가 아니다."
+          };
+        }
+        return Object.freeze({ VERSION, FLIP_WINDOW, COOL_DOWN, PERSONAS, check, truth, simulate });
+      });
     }
   });
 
@@ -9689,9 +8565,9 @@ var SynkLearning = (() => {
           }
           return { estimates: copy(memory.estimates), at: memory.at, indices, latencies: [...memory.latencies] };
         }
-        function priorFromSummary(input, summary, skillIds = [], { responseFormat } = {}) {
+        function priorFromSummary(input, summary, skillIds = []) {
           const spec = defineContent(input);
-          if (!spec.items || summary?.evidenceComplete !== true || !Array.isArray(summary.skills) || !Array.isArray(skillIds) || !skillIds.length || typeof responseFormat !== "string" || !responseFormat || responseFormat === "unknown") return null;
+          if (!spec.items || !summary || !Array.isArray(summary.skills) || !Array.isArray(skillIds) || !skillIds.length) return null;
           const skills = skillIds.map((skill) => summary.skills.find((s) => s.id === skill));
           if (skills.some((skill) => !skill)) return null;
           let level = spec.items.start;
@@ -9699,7 +8575,7 @@ var SynkLearning = (() => {
             const authored = spec.items.levels[index];
             const steady = skills.every((skill) => {
               const formats = skill.levels?.[authored]?.formats;
-              return !!formats && Object.hasOwn(formats, responseFormat) && formats[responseFormat].status === "recent-independent";
+              return !!formats && Object.values(formats).some((f) => f.status === "recent-independent");
             });
             if (!steady) break;
             level = index + 1;
@@ -9847,17 +8723,16 @@ var SynkLearning = (() => {
             const limit = basis === "memory" ? 2 : 12, easeOnly = basis === "memory" || calm;
             const why = basis === "memory" ? "memory" : "prior";
             const open = (goal, theta, ease, held = locked, history = changes) => {
-              const moves = [], directions = {};
+              const moves = [];
               for (let n = 0; n < limit; n += 1) {
                 const off = (d) => gap(d, goal, theta[d]);
-                const ranked = DIMENSIONS.filter((d) => Math.abs(off(d)) >= DEADBAND && (!ease || off(d) < 0) && (!directions[d] || directions[d] === Math.sign(off(d)))).sort((a, b) => Math.abs(off(b)) - Math.abs(off(a)));
+                const ranked = DIMENSIONS.filter((d) => Math.abs(off(d)) >= DEADBAND && (!ease || off(d) < 0)).sort((a, b) => Math.abs(off(b)) - Math.abs(off(a)));
                 let change = null;
                 for (const dimension of ranked) {
                   change = settle(dimension, Math.sign(off(dimension)), null, why, "opening", held, history);
                   if (change) break;
                 }
                 if (!change) break;
-                directions[change.dimension] = change.direction;
                 moves.push(change);
               }
               return moves;
@@ -10049,7 +8924,7 @@ var SynkLearning = (() => {
           return n;
         };
         function stuckFor({ latencies = [], base = STUCK, factor = 2.5, floorMs = 8e3, ceilMs = 9e4, minSamples = 5 } = {}) {
-          if (!Array.isArray(latencies) || !latencies.every((ms) => within(ms, 0, 6e5)) || !base || !within(base.afterMs, 1e3, 6e5) || !Number.isInteger(base.misses) || base.misses < 1 || !Number.isSafeInteger(minSamples) || minSamples < 1 || !within(factor, 1, 10) || !within(floorMs, 1e3, ceilMs) || !within(ceilMs, floorMs, 6e5)) {
+          if (!Array.isArray(latencies) || !latencies.every((ms) => within(ms, 0, 6e5)) || !base || !within(base.afterMs, 1e3, 6e5) || !Number.isInteger(base.misses) || base.misses < 1 || !within(factor, 1, 10) || !within(floorMs, 1e3, ceilMs) || !within(ceilMs, floorMs, 6e5)) {
             throw new TypeError("Vellum: invalid stuck input");
           }
           if (latencies.length < minSamples) return { afterMs: base.afterMs, misses: base.misses, basis: "default", n: latencies.length };
@@ -10128,7 +9003,7 @@ var SynkLearning = (() => {
       var SEEN = Object.freeze(["practice", "supported", "checking", "review"]);
       var object = (value) => !!value && typeof value === "object" && !Array.isArray(value);
       var presentationOf = (value) => object(value) && Object.keys(value).length > 0 && Object.entries(value).every(([key, choice]) => Object.hasOwn(Flow.PRESENTATION, key) && (choice === null || Flow.PRESENTATION[key].includes(choice)));
-      function createFlowPort({ storage, key, clock, epoch = () => null, canPersist = () => true }) {
+      function createFlowPort({ storage, key, clock, epoch = () => null }) {
         const FLOW = `${key}.flow`, TODAY = `${key}.today`, PRESENT = `${key}.presentation`;
         const listeners = /* @__PURE__ */ new Set();
         const notify = (change) => {
@@ -10139,19 +9014,17 @@ var SynkLearning = (() => {
             }
           }
         };
-        const storageError = () => Object.assign(new Error("Atlas memory: local storage unavailable"), { code: "STORAGE_ERROR" });
-        const read = (name, strict = false) => {
+        const read = (name) => {
           try {
             const raw = storage?.getItem(name);
             return raw == null || raw === "" ? null : JSON.parse(raw);
           } catch {
-            if (strict) throw storageError();
             return null;
           }
         };
         const write = (name, value) => {
           try {
-            if (!storage || !canPersist()) return false;
+            if (!storage) return false;
             if (value == null) {
               if (typeof storage.removeItem === "function") storage.removeItem(name);
               else storage.setItem(name, "");
@@ -10161,67 +9034,21 @@ var SynkLearning = (() => {
             return false;
           }
         };
-        const saveRequired = (name, value) => {
-          if (!write(name, value)) throw storageError();
-        };
-        const memories = (current = epoch(), strict = false) => {
-          const value = read(FLOW, strict);
-          if (strict && value != null && (value.v !== 1 || !object(value.contents) || !object(value.declined))) throw storageError();
+        const memories = (current = epoch()) => {
+          const value = read(FLOW);
           return value && value.v === 1 && (value.epoch ?? null) === current && object(value.contents) && object(value.declined) ? value : { v: 1, epoch: current, contents: {}, declined: {} };
         };
-        const update = (since, change, targetKind, key2) => {
+        const update = (since, change) => {
           const current = epoch();
           if (since !== void 0 && since !== current) return false;
-          try {
-            const all = memories(current, true);
-            change(all);
-            saveRequired(FLOW, all);
-            return true;
-          } catch {
-            notify({ kind: "storage-error", code: "STORAGE_ERROR", targetKind, key: key2 });
-            return false;
-          }
+          const all = memories(current);
+          change(all);
+          return write(FLOW, all);
         };
         const instant = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
-        let sequence = 0;
-        const copy = (value) => JSON.parse(JSON.stringify(value));
-        const pendingKey = (kind, id) => `${kind}|${id}`;
-        const intent = (entry) => ({ id: `${Date.now().toString(36)}-${++sequence}-${Math.random().toString(36).slice(2)}`, epoch: epoch(), entry: copy(entry), assignedAt: null });
-        const currentIntent = (value) => value && value.epoch === epoch() && typeof value.id === "string" && object(value.entry);
-        const intents = () => {
-          const present = read(PRESENT, true), all = memories(epoch(), true);
-          if (all.pending != null && !object(all.pending)) throw storageError();
-          const rows = [present?.pending, ...Object.values(all.pending || {})].filter((value) => value !== void 0);
-          if (rows.some((value) => !object(value) || typeof value.id !== "string" || !value.id || value.id.length > 120 || !object(value.entry) || !["presentation", "flow", "declined"].includes(value.entry.kind) || typeof value.entry.key !== "string" || !(value.assignedAt === null || instant(value.assignedAt)))) throw storageError();
-          return rows.filter(currentIntent).map(copy);
-        };
-        const mutateIntent = (id, change) => {
-          const present = read(PRESENT, true);
-          if (currentIntent(present?.pending) && present.pending.id === id) {
-            const result = change(present.pending, (entry) => {
-              present.presentation = copy(entry.value);
-              present.at = entry.at;
-              delete present.pending;
-            });
-            saveRequired(PRESENT, present);
-            return result;
-          }
-          const all = memories(epoch(), true);
-          for (const [slot, pending] of Object.entries(object(all.pending) ? all.pending : {})) {
-            if (!currentIntent(pending) || pending.id !== id) continue;
-            const result = change(pending, (entry) => {
-              if (entry.kind === "flow") all.contents[entry.key] = copy(entry.value);
-              else all.declined[entry.key] = entry.at;
-              delete all.pending[slot];
-            });
-            saveRequired(FLOW, all);
-            return result;
-          }
-          return null;
-        };
         const later = (at, than) => !instant(than) || Date.parse(at) > Date.parse(than);
-        const chosen = (strict = false) => {
-          const value = read(PRESENT, strict);
+        const chosen = () => {
+          const value = read(PRESENT);
           return value && value.v === 1 && instant(value.at) && (value.presentation === null || presentationOf(value.presentation)) ? value : null;
         };
         return Object.freeze({
@@ -10242,10 +9069,8 @@ var SynkLearning = (() => {
           },
           setPresentation(presentation) {
             if (presentation !== null && !presentationOf(presentation)) throw new TypeError(`Atlas: presentation accepts only ${Object.keys(Flow.PRESENTATION).join(", ")}`);
-            const at = clock(), value = presentation === null ? null : { ...presentation };
-            const done = write(PRESENT, { v: 1, presentation: value, at, pending: intent({ kind: "presentation", key: "chosen", value, at }) });
+            const done = write(PRESENT, { v: 1, presentation: presentation === null ? null : { ...presentation }, at: clock() });
             if (done) notify({ kind: "presentation", key: "chosen" });
-            else notify({ kind: "storage-error", code: "STORAGE_ERROR", targetKind: "presentation", key: "chosen" });
             return done;
           },
           epoch,
@@ -10253,41 +9078,21 @@ var SynkLearning = (() => {
           save(contentId, memory, since) {
             const done = update(since, (all) => {
               all.contents[contentId] = memory;
-              all.pending ||= {};
-              all.pending[pendingKey("flow", contentId)] = intent({ kind: "flow", key: contentId, value: memory, at: memory.at });
-            }, "flow", contentId);
+            });
             if (done) notify({ kind: "flow", key: contentId });
             return done;
           },
           decline(contentId, at, since) {
             const done = update(since, (all) => {
               all.declined[contentId] = at;
-              all.pending ||= {};
-              all.pending[pendingKey("declined", contentId)] = intent({ kind: "declined", key: contentId, value: null, at });
-            }, "declined", contentId);
+            });
             if (done) notify({ kind: "declined", key: contentId });
             return done;
-          },
-          pending: intents,
-          prepare(id, assignedAt) {
-            if (!instant(assignedAt)) throw new TypeError("Atlas memory: invalid assigned time");
-            return mutateIntent(id, (pending) => {
-              if (!pending.assignedAt) pending.assignedAt = assignedAt;
-              const entry = { ...copy(pending.entry), at: pending.assignedAt };
-              if (entry.kind === "flow") entry.value.at = entry.at;
-              return { id: pending.id, entry };
-            });
-          },
-          acknowledge(id, entry) {
-            return mutateIntent(id, (_pending, accept) => {
-              accept(entry);
-              return true;
-            });
           },
           // Everything a synchroniser exchanges, each with its own time: the chosen presentation,
           // each content's memory (memory.at) and each declined offer.
           state() {
-            const all = memories(epoch(), true), present = chosen(true);
+            const all = memories(), present = chosen();
             return {
               presentation: present ? { value: present.presentation && { ...present.presentation }, at: present.at } : null,
               flow: JSON.parse(JSON.stringify(all.contents)),
@@ -10299,28 +9104,21 @@ var SynkLearning = (() => {
           merge(remote) {
             if (!object(remote)) throw new TypeError("Atlas: invalid memory");
             let changed = false;
-            const pending = new Set(intents().map((item) => pendingKey(item.entry.kind, item.entry.key)));
             const present = remote.presentation;
-            if (object(present) && instant(present.at) && (present.value === null || presentationOf(present.value)) && later(present.at, chosen(true)?.at) && !pending.has("presentation|chosen")) {
-              saveRequired(PRESENT, { v: 1, presentation: present.value && { ...present.value }, at: present.at });
-              changed = true;
-            }
-            const all = memories(epoch(), true);
+            if (object(present) && instant(present.at) && (present.value === null || presentationOf(present.value)) && later(present.at, chosen()?.at) && write(PRESENT, { v: 1, presentation: present.value && { ...present.value }, at: present.at })) changed = true;
+            const all = memories();
             let touched = false;
             for (const [id, memory] of Object.entries(object(remote.flow) ? remote.flow : {})) {
-              if (!object(memory) || memory.content !== id || !instant(memory.at) || !later(memory.at, all.contents[id]?.at) || pending.has(pendingKey("flow", id))) continue;
+              if (!object(memory) || memory.content !== id || !instant(memory.at) || !later(memory.at, all.contents[id]?.at)) continue;
               all.contents[id] = JSON.parse(JSON.stringify(memory));
               touched = true;
             }
             for (const [id, at] of Object.entries(object(remote.declined) ? remote.declined : {})) {
-              if (!instant(at) || !later(at, all.declined[id]) || pending.has(pendingKey("declined", id))) continue;
+              if (!instant(at) || !later(at, all.declined[id])) continue;
               all.declined[id] = at;
               touched = true;
             }
-            if (touched) {
-              saveRequired(FLOW, all);
-              changed = true;
-            }
+            if (touched && write(FLOW, all)) changed = true;
             if (changed) notify({ kind: "import" });
             return changed;
           },
@@ -10330,14 +9128,14 @@ var SynkLearning = (() => {
             return () => listeners.delete(listener);
           },
           clear() {
-            if (!storage || !canPersist()) return;
-            const cleared = [FLOW, TODAY, PRESENT].map((name) => write(name, null));
-            if (cleared.some((ok) => !ok)) throw Object.assign(new Error("기기 설정을 모두 지우지 못했어요. 다시 초기화해 주세요."), { code: "STORAGE_ERROR" });
+            write(FLOW, null);
+            write(TODAY, null);
+            write(PRESENT, null);
           }
         });
       }
       function createLive({ coach, port, clock }) {
-        return function live(input, { declared = {}, presentation, skillIds = [], responseFormat, arm = "adapted", condition, level = "standard", words = {} } = {}) {
+        return function live(input, { declared = {}, presentation, skillIds = [], arm = "adapted", condition, level = "standard", words = {} } = {}) {
           const spec = Flow.defineContent(input);
           if (presentation === void 0) presentation = typeof port.presentation === "function" ? port.presentation() : null;
           if (presentation != null) {
@@ -10349,7 +9147,7 @@ var SynkLearning = (() => {
           let prior = null;
           if (!memory && skillIds.length) {
             try {
-              prior = Flow.priorFromSummary(spec, coach.summary(), skillIds, { responseFormat });
+              prior = Flow.priorFromSummary(spec, coach.summary(), skillIds);
             } catch {
               prior = null;
             }
@@ -10357,7 +9155,7 @@ var SynkLearning = (() => {
           const run = Flow.start({ spec, memory, prior, declared, condition: condition === void 0 ? port.today() : condition, arm, now: clock() });
           const say = (event) => VellumFlow.line(event, { level, words });
           const save = () => port.save(spec.id, run.memory(clock()), since);
-          const shown = /* @__PURE__ */ new Map(), owed = /* @__PURE__ */ new Set();
+          const shown = /* @__PURE__ */ new Map();
           const snapshot = () => {
             const s = run.settings();
             return { content: s.content, policy: s.policy, arm: s.arm, mode: s.mode, values: s.values, level: s.level };
@@ -10380,7 +9178,7 @@ var SynkLearning = (() => {
               const { within = 5, ...rest } = options;
               const recommendation = coach.recommend(candidates, rest);
               if (recommendation.status !== "ready" || !spec.items) return recommendation;
-              const ranked = [recommendation.selected, ...recommendation.alternatives.filter((c) => !recommendation.waiting?.includes(c.id))].slice(0, within);
+              const ranked = [recommendation.selected, ...recommendation.alternatives].slice(0, within);
               const focus = SEEN.includes(recommendation.state) && recommendation.focusSkillId;
               const leading = focus ? ranked.filter((candidate) => candidate.skillIds?.includes(focus)) : ranked;
               const wanted = run.level(leading.map((candidate) => candidate.difficulty));
@@ -10396,17 +9194,11 @@ var SynkLearning = (() => {
             },
             /* Learning evidence to Trail first; then the same response moves the challenge. `flow` may
              * name the outcome for the challenge (a missed order is a 'timeout' there, yet not a language
-             * error) and pass the share of time used as `pressure`. Otherwise the outcome is the verdict
-             * Trail recorded, so an answer it could not assess moves nothing. Trail decides assisted and repeat. */
+             * error) and pass the share of time used as `pressure`. Trail decides assisted and repeat. */
             answer(pid, response, flow = {}) {
-              const known = typeof coach.events === "function" ? coach.events() : null;
               const recorded = coach.answer(pid, response);
-              const eventId = object(recorded) && recorded.accepted !== false && typeof recorded.eventId === "string" && recorded.eventId ? recorded.eventId : null;
-              const fresh = !!eventId && Array.isArray(known) && (owed.has(eventId) || !known.some((event) => event.id === eventId));
-              if (!fresh) return { recorded, change: null, settings: run.settings(), evidence: false, line: null };
-              const outcome = flow.outcome ?? (recorded.verdict === "correct" ? "success" : recorded.verdict === "incorrect" ? "fail" : "void");
+              const outcome = flow.outcome ?? (response.correct === true ? "success" : response.correct === false ? "fail" : "void");
               const level2 = spec.items && spec.items.levels.includes(shown.get(pid)) ? shown.get(pid) : null;
-              owed.add(eventId);
               const observed = run.observe({
                 outcome,
                 assisted: flow.assisted ?? recorded.assisted === true,
@@ -10415,7 +9207,6 @@ var SynkLearning = (() => {
                 latencyMs: flow.latencyMs ?? null,
                 level: level2
               });
-              owed.delete(eventId);
               save();
               return { recorded, ...result(observed) };
             },
@@ -10473,126 +9264,20 @@ var SynkLearning = (() => {
       var { createLearningSync, sameEvent } = require_learning_sync();
       var { createMemorySync } = require_memory_sync();
       var Ledger = require_learning_ledger();
-      var { createPages, THRESHOLD } = require_learning_pages();
       var { createFlowPort, createLive } = require_game_flow();
       var KEY = "synk.atlas.learning.v1";
-      var SET_KINDS = ["short", "diagnostic", "mock"];
-      var RESPONSES = ["helpful", "not_fit", "too_much", "want_more"];
-      var SET_OPEN_MS = 864e5;
-      var RESPONSE_MS = 30 * 864e5;
       var identifier = (value) => typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value);
       var uid = () => `l${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-      var LEASE_OWNER = "__synkAtlasHistoryLease";
-      function leaseScope() {
-        let scope = globalThis;
-        try {
-          for (let frame = globalThis; frame.parent && frame.parent !== frame; frame = frame.parent) {
-            if (frame.parent.location?.origin !== globalThis.location?.origin) break;
-            scope = frame.parent;
-          }
-        } catch {
-        }
-        return scope;
-      }
-      var historyLeases = /* @__PURE__ */ new Map();
-      var LEASE_WARNING = "다른 탭에서 이 기록을 사용 중이에요. 그 탭을 닫으면 이곳에서 저장할 수 있어요.";
-      function browserHistoryLease(name) {
-        if (typeof globalThis.document !== "object") return null;
-        if (globalThis.location?.protocol === "synk-desktop:" && typeof globalThis.synkDesktop === "object") return null;
-        let owner = null;
-        try {
-          owner = leaseScope()[LEASE_OWNER];
-        } catch {
-          owner = null;
-        }
-        return typeof owner === "function" ? owner(name) : ownHistoryLease(name);
-      }
-      function ownHistoryLease(name) {
-        const manager = globalThis.navigator?.locks;
-        if (historyLeases.has(name)) return historyLeases.get(name);
-        const entry = { epoch: null, active: false, supported: !!manager, listeners: /* @__PURE__ */ new Set() };
-        let pending = false, wanted = true, release = null, controller = null, retired = false;
-        const announce = (active) => {
-          entry.active = active;
-          for (const listener of entry.listeners) {
-            try {
-              listener(active);
-            } catch {
-            }
-          }
-        };
-        entry.start = () => {
-          if (retired) return;
-          wanted = true;
-          if (pending || !manager) return;
-          pending = true;
-          controller = new AbortController();
-          const signal = controller.signal;
-          Promise.resolve().then(() => retired || signal.aborted ? void 0 : manager.request("synk.atlas.history." + name, { mode: "exclusive", signal }, () => new Promise((done) => {
-            release = done;
-            announce(true);
-          }))).catch(() => {
-            if (!signal.aborted) {
-              wanted = false;
-              announce(false);
-            }
-          }).finally(() => {
-            pending = false;
-            release = null;
-            if (wanted) entry.start();
-          });
-        };
-        const pause = () => {
-          wanted = false;
-          announce(false);
-          controller?.abort();
-          release?.();
-        };
-        globalThis.addEventListener?.("pagehide", pause);
-        globalThis.addEventListener?.("pageshow", entry.start);
-        entry.detach = (listener) => {
-          entry.listeners.delete(listener);
-          if (entry.listeners.size) return;
-          retired = true;
-          pause();
-          globalThis.removeEventListener?.("pagehide", pause);
-          globalThis.removeEventListener?.("pageshow", entry.start);
-          if (historyLeases.get(name) === entry) historyLeases.delete(name);
-        };
-        historyLeases.set(name, entry);
-        return entry;
-      }
-      try {
-        if (typeof globalThis.document === "object" && leaseScope() === globalThis && typeof globalThis[LEASE_OWNER] !== "function") globalThis[LEASE_OWNER] = ownHistoryLease;
-      } catch {
-      }
-      function readFollowups(events, { scope, asOf, prior = null, complete = true }) {
-        const options = { scope, asOf, prior };
-        return Temper.followups({
-          events,
-          summary: Trail.summarize(events, options),
-          original: Trail.summarize(events.filter((e) => e.type !== "record.excluded"), options),
-          prior,
-          complete,
-          asOf
-        });
-      }
       var AHEAD_MS = 5 * 6e4;
       function openHistory({ storage, key, scope, storageScope, accountKey, historyComplete, fold, clock, held, release }) {
-        const lease = storage ? browserHistoryLease(JSON.stringify([key, storageScope, accountKey])) : null;
-        let leased = !lease, waitingWrite = false, closed = false, closing = false, closedFlush = false, detachLease = () => {
-        };
-        const FINAL_FLUSH = /* @__PURE__ */ Symbol("final-history-flush");
-        const leaseWarning = lease && !lease.supported ? "이 환경에서는 기록을 안전하게 저장할 수 없어 기본 연습으로 진행해요." : LEASE_WARNING;
-        const pages = storageScope === "account" && storage ? createPages(storage, key, ["events", "settled", "dropped"]) : null;
-        let paged = false, epoch = null, session, readable = true, writable = !!storage, complete = historyComplete, warning = null, ledger = null;
+        let epoch = null, session, readable = true, writable = !!storage, complete = historyComplete, warning = null, ledger = null;
         const folding = fold === false || fold == null && storageScope !== "device" ? null : { max: 600, keep: 400, ageMs: fold?.remote ? 864e5 : 6e5, remote: false, ...fold && typeof fold === "object" ? fold : {} };
         const settled = /* @__PURE__ */ new Set();
         let settledVersion = 0;
         const dropped = /* @__PURE__ */ new Set();
         let droppedVersion = 0;
         const UNCHANGED = /* @__PURE__ */ Symbol("unchanged-history");
-        let lastStoredRaw = /* @__PURE__ */ Symbol("unread-history"), lastTime = 0, lastSavedState = null;
+        let lastStoredRaw = /* @__PURE__ */ Symbol("unread-history"), lastTime = 0;
         const listeners = /* @__PURE__ */ new Set();
         const notify = (kind, code) => {
           for (const listener of listeners) {
@@ -10617,18 +9302,12 @@ var SynkLearning = (() => {
           return Atlas.createSession({ scope, events, clock: monotonicClock });
         };
         const log = (of = session) => of.snapshot ? of.snapshot() : of.events();
-        const savedState = () => [log(), ledger, epoch, settledVersion, droppedVersion, lastStoredRaw];
-        const rememberSaved = () => {
-          lastSavedState = savedState();
-        };
-        const unchangedPaged = () => lastSavedState && savedState().every((value, index) => value === lastSavedState[index]);
         const decode = (raw) => {
           if (raw == null) return null;
-          const value = pages ? pages.decode(raw) : JSON.parse(raw);
-          paged = pages?.active() || false;
-          if (!value || value.version !== 1 || !identifier(value.epoch) || !Array.isArray(value.events) || storageScope !== "account" && value.events.length > 2e4 || Object.keys(value).some((k) => !["version", "epoch", "events", "owner", "ledger", "settled", "dropped"].includes(k))) throw new Error("Atlas: unreadable history");
+          const value = JSON.parse(raw);
+          if (!value || value.version !== 1 || !identifier(value.epoch) || !Array.isArray(value.events) || value.events.length > 2e4 || Object.keys(value).some((k) => !["version", "epoch", "events", "owner", "ledger", "settled", "dropped"].includes(k))) throw new Error("Atlas: unreadable history");
           if (value.ledger != null) Ledger.validate(value.ledger);
-          for (const ids of [value.settled, value.dropped]) if (ids != null && (!Array.isArray(ids) || storageScope !== "account" && ids.length > 2e4 || !ids.every(identifier))) throw new Error("Atlas: unreadable history");
+          for (const ids of [value.settled, value.dropped]) if (ids != null && (!Array.isArray(ids) || ids.length > 2e4 || !ids.every(identifier))) throw new Error("Atlas: unreadable history");
           if (storageScope === "account" ? value.owner !== accountKey : value.owner != null) throw new Error("Atlas: local history belongs to a different storage scope");
           newSession(value.events);
           return value;
@@ -10639,7 +9318,7 @@ var SynkLearning = (() => {
             const raw = storage.getItem(key);
             if (raw === lastStoredRaw) return UNCHANGED;
             const stored = decode(raw);
-            lastStoredRaw = pages?.decodedRaw() ?? raw;
+            lastStoredRaw = raw;
             return stored;
           } catch {
             readable = false;
@@ -10650,9 +9329,7 @@ var SynkLearning = (() => {
           }
         }
         const initial = readStored();
-        let provisional = !!lease && !initial;
-        epoch = initial?.epoch || lease?.epoch || (lease ? "initial." + uid() : uid());
-        if (lease && !lease.epoch) lease.epoch = epoch;
+        epoch = initial?.epoch || uid();
         ledger = initial?.ledger || null;
         session = newSession(initial?.events || []);
         const settle = (ids, known) => {
@@ -10663,7 +9340,6 @@ var SynkLearning = (() => {
         };
         if (initial?.settled) settle(initial.settled, new Set(initial.events.map((e) => e.id)));
         for (const id of initial?.dropped || []) dropped.add(id);
-        if (initial) rememberSaved();
         const takeDropped = (ids, keepMine) => {
           const next = new Set(keepMine ? [...dropped, ...ids] : ids);
           if (next.size !== dropped.size || [...next].some((id) => !dropped.has(id))) {
@@ -10672,18 +9348,12 @@ var SynkLearning = (() => {
             droppedVersion += 1;
           }
         };
-        function refresh(access = null) {
-          if (closed || closing && access !== FINAL_FLUSH) return;
+        function refresh() {
           if (!readable || !storage) return;
           const stored = readStored();
           if (!stored || stored === UNCHANGED) return;
-          if (provisional && stored.epoch.startsWith("initial.")) {
-            epoch = stored.epoch;
-            provisional = false;
-          }
           if (stored.epoch !== epoch) {
             epoch = stored.epoch;
-            provisional = false;
             ledger = stored.ledger || null;
             session = newSession(stored.events);
             release(null);
@@ -10695,10 +9365,9 @@ var SynkLearning = (() => {
           }
           const theirs = stored.ledger || null, order = Ledger.compare(ledger, theirs), mine = log();
           const storedIds = new Set(stored.events.map((e) => e.id)), mineIds = new Set(mine.map((e) => e.id));
-          const kept = /* @__PURE__ */ new Set(), keeps = (e, ids) => ids.has(e.id) || ids.has(Ledger.reference(e)) || kept.has(Ledger.reference(e));
-          const combined = mine.filter((e) => (order >= 0 || keeps(e, storedIds) || !Ledger.folded(theirs, e)) && kept.add(e.id)), known = new Map(combined.map((e) => [e.id, e]));
+          const combined = mine.filter((e) => order >= 0 || storedIds.has(e.id) || !Ledger.folded(theirs, e)), known = new Map(combined.map((e) => [e.id, e]));
           for (const e of stored.events) {
-            if (order > 0 && !keeps(e, mineIds) && Ledger.folded(ledger, e)) continue;
+            if (order > 0 && !mineIds.has(e.id) && Ledger.folded(ledger, e)) continue;
             if (known.has(e.id)) {
               if (!sameEvent(known.get(e.id), e)) {
                 readable = false;
@@ -10710,25 +9379,12 @@ var SynkLearning = (() => {
             } else {
               known.set(e.id, e);
               combined.push(e);
-              kept.add(e.id);
             }
           }
-          const ours = ledger;
-          ledger = Ledger.reconcile(ours, theirs) || (order < 0 ? theirs : ours);
-          if (ledger?.followups) {
-            const table = Temper.carryMarks(ledger.followups, [ours?.followups, theirs?.followups]);
-            if (table !== ledger.followups) ledger = { ...ledger, followups: table };
-          }
-          const types = new Map([...mine, ...stored.events].map((e) => [e.id, e.type]));
-          for (const e of combined) if (e.type === "feedback.given" && !known.has(e.completionId) || e.type === "record.excluded" && !known.has(e.targetId) && types.get(e.targetId) === "feedback.given") known.delete(e.id);
+          if (order < 0) ledger = theirs;
           settle([...settled, ...stored.settled || []], known);
           takeDropped(stored.dropped || [], order > 0);
-          const gone = [...mine, ...combined].filter((e) => !known.has(e.id));
-          if (folding?.remote && gone.length) {
-            for (const e of gone) dropped.add(e.id);
-            droppedVersion += 1;
-          }
-          session = newSession(combined.filter((e) => known.has(e.id)));
+          session = newSession(combined);
           release((id) => !known.has(id));
         }
         const serialised = /* @__PURE__ */ new WeakMap();
@@ -10751,7 +9407,7 @@ var SynkLearning = (() => {
           return `{"version":1,"epoch":${JSON.stringify(epoch)},"events":[${body.text}]${ledgerJson.text}${settledJson.text}${droppedJson.text}${storageScope === "account" ? `,"owner":${JSON.stringify(accountKey)}` : ""}}`;
         };
         function compact() {
-          if (!folding || paged && !complete) return;
+          if (!folding) return;
           const events = log(), now = Date.parse(monotonicClock());
           if (events.length <= folding.max) return;
           if (retryFold && retryFold.settled === settledVersion && now < retryFold.at) return;
@@ -10763,8 +9419,7 @@ var SynkLearning = (() => {
             keep: folding.keep,
             olderThan: now - folding.ageMs,
             open,
-            unfinishedBefore: folding.remote ? now - 30 * 864e5 : now - folding.ageMs,
-            respondedBefore: now - RESPONSE_MS - SET_OPEN_MS
+            unfinishedBefore: folding.remote ? now - 30 * 864e5 : now - folding.ageMs
           });
           const batch = Math.max(1, Math.floor((folding.max - folding.keep) / 2));
           if (!planned || planned.folded.length < batch && events.length < 2 * folding.max) {
@@ -10772,65 +9427,31 @@ var SynkLearning = (() => {
             return;
           }
           retryFold = null;
-          let read = null;
-          try {
-            read = readFollowups(events, { scope, asOf: new Date(now).toISOString(), prior: ledger });
-          } catch {
-            read = null;
-          }
           ledger = Ledger.fold(ledger, planned.folded, { scope, log: events, local: !folding.remote });
-          ledger.followups = read ? Temper.sealFollowups(read, { cutoff: ledger.cutoff, folded: ledger.folded, presented: ledger.presented }) : { v: Temper.FOLLOWUP.table, folded: ledger.folded, floor: ledger.cutoff, ...ledger.followups?.fs ? { fs: ledger.followups.fs } : {}, rows: Array.isArray(ledger.followups?.rows) ? ledger.followups.rows : [] };
-          ledger.followupsPreserved = false;
           session = newSession(planned.kept);
-          for (const e of planned.folded) settled.delete(e.id);
+          const folded = new Set(planned.folded.map((e) => e.id));
+          for (const id of folded) settled.delete(id);
           settledVersion += 1;
-          release((id) => planned.folded.some((e) => e.id === id));
+          release((id) => folded.has(id));
           if (folding.remote) {
             for (const e of planned.folded) dropped.add(e.id);
             droppedVersion += 1;
           }
         }
-        function persist(kind = "append", { quiet = false, access = null } = {}) {
-          if (closed || closing && access !== FINAL_FLUSH) return false;
-          waitingWrite = true;
-          if (!leased) {
-            writable = false;
-            warning = leaseWarning;
-            notify("storage-wait", "STORAGE_BUSY");
-            return false;
-          }
+        function persist(kind = "append", { quiet = false } = {}) {
           if (!storage || !readable) {
             complete = false;
             notify("storage-error", "STORAGE_ERROR");
             return false;
           }
           try {
-            if (pages && log().length > THRESHOLD) paged = true;
             compact();
             const events = log();
-            if (!pages && events.length > 2e4) throw Object.assign(new Error("Atlas: local history limit"), { code: "HISTORY_CAPACITY" });
-            let raw;
-            if (paged) raw = pages.write(
-              {
-                version: 1,
-                epoch,
-                events,
-                owner: accountKey,
-                ...ledger ? { ledger } : {},
-                ...settled.size ? { settled: [...settled] } : {},
-                ...dropped.size ? { dropped: [...dropped] } : {}
-              },
-              typeof lastStoredRaw === "string" ? lastStoredRaw : null
-            );
-            else {
-              raw = snapshot(events);
-              storage.setItem(key, raw);
-            }
+            if (events.length > 2e4) throw Object.assign(new Error("Atlas: local history limit"), { code: "HISTORY_CAPACITY" });
+            const raw = snapshot(events);
+            storage.setItem(key, raw);
             lastStoredRaw = raw;
-            rememberSaved();
-            provisional = false;
             writable = true;
-            waitingWrite = false;
             if (!quiet) notify(kind);
             return true;
           } catch (error) {
@@ -10843,15 +9464,12 @@ var SynkLearning = (() => {
         }
         if (!initial && readable && storage) persist();
         const requireDurable = () => {
-          if (closed || closing) throw Object.assign(new Error("Atlas: game closed"), { code: "GAME_CLOSED" });
           refresh();
-          if (!leased) throw Object.assign(new Error("Atlas: another browser context owns this history"), { code: "STORAGE_BUSY" });
           if (!readable || !writable) throw Object.assign(new Error("Atlas: local history is not durable"), { code: "STORAGE_ERROR" });
         };
         const port = Object.freeze({
           scope: storageScope,
           accountKey,
-          canPersist: () => !closed && !closing && leased,
           // The kept entries. A synchronised store's folded entries are on the server; whether this
           // history can be sent at all is partial().
           events() {
@@ -10873,7 +9491,6 @@ var SynkLearning = (() => {
           // The sync calls this after a complete pull with every entry id the server has sent:
           // those entries may fold here. Saved quietly (it is not a new learning entry).
           settle(ids) {
-            if (closed || closing) return false;
             if (!folding?.remote || !Array.isArray(ids)) return false;
             refresh();
             if (!readable) return false;
@@ -10888,7 +9505,6 @@ var SynkLearning = (() => {
           },
           // The synchroniser has taken these (saved in its own outbox first).
           forget(ids) {
-            if (closed || closing) return false;
             refresh();
             if (!readable || !Array.isArray(ids)) return false;
             const version = droppedVersion;
@@ -10896,31 +9512,25 @@ var SynkLearning = (() => {
             return droppedVersion === version || persist("forget", { quiet: true });
           },
           subscribe(listener) {
-            if (closed || closing) throw Object.assign(new Error("Atlas: game closed"), { code: "GAME_CLOSED" });
             if (typeof listener !== "function") throw new TypeError("Atlas: listener required");
             listeners.add(listener);
             return () => listeners.delete(listener);
           },
           markComplete(value) {
-            if (closed || closing) return false;
             complete = value === true;
           },
           importEvents(incoming) {
-            if (closed || closing) throw Object.assign(new Error("Atlas: game closed"), { code: "GAME_CLOSED" });
             refresh();
             if (!readable) throw Object.assign(new Error("Atlas: local history is unreadable"), { code: "STORAGE_ERROR" });
             if (ledger?.local) throw Object.assign(new Error("Atlas: a folded history is kept on this device only"), { code: "HISTORY_FOLDED" });
             if (!Array.isArray(incoming)) throw new TypeError("Atlas: imported events must be an array");
-            const combined = log().slice(), previousLength = combined.length, known = new Map(combined.map((event) => [event.id, event])), late = [], gone = [], skipped = [], lent = [];
+            const combined = log().slice(), previousLength = combined.length, known = new Map(combined.map((event) => [event.id, event])), late = [], gone = [], skipped = [];
             for (const event of incoming) {
               if (known.has(event?.id)) {
                 if (!sameEvent(known.get(event.id), event)) throw Object.assign(new Error("Atlas: conflicting imported event"), { code: "EVENT_CONFLICT" });
               } else if (ledger && Ledger.stray(event, known)) {
-                Atlas.validate(event);
-                if (["domain", "workspace", "subject"].some((field) => event.scope[field] !== scope[field])) throw new Error("Atlas: scope mismatch");
                 skipped.push(event.id);
                 if (event.type === "record.excluded") gone.push(event.targetId);
-                if (event.type === "practice.helped") lent.push(event);
                 continue;
               } else {
                 known.set(event?.id, event);
@@ -10928,88 +9538,18 @@ var SynkLearning = (() => {
                 if (Ledger.folded(ledger, event)) late.push(event);
               }
             }
-            if (combined.length === previousLength && !skipped.length && writable && (paged || snapshot(combined) === lastStoredRaw)) return { added: 0, skipped };
+            if (combined.length === previousLength && !skipped.length && writable && snapshot(combined) === lastStoredRaw) return { added: 0, skipped };
             const imported = newSession(combined);
             session = imported;
             if (late.length || skipped.length) ledger = Ledger.demote(ledger, { late, excluded: gone, strays: skipped.length }, (id) => known.get(id));
-            if (lent.length && ledger?.followups) ledger = { ...ledger, followups: Temper.lateHelp(ledger.followups, lent) };
             if (!persist("import")) throw Object.assign(new Error("Atlas: imported history could not be saved"), { code: "STORAGE_ERROR" });
             return { added: combined.length - previousLength, skipped };
           }
         });
-        if (lease) {
-          const changed = (active) => {
-            leased = active;
-            if (closing) {
-              if (active) {
-                try {
-                  writable = true;
-                  closedFlush = flushHistory(FINAL_FLUSH);
-                } catch {
-                  closedFlush = false;
-                } finally {
-                  retireHistory();
-                }
-              }
-              return;
-            }
-            if (!active) {
-              writable = false;
-              warning = leaseWarning;
-              notify("storage-wait", "STORAGE_BUSY");
-              return;
-            }
-            writable = true;
-            if (warning === leaseWarning) warning = null;
-            try {
-              refresh();
-              if (!waitingWrite || persist("storage-ready", { quiet: true })) notify("storage-ready");
-            } catch {
-              readable = false;
-              complete = false;
-              writable = false;
-              notify("storage-error", "STORAGE_ERROR");
-            }
-          };
-          lease.listeners.add(changed);
-          detachLease = () => lease.detach(changed);
-          changed(lease.active);
-          lease.start();
-        }
-        function flushHistory(access = null) {
-          if (closed || closing && access !== FINAL_FLUSH) return closedFlush;
-          refresh(access);
-          return !!storage && readable && (writable && (paged ? unchangedPaged() : snapshot(log()) === lastStoredRaw) || persist("flush", { quiet: true, access }));
-        }
-        function retireHistory() {
-          closed = true;
-          closing = false;
-          leased = false;
-          readable = false;
-          writable = false;
-          complete = false;
-          detachLease();
-        }
         return Object.freeze({
           port,
           refresh,
           clock: monotonicClock,
-          close() {
-            if (closed || closing) return closedFlush;
-            closing = true;
-            listeners.clear();
-            release(null);
-            try {
-              closedFlush = flushHistory(FINAL_FLUSH);
-            } catch {
-              retireHistory();
-              return false;
-            }
-            const pending = paged ? !unchangedPaged() : snapshot(log()) !== lastStoredRaw;
-            if (!closedFlush && pending && storage && readable && lease?.supported && !leased) return false;
-            retireHistory();
-            return closedFlush;
-          },
           // What is saved now. `session` is the log the game appends to (only this owner replaces it);
           // `available`: it can be read and written; `durable`: also complete, so only then is an answer independent.
           state() {
@@ -11021,36 +9561,23 @@ var SynkLearning = (() => {
           persist: () => persist(),
           // Before a tab closes or hides: another tab may have written an older history over this
           // one's entries in the meantime (tabs see each other's writes late), so join and write again.
-          flush: flushHistory,
+          flush() {
+            refresh();
+            return !!storage && readable && writable && (snapshot(log()) === lastStoredRaw || persist("flush", { quiet: true }));
+          },
           reset() {
-            if (!leased) throw Object.assign(new Error("Atlas: another browser context owns this history"), { code: "STORAGE_BUSY" });
-            const nextEpoch = uid(), nextSession = newSession([]);
-            const raw = JSON.stringify({ version: 1, epoch: nextEpoch, events: [], ...storageScope === "account" ? { owner: accountKey } : {} });
-            try {
-              if (storage) storage.setItem(key, raw);
-            } catch {
-              writable = false;
-              warning = "기록을 저장하지 못해 초기화하지 않았어요.";
-              notify("storage-error", "STORAGE_ERROR");
-              throw Object.assign(new Error("Atlas: reset could not be saved"), { code: "STORAGE_ERROR" });
-            }
-            epoch = nextEpoch;
-            provisional = false;
-            session = nextSession;
+            epoch = uid();
             ledger = null;
             settled.clear();
             settledVersion += 1;
             takeDropped([], false);
+            session = newSession([]);
+            release(null);
             readable = true;
             writable = !!storage;
             complete = historyComplete;
             warning = null;
-            waitingWrite = false;
-            lastStoredRaw = storage ? raw : null;
-            body = ledgerJson = settledJson = droppedJson = retryFold = null;
-            paged = false;
-            release(null);
-            if (storage) notify("append");
+            persist();
           }
         });
       }
@@ -11064,17 +9591,15 @@ var SynkLearning = (() => {
         storageScope = "device",
         accountKey = null,
         fold = null,
-        followups = false,
         memoryOwner = null
       } = {}) {
         if (!identifier(gameId) || !identifier(learnerKey) || typeof map?.allNodes !== "function") throw new TypeError("Atlas: game, local scope and Strata map required");
-        if (typeof followups !== "boolean") throw new TypeError("Atlas: follow-up retention must be explicit");
         if (!["device", "account"].includes(storageScope) || storageScope === "account" && (!identifier(accountKey) || learnerKey !== "device")) throw new TypeError("Atlas: account identity and isolated host storage required");
         if (memoryOwner != null && (storageScope !== "account" || memoryOwner.scope !== "account" || !identifier(memoryOwner.accountKey) || !memoryOwner.flow || ["today", "setToday", "presentation", "setPresentation", "epoch", "memories", "save", "decline", "state", "merge", "subscribe"].some((name) => typeof memoryOwner.flow[name] !== "function"))) throw new TypeError("Atlas: a verified personal memory owner is required");
         const scope = { domain: "LAB", workspace: "learning", subject: learnerKey };
         const key = `${KEY}.${learnerKey}`;
-        let flowPort = null, disposed = false;
-        const active = /* @__PURE__ */ new Map(), sets = /* @__PURE__ */ new Map();
+        let flowPort = null;
+        const active = /* @__PURE__ */ new Map();
         const history = openHistory({
           storage,
           key,
@@ -11084,17 +9609,10 @@ var SynkLearning = (() => {
           historyComplete,
           fold,
           clock,
-          held: (now) => {
-            const open = [...active].filter(([, item]) => !item.results.length).map(([pid]) => pid);
-            for (const [id, at] of sets) if (now - at < SET_OPEN_MS) open.push(id);
-            else sets.delete(id);
-            return open;
-          },
+          held: () => [...active].filter(([, item]) => !item.results.length).map(([pid]) => pid),
           release: (gone) => {
-            if (!gone) {
-              active.clear();
-              sets.clear();
-            } else for (const pid of active.keys()) if (gone(pid)) active.delete(pid);
+            if (!gone) active.clear();
+            else for (const pid of active.keys()) if (gone(pid)) active.delete(pid);
           }
         });
         const monotonicClock = history.clock;
@@ -11148,10 +9666,7 @@ var SynkLearning = (() => {
         }
         function report(saved) {
           const observed = view(saved), { ledger } = saved;
-          const measured = () => {
-            const counts = Temper.combine(ledger?.counts || null, Temper.measure(observed));
-            return ledger?.adjusted && counts ? { ...counts, status: counts.status === "measured" ? "approximate" : counts.status, approximate: true } : counts;
-          };
+          const measured = () => Temper.combine(ledger?.counts || null, Temper.measure(observed));
           if (cached?.summary === observed && !cached.counts) cached.counts = measured();
           return {
             ...profileOf(observed, saved),
@@ -11170,24 +9685,11 @@ var SynkLearning = (() => {
           return [item, saved];
         }
         const api = {
-          mapVersion: map.map_ver,
           syncPort: history.port,
           summary: () => report(current()),
-          followups() {
-            const saved = current(), report2 = readFollowups(saved.log, { scope, asOf: monotonicClock(), prior: saved.ledger, complete: saved.durable });
-            for (const row of report2.items) {
-              const node = map.getNode(row.measure.skillId);
-              row.current = node?.kind === "skill" && node.domain === row.measure.modality;
-            }
-            return report2;
-          },
           recommend(candidates, options = {}) {
             const saved = current(), profile = report(saved);
             return { ...Learning.recommend({ profile, candidates, presentations: view(saved).presentations, prior: saved.ledger, ...options }), storage: profile.storage };
-          },
-          recommendActivities(candidates, options = {}) {
-            const saved = current(), profile = report(saved);
-            return { ...Learning.recommendActivities({ ...options, profile, candidates, presentations: view(saved).presentations, prior: saved.ledger }), storage: profile.storage };
           },
           // Display exposure is stricter than independent-attempt qualification: an item
           // shown without an answer is still not a never-shown item. Both include folded history.
@@ -11231,7 +9733,7 @@ var SynkLearning = (() => {
             if (events.some((event) => event.type === "record.excluded" && relevant.has(event.targetId))) return unavailable("excluded-evidence");
             if (sourceDecision.experienceId !== targetDecision.experienceId) return unavailable("different-game");
             const a = sourcePresentation.measure, b = targetPresentation.measure;
-            if (!a || !b || !Learning.RESPONSE_FORMATS.includes(a.responseFormat) || a.responseFormat === "unknown" || ["skillId", "difficulty", "responseFormat", "modality", "audioRequired"].some((key2) => a[key2] !== b[key2])) return unavailable("different-measurement");
+            if (!a || !b || !Learning.RESPONSE_FORMATS.includes(a.responseFormat) || a.responseFormat === "unknown" || ["skillId", "difficulty", "responseFormat", "modality", "audioRequired"].some((key2) => a[key2] !== b[key2]) || sourcePresentation.taskVersion !== targetPresentation.taskVersion) return unavailable("different-measurement");
             if (sourcePresentation.itemKey === targetPresentation.itemKey || a.familyKey === b.familyKey) return unavailable("same-family");
             const priorPresentation = events.some((event) => event.type === "practice.presented" && event.id !== targetPresentation.id && (positions.get(event.id) < positions.get(targetPresentation.id) || Date.parse(event.at) < Date.parse(targetPresentation.at)) && (event.itemKey === targetPresentation.itemKey || (event.measure?.familyKey || event.itemKey) === b.familyKey));
             if (priorPresentation || (saved.ledger?.presented || []).some(([_task, item, family]) => item === targetPresentation.itemKey || family === b.familyKey)) return unavailable("previously-presented");
@@ -11304,8 +9806,8 @@ var SynkLearning = (() => {
           },
           help(pid, kind) {
             const [p] = requireActive(pid);
-            if (!["text", "hint", "answer", "replay", "explanation"].includes(kind)) throw new TypeError("Atlas: invalid help kind");
-            const result = p.practice.delivered({ id: kind, level: ["answer", "explanation"].includes(kind) ? kind : "cue", contentRef: `${gameId}.${kind}` });
+            if (!["text", "hint", "answer", "replay"].includes(kind)) throw new TypeError("Atlas: invalid help kind");
+            const result = p.practice.delivered({ id: kind, level: kind === "answer" ? "answer" : "cue", contentRef: `${gameId}.${kind}` });
             history.persist();
             return result;
           },
@@ -11348,35 +9850,6 @@ var SynkLearning = (() => {
             history.persist();
             return event;
           },
-          // A practice set ended (short practice, quick check, exam-form practice): a `<gameId>.set` decision and completion, so a
-          // response is about the set, not its last item. One 5-minute candidate, so a short-time setting never blocks it.
-          // Both entries are written together, once.
-          finishSet({ kind } = {}) {
-            const { session } = current();
-            if (!SET_KINDS.includes(kind)) throw new TypeError("Atlas: invalid practice set");
-            const decision = session.plan(`${gameId}.set`, [{ id: kind, minutes: 5, pace: "standard" }]);
-            if (decision.status !== "ready") throw new Error("Atlas: practice set could not be recorded");
-            const completion = session.complete(decision);
-            sets.set(decision.id, Date.parse(completion.at));
-            history.persist();
-            return { decisionId: decision.id, completionId: completion.id };
-          },
-          // A response to a finished set. It names the set's decision too, so a store folding by the older reference() keeps the
-          // set with it. The same value again adds nothing; another value replaces it.
-          feedback(set, value) {
-            const saved = current();
-            if (!RESPONSES.includes(value) || !identifier(set?.completionId) || !identifier(set?.decisionId)) throw new TypeError("Atlas: invalid set response");
-            const done = saved.log.find((e) => e.id === set.completionId);
-            if (done?.type !== "experience.completed" || done.experienceId !== `${gameId}.set` || done.decisionId !== set.decisionId || Date.parse(monotonicClock()) - Date.parse(done.at) > SET_OPEN_MS) throw Object.assign(new Error("Atlas: this practice set no longer takes a response"), { code: "SET_UNAVAILABLE" });
-            if (saved.session.state().feedback.find((f) => f.completionId === done.id)?.value === value) return null;
-            const event = saved.session.feedback(done.id, value, done.decisionId);
-            history.persist();
-            return event;
-          },
-          // Responses to this game's sets that Core still reads (30 days, not excluded), oldest first.
-          setFeedback() {
-            return current().session.state().feedback.filter((f) => f.experienceId === `${gameId}.set`).map((f) => ({ id: f.id, completionId: f.completionId, decisionId: f.decisionId ?? null, value: f.value, kind: f.variant, at: f.at }));
-          },
           events() {
             return current().session.events();
           },
@@ -11388,7 +9861,7 @@ var SynkLearning = (() => {
             return api.summary();
           }
         };
-        flowPort = memoryOwner?.flow || createFlowPort({ storage, key, clock: monotonicClock, canPersist: history.port.canPersist, epoch: () => {
+        flowPort = memoryOwner?.flow || createFlowPort({ storage, key, clock: monotonicClock, epoch: () => {
           try {
             history.refresh();
           } catch {
@@ -11405,222 +9878,12 @@ var SynkLearning = (() => {
           state: flowPort.state,
           merge: flowPort.merge,
           subscribe: flowPort.subscribe,
-          flow: flowPort,
-          pending: flowPort.pending,
-          prepare: flowPort.prepare,
-          acknowledge: flowPort.acknowledge,
-          epoch: flowPort.epoch
+          flow: flowPort
         });
         api.live = createLive({ coach: api, port: flowPort, clock: monotonicClock });
-        api.dispose = () => {
-          if (disposed) return;
-          disposed = true;
-          history.close();
-          cached = null;
-          met = null;
-        };
-        for (const [name, method] of Object.entries(api)) if (typeof method === "function" && !["dispose", "flush"].includes(name)) {
-          api[name] = (...args) => {
-            if (disposed) throw Object.assign(new Error("Atlas: game closed"), { code: "GAME_CLOSED" });
-            return method(...args);
-          };
-        }
         return api;
       }
-      module.exports = {
-        createGame,
-        createLearningSync,
-        createMemorySync,
-        summarizeLearning: Learning.summarizeLearning,
-        recommend: Learning.recommend,
-        recommendActivities: Learning.recommendActivities,
-        POLICY: Learning.POLICY,
-        ACTIVITY_POLICY: Learning.ACTIVITY_POLICY,
-        RESPONSE_FORMATS: Learning.RESPONSE_FORMATS,
-        KEY
-      };
-    }
-  });
-
-  // atlas/temper-flow.js
-  var require_temper_flow = __commonJS({
-    "atlas/temper-flow.js"(exports, module) {
-      (function(root, factory) {
-        if (typeof module === "object" && module.exports) {
-          const Flow = require_flow();
-          module.exports = factory(require_temper(), () => Flow);
-        } else {
-          let built = null;
-          const ready = () => built || (typeof root.SynkTemper?.check === "function" ? built = factory(root.SynkTemper, () => root.SynkFlow) : null);
-          const later = (name) => (...args) => {
-            if (!ready()) throw new Error("Temper: load temper.js (the guard) before using temper-flow.js");
-            return built[name](...args);
-          };
-          const calls = { check: later("check"), truth: later("truth"), simulate: later("simulate") };
-          const waiting = Object.freeze(Object.defineProperties({}, Object.fromEntries(["VERSION", "FLIP_WINDOW", "COOL_DOWN", "PERSONAS", "check", "truth", "simulate"].map((name) => [name, { enumerable: true, get: () => ready()?.[name] ?? calls[name] }]))));
-          const keep = (value) => Object.defineProperty(root, "SynkTemperFlow", { value, writable: true, enumerable: true, configurable: true });
-          Object.defineProperty(root, "SynkTemperFlow", { enumerable: true, configurable: true, set: keep, get: () => ready() ? keep(built).SynkTemperFlow : waiting });
-        }
-      })(typeof globalThis !== "undefined" ? globalThis : exports, function(guard, getFlow) {
-        "use strict";
-        if (!guard || typeof guard.check !== "function") throw new Error("Temper: load temper.js (the guard) before using temper-flow.js");
-        const VERSION = "temper-flow-1";
-        const { FLIP_WINDOW, COOL_DOWN, check } = guard;
-        const seeded = (seed) => {
-          let h = 2166136261;
-          for (let i = 0; i < seed.length; i += 1) {
-            h ^= seed.charCodeAt(i);
-            h = Math.imul(h, 16777619);
-          }
-          let a = h >>> 0;
-          return () => {
-            a = a + 1831565813 >>> 0;
-            let t = a;
-            t = Math.imul(t ^ t >>> 15, t | 1);
-            t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-            return ((t ^ t >>> 14) >>> 0) / 4294967296;
-          };
-        };
-        const normal = (rng) => Math.sqrt(-2 * Math.log(Math.max(rng(), 1e-12))) * Math.cos(2 * Math.PI * rng());
-        const phi = (x) => {
-          const t = 1 / (1 + 0.3275911 * Math.abs(x) / Math.SQRT2), y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-(x * x) / 2);
-          return x >= 0 ? (1 + y) / 2 : (1 - y) / 2;
-        };
-        const sigmoid = (x) => 1 / (1 + Math.exp(-x));
-        const SPREAD = 0.35, PACE0 = 0.55, CONTENT0 = 1.6;
-        const PERSONAS = Object.freeze([
-          { id: "new-careful", label: "처음이라 천천히, 그러나 정확하게", content: -0.3, speed: -1.4, slip: 0.03, growth: 0.03, assist: 0.2 },
-          { id: "quick-slips", label: "빠르지만 실수가 잦은", content: 0, speed: 1.6, slip: 0.12, growth: 0.02, assist: 0.05 },
-          { id: "experienced", label: "이미 익숙한", content: 2.2, speed: 1.2, slip: 0.03, growth: 0.01, assist: 0 },
-          { id: "steady-growth", label: "하면서 빠르게 느는", content: -1.5, speed: -0.2, slip: 0.05, growth: 0.08, assist: 0.2 },
-          { id: "knows-but-rushed", label: "내용은 알지만 시간에 쫓기는", content: 1.4, speed: -1.8, slip: 0.03, growth: 0.01, assist: 0.05 },
-          { id: "returning", label: "오랜만에 다시 온", content: 1, speed: 0.4, slip: 0.05, growth: 0.02, assist: 0.1, pause: { at: 30, days: 30, forget: 1 } },
-          { id: "struggling", label: "지금은 많이 어려운", content: -2.4, speed: -0.8, slip: 0.06, growth: 0.03, assist: 0.5 }
-        ].map(Object.freeze));
-        const part = (spec, indices, kinds) => spec.scale * spec.knobs.reduce((sum, knob) => sum + (kinds.includes(knob.kind) ? knob.weight * (indices[knob.id] - knob.start) : 0), 0);
-        function truth(spec, indices, person) {
-          const content = part(spec, indices, ["content", "support"]), pace = part(spec, indices, ["pace"]);
-          const timed = spec.knobs.some((knob) => knob.kind === "pace");
-          const correct = (1 - person.slip) * sigmoid(CONTENT0 + person.content - content);
-          const median = PACE0 * Math.exp(0.5 * (pace - person.speed));
-          const inTime = timed ? phi(-Math.log(median) / SPREAD) : 1;
-          return { correct, inTime, success: correct * inTime, median, timed };
-        }
-        function run(Flow, spec, person, { steps, seed, adaptive }) {
-          const rng = seeded(`${seed}|${person.id}|${adaptive ? "adapted" : "fixed"}`);
-          const self = { ...person };
-          let at = Date.parse("2026-10-02T00:00:00.000Z");
-          const stamp = () => new Date(at).toISOString();
-          let flow = Flow.start({ spec, now: stamp(), declared: adaptive ? {} : { mode: "fixed" } });
-          const rows = [];
-          let offered = -Infinity;
-          for (let step = 1; step <= steps; step += 1) {
-            if (self.pause && step === self.pause.at) {
-              const memory = flow.memory(stamp());
-              at += self.pause.days * 864e5;
-              self.content -= self.pause.forget;
-              self.speed -= self.pause.forget / 2;
-              flow = Flow.start({ spec, memory, now: stamp(), declared: adaptive ? {} : { mode: "fixed" } });
-            }
-            const before = flow.settings(), chance = truth(spec, before.indices, self);
-            let correct = chance.correct, assisted = false;
-            if (correct < 0.5 && rng() < (self.assist || 0)) {
-              assisted = true;
-              correct = Math.max(correct, 0.8);
-            }
-            const duration = chance.median * Math.exp(SPREAD * normal(rng));
-            const timeout = chance.timed && duration > 1, success = !timeout && rng() < correct;
-            const outcome = timeout ? "timeout" : success ? "success" : "fail";
-            const result = flow.observe({ outcome, assisted, pressure: chance.timed ? Math.min(1, duration) : null, latencyMs: Math.round(duration * 1e4) });
-            let change = result.change;
-            if (adaptive && !change && flow.quietStreak() >= 3 && step - offered >= 10 && flow.lessHelpAllowed()) {
-              offered = step;
-              if (rng() < (self.accepts ?? 0.6)) change = flow.acceptLessHelp();
-            }
-            rows.push({ step, outcome, assisted, truth: chance.success, indices: before.indices, change });
-            if (success && !assisted) {
-              self.content += self.growth;
-              self.speed += self.growth / 2;
-            }
-            at += 2e4;
-          }
-          return { rows, final: flow.settings() };
-        }
-        function metrics(spec, rows, target) {
-          const half = rows.slice(Math.floor(rows.length / 2));
-          const off = (row) => Math.abs(row.truth - target);
-          const adjustable = spec.knobs.filter((knob) => knob.follows !== "declared");
-          const dimensions = [adjustable.filter((k) => k.kind !== "pace"), adjustable.filter((k) => k.kind === "pace")].filter((list) => list.length);
-          const atFloor = (row) => dimensions.some((list) => list.every((k) => row.indices[k.id] === 0));
-          const runLength = (test) => {
-            let best = 0, current = 0;
-            for (const row of rows) {
-              current = test(row) ? current + 1 : 0;
-              best = Math.max(best, current);
-            }
-            return best;
-          };
-          let settleAt = null;
-          for (let i = 0; i + 5 < rows.length && settleAt === null; i += 1) if (rows.slice(i, i + 6).every((row) => off(row) <= 0.2)) settleAt = rows[i].step;
-          const changes = rows.map((row) => row.change).filter(Boolean);
-          let bounces = 0, undone = 0;
-          for (let i = 2; i < rows.length; i += 1) {
-            const a = rows[i - 2].change, b = rows[i].change || rows[i - 1].change;
-            if (a && b && a !== b && a.knob === b.knob && a.direction === -b.direction) bounces += 1;
-          }
-          rows.forEach((row, i) => {
-            const c = row.change;
-            if (c && c.direction < 0 && row.outcome === "success" && rows.slice(Math.max(0, i - 2), i).some((r) => r.change?.knob === c.knob && r.change.direction > 0)) undone += 1;
-          });
-          return {
-            inBand: Math.round(half.filter((row) => off(row) <= 0.15).length / half.length * 100) / 100,
-            meanError: Math.round(half.reduce((sum, row) => sum + off(row), 0) / half.length * 1e3) / 1e3,
-            successRate: Math.round(rows.filter((row) => row.outcome === "success").length / rows.length * 100) / 100,
-            timeouts: rows.filter((row) => row.outcome === "timeout").length,
-            settleAt,
-            changes: changes.length,
-            bounces,
-            undone,
-            maxJump: changes.reduce((max, c) => Math.max(max, Math.abs(c.to - c.from)), 0),
-            helpRaises: rows.filter((row) => row.assisted && row.outcome === "success" && row.change?.direction > 0).length,
-            floorTooHard: runLength((row) => atFloor(row) && row.truth < target - 0.15),
-            ceilingTooEasy: runLength((row) => adjustable.every((k) => row.indices[k.id] === k.values.length - 1) && row.truth > target + 0.15)
-          };
-        }
-        function simulate({ spec: input, personas = PERSONAS, steps = 60, seed = "temper-flow", flow = null } = {}) {
-          const Flow = flow || getFlow();
-          if (!Flow || typeof Flow.start !== "function") throw new Error("Temper: Flow unavailable");
-          const spec = Flow.defineContent(input);
-          if (!Number.isInteger(steps) || steps < 12 || steps > 2e3 || typeof seed !== "string") throw new TypeError("Temper: invalid simulation size");
-          const results = personas.map((person) => {
-            const adapted = run(Flow, spec, person, { steps, seed, adaptive: true });
-            const fixed = run(Flow, spec, person, { steps, seed, adaptive: false });
-            return {
-              id: person.id,
-              label: person.label,
-              adapted: metrics(spec, adapted.rows, spec.target),
-              fixed: metrics(spec, fixed.rows, spec.target),
-              final: adapted.final.values,
-              path: adapted.rows.map((row) => Math.round(row.truth * 100) / 100),
-              fixedPath: fixed.rows.map((row) => Math.round(row.truth * 100) / 100)
-            };
-          });
-          const all = results.map((r) => r.adapted);
-          return {
-            version: VERSION,
-            content: `${spec.id}@${spec.version}`,
-            policy: Flow.VERSION,
-            steps,
-            seed,
-            target: spec.target,
-            personas: results,
-            invariants: { maxJump: Math.max(0, ...all.map((m) => m.maxJump)), helpRaises: all.reduce((n, m) => n + m.helpRaises, 0) },
-            learningEffectClaim: false,
-            note: "가상 사람으로 구현과 규칙을 확인한 결과다. 실제 사람의 학습 효과·만족·성과의 증거가 아니다."
-          };
-        }
-        return Object.freeze({ VERSION, FLIP_WINDOW, COOL_DOWN, PERSONAS, check, truth, simulate });
-      });
+      module.exports = { createGame, createLearningSync, createMemorySync, summarizeLearning: Learning.summarizeLearning, recommend: Learning.recommend, POLICY: Learning.POLICY, RESPONSE_FORMATS: Learning.RESPONSE_FORMATS, KEY };
     }
   });
 
@@ -11632,7 +9895,7 @@ var SynkLearning = (() => {
         else root.SynkAsk = factory();
       })(typeof globalThis !== "undefined" ? globalThis : exports, function() {
         "use strict";
-        const VERSION = "ask-1.2";
+        const VERSION = "ask-1.1";
         const MAX_OPTIONS = 64;
         const KINDS = ["setting", "confirm", "choice", "refresh", "follow_up"];
         const DAY = 864e5;
@@ -11687,20 +9950,18 @@ var SynkLearning = (() => {
           validate(questions);
           if (typeof decide !== "function" || !answers || typeof answers !== "object" || !Array.isArray(denied) || !asked || typeof asked !== "object") throw new TypeError("Ask: invalid input");
           if (evaluate !== void 0 && typeof evaluate !== "function") throw new TypeError("Ask: evaluate must be a function");
-          if (!finite(quietDays) || quietDays < 0 || quietDays > 36500) throw new TypeError("Ask: invalid question cooldown");
-          const currentTime = now === null ? null : time(now);
           const valued = typeof evaluate === "function";
           if (!valued && questions.some((q) => owns(q, "cost") || owns(q, "responseProbability"))) throw new TypeError("Ask: question cost and response probability require evaluate");
           const current = decide({ ...answers });
-          const result = [], rawImpact = /* @__PURE__ */ new Map();
+          const result = [];
           for (const q of questions) {
             const about = q.about ?? q.id;
-            if (Object.hasOwn(answers, about) && (q.kind !== "refresh" || currentTime === null)) continue;
+            if (Object.hasOwn(answers, about)) continue;
             if (denied.includes(q.id)) {
               result.push({ id: q.id, kind: q.kind ?? "setting", about, impact: 0, skippable: true, reason: "denied" });
               continue;
             }
-            if (Object.hasOwn(asked, q.id) && currentTime !== null && currentTime - time(asked[q.id]) < quietDays * DAY) {
+            if (Object.hasOwn(asked, q.id) && now !== null && time(now) - time(asked[q.id]) < quietDays * DAY) {
               result.push({ id: q.id, kind: q.kind ?? "setting", about, impact: 0, skippable: true, reason: "asked-recently" });
               continue;
             }
@@ -11723,7 +9984,6 @@ var SynkLearning = (() => {
             const cost = q.cost ?? 0, responseProbability = q.responseProbability ?? 1, value = responseProbability * expectedGain - cost;
             if (valued && (!finite(expectedGain) || !finite(value))) throw new TypeError("Ask: nonfinite expected decision value");
             const skippable = impact === 0 || valued && value <= 0;
-            rawImpact.set(q.id, impact);
             result.push({
               id: q.id,
               kind: q.kind ?? "setting",
@@ -11736,21 +9996,15 @@ var SynkLearning = (() => {
               ...valued ? { basis: "declared-decision-value", expectedGain, responseProbability, cost, value } : {}
             });
           }
-          const score = (entry) => valued ? entry.value ?? 0 : rawImpact.get(entry.id) ?? 0;
-          const sorted = result.map((entry, order) => ({ ...entry, order })).sort((a, b) => score(b) - score(a) || a.order - b.order), groups = [];
-          for (const entry of sorted) {
-            const group = groups.at(-1), high = group && score(group[0]), low = score(entry);
-            if (!group || Math.abs(high - low) > Number.EPSILON * MAX_OPTIONS * Math.max(Math.abs(high), Math.abs(low))) groups.push([entry]);
-            else group.push(entry);
-          }
-          return groups.flatMap((group) => group.sort((a, b) => a.order - b.order)).map(({ order, ...entry }) => entry);
+          const score = (entry) => valued ? entry.value ?? 0 : entry.impact;
+          return result.map((entry, order) => ({ ...entry, order })).sort((a, b) => score(b) - score(a) || a.order - b.order).map(({ order, ...entry }) => entry);
         }
         function choose({ budget = 1, usedToday = 0, ...input } = {}) {
           if (!Number.isInteger(budget) || budget < 0 || !Number.isInteger(usedToday) || usedToday < 0) throw new TypeError("Ask: invalid budget");
           const ranked = rank(input);
           if (usedToday >= budget) return { version: VERSION, status: "none", reason: "budget", ranked };
           const valued = typeof input.evaluate === "function";
-          const best = ranked.find((entry) => !entry.skippable);
+          const best = ranked.find((entry) => !entry.skippable && (valued ? entry.value > 0 : entry.impact > 0));
           if (!best) return { version: VERSION, status: "none", reason: valued ? "no-question-has-positive-decision-value" : "no-question-changes-the-decision", ranked };
           return {
             version: VERSION,
@@ -11765,17 +10019,7 @@ var SynkLearning = (() => {
         function fromAtlas({ engine, events = [], scope, at, experienceId, candidates, levers = [], questions, ...rest } = {}) {
           if (!engine || typeof engine.decide !== "function") throw new TypeError("Ask: Core engine required");
           validate(questions);
-          const byAbout = /* @__PURE__ */ new Map(), byTarget = /* @__PURE__ */ new Map();
-          for (const q of questions) {
-            const about = q.about ?? q.id, prior = byAbout.get(about);
-            const confirm = q.kind === "confirm", target = confirm ? q.line : q.field ?? about;
-            if (prior && (prior.kind === "confirm" !== confirm || (confirm ? prior.line : prior.field ?? about) !== target)) throw new TypeError(`Ask: ambiguous Atlas question binding ${about}`);
-            const targets = byTarget.get(confirm) || /* @__PURE__ */ new Map();
-            if (targets.has(target) && targets.get(target) !== about) throw new TypeError(`Ask: ambiguous Atlas question binding ${about}`);
-            targets.set(target, about);
-            byTarget.set(confirm, targets);
-            byAbout.set(about, q);
-          }
+          const byAbout = new Map(questions.map((q) => [q.about ?? q.id, q]));
           const decide = (answers) => {
             const extra = [];
             for (const [about, value] of Object.entries(answers)) {
