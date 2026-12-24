@@ -768,3 +768,77 @@ html[data-page="solio"] .rs-tag{color:var(--ink)}
   background-color: #000000;
   color: #ffffff;
 }
+
+/* 인스타그램 프로필 링크(ig-*)로 온 몽골어 손님에게만 머리말에 내는 한글 이름 카드 칸 */
+.rs-nc {
+  display: block;
+  margin: 10px 10px 0;
+  padding: 18px 20px 20px;
+  border: 1px solid #d9d9d9;
+  border-radius: 26px;
+  background: #ffffff;
+  color: #0a0a0a;
+  font-family: var(--sans);
+  text-decoration: none;
+}
+
+.rs-nc[hidden] {
+  display: none;
+}
+
+.rs-nc:focus-visible {
+  outline: 3px solid #0a0a0a;
+  outline-offset: 2px;
+}
+
+.rs-nc-k {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.rs-nc-t {
+  display: block;
+  margin-top: 4px;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.rs-nc-img {
+  display: block;
+  width: 100%;
+  height: 190px;
+  margin-top: 14px;
+  object-fit: cover;
+  object-position: 50% 50%;
+  border: 1px solid #e5e5e5;
+}
+
+@media (min-width: 900.02px) {
+  .rs-nc {
+    margin: 12px 12px 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    align-items: start;
+  }
+
+  .rs-nc-k {
+    justify-content: flex-start;
+  }
+
+  .rs-nc-img {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 300px;
+    height: 190px;
+    margin-top: 0;
+  }
+}
