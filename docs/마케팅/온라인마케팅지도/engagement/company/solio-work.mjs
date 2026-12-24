@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createAttemptLimiter, createClientAddress } from './request-security.mjs';
 import { isEntryFault } from './entry-destinations.mjs';
-import { SOLIO_PLANS, SOLIO_WORK_LIMITS } from './solio-plans.mjs';
+import { SOLIO_PLANS, SOLIO_READ, SOLIO_WORK_LIMITS } from './solio-plans.mjs';
 import { spreadMs, slotAt, nextAt, periodKey, resumeAt, slotsLeft, monthUnits } from './solio-work-time.mjs';
 import { MODELS, modelKeys, modelRequest, requestBytes, readAnswer, usedTokens, holdTokens, connectionFailure, httpFailure } from './solio-work-models.mjs';
 import { openPack, renderJob } from './solio-work-pack.mjs';
@@ -23,6 +23,8 @@ const validMonth = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[012])$/.test(
 const validDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && iso(Date.parse(v)).startsWith(v);
 const validSlot = v => typeof v === 'string' && validDay(v.slice(0, 10)) && /^T(07|13|23)$/.test(v.slice(10));
 const knownQuota = k => typeof k === 'string' && Object.hasOwn(QUOTAS, k);
+// 회차에 묶인 일은 회차 이름이, 그 자리에서 부르는 일은 빈 회차가 있어야 한다.
+const validPlace = (slot, quota) => knownQuota(quota) && (QUOTAS[quota].now ? slot === null : validSlot(slot));
 
 class WorkFault extends Error {
   constructor(status, code, retryable = false) { super(code); this.status = status; this.code = code; this.retryable = retryable; }
@@ -73,7 +75,7 @@ function ledger(raw) {
   }
   for (const [id, o] of entries(raw?.open)) {
     if (!/^[a-z0-9_-]{1,64}$/i.test(id) || !validDay(o?.day) || o.month !== o.day.slice(0, 7)
-      || !validSlot(o.slot) || !knownQuota(o.quota) || !validLevel(o.level)) continue;
+      || !validPlace(o.slot, o.quota) || !validLevel(o.level)) continue;
     open[id] = { day: o.day, month: o.month, slot: o.slot, quota: o.quota, level: o.level, n: o.n === 1 ? 1 : 0,
       hold: count(o.hold), spent: count(o.spent), at: count(o.at), boot: typeof o.boot === 'string' && UUID.test(o.boot) ? o.boot : '',
       task: validTask(o.task) && QUOTAS[o.quota].task ? o.task : null };
@@ -112,10 +114,16 @@ function totals(row, quota, per, at) {
   return { n, t };
 }
 
-function runOf(row, plan, at) {
-  const { per, count: limit } = plan.quotas.run;
-  return { per, limit, used: totals(row, 'run', per, at).n };
+function shareOf(row, plan, quota, at) {
+  const { per, count: limit } = plan.quotas[quota];
+  return { per, limit, used: totals(row, quota, per, at).n };
 }
+
+const runOf = (row, plan, at) => shareOf(row, plan, 'run', at);
+// 회차 일은 회차 몫을, 그 자리에서 부르는 일은 그 몫을 답에 함께 싣는다.
+const shown = (row, { plan, quota, rule }, at) => rule.now ? { [quota]: shareOf(row, plan, quota, at) } : { run: runOf(row, plan, at) };
+// 그날 그 몫으로 모델을 부른 횟수. 실패해 횟수를 돌려준 요청도 센다.
+const callsOf = (row, day, quota) => Object.values(row.days[day]?.[quota]?.by ?? {}).reduce((sum, by) => sum + by.n, 0);
 
 // 이대로면 이번 달 포함된 양의 몇 %인가(2단계 설계 10장). 이번 달 회차 토큰에, 말일까지 남은 회차 수 × 이 세기로 끝낸
 // 최근 열 번의 평균을 더해 한 달 몫으로 나눈다. 끝낸 회차가 셋이 안 되면 기준값을 쓴다. 세기를 바꿔 물으면 그 세기로 다시 센다.
@@ -185,8 +193,9 @@ function runFor(row, { slot, level, spread }, at, limits) {
 
 function reserve(row, context, at, hold, limits) {
   const { slot, level, quota, rule, task, run } = context;
-  if (Object.keys(row.open).length >= limits.liveAsks) throw fault(409, 'BUSY', true);
-  if (run.asks >= limits.runAsks) return { later: 'run' };
+  // 회차가 도는 동안에도 문의를 읽을 수 있게 두 갈래의 함께 도는 수를 따로 센다.
+  if (Object.values(row.open).filter(o => !o.slot === !slot).length >= limits.liveAsks) throw fault(409, 'BUSY', true);
+  if (run && run.asks >= limits.runAsks) return { later: 'run' };
   const day = periodKey('day', at), month = day.slice(0, 7);
   const previous = task && Object.hasOwn(row.tasks, task) ? row.tasks[task] : null;
   if (previous?.month === month && previous.quota !== quota) throw invalid();
@@ -219,10 +228,13 @@ async function request(fetchImpl, model, key, job, ms) {
   finally { clearTimeout(timer); }
 }
 
-function validateInput(input) {
-  if (!object(input) || input.version !== 1 || !validLevel(input.level)) throw invalid();
-  const keys = ['version', 'op', 'level'];
-  if (input.op === 'ask' || input.op === 'done') {
+function validateInput(input, live) {
+  if (!object(input) || input.version !== 1) throw invalid();
+  const now = live && input.op === 'now', keys = ['version', 'op', ...(now ? ['job', 'store', 'rows', 'rules', 'doc'] : ['level'])];
+  if (now) {
+    if (typeof input.job !== 'string' || !keys.every(k => Object.hasOwn(input, k))) throw invalid();
+  } else if (!validLevel(input.level)) throw invalid();
+  else if (input.op === 'ask' || input.op === 'done') {
     if (typeof input.slot !== 'string' || !input.slot) throw invalid();
     keys.push('slot', 'rows');
     if (input.op === 'done') {
@@ -237,7 +249,7 @@ function validateInput(input) {
 }
 
 export function createSolioWork({ store, identity, env = process.env, fetchImpl = globalThis.fetch, now = () => Date.now(), body, send,
-  stopping = () => false, clientAddress = createClientAddress(), pack, planOf = () => 'free', log = () => {}, limits } = {}) {
+  stopping = () => false, clientAddress = createClientAddress(), pack, planOf = () => 'free', log = () => {}, limits, read: reading = SOLIO_READ } = {}) {
   const L = { ...SOLIO_WORK_LIMITS, ...limits };
   const addresses = createAttemptLimiter({ limit: 120, windowMs: 60000, maxEntries: 2000, now });
   const accounts = createAttemptLimiter({ limit: L.perMinute, windowMs: 60000, maxEntries: 2000, now });
@@ -287,16 +299,16 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
 
   // 첫 요청과 다시 보내는 요청 모두 보내기 직전에 회차와 하루 횟수까지 한 거래에서 잡는다.
   function begin(ctx, model, attempts) {
-    const { user, id, rule, plan, task, quota, job } = ctx;
+    const { user, id, rule, task, quota, job } = ctx;
     return change(user, (row, at) => {
       available();
       if (!allowed(user)) throw fault(403, 'CLOSED');
       const day = periodKey('day', at);
       const hold = holdTokens(model, at, ctx.bytes[model], job.out);
       const capped = per => ({ later: iso(per === 'run' ? nextAt(ctx.level, at, ctx.spread) : resumeAt(per, at, ctx.spread)),
-        run: runOf(row, plan, at) });
+        shown: shown(row, ctx, at) });
       // 다음 모델을 부를 때도 회차가 아직 유효한지 다시 본다. 지났으면 앞 시도만 정산하고 STALE로 끝난다.
-      const run = runFor(row, ctx, at, L);
+      const run = rule.now ? null : runFor(row, ctx, at, L);
       let o;
       if (!attempts.length) {
         clean(row, at);
@@ -311,14 +323,15 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
         o.spent = spent;
         o.hold = hold;
       }
-      // 실패해 돌려준 횟수와 따로, 한 회차에서 모델을 실제로 부르는 횟수에 선을 둔다.
-      if (run.calls >= L.runCalls) return { ...capped('run'), skip: !!attempts.length };
+      // 실패해 돌려준 횟수와 따로, 한 회차에서 모델을 실제로 부르는 횟수에 선을 둔다. 회차가 없는 일은 하루로 센다.
+      const full = run ? run.calls >= L.runCalls : callsOf(row, day, quota) + attempts.length >= rule.count * L.nowCalls;
+      if (full) return { ...capped(run ? 'run' : rule.per), skip: !!attempts.length };
       const call = takeCall(day);
       if (call.later) return { ...capped(call.later), skip: !!attempts.length };
-      run.calls++;
+      if (run) run.calls++;
       if (!attempts.length) {
         row.open[id] = o;
-        run.asks++;
+        if (run) run.asks++;
         for (const cell of cells(row, o)) cell.n += o.n;
         if (task) row.tasks[task] = { quota, month: o.month };
       }
@@ -326,12 +339,13 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
     });
   }
 
-  function finish({ user, plan, id }, success, attempts) {
+  function finish(ctx, success, attempts) {
+    const { user, id } = ctx;
     const commit = () => change(user, (row, at) => {
       const skip = !row.open[id];
       if (!skip) settle(row, id, success, attempts);
-      return { skip, run: runOf(row, plan, at) };
-    }).run;
+      return { skip, shown: shown(row, ctx, at) };
+    }).shown;
     // 첫 쓰기가 되돌아갔으면 같은 번호로 다시 적는다. 이미 끝난 예약은 두 번 세지 않는다.
     try { return commit(); } catch { return commit(); }
   }
@@ -357,7 +371,8 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
   async function chain(ctx, attempts, gone) {
     const start = now(), list = modelsFor(ctx.job, start);
     if (!list.length) throw fault(503, 'NOT_CONFIGURED');
-    const deadline = start + L.totalMs, ends = new Map();
+    // 문의를 읽는 동안에는 사장님이 화면 앞에서 기다리므로 짧게 끊는다.
+    const deadline = start + (ctx.rule.now ? L.nowMs : L.totalMs), ends = new Map();
     let partial;
     const canSend = () => !gone() && !stopping() && deadline - now() >= 5000;
     const order = list.length === 1 ? [list[0], list[0]] : list;
@@ -379,7 +394,7 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
         // 앞 모델에게 받아 둔 답이 있으면 다음 예약이 막혀도 그 답을 돌려준다. 회차가 지났으면 답 없이 멈춘다.
         try { turn = begin(ctx, model, attempts); }
         catch (error) { if (partial && error.code !== 'STALE') return { answer: partial }; throw error; }
-        if (turn.later) return partial ? { answer: partial } : { later: turn.later, run: turn.run };
+        if (turn.later) return partial ? { answer: partial } : { later: turn.later, shown: turn.shown };
         const result = await request(fetchImpl, model, key.value, ctx.job, Math.max(1, until - now()));
         const t = usedTokens(model, turn.at, result.usage);
         attempts.push({ model, usage: t === null ? null : result.usage, t: t ?? turn.hold });
@@ -402,6 +417,7 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
     if (!Object.hasOwn(jobs, input.job)) throw invalid();
     const job = jobs[input.job], quota = job.quota, rule = plan.quotas[quota];
     if (!rule) throw fault(403, 'NOT_IN_PLAN');
+    if (!!rule.now !== (input.op === 'now')) throw invalid();
     if (rule.task ? !validTask(input.task) : Object.hasOwn(input, 'task')) throw invalid();
     let rendered;
     try { rendered = renderJob(job, input, periodKey('day', now())); }
@@ -409,7 +425,7 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
     const id = randomUUID(), attempts = [];
     const bytes = Object.fromEntries(MODELS.map(m => [m, requestBytes(m, rendered)]));
     const work = { ...ctx, job: rendered, bytes, quota, rule, task: input.task ?? null, id, boot };
-    let closed = false, result, run;
+    let closed = false, result, use;
     const onClose = () => { closed = true; };
     const gone = () => closed || res.destroyed || res.closed || res.socket?.destroyed;
     res.on('close', onClose);
@@ -417,10 +433,10 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
     try {
       try { result = await chain(work, attempts, gone); }
       finally {
-        if (attempts.length) run = finish(work, !!result?.answer, attempts);
+        if (attempts.length) use = finish(work, !!result?.answer, attempts);
       }
-      if (result.later) return { ok: false, later: result.later, run: run ?? result.run };
-      return { ok: true, answer: result.answer, run };
+      if (result.later) return { ok: false, later: result.later, ...(use ?? result.shown) };
+      return { ok: true, answer: result.answer, ...use };
     } finally {
       running.delete(id);
       res.off('close', onClose);
@@ -428,7 +444,7 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
   }
 
   async function handle(user, input, res) {
-    validateInput(input);
+    validateInput(input, reading.live);
     const at = now(), configured = enabled.some(m => keys(m, at).length);
     if (!configured || !allowed(user)) {
       if (input.op === 'status') return { open: false };
@@ -436,15 +452,17 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
     }
     const name = planOf(user);
     const key = typeof name === 'string' && Object.hasOwn(SOLIO_PLANS, name) ? name : 'free';
-    const plan = SOLIO_PLANS[key], level = Math.min(input.level, plan.top), spread = spreadMs(user);
+    const plan = SOLIO_PLANS[key], level = input.op === 'now' ? 1 : Math.min(input.level, plan.top), spread = spreadMs(user);
     if (input.op === 'status') {
       const row = read(user);
       clean(row, at);
       return { open: true, plan: key, top: plan.top, level, slot: slotAt(level, at, spread), next: iso(nextAt(level, at, spread)), run: runOf(row, plan, at),
-        use: useOf(row, plan, level, at, spread, L.runGuess) };
+        use: useOf(row, plan, level, at, spread, L.runGuess),
+        // 앱은 이 칸이 있을 때만 손님 글을 보낸다.
+        ...(reading.live ? { read: shareOf(row, plan, 'read', at) } : {}) };
     }
-    const context = { user, input, plan, level, spread, slot: input.slot };
-    if (input.op === 'ask') return ask(context, res);
+    const context = { user, input, plan, level, spread, slot: input.slot ?? null };
+    if (input.op !== 'done') return ask(context, res);
     return change(user, (row, at) => {
       const run = runFor(row, context, at, L);
       clean(row, at);

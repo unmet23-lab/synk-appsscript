@@ -47,6 +47,26 @@ test('열쇠 길이와 안쪽 꼴을 확인하며 오류에는 원문을 넣지 
   assert.equal(openPack({ v: 1, alg: 'aes-256-gcm', iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), data: data.toString('base64') }, key), null);
 });
 
+const items = count => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', count], properties: { n: { type: 'integer' }, [count]: { type: 'integer' } } } });
+const readJob = { ...job, quota: 'read', input: { store: 9, rows: { max: 2, chars: 9 }, rules: { max: 1, chars: 9 }, doc: 12 }, check: { kind: 'read', max: 2 },
+  user: '{{today}} {{weekday}}|{{store}}|{{rows}}|{{rules}}|{{doc}}', schema: { type: 'object', additionalProperties: false, required: ['lines', 'rules', 'date', 'human'],
+    properties: { lines: items('count'), rules: items('times'), date: { type: 'string' }, human: { type: 'boolean' } } } };
+
+test('문의 읽기는 그 자리에서 부르는 몫과만 짝을 짓고 네 재료를 모두 받는다', () => {
+  assert.deepEqual(openPack(sealPack({ v: 1, jobs: { n1: job, r1: readJob } }, key), key).jobs.r1, readJob);
+  const { rules, ...three } = readJob.input;
+  for (const change of [{ quota: 'run' }, { check: job.check }, { input: three }, { input: { ...readJob.input, doc: undefined } }, { check: { kind: 'read' } }, { schema: job.schema },
+    { schema: { ...readJob.schema, properties: { ...readJob.schema.properties, lines: items('times') } } }]) {
+    assert.throws(() => sealPack({ v: 1, jobs: { r1: { ...readJob, ...change } } }, key), JSON.stringify(change));
+  }
+  assert.throws(() => sealPack({ v: 1, jobs: { n1: { ...job, quota: 'read' } } }, key));
+  const input = { store: 's', rows: ['a', 'b\nc'], rules: ['{{doc}}'], doc: '$&{{rows}}' };
+  assert.equal(renderJob(readJob, input, '2027-01-05').user, '2027-01-05 화요일|s|1. a\n2. b c|1. {{doc}}|$&{{rows}}');
+  assert.equal(renderJob(readJob, { ...input, rules: [] }, '2027-01-05').user, '2027-01-05 화요일|s|1. a\n2. b c|없음|$&{{rows}}');
+  for (const change of [{ rules: undefined }, { rules: 'x' }, { rows: [] }, { doc: '' }, { rules: [' '] }]) assert.throws(() => renderJob(readJob, { ...input, ...change }, '2027-01-05'), { status: 400 });
+  for (const change of [{ rules: ['a', 'b'] }, { rows: ['a', 'b', 'c'] }, { doc: 'x'.repeat(13) }]) assert.throws(() => renderJob(readJob, { ...input, ...change }, '2027-01-05'), { status: 413 });
+});
+
 test('재료는 한 번만 바꾸고 줄 안의 줄바꿈과 제어 문자를 지운다', () => {
   const today = '2026-12-16';
   const input = { store: '{{rows}}$&', rows: ['x\r\ny\tZ', '{{store}}$&\u0001q'] };

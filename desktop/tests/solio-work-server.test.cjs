@@ -36,6 +36,24 @@ test('고정 주소에 해당 요청의 칸만 보내고 서버가 내린 세기
     {version: 1, op: 'ask', ...single}, {version: 1, op: 'done', ...done}]);
 });
 
+test('손님 문의는 켜져 있는지부터 묻고, 꺼져 있으면 손님 글을 보내지 않는다', async () => {
+  const input = {store: '가게', rows: ['값 줄'], rules: ['규칙 줄'], doc: '손님 글'}, calls = [];
+  const create1 = answers => create((url, init) => { calls.push(JSON.parse(init.body)); return reply(answers.shift()); });
+  for (const closed of [{open: false}, state, {...state, read: null}, {...state, read: true}]) {
+    calls.length = 0;
+    await assert.rejects(create1([closed]).now(input), {code: 'CLOSED'});
+    assert.deepEqual(calls, [{version: 1, op: 'status', level: 1}]);
+  }
+  const live = {...state, read: {per: 'day', limit: 10, used: 0}}, picked = {lines: [], rules: [], date: '', human: true};
+  calls.length = 0;
+  assert.deepEqual(await create1([live, {ok: true, answer: picked, read: live.read}]).now({...input, slot: '빼기', won: 1}), {ok: true, answer: picked});
+  assert.deepEqual(calls[1], {version: 1, op: 'now', job: 'n3', ...input});
+  assert.deepEqual(await create1([live, {ok: false, later: state.next}]).now(input), {ok: false, later: state.next});
+  await assert.rejects(create1([live, {ok: true}]).now(input), {code: 'NETWORK'});
+  // 상태 답은 지금 화면이 받는 칸 그대로다
+  assert.deepEqual(await create1([live]).status(3), state);
+});
+
 test('마친 회차 수(run)가 실린 상태도 칸을 바꾸지 않고 그대로 넘긴다', async () => {
   for (const run of [{per: 'day', limit: 45, used: 3}, {per: 'week', limit: 45, used: 45}]) {
     assert.deepEqual(await create(() => reply({...state, run})).status(3), {...state, run});

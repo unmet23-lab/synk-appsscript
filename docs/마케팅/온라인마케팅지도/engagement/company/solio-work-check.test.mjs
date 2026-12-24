@@ -281,3 +281,15 @@ test('질문문과 겹치는 24글자와 길이를 넘긴 글은 남기지 않�
   assert.equal(examine({ z: 'x'.repeat(31) }).answer.z, '');
   assert.equal(examine({ x: 'a', x_from: system }, system).answer.x, '');
 });
+
+test('문의 읽기의 답은 번호가 하나라도 벗어나면 통째로 버리고 정한 칸만 남긴다', () => {
+  const job = { schema: { type: 'object' }, check: { kind: 'read', max: 2 } }, sent = { rows: ['a', 'b'], rules: ['c'] };
+  const good = { lines: [{ n: 2, count: 3, won: 1 }], rules: [{ n: 1, times: 9999, why: system }], date: '2027-01-05', human: false, total: 1 };
+  assert.deepEqual(checkAnswer(good, job, sent), { answer: { lines: [{ n: 2, count: 3 }], rules: [{ n: 1, times: 9999 }], date: '2027-01-05', human: false }, missing: false });
+  assert.equal(checkAnswer({ ...good, date: '1월 5일' }, job, sent).answer.date, '');
+  assert.deepEqual(checkAnswer({ lines: [], rules: [], date: '', human: true }, job, sent).answer.human, true);
+  for (const change of [{ lines: [{ n: 0, count: 1 }] }, { lines: [{ n: 3, count: 1 }] }, { lines: [{ n: 1, count: 0 }] }, { lines: [{ n: 1, count: 1.5 }] }, { lines: [{ n: 1, count: 10000 }] },
+    { lines: [{ n: 1, count: 1 }, { n: 5, count: 1 }] }, { rules: [{ n: 2, times: 1 }] }, { rules: [{ n: 1, times: -1 }] }, { lines: [1, 2, 1].map(n => ({ n, count: 1 })) }]) {
+    assert.equal(checkAnswer({ ...good, ...change }, job, sent), null, JSON.stringify(change));
+  }
+});
