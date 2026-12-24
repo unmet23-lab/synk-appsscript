@@ -45,8 +45,18 @@ const { StringDecoder } = require('node:string_decoder');
 const 워크플로 = 'gate.yml';
 const 자리앞 = 'refs/ready/';
 const 본가지 = 'master';
-const 시험한도초 = 15 * 60;
-const 나눌수 = 60; // 이어진 시험 파일이 이보다 많으면 gate.yml의 세 대가 나눠 돌고, 적으면 첫 대가 모두 본다
+const 시험한도초 = 20 * 60;
+/** 자리표시를 채워야 코드가 되는 틀. 그대로는 읽히지 않으니 문법을 보지 않는다. */
+const 틀 = new Set([
+  'docs/뇌그물_틀.html',
+  'docs/디자인/솔리오_워크플로우계기판_20261203/원고.html',
+  'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site-src/template.html',
+  'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site-src/template-en.html',
+  'docs/마케팅/SYNK_인터뷰_20260923/세로클립_20260927/kit-v1/template.html',
+  'docs/마케팅/클라이언트_발주서_20260930/src/template.html',
+  'experiences/board-decode/qa/sian-20261104/틀.htm',
+  'tools/film-check/template.html',
+]);
 const 화면들 = Object.freeze([ // 곳: 그 폴더가 공개되면 놓이는 synk.im 주소
   { 이름: '홈', 폴더: 'experiences/synk-home-v2/public', 곳: '/', 대상: null },
   { 이름: 'AI 강의', 폴더: 'experiences/synk-home-v2/public', 곳: '/', 대상: 'shift-lectures' },
@@ -274,8 +284,8 @@ function json문법(글) {
 /** html 안 스크립트의 문법 → [오류 글]. 하나가 깨져도 브라우저는 나머지를 읽으니 끝까지 본다. src가 있는 것과 모르는 type(틀 · 셰이더)은 보지 않는다. */
 function html문법(글) {
   const 나옴 = [];
-  for (const m of 글.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
-    if (/\bsrc\s*=/i.test(m[1]) || !m[2].trim()) continue;
+  for (const m of 글.matchAll(/<!--[\s\S]*?-->|<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) { // 주석 속에 적힌 태그는 스크립트가 아니다
+    if (m[1] === undefined || /\bsrc\s*=/i.test(m[1]) || !m[2].trim()) continue;
     const 종류 = (/\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[1]) || [])[1]?.toLowerCase() || '';
     let 오류 = null;
     if (['', 'text/javascript', 'application/javascript'].includes(종류)) 오류 = js문법(m[2], 'script', []); // 브라우저는 함수 밖 return을 못 읽는다
@@ -329,14 +339,14 @@ function 파이썬문법(종류, 줄들) {
 }
 const 파이썬종류 = (경로) => ({ '.py': 'py', '.yml': 'yaml', '.yaml': 'yaml' })[path.posix.extname(경로).toLowerCase()] || null;
 
-/** 바뀐 파일의 문법 확인. 전부터 깨져 있던 파일은 알리기만 한다. 어느 오류가 이번 것인지 글로 견주는 일은 어림이라 놓치는 꼴이 남고,
- *  그런 파일은 자리표시가 든 틀과 기록뿐이다(12-24 저장소 전체에서 29개, 코드로 도는 것은 없음). 시험 재료는 일부러 깨뜨린 것이 있어 뺀다. */
-function 문법검사({ root, 바탕, 머리, 바뀐 }) {
+/** 바뀐 파일의 문법 확인. 전부터 깨져 있던 파일도 막는다. 봐주면 그 안에 새로 낸 오류가 숨고, 코드로 도는 파일 가운데 깨져 있는 것은 없다(12-24 저장소 전체를 대 봄).
+ *  시험 재료는 일부러 깨뜨린 것이 있어 뺀다. */
+function 문법검사({ root, 머리, 바뀐 }) {
   const 막음 = [], 알림 = [], 걸린 = [];
   let 못본 = 0;
   // 읽을 도구가 없으면 안 본 것이지 괜찮은 것이 아니다. GitHub에서는 막고, 도구가 다 안 깔린 PC에서 손으로 돌릴 때는 알리기만 한다
   const 못봄 = (글, 수) => { 못본 += 수; (일회용인가() ? 막음 : 알림).push(글); };
-  const 볼것들 = 바뀐.filter((x) => x.상태 !== 'D' && /\.(?:[cm]?js|gs|html?|jsonl?|[cm]?tsx?|jsx|py|ya?ml)$/i.test(x.경로) && !/(?:^|\/)(?:fixtures?|픽스처)\//.test(x.경로));
+  const 볼것들 = 바뀐.filter((x) => x.상태 !== 'D' && /\.(?:[cm]?js|gs|html?|jsonl?|[cm]?tsx?|jsx|py|ya?ml)$/i.test(x.경로) && !/(?:^|\/)(?:fixtures?|픽스처)\//.test(x.경로) && !틀.has(x.경로));
   const ts인가 = (x) => /\.(?:[cm]?tsx?|jsx)$/i.test(x.경로), ts수 = 볼것들.filter(ts인가).length;
   let esbuild있나 = true;
   if (ts수) try { require('esbuild'); } catch { esbuild있나 = false; 못봄(`esbuild가 없어 ts 파일 ${ts수}개의 문법을 못 봤다`, ts수); }
@@ -349,19 +359,15 @@ function 문법검사({ root, 바탕, 머리, 바뀐 }) {
     const 종류 = 파이썬종류(x.경로);
     if (종류) { if (!b.includes(0)) 파이썬[종류].push([x.경로, b.toString('utf8')]); continue; }
     const 오류들 = 문법(x.경로, b);
-    if (오류들.length) 걸린.push({ ...x, 오류들 });
+    if (오류들.length) 걸린.push([x.경로, 오류들]);
   }
   for (const [종류, 줄들] of Object.entries(파이썬)) {
     const r = 파이썬문법(종류, 줄들);
     if (!r) { 못봄(`파이썬으로 ${종류} 파일 ${줄들.length}개의 문법을 못 봤다`, 줄들.length); continue; }
-    for (const [경로, 글] of r) 걸린.push({ 상태: 바뀐.find((x) => x.경로 === 경로).상태, 경로, 오류들: [글] });
+    for (const [경로, 오류] of r) 걸린.push([경로, [오류]]);
   }
-  const 옛것 = 내용들(root, 걸린.filter((x) => x.상태 !== 'A').map((x) => `${바탕}:${x.경로}`));
-  for (const x of 걸린) {
-    const 옛 = 옛것.get(`${바탕}:${x.경로}`), 종류 = 파이썬종류(x.경로);
-    const 깨져있던 = Boolean(옛 && (종류 ? 파이썬문법(종류, [[x.경로, 옛.toString('utf8')]])?.size : 문법(x.경로, 옛).length));
-    (깨져있던 ? 알림 : 막음).push(`문법 오류${깨져있던 ? '(전부터 깨져 있던 파일)' : ''}: ${x.경로} — ${x.오류들.slice(0, 3).join(' / ')}${x.오류들.length > 3 ? ` 등 ${x.오류들.length}곳` : ''}`);
-  }
+  for (const [경로, 오류들] of 걸린) 막음.push(`문법 오류: ${경로} — ${오류들.slice(0, 3).join(' / ')}${오류들.length > 3 ? ` 등 ${오류들.length}곳` : ''}`);
+  if (걸린.length) 알림.push('자리표시를 채워야 코드가 되는 틀이면 tools/문지기.js의 「틀」에 경로를 적고 node tools/바로올리기.js로 함께 올린다');
   return { 막음, 알림, 본: 볼것들.length - 못본 };
 }
 
@@ -386,20 +392,20 @@ function 도구쓰나(root, 시험) {
 }
 
 /** 이번 변경에 돌 시험과 갖출 꾸러미를 정한다. */
-function 시험계획({ root, 머리, 바뀐, 몫 = 혼자 }) {
+function 시험계획({ root, 머리, 바뀐, 몫 = 혼자 }) { // → { 전체: 이어진 시험 모두, 시험: 그 가운데 이 대의 몫, … }
   const 경로들 = 바뀐.map((x) => x.경로);
   const { 관문인가 } = require('./lib/올리기전좁히기.cjs');
   const 짝 = 몫.차례 === 1 ? require('./짝검사.js').고르기({ root, 바뀐: 경로들 }) : [];
   const 고름 = require('./관련시험.js').고르기({ root, 바뀐: 경로들 });
-  if (고름.code === 'PARSE_ERROR') return { 시험: [], 간접: [], 짝, 설치: ['.'], 몫, 못고름: (고름.errors || []).slice(0, 3).map(String).join(' / ') || '까닭 모름' };
+  if (고름.code === 'PARSE_ERROR') return { 전체: [], 시험: [], 간접: [], 짝, 설치: ['.'], 몫, 못고름: (고름.errors || []).slice(0, 3).map(String).join(' / ') || '까닭 모름' };
   const 간접 = new Set(고름.간접 || []);
   const 모두 = 경로들.some(관문인가); // 올리기 · 시험 · 배포 관문을 바꾸면 PC에서처럼 몇 다리 건너 이어진 시험까지 돈다
-  const 고른 = 모두 ? 고름.시험 : 고름.시험.filter((t) => !간접.has(t));
-  const 내 = { ...몫, 나눔: 몫.수 > 1 && 고른.length > 나눌수 }, 시험 = 내몫(고른, 내);
+  const 전체 = 모두 ? 고름.시험 : 고름.시험.filter((t) => !간접.has(t));
+  // 깔 것은 제 몫이 아니라 전체에 맞춘다. 합친 판에서는 어느 대든 양쪽에 다 이어진 시험을 모두 다시 본다
   const 설치 = new Set(['.']);
-  if (시험.length) for (const p of require('./일꾼시험.js').격리설치폴더(root, 머리, 시험, process.env)) 설치.add(p);
+  if (전체.length) for (const p of require('./일꾼시험.js').격리설치폴더(root, 머리, 전체, process.env)) 설치.add(p);
   for (const { 줄 } of 짝) for (const p of 줄.환경 || []) if (/(?:^|\/)node_modules\//.test(p)) 설치.add(p.replace(/\/?node_modules\/.*$/, '') || '.');
-  return { 시험, 전체: 고른.length, 몫: 내, 간접: 모두 ? [] : [...간접], 짝, 설치: [...설치], 까닭: 고름.까닭 || {}, 기록전용: Boolean(고름.기록전용) };
+  return { 전체, 시험: 내몫(전체, 몫), 몫, 간접: 모두 ? [] : [...간접], 짝, 설치: [...설치], 까닭: 고름.까닭 || {}, 기록전용: Boolean(고름.기록전용) };
 }
 
 const 혼자 = Object.freeze({ 차례: 1, 수: 1 });
@@ -411,7 +417,9 @@ function 몫읽기(글) {
   return { 차례, 수 };
 }
 /** 여러 대 가운데 이 대가 볼 시험. 파일 이름으로 갈라서, 대마다 본 목록이 조금 달라도 한 파일은 늘 같은 대의 몫이다. */
-const 내몫 = (시험, 몫) => (몫.나눔 ? 시험.filter((p) => parseInt(crypto.createHash('sha1').update(p).digest('hex').slice(0, 8), 16) % 몫.수 === 몫.차례 - 1) : 몫.차례 === 1 ? 시험 : []);
+const 내몫 = (시험, 몫) => 시험.filter((p) => parseInt(crypto.createHash('sha1').update(p).digest('hex').slice(0, 8), 16) % 몫.수 === 몫.차례 - 1);
+/** wide-tests.yml이 도는 시험인가. syntax-check.yml은 tests/*.test.js만 돈다. */
+const 넓은시험인가 = (p) => !/^tests\/[^/]+\.test\.js$/.test(p);
 
 /** 시간이 다 돼 멈춘 판에서 먼저 볼 파일. node는 결과를 파일 이름 차례로 적으니, 마지막에 적힌 파일이나 바로 다음 파일이 붙잡고 있던 것이다. */
 function 멈춘자리(tap, root, 파일들) {
@@ -524,8 +532,7 @@ function 시험가리기({ root, 바탕, 머리, 시험, 남은초, 환경바뀜
 
 async function 코드검사({ root, 바탕, 머리, 바뀐, 계획 = null }) {
   const 몫 = 계획?.몫 || 혼자, 첫대 = 몫.차례 === 1; // 여러 대가 나눠 돌 때도 문법과 짝은 첫 대만 본다
-  if (!첫대 && !몫.나눔) return { 막음: [], 알림: [], 줄: ['이어진 시험이 적어 첫 대가 모두 본다'] };
-  const 문 = 첫대 ? 문법검사({ root, 바탕, 머리, 바뀐 }) : { 막음: [], 알림: [] };
+  const 문 = 첫대 ? 문법검사({ root, 머리, 바뀐 }) : { 막음: [], 알림: [] };
   const 막음 = [...문.막음], 알림 = [...문.알림], 줄 = 첫대 ? [`문법: 파일 ${문.본}개`] : [];
   const 나옴 = { 막음, 알림, 줄 };
   if (첫대 && 바뀐.some((x) => ['Code.js', '엔진_synkbrief.js', 'appsscript.json'].includes(x.경로))) {
@@ -542,18 +549,18 @@ async function 코드검사({ root, 바탕, 머리, 바뀐, 계획 = null }) {
 
   const 끝시각 = Date.now() + 시험한도초 * 1000;
   const 남은초 = () => Math.max(60, Math.round((끝시각 - Date.now()) / 1000));
-  const 환경바뀜 = 바뀐.some((x) => /(?:^|\/)package(?:-lock)?\.json$|^\.github\/workflows\/syntax-check\.yml$/.test(x.경로));
+  const 환경바뀜 = 바뀐.some((x) => /(?:^|\/)package(?:-lock)?\.json$|^\.github\/workflows\/(?:syntax-check|wide-tests)\.yml$/.test(x.경로));
   const 넣기 = (r, 말) => {
     if (r.시간넘김) 막음.push(`이어진 시험이 ${시험한도초 / 60}분 안에 끝나지 않았다. 여기서 멈춰 있었다: ${r.멈춘.join(', ')}. 이 시험이 혼자 돌 때도 끝나지 않는지 먼저 본다. 급하면 PC에서 node tools/바로올리기.js로 올린다`);
     if (r.못끝냄) 막음.push(r.못끝냄);
     for (const x of r.막음) 막음.push(`${말}: ${x.파일 || ''} › ${x.이름}${x.글 ? ` — ${x.글}` : ''}`);
     if (r.흔들림.length) 알림.push(`한 번 깨졌다가 다시 돌리니 통과한 시험 ${r.흔들림.length}건: ${r.흔들림.slice(0, 3).map((x) => x.이름).join(', ')}`);
-    if (r.전부터.length) 알림.push(`master에서도 깨져 있어 막지 않은 시험 ${r.전부터.length}건: ${r.전부터.slice(0, 5).map((x) => `${x.파일} › ${x.이름}`).join(', ')}`);
+    if (r.전부터.length) 알림.push(`여기서는 master에서도 깨져 있어 이번 변경 탓인지 가르지 못한 시험 ${r.전부터.length}건(합친 뒤 전체 시험이 본다): ${r.전부터.slice(0, 8).map((x) => `${x.파일} › ${x.이름}${x.글 ? ` — ${x.글.slice(0, 120)}` : ''}`).join(' / ')}`);
   };
-  if (!판.시험.length) 줄.push(판.기록전용 ? '기록만 바뀌어 돌릴 시험 없음' : '이어진 시험 없음');
+  if (!판.시험.length) 줄.push(판.기록전용 ? '기록만 바뀌어 돌릴 시험 없음' : 몫.수 > 1 ? `${몫.수}대 가운데 ${몫.차례}번째의 몫으로 돌 시험 없음` : '이어진 시험 없음');
   else {
     const r = 시험가리기({ root, 바탕, 머리, 시험: 판.시험, 남은초, 환경바뀜 });
-    줄.push(`이어진 시험${몫.나눔 ? `(${몫.수}대 가운데 ${몫.차례}번째)` : ''}: 파일 ${판.시험.length}개, ${r.시간넘김 ? '끝까지 못 감' : `${r.셈.시험}건 가운데 ${r.셈.통과}건 통과`}, ${r.초}초${첫대 && 판.간접.length ? `(몇 다리 건너 이어진 ${판.간접.length}개는 합친 뒤 전체 시험이 본다)` : ''}`);
+    줄.push(`이어진 시험${몫.수 > 1 ? `(${몫.수}대 가운데 ${몫.차례}번째)` : ''}: 파일 ${판.시험.length}개, ${r.시간넘김 ? '끝까지 못 감' : `${r.셈.시험}건 가운데 ${r.셈.통과}건 통과`}, ${r.초}초${첫대 && 판.간접.length ? `(몇 다리 건너 이어진 ${판.간접.length}개는 합친 뒤 전체 시험이 본다)` : ''}`);
     넣기(r, '시험이 깨졌다');
   }
 
@@ -561,11 +568,12 @@ async function 코드검사({ root, 바탕, 머리, 바뀐, 계획 = null }) {
   if (!합) return 나옴;
   // 양쪽이 한 파일의 다른 자리를 고치면 git은 겹쳤다고 하지 않지만, 같은 이름을 둘 다 선언했으면 합친 파일은 읽히지 않는다
   const 함께고친 = 바뀐파일(root, 합.새바탕, 합.커밋).filter((x) => 합.사이.includes(x.경로));
-  if (첫대) 막음.push(...문법검사({ root, 바탕: 합.새바탕, 머리: 합.커밋, 바뀐: 함께고친 }).막음.map((x) => `확인하는 사이 master에 들어온 변경과 합치면 ${x}`));
+  막음.push(...문법검사({ root, 머리: 합.커밋, 바뀐: 함께고친 }).막음.map((x) => `확인하는 사이 master에 들어온 변경과 합치면 ${x}`));
   if (막음.length || 판.기록전용) return 나옴;
   옮기기(root, 합.커밋);
   try {
-    const 볼 = 내몫(함께볼시험(root, 바뀐.map((x) => x.경로), 합.사이), 몫);
+    // 여기서는 나누지 않는다. 먼저 끝난 대는 그 뒤에 들어온 변경을 못 본다. 뒤에 끝나는 대가 모두 다시 봐야 빠지는 시험이 없다
+    const 볼 = 함께볼시험(root, 바뀐.map((x) => x.경로), 합.사이);
     if (볼.length) 넣기(시험가리기({ root, 바탕: 합.새바탕, 머리: 합.커밋, 시험: 볼, 남은초, 환경바뀜 }), '확인하는 사이 master에 들어온 변경과 합치면 시험이 깨진다');
     줄.push(`확인하는 사이 master에 파일 ${합.사이.length}개가 더 들어와, 함께 고친 파일 ${함께고친.length}개의 문법과 양쪽에 다 이어진 시험 ${볼.length}개를 합친 판에서 다시 봤다`);
   } finally { 옮기기(root, 머리); }
@@ -900,15 +908,23 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
   return 1;
 }
 
-/** 도구만 받은 사본에 나머지 파일을 편다. 받을 목록은 syntax-check.yml 것을 쓴다 — 여기 또 적으면 두 곳이 어긋난다. */
+/** 도구만 받은 사본에 나머지 파일을 편다. 받을 목록은 시험이 원래 도는 워크플로의 것을 쓴다 — 여기 또 적으면 두 곳이 어긋난다.
+ *  「넓게」는 wide-tests.yml의 시험을 고른 때다. 그 시험은 그림과 소리도 읽어서, 없으면 깨지거나 켜 둔 시험 서버를 못 닫고 끝없이 기다린다. */
 function 펼치기(root, 어디) {
   if (어디 === '화면') {
     const 폴더 = [...new Set(화면들.map((x) => x.폴더))];
     돌리기('git', ['sparse-checkout', 'add', ...폴더.map((p) => `/${p}/`), ...화면들.flatMap((x) => x.준비?.읽는것 || []).map((p) => `/${p}`)], { cwd: root, timeout: 300000 });
     return 0;
   }
-  const 규칙 = require('./ci읽기대조.cjs').희소단계들(fs.readFileSync(path.join(root, '.github/workflows/syntax-check.yml'), 'utf8'))[0]?.규칙;
-  if (!규칙?.length) throw new 멈춤('syntax-check.yml에서 받을 파일 목록을 못 찾았다');
+  if (어디 && 어디 !== '넓게') throw new 멈춤(`펼칠 것은 화면이나 넓게다: ${어디}`, 2);
+  const 목록 = (흐름) => {
+    const 규칙 = require('./ci읽기대조.cjs').희소단계들(fs.readFileSync(path.join(root, '.github/workflows', 흐름), 'utf8'))[0]?.규칙;
+    if (!규칙?.length) throw new 멈춤(`${흐름}에서 받을 파일 목록을 못 찾았다`);
+    return 규칙;
+  };
+  const 기본 = 목록('syntax-check.yml');
+  // 뒤에 적은 줄이 앞줄을 이긴다. 넓은 목록 뒤에, 구문 검사만 따로 받는 것을 더한다
+  const 규칙 = 어디 === '넓게' ? [...목록('wide-tests.yml'), ...기본.filter((x) => x.startsWith('/') && x !== '/*')] : 기본;
   돌리기('git', ['sparse-checkout', 'set', '--no-cone', '--stdin'], { cwd: root, input: `${규칙.join('\n')}\n`, timeout: 600000 });
   return 0;
 }
@@ -989,8 +1005,8 @@ async function main(argv = process.argv.slice(2)) {
     const 파일 = path.join(process.env.RUNNER_TEMP || os.tmpdir(), 'synk-gate-plan.json');
     fs.writeFileSync(파일, JSON.stringify({ 머리, 바탕, 몫: 판.몫, 시험: 판.시험, 간접: 판.간접, 못고름: 판.못고름 || null, 기록전용: 판.기록전용 }));
     const 덧 = 판.설치.filter((p) => p !== '.');
-    내보내기({ plan: 파일, tests: 판.시험.length, install: 덧.join('|'), media: 판.시험.length > 0 && 도구쓰나(root, 판.시험) });
-    console.log(`이어진 시험 ${판.시험.length}개${판.몫.나눔 ? `(모두 ${판.전체}개를 ${판.몫.수}대가 나눈다)` : ''} · 짝 검사 ${판.짝.length}개 · 더 깔 꾸러미 ${덧.length}곳`);
+    내보내기({ plan: 파일, tests: 판.전체.length, install: 덧.join('|'), media: 판.전체.length > 0 && 도구쓰나(root, 판.전체), wide: 판.전체.some(넓은시험인가) });
+    console.log(`이어진 시험 ${판.전체.length}개${판.몫.수 > 1 ? `(${판.몫.수}대 가운데 ${판.몫.차례}번째의 몫 ${판.시험.length}개)` : ''} · 짝 검사 ${판.짝.length}개 · 더 깔 꾸러미 ${덧.length}곳`);
     for (const t of 판.시험.slice(0, 80)) console.log(`  ${t}${판.까닭?.[t] ? ` — ${판.까닭[t]}` : ''}`);
     return 0;
   }
@@ -1008,7 +1024,7 @@ async function main(argv = process.argv.slice(2)) {
   return 끝;
 }
 
-module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 시험계획, 몫읽기, 내몫, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
+module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
   합치기한번, 합치기, 마저합치기, 실행찾기, 부를검사, 작업기록, 커밋확인, 파이썬목록, 인자읽기, main, 멈춤, 자리앞, 본가지, git, gh, 받기, 저장소이름, 짧게 };
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e instanceof 멈춤 ? e.message : e.stack || e.message); process.exitCode = e.코드 || 1; });
