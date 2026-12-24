@@ -36,7 +36,9 @@ const CASES=[
  {name:'학교 모듈',hit:/\/school\/school-app\.mjs$/,loads:1,asked:2},
  {name:'학교가 부르는 모듈',hit:/\/school\/keep4-view\.mjs$/,loads:1,asked:2},
  {name:'학교 쪽',hit:/\/world\/school\/$/,loads:1,asked:2},
- {name:'15초 넘게 느린 학교 모듈',hit:/\/school\/school-app\.mjs$/,slow:20000,loads:1,asked:1},
+ {name:'15초 넘게 느린 학교 모듈',hit:/\/school\/school-app\.mjs$/,slow:20000,loads:1,asked:1,note:'학교를 불러오고 있어요'},
+ {name:'느린 학교 모듈 영어 컴퓨터',hit:/\/school\/school-app\.mjs$/,slow:9000,loads:1,asked:1,lang:'en',width:1440,note:'Loading your school…'},
+ {name:'느린 학교 모듈 몽골어',hit:/\/school\/school-app\.mjs$/,slow:9000,loads:1,asked:1,lang:'mn',width:320,note:'Сургуулийг ачаалж байна…'},
  {name:'느린 껍데기',hit:SHELL,slow:9000,loads:1,asked:1},
  {name:'계속 놓침 한국어',hit:SHELL,always:true,lang:'ko',loads:2},
  {name:'계속 놓침 영어 컴퓨터',hit:SHELL,always:true,lang:'en',loads:2,width:1440},
@@ -82,7 +84,13 @@ test('첫 화면 파일 하나를 놓쳐도 다시 열리고, 계속 놓치면 �
     if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,`안내-${c.lang}-${c.width||390}.png`)});}
     healed=true;await button.click();await school();assert.equal(loads,c.loads+1,`${c.name}: 누르면 다시 연다`);
    }else{
-    await school();assert.equal(loads,c.loads,`${c.name}: 연 횟수`);if(c.asked)assert.equal(asked,c.asked,`${c.name}: 부른 횟수`);
+    if(c.note){
+     const note=page.locator('#school-layer>p[role=status]',{hasText:c.note});await note.waitFor({timeout:40000});
+     const look=await note.evaluate(n=>{const range=document.createRange();range.selectNodeContents(n);const r=range.getBoundingClientRect(),at=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {seen:at===n,inside:r.left>=16&&r.right<=innerWidth-16,middle:Math.abs(r.y+r.height/2-innerHeight/2)<4,size:getComputedStyle(n).fontSize};});
+     assert.deepEqual(look,{seen:true,inside:true,middle:true,size:'16px'},c.name);
+     if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,`기다림-${c.lang||'ko'}-${c.width||390}.png`)});}
+    }
+    await school();assert.equal(await page.locator('#school-layer>p').count(),0,`${c.name}: 학교가 서면 안내를 치운다`);assert.equal(loads,c.loads,`${c.name}: 연 횟수`);if(c.asked)assert.equal(asked,c.asked,`${c.name}: 부른 횟수`);
     assert.ok(await wide()<=0,`${c.name}: 가로 넘침`);
     if(!c.hit){assert.deepEqual(problems,[],c.name);if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,`정상-${c.width||390}.png`)});}}
    }

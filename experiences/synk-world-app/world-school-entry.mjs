@@ -23,7 +23,7 @@ export const SCHOOL_PREFS_KEY='synk.world.school.prefs.v1:';
 export const SCHOOL_TOPIK4_KEY='synk.world.school.topik4.v1:';
 // 학교 사람의 말한 기록(school-people-lines.mjs SAID_PREFIX와 같은 열쇠). 내 기록 지우기 · 손님 사본 지우기에 넣는다(HOST.md 5절).
 export const SCHOOL_SAID_KEY='synk.world.said.v1:';
-const FRAME_WAIT_MS=15000,FRAME_SLOW_MS=45000,FRAME_STAND_MS=10000,FRAME_ASK_MS=500,REFRESH_MS=120;
+const FRAME_WAIT_MS=15000,FRAME_SLOW_MS=45000,FRAME_STAND_MS=10000,FRAME_ASK_MS=500,FRAME_NOTE_MS=3000,REFRESH_MS=120;
 const PHOTO_FRESH_MS=240000,PHOTO_RETRY_MS=60000,PHOTO_WAIT_MS=2500;
 const DAY=86400000;
 const LANGS=['ko','en','mn'],LEVELS=['word','easy','normal'],DREAMS=['idol','actor'],CALLS=['누나','언니','선배'];
@@ -34,6 +34,10 @@ const reminderChoice=hour=>hour===null?'auto':REMINDER_HOURS.includes(hour)?hour
 // Date가 나타낼 수 있는 끝(±8.64e15ms). 넘는 시각은 toISOString이 RangeError를 던져 학교 화면 전체가 읽기 실패로 떨어진다.
 const MAX_DATE_MS=8640000000000000;
 const SCHOOL_LABELS=Object.freeze({ko:'새솔대학교',en:'Saesol University',mn:'Сэсол их сургууль'});
+// 학교를 기다리는 어두운 화면에 3초 뒤 뜨는 한 줄. 모양을 여기 두어 이 파일 하나만 새로 받아도 글이 제 모양으로 선다.
+// 바탕을 깔아, 시작하다 깨진 학교 틀의 안내와 겹치지 않게 한다.
+const WAIT_NOTES=Object.freeze({ko:'학교를 불러오고 있어요',en:'Loading your school…',mn:'Сургуулийг ачаалж байна…'});
+const WAIT_NOTE_STYLE='position:absolute;inset:0;display:grid;place-content:center;margin:0;padding:32px;background:#05060c;color:rgba(250,250,249,.76);font-size:16px;font-weight:550;line-height:1.6;text-align:center;word-break:keep-all;text-wrap:balance';
 const GAME_IDS=new Set(['runner','rhythm','hangul','order','entry','blank','snap','racing','rally','subway','board','drama']);
 const PC_CLOSED=new Set(['speaking','drama']);
 const object=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -420,7 +424,9 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   const dialog=document.createElement('dialog');dialog.id='school-layer';dialog.className='seoul-layer school-layer';
   dialog.setAttribute('aria-label',SCHOOL_LABELS[currentLang()]||SCHOOL_LABELS.ko);
   const frame=document.createElement('iframe');frame.title='새솔대학교';frame.setAttribute('allow','autoplay');frame.className='seoul-frame';
-  dialog.append(frame);document.body.append(dialog);
+  // 빈 상태 칸을 먼저 두고 글은 나중에 넣는다 — 그래야 화면 낭독기도 읽는다.
+  const note=document.createElement('p');note.setAttribute('role','status');
+  dialog.append(frame,note);document.body.append(dialog);
   const s={dialog,frame,api:null,owner:owner(),closing:false,sig:null,timer:null,offs:[]};session=s;
   s.ready=new Promise(res=>{s.markReady=res;});
   // 틀이 처음 읽을 때 다리가 있어야 한다 — 주소를 넣기 전에 둔다.
@@ -429,8 +435,9 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   // load는 받을 것이 끝난 뒤에 오므로 느린 연결은 여기 걸리지 않는다(그때는 아래 기다림 한도가 정한다).
   // 15초까지는 늘 기다린다. 그 뒤에는 아직 받는 중이거나 다 받은 지 10초가 안 됐을 때만 더 기다린다. 다시 받는 시간까지 모두 합쳐 45초를 넘기지 않는다.
   const giveUp=()=>s.markReady(null);
-  s.wait=()=>{s.late=setTimeout(()=>{s.past=true;if(s.loaded&&!s.standing)giveUp();},FRAME_WAIT_MS);s.cap=setTimeout(giveUp,FRAME_SLOW_MS);};
-  s.calm=()=>{for(const timer of [s.late,s.cap,s.stand])clearTimeout(timer);};
+  const say=()=>{note.setAttribute('style',WAIT_NOTE_STYLE);note.lang=currentLang();note.textContent=WAIT_NOTES[currentLang()]||WAIT_NOTES.ko;};
+  s.wait=()=>{s.slow=setTimeout(()=>{s.noted=true;say();},FRAME_NOTE_MS);s.late=setTimeout(()=>{s.past=true;if(s.loaded&&!s.standing)giveUp();},FRAME_WAIT_MS);s.cap=setTimeout(giveUp,FRAME_SLOW_MS);};
+  s.calm=()=>{for(const timer of [s.slow,s.late,s.cap,s.stand])clearTimeout(timer);s.noted=false;note.remove();};
   frame.addEventListener('load',()=>{
    try{if(frame.contentWindow.location.href==='about:blank')return;}catch{/* 못 받은 틀은 브라우저 오류 쪽이라 주소를 읽지 못한다 */}
    if(session!==s||s.api)return;
@@ -449,7 +456,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   s.panel=panel;
   s.onPanelClose=()=>setTimeout(()=>{if(session!==s||s.owner!==owner()||panel?.open)return;try{s.api?.returned?.();}catch{}},0);
   panel?.addEventListener('close',s.onPanelClose);
-  s.offs.push(onLang(code=>{dialog.setAttribute('aria-label',SCHOOL_LABELS[code]||SCHOOL_LABELS.ko);try{session?.api?.setLang?.(code);}catch{}}));
+  s.offs.push(onLang(code=>{dialog.setAttribute('aria-label',SCHOOL_LABELS[code]||SCHOOL_LABELS.ko);if(s.noted)say();try{session?.api?.setLang?.(code);}catch{}}));
   // 앱의 소리 설정을 끄면 학교 배경음도 끈다(켜기는 학교 안에서 학생이 고른다).
   s.offs.push(onPref((name,value)=>{if(name!=='sound'||value!==false||session!==s)return;writePrefs(s.owner,{sound:false});try{s.api?.setSound?.(false);}catch{}}));
   return s;

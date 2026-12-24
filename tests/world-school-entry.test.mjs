@@ -410,6 +410,37 @@ test('늦게 다 받거나 다시 받거나 다시 불러도 모두 합쳐 45초
   } finally { mock.timers.reset(); }
 });
 
+test('기다린 지 3초가 지나면 화면 언어로 안내를 보이고, 학교가 서면 치운다', async () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const w = world(), p = w.entry.enter(), note = topLayer[0].children[1];
+    assert.equal(note.attrs.role, 'status');
+    mock.timers.tick(2999);setLang('en', {save: false});
+    assert.ok(!note.textContent && !note.attrs.style, '3초 전에는 글도 바탕도 없다');
+    mock.timers.tick(1);
+    assert.equal(note.textContent, 'Loading your school…');
+    assert.match(note.attrs.style, /background:#05060c/);
+    setLang('mn', {save: false});
+    assert.equal(note.textContent, 'Сургуулийг ачаалж байна…');assert.equal(note.lang, 'mn');
+    setLang('ko', {save: false});
+    assert.equal(note.textContent, '학교를 불러오고 있어요');
+    window.SYNKSchoolHost.ready(w.api);
+    assert.equal(await p, true);
+    assert.equal(note.isConnected, false);
+  } finally { mock.timers.reset(); }
+});
+
+test('3초 안에 학교가 서면 안내가 뜨지 않는다', async () => {
+  mock.timers.enable({apis: ['setTimeout']});
+  try {
+    const w = world(), p = w.entry.enter(), note = topLayer[0].children[1];
+    mock.timers.tick(2900);window.SYNKSchoolHost.ready(w.api);
+    assert.equal(await p, true);
+    mock.timers.tick(60000);setLang('en', {save: false});
+    assert.ok(!note.textContent && !note.isConnected);
+  } finally { mock.timers.reset(); }
+});
+
 test('계속 받는 중이어도 45초면 물러나고, 남의 다리는 지우지 않는다', async () => {
   mock.timers.enable({apis: ['setTimeout']});
   try {
