@@ -143,8 +143,6 @@ async function read(c, form, late = false) {
     const base = from && begin(old, again);
     if (base && monthOf(form) && f.cycleDate) base.date = f.cycleDate;
     Object.assign(f, applyParse(f, note, base));
-    // 짐작한 품목이 가격표에 있으면 가격도 채운다. 본체가 읽은 품목의 가격은 본체의 답을 따른다
-    if (note.guessed?.includes('item') && !keep.includes('price')) f.price = String(catalogOf(c.w, f.item)?.price ?? '');
     f.said = note.stop ? '' : readWords(note, c.w.today, { change: !!from, lines: !!from && !!(from.pending || from).lines, stay });
   } catch (e) {
     if (c.forms[form] !== f || f.text !== text || !e.message) return;

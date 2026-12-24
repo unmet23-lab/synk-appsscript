@@ -670,6 +670,8 @@ export function applyParse(v, note, was = null) {
 }
 /* 읽은 것을 한 줄로. 여럿으로 읽히거나 읽지 못한 말은 짐작하지 않고 어느 칸을 보면 되는지 말한다 */
 const UNREAD = { item: '품목', count: '수량', date: '날짜', time: '시각', price: '가격' };
+/* 가격표에 꼭 같은 이름이 없어 비슷한 상품의 가격을 채웠으면 그 이름을 말한다. 새 견적과 오늘 카드가 함께 쓴다 */
+export const likeWords = name => (name ? `가격은 가격표의 「${name}」 것을 넣었습니다.` : '');
 export function readWords(note, today, { change = false, lines = false, stay = [] } = {}) {
   const f = Object.fromEntries(Object.entries(note?.fields || {}).filter(([k]) => !stay.includes(k) && !(k === 'count' && note.plain))), counts = list(note?.counts), many = !f.count && !stay.includes('count') && counts.length > 1;
   const got = [f.item, f.count ? `${num(f.count)}개` : '', change && f.price ? `한 개 ${won(f.price)}` : '', f.date ? dayKo(f.date, today) : '', f.time].filter(Boolean);
@@ -678,11 +680,13 @@ export function readWords(note, today, { change = false, lines = false, stay = [
   const some = note?.packing ? note.warning : note?.part === 'first' ? '일부를 먼저 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적고, 건넨 날 「일부만 건넸어요」로 적으면 됩니다.' : note?.part === 'pack' ? '몇 개씩 나누어 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적어 주세요.' : '';
   // 짐작해 채운 칸(guessed)은 이름을 짚어 확인을 청한다. 새 문의에서 몇 개인지 정하지 못했으면 비워 두었다고 말한다
   const guessed = list(note?.guessed).map(k => UNREAD[k]).filter(Boolean), sure = guessed.length ? `${josa(guessed.length === 2 ? `${josa(guessed[0], '과/와')} ${guessed[1]}` : guessed.join(', '), '은/는')} 짐작한 것이니 맞는지 봐 주세요.` : '';
+  const like = f.price && !stay.includes('price') ? likeWords(note?.like) : '';
   // 새로 읽은 것이 하나도 없어도, 지킨 칸을 글이 말했으면 못 찾았다고 하지 않는다
-  const found = got.length > 0 || stay.some(k => heardOf(note, k) || list(note?.unread).includes(k));
+  const both = !change && left.includes(UNREAD.item), found = got.length > 0 || both || stay.some(k => heardOf(note, k) || list(note?.unread).includes(k));
+  const items = both ? '품목이 여럿으로 읽혀 비워 두었습니다. 여럿이면 「품목 더하기」로 나누어 적어 주세요.' : '';
   const rest = !change ? !many && left.includes(UNREAD.count) ? '몇 개인지는 글만 보고 정할 수 없어 비워 두었습니다.' : '' : !found ? '' : left.length ? `${josa(left.join(', '), '은/는')} 읽지 못했으니 아래에서 직접 고쳐 주세요.` : note?.unsure && !amount && !sure ? '애매한 말이 있으니 받은 글과 견주어 봐 주세요.' : '';
   const own = stay.length ? `${josa(stay.map(k => UNREAD[k]).join(', '), '은/는')} 직접 적으신 값을 그대로 두었습니다.` : '';
-  return [got.length ? `${josa(got.join(', '), '으로/로')} ${change ? '바꿔 적었습니다' : '읽었습니다'}.` : found ? '' : change ? '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요.' : `품목이나 날짜를 찾지 못했습니다.${own ? '' : ' 직접 적어 주세요.'}`, sure, own, amount, some, rest].filter(Boolean).join(' ');
+  return [got.length ? `${josa(got.join(', '), '으로/로')} ${change ? '바꿔 적었습니다' : '읽었습니다'}.` : found ? '' : change ? '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요.' : `품목이나 날짜를 찾지 못했습니다.${own ? '' : ' 직접 적어 주세요.'}`, sure, like, own, items, amount, some, rest].filter(Boolean).join(' ');
 }
 /* 바꿔 달라는 글인데 새 견적을 만들고 있을 때, 바꿀 수 있는 주문을 보인다 */
 export const editable = w => allRows(w).filter(r => r.own && r.can.includes('edit')).sort((a, b) => byTime(a, b)).slice(0, 4);

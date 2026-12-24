@@ -460,6 +460,157 @@ test('되풀이 주문의 견적: 「25일」은 그 회차의 달에서 세고,
     ['토요일로 당겨 주세요', '2026-12-29', '2026-12-26'], ['26일로 부탁드려요', '2026-12-29', '2026-12-26'], ['5일로 부탁드려요', '2026-12-29', ''], ['1월 25일로 부탁드려요', '2027-01-15', '2027-01-25']]) assert.equal(day(text, cycle), want, `${cycle} ${text}`);
   assert.equal(day('2개로 부탁드려요', '2027-01-15'), undefined, '날을 말하지 않았으면 회차의 날을 그대로 둔다');
 });
+/* 품목과 가격. 가격표(pricing)를 주고 읽은 [품목, 가격, 확인할 칸에 품목이 있는지]. 비운 칸은 빈 글이다 */
+const itemOf = (pricing, text) => { const n = askNote(text, orders.parse(ctx(pricing), text, null), TODAY); return [n.fields?.item || '', n.fields?.price || '', list(n.guessed).includes('item')]; };
+const list = v => (Array.isArray(v) ? v : []), saidOf = (pricing, text) => M.readWords(askNote(text, orders.parse(ctx(pricing), text, null), TODAY), TODAY);
+const CAKES = '딸기 케이크 1호 42,000원;딸기 케이크 2호 52,000원;초코 케이크 1호 40,000원;초코 케이크 2호 50,000원';
+/* 같은 가게를 가격표에 네 가지로 적은 것 */
+const MENUS = [name => name, name => name.replace(' 케이크', ''), name => name.replace(' 케이크', '케이크').replace(/(\d)호/, (_, n) => `${n}호(${12 + n * 3}cm)`), name => name.replace(/^(.+) (\d호)$/, '$2 $1')];
+const menuOf = way => CAKES.split(';').map(x => { const [, name, won] = /^(.+?) ([\d,]+원)$/.exec(x); return { name: way(name), won, line: `${way(name)} ${won}` }; });
+
+test('품목: 가격표의 이름을 줄이거나 늘리거나 차례를 바꿔 불러도 그 상품과 가격을 찾는다', () => {
+  for (const way of MENUS) {
+    const menu = menuOf(way), pricing = menu.map(x => x.line).join(';');
+    for (const say of ['딸기 1호', '딸기 케이크 1호', '딸기케이크 1호', '딸기 케익 1호', '딸기맛 1호', '1호 딸기 케이크', '1호로 딸기', '딸기 케이크로 1호', '딸기 1호 케이크', '딸기 1호 사이즈']) for (const form of ['{} 하나 토요일 4시에 될까요?', '안녕하세요. {} 두 개 12월 28일 오후 3시에 찾으러 갈게요', '{}로 할게요', '혹시 {} 있나요?', '- 주문: {}\n- 수량: 1개\n- 날짜: 1월 5일 오후 1시'])
+      assert.deepEqual(itemOf(pricing, form.replace('{}', say)), [menu[0].name, 42000, false], `${menu[0].name} / ${form.replace('{}', say)}`);
+  }
+  // 크기를 적지 않은 작은 가게
+  const small = '딸기 케이크 42,000원;초코 케이크 40,000원;쿠키 3,000원';
+  for (const text of ['딸기 케익 하나요', '딸기케잌 하나 주세요', '딸기 케익 되나요?', '딸기맛 케이크 하나 부탁드려요']) assert.deepEqual(itemOf(small, text), ['딸기 케이크', 42000, false], text);
+  for (const text of ['딸기 하나 주세요', '딸기맛으로 하나 주문할게요', '주문한 거 딸기로 변경할게요']) assert.deepEqual(itemOf(small, text), ['딸기 케이크', 42000, true], text);
+  // 이름 속의 수와 차례를 지킨다. 크기만 적은 가격표에는 앞에 맛이 붙는 것이 당연하다
+  assert.deepEqual(itemOf('마카롱 2,500원;마카롱 10구 세트 24,000원', '마카롱 10구 세트 하나로 할게요'), ['마카롱 10구 세트', 24000, false]);
+  assert.deepEqual(itemOf('마카롱 2,500원;마카롱 10구 세트 24,000원;휘낭시에 2,800원', '휘낭시에 하나 되나요? 휘낭시에 말고 마카롱 10구 세트 하나로 할게요'), ['마카롱 10구 세트', 24000, true]);
+  assert.deepEqual(itemOf('케이크 1호 35,000원;케이크 2호 45,000원', '초코케이크 2호 하나요'), ['케이크 2호', 45000, false]);
+});
+
+test('품목: 상품이 둘로 읽히면 비워 두고 그렇게 말한다', () => {
+  for (const way of MENUS) {
+    const pricing = menuOf(way).map(x => x.line).join(';');
+    for (const text of ['딸기 1호 하나랑 초코 1호 하나 주세요', '딸기 케이크 1호 1개, 딸기 케이크 2호 2개요', '딸기 1호나 초코 1호 하나 하려고요', '하나는 딸기 1호, 하나는 초코 2호로 할게요', '딸기 케이크 1호 하나\n초코 케이크 2호 하나\n토요일 3시요', '딸기 1호는 얼마예요? 초코 1호 하나 주문할게요']) {
+      assert.deepEqual(itemOf(pricing, text), ['', '', false], text);
+      assert.match(saidOf(pricing, text), /품목이 여럿으로 읽혀 비워 두었습니다\./, text);
+    }
+  }
+  // 크기나 케이크라는 말을 한쪽에만 붙여 이어 말해도 둘이다
+  for (const text of ['딸기랑 초코 1호 하나씩요', '초코 1호 하나랑 딸기 하나 부탁드려요', '초코나 딸기 1호 하나요', '딸기맛이랑 초코맛 2호로 하나씩요']) assert.deepEqual(itemOf(CAKES, text), ['', '', false], text);
+  for (const text of ['딸기랑 초코 되나요?', '딸기 케익이랑 초코 케익 하나씩요', '딸기 케이크 하나랑 초코 하나 주세요', '쿠키 하나랑 딸기 케익 하나 주문할게요', '초코 케이크랑 딸기 중에 고민이에요']) assert.deepEqual(itemOf('딸기 케이크 42,000원;초코 케이크 40,000원;쿠키 3,000원', text), ['', '', false], text);
+  assert.equal(itemOf(CAKES, '딸기 1호랑 초코 소스 추가요')[0], '딸기 케이크 1호', '뒤에 이은 말이 다른 물건이면 하나다');
+  assert.equal(itemGuess('초코나 딸기 1호 하나요'), '', '가격표가 없어도 둘을 하나로 잇지 않는다');
+  assert.equal(itemGuess('바나나 케이크 1호 하나요'), '바나나 케이크 1호');
+  assert.doesNotMatch(saidOf(CAKES, '딸기 1호 하나요'), /여럿으로 읽혀/);
+  assert.equal(saidOf('장미 꽃다발 30,000원;튤립 꽃다발 37,000원', '장미 꽃다발이랑 튤립 꽃다발 하나씩이요'), '품목이 여럿으로 읽혀 비워 두었습니다. 여럿이면 「품목 더하기」로 나누어 적어 주세요. 몇 개인지는 글만 보고 정할 수 없어 비워 두었습니다.', '못 찾았다고 하지 않는다');
+});
+
+test('품목: 고쳐 말한 글은 뒤에 적은 상품을 채우고 확인을 받는다', () => {
+  for (const way of MENUS) {
+    const menu = menuOf(way), pricing = menu.map(x => x.line).join(';');
+    for (const text of ['딸기 케이크 1호 말고 초코 케이크 2호로 하나 주세요', '딸기 1호 하나 되나요?\n아 딸기 1호 말고 초코 2호로 할게요', '딸기 1호 아니고 초코 2호 하나요', '딸기 케이크 1호 대신 초코 케이크 2호 하나 주문할게요']) assert.deepEqual(itemOf(pricing, text), [menu[3].name, 50000, true], `${menu[0].name} / ${text}`);
+  }
+  // 크기는 그대로 두고 맛만 바꾸거나, 고친 까닭을 뒤에 적거나, 이미 한 주문을 바꾸는 글도 같다
+  assert.deepEqual(itemOf(CAKES, '딸기 1호 말고 초코 1호로 하나 주세요'), ['초코 케이크 1호', 40000, true]);
+  for (const text of ['초코 2호로 하나 할게요. 딸기 1호 아니고요', '초코 케이크 2호로 하나 할게요. 딸기 케이크 1호 아니고요']) assert.deepEqual(itemOf(CAKES, text), ['초코 케이크 2호', 50000, true], text);
+  assert.deepEqual(itemOf(CAKES, '주문한 거 딸기 1호로 변경할게요'), ['딸기 케이크 1호', 42000, true]);
+  // 뒤에 크기만 적었으면 앞의 맛과 잇는다. 상품이 아닌 것을 고쳐 말한 것은 상품을 의심하지 않는다
+  assert.deepEqual(itemOf(CAKES, '딸기 케이크 1호 말고 2호로 하나요'), ['딸기 케이크 2호', 52000, true]);
+  assert.equal(itemOf(CAKES, '딸기 1호 하나요. 숫자초 말고 긴 초로 주세요')[0], '딸기 케이크 1호');
+});
+
+test('품목: 가격표에 꼭 같은 이름이 없으면 손님이 적은 이름으로 두고, 비슷한 상품의 가격을 넣었으면 그 이름을 말한다', () => {
+  const bake = '쿠키 3,000원;마카롱 2,500원', like = name => `가격은 가격표의 「${name}」 것을 넣었습니다.`;
+  for (const [pricing, text, item, price, from] of [[bake, '초코 쿠키 3개 주문할게요', '초코 쿠키', 3000, '쿠키'], [bake, '수제 마카롱 하나 토요일 4시에 될까요?', '수제 마카롱', 2500, '마카롱'], [CAKES, '화이트 초코 케이크 1호 하나 토요일 4시에 될까요?', '화이트 초코 케이크 1호', 40000, '초코 케이크 1호'],
+    [CAKES, '케이크 종류: 화이트 초코 1호\n수량: 1개', '화이트 초코 1호', 40000, '초코 케이크 1호'], [CAKES, '케이크 종류: 화이트 초코 1호\n날짜: 1월 5일 오후 1시', '화이트 초코 1호', 40000, '초코 케이크 1호'], ['꽃바구니 44,000원;장미 꽃다발 30,000원', '프리지아 꽃바구니 하나요', '프리지아 꽃바구니', 44000, '꽃바구니'],
+    ['딸기 케이크 42,000원;초코 케이크 40,000원', '딸기 케이크 2호 하나요', '딸기 케이크 2호', 42000, '딸기 케이크']]) {
+    assert.deepEqual(itemOf(pricing, text), [item, price, true], text);
+    assert.ok(saidOf(pricing, text).includes(like(from)), `${text}: ${saidOf(pricing, text)}`);
+  }
+  // 뒤에 다른 물건의 이름이 붙었거나 이름 사이가 다르면 가격도 비운다
+  for (const [pricing, text, item] of [[bake, '쿠키 상자 3개 주문할게요', '쿠키 상자'], [bake, '마카롱 케이크 하나요', '마카롱 케이크'], [bake, '쿠키 선물세트 하나 부탁드려요', '쿠키 선물세트'], [CAKES, '딸기 타르트 1호 하나요', '딸기 타르트 1호'], [CAKES, '초코 바나나 케이크 1호 하나요', '초코 바나나 케이크 1호'],
+    ['단색 젤 45,000원;아트 젤 60,000원', '단색 젤 연장 하나 예약하고 싶어요', '단색 젤 연장'], ['가족사진 90,000원;증명사진 20,000원', '가족사진 액자 하나 주문할게요', '가족사진 액자']]) {
+    assert.deepEqual(itemOf(pricing, text), [item, '', true], text);
+    assert.doesNotMatch(saidOf(pricing, text), /가격표의/, text);
+  }
+  // 낱말의 앞이나 뒤만 같은 것은 그 상품이 아니다
+  const maybe = (pricing, text) => { const r = orders.parse(ctx(pricing), text, null); return [r.fields.item, r.maybe.item || '', r.unread.includes('item')]; };
+  for (const text of ['초코칩 1호 하나요', '화이트초코 1호 하나요', '딸기잼 2호 하나요']) { assert.equal(itemOf(CAKES, text)[1], '', text); assert.deepEqual(maybe(CAKES, text), ['', '', false], text); }
+  assert.deepEqual(maybe('딸기 케이크 42,000원;초코 케이크 40,000원', '초코 쿠키 하나요'), ['', '', false], '한 낱말로 줄인 말은 바로 뒤까지 본다');
+  // 수를 품목으로 본 것은 다른 물건이 아니다
+  assert.deepEqual(itemOf(CAKES, '딸기 케이크 1호 2개나 주문할게요'), ['딸기 케이크 1호', 42000, false]);
+});
+
+test('품목: 떨어져 있는 말과 한 낱말로 줄인 말은 채우고 확인을 받는다. 다른 상품을 함께 물어도 그렇다', () => {
+  assert.deepEqual(itemOf(CAKES, '딸기로 하고 싶은데 제일 큰 2호로 하나요'), ['딸기 케이크 2호', 52000, true]);
+  assert.deepEqual(itemOf('딸기 케이크 42,000원;초코 케이크 40,000원', '초코 하나요'), ['초코 케이크', 40000, true]);
+  assert.deepEqual(itemOf('딸기 케이크 42,000원;초코 케이크 40,000원', '초코 쿠키 하나요').slice(1), ['', true], '다른 물건의 앞말이다');
+  assert.deepEqual(itemOf(CAKES, '딸기 케이크 1호요. 초코는 얼마예요?'), ['딸기 케이크 1호', 42000, true]);
+  assert.deepEqual(itemOf('딸기 케이크 1호 42,000원;딸기 타르트 1호 38,000원;초코 케이크 1호 40,000원', '딸기 1호 하나요'), ['딸기 케이크 1호', 42000, true], '타르트도 딸기 1호로 부를 수 있다');
+  // 크기를 말하지 않았으면 어느 것인지 고르지 않는다
+  assert.deepEqual(itemOf(CAKES, '딸기 케이크 하나요'), ['딸기 케이크', '', true]);
+  const lettered = orders.parse(ctx('레터링 딸기 케이크 1호 45,000원;레터링 딸기 케이크 2호 55,000원;초코 케이크 1호 40,000원'), '딸기 케이크에 레터링 넣어서 하나요', null);
+  assert.deepEqual([lettered.fields.item, lettered.maybe.item, lettered.unread.includes('item')], ['', undefined, false]);
+});
+
+test('품목: 가격표 이름에 든 수(「명함 200장」)는 시킨 수가 아니다. 이름을 떨어뜨려 불러도 가격이 곱해지지 않는다', () => {
+  const print = '명함 200장 15,000원;스티커 100장 30,000원;현수막 5m 50,000원;전단지 1,000장 90,000원;리플렛 500부 120,000원', sweet = '마카롱 10구 25,000원;쿠키 10개입 15,000원;수건 50장 120,000원;수제청 2병 세트 30,000원', gym = '필라테스 1개월 100,000원;필라테스 3개월 270,000원;요가 1개월 90,000원';
+  const read = (pricing, text) => { const n = askNote(text, orders.parse(ctx(pricing), text, null), TODAY); return [n.fields?.item || '', Number(n.fields?.price) || '', Number(n.fields?.count) || '', list(n.guessed).includes('count')]; };
+  for (const [pricing, text, item, price, count] of [[print, '명함으로 200장 부탁드려요', '명함 200장', 15000, 1], [print, '명함 시안 보내드릴게요 200장이요', '명함 200장', 15000, 1], [print, '명함 200장짜리 두 개요', '명함 200장', 15000, 2], [print, '200장 명함 2세트 부탁드려요', '명함 200장', 15000, 2],
+    [print, '명함 200장 문의드려요. 200장이면 며칠 걸리나요?', '명함 200장', 15000, 1], [print, '현수막 큰 걸로 5m 두 장이요', '현수막 5m', 50000, 2], [print, '전단지 1000장이요', '전단지 1,000장', 90000, 1], [print, '전단지로 1,000장이요', '전단지 1,000장', 90000, 1], [print, '전단지 1000장짜리 두 개요', '전단지 1,000장', 90000, 2], [print, '전단지 1,000장짜리 두 개요', '전단지 1,000장', 90000, 2],
+    [print, '명함 200장 2세트요. 200장 맞죠?', '명함 200장', 15000, 2], [sweet, '쿠키 선물용 10개입으로 10개 부탁드려요', '쿠키 10개입', 15000, 10], ['필라테스 10회권 300,000원;요가 1회 30,000원', '필라테스로 10회 끊을게요', '필라테스 10회권', 300000, 1],
+    [print, '리플렛으로 500부 부탁드려요', '리플렛 500부', 120000, 1], [sweet, '쿠키 선물용 10개입 2개 부탁드려요', '쿠키 10개입', 15000, 2], [sweet, '수건 선물용으로 50장 2세트 부탁드려요', '수건 50장', 120000, 2], [sweet, '수제청 레몬 2병 부탁드려요', '수제청 2병 세트', 30000, 1], [gym, '요가 12월 30일부터 1개월이요', '요가 1개월', 90000, 1]]) assert.deepEqual(read(pricing, text), [item, price, count, true], text);
+  // 이름 바로 뒤에 또렷하게 이어 적은 수는 그대로 받고, 수를 말하지 않은 글에는 확인할 것을 더하지 않는다
+  assert.deepEqual(read(print, '명함 200장 2세트요'), ['명함 200장', 15000, 2, false]);
+  assert.deepEqual(read(CAKES, '딸기 1호로 부탁드려요'), ['딸기 케이크 1호', 42000, 1, false]);
+  // 이름의 수와 다르거나 세는 말이 다르면 그 상품이 아니다
+  for (const [pricing, text] of [[print, '명함 400장이요'], [print, '스티커 300장 얼마예요?'], [sweet, '쿠키 낱개로 10개 부탁드려요'], [sweet, '마카롱 20구 하나요'], [gym, '필라테스 3개 할게요']]) assert.equal(read(pricing, text)[1], '', text);
+});
+
+test('품목: 이름 뒤에 묻는 말이나 쓰임새가 붙어도 그 상품이다. 다른 상품일 수도 있는 말이 붙었으면 손님이 적은 이름으로 두고 확인을 받는다', () => {
+  const NAILS = '젤네일 50,000원;패디큐어 60,000원';
+  for (const say of [' 시안 있나요?', ' 재주문이요', ' 상담 받고 싶어요', ' 사이즈가 어떻게 되나요?', ' 종류가 어떻게 되나요?', ' 남아 있나요', ' 대량 주문 되나요', ' 추가 주문할게요', ' 제작 문의드려요', '짜리요', '(선물) 하나요', ' 답례용 하나요', ' 저번이랑 같은 거요', '랑 같은 가격이에요?', ' 구할 수 있나요', ' 한 번 더 할게요', ' 큰 걸로요', ' 그걸로요']) for (const [pricing, item, price] of [[CAKES, '딸기 케이크 1호', 42000], [NAILS, '젤네일', 50000]]) assert.deepEqual(itemOf(pricing, item + (item === '젤네일' && say.startsWith('랑') ? '이' : '') + say), [item, price, false], item + say);
+  for (const say of ['큰 걸로요', '그걸로요', '저번이랑 같은 거요', '작년이랑 같은 거요']) assert.deepEqual(itemOf(NAILS, `내일 젤네일 ${say}`), ['젤네일', 50000, false], say);
+  assert.deepEqual(itemOf('불고기 1kg 35,000원;콜드브루 500ml 9,000원', '내일 불고기 1kg짜리요'), ['불고기 1kg', 35000, false]);
+  // 차례만 바꿔 부른 것도 같은 물건이다
+  const print = '명함 200장 15,000원;전단지 1,000장 90,000원;리플렛 500부 120,000원;포맥스 5mm 20,000원;현수막 5m 50,000원';
+  for (const [text, item, price] of [['200장 명함이요', '명함 200장', 15000], ['200장짜리 명함이요', '명함 200장', 15000], ['1000장 전단지요', '전단지 1,000장', 90000], ['500부 리플렛 부탁드려요', '리플렛 500부', 120000], ['포맥스로 5mm 하나요', '포맥스 5mm', 20000]]) assert.deepEqual(itemOf(print, text), [item, price, false], text);
+  for (const [pricing, text, item, price] of [['쿠키 3,000원;마카롱 2,500원', '쿠키 수업 문의드려요', '쿠키 수업', 3000], ['쿠키 3,000원;마카롱 2,500원', '쿠키 유아용 하나요', '쿠키 유아용', 3000], ['커트 18,000원;펌 80,000원', '커트 남성용 얼마예요?', '커트 남성용', 18000], ['타이어 150,000원;엔진오일 60,000원', '타이어 교환 되나요?', '타이어 교환', 150000]]) assert.deepEqual(itemOf(pricing, text), [item, price, true], text);
+});
+
+test('품목 이름: 가격표가 없는 가게에서도 이름 뒤의 묻는 말과 수를 이름에 넣지 않는다', () => {
+  for (const [text, want] of [['딸기 케이크 1호 종류가 어떻게 되나요?', '딸기 케이크 1호'], ['꽃다발 재주문이요', '꽃다발'], ['명함 대량 주문 되나요', '명함'], ['꽃다발 구할 수 있나요', '꽃다발'], ['젤네일 남아 있나요', '젤네일'], ['꽃다발 건으로 문의드려요', '꽃다발'], ['딸기 케이크 1호랑 같은 가격이에요?', '딸기 케이크 1호'],
+    ['유아용 한복 하나 대여할게요', '유아용 한복'], ['가게용 간판 하나 제작 문의드려요', '가게용 간판'], ['케이크 하나 주세용', '케이크'], ['재봉틀 하나요', '재봉틀'], ['빈 화분 하나요', '빈 화분'], ['커플 상담 예약이요', '커플 상담'], ['사진 총 12장, 2장씩 포장 부탁해요', ''],
+    ['생일 케이크 주문하려고 하는데요 2호로 하나 내일 저녁 6시까지 될까요?', '생일 케이크'], ['생일 케이크 예약하고 싶어요. 2호 하나', '생일 케이크'], ['꽃다발 때문에 연락드렸는데요 분홍색으로 하나', ''], ['명함 때문에 연락드렸는데요 세 개 정도 내일 될까요?', ''], ['꽃다발 사이즈가 어떻게 되나요?', '꽃다발'], ['꽃다발 사이즈 문의드려요', '꽃다발'], ['전단지 1,000장짜리 문의드려요', ''], ['내일 젤네일 저번이랑 같은 거요', '젤네일'], ['염색 하나 예약할게요', '염색']]) assert.equal(itemGuess(text), want, text);
+});
+
+test('품목: 추가금이 적힌 것을 부탁했으면 짐작한 상품의 가격도 비운다', () => {
+  assert.deepEqual(itemOf(`${CAKES};토퍼 추가금 1,000원`, '딸기 1호 하나에 토퍼 올려 주세요').slice(0, 2), ['딸기 케이크 1호', '']);
+  assert.deepEqual(itemOf('딸기 케이크 42,000원;초코 케이크 40,000원;토퍼 추가금 1,000원', '초코 하나에 토퍼 올려 주세요'), ['초코 케이크', '', true]);
+  assert.deepEqual(itemOf(`${CAKES};토퍼 추가금 1,000원`, '화이트 초코 케이크 1호 하나에 토퍼 올려 주세요').slice(1), ['', true]);
+});
+
+test('「다름이 아니라」는 말을 꺼내는 인사다. 바꿔 달라는 글로 보지 않는다', () => {
+  for (const text of ['안녕하세요 다름이 아니라 쿠키 20개 토요일 4시에 될까요?', '다름 아니라 쿠키 20개 주문하고 싶어서요', '다름이 아니고, 쿠키 20개 주문이요', '다름이 아니오라 쿠키 20개 문의드립니다']) {
+    const r = orders.parse(ctx('쿠키 3,000원'), text, null);
+    assert.deepEqual([r.change, r.fields.item, r.fields.price, r.fields.count], [false, '쿠키', 3000, 20], text);
+  }
+  assert.equal(orders.parse(ctx('쿠키 3,000원'), '쿠키 20개가 아니라 30개요', null).change, true);
+});
+
+test('품목 이름: 가격표가 없는 가게에서도 물건이 아닌 말을 이름에 넣지 않는다', () => {
+  for (const [text, want] of [['케이크 문의드려요. 딸기 2호 1개 토요일에 될까요?', '딸기 2호'], ['생일 케이크 주문하려고요. 초코 1호 하나로 부탁드려요', '초코 1호'], ['딸기 2호 하나 총금액 얼마일까요', '딸기 2호'], ['딸기 2호 하나 주문 가능 여부 회신 부탁드려요', '딸기 2호'], ['제일 큰걸루 딸기 3호 하나 해주세요', '딸기 3호'],
+    ['쌍둥이 생일이라 딸기 2호 한 개구 토요일 2시요', '딸기 2호'], ['맛/크기: 초코 2호\n수량: 1개', '초코 2호'], ['딸기 1호 하나 되나요? 딸기 1호 말고 초코 2호 하나로 할게요', '초코 2호'], ['딸기 1호 대신 초코 2호 하나 주문할게요', '초코 2호'], ['딸기케이크 1호(15cm)로 하나 주세요', '딸기케이크 1호 15cm'], ['작년에 맛있었어요. 이번엔 초코 1호 하나 주문하려고요', '초코 1호'], ['주문한 거 딸기 1호 하나로 해 주세요', '딸기 1호'], ['원피스 기장 줄이는 거 얼마예요?', '원피스 기장 줄이는 거']]) assert.equal(itemGuess(text), want, text);
+  // 크기까지 적은 이름이 둘이면 고르지 않는다
+  assert.equal(itemGuess('케이크 문의드려요. 딸기 2호 1개랑 초코 1호 1개요'), '');
+});
+
+test('품목: 붙여 넣은 긴 글과 상품이 많은 가격표에서도 멈추지 않는다', () => {
+  const many = Array.from({ length: 80 }, (_, i) => `${['딸기', '초코', '치즈', '당근', '녹차', '고구마', '망고', '생크림'][i % 8]} ${['케이크', '타르트', '파이', '쿠키', '빵'][i % 5]} ${i % 9 + 1}호 ${30000 + i * 500}원`).join(';'), slow = [];
+  for (const part of ['딸기 2호 하나 ', '케이크 하나요. ', '딸기 말고 초코 ', '딸기 대신 ', '1호 ', '초코 케이크 2호 아니고 ', '다름이 아니라 ', '가격표 딸기\n']) {
+    const text = part.repeat(Math.floor(12000 / part.length)), at = Date.now();
+    askNote(text, orders.parse(ctx(many), text, null), TODAY);
+    if (Date.now() - at > 5000) slow.push([part, Date.now() - at]);
+  }
+  assert.deepEqual(slow, []);
+});
 test('취소하겠다는 글에는 아무것도 채우지 않는다', () => {
   const text = '토요일 4시 케이크 취소할게요', raw = orders.parse(ctx(), text);
   assert.equal(raw.stop, true);
