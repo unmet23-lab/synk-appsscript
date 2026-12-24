@@ -4875,6 +4875,7 @@ async function main(argv) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv[2] === '준비') console.error('2026-12-25부터 새 검수는 node tools/검수.mjs로 연다. 치면 이 변경에 무엇이 필요한지와 다음 명령을 알려 준다. 이 도구는 이미 열린 사슬을 닫는 데만 쓴다.');
   main(process.argv.slice(2)).then(code => {
     process.exitCode = code;
     if (code === 0) {
