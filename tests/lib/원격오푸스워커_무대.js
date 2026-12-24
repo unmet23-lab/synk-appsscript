@@ -38,6 +38,17 @@ const 배시환경 = (env = process.env) => {
   return { ...env, [길열쇠]: `${path.dirname(배시)}${path.delimiter}${env[길열쇠] || ''}` };
 };
 const 배시돌기 = (args, 덧 = {}) => spawnSync(배시, args, { encoding: 'utf8', windowsHide: true, ...덧, env: 배시환경(덧.env || process.env) });
+// Git Bash는 떠 있는 것이 하나도 없으면 다음 것부터 프로세스 번호를 2,048 아래 아무 데서나 다시 매긴다. GitHub 윈도우 검사는 PowerShell에서 돌아 그런 틈이 잦다.
+// 그때 앞 명령이 pid기록에 적은 번호를 뒤의 runner 명령이 물려받으면, 가짜 ps가 남은 워커로 잘못 보아 「stale worker processes still running」으로 깨졌다(12-21~12-24에 다섯 번).
+// 그래서 시험 파일이 도는 동안 하나를 띄워 두어 번호가 앞으로만 가게 한다. 표준 입력이 이 프로세스와 함께 닫히면 스스로 끝난다.
+if (윈도우 && 배시) {
+  const 떴다 = path.join(설정방, 'bash-up');
+  const 지킴이 = spawn(배시, ['-c', ': > "$1"; read -r _', '-', 떴다.replaceAll('\\', '/')], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
+  지킴이.on('error', () => {});
+  지킴이.unref(); 지킴이.stdin.unref();
+  const 쉼 = new Int32Array(new SharedArrayBuffer(4));
+  for (const 끝 = Date.now() + 60000; !fs.existsSync(떴다) && Date.now() < 끝;) Atomics.wait(쉼, 0, 0, 20);
+}
 /** 글 안에 조각들이 모두 있고 그 차례대로 나오는지 본다(없는 조각의 -1로 차례 비교가 거짓 통과하지 않게 · CB3). */
 const 차례로 = (글, 조각들, 말 = '') => {
   const 자리 = 조각들.map(x => 글.indexOf(x));
