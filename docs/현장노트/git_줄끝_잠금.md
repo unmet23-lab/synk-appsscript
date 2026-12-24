@@ -874,6 +874,17 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 하지 않는 것: 뺀 뒤에 공용 작업본을 빼기 전 커밋으로 checkout했다가 돌아오면 원본이 지워진다.
 - 다시 확인: 묶음마다 원본의 개수, 크기, 고친 시각을 올리기 전 기준과 대조한다. 12-24에 옛 편 미디어 12,483개를 이렇게 뺐다([보관 문서](../_ops/github-storage/README.md#old-episode-media-1224)).
 
+<a id="base-folders-1224"></a>
+### SYNK-talk과 SYNK-website 기본 폴더가 두 달 뒤처져 도구와 시험이 옛 판을 읽는다: 압축해 두고 최신으로 맞췄다 (2026-12-24 Claude)
+- 증상: `Documents/SYNK-talk`은 원격보다 630커밋, `Documents/SYNK-website`는 39커밋 뒤에 멈춰 있었다. 고치다 만 파일 143개, 새 파일 5,440개, 안 올린 커밋 셋이 쌓여 있어 그대로 당길 수도 없었다. 이 폴더를 기본으로 읽는 과제 첨삭 화면 시험, 드라마 점검판, `sync-atlas.js --consumer talk --check`가 옛 파일 때문에 틀린 답을 냈다.
+- 원인: 일이 모두 작업 사본으로 옮겨 간 뒤 기본 폴더를 맞추는 차례가 없었다.
+- 고침: 이 PC에만 있던 파일을 `SYNK-보관함/기본폴더_20261224/`에 압축해 해시를 대조하고 두 폴더를 원격 최신 판으로 옮겼다. 차례는 새 파일과 고친 파일 압축, `git stash push` 뒤 그 커밋에 태그 `archive/base-folder-20261224`를 달고 `stash drop`, 압축해 둔 새 파일을 폴더 밖으로 옮기기, `git reset --keep origin/master`(안 올린 커밋이 있던 talk) 또는 `git merge --ff-only`(website), talk에서 `npm install --no-save`로 부품 맞추기였다. 작업 사본 18개가 talk의 `node_modules`를 함께 써서, 통째로 지웠다 까는 `npm ci`는 쓰지 않았다.
+- 옛 내용이 필요하면: 두 저장소에서 `git show archive/base-folder-20261224:<경로>`로 본다. 이 태그는 이 PC에만 있다. 새 파일은 보관함의 `읽어보기.md`를 따라 꺼낸다.
+- GitHub 가지에 없는 운영 코드: SYNK ID 옷장 서버 `synk-wardrobe`는 운영에서 답하고 공개된 계정 화면이 부르는데, 코드는 SYNK-talk의 GitHub 가지 어디에도 없다. 이 PC의 로컬 가지 `codex/wardrobe-account-release-20261009`(커밋 `52f63d43`)와 보관함의 `SYNK-talk.zip`에 같은 서버 코드가 있다. master에 올리기 전에는 그 가지와 압축을 지우지 않는다.
+- 남겨 둔 파일 셋: talk 기본 폴더의 `git status`에 보이는 `lib/wardrobe-client.js`, `lib/wardrobe-catalog.js`, `src/수업영상화면.js`는 일부러 남겼다. 앞의 둘은 `tools/build-synk-account.js`가, 마지막 것은 `experiences/synk-world-app/qa/classroom-lessons.test.mjs`가 여기서 읽는다. 마지막 파일 때문에 talk의 `tests/감사회귀_W2C4.test.js`는 이 폴더에서만 한 건 걸린다.
+- 앞으로: 두 폴더에서는 고치지 않고 작업 사본에서 고친다. 뒤처졌으면 `git -C <폴더> pull --ff-only`로 당긴다.
+- 다시 확인: 두 폴더의 HEAD가 원격과 같고 `git status --short`에 위 셋만 보인다. 이 폴더를 읽는 본 저장소 시험 열네 파일 242건과 과제 첨삭 화면 시험이 통과했다. talk 시험 전체는 6,301건 가운데 6,283건이 통과하고 12건을 건너뛰었다. 걸린 여섯은 위에 남겨 둔 파일로 한 건, 본 저장소의 최신 글이나 값과 견주는 비교 세 건(`synk-care-bundle`, `synk-path-assist`, `깊이`), 그 뒤 커밋 `c9b1cbeb`을 당기니 통과한 `강사지식` 한 건, 바쁜 PC에서 접수 15초 제한에 걸린 `synkbrief-queue-burst` 한 건이다. 본 저장소가 옆에 없는 GitHub에서는 같은 판이 통과했다.
+
 ### 작업 사본의 미디어를 하드 링크로 나눠 쓰면 한 사본의 수정이 다른 사본까지 바꾼다 — 쓰지 않는다 (2026-11-25 Claude)
 - 증상: D: 사본 20곳의 같은 git 미디어를 한 본에 하드 링크로 묶고 읽기 전용으로 두었다. 한 사본에서 git 명령을 쓴 뒤 그 파일에 덮어쓰면 다른 사본의 파일까지 오류 없이 바뀔 수 있었다.
 - 원인: Windows의 읽기 전용 속성은 링크가 함께 쓴다. `git checkout` · `git rm` · `git restore` · `git worktree remove`, 읽기 전용을 풀며 지우는 rmtree, PowerShell `Remove-Item -Force`가 모든 링크의 잠금을 푼다. python · node · bash cp로 복사한 파일도 읽기 전용이 되어 다음 덮어쓰기가 막힌다. 이 저장소는 `diff.autoRefreshIndex=false`라 묶은 뒤 `git diff`도 내용이 같은 파일을 바뀐 것으로 낸다.
