@@ -105,12 +105,16 @@ function 이어진카드답(글, 스키마, 프롬프트) {
 // CLI 오류 글 가르기(12-03 3판): 결제 낱말 → BILLING, 한도 낱말 → QUOTA, 로그인 → LOGIN_EXPIRED. 턴 · 문맥 한도는 몫이 아니다.
 // 가르는 글은 CLI가 낸 오류(표준 오류, 결과 JSON이 아닌 출력, 결과의 오류 칸)뿐이다. 모델이 쓴 답 글은 넣지 않는다 —
 // 공모 답에 흔한 「스타트업 크레딧」 · 「글자 수 limit」 같은 낱말로 줄이 멈추지 않게.
+// 구독의 주간 사용량을 다 쓰면 「402 Payment Required: Grok Build usage balance exhausted」가 온다(12-24 실측). 결제 낱말이 들었지만
+// 주간 몫이 새로 차면 저절로 풀리는 한도라 결제 낱말보다 먼저 본다. 요금제가 끝난 402(「run out of credits or need a Grok subscription」)는 결제다.
+const 사용량소진 = /usage balance (?:is )?exhausted/i;
 const 결제글 = /credit|billing|payment|overage|insufficient|prepaid|balance/i;
 const 한도글 = /quota|rate.?limit|usage.?limit|too many requests|\b429\b|limit (?:reached|exceeded)|exceeded .*limit|\blimit\b/i;
 const 한도아님 = /max(?:imum)?[ _-]?turns?(?:[ _-]?limit)?|turn[ _-]?limit|context(?:[ _-]?(?:window|length))?(?:[ _-]?limit)?|token limit for (?:the )?(?:prompt|context)/gi;
 const 로그인글 = /not logged in|log ?in again|please (?:re-?)?log ?in|unauthori[sz]ed|\b401\b|token (?:has )?expired|session expired|authenticat|grok login/i;
 export function 오류가르기(글) {
   const s = String(글 || '');
+  if (사용량소진.test(s)) return 'QUOTA';
   if (결제글.test(s)) return 'BILLING';
   if (한도글.test(s.replace(한도아님, ' '))) return 'QUOTA';
   if (로그인글.test(s)) return 'LOGIN_EXPIRED';

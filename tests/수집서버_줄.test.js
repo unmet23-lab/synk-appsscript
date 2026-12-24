@@ -89,6 +89,7 @@ function 가짜grok() {
   const 할일 = 설정.do || 'answer';
   if (할일 === 'billing') return 끝('', 'Error: insufficient credits. Add a payment method to keep using Grok (billing).\n', 1);
   if (할일 === 'quota') return 끝('', 'Error: rate limit exceeded (429). Try again later.\n', 1);
+  if (할일 === 'balance') return 끝('', 'Error: API error (status 402 Payment Required): Grok Build usage balance exhausted\n', 1);
   if (할일 === 'login') return 끝('', 'Error: not logged in. Run grok login.\n', 1);
   if (할일 === 'prose-credit') return 끝(JSON.stringify({ text: 'AWS Activate 스타트업 크레딧(credits) 공고를 찾았지만 표로 정리하지 못했다. 신청서 글자 수 limit 안내도 있었다.', stopReason: 'end_turn', total_cost_usd: 0.2, num_turns: 4 }), '', 0);
   if (할일 === 'schema-error') return 끝(JSON.stringify({ subtype: 'error_max_structured_output_retries', is_error: true,
@@ -1013,25 +1014,30 @@ test('grok 줄: 결제 오류 글이면 멈춤 — 사람이 다시 켜야 돌�
   p.때('2026-12-04', '02:33');
   assert.deepEqual(await p.돌리기(), { 한일: 'ran', job: 'contest-grok', result: 'empty', code: null }, '다시 켠 뒤 멈췄던 회차를 돈다');
 
-  const q = await 판(t, { 줄: 'grok', 일들: ['contest-grok'] });
-  q.도구설정('grok', { do: 'quota' });
-  q.때('2026-12-03', '09:00');
-  await q.돌리기();
-  q.때('2026-12-03', '19:31');
-  assert.equal((await q.돌리기()).code, 'QUOTA');
-  s = q.상태();
-  assert.deepEqual([s.state, s.stopReason, s.resumeAt], ['stopped', 'QUOTA', new Date(q.지금() + 6 * 3600e3).toISOString()]);
-  q.도구설정('grok', { answer: { report: 'r', unavailable: [], cards: [] } });
-  q.더하기(5 * 3600e3);
-  assert.deepEqual(await q.돌리기(), { 한일: 'stopped', code: 'QUOTA' });
-  q.더하기(3600e3 + 60e3);
-  assert.equal((await q.돌리기()).result, 'empty', '6시간이 지나면 저절로 다시 돈다');
-  assert.equal(q.상태().state, 'idle');
+  // balance는 주간 사용량을 다 썼을 때 그록이 실제로 낸 402 글이다(12-24). 결제 낱말이 들었어도 한도로 본다.
+  for (const 할일 of ['quota', 'balance']) {
+    const q = await 판(t, { 줄: 'grok', 일들: ['contest-grok'] });
+    q.도구설정('grok', { do: 할일 });
+    q.때('2026-12-03', '09:00');
+    await q.돌리기();
+    q.때('2026-12-03', '19:31');
+    assert.equal((await q.돌리기()).code, 'QUOTA', 할일);
+    s = q.상태();
+    assert.deepEqual([s.state, s.stopReason, s.resumeAt], ['stopped', 'QUOTA', new Date(q.지금() + 6 * 3600e3).toISOString()]);
+    q.도구설정('grok', { answer: { report: 'r', unavailable: [], cards: [] } });
+    q.더하기(5 * 3600e3);
+    assert.deepEqual(await q.돌리기(), { 한일: 'stopped', code: 'QUOTA' });
+    q.더하기(3600e3 + 60e3);
+    assert.equal((await q.돌리기()).result, 'empty', '6시간이 지나면 저절로 다시 돈다');
+    assert.equal(q.상태().state, 'idle');
+  }
 });
 
 test('grok 줄: 모델이 쓴 답 글의 「크레딧」 · 「limit」 낱말로는 멈추지 않는다(CLI 오류 글만 가른다)', async (t) => {
   const grok = await 부르기('lib/부르기grok.mjs');
   assert.equal(grok.오류가르기('Error: insufficient credits'), 'BILLING');
+  assert.equal(grok.오류가르기('API error (status 402 Payment Required): Grok Build usage balance exhausted'), 'QUOTA', '주간 사용량 소진은 저절로 풀린다');
+  assert.equal(grok.오류가르기('API error (status 402 Payment Required): personal-team-blocked:spending-limit: You have run out of credits or need a Grok subscription.'), 'BILLING', '요금제가 끝난 것은 사람이 본다');
   assert.equal(grok.오류가르기('Error: rate limit exceeded (429)'), 'QUOTA');
   assert.equal(grok.오류가르기('Error: maximum turns reached'), null, '턴 한도는 몫이 아니다');
   assert.equal(grok.오류가르기('Error: context window limit'), null);
