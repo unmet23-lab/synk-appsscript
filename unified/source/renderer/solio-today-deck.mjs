@@ -65,6 +65,7 @@ const LOCAL_KEEPS = Object.freeze(['reply', 'post', 'safe']);
    무엇을 준비했는지는 줄의 열쇠로 안다. 알아보지 못한 줄에는 그 친구의 두루 쓰는 말을 쓴다 */
 const KIND = Object.freeze([
   [/^queue:replies$/, 'reply'], [/^queue:accounts$/, 'account'], [/^ops:day-hand-/, 'hand'], [/^ops:day-(?:change|reply)-/, 'heard'], [/^ops:day-money-|^ops:money-/, 'paid'],
+  [/^ops:tax-files$/, 'files'], [/^ops:tax-asks$/, 'asks'], [/^ops:tax-(?:vat|file)$/, 'vat'], [/^ops:tax-pay-/, 'pay'], [/^ops:tax-due-/, 'taxed'],
   [/^ops:day-quiet-/, 'quiet'], [/^ops:day-send-/, 'send'], [/^ops:day-cash-/, 'cash'], [/^ops:day-job-/, 'job'], [/^ops:sales-balance-/, 'due'], [/^ops:sales-wait-/, 'slot'],
   [/^collect:/, 'found'], [/^check:/, 'look'], [/^setup:/, 'setup'],
 ]);
@@ -79,6 +80,11 @@ const GIVE = Object.freeze({
   paid: { money: () => '받을 돈이 있어요. 같이 확인해요.' },
   due: { money: () => '남은 돈 안내, 써 두었어요.' },
   cash: { money: () => '나갈 돈을 미리 봐 두었어요.' },
+  files: { money: () => '장부 파일을 같이 봐요.' },
+  asks: { money: () => '모르는 거래만 모아 두었어요.' },
+  vat: { money: () => '낼 부가세를 미리 세어 두었어요.' },
+  pay: { money: () => '보낼 돈, 세금까지 떼어 보았어요.' },
+  taxed: { money: () => '떼어 둔 세금을 낼 때예요.' },
   job: { guard: () => '오늘 하실 일을 챙겨 두었습니다.' },
   account: { guard: () => '다시 로그인할 곳이 있습니다.' },
   found: { grant: () => '삐빅! 새 공고 찾았어!', mkt: () => '음… 볼 만한 게 있더라.' },

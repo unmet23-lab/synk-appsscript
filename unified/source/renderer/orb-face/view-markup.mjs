@@ -274,6 +274,7 @@ export function markup() {
     <section class="room room-custom" data-room="solio-custom" aria-label="커스텀 목록" hidden></section>
     <section class="room room-design" data-room="solio-design" aria-label="내 가게" hidden></section>
     <section class="room room-shop" data-room="solio-shop" aria-labelledby="orb-shop-h" hidden></section>
+    <section class="room room-ledger" data-room="solio-ledger" aria-labelledby="orb-ledger-h" hidden></section>
     <section class="room room-work" data-room="solio-work" aria-labelledby="orb-work-h" hidden><h1 class="sr" id="orb-work-h" tabindex="-1">가게 업무</h1></section>
     <section class="room room-more" data-room="solio-more" aria-labelledby="orb-more-h" hidden><h1 class="sr" id="orb-more-h" tabindex="-1">사무실</h1><div class="of-host" data-office-host></div><ul class="mo-list" data-more-list></ul></section>
     <div class="todo-wrap" data-todo-wrap>

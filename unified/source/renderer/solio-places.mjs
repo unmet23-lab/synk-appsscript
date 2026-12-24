@@ -42,11 +42,14 @@ export const AXIS_ALIAS = Object.freeze({ oneclick: 'oneclick', office: 'oneclic
 /* 안쪽 방. 오늘의 괜찮은 것과 줄, 사무실 발치 줄, 찾기의 「안쪽 방」이 연다. todo는 처음 안내의 그릇이다(3-7절) */
 export const DETAIL_LABEL = Object.freeze({
   pc: '내 PC 진단', backup: '업무 백업', subs: '구독과 정산', workflows: '협업 흐름', todo: '처음 안내',
-  status: '현황', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', office: 'AI 직원', chief: '솔리오 치프', work: '가게 업무',
+  status: '현황', health: 'SNS 상태', visits: '방문자와 사이트', rsi: '시스템 건강', office: 'AI 직원', chief: '솔리오 치프', ledger: '장부', work: '가게 업무',
 });
 
 /* 주문, 돈, 자주 하는 일, 자료(2026-12-22, solio-work-room.mjs). 오늘의 줄과 내 가게가 열고, 연 곳으로 돌아간다 */
 export const WORK = 'work';
+
+/* 가게의 거래와 달마다 손익(2026-12-19, solio-tax-book-view.mjs). 오늘의 줄과 내 가게가 열고, 연 곳으로 돌아간다 */
+export const LEDGER = 'ledger';
 
 /* 지금 방 위에 떠서, 닫으면 바로 밑의 것이 그대로 보이는 것들. 돌아가기는 자리가 아니라 그 밑의 것을 부른다 */
 export const OVER_ROOMS = Object.freeze(['pc', 'manage', 'settings', 'account', 'inbox', 'community']);
@@ -60,7 +63,7 @@ export const ROOM_LABEL = Object.freeze({ ...DETAIL_LABEL, ...SETUP_LABEL, manag
 export function placeOf({ prog = 'oneclick', todoOpen = false, aside = null, parent = null, inbox = false, resume = false, from = 'oneclick' } = {}) {
   const key = placeKey(prog);
   const base = key === 'oneclick' || !key ? { place: 'oneclick', room: null } : key === 'more' ? { place: 'more', room: null } : key === SHOP ? { place: 'setup', room: null }
-    : SETUP_ROOMS.includes(key) ? { place: 'setup', room: key } : { place: from === 'more' ? 'more' : key === WORK && from === 'setup' ? 'setup' : 'oneclick', room: key };
+    : SETUP_ROOMS.includes(key) ? { place: 'setup', room: key } : { place: from === 'more' ? 'more' : (key === LEDGER || key === WORK) && from === 'setup' ? 'setup' : 'oneclick', room: key };
   const stack = [todoOpen ? 'todo' : base.room, aside && resume ? 'inbox' : null, aside && parent !== aside ? parent : null, aside, inbox ? 'inbox' : null].filter(Boolean);
   return { place: todoOpen ? 'oneclick' : base.place, room: stack.at(-1) || null, under: stack.at(-2) || null };
 }
@@ -81,7 +84,7 @@ export function placeBar({ place, room = null, under = null } = {}) {
 }
 
 /* 사무실 발치의 줄(옛 더 보기의 줄, 사무실 설계 3-2절). 줄마다 이름과 한 줄 설명이 있고, 알림 모두 보기는 새 알림 수를 함께 든다. 열 수 없는 것은 세우지 않는다.
-   이름과 설명, 서는 조건, 여는 길은 옛 더 보기 그대로이고 자리만 사무실 목록 아래로 옮겼다. 가게 업무는 내 가게와 오늘의 줄이 열고, 찾기에서도 찾아진다 */
+   이름과 설명, 서는 조건, 여는 길은 옛 더 보기 그대로이고 자리만 사무실 목록 아래로 옮겼다. 가게 업무와 장부는 내 가게와 오늘의 줄이 열고, 찾기에서도 찾아진다 */
 export function moreItems({ shortform = false, office = false, books = false, community = false, calm = false, account = false, inboxCount = 0 } = {}) {
   const n = Number.isSafeInteger(inboxCount) && inboxCount > 0 ? inboxCount : 0;
   return [

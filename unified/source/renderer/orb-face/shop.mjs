@@ -1,6 +1,6 @@
 // 내 가게 방과 가게 직원(봇, 전화), 더보기의 동작.
 // 조립: ../orb-face.mjs
-import { SETUP_ROOMS, SETUP_WINDOWS, SHOP, WORK, SOLIO_SEAT } from '../solio-places.mjs';
+import { SETUP_ROOMS, SETUP_WINDOWS, SHOP, LEDGER, WORK, SOLIO_SEAT } from '../solio-places.mjs';
 import { buildShop } from '../solio-shop-view.mjs';
 import { botFailSay, placeOf as botPlaceOf, BOT_CONSENT, BOT_TEXT } from '../solio-bots-model.mjs';
 import { callsFailSay, callsJournalRow, CALLS_CONSENT } from '../solio-calls-model.mjs';
@@ -145,7 +145,7 @@ export function installShop(core) {
       calls: { snap: core.extraOf('calls', state), form: core.shopCalls.account === acct ? { open: core.shopCalls.open, busy: core.shopCalls.busy, note: core.shopCalls.note, fail: core.shopCalls.fail } : null },
       ops: core.opsUsable() ? { data: core.opsData, state: core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', mail: core.estimateOn() } : { state: 'none' },
       bizplan: !readApi.bizplan ? {} : core.reads.bizplan.account === acct ? core.reads.bizplan.result : null,
-      plan: core.planCtl.scene(core.extraOf('bots', state)), hand: core.handCtl.scene(), reveal: core.shopReveal && now() - core.shopReveal.at < 5000 ? core.shopReveal : null,
+      plan: core.planCtl.scene(core.extraOf('bots', state)), hand: core.handCtl.scene(), tax: core.taxCtl.shopSections(), reveal: core.shopReveal && now() - core.shopReveal.at < 5000 ? core.shopReveal : null,
       can: { motif: core.motifable(state), export: core.exportable(state), revenue: core.revenueOn(state) }, now: now(),
     });
   }
@@ -156,6 +156,7 @@ export function installShop(core) {
     if (arg.startsWith('bot:')) return shopBotAct(arg.slice(4), payload?.values);
     if (arg.startsWith('calls:')) return shopCallsAct(arg.slice(6));
     if (arg.startsWith('plan:')) return core.planCtl.act(arg);
+    if (arg.startsWith('tax:')) return core.taxCtl.shopAct(arg, payload?.values);
     // 맡기기의 「충전하기」는 같은 내 가게 안의 요금제 구역(충전)으로 잇고, 요청서의 「고치기」(hand:field:)는 아래 방 열기 길로 간다
     if (arg === 'hand:charge') return handCharge();
     if (arg.startsWith('hand:') && !arg.startsWith('hand:field:')) return core.handCtl.act(arg);
@@ -167,7 +168,7 @@ export function installShop(core) {
     core.shopOpening = true;
     try { ok = shopTarget(arg); } finally { core.shopOpening = false; }
     // 그 단추가 연 내 가게 안의 방을 함께 적는다. 다른 길로 온 방에서 돌아오면 옛 단추로 초점을 옮기지 않는다(카본 판 2 B2)
-    if (!ok) { core.shopArg = was; core.shopRoom = wasRoom; } else core.shopRoom = SETUP_ROOMS.includes(core.prog) || core.prog === WORK ? core.prog : '';
+    if (!ok) { core.shopArg = was; core.shopRoom = wasRoom; } else core.shopRoom = SETUP_ROOMS.includes(core.prog) || core.prog === LEDGER || core.prog === WORK ? core.prog : '';
     return ok;
   }
   function shopTarget(arg) {
@@ -182,7 +183,7 @@ export function installShop(core) {
     // 맡기기 요청서의 칸 고치기: 내 가게 정보의 그 칸을 연다. 돌아오면 초점은 누른 그 「고치기」로 간다
     if (arg.startsWith('hand:field:')) return core.openCanonAt(arg.slice(5));
     const key = arg.startsWith('room:') ? arg.slice(5) : '';
-    return (SETUP_ROOMS.includes(key) || SETUP_WINDOWS.includes(key)) && core.roomGo(key) === true;
+    return (SETUP_ROOMS.includes(key) || SETUP_WINDOWS.includes(key) || key === LEDGER) && core.roomGo(key) === true;
   }
   /* 오늘의 줄 단추와 직접 챙길 것의 단추. 열리지 않으면 그 자리에 이유 한 줄을 남긴다 */
   function todayRunAct(run) {

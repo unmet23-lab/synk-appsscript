@@ -249,7 +249,7 @@ function toolScore(item, q) {
 }
 
 /* 전역 명령 팔레트(Ctrl+K)의 장면(2026-12-15 한 목록 판 1, docs/SHIFT/솔리오_오늘_한목록_구현설계_20261215.md 4-4절).
-   구역은 「자리」(머리의 탭 셋), 「가게 일」(가게 업무와 새 견적), 「내 가게」(그 안의 방), 「안쪽 방」(이 계정에 열린 방), 「사무실」(사무실 발치의 줄), 「봇」(사무실의 봇 여섯), 「화면과 계정」(테마)이다.
+   구역은 「자리」(머리의 탭 셋), 「가게 일」(가게 업무와 새 견적, 장부), 「내 가게」(그 안의 방), 「안쪽 방」(이 계정에 열린 방), 「사무실」(사무실 발치의 줄), 「봇」(사무실의 봇 여섯), 「화면과 계정」(테마)이다.
    낱말 없이 열면 날마다 여는 줄(quick)만 한 화면에 서고 나머지는 「모두 보기」로 편다(every, 2026-12-23). 서른 줄이 한꺼번에 서면 자주 여는 것이 묻힌다.
    자리와 방, 발치 줄의 이름은 solio-places.mjs 한 곳에서 온다. 옛 낱말(점검실, 일감, 커스텀, 디자인실, 내 AI 세팅, 사업계획서, 더 보기)로 찾아도 새 자리가 나온다.
    「사무실」은 2026-12-17부터 사무실 자리의 이름이다(옛 사무실 원클릭은 오늘에 있다). officeBots: 회원이면 봇 여섯이 찾힌다.
@@ -269,11 +269,13 @@ const SHOP_JOBS = '가게 일', OFTEN = '자주 여는 것';
 const PALETTE_PLACE_NAV = Object.freeze({ oneclick: 'oneclick', setup: 'design', more: 'more' });
 const PALETTE_MORE_WORDS = Object.freeze({
   shortform: ['가게숏폼', '숏폼', '영상', '릴스', '쇼츠', '홍보', 'shortform'],
-  work: ['가게업무', '사업점검', '업무', '주문', '거래', '잔금', '입금', '납품', '배송', '픽업', '예약', '증빙', '재고', '원가', '반복업무', '주문자료', '정산자료', '업무폴더', '일하는순서', 'ops', 'work', 'order'],
-  quote: ['새견적', '견적', '견적서', '견적만들기', '새주문', '주문적기', '문의', '받은문의', '카톡', '문자', 'quote', 'estimate'],
+  work: ['가게업무', '사업점검', '업무', '주문', '거래', '잔금', '입금', '납품', '배송', '픽업', '예약', '증빙', '재고', '원가', '반복업무', '주문자료', '정산자료', '업무폴더', '일하는순서', '취소', '환불', '재료', '발주', 'ops', 'work', 'order'],
+  quote: ['새견적', '견적', '견적서', '견적만들기', '새주문', '주문적기', '문의', '받은문의', '카톡', '문자', '답장', '답변', '회신', 'quote', 'estimate'],
   prices: ['가격표', '단가', '단가표', '메뉴판', '가격', 'price'],
+  people: ['손님', '고객', '단골', 'customer'],
   revenue: ['매출관리', '매출', '미수', '미수금', '받을돈', '지출', '월매출', '고정비', 'revenue', 'sales'],
-  estimate: ['견적비서', '메일', '메일문의', '문의메일', '지메일', '답장', '메일답장', 'gmail', 'mail'],
+  estimate: ['견적비서', '메일', '메일문의', '문의메일', '지메일', '답장', '답변', '회신', '메일답장', 'gmail', 'mail'],
+  ledger: ['장부', '거래내역', '매출', '지출', '손익', '부가세', '세금', '홈택스', '간편장부', '세무', '회계', 'ledger', 'tax', 'vat'],
   inbox: ['알림', '알림함', '소식', '새소식', 'inbox', 'notification'],
   books: ['synk서재', '서재', '책', '매뉴얼', 'books'],
   community: ['커뮤니티', '질문', '사장님', 'community'],
@@ -282,7 +284,7 @@ const PALETTE_MORE_WORDS = Object.freeze({
   account: ['내계정', '계정', '프로필', '로그인', 'account', 'profile'],
 });
 export function buildCommandPalette({ query = '', hub = null, checkupSubnav = null, officeSubnav = null, place = null, theme = 'light', communityOn = false, subsOn = false,
-  motifable = false, exportable = false, shortformOn = false, workOn = false, every = false, calmOn = false, booksOn = false, revenueOn = false, estimateOn = false, accountOn = true, inboxCount = 0, officeBots = false, devCaps = null } = {}) {
+  motifable = false, exportable = false, shortformOn = false, workOn = false, every = false, calmOn = false, booksOn = false, ledgerOn = false, revenueOn = false, estimateOn = false, accountOn = true, inboxCount = 0, officeBots = false, devCaps = null } = {}) {
   const items = [];
   const add = (it, order) => items.push({ ...it, label: cleanText(it.label), hint: cleanText(it.hint || ''), order });
   let order = 0;
@@ -291,12 +293,13 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   const shopRooms = [...SETUP_ROOMS, ...(motifable ? ['motif'] : []), ...(exportable ? ['export'] : [])];
   for (const { key, label } of PLACES) add({ id: 'place:' + key, section: '자리', label, hint: here(key) ? '지금 여기' : PALETTE_PLACE_HINT[key],
     run: { kind: 'nav', target: PALETTE_PLACE_NAV[key] }, keywords: workOn && key === 'oneclick' ? PALETTE_PLACE_WORDS[key].filter(w => w !== '견적' && w !== '문의') : PALETTE_PLACE_WORDS[key], quick: '자리' }, order++);
-  // 날마다 하는 가게 일이 방 이름들보다 앞이다. 「새 견적」과 「가격표」는 가게 업무의 그 자리를 바로 연다
+  // 날마다 하는 가게 일이 방 이름들보다 앞이다. 「새 견적」, 「가격표」, 「손님」은 가게 업무의 그 자리를 바로 연다
   if (workOn) {
     add({ id: 'sub:work', section: SHOP_JOBS, label: ROOM_LABEL[WORK], hint: place?.room === WORK ? '지금 여기' : '주문과 견적, 돈, 자주 하는 일', run: { kind: 'room', key: WORK }, keywords: PALETTE_MORE_WORDS.work, quick: SHOP_JOBS }, order++);
-    add({ id: 'work:new', section: SHOP_JOBS, label: '새 견적', hint: '받은 문의를 붙여 넣기', run: { kind: 'work', target: { tab: 'orders', id: 'new' } }, keywords: PALETTE_MORE_WORDS.quote, quick: SHOP_JOBS }, order++);
-    if (normalizeQuery(query)) add({ id: 'work:prices', section: SHOP_JOBS, label: '가격표', hint: ROOM_LABEL[WORK], run: { kind: 'work', target: { tab: 'data', id: 'prices' } }, keywords: PALETTE_MORE_WORDS.prices }, order++);
+    add({ id: 'work:new', section: SHOP_JOBS, label: '새 견적', hint: '받은 문의로 답장과 견적 만들기', run: { kind: 'work', target: { tab: 'orders', id: 'new' } }, keywords: PALETTE_MORE_WORDS.quote, quick: SHOP_JOBS }, order++);
+    if (normalizeQuery(query)) for (const [id, label] of [['prices', '가격표'], ['people', '손님']]) add({ id: 'work:' + id, section: SHOP_JOBS, label, hint: ROOM_LABEL[WORK], run: { kind: 'work', target: { tab: 'data', id } }, keywords: PALETTE_MORE_WORDS[id] }, order++);
   }
+  if (ledgerOn) add({ id: 'sub:ledger', section: SHOP_JOBS, label: ROOM_LABEL[LEDGER], hint: place?.room === LEDGER ? '지금 여기' : '거래와 손익, 부가세', run: { kind: 'room', key: LEDGER }, keywords: PALETTE_MORE_WORDS.ledger, quick: SHOP_JOBS }, order++);
   if (revenueOn) add({ id: 'revenue', section: SHOP_JOBS, label: '매출 관리', hint: '이번 달 매출과 받을 돈, 지출', run: { kind: 'revenue' }, keywords: PALETTE_MORE_WORDS.revenue }, order++);
   if (estimateOn) add({ id: 'estimate', section: SHOP_JOBS, label: '메일로 온 문의', hint: '견적 비서가 답장 초안을 만듭니다', run: { kind: 'estimate' }, keywords: PALETTE_MORE_WORDS.estimate }, order++);
   for (const key of shopRooms) add({ id: 'sub:' + key, section: PLACE_LABEL.setup, label: SETUP_LABEL[key], hint: here('setup', key) ? '지금 여기' : '', run: { kind: 'room', key }, keywords: SUBNAV_KEYWORDS[key] || [] }, order++);
@@ -355,7 +358,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
    왼쪽은 원형 계기판과 단 하나의 주 실행 단추, 오른쪽은 함께 점검하는 다섯 영역(01 PC, 02 백업, 03 구독과 정산, 04 AI 도구, 05 최신 유지)이다.
    이 함수는 DOM 없이 지금 판(PC 진단 · PC 사양 · 백업 · 구독 · 업데이트)과 한 번에 점검(sweep)의 상태로 장면 하나를 짓는다.
    읽지 못한 판은 「점검 전」으로 두고 양호로 세지 않는다. 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
-import { SOLIO_SEAT, PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_LABEL, ROOM_LABEL, WORK, moreItems } from './solio-places.mjs';
+import { SOLIO_SEAT, PLACES, PLACE_LABEL, SETUP_ROOMS, SETUP_LABEL, ROOM_LABEL, LEDGER, WORK, moreItems } from './solio-places.mjs';
 import { BOT_ORDER, BOTS, PAL, fullName } from './solio-office-model.mjs';
 import { startupGroup } from './pc-audit-model.mjs';
 import { ORDER as SUB_ORDER, DAY_MS, accountState, balance, apiCredits, flowCredits, costOf, nextMonthlyBill, serviceGroups as groupServices, poolRunout, readAhead } from './subscriptions-model.mjs';

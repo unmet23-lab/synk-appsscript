@@ -286,6 +286,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       core.dropBizplan();
       core.dropDesign();
       core.shopView.dispose();
+      core.ledgerView.dispose();
       core.workRoom.dispose();
       core.frView.dispose();
       core.fbView?.dispose();

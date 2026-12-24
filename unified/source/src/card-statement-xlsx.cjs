@@ -102,8 +102,9 @@ function bankFormatKinds(xml) {
   });
 }
 
-function cellValue(cell,strings,kinds,date1904) {
+function cellValue(cell,strings,kinds,date1904,stored) {
   if (cell.bad) return null;
+  if (stored && cell.type === 'b') return ['1', 'true'].includes(cell.value) ? 'TRUE' : ['0', 'false'].includes(cell.value) ? 'FALSE' : cell.value === '' ? '' : null;
   if (cell.value === '' && (cell.type === 'n' || cell.type === 's')) return '';
   if (cell.type === 's') {
     if (!/^\d+$/.test(cell.value)) return null;
@@ -125,11 +126,11 @@ function cellValue(cell,strings,kinds,date1904) {
   return Number.isInteger(n) && kind === 'date' ? timestamp.slice(0,10) : timestamp.slice(0,-1);
 }
 
-function worksheet(xml,strings,kinds,date1904,budget,index) {
+function worksheet(xml,strings,kinds,date1904,budget,index,stored) {
   const table = [];
   let data = false, row = null, rowNumber = 0, column = 0, cell = null, valueStart = null, phonetic = false;
   function finishCell() {
-    row[column-1] = cellValue(cell,strings,kinds,date1904);
+    row[column-1] = cellValue(cell,strings,kinds,date1904,stored);
     cell = null;
   }
   for (const tag of index ? index() : tags(xml)) {
@@ -163,7 +164,7 @@ function worksheet(xml,strings,kinds,date1904,budget,index) {
       column=next;
       cell = {type:attr(tag.attrs,'t') || 'n',style:Number(attr(tag.attrs,'s') || 0),value:'',bad:false};
       if (tag.self) finishCell();
-    } else if (cell && name === 'f') cell.bad = true;
+    } else if (cell && name === 'f') cell.bad = !stored;
     else if (cell && name === 'rPh' && !tag.self) phonetic = !tag.close;
     else if (cell && !phonetic && !tag.self && (name === 'v' || (name === 't' && cell.type === 'inlineStr'))) {
       if (!tag.close) valueStart = tag.end;
@@ -177,11 +178,12 @@ function worksheet(xml,strings,kinds,date1904,budget,index) {
   return table;
 }
 
-function readBankWorkbook(buffer, indexes) {
+/* indexes: 시트마다 빠른 색인을 받아 둘 Map. stored: 수식 칸도 파일에 저장해 둔 값으로 읽고, 참과 거짓 칸을 글로 낸다. 장부(solio-tax-sheet.cjs)만 쓴다. 명세 대조는 수식 칸을 믿지 않는다 */
+function readBankWorkbook(buffer, indexes, {stored = false} = {}) {
   const zip = readZip(buffer, ZIP_LIMITS);
   if (zip.entries.some(entry => /(?:^|\/)vbaProject\.bin$|^xl\/(?:externalLinks\/|connections\.xml$)/i.test(entry.name))) throw fail();
   const workbook = xmlPart(zip,'xl/workbook.xml');
-  const relations = new Map(), sheets = [];
+  const relations = new Map(), sheets = [], titles = [];
   for (const tag of tags(xmlPart(zip,'xl/_rels/workbook.xml.rels'))) {
     if (localName(tag) !== 'Relationship' || tag.close) continue;
     if (attr(tag.attrs,'TargetMode') === 'External') throw fail();
@@ -200,18 +202,18 @@ function readBankWorkbook(buffer, indexes) {
       const part = relations.get(attr(tag.attrs,'r:id'));
       if (!part || sheets.includes(part)) throw fail();
       if (sheets.length >= 64) throw fail('CARD_LIMIT');
-      sheets.push(part);
+      sheets.push(part); titles.push(attr(tag.attrs,'name') || '');
     }
   }
   if (!sheets.length) throw fail();
   const strings = zip.has('xl/sharedStrings.xml') ? sharedStrings(xmlPart(zip,'xl/sharedStrings.xml')) : [];
   const kinds = zip.has('xl/styles.xml') ? bankFormatKinds(xmlPart(zip,'xl/styles.xml')) : [];
   const budget = {rows:0,cells:0};
-  return sheets.map(part => {
+  return sheets.map((part,i) => {
     const sheet = {};
     const xml = xmlPart(zip,part,sheet);
     if (sheet.index && indexes instanceof Map) indexes.set(part,{xml,index:sheet.index});
-    return worksheet(xml,strings,kinds,date1904,budget,sheet.index);
+    return Object.defineProperty(worksheet(xml,strings,kinds,date1904,budget,sheet.index,stored),'title',{value:titles[i]});
   });
 }
 

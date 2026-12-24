@@ -366,6 +366,24 @@ function solioCallsInput(input){
   if(input.type==='off')return {type:'off',key:input.key};
   return input.type==='on'&&Number.isSafeInteger(input.consent)?{type:'on',consent:input.consent,key:input.key}:null;
 }
+// 가게 장부와 부가세(12-19): 동작마다 정해진 칸만 새 객체로 건너간다. 파일 경로는 화면에 닿지 않고, 놓은 파일의 경로는 이 다리에서만 얻는다
+const SOLIO_TAX_ACTS={files:[],told:['stamp'],trade:['on'],born:['month'],map:['id','kind','at'],forget:['id'],sure:['id','ok'],pick:['group','ans','mark','key','id'],rule:['on'],asked:[],seen:['key','due'],skip:['what'],own:['id','own'],cat:['id','cat'],watch:['on'],kind:['kind','all'],rate:['rate'],mail:['to','name'],
+  payNew:['name','work','pay','keep'],paySet:['id','pay'],paySent:['id','pay','date'],payDrop:['id'],paidTax:['month','a','b'],add:['io','date','name','g'],dropMine:['id'],dropFile:['id'],vatMail:['key','to','mark','text'],talk:['text'],hometax:[],wetax:[],filed:['key'],export:['year'],undo:['token']};
+function solioTaxInput(input){
+  if(!solioPlain(input)||typeof input.do!=='string'||!Object.hasOwn(SOLIO_TAX_ACTS,input.do)||Object.keys(input).some(k=>k!=='do'&&!SOLIO_TAX_ACTS[input.do].includes(k)))return null;
+  const out={do:input.do};
+  for(const k of SOLIO_TAX_ACTS[input.do]){
+    const v=input[k];
+    if(v===undefined)continue;
+    if(k==='at'){
+      if(!solioPlain(v)||Object.keys(v).length>8||!Object.entries(v).every(([name,n])=>/^[a-z]{1,12}$/.test(name)&&Number.isSafeInteger(n)&&n>=0&&n<400))return null;
+      out.at={...v};
+    }else if(k==='keep'&&v==='care')out.keep=v; // 의료보건 일의 보수
+    else if(['on','own','all','ok','keep'].includes(k)?typeof v==='boolean':typeof v==='string'&&v.length<=12000||typeof v==='number'&&Number.isSafeInteger(v))out[k]=v;
+    else return null;
+  }
+  return out;
+}
 // 솔리오 요금제와 크레딧(2단계 설계 10장): 동작마다 정해진 칸만 새 객체로 건너간다. 금액과 약관 판은 서버가 보여 준 값을 그대로 돌려보내는 것이고,
 // 본체(solio-plan.cjs)와 회사 서버가 다시 맞춰 본다. 카드 번호는 이 길로 오가지 않는다
 const SOLIO_PLAN_FIELDS={stop:['pay','was'],keep:['pay','do','was'],forget:['card'],buy:['pack','won','terms','card'],up:['won','terms','pay','was'],down:['won','terms','pay','was'],quit:['pay','back'],refund:['pay','won']};
@@ -722,6 +740,18 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:solio-calls-snapshot'),
     act:input=>{const value=solioCallsInput(input);return value?ipcRenderer.invoke('synk:solio-calls-act',value):solioInvalid();},
     onChanged:callback=>subscribe('synk:solio-calls-changed',callback),
+  }),
+  solioTax:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-tax-snapshot'),
+    ledger:input=>ipcRenderer.invoke('synk:solio-tax-ledger',typeof input?.year==='string'&&/^\d{4}$/.test(input.year)?{year:input.year}:{}),
+    act:input=>{const value=solioTaxInput(input);return value?ipcRenderer.invoke('synk:solio-tax-act',value):solioInvalid();},
+    drop:files=>{
+      const paths=[];
+      // 너무 많은 것은 잘라 내지 않고 본체가 거절한다. 자리를 모르는 파일이 하나라도 섞이면 모두 넣지 않는다. 몇 개만 읽고 다 읽은 것처럼 보이지 않게 한다
+      for(const file of Array.from(files||[])){let p='';try{p=webUtils.getPathForFile(file);}catch{p='';}if(typeof p!=='string'||!p)return solioInvalid();paths.push(p);}
+      return paths.length?ipcRenderer.invoke('synk:solio-tax-act',{do:'drop',paths}):solioInvalid();
+    },
+    onChanged:callback=>subscribe('synk:solio-tax-changed',callback),
   }),
   // 솔리오 요금제와 크레딧(2단계 설계 10장): 상태 읽기, 정해진 꼴의 부탁, 약관 열기만 건너간다. 약관 주소는 본체가 서버 상태에서 꺼낸다
   solioPlan:Object.freeze({
@@ -1541,3 +1571,4 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   onOpenView:callback=>subscribe('synk:open-view',callback),
 }));
 function subscribe(channel,callback){if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=(_event,value)=>callback(value);ipcRenderer.on(channel,listener);return ()=>ipcRenderer.removeListener(channel,listener);}
+

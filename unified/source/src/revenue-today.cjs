@@ -1,7 +1,7 @@
 'use strict';
 // 솔리오 「오늘」의 돈 줄(회계 봇의 줄)에 필요한 것만 매출 장부에서 추린다(2026-12-16, docs/디자인/솔리오_돈줄_20261216/README.md).
 // 장부, 영수증 대조, 다음 달 전망, 월별 비교는 이미 있는 매출 관리의 계산을 그대로 쓴다. 여기서 새로 계산하는 돈은 여섯 달을 더한 합뿐이다.
-// 세금 액수는 계산하지 않는다. 글은 짓지 않고 값만 낸다. 글은 화면 쪽 solio-today-money.mjs가 짓는다.
+// 여기서는 세금 액수를 계산하지 않는다(참고용 예상 금액은 solio-tax-domain.cjs가 장부로 낸다). 글은 짓지 않고 값만 낸다. 글은 화면 쪽 solio-today-money.mjs가 짓는다.
 // run(action, input)은 이 계정의 장부에 묶인 동기 호출이다(revenue-desktop.cjs). 적는 일(ACTS)은 확인과 쓰기 사이에 다른 호출이 끼어들지 않는다
 const path=require('node:path');
 const {randomUUID}=require('node:crypto');

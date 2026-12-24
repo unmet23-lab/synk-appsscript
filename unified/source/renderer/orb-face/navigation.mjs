@@ -1,6 +1,6 @@
 // 방과 자리로 옮겨 가기, 커스텀 축, 원클릭 허브의 실행.
 // 조립: ../orb-face.mjs
-import { PLACES, placeKey, AXIS_ALIAS, SETUP_ROOMS, SHOP, WORK } from '../solio-places.mjs';
+import { PLACES, placeKey, AXIS_ALIAS, SETUP_ROOMS, SHOP, LEDGER, WORK } from '../solio-places.mjs';
 import { CHECKUP_AXIS_PROGS, OFFICE_ROOM_PROGS, DESIGN_AXIS_PROGS, STATUS_ROOM, STATUS_CELLS } from '../solio-oneclick-hub.mjs';
 import {
   customMenuItem, normalizeCustomMenu, toggleCustomMenuItem, moveCustomMenuItem, reorderCustomMenuItem, removeCustomMenuItem,
@@ -83,11 +83,25 @@ export function installNavigation(core) {
       core.todo.open = false;
       if (core.aside) { core.aside = null; core.rooms.close(); }
       core.asideBack = null;
-      const back = (SETUP_ROOMS.includes(core.prog) || core.prog === WORK) && core.prog === core.shopRoom ? core.shopArg : '';
+      const back = (SETUP_ROOMS.includes(core.prog) || core.prog === LEDGER || core.prog === WORK) && core.prog === core.shopRoom ? core.shopArg : '';
       core.shopRoom = '';
       core.prog = SHOP;
       core.shopRead();
       if (!keepFocus) core.focus(back ? 'shop-arg:' + back : 'shop');
+      core.render();
+      return true;
+    }
+    // 장부: 달마다 손익과 거래 전부. 오늘의 줄에서 열었으면 오늘로, 내 가게에서 열었으면 내 가게로 돌아간다
+    if (key === LEDGER) {
+      if (!state.accountKey || !core.taxCtl.usable()) return false;
+      core.inboxShut();
+      if (core.switchOpen) { core.switchOpen = false; core.fanPin = false; core.feedback.switch = ''; }
+      core.todo.open = false;
+      if (core.aside) { core.aside = null; core.rooms.close(); }
+      core.asideBack = null;
+      if (core.prog !== LEDGER) core.ledgerFrom = core.workSeat();
+      core.prog = LEDGER;
+      if (!keepFocus) core.focus('ledger');
       core.render();
       return true;
     }
@@ -272,8 +286,8 @@ export function installNavigation(core) {
   }
   /* 안쪽 방을 여는 지금 자리. 더 보기와 거기서 연 방이면 더 보기, 그 밖은 오늘이다 */
   function fromHere() {
-    if (core.prog === 'more') return 'more';
-    return core.prog === 'oneclick' || core.prog === SHOP || core.prog === WORK || core.prog === 'bizplan' || DESIGN_AXIS_PROGS.includes(core.prog) ? 'oneclick' : core.roomFrom;
+    if (core.prog === 'more' || (core.prog === LEDGER && core.ledgerFrom === 'more')) return 'more';
+    return core.prog === 'oneclick' || core.prog === SHOP || core.prog === LEDGER || core.prog === WORK || core.prog === 'bizplan' || DESIGN_AXIS_PROGS.includes(core.prog) ? 'oneclick' : core.roomFrom;
   }
   /* ── 셋째 축 「커스텀」(2026-12-07, solio-custom-menu.mjs) ── */
   /* 계정이 바뀌거나 로그아웃하면 앞 계정의 커스텀 목록, 편집 상태, 늦은 저장 답을 모두 버린다 */

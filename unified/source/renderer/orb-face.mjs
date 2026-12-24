@@ -5,7 +5,7 @@
 // 그 파일은 웹과 같이 써서 고칠 수 없으므로 일부러 다시 적은 것이다(웹 화면을 다시 지을 때 함께 쓰는 컨트롤러로 뽑아낸다).
 // 조립 파일이다. 역할별 조각은 orb-face/ 아래에 있고, 조각끼리 나눠 쓰는 상태와 함수는 core 한 자리로 오간다.
 // 조각은 먼저 함수와 빈 상태를 core에 싣고(install), 다 실린 뒤 다리를 잇는 문장(init)을 원래 차례로 돌린다. 조각은 이 파일을 import하지 않는다.
-import { SETUP_WINDOWS } from './solio-places.mjs';
+import { SETUP_WINDOWS, LEDGER } from './solio-places.mjs';
 import { createOrbFaceView } from './orb-face-view.mjs';
 import { CHECKUP_AXIS_PROGS, OFFICE_AXIS_PROGS, DESIGN_AXIS_PROGS, axisRoomOf } from './solio-oneclick-hub.mjs';
 import { ORB_LOOK, PULSE_BAND, faceSentence } from './orb-face/constants.mjs';
@@ -221,6 +221,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'place': return core.placeGo(payload);
       // 내 가게의 단추(고치기, 보기, 열기, 더 손보기의 줄)
       case 'shop': return core.shopAct(payload);
+      // 장부 자리의 거름, 고르기, 적기(solio-tax-book-view.mjs)
+      case 'ledger': return (core.prog === LEDGER || payload?.act === 'size') && core.taxCtl.book(payload);
       // 가게 업무 방이 새로 읽은 판과 로그인 바뀜을 알린다(solio-work-room.mjs)
       case 'work': return core.workSays(payload);
       // 머리 아래 한 줄의 돌아가기(한 목록 설계 4절): 자리 셋, 처음 안내, 그리고 위에 뜬 것이면 바로 밑(over). over는 Esc와 같은 길이다
@@ -444,6 +446,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       core.deckCtl.dispose();
       core.askCtl.dispose();
       core.planCtl.dispose();
+      core.taxCtl.dispose();
       core.handCtl.dispose();
       try { core.handPlanOff?.(); } catch { /* 이미 닫힌 다리다 */ }
       core.aside = null;

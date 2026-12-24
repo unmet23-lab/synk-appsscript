@@ -226,7 +226,9 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     const wrap = pane.querySelector('.d-wrap'), btns = wrap && [...wrap.querySelectorAll('.d-btns')].find(n => !n.closest('.d-consent'));
     const kinds = new Map((d?.acts || []).map(a => [`act:${a.id}`, a.kind]));
     const all = btns ? [...btns.querySelectorAll('.btn')] : [], consent = wrap?.querySelector('.d-consent') || null;
-    const big = consent ? null : all.find(b => b.classList.contains('go')) || all.find(b => kinds.get(b.dataset.c) !== 'skip') || null;
+    // 답을 하나씩 고르는 카드(모르는 거래)는 고르는 것이 할 일이다. 다 고르기 전에는 다른 단추를 키우지 않는다
+    const picks = !!wrap?.querySelector('.w-picks');
+    const big = consent ? null : all.find(b => b.classList.contains('go')) || (picks ? null : all.find(b => kinds.get(b.dataset.c) !== 'skip')) || null;
     for (const b of all) b.classList.toggle('big', b === big);
     btns?.classList.add('dk-bar');
     wrap?.querySelector('.d-note')?.classList.toggle('tip', !!c.tip);
@@ -243,6 +245,8 @@ export function createTodayDeckView(host, send, doc, { reduced = () => false } =
     // 큰 단추가 그 자리에서 다른 일로 바뀌면(초안 복사 뒤의 보냈어요) 잠깐 받지 않는다. 두 번 누른 손이 다음 일까지 끝내지 않게 한다
     const main = (big || consent?.querySelector('.btn'))?.dataset.c || '';
     if (main !== mainKey) { if (mainKey) cardAt = clock(); mainKey = main; }
+    // 자판으로 옮긴 초점이 펴진 단추 줄 뒤에 가리지 않게, 그 줄의 높이를 카드에 알려 둔다
+    if (btns?.offsetHeight) pane.style.setProperty('--dk-foot', `${btns.offsetHeight}px`);
     if (stuck) reveal(pane, cardTop, btns, wrap?.querySelector('.d-note.fail'));
     return big;
   }
