@@ -101,7 +101,7 @@
     <!-- 적어 둔 글 붙이기 -->
     <section class="v v-paste" data-v="paste" aria-labelledby="t-paste" hidden>
       <form class="card" novalidate>
-        <h2 id="t-paste" class="ask">미리 쓴 글 붙여 넣기</h2>
+        <h2 id="t-paste" class="ask">미리 쓴 글 붙이기</h2>
         <p class="lead">책이나 수업 활동지, 메모장에 적은 글을 붙여 넣으면 줄에 맞춰 채웁니다.</p>
         <textarea id="pasted" rows="6" aria-labelledby="t-paste" aria-describedby="paste-read" spellcheck="false"></textarea>
         <p class="read" id="paste-read" role="status"></p>
@@ -124,7 +124,7 @@
         <nav class="legs" aria-label="받는 세 가지와 적은 줄"></nav>
         <h2 id="t-send" class="ask">받을 메일 주소</h2>
         <p class="lead">평일에는 보통 그날 보내며, 신청이 많은 날은 다음&nbsp;날 도착합니다.</p>
-        <input id="email" type="email" inputmode="email" autocomplete="email" maxlength="254" spellcheck="false" autocapitalize="off" enterkeyhint="done" placeholder="이메일 주소" aria-labelledby="t-send" aria-describedby="send-err">
+        <input id="email" type="email" inputmode="email" autocomplete="email" maxlength="254" spellcheck="false" autocapitalize="off" enterkeyhint="done" placeholder="메일 주소" aria-labelledby="t-send" aria-describedby="send-err">
         <div class="yes"><label><input id="agree" type="checkbox" autocomplete="off" aria-describedby="send-err"><i aria-hidden="true"></i><span>문의 답변을 위한 개인정보 수집과 이용에 동의합니다.</span></label><a href="/privacy/#website-contact" target="_blank" rel="noopener">문의 개인정보 안내</a></div>
         <p class="err" id="send-err" role="alert"></p>
         <div class="act"><button type="submit" class="fire" data-fire>보내기</button><button type="button" class="back" data-back>이전</button></div>
@@ -136,7 +136,7 @@
       <h2 id="t-sent" class="big" tabindex="-1"><span>적어 주신 한 장을</span> <span>잘 받았습니다</span></h2>
       <div class="window" data-window></div>
       <div class="after">
-        <p class="fact"><b data-sent-to></b>사람이 확인한 뒤 보냅니다. 평일 기준 늦어도 다음&nbsp;날 도착합니다. 내용은 이 기기에 저장되어 다시 적지 않아도 됩니다.</p>
+        <p class="fact"><b data-sent-to></b> 사람이 확인한 뒤 보냅니다. 평일 기준 늦어도 다음&nbsp;날 도착합니다. <span data-saved>내용은 이 기기에 저장되어 다시 적지 않아도 됩니다.</span></p>
         <button type="button" class="row" data-copy><b>글로 복사하기</b><span>자주 쓰는 곳에 바로 붙여 넣을 수 있습니다.</span></button>
         <button type="button" class="row" data-again><b>고쳐서 다시 보내기</b><span>빠진 줄을 더 적으면 새로 만들어 보냅니다.</span></button>
       </div>

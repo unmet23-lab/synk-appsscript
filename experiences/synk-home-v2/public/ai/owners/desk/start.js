@@ -1,5 +1,5 @@
 import { sheetTo } from '../sheet/shop-sheet.mjs';
-import { loadSheet } from '../sheet/store.mjs';
+import { deskTerms, loadSheet } from '../sheet/store.mjs';
 
 const TASKS = {
   order: {
@@ -1161,14 +1161,23 @@ function buildProfileAiPrompt(prof, alias, inquiry, topics, draft, gaps) {
 }
 
 /* 「우리 가게 한 장」(../sheet/)에 적은 글을 이 화면의 칸으로 옮긴다.
- * 운영 조건 한 줄에는 여는 시간과 예약 규칙이 함께 적힌다. 여는 시간만 적힌 토막은 영업시간 칸으로 보낸다. */
-const SHEET_FIELDS = { shop: '가게 이름', hours: '영업시간과 휴무일', service: '주요 상품과 서비스', price: '대표 가격 안내', rules: '예약과 배송 및 매장 규칙' };
+ * 운영 조건 한 줄에는 여는 시간과 예약 규칙이 함께 적힌다. 「영업시간:」, 「위치:」로 시작하는 줄은 그 칸으로 통째로 보내고,
+ * 「영업시간:」 줄이 없을 때만 여는 시간이 적힌 토막을 찾아 영업시간 칸으로 보낸다. */
+const SHEET_FIELDS = { shop: '가게 이름', region: '지역과 위치 안내', hours: '영업시간과 휴무일', service: '주요 상품과 서비스', price: '대표 가격 안내', rules: '예약과 배송 및 매장 규칙' };
 export function profileFromSheet(sheet) {
   const prof = sheetTo('desk', sheet);
   const isHours = (s) => /영업|휴무|쉬는 ?날|쉽니다|요일|평일|주말|매일/.test(s) && !/마감|예약|주문|환불|취소|교환|배송|배달|수령|포장/.test(s);
-  const hours = [];
-  prof.rules = (prof.rules || '').split('\n').map((row) => row.split(/,\s+/).filter((s) => !(isHours(s) && hours.push(s))).join(', ')).filter(Boolean).join('\n');
+  const hours = [], region = [];
+  let rows = (prof.rules || '').split('\n');
+  // 그 이름으로 시작하는 줄을 제 칸으로 보낸다
+  const pick = (name, to) => { rows = rows.filter((row) => { const m = name.exec(row); if (m) to.push(m[1]); return !m; }); };
+  pick(/^영업\s*시간\s*[:：]\s*(\S.*)$/u, hours);
+  pick(/^위치\s*[:：]\s*(\S.*)$/u, region);
+  if (hours.length) pick(/^((?:쉬는\s*날|휴무일?|영업일)\s*[:：]\s*\S.*)$/u, hours);
+  else rows = rows.map((row) => row.split(/,\s+/).filter((s) => !(isHours(s) && hours.push(s))).join(', '));
+  prof.rules = rows.filter(Boolean).join('\n');
   prof.hours = hours.join(', ');
+  prof.region = region.join(', ');
   return prof;
 }
 
@@ -1332,17 +1341,28 @@ export function profile(ctx) {
   };
 
   // 빈 칸만 채운다. 다르게 적힌 칸은 한 장의 글을 보여 주고 사장님이 고른다. 저장도 사장님이 누른다
-  const sheetProf = profileFromSheet(loadSheet()?.sheet);
+  const sheet = loadSheet()?.sheet;
+  const sheetProf = profileFromSheet(sheet);
   const sheetKeys = Object.keys(SHEET_FIELDS).filter((k) => sheetProf[k]);
   const sheetEl = root.querySelector('#prof-sheet');
   const sheetBtn = root.querySelector('#prof-sheet-get');
   const plain = (s) => String(s || '').replace(/\s+/g, '');
+  // 한 장이 이 화면의 글로 만들어졌으면 세 칸을 이은 글이 운영 조건과 같다. 그때는 나눠 읽은 꼴이 달라도 다른 글이 아니다
+  const sheetLeft = () => {
+    const same = plain(deskTerms(readProfileInputs())) === plain(sheet?.terms);
+    return sheetKeys.filter((k) => !(same && ['hours', 'rules', 'region'].includes(k)) && plain(fields[k].value) !== plain(sheetProf[k]));
+  };
+  // 단추는 아직 보여 주지 않은 다른 칸이 있을 때만 둔다
+  const drawSheetBtn = () => {
+    const shown = sheetEl.hidden ? [] : [...sheetEl.querySelectorAll('[data-from-sheet]')].map((b) => b.dataset.fromSheet);
+    sheetBtn.hidden = (isSample ? sheetKeys : sheetLeft()).every((k) => shown.includes(k));
+  };
   const takeSheet = () => {
-    const filled = sheetKeys.filter((k) => !fields[k].value.trim());
+    const filled = sheetLeft().filter((k) => !fields[k].value.trim());
     for (const k of filled) fields[k].value = sheetProf[k];
-    const other = sheetKeys.filter((k) => plain(fields[k].value) !== plain(sheetProf[k]));
+    const other = sheetLeft();
     sheetEl.innerHTML = `
-      ${filled.length ? `<p class="note">우리 가게 한 장에서 ${filled.length === 1 ? esc(SHEET_FIELDS[filled[0]]) : `${['', '', '두', '세', '네', '다섯'][filled.length]}`} 칸을 채웠습니다. 저장해 두면 다른 업무에서도 그대로 씁니다.</p>` : ''}
+      ${filled.length ? `<p class="note">우리 가게 한 장에서 ${filled.length === 1 ? esc(SHEET_FIELDS[filled[0]]) : `${['', '', '두', '세', '네', '다섯', '여섯'][filled.length]}`} 칸을 채웠습니다. 저장해 두면 다른 업무에서도 그대로 씁니다.</p>` : ''}
       ${other.length ? `<p class="note">우리 가게 한 장과 다른 칸이 있습니다.</p>${other.map((k) => `
         <div class="item stack">
           <strong>${esc(SHEET_FIELDS[k])}</strong>
@@ -1350,7 +1370,7 @@ export function profile(ctx) {
           <div class="actions"><button type="button" data-from-sheet="${k}">가져온 글로 바꾸기</button></div>
         </div>`).join('')}` : ''}`;
     sheetEl.hidden = !(filled.length || other.length);
-    sheetBtn.hidden = !sheetKeys.length || !sheetEl.hidden;
+    drawSheetBtn();
     return filled.length > 0;
   };
   sheetEl.addEventListener('click', (e) => {
@@ -1361,7 +1381,7 @@ export function profile(ctx) {
     clearGenerated('가져온 글로 바꿨습니다. 답장 초안과 파일 준비 버튼을 눌러 최신 결과를 확인해 주세요.');
     fields[key].focus();
   });
-  const hideSheet = () => { sheetEl.hidden = true; sheetBtn.hidden = !sheetKeys.length; };
+  const hideSheet = () => { sheetEl.hidden = true; drawSheetBtn(); };
 
   const clearGenerated = (noticeText) => {
     guard.seq++;
@@ -1382,6 +1402,7 @@ export function profile(ctx) {
     el.addEventListener(ev, () => {
       showMsg(errEl, '');
       if (key === 'industry') applyPlaceholders(fields.industry.value);
+      drawSheetBtn();
       clearGenerated('입력 내용이 바뀌었습니다. 답장 초안과 파일 준비 버튼을 눌러 최신 결과를 확인해 주세요.');
     });
   });
@@ -1585,9 +1606,9 @@ export function profile(ctx) {
   root.querySelector('#prof-clear').addEventListener('click', () => {
     isSample = false;
     syncUi();
-    hideSheet();
     showMsg(errEl, '');
     writeProfileInputs({});
+    hideSheet();
     fields.alias.value = '연습가';
     fields.inquiry.value = '';
     clearGenerated('내용을 비웠습니다. 실제 가게 정보와 손님 문의를 입력해 주세요.');
@@ -1605,10 +1626,13 @@ export function profile(ctx) {
   });
 
   sheetBtn.addEventListener('click', () => {
+    const wasSample = isSample;
     if (isSample) { isSample = false; writeProfileInputs(ctx.state?.profile || {}); fields.inquiry.value = ''; }
     syncUi();
     showMsg(errEl, '');
+    // 예시로 만든 결과는 내 가게의 것이 아니니, 새로 채운 칸이 없어도 치운다
     if (takeSheet()) clearGenerated('우리 가게 한 장을 가져왔습니다. 손님 문의를 넣고 답장 초안과 파일 준비를 눌러 보세요.');
+    else if (wasSample) clearGenerated('저장된 가게 정보를 불러왔습니다. 손님 문의를 넣고 답장 초안과 파일 준비를 눌러 보세요.');
   });
 
   writeProfileInputs({ ...savedProf, industry: initialIndustry });

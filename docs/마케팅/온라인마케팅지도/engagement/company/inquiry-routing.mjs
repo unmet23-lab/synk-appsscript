@@ -28,9 +28,27 @@ export function authoredMessage(row) {
 const shopSheet=/^(?:\[SYNK 기능 점검[^\n]*\n)?\s*\[오늘 세 가지\][^\S\n]*(?:\n|$)/u;
 export const isShopSheet=message=>shopSheet.test(normalize(message));
 // 한 장 안에서 우리에게 내 정보를 지워 달라거나 메일을 그만 보내라고 하는 말. 회사 서버의 분류와 문의 답장 도구가 이 하나를 함께 쓴다.
-const sheetRights=/(?:(?:제|저의|저희|내|본인)\s*(?:개인\s*정보|정보|연락처|이?메일(?:\s*주소)?|전화번호|기록|글)|개인\s*정보|(?:보낸|적은)\s*(?:한\s*장|글|내용))(?:를|을|는|은|도)?\s*(?:모두|전부|다|좀)?\s*(?:삭제|지워|파기|열람|철회)\s*(?:를|을)?\s*(?:해\s*)?(?:주세요|주십시오|주시|줘|부탁|바랍니다|바라|요청\s*(?:합|드))|(?:메일|소식)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)?\s*)?(?:그만\s*보내|보내지\s*(?:마|말)|받고\s*싶지\s*않|받지\s*않겠)|수신\s*(?:거부|동의\s*철회)/u;
-export const sheetRightsRequest=message=>sheetRights.test(normalize(message));
-const askedIn=s=>shopSheet.test(s)?s.match(/^들어온 곳\s*[:：].*$/gmu)?.at(-1)||'':s;
+// 가게가 제 손님께 두는 규정(「개인정보는 한 달 뒤 삭제합니다」, 「수신 거부는 매장으로 연락 주세요」, 「메일로 사진을 보내지 마시고」)이 같은 칸에 적히므로
+// 한 문장 안에 내 것과 부탁하는 말끝이 함께 있을 때만 참이다. 둘 사이에는 「답장을 보낸 뒤」 같은 짧은 말이 들 수 있다.
+const PLEASE='(?:해|하여)\\s*(?:주(?:세요|십시오|시[겠면길]|셨으면|실)|줘)|부탁|바랍니다|바라요|요청\\s*(?:합|드|해요)|원(?:합니다|해요)|희망(?:합니다|해요)|하고\\s*싶';
+const ERASE='(?:삭제|파기|폐기|철회|열람|탈퇴|정정)\\s*(?:를|을)?\\s*(?:처리\\s*)?(?:'+PLEASE+')|철회\\s*(?:합니다|할게요|하겠습니다)|지워\\s*(?:주(?:세요|십시오|시[겠면길]|셨으면|실)|줘|달라)|지우고\\s*싶';
+const END='(?=[\\s,·은는을를도과와이가의]|$)';
+const MINE='(?:제|저의|저희|내|우리|본인)\\s*(?:가게\\s*)?(?:개인\\s*정보|정보|이름|성함|연락처|이?메일(?:\\s*주소)?|전화(?:\\s*번호)?|번호|주소|기록|글|내용|계정)'+END+'|(?:보낸|보내\\s*드린|적은|적어\\s*보낸|남긴|쓴)\\s*(?:한\\s*장|글|내용|정보|이?메일|연락처)'+END;
+const mineRights=new RegExp('(?:'+MINE+')[^\\n]{0,40}?(?:'+ERASE+')|\\b(?:delete|remove|erase)\\s+(?:all\\s+)?my\\s+(?:personal\\s+)?(?:data|information|info|name|email|phone|account)\\b|\\bstop\\s+(?:e-?mailing|contacting)\\s+me\\b','iu');
+const plainRights=[
+  new RegExp('개인\\s*정보[^\\n]{0,40}?(?:'+ERASE+')','u'),
+  /이?메일(?!로|에|함|\s*(?:주소|계정|문의))(?:은|는|을|를|도|이|가)?\s*(?:[^\n]{0,12}\s)?(?:그만\s*(?:보내|받)|보내지\s*(?:마|말)|(?:받고\s*싶|원하)지\s*않(?:습|아|네|으니)|받지\s*않겠|안\s*받(?:고\s*싶|겠|을게))/u,
+  /(?:소식|뉴스레터)(?:은|는|을|를|도)?\s*(?:더\s*(?:이상|는)?\s*)?(?:그만\s*보내|보내지\s*(?:마|말)|받고\s*싶지\s*않(?:습|아|네|으니)|받지\s*않겠)/u,
+  /(?:앞으로|더\s*이상|저(?:에게|한테|희에게|희한테)|제게)\s*(?:[^\n]{0,8}\s)?연락(?:은|을|도)?\s*(?:하지\s*(?:마|말)|그만|받고\s*싶지\s*않)/u,
+  new RegExp('수신(?:을|를)?\\s*(?:거부|동의(?:를|을)?\\s*철회|중단|중지)(?:를|을)?\\s*(?:합니다|할게요|하겠습니다|해요|입니다|처리|'+PLEASE+')','u'),
+  /^(?:[^:：\n]{1,12}[:：]\s*)?(?:이?메일\s*)?수신\s*거부\s*$/u,
+];
+// 「광고가 싫으시면 수신 거부해 주세요」는 가게가 손님께 하는 안내다. 제 것이라고 밝힌 문장(「다 쓰셨으면 제 정보는 삭제해 주세요」)은 여기에 들지 않는다
+const toCustomers=/(?:시면|다면|으면|하면|할\s*때|분은|손님은|고객님은)\s[^\n]*(?:수신|삭제|열람|철회)/u;
+export const sheetRightsRequest=message=>normalize(message).replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+/giu,' ').split(/[\n.!?。！？]+|\s\/\s/u).map(part=>part.trim())
+  .some(part=>mineRights.test(part)||!toCustomers.test(part)&&plainRights.some(pattern=>pattern.test(part)));
+// 답장 언어: 한 장이면 화면이 붙인 줄, 다른 문의면 손님이 쓴 글. 한 장인지는 받은 글 그대로 본다(인용 줄을 걷은 뒤에 표시가 첫 줄이 된 글은 한 장이 아니다).
+const askedIn=(row,text)=>isShopSheet(row.message)?normalize(row.message).match(/^들어온 곳\s*[:：].*$/gmu)?.at(-1)||'':text;
 function explicitLanguage(s) {
   const langs=requests.filter(([,pattern])=>pattern.test(s)).map(([lang])=>lang);
   if(langs.length&&/(?:답변|회신|답장)(?:은|는|을|를|도)?\s*(?:말고|하지\s*(?:마|않)|(?:해\s*)?주지\s*마)/u.test(s))return 'review';
@@ -93,7 +111,7 @@ export function textLanguage(raw) {
 }
 export function inquiryLanguage(row) {
   const text=authoredMessage(row);
-  const requested=explicitLanguage(askedIn(text));
+  const requested=explicitLanguage(askedIn(row,text));
   const decided=row.routing?.reviewedLanguage;
   const manual=Object.hasOwn(names,decided)?{language:decided,reason:'reviewed'}:null;
   if(requested)return requested==='review'&&manual?manual:{language:requested,reason:'request'};

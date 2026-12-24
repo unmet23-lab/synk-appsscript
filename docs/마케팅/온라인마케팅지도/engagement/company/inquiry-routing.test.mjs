@@ -55,13 +55,22 @@ test('a shop sheet is answered in the language of the screen, menus and house ru
   assert.equal(replyProblem(row(sheet('운영 조건: 영어로 답장 가능')),ko,'ko'),'');
   // 표시가 첫 줄이 아니면 손님이 쓴 말을 그대로 읽는다
   assert.equal(inquiryLanguage(row('영어로 답장해 주세요.\n[오늘 세 가지]\n들어온 곳: sheet · 한국어로 답장')).language,'review');
+  // 인용한 줄을 걷은 뒤에 표시가 첫 줄이 된 글도 한 장이 아니다. 손님이 부탁한 말로 답한다
+  assert.equal(inquiryLanguage({...row('> 이전 안내\n[오늘 세 가지]\n영어로 답장해 주세요.'),routing:{reviewedLanguage:'ko'}}).language,'en');
 });
 test('a shop sheet is recognised by its first line only, and only the sender speaking about their own data is a rights request',()=>{
   const sheet=lines=>'[오늘 세 가지]\n가게 이름: 연두지붕 케이크 공방\n'+lines+'\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장';
   for(const message of [sheet('값: 1호 43,000원'),'[SYNK 기능 점검 · 실제 문의 아님]\r\n'+sheet('값: 1호 43,000원'),'\n[오늘 세 가지] \n가게 이름: 가','[오늘 세 가지]'])assert.equal(isShopSheet(message),true,message);
   for(const message of ['안녕하세요.\n[오늘 세 가지]\n가게 이름: 가','[오늘 세 가지] 받고 싶어요','오늘 세 가지','',null])assert.equal(isShopSheet(message),false,String(message));
-  for(const house of ['운영 조건: 예약 때 받은 이름과 연락처는 한 달 뒤 삭제합니다','운영 조건: 당일 취소 안 됨, 문구 수정 2회','운영 조건: 늦은 밤 연락은 사절'])assert.equal(sheetRightsRequest(sheet(house)),false,house);
-  for(const own of ['운영 조건: 답장을 보낸 뒤 제 이메일은 지워 주세요','피할 것: 메일은 그만 보내 주세요','하는 일: 보낸 한 장을 모두 삭제해 주세요'])assert.equal(sheetRightsRequest(sheet(own)),true,own);
+  // 가게가 제 손님께 두는 규정과 파는 일은 우리에게 하는 요청이 아니다
+  for(const house of ['운영 조건: 예약 때 받은 이름과 연락처는 한 달 뒤 삭제합니다','운영 조건: 당일 취소 안 됨, 문구 수정 2회','운영 조건: 늦은 밤 연락은 사절','운영 조건: 광고 문자 수신 거부는 매장으로 연락 주세요',
+    '운영 조건: 단체 문자, 무료수신거부 080-123-4567','운영 조건: 문자 수신 거부 손님께는 알림을 보내지 않습니다','피할 것: 수신 거부감이 드는 문구','운영 조건: 개인정보 삭제를 원하시면 매장으로 연락 주세요',
+    '운영 조건: 개인정보 열람은 요청하시면 해 드립니다','운영 조건: 광고가 싫으시면 수신 거부해 주세요','운영 조건: 메일로 사진을 보내지 마시고 카톡으로 주세요','운영 조건: 밤 9시 이후에는 연락하지 말아 주세요',
+    '하는 일: 저희 사진관은 배경을 지워 주는 사진을 찍습니다','하는 일: 개인정보 파기 대행, 문서 폐기','피할 것: 광고 같은 말투로 보내지 말 것','운영 조건: 메일 문의는 받지 않습니다'])assert.equal(sheetRightsRequest(sheet(house)),false,house);
+  // 대상과 부탁 사이에 때나 다른 말이 끼거나, 여럿을 함께 적거나, 철회와 거부로 적어도 우리에게 하는 요청이다
+  for(const own of ['운영 조건: 답장을 보낸 뒤 제 이메일은 지워 주세요','피할 것: 메일은 그만 보내 주세요','하는 일: 보낸 한 장을 모두 삭제해 주세요','제 이메일은 답장 후 삭제해 주세요','제 이메일은 답장을 보낸 뒤 지워 주세요',
+    '보낸 한 장은 확인 후 삭제해 주세요','제 연락처와 이메일을 지워 주세요','제 이름과 전화번호 삭제해 주세요','개인정보 수집·이용 동의를 철회해 주세요','개인정보 삭제를 원합니다','제 정보 삭제하고 싶습니다',
+    '이메일 수신을 거부합니다','메일은 앞으로 보내지 마세요','마케팅 수신 동의 철회합니다','운영 조건: 당일 취소 안 됨 / 제 이메일 owner@example.com 은 일이 끝나면 지워 주세요','다 쓰셨으면 제 정보는 삭제해 주세요','Please delete my data'])assert.equal(sheetRightsRequest(sheet(own)),true,own);
   // 가게가 「회사에 납품해 드립니다」라고 적어도 우리에게 하는 공급 제안이 아니다
   assert.equal(inquiryKind(row('회사 간식을 납품해 드립니다')),'vendor');
   assert.equal(inquiryKind(row(sheet('파는 것: 회사 간식을 납품해 드립니다'))),'consultation');

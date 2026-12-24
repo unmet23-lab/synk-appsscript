@@ -264,7 +264,8 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
 /* 세로로 세운 태블릿 */
 @media (min-width:561px) and (max-width:1100px) and (orientation:portrait){
   :root{--pad:40px}
-  .app[data-tone=paper]{--band:clamp(64px,calc(var(--vh,100dvh) - 640px),62vw)}
+  .app[data-tone=paper]{--band:clamp(80px,calc(var(--vh,100dvh) - 640px),62vw)}
+  .app:is([data-view=sheet],[data-view=paste],[data-view=clash]){--band:80px}
   .top{height:80px;font-size:16px}
   .fact,.start .fact{font-size:20px}
   .start .fire{min-height:72px;font-size:22px}
