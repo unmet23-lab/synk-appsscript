@@ -137,13 +137,15 @@ export function 답할행인가(row) {
 }
 
 /**
- * 같은 메일 주소끼리 묶는다 → [{ refId, rows(답할 행, 오래된 순), history(그 주소의 다른 행), oldestAt, test }] 오래 기다린 묶음부터.
+ * 같은 메일 주소끼리 묶는다 → [{ refId, rows(답할 행, 오래된 순), later(이번에 미룬 답할 행), history(그 주소의 다른 행), oldestAt, test }] 오래 기다린 묶음부터.
  *   개인정보 요청이 있는 주소(지난 것 포함)는 묶지 않는다. history에는 기능 점검과 솔리오 앱 글을 넣지 않는다(모델에 넘기는 자료다).
  * 시험행을 주면 그 기능 점검 행 하나만 답할 행으로 본다(시험 회차 전용, 따로 둔 열쇠, 승인해도 메일을 보내지 않는다).
  * 견적 답장은 본문에 금액이 있으면 멈추고(inquiry-quote.mjs checkBaseReply) 가게 한 장의 답에는 가게 값이 들어간다. 둘이 함께 왔으면 먼저 온 쪽만
  * 묶고, 그 답이 나간 다음 회차에 나머지를 묶는다. 미룬 행은 history에 싣지 않고 발송을 지켜볼 범위(watch)에만 둔다(2026-12-24).
+ * 거절된(refId, rows)은 그 행들로 쓴 답을 「보내지 않기」 하셨는지 알려 준다. 먼저 온 쪽을 보내지 않기로 하셨으면 미룬 쪽을 묶는다. 그 답이 나가기를
+ * 기다리면 미룬 문의가 영영 묻힌다(2026-12-25 깨 보기)
  */
-export function 묶기(items, { 시험행 = '' } = {}) {
+export function 묶기(items, { 시험행 = '', 거절된 = null } = {}) {
   const 주소별 = new Map();
   for (const row of Array.isArray(items) ? items : []) {
     const k = 주소열쇠(row?.email);
@@ -170,9 +172,12 @@ export function 묶기(items, { 시험행 = '' } = {}) {
     // 발송을 지켜볼 범위는 모델에 싣는 기록(history)과 따로 그 주소의 모든 문의다. 기능 점검 행이나 솔리오 글로 사람이 보낸 답장도 읽지 못한 초안이
     // 그 위에 나가지 않게 한다(12-14 Fable 설계 검토 4-2). 시험 회차는 기능 점검 행만 본다
     const watch = 시험행 ? 답할.map((r) => r.id) : 행들.map((r) => r.id);
+    const refId = 시험행 ? 시험묶음열쇠(k) : 묶음열쇠(k);
     const 먼저 = 답할.find((r) => 견적상품(r) || 세가지행인가(r));
-    const 이번 = 답할.some(견적상품) && 답할.some(세가지행인가) ? 답할.filter((r) => !(세가지행인가(먼저) ? 견적상품(r) : 세가지행인가(r))) : 답할;
-    묶음들.push({ refId: 시험행 ? 시험묶음열쇠(k) : 묶음열쇠(k), rows: 이번, history, watch, oldestAt: 시각값(이번[0]), test: Boolean(시험행) });
+    const 미룰 = 답할.some(견적상품) && 답할.some(세가지행인가) ? (세가지행인가(먼저) ? 견적상품 : 세가지행인가) : () => false;
+    let rows = 답할.filter((r) => !미룰(r)); let later = 답할.filter((r) => 미룰(r));
+    if (later.length && 거절된?.(refId, rows) && !거절된(refId, later)) { rows = later; later = []; }
+    묶음들.push({ refId, rows, later, history, watch, oldestAt: 시각값(rows[0]), test: Boolean(시험행) });
   }
   // 접수 시각을 읽지 못한 묶음(oldestAt 0)은 오래 기다린 묶음보다 뒤에 둔다(13회차 GPT)
   return 묶음들.sort((a, b) => (a.oldestAt || Infinity) - (b.oldestAt || Infinity) || a.refId.localeCompare(b.refId));
@@ -310,6 +315,10 @@ const 뒤가대문자이름 = (글, 자리) => {
   const t = m.exec(글);
   return Boolean(t) && !이름아닌영어.has(t[1].toLowerCase());
 };
+// 「저는 원어민입니다」처럼 하는 일이나 처지를 밝히는 말에도 흔한 성으로 시작하는 세 글자가 많다. 이름에는 쓰지 않는 끝말과, 이름의 꼴이지만 하는 일인 낱말을 뺀다
+const 하는일끝 = /[사가점집방업장버너공부맘꾼]$/u;
+const 하는일 = new Set(`원어민 원주민 제주민 지역민 이민자 이주민 고려인 현지인 서예인 도예인 공예인 연예인 연극인 방송인 음악인 문학인 문화인 전문인 기능인 기술인 경영인 어업인 임업인
+  목공인 봉제인 전공자 기술자 연구자 지도자 제작자 소유자 편집자 기획자 전수자 이수자 전승자 제조자 설계자 지휘자 연주자 진행자 인솔자 여행자 은퇴자 구직자 경력자 경영자 공무원 안내원 조리원 정비원 도슨트 왕초보`.split(/\s+/u));
 /**
  * 가게 한 장에서 사장님이 자기를 소개한 이름. 가게 이름을 사람 이름으로 읽으면 그 이름이 든 바른 답장이 모두 걸리니, 가게 이름에 든 말은 넣지 않는다.
  * 한 장에는 하는 일과 손님께 건네는 말이 늘 섞여 있어(「저는 바리스타입니다」, 말투의 「안녕하세요, 모퉁이입니다」) 이름을 밝히는 말이 분명한
@@ -327,7 +336,7 @@ function 한장이름들(message) {
         if (가게.includes(m[1].replace(/ /g, ''))) continue;
         for (const n of 조사앞이름들(m[1], m[2])) {
           const 붙임 = n.replace(/ /g, '');
-          if (!맞나(n) || (k === 2 && !(/^저는/u.test(m[0]) && 붙임.length === 3 && 성씨들.has(붙임[0]) && !/[사가점집방업장버너]$/u.test(붙임)))) continue;
+          if (!맞나(n) || (k === 2 && !(/^저는/u.test(m[0]) && 붙임.length === 3 && 성씨들.has(붙임[0]) && !하는일끝.test(붙임) && !하는일.has(붙임)))) continue;
           이름.push(n);
         }
       }

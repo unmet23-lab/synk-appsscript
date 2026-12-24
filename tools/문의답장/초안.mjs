@@ -252,8 +252,8 @@ async function 쓰기(맥락, { 부르기 = 기본부르기, 최대시도 = 2, �
     if (!카드자리남나(d, review, 이름들)) { 문제 = [자리모자람글]; continue; }
     // 뜻 칸에 카드 칸 이름 같은 줄이 있으면 카드 준비가 거절하니 여기서 다시 쓴다(14회차 GPT)
     if (뜻에칸이름줄(d, review, 이름들)) { 문제 = [뜻칸이름줄글]; continue; }
-    // 다시 쓴 초안이 앞 초안보다 나쁘면 앞 초안을 둔다. 첫 몽골어 견적 초안이 「어색」인 채 승인함에 오른 뒤 넣었다(12-25). 더검사가 짚은 것도 함께 센다
-    const 흠 = Math.max(0, 판정값들.indexOf(review?.verdict)) + (더?.다시?.length || 0);
+    // 다시 쓴 초안이 앞 초안보다 나쁘면 앞 초안을 둔다. 첫 몽골어 견적 초안이 「어색」인 채 승인함에 오른 뒤 넣었다(12-25). 더검사가 짚은 것도 걸린 수대로 함께 센다
+    const 흠 = Math.max(0, 판정값들.indexOf(review?.verdict)) + (더?.흠 ?? 더?.다시?.length ?? 0);
     if (흠 <= 통과흠) { 통과 = { draft: d, review }; 통과흠 = 흠; }
     const 고칠까닭 = [...(더?.다시 || []), ...(말까닭[review?.verdict] ? [말까닭[review.verdict], ...review.problems] : [])];
     if (고칠까닭.length && 시도 < 최대시도) { 문제 = 고칠까닭; continue; }

@@ -180,6 +180,8 @@ const 맞출카드인가 = (c) => Boolean(c) && !c.test && (['sending', 'uncerta
   || (c.state === 'sent' && ((Array.isArray(c.unmoved) && c.unmoved.length > 0) || (Array.isArray(c.held) && c.held.length > 0))));
 // 보낸 때는 숫자 ms와 ISO 글 둘 다 읽는다(원장 정리와 같은 잣대. 숫자로 적힌 카드를 0으로 읽어 더 옛 답장을 맥락에 싣지 않게, 12회차 GPT). 못 읽으면 0이다
 const 보낸때ms = (c) => { const v = c?.sentAt; const ms = typeof v === 'number' ? v : Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(ms) ? ms : 0; };
+/** 원장에 적힌 「보내지 않기」까지 보고 묶는다. 초안 회차, 결정 회차, 목록, 사람이 고친 초안 올리기가 모두 이것으로 묶어야 같은 문의를 본다 */
+export const 원장묶기 = (목록, 원장, 옵션 = {}) => 묶기(목록, { ...옵션, 거절된: (refId, rows) => (원장?.groups?.[refId]?.rejected || []).includes(거절서명(rows)) });
 export function 보낸행덧씌우기(목록, 원장) {
   const 보냄 = new Map();
   for (const [fp, c] of Object.entries(원장?.cards || {})) {
@@ -616,7 +618,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
   // 회차 안에서 흐른 시간(벽시계). 쉬는 시각을 회차 시작(now)에 흐른 시간을 더해 잰다
   const 시작시계 = Number(시계()) || 0;
   let 쓴수 = 0;
-  for (const g of 묶기(보낸행덧씌우기(목록, 원장), { 시험행 })) {
+  for (const g of 원장묶기(보낸행덧씌우기(목록, 원장), 원장, { 시험행 })) {
     const sig = 묶음서명(g);
     const gi = 원장.groups[g.refId] || {};
     const 표 = { ref: 짧게(g.refId), rows: g.rows.length, waitingHours: 기다린시간(g, now), ...(g.test ? { test: true } : {}) };
@@ -640,7 +642,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     const 올리기전 = async () => {
       let 새목록;
       try { 새목록 = await 문의목록(ws); } catch { return { why: 'list' }; }
-      const 새 = 묶기(보낸행덧씌우기(새목록, 원장), { 시험행 }).find((x) => x.refId === g.refId);
+      const 새 = 원장묶기(보낸행덧씌우기(새목록, 원장), 원장, { 시험행 }).find((x) => x.refId === g.refId);
       if (!새 || 묶음서명(새) !== sig || 새.rows.some((r) => 행지문(r) !== 행지문(g.rows.find((x) => x.id === r.id)))) return { why: 'changed' };
       // 쓰는 사이 그 분의 문의가 100건을 넘었으면 올리지 않는다(승인해도 보내기가 100건 상한에 멈춘다, 12회차 카본 E)
       if (감시id(새).length > 100) return { why: 'too-many' };
@@ -837,7 +839,7 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
       continue;
     }
     // 지금도 답장 대상인지 초안 회차와 같은 눈으로 다시 본다(아래 검사들이 쓴다)
-    const 지금묶음 = 묶기(보낸행덧씌우기(목록, 원장)).find((g) => g.refId === c.refId);
+    const 지금묶음 = 원장묶기(보낸행덧씌우기(목록, 원장), 원장).find((g) => g.refId === c.refId);
     // 같은 분께 보내던 다른 카드가 있거나, 나갔는지 모르는 다른 카드가 이 카드의 행이나 그 분의 지금 답할 행과 겹치면 보내지 않는다
     // (목록을 읽은 뒤 지금 행으로 본다, 12-13 가)
     if (막힌카드(원장, { refId: c.refId, rows: [...남은, ...(지금묶음?.rows || [])] }, it.fingerprint)) { await 멈춤('HELD', '같은 분께 보내던 다른 답장이 나갔는지 아직 확인하지 못해 이 카드는 보내지 않았어요.'); continue; }
