@@ -1587,6 +1587,7 @@ test('GB8 — --견줌되돌려에서 본보기 낱장 · 쌍이 빠진 불완�
   };
   assert.equal(await 맹검.main(['--견줌되돌려', 문제, '--눈', 'gpt', '--이름', 'gb8a'], { ...판.손, GPT묻기: 완전 }), 0);
   assert.equal(부름, 2, '불완전한 앞 답을 쓰지 않고 다시 물었다');
+  assert.equal(fs.readdirSync(판.d, { recursive: true }).filter((f) => /\.md\.옛-.+\.md$/.test(f)).length, 1, '앞 답은 지우지 않고 옆으로 옮겨 둔다');
   const r2 = JSON.parse(fs.readFileSync(path.join(문제, '되돌려결과.json'), 'utf8'));
   // 나쁨 대상 + 만족 + 지적: 아는 쌍 = 대상-만족, 지적-만족 = 2
   assert.deepEqual([r2.지적본가림, r2.만족통과, r2.쌍정확도, r2.답없음], ['1/1', '0/0', '2/2', 0]);
