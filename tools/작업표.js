@@ -111,10 +111,13 @@ function 겹침(새, 줄들, 지금 = Date.now()) {
 
 // ── 원격 ────────────────────────────────────────────────────────────────────
 
-/** 표를 받는다 → { 앞: 커밋|null, 표 }. 여러 세션이 동시에 받아도 안 부딪히게 저마다 다른 임시 이름으로 받고 지운다. */
+/**
+ * 표를 받는다 → { 앞: 커밋|null, 표 }. 여러 세션이 동시에 받아도 안 부딪히게 저마다 다른 임시 이름으로 받고 지운다. --refmap=이 없으면 git이
+ * 함께 쓰는 origin/work-board까지 덤으로 고치려다 그 참조에서 부딪힌다(12-25).
+ */
 function 받기(root) {
   const 임시 = `refs/synk/work-board-${process.pid}`;
-  const r = git(root, ['fetch', '-q', '--no-tags', '--no-write-fetch-head', 'origin', `+refs/heads/${가지}:${임시}`], { 허용: null });
+  const r = git(root, ['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', `+refs/heads/${가지}:${임시}`], { 허용: null });
   if (r.끝 !== 0) {
     if (/couldn't find remote ref/i.test(r.오류)) return { 앞: null, 표: { 줄들: [], 끝남: [] } };
     throw new 멈춤(`작업표를 못 받았다: ${r.오류.trim().split('\n').at(-1)}`);
