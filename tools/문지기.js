@@ -253,11 +253,11 @@ async function 안전검사({ root, 바탕, 머리 }) {
 let 파서 = null;
 /** 깨진 자리 둘레의 글. 한 줄로 묶인 파일은 줄머리만 보면 어디가 깨졌는지도, 전부터 있던 오류인지도 알 수 없다 */
 const 줄보기 = (줄, 칸 = 0) => { const 조각 = String(줄 ?? '').slice(Math.max(0, 칸 - 40), 칸 + 40).trim(); return 조각 ? ` 「${조각}」` : ''; };
-/** js 글의 문법 오류 → 글 또는 null. 꼴을 모르면 스크립트와 모듈 어느 쪽으로든 읽히면 괜찮다. */
+/** js 글의 문법 오류 → 글 또는 null. 꼴을 모르면 스크립트와 모듈 어느 쪽으로든 읽히면 괜찮다. Claude의 워크플로 대본은 모듈이면서 함수 밖에서 return한다. */
 function js문법(글, 꼴, { 밖return = 꼴 !== 'module' } = {}) {
   파서 ??= require('acorn');
   const 해보기 = (sourceType) => {
-    try { 파서.parse(글, { ecmaVersion: 'latest', allowHashBang: true, sourceType, allowReturnOutsideFunction: 밖return && sourceType === 'script' }); return null; } catch (e) { return { 곳: e.pos ?? 0, 글: `${e.message}${줄보기(글.split('\n')[e.loc?.line - 1], e.loc?.column)}` }; }
+    try { 파서.parse(글, { ecmaVersion: 'latest', allowHashBang: true, sourceType, allowReturnOutsideFunction: 밖return && (sourceType === 'script' || /^\s*export const meta\s*=/m.test(글)) }); return null; } catch (e) { return { 곳: e.pos ?? 0, 글: `${e.message}${줄보기(글.split('\n')[e.loc?.line - 1], e.loc?.column)}` }; }
   };
   const 첫 = 해보기(꼴 || 'script'), 둘 = 첫 && !꼴 ? 해보기('module') : 첫;
   return 둘 && (둘.곳 > 첫.곳 ? 둘 : 첫).글; // 더 멀리 읽은 쪽이 그 파일의 꼴이다. 모듈을 스크립트로 읽은 말은 늘 「첫 import」라, 진짜 오류가 바뀌어도 같아 보인다
@@ -289,7 +289,7 @@ function html문법(글) {
 
 /** 파일 하나의 문법 → [오류 글]. 괜찮거나 보지 않는 종류면 비어 있다. py와 yaml은 파이썬문법이 한꺼번에 본다. */
 function 문법(경로, 버퍼) {
-  if (버퍼.length > 8 << 20 || 버퍼.includes(0)) return [];
+  if (버퍼.length > 8 << 20 || 버퍼.includes(0) || /\.d\.[cm]?ts$/i.test(경로)) return []; // 타입만 적은 선언 파일은 esbuild가 읽지 못한다
   const 글 = 버퍼.toString('utf8').replace(/^\uFEFF/, '');
   const 하나 = (오류) => (오류 ? [오류] : []);
   switch (path.posix.extname(경로).toLowerCase()) {

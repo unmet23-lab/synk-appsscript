@@ -232,8 +232,8 @@ test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하�
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'error', () => {});
   /** 구글 대신 답하는 서비스 하나. 지금 판은 s-4고, 배포하면 s-5가 생긴다. 사이에는 짓는 동안, 뒤에는 새 판이 뜨는 동안 남이 바꾼 것 */
-  const run = async (traffic, { flag = [], ready = 's-5', during = {}, after = {} } = {}) => {
-    let now = { uri: 'https://s', etag: 'e1', template: { containers: [{ image: 'old' }] }, traffic, latestCreatedRevision: 's-4', latestReadyRevision: 's-4' };
+  const run = async (traffic, { flag = [], ready = 's-5', during = {}, after = {}, containers = [{ image: 'old' }] } = {}) => {
+    let now = { uri: 'https://s', etag: 'e1', template: { containers }, traffic, latestCreatedRevision: 's-4', latestReadyRevision: 's-4' };
     const seen = () => ({ ...now, trafficStatuses: now.traffic.map((x) => ({ ...x, revision: x.revision || now.latestReadyRevision })) });
     let opened = false;
     const sent = [], serving = () => seen().trafficStatuses.filter((x) => x.percent).map((x) => x.revision).join();
@@ -254,6 +254,7 @@ test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하�
   };
   const plain = await run([LATEST()]);
   assert.deepEqual([plain.code, plain.serving, plain.masks, plain.prev], [0, 's-5', ['ingress,template'], 's-4']);
+  assert.equal((await run([LATEST()], { containers: [{ image: 'sidecar' }, { image: 'old', ports: [{ containerPort: 8080 }] }] })).code, 0, '사이드카가 앞에 있어도 내 이미지를 알아본다');
   const stop = await run([PIN('s-2')]);
   assert.match(stop.code, /손님이 s-2에 묶여 있어 새 판을 내지 않았다.*--되돌림풀기 s-2을/);
   assert.deepEqual([stop.built, stop.masks], [0, []], '이미지를 짓기 전에 멈춘다');

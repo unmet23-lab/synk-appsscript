@@ -168,6 +168,10 @@ test('문법: 한 줄로 묶인 파일도 깨진 자리의 글로 알린다', ()
 test('문법: html 안 스크립트는 브라우저가 읽는 대로 본다. 함수 밖 return은 node 스크립트에서만 괜찮다', () => {
   assert.match(문지기.html문법('<script>if (window.x) return;</script>')[0], /1번째 줄에서 시작하는 스크립트/);
   assert.deepEqual(문지기.문법('a.cjs', Buffer.from('if (process.env.X) return;\n')), []);
+  // 멀쩡한데 막히던 두 가지: 워크플로 대본과 타입 선언 파일
+  assert.deepEqual(문지기.문법('.claude/workflows/a.js', Buffer.from("export const meta = { name: 'a' };\nconst r = await agent('일');\nreturn r;\n")), []);
+  assert.deepEqual(문지기.문법('src/a.d.ts', Buffer.from('export const A: string;\n')), []);
+  assert.equal(문지기.문법('a.js', Buffer.from("import x from './x.js';\nreturn x;\n")).length, 1);
 });
 
 test('깨진 시험 가르기: 이번 변경이 새로 깨뜨린 것만 막는다', () => {
