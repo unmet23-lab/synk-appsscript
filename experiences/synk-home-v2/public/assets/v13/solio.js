@@ -29,9 +29,11 @@
   document.addEventListener('visibilitychange', run);
   mark(); run();
 
-  /* 앱: 앱 안의 탭과 줄, 아래의 세 낱말이 같은 화면을 연다 */
-  const scr = $('.scr'), pics = $$('picture', scr), tabs = $$('.app .pick .w8'), line = $('.app .pick .fact span'), rows = $$('.r', scr), steps = $$('[data-step]', scr), back = $('.back', scr);
-  let now = 'today', auto = [], used = false;
+  /* 앱: 앱 안의 탭과 노란 단추, 아래의 세 낱말이 같은 화면을 연다. 「오늘」은 앱처럼 아침 인사에서 시작해 카드를 한 장씩 끝내고 저녁까지 간다 */
+  const scr = $('.scr'), pics = $$('picture', scr), tabs = $$('.app .pick .w8'), line = $('.app .pick .fact span'), next = $('.n', scr), heard = $('[role=status]', scr);
+  // 읽어 주는 이름에는 그림 속 단추의 글 뒤에 여기서 하는 일을 붙인다. 듣는 사람이 정말 복사하는 단추로 알지 않게 한다
+  const story = [['today', '하나씩 보기'], ['today-1', '초안 복사, 다음 장면 보기'], ['today-2', '남은 22,000원 받고 건넸어요, 다음 장면 보기'], ['today-3', '다음 장면 보기'], ['today-4', '다시 점검하기, 첫 장면 보기']];
+  let now = 'today', auto = [], used = false, turned = -600;
   const open = (p) => {
     if (p === now) return;
     const a = pics.find((x) => x.dataset.p === now), b = pics.find((x) => x.dataset.p === p);
@@ -42,28 +44,29 @@
     // 앱처럼 바로 바뀐다. 앞 화면은 새 그림이 다 풀릴 때까지만 밑에 깔아 둔다
     $('img', b).decode().catch(() => {}).then(() => a.classList.remove('was'));
     now = p;
-    const [t, i = 0] = p.split('-');
+    const t = p.split('-')[0], i = story.findIndex(([x]) => x === p);
     scr.dataset.v = t; scr.dataset.p = p;
     tabs.forEach((x) => { const on = x.dataset.go === t; x.setAttribute('aria-pressed', on); if (on) line.textContent = x.dataset.f; });
-    rows.forEach((x) => { x.hidden = t !== 'today'; x.setAttribute('aria-pressed', x.dataset.go === p || x.dataset.m === p); });
-    steps.forEach((x) => { const n = +i + +x.dataset.step; x.disabled = n < 1 || n > 3; if (!x.disabled) x.dataset.go = 'today-' + n; });
+    next.hidden = i < 0;
+    if (i >= 0) { next.setAttribute('aria-label', story[i][1]); next.dataset.go = story[(i + 1) % story.length][0]; }
   };
-  $$('.app [data-go]').forEach((x) => x.addEventListener('click', () => {
-    const was = now;
-    used = true; auto.forEach(clearTimeout);
-    open(phone.matches && x.dataset.m || x.dataset.go);
-    // 휴대폰에서는 누른 단추가 사라지므로, 초점을 이어질 자리로 옮긴다
-    if (!phone.matches || !scr.contains(x) || x.classList.contains('t')) return;
-    if (x === back) rows[was.split('-')[1] - 1].focus({ preventScroll: true });
-    else if (x.classList.contains('r') || x.disabled) back.focus({ preventScroll: true });
+  const tell = () => { heard.textContent = $('.on img', scr).alt; };      // 그림이 바뀐 것을 읽어 주는 도구에도 알린다
+  const stop = () => { used = true; auto.forEach(clearTimeout); };
+  $$('.app [data-go]').forEach((x) => x.addEventListener('click', (e) => {
+    stop();
+    if (x !== next || e.timeStamp - turned > 600) open(x.dataset.go);      // 저절로 넘어간 바로 뒤의 누름은 앞 화면의 단추를 누른 것이고, 그 다음 화면은 이미 열려 있다
+    tell();
   }));
-  // 처음 보일 때 한 번, 목록의 줄을 차례로 열어 눌러 볼 수 있는 화면임을 보인다
+  // 누르러 온 마우스나 키보드 초점 밑에서 화면이 바뀌지 않게 한다
+  next.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') stop(); });
+  $('.app').addEventListener('focusin', stop);
+  // 처음 보일 때 한 번, 하루를 아침부터 저녁까지 넘겨 눌러 볼 수 있는 화면임을 보인다
   new IntersectionObserver(([e], io) => {
     if (!e.isIntersecting) return;
     io.disconnect();
     $$('img', scr).forEach((i) => { i.loading = 'eager'; });
     if (still.matches || phone.matches || used) return;
-    [['today-2', 1500], ['today-3', 3000], ['today', 4500]].forEach(([p, t]) => auto.push(setTimeout(() => { if (!used) open(p); }, t)));
+    [['today-1', 2400], ['today-2', 5800], ['today-3', 8200], ['today-4', 10800], ['today', 14200]].forEach(([p, t]) => auto.push(setTimeout(() => { open(p); turned = performance.now(); }, t)));
   }, { threshold: 0.6 }).observe(scr);
 
   /* 주문 무대: 케이크 42,000원, 토퍼 1,000원. 수량은 단추로도, 숫자를 바로 적어서도 바꾼다 */
