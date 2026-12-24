@@ -13,7 +13,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync, spawn } = require('node:child_process');
 
 const {
-  도구경로, 도구, 깃, 남겼다, 새판, rename막기, 한줄씩,
+  도구경로, 도구, 깃, 남겼다, 새판, rename막기, 한줄씩, 결정표,
 } = require('./lib/바로올리기판.js');
 
 // ── 공용 작업본: 겹친 경로만 남기고 옮기기(2026-11-03) ───────────────────────
@@ -558,4 +558,334 @@ test('따라가기 잠금: 끊긴 잠금을 동시에 회수해도 한 프로세
   })));
   assert.equal(결과.filter((x) => x === '잡음').length, 1, JSON.stringify(결과));
   assert.equal(잠금값(판), '', '주인이 끝나며 풀었다');
+});
+
+// ── 그사이 옮겨진 공용 작업본(2026-12-24) ─────────────────────────────────────
+// 올리기는 시험을 돌고 잠금을 기다리는 사이, 따라가기 명령은 잠금을 기다리는 사이 다른 세션이 이 작업본을 옮긴다. 그 전에 읽은 HEAD로 계산하면
+// 몇 분 뒤 「그사이 HEAD가 움직였다」로 버린다 — 12-15 ~ 12-24에 2,504번 가운데 358번이 그랬다.
+
+/** 다른 세션이 공용 작업본을 목표까지 옮긴다 — 워크트리에서 올린 세션(공용따라가기)처럼 받아 둔 origin 최신까지 간다. */
+const 다른세션이옮김 = (워, 목표) => {
+  const { 공용따라가기, 맥락 } = 도구._시험;
+  const c = 맥락({ 저장소: 워.폴더 });
+  c.저장 = new Map();
+  const r = 공용따라가기(c, 목표);
+  assert.equal(r.결과, '따라감', JSON.stringify(r));
+  return r;
+};
+/** 공용 작업본에서 올린 다른 세션처럼 제가 올린 커밋까지만 옮긴다. */
+const 올린데까지옮김 = (판, 목표) => {
+  const { 따라가기계획, 따라가기실행, 맥락 } = 도구._시험;
+  const c = 맥락({ 저장소: 판.공용.폴더 });
+  c.저장 = new Map();
+  const r = 따라가기실행(c, 따라가기계획(c, 판.공용.머리(), 목표));
+  assert.equal(r.결과, '따라감', JSON.stringify(r));
+  return r;
+};
+/** 산 프로세스가 쥔 잠금을 걸고, 첫 기다림에서 할일을 한 뒤 푼다 → 도구에 넘길 잠깐 */
+const 기다리는사이 = (판, 할일) => {
+  let 함 = false;
+  return () => {
+    if (함) return;
+    함 = true;
+    판.공용.g('update-ref', '-d', 'refs/synk/따라가기잠금');
+    할일();
+  };
+};
+const 산잠금 = (판) => 잠금걸기(판, `${process.pid} ${Date.now()} 산 주인\n`);
+
+test('옮겨진 공용: 올리는 사이 다른 세션이 이 작업본을 옮겼으면 옮겨진 자리에서 이어 따라간다', async (t) => {
+  const 판 = 새판(t, { 파일: { 'a.txt': '1\n', 'b.txt': 'b\n' } });
+  const 워 = 판.워크트리('wt');
+  const 앞 = 판.공용.머리();
+  const O = 판.남push({ 'b.txt': 'b 원격\n' });
+  판.공용.쓰기('a.txt', '2\n');
+  const r = await 도구.올리기({ 저장소: 판.공용.폴더, 경로들: ['a.txt'], 메시지: 'a 2', 실행: true, 시험고리: { push직전: () => 다른세션이옮김(워, O) } });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(r.바탕, 앞);
+  assert.equal(r.따라가기.결과, '따라감', JSON.stringify(r.따라가기));
+  assert.equal(r.따라가기.B, O, '옮겨진 자리가 시작점이다');
+  assert.equal(판.공용.머리(), r.머리);
+  assert.deepEqual(판.공용.상태(), []);
+  assert.equal(판.공용.읽기('a.txt'), '2\n');
+  assert.equal(판.공용.읽기('b.txt'), 'b 원격\n');
+  const 기록 = 따라감기록(판).map((x) => [x.B, x.T, x.결과]);
+  assert.deepEqual(기록, [[앞, O, '따라감'], [O, r.머리, '따라감']], '헛돈 줄이 없고, 기록에도 옮겨진 자리가 시작점으로 남는다');
+});
+
+test('옮겨진 공용: 잠금을 기다리는 사이 내가 올린 커밋보다 앞까지 옮겨졌으면 뒤로 가지 않는다', async (t) => {
+  const 판 = 새판(t, { 파일: { 'a.txt': '1\n', 'b.txt': 'b\n' } });
+  const 워 = 판.워크트리('wt');
+  let 뒤 = null;
+  판.공용.쓰기('a.txt', '2\n');
+  const 호출기록 = path.join(판.공용.gitdir(), '시험-git호출.txt'), 옛기록 = process.env.GIT_TRACE;
+  process.env.GIT_TRACE = 호출기록;
+  let r;
+  try {
+    r = await 도구.올리기({
+      저장소: 판.공용.폴더, 경로들: ['a.txt'], 메시지: 'a 2', 실행: true,
+      시험고리: { push직전: () => 산잠금(판) },
+      잠깐: 기다리는사이(판, () => {
+        뒤 = 판.남push({ 'b.txt': 'b 원격\n' });
+        판.공용.g('fetch', '-q', 'origin');
+        다른세션이옮김(워, 뒤);
+        fs.writeFileSync(호출기록, '');
+      }),
+    });
+  } finally { if (옛기록 === undefined) delete process.env.GIT_TRACE; else process.env.GIT_TRACE = 옛기록; }
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  const 호출 = fs.readFileSync(호출기록, 'utf8');
+  assert.match(호출, /ls-tree|merge-base/, '잠금을 얻은 뒤의 git 호출이 적혔다');
+  assert.doesNotMatch(호출, /merge-file/, '이미 받은 파일을 잠금을 쥔 채 다시 합치지 않는다');
+  assert.ok(뒤, '잠금을 기다렸다');
+  assert.equal(r.따라가기.결과, '이미 최신', JSON.stringify(r.따라가기));
+  assert.equal(판.공용.머리(), 뒤, '더 앞의 자리에 그대로 있다');
+  assert.deepEqual(판.공용.상태(), []);
+  assert.equal(판.공용.읽기('a.txt'), '2\n');
+  assert.equal(판.공용.읽기('b.txt'), 'b 원격\n');
+});
+
+test('옮겨진 공용: 그사이 다른 세션이 내가 올린 파일을 「방금 저장됨」으로 남겼으면 올린 판을 바탕으로 풀어 준다', async (t) => {
+  const 줄들 = (첫, 끝) => 한줄씩(첫, '2', '3', '4', '5', '6', 끝);
+  const 판 = 새판(t, { 파일: { 'm.txt': 줄들('1', '7') } });
+  const 워 = 판.워크트리('wt');
+  const O = 판.남push({ 'm.txt': 줄들('1 원격', '7') });
+  판.공용.쓰기('m.txt', 줄들('1', '7 나'));
+  const r = await 도구.올리기({
+    저장소: 판.공용.폴더, 경로들: ['m.txt'], 메시지: 'm', 실행: true,
+    시험고리: {
+      push직전: () => {
+        process.env.SYNK_따라가기_저장중초 = '3600';
+        try { assert.deepEqual(다른세션이옮김(워, O).남김.map((x) => x.경로), ['m.txt']); } finally { process.env.SYNK_따라가기_저장중초 = '0'; }
+      },
+    },
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(r.따라가기.결과, '따라감', JSON.stringify(r.따라가기));
+  assert.equal(r.따라가기.남김, undefined, JSON.stringify(r.따라가기));
+  assert.equal(판.공용.머리(), r.머리);
+  assert.equal(판.공용.읽기('m.txt'), 줄들('1 원격', '7 나'));
+  assert.deepEqual(판.공용.상태(), []);
+  assert.deepEqual(남김기록(판), {});
+});
+
+test('옮겨진 공용: 따라가기 명령도 잠금을 기다리는 사이 옮겨진 자리에서 다시 잰다', async (t) => {
+  const 판 = 새판(t, { 파일: { 'a.txt': '1\n', 'b.txt': 'b\n' } });
+  const O1 = 판.남push({ 'a.txt': '2\n' });
+  const O2 = 판.남push({ 'b.txt': 'b 원격\n' });
+  판.공용.쓰기('쓰는중.txt', '세션\n');
+  산잠금(판);
+  const r = await 도구.따라가기({ 저장소: 판.공용.폴더, 실행: true, 잠깐: 기다리는사이(판, () => 올린데까지옮김(판, O1)) });
+  assert.equal(r.결과, '따라감', JSON.stringify(r));
+  assert.equal(r.B, O1, '옮겨진 자리가 시작점이다');
+  assert.equal(판.공용.머리(), O2);
+  assert.deepEqual(판.공용.상태(), ['?? 쓰는중.txt']);
+  // 받아 둔 origin보다 앞까지 옮겨졌으면 할 일이 없다
+  const 워 = 판.워크트리('wt');
+  const O3 = 판.남push({ 'a.txt': '3\n' });
+  let O4 = null;
+  산잠금(판);
+  const r2 = await 도구.따라가기({
+    저장소: 판.공용.폴더, 실행: true,
+    잠깐: 기다리는사이(판, () => { O4 = 판.남push({ 'b.txt': 'b 둘째\n' }); 판.공용.g('fetch', '-q', 'origin'); 다른세션이옮김(워, O4); }),
+  });
+  assert.ok(O3 && O4);
+  assert.equal(r2.결과, '이미 최신', JSON.stringify(r2));
+  assert.equal(판.공용.머리(), O4, '뒤로 가지 않는다');
+  assert.equal(판.공용.읽기('b.txt'), 'b 둘째\n');
+});
+
+test('옮겨진 공용: 기다리는 사이 origin에 없는 커밋이 쌓였으면 옮기지 않고 까닭을 말한다', async (t) => {
+  const 판 = 새판(t, { 파일: { 'a.txt': '1\n', 'b.txt': 'b\n' } });
+  판.남push({ 'b.txt': 'b 원격\n' });
+  let 꼬리 = null;
+  산잠금(판);
+  const r = await 도구.따라가기({ 저장소: 판.공용.폴더, 실행: true, 잠깐: 기다리는사이(판, () => { 꼬리 = 판.미푸시({ 'c.txt': '안 올린 것\n' }); }) });
+  assert.equal(r.결과, '멈춤', JSON.stringify(r));
+  assert.match(r.이유, /origin에 (없는|올라가지 않은) 커밋/);
+  assert.equal(판.공용.머리(), 꼬리);
+  assert.equal(판.공용.읽기('b.txt'), 'b\n');
+});
+
+test('옮겨진 공용: 공용 문서에 줄을 더해 올리는 사이 받은 줄을 origin이 고쳤어도 옛 줄이 남지 않는다', async (t) => {
+  const { 머리, r1, r3, P1, L } = 결정표;
+  const 문서 = 'docs/_ops/결정.md';
+  const 고친P1 = P1.replace('첫째로 붙여', '첫째로 붙였다가 고쳐');
+  const 판 = 새판(t, { 파일: { [문서]: `${머리}${r1}${r3}` } });
+  const O1 = 판.남push({ [문서]: `${머리}${P1}${r1}${r3}` }, 'P1 더함');
+  판.남push({ [문서]: `${머리}${고친P1}${r1}${r3}` }, 'P1 고침');
+  판.공용.쓰기(문서, `${머리}${L}${r1}${r3}`);
+  const r = await 도구.올리기({
+    저장소: 판.공용.폴더, 경로들: [문서], 조각: new Map([[문서, '전부']]), 메시지: 'L 더함', 실행: true,
+    시험고리: { push직전: () => 올린데까지옮김(판, O1) },
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(r.따라가기.결과, '따라감', JSON.stringify(r.따라가기));
+  assert.equal(r.따라가기.남김, undefined, JSON.stringify(r.따라가기));
+  assert.equal(판.공용.읽기(문서), 판.원격파일(문서), '옛 P1이 되살아나거나 두 번 들어가지 않는다');
+  assert.deepEqual(판.공용.상태(), []);
+});
+
+test('옮겨진 공용: 남긴 코드 파일을 올리는 사이 다른 세션이 그 파일을 합쳐 두었으면, 합쳐 둔 판 위에서 이어 합친다', async (t) => {
+  const 줄들 = (첫, 끝) => 한줄씩(첫, 'b', 'c', 'd', 'e', 'f', 끝);
+  const 판 = 새판(t, { 파일: { 'c.js': 줄들('a', 'g') } });
+  판.공용.쓰기('c.js', 줄들('a 세션', 'g'));
+  const O1 = 판.남push({ 'c.js': 줄들('a', 'g 원격') });
+  process.env.SYNK_따라가기_저장중초 = '3600';
+  try { 남겼다(await 도구.따라가기({ 저장소: 판.공용.폴더, 실행: true })); } finally { process.env.SYNK_따라가기_저장중초 = '0'; }
+  assert.deepEqual(Object.keys(남김기록(판)), ['c.js']);
+  판.남push({ 'c.js': 줄들('a', 'g 원격 둘째') });
+  const r = await 도구.올리기({
+    저장소: 판.공용.폴더, 경로들: ['c.js'], 메시지: 'c', 실행: true, 시험건너뜀: '시험 안',
+    // HEAD는 그대로인데 남긴 파일만 합쳐진다
+    시험고리: { push직전: () => { 올린데까지옮김(판, O1); assert.deepEqual(남김기록(판), {}); assert.equal(판.공용.읽기('c.js'), 줄들('a 세션', 'g 원격')); } },
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(r.따라가기.결과, '따라감', JSON.stringify(r.따라가기));
+  assert.equal(r.따라가기.남김, undefined, JSON.stringify(r.따라가기));
+  assert.equal(판.공용.읽기('c.js'), 줄들('a 세션', 'g 원격 둘째'));
+  assert.deepEqual(판.공용.상태(), []);
+});
+
+test('옮겨진 공용: 새 파일을 올린 뒤 다른 세션이 여러 번 옮기고 남겼어도, 남긴 때의 판에서 이어 합친다', async (t) => {
+  const 줄들 = (가운데, 끝) => 한줄씩('a', 'b', ...가운데, 'c', 'd', 끝);
+  const 판 = 새판(t, { 파일: { 'a.txt': '1\n' } });
+  판.공용.쓰기('n.js', 줄들([], 'e'));
+  const r = await 도구.올리기({
+    저장소: 판.공용.폴더, 경로들: ['n.js'], 메시지: 'n', 실행: true, 시험건너뜀: '시험 안',
+    시험고리: { push직전: () => 산잠금(판) },
+    잠깐: 기다리는사이(판, () => {
+      // 내가 올린 커밋까지, 이어 남이 줄을 더한 판까지 옮긴 뒤, 세션이 고치는 사이 남이 그 줄을 다시 고친 판은 남겨 둔다
+      올린데까지옮김(판, 판.공용.g('rev-parse', 'origin/master').trim());
+      const 앞 = 판.남push({ 'n.js': 줄들(['남'], 'e') });
+      판.공용.g('fetch', '-q', 'origin');
+      올린데까지옮김(판, 앞);
+      assert.equal(판.공용.읽기('n.js'), 줄들(['남'], 'e'));
+      판.공용.쓰기('n.js', 줄들(['남'], 'e 세션'));
+      const 뒤 = 판.남push({ 'n.js': 줄들(['남 고침'], 'e') });
+      판.공용.g('fetch', '-q', 'origin');
+      process.env.SYNK_따라가기_저장중초 = '3600';
+      try { assert.deepEqual(올린데까지옮김(판, 뒤).남김.map((x) => x.경로), ['n.js']); } finally { process.env.SYNK_따라가기_저장중초 = '0'; }
+    }),
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(r.따라가기.남김, undefined, JSON.stringify(r.따라가기));
+  assert.equal(판.공용.읽기('n.js'), 줄들(['남 고침'], 'e 세션'));
+  assert.deepEqual(남김기록(판), {});
+});
+
+test('옮겨진 공용: 앞까지 옮겨진 뒤 받아 둔 origin 참조가 뒤로 돌아가 있어도, 그 위에 올리지 않은 커밋이 쌓였어도 HEAD를 그대로 둔다', async (t) => {
+  for (const 꼴 of ['참조가 뒤로', '올리지 않은 커밋']) {
+    const 판 = 새판(t, { 파일: { 'a.txt': '1\n', 'b.txt': 'b\n' } });
+    let 앞자리 = null;
+    판.공용.쓰기('a.txt', '2\n');
+    const r = await 도구.올리기({
+      저장소: 판.공용.폴더, 경로들: ['a.txt'], 메시지: 'a 2', 실행: true,
+      시험고리: { push직전: () => 산잠금(판) },
+      잠깐: 기다리는사이(판, () => {
+        const 내것 = 판.공용.g('rev-parse', 'origin/master').trim();
+        if (꼴 === '참조가 뒤로') {
+          // 다른 세션이 더 올리고 거기까지 옮겼는데, 늦게 끝난 push가 참조를 제 커밋으로 되돌렸다
+          앞자리 = 판.남push({ 'b.txt': 'b 원격\n' });
+          판.공용.g('fetch', '-q', 'origin');
+          올린데까지옮김(판, 앞자리);
+          판.공용.g('update-ref', 'refs/remotes/origin/master', 내것);
+        } else {
+          올린데까지옮김(판, 내것);
+          앞자리 = 판.미푸시({ 'c.txt': '안 올린 것\n' });
+          판.공용.g('branch', '보관');   // 같은 커밋이 다른 가지에 있어도 뒤로 가지 않는다
+        }
+      }),
+    });
+    assert.equal(r.결과, '올림', JSON.stringify(r));
+    assert.ok(앞자리, '잠금을 기다렸다');
+    assert.equal(r.따라가기.결과, '이미 최신', `${꼴}: ${JSON.stringify(r.따라가기)}`);
+    assert.equal(판.공용.머리(), 앞자리, 꼴);
+    assert.equal(판.공용.읽기('a.txt'), '2\n');
+    assert.deepEqual(판.공용.상태(), []);
+  }
+});
+
+test('옮겨진 공용: 내 커밋을 받은 뒤에 남긴 파일은 남긴 때의 판 그대로 본다 — 되돌린 내 변경을 다시 얹어 세션이 쓴 파일을 지우지 않는다', async (t) => {
+  const 판 = 새판(t, { 파일: { 'f.js': '0\n', 'b.txt': 'b\n' } });
+  const 받아옮김 = (파일들) => { const 갈곳 = 판.남push(파일들); 판.공용.g('fetch', '-q', 'origin'); return 올린데까지옮김(판, 갈곳); };
+  let 남긴 = null;
+  판.공용.쓰기('f.js', '1\n');
+  const r = await 도구.올리기({
+    저장소: 판.공용.폴더, 경로들: ['f.js'], 메시지: 'f 1', 실행: true, 시험건너뜀: '시험 안',
+    시험고리: { push직전: () => 산잠금(판) },
+    잠깐: 기다리는사이(판, () => {
+      올린데까지옮김(판, 판.공용.g('rev-parse', 'origin/master').trim());
+      받아옮김({ 'f.js': '0\n' });                 // origin이 내 변경을 되돌렸다
+      판.공용.쓰기('f.js', '1\n');                 // 다른 세션이 제 까닭으로 다시 1을 썼다
+      남긴 = 받아옮김({ 'f.js': null }).남김;        // origin이 그 파일을 지웠다 — 고치는 중이라 남는다
+    }),
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.deepEqual(남긴.map((x) => x.경로), ['f.js']);
+  assert.equal(판.공용.있나('f.js') && 판.공용.읽기('f.js'), '1\n', '세션이 쓴 파일이 그대로 있다');
+  assert.deepEqual(Object.keys(남김기록(판)), ['f.js']);
+});
+
+test('옮겨진 공용: 내 줄을 origin이 뺐다가 도로 넣는 사이 다른 세션이 그 파일을 쓰고 있었으면, 도로 넣은 줄을 지우지 않는다', async (t) => {
+  const 줄들 = (첫, 넷째, 끝) => 한줄씩(...첫, 'b', 'c', 넷째, 'e', 'f', 끝);
+  const 판 = 새판(t, { 파일: { 'c.js': 줄들([], 'd', '끝') } });
+  const 받아옮김 = (글) => { const 갈곳 = 판.남push({ 'c.js': 글 }); 판.공용.g('fetch', '-q', 'origin'); return 올린데까지옮김(판, 갈곳); };
+  판.공용.쓰기('c.js', 줄들(['도우미'], 'd', '끝'));
+  let 남긴 = null;
+  const r = await 도구.올리기({
+    저장소: 판.공용.폴더, 경로들: ['c.js'], 메시지: '도우미', 실행: true, 시험건너뜀: '시험 안',
+    시험고리: { push직전: () => 산잠금(판) },
+    잠깐: 기다리는사이(판, () => {
+      올린데까지옮김(판, 판.공용.g('rev-parse', 'origin/master').trim());
+      받아옮김(줄들([], 'd2', '끝'));                       // 내 줄을 뺐다
+      판.공용.쓰기('c.js', 줄들([], 'd2', '끝 세션'));       // 다른 세션이 그 판 위에서 쓰는 중이다
+      process.env.SYNK_따라가기_저장중초 = '3600';
+      try { 남긴 = 받아옮김(줄들(['도우미'], 'd2', '끝')).남김; } finally { process.env.SYNK_따라가기_저장중초 = '0'; }   // 내 줄을 도로 넣었다
+    }),
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.deepEqual(남긴.map((x) => x.경로), ['c.js']);
+  assert.equal(r.따라가기.결과, '따라감', JSON.stringify(r.따라가기));
+  assert.equal(판.공용.읽기('c.js'), 줄들(['도우미'], 'd2', '끝 세션'));
+  assert.deepEqual(남김기록(판), {});
+});
+
+test('옮겨진 공용: 내가 고친 파일이 그사이 사라지고 다른 세션이 새로 만들었으면, 받은 판으로 보지 않고 남긴다', async (t) => {
+  const 원래 = 한줄씩('a', '2', '3', '4', 'z'), 고친 = 한줄씩('b', '2', '3', '4', 'z');
+  const 판 = 새판(t, { 파일: { 'f.txt': 원래, 'b.txt': 'b\n' } });
+  const 지움 = 판.남push({ 'f.txt': null });
+  판.남push({ 'f.txt': 한줄씩('a', '2', '3', '4') });
+  판.공용.쓰기('f.txt', 고친);
+  const r = await 도구.올리기({
+    저장소: 판.공용.폴더, 경로들: ['f.txt'], 메시지: 'f', 실행: true,
+    시험고리: { push직전: () => { 판.공용.쓰기('f.txt', 원래); 올린데까지옮김(판, 지움); assert.equal(판.공용.있나('f.txt'), false); 판.공용.쓰기('f.txt', 고친); } },
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(판.원격파일('f.txt'), 한줄씩('b', '2', '3', '4'));
+  assert.equal(판.공용.읽기('f.txt'), 고친, '새로 만든 파일의 줄을 잃지 않는다');
+  assert.deepEqual(Object.keys(남김기록(판)), ['f.txt']);
+});
+
+test('옮겨진 공용: 기다리는 사이 올리지 않은 커밋이 쌓였으면, 같은 커밋이 다른 가지에 있어도 공용 작업본에서 빼지 않는다', async (t) => {
+  for (const 명령 of ['올리기', '따라가기']) {
+    const 판 = 새판(t, { 파일: { 'a.txt': '1\n', 'b.txt': 'b\n' } });
+    판.남push({ 'b.txt': 'b 원격\n' });
+    let 꼬리 = null;
+    const 잠깐 = 기다리는사이(판, () => { 꼬리 = 판.미푸시({ 'c.txt': '안 올린 것\n' }); 판.공용.g('branch', '보관'); });
+    let r;
+    if (명령 === '올리기') {
+      판.공용.쓰기('a.txt', '2\n');
+      const o = await 도구.올리기({ 저장소: 판.공용.폴더, 경로들: ['a.txt'], 메시지: 'a 2', 실행: true, 시험고리: { push직전: () => 산잠금(판) }, 잠깐 });
+      assert.equal(o.결과, '올림', JSON.stringify(o));
+      r = o.따라가기;
+    } else {
+      산잠금(판);
+      r = await 도구.따라가기({ 저장소: 판.공용.폴더, 실행: true, 잠깐 });
+    }
+    assert.ok(꼬리, '잠금을 기다렸다');
+    assert.match(String(r.이유), /꼬리/, `${명령}: ${JSON.stringify(r)}`);
+    assert.equal(판.공용.머리(), 꼬리, 명령);
+    assert.equal(판.공용.읽기('c.txt'), '안 올린 것\n');
+  }
 });
