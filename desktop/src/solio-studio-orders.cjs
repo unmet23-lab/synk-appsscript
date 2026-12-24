@@ -58,7 +58,7 @@ function parse(ctx,raw,previous,cycleDate){
   const bare=t=>items.filter(row=>!UNIT.test(same(row.item))).reduce((t,row,i)=>t.replace(new RegExp([...same(row.item)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*'),'gi'),mark(i)),t);
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
   // 이름을 줄이거나 늘려 부른 상품까지 함께 본다. 바꿔 달라는 글에서 찾은 상품은 짐작으로만 쓴다
-  const goods=choose(menu,text,{exact:items,rest:bare(text)}),good=change?null:goods.item,near=good?null:goods.item||goods.maybe;
+  const goods=choose(menu,text,{exact:items}),good=change?null:goods.item,near=good?null:goods.item||goods.maybe;
   const counted=bare(stripUnitQuestions(text)),asked=countOf(counted,text,(good||near)?.item),{counts}=asked;
   // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다
   const lettering=info?.fields.lettering,plus=feeNames(ctx.canon).some(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name)));
