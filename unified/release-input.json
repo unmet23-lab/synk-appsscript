@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
+  "version": "0.6.33",
+  "releaseId": "platform-preview-0.6.33",
+  "buildId": "20261224.12",
   "electronVersion": "44.10.0",
-  "version": "0.6.32",
-  "releaseId": "platform-preview-0.6.32",
-  "buildId": "20261224.11",
-  "sourceHash": "da3287fc348b26c57170866b8b9235fb9d4556e607d86f1e5e6c5d8ad03dc651",
+  "sourceHash": "917902f4819c7d99d8071664d4c34ffeb78093adcd5f3435e7a1d3d662a0df8d",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -592,63 +592,63 @@
     },
     {
       "path": "assets/office3d/bito_alert.webm",
-      "bytes": 332889,
-      "sha256": "895a7b3cab1a334ac96c1dcab8ce505296f99ccad51187651b2a0cd53196c89b"
+      "bytes": 334807,
+      "sha256": "069c7fcb281b4ea361b338da57f915da45f7cdfde2a39e751e9de84d9fecf507"
     },
     {
       "path": "assets/office3d/bito_alert.webp",
-      "bytes": 85590,
-      "sha256": "e618bfca8dfe9c138a417ab30b46411804fed4a678a4184399bdbab40f913324"
+      "bytes": 87716,
+      "sha256": "a006a8cfa8c37e92bc3d2967eb1678059de89c02bfd82cb579775b18e7fdec82"
     },
     {
       "path": "assets/office3d/bito_idle.webm",
-      "bytes": 276283,
-      "sha256": "48cb8593efffe8e88ea2e6b5007235daf68d47c940a9fe63f7d675603b70d147"
+      "bytes": 277955,
+      "sha256": "b35182ef5d3abc7012b656e43f47f5fe821aa867a74bd75c3ac3dd4eceb93969"
     },
     {
       "path": "assets/office3d/bito_idle.webp",
-      "bytes": 83308,
-      "sha256": "bebd8ed42907604a9a4fd19c3459a27901b958017dc059d2fd7aaac448c9251c"
+      "bytes": 87902,
+      "sha256": "c47d9ee0ed0702d865ed287b727d88708b47be3c270801dd0485e855e2ee97bd"
     },
     {
       "path": "assets/office3d/bito_joy.webm",
-      "bytes": 412982,
-      "sha256": "28db8650716113a6e2c8c2055c0ed49f0a84e03bc6f7ebdc3ce3b4905d4f762c"
+      "bytes": 417047,
+      "sha256": "8af22541f2791c4094073ba8bd99ea731d4401fba0d583e11b5bd3119cccdda4"
     },
     {
       "path": "assets/office3d/bito_joy.webp",
-      "bytes": 86712,
-      "sha256": "1c107648ea73f3ec070964734dcbe87b998a2bd546d8585d97961e10b8f5c00f"
+      "bytes": 88708,
+      "sha256": "155105cf96b92ab5656f5601c467df8c88af19ff4ff70a9060b2bf4b7e74a7b5"
     },
     {
       "path": "assets/office3d/bito_mask.webp",
-      "bytes": 31816,
-      "sha256": "dadee6755ad3c8dc7e080e2ebd7361c7ad1bd2b7970b764af9ee40f80b486021"
+      "bytes": 31822,
+      "sha256": "efc3a012bc1acd4efc1a039ffadbcad6d9fe3930b670ac70fa20ff5d165b9d38"
     },
     {
       "path": "assets/office3d/bito_sleep.webm",
-      "bytes": 194807,
-      "sha256": "c7e68f5fe6382624e16a2a3cc8e6f7667058cdc89d76ecb62b80d80488763aea"
+      "bytes": 197838,
+      "sha256": "02657b4c03ff5cecb2555749a2548dec0ef4bbc40ef7a49a653b5938522810ec"
     },
     {
       "path": "assets/office3d/bito_sleep.webp",
-      "bytes": 82902,
-      "sha256": "bf2f00ed37800a4531c16ae1bc97d0cc7dabe404db8b145bdca019998e51eab1"
+      "bytes": 84664,
+      "sha256": "68a4b90c1b3ea9657e54fe26c255adbe2cd901c4eb3575de777363620d1877a3"
     },
     {
       "path": "assets/office3d/bito_work.webm",
-      "bytes": 339523,
-      "sha256": "6786330d5af0b5b491a20a9978b5414e9324e9bca295f47da4075050ce458f9d"
+      "bytes": 341652,
+      "sha256": "9c187b156a95fa631f9fe951d6fa6c3a70e395669e15e10633aca95a3bf42871"
     },
     {
       "path": "assets/office3d/bito_work.webp",
-      "bytes": 83192,
-      "sha256": "bdffba642a7f03105156d1a65f19238bccda5170dc857a073ca376e3130a32e3"
+      "bytes": 86152,
+      "sha256": "f11ed4f78288020850d46304a3842941034ad7816c8c3c85e70db9a848b7e5dd"
     },
     {
       "path": "assets/office3d/card_bito.webp",
-      "bytes": 4946,
-      "sha256": "2422a9d750e3b0412270fc072fad3b7416fbd22c3aeeca587791cf29d8c0c3f9"
+      "bytes": 4924,
+      "sha256": "c58c5cdae5c7e298415802fbfc2a10900b772ef46be90386e9a1de02642c1e75"
     },
     {
       "path": "assets/office3d/card_mongle.webp",
@@ -657,288 +657,388 @@
     },
     {
       "path": "assets/office3d/card_moru.webp",
-      "bytes": 4882,
-      "sha256": "3381224f81a12aa6f0b155577c1df9f9da1895ff11046965e942bbcc3dbc5566"
+      "bytes": 4886,
+      "sha256": "a367b771e3a5d5d0ea50326ad3caaf7e4db0f141d281a28f5326a9bfad694bc8"
     },
     {
       "path": "assets/office3d/card_noya.webp",
-      "bytes": 4986,
-      "sha256": "62301f2311176c36eb4a4067f3f62ac3be6d76fa2c2bf76b43934f9183ab753a"
+      "bytes": 5000,
+      "sha256": "3e1af380c3eeebf98a80ca85cfd94b67657c4e6510d1f86c253b6f433d88bb4a"
     },
     {
       "path": "assets/office3d/card_solio.webp",
-      "bytes": 4978,
-      "sha256": "eed545f77fb6dcaf82878bf8ce28b557fdc19634a6e6821dac763cb5da444944"
+      "bytes": 4948,
+      "sha256": "7ebdfb35e47742e3867e1fa94068fad78c400c4454743f8ef6849caa6c6d940a"
     },
     {
       "path": "assets/office3d/card_yuzu.webp",
-      "bytes": 4948,
-      "sha256": "68f2abf26453d9118bd00b3ed3aab5fe0d38093e2efb494ecc34b5ec6b257a38"
+      "bytes": 4946,
+      "sha256": "390a3f552928bbeb9df3410c9a30ae72ee94c588f4cbc5a822c063e59ebb2e4e"
     },
     {
       "path": "assets/office3d/edge.webp",
-      "bytes": 35106,
-      "sha256": "3a0dc8ecb9fe6d84f8872a53f447dc5c64282c705fce240e763181f2ea1fc406"
+      "bytes": 35124,
+      "sha256": "43450ff2c2fe9cca20b39a43eb8ea3db23599e709ca63b187ae8906253fc428d"
+    },
+    {
+      "path": "assets/office3d/eve_edge.webp",
+      "bytes": 14694,
+      "sha256": "4651aca9c9a399da99f7235dcaaf72a7497254ffe974b49ef8e0d03c46f01959"
+    },
+    {
+      "path": "assets/office3d/eve_plate.webp",
+      "bytes": 205532,
+      "sha256": "8c3129f389fd697f3b5d2b5c560a6667e79162c470f0624400042a77b15fccd5"
+    },
+    {
+      "path": "assets/office3d/eve_wall.webp",
+      "bytes": 5402,
+      "sha256": "7128b1fab7a499d5b75ccab22c85498256a9be9738c9d33ab7a45d1903a2f183"
+    },
+    {
+      "path": "assets/office3d/eve.webm",
+      "bytes": 388620,
+      "sha256": "6f466c7d8d92ec96c4135c85b30dccb08f3b363b61f843bb19c04d61a16ea494"
     },
     {
       "path": "assets/office3d/face_bito_1.webp",
-      "bytes": 5468,
-      "sha256": "18847f504c5aebcdb84f758d4620e884841162d3b101fe025db7fde8017d57f8"
+      "bytes": 5292,
+      "sha256": "25fde49319f8e27f968894ee8da6b69552d8a5c513c9d080bc2dc392996ff819"
     },
     {
       "path": "assets/office3d/face_bito_2.webp",
-      "bytes": 4924,
-      "sha256": "da0cb15e09a44e751b709a914395c29c75d26b377510e5b14af11f91d1d0dc4a"
+      "bytes": 4972,
+      "sha256": "cb3666eabe3f82db368ca6ab1ddd0d3c009830222332ca324577cdc094d6b382"
     },
     {
       "path": "assets/office3d/face_bito_3.webp",
-      "bytes": 5830,
-      "sha256": "57e82e6f1e994c20ff0d99e37f941bd0830acbcddbdd536c79113d4f57a621ea"
+      "bytes": 5836,
+      "sha256": "181b5804d4e2f412beb43c1d86be234e66bee1e28d1c83ef722b3acdc22b3d66"
     },
     {
       "path": "assets/office3d/face_bito_4.webp",
-      "bytes": 4856,
-      "sha256": "9800d27eb3e0d2e7252d213c690a054adccaf84fb7096be51be0066b3d2cc890"
+      "bytes": 4846,
+      "sha256": "c5a3c9ff4f3c4415734959870ac97546e374f9eecf148a2d2f6d825244baf492"
     },
     {
       "path": "assets/office3d/face_bito_5.webp",
-      "bytes": 5028,
-      "sha256": "c6b22e12da2a3b3043e100365300c9485af852cceda94d1e9f51dab9bc252a4d"
+      "bytes": 5062,
+      "sha256": "e49553b9dd6ca0a2a57d404d83388b3508011c2c37ecc70ab9fba525b6846671"
     },
     {
       "path": "assets/office3d/face_mongle_1.webp",
-      "bytes": 7154,
-      "sha256": "b270be608a082705d65473d47d96e75963e4711eb7cc04161b248d32f5b52512"
+      "bytes": 7342,
+      "sha256": "7e978748167863c0323bfa70935eafc0310aa83ad7129b8c987d7e6c486d7ec0"
     },
     {
       "path": "assets/office3d/face_mongle_2.webp",
-      "bytes": 6446,
-      "sha256": "a08706ceffbbb6da795feac1f14775305603e039bfe6e7d8f9fb930ab50d49fb"
+      "bytes": 6272,
+      "sha256": "c03148a922a7651341034417156d1d265ba526ee9928bacceb4c34dda19e4e75"
     },
     {
       "path": "assets/office3d/face_mongle_3.webp",
-      "bytes": 7412,
-      "sha256": "6b961b29b0b0e7f9a214a1c7e4a55012ca3cdb4ff69b46db4a410579ae7cff8a"
+      "bytes": 7364,
+      "sha256": "d75e835a6316d6293ba9bf1e1c3e62b44f12215e2058f84c2e59aca09dd0b6dd"
     },
     {
       "path": "assets/office3d/face_mongle_4.webp",
-      "bytes": 7104,
-      "sha256": "d9e57a317786b86ee36b37b075cc85fb2d84a9e970898bb97e5c38f74f3b15af"
+      "bytes": 7060,
+      "sha256": "91bb322c2f59043f3ecb975d502af62dbdf1e380038dfd8edb8a846ef57f85ea"
     },
     {
       "path": "assets/office3d/face_mongle_5.webp",
-      "bytes": 7414,
-      "sha256": "21b84eebc2e12823186a7281c7230a4796f31eaddab4f3c2d740d91c71fc64ef"
+      "bytes": 7430,
+      "sha256": "152110849a04eb67460eb546a77feaf511ed24d07ae75da3907aad9018840c83"
     },
     {
       "path": "assets/office3d/face_moru_1.webp",
-      "bytes": 5878,
-      "sha256": "84f47df4379311a79227e49677aa019e9255bc8642f0cb9cc9909f6abc49f849"
+      "bytes": 6092,
+      "sha256": "909c035516eb9da416905eeb86df156f680353b1fb953eac0f4752f78f16ea66"
     },
     {
       "path": "assets/office3d/face_moru_2.webp",
-      "bytes": 5754,
-      "sha256": "7706be0cedca1c4099d3901bee2bfbec60d18da69ba47162f67aa5ff6754aeb5"
+      "bytes": 5942,
+      "sha256": "f3b85c941165c77f89db1db89b6b334c6a0658fcaeda7c48b1228f2409bc3d56"
     },
     {
       "path": "assets/office3d/face_moru_3.webp",
-      "bytes": 5574,
-      "sha256": "ef51bd1658ebc09e1fd96b5e0ac82ebb5ff5350c4b2e42200ba2398ccd2ba2f4"
+      "bytes": 5802,
+      "sha256": "aaf9d7c86f6422e752522beac1338578c2eb99cb5285ff7586070f361a52465b"
     },
     {
       "path": "assets/office3d/face_moru_4.webp",
-      "bytes": 5666,
-      "sha256": "6d64e8203ebc3e75938235acaa63dd642e6b04b2706a87b681e7b2fdfe73dd46"
+      "bytes": 5580,
+      "sha256": "af4bdcce62ac20f35371436791124015cc51fb1885803713565d6d00f64e9f79"
     },
     {
       "path": "assets/office3d/face_moru_5.webp",
-      "bytes": 5888,
-      "sha256": "a03c69e7c1736f657724f0e5aa59efc05f17be2f13781630b8484a0bec2cbae4"
+      "bytes": 6190,
+      "sha256": "b0ddf4a3bbaf9d23e0512083acb2fd5fb1b9fd6de83c354cd2246ba5ff5089b2"
     },
     {
       "path": "assets/office3d/face_noya_1.webp",
-      "bytes": 5424,
-      "sha256": "d53c7f7952e7b8e6bd6478b810c700caad06c00e57a0a2a158518b45c94c06b9"
+      "bytes": 5342,
+      "sha256": "36ad187ed2a2f2443b1718a3475dd2af02d213f943b937f777c704a175175798"
     },
     {
       "path": "assets/office3d/face_noya_2.webp",
-      "bytes": 5400,
-      "sha256": "6ac3f3c61685669855e7b80476aef5083570995e2dd96c7aea6550a70391fab7"
+      "bytes": 5436,
+      "sha256": "e848dd542b1ca499cc464dfac6da8492d29768ecbe419a6c4794a913d9f9cdc2"
     },
     {
       "path": "assets/office3d/face_noya_3.webp",
-      "bytes": 5476,
-      "sha256": "320727afd6e2b8d2f420fc2610cb8736bd175d293e20826ad19d006b00ae6e16"
+      "bytes": 5470,
+      "sha256": "50f56d5840bde5ae99534e631e38438c2991700290a64619caf8f430b3e61d16"
     },
     {
       "path": "assets/office3d/face_noya_4.webp",
-      "bytes": 5218,
-      "sha256": "823d782444d801e342eca90ca0980604ac60b61e527e9b488349ed262987610a"
+      "bytes": 5052,
+      "sha256": "3238e85b981c3b940b0303861a37e17b698e5b4a4f5f21ef9cd6e351c7f91607"
     },
     {
       "path": "assets/office3d/face_noya_5.webp",
-      "bytes": 5356,
-      "sha256": "cae97b53857570c428f25d7ef0b6abdee233688a56ca5b854996d3a7e78ec470"
+      "bytes": 5560,
+      "sha256": "ddc9dc181786a4f0c8e92a1f95342d4675c59ba4f02eb56f2348d898bc91ec4f"
     },
     {
       "path": "assets/office3d/face_solio_1.webp",
-      "bytes": 2886,
-      "sha256": "80a073051bf7b377fdf741612052745ed3b7e14696d8d3e57b0a9494d0ba118c"
+      "bytes": 2896,
+      "sha256": "e28e2b51c871b4a7d42794887e2547e9f9fabc6ad89bbfddbe712db57eec626a"
     },
     {
       "path": "assets/office3d/face_solio_2.webp",
-      "bytes": 2918,
-      "sha256": "5275c4777003078f62aac5426ef7eeecf6f99964eb486a501c25d8bd9f22175e"
+      "bytes": 2978,
+      "sha256": "46e92a62a610fbcffde5d14890372136b356f89bc62705605bda0d8772350871"
     },
     {
       "path": "assets/office3d/face_solio_3.webp",
-      "bytes": 2982,
-      "sha256": "14c8cb63f144268ff7c6dc0937bc06d95dc3e95fd763bc9a921c98971ed15c8a"
+      "bytes": 2978,
+      "sha256": "a4b510b5c154e1fb3f6102c540a944add8a538edcc95b57c6e56dc0295ad9563"
     },
     {
       "path": "assets/office3d/face_solio_4.webp",
-      "bytes": 2646,
-      "sha256": "5ac55ccc19461c164738aacda7c30b25102a7d1f273a88806a1640a31ce09c77"
+      "bytes": 2652,
+      "sha256": "4bf2c9b5b6b84ad58efcb9fedc80f9a0955b2d9aa99c482c5f26bf79f825fff2"
     },
     {
       "path": "assets/office3d/face_solio_5.webp",
-      "bytes": 2754,
-      "sha256": "8865d84350c2598e32153a85484da1ea5b0bd5ab955c12a5b0b80deab5a78d46"
+      "bytes": 2742,
+      "sha256": "5be7c2359229529a34537aa820088e0c9f8eab33dba85ebb8cea5671abc1eeb4"
     },
     {
       "path": "assets/office3d/face_yuzu_1.webp",
-      "bytes": 8352,
-      "sha256": "845fb9d3fe8af7aef9375f5b34c8b4681fdb0bc9e38748dc7628d286d5ed0f02"
+      "bytes": 8406,
+      "sha256": "63f8d6dd9d36c996cf53322a53cf304c942d115ab89a158df3a58cbee20495fa"
     },
     {
       "path": "assets/office3d/face_yuzu_2.webp",
-      "bytes": 7830,
-      "sha256": "edfb25db02ab3f8a44901245770706c2ac10d1129e34d21de59d9856a1178c81"
+      "bytes": 7878,
+      "sha256": "05eb6304dfb48fcd9270f5aeccd52a91ddf07a3c31164d87ad76caf4d31d1e88"
     },
     {
       "path": "assets/office3d/face_yuzu_3.webp",
-      "bytes": 7512,
-      "sha256": "e9936200bd301b183d414bdd65840ff062c19d0c2bf7d96266c62679e02a4ec9"
+      "bytes": 7386,
+      "sha256": "e62be41ba05f15e99476d3f5da9828bdc7c71334c4f5310059fbe925342eff85"
     },
     {
       "path": "assets/office3d/face_yuzu_4.webp",
-      "bytes": 8368,
-      "sha256": "296e0809b33aa07e627e156ba1773c4f4ddf7d91c66a89ecd3e3565595a47f85"
+      "bytes": 8366,
+      "sha256": "9efb9b67b9c57831bcc1a87d9076a0bdc35b0b359daa047cef0535557a59e59b"
     },
     {
       "path": "assets/office3d/face_yuzu_5.webp",
-      "bytes": 8272,
-      "sha256": "3d7e3d8f6dd37004e43e06c9d1fc765168e88a7ec48139cf8aad1392e88304b2"
+      "bytes": 8392,
+      "sha256": "9885e0ad96a20cadbf856f94ea7a05bcfd06c6030f91eb1b5a9c42eb97844bdc"
+    },
+    {
+      "path": "assets/office3d/keep_back_eve.webp",
+      "bytes": 49088,
+      "sha256": "761bfcb9caf66b1e81672e51d426b890a56b8a7275c1227d5c8feb6df6d10ae6"
+    },
+    {
+      "path": "assets/office3d/keep_back.webp",
+      "bytes": 41188,
+      "sha256": "cc87fb2a0eb90b99b4633d62c965955506a271d94e165e9931c9d923eb3358fc"
+    },
+    {
+      "path": "assets/office3d/keep_hand_eve.webp",
+      "bytes": 34356,
+      "sha256": "0ff6d43db40bb679014a6dfc0c1e9e89de7e8426f8a49fe526b416d9c827b32b"
+    },
+    {
+      "path": "assets/office3d/keep_hand.webp",
+      "bytes": 33812,
+      "sha256": "f8b3bd25a9714c7276f18aaa9e8956902b5a5f1c87dd9345cc8a67de3a59e301"
+    },
+    {
+      "path": "assets/office3d/keep_paid_eve.webp",
+      "bytes": 45134,
+      "sha256": "e8724c7ffdf0947096fcc072a58d7bd8357d654a7da764275b03b5215ab33631"
+    },
+    {
+      "path": "assets/office3d/keep_paid.webp",
+      "bytes": 45732,
+      "sha256": "c92ff7babe911dd4833148ba71ec33d9698212409231169fcfaefa344b47c797"
+    },
+    {
+      "path": "assets/office3d/keep_post_eve.webp",
+      "bytes": 56572,
+      "sha256": "e1aca1ffd28faafb95bd247e6ee5d407d33e504c1cd13bc953fe68501e6b2404"
+    },
+    {
+      "path": "assets/office3d/keep_post.webp",
+      "bytes": 44786,
+      "sha256": "08c406ec6ed10a8870a0bd0211ae65b865bb46122b4ff4287a2768370cdc9a62"
+    },
+    {
+      "path": "assets/office3d/keep_quote_eve.webp",
+      "bytes": 39694,
+      "sha256": "386b82759f10d2d4bf2b905f8add3bc3e825c934e3002bdb40f624ae7ac919f7"
+    },
+    {
+      "path": "assets/office3d/keep_quote.webp",
+      "bytes": 42162,
+      "sha256": "23875e691f83ffcc2a50e886ddae0bf2509b5b193cfaf6f95359073ad6a35ed4"
+    },
+    {
+      "path": "assets/office3d/keep_reply_eve.webp",
+      "bytes": 29232,
+      "sha256": "611a984e28ef818b1946a1cad820cb018c1627a78ddc1bb319d2205c727c00a2"
+    },
+    {
+      "path": "assets/office3d/keep_reply.webp",
+      "bytes": 26750,
+      "sha256": "08a88218d4908bc4906586024ecd2c91b87d1732a18c3014a374c34de6db0a1a"
+    },
+    {
+      "path": "assets/office3d/keep_safe_eve.webp",
+      "bytes": 52608,
+      "sha256": "c5b0e86973fad14580f30a7a88ed37d273476bc76644e377d337e533fe738b33"
+    },
+    {
+      "path": "assets/office3d/keep_safe.webp",
+      "bytes": 44638,
+      "sha256": "4c6abe5bfc9c4077f57c3d9eb395e4b639d1d3826a3225844ab71371b19a191e"
+    },
+    {
+      "path": "assets/office3d/keep_ten_eve.webp",
+      "bytes": 49658,
+      "sha256": "410029f73f04c79b237d3900cd06b1d9d7e7ca9d945866869f71b2497e60bc1e"
+    },
+    {
+      "path": "assets/office3d/keep_ten.webp",
+      "bytes": 40058,
+      "sha256": "0687e0b719a765111aba5862565d8140620e8066ab48510929e3e7ce9537199c"
     },
     {
       "path": "assets/office3d/mongle_alert.webm",
-      "bytes": 307438,
-      "sha256": "098abf2eaf13557ef10bab8bd75c4500fa9a2d1e953761db1a3ff9f1b7108889"
+      "bytes": 307365,
+      "sha256": "8f785ecc365f13d684e138022ac41661551c88cec16a1a23da60d6a4520af167"
     },
     {
       "path": "assets/office3d/mongle_alert.webp",
-      "bytes": 42968,
-      "sha256": "1ef13dcf7b41b7f7c289cf31b0e26fc4c77d8bbf07e199d2bea6167851afa0c9"
+      "bytes": 42958,
+      "sha256": "025cdd5e43a659f3183851dab2b90c2960aec4e317c7d28804815691f65d86cf"
     },
     {
       "path": "assets/office3d/mongle_idle.webm",
-      "bytes": 386949,
-      "sha256": "407ea48e464853ff0dcc36149548929671d5c23b5bb83210c2aadf053b890c9c"
+      "bytes": 387906,
+      "sha256": "c3cca3da86f5eedf22dd5f9b34e8203e435abc2e38e3749936b20ced2e4e09a4"
     },
     {
       "path": "assets/office3d/mongle_idle.webp",
-      "bytes": 42466,
-      "sha256": "ad8febdc01e8a4981804d9d373833a41b21e221d118f57da59ae8ae696a60364"
+      "bytes": 42508,
+      "sha256": "e6e3bf2fdac39effe99221ab5dd63a4ab9075a66d988d52271adc6d7794ed3b0"
     },
     {
       "path": "assets/office3d/mongle_joy.webm",
-      "bytes": 391483,
-      "sha256": "2543ea9bd2f9a6b922f589a2ce787b5dac8ea96a98f2c2d10dc18657be2d667d"
+      "bytes": 392367,
+      "sha256": "d86bb2e72d4caed86f8ad8f9756694eb0c45b5507791ea17bfb95799475df253"
     },
     {
       "path": "assets/office3d/mongle_joy.webp",
-      "bytes": 42524,
-      "sha256": "fb322e3fde24d0a88070c5bb8e716cdb682890da4a1b85339a9248892adb5e7c"
+      "bytes": 42812,
+      "sha256": "4ae80aebed87622941acbf271fa8aeeeffe5a9a36a2e6ccea1b3d0c28333e4d0"
     },
     {
       "path": "assets/office3d/mongle_mask.webp",
-      "bytes": 39890,
-      "sha256": "536ce7d2066bbc450fb72bc75779334ccbbc6ee7f80299102d268941d55ab6f2"
+      "bytes": 40062,
+      "sha256": "ca432764715185745d1c0d50012ab20b2b9a3c8d920e694b9200b8d31f10c997"
     },
     {
       "path": "assets/office3d/mongle_sleep.webm",
-      "bytes": 253728,
-      "sha256": "4c1f1d3ca24629b2a4d8184050f03a234eeabe6515eb3a7757a4fe462c6e9463"
+      "bytes": 252874,
+      "sha256": "70cee2fcd88097c939fdebea3da8f473ba553b1b6aac448b9360ba7fbbf6c6f7"
     },
     {
       "path": "assets/office3d/mongle_sleep.webp",
-      "bytes": 41406,
-      "sha256": "89b20dbaa61d162e6807d57b7ec1aeb0b7f527cbf396ed2e6b0fae58a064459d"
+      "bytes": 41462,
+      "sha256": "d1394818c0f0437a99c1098a996a47d2c008dfe6c317be1ebfd0e568a9822deb"
     },
     {
       "path": "assets/office3d/mongle_work.webm",
-      "bytes": 326566,
-      "sha256": "808df39fd2e064adb14a2ea20969cd2604819062d0a1ff1e0afd941cf782c219"
+      "bytes": 326464,
+      "sha256": "0ce227b851f1b7a3bbec00108f976ee535b2467d18c5b380f98e857fb8721a12"
     },
     {
       "path": "assets/office3d/mongle_work.webp",
-      "bytes": 42160,
-      "sha256": "47e47c481bbbf393855854eec54d4a0b6068d24ddce8efc4da15a7e2bf2bb347"
+      "bytes": 43110,
+      "sha256": "c088e4d7720e71227242be8105451153e16f82106dafab643595383a90a971fa"
     },
     {
       "path": "assets/office3d/moru_alert.webm",
-      "bytes": 279315,
-      "sha256": "1e3776b6e346906d1c19c8d99d56ecb2c502ce07dd35230835fd307d0890430b"
+      "bytes": 290784,
+      "sha256": "0a47c4c9688e79dd4ca56f32d63929d8628b67916ec948c65ab37b12b5e494c6"
     },
     {
       "path": "assets/office3d/moru_alert.webp",
-      "bytes": 57968,
-      "sha256": "d3d9b096fa383598be54806487a24bfca8c9ba251b847b6febefbf6707462655"
+      "bytes": 69956,
+      "sha256": "1dd2d70c119b9357ed685e35dedb1f0bec3d93637a10d62d9d969cfb93183b99"
     },
     {
       "path": "assets/office3d/moru_idle.webm",
-      "bytes": 340117,
-      "sha256": "a3345776abcf90b864f015d832b9738ef802056f18c63de01303a5325c34832e"
+      "bytes": 359197,
+      "sha256": "c7b743e2b03d3207074149ca7f06573df63442e9c3de8ee28293593c0847cb81"
     },
     {
       "path": "assets/office3d/moru_idle.webp",
-      "bytes": 58608,
-      "sha256": "11acdf778aaa1f5bc3c7c00c95618ff0fbaa5fedba1dd6b3ef8cdd0091b96411"
+      "bytes": 70038,
+      "sha256": "214c20018dcac79027a63e34b2a9212f044cd42d71d0a5b324a695c5950e798b"
     },
     {
       "path": "assets/office3d/moru_joy.webm",
-      "bytes": 410811,
-      "sha256": "234446f36fe14f50c095d159621e85ab4d86619797bf7b72453fe1604f8f68aa"
+      "bytes": 434902,
+      "sha256": "eede0938dedf87b7379e0e65d4ed5c6962167b0e3c93c1b16fe809481d76ab2c"
     },
     {
       "path": "assets/office3d/moru_joy.webp",
-      "bytes": 58518,
-      "sha256": "a6cbb4a6993ce13973203410b849d5bd567f8c269274bba0bd2e3b5fa1873c60"
+      "bytes": 70316,
+      "sha256": "ec1a1dccccfb8c0a115c5ab2418187ca0bad7c081d5dd059df2f50d8bee5ccdc"
     },
     {
       "path": "assets/office3d/moru_mask.webp",
-      "bytes": 36732,
-      "sha256": "8ccff7b8e792386b79baad66c5095c32f5d630c4d22efb66a3c9653638aad343"
+      "bytes": 37552,
+      "sha256": "19cf90d827a63ec9d6c5bb48b559bef895cd072713a3bb822f645a0db532a053"
     },
     {
       "path": "assets/office3d/moru_sleep.webm",
-      "bytes": 252619,
-      "sha256": "343ce01754ede8f417902b0f262c2cc48c9eace226aecf89387f0e070998d9d0"
+      "bytes": 263980,
+      "sha256": "9c65064a53d50f35aa51d298ed5c373f1338bc06599cee2916ce1f7babbfecc1"
     },
     {
       "path": "assets/office3d/moru_sleep.webp",
-      "bytes": 57080,
-      "sha256": "6b5d5e2f1b628e7a2494dd1974b1f306e5c0ae0011ec004dc254a3c9ec62966b"
+      "bytes": 68178,
+      "sha256": "7e6d4a55d25fdca624f3478746d2dfd63951fc40dba5417c6d46bebffab5dd72"
     },
     {
       "path": "assets/office3d/moru_work.webm",
-      "bytes": 375939,
-      "sha256": "b8db83c6ffc1f82c02e9b8474e2cbc9c694a532bd7c5a7d35b551e0dd47ff65b"
+      "bytes": 390308,
+      "sha256": "eda47ae732a90744a12db415fb8597b00d7cf1a682244955b61b0ee715f0a9ec"
     },
     {
       "path": "assets/office3d/moru_work.webp",
-      "bytes": 58576,
-      "sha256": "c46d45d23538de60972f292f8296f17442db079fb228e1ebb0fcae9b5c7ea893"
+      "bytes": 69808,
+      "sha256": "5eac5514e0c1c58526d6187e16cfc837f0989403757693fab64e8da28cd51b2b"
     },
     {
       "path": "assets/office3d/near_bito.webp",
@@ -947,18 +1047,18 @@
     },
     {
       "path": "assets/office3d/near_mongle.webp",
-      "bytes": 10976,
-      "sha256": "40f41090c472227ac723ca2943d836cfc807d68d78cb824481240f1d6bba9f33"
+      "bytes": 11004,
+      "sha256": "ed71daaad9f5df457e2168e3d69ec8184b3148039b2765de8c04e7d2224ec8b9"
     },
     {
       "path": "assets/office3d/near_moru.webp",
-      "bytes": 9122,
-      "sha256": "63e148cefbe5157ae957655923de31c974f127481180453095ae41d75a4a5cae"
+      "bytes": 9364,
+      "sha256": "273de95711c38cb2cbc2e0fb99539eb7128d55f94a1c385aa24e034d9d68bcfc"
     },
     {
       "path": "assets/office3d/near_noya.webp",
-      "bytes": 10034,
-      "sha256": "8d823b01e8bb5bd94f3ca1dcbcddbcdf9ca9b4bff5b7e210f5dff7d0c1543b07"
+      "bytes": 10138,
+      "sha256": "9f2a318b5b810fb4c211d0bfda57810299975b8f9d418270d711968f564d2237"
     },
     {
       "path": "assets/office3d/near_solio.webp",
@@ -967,363 +1067,363 @@
     },
     {
       "path": "assets/office3d/near_yuzu.webp",
-      "bytes": 8102,
-      "sha256": "fd679d49391aaebe64063e29c8004652c5945b286d3cab5d5ecb99e9acc3407a"
+      "bytes": 8106,
+      "sha256": "63a133fb3bff7fa19a8cb5c0e1f3749b9b07557833694c1c53fc310729df034d"
     },
     {
       "path": "assets/office3d/noya_alert.webm",
-      "bytes": 467637,
-      "sha256": "4535dcc51b367f6dd1d7b102772bd06cddfa2ab473e17661073783349a734b7b"
+      "bytes": 457261,
+      "sha256": "ef931b31f64731236579ecf42b0140efd167992820fa497759ae8c914babdac5"
     },
     {
       "path": "assets/office3d/noya_alert.webp",
-      "bytes": 81244,
-      "sha256": "2e5369c940431c104b5d80cd2cb19f3e727996a7fb60d40a70a7889357b31511"
+      "bytes": 82554,
+      "sha256": "6567f0e814579aa9c60ae93f1c31e2a5ee5980f185a9d5cb93c247544eca61c2"
     },
     {
       "path": "assets/office3d/noya_idle.webm",
-      "bytes": 577232,
-      "sha256": "64af33b56519b68fed8e5db452c61da2a76f8d1b5bc2616b7cc9ca702cff086e"
+      "bytes": 569482,
+      "sha256": "c554dd9ca72fbef76d0c42ea2afe939a6c0b29b74288da6d03f5540516c99e4f"
     },
     {
       "path": "assets/office3d/noya_idle.webp",
-      "bytes": 80998,
-      "sha256": "5f494acd37ff91c863a0a515c3d21b65b8754a05dd0e7df5a895067ed7183a8e"
+      "bytes": 82676,
+      "sha256": "3b79fde9d372ed50f55d471785e1e16f3efb497ea09cfdacb99593ac6c9e05f2"
     },
     {
       "path": "assets/office3d/noya_joy.webm",
-      "bytes": 505685,
-      "sha256": "2ffc1a72a3d3bd623d57244bc7c5278de9b92519b2b939d9bf74739ee60e1f94"
+      "bytes": 500997,
+      "sha256": "d54ff987a63536642ed673ec5937efd9cdf77981bf7f565b95d37e2d9d412c36"
     },
     {
       "path": "assets/office3d/noya_joy.webp",
-      "bytes": 82038,
-      "sha256": "a292b190cf45fc054901318b8ca0ff901baee8cf1f4531493f984197012a3a73"
+      "bytes": 83510,
+      "sha256": "789ee220d99aeba8d15a8167f3c8e0a91650de9e4dfd4470a6a86805a9ca2012"
     },
     {
       "path": "assets/office3d/noya_mask.webp",
-      "bytes": 43388,
-      "sha256": "9185783114e601c5ae69fdec163b29b802a04c59936cb291c37fe7253ed004fc"
+      "bytes": 43178,
+      "sha256": "35052daa3d8b03228ae02c6e3725d24e6390bffa7a2348f25d738daeffb33bbc"
     },
     {
       "path": "assets/office3d/noya_sleep.webm",
-      "bytes": 327685,
-      "sha256": "9c56690d4b27e77dfcf77ca42df84ec443ed164dc7a207b96c30efc26329f1f1"
+      "bytes": 328380,
+      "sha256": "af9a3fbffb6039f323a47d0c8d91f74b73c8d8a618737ddb3ea9c3c508d4e119"
     },
     {
       "path": "assets/office3d/noya_sleep.webp",
-      "bytes": 60688,
-      "sha256": "cd72199bc665d0ceac9ebdada6a4601dcb2cccb890b9c8d0c1d55462cfdd30f5"
+      "bytes": 63270,
+      "sha256": "92fc7fe1092cf0d44dab404f32586a8354f47bc61acd9c9076071f4343538d2a"
     },
     {
       "path": "assets/office3d/noya_work.webm",
-      "bytes": 535489,
-      "sha256": "cd051b6e76c1f7c53dcea8efdd0723faa511289bb638e059f0d4127afb450c0d"
+      "bytes": 526668,
+      "sha256": "eba773486264f19558bbebe5652c4cb68cd561009b068626df2561da538f9385"
     },
     {
       "path": "assets/office3d/noya_work.webp",
-      "bytes": 81188,
-      "sha256": "ef6a047404cdf52674c6663dd0876c25a2259678c81052d31ce29aa3f1ad0f72"
+      "bytes": 82818,
+      "sha256": "3691590971bbb721f409576b7326fcfc0aeade0292a52ea47a667ed3012bd941"
     },
     {
       "path": "assets/office3d/plate.webp",
-      "bytes": 285146,
-      "sha256": "60fec135c58c4e3b2adc61e703f8408a378544101313e097a7b753463462831b"
+      "bytes": 286372,
+      "sha256": "2789f6a29ae9a214c70b51c4c47a06f70cd11d5600d00600ff7a8ea8f84d42bf"
     },
     {
       "path": "assets/office3d/solio_alert.webm",
-      "bytes": 241830,
-      "sha256": "acfaf95174f292c635289096bc538c0b949ee629541facd12bdf52074372b1f3"
+      "bytes": 244311,
+      "sha256": "f612745d48553fd48e24ada2d6005b6b6be243a80b259ec58d3429f91984f7c3"
     },
     {
       "path": "assets/office3d/solio_alert.webp",
-      "bytes": 67118,
-      "sha256": "c3200ce92632cb8e7f5d029f5ed300e3ad45c66db0f5f2be8882fd583f05273d"
+      "bytes": 67466,
+      "sha256": "424dc69ab0be0f1f74bfa5313c715db2ae82e872ccec6862c533b57e66bcecfc"
     },
     {
       "path": "assets/office3d/solio_idle.webm",
-      "bytes": 333005,
-      "sha256": "f0a589d880812b54d89195b6321183383141dcee7bff1dd27d5423b87932a639"
+      "bytes": 332704,
+      "sha256": "1dbe1905de213cc5d81c33c16502347f3b14ab7e189ce2992f37fc0a7e04442f"
     },
     {
       "path": "assets/office3d/solio_idle.webp",
-      "bytes": 66400,
-      "sha256": "c4313aee54f180a5ccba413a8952061dc0ceca43cea8b512a95b7842e3e82d5b"
+      "bytes": 67374,
+      "sha256": "fc663ac57b498e765305fa901ca640b151c756e1b0176590e6571cf00a95b736"
     },
     {
       "path": "assets/office3d/solio_joy.webm",
-      "bytes": 309858,
-      "sha256": "57e30dd465ffd60d50eeee5564f0a23caa26234b484b72dc2be664c16470f255"
+      "bytes": 310334,
+      "sha256": "02b232726cbc2fcfd02e9f5d9c6fab7493bb4c9eac0acd6ace302287e40033d1"
     },
     {
       "path": "assets/office3d/solio_joy.webp",
-      "bytes": 66822,
-      "sha256": "cfedee96e38f7cd9efd19e89e63ff12c79b43f3edb7026f5f580130b35edcd18"
+      "bytes": 67840,
+      "sha256": "a7ccb624ae0ed94ef9fcd49909d3a7eebe2fea8d6c3209fbd265ee00df8765cb"
     },
     {
       "path": "assets/office3d/solio_mask.webp",
-      "bytes": 24452,
-      "sha256": "24348695563a43d88cc7be85357aaa3f1adffc387dbc7e107cecba69666a4eec"
+      "bytes": 24496,
+      "sha256": "88488e0c658ebf809cf20ec2a7c6f9b673d70bbf9c28096febde4e61759453e0"
     },
     {
       "path": "assets/office3d/solio_sleep.webm",
-      "bytes": 264191,
-      "sha256": "457c8a260a5146f198cbfe867a01ff6e2e8a4113fc4c021599bf86b55efed583"
+      "bytes": 266466,
+      "sha256": "80c47d75de9c6f63e7454915458b892557c3ba6a2cf406b3c9022faf1b989237"
     },
     {
       "path": "assets/office3d/solio_sleep.webp",
-      "bytes": 59162,
-      "sha256": "0f97cffacb5ecd9a8430f852be92dcab3bc9afa7cfff01acdcd8a9a9c325c142"
+      "bytes": 60690,
+      "sha256": "21c9ee21b96f4e33a90157253ffbfc0b36da29c7db201fe81f5a40258106130b"
     },
     {
       "path": "assets/office3d/solio_work.webm",
-      "bytes": 431688,
-      "sha256": "65621a884caab0b43fec7faa3f1020a43ee8207ba754d2982f6be60c0c1ad69d"
+      "bytes": 433596,
+      "sha256": "2d4c84d60cfd748eb9a70060fdfb1001a177aec6ae87a5db7561ac80860ec32c"
     },
     {
       "path": "assets/office3d/solio_work.webp",
-      "bytes": 67590,
-      "sha256": "1ef19c71d1f923122c6d67670654cfa92a1dc4bbc6995d61354eed6219d93539"
+      "bytes": 67994,
+      "sha256": "9d841c5ad1f946a9bcb037fc9ef7bfe560b465cc424d8bea80c8f4209deb8b44"
     },
     {
       "path": "assets/office3d/tray_1_bito.webp",
-      "bytes": 7032,
-      "sha256": "ef627fc3110c947216cd251b82784cdfbafa285d47cd70fa52a1185ab5fc8b8a"
+      "bytes": 7026,
+      "sha256": "de4874acb1bc237d5ff9bd6b17593367b7e4db0950930f2bdd72215a2bb424ed"
     },
     {
       "path": "assets/office3d/tray_1_mongle.webp",
-      "bytes": 7146,
-      "sha256": "4a82fe77f15482ad8931647267eef4e2dce66bd81874a9bfe1489ecccfaf33a0"
+      "bytes": 7020,
+      "sha256": "0f7a529bbb58b0aad350ef4778ac1e1727280d76e534b989d80f4e152482796a"
     },
     {
       "path": "assets/office3d/tray_1_moru.webp",
-      "bytes": 7006,
-      "sha256": "265360f6410e882a1e0c47d33645a457f7c71a700a1f22f93c2b94020c21c9ba"
+      "bytes": 7020,
+      "sha256": "c005199250461721233b9bf6df1fcfe98789cfb0cc8d533a74d8055f58a8b949"
     },
     {
       "path": "assets/office3d/tray_1_noya.webp",
-      "bytes": 7086,
-      "sha256": "dc0d3cede31c3aac7a57f849b88d8567cd9d27a93390f9be0330d47168bfd4e6"
+      "bytes": 7088,
+      "sha256": "828417a4ab5b07ead36d22b61dce986d0586e694f63645dd9046c5384513d9c1"
     },
     {
       "path": "assets/office3d/tray_1_solio.webp",
-      "bytes": 7066,
-      "sha256": "f641c9b53bd4eee9b79188356f09cfbfe86acd7d23dc83a3d3083e621fda1b88"
+      "bytes": 7092,
+      "sha256": "ce6dc4fc8be05ca310a64ec74cf0df6ffdf5c22be4701f3f75dd8487b94da09d"
     },
     {
       "path": "assets/office3d/tray_1_yuzu.webp",
-      "bytes": 7094,
-      "sha256": "630975e11bb12385cb1a89203b2ecc3132de10c610186e34abea8357ec544d85"
+      "bytes": 7060,
+      "sha256": "3792ded3267e8972693cc3cd3f143a185772d7e0c0dc5ef438f066326e4c47ef"
     },
     {
       "path": "assets/office3d/tray_2_bito.webp",
-      "bytes": 6732,
-      "sha256": "414f116516d8ebe1d9e27ab1549d0f9ede3dcc0bee226208f308a88de3b610b6"
+      "bytes": 6762,
+      "sha256": "189b4d708e33213db2fe535cf41f477952857788f7d5d1178dc9a51dc8bcf799"
     },
     {
       "path": "assets/office3d/tray_2_mongle.webp",
-      "bytes": 6880,
-      "sha256": "329d914586d8f90e2ad29385b4b3324fc3bca655bf5d9d8899055d1d2138ff6d"
+      "bytes": 6852,
+      "sha256": "89627c07ae414e7943d3551fefbe36192cda0d6e3777ef2aa613b6063806c9c9"
     },
     {
       "path": "assets/office3d/tray_2_moru.webp",
-      "bytes": 6640,
-      "sha256": "237f6eae6b06ddd158be9e9b0e27e5f7e36d5f99c77f69cea3c5171d82b2e694"
+      "bytes": 6772,
+      "sha256": "605a2078ffa2c6c081c1e9ffcd4f94fa8bcefd71f0533b46de9af62aa428de0d"
     },
     {
       "path": "assets/office3d/tray_2_noya.webp",
-      "bytes": 6826,
-      "sha256": "6248f4b48801ce7ee29d2867631b50527148778fffd8afb807d71826234397b0"
+      "bytes": 6886,
+      "sha256": "1a8a010c77bf00513820c93f62f38dbcc6ea4610aee04273f6e0b1773d331a40"
     },
     {
       "path": "assets/office3d/tray_2_solio.webp",
-      "bytes": 6850,
-      "sha256": "942fd420efe38e9f23a455b2189349a12f7263b16fc2c6983faddaff2dc6fa95"
+      "bytes": 6796,
+      "sha256": "e3c808f001f4009f1dcb3625efc64d6889833e2ae1ffeb877f72f1237a827612"
     },
     {
       "path": "assets/office3d/tray_2_yuzu.webp",
-      "bytes": 6872,
-      "sha256": "ab006e1e75ef72cb586850bc4848dac844c16c912f02f0bf28034b6d214ea35a"
+      "bytes": 6726,
+      "sha256": "8078fb6892841761b350295276005d163164ccf7458ebe0d0d80d6315f11e683"
     },
     {
       "path": "assets/office3d/tray_3_bito.webp",
-      "bytes": 9510,
-      "sha256": "bd43f3341213e0fe01388a174341d97d23ce24070640408fc760735aa4b70658"
+      "bytes": 9502,
+      "sha256": "7f63994bf6f403bce13beee59d980918f88dd9e2c08f191c797283084b2eca64"
     },
     {
       "path": "assets/office3d/tray_3_mongle.webp",
-      "bytes": 9752,
-      "sha256": "89f839370a5bfc3867f3c80205d43bd3d3c14bc40c9cf3d03fde6b0ddd9452f7"
+      "bytes": 9722,
+      "sha256": "a8b56f7921c416cbf483fbf993794d2c391a1367136f1d34fb968aaf41bd5646"
     },
     {
       "path": "assets/office3d/tray_3_moru.webp",
-      "bytes": 9476,
-      "sha256": "c5c3be035318a320ad0693c64cfaa3970ee122fa42d685c2d0d062c5aa4cdd51"
+      "bytes": 9464,
+      "sha256": "b8a563c6bbc5fb0bca42d22f4a4edeaa71c64f246c410916647c72e0a9859a50"
     },
     {
       "path": "assets/office3d/tray_3_noya.webp",
-      "bytes": 9498,
-      "sha256": "107b7a2725f2d3a47ca9d33b9bd3833102275633a64ecaddff499dbd1419c20b"
+      "bytes": 9500,
+      "sha256": "73f657462c0e9cc9e35028e8837f85f6e30a8b9b036e040ae36629ea2f8a5fd8"
     },
     {
       "path": "assets/office3d/tray_3_solio.webp",
-      "bytes": 9480,
-      "sha256": "a3014d47aecc326a7e658d91b502a576e5f94e8d95040df66e66a303e5903f2c"
+      "bytes": 9446,
+      "sha256": "bbb43bd6793e3aea96ab5e22f31a02e6e9dc5ed6a4213a077a7154f9c579ae81"
     },
     {
       "path": "assets/office3d/tray_3_yuzu.webp",
-      "bytes": 9522,
-      "sha256": "b449e456733e5fe9eba8fbbbc2172e5fcf6e7e3bc3375d261f9036398bbba831"
+      "bytes": 9594,
+      "sha256": "4dc3610d07f34ee2c4491aa6285612ce3e4dffc2152f90496415ffbe5033dcae"
     },
     {
       "path": "assets/office3d/tray_4_bito.webp",
-      "bytes": 9702,
-      "sha256": "6d008e882e873abac65273167a92b0f7febaaf694034082621c441449fea9ae2"
+      "bytes": 9756,
+      "sha256": "8379027bf36c33b84f1a07f8de491abd482cf6969df11559ae12903d4213c0ab"
     },
     {
       "path": "assets/office3d/tray_4_mongle.webp",
-      "bytes": 9854,
-      "sha256": "91c61e712bed7e0ce1e2aad085a0ccea1aff4da863d6c215a0ed5a77406076f8"
+      "bytes": 9828,
+      "sha256": "4c5a85fb4f130e253c940c753c0baca990a72706e9f43466e41b92ec54a3ba90"
     },
     {
       "path": "assets/office3d/tray_4_moru.webp",
-      "bytes": 9710,
-      "sha256": "cfaa30ffc0698c6b80b4a363358054ab6119dd6172b0fa9861717b530205378f"
+      "bytes": 9678,
+      "sha256": "e4837338ae29e43a8cddb0b3dd62e2a9719289acc74ba28d03a442880aeabdd9"
     },
     {
       "path": "assets/office3d/tray_4_noya.webp",
-      "bytes": 9734,
-      "sha256": "d29e0bdfc00f7f7d12b956e730b14e0abdb1d035ffe2521ff9a82742de235c7d"
+      "bytes": 9824,
+      "sha256": "7c8c941d2a3bbb8eb45067baeb969497ba1ab44b58a1d6ad45b6d2d30b0a814e"
     },
     {
       "path": "assets/office3d/tray_4_solio.webp",
-      "bytes": 9700,
-      "sha256": "9dada93d4db5224b614f823914006dbd4905010f1fd8f22d0574c113d4c5bf17"
+      "bytes": 9732,
+      "sha256": "d1f4ca1b8f33e3d91ef0668db4e2c385b732600ac4df1fd7be2724fa788d77b3"
     },
     {
       "path": "assets/office3d/tray_4_yuzu.webp",
-      "bytes": 9718,
-      "sha256": "defacef323c78a0641e590b976746efc091daa7322796c68b698bf56c0165e5e"
+      "bytes": 9754,
+      "sha256": "a26222fca52afb2259b2325577937229f1cf64692b40e018cde55e1831644ccb"
     },
     {
       "path": "assets/office3d/tray_5_bito.webp",
-      "bytes": 11162,
-      "sha256": "550e87ed5539859ca44bc001fd325d63505721c43364a7ffa93022369376f648"
+      "bytes": 11230,
+      "sha256": "dc2d9db9366df27a9ef563f91df450663abdafeaffc7fc6e7998f909ef7bbeb9"
     },
     {
       "path": "assets/office3d/tray_5_mongle.webp",
-      "bytes": 11316,
-      "sha256": "9adefff0603830fe9be97366db2cd5598bd8ecd659472c2c22a6a375cf3e3150"
+      "bytes": 11184,
+      "sha256": "51e708fa5b6bd121a5ed68764cbd242fb04101731ae9400c7698e73cdc2cd88e"
     },
     {
       "path": "assets/office3d/tray_5_moru.webp",
-      "bytes": 11104,
-      "sha256": "2ce16885e53522b2c90f9df96872e407cbca56370271c0ec0d2a598ec663d7a2"
+      "bytes": 11114,
+      "sha256": "7ba971d5e5aee322d193c5f126b3bbec767f218a6ac99d23758b6dd043f9b8dc"
     },
     {
       "path": "assets/office3d/tray_5_noya.webp",
-      "bytes": 11256,
-      "sha256": "d15ad98d70543b34e837fd239f85e5d816d819e3a53a0c7de52d0dbcce788d16"
+      "bytes": 11286,
+      "sha256": "397d58cb78bfe2e1c840f27112aba61e0bea2970042c59079d3e026af7150a6f"
     },
     {
       "path": "assets/office3d/tray_5_solio.webp",
-      "bytes": 11220,
-      "sha256": "861fd59830c820bd053655b7bdeb71e534119067fa2051dc08ba47b1f360ea1b"
+      "bytes": 11218,
+      "sha256": "97fc383ce4a739382d35fdffc51a67423ea340b621e453f63b0ebb54bad08885"
     },
     {
       "path": "assets/office3d/tray_5_yuzu.webp",
-      "bytes": 11134,
-      "sha256": "50a06edaafb8ed2e641afc3da60b6b65450e7258c5f2f96c62ab7cdda350fd08"
+      "bytes": 11284,
+      "sha256": "e934d3d737ac7915c631ad47e6a853d4250a5eb98d04a411993f29e99331d469"
     },
     {
       "path": "assets/office3d/tray_6_bito.webp",
-      "bytes": 9692,
-      "sha256": "ed6f26e73df8b0c2c79e1630251ce7b451917c91623274fb451b709d3c89ec23"
+      "bytes": 9790,
+      "sha256": "752d7ad6087e3077a3d0385f412f9f80c574ab18f8ab9a144ecdd5f593e335bc"
     },
     {
       "path": "assets/office3d/tray_6_mongle.webp",
-      "bytes": 9878,
-      "sha256": "aa99d4baad290f3cfc41dbf5d72b78b94c4a2f89d277735cd27fcbc0aec696c9"
+      "bytes": 9828,
+      "sha256": "8efe5a17465ae3808800665e45a20cc3b0fa83989fc07490b401ede30a13434a"
     },
     {
       "path": "assets/office3d/tray_6_moru.webp",
-      "bytes": 9640,
-      "sha256": "d6cf14bf542efae92c58d74b342eb1f62af79300e6251dbffedce8ccb5563de1"
+      "bytes": 9664,
+      "sha256": "d64ae73c2537a8eb56ca7bedbee9510eee9a9423c590eca146c86a960c9ff8ea"
     },
     {
       "path": "assets/office3d/tray_6_noya.webp",
-      "bytes": 9834,
-      "sha256": "58ee2991b46c0cd6ce0950cda09b952862715de831ffecf5b401a218fa391864"
+      "bytes": 9860,
+      "sha256": "73c206a87ce52fcac5c0fa9b71c02f9a60cea129f4c3792445a329dafacc402b"
     },
     {
       "path": "assets/office3d/tray_6_solio.webp",
-      "bytes": 9860,
-      "sha256": "8ebca70fb23bb26a84f0e72a1897d9b62628fdbde2c9d6110f9e9279b07611fc"
+      "bytes": 9856,
+      "sha256": "2450cf2c665189775911b503aa46c47707d4c2018e623b1e73c35be31bcbe389"
     },
     {
       "path": "assets/office3d/tray_6_yuzu.webp",
-      "bytes": 9716,
-      "sha256": "d8fc85c9650c44047235284983493cb459de177059ab73805698353c8df43320"
+      "bytes": 9790,
+      "sha256": "2fa896b259799005db58c9b85c1fc7517df9dc14b31809fd30a05a81bee663a4"
     },
     {
       "path": "assets/office3d/wall.webp",
-      "bytes": 6750,
-      "sha256": "190d2df3e9618bc1a3f67206726934006146a8fe568ce7b47387e65538e62ae9"
+      "bytes": 6782,
+      "sha256": "5102c138736fa22f8f2e43b8b3ef994a95e37daaea3d9eee55ba560528ab9378"
     },
     {
       "path": "assets/office3d/yuzu_alert.webm",
-      "bytes": 344865,
-      "sha256": "2b53fcdb590c1e0859f712c8fbc1195b45839825a965ef74309d3a4c896167b1"
+      "bytes": 350119,
+      "sha256": "2134a92f14170bc27f606311d867e0a334ddb908f6aec3753c93fdb72f808dbc"
     },
     {
       "path": "assets/office3d/yuzu_alert.webp",
-      "bytes": 43088,
-      "sha256": "047bd7ddf130aef907dcc1cc955e997acc56aa501c1bc30c2d70c95968868163"
+      "bytes": 45150,
+      "sha256": "930f7a4eb18902cddac09940b276da0556ab7af4379231135bb880a672afb647"
     },
     {
       "path": "assets/office3d/yuzu_idle.webm",
-      "bytes": 448872,
-      "sha256": "f16eace85e52639b77fc38703a530e316410338a602f3bf2a12ff693c86979f5"
+      "bytes": 455546,
+      "sha256": "32aa5266c14ecd57ad1d8b13b266c6cf61b134309761ff32e0158f978d9072a8"
     },
     {
       "path": "assets/office3d/yuzu_idle.webp",
-      "bytes": 43396,
-      "sha256": "1ca75757a5249f572a2560d367d82eb5bdf38e0d417069ad79958188672fa08f"
+      "bytes": 45442,
+      "sha256": "65f58d34db2613cf5510541c0135b3914a66de23a2cda7885e5262f7f65baa97"
     },
     {
       "path": "assets/office3d/yuzu_joy.webm",
-      "bytes": 420407,
-      "sha256": "25e5e3d956642a0eb92fc0a2c04171c6ab0e2c3df0a1bff3ab911c4107e46800"
+      "bytes": 426893,
+      "sha256": "3de66920932740b037849d0d55b8abf3e706f17bbeede57441e340e71246d302"
     },
     {
       "path": "assets/office3d/yuzu_joy.webp",
-      "bytes": 44428,
-      "sha256": "3e65e0433864cb8f520fa86fd79a18c236c1ae2c528a2a82bd70a5b740524a5c"
+      "bytes": 46584,
+      "sha256": "42a7eaa628fb4460aa04bee147df8f157a38844602feee74121aa930b7bfedfb"
     },
     {
       "path": "assets/office3d/yuzu_mask.webp",
-      "bytes": 39494,
-      "sha256": "c96dd5dc8fe17752d0c4dd6049cdd24d052255aab8d44acae221f971884f328b"
+      "bytes": 40762,
+      "sha256": "fdb908ff7f7fedd626193961f4225151e067b44ab794fba0a7e9f12b5adea14a"
     },
     {
       "path": "assets/office3d/yuzu_sleep.webm",
-      "bytes": 297570,
-      "sha256": "00f52b982e73bb763a9196aef453483e8b988c4d55f6476d7f7a0cda6e9b757e"
+      "bytes": 304551,
+      "sha256": "e53ae7233ac50f6d2c92b2bd07deb44ead72737b9794a2d6a46c1a83e8fde66f"
     },
     {
       "path": "assets/office3d/yuzu_sleep.webp",
-      "bytes": 42112,
-      "sha256": "47fd791e14cafe7a5e59f13668b565b6947bb8c4e720cb05fc3e6c2aac98cb10"
+      "bytes": 44244,
+      "sha256": "2c39fafb33fac05a5abdaf4e5169001005cbc0eb1b8aea0eba9e36d4384050c1"
     },
     {
       "path": "assets/office3d/yuzu_work.webm",
-      "bytes": 494710,
-      "sha256": "53a179f6b09043bd56f45a636a8dbd8833ac4281dc350d77d8e9d788473e13c8"
+      "bytes": 501723,
+      "sha256": "c787e534b16bf6c00b281d69e769cde369fff6645887a609a6532fa6c87ac8e2"
     },
     {
       "path": "assets/office3d/yuzu_work.webp",
-      "bytes": 43476,
-      "sha256": "dcf783d67ddd8c0f195a6f24a9e6a990a11019a2afd75af4ca1eb051101292b4"
+      "bytes": 45388,
+      "sha256": "71dd968f909ea3d54a41cbe79c8e0d2389b91c0fe619cd3564eaf95c98c98608"
     },
     {
       "path": "assets/platform.icns",
@@ -1692,8 +1792,8 @@
     },
     {
       "path": "renderer/index.html",
-      "bytes": 7152,
-      "sha256": "75d7e1b95d602888c217bb0b27698867bff3e6c277173e12b319f443e1c66d2c"
+      "bytes": 7208,
+      "sha256": "54bca79ea93ddc9a86d87cb20f74e63e7ba6bc5e6b6612f6c9fd06fd47748c82"
     },
     {
       "path": "renderer/launcher.css",
@@ -2147,8 +2247,8 @@
     },
     {
       "path": "renderer/orb-face/entry.mjs",
-      "bytes": 38810,
-      "sha256": "50b1ca5d408a0950879f1d87bf5e2b1782e4d57a7489f4db64bf757fff9e0319"
+      "bytes": 39065,
+      "sha256": "65599ea146f119f933ff1ceb850f7dc0c83936c52c2a5c60b1e1f307198c6b97"
     },
     {
       "path": "renderer/orb-face/native-views.mjs",
@@ -2162,8 +2262,8 @@
     },
     {
       "path": "renderer/orb-face/office-bots.mjs",
-      "bytes": 18748,
-      "sha256": "866c2e0840802bfba4094a0629a38894eed8471bde9774963a1026c5942cdd14"
+      "bytes": 19236,
+      "sha256": "a5a75a5d639beeb12f2c01365794f6bb1ea7032a4c9a8cd511100b3cc3b3dce6"
     },
     {
       "path": "renderer/orb-face/office-sweep.mjs",
@@ -2182,8 +2282,8 @@
     },
     {
       "path": "renderer/orb-face/room-scene.mjs",
-      "bytes": 42061,
-      "sha256": "f37d4051ef86c2f5a1edd87d937ce2552b12d2f2de22c7483eaa608af5f0d5b2"
+      "bytes": 42321,
+      "sha256": "864168dc3212b375d8d22218d2322724d84382ee0dee137ac4fe512d7d388efa"
     },
     {
       "path": "renderer/orb-face/scenes.mjs",
@@ -2202,13 +2302,18 @@
     },
     {
       "path": "renderer/orb-face/state.mjs",
-      "bytes": 37449,
-      "sha256": "2ddcb48934c571258dc2a4ce3ef06f415a4d734dd83fea0a1723e0713ee9544a"
+      "bytes": 37595,
+      "sha256": "52f7ee2a418afefda97eca6fd3efbea4f0e36f6e91363c24a6af58ec79ff0b76"
+    },
+    {
+      "path": "renderer/orb-face/today-deck.mjs",
+      "bytes": 9442,
+      "sha256": "60a75d24bbd64a9083c8e52cf265ed4599c0d69f0d7b7332a4fc5ee4485f2cf9"
     },
     {
       "path": "renderer/orb-face/todo.mjs",
-      "bytes": 49598,
-      "sha256": "fa707eefa7b0bbad2f388d039ba99dfc819854e5b150345b277035e5023c9020"
+      "bytes": 50766,
+      "sha256": "aa058097ce3ac4dd13a8cfbcd6b074bab7f22cdb80c9c28cd2620e83590a28c1"
     },
     {
       "path": "renderer/orb-face/view-app.mjs",
@@ -2237,8 +2342,8 @@
     },
     {
       "path": "renderer/orb-face/view-input.mjs",
-      "bytes": 31477,
-      "sha256": "28957ce8e4add3275c855e075e3cd2a7cc8574ee31ffe184d56bc73432df6c33"
+      "bytes": 31497,
+      "sha256": "afdb8cf0181e88995f257fb8fe1941b6decb0d6eb483bc85943464940f0a157c"
     },
     {
       "path": "renderer/orb-face/view-markup.mjs",
@@ -2262,13 +2367,13 @@
     },
     {
       "path": "renderer/orb-face/view-windows.mjs",
-      "bytes": 40481,
-      "sha256": "c0194485e9f87e98fa5ba8e33ac21ca5decd18f391aa7a4bfdfe73031970764c"
+      "bytes": 40941,
+      "sha256": "ea85a7ce9393b987fd742f7dc01860649e1ab9789cfe8a62ee76700f453cd0a8"
     },
     {
       "path": "renderer/orb-face-view.mjs",
-      "bytes": 22423,
-      "sha256": "dfd6bd21ce1ded1e289b7c691f430ea87c0b26fc787df38ab6caf232516de8fc"
+      "bytes": 22446,
+      "sha256": "44df815d7ab3223c284de972d4f1670061619d2d3f49eebbefa2e3a1454d4973"
     },
     {
       "path": "renderer/orb-face.css",
@@ -2277,8 +2382,8 @@
     },
     {
       "path": "renderer/orb-face.mjs",
-      "bytes": 36961,
-      "sha256": "b48e3d72b8fafdffa09314cbd86ea43915b462bde6c813ea48c4d708dcd751b8"
+      "bytes": 37129,
+      "sha256": "e2cc2ca64adde9a7076686f3e2b3bab663a7d2cf6aee316f93cee37bbe4f2e1e"
     },
     {
       "path": "renderer/orb-rooms.mjs",
@@ -2757,8 +2862,8 @@
     },
     {
       "path": "renderer/solio-office-room3d.mjs",
-      "bytes": 32609,
-      "sha256": "f1f6347012ff05c6139d316d25a50171a88a55bc34a47d1a4d0cf93b92bef1c9"
+      "bytes": 41709,
+      "sha256": "8910ac598bcd54ce69b971757f8233305e4daffc62b91cf3f43149fd184d0465"
     },
     {
       "path": "renderer/solio-office-view.mjs",
@@ -2767,8 +2872,8 @@
     },
     {
       "path": "renderer/solio-office.css",
-      "bytes": 46478,
-      "sha256": "28776b3797ce896b657f9be0ceba02cad6de747403d889dbfb148e8b71ec610e"
+      "bytes": 50918,
+      "sha256": "761cffad5af55d63bf60bd38ae1dfa3362d53bc01d1b6fd191497ee5d1a700d2"
     },
     {
       "path": "renderer/solio-oneclick-cockpit-view.mjs",
@@ -2897,8 +3002,8 @@
     },
     {
       "path": "renderer/solio-queue.mjs",
-      "bytes": 31717,
-      "sha256": "255f99e71042ba1e3385fc895673842591881a812c85f15abdd8dc2a5d057276"
+      "bytes": 32645,
+      "sha256": "be74b6e3e8e7038b0428bed83dc9487fd6d0b696bc62f4b77f7b4bdd9dd67309"
     },
     {
       "path": "renderer/solio-rooms.mjs",
@@ -2946,9 +3051,39 @@
       "sha256": "2643a1172ec76a38f65609e212aa71527c5bdf6a4b10ffdc834a65371d37f622"
     },
     {
+      "path": "renderer/solio-today-ask-view.mjs",
+      "bytes": 11373,
+      "sha256": "2af1d5a8433bffa2deece9c304ce8d16d11c7c793b430e23cc96d167d17d37fd"
+    },
+    {
+      "path": "renderer/solio-today-ask.mjs",
+      "bytes": 23683,
+      "sha256": "050946c904bb1b79ebfe5488d8265d0e3ca1c74f06897986074efd71fdf4cfc6"
+    },
+    {
+      "path": "renderer/solio-today-deck-view.mjs",
+      "bytes": 26062,
+      "sha256": "ec397833abfdbaa9c399fdddc3cecf3557f5ed2749e9d475739caf33aceb89fa"
+    },
+    {
+      "path": "renderer/solio-today-deck.css",
+      "bytes": 34092,
+      "sha256": "1e79ea53732474054041391d23641742e2f7863054cfbb682d9f3e7155349a0c"
+    },
+    {
+      "path": "renderer/solio-today-deck.mjs",
+      "bytes": 54827,
+      "sha256": "e00ce7110a46dcc85d06477103d8f5f5fb848a5940407ece0bf32d9b8f5f71e8"
+    },
+    {
+      "path": "renderer/solio-today-done.mjs",
+      "bytes": 4581,
+      "sha256": "28b32034a638f4502d1a865494acb134f1b615bc1b70b695a86485b95e32240d"
+    },
+    {
       "path": "renderer/solio-today-list-ctl.mjs",
-      "bytes": 34724,
-      "sha256": "64e273a95975ab27521e7cd337af954610a03680f15abfe150d08d6000cde9c8"
+      "bytes": 37969,
+      "sha256": "39fc35541c4c784788c1462f846f9184fdb7d8c47c80b0699d6639363d98f0ea"
     },
     {
       "path": "renderer/solio-today-list-view.mjs",
@@ -2957,13 +3092,13 @@
     },
     {
       "path": "renderer/solio-today-list.css",
-      "bytes": 29572,
-      "sha256": "17907b68376662c8a43351442f97bd1fd19728090fba693da255a23aa3c4a184"
+      "bytes": 30339,
+      "sha256": "5fd2a7109f3fd539e9eca1977017087eb7bf2fc712b884940eb0e50f4606610a"
     },
     {
       "path": "renderer/solio-today-list.mjs",
-      "bytes": 92583,
-      "sha256": "46e0e55a887fb8d97d25398f2a88757b79dc13f03b27d92391893ee3ba3cf6f7"
+      "bytes": 98338,
+      "sha256": "b08f5e9e2775c04cc585a2c554fc9411a5647ca5d7cf5be3b62d898a6575c7a7"
     },
     {
       "path": "renderer/solio-today-money.mjs",
@@ -2977,13 +3112,18 @@
     },
     {
       "path": "renderer/solio-today-ops.mjs",
-      "bytes": 15532,
-      "sha256": "42f269a65b9047e96ac66c9969e7244fa638bcce66f337f8156dd9bb8227d1a8"
+      "bytes": 15799,
+      "sha256": "ba0ce2597d835fdbd16169623672b93dd54f64e7bb8b043c77a37cab3e16009d"
     },
     {
       "path": "renderer/solio-today-schedule.mjs",
       "bytes": 26473,
       "sha256": "f21e25c7714b8c5b5e845632875ef525997f4332917cd611f192d6fce2e74ba1"
+    },
+    {
+      "path": "renderer/solio-today-work.mjs",
+      "bytes": 10670,
+      "sha256": "70bd96a2277094c08c808b73bd7bcbbdf0578a7d2c77c49ffe377229c7426a83"
     },
     {
       "path": "renderer/solio-today.mjs",
@@ -3002,8 +3142,8 @@
     },
     {
       "path": "renderer/solio-work-model.mjs",
-      "bytes": 76019,
-      "sha256": "33065fb0ca69fe8412a45f0761f500941c086137603b45665c2589c0c1ae558f"
+      "bytes": 76327,
+      "sha256": "e0e516ef02ad3813b39ab036b909b0b81c6610e6253e8f1d0ca02d9acb9e024b"
     },
     {
       "path": "renderer/solio-work-money.mjs",
@@ -4802,8 +4942,8 @@
     },
     {
       "path": "src/solio-daily-advisor.cjs",
-      "bytes": 12325,
-      "sha256": "2ffc99ad022064e22d9b87954f576bae22398d345e8fcc3b2051485b19cc3860"
+      "bytes": 12385,
+      "sha256": "58b46ef8d49937b4746eb4212221730549a71e57aafdf69eb8d6907b9606dcd0"
     },
     {
       "path": "src/solio-daily-backup.cjs",
@@ -4812,8 +4952,8 @@
     },
     {
       "path": "src/solio-daily-brief.cjs",
-      "bytes": 7097,
-      "sha256": "5412cc10151cfb9ece92fdbb641c8f69ca72ac7ddb3b93a785c742d9ce8003a9"
+      "bytes": 8575,
+      "sha256": "895d03784b536014722102cdd079b9769ee4abfa9ed2b72e3c99cf1542999d1e"
     },
     {
       "path": "src/solio-daily-finance.cjs",
@@ -4832,8 +4972,13 @@
     },
     {
       "path": "src/solio-daily-ledger.cjs",
-      "bytes": 26822,
-      "sha256": "d58695370410de15fd1756ef9a1283f1f010ed0789d95cb81d5d6adb3366a692"
+      "bytes": 27258,
+      "sha256": "1233d3bfada870b3bbf6094f2eb16b8b2be79e7ebd822af5064e560928ea87a0"
+    },
+    {
+      "path": "src/solio-daily-marks.cjs",
+      "bytes": 7785,
+      "sha256": "2303bf3b5ddc521db7b982afac2cee7c0682167babe525141b08c54ac0b11198"
     },
     {
       "path": "src/solio-daily-mobile.cjs",
@@ -4852,13 +4997,13 @@
     },
     {
       "path": "src/solio-daily-routine.cjs",
-      "bytes": 4649,
-      "sha256": "62e19215b575874045538bafc5f88698ce899fca087476b187177b5d4dbe0804"
+      "bytes": 5435,
+      "sha256": "5065deff2dbef10c654ce9e6cd258ce73fe26d96db02a6a6d6ac48f6f75f7de7"
     },
     {
       "path": "src/solio-daily-setup.cjs",
-      "bytes": 8117,
-      "sha256": "d6881b3146e41a8d421e30429b7ecf6826c1dd03677e8aee8595bb79e4f01adc"
+      "bytes": 8609,
+      "sha256": "e557b837cb7650f4655be25fc901004e11ba3852199dd00fb3cf809837937031"
     },
     {
       "path": "src/solio-design-binder.cjs",
@@ -5137,8 +5282,8 @@
     },
     {
       "path": "src/solio-ops-host.cjs",
-      "bytes": 28289,
-      "sha256": "a4dc1aba6e4ae5dff66467000eec1aacd901d00c572b8e05a1812ccd5df2d0ac"
+      "bytes": 28428,
+      "sha256": "dc2961f9b9a30bb01475b6a103cb6615b2c200320b11b4402bc84ebd025aec07"
     },
     {
       "path": "src/solio-ops-pack-excel.cjs",
@@ -5162,8 +5307,8 @@
     },
     {
       "path": "src/solio-ops-sales-balance.cjs",
-      "bytes": 9030,
-      "sha256": "c88b77eb8bef0832ede11d33c00bc20d87cf72240256a715f9bad7335aed83be"
+      "bytes": 9705,
+      "sha256": "812215e127f6d3fd360422e6673b0d113779fd6f9c973c6f7003179f54f8d0e0"
     },
     {
       "path": "src/solio-ops-sales-requests.cjs",
@@ -5172,8 +5317,8 @@
     },
     {
       "path": "src/solio-ops-sales-wait.cjs",
-      "bytes": 6618,
-      "sha256": "dd2cfa43e9dfd83093b5eb4a416c50e1fa2195bf00020cc1ccf9343fedfdae9a"
+      "bytes": 6704,
+      "sha256": "30eed52ac723549e5a11601da7891dd7971db493904ded3c95fce2395f91e2dd"
     },
     {
       "path": "src/solio-ops-sales.cjs",
@@ -5357,8 +5502,8 @@
     },
     {
       "path": "src/solio-studio-service.cjs",
-      "bytes": 21396,
-      "sha256": "dda1ab60a01edd6ae27add2472740ee1738a42c33b2c7863ef04cf79477f2496"
+      "bytes": 23899,
+      "sha256": "d0dc612b11a449a2cf15f7645b5b6f8edb5b51a5bbc4d0d1677b472be90d6190"
     },
     {
       "path": "src/solio-trade-order.cjs",
@@ -5374,6 +5519,11 @@
       "path": "src/solio-user-prefs.cjs",
       "bytes": 13815,
       "sha256": "fdbc3ba70b12fb5dd12fdd0a2a3b53d73598890b21f52184649dd75f6eeae8c3"
+    },
+    {
+      "path": "src/solio-when-text.cjs",
+      "bytes": 849,
+      "sha256": "e29e87695487e81cb6c3c4d212d5222714e49f2bf058103e58643b0872c0779d"
     },
     {
       "path": "src/solio-work-server.cjs",

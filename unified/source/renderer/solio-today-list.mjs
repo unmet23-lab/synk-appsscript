@@ -13,6 +13,7 @@ import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-tod
 import { readMoney, trimDues } from './solio-today-money.mjs';
 import { readBots } from './solio-bots-model.mjs';
 import { callsTodayRow, CALLS_TEXT } from './solio-calls-model.mjs';
+import { clockKo, workPack } from './solio-today-work.mjs';
 import { BOT_ORDER, SOLIO_FACE, checkBot, bizBots, queueBot, opsBot, setupBot, friendOf } from './solio-office-model.mjs';
 export { dayWords };
 
@@ -124,6 +125,10 @@ export function degradeItem(item) {
 }
 
 function act(id, label, kind, more = {}) { return { id, label, kind, go: false, consent: null, ends: false, undo: false, busy: false, disabled: false, run: {}, ...more }; }
+/* 오늘은 넘기기. 바로 끝낼 수 없는 일(PC 점검, 일정, 답을 더 생각할 문의)이 하루를 붙잡지 않게 직접 하실 일에는 모두 이 단추가 있다.
+   원천이 제 넘기기를 냈으면 그것을 쓰고, 없으면 목록이 맨 끝에 하나 단다(원천이 내는 동작 넷에는 세지 않는다). 남아 있으면 다음 날 다시 선다 */
+const passAct = () => act('skip', '오늘은 넘기기', 'skip', { ends: true, undo: true, said: '오늘은 넘겼습니다.', run: { ledger: 'today' } });
+const canPass = acts => (acts.some(a => a.kind === 'skip') ? acts : [...acts, passAct()]);
 /* 노란 단추: 정한 하나에만. 없으면 맨 앞(끝냄 표시와 넘기기는 빼고) */
 function goOne(acts, pick = null) {
   const out = acts.slice(0, ACTS_MAX).map(a => ({ ...a, go: false }));
@@ -437,17 +442,38 @@ function fromWork(c, at) {
   // 손님께 먼저 연락하는 일은 오늘이 아니라 이번 주의 일이다. 넘기면 그 주에는 다시 서지 않는다(번호가 주마다 바뀐다)
   const name = /^day-([a-z]+)-/.exec(c.id)?.[1], week = name === 'people';
   const [lead = '', ...rest] = lines(dayWords(str(c.detail), at)), title = cutTitle(dayWords(flat(c.title), at)) || '확인할 일';
-  const table = rest.map(s => { const i = s.indexOf('  '); return i < 0 ? [flat(s), ''] : [flat(s.slice(0, i)), flat(s.slice(i))]; });
-  return { id: 'ops:' + safeKey(c.id), src: 'ops', band: week ? 'week' : 'now', rank: WORK_RANK[name] || 209, title, line: flat(lead), meta: '', fp: idsFp(fpOf(c.id), c.ids),
+  // 시각은 말하는 대로 읽는다. 사장님이 지은 이름(왼쪽)은 손대지 않는다
+  const line = clockKo(flat(lead)), table = rest.map(s => { const i = s.indexOf('  '); return i < 0 ? [flat(s), ''] : [flat(s.slice(0, i)), clockKo(flat(s.slice(i)))]; });
+  return { id: 'ops:' + safeKey(c.id), src: 'ops', band: week ? 'week' : 'now', rank: WORK_RANK[name] || 209, title, line, meta: '', fp: idsFp(fpOf(c.id), c.ids),
     group: null, row: null, bot: opsBot(str(c.kind), c.id),
-    detail: { kind: 'card', head: title, lead: flat(lead), table, draft: null, facts: [], note: '', acts: goOne([
+    detail: { kind: 'card', head: title, lead: line, table, draft: null, facts: [], note: '', acts: goOne([
       act('panel', flat(c.label) || '자세히 보기', 'open', { run: { ops: { id: c.id, panel: true, open: { ...c.open } } } }),
-      act('skip', week ? '이번 주는 넘기기' : '오늘은 넘기기', 'skip', { ends: true, undo: true, said: week ? '이번 주는 넘겼습니다.' : '오늘은 넘겼습니다.', run: { ledger: 'skip' } })]) } };
+      week ? act('skip', '이번 주는 넘기기', 'skip', { ends: true, undo: true, said: '이번 주는 넘겼습니다.', run: { ledger: 'skip' } }) : passAct()]) } };
 }
+/* 그 자리에서 끝낼 수 있는 가게 일(2026-12-23, solio-today-work.mjs). 본체가 주문을 함께 실어 준 카드다. 주문마다 제 단추와 지문을 갖고, 넘기기도 주문마다 적는다 */
+function fromWorkPack(c, today, at) {
+  const p = workPack(c, today);
+  if (!p) return null;
+  const row = fromWork(c, at), key = id => `${row.id}:${safeKey(id)}`;
+  return { row, many: p.many, lead: p.lead, more: p.more, unit: p.unit, jobs: p.jobs.map(j => ({ ...j, key: key(j.key), title: cutTitle(j.title), who: cutTitle(j.who, 40), fp: fpOf(c.id, j.key, ...j.mark.map(String)),
+    acts: goOne(j.acts.map(a => (a.kind === 'skip' ? passAct()
+      : act(a.id, a.label, a.kind, { ends: a.ends === true, run: { ops: { id: c.id, ...a.run, ...(a.said ? { say: a.said } : {}) } } })))) })) };
+}
+/* 하나면 그 일이 그대로 카드이고, 여럿이면 문의 묶음처럼 한 줄에서 하나씩 펼친다. 줄의 열쇠는 하나만 남아도 그대로라 보던 자리를 잃지 않는다. 그래서 단추의 임자(owner)는 줄이 아니라 그 일이다 */
+function packItem(p, jobs, ui) {
+  const base = { ...p.row }, one = jobs.length === 1 ? jobs[0] : null, cur = jobs.find(j => j.key === ui.ask || j.key === ui.sel) || jobs[0];
+  if (one) return { ...base, owner: one.key, title: one.title, line: one.lead, fp: one.fp, detail: { kind: 'card', head: one.title, lead: one.lead, table: one.table, draft: one.draft, facts: [], note: '', acts: one.acts } };
+  const title = cutTitle(p.many(jobs.length));
+  return { ...base, title, line: jobs.map(j => j.who).slice(0, 2).join(', '), fp: fpOf(...jobs.map(j => j.fp)),
+    detail: { kind: 'reply', head: title, lead: p.lead, cur: cur.key, more: p.more, unit: p.unit,
+      asks: jobs.map(j => ({ id: j.key, key: j.key, who: j.who, title: j.title, when: j.when, said: '', lead: j.lead, table: j.table, facts: [], draft: j.draft?.text || '', label: j.draft?.label || '', note: '', fail: false, fp: j.fp, acts: j.acts })) } };
+}
+/* 단추의 임자. 묶음이 하나로 줄어든 가게 일은 줄 열쇠와 임자가 다르다 */
+const ownerOf = i => i.owner || i.id;
 export function fromOps(data, at = Date.now()) {
-  const items = [], asks = [];
+  const items = [], asks = [], packs = [];
   for (const c of Array.isArray(data?.cards) ? data.cards : []) {
-    if (isObj(c) && isObj(c.open) && typeof c.id === 'string' && c.id) { items.push(fromWork(c, at)); continue; }
+    if (isObj(c) && isObj(c.open) && typeof c.id === 'string' && c.id) { const p = fromWorkPack(c, data.asOf, at); if (p) packs.push(p); else items.push(fromWork(c, at)); continue; }
     // 「찾은 것이 없다」, 「자료를 채워 달라」 같은 결과는 할 일이 아니다. 가게 업무에 그대로 있다
     if (!isObj(c) || typeof c.id !== 'string' || !c.id || OPS_DIGEST.includes(c.id) || !opsTask(c)) continue;
     const r = readOps(c, at);
@@ -474,13 +500,14 @@ export function fromOps(data, at = Date.now()) {
     else if (now && draft) acts = (lead || kind === 'wait') && forward.length ? [copy, ...picks(2), panel] : [...make, copy, mark('sent', '보냈어요'), ...picks(1), panel];
     else acts = [...picks(draft ? 1 : now ? 3 : 2), ...make, ...(draft ? [copy] : []), ...(forward.length ? [] : [mark('seen', '확인했어요')]), panel, ...(!now && forward.length ? [skip] : [])];
     if (lead && draft) { asks.push({ id, key: id, who: askName(title), when: r.ref, said: r.said, draft, note: r.tip, fp, acts: goOne(acts, a => a.id === 'copy') }); continue; }
-    const band = now ? 'now' : 'week';
-    const rank = now ? (lead ? 120 : 200 + OPS_NOW.indexOf(kind)) : 800 + (OPS_WEEK.includes(kind) ? OPS_WEEK.indexOf(kind) : OPS_WEEK.length);
+    // 이미 연락하고 손님의 답을 기다리는 줄은 지금 하실 일이 아니라 이번 주의 맨 위에 선다. 기한이 지나면 본체가 다른 이름으로 올려 오늘로 돌아온다
+    const waits = kind === 'wait' && / 응답 대기$/.test(str(c.title)), band = now && !waits ? 'now' : 'week';
+    const rank = waits ? 380 : now ? (lead ? 120 : 200 + OPS_NOW.indexOf(kind)) : 800 + (OPS_WEEK.includes(kind) ? OPS_WEEK.indexOf(kind) : OPS_WEEK.length);
     items.push({ id, src: 'ops', band, rank, title, line: r.line, meta: r.meta, fp, group: null, row: null, bot: opsBot(kind, c.id),
       detail: { kind: 'card', head: title, lead: r.lead, table: r.table, draft: draft ? { text: draft, label: OPS_DRAFT[kind] || '초안' } : null, facts: r.facts, preview: r.preview,
         note: '', acts: goOne(acts, now && draft ? a => a.id === (make.length ? 'make' : 'copy') : null) } });
   }
-  return { items, asks };
+  return { items, asks, packs };
 }
 
 /* 돈 줄(2026-12-16, docs/디자인/솔리오_돈줄_20261216): 매출 장부의 요약에서 선다. 원천은 가게 업무(ops) 그대로이고 열쇠는 ops:money-로 시작한다.
@@ -588,6 +615,12 @@ export function canonFillOf(quote) {
   const prices = [product && paid(quote.price) ? `${product} ${won(quote.price)}` : '', option && paid(quote.extra) ? `${option.replace(/\s*추가금$/, '')} 추가금 ${won(quote.extra)}` : ''];
   return { oneLiner: WEB_JOBS[quote.industry], products: [menu, option].filter(Boolean).join(', '), pricing: prices.filter(Boolean).join(', ') };
 }
+/* 앱에서 만든 첫 견적의 품목과 가격으로 미리 적을 칸. 적는 꼴은 웹에서 온 견적과 같다 */
+export function quoteFillOf(o) {
+  const item = str(o?.item).trim();
+  if (!item || !Number.isSafeInteger(o.price) || o.price <= 0) return null;
+  return { products: item.replace(/(케이크)\s*(?:[1-6]\s*호|미니|도시락)$/, '$1'), pricing: `${item} ${o.price.toLocaleString('ko-KR')}원` };
+}
 /* 미리 보기: 적는 대로 바뀌는 답장 초안 한 줄. 안 적은 칸은 흐린 보기 값이다 */
 function canonPreview(values) {
   const slot = k => { const f = CANON_FIELDS.find(x => x.key === k), v = flat(values[k]); return v ? { text: v, filled: true } : { text: f.hint.replace(/^예: /, ''), filled: false }; };
@@ -633,6 +666,8 @@ export function fromSetup({ setups = [], fixes = null, canon = null, form = null
   return out;
 }
 const CANON_WEB = Object.freeze({ line: '웹에서 적은 내용을 확인합니다.', lead: '웹에서 적은 내용이 채워져 있습니다.', open: '비어 있는 손님 칸을 채우고 바꿀 곳을 고친 뒤 저장하면 됩니다.', ready: '바꿀 곳을 고친 뒤 저장하면 됩니다.' });
+/* 방금 만든 견적의 상품과 가격이 미리 적혀 있을 때 */
+const CANON_QUOTE = Object.freeze({ line: '방금 견적에 적은 내용을 확인합니다.', lead: '방금 견적에 적은 상품과 가격을 채워 두었습니다.', open: '비어 있는 칸만 적고 저장하면 됩니다.', ready: '바꿀 곳을 고친 뒤 저장하면 됩니다.' });
 function canonItem(canon, form) {
   const doc = isObj(canon.canon) ? canon.canon : {};
   const values = {}, other = isObj(form?.other) ? form.other : {};
@@ -640,11 +675,11 @@ function canonItem(canon, form) {
   const any = CANON_FIELDS.some(f => flat(values[f.key]));
   const fields = CANON_FIELDS.map(f => ({ key: f.key, label: f.label, hint: f.hint, value: values[f.key], max: f.max, other: flat(other[f.key]) ? `다른 곳에서 적은 글: ${flat(other[f.key])}` : '' }));
   const save = act('save', '저장하기', 'do', { busy: form?.busy === true, disabled: !any, ends: true, run: { canon: true } });
-  const title = '내 가게 정보 채우기', line = '네 칸만 적으면 됩니다.', web = form?.web === true;
+  const title = '내 가게 정보 채우기', line = '네 칸만 적으면 됩니다.', web = form?.web === 'quote' ? CANON_QUOTE : form?.web === true ? CANON_WEB : null;
   // 웹에서 넣은 값이 미리 적혀 있어도 같은 줄이다. 지문은 그대로 두고 글만 바꾼다
-  return { id: 'setup:canon', src: 'setup', band: 'setup', rank: 100, title, line: web ? CANON_WEB.line : line, meta: '',
+  return { id: 'setup:canon', src: 'setup', band: 'setup', rank: 100, title, line: web ? web.line : line, meta: '',
     fp: fpOf('canon', title, line), group: null, row: 'biz', bot: setupBot('canon'),
-    detail: { kind: 'form', head: '내 가게 정보 채우기', lead: web ? `${CANON_WEB.lead} ${str(canonValueAt(doc, ['audience', 'targetCustomers'])).trim() ? CANON_WEB.ready : CANON_WEB.open}` : '이 네 칸으로 솔리오가 답장 초안을 쓰고 맞는 자료를 모읍니다.', fields, preview: canonPreview(values),
+    detail: { kind: 'form', head: '내 가게 정보 채우기', lead: web ? `${web.lead} ${str(canonValueAt(doc, ['audience', 'targetCustomers'])).trim() ? web.ready : web.open}` : '이 네 칸으로 솔리오가 답장 초안을 쓰고 맞는 자료를 모읍니다.', fields, preview: canonPreview(values),
       note: flat(form?.msg), fail: form?.fail === true, acts: goOne([save, later()], a => a.id === 'save') } };
 }
 
@@ -667,9 +702,10 @@ const weekFp = (fp, week) => (week ? `${fp}~w${week}` : fp);
 /* 여러 주문을 묶은 줄의 지문에는 든 주문이 붙는다. 넘긴 뒤 처리해서 줄어든 것은 숨은 채로 있고, 새것이 더해지면 다시 선다 */
 const idsFp = (fp, ids) => (Array.isArray(ids) && ids.length ? `${fp}~s${ids.map(hashText).sort().join('.')}` : fp);
 const partsOfFp = fp => { const m = /^(.*?)(?:~s([a-z0-9.]+))?(?:~w(\d+))?$/.exec(str(fp)); return { head: m ? m[1] : str(fp), ids: m?.[2]?.split('.') || [], week: Number(m?.[3]) || 0 }; };
-const ledgerHides = (ledger, id, fp) => {
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const ledgerHides = (ledger, id, fp, at) => {
   const r = ledger?.rows?.[id];
-  if (!isObj(r)) return false;
+  if (!isObj(r) || (r.how === 'today' && !sameDay(r.at, at))) return false;
   const was = partsOfFp(r.fp), now = partsOfFp(fp);
   return was.head === now.head && now.week <= was.week && now.ids.every(x => was.ids.includes(x));
 };
@@ -760,7 +796,9 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
 
   // 모은 자료 줄을 먼저 짓는다. 솔리오 자리의 공고 조건은 그 줄이 실제로 섰거나 넘겼을 때만 점검 줄에서 뺀다(카본 화면 검수 E1)
   const k = ok('collect') ? fromCollect(collect?.snap, now) : [];
-  const kLive = k.filter(i => !ledgerHides(ledger, i.id, i.fp)).length;
+  // 오늘은 넘긴 것(off). 내일 남아 있으면 다시 서고, 다 끝낸 화면이 그 수를 말한다
+  const off = new Set(), hides = (id, fp) => { const yes = ledgerHides(ledger, id, fp, now); if (yes && ledger.rows[id].how === 'today') off.add(id); return yes; };
+  const kLive = k.filter(i => !hides(i.id, i.fp)).length;
   const c = ok('check') ? fromCheck({ ...(check || {}), running, queue, collectRows: { live: kLive, skipped: k.length - kLive, state: states.collect } }) : { items: [], setups: [], rows: [] };
   const q = ok('queue') ? fromQueue(queue, now) : [];
   const o = ok('ops') && isObj(ops?.data) ? fromOps(ops.data, now) : { items: [], asks: [] };
@@ -773,11 +811,17 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
   const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)
-    .filter(a => !ledgerHides(ledger, a.id, a.fp));
-  const checked = [];
-  for (const it of trimDues(all.filter(i => i.group !== 'reply').filter(i => !ledgerHides(ledger, i.id, i.fp)), Number(ops?.money?.dueMore) || 0)) checked.push(validateItem(it).length ? degradeItem(it) : it);
+    .filter(a => !hides(a.id, a.fp)).map(a => ({ ...a, acts: canPass(a.acts) }));
+  const checked = [], put = i => { const it = validateItem(i).length ? degradeItem(i) : i; checked.push(it.band === 'week' ? it : { ...it, detail: it.detail.kind === 'reply' ? { ...it.detail, asks: it.detail.asks.map(a => ({ ...a, acts: canPass(a.acts) })) } : { ...it.detail, acts: canPass(it.detail.acts) } }); };
+  for (const it of trimDues(all.filter(i => i.group !== 'reply').filter(i => !hides(i.id, i.fp)), Number(ops?.money?.dueMore) || 0)) put(it);
   // 묶음 안에 든 줄 → 그 묶음. 알림함이나 다른 방이 그 줄의 열쇠로 찾아와도 묶음에서 그것을 펼친다
   const inside = new Map(replyAsks.map(a => [a.id, 'queue:replies']));
+  for (const p of o.packs || []) {
+    const jobs = p.jobs.filter(j => !hides(j.key, j.fp));
+    if (!jobs.length) continue;
+    for (const j of jobs) inside.set(j.key, p.row.id);
+    put(packItem(p, jobs, u));
+  }
   if (replyAsks.length) {
     const cur = openAsk(replyAsks, u);
     checked.push({ id: 'queue:replies', src: 'queue', band: 'now', rank: 100, title: `문의 ${replyAsks.length}건에 답하기`, line: replyAsks.map(a => a.who).slice(0, 2).join(', '),
@@ -805,14 +849,15 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const items = new Map(checked.map(i => [i.id, i]));
 
   // 괜찮은 것 판(3-1): off가 아닌 모든 줄과 판정. 넘긴 처음 설정은 그 줄의 판정대로 선다. 아직 시작하지 않은 것(unset)은 제 낱말로 서고 세지 않는다.
-  // 조건이 사람이 미뤄 둔 일감(미룸)에만 있는 경고 줄은 「미뤄 두었습니다」, 봤다고 넘긴 소식뿐이면 「확인했습니다」로 선다(판정은 listed, 셈에는 들지 않는다)
+  // 오늘은 넘긴 경고 줄과, 조건이 사람이 미뤄 둔 일감(미룸)에만 있는 경고 줄은 「미뤄 두었습니다」, 봤다고 넘긴 소식뿐이면 「확인했습니다」로 선다(판정은 listed, 셈에는 들지 않는다)
   const listedRows = new Set(checked.filter(i => i.row).map(i => i.row));
   const queueListed = checked.some(i => i.src === 'queue' && i.band === 'now' && i.checkOnly !== true && !i.id.startsWith('queue:agenda-'));
-  const queueLater = Array.isArray(queue?.later) && queue.later.some(x => isObj(x) && typeof x.key === 'string');
+  // 미룸에 있거나, 문의와 할 일을 오늘은 모두 넘겼다
+  const queueLater = (Array.isArray(queue?.later) && queue.later.some(x => isObj(x) && typeof x.key === 'string')) || [...q, ...o.asks].some(i => off.has(i.id) && !i.id.startsWith('queue:agenda-'));
   // 끝까지 돈 점검이 아직 없는 첫날에는 못 읽은 것이 아니라 아직 점검하지 않은 것이다. 고장처럼 읽히지 않게 「점검 전」이라고 말한다
   const notYet = sched?.ranOnce === false && !halted;
   const fineRows = c.rows.map(r => {
-    const held = r.kind === 'covered' && (r.held === 'later' || r.held === 'seen') ? r.held : r.kind === 'todo' && !queueListed && queueLater ? 'later' : '';
+    const held = off.has(`check:${r.key}`) ? 'later' : r.kind === 'covered' && (r.held === 'later' || r.held === 'seen') ? r.held : r.kind === 'todo' && !queueListed && queueLater ? 'later' : '';
     const rest = r.unset === true ? 'unset' : 'unsure';
     const state = held ? 'listed' : r.kind === 'ok' ? 'ok' : r.kind === 'unsure' ? rest : r.kind === 'todo' ? (queueListed ? 'listed' : 'unsure')
       : r.kind === 'item' || r.kind === 'covered' || r.held === 'list' || listedRows.has(r.key) ? 'listed' : rest;
@@ -840,7 +885,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   let no = 0;
   // 하는 중은 조정기가 쥔 것(busy)과 원천이 동작에 달아 준 것(점검 줄의 다시 읽기, 내 가게 정보 저장) 둘이다
   // 봇의 일이 아닌 줄(처음 할 일, AI 직원의 일)은 솔리오 얼굴로 선다. 얼굴과 번호가 섞이지 않게 한다
-  const row = i => ({ id: i.id, no: ++no, friend: friendOf(i.bot) || SOLIO_FACE, title: i.title, line: i.line, meta: busyOf(i.id) || i.detail.acts?.some(a => a.busy === true) || (i.detail.kind === 'reply' && i.detail.asks.some(a => busyOf(a.key) || a.acts.some(x => x.busy === true))) ? '하는 중' : i.meta });
+  const row = i => ({ id: i.id, no: ++no, friend: friendOf(i.bot) || SOLIO_FACE, title: i.title, line: i.line, meta: busyOf(ownerOf(i)) || i.detail.acts?.some(a => a.busy === true) || (i.detail.kind === 'reply' && i.detail.asks.some(a => busyOf(a.key) || a.acts.some(x => x.busy === true))) ? '하는 중' : i.meta });
   const shown = { setup: bands.setup.map(row), now: bands.now.map(row), week: weekOpen ? bands.week.map(row) : [] };
 
   // 자세히. 동작은 장면에 run 없이 싣고, 원래 동작은 단추 열쇠 표(found)로만 쥔다
@@ -859,7 +904,8 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       const at = Number.isFinite(copied[owner]) ? copied[owner] : null;
       const off = b || a.disabled === true || (a.kind === 'mark' && at != null && now - at >= 0 && now - at < COPY_GUARD_MS);
       const cs = consentOf(a.consent, a.label);
-      inner.push({ id: `${owner}:${a.id}`, label: a.label, kind: a.kind, go: !consentOn && (sentNext ? a === sentNext : goNext ? a === goNext : a.go === true), off, busy: b, consent: cs, owner, fp, src: a });
+      // 복사한 바로 뒤에는 방금 보낸 것이다. 가게 업무 방처럼 「이미」를 뗀다(solio-work-model.mjs)
+      inner.push({ id: `${owner}:${a.id}`, label: a === sentNext ? a.label.replace(/^이미 /, '') : a.label, kind: a.kind, go: !consentOn && (sentNext ? a === sentNext : goNext ? a === goNext : a.go === true), off, busy: b, consent: cs, owner, fp, src: a });
     }
   };
   if (showDetail && sel === 'fine') {
@@ -869,7 +915,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   } else if (showDetail && items.has(sel)) {
     const it = items.get(sel);
     const pos = visible.findIndex(i => i.id === it.id), inBand = bands[it.band].findIndex(i => i.id === it.id);
-    const nt = notes[it.id];
+    const nt = notes[ownerOf(it)];
     detail = { id: it.id, kind: it.detail.kind, k: BAND_K[it.band], kn: !open && it.band !== 'week' && inBand >= 0 ? `${inBand + 1} / ${bands[it.band].length}` : '',
       pos: pos >= 0 ? pos + 1 : 0, of: visible.length, head: it.detail.head, lead: it.detail.lead || '', table: it.detail.table || [],
       draft: it.detail.draft?.text ? { text: it.detail.draft.text, label: it.detail.draft.label || '초안' } : null,
@@ -880,15 +926,15 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       const cur = it.detail.asks.find(a => a.key === it.detail.cur) || it.detail.asks[0];
       const cn = notes[cur.key];
       detail.cur = cur.key;
-      detail.asks = it.detail.asks.map(a => ({ key: a.key, who: a.who, said: a.said, draft: a.draft, when: a.when, lead: a.lead || '', table: a.table || [], facts: a.facts || [] }));
-      detail.draft = cur.draft ? { text: cur.draft, label: '답장 초안' } : null;
+      detail.asks = it.detail.asks.map(a => ({ key: a.key, who: a.who, title: a.title || '', said: a.said, draft: a.draft, when: a.when, lead: a.lead || '', table: a.table || [], facts: a.facts || [] }));
+      detail.draft = cur.draft ? { text: cur.draft, label: cur.label || '답장 초안' } : null;
       detail.more = it.detail.more;
       detail.unit = it.detail.unit;
       // 누르기 전에는 나가는 것 한 줄(받는 사람과 첨부), 누른 뒤에는 그 결과다
       detail.note = isObj(cn) ? flat(cn.text) : cur.note || '';
       detail.fail = isObj(cn) ? cn.fail === true : cur.fail === true;
       putActs(cur.acts, cur.key, cur.fp);
-    } else putActs(it.detail.acts, it.id, it.fp);
+    } else putActs(it.detail.acts, ownerOf(it), it.fp);
     detail.acts = inner.map(({ owner, fp: _fp, src: _src, ...rest }) => rest);
   }
 
@@ -902,7 +948,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const menuItem = typeof u.menu === 'string' && showList && visible.some(i => i.id === u.menu) ? items.get(u.menu) : null;
   const menuActs = !menuItem ? [] : menuItem.detail.kind === 'reply' ? (menuItem.detail.asks.find(a => a.key === menuItem.detail.cur) || menuItem.detail.asks[0]).acts : menuItem.detail.acts || [];
   const menuCur = menuItem?.detail.kind === 'reply' ? menuItem.detail.asks.find(a => a.key === menuItem.detail.cur) || menuItem.detail.asks[0] : null;
-  const menuOwner = !menuItem ? '' : menuCur ? menuCur.key : menuItem.id, menuFp = !menuItem ? '' : menuCur ? menuCur.fp : menuItem.fp;
+  const menuOwner = !menuItem ? '' : menuCur ? menuCur.key : ownerOf(menuItem), menuFp = !menuItem ? '' : menuCur ? menuCur.fp : menuItem.fp;
   const menuAct = { 'menu-open': null, 'menu-orig': menuItem && menuItem.detail.kind !== 'reply' ? menuActs.find(a => a.kind === 'open') || null : null,
     'menu-copy': menuActs.find(a => a.kind === 'copy') || null, 'menu-skip': menuItem && menuItem.detail.kind !== 'reply' ? menuActs.find(a => a.kind === 'skip') || null : null };
   const mcond = { any: !!menuItem, open: !!menuAct['menu-orig'], draft: !!menuAct['menu-copy'], skip: !!menuAct['menu-skip'] };
@@ -950,12 +996,12 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   }
   const nowStep = runInfo ? runInfo.steps.find(x => x.state === 'now') || null : null;
   // now와 week는 오늘 화면의 머리가 말하는 수 그대로다. 사무실도 이 수를 말한다(두 화면이 다른 수를 말하지 않게)
-  const tally = { bots: per, total: { now: n, week: w, fine: fineN }, failedSrc: TODAY_SOURCES.filter(x => states[x] === 'failed' || states[x] === 'partial'),
+  const tally = { bots: per, total: { now: n, week: w, fine: fineN }, off: off.size, failedSrc: TODAY_SOURCES.filter(x => states[x] === 'failed' || states[x] === 'partial'),
     run: nowStep ? { bot: checkBot(nowStep.key) ?? null, key: nowStep.key, label: nowStep.name } : null };
 
   const scene = {
     visible: true, phase: running ? 'running' : 'idle', date: dateWords(now), head, note: flat(note),
-    bands: { setup: { name: BAND_K.setup, n: bands.setup.length, rows: shown.setup }, now: { n: bands.now.length, rows: shown.now }, week: { n: w, open: weekOpen, rows: shown.week } },
+    bands: { setup: { name: BAND_K.setup, n: bands.setup.length, rows: shown.setup }, now: { n: bands.now.length, rows: shown.now }, week: { n: w, open: weekOpen, ids: bands.week.map(i => i.id), rows: shown.week } },
     fine: { on: fineOn, ok: okN, unsure: unsureN, label: fineLabel },
     sel, detail, run: runInfo,
     foot: { line: running || askShown ? '' : halted && lineKind !== 'stop' ? HALTED_SAY : flat(sched?.line), failed, failLine: failed > 0 && !running ? `${placeWords(failed)}을 읽지 못했습니다.` : '', ask: askShown,
@@ -963,7 +1009,9 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
       progress: runInfo ? { n: runInfo.step, of: runInfo.total, percent: runInfo.percent, label: `점검 중 ${Math.min(runInfo.total, runInfo.step + 1)} / ${runInfo.total}` } : null },
     toast, menu, open, narrow, count: n, controls,
   };
-  return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally, moved, inside };
+  // 한 장씩 보기는 줄이 없어졌을 때 그 점검이 괜찮다고 했는지(fine)로 정말 끝낸 것인지 안다
+  return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally, moved, inside,
+    rowOf: new Map(visible.map(i => [i.id, i.row || ''])), fine: new Set(fineRows.filter(r => r.state === 'ok').map(r => r.key)) };
 }
 export const buildTodayList = args => buildTodayModel(args).scene;
 

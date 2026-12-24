@@ -7,6 +7,7 @@ const {availability,settings,catalog}=require('./solio-studio-orders.cjs');
 const {goods,record,schedule,title,worth}=require('./solio-studio-flow.cjs');
 const {made,remaining,supplies}=require('./solio-daily-fulfillment.cjs');
 const {localDay}=require('./solio-ops-sources.cjs');
+const {whenKo}=require('./solio-when-text.cjs');
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const say=day=>Number(day.slice(5,7))+'월 '+Number(day.slice(8,10))+'일';
 const active=(data,o)=>o.confirmed&&!o.cancelled&&!record(data,o).delivered;
@@ -90,7 +91,7 @@ function delay(ctx,data,v){
       }))options.push(at(stamp));
     }
   }
-  const told=s=>say(s)+' '+s.slice(11);
+  const told=s=>whenKo(s.slice(0,10),s.slice(11));
   return {from:at(start),to:at(end),known,clashes,lines:['기존 약속 '+at(start)+', 예상 전달 '+at(end),...clashes.map(c=>c.item+' '+c.at+' '+c.why)],options,
     draft:'안녕하세요. '+told(at(start))+'에 약속드린 '+title(o)+' 작업이 늦어지고 있습니다. 죄송합니다. '+
       (options.length?options.map(told).join(' 또는 ')+' 중에 괜찮으신 시간이 있을까요?':'가능한 시간을 확인해 바로 다시 연락드리겠습니다.')};

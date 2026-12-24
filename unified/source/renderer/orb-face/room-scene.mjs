@@ -315,8 +315,10 @@ export function installRoomScene(core) {
       if (fixes) core.todayFixShown = { account: state.accountKey, fixes };
       core.syncOpsScene(!!cockpit);
       core.syncAgendaScene(!!cockpit);
-      if (at !== 'oneclick' || todoOn || core.aside) core.listCtl.leave();
-      const today = cockpit ? core.listCtl.scene(todaySources(state, { cockpit, officeCockpit, fixes, due })) : null;
+      const onToday = at === 'oneclick' && !todoOn && !core.aside;
+      if (!onToday) { core.listCtl.leave(); core.deckCtl.leave(); }
+      const todaySrc = cockpit ? todaySources(state, { cockpit, officeCockpit, fixes, due }) : null;
+      const { today, deck } = todaySrc && onToday ? core.todayDeckOf(state, todaySrc, core.listCtl.scene(todaySrc)) : { today: todaySrc ? core.listCtl.scene(todaySrc) : null, deck: null };
       const inboxScene = core.inboxOf(state, scenes, programs, at, t, today ? today.count : null);
       // 머리의 탭 셋과 더 보기의 줄(한 목록 설계 4-1, 4-3). 새 알림 수는 알림 줄이 든다
       const places = place ? placeTabs({ place: place.place, count: today?.count || 0 }) : null;
@@ -328,7 +330,7 @@ export function installRoomScene(core) {
       if (more && more.open) more.office = core.officeSceneOf(state); else core.officeLeave();
       // 찾기(Ctrl K)의 봇 구역. 기능 이름은 개발판에서만, 「출시판으로 보기」를 켜면 가린다
       if (more) more.bots = { caps: core.officeUiFor(state.accountKey).release ? null : core.officeDevOf() };
-      return { space: core.space, account: member && state.accountKey ? state.accountKey : null, solio: core.solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, shop, work: at === WORK && !todoOn && !core.aside ? { target: core.workTarget, data: core.opsData } : null, workOn: opsUsable(), status, productItems, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: core.motifable(state), pickOn: core.pickable(state), communityOn: core.communityOn(state), calmOn: core.calmOn(), bizplan, inbox: inboxScene, today, place: place && { place: place.place, room: place.room }, places, more, exportOn: core.exportable(state), shortformOn: core.shortformable(state),
+      return { space: core.space, account: member && state.accountKey ? state.accountKey : null, solio: core.solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, shop, work: at === WORK && !todoOn && !core.aside ? { target: core.workTarget, data: core.opsData } : null, workOn: opsUsable(), status, productItems, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: core.motifable(state), pickOn: core.pickable(state), communityOn: core.communityOn(state), calmOn: core.calmOn(), bizplan, inbox: inboxScene, today, deck, place: place && { place: place.place, room: place.room }, places, more, exportOn: core.exportable(state), shortformOn: core.shortformable(state),
         // 매출 관리와 견적 비서: 방이 아니라 그 자리에서 여는 창 둘(내 가게, 오늘의 줄, 찾기)
         revenueOn: core.revenueOn(state), estimateOn: core.estimateOn() };
     }
@@ -337,7 +339,7 @@ export function installRoomScene(core) {
     core.resetAgenda(null);
     if (core.prog === 'bizplan' || core.prog === 'oneclick' || core.prog === 'more' || core.prog === SHOP || core.prog === WORK || core.prog === 'office-oneclick' || core.prog === 'custom' || DESIGN_AXIS_PROGS.includes(core.prog)) { core.prog = 'subs'; core.bizFocus = null; }
     core.todayNote = '';
-    core.listCtl.leave();
+    core.listCtl.leave(); core.deckCtl.leave();
     core.customAxis = false; core.customActiveKey = 'custom'; core.customMenuEdit = false; core.customSubnavOn = false;
     // 다른 공간으로 가면 일감 겹창(처음 안내)을 접는다(솔리오 안의 일이다)
     core.todo.open = false;

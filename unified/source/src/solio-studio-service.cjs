@@ -12,6 +12,7 @@ const ledger=require('./solio-daily-ledger.cjs');
 const daily=require('./solio-daily-brief.cjs');
 const setup=require('./solio-daily-setup.cjs');
 const growth=require('./solio-daily-growth.cjs');
+const {marks,hold,both}=require('./solio-daily-marks.cjs');
 const modules={ledger,setup,finance:require('./solio-daily-finance.cjs'),routine:require('./solio-daily-routine.cjs'),
   mobile:require('./solio-daily-mobile.cjs')};
 
@@ -21,13 +22,23 @@ const shopKey=doc=>hash(scope(doc)).slice(0,16);
 // 주문이 많은 가게의 자료는 접어 둔다(solio-studio-flow.cjs). 다른 가게의 것을 셀 때만 펴 보고, 펼 수 없으면 손대지 않는다
 const peek=(shop,version)=>{try{return flow.unpack(shop,version);}catch{return null;}};
 // 적어 둔 것이 없는 가게. 주문을 모두 지우면 빈 목록만 남기도 한다. 접어 둔 가게는 비어 있지 않다
-const blank=s=>!s||!Object.hasOwn(s,'packed')&&!s.orders?.length&&!s.rules?.length&&!Object.entries(s.daily||{}).some(([k,x])=>k!=='undo'&&x&&(typeof x!=='object'||Object.keys(x).length));
+const blank=s=>!s||!Object.hasOwn(s,'packed')&&!s.orders?.length&&!s.rules?.length&&!Object.entries(s.daily||{}).some(([k,x])=>k!=='undo'&&k!=='firsts'&&x&&(typeof x!=='object'||Object.keys(x).length));
+// 주문을 모두 지운 가게에도 처음 해낸 날은 남는다(solio-daily-marks.cjs). 그것까지 없어야 버려도 되는 자리다
+const bare=s=>blank(s)&&!s?.daily?.firsts;
 // 되돌리기는 그 자리에서 바로 앞에 적은 일이다. 폴더를 잇거나 끊거나 주문을 옮기면 앞의 일을 되돌릴 자리가 아니다
 const settle=(shop,version)=>{
   const s=shop&&peek(shop,version);
   if(!s?.daily?.undo)return shop;
   const {undo,...daily}=s.daily;
   return Object.hasOwn(shop,'packed')?flow.pack({...s,daily}):{...shop,daily};
+};
+// 옮겨 갈 자리에 주문은 없고 처음 해낸 날만 남아 있으면(blank) 옮겨 온 가게의 것과 합친다. 덮으면 그 가게가 해낸 날이 사라진다
+const moved=(shop,there,version)=>{
+  const s=settle(shop,version),kept=there?.daily?.firsts,open=kept&&s&&peek(s,version),firsts=open&&both(open.daily?.firsts,kept);
+  if(!firsts)return s;
+  const daily={...open.daily,firsts};
+  // 자료가 한도에 닿은 가게면 합치지 않고 옮긴다. 해낸 날 때문에 주문을 옮기지 못하게 하지 않는다
+  try{return Object.hasOwn(s,'packed')?flow.pack({...open,daily}):{...s,daily};}catch{return s;}
 };
 const settled=({shops,version})=>Object.fromEntries(Object.entries(shops).map(([k,shop])=>[k,settle(shop,version)]));
 // 처음 연결한 폴더로 폴더 없이 적은 주문을 옮긴다. 연결했다고 적던 주문이 눈앞에서 사라지지 않게 한다.
@@ -39,7 +50,7 @@ function adopt(doc,folder){
   if(!doc.studio?.shops)return 0;
   const {last,...studio}=doc.studio,shops=settled(studio);
   // 펼 수 없는 자료를 옮기면 새 폴더까지 열리지 않는다
-  if(from==='unlinked'&&!blank(shops.unlinked)&&peek(shops.unlinked,studio.version)&&blank(shops[folder.stamp])){shops[folder.stamp]=shops.unlinked;delete shops.unlinked;}
+  if(from==='unlinked'&&!bare(shops.unlinked)&&peek(shops.unlinked,studio.version)&&blank(shops[folder.stamp])){shops[folder.stamp]=moved(shops.unlinked,shops[folder.stamp],studio.version);delete shops.unlinked;}
   doc.studio={...studio,shops};
   return from!==folder.stamp&&shops[from]?seen:0;
 }
@@ -121,7 +132,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       const from=Object.keys(doc.studio?.shops||{}).find(k=>hash(k).slice(0,16)===value.key);
       // 옮길 자리는 지금 폴더라, 누른 사람이 보던 폴더(shop)를 반드시 함께 받는다
       ensure(shop&&from&&value.approved===true&&elsewhere(doc).some(s=>s.key===value.key&&s.bring),'옮길 주문을 다시 확인하세요.');
-      const previous=doc.studio,shops={...previous.shops,[scope(doc)]:settle(previous.shops[from],previous.version)};
+      const previous=doc.studio,shops={...previous.shops,[scope(doc)]:moved(previous.shops[from],previous.shops[scope(doc)],previous.version)};
       delete shops[from];
       await verify();guard();
       doc.studio={...previous,shops};
@@ -154,6 +165,12 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       if(live)ensure(pair,'휴대폰을 다시 연결해 주세요.');
       const ticket=live?pair.match(value.input,current.data.revision):undefined;
       Object.assign(result,(value.section==='growth'?growth:modules[value.section]).modify(ctx,data,value.input,now,ticket));
+      if(value.section==='ledger'&&value.input.op==='undo'&&held){
+        if(Object.hasOwn(held,'firsts')){if(held.firsts)data.daily.firsts=held.firsts;else delete data.daily.firsts;}
+        // 확정을 되돌리면 확정한 때도 함께 지운다. 취소를 되돌리면 확정한 예약으로 돌아오니 그대로 둔다
+        const back=data.orders.find(o=>o.id===held.id);
+        if(back&&!back.confirmed&&!back.cancelled)delete back.confirmedAt;
+      }
       if(['setup','mobile'].includes(value.section)&&value.input.op==='preview')return result;
       changed=true;
       }
@@ -185,8 +202,11 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       ensure((check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
       return {link:makeLink(order)};
     }else if(['issue','rule','check','accept','remove'].includes(cmd)){
-      const old=value.id&&data.orders.find(o=>o.id===value.id),{source}=old||{};
+      const old=value.id&&data.orders.find(o=>o.id===value.id),{source}=old||{},booked=old?.confirmed?old.confirmedAt||old.issuedAt:now;
       const prior=old&&['accept','remove'].includes(cmd)?ledger.capture(data,old,value.excess?ctx.today:'',!!old.pending&&cmd==='accept'):null;
+      // 주문을 지우거나, 바꾼 조건으로 갈아 끼우거나, 확정하기 전의 견적을 다시 만들면 앞의 기록이 사라진다. 처음 해낸 날은 그 앞에 따로 챙긴다(solio-daily-marks.cjs)
+      const gone=cmd==='remove'&&value.discard!==true,lost=gone||cmd==='accept'&&old?.pending||cmd==='issue'&&!old?.confirmed;
+      const firsts=old&&lost?hold(data,ledger.view(ctx,data,now).rows,old.id,gone):null;
       const change=flow.amendment(orders,ctx,data,cmd,value,now);
       if(change){
         // 확정한 주문의 바꾼 조건(변경안). 답을 적은 일과 바꾸지 않기로 한 일은 바로 되돌릴 수 있다
@@ -201,6 +221,14 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
         if((cmd==='remove'||cmd==='issue')&&data.daily.mobile&&value.id)delete data.daily.mobile[value.id];
       }
       if(cmd==='check')return result;
+      // 예약을 확정한 때를 적는다. 바꾼 조건으로 갈아 끼워도 처음 확정한 때 그대로다
+      const kept=cmd==='accept'&&data.orders.find(o=>o.id===value.id);
+      if(kept?.confirmed&&booked)kept.confirmedAt=booked;
+      if(firsts){
+        // 방금 적은 답을 되돌리면 챙겨 둔 날도 앞 모습으로 돌린다
+        if(data.daily.undo&&data.daily.undo!==held)data.daily.undo.firsts=data.daily.firsts??null;
+        data.daily.firsts=firsts;
+      }
       changed=true;
     }else ensure(cmd==='open','알 수 없는 요청입니다.');
     if(changed){
@@ -223,7 +251,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       }
       // 되돌릴 표시까지 다 적은 다음에 접는다
       const {lessons,folder}=data,shops={...doc.studio?.shops};
-      if(blank({orders:data.orders,rules:data.rules,daily:data.daily}))delete shops[scope(doc)];else shops[scope(doc)]=flow.pack(data);
+      if(bare({orders:data.orders,rules:data.rules,daily:data.daily}))delete shops[scope(doc)];else shops[scope(doc)]=flow.pack(data);
       // 나눠 건네기, 환불, 묶음 할인, 재료 주문을 적은 장부는 그것을 모르는 앞 판이 열지 못하게 4판으로 올린다
       const extended=data.extended||doc.studio?.version===4;
       const next={...(extended?{format:'delivery-v1'}:{}),version:extended?4:grown(doc,data,shops)?3:2,lessons,folder,shops,...(doc.studio?.last?{last:doc.studio.last}:{})};
@@ -270,7 +298,7 @@ const brief=(ctx,doc,now)=>{
   // 이 대화로 보낸 견적의 주문들. 지운 주문은 보낸 날에 끝난 것으로 보고, 다른 가게에 적은 주문은 여기서 처지를 모른다(away)
   const mine=ref=>(ctx.offers?.get(ref)||[]).map(q=>rows.find(o=>o.id===q.id)||(kept.has(q.id)?{away:true}:{step:'off',ended:localDay(new Date(q.time)),gone:true}));
   const settled=o=>!o.away&&(['done','off'].includes(o.step)||o.confirmed&&!o.amend);
-  return {cards:daily.brief(seen),open:rows.filter(o=>o.step!=='done'&&o.step!=='off').length,
+  return {cards:daily.brief({...seen,orders:data.orders}),marks:marks(data,rows,ctx.today),open:rows.filter(o=>o.step!=='done'&&o.step!=='off').length,
     // 문의 줄(solio-ops-sales.cjs)을 접을까. 주문이 그 일을 지금 보여 주고 있거나, 할 일이 남지 않았을 때만 접는다.
     // 어느 쪽인지 모르면 접지 않는다. 줄이 둘로 서는 것은 보고 넘길 수 있지만, 말없이 빠진 줄은 아무도 모른다
     takes(card){
@@ -301,4 +329,4 @@ function view(ctx,doc,now=Date.now()){
   return {shop:shopKey(doc),elsewhere:elsewhere(doc),daily:seen,orders:data.orders,rules:data.rules,proposals:orders.proposals(data),catalog:orders.catalog(ctx),
     ...reports,report,options,training:lesson,notice};
 }
-module.exports={attach,handle,view,brief,adopt,leave,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};
+module.exports={attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

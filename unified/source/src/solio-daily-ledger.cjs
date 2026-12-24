@@ -3,10 +3,12 @@ const {randomBytes}=require('node:crypto');
 const fulfill=require('./solio-daily-fulfillment.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
 const {hash,localDay}=require('./solio-ops-sources.cjs');
+const {whenKo}=require('./solio-when-text.cjs');
 const {contact,payAsk,payFirst}=require('./solio-studio-orders.cjs');
 const {record,worth,archived,installments,dueOf,goods,title}=require('./solio-studio-flow.cjs');
 const {hourly}=require('./solio-daily-advisor.cjs');
 const {makeLink}=require('./solio-studio-confirm.cjs');
+const {forget}=require('./solio-daily-marks.cjs');
 const check=(ok,msg='최신 주문과 처리 상태를 다시 확인하세요.')=>{if(!ok)throw Error(msg);};
 const safe=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\p{Cc}\p{Cf}<>]/u.test(v);
 const day=86400000;
@@ -118,7 +120,8 @@ const held=(data,today)=>{const u=data.daily.undo;return u&&localDay(new Date(u.
 function undo(ctx,data,v){
   const d=data.daily,u=held(data,ctx.today),sure='방금 적은 일만 되돌릴 수 있습니다.';
   check(u&&v.token===u.token,sure);
-  if(u.purchases){
+  if(u.routine)check(require('./solio-daily-routine.cjs').undo(data,u),sure);
+  else if(u.purchases){
     // 재료 주문은 주문과 따로 적으므로 그 목록만 앞 모습으로 돌린다
     check(hash(JSON.stringify(d.purchases||[]))===u.after,sure);
     if(u.purchases.length)d.purchases=u.purchases;else delete d.purchases;
@@ -188,7 +191,7 @@ function view(ctx,data,now){
       hears:told?.job||'',shared:told?told.shared||1:0,waits,archived:archived(data,o),rework:r.rework||null,billed:o.billed||0,changes:r.changes||[],
       amend:p?{version:p.version,item:title(p),amount:p.amount,expires:p.expires,change:!!p.change,payAsk:payAsk(p.terms),payFirst:payFirst(p.terms),
         mail:!!next.mail,answered:!!next.answered,reply:next.reply||'',unread:!!next.unread,job:next.job||''}:null,
-      draft:pending?'안녕하세요. 보내드린 '+title(o)+' 견적을 확인하셨을까요? '+o.date+' '+o.time+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':
+      draft:pending?'안녕하세요. 보내드린 '+title(o)+' 견적을 확인하셨을까요? '+whenKo(o.date,o.time)+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':
         told&&ctx.dailyLeads?.get(told.job)?.answer||''};
   });
   const external=[];
@@ -218,6 +221,9 @@ function modify(ctx,data,v,now){
     const existing=people.find(c=>c.code===v.code);
     if(v.op==='forget'){
       check(existing&&v.approved===true);
+      // 지운 주문의 손님을 알아보던 표도 함께 지운다. 다시 주문한 날은 남는다(solio-daily-marks.cjs)
+      const firsts=forget(data,view(ctx,data,now).rows,v.code);
+      if(firsts)d.firsts=firsts;else delete d.firsts;
       d.customers=people.filter(c=>c!==existing);
       for(const r of Object.values(d.records||{}))if(r.code===v.code)delete r.code;
       return {message:'메모와 고객 연결을 지웠습니다. 주문은 그대로입니다.'};

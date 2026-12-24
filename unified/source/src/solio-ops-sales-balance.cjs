@@ -53,6 +53,10 @@ function payments(rows, code, money, { today }, { date }) {
   return Number.isSafeInteger(paid) ? { paid } : { error: '입금 합계가 계산 범위를 넘었습니다.' };
 }
 
+// 손님께 보내는 글의 첫 줄: 어느 견적의 무엇을 알리는 글인지 말하는 대로 적는다. 판은 견적을 여러 번 보낸 때만 적는다
+const about = (g, r, today, what) => (r.날짜.slice(0, 4) === today.slice(0, 4) ? '' : r.날짜.slice(0, 4) + '년 ') + Number(r.날짜.slice(5, 7)) + '월 ' +
+  Number(r.날짜.slice(8, 10)) + '일에 확정한 견적' + (g.견적.length > 1 ? ' ' + r.판 + '판' : '') + what + ' 안내해 드립니다.';
+
 function balance(g, ctx, helpers, quotes) {
   const { positive, compact } = helpers;
   const { latest, approved, error } = quotes(g, ctx.today);
@@ -106,7 +110,7 @@ function balance(g, ctx, helpers, quotes) {
   if (!Number.isSafeInteger(total + extra)) return { error: '견적 합계가 계산 범위를 넘었습니다.' };
   const terms = ['확정 견적 ' + version + '판 (' + approved.날짜 + ')', compact(approved.합의내용) + ' ' + money.show(base),
     ...confirmed, '확정 합계 ' + money.show(total)];
-  const detail = [...terms, ...uncertain, ...detected.notes];
+  const detail = [...terms, ...uncertain, ...detected.notes], said = [...terms.slice(1, -1), '합계 ' + money.show(total)];
   if (latest !== approved) detail.push('새 제안 ' + latest.판 + '판은 확정 전이라 제외했습니다.');
   const choices = detected.choices;
   // 빈 표만으로 미입금을 추론하지 않는다. 확인은 이 건의 당일 견적과 근거에만 유효하다.
@@ -132,7 +136,7 @@ function balance(g, ctx, helpers, quotes) {
   }
   const outputs = [], parts = [];
   if (offered.length) {
-    const change = ['변경 견적', ...terms, '', '아직 확정하지 않은 추가 작업', ...offered,
+    const change = [about(g, approved, ctx.today, '에서 바뀌는 내용을'), ...said, '', '아직 확정하지 않은 추가 작업', ...offered,
       '추가 제안액 ' + money.show(extra), '모두 동의하실 경우 총액 ' + money.show(total + extra),
       '추가 작업은 동의하신 뒤 진행합니다. 원하시는 항목을 알려 주세요.'].join('\n');
     outputs.push({ name: '변경견적.txt', bytes: name + '님\n' + change });
@@ -140,7 +144,8 @@ function balance(g, ctx, helpers, quotes) {
     detail.push('동의 전 추가 제안 ' + money.show(extra) + '은 잔금에서 제외했습니다.');
   }
   if (billable) {
-    const bill = [...terms, '실입금액 ' + money.show(ledger.paid), '남은 금액 ' + money.show(diff) + '을 확인해 주세요.'].join('\n');
+    const bill = [about(g, approved, ctx.today, '의 남은 금액을'), ...said, ...(ledger.paid ? ['입금하신 금액 ' + money.show(ledger.paid)] : []),
+      '남은 금액 ' + money.show(diff) + '을 확인해 주세요.'].join('\n');
     outputs.push({ name: '잔금안내.txt', bytes: name + '님\n' + bill });
     parts.push(bill);
   }

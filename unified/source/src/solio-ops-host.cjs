@@ -37,9 +37,9 @@ function validate(input){
   if(action==='month'&&!validMonth(input.month))throw invalid();
 }
 function view(card){
-  const {id,title,kind,detail,draft,label,blocked,open,ids}=card;
-  // ids는 그 줄에 든 주문이다. 오늘 넘긴 줄에 새 주문이 더해졌는지 화면이 이것으로 안다
-  return {id,title,kind,detail,draft:blocked?undefined:draft,label,blocked:!!blocked,open,...(ids?{ids}:{}),
+  const {id,title,kind,detail,draft,label,blocked,open,ids,jobs}=card;
+  // ids는 그 줄에 든 주문이다. 오늘 넘긴 줄에 새 주문이 더해졌는지 화면이 이것으로 안다. jobs는 그 자리에서 끝낼 수 있는 일들이다
+  return {id,title,kind,detail,draft:blocked?undefined:draft,label,blocked:!!blocked,open,...(ids?{ids}:{}),...(jobs?{jobs}:{}),
     canExport:!blocked&&!!(card.make||card.outputs?.length||draft),
     choices:blocked?[]:(card.choices||[]).map(({id,label})=>({id,label}))};
 }
@@ -122,7 +122,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const mailKey=mailStamp(app);
           const ctx={today,month,nowHHmm:clock.toTimeString().slice(0,5),tables:{},files:[],state:doc.state,signal,
             canon:app.canon,sites:app.sites,marketingVideo};
-          let digest='',unavailable=false,orders=null;
+          let digest='',unavailable=false,orders=null,marks=null;
           const cards=[...app.cards];
           if(doc.folder){
             try{
@@ -192,7 +192,7 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
               const day=studio.brief(ctx,doc,clock.getTime());
               // 견적을 메일로 보낸 대화는 그 주문이 맡는다. 온 답도 재촉도 주문의 줄 하나로 선다
               for(const card of ctx.dailyLeads.values())if(day.takes(card))cards.splice(cards.indexOf(card),1);
-              cards.push(...day.cards);orders=day.open;
+              cards.push(...day.cards);orders=day.open;marks=day.marks;
             }
             catch{notices.push('가게 업무의 주문과 돈을 읽지 못해 오늘 목록에 올리지 못했습니다. 가게 업무에서 확인해 주세요.');}
           }
@@ -258,8 +258,8 @@ function createOps({userData,getAuthState,pick,open,readApp,setWatch,setupMail,c
           const revision=hash(JSON.stringify([held.id,held.generation,doc,today,digest,mailKey,stableRows,notices,ctx.sites.map(({text,...item})=>item)]));
           const unique=[...new Set(notices)].slice(0,15);
           if(notices.length>15)unique.push('자료 확인 안내가 더 있습니다. 표시된 내용을 먼저 확인해 주세요.');
-          return {ctx,at:clock.getTime(),plan:source.plan,cards,digest,mailKey,unavailable,data:{revision,asOf:today,month,source:doc.folder?path.basename(doc.folder.path):'',
-            cards:rows,notices:unique,recipes:doc.recipes,suggestion:suggest(doc,new Set(rows.filter(r=>r.canExport).map(r=>r.kind)),ctx.canon),orders,message:''}};
+          return {ctx,at:clock.getTime(),plan:source.plan,cards,digest,mailKey,unavailable,data:{revision,asOf:today,month,shop:studio.shopOf(doc),source:doc.folder?path.basename(doc.folder.path):'',
+            cards:rows,notices:unique,recipes:doc.recipes,suggestion:suggest(doc,new Set(rows.filter(r=>r.canExport).map(r=>r.kind)),ctx.canon),orders,marks,message:''}};
         }
         const current=await inspect();
         async function verifySource(selected){

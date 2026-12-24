@@ -61,6 +61,15 @@ export function solioTodoObj(key) {
   return ({ task: 'task', quote: 'task', 'quote-held': 'task', 'quote-retry': 'task', 'quote-paused': 'task', 'quote-stopped': 'task', login: 'acct', read: 'acct', until: 'acct', ask: 'staff', done: 'staff', staff: 'staff' })[m[1]] + ':' + m[2];
 }
 
+/* 줄에서 빠진 일의 대상(solioTodoObj)이 정말 다음으로 넘어갔는지 지금 자료로 본다. 맡긴 일은 다시 돌거나 답이 나왔을 때, 계정은 그 계정이 괜찮을 때만이다.
+   취소했거나 지웠거나 실패한 채 때가 지나 빠진 일은 끝낸 것이 아니다. 그 밖의 대상은 제 원천이 줄을 걷을 때 이미 가른다 */
+export function solioTodoMoved(obj, { subs = null, office = null } = {}) {
+  const at = String(obj || '').indexOf(':'), kind = String(obj || '').slice(0, at), id = String(obj || '').slice(at + 1);
+  const find = list => (Array.isArray(list) ? list : []).find(x => x && String(x.id) === id);
+  if (kind === 'task') { const t = find(office?.tasking?.tasks); return !!t && (['queued', 'running', 'terminal', 'completed'].includes(t.status) || classifyCodexTask(t).memberResult); }
+  return kind !== 'acct' || find(subs?.rows)?.state === 'ok';
+}
+
 /* 일 목록을 대기열로 세운다.
    later: { [key]: 미룬 때 } — QUEUE_LATER_MS 안의 것은 줄에서 빼 later로 돌려준다. done: { [key]: 끝낸 때 } — 적어 둔 일은 빼고 센다.
    돌려주는 값: { queue 차례대로(tier · why를 붙여), ai AI가 하는 일, later 미뤄 둔 일, past 끝냈다고 적어 뺐지만 자료에는 아직 남은 일의 열쇠 } */

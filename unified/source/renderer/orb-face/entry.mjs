@@ -151,7 +151,8 @@ export function installEntry(core) {
     core.freshSignIn = false;
     // 계정으로 들어온 회원이면(토큰 갱신 중에 들어와도) 다음에 켤 때 빠른 길을 탄다. 회원 판정과 같은 기준이다
     if (core.enteredAs === 'signed-in') writeStorage(storage, ORB_RETURNING_KEY, '1');
-    core.focus('here');
+    // 회원의 첫 화면은 오늘이다. 초점을 오늘의 문장에 두어 Enter와 화살표가 바로 오늘의 일을 움직이게 한다
+    core.focus(core.space === 'solio' && core.prog === 'oneclick' && core.memberShown(core.machine.read()) ? 'oneclick' : 'here');
     // 뷰가 있는 공간에 도착하면 뷰가 보일 때 자판 초점을 뷰로 보낸다(3단계 설계 검토 R3)
     if (core.slotOf(core.space)) core.embedFocusNext = true;
     core.render();

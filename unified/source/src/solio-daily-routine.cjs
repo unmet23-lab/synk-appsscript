@@ -1,6 +1,7 @@
 'use strict';
-const {randomUUID}=require('node:crypto');
+const {randomBytes,randomUUID}=require('node:crypto');
 const {validDay}=require('./solio-order-shop.cjs');
+const {hash}=require('./solio-ops-sources.cjs');
 const templates={
   공방:['제작과 발주','확정 주문과 재료표 대조','부족 재료 주문','포장과 픽업 확인'],
   미용:['예약 공백 확인','오늘 방문과 취소 확인','빈 시간 안내 초안 준비','재방문 동의 확인'],
@@ -16,7 +17,15 @@ const templates={
 };
 const add=(d,n)=>new Date(Date.parse(d)+86400000*n).toISOString().slice(0,10);
 const check=(ok,msg='할 일과 처리할 차례를 다시 확인하세요.')=>{if(!ok)throw Error(msg);};
-function modify(ctx,data,v){
+const print=r=>hash(JSON.stringify(r));
+// 방금 끝낸 차례를 끝내기 전으로 돌린다. 앞 모습은 본체가 쥔 되돌리기 표(daily.undo)의 것이고, 장부의 되돌리기(solio-daily-ledger.cjs)가 부른다
+function undo(data,u){
+  const list=data.daily.routine||[],i=list.findIndex(r=>r.id===u.id);
+  if(i<0||print(list[i])!==u.after)return false;
+  list[i]=u.routine;
+  return true;
+}
+function modify(ctx,data,v,now){
   const list=data.daily.routine??=[];
   if(v.op==='add'){
     check(list.length<40,'반복 업무는 최대 40개입니다.');
@@ -39,11 +48,14 @@ function modify(ctx,data,v){
         r.checked=r.checked.filter(i=>i!==v.index);
         if(v.checked)r.checked.push(v.index);
       }else{
-        check(v.op==='complete'&&r.checked.length===r.steps.length,'모든 단계를 확인하세요.');
+        // all은 오늘 카드의 「다 했어요」다. 단계를 하나씩 누르지 않고 모두 했다고 한 번에 적는다
+        check(v.op==='complete'&&(v.all===true||r.checked.length===r.steps.length),'모든 단계를 확인하세요.');
+        const was=structuredClone(r);
         r.last=ctx.today;r.checked=[];
         const periods=Math.floor((Date.parse(ctx.today)-Date.parse(r.next))/86400000/r.every)+1;
         r.next=add(r.next,periods*r.every);
         check(validDay(r.next));
+        data.daily.undo={token:randomBytes(8).toString('hex'),op:'routine',id:r.id,at:now,routine:was,after:print(r)};
       }
     }
   }
@@ -62,4 +74,4 @@ function view(ctx,data){
   const alerts=jobs.filter(r=>r.next<=today&&!r.paused).map(r=>r.next+'  '+r.title+'  '+r.checked.length+'/'+r.steps.length);
   return {templates,jobs:details,alerts,today,industry:data.daily.setup?.industry||'기타'};
 }
-module.exports={view,modify};
+module.exports={view,modify,undo};

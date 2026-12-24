@@ -109,16 +109,23 @@ export function installOfficeBots(core) {
     }
     return officeDev.data;
   }
+  /* 봇 여섯의 지금 모습. 사무실과, 같은 방을 바탕에 두는 오늘의 한 장씩 보기가 함께 쓴다 */
+  function officeRowsOf(state, ui, dev = null) {
+    const acct = state.accountKey, { guard, grant, t } = officeInputs(state);
+    // 자료 모으기 판을 읽지 못했으면 그렇다고 넘긴다. 그 판에 걸린 봇이 끝냈다고 말하지 않게 한다(카본 검수 D3)
+    const collect = core.extraOf('collect', state) || (core.extra.collect.account === acct && core.extra.collect.got === 'failed' ? { ok: false } : null);
+    return officeScene({ tally: core.listCtl.tally(acct), guard, grant, collect, run: officeRunOf(acct), ledger: readStorage(storage, OFFICE_KEY + acct),
+      inbox: Array.isArray(core.inbox.rows) ? core.inbox.rows : [], dev, ui, now: t });
+  }
   function officeSceneOf(state) {
-    const acct = state.accountKey, u = officeUiFor(acct), { guard, grant, t } = officeInputs(state);
+    const acct = state.accountKey, u = officeUiFor(acct), t = now();
     // 시간이 다 된 한마디, 알림, 막힌 칸의 까닭은 걷는다
     if (u.say && t - u.say.at >= SAY_MS) u.say = null;
     if (u.toast && t - u.toast.at >= SAY_MS) { u.toast = null; u.undo = null; }
     if (u.bump && t - u.bump.at >= SAY_MS) u.bump = null;
-    // 자료 모으기 판을 읽지 못했으면 그렇다고 넘긴다. 그 판에 걸린 봇이 끝냈다고 말하지 않게 한다(카본 검수 D3)
-    const collect = core.extraOf('collect', state) || (core.extra.collect.account === acct && core.extra.collect.got === 'failed' ? { ok: false } : null);
-    const sc = officeScene({ tally: core.listCtl.tally(acct), guard, grant, collect, run: officeRunOf(acct), ledger: readStorage(storage, OFFICE_KEY + acct),
-      inbox: Array.isArray(core.inbox.rows) ? core.inbox.rows : [], dev: officeDevOf(), ui: { ...u, bump: u.bump ? { b: u.bump.b, v: u.bump.v } : null }, now: t });
+    const sc = officeRowsOf(state, { ...u, bump: u.bump ? { b: u.bump.b, v: u.bump.v } : null }, officeDevOf());
+    // 3D 보기의 벽 선반에는 오늘의 한 장씩 보기와 같은 물건이 선다
+    if (u.view === 'room') sc.keeps = core.deckCtl.keepsNow(core.shopMarks()?.firsts || null);
     core.officeShown = { account: acct, sel: sc.sel };
     // 걷을 때가 오면 다시 그린다
     if (core.officeTimer !== null) { clearTimer(core.officeTimer); core.officeTimer = null; }
@@ -261,6 +268,7 @@ export function installOfficeBots(core) {
       // 오른쪽 클릭 메뉴의 「오늘 목록에서 보기」로 왔으면 메뉴를 닫고 간다. 사무실로 돌아왔을 때 메뉴가 열린 채 남지 않는다
       u.menu = null;
       core.listCtl.select(id);
+      core.deckCtl.pick(id);
       if (core.roomGo('oneclick')) return true;
       core.render();
       return false;
@@ -284,7 +292,7 @@ export function installOfficeBots(core) {
 
   // 다른 조각이 부르는 이름
   Object.assign(core, {
-    officeUiFor, officeLeave, officeNote, officeNoteRun, officeJournalSync, officeSeen, officeDevOf, officeSceneOf, officeHandle,
+    officeUiFor, officeLeave, officeNote, officeNoteRun, officeJournalSync, officeSeen, officeDevOf, officeRowsOf, officeSceneOf, officeHandle,
     officeOpenBot,
   });
 

@@ -10,6 +10,7 @@ import { createOrbFaceView } from './orb-face-view.mjs';
 import { CHECKUP_AXIS_PROGS, OFFICE_AXIS_PROGS, DESIGN_AXIS_PROGS, axisRoomOf } from './solio-oneclick-hub.mjs';
 import { ORB_LOOK, PULSE_BAND, faceSentence } from './orb-face/constants.mjs';
 import { installState } from './orb-face/state.mjs';
+import { installTodayDeck } from './orb-face/today-deck.mjs';
 import { installOpsAgenda } from './orb-face/ops-agenda.mjs';
 import { installScenes } from './orb-face/scenes.mjs';
 import { installTodo } from './orb-face/todo.mjs';
@@ -50,7 +51,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   const core = { view, options, setTimer, clearTimer, setTick, clearTick, now, storage, look, subs, readApi };
   Object.assign(core, { render, releaseNavigationHold });
   const inits = [
-    installState, installOpsAgenda, installScenes, installTodo, installNavigation, installShop, installCheckup, installOfficeBots,
+    installState, installTodayDeck, installOpsAgenda, installScenes, installTodo, installNavigation, installShop, installCheckup, installOfficeBots,
     installOfficeSweep, installRoomScene, installNativeViews, installEntry, installSpaces, installReads,
   ].map(install => install(core));
   for (const init of inits) init?.();
@@ -259,8 +260,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 오늘 줄의 여는 곳과 그 자리 단추. 한 목록 조정기가 부르는 처리기와 같은 길이다(run.open, run.fix)
       case 'today-run': return core.todayRunAct(payload);
       case 'today-fix': return core.todayFixAct(payload);
-      // 오늘 한 목록(solio-today-list-view.mjs)이 보내는 단추 열쇠, 칸, 키, 폭
-      case 'today-list': return core.listCtl.handle(payload);
+      // 오늘 한 목록(solio-today-list-view.mjs)과 그 위의 한 장씩 보기가 보내는 단추 열쇠, 칸, 키, 폭
+      case 'today-list': return core.todayHandle(payload);
       case 'office': return core.officeHandle(payload);
       // AI 도구 연결 상태 줄의 「다시 확인」(구독과 정산, 협업 흐름)
       case 'runtime-check': return core.inspectApi ? (void core.inspectRun('ai-runtime'), render(), true) : false;
@@ -440,6 +441,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       core.stopSolio();
       core.stopReads();
       core.listCtl.dispose();
+      core.deckCtl.dispose();
+      core.askCtl.dispose();
       core.planCtl.dispose();
       core.handCtl.dispose();
       try { core.handPlanOff?.(); } catch { /* 이미 닫힌 다리다 */ }
