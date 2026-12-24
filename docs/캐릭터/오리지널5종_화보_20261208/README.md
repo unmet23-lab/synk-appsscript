@@ -30,6 +30,7 @@
 - **투명 누끼 정본 (`1024×1024` 순수 RGBA WebP):**
   - 몽글: 기존 4K 투명 정본 `docs/캐릭터/정본_4K/몽글_본체.png` 유지
   - 신규 4종: `누끼/solio-cutout.webp`, `누끼/noya-cutout.webp`, `누끼/yuzu-cutout.webp`, `누끼/bito-cutout.webp`
+  - 밝은 빛 누끼(2026-12-24, `1254×1254`): `누끼/mongle-cutout-bright.webp`, `누끼/noya-cutout-bright.webp`, `누끼/solio-cutout-bright.webp`. 흰 바탕이나 유주, 비토, 모루와 함께 세울 때 쓴다. 굽는 방법은 `tools/world-mascot-photos/README.md`의 12-24 절에 있다
 
 ## 고해상도 원본 보관 위치 (공개 저장소 밖)
 
