@@ -2494,7 +2494,15 @@ process.stdin.on('end', () => {
 });
 `;
 const 가짜환경 = ['FAKE_CANDIDATES', 'FAKE_DIR', 'FAKE_LANE', 'FAKE_EGO_LANE', 'FAKE_WRONG_ACCOUNT', 'FAKE_SORRY', 'FAKE_NO_CONNECT', 'FAKE_LATE', 'FAKE_PLAIN_UNTIL', 'FAKE_WAIT_WRITE', 'FAKE_UNSENT_ONCE', 'FAKE_VANISH_OUTS', 'FAKE_GEMINI_ERROR_OUTS', 'FAKE_LIMIT', 'FAKE_PERMISSION', 'FAKE_NOMODE', 'FAKE_NOUPLOAD', 'FAKE_REST_TAKES', 'FAKE_REST_CLEAR', 'FAKE_HELD'];
-const 여러줄시험 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
+// 시험 제한 시간이 지나도 이미 띄운 자식은 끝까지 돌아올 수 있다.
+// 앞 판이 process.env와 웹.설정을 복원한 뒤에만 다음 가짜 차례를 설치한다.
+let 앞선가짜차례 = Promise.resolve();
+const 여러줄시험 = (fn, 옵션) => {
+  const 이번 = 앞선가짜차례.then(() => 가짜차례한판(fn, 옵션));
+  앞선가짜차례 = 이번.then(() => {}, () => {});
+  return 이번;
+};
+const 가짜차례한판 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
   const 앞환경 = Object.fromEntries(['SYNK_CHARYE_PY', 'SYNK_WEB_REVIEW_RETRY_SINCE', ...가짜환경].map((k) => [k, process.env[k]]));
@@ -3506,6 +3514,26 @@ test('권한 창 결과(12-09) — 보내기 전이면 「권한창」(그 줄 3
   assert.equal(웹.쉼분.권한창, 30);
 });
 
+test('가짜 차례를 함께 불러도 다른 시험의 계정과 대기 기록을 쓰지 않는다', async () => {
+  const 전 = [process.env.FAKE_DIR, process.env.SYNK_CHARYE_PY, 웹.설정.폴더];
+  const 순서 = [];
+  const 한판 = (줄) => 여러줄시험(async (dir) => {
+    순서.push(줄 + ' 시작');
+    await new Promise((끝) => setImmediate(끝));
+    assert.equal(process.env.FAKE_DIR, dir);
+    assert.equal(process.env.FAKE_LANE, 줄);
+    assert.equal(웹.차례경로(), path.join(dir, '차례.py'));
+    assert.equal(웹.설정.폴더, path.join(dir, 'upload.lock'));
+    순서.push(줄 + ' 끝');
+    if (줄 === 'a') throw new Error('첫 판 실패');
+  }, { 환경: { FAKE_LANE: 줄 } });
+  const [첫, 둘] = await Promise.allSettled([한판('a'), 한판('e')]);
+  assert.equal(첫.reason?.message, '첫 판 실패');
+  assert.equal(둘.status, 'fulfilled');
+  assert.deepEqual(순서, ['a 시작', 'a 끝', 'e 시작', 'e 끝']);
+  assert.deepEqual([process.env.FAKE_DIR, process.env.SYNK_CHARYE_PY, 웹.설정.폴더], 전);
+});
+
 test('오리진 병렬 업무는 쉬는 줄을 제외한 등록 순으로 빈 줄을 찾고 보낸 계정에서만 답을 읽는다', async () => {
   await 여러줄시험(async (dir, 찍힘, 본) => {
     const 목록 = 웹.줄들읽기();
@@ -3564,6 +3592,48 @@ test('오리진 다섯 건은 일시 오류 계정을 복귀 후보에만 두고
     assert.deepEqual(기록.find(x => x.후보)?.후보, ['d', 'a']);
     assert.deepEqual(본.차례().at(-1).깃발, ['--줄', 'd']);
   }, { 환경: { FAKE_CANDIDATES: '1' } });
+});
+
+test('실행기 정지 또는 재확인 대기를 반영한 글 태스크는 실제 실행 자리가 없으면 공간을 열거나 닫지 않는다', async (t) => {
+  const 이전 = 웹.설정.ego자리;
+  t.after(() => { 웹.설정.ego자리 = 이전; });
+  let 사용 = 0;
+  for (const 실패 of [{ timedOut: true }, { failOpen: true }, { bypassed: true }]) {
+    웹.설정.ego자리 = async (_opts, run) => run({ acquired: false, ...실패 });
+    for (const 브라우저확인 of [{ quiet: 3 }, { quiet: 0, retry: 1 }]) {
+      const job = { 태스크: true, 시간기록: { 브라우저확인 } };
+      await assert.rejects(웹.페이지돌리기(job, 1, '보내기', '', { 공간사용: () => { 사용++; } }), /브라우저 자리가 확인되지/);
+    }
+  }
+  assert.equal(사용, 0);
+});
+
+test('태스크 생존표는 처음 받은 잠금의 시각만 바꾸고 다른 주인이나 같은 이름의 새 잠금은 거절한다', (t) => {
+  const dir = 임시();
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const name = 'argonweb-ab12cd', body = name + ' 2026-12-23 23:41:24 계산\nkind=여러줄\n';
+  assert.equal(웹.태스크생존표('gemini-a', name, dir), null);
+  for (const key of ['a', 'h']) {
+    const lane = 'gemini-' + key, lock = path.join(dir, (key === 'a' ? 'gemini' : lane) + '.lock');
+    fs.mkdirSync(lock);
+    const file = 쓰기(lock, 'owner.txt', body);
+    fs.utimesSync(file, 10, 10);
+    const check = 웹.태스크생존표(lane, name, dir);
+    assert.equal(check(), true);
+    assert.ok(fs.statSync(file).mtimeMs > 10000);
+    assert.equal(fs.readFileSync(file, 'utf8'), body);
+    fs.writeFileSync(file, body.replace('ab12cd', 'ab12ce'));
+    fs.utimesSync(file, 10, 10);
+    assert.equal(check(), false);
+    assert.equal(fs.statSync(file).mtimeMs, 10000);
+    fs.renameSync(file, path.join(lock, 'previous.txt'));
+    fs.writeFileSync(file, body);
+    fs.utimesSync(file, 10, 10);
+    assert.equal(check(), false);
+    assert.equal(fs.statSync(file).mtimeMs, 10000);
+    fs.unlinkSync(file);
+    assert.equal(check(), false);
+  }
 });
 
 test('오리진 입력 전 태스크 탭 미확인은 등록 계정에서 한 번만 다시 확인한다', async () => {

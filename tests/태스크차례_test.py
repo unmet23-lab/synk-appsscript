@@ -12,6 +12,82 @@ wait_task = adapter["wait_task"]
 
 
 class TicketTest(unittest.TestCase):
+    def test_only_stable_uncontested_processes_can_pass_text_checks(self):
+        t, snapshot, free, held, kind = 0, {(17, 1): (11, 2)}, True, False, 'multi'
+        lane = SimpleNamespace(held=lambda: held, ego='', holder_kind=lambda: kind)
+        probe = adapter['TextBrowserCheck'](SimpleNamespace(lanes=[lane]),
+                                            lambda: snapshot, lambda: free, 'multi', lambda: t)
+        self.assertFalse(probe())
+        for t in (10, 20, 30):
+            self.assertTrue(probe())
+        self.assertEqual(probe.stats["quiet"], 3)
+        t, snapshot = 40, {(17, 1): (11, 3)}
+        self.assertFalse(probe(), "I/O changed")
+        t, snapshot = 50, {(17, 2): (11, 3)}
+        self.assertFalse(probe(), "reused PID")
+        t, snapshot = 60, {(17, 2): (12, 3)}
+        self.assertFalse(probe(), "CPU changed")
+        t, free = 70, False
+        self.assertFalse(probe(), "upload or shared slot in use")
+        t, free = 80, True
+        self.assertFalse(probe(), "start from a fresh observation")
+        t = 101
+        self.assertFalse(probe(), "observation gap")
+        t, snapshot = 111, None
+        self.assertIsNone(probe(), "unknown falls back to the shared check")
+        t, snapshot = 121, {(17, 2): (12, 3)}
+        self.assertFalse(probe())
+        t, held, kind = 131, True, 'plain'
+        self.assertTrue(probe(), "same count as occupied lanes uses original policy")
+        t, snapshot = 141, {(17, 2): (12, 3), (18, 3): (1, 2)}
+        self.assertFalse(probe())
+        t = 151
+        self.assertFalse(probe(), "exclusive owner")
+        self.assertEqual(probe.stats["unknown"], 1)
+        self.assertEqual(probe.stats["quiet"], 3)
+
+    def test_same_ticket_retry_retains_only_unbroken_busy_checks(self):
+        t, active, readable = 0, False, True
+        probe = adapter["TextBrowserCheck"](
+            SimpleNamespace(lanes=[]), lambda: {(1, 1): (0, t)} if readable else None,
+            lambda: not active, "multi", lambda: t)
+        for t in range(0, 240, 10):
+            self.assertFalse(probe())
+        self.assertEqual(probe.retry_checks(), [(i, False) for i in range(40, 240, 10)])
+        self.assertEqual(probe.retry_checks(), [])
+        self.assertFalse(probe.allow_credit())
+        t = 240
+        self.assertFalse(probe())
+        self.assertTrue(probe.allow_credit())
+        t, active = 250, True
+        self.assertFalse(probe())
+        self.assertFalse(probe.allow_credit())
+        t = 271
+        self.assertEqual(probe.retry_checks(), [])
+        for t in (280, 290):
+            self.assertFalse(probe())
+        t, readable = 300, False
+        self.assertIsNone(probe())
+        self.assertEqual(probe.retry_checks(), [])
+        t, active, readable = 310, False, True
+        probe.sample = lambda: {}
+        self.assertTrue(probe())
+        self.assertEqual(probe.retry_checks(), [])
+        self.assertEqual(probe.stats['retry'], 1)
+
+    def test_foreground_check_rejects_missing_and_uncertain_state(self):
+        with tempfile.TemporaryDirectory() as folder:
+            lock, slots = Path(folder) / 'upload', Path(folder) / 'state.json'
+            check = adapter["foreground_free"]
+            self.assertFalse(check(lock, slots))
+            for value in ('{', 'null', '{}', '{"active":[{}]}', '{"active":false}'):
+                slots.write_text(value, encoding='utf-8')
+                self.assertFalse(check(lock, slots))
+            slots.write_text('{"active":[]}', encoding='utf-8')
+            self.assertTrue(check(lock, slots))
+            lock.mkdir()
+            self.assertFalse(check(lock, slots))
+
     def test_ignore_only_exact_upload_menu_failure_for_text(self):
         with tempfile.TemporaryDirectory() as d:
             reason = "누를 수 있는 「파일 업로드」 메뉴 항목을 하나로 찾지 못함"
@@ -525,6 +601,49 @@ class TicketTest(unittest.TestCase):
         rows.remove(peers[4])
         rows.remove("exclusive")
         self.assertEqual(run(1), (155, "d"))
+
+    def test_late_expansion_leaves_sole_candidate_of_sibling_ticket(self):
+        peers = [f"argonweb-{i:06d}" for i in range(5)]
+        names = [peers[3], peers[2]]
+        clock, free, wanted = [0], {"e"}, {"e"}
+
+        class Fake:
+            def __init__(self, name):
+                self.keys = list("adegh")
+                self.lanes = [SimpleNamespace(key=k) for k in self.keys]
+
+            def spec(self, owner):
+                return "multi", self.pick[1] if owner == names[0] else wanted
+
+            def waiting(self):
+                return [(i, x, "") for i, x in enumerate(names)]
+
+            def lane_for(self, owner):
+                return next((x for x in self.lanes if x.key in free & self.spec(owner)[1]), None)
+
+        def wait(res, name, what, pick):
+            res.pick, res.align = pick, False
+            clock[0] = 340
+            # g를 원한 표가, 뒤의 동료가 확인 중인 유일한 후보 e에 겹쳐 서지 않는다.
+            self.assertIsNone(res.lane_for(name))
+            self.assertEqual(pick[1], {"g"})
+            free.add("h")
+            self.assertEqual(res.lane_for(name).key, "h")
+            free.remove("h")
+            names.pop()
+            self.assertEqual(res.lane_for(name).key, "e")
+            names.append("argonweb-888888")
+            # 같은 묶음 밖의 차례와 대체 후보 규칙은 바꾸지 않는다.
+            pick[1].discard("e")
+            self.assertEqual(res.lane_for(name).key, "e")
+            names[1] = peers[2]
+            wanted.add("h")
+            pick[1].discard("e")
+            self.assertEqual(res.lane_for(name).key, "e")
+
+        queue = dict(Res=Fake, MULTI="multi", wait=wait, mark_pick=lambda *args: None)
+        wait_task(queue, peers[3], "test", list("adegh"), lambda: clock[0],
+                  batch="4/5", cohort=",".join(peers))
 
     def test_invalid_group_does_not_wait(self):
         with self.assertRaises(ValueError):

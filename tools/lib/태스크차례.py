@@ -262,7 +262,110 @@ def align_pending(res, peers, keys, multi, elapsed, age=None, select=None):
                                  for ln in lanes if ln.key not in free)
 
 
-def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""):
+def foreground_free(upload, slots):
+    """읽기 전용. 업로드 중이거나 공유 실행 자리를 확인할 수 없으면 완화하지 않는다."""
+    try:
+        try:
+            os.lstat(upload)
+            return False
+        except FileNotFoundError:
+            pass
+        info = os.lstat(slots)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+            return False
+        with open(slots, encoding="utf-8") as stream:
+            state = json.load(stream)
+        return isinstance(state, dict) and state.get("active") == []
+    except (OSError, ValueError):
+        return False
+
+
+class TextBrowserCheck:
+    """독립 공간에 글만 보낼 때, 프로세스가 남은 것과 새 활동을 구분한다.
+
+    공용 차례의 실제 3회 검사는 그대로다. 초과 실행기가 있다면 같은 표에서
+    CPU와 입출력 누계가 한 번 더 그대로여야 첫 성공이다. 브라우저 서버의
+    상태를 단정할 수 없으므로 별도 계정 차례와 실행 자리도 모두 필요하다.
+    """
+    def __init__(self, res, sample, free, multi, clock=time.monotonic):
+        self.res, self.sample, self.free, self.multi, self.clock = res, sample, free, multi, clock
+        self.previous = None
+        self.busy = []
+        self.retry_at = None
+        self.stats = dict(samples=0, excess=0, quiet=0, blocked=0, unknown=0, ms=0,
+                          retry=0, creditMs=0)
+
+    def __call__(self):
+        idle = self.observe()
+        now = self.clock()
+        if idle is not False:
+            self.busy.clear()
+        else:
+            if self.busy and not 0 <= now - self.busy[-1][0] <= 20:
+                self.busy.clear()
+            self.busy = (self.busy + [(now, False)])[-20:]
+        return idle
+
+    def retry_checks(self):
+        """배정 직전에 자리를 잃은 같은 표만 연속 혼잡을 넘긴다. 성공은 넘기지 않는다."""
+        tail, self.busy, self.previous = self.busy, [], None
+        if len(tail) < 2 or not 0 <= self.clock() - tail[-1][0] <= 20:
+            return []
+        self.stats["retry"] += 1
+        self.retry_at = tail[-1][0]
+        return tail
+
+    def allow_credit(self):
+        # 새 검사에서 업로드·공용 자리·단독 사용 여부가 불명확하면 이전 시간을 쓰지 않는다.
+        if self.retry_at is None:
+            return True
+        last, self.retry_at = self.retry_at, self.clock()
+        return self.previous is not None and 0 <= self.retry_at - last <= 20
+
+    def used_credit(self, seconds):
+        if self.retry_at is not None:
+            self.stats["creditMs"] += round(seconds * 1000)
+
+    def observe(self):
+        start = self.clock()
+        self.stats["samples"] += 1
+        try:
+            sample = self.sample()
+        except (OSError, ValueError, ImportError, AttributeError):
+            sample = None
+        now = self.clock()
+        self.stats["ms"] += round(1000 * (now - start))
+        previous, self.previous = self.previous, None
+        if sample is None:
+            self.stats["unknown"] += 1
+            return None  # 공용 차례의 원래 검사
+        held = [lane for lane in self.res.lanes if lane.held()]
+        if len(sample) <= len(held):
+            return True
+        self.stats["excess"] += 1
+        if any(not ln.ego and ln.holder_kind() != self.multi for ln in held) or not self.free():
+            self.stats["blocked"] += 1
+            return False
+        self.previous = (now, sample)
+        if not previous or not 10 <= now - previous[0] <= 20 or previous[1] != sample:
+            return False
+        self.stats["quiet"] += 1
+        return True
+
+
+def sibling_choices(res, name, peers, multi):
+    """같은 동시 출발 묶음에서 한 곳만 기다리는 다른 표의 후보."""
+    claimed = set()
+    for _, owner, _ in res.waiting():
+        if owner == name or owner not in peers:
+            continue
+        kind, wanted = res.spec(owner)
+        if kind == multi and len(wanted) == 1:
+            claimed.update(wanted)
+    return claimed
+
+
+def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort="", text_guard=None):
     if not re.fullmatch(r"argonweb-[0-9a-f]{6}", name):
         raise ValueError("태스크 번호표 이름 확인 필요")
     if len(keys) < 2 or len(set(keys)) != len(keys) or not all(re.fullmatch("[a-z]", k) for k in keys):
@@ -375,6 +478,10 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
                     # 2분 뒤에도 아무도 원하지 않는 빈자리를 먼저 보고, 없을 때만 기존 순서로 넓힌다.
                     if not available and expanded and allowed != set(keys):
                         allowed = set(keys)
+                        # 같은 묶음의 두 표가 한 자리에서 동시에 확인을 마쳐도
+                        # 하나만 배정된다. 동료의 단독 후보는 대체 자리로 쓰지 않는다.
+                        if five_ready and not blocked:
+                            allowed -= sibling_choices(self, name, peers, queue["MULTI"]) - assigned
                         self.checking = allowed
                         available = super().lane_for(owner)
                 finally:
@@ -398,8 +505,16 @@ def wait_task(queue, name, what, keys, clock=time.monotonic, batch="", cohort=""
     res = TaskQueue("gemini")
     if not set(keys).issubset(res.keys):
         raise ValueError("공용 차례에 없는 태스크 줄")
+    check = None
+    if text_guard and callable(queue.get("task_ego_activity")):
+        check = TextBrowserCheck(res, queue["task_ego_activity"],
+                                 lambda: foreground_free(*text_guard), queue["MULTI"], clock)
+        res.task_ego_idle = check
     start = clock()
-    return queue["wait"](res, name, what, pick=pick)
+    result = queue["wait"](res, name, what, pick=pick)
+    if check:
+        print("TEXT_CHECK " + json.dumps(check.stats, separators=(",", ":")), flush=True)
+    return result
 
 
 if __name__ == "__main__":
@@ -410,5 +525,9 @@ if __name__ == "__main__":
         print(wait_for_group(runpy.run_path(sys.argv[1]), sys.argv[3].split(",")))
         sys.exit(0)
     _, source, ticket, label, lanes, *batch = sys.argv
+    guard = None
+    if len(batch) >= 3 and batch[-3] == "--text-guard":
+        guard, batch = batch[-2:], batch[:-3]
     sys.exit(wait_task(runpy.run_path(source), ticket, label, lanes.split(","),
-                       batch=batch[0] if batch else "", cohort=batch[1] if len(batch) > 1 else ""))
+                       batch=batch[0] if batch else "", cohort=batch[1] if len(batch) > 1 else "",
+                       text_guard=guard))

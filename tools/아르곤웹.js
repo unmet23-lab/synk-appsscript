@@ -787,21 +787,75 @@ function 차례(args) {
   return { code: r.status, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
 
+// 차례.py의 alive는 내 이름을 확인하고 owner.txt 시각만 갱신한다. 글 태스크는
+// 배정 때의 파일과 같은지 확인하고 열린 파일 자체에 표시해 교체된 주인을 건드리지 않는다.
+// 다른 형식의 차례는 원래 명령을 쓰고, 한 번 확인한 잠금이 사라지면 실패로 본다.
+function 태스크생존표(줄, 이름, dir = path.dirname(차례경로())) {
+  if (!/^gemini-[a-z]$/.test(줄) || !/^argonweb-[0-9a-f]{6}$/.test(이름)) return null;
+  const lock = path.join(dir, (줄 === 'gemini-a' ? 'gemini' : 줄) + '.lock');
+  const file = path.join(lock, 'owner.txt');
+  const 같은파일 = (a, b) => a.dev === b.dev && a.ino === b.ino && a.birthtimeNs === b.birthtimeNs;
+  const 초기 = () => {
+    if (!fs.lstatSync(lock).isDirectory()) return null;
+    const st = fs.lstatSync(file, { bigint: true });
+    return st.isFile() && st.ino && st.nlink === 1n && st.size <= 8192n ? st : null;
+  };
+  let 첫;
+  try { 첫 = 초기(); } catch { return null; }
+  if (!첫) return null;
+  return () => {
+    let fd;
+    try {
+      const 현재 = 초기();
+      if (!현재 || !같은파일(첫, 현재)) return false;
+      fd = fs.openSync(file, 'r+');
+      const st = fs.fstatSync(fd, { bigint: true });
+      if (!같은파일(첫, st) || st.size !== 첫.size || st.nlink !== 1n) return false;
+      if (fs.readFileSync(fd, 'utf8').split(' ', 1)[0] !== 이름) return false;
+      const now = new Date();
+      fs.futimesSync(fd, now, now);
+      const 다음 = 초기();
+      return !!다음 && 같은파일(첫, 다음);
+    } catch { return false; }
+    finally { if (fd != null) fs.closeSync(fd); }
+  };
+}
+
 // 서기 = ''(첫 줄 a만) · '여러줄'(모든 줄 가운데 먼저 비는 줄) · '줄:c,d'(그 줄만 — 보낸 줄 읽기 · 고른 줄) — 차례.py 기다리기의 --여러줄 · --줄(11-12).
 // 옛 이름 '두줄' · 'b줄만'(11-12 19시 판)도 받는다
 function 차례기다리기(이름, 할일, 서기 = '', 태스크 = null) {
   if (서기 === true) 서기 = '여러줄'; // 옛 부름(참거짓)
   const 깃발 = 서기 === '여러줄' || 서기 === '두줄' ? ['--여러줄'] : 서기 === 'b줄만' ? ['--줄', 'b'] : /^줄:[a-z,]+$/.test(서기) ? ['--줄', 서기.slice(2)] : [];
   return new Promise((resolve, reject) => {
-    const args = 태스크 && 깃발[0] === '--줄' && 깃발[1].includes(',')
+    const 여러후보 = 태스크 && 깃발[0] === '--줄' && 깃발[1].includes(',');
+    const args = 여러후보
       ? ['-X', 'utf8', '-B', path.join(__dirname, 'lib', '태스크차례.py'), 차례경로(), 이름, 할일, 깃발[1], ...(태스크.병렬 ? [태스크.병렬] : []), ...(태스크.병렬 && 태스크.동시표 ? [태스크.동시표] : [])]
       : ['-X', 'utf8', 차례경로(), 'gemini', '기다리기', 이름, 할일, ...깃발];
+    if (여러후보 && 태스크.글전용 && process.platform === 'win32' && !process.env.NODE_TEST_CONTEXT) {
+      const 자리 = require('./lib/ego차례.js');
+      if (!자리.차례꺼짐()) args.push('--text-guard', 설정.폴더, path.join(자리.기본상태폴더(), 'state.json'));
+    }
     const child = spawn('python', args, { windowsHide: true });
+    let 끝글 = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', d => { 끝글 = (끝글 + d).slice(-1024); });
     const 흘림 = (d) => { for (const l of String(d).split(/\r?\n/)) if (l.trim()) console.log(`  차례 · ${l.trim()}`); };
     child.stdout.on('data', 흘림);
     child.stderr.on('data', 흘림);
     child.on('error', reject);
-    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`차례 기다리기가 ${code}로 끝남`))));
+    child.on('close', (code) => {
+      if (code !== 0) return reject(new Error(`차례 기다리기가 ${code}로 끝남`));
+      const 행 = /^TEXT_CHECK (\{[^\r\n]+\})$/.exec(끝글.trimEnd().split(/\r?\n/).pop());
+      if (행 && args.includes('--text-guard')) {
+        try {
+          const x = JSON.parse(행[1]);
+          const 키 = ['samples','excess','quiet','blocked','unknown','ms'];
+          for (const k of ['retry', 'creditMs']) if (Object.hasOwn(x, k)) 키.push(k);
+          if (키.every(k => Number.isSafeInteger(x[k]) && x[k] >= 0)) return resolve(Object.fromEntries(키.map(k => [k, x[k]])));
+        } catch { /* 예전 공용 차례는 검사 통계 없이 진행한다 */ }
+      }
+      resolve(null);
+    });
   });
 }
 
@@ -1398,6 +1452,11 @@ function 실행기기록(job, u, mode) {
 // 돌던 것을 푼다. 확인 · 보내기 전에 끝난 실행은 끝날 때 돌려준다. SYNK_EGO_WAIT_RELEASE=off면 옛길대로 답을 받을 때까지 쥔다.
 const 기본에고 = 설정.에고;
 const 기다림에도쥠 = (env = process.env) => /^(?:0|false|off|끔)$/i.test(String(env.SYNK_EGO_WAIT_RELEASE ?? '').trim());
+function 실행자리필수(job) {
+  const 검사 = job.시간기록?.브라우저확인;
+  return Boolean(검사?.quiet || 검사?.retry);
+}
+
 async function 페이지돌리기(job, u, mode, 계정, 선택 = {}) {
   // 시험이 진짜 자리 도구를 임시 상태 폴더로 넣었으면(설정.ego자리) 시험 맥락이어도 그것으로 잡는다
   const 시험자리 = typeof 설정.ego자리 === 'function' ? 설정.ego자리 : null;
@@ -1406,6 +1465,10 @@ async function 페이지돌리기(job, u, mode, 계정, 선택 = {}) {
   }
   const ego실행감싸기 = 시험자리 || require('./lib/ego차례.js').ego실행감싸기;
   return ego실행감싸기({ tag: 'argonweb' }, (손잡이) => {
+    if (실행자리필수(job) && !손잡이?.acquired && !손잡이?.reentrant) {
+      throw new Error('글 태스크의 공용 브라우저 자리가 확인되지 않아 전송 중지');
+    }
+    if (실행자리필수(job)) 선택.공간사용?.(job);
     // 자리를 기다린(최대 15분) 사이 보내기가 그만되었으면 페이지를 띄우지 않는다(GA6) — 아래 올리기 잠금 대기의 그만과 같은 꼴로 돌려준다
     if (mode === '보내기' && typeof 선택.그만 === 'function' && 선택.그만()) {
       const 기록 = 실행기기록(job, u, mode);
@@ -1697,10 +1760,11 @@ async function 돌리기(jobs, o, 처음) {
       // 설 때 쉬지 않던 줄 — 잡고 보니 쉬고 있으면 줄에서 기다리는 사이 쉬게 된 것이다(아래 쉼 헛잡음). 읽기 때문에 선 쉬는 줄과 모든 줄이 쉬어 선 줄은 빠진다
       설안쉼 = 설.filter((l) => !적용쉼(l.줄)).map((l) => l.줄);
     }
-    let u = Number(o.u), 계정 = o.계정 || '', 줄 = 'gemini-a', 서버 = '';
+    let u = Number(o.u), 계정 = o.계정 || '', 줄 = 'gemini-a', 서버 = '', 브라우저확인 = null;
     if (!o.차례없이) {
       const 새태스크 = 가족 && 남은[0].할일 === '보내기';
-      await 차례기다리기(이름, 할일글, 서기, 새태스크 ? { 병렬: o.태스크병렬, 동시표: o.동시표 } : null);
+      const 글전용 = 새태스크 && 남은[0].files.length === 0 && 남은[0].space === 기본공간 && 설정.에고 === 기본에고;
+      브라우저확인 = await 차례기다리기(이름, 할일글, 서기, 새태스크 ? { 병렬: o.태스크병렬, 동시표: o.동시표, 글전용 } : null);
       const 줄글 = 차례(['계정', 이름]).out;
       u = 계정번호(줄글);
       계정 = 계정이름(줄글);
@@ -1717,8 +1781,11 @@ async function 돌리기(jobs, o, 처음) {
     const 쓴공간 = new Map(); // 이 차례에 쓴 공간 → ego 서버('' = 메인) — 내려놓기 전에 치운다(12-07)
     // 메인 ego 줄을 쥔 보통 세션(나 말고) — 「gemini-a light1111」 꼴, 없으면 ''(페이지돌리기가 올리기 전에 본다)
     const 메인보통 = () => { const l = 줄들읽기().find((x) => !x.ego && x.쥔이 && x.쥔이 !== 이름 && x.쥔이종류 === '보통'); return l ? `${l.줄} ${l.쥔이}` : ''; };
-    const 선택 = { 이름, 그만: () => 잃음, ...(o.차례없이 ? {} : { 메인보통 }) };
-    const 살 = o.차례없이 ? null : setInterval(() => { if (차례(['살아있음', 이름]).code !== 0) 잃음 = true; }, 150_000);
+    const 공간사용 = j => 쓴공간.set(j.space, j.서버 || '');
+    const 선택 = { 이름, 그만: () => 잃음, ...(o.차례없이 ? {} : { 메인보통, 공간사용 }) };
+    const 생존표 = 가족 && !서버 && 남은[0].할일 === '보내기' && !jobs[0].files.length ? 태스크생존표(줄, 이름) : null;
+    const 확인 = () => { if (!(생존표 ? 생존표() : 차례(['살아있음', 이름]).code === 0)) 잃음 = true; };
+    const 살 = o.차례없이 ? null : setInterval(확인, 150_000);
     try {
       while (남은.length && !멈춤 && !잃음 && 건 < 한차례.건 && Date.now() - 시작 < 한차례.새건마감) {
         다시보기(); // 줄에서 기다린 뒤 · 건 사이 — 그새 남이 받았거나 보냈으면 다시 보내지 않는다
@@ -1741,6 +1808,7 @@ async function 돌리기(jobs, o, 처음) {
         if (가족 && j.할일 === '보내기') {
           const 배정방식 = o.태스크병렬 ? '병렬' : 줄 === 설안쉼[0] ? '순서' : '대기확장';
           j.시간기록 = { 배정방식, 대기시작: 처음시각, 배정시각: 시작 };
+          if (브라우저확인) j.시간기록.브라우저확인 = 브라우저확인;
           const 접수시각 = Number(o.태스크접수);
           if (Number.isSafeInteger(접수시각) && 접수시각 > 0 && 접수시각 <= 처음시각) {
             j.시간기록.접수시각 = 접수시각;
@@ -1748,11 +1816,16 @@ async function 돌리기(jobs, o, 처음) {
             j.시간기록.접수방식 = o.태스크묶음 === '동시' ? '동시' : o.태스크병렬 ? '독립' : '단건';
           }
         }
-        if (!o.차례없이) 쓴공간.set(j.space, j.서버 || '');
+        if (!o.차례없이 && !실행자리필수(j)) 공간사용(j);
         건 += 1;
         한일 += 1;
         let r = await 한건(j, u, j.할일, 계정, jobs, 선택);
-        if (!o.차례없이 && 차례(['살아있음', 이름]).code !== 0) 잃음 = true;
+        if (!o.차례없이) {
+          const 판정시각 = Date.now();
+          확인();
+          if (j.시간기록) Object.assign(j.시간기록, { 판정시각, 소유확인ms: Date.now() - 판정시각,
+            생존표: 생존표 ? (잃음 ? '변경' : '일치') : '공용' });
+        }
         // 첫 줄(a) 말고 다른 줄에서 화면 계정이 다르거나(로그아웃 · 다른 계정) 이름 붙은 ego에 못 붙었다 — 이 실행은 그 줄을 쓰지 않는다(계정이 다르면
         // 그 줄을 끈다 — 로그인은 유호님 몫). 보내기는 계정 확인이 올리기 · 보냄 표시 앞이라 보내지 않았으니 다른 줄로 다시 서고, 보냄 표시가 있는
         // 읽기는 「안 함」(다시 보내지 않는다). 첫 줄이 이러면 옛날처럼 멈춘다(그 줄을 끄지 않는다)
@@ -2160,7 +2233,7 @@ module.exports = {
   설정, 살아있나, 올리기상한, 올리기상한계산, 잠금주인읽기, 잠금풀기, 줄주인, 멈춘주인, 잠금치우기, 올리기잠금, 폴더표, 페이지돌리기, 기다림에도쥠, 한건, 돌리기,
   다른에고프로필, 줄표, 줄서버, 줄키, 줄자리, 고른줄키, 표시줄, 쓸줄, 줄들읽기, 줄계정표, 줄계정읽기, 꺼진줄, 줄끄기, 서버통로, 서버준비, 쓰임기록, 확인,
   역할줄차례, 구독끝난줄, 쉼분, 쉼파일, 줄쉼, 태스크쉼, 줄쉬게, 쉼까닭, 큰일바이트, 일글크기, 큰일쉼면제, 피할줄경로, 피할줄읽기, 피할줄더하기, 피할줄시간, 공간정리, 정리페이지,
-  다른자동대기, 장기검수오류셋, 태스크본문,
+  다른자동대기, 장기검수오류셋, 태스크본문, 태스크생존표,
   영상작업인가, 영상동의파일, 영상동의막힘, 영상동의막기, 영상동의창인가, 기본영상동의허락,
   차례, 차례기다리기, 차례경로, 보고, 스튜디오페이지, 스튜디오페이지글, 스튜디오글, 스튜디오오류꼴, 스튜디오약관창,
 };

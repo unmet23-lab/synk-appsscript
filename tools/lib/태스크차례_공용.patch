@@ -1,0 +1,117 @@
+--- a/차례.py
++++ b/차례.py
+@@ -555,7 +555,7 @@
+
+
+-def waiting_ego_count():
+-    """대기 중 추가 관측 전용. 기존 COUNT_PS1과 같은 이름·3시간 기준, 창 또는 명령줄을 읽지 않는다.
+-    관측에 실패하면 사전 시간을 인정하지 않는다. 실제 배정 직전의 원래 검사는 그대로다."""
++def waiting_ego_count(*, activity=False):
++    """기존 COUNT_PS1과 같은 이름과 3시간 기준. 창이나 명령줄을 읽지 않는다.
++    기본값은 대기용 개수이고, 활동 누계는 독립 글 태스크에서만 요청한다."""
+     if os.name != "nt":
+         return None
+@@ -575,4 +575,5 @@
+         return None
+     count = 0
++    samples = {}
+     try:
+         item = Entry()
+@@ -591,10 +592,20 @@
+                     if times[0].value >= cutoff:
+                         count += 1
++                        if activity:
++                            io = (c.c_uint64 * 6)()
++                            if not api.GetProcessIoCounters(w.HANDLE(handle), c.byref(io)):
++                                return None
++                            samples[(item.pid, times[0].value)] = (times[2].value, times[3].value, *io)
+                 finally:
+                     api.CloseHandle(w.HANDLE(handle))
+             ok = api.Process32NextW(w.HANDLE(snap), c.byref(item))
+-        return count if c.get_last_error() == 18 else None
++        return (samples if activity else count) if c.get_last_error() == 18 else None
+     finally:
+         api.CloseHandle(w.HANDLE(snap))
++
++
++def task_ego_activity():
++    """글 태스크의 연속 관측용. PID와 생성 시각, CPU·입출력 누계만 메모리에 둔다."""
++    return waiting_ego_count(activity=True)
+
+
+@@ -603,9 +614,14 @@
+     before = sum(ln.held() for ln in res.lanes)
+     try:
+-        count = waiting_ego_count()
++        probe = getattr(res, "task_ego_idle", None)
++        if probe and getattr(res, "task_precheck", False):
++            busy = probe() is False
++        else:
++            count = waiting_ego_count()
++            busy = count is not None and count > max(before, sum(ln.held() for ln in res.lanes))
+     except (OSError, AttributeError, ValueError, ImportError):
+-        count = None
++        busy = False
+     now = time.monotonic()
+-    if count is None or count <= max(before, sum(ln.held() for ln in res.lanes)):
++    if not busy:
+         return []
+     if checks and (checks[-1][1] or now - checks[-1][0] > 20):
+@@ -615,4 +631,9 @@
+
+ def ego_idle(res):
++    probe = getattr(res, "task_ego_idle", None)
++    if probe and getattr(res, "task_precheck", False):
++        idle = probe()
++        if idle is not None:
++            return idle
+     allowed = sum(1 for ln in res.lanes if ln.held())
+     return ego_count() <= allowed
+@@ -654,4 +675,6 @@
+     zeros = prior_checks(checks[-3:])
+     busy = prior_busy(checks) if getattr(res, "task_precheck", False) else 0
++    retry = getattr(res, "task_ego_idle", None)
++    fresh = 0
+     while zeros < 3:
+         gap = beat()
+@@ -669,5 +692,15 @@
+                 on_busy()
+                 on_busy = None
++        fresh += 1
++        if busy:
++            valid = getattr(retry, "allow_credit", None)
++            if valid and not valid():
++                busy = 0
++        if busy and getattr(retry, "retry_at", None) is not None and fresh < 3:
++            time.sleep(10)
++            continue
+         if time.time() - start + busy > EGO_MAX_WAIT:
++            if busy and callable(getattr(retry, "used_credit", None)):
++                retry.used_credit(busy)
+             with open(os.path.join(HERE, "README.md"), "a", encoding="utf-8") as fh:
+                 fh.write(f"- {time.strftime('%m-%d %H:%M')} {name}(gemini 차례): 줄 밖 ego 실행기가 3분 넘게 안 비어 그대로 잡음\n")
+@@ -927,4 +960,12 @@
+             return lane
+         pause(0.25)
++
++
++def lost_lane_checks(res, name, ticket, pick):
++    """같은 글 태스크의 자리 경합일 때만, 방금 확인한 혼잡을 사전 확인 규칙에 다시 넘긴다."""
++    retry = getattr(getattr(res, "task_ego_idle", None), "retry_checks", None)
++    if not retry or not res.task_precheck or not own_multi_wait(res, name, ticket, pick):
++        return []
++    return retry()
+
+
+@@ -993,4 +1034,5 @@
+                 ln = lane_after_check(res, name, t, pick, narrowed)
+                 if not ln:
++                    checks = lost_lane_checks(res, name, t, pick)
+                     last_touch = 0.0
+                     time.sleep(CHECK)
+@@ -1000,4 +1042,5 @@
+                 os.mkdir(ln.lock)
+             except FileExistsError:
++                checks = lost_lane_checks(res, name, t, pick)
+                 time.sleep(CHECK)
+                 continue
