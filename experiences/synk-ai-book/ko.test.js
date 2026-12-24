@@ -34,7 +34,9 @@ function build(name, { status, release, pack, table } = {}) {
   if (table) fs.writeFileSync(tableFile, JSON.stringify(table));
   const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--원장', file, '--나갈곳', out, ...(release ? ['--출시', release] : []), ...(pack ? ['--구성', pack] : []), ...(table ? ['--구성표', tableFile] : [])], { encoding: 'utf8' });
   const dir = path.join(out, 'ai', 'book');
-  return { code: r.status, log: r.stdout + r.stderr, dir, html: r.status === 0 ? fs.readFileSync(path.join(dir, 'index.html'), 'utf8') : '' };
+  // html은 낱말을 묶는 표시를 뺀 글이다. 표시까지 볼 때는 raw를 쓴다
+  const raw = r.status === 0 ? fs.readFileSync(path.join(dir, 'index.html'), 'utf8') : '';
+  return { code: r.status, log: r.stdout + r.stderr, dir, raw, html: raw.replace(/<\/?keep-word>/g, '') };
 }
 const heroBuy = (html) => html.match(/<a class="btn" [^>]*data-hero-buy>[^<]*<\/a>/)[0];
 const plans = (html) => [...html.matchAll(/<article class="plan(?: big)?">[\s\S]*?<a class="btn(?: line)?" ([^>]*)>/g)].map((m) => m[1]);
@@ -237,6 +239,28 @@ test('질문에 답하기 시작하는 날은 구매 칸에 한 번만 적고 �
   assert.deepEqual([until - 1, until, until + 864e5].map(kept), [true, false, false]);
   // 2027년 2월 출시 전 판은 같은 자리에 다른 안내가 있어 겹쳐 적지 않는다
   assert.ok(!build('answers-feb', { release: '2027-02' }).html.includes('data-until'));
+});
+
+test('두 줄로 갈라질 수 있는 낱말은 묶고 글은 한 글자도 바꾸지 않는다', async () => {
+  const { keepWords } = await import('./src/ko/page.mjs');
+  const kept = (s) => [...keepWords(`<p>${s}</p>`).matchAll(/<keep-word>(.*?)<\/keep-word>/g)].map((m) => m[1]);
+  // 여는 따옴표와 괄호 뒤, 닫는 따옴표와 조사 사이, 파일 이름의 점, 마침표와 닫는 따옴표 사이
+  assert.deepEqual(kept('내 깃허브 ‘비공개 보관함’에 연결해'), ['‘비공개', '보관함’에']);
+  assert.deepEqual(kept('안 보이는 ‘비공개(Private)’ 자물쇠'), ['‘비공개', '(Private)’']);
+  assert.deepEqual(kept('AGENTS.md와 .md(마크다운)는 0.0001%에'), ['AGENTS.md와', '.md', '(마크다운)는', '0.0001%에']);
+  assert.deepEqual(kept('“복사본에서만 작업하자.” 03_references/reference_guide.md도'), ['“복사본에서만', '작업하자.”', 'reference_guide.md도']);
+  // 여는 괄호 앞과 가운뎃점 뒤에서는 줄이 바뀌어도 되고, 갈라질 데가 없는 낱말은 그대로 둔다
+  assert.deepEqual(kept('결제·신청을 마치면 59,000원입니다. 브라우저에서 봅니다'), []);
+  // 빗금 명령과 곧은따옴표처럼 부호가 겹쳐도 부호만 떨어지지 않는다
+  assert.deepEqual(kept('‘/init’을 치고 빗금(/)과 &#39;(마크다운)&#39;, (예: ‘비공개 보관함’)'), ['‘/init’을', '(/)과', '&#39;(마크다운)&#39;,', '(예:', '‘비공개', '보관함’)']);
+  // 긴 주소와 긴 명령은 묶지 않는다. 묶으면 좁은 화면을 넘친다
+  assert.deepEqual(kept('https://synk.im/ai/book/?from=ig-ad-book-reels&amp;utm_campaign=winter-2026 --dangerously-skip-permissions'), ['synk.im/']);
+  // 태그의 속성, 스크립트, 쪽 제목, 영수증 칸은 건드리지 않는다
+  const still = '<title>‘가’는</title><a title="‘나’는">다</a><script>f("‘라’는")</script><aside class="sheet"><p>‘마’는</p></aside>';
+  assert.equal(keepWords(still), still);
+  const { raw, html, dir } = build('words');
+  assert.ok(raw !== html && keepWords(html) === raw, '표시를 빼고 다시 묶으면 같은 쪽이어야 한다');
+  assert.match(fs.readFileSync(path.join(dir, 'page.css'), 'utf8'), /^keep-word\{white-space:nowrap\}$/m);
 });
 
 test('주간 글이 다섯 편이면 최근 네 편을 날짜순으로 표시하고 마지막 글을 연다', async () => {

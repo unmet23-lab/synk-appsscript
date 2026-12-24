@@ -24,6 +24,8 @@ img{display:block;max-width:100%;height:auto}
 a{color:inherit;text-decoration:none}
 button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer}
 [hidden]{display:none !important}
+/* 두 줄로 갈라지면 안 되는 낱말 토막(page.mjs의 keepWords가 감싼다) */
+keep-word{white-space:nowrap}
 :focus-visible{outline:2px solid currentColor;outline-offset:4px}
 .dark{--ink:var(--wh);--bg:var(--bk);--line:rgba(255,255,255,.2);--dim:#c9c9c9;background:var(--bg);color:var(--ink)}
 .dark :focus-visible{outline-color:var(--sun)}

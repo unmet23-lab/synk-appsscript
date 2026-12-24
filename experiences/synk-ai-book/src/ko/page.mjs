@@ -7,6 +7,18 @@
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (n) => Number(n).toLocaleString('ko-KR');
 
+/* ---------- 낱말 묶기 ---------- */
+// 사파리는 여는 따옴표와 괄호, 파일 이름의 점 바로 뒤에서 줄을 바꾸고 마침표 다음의 닫는 따옴표도 홀로 넘긴다. 크롬도 닫는 따옴표와 조사를 다른 줄로 떼어 놓는다(2026-12-24에 두 엔진을 폭 19가지로 잼).
+//   글은 한 글자도 바꾸지 않고, 그렇게 갈라질 수 있는 토막만 keep-word로 감싼다. span은 page.css가 자리마다 골라 쓰고 있어서 쓰지 않는다.
+//   여는 괄호 앞, 빗금과 가운뎃점 뒤는 줄이 바뀌어도 읽는 데 걸리지 않으니 거기서 토막을 나눈다. 그래야 긴 낱말이 좁은 화면을 넘치지 않는다.
+//   그렇게 나눠도 글자 크기의 열네 배보다 긴 토막(긴 주소, 긴 명령)은 묶지 않는다. 너비 320에서 본문 한 줄이 열여섯 배쯤이다.
+const NOT_BODY = /<(script|style|title)\b[\s\S]*?<\/\1>|<aside class="sheet"[\s\S]*?<\/aside>|<[^>]*>|[^<]+/g;
+const PIECE = /(?<!^|[\s([{‘“「『]|&#39;|&quot;)(?=\()|(?<=[^\s([{‘“「『;][/·])(?![\s/·)\]}’”」』.,]|&#39;|&quot;|$)/;
+const SPLITS = /(?:[([{‘“「『]|&#39;|&quot;)\S|(?:[)\]}’”」』%]|&#39;|&quot;)(?:[가-힣)\]}’”」』.,!?:;…]|&#39;|&quot;)|[.,!?…](?:[)\]}’”」』]|&#39;|&quot;)|\.[A-Za-z0-9]|[A-Za-z0-9]-[A-Za-z0-9]/;
+const tooLong = (x) => [...x.replace(/&#?\w+;/g, '-')].reduce((n, c) => n + (c > '\u2e80' ? 1 : 0.55), 0) > 14;
+export const keepWords = (html) => html.replace(NOT_BODY, (m) => (m[0] === '<' ? m
+  : m.replace(/\S+/g, (w) => w.split(PIECE).map((x) => (SPLITS.test(x) && !tooLong(x) ? `<keep-word>${x}</keep-word>` : x)).join(''))));
+
 /** 어디로 사게 할지. 홈페이지 결제(direct-ko)가 approved면 홈페이지가 먼저고, 아니면 승인된 크몽이 먼저다. */
 export function saleRoute(channels) {
   const list = Array.isArray(channels?.channels) ? channels.channels : [];
@@ -322,7 +334,7 @@ export function renderPage({ T, UI, SALE, PLANS, kind, FAQ_DIRECT, peekData, toc
   const pic = YEAR ? YEAR.pic : { wide: 'hero-wide.webp', tall: 'hero-tall.webp', alt: UI.heroAlt };
   const spec = YEAR ? T.spec : UI.spec.map(([k, v]) => [k, v ?? T.spec_update]);
   const book = peek(T, UI, peekData, asset), news = YEAR ? weeklyYear(T, UI, notes, YEAR) : weekly(T, UI, notes);
-  return `<!doctype html>
+  return keepWords(`<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -397,5 +409,5 @@ ${trySolio(T, asset)}
 ${sheet}
 </body>
 </html>
-`;
+`);
 }
