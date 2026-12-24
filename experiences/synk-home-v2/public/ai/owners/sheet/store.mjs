@@ -4,9 +4,11 @@
 import { cleanSheet, countLines, sheetFrom } from './shop-sheet.mjs';
 
 export const KEY = 'synk_shop_sheet_v1';
+/* 저장을 막아 둔 브라우저에서는 저장소를 부르기만 해도 오류가 난다. 그때는 저장소가 없는 것으로 친다 */
+const store = name => { try { return globalThis[name]; } catch { return null; } };
 
 /** { sheet, at, sent } 또는 null. at은 마지막으로 적은 때(ms), sent는 마지막으로 보낸 때와 그때의 한 장 */
-export function loadSheet(box = globalThis.localStorage) {
+export function loadSheet(box = store('localStorage')) {
   try {
     const raw = JSON.parse(box.getItem(KEY));
     if (!raw || raw.v !== 1) return null;
@@ -19,18 +21,28 @@ export function loadSheet(box = globalThis.localStorage) {
 }
 
 /** 저장하면 true. 저장할 수 없는 브라우저(비공개 창, 꽉 찬 저장소)면 false */
-export function saveSheet({ sheet, sent = null, at = Date.now() }, box = globalThis.localStorage) {
+export function saveSheet({ sheet, sent = null, at = Date.now() }, box = store('localStorage')) {
   try { box.setItem(KEY, JSON.stringify({ v: 1, sheet: cleanSheet(sheet), at, ...(sent ? { sent: { at: sent.at, sheet: cleanSheet(sent.sheet) } } : {}) })); return true; }
   catch { return false; }
 }
-export function forgetSheet(box = globalThis.localStorage) { try { box.removeItem(KEY); return true; } catch { return false; } }
+export function forgetSheet(box = store('localStorage')) { try { box.removeItem(KEY); return true; } catch { return false; } }
 
+/* 아직 고르지 않은 글: 다른 화면이 넘겼거나 붙여 넣은 한 장이 이미 적힌 글과 다를 때, 고르기 전에 새로 고쳐도 잃지 않게 이 창에만 맡겨 둔다 */
+const HELD = 'synk_shop_sheet_in';
+export function holdSheet(sheet, box = store('sessionStorage')) {
+  try { if (countLines(sheet)) box.setItem(HELD, JSON.stringify(cleanSheet(sheet))); else box.removeItem(HELD); } catch {}
+}
+export function heldSheet(box = store('sessionStorage')) {
+  try { const sheet = cleanSheet(JSON.parse(box.getItem(HELD))); return countLines(sheet) ? sheet : null; } catch { return null; }
+}
+
+/** 업무실의 영업시간, 규칙, 위치 세 칸은 한 장의 운영 조건 한 줄로 잇는다. 업무실(desk/start.js)도 이 글로 견주어, 고치지 않은 칸을 다르다고 하지 않는다 */
+export const deskTerms = p => [p.hours && `영업시간: ${p.hours}`, p.rules, p.region && `위치: ${p.region}`].filter(Boolean).join('\n');
 /** 사장님 업무실의 가게 비서에 저장해 둔 가게 정보를 한 장으로 읽는다. 한 장이 아직 없을 때 다시 묻지 않으려고 쓴다. 없으면 null */
-export function fromDesk(box = globalThis.localStorage) {
+export function fromDesk(box = store('localStorage')) {
   try {
     const p = JSON.parse(box.getItem('synk_owners_desk_v1')).state.profile;
-    const rules = [p.hours && `영업시간: ${p.hours}`, p.rules, p.region && `위치: ${p.region}`].filter(Boolean).join('\n');
-    const sheet = sheetFrom('desk', { ...p, rules });
+    const sheet = sheetFrom('desk', { ...p, rules: deskTerms(p) });
     return countLines(sheet) ? sheet : null;
   } catch { return null; }
 }

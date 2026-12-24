@@ -8,7 +8,7 @@ import { start } from './serve.mjs';
 import { FORM } from './public/shift/solio/ask.mjs';
 import { packSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
 import { MARKER, bodyOf, check, fromKey, payloadOf, send } from './public/ai/owners/sheet/send.mjs';
-import { KEY, forgetSheet, fromDesk, loadSheet, mergeSheet, saveSheet } from './public/ai/owners/sheet/store.mjs';
+import { KEY, deskTerms, forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, saveSheet } from './public/ai/owners/sheet/store.mjs';
 import { profileFromSheet } from './public/ai/owners/desk/start.js';
 
 const EMAIL = 'nobody@mock.demo';
@@ -47,6 +47,10 @@ test('이 기기에 둔 한 장은 그대로 돌아오고, 못 읽을 자료나 
   forgetSheet(box); assert.equal(m.size, 0);
   assert.equal(saveSheet({ sheet: SHOP }, { setItem() { throw new Error('꽉 참'); } }), false);
   assert.equal(loadSheet({ getItem() { throw new Error('막힘'); } }), null);
+  // 아직 고르지 않은 글은 창에 맡겼다가 그대로 찾고, 다 고르면 치운다
+  holdSheet({ price: '2만 원', 없는줄: 'x' }, box); assert.deepEqual(heldSheet(box), { price: '2만 원' });
+  holdSheet(null, box); assert.equal(m.size, 0); assert.equal(heldSheet(box), null);
+  holdSheet({ name: '가' }, { setItem() { throw new Error('막힘'); } }); assert.equal(heldSheet({ getItem() { throw new Error('막힘'); } }), null);
 });
 
 test('새로 들어온 한 장은 빈 줄만 채우고, 다른 글이 있는 줄은 고르게 남긴다', () => {
@@ -64,6 +68,17 @@ test('사장님 업무실의 가게 비서와 한 장은 서로의 글을 읽는
   assert.deepEqual(fromDesk(box(JSON.stringify({ rev: 1, state: { profile: { shop: '봄날 꽃방', service: '꽃다발', price: '', hours: '11시부터 19시', region: '성수역 1번 출구', rules: '당일 수령은 세 시간 전 예약' } } }))),
     { name: '봄날 꽃방', goods: '꽃다발', terms: '영업시간: 11시부터 19시\n당일 수령은 세 시간 전 예약\n위치: 성수역 1번 출구' });
   for (const bad of [null, '{', '{}', '{"state":{"profile":{}}}']) assert.equal(fromDesk(box(bad)), null, String(bad));
+  // 업무실의 글로 만든 한 장을 다시 업무실로 옮기면 영업시간, 위치, 규칙이 제 칸으로 그대로 돌아간다. 붙였던 이름이 칸에 남지 않는다
+  for (const [hours, region, rules] of [
+    ['11시부터 19시', '성수역 1번 출구', '당일 수령은 세 시간 전 예약'], ['평일 10시부터 20시까지, 마지막 주문 19시, 일요일 휴무', '마포구 망원역 2번 출구, 도보 3분', '매장 수령만 가능합니다.\n10개 이상은 이틀 전까지 예약, 명절 당일 휴무'],
+    ['24시간', '', ''], ['', '역삼동', '예약만 받습니다'], ['11~19시', '', '주말 배달은 어렵습니다'],
+  ]) {
+    const back = profileFromSheet(fromDesk(box(JSON.stringify({ state: { profile: { shop: '봄날 꽃방', hours, region, rules } } }))));
+    assert.deepEqual([back.hours, back.region, back.rules], [hours, region, rules]);
+    assert.equal(deskTerms(back), deskTerms({ hours, region, rules }));
+  }
+  const memo = profileFromSheet({ terms: '영업시간: 11시부터 19시\n쉬는 날: 일요일\n배달: 하지 않는다' });
+  assert.deepEqual([memo.hours, memo.rules], ['11시부터 19시, 쉬는 날: 일요일', '배달: 하지 않는다']);
 });
 
 test('화면', { timeout: 120000 }, async t => {
@@ -172,6 +187,38 @@ test('화면', { timeout: 120000 }, async t => {
     assert.deepEqual(fonts.filter(f => !f[0]), [], '예시 글을 고쳤으면 docs/디자인/가게한장_무대_20261225/글꼴.py로 글꼴을 다시 뽑는다');
   });
 
+  await t.test('세로로 세운 태블릿의 한 장과 붙이기 화면은 무대를 접어 머리줄 바로 아래에서 시작한다', async t => {
+    const { p } = await visit(t, { width: 820, height: 1180, init: `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }))})` });
+    const top = view => p.evaluate(v => { const box = q => document.querySelector(q).getBoundingClientRect(); return [Math.round(box(`[data-v=${v}]`).top - box('.top').bottom), getComputedStyle(document.querySelector('.cam')).visibility]; }, view);
+    await p.click('.start .fire'); await p.waitForSelector('.v-sheet:not([hidden])');
+    assert.deepEqual(await top('sheet'), [0, 'hidden']); await clear(p, '한 장');
+    await p.click('.top [data-go=paste]'); assert.deepEqual(await top('paste'), [0, 'hidden']); await clear(p, '붙이기');
+    // 자판이 올라와 낮아져도 묻는 화면이 머리줄 아래로 파고들지 않는다
+    await p.setViewportSize({ width: 820, height: 560 }); await p.click('.v-paste [data-back]'); await p.click('.v-sheet [data-send]');
+    assert.ok((await top('send'))[0] >= 0); await clear(p, '낮아진 메일');
+  });
+
+  await t.test('돌아온 첫 화면의 명패는 소개 한 줄의 예시다', async t => {
+    const init = `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }))})`;
+    const small = (await visit(t, { width: 390, height: 700, init })).p, wide = (await visit(t, { width: 1440, init })).p;
+    await small.click('[data-look=tent]');
+    for (const p of [small, wide]) assert.match((await p.locator('.ob-tent').innerText()).replace(/\s+/g, ' '), /연두지붕 케이크 공방 어른도 끝까지 드시는 부모님 생신 케이크/);
+    await wide.fill('#first-name', '봄날 꽃방'); assert.equal((await wide.locator('.ob-tent').innerText()).trim(), '봄날 꽃방');
+  });
+
+  await t.test('저장이 막힌 브라우저에는 이 기기에 저장된다고 하지 않는다', async t => {
+    // 쿠키를 모두 막은 브라우저에서는 저장소를 부르기만 해도 오류가 난다. 그래도 적고 보낼 수 있다
+    const { p, sent } = await visit(t, { init: `for (const k of ['localStorage', 'sessionStorage']) Object.defineProperty(window, k, { get() { throw new DOMException('막힘', 'SecurityError'); } });` });
+    await p.click('.start .fire');
+    for (const id of ['name', 'goods', 'price', 'terms', 'worry', 'why']) await answer(p, id);
+    await p.fill('#email', EMAIL); await p.locator('#agree').check({ force: true }); await p.click('[data-fire]');
+    await p.waitForSelector('.v-sent:not([hidden])');
+    assert.equal(sent.length, 1);
+    const fact = await p.locator('.v-sent .fact').innerText();
+    assert.match(fact, /사람이 확인한 뒤 보냅니다/); assert.doesNotMatch(fact, /이 기기에 저장/);
+    assert.match(await p.locator('.v-sent .fact').textContent(), new RegExp(`${EMAIL.replace('.', '\\.')} 사람이`), '메일 주소와 다음 말이 붙지 않는다');
+  });
+
   await t.test('아이폰처럼 자판이 화면을 덮어도 묻는 말과 칸, 단추가 보이는 자리에 있다', async t => {
     const { p } = await visit(t, { height: 664 });
     await p.click('.start .fire');
@@ -209,6 +256,28 @@ test('화면', { timeout: 120000 }, async t => {
     assert.equal(await p.locator('.ln textarea').nth(11).inputValue(), '');
   });
 
+  await t.test('고르기는 다음을 눌러야 정해진다: 이전이면 받기 전 그대로고, 새로 고쳐도 받은 글이 남는다', async t => {
+    const { p } = await visit(t, { init: `if (!localStorage.getItem(${JSON.stringify(KEY)})) localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }))})` });
+    const kept = () => p.evaluate(k => JSON.parse(localStorage.getItem(k)).sheet, KEY), memo = '값: 1호 45,000원\n말투: 네, 잡아 드릴게요';
+    await p.click('.top [data-go=paste]'); await p.fill('#pasted', memo); await p.click('[data-take]');
+    await p.waitForSelector('.v-clash:not([hidden])');
+    await p.locator('.pair label').nth(1).click(); await p.waitForTimeout(450);
+    assert.deepEqual(await kept(), SHOP, '고르는 동안에는 적힌 글이 그대로다');
+    await p.reload(); await p.waitForSelector('.v-clash:not([hidden])');
+    assert.equal(await p.locator('.pair p').nth(1).innerText(), '1호 45,000원', '새로 고쳐도 받은 글을 다시 고를 수 있다');
+    await p.click('.v-clash [data-back]'); await p.waitForSelector('.v-open:not([hidden])');
+    assert.deepEqual(await kept(), SHOP);
+    await p.reload(); await p.waitForSelector('.cam.set', { state: 'attached' });
+    assert.equal(await p.isVisible('.v-clash'), false, '이전으로 물린 글은 다시 묻지 않는다');
+    await p.click('.top [data-go=paste]'); await p.fill('#pasted', memo); await p.click('[data-take]'); await p.waitForSelector('.v-clash:not([hidden])');
+    await p.click('.v-clash [data-back]'); await p.waitForSelector('.v-paste:not([hidden])');
+    assert.equal(await p.inputValue('#pasted'), memo, '붙여 넣은 원문도 그대로다');
+    await p.goForward(); await p.waitForSelector('.v-clash:not([hidden])');
+    await p.locator('.pair label').nth(1).click(); await p.click('[data-settle]'); await p.waitForSelector('.v-sheet:not([hidden])');
+    assert.deepEqual(await kept(), { ...SHOP, price: '1호 45,000원', tone: '네, 잡아 드릴게요' });
+    await p.click('.top [data-go=paste]'); assert.equal(await p.inputValue('#pasted'), '', '다 옮긴 글은 치운다');
+  });
+
   await t.test('책을 보며 적은 메모를 붙이면 줄을 읽고, 복사와 지우기가 듣는다', async t => {
     const { p } = await visit(t, {});
     await p.click('.top [data-go=paste]');
@@ -243,9 +312,28 @@ test('화면', { timeout: 120000 }, async t => {
     await p.click('[data-from-sheet=price]');
     assert.equal(await p.inputValue('#prof-price'), SHOP.price);
     assert.equal(await p.isVisible('#prof-sheet'), false);
-    await p.click('#prof-sample'); assert.notEqual(await p.inputValue('#prof-shop'), SHOP.name);
+    assert.equal(await p.isVisible('#prof-sheet-get'), false, '가져올 것이 없으면 단추도 없다');
+    await p.click('#prof-save');
+    await p.click('#prof-sample'); assert.notEqual(await p.inputValue('#prof-shop'), SHOP.name); assert.equal(await p.isVisible('#prof-out'), true);
+    await p.click('#prof-sheet-get');
+    assert.equal(await p.inputValue('#prof-shop'), SHOP.name); assert.equal(await p.isVisible('#prof-out'), false, '예시로 만든 결과를 내 가게의 것처럼 남기지 않는다');
+    assert.equal(await p.isVisible('#prof-sheet-get'), false);
     await p.click('#prof-clear'); await p.click('#prof-sheet-get');
     assert.equal(await p.inputValue('#prof-shop'), SHOP.name, '비운 뒤에도 다시 가져온다');
+    await p.fill('#prof-price', '도시락 20,000원'); await p.click('#prof-sheet-get');
+    assert.deepEqual(await p.locator('[data-from-sheet]').evaluateAll(a => a.map(b => b.dataset.fromSheet)), ['price'], '고쳐 적은 뒤에도 한 장과 견줄 수 있다');
+  });
+
+  await t.test('업무실에 저장한 글로 시작한 한 장은 업무실로 돌아와도 다른 글이라고 하지 않는다', async t => {
+    const profile = { shop: '봄날 꽃방', industry: '꽃집', hours: '11시부터 19시', region: '성수역 1번 출구', rules: '당일 수령은 세 시간 전 예약, 명절 당일 휴무', service: '꽃다발', price: '', tone: '' };
+    const { p } = await visit(t, { init: `if (!localStorage.getItem('synk_owners_desk_v1')) localStorage.setItem('synk_owners_desk_v1', ${JSON.stringify(JSON.stringify({ v: 1, rev: 1, state: { profile } }))})` });
+    assert.equal(await p.locator('[data-start]').textContent(), '이어서 적기');
+    await p.click('.start .fire'); await p.waitForSelector('.v-ask:not([hidden])'); await p.fill('#answer', '꽃다발 45,000원'); await p.click('[data-next]');
+    await p.waitForFunction(k => localStorage.getItem(k), KEY);
+    await p.goto(`${origin}/ai/owners/desk/#profile`); await p.waitForSelector('#prof-shop');
+    assert.equal(await p.inputValue('#prof-price'), '꽃다발 45,000원', '한 장에서 새로 적은 값만 채운다');
+    assert.deepEqual([await p.inputValue('#prof-hours'), await p.inputValue('#prof-region'), await p.inputValue('#prof-rules')], [profile.hours, profile.region, profile.rules]);
+    assert.equal(await p.locator('[data-from-sheet]').count(), 0);
   });
 
   await t.test('브라우저의 뒤로는 앞 물음으로 돌아간다', async t => {

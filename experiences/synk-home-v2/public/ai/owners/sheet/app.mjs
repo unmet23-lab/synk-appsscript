@@ -4,7 +4,7 @@
  * 줄과 읽는 법은 shop-sheet.mjs, 이 기기에 두는 일은 store.mjs, 보내는 일은 send.mjs가 한다. 여기는 화면만 다룬다.
  * 들어오는 길: ?from=<보낸 곳>, #sheet=<다른 화면이 넘긴 한 장>. 둘 다 읽은 뒤 주소에서 한 장을 지운다. */
 import { LINES, cleanSheet, countLines, readSheetText, sheetText, unpackSheet } from './shop-sheet.mjs';
-import { forgetSheet, fromDesk, loadSheet, mergeSheet, sameSheet, saveSheet } from './store.mjs';
+import { forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, sameSheet, saveSheet } from './store.mjs';
 import { NEED, check, fromKey, send, snsFrom } from './send.mjs';
 
 const $ = (s, root = document) => root.querySelector(s), $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -23,13 +23,14 @@ const HOW = '한 두 세 네 다섯 여섯 일곱 여덟 아홉 열 열한 열�
 const app = $('.app'), cam = $('.cam'), start = $('.start'), firstName = $('#first-name');
 const from = fromKey(location.search), sns = snsFrom(window);
 const kept = loadSheet();
-const S = { view: 'open', at: 0, sheet: kept?.sheet ?? fromDesk() ?? {}, sent: kept?.sent ?? null, clash: [], picked: {}, base: null, before: null, look: 'strip', email: '' };
+const S = { view: 'open', at: 0, sheet: kept?.sheet ?? fromDesk() ?? {}, sent: kept?.sent ?? null, got: null, picked: {}, before: null, look: 'strip', email: '', typed: false, saved: true };
 
 /* ---- 무대: 종이 위의 글 ---- */
 const tent = $('.ob-tent'), card = [...tent.childNodes];
-/** 명패에 우리 가게 이름을 크게 얹는다. 첫 화면에서 이름을 적을 때와, 여섯 줄을 다 적어 예시가 물러난 뒤(메일 주소, 보낸 뒤)에 쓴다 */
+/** 명패에 우리 가게 이름을 크게 얹는다. 첫 화면에서 이름을 적는 동안과, 여섯 줄을 다 적어 예시가 물러난 뒤(메일 주소, 보낸 뒤)에 쓴다.
+ *  돌아온 첫 화면이나 이름 칸이 없는 휴대폰에서는 소개 한 줄의 예시를 그대로 둔다 */
 function paint() {
-  const done = S.view === 'send' || S.view === 'sent', name = done ? S.sheet.name : S.view === 'open' ? firstName.value.trim() : '';
+  const done = S.view === 'send' || S.view === 'sent', name = done ? S.sheet.name : S.view === 'open' && S.typed && firstName.offsetWidth ? firstName.value.trim() : '';
   cam.classList.toggle('blank', done);
   tent.replaceChildren(...(name ? [make('strong', 'plate', name.replace(/\n/g, ' '))] : card));
 }
@@ -76,7 +77,7 @@ function lamp() {
 
 /* ---- 이 기기에 두기 ---- */
 let timer = 0;
-const keep = () => { clearTimeout(timer); timer = 0; if (countLines(S.sheet)) saveSheet({ sheet: S.sheet, sent: S.sent }); else forgetSheet(); };
+const keep = () => { clearTimeout(timer); timer = 0; if (countLines(S.sheet)) S.saved = saveSheet({ sheet: S.sheet, sent: S.sent }); else forgetSheet(); };
 const later = () => { clearTimeout(timer); timer = setTimeout(keep, 350); };
 addEventListener('pagehide', () => { if (timer) keep(); });
 function write(id, value) {
@@ -90,6 +91,8 @@ const TONE = { open: 'night', sent: 'night' };
 function show(view, { at = S.at, push = true, focus = true, still = false } = {}) {
   const was = S.view, moved = was !== view || at !== S.at;
   S.view = view; S.at = Math.min(Math.max(at, 0), FIRST.length - 1);
+  if (was !== view) S.typed = false;
+  holdSheet(view === 'clash' ? S.got : null);
   app.dataset.view = view; app.dataset.tone = TONE[view] || 'paper';
   for (const v of $$('.v')) v.hidden = v.dataset.v !== view;
   for (const b of $$('.top [data-when]')) b.hidden = !b.dataset.when.split(' ').includes(view);
@@ -106,8 +109,8 @@ function show(view, { at = S.at, push = true, focus = true, still = false } = {}
 }
 addEventListener('popstate', e => {
   const st = e.state || { view: 'open', at: 0 };
-  // 고르던 글은 주소 기록에 남기지 않는다. 뒤로 가서 만나면 한 장으로 돌린다
-  show(st.view === 'clash' && !S.clash.length ? 'sheet' : st.view, { at: st.at, push: false });
+  // 다 고른 뒤에 앞으로 가서 고르기 화면을 만나면 한 장으로 돌린다
+  show(st.view === 'clash' && !clashes().length ? 'sheet' : st.view, { at: st.at, push: false });
 });
 const back = () => history.back();
 
@@ -138,7 +141,7 @@ function drawOpen() {
   for (const b of $$('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === S.look));
 }
 for (const b of $$('[data-look]')) b.addEventListener('click', () => { S.look = b.dataset.look; drawOpen(); lamp(); aim(); });
-firstName.addEventListener('input', () => { write('name', firstName.value); paint(); drawStart(); });
+firstName.addEventListener('input', () => { S.typed = true; write('name', firstName.value); paint(); drawStart(); });
 const drawStart = () => { $('[data-start]').textContent = countLines(S.sheet) > (S.sheet.name ? 1 : 0) ? '이어서 적기' : '여섯 줄 적기'; };
 start.addEventListener('submit', e => {
   e.preventDefault();
@@ -210,8 +213,8 @@ $('[data-send]').addEventListener('click', () => { if (!lack()) show('send'); })
 $('[data-wipe]').addEventListener('click', () => { wipe.hidden = false; $('[data-wipe-no]').focus(); wipe.scrollIntoView({ block: 'nearest' }); });
 $('[data-wipe-no]').addEventListener('click', () => { wipe.hidden = true; $('[data-wipe]').focus(); });
 $('[data-wipe-yes]').addEventListener('click', () => {
-  S.sheet = {}; S.sent = null; S.before = null; clearTimeout(timer); timer = 0; forgetSheet();
-  firstName.value = ''; S.look = 'strip'; show('open');
+  S.sheet = {}; S.sent = null; S.before = null; S.got = null; clearTimeout(timer); timer = 0; forgetSheet();
+  firstName.value = ''; pasted.value = ''; S.look = 'strip'; show('open');
 });
 undo.addEventListener('click', () => { if (!S.before) return; S.sheet = S.before; S.before = null; keep(); drawSheet(); });
 
@@ -239,24 +242,30 @@ function look() {
   return got;
 }
 pasted.addEventListener('input', look);
-function drawPaste() { pasted.value = ''; look(); }
+const drawPaste = look;
 $('.v-paste .card').addEventListener('submit', e => { e.preventDefault(); const got = look(); if (countLines(got)) receive(got); });
-/** 새로 들어온 한 장: 빈 줄은 채우고, 이미 다른 글이 있는 줄은 고르게 한다 */
+/** 새로 들어온 한 장: 빈 줄은 채우고, 이미 다른 글이 있는 줄은 고르게 한다. 고르는 동안에는 적힌 글을 건드리지 않아, 이전으로 나가면 받기 전 그대로다 */
 function receive(got, opt) {
-  const old = { ...S.sheet }, m = mergeSheet(S.sheet, got);
-  S.before = countLines(old) ? old : null; S.sheet = m.sheet; S.clash = m.clash; S.picked = {};
-  keep();
-  show(m.clash.length ? 'clash' : 'sheet', opt);
+  S.got = cleanSheet(got); S.picked = {};
+  clashes().length ? show('clash', opt) : settle(opt);
+}
+const clashes = () => (S.got ? mergeSheet(S.sheet, S.got).clash : []);
+function settle(opt) {
+  const old = { ...S.sheet }, m = mergeSheet(S.sheet, S.got);
+  S.before = countLines(old) ? old : null; S.sheet = m.sheet; S.got = null;
+  for (const { id, theirs } of m.clash) if (S.picked[id] === 'theirs') S.sheet[id] = theirs;
+  pasted.value = '';
+  keep(); show('sheet', opt);
   if (!m.clash.length && m.filled.length) $('[data-sheet-note]').textContent = `${HOW[m.filled.length - 1]} 줄을 채웠습니다.`;
 }
 const pairs = $('.pairs');
 function drawClash() {
-  pairs.replaceChildren(...S.clash.map(({ id, mine, theirs }) => {
+  pairs.replaceChildren(...clashes().map(({ id, mine, theirs }) => {
     const f = make('fieldset', 'pair');
     f.append(make('legend', '', LINE[id].label), ...[['mine', '지금 적힌 글', mine], ['theirs', '새로 넣은 글', theirs]].map(([k, name, text]) => {
       const row = make('label'), r = make('input'), cell = make('p', '', text);
       r.type = 'radio'; r.name = `pick-${id}`; r.value = k; r.checked = (S.picked[id] || 'mine') === k;
-      r.addEventListener('change', () => { S.picked[id] = k; S.sheet[id] = text; later(); });
+      r.addEventListener('change', () => { S.picked[id] = k; });
       const tag = make('span'); tag.append(r, name);
       row.append(tag, cell);
       return row;
@@ -264,7 +273,7 @@ function drawClash() {
     return f;
   }));
 }
-$('[data-settle]').addEventListener('click', () => { S.clash = []; keep(); show('sheet', { push: false }); });
+$('[data-settle]').addEventListener('click', () => settle({ push: false }));
 
 /* 보내기 */
 const email = $('#email'), agree = $('#agree'), sendErr = $('#send-err'), fire = $('[data-fire]');
@@ -289,7 +298,7 @@ $('.v-send .card').addEventListener('submit', async e => {
   S.sent = { at: Date.now(), sheet: { ...S.sheet } }; S.email = put.email; agree.checked = false; keep();
   show('sent', { push: false });
 });
-function drawSent() { $('[data-sent-to]').textContent = S.email; }
+function drawSent() { $('[data-sent-to]').textContent = S.email; $('[data-saved]').hidden = !S.saved; }
 $('[data-again]').addEventListener('click', () => show('sheet'));
 
 /* 이전, 머리줄 */
@@ -304,7 +313,7 @@ const size = () => {
   app.toggleAttribute('data-low', phone.matches && app.clientHeight < 520);
   aim(true);
 };
-vv?.addEventListener('resize', size); vv?.addEventListener('scroll', size); addEventListener('resize', size); phone.addEventListener('change', () => { lamp(); aim(true); });
+vv?.addEventListener('resize', size); vv?.addEventListener('scroll', size); addEventListener('resize', size); phone.addEventListener('change', () => { paint(); lamp(); aim(true); });
 
 /* 시작 */
 async function carried() {
@@ -313,7 +322,7 @@ async function carried() {
   history.replaceState(history.state, '', location.pathname + location.search);
   return unpackSheet(code);
 }
-const come = await carried();
+const come = await carried() ?? heldSheet();
 size();
 show('open', { push: false, focus: false, still: true });
 if (come && !sameSheet(come, S.sheet)) receive(come, { focus: false });
