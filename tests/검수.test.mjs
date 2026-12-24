@@ -75,6 +75,7 @@ test('바뀐 것의 성질과 쓴 모델로 볼 눈과 관점을 고른다', () 
   assert.equal(고름({ 갈래: '대외글', 화면: true }), 'opus 글', '대외 글은 적지 않으면 GPT가 쓴 것으로 본다');
   assert.equal(고름({ 갈래: '대외글', 쓴이: 'claude' }), 'gpt 글');
   assert.equal(고름({ 갈래: '되돌릴수없음', 누가: 'opus' }), 'opus 하루');
+  assert.equal(고름({ 갈래: '되돌릴수없음', 다시: true, 비었던관점: '하루' }), 'gpt 하루', '앞 회차에 비었던 관점부터 채운다');
 });
 
 test('결과 글이 깨져도 시험 파일이 있으면 지적으로 살린다', () => {
@@ -337,6 +338,35 @@ test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 �
   짓기(작업, { 'web/title.cjs': 'exports.title=1;\n' });
   assert.equal(await 치기('깨보기', 'up', '--배경', '제목을 더한다'), 0);
   assert.deepEqual(기록('up--2').이어온.map((f) => `${f.상태} ${f.지금}`), ['고침 초록'], '이어 온 시험이 부르는 폴더는 이번에 바꾸지 않았어도 꺼낸다');
+});
+
+test('두 눈 가운데 하나가 막히면 그 관점을 채운 뒤에야 닫는다', async (t) => {
+  const { 저장소, 작업, g, 말, 기록 } = 무대(t);
+  짓기(저장소, { 'app/price.cjs': 'exports.total=(n,p)=>n*p;\n', 'app/package.json': '{}', 'tools/a.js': '' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>p*n;\n' });
+  const { 실행 } = await 불러오기('검수.mjs'), 본글 = [];
+  let 막힌자리 = /-1$/; // 두 눈은 사본 1과 2에서 본다. 1이 「하루」다
+  const 치기 = (...a) => 실행(a, { 띄우기: async (누가, { 자리, 지시문파일 }) => {
+    if (막힌자리.test(자리)) return { 됨: false, 까닭: '다른 회차가 계정을 빌려 쓰는 중', 분: 0 };
+    본글.push(fs.readFileSync(지시문파일, 'utf8'));
+    짓기(자리, { '재현/결과.json': JSON.stringify({ promise: '합계', findings: [] }) });
+    return { 됨: true, 까닭: '', 분: 1 };
+  } });
+  console.log = (x) => 말.push(String(x));
+  process.chdir(작업);
+  assert.equal(await 치기('깨보기', 'half', '--둘', '--배경', '합계를 낸다'), 1, '흠이 없어도 한 관점이 비었으면 닫지 않는다');
+  assert.match(말.join('\n'), /「하루」 관점은 맡은 눈이 막혀 아직 아무도 보지 못했다\. 그래서 닫지 않았다/);
+  assert.deepEqual([기록('half').회차.length, 기록('half').닫음], [1, undefined]);
+  await 치기('보기');
+  assert.match(말.at(-1), /half, 「하루」 관점을 볼 차례/);
+  await assert.rejects(() => 치기('깨보기', 'half'), /모두 막혔다/, '또 막히면 빈 채로 두고 대신 볼 길을 알려 준다');
+  막힌자리 = /없음/;
+  assert.equal(await 치기('깨보기', 'half'), 0);
+  assert.deepEqual([기록('half').회차.map((x) => x.눈들.map((y) => `${y.관점} ${y.누가 ? '봄' : '막힘'}`).join()), Boolean(기록('half').닫음)], [['하루 막힘,상태표 봄', '하루 봄'], true]);
+  assert.match(본글.at(-1), /아직 아무도 보지 못했다\. 고친 곳에 머물지 말고 변경 전체를 본다/);
+  assert.doesNotMatch(본글[0], /아직 아무도 보지 못했다/);
 });
 
 test('다른 구독이 모두 막혀도 이 세션의 하위 에이전트가 같은 관점으로 이어서 본다', async (t) => {
