@@ -146,7 +146,7 @@ function 읽기(글, m, { 값줄 }) {
     if (!숫자 && ['도', '위', '등', '등급'].includes(단위.종류)) continue;
     if ((r = 단위.식.exec(남))) {
       if (한자 && /[a-z]/iu.test(r[0])) return null;
-      if (고유 && ['통', '대'].includes(단위.종류) && !띄움) return null; // 두통, 세대
+      if (고유 && !띄움 && (['통', '대'].includes(단위.종류) || r[0] === '종')) return null; // 두통, 세대, 세종
       return 것(단위.종류, 단위.곱 === 1 ? 값 : [값].flat().map((n) => n * 단위.곱), 전체.length + r[0].length, { 하나, 곱: 단위.곱 });
     }
   }

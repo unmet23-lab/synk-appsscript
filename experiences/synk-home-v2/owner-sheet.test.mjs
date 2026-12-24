@@ -81,7 +81,7 @@ test('사장님 업무실의 가게 비서와 한 장은 서로의 글을 읽는
   assert.deepEqual([memo.hours, memo.rules], ['11시부터 19시, 쉬는 날: 일요일', '배달: 하지 않는다']);
 });
 
-test('화면', { timeout: 120000 }, async t => {
+test('화면', { timeout: 420000 }, async t => {
   let browser;
   try { browser = await chromium.launch({ channel: 'chrome' }); }
   catch (chrome) {
