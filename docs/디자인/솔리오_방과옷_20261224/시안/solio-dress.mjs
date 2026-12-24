@@ -4,6 +4,7 @@ const A = '/assets/dress/', KEY = 'solio.dress.mock';
 const ROOMS = [['base', '기본 사무실'], ['walnut', '호두나무 서재'], ['bakery', '동네 빵집']];
 const WEARS = [['none', '평소 모습'], ['walnut', '서재 옷'], ['bakery', '빵집 옷']];
 const LIGHT = { base: 1, walnut: .93, bakery: 1 };           // 방마다 친구 몸에 닿는 빛이 조금 다르다. 구운 것끼리 재어 정한다
+const AGAIN = '모루를 누르면 다시 고를 수 있습니다';
 const DONE = { base: '기본 사무실로 돌아왔습니다', walnut: '호두나무 서재로 바꿨습니다', bakery: '동네 빵집으로 바꿨습니다' };
 const plain = s => s.room === 'base' && s.wear === 'none';
 const same = (a, b) => a.room === b.room && a.wear === b.wear;
@@ -98,9 +99,10 @@ function show(on, keep) {
   if (!keep) now = { ...kept };
   kept = { ...now };
   try { localStorage.setItem(KEY, JSON.stringify(now)); } catch { /* 이번 창에서만 */ }
-  of.classList.remove('dr-open'); band.remove(); paintAll(true); foot();
-  of.querySelector('.dr-open-btn')?.focus({ preventScroll: true });
-  if (keep && !same(was, now)) toast(was.room === now.room ? '친구들이 옷을 갈아입었습니다' : DONE[now.room], was);
+  of.classList.remove('dr-open'); band.remove(); paintAll(true); door();
+  seat()?.focus({ preventScroll: true });
+  if (keep && !same(was, now)) toast(`${was.room === now.room ? '친구들이 옷을 갈아입었습니다' : DONE[now.room]}. ${AGAIN}`, was);
+  else toast(AGAIN);
 }
 use.addEventListener('click', () => show(false, true));
 quit.addEventListener('click', () => show(false, false));
@@ -112,21 +114,30 @@ function toast(text, back) {
   const of = office(); if (!of) return;
   of.querySelector('.dr-toast')?.remove(); clearTimeout(bye);
   const t = mk('div', 'of-toast dr-toast'), b = mk('button', 'dr-undo', '되돌리기'); t.setAttribute('role', 'status'); b.type = 'button';
-  t.append(mk('span', '', text), b); of.append(t);
+  t.append(mk('span', '', text), ...(back ? [b] : [])); of.append(t);
   b.addEventListener('click', () => { now = { ...back }; kept = { ...back }; try { localStorage.setItem(KEY, JSON.stringify(now)); } catch { /* 이번 창에서만 */ } paintAll(true); t.remove(); });
   bye = setTimeout(() => t.remove(), 6000);
 }
 
-/* 아래 띠의 「꾸미기」 단추. 앱이 띠를 다시 그리면 다시 넣는다 */
-function foot() {
-  const f = document.querySelector('.room-more .of[data-view="room"] .of-foot'), tools = f?.querySelector('.of-tools');
-  if (!f || f.querySelector('.dr-open-btn')) return;
-  const b = mk('button', 'of-tools dr-open-btn', '꾸미기'); b.type = 'button';
-  b.addEventListener('click', () => show(true));
-  if (tools) f.insertBefore(b, tools); else f.append(b);
+/* 들어가는 자리: 메뉴에 단추를 따로 두지 않고, 디자인을 맡은 모루에게 다가가면 판 안에 있다. 앱이 판을 다시 그리면 다시 넣는다 */
+const SVG = 'http://www.w3.org/2000/svg';
+function door() {
+  const p = document.querySelector('.room-more .of-detail'), job = p?.querySelector('.j-job'), at = p?.querySelector('.dr-door');
+  const moru = p?.querySelector('.d-h')?.firstChild?.data === '모루', name = ROOMS.find(r => r[0] === kept.room)[1];
+  if (!job || !moru) { at?.remove(); return; }
+  if (at) { const t = at.querySelector('.d-s span'); if (t.textContent !== name) t.textContent = name; return; }
+  const s = mk('section', 'd-sec dr-door'), h = mk('h3', 'd-s'), q = mk('div', 'd-q'), b = mk('button', 'd-qi dr-open-btn'), v = document.createElementNS(SVG, 'svg'), w = document.createElementNS(SVG, 'path');
+  h.append(mk('b', '', '사무실 꾸미기'), mk('span', '', name));
+  v.setAttribute('class', 'ic chev'); v.setAttribute('viewBox', '0 0 12 12'); v.setAttribute('aria-hidden', 'true'); w.setAttribute('d', 'M4.5 2.5 8 6l-3.5 3.5'); v.append(w);
+  b.type = 'button'; b.append(mk('span', '', '방과 친구들 옷 갈아입히기'), v);
+  b.addEventListener('click', e => { e.stopPropagation(); document.querySelector('.room-more [data-c="far"]')?.click(); setTimeout(() => show(true), calm.matches ? 0 : 180); });
+  q.append(b); s.append(h, q);
+  const next = p.querySelector('.d-sec'); if (next) next.before(s); else job.after(s);
+  document.querySelector('.dr-toast:not(:has(.dr-undo))')?.remove();
 }
+const seat = () => [...document.querySelectorAll('.room-more button[aria-label^="모루"]')].find(b => b.getClientRects().length);
 let due = 0;
-const look = () => { due = 0; foot(); for (const w of document.querySelectorAll('.or-world')) if (!worlds.has(w) && !(plain(now) && !open)) void paint(w, now, false); if (open && !band.isConnected) { open = false; now = { ...kept }; paintAll(false); } };
+const look = () => { due = 0; door(); for (const w of document.querySelectorAll('.or-world')) if (!worlds.has(w) && !(plain(now) && !open)) void paint(w, now, false); if (open && !band.isConnected) { open = false; now = { ...kept }; paintAll(false); } };
 new MutationObserver(() => { if (!due) due = requestAnimationFrame(look); }).observe(document.documentElement, { childList: true, subtree: true });
 
 /* 이 시안은 사무실에서 띠를 연 채로 시작한다 */
