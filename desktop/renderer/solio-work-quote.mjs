@@ -6,10 +6,28 @@ import { h, T, btn, field, tick, para, linkRow, rowTable, headOf, draftBox, acts
 import { NO_CUT, applyParse, billedOf, blankLine, blankQuote, catalogOf, changeTable, dayKo, draftOf, editable, josa, LINES, missOf, num, numOf, offList, orderLine, orderName, orderOf, quoteFrom, quoteInput, quoteTotal, readWords, rowOf, rushOf, stayOf, toldBy, unitsOf, whenKo, won, QUOTE_FIELDS } from './solio-work-model.mjs';
 import { keepPlan, pastCost } from './solio-work-sums.mjs';
 
-/* 폼은 셋이다: 새 견적(q:new), 조건 바꾸기(q:edit:주문), 지난 주문과 같은 조건으로 새 견적(q:again:주문) */
+/* 지난 주문으로 만드는 새 견적과 정기 견적은 서로 다른 초안이다. 회차는 입력 칸이 아닌 초안의 이름에 둔다. */
+export const QUOTE_SOURCE = /^(edit|again|monthly:(\d{4}-\d{2})):/;
 const formOf = c => `q:${c.sel}`;
-const pickOf = (c, form, kind) => (form.startsWith(`q:${kind}:`) ? orderOf(c.w, form.slice(kind.length + 3)) : null);
-const oldOf = (c, form = formOf(c)) => pickOf(c, form, 'edit'), againOf = (c, form = formOf(c)) => pickOf(c, form, 'again');
+const sourceOf = form => form.startsWith('q:') ? QUOTE_SOURCE.exec(form.slice(2)) : null;
+const monthOf = form => sourceOf(form)?.[2] || '';
+function pickOf(c, form, edit) {
+  const from = sourceOf(form);
+  return from && (from[1] === 'edit') === edit ? orderOf(c.w, form.slice(2 + from[0].length)) : null;
+}
+const oldOf = (c, form = formOf(c)) => pickOf(c, form, true), againOf = (c, form = formOf(c)) => pickOf(c, form, false);
+// 새 문의의 글과 손으로 정한 가격은 두고, 앞 가게가 자동으로 채운 가격과 비용은 넘기지 않는다.
+export function leaveShop(f) {
+  f.ask = f.slots = null;
+  if (f.price !== f.directPrice) f.price = '';
+  for (const line of f.extras || []) if (!line.own) line.price = '';
+  for (const k of ['cost', 'minutes', 'hour']) if (!f.mine?.[k]) f[k] = '';
+  f.keep = false;
+}
+export function hasNewQuote(c) {
+  const f = c.forms['q:new'];
+  return !!f && !!(c.typed('q:new') || f.mine || f.text || f.item || f.photo || f.busy || f.past || f.note);
+}
 const verOf = o => (o ? `${o.version}:${o.pending?.version || ''}` : '');
 /* 바꾸는 중이던 조건이 있으면 거기에서 이어 고친다. 같은 조건으로 다시 만들 때는 받는 날만 비운다 */
 const begin = (old, again) => (old ? quoteFrom(old.pending || old) : again ? { ...quoteFrom(again), date: '', source: '직접 접수' } : blankQuote());
@@ -35,18 +53,22 @@ export function quoteView(c) {
   const id = formOf(c), old = oldOf(c), again = againOf(c), f = c.form(id, start(old, again)), rush = rushOf(c.w, f, !!old), v = { ...f, rate: rush.rate }, billed = billedOf(old && rowOf(c.w, old.id)), total = quoteTotal(v, billed.amount), shut = f.lock === 'stop' || f.lock === 'change';
   const miss = missOf(v), diff = old && !miss.text ? changeTable(old, draftOf(v, billed), c.w.today) : [], back = miss.text ? 0 : backOf(c, old, total), same = !!old?.confirmed && !old.pending && !miss.text && !diff.length, off = new Map(offList(c.w, v).map(x => [x.at, `가격표에는 ${won(x.listed)}`])), dict = c.w.catalog.length ? 'wk-items' : '';
   const [kicker, title, lead] = old ? ['조건 바꾸기', orderName(old), !old.confirmed ? '새 견적을 만들면 앞서 보낸 주소로는 더 답할 수 없습니다. 바뀐 견적을 다시 보내 주세요.' : `손님이 답하기 전까지 지금 약속은 그대로입니다. ${old.pending ? '답을 기다리던 조건에서 이어 고칩니다. 새로 만들면 앞서 보낸 주소로는 더 답할 수 없습니다.' : '바꿀 것만 고치면 보낼 글을 만들어 드립니다.'}`]
+    : f.past ? ['새 견적', '지난 주문 조건으로 새 견적', '품목과 단가, 조건만 옮겨 적었습니다. 지난 입금과 손님 답은 옮기지 않았습니다.']
+    : again && monthOf(id) ? [Number(monthOf(id).slice(-2)) + '월 정기 견적', orderName(again), '받는 날과 조건을 확인해 주세요. 견적을 만들면 이 회차의 준비가 끝나고, 손님이 확인하면 예약됩니다.']
     : again ? ['같은 조건으로 새 견적', orderName(again), '지난 주문의 조건을 옮겨 적었습니다. 받는 날을 정하고 달라진 것만 고쳐 주세요.'] : ['새 견적', '받은 문의를 붙여 넣어 주세요', '카톡이나 문자, 캡처 그림을 넣으면 아래 칸을 채웁니다. 직접 적어도 됩니다.'];
   return [
     headOf(kicker, title, lead),
     h('section', { key: 'ask', cls: 'from' }, field(`${id}|text`, old ? '바꿔 달라는 글' : '받은 문의', f.text, { rows: 3, wide: true, max: 12000, hint: old ? '손님이 바꿔 달라고 한 글이 있으면 붙여 넣으세요' : again ? '손님이 보낸 글이 있으면 붙여 넣으세요' : '손님이 보낸 부분만 붙여 넣으세요' }),
       f.photo ? h('img', { src: f.photo, alt: '넣은 캡처 그림' }) : null,
       h('div', { cls: 'ln' }, h('span', { cls: 'tip', 'aria-live': 'polite' }, T(f.busy ? '읽고 있습니다.' : f.said || '글과 그림은 저장하지 않습니다.')), btn('그림 고르기', { do: 'pickFile', for: 'quote' }, { text: true }))),
+    f.past && !old && !again ? h('section', { key: 'past', cls: 'warn' }, para('지난 거래의 가격과 조건이 남아 있습니다. 지금 가격이 맞는지 보고 받는 날과 시각을 새로 정해 주세요.'),
+      rowTable([['지난 거래', `${dayKo(f.past.date, c.w.today)}, 최종 ${won(f.past.amount)}`], ...(f.past.code ? [['지난 손님', `${f.past.code}, 새 주문에는 다시 연결해 주세요`]] : []), ...(f.rush ? [['남은 급행료', `${f.rate}%`]] : []), ...(f.cut ? [['남은 수량 할인', `${f.cutMin}개부터 ${won(numOf(f.cutPrice))}`]] : []), ...(f.terms.trim() ? [['남은 조건', f.terms.trim().replace(/\s*\n\s*/g, ' ')]] : [])])) : null,
     f.lock === 'stop' ? h('section', { key: 'stop', cls: 'warn' }, para('취소나 거절로 보이는 글입니다. 새 견적을 만들기 전에 손님께 먼저 확인해 주세요.'), acts(btn('글을 비우고 직접 적기', { do: 'clearText' }))) : null,
     f.lock === 'change' ? h('section', { key: 'chg', cls: 'warn' }, para(`이미 받은 주문을 바꿔 달라는 글로 보입니다. ${editable(c.w).length ? '어느 주문인가요?' : '여기에 적어 둔 주문 가운데 바꿀 수 있는 것이 없습니다.'}`),
       editable(c.w).map(r => { const l = orderLine(r, c.w.today); return h('button', { type: 'button', key: `e:${r.id}`, cls: 'lk', act: { do: 'pickOrder', id: r.id } }, h('span', null, T(l.title)), h('span', null, T(whenKo(r, c.w.today)))); }), btn('새 주문이 맞아요', { do: 'asNew' }, { text: true })) : null,
     h('fieldset', { key: 'fs', cls: 'fs deal what', disabled: shut },
       field(`${id}|item`, '품목', f.item, { max: 48, list: dict, note: !dict ? '가격표를 넣어 두면 가격이 저절로 들어갑니다.' : '' }),
-      field(`${id}|price`, '한 개 가격', f.price, { num: true, unit: '원', max: 13, note: off.get('price') || '' }), field(`${id}|count`, '수량', f.count, { num: true, unit: '개', max: 3 })),
+      field(`${id}|price`, '한 개 가격', f.price, { num: true, unit: '원', max: 13, note: off.get('price') || (f.past && f.price === f.past.price ? '지난 주문의 가격입니다.' : '') }), field(`${id}|count`, '수량', f.count, { num: true, unit: '개', max: 3 })),
     f.extras.map((x, i) => lineOf(`${id}|x${i}`, x, i, dict, off, shut)),
     h('fieldset', { key: 'fw', cls: 'fs deal', disabled: shut }, field(`${id}|date`, '받는 날', f.date, { type: 'date', min: c.w.today }), field(`${id}|time`, '시각', f.time, { type: 'time' }),
       tick(`${id}|rush`, '급행 주문', f.rush), f.rush ? field(`${id}|rate`, '급행료', rush.rate, { num: true, unit: '%', max: 3, note: rush.note }) : null),
@@ -63,7 +85,7 @@ export function quoteView(c) {
     billed.count && !shut ? para(`그냥 해 드리는 횟수를 넘긴 수정 ${num(billed.count)}번, ${won(billed.amount)}을 함께 넣습니다.`, 'tip') : null,
     f.ask ? askBox(c, f) : null,
     f.miss ? para(f.miss, 'tip bad') : null,
-    h('div', { key: 'go', cls: 'do sum' }, total ? h('span', { cls: 'tot' }, '합계 ', T(won(total))) : null, btn(old ? '바뀐 견적 만들기' : '견적 만들기', { do: 'makeQuote' }, { go: !f.ask && !shut, off: shut || f.busy || same, key: 'go:make' }), old ? btn('바꾸지 않기', { do: 'dropQuote' }, { text: true }) : again ? btn('만들지 않기', { do: 'dropQuote' }, { text: true }) : f.text || f.item || f.photo ? btn('모두 비우기', { do: 'dropQuote' }, { text: true }) : null),
+    h('div', { key: 'go', cls: 'do sum' }, total ? h('span', { cls: 'tot' }, '합계 ', T(won(total))) : null, btn(old ? '바뀐 견적 만들기' : '견적 만들기', { do: 'makeQuote' }, { go: !f.ask && !shut, off: shut || f.busy || same, key: 'go:make' }), old ? btn('바꾸지 않기', { do: 'dropQuote' }, { text: true }) : again ? btn('만들지 않기', { do: 'dropQuote' }, { text: true }) : hasNewQuote(c) ? btn('모두 비우기', { do: 'dropQuote' }, { text: true }) : null),
   ];
 }
 /* 이 값으로 받으면 얼마가 남나. 같은 품목을 건넬 때 적은 비용이 있으면 먼저 채워 둔다. 셈해 볼 뿐이고 견적에는 들어가지 않는다 */
@@ -82,7 +104,7 @@ function slotBox(c, f) {
   const x = f.slots, close = btn('닫기', { do: 'hideSlots' }, { text: true, key: 'b:hide' });
   if (!x.list) return h('section', { key: 'slots', cls: 'pan', 'data-pan': 'slots' }, para('가게가 받을 수 있는 시간을 한 번 적어 두면, 이미 잡힌 주문까지 보고 되는 시간을 찾아 드립니다. 내 가게 정보의 「가격 구조」 칸에 이렇게 한 줄씩 적어 주세요.'), draftBox({ label: '적는 예', text: RULES }), acts(btn('예 복사', { do: 'copyText', text: RULES, ok: '예를 복사했습니다. 가게에 맞게 고쳐 적어 주세요.' }), close));
   return h('section', { key: 'slots', cls: 'pan', 'data-pan': 'slots' }, h('h3', { cls: 'sec' }, T(`${num(x.count)}개를 받을 수 있는 시간`)),
-    x.list.length ? h('div', { key: 'sl' }, x.list.map(s => linkRow(`${s.date}${s.time}`, `${dayKo(s.date, c.w.today)} ${s.time}`, s.booked ? `이미 ${num(s.booked)}개 잡힘` : '아직 비어 있음', { do: 'takeSlot', date: s.date, time: s.time }))) : para('앞으로 두 주 안에는 되는 시간이 없습니다. 수량을 나누어 받을 수 있는지 봐 주세요.'),
+    x.list.length ? h('div', { key: 'sl' }, x.list.map(s => linkRow(`${s.date}${s.time}`, `${dayKo(s.date, c.w.today)} ${s.time}`, s.booked ? `이미 ${num(s.booked)}개 잡힘` : '아직 비어 있음', { do: 'takeSlot', date: s.date, time: s.time }))) : para(x.month ? '해당 달에는 되는 시간이 없습니다. 수량이나 날짜를 다시 확인해 주세요.' : '앞으로 두 주 안에는 되는 시간이 없습니다. 수량을 나누어 받을 수 있는지 봐 주세요.'),
     acts(close));
 }
 /* 만들기 전에 정할 것: 그 시각이 안 되거나, 가격표와 다를 때 */
@@ -105,14 +127,16 @@ async function read(c, form, late = false) {
   c.draw();
   try {
     // 어느 주문의 글인지 알면 말한 것만 바꿔 읽는다(「2개 더」는 지금 수량에 더한 것이다)
-    const { response: note } = await c.studio('parse', from ? { text, id: from.id, version: from.version } : { text });
+    const { response: note } = await c.studio('parse', from ? { text, id: from.id, version: from.version, ...(monthOf(form) ? { cycleDate: f.cycleDate } : {}) } : { text });
     if (c.forms[form] !== f || f.text !== text) return;
     f.note = note;
     f.slots = null;
     f.lock = note.stop ? 'stop' : note.change && !from && !f.asNew ? 'change' : '';
     if (late) f.touched = Object.fromEntries(Object.entries(f.touched || {}).filter(([k]) => !toldBy(note).includes(k)));
     const stay = stayOf(f, note);
-    Object.assign(f, applyParse(f, note, from && begin(old, again)));
+    const base = from && begin(old, again);
+    if (base && monthOf(form) && f.cycleDate) base.date = f.cycleDate;
+    Object.assign(f, applyParse(f, note, base));
     f.said = note.stop ? '' : readWords(note, c.w.today, { change: !!from, lines: !!from && !!(from.pending || from).lines, stay });
   } catch (e) {
     if (c.forms[form] !== f || f.text !== text || !e.message) return;
@@ -189,6 +213,7 @@ export function quoteField(c, form, name, value, fast) {
     return;
   }
   if (name === 'count') f.slots = null;
+  if (name === 'price') f.directPrice = value;
   if (name === 'text') {
     f.note = null;
     f.asNew = false;
@@ -216,7 +241,13 @@ async function make(c, sure = null) {
   const miss = missOf(v);
   f.miss = miss.text;
   if (f.miss) { c.draw(); c.focusField(`${form}|${miss.at}`); return; }
+  const month = monthOf(form) || old?.sourceMonth;
+  if (month && v.date.slice(0, 7) !== month) {
+    f.miss = '정기 견적은 해당 달 안에서 날짜를 골라 주세요. 다른 달의 주문은 「같은 조건으로 새 견적」에서 만들 수 있습니다.';
+    c.draw(); c.focusField(`${form}|date`); return;
+  }
   const input = quoteInput(v, old);
+  if (again) input.repeat = { id: again.id, version: again.version, month: monthOf(form) };
   await c.run(async () => {
     const { response: o } = await c.studio('preview', input);
     f.ask = null;
@@ -225,7 +256,7 @@ async function make(c, sure = null) {
     if (o.reason || (o.priceWarning && !own && sure !== o.priceWarning)) { f.ask = { reason: o.reason, options: o.options || [], others: o.others || [], draft: o.draft, warning: o.priceWarning, off: offList(c.w, v) }; return; }
     const before = new Set(c.w.orders.map(x => x.id));
     // 확정한 주문이면 약속을 그대로 두고 바꾼 견적만 만든다. 답을 기다리던 것이 있으면 어느 것을 갈아 끼우는지 함께 보낸다
-    const kind = old?.confirmed ? { replace: true, amend: true, ...(old.pending ? { over: old.pending.version } : {}), ...(backOf(c, old, o.order.amount) ? { reviewExcess: backOf(c, old, o.order.amount) } : {}) } : { replace: false, ...(again ? { repeat: { id: again.id, version: again.version } } : {}) };
+    const kind = old?.confirmed ? { replace: true, amend: true, ...(old.pending ? { over: old.pending.version } : {}), ...(backOf(c, old, o.order.amount) ? { reviewExcess: backOf(c, old, o.order.amount) } : {}) } : { replace: false };
     await c.studio('issue', { ...input, approved: true, checkedDifference: o.priceWarning, ...kind });
     c.drop(form);
     const change = old && c.w.orders.find(x => x.id === old.id)?.pending;
@@ -258,7 +289,8 @@ export const quoteActs = {
   useItem: (c, a) => { fields(c, { item: a.item, price: String(a.price), date: a.date, time: a.time, image: '', terms: '', ...NO_CUT }); return make(c); },
   showSlots: async c => {
     const f = c.forms[formOf(c)], n = unitsOf(f), count = n > 0 && n < 1000 ? n : 1;
-    if (!c.w.growth.offer) { f.slots = {}; c.draw(); } else if (!await c.run(async () => { const { response } = await c.daily('growth', { op: 'slots', count }); f.slots = { ...response, count }; }, '')) return;
+    const month = monthOf(formOf(c)) || oldOf(c)?.sourceMonth || '';
+    if (!c.w.growth.offer) { f.slots = {}; c.draw(); } else if (!await c.run(async () => { const { response } = await c.daily('growth', { op: 'slots', count, month }); f.slots = { ...response, count, month }; }, '')) return;
     c.focusPanel('slots');
   },
   showKeep: c => {

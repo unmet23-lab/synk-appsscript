@@ -4,6 +4,9 @@ import { h, T, btn, field, tick, para, rowTable, sub, linkRow, headOf, draftBox,
 import { addDay, buyPlan, callsOf, cardGroups, cardPlan, dayKo, josa, monthKo, monthShift, nameSay, num, numOf, orderName, peopleOf, personSay, qty, sayDays, whenKo, won } from './solio-work-model.mjs';
 import { billKinds, refOf, roomSay } from './solio-work-sums.mjs';
 
+import { libraryBox, closeBox, recordActs } from './solio-work-records.mjs';
+import { supplyBox, supplyActions } from './solio-work-supply.mjs';
+
 const SETS = Object.freeze({
   prices: { name: '가격표', unit: '개', id: r => r.item, keys: '품목, 단가', hint: '딸기 케이크 1호 42,000원', lead: '적어 두면 문의를 읽을 때 품목과 가격을 저절로 채웁니다.', line: r => [r.item, won(r.price)] },
   bookings: { name: '예약', unit: '건', id: r => r.id, keys: '예약번호, 품목, 날짜, 시각, 수량, 금액', hint: 'R01, 딸기 케이크 1호, 2027-02-03, 15:00, 1, 42000', lead: '다른 곳에서 이미 받은 예약입니다. 넣어 두면 같은 시각에 겹쳐 받지 않습니다.', line: (r, t) => [`${orderName(r)}, ${whenKo(r, t)}`, r.amount == null ? '' : won(r.amount)] },
@@ -88,6 +91,7 @@ const VIEWS = {
       f.list ? h('section', { key: 'list', cls: 'evs' }, sub('남겨 둔 사본'), list.length ? list.map(x => (c.s.sure === `b:${x.id}`
         ? h('div', { key: x.id, cls: 'warn' }, para(`${stamp(x)}의 장부로 되돌릴까요?`), para('그 뒤에 적은 주문과 받은 돈, 휴대폰에서 적은 답은 사라집니다. 답을 기다리던 견적은 주소를 새로 만들어 다시 보내야 합니다. 되돌리기 바로 앞의 장부도 사본으로 남겨 둡니다.', 'tip'), acts(btn('이때로 되돌리기', { do: 'backupBack', id: x.id, digest: x.digest }, { cls: 'bad', key: 'y' }), btn('그대로 두기', { do: 'sure', id: '' }, { text: true, key: 'n' })))
         : h('div', { key: x.id, cls: 'ev' }, h('span', null, T(stamp(x)), h('small', null, T(`${BACK[x.why] || x.why}, 주문 ${num(x.count)}건`))), btn('되돌리기', { do: 'sure', id: `b:${x.id}` }, { small: true, text: true, key: 'b' })))) : para('아직 남겨 둔 사본이 없습니다. 주문이나 돈을 처음 고칠 때부터 남깁니다.', 'tip')) : f.said ? null : para('사본을 찾고 있습니다.', 'tip'),
+      libraryBox(c),
       room.say ? para(room.say, 'tip') : null, para('이 PC를 잃어버리거나 고장 나면 사본도 함께 사라집니다.', 'tip')];
   },
   elsewhere(c) {
@@ -105,6 +109,7 @@ export function billBox(c, code) {
   const [id, name, months] = kind, fresh = !!f.text && f.of === `${id} ${month}`;
   return [h('h3', { cls: 'sec' }, T(`${code} 손님의 ${name}`)), kinds.length > 1 || months.length > 1 ? h('div', { cls: 'fs' }, kinds.length > 1 ? field(`${n}|kind`, '어떤 글인가요', id, { options: kinds }) : null, months.length > 1 ? field(`${n}|month`, id === 'statement' ? '건넨 달' : '정산할 달', month, { options: months.map(m => [m, monthKo(m, c.w.today)]) }) : null) : null,
     f.said ? para(f.said, 'tip bad') : fresh ? draftBox({ label: f.whole ? '보낼 글' : '아직 보낼 수 없습니다', text: f.text }) : para(`${josa(name, '을/를')} 만들고 있습니다.`, 'tip'), fresh && !f.whole ? para('적힌 주문에 받은 돈과 받은 날을 적으면 합계까지 셈합니다.', 'tip') : null,
+    fresh && id === 'monthEnd' ? closeBox(c,code,month,f.report) : null,
     acts(btn(`${name} 복사`, { do: 'copyText', text: f.text, ok: `${josa(name, '을/를')} 복사했습니다. 손님께 보내 주세요.` }, { go: true, off: !fresh || !f.whole, key: 'go:bill' }), f.said ? btn('다시 만들기', { do: 'billAgain', code }, { key: 'b:again' }) : null, close)];
 }
 export async function billRead(c, code, open = '') {
@@ -118,7 +123,7 @@ export async function billRead(c, code, open = '') {
   await c.quiet(async () => {
     try {
       const { response } = await (kind[0] === 'monthEnd' ? c.daily('ledger', { op: 'monthEnd', code, month }) : c.daily('growth', { op: 'statement', code, month }));
-      if (still()) Object.assign(f, { of, text: response.text, whole: response.complete !== false });
+      if (still()) Object.assign(f, { of, text: response.text, whole: response.complete !== false, report: response });
     } catch (e) { if (!e.message) throw e; if (still()) f.said = e.message; }
   });
 }
@@ -146,7 +151,7 @@ function personPanel(f, one, any, people) {
   acts(btn(one ? '손님 고치기' : '손님 더하기', { do: 'personSave' }, { go: true, off: one ? !changed || !fine : !f.code.trim() || !!say, key: 'go:person' }), any ? btn('닫기', { do: 'closePanel' }, { text: true, key: 'b:close' }) : null), para(say || '전화번호 같은 연락처는 적지 않습니다.', say ? 'tip bad' : 'tip'));
 }
 /* 확정한 주문을 만들기에 모자란 재료와, 이미 주문해 둔 재료. 재료표가 있는 가게에만 선다.
-   주문했다고 적으면 올 때까지 살 양에서 빼고, 받으면 재고표에 옮겨 적기 전까지 앱이 더해서 셈한다 */
+   주문한 것은 준비하는 날까지 오는 양만 살 양에서 빼고, 받으면 재고표에 옮겨 적기 전까지 앱이 더해서 셈한다 */
 function buyBox(c) {
   const p = buyPlan(c.w), t = c.w.today, f = c.panel === 'buy' ? c.forms[`d:buy:${c.s.buy}`] : null, coming = p.coming.filter(x => x.open), past = p.coming.filter(x => !x.open).slice(0, 5);
   if (!p.need.length && !p.rows.length && !p.coming.length) return null;
@@ -154,20 +159,23 @@ function buyBox(c) {
   const doing = x => (c.s.sure === `got:${ref(x)}` ? h('span', { key: 'q', cls: 'qs' }, small('적었어요', { do: 'buyStep', op: 'receive', ref: ref(x), posted: true }, { key: 'y' }), small('아직이요', { do: 'buyStep', op: 'receive', ref: ref(x), posted: false }, { key: 'l' }), small('닫기', { do: 'sure', id: '' }, { text: true, key: 'n' }))
     : c.s.sure === `void:${ref(x)}` ? h('span', { key: 'v', cls: 'qs' }, small('정말 취소하기', { do: 'buyStep', op: 'voidBuy', ref: ref(x) }, { cls: 'bad', key: 'y' }), small('그대로 두기', { do: 'sure', id: '' }, { text: true, key: 'n' }))
       : x.state === 'received' ? small('재고표에 적었어요', { do: 'buyStep', op: 'reconcile', ref: ref(x) }, { key: 'b' })
-        : h('span', { key: 'e', cls: 'qs' }, small('받았어요', { do: 'sure', id: `got:${ref(x)}` }, { key: 'g' }), x.state === 'ordered' ? small('보냈대요', { do: 'buyStep', op: 'ship', ref: ref(x) }, { text: true, key: 's' }) : null, small('취소', { do: 'sure', id: `void:${ref(x)}` }, { text: true, key: 'c' })));
-  const order = x => h('section', { key: `o:${x.name}`, cls: 'pan', 'data-pan': 'buy' }, h('h3', { cls: 'sec' }, T(`${x.name} 주문한 것으로 적기`)), h('div', { cls: 'fs' }, field(`d:buy:${x.name}|qty`, '주문한 양', f.qty, { unit: f.unit, max: 12 }), field(`d:buy:${x.name}|eta`, '받기로 한 날', f.eta, { type: 'date', min: t })),
+        : h('span', { key: 'e', cls: 'qs' }, x.batches?.length ? null : small('받았어요', { do: 'sure', id: `got:${ref(x)}` }, { key: 'g' }), x.state === 'ordered' ? small('보냈대요', { do: 'buyStep', op: 'ship', ref: ref(x) }, { text: true, key: 's' }) : null, small('취소', { do: 'sure', id: `void:${ref(x)}` }, { text: true, key: 'c' })));
+  // 준비하는 날보다 늦게 오는 재료는 그 주문에 쓰지 못한다. 적기 전에 말한다
+  const tardy = (x, eta) => { const day = (c.w.growth.stock.risks || []).filter(r => r.name === x.name && r.date < eta).map(r => r.date).sort()[0]; return day ? para(`${dayKo(day, t)} 준비할 주문에는 늦습니다. 더 일찍 받을 수 있는지 확인해 주세요.`, 'tip bad') : null; };
+  const order = x => h('section', { key: `o:${x.name}`, cls: 'pan', 'data-pan': 'buy' }, h('h3', { cls: 'sec' }, T(`${x.name} 주문한 것으로 적기`)), h('div', { cls: 'fs' }, field(`d:buy:${x.name}|qty`, '주문한 양', f.qty, { unit: f.unit, max: 12 }), field(`d:buy:${x.name}|eta`, '받기로 한 날', f.eta, { type: 'date', min: t })), tardy(x, f.eta),
     acts(btn('주문했다고 적기', { do: 'buySave' }, { go: true, off: !AMOUNT.test(f.qty.replaceAll(',', '').trim()) || !Number(f.qty.replaceAll(',', '')) || !f.eta || f.eta < t, key: 'go:buy' }), btn('닫기', { do: 'closePanel' }, { text: true, key: 'b:close' })));
   return [h('section', { key: 'buy', cls: 'evs' }, sub(T(p.short ? `사야 할 재료 ${num(p.short)}가지${p.total ? `, 모두 ${p.total}` : ''}` : '받아 둔 주문에 모자란 재료가 없습니다')),
     p.need.map(x => [h('div', { key: x.name, cls: 'ev bad' }, h('span', null, T(x.name), h('small', null, T(x.buy)), h('small', null, T(x.say))), x.order ? small('주문했어요', { do: 'buyOpen', name: x.name }, { expanded: f?.name === x.name, key: 'b' }) : null), f?.name === x.name ? order(x) : null]), p.rows.length ? rowTable(p.rows) : null,
     p.missing.length ? h('ul', { key: 'miss', cls: 'facts' }, p.missing.map((x, i) => h('li', { key: `${i}` }, T(x)))) : null, p.draft ? draftBox({ label: '거래처에 보낼 글', text: p.draft }, { do: 'copyText', text: p.draft, ok: '글을 복사했습니다. 거래처에 보내 주세요.' }) : null),
   coming.length ? h('section', { key: 'come', cls: 'evs' }, sub('주문한 재료'), coming.map(x => h('div', { key: ref(x), cls: `ev${x.late ? ' bad' : ''}` }, h('span', null, T(x.title), h('small', null, T(c.s.sure === `got:${ref(x)}` ? '받은 만큼 재고표에도 적으셨나요? 아직이면 앱이 더해서 셈합니다.' : x.say))), doing(x)))) : null,
+  supplyBox(c),
   past.length ? [sub('지난 재료 주문'), rowTable(past.map(x => [x.title, x.say]))] : null];
 }
 const AMOUNT = /^\d{1,9}(?:\.\d{1,6})?$/;
 /* 가격표, 예약, 재고. 붙여 넣어 읽고, 체크한 것만 저장한다 */
 const setForm = (c, k) => c.form(`d:${k}`, () => ({ text: '', said: '', bad: false, rows: [...c.w.setup.saved[k].map(r => ({ r, on: true })), ...(c.w.setup.candidates[k] || []).filter(r => !c.w.setup.saved[k].some(x => same(x, r))).map(r => ({ r, on: false }))] }));
 function setView(c, k) {
-  const x = SETS[k], f = setForm(c, k), on = f.rows.filter(y => y.on), saved = c.w.setup.saved[k], dirty = on.length !== saved.length || on.some(y => !saved.some(z => same(z, y.r))), known = k === 'prices' ? c.w.setup.known : k === 'stock' ? c.w.setup.stock : [], typed = !!f.text.trim(), calm = k === 'stock' && c.panel === 'buy' && buyPlan(c.w).need.some(y => y.order && y.name === c.s.buy);
+  const x = SETS[k], f = setForm(c, k), on = f.rows.filter(y => y.on), saved = c.w.setup.saved[k], dirty = on.length !== saved.length || on.some(y => !saved.some(z => same(z, y.r))), known = k === 'prices' ? c.w.setup.known : k === 'stock' ? c.w.setup.stock : [], typed = !!f.text.trim(), calm = k === 'stock' && (c.panel === 'lot' || c.panel === 'buy' && buyPlan(c.w).need.some(y => y.order && y.name === c.s.buy));
   return [headOf('자료', x.name, x.lead), k === 'stock' ? buyBox(c) : null,
     h('section', { key: 'in', cls: 'pan' }, field(`d:${k}|text`, '엑셀에서 복사하거나 한 줄에 하나씩 적기', f.text, { rows: 4, max: 16000, wide: true, hint: x.hint, note: `차례는 ${x.keys}입니다.` }), acts(btn('읽기', { do: 'setRead', kind: k }, { go: !calm && (typed || !dirty), off: !typed, key: 'go:read' }), k === 'prices' ? btn('가격표 사진 고르기', { do: 'pickFile', for: 'prices' }, { key: 'b:photo' }) : null), f.said ? para(f.said, f.bad ? 'tip bad' : 'tip') : null),
     f.rows.length ? h('section', { key: 'rows', cls: 'cks' }, h('div', { cls: 'ln' }, h('h3', { cls: 'sec' }, T(`${num(f.rows.length)}${x.unit} 가운데 ${num(on.length)}${x.unit} 고름`)), btn(on.length === f.rows.length ? '모두 빼기' : '모두 고르기', { do: 'setAll', kind: k, on: on.length !== f.rows.length }, { small: true, text: true })),
@@ -186,6 +194,7 @@ const cardLook = (id, c) => d => { const x = (d?.cards || []).find(y => y.id ===
 /* 되돌리면 적던 칸의 주문이 없거나 판이 달라졌을 수 있다. 새로 받은 문의만 남긴다 */
 const backTo = c => { for (const k of Object.keys(c.forms)) if (k !== 'q:new') c.drop(k); };
 export const dataActs = {
+  ...recordActs, ...supplyActions,
   ...cardActs,
   backupNow: c => c.run(async () => { await c.daily('ledger', { op: 'backupNow' }); c.drop('d:backup'); }, '지금 장부를 사본으로 남겼습니다.'),
   backupBack: async (c, a) => { if (await c.run(() => c.daily('ledger', { op: 'restore', snapshot: a.id, digest: a.digest, approved: true }), '장부를 되돌렸습니다. 답을 기다리던 견적은 다시 만들어 보내 주세요.')) { c.s.sure = ''; backTo(c); c.draw(); } },
@@ -198,7 +207,9 @@ export const dataActs = {
   },
   buySave: async c => {
     const at = `d:buy:${c.s.buy}`, f = c.forms[at], count = f.qty.replaceAll(',', '').trim();
-    if (await c.run(() => c.daily('ledger', { op: 'buy', item: f.name, unit: f.unit, qty: count, ref: f.ref, eta: f.eta, approved: true }), `${josa(`${f.name} ${qty(count + f.unit)}`, '을/를')} 주문한 것으로 적었습니다. 올 때까지 살 재료에서 뺍니다.`)) { c.drop(at); c.open(''); }
+    const late = c.w.growth.stock.risks?.some(r => r.name === f.name && r.date < f.eta);
+    const notice = late ? '준비일보다 늦게 도착합니다. 거래처에 일정을 확인해 주세요.' : '올 때까지 살 재료에서 뺍니다.';
+    if (await c.run(() => c.daily('ledger', { op: 'buy', item: f.name, unit: f.unit, qty: count, ref: f.ref, eta: f.eta, approved: true }), `${josa(`${f.name} ${qty(count + f.unit)}`, '을/를')} 주문한 것으로 적었습니다. ${notice}`)) { c.drop(at); c.open(''); }
   },
   buyStep: async (c, a) => {
     const say = a.op === 'ship' ? '거래처가 보낸 것으로 적었습니다.' : a.op === 'voidBuy' ? '재료 주문을 취소한 것으로 적었습니다.' : a.op === 'reconcile' ? '이제 재고표에 적힌 양만 봅니다.' : a.posted ? '받은 것으로 적었습니다.' : '받은 만큼 재고에 더해 셈합니다. 재고표에 옮겨 적은 뒤 다시 눌러 주세요.';
@@ -251,7 +262,11 @@ async function readSet(c, kind) {
     f.text = f.text === text ? left : [left, f.text.startsWith(text) ? f.text.slice(text.length).replace(/^\r?\n/, '') : f.text].filter(Boolean).join('\n');
   }, '');
 }
+export function recordField(c, form, name) {
+  if (name !== 'sure' && (form.startsWith('lot:') || form.startsWith('close:'))) c.forms[form].sure = false;
+}
 export function dataField(c, form, name, value) {
+  recordField(c, form, name);
   if (form.startsWith('bill:')) return void billRead(c, form.slice(5));
   const m = /^d:(prices|bookings|stock)$/.exec(form);
   if (!m) return;

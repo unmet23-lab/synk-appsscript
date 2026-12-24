@@ -14,7 +14,7 @@ const active=(data,o)=>o.confirmed&&!o.cancelled&&!record(data,o).delivered;
 // 확정하고 아직 건네지 않은 주문에 드는 재료. 무게와 부피는 준비표와 같이 작은 단위로 바꿔 셈한다
 function purchase(ctx,data){
   const recipes=Map.groupBy(ctx.tables.원가||[],r=>r.메뉴),inventory=Map.groupBy(ctx.tables.재고||[],r=>r.재료);
-  const missing=new Set(),needs=new Map(),items=[],request=[];
+  const missing=new Set(),needs=new Map(),items=[],request=[],allocations=[],risks=[];
   // 일부를 먼저 건넨 주문은 아직 남은 수량만 센다
   const booked=data.orders.filter(o=>active(data,o)).map(o=>remaining(o,record(data,o)));
   for(const [k,o] of Object.entries(ctx.state))if(k.startsWith('order_')&&['reserved','paid'].includes(o?.stage))booked.push(o);
@@ -26,7 +26,14 @@ function purchase(ctx,data){
       const price=/^[1-9]\d{0,11}$/.test(r.매입금액)?BigInt(r.매입금액):null;
       const n=needs.get(name)||{small,unit:String(r.단위??'').trim(),times,need:0n,size,price};
       if(!name||!small||n.small!==small||group.length!==1||!(used>0n))n.invalid=true;
-      else n.need+=used*times*BigInt(line.count);
+      else{
+        const qty=used*times*BigInt(line.count);
+        const start=minute(o.date,o.time)-(o.leadMinutes||0);
+        // 시간이 비어 있는 외부 주문은 정해진 날짜의 맨 앞에 둔다. 날짜까지 없을 때만 오늘로 본다.
+        const prep=Number.isFinite(start)?new Date(start*60000).toISOString():validDay(o.date)?o.date:ctx.today;
+        (n.jobs??=[]).push({id:o.id||o.ref,item:line.item,date:prep.slice(0,10),time:prep.slice(11,16),qty});
+        n.need+=qty;
+      }
       if(!(size>0n)||!price||n.size!==size||n.price!==price)n.unpriced=true;
       needs.set(name,n);
     }
@@ -37,13 +44,37 @@ function purchase(ctx,data){
     const amount=all.length===1&&kept===n.small?quantity(all[0].현재고):null;
     if(n.invalid){missing.add((name||'이름 없는 재료')+'의 쓰는 양과 단위를 재료표에서 확인해 주세요.');continue;}
     if(amount==null){missing.add(name+(all.length?'의 재고와 단위를 재고표에서 확인해 주세요.':'의 재고를 적어 주세요.'));continue;}
-    // 이미 주문한 재료는 살 양에서 뺀다. 받은 것은 재고표에 옮겨 적기 전까지 가진 것으로 센다
-    const bought=supplies(data,name,n.small,amount*times,amount);
+    // 발주한 재료는 준비일에 맞춰 도착할 때만 살 양에서 뺀다. 받은 것은 재고표에 옮겨 적기 전까지 가진 것으로 센다
+    const arrivals=[],bought=supplies(data,name,n.small,amount*times,amount,arrivals);
     if(!bought){missing.add(name+'의 재고가 바뀌었습니다. 받은 재료를 재고표에 적었는지 확인해 주세요.');continue;}
     // 재료표에 적은 단위로 말한다. 그 단위로는 나누어떨어지지 않는 적은 양이면 작은 단위로 말해 0으로 줄지 않게 한다
     const say=q=>q%n.times?[unit(q),n.small]:[unit(q/n.times),n.unit],tell=q=>say(q).join('');
-    const have=amount*times+bought.received,short=n.need-have-bought.incoming;
+    const have=amount*times+bought.received;
+    // 나중에 올 물건은 앞 날짜의 부족분을 메우지 못한다. 예정일이 지난 발주는 입고 확인 전까지 보류한다.
+    const incoming=arrivals.filter(a=>a.date>=ctx.today).sort((a,b)=>a.date.localeCompare(b.date));
+    let at=0,available=have,short=0n,onHand=have;
+    n.jobs.sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)||String(a.id||'').localeCompare(String(b.id||'')));
+    for(const j of n.jobs){
+      while(at<incoming.length&&incoming[at].date<=j.date)available+=incoming[at++].qty;
+      const taken=available<j.qty?available:j.qty;
+      const stocked=onHand<taken?onHand:taken;
+      available-=taken;
+      onHand-=stocked;
+      short+=j.qty-taken;
+      const row={name,id:j.id||'',date:j.date,item:j.item,need:tell(j.qty),held:tell(stocked),due:tell(taken-stocked),short:j.qty>taken?tell(j.qty-taken):''};
+      allocations.push(row);
+      if(row.short){
+        const urgent='안녕하세요. '+name+' '+row.short+'을 '+j.date+'까지 받을 수 있을까요? 기존 발주를 앞당길 수 있는지도 알려 주세요.';
+        const split='안녕하세요. '+j.item+'에 필요한 재료가 늦어지고 있습니다. 준비된 수량부터 먼저 받으실 수 있을까요? 가능 수량과 남은 일정을 확인해 다시 알려 드리겠습니다.';
+        const delay='안녕하세요. '+j.item+'의 재료 도착이 늦어져 일정을 조정할 수 있을지 여쭙습니다. 편하신 날짜와 시간을 알려 주시면 확인 후 답드리겠습니다.';
+        risks.push({...row,urgent,split,delay});
+      }
+    }
     const item={name,need:tell(n.need),have:tell(have),coming:bought.incoming?tell(bought.incoming):'',short:short>0n?tell(short):'',buy:'',packs:0,cost:null,order:null};
+    if(short>0n&&bought.incoming>0n){
+      const unused=bought.incoming+have-n.need+short;
+      if(unused>0n)item.late=tell(unused<short?unused:short);
+    }
     if(short>0n&&n.unpriced)missing.add(name+'의 사 오는 양과 값을 재료표에서 확인해 주세요.');
     else if(short>0n){
       const packs=(short+n.size-1n)/n.size,cost=packs*n.price;
@@ -55,7 +86,7 @@ function purchase(ctx,data){
     if(short>0n){const [qty,u]=say(item.packs?BigInt(item.packs)*n.size:short);item.order={qty,unit:u};}
     items.push(item);
   }
-  return {count:booked.length,items,purchases:data.daily?.purchases||[],missing:[...missing],total:missing.size?null:won(total),
+  return {count:booked.length,items,allocations,risks,purchases:data.daily?.purchases||[],missing:[...missing],total:missing.size?null:won(total),
     draft:missing.size||!request.length?'':'안녕하세요. 아래 재료를 언제 받을 수 있는지, 모두 얼마인지 알려 주세요.\n\n'+request.join('\n')};
 }
 // 작업이 늦어질 때 뒤의 주문과 겹치는지, 대신 되는 시각이 언제인지 본다. 약속은 바꾸지 않는다
@@ -74,6 +105,9 @@ function delay(ctx,data,v){
     if(due>=start&&due-Math.max(t.leadMinutes||0,rules.leadMinutes||0)<=end)
       clashes.push({item:title(t),at:at(due),why:due<=end?'전달 시각 겹침':'준비 시간 겹침'});
   }
+  // 남은 약속만 바꿀 때와 달리 정기 견적은 해당 달의 조건만 다시 제안할 수 있다.
+  const month=whole.sourceMonth&&!record(data,whole).parts?.length?whole.sourceMonth:'';
+  let monthEnd=false;
   const options=[],known=!!((rules.hours||ctx.tables.예약가능?.length)&&(o.leadMinutes??rules.leadMinutes)!=null);
   if(known){
     const candidates=new Set([end]);
@@ -85,6 +119,7 @@ function delay(ctx,data,v){
     for(const stamp of [...candidates].sort((a,b)=>a-b)){
       if(options.length===3)break;
       const [date,time]=at(stamp).split(' ');
+      if(month&&date.slice(0,7)!==month){monthEnd=true;break;}
       if(!availability(ctx,list,{...o,date,time},false).reason&&!others.some(t=>{
         const due=minute(t.date,t.time);
         return due>=stamp&&due-Math.max(t.leadMinutes||0,rules.leadMinutes||0)<=stamp;
@@ -92,7 +127,7 @@ function delay(ctx,data,v){
     }
   }
   const told=s=>whenKo(s.slice(0,10),s.slice(11));
-  return {from:at(start),to:at(end),known,clashes,lines:['기존 약속 '+at(start)+', 예상 전달 '+at(end),...clashes.map(c=>c.item+' '+c.at+' '+c.why)],options,
+  return {from:at(start),to:at(end),known,...(monthEnd?{monthEnd}:{}),clashes,lines:['기존 약속 '+at(start)+', 예상 전달 '+at(end),...clashes.map(c=>c.item+' '+c.at+' '+c.why)],options,
     draft:'안녕하세요. '+told(at(start))+'에 약속드린 '+title(o)+' 작업이 늦어지고 있습니다. 죄송합니다. '+
       (options.length?options.map(told).join(' 또는 ')+' 중에 괜찮으신 시간이 있을까요?':'가능한 시간을 확인해 바로 다시 연락드리겠습니다.')};
 }
@@ -110,7 +145,8 @@ function statement(data,v){
     if(r.paid==null)known=false;else paid+=BigInt(r.paid);
     // 남은 것을 하지 않기로 했으면 실제로 건넨 수량을 적는다. 배송비 같은 비용 줄은 그대로 둔다.
     // 건넨 만큼의 값과 다른 금액으로 정했거나 돈을 돌려드렸으면 얼마인지도 적는다. 줄을 더하고 뺀 값이 언제나 합계와 맞는다
-    const net=worth(o,r),given=made(o,r),fees=(o.lines||[]).filter(l=>l.fee),parts=r.closed?given.concat(fees):o.lines||[o];
+    const net=worth(o,r),given=require('./solio-daily-fulfillment.cjs').portions(o,r),fees=(o.lines||[]).filter(l=>l.fee);
+    const parts=r.closed||r.residualChanges?.length?given.concat(fees):o.lines||[o];
     const cost=list=>list.reduce((n,l)=>n+l.price*l.count,0),fair=Math.round(cost(given)*(100+(o.rate||0))/100)+cost(fees);
     const gone=(r.returns||[]).reduce((n,x)=>n+x.amount,0),gap=net+gone-fair;
     const why=[net===o.amount?'':'처음 금액 '+won(o.amount),!r.closed?'':!gap?'건넨 만큼만 정산':'건넨 만큼의 값 '+won(fair)+(gap>0?'에 '+won(gap)+'을 더해':'에서 '+won(-gap)+'을 빼고')+' 정함',
@@ -140,7 +176,7 @@ function pricing(ctx,data){
     if(!sent.length&&!delivered.length)continue;
     const wins=sent.filter(o=>o.confirmed).length,changes=sent.filter(o=>o.change||record(data,o).changes?.length).length;
     const units=known.reduce((n,o)=>n+made(o,record(data,o)).reduce((n,g)=>n+g.count,0),0);
-    const spent=known.reduce((n,o)=>n+record(data,o).expense.total,0),cost=units?Math.ceil(spent/units):null;
+    const spent=known.reduce((n,o)=>n+require('./solio-daily-cycle.cjs').expense(record(data,o)).total,0),cost=units?Math.ceil(spent/units):null;
     const reason='견적 '+sent.length+'건 가운데 '+wins+'건 확정, '+changes+'건은 조건이 바뀜. 건넨 '+delivered.length+'건 가운데 '+known.length+'건에 든 비용을 적음';
     const ready=known.length>=3&&known.length===delivered.length&&sent.length>=5;
     let action='자료를 더 모은 뒤에 가격을 정하세요. 견적 다섯 건과 건넨 주문 세 건의 비용이 있으면 제안해 드립니다.',tone='',next=null;

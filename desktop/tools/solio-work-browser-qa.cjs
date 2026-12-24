@@ -1,6 +1,6 @@
 'use strict';
 /* 「가게 업무」 방을 실제 브라우저에서 확인한다(2026-12-22). 화면은 renderer/solio-work-*.mjs 그대로이고, 뒤에는 진짜 본체(src/solio-ops-host.cjs)를 임시 폴더에 붙인다.
-     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow]
+     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,cycle,cycleNarrow,repeat,repeatNarrow]
    walk는 빈 가게에서 문의를 붙여 넣어 견적을 만들고, 보내고, 확정하고, 돈을 받고, 건네고, 되돌리는 한 바퀴를 눌러 본다. 나머지는 여러 처지의 주문을 심어 화면마다 넘침과 잘림을 재고 그림을 남긴다.
    change는 조건 바꾸기, 나눠 받기, 수정 횟수, 늦어질 때, 거래 명세, 살 재료, 가격 제안을 차례로 눌러 본다(Low는 가장 작은 창 960x680).
    piece는 일부만 건네기, 남은 것 하지 않기, 환불, 취소하기 전의 셈, 더 받은 돈, 한 번에 받은 돈 나눠 적기, 재료 주문, 장부 사본, 월말 정산, 깎아 주기와 남는 돈을 눌러 본다.
@@ -513,11 +513,189 @@ async function changes(browser, o) {
     throw e;
   } finally { await v.context.close(); s.done(); }
 }
+// 같은 가게에서 진행해도 예치금 사용은 새 입금이 아니며 정기 주문과 일반 재주문은 별개다.
+async function creditAndRepeat({a,b,go,fill,apply,row,rows,v,size}){
+  const {page}=v;
+  const detail=()=>page.locator('.wk-detail').innerText();
+  const money=async(o,op,amount,ref)=>{
+    const prefix='care:'+o.id+':'+op+'|';
+    await fill(prefix+'ref',ref);await fill(prefix+'amount',String(amount));
+    assert.ok(await page.locator('.wk [data-pan="care"] .wk-go').isDisabled());
+    await apply();
+  };
+  await go('orders',b.id);
+  await v.click('예치금 받기');
+  await money(b,'creditIn',20000,'TEST-1');
+  assert.equal((await row(b)).credit,20000);
+  await go('orders',a.id);
+  assert.match(await detail(),/있는 예치금은 지금 이 주문에 쓸 수 있습니다/);
+  await v.click('예치금 쓰기');
+  await money(a,'creditUse',15000,'TEST-2');
+  assert.equal((await row(a)).credit,5000);
+  assert.equal((await row(a)).paid,57000);
+  assert.match(await detail(),/57,000원, 예치금에서 쓴 15,000원 포함/);
+  await v.click('예치금 반환');
+  await money(a,'creditBack',5000,'TEST-3');
+  assert.equal((await row(a)).credit,0);
+  assert.equal((await row(b)).credit,0);
+  console.log(size.width+' 예치금 동의, 다른 주문 사용, 차액 반환 통과');
+  await go('orders',b.id);await v.click('정기 주문 설정');await apply();
+  const monthly=async()=> (await row(b)).monthly;
+  assert.equal((await monthly()).date,'2027-01-24');
+  const again='q:again:'+b.id+'|',regular=page.getByRole('button',{name:'같은 조건으로 새 견적',exact:true});
+  const openNext=page.getByRole('button',{name:/1월 24일.*견적 열기/}),recurring='q:monthly:2027-01:'+b.id+'|';
+  await openNext.click();await v.settle();
+  assert.equal(await v.at(recurring+'date').inputValue(),'2027-01-24');
+  await fill(recurring+'date','2027-01-25');
+  await fill('s|q','딸기');
+  assert.equal(await page.locator('.wk [data-row][aria-current]').getAttribute('data-row'),b.id);
+  assert.equal(await v.at(recurring+'date').inputValue(),'2027-01-25');
+  await v.click('모든 주문 보기');
+  assert.equal(await v.at(recurring+'date').inputValue(),'2027-01-25');
+  await go('orders',b.id);
+  if(await regular.count())await v.click('같은 조건으로 새 견적');else await v.more('같은 조건으로 새 견적');
+  assert.equal(await v.at(again+'date').inputValue(),'');
+  await fill(again+'date','2027-01-19');await fill(again+'time','10:00');
+  await v.click('견적 만들기');
+  assert.equal((await monthly()).used,false);
+  const first=(await rows()).find(x=>x.date==='2027-01-19');
+  assert.ok(first&&!first.confirmed);
+  await go('orders',b.id);
+  await openNext.click();await v.settle();
+  assert.equal(await v.at(recurring+'date').inputValue(),'2027-01-25');
+  assert.match(await detail(),/1월 정기 견적/);
+  await v.click('견적 만들기');assert.ok((await monthly()).used);
+  const issued=(await rows()).find(x=>x.date==='2027-01-25');assert.ok(issued&&!issued.confirmed);
+  await go('orders',b.id);
+  assert.equal(await openNext.count(),0);
+  assert.match(await detail(),/회차의 견적을 만들었습니다/);
+  console.log(size.width+' 일반 재주문과 정기 견적 분리, 날짜 변경과 중복 차단 통과');
+}
+
+// cycle,cycleNarrow는 주문 변경과 환불, repeat,repeatNarrow는 예치금과 다음 달 견적을 확인한다.
+async function cycle(browser, size, follow=false) {
+  const s = shop('cycle', { 원가: '메뉴,재료,사용수량,매입수량,매입금액,단위\n딸기 케이크 1호,딸기,100,100,3000,g\n', 재고: '재료,현재고,단위\n딸기,0,g\n' });
+  const { key, booked, rows, on } = hands(s);
+  await s.run({action:'connect'});
+  const code='간식 담당', a=await booked({count:2,date:'2026-12-26'},42000), b=await booked({date:'2026-12-24'},42000);
+  const save=input=>s.daily('ledger',{...input,approved:true});
+  await save({op:'customer',code,memo:'',edit:false});
+  for(const o of [a,b])await save({...key(o),op:'link',code});
+  await save({...key(a),op:'part',date:'2026-12-22',qty:[1],nextDate:a.date,nextTime:a.time});
+  await save({...key(b),op:'deliver',date:'2026-12-22'});
+  await save({op:'buy',item:'딸기',unit:'g',qty:'100',ref:'B1',eta:'2026-12-30'});
+  const v=await open(browser,s,size),{go,fill}=on(v),{page}=v;
+  const row=async o=>(await rows()).find(x=>x.id===o.id);
+  const apply=async()=>{await page.locator('.wk [data-pan="care"] .wk-ck').last().click();await page.locator('.wk [data-pan="care"] .wk-go').click();await v.settle();};
+  try{
+    if(follow)return await creditAndRepeat({a,b,go,fill,apply,row,rows,v,size});
+    await go('orders',a.id);
+    await v.click('남은 약속 바꾸기');
+    assert.match(await page.locator('.wk-detail').innerText(),/예치금으로 적을 수 있습니다/);
+    await fill('care:'+a.id+':visit|date','2026-12-28');
+    await fill('care:'+a.id+':visit|reason','손님 요청');
+    await v.look('cycle-1-visit');
+    await apply();assert.equal((await row(a)).date,'2026-12-28');
+    await v.click('남은 수량 변경 견적');
+    await fill('care:'+a.id+':offerRest|price','45000');
+    await fill('care:'+a.id+':offerRest|spec','장식 추가');
+    const sure=page.locator('.wk [data-pan="care"] .wk-ck').last();
+    await sure.click();
+    await fill('care:'+a.id+':offerRest|spec','장식 추가 확인');
+    assert.equal(await page.locator('.wk [data-pan="care"] input[type=checkbox]').last().isChecked(),false);
+    await v.look('cycle-2-offer');await apply();
+    assert.equal((await row(a)).proposal.total,87000);
+    await go('data','stock');await v.click('문의와 안내 글 보기');await v.look('cycle-3-risk');
+    await v.click('나눠 받거나 불량이 있어요');
+    await fill('lot:B1:0|qty','60');await fill('lot:B1:0|bad','5');
+    await page.locator('.wk [data-f="lot:B1:0|sure"]').locator('..').click();
+    await fill('lot:B1:0|bad','4');
+    assert.equal(await v.at('lot:B1:0|sure').isChecked(),false);
+    await fill('lot:B1:0|bad','5');
+    await v.at('lot:B1:0|sure').locator('..').click();
+    await v.look('cycle-4-receive');await v.click('이번에 받은 양 저장');
+    assert.equal((await s.studio('open')).model.daily.growth.stock.purchases[0].usable,'55');
+    await v.click('해당 주문 보기');
+    await page.getByText('변경 답 확인',{exact:true}).first().waitFor({state:'visible',timeout:7000});
+    await go('orders',b.id);await v.click('예치금 받기');
+    await fill('care:'+b.id+':creditIn|ref','CRED-1');await fill('care:'+b.id+':creditIn|amount','20000');
+    await apply();assert.equal((await row(b)).credit,20000);
+    await v.click('수령 확인');await v.look('cycle-5-ack');await apply();
+    assert.equal((await row(b)).ack.status,'received');
+    const history=page.locator('.wk-detail summary').filter({hasText:'최근 답장 기록 1건 보기'});
+    await history.click();
+    assert.match(await history.locator('..').innerText(),/오늘/);
+    await history.click();
+    await v.click('교환과 재제작');
+    for(const [k,value] of Object.entries({hour:'12000',minutes:'20',material:'3000',reason:'교환'}))await fill('care:'+b.id+':remake|'+k,value);
+    await v.look('cycle-6-remake');await apply();
+    assert.equal((await row(b)).remakes[0].cost,7000);
+    await v.click('정기 주문 설정');await apply();
+    assert.equal((await row(b)).monthly.day,24);
+    await v.more('거래 명세와 월말 정산');
+    await v.at('bill:'+code+'|kind').selectOption('monthEnd');
+    await page.locator('.wk [data-f^="close:"]').last().locator('..').click();
+    await v.click('이번 달 정산 확정');await page.getByText('확정한 내용과 같습니다',{exact:true}).first().waitFor();
+    await v.look('cycle-7-close');
+    await go('data','backup');await v.click('주문 찾기');
+    const search=page.getByRole('button',{name:'주문 찾기',exact:true});
+    await search.press('Enter');await v.settle();
+    assert.ok(await search.evaluate(button=>document.activeElement===button));
+    assert.match(await page.locator('.wk-detail').innerText(),/약속일 12월 28일/);
+    await fill('d:library|query','12월 28일');await v.click('주문 찾기');
+    assert.match(await page.locator('.wk-detail').innerText(),/검색 결과 1건/);
+    assert.match(await page.locator('.wk-detail').innerText(),/약속일 12월 28일/);
+    await fill('d:library|query','');await v.click('주문 찾기');
+    await v.click('장기 보관하기');
+    await page.getByText('장기 보관함에 저장됨',{exact:true}).first().waitFor();await v.look('cycle-8-library');
+    await v.click('새 견적으로 열기');assert.ok(await v.at('q:new|item').inputValue());
+    assert.equal(await v.at('q:new|date').inputValue(),'');
+    assert.equal(await v.at('q:new|time').inputValue(),'');
+    assert.match(await page.locator('.wk-detail').innerText(),/지난 거래의 가격과 조건/);
+    await go('orders',a.id);
+    const proposal=(await row(a)).proposal;
+    await v.click('변경 답 확인');
+    await fill('care:'+a.id+':acceptRest|reply',replyText(proposal,proposal.link));
+    await apply();
+    assert.equal((await row(a)).amount,87000);
+    // 같은 화면에서 남은 돈과 전달을 기록한다. 저장소를 따로 바꾼 뒤 이전 화면을 클릭하지 않는다.
+    await v.more('미리 건넸어요');
+    const rest=v.at('hand:'+a.id+'|rest');
+    await rest.locator('..').click();
+    assert.equal(await rest.isChecked(),true);
+    await v.click('건넸다고 적기');
+    const delivered=await row(a);
+    assert.equal(delivered.paid,87000);
+    assert.equal(delivered.delivered,true);
+    assert.equal(delivered.returnable.length,2);
+    await v.more('일부 환불했어요');
+    const band=page.locator('.wk select[data-f^="giveBack:"][data-f$="|item"]');
+    const amounts=page.locator('.wk input[data-f^="giveBack:"][data-f$="|amount"]');
+    assert.deepEqual(await band.locator('option').allTextContents(),['한 개 42,000원, 오늘 건넨 1번째 (1개)','한 개 45,000원, 오늘 건넨 2번째 (1개)']);
+    await amounts.fill('10000');await amounts.blur();await v.settle();
+    assert.equal((await amounts.inputValue()).replaceAll(',',''),'10000');
+    await band.selectOption({index:1});await v.settle();
+    assert.equal((await page.locator('.wk input[data-f^="giveBack:"][data-f$="|amount"]').inputValue()).replaceAll(',',''),'45000');
+    await v.look('cycle-9-refund');await v.click('환불했다고 적기');
+    assert.equal((await row(a)).amount,42000);
+    assert.equal((await row(a)).returns[0].from,1);
+    await go('orders',a.id);await v.more('일부 환불했어요');
+    assert.equal(await band.count(),0);
+    assert.match(await page.locator('.wk-detail').innerText(),/한 개 42,000원, 오늘 건넨 1번째/);
+    assert.equal((await amounts.inputValue()).replaceAll(',',''),'42000');
+    console.log(size.width+' 주문, 재료, 예치금, 보관함과 변경 후 환불 통과');
+  }catch(e){
+    console.error((await page.locator('.wk-detail').innerText()).slice(-400));
+    await page.screenshot({path:path.join(out,(follow?'repeat-error-':'cycle-error-')+size.width+'.png')});
+    throw e;
+  }finally{await v.context.close();s.done();}
+}
 화면시험({ 분: 4 }, async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'msedge', headless: true }), mobile = phone();
   try {
-    const todo = { walk: () => walk(browser), looks: () => looks(browser, { width: 1440 }, mobile), light: () => looks(browser, { width: 1440, light: true }, mobile), narrow: () => looks(browser, { width: 390, height: 844 }, mobile),
+    const todo = { repeat: () => cycle(browser,{width:1440,height:900},true), repeatNarrow: () => cycle(browser,{width:390,height:844},true),
+      cycle: () => cycle(browser,{width:1440,height:900}), cycleNarrow: () => cycle(browser,{width:390,height:844}), walk: () => walk(browser), looks: () => looks(browser, { width: 1440 }, mobile), light: () => looks(browser, { width: 1440, light: true }, mobile), narrow: () => looks(browser, { width: 390, height: 844 }, mobile),
       ask: () => asks(browser, { width: 1440 }), askLight: () => asks(browser, { width: 1440, light: true }), askNarrow: () => asks(browser, { width: 390, height: 844 }),
       change: () => changes(browser, { width: 1440, height: 900 }), changeLow: () => changes(browser, { width: 960, height: 680 }), changeNarrow: () => changes(browser, { width: 390, height: 844 }),
       piece: () => pieces(browser, { width: 1440, height: 900 }), pieceLight: () => pieces(browser, { width: 1440, height: 900, light: true }), pieceLow: () => pieces(browser, { width: 960, height: 680 }), pieceNarrow: () => pieces(browser, { width: 390, height: 844 }) };

@@ -64,6 +64,16 @@ function brief({ledger,finance,routine,growth,orders:quotes=[]}){
       const q=quotes.find(x=>x.id===o.id)||{};
       return {terms:q.terms||'',rush:!!q.rush,rate:q.rate||0,...(q.lines?.length?{lines:q.lines.map(l=>only(l,LINE))}:{}),...(q.tier?{tier:only(q.tier,['min','sale'])}:{})};
     });
+  const risks=growth.stock?.risks||[];
+  if(risks.length)add('materials','work','납기 전에 모자라는 재료 확인하기',
+    '주문에 쓸 재료가 제때 도착하는지 확인하세요. 발주 문의와 손님께 보낼 글을 준비했습니다.',
+    table(risks,r=>r.date+'까지 '+r.name+' '+r.short+' 부족'),'재고 보기',{tab:'data',id:'stock'},stamp,{ids:risks.map(x=>x.id)});
+  const follow=ledger.rows.filter(o=>o.remakes?.some(x=>!x.done&&!x.voided)||['missing','issue'].includes(o.ack?.status));
+  orders('aftercare','delivery',follow,o=>o.item+' 수령과 교환 확인하기',n=>'수령과 교환 '+n+'건 확인하기',
+    ()=>'해결하지 않은 수령 문제나 다시 건넬 물건입니다.',o=>o.remakes?.some(x=>!x.done&&!x.voided)?'재제작 중':o.ack.status==='missing'?'미수령':'이상 접수');
+  const repeat=ledger.rows.filter(o=>o.monthly&&!o.monthly.used&&Date.parse(o.monthly.date)-Date.parse(today)<=14*86400000);
+  orders('monthly','work',repeat,o=>o.item+' 정기 주문 준비하기',n=>'정기 주문 '+n+'건 준비하기',
+    ()=>'재료와 작업 일정을 확인한 뒤 새 견적을 준비하세요.',o=>o.monthly.date+' '+(o.monthly.blocked||'견적 준비'));
   const {shortage,overdue}=finance;
   if(shortage)add('cash','balance','모자라는 돈 미리 확인하기',shortage.date+'에 '+won(-shortage.balance)+'이 모자랄 수 있습니다.',
     overdue?['처리했는지 적을 지난 일정  '+overdue+'건']:[],'돈 보기',{tab:'money',id:'cash'});

@@ -417,6 +417,8 @@ test('일부만 건네면 남은 수량이 다음 약속으로 서고, 남은 �
   let r = await row();
   assert.deepEqual([r.left, r.date, r.time, r.parts, r.step, r.paid], [3, '2026-12-23', '15:00', [{ date: '2026-12-22', qty: [2] }], 'booked', 15000]);
   assert.match(v.text(), /앞서 2개를 건넸고 3개가 남았습니다/);
+  assert.match(v.text(), /이미 건넨 수량의 가격은 그대로 두고, 남은 수량의 조건은 「남은 수량 변경 견적」/);
+  assert.doesNotMatch(v.text(), /조건을 바꾸거나 취소할 수 없습니다/);
   await v.click('되돌리기');
   assert.deepEqual([(await row()).parts, (await row()).goods[0].left], [[], 5], '바로 앞에 적은 것은 되돌린다');
   await more(v, '일부만 건넸어요');
@@ -534,6 +536,23 @@ test('한 번에 받은 돈을 주문마다 고쳐 나눈 뒤 그 손님의 주�
   again(v, { tab: 'money', id: 'collect', seq: 3 });
   await v.until(() => split(rest).every(Boolean), '다음 손님의 주문으로 새로 나눈다');
   assert.deepEqual([split(rest), v.at('m:collect|sure').checked], [['42,000', '18,000'], false], '앞 손님에게 켠 확인은 남지 않는다');
+});
+
+test('발주 직후에도 준비일을 지나 도착하는 재료는 부족하다고 안내한다', async t => {
+  const s = shop('late-supply', { 원가: '메뉴,재료,단위,사용수량,매입수량,매입금액\n딸기 케이크 1호,딸기,g,100,100,3000\n', 재고: '재료,단위,현재고\n딸기,g,0\n' });
+  await s.run({ action: 'connect' });
+  await booked(s, { date: '2026-12-26', time: '11:00' });
+  const v = await mount(t, s, { target: { tab: 'data', id: 'stock', seq: 1 } });
+  await v.click('주문했어요');
+  await v.type('d:buy:딸기|eta', '2026-12-30');
+  assert.match(v.text(), /준비할 주문에는 늦습니다/);
+  await v.click('주문했다고 적기');
+  const stock = (await s.studio('open')).model.daily.growth.stock;
+  assert.equal(stock.purchases[0].eta, '2026-12-30');
+  assert.equal(stock.risks[0].short, '100g');
+  assert.match(v.text(), /딸기 100g 부족/);
+  assert.doesNotMatch(v.toast(), /올 때까지 살 재료에서 뺍니다/);
+  assert.match(v.toast(), /제때|준비일|필요한 날|도착일|도착하는 양/);
 });
 
 test('모자란 재료를 주문했다고 적으면 살 양에서 빠지고, 받은 것은 재고표에 옮겨 적기 전까지 더해서 셈한다', async t => {
@@ -1723,4 +1742,227 @@ test('메일에서 온 주문은 견적 비서를 그 자리에서 열고, 열�
   assert.equal(asked(), 1);
   // 답이 「열렸다」가 아니면 말한다(이 시험의 창은 답을 주지 않는다)
   await v.until(() => /견적 비서를 열지 못했습니다/.test(v.say()), '열지 못한 까닭을 말하지 않는다');
+});
+
+test('이전 가게 주문에서 가져온 초안은 폴더를 바꾸면 단가와 함께 비운다', async t => {
+  const s = shop('library-folder', FOLDER);
+  await s.run({ action: 'connect' });
+  await booked(s, { date: '2026-12-26', time: '14:00' });
+  const v = await mount(t, s, { target: { tab: 'data', id: 'backup', seq: 1 } });
+  await v.click('주문 찾기');
+  await v.click('새 견적으로 열기');
+  assert.equal(v.at('q:new|price').value, '42,000');
+  v.room.show({ account: 'qa-owner', target: { tab: 'data', id: 'folder', seq: 2 } });
+  s.move('둘째 가게 자료');
+  await v.click('다른 폴더로 바꾸기');
+  assert.equal(v.head(), '둘째 가게 자료');
+  v.room.show({ account: 'qa-owner', target: { tab: 'orders', id: 'new', seq: 3 } });
+  assert.deepEqual(['item', 'price'].map(k => v.at('q:new|' + k).value), ['', '']);
+});
+
+test('새로 붙인 그림에서 읽은 문의를 지난 주문이 덮지 않는다', async t => {
+  const s = shop('library-photo');
+  await booked(s);
+  const v = await mount(t, s, { target: { tab: 'orders', id: 'new', seq: 1 }, wrap: api => ({ ...api, run: async a => (a.payload || '').includes('"cmd":"capture"') ? { ok: true, revision: a.revision, response: { text: '딸기 케이크 1호 3개 12월 26일 오후 3시' } } : api.run(a) }) });
+  v.document.dispatchEvent(new v.window.Event('paste', { bubbles: true, cancelable: true, clipboardData: { files: [{ type: 'image/png', size: 100 }] } }));
+  await v.until(() => v.at('q:new|count').value === '3', '그림에서 수량을 읽음');
+  v.room.show({ account: 'qa-owner', target: { tab: 'data', id: 'backup', seq: 2 } });
+  await v.click('주문 찾기');
+  await v.click('새 견적으로 열기');
+  assert.match(v.text(), /작성 중인 견적/);
+  v.room.show({ account: 'qa-owner', target: { tab: 'orders', id: 'new', seq: 3 } });
+  assert.equal(v.at('q:new|count').value, '3');
+  await v.click('모두 비우기');
+  v.room.show({ account: 'qa-owner', target: { tab: 'data', id: 'backup', seq: 4 } });
+  await v.click('주문 찾기');
+  await v.click('새 견적으로 열기');
+  assert.equal(v.at('q:new|count').value, '1');
+});
+
+test('주문 찾기를 반복해도 누른 단추와 자판 초점이 제자리에 남는다', async t => {
+  const s = shop('library-focus');
+  await booked(s);
+  const v = await mount(t, s, { target: { tab: 'data', id: 'backup', seq: 1 } });
+  await v.click('주문 찾기');
+  const find = v.btn('주문 찾기');
+  await v.click(find);
+  assert.equal(v.btn('주문 찾기') === find, true, '누른 단추를 새로 만들지 않는다');
+  assert.equal(v.document.activeElement === find, true, '결과가 열려도 누른 단추에 초점이 남는다');
+  assert.match(v.text(), /약속일/);
+});
+test('가게를 바꾸면 직접 받은 문의는 남기고 앞 가격표에서 가져온 값은 지운다', async t => {
+  for (const manual of [false, true]) {
+    const s = shop('price-folder-' + manual, FOLDER);
+    await s.run({ action: 'connect' });
+    const v = await mount(t, s, { target: { tab: 'orders', id: 'new', seq: 1 } });
+    await v.type('q:new|item', '딸기 케이크 1호');
+    assert.equal(v.at('q:new|price').value, '42,000');
+    if (manual) await v.type('q:new|price', '45000');
+    v.room.show({ account: 'qa-owner', target: { tab: 'data', id: 'folder', seq: 2 } });
+    s.move('둘째 가게 자료');
+    await v.click('다른 폴더로 바꾸기');
+    v.room.show({ account: 'qa-owner', target: { tab: 'orders', id: 'new', seq: 3 } });
+    assert.equal(v.at('q:new|item').value, '딸기 케이크 1호');
+    assert.equal(v.at('q:new|price').value, manual ? '45,000' : '');
+  }
+});
+
+test('정기 견적은 글에 없는 날짜를 회차에서 채우고 다른 주문을 보던 사이의 추천은 접는다', async t => {
+  const s = shop('monthly-text'), o = await booked(s);
+  await s.daily('ledger', { op: 'customer', code: '단골 03', memo: '', edit: false });
+  await s.daily('ledger', { ...ref(o), op: 'link', code: '단골 03' });
+  await s.daily('ledger', { ...ref(o), op: 'monthly', day: 9, take: true });
+  s.to(24, 16);
+  await s.daily('ledger', { ...ref(o), op: 'deliver', date: '2026-12-24', rest: true });
+  const { v } = await opened(t, s, o);
+  const source = () => v.all('[data-row]').find(b => b.dataset.row === o.id);
+  await v.click(v.all('button').find(b => b.textContent.includes('1월 9일') && b.textContent.endsWith('견적 열기')));
+  const q = 'q:monthly:2027-01:' + o.id + '|';
+  await v.type(q + 'text', '딸기 케이크 1호 2개 부탁해요', true);
+  await v.until(() => v.at(q + 'count').value === '2', '날짜가 없는 문의를 읽는다');
+  assert.equal(v.at(q + 'date').value, '2027-01-09');
+  await v.type(q + 'text', '1월 11일 오후 4시에 딸기 케이크 1호 3개 부탁해요', true);
+  await v.until(() => v.at(q + 'count').value === '3', '손님이 말한 날짜와 시간을 읽는다');
+  assert.deepEqual(['date', 'time'].map(k => v.at(q + k).value), ['2027-01-11', '16:00']);
+  await v.type(q + 'text', '1월 11일이나 12일에 2개 부탁해요', true);
+  await v.until(() => v.at(q + 'date').value === '', '날짜가 두 개라 회차 날짜로 대신하지 않는다');
+  await v.click(source());
+  await v.click('같은 조건으로 새 견적');
+  const key = 'q:again:' + o.id + '|date';
+  await v.type(key, '2027-01-12');
+  await v.click('되는 시간 보기');
+  assert.ok(v.all('.wk-pan .wk-lk').length);
+  await v.click(source());
+  await v.click('같은 조건으로 새 견적');
+  assert.equal(v.at(key).value, '2027-01-12');
+  assert.ok(v.btn('되는 시간 보기'), '전에 받은 추천은 닫고 날짜는 남긴다');
+});
+
+test('정기 견적을 쓰다 떠나도 일반 재주문은 따로 열리고 정기 견적에는 적던 날짜가 남는다', async t => {
+  const s = shop('monthly-draft'), o = await booked(s);
+  await s.daily('ledger', { op: 'customer', code: '단골 02', memo: '', edit: false });
+  await s.daily('ledger', { ...ref(o), op: 'link', code: '단골 02' });
+  await s.daily('ledger', { ...ref(o), op: 'monthly', day: 9, take: true });
+  s.to(24, 16);
+  await s.daily('ledger', { ...ref(o), op: 'deliver', date: '2026-12-24', rest: true });
+  const { v, row } = await opened(t, s, o);
+  const monthly = () => v.all('button').find(b => b.textContent.includes('1월 9일') && b.textContent.endsWith('견적 열기'));
+  const source = () => v.all('[data-row]').find(b => b.dataset.row === o.id);
+  const date = () => v.all('input').find(el => el.dataset.f?.endsWith('|date') && el.dataset.f.startsWith('q:'));
+  await v.click(monthly());
+  assert.equal(date().value, '2027-01-09');
+  await v.click('되는 시간 보기');
+  await v.click(v.all('.wk-pan .wk-lk')[0]);
+  const slot = () => [date().value, v.at(date().dataset.f.replace('|date', '|time')).value];
+  const picked = slot();
+  assert.equal(picked[0].slice(0, 7), '2027-01', '정기 견적과 같은 달의 시간만 추천한다');
+  assert.notDeepEqual(picked, ['2027-01-09', '15:00']);
+  await v.click(source());
+  await v.click(monthly());
+  assert.deepEqual(slot(), picked, '단추로만 고른 시간도 다시 열 때 남는다');
+  await v.type(date().dataset.f, '2027-01-11');
+  await v.type('s|q', '딸기');
+  assert.equal(date()?.value, '2027-01-11', '원래 주문이 검색 결과에 있으면 쓰던 정기 견적을 유지한다');
+  await v.click('모든 주문 보기');
+  assert.equal(date()?.value, '2027-01-11', '검색을 풀어도 작성 중인 정기 견적이 남는다');
+  assert.doesNotMatch(v.text(), /이번 달 준비 목록/);
+  await v.click(source());
+  await v.click('같은 조건으로 새 견적');
+  assert.equal(date().value, '', '정기 견적의 날짜가 섞이지 않는다');
+  await v.type(date().dataset.f, '2027-01-12');
+  await v.click('견적 만들기');
+  assert.equal((await row()).monthly.used, false);
+  await v.click(source());
+  await v.click(monthly());
+  assert.equal(date().value, '2027-01-11');
+  assert.match(v.kick(), /1월 정기 견적/);
+  await v.type(date().dataset.f, '2027-02-01');
+  await v.click('견적 만들기');
+  assert.match(v.text(), /정기 견적은 해당 달/);
+  assert.equal((await row()).monthly.used, false);
+  await v.type(date().dataset.f, '2027-01-11');
+  await v.click('견적 만들기');
+  assert.equal((await row()).monthly.used, true);
+  const rows = await rowsOf(s);
+  assert.deepEqual(rows.filter(r => r.id !== o.id).map(x => x.date).sort(), ['2027-01-11', '2027-01-12']);
+});
+
+test('이미 받은 돈보다 적은 변경 견적은 확인도 발행도 되지 않으며 단가를 바로잡으면 풀린다', async t => {
+  const s = shop('rest-floor'), o = await booked(s, { count: 2 });
+  await paid(s, o, 60000);
+  await s.daily('ledger', { ...ref(o), op: 'part', date: '2026-12-22', qty: [1], nextDate: o.date, nextTime: o.time });
+  const { v, row } = await opened(t, s, o), at = k => `care:${o.id}:offerRest|${k}`;
+  await v.click('남은 수량 변경 견적');
+  await v.type(at('spec'), '포장 변경');
+  await v.type(at('price'), '10000');
+  assert.match(v.text(), /이미 받은 60,000원보다 적은 금액/);
+  assert.equal(v.at(at('sure')).disabled, true);
+  assert.equal(off(v, '변경 견적 만들기'), true);
+  assert.equal((await row()).proposal, null);
+  await v.type(at('price'), '18000');
+  assert.equal(v.at(at('sure')).disabled, false);
+  await v.type(at('sure'), true);
+  await v.click('변경 견적 만들기');
+  assert.equal((await row()).proposal.total, 60000);
+});
+test('이상이 있는 상품을 다시 건네면 손님의 새 답으로 해결 완료를 직접 기록할 수 있다', async t => {
+  const s = shop('redeliver'), o = await booked(s);
+  const act = (op, extra) => s.daily('ledger', { ...ref(o), op, ...extra });
+  await paid(s, o, 42000);
+  await act('deliver', { date: '2026-12-22' });
+  await act('ack', { status: 'issue', note: '장식이 떨어짐' });
+  await act('remake', { item: o.item, qty: 1, seq: 0, reason: '장식 교환', minutes: 10, material: 3000, hour: 12000 });
+  const { v, row } = await opened(t, s, o), ack = k => `care:${o.id}:ack|${k}`;
+  await v.click('다시 건넸어요');
+  await v.type(`care:${o.id}:redeliver|sure`, true);
+  await v.click('확인하고 저장');
+  assert.equal((await row()).ack, null);
+  assert.match(v.text(), /다시 건넸습니다/);
+  await v.click('수령 확인');
+  assert.match(v.at(ack('status')).textContent, /해결 완료/);
+  await v.type(ack('status'), 'resolved');
+  await v.type(ack('sure'), true);
+  await v.click('확인하고 저장');
+  assert.deepEqual((await row()).ackHistory.map(a => a.status), ['issue', 'resolved']);
+});
+test('급행료가 있는 변경 견적은 여러 번 고쳐도 장부와 같은 총액으로 수금 한도를 판단한다', async () => {
+  const { restQuote } = await import('../renderer/solio-work-after.mjs');
+  const { portions, gross } = createRequire(import.meta.url)('../src/solio-daily-fulfillment.cjs');
+  const order = { rate: 5 }, line = { item: '사진', price: 101, count: 2, left: 1 };
+  const r = { goods: [line], amount: 212, paid: 222, residualChanges: [] };
+  const proposal = price => restQuote(r, { item: line.item, price: String(price) }, order.rate);
+  assert.deepEqual(proposal(110), { delta: 10, rate: 5, prior: 101, problem: '' });
+  assert.match(proposal(109).problem, /이미 받은/);
+  r.goods = [{ ...line, count: 8, left: 6 }, { item: '봉투', price: 15, count: 3, left: 3 }];
+  r.paid = 0;
+  const amount = () => gross(order, portions(order, r, r.goods));
+  r.amount = amount();
+  for (const [left, price] of [[6, 115], [4, 109], [4, 117], [1, 95]]) {
+    r.goods[0].left = left;
+    const q = proposal(price);
+    assert.equal(q.problem, '');
+    r.residualChanges.push({ item: line.item, from: 8 - left, count: left, price, prior: q.prior });
+    r.amount += q.delta;
+    assert.equal(r.amount, amount());
+  }
+});
+test('입고량은 천 단위 쉼표를 붙여도 저장하고 잘못 나눈 숫자는 거부한다', async t => {
+  const s = shop('batch-group', { 원가: '메뉴,재료,단위,사용수량,매입수량,매입금액\n딸기 케이크 1호,딸기,g,2500,500,3000\n', 재고: '재료,단위,현재고\n딸기,g,0\n' });
+  await s.run({ action: 'connect' });
+  await booked(s);
+  await s.daily('ledger', { op: 'buy', item: '딸기', unit: 'g', qty: '2500', ref: 'X1', eta: '2026-12-23', approved: true });
+  const v = await mount(t, s, { target: { tab: 'data', id: 'stock', seq: 1 } });
+  await v.click('나눠 받거나 불량이 있어요');
+  for (const qty of ['1,2', '12,345', '1.1234']) {
+    await v.type('lot:X1:0|qty', qty);
+    await v.type('lot:X1:0|sure', true);
+    assert.equal(off(v, '이번에 받은 양 저장'), true);
+  }
+  await v.type('lot:X1:0|qty', '2,000');
+  await v.type('lot:X1:0|bad', '1,000');
+  assert.match(v.text(), /쓸 수 있는 양 1,000g/);
+  await v.type('lot:X1:0|sure', true);
+  await v.click('이번에 받은 양 저장');
+  const purchase = (await s.studio('open')).model.daily.growth.stock.purchases[0];
+  assert.deepEqual([purchase.usable, purchase.left], ['1000', '500']);
 });
