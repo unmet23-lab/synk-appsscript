@@ -99,12 +99,18 @@ export function 시험하나(자리, 시험파일, { 제한ms = 180_000, env = �
   });
 }
 
-/** 여러 파일을 넷씩 → Map(파일 → 상태). */
+const 바쁨 = /\b(?:ETIMEDOUT|EAGAIN|ENOMEM|EMFILE|ENOBUFS)\b/;
+/** 여러 파일을 넷씩 → Map(파일 → 상태). 컴퓨터가 바빠 못 돈 것은 하나씩 다시 돌리고, 그래도 안 되면 흠이 아니라 못 부른 것으로 센다. */
 export async function 시험들(자리, 파일들, { 동시 = 4, ...나머지 } = {}) {
   const 결과 = new Map(), 줄 = [...파일들];
   await Promise.all(Array.from({ length: Math.min(동시, 줄.length) }, async () => {
     for (let f = 줄.shift(); f; f = 줄.shift()) 결과.set(f, await 시험하나(자리, f, 나머지));
   }));
+  for (const [f, r] of 결과) {
+    if (!바쁨.test(r.글)) continue;
+    const 다시 = await 시험하나(자리, f, 나머지);
+    결과.set(f, 바쁨.test(다시.글) ? { 상태: '못부름', 글: `컴퓨터가 바빠 돌리지 못했다. 조금 뒤 다시 친다: ${다시.글}` } : 다시);
+  }
   return 결과;
 }
 

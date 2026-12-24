@@ -102,18 +102,20 @@ test('실행기는 왜 빨간지까지 읽고, 안 끝나는 시험을 끊는다
   t.after(() => fs.rmSync(자리, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   const 머리 = "const test=require('node:test');const assert=require('node:assert/strict');const m=require('../m.cjs');\n";
   짓기(자리, {
-    'm.cjs': "module.exports={더하기:(a,b)=>a-b,죽기(){throw new Error('제품이 죽음')}};",
+    'm.cjs': "module.exports={더하기:(a,b)=>a-b,죽기(){throw new Error('제품이 죽음')},바쁨(한번){const fs=require('node:fs');if(한번&&fs.existsSync('돌았다'))return;fs.writeFileSync('돌았다','');throw new Error('spawnSync git ETIMEDOUT')}};",
     '재현/a.test.cjs': `${머리}test('t',()=>assert.equal(m.더하기(1,2),3));`,
     '재현/b.test.cjs': `${머리}test('t',()=>m.죽기());`,
     '재현/c.test.cjs': `${머리}test('t',()=>m.없는것());`,
     '재현/d.test.cjs': `${머리}test('t',()=>assert.equal(m.더하기(3,2),1));`,
     '재현/e.test.cjs': `${머리}test('t',()=>new Promise(()=>{setInterval(()=>{},50)}));`,
+    '재현/g.test.cjs': `${머리}test('t',()=>m.바쁨(true));`,
+    '재현/h.test.cjs': `${머리}test('t',()=>m.바쁨());`,
     '재현/f.test.cjs': "const test=require('node:test');const assert=require('node:assert/strict');test('t',()=>assert.ok(!process.env.SYNK_TEST_TOKEN&&require('node:os').homedir().includes('검수자료')));",
   });
   process.env.SYNK_TEST_TOKEN = '비밀';
-  const r = await 시험들(자리, 'abcdef'.split('').map((x) => `재현/${x}.test.cjs`), { 제한ms: 8000, 동시: 6 });
+  const r = await 시험들(자리, 'abcdefgh'.split('').map((x) => `재현/${x}.test.cjs`), { 제한ms: 8000, 동시: 8 });
   delete process.env.SYNK_TEST_TOKEN;
-  assert.deepEqual([...r].sort().map(([, s]) => s.상태), ['어긋남', '죽음', '못부름', '초록', '안끝남', '초록']);
+  assert.deepEqual([...r].sort().map(([, s]) => s.상태), ['어긋남', '죽음', '못부름', '초록', '안끝남', '초록', '초록', '못부름'], '컴퓨터가 바빠 못 돈 것은 다시 돌리고, 흠으로 세지 않는다');
 
   짓기(자리, { '재현/표본.mjs': "import m from '../m.cjs';export default { '더하기 1 2': () => m.더하기(1, 2), 죽기: () => m.죽기(), 없는것: () => m.없는것() };" });
   const 답 = 표본답(자리, '재현/표본.mjs');
@@ -218,7 +220,7 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
         { title: '헛지적', often: '흔함', repro: '02-헛것.test.cjs' },
         { title: '드문 새 흠', often: '드묾', repro: '03-새것.test.cjs' },
         { title: '꺼내지 않은 문서와 어긋난다', often: '드묾', quotes: [{ file: 'app/price.cjs', text: 'exports.total=(n,p)=>n+p;' }, { file: 'docs/긴 문서.md', text: '합계는 수량과 값을 곱한다' }] },
-        ...['b/docs/긴 문서.md#L1', `${자리}\\docs\\긴 문서.md (1줄)`, 'HEAD:docs/긴 문서.md:L1'].map((file) => ({ title: '파일을 적는 꼴', often: '드묾', quotes: [{ file, text: '합계는 수량과 값을 곱한다' }, { file, text: '합계는 수량과 값을 곱한다' }] })),
+        ...['docs/긴 문서.md:1', './docs/긴 문서.md', 'docs\\긴 문서.md', 'docs/긴 문서.md (1줄)', 'docs/긴 문서.md:L1', 'b/docs/긴 문서.md#L1', 'HEAD:docs/긴 문서.md', `${자리}\\docs\\긴 문서.md:1`].map((file) => ({ title: '파일을 적는 꼴', often: '드묾', quotes: [{ file, text: '합계는 수량과 값을 곱한다' }, { file, text: '합계는 수량과 값을 곱한다' }] })),
         { title: '세금도 틀린다', often: '드묾', repro: '04-세금.test.cjs' }] }),
     });
     return { 됨: true, 까닭: '', 분: 1 };
@@ -235,8 +237,8 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
   assert.equal(await 치기('깨보기', 'one', '--배경', '수량과 값을 곱한 합계'), 1);
   assert.deepEqual(부른것, ['gpt', 'opus'], 'GPT가 막히면 다음 눈이 이어서 본다');
   assert.deepEqual([fs.readdirSync(path.join(저장소, 'node_modules')), fs.existsSync(path.join(집, '사본/one-1/node_modules/.cache')), fs.existsSync(path.join(집, '사본/one-1/app/out'))], [['pkg'], false, false], '검수자의 캐시가 원본 꾸러미에 닿거나 다음 판정에 섞이지 않는다');
-  assert.equal(new Set(읽기('one').지적.map((f) => f.번호)).size, 11, '지적 번호는 겹치지 않는다');
-  assert.deepEqual(읽기('one').지적.map((f) => f.판정), ['이번에깨짐', '읽어서찾음', '확인안됨', '이번에깨짐', '헛지적', '새기능의흠', ...Array(4).fill('읽어서찾음'), '이번에깨짐'], '막힌 눈이 써 둔 시험도 버리지 않고, 꺼내지 않은 폴더의 글과 코드도 견준다');
+  assert.equal(new Set(읽기('one').지적.map((f) => f.번호)).size, 16, '지적 번호는 겹치지 않는다');
+  assert.deepEqual(읽기('one').지적.map((f) => f.판정), ['이번에깨짐', '읽어서찾음', '확인안됨', '이번에깨짐', '헛지적', '새기능의흠', ...Array(9).fill('읽어서찾음'), '이번에깨짐'], '막힌 눈이 써 둔 시험도 버리지 않고, 꺼내지 않은 폴더의 글과 코드도 견준다');
   assert.match(말.join('\n'), /답이 달라진 입력 1개[\s\S]*3개 24000원[\s\S]*전 72000[\s\S]*뒤 24003/, '앞 판과 답이 달라진 입력을 보여 준다');
   assert.equal(g(작업, 'status', '--porcelain'), 전상태, '작업본의 파일은 그대로다');
   assert.equal(g(작업, 'ls-files', '-s'), 전색인, '작업본의 색인도 그대로다');
@@ -324,6 +326,9 @@ test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 �
   막힘 = true;
   짓기(작업, { 'app/price.cjs': 틀린글 });
   await assert.rejects(() => 치기('깨보기', 'up', '--배경', '합계를 낸다'), /모두 막혔다/);
+  짓기(작업, { 'app/price.cjs': 바른글 });
+  await assert.rejects(() => 치기('깨보기', 'up'), /아직 아무도 보지 않았다/, '본 적 없는 검수를 닫힌 것으로 남기지 않는다');
+  짓기(작업, { 'app/price.cjs': 틀린글 });
   막힘 = false;
   g(작업, 'commit', '-qam', '합계'); g(저장소, 'update-ref', 'refs/remotes/origin/master', g(작업, 'rev-parse', 'HEAD').trim());
   assert.equal(await 치기('깨보기', 'up'), 1, '아무도 못 본 채 본판에 올린 변경을 되돌린 것으로 여겨 닫지 않는다');
