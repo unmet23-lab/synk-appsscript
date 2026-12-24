@@ -903,6 +903,48 @@ test('an edited reply without focus no longer freezes the detail, and the chat a
   assert.doesNotMatch(home,/replyToId:[^,}]*:null/,'no fallback to a top-level message');
 });
 
+// 답장 칸에 미리 들어 있는 글의 이름(2026-12-25): 운영 승인함에 올라온 초안만 AI 초안이라 부른다. 값 이름이 없는 옛 서버의 글은 기본 답장이다
+test('답장 칸은 운영 승인함에 올라온 글만 AI 초안이라 부르고, 정해 둔 글은 기본 답장, 저장해 둔 글은 저장한 답장이라 부른다',()=>{
+  const f=fixture();f.state.user={...f.state.user,role:'admin'};
+  const crm={id:'crm-inq:1',kind:'inquiry',customerName:'합성 고객',email:'made-up@example.test',message:'비용이 궁금합니다.',waitingSince:'2026-09-29T01:00:00.000Z',waitingHours:20,
+    inquiryType:'아카데미',classifiedAt:'2026-09-29T01:01:00.000Z',draftReply:'미리 들어 있는 글'};
+  const names=patch=>{
+    f.context.picked={kind:'crm',key:'crm:crm-inq:1',title:'교육 문의',crm:{...crm,...patch}};f.run('wsFindItem=()=>picked');
+    const html=f.run('wsDetailBodyHtml(picked,null)'),text=pattern=>[...html.matchAll(pattern)].map(hit=>hit[1].replace(/<[^>]+>/g,''));
+    // 그린 뒤 글을 고치면 같은 자리의 이름이 바뀐다
+    const drawn=html.match(/<textarea id="ws-reply"[^>]*>/)?.[0]||'',field={value:'미리 들어 있는 글',defaultValue:'미리 들어 있는 글',dataset:{draft:drawn.match(/ data-draft="([^"]*)"/)?.[1]}},marks=[{textContent:''},{textContent:''}],dock={dataset:{},querySelector:()=>({dataset:{v6Reset:'crm:crm-inq:1'}}),querySelectorAll:()=>marks};
+    field.closest=()=>dock;f.nodes.set('ws-reply',field);
+    f.run('wsV6DraftState()');const untouched=marks.map(mark=>mark.textContent);
+    // 답장 칸에 커서가 있으면 새 초안이 와도 다시 그리지 않는다. 이름은 새로 온 글이 아니라 칸에 그려 둔 글을 따른다
+    const {draftReply,draftSource}=f.context.picked.crm;Object.assign(f.context.picked.crm,{draftReply:'나중에 온 글',draftSource:draftSource==='approval'?'basic':'approval'});
+    f.run('wsV6DraftState()');assert.deepEqual([...marks.map(mark=>mark.textContent),dock.dataset.v6Edit],[...untouched,'0'],'손대지 않은 글은 고친 글이 아니다');
+    Object.assign(f.context.picked.crm,{draftReply,draftSource});
+    field.value='손으로 고친 글';f.run('wsV6DraftState()');
+    return {title:text(/<label class="ws-reply-h"[^>]*>(?:(?!<\/label>).)*?<span>(.*?)<\/span>/g),marks:text(/<span class="v6-(?:to-ai|draft-k)">(.*?)<\/span>/g),untouched,edited:marks.map(mark=>mark.textContent),
+      reset:text(/data-v6-reset="[^"]*">(.*?)<\/button>/g),note:text(/<span class="v6-sys-x">(.*?)<\/span>/g)[0],at:html.match(/<time class="v6-sys-t" datetime="([^"]*)"/)?.[1]||'',subject:text(/<span class="v6-to-s">(.*?)<\/span>/g)[0]};
+  };
+  const twice=value=>[value,value],usual='[SYNK] 아카데미 답변드립니다',draftAt='2026-09-29T09:00:00.000Z';
+  const basic={title:['기본 답장'],marks:twice('기본 답장'),untouched:twice('기본 답장'),edited:twice('고친 답장'),reset:twice('기본 답장으로 되돌리기'),note:'아카데미 문의로 나누고 기본 답장을 넣어 두었습니다.',at:crm.classifiedAt,subject:usual};
+  assert.deepEqual(names({draftSource:'basic'}),basic);
+  assert.deepEqual(names({}),basic,'이름을 주지 않는 옛 서버');
+  assert.deepEqual(names({draftSource:'saved'}),{title:['저장해 둔 답장'],marks:twice('저장한 답장'),untouched:twice('저장한 답장'),edited:twice('고친 답장'),reset:twice('저장한 답장으로 되돌리기'),
+    note:'고쳐 쓴 답장이 저장되어 있습니다.',at:'',subject:usual});
+  const approval={title:['AI가 준비한 답장 초안'],marks:twice('AI 초안'),untouched:twice('AI 초안'),edited:twice('고친 초안'),reset:twice('초안으로 되돌리기'),
+    note:'AI가 문의를 읽고 답장 초안을 써 운영 승인함에 올려 두었습니다.',at:draftAt,subject:'[SYNK] 교육 비용과 일정 답변드립니다'};
+  const card={draftSource:'approval',draftSubject:'[SYNK] 교육 비용과 일정 답변드립니다',draftAt};
+  assert.deepEqual(names(card),approval);
+  assert.deepEqual(names({...card,draftCount:2}),{...approval,note:'AI가 이 고객의 문의 2건에 함께 답하는 초안을 써 운영 승인함에 올려 두었습니다.'});
+  // 견적 답장은 금액과 PDF를 운영 승인함에서 확인해야 나간다. 여기에는 기본 답장이 들어 있다는 것과 견적이 있는 자리를 알린다
+  const quote={...basic,title:['기본 답장(견적 답장은 운영 승인함에 있습니다)'],marks:twice('견적은 운영 승인함에 있습니다'),untouched:twice('견적은 운영 승인함에 있습니다'),
+    note:'견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',at:draftAt};
+  assert.deepEqual(names({draftSource:'quote',draftAt}),quote);
+  assert.match(names({draftSource:'quote',draftAt,draftReply:''}).note,/^견적 답장은 운영 승인함에/,'기본 답장이 비어도 견적이 있는 자리는 알린다');
+  // 되돌리기는 단추 이름대로 칸에 그려 둔 글로 돌린다
+  assert.match(homeSource,/field\.value=field\.defaultValue;wsOfficeSaveReply\(field\)/);
+  // 보내기 확인 창도 답장 칸 머리에 보인 제목을 쓴다
+  assert.match(homeSource,/crmOpenInquirySendModal\(row\.id\|\|id,\{row,body,subject:wsCrmSubject\(item\.crm\)\}\)/);
+});
+
 test('the change-request box ignores a held Ctrl Enter and covered layers like the reply box, long notices wrap on a phone, and the row focus ring stands out',()=>{
   // 수정 요청 칸과 답장 칸은 같은 가드를 쓴다(카본 F3)
   assert.match(homeSource,/active\?\.id==='ws-client-note'\)\{if\(event\.shiftKey\|\|event\.altKey\|\|event\.metaKey\|\|event\.repeat\|\|wsLayerOpen\(\)\)return;/);

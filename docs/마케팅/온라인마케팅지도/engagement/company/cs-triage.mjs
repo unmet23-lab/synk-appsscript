@@ -1,12 +1,12 @@
 import {createHash,createHmac,randomUUID} from 'node:crypto';
 import {websiteInquiryRegistration} from './website-inquiry-registration.mjs';
-import {inquiryLanguage,inquiryKind} from './inquiry-routing.mjs';
+import {authoredMessage,inquiryLanguage,inquiryKind,registrationQuestion} from './inquiry-routing.mjs';
 
 // SYNK 2.0 Wave 3C: 3단 고객응대관.
 // 0단계 고정 접수 확인(사람 · AI가 쓰지 않은 확정 문구 1종), 1단계 3갈래 자동 분류(긴급 · FAQ · 일반),
 // 2단계 24시간 미응답 승격(listOverdue → 아침 점검). 고객 이름 · 이메일 · 전화 · 원문은 이 모듈이 저장하거나 밖으로 내지 않는다.
 const META='csTriageMeta',DISPATCHES='csReceiptDispatches',MAIL_LIMITS='csReceiptMailLimits',WEBSITE_ERASED='websiteInquiryErasures';
-const MINUTE=60000,HOUR=3600000,ESCALATION_HOURS=24,STALE_MS=5*MINUTE;
+const MINUTE=60000,HOUR=3600000,ESCALATION_HOURS=24,STALE_MS=5*MINUTE,NOTICE_RETRY_MINUTES=[5,15,60,240];
 const fail=(code,message,status=400)=>Object.assign(new Error(message),{code,status});
 const sha=value=>createHash('sha256').update(String(value)).digest('hex');
 const TEST_MARKER=/\[SYNK 기능 점검\s*[·-]\s*실제 문의 아님\]/;
@@ -230,6 +230,97 @@ export const crmInquiryHref=(origin,inquiryId,source='')=>{
     :`${base}/?tab=crm&section=inquiries&inquiryId=${encodeURIComponent(inquiryId)}`;
 };
 
+// 답을 기다리는 손님 글 알림(2026-12-25). 긴급이 아닌 상품 문의와 솔리오 앱의 고장 · 문의도 텔레그램으로 한 건에 한 줄 알린다.
+// 줄에는 여기 적어 둔 상품 이름과 주제만 싣는다. 이름 · 연락처 · 원문은 물론 손님이 적은 유형 글도 옮기지 않는다.
+const PRODUCT_NAMES=Object.freeze({lab:'한국어 교육','shift-lecture':'AI 강의','shift-agency':'강사 섭외','shift-automation':'업무 자동화','shift-business':'기관과 기업 의뢰','path-career':'유학과 취업',life:'유학과 취업',
+  pulse:'제작과 작품 이용',release:'출시 소식',artist:'캐릭터와 굿즈',contents:'콘텐츠',academy:'한국어와 AI 교육',marketing:'광고와 브랜딩',shift:'솔리오와 AI 도구'});
+// 홈페이지 화면이 첫 줄에 붙이는 이름. 손님이 대괄호로 적은 말을 옮기지 않으려고 정해 둔 줄만 본다.
+const FORM_NAMES=new Map([['[한글 이름 선물 견적]','한글 이름 선물 견적'],['[Hangul name gift quote]','한글 이름 선물 견적'],['[호텔 프런트 교육 견적]','호텔 프런트 교육 견적'],['[Hotel front desk training quote]','호텔 프런트 교육 견적'],
+  ['[솔리오 맞춤 설정 상담]','솔리오 맞춤 설정 상담'],['[수업 복습 문의]','수업 복습'],['[SYNK EXPERIENCE 팀 소통 XR 워크숍 가견적 문의]','팀 소통 XR 워크숍 견적'],['[SYNK EXPERIENCE 기억의 소풍 기관 방문 가견적 문의]','기억의 소풍 방문 견적'],['[오늘 세 가지]','오늘 세 가지 답장'],
+  ['[기관 시범 수업과 안내 신청]','기관 시범 수업'],['[Байгууллагадаа туршилтын хичээл авах хүсэлт]','기관 시범 수업'],['[Trial class for an institution]','기관 시범 수업']]);
+const formName=view=>FORM_NAMES.get(String(view.message||'').normalize('NFC').trim().split(/\r?\n/u)[0].trim())||'';
+// 「쓰기 점수가 안 나와요」나 「문법 오류」는 고장이 아니다. 앱이나 화면 이야기일 때만 넓은 말까지 본다.
+const APP_WORDS=/솔리오|앱|프로그램|사이트|홈페이지|링크|로그인|설치|화면|버튼|\b(?:solio|app|(?:web)?site|link|log\s*in|page)\b|апп|сайт/iu;
+const BROKEN=/오류|에러|(?:켜|꺼|열리|들리|보이|눌리|작동하|실행되)지\s*(?:가\s*)?않|안\s*(?:켜|열|들려|들리|들립|보여|보이|보입|눌|나와|나오|나요|돼|되|됩|됨)|멈(?:춰|췄|춥)|\b(?:errors?|crash(?:es|ed|ing)?|not\s+working|does(?:n['’]t|\s+not)\s+work|won['’]t\s+(?:open|start))\b|алдаа|ажиллахгүй/iu;
+const isBroken=text=>/고장|먹통|버그|\bbugs?\b/iu.test(text)||APP_WORDS.test(text)&&BROKEN.test(text);
+// 앞에서부터 둘까지 싣는다.
+const TOPICS=[
+  ['견적',/견적|\b(?:quote|quotation|estimate)\b|үнийн\s*санал/iu],
+  ['비용',/비용|가격|얼마(?!나?\s*(?:걸|오래|자주|동안))|요금|학비|금액|단가|(?:수강|강사|수업|사용|이용)료|(?:제작|수속|수업|교육)비(?!자)|(?<![가-힣])값(?!진|지)|\b(?:how\s+much|costs?|pric(?:e|es|ing)|fees?|tuition)\b|(?<!\p{L})үнэ(?:тэй|гүй|ийн|ийг|г)?(?!\p{L})|төлбөр/iu],
+  ['일정',/일정(?!한|하게)|언제(?!나|든)|기간|시간표|개강|출시일|얼마나\s*(?:걸|오래)|\b(?:when\s+(?:do|does|is|are|can|will)|schedule|start\s+dates?|deadline|how\s+long)\b|хэзээ|хуваарь/iu],
+  ['출강',/출강|방문\s*(?:강의|교육|수업)/u],
+  ['신청',/신청|등록\s*(?:하고|하려|할|방법|가능)|\b(?:apply|sign\s*up|register|enrol+\w*)\b|бүртгүүл|элсэ/iu],
+  ['구성',/구성(?!원)|커리큘럼|목차|\b(?:curriculum|syllabus)\b|хөтөлбөр/iu],
+  ['구매',/구매|구입|사고\s*싶|살\s*수\s*있|\b(?:buy|purchase)\b|худалдан\s*ав/iu],
+  ['협업',/협업|제휴|협력(?!사|업체)|\b(?:collaborat\w*|partnership)\b|хамтран/iu],
+  ['설치',/설치|다운로드|내려받|\b(?:install|download)\w*|суулга/iu],
+  ['상담',/상담(?!사|원)|\bconsult(?:ation|ing)?\b|зөвлөгөө/iu],
+];
+// 화면이 덧붙인 줄은 손님의 물음이 아니다(「함께 보낸 견적」은 손님이 체험에서 만든 자기 가게 상품의 값이다).
+const APPENDED=/^(?:들어온 곳|다시 등록|다시 신청|함께 보낸 견적)\s*[:：]|^\[SYNK SNS /u;
+const askedText=view=>authoredMessage(view).split('\n').filter(line=>!APPENDED.test(line)).join('\n').slice(0,4000);
+function askedTopics(text,product=''){
+  if(isBroken(text))return '고장';
+  const found=TOPICS.filter(([name,pattern])=>pattern.test(text)&&!product.includes(name)).map(([name])=>name);
+  const [first,second]=found[0]==='견적'?found.filter(name=>name!=='비용'):found;
+  return !first?'':!second?first:first+((first.charCodeAt(first.length-1)-0xac00)%28?'과 ':'와 ')+second;
+}
+// 분류가 고른 유형을 먼저 쓴다. 여러 상품이 함께 든 유형일 때만 본문에서 한 번 더 좁힌다.
+function productFor(view,text){
+  const category=String(view.classification?.category||''),dept=inferDepartment({message:view.message,type:view.type,category});
+  const id=Object.hasOwn(PRODUCT_NAMES,category)?category:dept==='ALL'?'':dept.toLowerCase();
+  if(/솔리오|\bsolio\b/iu.test(text))return '솔리오';
+  if(!['lab','shift-lecture','shift-agency','shift-automation','path-career','life'].includes(id)){
+    const book=/(?<![가-힣])책(?!임|정|상|방|망)|전자책|\be-?books?\b|\bbooks\b|\b(?:the|your|this)\s+book\b|(?<!\p{L})ном(?:ын|ыг)?(?!\p{L})/iu.test(text);
+    const video=/(?:광고|홍보)\s*영상|영상\s*(?:광고|제작)|\b(?:ad|commercial|promo\w*)\s+videos?\b/iu.test(text);
+    if(video&&(!book||['marketing','pulse'].includes(id)))return '광고 영상';
+    if(book)return '책';
+  }
+  if(id==='academy'){
+    const korean=/한국어|토픽|\btopik\b/iu.test(text),ai=/(?<![a-z])ai(?![a-z])|인공지능|gpt|지피티/iu.test(text);
+    if(korean!==ai)return korean?PRODUCT_NAMES.lab:'AI 교육';
+  }
+  return PRODUCT_NAMES[id]||'';
+}
+// 우리에게 무엇을 팔려는 글. 손님을 잘못 거르면 답을 놓치므로, 파는 말이 있고 우리에게 원하는 말이 하나도 없을 때만 거른다.
+const PITCHES=[
+  /\b(?:we|i|our\s+(?:team|agency|company|experts?))\b[^.!?\n]{0,80}\b(?:help|boost|improve|increase|grow|rank|generate|promote|redesign|optimi[sz]e|drive)\b(?:(?!\b(?:our|my)\b)[^.!?\n]){0,60}(?<!\b(?:with|through|from|by|via|using)\s)\byour\s+(?:web\s?site|site|business|company|brand|sales|traffic|rankings?|revenue|channel|store|online\s+presence)\b/iu,
+  /\b(?:seo|backlinks?|guest\s+posts?|link[\s-]building|lead\s+generation|web\s+design)\b[^.!?\n]{0,60}\b(?:services?|packages?|offers?|pricing|proposal|audit)\b/iu,
+  /(?:상위\s*노출|백링크|체험단|바이럴|검색\s*최적화|구독자|팔로워|방문자|매출|(?:마케팅|광고|홍보|제작)\s*대행|정책\s*자금)[^\n]{0,80}(?:도와|올려|늘려|높여|(?:제공|소개|진행|대행|제작|컨설팅|보장)(?:해|을|를)?|해)\s*드(?:립|리)/iu,
+];
+const ASKS_US=new RegExp([
+  String.raw`견적(?:을|이|도|서를)?\s*(?:요청|문의|부탁|받|알|좀|주시|주세|필요|원)|(?:의뢰|신청|수강|구매|주문|예약)(?:을|를)?\s*(?:하고|하려|할|합니다|드리|드립|가능)|협업|제휴|협력|맡기|맡길|배우고|(?:알고|받고|사고)\s*싶|궁금(?:합|해|한데|하고|하여)|필요(?:합|해|한데)|문의\s*(?:드|합)`,
+  String.raw`\b(?:how\s+much|quote\s+for|collaborat\w*|partnership|enrol+\w*|sign\s+up|interested\s+in\s+(?:your|learning|taking|joining)|do\s+you\s+(?:offer|have|teach|provide)|your\s+(?:pric\w+|rates?|fees?)|(?:we|i)\s+need|(?:we|i|and|but)\s+want\s+(?!to\s+(?:help|offer|introduce|share|show))|(?:and|but)\s+need|(?:we|i)(?:['’]d|\s+would)\s+like\s+to\s+(?:know|learn|ask|buy|order|join|book|take|request|apply)|looking\s+for\s+(?:a|an|some|your|someone))\b`,
+  String.raw`\b(?:what|which)\b[^.!?\n]{0,40}\b(?:pric\w+|costs?|fees?|rates?)\b`,
+].join('|'),'iu');
+// 자기 장사를 「대행해 드립니다」, 「납품해 드립니다」로 소개한 뒤 우리 상품의 값이나 때를 묻는 손님이 있다. 우리 상품 이름과 묻는 꼴이 함께 있으면 손님으로 본다.
+const OUR_THINGS=/솔리오|(?:AI|인공지능|한국어|토픽|직원|사내|신입\s*사원)[^.!?\n]{0,14}(?:교육|수업|강의|강좌|연수|워크숍|특강)|강사님|출강|(?:광고|홍보)\s*영상|영상\s*광고|\d+\s*초(?:짜리)?\s*(?:광고|영상)|모델\s*(?:사진|영상)|캐릭터|작품|\b(?:solio|pulse)\b|\b(?:korean|ai)\s+(?:class|course|lesson|training|workshop|lecture)|\bvideo\s+ad\b/iu;
+const ASKING=/[?？]|부탁|문의(?:입니다|드|합|예요|해요)|알려\s*주|보내\s*주|여쭤|여쭙|궁금|싶|려고\s*(?:합|해|하)|\blooking\s+for\b/iu;
+// 답을 기다리는 손님 글인가. 우리 시험 글, 사전예약만 남긴 글, 우리에게 파는 글은 아니다.
+export function inquiryAwaitsReply(view){
+  const kind=inquiryKind(view);
+  if(['test','waitlist','registration-review'].includes(kind)||view.registration&&!registrationQuestion(view)||/utm_source=outreach\b/iu.test(view.message))return false;
+  // 우리 화면의 양식으로 온 글은 부탁이다. 가게가 자기 장사를 적은 줄을 우리에게 파는 말로 읽지 않는다.
+  if(formName(view))return true;
+  const text=askedText(view);
+  return !(kind==='vendor'||PITCHES.some(pattern=>pattern.test(text)))||ASKS_US.test(text)||OUR_THINGS.test(text)&&ASKING.test(text);
+}
+const READ_FIRST=' 개인정보에 관한 말이 있으니 원문을 먼저 읽어 주세요.';
+export function formatInquiryAlert(view){
+  const form=formName(view),text=askedText(view);
+  const product=form||view.registration?.label||productFor(view,text);
+  return `[SYNK 문의] ${[product||'홈페이지에서',form?'':askedTopics(text,product),'문의가 왔어요.'].filter(Boolean).join(' ')}${inquiryKind(view)==='manual'?READ_FIRST:''}`;
+}
+// 솔리오 앱에서 손님이 고른 종류로 본다. 의견은 답을 기다리지 않지만, 환불이나 개인정보처럼 놓치면 안 되는 말이 있으면 함께 본다.
+// 「견적 요청 기능이 있으면 좋겠어요」는 기능을 바라는 말이지 의뢰가 아니라서, 의견에서는 유료 의뢰를 까닭으로 삼지 않는다.
+const solioReason=({kind='',message=''}={})=>urgentReasonsFor({message}).find(reason=>kind!=='idea'||reason!=='paid_request')||'';
+export const solioAwaitsReply=({kind='',message=''}={})=>['bug','question'].includes(kind)||kind==='idea'&&!!solioReason({kind,message});
+export function formatSolioAlert({kind,message='',reviewNeeded=false}={}){
+  const reason=URGENT_REASON_LABELS[solioReason({kind,message})]||'';
+  const what=kind==='bug'?'앱에서 고장 신고가 왔어요.':kind==='question'?['앱에서',reason||askedTopics(message.slice(0,4000),'솔리오'),'문의가 왔어요.'].filter(Boolean).join(' '):`앱 의견에 ${reason} 이야기가 있어요.`;
+  return '[SYNK 솔리오] '+what+(reviewNeeded?READ_FIRST:'');
+}
+
 // 접수 확인 메일 발송 상한(중계 하루 200통을 남용으로 다 쓰지 않게): 같은 주소(HMAC으로만 적는다)는 24시간에 1통, 전체는 KST 하루 40통.
 // 넘으면 보내지 않고 rate_limited를 돌려준다(접수는 그대로). 보내지 못한 몫은 돌려놓는다.
 export const RECEIPT_MAIL_LIMITS=Object.freeze({perAddressHours:24,dailyMax:40});
@@ -310,10 +401,11 @@ export function buildWebsiteTriageEvent({id,row,data,isUpdate=false,needsReceipt
     idempotencyKey:'website-form:'+id,locale:language,
     recipientEmail:supported&&!waitlistOnly&&!['waitlist','test','registration-review'].includes(kind)&&recent?data?.email:undefined,
     reclassifyOnly,reclassify:hasUpdate,suppressExternalAlerts:!alertRecent,isAlive,
+    alertText:inquiryAwaitsReply(view)?formatInquiryAlert(view):'',
   };
 }
 
-export function createCsTriageService({store,origin='',websiteInquiries=null,socialInquiries=null,ownerAlerts=null,onUrgentAlert=null,sendReceiptMail=null,handoff=null,deliveryHealth=null,clock=()=>new Date().toISOString()}={}){
+export function createCsTriageService({store,origin='',websiteInquiries=null,socialInquiries=null,ownerAlerts=null,onUrgentAlert=null,onInquiryAlert=null,sendReceiptMail=null,handoff=null,deliveryHealth=null,clock=()=>new Date().toISOString()}={}){
   if(!store)throw new TypeError('store is required');
   const base=String(origin||'').replace(/\/+$/,'');
   const now=()=>iso(clock(),new Date().toISOString());
@@ -415,6 +507,53 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     }
     return {meta:next,attempted};
   }
+  // 답을 기다리는 손님 글 알림(긴급 알림과 따로 적는다). 분류 메타의 notice 칸에 보낼 줄 · 넣은 때 · 보낸 때만 둔다.
+  // 한 문의에 한 번만 보낸다: 보냈거나 보내는 중이면 원문이 바뀌어도 그대로 두고, 긴급으로 이미 다룬 문의에는 더하지 않는다.
+  const noticeActive=typeof onInquiryAlert==='function';
+  function withNotice(next,prior,text,suppressed){
+    const kept=prior?.notice||null;
+    if(!noticeActive||kept?.sentAt||kept?.claimId)return next;
+    const wants=!!text&&['faq','normal'].includes(next.tier)&&(!!kept||prior?.tier!=='urgent');
+    // 하루가 지난 옛 글은 눌러 둔 표시만 남긴다. 나중에 원문을 고쳐 다시 물으면 그때 보낸다.
+    const notice=!wants?null:suppressed?kept||{text,suppressedAt:now()}:{text,queuedAt:now()};
+    if(notice===kept)return next;
+    const {notice:_replaced,...rest}=next;
+    return notice?{...rest,notice}:rest;
+  }
+  const noticeDue=(notice,ms)=>!!notice?.queuedAt&&!notice.sentAt&&!notice.claimId&&(notice.tries||0)<=NOTICE_RETRY_MINUTES.length&&
+    ms-Date.parse(notice.queuedAt)<=24*HOUR&&(!notice.retryAt||ms>=Date.parse(notice.retryAt));
+  // 거래 안에서 claimId를 먼저 잡은 호출만 보낸다. 실패하면 간격을 벌려 다시 보내고(notifyDue), 보내는 중에 서버가 멈춘 건은 이미 갔을 수 있어 다시 보내지 않는다.
+  function sendNotice(id,ms=Date.parse(now())){
+    const claimId=randomUUID();let meta=null;
+    try{
+      if(!noticeActive||!noticeDue(metaFor(id)?.notice,ms))return;
+      meta=inTransaction(store,()=>{
+        const latest=store.get(META,id);if(!noticeDue(latest?.notice,ms))return null;
+        const claimed={...latest,notice:{...latest.notice,claimId}};store.put(META,id,claimed);return claimed;
+      });
+    }catch{return;/* 알림을 잡지 못해도 접수를 막지 않는다. 다음 미응답 확인 때 다시 본다 */}
+    if(!meta)return;
+    const settle=ok=>{try{inTransaction(store,()=>{
+      const latest=store.get(META,id);if(latest?.notice?.claimId!==claimId)return;
+      const {text,queuedAt,tries=0}=latest.notice,retry=NOTICE_RETRY_MINUTES[tries];
+      store.put(META,id,{...latest,notice:ok?{text,queuedAt,sentAt:now()}:{text,queuedAt,tries:tries+1,...(retry?{retryAt:new Date(ms+retry*MINUTE).toISOString()}:{})}});
+    });}catch{/* 저장소가 닫힌 뒤의 늦은 결과는 버린다 */}};
+    try{
+      const result=onInquiryAlert({inquiryId:id,silent:true,receiptNo:meta.receiptNo,text:`${meta.notice.text}\n확인: ${hrefFor(id,meta.source)}`,createdAt:meta.createdAt});
+      if(typeof result?.then==='function')result.then(value=>settle(value?.ok!==false),()=>settle(false));
+      else settle(result?.ok!==false);
+    }catch{settle(false);/* 텔레그램 실패가 접수를 막지 않는다 */}
+  }
+  // 솔리오 앱에서 새로 받은 글(website-inquiry-service.mjs receiveSolio). 접수 확인 메일과 긴급 분류는 거치지 않고, 답을 기다리는 글만 한 줄 알린다.
+  function onSolioReceived(id){
+    const row=store.get('websiteInquiries',id);
+    if(!noticeActive||row?.source!=='solio-app'||store.get(META,id))return;
+    const data=store.decrypt(row.payload);if(!solioAwaitsReply(data))return;
+    const createdAt=iso(data.createdAt,row.importedAt);
+    store.put(META,id,{tier:'normal',dept:'SHIFT',urgentReasons:[],faqId:null,slaHours:24,slaDueAt:addHours(createdAt,24),escalationDueAt:addHours(createdAt,ESCALATION_HOURS),
+      id,inquiryId:id,source:'solio-app',receiptNo:data.receiptNo,createdAt,notice:{text:formatSolioAlert({...data,reviewNeeded:row.classification?.reviewNeeded===true}),queuedAt:now()}});
+    sendNotice(id);
+  }
   // 접수 때 붙은 연결 코드가 실제로 쓸 수 있는 코드인지 본다(없음 · 철회 · 만료면 잇지 않는다).
   function handoffLink(code){
     if(code===undefined||code===null||code==='')return {handoffCode:null,handoffLinked:false,handoffStatus:null};
@@ -429,7 +568,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   }
 
   function onInquiryReceived({inquiryId,receiptNo,source='',message='',type='',category='',locale='ko',createdAt,confirmedPrivacy=false,isTest=false,idempotencyKey,recipientEmail,
-    handoffCode,reclassifyOnly=false,reclassify=false,suppressExternalAlerts=false,isAlive=null}={}){
+    handoffCode,reclassifyOnly=false,reclassify=false,suppressExternalAlerts=false,isAlive=null,alertText}={}){
     if(typeof inquiryId!=='string'||!inquiryId||inquiryId.length>200)throw fail('CS_TRIAGE_INVALID','문의 번호를 확인해 주세요.');
     const aliveNow=()=>!store.get(WEBSITE_ERASED,inquiryId)&&(typeof isAlive!=='function'||isAlive());
     if(!aliveNow())return null;
@@ -438,6 +577,8 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     const number=prior?.receiptNo||(typeof receiptNo==='string'&&RECEIPT_NO.test(receiptNo)?receiptNo:receiptNumberFor(inquiryId,created));
     const test=isTest===true||(source==='website-form'?inquiryKind({message})==='test':TEST_MARKER.test(String(message||'')));
     const link=handoffLink(handoffCode);
+    // 양식 응답은 buildWebsiteTriageEvent가 만든 줄을 쓰고, 회사 서버로 바로 온 문의는 여기서 만든다.
+    const line=!noticeActive?'':alertText!==undefined?alertText:inquiryAwaitsReply({message,type})?formatInquiryAlert({message,type}):'';
     let meta=prior,reclassified=false,dispatched=null,skippedExisting=false;
     if(reclassifyOnly){
       // 분류 전용 호출(원문 수정 · 관리자 용도 확정): 기존 메타가 없어도 접수 확인 메일을 보내지 않고 메타만 생성 · 갱신한다.
@@ -456,6 +597,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
         }else{
           nextMeta={...fresh,externalAlertsAllowed:!suppressExternalAlerts,triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
         }
+        nextMeta=withNotice(nextMeta,latestPrior,line,suppressExternalAlerts);
         store.put(META,inquiryId,nextMeta);
         return nextMeta;
       });
@@ -472,7 +614,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
         const existing=store.get(META,inquiryId);
         const fresh=triageMeta({inquiryId,source:existing?.source||source,number:existing?.receiptNo||number,created:existing?.createdAt||created,message,type,category,locale,confirmedPrivacy,test});
         if(!existing){
-          const createdMeta={...fresh,externalAlertsAllowed:!suppressExternalAlerts,triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null};
+          const createdMeta=withNotice({...fresh,externalAlertsAllowed:!suppressExternalAlerts,triagedAt:now(),urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,escalatedAt:null},null,line,suppressExternalAlerts);
           store.put(META,inquiryId,createdMeta);
           return createdMeta;
         }
@@ -485,14 +627,17 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
             store.put(META,inquiryId,upgraded);
             return upgraded;
           }
-          return existing;
+          // 등급은 그대로여도 사전예약에 질문이 붙은 것처럼 이제 답을 기다리는 글이 되었을 수 있다.
+          const noted=withNotice(existing,existing,line,suppressExternalAlerts);
+          if(noted!==existing)store.put(META,inquiryId,noted);
+          return noted;
         }
         reclassified=true;
         const priorReasons=existing.tier==='urgent'?existing.urgentReasons||[]:[];
         const newAlert=fresh.tier==='urgent'&&(existing.tier!=='urgent'||fresh.urgentReasons.some(reason=>!priorReasons.includes(reason)));
         const reset=newAlert?{alertGeneration:(existing.alertGeneration||0)+1,urgentNotifiedAt:null,ownerAlertNotifiedAt:null,telegramNotifiedAt:null,telegramInFlightAt:null,telegramClaimId:null,telegramSuppressedAt:null}:{};
         const allowExt=newAlert?!suppressExternalAlerts:(fresh.tier==='urgent'&&!suppressExternalAlerts?true:existing.externalAlertsAllowed);
-        const nextMeta={...existing,...fresh,...reset,...(allowExt!==undefined?{externalAlertsAllowed:allowExt}:{}),source:existing.source||fresh.source,triagedAt:existing.triagedAt,reclassifiedAt:now()};
+        const nextMeta=withNotice({...existing,...fresh,...reset,...(allowExt!==undefined?{externalAlertsAllowed:allowExt}:{}),source:existing.source||fresh.source,triagedAt:existing.triagedAt,reclassifiedAt:now()},existing,line,suppressExternalAlerts);
         store.put(META,inquiryId,nextMeta);
         return nextMeta;
       });
@@ -515,6 +660,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     const existingAllowsExternal=meta.externalAlertsAllowed===true||(meta.externalAlertsAllowed===undefined&&!!meta.reclassifiedAt&&!meta.telegramSuppressedAt);
     const effectiveSuppress=skippedExisting&&existingAllowsExternal?false:suppressExternalAlerts;
     const alerted=notifyUrgent(meta,{suppressExternalAlerts:effectiveSuppress});meta=alerted.meta;
+    sendNotice(inquiryId);
     const receipt=dispatched?{...dispatched.receipt,mailStatus:dispatched.record.mailStatus,duplicate:dispatched.duplicate}:null;
     // 앞서 이은 코드도 지금 다시 본다(그사이 철회 · 만료된 코드는 이어졌다고 하지 않는다).
     const linkedNow=!!meta.handoffCode&&(meta.handoffCode===link.handoffCode?link.handoffLinked:handoffLink(meta.handoffCode).handoffLinked);
@@ -534,6 +680,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   function metaFor(id){return store.get(META,id);}
   function websiteCreatedAt(row){
     const data=store.decrypt(row.payload);
+    if(row.source==='solio-app')return {createdAt:iso(data.createdAt,row.importedAt),waitlistOnly:!solioAwaitsReply(data)};
     const registration=websiteInquiryRegistration({...data,classification:row.classification});
     const kind=inquiryKind({...data,registration,classification:row.classification,salesPurpose:row.salesPurpose});
     return {createdAt:iso(data.createdAt,row.importedAt),waitlistOnly:['test','waitlist'].includes(kind)};
@@ -542,11 +689,11 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   function socialTest(row){
     try{const value=store.secret('social-inquiry:'+row.id);return TEST_MARKER.test(String(value?.message||''))||TEST_MARKER.test(String(row.text||''));}catch{return false;}
   }
-  // 아직 답하지 않은 문의(기능 점검 · 대기 명단 · 솔리오 앱 글 · 점검 무시 제외). 고객 정보 없이 분류 메타만 담는다. 읽기만 한다.
+  // 아직 답하지 않은 문의(기능 점검 · 대기 명단 · 솔리오 앱의 의견 · 점검 무시 제외). 고객 정보 없이 분류 메타만 담는다. 읽기만 한다.
   function pending(){
     const items=[];let unreadableCount=0;
     for(const row of store.all('websiteInquiries')){
-      if(row.source==='solio-app'||!['new','reviewing'].includes(row.status)||row.classification?.isTest)continue;
+      if(!['new','reviewing'].includes(row.status)||row.classification?.isTest)continue;
       const meta=metaFor(row.id);if(meta?.tier==='ignored')continue;
       let createdAt=meta?.createdAt;
       if(!row.payload&&!createdAt)continue;
@@ -568,6 +715,13 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     return {unreadableCount,items:items.map(({id,source,meta,createdAt,dept})=>({id,source,tier:meta?.tier||'normal',dept:meta?.dept||dept||'ALL',urgentReasons:[...(meta?.urgentReasons||[])],createdAt,
       slaDueAt:meta?.slaDueAt||addHours(createdAt,24),escalationDueAt:meta?.escalationDueAt||addHours(createdAt,ESCALATION_HOURS)}))};
   }
+  // 회사 서버로 바로 온 문의 가운데 파는 글로 보여 텔레그램으로 알리지 않은 것. 규칙이 손님을 잘못 걸렀을 수 있어 두 시간 뒤 작업실에 한 번 알린다.
+  function noteQuietDirect({id,source,tier,createdAt},ms){
+    const age=(ms-Date.parse(createdAt))/HOUR,meta=metaFor(id);
+    if(!noticeActive||!meta||meta.notice||meta.quietNotedAt||tier==='urgent'||age<2||age>=24)return 0;
+    try{return ownerAlerts.record({actorId:null,action:'cs-follow-up',text:'홈페이지 문의 1건. 파는 글로 보여 바로 알리지 않았어요. 손님 글이 아닌지 한 번 봐 주세요.',href:crmInquiryHref('',id,source),
+      afterWrite:()=>store.put(META,id,{...store.get(META,id),quietNotedAt:now()})})?1:0;}catch{notifyFailures++;return 0;}
+  }
   // 24시간 미응답(escalationDueAt 지남)만 센다. 긴급 2시간 목표를 넘긴 것은 summary의 urgentSlaBreached로 따로 본다.
   // 기본은 읽기 전용이다. recordEscalation일 때만 처음 넘긴 시각을 남긴다.
   function notifyDue(ms=Date.parse(now())){
@@ -575,20 +729,24 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     let recorded=0;
     const open=pending();notifyFailures+=open.unreadableCount;
     for(const item of open.items){
-      if(item.source==='website-inquiry')continue;
+      sendNotice(item.id,ms);
+      if(item.source==='website-inquiry'){recorded+=noteQuietDirect(item,ms);continue;}
       try{
       const row=store.get('websiteInquiries',item.id);
       if(!row?.payload)continue;
       const age=(ms-Date.parse(item.createdAt))/HOUR;
       const stage=age>=24?24:age>=20?20:age>=2?2:0;
       if(!stage||row.followUpStage>=stage)continue;
-      const data=store.decrypt(row.payload);
+      const solio=row.source==='solio-app',data=store.decrypt(row.payload);
+      // 이 알림이 생기기 전에 와서 이미 하루가 지난 솔리오 글은 처음 켤 때 한꺼번에 뜨지 않게 단계만 적는다. 미응답 수와 아침 점검에는 그대로 잡힌다.
+      if(solio&&stage===24&&!row.followUpStage&&!metaFor(item.id)){store.put('websiteInquiries',item.id,{...row,followUpStage:stage});continue;}
       const registration=websiteInquiryRegistration({...data,classification:row.classification});
       const language=inquiryLanguage({...data,registration}).language;
-      const note=stage===24?'24시간이 지나도록 답장 기록이 없어요.':stage===20?'접수 후 20시간이 지났어요. 24시간이 되기 전에 답장을 확인해 주세요.':'접수 후 2시간이 지났어요. 담당자와 답장 준비 상태를 확인해 주세요.';
+      // 솔리오 앱에는 답장 길이 없어 답장 대신 처리 상태로 마무리한다.
+      const note=solio?(stage===24?'24시간이 지나도록 마무리되지 않았어요.':'접수 후 '+stage+'시간이 지났어요.')+(stage===20?' 24시간이 되기 전에':'')+' 글을 읽고 처리 상태를 바꿔 주세요.':stage===24?'24시간이 지나도록 답장 기록이 없어요.':stage===20?'접수 후 20시간이 지났어요. 24시간이 되기 전에 답장을 확인해 주세요.':'접수 후 2시간이 지났어요. 담당자와 답장 준비 상태를 확인해 주세요.';
       const kind=inquiryKind({...data,registration,classification:row.classification,salesPurpose:row.salesPurpose});
-      const label=kind==='vendor'?'공급사 제안':kind==='registration-review'?'등록 내용 확인':kind==='manual'?'담당자 직접 확인':'홈페이지 문의';
-      const text=label+' 1건. '+note+(language==='review'?' 답변 언어도 확인해 주세요.':'');
+      const label=solio?row.classification?.label||'솔리오 글':kind==='vendor'?'공급사 제안':kind==='registration-review'?'등록 내용 확인':kind==='manual'?'담당자 직접 확인':'홈페이지 문의';
+      const text=label+' 1건. '+note+(!solio&&language==='review'?' 답변 언어도 확인해 주세요.':'');
       const wrote=ownerAlerts.record({actorId:null,action:'cs-follow-up',text,href:crmInquiryHref('',item.id,item.source),afterWrite:()=>{
         const current=store.get('websiteInquiries',item.id);
         if(!current||current.revision!==row.revision||current.followUpStage>=stage)throw new Error('Inquiry changed');
@@ -631,5 +789,5 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     }
     return {checkedAt,open:rows.length,tiers,departments,urgentSlaBreached,unreadableCount:open.unreadableCount,overdue:listOverdue({nowIso:checkedAt}),deliveryHealth:healthView()};
   }
-  return {onInquiryReceived,onInquiryErased,notifyDue,listOverdue,summary,classify:classifyCsTriage};
+  return {onInquiryReceived,onInquiryErased,onSolioReceived,notifyDue,listOverdue,summary,classify:classifyCsTriage};
 }

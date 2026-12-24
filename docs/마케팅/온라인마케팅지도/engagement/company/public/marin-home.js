@@ -964,8 +964,23 @@ function wsPropsHtml(item,{model=null,inline=false}={}){
 }
 // 관리자가 고객 문의에 사무실에서 바로 답장 메일을 보낼 수 있는지(솔리오 앱 의견과 시연 화면은 메일 주소가 없거나 보내지 않는다)
 function wsCrmInquiryId(c){const id=String(c?.id||'');return id.startsWith('crm-inq:')?id.slice(8):id;}
-// 답장 칸 머리와 보내기 확인 창이 같은 제목을 쓴다(Fable F5). 확인 창의 기본 제목 함수가 있으면 그것을 쓴다
-function wsCrmSubject(c){const label=String(c?.inquiryType||'').trim();return typeof crmInquiryReplySubject==='function'?crmInquiryReplySubject(label):`[SYNK] ${label||'문의'} 답변드립니다`;}
+// 답장 칸에 미리 들어 있는 글의 이름(서버 crm-hub-reminders.mjs의 draftSource). 운영 승인함에 올라온 초안만 AI 초안이라 부르고, 미리 정해 둔 글과 모르는 값(옛 서버)은 기본 답장이다
+const WS_DRAFT_NAMES={
+  approval:{title:'AI가 준비한 답장 초안',short:'AI 초안',edited:'고친 초안',reset:'초안으로 되돌리기'},
+  saved:{title:'저장해 둔 답장',short:'저장한 답장',edited:'고친 답장',reset:'저장한 답장으로 되돌리기'},
+  quote:{title:'기본 답장(견적 답장은 운영 승인함에 있습니다)',short:'견적은 운영 승인함에 있습니다',edited:'고친 답장',reset:'기본 답장으로 되돌리기'},
+  basic:{title:'기본 답장',short:'기본 답장',edited:'고친 답장',reset:'기본 답장으로 되돌리기'},
+};
+function wsDraftName(c){return WS_DRAFT_NAMES[c?.draftSource]||WS_DRAFT_NAMES.basic;}
+// 그 글이 어디서 왔는지 가운데 흐름에 적는 한 줄
+function wsDraftNote(c){
+  if(c.draftSource==='approval')return wsV6Sys('make',`AI가 ${c.draftCount>1?`이 고객의 문의 ${Number(c.draftCount)}건에 함께 답하는 초안을`:'문의를 읽고 답장 초안을'} 써 운영 승인함에 올려 두었습니다.`,c.draftAt||'');
+  if(c.draftSource==='quote')return wsV6Sys('make','견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',c.draftAt||'');
+  if(c.draftSource==='saved')return wsV6Sys('make','고쳐 쓴 답장이 저장되어 있습니다.');
+  return wsV6Sys('make',`${c.inquiryType?`<b>${escape(c.inquiryType)}</b> 문의로 나누고 `:''}기본 답장을 넣어 두었습니다.`,c.classifiedAt||'');
+}
+// 답장 칸 머리와 보내기 확인 창이 같은 제목을 쓴다(Fable F5). 운영 승인함에 올라온 초안은 그 초안의 제목을, 그 밖에는 확인 창의 기본 제목 함수가 있으면 그것을 쓴다
+function wsCrmSubject(c){if(c?.draftSource==='approval'&&c.draftSubject)return String(c.draftSubject);const label=String(c?.inquiryType||'').trim();return typeof crmInquiryReplySubject==='function'?crmInquiryReplySubject(label):`[SYNK] ${label||'문의'} 답변드립니다`;}
 function wsCrmCanSend(item){
   const c=item?.crm;
   return Boolean(c)&&c.kind==='inquiry'&&!String(item.title||'').startsWith('[솔리오]')&&!wsDemo()&&typeof state!=='undefined'&&state.user?.role==='admin'&&Boolean(wsCrmInquiryId(c));
@@ -1038,13 +1053,13 @@ function wsDetailBodyHtml(item,model,{meta=true,props=''}={}){
   const busy=workspaceTurn.busy.has(item.key),key=escape(item.key),off=busy?' disabled':'',metaHtml=rows=>meta?wsMeta(rows):'';
   const lead=label=>escape(label);
   if(item.kind==='crm'){
-    const c=item.crm||{},name=String(c.customerName||'').trim(),send=wsCrmCanSend(item),draft=String(c.draftReply||'');
-    // 답장 칸(여섯째 판): 메일 작성기처럼 받는 사람과 제목을 한 줄 머리에 두고, AI가 준비한 초안을 그 자리에서 고쳐 쓴다. 고치면 「고친 초안」과 되돌리기가 보인다.
+    const c=item.crm||{},name=String(c.customerName||'').trim(),send=wsCrmCanSend(item),draft=String(c.draftReply||''),names=wsDraftName(c);
+    // 답장 칸(여섯째 판): 메일 작성기처럼 받는 사람과 제목을 한 줄 머리에 두고, 미리 들어 있는 글을 그 자리에서 고쳐 쓴다. 고치면 「고친 초안」이나 「고친 답장」과 되돌리기가 보인다.
     // 관리자는 고객 문의에 바로 메일로 보내고(확인 창을 한 번 더 거친다), 그 밖에는 복사해 쓴다
     // 받는 사람과 제목 머리는 메일로 바로 보낼 수 있는 고객 문의에만 두고, 제목은 보내기 확인 창과 같은 글을 쓴다(Fable F5)
-    const to=send?`<div class="v6-to"><span class="v6-to-r"><span class="v6-to-k">받는 사람</span><b>${escape(name)}</b>${c.email?`<span class="v6-to-a">${escape(c.email)}</span>`:''}</span><span class="v6-to-r"><span class="v6-to-k">제목</span><span class="v6-to-s">${escape(wsCrmSubject(c))}</span></span>${draft?'<span class="v6-to-ai">AI 초안</span>':''}</div>`:'';
-    const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?'AI가 준비한 답장 초안':'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">AI 초안</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>초안으로 되돌리기</span></button></div>`:''}</div>`:'';
-    const reset=draft?`<button type="button" class="ws-btn ws-btn-text v6-reset" data-v6-reset="${key}">초안으로 되돌리기</button>`:'';
+    const to=send?`<div class="v6-to"><span class="v6-to-r"><span class="v6-to-k">받는 사람</span><b>${escape(name)}</b>${c.email?`<span class="v6-to-a">${escape(c.email)}</span>`:''}</span><span class="v6-to-r"><span class="v6-to-k">제목</span><span class="v6-to-s">${escape(wsCrmSubject(c))}</span></span>${draft?`<span class="v6-to-ai">${names.short}</span>`:''}</div>`:'';
+    const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?names.title:'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" data-draft="${escape(c.draftSource||'')}" placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">${names.short}</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>${names.reset}</span></button></div>`:''}</div>`:'';
+    const reset=draft?`<button type="button" class="ws-btn ws-btn-text v6-reset" data-v6-reset="${key}">${names.reset}</button>`:'';
     const snooze=c.kind==='reminder'?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-crm-snooze" data-key="${key}"${off}>3일 뒤 알림</button>`:'';
     const copy=draft?`<button type="button" class="ws-btn ws-btn-line" data-action="ws-crm-copy" data-key="${key}" aria-keyshortcuts="R">${workspaceShellGlyph('copy')}답장 복사</button>`:'';
     const open=c.href&&!send?`<button type="button" class="ws-btn ws-btn-primary" data-action="ws-crm-open" data-key="${key}" aria-keyshortcuts="Control+Enter">${lead(c.kind==='path_case'?'상담 열기':'고객 기록 열기')}</button>`:'';
@@ -1185,7 +1200,7 @@ function wsV6Flow(item,model){
       // 휴대폰은 받은 글을 몇 줄로 접고 「전문 보기」로 편다. 접을 만큼 길지 않으면 그린 뒤 단추를 숨긴다(wsV6After의 is-fit)
       const full=String(c.message||c.summary||'');
       out.push(wsV6Msg({name:name||'고객',sub:c.email||'',at:c.waitingSince,body:full,cls:`is-src${c.email?' has-mail':''}`,more:Boolean(full)}));
-      if(c.draftReply)out.push(wsV6Sys('make',`AI가 ${c.inquiryType?`<b>${escape(c.inquiryType)}</b> 문의로 나누고 `:''}답장 초안을 써 두었습니다.`,c.classifiedAt||''));
+      if(c.draftReply||c.draftSource==='quote')out.push(wsDraftNote(c));
       const hours=Math.floor(Number(c.waitingHours||0));
       if(hours>0)out.push(wsV6Sys('clock',`${escape(name||'고객')} 님이 ${wsV6Dur(hours)}째 답을 기다리고 있습니다.`,'',{now:true,late}));
     }else{
@@ -1301,11 +1316,12 @@ function wsV6Room(channelId){
   return wsV6.rooms?.get(id)||null;
 }
 // ── 그린 뒤에 입히는 것 ──
-// 초안 표시: 답장이 AI 초안 그대로면 「AI 초안」, 고쳤으면 「고친 초안」이라 적고 되돌리기 단추를 보인다
+// 초안 표시: 답장이 미리 들어 있던 글 그대로면 그 글의 이름(「AI 초안」, 「기본 답장」), 고쳤으면 「고친 초안」이나 「고친 답장」이라 적고 되돌리기 단추를 보인다.
+// 답장 칸에 커서가 있는 동안은 새 초안이 와도 칸을 다시 그리지 않으므로, 새로 받은 자료가 아니라 칸에 그려 둔 글과 견준다
 function wsV6DraftState(){
   const field=document.getElementById?.('ws-reply'),dock=field?.closest?.('.ws-dock'),reset=dock?.querySelector?.('[data-v6-reset]');
   if(!field||!dock||!reset)return;
-  const draft=String(wsFindItem(reset.dataset.v6Reset)?.crm?.draftReply||''),edited=draft&&String(field.value||'').trim()!==draft.trim()?'1':'0',text=edited==='1'?'고친 초안':'AI 초안';
+  const draft=String(field.defaultValue||''),edited=draft&&String(field.value||'').trim()!==draft.trim()?'1':'0',text=wsDraftName({draftSource:field.dataset?.draft})[edited==='1'?'edited':'short'];
   if(dock.dataset.v6Edit!==edited)dock.dataset.v6Edit=edited;
   for(const node of dock.querySelectorAll('.v6-to-ai,.v6-draft-k'))if(node.textContent!==text)node.textContent=text;
 }
@@ -2193,9 +2209,9 @@ if(typeof document!=='undefined'&&typeof document.addEventListener==='function')
   document.addEventListener('input',event=>{if(event.target?.id==='ws-reply')wsV6DraftState();});
   document.addEventListener('click',event=>{
     const target=event.target;if(!target?.closest||typeof state==='undefined'||!state.user)return;
-    // 초안으로 되돌리기: 고쳐 쓴 답장을 AI 초안으로 돌린다(기억해 둔 고친 글도 함께 지운다)
+    // 되돌리기: 고쳐 쓴 답장을 미리 들어 있던 글로 돌린다(기억해 둔 고친 글도 함께 지운다)
     const reset=target.closest('[data-v6-reset]');
-    if(reset){const item=wsFindItem(reset.dataset.v6Reset),field=document.getElementById('ws-reply');if(!item||!field)return;field.value=item.crm?.draftReply||'';wsOfficeSaveReply(field);field.focus();field.setSelectionRange?.(field.value.length,field.value.length);wsV6DraftState();return;}
+    if(reset){const item=wsFindItem(reset.dataset.v6Reset),field=document.getElementById('ws-reply');if(!item||!field)return;field.value=field.defaultValue;wsOfficeSaveReply(field);field.focus();field.setSelectionRange?.(field.value.length,field.value.length);wsV6DraftState();return;}
     const more=target.closest('[data-v6-more]');
     if(more){const msg=more.closest('.v6-msg');if(!msg)return;const open=!msg.classList.contains('is-open');msg.classList.toggle('is-open',open);more.setAttribute('aria-expanded',String(open));more.textContent=open?'접기':'전문 보기';return;}
     const jump=target.closest('[data-v6-jump]');
