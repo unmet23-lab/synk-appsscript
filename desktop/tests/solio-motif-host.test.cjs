@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const { createDesktopSolioMotif } = require('../src/solio-motif-desktop.cjs');
+const { createDesktopSolioMotif, subjectHashOf } = require('../src/solio-motif-desktop.cjs');
 const binder = require('../src/solio-motif-binder.cjs');
 
 async function makeTempEnv() {
@@ -28,6 +28,20 @@ async function makeTempEnv() {
     appDataDir,
     cleanup: () => fsp.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   };
+}
+
+// 지우기 유예 시계는 진짜 시간으로 돈다. 기계가 붐비면 다음 줄을 보기도 전에 유예가 끝나 시험이 깨진다(12-24 GitHub).
+// 시험이 그 시계를 쥐고 있다가 돌려받은 함수를 불러 울린다. 시계가 안 걸렸으면 null이다.
+async function holdWipeTimer(graceMs, run) {
+  const real = globalThis.setTimeout;
+  let fire = null;
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    if (!(ms >= graceMs && ms <= graceMs + 1000)) return real(fn, ms, ...rest);
+    fire = fn;
+    return { unref() {} };
+  };
+  try { await run(); } finally { globalThis.setTimeout = real; }
+  return fire;
 }
 
 /**
@@ -456,6 +470,7 @@ test('R1 P0/P1 regressions: GB1 wipe timer account switch, CB1/CB7 finalizeWipe 
     // 1) P0 GB1: account switch during pending wipe timer MUST NEVER wipe account B
     let auth = { signedIn: true, sessionGeneration: 1, account: { synk_user_id: 'user-A', is_adult_verified: true } };
     let clockMs = Date.now();
+    const wipeGraceMs = 41_000;
     const motif = createDesktopSolioMotif({
       userData: env.userData,
       homeDir: env.homeDir,
@@ -463,7 +478,7 @@ test('R1 P0/P1 regressions: GB1 wipe timer account switch, CB1/CB7 finalizeWipe 
       platform: process.platform,
       getAuthState: () => auth,
       now: () => new Date(clockMs).toISOString(),
-      wipeGraceMs: 40,
+      wipeGraceMs,
     });
 
     await motif.declareCore({ slotKey: 'answer_length', value: 'A 계정 기억' });
@@ -473,18 +488,26 @@ test('R1 P0/P1 regressions: GB1 wipe timer account switch, CB1/CB7 finalizeWipe 
     await motif.flushSession();
     await motif.declareCore({ slotKey: 'answer_length', value: 'B 계정 소중한 기억' });
 
-    // Switch back to A, request wipe with short 40ms timer, immediately switch to B before timer fires
+    // Switch back to A, request wipe, switch to B before the grace timer fires
     auth = { signedIn: true, sessionGeneration: 3, account: { synk_user_id: 'user-A', is_adult_verified: true } };
     motif.accountChanged();
     await motif.flushSession();
-    await motif.requestWipe({ compartmentId: 'personal', graceMs: 0 }); // CB7: graceMs:0 MUST be ignored, using constructor 40ms
+    const fireWipe = await holdWipeTimer(wipeGraceMs, () => motif.requestWipe({ compartmentId: 'personal', graceMs: 0 }));
+    assert.ok(fireWipe, 'CB7: graceMs:0 MUST be ignored, using constructor wipeGraceMs');
     const snapAWhileWiping = await motif.snapshot();
     assert.ok(snapAWhileWiping.pending_wipe, 'CB7: graceMs:0 ignored so wipe stays in grace period');
 
     auth = { signedIn: true, sessionGeneration: 4, account: { synk_user_id: 'user-B', is_adult_verified: true } };
     motif.accountChanged();
     await motif.flushSession();
-    await new Promise(r => setTimeout(r, 90));
+    fireWipe();
+    const metaA = path.join(motif.storeDir, subjectHashOf('user-A'), 'personal', 'meta.json');
+    for (const until = Date.now() + 15_000; ;) {
+      const { pending_wipe: pending, wipe_in_progress: running, wipe_epoch: epoch } = JSON.parse(await fsp.readFile(metaA, 'utf8'));
+      if (!pending && !running && epoch === 1) break;
+      assert.ok(Date.now() < until, 'GB1: A wipe finishes while B is signed in');
+      await new Promise(r => setTimeout(r, 10));
+    }
 
     // B's ledger MUST be completely intact!
     const snapB = await motif.snapshot();
@@ -503,7 +526,7 @@ test('R1 P0/P1 regressions: GB1 wipe timer account switch, CB1/CB7 finalizeWipe 
     auth = { signedIn: false, sessionGeneration: 5, account: null };
     motif.accountChanged();
     await motif.flushSession();
-    clockMs += 5000;
+    clockMs += wipeGraceMs + 1000;
     auth = { signedIn: true, sessionGeneration: 6, account: { synk_user_id: 'user-B', is_adult_verified: true } };
     motif.accountChanged();
     await motif.flushSession();
