@@ -1114,7 +1114,7 @@ test('생략(한도 없음)은 검수 행이 백엔드 하나인 장만, 검수�
   assert.match(오류잡기(() => 옮겨('261202-ALL-tool', { 검수: 생략, 검수자: 빠짐 })).message, /검수 행이 내부 도구인 장의 통과 값은 「검수 없음\(내부 도구\)」뿐이다/);
   const 전 = 읽기(폴더, '261202-ALL-backend');
   assert.match(오류잡기(() => 옮겨('261202-ALL-backend', { 검수: 생략, 검수묶음: 'ok-backend-skip-1' })).message, /--검수자로 무엇이 왜 빠졌는지/);
-  assert.match(오류잡기(() => 옮겨('261202-ALL-backend', { 검수: 생략, 검수자: 빠짐 })).message, /--검수묶음으로 검수 묶음 이름을 적어야/);
+  assert.match(오류잡기(() => 옮겨('261202-ALL-backend', { 검수: 생략, 검수자: 빠짐 })).message, /--검수묶음으로 검수 이름을 적어야/);
   assert.match(오류잡기(() => 옮겨('261202-ALL-backend', { 검수: 생략, 검수자: 빠짐, 검수묶음: 'backend-skip-made-up' })).message, /검수묶음 「backend-skip-made-up」이 검수 도구의 확인/);
   assert.equal(읽기(폴더, '261202-ALL-backend'), 전);
   assert.equal(옮겨('261202-ALL-backend', { 검수: 생략, 검수자: 빠짐, 검수묶음: 'ok-backend-skip-1' }).새상태, '반영됨');
@@ -1149,12 +1149,12 @@ test('고객 화면 · 백엔드 장의 반영은 --검수묶음이 있어야 �
   장쓰기(폴더, '261202-ACADEMY-screen', { 상태: '검수중', 검수행: '고객 화면', 재는값: 화면재는값 });
   장쓰기(폴더, '261202-ALL-server', { 상태: '검수중', 검수행: '백엔드' });
   const 전 = 읽기(폴더, '261202-ACADEMY-screen');
-  assert.match(오류잡기(() => 옮겨('261202-ACADEMY-screen')).message, /^검수 행이 고객 화면인 장은 --검수묶음으로 검수 묶음 이름을 적어야 반영된다/);
+  assert.match(오류잡기(() => 옮겨('261202-ACADEMY-screen')).message, /^검수 행이 고객 화면인 장은 --검수묶음으로 검수 이름을 적어야 반영된다/);
   assert.match(오류잡기(() => 옮겨('261202-ALL-server', { 검수묶음: ' , ' })).message, /--검수묶음에 묶음 이름이 없다/);
   // 지어낸 묶음 이름은 확인이 막고, 확인이 낸 까닭의 앞부분을 보인다(예전에는 그대로 반영되고 첫 통과로 셌다)
   const 지어냄 = 오류잡기(() => 옮겨('261202-ACADEMY-screen', { 검수묶음: 'made-up-screen-1' }));
   assert.equal(지어냄.코드, 3);
-  assert.equal(지어냄.message, '검수묶음 「made-up-screen-1」이 검수 도구의 확인(검수묶음.mjs 확인)을 지나지 못했다: made-up-screen-1: GPT 답 없음 / 둘째 사유');
+  assert.equal(지어냄.message, '검수묶음 「made-up-screen-1」이 검수 도구의 확인을 지나지 못했다: made-up-screen-1: GPT 답 없음 / 둘째 사유');
   assert.equal(읽기(폴더, '261202-ACADEMY-screen'), 전);
   // 적힌 묶음마다 확인한다. 하나라도 못 지나면 옮기지 않는다
   assert.match(오류잡기(() => 옮겨('261202-ACADEMY-screen', { 검수묶음: 'ok-screen-1,made-up-screen-2' })).message, /검수묶음 「made-up-screen-2」이/);
