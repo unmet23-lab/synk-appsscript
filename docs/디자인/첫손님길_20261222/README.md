@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 홈 끝 칸 | 공개했다 | `experiences/synk-home-v2/public/index.html`과 `en/index.html`, `assets/v13/home-daynight.css` |
 | 책 맨 끝 | 공개했다 | `experiences/synk-ai-book` 한국어 원고의 `#try-solio`. 단추는 `/shift/solio/?from=book#solio-quote`로 간다 |
-| 앱 첫날 | 공개했다. PC 0.6.29(12월 23일)부터 쓸 수 있다 | `desktop/src/solio-launch.cjs`의 `solioQuote`, `desktop/renderer/orb-face.mjs`, `solio-today-list*.mjs` |
+| 앱 첫날 | 공개했다. PC 0.6.29(12월 23일)부터 쓸 수 있다 | `desktop/src/solio-launch.cjs`의 `solioQuote`가 읽고, `desktop/renderer/orb-face/native-views.mjs`의 `fillStoreFromMain`이 넘기고, `solio-today-list-ctl.mjs`의 `fillForm`이 적는다 |
 | 솔리오 견적 체험과 맡기기 | 공개했다 | `experiences/synk-home-v2/public/shift/solio/`의 `index.html`(`#my-shop`, `#solio-consult`), `my-shop.mjs`, `my-shop.css`, `ask.mjs` |
 
 ## 솔리오 쪽을 고칠 때
@@ -34,6 +34,8 @@
    ```powershell
    node experiences/synk-home-v2/qa.mjs
    ```
+
+10. 앱의 「오늘」 첫 화면을 바꾸면 웹에서 넘어온 값이 누르자마자 보이는지도 함께 본다. 웹은 「앱이 없으면 먼저 받은 뒤 다시 누르면 됩니다」라고 안내하니, 앱이 이미 켜져 첫인사가 떠 있을 때 값이 오는 일이 가장 흔하다. PC 0.6.33에서 한 장씩 보기를 넣으며 이 경우의 값이 인사 뒤에 가려졌다. 지금은 `desktop/tests/solio-today-fix.test.mjs`의 「한 장씩 보기에서 첫인사나 첫 문의…」 시험이 본다.
 
 상담은 화면을 떠나지 않고 홈페이지 문의 폼으로 접수된다. 접수함은 「AI 업무 자동화」로 담고, 답장 초안은 `tools/문의답장/핵심.mjs`의 사실표에서 이 화면이 약속한 것을 읽는다. 화면의 값이나 약속을 바꾸면 사실표도 같은 커밋에서 고친다. `solio-ask.test.mjs`가 칸 이름과 동의 글을, `tests/솔리오상담접수.test.mjs`가 사실표를 견준다. 받는 정보와 쓰임은 `https://synk.im/privacy/`의 「솔리오 맞춤 설정 상담」 문단에 적어 두었으니, 칸을 더하거나 빼면 그 문단도 함께 고친다.
 

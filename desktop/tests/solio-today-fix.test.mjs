@@ -157,6 +157,7 @@ async function enter(t, box) {
       pcProfile: { snapshot: async () => ({ ok: true, profile: null }), again: async () => ({ ok: true, profile: null }), seen: async () => ({ ok: true }), openStorage: async () => ({ ok: true }) },
     },
     office,
+    ...(box.ops ? { productBridges: { solioOps: box.ops } } : {}),
     ...(box.desktop ? { onDesktopAction: cb => { box.desktop = cb; return () => {}; } } : {}),
     ...(box.canon !== undefined ? { solioCanon: { snapshot: async () => structuredClone(box.canon), save: async p => { (box.saved ||= []).push(structuredClone(p)); return box.save ? box.save(p) : { ok: true }; }, onChanged: () => () => {} } } : {}),
   };
@@ -298,6 +299,45 @@ test('컨트롤러: 웹에서 넣은 견적은 로그인 전에 와도 들어온
   box.desktop({ type: 'fill-store', quote: { industry: 'x' } });
   await settle();
   assert.equal(values(h)[2], '치즈 케이크');
+});
+
+test('컨트롤러: 한 장씩 보기에서 첫인사나 첫 문의, 다른 카드를 보는 중에 웹에서 견적이 오면 값이 적힌 가게 정보 카드를 바로 내민다', async t => {
+  const quote = { industry: 'cake', product: '딸기 케이크 1호', price: 42000, quantity: 1, option: '', extra: 0 };
+  const empty = { ok: true, canon: { version: 2 }, expectedVersion: 2, sessionStamp: 's1', readiness: { percent: 0 }, bizplanAvailable: false };
+  const shop = { source: '', shop: 's', revision: 'r1', asOf: '2026-12-24', orders: 0, recipes: [], cards: [], marks: { got: 0, firsts: {}, did: {} } };
+  const ops = { snapshot: async () => ({ ok: true, data: shop }), run: async () => ({ ok: true, data: shop }) };
+  const deck = h => h.room().deck;
+  const go = (h, act) => h.face.handle('today-list', { act: 'deck', do: act });
+  const write = (h, value) => h.face.handle('today-list', { act: 'ask', do: 'text', value });
+  const shown = h => [deck(h).look, deck(h).phase, list(h).detail?.id, list(h).detail?.fields?.map(f => f.value)];
+  const right = ['deck', 'card', 'setup:canon', ['케이크 공방', '', '딸기 케이크', '딸기 케이크 1호 42,000원']];
+  const open = async over => {
+    const h = await enter(t, { collect: collectSnap({ on: false }), canon: empty, desktop: true, ...over });
+    await until(() => deck(h)?.phase === 'hello', '첫 화면의 인사가 서지 않았습니다');
+    return h;
+  };
+  const webFill = async h => { h.box.desktop({ type: 'fill-store', quote }); await until(() => list(h).detail?.fields?.[0].value, '넣은 값이 보이지 않습니다'); };
+  // 첫인사: 앱을 먼저 깔아 켜 둔 채 웹으로 돌아가 단추를 누른 새 회원
+  const first = await open({ ops });
+  assert.equal(deck(first).hello.go, '첫 문의 넣어 보기');
+  await webFill(first);
+  assert.deepEqual(shown(first), right);
+  // 첫 문의 카드에 받은 글을 적던 중. 카드가 바뀌어도 적던 글은 그 카드에 남아 있다
+  const ask = await open({ ops });
+  go(ask, 'skip'); go(ask, 'start');
+  assert.equal(deck(ask).phase, 'ask');
+  write(ask, '토요일에 케이크 세 개 될까요?');
+  await webFill(ask);
+  assert.deepEqual(shown(ask), right);
+  assert.equal(go(ask, 'ask'), true);
+  assert.deepEqual([deck(ask).phase, deck(ask).ask.step, deck(ask).ask.text], ['ask', 'paste', '토요일에 케이크 세 개 될까요?']);
+  // 다른 카드를 보는 중
+  const other = await open({});
+  go(other, 'skip'); go(other, 'start'); go(other, 'next');
+  assert.deepEqual([deck(other).phase, list(other).detail.id], ['card', 'setup:firstrun']);
+  await webFill(other);
+  assert.deepEqual(shown(other), right);
+  assert.equal(other.box.saved, undefined, '저장은 사람이 누른다');
 });
 
 test('컨트롤러: 웹에서 넣은 견적은 30분이 지나면 나중에 들어온 계정에 적지 않는다', async t => {

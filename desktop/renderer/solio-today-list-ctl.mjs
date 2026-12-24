@@ -53,6 +53,7 @@ const freshUi = narrow => ({ sel: null, week: false, open: false, narrow: narrow
    queueDone(key, on) → { saved }: 일감 기록의 done을 적거나 지운다
    finished({ item, owner, how }): 사람이 줄 하나를 끝냈다(넘기기와 나중에 하기는 아니다). 본체가 끝냈을 때의 소리와 표정을 낸다. 문의 묶음이면 owner가 그 문의이고, how는 누른 단추가 실제로 한 일이다(howOf)
    passed(): 넘겼거나 나중으로 미뤘다. undone({ item, owner }): 방금 끝낸 것을 되돌렸다
+   shown(id): 사람이 누르지 않았는데 그 줄을 골랐다(웹에서 넘어온 값을 적었다). 한 장씩 보기도 그 카드를 내민다
    fix({ key, id, step }, tell) → 불리언: 점검 줄과 처음 설정의 그 자리 단추(todayFixAct). 잘 끝나면 화면을 다시 그린 뒤 tell(결과 한 줄)을 부른다. 참이면 알림으로 말한 것이다
    open(open) → 불리언: 줄의 여는 곳
    ops(run, still) → { ok, note, copied, say, gone, undo }: 가게 업무의 고르기, 초안 복사, 견적 비서와 가게 업무 열기, 폴더 고르기와 매출 장부의 돈 줄.
@@ -378,6 +379,8 @@ export function createTodayListCtl({ now = Date.now, store = null, setTimer = nu
     // 전에 나중으로 넘긴 줄이어도 웹에서 일부러 넘겨 온 것이라 다시 세우고 고른다
     if (ledger().rows['setup:canon']) ledgerWrite(ledgerDrop(ledger(), 'setup:canon'));
     Object.assign(st.ui, { sel: 'setup:canon', menu: null }, st.ui.narrow ? { open: true } : {});
+    // 한 장씩 보기도 첫인사나 보던 카드 대신 값이 적힌 이 카드를 바로 내민다. 웹의 단추를 누른 사람은 넣은 값부터 찾는다
+    h('shown', 'setup:canon');
   }
   function field(k, value) {
     if (Object.hasOwn(BOT_FIELD_MAX, k)) {
