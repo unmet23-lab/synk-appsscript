@@ -2067,6 +2067,25 @@ test('나가는 문의 계약(5회차 설계 검토 4): 내보내기는 받은 �
 });
 const 볼드값 = () => '볼드';
 
+test('말 검사가 어색이면 한 번 더 쓰고, 두 초안 가운데 판정이 나은 쪽을 올린다', async () => {
+  const 둘 = async (첫, 뒤) => {
+    const 부름 = [];
+    const r = await 진짜초안쓰기({}, { 부르기: 차례부르기({ 기본: [초안답({ context: '첫 초안' }), 초안답({ context: '다시 쓴 초안' })], 검사: [검사답({ verdict: 첫, problems: ['둘째 문장의 말 차례가 이상하다'] }), 검사답({ verdict: 뒤, problems: ['남은 문제'] })] }, 부름) });
+    assert.equal(r.ok, true);
+    return { r, 쓰기: 부름.filter((o) => o.역할 === '기본') };
+  };
+  const 고침 = await 둘('어색', '정상');
+  assert.deepEqual([고침.r.draft.context, 고침.r.review.verdict, 고침.r.attempts], ['다시 쓴 초안', '정상', 2]);
+  assert.match(고침.쓰기[1].prompt, /어색한 문장이 나왔다/);
+  assert.match(고침.쓰기[1].prompt, /둘째 문장의 말 차례가 이상하다/, '걸린 까닭을 다시 쓰기 지시에 싣는다');
+  for (const [첫, 뒤, 맥락, 판정] of [['어색', '파손', '첫 초안', '어색'], ['어색', '어색', '다시 쓴 초안', '어색'], ['파손', '어색', '다시 쓴 초안', '어색'], ['파손', '파손', '다시 쓴 초안', '파손']]) {
+    const { r } = await 둘(첫, 뒤);
+    assert.deepEqual([r.draft.context, r.review.verdict, r.attempts], [맥락, 판정, 2], `${첫} 뒤 ${뒤}`);
+  }
+  const 한번 = await 둘('정상', '파손');
+  assert.deepEqual([한번.r.draft.context, 한번.r.attempts, 한번.쓰기.length], ['첫 초안', 1, 1], '정상이면 다시 쓰지 않는다');
+});
+
 test('나가는 문(5회차 설계 검토 1, 4~7): 초안쓰기의 모든 끝은 정한 꼴로 이름과 연락처를 가려 내보내고, 다시 쓰기 지시도 같은 가림과 길이로 싣는다', async () => {
   for (const [이름, 판] of Object.entries(나가는문판들)) {
     const 부름 = [];
