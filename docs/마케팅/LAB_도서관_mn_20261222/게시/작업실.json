@@ -1,0 +1,30 @@
+{
+  "도구": "tools/작업실예약.js",
+  "작업실": "https://workspace.synk.im",
+  "시작": "2026-12-24T07:11:26.370Z",
+  "자산": {
+    "docs/마케팅/LAB_도서관_mn_20261222/게시/01-instagram-mn/video.mp4": "b80cdbdd-9581-4954-bb61-d9e234929628",
+    "docs/마케팅/LAB_도서관_mn_20261222/게시/04-youtube-mn/video.mp4": "9c58a09f-cdde-4430-bb94-6323524e5f78"
+  },
+  "판": [
+    {
+      "계정": "lab-instagram",
+      "채널": "cb94bc7e-54e1-465f-8cc5-d64f41bb4c9a",
+      "작업": "cd41bb4dc7c1d6b9cb57105f69ad8b2077dfe22c9dcfee619e248c20da284182",
+      "시각": "2026-12-25T21:00:00+09:00",
+      "영상": "docs/마케팅/LAB_도서관_mn_20261222/게시/01-instagram-mn/video.mp4",
+      "지문": "947b8c3d6fdd38acf5510eca268e76fded83c1c3e9956219498c84066c16d21c"
+    },
+    {
+      "계정": "lab-youtube",
+      "채널": "26ee82b6-9206-4ebe-959c-d9183755a3ad",
+      "작업": "2f50117f8d5c6d334bc30067f9f2322a8ca5ef53c377d3917b09bc459b2d6cf2",
+      "시각": "2026-12-25T21:00:00+09:00",
+      "영상": "docs/마케팅/LAB_도서관_mn_20261222/게시/04-youtube-mn/video.mp4",
+      "지문": "dd1dc54559b39c726baf19e06c2a7849cc3ef9afc4780329a60a78597ccbb392"
+    }
+  ],
+  "postId": "c7217a02-f516-4f42-a5f1-b0498b65e63f",
+  "자동게시": true,
+  "끝": "2026-12-24T07:11:43.461Z"
+}
