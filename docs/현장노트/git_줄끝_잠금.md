@@ -832,6 +832,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: 세션·워크트리 정리가 추적되지 않는 파일을 지운다. 사용자가 앱에서 하는 일이라 작업 세션은 미리 알 수 없다.
 - 고침: 워크트리에서 오래 일하면 결과물을 커밋하거나 메인 `.tmp/`로 옮겨 둔다. 정리를 권하기 전에 워크트리마다 `git -C <워크트리> status`의 `??`를 보고 알린다.
 - 다시 확인: 정리 후보 워크트리의 `git status --porcelain | grep '^??'`가 비었다.
+- 12-24 덧붙임(Claude, 묵은 사본): 묵은 사본 스물세 개를 치우면서 이렇게 건졌다. 먼저 폴더 이름을 앱 세션 기록과 `~/.codex/automations/*/memory.md`에서 찾아 주인을 확인한다. 트랙과 결정에는 없고 세션 기록에만 나오는 사본이 있었고, 예약 기억이 「보존」이라고 적어 둔 사본도 있었다. 고친 파일은 원본째 담고, 그림이 든 차이는 `git diff --binary`로 뜬다. 그냥 뜬 패치는 「without full index line」으로 거절된다. reflog에만 남은 커밋은 해시만 주면 `git bundle create`가 「Refusing to create empty bundle」로 멈추니, `objects/info/alternates`로 객체를 빌린 임시 저장소에서 가지 이름을 붙이고 `--branches --not <origin/master 해시>`로 묶는다. 압축은 다시 풀어 해시를 맞춘 뒤에 폴더를 지운다. 풀 때는 PowerShell `Expand-Archive`를 쓴다. Git Bash의 `unzip`은 한글 이름을 깨뜨린다. 예시와 되살리는 법은 `Documents/SYNK-보관함/묵은작업본_20261224/읽어보기.md`에 있다.
 
 ### 세션 워크트리가 「가볍게」를 빠뜨려 사본마다 2GB가 그대로 쌓인다 — 10-31부터 git 훅이 만들 때 뺀다 (2026-10-31 Claude)
 - 증상: 10-31 저녁 세션 워크트리 18개 중 8개가 가볍게 없이 docs/캐릭터·홍보물·라디오(약 2.1GB)를 그대로 들고 있었다. 같은 저녁 C: 여유가 3시간에 31GB, 이어 1시간 40분에 50GB 줄었다(새 Claude·GPT 사본, PC 릴리스 묶음이 한꺼번에).
