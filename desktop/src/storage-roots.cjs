@@ -49,7 +49,9 @@ const ROOTS = Object.freeze([
   {root: 'OfficeTaskRuns', product: 'office', group: 'runs', split: 'records', nameOf: id => sha256(id).slice(0, 16), unit: 'records', keyed: false, why: '실행 폴더 이름에 회원 지문이 들어 있고, 실행이 끝나면 일감이 스스로 지운다.'},
   {root: 'OfficeFeatureRun', product: 'office', group: 'runs', split: 'none', unit: 'records', keyed: false, why: '기능 차례가 파일을 쓰지 않아 늘 비어 있다.'},
   {root: 'SolioPrefs', product: 'prefs', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
+  // 지원사업 찾기는 m-<이름>.json, 솔리오 표준의 기능은 m-<이름>.<기능>.json. 옛 판의 지우기도 두 가지를 함께 지운다
   {root: 'SolioBots', product: 'bots', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
+  {root: 'SolioBotWork', product: 'std', group: 'office', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioWorkflowConfig', product: 'workflow', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOps', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOpsBackups', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
@@ -61,7 +63,7 @@ const ROOTS = Object.freeze([
   {root: 'Estimate', product: 'estimate', group: 'member', split: 'dir', nameOf: bare, unit: 'folder', keyed: true},
   {root: 'DraftRecovery', product: 'draft', group: 'member', split: 'owner', nameOf: fingerprintName, unit: 'folder', keyed: true},
   {root: 'CareNotifications', product: 'care', group: 'member', split: 'owner', nameOf: fingerprintName, unit: 'folder', keyed: true},
-  ...['solio', 'PlatformUpdates', 'WorkBackupSetup', 'SolioCallStt', 'AiSubscriptions', 'Session', 'StorageProbe', 'WorkspaceAuth', 'WorkspaceTeacher', 'Teacher', 'Installers']
+  ...['solio', 'PlatformUpdates', 'WorkBackupSetup', 'SolioCallStt', 'SolioTrail', 'AiSubscriptions', 'Session', 'StorageProbe', 'WorkspaceAuth', 'WorkspaceTeacher', 'Teacher', 'Installers']
     .map(root => ({root, product: null, group: 'pc', split: 'none', unit: 'none', keyed: false, why: '이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다.'})),
   {root: 'estimate', product: null, group: 'pc', split: 'none', unit: 'none', keyed: false, why: '견적 비서가 읽기만 하는 메일 앱 설정(mail-clients.json)이다. 회원 자료는 Estimate/에 있다. Windows에서는 두 이름이 한 폴더라 위의 Estimate 줄이 먼저 맞고, 이 파일은 누구의 회원 폴더도 아니어서 남는다.'},
 ].map(row => Object.freeze(row)));

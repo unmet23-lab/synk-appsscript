@@ -210,10 +210,21 @@
       "root": "SolioBots",
       "product": "bots",
       "group": "member",
-      "member": "파일 m-<SHA-256>.json",
+      "member": "파일 m-<SHA-256>.json(지원사업 찾기)과 m-<SHA-256>.<기능>.json(솔리오 표준, standard/solio-keep.cjs)",
       "compartment": "칸 구분 밖",
       "onMember": "지운다",
       "onCompartment": "지우지 않는다",
+      "unit": "folder",
+      "keyed": true
+    },
+    {
+      "root": "SolioBotWork",
+      "product": "std",
+      "group": "office",
+      "member": "파일 m-<SHA-256>.<기능>.json. 손님 글이나 견적처럼 회사 자료에서 나온 것을 두는 솔리오 표준의 기능이 쓴다",
+      "compartment": "company로 본다",
+      "onMember": "지운다",
+      "onCompartment": "company 칸을 지울 때 지운다",
       "unit": "folder",
       "keyed": true
     },
@@ -379,6 +390,18 @@
       "product": null,
       "group": "pc",
       "member": "가르지 않는다",
+      "compartment": "칸 구분 밖",
+      "onMember": "지우지 않는다",
+      "onCompartment": "지우지 않는다",
+      "unit": "none",
+      "keyed": false,
+      "why": "이 PC의 자료이거나 다른 앱의 로그인 자료다. 로그인 자료는 각 앱의 로그아웃이 지운다."
+    },
+    {
+      "root": "SolioTrail",
+      "product": null,
+      "group": "pc",
+      "member": "가르지 않는다. 회원 번호도 손님 글도 적지 않는 기록이다(standard/solio-trail.cjs)",
       "compartment": "칸 구분 밖",
       "onMember": "지우지 않는다",
       "onCompartment": "지우지 않는다",
@@ -575,6 +598,14 @@
     "solio-bots.cjs": [
       "SolioBots"
     ],
+    "standard/host.cjs": [
+      "SolioTrail"
+    ],
+    "standard/solio-keep.cjs": [
+      "SolioBots",
+      "SolioBotWork",
+      "SolioSiteProbe"
+    ],
     "solio-canon.cjs": [
       "Office",
       "Solio/Office",
@@ -623,7 +654,8 @@
     "solio-shortform-store.cjs": "ROOT_NAME",
     "solio-design-catalog.cjs": "...parts(cacheParts, markerParts)",
     "solio-mentor.cjs": "...rel(['Solio', 'Mentor'])",
-    "solio-member-file.cjs": "subName(memberBase를 부르는 쪽의 이름)"
+    "solio-member-file.cjs": "subName(memberBase를 부르는 쪽의 이름)",
+    "standard/solio-keep.cjs": "카드의 keeps가 정한다. 회원의 것 SolioBots, 회사 칸의 것 SolioBotWork, 물려받은 폴더(legacy.root)"
   },
   "files": {
     "main.cjs": [

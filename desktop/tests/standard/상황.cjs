@@ -346,6 +346,10 @@ const RULES = {
     const w = world(), s = checks(home('r13'), w, {outside: '내 사이트'}); w.finds = {a: 0, b: 0}; const f = await s.turn(CK), cheap = !w.asked.includes(true); w.net = 'portal'; w.asked = []; const g = await nextLook(s, w, {a: 2, b: 'SLOW'}), n = w.looks; w.t += 2 * MIN; await s.tick(); const held = w.looks === n; w.net = 'ok'; w.finds = {a: 0, b: 'SLOW'}; w.t += 2 * MIN; await s.tick(); const h = await s.look(CK);
     return [`${ko(g)} 사이트가 멈췄다고 하지 않고, 정말 이어질 때까지 사이트를 다시 두드리지 않음`, f.ok && cheap && g.why?.key === 'OFFLINE' && g.items.every(i => i.state === 'fine' && i.at === f.at) && w.asked.includes(true) && held && h.ok && stateOf(h, 'a') === 'fine' && h.missed === 1 && w.saw.at(-1).old.get('b').times === 0];
   },
+  async '여는 단추를 잇달아 두 번 누름'() {
+    const w = world(); let n = 0; const s = checks(home('r15'), w, {press: async () => { n++; }}); w.finds = {a: 1, b: 1}; const f = await s.turn(CK), a = {seen: on(f, 'a').mark}, x = await s.press(CK, a), y = await s.press(CK, a), one = n, z = await s.press(CK, {seen: on(f, 'b').mark}), two = n; w.t += 1000; await s.press(CK, {seen: on(f, 'b').mark});
+    return [`뒤이어 누르신 것까지 ${one}번, 다른 건 ${two - one}번, 일 초 뒤에 다시 여시면 ${n - two}번`, x.ok && y.ok && z.ok && one === 1 && two === 2 && n === 3];
+  },
   async '누르실 때 카드가 받는 것과 화면이 열 자리'() {
     const w = world(); let got = null; const s = checks(home('r14'), w, {uses: ['canon'], edits: {add: d => ({...d, secret: '가려진 것'})}, show: () => ({}), press: async (ctx, v, key) => { got = ctx; await wait(20); return {open: {kind: 'room', room: 'pc', focus: key}}; }}); await s.edit(CK, 'add'); w.finds = {a: 1, b: 1}; const f = await s.turn(CK), seen = on(f, 'a').mark, [x, y] = await Promise.all([s.press(CK, {seen}), s.press(CK, {seen})]), z = await s.look(CK);
     return [`두 번 누르셔도 같은 자리 ${JSON.stringify(x.open)}, 그 뒤의 얼굴에는 남지 않음`, x.open?.focus === 'a' && JSON.stringify(x.open) === JSON.stringify(y.open) && z.open === null && got.mine.secret === '가려진 것' && got.sees.canon.price === 30000 && got.env.version === '0.6.37' && f.mine.secret === undefined];

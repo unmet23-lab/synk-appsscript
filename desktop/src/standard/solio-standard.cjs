@@ -30,6 +30,7 @@ const ANSWERS = Object.freeze(['stop', 'skip', 'retry', 'went', 'not-went', 'res
 const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
 const KEEP_ACTS = 3000, KEEP_TOOK = 5000, KEEP_MS = 400 * DAY; // 한 일의 기록을 얼마나 두나
 const AT_ONCE = 3, SURE_MS = 2 * MIN; // 한꺼번에 도는 수, 「안 나감」을 믿기까지
+const TWICE_MS = 700; // 이 안에 같은 것을 또 여시면 두 번 누르신 것으로 본다
 const WEEK_MS = 7 * DAY, TIMES_MS = 6 * HOUR, BACK_MS = HOUR, BACK_GAP = 3e4, OPEN_GAP = 10 * MIN; // 넘기신 급한 것을 잊는 사이, 못 본 횟수를 이어 세는 사이, 열어 드린 뒤 다시 보는 동안과 간격, 켤 때 다시 보지 않는 사이
 /* 거듭 안 되면 5분, 10분, 20분으로 쉬는 시간을 두 배씩 늘린다(길어야 하루). 기능 전체가 멈췄을 때도, 한 건만 안 될 때도 같은 규칙이다 */
 const restOf = times => Math.min(1440, 5 * 2 ** (times - 1)) * MIN;
@@ -58,6 +59,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   // running 준비하는 중(줄에 선 것까지), going 누른 일을 하는 중(표마다), stops 멈춘 까닭, unread 보려다 파일을 읽지 못한 것과 다시 읽을 때, notes 한 번 알릴 말, following 이어서 도는 중, opened 열어 드린 건. 모두 메모리에만 둔다
   const running = new Map(), going = new Map(), stops = new Map(), unread = new Map(), notes = new Map(), following = new Set(), opened = new Map();
   const lanes = {out: laneOf(AT_ONCE), heavy: laneOf(1), here: laneOf(AT_ONCE)}; // 바깥을 부르는 것, 무거운 것, 이 PC 안의 셈. 답장을 짓는 긴 일이 장부의 셈을 막지 않는다
+  let tapped = null; // 방금 열어 드린 것 하나 {slot, at, got}
   let closing = false, epoch = 0; // epoch: 계정이 바뀌거나 자료를 지울 때마다 오른다. 그 전에 시작한 읽기와 쓰기는 아무것도 남기지 못한다
 
   const login = () => { const held = auth.login(); return held && {...held, epoch}; };
@@ -582,6 +584,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       const kept = t.keep(await load(e, t.held)), {made, acts} = kept.std, item = made?.items.find(i => i.mark === mark);
       const act = acts.findLast(a => a.mark === mark && a.state !== 'skip') ?? (item && actOf(card, kept.std, item));
       if (going.has(slot)) return {wait: going.get(slot).wait}; // 두 번 누르면 처음 누른 일의 답을 함께 받는다
+      if (tapped?.slot === slot && now() >= tapped.at && now() - tapped.at < TWICE_MS) return {wait: Promise.resolve(tapped)}; // 여는 일은 금세 끝나 뒤이은 누름이 따로 들어온다
       if (once(card) && act?.state === 'done') return null; // 이미 보냈거나 장부에 넣은 건
       if (sends && act?.state === 'doing' && !card.once) throw why('UNSURE');
       if (!made) throw why('GONE');
@@ -609,7 +612,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       gone = true;
       if (card.into) { t.guard(); const f = await jot(...card.into, out, {from: {from: card.id, key: item.key}}); if (!f.ok) throw why(f.why.key, f.words); }
       if (records) await record(e, t, item, {state: 'done', out: out ?? null});
-      if (card.goes === 'open') { got.open = plain(out?.open) ? out.open : null; if (watch) opened.set(t.key, (opened.get(t.key) ?? new Map()).set(item.key, {at: now(), looked: 0})); }
+      if (card.goes === 'open') { got.open = plain(out?.open) ? out.open : null; tapped = {slot, at: now(), got}; if (watch) opened.set(t.key, (opened.get(t.key) ?? new Map()).set(item.key, {at: now(), looked: 0})); }
       settled({got});
     } catch (error) {
       const w = toWhy(error);
@@ -726,7 +729,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
 
   /* 하던 일을 모두 놓는다. 누르신 일에도 멈춤 신호가 간다 */
   const letGo = key => { for (const run of [...running.values()]) run.stop(why(key)); for (const g of [...going.values()]) g.stop(why(key)); };
-  const reset = key => { epoch++; letGo(key); running.clear(); going.clear(); stops.clear(); unread.clear(); notes.clear(); opened.clear(); keep.clear(); for (const id of table.keys()) changed(id); };
+  const reset = key => { epoch++; letGo(key); running.clear(); going.clear(); stops.clear(); unread.clear(); notes.clear(); opened.clear(); tapped = null; keep.clear(); for (const id of table.keys()) changed(id); };
   return {
     look, turn, press, undo, edit, answer, note, tick,
     cards: () => [...table.values()].map(e => e.card), rejected: () => rejected.slice(),

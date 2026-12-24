@@ -13,6 +13,7 @@ const BREAKS = [
   ['다른 PC에서 이미 보낸 것을 보지 않음', S, '&& await wentOf(card, item.key, item.value, now()) === true)', '&& false)', '보내기', '가게 PC와 집 PC'],
   ['막 보낸 것을 「안 나감」으로 곧바로 믿음', S, 'SURE_MS = 2 * MIN', 'SURE_MS = 0', '보내기', '보낸 편지함을 볼 수 있는 곳'],
   ['두 번 누른 것을 따로 함', S, 'if (going.has(slot)) return {wait: going.get(slot).wait};', '', '보내기', '세 번 누름'],
+  ['잇달아 두 번 누른 것을 두 번 엶', S, 'if (tapped?.slot === slot && now() >= tapped.at && now() - tapped.at < TWICE_MS) return {wait: Promise.resolve(tapped)};', '', '지킴', '여는 단추를 잇달아'],
   ['날짜가 지난 건도 함', S, ' || item.until <= now()', '', '이어짐', '날짜가 지난'],
   ['누르실 때 인터넷을 보지 않음', S, "if (outOf(card, 'press') && !(await online())) throw why('OFFLINE');", '', '보내기', '끊긴 채 보내기를'],
   ['누르신 일을 저절로 다시 한다고 말함', S, "tap = !['보기', '읽기'].includes(first)", 'tap = false', '보내기', '끊긴 채 보내기를'],
@@ -148,6 +149,7 @@ const BREAKS = [
   ['이름에 든 열쇠를 화면에 보임', V, ' || labelHasSecret(it.label) ? host(it.url) : it.label', ' ? host(it.url) : it.label', '사이트', '비밀값 든 주소'],
   ['이상한 한 줄 때문에 모두 잃음', V, 'else aside.push(raw);', 'else return null;', '사이트', '이상한 한 줄'],
   ['이미 있는 주소를 또 적음', V, 'if (d.items.some(it => it.url === url.href)) return d;', '', '사이트', '더하기를 거절'],
+  ['바깥의 답에 섞인 모르는 칸을 그대로 담음', V, 'v = {status, reason, http, certUntil};', 'v = await io.probe(it.url, signal);', '카드마다', '열쇠와 메일과 자리가'],
   /* 까닭과 기록 */
   ['기록에 아무 글이나 적음', T, "SHAPE[k].test(v) && !hasSecret(v) ? v : null", 'v ? v : null', '기록', '손님의 것과'],
   ['같은 줄을 날 때마다 적음', T, '{ was.more++; was.at = l.at; return; }', '{ }', '기록', '하루에 한 번만'],
@@ -158,10 +160,12 @@ const BREAKS = [
   ['터진 자리를 적지 않음', W, "at: /^(?:BAD_|NO_)/.test(raw) ? null : mainFrame(e)", 'at: null', '기록', '적어 두지 않은'],
 ];
 
+/* 묶음이 「카드마다」면 모든 카드의 공통 시험(solio-cards.test.cjs)에서 첫 카드 한 장의 그 시험을 돌린다 */
 const run = (group, name, change) => new Promise(done => {
-  const p = spawn(process.execPath, ['--no-warnings', '-r', path.join(__dirname, '고리.cjs'), path.join(__dirname, '돌리기.cjs'), group, name.replace(/^저장:/, '=')], {env: {...process.env, SOLIO_BREAK: JSON.stringify(change)}, windowsHide: true}); let out = '', late = false;
+  const all = group === '카드마다', what = all ? ['--test-name-pattern=' + name, path.resolve(__dirname, '../solio-cards.test.cjs')] : [path.join(__dirname, '돌리기.cjs'), group, name.replace(/^저장:/, '=')];
+  const p = spawn(process.execPath, ['--no-warnings', '-r', path.join(__dirname, '고리.cjs'), ...what], {env: {...process.env, SOLIO_BREAK: JSON.stringify(change), ...(all ? {SOLIO_CARD: 'site-watch'} : {})}, windowsHide: true}); let out = '', late = false;
   p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; }); const t = setTimeout(() => { late = true; p.kill(); }, 30000);
-  p.on('close', code => { clearTimeout(t); done({code, late, out, first: out.split('\n').find(l => /^실패/.test(l)) ?? null}); });
+  p.on('close', code => { clearTimeout(t); done({code, late, out, first: out.split('\n').find(l => (all ? /^\s*(?:✖|not ok)/ : /^실패/).test(l)) ?? null}); });
 });
 async function breakAll(part = '') {
   const list = BREAKS.filter(b => b[0].includes(part)), out = new Array(list.length); let next = 0;

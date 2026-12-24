@@ -4,7 +4,7 @@
 const fs = require('node:fs'), path = require('node:path'), Module = require('node:module');
 const {file, from, to} = JSON.parse(process.env.SOLIO_BREAK), real = Module._extensions['.cjs'] ?? Module._extensions['.js'];
 Module._extensions['.cjs'] = (module, name) => {
-  if (path.basename(name) !== file) return real(module, name);
+  if (path.basename(name) !== file || /[\\/]tests[\\/]/.test(name)) return real(module, name); // 견본도 카드와 이름이 같다
   const parts = fs.readFileSync(name, 'utf8').replace(/\r\n/g, '\n').split(from);
   if (parts.length !== 2) { console.log(`자리 ${parts.length - 1}곳`); process.exit(3); }
   module._compile(parts.join(to), name);

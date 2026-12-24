@@ -544,6 +544,32 @@ const synkFirstKey=synkTell('synk:auth-key').then(value=>{synkAuthKey??=synkKeyO
 // <등록부 조각: 생성됨, 직접 고치지 않음. 고칠 때는 node desktop/tools/preload-build.cjs>
 const SYNK_PRODUCT_BRIDGES=(()=>{
   const bridges={};
+  const plainKey=key=>key&&typeof key==='object'&&typeof key.member==='string'&&key.member?Object.freeze({generation:key.generation??null,member:key.member}):null;
+  const add=(name,prefix,verbs,events,load)=>{
+    let make=null;
+    try{const module={exports:null};load(module,module.exports);make=module.exports;}catch{make=null;}
+    if(typeof make!=='function')return;
+    bridges[name]=Object.freeze({bind:authKey=>{
+      const key=plainKey(authKey);if(!key)return null;
+      const invoke=(verb,...args)=>verbs.includes(verb)?ipcRenderer.invoke('synk:'+prefix+'-'+verb,{authKey:key,args}):Promise.resolve({ok:false,code:'VALUE'});
+      const subscribe=(event,callback)=>{if(!events.includes(event))throw new TypeError('Unknown event');return listen('synk:'+prefix+'-'+event,callback);};
+      try{const api=make({invoke,subscribe});return api&&typeof api==='object'?Object.freeze(api):null;}catch{return null;}
+    }});
+  };
+  const listen=(channel,callback)=>{if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=(_event,value)=>callback(value);ipcRenderer.on(channel,listener);return ()=>ipcRenderer.removeListener(channel,listener);};
+  // std (src/preload/std.fragment.cjs)
+  add("solioStd","solio-std",["look","turn","press","undo","edit","answer"],["changed"],(module,exports,require,ipcRenderer,contextBridge,webUtils)=>{
+/* 솔리오 표준의 화면 다리. synkDesktop.solioStd.bind(authKey)가 이 묶음을 준다. 답은 늘 얼굴이거나 {ok: false, code}다 */
+module.exports = ({invoke, subscribe}) => ({
+  look: id => invoke('look', {id}),
+  turn: (id, bot) => invoke('turn', {id, bot}),
+  press: (id, seen) => invoke('press', {id, seen}),
+  undo: (id, seen) => invoke('undo', {id, seen}),
+  edit: (id, name, input, seen) => invoke('edit', {id, name, input, seen}),
+  answer: (id, what, seen) => invoke('answer', {id, what, seen}),
+  onChanged: callback => subscribe('changed', callback),
+});
+  });
   return Object.freeze(bridges);
 })();
 // </등록부 조각>

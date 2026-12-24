@@ -335,6 +335,13 @@
     "modules": 1
    }
   },
+  "site-check.cjs": {
+   "kind": "service",
+   "what": "회원이 적은 사이트가 열리는지 본다. 표준의 카드와 가게 업무 봇이 함께 쓴다",
+   "places": {
+    "modules": 2
+   }
+  },
   "site-probe.cjs": {
    "kind": "service",
    "what": "회원 사이트 생존 점검",

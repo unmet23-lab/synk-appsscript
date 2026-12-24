@@ -1169,7 +1169,7 @@ test('GC6: 실제 preload 다리가 remote_mcp:gemini_web 동의는 통과시키
 test('main: 정해진 때에 하는 일은 창을 열지 않아도 시계가 서고, 로그인 변경 · 깨어남 · 종료 · 지우기가 모두 닿는다(12-17)', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
   for (const ch of ['snapshot', 'act']) assert.match(main, new RegExp(`^ {4}'synk:solio-bots-${ch}':[^\\n]*=>solioHostCall\\(solioBots,`, 'm'), ch);
-  assert.match(main, /careNotifications\.start\(\);\r?\n {2}\}\r?\n {2}startSolioBots\(\);\r?\n\}/, '로그인 서비스가 선 바로 뒤. 숨은 시작도 이 길을 지난다');
+  assert.match(main, /careNotifications\.start\(\);\r?\n {2}\}\r?\n {2}startSolioBots\(\);\r?\n {2}startStandard\(\);\r?\n\}/, '로그인 서비스가 선 바로 뒤. 숨은 시작도 이 길을 지난다');
   assert.match(main, /function startSolioBots\(\)\{\r?\n {2}if\(runtime\.clientId!=='platform'\|\|smoke\|\|solioBotsWake\)return;/);
   assert.match(main, /solioBotsWake=\(\)=>solioBotsService\?\.poke\(\);\r?\n {2}app\.once\('will-quit',\(\)=>solioBotsService\?\.close\(\)\);/);
   assert.match(main, /try\{require\('electron'\)\.powerMonitor\.on\('resume',solioBotsWake\);\}catch\{\}\r?\n {2}try\{writeGuard\.outside\(solioBots\);\}catch\{\}\r?\n\}/, '이 일이 서지 못해도 창은 뜬다');

@@ -73,8 +73,11 @@ test('the wipe doors take nothing but the two compartment names', async () => {
 
 test('every channel the preload invokes or listens to is handled by the main process', () => {
   const main = fs.readdirSync(SRC).filter(n => n.endsWith('.cjs') && n !== 'preload.cjs').map(n => fs.readFileSync(path.join(SRC, n), 'utf8')).join('\n');
-  const invoked = [...new Set([...preloadSource.matchAll(/ipcRenderer\.(?:invoke|send|sendSync)\('([^']+)'/g)].map(m => m[1]))];
-  const heard = [...new Set([...preloadSource.matchAll(/subscribe\('([^']+)'|ipcRenderer\.on\('([^']+)'/g)].map(m => m[1] || m[2]))];
+  // 등록부 제품의 통로는 생성 구역에 있고, 이름은 명세에서 나온다(preload-build.test.cjs와 solio-standard-host.test.cjs가 본다)
+  const hand = preloadSource.replace(/\/\/ <등록부 조각[\s\S]*?\/\/ <\/등록부 조각>/, '');
+  assert.ok(hand.length < preloadSource.length);
+  const invoked = [...new Set([...hand.matchAll(/ipcRenderer\.(?:invoke|send|sendSync)\('([^']+)'/g)].map(m => m[1]))];
+  const heard = [...new Set([...hand.matchAll(/subscribe\('([^']+)'|ipcRenderer\.on\('([^']+)'/g)].map(m => m[1] || m[2]))];
   assert.ok(invoked.length > 100);
   for (const channel of [...invoked, ...heard]) {
     assert.match(channel, /^synk:[a-z0-9-]+$/, channel);

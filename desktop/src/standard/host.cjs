@@ -12,7 +12,7 @@ const SURE = Object.freeze(['https://synk.im/', 'https://www.naver.com/']);
 
 /* probe, cards, now와 세 시간은 시험이 바꿔 끼운다 */
 function create(ctx, {probe = createChecker(), cards = loadCards, now = Date.now, gatherMs = 200, afterMs = 1500, settleMs} = {}) {
-  const out = ctx.needs['std-host'], env = out.env(), trail = createTrail({dir: path.join(ctx.userData, 'SolioTrail')});
+  const {userData} = ctx, out = ctx.needs['std-host'], env = out.env(), trail = createTrail({dir: path.join(userData, 'SolioTrail')});
   const log = l => trail.log({at: now(), app: env.version, ...l});
   /* 동기 함수도 등록부가 준 것으로. realpathSync만 회원 파일 부품이 고르게 둔다(Windows에서는 native가 말하는 자리라야 맞다) */
   const io = new Proxy(ctx.fsp, {get: (fsp, name) => fsp[name] ?? (name === 'realpathSync' ? undefined : ctx.fs[name])});
@@ -49,7 +49,7 @@ function create(ctx, {probe = createChecker(), cards = loadCards, now = Date.now
 
   const std = createStandard({
     cards: cards({probe, open: out.open}, (id, error) => log({id, step: '카드', ok: false, why: 'OURS', raw: error?.code ?? error?.name})),
-    userData: ctx.userData, io, env, now, settleMs, app: env.version, log, onChanged, online, stages,
+    userData, io, env, now, settleMs, app: env.version, log, onChanged, online, stages,
     /* 토큰을 새로 받는 몇 초 동안에도 회원은 그대로다. 그래서 로그인 상태가 아니라 회원과 세대로 본다 */
     getAuthState: () => { const {member, generation} = ctx.liveKey(); return {signedIn: !!member, account: member ? {synk_user_id: member} : null, sessionGeneration: generation}; },
     level: async bot => levelOf(await hours(), bot), clock: async bot => clockOf(await hours(), bot),

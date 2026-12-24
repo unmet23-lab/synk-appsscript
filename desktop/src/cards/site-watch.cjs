@@ -49,7 +49,7 @@ module.exports = io => ({
     const one = async it => {
       const was = old.get(it.id), last = was?.value ?? null, again = stop => (was?.stop === stop ? was.times : 0), miss = missed => ({key: it.id, missed, name: short(nameOf(it)), where: short(nameOf(it))});
       if (secret(it)) return {key: it.id, value: {status: 'error', reason: 'SECRET_IN_URL', http: null, certUntil: null}};
-      const v = await io.probe(it.url, signal);
+      const {status, reason, http, certUntil} = await io.probe(it.url, signal), v = {status, reason, http, certUntil}; // 정해 둔 칸만 담는다
       if (v.status === 'unknown') return last?.reason === 'NO_ANSWER' || again('SLOW') >= 2 ? {key: it.id, value: {status: 'error', reason: 'NO_ANSWER', http: null, certUntil: null}} : miss('SLOW');
       if (v.status !== 'guarded' || (last?.status === 'guarded' && !last.turned)) return {key: it.id, value: v};
       return !last || last.turned || again('REFUSED') ? {key: it.id, value: {...v, ...(last ? {turned: true} : {})}} : miss('REFUSED');
@@ -111,3 +111,8 @@ module.exports = io => ({
   stops: ['OFFLINE', 'SLOW', 'REFUSED', 'BAD_VALUE'],
   undo: {no: '사이트를 여는 일이라 되돌릴 것이 없습니다. 지우신 주소는 「방금 지운 것 되돌리기」로 돌아옵니다.'},
 });
+/* 가게 업무 봇이 읽는 꼴(solio-ops-sources.cjs의 fromApp). 이번에 보지 못한 곳은 앞의 값을 말하지 않고 모른다고 한다. seen은 이 카드를 peek한 것 */
+module.exports.sitesOf = seen => ({ok: !!seen, items: (seen?.data.items ?? []).map(it => {
+  const r = seen.items.find(i => i.key === it.id), hide = secret(it);
+  return {url: hide ? new URL(it.url).origin : it.url, label: nameOf(it), secretMasked: hide, defaultSeed: it.defaultSeed === true, result: {status: r?.value && !r.stop ? r.value.status : 'unknown'}};
+})});
