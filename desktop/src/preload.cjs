@@ -445,10 +445,12 @@ function siteProbeAdd(input){
   if(label!==undefined&&!(typeof label==='string'&&label.length<=60&&!/[\u0000-\u001f\u007f-\u009f]/.test(label)))return null;
   return label===undefined?{url}:{url,label};
 }
+const SOLIO_ROOM_SETS=['oak','walnut','bakery']; // src/solio-room-sets.cjs의 이름과 같다(tests/solio-room-sets.test.mjs가 대 본다)
 function solioPrefsPatch(input){
   if(!solioPlain(input))return null;
   const keys=Object.keys(input);
-  if(!keys.length||keys.some(k=>!['reportStyle','permissionMode','customMenu'].includes(k)))return null;
+  if(!keys.length||keys.some(k=>!['reportStyle','permissionMode','customMenu','room','wear'].includes(k)))return null;
+  if(['room','wear'].some(k=>input[k]!==undefined&&!SOLIO_ROOM_SETS.includes(input[k])))return null;
   if(input.reportStyle!==undefined&&!SOLIO_REPORT_STYLES.includes(input.reportStyle))return null;
   if(input.permissionMode!==undefined&&!SOLIO_PERMISSION_MODES.includes(input.permissionMode))return null;
   let customMenu;
@@ -459,7 +461,7 @@ function solioPrefsPatch(input){
     for(let i=0;i<list.length;i++){const v=list[i];if(typeof v!=='string'||!SOLIO_CUSTOM_MENU_KEYS.includes(v))return null;seen.add(v);}
     customMenu=[...seen];
   }
-  return {...(input.reportStyle!==undefined?{reportStyle:input.reportStyle}:{}),...(input.permissionMode!==undefined?{permissionMode:input.permissionMode}:{}),...(customMenu?{customMenu}:{})};
+  return {...(input.reportStyle!==undefined?{reportStyle:input.reportStyle}:{}),...(input.permissionMode!==undefined?{permissionMode:input.permissionMode}:{}),...(customMenu?{customMenu}:{}),...(input.room!==undefined?{room:input.room}:{}),...(input.wear!==undefined?{wear:input.wear}:{})};
 }
 function solioPrefsTutorial(input){
   return solioPlain(input)&&Object.keys(input).length===2&&SOLIO_REPORT_STYLES.includes(input.reportStyle)&&SOLIO_PERMISSION_MODES.includes(input.permissionMode)
