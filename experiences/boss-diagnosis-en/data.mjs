@@ -124,7 +124,7 @@ export const QUESTIONS = [
     key: 'mode', no: 'Q3', title: 'Which working style fits you best right now?', short: 'Working style',
     list: [
       { id: 'learn', label: 'Learn Directly and Build Internal Skill', sub: 'Hands-on Academy workshops and team training' },
-      { id: 'diy', label: 'Run Faster Yourself with AI Tools', sub: 'SYNK SHIFT SOLIO, SYNK Motif, and automated creation' },
+      { id: 'diy', label: 'Run Faster Yourself with AI Tools', sub: 'SYNK SHIFT SOLIO and Practical AI Manual' },
       { id: 'delegate', label: 'Delegate to a Production Team', sub: 'SYNK Marketing and PULSE ad production' },
       { id: 'recommend', label: 'Recommend Based on My Current Situation', sub: 'Automatic priority pick by cost and speed' },
     ],
@@ -153,8 +153,8 @@ export const PATHS = {
   },
   shift: {
     badge: 'Top Pick: Build Yourself (SYNK SHIFT)',
-    title: 'Cut your daily repetitive work yourself with SOLIO and SYNK Motif',
-    desc: 'Inside the SOLIO PC app, connect SOLIO Chief with SYNK Motif, which includes voice conversation by default, and create store mascot short-form videos in one place.',
+    title: 'Cut your daily repetitive work yourself with SOLIO',
+    desc: 'In the SOLIO PC app, draft replies to customer inquiries, make quotes, and record orders and payments received in one place.',
     cta: { label: 'Explore SYNK SHIFT', href: '/en/shift/' },
     sub: { label: 'Practical AI Book', href: '/ai/book/en/' },
     short: 'Build Yourself (SYNK SHIFT)',
@@ -175,7 +175,7 @@ export const PATHS = {
 
 export const LADDER = [
   { id: 'academy', label: 'Step 1: Learn (Academy)', text: 'Set your internal standards with intensive hands-on AI training and on-site workshops.' },
-  { id: 'shift', label: 'Step 2: Build Yourself (SHIFT)', text: 'Run daily work yourself with SOLIO, SYNK Motif voice conversation, and store mascot short-form videos.' },
+  { id: 'shift', label: 'Step 2: Build Yourself (SHIFT)', text: 'Run daily work yourself with SOLIO reply drafts, quotes, and order and payment tracking.' },
   { id: 'marketing', label: 'Step 3: Delegate (Marketing)', text: 'Hand your key campaigns and branding to top-tier production with PULSE models.' },
 ];
 
@@ -192,12 +192,12 @@ export const HANDOFF_FIELDS = [
 /** 추천 까닭 한 줄. 열쇠는 core.mjs의 결정 규칙이 고른다(한국어 화면과 같은 열쇠) */
 export const REASONS = {
   chosenLearn: 'You chose to build internal skill, so practical training comes first.',
-  chosenDiy: 'You chose to run things yourself with AI tools, so SOLIO and SYNK Motif come first.',
+  chosenDiy: 'You chose to run things yourself with AI tools, so SOLIO comes first.',
   chosenDelegate: 'You chose to receive finished work, so Marketing production comes first.',
   skill: 'When team capability is the bottleneck, setting internal standards before tools or outsourcing cuts revision time the most.',
   workflow: 'For work that repeats every day, running it yourself with tools saves the most time for the cost.',
   orgWorkflow: 'For company and institutional teams, aligning everyone through training first is the fastest way to run repetitive work on the same standard.',
-  adLow: 'With a small promotion budget, making your own store mascot short-form videos and posting steadily costs the least.',
+  adLow: 'With a small promotion budget, making your own short text and photos with AI tools and posting steadily costs less.',
   adPaid: 'If you have an ad production budget, receiving finished ads at a fixed list price is the most reliable for both time and results.',
   adUndecided: 'If your goal is ads that connect straight to sales and inquiries, starting with the lightest 15s ad at a fixed list price and watching the response is the most reliable for both time and results.',
   growthHigh: 'To fix traffic and conversion at once, having ads and the conversion structure designed and delivered together is the fastest route.',
@@ -209,7 +209,7 @@ export const REASONS = {
 /** 2순위 까닭(경로별) */
 export const SECOND_REASONS = {
   academy: 'To use tools and outside partners for the long run, your team needs its own judgment standards, so practical training comes next.',
-  shift: 'Running what you learned and what you received every day continues with SOLIO and SYNK Motif.',
+  shift: 'Running what you learned and what you received every day continues with SOLIO.',
   marketing: 'Delegating one key campaign or brand piece to professional production makes the rest of your operations lighter.',
 };
 
@@ -217,7 +217,7 @@ export const SECOND_REASONS = {
 
 export const DELIVERABLE_TITLES = {
   academy: 'Your Team 7-Day Practical AI Action Plan + First Automation Prompt Set',
-  shift: 'SOLIO and SYNK Motif 10-Minute Setup Checklist + Store Mascot and Voice Workflow Brief',
+  shift: 'SOLIO Initial Setup Checklist + Daily Routine and Reply Notes Sheet',
   marketing: 'Ad and Marketing Production Prep Memo + Estimated Price and Conversion Funnel Checklist',
 };
 
@@ -228,7 +228,7 @@ export const DOC = {
   nextStep: 'Next step',
   headings: {
     days: 'Day 1 to Day 7 Action Checklist', metrics: 'Metrics to Track', prompt: 'First Automation Prompt, Ready to Paste',
-    setup: 'SOLIO Install and Connection Check', voice: 'SYNK Motif Voice Routine', mascot: 'Store Mascot Short-Form Brief',
+    setup: 'SOLIO Install and Connection Check', voice: 'Daily SOLIO Routine', mascot: 'Reply and Quote Notes',
     product: 'Recommended Package and Estimated List Price', materials: '3 Essential Materials', funnel: 'Conversion Funnel Checklist',
     twoWeeks: 'First 14 Days Conversion Checklist',
   },
@@ -308,30 +308,32 @@ export const ACADEMY_PROMPT_TASKS = {
 };
 
 export const SHIFT_TARGETS = {
-  store: ['Draft replies to bookings and inquiries', 'Today\'s menu or notice post', '15s store mascot short-form video'],
-  brand: ['Product page copy drafts', 'Customer review summaries and replies', 'Product introduction short-form script and scenes'],
-  solo: ['Proposal and quote drafts', 'Consultation note summaries', 'Service introduction short-form video'],
+  store: ['Draft replies to bookings and inquiries', 'Today\'s menu or notice post', 'Orders and payments received log'],
+  brand: ['Product page copy drafts', 'Customer review summaries and replies', 'Order quote and date notice message'],
+  solo: ['Proposal and quote drafts', 'Consultation note summaries', 'Payments received and remaining balance log'],
   org: ['Meeting notes and to-do summaries', 'Research summary reports', 'Internal notices and training announcements'],
 };
 
+// 「직접 하기」 준비서는 솔리오 미리보기판에서 지금 되는 일만 적는다. 음성 대화, SYNK 모티프, 가게 짧은 영상은 아직 쓸 수 없다(2026-12-25).
+// 이름의 VOICE와 MASCOT은 옛 구성에서 왔다. 이름을 바꾸면 브라우저에 남은 옛 core.mjs와 엇갈려 화면이 안 열리므로 그대로 둔다.
 export const SHIFT_VOICE = [
-  'Start of day: tell SYNK Motif your tasks out loud and get them back as a list.',
-  'Between replies: summarize an inquiry by voice and get a reply draft.',
-  'Before closing: recap today by voice and roll it into tomorrow\'s tasks.',
+  'Start of day: view today\'s tasks in order of urgency.',
+  'Between replies: paste in an inquiry to get a reply draft, review it, and send it yourself.',
+  'Before closing: record new orders and payments received, and check the remaining balance.',
 ];
 
 export const SHIFT_SETUP = [
   'Download and install the SOLIO preview on your PC.',
-  'Enter your business type and introduction once in SOLIO Chief.',
-  'Turn on SYNK Motif voice conversation permissions on your phone and PC.',
+  'Enter your business type and introduction once in SOLIO.',
+  'Paste one frequent customer inquiry to get a reply draft.',
   'Make and save one output for your first automation target.',
-  'Upload one photo or drawing of your store mascot to make a short-form draft.',
+  'Make one quote and check the amount and date yourself.',
 ];
 
 export const SHIFT_MASCOT_BRIEF = [
-  'Mascot name and a one-line personality',
-  'One thing it often says and one thing it never says',
-  'Three scenes to show in short-form (signature product, work in progress, customer reaction)',
+  'Signature product and price in one line',
+  'Three frequent customer questions and answers',
+  'One phrase to always include in replies and one phrase not to use',
 ];
 
 /** 광고 상품 정가(2026-12-07 판매가 시작가 다섯 가지, /studio/fit/과 같은 값) */
@@ -339,7 +341,7 @@ export const PRODUCTS = {
   photo: { name: '5 product ad photos', price: 'from KRW 99,000' },
   s15: { name: '15s vertical ad', price: 'from KRW 290,000' },
   d30: { name: '30s ad with edited cuts', price: 'from KRW 590,000' },
-  p60: { name: '60s brand film or 3-part series', price: 'from KRW 1,290,000' },
+  p60: { name: '60s brand film or three 30s films', price: 'from KRW 1,290,000' },
   corp: { name: 'Corporate campaign 30s to 60s with edited cuts', price: 'from KRW 2,500,000' },
 };
 
