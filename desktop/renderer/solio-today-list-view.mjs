@@ -37,6 +37,342 @@ function icon(doc, kind, cls = 'ic') {
 const sig = v => JSON.stringify(v);
 const typingIn = t => !!t?.matches?.('input, textarea, select, [contenteditable="true"]');
 
+/* 자세히를 짓는 조각(2026-12-24 밖으로 냈다). 오늘 목록과 장부 자리가 함께 쓴다. 단추는 부르는 쪽의 ctl(열쇠, 꼴, 채우기)이 제 목록에서만 짓는다 */
+export function createBlocks({ doc, ctl, reduced = () => false }) {
+  function textBlock(cls, text, role) {
+    if (!text) return null;
+    const p = mk(doc, 'p', cls, text);
+    if (role) p.setAttribute('role', role);
+    return p;
+  }
+  function headOf(d) {
+    const out = [];
+    const k = mk(doc, 'p', 'd-k');
+    k.append(doc.createTextNode(d.k || ''));
+    if (d.kn) { k.append(doc.createTextNode(' ')); k.append(numText(doc, mk(doc, 'span', 'n'), d.kn)); }
+    out.push(k, mk(doc, 'h2', 'd-h', d.head));
+    const lead = textBlock('d-lead', d.lead);
+    if (lead) out.push(lead);
+    return out;
+  }
+  function tableOf(rows) {
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const dl = mk(doc, 'dl', 'd-tab');
+    for (const [a, b] of rows) dl.append(mk(doc, 'dt', '', a), numText(doc, mk(doc, 'dd'), b));
+    return dl;
+  }
+  function draftOf(dr) {
+    if (!dr?.text) return [];
+    const box = mk(doc, 'div', 'd-draft');
+    box.tabIndex = 0;
+    box.dataset.draft = '';
+    box.setAttribute('aria-label', dr.label);
+    box.append(mk(doc, 'div', 'd-txt', dr.text));
+    return [mk(doc, 'p', 'd-lb', dr.label), box];
+  }
+  /* 동작 줄: 동의 글을 펼친 동작은 그 글과 확인, 닫기 */
+  function actsOf(d) {
+    const out = [], btns = mk(doc, 'div', 'd-btns');
+    for (const a of d.acts) {
+      if (a.block) continue;
+      if (a.consent) {
+        const box = mk(doc, 'div', 'd-consent');
+        box.setAttribute('role', 'group');
+        box.append(mk(doc, 'p', 'd-ct', a.consent.text));
+        if (a.consent.points.length) { const ul = mk(doc, 'ul', 'd-ul'); for (const t of a.consent.points) ul.append(mk(doc, 'li', '', t)); box.append(ul); }
+        const row = mk(doc, 'div', 'd-btns');
+        for (const id of ['ok:' + a.id, 'no:' + a.id]) { const b = ctl(id, 'btn'); if (b) row.append(b); }
+        box.append(row);
+        out.push(box);
+        continue;
+      }
+      const b = ctl('act:' + a.id, 'btn');
+      if (b) { if (a.busy) b.setAttribute('aria-busy', 'true'); btns.append(b); }
+    }
+    if (btns.childElementCount) out.unshift(btns);
+    return out;
+  }
+  function noteOf(d) { return textBlock(d.fail ? 'd-note fail' : 'd-note', d.note, d.fail ? 'alert' : 'status'); }
+  /* ── 조각으로 짓는 자세히(work) ──
+     장면이 준 조각을 차례대로 그린다. 조각 안에서 누를 것도 모두 장면의 단추 목록에서 온 것이라 ctl로만 짓는다.
+     금액은 앞 값에서 새 값으로 0.4초 동안 굴러간다 */
+  const rolled = new Map();
+  const comma = n => Math.round(n).toLocaleString('ko-KR');
+  function rollOf(key, n, cls = '') {
+    const el = mk(doc, 'span', `tl-nm ${cls}`.trim(), comma(n)), raf = doc.defaultView?.requestAnimationFrame, was = rolled.get(key);
+    rolled.set(key, n);
+    if (was === undefined || was === n || reduced() || typeof raf !== 'function') return el;
+    const t0 = Date.now(), D = 420;
+    el.textContent = comma(was);
+    const f = () => {
+      const p = Math.min(1, (Date.now() - t0) / D), e = 1 - Math.pow(1 - p, 3);
+      el.textContent = comma(p < 1 ? Math.round((was + (n - was) * e) / 10) * 10 : n);
+      if (p < 1 && el.isConnected !== false) raf(f);
+    };
+    raf(f);
+    return el;
+  }
+  function secOf(title, side) {
+    const sec = mk(doc, 'section', 'w-sec'), h = mk(doc, 'h3', 'w-h');
+    h.append(mk(doc, 'b', '', title));
+    if (side) h.append(numText(doc, mk(doc, 'span'), side));
+    sec.append(h);
+    return sec;
+  }
+  const inAct = (d, id, cls, fill) => {
+    const b = ctl(`act:${d.id}:${id}`, cls, fill), a = d.acts.find(x => x.id === `${d.id}:${id}`);
+    if (b && a?.busy) b.setAttribute('aria-busy', 'true');
+    return b;
+  };
+  /* 고르고 켜는 단추: 지금 고른 것은 aria-pressed로 말한다 */
+  const pressed = (d, id, cls, fill) => {
+    const b = inAct(d, id, cls, fill);
+    if (b) b.setAttribute('aria-pressed', String(d.acts.find(x => x.id === `${d.id}:${id}`)?.on === true));
+    return b;
+  };
+  const named = (cls, text) => { const n = mk(doc, 'b', cls, text); n.dataset.cl = ''; return n; };
+  /* 적는 칸 묶음 */
+  function fieldsOf(b) {
+    const box = mk(doc, 'div', b.one ? 'w-fields one' : 'w-fields');
+    for (const f of b.fields) {
+      const lab = mk(doc, 'label', f.multi ? 'd-f multi' : f.unit ? 'd-f unit' : 'd-f'), input = mk(doc, Array.isArray(f.options) ? 'select' : f.multi ? 'textarea' : 'input');
+      if (Array.isArray(f.options)) for (const o of f.options) { const opt = mk(doc, 'option', '', o.label); opt.value = o.value; input.append(opt); }
+      else {
+        if (!f.multi) input.type = 'text';
+        input.setAttribute('autocomplete', 'off');
+        input.setAttribute('spellcheck', 'false');
+        input.setAttribute('maxlength', String(f.max));
+        if (f.hint) input.setAttribute('placeholder', f.hint);
+        if (f.num) input.setAttribute('inputmode', 'numeric');
+      }
+      input.dataset.field = f.key;
+      input.value = f.value;
+      const head = mk(doc, 'span', 'lb', f.label);
+      if (f.side) head.append(doc.createTextNode(' '), mk(doc, 'small', '', f.side));
+      lab.append(head, input);
+      if (f.unit) lab.append(mk(doc, 'span', 'u', f.unit));
+      box.append(lab);
+    }
+    return box;
+  }
+  const BLOCKS = {
+    say: (d, b) => numText(doc, mk(doc, 'p', b.strong ? 'w-say strong' : 'w-say'), b.text),
+    drop(d, b) {
+      const box = mk(doc, 'div', 'w-drop');
+      for (const g of b.rows) {
+        const part = mk(doc, 'div', 'w-dg'), ul = mk(doc, 'ul');
+        part.append(mk(doc, 'h3', '', g.name));
+        for (const r of g.items) {
+          const li = mk(doc, 'li', r.on ? 'on' : ''), x = mk(doc, 'span');
+          x.append(mk(doc, 'b', '', r.name), mk(doc, 'small', '', r.where));
+          li.append(x, numText(doc, mk(doc, 'span', 'st'), r.state));
+          ul.append(li);
+        }
+        part.append(ul);
+        box.append(part);
+      }
+      return box;
+    },
+    sums(d, b) {
+      const dl = mk(doc, 'dl', 'w-sums');
+      for (const r of b.rows) {
+        const x = mk(doc, 'div'), dd = numText(doc, mk(doc, 'dd'), r.text);
+        if (r.unit) dd.append(mk(doc, 'em', '', r.unit));
+        x.append(mk(doc, 'dt', '', r.name), dd);
+        dl.append(x);
+      }
+      return dl;
+    },
+    merge(d, b) {
+      const sec = secOf(b.title), box = mk(doc, 'div', 'w-merge'), ul = mk(doc, 'ul');
+      const card = (r, cls) => { const n = mk(doc, cls ? 'div' : 'li', cls), l = mk(doc, 'span', 'l'); l.append(mk(doc, 'span', '', r.name), numText(doc, mk(doc, 'span', 'v'), r.text)); n.append(mk(doc, 'small', '', r.k), l); return n; };
+      for (const r of b.from) ul.append(card(r, ''));
+      const svg = doc.createElementNS(SVGNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 44 84');
+      svg.setAttribute('aria-hidden', 'true');
+      for (const p of ['M0 20h14q8 0 8 8v6q0 8 8 8h14', 'M0 64h14q8 0 8-8v-6q0-8 8-8']) { const n = doc.createElementNS(SVGNS, 'path'); n.setAttribute('d', p); svg.append(n); }
+      box.append(ul, svg, card(b.to, 'one'));
+      sec.append(box);
+      return sec;
+    },
+    toggle(d, b) {
+      return pressed(d, b.act, b.small ? 'w-chk' : 'w-sw', (n, c) => {
+        const x = mk(doc, 'span'), knob = mk(doc, 'i');
+        x.append(named('', c.label));
+        if (b.line) x.append(mk(doc, 'small', '', b.line));
+        if (b.small) { knob.append(icon(doc, 'check', 'ic ck')); n.append(knob, x); } else n.append(x, knob);
+      });
+    },
+    big(d, b) {
+      const box = mk(doc, 'div', b.bar ? 'w-due' : 'w-big'), v = mk(doc, 'p', 'v');
+      if (b.label) box.append(mk(doc, 'span', 'lb', b.label));
+      if (b.side) box.append(numText(doc, mk(doc, 'span', 'sd'), b.side));
+      v.append(rollOf(`${d.id}:${b.id}`, b.n), mk(doc, 'em', '', b.unit));
+      box.append(v);
+      if (b.lines?.length) { const p = mk(doc, 'p', 'by'); for (const t of b.lines) p.append(numText(doc, mk(doc, 'span'), t)); box.append(p); }
+      return box;
+    },
+    picks(d, b) {
+      const ul = mk(doc, 'ul', 'w-picks');
+      for (const r of b.rows) {
+        const li = mk(doc, 'li', r.done ? 'done' : ''), x = mk(doc, 'span', 'x'), two = mk(doc, 'span', 'two');
+        x.append(numText(doc, mk(doc, 'b'), r.title), numText(doc, mk(doc, 'small'), r.why));
+        if (r.gain) x.append(numText(doc, mk(doc, 'small', 'ef'), r.gain));
+        two.setAttribute('role', 'group');
+        two.setAttribute('aria-label', r.title);
+        for (const id of [r.a, r.b]) { const n = pressed(d, id, 'w-p'); if (n) two.append(n); }
+        li.append(x, numText(doc, mk(doc, 'span', 'amt'), r.text), two);
+        ul.append(li);
+      }
+      return ul;
+    },
+    bars(d, b) {
+      const box = mk(doc, 'div', 'w-bars');
+      for (const r of b.rows) {
+        const fill = n => {
+          const l = mk(doc, 'span', 'l'), tr = mk(doc, 'span', 'tr'), i = mk(doc, 'i'), v = mk(doc, 'span', 'a');
+          const nm = r.act ? named('', r.name) : mk(doc, 'b', '', r.name);
+          l.append(nm);
+          if (r.line) l.append(numText(doc, mk(doc, 'small'), r.line));
+          tr.setAttribute('aria-hidden', 'true');
+          i.style.setProperty('left', `${r.from}%`);
+          i.style.setProperty('width', `${r.width}%`);
+          tr.append(i);
+          if (r.sum) v.append(rollOf(`${d.id}:bar`, r.n), doc.createTextNode(r.unit || '')); else numText(doc, v, r.text);
+          n.append(l, tr, v);
+          if (r.act) n.append(icon(doc, 'right', 'ic chev'));
+        };
+        if (r.act) { const n = inAct(d, r.act, 'w-bar', fill); if (n) box.append(n); } else { const n = mk(doc, 'div', r.sum ? 'w-bar sum' : 'w-bar'); fill(n); box.append(n); }
+      }
+      return box;
+    },
+    alerts(d, b) {
+      const ul = mk(doc, 'ul', 'w-alerts');
+      for (const r of b.rows) {
+        const li = mk(doc, 'li');
+        li.append(mk(doc, 'i', 'dot'), numText(doc, mk(doc, 'span'), r.text));
+        if (r.act) { const n = inAct(d, r.act, 'btn w-go'); if (n) li.append(n); }
+        ul.append(li);
+      }
+      return ul;
+    },
+    choice(d, b) {
+      const box = mk(doc, 'div', 'w-choice');
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', b.label);
+      if (b.show) box.append(mk(doc, 'p', 'd-lb', b.label));
+      const two = mk(doc, 'div', 'two');
+      for (const id of b.acts) { const n = pressed(d, id, 'w-p'); if (n) two.append(n); }
+      box.append(two);
+      return box;
+    },
+    fields(d, b) { const box = fieldsOf(b); if (b.id) box.dataset.fb = b.id; return box; },
+    /* 줄마다 앞에 짧은 말(날짜), 이름과 둘째 줄, 금액, 끝에 단추. alert는 호박 점, done은 끝난 것, dim은 아직 아닌 것 */
+    list(d, b) {
+      const keyed = b.rows.some(r => r.k), sec = b.title ? secOf(b.title, b.side) : mk(doc, 'section', 'w-sec'), ul = mk(doc, 'ul', keyed ? 'w-list' : 'w-list plain');
+      for (const r of b.rows) {
+        const li = mk(doc, 'li', [r.done && 'done', r.dim && 'dim', r.alert && 'hot'].filter(Boolean).join(' ')), x = mk(doc, 'span', 'x'), ids = [r.act, ...(r.acts || [])].filter(Boolean);
+        x.append(numText(doc, mk(doc, 'b'), r.name));
+        if (r.line) x.append(numText(doc, mk(doc, 'small'), r.line));
+        if (keyed) li.append(numText(doc, mk(doc, 'span', 'k'), r.k));
+        li.append(x, numText(doc, mk(doc, 'span', 'amt'), r.text));
+        if (ids.length) { const go = mk(doc, 'span', 'go'); go.setAttribute('role', 'group'); go.setAttribute('aria-label', r.name); for (const id of ids) { const n = inAct(d, id, 'btn w-go'); if (n) go.append(n); } li.append(go); }
+        ul.append(li);
+      }
+      sec.append(ul);
+      return sec;
+    },
+    /* 왼쪽에 사진, 오른쪽에 그 사진에서 읽어 채운 칸. act를 주면 사진이 단추가 된다. id는 사진마다 달라야 다음 사진에 앞 칸의 글이 남지 않는다 */
+    photo(d, b) {
+      const box = mk(doc, 'div', 'w-photo'), fill = n => { const im = mk(doc, 'img'); im.setAttribute('src', b.src); im.setAttribute('alt', b.alt || ''); im.setAttribute('draggable', 'false'); n.append(im); return n; };
+      const pic = !b.src ? mk(doc, 'span', 'pic none', b.alt) : b.act ? inAct(d, b.act, 'pic', (n, x) => { n.setAttribute('aria-label', x.label); fill(n); }) : fill(mk(doc, 'span', 'pic'));
+      box.dataset.fb = b.id;
+      if (pic) box.append(pic);
+      box.append(fieldsOf({ one: true, fields: b.fields || [] }));
+      return box;
+    },
+    table(d, b) {
+      const dl = mk(doc, 'dl', 'd-tab');
+      for (const [a, v, strong] of b.rows) dl.append(mk(doc, 'dt', strong ? 'sum' : '', a), numText(doc, mk(doc, 'dd', strong ? 'sum' : ''), v));
+      return dl;
+    },
+    draft: (d, b) => { const box = mk(doc, 'div', 'w-draft'); box.append(...draftOf(b)); return box; },
+    files(d, b) {
+      const sec = secOf(b.title, b.side), ul = mk(doc, 'ul', 'w-files');
+      for (const r of b.rows) { const li = mk(doc, 'li', r.bad ? 'bad' : r.long ? 'long' : ''); li.append(mk(doc, 'b', '', r.name), numText(doc, mk(doc, 'span'), r.text)); ul.append(li); }
+      sec.append(ul);
+      return sec;
+    },
+    cells(d, b) {
+      const sec = secOf(b.title, b.side), ul = mk(doc, 'ul', 'w-cells'), h = mk(doc, 'li', 'h');
+      h.append(...b.cols.map((t, i) => mk(doc, 'span', i ? 'n' : '', t)), mk(doc, 'span'));
+      ul.append(h);
+      for (const r of b.rows) {
+        const li = mk(doc, 'li', r.sum ? 'sum' : '');
+        li.append(mk(doc, 'b', '', r.name), numText(doc, mk(doc, 'span', 'n s'), r.x), numText(doc, mk(doc, 'span', 'n t'), r.y));
+        const c = r.act ? inAct(d, r.act, 'w-copy', (n, x) => { n.setAttribute('aria-label', x.label); n.append(icon(doc, r.done ? 'check' : 'copy', r.done ? 'ic ck' : 'ic')); }) : mk(doc, 'span');
+        if (c) li.append(c);
+        ul.append(li);
+      }
+      sec.append(ul);
+      return sec;
+    },
+    months(d, b) {
+      const sec = secOf(b.title, b.side), ul = mk(doc, 'ul', 'w-months');
+      for (const r of b.rows) { const li = numText(doc, mk(doc, 'li', r.on ? 'on' : ''), r.name); li.append(mk(doc, 'span', 'vh', r.on ? ' 채워짐' : ' 비어 있음')); ul.append(li); }
+      sec.append(ul);
+      return sec;
+    },
+    sheet(d, b) {
+      const box = mk(doc, 'div', 'w-sheet'), t = mk(doc, 'table'), hr = mk(doc, 'tr');
+      box.tabIndex = 0;
+      box.setAttribute('role', 'region');
+      box.setAttribute('aria-label', b.label);
+      for (const x of b.head) hr.append(mk(doc, 'th', '', x));
+      t.append(hr);
+      for (const r of b.rows) { const tr = mk(doc, 'tr'); for (const x of r) tr.append(mk(doc, 'td', '', x)); t.append(tr); }
+      box.append(t);
+      return box;
+    },
+  };
+  const workOf = d => [...headOf(d), ...d.blocks.map(b => BLOCKS[b.t]?.(d, b)), ...actsOf(d), noteOf(d)].filter(Boolean);
+  /* 적는 칸은 그 자리에 그대로 두고 나머지만 새로 놓는다. 칸의 수나 열쇠가 달라졌으면 그 칸 묶음도 새것이다 */
+  const unitOf = x => `${x.parentNode.className}|${x.parentNode.children[2]?.textContent || ''}`, optsOf = x => (x.tagName === 'SELECT' ? JSON.stringify([...x.children].map(o => [o.value, o.textContent])) : '');
+  const picOf = x => `${x.className}|${x.disabled === true}|${x.querySelector('img')?.getAttribute('src') || x.textContent}`;
+  function patchWork(wrap, d) {
+    const fieldsIn = n => [...n.querySelectorAll('[data-field]')], olds = new Map([...wrap.childNodes].filter(n => n.dataset?.fb).map(n => [n.dataset.fb, n]));
+    const next = workOf(d).map(n => {
+      const old = n.dataset?.fb ? olds.get(n.dataset.fb) : null;
+      if (!old) return n;
+      const a = fieldsIn(old), b = fieldsIn(n);
+      if (a.length !== b.length || a.some((x, i) => x.dataset.field !== b[i].dataset.field || x.tagName !== b[i].tagName || optsOf(x) !== optsOf(b[i]) || unitOf(x) !== unitOf(b[i]))) return n;
+      if (old.className !== n.className) old.className = n.className;
+      const pic = old.querySelector('.pic'), now = n.querySelector('.pic');
+      if (pic && now && picOf(pic) !== picOf(now)) { old.insertBefore(now, pic); pic.remove(); }
+      a.forEach((x, i) => {
+        const y = b[i], lx = x.parentNode.children[0], ly = y.parentNode.children[0];
+        for (const k of ['placeholder', 'maxlength']) { const v = y.getAttribute(k); if (v !== x.getAttribute(k)) { if (v === null) x.removeAttribute(k); else x.setAttribute(k, v); } }
+        if (lx.textContent !== ly.textContent) lx.replaceChildren(...ly.childNodes);
+        if (doc.activeElement !== x && x.value !== y.value) x.value = y.value;
+      });
+      return old;
+    });
+    // 옆으로 밀어 두신 표는 칸을 바꾸셔도 그 자리에 둔다
+    const sheets = n => [...n].filter(x => x.classList?.contains('w-sheet')), slid = sheets(wrap.childNodes).map(x => x.scrollLeft || 0);
+    const kept = new Set(next);
+    for (const n of [...wrap.childNodes]) if (!kept.has(n)) n.remove();
+    let at = 0;
+    for (const n of next) {
+      if (wrap.childNodes[at] !== n) wrap.insertBefore(n, wrap.childNodes[at] || null);
+      at++;
+    }
+    sheets(next).forEach((x, i) => { if (slid[i]) x.scrollLeft = slid[i]; });
+    return true;
+  }
+  /* forget: 다른 일을 펼쳤다. 앞 금액에서 굴러오지 않게 잊는다 */
+  return { textBlock, headOf, tableOf, draftOf, actsOf, noteOf, workOf, patchWork, forget: () => rolled.clear() };
+}
+
 export function createTodayListView(host, send, doc, { reduced = () => false } = {}) {
   if (!host || !doc) return { render() {}, focusHead() {}, dispose() {} };
   host.replaceChildren();
@@ -91,6 +427,8 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     if (fill) fill(b, c); else if (/\d/.test(c.label)) b.append(numText(doc, mk(doc, 'span'), c.label)); else numText(doc, b, c.label);
     return b;
   }
+
+  const { textBlock, headOf, tableOf, draftOf, actsOf, noteOf, workOf, patchWork, forget } = createBlocks({ doc, ctl, reduced });
 
   let last = { list: '', detail: '', foot: '', toast: '', menu: '' };
   let rowsBefore = [], detailId = '', wasOpen = false, follow = false, weekWas = null, menuFor = '', menuAt = null, narrowSent = null;
@@ -235,60 +573,6 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
   }
 
   /* ── 자세히 ── */
-  function textBlock(cls, text, role) {
-    if (!text) return null;
-    const p = mk(doc, 'p', cls, text);
-    if (role) p.setAttribute('role', role);
-    return p;
-  }
-  function headOf(d) {
-    const out = [];
-    const k = mk(doc, 'p', 'd-k');
-    k.append(doc.createTextNode(d.k || ''));
-    if (d.kn) { k.append(doc.createTextNode(' ')); k.append(numText(doc, mk(doc, 'span', 'n'), d.kn)); }
-    out.push(k, mk(doc, 'h2', 'd-h', d.head));
-    const lead = textBlock('d-lead', d.lead);
-    if (lead) out.push(lead);
-    return out;
-  }
-  function tableOf(rows) {
-    if (!Array.isArray(rows) || !rows.length) return null;
-    const dl = mk(doc, 'dl', 'd-tab');
-    for (const [a, b] of rows) dl.append(mk(doc, 'dt', '', a), numText(doc, mk(doc, 'dd'), b));
-    return dl;
-  }
-  function draftOf(dr) {
-    if (!dr?.text) return [];
-    const box = mk(doc, 'div', 'd-draft');
-    box.tabIndex = 0;
-    box.dataset.draft = '';
-    box.setAttribute('aria-label', dr.label);
-    box.append(mk(doc, 'div', 'd-txt', dr.text));
-    return [mk(doc, 'p', 'd-lb', dr.label), box];
-  }
-  /* 동작 줄: 동의 글을 펼친 동작은 그 글과 확인, 닫기 */
-  function actsOf(d) {
-    const out = [], btns = mk(doc, 'div', 'd-btns');
-    for (const a of d.acts) {
-      if (a.block) continue;
-      if (a.consent) {
-        const box = mk(doc, 'div', 'd-consent');
-        box.setAttribute('role', 'group');
-        box.append(mk(doc, 'p', 'd-ct', a.consent.text));
-        if (a.consent.points.length) { const ul = mk(doc, 'ul', 'd-ul'); for (const t of a.consent.points) ul.append(mk(doc, 'li', '', t)); box.append(ul); }
-        const row = mk(doc, 'div', 'd-btns');
-        for (const id of ['ok:' + a.id, 'no:' + a.id]) { const b = ctl(id, 'btn'); if (b) row.append(b); }
-        box.append(row);
-        out.push(box);
-        continue;
-      }
-      const b = ctl('act:' + a.id, 'btn');
-      if (b) { if (a.busy) b.setAttribute('aria-busy', 'true'); btns.append(b); }
-    }
-    if (btns.childElementCount) out.unshift(btns);
-    return out;
-  }
-  function noteOf(d) { return textBlock(d.fail ? 'd-note fail' : 'd-note', d.note, d.fail ? 'alert' : 'status'); }
   function sheetTop(d) {
     const top = mk(doc, 'div', 'sheet-top');
     const back = ctl('back', 'tl-back', (b, c) => { const t = mk(doc, 'span', '', c.label); t.dataset.cl = ''; b.append(icon(doc, 'back', 'ic chev'), t); });
@@ -402,254 +686,6 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     for (const n of [previewOf(d.preview), tableOf(d.table), ...actsOf(d), noteOf(d)]) if (n) wrap.append(n);
     return true;
   }
-  /* ── 조각으로 짓는 자세히(work) ──
-     장면이 준 조각을 차례대로 그린다. 조각 안에서 누를 것도 모두 장면의 단추 목록에서 온 것이라 ctl로만 짓는다.
-     금액은 앞 값에서 새 값으로 0.4초 동안 굴러간다 */
-  const rolled = new Map();
-  const comma = n => Math.round(n).toLocaleString('ko-KR');
-  function rollOf(key, n, cls = '') {
-    const el = mk(doc, 'span', `tl-nm ${cls}`.trim(), comma(n)), raf = doc.defaultView?.requestAnimationFrame, was = rolled.get(key);
-    rolled.set(key, n);
-    if (was === undefined || was === n || reduced() || typeof raf !== 'function') return el;
-    const t0 = Date.now(), D = 420;
-    el.textContent = comma(was);
-    const f = () => {
-      const p = Math.min(1, (Date.now() - t0) / D), e = 1 - Math.pow(1 - p, 3);
-      el.textContent = comma(p < 1 ? Math.round((was + (n - was) * e) / 10) * 10 : n);
-      if (p < 1 && el.isConnected !== false) raf(f);
-    };
-    raf(f);
-    return el;
-  }
-  function secOf(title, side) {
-    const sec = mk(doc, 'section', 'w-sec'), h = mk(doc, 'h3', 'w-h');
-    h.append(mk(doc, 'b', '', title));
-    if (side) h.append(numText(doc, mk(doc, 'span'), side));
-    sec.append(h);
-    return sec;
-  }
-  const inAct = (d, id, cls, fill) => {
-    const b = ctl(`act:${d.id}:${id}`, cls, fill), a = d.acts.find(x => x.id === `${d.id}:${id}`);
-    if (b && a?.busy) b.setAttribute('aria-busy', 'true');
-    return b;
-  };
-  /* 고르고 켜는 단추: 지금 고른 것은 aria-pressed로 말한다 */
-  const pressed = (d, id, cls, fill) => {
-    const b = inAct(d, id, cls, fill);
-    if (b) b.setAttribute('aria-pressed', String(d.acts.find(x => x.id === `${d.id}:${id}`)?.on === true));
-    return b;
-  };
-  const named = (cls, text) => { const n = mk(doc, 'b', cls, text); n.dataset.cl = ''; return n; };
-  const BLOCKS = {
-    say: (d, b) => numText(doc, mk(doc, 'p', b.strong ? 'w-say strong' : 'w-say'), b.text),
-    drop(d, b) {
-      const box = mk(doc, 'div', 'w-drop');
-      for (const g of b.rows) {
-        const part = mk(doc, 'div', 'w-dg'), ul = mk(doc, 'ul');
-        part.append(mk(doc, 'h3', '', g.name));
-        for (const r of g.items) {
-          const li = mk(doc, 'li', r.on ? 'on' : ''), x = mk(doc, 'span');
-          x.append(mk(doc, 'b', '', r.name), mk(doc, 'small', '', r.where));
-          li.append(x, numText(doc, mk(doc, 'span', 'st'), r.state));
-          ul.append(li);
-        }
-        part.append(ul);
-        box.append(part);
-      }
-      return box;
-    },
-    sums(d, b) {
-      const dl = mk(doc, 'dl', 'w-sums');
-      for (const r of b.rows) {
-        const x = mk(doc, 'div'), dd = numText(doc, mk(doc, 'dd'), r.text);
-        if (r.unit) dd.append(mk(doc, 'em', '', r.unit));
-        x.append(mk(doc, 'dt', '', r.name), dd);
-        dl.append(x);
-      }
-      return dl;
-    },
-    merge(d, b) {
-      const sec = secOf(b.title), box = mk(doc, 'div', 'w-merge'), ul = mk(doc, 'ul');
-      const card = (r, cls) => { const n = mk(doc, cls ? 'div' : 'li', cls), l = mk(doc, 'span', 'l'); l.append(mk(doc, 'span', '', r.name), numText(doc, mk(doc, 'span', 'v'), r.text)); n.append(mk(doc, 'small', '', r.k), l); return n; };
-      for (const r of b.from) ul.append(card(r, ''));
-      const svg = doc.createElementNS(SVGNS, 'svg');
-      svg.setAttribute('viewBox', '0 0 44 84');
-      svg.setAttribute('aria-hidden', 'true');
-      for (const p of ['M0 20h14q8 0 8 8v6q0 8 8 8h14', 'M0 64h14q8 0 8-8v-6q0-8 8-8']) { const n = doc.createElementNS(SVGNS, 'path'); n.setAttribute('d', p); svg.append(n); }
-      box.append(ul, svg, card(b.to, 'one'));
-      sec.append(box);
-      return sec;
-    },
-    toggle(d, b) {
-      return pressed(d, b.act, b.small ? 'w-chk' : 'w-sw', (n, c) => {
-        const x = mk(doc, 'span'), knob = mk(doc, 'i');
-        x.append(named('', c.label));
-        if (b.line) x.append(mk(doc, 'small', '', b.line));
-        if (b.small) { knob.append(icon(doc, 'check', 'ic ck')); n.append(knob, x); } else n.append(x, knob);
-      });
-    },
-    big(d, b) {
-      const box = mk(doc, 'div', b.bar ? 'w-due' : 'w-big'), v = mk(doc, 'p', 'v');
-      if (b.label) box.append(mk(doc, 'span', 'lb', b.label));
-      if (b.side) box.append(numText(doc, mk(doc, 'span', 'sd'), b.side));
-      v.append(rollOf(`${d.id}:${b.id}`, b.n), mk(doc, 'em', '', b.unit));
-      box.append(v);
-      if (b.lines?.length) { const p = mk(doc, 'p', 'by'); for (const t of b.lines) p.append(numText(doc, mk(doc, 'span'), t)); box.append(p); }
-      return box;
-    },
-    picks(d, b) {
-      const ul = mk(doc, 'ul', 'w-picks');
-      for (const r of b.rows) {
-        const li = mk(doc, 'li', r.done ? 'done' : ''), x = mk(doc, 'span', 'x'), two = mk(doc, 'span', 'two');
-        x.append(numText(doc, mk(doc, 'b'), r.title), numText(doc, mk(doc, 'small'), r.why));
-        if (r.gain) x.append(numText(doc, mk(doc, 'small', 'ef'), r.gain));
-        two.setAttribute('role', 'group');
-        two.setAttribute('aria-label', r.title);
-        for (const id of [r.a, r.b]) { const n = pressed(d, id, 'w-p'); if (n) two.append(n); }
-        li.append(x, numText(doc, mk(doc, 'span', 'amt'), r.text), two);
-        ul.append(li);
-      }
-      return ul;
-    },
-    bars(d, b) {
-      const box = mk(doc, 'div', 'w-bars');
-      for (const r of b.rows) {
-        const fill = n => {
-          const l = mk(doc, 'span', 'l'), tr = mk(doc, 'span', 'tr'), i = mk(doc, 'i'), v = mk(doc, 'span', 'a');
-          const nm = r.act ? named('', r.name) : mk(doc, 'b', '', r.name);
-          l.append(nm);
-          if (r.line) l.append(numText(doc, mk(doc, 'small'), r.line));
-          tr.setAttribute('aria-hidden', 'true');
-          i.style.setProperty('left', `${r.from}%`);
-          i.style.setProperty('width', `${r.width}%`);
-          tr.append(i);
-          if (r.sum) v.append(rollOf(`${d.id}:bar`, r.n), doc.createTextNode(r.unit || '')); else numText(doc, v, r.text);
-          n.append(l, tr, v);
-          if (r.act) n.append(icon(doc, 'right', 'ic chev'));
-        };
-        if (r.act) { const n = inAct(d, r.act, 'w-bar', fill); if (n) box.append(n); } else { const n = mk(doc, 'div', r.sum ? 'w-bar sum' : 'w-bar'); fill(n); box.append(n); }
-      }
-      return box;
-    },
-    alerts(d, b) {
-      const ul = mk(doc, 'ul', 'w-alerts');
-      for (const r of b.rows) {
-        const li = mk(doc, 'li');
-        li.append(mk(doc, 'i', 'dot'), numText(doc, mk(doc, 'span'), r.text));
-        if (r.act) { const n = inAct(d, r.act, 'btn w-go'); if (n) li.append(n); }
-        ul.append(li);
-      }
-      return ul;
-    },
-    choice(d, b) {
-      const box = mk(doc, 'div', 'w-choice');
-      box.setAttribute('role', 'group');
-      box.setAttribute('aria-label', b.label);
-      if (b.show) box.append(mk(doc, 'p', 'd-lb', b.label));
-      const two = mk(doc, 'div', 'two');
-      for (const id of b.acts) { const n = pressed(d, id, 'w-p'); if (n) two.append(n); }
-      box.append(two);
-      return box;
-    },
-    fields(d, b) {
-      const box = mk(doc, 'div', b.one ? 'w-fields one' : 'w-fields');
-      if (b.id) box.dataset.fb = b.id;
-      for (const f of b.fields) {
-        const lab = mk(doc, 'label', f.multi ? 'd-f multi' : f.unit ? 'd-f unit' : 'd-f'), input = mk(doc, Array.isArray(f.options) ? 'select' : f.multi ? 'textarea' : 'input');
-        if (Array.isArray(f.options)) for (const o of f.options) { const opt = mk(doc, 'option', '', o.label); opt.value = o.value; input.append(opt); }
-        else {
-          if (!f.multi) input.type = 'text';
-          input.setAttribute('autocomplete', 'off');
-          input.setAttribute('spellcheck', 'false');
-          input.setAttribute('maxlength', String(f.max));
-          if (f.hint) input.setAttribute('placeholder', f.hint);
-          if (f.num) input.setAttribute('inputmode', 'numeric');
-        }
-        input.dataset.field = f.key;
-        input.value = f.value;
-        const head = mk(doc, 'span', 'lb', f.label);
-        if (f.side) head.append(doc.createTextNode(' '), mk(doc, 'small', '', f.side));
-        lab.append(head, input);
-        if (f.unit) lab.append(mk(doc, 'span', 'u', f.unit));
-        box.append(lab);
-      }
-      return box;
-    },
-    table(d, b) {
-      const dl = mk(doc, 'dl', 'd-tab');
-      for (const [a, v, strong] of b.rows) dl.append(mk(doc, 'dt', strong ? 'sum' : '', a), numText(doc, mk(doc, 'dd', strong ? 'sum' : ''), v));
-      return dl;
-    },
-    draft: (d, b) => { const box = mk(doc, 'div', 'w-draft'); box.append(...draftOf(b)); return box; },
-    files(d, b) {
-      const sec = secOf(b.title, b.side), ul = mk(doc, 'ul', 'w-files');
-      for (const r of b.rows) { const li = mk(doc, 'li', r.bad ? 'bad' : r.long ? 'long' : ''); li.append(mk(doc, 'b', '', r.name), numText(doc, mk(doc, 'span'), r.text)); ul.append(li); }
-      sec.append(ul);
-      return sec;
-    },
-    cells(d, b) {
-      const sec = secOf(b.title, b.side), ul = mk(doc, 'ul', 'w-cells'), h = mk(doc, 'li', 'h');
-      h.append(...b.cols.map((t, i) => mk(doc, 'span', i ? 'n' : '', t)), mk(doc, 'span'));
-      ul.append(h);
-      for (const r of b.rows) {
-        const li = mk(doc, 'li', r.sum ? 'sum' : '');
-        li.append(mk(doc, 'b', '', r.name), numText(doc, mk(doc, 'span', 'n s'), r.x), numText(doc, mk(doc, 'span', 'n t'), r.y));
-        const c = r.act ? inAct(d, r.act, 'w-copy', (n, x) => { n.setAttribute('aria-label', x.label); n.append(icon(doc, r.done ? 'check' : 'copy', r.done ? 'ic ck' : 'ic')); }) : mk(doc, 'span');
-        if (c) li.append(c);
-        ul.append(li);
-      }
-      sec.append(ul);
-      return sec;
-    },
-    months(d, b) {
-      const sec = secOf(b.title, b.side), ul = mk(doc, 'ul', 'w-months');
-      for (const r of b.rows) { const li = numText(doc, mk(doc, 'li', r.on ? 'on' : ''), r.name); li.append(mk(doc, 'span', 'vh', r.on ? ' 채워짐' : ' 비어 있음')); ul.append(li); }
-      sec.append(ul);
-      return sec;
-    },
-    sheet(d, b) {
-      const box = mk(doc, 'div', 'w-sheet'), t = mk(doc, 'table'), hr = mk(doc, 'tr');
-      box.tabIndex = 0;
-      box.setAttribute('role', 'region');
-      box.setAttribute('aria-label', b.label);
-      for (const x of b.head) hr.append(mk(doc, 'th', '', x));
-      t.append(hr);
-      for (const r of b.rows) { const tr = mk(doc, 'tr'); for (const x of r) tr.append(mk(doc, 'td', '', x)); t.append(tr); }
-      box.append(t);
-      return box;
-    },
-  };
-  const workOf = d => [...headOf(d), ...d.blocks.map(b => BLOCKS[b.t]?.(d, b)), ...actsOf(d), noteOf(d)].filter(Boolean);
-  /* 적는 칸은 그 자리에 그대로 두고 나머지만 새로 놓는다. 칸의 수나 열쇠가 달라졌으면 그 칸 묶음도 새것이다 */
-  const unitOf = x => `${x.parentNode.className}|${x.parentNode.children[2]?.textContent || ''}`, optsOf = x => (x.tagName === 'SELECT' ? JSON.stringify([...x.children].map(o => [o.value, o.textContent])) : '');
-  function patchWork(wrap, d) {
-    const fieldsIn = n => [...n.querySelectorAll('[data-field]')], olds = new Map([...wrap.childNodes].filter(n => n.dataset?.fb).map(n => [n.dataset.fb, n]));
-    const next = workOf(d).map(n => {
-      const old = n.dataset?.fb ? olds.get(n.dataset.fb) : null;
-      if (!old) return n;
-      const a = fieldsIn(old), b = fieldsIn(n);
-      if (a.length !== b.length || a.some((x, i) => x.dataset.field !== b[i].dataset.field || x.tagName !== b[i].tagName || optsOf(x) !== optsOf(b[i]) || unitOf(x) !== unitOf(b[i]))) return n;
-      if (old.className !== n.className) old.className = n.className;
-      a.forEach((x, i) => {
-        const y = b[i], lx = x.parentNode.children[0], ly = y.parentNode.children[0];
-        for (const k of ['placeholder', 'maxlength']) { const v = y.getAttribute(k); if (v !== x.getAttribute(k)) { if (v === null) x.removeAttribute(k); else x.setAttribute(k, v); } }
-        if (lx.textContent !== ly.textContent) lx.replaceChildren(...ly.childNodes);
-        if (doc.activeElement !== x && x.value !== y.value) x.value = y.value;
-      });
-      return old;
-    });
-    // 옆으로 밀어 두신 표는 칸을 바꾸셔도 그 자리에 둔다
-    const sheets = n => [...n].filter(x => x.classList?.contains('w-sheet')), slid = sheets(wrap.childNodes).map(x => x.scrollLeft || 0);
-    const kept = new Set(next);
-    for (const n of [...wrap.childNodes]) if (!kept.has(n)) n.remove();
-    let at = 0;
-    for (const n of next) {
-      if (wrap.childNodes[at] !== n) wrap.insertBefore(n, wrap.childNodes[at] || null);
-      at++;
-    }
-    sheets(next).forEach((x, i) => { if (slid[i]) x.scrollLeft = slid[i]; });
-    return true;
-  }
   function fineOf(d) {
     const out = headOf(d);
     for (const g of d.groups) {
@@ -694,7 +730,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     const wrap = mk(doc, 'div', 'd-wrap');
     wrap.dataset.kind = d?.kind || (run ? 'run' : 'none');
     if (id && id !== detailId && !reduced()) wrap.classList.add('enter');
-    if (id !== detailId) rolled.clear();
+    if (id !== detailId) forget();
     const parts = !d ? (run ? runOf(run) : []) : d.kind === 'fine' ? fineOf(d) : d.kind === 'reply' ? replyOf(d) : d.kind === 'form' ? formOf(d) : d.kind === 'work' ? workOf(d) : cardOf(d);
     wrap.append(...parts);
     pane.replaceChildren(...(open ? [sheetTop(d)] : []), wrap);
