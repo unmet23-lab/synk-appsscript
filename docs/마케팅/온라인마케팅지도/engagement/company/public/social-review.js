@@ -17,7 +17,7 @@
   const optionNames={firstComment:'첫 댓글',hashtags:'해시태그',altText:'대체 텍스트',privacy:'공개 범위',utm:'UTM 태그',board:'핀터레스트 보드',whoCanReply:'답글 허용',coverUrl:'표지 그림 주소',link:'링크',notifyOnly:'SNS 앱에서 직접 올림',madeForKids:'아동용 콘텐츠',madeWithAi:'AI 제작 표시',paidPartnership:'유료 파트너십',thumbnailTimestamp:'표지로 쓸 장면',notifySubscribers:'구독자에게 알림',shareToFeed:'피드에도 공유',language:'제목·설명 언어',audioLanguage:'영상 언어',categoryId:'유튜브 카테고리'};
   const valueNames={privacy:{public:'전체 공개',unlisted:'링크가 있는 사람만',private:'비공개'},whoCanReply:{everyone:'누구나',following:'내가 팔로우하는 계정',mentionedUsers:'언급한 계정만',subscribers:'구독자만',verified:'인증된 계정만'},categoryId:{1:'영화/애니메이션',2:'자동차/교통',10:'음악',15:'애완동물/동물',17:'스포츠',19:'여행/이벤트',20:'게임',22:'인물/블로그',23:'코미디',24:'엔터테인먼트',25:'뉴스/정치',26:'노하우/스타일',27:'교육',28:'과학기술',29:'비영리/사회운동'}};
   // 지난 판과 바뀐 곳(10-24): 서버가 링크를 만들 때 직전에 답을 받은 판과 견줘 얼려 둔 것을 그린다(social-review-changes.mjs).
-  const FIELD={title:'게시물 이름',body:'공통 문구',account:'계정 이름',format:'형식',variantTitle:'제목',text:'문구',media:'사진·영상',options:'함께 보내는 설정',copyVariants:'반복 게시 문구',schedule:'올라가는 때',recurrence:'반복',expiresAt:'올리는 마감'};
+  const FIELD={title:'게시물 이름',body:'공통 문구',account:'계정 이름',format:'형식',variantTitle:'제목',text:'문구',media:'사진·영상',cover:'표지 그림',options:'함께 보내는 설정',copyVariants:'반복 게시 문구',schedule:'올라가는 때',recurrence:'반복',expiresAt:'올리는 마감'};
   const KIND={image:'사진',video:'영상',audio:'소리'},MOVE={replaced:'바뀜',added:'새로 더함',removed:'뺌',moved:'자리 바뀜'};
   const ZONE='Asia/Seoul',urls=new Set(),targets=new Map();
   let state=null,busy=false,pending=null,closed=false,shown='',formInView=false;
@@ -95,8 +95,8 @@
     if(!(w>0&&h>0))return media.type==='video'?'r-169':'r-45';
     const r=h/w;return r>=1.6?'r-916':r>=1.15?'r-45':r>=.85?'r-11':'r-169';
   }
-  function frame(media,index,total,alt,badge){
-    const video=media.type==='video',word=video?'영상 보기':'사진 보기';
+  function frame(media,index,total,alt,badge,word=media.type==='video'?'영상 보기':'사진 보기'){
+    const video=media.type==='video';
     const figure=el('figure','frame '+ratio(media)),load=el('button','load'),label=el('span','load-word',word),problem=el('p','frame-error');
     load.type='button';problem.hidden=true;
     load.append(label,el('span','load-meta',[video&&media.duration?clock(media.duration):'',media.width&&media.height?media.width+'×'+media.height:''].filter(Boolean).join(' · ')));
@@ -143,8 +143,13 @@
     who.append(el('strong',null,name));if(account.profile&&account.profile!==name)who.append(el('span',null,account.profile));
     head.append(el('span','avatar',Array.from(name)[0]||'·'),who,el('span','where',[has(PLATFORM,platform)?PLATFORM[platform]:platform,has(FORMAT,variant.format)?FORMAT[variant.format]:variant.format].filter(Boolean).join(' · ')));
     card.append(head);
-    const media=Array.isArray(variant.media)?variant.media:[],alt=typeof variant.options?.altText==='string'?variant.options.altText:'';
-    if(media.length){const box=el('div',media.length>1?'media is-strip':'media');media.forEach((item,index)=>box.append(frame(item,index,media.length,alt,mark?.media.get(item.key))));card.append(box);}
+    const media=Array.isArray(variant.media)?variant.media:[],cover=variant.cover||null,alt=typeof variant.options?.altText==='string'?variant.options.altText:'';
+    if(media.length){
+      const box=el('div',media.length>1||cover?'media is-strip':'media');media.forEach((item,index)=>box.append(frame(item,index,media.length,alt,mark?.media.get(item.key))));
+      // 릴스에 함께 보내는 표지 그림은 영상 옆에 나란히 둔다. 첨부가 아니라서 장수에는 세지 않는다.
+      if(cover){const changed=mark?.media.get(cover.key);box.append(frame(cover,0,1,'표지 그림',changed?changed.replace(noun('image'),'표지 그림'):'표지 그림','표지 그림 보기'));}
+      card.append(box);
+    }
     const caption=el('div','caption');
     if(mark&&(mark.fields.has('text')||mark.fields.has('variantTitle')&&TITLED.has(platform)))caption.append(tag('문구 바뀜'));
     if(TITLED.has(platform)&&variant.title)caption.append(el('p','post-title',variant.title));
@@ -244,8 +249,8 @@
     return typeof value==='object'?JSON.stringify(value):String(value);
   }
   const optionText=(key,value)=>value==null||value===''?'없음':String(optionValue(key,value));
-  function fileLine(item){
-    const where=item.change==='moved'?noun(item.type)+' '+item.from+' → '+item.index:past(item)+noun(item.type)+' '+item.index;
+  function fileLine(item,field){
+    const where=field==='cover'?'표지 그림':item.change==='moved'?noun(item.type)+' '+item.from+' → '+item.index:past(item)+noun(item.type)+' '+item.index;
     const meta=[item.type==='video'&&item.duration?clock(item.duration):'',item.width&&item.height?item.width+'×'+item.height:''].filter(Boolean).join(' · ');
     const was=item.change==='replaced'&&item.before?' (전: '+[noun(item.before.type),item.before.width&&item.before.height?item.before.width+'×'+item.before.height:''].filter(Boolean).join(' ')+')':'';
     return where+' '+(has(MOVE,item.change)?MOVE[item.change]:'')+(meta?' · '+meta:'')+was;
@@ -253,6 +258,7 @@
   function brief(change){
     const items=Array.isArray(change.items)?change.items:[];
     if(change.kind==='text')return lineCount(change.stats);
+    if(change.field==='cover')return items.map(item=>MOVE[item.change]||'').join(' · ');
     if(change.kind==='media')return items.map(item=>item.change==='moved'?noun(item.type)+' '+item.from+' → '+item.index+' 자리 바뀜':past(item)+noun(item.type)+' '+item.index+' '+(MOVE[item.change]||'')).join(' · ');
     if(change.kind==='options')return items.map(item=>has(optionNames,item.key)?optionNames[item.key]:item.key).join(' · ');
     if(change.kind==='copies')return items.map(item=>past(item)+'문구 '+(item.index+1)+' '+(COPY[item.change]||'')).join(' · ');
@@ -289,7 +295,7 @@
     if(change.kind==='presence')box.append(el('p','note',change.change==='added'?'이번 판에 이 계정 게시물을 새로 더했어요.':'이 계정에는 이번 판에서 올리지 않아요.'));
     else if(change.kind==='text')box.append(lines(change.rows,change.truncated));
     else if(change.kind==='value'){size+=2;box.append(pair(valueText(change.field,change.before),valueText(change.field,change.after)));}
-    else if(change.kind==='media'){const list=el('ul','change-files');for(const item of items){list.append(el('li',null,fileLine(item)));size++;}box.append(list);}
+    else if(change.kind==='media'){const list=el('ul','change-files');for(const item of items){list.append(el('li',null,fileLine(item,change.field)));size++;}box.append(list);}
     else if(change.kind==='options')for(const item of items){box.append(el('h4',null,has(optionNames,item.key)?optionNames[item.key]:item.key),either(item,value=>optionText(item.key,value)));size++;}
     else if(change.kind==='copies')for(const item of items){
       box.append(el('h4',null,past(item)+'문구 '+(item.index+1)+' — '+(item.change==='moved'?'문구 '+(item.from+1)+'에서 자리를 옮겼어요':COPY[item.change]||'')));size++;

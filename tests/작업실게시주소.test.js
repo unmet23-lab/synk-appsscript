@@ -341,3 +341,15 @@ test('상태 · 상태 --캐시는 지움 · 보류 줄의 상태를 서버 값(
     fs.rmSync(dir, { recursive: true });
   }
 });
+
+test('인스타그램이 표지 그림을 받지 않아 표지 없이 나간 판은 주소와 함께 빠짐을 적고, 두 번째 회차는 고칠 것이 없다(12-25)', async t => {
+  const f = fixture(t);
+  const dir = f.episode('synkbrief_필라테스예약_20261113', [igRow(), ytRow()]);
+  const cache = f.withJob(JOB_IG, { coverDropped: true });
+  assert.equal((await f.예약.fillPublished(f.repo, cache, { run: true })).고침.length, 1);
+  const [ig, yt] = f.read(dir).판;
+  assert.equal(ig.coverSkipped, true);
+  assert.deepEqual(ig.표지빠짐, { 때: '2026-11-16T12:01:18.000Z', 까닭: '인스타그램이 표지 그림을 받지 않음' });
+  assert.deepEqual(yt, ytRow());
+  assert.equal((await f.예약.fillPublished(f.repo, cache, { run: true })).고침.length, 0);
+});

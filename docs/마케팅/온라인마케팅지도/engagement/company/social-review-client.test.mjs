@@ -252,3 +252,11 @@ test('loading (12-08): the review link check shows Solio with 11-dot LED eyes fr
   assert.match(/@media \(forced-colors:active\)\{([\s\S]*?)\n\}/.exec(css)[1],/\.review-loading\{border:1px solid CanvasText\}|,\.review-loading\{border:1px solid CanvasText\}/);
   assert.match(css,/--paper:#000000;/,'pure black stays');
 });
+
+test('릴스 표지 그림은 영상 옆에 이름을 달고 보이며, 눌러야 불러온다(2026-12-25)',async()=>{
+  const f=fixture(),variant={...opened.review.snapshot.variants[0],format:'reel',media:[{key:'v0m0',type:'video',mimeType:'video/mp4',width:1080,height:1920,duration:30}],cover:{key:'v0c',type:'image',mimeType:'image/jpeg',width:1080,height:1920}};
+  f.resolveRequest(0,{...opened,review:{...opened.review,snapshot:{...opened.review.snapshot,variants:[variant]}}});await flush();
+  const content=f.ids['review-content'],buttons=content.querySelectorAll('button');assert.match(f.text(content),/표지 그림 보기/);assert.doesNotMatch(f.text(content),/1\/2|2\/2/,'표지는 장수에 세지 않는다');
+  const load=buttons.find(button=>f.text(button).includes('표지 그림 보기')),action=load.handlers.click();assert.equal(JSON.parse(f.requests[1].options.body).mediaKey,'v0c');
+  f.resolveRequest(1,{type:'image/jpeg'});await action;assert.equal(content.querySelectorAll('img')[0].alt,'표지 그림');
+});

@@ -167,7 +167,7 @@ function scheduleChange(before=[],after=[]){
 const rowCount=node=>Array.isArray(node)?node.reduce((n,x)=>n+rowCount(x),0):node&&typeof node==='object'?(Array.isArray(node.rows)?node.rows.length:0)+Object.entries(node).reduce((n,[k,v])=>k==='rows'?n:n+rowCount(v),0):0;
 function strip(node){if(Array.isArray(node))node.forEach(strip);else if(node&&typeof node==='object'){if(Array.isArray(node.rows)&&node.rows.length){node.rows=[];node.truncated=true;}for(const [k,v] of Object.entries(node))if(k!=='rows')strip(v);}}
 
-// before·after는 publicSnapshot 꼴, ids는 판마다 [{channelId, media:[sha256…], copies:[문구 ID…]}](계정 순서) — 결과로는 나가지 않는다.
+// before·after는 publicSnapshot 꼴, ids는 판마다 [{channelId, media:[sha256…], cover:sha256, copies:[문구 ID…]}](계정 순서) — 결과로는 나가지 않는다.
 // 바뀐 곳이 0개면 보이는 내용이 같은 것이다(부르는 쪽의 state 'same').
 export function compareReviews(before,after,ids,room=budget()){
   const changes=[],push=change=>{if(change)changes.push(change);};
@@ -184,6 +184,8 @@ export function compareReviews(before,after,ids,room=budget()){
     push(textField('text',b.text,v.text,room,scope));
     const media=mediaChange(b.media.map((m,k)=>({...m,id:ids.before[was.i].media[k]})),v.media.map((m,k)=>({...m,id:ids.after[i].media[k]})));
     if(media)changes.push({kind:'media',field:'media',...scope,items:media});
+    const cover=mediaChange(b.cover?[{...b.cover,id:ids.before[was.i].cover}]:[],v.cover?[{...v.cover,id:ids.after[i].cover}]:[]);
+    if(cover)changes.push({kind:'media',field:'cover',...scope,items:cover});
     const options=optionChanges(b.options,v.options,room);if(options.length)changes.push({kind:'options',field:'options',...scope,items:options});
     const copies=copyChanges(b.copyVariants,v.copyVariants,ids.before[was.i].copies,ids.after[i].copies,room);if(copies.length)changes.push({kind:'copies',field:'copyVariants',...scope,items:copies});
   });
