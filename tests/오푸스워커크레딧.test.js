@@ -400,7 +400,8 @@ test('인자 — --크레딧 · --구독만 · --크레딧임박일을 읽고 �
   assert.equal(await 종료(['--크레딧', '--model', 'claude-fable-5-2']), 2);
   assert.equal(await 종료(['--크레딧', '--', '--resume', 'abc']), 2);
   assert.equal(await 종료(['--크레딧임박일', '32']), 2);
-  assert.equal(await 종료(['--model', 'claude-fable-5-2'], { SYNK_OPUS_CREDIT_MODE: 'only' }), 2);
+  // 이 PC에는 크레딧을 끈 설정(SYNK_OPUS_NO_CREDIT=1)이 있고 그 값이 모드보다 앞선다. 물려받으면 여기서만 깨진다.
+  assert.equal(await 종료(['--model', 'claude-fable-5-2'], { SYNK_OPUS_CREDIT_MODE: 'only', SYNK_OPUS_NO_CREDIT: '' }), 2);
   // GA8 · Fable 별칭(fable · FABLE · fable[1m] · fable-…)도 막는다.
   for (const m of ['fable', 'FABLE', 'fable[1m]', ' fable ', 'fable-5-2', 'Claude-Fable-5-2']) {
     assert.equal(await 종료(['--크레딧', '--model', m]), 2, m);

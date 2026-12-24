@@ -976,14 +976,14 @@ async function runScheduledTask(o = {}) {
         const fetch = runSync(spawnSyncImpl, 'git', ['-C', mainRepo, 'fetch', 'origin', 'master'], { env, timeout: Math.min(120_000, gitBudget()) });
         if (fetch.status !== 0) say('git fetch 실패로 로컬 origin/master를 쓴다');
         if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
-        const fallback = (why) => { poolExhausted = true; say('일회성 사본으로 진행한다 (' + why + ')'); return null; };
+        const fallback = (why, detail) => { poolExhausted = true; say('일회성 사본으로 진행한다 (' + String(detail || why).slice(0, 300) + ')'); return null; };
         try {
           poolLease = pool.acquireWarmWorktree({
             repoRoot: mainRepo, poolDir: o.poolDir, env, targetCommit: 'origin/master', fetchRemote: null,
             timeoutMs: gitBudget(),
             holderId: 'wsched/' + id, reconnectNodeModules: false, lightSparse: task.worktree === 'light', onFallback: fallback,
           });
-        } catch (e) { fallback(e.code || e.message); }
+        } catch (e) { fallback(e.message || e.code); }
         if (budgetLeft() < MIN_WORKER_MS) return await exhausted();
         if (poolLease) {
           if (poolLease.preservedWorktree) say('이전 회차 보존 사본 ' + poolLease.preservedWorktree);
