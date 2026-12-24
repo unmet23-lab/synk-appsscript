@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { 판정, 점검, 통과기록, 설정읽기, 숨고편들, 크몽편들, 상품자료, 열려있나, 저절로여는날, 한국날, 기본설정파일 } from '../tools/판매처점검.mjs';
+import { 판정, 점검, 통과기록, 설정읽기, 숨고편들, 크몽편들, 상품자료, 열려있나, 저절로여는날, 예약읽기, 한국날, 기본설정파일 } from '../tools/판매처점검.mjs';
 
 const 설정 = {
   옛말: ['첨벙', 'AI 모델 21명'],
@@ -293,6 +293,102 @@ test('접수 상태는 손님에게 가는 자료로만 읽고, 모르는 꼴은
   }
 });
 
+const 전달자리 = { id: 'delivery', 이름: '크몽 전자책 코드 전달', 꼴: '예약실행', 예약: '전달 예약', 늦음시간: 3,
+  멈추면: '그사이 책을 산 손님은 코드를 받지 못했을 수 있어요.', 전달기록: 'book-orders/kmong-delivery-v1', 보는곳: 'https://example.test/orders' };
+
+test('코드 전달 예약이 멈추거나 꺼지면 알리고, PC를 막 켠 동안은 기다리며, 코드가 나갔는지 확인 안 된 주문을 맨 먼저 알린다', () => {
+  const 지금 = 날('2026-12-25');
+  const 본 = (r = {}) => 판정({ 설정: { 자리: [전달자리] }, 지금,
+    결과들: { delivery: { ok: true, 상태: 'ACTIVE', 지난: 날('2026-12-25', '08:20'), 켜진시간: 100, 준비: true, 못보냄: 0, ...r } } });
+  assert.deepEqual(본().이벤트들, []);
+  assert.deepEqual(본().줄들, ['크몽 전자책 코드 전달: 12월 25일 8시 20분에 돎']);
+  const 밤새 = { 지난: 날('2026-12-24', '23:19') };
+  const 멈춤 = 본(밤새);
+  assert.deepEqual(아이디(멈춤), ['storefront-stopped-delivery']);
+  assert.equal(멈춤.이벤트들[0].title, '크몽 전자책 코드 전달 멈춤');
+  assert.equal(멈춤.이벤트들[0].detail, '12월 24일 23시 19분 뒤로 끝까지 돌지 못했어요. 그사이 책을 산 손님은 코드를 받지 못했을 수 있어요. Codex 앱이 켜져 있는지, 사용량이 남아 있는지 확인이 필요해요. https://example.test/orders');
+  assert.deepEqual(본({ ...밤새, 켜진시간: 0.2 }).이벤트들, [], 'PC를 막 켰으면 앱이 밀린 회차를 돌릴 틈을 준다');
+  assert.deepEqual(아이디(본({ 지난: 날('2026-12-24', '08:20'), 켜진시간: 0.2 })), ['storefront-stopped-delivery'], '아침마다 새로 켜는 PC라도 하루가 넘으면 알린다');
+  assert.deepEqual(본({ 지난: 날('2026-12-25', '06:00') }).이벤트들, [], '세 시간까지는 기다린다');
+  assert.match(본({ 상태: 'PAUSED' }).이벤트들[0].detail, /^예약이 꺼져 있어요\. 그사이 책을 산/);
+  assert.match(본({ 상태: '', 지난: 0 }).이벤트들[0].detail, /^예약이 없어졌어요\./);
+  assert.match(본({ 지난: 0 }).이벤트들[0].detail, /^아직 한 번도 끝까지 돌지 못했어요\./);
+  const 다막힘 = 본({ ...밤새, 못보냄: 2, 준비: false });
+  assert.deepEqual(아이디(다막힘), ['storefront-unsent-delivery', 'storefront-supply-delivery', 'storefront-stopped-delivery']);
+  assert.equal(다막힘.이벤트들[0].title, '코드가 나갔는지 확인 안 된 주문 2건');
+  assert.equal(다막힘.이벤트들[1].title, '크몽 전자책 코드 전달에 쓸 자료가 맞지 않음');
+  assert.deepEqual(다막힘.줄들, ['크몽 전자책 코드 전달: 12월 24일 23시 19분 뒤로 끝까지 돌지 못했어요, 확인 안 된 주문 2건, 보낼 자료가 맞지 않음']);
+});
+
+test('예약 상태는 Codex 앱의 기록에서, 확인 안 된 주문은 전달 기록의 파일 이름과 시각에서만 읽는다', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-전달-'));
+  try {
+    const 지금 = 날('2026-12-25');
+    const env = { CODEX_HOME: path.join(방, 'codex'), LOCALAPPDATA: path.join(방, 'local') };
+    const 읽기 = (z = 전달자리, 더 = {}) => 예약읽기(z, { 지금, env, 켜진시간: 50, 자료확인: async () => true, ...더 });
+    await assert.rejects(읽기(), '기록이 없으면 멈춘 것으로 치지 않고 못 읽은 것으로 둔다');
+    fs.mkdirSync(path.join(env.CODEX_HOME, 'sqlite'), { recursive: true });
+    const db = new DatabaseSync(path.join(env.CODEX_HOME, 'sqlite', 'codex.db'));
+    db.exec('CREATE TABLE automations (name TEXT, status TEXT, last_run_at INTEGER, target_thread_id TEXT)');
+    const 넣기 = db.prepare('INSERT INTO automations VALUES (?, ?, ?, ?)');
+    넣기.run('전달 예약', 'PAUSED', 날('2026-12-25', '08:50'), null);
+    넣기.run('전달 예약', 'ACTIVE', 날('2026-12-25', '08:20'), null);
+    넣기.run('다른 예약', 'ACTIVE', 날('2026-12-25', '08:55'), null);
+    넣기.run('이어 도는 예약', 'ACTIVE', 날('2026-12-25', '08:55'), 'th-1');
+    넣기.run('대화 없는 예약', 'ACTIVE', 날('2026-12-25', '08:55'), 'th-9');
+    db.close();
+    // 사용량 한도에 걸리면 회차는 시작한 때만 새로 찍고 답 없이 끝난다. 답을 남기고 끝난 때로 센다
+    const 대화방 = path.join(env.CODEX_HOME, 'sessions', '2026', '12', '23');
+    fs.mkdirSync(대화방, { recursive: true });
+    const 끝 = (때, 답) => JSON.stringify({ timestamp: new Date(때).toISOString(), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: 답 } });
+    const 기록글 = ['잘린 줄 "task_complete"', 끝(날('2026-12-25', '02:19'), '새 주문이 없습니다.'), 끝(날('2026-12-25', '03:19'), null), 끝(날('2026-12-25', '08:55'), null), ''].join('\n');
+    fs.writeFileSync(path.join(대화방, 'rollout-2026-12-23T21-48-20-th-1.jsonl'), 기록글);
+    const 이어도는 = await 읽기({ ...전달자리, 예약: '이어 도는 예약', 전달기록: undefined });
+    assert.equal(이어도는.지난, 날('2026-12-25', '02:19'));
+    // 대화를 보관함으로 옮겨도 마지막으로 끝난 때를 찾는다
+    fs.renameSync(path.join(env.CODEX_HOME, 'sessions'), path.join(env.CODEX_HOME, 'archived_sessions'));
+    assert.equal((await 읽기({ ...전달자리, 예약: '이어 도는 예약', 전달기록: undefined })).지난, 날('2026-12-25', '02:19'));
+    assert.deepEqual(아이디(판정({ 설정: { 자리: [전달자리] }, 결과들: { delivery: 이어도는 }, 지금 })), ['storefront-stopped-delivery']);
+    await assert.rejects(읽기({ ...전달자리, 예약: '대화 없는 예약' }), { code: 'SHAPE_CHANGED' });
+    assert.deepEqual(await 읽기(), { ok: true, 상태: 'ACTIVE', 지난: 날('2026-12-25', '08:20'), 켜진시간: 50, 준비: true, 못보냄: 0 }, '전달 기록 폴더가 아직 없어도 읽힌다');
+    assert.deepEqual(await 읽기({ ...전달자리, 예약: '없는 예약', 전달기록: undefined }), { ok: true, 상태: '', 지난: 0, 켜진시간: 50 });
+    const 기록 = path.join(env.LOCALAPPDATA, 'synk', 전달자리.전달기록);
+    const 맡기 = (이름, 보냄, 때) => {
+      fs.mkdirSync(path.join(기록, 이름), { recursive: true });
+      fs.writeFileSync(path.join(기록, `${이름}.claim`), 'x');
+      fs.utimesSync(path.join(기록, `${이름}.claim`), 때 / 1000, 때 / 1000);
+      if (보냄) fs.writeFileSync(path.join(기록, 이름, 'sent'), 'x');
+    };
+    맡기('kmong-보냄', true, 날('2026-12-24'));
+    맡기('kmong-막힘', false, 날('2026-12-24', '22:15'));
+    맡기('kmong-보내는중', false, 날('2026-12-25', '08:20'));
+    맡기('kmong-지난일', false, 날('2026-12-22', '08:00'));
+    fs.writeFileSync(path.join(기록, 'ready'), 'x');
+    assert.equal((await 읽기()).못보냄, 1, '보낸 주문, 지금 보내는 주문, 사흘 넘게 알린 주문은 세지 않는다');
+    assert.equal((await 읽기(전달자리, { 자료확인: async () => false })).준비, false);
+    const 모듈깨짐 = await 읽기(전달자리, { 자료확인: async () => { throw new Error('모듈 없음'); } });
+    assert.deepEqual([모듈깨짐.준비, 모듈깨짐.상태, 모듈깨짐.못보냄], [false, 'ACTIVE', 1], '자료 확인이 깨져도 멈춤과 확인 안 된 주문은 가려지지 않는다');
+
+    const 설정파일 = path.join(방, '설정.json');
+    const 상태파일 = path.join(방, '상태.json');
+    fs.writeFileSync(설정파일, JSON.stringify({ 자리: [전달자리] }));
+    const 본 = (예약보기, d) => 점검({ 설정파일, 상태파일, 지금: 날(d), 쓰기: true, 예약보기, fetchImpl: () => assert.fail('예약은 네트워크로 읽지 않는다') });
+    assert.deepEqual(아이디(await 본(() => 읽기(), '2026-12-25')), ['storefront-unsent-delivery']);
+    const 못읽음 = async () => { throw Object.assign(new Error('x'), { code: 'ERR_SQLITE_ERROR' }); };
+    assert.deepEqual((await 본(못읽음, '2026-12-26')).이벤트들, []);
+    const 둘째날 = await 본(못읽음, '2026-12-27');
+    assert.equal(둘째날.이벤트들[0].title, '크몽 전자책 코드 전달 실행 기록 2일째 못 읽음');
+    assert.match(둘째날.이벤트들[0].detail, /Codex 앱의 기록 자리나 꼴이 바뀌었는지/);
+    for (const 틀림 of [{ 예약: '' }, { 늦음시간: 0 }, { 멈추면: '' }]) {
+      fs.writeFileSync(설정파일, JSON.stringify({ 자리: [{ ...전달자리, ...틀림 }] }));
+      assert.throws(() => 설정읽기(설정파일), { code: 'SHAPE_CHANGED' });
+    }
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});
+
 test('부터와 까지가 붙은 기대 글은 그 기간에만 본다', () => {
   const 기간 = structuredClone(설정);
   기간.자리[2].있어야.push({ 글: 'D-DAY', 뜻: '시작일 안내', 까지: '2027-01-03' });
@@ -307,8 +403,8 @@ test('부터와 까지가 붙은 기대 글은 그 기간에만 본다', () => {
 
 test('저장소의 기대값 파일이 꼴에 맞고, 공개 저장소에 둘 수 없는 값이 없다', () => {
   const s = 설정읽기(기본설정파일);
-  // 아침 알림은 한 통에 여덟 건까지만 싣는다. 접수 창구를 뒤에 두면 여는 날에 다른 알림에 밀려 잘릴 수 있다
-  assert.deepEqual(s.자리.map((z) => z.id), ['pulse-request', 'kmong-gig-door', 'soomgo', 'kmong-portfolio', 'kmong-gig', 'kmong-book']);
+  // 아침 알림은 한 통에 여덟 건까지만 싣는다. 돈을 낸 손님이 기다리는 일과 접수 창구를 뒤에 두면 다른 알림에 밀려 잘릴 수 있다
+  assert.deepEqual(s.자리.map((z) => z.id), ['kmong-book-delivery', 'pulse-request', 'kmong-gig-door', 'kmong-inquiry-watch', 'soomgo', 'kmong-portfolio', 'kmong-gig', 'kmong-book']);
   for (const z of s.자리) for (const p of z.편 || []) if (p.심사) assert.ok(p.심사.낸날 <= p.심사.기한, `${z.id}/${p.id}`);
   const 글 = fs.readFileSync(기본설정파일, 'utf8');
   assert.doesNotMatch(글, /@[a-z0-9.-]+\.[a-z]{2,}|token|password|비밀번호/i);
