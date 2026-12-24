@@ -96,7 +96,7 @@ const BREAKS = [
   ['괜찮은 점검도 사장님을 부름', S, 'Math.max(judge(card, item) ?? 0,', 'Math.max(1,', '점검', '모두 괜찮으면'],
   ['넘기신 문제가 나빠져도 모름', S, 'call > a.call || ', '', '점검', '더 나빠지면'],
   ['낮아졌다가 다시 급해진 것을 모름', S, '[call < a.call ? {...a, call} : a]', '[a]', '점검', '더 나빠지면'],
-  ['풀린 문제의 넘김을 잊지 않음', S, 'if (!call || call > a.call ||', 'if (call > a.call ||', '지킴', '풀린 뒤 못 보게'],
+  ['풀린 문제의 넘김을 잊지 않음', S, 'if (!call || call > a.call ||', 'if (call > a.call ||', '점검', '치운 문제가 풀렸다가'],
   ['같은 급의 다른 문제를 넘긴 것으로 가림', S, ' || kindOf(card, item) !== a.kind) return [];', ') return [];', '지킴', '넘기신 뒤 같은 급의'],
   ['오래 보지 못한 급한 것을 넘긴 채로 둠', S, 'if (call === 2 && began - weekFrom(last?.known ?? last?.seen ?? began, a.at) > WEEK_MS) return [];', '', '지킴', '넘기신 뒤 같은 급의'],
   ['넘기신 때부터 이레를 다시 셈', S, '(skipped - seen > WEEK_MS ? skipped : seen)', 'Math.max(seen, skipped)', '지킴', '며칠째 못 보던'],
