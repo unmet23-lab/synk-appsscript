@@ -1,15 +1,20 @@
 'use strict';
 
 const {hash}=require('./solio-ops-sources.cjs');
-const {shopNote,minute}=require('./solio-order-shop.cjs');
+const {shopNote,savedRule,minute}=require('./solio-order-shop.cjs');
+const {withLead,shuts,usable}=require('./solio-shop-hours.cjs');
 const {describe,cakeShop}=require('./solio-cake-inquiry.cjs');
 const {build}=require('./solio-ops-sales.cjs');
 const mark=(...parts)=>hash(JSON.stringify(parts));
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const setup=ctx=>mark(ctx.canon.products,ctx.canon.pricing,ctx.canon.industry,ctx.canon.oneLiner,
-  ctx.tables.예약가능,[...(ctx.facts||[])].filter(([k])=>['영업시간','휴무일','최소 준비시간','시간당 제작 한도','하루 제작 한도','레터링 추가금'].includes(k)));
+  ctx.tables.예약가능,[...(ctx.sealFacts||ctx.facts||[])].filter(([k])=>['영업시간','휴무일','최소 준비시간','시간당 제작 한도','하루 제작 한도','레터링 추가금'].includes(k)));
 const active=s=>['reserved','paid','picked'].includes(s?.stage);
+// 저장한 영업시간(canon.hours, ctx.hours)은 이 도장에 넣지 않는다. 쉬는 날을 하루 더할 때마다 이미 약속한 예약이 모두 다시 확인하라고 서면 정작 볼 것을 놓친다.
+// 견적만 보내고 답을 기다리는 주문은 아직 약속이 아니므로, 지금 저장된 영업시간으로 다시 본다(progress의 quoted)
 const shopSettings=(ctx,t)=>t.orderRules?mark(setup(ctx),t.orderRules):setup(ctx);
+// 공방 기준의 준비시간보다 저장한 영업시간의 준비시간이 먼저다
+const rulesOf=(ctx,t)=>withLead(t.orderRules??ctx.canon.orderRules,ctx.hours);
 const label={quoted:'견적 전달',reserved:'예약 확인',paid:'전액 입금 확인',picked:'픽업 완료'};
 const same=(rows,ref)=>(rows||[]).filter(r=>r.건번호===ref);
 
@@ -36,9 +41,9 @@ function alternatives(ctx,booked,key,t,proof,note){
   if(note.limit&&note.count>note.limit||note.dayLimit&&
      booked.reduce((n,[k,v])=>n+(k!==key&&v.date===note.date?v.count:0),note.count)>note.dayLimit)return '';
   const settings=[ctx.canon.products,ctx.canon.oneLiner,ctx.canon.pricing].join(';').normalize('NFKC').split(/[;\n]/);
-  const known=name=>ctx.facts?.get(name)?.value?.trim()||settings.some(row=>row.trim().startsWith(name+':')&&row.trim().length>name.length+1);
+  const known=name=>savedRule(ctx.canon,name)||ctx.facts?.get(name)?.value?.trim()||settings.some(row=>row.trim().startsWith(name+':')&&row.trim().length>name.length+1);
   if(!known('영업시간')&&!ctx.tables.예약가능?.some(r=>r.날짜===note.date)||
-     !known('최소 준비시간')&&(t.orderRules??ctx.canon.orderRules)?.leadHours==null)return '';
+     !known('최소 준비시간')&&rulesOf(ctx,t)?.leadHours==null)return '';
   const windows=ctx.tables.예약가능||[],held=ctx.tables.취소자리||[];
   const validClock=value=>/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(value);
   const bad=row=>!validClock(row.시작)||!validClock(row.종료)||row.시작.padStart(5,'0')>=row.종료.padStart(5,'0');
@@ -56,7 +61,7 @@ function alternatives(ctx,booked,key,t,proof,note){
       if(day!==note.date)continue;
       if(held.some(row=>row.날짜===day&&row.시작.padStart(5,'0')<=clock&&clock<row.종료.padStart(5,'0')))continue;
       const fields={...note.fields,time:time.slice(11,13)+'시 '+time.slice(14,16)+'분'};
-      const other=shopNote({fields,hints:proof.hints},t.evidence||t.request||'',{...ctx,orderRules:t.orderRules});
+      const other=shopNote({fields,hints:proof.hints},t.evidence||t.request||'',{...ctx,orderRules:rulesOf(ctx,t)});
       if(other.amount!==note.amount||other.date!==day||other.time!==clock||other.deadline<=now||
          capacity(booked,key,other))continue;
       candidates.push(clock);
@@ -91,7 +96,7 @@ function take(ctx,item,booked){
   const key='order_'+mark(t.boxId,t.id);
   if(!t.orderFields||!cakeShop(ctx.canon))return;
   const body=t.evidence||t.request||'';
-  const note=shopNote({fields:t.orderFields,hints:proof?.hints},body,{...ctx,orderRules:t.orderRules});
+  const note=shopNote({fields:t.orderFields,hints:proof?.hints},body,{...ctx,orderRules:rulesOf(ctx,t)});
   const {date,time,count,amount,limit,deadline}=note;
   const slot=date+' '+time.slice(0,2);
   const stamp=mark(ref,t.boxId,t.id,t.evidenceId,t.lastAt,t.subject,proof,body,note.fields,date,time,amount,
@@ -196,16 +201,20 @@ function progress(ctx,cards,key,saved,booked){
   card.store=saved.store;card.channel=saved.channel;
   const choice=(id,text,extra={})=>({id,label:text,key,value:{...saved,...extra,stage:id}});
   if(saved.stage==='quoted'){
-    const conflict=capacity(booked,key,saved);
+    const own=usable(ctx.hours);
+    if(ctx.hours&&!own)return hold('저장해 둔 영업시간을 읽지 못해 그때 받을 수 있는지 확인하지 못했습니다. 가게 업무의 자료 탭에서 「영업시간」을 다시 저장해 주세요.');
+    const conflict=capacity(booked,key,own?{...saved,dayLimit:own.dayLimit}:saved);
     if(conflict){
       card.capacityConflict=true;
       const note=sameMail&&t.orderFields&&shopNote({fields:t.orderFields,hints:source.proof?.hints},
-        t.evidence||t.request||'',{...ctx,orderRules:t.orderRules});
+        t.evidence||t.request||'',{...ctx,orderRules:rulesOf(ctx,t)});
       return hold(conflict+(note?.amount===amount&&note.date===date&&note.time===time?
         alternatives(ctx,booked,key,t,source.proof,note):''));
     }
-    if(deadline<=minute(ctx.today,ctx.nowHHmm))return hold('최소 준비시간 또는 시간당 제작 한도를 확인하세요.');
-    card.validUntil=new Date(deadline*60000).toISOString().slice(0,16).replace('T',' ');
+    const latest=own?.leadHours?Math.min(deadline,minute(date,time)-own.leadHours*60):deadline;
+    if(latest<=minute(ctx.today,ctx.nowHHmm))return hold('최소 준비시간 또는 시간당 제작 한도를 확인하세요.');
+    if(shuts(own,date,time))return hold('견적을 보낸 뒤 그날이 쉬는 날이 되었거나 받을 수 없는 시각이 되었습니다. 손님께 다른 때를 여쭤 보세요.');
+    card.validUntil=new Date(latest*60000).toISOString().slice(0,16).replace('T',' ');
     info.push('견적 전달 후 회신 대기 중입니다. 제작 일정과 고객의 동의를 확인하면 예약으로 표시하세요.');
     card.choices.unshift(choice('reserved',won(amount)+' 고객 합의와 제작 가능 확인',{agreed:ctx.today}));
     if(!response&&sameMail&&!saved.followed&&saved.quotedDay&&!ctx.statementError&&
@@ -245,7 +254,7 @@ function progress(ctx,cards,key,saved,booked){
       info.push('재주문 검토일 '+due+' / 재연락에 동의한 경우에만 안내할 수 있습니다.');
       if(ctx.today>=due&&!saved.handled){
         if(saved.consent===mark(ctx.today,evidence,same(ctx.tables.입금,ref))){
-          card.draft='안녕하세요, 이번에도 이전과 동일한 조건으로 주문을 원하시는지 먼저 확인하고자 정중히 여쭙습니다.';
+          card.draft='안녕하세요. 이번에도 지난번과 같은 조건으로 준비해 드릴까요? 원하시는 날짜를 알려 주시면 되는 시간을 먼저 확인해 드리겠습니다.';
           card.label='재주문 연락문 저장';
           card.choices.unshift(choice('picked','오늘의 동의 확인 취소',{consent:''}));
         }else card.choices.unshift(choice('picked','이 고객의 재연락 동의를 원문에서 확인했어요',{consent:mark(ctx.today,evidence,same(ctx.tables.입금,ref))}));

@@ -12,6 +12,7 @@ const {phoneRow,TOPIC_KEYS}=require('./solio-ops-shop-faq.cjs');
 const {error}=require('./solio-ops-files.cjs');
 const {readLink}=require('./solio-studio-confirm.cjs');
 const {declines,nudgedOn}=require('./solio-ops-sales.cjs');
+const {lines:hourLines,withLead}=require('./solio-shop-hours.cjs');
 const hash=x=>createHash('sha256').update(x).digest('hex').slice(0,24);
 const pad=n=>String(n).padStart(2,'0');
 function localDay(d){
@@ -45,14 +46,18 @@ function callRows(calls){
   }
   return rows;
 }
-function fromApp({plan,sites,estimate,calls,orderRules},notices){
+function fromApp({plan,sites,estimate,calls,orderRules,hours},notices){
   const canon={};
-  if(orderRules)canon.orderRules=orderRules;
+  if(orderRules)canon.orderRules=withLead(orderRules,hours);
   if(plan?.ok){
     for(const section of ['identity','essence','audience','taste'])
       for(const [key,value] of Object.entries(plan.canon?.[section]||{}))
         if(typeof value==='string')canon[key]=value;
   }else notices.push('사업계획서 내용을 읽지 못했습니다.');
+  // 가게 업무에 저장한 영업시간. 받을 수 있는 때를 재는 곳은 모두 이 줄을 먼저 본다
+  delete canon.hours;
+  if(hours)canon.hours=hourLines(hours);
+  if(hours?.unavailable)notices.push('저장해 둔 영업시간을 읽지 못했습니다. 가게 업무의 자료 탭에서 「영업시간」을 다시 저장해 주세요.');
   const urls=(sites?.items||[]).filter(s=>!s.secretMasked&&!s.defaultSeed).map(s=>({
     label:s.label,url:s.url,status:s.result?.status==='ok'?'ok':s.result?.status==='error'?'down':'unknown'
   }));
@@ -92,7 +97,7 @@ function fromApp({plan,sites,estimate,calls,orderRules},notices){
     }
   }
   const boxes=estimate?.ok&&!estimate.data?.closedAt?estimate.data?.boxes||[]:[];
-  return {canon,sites:urls,cards,inbox:items,boxes,watch:estimate?.ok&&estimate.data?.watch,calls:callRows(calls)};
+  return {canon,hours:hours||null,sites:urls,cards,inbox:items,boxes,watch:estimate?.ok&&estimate.data?.watch,calls:callRows(calls)};
 }
 // 앞사람 글을 뺀, 그 사람이 쓴 말. 날짜를 읽지 못한 글은 가장 나중에 온 것으로 본다
 const address=from=>(from.match(/<([^>]+)>/)?.[1]||from).toLowerCase();

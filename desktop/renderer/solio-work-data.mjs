@@ -3,6 +3,7 @@
 import { h, T, btn, field, tick, para, rowTable, sub, linkRow, headOf, draftBox, acts, listRow, listGroup } from './solio-work-kit.mjs';
 import { addDay, buyPlan, callsOf, cardGroups, cardPlan, dayKo, josa, monthKo, monthShift, nameSay, num, numOf, orderName, peopleOf, personSay, qty, sayDays, whenKo, won } from './solio-work-model.mjs';
 import { billKinds, refOf, roomSay } from './solio-work-sums.mjs';
+import { hoursActs, hoursLine, hoursView } from './solio-work-hours.mjs';
 
 import { libraryBox, closeBox, recordActs } from './solio-work-records.mjs';
 import { supplyBox, supplyActions } from './solio-work-supply.mjs';
@@ -24,10 +25,11 @@ export function dataList(c) {
   const buy = buyPlan(w), lack = buy.short, late = buy.coming.filter(x => x.ask).length, room = roomSay(w.usage);
   const row = (id, title, line, extra = {}) => listRow({ id, title, sub: line, right: '', ...extra }, c.sel === id);
   const amount = k => (k === 'prices' ? saved.prices.length + w.setup.known.length : k === 'stock' ? (w.setup.stock.length || saved.stock.length) : saved.bookings.length);
+  const sets = Object.entries(SETS).map(([k, x]) => row(k, x.name, k === 'stock' && lack ? `모자란 재료 ${num(lack)}가지` : k === 'stock' && late ? `주문한 재료 ${num(late)}건 확인` : amount(k) ? `${num(amount(k))}${x.unit}` : '아직 없음', { tone: k === 'stock' && (lack || late) || w.setup.candidates[k]?.some(r => !saved[k].some(y => same(r, y))) ? 'ask' : '' }));
   return [
     listGroup('mine', '가게 자료', [
       row('folder', '업무 폴더', data?.source ? data.source : '연결하지 않음'),
-      ...Object.entries(SETS).map(([k, x]) => row(k, x.name, k === 'stock' && lack ? `모자란 재료 ${num(lack)}가지` : k === 'stock' && late ? `주문한 재료 ${num(late)}건 확인` : amount(k) ? `${num(amount(k))}${x.unit}` : '아직 없음', { tone: k === 'stock' && (lack || late) || w.setup.candidates[k]?.some(r => !saved[k].some(y => same(r, y))) ? 'ask' : '' })),
+      sets[0], row('hours', '영업시간', hoursLine(w.hours), { tone: w.hours.say || !w.hours.saved && w.hours.open ? 'ask' : '' }), ...sets.slice(1),
       row('people', '손님', peopleOf(w).length ? `${num(peopleOf(w).length)}명${calls ? `, 연락해 볼 손님 ${num(calls)}명` : ''}` : '아직 없음', { tone: calls ? 'ask' : '' }),
       row('backup', '장부 사본', room.near ? '장부 자리가 거의 찼습니다' : '고칠 때마다 이 PC에 남겨 둡니다', { tone: room.near ? 'ask' : '' }),
       w.elsewhere.length ? row('elsewhere', awayName(w), away ? `${num(away)}건` : '주문 말고 다른 기록') : null,
@@ -39,7 +41,7 @@ export function dataList(c) {
   ];
 }
 export const dataFirst = c => (!c.data?.source ? 'folder' : cardGroups(c.data, c.s.kind, c.now()).groups[0]?.rows[0]?.id || 'folder');
-export const dataHas = (c, key) => key === 'folder' || key === 'people' || key === 'backup' || Object.hasOwn(SETS, key) || (key === 'elsewhere' && c.w.elsewhere.length > 0) || !!cardOf(c, key);
+export const dataHas = (c, key) => key === 'folder' || key === 'hours' || key === 'people' || key === 'backup' || Object.hasOwn(SETS, key) || (key === 'elsewhere' && c.w.elsewhere.length > 0) || !!cardOf(c, key);
 
 /* ── 자세히 ── */
 export function dataDetail(c) {
@@ -60,6 +62,7 @@ export function cardBody(c, card, { bare = false, calm = false } = {}) {
   ];
 }
 const VIEWS = {
+  hours: hoursView,
   folder(c) {
     const d = c.data || {}, on = !!d.source, notes = d.notices || [];
     return [headOf('자료', on ? d.source : '업무 폴더', on ? '이 폴더의 사업자료 파일을 읽어 정산과 납품, 빈자리에서 확인할 것을 찾습니다. 원본은 고치지 않습니다.' : '폴더 하나만 정해 두면 엑셀 표에서 확인할 것을 찾고, 만든 파일도 그 안에 모아 둡니다. 폴더 없이도 주문과 돈은 그대로 쓸 수 있습니다.'),
@@ -194,7 +197,7 @@ const cardLook = (id, c) => d => { const x = (d?.cards || []).find(y => y.id ===
 /* 되돌리면 적던 칸의 주문이 없거나 판이 달라졌을 수 있다. 새로 받은 문의만 남긴다 */
 const backTo = c => { for (const k of Object.keys(c.forms)) if (k !== 'q:new') c.drop(k); };
 export const dataActs = {
-  ...recordActs, ...supplyActions,
+  ...hoursActs, ...recordActs, ...supplyActions,
   ...cardActs,
   backupNow: c => c.run(async () => { await c.daily('ledger', { op: 'backupNow' }); c.drop('d:backup'); }, '지금 장부를 사본으로 남겼습니다.'),
   backupBack: async (c, a) => { if (await c.run(() => c.daily('ledger', { op: 'restore', snapshot: a.id, digest: a.digest, approved: true }), '장부를 되돌렸습니다. 답을 기다리던 견적은 다시 만들어 보내 주세요.')) { c.s.sure = ''; backTo(c); c.draw(); } },

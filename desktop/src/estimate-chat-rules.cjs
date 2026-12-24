@@ -36,7 +36,11 @@ function ruleStore(root,owner) {
     const db=new DatabaseSync(file,{readOnly:!pending});
     try{return view(read(db));}finally{db.close();}
   }
-  function change(action,input,valid) {
+  // seen: what the owner was looking at. The lead time can also be edited with the shop's opening hours, so it may differ from
+  // the row here. Undo always returns to what was seen, and saving it unchanged adds no undo point.
+  // also: writes the same value in a second place. It gets the new row while the transaction is still open and may return a promise.
+  // The row is committed only after that place has it, so a failure there leaves nothing half changed. Without a promise this stays synchronous.
+  function change(action,input,valid,seen=null,also=null) {
     const save=action==='chatSave';
     if(!['chatSave','chatUndo','chatClear'].includes(action)||
        !shape(input,save?['revision','leadHours','freeLetters']:['revision'])||typeof input.revision!=='string')throw problem('VALUE');
@@ -46,6 +50,7 @@ function ruleStore(root,owner) {
     const {DatabaseSync}=require('node:sqlite');
     fs.mkdirSync(dir,{recursive:true,mode:0o700});
     const db=new DatabaseSync(file);
+    let waiting=false;
     try{
       db.exec('CREATE TABLE IF NOT EXISTS studio (id INTEGER PRIMARY KEY CHECK(id=1),revision TEXT NOT NULL,leadHours INTEGER,freeLetters INTEGER,previous INTEGER NOT NULL,oldLead INTEGER,oldLetters INTEGER) STRICT');
       // One immediate transaction: no await between checking ownership/version and commit.
@@ -53,20 +58,24 @@ function ruleStore(root,owner) {
       const row=read(db),curr=view(row);
       if(curr.revision!==input.revision)throw problem('STALE');
       if(action==='chatUndo'&&!curr.canUndo)throw problem('UNDO');
-      if(save&&curr.leadHours===next.leadHours&&curr.freeLetters===next.freeLetters)return curr;
+      const equal=(a,b)=>a.leadHours===b.leadHours&&a.freeLetters===b.freeLetters;
+      if(save&&equal(curr,next)&&equal(seen||curr,next))return curr;
       const value=save?next:action==='chatClear'?empty():limits({leadHours:row.oldLead,freeLetters:row.oldLetters});
-      const prior=save?curr:empty();
+      const keep=save&&!equal(seen||curr,next),prior=keep?seen||curr:empty();
       db.prepare('INSERT OR REPLACE INTO studio VALUES(1,?,?,?,?,?,?)')
-        .run(randomUUID(),value.leadHours,value.freeLetters,Number(save),prior.leadHours,prior.freeLetters);
+        .run(randomUUID(),value.leadHours,value.freeLetters,Number(keep),prior.leadHours,prior.freeLetters);
       const result=view(read(db));
       if(!valid())throw problem('AUTH_CHANGED');
       check(file);
-      db.exec('COMMIT');
-      operations?.invalidate();
-      return result;
+      const commit=()=>{db.exec('COMMIT');operations?.invalidate();return result;};
+      const second=also?.(result);
+      if(!second)return commit();
+      // The second place checks the signed-in owner itself right before it writes. Once it has written, this row must follow.
+      waiting=true;
+      return second.then(commit).finally(()=>db.close());
     }finally{
       // Closing also rolls back a rejected or no-op transaction.
-      db.close();
+      if(!waiting)db.close();
     }
   }
   let operations;

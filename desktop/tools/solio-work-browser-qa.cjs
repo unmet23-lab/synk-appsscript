@@ -1,9 +1,10 @@
 'use strict';
 /* 「가게 업무」 방을 실제 브라우저에서 확인한다(2026-12-22). 화면은 renderer/solio-work-*.mjs 그대로이고, 뒤에는 진짜 본체(src/solio-ops-host.cjs)를 임시 폴더에 붙인다.
-     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,cycle,cycleNarrow,repeat,repeatNarrow]
+     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,cycle,cycleNarrow,repeat,repeatNarrow]
    walk는 빈 가게에서 문의를 붙여 넣어 견적을 만들고, 보내고, 확정하고, 돈을 받고, 건네고, 되돌리는 한 바퀴를 눌러 본다. 나머지는 여러 처지의 주문을 심어 화면마다 넘침과 잘림을 재고 그림을 남긴다.
    change는 조건 바꾸기, 나눠 받기, 수정 횟수, 늦어질 때, 거래 명세, 살 재료, 가격 제안을 차례로 눌러 본다(Low는 가장 작은 창 960x680).
    piece는 일부만 건네기, 남은 것 하지 않기, 환불, 취소하기 전의 셈, 더 받은 돈, 한 번에 받은 돈 나눠 적기, 재료 주문, 장부 사본, 월말 정산, 깎아 주기와 남는 돈을 눌러 본다.
+   hours는 영업시간을 적지 않은 가게가 새 견적에서 바로 적고 되는 시간을 받는 것과, 글로 적어 둔 옛 줄이 자료 탭의 칸으로 옮겨 오는 것을 눌러 본다.
    그림에는 화면 전체가 보이므로 결과 폴더는 .tmp나 git이 무시하는 자리에 둔다. playwright는 저장소 뿌리의 것을 쓴다(작업 사본이면 SYNK_ROOT로 공용 작업본을 가리킨다) */
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const main = process.env.SYNK_ROOT || path.resolve(__dirname, '../..');
@@ -11,7 +12,7 @@ const { 화면시험, 닫기 } = require(path.join(main, 'tools/lib/화면시험
 const { chromium } = require(path.join(main, 'node_modules/playwright'));
 const { CANON, FOLDER, shop, seed, mail, phone, replyText } = require('../tests/fixtures/solio-work-shop.cjs');
 const renderer = path.resolve(__dirname, '../renderer'), assets = path.resolve(__dirname, '../assets');
-const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'solio-work-qa')), parts = (process.argv[3] || 'walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow').split(',');
+const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'solio-work-qa')), parts = (process.argv[3] || 'walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow').split(',');
 const CSS = ['launcher.css', 'orb-face.css', 'solio-lobby.css', 'solio-oneclick-hub.css', 'solio-today-list.css', 'solio-places.css', 'solio-work.css'];
 
 /* 휴대폰 연결의 기한은 본체가 진짜 시계로 센다. 시험 가게의 시계(2026-12-22 09:00)에 맞춰 둔다 */
@@ -513,6 +514,68 @@ async function changes(browser, o) {
     throw e;
   } finally { await v.context.close(); s.done(); }
 }
+/* 영업시간을 한 번만 적는 칸: 새 견적에서 바로 적기, 자료 탭에서 고치기 */
+async function hours(browser, o) {
+  const bare = shop('hours-bare', FOLDER, { ...CANON, essence: { ...CANON.essence, pricing: '' } }), old = shop('hours-old', FOLDER), v = await open(browser, bare, o), w = await open(browser, old, o), n = o.width < 500;
+  try {
+    // 좁은 창에서는 목록이 먼저 선다
+    await v.page.evaluate(() => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id: 'new', seq: 'h1' } }); });
+    await v.at('q:new|text').fill('이번 주 토요일 4시에 쿠키 상자 세 개 받을 수 있을까요?');
+    await v.page.waitForFunction(() => document.querySelector('[data-f="q:new|count"]').value === '3');
+    assert.deepEqual([await v.at('q:new|date').inputValue(), await v.at('q:new|time').inputValue()], ['2026-12-26', '16:00']);
+    await v.look('m1-read');
+    // 손으로 고친 칸은 새로 붙인 글보다 앞세우되 지켰다고 말한다. 손대지 않은 칸은 새 글을 따른다
+    await v.at('q:new|time').fill('17:30');
+    // 글이 때를 말했어도 하나로 정하지 못했으면(7시는 아침인지 저녁인지 모른다) 지킨 값을 말없이 두지 않는다
+    await v.at('q:new|text').fill('죄송해요, 이번 주 토요일 7시로 쿠키 상자 두 개 부탁드려요');
+    await v.page.waitForFunction(() => document.querySelector('[data-f="q:new|count"]').value === '2');
+    assert.deepEqual([await v.at('q:new|date').inputValue(), await v.at('q:new|time').inputValue()], ['2026-12-26', '17:30']);
+    assert.match(await v.page.locator('.wk').innerText(), /시각은 직접 적으신 값을 그대로 두었습니다/);
+    await v.look('m1-unsure');
+    await v.at('q:new|text').fill('죄송해요, 이번 주 금요일 2시에 쿠키 상자 네 개로 부탁드려요');
+    await v.page.waitForFunction(() => document.querySelector('[data-f="q:new|count"]').value === '4');
+    assert.deepEqual([await v.at('q:new|date').inputValue(), await v.at('q:new|time').inputValue()], ['2026-12-25', '17:30']);
+    assert.match(await v.page.locator('.wk').innerText(), /시각은 직접 적으신 값을 그대로 두었습니다/);
+    await v.look('m1-kept');
+    await v.click('되는 시간 보기');
+    await v.look('m2-empty');
+    await v.at('d:hours|open').fill('10:00');
+    await v.at('d:hours|close').fill('19:00');
+    await v.at('d:hours|w0').click();
+    await v.at('d:hours|w1').click();
+    await v.at('d:hours|lead').selectOption('24');
+    await v.click('영업시간 저장');
+    await v.look('m3-miss');
+    assert.equal(await v.page.evaluate(() => document.activeElement.dataset.f), 'd:hours|max', '빠진 칸으로 옮겨 간다');
+    await v.at('d:hours|max').fill('8');
+    await v.page.keyboard.press('Control+Enter');
+    await v.page.waitForFunction(() => /받을 수 있는 시간/.test(document.querySelector('.wk-pan')?.textContent || ''));
+    await v.look('m4-found');
+    await v.click('영업시간 고치기');
+    assert.equal(await v.head(), '영업시간');
+    await v.at('d:hours|day').fill('2026-12-31');
+    await v.click('더하기');
+    await v.at('d:hours|day').fill('2027-01-01');
+    await v.click('더하기');
+    await v.look('m5-edit');
+    await v.click('영업시간 저장');
+    assert.match(await v.toast(), /영업시간을 저장했습니다/);
+    await v.look('m6-saved');
+    // 글로 적어 둔 옛 줄이 있던 가게
+    await w.tab('자료');
+    if (n) await w.page.locator('.wk button.wk-back').click().catch(() => {});
+    await w.look('n1-list');
+    await w.pick('영업시간');
+    await w.look('n2-old');
+    await w.at('d:hours|max').fill('12');
+    await w.click('영업시간 저장');
+    await w.look('n3-old-saved');
+    console.log(`${o.width}x${o.height || 900} 영업시간 통과`);
+  } catch (e) {
+    for (const [i, x] of [v, w].entries()) await x.page.screenshot({ path: path.join(out, `hours-error-${o.width}-${i}.png`) }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); await w.context.close(); bare.done(); old.done(); }
+}
 // 같은 가게에서 진행해도 예치금 사용은 새 입금이 아니며 정기 주문과 일반 재주문은 별개다.
 async function creditAndRepeat({a,b,go,fill,apply,row,rows,v,size}){
   const {page}=v;
@@ -698,7 +761,8 @@ async function cycle(browser, size, follow=false) {
       cycle: () => cycle(browser,{width:1440,height:900}), cycleNarrow: () => cycle(browser,{width:390,height:844}), walk: () => walk(browser), looks: () => looks(browser, { width: 1440 }, mobile), light: () => looks(browser, { width: 1440, light: true }, mobile), narrow: () => looks(browser, { width: 390, height: 844 }, mobile),
       ask: () => asks(browser, { width: 1440 }), askLight: () => asks(browser, { width: 1440, light: true }), askNarrow: () => asks(browser, { width: 390, height: 844 }),
       change: () => changes(browser, { width: 1440, height: 900 }), changeLow: () => changes(browser, { width: 960, height: 680 }), changeNarrow: () => changes(browser, { width: 390, height: 844 }),
-      piece: () => pieces(browser, { width: 1440, height: 900 }), pieceLight: () => pieces(browser, { width: 1440, height: 900, light: true }), pieceLow: () => pieces(browser, { width: 960, height: 680 }), pieceNarrow: () => pieces(browser, { width: 390, height: 844 }) };
+      piece: () => pieces(browser, { width: 1440, height: 900 }), pieceLight: () => pieces(browser, { width: 1440, height: 900, light: true }), pieceLow: () => pieces(browser, { width: 960, height: 680 }), pieceNarrow: () => pieces(browser, { width: 390, height: 844 }),
+      hours: () => hours(browser, { width: 1440 }), hoursLight: () => hours(browser, { width: 1440, light: true }), hoursLow: () => hours(browser, { width: 960, height: 680 }), hoursNarrow: () => hours(browser, { width: 390, height: 844 }) };
     const done = await Promise.allSettled(parts.filter(p => todo[p]).map(p => todo[p]()));
     for (const r of done) if (r.status === 'rejected') errors.push(r.reason?.stack?.split('\n').slice(0, 6).join('\n') || String(r.reason));
     if (errors.length) { console.error([...new Set(errors)].join('\n')); process.exitCode = 1; } else console.log('걸린 것 없음');
