@@ -313,6 +313,10 @@ test('코드 전달 예약이 멈추거나 꺼지면 알리고, PC를 막 켠 �
   assert.match(본({ 상태: 'PAUSED' }).이벤트들[0].detail, /^예약이 꺼져 있어요\. 그사이 책을 산/);
   assert.match(본({ 상태: '', 지난: 0 }).이벤트들[0].detail, /^예약이 없어졌어요\./);
   assert.match(본({ 지난: 0 }).이벤트들[0].detail, /^아직 한 번도 끝까지 돌지 못했어요\./);
+  const 말함 = 본({ 남긴말: ['12월 24일 13시 31분 「확인하지 못했습니다.」', '12월 24일 15시 15분 「다시 됩니다.」'] });
+  assert.deepEqual(아이디(말함), ['storefront-said-delivery']);
+  assert.equal(말함.이벤트들[0].title, '크몽 전자책 코드 전달에서 온 소식');
+  assert.equal(말함.이벤트들[0].detail, '12월 24일 13시 31분 「확인하지 못했습니다.」 12월 24일 15시 15분 「다시 됩니다.」 https://example.test/orders');
   const 다막힘 = 본({ ...밤새, 못보냄: 2, 준비: false });
   assert.deepEqual(아이디(다막힘), ['storefront-unsent-delivery', 'storefront-supply-delivery', 'storefront-stopped-delivery']);
   assert.equal(다막힘.이벤트들[0].title, '코드가 나갔는지 확인 안 된 주문 2건');
@@ -341,18 +345,22 @@ test('예약 상태는 Codex 앱의 기록에서, 확인 안 된 주문은 전�
     // 사용량 한도에 걸리면 회차는 시작한 때만 새로 찍고 답 없이 끝난다. 답을 남기고 끝난 때로 센다
     const 대화방 = path.join(env.CODEX_HOME, 'sessions', '2026', '12', '23');
     fs.mkdirSync(대화방, { recursive: true });
+    const 전갈 = (판단, 말) => `<heartbeat> <automation_id>a</automation_id> <decision>${판단}</decision> <message>${말}</message> </heartbeat>`;
     const 끝 = (때, 답) => JSON.stringify({ timestamp: new Date(때).toISOString(), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: 답 } });
-    const 기록글 = ['잘린 줄 "task_complete"', 끝(날('2026-12-25', '02:19'), '새 주문이 없습니다.'), 끝(날('2026-12-25', '03:19'), null), 끝(날('2026-12-25', '08:55'), null), ''].join('\n');
+    const 기록글 = ['잘린 줄 "task_complete"', 끝(날('2026-12-24', '08:31'), 전갈('NOTIFY', '하루가 지난 말')),
+      끝(날('2026-12-24', '13:31'), 전갈('NOTIFY', '주문을 확인하지\n못했습니다.')), 끝(날('2026-12-24', '14:15'), 전갈('DONT_NOTIFY', '이미 알렸습니다.')),
+      끝(날('2026-12-25', '02:19'), 전갈('DONT_NOTIFY', '새 주문이 없습니다.')), 끝(날('2026-12-25', '03:19'), null), 끝(날('2026-12-25', '08:55'), null), ''].join('\n');
     fs.writeFileSync(path.join(대화방, 'rollout-2026-12-23T21-48-20-th-1.jsonl'), 기록글);
     const 이어도는 = await 읽기({ ...전달자리, 예약: '이어 도는 예약', 전달기록: undefined });
+    assert.deepEqual(이어도는.남긴말, ['12월 24일 13시 31분 「주문을 확인하지 못했습니다.」'], '하루 안에 알릴 일로 남긴 말만 옮긴다');
     assert.equal(이어도는.지난, 날('2026-12-25', '02:19'));
     // 대화를 보관함으로 옮겨도 마지막으로 끝난 때를 찾는다
     fs.renameSync(path.join(env.CODEX_HOME, 'sessions'), path.join(env.CODEX_HOME, 'archived_sessions'));
     assert.equal((await 읽기({ ...전달자리, 예약: '이어 도는 예약', 전달기록: undefined })).지난, 날('2026-12-25', '02:19'));
-    assert.deepEqual(아이디(판정({ 설정: { 자리: [전달자리] }, 결과들: { delivery: 이어도는 }, 지금 })), ['storefront-stopped-delivery']);
+    assert.deepEqual(아이디(판정({ 설정: { 자리: [전달자리] }, 결과들: { delivery: 이어도는 }, 지금 })), ['storefront-said-delivery', 'storefront-stopped-delivery']);
     await assert.rejects(읽기({ ...전달자리, 예약: '대화 없는 예약' }), { code: 'SHAPE_CHANGED' });
-    assert.deepEqual(await 읽기(), { ok: true, 상태: 'ACTIVE', 지난: 날('2026-12-25', '08:20'), 켜진시간: 50, 준비: true, 못보냄: 0 }, '전달 기록 폴더가 아직 없어도 읽힌다');
-    assert.deepEqual(await 읽기({ ...전달자리, 예약: '없는 예약', 전달기록: undefined }), { ok: true, 상태: '', 지난: 0, 켜진시간: 50 });
+    assert.deepEqual(await 읽기(), { ok: true, 상태: 'ACTIVE', 지난: 날('2026-12-25', '08:20'), 남긴말: [], 켜진시간: 50, 준비: true, 못보냄: 0 }, '전달 기록 폴더가 아직 없어도 읽힌다');
+    assert.deepEqual(await 읽기({ ...전달자리, 예약: '없는 예약', 전달기록: undefined }), { ok: true, 상태: '', 지난: 0, 남긴말: [], 켜진시간: 50 });
     const 기록 = path.join(env.LOCALAPPDATA, 'synk', 전달자리.전달기록);
     const 맡기 = (이름, 보냄, 때) => {
       fs.mkdirSync(path.join(기록, 이름), { recursive: true });
