@@ -11,7 +11,7 @@ const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
 const { 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
 const { 눈고르기 } = await 불러오기('검수.mjs');
-const { 나가기전, 열린흠글 } = await 불러오기('lib/검수기록.mjs');
+const { 나가기전, 본판과같은가, 열린흠글 } = await 불러오기('lib/검수기록.mjs');
 const { 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
 
 test('바뀐 것의 성질로 깊이를 가른다', () => {
@@ -131,8 +131,11 @@ test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아�
   assert.equal(나감('experiences/shop/dist/index.html').열림.length, 1, '흠이 짚은 파일이 그대로면 다른 파일을 고쳐도 그대로 나가는 것이다');
   짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 2;\n' });
   assert.equal(나감('experiences/shop/dist/index.html').열림.length, 0, '그 파일을 고쳤으면 막지 않는다');
-  적기({ 이름: 'shop-pay', 지적: [{ ...흠, 상태: '고침' }], 닫음: { 때 } });
+  git('commit', '-qam', '고침');
+  적기({ 이름: 'shop-pay', 지적: [{ ...흠, 상태: '고침' }], 닫음: { 때, 나무: git('rev-parse', 'HEAD^{tree}') } });
   assert.deepEqual(나감('experiences/shop/dist/index.html'), { 열림: [], 줄: '깨보기 shop-pay 닫힘' });
+  const 같나 = (이름, 커밋) => 본판과같은가(작업, 이름, 커밋, ['experiences/shop/src/a.mjs']);
+  assert.deepEqual([같나('SHOP-pay', 'HEAD'), 같나('shop-pay', 'HEAD~1'), 같나('shop-none', 'HEAD')], [true, false, false], '닫힌 검수가 본 판이 정말 올라간 판인지 견준다');
   적기({ 이름: 'shop-pay', 만든때: '2020-01-01T00:00:00Z', 회차: [{ 때: '2020-01-01T00:00:00Z', 끝: git('rev-parse', 'HEAD'), 눈들: [] }] });
   assert.equal(나감('experiences/shop/dist/index.html').줄, '깨 보지 않고 나감', '두 주가 지난 기록은 보지 않는다');
 });

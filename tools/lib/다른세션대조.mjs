@@ -2,6 +2,7 @@
 // 원본 글과 로컬 경로는 출력하지 않는다. 조회 실패는 완료 또는 미사용의 증거가 아니다.
 import fs from 'node:fs';
 import path from 'node:path';
+import {본판과같은가} from './검수기록.mjs';
 import {검수위치,작은파일} from './성과후속.mjs';
 
 import {맡음,다른담당,별도사용} from './세션별추천.mjs';
@@ -142,7 +143,7 @@ export function 다른세션대조(집계,장들,root,ms,확인,날짜표=new Ma
           try {
             if (검수명.size) 위치들??=검수위치(root,집계.시작,ms);
             for (const 이름 of [...검수명].slice(0,4)) {
-              if (검수대조(위치들,이름,v,시작,ms,끝)) { 검수=true; break; }
+              if (본판과같은가(root,이름,v.sha,v.파일) || 검수대조(위치들,이름,v,시작,ms,끝)) { 검수=true; break; }
             }
           } catch { 미확인.add(id); }
           증거.set(v.sha,{v,기록,검수});

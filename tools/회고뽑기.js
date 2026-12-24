@@ -371,7 +371,7 @@ const 고침도구 = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const 기록용도구 = /^(?:mcp__ccd_turn__|mcp__ccd_session__mark_chapter$|ToolSearch$|TodoWrite$|TaskStop$|TaskOutput$|Monitor$|SubagentHandback$)/;
 const 자동말 = /^(?:다시 ?시도해 ?(?:주세요|줘)|이어서 ?(?:해|해줘|해 ?주세요|진행해)?|계속(?: ?해| ?해줘| ?진행해)?|continue|retry|try again)[.!。\s]*$/i;
 const 대신쓴머리 = /^\s*(?:(?:Background|Task) \(from the session that started this one\)|This session is being continued from a previous conversation)/;
-const 관문낱말 = ['굽기전검수', '마감작업', 'video-gate', '영상관문판', '검수묶음', 'video-prompt-review', '첫컷검사'];
+const 관문낱말 = ['굽기전검수', '마감작업', 'video-gate', '영상관문판', '깨보기', '검수묶음', 'video-prompt-review', '첫컷검사'];
 // 편 폴더는 docs/마케팅/<부서>_<이름>_<YYYYMMDD> 꼴이다. 날짜 없는 폴더(기획장부 · 제작양식 · 맞춤도구 · 노래틀 같은 틀과 도구)는 편으로 치지 않는다.
 const 편폴더꼴 = /docs[\\/]+마케팅[\\/]+([^\\/\s"'`<>|:*?()[\]{},;]+)/g;
 const 갈래차례 = ['영상', '화면', '글', '코드', '운영'];

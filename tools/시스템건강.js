@@ -680,13 +680,19 @@ function 속도측정(공용, 운영, 일수, 기준ms, { preScanned = null } = 
 
   let 검수반복 = { 상태: '확인불가', 사슬2회이상: 0, 목록: [] };
   const 검수방 = path.join(공용, '.tmp', '검수');
-  if (fs.existsSync(검수방)) {
+  const 장부 = path.join(공용, '.tmp', '깨보기', '장부.jsonl'); // 새 검수(tools/검수.mjs)는 닫힐 때마다 모델을 몇 번 불렀는지 한 줄 남긴다
+  const 옛방 = fs.existsSync(검수방), 새장부 = fs.existsSync(장부);
+  if (옛방 || 새장부) {
     try {
       const 묶음맵 = new Map();
       const 컷 = 기준ms - 일수 * 864e5;
-      for (const 이름 of 최근검수묶음(검수방, 컷)) {
+      for (const 이름 of 옛방 ? 최근검수묶음(검수방, 컷) : []) {
         const 뿌리이름 = 이름.replace(/-r\d+$/i, '').replace(/-끝판$/, '');
         묶음맵.set(뿌리이름, (묶음맵.get(뿌리이름) || 0) + 1);
+      }
+      for (const 줄 of 새장부 ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean) : []) {
+        const x = JSON.parse(줄);
+        if (x.닫힘 && Date.parse(x.때) >= 컷) 묶음맵.set(x.이름, x.회차);
       }
       const 반복 = [...묶음맵.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
       검수반복 = {

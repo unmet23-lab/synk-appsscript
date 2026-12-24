@@ -10,6 +10,17 @@ const 자기관문 = require('../tools/lib/자기개선관문.js');
 const bridge = require('../tools/lib/cortex-native-bridge.cjs');
 const testPin = require('./lib/cortex-test-pin.cjs');
 
+test('검수반복은 새 검수가 남긴 장부에서 닫힌 검수의 회차를 센다', t => {
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'health-ledger-')));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const 방 = path.join(tmp, 'common', '.tmp', '깨보기'), 때 = '2026-12-01T03:00:00.000Z';
+  fs.mkdirSync(방, { recursive: true });
+  fs.writeFileSync(path.join(방, '장부.jsonl'), [{ 때, 이름: 'solio-order', 회차: 1, 지적: [] }, { 때, 이름: 'solio-order', 닫힘: true, 회차: 2 }, { 때, 이름: 'solio-one', 닫힘: true, 회차: 1 },
+    { 때: '2026-10-01T03:00:00.000Z', 이름: 'solio-old', 닫힘: true, 회차: 3 }].map(x => `${JSON.stringify(x)}\n`).join(''));
+  const 속도 = 시스템건강.재기({ 공용: path.join(tmp, 'common'), 저장소: path.join(tmp, 'repo'), 운영: tmp, 보관함: tmp, 기준시각: '2026-12-01T12:00:00.000+09:00', 일수: 1, 윈도예약조회: () => null }).속도;
+  assert.deepEqual(속도.검수반복, { 상태: '측정됨', 사슬2회이상: 1, 목록: [{ 이름: 'solio-order', 회차: 2 }] });
+});
+
 test('검수반복은 Rust와 JS에서 경계 시각, 누락, 동률과 링크를 같게 처리한다', t => {
   const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'health-review-')));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

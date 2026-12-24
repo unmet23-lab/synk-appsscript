@@ -68,5 +68,17 @@ export function 나가기전(집, 파일들) {
   } catch (e) { return { 열림: [], 줄: `깨 본 기록을 읽지 못함(${String(e.message).split('\n')[0].slice(0, 80)})` }; }
 }
 
+/** 닫힌 검수가 본 판과 이 커밋에 글자 그대로 같은 파일이 있는가. 오리진이 어떤 반영이 검수를 거쳤는지 셀 때 쓴다. 기록을 못 읽으면 아니라고 한다. */
+export function 본판과같은가(뿌리, 이름, 커밋, 파일들) {
+  try {
+    const g = 이름꼴.test(이름.toLowerCase()) ? 기록읽기(뿌리, 이름.toLowerCase()) : null;
+    const 함께 = g?.닫음 ? g.파일들.filter((p) => 파일들.includes(p)) : [], 곳 = 함께.map((p) => `:(literal)${p}`);
+    if (!함께.length) return false;
+    const 다른 = git(뿌리, ['diff', '--name-only', '-z', '--no-renames', g.닫음.나무, 커밋, '--', ...곳]).split('\0');
+    const 있는 = git(뿌리, ['ls-tree', '-r', '--name-only', '-z', 커밋, '--', ...함께]).split('\0');
+    return 함께.some((p) => 있는.includes(p) && !다른.includes(p));
+  } catch { return false; }
+}
+
 /** 열린 흠이 있을 때 배포 도구가 보일 글. */
 export const 열린흠글 = (열림) => `깨지는 시험으로 확인한 흠 ${열림.length}개를 고치지 않은 채 나가려 한다\n${열림.slice(0, 8).map((f) => `   ${f.이름} ${f.번호}. ${f.제목}`).join('\n')}\n고쳤으면 node tools/검수.mjs 깨보기 ${열림[0].이름}을 다시 쳐서 닫는다. 일부러 두는 것이면 node tools/검수.mjs 넘김 ${열림[0].이름} ${열림.filter((f) => f.이름 === 열림[0].이름).map((f) => f.번호).join(',')} --까닭 "<왜 안 고치나>"`;
