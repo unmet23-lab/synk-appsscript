@@ -86,7 +86,8 @@ async function 구독으로대체(model, prompt, opts, 몫) {
   let 기록;
   try {
     // 구독스튜디오먼저(12-18 몽골어대조.js — 공개 카피 전용)면 같은 Ultra 계정의 AI 스튜디오 놀이터가 먼저 받고, 막히면 agy로 한 번 넘긴다
-    기록 = await 부르기({ model, prompt, schema: opts.schema || null, thinking: opts.thinking || 'high', timeoutMs: opts.구독타임아웃, ...(opts.구독스튜디오먼저 ? { 스튜디오먼저: true } : {}) });
+    // 구독검수(12-24)는 이 부름이 검수라는 뜻이다 — 2027-01-03까지는 스튜디오먼저를 줘도 바로 agy다(카본웹부르기.js 통로고르기)
+    기록 = await 부르기({ model, prompt, schema: opts.schema || null, thinking: opts.thinking || 'high', timeoutMs: opts.구독타임아웃, ...(opts.구독스튜디오먼저 ? { 스튜디오먼저: true } : {}), ...(opts.구독검수 ? { 검수: true } : {}) });
   } catch (e) {
     throw new Error(`429 무료 몫 상한 — 구독 통로로 넘겼지만 실패했다(Vertex로는 가지 않는다): ${e.message}`);
   }

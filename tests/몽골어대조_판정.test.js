@@ -102,7 +102,7 @@ async function 검문돌리기({ argv, env = {}, 기본모델 = 'gemini-3.8-flas
     if (id === './lib/제미나이호출.js') {
       return {
         제미나이: async (_key, model, prompt, options) => {
-          넘긴옵션.push({ 문: '무료', 구독스튜디오먼저: options.구독스튜디오먼저 });
+          넘긴옵션.push({ 문: '무료', 구독스튜디오먼저: options.구독스튜디오먼저, 구독검수: options.구독검수 });
           const 한번 = { 문: '무료', 층: 문법층(prompt) ? '문법' : '역번역', model, prompt, schema: !!options.schema, thinking: options.thinking };
           호출.push(한번);
           return 제미나이(한번, options);
@@ -216,5 +216,6 @@ test('12-18 「옮겨 줘」 — 구독 부름(--구독)은 AI 스튜디오가 �
   assert.match(구.모델줄(), /문법 채점은 gemini-4-carbon/);
   const 무 = await 검문돌리기({ argv: ['안녕하세요', 'Сайн байна уу.'], 제미나이: (한번) => 답(한번) });
   await 무.끝;
-  assert.deepStrictEqual(무.넘긴옵션, [{ 문: '무료', 구독스튜디오먼저: true }, { 문: '무료', 구독스튜디오먼저: true }]);
+  // 구독검수(12-24): 몫 대체 부름도 검수라 2027-01-03까지는 스튜디오 대신 바로 agy로 간다
+  assert.deepStrictEqual(무.넘긴옵션, [{ 문: '무료', 구독스튜디오먼저: true, 구독검수: true }, { 문: '무료', 구독스튜디오먼저: true, 구독검수: true }]);
 });

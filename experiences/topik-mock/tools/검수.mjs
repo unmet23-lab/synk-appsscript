@@ -253,8 +253,8 @@ async function carbonCalls(packet, dir, { groupSize = 4, parallel = 3, call, log
     const { marker, prompt } = kind === 'writing' ? argonWritingPrompt(group, writingRubric) : argonPrompt(group, rubric);
     const started = Date.now();
     let record, error = null;
-    // 12-17 웹 먼저: 같은 카본을 Gemini Ultra 웹이 먼저 받고 던지면 agy로 한 번 넘긴다(공용 tools/topik-review.mjs와 같다)
-    try { record = await call({ model: ARGON.model, thinking: ARGON.thinking, 웹먼저: true, prompt, schema: kind === 'writing' ? ARGON_WRITING_SCHEMA : ARGON_SCHEMA, timeoutMs: 1_200_000 }); }
+    // 12-17 웹 먼저: 같은 카본을 Gemini Ultra 웹이 먼저 받고 던지면 agy로 한 번 넘긴다(공용 tools/topik-review.mjs와 같다). 검수(12-24): 2027-01-03까지는 바로 agy다
+    try { record = await call({ model: ARGON.model, thinking: ARGON.thinking, 웹먼저: true, 검수: true, prompt, schema: kind === 'writing' ? ARGON_WRITING_SCHEMA : ARGON_SCHEMA, timeoutMs: 1_200_000 }); }
     catch (e) { error = e.message; }
     const seconds = Math.round((Date.now() - started) / 1000);
     let parsed = null;

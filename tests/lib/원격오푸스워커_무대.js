@@ -231,7 +231,9 @@ const 가짜ps = (구역, pid파일) => {
       '  while (<$pf>) { my ($p, $st) = /^\\s*(\\d+)\\s+(\\d+)\\s*$/ or next; my $f = rstat($p) or next; $fam{$p} = 1 if defined $f->[19] && $f->[19] >= $st; }',
       '  close $pf;',
       '  if (%fam) {',
-      '    for my $d (</proc/[0-9]*>) { my ($q) = $d =~ m{/proc/(\\d+)$} or next; my $f = rstat($q) or next; $pp{$q} = $f->[1] if defined $f->[1]; }',
+      // 부모 번호는 ppid에서 읽는다. Git Bash의 stat은 하나를 읽는 데 0.3~0.7초라, 여러 세션이 띄운 bash가 184개이던 이 PC에서는 이 ps 한 번이 1~2분 걸려
+      // 멈추기가 180초에 끊겼다(12-25). 같은 값을 담은 ppid는 184개를 모두 읽어도 0.02초다.
+      '    for my $d (</proc/[0-9]*>) { my ($q) = $d =~ m{/proc/(\\d+)$} or next; open my $fh, "<", "$d/ppid" or next; my $l = <$fh>; close $fh; $pp{$q} = $1 if defined $l && $l =~ /^(\\d+)/; }',
       '    my $chg = 1; while ($chg) { $chg = 0; for my $q (keys %pp) { if (!$fam{$q} && $fam{$pp{$q}}) { $fam{$q} = 1; $chg = 1; } } }',
       '    show($_) for keys %fam;',
       '  }',

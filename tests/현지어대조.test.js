@@ -1726,6 +1726,17 @@ test('동시 읽기 — --동시가 먼저, 다음 SYNK_LOCALCHECK_PARALLEL, 없
   }
 });
 
+test('agy검수기간인가 — 이 PC에서 2027-01-03까지만 예이고, 서버와 가짜 agy 시험은 아니오(12-24)', (t) => {
+  const 옛 = process.env.SYNK_CARBON_NOW;
+  t.after(() => { if (옛 === undefined) delete process.env.SYNK_CARBON_NOW; else process.env.SYNK_CARBON_NOW = 옛; });
+  process.env.SYNK_CARBON_NOW = '2027-01-03T23:59:59+09:00';
+  assert.equal(C.agy검수기간인가({}, 'win32'), true);
+  assert.equal(C.agy검수기간인가({}, 'linux'), false);
+  assert.equal(C.agy검수기간인가({ SYNK_AGY_BIN: 'C:/임시/fake-agy.js' }, 'win32'), false);
+  process.env.SYNK_CARBON_NOW = '2027-01-04T00:00:00+09:00';
+  assert.equal(C.agy검수기간인가({}, 'win32'), false);
+});
+
 test('대조 — 동시 3이면 묶음을 나란히 보내되 묶음마다 문법 → 역번역 순서를 지키고, 줄 결과 · 호출 오류는 하나씩 보낸 것과 같다(12-18)', async () => {
   const 줄들 = Array.from({ length: 10 }, (_, i) => ({ id: `p${i + 1}`, 칸: '뜻', 대조: '직역', 원문: `원문 ${i + 1}`, 글: `글 ${i + 1}`, 장면: '' }));
   const 만들기 = () => {
