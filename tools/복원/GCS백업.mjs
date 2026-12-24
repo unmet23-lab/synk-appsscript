@@ -294,7 +294,7 @@ export function 수집({ 원본들, 접두사 = 기본접두사, 최대바이트
         }
         let 같은바이트;
         try { 같은바이트 = 동기md5(앞.경로) === 동기md5(p); } catch (e) { 거절.push({ 경로: p, 까닭: `겹친 파일을 대조하지 못했다(${e.code || e.message})` }); continue; }
-        if (같은바이트) { 중복++; continue; }
+        if (같은바이트) { 중복++; (앞.사본 ||= []).push(p); continue; }
         거절.push({ 경로: p, 까닭: `같은 객체 이름(${객체})에 크기 · keyId · iv는 같지만 바이트 md5가 다른 파일이 있다(${앞.경로})` });
         continue;
       }
@@ -606,6 +606,9 @@ export async function 백업실행({ gcs, 원본들, 접두사 = 기본접두사
   }
 }
 
+/** 임시 자리의 조각은 두 드라이브에 올라간 것이 확인되면 회차 도중에도 치워진다. 그때는 수집이 같은 바이트로 확인해 둔 사본을 읽는다(12-25). */
+const 있는자리 = (h) => [h.경로, ...(h.사본 || [])].find((p) => fs.existsSync(p)) || h.경로;
+
 async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리보기, 영수증경로, 캐시파일, 지금, 기록 }) {
   const 시작시각 = 지금().toISOString(); // 버킷 확인 · 목록 · md5 계산보다 먼저 찍는다(앞 단계도 회차 시간이다)
   await 버킷보안확인(gcs);
@@ -624,7 +627,7 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
   for (const h of 모음.후보) {
     if (h.이미확인됨) { 영수증.skipped++; continue; } // 지난 회차에 검사 · 업로드를 마친 같은 파일(열지 않는다)
     try {
-      const md5 = await 캐시.얻기(h.경로);
+      const md5 = await 캐시.얻기(있는자리(h));
       const 있음 = 원격.get(h.객체);
       if (있음 && 있음.md5Hash === md5) { 영수증.skipped++; continue; }
       계획.push({ ...h, md5 });
@@ -641,9 +644,10 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
   }
   for (const p of 계획) {
     try {
-      const 다시 = 암호문검사(p.경로); // 올리기 직전에 한 번 더(사이에 바뀌었을 수 있다)
+      const 자리 = 있는자리(p);
+      const 다시 = 암호문검사(자리); // 올리기 직전에 한 번 더(사이에 바뀌었을 수 있다)
       if (!다시.ok || 다시.크기 !== p.크기) throw new Error(`올리기 직전 검사 실패(${다시.까닭 || '크기 바뀜'})`);
-      const 답 = await gcs.올리기(p.경로, p.객체, p.크기, p.md5);
+      const 답 = await gcs.올리기(자리, p.객체, p.크기, p.md5);
       if (답?.md5Hash !== p.md5) throw new Error(`md5 불일치(로컬 ${p.md5} · GCS ${답?.md5Hash})`);
       if (답?.size !== undefined && Number(답.size) !== p.크기) throw new Error(`크기 불일치(로컬 ${p.크기} · GCS ${답.size})`);
       영수증.uploaded++;
