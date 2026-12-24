@@ -595,7 +595,8 @@ export function installCheckup(core) {
     core.botsReadApi = options.solioBots && typeof options.solioBots.snapshot === 'function' ? options.solioBots : null;
     // 휴대폰 통화 읽기의 판(12-19 3판, 개발판). 상태와 수만 온다. 뒤 회차가 끝나거나 켜고 끄면 본체가 알린다(본체 solio-phone-calls.cjs)
     core.callsReadApi = options.solioCalls && typeof options.solioCalls.snapshot === 'function' ? options.solioCalls : null;
-    core.stdReadApi = core.std ? { snapshot: () => core.std.look('*'), onChanged: hear => core.std.onChanged(hear) } : null;
+    // 본체의 시각이 바뀌었다는 알림이 오면 이미 맞춘 뒤라도 다시 대 본다. 시각 파일이 깨져 본체가 비우고 새로 시작했을 때 쓰시던 값을 다시 적는 길이다
+    core.stdReadApi = core.std ? { snapshot: () => core.std.look('*'), onChanged: hear => core.std.onChanged(news => { if (!news?.ids?.length || news.ids.includes('bot-hours')) hours.done = ''; hear(news); }) } : null;
     core.EXTRA_API = { inspect: core.inspectApi, std: core.stdReadApi, card: core.cardApi, billing: core.billingApi, canon: core.canonReadApi, collect: core.collectReadApi, money: core.moneyApi, bots: core.botsReadApi, calls: core.callsReadApi };
     core.extra = { inspect: freshExtra(), std: freshExtra(), card: freshExtra(), billing: freshExtra(), canon: freshExtra(), collect: freshExtra(), money: freshExtra(), bots: freshExtra(), calls: freshExtra() };
   };

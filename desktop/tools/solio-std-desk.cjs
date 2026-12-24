@@ -37,7 +37,7 @@ function createStdDesk({ now = Date.now, changed = () => {} } = {}) {
       if (seen) await run(() => std.turn('site-watch'));
     };
     return {
-      std, run,
+      std, run, dir,
       /* 계정이 바뀌는 일은 한 줄로 선다. 그 사이의 부름은 새 열쇠를 기다린다 */
       enter: next => (turn = turn.catch(() => {}).then(() => sign(next))),
       async close() { std.quit(); await std.idle().catch(() => {}); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); },
@@ -53,6 +53,8 @@ function createStdDesk({ now = Date.now, changed = () => {} } = {}) {
     opened, reset,
     /* 사이트의 답을 바꾼다. 「고치셨다」를 흉내 낼 때 쓴다 */
     see: more => { sees = { ...sees, ...more }; },
+    /* 기능 하나의 저장 파일을 두 벌 모두 깨뜨린다. PC가 갑자기 꺼진 뒤를 흉내 낼 때 쓴다 */
+    spoil: (member, id) => { for (const tail of ['.json', '.copy.json']) fs.writeFileSync(memberFile(path.join(world.dir, 'SolioBots'), member, `.${id}${tail}`), '{'); },
     round: async cause => { await world?.run(() => world.std.tick(cause)); await world?.std.idle(); },
     async call(key, door, input) {
       if (!key?.member) return { ok: false, code: 'SIGN_IN_REQUIRED' };

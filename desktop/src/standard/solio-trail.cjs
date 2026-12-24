@@ -26,7 +26,8 @@ function createTrail({dir, io = fsp, keepMonths = 3}) {
   const month = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const append = l => { chain = chain.then(async () => { await io.mkdir(dir, {recursive: true}); await io.appendFile(path.join(dir, month(l.at) + '.jsonl'), JSON.stringify(clean(l)) + '\n'); }).catch(() => {}); }; // 기록이 막혀도 일은 막히지 않는다
   const spill = (key, was) => { counts.delete(key); if (was.more) append({...was.line, at: was.at, times: was.more}); };
-  function log(l) {
+  function log(line) {
+    const l = clean(line); // 세는 이름표에도 정한 꼴만 넣는다. 버릴 글이 매번 달라 같은 줄이 되풀이되지 않게 한다
     const whole = l.part === undefined, back = l.ok && !l.raw && l.step === '남기기';
     if (back && !down.get(l.id)) return; // 잘된 준비는 적지 않는다. 멈췄다가 다시 잘된 때만 한 줄 적는다
     if (whole && (back || !l.ok)) down.set(l.id, !l.ok);

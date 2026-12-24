@@ -205,24 +205,24 @@ function createChecker({ lookup = (host, options) => dns.lookup(host, options), 
     try {
       let url = checkUrl(address, { forStorage: false });
       for (let hop = 0; ; hop++) {
-        const mine = jar.get(url.host) ?? new Map(), res = await once(url, [...mine].map(c => c.join('=')).join('; '), over);
+        const mine = jar.get(url.host) ?? new Map(), res = await once(url, [...mine].filter(([, c]) => !c.safe || url.protocol === 'https:').map(([k, c]) => `${k}=${c.value}`).join('; '), over); // 보안 연결에서만 쓰라고 한 쿠키는 다른 곳에 싣지 않는다
         seen = res.http;
         if (Number.isFinite(res.end)) first = Math.min(first ?? Infinity, res.end);
         if (REDIRECT.has(res.http) && res.to) {
           if (hop >= lim.redirects) return done('error', 'TOO_MANY_REDIRECTS');
-          for (const c of res.cookies) { const [, k, v] = /^\s*([^=;\s]+)=([^;]*)/.exec(c) ?? []; if (k && mine.size < 30) mine.set(k, v); }
+          for (const c of res.cookies) { const [, k, value] = /^\s*([^=;\s]+)=([^;]*)/.exec(c) ?? []; if (k && mine.size < 30) mine.set(k, { value, safe: /;\s*secure\s*(?:;|$)/i.test(c) }); }
           jar.set(url.host, mine);
           url = checkUrl(new URL(res.to, url).href, { forStorage: false }); // 옮겨 간 주소도 같은 검사(공개 주소, 기본 포트)를 지나야 따라간다
           continue;
         }
         const left = first === null ? Infinity : first - now(), shut = res.asks || SHUT.has(res.http);
         if (left <= 0) return done('error', 'SSL_EXPIRED');
-        if (!shut && (res.http >= 400 || res.http < 200)) return done('error', 'HTTP_STATUS');
+        if (!shut && !(res.http >= 200 && res.http < 300)) return done('error', 'HTTP_STATUS'); // 어디로 가라는지 없는 옮김도 손님께는 빈 화면이다
         if (left < (lim.warnDays + 1) * DAY) return done('warn', left < (lim.lastDays + 1) * DAY ? 'SSL_ENDING' : 'SSL_EXPIRING');
         return shut ? done('guarded', 'SHUT') : done('ok');
       }
     } catch (e) {
-      seen = null;
+      seen = null; first = null; // 옮겨 간 곳에서 막혔다. 앞 자리의 응답 번호와 인증서 날짜를 이곳의 것처럼 말하지 않는다
       return over.aborted ? done('unknown', 'TIMEOUT') : done(...errorResult(e));
     }
   }

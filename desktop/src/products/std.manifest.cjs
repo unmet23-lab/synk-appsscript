@@ -14,8 +14,9 @@ const validate = {
   press: i => pick(name(i?.id) && (mark(i.seen) || many(i.seen, mark)), {id: i?.id, seen: i?.seen}),
   undo: i => pick(name(i?.id) && (mark(i.seen) || rev(i.seen)), {id: i?.id, seen: i?.seen}),
   edit(i) {
-    const input = JSON.stringify(i?.input ?? null);
-    return pick(name(i?.id) && word(i.name) && rev(i.seen) && input.length <= INPUT_MAX, {id: i?.id, name: i?.name, input: JSON.parse(input), seen: i?.seen});
+    if (!name(i?.id) || !word(i.name) || !rev(i.seen)) return null;
+    let input; try { input = JSON.stringify(i.input ?? null); } catch { return null; } // 글로 옮길 수 없는 것(함수, 서로 물린 자료)은 받지 않는다
+    return typeof input === 'string' && input.length <= INPUT_MAX ? {id: i.id, name: i.name, input: JSON.parse(input), seen: i.seen} : null;
   },
   answer: i => pick(name(i?.id) && name(i.what) && (i.seen === undefined || mark(i.seen)), {id: i?.id, what: i?.what, seen: i?.seen}),
 };

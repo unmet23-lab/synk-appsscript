@@ -14,7 +14,7 @@ const A = '40000000-0000-4000-8000-000000000071', B = '40000000-0000-4000-8000-0
 const MIN = 60e3, D = 864e5, OLD = 'check:site-watch:u-old00002', HOURS = 'synk.solio.std.hours.';
 const at = (h, m = 0) => new Date(2026, 11, 24, h, m).getTime();
 const tick = () => new Promise(resolve => setTimeout(resolve, 2));
-async function until(check, what, tries = 1500) { for (let i = 0; i < tries; i++) { const got = await check(); if (got) return got; await tick(); } assert.fail(typeof what === 'function' ? what() : what); }
+async function until(check, what, ms = 8000) { for (const end = Date.now() + ms; Date.now() < end; await tick()) { const got = await check(); if (got) return got; } assert.fail(typeof what === 'function' ? what() : what); }
 const still = async (n = 60) => { for (let i = 0; i < n; i++) await tick(); };
 
 function memoryStorage(seed = {}) { const m = new Map(Object.entries(seed)); return { map: m, getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
@@ -114,6 +114,13 @@ test('이 PC의 내 자료를 지우시면 화면의 일정도 처음 값으로 
   await again.enter(); await until(async () => (await guard(again))?.time === '23:00', '처음 값으로 돌아가지 않았습니다'); assert.equal(again.sched().time, '23:00');
   const fresh = shop(t, { seed: used({ time: '07:00' }) });
   await fresh.enter(); await until(async () => (await guard(fresh))?.time === '07:00', '적어 두신 시각이 사라졌습니다'); assert.equal(fresh.sched().time, '07:00');
+});
+
+test('켜 둔 채 본체의 시각 파일이 두 벌 모두 깨져도, 쓰시던 시각을 화면이 다시 적는다', async t => {
+  const w = shop(t, { seed: used({ time: '07:00' }) });
+  await w.enter(); await until(async () => (await guard(w))?.time === '07:00' && w.storage.getItem(HOURS + A) === '1', '맞추지 못했습니다'); await still(80);
+  w.desk.spoil(A, 'bot-hours'); await w.desk.round('clock');
+  assert.equal((await until(() => guard(w), '다시 적지 않았습니다')).time, '07:00'); assert.equal(w.sched().time, '07:00', '화면의 일정을 처음 값으로 돌리지 않는다');
 });
 
 test('오늘 목록에서 열고, 넘기고, 되돌린다. 고쳐진 사이트는 줄에서 내려간다', async t => {

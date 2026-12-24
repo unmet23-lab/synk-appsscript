@@ -67,7 +67,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 협업 흐름의 줄은 지도 탭의 탭 줄 아래에만 선다. 계기판 탭과 계기판만 있는 계정에서는 계기판 자리를 밀지 않게 서지 않는다
     const wf = s.room?.workflows;
     runtimeBars.workflows.show(roomOpen('workflows') && rtOwner && wf?.map && wf.tab === 'map' ? rtOwner : null);
-    siteView.show(roomOpen('visits') && s.room?.std ? s.billingOwner : null);
+    // 회원은 로그인을 새로 고치는 잠깐에도 그대로인 것으로 본다. 그 사이에 적으시던 주소가 지워지지 않는다
+    siteView.show(s.room?.account || null, roomOpen('visits') && !!s.room?.std);
     core.renderExportTour(s.mode === 'app' ? s.featureTours?.export || null : null);
     // 옛 화면으로 바뀌는 그리기에서 지금 초점의 자리를 적어 둔다. 옛 런처가 제 제목으로 초점을 옮기기 전이다
     if (s.mode === 'legacy' && core.lastModeSeen !== 'legacy') { const a = doc.activeElement; core.legacyReturn = a && a !== doc.body && root.contains(a) ? a : null; }

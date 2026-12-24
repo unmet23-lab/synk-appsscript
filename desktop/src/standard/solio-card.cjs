@@ -62,6 +62,7 @@ function cardProblem(c, shared = {}, ids = new Set()) {
   if (!plain(c)) return '1 카드가 아님';
   if (!KEBAB.test(c.id || '') || c.id.length > 40 || !text(c.name) || !BOTS.includes(c.bot) || ![undefined, ...STAGES].includes(c.stage)) return '1 이름과 맡은 봇';
   if (Object.keys(c).some(k => !FIELDS.has(k))) return '1 모르는 칸이 있음'; // 잘못 적은 칸은 조용히 무시되지 않는다
+  if (c.uses !== undefined && !Array.isArray(c.uses)) return '3 읽는 것';
   const jots = c.prepare === undefined; // 적기만 하는 카드
   if (jots) {
     if (['when', 'onlyPress', 'start', 'uses', 'from', 'makes', 'good', 'calls', 'kind', 'button', 'press', 'into', 'outside'].some(k => c[k] !== undefined) || !plain(c.edits)) return '4 준비해 두는 것';

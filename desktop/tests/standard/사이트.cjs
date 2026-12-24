@@ -65,6 +65,12 @@ const SITES = {
     for (const r of [{status: 403}, {status: 401}, {status: 429}, {status: 503, headers: {'cf-mitigated': 'challenge'}}]) { w.site[SHOP] = r; const f = await s.turn(); seen.push([f.state, first(f).state, first(f).button, f.blind]); }
     return [`볼 수 없음 ${seen.length}가지, 부르지 않음`, seen.every(x => x.join() === 'done,blind,,1')];
   },
+  async '처음부터 막아 둔 곳이 고장이나 인증서 경고를 거침'() {
+    const got = []; for (const [seenFirst, bad] of [[true, {error: 'ENOTFOUND'}], [true, {status: 500}], [true, {status: 403, days: 5}], [false, {error: 'ENOTFOUND'}]]) { const w = world(), s = site(home('w7b'), w); await s.add(SHOP, '내 가게'); w.site[SHOP] = {status: 403}; if (seenFirst) await s.turn(); w.site[SHOP] = bad; const f = await s.turn(); w.site[SHOP] = {status: 403}; const list = []; for (let i = 0; i < 3; i++) list.push(first(await s.turn()).state); got.push(first(f).state + ' ' + list); }
+    const [w2, s2] = await one('w7c'); w2.site[SHOP] = {days: 5}; await s2.turn(); w2.site[SHOP] = {status: 403}; await s2.turn(); const g = await s2.turn(); // 열린 것을 정말 본 곳은 경고를 거친 뒤에도 말한다
+    const w3 = world(), s3 = site(home('w7d'), w3); w3.site[SHOP] = {days: 5}; await s3.add(SHOP, '내 가게'); await s3.turn(); w3.site[SHOP] = {status: 403}; await s3.turn(); const h = await s3.turn(); // 처음 볼 때 이미 인증서가 끝나 가던, 열리는 곳
+    return [`${got.join(' / ')}. 열린 적이 없으니 「갑자기 막습니다」라고 하지 않음`, got.every(x => x === 'ready blind,blind,blind') && first(h).call === WARN && /갑자기 접속을 막습니다/.test(first(h).say.title) && first(g).call === WARN && /갑자기 접속을 막습니다/.test(first(g).say.title)];
+  },
   async '볼 수 있던 곳이 이어서 두 번 막으면 말함'() {
     const [w, s] = await one('w8'); w.site[SHOP] = {status: 403}; const a = await s.turn(); w.t += 6 * MIN; await s.tick(); const b = await s.look(), c = await s.turn(); w.site = {}; const d = await s.turn(); w.site[SHOP] = [{status: 403}, {status: 200}]; await s.turn(); const e = await s.turn();
     return [`${ko(first(a))} / ${first(b).say.title}`, a.state === 'done' && first(a).state === 'stopped' && b.state === 'ready' && first(b).call === WARN && first(c).mark === first(b).mark && first(b).button === '사이트 열기' && d.state === 'done' && first(e).state === 'fine'];
@@ -77,11 +83,19 @@ const SITES = {
     const [w, s] = await one('w10'), say = []; w.site[SHOP] = {days: 14.5}; const a = await s.turn(); await s.skip(first(a).mark); w.site[SHOP] = {days: 13}; w.t += DAY; const b = await s.turn(); w.site[SHOP] = {days: 3.2}; w.t += 10 * DAY; const c = await s.turn(); say.push(first(c).say.line); w.site[SHOP] = {days: 0.2}; say.push(first(await s.turn()).say.line); w.site[SHOP] = {days: 90}; const d = await s.turn();
     return [`${first(a).say.title} / ${say.join(' / ')}`, first(a).call === WARN && b.state === 'done' && b.passed === 1 && c.state === 'ready' && /^3일 뒤/.test(say[0]) && /^(?:오늘|내일)/.test(say[1]) && d.state === 'done' && !d.passed];
   },
+  async '쉬게 하신 사이 인증서 날짜가 지남'() {
+    const [w, s] = await one('w10b'); w.site[SHOP] = {days: 5}; await s.turn(); w.lv = 0; const say = []; for (const n of [5, 1, 7]) { w.t += n * DAY; const i = first(await s.look()); say.push(i.say.title + ' ' + i.say.line); }
+    return [say.join(' / '), /오늘 끝나면/.test(say[0]) && say.slice(1).every(x => !/오늘|내일|일 뒤/.test(x) && /다시 점검해 주세요/.test(x))];
+  },
   async '까닭마다 온전한 말과 누르실 것이 있음'() {
     const w = world(), s = site(home('w11'), w), bad = [], heads = new Set(); await s.add(SHOP, '내 가게');
     const ways = [{error: 'ENOTFOUND'}, {error: 'ECONNREFUSED'}, {status: 500}, {status: 404}, {status: 302, headers: {location: SHOP}}, {error: 'CERT_HAS_EXPIRED'}, {error: 'ERR_TLS_CERT_ALTNAME_INVALID'}, {error: 'DEPTH_ZERO_SELF_SIGNED_CERT'}, {error: 'ERR_SSL_WRONG_VERSION_NUMBER'}, {days: 5}, {days: -1}];
     for (const r of ways) { w.site[SHOP] = r; const f = await s.turn(), i = first(f); heads.add(i.say.line); if (f.state !== 'ready' || !i.say.line || !i.say.line.endsWith('.') || i.button !== '사이트 열기' || /[·—]|undefined|null/.test(i.say.title + i.say.line)) bad.push(JSON.stringify(r)); }
     return [bad.length ? '걸림 ' + bad : `${ways.length}가지 고장, 저마다 다른 말 ${heads.size}가지`, !bad.length && heads.size === ways.length - 1];
+  },
+  async '점검 부품이 어긋난 답을 줌'() {
+    const {good} = siteCard({}), v = more => ({status: 'ok', reason: null, http: 200, certUntil: null, ...more}), bad = [{reason: 'DNS'}, {status: 'warn', reason: 'DNS'}, {status: 'warn', reason: 'SSL_ENDING'}, {status: 'guarded', reason: 'HTTP_STATUS'}, {status: 'error', reason: 'SHUT'}, {status: 'error', reason: null}, {status: 'toString', reason: null}];
+    return ['상태와 까닭이 맞지 않으면 잘 열린다고 하지 않고 못 본 것으로 둠', bad.every(x => good(v(x)) === false) && good(v()) && good(v({status: 'warn', reason: 'SSL_ENDING', certUntil: '2026-12-26'})) && good(v({status: 'guarded', reason: 'BLOCKED', http: null})) && good(v({status: 'error', reason: 'NO_ANSWER', http: null}))];
   },
   async '이 PC의 인터넷이 끊김'() {
     const [w, s, good] = await one('w12'), seen = [];

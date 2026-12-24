@@ -192,6 +192,25 @@ test('쿠키를 심고 제자리로 돌려보내는 곳을 고리로 보지 않�
   assert.deepEqual(f.log.map(e => e.cookie), [null, 'seen=1; lang=ko', null]);
 });
 
+test('보안 연결에서만 쓰라고 한 쿠키는 보안 연결이 아닌 곳에 보내지 않는다', async () => {
+  const f = fake({
+    'https://example.com/': {status: 302, to: 'http://example.com/plain', headers: {'set-cookie': ['sess=1; Path=/; Secure; HttpOnly', 'lang=ko; path=/']}}, 'http://example.com/plain': {status: 302, to: 'https://example.com/in'}, 'https://example.com/in': {status: 200},
+  });
+  assert.deepEqual(await f.look('https://example.com/'), ['ok', null, 200]);
+  assert.deepEqual(f.log.map(e => e.cookie), [null, 'lang=ko', 'sess=1; lang=ko']);
+});
+
+test('어디로 가라는지 없는 옮김과 까닭 없는 304는 잘 열린 것이 아니다', async () => {
+  const f = fake({'https://example.com/a': {status: 302}, 'https://example.com/b': {status: 304}, 'https://example.com/c': {status: 300}, 'https://example.com/d': {status: 206}});
+  for (const [p, http] of [['a', 302], ['b', 304], ['c', 300]]) assert.deepEqual(await f.look('https://example.com/' + p), ['error', 'HTTP_STATUS', http], p);
+  assert.deepEqual(await f.look('https://example.com/d'), ['ok', null, 206]);
+});
+
+test('옮겨 간 곳에서 막히면 앞 자리의 인증서 날짜를 함께 말하지 않는다', async () => {
+  const f = fake({'https://example.com/': {status: 301, to: 'https://www.example.com/', days: 90}, 'https://www.example.com/': {error: 'CERT_HAS_EXPIRED'}});
+  assert.deepEqual(await f.check('https://example.com/', new AbortController().signal), {status: 'error', reason: 'SSL_EXPIRED', http: null, certUntil: null});
+});
+
 test('인증서 오류에는 저마다 이름이 있고, 사설 주소로 가는 길은 모두 막힌다', async () => {
   const f = fake({
     'https://example.com/expired': {error: 'CERT_HAS_EXPIRED'}, 'https://example.com/altname': {error: 'ERR_TLS_CERT_ALTNAME_INVALID'}, 'https://example.com/self': {error: 'DEPTH_ZERO_SELF_SIGNED_CERT'}, 'https://example.com/leaf': {error: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'},

@@ -22,6 +22,8 @@ test('등록부에는 명세 하나와 통로 여섯이 서고, 꼴이 틀린 �
     answer: [{id: 'site-watch'}, {id: 'site-watch', what: 7}, {id: 'site-watch', what: 'skip', seen: 3}],
   };
   for (const [door, list] of Object.entries(bad)) for (const input of list) assert.deepEqual(await app.call(door, input), {ok: false, code: 'VALUE'}, door + ' ' + String(input?.id));
+  const loop = {}; loop.me = loop; // 명세의 검사도 던지지 않고 스스로 거절한다
+  for (const [door, list] of Object.entries({...bad, edit: [...bad.edit, {id: 'site-watch', name: 'add', seen: 0, input: () => {}}, {id: 'site-watch', name: 'add', seen: 0, input: loop}]})) for (const input of [...list, null, undefined, 'x']) assert.equal(manifest.ipc.validate[door](input), null, door);
   assert.equal((await app.look('nope')).why.key, 'OURS');
   assert.equal((await app.call('look', {id: 'site-watch'}, {generation: 0, member: A})).code, 'AUTH_CHANGED');
 });
@@ -35,6 +37,12 @@ test('주소를 적으시면 잠깐 뒤 저절로 점검하고, 바뀐 이름만
   await until(() => app.told().length); await wait(2 * GATHER);
   assert.deepEqual([...new Set(app.told())], ['site-watch']);
   const most = Math.ceil((Date.now() - t0) / GATHER); assert.ok(app.heard.length <= most, `모으는 사이마다 한 번을 넘지 않는다. 알림 ${app.heard.length}번, 많아야 ${most}번`);
+});
+
+test('적으신 뒤 잠깐 사이에 계정이 바뀌면 그 뒤를 잇는 점검은 다음 분에게 가지 않는다', async () => {
+  const app = await started({more: {afterMs: 80}}); await app.hours(); await until(() => app.rounds.length); await app.std().idle(); app.rounds.length = 0;
+  await app.add(); await app.sign(userOf(B, 2)); await wait(160); assert.deepEqual(app.rounds, []);
+  await app.sign(userOf(A, 3)); await app.add('https://blog.example.com/', '블로그'); await until(() => app.rounds.length); assert.deepEqual(app.rounds, ['edit']);
 });
 
 test('봇이 일하는 때가 적히기 전과 쉬게 하신 동안에는 저절로 돌지 않는다', async () => {

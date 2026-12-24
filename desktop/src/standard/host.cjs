@@ -57,11 +57,13 @@ function create(ctx, {probe = createChecker(), cards = loadCards, now = Date.now
 
   /* 적으시거나 되돌리신 뒤 잠깐 있다가 그것을 따라 다시 본다. 다른 건이 나갔는지 몰라 서 있어도(UNSURE) 이번에 적으신 것은 적혔다 */
   let later = null;
-  const after = f => { if (f.ok || f.why?.key === 'UNSURE') { clearTimeout(later); later = setTimeout(() => out.round('edit'), afterMs); later.unref(); } return f; };
+  const drop = () => { clearTimeout(later); later = null; }; // 앞 회원이 적으신 것을 잇는 점검은 다음 회원에게 가지 않는다. 계정이 바뀔 때 등록부는 늘 wiped부터 부른다
+  const after = f => { if (f.ok || f.why?.key === 'UNSURE') { drop(); later = setTimeout(() => out.round('edit'), afterMs); later.unref(); } return f; };
   return {
     ...std,
     edit: async (...args) => after(await std.edit(...args)), undo: async (...args) => after(await std.undo(...args)),
-    async quit() { std.quit(); await std.idle(); await trail.flush(); },
+    wiped() { drop(); std.wiped(); },
+    async quit() { drop(); std.quit(); await std.idle(); await trail.flush(); },
   };
 }
 

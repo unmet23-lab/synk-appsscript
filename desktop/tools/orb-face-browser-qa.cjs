@@ -2554,6 +2554,11 @@ if(!process.versions.electron){
           check('checkup-7 the same address again is told as already there and nothing is added',f.rows.length===3&&/이미 적어 두신 주소/.test(f.live),f);
           await type7('file:///C:/site.html');await facePress('주소 추가');f=await faceUntil(x=>!!x.live&&!/이미/.test(x.live));
           check('checkup-7 an address that cannot be opened is refused in one plain sentence and what was typed stays',f.rows.length===3&&f.live.length>8&&f.typed==='file:///C:/site.html',f);
+          // 적다 말고 오늘에 다녀오시거나, 그 위에 설정을 여셨다 닫거나, 로그인이 새로 고쳐져도 적으시던 글은 그대로다
+          const away=[];await backToday();away.push((await face()).title);await openRow('site-watch');f=await faceUntil(x=>x.rows.length===3);
+          await w.js("document.querySelector('#portal-entry [data-settings-btn]').click();true");await wait(500);away.push((await face()).title);await key(w,'Escape');await wait(500);const f5=await faceUntil(x=>x.rows.length===3);
+          await w.js('window.__orbFixture.setAuth('+JSON.stringify({configured:true,status:'restoring',signedIn:false,sessionGeneration:11})+')');await wait(300);const mid=await face();await w.js('window.__orbFixture.setAuth('+JSON.stringify(signedIn('none'))+')');const f6=await faceUntil(x=>x.rows.length===3);
+          check('checkup-7 what was being typed is still there after a visit to 오늘, after the settings were opened over it and while the sign-in is renewed',away.join('')===''&&[f,f5,mid,f6].every(x=>x.typed==='file:///C:/site.html'&&x.rows.length===3),{away,f,f5,mid,f6});
           await type7('');
           const d7=await facePress('지우기','QA 새 주소');f=await faceUntil(x=>x.rows.length===2);const u7=await facePress('지운 주소 되돌리기'),f3=await faceUntil(x=>x.rows.length===3);await facePress('지우기','QA 새 주소');const f4=await faceUntil(x=>x.rows.length===2);
           check('checkup-7 지우기 takes it off and 지운 주소 되돌리기 brings it back',d7&&f.rows.length===2&&u7&&f3.rows.some(r=>r.startsWith('QA 새 주소|'))&&f4.rows.length===2,{d7,f,u7,f3,f4});

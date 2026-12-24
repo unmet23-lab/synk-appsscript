@@ -12,7 +12,7 @@ export function siteAddress(raw) {
 }
 /* 내 사이트. list는 적어 두신 것마다의 줄, add와 remove는 카드의 적기 이름과 그 말이다. fix는 이 방을 열어 달라는 답이 왔을 때 여기서 하실 일이다 */
 export const SITE_FACE = Object.freeze({
-  id: 'site-watch', unit: '곳', empty: '홈페이지나 쇼핑몰, 공개 링크를 적어 두시면 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 봐 드립니다.', fix: '새 주소를 적어 더하신 뒤 지금 주소는 지워 주세요.',
+  id: 'site-watch', name: '내 사이트', unit: '곳', empty: '홈페이지나 쇼핑몰, 공개 링크를 적어 두시면 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 봐 드립니다.', fix: '새 주소를 적어 더하신 뒤 지금 주소는 지워 주세요.',
   list: mine => mine.items.map(i => ({ key: i.id, name: i.label, sub: i.url })), limit: mine => mine.limit,
   add: Object.freeze({
     name: 'add', label: '주소 추가', aria: '확인할 주소 더하기', said: '주소를 더했습니다. 바로 확인해 드립니다.', same: '이미 적어 두신 주소입니다.', none: '확인할 주소를 적어 주세요.',
@@ -23,12 +23,12 @@ export const SITE_FACE = Object.freeze({
 
 const LOADING = '불러오는 중입니다.', LOST = '지금은 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.';
 
-/* bridge는 solio-std-bridge.mjs의 다리, onOpen은 다른 자리를 여는 일이다. show(회원)이 그 회원의 판을 세우고, null이면 비운다 */
-export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: entries = null, limit = null, add = null, remove = null, doc = host?.ownerDocument, now = () => Date.now(), onOpen = () => {} } = {}) {
+/* bridge는 solio-std-bridge.mjs의 다리, onOpen은 다른 자리를 여는 일이다. show(회원, 열림)이 그 회원의 판을 세우고, 회원이 null이면 비운다. name은 본체의 답이 오기 전에 세울 이름이다 */
+export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '', list: entries = null, limit = null, add = null, remove = null, doc = host?.ownerDocument, now = () => Date.now(), onOpen = () => {} } = {}) {
   if (!host || !bridge) return { show() { return Promise.resolve(); }, dispose() {} };
   const el = (tag, cls, text = '') => { const n = doc.createElement(tag); n.className = cls; n.textContent = text; return n; };
   const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
-  let owner = null, gen = 0, seq = 0, off = null, f = null, lost = '', busy = false, asking = false, drawn = '';
+  let owner = null, shown = false, gen = 0, seq = 0, reading = null, off = null, f = null, lost = '', busy = false, asking = false, drawn = '';
 
   /* 하는 동안에는 단추를 끄지 않고 받지 않는다. 껐다 켜면 키보드의 초점이 사라진다 */
   function button(cls, label, does) {
@@ -100,10 +100,9 @@ export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: en
   const tell = p => bridge[p.do](p.id, ...(p.do === 'answer' ? [p.what] : []), p.seen);
 
   function paint() {
-    if (!owner) return;
+    if (!shown) return;
     const c = cureOf(), mine = mineOf(), { say: big, then: small } = f ? stdHead(f, { now: now(), unit, empty: mine.length ? '' : empty }) : { say: lost || LOADING, then: '' }, run = f?.state === 'working', full = !!f?.mine && !!limit && mine.length >= limit(f.mine), closed = !f?.mine || full;
-    host.hidden = false;
-    put(title, f?.name || ''); put(say, big); put(then, small);
+    put(title, f?.name || name); put(say, big); put(then, small);
     for (const i of inputs) i.disabled = closed;
     addBtn.disabled = closed;
     count.hidden = !entries || !f?.mine;
@@ -122,19 +121,25 @@ export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: en
     bar.hidden = [backBtn, startBtn, cureBtn].every(n => n.hidden) && !mine.length;
     const rows = rowsOf(), was = JSON.stringify(rows);
     if (was === drawn) return;
-    // 줄을 새로 세울 때는 보시던 단추에 초점을 돌려준다. 그 단추가 없어졌으면 그 줄의 다른 단추나 시작 단추다. 지우기로는 보내지 않는다. Enter를 또 누르시면 지워진다
+    // 줄을 새로 세울 때는 보시던 단추에 초점을 돌려준다. 그 단추가 없어졌으면 그 줄의 다른 단추나 판의 큰 단추, 그것도 없으면 적는 칸이다. 지우기로는 보내지 않는다. Enter를 또 누르시면 지워진다
     const at = list.contains(doc.activeElement) ? doc.activeElement.dataset.k : null;
     drawn = was;
-    list.setAttribute('aria-label', f?.name || '');
+    list.setAttribute('aria-label', f?.name || name);
     list.replaceChildren(...rows.map(rowEl));
-    if (at) { const all = [...list.querySelectorAll('[data-k]')], row = at.slice(0, at.lastIndexOf(':') + 1); (all.find(b => b.dataset.k === at) || all.find(b => b.dataset.k.startsWith(row) && !b.classList.contains('sfv-del')) || startBtn).focus({ preventScroll: true }); }
+    if (at) { const all = [...list.querySelectorAll('[data-k]')], row = at.slice(0, at.lastIndexOf(':') + 1); (all.find(b => b.dataset.k === at) || all.find(b => b.dataset.k.startsWith(row) && !b.classList.contains('sfv-del')) || [startBtn, cureBtn].find(b => !b.hidden) || inputs[0])?.focus({ preventScroll: true }); }
   }
 
-  async function load() {
-    const g = gen, n = ++seq, r = await bridge.look(id);
-    if (g !== gen || n !== seq) return;
+  /* 겹쳐 부른 읽기는 가장 나중 것이 답이다. 먼저 부른 쪽도 그 답까지 기다린다. 그래야 됐는지를 옛 판으로 말하지 않는다 */
+  function load() {
+    const g = gen, n = ++seq;
+    return (reading = read(g, n));
+  }
+  async function read(g, n) {
+    const r = await bridge.look(id);
+    if (g !== gen) return undefined;
+    if (n !== seq) return reading;
     if (Array.isArray(r?.items)) { f = r; lost = ''; if (!r.why) asking = false; } else if (!f) lost = r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED' ? '' : LOST; // 열쇠가 오면 다리가 다시 읽으라고 알린다
-    paint();
+    return paint();
   }
   /* 시키신 일 하나. p는 stdReply가 읽는 꼴이고 said는 잘됐을 때의 말이다. 됐으면 true. 그사이 회원이 바뀌었으면 답을 버린다 */
   async function act(p, call, said = '') {
@@ -145,7 +150,8 @@ export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: en
     await load();
     if (g !== gen) return false;
     busy = false;
-    put(live, r.note || r.say || (r.ok ? said : ''));
+    put(live, r.note && r.note === f?.why?.say ? '' : r.note || r.say || (r.ok ? said : '')); // 판의 머리가 하는 말을 되풀이하지 않는다
+    if (!shown) return r.ok; // 그사이 다른 자리로 가셨다. 거기서 화면을 갑자기 바꾸지 않는다
     if (r.open && JSON.stringify(r.open) === JSON.stringify(stdDoor(f?.door))) { put(live, fix); inputs[0]?.focus(); } else if (r.open) onOpen(r.open);
     return r.ok;
   }
@@ -156,7 +162,7 @@ export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: en
     const r = stdReply({ do: 'turn' }, await bridge.turn(id));
     if (g !== gen) return;
     await load();
-    if (g === gen && !r.ok && !f?.why) put(live, r.note); // 멈춘 까닭은 판의 큰 말이 한다
+    if (g === gen && !r.ok && !f?.why) put(live, r.note); // 멈춘 까닭은 판의 머리가 한다
   }
   function cure() {
     const { run } = cureOf() || {};
@@ -183,7 +189,7 @@ export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: en
   const onSubmit = e => { e.preventDefault(); void send(); };
   form.addEventListener('submit', onSubmit);
   function clear() {
-    gen++; owner = null; f = null; lost = ''; busy = false; asking = false; drawn = '';
+    gen++; owner = null; shown = false; f = null; lost = ''; busy = false; asking = false; drawn = '';
     off?.(); off = null;
     list.replaceChildren(); put(live, '');
     for (const i of inputs) i.value = '';
@@ -191,12 +197,14 @@ export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: en
   }
   clear();
   return {
-    show(next) {
-      if ((next || null) === owner) { paint(); return Promise.resolve(); }
-      clear();
-      if (!next) return Promise.resolve();
-      owner = next;
-      off = bridge.onChanged(news => { if (!news?.ids?.length || news.ids.includes(id)) void load(); });
+    /* 다른 자리를 잠깐 다녀오시는 동안(open이 거짓)에는 감추기만 하고 적으시던 글을 둔다. 비우는 것은 회원이 바뀌었을 때뿐이다 */
+    show(next, open = true) {
+      if ((next || null) !== owner) { clear(); owner = next || null; }
+      const was = shown;
+      shown = !!owner && open;
+      host.hidden = !shown;
+      if (was || !shown) { if (shown) paint(); else if (was) { asking = false; put(live, ''); } return Promise.resolve(); }
+      off ??= bridge.onChanged(news => { if (shown && (!news?.ids?.length || news.ids.includes(id))) void load(); });
       paint();
       return load();
     },

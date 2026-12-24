@@ -21,7 +21,8 @@ const TLS = Object.freeze({
   SSL_UNTRUSTED: `보안 인증서를 믿을 수 없다고 나옵니다. ${CERT}`,
   SSL_ERROR: `보안 연결이 맺어지지 않습니다. ${CERT}`,
 });
-const SOON = ['SSL_EXPIRING', 'SSL_ENDING'], SHUT = ['SHUT', 'BLOCKED'], REASONS = new Set([...Object.keys(DOWN), ...Object.keys(TLS), ...SOON, ...SHUT, 'SECRET_IN_URL']);
+const SOON = ['SSL_EXPIRING', 'SSL_ENDING'], SHUT = ['SHUT', 'BLOCKED'];
+const REASONS = Object.freeze({ok: [null], warn: SOON, guarded: SHUT, error: [...Object.keys(DOWN), ...Object.keys(TLS), 'SECRET_IN_URL']}); // 상태마다 있을 수 있는 까닭
 
 const host = url => hostOf(new URL(url));
 /* 저장된 항목 하나. 읽을 수 없으면 null(그 항목만 따로 둔다) */
@@ -44,17 +45,19 @@ module.exports = io => ({
   when: {low: ['daily own', 'open 6h', 'bad 15m'], mid: ['daily own', 'open 6h', 'bad 15m'], high: ['daily own', 'open 6h', 'every 60m', 'bad 15m']}, start: '지금 모두 점검',
   reads: [{say: '내 사이트 주소', word: '주소 적기 전', must: true, has: d => d.items.length > 0}], door: 'visits',
   makes: '주소마다 지금 열리는지와 보안 인증서가 끝나는 날', many: true,
-  good: v => ['ok', 'warn', 'guarded', 'error'].includes(v?.status) && (v.status === 'ok' ? v.reason === null : REASONS.has(v.reason)) && (v.http === null || Number.isInteger(v.http)) && (v.certUntil === null || /^\d{4}-\d\d-\d\d$/.test(v.certUntil)),
-  /* 이름 풀이나 거절처럼 한 번에 아는 것은 바로 말한다. 늦은 답은 세 번, 잘 열리던 곳이 갑자기 막는 것은 두 번 이어질 때까지 「못 봄」으로 두고 앞서 본 것을 지킨다 */
+  good: v => Object.hasOwn(REASONS, v?.status) && REASONS[v.status].includes(v.reason) && (v.http === null || Number.isInteger(v.http)) && (v.certUntil === null ? v.status !== 'warn' : /^\d{4}-\d\d-\d\d$/.test(v.certUntil)),
+  /* 이름 풀이나 거절처럼 한 번에 아는 것은 바로 말한다. 늦은 답은 세 번, 잘 열리던 곳이 갑자기 막는 것은 두 번 이어질 때까지 「못 봄」으로 두고 앞서 본 것을 지킨다.
+     opened는 이 점검으로 정말 열어 본 적이 있는 곳이라는 표시다. 처음부터 막아 둔 곳이 잠깐 고장 났다 돌아와도 「갑자기 막습니다」라고 하지 않는다 */
   async prepare({signal, only, old, progress}, {items}) {
     const list = items.filter(i => !only || only.includes(i.id)), out = new Array(list.length); let next = 0, done = 0;
     const one = async it => {
       const was = old.get(it.id), last = was?.value ?? null, again = stop => (was?.stop === stop ? was.times : 0), miss = missed => ({key: it.id, missed, name: short(nameOf(it)), where: short(nameOf(it))});
       if (secret(it)) return {key: it.id, value: {status: 'error', reason: 'SECRET_IN_URL', http: null, certUntil: null}};
-      const {status, reason, http, certUntil} = await io.probe(it.url, signal), v = {status, reason, http, certUntil}; // 정해 둔 칸만 담는다
-      if (v.status === 'unknown') return last?.reason === 'NO_ANSWER' || again('SLOW') >= 2 ? {key: it.id, value: {status: 'error', reason: 'NO_ANSWER', http: null, certUntil: null}} : miss('SLOW');
-      if (v.status !== 'guarded' || (last?.status === 'guarded' && !last.turned)) return {key: it.id, value: v};
-      return !last || last.turned || again('REFUSED') ? {key: it.id, value: {...v, ...(last ? {turned: true} : {})}} : miss('REFUSED');
+      const {status, reason, http, certUntil} = await io.probe(it.url, signal), opened = status === 'ok' || (status === 'warn' && http >= 200 && http < 300) || last?.opened === true;
+      const v = {status, reason, http, certUntil, ...(opened ? {opened} : {})}; // 정해 둔 칸만 담는다
+      if (status === 'unknown') return last?.reason === 'NO_ANSWER' || again('SLOW') >= 2 ? {key: it.id, value: {...v, status: 'error', reason: 'NO_ANSWER', http: null, certUntil: null}} : miss('SLOW');
+      if (status !== 'guarded' || !opened) return {key: it.id, value: v};
+      return last.turned || again('REFUSED') ? {key: it.id, value: {...v, turned: true}} : miss('REFUSED');
     };
     await Promise.all(Array.from({length: AT_ONCE}, async () => { while (next < list.length) { const i = next++; out[i] = await one(list[i]); progress(++done, list.length); } }));
     return out;
@@ -68,7 +71,11 @@ module.exports = io => ({
     const name = short(nameOf(it)), rows = [['주소', host(it.url)], ...(v?.http ? [['서버의 답', String(v.http)]] : []), ...(v?.certUntil ? [['보안 인증서', `${v.certUntil}까지`]] : [])], tell = (title, line = null) => ({title, line, rows});
     if (!v) return tell(`${josa(name, '을')} 아직 확인하지 못했습니다`);
     if (v.reason === 'SECRET_IN_URL') return tell(`${name} 주소를 바꿔 주세요`, '주소에 비밀번호나 열쇠처럼 보이는 값이 들어 있어 열어 보지 않았습니다. 그 값을 뺀 주소로 다시 적어 주세요.');
-    if (SOON.includes(v.reason)) { const n = daysTo(v.certUntil, now); return tell(`${name}의 보안 인증서가 곧 끝납니다`, `${n > 1 ? `${n}일 뒤` : n === 1 ? '내일' : '오늘'} 끝나면 손님 화면에 위험하다는 경고가 뜹니다. 호스팅 회사의 관리 화면에서 연장되는지 확인해 주세요.`); }
+    if (SOON.includes(v.reason)) {
+      const n = daysTo(v.certUntil, now), [, month, day] = v.certUntil.split('-').map(Number);
+      if (n < 0) return tell(`${name}의 보안 인증서를 다시 확인해 주세요`, `${month}월 ${day}일에 끝나기로 되어 있었는데, 그 뒤로 점검하지 않아 연장됐는지 아직 모릅니다. 다시 점검해 주세요.`);
+      return tell(`${name}의 보안 인증서가 곧 끝납니다`, `${n > 1 ? `${n}일 뒤` : n === 1 ? '내일' : '오늘'} 끝나면 손님 화면에 위험하다는 경고가 뜹니다. 호스팅 회사의 관리 화면에서 연장되는지 확인해 주세요.`);
+    }
     if (v.status === 'guarded') return v.turned ? tell(`${josa(name, '이')} 갑자기 접속을 막습니다`, '전에는 볼 수 있던 곳인데 이제는 열어 주지 않습니다. 손님께도 막혀 있는지 사이트를 열어 확인해 주세요.')
       : tell(`${josa(name, '은')} 점검으로는 볼 수 없는 곳입니다`, v.reason === 'SHUT' ? '서버는 답하고 있습니다. 로그인이 필요하거나 자동 점검을 막아 둔 곳이라 화면까지는 보지 못합니다.' : '공개된 주소가 아닌 곳으로 이어져 따라가 보지 않았습니다.');
     if (Object.hasOwn(TLS, v.reason)) return tell(`${josa(name, '을')} 열면 위험 경고가 뜹니다`, TLS[v.reason]);

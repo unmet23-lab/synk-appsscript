@@ -5,12 +5,13 @@ const {BOTS, OWN} = require('../standard/solio-card.cjs');
 const {why} = require('../standard/solio-why.cjs');
 
 const HM = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-const row = r => typeof r?.on === 'boolean' && HM.test(r.time) && [0, 1, 2].includes(r.lv);
+const row = r => typeof r?.on === 'boolean' && typeof r.time === 'string' && HM.test(r.time) && [0, 1, 2].includes(r.lv);
 
 module.exports = () => ({
   id: 'bot-hours', name: '봇이 일하는 때', bot: 'guard', place: 'hidden', goes: 'none',
   edits: {
-    set(d, {bot, on, time, lv} = {}) {
+    set(d, input) {
+      const {bot, on, time, lv} = input ?? {};
       if (!BOTS.includes(bot) || !row({on, time, lv})) throw why('BAD_VALUE', {what: '봇이 일하는 때'});
       return {...d, bots: {...d.bots, [bot]: {on, time, lv}}};
     },

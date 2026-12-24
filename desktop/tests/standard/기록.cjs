@@ -18,6 +18,10 @@ const TRAIL = {
     const dir = path.join(home('g1'), 'trail'), t = createTrail({dir}); for (let i = 0; i < 100; i++) t.log(bad({at: T + i * MIN})); await t.flush(); const first = lines(dir).map(JSON.parse); await t.flush(); const again = lines(dir).length; t.log(bad({at: T + 2 * DAY})); await t.flush(); const next = lines(dir).length;
     return [`백 번 멈춘 것이 ${first.length}줄, 횟수 ${first.map(l => l.times ?? 1).join('+')}`, first.length === 2 && first[1].times === 99 && first[1].at === T + 99 * MIN && again === 2 && next === 3];
   },
+  async '버릴 이름이 매번 달라도 한 줄'() {
+    const dir = path.join(home('g1b'), 'trail'), t = createTrail({dir}); for (let i = 0; i < 50; i++) t.log(bad({at: T + i * MIN, raw: `손님 번호 010-0000-${1000 + i}`})); await t.flush(); const got = lines(dir).map(JSON.parse);
+    return [`${got.length}줄, 횟수 ${got.map(l => l.times ?? 1).join('+')}`, got.length === 2 && got[1].times === 49 && got.every(l => l.raw === undefined)];
+  },
   async '잘된 준비는 적지 않고, 풀린 때만 한 줄'() {
     const dir = path.join(home('g2'), 'trail'), t = createTrail({dir}), ok = more => ({at: T, id: 'pc-check', step: '남기기', ok: true, why: null, ...more}); t.log(ok()); await t.flush(); const none = lines(dir).length; t.log(bad()); t.log(bad({at: T + MIN})); t.log(ok({at: T + 2 * MIN})); t.log(ok({at: T + 3 * MIN})); await t.flush(); const got = lines(dir).map(JSON.parse);
     t.log({at: T, id: 'pc-check', step: '적기', ok: true, why: null}); await t.flush(); // 사장님이 하신 일은 잘된 것도 적는다

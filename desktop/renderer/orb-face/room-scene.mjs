@@ -5,7 +5,7 @@ import { TODAY_ROW_NAME, openLabel } from '../solio-today-oneclick.mjs';
 import { scheduleLine, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf } from '../solio-today-schedule.mjs';
 import { joinStates } from '../solio-today-list.mjs';
 import { collectSetup, collectConsent, COLLECT_TEXT } from '../solio-collect-model.mjs';
-import { stdMark } from '../solio-std-view.mjs';
+import { stdMark, stdWorse } from '../solio-std-view.mjs';
 import { COMPETITORS_FEATURE } from '../office-competitors-model.mjs';
 import {
   buildOneclickHub, buildOneclickCockpit, buildOfficeCockpit, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_AXIS_PROGS, DESIGN_AXIS_PROGS,
@@ -286,10 +286,9 @@ export function installRoomScene(core) {
       // 현황의 칸 줄: 이름과 상태 낱말은 사무실 원클릭의 같은 줄에서 가져온다(새로 묻지 않는다). 열린 칸이 하나뿐이면 고를 것이 없어 줄을 세우지 않는다
       const status = statusCell && openCells.length > 1 ? { on: statusCell, cells: openCells.map(k => {
         const row = officeCockpit?.rows?.find(r => r.key === { health: 'sns', visits: 'site', rsi: 'rsi' }[k]);
-        // 방문자와 사이트: 방문자 숫자가 괜찮으면 내 사이트(솔리오 표준)가 그 칸의 낱말을 정한다
-        const site = k === 'visits' && row?.tone !== 'warn' ? stdMark(core.extraOf('std', state), 'site-watch', now()) : null;
-        if (site) return { key: k, label: SUBNAV_LABEL[k], ...site };
-        return { key: k, label: SUBNAV_LABEL[k], word: row?.word || '', tone: row?.tone || 'idle' };
+        // 방문자와 사이트: 방문자 숫자와 내 사이트(솔리오 표준)가 함께 서는 칸이다
+        const cell = k === 'visits' ? stdWorse(row, stdMark(core.extraOf('std', state), 'site-watch', now())) : row;
+        return { key: k, label: SUBNAV_LABEL[k], word: cell?.word || '', tone: cell?.tone || 'idle' };
       }) } : null;
       // 커스텀 목록: 이미 지은 두 콕핏 · 원클릭 허브 · 사무실 방 줄 · 사업계획서 판만 읽는다(새로 묻지 않는다)
       const productItems = member && state.accountKey && core.memberSettled() ? core.productRooms.items(state) : [];

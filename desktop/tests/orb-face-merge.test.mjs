@@ -7,7 +7,7 @@ import { normalizeDesktopPortalAuth } from '../renderer/portal-host.mjs';
 import { accountRoom } from '../renderer/solio-rooms.mjs';
 import { createOrbRooms } from '../renderer/orb-rooms.mjs';
 import { CUSTOM_MENU_KEYS, CUSTOM_MENU_MAX, normalizeCustomMenu } from '../renderer/solio-custom-menu.mjs';
-import { fakeStd } from './fixtures/std-fake.mjs';
+import { fakeStd, stdFace, stdItem } from './fixtures/std-fake.mjs';
 const require = createRequire(import.meta.url);
 
 const ACCOUNT = '20000000-0000-4000-8000-000000000002', OTHER = '60000000-0000-4000-8000-000000000006';
@@ -190,6 +190,16 @@ test('사무실에는 현황 한 칸만 서고, 예전 열쇠와 새 열쇠가 �
   assert.equal(h.room().prog, 'rsi', '마지막으로 본 칸이 다시 선다');
   h.face.handle('subnav', 'visits');
   assert.equal(h.room().prog, 'visits', '예전 열쇠도 그대로 열린다');
+});
+
+test('현황의 방문자와 사이트 칸은 방문자 숫자와 내 사이트 가운데 더 나쁜 쪽을 말한다', async t => {
+  const numbers = days => ({ snapshot: async () => ({ ok: true, available: true, summary: { 만든때: new Date(Date.now() - days * 864e5).toISOString() } }) });
+  const fine = { items: [stdItem({ state: 'fine', call: 0, needs: false })] }, bad = { items: [stdItem()], left: 1 };
+  for (const [days, mine, word] of [[0, fine, '괜찮음'], [0, bad, '확인 필요'], [9, fine, '오래됨']]) {
+    const h = await enter(t, { siteVisits: numbers(days), std: fakeStd([stdFace({ at: Date.now() - 60e3, next: Date.now() + 3600e3, ...mine })]), rsiHealth });
+    h.face.handle('room-go', 'visits'); await settle();
+    assert.equal(h.room().status.cells.find(c => c.key === 'visits').word, word, JSON.stringify([days, word]));
+  }
 });
 
 test('커스텀 목록이 서지 않는 1단계에는 커스텀 길이 현황을 열지 않고, 오늘에서 연 현황의 칸은 켜진 칸과 함께 옮겨 간다', async t => {

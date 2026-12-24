@@ -2,8 +2,8 @@
 /* 솔리오 표준, 남기는 자리(2026-12-24 1판). 어느 기능이든 자료는 이 파일만 읽고 쓴다.
    - 회원의 것은 SolioBots/m-<회원 해시>.<기능 id>.json, 회사 칸의 것(keeps.of 'company')은 SolioBotWork에 같은 이름으로 둔다. 옛 기능의 파일을 물려받는 카드(keeps.legacy)만 그 폴더의 옛 이름을 그대로 쓴다
    - 표준의 것(판, 건, 한 일, 되돌리기)은 _std 한 칸에만 있다. 그래서 옛 판의 앱도 이 파일을 그대로 연다. 옛 판은 저장하며 _std를 버리므로, 없으면 처음부터 다시 센다
-   - 사장님이 적으신 것은 늘 두 벌이다. 짝(.copy.json)을 먼저 쓰고 원본을 나중에 쓴다. 무엇이 저장된 것인지는 원본이 정하고, 원본이 깨지거나 사라졌으면 짝으로 되살린다. 점검 결과만 담는 카드는 다시 보면 되므로 짝을 두지 않는다
-   - 깨진 파일은 지우지 않고 옆에 베껴 둔다(.broken-<때>.json). 짝과 베낀 것의 이름은 늘 원본보다 길다. 자료를 지울 때 긴 이름부터 지우므로, 지우다 꺼져도 짝에서 되살아나지 않는다
+   - 사장님이 적으신 것은 늘 두 벌이다. 짝(.copy.json)을 먼저 쓰고 원본을 나중에 쓴다(맨 처음 적으실 때만 거꾸로다. 저장하지 못했다고 말씀드린 것이 짝에서 되살아나지 않게 한다). 무엇이 저장된 것인지는 원본이 정하고, 원본이 깨지거나 사라졌으면 짝으로 되살린다. 점검 결과만 담는 카드는 다시 보면 되므로 짝을 두지 않는다
+   - 깨진 파일, 더 새 판이 적었거나 읽지 못한 짝은 지우지 않고 옆에 베껴 둔다(.broken-<때>.json). 짝과 베낀 것의 이름은 늘 원본보다 길다. 자료를 지울 때 긴 이름부터 지우므로, 지우다 꺼져도 짝에서 되살아나지 않는다
    - 읽을 때마다, 그리고 바꿔 넣기 바로 앞에서 파일이 우리가 읽은 그것인지 본다. 앱이 켜진 채 백업을 되살리셔도 덮지 않는다 */
 const crypto = require('node:crypto'), path = require('node:path');
 const {memberBase, memberFile, readMemberJson, writeAtomic, syncOf} = require('../solio-member-file.cjs');
@@ -50,6 +50,7 @@ function createKeep({io, userData, now, live, log, tell, settleMs = 700}) {
     const {_std, ...rest} = raw;
     if (_std !== undefined && (!plain(_std) || !Number.isInteger(_std.v) || !Number.isInteger(_std.s))) return {bad: 'BROKEN'};
     const v = _std?.v ?? card.keeps.vOf?.(rest) ?? 1;
+    if (!Number.isInteger(v) || v < 1 || _std?.s < 1) return {bad: 'BROKEN'}; // 판 번호가 이상한 것은 더 새 판이 아니라 깨진 것이다
     if (v > card.keeps.v || _std?.s > STD) return {bad: 'NEWER'};
     if (_std && _std.sum !== sumOf(rest, _std)) return {bad: 'BROKEN'};
     let data = rest;
@@ -78,40 +79,44 @@ function createKeep({io, userData, now, live, log, tell, settleMs = 700}) {
   async function aside(e, held, base) {
     try { await io.copyFile(fileOf(base, held), spare(e, held, base)); } catch (error) { if (error.code !== 'ENOENT') throw toWhy(error).key === 'OURS' ? why('LOCKED', {}, error) : error; }
   }
-  /* both: 사장님이 적으신 것이나 하신 일이 바뀌었으면 짝도 함께 쓴다. 준비한 것만 바뀌었으면 다시 준비하면 되므로 원본만 쓴다 */
+  /* both: 사장님이 적으신 것이나 하신 일이 바뀌었으면 짝도 함께 쓴다. 준비한 것만 바뀌었으면 다시 준비하면 되므로 원본만 쓴다. odd: 덮기 전에 베껴 두어야 할 짝이 남아 있다(mend가 알아낸다) */
   async function put(e, held, data, std, both) {
-    const k = slotOf(e, held), was = cache.get(k), seen = was ? was.mark : await mark(e, held), packed = pack(data, std);
+    const k = slotOf(e, held), was = cache.get(k), seen = was ? was.mark : await mark(e, held), packed = pack(data, std), twice = both && !!e.twin, odd = !!was?.kept.odd;
     const ok = () => { if (!live(held)) return false; still(e, held, seen); return true; };
-    let landed;
+    let landed, paired = true;
     cache.delete(k); // 쓰다가 막히면 다음에는 파일에서 다시 읽는다
     try {
       if (was?.kept.setAside) await aside(e, held, e.main); // 읽지 못한 항목이 든 파일은 덮기 전에 통째로 베껴 둔다
-      if (both && e.twin) await write(e.twin, held, packed.body, ok);
+      if (twice && odd) await aside(e, held, e.twin);
+      if (twice && seen !== null) await write(e.twin, held, packed.body, ok);
       landed = await write(e.main, held, packed.body, ok);
+      if (twice && seen === null) paired = await write(e.twin, held, packed.body, () => live(held)).then(() => true, () => false); // 맨 처음이다. 짝만 못 썼으면 저장은 된 것이고, 다음에 읽을 때 맞춘다
     } catch (error) {
       if (error.code !== 'MOVED' && live(held) && await mark(e, held).catch(() => seen) !== seen) throw moved(); // 바꿔 넣기 부품이 먼저 알아챈 때
       throw error;
     }
-    const kept = freeze({data, std: packed.std});
-    if (live(held) && landed) cache.set(k, {mark: markOf(landed), kept});
+    const kept = freeze({data, std: packed.std, ...(odd && !twice ? {odd} : {})});
+    if (live(held) && landed && paired) cache.set(k, {mark: markOf(landed), kept});
     if (was?.kept.setAside) tell(held, e.card.id, `읽지 못한 ${was.kept.setAside}건은 지우지 않고 따로 두었습니다.`);
     return kept;
   }
   /* 파일에 쓰지 않고 기억만 한다. 5분마다 도는 기능이 디스크를 쉬지 못하게 하지 않는다 */
   function hush(e, held, kept) {
-    const k = slotOf(e, held), was = cache.get(k);
-    if (was && live(held)) cache.set(k, {...was, kept: freeze(kept)});
-    return freeze(kept);
+    const k = slotOf(e, held), was = cache.get(k), next = freeze({...(was?.kept.odd ? {odd: true} : {}), ...kept});
+    if (was && live(held)) cache.set(k, {...was, kept: next});
+    return next;
   }
 
   /* ── 읽기 ── */
-  /* 짝이 성하고 같은 것을 담고 있는지 본다. 짝이 먼저 깨진 채 묵으면 정작 필요할 때 되살리지 못한다 */
+  /* 짝이 성하고 같은 것을 담고 있는지 보고, 아니면 맞춘다. 짝이 먼저 깨진 채 묵으면 정작 필요할 때 되살리지 못한다.
+     우리가 모르는 것이 들었을 수 있는 짝(더 새 판이 적은 것, 지금 읽지 못하는 것, 원본에 읽지 못한 줄이 있을 때의 것)은 건드리지 않고 true를 준다. 덮어야 할 때 먼저 베껴 둔다 */
   async function mend(e, held, main) {
-    try {
-      const twin = await readOne(e.card, e.twin, held), core = x => hash([x.data, x.std.acts, x.std.took]);
-      if (twin.bad === 'NEWER' || (twin.none && main.std.at === null) || (twin.data && core(twin) === core(main))) return;
-      await write(e.twin, held, pack(main.data, main.std).body, () => live(held));
-    } catch { /* 다음에 읽을 때 다시 맞춘다 */ }
+    const core = x => hash([x.data, x.std.acts, x.std.took]); let twin;
+    try { twin = await readOne(e.card, e.twin, held); } catch { return true; }
+    if (twin.data && core(twin) === core(main)) return false;
+    if (twin.bad === 'NEWER' || (main.setAside && !twin.none)) return true;
+    if (!main.setAside) await write(e.twin, held, pack(main.data, main.std).body, () => live(held)).catch(() => {}); // 막히면 다음에 읽을 때 다시 맞춘다. 읽지 못한 줄이 있으면 곧이어 두 벌을 함께 쓴다(load)
+    return false;
   }
   async function read(e, held, seen) {
     const {card} = e;
@@ -122,14 +127,14 @@ function createKeep({io, userData, now, live, log, tell, settleMs = 700}) {
       await pause(settleMs); main = await readOne(card, e.main, held);
     }
     if (main.bad === 'NEWER') throw why('NEWER');
-    if (main.data) { if (e.twin && !main.setAside) await mend(e, held, main); return main; }
+    if (main.data) return e.twin && await mend(e, held, main) ? {...main, odd: true} : main;
     const note = raw => log({at: now(), id: card.id, step: '읽기', ok: true, why: null, raw});
     if (!e.twin) { if (main.bad) note('RESTARTED'); return fresh(card); }
     const twin = await readOne(card, e.twin, held);
     if (twin.bad === 'NEWER') throw why('NEWER');
-    if (!twin.data) { if (main.bad) throw why('BROKEN'); return fresh(card); } // 처음이거나, 자료를 지우신 뒤다
+    if (!twin.data) { if (main.bad || twin.bad) throw why('BROKEN'); return fresh(card); } // 둘 다 없으면 처음이거나, 자료를 지우신 뒤다
     if (main.bad) await aside(e, held, e.main);
-    await write(e.main, held, pack(twin.data, twin.std).body, () => live(held) && (still(e, held, seen), true));
+    await write(e.main, held, pack(twin.data, {...twin.std, ran: 0}).body, () => live(held) && (still(e, held, seen), true)); // 짝에 든 점검 결과는 옛것일 수 있어 바로 다시 돌게 한다
     tell(held, card.id, `저장 파일 하나가 ${main.bad ? '깨져' : '사라져'} 있어 짝 파일로 되살렸습니다. 적어 두신 것은 그대로입니다.`);
     note(main.bad ? 'RESTORED' : 'RESTORED_MISSING');
     return null; // 되살린 파일을 처음부터 다시 읽는다
