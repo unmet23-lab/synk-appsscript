@@ -5276,6 +5276,10 @@ test('오늘 세 가지: 가게의 운영 조건은 권리 요청으로 보지 �
     assert.equal(핵심.묶기([한장행('h1', { message: `${케이크한장}\n더 하고 싶은 말: ${줄}` })]).length, 0, 줄);
   }
   assert.equal(핵심.묶기([한장행('h1', { classification: { category: 'privacy', label: '개인정보', isTest: false } })]).length, 0, '개인정보로 정한 문의는 사람이 맡는다');
+  // 부탁인지 가게의 규정인지 가를 수 없는 말은 답장을 쓰되, 그 말을 카드에 그대로 옮긴다. 앞서 보낸 한 장에 적은 말도 잃지 않는다
+  const 애매 = 한장묶음(한장행('h1', { message: `${케이크한장}\n피할 것: 쓰고 나면 정보 지워 주세요` }), 한장행('h2', { createdAt: '2026-12-23T12:00:00Z' }));
+  assert.deepEqual(세가지검사(세가지초안(), 애매).확인, ['한 장에 이런 말이 있어요: 「쓰고 나면 정보 지워 주세요」. 저희에게 하신 부탁이면 그 부탁도 함께 처리해 주세요.']);
+  assert.deepEqual(세가지검사(세가지초안(), 한장묶음(한장행('h1'))).확인, []);
   // 다른 문의의 거름은 그대로다
   assert.equal(핵심.묶기([한장행('m1', { message: '이름: 볼드\n예약 취소', classification: { category: 'other', label: '문의 내용 확인', isTest: false, reviewNeeded: true } })]).length, 0);
 });
