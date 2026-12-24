@@ -334,25 +334,25 @@ test('예약 상태는 Codex 앱의 기록에서, 확인 안 된 주문은 전�
     await assert.rejects(읽기(), '기록이 없으면 멈춘 것으로 치지 않고 못 읽은 것으로 둔다');
     fs.mkdirSync(path.join(env.CODEX_HOME, 'sqlite'), { recursive: true });
     const db = new DatabaseSync(path.join(env.CODEX_HOME, 'sqlite', 'codex.db'));
-    db.exec('CREATE TABLE automations (name TEXT, status TEXT, last_run_at INTEGER, target_thread_id TEXT)');
-    const 넣기 = db.prepare('INSERT INTO automations VALUES (?, ?, ?, ?)');
-    넣기.run('전달 예약', 'PAUSED', 날('2026-12-25', '08:50'), null);
-    넣기.run('전달 예약', 'ACTIVE', 날('2026-12-25', '08:20'), null);
-    넣기.run('다른 예약', 'ACTIVE', 날('2026-12-25', '08:55'), null);
-    넣기.run('이어 도는 예약', 'ACTIVE', 날('2026-12-25', '08:55'), 'th-1');
-    넣기.run('대화 없는 예약', 'ACTIVE', 날('2026-12-25', '08:55'), 'th-9');
+    db.exec('CREATE TABLE automations (id TEXT, name TEXT, status TEXT, last_run_at INTEGER, target_thread_id TEXT)');
+    const 넣기 = db.prepare('INSERT INTO automations VALUES (?, ?, ?, ?, ?)');
+    넣기.run('p', '전달 예약', 'PAUSED', 날('2026-12-25', '08:50'), null);
+    넣기.run('q', '전달 예약', 'ACTIVE', 날('2026-12-25', '08:20'), null);
+    넣기.run('r', '다른 예약', 'ACTIVE', 날('2026-12-25', '08:55'), null);
+    넣기.run('a', '이어 도는 예약', 'ACTIVE', 날('2026-12-25', '08:55'), 'th-1');
+    넣기.run('c', '대화 없는 예약', 'ACTIVE', 날('2026-12-25', '08:55'), 'th-9');
     db.close();
     // 사용량 한도에 걸리면 회차는 시작한 때만 새로 찍고 답 없이 끝난다. 답을 남기고 끝난 때로 센다
     const 대화방 = path.join(env.CODEX_HOME, 'sessions', '2026', '12', '23');
     fs.mkdirSync(대화방, { recursive: true });
-    const 전갈 = (판단, 말) => `<heartbeat> <automation_id>a</automation_id> <decision>${판단}</decision> <message>${말}</message> </heartbeat>`;
+    const 전갈 = (판단, 말, 누구 = 'a') => `<heartbeat> <automation_id>${누구}</automation_id> <decision>${판단}</decision> <message>${말}</message> </heartbeat>`;
     const 끝 = (때, 답) => JSON.stringify({ timestamp: new Date(때).toISOString(), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: 답 } });
     const 기록글 = ['잘린 줄 "task_complete"', 끝(날('2026-12-24', '08:31'), 전갈('NOTIFY', '하루가 지난 말')),
       끝(날('2026-12-24', '13:31'), 전갈('NOTIFY', '주문을 확인하지\n못했습니다.')), 끝(날('2026-12-24', '14:15'), 전갈('DONT_NOTIFY', '이미 알렸습니다.')),
-      끝(날('2026-12-25', '02:19'), 전갈('DONT_NOTIFY', '새 주문이 없습니다.')), 끝(날('2026-12-25', '03:19'), null), 끝(날('2026-12-25', '08:55'), null), ''].join('\n');
+      끝(날('2026-12-25', '02:19'), 전갈('DONT_NOTIFY', '새 주문이 없습니다.')), 끝(날('2026-12-25', '03:05'), 전갈('NOTIFY', '같은 대화를 쓰는 다른 예약의 말', 'b')), 끝(날('2026-12-25', '03:19'), null), 끝(날('2026-12-25', '08:55'), null), ''].join('\n');
     fs.writeFileSync(path.join(대화방, 'rollout-2026-12-23T21-48-20-th-1.jsonl'), 기록글);
     const 이어도는 = await 읽기({ ...전달자리, 예약: '이어 도는 예약', 전달기록: undefined });
-    assert.deepEqual(이어도는.남긴말, ['12월 24일 13시 31분 「주문을 확인하지 못했습니다.」'], '하루 안에 알릴 일로 남긴 말만 옮긴다');
+    assert.deepEqual(이어도는.남긴말, ['12월 24일 13시 31분 「주문을 확인하지 못했습니다.」'], '이 예약이 하루 안에 알릴 일로 남긴 말만 옮긴다');
     assert.equal(이어도는.지난, 날('2026-12-25', '02:19'));
     // 대화를 보관함으로 옮겨도 마지막으로 끝난 때를 찾는다
     fs.renameSync(path.join(env.CODEX_HOME, 'sessions'), path.join(env.CODEX_HOME, 'archived_sessions'));
