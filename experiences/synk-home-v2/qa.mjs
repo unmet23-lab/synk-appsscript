@@ -901,7 +901,8 @@ try {
   // 솔리오 첫 화면의 친구: 다가가면 영상이 정말 보이고 움직인다. 재생 중인지만 보면 투명하게 가려진 영상을 놓친다(2026-12-24)
   // 아이폰 흉내: 재생을 부르기 전에는 영상을 받지 않고, 투명한 자리를 검게 칠하고, 영상을 그림보다 밝게 그린다(진짜 사파리 27.2에서 잰 값).
   // 뒤가 비치는 솔리오와 노야는 그림으로 서고, 나머지는 움직이되 밝기를 그림에 맞춰야 한다. 크롬에서는 밝기를 건드리지 않는다
-  for (const [w, h, phone] of pick('/shift/solio/', [[1440, 900, false], [390, 844, false], [390, 664, true]])) {
+  // 첫 화면 영상을 옆으로 미는 규칙(.dawn video)이 친구 영상에도 걸리면 휴대폰과 태블릿 세로에서 친구가 반쪽만 보인다. 390x844에서는 9칸뿐이라 눈에 띄지 않으니 주소창이 보이는 높이(664)와 820에서 본다
+  for (const [w, h, phone] of pick('/shift/solio/', [[1440, 900, false], [390, 844, false], [820, 1180, false], [390, 664, true]])) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
     const page = await ctx.newPage(), bad = [], tag = `/shift/solio/ ${w}${phone ? ' 아이폰 흉내' : ''}`;
     page.on('pageerror', (e) => bad.push('페이지 ' + e.message.slice(0, 200)));
@@ -931,6 +932,8 @@ try {
       }, [one, two].map((x) => x.toString('base64')));
       const films = await page.$$eval(`.lv-who[data-c=${key}] video`, (xs) => xs.length), glass = phone && key !== 'mongle';
       if (glass ? films : films !== 1 || moved < 1) bad.push(`${name}에게 다가간 화면: 영상 ${films}개, 0.7초 사이 달라진 점 ${moved}%${glass ? '(투명도를 못 읽으면 그림이어야 함)' : ''}`);
+      const slid = films ? await page.$eval(`.lv-who[data-c=${key}] video`, (v) => getComputedStyle(v).objectPosition.split(' ').filter((x) => /px$/.test(x) && Math.abs(parseFloat(x)) > .5).join(' ')) : '';
+      if (slid) bad.push(`${name} 영상이 제자리에서 밀려(${slid}) 다가간 친구가 잘려 보임`);
       const tone = key === 'mongle' && films ? await page.$eval('.lv-who[data-c=mongle] video', (v) => getComputedStyle(v).filter) : '';
       if (tone && (tone !== 'none') !== phone) bad.push(`${name} 영상의 밝기 맞춤이 ${phone ? '빠짐' : '필요 없는 곳에 붙음'}(${tone})`);
     }
@@ -950,7 +953,7 @@ try {
     if (!(await page.waitForSelector('.dawn.alive', { timeout: 60000 }).then(() => true, () => false))) bad.push('친구를 누르라는 안내가 뜨지 않음');
     else {
       await page.waitForTimeout(2500);
-      for (const [name, key] of [['솔리오', 'solio'], ['비토', 'bito']]) {
+      for (const [name, key, calm] of [['솔리오', 'solio'], ['비토', 'bito', 2.4], ['모루', 'moru', 2.6]]) {
         await page.evaluate((k) => {
           const el = document.querySelector(`.lv-who[data-c=${k}]`), log = window.__gone = { ms: 0, early: 0, swaps: 0, fade: 0, back: [] }; let was = performance.now();
           new MutationObserver((list) => { for (const m of list) for (const v of m.removedNodes) if (v.tagName === 'VIDEO') { log.swaps++; if (!v.hasAttribute('src')) log.early++; } }).observe(el, { childList: true });
@@ -969,7 +972,7 @@ try {
         const g = await page.evaluate(() => window.__gone);
         if (g.ms > 60) bad.push(`${name}가 ${Math.round(g.ms)}밀리초 동안 화면에 없음`);
         if (g.fade > .15) bad.push(`${name}의 앞뒤 얼굴이 ${g.fade}초 동안 겹쳐 눈이 넷으로 보임`);
-        if (key === 'bito' && !g.back.some((t) => t > 2.4)) bad.push(`비토가 일로 돌아갈 때 앞을 보는 장이 아니라 ${g.back.map((t) => t.toFixed(1)).join()}초 자리부터 이어져 고개가 툭 떨어짐`);
+        if (calm && !g.back.some((t) => t > calm)) bad.push(`${name}가 일로 돌아갈 때 앞을 보는 장이 아니라 ${g.back.map((t) => t.toFixed(1)).join()}초 자리부터 이어져 고개가 툭 떨어짐`);
         if (g.early) bad.push(`${name}의 앞 영상을 화면에서 빼기 전에 파일부터 놓음(${g.early}번)`);
         if (!g.swaps) bad.push(`${name}의 몸짓이 바뀌지 않음`);
       }
@@ -1029,7 +1032,7 @@ try {
       await page.mouse.dblclick(px, py, { delay: 100 }); await page.waitForTimeout(340); await page.mouse.click(px, py); await page.waitForTimeout(900);
       if (await page.$('.dawn.near')) bad.push('두 번 연달아 누른 뒤 0.6초쯤에 다시 누른 것을 받지 않음');
     }
-    if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`)); else ok(`${tag}: 솔리오와 비토가 사라지거나 겹치지 않고 몸짓을 바꿈`);
+    if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`)); else ok(`${tag}: 솔리오, 비토, 모루가 사라지거나 겹치지 않고 몸짓을 바꿈`);
     await ctx.close();
   }
   // 첫 장 신호가 없는 브라우저는 0.4초를 기다렸다가 바꾼다. 그사이 흘러간 만큼 되감지 않으면 솔리오가 뛰던 자리에서 툭 나타난다

@@ -9,7 +9,8 @@
 .live.move .lv-world{transition:transform .72s cubic-bezier(.3,0,.1,1)}
 .lv-who,.lv-tray{position:absolute;overflow:hidden;pointer-events:none}
 .lv-who{-webkit-mask:var(--mask,none) 0 0/100% 100% no-repeat;mask:var(--mask,none) 0 0/100% 100% no-repeat;background:var(--first,none) 0 0/100% 100% no-repeat}
-.lv-who video,.lv-tray img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:fill}
+/* 첫 화면 영상의 자리(.dawn video의 object-position)가 휴대폰과 태블릿 세로에서 친구 영상까지 밀지 않게 제자리를 적는다. 빠지면 가까이 본 친구가 반쪽으로 잘린다 */
+.lv-who video,.lv-tray img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:fill;object-position:0 0}
 .lv-who.film{background:none}
 /* 밤낮 영상을 감추는 규칙(.dawn video)보다 앞서야 친구가 보인다. 몸짓이 바뀔 때는 앞의 것이 옅어지는 만큼 뒤의 것이 짙어진다 */
 /* 0.3초 동안 겹치면 고개를 든 얼굴과 숙인 얼굴이 함께 비쳐 눈이 넷으로 보인다. 앱처럼 짧게 바꾼다 */
