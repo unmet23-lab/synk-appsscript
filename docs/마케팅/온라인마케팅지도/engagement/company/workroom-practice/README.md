@@ -7,7 +7,20 @@
 - 시험: 회사 폴더의 `workroom-practice*.test.mjs`.
 - 저장 기록 안의 `experienceId`는 `shift-workbench`다. 예전 폴더 이름이지만 이미 저장된 기록의 표식이라 바꾸지 않는다. 바꾸면 두 파일이 옛 기록을 거절한다.
 
+따로 도는 시험 화면까지 들어 있던 원본 폴더 `experiences/shift-workbench/`는 2026-12-24 유호님 결정으로 지웠다. 필요하면 [마지막 판](https://github.com/unmet23-lab/synk-appsscript/tree/88aeea8efb6f7284a7897588b7603eb5ac3e1a71/experiences/shift-workbench)에서 `git restore --source=88aeea8ef -- experiences/shift-workbench`로 꺼낸다.
+
 두 파일은 화면에도 `/workroom-practice/model.mjs`와 `/workroom-practice/storage-upgrade.mjs`로 나간다. 서버와 화면이 같은 원문을 써야 하므로 한쪽만 고치지 않는다. 아래 계약은 2026-10-07까지의 구현과 검증을 옮긴 것이며, 지금 작업실에서 연습을 쓸 수 있다는 안내가 아니다.
+
+## 다시 화면에서 열 때 먼저 볼 것
+
+두 파일을 이 폴더로 옮기던 2026-12-24 검수에서 나온 지적이다. 지금은 부르는 화면이 없어 손님이나 직원이 겪지 않으므로 고치지 않았고, 재현해 보지도 않았다. 화면을 다시 열기 전에 하나씩 확인한다.
+
+- 저장과 복원의 글자 수 제한이 다르다. 진행 중인 요청문이 5,000자, 초안이 10,000자를 넘어도 `persist`는 저장하지만 `restore`는 거절한다.
+- 판이 바뀐 기록을 복구할 때 이전 작성물과 완료 기록을 합쳐 스물두 개 이상이면 `keepHistory`가 오래된 것부터 버려 스물한 개만 남긴다.
+- 복구한 기록은 저장 선택을 늘 켠 것으로 돌려준다(`storage-upgrade.mjs`의 마지막 줄).
+- 계약 참조가 없는 옛 결정을 화면에 보인 것으로 적으면 빈 계약이 들어가 다음 저장이 멈춘다(`recordPracticeExposure`).
+- 평가 기록의 범위를 글자 그대로 견주므로, 속성 순서만 달라도 다른 범위로 본다.
+- 실습 시각을 지금보다 뒤로 넣으면 완료할 때 방금 한 실습이 평가에서 빠진다(`completeRun`이 `retainedEvaluation`에 시각을 넘기지 않는다).
 
 ## 저장 범위
 
