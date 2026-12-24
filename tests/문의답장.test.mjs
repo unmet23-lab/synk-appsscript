@@ -5451,6 +5451,13 @@ test('오늘 세 가지: 지어낸 숫자와 다 읽지 못할 말은 한 번 �
   const 꼴틀림 = 세가지초안({ body: 세가지본문.replace('\n소개 한 줄\n', '\n') });
   ({ r } = await 돌리기([지어냄, 꼴틀림]));
   assert.deepEqual([r.ok, r.draft.body === 지어냄.body], [true, true]);
+  // 다시 쓴 초안이 더 많이 걸리면 덜 걸린 앞 초안을 올린다
+  const 둘걸림 = 세가지초안({ body: 지어냄.body.replace('사진이랑 다르면 어쩌죠?', '사진으로 본 케이크랑 받은 케이크가 다르면 어떻게 하죠?') });
+  for (const 초안들 of [[지어냄, 둘걸림], [둘걸림, 지어냄]]) {
+    ({ r } = await 돌리기(초안들));
+    assert.deepEqual([r.ok, r.attempts, r.draft.body === 지어냄.body], [true, 2, true]);
+    assert.match(r.draft.check[0], /9,000원/);
+  }
   ({ r } = await 돌리기([꼴틀림, 꼴틀림]));
   assert.equal(r.ok, false);
   assert.match(r.problems[0], /이 차례로/);
