@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * 일꾼 렌더 — 무거운 Remotion 영상 렌더링·FFmpeg·Playwright 작업을 32코어 64GB 구글 클라우드 일꾼 서버(synk-worker-1)에서 고속 실행한다.
+ * 일꾼 렌더 — 무거운 Remotion 영상 렌더링·FFmpeg·Playwright 작업을 구글 클라우드 일꾼 서버(synk-worker-1)에서 고속 실행한다.
  *
  * 왜: 유호님 노트북에서 Remotion(헤드리스 크롬 12~18개)과 FFmpeg가 돌면 CPU 100%·디스크 지연이 겹쳐 대화 세션과 다른 예약이 밀린다.
- *     일꾼 서버(c2d-highcpu-32 스팟 · 32 vCPU · 64GB · Chromium 156 · FFmpeg 7.1 · Remotion 4.0.535 캐시)로 넘겨
+ *     일꾼 서버(c2d-standard-16 스팟 · 16 vCPU · 64GB · Chromium 156 · FFmpeg 7.1 · Remotion 4.0.535 캐시)로 넘겨
  *     노트북 부하 없이 수 배 빠르게 렌더하고, 결과 MP4의 SHA-256을 대조한 뒤 원자적으로 로컬에 회수한다.
  *
  * 사용법:
  *   node tools/일꾼렌더.js --점검 [--json]
  *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --목록
- *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --컴포지션 <ID> --출력 <로컬 MP4 경로> [--동시 <1~32>] [--props <JSON 또는 파일>] [--오디오비트레이트 <384k>] [--로컬대체] [--유지]
+ *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --컴포지션 <ID> --출력 <로컬 MP4 경로> [--동시 <1~16>] [--props <JSON 또는 파일>] [--오디오비트레이트 <384k>] [--로컬대체] [--유지]
  *     --로컬대체(또는 SYNK_원격렌더_로컬대체=1): 서버를 못 쓰거나 원격 렌더가 실패하면 이 PC의 Remotion으로 이어서 렌더한다.
  *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --명령 "<원격 작업폴더 내 명령>" [--회수 <상대경로>] [--출력 <로컬 경로>] [--유지]
  */
@@ -23,7 +23,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const 일꾼서버 = require('./일꾼서버.js');
 
 const 기본동시 = 16;
-const 최대동시 = 32;
+const 최대동시 = 일꾼서버.코어수; // Remotion은 서버 코어 수보다 큰 값을 거절한다
 const 원격작업뿌리 = '~/render-jobs';
 const 원격캐시경로 = '~/remotion-cache';
 const 원격크롬경로 = '/usr/bin/chromium';

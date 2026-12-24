@@ -90,21 +90,21 @@ test('로컬글꼴필요: 실제 LAB 편의 글을 빠짐없이 가른다', () =
 });
 
 test('인자파싱: 키 · 동시를 검증하고 감싼 도구만의 옵션은 로컬 인자에서 뺀다', () => {
-  const o = 인자파싱(['편', 'mn', 'US', '--동시', '24', '--표지만', '--로컬만']);
-  assert.deepEqual([o.편폴더, o.키인자, o.동시, o.표지만, o.로컬만, o.확인], ['편', ['mn', 'US'], 24, true, true, false]);
+  const o = 인자파싱(['편', 'mn', 'US', '--동시', '12', '--표지만', '--로컬만']);
+  assert.deepEqual([o.편폴더, o.키인자, o.동시, o.표지만, o.로컬만, o.확인], ['편', ['mn', 'US'], 12, true, true, false]);
   assert.deepEqual(o.로컬인자, ['mn', 'US', '--표지만']);
   assert.equal(인자파싱(['편', '전부']).동시, 16);
-  for (const a of [[], ['편'], ['편', 'MN', '--동시'], ['편', 'MN', '--동시', '0'], ['편', 'MN', '--동시', '33'], ['편', 'MN', '--동시', '1e1'], ['편', 'MN', '--모름'], ['편', 'MNG'], ['편', '$(id)']]) {
+  for (const a of [[], ['편'], ['편', 'MN', '--동시'], ['편', 'MN', '--동시', '0'], ['편', 'MN', '--동시', '17'], ['편', 'MN', '--동시', '1e1'], ['편', 'MN', '--모름'], ['편', 'MNG'], ['편', '$(id)']]) {
     assert.throws(() => 인자파싱(a), Error, JSON.stringify(a));
   }
 });
 
 test('원격판본스크립트짓기: 번들 한 번 · 키마다 표식 · 활성 PID 보호 · 인젝션 거부', () => {
-  const s = 원격판본스크립트짓기({ 작업ID: 'v-1-abc', 접두: 'm68', 키목록: ['MN', 'US', 'MN'], 동시: 20, 캐시사용: true });
+  const s = 원격판본스크립트짓기({ 작업ID: 'v-1-abc', 접두: 'm68', 키목록: ['MN', 'US', 'MN'], 동시: 12, 캐시사용: true });
   assert.equal(s.match(/remotion bundle src\/index\.ts --out-dir _worker_bundle/g).length, 1);
   assert.equal(s.match(/compositions _worker_bundle --quiet --browser-executable=\/usr\/bin\/chromium/g).length, 1);
   assert.equal(s.match(/remotion render _worker_bundle/g).length, 2, '같은 키는 한 번');
-  assert.match(s, /render _worker_bundle 'm68-MN' 'out\/판본_MN\.mp4' --audio-bitrate=384k --browser-executable=\/usr\/bin\/chromium --concurrency=20 <\/dev\/null/);
+  assert.match(s, /render _worker_bundle 'm68-MN' 'out\/판본_MN\.mp4' --audio-bitrate=384k --browser-executable=\/usr\/bin\/chromium --concurrency=12 <\/dev\/null/);
   assert.match(s, /@@KEY_OK US \$SHA \$BYTES/);
   assert.match(s, /'@@KEY_SKIP US'/);
   assert.match(s, /\.active\.pid/);
@@ -113,7 +113,7 @@ test('원격판본스크립트짓기: 번들 한 번 · 키마다 표식 · 활�
   assert.match(s, /export SYNK_RENDER_CPU=1/);
   const 기본 = { 작업ID: 'v-1-abc', 접두: 'm68', 키목록: ['MN'], 동시: 16, 캐시사용: false };
   assert.match(원격판본스크립트짓기(기본), /npm install [^\n]*<\/dev\/null/);
-  for (const 나쁨 of [{ 작업ID: '../x' }, { 작업ID: 'a;id' }, { 접두: "a'; id #" }, { 키목록: [] }, { 키목록: ['M;'] }, { 키목록: ['../'] }, { 동시: 33 }, { 동시: '1;id' }]) {
+  for (const 나쁨 of [{ 작업ID: '../x' }, { 작업ID: 'a;id' }, { 접두: "a'; id #" }, { 키목록: [] }, { 키목록: ['M;'] }, { 키목록: ['../'] }, { 동시: 17 }, { 동시: '1;id' }]) {
     assert.throws(() => 원격판본스크립트짓기({ ...기본, ...나쁨 }), Error, JSON.stringify(나쁨));
   }
 });

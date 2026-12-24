@@ -17,9 +17,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const { 코어수 } = require('./일꾼서버.js');
 const 여기 = path.dirname(fileURLToPath(import.meta.url));
 export const 저장소 = 'unmet23-lab/synk-appsscript';
-export const 상자들 = Object.freeze([1, 2, 3, 4].map((n) => Object.freeze({ n, 이름: `synk-ci-${n}`, 코어: `${12 + n * 4}-${15 + n * 4}` })));
+// 서버 코어의 뒤쪽 절반을 넷씩 나눠 쓴다. 앞쪽 절반은 올리기 전 시험과 다른 작업 몫이다(16코어면 상자 둘, 32코어면 넷).
+export const 상자들 = Object.freeze(Array.from({ length: 코어수 / 8 }, (_, i) => Object.freeze({ n: i + 1, 이름: `synk-ci-${i + 1}`, 코어: `${코어수 / 2 + i * 4}-${코어수 / 2 + i * 4 + 3}` })));
 const 파일들 = ['Dockerfile', 'start.sh', 'clean.sh'];
 
 /** systemd 서비스 하나. 상자는 죽으면 새로 뜨고, 등록 정보만 서버에 남는다. */

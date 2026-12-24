@@ -7,9 +7,10 @@ const { spawn, spawnSync } = require('node:child_process');
 const { 윈도우, 배시, 배시돌기, 배시환경, 가짜flock, 길더하기, 방, 쓰기, 있음, 끝까지 } = require('./lib/원격오푸스워커_무대.js');
 const 일꾼서버 = require('../tools/일꾼서버.js');
 
-test('일꾼서버 기본 사양이 32코어 c2d-highcpu-32와 200GB 디스크로 확장됐다', () => {
-  assert.equal(일꾼서버.머신, 'c2d-highcpu-32');
-  assert.deepEqual(일꾼서버.머신후보, ['c2d-highcpu-32', 'c2d-highcpu-16', 'n2d-highcpu-16']);
+test('일꾼서버 기본 사양은 16코어 64GB c2d-standard-16과 200GB 디스크이고, 다른 도구가 쓰는 코어 수는 기종 이름에서 온다', () => {
+  assert.equal(일꾼서버.머신, 'c2d-standard-16');
+  assert.deepEqual(일꾼서버.머신후보, ['c2d-standard-16', 'n2d-standard-16', 'c2d-highcpu-16']);
+  assert.equal(일꾼서버.코어수, 16);
   assert.equal(일꾼서버.디스크GB, 200);
   assert.equal(일꾼서버.슬롯최소여유KB, 50 * 1024 * 1024);
   assert.equal(일꾼서버.서버이름, 'synk-worker-1');
