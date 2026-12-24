@@ -1,4 +1,4 @@
-import { STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=5';
+import { STORE_KEY, REQUEST_URL, REQUEST_OPENS_AT, REQUEST_OPENS_NOTE, AUDIT_OPENS_NOTE, CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, NOTICES } from './data.mjs?v=5';
 import {
   cleanPick, isComplete, isDimBudget, resultOf, memoOf, makeStore, whatLabel, labelOf, auditRequestText, requestUrlOf,
 } from './core.mjs?v=5';
@@ -288,6 +288,9 @@ function toggleChange() {
   document.getElementById('change-toggle').setAttribute('aria-expanded', changeOpen ? 'true' : 'false');
 }
 
+/** 의뢰서가 다시 열리기 전까지만 의뢰서 단추 위에 보이는 안내 */
+const opensNote = (text) => (Date.now() < REQUEST_OPENS_AT ? h('p', { class: 'opens-note' }, text) : null);
+
 /* 2화면: 추천 구성이 먼저, 그다음 준비 메모 */
 function renderResult(fresh) {
   const r = resultOf(state.pick);
@@ -318,6 +321,7 @@ function renderResult(fresh) {
         h('p', { id: 'copy-note', class: 'copy-note', 'aria-live': 'polite' }),
         h('button', { type: 'button', class: 'card-save', id: 'card-btn', onclick: () => { doSaveCard(); } }, CARD_COPY.button),
         h('p', { id: 'card-note', class: 'copy-note', role: 'status', 'aria-live': 'polite' }),
+        opensNote(REQUEST_OPENS_NOTE),
         h('a', {
           class: 'request', id: 'memo-request-link', href: requestUrlOf(r, auditState.result), target: '_blank', rel: 'noopener',
           onclick: () => { doCopy(); },
@@ -449,6 +453,7 @@ function auditCard(a) {
     a.mailFailed ? h('p', { class: 'audit-mailed audit-mail-failed', role: 'note' }, AUDIT_MAIL_FAILED) : null,
     h('div', { class: 'audit-acts' },
       h('button', { type: 'button', class: 'primary', onclick: () => copyAudit(false) }, '진단서 복사하기'),
+      opensNote(AUDIT_OPENS_NOTE),
       h('a', {
         class: 'request', href: requestUrlOf(resultOf(state.pick), a), target: '_blank', rel: 'noopener',
         onclick: () => { copyAudit(true); },

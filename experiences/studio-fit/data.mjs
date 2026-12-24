@@ -2,6 +2,10 @@
 
 export const STORE_KEY = 'synk.studioFit.v1';
 export const REQUEST_URL = 'https://workspace.synk.im/pulse-app/?start=request';
+/** 의뢰서가 다시 열리는 때(한국 시각 2027년 1월 4일 0시). 그때가 지나면 아래 안내는 저절로 보이지 않는다. */
+export const REQUEST_OPENS_AT = Date.parse('2027-01-04T00:00:00+09:00');
+export const REQUEST_OPENS_NOTE = '의뢰서는 2027년 1월 4일 월요일부터 열립니다. 준비 메모를 복사해 따로 저장해 두셨다가 의뢰서에 붙여 넣으시면 됩니다.';
+export const AUDIT_OPENS_NOTE = '의뢰서는 2027년 1월 4일 월요일부터 열립니다. 진단서를 복사해 따로 저장해 두셨다가 의뢰서에 붙여 넣으시면 됩니다.';
 
 export const CATEGORIES = [
   { id: 'product', label: '제품 광고' },

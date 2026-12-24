@@ -265,6 +265,9 @@ header.top { display: flex; align-items: center; justify-content: space-between;
 .request .arr { display: inline-block; font-weight: 600; transition: transform .2s var(--ease); }
 .request:hover { background: #0b0b0b; color: #ffffff; }
 .request:hover .arr { transform: translateX(3px); }
+/* 의뢰서가 다시 열리는 날 안내: 바로 아래 의뢰서 단추에 붙여 읽힌다 */
+.opens-note { margin: 22px 2px 0; font: 500 14px/1.6 var(--sans); color: var(--mute); text-wrap: pretty; }
+.opens-note + .request { margin-top: 10px; }
 .foot-note { margin: 36px 0 0; font: 500 13px/1.6 var(--sans); color: var(--mute); }
 /* 내 제품 광고 진단서: 결과 아래 하늘 위 얇은 선으로 열고, 입력 칸은 흰 면, 받은 진단서는 흰 종이 한 장으로 띄운다 */
 .audit { margin-top: clamp(40px, 6vw, 64px); padding-top: clamp(26px, 4vw, 36px); border-top: 1px solid rgba(0, 0, 0, .14); scroll-margin-top: 16px; }

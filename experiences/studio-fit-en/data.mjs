@@ -6,6 +6,10 @@
 /** 한국어 화면(synk.studioFit.v1)과 따로 저장한다 */
 export const STORE_KEY = 'synk.studioFitEn.v1';
 export const REQUEST_URL = 'https://workspace.synk.im/pulse-app/?start=request&lang=en';
+/** 의뢰서가 다시 열리는 때(한국 시각 2027년 1월 4일 0시). 그때가 지나면 아래 안내는 저절로 보이지 않는다. */
+export const REQUEST_OPENS_AT = Date.parse('2027-01-04T00:00:00+09:00');
+export const REQUEST_OPENS_NOTE = 'The request form opens on Monday, January 4, 2027. Copy your ad brief and save it so you can paste it into the form.';
+export const AUDIT_OPENS_NOTE = 'The request form opens on Monday, January 4, 2027. Copy your review and save it so you can paste it into the form.';
 
 export const CATEGORIES = [
   { id: 'product', label: 'Product Ad' },

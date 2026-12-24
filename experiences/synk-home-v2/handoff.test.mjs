@@ -699,7 +699,8 @@ test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜�
 });
 
 test('한국어 스튜디오에서만 제작비 안내 버튼 바로 아래에 크몽 안전결제 링크를 표시한다', () => {
-  const rates = sectionOf(page('/studio/'), 'rates');
+  // 1월 4일 0시에 저절로 사라지는 시작 안내(data-until)는 빼고 본다
+  const rates = sectionOf(page('/studio/'), 'rates').replace(/<p class="note" data-until="[^"]+">[^<]*<\/p>\s*/g, '');
   const url = 'https://kmong.com/gig/898976';
   const afterButtons = rates.split(/<div class="btns l">.*?<\/div>\s*/s)[1];
   assert.ok(afterButtons?.startsWith(`<div class="ps-sublinks"><a href="${url}" target="_blank" rel="noopener">크몽 안전결제로 의뢰하기 <i aria-hidden="true">→</i></a></div>`));
