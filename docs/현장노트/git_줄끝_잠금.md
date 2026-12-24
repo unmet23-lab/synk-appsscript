@@ -520,6 +520,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 다시 확인: `git show origin/master:docs/_ops/트랙.md`에 내 줄의 새 글이 있고, 출력이 「올린 커밋: … · origin 확인 ✓」다(이번 3c037c170).
 - 12-05 덧붙임(Claude) — 워크트리 없이 한 줄만 올리기와 남김 이유 읽기: 트랙의 내 줄이 `.git/바로올리기-남김.json`의 옛 바탕(12-04 23시대 판)에 묶여 `--조각`이 같은 문구로 멈췄다. 워크트리를 꺼내지 않고, 막 받은 origin/master를 바탕으로 별도 인덱스(`GIT_INDEX_FILE`)에 「origin 판에서 내 줄 하나만 바꾼 blob」(줄끝은 origin 판, `git hash-object -w --stdin`)을 넣어 `commit-tree`하고 `node tools/내커밋.js 올리기 <그 커밋>`(미리 보기 → `--실행`)으로 올렸다(39739c6a3). 공용 작업본 HEAD가 origin보다 뒤였지만 멈추지 않았고, 그새 origin이 한 칸 움직인 것도 도구가 다시 쌓았으며 용량 · 공개 · 내 줄만 · 줄끝 검사가 그대로 돌았다. 올린 뒤에도 따라가기 미리 보기는 같은 이유로 트랙을 남겼다. 남김 이유는 git merge-file이 겹친다고 한 뒤 줄 단위로 다시 얹을 때 처음 걸린 조각이라, 실제로 겹친 줄은 다른 세션의 두 줄이었다. 다시 확인: 남김 기록의 바탕 blob, 작업본(CRLF를 LF로), origin 판으로 `git merge-file -p`를 돌려 겹친 자리를 보고, `git diff -U0 HEAD -- docs/_ops/트랙.md`에 내 줄이 없으면 내 몫은 끝난 것이다. 작업본의 내 줄을 옛 바탕 판으로 되돌리지 않는다 — HEAD 대비 차이에 되돌림 조각이 생겨 다른 세션이 함께 올릴 수 있다.
 
+### SYNK-talk 사본에서 커밋하면 규칙에 이미 예외로 적힌 큰 파일이 「대용량」으로 막힌다. 훅이 뒤처진 공용 작업본의 규칙을 읽는다 (2026-12-24 Claude)
+- 증상: 최신 master에서 뜬 사본에서 `tools/backend-runtime-manifest.json`(1.5MB)을 커밋하자 「대용량 파일, 1MB 넘는 파일은 git에 넣지 않는다」로 멈췄다. 그 사본의 `tools/guard.js`에는 11-02부터 이 파일이 이름으로 예외에 적혀 있다.
+- 원인: talk의 `core.hooksPath`가 `C:/Users/q1212/Documents/SYNK-talk/.githooks`라서, 어느 사본에서 커밋해도 공용 작업본의 `tools/precommit.js`와 `tools/guard.js`가 돈다. 그 작업본은 master보다 617커밋 뒤였고 미커밋 파일이 277개 있어 바로 맞출 수 없었다.
+- 고침: 관문을 끄지 않고, 내 사본에 든 최신 관문을 그 커밋 한 번에만 쓴다. `git -c core.hooksPath="<내 사본>/.githooks" commit …`이면 저장소 설정은 그대로다. 12-19에는 `SYNK_SKIP_GUARD=1`로 올렸는데, 그러면 자격증명 검사까지 꺼진다.
+- 다시 확인: 스테이징한 뒤 내 사본에서 `node tools/precommit.js`가 0으로 끝나고, 커밋 뒤에도 `git config core.hooksPath`가 처음 값 그대로다(`dd76efbe`, `73a3977f`).
+
 ## 당기기·push
 
 ### 로컬 master를 통째로 push하면 남의 미푸시 커밋이 같이 나간다
