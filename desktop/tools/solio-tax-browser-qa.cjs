@@ -5,7 +5,8 @@
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { C, ROOT, look, settle } = require('./solio-today-browser-check.cjs').kit;
 const { createSolioTax } = require('../src/solio-tax-desktop.cjs');
-const F = require('../tests/helpers/solio-tax-files.cjs');
+const { PARTS } = require('../src/solio-tax-part.cjs');
+const F = require('../tests/helpers/solio-tax-files.cjs'), { demoPart } = require('../tests/helpers/solio-tax-demo.cjs');
 
 const BOOK = '#portal-entry [data-room="solio-ledger"]', SHOP = '#portal-entry [data-room="solio-shop"]';
 const pad = n => String(n).padStart(2, '0');
@@ -41,6 +42,15 @@ function half(dir) {
     mine: put('단말기매출모음.csv', '\uFEFF' + F.csv([['단말기 매출 모음'], ['매출일', '카드종류', '승인번호', '결제금액', '실제금액'], ['2026-12-03', '만든카드', '71', '11000', '110000'], ['2026-12-04', '만든카드', '72', '22000', '220000']])) };
 }
 
+/* 앱이 읽는 갈래의 목록에만 본보기 갈래(tests/helpers/solio-tax-demo)를 하나 더한다. 나머지는 앱 파일 그대로다 */
+async function withDemo(req, content) {
+  const name = new URL(req.url).pathname, list = '/solio-tax-part.mjs', demo = '/solio-tax-demo.mjs';
+  if (name !== list && name !== demo) return content(req);
+  const r = await content(name === list ? req : new Request(req.url.replace(demo, list))), headers = new Headers(r.headers); headers.delete('content-length'); headers.delete('etag');
+  const text = name === demo ? fs.readFileSync(path.join(__dirname, '..', 'tests', 'helpers', 'solio-tax-demo.mjs'), 'utf8') : "import { demoPart } from './solio-tax-demo.mjs';\n" + (await r.text()).replace('export const PARTS = Object.freeze([', 'export const PARTS = Object.freeze([demoPart(), ');
+  return new Response(text, { status: r.status, headers });
+}
+
 module.exports = async function checkSolioTax({ open, boot, until, wait, capture, check, key, signedIn, subsReady, reachable, poll, consoleErrors, blockedRequests, part = '' }) {
   const { ipcMain, BrowserWindow } = require('electron');
   const errs0 = consoleErrors.length, blocked0 = blockedRequests.length, ACCOUNT = signedIn('none').account.synk_user_id;
@@ -49,7 +59,7 @@ module.exports = async function checkSolioTax({ open, boot, until, wait, capture
   const files = half(inbox), x = { at: new Date(2026, 11, 19, 15, 0, 0), picked: [], opened: [], urls: [], copied: [], talk: 0 };
   const tell = () => { for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('orb-qa-tax-changed'); };
   const open1 = (dir, id = ACCOUNT) => createSolioTax({ userData: path.join(base, dir), getAuthState: () => ({ signedIn: true, sessionGeneration: 1, account: { synk_user_id: id } }), clock: () => x.at, chooseFiles: async () => x.picked, openPath: async d => { x.opened.push(d); return ''; }, showFile: async f => { x.opened.push(f); },
-    openExternal: async u => { x.urls.push(u); }, copy: s => x.copied.push(s), downloads: () => down, readProducts: async () => ['가족사진', '제품 촬영', '프로필'], talkReady: () => true, openTalk: async () => { x.talk++; }, onChanged: tell });
+    openExternal: async u => { x.urls.push(u); }, copy: s => x.copied.push(s), downloads: () => down, readProducts: async () => ['가족사진', '제품 촬영', '프로필'], talkReady: () => true, openTalk: async () => { x.talk++; }, onChanged: tell, ...(part === 'part' ? { parts: [demoPart(), ...PARTS] } : {}) });
   let tax = open1('userData');
   // 놓은 파일은 창이 이름만 준다. 이름으로 임시 폴더의 진짜 파일을 찾는다
   ipcMain.handle('orb-qa-tax', (_e, what, input) => (what === 'act' ? tax.act(input) : what === 'ledger' ? tax.ledger(input) : what === 'drop' ? tax.act({ do: 'drop', paths: input.map(n => path.join(inbox, n)) }) : tax.snapshot()));
@@ -80,7 +90,7 @@ module.exports = async function checkSolioTax({ open, boot, until, wait, capture
   const config = { subs: subsReady, ops: { revision: '0'.repeat(23) + '1', asOf: new Date().toISOString().slice(0, 10), month, source: '솔리오 사업 자료', cards: [], notices: [], recipes: [], suggestion: null, messages: 0 } };
   const wins = [];
   async function enter(face = '') {
-    const w = await open({ width: 1440, height: 940, tax: true }); wins.push(w);
+    const w = await open({ width: 1440, height: 940, tax: true, swap: part === 'part' ? withDemo : null }); wins.push(w);
     const later = new Date(Date.now() + 3 * 3600e3), t = Date.now();
     await w.win.loadURL('synk-desktop://platform/index.html').catch(() => null);
     await w.js(`(()=>{localStorage.setItem(${JSON.stringify('synk.solio.today.' + ACCOUNT)},${JSON.stringify(JSON.stringify({ v: 2, on: true, time: pad(later.getHours()) + ':00', since: t - 1728e5, picked: true, last: { startedAt: t - 72e5, finishedAt: t - 71e5, how: 'auto', result: 'done' } }))});${face ? `localStorage.setItem(${JSON.stringify('synk.solio.today.look.' + ACCOUNT)},${JSON.stringify(face)});` : ''}return true;})()`).catch(() => null);
@@ -290,9 +300,38 @@ module.exports = async function checkSolioTax({ open, boot, until, wait, capture
     check('tax card filing by oneself lists the numbers to copy inside the card', c9?.row === 'ops:tax-file' && !c9.wide && !c9.thin && !c9.cut.length && await k.js(`document.querySelectorAll('${ROOT} .w-cells .w-copy').length>2`), c9); await cards('self', 380);
   }
 
+  /* 장부에 붙는 갈래의 자리: 오늘의 줄, 볼 것과 판, 「적기」, 적는 칸, 거래에 서는 말. 본보기 갈래로 넓은 창과 좁은 창, 낮과 밤을 본다 */
+  async function seam(w) {
+    const say = r => { if (r.ok !== true) throw Error('SEAM ' + r.message); return r; };
+    for (const [i, [name, g, date]] of [['조명 스탠드와 우산형 확산판', 252000, '2026-12-11'], ['촬영용 접이식 테이블', 1240000, '2026-11-27'], ['무선 리모컨', 38000, '2026-11-02'], ['배경지 거치대', 96000, '2026-09-18']].entries()) say(await tax.act({ do: 'demo.add', id: 'q' + i, way: 'buy', name, g, date }));
+    fs.writeFileSync(path.join(inbox, 'a.png'), 'png'); tell();
+    const fits = () => w.js(`(()=>{const r=document.querySelector(${JSON.stringify(BOOK)}),W=innerWidth,H=innerHeight,on=n=>n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden',box=n=>n.getBoundingClientRect();if(!r||!on(r))return null;
+      const small=!!r.querySelector('.tb')?.dataset.narrow,zones=[...r.querySelectorAll('.tb-m,.tb-v,.tb-top,.tb-l,.tb-p,.tb-d,.tb-foot')].filter(on),press=[...r.querySelectorAll('button,input,select')].filter(n=>on(n)&&!n.closest('.lane'));
+      return {zones:zones.map(n=>n.className.split(' ')[0]),wide:zones.filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className),out:press.filter(n=>box(n).left<-1||box(n).right>W+1).map(n=>n.textContent||n.dataset.k),
+        cut:press.filter(n=>n.tagName==='BUTTON'&&n.scrollWidth>n.clientWidth+1).map(n=>n.textContent),low:press.filter(n=>n.tagName==='BUTTON'&&!n.classList.contains('lnk')&&box(n).height<30).map(n=>n.textContent+box(n).height),
+        over:zones.filter(a=>zones.some(b=>{if(a===b||a.contains(b)||b.contains(a)||small&&(a.matches('.tb-d')||b.matches('.tb-d')))return false;const p=box(a),q=box(b);return Math.min(p.right,q.right)-Math.max(p.left,q.left)>1&&Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>1;})).map(n=>n.className)};})()`);
+    const good = v => !!v && !v.wide.length && !v.out.length && !v.cut.length && !v.over.length;
+    const sizes = async (name, list = [[1440, 940], [1120, 760], [960, 760], [390, 844]]) => { const seen = []; for (const [W, H] of list) { w.win.setContentSize(W, H); await wait(450); await settle(w); await capture(w, `tax-part-${name}-${W}`); const v = await fits(); if (!good(v)) seen.push([W, v]); if (W === 1440 || W === 390) { await theme(w, 'day'); await wait(260); await settle(w); await capture(w, `tax-part-${name}-${W}-light`); await theme(w, null); await wait(160); } } w.win.setContentSize(1440, 940); await wait(450); await settle(w); check(`tax part ${name} fits at every width`, !seen.length, seen); };
+    const labels = q => w.js(`[...document.querySelectorAll('${BOOK} ${q}')].filter(n=>n.getClientRects().length).map(n=>n.textContent.trim())`), hit = async (label, q = 'button', pause = 450) => { const ok = await w.js(`(()=>{const l=[...document.querySelectorAll('${BOOK} ${q}')].filter(n=>n.getClientRects().length&&!n.disabled&&(n.getAttribute('aria-label')||n.textContent).trim()===${JSON.stringify(label)});if(!l.length)return false;l[0].click();return true;})()`); await wait(pause); await settle(w); return ok; };
+    const v0 = await poll(() => look(w), v => v.rows.some(r => r.id === 'ops:tax-demo-list'), { timeout: 15000 }); check('tax part the row of a part stands on the today list', !!v0, v0?.rows.map(r => r.id));
+    await press(w, C('row:ops:tax-demo-list')); await shots(w, 'part-row', { row: 'ops:tax-demo-list', light: true });
+    const lines = await w.js(`(()=>{const l=[...document.querySelectorAll('${ROOT} .w-list li')].map(li=>({k:li.children[0]?.getBoundingClientRect(),m:li.querySelector('.m,.t,b')?.getBoundingClientRect(),go:li.querySelector('.go')?.getBoundingClientRect(),h:li.getBoundingClientRect().height}));const mid=n=>{const g=document.createRange();g.selectNodeContents(n);return g.getClientRects()[0].bottom;},off=Math.max(...[...document.querySelectorAll('${ROOT} .w-list li')].map(li=>Math.abs(mid(li.querySelector('.k'))-mid(li.querySelector('b')))));return {off,n:l.length,left:new Set(l.map(x=>Math.round(x.k?.left||0))).size,go:new Set(l.map(x=>Math.round(x.go?.right||0))).size};})()`);
+    check('tax part the lines of a list keep one left edge and one button edge', lines.n === 4 && lines.left === 1 && lines.go === 1 && lines.off <= 1, lines);
+    await press(w, C((await look(w)).detail.btns.find(b => b.text === '모두 보기')?.id || ''), 900);
+    check('tax part the row opens its page in the ledger', (await labels('.tb-v [aria-pressed="true"]')).join() === '비품' && /올해 산 비품 1,626,000원/.test(await w.js(`document.querySelector('${BOOK} .tb-p')?.textContent||''`)), await labels('.tb-v button')); await sizes('page');
+    await hit('사진 보기'); check('tax part pressing a line shows its picture beside the cells', await w.js(`(()=>{const n=document.querySelector('${BOOK} .w-photo img');return !!n&&n.complete&&n.naturalWidth>0&&n.getBoundingClientRect().height>120;})()`), await labels('.tb-p button')); await sizes('photo');
+    await hit('적기'); const menu = await labels('.tb-menu button'); await capture(w, 'tax-part-tools-1440'); check('tax part three or more things to write fold into one button', menu.join() === '거래 적기,프리랜서 보수 적기,비품 적기,비품 사진 붙이기', menu);
+    const inView = await w.js(`(()=>{const b=document.querySelector('${BOOK} .tb-menu').getBoundingClientRect();return b.left>=0&&b.top>=0&&b.right<=innerWidth&&b.bottom<=innerHeight;})()`); check('tax part that menu opens inside the window', inView);
+    await hit('비품 적기'); await w.js(`(()=>{for(const [k,v] of [['name','삼각대'],['g','89000']]){const e=document.querySelector('${BOOK} .tb-form [data-k="'+k+'"]');e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));}return true;})()`); await sizes('form');
+    await w.js(`document.querySelector('${BOOK} .tb-form .btn.go').click()`); const t1 = await poll(() => bookNow(w), v => /「삼각대」를 적었습니다/.test(v?.toast || ''), { timeout: 6000 }); await capture(w, 'tax-part-saved-1440'); check('tax part writing one lands on its page and says so', !!t1 && /1,715,000원/.test(await w.js(`document.querySelector('${BOOK} .tb-p')?.textContent||''`)), t1);
+    await hit('거래'); await w.js(`(()=>{const q=document.querySelector('${BOOK} .tb-q input');q.value='삼각대';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`); await wait(300); await w.js(`document.querySelector('${BOOK} .tr')?.click()`); await wait(350); await sizes('deal'); check('tax part a deal says which part it came from and offers its button', (await labels('.tb-d .told')).join() === '비품 기록에서 지우기', await labels('.tb-d button'));
+    w.win.setContentSize(390, 844); await wait(500); await settle(w); await hit('적기'); await capture(w, 'tax-part-tools-390'); const small = await w.js(`(()=>{const b=document.querySelector('${BOOK} .tb-menu').getBoundingClientRect();return {ok:b.width>0&&b.left>=0&&b.top>=0&&b.right<=innerWidth&&b.bottom<=innerHeight,b:[b.left,b.top,b.right,b.bottom]};})()`); check('tax part on a narrow window the menu opens inside the window', small.ok, small); await key(w, 'Escape'); w.win.setContentSize(1440, 940); await wait(400);
+  }
+
   try {
-    if (part === 'rest') await settled();
-    if (part !== 'card') { const e = await enter(); if (part !== 'rest') await day(e); if (part !== 'day') await rest(e.w); }
+    if (part === 'rest' || part === 'part') await settled();
+    if (part === 'part') await seam((await enter()).w);
+    else if (part !== 'card') { const e = await enter(); if (part !== 'rest') await day(e); if (part !== 'day') await rest(e.w); }
     if (!part || part === 'card') await deck();
     check('tax no console error and no outside request during the flow', consoleErrors.length === errs0 && blockedRequests.length === blocked0, { consoleErrors: consoleErrors.slice(errs0), blocked: blockedRequests.slice(blocked0) });
   } finally {

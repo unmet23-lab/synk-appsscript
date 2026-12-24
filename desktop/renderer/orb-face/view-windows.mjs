@@ -168,7 +168,8 @@ export function installViewWindows(core) {
     return { ...(hub || {}), groups: [...(Array.isArray(hub?.groups) ? hub.groups : []), { key: 'products', items: list.map(m => ({ key: m.key, name: m.label, desc: m.desc, status: '', run: { kind: 'product', key: m.product }, keywords: [...m.keywords] })) }] };
   }
   function openPalette() {
-    if (core.disposed || !core.pkShown || core.cmRoom.isImportBusy()) return false;
+    // 매출 관리처럼 화면 안에 뜬 창이 있으면 찾기를 그 뒤에서 열지 않는다. 단축키, 머리의 단추, 트레이, 방 안의 「모든 곳 찾기」가 모두 이 길로 온다
+    if (core.disposed || !core.pkShown || core.cmRoom.isImportBusy() || doc.querySelector?.('dialog[open]')) return false;
     if ('inbox' in stageEl.dataset) onAction('inbox', 'close');
     return core.pkView.open();
   }
@@ -493,9 +494,7 @@ export function installViewWindows(core) {
     core.cmView = createSolioCommunityView(core.cmEl, payload => { if (payload?.act === 'cm-close') { closeCommunity({ focus: true, force: false }); return; } void core.cmRoom.handle(payload); }, doc);
     /* ── 원클릭 통합 허브(data-room="solio-oneclick")와 전역 명령 팔레트(Ctrl+K, solio-oneclick-hub-view.mjs). 솔리오_로비리디자인_20261206 설계 4절 ── */
     core.ocEl = $('[data-room="solio-oneclick"]'); core.pkEl = $('[data-command-palette]'); core.pkBtn = $('[data-palette-btn]'); core.subnavEl = $('[data-office-subnav]');
-    // 원클릭 방은 2026-12-06부터 콕핏(solio-oneclick-cockpit-view.mjs)이다. 13개 도구 목록(허브)은 Ctrl+K 팔레트가 그대로 쓴다
-    // 두 원클릭 콕핏(점검실 · 사무실)이 같은 자리를 쓴다. 주 단추는 누른 콕핏의 종류를 함께 보낸다(설계 0절 P1-2)
-    // 2026-12-15부터 이 자리는 「오늘」 한 목록(solio-today-list-view.mjs)이다. 왼쪽 줄과 오른쪽 자세히이고, 누름은 모두 조정기(solio-today-list-ctl.mjs)로 간다
+    // 이 자리는 「오늘」 한 목록(solio-today-list-view.mjs, 2026-12-15)이다. 왼쪽 줄과 오른쪽 자세히이고, 누름은 모두 조정기(solio-today-list-ctl.mjs)로 간다
     core.ocView = createTodayListView(core.ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => core.reduced() });
     // 같은 판 위에 얹히는 한 장씩 보기(solio-today-deck-view.mjs). 목록 자리에는 3D 방이 서고, 자세히가 카드가 된다
     core.dkView = createTodayDeckView(core.ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => core.reduced() });

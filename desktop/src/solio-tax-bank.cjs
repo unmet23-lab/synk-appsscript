@@ -227,7 +227,7 @@ function rest(b, {kinds, hasBiz, self, twin}) {
   if (billLine(b)) return {...base, io: 'move', cat: '카드값', why: hasBiz(b.date.slice(0, 7)) ? '카드 내역에 이미 적은 지출' : '카드 내역이 오면 적을 지출'};
   if (OWN_MOVE.test(word) || LOAN.test(word) && !INTEREST.test(word) || /atm|현금\s*(?:인출|출금)|cd출금/i.test(word)) return {...base, io: 'out', own: true, cat: '개인', why: LOAN.test(word) ? '빌린 돈' : '내가 쓴 돈'};
   if (INTEREST.test(word) && !person) return {...base, io: 'out', cat: '수수료', why: '이자'};
-  if (/급여|월급|알바|상여/.test(word)) return {...base, io: 'out', cat: '외주', why: '인건비'};
+  if (/급여|월급|알바|상여/.test(word)) return {...base, io: 'out', cat: '급여', why: '인건비'};
   const cat = catOf(b.name, b.memo);
   if (cat && !person && cat !== '식사' && !mallOf(b.name)) return {...base, io: 'out', cat, why: cat === '보험' || cat === '수수료' ? '면세' : '영수증 없음'};
   return {...base, io: 'out', cat: '그 밖에', why: '영수증 없음', ask: 'out', group: 'o:' + place};

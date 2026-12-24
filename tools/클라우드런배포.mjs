@@ -317,6 +317,9 @@ export function planDeployTraffic(service) {
   return { prev, pinned: [...new Set((service?.traffic || []).filter((t) => Number(t.percent) > 0 && t.type !== FOLLOW_LATEST).map((t) => revisionName(t.revision)))].sort() };
 }
 
+/** 서비스의 맨 위 판이 이 이미지로 도나. 사이드카가 앞에 있는 서비스는 0번 컨테이너가 내 것이 아니다. */
+const runsImage = (service, image) => (service?.template?.containers || []).some((c) => c.image === image);
+
 /** 손님을 모두 한쪽으로 옮긴다. to는 어느 판에 묶을지(PIN_REVISION과 판 이름), 늘 최신 판을 따르게 할지(FOLLOW_LATEST)다. */
 async function moveTraffic(call, url, service, to) {
   // etag를 함께 보내면, 읽은 뒤에 누가 서비스를 바꿨을 때 구글이 거절한다
@@ -658,7 +661,7 @@ export async function deployService(opt, { call = api, build = buildAndPushImage
   // 손님과 공개 설정을 바꾸기 전에, 지금 맨 위에 있는 판이 내가 낸 것인지 본다. 남이 그사이 낸 판을 내 것으로 알고 열면 안 된다
   const now = await call('GET', svcUrl), made = revisionName(now.j?.latestCreatedRevision);
   if (!now.ok) throw new Error(`배포 후 서비스 조회 실패(${now.status}): ${JSON.stringify(now.j).slice(0, 300)}`);
-  if (now.j.template?.containers?.[0]?.image !== image) throw new Error(`그사이 다른 세션이 새 판 ${made}을 또 내서, 손님 배분과 공개 설정은 건드리지 않고 멈췄다. 지금 상태를 본다: node tools/클라우드런배포.mjs 상태 ${opt.service}`);
+  if (!runsImage(now.j, image)) throw new Error(`그사이 다른 세션이 새 판 ${made}을 또 내서, 손님 배분과 공개 설정은 건드리지 않고 멈췄다. 지금 상태를 본다: node tools/클라우드런배포.mjs 상태 ${opt.service}`);
   if (exists.pinned.length) {
     // 묶어 둔 손님은 새 판이 다 뜬 뒤에 옮긴다. 구글의 「최신 판」은 준비가 끝난 최신 판이라, 먼저 풀면 새 판이 뜨는 동안 손님이 되돌렸던 나쁜 판으로 간다
     if (revisionName(now.j.latestReadyRevision) !== made || planDeployTraffic(now.j).pinned.join() !== exists.pinned.join()) {
@@ -700,8 +703,7 @@ export async function deployService(opt, { call = api, build = buildAndPushImage
   if (!finalSvc.ok) throw new Error(`배포 후 서비스 조회 실패(${finalSvc.status}): ${JSON.stringify(finalSvc.j).slice(0, 300)}`);
   const uri = finalSvc.j?.uri || null;
   const latestReadyRevision = finalSvc.j?.latestReadyRevision?.split('/').pop() || null;
-  const deployedImage = finalSvc.j?.template?.containers?.[0]?.image || null;
-  const imageMatches = deployedImage === image;
+  const imageMatches = runsImage(finalSvc.j, image);
   const actualIngress = finalSvc.j?.ingress || 'INGRESS_TRAFFIC_ALL';
   const actualPublic = allUsersBound && actualIngress === 'INGRESS_TRAFFIC_ALL';
   const actualScaling = finalSvc.j?.template?.scaling || finalSvc.j?.scaling || { minInstanceCount: opt.minInstances, maxInstanceCount: opt.maxInstances };

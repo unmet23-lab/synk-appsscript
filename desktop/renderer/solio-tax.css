@@ -8,18 +8,25 @@
 #portal-entry .orb-stage[data-lobby="oneclick"]:not([data-lobby-theme="dark"]) .room-ledger{--tb-bg:#ffffff;--tb-ground:#f4f5f7;--tb-soft:#3d3d3d;--tb-dim:#767676;--tb-line2:rgba(10,10,10,.07);--tb-sel:rgba(10,10,10,.07);--tb-fill:#0b0b0b;--tb-on:#ffffff}
 #portal-entry .room-ledger .tb{position:absolute;inset:0;display:grid;grid-template:52px minmax(0,1fr) 44px/minmax(232px,272px) minmax(0,1fr) minmax(320px,384px);-webkit-font-smoothing:antialiased}
 #portal-entry .room-ledger .tb [hidden]{display:none!important}
-#portal-entry .room-ledger .tb :where(h1,h2,h3,p,ul){margin:0;padding:0;list-style:none}
-#portal-entry .room-ledger .tb :where(button){appearance:none;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag}
+#portal-entry .room-ledger .tb :where(h1,h2,h3,p,ul):where(:not(.tb-p *)){margin:0;padding:0;list-style:none}
+#portal-entry .room-ledger .tb :where(button):where(:not(.tb-p *)){appearance:none;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;-webkit-app-region:no-drag;app-region:no-drag}
 #portal-entry .room-ledger .tb :is(button,select,.tb-rows):focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 #portal-entry .room-ledger .tb button.p[aria-pressed="true"]:focus-visible{outline-offset:-5px}
 #portal-entry .room-ledger .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #portal-entry .room-ledger .tb-nm{font-family:var(--tb-num);font-variant-numeric:tabular-nums;letter-spacing:0}
-#portal-entry .room-ledger .btn{display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 14px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--pl-row);font-size:14px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;transition:background .15s}
-#portal-entry .room-ledger .btn:hover{background:var(--pl-hov);box-shadow:inset 0 0 0 1px var(--pl-mute)}
-#portal-entry .room-ledger .btn.go{background:#fed027;color:#0b0b0b;box-shadow:none}
-#portal-entry .room-ledger .btn.go:hover{opacity:.88}
+/* 판(.tb-p) 안의 단추는 오늘 목록의 자세히와 같은 꼴이라 여기 규칙이 닿지 않는다 */
+#portal-entry .room-ledger .btn:where(:not(.tb-p *)){display:inline-flex;align-items:center;justify-content:center;height:38px;padding:0 14px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--pl-row);font-size:14px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;transition:background .15s}
+#portal-entry .room-ledger .btn:where(:not(.tb-p *)):hover{background:var(--pl-hov);box-shadow:inset 0 0 0 1px var(--pl-mute)}
+#portal-entry .room-ledger .btn.go:where(:not(.tb-p *)){background:#fed027;color:#0b0b0b;box-shadow:none}
+#portal-entry .room-ledger .btn.go:where(:not(.tb-p *)):hover{opacity:.88}
 
-#portal-entry .room-ledger .tb-top{grid-column:1/-1;display:flex;align-items:center;gap:18px;min-width:0;padding:0 24px 0 20px;border-top:1px solid var(--pl-line);border-bottom:1px solid var(--pl-line)}
+/* 자리. 키보드 차례(볼 것과 달, 거름과 찾기, 거래나 판, 고른 거래)가 화면 자리와 따로 정해진다 */
+#portal-entry .room-ledger .tb-top{grid-area:1/1/2/-1}
+#portal-entry .room-ledger .tb-m{grid-area:2/1}
+#portal-entry .room-ledger .tb-l{grid-area:2/2}
+#portal-entry .room-ledger .tb-d{grid-area:2/3}
+#portal-entry .room-ledger .tb-foot{grid-area:3/1/4/-1}
+#portal-entry .room-ledger .tb-top{display:flex;align-items:center;gap:18px;min-width:0;padding:0 24px 0 20px;border-top:1px solid var(--pl-line);border-bottom:1px solid var(--pl-line)}
 #portal-entry .room-ledger .tb-f{display:flex;min-width:0;gap:2px;overflow-x:auto;scrollbar-width:none}
 #portal-entry .room-ledger .tb-f button{flex:none;height:32px;padding:0 12px;border-radius:6px;font-size:14.5px;font-weight:600;letter-spacing:-.02em;color:var(--pl-mute);white-space:nowrap;transition:color .15s}
 #portal-entry .room-ledger .tb-f button:hover{color:var(--pl-ink)}
@@ -32,10 +39,10 @@
 #portal-entry .room-ledger .tb-q kbd{position:absolute;right:8px;top:8px;min-width:18px;height:18px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--pl-row);font:600 11px/18px var(--tb-num);text-align:center;color:var(--tb-dim)}
 #portal-entry .room-ledger .tb-q input:focus+kbd{display:none}
 
-#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d){min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
-#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d)::-webkit-scrollbar{width:10px;background:transparent}
-#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--pl-row) content-box}
-#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d)::-webkit-scrollbar-button{display:none}
+#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d,.tb-p){min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d,.tb-p)::-webkit-scrollbar{width:10px;background:transparent}
+#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d,.tb-p)::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:var(--pl-row) content-box}
+#portal-entry .room-ledger :is(.tb-m,.tb-rows,.tb-d,.tb-p)::-webkit-scrollbar-button{display:none}
 /* 왼쪽: 달마다 손익 */
 #portal-entry .room-ledger .tb-m{display:flex;flex-direction:column;padding:16px 10px 18px 20px;border-right:1px solid var(--pl-line)}
 #portal-entry .room-ledger .lane{display:contents}
@@ -59,28 +66,46 @@
 /* 달이 열둘로 늘어도 단추 셋은 제자리에 있고 달만 그 뒤로 흐른다 */
 #portal-entry .room-ledger .ex-btns{position:sticky;bottom:-18px;z-index:1;display:grid;gap:8px;margin:auto 0 -18px;padding:14px 2px 18px;background:var(--tb-ground)}
 
+/* 갈래(solio-tax-part.mjs)가 판을 주면: 왼쪽 칸이 위아래 끝까지 서서 맨 위에 볼 것을 두고, 거름과 찾기는 거래 위에만 선다 */
+#portal-entry .room-ledger .tb-v{display:grid;flex:none;gap:2px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--pl-line)}
+#portal-entry .room-ledger .tb button.vw{height:38px;padding:0 12px;border-radius:6px;font-size:15.5px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;color:var(--pl-mute);transition:color .15s}
+#portal-entry .room-ledger .tb button.vw:hover{color:var(--pl-ink)}
+#portal-entry .room-ledger .tb button.vw[aria-pressed="true"]{background:var(--tb-sel);color:var(--pl-ink);font-weight:700}
+#portal-entry .room-ledger .tb[data-parts="1"]:not([data-narrow="1"]) .tb-m{grid-area:1/1/3/2;border-top:1px solid var(--pl-line)}
+#portal-entry .room-ledger .tb[data-parts="1"]:not([data-narrow="1"]) .tb-top{grid-area:1/2/2/-1}
+/* 판: 거래 표와 고른 거래의 자리를 함께 쓴다. 적는 칸을 열면 그 자리를 내준다 */
+#portal-entry .room-ledger .tb-p{grid-area:1/2/3/-1;container:tl/inline-size;padding:30px 46px 56px;border-top:1px solid var(--pl-line);color:var(--td-ink);scrollbar-gutter:stable}
+#portal-entry .room-ledger .tb-p:has(+.tb-d:not([hidden])){grid-column-end:3}
+#portal-entry .room-ledger .tb[data-page="1"]:not([data-narrow="1"]) .tb-d{grid-area:1/3/3/4;border-top:1px solid var(--pl-line)}
+#portal-entry .room-ledger .tb-p .d-wrap{max-width:820px}
+#portal-entry .room-ledger .tb-p .d-k:empty{display:none}
+#portal-entry .room-ledger .tb-p .d-k:empty+.d-h{margin-top:0}
+#portal-entry .room-ledger .tb-p .d-wrap .w-due{top:-30px}
+#portal-entry .room-ledger .tb .tb-p button:disabled{cursor:default}
+#portal-entry .room-ledger .tb .tb-p button:focus-visible{outline:2px solid var(--td-ink);outline-offset:2px}
+
 /* 가운데: 거래 표. 보이는 줄만 선다 */
 #portal-entry .room-ledger .tb-l{position:relative;display:grid;grid-template-rows:34px minmax(0,1fr);min-width:0;min-height:0}
-#portal-entry .room-ledger :is(.th,.tr){display:grid;grid-template-columns:50px minmax(0,1.3fr) minmax(0,1fr) 108px 92px;align-items:center;column-gap:16px;padding:0 14px 0 22px}
-#portal-entry .room-ledger .th{padding-right:24px;border-bottom:1px solid var(--pl-line);font-size:12.5px;font-weight:600;color:var(--pl-mute)}
-#portal-entry .room-ledger .th span:nth-child(n+4){text-align:right}
+#portal-entry .room-ledger :where(.tb-l) :is(.th,.tr){display:grid;grid-template-columns:50px minmax(0,1.3fr) minmax(0,1fr) 108px 92px;align-items:center;column-gap:16px;padding:0 14px 0 22px}
+#portal-entry .room-ledger :where(.tb-l) .th{padding-right:24px;border-bottom:1px solid var(--pl-line);font-size:12.5px;font-weight:600;color:var(--pl-mute)}
+#portal-entry .room-ledger :where(.tb-l) .th span:nth-child(n+4){text-align:right}
 #portal-entry .room-ledger .tb-rows{position:relative;scrollbar-gutter:stable}
 #portal-entry .room-ledger .pad{position:relative}
-#portal-entry .room-ledger .tr{position:absolute;left:0;right:0;box-sizing:border-box;height:42px;border-bottom:1px solid var(--tb-line2);cursor:default}
-#portal-entry .room-ledger .tr:hover{background:var(--pl-hov)}
-#portal-entry .room-ledger :is(.tr.sel,.tb-rows:focus-visible .tr[aria-selected="true"]){background:var(--tb-sel);box-shadow:inset 2px 0 0 var(--pl-ink)}
-#portal-entry .room-ledger .tr .d{font-family:var(--tb-num);font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--pl-mute)}
-#portal-entry .room-ledger .tr .n{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:600;letter-spacing:-.02em}
-#portal-entry .room-ledger .tr.sel .n{font-weight:700}
-#portal-entry .room-ledger .tr :is(.n span,.s,.v.no){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#portal-entry .room-ledger :where(.tb-l) .tr{position:absolute;left:0;right:0;box-sizing:border-box;height:42px;border-bottom:1px solid var(--tb-line2);cursor:default}
+#portal-entry .room-ledger :where(.tb-l) .tr:hover{background:var(--pl-hov)}
+#portal-entry .room-ledger :where(.tb-l) :is(.tr.sel,.tb-rows:focus-visible .tr[aria-selected="true"]){background:var(--tb-sel);box-shadow:inset 2px 0 0 var(--pl-ink)}
+#portal-entry .room-ledger :where(.tb-l) .tr .d{font-family:var(--tb-num);font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--pl-mute)}
+#portal-entry .room-ledger :where(.tb-l) .tr .n{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:600;letter-spacing:-.02em}
+#portal-entry .room-ledger :where(.tb-l) .tr.sel .n{font-weight:700}
+#portal-entry .room-ledger :where(.tb-l) .tr :is(.n span,.s,.v.no){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #portal-entry .room-ledger .dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--tb-amber)}
-#portal-entry .room-ledger .tr .s{font-size:13.5px;color:var(--pl-mute)}
-#portal-entry .room-ledger .tr :is(.a,.v){font-family:var(--tb-num);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
-#portal-entry .room-ledger .tr .a{font-size:14.5px;font-weight:600}
-#portal-entry .room-ledger .tr .a.out{font-weight:500;color:var(--tb-soft)}
-#portal-entry .room-ledger .tr .v{font-size:13.5px;color:var(--tb-soft)}
-#portal-entry .room-ledger .tr .v.no{font-family:var(--orb-sans);font-size:13px;color:var(--tb-dim)}
-#portal-entry .room-ledger .tr.own :is(.n,.a){color:var(--tb-dim)}
+#portal-entry .room-ledger :where(.tb-l) .tr .s{font-size:13.5px;color:var(--pl-mute)}
+#portal-entry .room-ledger :where(.tb-l) .tr :is(.a,.v){font-family:var(--tb-num);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#portal-entry .room-ledger :where(.tb-l) .tr .a{font-size:14.5px;font-weight:600}
+#portal-entry .room-ledger :where(.tb-l) .tr .a.out{font-weight:500;color:var(--tb-soft)}
+#portal-entry .room-ledger :where(.tb-l) .tr .v{font-size:13.5px;color:var(--tb-soft)}
+#portal-entry .room-ledger :where(.tb-l) .tr .v.no{font-family:var(--orb-sans);font-size:13px;color:var(--tb-dim)}
+#portal-entry .room-ledger :where(.tb-l) .tr.own :is(.n,.a){color:var(--tb-dim)}
 #portal-entry .room-ledger .tb .tb-no{grid-row:2;max-width:30em;padding:44px 24px;font-size:15.5px;line-height:1.65;color:var(--pl-mute);text-wrap:pretty}
 
 /* 오른쪽: 고른 거래와 적는 칸 */
@@ -96,7 +121,7 @@
 #portal-entry .room-ledger .raw b{display:block;font-size:15px;font-weight:700;letter-spacing:-.02em}
 #portal-entry .room-ledger .raw span{font-size:13.5px;color:var(--pl-mute);overflow-wrap:anywhere}
 #portal-entry .room-ledger .tb-d .ex{margin-top:12px;font-size:14.5px;line-height:1.6;color:var(--tb-soft);text-wrap:pretty}
-#portal-entry .room-ledger .two{display:grid;grid-template-columns:1fr 1fr;height:40px;margin-top:14px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--pl-row)}
+#portal-entry .room-ledger .tb-d .two{display:grid;grid-template-columns:1fr 1fr;height:40px;margin-top:14px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--pl-row)}
 #portal-entry .room-ledger .tb button.p{border-radius:7px;font-size:14.5px;font-weight:600;letter-spacing:-.02em;text-align:center;color:var(--tb-soft);transition:background .16s,color .16s}
 #portal-entry .room-ledger .tb button.p:hover{color:var(--pl-ink);background:var(--pl-hov)}
 #portal-entry .room-ledger .tb button.p[aria-pressed="true"]{background:var(--tb-fill);color:var(--tb-on)}
@@ -108,6 +133,7 @@
 #portal-entry .room-ledger .tb-d input::placeholder{color:var(--tb-dim)}
 #portal-entry .room-ledger .tb button.lnk{margin-top:24px;padding:6px 0;font-size:14.5px;font-weight:600;color:var(--pl-mute)}
 #portal-entry .room-ledger .tb button.lnk:hover{color:var(--pl-ink)}
+#portal-entry .room-ledger .tb button.lnk.told{display:block;margin-top:6px}
 #portal-entry .room-ledger .raw li button.lnk{display:block;margin-top:2px;padding:5px 0 2px;font-size:13.5px}
 #portal-entry .room-ledger .tb-form{display:grid;gap:16px;margin-top:22px}
 #portal-entry .room-ledger .tb-form label{position:relative;display:block;font-size:14.5px;font-weight:600;color:var(--tb-soft)}
@@ -119,7 +145,7 @@
 #portal-entry .room-ledger .bs{display:flex;flex-wrap:wrap;gap:8px}
 #portal-entry .room-ledger .bs .btn{height:42px;padding:0 18px;font-size:15px}
 
-#portal-entry .room-ledger .tb-foot{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:0 24px 0 32px;border-top:1px solid var(--pl-line);font-size:13.5px;color:var(--pl-mute);white-space:nowrap}
+#portal-entry .room-ledger .tb-foot{display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;padding:0 24px 0 32px;border-top:1px solid var(--pl-line);font-size:13.5px;color:var(--pl-mute);white-space:nowrap}
 #portal-entry .room-ledger .tb-foot>span{overflow:hidden;text-overflow:ellipsis}
 #portal-entry .room-ledger .tb-foot .live{flex:none;color:var(--tb-soft)}
 #portal-entry .room-ledger .tb-foot .live b{margin:0 1px 0 9px;font-size:15px;font-weight:700;color:var(--pl-ink)}
@@ -134,7 +160,17 @@
 /* 좁은 판: 달은 가로 줄이고 그 아래 단추 셋, 거래는 두 줄 한 칸, 고른 거래는 덮는 판 */
 #portal-entry .room-ledger .tb[data-narrow="1"]{grid-template:auto auto minmax(0,1fr) minmax(44px,auto)/minmax(0,1fr)}
 #portal-entry .room-ledger [data-narrow="1"] .tb-wait{grid-area:1/1/4/-1}
-#portal-entry .room-ledger [data-narrow="1"] .tb-foot{grid-row:4}
+#portal-entry .room-ledger [data-narrow="1"] .tb-l{grid-area:3/1}
+#portal-entry .room-ledger [data-narrow="1"] .tb-d{grid-area:auto}
+#portal-entry .room-ledger [data-narrow="1"] .tb-foot{grid-area:4/1/5/-1}
+/* 볼 것이 서면 볼 것과 달이 먼저고, 거름과 찾기는 그 아래 거래의 바로 위다 */
+#portal-entry .room-ledger [data-narrow="1"][data-parts="1"] .tb-m{grid-area:1/1;border-top:1px solid var(--pl-line)}
+#portal-entry .room-ledger [data-narrow="1"][data-parts="1"] .tb-top{grid-area:2/1;border-top:0}
+#portal-entry .room-ledger [data-narrow="1"] .tb-p{grid-area:2/1/4/-1;border-top:0;padding:24px 16px 40px;scrollbar-gutter:auto}
+#portal-entry .room-ledger .tb[data-narrow="1"] .tb-p .d-wrap .w-due{top:-24px}
+#portal-entry .room-ledger [data-narrow="1"] .tb-v{display:flex;gap:2px;margin:0 -16px;padding:0 16px;border-bottom:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#portal-entry .room-ledger [data-narrow="1"] .tb-v::-webkit-scrollbar{display:none}
+#portal-entry .room-ledger .tb[data-narrow="1"] button.vw{flex:none;height:40px}
 #portal-entry .room-ledger [data-narrow="1"] .tb-top{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}
 #portal-entry .room-ledger [data-narrow="1"] .tb-f{order:2;flex-wrap:wrap;width:100%}
 #portal-entry .room-ledger [data-narrow="1"] .tb-f button{height:34px}
@@ -152,14 +188,14 @@
 #portal-entry .room-ledger [data-narrow="1"] .ex-btns{position:static;display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;background:none}
 #portal-entry .room-ledger .tb[data-narrow="1"] .ex-btns button{flex:1 1 auto;padding:0 8px;font-size:14px;white-space:nowrap}
 #portal-entry .room-ledger [data-narrow="1"] .tb-l{grid-template-rows:minmax(0,1fr)}
-#portal-entry .room-ledger [data-narrow="1"] .th{display:none}
+#portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .th{display:none}
 #portal-entry .room-ledger .tb[data-narrow="1"] .tb-no{grid-row:1}
-#portal-entry .room-ledger [data-narrow="1"] .tr{grid-template-columns:minmax(0,1fr) auto;height:62px;padding:8px 16px;column-gap:12px;row-gap:0}
-#portal-entry .room-ledger [data-narrow="1"] .tr .d{display:none}
-#portal-entry .room-ledger [data-narrow="1"] .tr .n{grid-area:1/1}
-#portal-entry .room-ledger [data-narrow="1"] .tr .a{grid-area:1/2;font-size:15.5px}
-#portal-entry .room-ledger [data-narrow="1"] .tr .s{grid-area:2/1}
-#portal-entry .room-ledger [data-narrow="1"] .tr .v{grid-area:2/2}
+#portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr{grid-template-columns:minmax(0,1fr) auto;height:62px;padding:8px 16px;column-gap:12px;row-gap:0}
+#portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .d{display:none}
+#portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .n{grid-area:1/1}
+#portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .a{grid-area:1/2;font-size:15.5px}
+#portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .s{grid-area:2/1}
+#portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .v{grid-area:2/2}
 #portal-entry .room-ledger [data-narrow="1"] .tb-d{position:absolute;inset:0;z-index:7;padding:10px 16px 40px;border-left:0;background:var(--tb-bg)}
 #portal-entry .room-ledger .tb button.tb-back{height:44px;margin-bottom:10px;font-size:15px;font-weight:600;color:var(--pl-mute)}
 #portal-entry .room-ledger .tb button.tb-back::before{content:'';display:inline-block;width:7px;height:7px;margin-right:8px;border:solid currentColor;border-width:0 0 1.6px 1.6px;rotate:45deg}
@@ -169,7 +205,9 @@
   #portal-entry .room-ledger .tb:not([data-narrow="1"]) :is(.th,.tr){grid-template-columns:46px minmax(0,1fr) 100px 80px}
   #portal-entry .room-ledger .tb:not([data-narrow="1"]) :is(.th span:nth-child(3),.tr .s){display:none}
 }
+html[data-motion="reduced"] #portal-entry .room-ledger .tb-p *{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){
+  #portal-entry .room-ledger .tb-p *{animation:none!important;transition:none!important}
   #portal-entry .room-ledger .tb-toast{animation:none}
   #portal-entry .room-ledger .tb :is(button,.p){transition:none}
 }

@@ -324,8 +324,7 @@ export function installViewInput(core) {
     // 전역 찾기(Ctrl+K, macOS는 Cmd+K): 솔리오 회원 화면이면 입력칸 안에서도 단축키로 연다
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && String(event.key || '').toLowerCase() === 'k' && mode === 'app' && core.pkShown && !dialogOutside()) {
       event.preventDefault();
-      // 매출 관리처럼 화면 안에 뜬 창이 있으면 찾기를 그 뒤에서 열지 않는다
-      if (core.pkView.isOpen()) core.pkView.close(); else if (!doc.querySelector?.('dialog[open]')) core.openPalette();
+      if (core.pkView.isOpen()) core.pkView.close(); else core.openPalette();
       return;
     }
     // 머리의 탭 셋(한 목록 설계 3-6): Ctrl 1 오늘, 2 내 가게, 3 더 보기. 대화 창이 서 있으면 그 뒤의 자리를 바꾸지 않는다

@@ -18,7 +18,7 @@ const [, , name, size, ...todo] = process.argv, [W, H] = size.split('x').map(Num
       const [k, v] = t.split(':');
       const at = async s => { const x = p.locator(s).first(), q = await x.boundingBox(); if (!q) throw Error('자리가 없음 ' + s); await p.mouse.click(q.x + q.width / 2, q.y + q.height / 2); };
       if (k === 'room' || k === 'wear') await at(`.dr-group:nth-of-type(${k === 'room' ? 1 : 2}) .dr-pick[data-id="${v}"]`);
-      else if (k === 'use') await at('.dr-use'); else if (k === 'quit') await at('.dr-quit'); else if (k === 'undo') await at('.dr-undo'); else if (k === 'open') await at('.dr-open-btn');
+      else if (k === 'use') await at('.dr-use'); else if (k === 'quit') await at('.dr-quit'); else if (k === 'undo') await at('.dr-undo'); else if (k === 'open') { if (!await p.locator('.dr-open-btn').count()) { await at('.room-more button[aria-label^="모루"]:visible'); await p.waitForTimeout(900); } await at('.dr-open-btn'); }
       else if (k === 'key') await p.keyboard.press(v);
       else if (k === 'near') await at(`.room-more button[aria-label^="${v}"]:visible`);
       else if (k === 'today') await p.evaluate(() => [...document.querySelectorAll('.places .place')].find(b => (b.getAttribute('aria-label') || b.innerText).trim().startsWith('오늘') && b.getClientRects().length).click());

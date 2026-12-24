@@ -483,6 +483,9 @@ test('실제 화면: 순흑 무대 위의 오늘 목록과 자세히, 머리 탭
   root.append(win);
   from.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
   assert.equal(pal.hidden, true, '창 뒤에서 열리지 않는다');
+  root.querySelector('[data-palette-btn]').click();
+  assert.equal(pal.hidden, true, '머리의 찾기 단추로도 열리지 않는다');
+  assert.equal(face.handle('oneclick-run', { kind: 'palette' }), false, '방 안의 「모든 곳 찾기」로도 열리지 않는다');
   win.remove();
   from.dispatchEvent(new MiniKeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
   await until(() => shown(pal), '창을 닫은 뒤의 찾기');

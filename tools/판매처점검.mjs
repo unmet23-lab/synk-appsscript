@@ -4,6 +4,9 @@
 //   심사를 기다리는 편은 공개된 것을 알림이 실제로 나간 뒤에 한 번만 기록하고, 기한이 지나도 안 보이면 알린다.
 //   빠진 편, 기대에 없는 편, 옛 이름, 다른 값은 보이는 날마다 알린다. 못 읽음은 둘째 날부터, 404와 410은 그날 바로 알린다.
 //   접수 창구(PULSE 의뢰서, 크몽 영상 상품)는 「여는날」 전에 열려 있거나 그날부터 닫혀 있으면 날마다 알리고, 그날 제대로 열린 것은 한 번만 싣는다(12-24).
+//   여는 날 이레 앞부터는 휴가나 접수 쉬기가 그날에 끝나게 되어 있는지도 본다. 그날이 되기 전에 고칠 틈을 남긴다.
+//   크몽 전자책 코드 전달과 새 문의 확인은 이 PC의 Codex 앱이 매시간 돌리는 예약이다. 꺼져 있거나 「늦음시간」 넘게 끝까지 돌지 못했으면 알리고,
+//   그 예약이 앱 안에만 남긴 알림 말, 돈을 냈는데 코드가 나갔는지 확인되지 않은 주문, 보낼 자료가 바뀐 것도 알린다(12-25).
 //   읽기만 하고 로그인, 브라우저, AI를 쓰지 않는다. 기대값은 docs/마케팅/판매처_공개점검.json에 있다.
 //   node tools/판매처점검.mjs [--json]   지금 상태를 보인다(알림 기록은 쓰지 않는다)
 import fs from 'node:fs';
@@ -16,7 +19,10 @@ export const 기본설정파일 = path.join(여기, '..', 'docs', '마케팅', '
 const 하루ms = 86_400_000;
 const 날꼴 = /^\d{4}-\d\d-\d\d$/;
 const 접수꼴 = new Set(['의뢰서접수', '크몽접수']);
-const 꼴들 = new Set(['숨고목록', '크몽목록', '크몽상품', ...접수꼴]);
+const 예약꼴 = '예약실행';
+const 꼴들 = new Set(['숨고목록', '크몽목록', '크몽상품', 예약꼴, ...접수꼴]);
+const 시간ms = 3_600_000;
+const 맞출수있는날 = 7; // 크몽 휴가는 하루나 주 단위로만 걸려, 끝을 여는 날에 꼭 맞출 수 있는 것은 이레 앞부터다
 const 열림알림날 = 7; // 여는 날부터 이만큼만 「열림」을 싣는다(기록이 지워져도 묵은 소식을 다시 싣지 않는다)
 const 없어짐 = new Set(['HTTP_404', 'HTTP_410']);
 const 머리 = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'accept-language': 'ko' };
@@ -26,6 +32,7 @@ export const 기본상태파일 = (env = process.env) =>
 export const 한국날 = (ms) => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
 const 날차 = (a, b) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 하루ms);
 const 날말 = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+const 때말 = (ms) => { const d = new Date(ms + 9 * 시간ms); return `${날말(d.toISOString().slice(0, 10))} ${d.getUTCHours()}시 ${d.getUTCMinutes()}분`; };
 const 원 = (n) => `${Number(n).toLocaleString('ko-KR')}원`;
 const 만원 = (n) => (Number(n) % 10_000 === 0 ? `${Number(n) / 10_000}만원` : 원(n));
 const 꺾쇠 = (이름) => `「${이름}」`;
@@ -38,7 +45,8 @@ export function 설정읽기(파일 = 기본설정파일) {
   if (!Array.isArray(s?.자리) || !s.자리.length) throw 꼴오류('자리가 없다');
   const 본id = new Set();
   for (const z of s.자리) {
-    if (!z?.id || !z.이름 || !꼴들.has(z.꼴) || !/^https:\/\//.test(z.주소 || '') || 본id.has(z.id)) throw 꼴오류(`자리 꼴: ${z?.id}`);
+    const 볼곳 = z?.꼴 === 예약꼴 ? z.예약 && z.늦음시간 > 0 && z.멈추면 : /^https:\/\//.test(z?.주소 || '');
+    if (!z?.id || !z.이름 || !꼴들.has(z.꼴) || !볼곳 || 본id.has(z.id)) throw 꼴오류(`자리 꼴: ${z?.id}`);
     본id.add(z.id);
     for (const p of z.편 || []) {
       if (!p?.id || !p.이름) throw 꼴오류(`편 꼴: ${z.id}`);
@@ -81,6 +89,70 @@ export function 열려있나(꼴, j) {
   }
   if (!['open', 'queue', 'full', 'paused'].includes(j?.state)) throw 꼴오류('의뢰서 접수 상태 꼴이 바뀌었다');
   return j.state !== 'paused';
+}
+// 닫혀 있는 창구가 저절로 열리는 날. 크몽은 휴가의 끝(「27.01.07 12:00」), 의뢰서는 다시 여는 날이고, 정해 두지 않았거나 못 읽으면 빈칸이다.
+export function 저절로여는날(꼴, j) {
+  if (꼴 !== '크몽접수') return 날꼴.test(j?.until || '') ? j.until : '';
+  const m = /^(?:20)?(\d\d)\.(\d\d)\.(\d\d)(?!\d)/.exec(j?.COMMON?.vacation?.expired_at || '');
+  return m ? `20${m[1]}-${m[2]}-${m[3]}` : '';
+}
+// 한 대화에 이어 도는 예약이 답을 남기고 끝난 마지막 때와, 하루 안에 남긴 알림 말. 앱이 적는 last_run_at은 시작한 때라 사용량 한도나
+// 오류로 아무것도 못 하고 끝난 회차에도 새로 찍힌다. 알림 말은 앱 안에만 보여 12월 24일 13시에 브라우저가 멈춘 것을 아무도 몰랐다.
+function 최근회차(집, { id, target_thread_id: 대화 }, 지금) {
+  const 방들 = ['sessions', 'archived_sessions'].map((방) => path.join(집, 방)).filter((방) => fs.existsSync(방));
+  const [파일] = 방들.flatMap((방) => fs.readdirSync(방, { recursive: true }).filter((f) => f.endsWith(`${대화}.jsonl`)).map((f) => path.join(방, f)));
+  if (!파일) throw 꼴오류('예약이 붙은 대화 기록이 없다');
+  const fd = fs.openSync(파일, 'r');
+  try {
+    const 크기 = fs.fstatSync(fd).size;
+    const 꼬리 = Buffer.alloc(Math.min(크기, 8 * 1024 * 1024));
+    fs.readSync(fd, 꼬리, 0, 꼬리.length, 크기 - 꼬리.length);
+    const r = { 지난: 0, 남긴말: [] };
+    for (const 줄 of 꼬리.toString('utf8').split('\n').reverse()) {
+      if (!줄.includes('"task_complete"')) continue;
+      let j;
+      try { j = JSON.parse(줄); } catch { continue; } // 읽기 시작한 자리에서 잘린 줄
+      const 때 = Date.parse(j.timestamp), 답 = j.payload?.type === 'task_complete' && j.payload.last_agent_message;
+      if (!답 || !때) continue;
+      const 누구 = /<automation_id>\s*([^<\s]+)/.exec(답)?.[1];
+      if (누구 && 누구 !== id) continue; // 크몽 접수 재개처럼 다른 예약이 같은 대화를 함께 쓴다
+      r.지난 ||= 때;
+      if (지금 - 때 > 하루ms) break;
+      const 말 = /<decision>\s*NOTIFY\s*<\/decision>\s*<message>([\s\S]*?)<\/message>/.exec(답)?.[1];
+      if (말) r.남긴말.unshift(`${때말(때)} ${꺾쇠(자르기(말.replace(/\s+/g, ' ').trim(), 120))}`);
+    }
+    return { ...r, 남긴말: r.남긴말.slice(-3) };
+  } finally { fs.closeSync(fd); }
+}
+// Codex 앱이 돌리는 예약의 상태와 마지막으로 돈 때. 같은 이름이 둘이면 켜진 것을 본다.
+async function 코덱스예약(이름, env, 지금) {
+  const 집 = env.CODEX_HOME || path.join(os.homedir(), '.codex');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(path.join(집, 'sqlite', 'codex.db'), { readOnly: true, timeout: 2000 });
+  let 줄;
+  try {
+    줄 = db.prepare("SELECT id, status, last_run_at, target_thread_id FROM automations WHERE name = ? ORDER BY status = 'ACTIVE' DESC, last_run_at DESC LIMIT 1").get(이름);
+  } finally { db.close(); }
+  return { 상태: 줄?.status || '', ...줄?.target_thread_id ? 최근회차(집, 줄, 지금) : { 지난: Number(줄?.last_run_at) || 0, 남긴말: [] } };
+}
+// 전달 기록(tools/책자동화/크몽전달.mjs)은 주문을 맡을 때 「<주문>.claim」을, 보낸 것을 확인한 뒤 「<주문>/sent」를 남긴다.
+// 맡은 지 한 시간이 넘도록 보낸 표시가 없으면 돈을 낸 손님이 기다리고 있을 수 있다. 손으로 챙긴 뒤에도 기록은 그대로 남으니
+// 사흘까지만 알린다. 파일 이름과 시각만 센다.
+function 못보낸주문(폴더, 지금) {
+  if (!fs.existsSync(폴더)) return 0; // 기록이 통째로 없으면 자료 확인이 먼저 알린다
+  return fs.readdirSync(폴더).filter((f) => {
+    if (!f.endsWith('.claim') || fs.existsSync(path.join(폴더, f.slice(0, -'.claim'.length), 'sent'))) return false;
+    const 나이 = 지금 - fs.statSync(path.join(폴더, f)).mtimeMs;
+    return 나이 > 시간ms && 나이 < 3 * 하루ms;
+  }).length;
+}
+// 전달 예약도 같은 운영 사본의 이 모듈로 보낸다. 모듈이 열리지 않으면 코드도 나가지 못하니 준비가 안 된 것으로 본다.
+const 전달준비 = async () => (await import('./책자동화/크몽전달.mjs')).preflight().status === 'ready';
+export async function 예약읽기(z, { 지금 = Date.now(), env = process.env, 켜진시간 = os.uptime() / 3600, 자료확인 = 전달준비 } = {}) {
+  const r = { ok: true, ...await 코덱스예약(z.예약, env, 지금), 켜진시간 };
+  if (!z.전달기록) return r;
+  const 폴더 = path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', z.전달기록);
+  return { ...r, 준비: await 자료확인().catch(() => false), 못보냄: 못보낸주문(폴더, 지금) };
 }
 const 경계 = (글, 번호) => new RegExp(`(^|[^0-9A-Za-z])${String(번호).replace(/[^0-9A-Za-z]/g, '')}([^0-9A-Za-z]|$)`).test(글);
 const 맞음 = (편, 기대) => (편.id ? 편.id === 기대.id : 경계(편.글, 기대.id));
@@ -127,24 +199,54 @@ function 상품판정(z, html, 옛말, 알림, 줄들, 끝, 오늘) {
   if (문제.length) 알림(`storefront-page-${z.id}`, `${z.이름} 공개 화면이 기대와 다름`, `${문제.join(', ')}.${끝}`);
 }
 
-function 접수판정(z, 열림, { 오늘, 통과들, 새통과, 줄들, 알림, 끝 }) {
+function 접수판정(z, 열림, 저절로, { 오늘, 통과들, 새통과, 줄들, 알림, 끝 }) {
   const 여는때 = 오늘 >= z.여는날;
   const 열쇠 = `${z.id}/열림`;
-  줄들.push(`${z.이름}: 접수 ${열림 ? '열림' : '닫힘'}(여는 날 ${날말(z.여는날)})`);
+  const 어긋남 = !열림 && 저절로 !== undefined && 저절로 !== z.여는날;
+  const 지금은 = !어긋남 ? '' : 저절로 ? `, 지금은 ${날말(저절로)}에 열리게 되어 있음` : ', 다시 여는 날이 비어 있음';
+  줄들.push(`${z.이름}: 접수 ${열림 ? '열림' : '닫힘'}(여는 날 ${날말(z.여는날)}${지금은})`);
   if (열림 && !여는때) {
     알림(`storefront-early-${z.id}`, `${z.이름} 접수가 벌써 열려 있음`,
       `${날말(z.여는날)}부터 받기로 했는데 손님 화면에서는 지금 맡길 수 있어요. 휴가나 접수 쉬기가 풀렸는지 확인이 필요해요.${끝}`);
   } else if (!열림 && 여는때) {
     알림(`storefront-late-${z.id}`, `${z.이름} 접수가 닫혀 있음`,
       `${날말(z.여는날)}부터 받기로 했는데 손님 화면에서는 맡길 수 없어요. 휴가나 접수 쉬기가 남아 있는지 확인이 필요해요.${끝}`);
+  } else if (어긋남 && 날차(z.여는날, 오늘) <= 맞출수있는날) {
+    알림(`storefront-reopen-${z.id}`, 저절로 ? `${z.이름} 접수가 ${날말(저절로)}에 열리게 되어 있음` : `${z.이름} 접수를 다시 여는 날이 비어 있음`,
+      `${날말(z.여는날)}부터 받기로 했으니 휴가나 접수 쉬기의 끝을 ${날말(z.여는날)}로 맞춰야 해요.${끝}`);
   } else if (열림 && 날차(오늘, z.여는날) < 열림알림날 && !(날꼴.test(통과들[열쇠] || '') && 통과들[열쇠] >= z.여는날)) {
     알림(통과알림id(z.id), `${z.이름} 접수 열림`, `${날말(z.여는날)}에 맞춰 손님이 맡길 수 있게 열렸어요.${끝}`);
     새통과.push({ 열쇠, 자리: z.id });
   }
 }
 
+function 예약판정(z, r, { 지금, 줄들, 알림, 끝 }) {
+  // PC를 막 켰으면 앱이 밀린 회차를 돌릴 틈을 준다. 하루가 넘게 멈췄으면 그래도 알린다
+  const 지난동안 = 지금 - r.지난;
+  const 늦음 = 지난동안 > z.늦음시간 * 시간ms && (r.켜진시간 > z.늦음시간 || 지난동안 > 하루ms);
+  const 멈춤 = !r.상태 ? '예약이 없어졌어요' : r.상태 !== 'ACTIVE' ? '예약이 꺼져 있어요'
+    : !늦음 ? '' : r.지난 ? `${때말(r.지난)} 뒤로 끝까지 돌지 못했어요` : '아직 한 번도 끝까지 돌지 못했어요';
+  const 본것 = [멈춤 || (r.지난 ? `${때말(r.지난)}에 돎` : '첫 회차를 기다림')];
+  if (r.못보냄) {
+    본것.push(`확인 안 된 주문 ${r.못보냄}건`);
+    알림(`storefront-unsent-${z.id}`, `코드가 나갔는지 확인 안 된 주문 ${r.못보냄}건`,
+      `돈을 낸 손님이 코드를 못 받고 기다리고 있을 수 있어요. 크몽 판매 관리에서 그 손님과의 대화를 열어 확인해 주세요.${끝}`);
+  }
+  if (r.남긴말?.length) {
+    본것.push(`남긴 말 ${r.남긴말.length}개`);
+    알림(`storefront-said-${z.id}`, `${z.이름}에서 온 소식`, `${r.남긴말.join(' ')}${끝}`);
+  }
+  if (r.준비 === false) {
+    본것.push('보낼 자료가 맞지 않음');
+    알림(`storefront-supply-${z.id}`, `${z.이름}에 쓸 자료가 맞지 않음`,
+      `보낼 파일이나 전달 기록이 바뀌어, 지금 책이 팔려도 코드가 나가지 않아요. 옮기거나 고친 파일을 되돌려야 해요.${끝}`);
+  }
+  if (멈춤) 알림(`storefront-stopped-${z.id}`, `${z.이름} 멈춤`, `${멈춤}. ${z.멈추면} Codex 앱이 켜져 있는지, 사용량이 남아 있는지 확인이 필요해요.${끝}`);
+  줄들.push(`${z.이름}: ${본것.join(', ')}`);
+}
+
 // 읽은 결과와 지난 기록으로 오늘 알릴 것을 정한다. 네트워크와 파일을 만지지 않는다.
-//   결과들[자리 id] = { ok: true, 편들 } | { ok: true, html } | { ok: true, 열림 } | { ok: false, 까닭 }
+//   결과들[자리 id] = { ok: true, 편들 } | { ok: true, html } | { ok: true, 열림, 저절로 } | { ok: true, 상태, 지난, 남긴말, 켜진시간, 준비, 못보냄 } | { ok: false, 까닭 }
 //   상태 = { 통과: { '자리/편' 또는 '자리/열림': 알림이 나간 날 }, 실패: { 자리: { 처음, 까닭 } } }
 //   새상태에는 실패 기록만 바뀌어 있다. 심사 통과는 새통과로 돌려주고, 알림이 실제로 나간 뒤 통과기록이 적는다.
 export function 판정({ 설정, 결과들 = {}, 상태 = {}, 지금 = Date.now() }) {
@@ -171,14 +273,16 @@ export function 판정({ 설정, 결과들 = {}, 상태 = {}, 지금 = Date.now(
       if (없어짐.has(까닭)) {
         알림(`storefront-read-${z.id}`, `${z.이름} 공개 화면 없어짐`, `없는 쪽이라는 응답(${까닭.replace('_', ' ')})이 와요. 내려갔거나 주소가 바뀌었는지 확인이 필요해요.${끝}`);
       } else if (날차(오늘, 처음) >= 1) {
-        알림(`storefront-read-${z.id}`, `${z.이름} 공개 화면 ${날차(오늘, 처음) + 1}일째 못 읽음`,
-          `${날말(처음)}부터 읽지 못했어요(까닭 ${까닭}). 주소나 화면 꼴이 바뀌었는지 확인이 필요해요.${끝}`);
+        const [무엇, 바뀐곳] = z.꼴 === 예약꼴 ? ['실행 기록', 'Codex 앱의 기록 자리나 꼴'] : ['공개 화면', '주소나 화면 꼴'];
+        알림(`storefront-read-${z.id}`, `${z.이름} ${무엇} ${날차(오늘, 처음) + 1}일째 못 읽음`,
+          `${날말(처음)}부터 읽지 못했어요(까닭 ${까닭}). ${바뀐곳}이 바뀌었는지 확인이 필요해요.${끝}`);
       }
       continue;
     }
     delete 새상태.실패[z.id];
     if (z.꼴 === '크몽상품') { 상품판정(z, String(r.html ?? ''), 옛말, 알림, 줄들, 끝, 오늘); continue; }
-    if (접수꼴.has(z.꼴)) { 접수판정(z, r.열림 === true, { 오늘, 통과들, 새통과, 줄들, 알림, 끝 }); continue; }
+    if (z.꼴 === 예약꼴) { 예약판정(z, r, { 지금, 줄들, 알림, 끝 }); continue; }
+    if (접수꼴.has(z.꼴)) { 접수판정(z, r.열림 === true, r.저절로, { 오늘, 통과들, 새통과, 줄들, 알림, 끝 }); continue; }
     const 편들 = Array.isArray(r.편들) ? r.편들 : [];
     const 통과 = [], 기한넘김 = [], 빠짐 = [], 값다름 = [];
     for (const 기대 of z.편 || []) {
@@ -250,13 +354,14 @@ function 상태쓰기(파일, 값) {
 }
 
 // 쓰기를 주면 실패 기록만 남긴다(둘째 날 알림에 쓴다). 심사 통과는 통과기록이 알림이 나간 뒤에 남긴다.
-export async function 점검({ 설정파일 = 기본설정파일, fetchImpl = globalThis.fetch, 상태파일 = 기본상태파일(), 지금 = Date.now(), 쓰기 = false } = {}) {
+export async function 점검({ 설정파일 = 기본설정파일, fetchImpl = globalThis.fetch, 상태파일 = 기본상태파일(), 지금 = Date.now(), 쓰기 = false, 예약보기 = 예약읽기 } = {}) {
   const 설정 = 설정읽기(설정파일);
   const 결과들 = Object.fromEntries(await Promise.all(설정.자리.map(async (z) => {
     try {
+      if (z.꼴 === 예약꼴) return [z.id, await 예약보기(z, { 지금 })];
       if (z.꼴 === '크몽상품') return [z.id, { ok: true, html: await 받기(z.주소, fetchImpl, 'text') }];
       const j = await 받기(z.주소, fetchImpl, 'json');
-      if (접수꼴.has(z.꼴)) return [z.id, { ok: true, 열림: 열려있나(z.꼴, j) }];
+      if (접수꼴.has(z.꼴)) return [z.id, { ok: true, 열림: 열려있나(z.꼴, j), 저절로: 저절로여는날(z.꼴, j) }];
       return [z.id, { ok: true, 편들: z.꼴 === '숨고목록' ? 숨고편들(j) : 크몽편들(j) }];
     } catch (e) {
       return [z.id, { ok: false, 까닭: String(e?.code || e?.cause?.code || e?.name || 'UNKNOWN') }];
