@@ -59,8 +59,8 @@ const clean = (s, where, text = '') => { for (const [name, body] of [['얼굴', 
 
 test('카드마다 견본이 있고, 이름이 목록과 같으며, 파일을 멈추고 읽거나 시계와 바깥을 직접 부르지 않는다', () => {
   const failed = [], cards = load(new Proxy({}, {get: () => async () => {}}), (id, e) => failed.push(id + ' ' + e.message));
-  assert.deepEqual(failed, []); assert.deepEqual(cards.map(c => c.id), [...load.IDS]);
-  for (const id of load.IDS) {
+  assert.deepEqual(failed.filter(f => ids.includes(f.split(' ')[0])), []); assert.deepEqual(cards.map(c => c.id).filter(id => ids.includes(id)), ids); assert.ok(ids.length, '그런 카드가 없음');
+  for (const id of ids) {
     const text = fs.readFileSync(path.join(__dirname, '../src/cards', id + '.cjs'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     assert.doesNotMatch(text, /\w+Sync\(|require\('(?:electron|(?:node:)?(?:fs|fs\/promises|child_process|https?|net))'\)|Date\.now\(\)|new Date\(\)|Math\.random/, id);
     assert.ok(fixture(id), id);

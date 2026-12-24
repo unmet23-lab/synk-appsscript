@@ -178,6 +178,8 @@ test('단계가 닫힌 기능은 없는 기능과 같고, 카드 한 장을 읽�
   source.t += 2 * MIN; assert.equal((await source.look('dev-only')).ok, true, '소스로 켠 앱의 운영 계정');
   await app.registry.service('std').quit(); const trail = fs.readFileSync(path.join(app.userData, 'SolioTrail', fs.readdirSync(path.join(app.userData, 'SolioTrail'))[0]), 'utf8');
   assert.match(trail, /"id":"broken-card","step":"카드","ok":false,"why":"OURS","raw":"MODULE_NOT_FOUND"/); assert.doesNotMatch(trail, /member-|shop\.example/);
+  const {trailsUnder, linesOf, report} = require('../tools/solio-trail.cjs'), lines = trailsUnder(app.userData).flatMap(linesOf);
+  assert.match(report(lines).join('\n'), /1번 {2}broken-card 카드 OURS MODULE_NOT_FOUND, 마지막 .+, 앱 0\.6\.37/); assert.deepEqual([report(lines, 'broken-card').length, report(lines, 'site-watch').length, trailsUnder(home('none'))], [1, 0, []]);
 });
 
 test('본체의 배선: 1분 시계, 켤 때와 깨어날 때, 창으로 돌아오실 때가 모두 한 길을 지난다', () => {
