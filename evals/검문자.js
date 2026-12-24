@@ -53,7 +53,7 @@ function 이스케이프풀기(s) {
 
 /** 정본에서 «문법·자연스러움 채점 층»의 프롬프트 틀을 그대로 뽑는다. */
 function 문법프롬프트틀() {
-  const m = /const 문법답 = await 제미나이\(key, model,\s*`([\s\S]*?)`,/.exec(정본원문());
+  const m = /const 문법질문 = `([\s\S]*?)`;/.exec(정본원문());
   if (!m) throw 확인불가('tools/몽골어대조.js 에서 문법 층 프롬프트를 못 찾았다 (정본 모양이 바뀌었다)');
   const 틀 = 이스케이프풀기(m[1]);
   if (틀.indexOf('${mn}') === -1) throw 확인불가('뽑은 프롬프트에 ${mn} 자리가 없다');

@@ -51,6 +51,13 @@ test('② 결과 행이 통째로 빠진 모델·문항은 그 모델의 못잼�
   assert.deepStrictEqual(점수.get('3.7'), { 맞음: 2, 틀림: 0, 못잼: 0, 근거흠: 1 });
 });
 
+test('검문 시험지의 질문과 답 틀은 tools/몽골어대조.js에서 그대로 뽑힌다 — 정본 모양이 바뀌면 여기서 먼저 깨진다', () => {
+  const { 문법프롬프트틀, 스키마파일대조 } = require(path.join(__dirname, '..', 'evals', '검문자.js'));
+  assert.ok(문법프롬프트틀().endsWith('${mn}'), '몽골어 글이 들어갈 자리로 끝나지 않는다');
+  assert.doesNotThrow(스키마파일대조);
+});
+
 test('결과 칸을 하나도 못 찾으면 「0건」이 아니라 던진다(확인 불가)', () => {
+
   assert.throws(() => 의심줄추출({ results: { results: [] } }), /칸\(results\)을 못 찾았다/);
 });
