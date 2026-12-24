@@ -6,13 +6,14 @@
  * 사용법:
  *   node tools/클라우드런배포.mjs 목록
  *   node tools/클라우드런배포.mjs 상태 <서비스명>
- *   node tools/클라우드런배포.mjs 배포 <서비스명> --소스 <폴더> [--포트 8080] [--메모리 512Mi] [--CPU 1] [--최소인스턴스 0] [--최대인스턴스 5] [--공개] [--환경변수 KEY=VAL] [--미리보기]
+ *   node tools/클라우드런배포.mjs 배포 <서비스명> --소스 <폴더> [--포트 8080] [--메모리 512Mi] [--CPU 1] [--최소인스턴스 0] [--최대인스턴스 5] [--공개] [--환경변수 KEY=VAL] [--미리보기] [--되돌림풀기]
+ *       손님이 어느 판에 묶여 있으면(되돌리기를 했거나 누가 콘솔에서 묶었거나) 짓기 전에 멈춘다. 되돌린 까닭을 모르는 배포가 같은 문제를 다시 내보내지 않게 하려는 것이다.
+ *       그 문제를 고친 판이면 --되돌림풀기를 붙인다. 새 판이 다 뜬 뒤에 손님을 옮기므로, 새 판이 못 뜨면 손님은 묶여 있던 판에 그대로 있다.
  *   node tools/클라우드런배포.mjs 삭제 <서비스명> --확인
  *   node tools/클라우드런배포.mjs 되돌리기 <서비스명> [--판 <리비전>] [--지금 <리비전>] [--확인]
  *       트래픽을 바로 앞에 손님을 받던 판으로 옮긴다. 새로 짓지 않아 몇 초면 끝난다. --확인이 없으면 어느 판으로 가는지와 실행할 한 줄만 보인다.
  *       앞 판은 배포할 때 새 판에 적어 둔 기록으로만 안다. 기록이 없는 판(2026-12-24 전에 낸 것)이면 고를 판을 보이고 --판을 받는다.
  *       --지금을 주면 그 판이 트래픽을 모두 받고 있을 때만 옮긴다. 그사이 나간 다른 배포를 덮지 않는다. 여러 판에 나눠 둔 서비스는 옮기지 않는다.
- *       되돌린 뒤 다음 배포는 저절로 새 판이 트래픽을 받는다. 손으로 묶어 둔 판은 배포가 풀지 않는다.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -290,13 +291,15 @@ const PIN_REVISION = 'TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION';
 const FOLLOW_LATEST = 'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST';
 
 const PREV_NOTE = 'synk.im/prev-revision'; // 판에 적는다: 이 판을 낼 때 손님을 받던 판
-const PIN_NOTE = 'synk.im/rolled-back-to'; // 서비스에 적는다: 되돌리기가 손님을 묶어 둔 판
+
+/** 지금 손님을 받는 판들 → [{ revision, percent }] */
+const servingRevisions = (service) => (service?.trafficStatuses || []).filter((t) => Number(t.percent) > 0).map((t) => ({ revision: revisionName(t.revision || service.latestReadyRevision), percent: t.percent }));
 
 /** 지금 손님을 모두 받는 판 하나의 이름. 여러 판에 나뉘어 있으면 누가 일부러 나눈 것이라 까닭을 말하고 멈춘다. */
 export function currentRevision(service, expected = null) {
-  const serving = (service?.trafficStatuses || []).filter((t) => Number(t.percent) > 0).map((t) => ({ name: revisionName(t.revision || service.latestReadyRevision), percent: t.percent }));
-  const names = [...new Set(serving.map((t) => t.name))];
-  if (names.length > 1) throw new Error(`손님이 여러 판에 나뉘어 있다(${serving.map((t) => `${t.name} ${t.percent}%`).join(', ')}). 일부러 나눈 배분을 없애지 않게 옮기지 않는다`);
+  if (service?.reconciling) throw new Error('구글이 앞의 변경을 아직 적용하는 중이라 손님이 어느 판에 있는지 알 수 없다. 잠깐 뒤에 다시 한다');
+  const serving = servingRevisions(service), names = [...new Set(serving.map((t) => t.revision))];
+  if (names.length > 1) throw new Error(`손님이 여러 판에 나뉘어 있다(${serving.map((t) => `${t.revision} ${t.percent}%`).join(', ')}). 일부러 나눈 배분을 없애지 않게 옮기지 않는다`);
   if (!names[0]) throw new Error('지금 트래픽을 받는 판을 못 찾았다');
   if (expected && revisionName(expected) !== names[0]) throw new Error(`준비할 때는 ${revisionName(expected)}이었는데 지금은 ${names[0]}이 트래픽을 받는다. 그사이 다른 배포가 나갔으니 옮기지 않는다`);
   return names[0];
@@ -305,15 +308,21 @@ export function currentRevision(service, expected = null) {
 /** 시험용 주소(tag)가 달린 배분. 트래픽을 한 판으로 모을 때 주소는 남기고 손님만 받지 않게 한다. */
 export const keepTagged = (service) => (service?.traffic || []).filter((t) => t.tag).map((t) => ({ ...t, percent: 0 }));
 
-/** 새 판을 낼 때 트래픽을 어떻게 할지 → { prev: 지금 손님을 모두 받는 판이나 null, unpin: 되돌리기가 묶은 것을 풀까, held: 손으로 묶어 둔 판들(그대로 둔다) }
+/** 새 판을 내기 전에 손님이 어디 있는지 본다 → { prev: 지금 손님을 모두 받는 판이나 null, pinned: 손님이 묶여 있는 판들. 새 판이 저절로 손님을 받을 자리면 비어 있다 }
  *  만든 때로 앞 판을 짐작하지 않는다. A에서 B로, 다시 A로 되돌린 뒤 C를 냈으면 C의 앞 판은 B가 아니라 A다. */
 export function planDeployTraffic(service) {
-  const targets = service?.traffic || [], live = targets.filter((t) => Number(t.percent) > 0), pinned = service?.annotations?.[PIN_NOTE];
+  const targets = service?.traffic || [], live = targets.filter((t) => Number(t.percent) > 0);
   let prev = null;
   try { prev = currentRevision(service); } catch { /* 나뉘어 있으면 적지 않는다. 되돌릴 때 고르게 한다 */ }
-  const unpin = Boolean(pinned) && live.length === 1 && live[0].type === PIN_REVISION && revisionName(live[0].revision) === pinned;
-  const followsLatest = !targets.length || live.some((t) => t.type === FOLLOW_LATEST);
-  return { prev, unpin, held: unpin || followsLatest ? [] : live.map((t) => revisionName(t.revision)) };
+  return { prev, pinned: !targets.length || live.some((t) => t.type === FOLLOW_LATEST) ? [] : live.map((t) => revisionName(t.revision)) };
+}
+
+/** 손님을 모두 한쪽으로 옮긴다. to는 어느 판에 묶을지(PIN_REVISION과 판 이름), 늘 최신 판을 따르게 할지(FOLLOW_LATEST)다. */
+async function moveTraffic(call, url, service, to) {
+  // etag를 함께 보내면, 읽은 뒤에 누가 서비스를 바꿨을 때 구글이 거절한다
+  const r = await call('PATCH', `${url}?updateMask=traffic`, { ...(service.etag && { etag: service.etag }), traffic: [{ ...to, percent: 100 }, ...keepTagged(service)] });
+  if (!r.ok) throw new Error(`손님을 옮기지 못했다(${r.status}): ${JSON.stringify(r.j).slice(0, 400)}`);
+  if (r.j?.name) await waitLro(`https://run.googleapis.com/v2/${r.j.name}`, 180000);
 }
 
 /** 되돌아갈 판을 정한다. read(경로)는 서비스 아래의 것을 읽어 { ok, status, j }를 준다 → { service, current, target, targetCreated } */
@@ -358,6 +367,7 @@ export function parseArgs(argv) {
     replaceEnv: false,
     skipHealth: false,
     preview: false,
+    releasePin: false,
     confirm: false,
     revision: null,
     current: null,
@@ -386,6 +396,7 @@ export function parseArgs(argv) {
     else if (a === '--환경변수초기화') opt.replaceEnv = true;
     else if (a === '--헬스건너뛰기') opt.skipHealth = true;
     else if (a === '--미리보기') opt.preview = true;
+    else if (a === '--되돌림풀기' && cmd === '배포') opt.releasePin = true;
     else if (a === '--확인') opt.confirm = true;
     else if (a === '--판' && cmd === '되돌리기') opt.revision = validateServiceName(val());
     else if (a === '--지금' && cmd === '되돌리기') opt.current = validateServiceName(val());
@@ -402,6 +413,7 @@ export function parseArgs(argv) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** 아침 점검의 상담 읽기(tools/lib/상담묶음.mjs)도 이 토큰을 쓴다. */
 export async function getAccessToken() {
   const credPath = path.join(os.homedir(), '.clasprc.json');
   const j = JSON.parse(fs.readFileSync(credPath, 'utf8'));
@@ -415,6 +427,7 @@ export async function getAccessToken() {
       refresh_token: t.refresh_token,
       grant_type: 'refresh_token',
     }),
+    signal: AbortSignal.timeout(20_000),
   });
   const d = await r.json().catch(() => ({}));
   if (!d.access_token) throw new Error(`unmet23 OAuth 토큰 갱신 실패(${r.status})`);
@@ -557,7 +570,8 @@ async function buildAndPushImage(service, sourceDir) {
   return image;
 }
 
-async function deployService(opt) {
+/** 새 판을 낸다 → 끝 코드. call과 build는 시험에서만 바꿔 끼운다. */
+export async function deployService(opt, { call = api, build = buildAndPushImage } = {}) {
   const previewSpec = buildServiceSpec({
     image: `${REGION}-docker.pkg.dev/${PROJECT}/${AR_REPO}/${opt.service}:<build-tag>`,
     port: opt.port,
@@ -579,7 +593,18 @@ async function deployService(opt) {
     return 0;
   }
 
-  const image = await buildAndPushImage(opt.service, opt.source);
+  const parent = `projects/${PROJECT}/locations/${REGION}`;
+  const svcPath = `${parent}/services/${opt.service}`, svcUrl = `https://run.googleapis.com/v2/${svcPath}`;
+  const readService = async () => {
+    const r = await call('GET', svcUrl);
+    if (!r.ok && r.status !== 404) throw new Error(`서비스 조회 실패(${r.status}): ${JSON.stringify(r.j).slice(0, 300)}`);
+    const plan = planDeployTraffic(r.ok ? r.j : null), { pinned } = plan;
+    if (pinned.length && !opt.releasePin) throw new Error(`손님이 ${pinned.join(', ')}에 묶여 있어 새 판을 내지 않았다. 문제가 생겨 되돌려 두었거나 누가 일부러 묶은 것이다. 그 문제를 고친 판이면 같은 명령에 --되돌림풀기를 붙인다`);
+    return { ...r, ...plan };
+  };
+  await readService(); // 이미지를 짓느라 몇 분을 쓰기 전에 먼저 본다
+
+  const image = await build(opt.service, opt.source);
   const spec = buildServiceSpec({
     image,
     port: opt.port,
@@ -590,12 +615,7 @@ async function deployService(opt) {
     env: opt.env,
   });
 
-  const parent = `projects/${PROJECT}/locations/${REGION}`;
-  const svcPath = `${parent}/services/${opt.service}`;
-  const exists = await api('GET', `https://run.googleapis.com/v2/${svcPath}`);
-  if (!exists.ok && exists.status !== 404) {
-    throw new Error(`서비스 조회 실패(${exists.status}): ${JSON.stringify(exists.j).slice(0, 300)}`);
-  }
+  const exists = await readService(); // 짓는 사이에 누가 되돌렸거나 서비스를 바꿨을 수 있다
 
   // 기존 서비스 병합·조합 검증을 IAM 변경 전에 먼저 완료해 잘못된 사양으로 기존 IAM만 끊기는 사고를 막는다.
   const mergedSpec = exists.ok
@@ -604,14 +624,14 @@ async function deployService(opt) {
 
   // --비공개 재배포 시 새 리비전이 단 1초라도 익명 요청을 받지 않도록 PATCH 전에 먼저 allUsers를 제거한다.
   if (exists.ok && opt.makePrivate) {
-    const preIam = await api('GET', `https://run.googleapis.com/v2/${svcPath}:getIamPolicy`);
+    const preIam = await call('GET', `https://run.googleapis.com/v2/${svcPath}:getIamPolicy`);
     if (!preIam.ok) throw new Error(`사전 IAM 정책 조회 실패(${preIam.status}): ${JSON.stringify(preIam.j).slice(0, 300)}`);
     let preBindings = Array.isArray(preIam.j?.bindings) ? preIam.j.bindings.map((b) => ({ ...b, members: [...(b.members || [])] })) : [];
     const preInv = preBindings.find((b) => b.role === 'roles/run.invoker');
     if (preInv?.members?.includes('allUsers')) {
       preInv.members = preInv.members.filter((m) => m !== 'allUsers');
       preBindings = preBindings.filter((b) => b.members.length > 0);
-      const preSet = await api('POST', `https://run.googleapis.com/v2/${svcPath}:setIamPolicy`, {
+      const preSet = await call('POST', `https://run.googleapis.com/v2/${svcPath}:setIamPolicy`, {
         policy: { ...preIam.j, bindings: preBindings },
       });
       if (!preSet.ok) throw new Error(`사전 비공개 전환 실패(${preSet.status}): ${JSON.stringify(preSet.j).slice(0, 300)}`);
@@ -621,28 +641,30 @@ async function deployService(opt) {
   let op;
   if (exists.status === 404) {
     console.error(`[클라우드런] 새 서비스 생성: ${opt.service}`);
-    const cr = await api('POST', `https://run.googleapis.com/v2/${parent}/services?serviceId=${opt.service}`, spec);
+    const cr = await call('POST', `https://run.googleapis.com/v2/${parent}/services?serviceId=${opt.service}`, spec);
     if (!cr.ok) throw new Error(`서비스 생성 실패(${cr.status}): ${JSON.stringify(cr.j).slice(0, 400)}`);
     op = cr.j;
   } else {
     console.error(`[클라우드런] 기존 서비스 갱신(미지정 자원·스케일링·사이드카·환경변수·ingress 보존): ${opt.service}`);
-    const { prev, unpin, held } = planDeployTraffic(exists.j);
     // 옛 판에서 물려받은 기록은 버리고, 지금 손님을 받는 판을 새로 적는다. 되돌리기가 이것으로 돌아갈 곳을 안다
-    mergedSpec.template.annotations = { ...mergedSpec.template.annotations, [PREV_NOTE]: prev || undefined };
-    if (unpin) {
-      console.error('[클라우드런] 되돌리기로 묶어 둔 판을 풀고 새 판이 트래픽을 받게 한다');
-      mergedSpec.traffic = [{ type: FOLLOW_LATEST, percent: 100 }, ...keepTagged(exists.j)];
-      mergedSpec.annotations = { ...exists.j.annotations, [PIN_NOTE]: undefined };
-    }
-    if (held.length) console.error(`[클라우드런] 손으로 묶어 둔 판(${held.join(', ')})이 손님을 받고 있어 그대로 둔다. 새 판으로 옮기려면 콘솔에서 트래픽을 바꾼다`);
-    const mask = [mergedSpec.scaling ? 'ingress,scaling,template' : 'ingress,template', ...(unpin ? ['traffic', 'annotations'] : [])].join(',');
-    const pa = await api('PATCH', `https://run.googleapis.com/v2/${svcPath}?updateMask=${mask}`, mergedSpec);
+    mergedSpec.template.annotations = { ...mergedSpec.template.annotations, [PREV_NOTE]: exists.prev || undefined };
+    const mask = mergedSpec.scaling ? 'ingress,scaling,template' : 'ingress,template';
+    const pa = await call('PATCH', `${svcUrl}?updateMask=${mask}`, mergedSpec);
     if (!pa.ok) throw new Error(`서비스 갱신 실패(${pa.status}): ${JSON.stringify(pa.j).slice(0, 400)}`);
     op = pa.j;
   }
   if (op?.name) await waitLro(`https://run.googleapis.com/v2/${op.name}`, 300000);
+  if (exists.pinned.length) {
+    // 묶어 둔 손님은 새 판이 다 뜬 뒤에 옮긴다. 구글의 「최신 판」은 준비가 끝난 최신 판이라, 먼저 풀면 새 판이 뜨는 동안 손님이 되돌렸던 나쁜 판으로 간다
+    const now = await call('GET', svcUrl), made = revisionName(now.j?.latestCreatedRevision);
+    if (!now.ok || revisionName(now.j.latestReadyRevision) !== made || planDeployTraffic(now.j).pinned.join() !== exists.pinned.join()) {
+      throw new Error(`새 판 ${made}이 아직 준비되지 않았거나 그사이 누가 손님 배분을 바꿔, 손님을 옮기지 않았다. 살펴본 뒤 옮긴다: node tools/클라우드런배포.mjs 되돌리기 ${opt.service} --판 ${made}`);
+    }
+    console.error(`[클라우드런] 새 판이 떴다. ${exists.pinned.join(', ')}에 묶여 있던 손님을 새 판으로 옮긴다`);
+    await moveTraffic(call, svcUrl, now.j, { type: FOLLOW_LATEST });
+  }
 
-  const iam = await api('GET', `https://run.googleapis.com/v2/${svcPath}:getIamPolicy`);
+  const iam = await call('GET', `https://run.googleapis.com/v2/${svcPath}:getIamPolicy`);
   if (!iam.ok) throw new Error(`IAM 정책 조회 실패(${iam.status}): ${JSON.stringify(iam.j).slice(0, 300)}`);
   let bindings = Array.isArray(iam.j?.bindings) ? iam.j.bindings.map((b) => ({ ...b, members: [...(b.members || [])] })) : [];
   let iamChanged = false;
@@ -662,7 +684,7 @@ async function deployService(opt) {
     }
   }
   if (iamChanged) {
-    const set = await api('POST', `https://run.googleapis.com/v2/${svcPath}:setIamPolicy`, {
+    const set = await call('POST', `https://run.googleapis.com/v2/${svcPath}:setIamPolicy`, {
       policy: { ...iam.j, bindings },
     });
     if (!set.ok) throw new Error(`접근 권한 설정 실패(${set.status}): ${JSON.stringify(set.j).slice(0, 300)}`);
@@ -670,7 +692,7 @@ async function deployService(opt) {
   }
   const allUsersBound = bindings.some((b) => b.role === 'roles/run.invoker' && Array.isArray(b.members) && b.members.includes('allUsers'));
 
-  const finalSvc = await api('GET', `https://run.googleapis.com/v2/${svcPath}`);
+  const finalSvc = await call('GET', svcUrl);
   if (!finalSvc.ok) throw new Error(`배포 후 서비스 조회 실패(${finalSvc.status}): ${JSON.stringify(finalSvc.j).slice(0, 300)}`);
   const uri = finalSvc.j?.uri || null;
   const latestReadyRevision = finalSvc.j?.latestReadyRevision?.split('/').pop() || null;
@@ -705,7 +727,9 @@ async function deployService(opt) {
     }
   }
   const deployedEnvKeys = (finalSvc.j?.template?.containers?.[0]?.env || []).map((e) => e.name).filter(Boolean);
-  const overallOk = Boolean(uri && latestReadyRevision && imageMatches && healthOk);
+  // 새 판이 떠도 손님이 다른 판에 있으면 배포된 것이 아니다
+  const serving = servingRevisions(finalSvc.j), newServing = serving.some((t) => t.revision === revisionName(finalSvc.j?.latestCreatedRevision));
+  const overallOk = Boolean(uri && latestReadyRevision && imageMatches && healthOk && newServing);
   console.log(JSON.stringify({
     ok: overallOk,
     project: PROJECT,
@@ -715,6 +739,7 @@ async function deployService(opt) {
     latestReadyRevision,
     image,
     imageMatches,
+    serving,
     ingress: actualIngress,
     scaling: { min: actualScaling.minInstanceCount ?? 0, max: actualScaling.maxInstanceCount ?? opt.maxInstances },
     publicAccess: actualPublic,
@@ -722,6 +747,7 @@ async function deployService(opt) {
     envKeys: deployedEnvKeys,
     health,
   }, null, 2));
+  if (!newServing) console.error(`[클라우드런] 새 판은 만들었지만 손님은 다른 판에 있다(${serving.map((t) => t.revision).join(', ') || '없음'}). 그사이 누가 되돌렸을 수 있으니 살펴본다`);
   return overallOk ? 0 : 1;
 }
 
@@ -735,17 +761,10 @@ async function rollbackService(opt, base) {
     return 0;
   }
   const started = Date.now();
-  // etag를 함께 보내면, 읽은 뒤에 누가 서비스를 바꿨을 때 구글이 거절한다
-  const pa = await api('PATCH', `${url}?updateMask=traffic,annotations`, {
-    ...(plan.service.etag && { etag: plan.service.etag }),
-    annotations: { ...plan.service.annotations, [PIN_NOTE]: plan.target }, // 다음 배포가 이 표시를 보고 되돌리기가 묶은 것만 푼다
-    traffic: [{ type: PIN_REVISION, revision: plan.target, percent: 100 }, ...keepTagged(plan.service)],
-  });
-  if (!pa.ok) throw new Error(`되돌리기 실패(${pa.status}): ${JSON.stringify(pa.j).slice(0, 400)}`);
-  if (pa.j?.name) await waitLro(`https://run.googleapis.com/v2/${pa.j.name}`, 180000);
+  await moveTraffic(api, url, plan.service, { type: PIN_REVISION, revision: plan.target });
   const after = await api('GET', url);
   if (!after.ok) throw new Error(`되돌린 뒤 서비스 조회 실패(${after.status})`);
-  const serving = (after.j?.trafficStatuses || []).filter((t) => Number(t.percent) > 0).map((t) => ({ revision: revisionName(t.revision), percent: t.percent }));
+  const serving = servingRevisions(after.j);
   const ok = serving.length === 1 && serving[0].revision === plan.target;
   console.log(JSON.stringify({ ok, action: 'rollback', service: opt.service, from: plan.current, to: plan.target, serving, uri: after.j?.uri, seconds: Math.round((Date.now() - started) / 1000) }, null, 2));
   return ok ? 0 : 1;

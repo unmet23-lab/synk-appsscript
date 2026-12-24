@@ -45,6 +45,7 @@ description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·p
 
    - 명령은 검수 원문과 최종 소스·후보의 해시, `.claspignore` 명시 범위와 `.clasp.json`의 현재 폴더 rootDir, origin/master 일치, 배포 표면과 임시 runner 배포 잔존을 확인한다. 무관한 HEAD 이동은 허용하지만 검수한 파일·설정·모드가 바뀌면 멈춘다. 다른 작업의 미커밋이 배포 파일에 섞이면 먼저 해결한다.
    - 검증한 바이트를 독립 임시 snapshot에 쓰고 다시 해시를 맞춘 뒤 공식 clasp로 push한다. 이어 불변 버전 N을 만들고, 기존 `배포판점검.라이브대조`로 **그 N의 코드·manifest 전체**를 snapshot과 대조한다. 일치할 때만 기존 ID에 `--versionNumber N`을 지정해 반영하고, 사후 ID의 버전도 N인지 확인한다. 버전 번호 없는 수동 `clasp deploy`나 직접 `clasp push`로 이 경로를 우회하지 않는다.
+   - 「되돌려 둔 상태라 반영하지 않았다」로 멈추면 누가 문제를 보고 앞 버전으로 되돌려 둔 것이다. 그 문제를 고친 코드가 origin/master에 들어 있는지 확인한 뒤에만 같은 명령에 `--되돌림풀기`를 붙인다([되돌리기](../../../docs/_ops/배포와_되돌리기.md#rollback)).
    - 원격 경합이나 대조 실패가 나면 이후 반영을 멈춘다. HEAD push·버전 생성·deployment 갱신 중 어디까지 되었는지 오류의 진행 상태로 보고한다. 필요하면 `node tools/배포판점검.js --라이브`로 실제 라이브 내용을 다시 확인한다. 작업본에 `clasp pull`을 하지 않는다.
 
 ## 완료 보고

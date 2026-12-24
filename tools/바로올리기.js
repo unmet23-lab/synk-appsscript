@@ -357,7 +357,10 @@ async function main(argv = process.argv.slice(2)) {
   if (옵션.json) console.log(JSON.stringify(r, null, 2));
   else if (옵션.명령 === '가볍게') console.log(가볍게글(r));
   else if (옵션.명령 === '따라가기') console.log([`[${r.결과}]${r.이유 && r.결과 !== '따라감' ? ` ${r.이유}` : ''}`, ...따라가기글(r.결과 === '미리 보기' ? { ...r, 결과: '계획' } : r)].join('\n'));
-  else console.log(올리기글(r));
+  else {
+    console.log(올리기글(r));
+    for (const x of require('./작업표.js').알림(옵션.저장소 || process.cwd(), (r.수 || []).map((y) => y.경로))) console.log(`  알림: ${x}`);
+  }
   return 좋은결과.has(r.결과) || r.결과 === '계획' ? 0 : 1;
 }
 

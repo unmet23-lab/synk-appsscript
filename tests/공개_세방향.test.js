@@ -47,6 +47,28 @@ test('3방향(--기준): 기준 뒤 남이 같은 파일을 고쳤으면 둘 다
   assert.equal(공.머리() !== 기준, true);
 });
 
+test('되돌려 둔 변경이 원고에 남아 다시 나가면 멈춘다. 되돌린 뒤의 공개가 기준이어도 같고, 빼거나 고쳤으면 그대로 나간다', async (t) => {
+  const 판 = (고침, 토큰 = 'aaaaaaaaaaaa') => `<script src="a.js?v=${토큰}"></script>\n${Array.from({ length: 10 }, (_, i) => 고침[i] ?? `줄 ${i + 1}`).join('\n')}\n`;
+  const 공 = 새공개본(t, { 'page.html': 판({}), 'logo.webp': Buffer.from([1, 0, 2, 3]) });
+  const 깨짐 = { 'page.html': 판({ 1: '깨진 줄' }, 'bbbbbbbbbbbb'), 'logo.webp': Buffer.from([1, 0, 9, 9]) };
+  공.올림(깨짐, [], '새 소개');
+  const 되돌림 = 공.올림({ 'page.html': 판({}), 'logo.webp': Buffer.from([1, 0, 2, 3]) }, [], '되돌림: 새 소개');
+  let n = 0;
+  const 보기 = (파일들, 덧 = {}) => 도구.올리기(공.옵션({ 원본: 공.로컬(`원고${n++}`, 파일들), 항목: Object.keys(파일들), 기준: 되돌림, ...덧 }));
+  // 깨진 줄은 그대로 두고 딴 곳만 고쳤다. 그사이 다른 파일이 바뀌어 ?v= 값은 다르다
+  const 모르고 = { 'page.html': 판({ 1: '깨진 줄', 8: '딴 곳' }, 'cccccccccccc'), 'logo.webp': 깨짐['logo.webp'] };
+  const r = await 보기(모르고);
+  assert.equal(r.결과, '걸림');
+  assert.deepEqual(r.걸림.map((x) => [x.검사, x.경로]), [['되돌린 것', '2개 파일(logo.webp, page.html)']]);
+  assert.match(r.걸림[0].이유, /되돌림: 새 소개.*--되돌림풀기/);
+  assert.equal((await 보기(모르고, { 되돌림풀기: true })).결과, '미리 보기');
+  assert.equal((await 보기({ 'page.html': 판({ 8: '딴 곳' }) })).결과, '미리 보기', '원고에서도 뺐다');
+  assert.equal((await 보기({ 'page.html': 판({ 1: '고친 줄', 8: '딴 곳' }) })).결과, '미리 보기', '그 줄을 고쳤다');
+  // 알고 다시 낸 뒤에는 되묻지 않는다
+  const 다시낸 = 공.올림(모르고, [], '고친 소개');
+  assert.equal((await 보기({ 'page.html': 판({ 1: '깨진 줄', 5: '또 딴 곳', 8: '딴 곳' }, 'cccccccccccc') }, { 기준: 다시낸 })).결과, '미리 보기');
+});
+
 test('3방향(--기준폴더): 원고 빌드끼리 견줘 내가 바꾼 파일만 올리고 남의 직접 수정은 둔다 · 원고에서 지운 파일은 지운다', async (t) => {
   const 공 = 새공개본(t, {
     'world/a.js': 'A\n', 'world/b.js': 'B-공개본에서 직접 고침\n', 'world/c.js': 'C\n', 'world/old.js': 'OLD\n',

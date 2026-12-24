@@ -19,6 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { 멈춤, 돌리기, git, gh, 받기, 보내기, 바뀐파일, 내용들, 인자읽기, 짧게 } = require('./문지기.js');
 const { 명세자리 } = require('./lib/묶음명세.cjs');
+const { 임시버전 } = require('./deploy-security-check.js');
 
 /** 모든 워크트리가 나눠 쓰는 공용 작업본. 공개와 clasp는 여기서만 한다. */
 const 공용작업본 = (root) => path.dirname(git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']));
@@ -92,11 +93,12 @@ const 맵줄들 = (글) => new Map((글 || '').split(/\r?\n/).filter(맵줄).map
 /** 여럿이 나눠 쓰는 표에서 되돌리는 공개들이 바꾼 줄만 새것부터 거꾸로 푼다 → { 새: Map, 바꾼길: Set }. 고침들은 새것부터 [{ 전, 후 }](Map(주소 → 줄)).
  *  다른 공개가 그 뒤에 다시 고친 줄은 지금 그대로 둔다. */
 function 줄되돌리기(지금줄, 고침들) {
-  const 새 = new Map(지금줄), 바꾼길 = new Set();
+  const 새 = new Map(지금줄), 바꾼길 = new Set(), 멈춘 = new Set();
   for (const { 전, 후 } of 고침들) for (const 길 of new Set([...전.keys(), ...후.keys()])) {
     if (전.get(길) === 후.get(길)) continue;
     바꾼길.add(길);
-    if (새.get(길) !== 후.get(길)) continue;
+    if (새.get(길) !== 후.get(길)) 멈춘.add(길); // 다른 공개가 다시 정한 줄이다. 더 오래된 고침과 값이 우연히 같아도 풀지 않는다
+    if (멈춘.has(길)) continue;
     if (전.has(길)) 새.set(길, 전.get(길)); else 새.delete(길);
   }
   return { 새, 바꾼길 };
@@ -117,18 +119,22 @@ function 등록표되돌리기(지금글, 고침들, 있나, 때 = new Date()) {
   return `${JSON.stringify({ ...표, measured: 모음('measured'), excluded: 모음('excluded'), retiredMeasured: [...지난.values()] }, null, 2)}\n`;
 }
 
-/** 사이트맵은 쪽마다 한 줄이다. 되돌리는 공개가 바꾼 줄만 그 전의 줄로 돌린다. */
-function 사이트맵되돌리기(지금글, 고침들) {
+/** 사이트맵은 쪽마다 한 줄이다. 되돌리는 공개가 바꾼 줄만 그 전의 줄로 돌린다. 되돌린 뒤에 없는 쪽의 줄은 뺀다. */
+function 사이트맵되돌리기(지금글, 고침들, 있나) {
   const 지금줄 = 맵줄들(지금글), { 새, 바꾼길 } = 줄되돌리기(지금줄, 고침들);
+  for (const 길 of 바꾼길) if (!있나(길)) 새.delete(길);
   const 줄들 = 지금글.split(/\r?\n/).flatMap((줄) => { const 길 = 맵줄(줄); return !길 || !바꾼길.has(길) ? [줄] : 새.has(길) ? [새.get(길)] : []; });
   const 끝 = 줄들.findIndex((줄) => 줄.includes('</urlset>'));
   줄들.splice(끝 < 0 ? 줄들.length : 끝, 0, ...[...새].filter(([길]) => !지금줄.has(길)).map(([, 줄]) => 줄));
   return 줄들.join(지금글.includes('\r\n') ? '\r\n' : '\n');
 }
 
-/** 글에 적힌 주소 가운데 없어진(Map의 열쇠) 파일을 가리키는 것 → [경로]. 스크립트 속 주소는 부른 쪽을 기준으로 풀리기도 해서 위 폴더들에서도 찾는다. */
+const 글파일인가 = (p) => /\.(?:html?|css|m?js|json|svg|webmanifest)$/i.test(p);
+/** 글에 적힌 주소 가운데 없어진(Map의 열쇠) 파일을 가리키는 것 → [경로]. 쪽과 스타일의 주소는 그 파일이 있는 폴더에서 풀리고,
+ *  스크립트 속 주소는 스크립트를 부른 쪽을 기준으로 풀리기도 해서 위 폴더들에서도 찾는다. */
 function 부르는것(경로, 내용, 없어진) {
-  if (!/\.(?:html?|css|m?js|json|svg|webmanifest)$/i.test(경로)) return [];
+  if (!글파일인가(경로)) return [];
+  const 스크립트 = /\.(?:m?js|json)$/i.test(경로);
   const 이름들 = new Set([...없어진.keys()].map((p) => path.posix.basename(p))), 찾은 = [];
   for (const 조각 of String(내용).split(/[\s"'`()<>\\,;=?#]+/)) {
     if (!조각.includes('.')) continue;
@@ -138,7 +144,7 @@ function 부르는것(경로, 내용, 없어진) {
     for (let 곳 = path.posix.dirname(경로); ; 곳 = path.posix.dirname(곳)) {
       const p = path.posix.join(길.startsWith('/') ? '.' : 곳, 길);
       if (없어진.has(p)) 찾은.push(p);
-      if (곳 === '.' || 길.startsWith('/')) break;
+      if (곳 === '.' || 길.startsWith('/') || !스크립트) break;
     }
   }
   return 찾은;
@@ -183,28 +189,53 @@ function 홈페이지준비({ g, 나간, 가지 = 'refs/remotes/origin/main', �
   const 따로 = 사이.filter((c) => !함께.has(c)), 남도고친 = new Set(따로.flatMap(고친것));
   const 돌릴 = 바뀐것(g, 앞, 뒤).filter((x) => 경로들.has(x.경로) && !줄표인가(x.경로) && !남도고친.has(x.경로));
   // 새로 올린 것은 남긴다. 방금 쪽을 연 손님은 10분쯤 그 판을 써서, 그림과 스크립트를 함께 지우면 그 화면이 깨진다. 새 쪽도 들어가는 길이 앞 판으로 돌아가면서 사라진다
-  const 새것 = 돌릴.filter((x) => x.상태 === 'A' && 그뒤.get(x.경로)?.상태 !== 'D').map((x) => x.경로);
-  // 그 뒤에 다른 공개가 지웠거나 새로 만든 파일은 그쪽을 따른다. 둘 다 고친 파일은 공개 도구가 뒤의 고침을 남기며 합치고, 같은 줄이면 멈춘다
+  const 새것 = 돌릴.filter((x) => x.상태 === 'A' && 그뒤.get(x.경로)?.상태 !== 'D');
+  // 그 뒤에 다른 공개가 지웠거나 새로 만든 파일은 그쪽을 따른다
   const 옛것 = new Map(돌릴.filter((x) => { const 또 = 그뒤.get(x.경로); return x.상태 !== 'A' && (!또 || (또.상태 === 'M' && 또.새 !== x.옛)); }).map((x) => [x.경로, x.옛]));
-  const 지울 = new Set(새파일도 ? 새것.filter((p) => !그뒤.has(p)) : []), 기준 = [...옛것.keys()].some((p) => 그뒤.has(p)) ? 뒤 : 끝;
+  const 지울 = new Map(새파일도 ? 새것.filter((x) => !그뒤.has(x.경로)).map((x) => [x.경로, x.새]) : []), 또고친 = [...옛것.keys()].filter((p) => 그뒤.has(p));
 
   const 표들 = [등록표, 사이트맵].filter((p) => 경로들.has(p) && 줄표인가(p)).map((p) => ({ 경로: p, 지금: 블롭(끝, p), 고침: 사이.filter((c) => 함께.has(c)).flatMap((c) => 한일(c).filter((x) => x.경로 === p)) }));
-  내용받기(g, [...옛것.values(), ...표들.flatMap((x) => [x.지금, ...x.고침.flatMap((y) => [y.옛, y.새])])]);
+  내용받기(g, [...옛것.values(), ...또고친.flatMap((p) => [그뒤.get(p).옛, 그뒤.get(p).새]), ...표들.flatMap((x) => [x.지금, ...x.고침.flatMap((y) => [y.옛, y.새])])]);
   const 글 = (oid) => (/^0+$/.test(oid) ? '' : g(['cat-file', 'blob', oid]).toString('utf8'));
   const 옛내용 = 내용들(g.폴더, [...new Set(옛것.values())]), 올릴것 = new Map([...옛것].map(([p, oid]) => [p, 옛내용.get(oid)]));
+  // 되돌릴 파일을 그 뒤의 공개도 고쳤으면 뒤의 고침은 남기고 되돌릴 고침만 뺀다. 그림은 뒤의 공개가 통째로 바꾼 것이라 뺄 것이 없다
+  const 겹친 = 또고친.filter((p) => {
+    if (올릴것.get(p).subarray(0, 8000).includes(0)) { 올릴것.delete(p); return false; }
+    const r = g.돌리기(['merge-file', '-p', '--object-id', 그뒤.get(p).새, 그뒤.get(p).옛, 옛것.get(p)], { 허용: null });
+    if (r.status === 0) 올릴것.set(p, r.stdout);
+    return r.status !== 0;
+  });
+  if (겹친.length) {
+    const 그공개 = 줄기.slice(0, 줄기.indexOf(뒤)).filter((c) => 고친것(c).some((p) => 겹친.includes(p)));
+    throw new 멈춤(`그 뒤의 공개가 같은 줄을 다시 고쳐서 이것만 따로 되돌릴 수 없다: ${겹친.join(', ')}\n  뒤의 공개부터 --커밋으로 되돌리거나, 고친 판을 새로 올린다:\n${그공개.map((c) => `  ${이름(c)}`).join('\n')}`);
+  }
+  /** 시작한 글들이 부르는 파일을 이어서 따라가며 후보(Map(경로 → blob))에서 꺼낸다 → [[경로, 내용]] */
+  const 따라가기 = (시작, 후보) => {
+    const 나옴 = [];
+    for (let 볼 = 시작; 볼.length && 후보.size;) {
+      const 찾은 = [...new Set(볼.flatMap(([p, 내용]) => 부르는것(p, 내용, 후보)))].map((p) => [p, 후보.get(p)]);
+      내용받기(g, 찾은.map(([, oid]) => oid));
+      const 온 = 내용들(g.폴더, [...new Set(찾은.map(([, oid]) => oid))]);
+      볼 = 찾은.map(([p, oid]) => { 후보.delete(p); return [p, 온.get(oid)]; });
+      나옴.push(...볼);
+    }
+    return 나옴;
+  };
+  const 쪽인가 = (p) => /\.html?$/i.test(p), 그동안 = 바뀐것(g, 앞, 끝);
   // 앞 판의 화면이 부르던 파일을 다른 공개가 「이제 안 쓴다」며 지웠을 수 있다. 그 파일도 앞 판에서 함께 되살린다(쪽은 빼고)
-  const 없어진 = new Map(바뀐것(g, 앞, 끝).filter((x) => x.상태 === 'D' && !올릴것.has(x.경로) && !/\.html?$/i.test(x.경로) && !x.경로.startsWith('.github/')).map((x) => [x.경로, x.옛])), 되살린 = [];
-  for (let 볼 = [...올릴것]; 볼.length && 없어진.size;) {
-    const 찾은 = [...new Set(볼.flatMap(([p, 내용]) => 부르는것(p, 내용, 없어진)))];
-    내용받기(g, 찾은.map((p) => 없어진.get(p)));
-    const 온 = 내용들(g.폴더, [...new Set(찾은.map((p) => 없어진.get(p)))]);
-    볼 = 찾은.map((p) => [p, 온.get(없어진.get(p))]);
-    for (const [p, 내용] of 볼) { 올릴것.set(p, 내용); 없어진.delete(p); 되살린.push(p); }
+  const 되살린 = 따라가기([...올릴것], new Map(그동안.filter((x) => x.상태 === 'D' && !올릴것.has(x.경로) && !쪽인가(x.경로) && !x.경로.startsWith('.github/')).map((x) => [x.경로, x.옛])));
+  for (const [p, 내용] of 되살린) 올릴것.set(p, 내용);
+  // 내리려는 새 파일을 다른 공개가 그사이 쓰기 시작했으면 남긴다. 새 쪽은 시킨 대로 내린다
+  if (지울.size) {
+    const 남는글 = 그동안.filter((x) => x.상태 !== 'D' && 글파일인가(x.경로) && !지울.has(x.경로) && !올릴것.has(x.경로));
+    내용받기(g, 남는글.map((x) => x.새));
+    const 온 = 내용들(g.폴더, [...new Set(남는글.map((x) => x.새))]);
+    for (const [p] of 따라가기([...올릴것, ...남는글.map((x) => [x.경로, 온.get(x.새)])], new Map([...지울].filter(([p]) => !쪽인가(p))))) 지울.delete(p);
   }
   const 있나 = (길) => { const p = 쪽파일(길); return !지울.has(p) && (올릴것.has(p) || Boolean(블롭(끝, p))); };
   for (const x of 표들) {
     const 읽기 = x.경로 === 등록표 ? 표분류 : 맵줄들, 지금글 = 글(x.지금), 고침들 = x.고침.map((y) => ({ 전: 읽기(글(y.옛)), 후: 읽기(글(y.새)) }));
-    const 새글 = x.경로 === 등록표 ? 등록표되돌리기(지금글, 고침들, 있나, 지금) : 사이트맵되돌리기(지금글, 고침들);
+    const 새글 = x.경로 === 등록표 ? 등록표되돌리기(지금글, 고침들, 있나, 지금) : 사이트맵되돌리기(지금글, 고침들, 있나);
     if (새글 !== 지금글) 올릴것.set(x.경로, 새글);
   }
 
@@ -216,13 +247,14 @@ function 홈페이지준비({ g, 나간, 가지 = 'refs/remotes/origin/main', �
     fs.mkdirSync(path.dirname(자리), { recursive: true });
     fs.writeFileSync(자리, 내용);
   }
-  return { 커밋: 고른, 앞, 뒤, 기준, 함께: [...함께].filter((c) => c !== 고른), 따로, 폴더, 올릴: [...올릴것.keys()].sort(), 되살린, 지울: [...지울], 남길: 새것.filter((p) => !지울.has(p)) };
+  return { 커밋: 고른, 앞, 뒤, 기준: 끝, 함께: [...함께].filter((c) => c !== 고른), 따로, 폴더, 올릴: [...올릴것.keys()].sort(), 되살린: 되살린.map(([p]) => p), 지울: [...지울.keys()], 남길: 새것.map((x) => x.경로).filter((p) => !지울.has(p)) };
 }
 
-/** 공개 도구에 줄 인자. 기준은 되돌릴 파일이 나온 판이다. 그 뒤에 다른 사람이 같은 파일을 고쳤으면 공개 도구가 그 고침을 남기거나 멈춘다. */
+/** 공개 도구에 줄 인자. 기준은 준비할 때의 맨 끝 공개다. 준비한 뒤에 다른 사람이 같은 파일을 고쳤으면 공개 도구가 그 고침을 남기거나 멈춘다.
+ *  돌아갈 판은 여기서 이미 골랐으니, 되돌린 것을 다시 내는지 묻는 확인은 지난다(되돌린 것을 다시 되돌릴 때 걸린다). */
 function 공개인자({ 커밋, 앞, 기준, 폴더, 올릴, 지울 }) {
   // 꺼내 둔 폴더를 통째로 준다. 파일이 많아도 명령 길이 한도에 걸리지 않는다
-  return ['올리기', ...(올릴.length ? ['--원본', 폴더.replace(/\\/g, '/'), '.'] : []), '--기준', 짧게(기준), ...지울.flatMap((p) => ['--지움', p]), '--검수없이', `되돌림: ${짧게(커밋)} 전에 손님에게 나가 있던 판 ${짧게(앞)}`];
+  return ['올리기', ...(올릴.length ? ['--원본', 폴더.replace(/\\/g, '/'), '.'] : []), '--기준', 짧게(기준), ...지울.flatMap((p) => ['--지움', p]), '--되돌림풀기', '--검수없이', `되돌림: ${짧게(커밋)} 전에 손님에게 나가 있던 판 ${짧게(앞)}`];
 }
 
 function 홈페이지(o) {
@@ -267,7 +299,7 @@ function 웹앱버전(배포들) {
 /** 돌아갈 버전을 고른다. 버전들은 [{ 버전, 설명 }]. 배포 도구가 버전 설명에 적어 둔 「#prev:번호」(그때 나가 있던 버전)로만 저절로 고른다.
  *  번호가 하나 작다고 앞 판이 아니다. 만들고 나서 확인에 걸려 손님에게 나가지 않은 버전도 번호를 차지한다. */
 function 앞버전고르기(지금, 버전들, 버전 = null) {
-  const 쓸만한 = 버전들.filter((x) => x.버전 !== 지금 && !/^TEMP\b/i.test(x.설명 || '')).sort((a, b) => b.버전 - a.버전); // TEMP는 원격 확인용 임시 버전이다
+  const 쓸만한 = 버전들.filter((x) => x.버전 !== 지금 && !임시버전(x.설명)).sort((a, b) => b.버전 - a.버전);
   const 적힌 = [...(버전들.find((x) => x.버전 === 지금)?.설명 || '').matchAll(/#prev:(\d+)\b/g)].at(-1)?.[1]; // 배포 도구는 늘 맨 뒤에 적는다
   const 앞 = 쓸만한.find((x) => x.버전 === Number(버전 || 적힌));
   const 고를것 = 쓸만한.filter((x) => x.버전 < 지금).slice(0, 5), 목록 = 고를것.map((x) => `  @${x.버전} ${x.설명 || ''}`).join('\n');
@@ -316,9 +348,12 @@ function 서버(o) {
 
 // ── 커밋(master) ─────────────────────────────────────────────────────────────
 
-/** 바탕(최신 master)에서 커밋 하나의 변화만 거꾸로 얹은 커밋을 만든다 → { 커밋, 둔것: [경로] } | { 없음 } | { 기록뿐 } | { 충돌: [파일] }. 작업본은 건드리지 않는다.
+/** 바탕(최신 master)에서 커밋 하나의 변화만 거꾸로 얹은 커밋을 만든다 → { 커밋, 둔것: [경로] } | { 없음 } | { 기록뿐 } | { 충돌: [파일] } | { 두갈래: [부모] }. 작업본은 건드리지 않는다.
  *  트랙과 결정 같은 기록은 되돌리지 않고 둔다. 날마다 같은 자리에 줄이 늘어 늘 겹치고, 되돌린 일도 지난 일로 남아야 한다. */
 function 되돌린커밋(root, 바탕, 커밋, 메시지) {
+  // 문지기가 합친 커밋은 첫 부모가 앞의 master라 그 변경만 빠진다. 자기 가지에 master를 받아 합친 커밋은 거꾸로라, 되돌리면 남의 변경이 빠진다
+  const [원제목, 부모들] = git(root, ['log', '-1', '--format=%s%x00%P', 커밋]).split('\0');
+  if (부모들.includes(' ') && !원제목.startsWith('합침: ')) return { 두갈래: 부모들.split(' ') };
   const 바뀐 = 바뀐파일(root, `${커밋}^1`, 커밋).map((x) => x.경로);
   // 무엇이 기록인지는 부른 작업본이 아니라 되돌릴 바탕에 적힌 대로 가른다. 가지마다 답이 다르면 안 된다
   const 칸 = git(root, ['check-attr', '--source', 바탕, '--stdin', '-z', 'merge'], { input: 바뀐.map((p) => `${p}\0`).join('') }).split('\0');
@@ -355,6 +390,11 @@ async function 커밋(o) {
   const r = 되돌린커밋(root, 바탕, 대상, `${제목}\n\n${대상}을 되돌린다.`);
   if (r.없음) { console.log('이미 되돌려져 있다'); return 0; }
   if (r.기록뿐) { console.log('기록만 고친 커밋이다. 기록은 되돌리지 않는다. 틀린 줄이 있으면 그 줄을 고쳐 바로올리기로 올린다'); return 2; }
+  if (r.두갈래) {
+    console.log(`두 갈래를 합친 커밋이라 어느 쪽을 뺄지 여기서 정하지 않는다. 원인 커밋 하나를 알면 그 커밋을 준다\n${r.두갈래.map((c, i) => `  ${i + 1}쪽: ${git(root, ['log', '-1', '--format=%h %s', c])}`).join('\n')}`);
+    console.log('  → 통째로 빼야 하면 자기 가지에서 git revert -m <남길 쪽 번호> <커밋>으로 되돌려, 바뀐 파일을 확인한 뒤 node tools/문지기.js 올리기로 보낸다');
+    return 3;
+  }
   if (r.충돌) {
     console.log(`그 뒤에 같은 곳을 고친 변경이 있어 저절로 되돌리지 못한다: ${r.충돌.join(', ')}`);
     console.log('  → 자기 가지에서 git revert로 되돌리며 겹친 곳을 고르고, 커밋한 뒤 node tools/문지기.js 올리기로 보낸다');

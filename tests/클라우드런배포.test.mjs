@@ -14,6 +14,7 @@ import {
   currentRevision,
   keepTagged,
   planDeployTraffic,
+  deployService,
   planRollback,
 } from '../tools/클라우드런배포.mjs';
 
@@ -223,19 +224,64 @@ test('planRollback은 배포할 때 적어 둔 앞 판으로만 저절로 간다
   await assert.rejects(go([LATEST()], { current: 's-2' }), /그사이 다른 배포가 나갔으니/);
   await assert.rejects(go([PIN('s-4', 90), PIN('s-2', 10)], { current: 's-4' }), /여러 판에 나뉘어 있다\(s-4 90%, s-2 10%\)/);
   assert.throws(() => currentRevision({}), /못 찾았다/);
+  // 앞의 변경을 적용하는 중에는 적힌 배분과 실제 배분이 다를 수 있다
+  assert.throws(() => currentRevision({ reconciling: true, trafficStatuses: [PIN('s-4')] }), /아직 적용하는 중/);
 });
 
-test('planDeployTraffic은 되돌리기가 묶은 것만 풀고, 손으로 묶은 판과 나눈 배분은 그대로 둔다', () => {
-  const service = (traffic, pinned) => ({ latestReadyRevision: 'x/s-4', traffic, trafficStatuses: traffic, ...(pinned && { annotations: { 'synk.im/rolled-back-to': pinned } }) });
-  assert.deepEqual(planDeployTraffic(service([LATEST()])), { prev: 's-4', unpin: false, held: [] });
-  assert.deepEqual(planDeployTraffic(service([PIN('s-2')], 's-2')), { prev: 's-2', unpin: true, held: [] });
-  assert.deepEqual(planDeployTraffic(service([PIN('s-2')])), { prev: 's-2', unpin: false, held: ['s-2'] });
-  assert.deepEqual(planDeployTraffic(service([PIN('s-1')], 's-2')).held, ['s-1'], '되돌린 뒤 누가 손으로 다시 묶었다');
+test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하면 새 판이 다 뜬 뒤에 옮긴다. 손님이 새 판을 받아야 성공이다', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'error', () => {});
+  /** 구글 대신 답하는 서비스 하나. 지금 판은 s-4고, 배포하면 s-5가 생긴다. 사이에는 짓는 동안, 뒤에는 새 판이 뜨는 동안 남이 바꾼 것 */
+  const run = async (traffic, { flag = [], ready = 's-5', during = {}, after = {} } = {}) => {
+    let now = { uri: 'https://s', etag: 'e', template: { containers: [{ image: 'old' }] }, traffic, latestCreatedRevision: 's-4', latestReadyRevision: 's-4' };
+    const seen = () => ({ ...now, trafficStatuses: now.traffic.map((x) => ({ ...x, revision: x.revision || now.latestReadyRevision })) });
+    const sent = [], serving = () => seen().trafficStatuses.filter((x) => x.percent).map((x) => x.revision).join();
+    let built = 0;
+    const call = async (method, url, body) => {
+      if (url.endsWith(':getIamPolicy')) return { ok: true, j: {} };
+      if (method === 'GET') return { ok: true, status: 200, j: seen() };
+      sent.push([url.split('updateMask=')[1], JSON.parse(JSON.stringify(body))]);
+      now = body.template ? { ...now, template: body.template, latestCreatedRevision: 's-5', latestReadyRevision: ready, ...after } : { ...now, traffic: body.traffic };
+      return { ok: true, j: {} };
+    };
+    const build = async () => { built += 1; Object.assign(now, during); return 'new'; };
+    const code = await deployService(parseArgs(['배포', 'synk-test', '--소스', '.', ...flag]), { call, build }).catch((e) => e.message);
+    return { code, built, serving: serving(), masks: sent.map((x) => x[0]), prev: sent[0]?.[1].template.annotations['synk.im/prev-revision'], moved: sent[1]?.[1] };
+  };
+  const plain = await run([LATEST()]);
+  assert.deepEqual([plain.code, plain.serving, plain.masks, plain.prev], [0, 's-5', ['ingress,template'], 's-4']);
+  const stop = await run([PIN('s-2')]);
+  assert.match(stop.code, /손님이 s-2에 묶여 있어 새 판을 내지 않았다.*--되돌림풀기/);
+  assert.deepEqual([stop.built, stop.masks], [0, []], '이미지를 짓기 전에 멈춘다');
+  const raced = await run([LATEST()], { during: { traffic: [PIN('s-2')] } });
+  assert.match(raced.code, /손님이 s-2에 묶여 있어/);
+  assert.deepEqual([raced.built, raced.masks], [1, []], '짓는 사이에 되돌린 것도 덮지 않는다');
+
+  const flag = ['--되돌림풀기'];
+  const fixed = await run([PIN('s-2'), PIN('s-0', 0, 'try')], { flag });
+  assert.deepEqual([fixed.code, fixed.serving, fixed.masks, fixed.prev], [0, 's-5', ['ingress,template', 'traffic'], 's-2']);
+  assert.deepEqual(fixed.moved, { etag: 'e', traffic: [LATEST(), PIN('s-0', 0, 'try')] }, '시험용 주소는 남긴다');
+  // 새 판이 못 뜨면 손님은 묶여 있던 판에 그대로 있다. 구글의 「최신 판」은 이때 되돌렸던 나쁜 판(s-4)이라 풀면 안 된다
+  const dead = await run([PIN('s-2')], { flag, ready: 's-4' });
+  assert.match(dead.code, /아직 준비되지 않았거나/);
+  assert.deepEqual([dead.serving, dead.masks], ['s-2', ['ingress,template']]);
+  const other = await run([PIN('s-2')], { flag, after: { traffic: [PIN('s-1')] } });
+  assert.deepEqual([/손님 배분을 바꿔/.test(other.code), other.serving], [true, 's-1'], '그사이 남이 옮긴 손님은 건드리지 않는다');
+  assert.equal((await run([LATEST()], { after: { traffic: [PIN('s-4')] } })).code, 1, '새 판이 떠도 손님이 다른 판에 있으면 성공이 아니다');
+  assert.throws(() => parseArgs(['되돌리기', 'synk-test', '--되돌림풀기']), /쓰지 않는 인자다/);
+});
+
+test('planDeployTraffic은 손님이 묶여 있는 판을 가려내고, 앞 판은 손님을 모두 받는 판일 때만 적는다', () => {
+  const service = (traffic) => ({ latestReadyRevision: 'x/s-4', traffic, trafficStatuses: traffic });
+  assert.deepEqual(planDeployTraffic(service([LATEST()])), { prev: 's-4', pinned: [] });
+  assert.deepEqual(planDeployTraffic(service([PIN('s-2')])), { prev: 's-2', pinned: ['s-2'] });
+  assert.deepEqual(planDeployTraffic(service([PIN('s-2', 90), PIN('s-1', 10)])), { prev: null, pinned: ['s-2', 's-1'] });
+  assert.deepEqual(planDeployTraffic(null), { prev: null, pinned: [] }, '처음 만드는 서비스');
+  assert.equal(planDeployTraffic({ ...service([LATEST()]), reconciling: true }).prev, null);
   // 시험용 주소가 달린 배분은 손님을 받지 않게만 하고 지우지 않는다
   const { percent, ...zero } = PIN('s-3', 0, 'try'); // 구글은 0인 값을 빼고 준다
-  assert.equal(planDeployTraffic(service([PIN('s-2'), zero], 's-2')).unpin, true);
+  assert.deepEqual(planDeployTraffic(service([PIN('s-2'), zero])).pinned, ['s-2']);
   assert.deepEqual(keepTagged({ traffic: [LATEST(), PIN('s-3', 0, 'try'), PIN('s-2', 100, 'now')] }), [PIN('s-3', 0, 'try'), PIN('s-2', 0, 'now')]);
-  assert.deepEqual(planDeployTraffic(service([PIN('s-2', 90), PIN('s-1', 10)], 's-2')), { prev: null, unpin: false, held: ['s-2', 's-1'] });
   assert.throws(() => parseArgs(['되돌리기', 'synk-edge-gateway', '--미리보기', '--확인']), /함께 줄 수 없다/);
   assert.throws(() => parseArgs(['되돌리기', 'synk-edge-gateway', '--확인', '--비공개']), /쓰지 않는 인자다: --비공개/);
   assert.deepEqual([parseArgs(['되돌리기', 'synk-edge-gateway']).confirm, parseArgs(['되돌리기', 'synk-edge-gateway', '--판', 'synk-edge-gateway-00003-cmd']).revision], [false, 'synk-edge-gateway-00003-cmd']);

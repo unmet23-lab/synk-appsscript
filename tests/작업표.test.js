@@ -39,6 +39,9 @@ test('표는 적은 그대로 다시 읽히고, 칸에 든 세로줄과 줄바�
   assert.equal(다시.줄들[1].무엇, 'a / b 둘째 줄');
   assert.deepEqual(다시.끝남, 표.끝남);
   assert.deepEqual(작업표.표읽기(''), { 줄들: [], 끝남: [] });
+  // 맡을 때 보인 네 글자가 표에서 다시 읽은 줄의 것과 같고, 고치는 곳만 다른 두 줄은 이름이 다르다
+  assert.equal(작업표.줄이름(표.줄들[1]), 작업표.줄이름(다시.줄들[1]));
+  assert.notEqual(작업표.줄이름(표.줄들[0]), 작업표.줄이름({ ...표.줄들[0], 곳: ['docs'] }));
 });
 
 test('겹침: 같은 곳이나 같은 일이면 잡고, 내 줄과 하루 지난 줄과 상관없는 일은 넘긴다', () => {
@@ -133,6 +136,18 @@ test('공용 작업본: 누구인지 모르는 자리끼리는 서로의 줄을 
   assert.deepEqual([작업표.놓기(하나, '', 자리({})).뺀, 작업표.받기(하나).표.줄들.length], [[], 2]);
   assert.ok(작업표.맡기(하나, 줄('Claude', '새 화면', ['a/b'], 자리({ CLAUDE_CODE_SESSION_ID: 's-000000000001' }))).됨);
   assert.equal(작업표.놓기(하나, '', 자리({ CLAUDE_CODE_SESSION_ID: 's-000000000001' })).뺀.length, 1);
+});
+
+test('알림: 올린 파일을 맡고 있는 남의 줄만 알리고, 표를 못 읽어도 올리기를 막지 않는다', (t) => {
+  const [하나, 둘] = 사본들(t, 'a', 'b');
+  작업표.맡기(하나, 줄('Claude', '하나의 일', ['tools'], 'a'));
+  작업표.맡기(둘, 줄('GPT', '둘의 일', ['docs/x.md'], 'b'));
+  assert.deepEqual(작업표.알림(둘, ['docs/x.md', 'tests/y.js']), [], '제 줄은 알리지 않는다');
+  const 글 = 작업표.알림(둘, ['tests/y.js', 'tools/a.js']);
+  assert.equal(글.length, 1, 글.join('\n'));
+  assert.match(글[0], /Claude가 같은 곳을 맡고 있다: 하나의 일 \(a\)/);
+  git(둘, 'remote', 'set-url', 'origin', path.join(둘, 'no-such.git'));
+  assert.deepEqual(작업표.알림(둘, ['tools/a.js']), []);
 });
 
 test('쓰는 법: 명령이 쓰지 않는 인자는 조용히 넘기지 않는다', () => {

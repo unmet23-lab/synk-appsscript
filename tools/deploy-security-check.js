@@ -250,13 +250,22 @@ function clasp실행(args, cwd, timeout = 120000) {
     { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout, windowsHide: true });
 }
 
-/** 웹앱을 바꾸는 일은 이 PC에서 한 번에 하나만 한다(배포와 되돌리기가 함께 쓴다). 지금 버전을 본 뒤 바꾸기까지 사이에 다른 배포가 끼면 그 배포를 덮는다. */
+/** 웹앱을 바꾸는 일은 이 PC에서 한 번에 하나만 한다(배포와 되돌리기가 함께 쓴다). 지금 버전을 본 뒤 바꾸기까지 사이에 다른 배포가 끼면 그 배포를 덮는다.
+ *  잠금은 저장소 사본마다가 아니라 Apps Script 프로젝트마다 하나다. 사본이 여럿이어도 바꾸는 웹앱은 같다. */
 function 배포잠금(root) {
-  const 공용git = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30000 }).toString().trim();
-  const 잠금 = require('./lib/OS잠금.js').OS잠금(path.join(공용git, 'synk-apps-script.lock.sqlite'), { 기다림ms: 180000 });
+  const 번호 = String(JSON.parse(fs.readFileSync(path.join(root, '.clasp.json'), 'utf8')).scriptId).replace(/[^\w-]/g, '');
+  const 폴더 = process.env.SYNK_LOCK_DIR || path.join(os.homedir(), '.synk');
+  fs.mkdirSync(폴더, { recursive: true });
+  const 잠금 = require('./lib/OS잠금.js').OS잠금(path.join(폴더, `apps-script-${번호}.lock.sqlite`), { 기다림ms: 180000 });
   if (잠금.busy) throw new Error('다른 세션이 Apps Script를 배포하고 있어 3분 기다리다 멈췄다. 그 배포가 끝난 뒤 다시 한다');
   return 잠금;
 }
+
+/** 원격에서 확인하려고 잠깐 만든 버전인가. 손님에게 나간 적이 없어 돌아갈 곳이 아니다. */
+const 임시버전 = (설명) => /^TEMP\b/i.test(설명 || '');
+
+/** 되돌려 둔 배포인가. 설명의 이 머리말로 다음 배포가 알아본다. */
+const 되돌린배포 = /^되돌림:/;
 
 /** 웹앱을 이미 만들어 둔 앞 버전으로 바꾼다. 코드를 올리지 않아 몇 초면 끝난다. 무엇으로 바꿀지는 tools/되돌리기.js 앱스크립트가 골라 이 명령을 적어 준다. */
 function 되돌림반영({ root = ROOT, 되돌림, 지금, deployment, description }) {
@@ -265,16 +274,19 @@ function 되돌림반영({ root = ROOT, 되돌림, 지금, deployment, descripti
   const 지금버전 = () => JSON.parse(clasp실행(['deployments', '--json'], root)).find(x => x.deploymentId === deployment)?.versionNumber;
   const 잠금 = 배포잠금(root);
   try {
+    // 번호를 손으로 고쳐 쳐도 없는 번호나 임시 버전으로는 가지 않는다
+    const 판 = JSON.parse(clasp실행(['versions', '--json'], root)).find(x => x.versionNumber === 갈);
+    if (!판 || 임시버전(판.description)) throw new Error(`돌아갈 수 있는 버전이 아니다: @${갈}(${판 ? '원격 확인용 임시 버전' : '없는 번호'}). node tools/되돌리기.js 앱스크립트로 고른다`);
     const 나간 = 지금버전();
     if (나간 !== 본) throw new Error(`준비할 때는 @${본}이었는데 지금 웹앱은 ${나간 ? `@${나간}이다` : '목록에 없다'}. 그사이 다른 배포가 나갔으니 바꾸지 않는다. 되돌리기를 다시 준비한다`);
-    clasp실행(['deploy', '-i', deployment, '--versionNumber', String(갈), '--description', description, '--json'], root);
+    clasp실행(['deploy', '-i', deployment, '--versionNumber', String(갈), '--description', 되돌린배포.test(description) ? description : `되돌림: ${description}`, '--json'], root);
     if (지금버전() !== 갈) throw new Error(`바꾼 뒤 웹앱이 @${갈}인지 확인하지 못했다. node tools/되돌리기.js 앱스크립트로 지금 버전을 본다`);
     return { versionNumber: 갈 };
   } finally { 잠금.풀기(); }
 }
 
 /** 이 함수의 실행기는 공식 clasp뿐이다. 시험은 child_process 모의로 원격 호출을 전부 대체한다. */
-async function 검수반영({ root = ROOT, 검수, 검수없이, deployment, description }) {
+async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기, deployment, description }) {
   const 생략 = 검수없이 ? String(검수없이).trim() : '';
   if ((!검수 && !생략) || !deployment || !description) throw new Error('--push에는 --검수·--deployment <기존ID>·--description이 모두 필요하다');
   if (!/^[A-Za-z0-9_-]+$/.test(deployment)) throw new Error('기존 deployment ID 꼴이 올바르지 않다');
@@ -318,6 +330,8 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, deployment, des
     if (앞.some(x => parseDeploymentLine(`- ${x.deploymentId} @${x.versionNumber || 'HEAD'} - ${x.description || ''}`)?.temp)) throw new Error('임시 runner·debug 배포가 아직 살아 있다 — 기존 배포 표면 조건을 먼저 해결한다');
     const 이전 = 앞.find(x => x.deploymentId === deployment);
     if (!이전 || !Number.isInteger(이전.versionNumber) || 이전.versionNumber < 1) throw new Error('해당 프로젝트의 기존 고정 deployment ID가 아니다');
+    // 되돌려 둔 웹앱에 평소처럼 배포하면, 되돌린 까닭을 모르는 세션이 같은 문제를 다시 내보낸다
+    if (되돌린배포.test(이전.description || '') && !되돌림풀기) throw new Error(`웹앱은 문제가 생겨 @${이전.versionNumber}로 되돌려 둔 상태라 반영하지 않았다(${이전.description}). 그 문제를 고친 코드면 같은 명령에 --되돌림풀기를 붙인다. 원인 커밋만 빼려면 node tools/되돌리기.js 커밋 <커밋>을 먼저 한다`);
     const { 라이브대조, 지문 } = require('./배포판점검.js');
     // #prev는 지금까지 나가 있던 버전이다. 되돌리기(tools/되돌리기.js)가 이 번호로 돌아갈 곳을 안다. 받은 설명에 같은 표시가 섞여 있으면 뺀다
     const 설명 = `${description.replace(/\s*#(?:prev|fp):\S*/g, '').trim()} #prev:${이전.versionNumber} #fp:${지문(snapshot, snapshot)}`.trim();
@@ -360,18 +374,15 @@ async function main(argv = process.argv.slice(2)) {
     const o = {};
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
-      if (a === '--push') o.push = true;
+      if (a === '--push' || a === '--되돌림풀기') o[a.slice(2)] = true;
       else if (['--검수', '--검수없이', '--deployment', '--description', '--후보', '--되돌림', '--지금'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
       else throw new Error(`모르는 인자 또는 값 없음: ${a}`);
     }
-    if (o.push && o.후보) throw new Error('--후보와 --push는 함께 쓰지 않는다');
+    if (['후보', 'push', '되돌림'].filter(k => o[k]).length !== 1) throw new Error('--후보, --push, --되돌림 가운데 하나만 준다');
+    if (o.지금 && !o.되돌림) throw new Error('--지금은 --되돌림과 함께 쓴다');
+    if (o.되돌림풀기 && !o.push) throw new Error('--되돌림풀기는 --push와 함께 쓴다');
     if (o.후보) { console.log(`Apps Script 검수 후보: ${후보쓰기(o.후보, 배포후보읽기())}`); return; }
-    if (o.되돌림) {
-      if (o.push) throw new Error('--되돌림과 --push는 함께 쓰지 않는다');
-      console.log(`Apps Script 웹앱을 @${되돌림반영(o).versionNumber}로 되돌렸다`);
-      return;
-    }
-    if (!o.push) throw new Error('--후보, --push, --되돌림 가운데 하나를 준다');
+    if (o.되돌림) { console.log(`Apps Script 웹앱을 @${되돌림반영(o).versionNumber}로 되돌렸다`); return; }
     const r = await 검수반영(o);
     console.log(`Apps Script 기존 배포 반영·대조 완료 @${r.versionNumber} · ${r.검수없이 ? `검수 생략(${r.검수없이})` : `검수 ${r.검수}${r.사슬 ? `(사슬 ${r.사슬.join(' → ')})` : ''}`}`);
     return;
@@ -383,7 +394,7 @@ async function main(argv = process.argv.slice(2)) {
   console.log(`[deploy-security-check] 통과 — 배포 표면 이상 없음(프로젝트 ${projects.length}: ${이름})`);
 }
 
-module.exports = { check, checkCode, checkDeployments, claspProjects, looksSecret, topLevelFunctions, parseDeploymentLine, 배포후보읽기, 후보쓰기, 같은후보, 배포잠금, 되돌림반영, 검수반영, main };
+module.exports = { check, checkCode, checkDeployments, claspProjects, looksSecret, topLevelFunctions, parseDeploymentLine, 배포후보읽기, 후보쓰기, 같은후보, 배포잠금, 임시버전, 되돌림반영, 검수반영, main };
 
 if (require.main === module) main().then(() => {
   try { require('./현장주입.js').도구안내({ 단계: ['앱스스크립트'], 도구: ['deploy-security-check.js', 'clasp'], 최대: 2, 머리말: 'Apps Script 배포 주의' }); } catch {}

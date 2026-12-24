@@ -18,7 +18,7 @@ function git(cwd, ...인자) {
   assert.equal(r.status, 0, `git ${인자.join(' ')}: ${r.stderr}`);
   return r.stdout.trim();
 }
-/** 원격(bare)과 작업본. 정책 파일은 저장 용량 검사가 읽는다. */
+/** 원격(bare)과 작업본. 정책 파일은 저장 용량 검사와 공개 검사가 읽는다. */
 function 저장소(t) {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-test-'));
   t.after(() => fs.rmSync(폴더, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
@@ -38,7 +38,7 @@ function 저장소(t) {
     git(root, 'commit', '-q', '-m', 말);
     return git(root, 'rev-parse', 'HEAD');
   };
-  const 바탕 = 커밋('처음', { 'tools/git-storage-policy.json': 읽기('tools/git-storage-policy.json'), 'a.js': 'const a = 1;\nconst b = 2;\nconst c = 3;\n' });
+  const 바탕 = 커밋('처음', { ...Object.fromEntries(['tools/git-storage-policy.json', 'tools/공개검사_허용.json'].map((p) => [p, 읽기(p)])), 'a.js': 'const a = 1;\nconst b = 2;\nconst c = 3;\n' });
   git(root, 'push', '-q', 'origin', 'master');
   const 원격자리 = () => git(원격, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/ready').split('\n').filter(Boolean);
   return { root, 원격, 커밋, 바탕, 원격자리 };
@@ -63,6 +63,20 @@ test('안전: 여러 줄에 걸친 비공개 열쇠는 머리 줄이 다른 글�
   const r = await 문지기.안전검사({ root, 바탕, 머리: 둘 });
   assert.equal(r.막음.length, 1, r.막음.join('\n'));
   assert.match(r.막음[0], /^비공개 열쇠 파일: key\.js:2 /);
+  // OpenSSH 비공개 열쇠의 첫 줄에는 빈 바이트가 이어져 늘 AAAAAAAA가 있다. 견본이라는 뜻이 아니다
+  const 셋 = 커밋('ssh', { 'id': `${['-----BEGIN ', 'OPENSSH PRIVATE KEY-----'].join('')}\n${['b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAE', 'bm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW'].join('')}\n` });
+  assert.match((await 문지기.안전검사({ root, 바탕: 둘, 머리: 셋 })).막음.join('\n'), /^비공개 열쇠 파일: id:2 [^\n]*$/);
+});
+
+test('안전: 커밋 메시지에 적힌 비밀키도 막고, 공개 검사의 허용 목록이 없으면 봤다고 하지 않는다', async (t) => {
+  const { root, 커밋, 바탕 } = 저장소(t);
+  const 머리 = 커밋(`고침\n\n이 값으로 시험했다: ${가짜열쇠}`, { 'm.js': 'let m;\n' });
+  const r = await 문지기.안전검사({ root, 바탕, 머리 });
+  assert.equal(r.막음.length, 1, r.막음.join('\n'));
+  assert.match(r.막음[0], /^AWS 열쇠: 커밋 메시지 AKIAQ7…/);
+  assert.ok(!r.막음[0].includes(가짜열쇠));
+  const 없앤 = 커밋('목록을 지운다', { 'tools/공개검사_허용.json': null });
+  assert.match((await 문지기.안전검사({ root, 바탕: 없앤, 머리: 커밋('고침', { 'n.js': 'let n;\n' }) })).막음.join('\n'), /개인정보를 확인하지 못했다/);
 });
 
 test('안전: 뒤 커밋에서 지운 비밀키도, 시험 폴더에 새로 넣은 값도 막는다. 전부터 들어 있던 값은 알리기만 한다', async (t) => {
@@ -102,9 +116,20 @@ test('문법: 새로 깨뜨린 파일만 막고, 전부터 깨져 있던 파일�
   assert.ok(r.알림.some((x) => x.includes('전부터') && x.includes('old.js')));
 });
 
+test('문법: 전부터 깨져 있던 파일에 새로 낸 오류는 옛 오류 뒤에 숨지 않는다', (t) => {
+  const { root, 커밋 } = 저장소(t);
+  const 쪽 = (둘째) => `<script>let a = ;</script>\n<script>${둘째}</script>\n`;
+  const 바탕 = 커밋('옛 흠', { 'page.html': 쪽('let b = 1;'), 'same.html': 쪽('let b = 1;'), 'x.js': 'let a;\nlet b = ;\n', 'log.jsonl': '{"a":1}\n{"b":\n' });
+  const 머리 = 커밋('고침', { 'page.html': 쪽('let b = ;'), 'same.html': `<p>글</p>\n${쪽('let b = 2;')}`, 'x.js': 'let a = ];\nlet b = ;\n', 'log.jsonl': '{"a":1}\n{"b":\n{"c"\n' });
+  const r = 문지기.문법검사({ root, 바탕, 머리, 바뀐: 문지기.바뀐파일(root, 바탕, 머리) });
+  assert.deepEqual(r.막음.map((x) => x.replace(/^문법 오류: (\S+) — [\s\S]*/, '$1')).sort(), ['log.jsonl', 'page.html', 'x.js'], r.막음.join('\n'));
+  assert.match(r.막음.find((x) => x.includes('page.html')), /— 2번째 줄에서 시작하는 스크립트: [^/]*「let b = ;」$/, '새로 낸 것만 보인다');
+  assert.deepEqual(r.알림.length, 1);
+});
+
 test('문법: html 안 스크립트는 브라우저가 읽는 대로 본다. 함수 밖 return은 node 스크립트에서만 괜찮다', () => {
-  assert.match(문지기.html문법('<script>if (window.x) return;</script>'), /1번째 줄에서 시작하는 스크립트/);
-  assert.equal(문지기.문법('a.cjs', Buffer.from('if (process.env.X) return;\n')), null);
+  assert.match(문지기.html문법('<script>if (window.x) return;</script>')[0], /1번째 줄에서 시작하는 스크립트/);
+  assert.deepEqual(문지기.문법('a.cjs', Buffer.from('if (process.env.X) return;\n')), []);
 });
 
 test('깨진 시험 가르기: 이번 변경이 새로 깨뜨린 것만 막는다', () => {
@@ -135,6 +160,18 @@ test('깨진 시험 가르기: 이름이 같은 시험은 바탕에서 깨진 �
   assert.deepEqual([r.막음.length, r.전부터.length], [1, 1]);
 });
 
+test('깨진 시험 가르기: 이름이 같은 두 시험 가운데 하나를 고치고 다른 하나를 깨뜨리면 막는다. 줄이 밀린 것은 같은 시험으로 본다', (t) => {
+  const { root, 커밋 } = 저장소(t);
+  const 바탕 = 커밋('처음', { 'a.test.js': '1\n2\n3\n4\n5\n6\n7\n8\n' }), 머리 = 커밋('위에 둘을 더하고, 4를 고치고, 6과 7을 지운다', { 'a.test.js': '새\n새\n1\n2\n3\n넷\n5\n8\n' });
+  assert.deepEqual([1, 3, 5, 6, 7, 8].map((줄) => 문지기.옛줄(root, 바탕, 머리, 'a.test.js', 줄)), [null, 1, 3, null, 5, 8]);
+  assert.equal(문지기.옛줄(root, 바탕, 머리, 'a.js', 2), 2, '안 바뀐 파일');
+  const x = (줄) => ({ 파일: 'a.test.js', 이름: '같은 이름', 통째: false, 줄, 글: '' });
+  const 판 = (머리것, 바탕것) => { const r = 문지기.새실패가리기({ 실패: 머리것 }, (_, 어느) => ({ 끝: true, 실패: 어느 === '머리' ? 머리것 : 바탕것 }), () => true, (y) => 문지기.옛줄(root, 바탕, 머리, y.파일, y.줄)); return [r.막음.length, r.전부터.length]; };
+  assert.deepEqual(판([x(3)], [x(1)]), [0, 1]);
+  assert.deepEqual(판([x(7)], [x(1)]), [1, 0], '깨진 것은 다른 시험이다');
+  assert.deepEqual(판([x(6)], [x(4)]), [1, 0], '이번에 고친 시험은 봐주지 않는다');
+});
+
 test('시험 돌리기: 실행기가 도중에 멈추면 앞에서 적힌 실패가 있어도 끝까지 본 것으로 치지 않는다', (t) => {
   const { root } = 저장소(t);
   fs.writeFileSync(path.join(root, 'a.test.js'), '');
@@ -144,7 +181,7 @@ test('시험 돌리기: 실행기가 도중에 멈추면 앞에서 적힌 실패
   } });
   const 멈춘 = 판({ status: null, signal: 'SIGKILL' }), 다본 = 판({ status: 1, signal: null });
   assert.deepEqual([멈춘.끝, 멈춘.실패.length, /도중에 멈췄다\(SIGKILL\)/.test(멈춘.못끝냄)], [false, 1, true]);
-  assert.deepEqual([다본.끝, 다본.실패.length, 다본.못끝냄], [true, 1, null]);
+  assert.deepEqual([다본.끝, 다본.실패.map((x) => [x.파일, x.줄]), 다본.못끝냄], [true, [['a.test.js', 1]], null]);
   // node는 없는 파일을 말없이 건너뛴다. 받을 파일 목록을 줄여 시험이 자리에 없으면 통과가 아니다
   const 빠진 = 문지기.시험돌리기(root, ['a.test.js', 'tests/gone.test.js'], { 한도초: 10, 실행: () => assert.fail('돌리지 않는다') });
   assert.deepEqual([빠진.끝, 빠진.못끝냄], [false, '돌릴 시험 파일이 자리에 없다: tests/gone.test.js']);
@@ -168,6 +205,32 @@ test('합친 판: 확인하는 사이 master가 움직였으면 둘을 합친 �
   assert.throws(() => 문지기.함께볼시험(root, [], [], () => ({ 시험: [], code: 'PARSE_ERROR' })), /고르지 못했다/);
 });
 
+test('합친 판: 보낼 때 이어진 시험이 없었어도, 그사이 master에 들어온 시험과 함께 고친 파일의 문법을 다시 본다', async (t) => {
+  const { root, 커밋 } = 저장소(t);
+  const 바탕 = 커밋('값', { 'tools/lib.js': 'module.exports = 1;\n' });
+  환경(t, 'GITHUB_ACTIONS', 'true');
+  환경(t, 'RUNNER_ENVIRONMENT', 'github-hosted');
+  환경(t, 'GH_TOKEN', '');
+  const 보기 = async (가지, 내것, 남것) => {
+    git(root, 'checkout', '-q', '-B', 가지, 바탕);
+    const 내 = 커밋('내 고침', 내것);
+    git(root, 'checkout', '-q', '-B', 'master', 바탕);
+    커밋('남의 고침', 남것);
+    git(root, 'push', '-q', '-f', 'origin', 'master');
+    git(root, 'checkout', '-q', 가지);
+    const r = await 문지기.코드검사({ root, 바탕, 머리: 내, 바뀐: 문지기.바뀐파일(root, 바탕, 내), 계획: { 시험: [], 간접: [], 짝: [], 기록전용: false } });
+    assert.equal(git(root, 'rev-parse', 'HEAD'), 내, '다 본 뒤에는 확인할 커밋으로 돌아온다');
+    return r;
+  };
+  // 서로 다른 자리에 같은 이름을 선언하면 git은 겹쳤다고 하지 않는다
+  const 둘다 = await 보기('both', { 'a.js': 'const extra = 1;\nconst a = 1;\nconst b = 2;\nconst c = 3;\n' }, { 'a.js': 'const a = 1;\nconst b = 2;\nconst c = 3;\nconst extra = 2;\n' });
+  assert.equal(둘다.막음.length, 1, 둘다.막음.join('\n'));
+  assert.match(둘다.막음[0], /^확인하는 사이 master에 들어온 변경과 합치면 문법 오류: a\.js — .*extra/);
+  const 새시험 = await 보기('later', { 'tools/lib.js': 'module.exports = 2;\n' }, { 'tests/lib.test.js': "require('node:test')('값', () => { require('node:assert').equal(require('../tools/lib.js'), 1); });\n" });
+  assert.equal(새시험.막음.length, 1, 새시험.막음.join('\n'));
+  assert.match(새시험.막음[0], /합치면 시험이 깨진다: tests\/lib\.test\.js › 값/);
+});
+
 test('보내기: 최신 master 위에 얹은 커밋을 확인 자리에 올리고 그 커밋으로 문지기를 부른다', async (t) => {
   const { root, 커밋, 원격자리 } = 저장소(t);
   앞환경(t);
@@ -183,14 +246,42 @@ test('보내기: 최신 master 위에 얹은 커밋을 확인 자리에 올리�
   assert.equal(ref, `refs/ready/some-work-${sha.slice(0, 10)}`);
   assert.deepEqual(git(root, 'log', '-1', '--format=%P', sha).split(' '), [새바탕, 내]);
   const 입력 = 부름.find((x) => x.some((v) => v.endsWith('/dispatches'))).filter((x) => x.includes('=') && !x.includes('?'));
-  assert.deepEqual(입력, ['ref=master', 'inputs[name]=some-work', `inputs[title]=${sha.slice(0, 10)} b를 고친다`, `inputs[head]=${sha}`, `inputs[base]=${새바탕}`, 'inputs[merge]=true']);
+  assert.match(입력[2], new RegExp(`^inputs\\[title\\]=${sha.slice(0, 10)}-[0-9a-f]{4} b를 고친다$`));
+  assert.deepEqual(입력.toSpliced(2, 1), ['ref=master', 'inputs[name]=some-work', `inputs[head]=${sha}`, `inputs[base]=${새바탕}`, 'inputs[merge]=true']);
+  // 같은 커밋을 다시 보내도 표가 달라, 먼저 보낸 확인의 결과를 제 것으로 읽지 않는다
+  const 또 = [];
+  assert.equal(await 조용히(() => 문지기.보내기({ root, 내, 이름: 'some-work', 제목: 'b를 고친다', 부르기: 가짜(또) })), 0);
+  assert.notEqual(또.flat().find((x) => x.startsWith?.('inputs[title]=')), 입력[2]);
+});
+
+test('보내기: 커밋이 여럿이거나 가지에서 master를 받아 합쳤어도, 첫 부모가 앞의 master인 커밋 하나로 보낸다', async (t) => {
+  const { root, 커밋, 바탕, 원격자리 } = 저장소(t);
+  앞환경(t);
+  const 보낸 = async (이름) => {
+    assert.equal(await 조용히(() => 문지기.보내기({ root, 내: git(root, 'rev-parse', 'HEAD'), 이름, 제목: 이름, 부르기: 가짜([]) })), 0);
+    const sha = 원격자리().find((x) => x.startsWith(`refs/ready/${이름}-`)).split(' ')[1];
+    return git(root, 'log', '-1', '--format=%P', sha).split(' ');
+  };
+  git(root, 'checkout', '-q', '-b', 'one');
+  const 하나 = 커밋('하나', { 'b.js': 'let one;\n' });
+  assert.deepEqual(await 보낸('one'), [바탕], '바로 위의 커밋 하나는 그대로 쓴다');
+  const 둘 = 커밋('둘', { 'b.js': 'let two;\n' });
+  assert.deepEqual(await 보낸('two'), [바탕, 둘]);
+  git(root, 'checkout', '-q', 'master');
+  const 남 = 커밋('남의 변경', { 'other.js': 'let x;\n' });
+  git(root, 'push', '-q', 'origin', 'master');
+  git(root, 'checkout', '-q', 'one');
+  git(root, 'merge', '-q', '--no-edit', 'master');
+  assert.equal(git(root, 'rev-parse', 'HEAD^1'), 둘, '가지에서 합친 커밋은 첫 부모가 가지 쪽이다');
+  assert.deepEqual(await 보낸('merged'), [남, git(root, 'rev-parse', 'HEAD')]);
+  assert.notEqual(하나, 둘);
 });
 
 test('보낸 실행 찾기: 같은 커밋을 다시 보냈을 때 옛 실행이나 다른 가지의 실행을 제 것으로 보지 않는다', async () => {
   const 실행 = (id, 제목) => ({ id, display_title: 제목 });
-  const 목록 = [실행(9, '문지기 · other · 0123456789 문지기 · mine · 0123456789 글'), 실행(8, '문지기 · mine · 0123456789 글'), 실행(5, '문지기 · mine · 0123456789 글')];
+  const 목록 = [실행(9, '문지기 · other · 0123456789-aaaa 문지기 · mine · 0123456789-aaaa 글'), 실행(8, '문지기 · mine · 0123456789-bbbb 글'), 실행(5, '문지기 · mine · 0123456789-aaaa 글')];
   const 부르기 = () => ({ ok: true, out: JSON.stringify({ workflow_runs: 목록 }) });
-  assert.equal((await 문지기.실행찾기('o/r', '문지기 · mine · 0123456789 ', 5, 부르기)).id, 8);
+  assert.equal((await 문지기.실행찾기('o/r', '문지기 · mine · 0123456789-aaaa ', 부르기)).id, 5);
 });
 
 test('보내기: GitHub 로그인이 없는 자리에서는 올리기 전에 바로올리기를 알려 주고 멈춘다', async (t) => {
@@ -347,8 +438,13 @@ test('핵심 화면: 폴더와 시나리오가 실제로 있고, 화면에 닿�
   const { 대상주소 } = await import('../tools/체험스모크.mjs');
   for (const x of 문지기.화면들) {
     assert.ok(fs.existsSync(path.join(뿌리, x.폴더, 'index.html')), `${x.이름}: ${x.폴더}/index.html`);
-    if (x.대상) assert.ok(대상주소[x.대상], `${x.이름}: ${x.대상}`);
+    // AI 강의는 홈과 같은 폴더의 안쪽 쪽이라, 폴더가 놓이는 곳은 그 앞이다
+    if (x.대상) assert.ok(x.대상 === 'shift-lectures' ? 대상주소[x.대상].startsWith(`https://synk.im${x.곳}`) : 대상주소[x.대상] === `https://synk.im${x.곳}`, `${x.이름}: ${x.대상} ${x.곳}`);
   }
+  // 홈 폴더의 shared.js를 지우면 다른 화면의 /shared.js도 없는 것이다. 살아 있는 synk.im에서 채워 주면 깨진 줄 모른다
+  const [홈, , , 핏] = 문지기.화면들;
+  assert.deepEqual(문지기.지운주소(핏, [`${홈.폴더}/shared.js`, `${핏.폴더}/old.css`, 'docs/x.md']), ['/shared.js', '/studio/fit/old.css', '/old.css']);
+  assert.deepEqual(문지기.지운주소(홈, [`${홈.폴더}/shared.js`, `${핏.폴더}/old.css`]), ['/shared.js', '/studio/fit/old.css']);
   assert.equal(문지기.화면에닿나(['experiences/studio-fit/app.js']), true);
   assert.equal(문지기.화면에닿나(['experiences/path-app/study-data.mjs']), true, '유학 비용 점검이 읽는 자료');
   for (const x of 문지기.화면들.filter((v) => v.준비)) for (const p of [`${x.폴더}/${x.준비.대본}`, ...x.준비.읽는것]) assert.ok(fs.existsSync(path.join(뿌리, p)), p);
@@ -363,6 +459,10 @@ test('핵심 화면 견주기: 전부터 있던 결함만 봐주고, 옛 결함 
     [화면('그대로', 결과(['네트워크', '404 script http://127.0.0.1:61000/a.js'])), 화면('새 결함', 결과(['넘침', '문서가 12px 넘친다'], ['런타임', 'x is not defined'])), 화면('못 엶', null), 화면('바탕에 없음', 옛)],
     [화면('그대로', 옛), 화면('새 결함', 옛), 화면('못 엶', 옛)]);
   assert.deepEqual([r.막음.map((x) => x.이름), r.전부터.map((x) => x.이름)], [['새 결함', '못 엶', '바탕에 없음'], ['그대로']]);
+  // 이름의 숫자만 다른 파일과, 하나였다가 둘이 된 같은 결함은 새 결함이다
+  const 빠짐 = (n) => ['네트워크', `404 script http://127.0.0.1:50123/vendor${n}.js`];
+  const v = 문지기.화면견주기([화면('다른 파일', 결과(빠짐(2))), 화면('하나 더', 결과(빠짐(1), 빠짐(1)))], [화면('다른 파일', 결과(빠짐(1))), 화면('하나 더', 결과(빠짐(1)))]);
+  assert.deepEqual([v.막음.length, v.전부터.length], [2, 0]);
 });
 
 test('문지기 워크플로: 도구에 있는 명령만 부르고, 확인하는 도구는 늘 master 것이며, 세 확인이 모두 통과해야 합친다', () => {
