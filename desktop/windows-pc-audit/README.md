@@ -37,7 +37,7 @@
 | `harness_fast_inventory` | `harness-clean-worker-entry.cjs` | 열린 폴더 기준 파일 정보 조회, 항목별 취소 | 프로젝트 5만 개와 의존성 15만 개 상한, 정션과 하드링크 차단 |
 | `harness_verify_job`, `harness_verify_children` | `harness-clean-verify-command.cjs` | Windows 작업 개체와 프로세스 생성 시각 확인 | 검증 명령이 남긴 하위 프로세스 정리 |
 | `winlock_acquire`, `winlock_release` | `solio-shortform-winlock.cjs`, `solio-backup.cjs` | CreateFileW, NtCreateFile | 프로세스 안의 핸들 표에 보관하고 토큰으로 닫음 |
-| `dacl_restrict_current_user` | `solio-design-binder.cjs` | 프로세스 토큰의 사용자 SID, SetNamedSecurityInfoW | 상속을 끄고 현재 사용자에게만 모든 권한 부여. 드라이브 글자 경로만 받으며, 네트워크 공유(`\\서버\공유`)의 파일은 호출부가 기존 `icacls`로 처리 |
+| `dacl_restrict_current_user` | `solio-design-binder.cjs` | 프로세스 토큰의 사용자 SID, 열린 핸들에 거는 SetSecurityInfo | 상속을 끄고 현재 사용자에게만 모든 권한 부여. 드라이브 글자 경로만 받으며, 네트워크 공유(`\\서버\공유`)의 파일은 호출부가 기존 `icacls`로 처리 |
 | `cancel` | `desktop/src/pc-audit-native.cjs` | `CANCEL_REGISTRY` 공유 `Arc<AtomicBool>` 즉시 신호 전달 | JS `AbortSignal` 중단 또는 `timeoutMs` 만료 시 실행 중인 백그라운드 Rust 스캔 스레드에 동기 취소 전달 |
 
 ## 빌드 및 검증

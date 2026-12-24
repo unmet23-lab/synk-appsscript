@@ -674,6 +674,20 @@ test('Windows exits reclaim a detached descendant on success, failure and leaked
   assert.equal(quiet.stoppedTree, null);
 });
 
+test('what a command leaves behind may finish by itself after an exit but not after a timeout', async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot } };
+  const lingers = [];
+  const sweep = async (pid, since, tools, lingerMs) => { lingers.push(lingerMs); return false; };
+  const ended = await runCommand(node('process.exitCode=0'), { ...options, timeoutMs: 20000 }, null, sweep);
+  assert.equal(ended.passed, true, String(ended.error));
+  const late = await runCommand(node('setTimeout(()=>{},30000)'), { ...options, timeoutMs: 300 }, null, sweep);
+  assert.equal(late.timedOut, true);
+  assert.equal(lingers.length, 2);
+  assert.ok(lingers[0] > 5000 && lingers[0] <= 10000, String(lingers[0]));
+  assert.equal(lingers[1], 0);
+});
+
 test('Windows exits wait for the console host of a finished command instead of reporting a leak', { skip: process.platform !== 'win32' }, async t => {
   const { root } = fakeProject(t);
   const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 20000 };

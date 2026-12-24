@@ -186,18 +186,18 @@ function nativeSession({env = process.env, platform = process.platform, addon} =
     if (typeof addon.runAsync !== 'function') throw nativeError('missing-async-export');
     if (signal?.aborted) throw nativeError('cancelled');
     let timer, onAbort, expired = false;
-    async function submit(encoded) {
-      const giveUp = performance.now() + MAX_TIMEOUT_MS;
+    async function submit(encoded, limit = MAX_TIMEOUT_MS) {
+      const giveUp = performance.now() + limit;
       for (;;) {
         try {
           return parseAddonResponse(await addon.runAsync(encoded));
         } catch (error) {
-          const full = error?.code === 'busy' && WAITS_FOR_SLOT.test(payload.cmd);
-          if (!full || performance.now() >= giveUp) throw error;
+          if (error?.code !== 'busy' || !WAITS_FOR_SLOT.test(payload.cmd)) throw error;
         }
         await new Promise(resolve => setTimeout(resolve, SLOT_RETRY_MS));
-        // The owner has already been told that this failed. Never start it late.
-        if (expired) throw nativeError('timeout');
+        // Never start late. After a stall this timer can run before the one that reports the timeout.
+        if (signal?.aborted) throw nativeError('cancelled');
+        if (expired || performance.now() >= giveUp) throw nativeError('timeout');
       }
     }
     // Keep the UAC prompt and a normal installation free of implicit deadlines.
@@ -206,10 +206,10 @@ function nativeSession({env = process.env, platform = process.platform, addon} =
     const limit = waiting && timeoutMs === undefined ? payload.timeoutMs : boundedTimeout(timeoutMs);
     if (limit === 0) throw nativeError('timeout');
     const wantsCancel = signal || (waiting && limit !== undefined) ||
-      ['office_scan_jsonl', 'harness_fast_inventory'].includes(payload.cmd);
+      ['office_scan_jsonl', 'harness_fast_inventory', 'winlock_acquire'].includes(payload.cmd);
     const cancelId = wantsCancel ? 'c_' + process.pid + '_' + INSTANCE_ID + '_' + ++cancelSeq : undefined;
     const encoded = JSON.stringify({...payload, timeoutMs: limit, ...(cancelId ? {cancelId} : {})});
-    const work = submit(encoded).then(result => {
+    const work = submit(encoded, limit).then(result => {
       if (expired && payload.cmd === 'winlock_acquire' && result.token) {
         call({cmd: 'winlock_release', token: result.token});
       }

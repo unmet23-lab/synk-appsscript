@@ -135,6 +135,33 @@ test('a full worker pool delays locks and access changes and refuses reads at on
   busy = calls = 0;
   await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(calls, 0);
+
+  busy = Infinity;
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 40);
+  await assert.rejects(session.callAsync({cmd: 'winlock_setup_start', token: '1'}, {signal: stop.signal}), {code: 'cancelled'});
+  // The event loop stalls from 60 to 300 ms. The retry due at about 75 ms must notice the 100 ms deadline.
+  const start = performance.now();
+  let last = 0;
+  addon.runAsync = async () => { last = performance.now() - start; return '{"ok":false,"error":"busy"}'; };
+  setTimeout(() => { while (performance.now() - start < 300); }, 60);
+  await assert.rejects(session.callAsync({cmd: 'winlock_write', token: '1'}, {timeoutMs: 100}), {code: 'timeout'});
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(last < 300, 'started again ' + Math.round(last) + ' ms after the call');
+});
+
+test('a setup check that runs out of time is told to stop', async () => {
+  if (process.arch !== 'x64') return;
+  const sent = [];
+  const addon = {
+    run: input => { sent.push(JSON.parse(input)); return '{"ok":true,"data":{"cancelled":true}}'; },
+    runAsync: input => { sent.push(JSON.parse(input)); return new Promise(() => {}); },
+  };
+  const session = native.nativeSession({platform: 'win32', env: env('require'), addon});
+  await assert.rejects(session.callAsync({cmd: 'winlock_acquire', kind: 'setup', path: 'C:\\setup.exe'}, {timeoutMs: 30}), {code: 'timeout'});
+  assert.deepEqual(sent.map(x => x.cmd), ['winlock_acquire', 'cancel']);
+  assert.ok(sent[0].cancelId);
+  assert.equal(sent[1].cancelId, sent[0].cancelId);
 });
 
 // The 100 ms target is judged only when the machine was quiet before, during and after the measurements, as S390

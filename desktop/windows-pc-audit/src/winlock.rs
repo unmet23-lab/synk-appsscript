@@ -160,7 +160,7 @@ fn linked(path: &str) -> bool {
         .any(|p| fs::symlink_metadata(p).map_or(true, |m| m.file_type().is_symlink()))
 }
 
-fn acquire(params: &Params) -> Reply {
+fn acquire(params: &Params, cancel: Option<&AtomicBool>) -> Reply {
     let path = plain(text(params, "path")?);
     let (held, mut out) = match text(params, "kind")? {
         "parent" => {
@@ -189,7 +189,9 @@ fn acquire(params: &Params) -> Reply {
                 FILE_FLAG_SEQUENTIAL_SCAN,
             )
             .map_err(code)?;
-            let mut out = hash(&mut file, || false)?;
+            let mut out = hash(&mut file, || {
+                cancel.is_some_and(|flag| flag.load(Ordering::Acquire))
+            })?;
             out["finalPath"] = json!(final_path(&file).map_err(code)?);
             (
                 Held::Setup {
@@ -316,9 +318,9 @@ pub fn setup_wait(
     Ok(json!({"ok":true,"outcome":"exited","code":status}))
 }
 
-fn execute(cmd: &str, params: &Params) -> Reply {
+fn execute(cmd: &str, params: &Params, cancel: Option<&AtomicBool>) -> Reply {
     if cmd == "winlock_acquire" && text(params, "kind")? != "create" {
-        return acquire(params);
+        return acquire(params, cancel);
     }
     let token = token_id(params)?;
     if cmd == "winlock_release" {
@@ -361,8 +363,8 @@ fn execute(cmd: &str, params: &Params) -> Reply {
     }
 }
 
-pub fn dispatch(cmd: &str, params: &Params) -> Value {
-    execute(cmd, params).unwrap_or_else(|code| json!({"ok":false,"code":code}))
+pub fn dispatch(cmd: &str, params: &Params, cancel: Option<&AtomicBool>) -> Value {
+    execute(cmd, params, cancel).unwrap_or_else(|code| json!({"ok":false,"code":code}))
 }
 
 #[cfg(test)]
@@ -372,8 +374,10 @@ mod tests {
 
     #[test]
     fn copy_and_hash_finish_or_stop_between_chunks() {
-        let dir = std::env::temp_dir().join(format!("synk-winlock-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        // create_dir refuses a folder that already exists, so only our own is removed below.
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let dir = std::env::temp_dir().join(format!("synk-winlock-{}-{now}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
         let (from, to) = (dir.join("from.bin"), dir.join("to.bin"));
         let data: Vec<u8> = (0..CHUNK * 3 + 17).map(|i| (i % 251) as u8).collect();
         fs::write(&from, &data).unwrap();
@@ -413,9 +417,27 @@ mod tests {
         assert!(!released(token));
         let params = json!({"token": token.to_string()});
         assert_eq!(
-            dispatch("winlock_release", params.as_object().unwrap())["ok"],
+            dispatch("winlock_release", params.as_object().unwrap(), None)["ok"],
             true
         );
         assert!(released(token));
+    }
+
+    #[test]
+    fn a_cancelled_setup_check_ends_without_holding_the_file() {
+        let params = json!({"kind": "setup", "path": std::env::current_exe().unwrap()});
+        let acquire = |flag: bool| {
+            let cancel = AtomicBool::new(flag);
+            dispatch(
+                "winlock_acquire",
+                params.as_object().unwrap(),
+                Some(&cancel),
+            )
+        };
+        assert_eq!(acquire(true), json!({"ok": false, "code": "EBADF"}));
+        let held = acquire(false);
+        assert_eq!(held["ok"], true);
+        let token = json!({"token": held["token"]});
+        dispatch("winlock_release", token.as_object().unwrap(), None);
     }
 }

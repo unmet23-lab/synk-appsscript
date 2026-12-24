@@ -212,7 +212,11 @@ fn dispatch(input: &str, cancel: Option<&Arc<AtomicBool>>, asynchronous: bool) -
 
     let outcome: Result<JsonValue, String> = match req.cmd.as_str() {
         "winlock_acquire" | "winlock_release" | "winlock_write" | "winlock_read"
-        | "winlock_stat" => Ok(winlock::dispatch(&req.cmd, &req.extra)),
+        | "winlock_stat" => Ok(winlock::dispatch(
+            &req.cmd,
+            &req.extra,
+            cancel.map(Arc::as_ref),
+        )),
         "winlock_setup_start" => winlock::setup_start(&req.extra),
         "winlock_setup_wait" => winlock::setup_wait(&req.extra, deadline, cancel.map(Arc::as_ref)),
         "dacl_restrict_current_user" => {
