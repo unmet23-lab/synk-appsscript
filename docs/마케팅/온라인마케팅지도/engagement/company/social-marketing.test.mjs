@@ -102,3 +102,12 @@ test('the asset list reads client projects a few times, not once per file, and k
   while(!step.done){pauses++;const next=now==='one'?'two':'one';project(next,next==='one'?'approved':'waiting',{approvedAt:'2026-10-12T00:00:00Z'});project(now,now==='one'?'approved':'waiting',{});now=next;step=steps.next();}
   assert.ok(pauses>=3);assert.equal(step.value.assets.filter(row=>['approved','waiting'].includes(row.id)).length,1);
 });
+
+test('표지 그림도 첨부처럼 올린 사람의 권한과 저장된 파일 정보로 확인한다(2026-12-25)',t=>{
+  const f=fixture(t);f.store.put('socialMedia','cover',{id:'cover',ownerId:f.user.id,teamId:'a',mimeType:'image/jpeg',fileName:'표지.jpg',diskName:'private.jpg',byteSize:20,width:1080,height:1920,sha256:'a'.repeat(64)});
+  const post=()=>({variants:[{channelId:'a',cover:{assetId:'cover',url:'https://evil.test/a',sha256:'forged'}}]});
+  assert.throws(()=>f.service.validatePostInput(f.other,post()),{status:403});assert.throws(()=>f.service.validatePostInput(f.user,{variants:[{channelId:'a',cover:{assetId:'missing'}}]}),{status:404});
+  for(const cover of ['cover',['cover']])assert.throws(()=>f.service.validatePostInput(f.user,{variants:[{channelId:'a',cover}]}),{status:400});
+  const {cover}=f.service.validatePostInput(f.user,post()).variants[0];assert.deepEqual([cover.id,cover.url,cover.sha256,cover.mimeType,cover.width,cover.height,cover.byteSize],['cover','/api/social/media/cover','a'.repeat(64),'image/jpeg',1080,1920,20]);
+  assert.equal(Object.hasOwn(f.service.validatePostInput(f.user,{variants:[{channelId:'a',media:[]}]}).variants[0],'cover'),false);
+});
