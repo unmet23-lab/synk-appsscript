@@ -421,6 +421,40 @@ test('대여 시한은 개별 Git 명령에도 적용된다', t => {
   give(lease);
 });
 
+test('전체 시한이 남았으면 느린 Git 명령을 끊지 않고, 끊기면 어느 명령인지 알린다', t => {
+  // 2026-12-25 06시 40분 회차는 27분 걸려 편 사본을 10분 한도의 reset에서 버리고 다른 자리에서 처음부터 다시 폈다. 끊긴 reset은 24분 36초에 끝났다.
+  // 실제로 기다리지 않고, 받은 한도가 그날 걸린 시간보다 짧으면 끊긴 답을 돌려준다.
+  const { repoRoot, take, give } = fixture(t);
+  const took = { reset: 25 * 60_000, status: 63_000 };
+  const lockFile = path.join(defaultPoolDir(repoRoot), 'slot-1.slot.lock.json');
+  const cut = [], short = [];
+  const gitImpl = (args, opts) => {
+    let lease = null;
+    try { lease = JSON.parse(fs.readFileSync(lockFile, 'utf8')); } catch { /* 아직 빌리기 전 */ }
+    if (lease && lease.expiresAt - Date.now() < opts.timeout) short.push(args[2]);
+    if (opts.timeout < (took[args[2]] ?? 0)) { cut.push(args[2]); return { status: null, stdout: '', stderr: 'spawnSync git ETIMEDOUT' }; }
+    return spawnSync('git', args, { ...opts, encoding: 'utf8', windowsHide: true });
+  };
+  const slow = { timeoutMs: 2 * 3600_000, leaseTtlMs: 20 * 60_000, gitImpl };
+  const a = take(slow);
+  assert.equal(a.fallback, false);
+  // 앞 회차가 도중에 꺼져 보존 표시만 남은 깨끗한 사본은 옮기지 않고 다시 쓴다.
+  fs.writeFileSync(a.markerFile + '.preserve', a.token);
+  give(a, { reset: false });
+  const b = take(slow);
+  assert.equal(b.slotDir, a.slotDir);
+  assert.equal(b.reused, true);
+  assert.equal(b.preservedWorktree ?? null, null);
+  give(b);
+  assert.deepEqual([cut, short], [[], []], '끊긴 명령도, 임대가 먼저 끝날 명령도 없다');
+
+  const told = [];
+  assert.equal(acquireWarmWorktree({ repoRoot, lightSparse: false, fetchRemote: null, env: { SYNK_WARM_POOL: 'on' }, gitImpl,
+    timeoutMs: 10 * 60_000, onFallback: (...why) => { told.push(why); return null; } }), null);
+  assert.equal(told[0][0], 'WARM_SLOT_GIT_FAILED');
+  assert.match(told[0][1], /reset --hard.*ETIMEDOUT/);
+});
+
 test('대여 직후 예산이 부족하면 워커를 시작하지 않고 임대를 해제한다', async t => {
   const { schedule, repoRoot, reported } = scheduleFixture(t);
   const start = Date.now();
