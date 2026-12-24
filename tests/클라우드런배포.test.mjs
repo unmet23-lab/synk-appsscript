@@ -277,6 +277,8 @@ test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하�
   assert.deepEqual([/손님 배분을 바꿔/.test(other.code), other.serving], [true, 's-1'], '그사이 남이 옮긴 손님은 건드리지 않는다');
   const again = await run([PIN('s-2')], { flag, during: { traffic: [PIN('s-1')] } });
   assert.deepEqual([/손님이 s-1에 묶여 있어/.test(again.code), again.masks], [true, []], '짓는 사이에 다른 판으로 또 되돌린 것은 보지 못한 것이라 풀지 않는다');
+  const gone = await run([PIN('s-2')], { flag, during: { traffic: [LATEST()] } });
+  assert.deepEqual([/묶여 있지 않은데/.test(gone.code), gone.built, gone.masks], [true, 1, []], '짓는 사이에 다른 세션이 먼저 풀고 새 판을 냈으면 덮지 않는다');
   for (const [traffic, more, who] of [[[PIN('s-2')], flag, 's-2'], [[LATEST()], [], 's-6']]) {
     const twice = await run(traffic, { flag: [...more, '--공개'], ready: 's-6', after: { latestCreatedRevision: 's-6', template: { containers: [{ image: 'theirs' }] } } });
     assert.deepEqual([/다른 세션이 새 판 s-6을 또 내서/.test(twice.code), twice.serving, twice.opened], [true, who, false], '남이 낸 판으로 손님을 옮기거나 그 판을 누구나 보게 열지 않는다');
