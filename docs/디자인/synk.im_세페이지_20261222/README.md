@@ -67,7 +67,7 @@
 - 영어 SHIFT에는 앱 내려받기, 견적 연습, 상담, 자주 묻는 질문을 함께 둔다. 솔리오 영어판이 따로 없기 때문이다.
 - 공유 미리 보기 그림 다섯 장을 새 첫 화면에서 다시 찍었다(`assets/v13/og/*-20261223.jpg`).
 - 사파리는 투명한 영상을 검게 칠하고 영상을 그림보다 밝게 그린다. 그래서 사파리에서는 뒤가 비치는 노야와 솔리오가 그림으로 서고, 나머지 넷은 `office-live.js`가 밝기를 그림에 맞춘다. 영상을 새로 구우면 `qa.mjs`의 아이폰 흉내와 진짜 사파리에서 이 둘을 다시 본다.
-- 모양은 `pages.css`(세 쪽 공통)와 `entertainment.css`, `shift.css`, `solio.css`, 친구 눌러 보기는 `office-live.css`와 `office-live.js`, 친구 그림은 `office3d/`에 있다. 움직이는 영상 24개는 앱 원본(`desktop/assets/office3d/`)과 같은 파일이라 저장소에 두 번 넣지 않고, 공개할 때 앱 원본에서 바로 올린다. 줄 영상과 솔리오 아침 영상 아홉은 CDN에 있고 `docs/_ops/cdn-media-manifest.json`의 `pages-20261223` 묶음에 적었다.
+- 모양은 `pages.css`(세 쪽 공통)와 `entertainment.css`, `shift.css`, `solio.css`, 친구 눌러 보기는 `office-live.css`와 `office-live.js`, 친구 그림은 `office3d/`에 있다. 움직이는 영상 24개는 `7c1b9dead6`의 앱 영상(`desktop/assets/office3d/`)과 같은 파일이라 저장소에 두 번 넣지 않았다. 12-24에 앱의 방에 벽 선반과 저녁이 생겨 지금 앱 원본과는 24개가 모두 다르다. 앱 원본으로 덮지 말고 공개본의 것을 그대로 두며, 다시 필요하면 `git show 7c1b9dead6:desktop/assets/office3d/<이름>.webm`으로 꺼낸다. 줄 영상과 솔리오 아침 영상 아홉은 CDN에 있고 `docs/_ops/cdn-media-manifest.json`의 `pages-20261223` 묶음에 적었다.
 
 ## 옮길 때 살릴 것
 
