@@ -387,6 +387,21 @@ test('성취 카드: 확정 문구, 자리(공유 단추 바로 아래 보조 �
   assert.match(app, /const cardBtn = h\('button', \{ type: 'button', class: 'secondary',/);
 });
 
+test('끝 화면의 토픽 공부 단추: 내일 안내 아래에서 레벨 앱을 열고 온 곳만 꼬리표로 남긴다(말은 기기가 고른다)', () => {
+  const read = (name) => readFileSync(new URL(`./${name}`, import.meta.url), 'utf8');
+  const app = read('app.js');
+  const links = [...app.matchAll(/h\('a', \{ class: 'secondary', href: '(\/level\/[^']*)' \},\s+'([^']+)'/g)];
+  assert.equal(links.length, 1);
+  const url = new URL(links[0][1], 'https://synk.im');
+  assert.equal(url.pathname, '/level/');
+  assert.deepEqual([...url.searchParams], [['from', 'idiom-daily']]);
+  assert.equal(links[0][2], '토픽 4급 공부 먼저 해 보기');
+  const tomorrow = app.indexOf("h('p', { class: 'tomorrow' }");
+  assert.ok(tomorrow > 0 && links[0].index > tomorrow, '공유와 카드 저장, 내일 안내보다 뒤에 둔다');
+  // 단추 꼴을 링크에도 쓰므로 밑줄을 지워 둔다
+  assert.match(read('style.css'), /\.secondary\{[^}]*text-decoration:none/);
+});
+
 test('성취 카드 모델: 점수, 연속 기록 또는 7일 도장, 오늘 배운 관용구 셋만 싣고 캔버스 밖으로 넘치지 않는다', async () => {
   const card = await import('./share-card.mjs');
   let s = play(emptyState(), '2026-12-01', [true, false, true]);
