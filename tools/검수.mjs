@@ -442,7 +442,7 @@ function 치우기(뿌리, o) {
 
 /** 지난 30일의 숫자. 구조가 정말 나아지는지는 이 표로만 말한다. */
 function 숫자(뿌리) {
-  let 줄들 = []; try { 줄들 = fs.readFileSync(장부파일(뿌리), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((x) => Date.now() - Date.parse(x.때) < 30 * 하루); } catch { /* 아직 없다 */ }
+  let 줄들 = []; try { 줄들 = fs.readFileSync(장부파일(뿌리), 'utf8').split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } }).filter((x) => Date.now() - Date.parse(x.때) < 30 * 하루); } catch { /* 아직 없다 */ }
   const 회차들 = 줄들.filter((x) => x.회차 && !x.닫힘), 닫힘들 = 줄들.filter((x) => x.닫힘), 지적 = 회차들.flatMap((x) => x.지적), 가운데 = (a) => a.sort((x, y) => x - y)[a.length >> 1] ?? 0;
   const 셈 = (판정) => 지적.filter((f) => 판정.includes(f.판정)).length, 눈들 = 회차들.flatMap((x) => x.눈들).filter((e) => e.분);
   console.log(`지난 30일: 닫힌 검수 ${닫힘들.length}개, 모델 회차 ${회차들.length}번, 회차 가운데값 ${가운데(닫힘들.map((x) => x.회차))}번, 여는 때부터 닫힐 때까지 ${가운데(닫힘들.map((x) => x.분))}분

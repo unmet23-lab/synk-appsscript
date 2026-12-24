@@ -18,6 +18,8 @@ export function 기록읽기(뿌리, 이름) {
 export function 기록쓰기(뿌리, g) {
   const 파일 = 기록자리(뿌리, g.이름, '기록.json');
   fs.mkdirSync(path.dirname(파일), { recursive: true });
+  const 보존 = path.join(기록뿌리(뿌리), '_보존.txt'); // .tmp 자동 정리가 문제집과 장부를 옮기지 않게 한다. 낡은 기록은 검수 도구가 스스로 치운다
+  if (!fs.existsSync(보존)) fs.writeFileSync(보존, '검수 기록과 문제집이다. tools/검수.mjs가 스스로 정리한다.\n');
   fs.writeFileSync(`${파일}.새`, JSON.stringify(g, null, 1));
   fs.renameSync(`${파일}.새`, 파일);
 }
