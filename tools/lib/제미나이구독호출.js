@@ -16,11 +16,14 @@
  * 웹 먼저(12-16): 부르기의 웹먼저나 손잡이의 --웹을 준 카본 부름만 Gemini Ultra 웹 카본이 먼저 받고, 웹이 던지면 agy로 한 번 넘긴다(아래 「웹」 절).
  * AI 스튜디오 먼저(12-18): 부르기의 스튜디오먼저나 손잡이의 --스튜디오를 준 카본 · 하이드로젠 high 부름은 같은 Ultra 계정의 AI 스튜디오 놀이터가
  * 먼저 받고, 던지면 agy로 한 번 넘긴다(아래 「AI 스튜디오 먼저」 절). 무료 등급이라 공개할 글 · 우리가 쓴 공개 카피만 보낸다.
+ * 검수(역할 맹검 · 카본검수 · 현지어대조, 또는 검수 · --검수를 준 부름)는 2027-01-03까지 웹먼저 · 스튜디오먼저를 줘도 바로 agy다(12-24, 카본웹부르기.js 통로고르기).
+ * 그림(12-24): 부르기의 그림들이나 손잡이의 --그림 <파일>(여러 번)을 주면 agy가 그림을 직접 열어 보고 답한다. 그림이 있는 부름은 늘 agy다.
+ *   한 장이라도 열지 않고 낸 답은 받지 않는다 — agy가 남기는 도구 사건으로 확인한다(12-25, 연파일 · 연것확인).
  *
  * 사용:
  *   node tools/lib/제미나이구독호출.js --model <정책 모델> [--thinking high] [--역할 카본검수]
- *     [--schema <json>] -o <출력> [--timeout <ms>] [--웹 | --스튜디오]   (프롬프트 = stdin)
- *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking, 역할, 웹먼저, 스튜디오먼저 })
+ *     [--schema <json>] -o <출력> [--timeout <ms>] [--웹 | --스튜디오] [--검수] [--그림 <파일> …]   (프롬프트 = stdin)
+ *   const { 부르기 } = require('./제미나이구독호출.js');  → await 부르기({ model, prompt, schema, thinking, 역할, 웹먼저, 스튜디오먼저, 검수, 그림들 })
  */
 
 const fs = require('fs');
@@ -168,6 +171,27 @@ function 결과읽기(stdout) {
   return { init: init ? init.init : null, result: 결과들[0] };
 }
 
+/* 이 사건이 파일을 연 것이면 그 경로(agy가 적은 그대로), 아니면 '' — stream-json은 도구를 쓸 때마다 step_update를 남긴다(12-25 실측).
+ * 그림 · 영상을 열면 read_file이 DONE으로 끝나고, 없는 파일은 ERROR다. 그림이 아닌 파일은 글로 열려 DONE이어도 output에
+ * 「1 lines, 1 bytes」가 붙는다 — 그림 · 영상을 본 것이 아니니 세지 않는다. */
+const 여는도구 = new Set(['read_file', 'view_file']);
+function 연파일(사건) {
+  const s = 사건 && 사건.event === 'step_update' && 사건.step_update;
+  if (!s || s.step_type !== 'tool' || s.state !== 'DONE' || !여는도구.has(s.tool_name)) return '';
+  const 정보 = s.tool_info || {};
+  if (정보.error || /^\d+ lines?, \d+ bytes/.test(String(정보.output || ''))) return '';
+  return Object.values(정보.parameters || {}).find((v) => typeof v === 'string') || ''; // { Path, ImageOptions? · VideoOptions? }
+}
+
+/** 방에 붙인 그림 · 영상을 agy가 모두 열고 답했나(받음 = agy받기의 결과). 하나라도 열지 않았으면 던진다 — 보지 않은 것을 본 척한 검수를 받지 않게.
+ *  이번 방에 둔 그 파일이어야 한다. 이름만 같은 다른 폴더의 파일을 연 것은 세지 않는다. 방 경로는 줄인 이름(RUNNER~1)이나 링크일 수 있어 풀린 경로로도 본다. */
+function 연것확인(받음, 방, 이름들) {
+  const 꼴 = (...길) => { const p = path.resolve(...길).normalize('NFC'); return process.platform === 'win32' ? p.toLowerCase() : p; };
+  const 연 = new Set((받음.연것 || []).map((p) => 꼴(방, p)));
+  const 안연 = 이름들.filter((n) => ![방, fs.realpathSync.native(방)].some((d) => 연.has(꼴(d, n))));
+  if (안연.length) throw new Error(`agy가 붙인 파일을 열지 않고 답했다(${안연.join(', ')}) — 보지 않고 낸 답이라 받지 않는다. 같은 명령으로 다시 부른다`);
+}
+
 /* 받은 init·result를 지금까지와 같은 기록 모양으로 만든다. 성공이 아니거나, 고른 모델이 요청과 다르거나,
  * 답이 비었으면 멈춘다. */
 function 기록만들기({ init, result }, { model, thinking, selectedModel }) {
@@ -212,7 +236,7 @@ const 끝남여유Ms = 5_000;
 /**
  * agy를 띄워 stdout을 줄마다 읽는다. 끝나기를 기다렸다 읽지 않는다 — 10-19 긴 검수에서 agy가 답(result 사건)을
  * 3분 만에 내고도 17분 넘게 끝나지 않아, 종료를 기다리던 spawnSync가 시간 제한에 걸려 받은 답까지 버렸다.
- * result가 오면 { init, result, 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
+ * result가 오면 { init, result, 연것(열어 본 파일 경로들), 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
  * 묶음을 닫고, 닫았으면 true를 돌려준다. result 전에 끝나거나, 제한Ms가 지나거나, JSON이 아닌 줄이 오면
  * 묶음을 닫고 오류로 끝난다.
  */
@@ -235,6 +259,7 @@ function agy받기({ args, cwd, input, env, 제한Ms = 330_000, 여유Ms = 끝�
     let init = null;
     let 정해짐 = false;
     let 나감후 = null;
+    const 연것 = [];
     const 제한 = setTimeout(() => 끝(new Error(`agy가 ${Math.round(제한Ms / 1000)}초 안에 결과를 내지 않았다(시간 제한)`)), 제한Ms);
     function 끝(e, 값) {
       if (정해짐) return;
@@ -248,7 +273,9 @@ function agy받기({ args, cwd, input, env, 제한Ms = 330_000, 여유Ms = 끝�
       let 사건;
       try { 사건 = 사건읽기(줄, ++번호); } catch (e) { 끝(e); return; }
       if (사건 && 사건.event === 'init' && 사건.init) init = 사건.init;
-      if (사건 && 사건.event === 'result' && 사건.result) 끝(null, { init, result: 사건.result });
+      const 연 = 연파일(사건);
+      if (연) 연것.push(연);
+      if (사건 && 사건.event === 'result' && 사건.result) 끝(null, { init, result: 사건.result, 연것 });
     }
     const 남은줄 = () => { const 줄 = 버퍼; 버퍼 = ''; 줄읽기(줄); };
     const 결과없음 = (code, signal) => {
@@ -329,6 +356,35 @@ function 비밀환경걷기(env = process.env) {
 const 도구없이 = '[이 요청은 도구 없이 답한다] 파일 읽기·명령 실행·검색 같은 도구를 쓰지 말고, '
   + '아래에 주어진 글만 보고 바로 답해라. 다른 문서를 읽어야 하는 요청이 아니다.\n\n';
 
+/* ── 그림(12-24) ──────────────────────────────────────────────────
+ * 그림을 붙이는 검수(화면 묶음의 「후」 캡처 · 시안 맹검)는 웹만 그림을 봐서 웹 줄에 섰다. 12-24 유호님 「웹으로 하지말고 … 전부 cli 나 터미널로」에 맞춰
+ * agy도 그림을 본다 — 이번 호출의 빈 방에 그림1.png … 으로 베껴 두고, 그 파일만 read_file로 열게 한다(영상 직시청 carbonWatchFiles와 같은 길).
+ * 12-24 실측: 390px 캡처 한 장 100초, 1440px 두 장과 390px 한 장(가장 큰 것 2.0MB) 133초에 화면 글자를 그대로 읽었다. */
+const 그림한도 = 10;
+const 그림꼴 = /\.(?:png|jpe?g|webp)$/i;
+/** 앞 열두 바이트로 본 그림인가(PNG · JPEG · WebP) — 이름만 그림인 파일은 agy가 글로 연다(12-25). */
+const 그림머리인가 = (b) => /^(?:\x89PNG\r\n\x1a\n|\xff\xd8\xff|RIFF[^]{4}WEBP)/.test(b.toString('latin1'));
+/** 방에 베낄 때의 이름(그림1.png …) — 부르는 쪽이 의뢰 글에 어느 그림인지 적을 때도 이것을 쓴다. */
+const 그림이름들 = (그림들) => 그림들.map((g, i) => `그림${i + 1}${path.extname(g).toLowerCase()}`);
+const 그림보고 = (이름들) => `[이 요청은 그림 ${이름들.length}장을 눈으로 보고 답한다] 먼저 현재 작업 폴더의 그림 파일 ${이름들.join(', ')}을(를) read_file 도구(ImageOptions의 MediaResolution은 high)로 하나도 빠짐없이 직접 열어 본다. `
+  + '그 밖의 파일 읽기·명령 실행·검색은 하지 말고, 그 그림과 아래에 주어진 글만 보고 답해라. 열지 못한 그림이 있으면 본 척하지 말고 어느 것을 못 열었는지 답에 적어라.\n\n';
+
+/** 붙일 그림을 확인해 절대 경로로 돌려준다 — 없는 파일 · 빈 파일 · 그림이 아닌 파일(이름만 그림인 것도)은 부르기 전에 멈춘다. 정말 열었는지는 부른 뒤 연것확인이 본다. */
+function 그림확인(그림들) {
+  const 목록 = (그림들 == null ? [] : Array.isArray(그림들) ? 그림들 : [그림들]).map((g) => path.resolve(String(g)));
+  if (목록.length > 그림한도) throw new Error(`그림은 한 번에 ${그림한도}장까지다(받은 수 ${목록.length})`);
+  for (const g of 목록) {
+    if (!그림꼴.test(g)) throw new Error(`그림 파일(png · jpg · webp)이 아니다: ${g}`);
+    let 크기 = 0;
+    try { 크기 = fs.statSync(g).size; } catch { throw new Error(`그림 파일이 없다: ${g}`); }
+    if (!크기) throw new Error(`그림 파일이 비었다: ${g}`);
+    const 머리 = Buffer.alloc(12), fd = fs.openSync(g, 'r');
+    try { fs.readSync(fd, 머리, 0, 12, 0); } finally { fs.closeSync(fd); }
+    if (!그림머리인가(머리)) throw new Error(`그림이 아니거나 깨진 파일이다(png · jpg · webp 머리가 없다): ${g}`);
+  }
+  return 목록;
+}
+
 /* ── 웹 ──────────────────────────────────────────────────────────
  * 12-16 유호님 「이것도 전부 옮겨」 — 글만 주고받는 PC 예약 가운데 이 통로를 쓰는 셋(그록 콜드메일 초안 · 영업 메일 다시 쓰기 ·
  * 티스토리 주간 검사)의 카본은 Gemini Ultra 웹 카본(tools/lib/카본웹부르기.js, 종류 「글」)이 먼저 받는다. 웹먼저(부르기) · --웹(손잡이)을
@@ -338,10 +394,11 @@ const 도구없이 = '[이 요청은 도구 없이 답한다] 파일 읽기·명
 const 웹지시 = '이 대화는 SYNK의 글 의뢰다. 첨부한 글 파일 「의뢰」가 의뢰서 전문이다. 처음부터 끝까지 읽고 그 안의 지시를 그대로 따르라.\n'
   + '검색하거나 다른 자료를 찾지 말고, 의뢰서에 주어진 글만 보고 답한다.';
 
-/** 이 부름을 웹이 먼저 받을까 — 카본(아르곤 요청은 카본으로 올린다)이고 카본웹먼저.웹먼저인가가 「예」일 때. 시험웹(웹묻기를 바꿔 끼운 시험)은 가짜 agy여도 본다. */
-function 웹으로갈까({ model, thinking = 'high', env = process.env, 플랫폼 = process.platform, 시험웹 = false } = {}) {
+/** 이 부름을 웹이 먼저 받을까 — 카본(아르곤 요청은 카본으로 올린다)이고 카본웹먼저.웹먼저인가가 「예」일 때. 시험웹(웹묻기를 바꿔 끼운 시험)은 가짜 agy여도 본다.
+ *  검수면 2027-01-03까지 아니오다(지금은 시험이 바꿔 끼운다). */
+function 웹으로갈까({ model, thinking = 'high', env = process.env, 플랫폼 = process.platform, 시험웹 = false, 검수 = false, 지금 } = {}) {
   if (카본올림(model, thinking).model !== 'gemini-4-carbon') return false;
-  return require('./카본웹먼저.js').웹먼저인가({ env: 시험웹 ? { ...env, SYNK_AGY_BIN: '' } : env, 플랫폼 });
+  return require('./카본웹먼저.js').웹먼저인가({ env: 시험웹 ? { ...env, SYNK_AGY_BIN: '' } : env, 플랫폼, 검수, 지금 });
 }
 
 /** 웹 카본에 한 번 묻고 agy 기록과 같은 꼴로 돌려준다(route gemini-web · 통로 웹). 스키마가 없으면 받을꼴 「글」(웹받을꼴 json이면 JSON 하나). */
@@ -381,10 +438,10 @@ function 스튜디오모델고르기(model, thinking = 'high') {
   return 스튜디오모델들.includes(String(r.model)) && String(r.thinking || 'high') === 'high' ? String(r.model) : null;
 }
 
-/** 이 부름을 AI 스튜디오가 먼저 받을까 — 보낼 모델이 있고 카본웹먼저.웹먼저인가가 「예」일 때. 시험웹은 웹으로갈까와 같다. */
-function 스튜디오로갈까({ model, thinking = 'high', env = process.env, 플랫폼 = process.platform, 시험웹 = false } = {}) {
+/** 이 부름을 AI 스튜디오가 먼저 받을까 — 보낼 모델이 있고 카본웹먼저.웹먼저인가가 「예」일 때. 시험웹 · 검수 · 지금은 웹으로갈까와 같다. */
+function 스튜디오로갈까({ model, thinking = 'high', env = process.env, 플랫폼 = process.platform, 시험웹 = false, 검수 = false, 지금 } = {}) {
   if (!스튜디오모델고르기(model, thinking)) return false;
-  return require('./카본웹먼저.js').웹먼저인가({ env: 시험웹 ? { ...env, SYNK_AGY_BIN: '' } : env, 플랫폼 });
+  return require('./카본웹먼저.js').웹먼저인가({ env: 시험웹 ? { ...env, SYNK_AGY_BIN: '' } : env, 플랫폼, 검수, 지금 });
 }
 
 /** AI 스튜디오에 한 번 묻고 agy 기록과 같은 꼴로 돌려준다(route ai-studio · 통로 스튜디오). 지시 한도가 없어 의뢰를 그대로 싣는다.
@@ -420,12 +477,18 @@ async function main(argv = process.argv.slice(2), { 읽기 = () => fs.readFileSy
   if (schema && !fs.existsSync(schema)) throw new Error(`스키마를 못 찾았다: ${schema}`);
   // 역할 이름은 agy를 부르기 전에 확인한다 — 오타가 조용히 기본 차례로 가지 않게
   const 역할 = 제미나이역할.역할정하기(값(argv, '--역할') ?? env.SYNK_AGY_ROLE);
+  // 검수(역할이 검수이거나 --검수)는 2027-01-03까지 --웹 · --스튜디오를 줘도 바로 agy다(12-24). 그림이 있으면 늘 agy — 웹 · 스튜디오 길은 글만 싣는다
+  const 검수 = argv.includes('--검수') || 제미나이역할.검수역할인가(역할);
+  const 그림들 = 그림확인(argv.flatMap((a, i) => (a === '--그림' ? [argv[i + 1]] : [])).map((g) => {
+    if (g === undefined || g.startsWith('--')) throw new Error('--그림 뒤에 그림 파일이 없다');
+    return g;
+  }));
   const prompt = 읽기();
   if (!prompt.trim()) throw new Error('stdin 프롬프트가 비었다');
 
   // --웹(12-16): 웹 카본이 먼저 받고, 던지면 까닭 한 줄을 남기고 아래 agy로 한 번 넘긴다(카본이 아니거나 손 스위치가 agy면 바로 agy)
   let 웹 = false;
-  if (argv.includes('--웹')) { try { 웹 = 웹으로갈까({ model, thinking, env, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(웹막힘줄(e)); } }
+  if (argv.includes('--웹') && !그림들.length) { try { 웹 = 웹으로갈까({ model, thinking, env, 플랫폼, 시험웹: Boolean(웹묻기), 검수 }); } catch (e) { console.error(웹막힘줄(e)); } }
   if (웹) {
     try {
       const 기록 = await 웹으로부르기({ model, thinking, prompt, schema: schema ? JSON.parse(fs.readFileSync(schema, 'utf8')) : null, 역할, timeoutMs, 웹묻기 });
@@ -440,7 +503,7 @@ async function main(argv = process.argv.slice(2), { 읽기 = () => fs.readFileSy
   // --스튜디오(12-18 「옮겨 줘」): AI 스튜디오 놀이터가 먼저 받고, 던지면 까닭 한 줄을 남기고 아래 agy로 한 번 넘긴다(카본 · 하이드로젠 high만,
   // --웹으로 웹이 이미 맡았으면 오지 않는다). 무료 등급이라 남의 글이 든 의뢰에는 붙이지 않는다 — 질문형 글 주간 회차처럼 공개할 글만
   let 스튜디오 = false;
-  if (!웹 && argv.includes('--스튜디오')) { try { 스튜디오 = 스튜디오로갈까({ model, thinking, env, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(스튜디오막힘줄(e)); } }
+  if (!웹 && argv.includes('--스튜디오') && !그림들.length) { try { 스튜디오 = 스튜디오로갈까({ model, thinking, env, 플랫폼, 시험웹: Boolean(웹묻기), 검수 }); } catch (e) { console.error(스튜디오막힘줄(e)); } }
   if (스튜디오) {
     try {
       const 기록 = await 스튜디오로부르기({ model, thinking, prompt, schema: schema ? JSON.parse(fs.readFileSync(schema, 'utf8')) : null, 역할, timeoutMs, 웹묻기 });
@@ -458,7 +521,7 @@ async function main(argv = process.argv.slice(2), { 읽기 = () => fs.readFileSy
   // 12-07 유호님 「계정마다 역할별로 세션 나눠서 집행하면 서버에 문제가 없을것같은데」 — 12-01의 「같은 호출을 다른 계정으로 다시 보내지
   // 않는다」를 바꿨다. 계정 탓인 막힘(한도 · 서버 오류 · 로그인 · 설정 — 넘길까닭)만 다음 계정으로 넘기고, 시간 넘김 · 빈 답 · 출력 꼴 ·
   // 모델 바뀜은 계정을 바꿔도 같아 넘기지 않는다(GPT agy-unmet23-e GA8 ~ k GA3이 걱정한 「한도가 아닌 실패의 되풀이」를 막는다).
-  return 넘기며({ 역할, model, thinking, schema, timeoutMs, prompt, out });
+  return 넘기며({ 역할, model, thinking, schema, timeoutMs, prompt, out, ...(그림들.length ? { 그림들 } : {}) });
 }
 
 /* 막힌 호출을 다음 계정으로 넘길 까닭(12-07) → '한도' · '서버오류' · '로그인' · '설정' · null.
@@ -523,7 +586,7 @@ async function 넘기며부르기({ 역할 = '기본', 고르기 = (제외) => a
   }
 }
 
-async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, prompt, out, 다시확인 = (a) => agy계정.읽어보기(a) }) {
+async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, prompt, out, 그림들 = [], 다시확인 = (a) => agy계정.읽어보기(a) }) {
   // 서버 홈 · 계정 폴더는 실제로 도는 그 홈의 settings.json을 본다 — useG1Credits · modelProvider 우회를 홈마다 막는다
   구독설정확인(계정.서버홈 || 계정.집 ? agy계정.설정파일(계정) : 설정파일());
   if (계정.집 || 계정.서버홈 || !['시험', '단일계정'].includes(계정.까닭)) console.error(`참고: agy 계정 ${계정.이름}(${계정.까닭}${계정.몫?.주간 != null ? ` · 주간 ${(계정.몫.주간 * 100).toFixed(1)}% 남음` : ''})`);
@@ -547,7 +610,9 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
     // 그 인자를 모르는 옛 agy는 계정 폴더로 부르지 않는다 — 기본 계정은 그대로 부른다.
     const 기록파일 = 계정.집 ? path.join(방, 'agy-call.log') : null;
     if (기록파일) args.push('--log-file', 기록파일);
-    const input = JSON.stringify({ event: 'user', message: { content: 도구없이 + prompt } }) + '\n';
+    const 볼그림 = 그림확인(그림들), 그림이름 = 그림이름들(볼그림);
+    볼그림.forEach((g, i) => fs.copyFileSync(g, path.join(방, 그림이름[i])));
+    const input = JSON.stringify({ event: 'user', message: { content: (그림이름.length ? 그림보고(그림이름) : 도구없이) + prompt } }) + '\n';
     // agy는 켜질 때 15분에 한 번 스스로 업데이트를 확인한다. 그 확인이 콘솔 없이 `agy --version`을 띄워
     // 유호님 화면에 Windows Terminal 창이 떴다(11-15). 값은 'true'여야 한다('1'은 무시하고 확인했다).
     // 업데이트는 예약 「SYNK agy 업데이트」(tools/agy업데이트.js)가 하루 한 번 따로 한다.
@@ -578,6 +643,7 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
         const 실제 = 기록파일 ? agy계정.로그계정(기록파일) : null;
         if (!agy계정.계정맞음(계정, 실제)) throw new Error(`agy 계정 폴더 ${계정.이름}의 실제 로그인(${실제})이 이름표(${계정.메일})와 다르다 — 그 폴더에 다시 로그인하거나 이름표를 고친다`);
       } catch (e) { agy계정.기억지우기(계정); throw e; }
+      연것확인(받음, 방, 그림이름);
       if (계정.집 || 계정.서버홈) 기록.account = 계정.이름; // 기본 계정의 기록 모양은 그대로 둔다
       const 절대출력 = path.resolve(out);
       fs.mkdirSync(path.dirname(절대출력), { recursive: true });
@@ -600,18 +666,23 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
  * 역할(12-07)을 주면 자식에 --역할로 넘긴다. 안 주면 자식이 SYNK_AGY_ROLE(이 프로세스의 환경)을 물려받고, 그것도 없으면 기본 차례다.
  * 웹먼저(12-16 「이것도 전부 옮겨」)를 주면 카본 부름은 웹 카본이 이 프로세스에서 먼저 받고, 던지면 까닭 한 줄을 남기고 아래 agy 자식으로 한 번 넘긴다.
  * 스튜디오먼저(12-18 「옮겨 줘」)를 주면 카본 · 하이드로젠 high 부름은 AI 스튜디오 놀이터가 먼저 받고, 던지면 같은 식으로 agy에 한 번 넘긴다(위 「AI 스튜디오 먼저」).
- * 웹받을꼴 'json'은 스키마 없는 부름에서 JSON이 아닌 웹 · 스튜디오 답을 버리고 agy로 넘기게 한다. 웹묻기 · 플랫폼은 시험이 바꿔 끼운다. */
-function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할, 웹먼저 = false, 스튜디오먼저 = false, 웹받을꼴 = null, 웹묻기 = null, 플랫폼 = process.platform } = {}) {
-  try { if (역할 != null) 제미나이역할.역할정하기(역할); } catch (e) { return Promise.reject(e); }
-  const agy로 = () => agy자식부르기({ model, prompt, schema, thinking, timeoutMs, 역할 });
+ * 웹받을꼴 'json'은 스키마 없는 부름에서 JSON이 아닌 웹 · 스튜디오 답을 버리고 agy로 넘기게 한다. 웹묻기 · 플랫폼 · 지금은 시험이 바꿔 끼운다.
+ * 검수(12-24)는 이 부름이 검수라는 뜻이다. 안 주면 역할(맹검 · 카본검수 · 현지어대조)로 안다. 검수는 2027-01-03까지 웹먼저 · 스튜디오먼저를 줘도 바로 agy다.
+ * 그림들(파일 경로 목록)을 주면 agy가 그림을 직접 열어 본다. 웹 · 스튜디오 길은 글만 실어 그림이 있으면 늘 agy다. */
+function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할, 웹먼저 = false, 스튜디오먼저 = false, 웹받을꼴 = null, 웹묻기 = null, 플랫폼 = process.platform,
+  검수 = 제미나이역할.검수역할인가(역할 ?? process.env.SYNK_AGY_ROLE), 지금, 그림들 = [] } = {}) {
+  let 그림;
+  try { if (역할 != null) 제미나이역할.역할정하기(역할); 그림 = 그림확인(그림들); } catch (e) { return Promise.reject(e); }
+  const agy로 = () => agy자식부르기({ model, prompt, schema, thinking, timeoutMs, 역할, 그림들: 그림 });
+  if (그림.length) return agy로();
   let 웹 = false;
-  try { 웹 = Boolean(웹먼저) && 웹으로갈까({ model, thinking, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(웹막힘줄(e)); }
+  try { 웹 = Boolean(웹먼저) && 웹으로갈까({ model, thinking, 플랫폼, 시험웹: Boolean(웹묻기), 검수, 지금 }); } catch (e) { console.error(웹막힘줄(e)); }
   if (웹) {
     return 웹으로부르기({ model, thinking, prompt, schema, 받을꼴: 웹받을꼴, 역할: 역할 ?? process.env.SYNK_AGY_ROLE, timeoutMs, 웹묻기 })
       .catch((e) => { console.error(웹막힘줄(e)); return agy로(); });
   }
   let 스튜디오 = false;
-  try { 스튜디오 = Boolean(스튜디오먼저) && 스튜디오로갈까({ model, thinking, 플랫폼, 시험웹: Boolean(웹묻기) }); } catch (e) { console.error(스튜디오막힘줄(e)); }
+  try { 스튜디오 = Boolean(스튜디오먼저) && 스튜디오로갈까({ model, thinking, 플랫폼, 시험웹: Boolean(웹묻기), 검수, 지금 }); } catch (e) { console.error(스튜디오막힘줄(e)); }
   if (스튜디오) {
     return 스튜디오로부르기({ model, thinking, prompt, schema, 받을꼴: 웹받을꼴, 역할: 역할 ?? process.env.SYNK_AGY_ROLE, timeoutMs, 웹묻기 })
       .catch((e) => { console.error(스튜디오막힘줄(e)); return agy로(); });
@@ -620,12 +691,13 @@ function 부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs,
 }
 
 /* agy 길 — 이 파일을 자식으로 띄워 손잡이(main)와 같은 길로 부른다(웹먼저 없이). */
-function agy자식부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할 } = {}) {
+function agy자식부르기({ model, prompt, schema = null, thinking = 'high', timeoutMs, 역할, 그림들 = [] } = {}) {
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-mn-sub-'));
   const 출력 = path.join(방, 'answer.json');
   const args = [__filename, '--model', model, '--thinking', thinking || 'high', '-o', 출력];
   if (timeoutMs) args.push('--timeout', String(timeoutMs));
   if (역할 != null && String(역할).trim()) args.push('--역할', String(역할).trim());
+  for (const g of 그림들) args.push('--그림', g);
   if (schema) {
     const 스키마 = path.join(방, 'schema.json');
     fs.writeFileSync(스키마, JSON.stringify(schema), 'utf8');
@@ -656,7 +728,7 @@ function agy자식부르기({ model, prompt, schema = null, thinking = 'high', t
 
 module.exports = {
   경로표, 카본올림, 하이드로젠올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
-  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 웹으로갈까, 웹으로부르기, 스튜디오모델들, 스튜디오모델고르기, 스튜디오로갈까, 스튜디오로부르기,
+  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 그림한도, 그림꼴, 그림확인, 그림이름들, 연파일, 연것확인, 웹으로갈까, 웹으로부르기, 스튜디오모델들, 스튜디오모델고르기, 스튜디오로갈까, 스튜디오로부르기,
 };
 
 if (require.main === module) {

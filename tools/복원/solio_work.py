@@ -67,11 +67,17 @@ def git(root, *args):
     return r.stdout.decode("utf-8")
 
 
+def went_elsewhere(root, before):
+    """HEAD left the listed commit. Moving forward from it is fine, because that commit is still there.
+
+    Many windows commit to one repository, so branches move every few minutes while this runs."""
+    now = git(root, "rev-parse", "--verify", "HEAD").strip()
+    return now != before and git(root, "merge-base", before, now).strip() != before
+
+
 def working_set(root):
     """Include the actual worktree, even when HEAD has not reached the tracking remote."""
-    def head():
-        return git(root, "rev-parse", "--verify", "HEAD").strip()
-    before = head()
+    before = git(root, "rev-parse", "--verify", "HEAD").strip()
     # %(HEAD) is '*' only on the checked-out branch, blank on detached HEAD.
     refs = git(root, "for-each-ref", "--format=%(HEAD)%00%(refname)%00%(objectname)%00%(upstream)",
                "refs/heads", "refs/remotes").splitlines()
@@ -97,7 +103,7 @@ def working_set(root):
                            "--name-only", "-z", common, before, "--").split("\0"))
     elif not base:
         changed.update(git(root, "ls-files", "-z").split("\0"))
-    if head() != before:
+    if went_elsewhere(root, before):
         raise RuntimeError("GIT_MOVED")
     return {"head": before, "branch": branch, "upstream": base, "deleted": []}, sorted(changed - {""})
 
@@ -140,9 +146,9 @@ def pack_local(root, stage, info, changed):
         err = RuntimeError("GIT_PACK")
         err.private = (str(root) + " pack exit=" + str(proc.returncode)).encode()
         raise err
-    if (git(root, "rev-parse", "--verify", "HEAD").strip() != info["head"] or
-            refs != git(root, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads").splitlines()
-            or stashes != git(root, "stash", "list", "--format=%H").splitlines()):
+    # The pack holds the object IDs listed above, so a branch or stash that moves meanwhile
+    # takes nothing out of it. Its newer commits go into the next round.
+    if went_elsewhere(root, info["head"]):
         raise RuntimeError("GIT_MOVED")
     return dest
 
