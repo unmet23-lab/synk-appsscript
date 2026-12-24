@@ -1,7 +1,7 @@
 /* 「한 잔」: 누르고 있으면 우유가 차오르고, 선에서 뗀다. 여덟 잔을 따르는 동안 순간 맞춤 엔진이 잔과 빠르기와 선을 나에게 맞춘다 */
 import { GlassView } from './glass-gl.js';
 import { ALL, CUP as W, PACE, PEOPLE, SEVEN, KOREAN } from './words.js';
-import { clamp, mix, calm, isWide, density, rise, button, keep, parts } from './parts.js';
+import { clamp, mix, calm, isWide, density, rise, button, keep, parts, pause } from './parts.js';
 
 const Flow = globalThis.SynkFlow;
 const RATE = [98, 122, 152, 188, 234, 290];                      // 가운데 잔에서 우유 윗면이 오르는 빠르기(판의 점/초)
@@ -38,12 +38,12 @@ export async function mountCup(root, shell) {
     /* 문 앞: 글 위에 잔이 선다. 눕힌 휴대폰에서는 글 오른쪽에 선다 */
     const low = wide && h < 560, text = low ? pad + el.door.firstElementChild.offsetWidth + 10 : 0, floor = low ? h - 14 : el.door.offsetTop - (wide ? 6 : 2), s = Math.min((floor - (low ? 26 : wide ? 84 : 60)) / (905 + 92), (w / 2 - text - (low ? 10 : wide ? 90 : 20)) / 620);
     seat = { at: low ? (text / (w / 2) + 1) / 2 : .5, foot: floor - 92 * s, s, mirror: 58 };
-    view.size(w, h, density(w, h)); was = -1; app.drawn = false; put(shell.edge()); place(); if (row) line_up();
+    view.size(w, h, density(w, h)); was = -1; app.drawn = 0; put(shell.edge()); place(); if (row) line_up();
   }
   /* 문이 열린 만큼 문 앞의 자리에서 놀이할 자리로 옮긴다. 자리가 바뀌었으면 참 */
   function put(edge) {
     if (edge === was) return false; was = edge; const k = clamp((edge - .5) * 2, 0, 1), top = box.top, text = box.text;
-    box = { ...play, x: mix(play.w * edge * seat.at, play.x, k), foot: mix(seat.foot, play.foot, k), s: mix(seat.s, play.s, k), mirror: mix(seat.mirror, play.mirror, k) }; if (past()) Object.assign(box, { top, text }); return true;
+    box = { ...play, x: mix(play.w * edge * seat.at, play.x, k), foot: mix(seat.foot, play.foot, k), s: mix(seat.s, play.s, k), mirror: mix(seat.mirror, play.mirror, k), k }; if (past()) Object.assign(box, { top, text }); return true;
   }
   /* 글의 높이: 넓은 화면에서는 흰 선에 맞추고, 마지막 장면에서는 위로 올린다 */
   const lineY = (c, b = box) => b.foot - (spec.foot - view.level(c.n, c.aim)) * b.s;
@@ -66,8 +66,8 @@ export async function mountCup(root, shell) {
     return '';
   }
   function paint(c, dx, t) {
-    const live = c.pouring || c.tail > -1e4;
-    view.draw(c.n, { x: box.x + dx, foot: box.foot, s: box.s, fill: c.fill, bob: c.bob, seed: Math.floor(t * 24), line: { at: c.aim, alpha: c.show }, mirror: box.mirror, pour: live ? { r: radius(c.at.pace), tail: c.pouring ? -1e4 : c.tail, head: c.pouring ? c.head : 1e4, time: c.time } : null });
+    const live = c.pouring || c.tail > -1e4, roof = !box.wide && box.k < 1 ? spec.foot - (box.foot - mix(46, -100, box.k)) / box.s : -1e4;       // 휴대폰의 문 앞에서는 줄기가 로고 아래 어둠에서 스며 나온다
+    view.draw(c.n, { x: box.x + dx, foot: box.foot, s: box.s, fill: c.fill, bob: c.bob, seed: Math.floor(t * 24), line: { at: c.aim, alpha: c.show }, mirror: box.mirror, pour: live ? { r: radius(c.at.pace), tail: Math.max(roof, c.pouring ? -1e4 : c.tail), head: c.pouring ? c.head : 1e4, time: c.time, fade: roof > -1e4 ? 100 / box.s : 0 } : null });
   }
   /* 지난 잔은 왼쪽으로, 새 잔은 오른쪽에서 */
   function swap(fill) { gone = calm || !now ? null : { c: now, t: 0 }; now = fill; now.slide = gone ? 0 : 1; }
@@ -143,7 +143,7 @@ export async function mountCup(root, shell) {
   /* ── 돌리기 ── */
   function frame(dt, t, edge) {
     const moved = put(edge); if (row && past()) { view.clear(); return parade(dt, t); } if (!now) return;
-    if (app.scene === 'door' && !act && !moved && !gone && (now.slide ?? 1) >= 1 && now.still > 1.4 && app.drawn) return; app.drawn = true;      // 문 앞에서 쉬는 동안에는 그리지 않는다
+    if (app.scene === 'door' && !act && !moved && !gone && (now.slide ?? 1) >= 1 && now.still > 1.4 && app.drawn > 2) return; app.drawn += 1;      // 문 앞에서 쉬는 동안에는 그리지 않는다. 한 번만 그리면 아이폰이 내보이지 않아 세 번은 그린다
     view.clear(); if (app.scene === 'door') perform(dt); if (want && app.scene === 'aim' && (now.slide ?? 1) > .82) { want = false; open(); } if (flow(dt) === 'full') { close(); if (app.scene === 'aim') judge(); }
     const go = x => 1 - (1 - x) ** 3, D = Math.min(box.w - box.x, box.w * .5) + 330 * box.s;
     if (gone) { gone.t += dt / .62; if (gone.t >= 1) gone = null; else paint(gone.c, -go(gone.t) * (box.x + 330 * box.s) * 1.05, t); }
@@ -170,11 +170,11 @@ export async function mountCup(root, shell) {
   Object.assign(app, { view, now: () => now, box: () => box, mine: () => mine });
   await need(START.cup + 1); now = stand(START.cup); if (calm) now.fill = now.aim; layout(); root.classList.add('ready');
   return {
-    app, layout() { layout(); again(); }, frame, show, press, release, leave,
-    enter(pour) { begin(pour); (async () => { const mark = ticket; for (const n of [2, 4, 1, 5]) { if (mark !== ticket && app.scene === 'door') return; await need(n); } app.loaded = true; })(); },
+    app, layout() { layout(); again(); if (Number(el.gap.style.opacity)) bracket(); }, frame, show, press, release, leave,
+    enter(pour) { begin(pour); (async () => { const mark = ticket; await pause(950); for (const n of [2, 4, 1, 5]) { if (mark !== ticket && app.scene === 'door') return; await need(n); } app.loaded = true; })(); },
     /* 문 앞에서 보여 줄 다른 잔을 한가할 때 올린다 */
     extra: () => need(4).then(() => need(2)),
     /* 다른 놀이가 화면을 채우면 문 앞의 잔만 남기고 내려놓는다. 따르던 시범은 다 따른 채로 멈춘다 */
-    rest() { if (act) { act = null; gone = null; Object.assign(now, { fill: now.aim, pouring: false, tail: -1e4, head: -1e4, still: 9, slide: 1 }); app.drawn = false; } for (const n of [...view.cups.keys()]) if (n !== now?.n && n !== START.cup + 1) { view.drop(n); loads.delete(n); } },
+    rest() { if (act) { act = null; gone = null; Object.assign(now, { fill: now.aim, pouring: false, tail: -1e4, head: -1e4, still: 9, slide: 1 }); app.drawn = 0; } for (const n of [...view.cups.keys()]) if (n !== now?.n && n !== START.cup + 1) { view.drop(n); loads.delete(n); } },
   };
 }

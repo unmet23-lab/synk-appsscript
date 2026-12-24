@@ -134,9 +134,12 @@ export class LensView {
     return { x: .5 + (-n * y - c * w) * k * F / s.w, y: .5 - x * k * F / s.h };
   }
 
-  size(cssW, cssH, dpr = Math.min(2, devicePixelRatio || 1)) { this.canvas.width = Math.round(cssW * dpr); this.canvas.height = Math.round(cssH * dpr); this.draw(); }
+  size(cssW, cssH, dpr = Math.min(2, devicePixelRatio || 1)) { this.canvas.width = Math.round(cssW * dpr); this.canvas.height = Math.round(cssH * dpr); this.due = 2; this.draw(); }
 
-  set(value) { Object.assign(this.value, value); this.draw(); }
+  set(value) { Object.assign(this.value, value); this.due = 2; this.draw(); }
+
+  /* 바뀐 뒤 두 번 더 그린다. 아이폰은 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는다 */
+  settle() { if (this.due > 0) { this.due -= 1; this.draw(); } }
 
   /* box: 그림에서 보일 구역(px). 안 주면 전부 */
   draw(box = this.box || [0, 0, this.spec.w, this.spec.h]) {

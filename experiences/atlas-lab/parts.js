@@ -3,6 +3,7 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const mix = (a, b, k) => a + (b - a) * k;
 export const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const EASE = 'cubic-bezier(.22,1,.36,1)';
+export const pause = ms => new Promise(r => setTimeout(r, ms));
 
 /* 넓은 화면인지. 눕힌 휴대폰도 넓은 화면으로 본다 */
 export const isWide = (w, h) => w / h > 1.05 && (w >= 860 || h < 560);

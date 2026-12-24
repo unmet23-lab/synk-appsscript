@@ -4,7 +4,7 @@ import { mountCup } from './cup.js';
 import { mountCut } from './cut.js';
 import { Sound } from './sound.js';
 import { ALL, KOREAN } from './words.js';
-import { clamp, calm, isWide } from './parts.js';
+import { clamp, calm, isWide, pause } from './parts.js';
 
 const root = document.querySelector('.lab'), rooms = { cup: root.querySelector('.cup'), cut: root.querySelector('.cut') }, REST = { home: .5, cup: 1, cut: 0 }, PAPER = { home: '#0a0a0a', cup: '#0a0a0a', cut: '#ffffff' };
 const sound = new Sound(), plays = {}, done = new Set(), app = globalThis.lab = { at: 'home', plays, sound };
@@ -35,7 +35,6 @@ function route(how) {
 }
 
 /* ── 첫 화면의 시범: 한쪽이 움직이는 동안 다른 쪽은 가만히 있는다 ── */
-const pause = ms => new Promise(r => setTimeout(r, ms));
 async function tour() {
   const mine = ++turn, here = () => mine === turn && app.at === 'home'; if (calm) return; await pause(350);
   while (here()) { for (const [name, rest] of [['cup', 450], ['cut', 900]]) { if (!here() || !plays[name]) return; await plays[name].show(); await pause(rest); while (document.hidden && here()) await pause(400); } }

@@ -2,7 +2,7 @@
 import { FocusView } from './focus-gl.js';
 import { LensView, RINGS } from './lens-gl.js';
 import { ALL, CUP, CUT as W, MISS, SPOT, TAG, WIDTH, MARK, PEOPLE, SEVEN, KOREAN } from './words.js';
-import { clamp, mix, calm, isWide, density, rise, button, keep, parts } from './parts.js';
+import { clamp, mix, calm, isWide, density, rise, button, keep, parts, pause } from './parts.js';
 
 const Flow = globalThis.SynkFlow;
 const APERTURE = [.0074, .0105, .01475, .0211, .0295];          // f/8, 5.6, 4, 2.8, 2: 초점에서 벗어난 만큼 얼마나 번지나
@@ -44,7 +44,6 @@ const seen = (v, u) => (2 - clamp(v, 1, 2)) * (1 - clamp(v, 0, 1) * (1 - clamp((
 const shown = { width: v => WIDTH[v], time: v => `${SECONDS[v]}초`, mark: v => MARK[v] };
 const breath = u => 1.04 + .012 * clamp(u / 3, -1, 1);           // 진짜 렌즈처럼 초점이 움직이면 화각도 아주 조금 변한다
 const sway = t => ({ dx: calm ? 0 : .0022 * Math.sin(t * .9) + .0012 * Math.sin(t * 2.3), dy: calm ? 0 : .0020 * Math.sin(t * 1.1 + 1) + .0010 * Math.sin(t * 2.7) });
-const pause = ms => new Promise(r => setTimeout(r, ms));
 
 export async function mountCut(root, shell) {
   const el = parts(root, ['stage', 'view', 'box', 'blink', 'sheet', 'film', 'side', 'top', 'lens', 'barrel', 'say', 'line', 'bold', 'light', 'sub', 'names', 'do', 'print', 'door']), { sound } = shell;
@@ -92,9 +91,9 @@ export async function mountCut(root, shell) {
     Object.assign(el.lens.style, { width: `${iw}px`, height: `${iw * .75}px`, transform: `translate(${ix}px, ${iy}px)` });
     /* 문 앞: 사진이 글 위를 꽉 채운다. 눕힌 휴대폰에서는 글 오른쪽에 선다 */
     const low = wide && h < 560; play = { w, h, wide, iw, x: 0, y: sy, sw, sh }; seat = low ? { low, x: el.door.offsetLeft + el.door.firstElementChild.offsetLeft + el.door.firstElementChild.offsetWidth + 18, h } : { low, x: 0, h: el.door.offsetTop - (wide ? 34 : 20) };
-    view.size(w, h, density(w, h)); view.buffer(...(app.scene === 'door' ? [w / 2 - seat.x, seat.h] : [sw, sh]).map(v => v * view.k)); was = -1; app.drawn = false; put(shell.edge());
+    view.size(w, h, density(w, h)); view.buffer(...(app.scene === 'door' ? [w / 2 - seat.x, seat.h] : [sw, sh]).map(v => v * view.k)); was = -1; app.drawn = 0; put(shell.edge());
     if (lens.spec) { lens.size(iw, iw * .75); for (const n of NAMES) { const a = lens.anchor(n); tags[n].style.left = `${a.x * iw}px`; tags[n].style.bottom = `${iw * .75 * (1 - TOP - .012)}px`; } }
-    if (app.scene === 'result') hero();
+    if (app.scene === 'result') hero(); if (live) live.from = live.to = [0, 0, box.sw, box.sh];      // 휴대폰을 돌리면 살아 있는 사진도 새 칸에 맞춘다
   }
   /* 문이 열린 만큼 문 앞의 칸에서 놀이할 칸으로 옮긴다. 자리가 바뀌었으면 참 */
   function put(edge) {
@@ -108,10 +107,11 @@ export async function mountCut(root, shell) {
   /* ── 그리기 ─────────────────────────── */
   const open = () => (frozen?.at ?? blurOf(lens.value.width)) * (frozen?.k || 1);   // 찍힌 사진은 그때의 폭으로 둔다. 링이 도는 동안 흔들리지 않게
   function frame(dt, t, edge) {
-    const moved = put(edge); clock = t; slow(dt); if (!sweep) return;
-    if (app.scene === 'door') { if (!perform(dt) && !moved && app.drawn) return; } else if (app.scene === 'aim') { if (box.k === 1) sweep.step(dt); else if (sweep.back) sweep.step(dt); if (sweep.passes === 3 && app.i === 0 && !touched) hint(); if (sweep.passes >= 6) shoot(true); }
-    if (app.scene === 'result') return; if (live) return alive(dt, t);
-    const photo = photoAt(app.i); if (!photo) return; app.drawn = true;
+    const moved = put(edge); clock = t; slow(dt); lens.settle(); if (!sweep) return;
+    /* 멈춘 장면도 세 번은 그린다. 아이폰은 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는다 */
+    if (app.scene === 'door') { if (perform(dt) || moved) app.drawn = 0; else if (app.drawn > 2) return; } else if (app.scene === 'aim') { if (box.k === 1) sweep.step(dt); else if (sweep.back) sweep.step(dt); if (sweep.passes === 3 && app.i === 0 && !touched) hint(); if (sweep.passes >= 6) shoot(true); }
+    if (app.scene === 'result') { if (app.drawn < 3) hero(); return; } if (live) return alive(dt, t);
+    const photo = photoAt(app.i); if (!photo) return; app.drawn += 1;
     const u = frozen ? frozen.u : sweep.u; if (!frozen || app.scene === 'door') crop = view.crop(photo, { zoom: breath(u), ratio: box.sw / box.sh, ...(app.scene === 'door' ? {} : sway(t)) });
     view.clear(); view.draw({ k: photo.k, focus: u, aperture: open(), crop, time: t, slack: frozen?.slack, rect: cell() });
     if (!frozen) follow(photo, u, crop); else if (app.scene === 'door' && moved && Number(el.box.style.opacity)) showBox(photo.near, true, crop, box.sh, true);
@@ -239,12 +239,12 @@ export async function mountCut(root, shell) {
   const room = () => box.sh - Math.round((box.sw - 14) / 8 * 4 / 3) - 2;                              // 큰 사진의 높이. 나머지는 여덟 장의 줄
   /* 고른 한 장을 찍힌 그대로 크게 그린다 */
   function hero() {
-    const s = app.shots[app.pick], h = room(); s.view = view.crop(photoOf(s.face), { zoom: 1.04, ratio: box.sw / h }); view.clear();
+    const s = app.shots[app.pick], h = room(); app.drawn += 1; s.view = view.crop(photoOf(s.face), { zoom: 1.04, ratio: box.sw / h }); view.clear();
     view.draw({ k: s.face, focus: s.u, aperture: s.at * s.blur, slack: s.slack, crop: s.view, time: 0, rect: cell(0, 0, box.sw, h) });
   }
   let shade = 0;
   function pick(j) {
-    app.pick = j; [...el.sheet.children].forEach((b, i) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); }); hero(); clearTimeout(shade); hideBox();
+    app.pick = j; app.drawn = 0; [...el.sheet.children].forEach((b, i) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); }); hero(); clearTimeout(shade); hideBox();
     const s = app.shots[j]; if (!calm) el.view.animate([{ opacity: .3 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }); if (s.spot) { showBox(s.spot, s.hit, s.view, room()); shade = setTimeout(() => app.scene === 'result' && hideBox(), 1700); }
   }
 
@@ -257,7 +257,7 @@ export async function mountCut(root, shell) {
   }
   function people() {
     sound.wake(); const all = [{ id: 'me', at: { ...app.now }, name: W.me }, ...Object.entries(SEVEN).map(([id, [width, time, mark]]) => ({ id, at: { width, time, mark }, name: PEOPLE[id].replace('\n', ' ') }))], from = [0, 0, box.sw, room()];
-    scene('people'); hideBox(); layout(); grow([0, 0, box.sw, box.sh], from); el.sheet.hidden = true; for (const n of NAMES) tags[n].classList.remove('on');
+    scene('people'); hideBox(); live = null; layout(); grow([0, 0, box.sw, box.sh], from); el.sheet.hidden = true; for (const n of NAMES) tags[n].classList.remove('on');
     below(box.wide || box.w >= 372 ? W.peopleNote : CUP.othersNote, [], [[W.mine, back]]);
     el.names.replaceChildren(...all.map((p, j) => { const b = button([p.name, () => { clearInterval(tour); choose(j, true); }]); b.dataset.w = p.name; return b; })); [...el.names.children].forEach((b, j) => rise(b, 90 + j * 35));
     const choose = (j, byHand) => {
@@ -295,9 +295,9 @@ export async function mountCut(root, shell) {
   await need(ORDER[0]); sweep = new Sweep(SECONDS[START.time], { even: true, rest: .3 }); if (calm) frozen = { u: 0 }; layout(); root.classList.add('ready');
   return {
     app, layout() { layout(); if (app.scene !== 'door') { fit(el.bold); fit(el.light); } }, frame, show, press, release() {}, leave,
-    enter() { begin(); need('lens').then(() => { if (!root.classList.contains('armed')) layout(); root.classList.add('armed'); }); (async () => { for (const k of ORDER.slice(1)) { if (app.scene === 'door') return; await need(k); } app.loaded = true; })(); },
+    enter() { begin(); need('lens').then(() => { if (!root.classList.contains('armed')) layout(); root.classList.add('armed'); }); (async () => { await pause(950); for (const k of ORDER.slice(1)) { if (app.scene === 'door') return; await need(k); } app.loaded = true; })(); },
     extra: () => need('lens').then(() => need(ORDER[1])),
-    rest() { if (act) { act = null; frozen = { u: 0 }; app.drawn = false; } for (const k of [...view.photos.keys()]) if (k !== ORDER[0]) { view.drop(k); loads.delete(k); } },
-    wake() { beat.length = 0; if (app.scene === 'result') hero(); },
+    rest() { if (act) { act = null; frozen = { u: 0 }; app.drawn = 0; } for (const k of [...view.photos.keys()]) if (k !== ORDER[0]) { view.drop(k); loads.delete(k); } },
+    wake() { beat.length = 0; app.drawn = 0; },
   };
 }

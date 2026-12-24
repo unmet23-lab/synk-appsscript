@@ -6,7 +6,8 @@ export class Sound {
   warm() {
     const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext; if (this.ctx || !Ctx) return;
     const c = this.ctx = new Ctx({ latencyHint: 'interactive' }), n = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i += 1) d[i] = Math.random() * 2 - 1; this.noise = n;
-    const lid = c.createDynamicsCompressor(); lid.threshold.value = -12; lid.ratio.value = 6; lid.connect(c.destination);
+    const lid = c.createDynamicsCompressor(), half = c.createGain(), soft = c.createWaveShaper(); lid.threshold.value = -12; lid.ratio.value = 6; half.gain.value = .5;
+    soft.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2)); lid.connect(half).connect(soft).connect(c.destination);   // 셔터의 첫 순간이 넘쳐 찌그러지지 않게 둥글린다
     [this.glass, this.camera] = [1, 1.9].map(v => { const g = c.createGain(); g.gain.value = v; g.connect(lid); return g; });
   }
   /* 브라우저는 손님이 한 번 누른 뒤에만 소리를 허락한다. 누르는 순간마다 부른다 */
