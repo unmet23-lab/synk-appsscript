@@ -178,6 +178,14 @@ test('알림 줄을 남기고, 나중에 그 줄이 고쳐졌는지 센다', () 
 
 // ── 전체 점검: 파일 목록 공유 · 코드 파일 사전 거르기(2026-12-03) ─────────────────
 
+test('지금 읽히는 문서 — 지도와 상세 색인의 「지금 쓰는 원문」은 보고 「기록」은 넘긴다', () => {
+  const 글 = {
+    'docs/문서_지도.md': '| 앱 | [앱](앱.md) |\n',
+    'docs/자료안내/상세_색인.md': '## 지금 쓰는 원문\n| 서버 | [서버](../서버.md) |\n\n## 기록\n| 옛 앱 | [옛 앱](../옛앱.md) |\n',
+  };
+  assert.deepEqual(n.읽히는문서들(['docs/서버.md', 'docs/앱.md', 'docs/옛앱.md'], p => 글[p] || ''), ['docs/서버.md', 'docs/앱.md']);
+});
+
 test('메모 위치 계산이나 목록 읽기가 실패해도 Git 밖의 전달받은 파일은 검사한다', t => {
   const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'stale-memo-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

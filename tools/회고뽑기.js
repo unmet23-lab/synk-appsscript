@@ -2220,8 +2220,9 @@ function 비밀만지우기(글) {
 
 // 저장소 뿌리(공용 작업본 · .claude 워크트리 · D: 워크트리 · codex 워크트리)와 세션 scratchpad의 절대 경로 머리.
 const 저장소머리꼴 = /(?:[A-Za-z]:|\/[a-z](?=\/))?[\\/](?:Users[\\/][^\\/\s"']+[\\/](?:Documents[\\/]SYNK-appsscript(?:[\\/]\.claude[\\/]worktrees[\\/][^\\/\s"']+)?|\.codex[\\/]worktrees[\\/][^\\/\s"']+[\\/]SYNK-appsscript)|SYNK-worktrees[\\/]SYNK-appsscript[\\/][^\\/\s"']+)[\\/]/gi;
-const 메모장머리꼴 = /(?:[A-Za-z]:|\/[a-z](?=\/))?[\\/]Users[\\/][^\\/\s"']+[\\/]AppData[\\/]Local[\\/]Temp[\\/]claude[\\/][^\\/\s"']+[\\/][^\\/\s"']+[\\/]scratchpad(?=[\\/"'\s]|$)/gi;
-const 임시경로꼴 = /AppData[\\/]Local[\\/]Temp[\\/]|\(scratchpad\)/i;
+// 12-25부터 Claude 창들의 임시 자리는 D:\SYNK-local\Temp다(사용자 환경 변수 CLAUDE_CODE_TMPDIR). 그 전 기록에는 C: 자리가 남아 둘 다 본다.
+const 메모장머리꼴 = /(?:[A-Za-z]:|\/[a-z](?=\/))?[\\/](?:Users[\\/][^\\/\s"']+[\\/]AppData[\\/]Local|SYNK-local)[\\/]Temp[\\/]claude[\\/][^\\/\s"']+[\\/][^\\/\s"']+[\\/]scratchpad(?=[\\/"'\s]|$)/gi;
+const 임시경로꼴 = /(?:AppData[\\/]Local|SYNK-local)[\\/]Temp[\\/]|\(scratchpad\)/i;
 
 /** 경로를 저장소 기준 상대 경로로 줄인다(셸이 cd한 곳이 아니라 저장소 뿌리 기준이라 편 폴더가 남는다). scratchpad는 (scratchpad)로. */
 function 상대경로(p, cwd) {

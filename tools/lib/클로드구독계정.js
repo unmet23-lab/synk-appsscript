@@ -10,7 +10,7 @@
  * 무료 API: tools/lib/클로드키.js의 보내기를 한도키제외로 불러 카드가 붙은 「한도키」는 절대 쓰지 않는다.
  *
  *   node tools/lib/클로드구독계정.js 목록      계정 목록(JSON 배열)
- *   node tools/lib/클로드구독계정.js 목록상세  { 계정들, 전체확인됨, 사유 }(JSON) — 전체확인됨이 거짓이면 무료 API로 넘기지 않는다
+ *   node tools/lib/클로드구독계정.js 목록상세  { 계정들, 끝난들, 전체확인됨, 사유 }(JSON) — 전체확인됨이 거짓이면 무료 API로 넘기지 않는다
  *   node tools/lib/클로드구독계정.js api-검수  stdin JSON { prompt, images, model, timeoutMs, 용도, schema } → stdout JSON
  *                                              (성공 0 · 무료 키 모두 소진 3 · 그 밖의 실패 4)
  */
@@ -71,15 +71,15 @@ function 구독정보(파일들, 신원 = null) {
 }
 /** 「끝남」은 적힌 지 이틀 안일 때만 믿는다(앞선 때는 잘못 적힌 것이라 시계 차이 1분까지만) — 더 낡았으면 그사이 다시 구독했을 수 있으니 한 번 부르게 두고, 그 부름에서 CLI가 정보를 새로 적는다. */
 const 끝남믿는ms = 2 * 24 * 3600e3;
-const 끝난정보인가 = (정보, now = Date.now()) => 정보?.종류 === 'none' && now - 정보.때 < 끝남믿는ms && now - 정보.때 > -60e3;
+const 끝난정보인가 = (정보, now = Date.now(), 믿는ms = 끝남믿는ms) => 정보?.종류 === 'none' && now - 정보.때 < 믿는ms && now - 정보.때 > -60e3;
 
 /**
  * 그 계정의 Claude 구독이 끝났나 — 정보가 없거나 낡았으면 모르는 것이라 거짓.
  * configDir null은 기본 로그인(~/.claude.json과 ~/.claude/.claude.json 가운데 새것)이고, node --test 안에서는 홈을 주지 않으면 실제 파일을 읽지 않는다.
  */
-function 구독끝났나(configDir, { 홈 = process.env.NODE_TEST_CONTEXT ? null : os.homedir(), now = Date.now() } = {}) {
+function 구독끝났나(configDir, { 홈 = process.env.NODE_TEST_CONTEXT ? null : os.homedir(), now = Date.now(), 믿는ms } = {}) {
   const 자리들 = configDir ? [configDir] : 홈 ? [홈, path.join(홈, '.claude')] : [];
-  return 끝난정보인가(구독정보(자리들.map(d => path.join(d, '.claude.json'))), now);
+  return 끝난정보인가(구독정보(자리들.map(d => path.join(d, '.claude.json'))), now, 믿는ms);
 }
 
 /** 보드 파일을 읽는다 — { 줄들, 됨 }. 파일이 없거나 깨졌으면 됨: false(계정 전체를 확인했다고 말하지 않는다). */
@@ -97,9 +97,10 @@ function 보드읽기(subsDir) {
  * 전체확인됨은 돌림을 끄지 않았고(SYNK_CLAUDE_NO_ROTATE≠1) 구독 폴더의 board.json과 accounts/를 실제로 읽었을 때만 참이다.
  * 거짓이면 다른 계정에 몫이 남았는지 모르는 것이라, 부르는 쪽은 무료 API 크레딧으로 넘기거나 한도 생략을 적지 않는다.
  * 구독이 끝난 계정(구독끝났나)은 기본 로그인이라도 뺀다 — 보드에 남은 옛 사용률이 초기화 시각을 지나 0%로 읽혀 검수가 맨 앞에서 멈추는 것을 막는다(12-19).
- * 다시 구독하면 늦어도 이틀 안에 저절로 돌아온다(끝남믿는ms). 0토큰 점검을 스스로 하는 오푸스 워커만 끝난것도로 모두 받아 그 정보를 새로 적게 한다.
+ * 다시 구독하면 늦어도 이틀 안에 저절로 돌아온다(끝남믿는ms). 오푸스 워커는 하루만 믿는다 — CLI가 이 정보를 하루 한 번 새로 적으므로, 하루가 지난 계정만
+ * 0토큰 점검으로 한 번 불러 새로 적게 한다(12-25). 0을 주면 끝난 계정도 모두 돌려준다. 뺀 계정 이름은 끝난들에 담는다.
  */
-function 클로드구독계정조회({ subsDir, env = process.env, now = Date.now(), 끝난것도 = false, 홈 } = {}) {
+function 클로드구독계정조회({ subsDir, env = process.env, now = Date.now(), 끝남믿는, 홈 } = {}) {
   const 폴더 = subsDir === undefined ? 기본구독폴더(env) : subsDir;
   const 지정 = env.CLAUDE_CONFIG_DIR ? { 이름: path.basename(env.CLAUDE_CONFIG_DIR) || '지정', configDir: 실제자리(env.CLAUDE_CONFIG_DIR), 사용률: null } : null;
   const 기본 = { 이름: '기본', configDir: env.CLAUDE_CONFIG_DIR || null, 사용률: null };
@@ -112,8 +113,8 @@ function 클로드구독계정조회({ subsDir, env = process.env, now = Date.no
   let 이름들 = null;
   try { 이름들 = fs.readdirSync(계정폴더); } catch { /* 아래에서 사유 */ }
   const 읽기사유 = [!보드.됨 ? 'board.json을 읽지 못했다' : null, !이름들 ? 'accounts/ 폴더를 읽지 못했다' : null].filter(Boolean);
-  const 계정들 = 계정모으기({ 계정폴더, 지정, 기본, 줄들모두: 보드.줄들, 이름들: 이름들 || [], now, 끝났나: 끝난것도 ? () => false : dir => 구독끝났나(dir, { now, ...(홈 === undefined ? {} : { 홈 }) }) });
-  return 읽기사유.length ? { 계정들, 전체확인됨: false, 사유: 읽기사유.join(' · ') } : { 계정들, 전체확인됨: true, 사유: null };
+  const { 계정들, 끝난들 } = 계정모으기({ 계정폴더, 지정, 기본, 줄들모두: 보드.줄들, 이름들: 이름들 || [], now, 끝났나: dir => 구독끝났나(dir, { now, 믿는ms: 끝남믿는, ...(홈 === undefined ? {} : { 홈 }) }) });
+  return 읽기사유.length ? { 계정들, 끝난들, 전체확인됨: false, 사유: 읽기사유.join(' · ') } : { 계정들, 끝난들, 전체확인됨: true, 사유: null };
 }
 
 /** Claude 검수를 차례로 돌 구독 계정들 — [{ 이름, configDir, 사용률 }]. configDir null은 기본 로그인. (호환: 클로드구독계정조회().계정들) */
@@ -153,9 +154,11 @@ function 계정모으기({ 계정폴더, 지정, 기본, 줄들모두, 이름들
   }
   모음.sort((a, b) => a.사용률 - b.사용률);
   const 앞 = 지정 || { 이름: '기본', configDir: null, 사용률: null };
-  const 결과 = [앞, ...모음].filter(a => !끝났나(a.configDir));
+  const 끝난 = new Set([앞, ...모음].filter(a => 끝났나(a.configDir)));
+  const 결과 = [앞, ...모음].filter(a => !끝난.has(a));
   // 모두 끝났으면 빈 목록 대신 맨 앞 하나를 돌려준다 — 부르는 쪽이 실제 오류를 그대로 보게 한다
-  return 결과.length ? 결과 : [지정 || 기본];
+  if (!결과.length) { 결과.push(지정 || 기본); 끝난.delete(앞); }
+  return { 계정들: 결과, 끝난들: [...끝난].map(a => a.이름) };
 }
 
 /**
