@@ -9,7 +9,7 @@ const fsp = require('./write-guard.cjs').fsp;
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-const fail = code => Object.assign(new Error(code), {code});
+const fail = (code, cause) => Object.assign(new Error(code, cause && {cause}), {code}); // cause: 운영체제가 준 원래 까닭(잠김, 권한). 화면이나 기록에는 저절로 나가지 않는다
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 /* 제어 글자(줄바꿈 · 탭 포함)와 폭 없는 글자 · 방향 바꿈 글자 */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁩﻿]/;
@@ -34,7 +34,8 @@ function createLogin(getAuthState) {
   return {login, same, matches};
 }
 
-const memberFile = (root, id) => path.join(root, 'm-' + sha256(String(id)) + '.json');
+/* 뒷이름(tail)은 한 폴더에 기능마다 파일을 따로 둘 때만 쓴다(솔리오 표준의 「.기능.json」). 바탕(base)에 tail을 실으면 아래의 읽기와 바꿔 넣기도 그 이름을 쓴다 */
+const memberFile = (root, id, tail = '.json') => path.join(root, 'm-' + sha256(String(id)) + tail);
 
 /* ── 링크에 속지 않는 파일 읽기 · 바꿔 넣기(직원 규칙의 MD 파일도 함께 쓴다) ── */
 const NOFOLLOW = fs.constants.O_NOFOLLOW || 0; // Windows에는 없다. 그 자리는 lstat과 열린 파일의 dev · ino 대조가 맡는다
@@ -56,10 +57,10 @@ function checkRegular(st) {
    이름을 본 파일, 연 파일, 연 뒤에 다시 본 이름이 모두 같은 파일이고 그 실제 자리가 realFolder 바로 아래여야 한다 */
 async function readRegular(io, realFolder, file, maxBytes) {
   let st;
-  try { st = await io.lstat(file, {bigint: true}); } catch (e) { if (e.code === 'ENOENT') return null; throw fail('READ'); }
+  try { st = await io.lstat(file, {bigint: true}); } catch (e) { if (e.code === 'ENOENT') return null; throw fail('READ', e); }
   checkRegular(st);
   let handle;
-  try { handle = await io.open(file, READ_FLAGS); } catch (e) { if (e.code === 'ENOENT') return null; throw fail(e.code === 'ELOOP' ? 'SYMLINK' : 'READ'); }
+  try { handle = await io.open(file, READ_FLAGS); } catch (e) { if (e.code === 'ENOENT') return null; throw fail(e.code === 'ELOOP' ? 'SYMLINK' : 'READ', e); }
   try {
     const opened = await handle.stat({bigint: true});
     checkRegular(opened);
@@ -72,7 +73,7 @@ async function readRegular(io, realFolder, file, maxBytes) {
     if (bytes.length > maxBytes) throw Object.assign(fail('TOO_LARGE'), {stat: opened});
     return {bytes, stat: opened};
   } catch (e) {
-    throw ['SYMLINK', 'VALUE', 'TOO_LARGE'].includes(e.code) ? e : fail('READ');
+    throw ['SYMLINK', 'VALUE', 'TOO_LARGE'].includes(e.code) ? e : fail('READ', e);
   } finally { await handle.close().catch(() => {}); }
 }
 /* readRegular의 동기판. 바꿔 넣기 바로 앞의 마지막 대조에만 쓴다(기다림이 없어 계정 전환이 끼어들지 못한다) */
@@ -133,11 +134,11 @@ async function memberRoot(io, base) {
 }
 /* 회원 파일 하나를 읽는다. 없으면 null, 너무 크거나 JSON이 아니면 BROKEN, 링크면 STORAGE */
 async function readMemberJson(io, base, id, maxBytes = 64 * 1024) {
-  const file = memberFile(base.root, id);
+  const file = memberFile(base.root, id, base.tail);
   const root = await memberRoot(io, base);
   if (!root) return null;
   let got;
-  try { got = await readRegular(io, root.real, file, maxBytes); } catch (e) { throw fail(e.code === 'TOO_LARGE' ? 'BROKEN' : 'STORAGE'); }
+  try { got = await readRegular(io, root.real, file, maxBytes); } catch (e) { throw fail(e.code === 'TOO_LARGE' ? 'BROKEN' : 'STORAGE', e); }
   if (!got) return null;
   let value = null;
   try { value = JSON.parse(got.bytes.toString('utf8')); } catch { value = null; }
@@ -159,9 +160,10 @@ async function renameChecked(validate, rename, retryLocks = false) {
 }
 
 /* 같은 폴더의 임시 파일에 쓰고 이름을 바꿔 넣는다. 마지막 확인(폴더 · 대상 파일 · guard)과 이름 바꾸기는 기다림 없이 한 번에 한다.
-   guard()가 참이 아니면 아무것도 바꾸지 않고 AUTH_CHANGED다. beforeCommit은 임시 파일을 다 쓴 뒤 마지막 확인 앞에서 한 번 기다린다 */
+   guard()가 참이 아니면 아무것도 바꾸지 않고 AUTH_CHANGED다. beforeCommit은 임시 파일을 다 쓴 뒤 마지막 확인 앞에서 한 번 기다린다.
+   돌려주는 것은 바꿔 넣은 파일의 stat이다(이름을 바꾼 바로 그 자리에서 기다림 없이 본다) */
 async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit = null, retryLocks = false) {
-  const dir = base.root, file = memberFile(dir, id);
+  const dir = base.root, file = memberFile(dir, id, base.tail);
   if (!guard()) throw fail('AUTH_CHANGED');
   try { base.expected(); } catch (e) { if (await io.lstat(path.dirname(dir)).catch(() => null)) throw e; } // userData가 아직 없으면 아래에서 만든다
   await io.mkdir(dir, {recursive: true, mode: 0o700});
@@ -177,7 +179,7 @@ async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit 
   };
   const initial = target();
   const temp = path.join(root.real, '.' + path.basename(file) + '.' + crypto.randomUUID() + '.tmp');
-  let renamed = false, ours;
+  let renamed = false, ours, landed = null;
   rootInPlace(io, base);
   try {
     const handle = await io.open(temp, CREATE_FLAGS, 0o600);
@@ -204,7 +206,9 @@ async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit 
     }, () => {
       syncOf(io, 'renameSync')(temp, path.join(root.real, path.basename(file)));
       renamed = true;
+      try { landed = lstatSync(file, {bigint: true}); } catch { /* 바꿔 넣기는 끝났다 */ }
     }, retryLocks);
+    return landed;
   } finally {
     if (!renamed) try {
       if (ours && sameFile(lstatSync(temp, {bigint: true}), ours)) syncOf(io, 'unlinkSync')(temp);

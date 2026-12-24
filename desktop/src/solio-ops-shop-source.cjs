@@ -1,6 +1,6 @@
 'use strict';
 
-const { checkUrl } = require('./site-probe.cjs');
+const { checkUrl } = require('./site-check.cjs');
 const { privateText } = require('./office-page-privacy.cjs');
 const { moneyTokens } = require('./office-page-money.cjs');
 

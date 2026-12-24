@@ -1,0 +1,113 @@
+'use strict';
+/* 카드: 내 사이트 열어 보기(점검 솔리오). 적어 두신 주소가 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 본다.
+   어떻게 여는지는 ../site-check.cjs가 하고, 여기서는 본 것을 어떻게 알릴지만 정한다 */
+const crypto = require('node:crypto');
+const {checkUrl, cleanLabel, labelHasSecret, LIMITS, SAFE_ID} = require('../site-check.cjs');
+const {why, josa} = require('../standard/solio-why.cjs');
+
+const AT_ONCE = 4, DAY = 864e5;
+const ASK = '맡기신 곳이 있으면 이 화면을 그대로 보여 주세요.', CERT = '손님 화면에는 위험하다는 경고가 뜹니다. 호스팅 회사의 관리 화면에서 보안 인증서를 확인해 주세요.';
+/* 열리지 않는 까닭마다 온전한 한 문장 */
+const DOWN = Object.freeze({
+  DNS: '주소를 찾을 수 없습니다. 도메인 기간이 끝났거나 연결 설정이 바뀌었을 수 있으니, 도메인을 사신 곳에서 확인해 주세요.',
+  REFUSED: `서버가 접속을 받지 않습니다. 서버가 꺼져 있을 수 있습니다. ${ASK}`,
+  HTTP_STATUS: `서버가 오류로 답합니다. ${ASK}`,
+  TOO_MANY_REDIRECTS: `주소가 자꾸 다른 곳으로 넘어가기만 하고 열리지 않습니다. ${ASK}`,
+  NO_ANSWER: `여러 번 물어도 답이 없습니다. 서버가 멈췄거나 아주 느릴 수 있습니다. ${ASK}`,
+});
+const TLS = Object.freeze({
+  SSL_EXPIRED: `보안 인증서 기간이 끝났습니다. ${CERT}`,
+  SSL_MISMATCH: `보안 인증서가 이 주소의 것이 아닙니다. ${CERT}`,
+  SSL_UNTRUSTED: `보안 인증서를 믿을 수 없다고 나옵니다. ${CERT}`,
+  SSL_ERROR: `보안 연결이 맺어지지 않습니다. ${CERT}`,
+});
+const SOON = ['SSL_EXPIRING', 'SSL_ENDING'], SHUT = ['SHUT', 'BLOCKED'], REASONS = new Set([...Object.keys(DOWN), ...Object.keys(TLS), ...SOON, ...SHUT, 'SECRET_IN_URL']);
+
+const host = url => new URL(url).hostname;
+/* 저장된 항목 하나. 읽을 수 없으면 null(그 항목만 따로 둔다) */
+function item(it) {
+  try {
+    if (typeof it?.id !== 'string' || !SAFE_ID.test(it.id)) return null;
+    const url = checkUrl(it.url, {forStorage: false});
+    return {...it, url: url.href, label: cleanLabel(it.label, url)};
+  } catch { return null; }
+}
+/* 옛 판에서 비밀값이 든 채 저장된 주소. 열어 보지 않고, 도메인만 보인다 */
+function secret(it) { try { checkUrl(it.url); return false; } catch { return true; } }
+const nameOf = it => (secret(it) || labelHasSecret(it.label) ? host(it.url) : it.label), short = s => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s);
+const daysTo = (day, now) => Math.round((new Date(day + 'T00:00:00') - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+
+module.exports = io => ({
+  id: 'site-watch', name: '내 사이트 열어 보기', bot: 'guard',
+  when: {low: ['daily own', 'open 6h', 'bad 15m'], mid: ['daily own', 'open 6h', 'bad 15m'], high: ['daily own', 'open 6h', 'every 60m', 'bad 15m']}, start: '지금 모두 점검',
+  reads: [{say: '내 사이트 주소', word: '주소 적기 전', must: true, has: d => d.items.length > 0}], door: 'visits',
+  makes: '주소마다 지금 열리는지와 보안 인증서가 끝나는 날', many: true,
+  good: v => ['ok', 'warn', 'guarded', 'error'].includes(v?.status) && (v.status === 'ok' ? v.reason === null : REASONS.has(v.reason)) && (v.http === null || Number.isInteger(v.http)) && (v.certUntil === null || /^\d{4}-\d\d-\d\d$/.test(v.certUntil)),
+  /* 이름 풀이나 거절처럼 한 번에 아는 것은 바로 말한다. 늦은 답은 세 번, 잘 열리던 곳이 갑자기 막는 것은 두 번 이어질 때까지 「못 봄」으로 두고 앞서 본 것을 지킨다 */
+  async prepare({signal, only, old, progress}, {items}) {
+    const list = items.filter(i => !only || only.includes(i.id)), out = new Array(list.length); let next = 0, done = 0;
+    const one = async it => {
+      const was = old.get(it.id), last = was?.value ?? null, again = stop => (was?.stop === stop ? was.times : 0), miss = missed => ({key: it.id, missed, name: short(nameOf(it)), where: short(nameOf(it))});
+      if (secret(it)) return {key: it.id, value: {status: 'error', reason: 'SECRET_IN_URL', http: null, certUntil: null}};
+      const v = await io.probe(it.url, signal);
+      if (v.status === 'unknown') return last?.reason === 'NO_ANSWER' || again('SLOW') >= 2 ? {key: it.id, value: {status: 'error', reason: 'NO_ANSWER', http: null, certUntil: null}} : miss('SLOW');
+      if (v.status !== 'guarded' || (last?.status === 'guarded' && !last.turned)) return {key: it.id, value: v};
+      return !last || last.turned || again('REFUSED') ? {key: it.id, value: {...v, ...(last ? {turned: true} : {})}} : miss('REFUSED');
+    };
+    await Promise.all(Array.from({length: AT_ONCE}, async () => { while (next < list.length) { const i = next++; out[i] = await one(list[i]); progress(++done, list.length); } }));
+    return out;
+  },
+  place: 'today',
+  calls: v => (v.status === 'guarded' ? (v.turned ? 1 : null) : v.status === 'ok' ? 0 : v.status === 'warn' || v.reason === 'SECRET_IN_URL' ? 1 : 2),
+  kind: v => (Object.hasOwn(DOWN, v.reason) ? 'down' : Object.hasOwn(TLS, v.reason) ? 'tls' : v.status === 'guarded' ? 'shut' : v.reason ?? 'ok'), // 인증서가 사흘 안으로 다가오면(SSL_ENDING) 넘기셨어도 한 번 더 말씀드린다
+  says(v, {key, data, now}) {
+    const it = data.items.find(i => i.id === key);
+    if (!it) return null; // 방금 지우신 주소다
+    const name = short(nameOf(it)), rows = [['주소', host(it.url)], ...(v?.http ? [['서버의 답', String(v.http)]] : []), ...(v?.certUntil ? [['보안 인증서', `${v.certUntil}까지`]] : [])], tell = (title, line = null) => ({title, line, rows});
+    if (!v) return tell(`${josa(name, '을')} 아직 확인하지 못했습니다`);
+    if (v.reason === 'SECRET_IN_URL') return tell(`${name} 주소를 바꿔 주세요`, '주소에 비밀번호나 열쇠처럼 보이는 값이 들어 있어 열어 보지 않았습니다. 그 값을 뺀 주소로 다시 적어 주세요.');
+    if (SOON.includes(v.reason)) { const n = daysTo(v.certUntil, now); return tell(`${name}의 보안 인증서가 곧 끝납니다`, `${n > 1 ? `${n}일 뒤` : n === 1 ? '내일' : '오늘'} 끝나면 손님 화면에 위험하다는 경고가 뜹니다. 호스팅 회사의 관리 화면에서 연장되는지 확인해 주세요.`); }
+    if (v.status === 'guarded') return v.turned ? tell(`${josa(name, '이')} 갑자기 접속을 막습니다`, '전에는 볼 수 있던 곳인데 이제는 열어 주지 않습니다. 손님께도 막혀 있는지 사이트를 열어 확인해 주세요.')
+      : tell(`${josa(name, '은')} 점검으로는 볼 수 없는 곳입니다`, v.reason === 'SHUT' ? '서버는 답하고 있습니다. 로그인이 필요하거나 자동 점검을 막아 둔 곳이라 화면까지는 보지 못합니다.' : '공개된 주소가 아닌 곳으로 이어져 따라가 보지 않았습니다.');
+    if (Object.hasOwn(TLS, v.reason)) return tell(`${josa(name, '을')} 열면 위험 경고가 뜹니다`, TLS[v.reason]);
+    if (v.status === 'error') return tell(`${josa(name, '이')} 열리지 않습니다`, v.http === 404 || v.http === 410 ? `없는 페이지라고 답합니다. 주소가 바뀌었거나 페이지가 지워졌는지 확인해 주세요.` : DOWN[v.reason]);
+    return tell(`${josa(name, '이')} 잘 열립니다`);
+  },
+  /* 옛 비밀값은 화면에도 다른 기능에도 내보내지 않는다 */
+  show: d => ({limit: LIMITS.urls, items: d.items.map(it => ({id: it.id, label: nameOf(it), url: secret(it) ? new URL(it.url).origin : it.url, ...(nameOf(it) !== it.label || secret(it) ? {secretMasked: true} : {}), ...(it.defaultSeed ? {defaultSeed: true} : {})}))}),
+  button: {say: v => (v.reason === 'SECRET_IN_URL' ? '주소 고치기' : '사이트 열기')},
+  goes: 'open',
+  async press({mine}, v, key) {
+    const it = mine.items.find(i => i.id === key);
+    if (!it) throw why('GONE');
+    if (secret(it)) return {open: {to: 'visits', at: key}};
+    await io.open(checkUrl(it.url).href);
+  },
+  outside: {make: '내 사이트'}, limitMs: 20000, // 한 곳이 끝날 때마다 다시 센다. 가장 오래 걸리는 한 곳이 7초, 2초 쉬고, 7초다
+  keeps: {
+    legacy: {root: 'SolioSiteProbe'}, v: 1, vOf: d => d.version ?? 1, empty: () => ({version: 1, seedRemoved: false, items: []}),
+    good(d) {
+      if (!Array.isArray(d.items)) return null;
+      const items = [], aside = [], seen = new Set();
+      for (const raw of d.items) { const it = item(raw); if (it && !seen.has(it.id) && items.length < LIMITS.urls) { seen.add(it.id); items.push(it); } else aside.push(raw); }
+      return {data: {...d, items}, aside};
+    },
+  },
+  edits: {
+    add(d, input, {now}) {
+      let url, label;
+      try { url = checkUrl(input?.url); label = cleanLabel(input.label, url); if (labelHasSecret(label)) throw Object.assign(new Error('이름'), {code: 'SECRET_IN_URL'}); }
+      catch (e) { throw why('BAD_VALUE', {what: url ? (e.code === 'SECRET_IN_URL' ? '비밀값이 든 이름' : '사이트 이름') : {SECRET_IN_URL: '비밀번호나 열쇠가 든 주소', BLOCKED: '공개되지 않은 주소'}[e.code] ?? '주소'}, e); }
+      if (d.items.some(it => it.url === url.href)) return d; // 이미 있는 주소를 또 넣은 것은 잘못이 아니다
+      if (d.items.length >= LIMITS.urls) throw why('FULL');
+      return {...d, items: [...d.items, {id: 'u' + crypto.randomBytes(8).toString('hex'), url: url.href, label, addedAt: now}]};
+    },
+    remove(d, input, {forget}) {
+      const it = d.items.find(i => i.id === input?.id);
+      if (it && (secret(it) || labelHasSecret(it.label))) forget(); // 비밀값이 든 옛 주소는 되돌리기에도 남기지 않는다
+      return {...d, seedRemoved: d.seedRemoved === true || it?.defaultSeed === true, items: d.items.filter(i => i !== it)};
+    },
+  },
+  stops: ['OFFLINE', 'SLOW', 'REFUSED', 'BAD_VALUE'],
+  undo: {no: '사이트를 여는 일이라 되돌릴 것이 없습니다. 지우신 주소는 「방금 지운 것 되돌리기」로 돌아옵니다.'},
+});

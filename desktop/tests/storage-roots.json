@@ -683,6 +683,7 @@
     "solio-motif-binder.cjs": "회원이 고른 폴더나 다른 도구의 설정 파일에 쓴다. userData 밖이다",
     "solio-motif-lock.cjs": "모티프 MCP 서버(따로 뜨는 node)도 쓰는 모듈이라 write-guard를 부르지 않는다. 메인에서는 useFs로 write-guard의 fs를 받는다",
     "solio-oneclick.cjs": "이 PC의 자료이거나 앱 자체의 설정",
+    "standard/solio-trail.cjs": "이 PC의 자료이거나 앱 자체의 설정",
     "subscription-credit-portal.cjs": "구독과 로그인 자료",
     "subscription-login.cjs": "구독과 로그인 자료",
     "subscription-runtime.cjs": "구독과 로그인 자료",
