@@ -713,12 +713,14 @@ function facebookSlotDom({ date, period, hour, minute, final = false }) {
   const wrappers = el => [el?.parentElement, el?.closest?.('div')?.parentElement];
   const texts = el => el ? [el.value, el.getAttribute?.('aria-valuetext'), ...wrappers(el).map(node => node?.innerText)]
     .map(v => String(v ?? '').replace(/\s+/g, ' ').trim()) : [];
+  // 한국어 화면에서도 오전/오후가 「AM」, 「PM」으로 나올 때가 있다(2026-12-24). 같은 뜻이니 우리말로 바꿔 읽고, 다른 글은 빈 값으로 둔다.
+  const periodOf = text => /^(?:오전|AM)$/.test(text) ? '오전' : /^(?:오후|PM)$/.test(text) ? '오후' : '';
   // 글 전체가 시각 하나(「오후 01:00」, 「01:00 오후」, 「01:00」)이면 [오전/오후, 시, 분]을 돌려준다.
   // 「오후 01:00 오전」처럼 앞뒤에 오전/오후가 함께 붙으면 같은 값이어도 모호하니 읽지 않는다.
   const timePair = text => {
-    const m = /^(?:(오전|오후)\s*)?(\d{1,2}):(\d{2})(?:\s*(오전|오후))?$/.exec(text);
+    const m = /^(?:(오전|오후|AM|PM)\s*)?(\d{1,2}):(\d{2})(?:\s*(오전|오후|AM|PM))?$/.exec(text);
     if (!m || (m[1] && m[4])) return null;
-    return [m[1] || m[4] || '', m[2].padStart(2, '0'), m[3]];
+    return [periodOf(m[1] || m[4] || ''), m[2].padStart(2, '0'), m[3]];
   };
   // 칸 자신(value, aria-valuetext)에 다른 글이 있으면 래퍼로 넘어가지 않는다.
   // 래퍼는 글 전체가 오전/오후 하나이거나 「오후 01:00」 같은 시각 하나일 때만 읽고, 잡음이 섞이면 빈 값으로 막는다.
@@ -726,9 +728,8 @@ function facebookSlotDom({ date, period, hour, minute, final = false }) {
   const readPeriod = el => {
     for (const [i, text] of texts(el).entries()) {
       if (!text) continue;
-      if (i < 2) return { value: text === '오전' || text === '오후' ? text : '' };
-      const periodAlone = /^(오전|오후)$/.exec(text);
-      if (periodAlone) return { value: periodAlone[1] };
+      const alone = periodOf(text);
+      if (alone || i < 2) return { value: alone };
       const pair = timePair(text);
       return pair?.[0] ? { value: pair[0], pair } : { value: '' };
     }
@@ -851,7 +852,7 @@ export async function bookFacebook(page, job, opts = {}) {
       el.getClientRects().length && /^(이미지|사진) 변경$/.test(el.innerText.trim())), controls), 'Facebook 올린 표지', 60000, { optional: true });
   const coverWhy = coverUploaded ? '' : !coverTab ? '썸네일 칸이 10분 안에 나오지 않음' : !firstPos ? '썸네일 칸을 누르지 못함'
     : !coverChosen ? '표지 파일 창을 열지 못함' : '올린 표지가 화면에 뜨지 않음';
-  if (coverWhy) console.warn('Facebook 표지를 넣지 못함(' + coverWhy + '). 영상 첫 화면이 표지가 됩니다.');
+  if (coverWhy) console.warn('Facebook 표지를 넣지 못함(' + coverWhy + '). 페이스북이 영상에서 고른 장면이 표지가 됩니다.');
   await safePaste(page, '[contenteditable=true][role=textbox]', job.caption);
   await click(page, controls, '다음');
   await click(page, controls, '다음');

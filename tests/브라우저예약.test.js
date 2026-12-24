@@ -657,7 +657,7 @@ test('Facebook 표지 탭이나 별도 업로드 버튼이 없으면 첫 프레�
 
 async function checkFacebookCover(t, cases, layout, verify) {
   const tabDelay = 80000, buttonDelay = 10000;
-  const skipped = why => 'Facebook 표지를 넣지 못함(' + why + '). 영상 첫 화면이 표지가 됩니다.';
+  const skipped = why => 'Facebook 표지를 넣지 못함(' + why + '). 페이스북이 영상에서 고른 장면이 표지가 됩니다.';
   const results = [];
   for (const [ready, label, failure, radio] of cases) {
     const blocked = failure === '가려진 단추 이미지 업로드';
@@ -2202,7 +2202,7 @@ function metaSlotPage(slot, {
       type(value) { if (focus in state) state[focus] = value; },
       press(key) {
         log.keys.push(key);
-        const flip = () => { state.period = state.period === '오전' ? '오후' : '오전'; };
+        const flip = () => { state.period = { 오전: '오후', AM: 'PM', PM: 'AM' }[state.period] ?? '오전'; };
         if (focus === 'period' && ((key === 'ArrowUp' && arrowUp) || (key === 'ArrowDown' && arrowDown))) flip();
       },
     },
@@ -2226,6 +2226,19 @@ async function checkMetaSlot(setFacebookSlot, slot) {
     const page = metaSlotPage(slot, opts);
     await setFacebookSlot(page, slot);
     assert.equal(page.log.submits, 1, JSON.stringify(opts));
+  }
+  // 한국어 화면에서도 오전/오후가 「AM」, 「PM」으로 나온다(2026-12-24 실제 화면). 같은 뜻으로 읽고, 반대일 때만 화살표로 바꾼다.
+  for (const show of ['aria', 'parent', 'closest', 'pair'])
+    for (const startPeriod of ['AM', 'PM']) {
+      const page = metaSlotPage(slot, { show, startPeriod });
+      await setFacebookSlot(page, slot);
+      assert.equal(page.log.submits, 1, show + ' ' + startPeriod);
+      assert.equal(page.log.keys.includes('ArrowUp'), startPeriod === 'AM', show + ' ' + startPeriod);
+    }
+  for (const outer of ['PM 01:00', '01:00 PM', '오후 01:00']) {
+    const page = metaSlotPage(slot, { show: 'noise', startPeriod: 'PM', outer });
+    await setFacebookSlot(page, slot);
+    assert.equal(page.log.submits, 1, outer);
   }
   // 처음부터 오후면 화살표를 누르지 않는다. 0을 채운 한국어 날짜도 같은 날로 인정한다.
   const same = metaSlotPage(slot, { startPeriod: '오후', dateShown: '2027년 01월 05일' });
@@ -2252,9 +2265,14 @@ async function checkMetaSlot(setFacebookSlot, slot) {
     [{ arrowUp: false, arrowDown: false }, /Facebook 예약 일시 불일치/],
     [{ rows: [1, 2] }, /DATE_ROWS_COUNT=2/],
     // 오전/오후 칸이 비었을 때 잡음이 섞인 바깥 래퍼의 「오후」를 빌려 오지 않고,
-    // 칸에 「AM」처럼 다른 글이 있으면 바깥 래퍼로 넘어가지 않는다.
+    // 칸에 「낮」처럼 모르는 글이 있으면 바깥 래퍼로 넘어가지 않는다.
     [{ show: 'aria', startPeriod: '', outer: '추천 오후 02:30' }, /오전\/오후 칸을 확인하지 못했습니다/],
-    [{ show: 'aria', startPeriod: 'AM', outer: '오후 01:00' }, /오전\/오후 칸을 확인하지 못했습니다/],
+    [{ show: 'aria', startPeriod: '낮', outer: '오후 01:00' }, /오전\/오후 칸을 확인하지 못했습니다/],
+    [{ show: 'aria', startPeriod: 'AM/PM', outer: 'PM 01:00' }, /오전\/오후 칸을 확인하지 못했습니다/],
+    // 「AM」, 「PM」도 「오전」, 「오후」와 똑같이 막는다: 바뀌지 않는 칸, 어긋나는 바깥 시각, 앞뒤에 함께 붙은 표기.
+    [{ startPeriod: 'AM', arrowUp: false, arrowDown: false }, /Facebook 예약 일시 불일치/],
+    [{ show: 'noise', startPeriod: 'PM', outer: 'AM 01:00' }, /Facebook 예약 일시 불일치/],
+    [{ show: 'noise', startPeriod: 'PM', outer: 'PM 01:00 PM' }, /Facebook 예약 일시 불일치/],
     [{ show: 'aria', startPeriod: '--', outer: '오후 01:00' }, /오전\/오후 칸을 확인하지 못했습니다/],
     [{ show: 'aria', startPeriod: '오전/오후', outer: '오후 01:00' }, /오전\/오후 칸을 확인하지 못했습니다/],
     // 오전/오후 칸은 오후인데 바깥 래퍼 시각이 오전이면 모순으로 보고 막는다.
