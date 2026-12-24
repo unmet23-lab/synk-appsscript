@@ -10,10 +10,10 @@ export class Sound {
     soft.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 2)); lid.connect(half).connect(soft).connect(c.destination);   // 셔터의 첫 순간이 넘쳐 찌그러지지 않게 둥글린다
     [this.glass, this.camera] = [1, 1.9].map(v => { const g = c.createGain(); g.gain.value = v; g.connect(lid); return g; });
   }
-  /* 브라우저는 손님이 한 번 누른 뒤에만 소리를 허락한다. 누르는 순간마다 부른다 */
+  /* 브라우저는 손님이 한 번 누른 뒤에만 소리를 허락한다. 누르는 순간마다 부른다. 전화를 받고 오면 아이폰은 소리를 끊어 두니 그때도 다시 깨운다 */
   wake() {
     if (!this.on) return null; this.warm(); if (!this.ctx) return null;
-    if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx;
+    if (this.ctx.state !== 'running') this.ctx.resume()?.catch?.(() => {}); return this.ctx;
   }
 
   #tone(out, at, { type = 'sine', from, to = from, gain, attack = .002, decay }) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(from, at); if (to !== from) o.frequency.exponentialRampToValueAtTime(to, at + decay); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(gain, at + attack); g.gain.exponentialRampToValueAtTime(1e-4, at + attack + decay); o.connect(g).connect(out); o.start(at); o.stop(at + attack + decay + .02); }

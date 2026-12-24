@@ -53,8 +53,9 @@ void main(){
   vec4 c = texture(uMan, uv), b = vec4(0); float cc = coc(c.b), wall = 0.;
   for(int i=0;i<4;i++){ vec2 t = bv + uBlurTexel*vec2(i<2?-.75:.75, (i&1)==0?-.75:.75); b += texture(uB0,t)*.25; wall += texture(uB1,t).r*.25; }
   vec3 f = vec3(c.r*c.r, c.g, 1.);
-  if(cc > px*.4 && cc < px*6.){ float turn = ign(gl_FragCoord.xy+7.)*6.2831853;
-    for(int i=0;i<10;i++){ float r = cc*sqrt((float(i)+.5)/10.), a = float(i)*2.39996323+turn; vec4 q = texture(uMan, uv+vec2(cos(a),sin(a))*r*ASP); f += vec3(q.r*q.r, q.g, 1.)*(1.-smoothstep(.06,.15,abs(c.b-q.b))); } }
+  /* 조건문 안에서는 아이폰이 그림의 줄인 단계를 잘못 골라 점선이 낀다. 화면 한 점의 크기로 단계를 정해 준다 */
+  if(cc > px*.4 && cc < px*6.){ float turn = ign(gl_FragCoord.xy+7.)*6.2831853, lod = max(0., log2(px*float(textureSize(uMan,0).y)));
+    for(int i=0;i<10;i++){ float r = cc*sqrt((float(i)+.5)/10.), a = float(i)*2.39996323+turn; vec4 q = textureLod(uMan, uv+vec2(cos(a),sin(a))*r*ASP, lod); f += vec3(q.r*q.r, q.g, 1.)*(1.-smoothstep(.06,.15,abs(c.b-q.b))); } }
   vec2 man = mix(f.xy/f.z, b.xy, smoothstep(px*2.6, px*6., cc));
   wall = mix(lin(texture(uBack,uv).r), wall, smoothstep(px*.5, px*3., uWall));
   float y = man.x+(1.-man.y)*wall; y = y*(1.-b.a)+b.b; float g = enc(y);

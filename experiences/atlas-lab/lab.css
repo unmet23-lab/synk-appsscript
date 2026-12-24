@@ -20,7 +20,7 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
 .ear, .shut { display: grid; place-items: center; width: 40px; height: 40px; } .shut { margin: 0 -9px 0 -14px; }
 .ear svg, .shut svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .ear .mute { display: none; } .ear[aria-pressed=false] .mute { display: block; } .ear[aria-pressed=false] .wave { display: none; }
-.side { display: flex; gap: 8px; } .side > * { height: 36px; padding: 0 15px; border-radius: 8px; font-size: 14.5px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.side { display: flex; gap: 8px; } .side:empty { display: none; } .side > * { height: 36px; padding: 0 15px; border-radius: 8px; font-size: 14.5px; font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
 .top > :not(.logo), .cut .logo { transition: opacity .4s .35s; } [data-scene=door] .top > :not(.logo), .cut[data-scene=door] .logo { opacity: 0; visibility: hidden; transition: none; }
 
 /* 글과 단추 */
@@ -74,13 +74,15 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
 .box.hit { stroke: var(--focus); filter: drop-shadow(0 0 1px rgba(0, 0, 0, .35)); }
 .stage:focus-visible::after { content: ''; position: absolute; inset: 8px; border: 2px solid #fff; box-shadow: 0 0 0 1px #0a0a0a; pointer-events: none; }
 .film { display: flex; list-style: none; gap: 6px; } .film li { position: relative; width: 30px; aspect-ratio: 3 / 4; overflow: hidden; }
+/* 사진 옆의 자리가 좁으면 필름을 줄이고, 더 좁으면 로고 자리를 필름과 단추에 내준다 */
+.cut[data-wide='1'] .film li { width: min(30px, calc((var(--room) - 260px) / 8)); } .cut[data-tight='1'] .film li { width: 30px; } .cut[data-tight='1'] .logo { display: none; } .cut[data-tight='1'] :is(.film, .side) { margin-right: auto; }
 /* 남은 장은 얇은 받침 하나로 기다린다 */
 .film li:not(:has(canvas))::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--ink); opacity: .16; } .film li.now:not(:has(canvas))::after { opacity: 1; }
 .film canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cut:is([data-scene=result], [data-scene=people]) .film { opacity: 0; position: absolute; right: 60px; pointer-events: none; }
 /* 두 줄: 굵은 줄은 방금 있었던 일, 가는 줄은 렌즈가 하는 일 */
 .cut .say h1 { font-weight: 300; white-space: nowrap; } .cut .say h1 > * { display: block; transition: transform .45s var(--ease), opacity .3s; } .cut .say h1 b { font-weight: 700; }
-.cut[data-scene=result] .light { white-space: normal; text-wrap: balance; }
+.cut[data-scene=result]:not([data-short='1']) .light { white-space: normal; text-wrap: balance; }
 .line.one b { transform: translateY(1.18em); } .line.one span { transform: translateY(-1.18em); }
 .cut .sub { font-size: 17px; line-height: 1.55; margin-top: 15px; text-wrap: balance; } .cut .do { margin-top: 22px; }
 /* 렌즈 */
@@ -90,9 +92,10 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
 .tag { position: absolute; width: 0; display: flex; flex-direction: column; align-items: center; transition: opacity .35s; white-space: nowrap; line-height: 1.25; }
 .tag span { font-size: 14px; color: var(--note); } .tag b { font-size: 19px; font-weight: 600; font-family: 'Inter Tight', 'SYNK Sans', sans-serif; letter-spacing: -.02em; } .tag b i { font-style: normal; font-weight: 400; color: var(--note); }
 .tag::after { content: ''; width: 1px; height: 18px; margin-top: 7px; background: rgba(10, 10, 10, .34); }
+.cut[data-close='1'] .tag[data-ring=width] { align-items: flex-start; }                         /* 렌즈가 작으면 옆 이름표와 닿지 않게 오른쪽으로 뻗는다 */
 .tag.on span { color: var(--ink); font-weight: 700; } .tag.on::after { background: var(--ink); }
 .cut[data-wide='1'] .tag span { font-size: 16px; } .cut[data-wide='1'] .tag b { font-size: 22px; } .cut[data-wide='1']:is([data-scene=aim], [data-scene=shot]) .tag b { font-size: 26px; }
-.cut:is([data-scene=door], [data-scene=aim], [data-scene=shot]) .tag:not(.on) { opacity: 0; }                /* 찍는 동안에는 방금 바뀐 것 하나만 말한다 */
+.cut:is([data-scene=door], [data-scene=aim], [data-scene=shot]) .tag:not(.on) { opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }     /* 찍는 동안에는 방금 바뀐 것 하나만 말한다 */
 /* 찍힌 사진이 필름 칸으로 */
 .print { position: absolute; left: 0; top: 0; z-index: 8; display: none; object-fit: cover; pointer-events: none; }
 /* 여덟 장 */
@@ -118,6 +121,8 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
 .cut[data-wide='0'] .tag span { font-size: clamp(10px, calc(var(--iw) * .0238), 14px); } .cut[data-wide='0'] .tag b { font-size: clamp(12px, calc(var(--iw) * .028), 18px); } .cut[data-wide='0'] .tag::after { height: 10px; margin-top: 4px; }
 .cut[data-wide='0'] .sheet .on::after { border-width: 2.5px; }
 .cut[data-wide='0'] .names { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; margin-top: 11px; } .cut[data-wide='0'] .names button { height: 33px; font-size: 16px; padding: 0; }
+/* 주소줄까지 보이는 작은 휴대폰: 여덟 장 줄을 낮추고, 일곱 사람은 이름표 없이 글로만 말해 사진을 키운다 */
+.cut[data-wide='0'][data-short='1'] .sheet button { aspect-ratio: 1; } .cut[data-wide='0'][data-short='1'] .names button { height: 29px; font-size: 15px; } .cut[data-wide='0'][data-short='1'][data-scene=people] .tag { display: none; }
 /* 좁은 휴대폰의 마지막 장면에서는 로고 자리를 단추에 내준다 */
 @media (max-width: 387px) { [data-wide='0']:is([data-scene=result], [data-scene=people]) .logo { display: none; } [data-wide='0'] .side { margin-right: auto; } }
 @media (min-width: 640px) { .cut[data-wide='0'] .names { grid-template-columns: repeat(4, max-content); gap: 0 30px; } }
@@ -128,8 +133,9 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
   .cut[data-wide='1'] .tag { display: none; } .cut[data-wide='1'] .sub { font-size: 14px; margin-top: 8px; } .cut[data-wide='1'] .names { margin-top: 9px; gap: 0 10px; } .cut[data-wide='1'] .names button { height: 29px; font-size: clamp(12px, calc((var(--room) - 46px) / 23.4), 15px); padding-right: 4px; }
   .door { padding: 0 0 26px var(--pad); } .enter { margin-top: 16px; }
 }
-@media (max-height: 480px) and (max-width: 740px) { .cut[data-wide='1'] .logo { display: none; } .cut[data-wide='1'] :is(.film, .side) { margin-right: auto; } }
 @media (max-width: 350px) { [data-wide='0'] .logo { height: 18px; } .cut[data-wide='0'] .film li { width: 12px; } }
+/* 글쇠로 다니지 않을 때는 초점 테두리를 두르지 않는다 */
+:root:not([data-keys]) :focus-visible { outline: 0; box-shadow: none; } :root:not([data-keys]) .stage::after { content: none; }
 /* 그림을 그리지 못하는 기기 */
 .plain .cut { background: #fff url(art/f08.webp) 50% 30% / cover no-repeat; } .plain .cut > * { display: none; } .plain .cup .door h2 { width: auto; white-space: normal; }
 @media (prefers-reduced-motion: reduce) { .cup .say, .cup .say h1, .light, .lens, .cut .say h1 > *, .door, .view { transition: none !important; } }

@@ -21,19 +21,19 @@ uniform vec3 uValue, uGap;                            // 링 셋의 값과 한 �
 uniform vec2 uNum[3], uKn[3]; uniform vec4 uPart[3]; uniform float uPartX[3], uCnt[3], uRk[3];
 uniform float uPhases;
 uniform vec2 uRes;
+float lod(){ return max(0., log2(uBox.z/uRes.x)); }    // 조건문 안에서 읽는 그림은 줄인 단계를 정해 준다. 아이폰은 거기서 단계를 잘못 골라 점선을 낸다
 const float PI = 3.14159265;
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 bool hit(vec2 px, float r, out float z, out float a){
   float sx = (px.x-uSize.x*.5)/uCam.z, sy = (uSize.y*.5-px.y)/uCam.z, c = cos(uCam.x), s = sin(uCam.x), D = uCam.y;
   vec3 d = vec3(sy, c*D-s*sx, -s*D-c*sx), q = vec3(uLook.y, -c*D, uLook.z-uLook.x+s*D);
   float A = dot(d.xy,d.xy), B = 2.*dot(q.xy,d.xy), C = dot(q.xy,q.xy)-r*r, k = B*B-4.*A*C;
-  if(k < 0.) return false;
-  float t = (-B-sqrt(k))/(2.*A); vec3 p = q+t*d; z = p.z; a = atan(p.x,-p.y); return true;
+  float t = (-B-sqrt(max(k,0.)))/(2.*A); vec3 p = q+t*d; z = p.z; a = atan(p.x,-p.y); return k >= 0.;
 }
 float knurl(vec2 px, int i, float f){
   vec2 cell = vec2(mod(f,uGrid.x), floor(f/uGrid.x));
   vec2 at = cell*uCell + vec2(uPartX[i],0.) + (px-uPart[i].xy);
-  return texture(uKnurl, at/(uCell*uGrid)).r;
+  return textureLod(uKnurl, at/(uCell*uGrid), lod()).r;
 }
 void main(){
   vec2 px = uBox.xy + v*uBox.zw, uv = px/uSize;
@@ -44,16 +44,16 @@ void main(){
       c.rgb = vec3(mix(knurl(px,i,mod(f0,uPhases)), knurl(px,i,mod(f0+1.,uPhases)), m))*c.a;
     }
   }
-  vec4 k = vec4(0); float on = 0., A = 0.; vec2 at = vec2(0);
-  if(hit(px, uLook.w, z, a)) for(int i=0;i<3;i++){
+  vec4 k = vec4(0); float on = 0., A = 0.; vec2 at = vec2(0); bool body = hit(px, uLook.w, z, a);
+  for(int i=0;i<3;i++){
     float x = (uNum[i].y-z)/(uNum[i].y-uNum[i].x);
     float deg = degrees(a)+uGap[i]*uValue[i], y = (float(${TOP})-deg)/float(${TOP - BOTTOM});
     vec4 q = texture(uMask, vec2((float(i)+clamp(x,.004,.996))/3., clamp(y,0.,1.)));
-    if(x > 0. && x < 1. && y > 0. && y < 1.){ k = q; on = 1.; A = a; at = vec2((float(i)+clamp(x,.004,.996))/3., y); }
+    if(body && x > 0. && x < 1. && y > 0. && y < 1.){ k = q; on = 1.; A = a; at = vec2((float(i)+clamp(x,.004,.996))/3., y); }
   }
+  float cut = texture(uMask, at+vec2(0.,.0011)).r - texture(uMask, at-vec2(0.,.0011)).r;        // 새긴 숫자: 윗변은 그늘, 아랫변은 빛
   if(on > 0.){
-    float cut = texture(uMask, at+vec2(0.,.0011)).r - texture(uMask, at-vec2(0.,.0011)).r;      // 새긴 숫자: 윗변은 그늘, 아랫변은 빛
-    float shade = texture(uWhite, uv).r, lit = mix(.42, 1., 1.-smoothstep(.10,.34,abs(A)));
+    float shade = textureLod(uWhite, uv, lod()).r, lit = mix(.42, 1., 1.-smoothstep(.10,.34,abs(A)));
     c.rgb = mix(c.rgb, vec3(shade)*lit*c.a, k.r);
     c.rgb += cut*.16*lit*c.a;
     c.rgb = mix(c.rgb, vec3(.996,.816,.153)*min(1.,shade*1.06)*lit*c.a, k.g);
@@ -138,7 +138,7 @@ export class LensView {
 
   set(value) { Object.assign(this.value, value); this.due = 2; this.draw(); }
 
-  /* 바뀐 뒤 두 번 더 그린다. 아이폰은 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는다 */
+  /* 바뀐 뒤 두 번 더 그린다. 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는 브라우저가 있다 */
   settle() { if (this.due > 0) { this.due -= 1; this.draw(); } }
 
   /* box: 그림에서 보일 구역(px). 안 주면 전부 */

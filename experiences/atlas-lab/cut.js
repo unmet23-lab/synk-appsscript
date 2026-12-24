@@ -55,7 +55,8 @@ export async function mountCut(root, shell) {
   let play = {}, seat = {}, box = {}, was = -1;                   // 놀이할 때의 사진 칸, 문 앞의 사진 칸, 지금 칸
 
   app.sweep = () => sweep; app.box = () => box;
-  const scene = name => { app.scene = name; root.dataset.scene = name; }, past = () => app.scene === 'result' || app.scene === 'people';
+  /* 결과에서는 사진 칸 안에 여덟 장을 고르는 단추가 들어오니, 칸 자체는 단추 노릇을 그만둔다 */
+  const past = () => app.scene === 'result' || app.scene === 'people', scene = name => { app.scene = name; root.dataset.scene = name; if (past()) el.stage.removeAttribute('role'); else el.stage.setAttribute('role', 'button'); };
 
   /* ── 글 ─────────────────────────────── */
   function bold(text) { el.line.classList.remove('one'); el.bold.textContent = text; fit(el.bold); el.light.textContent = '\u00a0'; rise(el.bold); }
@@ -63,7 +64,7 @@ export async function mountCut(root, shell) {
   /* 둘째 장부터: 바뀐 점은 윗줄에 남고, 지금 할 일이 아랫줄에 굵게 들어온다 */
   function doNow() { el.line.classList.add('one'); el.bold.textContent = W.now; fit(el.bold); if (!calm) el.bold.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, delay: 260, easing: 'ease-out', fill: 'backwards' }); }
   /* 긴 줄은 자리에 맞게 조금 줄인다 */
-  function fit(node) { node.style.fontSize = ''; if (app.scene === 'result' && node === el.light) return; const room = el.say.clientWidth, wide = node.scrollWidth; if (wide > room) node.style.fontSize = `${Math.max(.72, room / wide * .995)}em`; }
+  function fit(node) { node.style.fontSize = ''; if (app.scene === 'result' && node === el.light && !box.short) return; const room = el.say.clientWidth, wide = node.scrollWidth; if (wide > room) node.style.fontSize = `${Math.max(.72, room / wide * .995)}em`; }
   function below(sub, buttons = [], side = []) { el.sub.textContent = sub || ''; el.do.replaceChildren(...buttons.map(button)); el.side.replaceChildren(...side.map(button)); el.names.replaceChildren(); }
   function tag(name, value, from) {
     const b = tags[name].querySelector('b'); b.replaceChildren(shown[name](value)); if (from === undefined || from === value || past()) return;                            // 이름표 셋이 함께 서는 장면에서는 지금 값만 크게 적는다
@@ -71,26 +72,32 @@ export async function mountCut(root, shell) {
   }
 
   /* ── 자리 ───────────────────────────── */
+  const L = .1026, BODY = .751, TOP = .089;                       // 렌즈 그림 안에서 몸통의 왼쪽, 폭, 위쪽 자리
+  /* short는 빠듯한 화면이다. 사파리의 주소줄이 자리를 차지한 작은 휴대폰과 눕힌 휴대폰에서도 사진이 가장 크게 남도록 글과 렌즈가 양보한다 */
   function layout() {
-    const w = root.clientWidth, h = root.clientHeight, wide = isWide(w, h); root.dataset.wide = wide ? '1' : '0';
-    const idx = lens.spec ? lens.anchor('time').y : .451, L = .1026, BODY = .751, TOP = .089;         // 렌즈 그림 안에서 몸통의 왼쪽, 폭, 위쪽 자리
-    let sy = 0, sw, sh, iw, ix, iy, big;
+    const w = root.clientWidth, h = root.clientHeight, wide = isWide(w, h), short = wide ? h <= 480 : h < 720, last = past(), many = app.scene === 'people';
+    const idx = lens.spec ? lens.anchor('time').y : .451, up = (idx - TOP) * .75;                 // up: 숫자에서 몸통 위 끝까지, 그림 폭에 대한 몫
+    let sy = 0, sw, sh, iw, ix, down, big, strip, tight = false;    // down: 숫자가 화면 바닥에서 떨어진 높이, strip: 여덟 장 줄의 높이
     if (wide) {
-      sw = Math.round(Math.min(h * .75, w * .46)); sh = h; const side = w - sw, edge = clamp(side * .075, 24, 72);
-      iw = Math.min(side * .9, h * .80) / BODY; ix = sw - (past() ? -26 : 44) - L * iw; iy = h - (h < 480 ? 34 : past() ? clamp(h * .165 - Math.max(0, 860 - h) * .24, 76, 190) : clamp(h * .235, 88, 230)) - idx * iw * .75;
-      big = clamp(Math.min(side * .0655, h * .072), 24, 64);
-      Object.assign(el.say.style, { left: `${sw + edge}px`, right: '34px', top: `${clamp(h * (past() ? .115 : .135), 58, 150)}px` }); el.top.style.left = `${sw + edge}px`; root.style.setProperty('--room', `${side - edge - 34}px`);
+      sw = Math.round(Math.min(h * .75, w * .46)); sh = h; strip = Math.round((sw - 14) / 6) + 2; const side = w - sw, edge = clamp(side * .075, 24, 72), room = side - edge - 34, top = clamp(h * (last ? .115 : .135), short ? 58 : 82, 150);
+      big = clamp(Math.min(side * .0655, h * .072), 24, 64); iw = Math.min(side * .9, h * .80) / BODY; down = h < 480 ? 34 : last ? clamp(h * .165 - Math.max(0, 860 - h) * .24, 76, 190) : clamp(h * .235, 88, 230);
+      /* 글 아래로 남은 높이가 모자라면 렌즈를 조금 낮게, 조금 작게 놓고, 그래도 모자라면 아래로 내린다 */
+      if (last) { const free = h - top - big * (!short && !many && room < big * 15 ? 3.54 : 2.36) - (short ? many ? 105 : 62 : many ? 234 : 158), lack = down + up * iw - free; if (lack > 0) { down = Math.max(28, down - lack * .4); iw = Math.max(h * .5, (free - down) / up); down = Math.min(down, free - up * iw); } }
+      ix = sw - (last ? -26 : 44) - L * iw; tight = room < 440;
+      Object.assign(el.say.style, { left: `${sw + edge}px`, right: '34px', top: `${top}px` }); el.top.style.left = `${sw + edge}px`; root.style.setProperty('--room', `${room}px`);
     } else {
-      const head = 48; big = clamp(w * .0685, 21, 44); const line = big * 1.18;
-      const say = app.scene === 'people' ? line * 2 + 10 + (w < 640 ? 4 : 2) * 30 + 58 : line * 2 + 30 + (app.scene === 'result' ? 62 + (w < 640 ? line : 0) : 0);
-      iw = Math.min(w * .97, h * .5) / BODY; const up = (idx - TOP) * iw * .75, tagH = w > 600 ? 56 : 46, down = Math.max(30, iw * .07);
-      sw = w; sy = head; sh = Math.round(h - head - say - tagH - up - down); ix = (w - iw * BODY) / 2 - L * iw; iy = h - down - idx * iw * .75;
+      const head = 48, rows = w < 640 ? 4 : 2; big = clamp(Math.min(w * .0685, h * .055), 21, 44); const line = big * 1.18, tagH = many && short ? 0 : w > 600 ? 56 : short ? 42 : 46;
+      const say = line * 2 + (many ? short ? 62 + rows * 29 : 68 + rows * 30 : last ? 92 + (w < 640 && !short ? line : 0) : 30);
+      strip = Math.round((w - 14) / (short ? 8 : 6)) + 2; iw = Math.min(w * .97, h * .5, (h - 200) * .62) / BODY; down = Math.max(short ? 26 : 30, iw * .07);
+      sw = w; sy = head; sh = Math.round(h - head - say - tagH - up * iw - down); ix = (w - iw * BODY) / 2 - L * iw;
+      const least = 150 + (last && !many ? strip : 0); if (sh < least) { down -= least - sh; sh = least; }               // 아주 낮은 창에서는 사진을 지키고 렌즈를 아래로 내린다
       Object.assign(el.say.style, { left: '20px', right: '16px', top: `${head + sh + 16}px` }); el.top.style.left = '20px';
     }
+    const iy = h - down - idx * iw * .75; for (const [k, on] of Object.entries({ wide, short, tight, close: wide ? iw < 580 : short })) root.dataset[k] = on ? '1' : '0';
     root.style.setProperty('--big', `${big}px`); root.style.setProperty('--iw', `${iw}px`);
     Object.assign(el.lens.style, { width: `${iw}px`, height: `${iw * .75}px`, transform: `translate(${ix}px, ${iy}px)` });
     /* 문 앞: 사진이 글 위를 꽉 채운다. 눕힌 휴대폰에서는 글 오른쪽에 선다 */
-    const low = wide && h < 560; play = { w, h, wide, iw, x: 0, y: sy, sw, sh }; seat = low ? { low, x: el.door.offsetLeft + el.door.firstElementChild.offsetLeft + el.door.firstElementChild.offsetWidth + 18, h } : { low, x: 0, h: el.door.offsetTop - (wide ? 34 : 20) };
+    const low = wide && h < 560; play = { w, h, wide, short, strip, iw, x: 0, y: sy, sw, sh }; seat = low ? { low, x: el.door.offsetLeft + el.door.firstElementChild.offsetLeft + el.door.firstElementChild.offsetWidth + 18, h } : { low, x: 0, h: Math.max(40, el.door.offsetTop - (wide ? 34 : 20)) };
     view.size(w, h, density(w, h)); view.buffer(...(app.scene === 'door' ? [w / 2 - seat.x, seat.h] : [sw, sh]).map(v => v * view.k)); was = -1; app.drawn = 0; put(shell.edge());
     if (lens.spec) { lens.size(iw, iw * .75); for (const n of NAMES) { const a = lens.anchor(n); tags[n].style.left = `${a.x * iw}px`; tags[n].style.bottom = `${iw * .75 * (1 - TOP - .012)}px`; } }
     if (app.scene === 'result') hero(); if (live) live.from = live.to = [0, 0, box.sw, box.sh];      // 휴대폰을 돌리면 살아 있는 사진도 새 칸에 맞춘다
@@ -108,8 +115,8 @@ export async function mountCut(root, shell) {
   const open = () => (frozen?.at ?? blurOf(lens.value.width)) * (frozen?.k || 1);   // 찍힌 사진은 그때의 폭으로 둔다. 링이 도는 동안 흔들리지 않게
   function frame(dt, t, edge) {
     const moved = put(edge); clock = t; slow(dt); lens.settle(); if (!sweep) return;
-    /* 멈춘 장면도 세 번은 그린다. 아이폰은 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는다 */
-    if (app.scene === 'door') { if (perform(dt) || moved) app.drawn = 0; else if (app.drawn > 2) return; } else if (app.scene === 'aim') { if (box.k === 1) sweep.step(dt); else if (sweep.back) sweep.step(dt); if (sweep.passes === 3 && app.i === 0 && !touched) hint(); if (sweep.passes >= 6) shoot(true); }
+    /* 멈춘 장면도 세 번은 그린다. 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는 브라우저가 있다 */
+    if (app.scene === 'door') { if (perform(dt) || moved) app.drawn = 0; else if (app.drawn > 2) return; } else if (app.scene === 'aim') { if (box.k === 1) sweep.step(dt); else if (sweep.back) sweep.step(dt); if (sweep.passes === 3 && app.i === 0 && !touched) hint(); if (sweep.passes >= 6) setTimeout(() => shoot(true)); }
     if (app.scene === 'result') { if (app.drawn < 3) hero(); return; } if (live) return alive(dt, t);
     const photo = photoAt(app.i); if (!photo) return; app.drawn += 1;
     const u = frozen ? frozen.u : sweep.u; if (!frozen || app.scene === 'door') crop = view.crop(photo, { zoom: breath(u), ratio: box.sw / box.sh, ...(app.scene === 'door' ? {} : sway(t)) });
@@ -172,12 +179,14 @@ export async function mountCut(root, shell) {
     await wait(110); if (left()) return; if (r.at) showBox(r.at, r.hit); if (r.hit) sound.confirm();
     await wait(700); if (left()) return; light(reaction(out.change, r.hit)); if (out.change) await turn(out.change); if (left()) return;
     await wait(out.change ? 1250 : 1000); if (left()) return; if (app.i + 1 < ORDER.length) await need(ORDER[app.i + 1]); if (left()) return; hideBox();
-    const li = el.film.children[app.i]; const paper = snap(700); paper.className = ''; next(); await fly(paper, li); if (!left()) hurry = null;
+    const li = el.film.children[app.i], paper = snap(700); hurry = null; next(); await fly(paper, li);
   }
 
+  /* 바뀐 링의 이름표는 잠깐 섰다가 내려간다. 그사이 같은 링이 또 바뀌면 처음부터 다시 센다 */
+  const off = {}; function hush() { for (const n of NAMES) { clearTimeout(off[n]); tags[n].classList.remove('on'); } }
   async function turn(change) {
-    const name = RING[change.kind], from = app.now[name], to = clamp(from + change.direction, 0, RINGS[name].marks.length - 1), mark = ticket; app.now[name] = to;
-    tags[name].classList.add('on'); tag(name, to, from); setTimeout(() => { if (mark !== ticket) return; tags[name].classList.remove('on'); if (!past()) tag(name, app.now[name]); }, 2600);
+    const name = RING[change.kind], from = app.now[name], to = clamp(from + change.direction, 0, RINGS[name].marks.length - 1); app.now[name] = to;
+    tags[name].classList.add('on'); tag(name, to, from); clearTimeout(off[name]); off[name] = setTimeout(() => { tags[name].classList.remove('on'); tag(name, app.now[name]); }, 2600);
     await lens.turn(name, to, { calm, click: end => sound.click(end) });
   }
 
@@ -217,14 +226,14 @@ export async function mountCut(root, shell) {
   function results() {
     frozen = null; app.last = null; mine = { ...app.now }; shell.finish('cut'); const mark = ticket;
     setTimeout(() => {
-      if (mark !== ticket) return; scene('result'); app.pick = best(); el.sheet.replaceChildren(...app.shots.map((s, j) => { const b = button(['', () => { sound.click(true); pick(j); }]); b.setAttribute('aria-label', W.nth(j + 1)); b.append(s.canvas); return b; })); el.sheet.hidden = false; layout(); report(); pick(app.pick);
+      if (mark !== ticket) return; hush(); scene('result'); app.pick = best(); el.sheet.replaceChildren(...app.shots.map((s, j) => { const b = button(['', () => { sound.click(true); pick(j); }]); b.setAttribute('aria-label', W.nth(j + 1)); b.append(s.canvas); return b; })); el.sheet.hidden = false; layout(); report(); pick(app.pick);
       if (!calm) [...el.sheet.children].forEach((c, j) => { const from = el.film.children[j].getBoundingClientRect(), to = c.getBoundingClientRect(); c.animate([{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`, transformOrigin: '0 0', opacity: .2 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 760, delay: j * 45, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }); });
       rewind();
     }, calm ? 0 : 560);
   }
   function report() {
     live = null; const same = !changed().length, both = shell.both(); bold(both ? ALL.bothBold : same ? W.sameBold : W.endBold); light(same && !both ? W.sameLight : W.endLight);
-    below('', [[ALL.korean, KOREAN, 'main'], [W.others, people, 'more']], [[W.again, () => { sound.wake(); begin(); }], [W.other, () => shell.go('cup')]]);
+    below('', [[ALL.korean, KOREAN, 'main'], [W.others, people, 'more']], [[W.again, () => { sound.wake(); begin(); }], [both ? CUP.again : W.other, () => shell.go('cup')]]);
   }
   /* 처음 렌즈로 되감았다가 지금 렌즈로 다시 돌린다 */
   async function rewind() {
@@ -236,7 +245,7 @@ export async function mountCut(root, shell) {
 
   /* 눈에 딱 맞은 장 가운데 마지막, 없으면 눈이 가장 덜 흐린 장 */
   function best() { const all = app.shots.map((s, j) => [s.eye, s.eye < 2 ? -j : s.off, j]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); return all[0][2]; }
-  const room = () => box.sh - Math.round((box.sw - 14) / 8 * 4 / 3) - 2;                              // 큰 사진의 높이. 나머지는 여덟 장의 줄
+  const room = () => box.sh - box.strip;                          // 큰 사진의 높이. 나머지는 여덟 장의 줄
   /* 고른 한 장을 찍힌 그대로 크게 그린다 */
   function hero() {
     const s = app.shots[app.pick], h = room(); app.drawn += 1; s.view = view.crop(photoOf(s.face), { zoom: 1.04, ratio: box.sw / h }); view.clear();
@@ -255,10 +264,12 @@ export async function mountCut(root, shell) {
     const w = START.width - at.width, t = START.time - at.time, m = START.mark - at.mark;
     return [[Math.abs(w), w > 1 ? W.width2 : w > 0 ? W.width1 : W.width0], [Math.abs(t), t > 1 ? W.time2 : t > 0 ? W.time1 : W.time0], [Math.abs(m) * .9, m > 0 ? W.mark1 : W.mark0]].map((x, i) => [...x, i]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).slice(0, 2).sort((a, b) => a[2] - b[2]).map(x => x[1]).join(', ').replace(/^(?=.)/, `${W.than} `) || W.allSame;
   }
+  /* 안내 말이 빠듯한 화면에서 한 줄에 안 들어가면 짧은 말로 바꾼다 */
+  function note() { el.sub.textContent = W.peopleNote; if ((box.wide || box.short) && el.sub.offsetHeight > 26) el.sub.textContent = CUP.othersNote; }
   function people() {
     sound.wake(); const all = [{ id: 'me', at: { ...app.now }, name: W.me }, ...Object.entries(SEVEN).map(([id, [width, time, mark]]) => ({ id, at: { width, time, mark }, name: PEOPLE[id].replace('\n', ' ') }))], from = [0, 0, box.sw, room()];
-    scene('people'); hideBox(); live = null; layout(); grow([0, 0, box.sw, box.sh], from); el.sheet.hidden = true; for (const n of NAMES) tags[n].classList.remove('on');
-    below(box.wide || box.w >= 372 ? W.peopleNote : CUP.othersNote, [], [[W.mine, back]]);
+    scene('people'); hideBox(); live = null; layout(); grow([0, 0, box.sw, box.sh], from); el.sheet.hidden = true; hush();
+    below('', [], [[W.mine, back]]); note();
     el.names.replaceChildren(...all.map((p, j) => { const b = button([p.name, () => { clearInterval(tour); choose(j, true); }]); b.dataset.w = p.name; return b; })); [...el.names.children].forEach((b, j) => rise(b, 90 + j * 35));
     const choose = (j, byHand) => {
       const p = all[j]; app.chosen = p.id; el.line.classList.remove('one'); el.bold.textContent = j ? `${p.name} ${W.peopleSuffix}` : W.peopleMe; el.light.textContent = describe(p.at); fit(el.bold); fit(el.light); rise(el.bold); rise(el.light, 60); [...el.names.children].forEach((b, i) => { b.classList.toggle('on', i === j); b.setAttribute('aria-pressed', String(i === j)); });
@@ -269,7 +280,7 @@ export async function mountCut(root, shell) {
   function back() { clearInterval(tour); scene('result'); el.sheet.hidden = false; layout(); report(); pick(app.pick); for (const n of NAMES) { tag(n, app.now[n], START[n]); lens.turn(n, app.now[n], { ms: 520, calm }); } if (!calm) el.sheet.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }); }
 
   /* ── 시작과 다시 ─────────────────────── */
-  function clear() { ticket += 1; act = null; hurry = null; live = null; clearInterval(tour); clearTimeout(shade); el.sheet.hidden = true; el.sheet.replaceChildren(); el.print.style.display = 'none'; for (const n of NAMES) tags[n].classList.remove('on'); hideBox(); below(''); }
+  function clear() { ticket += 1; act = null; hurry = null; live = null; clearInterval(tour); clearTimeout(shade); el.sheet.hidden = true; el.sheet.replaceChildren(); el.print.style.display = 'none'; hush(); hideBox(); below(''); }
   function begin() {
     const from = app.scene === 'door', at = from && (frozen || sweep) ? frozen ? 0 : sweep.s : null; clear();
     run = Flow.start({ spec: SPEC, now: new Date().toISOString() }); app.run = run; app.now = { ...START }; app.i = 0; app.shots = [];
@@ -286,7 +297,7 @@ export async function mountCut(root, shell) {
   }
   /* 첫 화면으로: 찍던 것을 치우고, 다 해 봤으면 내 렌즈로 본 사진이 문 앞에 선다 */
   function leave() {
-    clear(); app.i = 0; app.shots = []; scene('door'); frozen = { u: 0 }; sweep = new Sweep(SECONDS[(mine || START).time], { even: true }); lens.value = { ...lens.value, ...(mine || START) }; layout();
+    clear(); app.i = 0; app.shots = []; scene('door'); frozen = { u: 0 }; sweep = new Sweep(SECONDS[(mine || START).time], { even: true }); lens.turning = {}; lens.value = { ...lens.value, ...(mine || START) }; layout();
     if (!calm) el.view.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' });
   }
 
@@ -294,7 +305,7 @@ export async function mountCut(root, shell) {
   for (const n of NAMES) { tags[n].querySelector('span').textContent = TAG[n]; tag(n, START[n]); }
   await need(ORDER[0]); sweep = new Sweep(SECONDS[START.time], { even: true, rest: .3 }); if (calm) frozen = { u: 0 }; layout(); root.classList.add('ready');
   return {
-    app, layout() { layout(); if (app.scene !== 'door') { fit(el.bold); fit(el.light); } }, frame, show, press, release() {}, leave,
+    app, layout() { layout(); if (app.scene !== 'door') { fit(el.bold); fit(el.light); } if (app.scene === 'people') note(); }, frame, show, press, release() {}, leave,
     enter() { begin(); need('lens').then(() => { if (!root.classList.contains('armed')) layout(); root.classList.add('armed'); }); (async () => { await pause(950); for (const k of ORDER.slice(1)) { if (app.scene === 'door') return; await need(k); } app.loaded = true; })(); },
     extra: () => need('lens').then(() => need(ORDER[1])),
     rest() { if (act) { act = null; frozen = { u: 0 }; app.drawn = 0; } for (const k of [...view.photos.keys()]) if (k !== ORDER[0]) { view.drop(k); loads.delete(k); } },

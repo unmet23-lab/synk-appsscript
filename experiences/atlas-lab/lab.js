@@ -8,7 +8,7 @@ import { clamp, calm, isWide, pause } from './parts.js';
 
 const root = document.querySelector('.lab'), rooms = { cup: root.querySelector('.cup'), cut: root.querySelector('.cut') }, REST = { home: .5, cup: 1, cut: 0 }, PAPER = { home: '#0a0a0a', cup: '#0a0a0a', cut: '#ffffff' };
 const sound = new Sound(), plays = {}, done = new Set(), app = globalThis.lab = { at: 'home', plays, sound };
-let edge = .5, lean = .5, move = null, last = 0, turn = 0;
+let edge = .5, lean = .5, move = null, last = 0, turn = 0, leaving = 0;
 
 const shell = { sound, edge: () => edge, go, both: () => done.size === 2, finish: name => done.add(name) };
 const where = () => { const h = location.hash.slice(1); return h === 'cup' || h === 'cut' ? h : 'home'; };
@@ -25,10 +25,14 @@ function settle() {
 }
 function put() { const w = root.clientWidth, dpr = devicePixelRatio || 1; rooms.cut.style.transform = `translate3d(${Math.round(edge * w * dpr) / dpr}px, 0, 0)`; }
 
-/* 어느 화면으로 갈지. how는 누른 채로 들어왔는지 */
-function go(to, how) { if (to === app.at) return; if (to === 'home' && history.state?.from === 'home') return history.back(); history.pushState({ from: app.at }, '', to === 'home' ? location.pathname + location.search : `#${to}`); route(how); }
+/* 어느 화면으로 갈지. how는 누른 채로 들어왔는지. 뒤로 가는 사이에 또 누르면 실험실 밖으로 나가 버리니 그동안은 받지 않는다 */
+function go(to, how) {
+  const now = performance.now(); if (to === app.at || now < leaving) return;
+  if (to === 'home' && history.state?.from === 'home') { leaving = now + 700; return history.back(); }
+  history.pushState({ from: app.at }, '', to === 'home' ? location.pathname + location.search : `#${to}`); route(how);
+}
 function route(how) {
-  const to = where(), from = app.at; if (to === from) return; app.at = to; turn += 1; lean = REST[to]; root.dataset.at = to; document.querySelector('meta[name=theme-color]').content = PAPER[to];
+  const to = where(), from = app.at; leaving = 0; if (to === from) return; app.at = to; turn += 1; lean = REST[to]; root.dataset.at = to; document.querySelector('meta[name=theme-color]').content = PAPER[to];
   if (from !== 'home' && to === 'home') { plays[from]?.leave(); rooms[from].querySelector('.enter').focus({ preventScroll: true }); }
   if (to !== 'home') { rooms[to].hidden = false; plays[to]?.enter(how); (to === 'cup' ? rooms.cup.querySelector('.view') : rooms.cut.querySelector('.stage')).focus({ preventScroll: true }); if (from !== 'home') { const back = plays[from]; setTimeout(() => app.at !== from && back?.leave(), calm ? 0 : 1000); } }
   slide(REST[to], from === 'home' || to === 'home' ? 820 : 1050);
@@ -55,29 +59,31 @@ root.addEventListener('pointerdown', e => {
   if (other(e) || e.button || app.failed) return; const name = e.target.closest('.cup') ? 'cup' : 'cut'; sound.wake();
   if (app.at === 'home') { if (plays[name]) go(name, true); } else if (app.at === name) plays[name]?.press();
 });
-const release = () => { if (sound.ctx?.state === 'suspended') sound.wake(); plays[app.at]?.release(); };
+const release = e => { if (e?.type === 'pointerup' && sound.ctx && sound.ctx.state !== 'running') sound.wake(); plays[app.at]?.release(); };   // 아이폰은 손을 뗄 때 비로소 소리를 허락한다
 for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, release); addEventListener('contextmenu', e => e.preventDefault());
 const key = e => (e.code === 'Space' || e.code === 'Enter') && app.at !== 'home' && !other(e);
 addEventListener('keydown', e => { if (e.code === 'Escape' && app.at !== 'home') return go('home'); if (key(e)) { e.preventDefault(); if (!e.repeat) { sound.wake(); plays[app.at]?.press(); } } }); addEventListener('keyup', e => { if (key(e)) plays[app.at]?.release(); });
+/* 초점 테두리는 글쇠로 다닐 때만 보인다. 사파리는 마우스로 문을 열어도 사진에 테두리를 두른다 */
+const keys = e => { if (['Tab', 'Enter', 'Space', 'Escape'].includes(e.code)) document.documentElement.dataset.keys = ''; }; addEventListener('keydown', keys, true); addEventListener('keyup', keys, true); addEventListener('pointerdown', () => { delete document.documentElement.dataset.keys; }, true);
 /* 마우스를 올린 쪽 문이 조금 더 열린다 */
 if (matchMedia('(hover: hover) and (pointer: fine)').matches && !calm) { root.addEventListener('pointermove', e => { if (app.at === 'home' && !move) lean = e.clientX < edge * root.clientWidth ? .535 : .465; }); root.addEventListener('pointerleave', () => { if (app.at === 'home') lean = .5; }); }
 for (const a of root.querySelectorAll('.enter')) a.addEventListener('click', e => { if (app.failed) return; e.preventDefault(); sound.wake(); go(a.hash.slice(1)); });
 for (const b of root.querySelectorAll('.shut')) { b.setAttribute('aria-label', ALL.shut); b.onclick = () => go('home'); }
-const ears = [...root.querySelectorAll('.ear')], hear = () => ears.forEach(b => { b.setAttribute('aria-pressed', String(sound.on)); b.setAttribute('aria-label', sound.on ? ALL.soundOff : ALL.soundOn); });
-ears.forEach(b => { b.onclick = () => { sound.on = !sound.on; hear(); if (sound.on) sound.click(true); else sound.stop(true); }; }); hear();
+const ears = [...root.querySelectorAll('.ear')], hear = () => ears.forEach(b => b.setAttribute('aria-pressed', String(sound.on)));
+ears.forEach(b => { b.setAttribute('aria-label', ALL.sound); b.onclick = () => { sound.on = !sound.on; hear(); if (sound.on) sound.click(true); else sound.stop(true); }; }); hear();
 
 addEventListener('popstate', () => route()); addEventListener('hashchange', () => route());
 addEventListener('resize', () => { put(); for (const p of Object.values(plays)) p.layout(); });
 document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) release(); else plays.cut?.wake(); });
 for (const c of root.querySelectorAll('canvas')) { c.addEventListener('webglcontextlost', e => e.preventDefault()); c.addEventListener('webglcontextrestored', () => location.reload()); }
 
-/* ── 켜기: 바로 온 놀이가 있으면 그쪽부터 불러온다 ── */
+/* ── 켜기: 바로 온 놀이가 있으면 그쪽부터 불러온다. 불러오는 사이에 문을 눌렀으면 다 불러온 그 자리에서 시작한다 ── */
 const start = where(); app.at = start; root.dataset.at = start; edge = lean = REST[start]; put(); document.querySelector('meta[name=theme-color]').content = PAPER[start];
 try {
-  await document.fonts.ready; const load = { cup: async () => { plays.cup = await mountCup(rooms.cup, shell); }, cut: async () => { plays.cut = await mountCut(rooms.cut, shell); } };
+  await document.fonts.ready; const load = async name => { plays[name] = await (name === 'cup' ? mountCup : mountCut)(rooms[name], shell); if (app.at === name) plays[name].enter(); };
   requestAnimationFrame(t => { last = t; frame(t); });
-  if (start === 'home') await Promise.all([load.cup(), load.cut()]); else { await load[start](); plays[start].enter(); await load[start === 'cup' ? 'cut' : 'cup'](); }
-  settle(); app.ready = true; sound.warm(); if (app.at === 'home') { await pause(2500); if (app.at === 'home') await plays.cup.extra(); if (app.at === 'home') await plays.cut.extra(); }
+  if (start === 'home') await Promise.all([load('cup'), load('cut')]); else { await load(start); await load(start === 'cup' ? 'cut' : 'cup'); }
+  if (!move) settle(); app.ready = true; sound.warm(); if (app.at === 'home') { await pause(2500); if (app.at === 'home') await plays.cup.extra(); if (app.at === 'home') await plays.cut.extra(); }
 } catch (e) {
   /* 그림을 그리지 못하는 기기: 사진 한 장과 안내, 학습하러 가는 단추만 남긴다 */
   app.failed = String(e); app.at = root.dataset.at = 'home'; root.classList.add('plain'); for (const r of Object.values(rooms)) { r.hidden = false; r.dataset.scene = 'door'; r.dataset.wide = isWide(root.clientWidth, root.clientHeight) ? '1' : '0'; } edge = lean = .5; move = null; put();

@@ -15,7 +15,8 @@ uniform vec4 uBody;                                        // 줄기 결을 빌�
 uniform float uPx, uDim, uSeed;                            // 화면 한 점이 판에서 차지하는 몫, 밝기, 잡티
 uniform vec2 uMirror;                                      // 탁자에 비친 모습이 시작하는 y와 스러지는 길이
 const float CX = 450.;
-float at(float layer, vec2 q){ vec2 t = (q-uBox.xy)/uBox.zw; if(any(lessThan(t,vec2(0)))||any(greaterThan(t,vec2(1)))) return 0.; return texture(uTex, vec3(t, layer), -.55).r; }
+/* 줄인 단계는 화면 한 점의 크기로 정한다(조금 또렷한 쪽으로). 네모의 가장자리에서 아이폰이 단계를 잘못 고르지 않는다 */
+float at(float layer, vec2 q){ vec2 t = (q-uBox.xy)/uBox.zw; if(any(lessThan(t,vec2(0)))||any(greaterThan(t,vec2(1)))) return 0.; return textureLod(uTex, vec3(t, layer), max(0., log2(uPx*float(textureSize(uTex,0).x)/uBox.z)-.55)).r; }
 float hash(vec2 q){ q = fract(q*vec2(123.34,456.21)); q += dot(q,q+45.32); return fract(q.x*q.y); }
 void main(){
   float w = 1.-smoothstep(uSurf.w+8., uSurf.w+80., abs(p.y-uSurf.x));
@@ -85,10 +86,10 @@ export class GlassView {
    * pour: { r, tail, head, time } 줄기, line: { at, alpha, tick } 목표선 */
   draw(n, { x, foot, s, fill, bob = 0, pour, line, dim = 1, seed = 0, mirror = 170 }) {
     const c = this.cups.get(n); if (!c) return; const gl = this.gl, u = this.u, { N, foot: FOOT } = this.spec, k = this.dpr;
-    const v = Math.min(1, Math.max(0, fill)) * (N - 1), i = Math.max(fill > 0 ? 1 : 0, Math.min(N - 2, Math.floor(v))), mix = fill > 0 ? Math.max(0, v - i) : 0, ya = this.level(n, i / (N - 1)), yb = this.level(n, (i + 1) / (N - 1)), r = this.row(n, fill), y = (r[0] + r[1]) / 2 - bob;
+    const W = c.span ?? c.w, v = Math.min(1, Math.max(0, fill)) * (N - 1), i = Math.max(fill > 0 ? 1 : 0, Math.min(N - 2, Math.floor(v))), mix = fill > 0 ? Math.max(0, v - i) : 0, ya = this.level(n, i / (N - 1)), yb = this.level(n, (i + 1) / (N - 1)), r = this.row(n, fill), y = (r[0] + r[1]) / 2 - bob;
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, c.t); const top = pour ? FOOT - foot / s - 4 : c.y, wide = line ? 70 : 0;
-    gl.uniform4f(u.uQuad, c.x - wide, Math.min(top, c.y), c.x + c.w + wide, c.y + c.h); gl.uniform3f(u.uPut, (x - 450 * s) * k, (foot - FOOT * s) * k, s * k); gl.uniform2f(u.uScreen, this.canvas.width, this.canvas.height);
-    gl.uniform4f(u.uBox, c.x, c.y, c.w, c.h); gl.uniform3f(u.uLay, fill > 0 ? i : 0, fill > 0 ? i + 1 : 0, mix); gl.uniform4f(u.uSurf, y, ya, yb, (r[0] - r[1]) / 2);
+    gl.uniform4f(u.uQuad, c.x - wide, Math.min(top, c.y), c.x + W + wide, c.y + c.h); gl.uniform3f(u.uPut, (x - 450 * s) * k, (foot - FOOT * s) * k, s * k); gl.uniform2f(u.uScreen, this.canvas.width, this.canvas.height);
+    gl.uniform4f(u.uBox, c.x, c.y, W, c.h); gl.uniform3f(u.uLay, fill > 0 ? i : 0, fill > 0 ? i + 1 : 0, mix); gl.uniform4f(u.uSurf, y, ya, yb, (r[0] - r[1]) / 2);
     if (pour) gl.uniform4f(u.uPour, pour.r, pour.tail, pour.head, pour.time % 1000); else gl.uniform4f(u.uPour, 0, 0, 0, 0);
     if (line) { const q = this.row(n, line.at); gl.uniform4f(u.uLine, (q[0] + q[1]) / 2, q[4], (q[0] - q[1]) / 2, line.alpha); gl.uniform1f(u.uTick, line.tick ?? 44); } else gl.uniform4f(u.uLine, 0, 1, 0, 0);
     const b = this.row(n, .5); gl.uniform4f(u.uBody, (b[0] + this.row(n, 0)[0]) / 2, this.row(n, .25)[3], N - 1, pour?.fade || 0); gl.uniform1f(u.uPx, 1 / (s * k)); gl.uniform1f(u.uDim, dim); gl.uniform1f(u.uSeed, seed % 61); gl.uniform2f(u.uMirror, FOOT + 34, mirror);

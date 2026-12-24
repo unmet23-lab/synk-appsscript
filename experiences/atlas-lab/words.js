@@ -2,7 +2,7 @@
 export const KOREAN = 'https://synk.im/korean/';
 
 export const ALL = {
-  soundOn: '소리 켜기', soundOff: '소리 끄기', shut: '첫 화면으로', korean: '한국어 학습하기',
+  sound: '소리', shut: '첫 화면으로', korean: '한국어 학습하기',
   noGlBold: '화면이 안 나오니', noGlLight: '다른 브라우저나 기기에서 열어 주세요',
   bothBold: '잔도 렌즈도 내게 맞춰졌어요',
 };
@@ -47,6 +47,6 @@ export const MARK = ['눈까지 보임', '코까지만 보임', '안 보임'];
  * tests/atlas-lab-plays.test.js가 엔진으로 다시 돌려 이 값과 대 본다 */
 export const SEVEN = { 'new-careful': [1, 0, 1], 'quick-slips': [1, 3, 1], experienced: [3, 3, 1], 'steady-growth': [0, 1, 0], 'knows-but-rushed': [2, 0, 1], returning: [3, 2, 1], struggling: [0, 0, 0] };
 export const PEOPLE = {
-  'new-careful': '느리지만\n정확한', 'quick-slips': '빠른데\n실수하는', experienced: '이미\n익숙한', 'steady-growth': '할수록\n잘 느는',
+  'new-careful': '느리지만\n정확한', 'quick-slips': '빠른데\n실수하는', experienced: '이미\n익숙한', 'steady-growth': '막 감을\n잡는',
   'knows-but-rushed': '시간에\n쫓기는', returning: '오랜만에\n돌아온', struggling: '차근차근\n익히는',
 };
