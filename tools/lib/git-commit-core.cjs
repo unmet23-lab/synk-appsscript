@@ -86,9 +86,11 @@ function git도구(저장소) {
   return git;
 }
 
+const 받기겹침 = /cannot lock ref|unable to write file .*Permission denied/i;
 /**
- * 원격 가지를 받아 그 커밋을 준다. 작업본들이 추적 참조를 함께 쓰므로, 다른 세션이 같은 참조를 고치는 순간과 겹치면 git이 「cannot lock ref」로 끝난다.
- * 그때만 쉬었다가 다시 받는다(12-24, 19분 돌린 시험을 버리고 멈춘 올리기). 네트워크나 권한 탓이면 바로 멈춘다.
+ * 원격 가지를 받아 그 커밋을 준다. 작업본들이 추적 참조와 객체 폴더를 함께 쓰므로, 다른 세션이 받는 순간과 겹치면 git이 「cannot lock ref」로 끝난다.
+ * 윈도우에서는 드물게 같은 객체를 쓰다 「unable to write file … Permission denied」로도 끝난다. 이 둘일 때만 쉬었다가 다시 받는다(12-24, 19분 돌린
+ * 시험을 버리고 멈춘 올리기). 네트워크나 로그인 탓이면 바로 멈춘다.
  */
 function 원격받기(git, 원격, 가지, { 덧 = [], 쉬기 = 잠깐 } = {}) {
   const 추적 = `refs/remotes/${원격}/${가지}`;
@@ -96,7 +98,7 @@ function 원격받기(git, 원격, 가지, { 덧 = [], 쉬기 = 잠깐 } = {}) {
     const r = git.돌리기(['fetch', '-q', ...덧, 원격, `+refs/heads/${가지}:${추적}`], { 허용: null });
     if (r.status === 0) return git.글(['rev-parse', '--verify', `${추적}^{commit}`]);
     const 글 = String(r.stderr).trim();
-    if (차례 >= 6 || !/cannot lock ref/i.test(글)) throw new 멈춤(`fetch 실패 — ${글}`);
+    if (차례 >= 6 || !받기겹침.test(글)) throw new 멈춤(`fetch 실패 — ${글}`);
     쉬기(차례 * 700);
   }
 }

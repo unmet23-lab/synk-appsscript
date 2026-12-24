@@ -1362,4 +1362,9 @@ test('원격받기: 다른 세션이 같은 참조를 쥐고 있으면 쉬었다
   assert.equal(쉰, 1);
   assert.throws(() => 받기('없는-가지'), /fetch 실패/);
   assert.equal(쉰, 0, '기다려도 그대로인 실패에는 쉬지 않는다');
+  // 윈도우에서 폴더 여섯이 함께 받을 때 실제로 나온 글(12-25)
+  const 객체겹침 = 'error: unable to write file C:/a/.git/objects/4c/7e23: Permission denied\nfatal: failed to write object\nfatal: unpack-objects failed\n';
+  const 답들 = [{ status: 128, stderr: 객체겹침 }, { status: 0, stderr: '' }];
+  assert.equal(원격받기({ 돌리기: () => 답들.shift(), 글: () => '받은 커밋' }, 'origin', 'master', { 쉬기: () => { 쉰++; } }), '받은 커밋');
+  assert.equal(쉰, 1);
 });
