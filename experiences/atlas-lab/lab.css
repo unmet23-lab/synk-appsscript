@@ -75,7 +75,7 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
 .stage:focus-visible::after { content: ''; position: absolute; inset: 8px; border: 2px solid #fff; box-shadow: 0 0 0 1px #0a0a0a; pointer-events: none; }
 .film { display: flex; list-style: none; gap: 6px; } .film li { position: relative; width: 30px; aspect-ratio: 3 / 4; overflow: hidden; }
 /* 사진 옆의 자리가 좁으면 필름을 줄이고, 더 좁으면 로고 자리를 필름과 단추에 내준다 */
-.cut[data-wide='1'] .film li { width: min(30px, calc((var(--room) - 260px) / 8)); } .cut[data-tight='1'] .film li { width: 30px; } .cut[data-tight='1'] .logo { display: none; } .cut[data-tight='1'] :is(.film, .side) { margin-right: auto; }
+.cut[data-wide='1'] .film li { width: min(30px, calc((var(--room) - 260px) / 8)); } .cut[data-tight='1'] .film li { width: min(30px, calc((var(--room) - 150px) / 8)); } .cut[data-tight='1'] .logo { display: none; } .cut[data-tight='1'] :is(.film, .side) { margin-right: auto; }
 /* 남은 장은 얇은 받침 하나로 기다린다 */
 .film li:not(:has(canvas))::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--ink); opacity: .16; } .film li.now:not(:has(canvas))::after { opacity: 1; }
 .film canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -115,7 +115,7 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
 [data-wide='0'] .top { left: 20px; right: 16px; top: 0; height: 48px; gap: 12px; } [data-wide='0'] .logo { height: 20px; } [data-wide='0'] .ear { width: 32px; } [data-wide='0'] .shut { width: 32px; margin: 0 -5px 0 -10px; }
 [data-wide='0'] .shelf { gap: 3px; } [data-wide='0'] .shelf li { width: min(17px, 4.36vw); height: min(23.2px, 5.95vw); }
 [data-wide='0'] .do { margin-top: 14px; } [data-wide='0'] .do > * { height: 48px; font-size: min(16px, 4.3vw); padding: 0 min(22px, 5.2vw); } [data-wide='0'] .side > * { height: 32px; font-size: 13px; padding: 0 11px; }
-[data-wide='0'] .door { padding: 0 20px 28px; } [data-wide='0'] .door h2 { font-size: clamp(20px, 5.9vw, 44px); } [data-wide='0'] .enter { height: 50px; padding: 0 20px; margin-top: 18px; font-size: 16px; }
+.lab[data-doors=tall] .door { padding: 0 20px 28px; } .lab[data-doors=tall] .door h2 { font-size: clamp(20px, 5.9vw, 44px); } .lab[data-doors=tall] .enter { height: 50px; padding: 0 20px; margin-top: 18px; font-size: 16px; }
 .cup[data-wide='0'] .say .sub { font-size: 15px; }
 .cut[data-wide='0'] .film { gap: min(4px, 1vw); } .cut[data-wide='0'] .film li { width: min(18px, 4.6vw); } .cut[data-wide='0'] .sub { font-size: 15px; margin-top: 8px; letter-spacing: -.035em; } .cut[data-wide='0'] .do { margin-top: 14px; }
 .cut[data-wide='0'] .tag span { font-size: clamp(10px, calc(var(--iw) * .0238), 14px); } .cut[data-wide='0'] .tag b { font-size: clamp(12px, calc(var(--iw) * .028), 18px); } .cut[data-wide='0'] .tag::after { height: 10px; margin-top: 4px; }
@@ -127,6 +127,12 @@ button, a { font: inherit; letter-spacing: inherit; color: inherit; text-decorat
 @media (max-width: 387px) { [data-wide='0']:is([data-scene=result], [data-scene=people]) .logo { display: none; } [data-wide='0'] .side { margin-right: auto; } }
 @media (min-width: 640px) { .cut[data-wide='0'] .names { grid-template-columns: repeat(4, max-content); gap: 0 30px; } }
 .cut[data-wide='0'][data-scene=people] .sub { font-size: 12.5px; line-height: 1.45; margin-top: 7px; }
+/* 가로로 펼친 접는 폰과 작은 창: 옆의 자리가 좁으니 여백과 이름표, 단추를 조금 줄인다 */
+@media (min-height: 481px) {
+  .cut[data-wide='1'][data-tight='1'] .do > * { padding: 0 clamp(12px, calc(var(--room) / 20), 18px); font-size: clamp(14px, calc(var(--room) / 22), 16px); } .cut[data-wide='1'][data-tight='1'] .names { gap: 0 10px; } .cut[data-wide='1'][data-tight='1'] .names button { padding-right: 4px; font-size: clamp(12px, calc((var(--room) - 46px) / 23.4), 15px); }
+  .cut[data-wide='1'][data-close='1'] .tag span { font-size: 14px; } .cut[data-wide='1'][data-close='1'] .tag b { font-size: 18px; }
+}
+@media (min-height: 481px) and (max-width: 899px) { :root { --pad: 40px; } }
 /* 눕힌 휴대폰 */
 @media (max-height: 480px) {
   :root { --pad: clamp(24px, 6.4vw, 64px); } .top { top: 12px; } .cut[data-wide='1'] .film { gap: 4px; } .cut[data-wide='1'] .film li { width: min(30px, 3vw); } .cup .say .sub { font-size: 14px; margin-top: 8px !important; } .do > *, .enter { height: 42px; font-size: 15px; padding: 0 18px; } [data-wide='1'] .do { margin-top: 12px; }

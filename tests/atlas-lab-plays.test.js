@@ -61,6 +61,13 @@ test('잘 맞히면 어려워지고, 자꾸 놓치면 쉬워진다', async () =>
   }
 });
 
+test('놀이하는 사이에 연결이 끊겨도 돌아오면 이어지고, 놀이를 떠났거나 그림을 못 그리는 기기면 그만둔다', async () => {
+  const { stay } = await load('parts'); let tried = 0;
+  assert.equal(await stay(async () => { tried += 1; if (tried < 2) throw new Error('art/f11.webp'); return '받음'; }, () => false), '받음'); assert.equal(tried, 2);
+  assert.equal(await stay(async () => { throw new Error('art/f11.webp'); }, () => tried++ > 2), undefined);
+  await assert.rejects(stay(async () => { throw new Error('webgl2'); }, () => false), /webgl2/);
+});
+
 test('화면에 나오는 말에는 기록에서 쓰는 부호와 내부 말이 없다', async () => {
   const { KOREAN, ...words } = await load('words'), all = [];
   (function walk(value) { if (typeof value === 'string') all.push(value); else if (value && typeof value === 'object') Object.values(value).forEach(walk); })(words);

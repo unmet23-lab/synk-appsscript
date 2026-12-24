@@ -23,6 +23,8 @@ function settle() {
   put(); rooms.cup.hidden = app.at === 'cut'; rooms.cut.hidden = app.at === 'cup';
   if (app.at === 'home') { plays.cup?.rest(); plays.cut?.rest(); tour(); } else plays[app.at === 'cup' ? 'cut' : 'cup']?.rest();
 }
+/* 두 문은 놀이의 배치와 상관없이 늘 같은 여백으로 선다 */
+const shape = () => { root.dataset.doors = isWide(root.clientWidth, root.clientHeight) ? 'wide' : 'tall'; };
 function put() { const w = root.clientWidth, dpr = devicePixelRatio || 1; rooms.cut.style.transform = `translate3d(${Math.round(edge * w * dpr) / dpr}px, 0, 0)`; }
 
 /* 어느 화면으로 갈지. how는 누른 채로 들어왔는지. 뒤로 가는 사이에 또 누르면 실험실 밖으로 나가 버리니 그동안은 받지 않는다 */
@@ -73,17 +75,17 @@ const ears = [...root.querySelectorAll('.ear')], hear = () => ears.forEach(b => 
 ears.forEach(b => { b.setAttribute('aria-label', ALL.sound); b.onclick = () => { sound.on = !sound.on; hear(); if (sound.on) sound.click(true); else sound.stop(true); }; }); hear();
 
 addEventListener('popstate', () => route()); addEventListener('hashchange', () => route());
-addEventListener('resize', () => { put(); for (const p of Object.values(plays)) p.layout(); });
+addEventListener('resize', () => { shape(); put(); for (const p of Object.values(plays)) p.layout(); });
 document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) release(); else plays.cut?.wake(); });
 for (const c of root.querySelectorAll('canvas')) { c.addEventListener('webglcontextlost', e => e.preventDefault()); c.addEventListener('webglcontextrestored', () => location.reload()); }
 
 /* ── 켜기: 바로 온 놀이가 있으면 그쪽부터 불러온다. 불러오는 사이에 문을 눌렀으면 다 불러온 그 자리에서 시작한다 ── */
-const start = where(); app.at = start; root.dataset.at = start; edge = lean = REST[start]; put(); document.querySelector('meta[name=theme-color]').content = PAPER[start];
+const start = where(); app.at = start; root.dataset.at = start; edge = lean = REST[start]; shape(); put(); document.querySelector('meta[name=theme-color]').content = PAPER[start];
 try {
   await document.fonts.ready; const load = async name => { plays[name] = await (name === 'cup' ? mountCup : mountCut)(rooms[name], shell); if (app.at === name) plays[name].enter(); };
   requestAnimationFrame(t => { last = t; frame(t); });
   if (start === 'home') await Promise.all([load('cup'), load('cut')]); else { await load(start); await load(start === 'cup' ? 'cut' : 'cup'); }
-  if (!move) settle(); app.ready = true; sound.warm(); if (app.at === 'home') { await pause(2500); if (app.at === 'home') await plays.cup.extra(); if (app.at === 'home') await plays.cut.extra(); }
+  if (!move) settle(); app.ready = true; sound.warm(); if (app.at === 'home') { await pause(2500); for (const p of [plays.cup, plays.cut]) if (app.at === 'home') await p.extra().catch(() => {}); }
 } catch (e) {
   /* 그림을 그리지 못하는 기기: 사진 한 장과 안내, 학습하러 가는 단추만 남긴다 */
   app.failed = String(e); app.at = root.dataset.at = 'home'; root.classList.add('plain'); for (const r of Object.values(rooms)) { r.hidden = false; r.dataset.scene = 'door'; r.dataset.wide = isWide(root.clientWidth, root.clientHeight) ? '1' : '0'; } edge = lean = .5; move = null; put();

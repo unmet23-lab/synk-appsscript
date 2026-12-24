@@ -2,7 +2,7 @@
 import { FocusView } from './focus-gl.js';
 import { LensView, RINGS } from './lens-gl.js';
 import { ALL, CUP, CUT as W, MISS, SPOT, TAG, WIDTH, MARK, PEOPLE, SEVEN, KOREAN } from './words.js';
-import { clamp, mix, calm, isWide, density, rise, button, keep, parts, pause } from './parts.js';
+import { clamp, mix, calm, isWide, density, rise, button, keep, stay, parts, pause } from './parts.js';
 
 const Flow = globalThis.SynkFlow;
 const APERTURE = [.0074, .0105, .01475, .0211, .0295];          // f/8, 5.6, 4, 2.8, 2: 초점에서 벗어난 만큼 얼마나 번지나
@@ -75,29 +75,30 @@ export async function mountCut(root, shell) {
   const L = .1026, BODY = .751, TOP = .089;                       // 렌즈 그림 안에서 몸통의 왼쪽, 폭, 위쪽 자리
   /* short는 빠듯한 화면이다. 사파리의 주소줄이 자리를 차지한 작은 휴대폰과 눕힌 휴대폰에서도 사진이 가장 크게 남도록 글과 렌즈가 양보한다 */
   function layout() {
-    const w = root.clientWidth, h = root.clientHeight, wide = isWide(w, h), short = wide ? h <= 480 : h < 720, last = past(), many = app.scene === 'people';
+    /* 정사각형에 가까운 화면에서도 사진을 옆에 세운다. 위아래로 쌓으면 사진이 띠처럼 납작해진다 */
+    const w = root.clientWidth, h = root.clientHeight, wide = isWide(w, h) || (w >= 680 && w / h > .92), short = wide ? h <= 480 : h < 720, last = past(), many = app.scene === 'people';
     const idx = lens.spec ? lens.anchor('time').y : .451, up = (idx - TOP) * .75;                 // up: 숫자에서 몸통 위 끝까지, 그림 폭에 대한 몫
     let sy = 0, sw, sh, iw, ix, down, big, strip, tight = false;    // down: 숫자가 화면 바닥에서 떨어진 높이, strip: 여덟 장 줄의 높이
     if (wide) {
-      sw = Math.round(Math.min(h * .75, w * .46)); sh = h; strip = Math.round((sw - 14) / 6) + 2; const side = w - sw, edge = clamp(side * .075, 24, 72), room = side - edge - 34, top = clamp(h * (last ? .115 : .135), short ? 58 : 82, 150);
+      sw = Math.round(Math.min(h * .75, w * .46)); sh = h; strip = Math.round((sw - 14) / 6) + 2; const side = w - sw, edge = clamp(side * .075, 24, 72), end = side < 420 ? 20 : 34, room = side - edge - end, top = clamp(h * (last ? .115 : .135), short ? 58 : 82, 150);
       big = clamp(Math.min(side * .0655, h * .072), 24, 64); iw = Math.min(side * .9, h * .80) / BODY; down = h < 480 ? 34 : last ? clamp(h * .165 - Math.max(0, 860 - h) * .24, 76, 190) : clamp(h * .235, 88, 230);
       /* 글 아래로 남은 높이가 모자라면 렌즈를 조금 낮게, 조금 작게 놓고, 그래도 모자라면 아래로 내린다 */
       if (last) { const free = h - top - big * (!short && !many && room < big * 15 ? 3.54 : 2.36) - (short ? many ? 105 : 62 : many ? 234 : 158), lack = down + up * iw - free; if (lack > 0) { down = Math.max(28, down - lack * .4); iw = Math.max(h * .5, (free - down) / up); down = Math.min(down, free - up * iw); } }
       ix = sw - (last ? -26 : 44) - L * iw; tight = room < 440;
-      Object.assign(el.say.style, { left: `${sw + edge}px`, right: '34px', top: `${top}px` }); el.top.style.left = `${sw + edge}px`; root.style.setProperty('--room', `${room}px`);
+      Object.assign(el.say.style, { left: `${sw + edge}px`, right: `${end}px`, top: `${top}px` }); Object.assign(el.top.style, { left: `${sw + edge}px`, right: `${end}px` }); root.style.setProperty('--room', `${room}px`);
     } else {
       const head = 48, rows = w < 640 ? 4 : 2; big = clamp(Math.min(w * .0685, h * .055), 21, 44); const line = big * 1.18, tagH = many && short ? 0 : w > 600 ? 56 : short ? 42 : 46;
       const say = line * 2 + (many ? short ? 62 + rows * 29 : 68 + rows * 30 : last ? 92 + (w < 640 && !short ? line : 0) : 30);
       strip = Math.round((w - 14) / (short ? 8 : 6)) + 2; iw = Math.min(w * .97, h * .5, (h - 200) * .62) / BODY; down = Math.max(short ? 26 : 30, iw * .07);
       sw = w; sy = head; sh = Math.round(h - head - say - tagH - up * iw - down); ix = (w - iw * BODY) / 2 - L * iw;
       const least = 150 + (last && !many ? strip : 0); if (sh < least) { down -= least - sh; sh = least; }               // 아주 낮은 창에서는 사진을 지키고 렌즈를 아래로 내린다
-      Object.assign(el.say.style, { left: '20px', right: '16px', top: `${head + sh + 16}px` }); el.top.style.left = '20px';
+      Object.assign(el.say.style, { left: '20px', right: '16px', top: `${head + sh + 16}px` }); Object.assign(el.top.style, { left: '20px', right: '16px' });
     }
     const iy = h - down - idx * iw * .75; for (const [k, on] of Object.entries({ wide, short, tight, close: wide ? iw < 580 : short })) root.dataset[k] = on ? '1' : '0';
     root.style.setProperty('--big', `${big}px`); root.style.setProperty('--iw', `${iw}px`);
     Object.assign(el.lens.style, { width: `${iw}px`, height: `${iw * .75}px`, transform: `translate(${ix}px, ${iy}px)` });
     /* 문 앞: 사진이 글 위를 꽉 채운다. 눕힌 휴대폰에서는 글 오른쪽에 선다 */
-    const low = wide && h < 560; play = { w, h, wide, short, strip, iw, x: 0, y: sy, sw, sh }; seat = low ? { low, x: el.door.offsetLeft + el.door.firstElementChild.offsetLeft + el.door.firstElementChild.offsetWidth + 18, h } : { low, x: 0, h: Math.max(40, el.door.offsetTop - (wide ? 34 : 20)) };
+    const low = wide && h < 560; play = { w, h, wide, short, strip, iw, x: 0, y: sy, sw, sh }; seat = low ? { low, x: el.door.offsetLeft + el.door.firstElementChild.offsetLeft + el.door.firstElementChild.offsetWidth + 18, h } : { low, x: 0, h: Math.max(40, el.door.offsetTop - (isWide(w, h) ? 34 : 20)) };
     view.size(w, h, density(w, h)); view.buffer(...(app.scene === 'door' ? [w / 2 - seat.x, seat.h] : [sw, sh]).map(v => v * view.k)); was = -1; app.drawn = 0; put(shell.edge());
     if (lens.spec) { lens.size(iw, iw * .75); for (const n of NAMES) { const a = lens.anchor(n); tags[n].style.left = `${a.x * iw}px`; tags[n].style.bottom = `${iw * .75 * (1 - TOP - .012)}px`; } }
     if (app.scene === 'result') hero(); if (live) live.from = live.to = [0, 0, box.sw, box.sh];      // 휴대폰을 돌리면 살아 있는 사진도 새 칸에 맞춘다
@@ -120,21 +121,24 @@ export async function mountCut(root, shell) {
     if (app.scene === 'result') { if (app.drawn < 3) hero(); return; } if (live) return alive(dt, t);
     const photo = photoAt(app.i); if (!photo) return; app.drawn += 1;
     const u = frozen ? frozen.u : sweep.u; if (!frozen || app.scene === 'door') crop = view.crop(photo, { zoom: breath(u), ratio: box.sw / box.sh, ...(app.scene === 'door' ? {} : sway(t)) });
-    view.clear(); view.draw({ k: photo.k, focus: u, aperture: open(), crop, time: t, slack: frozen?.slack, rect: cell() });
+    paint({ k: photo.k, focus: u, aperture: open(), crop, time: t, slack: frozen?.slack, rect: cell() });
     if (!frozen) follow(photo, u, crop); else if (app.scene === 'door' && moved && Number(el.box.style.opacity)) showBox(photo.near, true, crop, box.sh, true);
   }
   /* 결과 화면의 살아 있는 사진: 옆에 놓인 렌즈의 값 그대로 움직인다. 작은 칸에서 화면 전체로 커졌다 돌아온다 */
   function alive(dt, t) {
     live.sweep.step(dt); const u = live.sweep.u, photo = photoOf(SHARED), m = calm ? 1 : clamp((performance.now() - live.at) / 720, 0, 1), e = m < 1 ? 1 - (1 - m) ** 4 : 1;
     const [x, y, w, h] = live.from.map((a, i) => a + (live.to[i] - a) * e), here = view.crop(photo, { zoom: breath(u) * 1.03, ratio: w / h, ...sway(t) });
-    view.clear(); view.draw({ k: SHARED, focus: u, aperture: blurOf(lens.value.width), crop: here, time: t, rect: cell(x, y, w, h) }); follow(photo, u, here, [x, y, w, h]);
+    paint({ k: SHARED, focus: u, aperture: blurOf(lens.value.width), crop: here, time: t, rect: cell(x, y, w, h) }); follow(photo, u, here, [x, y, w, h]);
   }
   function grow(to, from = live?.to || to) { live = { sweep: live?.sweep || new Sweep(SECONDS[Math.round(lens.value.time)], { even: true, rest: .1, hold: 1.5 }), from, to, at: performance.now() }; }
-  /* 버거운 기기에서는 표본과 점 수를 단계마다 낮춘다 */
-  const beat = []; let step = 0;
+  /* 버거운 기기에서는 표본과 점 수를 단계마다 낮춘다. 저전력 모드의 아이폰처럼 초당 30번으로 묶인 기기도 느려 보이니, 낮추기 전에 한 장을 끝까지 그려 걸린 시간을 재 본다 */
+  const beat = []; let step = 0, doubt = false, heavy = false;
   function slow(dt) {
-    if (dt > 0) beat.push(dt); if (beat.length < 60) return; const mid = beat.sort((a, b) => a - b)[30]; beat.length = 0;
-    if (mid > 1 / 42 && step < 3) { step += 1; [view.samples, view.scale, view.blurH] = [[48, 1, 520], [40, .8, 460], [28, .6, 380]][step - 1]; layout(); }
+    if (heavy) { heavy = false; beat.length = 0; step += 1; [view.samples, view.scale, view.blurH] = [[48, 1, 520], [40, .8, 460], [28, .6, 380]][step - 1]; return layout(); }
+    if (dt > 0) beat.push(dt); if (beat.length < 60) return; const mid = beat.sort((a, b) => a - b)[30]; beat.length = 0; doubt = mid > 1 / 42 && step < 3;
+  }
+  function paint(what) {
+    const at = doubt ? performance.now() : 0; view.clear(); view.draw(what); if (doubt) { doubt = false; view.finish(); heavy = performance.now() - at > 14; }
   }
 
   /* ── 문 앞: 초점이 눈에 오면 스스로 한 장 찍어 보인다 ── */
@@ -153,9 +157,9 @@ export async function mountCut(root, shell) {
   function judge(photo, u, since, T) {
     const K = blurOf(lens.value.width), near = Math.abs(u) * K, far = Math.abs(u - photo.far[2]) * K;
     if (Math.min(near, far) <= SHARP) return { hit: true, at: near <= far ? photo.near : photo.far };
-    const [name, at] = Object.entries(photo.marks).sort((a, b) => Math.abs(u - a[1][2]) - Math.abs(u - b[1][2]))[0], late = since > 0 && since <= T * .45;
-    if (Math.abs(u - at[2]) * K <= .0042) return { hit: false, name, at, late };
-    return { hit: false, name: u > at[2] ? 'early' : Math.abs(u - photo.uz) * K < .006 ? 'behind' : 'after', late };
+    const [name, at] = Object.entries(photo.marks).sort((a, b) => Math.abs(u - a[1][2]) - Math.abs(u - b[1][2]))[0], late = since > 0, bit = Math.abs(since) <= T * .45;
+    if (Math.abs(u - at[2]) * K <= .0042) return { hit: false, name, at, late, bit };
+    return { hit: false, name: u > at[2] ? 'early' : Math.abs(u - photo.uz) * K < .006 ? 'behind' : 'after', late, bit };
   }
   function reaction(change, hit) {
     if (!change) return hit ? W.keepHit : W.keepMiss; const up = change.direction > 0;
@@ -163,7 +167,7 @@ export async function mountCut(root, shell) {
     if (change.kind === 'pace') return up ? W.fast : W.slow;
     return up ? W.markLess[app.now.mark] : W.markMore[app.now.mark - 1];
   }
-  const missed = r => r.name === 'none' ? MISS.none : `${r.late ? MISS.late : MISS.early} ${SPOT[r.name]} ${MISS.end}`;
+  const missed = r => r.name === 'none' ? MISS.none : [r.bit && MISS.bit, r.late ? MISS.late : MISS.early, SPOT[r.name], MISS.end].filter(Boolean).join(' ');
   /* 찍힌 사진: 초점은 맞은 자리에 딱 붙고, 빗나갔으면 나머지가 크게 흐려져 어디가 맞았는지 한눈에 보인다 */
   const landed = (r, u) => ({ u: r.at ? r.at[2] : u, k: r.hit ? 1 : 3.2, slack: r.hit || !r.at ? 0 : .11, at: blurOf(lens.value.width) });
   const wait = ms => new Promise(done => { const id = setTimeout(done, hurry?.on ? Math.min(ms, 40) : ms); if (hurry) hurry.go = () => { hurry.on = true; clearTimeout(id); done(); }; });
@@ -178,7 +182,7 @@ export async function mountCut(root, shell) {
     bold(r.hit ? twice ? W.hitAgain : W.hit : missed(r));
     await wait(110); if (left()) return; if (r.at) showBox(r.at, r.hit); if (r.hit) sound.confirm();
     await wait(700); if (left()) return; light(reaction(out.change, r.hit)); if (out.change) await turn(out.change); if (left()) return;
-    await wait(out.change ? 1250 : 1000); if (left()) return; if (app.i + 1 < ORDER.length) await need(ORDER[app.i + 1]); if (left()) return; hideBox();
+    await wait(out.change ? 1250 : 1000); if (left()) return; if (app.i + 1 < ORDER.length) await stay(() => need(ORDER[app.i + 1]), left); if (left()) return; hideBox();
     const li = el.film.children[app.i], paper = snap(700); hurry = null; next(); await fly(paper, li);
   }
 
@@ -306,9 +310,9 @@ export async function mountCut(root, shell) {
   await need(ORDER[0]); sweep = new Sweep(SECONDS[START.time], { even: true, rest: .3 }); if (calm) frozen = { u: 0 }; layout(); root.classList.add('ready');
   return {
     app, layout() { layout(); if (app.scene !== 'door') { fit(el.bold); fit(el.light); } if (app.scene === 'people') note(); }, frame, show, press, release() {}, leave,
-    enter() { begin(); need('lens').then(() => { if (!root.classList.contains('armed')) layout(); root.classList.add('armed'); }); (async () => { await pause(950); for (const k of ORDER.slice(1)) { if (app.scene === 'door') return; await need(k); } app.loaded = true; })(); },
+    enter() { const gone = () => app.scene === 'door'; begin(); stay(() => need('lens'), gone).then(got => { if (!got) return; if (!root.classList.contains('armed')) layout(); root.classList.add('armed'); }); (async () => { await pause(950); for (const k of ORDER.slice(1)) { await stay(() => need(k), gone); if (gone()) return; } app.loaded = true; })(); },
     extra: () => need('lens').then(() => need(ORDER[1])),
     rest() { if (act) { act = null; frozen = { u: 0 }; app.drawn = 0; } for (const k of [...view.photos.keys()]) if (k !== ORDER[0]) { view.drop(k); loads.delete(k); } },
-    wake() { beat.length = 0; app.drawn = 0; },
+    wake() { beat.length = 0; doubt = false; app.drawn = 0; },
   };
 }

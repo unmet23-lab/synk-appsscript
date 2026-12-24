@@ -33,8 +33,8 @@ export const CUT = {
   others: '일곱 사람의 렌즈 보기', mine: '내 여덟 장 보기', me: '방금 해 본 나',
   hint: '눈이 또렷해지면 화면 아무 데나 눌러요', again: '다시 찍기', nth: n => `${n}번째 사진 크게 보기`,
 };
-/* 빗나갔을 때: 빨랐는지 늦었는지와 초점이 맞은 자리 */
-export const MISS = { early: '조금 일찍 눌러서', late: '조금 늦게 눌러서', end: '맞았어요', none: '누르지 않아 초점이 지나갔어요' };
+/* 빗나갔을 때: 빨랐는지 늦었는지와 초점이 맞은 자리. 많이 벗어났으면 「조금」은 뺀다 */
+export const MISS = { bit: '조금', early: '일찍 눌러서', late: '늦게 눌러서', end: '맞았어요', none: '누르지 않아 초점이 지나갔어요' };
 export const SPOT = {
   nose: '코에', lips: '입술에', bang: '앞머리에', shoulder: '어깨에', collar: '옷깃에', hand: '손에', sleeve: '소매에', glasses: '안경테에', ear: '귀에', hair: '머리카락에',
   neck: '목에', earring: '귀걸이에', headphone: '헤드폰에', behind: '뒤쪽 벽에', early: '어깨 앞에', after: '머리 뒤에',

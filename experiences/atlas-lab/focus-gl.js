@@ -133,6 +133,9 @@ export class FocusView {
 
   clear() { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.canvas.width, this.canvas.height); gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
 
+  /* 시킨 그리기가 다 끝날 때까지 기다린다. 한 장에 걸리는 시간을 잴 때만 쓴다 */
+  finish() { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+
   /* rect: 화면에서 그릴 칸 [왼쪽, 위, 폭, 높이](화면 점). 안 주면 화면 전체 */
   draw({ k, focus, aperture, crop, time = 0, max = .036, slack = 0, rect }) {
     const it = this.photos.get(k); if (!it) return false;

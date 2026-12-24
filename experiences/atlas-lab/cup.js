@@ -1,7 +1,7 @@
 /* 「한 잔」: 누르고 있으면 우유가 차오르고, 선에서 뗀다. 여덟 잔을 따르는 동안 순간 맞춤 엔진이 잔과 빠르기와 선을 나에게 맞춘다 */
 import { GlassView } from './glass-gl.js';
 import { ALL, CUP as W, CUT, PACE, PEOPLE, SEVEN, KOREAN } from './words.js';
-import { clamp, mix, calm, isWide, density, rise, button, keep, parts, pause } from './parts.js';
+import { clamp, mix, calm, isWide, density, rise, button, keep, stay, parts, pause } from './parts.js';
 
 const Flow = globalThis.SynkFlow;
 const RATE = [98, 122, 152, 188, 234, 290];                      // 가운데 잔에서 우유 윗면이 오르는 빠르기(판의 점/초)
@@ -31,7 +31,7 @@ export async function mountCup(root, shell) {
 
   /* ── 자리 ── */
   function layout() {
-    const w = root.clientWidth, h = root.clientHeight, wide = isWide(w, h), pad = h <= 480 ? clamp(w * .064, 24, 64) : 64; root.dataset.wide = wide ? '1' : '0';
+    const w = root.clientWidth, h = root.clientHeight, wide = isWide(w, h), pad = h <= 480 ? clamp(w * .064, 24, 64) : w < 900 ? 40 : 64; root.dataset.wide = wide ? '1' : '0';
     const big = wide ? clamp(Math.min(w * .0385, h * .072), 22, 66) : clamp(w * .0685, 21, 44); root.style.setProperty('--big', `${big}px`);
     if (wide) { const s = h * .000835; play = { w, h, wide, big, pad, x: w / 2, foot: h * .845, s, mirror: 170, text: w / 2 - 292 * s - pad - 22 }; }
     else { const top = Math.round(h - big * 2.36 - 116), foot = top - 60; play = { w, h, wide, big, x: w / 2, foot, top, s: Math.min((foot - 54) / 905, (w - 20) / 640), mirror: 58, text: w - 36 }; }
@@ -83,7 +83,7 @@ export async function mountCup(root, shell) {
     bold(hit ? twice ? W.hitAgain : W.hit : over ? W.over : W.under, hit ? '' : `${Math.max(1, Math.round(Math.abs(gap) / MM))}mm`); if (hit) sound.ring(); else bracket(); navigator.vibrate?.(hit ? 14 : 8);
     const li = el.shelf.children[app.i]; li.className = 'done'; li.innerHTML = icon(now.n, now.fill);
     await wait(620); if (left()) return; light(reaction(out.change, hit)); if (out.change) { const k = KNOB[out.change.kind]; app.at[k] = clamp(app.at[k] + out.change.direction, 0, TOP[k]); }
-    await wait(1000); if (left()) return; if (app.i + 1 < AIM.length) await need(app.at.cup + 1); if (left()) return;
+    await wait(1000); if (left()) return; if (app.i + 1 < AIM.length) await stay(() => need(app.at.cup + 1), left); if (left()) return;
     el.gap.style.opacity = 0; hurry = null; app.i += 1; if (app.i >= AIM.length) return results(); swap(fresh(app.at, AIM[app.i])); next(); place(); shelf(); scene('aim');
   }
   /* 흰 선과 멈춘 자리 사이를 재고, 컴퓨터에서는 숫자까지 잇는다 */
@@ -171,7 +171,7 @@ export async function mountCup(root, shell) {
   await need(START.cup + 1); now = stand(START.cup); if (calm) now.fill = now.aim; layout(); root.classList.add('ready');
   return {
     app, layout() { layout(); again(); if (Number(el.gap.style.opacity)) bracket(); }, frame, show, press, release, leave,
-    enter(pour) { begin(pour); (async () => { const mark = ticket; await pause(950); for (const n of [2, 4, 1, 5]) { if (mark !== ticket && app.scene === 'door') return; await need(n); } app.loaded = true; })(); },
+    enter(pour) { begin(pour); (async () => { const mark = ticket, gone = () => mark !== ticket && app.scene === 'door'; await pause(950); for (const n of [2, 4, 1, 5]) { await stay(() => need(n), gone); if (gone()) return; } app.loaded = true; })(); },
     /* 문 앞에서 보여 줄 다른 잔을 한가할 때 올린다 */
     extra: () => need(4).then(() => need(2)),
     /* 다른 놀이가 화면을 채우면 문 앞의 잔만 남기고 내려놓는다. 따르던 시범은 다 따른 채로 멈춘다 */
