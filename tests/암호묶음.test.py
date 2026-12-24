@@ -783,6 +783,26 @@ def can_symlink_file(base):
     return True
 
 
+class Lineage(Base):
+    """노트북을 잃어도 회사 서버에 다음 판을 올릴 수 있게, 배포 도구와 판 기록이 매일 묶음에 들어간다(12-25: 도구가 어느 백업에도 없었다)."""
+    TMP = 'Documents/SYNK-appsscript/.tmp/'
+
+    def picked(self):
+        return {arc.split('.tmp/', 1)[1] for _, arc, _, _ in M.select(M.define_bundles(self.home)['릴리스계보'], self.home)}
+
+    def test_release_tool_is_always_in_without_its_runs(self):
+        for rel in ('올리기.cjs', 'py/swap-job.py', 'parent.json', 'runs/20261225-0002/log.txt'):
+            self.write(self.TMP + 'company-release-light/' + rel)
+        self.assertEqual(self.picked(), {'company-release-light/올리기.cjs', 'company-release-light/py/swap-job.py', 'company-release-light/parent.json'})
+
+    def test_line_with_trailing_note_is_read_and_light_release_leaves_candidate_out(self):
+        self.write(self.TMP + '_정리제외.txt', '# 설명\ncompany-old-release\ncompany-light241-20261225-0002  # 가벼운 배포 판 241 부모 기록(다음 판이 읽는다)\n../밖\n')
+        for rel in ('company-old-release/candidate/a.js', 'company-light241-20261225-0002/completed-release.json',
+                    'company-light241-20261225-0002/candidate/server.mjs', 'company-light240-20261224-2032/completed-release.json'):
+            self.write(self.TMP + rel)
+        self.assertEqual(self.picked(), {'company-old-release/candidate/a.js', 'company-light241-20261225-0002/completed-release.json'})
+
+
 class FollowTargets(Base):
     """.claude/projects 아래 D:로 옮긴 대화 기록 링크는 따라가고, 그 밖으로 가는 링크는 안 따라간다."""
 

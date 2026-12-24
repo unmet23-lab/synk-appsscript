@@ -235,18 +235,23 @@ def excluded_roots(home, kind):
     return [Root(Path(row['source'])) for row in rows.get('파일', []) if row.get('갈곳') == kind and row.get('source')]
 
 
+LIGHT_RELEASE = re.compile(r'^company-light\d+-')
+
+
 def lineage_roots(home):
-    """.tmp/_정리제외.txt에 적힌 계보 폴더(tools/tmp정리목록.js가 지우지 않는 곳)."""
+    """.tmp/_정리제외.txt에 적힌 계보 폴더(tools/tmp정리목록.js가 지우지 않는 곳)와 회사 서버 배포 도구.
+    도구(company-release-light)는 Git 밖에 있어 여기 말고는 사본이 없다. 판마다 한 벌인 실행 기록(runs)은 뺀다.
+    배포 도구가 적는 줄은 「폴더  # 설명」 꼴이다. 그 판 폴더의 candidate(판마다 760MB쯤)는 도는 이미지 안에 있어 빼고 판 기록만 담는다."""
     tmp = home / 'Documents' / 'SYNK-appsscript' / '.tmp'
+    roots = [Root(tmp / 'company-release-light', skip_dirs=('runs',))]
     try:
         names = (tmp / '_정리제외.txt').read_text(encoding='utf-8').splitlines()
     except OSError:
-        return []
-    roots = []
+        return roots
     for name in names:
-        name = name.strip()
-        if name and not name.startswith('#') and '/' not in name and '\\' not in name and name not in ('.', '..'):
-            roots.append(Root(tmp / name))
+        name = name.split('#', 1)[0].strip()
+        if name and '/' not in name and '\\' not in name and name not in ('.', '..'):
+            roots.append(Root(tmp / name, skip_dirs=('candidate',) if LIGHT_RELEASE.match(name) else ()))
     return roots
 
 
