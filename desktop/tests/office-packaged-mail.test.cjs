@@ -5,6 +5,9 @@ const {createPackagedMail}=require('../src/office-packaged-mail.cjs');
 const {createOfficeMail}=require('../src/office-mail.cjs');
 const {createFeatureClock}=require('../src/office-features-due.cjs');
 const time=(h,m=0)=>+new Date(2026,11,14,h,m);
+// 원문 번호는 짧은 조각이 UUID나 localKey에 섞여도 구별할 수 있게 실제 메일처럼 길게 둔다.
+const source={sent:'ab11000000000001',inbox:'ab22000000000002',other:'ab33000000000003'};
+const originalId=new RegExp(Object.values(source).join('|'),'i');
 async function setup(t){
   const userData=await fs.mkdtemp(path.join(os.tmpdir(),'installed-mail-'));
   const a={synk_user_id:'company_member',sessionGeneration:1},dept={name:'운영부',id:'room01',compartment:'company'};
@@ -26,15 +29,15 @@ async function setup(t){
             state.downloads=(state.downloads||0)+1;
             return Response.json({size:10,data:Buffer.alloc(10).toString('base64url')});
           }
-          const sent={id:'ab11',threadId:'aa11',labelIds:['SENT'],internalDate:String(time(7,30))};
-          const inbox={id:'ab22',threadId:'aa11',labelIds:['INBOX'],internalDate:String(state.arrived||time(7))};
-          const other={...inbox,id:'ab33',internalDate:String(time(7,10))};
+          const sent={id:source.sent,threadId:'aa11',labelIds:['SENT'],internalDate:String(time(7,30))};
+          const inbox={id:source.inbox,threadId:'aa11',labelIds:['INBOX'],internalDate:String(state.arrived||time(7))};
+          const other={...inbox,id:source.other,internalDate:String(time(7,10))};
           if(url.pathname.endsWith('threads/aa11'))return Response.json({id:'aa11',messages:state.two?[inbox,other,sent]:[inbox,sent]});
-          if(url.pathname.endsWith('messages/ab33')){
+          if(url.pathname.endsWith('messages/'+source.other)){
             const data=Buffer.from('감사합니다.');
             return Response.json({...other,payload:{mimeType:'text/plain',body:{size:data.length,data:data.toString('base64url')}}});
           }
-          const self=url.pathname.endsWith('messages/ab11');
+          const self=url.pathname.endsWith('messages/'+source.sent);
           const body=self?'Studio | Founder & CEO | sender@example.test':state.incoming||'Please reply.';
           const payload={mimeType:'text/plain',body:{data:Buffer.from(body).toString('base64url'),size:Buffer.byteLength(body)}};
           if(!self&&state.files)return Response.json({...inbox,payload:{mimeType:'multipart/mixed',parts:[payload,
@@ -47,7 +50,7 @@ async function setup(t){
           if(state.extraSearch)return state.extraSearch(plan);
           if(state.none)return {items:[]};
           const sent=plan.folder==='sent';
-          return {items:[...(!sent&&state.two?[{id:state.two,sourceId:'ab33',thread:'aa11',date:new Date(time(7,10)).toISOString(),subject:'Product details',from:'buyer@example.test',snippet:'감사합니다.'}]:[]),{id:sent?'send':state.receive||'receive',sourceId:sent?'ab11':'ab22',thread:'aa11',subject:state.title||'Product details',
+          return {items:[...(!sent&&state.two?[{id:state.two,sourceId:source.other,thread:'aa11',date:new Date(time(7,10)).toISOString(),subject:'Product details',from:'buyer@example.test',snippet:'감사합니다.'}]:[]),{id:sent?'send':state.receive||'receive',sourceId:sent?source.sent:source.inbox,thread:'aa11',subject:state.title||'Product details',
             date:new Date(!sent&&state.arrived||time(7,sent?30:0)).toISOString(),from:sent?'sender@example.test':'buyer@example.test',
             snippet:sent?'Test Studio | Founder & CEO | sender@example.test':'Please reply.'}],more:false};
         }})});
@@ -133,7 +136,9 @@ test('복합 요청은 따로 완료하며 동시 조회와 검색, 재시작, 7
   const tasks=async()=>(await read()).brief.report.followups;
   const list=await tasks();
   assert.equal(list.length,2);
-  assert.doesNotMatch(JSON.stringify(list),/개별본문|ab22|example\.test|inquiry|sourceId|graphId/);
+  const visible=JSON.stringify(list);
+  assert.doesNotMatch(visible,/개별본문|example\.test|inquiry|sourceId|graphId/);
+  assert.doesNotMatch(visible,originalId);
   const id=list.find(r=>r.kind==='직접 처리').id;
   assert.equal((await action('mail-brief-done',{id,done:false})).code,'VALUE');
   let release;state.wait=new Promise(resolve=>{release=resolve;});
@@ -302,8 +307,9 @@ test('설치판에서 원문 분류 변경과 복원, 저장 실패, 완료와 �
 });
 test('다른 메일이 대화 대표가 된 뒤에도 원래 요청만 자동 판단으로 되돌린다',async t=>{
   const {a,state,app,read,action,start}=await setup(t);
-  state.receive=require('node:crypto').randomUUID();
-  state.two=require('node:crypto').randomUUID();
+  // 화면용 번호에 원문 번호의 앞 네 글자가 우연히 겹친 경우도 확인한다.
+  state.receive='12345678-ab22-4234-8234-123456789abc';
+  state.two='12345678-ab33-4234-8234-123456789abd';
   assert.ok((await app().mail.connect(a,'gmail')).ok);
   const scan=()=>action('mail-brief');
   const report=async()=> (await read()).brief.report;
@@ -319,7 +325,9 @@ test('다른 메일이 대화 대표가 된 뒤에도 원래 요청만 자동 �
   assert.equal(shifted.changes.open,0);
   assert.equal(shifted.restorable[0].id,state.receive);
   assert.equal(shifted.restorable[0].correction,'note');
-  assert.doesNotMatch(JSON.stringify(shifted),/ab22|ab33|hiddenCorrections/);
+  const visible=JSON.stringify(shifted);
+  assert.doesNotMatch(visible,/hiddenCorrections|sourceId|graphId/);
+  assert.doesNotMatch(visible,originalId);
   assert.equal((await classify(state.receive,'direct')).ok,false);
   assert.ok((await action('mail-brief',{query:'오늘'})).ok);
   assert.equal((await report()).restorable,undefined);
