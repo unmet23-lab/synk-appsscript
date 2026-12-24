@@ -14,44 +14,8 @@ const path = require('node:path');
 const mod = require('../tools/deploy-security-check.js');
 const { looksSecret, topLevelFunctions, parseDeploymentLine } = mod;
 
-/* 이 테스트가 지키는 것은 판정식이 아니라 **순서**다.
- * 08-02 옆 세션 지적: clasp-guard는 맨 앞에서 CLASP_GUARD_BYPASS=1 이면 즉시 종료하는데,
- * 임시 러너는 **언제나** bypass로 push한다(러너 코드가 미커밋이라 우회 없이는 3번 검사에 걸린다).
- * 그래서 코드 검사(고정 토큰·doGet 파괴 연산)가 bypass 뒤에 있으면
- * **그것들이 실제로 존재하는 유일한 경로에서 영원히 발화하지 않는다.**
- * 되돌리기는 한 줄이면 되고 그때 아무 테스트도 안 죽는다 — 그래서 여기서 죽인다. */
-test('clasp-guard — 코드 검사는 BYPASS 앞, 배포 검사는 뒤', () => {
-  const guard = fs.readFileSync(path.join(__dirname, '..', '.claude', 'hooks', 'clasp-guard.js'), 'utf8');
-  /* ⚠ 앵커를 **인자 형태에 묶지 않는다.** 원래 `.checkCode()` 를 정확히 찾았는데, F061 수리로
-   *   프로젝트를 넘기게 되자(`.checkCode(PROJ)`) 호출이 멀쩡한데도 「사라졌다」로 빨간불이 났다.
-   *   검사하려는 것은 **순서**지 인자가 아니다([[worktree-version-collision]] 「문구 앵커는
-   *   문구가 바뀌면 죽는다」와 같은 자리). 여는 괄호까지만 앵커로 쓴다. */
-  const iCode = guard.indexOf('.checkCode(');
-  const iBypass = guard.search(/cmd\.includes\('CLASP_GUARD_BYPASS=1'\)\s*\)\s*process\.exit\(0\)/);
-  const iDeploy = guard.indexOf('.checkDeployments(');
-
-  assert.notStrictEqual(iCode, -1, 'checkCode() 호출이 사라졌다 — 훅이 코드 검사를 안 한다');
-  assert.notStrictEqual(iBypass, -1, 'BYPASS 조기 종료 앵커를 못 찾았다 — 훅 구조가 바뀌었으니 이 테스트를 갱신할 것');
-  assert.notStrictEqual(iDeploy, -1, 'checkDeployments() 호출이 사라졌다');
-
-  assert.ok(iCode < iBypass, 'checkCode()가 BYPASS 뒤로 밀렸다 — 임시 러너 경로에서 보안 검사가 통째로 죽는다');
-
-  /* [2026-08-31] 이 검사를 되살리면서 한 칸이 비어 있는 것을 봤다 — 순서를 셋이 아니라
-   *   둘만 재고 있었다. 08-26 실측: BYPASS 줄이 0번(워크트리 배포 차단)보다 18줄 «앞»에
-   *   있어 `CLASP_GUARD_BYPASS=1 clasp push` 한 줄로 **워크트리에서 라이브로 밀 수 있었다**.
-   *   그때 이 파일은 이미 걷혀 있었고, 설사 있었어도 위 세 줄만으로는 **초록이었다**.
-   * 훅 자신이 「0번은 절차가 아니라 **사실**이다 · 5-A 보안검사와 같은 급으로 BYPASS 밖에 둔다」고
-   *   적어 둔다 — 그 문장을 여기서 기계로 바꾼다. 라이브는 하나뿐이라 이건 우회 대상이 아니다. */
-  const iWorktree = guard.indexOf("'--git-common-dir'");
-  assert.notStrictEqual(iWorktree, -1, '워크트리 판정(0번) 앵커를 못 찾았다 — 훅 구조가 바뀌었으니 이 테스트를 갱신할 것');
-  assert.ok(iWorktree < iBypass,
-    '워크트리 배포 차단(0번)이 BYPASS 뒤로 밀렸다 — 한 줄로 워크트리에서 라이브로 밀 수 있게 된다(08-26 실사고)');
-  assert.ok(iBypass < iDeploy, 'checkDeployments()가 BYPASS 앞으로 왔다 — 러너 운용 중 정상 상태를 위반으로 잡는다');
-});
-
 /* 두 갈래가 모두 존재하는지만 본다. check()를 실제로 부르면 `clasp deployments`가 돌아
- * 이 테스트 하나가 7.5초를 먹는데, 이 파일은 배포마다 clasp-guard가 통째로 실행한다.
- * 네트워크는 CLI가 부를 때 한 번이면 충분하다 — checkCode()는 파일만 읽어 즉시 끝난다. */
+ * 이 테스트 하나가 7.5초를 먹는다. 네트워크는 CLI가 부를 때 한 번이면 충분하다 — checkCode()는 파일만 읽어 즉시 끝난다. */
 test('두 갈래가 다 있고 checkCode()는 네트워크 없이 돈다', () => {
   assert.strictEqual(typeof mod.checkCode, 'function');
   assert.strictEqual(typeof mod.checkDeployments, 'function');

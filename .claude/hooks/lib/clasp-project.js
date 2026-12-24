@@ -1,10 +1,8 @@
 #!/usr/bin/env node
-// clasp-project — 「이 명령은 어느 clasp 프로젝트를 배포하는가」 (clasp-guard 공용 통로)
+// clasp-project — 「이 명령은 어느 clasp 프로젝트를 배포하는가」 (배포판점검과 버전 올리기가 함께 쓴다)
 //
 // 왜 뗐나: 이 저장소에는 clasp 프로젝트가 둘이고(루트 · crewcard/), 판별이 틀리면
-//   가드가 통째로 엉뚱한 것을 검사한다(F061). 그런데 훅 본문에 두면 **테스트가 불가능하다** —
-//   훅을 실행하면 테스트 48개와 clasp 네트워크 조회까지 돌아 회귀로 쓸 수가 없다.
-//   판별과 매칭만 떼면 순수 함수라 픽스처로 못박을 수 있다(handoff-store 와 같은 패턴).
+//   점검이 통째로 엉뚱한 것을 본다(F061). 판별과 매칭만 떼면 순수 함수라 시험으로 못박을 수 있다.
 'use strict';
 const fs = require('fs');
 const path = require('path');
