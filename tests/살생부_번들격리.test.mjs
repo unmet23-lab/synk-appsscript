@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
-  ROOT, git, iso, isoRepo, makeAsar, makePair, purge, rules, run, tmp, write,
+  ROOT, git, iso, isoRepo, makeAsar, makePair, purge, rules, run, tmp, write, 생성기한도들,
 } from './lib/살생부판.mjs';
 
 test('살생부: 스테이징 뒤 인덱스가 바뀌면(후보 트리 변조) 기대트리 불일치로 2', () => {
@@ -36,6 +36,17 @@ test('살생부: 미스테이징 변경·미추적 파일이 하나라도 남으
   assert.deepEqual(rules(r), ['untracked_files']);
   assert.equal(r.violations[0].repo, 'talk');
   assert.equal(run(pair, { targets: ['experiences/solo-backup'], allowUntracked: true }).code, 0);
+});
+
+test('살생부: 늦게 끝나는 옛 주소 생성기도 쓴 답으로 판정하고, 관문은 그 실행을 짧은 한도에 끊는다', () => {
+  // 바쁜 PC에서 생성기가 늦게 뜨는 것을 3.5초 쉬는 생성기로 흉내 낸다. 판이 한도를 늘려 주지 않으면 legacy_redirect_missing으로 깨진다.
+  const pair = makePair({ extra: { 'experiences/synk-legacy-redirects/build.mjs':
+    "import fs from 'node:fs';\nexport const MAP = { 'solo-backup': '/shift/', '20260909': '/lab/' };\nAtomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3500);\nfs.writeFileSync('_redirects', Object.entries(MAP).map(([k, v]) => `/${k} ${v} 301`).join('\\n'));\n" } });
+  git(pair.main, 'rm', '-r', '-q', 'experiences/solo-backup');
+  생성기한도들.length = 0;
+  assert.deepEqual(rules(run(pair, { targets: ['experiences/solo-backup'] })), []);
+  assert.ok(생성기한도들.length >= 1);
+  for (const { timeout, killSignal } of 생성기한도들) assert.ok(timeout > 0 && timeout <= 10_000 && killSignal === 'SIGKILL', '관문이 생성기를 끊지 않는다');
 });
 
 test('살생부: 원격 master SHA 불일치·원격 확인 실패·비정본 origin·insteadOf 우회는 2', () => {

@@ -8,12 +8,26 @@ import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createNetServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
+import { 늦은시험 } from '../../../../../tests/lib/늦은시험.cjs';
 
 const deploy = fileURLToPath(new URL('./deploy/', import.meta.url));
 const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : '/bin/bash';
 const unix = value => value.replaceAll('\\', '/').replace(/^([A-Za-z]):/, (_, letter) => '/' + letter.toLowerCase());
 const skip = !existsSync(bash) ? 'Bash is unavailable; Linux runtime checks still required' : false;
 const caddy = process.env.SYNK_QA_CADDY;
+// 가짜 docker, curl, gcloud도 모두 bash라 대본 한 번에 프로세스가 수십 개 뜬다. GitHub에서는 파일 전체가 4초인데, 디스크가 막힌 PC에서는
+// 같은 대본이 2초에서 120초 넘게까지 걸려, 예전 한도 15초에 21개 가운데 17개가 깨졌다(12-24). 한도는 멈춘 대본을 끊는 자리로만 쓴다.
+// 그래도 걸리면 바쁜 PC인지 재어, 바빴으면 판정을 GitHub에 넘긴다(tests/lib/늦은시험.cjs).
+const SCRIPT_LIMIT_MS = 120_000;
+const startJudging = 늦은시험();
+// 시험별 시한은 대본마다의 한도가 대신한다. 적지 않으면 대본을 13번 부르는 시험이 관문의 시험별 120초에 걸린다.
+const bashTest = { skip, timeout: 1_800_000 };
+// 한도에 끊긴 대본은 종료 코드가 null이다. 틀린 종료 코드로 읽히지 않게 그 자리에서 까닭을 말한다.
+function finished(result, limit, late) {
+  if (result.error?.code === 'ETIMEDOUT') late(`bash script over ${limit} ms`);
+  if (result.error) throw new Error(`bash did not finish within ${limit} ms (${result.error.code}): ${result.stderr}`);
+  return result;
+}
 
 function caddySpawnDiagnostic(result) {
   return JSON.stringify({
@@ -86,6 +100,7 @@ test('Caddy runtime proxy error redacts a synthetic media capability URI', {skip
 });
 
 async function fixture(t) {
+  const late = startJudging(t);
   const root = await mkdtemp(join(tmpdir(), 'synk-deploy-ops-'));
   t.after(async () => { assert.ok(resolve(root).startsWith(resolve(tmpdir()) + sep)); await rm(root, { recursive: true, force: true }); });
   for (const sub of ['bin', 'state', 'disk/company/messenger', 'disk/backups', 'disk/archives', 'disk/caddy-data', 'disk/caddy-config']) await mkdir(join(root, sub), { recursive: true });
@@ -159,13 +174,13 @@ printf '{"bytes": 41, "contents": 2, "files": 3, "mode": "both", "setClosed": %s
     SYNK_OPS_STATE_DIR: unix(join(root, 'state')), SYNK_COMPANY_DOMAIN: 'workspace.example.test',
     SYNK_COMPANY_IMAGE: 'synk-company:fixture', SYNK_TLS_EMAIL: 'ops@example.test',
     SYNK_BACKUP_UPLOAD_ENABLED: '1', SYNK_BACKUP_GCS_DESTINATION: 'gs://synthetic-fixture/backups', MOCK_CALLS: unix(join(root, 'calls.log')), MOCK_LOCK_CALLS: unix(join(root, 'lock-calls.log')) };
-  const run = (name, values = {}, args = []) => spawnSync(bash, ['-c', 'export PATH="$OPS_TEST_BIN:/usr/bin:/bin"; exec bash "$@"', 'fixture', unix(join(deploy, name + '.sh')), ...args], { env: { ...env, ...values }, encoding: 'utf8', timeout: 15000 });
+  const run = (name, values = {}, args = []) => finished(spawnSync(bash, ['-c', 'export PATH="$OPS_TEST_BIN:/usr/bin:/bin"; exec bash "$@"', 'fixture', unix(join(deploy, name + '.sh')), ...args], { env: { ...env, ...values }, encoding: 'utf8', timeout: SCRIPT_LIMIT_MS }), SCRIPT_LIMIT_MS, late);
   const calls = async () => existsSync(join(root, 'calls.log')) ? await readFile(join(root, 'calls.log'), 'utf8') : '';
   const lockCalls = async () => existsSync(join(root, 'lock-calls.log')) ? await readFile(join(root, 'lock-calls.log'), 'utf8') : '';
-  return { root, env, run, calls, lockCalls };
+  return { root, env, run, calls, lockCalls, late };
 }
 
-test('cloud shell scripts parse and stack refuses a missing disk or unfinished restore', { skip }, async t => {
+test('cloud shell scripts parse and stack refuses a missing disk or unfinished restore', bashTest, async t => {
   for (const script of ['cloud-common', 'company-stack', 'company-health', 'company-backup']) {
     const syntax = spawnSync(bash, ['-n', unix(join(deploy, script + '.sh'))], { encoding: 'utf8' });
     assert.equal(syntax.status, 0, syntax.stderr);
@@ -187,7 +202,7 @@ test('cloud shell scripts parse and stack refuses a missing disk or unfinished r
   assert.doesNotMatch(start.stdout + start.stderr, /do-not-print-fixture-secret/);
 });
 
-test('recovery waits for three failed probes and never exceeds two attempts per hour', { skip }, async t => {
+test('recovery waits for three failed probes and never exceeds two attempts per hour', bashTest, async t => {
   const f = await fixture(t);
   for (let i = 1; i <= 9; i++) {
     const result = f.run('company-health'); assert.equal(result.status, 1, result.stderr);
@@ -207,7 +222,7 @@ test('recovery waits for three failed probes and never exceeds two attempts per 
   assert.equal(((await f.calls()).match(/restart --timeout 60 company/g) || []).length, 3);
 });
 
-test('failed restart consumes its attempt, busy backup lock skips recovery, corrupt state fails closed', { skip }, async t => {
+test('failed restart consumes its attempt, busy backup lock skips recovery, corrupt state fails closed', bashTest, async t => {
   const f = await fixture(t);
   const locked = f.run('company-health', { MOCK_LOCK_BUSY: '1' });
   assert.equal(locked.status, 0); assert.match(locked.stdout, /OPERATION_ALREADY_RUNNING/); assert.equal(await f.calls(), '');
@@ -219,7 +234,7 @@ test('failed restart consumes its attempt, busy backup lock skips recovery, corr
   assert.equal(((await f.calls()).match(/restart --timeout 60 company/g) || []).length, 1);
 });
 
-test('a starting, stopped or unreadable container is a failed probe and a healthy verdict resets it', { skip }, async t => {
+test('a starting, stopped or unreadable container is a failed probe and a healthy verdict resets it', bashTest, async t => {
   const f = await fixture(t);
   for (const health of ['starting', 'stopped', 'inspect-failed']) {
     const result = f.run('company-health', { MOCK_HEALTH: health });
@@ -232,7 +247,7 @@ test('a starting, stopped or unreadable container is a failed probe and a health
 });
 
 
-test('backup lock timeout fails visibly before snapshot, archive or upload', { skip }, async t => {
+test('backup lock timeout fails visibly before snapshot, archive or upload', bashTest, async t => {
   const f = await fixture(t), result = f.run('company-backup', { MOCK_LOCK_BUSY: '1' });
   assert.equal(result.status, 1, 'a busy backup lock must not be reported as successful');
   assert.equal(result.stderr, 'SYNK_COMPANY_OPS BACKUP_FAILED\n');
@@ -243,7 +258,7 @@ test('backup lock timeout fails visibly before snapshot, archive or upload', { s
   assert.deepEqual(await readdir(join(f.root, 'disk/archives')), []);
 });
 
-test('backup selects bounded lock waiting and starts one snapshot and upload after acquisition', { skip }, async t => {
+test('backup selects bounded lock waiting and starts one snapshot and upload after acquisition', bashTest, async t => {
   const f = await fixture(t), result = f.run('company-backup');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(await f.lockCalls(), 'flock --wait 120 9\n');
@@ -258,9 +273,9 @@ const realFlockSkip = process.platform !== 'linux' || !existsSync('/usr/bin/floc
 async function useRealFlock(f) {
   await writeFile(join(f.root, 'bin/flock'), '#!/usr/bin/env bash\nprintf \'flock %s\\n\' "$*" >> "$MOCK_LOCK_CALLS"\nexec /usr/bin/flock "$@"\n', { mode: 0o755 });
 }
-function runLockController(f, script, timeout = 15000) {
-  return spawnSync(bash, ['-c', 'export PATH="$OPS_TEST_BIN:/usr/bin:/bin"; ' + script,
-    'fixture', unix(join(deploy, 'company-backup.sh'))], { env: f.env, encoding: 'utf8', timeout });
+function runLockController(f, script, timeout = SCRIPT_LIMIT_MS) {
+  return finished(spawnSync(bash, ['-c', 'export PATH="$OPS_TEST_BIN:/usr/bin:/bin"; ' + script,
+    'fixture', unix(join(deploy, 'company-backup.sh'))], { env: f.env, encoding: 'utf8', timeout }), timeout, f.late);
 }
 
 test('real Linux flock lets the waiting backup proceed once a competing operation releases', { skip: realFlockSkip }, async t => {
@@ -320,7 +335,7 @@ bash "$1" 8>&-
   assert.deepEqual(await readdir(join(f.root, 'disk/archives')), []);
 });
 
-test('backup transfers only completed snapshots and retains its local archive after upload failure', { skip }, async t => {
+test('backup transfers only completed snapshots and retains its local archive after upload failure', bashTest, async t => {
   const f = await fixture(t);
   const result = f.run('company-backup', { MOCK_UPLOAD_FAIL: '1' });
   assert.equal(result.status, 1); assert.match(result.stderr, /OFFSITE_BACKUP_FAILED/);
@@ -336,7 +351,7 @@ test('backup transfers only completed snapshots and retains its local archive af
   assert.doesNotMatch(calls, /--canned-acl|--predefined-acl|--recursive|\brm\b/);
 });
 
-test('incomplete backup or unconfigured offsite storage never invokes upload', { skip }, async t => {
+test('incomplete backup or unconfigured offsite storage never invokes upload', bashTest, async t => {
   const f = await fixture(t);
   assert.equal(f.run('company-backup', { SYNK_BACKUP_UPLOAD_ENABLED: '0' }).status, 1);
   assert.equal(await f.calls(), '');
@@ -345,7 +360,7 @@ test('incomplete backup or unconfigured offsite storage never invokes upload', {
   assert.doesNotMatch(await f.calls(), /gcloud/);
 });
 
-test('successful offsite backup records success only after upload succeeds and keeps all local data', { skip }, async t => {
+test('successful offsite backup records success only after upload succeeds and keeps all local data', bashTest, async t => {
   const f = await fixture(t), result = f.run('company-backup', { access_token: 'inherited-fixture-placeholder' });
   assert.equal(result.status, 0, result.stderr); assert.match(result.stdout, /OFFSITE_BACKUP_COMPLETE/);
   const files = await readdir(join(f.root, 'disk/archives'));
@@ -358,7 +373,7 @@ test('successful offsite backup records success only after upload succeeds and k
   assert.match(calls, /CURL_AUTH_STDIN_OK/); assert.doesNotMatch(calls + result.stdout + result.stderr, /synthetic.fixture-token|private-object/);
 });
 
-test('create-only upload never retries or marks an existing object or a redirect as successful', { skip }, async t => {
+test('create-only upload never retries or marks an existing object or a redirect as successful', bashTest, async t => {
   for (const values of [{ MOCK_OBJECT_EXISTS: '1' }, { MOCK_HTTP_STATUS: '302' }]) {
     const f = await fixture(t), result = f.run('company-backup', values);
     assert.equal(result.status, 1); assert.match(result.stderr, /^SYNK_COMPANY_OPS OFFSITE_BACKUP_FAILED\n$/);
@@ -370,7 +385,7 @@ test('create-only upload never retries or marks an existing object or a redirect
   }
 });
 
-test('bad token formats and failed auth never reach curl or expose credential text', { skip }, async t => {
+test('bad token formats and failed auth never reach curl or expose credential text', bashTest, async t => {
   for (const values of [{ MOCK_TOKEN_KIND: 'newline' }, { MOCK_TOKEN_KIND: 'quote' }, { MOCK_TOKEN_KIND: 'short' }, { MOCK_AUTH_FAIL: '1' }]) {
     const f = await fixture(t), result = f.run('company-backup', values);
     assert.equal(result.status, 1); assert.equal(result.stderr, 'SYNK_COMPANY_OPS OFFSITE_BACKUP_FAILED\n');
@@ -380,7 +395,7 @@ test('bad token formats and failed auth never reach curl or expose credential te
   }
 });
 
-test('malformed bucket, prefix traversal or query injection fails before snapshot or auth', { skip }, async t => {
+test('malformed bucket, prefix traversal or query injection fails before snapshot or auth', bashTest, async t => {
   for (const destination of ['gs://UPPERCASE/backups', 'gs://127.0.0.1/backups', 'gs://bucket/../backups', 'gs://bucket/backups//child', 'gs://bucket/backups?ifGenerationMatch=1', 'gs://bucket/backups%2Fchild', 'gs://bucket/']) {
     const f = await fixture(t), result = f.run('company-backup', { SYNK_BACKUP_GCS_DESTINATION: destination });
     assert.equal(result.status, 1); assert.equal(result.stderr, 'SYNK_COMPANY_OPS BACKUP_DESTINATION_INVALID\n');
@@ -388,7 +403,7 @@ test('malformed bucket, prefix traversal or query injection fails before snapsho
   }
 });
 
-test('host archive directory rejects writable ownership, parent and container mount overlap', { skip }, async t => {
+test('host archive directory rejects writable ownership, parent and container mount overlap', bashTest, async t => {
   for (const values of [{ MOCK_ARCHIVE_META: '1000:700' }, { MOCK_ARCHIVE_META: '0:770' }, { MOCK_PARENT_META: '0:777' }]) {
     const f = await fixture(t), result = f.run('company-backup', values);
     assert.equal(result.status, 1); assert.match(result.stderr, /BACKUP_ARCHIVE_DIRECTORY_INVALID/); assert.equal(await f.calls(), '');
@@ -398,7 +413,7 @@ test('host archive directory rejects writable ownership, parent and container mo
   assert.equal(result.status, 1); assert.match(result.stderr, /BACKUP_ARCHIVE_DIRECTORY_INVALID/); assert.equal(await f.calls(), '');
 });
 
-test('dangling archive and sidecar links never cause a privileged write', { skip }, async t => {
+test('dangling archive and sidecar links never cause a privileged write', bashTest, async t => {
   for (const suffix of ['', '.partial', '.sha256', '.uploaded']) {
     const f = await fixture(t), target = join(f.root, 'must-not-exist');
     const link = join(f.root, 'disk/archives/synk-workspace-2026-10-08T00-00-00-000Z.tar.gz' + suffix);
@@ -410,7 +425,7 @@ test('dangling archive and sidecar links never cause a privileged write', { skip
   }
 });
 
-test('backup sends its studio media as archive sidecars after the archive and before the upload marker, with the token only on the helper stdin', { skip }, async t => {
+test('backup sends its studio media as archive sidecars after the archive and before the upload marker, with the token only on the helper stdin', bashTest, async t => {
   const f = await fixture(t), result = f.run('company-backup', { access_token: 'inherited-fixture-placeholder' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^SYNK_COMPANY_OPS MEDIA_MODE_BOTH\nSYNK_COMPANY_OPS MEDIA_OFFSITE_COMPLETE \{.*"setClosed": true, "status": "complete".*\}\nSYNK_COMPANY_OPS OFFSITE_BACKUP_COMPLETE\n$/);
@@ -424,7 +439,7 @@ test('backup sends its studio media as archive sidecars after the archive and be
   assert.doesNotMatch(calls + result.stdout + result.stderr, /synthetic.fixture-token/);
 });
 
-test('a reviewed MEDIA_EXTERNAL flag keeps only the media list; a malformed flag stops before any snapshot', { skip }, async t => {
+test('a reviewed MEDIA_EXTERNAL flag keeps only the media list; a malformed flag stops before any snapshot', bashTest, async t => {
   const flag = f => join(f.root, 'disk/archives/MEDIA_EXTERNAL');
   const good = await fixture(t); await writeFile(flag(good), 'media-external 2026-11-06 GCS media verified after the first both backup\n');
   const result = good.run('company-backup');
@@ -440,7 +455,7 @@ test('a reviewed MEDIA_EXTERNAL flag keeps only the media list; a malformed flag
   assert.equal(folder.run('company-backup').stderr, 'SYNK_COMPANY_OPS MEDIA_MODE_FLAG_INVALID\n'); assert.equal(await folder.calls(), '');
 });
 
-test('a media failure or an unexpected helper answer writes no upload marker after the archive went out', { skip }, async t => {
+test('a media failure or an unexpected helper answer writes no upload marker after the archive went out', bashTest, async t => {
   for (const values of [{ MOCK_MEDIA_FAIL: '1' }, { MOCK_MEDIA_STATUS: 'partial' }, { MOCK_MEDIA_OPEN: '1' }]) {
     const f = await fixture(t), result = f.run('company-backup', values);
     assert.equal(result.status, 1); assert.match(result.stderr, /SYNK_COMPANY_OPS MEDIA_OFFSITE_FAILED\n$/);

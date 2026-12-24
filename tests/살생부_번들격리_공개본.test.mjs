@@ -194,7 +194,8 @@ function fakeIndexedDB(state, { fail } = {}) {
   };
 }
 
-test('옛 모티프 주소 이동 페이지: 다른 탭이 구판 예약 잠금이나 IndexedDB 트랜잭션을 쥐면 기다렸다가 두 잠금 안에서만 쓰고, 150ms 안에 못 얻으면 저장소를 건드리지 않고 이동한다', async () => {
+test('옛 모티프 주소 이동 페이지: 다른 탭이 구판 예약 잠금이나 IndexedDB 트랜잭션을 쥐면 기다렸다가 두 잠금 안에서만 쓰고, 150ms 안에 못 얻으면 저장소를 건드리지 않고 이동한다', async ({ mock }) => {
+  mock.timers.enable({ apis: ['setTimeout'] });
   const slug = ['gen', 'ie'].join('');
   const html = fs.readFileSync(path.join(ROOT, 'experiences/synk-legacy-redirects/public', slug, 'index.html'), 'utf8');
   const script = html.match(/<script>([\s\S]*?)<\/script>/u)[1];
@@ -204,8 +205,12 @@ test('옛 모티프 주소 이동 페이지: 다른 탭이 구판 예약 잠금�
   const R = 2 ** 53;
   const ledger = (rev, events) => JSON.stringify({ format: 'synk-genie-ledger', schemaVersion: 1, rev, events });
   const reserved = (rev) => JSON.stringify({ guest_rev: rev });
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const tick = () => new Promise((r) => setImmediate(r));
+  // 위 시험처럼 페이지의 150ms 타이머와 모의 IndexedDB를 한 가상 시계로 돌린다. 진짜 시계로 40ms를 기다리면 바쁜 PC에서는 그 안에 끝나지 않는다(12-24).
+  const sleep = async (ms) => {
+    for (let i = 0; i < ms; i++) { await tick(); mock.timers.tick(1); }
+    await tick();
+  };
   const open = (init, { idb = true, webLock = true } = {}) => {
     const data = new Map(Object.entries(init)); const went = []; const writes = [];
     const locks = fakeLocks();

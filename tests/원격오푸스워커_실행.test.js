@@ -242,7 +242,7 @@ test('로컬 대체 · 지시문을 보낸 뒤 실패하거나 되받기가 끊�
   assert.equal(판.작업들().length, 1);
   판.끼우기 = 명령 => (/SYNK_JOB_DIR=/.test(명령) ? { status: 255, stdout: '', stderr: 'closed' } : null);
   const 끊김 = await 판.돌기({ aaa: { write: { 'n.txt': 'x' } } });
-  assert.equal(끊김.code, 1);
+  assert.equal(끊김.code, 1, 끊김.stderr);
   assert.deepEqual(끊김.로컬부름, []);
   assert.match(끊김.stderr, /서버에서 결과를 되받지 못했다[^]*done:aaa/);
   assert.ok(!있음(판.뿌리, 'n.txt'));

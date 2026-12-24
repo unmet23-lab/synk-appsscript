@@ -12,15 +12,29 @@
  */
 import { after } from 'node:test';
 import assert from 'node:assert/strict';
+import childProcess, { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { gitExecutable } from '../../tools/git-storage-check.cjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// 옛 주소 생성기를 돌려 보는 격리 실행(tools/purge-gate/redirect-check.mjs)은 3초에 끊고, 끊기면 「옛 주소가 없다」로 막는다. 관문은 그래야 안전하다.
+// 그런데 바쁜 PC에서는 node 하나가 뜨는 데도 3초가 넘어, 통과를 바라는 시험이 코드와 상관없이 legacy_redirect_missing으로 깨졌다(12-23).
+// 이 판을 쓰는 시험은 생성기가 무엇을 쓰는지만 본다. 그래서 그 실행만 1분까지 기다린다. 관문이 건 한도는 생성기한도들에 남겨 시험이 따로 본다.
+export const 생성기한도들 = [];
+const 띄우기 = childProcess.spawnSync;
+childProcess.spawnSync = (exe, args, options) => {
+  if (!Array.isArray(args) || args[0] !== '--permission') return 띄우기(exe, args, options);
+  생성기한도들.push({ timeout: options.timeout, killSignal: options.killSignal });
+  return 띄우기(exe, args, { ...options, timeout: 60_000 });
+};
+syncBuiltinESMExports();
+
 export const purge = await import('../../tools/살생부검증.mjs');
 export const iso = await import('../../tools/check-solio-isolation.mjs');
 export const { dropAuditedHeadDynamic, towardTarget } = await import('../../tools/purge-gate/scanner.mjs');

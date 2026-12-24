@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { 늦은시험 } = require('./늦은시험.cjs');
 
 const 윈도우 = process.platform === 'win32';
 const 설정방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-remote-gitcfg-'));
@@ -43,10 +44,16 @@ const 차례로 = (글, 조각들, 말 = '') => {
   assert.ok(자리.every(x => x >= 0), `${말} 없는 조각: ${JSON.stringify(조각들.filter((_, i) => 자리[i] < 0))}`);
   assert.ok(자리.every((x, i) => i === 0 || x > 자리[i - 1]), `${말} 차례가 다르다: ${JSON.stringify(자리)}`);
 };
+// 가짜 서버의 명령이 모두 bash라, 디스크가 막힌 PC에서는 멀쩡한 시험도 관문의 시험별 120초를 넘겼다(12-23, 실행 시험 16개 가운데 7개).
+// 그때 끊긴 시험은 뒤에서 계속 돌며 조용히()가 잡은 출력을 되돌려, 바로 다음 시험까지 깨뜨렸다(2개).
+// 그래서 120초는 무대가 센다. 넘으면 가짜 서버가 남은 명령을 바로 끊어 시험이 스스로 끝나고, 바쁜 PC였으면 판정을 GitHub에 넘긴다.
+const 마감ms = 120_000;
+const 판정시작 = 늦은시험();
+let 이번늦음 = () => {}; // 지금 도는 시험의 늦음
 /** 약속이 ms 안에 끝나지 않으면 실패한다(닫히지 않는 자식을 끝없이 기다리지 않게 · GB4). */
 const 기한 = (약속, ms = 윈도우 ? 60000 : 30000, 말 = '시간 안에 끝나지 않았다') => {
   let 시계;
-  return Promise.race([약속, new Promise((_, 거절) => { 시계 = setTimeout(() => 거절(new Error(말)), ms); })]).finally(() => clearTimeout(시계));
+  return Promise.race([약속, new Promise((_, 거절) => { 시계 = setTimeout(() => { try { 이번늦음(말); 거절(new Error(말)); } catch (e) { 거절(e); } }, ms); })]).finally(() => clearTimeout(시계));
 };
 const 소스글 = () => fs.readFileSync(path.join(__dirname, '..', '..', 'tools', '원격오푸스워커.js'), 'utf8');
 const 해시 = b => crypto.createHash('sha256').update(b).digest('hex');
@@ -96,12 +103,13 @@ const 항목 = (p, 글 = 'x', 덧 = {}) => { const b = Buffer.from(글); return 
 // 가짜 서버는 두 구역이다. runner 집(러너집)은 모든 SSH 명령이 도는 통제면이고(HOME · ~/repo · 잠금 · 미러 · node_modules 캐시),
 // claude-worker 구역(서버집)은 작업 폴더 뿌리(claude-jobs)와 RAM 로그인 뿌리(ram-auth)다. 가짜 sudo -u claude-worker는 claude-worker 구역으로 옮겨 가서 돈다.
 // 가짜 ps는 claude-worker 구역 안에서 도는 프로세스만 claude-worker의 것으로 본다 — runner 명령은 늘 러너집에서 돌아 멈추기에 잡히지 않는다.
-const 끝까지 = { skip: 배시 ? false : 'bash가 없다' };
+// 관문의 시험별 120초가 무대의 마감보다 먼저 걸리지 않게 넉넉히 둔다. GitHub에서는 적지 않아 예전처럼 120초에 끊긴다.
+const 끝까지 = { skip: 배시 ? false : 'bash가 없다', ...(process.env.CI ? {} : { timeout: 1_800_000 }) };
 const 잠깐 = ms => new Promise(끝 => setTimeout(끝, ms));
 /** 글에 표시가 나올 때까지 기다린다(최대 ms). */
 async function 나올때까지(얻기, 표시, ms = 윈도우 ? 60000 : 30000) {
   const 끝 = Date.now() + ms;
-  while (!표시.test(얻기())) { if (Date.now() > 끝) throw new Error(`${표시}가 나오지 않았다: ${얻기()}`); await 잠깐(50); }
+  while (!표시.test(얻기())) { if (Date.now() > 끝) { 이번늦음(`${표시}를 기다리는 시한`); throw new Error(`${표시}가 나오지 않았다: ${얻기()}`); } await 잠깐(50); }
 }
 
 const 가짜claude = `
@@ -301,6 +309,9 @@ function 떠돌이(t, 판) {
 
 /** 가짜 서버와 이 PC의 저장소 · 계정 두 개를 세운다. */
 function 무대(t, { 서버저장소 = true } = {}) {
+  const 늦음 = 이번늦음 = 판정시작(t);
+  const 마감 = performance.now() + 마감ms;
+  let 걸림 = '';
   const 뿌리 = 저장소(t);
   const 서버집 = 방(t, 'server'); // claude-worker 구역
   const 집 = 서버집.replaceAll('\\', '/');
@@ -406,7 +417,13 @@ function 무대(t, { 서버저장소 = true } = {}) {
         명령들.push({ 명령, input: input == null ? '' : String(input) });
         const 막 = 판.끼우기?.(명령, 판);
         if (막) return 막;
-        return spawnSync(배시, ['-c', 명령], { input, encoding: 'utf8', timeout, maxBuffer, env: 서버환경, cwd: 러너집, windowsHide: true, detached: !윈도우 });
+        // 제품이 서버 명령에 건 30~120초는 진짜 서버의 빠르기에 맞춘 것이라, 여기서는 시험의 마감까지 기다린다. 마감이 지나면 새로 띄우지 않는다.
+        const 남음 = Math.ceil(마감 - performance.now());
+        const 답 = 남음 > 0
+          ? spawnSync(배시, ['-c', 명령], { input, encoding: 'utf8', timeout: 남음, maxBuffer, env: 서버환경, cwd: 러너집, windowsHide: true, detached: !윈도우 })
+          : { status: null, signal: 'SIGTERM', stdout: '', stderr: '', error: Object.assign(new Error('무대의 마감'), { code: 'ETIMEDOUT' }) };
+        if (답.error?.code === 'ETIMEDOUT') 걸림 = `무대의 마감 ${마감ms / 1000}초`;
+        return 답;
       },
       ssh스폰: (주소, 명령, stdio) => {
         명령들.push({ 명령, input: '' });
@@ -418,6 +435,9 @@ function 무대(t, { 서버저장소 = true } = {}) {
       로컬실행: (a, e, o) => { 로컬부름.push({ a, o }); return 0; },
       ...덧,
     }), 알림받기);
+    // 로그인 확인과 제어 응답을 기다리는 제품의 20초는 시험이 못 바꾼다. 거기 걸렸으면 제품이 남긴 글로 안다.
+    if (!걸림 && /ETIMEDOUT|초 안에 오지 않았다/.test(r.stderr)) 걸림 = '제품의 대기 시한';
+    if (걸림) 늦음(걸림);
     return { code: r.code, stderr: r.stderr, stdout: r.stdout, 로컬부름 };
   };
   return 판;
