@@ -11,6 +11,11 @@ const DEFAULT_TIMEOUT_MS = 20000;
 const MAX_TIMEOUT_MS = 120000;
 const HEX64 = /^[a-f0-9]{64}$/;
 const INSTANCE_ID = randomBytes(4).toString('hex');
+// The process shares its eight worker slots with the PC checks. A full pool
+// answers busy before anything has started. Reads then use their own fallback,
+// but these commands have no second engine, so they ask again for a free slot.
+const WAITS_FOR_SLOT = /^(?:winlock_|dacl_)/;
+const SLOT_RETRY_MS = 25;
 
 let cachedAddon;
 let loadAttempted = false;
@@ -180,20 +185,35 @@ function nativeSession({env = process.env, platform = process.platform, addon} =
   async function callAsync(payload, {timeoutMs, signal} = {}) {
     if (typeof addon.runAsync !== 'function') throw nativeError('missing-async-export');
     if (signal?.aborted) throw nativeError('cancelled');
-    // Keep the UAC prompt and a normal installation free of implicit deadlines.
-    if (payload.cmd === 'winlock_setup_start') {
-      return parseAddonResponse(await addon.runAsync(JSON.stringify(payload)));
+    let timer, onAbort, expired = false;
+    async function submit(limit, cancelId) {
+      const giveUp = performance.now() + (limit ?? MAX_TIMEOUT_MS);
+      let left = limit;
+      for (;;) {
+        try {
+          return parseAddonResponse(await addon.runAsync(
+            JSON.stringify({...payload, timeoutMs: left, ...(cancelId ? {cancelId} : {})})));
+        } catch (error) {
+          if (error?.code !== 'busy' || !WAITS_FOR_SLOT.test(payload.cmd)) throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, SLOT_RETRY_MS));
+        // Never start late. After a stall this timer can run before the one that reports the timeout.
+        const rest = giveUp - performance.now();
+        if (signal?.aborted) throw nativeError('cancelled');
+        if (expired || rest <= 0) throw nativeError('timeout');
+        // The worker counts from its own start, so pass on only the time that is left.
+        if (limit !== undefined) left = Math.ceil(rest);
+      }
     }
+    // Keep the UAC prompt and a normal installation free of implicit deadlines.
+    if (payload.cmd === 'winlock_setup_start') return submit();
     const waiting = payload.cmd === 'winlock_setup_wait';
     const limit = waiting && timeoutMs === undefined ? payload.timeoutMs : boundedTimeout(timeoutMs);
     if (limit === 0) throw nativeError('timeout');
     const wantsCancel = signal || (waiting && limit !== undefined) ||
-      ['office_scan_jsonl', 'harness_fast_inventory'].includes(payload.cmd);
+      ['office_scan_jsonl', 'harness_fast_inventory', 'winlock_acquire'].includes(payload.cmd);
     const cancelId = wantsCancel ? 'c_' + process.pid + '_' + INSTANCE_ID + '_' + ++cancelSeq : undefined;
-    const encoded = JSON.stringify({...payload, timeoutMs: limit, ...(cancelId ? {cancelId} : {})});
-    let timer, onAbort, expired = false;
-    const work = Promise.resolve(addon.runAsync(encoded)).then(raw => {
-      const result = parseAddonResponse(raw);
+    const work = submit(limit, cancelId).then(result => {
       if (expired && payload.cmd === 'winlock_acquire' && result.token) {
         call({cmd: 'winlock_release', token: result.token});
       }
