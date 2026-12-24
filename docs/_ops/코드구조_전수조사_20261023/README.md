@@ -128,7 +128,7 @@
 | 4 | [메신저 server.mjs](../../../tools/company-messenger/server.mjs#L653), C01~04 | 653줄 요청 처리 + 스키마 분산 + 메시지/할 일 재진입 | 직렬화·스키마·트랜잭션 경계부터 고정 |
 | 5 | [메신저 app.js](../../../tools/company-messenger/public/app.js#L67), C05~08 | 86개 state 필드, DOM 후처리, CSS 덮어쓰기, 문자열 시험 | 세션/대화/전송/업무별 상태 소유권 |
 | 6 | [WORLD app-shell](../../../experiences/synk-world-app/app-shell.mjs#L38), E01 | 계정·패널·게임·학습 자원 생성/정리가 여러 종료 경로에 분산 | 계정에 묶인 자원 수명주기 |
-| 7 | [소개팅 서비스](../../../experiences/atlas-lab/dating-service.mjs#L794), E02~04 | UI 원고·315줄 mutation·335줄 replay에 독립 업무가 집중 | 공통 인증/트랜잭션 유지, 업무별 handler/reducer 추출 |
+| 7 | [소개팅 서비스](https://github.com/unmet23-lab/synk-appsscript/blob/65c126c15e808d35b7b0f3bff43234d1fff5602b/experiences/atlas-lab/dating-service.mjs#L794), E02~04 | UI 원고·315줄 mutation·335줄 replay에 독립 업무가 집중 | 공통 인증/트랜잭션 유지, 업무별 handler/reducer 추출 |
 | 8 | [홈페이지 legacy seed](../../../../SYNK-website/site-v10/legacy-seed.mjs#L1), S08~09 | 옛 페이지 완성 후 v10 덮어쓰기, 문자열로 정책 코드 삽입 | 실제 자산 준비와 최종 페이지 빌드 분리 |
 
 ## 전체 목록

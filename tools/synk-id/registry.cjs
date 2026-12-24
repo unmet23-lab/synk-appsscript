@@ -11,7 +11,6 @@ const SERVICES = freeze([
   { id: 'care', name: 'SYNK 플레저', product: 'platform', connection: 'implemented' },
   { id: 'tools', name: 'SYNK 맞춤 도구', product: 'platform', connection: 'legacy' },
   { id: 'path', name: 'SYNK PATH', product: 'platform', connection: 'implemented' },
-  { id: 'dating', name: 'SYNK 소개팅', product: 'platform', connection: 'implemented' },
   { id: 'path-travel', name: 'SYNK PATH 여행', product: 'platform', connection: 'implemented' },
   { id: 'path-app', name: 'SYNK PATH 유학·취업', product: 'platform', connection: 'implemented' },
 ]);
@@ -25,7 +24,6 @@ const browserRedirects = {
   messenger: 'http://127.0.0.1:4191/api/synk-id/callback',
   teacher: 'http://127.0.0.1:4295/', fortune: 'http://127.0.0.1:4299/', care: 'http://127.0.0.1:4296/',
   path: 'http://127.0.0.1:4292/',
-  dating: 'http://127.0.0.1:4300/atlas-lab/dating.html',
   'path-travel': 'http://127.0.0.1:4303/',
   'path-app': 'http://127.0.0.1:4326/',
 };
@@ -41,7 +39,7 @@ const CLIENTS = freeze([
 const LEGACY_CLIENT_IDS = freeze(Object.fromEntries(['production', 'rehearsal'].map(environment => [environment,
   Object.fromEntries(CLIENTS.filter(client => client.knownIds?.[environment]).map(client => [client.service, client.knownIds[environment]])),
 ])));
-// Historical public identities retained in the completed production journal.
+// Historical public identities retained in a completed provisioning journal.
 // These are preservation-only: never register them, select them with --only,
 // or regenerate their runtime configs. The full remote mapping digest must
 // still match before a provisioner can accept any of these exact bindings.
@@ -50,6 +48,8 @@ const PRESERVED_CLIENT_BINDINGS = freeze([
   { id: 'family-album-native', product: 'platform', knownIds: { production: '4f1c015d-0523-4b61-9b10-6c3faa09217a' } },
   { id: 'rehearsal-browser', product: 'platform', knownIds: { production: 'd578f783-64a0-4a97-b780-04246d669f43' } },
   { id: 'family-album-browser', product: 'platform', knownIds: { production: '0f9f91d5-4032-4ff3-bb8d-2af1c646633a' } },
+  // Registered in rehearsal only; the experiment was folded on 2026-12-24.
+  { id: 'dating-browser', product: 'platform', knownIds: { rehearsal: '42cd91ff-6b8d-4202-93fe-5748ca4fa663' } },
 ]);
 // Public-site registrations do not enter the local config generators.
 // The dedicated provisioner preserves the existing loopback/native bindings.

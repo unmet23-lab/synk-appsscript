@@ -2,6 +2,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {buildProvisionPlan,canonicalMap,digest}=require('../tools/synk-id/provision-plan.cjs');
 const {CLIENTS,PRESERVED_CLIENT_BINDINGS}=require('../tools/synk-id/registry.cjs');
+const RETIRED=PRESERVED_CLIENT_BINDINGS.filter(row=>row.knownIds.production);
 const legacy=CLIENTS.filter(c=>c.knownIds?.production).map(c=>({client_id:c.knownIds.production,client_type:'public',redirect_uris:c.redirectUris}));
 const make=(extra={})=>{const mapping=canonicalMap('production');return buildProvisionPlan({environment:'production',clients:legacy,secretDigest:digest(mapping),...extra});};
 test('read-only plan preserves verified legacy mapping and distinguishes unfinished adapters',()=>{const p=make();assert.equal(p.readOnly,true);assert.equal(p.mapping.preservedCount,2);assert.ok(p.actions.some(a=>a.registration==='care-native'));assert.ok(!p.actions.some(a=>a.registration==='teacher-browser'));assert.equal(p.registrations.find(x=>x.id==='world-legacy').status,'registered-and-mapped');});
@@ -37,8 +38,8 @@ test('travel-only plans target one new browser and never merge an unrelated unma
 });
 
 test('PATH app gets one dedicated browser registration while historical exact bindings and the full map are preserved', () => {
-  const bindings = Object.fromEntries(PRESERVED_CLIENT_BINDINGS.map(row => [row.id, row.knownIds.production]));
-  const existingMapping = { ...canonicalMap('production'), unrelated: 'messenger', ...Object.fromEntries(PRESERVED_CLIENT_BINDINGS.map(row => [row.knownIds.production, row.product])) };
+  const bindings = Object.fromEntries(RETIRED.map(row => [row.id, row.knownIds.production]));
+  const existingMapping = { ...canonicalMap('production'), unrelated: 'messenger', ...Object.fromEntries(RETIRED.map(row => [row.knownIds.production, row.product])) };
   const before = structuredClone({ bindings, existingMapping });
   const plan = make({ only: 'path-app-browser', bindings, existingMapping, secretDigest: digest(existingMapping) });
   assert.deepEqual(plan.actions.map(row => row.registration), ['path-app-browser']);
@@ -51,8 +52,8 @@ test('PATH app gets one dedicated browser registration while historical exact bi
 });
 
 test('historical preservation rejects unknown names, replaced identities, changed products and active aliases', () => {
-  const originalBindings = Object.fromEntries(PRESERVED_CLIENT_BINDINGS.map(row => [row.id, row.knownIds.production]));
-  const originalMapping = { ...canonicalMap('production'), ...Object.fromEntries(PRESERVED_CLIENT_BINDINGS.map(row => [row.knownIds.production, row.product])) };
+  const originalBindings = Object.fromEntries(RETIRED.map(row => [row.id, row.knownIds.production]));
+  const originalMapping = { ...canonicalMap('production'), ...Object.fromEntries(RETIRED.map(row => [row.knownIds.production, row.product])) };
   for (const change of [
     data => { data.bindings['unreviewed-retired-browser'] = 'unknown'; },
     data => { data.bindings['rehearsal-browser'] = 'replacement'; data.mapping.replacement = 'platform'; },
@@ -65,4 +66,22 @@ test('historical preservation rejects unknown names, replaced identities, change
   }
   assert.throws(() => make({ bindings: originalBindings, existingMapping: originalMapping }), /지문/);
   assert.throws(() => buildProvisionPlan({ environment: 'rehearsal', clients: [], bindings: originalBindings, existingMapping: originalMapping, secretDigest: digest(originalMapping), only: 'path-app-browser' }), /등록 연결/);
+});
+
+test('a client retired in rehearsal keeps its exact binding there and is refused elsewhere', () => {
+  const retired = PRESERVED_CLIENT_BINDINGS.find(row => row.id === 'dating-browser'), id = retired.knownIds.rehearsal;
+  assert.deepEqual(Object.keys(retired.knownIds), ['rehearsal']);
+  const remote = [
+    ...CLIENTS.filter(row => row.knownIds?.rehearsal).map(row => ({ client_id: row.knownIds.rehearsal, client_type: 'public', redirect_uris: row.redirectUris })),
+    { client_id: id, client_type: 'public', redirect_uris: ['http://127.0.0.1:4300/atlas-lab/dating.html'] },
+  ];
+  const existingMapping = { ...canonicalMap('rehearsal'), [id]: retired.product };
+  const rehearsal = (extra = {}) => buildProvisionPlan({ environment: 'rehearsal', clients: remote, bindings: { [retired.id]: id }, existingMapping, secretDigest: digest(existingMapping), ...extra });
+  const plan = rehearsal();
+  assert.equal(plan.registrations.some(row => row.id === retired.id), false);
+  assert.equal(plan.actions.some(row => row.registration === retired.id || row.action === 'merge-product-mapping'), false);
+  assert.equal(plan.mapping.mergedCount, plan.mapping.preservedCount);
+  assert.throws(() => rehearsal({ only: retired.id }), /--only/);
+  assert.throws(() => rehearsal({ bindings: { [retired.id]: 'replacement' } }), /등록 연결/);
+  assert.throws(() => make({ bindings: { [retired.id]: id } }), /등록 연결/);
 });

@@ -14,9 +14,7 @@
 
 PATH의 native·브라우저 어댑터는 로컬 구현과 합성 시험을 마쳤다. 교사의 브라우저 직접 로그인은 `pending-adapter`다. 목록에 이름이 있다는 것은 실제 앱 어댑터·원격 데이터 API·OAuth 등록이 모두 운영 중이라는 뜻이 아니다. 공통 생성기는 인증 방식이나 데이터 API를 새로 만들지 않는다.
 
-소개팅은 `dating-browser` 전용 public client로 기존 `platform` 제품 계약을 쓴다. 개발 콜백은 `http://127.0.0.1:4300/atlas-lab/dating.html`이며 native 등록을 추가하거나 기존 native 포트를 옮기지 않는다. 계정 모드 서버도 해당 포트와 전용 공개 설정으로 실행해야 한다. 이 목록 추가 자체는 공급자 등록·포털 동의 목록 게시·실제 로그인 확인을 뜻하지 않는다.
-
-2026-10-08 소개팅은 **리허설에만** 실제 등록·매핑을 추가했다(기존18개 보존, 총19개). `state/provision-rehearsal.json`이 현재 근거이며 전용 공개 설정만 저장하고 공통3개 설정과 운영 환경은 유지했다. 실제 제공자 인증 HTTP/로컬 제품 왕복10개를 확인했다. 공개 동의 포털의 소개팅 추가 후보는 준비했으나 게시하지 않았고, 브라우저 포털·물리 기기·운영 로그인 완료를 뜻하지 않는다. [상세 기록](../../docs/_ops/qa/atlas-dating-provider-20261008/report.json). 계정 실행 설정은 `SYNK_DATING_MODE=account`와 `SYNK_DATING_ACCOUNT_CONFIG`를 명시하고 `node experiences/atlas-lab/dating-server.mjs --check-config`로 외부 호출 없이 점검한다. 포트는 등록된 콜백에서 선택하며 임의 포트로 바꾸지 않는다.
+소개팅 실험은 2026-12-24에 접었고 서비스 목록과 공개 설정에서 뺐다. 2026-10-08에 **리허설에만** 등록한 `dating-browser` client는 원격에 그대로 있으므로 `registry.cjs`의 `PRESERVED_CLIENT_BINDINGS`에 번호만 남겨, 다음 등록 때 모르는 client로 멈추지 않게 했다. 새로 등록하거나 설정을 만드는 대상이 아니다. [등록했던 기록](../../docs/_ops/qa/atlas-dating-provider-20261008/report.json)
 
 ## 공개 등록 결과 입력
 
@@ -57,7 +55,6 @@ node --test tools/synk-id/public-config.test.cjs
 - `desktop/auth-config.json`: 현재 등록된 native 9종 중 확인된 항목만.
 - `experiences/synk-account/config.json`: 브라우저 플랫폼·WORLD·메신저·플레저·PATH 및 등록된 전체 동의 콜백 목록.
 - `experiences/daily-fortune/account.config.json`: 운세 전용 browser client를 기존 운세 어댑터의 `clients.platform` 필드로 제공.
-- `experiences/atlas-lab/account.config.json`: 입력에서 실제 `dating-browser` 등록이 확인된 경우에만 생성한다. 소개팅 전용 client를 `clients.platform`으로 제공하고 공통 브라우저 `clients`에는 `dating` 키를 넣지 않는다. 전체 등록의 `authorizationClients`에는 소개팅도 포함한다. 등록이 없는 입력은 이 파일을 생성·교체·삭제하지 않는다.
 
 설정이 의미상 같으면 파일을 건드리지 않는다. 바뀌는 파일은 같은 디렉터리에 기존 내용을 `.backup-시각-난수`로 보관하고 임시 파일을 원자적으로 교체한다. 각 파일별 원자 교체이며 여러 파일 전체가 하나의 트랜잭션인 것은 아니다. 저장소 밖으로 연결된 junction·symlink는 거부한다. 출력에는 공개 키 값이나 토큰을 출력하지 않는다.
 

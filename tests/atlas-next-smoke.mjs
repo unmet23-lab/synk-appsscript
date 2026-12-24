@@ -1,4 +1,4 @@
-// Free local browser checks: opt-in memory, cross-tab revisions, and two isolated roles.
+// Free local browser checks: opt-in memory and cross-tab revisions.
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -10,8 +10,6 @@ const { chromium } = require(require.resolve('playwright', { paths: [process.env
 const output = fileURLToPath(new URL('../experiences/atlas-lab/qa/next/', import.meta.url));
 const report = { at: new Date().toISOString(), status: 'running', modelCalls: 0, actualUsers: 0, externalRequests: [], errors: [], paths: [], screenshots: [] };
 let server, browser, origin;
-const action = (p, name) => p.locator(`[data-participant-action="${name}"]`);
-const inspect = p => p.evaluate(() => window.synkAtlasParticipant.snapshot());
 async function details(page, selector) { if (!(await page.locator(selector).evaluate(n => n.open))) await page.locator(selector + ' > summary').click(); }
 async function ready(page) { await details(page, '.discovery-reset'); await page.locator('[data-discovery-scenario="ready"]').click(); }
 async function select(page, candidate = 'candidate-1') { await page.locator(`[data-discovery-select="${candidate}"]`).click(); }
@@ -95,47 +93,10 @@ async function contextPath(width) {
   report.paths.push({ label: `context-${width}`, checks: ['scope-edit-retains-answer', 'baseline-context-preview', 'apply-without-overwriting-baseline', 'explicit-unknown', 'revert', 'close-invalidates-meeting', 'new-context-preserves-baseline', 'real-current-time-future-deadline'] });
   console.log(`passed context-${width}`); await ctx.close();
 }
-async function click(page, name) { await action(page, name).click(); await page.waitForFunction(() => ![...document.querySelectorAll('[data-participant-action="refresh"]')].some(b => b.disabled)); }
-async function latest(page) { await click(page, 'refresh'); }
-async function participantPath(width) {
-  const ctx = await context(width), lab = await ctx.newPage(); await load(lab); await ready(lab); await select(lab);
-  await details(lab, '.journey-memory:has(#journey-participants)'); await lab.locator('[data-participant-action="create"]').click();
-  const linkA = lab.locator('[data-participant-role="person-a"]'), linkB = lab.locator('[data-participant-role="person-b"]'); await linkB.waitFor();
-  // Both pages deliberately share one browser cookie jar. Session cookie paths isolate roles.
-  const a = await ctx.newPage(), b = await ctx.newPage(); await a.goto(await linkA.getAttribute('href')); await b.goto(await linkB.getAttribute('href'));
-  await a.waitForFunction(() => !!window.synkAtlasParticipant?.snapshot()); await b.waitForFunction(() => !!window.synkAtlasParticipant?.snapshot());
-  assert.equal(new URL(a.url()).hash, ''); assert.equal(new URL(b.url()).hash, '');
-  assert.equal((await inspect(a)).me.id, 'person-a'); assert.equal((await inspect(b)).me.id, 'person-b');
-  await click(a, 'answer-consent-true'); await latest(b); await click(b, 'answer-consent-true'); await latest(a);
-  await click(a, 'propose'); await latest(b); await click(a, 'view'); await latest(b); await click(b, 'view');
-  await latest(a); await click(a, 'accept'); await latest(b); await click(b, 'accept'); await latest(a);
-  await click(a, 'met'); await latest(b);
-  assert.equal((await inspect(b)).proposal.people.find(p => p.id === 'person-b').met, false);
-  await click(a, 'feedback-too-long'); await click(a, 'intent-yes'); await latest(b);
-  const own = await inspect(a), peer = await inspect(b);
-  assert.equal(own.me.feedback.length, 1); assert.equal(peer.me.feedback.length, 0); assert.equal(peer.reconnect.me.intent, null);
-  assert.ok(!JSON.stringify(peer).includes('too-long'));
-  await details(a, '.meeting-editor:has(#participant-invitation)'); await a.locator('#participant-invitation').fill('다음에 짧게 이야기 나눠 볼까요?');
-  await click(a, 'send-invitation'); await latest(b);
-  assert.equal((await inspect(b)).reconnect.invitation.message, '다음에 짧게 이야기 나눠 볼까요?');
-  await click(b, 'invite-busy'); await latest(a);
-  assert.equal((await inspect(a)).reconnect.canSend, false);
-  await click(b, 'reopen'); await latest(a);
-  await screenshot(a, `participant-${width}-private`, '#participant-content');
-  await click(b, 'block'); await latest(a);
-  assert.equal((await inspect(a)).access.allowed, false); assert.ok(!JSON.stringify(await inspect(a)).includes('too-long'));
-  assert.equal(await a.locator('#participant-invitation').count(), 0);
-  await screenshot(a, `participant-${width}-closed`, '.participant-page');
-  await click(b, 'block'); await latest(a); assert.equal((await inspect(a)).me.id, 'person-a');
-  await a.reload(); await a.waitForFunction(() => !!window.synkAtlasParticipant?.snapshot()); assert.equal((await inspect(a)).me.id, 'person-a');
-  await click(a, 'delete'); await latest(b); assert.equal(await inspect(b), null);
-  report.paths.push({ label: `participant-${width}`, checks: ['same-cookie-jar-role-isolation', 'separate-consent', 'mutual-concrete-acceptance', 'self-only-completion-feedback', 'private-intent', 'explicit-send', 'busy-reopen', 'block-redaction', 'own-session-reload', 'pair-delete'] });
-  await ctx.close();
-}
 try {
   await fs.mkdir(output, { recursive: true }); server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve)); origin = `http://127.0.0.1:${server.address().port}`;
   browser = await chromium.launch({ channel: 'chrome', headless: true });
-  await contextPath(1280); await contextPath(320); await memoryPath(1280); await memoryPath(390); await participantPath(1280); await participantPath(320);
+  await contextPath(1280); await contextPath(320); await memoryPath(1280); await memoryPath(390);
   assert.deepEqual(report.errors, []); assert.deepEqual(report.externalRequests, []); report.status = 'passed';
 } catch (e) { report.status = 'failed'; report.failure = e.stack; process.exitCode = 1; }
 finally { await browser?.close(); if (server?.listening) await new Promise(resolve => server.close(resolve)); await fs.writeFile(path.join(output, 'result.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify({ status: report.status, groups: report.paths.length, failure: report.failure })); }

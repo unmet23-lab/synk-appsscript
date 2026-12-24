@@ -4,7 +4,6 @@ import Domain from '../atlas/domain.js';
 import Ask from '../atlas/ask.js';
 import Personalization from '../atlas/personalization.js';
 import { createDiscoveryAdapter } from '../experiences/atlas-lab/discovery.mjs';
-import { getDiscoveryGuidance } from '../experiences/atlas-lab/discovery-guidance.mjs';
 const api = createDiscoveryAdapter({ Domain, Ask, Personalization });
 const set = (state, field, value, extra = {}) => api.record(state, { kind: 'set', field, value, ...extra });
 const hide = (state, candidateId = 'candidate-1', days = 7, extra = {}) => api.record(state, { kind: 'hide-candidate', candidateId, days, ...extra });
@@ -135,13 +134,4 @@ test('explicitly viewing an empty result records the comparison without inventin
   const withCandidate = external([person('a')]); assert.equal(withCandidate.inspect(state).repetition.status, 'changed');
   assert.equal(candidate(withCandidate.inspect(state), 'a').status, 'eligible');
   assert.throws(() => withCandidate.record(state, { kind: 'expose', candidateIds: [] }), /eligible/);
-});
-
-test('no-candidate guidance respects period hiding instead of offering a context reset as if it removed it', () => {
-  const adapter = external([person('a')]); let state = ready(adapter);
-  state = adapter.record(state, { kind: 'hide-candidate', candidateId: 'a', days: 7 });
-  const view = adapter.inspect(state), result = getDiscoveryGuidance(view);
-  assert.equal(result.id, 'candidates-temporarily-hidden'); assert.deepEqual(result.action, { kind: 'navigate', page: 'profile', label: '기간 숨김 확인하기' });
-  assert.match(result.body, /새 회차에서도 유지/); assert.doesNotMatch(result.body, /조건을 낮추|필수조건을 해제/);
-  const clone = structuredClone(state); getDiscoveryGuidance(view); assert.deepEqual(state, clone);
 });

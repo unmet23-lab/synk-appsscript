@@ -2,12 +2,6 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import Domain from '../../atlas/domain.js';
-import Ask from '../../atlas/ask.js';
-import Personalization from '../../atlas/personalization.js';
-import { createMeetingAdapter } from '../atlas-lab/meeting.mjs';
-import { createJourneyHost } from '../atlas-lab/journey-host.mjs';
-import { datingPublicTarget, datingRequestPath, resolveDatingPublicTarget } from '../atlas-lab/dating-public.mjs';
 export const root = fileURLToPath(new URL('../', import.meta.url));
 const allowed = new Set(['learning-hub', 'korean-racing', 'korean-runner', 'korean-rhythm', 'order-rush', 'entry-check', 'story-classroom', 'talk-rally', 'synk-account', 'atlas-lab', 'blank-slice','teacher-world','synk-town','hangul-stage','word-magic']);
 // The Atlas lab's consultation demo reads the published computer recommendation tool, read-only.
@@ -46,8 +40,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.json': 'application/json', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.avif': 'image/avif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.mp4': 'video/mp4', '.woff2': 'font/woff2', '.glb': 'model/gltf-binary',
   '.ttf': 'font/ttf', '.hdr': 'application/octet-stream', '.wasm': 'application/wasm', '.bin': 'application/octet-stream', '.gltf': 'model/gltf+json' };
-export function targetFor(url, { datingOnly = false } = {}) {
-  if (datingOnly) return datingPublicTarget(url);
+export function targetFor(url) {
   let pathname;
   try { pathname = decodeURIComponent(new URL(url, 'http://localhost').pathname); } catch { return null; }
   if (consult.has(pathname)) return path.resolve(root, consult.get(pathname));
@@ -59,43 +52,28 @@ export function targetFor(url, { datingOnly = false } = {}) {
     || segments.includes('qa') || segments.includes('site-package')) return null;
   if (segments[0] === 'synk-account' && !accountPublic.has(segments.slice(1).join('/'))) return null;
   if (segments[0] === 'word-magic' && /(?:\.test\.(?:mjs|js)|\.source\.json|voice-request\.json)$/.test(target)) return null;
-  if (segments[0] === 'atlas-lab' && /^(?:dating-(?:server|service|store|auth|runtime|lifecycle|adult|transport|public|admission|shutdown|restore)\.mjs|.*config.*\.json)$/.test(segments.slice(1).join('/'))) return null;
+  if (segments[0] === 'atlas-lab' && /config.*\.json$/.test(segments.slice(1).join('/'))) return null;
   const publicFiles=classroomPublic[segments[0]],name=segments.slice(1).join('/');
   if(publicFiles&&!publicFiles.has(name)&&!(name.startsWith('assets/')&&/\.(?:png|webp|svg|woff2|ttf|jpg)$/.test(name)))return null;
   return target;
 }
 
-export function createServer({ datingService, datingConfig, datingOnly = false, requestGuard } = {}) {
-  const journey = datingOnly ? null : createJourneyHost({ adapter: createMeetingAdapter({ Domain, Ask, Personalization }) });
+export function createServer() {
   const server = http.createServer(async (req, res) => {
     try {
-      if (requestGuard && (await requestGuard(req, res) === false || res.writableEnded)) {
-        if (!res.writableEnded) res.writeHead(403).end();
-        return;
-      }
-      const pathname = datingOnly ? datingRequestPath(req.url) : new URL(req.url, 'http://localhost').pathname;
-      if (pathname == null) { res.writeHead(404).end(); return; }
-      if (pathname === '/api/atlas-dating/config') {
-        if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405).end(); return; }
-        const data = JSON.stringify({ ok: true, accountConfig: { version: 1 }, mode: 'unavailable', demoEnabled: false, ...datingConfig, labAvailable: !datingOnly });
-        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(req.method === 'HEAD' ? undefined : data); return;
-      }
-      if (datingService && (!datingOnly || pathname === '/api/atlas-dating' || pathname.startsWith('/api/atlas-dating/')) && await datingService.handle(req, res)) return;
-      if (journey && await journey.handle(req, res)) return;
-      if (datingOnly && pathname.startsWith('/api/')) { res.writeHead(404).end(); return; }
+      const { pathname } = new URL(req.url, 'http://localhost');
       if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405).end(); return; }
-      if (pathname === '/') { res.writeHead(302, { Location: datingOnly ? '/atlas-lab/dating.html' : '/synk-account/platform.html', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).end(); return; }
-      const target = datingOnly ? await resolveDatingPublicTarget(req.url) : targetFor(req.url); if (!target) { res.writeHead(404).end(); return; }
+      if (pathname === '/') { res.writeHead(302, { Location: '/synk-account/platform.html', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).end(); return; }
+      const target = targetFor(req.url); if (!target) { res.writeHead(404).end(); return; }
       const real = await fs.realpath(target), listed = [...consult.values()].some(file => path.resolve(root, file) === real);
       if (path.relative(root, real).startsWith('..') && !listed) { res.writeHead(403).end(); return; }
-      if ((datingOnly || path.relative(root, target).split(path.sep)[0] === 'atlas-lab') && path.relative(target, real) !== '') { res.writeHead(403).end(); return; }
+      if (path.relative(root, target).split(path.sep)[0] === 'atlas-lab' && path.relative(target, real) !== '') { res.writeHead(403).end(); return; }
       await sendFile(real, types[path.extname(target)], req, res);
     } catch {
       if (res.headersSent) res.destroy();
       else if (!res.destroyed) res.writeHead(404).end();
     }
   });
-  server.on('close', () => { journey?.close(); datingService?.close(); });
   return server;
 }
 

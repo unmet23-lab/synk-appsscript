@@ -79,37 +79,16 @@ test('PATH produces distinct native and browser clients using their registered c
   assert.equal(plan.registered.length, 2);
 });
 
-test('dating uses a dedicated browser registration without changing any existing native callback', () => {
-  const dating = CLIENTS.filter(item => item.service === 'dating');
-  assert.equal(dating.length, 1);
-  assert.equal(dating[0].id, 'dating-browser');
-  assert.equal(dating[0].product, 'platform');
-  assert.deepEqual(dating[0].redirectUris, ['http://127.0.0.1:4300/atlas-lab/dating.html']);
+test('native registrations keep their fixed services and loopback ports', () => {
   const native = CLIENTS.filter(item => item.runtime === 'native');
   assert.deepEqual(native.map(item => item.service), ['platform', 'world', 'messenger', 'teacher', 'fortune', 'care', 'path']);
   for (const [index, item] of native.entries()) assert.deepEqual(item.redirectUris, [`http://127.0.0.1:${item.service==='path'?43829:43821 + index}/synk/oauth/${item.service}/callback`]);
 });
 
-test('only an observed dating registration adds its isolated platform config and consent entry', async () => {
-  const baseline = buildConfigPlan(input());
-  assert.equal(baseline.files.length, 3);
-  assert.equal(baseline.files.some(file => file.path === OUTPUTS.dating), false);
-  const fixture = input(); fixture.clients.push(input(['dating-browser']).clients[0]);
-  const plan = buildConfigPlan(fixture), dating = data(plan, 'dating'), browser = data(plan, 'browser');
-  assert.equal(plan.files.length, 4);
-  assert.deepEqual(Object.keys(dating.clients), ['platform']);
-  assert.equal(dating.clients.platform.clientId, 'synthetic-dating-browser');
-  assert.equal(dating.clients.platform.redirectUri, 'http://127.0.0.1:4300/atlas-lab/dating.html');
-  assert.deepEqual(data(plan, 'desktop'), data(baseline, 'desktop'));
-  assert.deepEqual(browser.clients, data(baseline, 'browser').clients);
-  assert.deepEqual(data(plan, 'fortune').clients, data(baseline, 'fortune').clients);
-  assert.equal(browser.clients.dating, undefined);
-  assert.equal(plan.products['synthetic-dating-browser'], 'platform');
-  assert.deepEqual(browser.authorizationClients.at(-1), { product: 'platform', clientId: 'synthetic-dating-browser', redirectUris: ['http://127.0.0.1:4300/atlas-lab/dating.html'] });
-  assert.deepEqual(dating.authorizationClients, browser.authorizationClients);
-  const core = await import(pathToFileURL(path.resolve(__dirname, '../../experiences/synk-account/src/core.mjs')));
-  assert.equal(core.readConfig(dating, 'http://127.0.0.1:4300/atlas-lab/dating.html').clients.platform.clientId, 'synthetic-dating-browser');
-  assert.doesNotThrow(() => core.readConfig(browser, 'http://127.0.0.1:4280/'));
+test('the generator writes the three shared app configs and refuses a client ID used twice', () => {
+  const fixture = input(['care-browser', 'fortune-browser', 'path-app-browser']), plan = buildConfigPlan(fixture);
+  assert.deepEqual(plan.files.map(file => file.path), [OUTPUTS.desktop, OUTPUTS.browser, OUTPUTS.fortune]);
+  assert.deepEqual(data(plan, 'fortune').authorizationClients, data(plan, 'browser').authorizationClients);
   fixture.clients.at(-1).client_id = fixture.clients[0].client_id;
   assert.throws(() => buildConfigPlan(fixture), /중복/);
 });
@@ -162,24 +141,22 @@ test('dry-run writes nothing; writes are backed up atomically and equivalent fil
   } finally { await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('a selected dating output can be written without replacing the three existing app configs', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'synk-dating-config-'));
+test('a selected output can be written without replacing the other app configs', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'synk-selected-config-'));
   try {
-    const baseline = buildConfigPlan(input());
+    const baseline = buildConfigPlan(input()), others = baseline.files.filter(file => file.path !== OUTPUTS.fortune);
     await applyConfigPlan(baseline, { root, write: true });
-    const before = await Promise.all(baseline.files.map(file => fs.readFile(path.join(root, file.path), 'utf8')));
-    const plan = buildConfigPlan(input(['dating-browser']));
-    plan.files = plan.files.filter(file => file.path === OUTPUTS.dating);
+    const before = await Promise.all(others.map(file => fs.readFile(path.join(root, file.path), 'utf8')));
+    const next = input(); next.clients.find(row => row.registration === 'fortune-browser').client_id = 'synthetic-fortune-next';
+    const plan = buildConfigPlan(next); plan.files = plan.files.filter(file => file.path === OUTPUTS.fortune);
     const result = await applyConfigPlan(plan, { root, write: true });
-    assert.deepEqual(result, [{ path: OUTPUTS.dating, action: 'create', written: true }]);
-    assert.deepEqual(await Promise.all(baseline.files.map(file => fs.readFile(path.join(root, file.path), 'utf8'))), before);
-    const saved = JSON.parse(await fs.readFile(path.join(root, OUTPUTS.dating), 'utf8'));
-    assert.equal(saved.clients.platform.clientId, 'synthetic-dating-browser');
-    await applyConfigPlan(baseline, { root, write: true });
-    assert.deepEqual(JSON.parse(await fs.readFile(path.join(root, OUTPUTS.dating), 'utf8')), saved);
+    assert.deepEqual(result.map(row => [row.path, row.action, row.written]), [[OUTPUTS.fortune, 'replace', true]]);
+    assert.deepEqual(await Promise.all(others.map(file => fs.readFile(path.join(root, file.path), 'utf8'))), before);
+    const saved = JSON.parse(await fs.readFile(path.join(root, OUTPUTS.fortune), 'utf8'));
+    assert.equal(saved.clients.platform.clientId, 'synthetic-fortune-next');
   } finally {
     assert.equal(path.dirname(await fs.realpath(root)), await fs.realpath(os.tmpdir()));
-    assert.match(path.basename(root), /^synk-dating-config-/);
+    assert.match(path.basename(root), /^synk-selected-config-/);
     await fs.rm(root, { recursive: true, force: true });
   }
 });

@@ -10,6 +10,9 @@ function relativePath(value) {
   if (typeof value !== 'string' || !value || value.includes('\\') || value.includes('\0') || path.posix.isAbsolute(value) || /^[a-z]:/i.test(value) || value.split('/').some(x => !x || x === '.' || x === '..')) throw Error('Invalid repository-relative path');
   return value;
 }
+// 처음 113건은 빼지 않는다(2026-11-01 유호님). 유호님이 허락하신 번호만 여기에 적는다.
+// S010은 2026-12-24에 접은 소개팅 실험의 배포 설정 시험이다. 지난 커밋의 목록에는 그대로 있다.
+const RETIRED_ORIGINALS = new Set(['S010']);
 function readManifest(root) {
   const bytes = fs.readFileSync(path.join(root, 'tools/conditional-qa/cases.json'));
   const manifest = JSON.parse(bytes);
@@ -21,7 +24,10 @@ function readManifest(root) {
     if (ids.has(row.id) || keys.has(key(row))) throw Error(`Duplicate case: ${row.id}`);
     ids.add(row.id); keys.add(key(row));
   }
-  for (let n = 1; n <= 113; n++) if (!ids.has(`S${String(n).padStart(3, '0')}`)) throw Error('An original conditional case is missing');
+  for (let n = 1; n <= 113; n++) {
+    const id = `S${String(n).padStart(3, '0')}`;
+    if (!ids.has(id) && !RETIRED_ORIGINALS.has(id)) throw Error('An original conditional case is missing');
+  }
   return { ...manifest, digest: sha256(JSON.stringify(manifest)) };
 }
 function eventPath(file, root) {

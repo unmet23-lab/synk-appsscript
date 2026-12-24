@@ -4,6 +4,7 @@ const { provision } = require('../tools/synk-id/provision.cjs');
 const { createProvider } = require('../tools/synk-id/provision-apply.cjs');
 const { canonicalMap, digest, clientName } = require('../tools/synk-id/provision-plan.cjs');
 const { CLIENTS, PRESERVED_CLIENT_BINDINGS } = require('../tools/synk-id/registry.cjs');
+const RETIRED = PRESERVED_CLIENT_BINDINGS.filter(row => row.knownIds.production);
 const clone = value => JSON.parse(JSON.stringify(value));
 const publicSettings = { version: 1, supabaseUrl: 'https://synthetic.supabase.co', supabasePublishableKey: 'sb_publishable_synthetic', portalUrl: 'https://synk.im/id/' };
 function fixture({ failCreate, afterCreate, beforeWrite, failAfterWrite, beforeRead } = {}) {
@@ -34,7 +35,7 @@ test('travel-only dry-run mutates nothing, and explicit synthetic apply creates 
   const f = fixture(), originalClients = clone(f.clients), originalMapping = clone(f.mapping);
   const read = await provision({ ...f.options(), only: 'path-travel-browser' });
   assert.deepEqual(read.registrationsNeeded, ['path-travel-browser']);
-  assert.ok(read.deferredRegistrations.includes('dating-browser'));
+  assert.ok(read.deferredRegistrations.includes('path-app-browser'));
   assert.deepEqual(f.calls, { create: [], write: [], configs: [] }); assert.equal(f.journal, null);
   const done = await provision({ ...f.options(), only: 'path-travel-browser', apply: true });
   assert.equal(f.calls.create.length, 1); assert.equal(f.calls.write.length, 1); assert.equal(f.calls.configs.length, 0);
@@ -50,8 +51,8 @@ test('travel-only dry-run mutates nothing, and explicit synthetic apply creates 
 });
 
 test('PATH scoped synthetic provisioning preserves completed historical journal fields and never writes shared configs', async () => {
-  const f = fixture(), bindings = Object.fromEntries(PRESERVED_CLIENT_BINDINGS.map(row => [row.id, row.knownIds.production]));
-  const mapping = { ...f.mapping, ...Object.fromEntries(PRESERVED_CLIENT_BINDINGS.map(row => [row.knownIds.production, row.product])), unrelated: 'messenger' };
+  const f = fixture(), bindings = Object.fromEntries(RETIRED.map(row => [row.id, row.knownIds.production]));
+  const mapping = { ...f.mapping, ...Object.fromEntries(RETIRED.map(row => [row.knownIds.production, row.product])), unrelated: 'messenger' };
   f.setMapping(mapping);
   const journal = { version: 1, environment: 'production', mapping: clone(mapping), bindings, attempted: Object.keys(bindings),
     completedAt: '2026-10-08T21:44:36.156Z', publicPersonal: { version: 1, targets: { rehearsal: { untouched: true } } }, unrelatedHistory: { preserved: true } };

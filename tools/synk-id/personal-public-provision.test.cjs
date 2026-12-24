@@ -25,7 +25,7 @@ function fixture() {
 
 function pathFixture() {
   const f = fixture();
-  for (const row of PRESERVED_CLIENT_BINDINGS) {
+  for (const row of PRESERVED_CLIENT_BINDINGS.filter(row => row.knownIds.production)) {
     f.journal.bindings[row.id] = row.knownIds.production;
     f.journal.mapping[row.knownIds.production] = row.product;
     f.journal.attempted.push(row.id);

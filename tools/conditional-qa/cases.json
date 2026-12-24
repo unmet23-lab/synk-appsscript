@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 475,
+  "expectedCount": 474,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -75,14 +75,6 @@
       "file": "tests/Git보관묶음.test.cjs",
       "name": "chain prerequisites take the earliest reaching earlier bundle from one graph, however many receipts and prerequisites (10-20)",
       "group": "로컬 암호화 모듈",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S010",
-      "file": "tests/atlas-dating-deploy.test.mjs",
-      "name": "actual Caddy template validates and enforces the standalone TLS, persistence and redacted failure contracts",
-      "group": "Caddy 또는 Rust/WASM 실행물",
       "route": "local",
       "profile": "default"
     },
