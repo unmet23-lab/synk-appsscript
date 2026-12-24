@@ -657,6 +657,23 @@ if (win) {
     assert.deepEqual(seen, []);
   });
 
+  // A dotfiles tool gives a settings file a second name (mklink /H). The change goes into a new file that takes over
+  // one name, so the refusal of linked files above never meets the customer's own file.
+  for (const mode of modes) test('a settings file with a second name can still be changed, native ' + mode, async t => {
+    modeForTest(t, mode);
+    const dir = fixture(t);
+    const file = path.join(dir, '.cursor', 'mcp.json');
+    const other = path.join(dir, 'dotfiles.json');
+    fs.mkdirSync(path.dirname(file));
+    fs.writeFileSync(file, '{}');
+    fs.linkSync(file, other);
+    const {mutateHostConfig} = require('../desktop/src/solio-design-binder.cjs');
+    const result = await mutateHostConfig('cursor', () => '{"mcpServers":{}}', {homeDir: dir});
+    assert.deepEqual(result, {ok: true, changed: true, fileLabel: '.cursor/mcp.json'});
+    assert.equal(fs.readFileSync(file, 'utf8'), '{"mcpServers":{}}');
+    assert.equal(fs.readFileSync(other, 'utf8'), '{}');
+  });
+
   test('native DACL rejects drive roots and relative paths without changing the working directory ACL', async t => {
     modeForTest(t, 'require');
     const base = fixture(t);
