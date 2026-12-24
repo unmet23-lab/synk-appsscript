@@ -21,6 +21,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { 묶기, 묶음서명, 기다린시간, 언어짐작, 맞은화면들, 답할행인가, 주소열쇠, 묶음열쇠, 손님이름들, 카드준비, 검사에이름, 행지문, 가림, 감시id } from './핵심.mjs';
 import { 초안쓰기 as 기본초안쓰기, 말검사 as 기본말검사, 말검사필요 } from './초안.mjs';
+import { 견적대상, 견적준비, 권리경고 } from './견적.mjs';
 import { 기본원장폴더, 원장읽기, 원장쓰기, 잠금잡기, 운영원장인가, 같은경로 } from './원장.mjs';
 import { 문의목록, 발송기록, 초안회차, 결정회차, 카드올리기, 보낸행덧씌우기, 막힌카드, 묶음판단, 버스읽기, 오류글, 풀기 as 카드풀기, 남은카드낡음, 못옮긴행들 } from './실행.mjs';
 
@@ -64,7 +65,7 @@ export function 동기허용({ 실행, env = process.env, 운영 = false } = {})
 export const 보내기격리막음 = ({ 실행, 운영, 명령, 주입ws, 연결 } = {}) => Boolean(실행 && !운영 && ['동기화', '결정처리'].includes(명령) && !주입ws && !연결);
 
 export async function main(argv, deps = {}) {
-  const { 출력 = console.log, 경고 = console.warn, env = process.env, now, ws: 주입ws, 연결, 액션: 주입액션, 액션상태파일, 액션환경, 초안쓰기 = 기본초안쓰기, 말검사 = 기본말검사, 워크스페이스동기화, 임시뿌리 = os.tmpdir(), 시계 = Date.now, 잠금기다림ms = 5 * 60_000 } = deps;
+  const { 출력 = console.log, 경고 = console.warn, env = process.env, now, ws: 주입ws, 연결, 액션: 주입액션, 액션상태파일, 액션환경, 초안쓰기 = 기본초안쓰기, 말검사 = 기본말검사, 워크스페이스동기화, 임시뿌리 = os.tmpdir(), 시계 = Date.now, 잠금기다림ms = 5 * 60_000, 견적설정 } = deps;
   const { 명령, 옵션, 위치 } = 인자풀기(argv);
   const 실행 = Boolean(옵션['--실행']);
   const json = Boolean(옵션['--json']);
@@ -351,10 +352,12 @@ export async function main(argv, deps = {}) {
     const 발송기록읽기 = async (연결) => { try { return await 발송기록(연결); } catch { throw 오류('LIST_FAILED', '문의 접수의 발송 기록을 읽지 못했다. 잠시 뒤 다시 올린다', { exitCode: 1 }); } };
     const 본기록 = 실행 ? await 발송기록읽기(처음연결) : null;
     const 처음 = 묶음찾기(await 문의목록(처음연결), 원장읽기(dir));
+    const 견적들 = 권리경고(draft) ? [] : 견적대상(처음);
     // 미리보기는 이 PC 안의 검사로 끝낸다. 말 검사(카본)는 --실행 때만 부른다(12-12 GPT GA13)
     if (!실행) {
       const 검사말 = 옵션['--검사생략'] ? '건너뜀(--검사생략)' : 말검사필요(draft.language) ? '--실행 때 하고 결과를 카드에 싣는다' : '한국어, 영어라 하지 않는다';
-      보임({ preview: true, ref: 처음.refId.slice(0, 16), rows: 처음.rows.length, check: draft.check.length }, `미리보기: 문의 ${처음.rows.length}건에 이 초안을 승인함 카드로 올린다(--실행). 말 검사: ${검사말}. 확인할 것 ${draft.check.length}줄`);
+      const 견적말 = 견적들.length ? ` 견적 ${견적들.length}건도 함께 싣는다.` : '';
+      보임({ preview: true, ref: 처음.refId.slice(0, 16), rows: 처음.rows.length, check: draft.check.length }, `미리보기: 문의 ${처음.rows.length}건에 이 초안을 승인함 카드로 올린다(--실행).${견적말} 말 검사: ${검사말}. 확인할 것 ${draft.check.length}줄`);
       return 0;
     }
     const 처음이름들 = 손님이름들([...처음.rows, ...처음.history]);
@@ -365,6 +368,9 @@ export async function main(argv, deps = {}) {
     // 말 검사를 받지 못했으면 올리지 않는다(뜻을 확인하지 못한 현지어 답장, 12-12 카본 B3). 직역에 손님 이름이 보이면 본문에 이름이 있는 것이다(GPT GB3)
     if (review && !['정상', '어색', '파손'].includes(review.verdict)) throw 오류('CHECK_FAILED', '말 검사를 받지 못했다. 잠시 뒤 다시 하거나 뜻을 따로 확인했으면 --검사생략으로 올린다', { exitCode: 1 });
     if (검사에이름(review, 처음이름들)) throw 오류('DRAFT_INVALID', '말 검사 직역에 손님 이름이 보인다. 본문에서 이름을 빼고 다시 올린다', { exitCode: 2 });
+    // 견적 문의는 자동 초안과 같은 셈으로 견적을 함께 싣는다(없으면 카드올리기가 거절해 고친 초안으로 바꿀 수 없었다, 12-25). 그리는 데 시간이
+    // 걸려 잠금 앞에서 준비하고, 그사이 문의가 바뀌었으면 잠금 뒤 견주기(ROW_CHANGED)가 올리지 않는다
+    const 견적 = 견적들.length && (원장운영 || 견적설정?.folder) ? 견적준비(견적들, 묶음서명(처음), 지금(), { 제한ms: 120_000, ...견적설정 }) : null;
     const 잠금풀기 = await 잠금잡기(dir, { 기다림ms: 잠금기다림ms });
     if (!잠금풀기) throw 오류('BUSY', '다른 문의 답장 회차가 원장을 쥐고 있다. 잠시 뒤 다시', { exitCode: 1 });
     try {
@@ -386,7 +392,7 @@ export async function main(argv, deps = {}) {
       if ([...그분행].some((id) => (새기록.get(id)?.at ?? null) !== (본기록.get(id)?.at ?? null))) {
         throw 오류('SENT_MEANWHILE', '말 검사를 기다리는 사이 이 분의 문의에 메일이 나갔다. 그 답까지 읽고 다시 올린다', { exitCode: 2 });
       }
-      const r = await 카드올리기({ group, draft, review, dir, 원장, 액션, 액션옵션, now: 지금(), 손초안: true, 본기록 });
+      const r = await 카드올리기({ group, draft, 견적, review, dir, 원장, 액션, 액션옵션, now: 지금(), 손초안: true, 본기록 });
       const 뒤 = r.ok ? await 동기('문의 답장 초안올리기 뒤') : null;
       // 운영 자리에서는 승인함 반영까지 되어야 성공이다(이 PC에만 올라가고 승인함에 안 보이면 실패로 알린다, 12-12 GPT GA15).
       // 운영 밖(따로 둔 원장과 버스)은 이 PC 안에서 끝나는 것이 성공이고, 승인함에는 올라가지 않았다고 pcOnly로 알린다(12-13 GPT GC7)

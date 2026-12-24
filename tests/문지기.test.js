@@ -365,6 +365,55 @@ test('보내기: GitHub 로그인이 없는 자리에서는 올리기 전에 바
   assert.deepEqual(원격자리(), []);
 });
 
+// 바쁜 PC에서 답이 1분을 넘기자 커밋만 올라가고 확인은 뜨지 않은 채 멈췄다(12-25)
+const 늦은답 = 문지기.gh(['-e', 'setTimeout(() => {}, 60000)'], { 명령: process.execPath, timeout: 300 });
+
+test('GitHub 답이 늦으면 예외 대신 늦음으로 돌려주고, 다른 까닭이면 전처럼 멈춘다', () => {
+  assert.deepEqual([늦은답.ok, 늦은답.늦음, 늦은답.out], [false, true, '']);
+  assert.throws(() => 문지기.gh([], { 명령: 'no-such-command-1225' }), /ENOENT/);
+});
+
+test('보내기: 답이 늦으면 떠 있는지 찾아보고, 없을 때만 같은 표로 다시 부른다', async (t) => {
+  const { root, 커밋 } = 저장소(t);
+  앞환경(t);
+  git(root, 'checkout', '-q', '-b', 'slow');
+  const 내 = 커밋('고침', { 'n.js': 'let n;\n' });
+  /** 닿음: 몇 번째 부름부터 GitHub에 확인이 뜨나. 답옴: 몇 번째 부름부터 답이 제때 오나. */
+  const 보냄 = async (닿음, 답옴) => {
+    const 답 = 가짜([]), 표들 = [];
+    const 부르기 = (인자) => {
+      if (인자.some((x) => x.endsWith('/dispatches'))) { 표들.push(인자.find((x) => x.startsWith('inputs[title]='))); return 표들.length < 답옴 ? 늦은답 : 답(인자); }
+      if (!인자.some((x) => x.includes('/runs?'))) return 답(인자);
+      return { ok: true, 상태: 200, out: JSON.stringify({ workflow_runs: 표들.length < 닿음 ? [] : [{ id: 1, display_title: `문지기 · slow · ${표들[0].slice('inputs[title]='.length)}`, html_url: 'https://example.com/run' }] }) };
+    };
+    const 끝 = await 조용히(() => 문지기.보내기({ root, 내, 이름: 'slow', 제목: '고침', 부르기, 쉼ms: 1 })).catch((e) => e.message);
+    for (const x of 표들) assert.match(x, /^inputs\[title\]=[0-9a-f]{10}-[0-9a-f]{4} 고침$/);
+    assert.equal(new Set(표들).size, 1, '표가 같아야 제 실행을 찾는다');
+    return [끝, 표들.length];
+  };
+  assert.deepEqual(await 보냄(1, 9), [0, 1], '답만 늦고 확인은 떴으면 다시 부르지 않는다');
+  assert.deepEqual(await 보냄(3, 3), [0, 3], '뜨지 않았으면 다시 부른다');
+  const [글, 번] = await 보냄(9, 9);
+  assert.match(글, /커밋은 올렸지만 문지기를 못 불렀다: GitHub 답을 제때 받지 못했다/);
+  assert.equal(번, 3);
+});
+
+test('결과 기다리기: 도중의 답이 늦어도 끊기지 않고 끝까지 본다', async () => {
+  const 보기 = async (차례, 옵션) => {
+    const 부르기 = (인자) => {
+      const 다음 = 차례.shift();
+      assert.ok(다음, `더 물을 것이 없는데 물었다: ${인자.join(' ')}`);
+      return 다음 === '늦음' ? 늦은답 : { ok: true, 상태: 200, out: JSON.stringify(다음) };
+    };
+    const 끝 = await 조용히(() => 문지기.결과까지('o/r', 1, { 부르기, 쉼ms: 1, ...옵션 }));
+    assert.equal(차례.length, 0);
+    return 끝;
+  };
+  const 도는중 = { status: 'in_progress' }, 통과 = { status: 'completed', conclusion: 'success' }, 작업 = { jobs: [{ id: 1, name: '코드', status: 'completed', conclusion: 'success' }] };
+  assert.equal(await 보기([도는중, '늦음', '늦음', '늦음', 도는중, 통과, '늦음', 작업]), 'success');
+  assert.equal(await 보기(['늦음', 통과, 작업], { 기다림: false }), 'success', '한 번만 볼 때도 늦으면 다시 묻는다');
+});
+
 test('보내기: 작업표에서 다른 AI가 같은 곳을 맡고 있으면 알리고, 막지는 않는다', async (t) => {
   const { root, 커밋, 원격자리 } = 저장소(t);
   앞환경(t);

@@ -125,6 +125,7 @@ export function writeJsonAtomic(file, value) {
 // 12-07 v2 확인 검수 GC4: .synk-commit.lock을 wx로 만들고 pid · 나이로 rename 회수하던 방식은 PID 재사용 · 회수 경합 틈이 남았다.
 //   tools/lib/OS잠금.js(SQLite BEGIN IMMEDIATE = OS 커널 잠금)로 바꾼다 — 쥔 프로세스가 끝나거나 죽으면 커널이 바로 거두므로 낡은 잠금 회수 코드가 필요 없다.
 const { OS잠금 } = createRequire(import.meta.url)('../lib/OS잠금.js');
+const { 공용임시 } = createRequire(import.meta.url)('../lib/공용임시.js');
 const COMMIT_LOCK = '.synk-commit.lock.sqlite';
 const LEGACY_COMMIT_LOCK = '.synk-commit.lock';
 const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
@@ -238,7 +239,7 @@ export function normPathKey(p, platform = process.platform) {
  */
 export function finalVideoLockPath(finalPath) {
   const key = normPathKey(finalPath);
-  return path.join(os.tmpdir(), 'synk-finish-locks', `${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}.lock.sqlite`);
+  return path.join(공용임시(), 'synk-finish-locks', `${crypto.createHash('sha256').update(key).digest('hex').slice(0, 24)}.lock.sqlite`);
 }
 
 /**

@@ -197,6 +197,22 @@ test('워크트리: push 직전에 남이 먼저 올려 거절되면 다시 받�
   assert.equal(장부.length, 2); assert.equal(장부.at(-1), r.머리);
 });
 
+test('워크트리: 다시 쌓으려고 받는 순간이 다른 세션과 겹치면 쉬었다 받아 올린다', async (t) => {
+  const 판 = 새판(t, { 파일: { 'a.txt': '1\n', '남.txt': '0\n' } });
+  const 워 = 판.워크트리('wt');
+  워.쓰기('a.txt', '2\n');
+  const 잠금 = path.join(판.공용.gitdir(), 'refs', 'remotes', 'origin', 'master.lock');
+  let 쉰 = 0;
+  const r = await 도구.올리기({
+    저장소: 워.폴더, 경로들: ['a.txt'], 메시지: 'a 2', 실행: true,
+    시험고리: { push직전: (차례) => { if (차례 === 1) { 판.남push({ '남.txt': '끼어듦\n' }); fs.writeFileSync(잠금, ''); } } },
+    잠깐: () => { 쉰++; fs.rmSync(잠금, { force: true }); },
+  });
+  assert.equal(r.결과, '올림', JSON.stringify(r));
+  assert.equal(쉰, 1);
+  assert.deepEqual(['a.txt', '남.txt'].map((p) => 판.원격파일(p)), ['2\n', '끼어듦\n']);
+});
+
 test('워크트리: 아직 고치는 다른 파일은 따라가며 3방향으로 지키고, 같은 줄이 겹치면 따라가지 않고(push는 됨) 다시 돌리면 올릴 것 없음', async (t) => {
   const 판 = 새판(t, { 파일: { 'a.txt': '1\n', '긴.txt': 'x1\nx2\nx3\nx4\nx5\n', '겹침.txt': 'y1\n' } });
   const 워 = 판.워크트리('wt');

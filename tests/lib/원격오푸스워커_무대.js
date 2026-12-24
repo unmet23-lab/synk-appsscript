@@ -231,7 +231,9 @@ const 가짜ps = (구역, pid파일) => {
       '  while (<$pf>) { my ($p, $st) = /^\\s*(\\d+)\\s+(\\d+)\\s*$/ or next; my $f = rstat($p) or next; $fam{$p} = 1 if defined $f->[19] && $f->[19] >= $st; }',
       '  close $pf;',
       '  if (%fam) {',
-      '    for my $d (</proc/[0-9]*>) { my ($q) = $d =~ m{/proc/(\\d+)$} or next; my $f = rstat($q) or next; $pp{$q} = $f->[1] if defined $f->[1]; }',
+      // 부모 번호는 ppid에서 읽는다. Git Bash의 stat은 하나를 읽는 데 0.3~0.7초라, 여러 세션이 띄운 bash가 184개이던 이 PC에서는 이 ps 한 번이 1~2분 걸려
+      // 멈추기가 180초에 끊겼다(12-25). 같은 값을 담은 ppid는 184개를 모두 읽어도 0.02초다.
+      '    for my $d (</proc/[0-9]*>) { my ($q) = $d =~ m{/proc/(\\d+)$} or next; open my $fh, "<", "$d/ppid" or next; my $l = <$fh>; close $fh; $pp{$q} = $1 if defined $l && $l =~ /^(\\d+)/; }',
       '    my $chg = 1; while ($chg) { $chg = 0; for my $q (keys %pp) { if (!$fam{$q} && $fam{$pp{$q}}) { $fam{$q} = 1; $chg = 1; } } }',
       '    show($_) for keys %fam;',
       '  }',
@@ -446,7 +448,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
       로컬실행: (a, e, o) => { 로컬부름.push({ a, o }); return 0; },
       ...덧,
     }), 알림받기);
-    // 로그인 확인과 제어 응답을 기다리는 제품의 20초는 시험이 못 바꾼다. 거기 걸렸으면 제품이 남긴 글로 안다.
+    // 로그인 확인과 제어 응답을 기다리는 제품의 한도(3분)는 시험이 못 바꾼다. 거기 걸렸으면 제품이 남긴 글로 안다.
     if (!걸림 && /ETIMEDOUT|초 안에 오지 않았다/.test(r.stderr)) 걸림 = '제품의 대기 시한';
     if (걸림) 늦음(걸림);
     return { code: r.code, stderr: r.stderr, stdout: r.stdout, 로컬부름 };

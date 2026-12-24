@@ -115,7 +115,7 @@ test('사전 갱신은 만료 시각 누락과 5분 이하에서만 락 안에�
       async 사용량으로갱신(folder, options) {
         횟수++;
         assert.equal(folder, 계정.configDir);
-        assert.equal(options.timeoutMs, 60_000);
+        assert.equal(options.timeoutMs, 오푸스.제어대기ms);
         assert.equal((await 인증.acquireActiveSession(folder, { timeoutMs: 0 })).reason, 'timeout');
         저장(계정, 'tok-aaa-new');
         return { ok: true };
@@ -180,7 +180,7 @@ for (const 선행 of [true, false]) {
       },
       async 사용량으로갱신(folder, options) {
         횟수.갱신++;
-        assert.equal(options.timeoutMs, 60_000);
+        assert.equal(options.timeoutMs, 오푸스.제어대기ms);
         assert.equal((await 인증.acquireAuthLock(folder, { timeoutMs: 0 })).reason, 'timeout');
         저장(계정, 'tok-aaa-other');
         return { ok: true };

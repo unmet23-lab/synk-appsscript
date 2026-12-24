@@ -2067,6 +2067,25 @@ test('나가는 문의 계약(5회차 설계 검토 4): 내보내기는 받은 �
 });
 const 볼드값 = () => '볼드';
 
+test('말 검사가 어색이면 한 번 더 쓰고, 두 초안 가운데 판정이 나은 쪽을 올린다', async () => {
+  const 둘 = async (첫, 뒤) => {
+    const 부름 = [];
+    const r = await 진짜초안쓰기({}, { 부르기: 차례부르기({ 기본: [초안답({ context: '첫 초안' }), 초안답({ context: '다시 쓴 초안' })], 검사: [검사답({ verdict: 첫, problems: ['둘째 문장의 말 차례가 이상하다'] }), 검사답({ verdict: 뒤, problems: ['남은 문제'] })] }, 부름) });
+    assert.equal(r.ok, true);
+    return { r, 쓰기: 부름.filter((o) => o.역할 === '기본') };
+  };
+  const 고침 = await 둘('어색', '정상');
+  assert.deepEqual([고침.r.draft.context, 고침.r.review.verdict, 고침.r.attempts], ['다시 쓴 초안', '정상', 2]);
+  assert.match(고침.쓰기[1].prompt, /어색한 문장이 나왔다/);
+  assert.match(고침.쓰기[1].prompt, /둘째 문장의 말 차례가 이상하다/, '걸린 까닭을 다시 쓰기 지시에 싣는다');
+  for (const [첫, 뒤, 맥락, 판정] of [['어색', '파손', '첫 초안', '어색'], ['어색', '어색', '다시 쓴 초안', '어색'], ['파손', '어색', '다시 쓴 초안', '어색'], ['파손', '파손', '다시 쓴 초안', '파손']]) {
+    const { r } = await 둘(첫, 뒤);
+    assert.deepEqual([r.draft.context, r.review.verdict, r.attempts], [맥락, 판정, 2], `${첫} 뒤 ${뒤}`);
+  }
+  const 한번 = await 둘('정상', '파손');
+  assert.deepEqual([한번.r.draft.context, 한번.r.attempts, 한번.쓰기.length], ['첫 초안', 1, 1], '정상이면 다시 쓰지 않는다');
+});
+
 test('나가는 문(5회차 설계 검토 1, 4~7): 초안쓰기의 모든 끝은 정한 꼴로 이름과 연락처를 가려 내보내고, 다시 쓰기 지시도 같은 가림과 길이로 싣는다', async () => {
   for (const [이름, 판] of Object.entries(나가는문판들)) {
     const 부름 = [];
@@ -5096,7 +5115,10 @@ test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면�
   // 새 의뢰의 시작일은 서울 1월 4일 0시 전에 쓰는 초안에만 싣는다
   assert.match(광고, /새 의뢰와 상담은 2027년 1월 4일 월요일부터 받는다/);
   assert.doesNotMatch(JSON.stringify(핵심.지금파는것(첫날)), /1월 4일/);
-  assert.deepEqual(핵심.지금파는것(첫날).map((x) => x.사실.length), [핵심.파는상품[0].사실.length - 1, ...핵심.파는상품.slice(1).map((x) => x.사실.length)]);
+  // 솔리오 맞춤 설정의 상담 신청도 같은 날부터 받는다(유호님 12-25 「신청도 1월 4일부터」). 날짜가 든 줄은 그날 0시에 저절로 빠진다
+  assert.match(솔리오, /유료 맞춤 설정의 상담 신청은 2027년 1월 4일 월요일부터 받는다/);
+  assert.match(솔리오, /이미 신청한 손님에게는 신청을 받았고 상담은 이날부터 차례로 시작한다/);
+  assert.deepEqual(핵심.지금파는것(첫날).map((x) => x.사실.length), 핵심.파는상품.map((x) => x.사실.length - (/^(?:광고|솔리오)/.test(x.상품) ? 1 : 0)));
   // 전자책: 값의 기준은 매일 공개 화면과 견주는 판매처 기준이다
   const 책기준 = JSON.parse(읽기('docs/마케팅/판매처_공개점검.json')).자리.find((x) => x.id === 'kmong-book');
   const 책값 = [...new Set([책기준.상품.가장싼값, ...[책기준.상품.가장비싼값].flat(), ...책기준.있어야.flatMap((x) => [...x.뜻.matchAll(/([0-9]{1,3}(?:,[0-9]{3})+)원/gu)].map((m) => Number(m[1].replaceAll(',', ''))))])].sort((a, b) => a - b);
@@ -5109,7 +5131,11 @@ test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면�
   assert.match(솔리오, /1회 49만 원/);
   // 솔리오 상담 화면의 사실표에도 같은 값이 적혀 있다(한쪽만 고치면 깨지게)
   assert.match(핵심.사실표.find((x) => x.화면 === '솔리오 유료 맞춤 설정 상담(synk.im/shift/solio/)').사실.join('\n'), /화면에 적은 값은 49만 원이고 1회 비용이다/);
-  assert.match(솔리오, /지금은 결제 없이 상담만 받고/);
+  // 1월 4일 앞뒤 어느 때 읽어도 맞는 말만 남긴다(「지금은」으로 적은 옛 안내가 없다)
+  for (const 글 of [솔리오, 핵심.지금파는것(첫날)[2].사실.join('\n'), 핵심.사실표.find((x) => x.화면 === '솔리오 유료 맞춤 설정 상담(synk.im/shift/solio/)').사실.join('\n')]) {
+    assert.match(글, /상담을 신청할 때는 결제하지 않/);
+    assert.doesNotMatch(글, /지금은 결제 없이 상담만/);
+  }
   assert.match(이름, /정해 둔 가격표가 없고 견적은 무료다/);
   assert.match(이름, /종이 인쇄나 배송은 안내한 적이 없으니 된다고 약속하지 않는다/);
   assert.doesNotMatch(이름, /[0-9]만\s*원|[0-9]{1,3},[0-9]{3}원/u);

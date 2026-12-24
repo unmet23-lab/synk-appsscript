@@ -222,6 +222,12 @@ function writeFileAtomic(p, text, { mode = 0o600, dirMode = 0o700, acl, ensurePr
 
 const protectedDirCache = new Map();
 
+/**
+ * 폴더 보호 PowerShell을 끊는 한도 — 영영 끝나지 않는 것만 끊는 안전선이다. 느린 것은 실패가 아니라서 넉넉히 둔다.
+ * 보통 1~6초지만 CPU와 디스크가 꽉 찬 PC에서 33.7초(12-17), 멈칫한 GitHub 러너에서 30초 넘게(12-24) 걸렸고, 예전 30초 한도는 그때마다 멀쩡한 회차를 멈췄다.
+ */
+const ACL_TIMEOUT_MS = 180_000;
+
 function aclFail(msg, cause) {
   const e = new Error(`본인 전용 폴더 보호 실패: ${msg}`);
   e.code = 'ACL_PROTECT_FAILED';
@@ -399,13 +405,14 @@ function ensurePrivateDir(dir, opts = {}) {
   let r;
   try {
     r = spawnImpl(windowsPowerShell(env), ['-NoProfile', '-NonInteractive', '-Command', WIN_ACL_LOCK_SCRIPT], {
-      encoding: 'utf8', windowsHide: true, shell: false, timeout: 30_000, env: childEnv,
+      encoding: 'utf8', windowsHide: true, shell: false, timeout: ACL_TIMEOUT_MS, env: childEnv,
     });
   } catch (e) {
     throw aclFail(`${abs}: PowerShell을 실행하지 못했다(${e.message})`, e);
   }
   if (!r || r.error || r.status !== 0) {
-    const detail = String((r && r.stderr) || '').trim().split(/\r?\n/)[0] || '';
+    const late = r && r.error && r.error.code === 'ETIMEDOUT' ? `${ACL_TIMEOUT_MS / 1000}초 안에 끝나지 않음` : '';
+    const detail = String((r && r.stderr) || '').trim().split(/\r?\n/)[0] || late;
     throw aclFail(`${abs}: 권한 바꾸기 실패(종료 ${r ? r.status : null}${detail ? `, ${detail}` : ''})`, r && r.error);
   }
   const v = validateWinAclResult(r.stdout);
@@ -569,8 +576,11 @@ function isPlainStateObject(v) {
     && v.tasks && typeof v.tasks === 'object' && !Array.isArray(v.tasks));
 }
 
-/** 잠금 → 읽기(strict) → mutator(state) → 원자적 저장. 저장한 상태를 돌려준다. */
+/** 폴더 보호 → 잠금 → 읽기(strict) → mutator(state) → 원자적 저장. 저장한 상태를 돌려준다. */
 function updateState(stateDir, mutator, { nowIso = new Date().toISOString() } = {}) {
+  // 처음 보호할 때는 PowerShell이 몇 초에서 몇십 초 걸린다. 잠금을 쥔 채로 하면 10초만 기다리는 다른 회차가 STATE_LOCK_BUSY로
+  // 결과를 못 적으므로 이관.js처럼 먼저 끝낸다. 잠금 안의 writeFileAtomic은 캐시로 넘어간다.
+  ensurePrivateDir(stateDir);
   return withStateLock(stateDir, () => {
     const state = readState(stateDir, { strict: true });
     const ret = mutator(state);
@@ -635,7 +645,7 @@ function buildAdapterPrompt({ task, skillText, worktreePath, nowIso = new Date()
     ...(neon ? [
       '- 이번 회차는 Gemini 네온 구독이 진행한다. 이 안내는 아래 본문과 과거 역할 분배보다 우선한다. 앱 전용 도구와 Claude 워커(원격 포함)는 쓰지 않는다.',
       '- 문서, 수집, 제작, 기록과 마감은 직접 맡는다. 코드를 직접 고치지 않는다. 백엔드와 시험 구현은 node tools/GPT워커.js로 맡긴다(일상 high, 핵심 xhigh, 전면 구현 max). 화면 구현은 카본에 맡긴다. 검수에는 실제 작성자를 밝힌다.',
-      '- Claude는 기존 독립 검수와 복잡한 판단에서만 구독으로 부른다. 검수묶음의 Claude와 GPT에는 --API크레딧안씀을 준다. 한도가 막혀도 API나 다른 워커로 재실행하지 않는다.',
+      '- Claude는 기존 독립 검수와 복잡한 판단에서만 구독으로 부른다. 검수는 node tools/검수.mjs로 하고, 이 도구는 구독만 쓴다. 한도가 막혀도 API나 다른 워커로 재실행하지 않는다.',
       '- 기존 마감 시각, 품질, 검수와 게시 조건, 권한 범위를 지킨다. 재개 시 이미 게시한 결과와 남은 사본부터 대조한다. 서비스 API, 결제, 로그인 설정은 바꾸지 않는다.',
       ...require('./네온허락.js').쓰는법,
     ] : [

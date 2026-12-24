@@ -11,8 +11,11 @@ consult.set('/consult/core/engine.js', '../atlas/engine.js');
 consult.set('/consult/core/personalization.js', '../atlas/personalization.js');
 consult.set('/consult/core/interpretation.js', '../atlas/interpretation.js');
 consult.set('/consult/core/temper-outcomes.js', '../atlas/temper-outcomes.js');
+// The Atlas lab's two plays run on these two, and its page carries the logo as its tab icon.
+for (const file of ['temper.js', 'flow.js']) consult.set('/consult/core/' + file, '../atlas/' + file);
+consult.set('/favicon.svg', '../docs/마케팅/맞춤도구/assets/favicon.svg');
 consult.set('/synk-account/src/core.mjs', 'synk-account/src/core.mjs');
-// The rhythm game's extra listening items, which the Atlas lab loads too, read this reserved-item list.
+// The rhythm game's extra listening items read this reserved-item list.
 for (const file of ['holdout.mjs', 'review/holdout-20261028.json']) consult.set('/topik-items/' + file, 'topik-items/' + file);
 // Teacher practice material is public; answer keys use the authenticated classroom API.
 consult.set('/teacher-world/topik4-homework.json', 'synk-world-app/topik4-homework.json');

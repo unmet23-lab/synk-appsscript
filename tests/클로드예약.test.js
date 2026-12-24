@@ -1301,6 +1301,21 @@ test('공통: updateState mutator가 상태 객체가 아닌 값(대입식 · �
   } finally { f.cleanup(); }
 });
 
+test('공통: updateState — 몇 초 걸리는 폴더 보호는 상태 잠금을 쥐기 전에 끝내, 10초만 기다리는 다른 회차를 막지 않는다', () => {
+  const f = fixture();
+  try {
+    fs.mkdirSync(f.stateDir, { recursive: true });
+    if (process.platform !== 'win32') fs.chmodSync(f.stateDir, 0o755);
+    let 잠금안 = 0;
+    C.updateState(f.stateDir, () => {
+      잠금안 += 1;
+      C.ensurePrivateDir(f.stateDir, { spawnSyncImpl: () => { throw new Error('잠금을 쥔 채로 PowerShell을 띄웠다'); } });
+      if (process.platform !== 'win32') assert.equal(fs.statSync(f.stateDir).mode & 0o777, 0o700, '잠금을 쥔 뒤에야 보호했다');
+    });
+    assert.equal(잠금안, 1);
+  } finally { f.cleanup(); }
+});
+
 test('공통: validateCanonicalSkill — 없음 NOT_MIGRATED · 빈 글 · 스텁 · frontmatter뿐 STUB_OR_MISSING · 읽기 오류 READ_ERROR(GB8)', () => {
   const f = fixture();
   try {
@@ -1485,6 +1500,7 @@ test('공통: ensurePrivateDir(Windows mock) — 내장 PowerShell 한 번 · �
     assert.equal(c.opts.shell, false);
     assert.equal(c.opts.windowsHide, true);
     assert.equal(c.opts.encoding, 'utf8');
+    assert.ok(c.opts.timeout >= 120_000, `한도 ${c.opts.timeout}ms — 바쁜 PC에서 30초 넘게 걸린 멀쩡한 보호를 실패로 끊지 않는다`);
     assert.equal(c.opts.env.KEEP_ME, '1', '나머지 환경변수를 넘긴다');
     assert.equal(c.opts.env.SYNK_ACL_PATH, path.resolve(d1));
     assert.deepEqual(Object.keys(c.opts.env).filter((k) => /^psmodulepath$/i.test(k)), [], 'PS7 PSModulePath를 넘기지 않는다(Claude P3 #1)');
@@ -1526,6 +1542,7 @@ test('공통: ensurePrivateDir(Windows mock) — 종료 실패 · 예외 · 상�
     const cases = [
       ['종료 코드 1', fakeWin({ fail: true }).impl, /권한 바꾸기 실패/],
       ['spawn 오류', () => ({ status: null, error: new Error('ENOENT'), stdout: '' }), /권한 바꾸기 실패/],
+      ['시한 초과', () => ({ status: null, error: Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' }), stdout: '' }), /권한 바꾸기 실패\(종료 null, \d+초 안에 끝나지 않음\)/],
       ['spawn 예외', () => { throw new Error('boom'); }, /PowerShell을 실행하지 못했다/],
       ['protected: false', fakeWin({ overrideOut: okAcl({ protected: false }) }).impl, /not_protected/],
       ['rawCount 2', fakeWin({ overrideOut: okAcl({ rawCount: 2 }) }).impl, /raw_ace_count/],
@@ -2634,6 +2651,33 @@ test('워크트리: worktree-create.lock.sqlite가 생성을 차례로 돌리고
   } finally { f.cleanup(); }
 });
 
+test('실행: 워커 앞뒤 단계는 마감까지 시간이 남으면 평소 몫의 여섯 배까지 기다리고, 정리 몫만 남으면 평소 몫을 쓴다(12-25)', async () => {
+  const { stepLimitMs } = 실행;
+  assert.equal(stepLimitMs(300_000, 90 * 60_000), 1_800_000, '정말 멈춘 것은 여섯 배에서 끊는다');
+  assert.equal(stepLimitMs(300_000, 60_000), 360_000);
+  assert.equal(stepLimitMs(300_000, 0), 300_000);
+  assert.equal(stepLimitMs(300_000, -90_000), 300_000, '마감이 가까워도 평소 몫은 준다');
+  const f = fixture({ withGit: true });
+  try {
+    f.writeSkill('session-retro');
+    // 워커를 띄우는 순간 시계를 옮겨, 끝난 뒤 정리 몫(14분)을 빼고 남는 시간을 정한다.
+    const 회차 = async (남는분) => {
+      const outerLimitMs = 300 * 60_000, 시작 = Date.now();
+      let 지금 = 시작;
+      const spy = recordingSpawnSync();
+      const r = await f.run('session-retro', { spawnSyncImpl: spy, outerLimitMs, nowImpl: () => 지금, env: { FAKE_MODE: 'pushed' },
+        spawnImpl: (...a) => { 지금 = 시작 + outerLimitMs - (14 + 남는분) * 60_000; return require('node:child_process').spawn(...a); } });
+      assert.equal(r.status, 'ok');
+      assert.equal(r.preservedWorktree, null);
+      const 한도 = (낱말) => spy.calls.filter((c) => c.args.includes(낱말)).map((c) => c.opts.timeout);
+      assert.match(fs.readFileSync(r.logFile, 'utf8'), /예약사본 끝: 종료 0 · \d+초/);
+      return { 가볍게: 한도('가볍게'), 들기: 한도('들기'), 끝: 한도('끝'), 지우기: 한도('remove'), 가지읽기: 한도('symbolic-ref').at(-1) };
+    };
+    assert.deepEqual(await 회차(100), { 가볍게: [540_000], 들기: [1_800_000], 끝: [1_800_000], 지우기: [1_800_000], 가지읽기: 90_000 });
+    assert.deepEqual(await 회차(-5), { 가볍게: [540_000], 들기: [1_800_000], 끝: [300_000], 지우기: [300_000], 가지읽기: 15_000 });
+  } finally { f.cleanup(); }
+});
+
 test('워크트리: 생성 한도는 30분이고 남은 마감 예산으로 줄어들며(바닥 60초) worktreeAddTimeoutMs로 바꿀 수 있다', async () => {
   assert.equal(실행.WORKTREE_ADD_TIMEOUT_MS, 1_800_000);
   assert.equal(실행.WORKTREE_LOCK_WAIT_MS, 25 * 60_000);
@@ -2713,23 +2757,22 @@ test('[r4 병합 P1-5] 워크트리 생성 잠금을 기다리는 사이 공용 
 
 // ───────────────────────── 12-08 계정 임대 대기를 작업 예산에 맞춘다 ─────────────────────────
 
-test('leaseWaitSecForBudget: 예산의 1/4(300~900초), 10분 미만은 1/3', () => {
+test('leaseWaitSecForBudget: 계정 자리는 작업 예산의 절반까지 기다린다(12-25)', () => {
   const { leaseWaitSecForBudget } = require('../tools/클로드예약/실행.js');
-  assert.equal(leaseWaitSecForBudget(5400_000), 900);
-  assert.equal(leaseWaitSecForBudget(1800_000), 450);
-  assert.equal(leaseWaitSecForBudget(900_000), 300);
-  assert.equal(leaseWaitSecForBudget(300_000), 100);
+  assert.equal(leaseWaitSecForBudget(5400_000), 2700);
+  // 12-25 06:40 회차: 예산 44분에서 11분 만에 그만뒀고 자리는 15분째에 났다.
+  assert.equal(leaseWaitSecForBudget(44 * 60_000), 22 * 60);
+  assert.equal(leaseWaitSecForBudget(300_000), 150);
   assert.equal(leaseWaitSecForBudget(0), 0);
-  assert.equal(leaseWaitSecForBudget(-5), 0);
-  assert.equal(leaseWaitSecForBudget(599_999), 199);
-  assert.equal(leaseWaitSecForBudget(600_000), 300);
+  assert.equal(leaseWaitSecForBudget(-5000), 0);
+  assert.equal(leaseWaitSecForBudget(undefined), 0);
 });
 
 test('workerEnvWithLeaseWait: 호출자가 정한 SYNK_OPUS_LEASE_WAIT_SEC · 시험 안(NODE_TEST_CONTEXT)은 덮지 않는다', () => {
   const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
   const 원래 = { KEEP: '1' };
   const 새 = workerEnvWithLeaseWait(원래, 5400_000);
-  assert.equal(새.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(새.SYNK_OPUS_LEASE_WAIT_SEC, '2700');
   assert.equal(새.KEEP, '1');
   assert.equal(원래.SYNK_OPUS_LEASE_WAIT_SEC, undefined, '받은 env를 바꾸지 않는다');
   assert.equal(workerEnvWithLeaseWait({ SYNK_OPUS_LEASE_WAIT_SEC: '60' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, '60');
@@ -2748,14 +2791,14 @@ test('실행: 워커 env에 예산에 맞춘 SYNK_OPUS_LEASE_WAIT_SEC를 싣고,
     assert.equal(r.status, 'ok');
     r = await f.run('session-retro', { workDir: f.ext, spawnImpl, timeoutMs: 1800_000, env: { NODE_TEST_CONTEXT: '', SYNK_OPUS_LEASE_WAIT_SEC: '42' } });
     assert.equal(r.status, 'ok');
-    assert.deepEqual(본, ['450', '42']);
+    assert.deepEqual(본, ['900', '42']);
   } finally { f.cleanup(); }
 });
 
 test('GA3 workerEnvWithLeaseWait: Windows는 대소문자 무시로 기존 값 · NODE_TEST_CONTEXT를 보존하고, 빈 소문자 키는 대문자 단일 키로 바꾼다', () => {
   const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
   const 대기키들 = (e) => Object.keys(e).filter((k) => k.toUpperCase() === 'SYNK_OPUS_LEASE_WAIT_SEC');
-  // 소문자 '0'이 있으면 그대로(대문자 900을 덧붙여 덮지 않는다)
+  // 소문자 '0'이 있으면 그대로(대문자 2700을 덧붙여 덮지 않는다)
   const 원래 = { synk_opus_lease_wait_sec: '0', PATH: 'x' };
   const 보존 = workerEnvWithLeaseWait(원래, 5400_000, { platform: 'win32' });
   assert.equal(보존, 원래);
@@ -2767,12 +2810,12 @@ test('GA3 workerEnvWithLeaseWait: Windows는 대소문자 무시로 기존 값 �
   const 빈것 = { synk_opus_lease_wait_sec: '', PATH: 'x' };
   const 바뀜 = workerEnvWithLeaseWait(빈것, 5400_000, { platform: 'win32' });
   assert.deepEqual(대기키들(바뀜), ['SYNK_OPUS_LEASE_WAIT_SEC']);
-  assert.equal(바뀜.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(바뀜.SYNK_OPUS_LEASE_WAIT_SEC, '2700');
   assert.equal(바뀜.PATH, 'x');
   assert.equal(빈것.synk_opus_lease_wait_sec, '', '원래 env는 건드리지 않는다');
   // POSIX는 예전처럼 대소문자를 가린다
   const posix = workerEnvWithLeaseWait({ synk_opus_lease_wait_sec: '0' }, 5400_000, { platform: 'linux' });
-  assert.equal(posix.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(posix.SYNK_OPUS_LEASE_WAIT_SEC, '2700');
   assert.equal(posix.synk_opus_lease_wait_sec, '0');
 });
 

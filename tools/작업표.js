@@ -24,7 +24,8 @@ const 가지 = 'work-board', 파일 = '작업표.md';
 const 하루 = 24 * 3600e3, 끝난줄수 = 30;
 class 멈춤 extends Error { constructor(글, 코드 = 1) { super(글); this.코드 = 코드; } }
 
-function git(root, 인자, { env, input, 허용 = [0], timeout = 60000 } = {}) {
+// 정말 멈춘 것만 끊는다 — 붐비는 PC에서는 표를 받는 fetch 하나가 1분을 넘겨, 옛 60초로는 아무도 표를 보거나 적지 못했다(12-25).
+function git(root, 인자, { env, input, 허용 = [0], timeout = 180000 } = {}) {
   const r = spawnSync('git', ['-c', 'core.quotepath=false', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...인자], { cwd: root, env: { ...process.env, ...env }, input, timeout, encoding: 'utf8', windowsHide: true });
   if (r.error) throw new 멈춤(`git을 못 돌렸다: ${r.error.code || r.error.message}`);
   if (허용 && !허용.includes(r.status)) throw new 멈춤(`git ${인자[0]} 실패: ${String(r.stderr).trim().split('\n').at(-1)}`);
@@ -111,10 +112,13 @@ function 겹침(새, 줄들, 지금 = Date.now()) {
 
 // ── 원격 ────────────────────────────────────────────────────────────────────
 
-/** 표를 받는다 → { 앞: 커밋|null, 표 }. 여러 세션이 동시에 받아도 안 부딪히게 저마다 다른 임시 이름으로 받고 지운다. */
+/**
+ * 표를 받는다 → { 앞: 커밋|null, 표 }. 여러 세션이 동시에 받아도 안 부딪히게 저마다 다른 임시 이름으로 받고 지운다. --refmap=이 없으면 git이
+ * 함께 쓰는 origin/work-board까지 덤으로 고치려다 그 참조에서 부딪힌다(12-25).
+ */
 function 받기(root) {
   const 임시 = `refs/synk/work-board-${process.pid}`;
-  const r = git(root, ['fetch', '-q', '--no-tags', '--no-write-fetch-head', 'origin', `+refs/heads/${가지}:${임시}`], { 허용: null });
+  const r = git(root, ['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', `+refs/heads/${가지}:${임시}`], { 허용: null });
   if (r.끝 !== 0) {
     if (/couldn't find remote ref/i.test(r.오류)) return { 앞: null, 표: { 줄들: [], 끝남: [] } };
     throw new 멈춤(`작업표를 못 받았다: ${r.오류.trim().split('\n').at(-1)}`);
@@ -139,7 +143,7 @@ function 고쳐쓰기(root, 말, 고치기) {
       tree = git(root, ['write-tree'], { env: { GIT_INDEX_FILE: 인덱스 } }).글;
     } finally { fs.rmSync(인덱스, { force: true }); }
     const 커밋 = git(root, ['commit-tree', tree, ...(앞 ? ['-p', 앞] : []), '-m', 말]).글;
-    const r = git(root, ['push', '-q', 'origin', `${커밋}:refs/heads/${가지}`], { 허용: null, timeout: 120000 });
+    const r = git(root, ['push', '-q', 'origin', `${커밋}:refs/heads/${가지}`], { 허용: null });
     if (r.끝 === 0) return 새;
     if (!/rejected|fetch first|non-fast-forward|cannot lock|incorrect old value/i.test(r.오류)) throw new 멈춤(`작업표를 못 적었다: ${r.오류.trim().split('\n').at(-1)}`);
   }

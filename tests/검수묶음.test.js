@@ -494,6 +494,11 @@ test('가져온 캡처(--캡처): 전·후/<기기>/<이름>.png를 그대로 �
   assert.match(페, /가져온 캡처, 기기 1280/);
   assert.match(페, /\| 홈 \| 1280 \| `캡처-가져옴\/전\/1280\/홈\.png` \| `캡처-가져옴\/후\/1280\/홈\.png` \|/);
   assert.match(fs.readFileSync(path.join(폴더, 목록.묶음.at(-1).파일), 'utf8'), /화면 「홈」[\s\S]*-옛 글[\s\S]*\+새 글/);
+  // 등록된 후 캡처가 사라졌으면 카본에 글만 보내지 않고 멈춘다(12-25 검수 GB2)
+  fs.rmSync(path.join(폴더, '캡처-가져옴/후/1280/홈.png'));
+  const 멈춤 = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '카본', 폴더], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_AGY_BIN: path.join(r.뿌리, '부르면안됨.js') } });
+  assert.equal(멈춤.status, 2, 멈춤.stderr);
+  assert.match(멈춤.stderr, /후 캡처 그림이 묶음 폴더에 없다\(캡처-가져옴\/후\/1280\/홈\.png\)/);
 });
 
 test('가져온 캡처(11-12 P2): 재지 않은 넘침 · 오류는 「없음 · 0」이 아니라 「안 잼」으로 적고, 가져온 폴더의 capture-report.json이 있으면 그 값을 싣는다', async t => {

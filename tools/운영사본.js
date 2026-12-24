@@ -35,7 +35,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { spawnSync } = require('child_process');
 
-const { git도구, 조상인가, 멈춤, 사용법오류, 잠깐 } = require('./lib/git-commit-core.cjs');
+const { git도구, 원격받기, 조상인가, 멈춤, 사용법오류, 잠깐 } = require('./lib/git-commit-core.cjs');
 
 const 가리킴파일 = 'synk-ops-path';
 /** 운영 사본에서도 빼는 큰 미디어 폴더 — tools/바로올리기.js 가볍게와 같은 목록(예약 작업은 읽지 않는다) */
@@ -92,12 +92,6 @@ function 찾기(시작 = __dirname) {
 /** 이 폴더가 운영 사본인가. 저장소 밖·가리킴 없음이면 false */
 function 운영사본인가(폴더 = process.cwd()) {
   try { const f = 찾기(폴더); return 같은곳(f.지금, f.운영사본); } catch { return false; }
-}
-
-function 받기(git) {
-  const f = git.돌리기(['fetch', '-q', 'origin', '+refs/heads/master:refs/remotes/origin/master'], { 허용: null });
-  if (f.status !== 0) throw new 멈춤(`fetch 실패 — ${String(f.stderr).trim()}`);
-  return git.글(['rev-parse', '--verify', 'refs/remotes/origin/master^{commit}']);
 }
 
 function 워크트리목록(git) {
@@ -463,7 +457,7 @@ async function 만들기(옵션 = {}) {
   if (git.돌리기(['config', '--bool', '--get', 'extensions.worktreeConfig'], { 허용: null }).stdout.toString().trim() !== 'true') {
     throw new 멈춤('extensions.worktreeConfig가 꺼져 있다 — 운영 사본만의 설정(줄끝·sparse)이 공용 .git/config에 들어간다. git config extensions.worktreeConfig true 뒤 다시');
   }
-  const O = 받기(git);
+  const O = 원격받기(git, 'origin', 'master');
   const 무늬 = ['/*', ...뺄폴더.map((p) => `!/${p}/`)];
   const 공용모듈 = path.join(f.공용작업본, 'node_modules');
   const 계획 = { 경로: 목표, 바탕: O, 뺄폴더, 연결: fs.existsSync(공용모듈) ? 공용모듈 : null };
@@ -569,7 +563,7 @@ async function 갱신(옵션 = {}) {
   try {
     const git = git도구(f.운영사본);
     const 추적판 = () => git.글(['rev-parse', '--verify', 'refs/remotes/origin/master^{commit}']);
-    let O = 옵션.받지않음 ? 추적판() : 받기(git);
+    let O = 옵션.받지않음 ? 추적판() : 원격받기(git, 'origin', 'master');
     let B = git.글(['rev-parse', '--verify', 'HEAD^{commit}']);
     const 처음 = B;
     const 뒤짐 = () => Number(git.글(['rev-list', '--count', `${B}..${O}`]));

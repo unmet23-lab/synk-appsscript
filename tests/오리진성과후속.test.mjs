@@ -189,6 +189,18 @@ test('자동 정리된 검수를 원래 작업과 시각으로 합치고, 이동
   assert.doesNotMatch(JSON.stringify(제외), /origin-[abc]|심볼릭 링크/);
 });
 
+test('새 검수 기록에서는 고쳐서 풀린 흠만 세고, 소문자로 적힌 이름도 그 장으로 본다', t => {
+  const 뿌리 = 임시(t), ids = ['261211-LIFE-a', '261211-LIFE-b', '261211-LIFE-c'];
+  for (const [id, 상태] of [[ids[0], '고침'], [ids[1], '고침'], [ids[2], '넘김']]) {
+    const 이름 = `origin-${id}-x`.toLowerCase(), 위치 = path.join(뿌리, '깨보기', 이름);
+    fs.mkdirSync(위치, { recursive: true });
+    fs.writeFileSync(path.join(위치, '기록.json'), JSON.stringify({ 이름, 만든때: 받은때, 지적: [{ 제목: '파일을 심볼릭 링크로 열면 대상이 다르다', 상태 }] }));
+  }
+  const 결과 = 반복확인(path.join(뿌리, '검수'), ids, '2026-12-02', now);
+  assert.equal(결과.읽은묶음, 3);
+  assert.deepEqual(결과.첫시험.map(x => [x.유형, x.작업수]), [['파일 경로', 2]]);
+});
+
 test('한 작업 여러 차례 검수는 한 번, 실제 반영과 다른 작업만 유형별로 묶는다', async t => {
   const { 검수자지적넣기, 처리하기 } = await import('../tools/검수묶음.mjs');
   const dir = 임시(t), ids = ['261211-LIFE-a','261211-LIFE-b','261211-LIFE-a-etc'];

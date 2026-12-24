@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 476,
+  "expectedCount": 477,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -3811,6 +3811,14 @@
       "file": "desktop/tests/harness-clean-verify.test.cjs",
       "name": "Windows exits reclaim a detached descendant even when its job cannot be stopped",
       "group": "솔리오 하네스 비우기 Windows 검증 종료 뒤 고아 자식 프로세스 회수",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S479",
+      "file": "tests/카본agy보내기.test.js",
+      "name": "끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례를 잡지 않고 (가짜) agy가 그림을 받아 답 파일을 쓴다",
+      "group": "Windows 전용",
       "route": "windows",
       "profile": "default"
     }

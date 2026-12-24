@@ -160,12 +160,35 @@ function 돌리기(판값, { 계획, email = 'base@example.com', 지시문 = '�
 const 두계정 = () => ({ rows: [줄('claude-aaa', 'aaa@example.com', 10), 줄('claude-bbb', 'bbb@example.com', 20)], 폴더들: ['claude-aaa', 'claude-bbb'] });
 const 소진창 = () => ({ utilization: 100, resets_at: new Date(Date.now() + 86400000).toISOString() });
 
-test('구독 정보가 끝남(billingType none)이어도 워커는 0토큰 점검으로 스스로 가른다 — 다시 구독한 계정이 저절로 돌아온다(12-19)', t => {
+test('구독이 끝났다는 정보(billingType none)가 하루 안의 것이면 부르지 않고, 하루가 지났으면 0토큰 점검으로 가른다 — 다시 구독한 계정이 저절로 돌아온다(12-19 · 12-25)', t => {
   const 판값 = 판(t, 두계정());
-  fs.writeFileSync(path.join(판값.subs, 'accounts', 'claude-aaa', '.claude.json'), JSON.stringify({ oauthAccount: { billingType: 'none', profileFetchedAt: Date.now() } }));
-  const r = 돌리기(판값, { 계획: {} });
-  assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /답:claude-aaa/);
+  const aaa = path.join(판값.subs, 'accounts', 'claude-aaa');
+  const 끝남적기 = 시간전 => fs.writeFileSync(path.join(aaa, '.claude.json'), JSON.stringify({ oauthAccount: { billingType: 'none', profileFetchedAt: Date.now() - 시간전 * 3600e3 } }));
+  끝남적기(23);
+  const 뺌 = 돌리기(판값, { 계획: {} });
+  assert.equal(뺌.code, 0, 뺌.stderr);
+  assert.match(뺌.stdout, /답:claude-bbb/);
+  assert.ok(!뺌.모두.some(c => c.누구 === 'claude-aaa'), '끝난 계정의 로그인을 물었다');
+  assert.match(뺌.stderr, /구독이 끝난 계정 제외: aaa\n/);
+  끝남적기(25);
+  const 다시 = 돌리기(판값, { 계획: {} });
+  assert.equal(다시.code, 0, 다시.stderr);
+  assert.match(다시.stdout, /답:claude-aaa/);
+  assert.doesNotMatch(다시.stderr, /구독이 끝난 계정 제외/);
+  // --resume은 그 세션을 가진 계정을 찾아야 하므로 끝난 계정도 본다
+  끝남적기(1);
+  fs.mkdirSync(path.join(aaa, 'projects', 'p'), { recursive: true });
+  fs.writeFileSync(path.join(aaa, 'projects', 'p', 'sess-ended.jsonl'), '{}\n');
+  const 재개 = 돌리기(판값, { 계획: {}, 인자: ['--', '--resume', 'sess-ended'] });
+  assert.equal(재개.code, 0, 재개.stderr);
+  assert.match(재개.stdout, /답:claude-aaa/);
+});
+
+test('Claude를 기다리는 한도는 로그인 확인 · 제어 응답 · 갱신이 한 값을 쓰고, 붐비는 PC에서 켜지는 시간(90초를 넘긴 적이 있다)보다 넉넉하다(12-25)', () => {
+  const { 제어대기ms, 인증대기ms } = require(워커);
+  assert.equal(제어대기ms, 180_000);
+  assert.equal(인증대기ms, 제어대기ms);
+  assert.equal(require('../tools/lib/오푸스워커크레딧.js').제어대기ms, 제어대기ms);
 });
 
 test('첫 계정이 도구 호출 없이 한도면 둘째 계정이 같은 지시문으로 성공한다 · API 키는 넘기지 않는다', t => {
@@ -761,6 +784,12 @@ test('r2 · 사용량점검은 종량제 · 미확인 · 한도 · --100포함�
   assert.equal(사용량점검(응({})).종류, '확인실패');
   assert.equal(사용량점검(응({ extra_usage: { is_enabled: null } }), { 소진포함: true }).종류, '확인실패');
   assert.equal(사용량점검({ response: { subtype: 'success', response: { rate_limits_available: false } } }).종류, '확인실패');
+  // 여러 세션이 함께 물어 조회가 거절되면 rate_limits가 통째로 비어 온다. 최근에 크레딧이 꺼진 것을 확인한 계정만 그대로 쓴다.
+  const 하루 = 864e5, now = Date.parse('2026-12-25T00:00:00Z'), 빔 = 응(null);
+  assert.equal(사용량점검(빔, { now }).종류, '확인실패');
+  assert.equal(사용량점검(빔, { now, 꺼짐확인: now - 하루 }), null);
+  assert.equal(사용량점검(빔, { now, 꺼짐확인: now - 8 * 하루 }).종류, '확인실패');
+  assert.equal(사용량점검(응({ extra_usage: { is_enabled: true } }), { now, 꺼짐확인: now - 하루 }).종류, '종량제', '방금 켜진 것이 보이면 옛 확인을 믿지 않는다');
 });
 
 test('중복열쇠 · 끝코드는 조직을 알 때만 빼고, 확인하지 못한 계정이 있으면 3을 내지 않는다', () => {

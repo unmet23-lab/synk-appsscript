@@ -3,7 +3,7 @@
 const { execFile, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
-const os = require('node:os');
+const { 공용임시 } = require('./공용임시.js');
 const { setTimeout: pause } = require('node:timers/promises');
 const { promisify } = require('node:util');
 const run = promisify(execFile);
@@ -60,7 +60,7 @@ async function asideRunning({ platform = process.platform, execute = run } = {})
 
 // 브라우저가 꺼진 순간에 다른 작업이 함께 시작돼도 첫 작업만 프로세스를 만든다.
 function startLock(app) {
-  return require('./OS잠금.js').OS잠금(path.join(os.tmpdir(), 'synk-' + app + '-start.lock.sqlite'));
+  return require('./OS잠금.js').OS잠금(path.join(공용임시(), 'synk-' + app + '-start.lock.sqlite'));
 }
 
 function egoReady() {

@@ -212,7 +212,8 @@ async function 아르곤부르기(작업들) {
   const 한번 = (명령) => new Promise((resolve) => {
     const 남은 = 작업들.filter((w) => !답있음(w.답)).map((w) => w.작업);
     if (!남은.length) return resolve(0);
-    const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄'], { cwd: 뿌리, stdio: ['inherit', 'inherit', 'inherit'] });
+    // --검수: 2027-01-03까지 agy 터미널이 받는다(12-24, tools/lib/카본agy보내기.js)
+    const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄', '--검수'], { cwd: 뿌리, stdio: ['inherit', 'inherit', 'inherit'] });
     c.on('error', () => resolve(1));
     c.on('close', (code) => resolve(code ?? 1));
   });
@@ -221,11 +222,13 @@ async function 아르곤부르기(작업들) {
 }
 
 function 보고쓰기(카본폴더, 작업들, 편, 판폴더) {
-  const { 답있음 } = require('./아르곤웹.js');
+  const { 답있음, 표시경로 } = require('./아르곤웹.js');
+  // 웹에 보낸 것만 읽어 올 대화가 있다. agy가 못 받은 것은 다시 묻는다(12-25)
+  const 다시 = (w) => (fs.existsSync(표시경로(w.답)) ? `읽기 ${w.작업}` : `보내기 ${w.작업} --여러줄 --검수`);
   const 줄 = ['# 카본 판 심사', '', `편: ${편}`, `판: ${판폴더}`, ''];
   for (const w of 작업들) {
     const 받음 = 답있음(w.답);
-    줄.push(`- ${w.묶음.번호}번 대화 · ${w.묶음.컷.length ? `${w.묶음.컷[0]}~${w.묶음.컷[w.묶음.컷.length - 1]}` : ''}${w.묶음.끝 ? ' · 끝 판' : ''} · ${받음 ? `받음 ${w.답}` : '답 없음 — node tools/아르곤웹.js 읽기 ' + w.작업}`);
+    줄.push(`- ${w.묶음.번호}번 대화 · ${w.묶음.컷.length ? `${w.묶음.컷[0]}~${w.묶음.컷[w.묶음.컷.length - 1]}` : ''}${w.묶음.끝 ? ' · 끝 판' : ''} · ${받음 ? `받음 ${w.답}` : `답 없음 — node tools/아르곤웹.js ${다시(w)}`}`);
   }
   줄.push('', '지적은 판과 프레임으로 확인한 뒤 고친다(맞음 · 틀림을 이 파일 아래에 적는다). 컷 안의 움직임 · 짧은 자막 겹침 · 소리는 이 심사로 못 본다 — Fable 관문 · 기계 검사 몫이다.');
   fs.writeFileSync(path.join(카본폴더, '보고.md'), 줄.join('\n') + '\n', 'utf8');

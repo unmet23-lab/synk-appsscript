@@ -1,5 +1,5 @@
 // PATH 「내 길」 세 겉 시안(2026-12-14 저녁).
-// 오전 클라이언트 시안(앱.html)의 틀이 DESIGN 6원칙 「손님 화면의 겉」(회색 왼쪽 메뉴, 표 같은 줄, 검색창 머리 금지)에 걸려,
+// 오전 클라이언트 시안(앱.html)의 틀이 DESIGN 3절의 업무 도구 틀 금지(회색 왼쪽 메뉴, 표 같은 줄, 검색창 머리 금지)에 걸려,
 // 같은 자료와 같은 손을 두고 겉만 바탕이 서로 다른 셋으로 다시 지었다. 자료는 자료.mjs(지금 앱의 자료 모듈을 그대로 읽는다)에서만 꺼낸다.
 import * as D from './자료.mjs';
 import { ico, esc, $, $$, typing, toast, runUndo, openMenu, closeMenu, longPress, setCommands, openCmd, closeCmd, isPhone } from './손.mjs';

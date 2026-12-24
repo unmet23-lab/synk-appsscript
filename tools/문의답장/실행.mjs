@@ -557,8 +557,8 @@ export async function 카드올리기({ group, draft, review = null, dir, 원장
   const 거절들 = (앞.rejected || []).filter((s) => !(손초안 && String(s).split('#')[0] === 행열쇠));
   원장.groups[group.refId] = { rejected: 거절들, signature, fingerprint, posts: Math.max(Number(앞.posts) || 0, n), state: 'drafted', failures: 0, updatedAt: 때(now) };
   원장쓰기(dir, 원장, { now });
-  // 원장 쓰기와 카드 검사를 통과한 자동 초안만 보관한다. 파일명은 내부 안내에만 추가한다.
-  if (견적?.pdf && !group.test && !손초안 && !권리경고(draft)) {
+  // 원장 쓰기와 카드 검사를 통과한 초안만 보관한다. 파일명은 내부 안내에만 추가한다.
+  if (견적?.pdf && !group.test && !권리경고(draft)) {
     const 완성 = 카드준비({ group, draft: 견적붙이기(draft, 견적, true), review, now });
     if (완성.ok && 완성.draft.subject === 준비.draft.subject && 완성.draft.body === 준비.draft.body &&
         완성.text.includes(견적.id+'.pdf') && 견적보관(견적)) {
@@ -695,7 +695,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     }
     // 초안과 말 검사가 끝나야 단가를 읽고, 그 사이 바뀐 문의라면 PDF도 남기지 않는다.
     const 산출 = 대상.length && !권리경고(r.draft) && (운영원장인가(dir) || 견적설정?.folder)
-      ? 견적준비(대상, sig, now, 견적설정) : null;
+      ? 견적준비(대상, sig, now, { 제한ms: Math.min(120_000, Math.max(35_000, 마감 - 시계())), ...견적설정 }) : null;
     const 다시봄 = await 올리기전();
     if (!다시봄.group) { out.skipped.push({ ...표, why: 다시봄.why }); continue; }
     if (산출 && JSON.stringify(견적대상(다시봄.group)) !== JSON.stringify(대상)) {

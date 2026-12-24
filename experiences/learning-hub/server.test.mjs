@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { readdirSync } from 'node:fs';
 import { targetFor, createServer } from './server.mjs';
 import { APPLICATIONS } from '../synk-account/src/applications.mjs';
 
@@ -120,7 +121,7 @@ test('the Atlas lab serves named consultation rules and optional Core capabiliti
   assert.match(targetFor('/consult/core/personalization.js'), /atlas[\\/]personalization.js$/);
   for (const path of ['/consult/core/package.json', '/consult/core/storage.js', '/consult/computer/view.js', '/consult/computer/탐색노트.md', '/consult/../Code.js', '/atlas-lab/qa/x.json', '/topik-items/bank.mjs', '/topik-items/review/existing-verdicts.json']) assert.equal(targetFor(path), null);
 });
-test('the Atlas lab page and every module it loads are served, down to the last JSON file', async t => {
+test('the Atlas lab page and every module it loads are served, with every picture its plays draw', async t => {
   const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const origin = `http://127.0.0.1:${server.address().port}`, seen = new Set(), queue = [['/atlas-lab/', 'the visitor']];
@@ -132,7 +133,10 @@ test('the Atlas lab page and every module it loads are served, down to the last 
       : /html/.test(type) ? text.matchAll(/<(?:script|link|img)\b[^>]*?\b(?:src|href)="([^"]+)"/g) : [];
     for (const [, link] of links) { const next = new URL(link, origin + route); if (next.origin === origin) queue.push([next.pathname, route]); }
   }
-  assert.ok(seen.has('/topik-items/review/holdout-20261028.json'), 'the walk reaches the end of the chain');
+  for (const path of ['/atlas-lab/cup.js', '/atlas-lab/cut.js', '/atlas-lab/words.js', '/consult/core/flow.js', '/consult/core/temper.js']) assert.ok(seen.has(path), 'the walk reaches ' + path);
+  for (const name of readdirSync(new URL('../atlas-lab/art/', import.meta.url))) {
+    const response = await fetch(origin + '/atlas-lab/art/' + name); assert.equal(response.status, 200, name); await response.arrayBuffer();
+  }
 });
 test('account classrooms serve teacher UI and Town assets while model, answer keys and stored state stay private',()=>{
   for(const route of ['/teacher-world/course-writing-ui.mjs','/teacher-world/signal.css','/teacher-world/homework-review.mjs','/teacher-world/homework-review.css','/teacher-world/topik4-homework.json'])assert.ok(targetFor(route),route);

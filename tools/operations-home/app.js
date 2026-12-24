@@ -448,13 +448,12 @@ function gallery(p){
   if(p.id==='brand'){
     const L=[['synk','SYNK'],['synk-entertainment','SYNK 엔터테인먼트'],['synk-shift','SYNK SHIFT'],['synk-pulse','SYNK PULSE']];
     const tile=(id,name,on)=>{const a='/asset/'+id+'-logo'+(on==='ink'?'-white':'');return `<a class="logo-tile on-${on}" href="${a}?original=1" target="_blank" rel="noopener" title="${esc(name)} 원본 SVG 열기"><img src="${a}" alt="${esc(name)} 로고, ${on==='ink'?'어두운':'밝은'} 바탕용"><span class="cap">${esc(name)}</span></a>`;};
-    // 바닥선 값의 원문은 DESIGN.md 맨 앞 절(순수 흑과 백, 1px 헤어라인, 핵심에만 쓰는 노랑)이다.
+    // 바닥선 값의 원문은 DESIGN.md 2절(순수 흑과 백, 1px 헤어라인, 핵심에만 쓰는 노랑)이다.
     const SW=[['ink','흑','#0A0A0A'],['paper','백','#FFFFFF'],['line-l','밝은 바탕의 선','rgba(10,10,10,.14)'],['line-d','어두운 바탕의 선','rgba(255,255,255,.14)'],['yel','노랑, 핵심에만','#FED027']];
     return `<section class="d-sec"><div class="sec-h"><h2>승인 로고</h2><span class="sec-note">12월 9일 통합 로고, 누르면 원본 SVG</span></div><div class="logos">${L.map(([id,name])=>tile(id,name,'ink')).join('')}${L.map(([id,name])=>tile(id,name,'paper')).join('')}</div></section>`
       +`<section class="d-sec"><div class="sec-h"><h2>바닥선 색</h2><span class="sec-note">누르면 값을 복사합니다</span></div><div class="swatches">${SW.map(([c,name,v])=>`<button class="sw sw-${c}" type="button" data-act="copy" data-arg="${esc(v)}" data-msg="${esc(name)} 값을 복사했습니다"><i></i><b>${esc(name)}</b><code>${esc(v)}</code></button>`).join('')}</div></section>`
       +`<section class="d-sec"><div class="sec-h"><h2>서체</h2><span class="sec-note">가는 300과 굵은 700, 800을 맞세웁니다</span></div><div class="type"><div><span class="tl">SUIT</span><p class="t-a">두 줄기, 여섯 부서</p><p class="t-b">두 줄기, 여섯 부서</p></div><div><span class="tl">Inter Tight</span><p class="t-c">0123456789</p><p class="t-d">SYNK SHIFT</p></div></div></section>`;
   }
-  if(p.id==='mascots')return `<section class="d-sec"><div class="sec-h"><h2>승인 본체</h2><span class="sec-note">생김새 참고용, 장면과 함께 새로 굽습니다</span></div><div class="mascots">${[['kkamong','까몽'],['marin','마린'],['mongle','몽글']].map(([id,name])=>`<figure><img src="/asset/${id}" alt="${name} 승인 본체" data-synk-mascot="${name}"><figcaption><b>${name}</b><a class="go" href="/asset/${id}?original=1" target="_blank" rel="noopener">4K 원본</a></figcaption></figure>`).join('')}</div></section>`;
   return '';
 }
 function workflowTasks(){
