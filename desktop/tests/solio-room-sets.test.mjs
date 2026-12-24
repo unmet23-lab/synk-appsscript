@@ -58,12 +58,26 @@ test('저장: 한 벌이나 하나만 고르고, 다시 켜도 남고, 다른 �
   await prefs.update({ get room() { return ++asked > 1 ? 'bakery' : 'oak'; } });
   assert.equal(asked, 1, '검사한 값과 저장하는 값이 같다');
   await prefs.update({ room: 'walnut' });
-  for (const bad of [{ room: 'spring' }, { wear: null }, { room: ['walnut'] }]) assert.deepEqual(await prefs.update(bad), { ok: false, code: 'VALUE' }, JSON.stringify(bad));
-  assert.deepEqual(await now(prefs), ['walnut', 'oak']);
+  const before = changes;
+  for (const bad of [{ room: 'spring' }, { wear: null }, { room: ['walnut'] }, { room: undefined, wear: undefined }]) assert.deepEqual(await prefs.update(bad), { ok: false, code: 'VALUE' }, JSON.stringify(bad));
+  assert.deepEqual([await now(prefs), changes], [['walnut', 'oak'], before], '틀린 것은 쓰지도 알리지도 않는다');
   a.as(OTHER);
   assert.deepEqual(await now(prefs), ['oak', 'oak'], '다른 회원은 자기 방을 본다');
   a.as(null);
-  assert.deepEqual(await prefs.update({ room: 'walnut' }), { ok: false, code: 'SIGN_IN_REQUIRED' });
+  for (const room of ['walnut', 'bakery']) assert.deepEqual(await prefs.update({ room }), { ok: false, code: 'SIGN_IN_REQUIRED' });
+});
+
+test('저장: 가진 것인지는 저장하는 순간에 그 회원의 것으로 본다', async () => {
+  const a = auth(), bought = { [YUHO.synk_user_id]: ['bakery'], [OTHER.synk_user_id]: [] };
+  const prefs = createSolioUserPrefs({ userData: temp(), getAuthState: a.get, ownedSets: id => bought[id] });
+  a.as(OTHER);
+  assert.deepEqual(await prefs.update({ room: 'bakery' }), { ok: false, code: 'LOCKED' }, '다른 회원이 산 것은 고를 수 없다');
+  assert.deepEqual((await prefs.snapshot()).preferences.rooms.map(r => r.id), ['oak', 'walnut']);
+  a.as(YUHO);
+  assert.equal((await prefs.update({ room: 'bakery' })).preferences.room, 'bakery');
+  const first = prefs.update({ room: 'walnut' }), second = prefs.update({ room: 'bakery' });
+  bought[YUHO.synk_user_id] = [];                              // 앞의 저장을 기다리는 사이에 산 것이 거두어졌다
+  assert.deepEqual([(await first).ok, await second, disk(prefs).room], [true, { ok: false, code: 'LOCKED' }, 'walnut']);
 });
 
 test('저장: 산 것을 잃거나 옛 판이 모르는 방을 만나도 고른 이름은 지워지지 않는다', async () => {

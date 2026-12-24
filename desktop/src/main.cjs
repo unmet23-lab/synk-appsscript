@@ -1201,7 +1201,7 @@ function siteProbe(){return siteProbeService??=require('./site-probe.cjs').creat
 // 솔리오 신규 4기능(12-04): 보고 스타일 · 실행 권한(기본 6), 워크플로우 지도(유료 9), 직원 규칙 · MD(유료 3). 회원은 각 호스트가 getAuthState(accountStatus)에서 다시 읽는다
 let solioUserPrefsService=null,solioWorkflowService=null,officeRulesService=null;
 function solioUserPrefs(){return solioUserPrefsService??=require('./solio-user-prefs.cjs').createSolioUserPrefs({userData:app.getPath('userData'),getAuthState:accountStatus,onChanged:()=>sendDesktop('synk:solio-prefs-changed'),
-  ownedSets:()=>packaged?[]:['bakery']});} // 사무실의 파는 방과 옷(12-25). 아직 팔지 않아 설치판에는 없고, 개발판에서만 입혀 본다. 팔 때는 서버의 산 기록을 여기로 잇는다
+  ownedSets:()=>!packaged&&fs.existsSync(path.join(__dirname,'../assets/office-mini/room_bakery.webp'))?['bakery']:[]});} // 사무실의 파는 방과 옷(12-25). 아직 팔지 않아 설치판에는 없고, 개발판에서 그림을 가져다 둔 때만 입혀 본다. 팔 때는 회원 번호를 받아 서버의 산 기록을 돌려준다
 // 워크플로우 지도가 보는 구독 연결: 회사별로 지금 읽기가 정상인 줄이 있는지 참 · 거짓만 넘긴다(이메일 · 비밀값은 넘기지 않는다). 판을 못 읽으면 모름(null)이다
 async function solioWorkflowConnected(){
   const service=subscriptions();if(!service)return null;
