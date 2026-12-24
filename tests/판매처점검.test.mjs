@@ -313,10 +313,12 @@ test('코드 전달 예약이 멈추거나 꺼지면 알리고, PC를 막 켠 �
   assert.match(본({ 상태: 'PAUSED' }).이벤트들[0].detail, /^예약이 꺼져 있어요\. 그사이 책을 산/);
   assert.match(본({ 상태: '', 지난: 0 }).이벤트들[0].detail, /^예약이 없어졌어요\./);
   assert.match(본({ 지난: 0 }).이벤트들[0].detail, /^아직 한 번도 끝까지 돌지 못했어요\./);
-  const 말함 = 본({ 남긴말: ['12월 24일 13시 31분 「확인하지 못했습니다.」', '12월 24일 15시 15분 「다시 됩니다.」'] });
+  const 말함 = 본({ 남긴말: [{ 때: 날('2026-12-24', '15:15'), 말: '다시 됩니다.' }, { 때: 날('2026-12-24', '13:31'), 말: '확인하지 못했습니다.' }] });
   assert.deepEqual(아이디(말함), ['storefront-said-delivery']);
   assert.equal(말함.이벤트들[0].title, '크몽 전자책 코드 전달에서 온 소식');
-  assert.equal(말함.이벤트들[0].detail, '12월 24일 13시 31분 「확인하지 못했습니다.」 12월 24일 15시 15분 「다시 됩니다.」 https://example.test/orders');
+  assert.equal(말함.이벤트들[0].detail, '12월 24일 15시 15분 「다시 됩니다.」 앞서 「확인하지 못했습니다.」 https://example.test/orders');
+  const 긴말 = 본({ 남긴말: [15, 14, 13].map((시) => ({ 때: 날('2026-12-24', `${시}:31`), 말: '긴 말 '.repeat(80) })) }).이벤트들[0].detail;
+  assert.ok(긴말.length <= 240 && 긴말.endsWith(' https://example.test/orders'), `아침 한 통에서 주소가 잘리지 않는다(${긴말.length}자)`);
   const 다막힘 = 본({ ...밤새, 못보냄: 2, 준비: false });
   assert.deepEqual(아이디(다막힘), ['storefront-unsent-delivery', 'storefront-supply-delivery', 'storefront-stopped-delivery']);
   assert.equal(다막힘.이벤트들[0].title, '코드가 나갔는지 확인 안 된 주문 2건');
@@ -352,7 +354,7 @@ test('예약 상태는 Codex 앱의 기록에서, 확인 안 된 주문은 전�
       끝(날('2026-12-25', '02:19'), 전갈('DONT_NOTIFY', '새 주문이 없습니다.')), 끝(날('2026-12-25', '03:05'), 전갈('NOTIFY', '같은 대화를 쓰는 다른 예약의 말', 'b')), 끝(날('2026-12-25', '03:19'), null), 끝(날('2026-12-25', '08:55'), null), ''].join('\n');
     fs.writeFileSync(path.join(대화방, 'rollout-2026-12-23T21-48-20-th-1.jsonl'), 기록글);
     const 이어도는 = await 읽기({ ...전달자리, 예약: '이어 도는 예약', 전달기록: undefined });
-    assert.deepEqual(이어도는.남긴말, ['12월 24일 13시 31분 「주문을 확인하지 못했습니다.」'], '이 예약이 하루 안에 알릴 일로 남긴 말만 옮긴다');
+    assert.deepEqual(이어도는.남긴말, [{ 때: 날('2026-12-24', '13:31'), 말: '주문을 확인하지 못했습니다.' }], '이 예약이 하루 안에 알릴 일로 남긴 말만 옮긴다');
     assert.equal(이어도는.지난, 날('2026-12-25', '02:19'));
     // 대화를 보관함으로 옮겨도 마지막으로 끝난 때를 찾는다
     fs.renameSync(path.join(env.CODEX_HOME, 'sessions'), path.join(env.CODEX_HOME, 'archived_sessions'));
