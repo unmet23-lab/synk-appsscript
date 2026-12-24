@@ -3332,17 +3332,18 @@ test('Gemini 오류 뒤 다시 보내기(11-13 · 12-07) — 서버 오류 문�
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'gemini-error-old' }, '보내기'), 0, 찍힘.join('\n'));
     assert.deepEqual(본.ego().map((x) => x.mode), ['보내기'], '건너뛰지 않고 보낸다');
     assert.match(fs.readFileSync(j.out, 'utf8'), /답답답/, '새로 받은 답을 그 자리에 쓴다');
-    assert.deepEqual(fs.readdirSync(dir).filter((f) => /오류답/.test(f)), [], '옛 오류 답을 옆 이름으로 옮기지 않는다');
+    assert.equal(fs.readdirSync(dir).filter((f) => f.startsWith('답1.md.옛-')).length, 1, '옛 오류 답은 지우지 않고 옮겨 둔다(12-25)');
     assert.match(찍힘.join('\n'), /작업1: 답 파일에 답이 없다\(「오류가 발생했습니다\.」\) — 답이 없는 것으로 보고 다시 한다/);
   });
   await 여러줄시험(async (dir, 찍힘, 본) => {
-    // 다시 보낸 것도 오류면 옛 오류 답 파일은 그대로 남는다(페이지 스크립트가 답을 안 쓴다) — 지우지 않는다
+    // 다시 보낸 것도 오류면 답 자리는 비고(페이지 스크립트가 답을 안 쓴다), 옛 오류 답은 옮긴 이름으로 남는다(12-25)
     const j = 줄작업(dir, 1);
     const 옛글 = '# 아르곤 답 — 2026-11-13 01:49:48\n\n대화: https://gemini.google.com/u/8/app/772ae5c0aeca19a0\n\nGemini의 응답\n오류가 발생했습니다.\n다시 시도\n';
     fs.writeFileSync(j.out, 옛글);
     assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'gemini-error-old-again' }, '보내기'), 1, 찍힘.join('\n'));
     assert.deepEqual(본.ego().map((x) => x.mode), ['보내기', '보내기']);
-    assert.equal(fs.readFileSync(j.out, 'utf8'), 옛글);
+    const 옮긴 = fs.readdirSync(dir).filter((f) => f.startsWith('답1.md.옛-'));
+    assert.deepEqual([fs.existsSync(j.out), 옮긴.map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))], [false, [옛글]]);
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md*' } });
 });
 
