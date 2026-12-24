@@ -3071,13 +3071,14 @@ test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보�
   const 판단 = new Function(`${웹.판단머리()}\nreturn { Gemini오류답, 빈답몸, 풀린기록, 답파일글 };`)();
   const AsyncFunction = (async () => {}).constructor;
   const 대화 = 'https://gemini.google.com/u/8/app/772ae5c0aeca19a0';
-  const 돌려 = async (글, { 표시 = true, 앞기록 = null, 지우기실패 = false } = {}) => {
+  const 돌려 = async (글, { 표시 = true, 앞기록 = null, 지우기실패 = false, 있던답 = null, J = {} } = {}) => {
     const dir = 임시();
     const out = path.join(dir, '답.md');
     const mark = `${out}.보냄.json`;
     const unsentMark = `${out}.안보내짐.json`;
     if (표시) fs.writeFileSync(mark, JSON.stringify({ 시각: '2026-11-13 01:37:00', 공간: 'synk-argon-web-p7', 계정: 8, 계정이름: 'unmet25', 줄: 'gemini-b', 대화: null }));
     if (앞기록) fs.writeFileSync(unsentMark, JSON.stringify(앞기록));
+    if (있던답) fs.writeFileSync(out, 있던답);
     const 기록 = [];
     const 셈 = { 닫음: 0, 찍음: 0, 차례: [] };
     const page = { close: async () => { 셈.닫음 += 1; 셈.차례.push('닫음'); }, screenshot: async () => { 셈.찍음 += 1; 셈.차례.push('찍음'); } };
@@ -3088,11 +3089,12 @@ test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보�
     // 표시 지우기 실패(EPERM)를 흉내 — 없는 표시(ENOENT)는 그대로 지나간다
     const 파일 = 지우기실패 ? { ...fs.promises, unlink: async (p) => { if (p === mark) { const e = new Error('EPERM: operation not permitted'); e.code = 'EPERM'; throw e; } return fs.promises.unlink(p); } } : fs.promises;
     try {
-      await new AsyncFunction('Gemini오류답', '빈답몸', '풀린기록', '답파일글', '표시읽기', 'fs', 'unsentMark', 'mark', 'out', 'files', 'base', 'head', 'now', 'log', 'fail', 'shot', 'page', '글', '주소', '끝', `${몸}\ntry { await finish(글, 주소); } finally { 끝(page); }`)(
-        판단.Gemini오류답, 판단.빈답몸, 판단.풀린기록, 판단.답파일글, 표시읽기, 파일, unsentMark, mark, out, ['C:/x/화면05.png'], (f) => f.split(/[\\/]/).pop(), '아르곤 답', () => '2026-11-13 01:49:48', (o) => 기록.push(o), fail, path.join(dir, 'shot.png'), page, 글, 대화, (p) => { 끝페이지 = p; });
+      await new AsyncFunction('Gemini오류답', '빈답몸', '풀린기록', '답파일글', '표시읽기', 'fs', 'unsentMark', 'mark', 'out', 'files', 'base', 'head', 'now', 'log', 'fail', 'shot', 'page', 'J', '글', '주소', '끝', `${몸}\ntry { await finish(글, 주소); } finally { 끝(page); }`)(
+        판단.Gemini오류답, 판단.빈답몸, 판단.풀린기록, 판단.답파일글, 표시읽기, 파일, unsentMark, mark, out, ['C:/x/화면05.png'], (f) => f.split(/[\\/]/).pop(), '아르곤 답', () => '2026-11-13 01:49:48', (o) => 기록.push(o), fail, path.join(dir, 'shot.png'), page, J, 글, 대화, (p) => { 끝페이지 = p; });
     } catch (e) { 오류 = e; }
     const 옮김 = fs.existsSync(unsentMark) ? JSON.parse(fs.readFileSync(unsentMark, 'utf8')) : null;
-    return { 오류, 기록, 셈, 답: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null, 표시: fs.existsSync(mark), 옮김, 끝페이지, page };
+    const 읽어 = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null);
+    return { 오류, 기록, 셈, 답: 읽어(out), 곁답: 읽어(`${out}.웹.md`), 표시: fs.existsSync(mark), 옮김, 끝페이지, page };
   };
   const 오류판 = await 돌려('Gemini의 응답\n오류가 발생했습니다.\n다시 시도');
   assert.equal(오류판.오류 && 오류판.오류.kind, 'Gemini오류');
@@ -3115,6 +3117,20 @@ test('페이지 스크립트(Gemini 오류) — 답 파일을 쓰기 전에 보�
   assert.equal(진짜판.오류, null);
   assert.match(진짜판.답, /^# 아르곤 답 — 2026-11-13 01:49:48\n\n대화: https:\/\/gemini\.google\.com\/u\/8\/app\/772ae5c0aeca19a0\n올린 것: 화면05\.png\n\nGemini의 응답/);
   assert.deepEqual([진짜판.표시, 진짜판.옮김, 진짜판.기록.map((x) => x.step), 진짜판.셈.닫음], [false, null, ['done'], 1]);
+  // 이 실행이 시작된 뒤 agy 터미널이 먼저 쓴 답은 덮지 않고 웹 답을 곁에 둔다(12-25). 시작 전부터 있던 답(--덮어쓰기)과 때를 모르는 옛 부름은 그대로 쓴다
+  const 먼저온판 = await 돌려('Gemini의 응답\n\n{"웹":1}', { 있던답: '먼저 온 답', J: { 처음시각: Date.now() - 1000 } });
+  assert.deepEqual([먼저온판.오류, 먼저온판.답, 먼저온판.표시], [null, '먼저 온 답', false]);
+  assert.match(먼저온판.곁답, /\{"웹":1\}/);
+  const 받은줄 = 웹.결과가르기(먼저온판.기록.map((x) => JSON.stringify(x)).join('\n'), false);
+  assert.ok(받은줄.결과 === '받음' && 받은줄.곁.endsWith('답.md.웹.md'), '보고가 곁 파일을 알려 준다');
+  for (const J of [{ 처음시각: Date.now() + 60_000 }, {}]) {
+    const 덮는판 = await 돌려('Gemini의 응답\n\n{"웹":1}', { 있던답: '옛 답', J });
+    assert.match(덮는판.답, /\{"웹":1\}/);
+    assert.deepEqual([덮는판.곁답, '곁' in 덮는판.기록[0]], [null, false]);
+  }
+  const 문서JOB = (j) => JSON.parse(웹.페이지글(j, 1, '보내기').split('\n')[0].replace(/^globalThis\.JOB = /, '').replace(/;$/, ''));
+  const 작업감 = { 이름: '글', files: [], prompt: '지시', out: path.join(임시(), '답.md'), shots: 임시() };
+  assert.deepEqual([문서JOB({ ...작업감, 처음시각: 7 }).처음시각, '처음시각' in 문서JOB(작업감)], [7, false], '실행이 시작된 때가 페이지까지 간다');
   const 표시없음 = await 돌려('Gemini의 응답\n오류가 발생했습니다.\n다시 시도', { 표시: false });
   assert.equal(표시없음.오류 && 표시없음.오류.kind, 'Gemini오류', '표시가 없던 읽기(ENOENT)는 그대로 「Gemini오류」');
   const 못지움 = await 돌려('Gemini의 응답\n오류가 발생했습니다.\n다시 시도', { 지우기실패: true });

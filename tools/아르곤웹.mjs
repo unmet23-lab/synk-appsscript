@@ -387,9 +387,14 @@ const finish = async (text, url) => {
     finally { if (탭) await 탭.close().catch(() => {}); }
   }
   const names = files.map(base).join(" · ");
-  await fs.writeFile(out, 답파일글(head, now(), url, names, text), "utf8"); // 머리 꼴은 답파일몸과 짝(아르곤웹.js 판단함수)
+  const 글 = 답파일글(head, now(), url, names, text); // 머리 꼴은 답파일몸과 짝(아르곤웹.js 판단함수)
+  // 이 실행이 시작된 뒤 agy 터미널이 같은 자리에 답을 써 두었으면 덮지 않고 곁에 둔다(12-25) — 거꾸로 이 표시를 본 agy는 제 답을 곁에 둔다(tools/lib/카본agy보내기.js 묻고쓰기)
+  const 남답 = J.처음시각 > 0 && (await fs.stat(out).then((s) => s.mtimeMs >= J.처음시각 - 2000, () => false)); // 여유 2초는 아르곤웹.js 새답과 같다
+  const 곁 = `${out}.웹.md`;
+  if (남답) await fs.writeFile(곁, 글, "utf8");
+  else await fs.writeFile(out, 글, "utf8");
   await fs.unlink(mark).catch(() => {});
-  log({ step: "done", url, chars: text.length, out });
+  log({ step: "done", url, chars: text.length, out, ...(남답 ? { 곁 } : {}) });
   await page.close().catch(() => {});
 };
 
