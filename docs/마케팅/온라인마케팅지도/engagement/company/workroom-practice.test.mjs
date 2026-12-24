@@ -12,7 +12,7 @@ test('archived practice modules remain available without loading them in the wor
   t.after(async()=>{await app.stop();const target=resolve(directory);assert.ok(target.startsWith(resolve(tmpdir())+sep)&&target.split(sep).at(-1).startsWith('synk-practice-route-'));await rm(target,{recursive:true,force:true});});
   const address=await app.start(),base=`http://127.0.0.1:${address.port}`;
   const modules={
-    '/workroom-practice/model.mjs':'../../../../../experiences/shift-workbench/model.mjs',
+    '/workroom-practice/model.mjs':'./workroom-practice/model.mjs',
     '/workroom-practice/core.js':'../../../../../atlas/engine.js',
     '/workroom-practice/domain.js':'../../../../../atlas/domain.js',
     '/workroom-practice/temper-outcomes.js':'../../../../../atlas/temper-outcomes.js',

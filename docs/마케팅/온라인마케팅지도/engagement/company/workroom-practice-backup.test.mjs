@@ -10,7 +10,7 @@ import {backupWorkspace} from './workspace-backup.mjs';
 import {createMessenger} from '../../../../../tools/company-messenger/server.mjs';
 import engine from '../../../../../atlas/personalization.js';
 import temper from '../../../../../atlas/temper-outcomes.js';
-import * as M from '../../../../../experiences/shift-workbench/model.mjs';
+import * as M from './workroom-practice/model.mjs';
 
 const endpoint='/api/workroom-practice/state';
 const password='synthetic-backup-only-password';

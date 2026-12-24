@@ -3,7 +3,7 @@
 import engine from '../../../../../atlas/personalization.js';
 import '../../../../../atlas/domain.js';
 import temper from '../../../../../atlas/temper-outcomes.js';
-import {restore} from '../../../../../experiences/shift-workbench/model.mjs';
+import {restore} from './workroom-practice/model.mjs';
 
 const KIND='workroomPracticeSync';
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);

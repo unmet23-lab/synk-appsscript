@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 
 const root=new URL('../../../../../',import.meta.url);
-const shared=readFileSync(new URL('experiences/shift-workbench/model.mjs',root),'utf8');
+const shared=readFileSync(new URL('./workroom-practice/model.mjs',import.meta.url),'utf8');
 const modelNames=[...shared.matchAll(/export (?:const|function) (\w+)/g)].map(m=>m[1]);
 function fixture({crypto=webcrypto}={}){
   const storage=new Map(),reads=[],writes=[],handlers=new Map(),nodes=new Map();let renders=0,selected=null;
@@ -17,7 +17,7 @@ function fixture({crypto=webcrypto}={}){
   vm.runInContext(readFileSync(new URL('atlas/domain.js',root),'utf8'),context);
   vm.runInContext(readFileSync(new URL('atlas/temper-outcomes.js',root),'utf8'),context);
   vm.runInContext(readFileSync(new URL('atlas/personalization.js',root),'utf8'),context);
-  const upgrade=readFileSync(new URL('experiences/shift-workbench/storage-upgrade.mjs',root),'utf8').replaceAll('export ','');
+  const upgrade=readFileSync(new URL('./workroom-practice/storage-upgrade.mjs',import.meta.url),'utf8').replaceAll('export ','');
   vm.runInContext(`(()=>{${upgrade}\n${shared.replace(/^import [^\n]+\n/,'').replaceAll('export ','')} globalThis.practiceModel={${modelNames.join(',')}};})()`,context);
   vm.runInContext(readFileSync(new URL('./public/workroom-practice-sync.js',import.meta.url),'utf8'),context);
   vm.runInContext(readFileSync(new URL('./public/workroom-practice.js',import.meta.url),'utf8'),context);
@@ -102,7 +102,7 @@ test('saved work keeps requests and drafts readable without scores or an analyti
   f.action('history');const html=f.evaluate('wpPanel()');
   assert.equal((html.match(/추천·평가에 사용하지 않음/g)||[]).length,2);
   assert.match(html,/작성 중이던 내용/);assert.match(html,/완료한 실습의 작성물/);
-  assert.match(html,/내 요청문/);assert.match(html,/직접 작성한 내용/);
+  assert.match(html,/내 프롬프트/);assert.match(html,/직접 작성한 내용/);
   assert.match(html,/&lt;img src=x/);assert.match(html,/&lt;\/pre&gt;&lt;script&gt;/);
   assert.doesNotMatch(html,/<img src=x|<script>|undefined|NaN|첫 근거 확인/);
   f.evaluate(`wp.value.history.push({task:'research',at:'2026-10-03T00:00:00.000Z',correct:1,total:3,draft:'일반 완료 결과'})`);
