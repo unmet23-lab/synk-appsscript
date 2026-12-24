@@ -8,7 +8,7 @@
  *   반영되고있어 ?」 → 「응, 고쳐」. 그래서 압축이 끝난 바로 그 자리에 하네스가 한 장을 문맥에 넣는다 — 세션이 기억할 필요가 없다.
  *
  * 하는 일: 훅 입력(stdin JSON — source · cwd · transcript_path)을 읽어, SYNK 작업본에서 압축(source "compact")이 났고 그 세션이 기록 끝 24MB 안에서
- *   영상 일을 한 도구를 불렀으면(어시스턴트 tool_use의 명령 · 파일 경로에 편 폴더 · 영상 도구 이름, 또는 synk-video 스킬 부름)
+ *   영상 일을 했으면(영상 낱말이 나오고 편이나 영상 도구를 다섯 번 이상 만졌거나, synk-video 스킬을 불렀으면)
  *   .claude/skills/synk-video/SKILL.md 본문을 additionalContext로 내보낸다. 아니면 아무것도 내지 않는다.
  *   늘 끝 코드 0 — 이 훅 때문에 세션이 멈추지 않는다.
  * 등록: ~/.claude/settings.json hooks.SessionStart [{ matcher: "compact", hooks: [{ type: "command", command: "node <운영 사본>/tools/압축뒤입구.js" }] }]
@@ -24,6 +24,23 @@ const TAIL_BYTES = 24 * 1024 * 1024;   // 세션 기록 끝 24MB만 본다(압�
 // 그 글의 「synk-video · 시댄스」로 판정하면 거의 모든 세션이 걸린다(11-13 Fable 검수 1 — 세션 60개 가운데 59개)
 const VIDEO = /synkbrief_|yuhobuilds_|PULSE_포트폴리오|크레딧내기|드리미나내기|사람움직임[.]py|영상기준[.]js|첫컷검사[.]py|컷연속성검사|최종본검사|꾸러미점검|편집전점검|컷순서[.]json|컷표[.]json|영상지시문|이미지지시문|remotion[\\/]|_master[.]mp4|최종[.]mp4|에펙_조립|마감레일|어도비점검|모션색연속성|영상직시청관문|비트그리드|맞대결심사/;
 const BIG_LINE = 300 * 1024;            // 그림이 든 줄 — 도구 입력은 여기에 없다
+// VIDEO 낱말이 들었다고 다 영상 일은 아니다. 문서에서 낱말을 찾거나, 글을 고치거나, 커밋만 올린 세션도 압축할 때마다 11KB를 받고 있었다.
+// 12-24에 최근 세션 35개를 재니 넣은 460번 가운데 262번이 그랬다. 진짜 콘텐츠 세션은 압축할 때까지 편을 다섯 번 이상 만졌거나(대개 열 번이 넘는다)
+// synk-video를 부른 뒤였다. 그래서 낱말이 나온 데 더해, 찾기만 한 것을 빼고 실제로 돌리거나 쓰거나 연 부름이 이만큼은 되어야 넣는다.
+const ENOUGH = 5;
+// 편 폴더 이름(계정_제목_날짜, 손님 주문은 편_날짜)
+const EPISODE = /(?:LAB|SHIFT|synkbrief|yuhobuilds)_[^\s"'`\\/;|&(){}*]{1,80}_20\d{6}|편_20\d{6}/;
+// 파일을 열거나 쓴 부름은 편의 파일일 때만 센다. 영상 도구의 코드를 고치는 것은 영상 일이 아니다
+const EPISODE_FILE = /synkbrief_|yuhobuilds_|PULSE_포트폴리오|컷순서[.]json|컷표[.]json|(?:영상|이미지)지시문[\\/]|remotion[\\/]|_master[.]mp4|최종[.]mp4/;
+// 찾고 견주고 보여 주기만 하는 프로그램. ssh로 가는 일꾼 서버에서는 영상을 만들지 않는다
+const SEARCH_CMD = /^(?:git|gh|grep|rg|find|Select-String|sls|diff|cmp|echo|printf|ssh|scp)(?:[.]exe)?$/i;
+// 돌려도 영상 일이 아닌 것: 기록 찾기와 올리기, 시험, 문법 점검
+const NOT_WORK = /(?:기록찾기|결정|바로올리기|오리진판|오리진업무|지금상태|일꾼시험|관련시험)[.](?:js|cjs|mjs)|\s--(?:test|check)\b|\bpy_compile\b/;
+// 받은 글을 그대로 돌리는 프로그램. 붙여 쓴 글(heredoc)은 이 프로그램이 받을 때만 명령으로 본다(cat으로 문서를 쓴 글은 명령이 아니다)
+const RUNNER = /^(?:node|python[\d.]*|py|bash|sh|pwsh|powershell)(?:[.]exe)?$/i;
+const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n([\s\S]*?)(?:\n[ \t]*\2(?=\s|$)|$)/g;
+// 프로그램 이름 앞에 붙는 것: 괄호, do, time, timeout 90, 변수=값
+const WRAPPER = /^(?:[({!\s]+|(?:do|then|else|time|nohup|exec|env)\s+|timeout\s+(?:-\S+\s+)*\S+\s+|[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)(?:\s+|$))/;
 
 function readStdin() {
   try { return fs.readFileSync(0, 'utf8'); } catch { return ''; }
@@ -63,8 +80,37 @@ function skillBody(root) {
   return text.replace(/^---[\s\S]*?\n---\r?\n/, '').trim();   // 머리말(이름 · 설명)은 빼고 본문만
 }
 
-// 세션 기록(JSONL 끝 부분)에 영상 일을 한 도구 부름이 있나 — 어시스턴트 tool_use의 입력과 synk-video 스킬 부름만 본다
+function programOf(part) {
+  let s = part;
+  for (let cut = s.replace(WRAPPER, ''); cut !== s; cut = s.replace(WRAPPER, '')) s = cut;
+  const m = /^(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(s);
+  return m ? (m[1] || m[2] || m[3]).split(/[\\/]/).pop() : '';   // 변수=값뿐인 조각은 빈 글
+}
+
+// 명령에서 실제로 돌리거나 연 조각의 글만 남긴다. 따옴표 안의 | 와 ; 는 명령을 나누지 않는다
+function workedText(command) {
+  const bodies = [];
+  const flat = command.replace(HEREDOC, (_, quote, tag, rest, body) => ` \u0001${bodies.push(body) - 1}\u0001${rest}\n`);
+  const parts = flat.match(/(?:"(?:[^"\\]|\\[\s\S])*"|'[^']*'|[^"'|;&\n]+)+/g) || [];
+  return parts.map((part) => {
+    const program = programOf(part);
+    if (SEARCH_CMD.test(program) || NOT_WORK.test(part)) return '';
+    return part.replace(/\u0001(\d+)\u0001/g, (_, i) => (RUNNER.test(program) ? bodies[Number(i)] : ''));
+  }).join('\n');
+}
+
+// 도구 부름 하나가 편이나 영상 도구를 실제로 만졌나(찾기만 한 Grep · Glob은 아니다)
+function touchesVideo({ name, input }) {
+  if (name === 'Grep' || name === 'Glob') return false;
+  const file = input.file_path || input.notebook_path;
+  if (typeof file === 'string') return EPISODE_FILE.test(file) || EPISODE.test(file);
+  const text = typeof input.command === 'string' ? workedText(input.command) : '';
+  return VIDEO.test(text) || EPISODE.test(text);
+}
+
+// 세션 기록(JSONL 끝 부분)에서 영상 일을 했나 — 어시스턴트 tool_use의 입력과 synk-video 스킬 부름만 본다
 function didVideoWork(log) {
+  let words = false, touched = 0;
   for (const line of String(log || '').split('\n')) {
     if (!line || line[0] !== '{' || line.length > BIG_LINE || line.includes(MARK)) continue;
     let o;
@@ -74,7 +120,9 @@ function didVideoWork(log) {
       if (!b || b.type !== 'tool_use' || !b.input) continue;
       if (b.name === 'Skill' && /synk-video/.test(String(b.input.skill || ''))) return true;
       const said = [b.input.command, b.input.file_path, b.input.path, b.input.pattern].filter((v) => typeof v === 'string').join('\n');
-      if (VIDEO.test(said)) return true;
+      if (VIDEO.test(said)) words = true;
+      if (touchesVideo(b)) touched++;
+      if (words && touched >= ENOUGH) return true;
     }
   }
   return false;
@@ -154,4 +202,4 @@ function main() {
 }
 
 if (require.main === module) process.exitCode = main();
-module.exports = { contextFor, didVideoWork, inferVideoStage, isLookupCommand, synkRoot, MARK, VIDEO };
+module.exports = { contextFor, didVideoWork, touchesVideo, inferVideoStage, isLookupCommand, synkRoot, MARK, VIDEO, ENOUGH };
