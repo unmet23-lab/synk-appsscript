@@ -384,6 +384,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: 10-10 감시·재현으로 찾았다. 공용 작업본에 GPT 대화가 붙어 있으면 Codex 데스크톱이 검토 요약용 `git diff <merge-base> --raw --numstat`를 돌린다. 이 diff는 끝에 인덱스를 새로 고치며 잠금을 잡고(`diff.autoRefreshIndex` 기본값), 파일이 바뀌면 Codex가 `taskkill /t /f`로 늦게 죽여 0바이트 잠금이 남는다. `GIT_OPTIONAL_LOCKS=0`·`--no-optional-locks`는 `git status`에만 듣고 diff의 새로 고침은 못 막는다. 근거는 `.tmp/index-lock-20261010/`.
 - 고침: 10-13 유호님 승인으로 공용 `.git/config`에 `diff.autoRefreshIndex=false`를 넣었다(재현에서 잠금 0/5). 그래도 생긴 잠금은 `node tools/git잠금.js`로 판별하고, 주인이 없을 때만 `--정리`로 지운다(0바이트 · 10초 넘음 · 잠금보다 먼저 시작한 git 프로세스 없음일 때만, 프로세스 목록을 못 읽으면 안 지움). 잠금보다 뒤에 시작한 git은 주인이 될 수 없다(잠금은 O_EXCL로 만든다). 되돌리기는 `git config --unset diff.autoRefreshIndex`. 주인 판정은 `git.exe` 프로세스만 센다 — 지금 이 PC에서 git을 부르는 Claude·Codex 앱은 git CLI를 쓰지만, libgit2 계열 클라이언트(GitKraken 등)를 들이면 이 판정을 다시 본다.
 - 다시 확인: `git config --show-origin --get diff.autoRefreshIndex`가 `.git/config`의 `false`이고, `node tools/git잠금.js`가 「잠금 없음」이다(10-17). 새 잠금이 또 생기면 다른 원인이니 `.tmp/index-lock-20261010/`의 감시 도구로 다시 본다.
+- 12-24 덧붙임(Claude, 운영 사본): `운영사본.js`와 올리기 끝 줄이 「따라가지 못했다 — 멈춤: index.lock이 풀리지 않아 옮기지 않았다 — index.lock 주인 있음 — 잠금보다 먼저 시작한 git 27개」를 되풀이했다. 16:34에 남은 0바이트 잠금 하나 때문에 운영 사본이 83분 동안 16:15 판에 머물렀고, 그동안 Windows 예약은 옛 코드로 돌았다. 세어진 27개는 모두 `core.fsmonitor`가 작업 사본마다 띄우는 `git fsmonitor--daemon`이었다. 이 데몬은 인덱스를 읽지도 쓰지도 않으면서 몇 시간씩 떠 있어, 주인으로 세면 한번 남은 잠금이 영영 풀리지 않는다. 고침: `tools/git잠금.js`가 데몬을 빼고 센다(`tests/git잠금.test.js`). 명령줄을 못 읽은 git은 전처럼 주인일 수 있다고 본다. 다시 확인: `node tools/운영사본.js`의 「마지막 갱신」이 `stopped`가 아니고 HEAD가 origin 가까이 있으면 된다.
 
 ## 커밋과 공용 인덱스
 
