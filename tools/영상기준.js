@@ -8,6 +8,8 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
 const { 원문작업본 } = require('./lib/공용작업본.js');
+const { 줄임, 첫문장정리 } = require('./lib/첫문장.js');
+const { 교훈줄 } = require('./lib/LAB교훈.js');
 const 장부 = require('./흠장부.js');
 const 현장주입 = require('./현장주입.js');
 const 슬롭색인 = require('./슬롭색인짓기.js');
@@ -621,7 +623,6 @@ const 단계판 = {
   편집: { 원칙: [5, 7, 8, 6, 12], 카드: ['편집', '자막', '소리'] },
   마감: { 원칙: [12, 7, 6], 카드: ['마감검수', '굽기전검수', '받은뒤검수'], 이력: true },
 };
-const 줄임 = (글, n) => { const s = String(글 || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
 
 // 「기획」 · 「plan」처럼 받은 단계 이름 → 한글 단계 이름. 비었으면 ''이고, 모르는 이름이면 null이다.
 function 단계정규화(값) {
@@ -715,59 +716,6 @@ function 팩단계줄(r, 판) {
   return ['', `[컨셉 팩 · 이 단계] ${줄[0]}`, ...고른.map(x => 줄임(x, 400)), ...얇음];
 }
 
-// 할 것 글의 첫 문장 — 괄호 깊이 밖의 마침표나 한국어 서술어(「…다」) 뒤 줄표 · 구분표에서만 끊어
-// 보조사(-마다 · -보다 · -에다)나 괄호 조건을 문장 끝으로 잘못 자르지 않는다.
-// 첫 문장이 40자 아래로 짧고 줄표(—) 풀이가 이어지면 그 풀이 문장 하나를 붙인다(한도 안일 때만).
-function 종결어미(조각) {
-  let t = 조각.trimEnd();
-  while (t.endsWith(')')) {
-    let d = 0, idx = -1;
-    for (let j = t.length - 1; j >= 0; j--) {
-      if (t[j] === ')') d++;
-      else if (t[j] === '(') { d--; if (d === 0) { idx = j; break; } }
-    }
-    if (idx < 0) break;
-    t = t.slice(0, idx).trimEnd();
-  }
-  if (t.length < 2 || !t.endsWith('다')) return false;
-  const 앞 = t.charCodeAt(t.length - 2);
-  if (앞 < 0xAC00 || 앞 > 0xD7A3) return false;
-  const 종성 = (앞 - 0xAC00) % 28;
-  return 종성 === 4 || 종성 === 20 || '없같많적크작좋맞높낮짧길쉽렵싶'.includes(t[t.length - 2]);
-}
-function 첫문장찾기(s) {
-  let 깊이 = 0;
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i];
-    if (ch === '(') { 깊이++; continue; }
-    if (ch === ')') { if (깊이 > 0) 깊이--; continue; }
-    if (깊이 > 0) continue;
-    if ((ch === '.' || ch === '?' || ch === '!') && (i === s.length - 1 || /\s/.test(s[i + 1]))) {
-      if (i > 0 && /[가-힣)』」"'”’]/.test(s[i - 1])) return { 글: s.slice(0, i + 1).trimEnd(), 끝: i + 1, 줄표: false };
-    }
-    if (/\s/.test(ch)) {
-      const 앞 = s.slice(0, i);
-      const 뒤 = s.slice(i);
-      const m줄표 = /^\s+—\s+/.exec(뒤);
-      if (m줄표 && 종결어미(앞)) return { 글: 앞.trimEnd(), 끝: i + m줄표[0].length, 줄표: true };
-      const m구분 = /^\s+(?:·|✓|❌)\s+/.exec(뒤);
-      if (m구분 && 종결어미(앞)) return { 글: 앞.trimEnd(), 끝: i + m구분[0].length, 줄표: false };
-    }
-  }
-  return { 글: s, 끝: s.length, 줄표: false };
-}
-function 첫문장정리(글, n) {
-  const s = String(글 || '').replace(/\s+/g, ' ').trim();
-  const 한도 = Math.round(n * 1.3);
-  const m = 첫문장찾기(s);
-  let 첫 = m.글;
-  if (m.줄표 && 첫.length < 40) {
-    const 둘 = 첫문장찾기(s.slice(m.끝));
-    if (둘.글 && 첫.length + 3 + 둘.글.length <= 한도) 첫 = `${첫} — ${둘.글}`;
-  }
-  return 첫.length <= 한도 ? 첫 : 줄임(첫, n);
-}
-
 // 편 이력 → 단계 슬라이스 블록(12-08). 예전에는 흠 장부 시작글(LAB은 교훈 표까지 5,000자 넘게)을 마감에서만 700자로 잘라
 // 문장 가운데서 끊기고, 기획 · 콘티 · 편집에는 LAB 교훈이 하나도 실리지 않았다. 이제 항목마다 완결된 한 줄로 낸다.
 //   LAB 교훈 — 기획 · 콘티 · 편집 · 마감에 여섯 줄(그 단계 낱말이 첫 문장에 든 교훈을 먼저 고르고 표 순서 — 다시 · 횟수 · 최근 — 로 채운다).
@@ -792,7 +740,7 @@ function 이력단계줄(r, 단계) {
     LAB교훈 = 고른.length;
     const 전체수 = Number.isInteger(표.교훈수) ? 표.교훈수 : 표.줄.length;
     줄.push('', `[LAB 교훈 · ${단계}] 이해 시험 · 판본 회차에서 떨어진 까닭 ${전체수}개 가운데 다시 나온 것부터 (${출처.LAB교훈})`,
-      ...고른.map(e => `  · ${e.id} ${첫문장정리(e.할것, 110)}${e.다시 ? ` (재발 ${e.다시}회)` : ''}`));
+      ...고른.map(교훈줄));
     if (전체수 > 고른.length) 줄.push(`  (+ 외 ${전체수 - 고른.length}개 — node tools/LAB교훈.js 시작 ${표.단계} --모두)`);
     if (표.안올림) 줄.push(`  교훈 표에 아직 안 올린 기록 ${표.안올림}개 — 회차를 닫기 전에 node tools/LAB교훈.js --점검 ${표.단계 === '판본' ? '판본' : '이해'}이 0이 되게 표를 고친다`);
   }

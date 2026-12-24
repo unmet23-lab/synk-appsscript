@@ -275,7 +275,7 @@ test('이해 시험 전 — 못 잰 영상 · 도구 실패는 확인할 것 한
   assert.deepEqual(codes(멈춤.줄), ['확인:screen-text-failed']);
 });
 
-// 배우는 말 칸은 천천히(11-26 유호님) — 렌더한 화면 시간표로 배우는 말 한국어 글이 3.5초 넘게 머무는지 잰다
+// 배우는 말 칸(11-26 유호님) — 렌더한 화면 시간표로 배우는 말 한국어 글이 읽을 만큼 머무는지 잰다. 머물 시간은 만든 날에 따라 다르다(tools/lib/배움기준.js)
 const 배움편 = (t, { 계획 = null, prep = {} } = {}) => {
   const f = fixture(t, { name: 'LAB_키읔_20261126', prep });
   if (계획) { fs.mkdirSync(path.join(f.bundle.dir, '영상칸'), { recursive: true }); fs.writeFileSync(path.join(f.bundle.dir, '영상칸', '계획.json'), JSON.stringify(계획)); }
@@ -358,8 +358,6 @@ test('자막튐은 영상마다 확인할 것 한 줄(막지 않음) — 「화�
 });
 
 test('12-07 이후 LAB 편 — 배우는 말 최소 머묾이 2.0초로 완화된다(초당 13자 읽기 시간은 유지)', (t) => {
-  const { PACE_RELAX_FROM } = require('../tools/lib/화면글관문.js');
-  assert.equal(PACE_RELAX_FROM, '20261207');
   const 짧은말 = { 말: '잠깐만', 한글: '잠깐만!', 읽기: 'жамкканман', 뜻: 'Түр хүлээ!', 초: 2.2, 칸: ['s3'], 음성: ['m1'] };
   const f = fixture(t, { name: 'LAB_완화_mn_20261207' });
   fs.mkdirSync(path.join(f.bundle.dir, '영상칸'), { recursive: true });
@@ -374,4 +372,18 @@ test('12-07 이후 LAB 편 — 배우는 말 최소 머묾이 2.0초로 완화�
   const 읽기부족 = screenTextFindings(f.bundle, [f.video], { run: fake(f.bundle, f.video, { 걸림: [], 시간표: [['잘 먹었어!', 5, 2.2]] }), save: false });
   assert.deepEqual(codes(읽기부족), ['고칠:screen-text-배우는말']);
   assert.match(읽기부족[0].message, /2\.2초만 있다 — 2\.[67]초 넘게/);
+});
+
+test('12-15 이후 LAB 편 — 세 줄 가운데 가장 긴 줄만 초당 13자로 재고 1.8초를 넘기면 된다. 굽기 전 점검과 같은 값이다', (t) => {
+  // 「어떻게 오셨어요」(12-19)는 세 줄을 더하면 3.9초가 필요했다. 칸은 3.5초를 넘길 수 없으니 규칙대로 만들어도 늘 막혔다
+  const 말 = { 말: '어떻게 오셨어요', 한글: '어떻게 오셨어요?', 읽기: 'от-то-ке о-щёс-со-ё?', 뜻: 'Ямар хэргээр ирсэн бэ?', 초: 3.5, 칸: ['s7'], 음성: ['s7'] };
+  const f = fixture(t, { name: 'LAB_어떻게_mn_20261219', prep: { 배우는말: [말] } });
+  const 재기 = (초) => screenTextFindings(f.bundle, [f.video], { run: fake(f.bundle, f.video, { 걸림: [], 시간표: [['어떻게 오셨어요?', 9, 초]] }), save: false });
+  assert.deepEqual(codes(재기(3.4)), []);
+  assert.deepEqual(codes(재기(1.8)), []);
+  assert.deepEqual(codes(재기(1.6)), ['고칠:screen-text-배우는말']);
+  assert.match(재기(1.6)[0].message, /1\.6초만 있다 — 1\.8초 넘게/);
+  // 가장 긴 줄이 34자면 2.6초가 필요하다
+  말.뜻 = 'Та ямар ажлаар энд ирсэн юм бэ дээ';
+  assert.match(재기(2.2)[0].message, /2\.2초만 있다 — 2\.6초 넘게/);
 });

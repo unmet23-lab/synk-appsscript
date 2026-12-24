@@ -3,7 +3,7 @@
  * 「__SYNK_TEXT__{…}」 한 줄로 콘솔에 낸다. 검사 도구가 renderFrames의 onBrowserLog로 받는다. 편 코드는 바꾸지 않는다.
  *
  * 글 덩이: 글 마디(text node)를 가장 가까운 블록 조상(display가 inline · contents가 아닌 요소)으로 묶는다 — 한 낱말을 글자마다
- *   다른 색 span으로 칠한 꼴(물개의 tint)도 한 덩이가 된다. 글자마다 inline-block으로 따로 튀는 줄(제작 절차 「말 글씨」의 튀는 글자 — 11-26부터)은
+ *   다른 색 span으로 칠한 꼴(물개의 tint)도 한 덩이가 된다. 글자마다 inline-block으로 따로 튀는 줄(LAB_영상.md#lab-lettering의 튀어나오는 글자 — 11-26부터)은
  *   그 줄 요소에 data-synk-line을 달면 한 덩이로 묶고, 띄어쓰기는 화면 틈이 아니라 원문의 빈칸 마디로 둔다(틈으로 재면 커지고 기운 글자 때문에 빈칸이
  *   빠지거나 끼었다 — 11-26 GPT GA2). 달지 않은 한 글자 카드(「물」 · 「개」)는 지금처럼 따로 센다(GA1). 덩이마다 글 · 자리(뷰포트 px) · 보이는 정도(조상 opacity의 곱을 글자 수로 가중한 평균) ·
  *   글자 크기 · 색을 적는다. display:none · visibility:hidden · 화면 밖 · 0 크기는 뺀다.

@@ -365,7 +365,7 @@ function loadPieces(accounts, cfg) {
 function checkOriginal(name, original, accounts) {
   // 쓸날 — 날짜 꼴이 아니면 「그날부터」 셈(글자 비교)이 틀어진다. 노래 원본은 쓸날이 있어야 판을 받는다: 씨앗 계정의 21:00 칸은 닫혀 있지 않아,
   // 쓸날 없는 노래 원본을 그대로 셈에 넣으면 --쓰기가 씨앗의 빈 21:00 칸(D+4 · D+5)에 바로 달고, 그 뒤 07 · 15시 제작 회차가 그날 줄 편을 만들면
-  // 같은 칸에 두 번 걸린다(11-11 Fable 검수 — 제작 절차 「LAB 하루 두 편」 10 ⑤: 쓸날 = 21:00 노래 칸을 여는 날). 그런 원본은 여기서 던지지 않고
+  // 같은 칸에 두 번 걸린다(11-11 Fable 검수. 쓸날 = 21:00 노래 칸을 여는 날). 그런 원본은 여기서 던지지 않고
   // loadPieces가 「기다림」으로 적어 셈에서 뺀다(11-12 — 던지면 만들던 노래 원본 하나가 돌림표의 모든 명령을 세운다).
   // 빈 문자열 · 「미정」은 「아직 안 정함」이다(11-12 저녁 — 던지면 돌림표가 다시 선다): 꼴 검사에서 빼고 loadPieces가 기다림으로 본다. 틀린 날짜는 계속 던진다.
   const day = original.쓸날;
@@ -675,7 +675,7 @@ function waitingLine(run) {
   const lines = [];
   if (songs.length) {
     lines.push(`! 쓸날 없는 노래 원본 ${songs.length} — 셈에서 뺐다(이 원본들은 판을 받지 않는다): ${songs.map((w) => w.piece).join(' · ')} — `
-      + '21:00 노래 칸을 여는 날을 「돌림」.쓸날(YYYY-MM-DD)에 적는다(node tools/판본글잇기.js 돌림 <편 폴더> 전부 --형식 노래 --쓸날 <날짜> · 제작 절차 「LAB 하루 두 편」 10 ⑤). 연재 원본이면 뒤 차례도 이 원본을 기다린다');
+      + '21:00 노래 칸을 여는 날을 「돌림」.쓸날(YYYY-MM-DD)에 적는다(node tools/판본글잇기.js 돌림 <편 폴더> 전부 --형식 노래 --쓸날 <날짜>). 연재 원본이면 뒤 차례도 이 원본을 기다린다');
   }
   if (pending.length) lines.push(`! 쓸날 「미정」인 원본 ${pending.length} — 판을 받지 않는다: ${pending.map((w) => w.piece).join(' · ')} — 여는 날이 정해지면 「돌림」.쓸날(YYYY-MM-DD)에 적는다`);
   return lines.join('\n');
