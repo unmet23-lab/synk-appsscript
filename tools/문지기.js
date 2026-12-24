@@ -262,7 +262,7 @@ async function 안전검사({ root, 바탕, 머리 }) {
   if (공개.켜짐 === false) 막음.push('공개 검사의 허용 목록(tools/공개검사_허용.json)이 없어 개인정보를 확인하지 못했다. 그 파일을 되살린 뒤 보낸다');
   for (const x of 공개.걸림 || []) 막음.push(`${x.규칙}: ${x.경로}${x.줄 ? `:${x.줄}` : ''} ${x.값 || ''}`.trim());
 
-  const 용량 = 돌리기(process.execPath, [path.join(__dirname, 'git-storage-check.cjs'), '--base', 바탕, '--head', 머리, '--allow-lazy-fetch'], { cwd: root, 허용: null, timeout: 180000 });
+  const 용량 = 돌리기(process.execPath, [path.join(__dirname, 'git-storage-check.cjs'), '--base', 바탕, '--head', 머리, '--allow-lazy-fetch'], { cwd: root, 허용: null, timeout: 600000 }); // 세션 수십 개가 도는 PC에서는 큰 변경 하나에 3분 가까이 걸린다(12-25)
   if (용량.status !== 0) 막음.push(`저장 용량 검사: ${`${용량.stdout}\n${용량.stderr}`.trim().split('\n').slice(0, 6).join(' / ').slice(0, 600)}`);
   return { 막음, 알림, 줄: [`더한 줄 ${줄수}개와 커밋 메시지에서 비밀키, 개인정보, 충돌 표시, 큰 파일을 봤다`] };
 }

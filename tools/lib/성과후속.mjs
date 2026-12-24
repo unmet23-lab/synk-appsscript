@@ -162,14 +162,27 @@ function 검수자리(폴더, 대기, 시작, 지금ms, 결과) {
   }
   목록.sort((a, b) => b.ms - a.ms);
   if (원본) 목록.unshift({ 폴더, 보관: false });
+  // 새 검수(tools/검수.mjs)의 기록은 옛 폴더 옆 「깨보기」에 있다.
+  const 새자리 = path.join(path.dirname(폴더), 새기록방);
+  if (fs.lstatSync(새자리, { throwIfNoEntry: false })?.isDirectory()) 목록.unshift({ 폴더: 새자리, 보관: false, 새것: true });
   return 목록;
+}
+
+const 새기록방 = '깨보기';
+const 새기록인가 = 폴더 => path.basename(폴더) === 새기록방;
+/** 검수 하나의 지적. 새 검수에서는 고쳐서 시험이 초록이 된 흠이 반영한 지적이다. */
+function 지적표읽기(위치) {
+  if (!새기록인가(path.dirname(위치))) return 작은파일(path.join(위치, '지적표.json'), 512 * 1024);
+  const g = 작은파일(path.join(위치, '기록.json'), 1024 * 1024);
+  return { 이름: g.이름, 지적: g.지적.map(f => ({ 문제: f.제목, 등급: 'P1', 처리: f.상태 === '고침' ? '반영' : '' })) };
 }
 
 export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기 = [], 조회ms = 지금ms) {
   const 결과 = 빈검수('정상'), 작업 = new Set(), 기록 = 기준들.map(() => new Map());
   const 정렬 = [...장목록].sort((a, b) => b.length - a.length);
   const 후보 = new Map();
-  const 작업찾기 = 이름 => 정렬.find(k => 이름 === 'origin-' + k || 이름.startsWith('origin-' + k + '-'));
+  const 소문자 = s => s.toLowerCase(); // 새 검수의 이름은 소문자로만 적는다
+  const 작업찾기 = 이름 => 정렬.find(k => 소문자(이름) === 소문자('origin-' + k) || 소문자(이름).startsWith(소문자('origin-' + k + '-')));
   for (const 자리 of 검수자리(폴더, 대기, 시작, 조회ms, 결과)) {
     let 목록;
     try {
@@ -184,9 +197,9 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기
       try {
         const 위치 = path.join(자리.폴더, d.name);
         확인(d.isDirectory() && fs.lstatSync(위치).isDirectory());
-        const 묶음 = 작은파일(path.join(위치, '묶음.json'), 1024 * 1024);
+        const 새것 = 새기록인가(자리.폴더), 묶음 = 작은파일(path.join(위치, 새것 ? '기록.json' : '묶음.json'), 1024 * 1024);
         const ms = Date.parse(묶음.만든때), 이름 = 묶음.이름;
-        확인(묶음.도구 === 'tools/검수묶음.mjs' && typeof 이름 === 'string' && Number.isFinite(ms));
+        확인((새것 || 묶음.도구 === 'tools/검수묶음.mjs') && typeof 이름 === 'string' && Number.isFinite(ms));
         확인(이름 === d.name || (자리.보관 && d.name.startsWith(이름) && /^(?:__\d+)+$/.test(d.name.slice(이름.length))));
         const id = 작업찾기(이름);
         확인(id);
@@ -201,7 +214,7 @@ export function 반복확인(폴더, 장목록, 시작, 지금ms, 이력, 대기
   결과.제외 += Math.max(0, 최신.length - 160);
   for (const { 이름, id, 위치, ms, 보관 } of 최신.slice(0, 160)) {
     try {
-      const 표 = 작은파일(path.join(위치, '지적표.json'), 512 * 1024);
+      const 표 = 지적표읽기(위치);
       확인(표.이름 === 이름 && Array.isArray(표.지적) && 표.지적.every(i => i && typeof i.문제 === 'string'));
       결과.읽은묶음++;
       if (보관) 결과.보관묶음++;
