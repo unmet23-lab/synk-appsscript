@@ -318,8 +318,10 @@ test('네 언어 고객 화면과 초안은 실제 보낸 상품과 원화 금�
     assert.ok(entry.notice.startsWith(c.notice.replace('{amount}',quote.total).replace('{number}',quote.number)));
     assert.equal(entry.guidance,c.guidance);
     assert.ok(c.invalid&&c.reply&&c.agree&&c.waiting&&c.accepted);
-    // 수락 뒤의 제목이 손님의 계좌 정보를 기다린다는 말로 읽히지 않게, 계좌를 알려 주는 쪽을 앞에 적는다(12-25)
-    if(lang!=='ko')assert.match(c.waiting,/^SYNK /);
+    // 수락 뒤의 제목은 손님의 계좌를 기다린다는 말로 읽히지 않게 SYNK가 계좌를 알려 준다고 적고,
+    // 아직 돈을 보내지 말라는 말은 메일과 화면에서 같은 세기로 적는다(12-25)
+    assert.equal(c.waiting,{ko:'은행 계좌 안내 대기 중',en:'SYNK will send you its bank details',mn:'SYNK төлбөр хүлээн авах дансаа танд мэдэгдэнэ',ru:'SYNK сообщит вам реквизиты для оплаты'}[lang]);
+    for(const k of ['invitation','before','guidance','notice'])assert.match(c[k],{ko:/송금하지 마/,en:/do not transfer money/i,mn:/бүү шилжүүлээрэй/,ru:/не переводите деньги/i}[lang]);
   }
 });
 
