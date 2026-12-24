@@ -105,7 +105,7 @@ export async function mountCup(root, shell) {
   const stand = cup => fresh({ cup, pace: mine ? mine.pace : START.pace, line: 0 }, aimAt(cup + 1));
   function show() {
     if (!now || calm) return Promise.resolve();
-    if (now.fill > 0) { do turn = (turn + 1) % TURN.length; while (!view.cups.has(TURN[turn] + 1)); swap(stand(mine ? mine.cup : TURN[turn])); }
+    if (now.fill > 0) { const to = TURN.map((_, i) => (turn + 1 + i) % TURN.length).find(i => view.cups.has(TURN[i] + 1)); turn = to ?? turn; swap(stand(mine ? mine.cup : to === undefined ? now.n - 1 : TURN[to])); }        // 그림 판을 되찾는 사이면 보이던 잔을 그대로 쓴다
     return new Promise(done => { act = { rest: now.slide < 1 ? .95 : .45, done }; });
   }
   function perform(dt) {
