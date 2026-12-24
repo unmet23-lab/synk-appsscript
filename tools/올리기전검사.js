@@ -15,7 +15,7 @@
  *   ⑤ 글자·안전 영역 — 영상 0.5초마다와 표지를 윈도우 글자 인식(tools/lib/글자인식.js)으로 읽어, SNS 키트 cover916 안전 영역
  *      (1080×1920 기준 x 65~920 · y 269~1428, 키트를 따른 Remotion 편과 같은 값)과 작은 글자를 본다(tools/SNS키트굽기.js의 기준).
  *      준비.json에 「키트원고」(SNS 키트 원고 HTML)가 있으면 tools/SNS키트굽기.js 검사를 그대로 돌린다.
- *   ⑥ 게시글 규칙(tools/lib/게시글규칙.js) — 첫 125자 훅, 인스타 해시태그 5개, 상대 날짜·내부 번호·도구 이름, 플랫폼 한도,
+ *   ⑥ 게시글 규칙(tools/lib/게시글규칙.js) — 첫 125자 훅, 인스타 해시태그 5개, 상대 날짜·내부 번호·도구 이름, 플랫폼 한도, 몽골 네 계정의 사전예약 주소,
  *      블로그·링크드인 원고의 숫자가 영상(화면 글·나레이션)·게시글과 맞는지
  *   ⑦ 올릴 칸 — 원본 파일(화질 낮춘 사본 아님), 유튜브 제목·언어·아동용 아님, AI 표시(유튜브·인스타·페북 누락은 고칠 것, 틱톡 누락과 실사 AI·AI 나레이션의 AI표시: false 오기재는 2026-12-09 편부터 고칠 것 · 이전 편은 확인할 것 · 실사 촬영/육성 예외는 준비.json 「AI표시판단」), 시각·슬롯·시한, 글 속 링크 응답 200
  *   ⑧ 가져갈 프롬프트(10-22, yuhobuilds만) — 준비.json 「프롬프트」가 없으면 확인할 것, 있으면 synk.im/prompts 응답 200과 그 항목이 공개본에 있는지
@@ -1895,7 +1895,7 @@ async function run(dir, opts = {}) {
     if (!plate.texts.source.length) add(FIX, 'no-text', where, '게시글을 찾지 못했다 — 판에 「원고」(원고.json) 또는 「게시글」을 적는다');
     const 첫댓글 = plate.platform === 'facebook' ? 묶음.resolve(bundle, plate.raw.첫댓글) : null;
     for (const f of 규칙.checkPlate(plate.texts, {
-      brand: prep.브랜드, language: plate.language, platform: plate.platform,
+      brand: prep.브랜드, language: plate.language, platform: plate.platform, account: plate.account, time: plate.time,
       dateYmd, allowFbExternalUrl: Boolean(bundle.prep?.외부링크판단),
       firstCommentFile: 첫댓글 && fs.statSync(첫댓글, { throwIfNoEntry: false })?.isFile() ? 묶음.readText(첫댓글) : null,
     })) add(f.level, f.code, `${where} ${f.where}`, f.message);

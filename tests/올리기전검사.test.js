@@ -81,6 +81,51 @@ test('페이스북 본문에는 우리 주소를 두고, 다른 사이트 주소
   assert.ok(codes(규칙.checkPlate({ caption: url }, { ...ctx, allowFbExternalUrl: true })).includes('고칠 것:first125-link'));
 });
 
+test('몽골 네 계정의 본문에는 그 계정의 사전예약 주소가 있어야 한다 — 12월 23일 편부터 2027년 2월 출시까지', async (t) => {
+  const 긴글 = '가'.repeat(130), 줄 = (key) => `📣 SYNK 2027 оны 2-р сард албан ёсоор нээгдэнэ. Урьдчилан бүртгүүлэх: synk.im/reserve/?from=${key}`;
+  const 걸림 = (caption, ctx, 더 = {}) => codes(규칙.checkPlate({ title: '제목', caption, ...더 }, { dateYmd: '20261223', time: '2026-12-26T21:00:00+09:00', ...ctx })).filter((c) => /reserve-line/.test(c));
+  for (const platform of ['instagram', 'facebook', 'youtube', 'tiktok']) {
+    const account = `lab-${platform}`, ctx = { account, platform };
+    // 틱톡 이야기 편은 문장을 줄여 쓴다. 문장이 달라도 주소와 꼬리표가 맞으면 지나간다.
+    for (const 맞음 of [`${줄(account)}\n#солонгосхэл`, `📣 SYNK 2027 оны 2-р сард нээгдэнэ: synk.im/reserve/?from=${account}`, `Https://www.synk.im/reserve?utm_source=a&from=${account}❤️`, `«synk.im/reserve/?from=${account}»`, `(synk.im/reserve/?from=${account})에서 봐요`])
+      assert.deepEqual(걸림(`${긴글}\n${맞음}`, ctx), [], `${account} ${맞음}`);
+    for (const 틀림 of ['', 줄('lab-mn'), 줄('lab-uz-instagram'), 줄(`${account}2`), 줄(`${account}-аар орно уу`), 줄(`${account}에서`), '📣 synk.im/reserve/', `synk.im/korean/topik-mock/?from=${account}`, `https://synk.im.example.com/reserve/?from=${account}`])
+      assert.deepEqual(걸림(`${긴글}\n${틀림}`, ctx), ['고칠 것:reserve-line'], `${account} ${틀림}`);
+    assert.deepEqual(걸림(긴글, ctx, { firstComment: 줄(account) }), ['고칠 것:reserve-line'], `${account} 첫 댓글에만`);
+    assert.deepEqual(걸림('', ctx), [], '글이 없으면 no-caption 하나로 알린다');
+  }
+  // 다른 나라 계정과 12월 22일까지 만든 편은 보지 않는다. 출시하는 달에는 알리기만 하고 그다음 달부터는 보지 않는다.
+  const 틱톡 = { account: 'lab-tiktok', platform: 'tiktok' };
+  assert.deepEqual(걸림(긴글, { account: 'lab-uz-instagram', platform: 'instagram' }), []);
+  for (const [ctx, expected] of [
+    [{ dateYmd: '20261222' }, []], [{ dateYmd: null }, ['고칠 것:reserve-line']],
+    // 시간대까지 갖춘 온전한 시각이 아니면 언제 올릴지 모르는 판으로 보고 막는다.
+    ...[undefined, '', '미정', '202701', '2027-3-10', '2027-03-05', '2027-03-05 (미정)', '2027-03-05T21:00:00+09:00 (미정)', '2027-13-01T21:00:00+09:00', '2027-02-30T21:00:00+09:00', '2027-03-05T99:00:00+09:00']
+      .map((time) => [{ time }, ['고칠 것:reserve-line']]),
+    [{ time: '2027-01-31T21:00:00+09:00' }, ['고칠 것:reserve-line']], [{ time: '2027-01-31T15:00:00Z' }, ['확인할 것:reserve-line']],
+    [{ time: '2027-02-28T21:00:00+09:00' }, ['확인할 것:reserve-line']], [{ time: '2027-03-01T13:00:00+09:00' }, []],
+  ]) assert.deepEqual(걸림(긴글, { ...틱톡, ...ctx }), expected, JSON.stringify(ctx));
+
+  // 편 폴더째 돌려도 빠진 판만 짚고, 판의 시각까지 넘어간다.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reserve-line-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'tools'));
+  fs.mkdirSync(path.join(root, 'docs', '마케팅'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram' }, 'lab-tiktok': { platform: 'tiktok' } } }));
+  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+  for (const [name, 시각, expected] of [
+    ['LAB_사전예약_20261223', '2026-12-25T21:00:00+09:00', ['고칠 것:lab-tiktok 캡션']], ['LAB_먼저만든편_20261222', '2026-12-25T21:00:00+09:00', []],
+    ['LAB_여는달_20270201', '2027-02-05T21:00:00+09:00', ['확인할 것:lab-tiktok 캡션']], ['LAB_연뒤_20270301', '2027-03-05T21:00:00+09:00', []],
+  ]) {
+    const dir = 편만들기(root, name, {
+      브랜드: 'LAB', 슬롯: 시각.slice(0, 10),
+      판: ['instagram', 'tiktok'].map((p) => ({ 계정: `lab-${p}`, 파일: '게시/01/video.mp4', 시각, 게시글: `게시/01/${p}.txt` })),
+    }, { '게시/01/instagram.txt': `${긴글}\n${줄('lab-instagram')}`, '게시/01/tiktok.txt': 긴글 });
+    const { findings } = await 검사.run(dir, opts);
+    assert.deepEqual(findings.filter((f) => f.code === 'reserve-line').map((f) => `${f.level}:${f.where}`), expected, name);
+  }
+});
+
 test('인스타 해시태그는 캡션과 첫 댓글을 합쳐 다섯까지, 숫자만인 #5는 해시태그가 아니다', () => {
   const ok = 규칙.checkPlate({ caption: '훅 문장\n\n#가 #나 #다', firstComment: '질문? #라 #마' }, { brand: 'yuhobuilds', language: 'ko', platform: 'instagram' });
   assert.ok(!codes(ok).includes('고칠 것:hashtag-count'));

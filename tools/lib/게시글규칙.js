@@ -9,6 +9,7 @@
  * 설명 5,000바이트·제목의 < >, 틱톡 캡션 4,000자)는 서버·API가 거절하는 값이라 「고칠 것」이다. 틱톡 캡션의 DM 약속도 「고칠 것」이다
  * (10-26 — 틱톡엔 키워드 DM 자동 답이 없다).
  */
+const { isDay } = require('./계정시간');
 
 const FIX = '고칠 것';
 const LOOK = '확인할 것';
@@ -20,6 +21,14 @@ const FB_OWN_URL_IN_BODY_FROM = '20261223';
 // 본문에 우리 주소가 하나도 없는 글에서만 쓴다. 「링크」와 「첫 댓글」이 함께 있으면 주소를 첫 댓글로 미룬 글로 본다(몽골어 · 한국어 · 영어). 문장 뜻은 따지지 않는다.
 const LINK_WORD = /линк|холбоос|링크|주소|\blinks?\b/iu;
 const FIRST_COMMENT_WORD = /эхний\s+(?:сэтгэгд|коммент)|첫\s*(?:번째\s*)?댓글|\bfirst\s+comment/iu;
+// 2026-12-24 유호님 「검사 넣기」: 몽골 네 계정의 본문에는 그 계정의 사전예약 주소가 있어야 한다(docs/마케팅/기획장부/LAB.md 「사전예약 한 줄」).
+// 틱톡은 문장을 줄여 쓰므로 문장이 아니라 주소와 계정 꼬리표(from)만 본다. 이 날짜 이후 편 폴더부터 본다.
+const RESERVE_ACCOUNTS = new Set(['lab-instagram', 'lab-facebook', 'lab-youtube', 'lab-tiktok']);
+const RESERVE_FROM = '20261223';
+// 정식으로 여는 날이 아직 정해지지 않아, 2027년 2월에 올리는 판은 알리기만 하고 3월부터는 보지 않는다. 날이 정해지면 둘 다 그날로 고친다.
+const RESERVE_LOOK_AT = Date.parse('2027-02-01T00:00:00+09:00');
+const RESERVE_END_AT = Date.parse('2027-03-01T00:00:00+09:00');
+const ZONED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
 
 const URL = /\bhttps?:\/\/[^\s)>\]」』"']+|\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:im|com|net|org|kr|me|io|co|ly|gg|app|dev|page)(?:\/[^\s)>\]」』"']*)?/gi;
 // 숫자만인 「#5」(퀴즈 번호)는 해시태그가 아니다.
@@ -189,7 +198,7 @@ function checkText(text, { where, brand, language, platform, article = false }) 
 
 // 판 하나의 글 묶음 검사. texts = { title, caption, firstComment, pinnedComment }.
 // firstCommentFile: 판의 「첫댓글」 파일 글. 게시글 지문에는 들지 않아 texts와 따로 받고, 페이스북 주소 자리만 본다.
-function checkPlate(texts, { brand, language, platform, dateYmd, allowFbExternalUrl, firstCommentFile }) {
+function checkPlate(texts, { brand, language, platform, account, time, dateYmd, allowFbExternalUrl, firstCommentFile }) {
   const out = [];
   const ctx = { brand, language, platform };
   const add = (level, code, where, message) => out.push({ level, code, where, message });
@@ -201,6 +210,14 @@ function checkPlate(texts, { brand, language, platform, dateYmd, allowFbExternal
     if (tags.length) add(FIX, 'first125-hashtag', '캡션', `첫 ${FIRST}자 안에 해시태그 ${tags.slice(0, 3).join(' ')} — 첫 ${FIRST}자는 훅 자리(v2 §2-4)`);
     if (links.length) add(FIX, 'first125-link', '캡션', `첫 ${FIRST}자 안에 링크 ${links[0]} — 첫 ${FIRST}자는 훅 자리(v2 §2-4)`);
     if (GREETING.test(head)) add(FIX, 'first125-greeting', '캡션', `인사로 시작한다(「${head.slice(0, 12)}…」) — 첫 줄에 이 편이 주는 것을 둔다(v2 §2-4)`);
+  }
+  // 시간대까지 갖춘 꼴이고 달력에 있는 날일 때만 시각으로 읽는다. 그 밖의 글(없음 · 미정 · 군말이 붙은 날짜)은 NaN이라 아래 두 비교가 거짓이 되고, 막는 쪽으로 남는다.
+  const at = ZONED_TIME.test(time) && isDay(time.slice(0, 10)) ? Date.parse(time) : NaN;
+  if (RESERVE_ACCOUNTS.has(account) && caption.trim() && (!dateYmd || dateYmd >= RESERVE_FROM) && !(at >= RESERVE_END_AT)
+    && !splitUrls(caption).own.some((u) => page(u) === 'synk.im/reserve' && parsed(u).searchParams.get('from') === account)) {
+    const launching = at >= RESERVE_LOOK_AT;
+    add(launching ? LOOK : FIX, 'reserve-line', platform === 'youtube' ? '설명' : '캡션',
+      `본문에 이 계정의 사전예약 주소가 없다 — ${launching ? '정식 출시 전에 올리는 글이면 ' : ''}마무리 소개 줄 다음(없으면 해시태그 바로 앞)에 「📣 SYNK 2027 оны 2-р сард албан ёсоор нээгдэнэ. Урьдчилан бүртгүүлэх: synk.im/reserve/?from=${account}」를 넣는다. 다른 꼬리표가 붙었으면 이 계정 것으로 바꾼다`);
   }
   if (platform === 'instagram' || platform === 'facebook') {
     const n = hashtags(caption).length + hashtags(texts.firstComment).length;
