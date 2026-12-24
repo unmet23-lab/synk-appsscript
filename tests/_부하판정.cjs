@@ -27,8 +27,8 @@ function machineLoad({ spawn = false, io = false } = {}) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
   const b = cpuTimes();
   const cpu = b.all > a.all ? Math.round(100 * (1 - (b.idle - a.idle) / (b.all - a.all))) : null;
-  const load = { cpu, fsync: fsyncMedian() };
-  if (spawn) load.spawn = spawnMedian();
+  const load = { cpu, fsync: middle(fsyncTimes(5)) };
+  if (spawn) load.spawn = middle(spawnTimes(5));
   if (io) load.io = ioPriority();
   return load;
 }
@@ -52,11 +52,22 @@ function cpuWindow({ times = cpuTimes, own = () => process.cpuUsage() } = {}) {
   };
 }
 
-function fsyncMedian() {
+/** 파일 하나를 저장할 때 우리 엔진이 아니어도 드는 시간(ms): 프로세스를 하나 띄우고, 임시 볼륨에 fsync를 flushes번 차례로 한다. 못 재면 null이다.
+ *  다른 일이 같은 디스크에 큰 파일을 몰아 쓰면 fsync는 몇 번에 한 번만 15~65ms씩 걸린다(12-24에 작업 사본을 만드는 동안 잰 값).
+ *  다섯 번의 중앙값은 2~5ms로 멀쩡해 보이지만, 여러 번을 차례로 기다리는 저장은 거의 매번 걸린다. 그래서 재는 사이사이에 같은 일을 해 본다. */
+function bareSave(flushes) {
+  const start = spawnTimes(1);
+  const times = start && fsyncTimes(flushes);
+  return times ? times.reduce((sum, ms) => sum + ms, start[0]) : null;
+}
+
+const middle = (times) => times && times.sort((x, y) => x - y)[Math.floor(times.length / 2)];
+
+function fsyncTimes(count) {
   let dir = null;
   try {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-load-'));
-    const flushes = Array.from({ length: 5 }, (_, i) => {
+    return Array.from({ length: count }, (_, i) => {
       const fd = fs.openSync(path.join(dir, 'probe-' + i), 'wx');
       try {
         fs.writeSync(fd, 'probe');
@@ -65,7 +76,6 @@ function fsyncMedian() {
         return performance.now() - start;
       } finally { fs.closeSync(fd); }
     });
-    return flushes.sort((x, y) => x - y)[2];
   } catch {
     return null;
   } finally {
@@ -75,19 +85,19 @@ function fsyncMedian() {
 }
 
 // 우리 바이너리나 Node만 느려진 판은 실패로 남겨야 해서 Windows에 딸린 where.exe로 잰다.
-function spawnMedian() {
+function spawnTimes(count) {
   const root = process.env.SystemRoot;
   if (process.platform !== 'win32' || !root || !/^[a-z]:[\\/]/i.test(root)) return null;
   try {
     const exe = path.join(root, 'System32', 'where.exe');
     const times = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < count; i++) {
       const start = performance.now();
       const result = spawnSync(exe, ['/?'], { windowsHide: true, stdio: 'ignore', timeout: 10000 });
       if (result.error || result.status === null) return null;
       times.push(performance.now() - start);
     }
-    return times.sort((x, y) => x - y)[2];
+    return times;
   } catch {
     return null;
   }
@@ -112,7 +122,8 @@ function ioPriority() {
 
 // 이 PC에서 두 시간 동안 CPU가 95% 이상일 때는 178번 중 166번이 50ms 이상이었다.
 // CPU가 80% 미만일 때는 10번 중 한 번뿐이었고 나머지는 24~40ms였다.
-const loaded = (load) => load.cpu >= 50 || load.fsync >= 20 || load.spawn >= 50 || load.io === 0 || load.io === 1;
+// bare는 우리 엔진 없이 같은 일을 한 시간이고 goal은 그 시험의 목표다. 엔진이 없어도 목표를 넘기는 순간이면 엔진을 판정할 수 없다.
+const loaded = (load) => load.cpu >= 50 || load.fsync >= 20 || load.spawn >= 50 || load.io === 0 || load.io === 1 || load.bare >= load.goal;
 const loadText = (load) => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + (load.fsync?.toFixed(1) ?? '?') + ' ms'
   + ('spawn' in load ? ', spawn ' + (load.spawn?.toFixed(1) ?? '?') + ' ms' : '')
   + ('io' in load ? ', disk priority ' + (load.io ?? '?') : '');
@@ -123,7 +134,8 @@ const loadText = (load) => 'cpu ' + (load.cpu ?? '?') + '%, fsync ' + (load.fsyn
  *  진단 줄에 앞, 동안, 뒤의 값을 남긴다. 어느 때든 바빴으면 t.skip을 부르고 true를 돌려준다. 부른 쪽은 판정 없이 끝낸다.
  *  셋 다 한가했으면 false이고, 부른 쪽이 그 목표를 그대로 확인해 실패로 판정한다. t.skip 뒤에 깨진 확인은 TAP에 건너뜀으로 찍혀
  *  실패가 가려지므로, 못 채운 자리 뒤에도 확인이 남았으면 그 자리에서 missed()를 먼저 부르고 판정은 끝에서 한다.
- *  sample은 앞뒤의 부하를 재고(기본 machineLoad), 뒤에서만 더 볼 것이 있으면 ending을 따로 준다. meter는 측정하는 동안의 CPU 몫을 잰다(기본 cpuWindow). */
+ *  sample은 앞뒤의 부하를 재고(기본 machineLoad), 뒤에서만 더 볼 것이 있으면 ending을 따로 준다. meter는 측정하는 동안의 CPU 몫을 잰다(기본 cpuWindow).
+ *  재는 사이사이에 bareSave를 불렀으면 meter가 그 중앙값을 bare로, 목표를 goal로 함께 돌려준다. */
 function loadWatch({ sample = machineLoad, ending = sample, meter = cpuWindow } = {}) {
   const before = sample();
   const stop = meter();
@@ -143,7 +155,8 @@ function loadWatch({ sample = machineLoad, ending = sample, meter = cpuWindow } 
       missed();
       const busy = loaded(before) || loaded(during) || loaded(after);
       const text = (busy ? 'loaded' : 'standalone') + ', before ' + loadText(before)
-        + ', during cpu ' + (during.cpu ?? '?') + '%, after ' + loadText(after);
+        + ', during cpu ' + (during.cpu ?? '?') + '%'
+        + ('bare' in during ? ', same work without the engine ' + (during.bare?.toFixed(1) ?? '?') + ' ms' : '') + ', after ' + loadText(after);
       t.diagnostic(what + ' missed; ' + text);
       if (busy) t.skip(what + ' not judged in a loaded run: ' + text);
       return busy;
@@ -151,4 +164,4 @@ function loadWatch({ sample = machineLoad, ending = sample, meter = cpuWindow } 
   };
 }
 
-module.exports = { machineLoad, cpuWindow, loaded, loadText, loadWatch };
+module.exports = { machineLoad, cpuWindow, bareSave, loaded, loadText, loadWatch };
