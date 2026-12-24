@@ -22,6 +22,8 @@ test('바뀐 것의 성질로 깊이를 가른다', () => {
   assert.equal(갈래('tools/작업표.js', 'tests/작업표.test.js'), '안쪽');
   assert.equal(갈래('docs/_ops/트랙.md', 'tests/결제.test.js', 'docs/주문서.md'), '안쪽');
   assert.equal(갈래('docs/설계_새것_20261225.md', 'docs/_ops/결정.md'), '설계글');
+  assert.equal(갈래('docs/마케팅/LAB_가_mn_20261225/게시/01/게시결과.json'), '안쪽', '게시 기록은 코드가 아니라 글이다');
+  assert.equal(갈래정하기([{ 경로: 'docs/새 기능.md', 더함: 9, 뺌: 0 }]).글만, true);
   assert.equal(갈래('docs/영업/방송국_제안서.md'), '대외글');
   assert.equal(갈래('docs/SHIFT/회사_소개서.html'), '대외글+화면');
   assert.equal(갈래('docs/영업/방송국_제안서.md', 'desktop/src/main.cjs'), '쓰는것');
@@ -65,9 +67,10 @@ test('바뀐 것의 성질과 쓴 모델로 볼 눈과 관점을 고른다', () 
   assert.equal(고름({ 쓴이: 'gpt' }), 'fable 하루', '쓴 모델과 다른 회사가 먼저 본다');
   assert.equal(고름({ 갈래: '되돌릴수없음' }), 'gpt 하루, fable 상태표');
   assert.equal(고름({ 갈래: '되돌릴수없음', 다시: true }), 'gpt 상태표', '고친 뒤에는 한 눈이면 된다');
-  assert.equal(고름({ 화면: true }), 'fable 하루, gpt 상태표');
-  assert.equal(고름({ 화면: true, 제품줄: 60 }), 'fable 하루');
-  assert.equal(고름({ 갈래: '설계글', 둘: true }), 'gpt 설계, fable 설계');
+  assert.equal(고름({ 화면: true, 제품줄: 151 }), 'fable 하루, gpt 상태표');
+  assert.equal(고름({ 화면: true, 제품줄: 150 }), 'fable 하루');
+  assert.equal(고름({ 갈래: '큰안쪽', 제품줄: 900 }), 'gpt 하루');
+  assert.equal(고름({ 갈래: '설계글' }), 'gpt 설계, fable 설계', '설계 글은 코드를 쓰기 전에 두 눈이 본다');
   assert.equal(고름({ 갈래: '대외글', 화면: true }), 'fable 글');
   assert.equal(고름({ 갈래: '되돌릴수없음', 누가: 'opus' }), 'opus 하루');
 });
@@ -178,6 +181,8 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
   assert.match(말.join('\n'), /닫힘: one/);
   assert.deepEqual(fs.readdirSync(path.join(집, '사본')), [], '닫히면 사본을 치운다');
   assert.equal(await 치기('확인', 'one'), 0);
+  const 문제 = JSON.parse(fs.readFileSync(path.join(집, '기록/문제집.json'), 'utf8'));
+  assert.deepEqual([문제.length, 문제[0].이름, 문제[0].정답.length > 0, g(작업, 'rev-parse', 'refs/synk/problem/one/b').trim() === 문제[0].흠판], [1, 'one', true, true], '닫힌 검수는 문제집에 남는다');
 
   짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>n+p;\nexports.half=(x)=>x/2;\n' });
   assert.equal(await 치기('확인', 'one'), 2, '닫은 뒤 같은 흠이 돌아오면 알아챈다');

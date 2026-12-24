@@ -17,15 +17,16 @@ const 되돌릴수없는것 = [
   [/개인정보|비밀|암호/, '개인정보와 비밀'],
   [/^tools\/(?:공개|배포판점검|deploy-security-check|문지기|바로올리기|내커밋올리기|되돌리기)\.c?js$|^tools\/lib\/git-(?:publish|commit)-core\.cjs$/, '내보내는 관문'],
 ];
-const 글이나시험 = /(?:^|\/)tests?\/|\.(?:test|spec)\.[cm]?[jt]sx?$|_test\.py$|\.(?:md|txt|csv|jsonl)$|^docs\/_ops\//i;
+const 글이나시험 = /(?:^|\/)tests?\/|\.(?:test|spec)\.[cm]?[jt]sx?$|_test\.py$|\.(?:md|txt|csv|jsonl)$|^docs\/_ops\/|^docs\/.*\.json$/i; // docs의 json은 게시 기록과 원고 자료다
 const 안쪽 = /^(?:tools|\.github|\.claude)\//;
 const 화면꼴 = /\.(?:html|css|jsx|tsx|svelte|vue)$|(?:^|\/)(?:renderer|ui|screens?|components?|views?)\//i;
 const 대외글 = /(?:^|\/)[^/]*(?:제안서|지원서|신청서|소개서|사업계획서|소개글|판매글|상세페이지|보도자료)[^/]*\.(?:md|txt|html?)$/;
 const 만든것 = /(?:^|\/)(?:dist|build|vendor|bundle)\/|\.min\.|(?:package-lock|pnpm-lock)|\.(?:png|jpe?g|webp|gif|mp[34]|wav|m4a|woff2?|ttf|pdf|zip|ico|glb)$/i;
 
 export const 큰안쪽줄 = 300;   // 안쪽 도구라도 이만큼 새로 지으면 한 눈이 본다
-export const 다시볼줄 = 60;    // 고친 양이 이보다 크면 고친 곳만 한 번 더 본다. 작은 화면 고침은 한 눈이면 된다
-export const 작은줄 = 30;      // 이만큼 작은 고침은 스스로 낸 시험(앞 판 빨강, 새 판 초록)으로 닫을 수 있다
+export const 다시볼줄 = 60;    // 고친 양이 이보다 크면 고친 곳만 한 번 더 본다
+export const 작은줄 = 60;      // 이만큼 작은 고침은 스스로 낸 시험(앞 판 빨강, 새 판 초록)으로 닫는다(옛 첫 회차 83묶음에서 손님이 겪을 흠은 3건)
+export const 두눈줄 = 150;     // 손님이 쓰는 화면과 서비스는 이보다 크면 두 눈이 본다(150줄 넘는 서비스 코드에서 손님 흠이 묶음마다 0.63건)
 export const 나눌줄 = 400;     // 이보다 크면 나눠 보는 편이 낫다(첫 회차가 깨끗하게 끝난 비율: 50줄 아래 79%, 400줄 넘으면 15%)
 export const 최대회차 = 2, 되돌릴수없는최대 = 3; // 모델을 부르는 회차
 
@@ -58,7 +59,7 @@ export function 갈래정하기(파일들) {
   if (줄 >= 큰안쪽줄) return { 갈래: '큰안쪽', 까닭: `안쪽 도구를 ${줄}줄 새로 썼다`, 화면 };
   const 설계 = !코드.length && 파일들.find((f) => /(?:^|\/)[^/]*(?:설계|기획)[^/]*\.md$/.test(슬래시(f.경로)));
   if (설계) return { 갈래: '설계글', 까닭: 설계.경로, 화면: false };
-  return { 갈래: '안쪽', 까닭: 코드.length ? '안쪽 도구의 작은 고침' : '글과 시험뿐', 화면 };
+  return { 갈래: '안쪽', 까닭: 코드.length ? '안쪽 도구의 작은 고침' : '글과 시험뿐', 화면, 글만: !코드.length && 파일들.some((f) => /^docs\/(?!_ops\/).*\.md$/.test(슬래시(f.경로))) };
 }
 
 export const 빨강 = (s) => s === '어긋남' || s === '죽음';

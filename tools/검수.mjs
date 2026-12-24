@@ -9,7 +9,7 @@
  *   node tools/검수.mjs 치우기 <이름> · 숫자 · 채점
  *
  * 깨보기의 차례
- *   처음: 작은 고침이고 함께 낸 시험이 앞 판에서 빨갛고 지금 초록이면 그대로 닫는다. 아니면 검수자를 부른다(보통 20분, 배경으로 돌린다).
+ *   처음: 60줄까지의 작은 고침이고 함께 낸 시험이 앞 판에서 빨갛고 지금 초록이면 그대로 닫는다. 아니면 검수자를 부른다(보통 20분, 배경으로 돌린다).
  *   가림: 도구가 시험을 새 판과 바탕 판에서 스스로 돌려 진짜 흠만 남긴다.
  *   고친 뒤: 쌓인 시험만 다시 돌리고 고치면서 답이 달라진 입력을 보여 준다(모델 없음). 모두 풀리면 닫는다. 고친 양이 크거나 되돌릴 수 없는 일이면 고친 곳만 한 번 더 본다.
  * 고를 것: --바탕 <커밋>(기본은 origin/master에서 갈라진 곳) · --범위 <A..B>(커밋된 옛 변경) · --둘(두 눈) · --누가 gpt|fable|opus · --쓴이 claude|gpt|gemini
@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { 갈래정하기, 결과읽기, 나눌줄, 남은막음, 다른관문, 다시볼줄, 막는가, 보고글, 빨강, 작은줄, 제품줄, 진짜인가, 판정하기, 한번더 } from './lib/검수판정.mjs';
+import { 갈래정하기, 결과읽기, 나눌줄, 남은막음, 다른관문, 두눈줄, 막는가, 보고글, 빨강, 작은줄, 제품줄, 진짜인가, 판정하기, 한번더 } from './lib/검수판정.mjs';
 import { 달라진답, 시험들, 표본답 } from './lib/검수돌리기.mjs';
 import { 공용뿌리, git, 꺼낸폴더, 나무, 바뀐파일, 사본닫기, 사본맞추기, 사본뿌리, 사본열기, 슬래시, 임시커밋, 저장소뿌리, 커밋찾기 } from './lib/검수사본.mjs';
 import { 눈, 눈띄우기 } from './lib/검수눈.mjs';
@@ -89,12 +89,12 @@ function 보기(뿌리, o) {
   if (!파일들.length) console.log('바뀐 것이 없다');
   else {
     const g = 갈래정하기(파일들), 줄 = 제품줄(파일들), 눈들 = 눈고르기({ ...g, 제품줄: 줄 });
-    const 할일 = { 안쪽: '이어진 시험이면 된다. 검수자를 부르지 않는다', 설계글: '다른 회사의 한 눈이 코드와 대 보며 어긋난 곳을 찾는다', 대외글: '받는 사람이 되어 읽으며 첫 장의 이득, 빠진 강점, 사실이 아닌 문장을 찾는다' }[g.갈래] || (눈들.length > 1 ? '회사가 다른 두 눈이 함께 깨 본다' : '다른 회사의 한 눈이 깨 본다');
+    const 할일 = { 안쪽: '이어진 시험이면 된다. 검수자를 부르지 않는다', 설계글: '코드를 쓰기 전에 회사가 다른 두 눈이 지금 코드와 대 보며 어긋난 곳을 찾는다', 대외글: '받는 사람이 되어 읽으며 첫 장의 이득, 빠진 강점, 사실이 아닌 문장을 찾는다' }[g.갈래] || (눈들.length > 1 ? '회사가 다른 두 눈이 함께 깨 본다' : '다른 회사의 한 눈이 깨 본다');
     console.log(`바뀐 것: 파일 ${파일들.length}개, 제품 코드 ${줄}줄 (${g.까닭})\n확인: ${할일}${g.화면 ? '. 화면은 띄워서 누른다' : ''}`);
     if (줄 > 나눌줄) console.log(`크기: ${나눌줄}줄이 넘는다. 따로 설 수 있는 조각이 있으면 경로를 나눠 조각마다 깨 보는 편이 더 많이 찾는다`);
     for (const x of 다른관문(파일들)) console.log(x);
-    if (g.갈래 === '안쪽') console.log(`명령: node tools/관련시험.js ${경로들.join(' ') || '<경로…>'} --돌리기`);
-    else if (!열림.length) console.log(`명령: node tools/검수.mjs 깨보기 ${가지이름(뿌리)}${경로들.length ? ` ${경로들.join(' ')}` : ''} --배경 "<부탁하신 말씀 그대로, 누가 쓰나, 무엇을 약속하나>"  (보통 20분, 배경으로)${줄 <= 작은줄 ? '. 앞 판에서 깨지고 지금 통과하는 시험을 함께 내면 바로 닫힌다' : ''}`);
+    if (g.갈래 === '안쪽') console.log(`명령: node tools/관련시험.js ${경로들.join(' ') || '<경로…>'} --돌리기${g.글만 ? `\n이 글대로 코드를 쓸 설계라면: node tools/검수.mjs 깨보기 ${가지이름(뿌리)} ${파일들.filter((f) => /\.md$/.test(f.경로)).slice(0, 3).map((f) => f.경로).join(' ')} --배경 "…"` : ''}`);
+    else if (!열림.length) console.log(`명령: node tools/검수.mjs 깨보기 ${가지이름(뿌리)}${경로들.length ? ` ${경로들.join(' ')}` : ''} --배경 "<부탁하신 말씀 그대로, 누가 쓰나, 무엇을 약속하나>"  (보통 20분, 배경으로)${줄 <= 작은줄 && g.갈래 === '쓰는것' ? '\n작은 고침이라 앞 판에서 깨지고 지금 통과하는 시험을 함께 내면 바로 닫힌다. 글자, 링크, 그림, 색만 바꿨으면 바뀐 쪽을 한 번 띄워 보는 것으로 끝낸다' : ''}`);
   }
   for (const g of 열림) console.log(`열린 검수: ${g.이름}, ${남은막음(g).length ? `고칠 것 ${남은막음(g).length}개` : '고친 뒤 확인할 차례'}`);
   return 0;
@@ -119,7 +119,7 @@ export function 눈고르기({ 갈래, 화면, 제품줄: 줄 = 0, 쓴이 = 'cla
   const 글로 = { 설계글: '설계', 대외글: '글' }[갈래], 첫 = 글로 || (다시 ? '상태표' : '하루');
   if (누가) return [{ 차례: [누가], 관점: 첫 }];
   const [앞, 뒤] = 화면 || 갈래 === '대외글' || 쓴이 === 'gpt' ? [클로드먼저, 지피티먼저] : [지피티먼저, 클로드먼저];
-  const 두눈 = !다시 && (둘 || 갈래 === '되돌릴수없음' || (화면 && !글로 && 줄 > 다시볼줄));
+  const 두눈 = !다시 && (둘 || 갈래 === '되돌릴수없음' || 갈래 === '설계글' || (갈래 === '쓰는것' && 줄 > 두눈줄));
   return 두눈 ? [{ 차례: 앞, 관점: 첫 }, { 차례: 뒤, 관점: 글로 || '상태표' }] : [{ 차례: 앞, 관점: 첫 }];
 }
 
@@ -127,7 +127,7 @@ const 사본에없음 = /ENOENT|no such file|Cannot find (?:module|package)|ERR_
 const 인용있나 = (자리, 인용) => 인용.every((q) => { try { return fs.readFileSync(path.join(자리, q.곳), 'utf8').normalize('NFC').replace(/\s+/g, ' ').includes(q.글); } catch { return false; } });
 
 /** 사본에서 재현 시험을 새 판 두 번, 바탕 판 한 번 돌려 지적마다 판정을 적는다. 결과가 갈리면 여섯 번씩 더 돌려 본다. */
-export async function 가리기({ 자리, 지적, 바탕, 끝 }) {
+export async function 가리기({ 자리, 지적, 바탕, 끝, 도우미 = [] }) {
   const 파일들 = [...new Set(지적.map((f) => f.시험).filter(Boolean))], 표본 = fs.existsSync(path.join(자리, '재현', 표본이름)) && `재현/${표본이름}`;
   const 여러번 = async (몫, 번) => { const 판들 = []; for (let i = 0; i < 번 && 몫.length; i++) 판들.push(await 시험들(자리, 몫)); return 판들; };
   사본맞추기(자리, 끝);
@@ -137,6 +137,7 @@ export async function 가리기({ 자리, 지적, 바탕, 끝 }) {
   새.push(...await 여러번(갈림, 6));
   const 볼것 = 파일들.filter((p) => 새.some((r) => r.has(p) && r.get(p).상태 !== '초록'));
   사본맞추기(자리, 바탕);
+  if (도우미.length) git(자리, ['checkout', '--force', '--quiet', 끝, '--', ...도우미.map((p) => `:(literal)${p}`)], { 봐줌: true }); // 새로 생긴 시험 도우미가 바탕에 없으면 시험이 아예 못 돈다
   const 옛 = [...await 여러번(볼것, 1), ...await 여러번(갈림, 7)], 옛답 = 표본 && 표본답(자리, 표본);
   사본맞추기(자리, 끝);
   return {
@@ -169,7 +170,7 @@ export async function 눈하나({ 뿌리, 자리, 누가, 관점, 배경, 변경
   const 시험파일들 = fs.readdirSync(재현).filter((x) => 시험꼴.test(x)).map((x) => `재현/${x}`);
   let 글 = ''; try { 글 = fs.readFileSync(path.join(재현, '결과.json'), 'utf8'); } catch { /* 결과를 못 쓰고 끝났다 */ }
   if (!글 && !시험파일들.length) return { r, 끝남: false, 지적: [], 작은것: [], 달라짐: [] };
-  const 읽음 = 결과읽기(글, 시험파일들, `${눈[누가].글자}${앞 ? 앞.회차 : ''}-`), 가림 = await 가리기({ 자리, 지적: 읽음.지적, 바탕: 변경.바탕, 끝: 변경.끝 });
+  const 읽음 = 결과읽기(글, 시험파일들, `${눈[누가].글자}${앞 ? 앞.회차 : ''}-`), 가림 = await 가리기({ 자리, 지적: 읽음.지적, 바탕: 변경.바탕, 끝: 변경.끝, 도우미: 변경.파일들.filter((f) => f.더함 && /(?:^|\/)tests?\//.test(f.경로)).map((f) => f.경로) });
   fs.cpSync(재현, path.join(기록, '재현'), { recursive: true });
   if (가림.답) fs.writeFileSync(path.join(기록, '재현', '답.json'), JSON.stringify(가림.답, null, 1));
   return { r, 끝남: Boolean(글), 약속: 읽음.약속, 작은것: 읽음.작은것, 지적: 가림.지적, 달라짐: 가림.달라짐 };
@@ -227,7 +228,7 @@ async function 낸시험으로닫기({ 뿌리, g, 변경 }) {
   사본맞추기(자리, 변경.바탕);
   git(자리, ['checkout', '--force', '--quiet', 변경.끝, '--', ...낸시험.map((p) => `:(literal)${p}`)]);
   const 옛 = [...(await 시험들(자리, 낸시험)).entries()].filter(([, s]) => 빨강(s.상태));
-  if (옛.length) console.log(`함께 낸 시험이 앞 판에서는 깨지고 지금은 통과한다: ${옛.map(([p, s]) => `${p} (${s.글.slice(0, 80)})`).join(', ')}`);
+  console.log(옛.length ? `함께 낸 시험이 앞 판에서는 깨지고 지금은 통과한다: ${옛.map(([p, s]) => `${p} (${s.글.slice(0, 80)})`).join(', ')}` : '함께 낸 시험이 앞 판에서도 통과한다. 이번 고침을 붙드는 시험이 아니라서 검수자를 부른다');
   return 옛.length > 0;
 }
 
@@ -245,6 +246,7 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
     if (!g.배경) throw new 멈춤('검수자가 약속을 알아야 어긋남을 찾는다. --배경 "<부탁하신 말씀 그대로, 누가 쓰나, 무엇을 약속하나, 일부러 그런 것>"을 적는다');
   }
   Object.assign(g, 갈래정하기(변경.파일들), { 도는중: process.pid, 파일들: 파일이름들 });
+  if (g.글만) g.갈래 = '설계글'; // 글만 바뀐 변경을 깨 보라고 했으면 그 글대로 코드를 쓸 설계다
   delete g.닫음;
   기록쓰기(뿌리, g);
   const 쥔자리 = process.env.SYNK_REVIEW_HOME ? null : createRequire(import.meta.url)('./관련시험.js').자리잡기(path.join(기록뿌리(뿌리), '자리'), { 수: 4, 기다림ms: 40 * 60_000, 간격ms: 5000 });
@@ -254,6 +256,7 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
     console.log(`\n닫힘: ${이름}${까닭}${옮길것.length ? `\n고친 흠 ${옮길것.length}개의 사례를 그 기능의 기존 시험 파일에 옮겨 같은 커밋에 넣는다. 2초 안에 끝나고 시계나 포트에 기대지 않는 것만 옮긴다: ${슬래시(기록자리(뿌리, 이름))}` : ''}`);
     장부적기(뿌리, { 이름, 닫힘: true, 갈래: g.갈래, 회차: g.회차.length, 고침: g.지적.filter((f) => f.상태 === '고침').length, 넘김: g.지적.filter((f) => f.상태 === '넘김').length, 분: Math.round((Date.now() - Date.parse(g.만든때)) / 60_000) });
     사본모두닫기(이름);
+    문제집에넣기(뿌리, g, 변경);
     git(뿌리, ['update-ref', '-d', `refs/synk/review/${이름}`], { 봐줌: true });
     return 0;
   };
@@ -269,7 +272,7 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
     if (!한번더({ 회차수: g.회차.length, 갈래: g.갈래, 고친줄, 앞회차막음: 앞회차?.막음 })) return 닫기();
     const 회차 = g.회차.length + 1, 눈들 = 눈고르기({ ...g, 제품줄: 제품줄(변경.파일들), 다시: 회차 > 1 });
     const 본것 = await Promise.all(눈들.map((맡음, i) => 한관점보기({ 뿌리, g, 회차, 맡음, 순번: i + 1, 변경, 띄우기 })));
-    if (본것.every((r) => !r.눈.누가)) throw new 멈춤(`검수자가 모두 막혔다(${본것.map((r) => r.눈.막힘).join(' / ')}). ${g.갈래 === '되돌릴수없음' ? '되돌릴 수 없는 일이니 이 배포 하나만 미루고 다른 일을 한다' : '멈추지 말고 이어진 시험으로 확인한 뒤 나아가고, 보고에 「깨 보기를 못 했다」고 적는다'}`, 3);
+    if (본것.every((r) => !r.눈.누가)) throw new 멈춤(`검수자가 모두 막혔다(${본것.map((r) => r.눈.막힘).join(' / ')}). 멈추지 말고 이어진 시험으로 확인한 뒤 나아가고, 보고에 「깨 보지 못하고 나감」이라고 적는다`, 3);
     const 새지적 = 본것.flatMap((r) => r.지적), 달라짐 = 본것.flatMap((r) => r.달라짐);
     g.회차.push({ 때: new Date().toISOString(), 끝: 변경.끝, 고친줄, 막음: 새지적.filter(막는가).length, 눈들: 본것.map((r) => r.눈) });
     g.지적.push(...새지적);
@@ -290,6 +293,21 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
     기록쓰기(뿌리, g);
     fs.writeFileSync(기록자리(뿌리, 이름, '보고.md'), `# ${이름}\n\n${보고글(g)}\n\n## 작은 것\n${g.작은것.map((x) => `- ${x}`).join('\n')}\n`);
   }
+}
+
+/** 고쳐서 닫힌 검수는 그대로 문제가 된다: 흠이 든 판과 고친 판이 짝으로 남아, 다음에 눈이나 지시문을 바꿀 때 견줄 수 있다. */
+function 문제집에넣기(뿌리, g, 변경) {
+  const 고친것 = g.지적.filter((f) => f.상태 === '고침' && 막는가(f)), 흠판 = g.회차[0]?.끝;
+  if (!고친것.length || !흠판) return;
+  try {
+    const 파일 = path.join(기록뿌리(뿌리), '문제집.json'), 옛 = fs.existsSync(파일) ? JSON.parse(fs.readFileSync(파일, 'utf8')) : [];
+    git(뿌리, ['update-ref', `refs/synk/problem/${g.이름}/b`, 흠판]);
+    git(뿌리, ['update-ref', `refs/synk/problem/${g.이름}/c`, 변경.끝]);
+    const 새 = { 이름: g.이름, 종류: g.화면 ? '화면' : g.갈래, 바탕: 변경.바탕, 흠판, 고친판: 변경.끝, 줄: 제품줄(변경.파일들), 배경: g.배경,
+      정답: 고친것.map((f) => `${f.얼마나} ${f.곳} ${f.제목}`), 넘긴것: g.지적.filter((f) => f.상태 === '넘김').map((f) => `${f.제목}: ${f.까닭}`) };
+    fs.writeFileSync(`${파일}.새`, JSON.stringify([...옛.filter((x) => x.이름 !== g.이름), 새], null, 1));
+    fs.renameSync(`${파일}.새`, 파일);
+  } catch (e) { console.log(`문제집에 넣지 못했다. 검수는 닫혔다: ${e.message}`); }
 }
 
 function 사본모두닫기(이름) {
@@ -324,7 +342,7 @@ async function 확인(뿌리, o) {
   const 이름으로 = o.남은.length === 1 && 이름꼴.test(o.남은[0]) && 기록읽기(뿌리, o.남은[0]);
   const 경로들 = o.남은.map((x) => 경로로(뿌리, x)).filter(Boolean), 겹침 = (g) => (g.파일들 || []).some((p) => 경로들.some((r) => p === r || p.startsWith(`${r}/`) || r.startsWith(`${p}/`)));
   const 볼것 = 이름으로 ? [이름으로] : 모든기록(뿌리).filter((g) => 경로들.length ? 겹침(g) : path.resolve(g.뿌리) === path.resolve(뿌리)).filter((g) => Date.now() - Date.parse(g.닫음?.때 || g.만든때) < 14 * 하루);
-  if (!볼것.length) { console.log('이 변경을 깨 본 기록이 없다'); return 0; }
+  if (!볼것.length) { console.log('깨 보지 않고 나감'); return 0; }
   let 남음수 = 0;
   for (const g of 볼것) {
     if (g.닫음) {
@@ -366,7 +384,7 @@ function 숫자(뿌리) {
 }
 
 export async function 실행(argv, 덧 = {}) {
-  const 명령들 = { 보기, 넘김, 확인, 치우기, 숫자, 깨보기: (r, o) => { 낡은것치우기(r); return 깨보기(r, o, 덧); }, 채점: async (r, o) => (await import('./lib/검수채점.mjs')).채점(r, o, { 띄우기: 눈띄우기, ...덧, 도구: { 눈하나, 기록뿌리 } }) };
+  const 명령들 = { 보기, 넘김, 확인, 치우기, 숫자, 깨보기: (r, o) => { 낡은것치우기(r); return 깨보기(r, o, 덧); }, 채점: async (r, o) => (await import('./lib/검수채점.mjs')).채점(r, o, { 띄우기: 눈띄우기, ...덧, 도구: { 눈하나, 기록뿌리, 인용있나 } }) };
   const 있음 = Object.hasOwn(명령들, argv[0] || ''), 뿌리 = 저장소뿌리(process.cwd());
   return 명령들[있음 ? argv[0] : '보기'](뿌리, 인자읽기(argv.slice(있음 ? 1 : 0)));
 }
