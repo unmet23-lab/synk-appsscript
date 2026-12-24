@@ -1226,8 +1226,11 @@ test('표지 그림을 실을 수 없으면 표지 없이 예약하고 까닭을
   assert.equal(f.app.store.all('socialPosts').length, posts);
   assert.equal(fs.existsSync(path.join(f.dir, '게시', '작업실.json')), false);
   // 변환 도구가 돌지 않는 것도, 계획(최종 확인 대조) 뒤에 표지가 바뀐 것도 표지만 빼고 넘어가지 않고 멈춘다.
+  const 쓰던것 = process.env.SYNK_FFMPEG_EXE;
   process.env.SYNK_FFMPEG_EXE = path.join(f.root, '없는-ffmpeg');
-  try { await assert.rejects(걸기(bundle), /표지 변환을 돌리지 못함\(ENOENT\)/); } finally { delete process.env.SYNK_FFMPEG_EXE; }
+  try { await assert.rejects(걸기(bundle), /표지 변환을 돌리지 못함\(ENOENT\)/); } finally {
+    if (쓰던것 === undefined) delete process.env.SYNK_FFMPEG_EXE; else process.env.SYNK_FFMPEG_EXE = 쓰던것;
+  }
   const 계획 = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), 원본 = fs.readFileSync(계획[0].cover.path);
   fs.appendFileSync(계획[0].cover.path, '바뀐 표지');
   await assert.rejects(f.예약.register(bundle, 연결({ upload }), 계획, {}), /검사 뒤 표지가 바뀌었다/);
