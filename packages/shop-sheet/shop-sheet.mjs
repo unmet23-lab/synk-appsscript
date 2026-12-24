@@ -7,22 +7,22 @@
  * solio는 사업계획서(desktop/src/solio-canon.cjs)의 묶음.칸, pulse는 의뢰서 답(pulse-app/request-data.mjs)의 칸, desk는 사장님 업무실의 profile 칸이다.
  * 칸이 빈 곳은 글이 그대로 들어가지 않는 자리라 받는 화면이 따로 읽는다(솔리오의 견주는 곳, PULSE와 업무실의 고르는 칸). */
 const ROWS = [
-  ['name', '이름', '손님이 검색할 때 치는 가게 이름은 무엇인가요?', '연두지붕 케이크 공방', 80, 'identity.brandName', 'company', 'shop', '상호 가게이름 브랜드이름 상호나브랜드이름 회사'],
-  ['type', '하는 일', '무엇을 팔거나 해 주는 가게인가요?', '기념일 케이크를 주문받아 만드는 동네 공방', 120, 'identity.industry', '', '', '업종'],
-  ['line', '한 줄 소개', '처음 온 손님께 어떤 가게라고 한마디로 말하나요?', '설탕을 줄여 어른도 끝까지 드시는 주문 케이크', 200, 'identity.oneLiner', 'oneThing', '', '한문장소개 소개'],
-  ['goods', '파는 것', '손님이 많이 찾는 상품이나 서비스는 무엇인가요?', '도시락 문구 케이크, 제철 과일 1호, 부모님 생신용 2호', 600, 'essence.products', 'name', 'service', '대표상품 상품과서비스 주요상품과서비스 상품 파는것과가격'],
-  ['price', '값', '종류별 기본 가격과 추가 비용은 얼마인가요?', '도시락 22,000원, 1호 43,000원, 2호 58,000원, 그림 추가 5,000원', 600, 'essence.pricing', '', 'price', '가격 가격구조 가격과단위 대표가격안내'],
-  ['who', '주 손님', '주로 어떤 손님이 무슨 일로 찾나요?', '부모님 생신과 아이 백일을 챙기는 동네 손님', 600, 'audience.targetCustomers', 'audience', '', '주고객 핵심고객 고객 보는사람'],
-  ['worry', '손님의 걱정', '손님이 자주 묻거나 망설이는 점은 무엇인가요?', '너무 달까 봐, 사진과 다르게 나올까 봐', 600, 'audience.customerPain', '', '', '고민 고객의고민'],
-  ['why', '고르는 까닭', '단골손님이 자주 칭찬하는 점은 무엇인가요?', '덜 달아 어른도 다 드신다, 찾으러 오기 전에 완성 사진을 보내 준다', 600, 'essence.differentiators', 'facts', '', '선택이유 차별점 차별점과강점 옆가게와다른점'],
+  ['name', '이름', '손님이 검색할 때 치는 가게 이름은 무엇인가요?', '연두지붕 케이크 공방', 80, 'identity.brandName', 'company', 'shop', '상호 가게이름 브랜드이름 상호나브랜드이름 회사 가게명 상호명 매장명 매장이름 업체명 업소명 브랜드명 브랜드 회사명'],
+  ['type', '하는 일', '무엇을 팔거나 해 주는 가게인가요?', '기념일 케이크를 주문받아 만드는 동네 공방', 120, 'identity.industry', '', '', '업종 업태'],
+  ['line', '한 줄 소개', '처음 온 손님께 어떤 가게라고 한마디로 말하나요?', '설탕을 줄여 어른도 끝까지 드시는 주문 케이크', 200, 'identity.oneLiner', 'oneThing', '', '한문장소개 소개 가게소개 매장소개 소개글'],
+  ['goods', '파는 것', '손님이 많이 찾는 상품이나 서비스는 무엇인가요?', '도시락 문구 케이크, 제철 과일 1호, 부모님 생신용 2호', 600, 'essence.products', 'name', 'service', '대표상품 상품과서비스 주요상품과서비스 상품 파는것과가격 메뉴 대표메뉴 주요메뉴 인기메뉴 추천메뉴 제품 대표제품 주요제품 주요상품 인기상품 판매상품 판매제품 판매품목 취급품목 품목 서비스 주요서비스 시술'],
+  ['price', '값', '종류별 기본 가격과 추가 비용은 얼마인가요?', '도시락 22,000원, 1호 43,000원, 2호 58,000원, 그림 추가 5,000원', 600, 'essence.pricing', '', 'price', '가격 가격구조 가격과단위 대표가격안내 가격표 가격안내 가격대 대표가격 메뉴가격 요금 요금표 이용요금 비용 단가'],
+  ['who', '주 손님', '주로 어떤 손님이 무슨 일로 찾나요?', '부모님 생신과 아이 백일을 챙기는 동네 손님', 600, 'audience.targetCustomers', 'audience', '', '주고객 핵심고객 고객 보는사람 주요고객 주요손님 손님 손님층 고객층 타깃 타겟'],
+  ['worry', '손님의 걱정', '손님이 자주 묻거나 망설이는 점은 무엇인가요?', '너무 달까 봐, 사진과 다르게 나올까 봐', 600, 'audience.customerPain', '', '', '고민 고객의고민 걱정 손님고민 자주묻는질문 자주묻는것 자주받는질문'],
+  ['why', '고르는 까닭', '단골손님이 자주 칭찬하는 점은 무엇인가요?', '덜 달아 어른도 다 드신다, 찾으러 오기 전에 완성 사진을 보내 준다', 600, 'essence.differentiators', 'facts', '', '선택이유 차별점 차별점과강점 옆가게와다른점 강점 장점 특징 자랑 자랑거리'],
   ['proof', '확인한 근거', '판매량이나 단골 수는 얼마고 언제 확인했나요?', '3년 동안 1,840개, 다시 주문한 손님 410명(12월 20일 장부)', 600, 'essence.proof', 'facts', '', '근거 성과근거 확인된근거와성과 확인한자료와날짜 확인한자료 확인자료와날짜 믿게할사실'],
   ['act', '바라는 행동', '글을 본 손님이 바로 무엇을 하기를 바라나요?', '찾아갈 날짜와 크기, 넣을 문구를 문자로 보내기', 600, 'audience.conversionGoal', '', '', '원하는행동과전환목표 원하는행동 원하는행동과행동할곳 보고나서'],
   ['way', '알게 되는 길', '새 손님은 주로 어디서 보고 찾아오나요?', '지도 검색, 먼저 먹어 본 이웃의 소개', 600, 'audience.channels', '', '', '유입경로 주요유입통로'],
   ['tone', '말투', '손님께 평소 말투로 보내는 문장은 무엇인가요?', '네, 토요일 오후로 잡아 드릴게요. 넣을 문구만 알려 주세요', 600, 'taste.voiceTone', '', '', '내말투 응대말투 손님에게쓰는말투'],
   ['mood', '분위기', '사진이나 안내물은 어떤 색감과 느낌이 좋나요?', '낮 햇살이 드는 나무 탁자, 연한 미색과 연두색', 600, 'taste.brandMood', '', '', '화면분위기 원하는분위기'],
-  ['avoid', '피할 것', '글이나 사진에서 피할 말과 느낌은 무엇인가요?', '지금 안 사면 품절이라는 재촉, 눈이 아픈 원색', 600, 'taste.avoidStyle', 'avoidNote', '', '피하고싶은느낌 피할느낌 피할말'],
-  ['rival', '견주는 곳', '손님이 우리 가게 대신 가는 곳은 어디인가요?', '역 앞 대형 빵집, 옆 동네 주문 케이크 가게', 600, '', '', '', '경쟁사 경쟁대안 대안두곳 경쟁가게와대안'],
-  ['terms', '운영 조건', '여는 시간, 예약 등 꼭 알릴 점은 무엇인가요?', '화요일부터 토요일 12시에서 19시, 이틀 전 저녁 6시 마감, 매장 수령, 사흘 전까지 환불', 1000, 'promise.terms', '', 'rules', '마감한도환불 예약과배송및매장규칙 영업조건 제공방식과조건'],
+  ['avoid', '피할 것', '글이나 사진에서 피할 말과 느낌은 무엇인가요?', '지금 안 사면 품절이라는 재촉, 눈이 아픈 원색', 600, 'taste.avoidStyle', 'avoidNote', '', '피하고싶은느낌 피할느낌 피할말 쓰지않을말 금지어'],
+  ['rival', '견주는 곳', '손님이 우리 가게 대신 가는 곳은 어디인가요?', '역 앞 대형 빵집, 옆 동네 주문 케이크 가게', 600, '', '', '', '경쟁사 경쟁대안 대안두곳 경쟁가게와대안 경쟁가게 경쟁업체'],
+  ['terms', '운영 조건', '여는 시간, 예약 등 꼭 알릴 점은 무엇인가요?', '화요일부터 토요일 12시에서 19시, 이틀 전 저녁 6시 마감, 매장 수령, 사흘 전까지 환불', 1000, 'promise.terms', '', 'rules', '마감한도환불 예약과배송및매장규칙 영업조건 제공방식과조건 이용안내 매장안내 안내사항 유의사항 주의사항 공지사항 매장규칙'],
 ];
 export const LINES = Object.freeze(ROWS.map(([id, label, ask, eg, max, solio, pulse, desk, also]) =>
   Object.freeze({id, label, ask, eg, max, solio, pulse, desk, also: Object.freeze(also.split(' '))})));
@@ -44,43 +44,66 @@ export function cleanSheet(input) {
 }
 export const countLines = sheet => Object.keys(cleanSheet(sheet)).length;
 
-/** 사람이 읽고 AI에게도 그대로 붙일 수 있는 글 */
+/** 사람이 읽고 AI에게도 그대로 붙일 수 있는 글. 한 칸 안의 줄은 두 칸 들여 적어, 다시 읽을 때 그 칸의 글로 남는다 */
 export function sheetText(sheet, {date = ''} = {}) {
   const s = cleanSheet(sheet);
-  return [TITLE + (date ? ` (${date})` : ''), '', ...LINES.filter(l => s[l.id]).map(l => `${l.label}: ${s[l.id]}`)].join('\n') + '\n';
+  return [TITLE + (date ? ` (${date})` : ''), '', ...LINES.filter(l => s[l.id]).map(l => `${l.label}: ${s[l.id].replace(/\n/g, '\n  ')}`)].join('\n') + '\n';
 }
 
 const plainLabel = s => s.normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '');
 const NAMES = new Map(LINES.flatMap(l => [l.label, ...l.also].map(name => [plainLabel(name), l.id])));
 // 가게마다 다른 약속의 이름. 이름까지 운영 조건 줄에 담는다(「배달: 하지 않는다」).
-const TERMS = new Set('배달 배송 할인 마감 주문마감 환불 취소 교환 상품문제 수령 받아가는법 예약 예약안내 예약바꾸기 예약변경 영업시간 영업일 휴무일 쉬는날 주말문의 주차 오는길 위치 주소 결제 포장 준비물 소요시간'.split(' '));
+const TERMS = new Set(('배달 배송 할인 마감 주문마감 환불 취소 교환 상품문제 수령 받아가는법 예약 예약안내 예약바꾸기 예약변경 영업시간 영업일 휴무일 쉬는날 주말문의 주차 오는길 위치 주소 결제 포장 준비물 소요시간'
+  + ' 영업 영업안내 운영시간 이용시간 오픈 오픈시간 여는시간 여는날 브레이크타임 라스트오더 마지막주문 휴무 휴일 정기휴무 정기휴일 주문 주문방법 주문기한 예약방법 예약금 배달지역 배달비 배송비 택배 택배비 픽업 방문수령 찾아오는길 찾아오는법 오시는길 결제방법 교환환불 환불규정 취소규정 단체 단체주문 대량주문 좌석 반려동물 보관 보관방법 유통기한 알레르기').split(' '));
+// 열여섯 줄 어디에도 들지 않는 연락처와 사람 이름의 줄. 앞줄에 이어 붙이지 않고 지나간다
+const OTHER = new Set('전화 전화번호 대표전화 대표번호 연락처 문의전화 휴대폰 휴대전화 핸드폰 팩스 이메일 메일 메일주소 인스타 인스타그램 블로그 홈페이지 누리집 웹사이트 사이트 페이스북 유튜브 틱톡 스레드 카카오톡 카톡 카톡채널 카카오채널 오픈채팅 네이버 스마트스토어 링크 사장 사장님 사장이름 대표 대표자 대표이름 담당 담당자 원장 점장 직원 직원수 사업자번호 사업자등록번호 계좌 계좌번호 작성일 작성자 날짜 비고'.split(' '));
+// 한 줄로 끝나는 칸. 모르는 이름표가 붙은 줄을 잇지 않는다
+const SHORT = new Set(['name', 'type', 'line']);
 // 책을 따라 적은 메모의 제목과, 답장을 받으려고 맨 밑에 두는 줄
 const MEMO = /(^|\n)\s*우리 가게 정보\s*(\n|$)/, MEMO_END = '가게정보에없는것';
-// 「이름: 값」, 「- **말투** : 값」, 「8. 한 줄 소개: 값」
-const PAIR = /^[\s>*•\-#]*(?:\d{1,2}[.)]\s*)?([^:：]{1,24})[:：](.*)$/u;
+// 「이름: 값」, 「- **말투** : 값」, 「8. 한 줄 소개: 값」. 「10:00」과 「https://」의 쌍점은 이름표가 아니다
+const PAIR = /^[\s>*•\-#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：]{1,24})(?:(?<!\d)[:：]|[:：](?!\d))(?!\/\/)(.*)$/u;
+// 「메뉴 - 꽃다발」과 표에서 옮긴 「메뉴(탭)꽃다발」. 아는 이름일 때만 읽는다
+const LOOSE = /^[\s>*•#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：\t]{1,16}?)(?:\s+[-–—=]\s+|\t+)(\S.*)$/u;
 // 값이 다음 줄에 오는 제목: 「### 말투」, 「[말투]」, 「**말투**」, 「말투」
-const HEAD = /^[\s>*•\-#[「]*(?:\d{1,2}[.)]\s*)?([\p{L}\p{N} ,()]{1,24}?)[\]」*\s]*$/u;
+const HEAD = /^[\s>*•\-#[「]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([\p{L}\p{N} ,()]{1,24}?)[\]」*\s]*$/u;
 const EMPTY = /^[\s_()[\]\\*.·-]*$|^\[?\s*확인 필요\s*\]?$|^\[[^\]]*\]$/u;
+const BULLET = /^\s*(?:[-*•·>]|\d{1,2}[.)])\s*\S/u;
+const AMOUNT = /\d[\d,.]*\s*(?:원|[만천백]|달러|%)|[₩$]\s*\d|\d,\d{3}/u;
 
-/** 붙여 넣은 글에서 열여섯 줄을 읽는다. 우리가 내보낸 글, 책을 따라 적은 가게 정보, 수업 활동지, 솔리오가 내보낸 사업계획서를 모두 읽는다.
- *  모르는 줄은 앞줄에 이어 붙이고, 빈 줄이 나오면 그 칸을 닫는다 */
+/** 붙여 넣은 글에서 열여섯 줄을 읽는다. 우리가 내보낸 글, 책을 따라 적은 가게 정보, 수업 활동지, 솔리오가 내보낸 사업계획서, 메모장에 적어 둔 글을 모두 읽는다.
+ *  이름표 없는 줄은 앞줄에 이어 붙이고, 빈 줄이 나오면 그 칸을 닫는다. 빈 줄 뒤에도 같은 꼴의 목록이 이어지면 그 칸의 글로 본다 */
 export function readSheetText(text) {
-  const all = String(text ?? '').slice(0, 40000).normalize('NFC').replace(/\r\n?/g, '\n'), memo = MEMO.test(all), out = {};
-  let at = '', under = false; // under: 지금 칸이 제목으로 열렸다
-  const put = (id, v) => { const row = v.replace(/^\**\s*|\s*\**$/g, ''); if (id && !EMPTY.test(row)) out[id] = out[id] ? `${out[id]}\n${row}` : row; };
+  const all = String(text ?? '').slice(0, 40000).normalize('NFC').replace(/\r\n?/g, '\n'), out = {};
+  const memo = MEMO.test(all), ours = all.trimStart().startsWith(TITLE);
+  let at = '', under = false, gap = false, last = ''; // under: 지금 칸이 제목이나 값 없는 이름으로 열렸다, gap: 빈 줄을 지났다, last: 지금 칸에 마지막으로 넣은 줄
+  const add = (id, row) => { out[id] = out[id] ? `${out[id]}\n${row}` : row; last = row; };
+  const put = (id, v) => { const row = v.replace(/^\s*\**\s*|\s*\**\s*$/g, ''); if (id && !EMPTY.test(row)) add(id, row); };
+  const shut = () => { at = ''; under = false; };
   for (const row of all.split('\n')) {
-    if (!row.trim()) { if (out[at]) at = ''; continue; }
-    const pair = PAIR.exec(row), key = pair && plainLabel(pair[1]), named = pair && NAMES.get(key);
-    if (named) { at = named; under = false; put(at, pair[2]); continue; }
-    if (key === MEMO_END) { at = ''; continue; }
-    if (pair && (TERMS.has(key) || memo && !/^https?$/i.test(key))) {
-      if (!under) at = 'terms';
-      if (!EMPTY.test(pair[2])) put('terms', `${pair[1].replace(/^[\s>*•\-#]+|\**\s*$/g, '')}: ${pair[2].replace(/^\**\s*/, '').trim()}`);
+    if (!row.trim()) { gap = true; continue; }
+    if (ours && out[at] && !gap && /^ {2}\S/.test(row)) { add(at, row.trim()); continue; }
+    if (gap && out[at] && !(at === 'price' && AMOUNT.test(row)) && !(BULLET.test(row) && BULLET.test(last))) shut();
+    gap = false;
+    const loose = LOOSE.exec(row), pair = PAIR.exec(row) ?? (loose && NAMES.has(plainLabel(loose[1])) ? loose : null);
+    const key = pair && plainLabel(pair[1]), named = pair && NAMES.get(key);
+    if (named) { at = named; under = EMPTY.test(pair[2]); last = ''; put(at, pair[2]); continue; }
+    if (key === MEMO_END) { shut(); continue; }
+    if (key) {
+      const cost = at === 'price' && AMOUNT.test(pair[2]) && !/이상|이하|미만|넘/.test(pair[2]); // 「포장: 1,000원」은 값의 한 줄이다
+      if (!cost && (TERMS.has(key) || memo && (!under || SHORT.has(at) || at === 'price'))) {
+        if (!under || SHORT.has(at)) { at = 'terms'; under = false; }
+        if (!EMPTY.test(pair[2])) { const keep = last; add('terms', `${pair[1].replace(/^[\s>*•\-#]+|\**\s*$/g, '')}: ${pair[2].replace(/^\s*\**\s*/, '').trim()}`); if (at !== 'terms') last = keep; }
+        continue;
+      }
+      if (!cost && at !== 'way' && (OTHER.has(key) || SHORT.has(at))) { shut(); continue; }
+      put(at, row.trim());
       continue;
     }
     const head = HEAD.exec(row), titled = head && NAMES.get(plainLabel(head[1]));
-    if (titled) { at = titled; under = true; continue; }
-    if (/^\s*#/.test(row)) { at = ''; continue; }
+    if (titled) { at = titled; under = true; last = ''; continue; }
+    if (/^\s*#/.test(row)) { shut(); continue; }
+    if (at === 'name' && out.name) { shut(); continue; } // 가게 이름은 한 줄이다
     put(at, row.trim());
   }
   return cleanSheet(out);

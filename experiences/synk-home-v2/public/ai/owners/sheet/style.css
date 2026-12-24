@@ -79,7 +79,9 @@ img{display:block}
 .cam.blank .ob:not(.ob-tent){visibility:hidden}
 
 /* ---- 왼쪽 ---- */
-main{position:absolute;inset:0;z-index:2;pointer-events:none}
+main{position:absolute;inset:var(--told,0px) 0 0;z-index:2;pointer-events:none}
+.told{position:absolute;inset:max(var(--band),88px) var(--half) auto 0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:4px 24px;padding:14px var(--pad);background:var(--ink);color:var(--paper);font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.5}
+.told button{flex:none;min-height:44px;font-weight:800}
 .v{position:absolute;inset:0 var(--half) 0 0;display:flex;flex-direction:column;pointer-events:auto}
 .big{font-size:min(5.3vw,12.4vh);font-size:min(5.3vw,12.4svh);font-weight:700;letter-spacing:-.056em;word-spacing:.03em;line-height:1.12;margin-left:-.045em}
 .big span{display:block;white-space:nowrap}
@@ -130,6 +132,7 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
 .back,.link{min-height:44px;font-size:17px;font-weight:600;letter-spacing:-.02em}
 .note{font-size:14px;font-weight:500;letter-spacing:-.015em;color:var(--soft)}
 .card>.note{margin-top:22px}
+.note [data-if=unsaved]{color:var(--ink);font-weight:700}
 /* 받는 셋. 이름마다 두 줄이고, 지나온 줄은 막대가 진하다 */
 .legs{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-bottom:min(7vh,64px)}
 .leg{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:5px;height:48px}
@@ -144,7 +147,7 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
 .scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:min(4.4vh,40px) var(--pad) 40px;scrollbar-width:thin;scrollbar-color:#c4c4c4 transparent}
 .foot{flex:none;margin:0 var(--pad);height:104px;border-top:1px solid var(--ink)}
 .lines{margin-top:30px}
-.ln{display:grid;grid-template-columns:8.2em 1fr;gap:20px;padding:13px 0;font-size:19px;letter-spacing:-.035em;line-height:1.5;cursor:text}
+.ln{display:grid;grid-template-columns:8.2em minmax(0,1fr);gap:20px;padding:13px 0;font-size:19px;letter-spacing:-.035em;line-height:1.5;cursor:text}
 .ln span{font-weight:300}
 .ln.on span{font-weight:800}
 .ln textarea{width:100%;font-weight:500;outline:0;line-height:1.5}
@@ -158,13 +161,13 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
 .read span{font-weight:400}
 .v-paste .card textarea{flex:0 1 auto;height:36vh;min-height:120px;font-size:19px;font-weight:500;letter-spacing:-.03em;line-height:1.55;field-sizing:fixed}
 
-.pair{margin-top:34px;border:0}
+.pair{min-width:0;margin-top:34px;border:0}
 .pair legend{font-size:19px;font-weight:800;letter-spacing:-.035em;padding-bottom:8px}
-.pair label{display:grid;grid-template-columns:7.4em 1fr;gap:20px;padding:15px 0;border-top:1px solid #d6d6d6;font-size:19px;font-weight:300;letter-spacing:-.035em;line-height:1.5;cursor:pointer;color:var(--soft)}
+.pair label{display:grid;grid-template-columns:7.4em minmax(0,1fr);gap:20px;padding:15px 0;border-top:1px solid #d6d6d6;font-size:19px;font-weight:300;letter-spacing:-.035em;line-height:1.5;cursor:pointer;color:var(--soft)}
 .pair input{position:absolute;opacity:0;width:1px;height:1px}
 .pair label:has(:checked){color:var(--ink);font-weight:700}
 .pair label:has(:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
-.pair p{white-space:pre-line}
+.pair p{white-space:pre-line;overflow-wrap:anywhere}
 
 .yes{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;margin-top:22px;font-size:17px;letter-spacing:-.025em}
 .yes label{position:relative;display:flex;align-items:center;gap:13px;min-height:48px;font-weight:600;cursor:pointer}
@@ -197,6 +200,7 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
   .top{height:64px;font-size:14px;mix-blend-mode:normal}
   .top .logo img{width:81px;height:20px}
   .top nav{gap:20px}
+  .told{inset:max(var(--band),64px) 0 auto;padding:10px var(--pad);font-size:15px}
   .ob-ask{padding:0 26px 0 32px;font-size:33px}
   .ob-reply{padding:0 34px;font-size:39px;letter-spacing:-.055em}
   .ob-s{padding:20px 4px 20px 16px;font-size:35px;line-height:1.42}
@@ -239,10 +243,10 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
   .foot{height:84px;margin:0 var(--pad) env(safe-area-inset-bottom)}
   .foot .note{display:none}
   .lines{margin-top:18px}
-  .ln{grid-template-columns:1fr;gap:0;padding:11px 0;font-size:17px}
+  .ln{grid-template-columns:minmax(0,1fr);gap:0;padding:11px 0;font-size:17px}
   .ln textarea{font-size:17px}
   .v-paste .card textarea{height:26vh;font-size:16px}
-  .pair label{grid-template-columns:1fr;gap:0;padding:12px 0;font-size:17px}
+  .pair label{grid-template-columns:minmax(0,1fr);gap:0;padding:12px 0;font-size:17px}
   .yes{margin-top:14px;font-size:15px}
   .after .fact{margin-bottom:16px;text-wrap:pretty}
   .row{min-height:66px;flex-wrap:nowrap}
@@ -267,6 +271,7 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
   .app[data-tone=paper]{--band:clamp(80px,calc(var(--vh,100dvh) - 640px),62vw)}
   .app:is([data-view=sheet],[data-view=paste],[data-view=clash]){--band:80px}
   .top{height:80px;font-size:16px}
+  .told{inset:max(var(--band),80px) 0 auto}
   .fact,.start .fact{font-size:20px}
   .start .fire{min-height:72px;font-size:22px}
   .v-open .made{font-size:14px}
@@ -285,6 +290,7 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
 /* 자판이 올라와 자리가 좁을 때: 띠는 머리줄만 남기고 묻는 말과 칸을 지킨다. 아이폰은 자판이 올라와도 화면 높이가 그대로라 app.mjs가 재서 알려 준다 */
 .app[data-low]{--band:52px!important}
 .app[data-low] .top{height:52px}
+.app[data-low] .told{top:52px}
 .app[data-low] .card{padding-top:14px}
 .app[data-low] :is(.legs,.v-send .lead,.card>.note,.v-sent .window){display:none}
 .app[data-low] .card :is(textarea,input[type=email]){margin-top:12px;padding:12px 0}
@@ -298,6 +304,7 @@ main{position:absolute;inset:0;z-index:2;pointer-events:none}
 @media (max-height:560px) and (orientation:landscape){
   :root{--pad:24px}
   .top{height:56px}
+  .told{top:56px;padding:4px var(--pad);font-size:15px}
   .v-open,.v-sent{padding:60px var(--pad) 18px}
   .v:not(.v-open,.v-sent){top:56px}
   .card{padding:10px var(--pad) 10px}

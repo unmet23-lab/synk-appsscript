@@ -47,6 +47,9 @@
     <p class="made">가상의 가게로 만든 예시</p>
   </section>
 
+  <!-- 보내는 동안 다른 화면으로 갔다가 끊겼을 때만 보인다 -->
+  <div class="told" role="alert" hidden><p></p><button type="button" data-go="send">다시 보내기</button></div>
+
   <main id="main" tabindex="-1">
 
     <!-- 첫 화면 -->
@@ -78,7 +81,7 @@
         <p class="count" data-count hidden></p>
         <p class="err" id="ask-err" role="alert"></p>
         <div class="act"><button type="submit" class="fire" data-next>다음</button><button type="button" class="back" data-back>이전</button></div>
-        <p class="note">적은 글은 보내기 전까지 이 기기에만 남습니다.</p>
+        <p class="note"><span data-if="saved">적은 글은 보내기 전까지 이 기기에만 남습니다.</span><span data-if="unsaved" hidden>저장이 막혀 있어 창을 닫으면 적은 글이 사라집니다.</span></p>
       </form>
     </section>
 
@@ -93,7 +96,7 @@
           <button type="button" class="link" data-wipe>기기에서 지우기</button>
           <button type="button" class="link" data-undo hidden>되돌리기</button>
         </div>
-        <div class="wipe" role="group" aria-label="기기에서 지우기" hidden><p>지운 글은 되돌릴 수 없습니다. 모두 지우시겠습니까?</p><button type="button" class="link" data-wipe-yes>모두 지우기</button><button type="button" class="link" data-wipe-no>그대로 두기</button></div>
+        <div class="wipe" role="group" aria-label="기기에서 지우기" hidden><p>지운 글은 되돌릴 수 없습니다. <span data-wipe-desk hidden>사장님 업무실에 저장한 가게 정보는 그대로 남습니다. </span>모두 지우시겠습니까?</p><button type="button" class="link" data-wipe-yes>모두 지우기</button><button type="button" class="link" data-wipe-no>그대로 두기</button></div>
       </div>
       <div class="act foot"><button type="button" class="fire" data-send>소개, 답장, 대본 받기</button><button type="button" class="back" data-back>이전</button><p class="note" data-sheet-note role="status"></p></div>
     </section>
@@ -136,7 +139,7 @@
       <h2 id="t-sent" class="big" tabindex="-1"><span>적어 주신 한 장을</span> <span>잘 받았습니다</span></h2>
       <div class="window" data-window></div>
       <div class="after">
-        <p class="fact"><b data-sent-to></b> 사람이 확인한 뒤 보냅니다. 평일 기준 늦어도 다음&nbsp;날 도착합니다. <span data-saved>내용은 이 기기에 저장되어 다시 적지 않아도 됩니다.</span></p>
+        <p class="fact"><b data-sent-to></b> 사람이 확인한 뒤 보냅니다. 평일 기준 늦어도 다음&nbsp;날 도착합니다. <span data-if="saved">내용은 이 기기에 저장되어 다시 적지 않아도 됩니다.</span></p>
         <button type="button" class="row" data-copy><b>글로 복사하기</b><span>자주 쓰는 곳에 바로 붙여 넣을 수 있습니다.</span></button>
         <button type="button" class="row" data-again><b>고쳐서 다시 보내기</b><span>빠진 줄을 더 적으면 새로 만들어 보냅니다.</span></button>
       </div>

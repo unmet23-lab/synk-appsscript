@@ -25,7 +25,21 @@ export function saveSheet({ sheet, sent = null, at = Date.now() }, box = store('
   try { box.setItem(KEY, JSON.stringify({ v: 1, sheet: cleanSheet(sheet), at, ...(sent ? { sent: { at: sent.at, sheet: cleanSheet(sent.sheet) } } : {}) })); return true; }
   catch { return false; }
 }
-export function forgetSheet(box = store('localStorage')) { try { box.removeItem(KEY); return true; } catch { return false; } }
+/** 한 장을 지운다. 글은 남기지 않고 지웠다는 표시만 두어, 다음에 열 때 업무실의 글로 저절로 다시 채우지 않는다 */
+const WIPED = 'synk_shop_sheet_wiped';
+export function forgetSheet(box = store('localStorage')) { try { box.removeItem(KEY); box.setItem(WIPED, '1'); return true; } catch { return false; } }
+export const wiped = (box = store('localStorage')) => { try { return box.getItem(WIPED) === '1'; } catch { return false; } };
+/** 이 브라우저가 글을 남겨 주는가. 저장을 막아 두었으면 false */
+export function canKeep(box = store('localStorage')) { try { box.setItem(`${KEY}_try`, '1'); box.removeItem(`${KEY}_try`); return true; } catch { return false; } }
+
+/** 이 화면에서 고친 줄만 저장본에 얹는다. 두 창에서 함께 적어도 서로가 적은 줄을 지우지 않는다.
+ *  sheet: 이 화면의 한 장, edits: 고친 줄 { id: 글, 지웠으면 '' }, sent: 이 화면이 아는 마지막 보냄 → { sheet, sent, saved }. 저장하지 못하면 sheet는 이 화면의 글 그대로다 */
+export function putSheet({ sheet, edits = {}, sent = null }, box = store('localStorage')) {
+  const was = loadSheet(box), all = cleanSheet({ ...(was?.sheet ?? (wiped(box) ? {} : sheet)), ...edits });
+  const last = [was?.sent, sent].filter(Boolean).sort((a, b) => b.at - a.at)[0] ?? null;
+  const saved = countLines(all) ? saveSheet({ sheet: all, sent: last }, box) : forgetSheet(box);
+  return { sheet: saved ? all : sheet, sent: last, saved };
+}
 
 /* 아직 고르지 않은 글: 다른 화면이 넘겼거나 붙여 넣은 한 장이 이미 적힌 글과 다를 때, 고르기 전에 새로 고쳐도 잃지 않게 이 창에만 맡겨 둔다 */
 const HELD = 'synk_shop_sheet_in';
