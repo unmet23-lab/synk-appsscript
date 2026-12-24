@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#050505">
+<title>SYNK 비트</title>
+<style>
+@font-face { font-family: 'SUIT'; src: url(/fonts/SUIT.woff2) format('woff2'); font-weight: 100 900; font-display: block }
+@font-face { font-family: 'Inter Tight'; src: url(/fonts/InterTight.woff2) format('woff2'); font-weight: 100 900; font-display: block }
+html, body { height: 100%; margin: 0; background: #050505; overflow: hidden; overscroll-behavior: none }
+#room { position: fixed; inset: 0 }
+</style>
+</head>
+<body>
+<div id="room"></div>
+<script type="module">
+// 혼자 열어 보는 자리. 주소로 고른다: ?deck=level-u13&skin=level&lang=mn&song=green
+import { mount } from './game.mjs';
+const q = new URLSearchParams(location.search), json = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const deck = q.get('deck') ? await json(`/synk-games/decks/${encodeURIComponent(q.get('deck'))}.json`) : null, num = (k) => (q.has(k) ? Number(q.get(k)) : undefined);
+const game = await mount(document.getElementById("room"), {
+  deck, skin: q.get('skin') ?? 'level', lang: q.get('lang') ?? 'en', calm: q.get('calm') === '1', mute: q.get('mute') === '1', song: q.get('song'),
+  options: { lanes: num('lanes'), word: num('word'), hand: q.get('hand') ?? undefined, from: num('from'), skipCount: q.get('count') === '0', log: q.get('log') === '1' ? (globalThis.soundLog = []) : null },
+  onEnd: (r) => { console.log('onEnd', JSON.stringify(r)); globalThis.lastResult = r; }, onLeave: () => location.reload(),
+});
+globalThis.game = game;
+</script>
+</body>
+</html>

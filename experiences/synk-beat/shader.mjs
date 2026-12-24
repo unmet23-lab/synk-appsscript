@@ -1,0 +1,164 @@
+// 무대, 젤리, 날아가는 글자의 셰이더. 빛과 재질은 블렌더에서 구운 그림이 가지고 있고, 여기서는 조명을 더하고 종이에 잉크를 찍는다.
+
+const COMMON = `#version 300 es
+precision highp float;
+precision highp sampler2DArray;
+vec3 srgb(vec3 c) { c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+vec3 tone(vec3 x) { return mix(x, 1. - exp(-(x - .55) / .45) * .45, step(.55, x)); }
+// 누른 자리의 노랑(#fed027). 빛으로 더하면 빨강이 먼저 차 주황으로 새므로 화면 값에서 섞는다
+// y 얼마나 켜졌나, k 속빛의 두께(얇은 가장자리는 짙은 호박색), h 겉에 앉은 흰 윤기
+vec3 gold(vec3 c, float y, float k, float h) { return mix(c, mix(vec3(.87, .56, .03), vec3(1., .826, .165), k) + vec3(0., .13, .50) * h, y); }
+float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+`;
+
+export const FULL_VERT = `#version 300 es
+in vec2 aAt; void main() { gl_Position = vec4(aAt, 0., 1.); }`;
+
+export const PACK_FRAG = `${COMMON}
+uniform sampler2D u0, u1, u2, u3; uniform vec2 uSize; out vec4 o;
+void main() { vec2 p = gl_FragCoord.xy / uSize; o = vec4(texture(u0, p).r, texture(u1, p).r, texture(u2, p).r, texture(u3, p).r); }`;
+
+export const STAGE_FRAG = `${COMMON}
+uniform vec4 uScreen;            // 너비, 높이(css px), 1css의 기기 점, 노래의 초
+uniform vec4 uFit;               // 가운데 x, y(css px), 배율, 멀미를 줄인 화면이면 1
+uniform vec4 uFrame;             // 그림이 담는 자리: 왼쪽, 위, 너비, 높이
+uniform vec4 uCam;               // 높이, 뒤로 물러난 거리, sin, cos
+uniform vec4 uCam2;              // 초점, 종이까지, 종이 너비, 종이에서 쓰는 높이
+uniform vec4 uGainA, uGainB;     // amb key slit up1 | up2 up3 up4 box
+uniform vec2 uGainC;             // sky1 sky2
+uniform sampler2D uPlateA, uPlateB, uPlateC, uGrain, uCombo;
+uniform sampler2DArray uSheet;   // 줄마다 한 장: R 글자, G 글자의 번호
+uniform sampler2D uGlyph;        // 글자마다: 잉크의 진하기, 번진 정도, 눌린 자국, 틀린 글자
+uniform vec4 uRoll;              // 지금 장, 다음 장, 올라간 정도, 종이의 떨림
+uniform vec4 uRoad;              // 줄 수, 길의 반 너비, 치는 선의 밝기, 이어치기 숫자의 밝기
+uniform vec4 uCount;             // 이어치기 숫자가 눕는 자리: 가운데 x, 아래 y, 너비, 높이
+uniform float uLane[7];          // 줄마다 방금 친 빛
+uniform float uBars[6];
+uniform vec2 uShot[7];            // 줄마다 종이로 달려가는 빛: 머리의 자리, 세기
+uniform vec4 uTail[8];           // 긴 음과 미끄러지는 음의 띠: 앞 끝의 x, 반 너비, 앞 끝, 뒤 끝
+uniform vec4 uBurn[8];           // 띠의 흰 빛, 누르고 있는 노란 빛, 뒤 끝의 x, 이보다 앞은 이미 지나갔다
+uniform vec2 uDim;               // 화면 전체의 밝기, 줄 선이 끝나는 자리
+out vec4 outColor;
+const float GAP = .52;
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
+// 종이의 한 자리에 묻은 잉크. x 잉크, y 눌린 자국의 그늘
+vec2 sheet(vec2 w, float layer, float lod, float grain) {
+  if (w.x <= 0. || w.x >= 1. || w.y <= 0. || w.y >= 1.) return vec2(0.);
+  vec2 size = vec2(textureSize(uSheet, 0).xy), uv = vec2(w.x, 1. - w.y);
+  float id = texelFetch(uSheet, ivec3(ivec2(uv * size), int(layer)), 0).g * 255.;
+  if (id < .5) return vec2(0.);
+  vec4 g = texelFetch(uGlyph, ivec2(int(id + .5) - 1, int(layer)), 0);
+  float sharp = textureLod(uSheet, vec3(uv, layer), lod).r, soft = textureLod(uSheet, vec3(uv, layer), 3.2).r;
+  float wet = smoothstep(1. - g.y, 1.35 - g.y * .6, soft * 1.25), cover = mix(wet, sharp, smoothstep(.55, 1., g.y));
+  float salt = smoothstep(-.12, .30, g.x * 1.22 - grain * .62), ink = cover * salt * min(1., g.x * 1.6) * step(.001, g.x);
+  vec2 d = vec2(1.6, 1.6) / size;
+  float edge = textureLod(uSheet, vec3(uv + d, layer), 1.2).r - textureLod(uSheet, vec3(uv - d, layer), 1.2).r;
+  if (g.w > .5) ink *= .62 + .38 * step(.5, fract((uv.x * size.x + uv.y * size.y) / 9.));      // 틀리게 고른 글자는 성기게 찍힌다
+  return vec2(ink, g.z * (edge * .20 - sharp * .085));
+}
+vec2 page(vec2 w, float lod, float grain) {
+  float up = uRoll.z; vec2 a = sheet(vec2(w.x, w.y - up), uRoll.x, lod, grain);
+  return up > .001 ? a + sheet(vec2(w.x, w.y - up + 1.), uRoll.y, lod, grain) : a;
+}
+void main() {
+  vec2 css = vec2(gl_FragCoord.x / uScreen.z, uScreen.y - gl_FragCoord.y / uScreen.z), ref = (css - uFit.xy) / uFit.z;
+  vec3 dir = vec3(ref.x, uCam2.x * uCam.w - ref.y * uCam.z, -uCam2.x * uCam.z - ref.y * uCam.w);
+  float tw = (uCam2.y + uCam.y) / dir.y; vec2 w = vec2(ref.x * tw / uCam2.z + .5, (uCam.x + dir.z * tw - GAP) / uCam2.w);
+  // 글자가 찍히면 걸린 종이의 아랫자락이 밀렸다가 돌아온다. 위로 갈수록, 자락을 벗어날수록 움직이지 않는다
+  float low = 1. - clamp(w.y, 0., 1.), sway = uRoll.w * low * low * smoothstep(-.16, .0, w.y) * step(0., dir.y); w.y += sway * .030;
+  vec2 puv = (ref + vec2(0., sway * -.030 * uCam2.w * uCam2.x / (uCam2.y + uCam.y)) - uFrame.xy) / uFrame.zw;
+  vec4 a = texture(uPlateA, puv), b = texture(uPlateB, puv), c3 = texture(uPlateC, puv); a *= a; b *= b;
+  float light = dot(a, uGainA) + dot(b, uGainB), beam = dot(c3.rg * c3.rg, uGainC), paper = c3.b; light *= 1. + sway * .16 * paper;
+  float grain = texture(uGrain, w * vec2(uCam2.z, uCam2.w) * .52).r;
+  float dark = light + beam * .35; vec3 col = vec3(dark * dark / (dark + .16));      // 종이 밖은 발끝을 눌러 검은 데를 검게 둔다
+  if (paper > .002) {
+    vec2 k = page(w, 0., grain); float fibre = 1. + (grain - .5) * .085;
+    float inked = mix(1., .010 + .016 * grain, clamp(k.x, 0., 1.)) * (1. + k.y * 1.0);
+    col = mix(col, vec3((light * fibre + beam * .8) * mix(1., inked, .985)) * vec3(1., .998, .990), paper);
+  }
+  float burn = 0., thick = 1., wet = 0., tf = dir.z < 0. ? uCam.x / -dir.z : 1e6; vec2 P = vec2(ref.x * tf, dir.y * tf - uCam.y); if (tf < 1e5) col *= mix(1., mix(.16, 1., smoothstep(-.5, uCam2.y * .92, P.y)), 1. - paper);
+  if (paper < .998 && tf < 1e5) {
+    float bare = 1. - paper, unit = tf / (uFit.z * uScreen.z), wide = unit * length(dir) / -dir.z;       // 기기 점 하나가 바닥에서 몇 단위인지
+    // 젖은 바닥에 비친 글자
+    if (P.y < uCam2.y) {
+      float tr = (uCam2.y - P.y) / dir.y, rip = noise(P * vec2(1.7, .62)) - .5; vec2 wr = vec2((P.x + dir.x * tr) / uCam2.z + .5 + rip * .010, (-dir.z * tr - GAP) / uCam2.w + rip * .012);
+      float away = clamp(tr * length(dir) / 14., 0., 1.); vec2 k = page(wr, 2.8 + away * 2.2, .5); col *= mix(1., .42, clamp(k.x, 0., 1.) * bare * .9);
+    }
+    float inRoad = smoothstep(uRoad.y + wide, uRoad.y, abs(P.x)), half_ = uRoad.y, n = uRoad.x, lane = clamp(floor((P.x + half_) / (2. * half_) * n), 0., n - 1.);
+    float near = clamp(1. - P.y / uCam2.y, 0., 1.), body = smoothstep(uDim.y - .5, uDim.y + .3, P.y) * step(P.y, uCam2.y + .2);
+    // 줄 사이의 가는 선
+    float x = (P.x + half_) / (2. * half_) * n, line = abs(x - floor(x + .5)) * 2. * half_ / n, rim = step(half_ - .02, abs(P.x)), hair = 1. - smoothstep(.45, 1.25, line / unit);
+    float ink = hair * step(abs(P.x), half_ + unit) * body * mix(.030, .085, near * near) * mix(1., 2.1, rim);
+    for (int i = 0; i < 6; i++) ink += (1. - smoothstep(.45, 1.3, abs(P.y - uBars[i]) / wide)) * inRoad * step(.05, P.y) * step(P.y, uCam2.y) * .035;
+    // 방금 친 줄에 서는 빛
+    float hit = uLane[int(lane)], mid = 1. - 2. * abs(fract(x) - .5), pad = mid * mid * (3. - 2. * mid) * 1.25;
+    ink += hit * inRoad * pad * (P.y > 0. ? exp(-P.y * .55) * .34 : exp(P.y * 3.2) * .34);
+    vec2 shot = uShot[int(lane)]; if (shot.y > .002) { float q = shot.x - P.y; ink += shot.y * inRoad * pad * step(0., P.y) * (q > 0. ? exp(-q * .62) : exp(q * 4.)) * .95; }
+    // 치는 선
+    float d = abs(P.y), core = 1. - smoothstep(.018, .018 + wide * 1.3, d); ink += inRoad * (core * (.62 + .5 * hit) + exp(-d * 9.) * .085 + exp(-d * 2.2) * .020) * uRoad.z;
+    // 이어친 수는 바닥에 눕혀 적는다
+    vec2 c = vec2((P.x - uCount.x) / uCount.z + .5, 1. - (P.y - uCount.y) / uCount.w); if (c.x > 0. && c.x < 1. && c.y > 0. && c.y < 1.) ink += texture(uCombo, c).r * uRoad.w;
+    float glow = ink;
+    // 긴 음의 꼬리: 바닥에 누운 우윳빛 띠. 누르고 있으면 노랗게 탄다
+    for (int i = 0; i < 8; i++) { vec4 q = uTail[i], b_ = uBurn[i]; if (q.y <= 0.) continue; float long_ = max(q.w - q.z, .001), s = clamp((P.y - q.z) / long_, 0., 1.), lean = (b_.z - q.x) / long_ * 6. * s * (1. - s), across = (P.x - mix(q.x, b_.z, s * s * (3. - 2. * s))) * inversesqrt(1. + lean * lean), r = min(q.y, long_ * .5), sd; vec2 e = abs(vec2(across, P.y - (q.z + q.w) * .5)) - vec2(q.y, long_ * .5) + r; sd = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - r;
+      // 단면이 둥근 젤리 띠: 왼쪽 위의 윤기, 속에서 도는 빛, 어두워지는 옆구리
+      float past = smoothstep(-wide, wide, P.y - b_.w), body_ = smoothstep(wide, -wide, sd) * past, u = across / q.y, side = u * u, far_ = mix(1., .60, clamp((P.y - q.z) / 6., 0., 1.)), gloss = exp(-pow((u + .52) * 6.5, 2.)) * .30 + exp(-pow((u - .66) * 11., 2.)) * .07, core = .30 - .16 * side * side, tip = exp(-(q.w - P.y) * 2.6) * .20 + exp(-abs(P.y - q.z) * 3.2) * .12;
+      glow = mix(glow, .006, body_ * .82); glow += body_ * far_ * b_.x * (core + gloss + tip); float lit = b_.y * (body_ + exp(-max(sd, 0.) * 5.) * (1. - body_) * .20 * past); if (lit > burn) { burn = lit; thick = 1. - .80 * side * side * body_; wet = gloss * 2.4 * body_; } }
+    col += glow * bare;
+  }
+  col *= uDim.x;
+  vec3 e = srgb(tone(col)); e += (hash(gl_FragCoord.xy + fract(uScreen.w) * 61.) - .5) / 160.;
+  outColor = vec4(gold(e, burn * uDim.x, thick, wet), 1.);
+}`;
+
+export const PAD_VERT = `#version 300 es
+in vec2 aAt; uniform vec4 uScreen, uAt, uBody; out vec2 vAt;
+// uAt: 바닥 한가운데(css px), 한 단위의 css 길이, 떠오른 높이 / uBody: 몸의 너비(단위), 줄인 정도, 가로로 늘어난 정도, 세로로 늘어난 정도
+void main() {
+  float half_ = uBody.x * .5 + .245; vec2 p = vec2(aAt.x * half_, mix(-.80, .70, aAt.y * .5 + .5)); vAt = p;
+  vec2 c = uAt.xy + vec2(p.x * uBody.z, -(p.y * uBody.w + uAt.w)) * uAt.z * uBody.y;
+  gl_Position = vec4(c.x / uScreen.x * 2. - 1., 1. - c.y / uScreen.y * 2., 0., 1.);
+}`;
+
+export const PAD_FRAG = `${COMMON}
+in vec2 vAt; out vec4 outColor;
+uniform vec4 uScreen, uFit, uFrame, uBody;
+uniform sampler2DArray uJelly;   // R 위의 빛, G 뒤의 빛, B 가리는 자리, A 밑에서 켜진 빛
+uniform sampler2D uLabel, uPlateC;
+uniform vec4 uPick;              // 앞 장, 뒤 장, 섞는 정도, 종이 뒤에 있으면 1
+uniform vec4 uLight;             // 위, 뒤, 노란 빛, 보이는 정도
+uniform vec4 uWord;              // 글자판의 자리 x0 y0 x1 y1
+uniform vec4 uWordAt;            // 글자의 가운데 높이, 반 너비, 반 높이, 진하기
+uniform vec4 uPeak;              // 위, 뒤, 밑빛의 가장 밝은 값, 선에 다가오며 속에서 켜지는 흰 빛
+vec2 place(vec2 p) { float half_ = uBody.x * .5 + .245, l = p.x + half_, r = half_ - p.x, x = l < .515 && l <= r ? l : r < .515 ? 1.4 - r : .7; return vec2(x / 1.4, (.70 - p.y) / 1.5); }
+vec4 read(vec2 uv, float soft) { vec2 dx = vec2(max(abs(dFdx(vAt.x)), soft) / 1.4, 0.), dy = vec2(0., max(abs(dFdy(vAt.y)), soft) / 1.5); vec4 a = textureGrad(uJelly, vec3(uv, uPick.x), dx, dy), b = textureGrad(uJelly, vec3(uv, uPick.y), dx, dy); return mix(a, b, uPick.z); }
+void main() {
+  vec4 t = read(place(vAt), 0.); float cover = smoothstep(.04, .96, t.b);
+  float down = clamp((-.16 - vAt.y) / .5, 0., 1.), low = (1. - down) * (1. - down) * .30;
+  if (cover < .99) { float s = .012 + down * .16; vec4 m = (read(place(vAt + vec2(-s * .8, 0.)), s) + read(place(vAt + vec2(s * .8, 0.)), s) + read(place(vAt + vec2(0., s * .5)), s)) / 3.; t.rga = mix(m.rga, t.rga, cover); }
+  vec3 e = t.rga * t.rga * uPeak.xyz;
+  vec3 col = vec3(e.x * uLight.x * mix(low, 1., cover) + e.y * uLight.y * cover + e.z * uPeak.w * mix(low, 1., cover)) * vec3(.996, .998, 1.);
+  // 속에 든 글자는 겉의 윤기 아래에 있다
+  vec2 q = (vAt - vec2(0., uWordAt.x)) / uWordAt.yz; float word = 0.;
+  if (abs(q.x) < 1. && abs(q.y) < 1. && uWordAt.w > 0.) { vec2 uv = mix(uWord.xy, uWord.zw, vec2(q.x, -q.y) * .5 + .5); word = smoothstep(.22, .78, texture(uLabel, uv).r) * cover * uWordAt.w; }
+  float shine = smoothstep(1.02, 1.5, col.r); col = mix(col, col * .028 + .004, word * (1. - shine * .5));
+  // 누르면 속에서 노랑이 켜진다. 색이 하얗게 뜨지 않게 밝기만 먼저 눌러 잡는다
+  float thick = 1. - exp(-e.z * uLight.z * mix(low * 1.6, 1., cover) * 1.7), lamp = smoothstep(.0, .55, thick) * mix(1., .20, word), wet = (smoothstep(.795, .87, t.r) * .75 + smoothstep(.50, .95, t.g) * .30) * cover; col *= mix(vec3(1.), vec3(1.30, 1.02, .34), lamp);
+  float flip = smoothstep(.05, .95, textureLod(uJelly, vec3(place(vec2(vAt.x, -.40 - vAt.y)), uPick.x), 4.2).b) * step(vAt.y, -.12) * (1. - down) * (1. - down);
+  float alpha = max(cover, flip * .46);
+  if (uPick.w > .5) { vec2 css = vec2(gl_FragCoord.x / uScreen.z, uScreen.y - gl_FragCoord.y / uScreen.z), puv = ((css - uFit.xy) / uFit.z - uFrame.xy) / uFrame.zw; float hide = 1. - texture(uPlateC, puv).b; col *= hide; alpha *= hide; }
+  outColor = vec4(gold(srgb(tone(col)), lamp, smoothstep(.22, .86, thick), wet), max(alpha, lamp)) * uLight.w;
+}`;
+
+export const FLY_VERT = `#version 300 es
+in vec2 aAt; uniform vec4 uScreen, uAt, uTilt; out vec2 vAt;
+uniform float uBlur;
+void main() { vAt = vec2(aAt.x, aAt.y > 0. ? 1. : -1. - uBlur * 2.); vec2 p = vec2(aAt.x, vAt.y) * uAt.zw; p = vec2(p.x * uTilt.x - p.y * uTilt.y, p.x * uTilt.y + p.y * uTilt.x); p.y *= uTilt.z; vec2 c = uAt.xy + vec2(p.x, -p.y); gl_Position = vec4(c.x / uScreen.x * 2. - 1., 1. - c.y / uScreen.y * 2., 0., 1.); }`;
+export const FLY_FRAG = `${COMMON}
+in vec2 vAt; out vec4 outColor; uniform sampler2D uLabel; uniform vec4 uWord, uTint; uniform float uBlur;
+// uBlur: 글자 높이의 몇 배만큼 꼬리가 남나. 글자는 또렷하고, 지나온 자리에만 옅은 꼬리가 진다
+void main() {
+  vec2 uv = mix(uWord.xy, uWord.zw, vec2(vAt.x, -vAt.y) * .5 + .5); float c = uv.y < uWord.w ? smoothstep(.22, .78, texture(uLabel, uv).r) : 0., d = (uWord.w - uWord.y) * uBlur, trail = 0., all = 0.;
+  if (uBlur > .02) { for (int i = 1; i <= 18; i++) { float q = (float(i) - .5 + hash(gl_FragCoord.xy)) / 18., k = (1. - q) * (1. - q); vec2 p = uv - vec2(0., d * q); all += k; trail += p.y > uWord.y && p.y < uWord.w ? textureLod(uLabel, p, 2.2).r * k : 0.; } c = max(c, trail / all * .50); }
+  outColor = vec4(uTint.rgb, 1.) * c * uTint.a;
+}`;

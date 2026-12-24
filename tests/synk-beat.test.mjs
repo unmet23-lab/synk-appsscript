@@ -1,0 +1,75 @@
+// 리듬 게임 SYNK 비트의 셈: 노랫말이 악보가 되고, 말을 알아야 노래가 다 불리고, 결과가 앱과의 약속을 지킨다. 화면과 소리는 열지 않는다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { carry, chart, HANDS } from '../experiences/synk-beat/chart.mjs';
+import { createRun, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
+import { simulate } from '../experiences/synk-beat/qa/robot.mjs';
+import { say } from '../experiences/synk-beat/words.mjs';
+import { check, checkResult } from '../experiences/synk-games/deck.mjs';
+
+const read = (p) => JSON.parse(readFileSync(new URL(`../experiences/synk-beat/songs/${p}`, import.meta.url), 'utf8'));
+const songs = read('index.json').map((s) => ({ ...s, song: read(`${s.id}/song.json`), own: read(`${s.id}/deck.json`) }));
+const ways = [2, 4, 7].flatMap((lanes) => Object.keys(HANDS).flatMap((hand) => [0, 1, 2].map((word) => ({ lanes, hand, word }))));
+const average = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+
+test('받침은 뒤에 오는 홀소리로 넘어가고, 넘어가지 않는 것은 그대로다', () => {
+  const said = (w) => carry(w[0], w[1])?.said ?? null;
+  assert.deepEqual(['문을', '돌아', '없어', '읽어', '앉아', '같이', '있어', '많이'].map(said), ['늘', '라', '써', '거', '자', '치', '써', '니']);
+  assert.deepEqual(['방에', '좋은', '가을', '문도'].map(said), [null, null, null, null]);
+  assert.equal(carry('읽', '어').left, '일');
+});
+
+for (const { id, song, own } of songs) {
+  test(`${id}: 노래의 글자와 박이 차례대로고 묶음이 약속한 꼴이다`, () => {
+    assert.deepEqual(check(own), []);
+    song.notes.forEach((n, i) => { assert.match(n[0], /^[가-힣]$/, `${i}번째 글자`); assert.ok(n[2] > 0, `${i}번째 글자의 길이`); if (i) { assert.ok(n[1] > song.notes[i - 1][1], `${i}번째 글자 ${n[0]}의 때가 앞 글자보다 이르다`); assert.ok(n[4] >= song.notes[i - 1][4], `${i}번째 글자의 줄`); } });
+    assert.ok(song.end <= song.seconds); for (const [i, b] of song.beats.entries()) if (i) assert.ok(b - song.beats[i - 1] > .3 && b - song.beats[i - 1] < .9, `${i}번째 박의 길이`);
+    for (const l of song.lines) for (const lang of ['en', 'mn']) assert.ok(l[lang]?.trim(), `뜻이 ${lang}로 없는 줄: ${l.ko}`);
+    for (const a of song.asks) { assert.equal([...a.wrong].length, a.at.length, `갈리는 글자 수 ${a.wrong}`); assert.notEqual(a.wrong, a.at.map((i) => song.notes[i][0]).join('')); assert.ok(song.words[a.word], '갈리는 자리의 말'); }
+    const ids = new Set(own.items.map((x) => x.id)); for (const w of song.words) assert.ok(ids.has(w.id), `${w.id}가 묶음에 없다`);
+  });
+
+  test(`${id}: 어떤 고름에서도 모든 글자가 한 번씩만 불리고 손이 엉키지 않는다`, () => {
+    for (const way of ways) {
+      const c = chart(song, way), name = JSON.stringify(way), sung = c.notes.filter((n) => n.right !== false).flatMap((n) => n.at).sort((a, b) => a - b);
+      assert.deepEqual(sung, song.notes.map((_, i) => i), name);
+      const last = new Array(way.lanes).fill(null);
+      for (const n of c.notes) {
+        assert.ok(n.lane >= 0 && n.lane + n.span <= way.lanes, name); if (n.part === 'recall') continue;
+        for (let l = n.lane; l < n.lane + n.span; l += 1) { if (last[l]) assert.ok(n.t - last[l].t > .085, `${name} ${last[l].text}와 ${n.text}가 한 줄에 겹친다`); last[l] = n; }
+        if (n.from !== undefined) { const a = c.notes[n.from]; assert.equal(a.next, n.k); assert.equal(Math.abs(a.lane - n.lane), 1, `${a.text}에서 ${n.text}로 미끄러지는 줄이 옆이 아니다`); }
+      }
+      for (const g of c.groups) { const [a, b] = g.notes.map((k) => c.notes[k]); assert.notEqual(a.lane, b.lane, name); assert.notEqual(a.text, b.text, name); assert.equal(a.t, b.t); }
+      for (const n of c.notes) if (n.part === 'recall') assert.ok(c.tileAt(n.t)?.text.includes(n.text), `${n.text}가 손 밑에 없다`);
+    }
+  });
+
+  test(`${id}: 말을 모르는 로봇과 마구 두드리는 로봇은 아는 로봇의 절반을 넘지 못한다`, () => {
+    for (const way of ways.filter((w) => w.word > 0)) {
+      const play = (o) => average(Array.from({ length: 24 }, (_, k) => { const c = chart(song, { ...way, seed: k + 1 }); return simulate(c, createRun(c), { ...o, seed: k * 97 + 5 }).full; }));
+      const know = play({}), blind = play({ know: 0 }), mash = play({ mash: true }), name = JSON.stringify(way); assert.ok(know > .95, `${name} 아는 로봇 ${know}`); assert.ok(blind < know / 2, `${name} 모르는 로봇 ${blind}`); assert.ok(mash < know / 2, `${name} 마구 두드리는 로봇 ${mash}`);
+    }
+  });
+
+  test(`${id}: 끝나면 약속한 꼴의 결과를 돌려준다`, () => {
+    const c = chart(song, { lanes: 4 }), run = createRun(c); simulate(c, run, { know: .5, seed: 3 }); const r = result(run, song, c, own, 168.4);
+    assert.deepEqual(checkResult(r, own), []); assert.equal(r.seconds, 168); assert.ok(r.items.length > 0); const first = r.items.filter((x) => x.first).map((x) => x.id); assert.equal(new Set(first).size, first.length);
+    const heard = new Set(c.notes.filter((n) => n.right).map((n) => song.words[n.word].id)); for (const w of heard) assert.ok(r.items.some((x) => x.id === w), `${w}가 결과에 없다`);
+  });
+}
+
+test('놓친 글자는 빈자리로, 잘못 고른 글자는 그 글자로 남는다', () => {
+  const { song } = songs[0], c = chart(song, { lanes: 4 }), run = createRun(c), pick = c.notes.find((n) => n.right), wrong = c.notes[c.groups[pick.group].notes.find((k) => k !== pick.k)];
+  run.advance(pick.t - .01); assert.equal(run.sung.get(0).ink, 0); const e = run.press(wrong.lane, wrong.t); assert.equal(e.type, 'wrong'); assert.equal(run.sung.get(pick.at[0]).wrong, wrong.text[0]);
+});
+
+test('판정의 폭은 보통이 42, 83, 125밀리초고 처음은 두 배다', () => {
+  assert.deepEqual(WINDOWS.normal, [.042, .083, .125]); assert.deepEqual(WINDOWS.slow, [.084, .166, .25]);
+  const { song } = songs[0], grade = (late) => { const c = chart(song, { lanes: 4 }), run = createRun(c), n = c.notes.find((x) => x.kind === 'tap' && x.k > 3); run.advance(n.t - .126); return run.press(n.lane, n.t + late); };
+  assert.deepEqual([0, .06, -.06, .11].map((x) => grade(x).grade), [0, 1, 1, 2]); assert.ok(grade(-.06).late < 0);
+});
+
+test('화면 글은 세 말에 모두 있다', () => {
+  const keys = Object.keys(say('ko')).sort(); for (const l of ['en', 'mn']) { assert.deepEqual(Object.keys(say(l)).sort(), keys, l); for (const k of keys) assert.ok(typeof say(l)[k] === 'function' ? say(l)[k](3, 4).includes('3') : say(l)[k].trim(), `${l} ${k}`); }
+});

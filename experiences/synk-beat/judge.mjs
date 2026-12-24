@@ -1,0 +1,74 @@
+// 친 때와 줄을 보고 판정한다. 화면도 소리도 모르는 셈뿐이라 로봇과 시험이 그대로 돌린다. 시각은 모두 노래의 초다.
+
+/** 딱, 좋아, 스침의 폭(초). 처음은 두 배로 넓고 빠른 손은 절반이다 */
+export const WINDOWS = { slow: [.084, .166, .25], normal: [.042, .083, .125], fast: [.021, .042, .083] };
+export const INK = [1, .8, .55];
+
+export function createRun(chart, { width = 'normal' } = {}) {
+  const win = WINDOWS[width], { notes } = chart, done = new Array(notes.length).fill(null), held = new Map(), sung = new Map(), asked = [];
+  let head = 0, streak = 0, best = 0;
+  const reach = win[2], covers = (n, lane) => lane >= n.lane && lane < n.lane + n.span;
+  const settle = (k, what) => { done[k] = what; const g = notes[k].group; if (g !== undefined) for (const j of chart.groups[g].notes) done[j] ??= { type: 'gone' }; };
+  /** 글자마다 잉크를 남긴다. 잘못 고른 글자는 그 글자가 옅게 찍힌다 */
+  const print = (n, ink, wrong = null) => { n.at.forEach((i, j) => sung.set(i, { ink, wrong: wrong ? wrong[j] ?? null : null })); };
+  const answer = (n, right, t) => { if (n.part !== 'all') asked.push({ word: n.word, at: n.at, right, how: n.how, ms: Math.max(0, Math.round((t - n.shown) * 1000)) }); };
+
+  /** 줄을 눌렀다. 답: { type: 'hit'|'wrong'|'empty', k, grade, late(초, 빠르면 음수) } */
+  function press(lane, t, letter = null) {
+    let pick = -1;
+    for (let k = head; k < notes.length && notes[k].t <= t + reach; k += 1) {
+      const n = notes[k]; if (done[k] || t > n.t + reach || !covers(n, lane)) continue;
+      if (pick < 0) { pick = k; continue; }
+      if (Math.abs(t - notes[pick].t) > win[1] && Math.abs(t - n.t) < Math.abs(t - notes[pick].t)) pick = k;
+    }
+    if (pick < 0) return { type: 'empty', lane };
+    const n = notes[pick], late = t - n.t, off = Math.abs(late), grade = off <= win[0] ? 0 : off <= win[1] ? 1 : 2;
+    const right = n.part === 'recall' ? letter === n.text : n.right !== false;
+    if (!right) {
+      const wrong = n.part === 'recall' ? letter : n.text; settle(pick, { type: 'wrong' }); print(n, INK[2] * .7, wrong); answer(n, false, t); streak = 0;
+      return { type: 'wrong', k: pick, lane, late, text: wrong };
+    }
+    settle(pick, { type: 'hit', grade, late }); print(n, INK[grade]); answer(n, true, t); streak += 1; best = Math.max(best, streak);
+    if (n.kind === 'hold') held.set(lane, pick);
+    return { type: 'hit', k: pick, lane, grade, late, streak };
+  }
+  /** 손을 뗐다. 긴 음을 일찍 놓으면 거기까지만 불린다 */
+  function release(lane, t) {
+    if (!held.has(lane)) return null;
+    const k = held.get(lane), n = notes[k]; held.delete(lane);
+    return { type: t >= n.end - reach * 1.2 ? 'held' : 'dropped', k, lane };
+  }
+  /** 때가 지나간 노트를 정리한다 */
+  function advance(t) {
+    const out = [];
+    for (let k = head; k < notes.length && notes[k].t < t - reach; k += 1) {
+      if (done[k]) continue;
+      const n = notes[k], g = n.group; if (n.right === false && g !== undefined) { const mate = chart.groups[g].notes.find((j) => notes[j].right !== false); if (!done[mate]) continue; }
+      settle(k, { type: 'miss' }); print(n, 0); answer(n, false, t); streak = 0; out.push({ type: 'miss', k, lane: n.lane });
+    }
+    while (head < notes.length && done[head]) head += 1;
+    for (const [lane, k] of held) if (t >= notes[k].end) { held.delete(lane); out.push({ type: 'held', k, lane, full: true }); }
+    return out;
+  }
+  /** 부른 만큼. 모두 치는 자리는 손의 몫이고, 고르고 떠올린 자리는 말의 몫이다. 아무거나 누른 몫은 빼서 남지 않게 한다 */
+  function score() {
+    let hand = 0, handAll = 0, word = 0, wordAll = 0;
+    for (const n of notes) {
+      if (n.right === false) continue;
+      for (const i of n.at) { const s = sung.get(i), ink = !s ? 0 : s.wrong ? -chart.guess(n) : s.ink; if (n.part === 'all') { hand += Math.max(0, ink); handAll += 1; } else { word += ink; wordAll += 1; } }
+    }
+    const share = wordAll ? chart.wordShare : 0, h = handAll ? hand / handAll : 1, w = wordAll ? Math.max(0, word / wordAll) : 0;
+    return { full: h * (1 - share) + w * share, hand: h, word: wordAll ? w : null, letters: [...sung.values()].filter((s) => s.ink > 0 && !s.wrong).length, all: handAll + wordAll, best };
+  }
+  return { press, release, advance, score, done, sung, asked, held, get streak() { return streak; }, get head() { return head; }, get over() { return head >= notes.length; } };
+}
+
+/** 앱에 돌려줄 결과. 말을 몰랐다면 할 수 없었던 순간만 담는다 */
+export function result(run, song, chart, deck, seconds) {
+  const known = new Set(deck.items.map((x) => x.id)), first = new Set(), items = [];
+  for (const a of run.asked) {
+    const id = song.words?.[a.word]?.id; if (!id || !known.has(id)) continue;
+    items.push({ id, right: a.right, first: !first.has(id), how: a.how, ms: a.ms }); first.add(id);
+  }
+  return { game: 'beat', deck: deck.id, seconds: Math.max(1, Math.round(seconds)), items, keep: { kind: 'poster', full: Math.round(run.score().full * 100) / 100 } };
+}
