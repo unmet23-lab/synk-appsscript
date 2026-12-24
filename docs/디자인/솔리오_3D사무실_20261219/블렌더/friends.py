@@ -69,6 +69,33 @@ class Friend:
                 d.update_tag()
 
 
+def glint(n, marks, sharp=26.0):
+    """유리 눈에 맺히는 작은 창빛. 방의 빛이 어디에 있든, 카메라에서 본 눈의 같은 자리에 창 하나만 맺힌다.
+    marks: (눈 가운데에서 잰 자리 x, y(-1~1), 반폭, 반높이, 세기). 더한 밝기(0~)를 돌려준다."""
+    vt = n.node('ShaderNodeVectorTransform', vector_type='VECTOR', convert_from='WORLD', convert_to='CAMERA')
+    n.link(n.coord('Reflection'), L.sock(vt, 'Vector'))
+    sep = n.node('ShaderNodeSeparateXYZ')
+    n.link(L.sock(vt, 'Vector', True), L.sock(sep, 'Vector'))
+    x, y, z = (L.sock(sep, k, True) for k in 'XYZ')
+    dot = lambda q: n.math('ADD', n.math('ADD', n.math('MULTIPLY', x, q[0]), n.math('MULTIPLY', y, q[1])), n.math('MULTIPLY', z, -q[2]))     # 카메라 자리의 z는 화면 안쪽이 +다
+    out = None
+    for px, py, hw, hh, k in marks:
+        pz = math.sqrt(1 - px * px - py * py)
+        d = Vector((2 * pz * px, 2 * pz * py, 2 * pz * pz - 1)).normalized()
+        u = Vector((0, 1, 0)).cross(d).normalized()
+        v = d.cross(u)
+        f = dot(d)
+        safe = n.math('MAXIMUM', f, 0.05)
+        a, b = (n.math('ABSOLUTE', n.math('DIVIDE', dot(q), safe)) for q in (u, v))
+        m = n.math('GREATER_THAN', f, 0.05)
+        for w, half in ((a, hw), (b, hh)):
+            m = n.math('MULTIPLY', m, n.math('MULTIPLY', n.math('SUBTRACT', half, w), sharp, clamp=True))
+            m = n.math('MULTIPLY', m, n.math('MULTIPLY_ADD', n.math('SUBTRACT', w, 0.10 * half), sharp, 0.30, clamp=True))      # 창살
+        m = n.math('MULTIPLY', m, k)
+        out = m if out is None else n.math('ADD', out, m)
+    return out
+
+
 # ───────────── 몽글: 산호 양모 펠트
 def mongle(parent=None, loc=(0, 0, 0), scale=1.0):
     f = Friend('mongle', 1.0, parent, loc, scale)
@@ -186,34 +213,36 @@ def solio(parent=None, loc=(0, 0, 0), scale=1.0):
 # ───────────── 노야: 미드나이트 인디고 벨벳 고양이
 def noya(parent=None, loc=(0, 0, 0), scale=1.0):
     f = Friend('noya', 1.38, parent, loc, scale)
-    skin = L.wool('noya_velvet', '#363357', light='#44416E', dark='#2A2846', scale=6)
-    hair = L.wool('noya_hair', '#4C4A78', light='#6A6799', dark='#3B395F', scale=9)
+    skin = L.wool('noya_velvet', '#36335A', light='#403D68', dark='#2E2B4E', scale=13)
+    hair = L.wool('noya_hair', '#4D4A78', light='#625F92', dark='#3F3C68', scale=17)
     cream = L.wool('noya_cream', '#E9DFCC', light='#FBF5E9', dark='#D3C5AC', scale=9)
     body = L.clay('noya_torso', [
         ('chain', [(0, 0.02, 0.25), (0, 0.018, 0.33), (0, 0.018, 0.45), (0, 0.022, 0.58), (0, 0.03, 0.72), (0, 0.035, 0.86), (0, 0.035, 0.98)],
          [0.338, 0.345, 0.318, 0.270, 0.222, 0.190, 0.178]),
     ], 0.011, 30, skin, f.body, lump=0.004, lump_scale=4)
     for v in body.data.vertices:
-        v.co.z = max(0.0, v.co.z + 0.02) if v.co.z < 0.2 else v.co.z
+        v.co.z = max(0.0, v.co.z + 0.02 * min(1.0, max(0.0, (0.34 - v.co.z) / 0.24)))
 
     def down(p, n):
         return np.stack([p[:, 0] * 0.4, p[:, 1] * 0.4, np.full(len(p), -1.0)], 1) * 1.6
-    fb = [L.fur(body, int(80000 * HAIR), 0.021, 0.0007, hair, lift=0.14, curl=0.35, flow=down, seed=21, name='lay'),
+    fb = [L.fur(body, int(120000 * HAIR), 0.020, 0.00062, hair, lift=0.16, curl=0.35, flow=down, seed=21, name='lay'),
           L.fur(body, int(9000 * HAIR), 0.011, 0.00042, hair, lift=0.8, curl=0.5, flow=down, seed=22, name='fly')]
-    f.head = L.empty('noya_head', (0, -0.005, 0.965), f.body)
-    f.head_rest = (math.radians(4), math.radians(-9), 0)
+    f.head = L.empty('noya_head', (0, -0.030, 0.972), f.body)
+    f.head_rest = (math.radians(4), math.radians(-13), 0)
     f.head.rotation_euler = f.head_rest
 
     def ear(s):
+        """넓은 밑동이 머리에 묻히고 볼록한 옆선이 둥근 끝으로 모이는 귀. 앞은 오목하다."""
         V, F = [], []
-        H, K = 12, 20
-        w, d, h = 0.112, 0.075, 0.198
+        H, K = 16, 24
+        w, d, h = 0.118, 0.076, 0.240
         for i in range(H):
             u = i / (H - 1)
-            k = (1 - u) ** 0.82 * (1 - 0.10 * math.sin(math.pi * u)) + 0.06
+            k = ((1 - u) ** 0.74 + 0.130 * u) * (0.72 + 0.28 * min(1.0, u / 0.20))
             for j in range(K):
                 a = 2 * math.pi * j / K
-                y = d * k * (math.sin(a) if math.sin(a) > 0 else 0.10 * math.sin(a) + 0.55 * math.sin(a) ** 2 * (1 - u) * math.sin(math.pi * min(1, 0.15 + u)))
+                sn = math.sin(a)
+                y = d * k * (sn if sn > 0 else 0.10 * sn + 0.62 * sn ** 2 * (1 - u) * math.sin(math.pi * min(1, 0.12 + u)))
                 V.append(Vector((w * k * math.cos(a), y, h * u)))
         for i in range(H - 1):
             for j in range(K):
@@ -221,87 +250,143 @@ def noya(parent=None, loc=(0, 0, 0), scale=1.0):
                 F.append((a, b, b + K, a + K))
         F.append(tuple(reversed(range(K))))
         F.append(tuple((H - 1) * K + j for j in range(K)))
-        M = Matrix.Translation((s * 0.152, 0.015, 0.190)) @ Matrix.Rotation(math.radians(s * 21), 4, 'Y') @ Matrix.Rotation(math.radians(-s * 14), 4, 'Z')
+        M = Matrix.Translation((s * 0.140, 0.016, 0.190)) @ Matrix.Rotation(math.radians(s * 20), 4, 'Y') @ Matrix.Rotation(math.radians(-s * 16), 4, 'Z')
         return ('mesh', [M @ v for v in V], F)
-    EX, EZ, ER = 0.112, 0.062, 0.073
-    EY = -0.142
-    head = L.clay('noya_skull', [
-        ('ball', (0, 0.01, 0.10), (0.256, 0.218, 0.200)),
-        ('ball', (0, -0.05, 0.03), (0.175, 0.15, 0.135)),
-        ('ball', (0, 0.045, -0.03), (0.195, 0.175, 0.17)),
-        ('ball', (0, -0.178, 0.005), (0.052, 0.050, 0.040)),
-        ('ball', (0, -0.150, 0.045), (0.060, 0.055, 0.075)),
-        ear(-1), ear(1),
-    ], 0.0085, 7, skin, f.head)
-    Ec = [np.array((s * EX, EY, EZ)) for s in (-1, 1)]
-
-    def keep(p):
-        return np.min([np.linalg.norm(p - e, axis=1) for e in Ec], axis=0) > ER * 1.03
+    dome = [
+        ('ball', (0, 0.018, 0.100), (0.246, 0.224, 0.214)),        # 이마와 정수리
+        ('ball', (-0.088, -0.040, 0.012), (0.156, 0.152, 0.128)),    # 볼
+        ('ball', (0.088, -0.040, 0.012), (0.156, 0.152, 0.128)),
+        ('ball', (0, -0.118, -0.036), (0.128, 0.084, 0.070)),       # 눈 아래 봉긋한 볼살(코처럼 보이지 않게 넓고 낮게)
+        ('ball', (0, -0.050, -0.055), (0.150, 0.138, 0.082)),       # 턱
+        ('ball', (0, 0.045, -0.050), (0.188, 0.168, 0.150)),
+        ('ball', (-0.170, 0.022, 0.176), (0.070, 0.074, 0.086)),     # 귀 밑동
+        ('ball', (0.170, 0.022, 0.176), (0.070, 0.074, 0.086)),
+    ]
+    head = L.clay('noya_skull', dome + [ear(-1), ear(1)], 0.0085, 8, skin, f.head)
+    # 눈: 큰 알을 머리 속에 묻어 앞만 렌즈처럼 봉긋하게 내놓는다
+    EX, EZ, ER, OUT = 0.120, 0.060, 0.104, 0.034
+    RV = math.sqrt(ER ** 2 - (ER - OUT) ** 2)       # 밖에서 보이는 눈의 반지름
+    face = L.on_mesh(head)
+    Ec, En = [], []
+    for s in (-1, 1):
+        hit = [face(s * EX + dx, EZ + dz) for dx, dz in ((0, 0), (0.045, 0), (-0.045, 0), (0, 0.045), (0, -0.045))]
+        nn = sum((h[1] for h in hit), Vector()).normalized()
+        Ec.append(np.array(hit[0][0] - nn * (ER - OUT)))
+        En.append(nn)
+    near = lambda p: np.min([np.linalg.norm(p - e, axis=1) for e in Ec], axis=0)
+    IN, RIM = 0.150, 0.176           # 얼굴 조각의 반지름(눈알 가운데에서). 밖으로 갈수록 머리 속으로 가라앉는다
+    front = lambda p: (near(p) < IN) & (p[:, 1] < -0.02)
 
     def back(p, n):
         return np.stack([p[:, 0] * 2.2, np.full(len(p), 0.5), (p[:, 2] - 0.02) * 2.2], 1) * 1.6
-    L.fur(head, int(52000 * HAIR), 0.013, 0.0006, hair, lift=0.18, curl=0.3, flow=back, seed=23, keep=keep, name='lay')
-    L.fur(head, int(4000 * HAIR), 0.011, 0.0005, hair, lift=0.8, curl=0.4, flow=back, seed=24, keep=keep, name='fly')
+    L.fur(head, int(78000 * HAIR), 0.013, 0.00055, hair, lift=0.18, curl=0.3, flow=back, seed=23, keep=lambda p: ~front(p), name='lay')
+    L.fur(head, int(4000 * HAIR), 0.011, 0.0005, hair, lift=0.8, curl=0.4, flow=back, seed=24, keep=lambda p: ~front(p), name='fly')
+
+    def lid(i, high, tilt, thick):
+        """알을 덮는 두툼한 반구. 눈 가운데에서 high(보이는 반지름의 배수)만큼 위에서 반듯하게 잘린다."""
+        s, c, n = (-1, 1)[i], Vector(Ec[i]), En[i]
+        up = (Vector((0, 0, 1)) - n * n.z).normalized()
+        side = up.cross(n) if up.cross(n).x * s > 0 else n.cross(up)
+        cut = up * math.cos(math.radians(tilt)) - side * math.sin(math.radians(tilt))
+        r, H, K = ER + thick, 28, 48
+        V, F = [n * r], []
+        for a in range(1, H):
+            for b in range(K):
+                t, q = math.pi * a / H, 2 * math.pi * b / K
+                V.append((n * math.cos(t) + (up * math.sin(q) + side * math.cos(q)) * math.sin(t)) * r)
+        V.append(n * -r)
+        for b in range(K):
+            F.append((0, 1 + b, 1 + (b + 1) % K))
+            F.append((len(V) - 1, 1 + (H - 2) * K + (b + 1) % K, 1 + (H - 2) * K + b))
+            for a in range(H - 2):
+                p, q = 1 + a * K + b, 1 + a * K + (b + 1) % K
+                F.append((p, p + K, q + K, q))
+        lim = high * RV
+        return ('mesh', [c + v + cut * max(0.0, lim - v.dot(cut)) * (1.0 if v.dot(n) > 0 else 0.0) for v in V], F), cut, lim
+
+    def visage(key, high, tilt, thick):
+        """머리와 눈꺼풀을 한 덩어리로 빚고 눈 둘레만 도려낸다. 눈꺼풀이 이마에서 이어져 내려온다."""
+        g = f.eye(key, f.head)
+        lids = [lid(i, high, tilt, thick) for i in (0, 1)]
+        ob = L.clay(f'noya_{key}_face', dome + [x[0] for x in lids], 0.0062, 11, skin, g)
+        me = ob.data
+        co, no = np.empty(len(me.vertices) * 3, np.float32), np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get('co', co)
+        me.vertices.foreach_get('normal', no)
+        co, no = co.reshape(-1, 3), no.reshape(-1, 3)
+        d = near(co)
+        t = np.clip((d - IN) / (RIM - IN), 0, 1)
+        co = co + no * (0.0018 - 0.016 * t ** 1.5)[:, None]
+        ok = (d < RIM) & (co[:, 1] < 0.0)
+        idx = np.full(len(co), -1)
+        idx[ok] = np.arange(ok.sum())
+        F = [[idx[v] for v in p.vertices] for p in me.polygons if all(ok[v] for v in p.vertices)]
+        L.bpy.data.objects.remove(ob)
+        ob = L.mesh(f'noya_{key}_face', co[ok], F, skin, g)
+
+        def keep(p):
+            q = front(p)
+            for i, (_, cut, lim) in enumerate(lids):
+                v = p - Ec[i]
+                q &= ~((np.linalg.norm(v, axis=1) < ER * 1.012) | ((np.linalg.norm(v, axis=1) < ER + thick + 0.004) & (v @ np.array(cut) < lim + 0.003) & (v @ np.array(En[i]) > ER - OUT)))
+            return q
+        L.fur(ob, int(26000 * HAIR), 0.013, 0.00055, hair, lift=0.18, curl=0.3, flow=back, seed=27, keep=keep, name='lay')
+        L.fur(ob, int(900 * HAIR), 0.011, 0.0005, hair, lift=0.8, curl=0.4, flow=back, seed=28, keep=keep, name='fly')
+        return g
 
     def iris(name, pw, ph):
-        m, n = L.new_mat(name, '#E29A1E', rough=0.06, spec=0.6, coat=1.0, coat_rough=0.015, ior=1.5)
+        m, n = L.new_mat(name, '#D29A2C', rough=0.18, spec=0.40, coat=0.40, coat_rough=0.17, ior=1.5)
         if n is None:
             return m
         sep = n.node('ShaderNodeSeparateXYZ')
         n.link(n.coord('Object'), L.sock(sep, 'Vector'))
         x, z = L.sock(sep, 'X', True), L.sock(sep, 'Z', True)
-        r2 = lambda a, b: n.math('SQRT', n.math('ADD', n.math('POWER', n.math('DIVIDE', x, a), 2.0), n.math('POWER', n.math('DIVIDE', z, b), 2.0)))
-        d = r2(ER, ER)
-        col = n.ramp(d, [(0.0, '#F0B32E'), (0.45, '#E39A14'), (0.80, '#B0660A'), (0.97, '#4A2203')])
-        low = n.math('MULTIPLY_ADD', z, -5.0, 0.35, clamp=True)
-        col = n.mix(low, col, '#FFC23C')
-        pup = n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('SUBTRACT', r2(pw, ph), 0.86), 9.0, clamp=True), clamp=True)
-        col = n.mix(pup, col, '#3A1B05')
+        r2 = lambda a, b, dz=0.0: n.math('SQRT', n.math('ADD', n.math('POWER', n.math('DIVIDE', x, a), 2.0), n.math('POWER', n.math('DIVIDE', n.math('SUBTRACT', z, dz), b), 2.0)))
+        d = r2(RV, RV)
+        col = n.ramp(d, [(0.0, '#DDA63A'), (0.55, '#D59A2E'), (0.84, '#B3761A'), (1.0, '#54300A')])
+        low = n.math('MULTIPLY_ADD', z, -19.0, -0.70, clamp=True)                     # 빛이 알 아래쪽에 고인다
+        col = n.mix(low, col, '#FBCB6C')
+        pup = n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('SUBTRACT', r2(pw, ph), 0.80), 4.6, clamp=True), clamp=True)
+        dark = n.mix(n.math('MULTIPLY_ADD', z, -13.0, 0.25, clamp=True), '#2B1405', '#7A4614')
+        col = n.mix(pup, col, dark)
+        win = None        # 유리에 맺힌 작은 창빛: 눈동자 왼쪽 위에 하나, 오른쪽 아래에 점 하나
+        for px, pz, hw, hh, k in ((-0.022, 0.004, 0.0120, 0.0105, 1.0), (0.030, -0.030, 0.0048, 0.0048, 0.55)):
+            q = None
+            for v, p0, half in ((x, px, hw), (z, pz, hh)):
+                e = n.math('ABSOLUTE', n.math('SUBTRACT', v, p0))
+                e1 = n.math('MULTIPLY', n.math('SUBTRACT', half, e), 420.0, clamp=True)
+                if half > 0.006:
+                    e1 = n.math('MULTIPLY', e1, n.math('MULTIPLY_ADD', n.math('SUBTRACT', e, 0.0010), 420.0, 0.25, clamp=True))
+                q = e1 if q is None else n.math('MULTIPLY', q, e1)
+            q = n.math('MULTIPLY', q, k)
+            win = q if win is None else n.math('ADD', win, q)
         n.to('Base Color', col)
-        n.to('Emission Color', col)
-        L.setv(n.b, Emission_Strength=0.30)
+        n.to('Emission Color', n.mix(n.math('MULTIPLY', win, 1.0, clamp=True), col, '#FFF6E4'))
+        n.to('Emission Strength', n.math('ADD', n.math('MULTIPLY_ADD', low, 0.22, 0.16), n.math('MULTIPLY', win, 1.5)))
         return m
-    slit, wide = iris('noya_iris', 0.021, 0.044), iris('noya_iris_wide', 0.041, 0.047)
+    slit, wide = iris('noya_iris', 0.031, 0.056), iris('noya_iris_wide', 0.046, 0.056)
 
-    def eyes(key, cover, tilt, im):
-        g = f.eye(key, f.head)
-        for s in (-1, 1):
-            c = (s * EX, EY, EZ)
-            e = L.ball(f'noya_{key}_eye{s}', ER, im, g, c, seg=64, rings=40)
-            e.rotation_euler = (math.radians(-3), 0, math.radians(s * 16))
-            V, F = [], []
-            A, K = 16, 48
-            rl = ER * 1.10
-            for i in range(A + 4):
-                if i <= A:
-                    ph, rr = cover * i / A, rl
-                else:
-                    ph, rr = cover + math.radians(2.5) * (1 - abs(i - A - 1.5) / 1.5), rl * (1 - 0.045 * (i - A))
-                for j in range(K):
-                    a = 2 * math.pi * j / K
-                    V.append((rr * math.sin(ph) * math.cos(a), rr * math.sin(ph) * math.sin(a), rr * math.cos(ph)))
-            for i in range(A + 3):
-                for j in range(K):
-                    a, b = i * K + j, i * K + (j + 1) % K
-                    F.append((a, a + K, b + K, b))
-            lid = L.mesh(f'noya_{key}_lid{s}', V, F, skin, g, c)
-            lid.rotation_euler = (math.radians(6), math.radians(-s * tilt), 0)
-            L.fur(lid, int(3600 * HAIR), 0.013, 0.0007, hair, lift=0.2, curl=0.3, flow=back, seed=30 + s, name='f',
-                  keep=lambda p: p[:, 1] < 0.03)
-    eyes('chic', math.radians(71), 15, slit)
-    eyes('alert', math.radians(48), 6, wide)
-    # 감은 눈: 둥근 눈두덩 위에 아래로 굽은 금 하나(정본 졸림 표정)
-    g = f.eye('sleep', f.head)
+    def eyes(key, high, tilt, im, thick=0.013):
+        g = visage(key, high, tilt, thick)
+        for i, s in enumerate((-1, 1)):
+            n = En[i]
+            e = L.ball(f'noya_{key}_eye{s}', ER, im, g, tuple(Ec[i]), seg=96, rings=64)
+            e.rotation_euler = (-math.asin(n.z) * 0.75 - math.radians(3), 0, math.atan2(n.x, -n.y) * 0.72)
+    eyes('chic', 0.22, 3, slit)
+    eyes('alert', 0.68, 1, wide)
+    # 감은 눈: 이마에서 이어진 둥근 눈두덩 위에 아래로 굽은 금 하나(정본 졸림 표정)
+    g = visage('sleep', -3.0, 0, 0.006)
     crease = L.mat('noya_crease', '#0D0B18', rough=0.9)
-    for s in (-1, 1):
-        c, r = Vector((s * EX, EY + 0.012, EZ - 0.004)), ER * 0.94
-        e = L.ball(f'noya_sleep_lid{s}', r, skin, g, c, seg=48, rings=32)
-        L.fur(e, int(3600 * HAIR), 0.011, 0.0007, hair, lift=0.16, curl=0.3, flow=back, seed=30 + s, name='f', keep=lambda p: p[:, 1] < 0.03)
+    for i, s in enumerate((-1, 1)):
+        c, n = Vector(Ec[i]), En[i]
+        up = (Vector((0, 0, 1)) - n * n.z).normalized()
+        side = up.cross(n)
         pts = []
-        for t in np.linspace(-1, 1, 13):
-            az, el = math.radians(s * 14 + 47 * t), math.radians(-30 + 22 * t * t)
-            pts.append(c + (r + 0.010) * Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))))
-        L.tube(f'noya_sleep_line{s}', pts, 0.0085, crease, g, radii=[0.35 + 0.65 * math.sin(math.pi * (0.08 + 0.84 * i / 12)) for i in range(13)])
+        for t in np.linspace(-1, 1, 15):
+            a, b = 0.62 * RV * 1.25 * t, (-0.42 + 0.34 * t * t) * RV
+            q = n * math.sqrt(max(1e-6, (ER + 0.012) ** 2 - a * a - b * b)) + side * a + up * b
+            pts.append(c + q)
+        L.tube(f'noya_sleep_line{s}', pts, 0.0080, crease, g, radii=[0.35 + 0.65 * math.sin(math.pi * (0.08 + 0.84 * k / 14)) for k in range(15)])
     # 꼬리: 몸을 감고 앞 왼쪽에서 크림 끝이 말려 올라간다
     def ring(a, z=0.068, k=1.0):
         a = math.radians(a)
@@ -745,10 +830,11 @@ def bito(parent=None, loc=(0, 0, 0), scale=1.0):
 # ───────────── 모루: 물결 앞머리 뒤로 숨는 흰 털북숭이
 def moru(parent=None, loc=(0, 0, 0), scale=1.0):
     f = Friend('moru', 1.52, parent, loc, scale)
-    skin = L.fleecy('moru_wool', '#E6E2E7', '#F2EFF2', '#D2CAD8', 5, through=0.0, lift=0.07)
-    hair = L.fleecy('moru_hair', '#ECE7E9', '#F8F5F5', '#DCD4DE', 7, through=0.26, lift=0.045)
-    lock = L.fleecy('moru_lock', '#F1EDEE', '#FCFAF9', '#E1DAE4', 7, through=0.24, lift=0.05, root='#E2DCE8')
-    paw = L.fleecy('moru_paw', '#EAE5E8', '#F7F4F4', '#D9D1DC', 9, through=0.26, lift=0.045)
+    skin = L.fleecy('moru_wool', '#DCD5E2', '#E6E0EA', '#CFC7D8', 6, through=0.0, lift=0.05)
+    hair = L.fleecy('moru_hair', '#F3EFF2', '#FBF9FA', '#E8E2EB', 9, through=0.24, lift=0.055, deep='#988CAE')
+    long = L.fleecy('moru_long', '#F6F3F5', '#FCFBFC', '#ECE6EE', 9, through=0.22, lift=0.065, deep='#988CAE')
+    lock = L.fleecy('moru_lock', '#F8F5F6', '#FDFCFC', '#EFEAF1', 9, through=0.20, lift=0.070, deep='#A599B9')
+    paw = L.fleecy('moru_paw', '#F4F0F4', '#FBF9FB', '#EAE4ED', 12, through=0.20, lift=0.062, deep='#8E82A4')
     body = L.clay('moru_torso', [
         ('ball', (0, 0.04, 0.27), (0.680, 0.575, 0.40)),
         ('ball', (0, 0.03, 0.52), (0.610, 0.520, 0.44)),
@@ -759,9 +845,9 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
 
     def down(p, n):
         return np.stack([p[:, 0] * 0.35, p[:, 1] * 0.35, np.full(len(p), -1.0)], 1) * 1.5
-    b1 = L.clumps(body, int(120000 * HAIR), 0.105, 0.00085, hair, down, guides=2600, pull=0.55, lift=0.20, wave=0.12, turns=1.4, seed=61, name='fleece')
+    b1 = L.clumps(body, int(120000 * HAIR), 0.108, 0.00080, long, down, guides=3300, pull=0.42, lift=0.22, wave=0.13, turns=2.0, seed=61, steps=12, name='fleece')
     b2 = L.fur(body, int(42000 * HAIR), 0.045, 0.0006, hair, lift=0.5, curl=1.2, flow=down, seed=62, name='under')
-    b3 = L.fur(body, int(3200 * HAIR), 0.085, 0.00045, hair, lift=0.8, curl=1.5, flow=down, seed=63, name='fly')
+    b3 = L.fur(body, int(8000 * HAIR), 0.080, 0.00040, hair, lift=0.8, curl=2.2, flow=down, seed=63, steps=10, name='fly')
     f.add_soft(body, b1, b2, b3)
     # 발: 털이 짧은 둥근 덩어리 둘
     for s in (-1, 1):
@@ -769,41 +855,44 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
 
         def over(p, n):
             return np.stack([p[:, 0] * 0.4 - s * 0.1, np.full(len(p), -0.6), -p[:, 2] * 0.6 - 0.2], 1) * 1.3
-        L.fur(ft, int(46000 * HAIR), 0.042, 0.0007, paw, lift=0.22, curl=0.7, flow=over, seed=64 + s, name='lay')
-        L.fur(ft, int(2600 * HAIR), 0.036, 0.00045, paw, lift=0.8, curl=1.2, flow=over, seed=66 + s, name='fly')
+        L.fur(ft, int(78000 * HAIR), 0.038, 0.00064, paw, lift=0.26, curl=0.8, flow=over, seed=64 + s, name='lay')
+        L.fur(ft, int(5200 * HAIR), 0.036, 0.00040, paw, lift=0.8, curl=1.6, flow=over, seed=66 + s, steps=9, name='fly')
     # 머리: 몸통과 이어지는 큰 덩어리. 앞머리, 눈과 함께 숙이고 기운다
     f.head = L.empty('moru_head', (0, -0.02, 0.93), f.body)
     f.head_rest = (math.radians(2), math.radians(-6), 0)
     f.head.rotation_euler = f.head_rest
     hc, hr = np.array((0.0, 0.0, 0.045)), np.array((0.400, 0.385, 0.445))
     skull = L.clay('moru_skull', [('ball', tuple(hc), tuple(hr)), ('ball', (0, 0.0, -0.10), (0.440, 0.395, 0.33))], 0.016, 8, skin, f.head)
-    EX, EZ, ER = 0.150, 0.040, 0.124
+    EX, EZ, ER = 0.150, 0.050, 0.122
     EY = -0.372
     Ec = [np.array((s * EX, EY, EZ)) for s in (-1, 1)]
 
     def keep(p):
-        return np.min([np.linalg.norm(p - e, axis=1) for e in Ec], axis=0) > ER * 1.17
+        far = np.min([np.linalg.norm(p - e, axis=1) for e in Ec], axis=0) > ER * 1.17
+        above = np.max([(np.abs(p[:, 0] - e[0]) < ER * 1.12) & (p[:, 2] > e[2]) & (p[:, 1] < -0.15) for e in Ec], axis=0)
+        return far & ~above
 
     def face(p, n):
         return np.stack([p[:, 0] * 1.4, np.full(len(p), 0.0), np.full(len(p), -0.8)], 1) * 1.3
-    L.fur(skull, int(62000 * HAIR), 0.046, 0.0006, paw, lift=0.24, curl=0.8, flow=face, seed=68, keep=lambda p: keep(p) & (p[:, 2] < 0.30), name='lay')
-    f.parts['bangs'] = bangs(skull, hc, hr, lock)
+    L.fur(skull, int(96000 * HAIR), 0.044, 0.00058, paw, lift=0.26, curl=0.9, flow=face, seed=68, keep=lambda p: keep(p) & (p[:, 2] < 0.30), name='lay')
+    f.parts['bangs'] = bangs(skull, hc, hr, lock, Ec, ER)
     # 유리 눈: 연보라 알에 보라색 눈동자. 알을 굴려 곁눈질한다
-    m, n = L.new_mat('moru_eye', '#CFC4F2', rough=0.05, spec=0.6, coat=1.0, coat_rough=0.01, ior=1.5)
+    m, n = L.new_mat('moru_eye', '#D9CDF4', rough=0.20, spec=0.35, coat=0.35, coat_rough=0.20, ior=1.5)
     if n:
         sep = n.node('ShaderNodeSeparateXYZ')
         n.link(n.coord('Object'), L.sock(sep, 'Vector'))
         x, y, z = (L.sock(sep, k, True) for k in 'XYZ')
-        d = n.math('SQRT', n.math('ADD', n.math('POWER', n.math('DIVIDE', x, 0.082), 2.0), n.math('POWER', n.math('DIVIDE', z, 0.092), 2.0)))
+        d = n.math('SQRT', n.math('ADD', n.math('POWER', n.math('DIVIDE', x, 0.088), 2.0), n.math('POWER', n.math('DIVIDE', z, 0.098), 2.0)))
         frt = n.math('LESS_THAN', y, 0.0)
-        pup = n.math('MULTIPLY', n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('SUBTRACT', d, 0.90), 9.0, clamp=True), clamp=True), frt)
-        low = n.math('MULTIPLY_ADD', z, 4.4, 0.50, clamp=True)
-        base = n.mix(low, '#D9CBF8', '#8468D2')              # 알은 위가 짙고 아래로 빛이 고인다
-        dark = n.mix(n.math('MULTIPLY_ADD', z, -7.0, 0.38, clamp=True), '#0E0436', '#3A1F96')
+        pup = n.math('MULTIPLY', n.math('SUBTRACT', 1.0, n.math('MULTIPLY', n.math('SUBTRACT', d, 0.88), 6.5, clamp=True), clamp=True), frt)
+        low = n.math('MULTIPLY_ADD', z, 4.6, 0.46, clamp=True)
+        base = n.mix(low, '#EBE2FC', '#BBA8E4')              # 알은 위가 짙고 아래로 빛이 고인다
+        dark = n.mix(n.math('MULTIPLY_ADD', z, -7.0, 0.42, clamp=True), '#250C42', '#6A3C9C')
         col = n.mix(pup, base, dark)
+        g = glint(n, [(0.02, 0.12, 0.25, 0.27, 1.0), (0.27, 0.03, 0.10, 0.11, 0.45)])
         n.to('Base Color', col)
-        n.to('Emission Color', col)
-        L.setv(n.b, Emission_Strength=0.05)
+        n.to('Emission Color', n.mix(n.math('MULTIPLY', g, 1.0, clamp=True), col, '#FFFFFF'))
+        n.to('Emission Strength', n.math('MULTIPLY_ADD', g, 1.7, 0.10))
     f.parts['ball'] = []
     g = f.eye('open', f.head)
     for s, c in zip((-1, 1), Ec):
@@ -817,14 +906,15 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
     # 팔: 어깨와 팔꿈치 두 마디. reach(쪽, 자리)가 손을 그 자리에 놓는다
     f.L1, f.L2 = 0.385, 0.395
     for s in (-1, 1):
-        for key, ln, r0, r1, sd in (('up', f.L1, 0.150, 0.142, 72), ('lo', f.L2, 0.142, 0.150, 74)):
+        for key, ln, r0, r1, sd in (('up', f.L1, 0.150, 0.130, 72), ('lo', f.L2, 0.130, 0.118, 74)):
             piv = L.empty(f'moru_{key}{s}', (0, 0, 0), f.body)
-            a = L.clay(f'moru_{key}{s}_m', [('chain', [(0, 0, 0), (0, 0, -ln * 0.5), (0, 0, -ln)], [r0, (r0 + r1) / 2 * 0.985, r1])], 0.013, 5, skin, piv)
+            toe = [('ball', (0, 0, -ln + 0.004), (0.156, 0.148, 0.160))] if key == 'lo' else []      # 손목은 가늘고 앞발은 둥글다
+            a = L.clay(f'moru_{key}{s}_m', [('chain', [(0, 0, 0), (0, 0, -ln * 0.5), (0, 0, -ln)], [r0, (r0 + r1) / 2 * 0.985, r1])] + toe, 0.013, 4, skin, piv)
 
             def run(p, n):
                 return np.stack([np.zeros(len(p)), np.zeros(len(p)), np.full(len(p), -1.0)], 1) * 1.2
-            L.fur(a, int(44000 * HAIR), 0.046, 0.0007, paw, lift=0.22, curl=0.75, flow=run, seed=sd + s, name='lay')
-            L.fur(a, int(2600 * HAIR), 0.042, 0.00045, paw, lift=0.8, curl=1.2, flow=run, seed=sd + 8 + s, name='fly')
+            L.fur(a, int(78000 * HAIR), 0.040, 0.00064, paw, lift=0.26, curl=0.8, flow=run, seed=sd + s, name='lay')
+            L.fur(a, int(5200 * HAIR), 0.040, 0.00040, paw, lift=0.8, curl=1.6, flow=run, seed=sd + 8 + s, steps=9, name='fly')
             f.parts[f'{key}{s}'] = piv
     f.sh = {s: Vector((s * 0.405, -0.090, 0.885)) for s in (-1, 1)}
 
@@ -834,7 +924,7 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
         d = T - S
         ln = min(d.length, (f.L1 + f.L2) * 0.985)
         d = d.normalized()
-        pole = Vector(pole or (s * 0.75, -0.10, -1.0))
+        pole = Vector(pole or (s * 1.0, -0.22, -0.95))
         pole = (pole - d * pole.dot(d)).normalized()
         a = (f.L1 ** 2 - f.L2 ** 2 + ln ** 2) / (2 * ln)
         h = math.sqrt(max(0.0, f.L1 ** 2 - a ** 2))
@@ -849,50 +939,128 @@ def moru(parent=None, loc=(0, 0, 0), scale=1.0):
     f.reach = reach
     f.look = lambda yaw, up=0: [setattr(e, 'rotation_euler', (math.radians(-2 - up), 0, math.radians(yaw))) for e in f.parts['ball']]
     for s in (-1, 1):
-        reach(s, (s * 0.140, -0.560, 0.745))
+        reach(s, (s * 0.152, -0.560, 0.755))
+
+    # 접힌 자리의 그늘: 흰 털은 빛이 속까지 돌아 팔과 앞발이 맞닿아도 저절로 어두워지지 않는다. 자세를 잡을 때마다 털에 칠한다
+    fuzz = []
+    for h in f.root.children_recursive:
+        if h.type != 'CURVES' or h.name not in L.ROOT:
+            continue
+        p, nn, steps = L.ROOT[h.name]
+        at = h.data.attributes.get('shade')
+        if at:
+            base = np.empty(len(p) * steps, np.float32)
+            at.data.foreach_get('value', base)
+            base = base.reshape(-1, steps)
+        else:
+            base = np.repeat((0.74 + 0.26 * np.linspace(0, 1, steps) ** 0.7)[None, :], len(p), 0).astype(np.float32)
+            at = h.data.attributes.new('shade', 'FLOAT', 'POINT')
+            at.data.foreach_set('value', base.ravel())
+        part = next((f'{k}{s}' for s in (-1, 1) for k in ('up', 'lo') if h.name.startswith(f'moru_{k}{s}_')), 'foot' if 'foot' in h.name else 'body')
+        fuzz.append((h, part, p.astype(np.float64), nn.astype(np.float64), base))
+
+    def crease(k=0.80, reachd=0.17):
+        L.bpy.context.view_layer.update()
+        inv = f.body.matrix_world.inverted()
+        caps = []
+        for s in (-1, 1):
+            for key, ln, r in (('up', f.L1, 0.142), ('lo', f.L2, 0.140)):
+                M = inv @ f.parts[f'{key}{s}'].matrix_world
+                caps.append((f'{key}{s}', np.array(M @ Vector((0, 0, 0))), np.array(M @ Vector((0, 0, -ln))), r))
+            c = np.array((s * 0.285, -0.455, 0.135))
+            caps.append(('foot', c - (0.08, 0, 0), c + (0.08, 0, 0), 0.150))
+        H = inv @ f.head.matrix_world
+        lumps = [((0, 0.03, 0.52), (0.610, 0.520, 0.44)), ((0, 0.02, 0.84), (0.490, 0.430, 0.40)), (tuple(H @ Vector((0, 0, -0.03))), (0.425, 0.390, 0.40))]
+        for h, part, p, nn, base in fuzz:
+            M = np.array(inv @ h.matrix_world)
+            q, d = p @ M[:3, :3].T + M[:3, 3], nn @ M[:3, :3].T
+            d /= np.linalg.norm(d, axis=1, keepdims=True)
+            lit = np.ones(len(q))
+            for name, a, b, r in caps:
+                if name == part:
+                    continue
+                ab = b - a
+                t = np.clip(((q - a) @ ab) / (ab @ ab), 0, 1)
+                v = a + t[:, None] * ab - q
+                dist = np.linalg.norm(v, axis=1) + 1e-9
+                face = np.clip((v * d).sum(1) / dist, 0, 1)
+                lit *= 1 - k * np.clip(1 - (dist - r) / reachd, 0, 1) ** 1.6 * face ** 0.8
+            if part[:2] in ('up', 'lo', 'fo'):
+                for c, r in lumps:
+                    v = (q - np.array(c)) / np.array(r)
+                    m = np.linalg.norm(v, axis=1)
+                    g = v / np.array(r)
+                    g /= np.linalg.norm(g, axis=1, keepdims=True) + 1e-9
+                    face = np.clip(0.25 - (g * d).sum(1), 0, 1)
+                    lit *= 1 - k * np.clip(1 - (m - 1) * min(r) / reachd, 0, 1) ** 1.6 * np.minimum(1, face)
+            h.data.attributes['shade'].data.foreach_set('value', (base * lit[:, None]).astype(np.float32).ravel())
+            h.data.update_tag()
+    f.crease = crease
+    crease()
     return f
 
 
-def bangs(skull, c, r, material):
-    """정수리에서 사방으로 흘러내리는 물결 머리채. 앞은 눈을 반쯤 덮는 자리에서 끝난다."""
+def bangs(skull, c, r, material, eyes=(), er=0.12):
+    """정수리에서 사방으로 흘러내리는 물결 머리채. 머리채마다 따로 물결치고 속은 어두워 결이 갈린다. 앞은 눈을 조금 덮는 자리에서 가는 끝으로 흩어진다."""
     rng = np.random.default_rng(77)
-    STEP = 26
-    out = []
+    STEP = 44
+    WL = 0.262        # 물결 하나의 길이(각)
+    out, tone = [], []
 
-    def end(th):        # 앞은 눈 위, 옆과 뒤는 더 내려온다
+    def end(th):        # 앞은 눈 위, 옆과 뒤는 더 내려와 몸의 털과 섞인다
         fr = 0.5 + 0.5 * math.cos(th - FRONT)
-        return math.radians(112 - 38 * fr ** 2.6)
-    def flow(th, a, jit):     # 이웃한 머리채가 나란히 물결치되, 둘레를 따라 물결이 천천히 어긋난다
-        return 2 * math.pi * a / 0.335 + 6.0 * noise.noise(Vector((math.cos(th) * 1.25, math.sin(th) * 1.25, 3.1))) + 1.6 * noise.noise(Vector((math.cos(th) * 4.2, math.sin(th) * 4.2, 6.6))) + jit
-    sets = ((20, 0.03, 0.22, 0.060, 0.085, 1100, 0.040, 0.026), (38, 0.20, 0.56, 0.046, 0.092, 900, 0.040, 0.026), (54, 0.48, 0.95, 0.040, 0.090, 760, 0.038, 0.024),
-            (90, 0.05, 1.00, 0.012, 0.050, 420, 0.060, 0.016))        # 마지막 줄은 골을 메우는 속머리
-    for cnt, a0, a1, lift0, lift1, per, wu, wv_ in sets:
+        return math.radians(122 - 43 * fr ** 2.2)
+
+    def trim(pts, sh):      # 눈앞까지 내려온 가닥은 눈 위에서 끝나게 줄인다(잘린 자국 없이 끝이 그대로 가늘어진다)
+        N = len(pts)
+        cut = np.full(N, STEP - 1.0)
+        for e in eyes:
+            lim = e[2] + er * (0.52 + 0.09 * rng.normal(size=N) + 0.16 * noise.noise(Vector((float(pts[:, -1, 0].mean()) * 9, 1.7, 0.3))))
+            hit = (np.abs(pts[:, :, 0] - e[0]) < er * 1.02) & (pts[:, :, 1] < e[1] + 0.05) & (pts[:, :, 2] < lim[:, None])
+            cut = np.minimum(cut, np.where(hit.any(1), hit.argmax(1), STEP - 1))
+        if (cut > STEP - 2).all():
+            return pts, sh
+        t = np.linspace(0, 1, STEP)[None, :] * cut[:, None]
+        i0 = np.minimum(t.astype(int), STEP - 2)
+        fr = t - i0
+        row = np.arange(N)[:, None]
+        return (pts[row, i0] * (1 - fr[:, :, None]) + pts[row, i0 + 1] * fr[:, :, None]).astype(np.float32), sh[row, i0] * (1 - fr) + sh[row, i0 + 1] * fr
+    # 채 수, 시작하는 자리 둘, 들림 둘, 가닥, 폭, 두께, 밝기. 마지막 줄은 골을 메우는 속머리
+    sets = ((34, -0.07, 0.20, 0.054, 0.088, 700, 0.0285, 0.020, 1.0), (56, 0.12, 0.52, 0.048, 0.088, 600, 0.0280, 0.019, 0.97), (80, 0.42, 0.95, 0.040, 0.082, 500, 0.0270, 0.018, 0.94),
+            (130, 0.04, 1.05, 0.006, 0.044, 330, 0.054, 0.014, 0.52))
+    for cnt, a0, a1, lift0, lift1, per, wu, wv_, lum in sets:
         per = int(per * HAIR)
         for k in range(cnt):
-            th0 = 2 * math.pi * (k + 0.5 + (rng.random() - 0.5) * 0.7) / cnt
+            th0 = 2 * math.pi * (k + 0.5 + (rng.random() - 0.5) * 0.8) / cnt
+            side_ = 0.5 - 0.5 * math.cos(th0 - FRONT)
             s0 = a0 + (a1 - a0) * rng.random()
-            s1 = end(th0) + rng.normal() * 0.070
+            s1 = end(th0) + rng.normal() * (0.055 + 0.075 * side_)
             lf = lift0 + (lift1 - lift0) * rng.random()
-            amp = 0.0235 * (0.80 + 0.45 * rng.random())
-            jit = rng.normal() * 0.42
-            drift = 0.12 * noise.noise(Vector((math.cos(th0) * 2.5, math.sin(th0) * 2.5, 9.4)))
+            amp = 0.0142 * (0.88 + 0.26 * rng.random())
+            wl = WL * 1.10 * (0.95 + 0.10 * rng.random())
+            ph0 = 3.6 * noise.noise(Vector((math.cos(th0) * 1.1, math.sin(th0) * 1.1, 3.1))) + rng.normal() * 0.30
+            drift = 0.08 * noise.noise(Vector((math.cos(th0) * 2.5, math.sin(th0) * 2.5, 9.4)))
+            lumk = lum + 0.09 * (rng.random() - 0.5)
             rr, aa = np.sqrt(rng.random(per)), rng.random(per) * 6.28      # 채의 둥근 단면
             u0, v0 = wu * rr * np.cos(aa), wv_ * rr * np.sin(aa)
-            stray = np.where(rng.random(per) < 0.035, 1.7, 1.0)
-            ln = 0.88 + 0.15 * rng.random(per)
-            jp, js = rng.normal(size=per) * 0.10, rng.random(per) * 6.28
-            pts = np.empty((per, STEP, 3), np.float32)
+            stray = np.where(rng.random(per) < 0.13, 1.1 + 1.2 * rng.random(per), 1.0)
+            ln = 0.80 + 0.24 * rng.random(per)
+            jp, js, ja = rng.normal(size=per) * 0.32, rng.random(per) * 6.28, 0.82 + 0.40 * rng.random(per)
+            fz = 0.0018 + 0.0038 * rng.random(per) ** 2                    # 가닥마다 제멋대로 이는 잔곱슬
+            deep = np.clip(0.72 + 0.48 * v0 / wv_, 0, 1) * (1 - 0.40 * np.abs(u0 / wu) ** 2.4)      # 채의 겉은 밝고 속과 옆은 어둡다
+            pts, sh = np.empty((per, STEP, 3), np.float32), np.empty((per, STEP), np.float32)
             for i in range(STEP):
                 q = i / (STEP - 1)
                 a = s0 + (s1 - s0) * q * ln
                 grow = min(1.0, q * 4.0)
-                psi = flow(th0, 0.0, jit) + 2 * math.pi * a / 0.335 + jp
-                side = amp * grow * np.sin(psi)
-                rad = lf * (0.40 + 0.60 * grow) * (1 - 0.25 * q ** 4) + 0.100 * np.sin(np.minimum(a, 1.75)) ** 3 + amp * 0.50 * grow * np.cos(psi)
-                tight = (0.60 + 0.40 * grow - 0.42 * q ** 4) * stray
-                tw = 0.9 * q
-                u = (u0 * math.cos(tw) - v0 * math.sin(tw)) * tight + 0.0030 * np.sin(js + 14 * q) * q
-                v = (v0 * math.cos(tw) + u0 * math.sin(tw) * 0.6) * tight
+                psi = ph0 + 2 * math.pi * a / wl + jp + 0.30 * math.sin(2.0 * q * math.pi + ph0 * 1.7)
+                wide = 0.35 + 0.75 * min(1.0, q / 0.62)            # 정수리는 잔잔하고 끝으로 갈수록 크게 굽이친다
+                side = amp * grow * wide * ja * np.sin(psi)
+                rad = lf * (0.40 + 0.60 * grow) * (1 - 0.22 * q ** 4) + 0.100 * np.sin(np.minimum(a, 1.75)) ** 3 + amp * 0.26 * grow * wide * ja * np.cos(psi)
+                tight = (0.55 + 0.45 * grow) * (1 - 0.66 * q ** 3) * stray
+                tw = 0.7 * q
+                u = (u0 * math.cos(tw) - v0 * math.sin(tw)) * tight + fz * np.sin(js + 31 * q) * grow
+                v = (v0 * math.cos(tw) + u0 * math.sin(tw) * 0.6) * tight + fz * np.cos(js * 1.7 + 27 * q) * grow
                 R = np.sin(a)
                 lat = u + side
                 th = th0 + drift * q + lat / np.maximum(0.16, R * r[0])
@@ -901,25 +1069,35 @@ def bangs(skull, c, r, material):
                 nn = np.stack([x / r[0], y / r[1], z / r[2]], 1)
                 nn /= np.linalg.norm(nn, axis=1, keepdims=True)
                 pts[:, i] = P + nn * (rad + v)[:, None]
+                sh[:, i] = lumk * deep * (0.66 + 0.34 * min(1.0, q * 5)) * (0.90 + 0.10 * np.cos(psi - 0.5))
+            if eyes and math.cos(th0 - FRONT) > 0.35:
+                pts, sh = trim(pts, sh)
             out.append(pts)
-    # 머리 둘레로 삐져나온 잔머리
-    fly = int(900 * HAIR)
+            tone.append(sh)
+    # 머리 둘레로 이는 보풀: 짧고 구불거리는 잔머리. 눈앞에는 두지 않는다
+    fly, FS = int(6500 * HAIR), 14
     th = rng.random(fly) * 6.28
-    a = np.arccos(1 - rng.random(fly) * 1.25)
+    a = np.arccos(1 - rng.random(fly) * 1.42)
+    ok = ~((np.cos(th - FRONT) > 0.45) & (a > 0.92))
+    th, a = th[ok], a[ok]
+    fly = len(th)
     cv, wv = rng.normal(size=(fly, 3)), rng.random(fly) * 6.28
-    ln = 0.05 + 0.09 * rng.random(fly) ** 2
-    pts = np.empty((fly, STEP, 3), np.float32)
+    ln = 0.035 + 0.085 * rng.random(fly) ** 2
+    tn = 7 + 9 * rng.random(fly)
+    pts = np.empty((fly, FS, 3), np.float32)
     x, y, z = np.sin(a) * np.cos(th), np.sin(a) * np.sin(th), np.cos(a)
     base = np.stack([c[0] + r[0] * x, c[1] + r[1] * y, c[2] + r[2] * z], 1)
     nn = np.stack([x, y, z], 1)
     tan = np.cross(nn, cv)
     tan /= np.linalg.norm(tan, axis=1, keepdims=True)
     bt = np.cross(nn, tan)
-    for i in range(STEP):
-        q = i / (STEP - 1)
-        pts[:, i] = base + nn * (0.045 + ln * np.sin(q * 2.2) * 0.75)[:, None] + tan * (ln * q * 1.1)[:, None] + bt * (np.sin(wv + q * 8) * ln * 0.16 * q)[:, None]
-    big = L.strands(skull, np.concatenate(out), 0.00110, material, rng, 'bangs')
-    L.strands(skull, pts, 0.00045, material, rng, 'stray')
+    puff = 0.050 + 0.100 * np.sin(np.minimum(a, 1.75)) ** 3      # 머리채가 부푼 만큼 바깥에서 시작한다
+    for i in range(FS):
+        q = i / (FS - 1)
+        pts[:, i] = base + nn * (puff + ln * np.sin(q * 2.0) * 0.85)[:, None] + tan * (ln * q * 0.9)[:, None] \
+            + bt * (np.sin(wv + q * tn) * ln * 0.20 * q)[:, None] + nn * (np.cos(wv + q * tn) * ln * 0.12 * q)[:, None]
+    big = L.strands(skull, np.concatenate(out), 0.00092, material, rng, 'bangs', shade=np.concatenate(tone))
+    L.strands(skull, pts, 0.00038, material, rng, 'stray', shade=np.full(pts.shape[:2], 0.95))
     return big
 
 

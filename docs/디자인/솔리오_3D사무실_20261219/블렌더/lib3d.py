@@ -185,7 +185,7 @@ def wool(name, color, light=None, dark=None, scale=9.0):
     return m
 
 
-def fleecy(name, color, light, dark, scale=7.0, through=0.42, lift=0.05, root=None):
+def fleecy(name, color, light, dark, scale=7.0, through=0.42, lift=0.05, root=None, deep=None):
     """흰 털: 가닥을 뚫고 나온 빛이 속까지 번져 그늘도 회색으로 죽지 않는다."""
     m, n = new_mat(name, color, rough=0.62, spec=0.30)
     if n is None:
@@ -195,6 +195,9 @@ def fleecy(name, color, light, dark, scale=7.0, through=0.42, lift=0.05, root=No
     if root:      # 뿌리 쪽을 가라앉혀 머리채 사이의 골이 보이게 한다
         hi = n.node('ShaderNodeHairInfo')
         col = n.mix(n.ramp(sock(hi, 'Intercept', True), [(0.0, '#000000'), (0.22, '#FFFFFF')]), root, col)
+    if deep:      # 가닥에 적어 둔 그늘(strands의 shade): 0이면 뭉치 속, 1이면 겉
+        at = n.node('ShaderNodeAttribute', attribute_name='shade')
+        col = n.mix(sock(at, 'Fac', True), deep, col)
     n.to('Base Color', col)
     n.to('Emission Color', col)
     setv(n.b, Emission_Strength=lift)
@@ -489,6 +492,9 @@ def sample(ob, n, rng, keep=None):
     return p, nn
 
 
+ROOT = {}      # 털 물체 이름 -> (뿌리 자리, 겉면 방향, 마디 수). 접힌 자리의 그늘을 칠할 때 쓴다
+
+
 def fur(ob, count, length, radius, material, lift=0.35, curl=0.6, flow=None, seed=1, keep=None, steps=6, jitter=0.5, name='fur'):
     """표면에 눕거나 선 털가닥. lift 0이면 눕고 1이면 선다. flow: (n,3) 방향장 함수(p, n)."""
     rng = np.random.default_rng(seed)
@@ -521,6 +527,7 @@ def fur(ob, count, length, radius, material, lift=0.35, curl=0.6, flow=None, see
     cu.materials.append(material)
     h = bpy.data.objects.new(f'{ob.name}_{name}', cu)
     link(h, ob)
+    ROOT[h.name] = (p, n, steps)
     return h
 
 
@@ -559,10 +566,16 @@ def clumps(ob, count, length, radius, material, flow, guides=900, pull=0.75, lif
         w = w + n[g][own] * (np.cos(gph[own] + q * gt2[own] * 6.28) * length * wave * 0.5 * q)[:, None]
         to = (p[g][own] - p) * (pull * q ** 1.2)
         pts[:, k] = p - n * (length * 0.05) + to + d * (L * q)[:, None] + up + w
-    return strands(ob, pts, radius, material, rng, name)
+    off = np.linalg.norm(p[g][own] - p, axis=1)
+    off = off / (np.median(off) * 2.2 + 1e-9)
+    tone = 0.10 * (rng.random(G) - 0.5)[own]
+    shade = np.clip((0.30 + 0.75 * s[None, :] ** 0.8) - 0.30 * np.clip(off, 0, 1)[:, None] * (1 - 0.6 * s[None, :]) + tone[:, None], 0, 1)
+    h = strands(ob, pts, radius, material, rng, name, shade=shade)
+    ROOT[h.name] = (p, n, steps)
+    return h
 
 
-def strands(ob, pts, radius, material, rng, name, parent=True):
+def strands(ob, pts, radius, material, rng, name, parent=True, shade=None):
     """(가닥, 마디, 3) 배열을 머리카락 물체로 굳힌다."""
     N, steps = pts.shape[:2]
     s = np.linspace(0, 1, steps)
@@ -573,6 +586,9 @@ def strands(ob, pts, radius, material, rng, name, parent=True):
     rad = np.tile(radius * (1 - 0.72 * s ** 2), N) * np.repeat(0.6 + 0.8 * rng.random(N), steps)
     at = cu.attributes.get('radius') or cu.attributes.new('radius', 'FLOAT', 'POINT')
     at.data.foreach_set('value', rad.astype(np.float32))
+    if shade is not None:
+        sh = cu.attributes.new('shade', 'FLOAT', 'POINT')
+        sh.data.foreach_set('value', np.clip(shade, 0, 1).astype(np.float32).ravel())
     cu.materials.append(material)
     h = bpy.data.objects.new(nm, cu)
     link(h, ob if parent else None)

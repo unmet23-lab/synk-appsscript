@@ -9,6 +9,7 @@
 #   cards <폴더>                                날아가는 카드(투명)
 #   keep  <폴더>                                벽 선반(shelf.py)과 물건 여덟. 가까이 볼 수 있게 선반 자리만 두 배 반 촘촘히 굽고, 자리를 keep.json에 적는다
 #   night <폴더> [--frames 48]                  여섯이 함께 잠든 방 전체를 되풀이 한 벌로(--eve와 함께). 저녁에는 아무도 움직이지 않으니 친구마다 오리지 않는다
+#         한두 친구만 바뀌었으면 --cutpx 왼쪽,위,오른쪽,아래(점)로 그 둘레만 굽고 옛 장면에 얹는다
 #   meta  <json>                                이름표, 누를 칸, 자른 칸 좌표
 # --eve를 붙이면 저녁 빛으로 굽는다. 오늘 할 일을 다 끝낸 뒤의 방이다(night, edge, keep)
 import sys, os, math, time, json
@@ -765,7 +766,7 @@ def pose(f, P, name, t):
         eye = 'sleep' if name == 'sleep' else 'open'
         hx, hy, hz = f.head_rest
         head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 3), hy + math.radians(roll), hz + math.radians(turn)))
-        hands = {s: Vector((s * 0.140, -0.565, 0.735)) for s in (-1, 1)}     # 두 손으로 입가를 가린다
+        hands = {s: Vector((s * 0.152, -0.560, 0.755)) for s in (-1, 1)}     # 두 손으로 입가를 가린다
         poles = {}
         B, tipl = P['mbrush'], P['mbrush_len']
         cv = P['canvas']
@@ -790,12 +791,12 @@ def pose(f, P, name, t):
             tip = tip + nn * 0.075 * (1 - hit)
             back = (nn * 0.40 + left * 0.88 + Vector((0, 0, 0.10))).normalized()
             stick = (tip + back * tipl, -back, d)
-            hands[-1] = Vector((-0.125, -0.565, 0.715))
+            hands[-1] = Vector((-0.135, -0.560, 0.735))
         elif name == 'alert':     # 두 손으로 눈을 가렸다가 손 하나를 내려 빼꼼 본다
             yaw = 2
             k = seg(t, 0.0, 0.17) * (1 - seg(t, 0.84, 1.0))
             q = seg(t, 0.36, 0.48) * (1 - seg(t, 0.80, 0.92))
-            f.look(-34 + 38 * k, 4 * k)
+            f.look(-32 + 36 * k, 4 * k)
             for s in (-1, 1):
                 hands[s] = hands[s].lerp(Vector((s * 0.150, -0.545, 0.985)), k)
             hands[-1] = hands[-1].lerp(Vector((-0.235, -0.560, 0.745)), q)
@@ -818,7 +819,7 @@ def pose(f, P, name, t):
                 hands[s] = Vector((s * 0.145, -0.575, 0.640))
         else:                     # 손 뒤에서 이쪽저쪽을 슬쩍 본다
             k = seg(t, 0.28, 0.38) * (1 - seg(t, 0.64, 0.76))
-            f.look(-35 + 41 * k, 5 * k)
+            f.look(-32 + 38 * k, 5 * k)
             set_body(f, 0, 1 + 0.010 * br, ry=1.0 * math.sin(tau * t))
             head(0.8 * br, -2 + 4 * k, -3 + 5 * k)
         f.root.rotation_euler = (0, 0, math.radians(yaw))
@@ -842,6 +843,7 @@ def pose(f, P, name, t):
             B.rotation_quaternion = (g.to_3x3() @ Vector((-1, 0, 0.0))).to_track_quat('Z', 'Y')
         for s in (-1, 1):
             f.reach(s, hands[s], poles.get(s))
+        f.crease()                # 팔과 앞발이 맞닿은 자리의 그늘을 이 자세에 맞춰 칠한다
         for e, k in zip(P['dabs'], size):
             e.scale = (max(k, 1e-4),) * 3
     elif c == 'noya':
@@ -1121,7 +1123,7 @@ def render(path):
 
 
 ALL = ['mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio']
-HEAD = dict(mongle=1.03, yuzu=1.30, moru=1.50, noya=1.42, bito=1.17, solio=1.38)
+HEAD = dict(mongle=1.03, yuzu=1.30, moru=1.52, noya=1.48, bito=1.17, solio=1.38)
 
 L.reset()
 L.setup_render(RES, SAMPLES, look='AgX - ' + opt('--look', 'Medium High Contrast'), exposure=float(opt('--ev', '0.28')))
@@ -1270,6 +1272,8 @@ elif DO == 'night':
     for c in ALL:
         who.append((make(c, P), late[c]))
         own_props(c, P)
+    if opt('--cutpx'):
+        set_border(tuple(int(v) for v in opt('--cutpx').split(',')))
     os.makedirs(OUT, exist_ok=True)
     N = int(opt('--frames', '48'))
     print('BUILT', round(time.time() - T0, 1), flush=True)
