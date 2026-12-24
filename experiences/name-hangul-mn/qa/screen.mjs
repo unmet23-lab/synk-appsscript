@@ -249,6 +249,18 @@ async function check(width,rapid) {
     await $('save').click();
     await $('card').waitFor();
     await $('card').evaluate(img=>img.decode());
+    // 보이는 상태인지만 보면 카드가 화면 위로 밀려나도 통과한다. 화면이 멈춘 뒤 카드가 통째로 안에 있는지 잰다.
+    const spot=await $('card').evaluate(img=>new Promise(done=>{
+      let still=0, last=null;
+      const look=()=>{
+        still=scrollY===last?still+1:0; last=scrollY;
+        if(still<8) return requestAnimationFrame(look);
+        const {top,bottom}=img.getBoundingClientRect();
+        done({top:Math.round(top),bottom:Math.round(bottom),high:innerHeight});
+      };
+      look();
+    }));
+    check(spot.top>=0 && spot.bottom<=spot.high,'만든 카드가 화면 밖 '+JSON.stringify(spot));
     assert.ok(await gift.isVisible());
     assert.equal(await quote.getAttribute('href'),fixedURL);
     await preview.scrollIntoViewIfNeeded();

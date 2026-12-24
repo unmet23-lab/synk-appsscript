@@ -1,0 +1,127 @@
+// 장부에 붙는 갈래의 접점, 화면 쪽(renderer/solio-tax-part.mjs): 오늘의 줄, 장부의 판과 적는 칸, 거래에 서는 말, 놓은 파일. 본보기 갈래(helpers/solio-tax-demo)를 본체와 함께 띄워 누른다. 자료는 모두 지어낸 값이다
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { createTodayListView } from '../renderer/solio-today-list-view.mjs';
+import { buildTodayList, validateItem } from '../renderer/solio-today-list.mjs';
+import { createTaxBookView } from '../renderer/solio-tax-book-view.mjs';
+import { createTaxCtl } from '../renderer/solio-tax-ctl.mjs';
+import { PARTS, createFront, named, validatePage } from '../renderer/solio-tax-part.mjs';
+import { createMiniWindow } from './fixtures/mini-dom.mjs';
+import { snap } from './helpers/solio-tax-snap.mjs';
+import { demoPart as face } from './helpers/solio-tax-demo.mjs';
+const require = createRequire(import.meta.url);
+const core = require('../src/solio-tax-part.cjs'), F = require('./helpers/solio-tax-files.cjs'), { place } = require('./helpers/solio-tax-place.cjs'), { demoPart } = require('./helpers/solio-tax-demo.cjs');
+
+const PRESS = 'button, a[href], [role="button"]';
+const labelOf = n => (n.getAttribute('aria-label') || n.textContent || '').replace(/\s+/g, ' ').trim();
+/* 본체와 조정기, 장부의 화면을 함께 띄운다. 화면은 조정기가 그리라고 할 때마다 다시 그린다 */
+async function open(t, { width = 1440 } = {}) {
+  const demo = demoPart(), part = face(), x = place(t, { parts: [demo] }), { window, document } = createMiniWindow({ width, height: 940 }), host = document.createElement('section'), sent = [], copied = [];
+  document.body.append(host); if (width < 1000) window.innerWidth = width;
+  let acct = 'member-a', view = null, ctl = null;
+  const draw = () => { const s = ctl?.bookScene(); if (view && s) view.render(s); };
+  ctl = createTaxCtl({ account: () => acct, now: () => 1e12, render: () => draw(), copy: s => copied.push(s), openBook: () => true, setTimer: () => 0, clearTimer() {}, parts: [part],
+    api: { snapshot: () => x.tax.snapshot(), ledger: v => x.tax.ledger(v), act: v => { sent.push(v); return x.tax.act(v); }, drop: files => x.tax.act({ do: 'drop', paths: files.map(f => f.path) }), onChanged: () => () => {} } });
+  t.after(() => ctl.dispose()); view = createTaxBookView(host, m => ctl.book(m), document, { reduced: () => true }); ctl.start();
+  const until = async (fn, what = '') => { for (let i = 0; i < 800; i++) { if (fn()) return; await new Promise(r => setTimeout(r, 4)); } assert.fail('기다려도 되지 않았다: ' + (what || fn)); };
+  const o = { x, demo, part, ctl, view, window, document, host, sent, copied, draw, until, $: q => host.querySelector(q), $$: q => [...host.querySelectorAll(q)], scene: () => ctl.bookScene(), move: a => { acct = a; x.user = a; x.generation++; x.tax.accountChanged(); },
+    press: (label, q = PRESS) => { const l = [...host.querySelectorAll(q)].filter(n => labelOf(n) === label && !n.disabled); assert.equal(l.length, 1, `「${label}」 단추는 하나다`); l[0].click(); },
+    // 시험용 화면은 단추를 눌러도 폼을 보내지 않는다. 브라우저가 하는 대로 보내는 단추가 있는지 보고 보낸다
+    save: label => { const b = o.$('.tb-form button[type="submit"]'); assert.equal(b?.textContent, label); o.$('.tb-form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); },
+    add: async (more = {}) => { const r = await ctl.act({ do: 'demo.add', way: 'buy', name: '조명', g: 52000, date: '2026-12-01', ...more }); assert.equal(r.ok, true, r.note); draw(); return r; },
+    row: () => ctl.todayRows().find(r => r.id.startsWith('ops:tax-demo-')) };
+  await until(() => ctl.bookScene()?.state === 'ready' && ctl.bookScene().rows, '장부가 선다'); draw();
+  return o;
+}
+const listOf = (plan, ui) => buildTodayList({ check: null, queue: null, ops: null, collect: null, setup: null, plan, now: Date.parse('2026-12-19T10:00:00+09:00'), ui });
+
+test('갈래의 줄은 오늘 목록의 계약을 지키고, 그린 단추가 장면의 단추와 꼭 같다', async t => {
+  const o = await open(t); assert.equal(o.row(), undefined, '줄 것이 없으면 서지 않는다'); await o.add(); await o.add({ name: '촬영용 큰 테이블', g: 1200000 });
+  const r = o.row(); assert.equal(r.id, 'ops:tax-demo-list'); assert.deepEqual(validateItem(r), []);
+  const { document } = createMiniWindow({ width: 1440, height: 940 }), host = document.createElement('section'); document.body.append(host);
+  const view = createTodayListView(host, () => {}, document, { reduced: () => true }), scene = listOf([r], { sel: r.id }); view.render(scene);
+  const drawn = [...host.querySelectorAll('.d-wrap button')].map(n => `${n.getAttribute('data-c')}|${n.textContent.trim()}`).sort(), want = scene.controls.filter(c => c.id.startsWith('act:')).map(c => `${c.id}|${c.label}`).sort(); assert.equal(drawn.join('\n'), want.join('\n'));
+  const li = [...host.querySelectorAll('.w-list li')]; assert.equal(li.length, 2); assert.equal(li[0].textContent, '12월 1일조명맨 처음 적으신 것입니다.52,000원지우기'); assert.deepEqual(li.map(n => n.className), ['', 'hot']); assert.equal(li[1].querySelector('.go').getAttribute('aria-label'), '촬영용 큰 테이블'); assert.doesNotMatch(host.textContent, /undefined|NaN|\[object/);
+});
+test('줄의 단추는 갈래의 이름을 붙여 부탁하고, 갈래의 말과 되돌리기를 돌려준다', async t => {
+  const o = await open(t), added = await o.add(); assert.deepEqual([added.say, added.row, added.undo?.do], ['「조명」을 적었습니다.', 'ops:tax-demo-list', 'undo']);
+  const act = id => o.row().detail.acts.find(a => a.id === id).run.tax, r = await o.ctl.act(act('cut0')); assert.deepEqual(o.sent.at(-1), { do: 'demo.cut', way: 'buy', id: 'n1' }, 'tell은 본체로 가지 않는다'); assert.deepEqual([r.say, r.pass], ['「조명」 기록을 지웠습니다.', true]);
+  await o.ctl.act(r.undo); assert.ok(o.row(), '되돌리면 다시 선다'); assert.deepEqual(await o.ctl.act(act('copy')), { ok: true, copied: true }); assert.deepEqual(o.copied, ['조명']);
+  const all = await o.ctl.act({ ui: 'demo.all' }); assert.deepEqual([all.say, all.row, !!all.undo], ['둘을 적었습니다.', 'ops:tax-demo-list', true]); assert.equal((await o.ctl.act({ ui: 'demo.oops' })).ok, false); assert.equal((await o.ctl.act({ ui: 'demo.nope' })).ok, false); assert.equal((await o.ctl.act({ do: 'none.add' })).ok, false);
+  assert.deepEqual([named('demo', { do: 'add' }).do, named('demo', { do: 'hometax' }).do, named('demo', { do: 'wage.x' }).do, named('demo', { ui: 'book', page: true }).page, named('demo', { ui: 'book', form: 'add' }).form, named('demo', null)], ['demo.add', 'hometax', 'wage.x', 'demo', 'demo.add', null]);
+});
+test('장부의 판: 볼 것에 서고, 누르면 거래 표의 자리에 오늘 목록과 같은 조각으로 선다', async t => {
+  const o = await open(t); assert.equal(o.$('.tb').dataset.parts, '', '줄 것이 없는 갈래는 볼 것에도 서지 않는다'); assert.deepEqual(o.$$('.tb-m button').map(labelOf).slice(-2), ['적기', '간편장부로 내보내기']);
+  await o.add(); await o.add({ name: '테이블' }); assert.equal(o.$('.tb').dataset.parts, '1'); assert.deepEqual(o.$$('.tb-v button').map(n => [n.textContent, n.getAttribute('aria-pressed')]), [['거래', 'true'], ['비품', 'false']]); assert.equal(o.$('.tb-p').hidden, true);
+  o.press('비품'); assert.deepEqual([o.$('.tb-p').hidden, o.$('.tb-l').hidden, o.$('.tb-top').hidden, o.$('.tb-d').hidden], [false, true, true, true]); assert.equal(o.$('.tb-m .lane'), null, '판을 보는 동안에는 달을 세우지 않는다');
+  const s = o.scene().page, view = o.part.page({ ...snap(), parts: { demo: { buy: [{ id: 'n1', name: '조명', g: 1, date: '2026-12-01' }], slip: [], sum: 1, rate: 0 } } }, { fields: {}, mem: {} }, createFront([o.part]).toolsOf('demo')); assert.deepEqual(validatePage(view), []);
+  const drawn = o.$$('.tb-p button').map(n => `${JSON.parse(n.dataset.b).id}|${labelOf(n)}`).sort(); assert.equal(drawn.join('\n'), s.acts.map(a => `${a.id}|${a.label}`).sort().join('\n')); assert.equal(o.$('.tb-p .d-h').textContent, '올해 산 비품 104,000원'); assert.doesNotMatch(o.host.textContent, /undefined|NaN|\[object/);
+  o.press('거래'); assert.deepEqual([o.$('.tb-p').hidden, o.$('.tb-l').hidden, o.$('.tb-top').hidden, o.$('.tb-p').childElementCount], [true, false, false, 0]);
+});
+test('판의 단추는 하는 동안 다시 받지 않고, 된 일은 알림과 되돌리기로, 안 된 일은 그 단추 아래에 말한다', async t => {
+  const o = await open(t); await o.add(); o.press('비품'); const cut = o.$$('.tb-p button').find(n => labelOf(n) === '지우기'), n = o.sent.length; cut.click(); assert.ok(o.$$('.tb-p button').find(b => labelOf(b) === '지우기').disabled); o.ctl.book({ act: 'run', id: JSON.parse(cut.dataset.b).id });
+  await o.until(() => o.scene().toast?.text); assert.equal(o.sent.length, n + 1); assert.deepEqual(o.scene().toast, { text: '「조명」 기록을 지웠습니다.', undo: true }); assert.equal(o.scene().page, null, '비면 거래로 돌아간다'); assert.equal(o.$('.tb-l').hidden, false);
+  o.press('되돌리기'); await o.until(() => o.scene().page); o.draw(); o.press('안 되는 일'); await o.until(() => o.scene().page?.fail); const note = o.$('.tb-p .d-note'); assert.equal(note.getAttribute('role'), 'alert'); assert.match(note.textContent, /다시 눌러/); assert.ok(o.ctl.faults().has('demo.ui.oops'));
+  o.press('이름 복사'); await o.until(() => /복사했습니다/.test(o.scene().toast?.text)); assert.deepEqual(o.copied, ['조명']); assert.equal(o.ctl.book({ act: 'run', id: 'page:demo:none' }), false, '장면에 없는 단추는 받지 않는다');
+});
+test('판의 칸: 적으신 글과 초점은 다시 그려도 그 자리고, 바로 보내는 칸은 본체에 적히며, 사진이 바뀌면 칸도 새것이다', async t => {
+  const o = await open(t); await o.add(); await o.add({ name: '테이블' }); o.press('비품'); const see = i => o.$$('.tb-p button').filter(n => labelOf(n) === '사진 보기')[i].click(), box = k => o.$$('.tb-p [data-field]').find(n => n.dataset.field === k), type = (n, v) => { n.value = v; n.dispatchEvent(new o.window.Event('input', { bubbles: true })); };
+  see(0); await o.until(() => box('tax:demo:memo:n1')); assert.equal(o.$('.w-photo img').getAttribute('alt'), '조명 사진'); assert.deepEqual(o.$$('.tb-p .w-list li').map(n => n.className), ['done', '']); const a = box('tax:demo:memo:n1'); a.focus(); type(a, '창고 왼쪽'); o.draw(); assert.ok(box('tax:demo:memo:n1') === a, '같은 칸이다'); assert.ok(o.document.activeElement === a); assert.equal(a.value, '창고 왼쪽');
+  see(1); await o.until(() => box('tax:demo:memo:n2')); assert.equal(box('tax:demo:memo:n1'), undefined); assert.equal(box('tax:demo:memo:n2').value, ''); see(0); await o.until(() => box('tax:demo:memo:n1')); assert.equal(box('tax:demo:memo:n1').value, '창고 왼쪽', '적으신 글은 남는다');
+  type(box('tax:demo:rate'), '5'); await o.until(() => o.ctl.bookScene().page && !Object.hasOwn(o.sent.at(-1), 'x') && o.sent.at(-1).do === 'demo.rate'); assert.deepEqual(o.sent.at(-1), { do: 'demo.rate', n: 5 }); await o.until(() => box('tax:demo:rate').value === '5'); const n = o.sent.length; type(box('tax:demo:rate'), '다섯'); assert.equal(o.sent.length, n, '알아듣지 못한 값은 보내지 않는다'); assert.equal(box('tax:demo:rate').value, '다섯');
+});
+test('적기가 셋부터는 하나로 묶이고, 고르는 칸을 바꾸면 적던 글을 지키며 칸을 다시 짓는다', async t => {
+  const o = await open(t), k = key => o.$(`.tb-d [data-k="${key}"]`), type = (n, v, ev = 'input') => { n.value = v; n.dispatchEvent(new o.window.Event(ev, { bubbles: true })); }; assert.equal(o.$('.tb-menu').hidden, true);
+  o.press('적기'); assert.equal(o.$('.tb-m .tools').getAttribute('aria-expanded'), 'true'); assert.deepEqual(o.$$('.tb-menu button').map(n => [n.textContent, n.getAttribute('role')]), [['거래 적기', 'menuitem'], ['프리랜서 보수 적기', 'menuitem'], ['비품 적기', 'menuitem'], ['비품 사진 붙이기', 'menuitem']], '이름이 없는 칸은 적기에 서지 않는다');
+  o.press('비품 적기'); assert.equal(o.$('.tb-menu').hidden, true); assert.equal(o.$('.tb-m .tools').getAttribute('aria-expanded'), 'false'); assert.deepEqual(o.$$('.tb-d [data-k]').map(n => n.dataset.k), ['way', 'name', 'g', 'got']); assert.deepEqual([k('name').getAttribute('placeholder'), k('got').getAttribute('placeholder')], ['조명 스탠드', ''], '본보기 글을 적지 않은 칸은 비어 있다'); type(k('name'), '조명'); type(k('g'), '12000'); assert.equal(o.$('.tb-d .calc').textContent, '한 달에 1000원씩입니다.');
+  k('way').focus(); type(k('way'), 'slip', 'change'); assert.deepEqual(o.$$('.tb-d [data-k]').map(n => n.dataset.k), ['way', 'name', 'g'], '고르신 것에 맞는 칸만 남는다'); assert.deepEqual([k('way').value, k('name').value, k('g').value, o.$('.tb-d .calc').textContent], ['slip', '조명', '12000', '한 달에 1000원씩입니다.']); assert.ok(o.document.activeElement === k('way'));
+  type(k('way'), 'buy', 'change'); type(k('name'), ' '); o.save('적기'); assert.match(o.$('.tb-d .fail').textContent, /이름을 적어 주세요/); type(k('name'), '조명'); type(k('g'), '0'); o.save('적기'); await o.until(() => /금액을 적어 주세요/.test(o.$('.tb-d .fail')?.textContent), '본체가 거절한 까닭도 칸 아래에 선다'); assert.equal(k('name').value, '조명');
+  type(k('g'), '12000'); o.save('적기'); await o.until(() => o.scene().page, '적고 나면 그 갈래의 판을 연다'); assert.equal(o.scene().form, null); assert.equal(o.scene().toast.text, '「조명」을 적었습니다.'); assert.deepEqual(o.sent.at(-1), { do: 'demo.add', way: 'buy', name: '조명', g: 12000, date: '2026-12-19' });
+});
+test('줄이나 판에서 연 적는 칸은 고치실 것으로 채워지고, 판 옆에 선다. 바로 하는 일은 칸 없이 한다', async t => {
+  const o = await open(t); await o.add(); assert.deepEqual(await o.ctl.act(o.row().detail.acts.find(a => a.id === 'page').run.tax), { ok: true }); o.draw(); assert.equal(o.scene().page.label, '비품');
+  o.press('맨 앞의 것 고치기'); await o.until(() => o.scene().form); o.draw(); assert.deepEqual([o.$('.tb-d h2').textContent, o.$('.tb-d [data-k="name"]').value, o.$('.tb-p').hidden, o.$('.tb-d').hidden], ['비품 고치기', '조명', false, false]);
+  const g = o.$('.tb-d [data-k="g"]'); g.value = '70000'; g.dispatchEvent(new o.window.Event('input', { bubbles: true })); o.save('적기'); await o.until(() => !o.scene().form); assert.equal(o.sent.at(-1).id, 'n1'); assert.match(o.scene().page.head, /70,000원/);
+  o.press('적기'); o.press('비품 사진 붙이기'); await o.until(() => o.scene().toast?.text === '복사해 두신 그림이 없습니다.'); assert.equal(o.scene().form, null);
+});
+test('거래의 자세히는 어느 갈래에서 왔는지와 그 갈래의 말을 하고, 거기서 바로 고친다', async t => {
+  const o = await open(t); await o.x.act('drop', { paths: [o.x.put('통장.csv', F.csv(F.bank([['2026-12-01 14:00', '만든문구', 33000, 0, 900000], ['2026-12-03 09:00', '조명', 50000, 0, 800000]]))), o.x.put('a.png', 'png')] }); await o.add({ got: 50000 }); await o.ctl.read(); await o.until(() => o.scene().rows?.length === 2);
+  const pick = name => { o.ctl.book({ act: 'sel', id: o.scene().rows.find(r => r.name === name).id }); o.draw(); return o.scene().detail; }, a = pick('조명'); assert.equal(a.from, '비품 기록에 적으신 것입니다. 비품 기록의 n1번입니다. 통장에서 나간 것까지 맞췄습니다.'); assert.match(a.raws[0].text, /50,000원 보냄/);
+  const b = pick('만든문구'); assert.deepEqual(b.raws.map(r => r.name).sort(), ['비품 기록', '통장 거래내역']); assert.match(b.from, /비품 기록의 p0번입니다\.$/); assert.deepEqual(o.$$('.tb-d .told').map(n => n.textContent), ['비품 기록에서 지우기']); o.press('비품 기록에서 지우기'); await o.until(() => o.scene().toast?.undo); assert.deepEqual(o.sent.at(-1), { do: 'demo.cut', way: 'slip', id: 'p0' }); await o.until(() => o.scene().rows.find(r => r.name === '만든문구')?.raws.length === 1);
+  o.ctl.book({ act: 'q', value: '비품 기록' }); assert.deepEqual(o.scene().rows.map(r => r.name), ['조명'], '갈래의 이름으로도 찾는다');
+});
+test('창에 놓은 사진은 갈래의 줄로 가고, 받지 못한 까닭은 그 줄이 말한다', async t => {
+  const o = await open(t), file = (name, data = 'x') => ({ name, path: o.x.put(name, data) }); let go; o.demo.wait = new Promise(r => { go = r; });
+  assert.equal(o.ctl.drop([file('a.png'), file('b.JPG')]), 'ops:tax-demo-list'); assert.match(o.row().line, /사진 2장을 읽고 있습니다/); assert.equal(o.ctl.todayRows().some(r => r.id === 'ops:tax-files' && /읽는 중/.test(r.title)), false, '장부가 읽을 것은 없다'); assert.match(o.ctl.drop([file('c.png')]).say, /다 읽은 뒤에/);
+  go(); await o.until(() => o.ctl.todayRows().length && !/읽고 있습니다/.test(o.row()?.line)); assert.equal((await o.x.tax.snapshot()).parts.demo.slip.length, 2); o.demo.wait = null;
+  assert.equal(o.ctl.drop([file('흐림.png')]), 'ops:tax-demo-list'); await o.until(() => o.row()?.line === '사진이 흐려 읽지 못했습니다.'); assert.equal(o.ctl.drop([file('흐림2.png'), file('통장.csv', F.csv(F.bank([['2026-12-02 09:00', '만든문구', 5000, 0, 900000]])))]), 'ops:tax-files', '장부의 파일이 섞였으면 파일 줄이다');
+  await o.until(() => (o.ctl.todayRows().find(r => r.id === 'ops:tax-files')?.title || '').startsWith('읽은 파일')); assert.equal(o.row().line, '사진이 흐려 읽지 못했습니다.');
+});
+test('갈래의 화면이 던지면 그 자리만 빠지고, 본체가 읽지 못한 갈래는 빼고 셌다고 말한다', async t => {
+  const o = await open(t); await o.x.act('drop', { paths: [o.x.put('통장.csv', F.csv(F.bank([['2026-12-02 09:00', '알파상사', 50000, 0, 900000]])))] }); await o.add(); await o.until(() => o.scene().rows?.length === 2);
+  o.part.boom.add('rows'); assert.equal(o.row(), undefined); assert.ok(o.ctl.todayRows().length > 0); assert.ok(o.ctl.faults().has('demo.rows')); o.part.boom.delete('rows'); assert.ok(o.row()); assert.equal(o.ctl.faults().size, 0);
+  o.press('비품'); o.part.boom.add('page'); o.draw(); assert.equal(o.scene().page, null); assert.equal(o.$('.tb-l').hidden, false); o.part.boom.clear();
+  o.demo.boom.add('spends'); await o.ctl.act({ do: 'demo.rate', n: 1 }); await o.until(() => o.scene().rows?.length === 1); assert.match(o.scene().foot.left, /^비품 기록 자료를 읽지 못해 빼고 셌습니다/); assert.match(JSON.stringify(o.ctl.todayRows()), /비품 기록 자료를 읽지 못해 빼고 계산했습니다/);
+});
+test('계정이 바뀌면 갈래가 쥔 것과 열어 둔 판도 비워진다', async t => {
+  const o = await open(t); await o.add(); o.press('비품'); o.$$('.tb-p button').find(n => labelOf(n) === '사진 보기').click(); await o.until(() => o.$('.w-photo')); o.ctl.field('tax:demo:memo:n1', '비밀 메모'); o.move('member-b'); await o.ctl.read(); await o.until(() => o.scene()?.state === 'ready' && o.scene().rows);
+  assert.equal(o.scene().page, null); assert.equal(o.row(), undefined); assert.doesNotMatch(JSON.stringify(o.scene()), /비밀 메모|조명/); await o.add({ name: '새 것' }); o.press('비품'); assert.equal(o.$('.w-photo'), null);
+});
+test('좁은 창에서도 볼 것과 판, 적는 칸이 차례로 선다', async t => {
+  const o = await open(t, { width: 390 }); await o.add(); assert.equal(o.$('.tb').dataset.narrow, '1'); o.press('비품'); assert.equal(o.$('.tb-p').hidden, false); assert.equal(o.$('.tb-d').hidden, true); o.press('맨 앞의 것 고치기'); await o.until(() => o.scene().form); o.draw(); assert.equal(o.$('.tb-d').hidden, false, '적는 칸은 덮는 판이다');
+  o.press('그만두기'); assert.equal(o.$('.tb-d').hidden, true); assert.equal(o.$('.tb-p').hidden, false, '돌아오면 보시던 판이다');
+});
+test('갈래가 하나도 없으면 장부는 앞과 같고, 이름이 겹치거나 장부의 이름을 쓰는 갈래는 붙지 않는다', async t => {
+  const none = createFront([]); assert.deepEqual([none.rows(snap(), {}), none.pages(snap(), {}), none.tools(), none.lost({ broken: ['demo.lines'] })], [[], [], [], []]); assert.equal(none.share(['a.png']).rest, 1);
+  for (const key of ['pay', 'files', 'say', 'Demo', 'x']) assert.throws(() => createFront([{ key }]), /PART_KEY/, key); assert.throws(() => createFront([{ key: 'demo' }, { key: 'demo' }]), /PART_KEY/);
+});
+test('앱에 붙은 갈래는 본체와 화면이 짝을 이루고, 놓은 파일도 같은 것을 맡는다', () => {
+  assert.deepEqual(PARTS.map(p => p.key), core.PARTS.map(p => p.key)); createFront(PARTS); const takes = core.takesOf(core.PARTS);
+  for (const p of PARTS) {
+    const mine = core.PARTS.find(c => c.key === p.key), has = k => Object.hasOwn(takes, `${p.key}.${k}`); assert.ok(p.name, p.key); for (const k of [...Object.keys(p.say || {}), ...(p.pass || [])]) assert.ok(has(k), `${p.key}.${k}`);
+    assert.deepEqual([...(p.drops?.ext || [])].sort(), [...(mine.drops?.ext || [])].sort(), p.key); for (const [k, f] of Object.entries(p.forms || {})) assert.ok(typeof f.form === 'function' && typeof f.take === 'function' || f.run && f.label, `${p.key}.${k}`);
+    // 본체가 아직 아무것도 주지 않았을 때도 던지지 않는다
+    const front = createFront([p]), u = { fields: {}, mem: {}, given: {}, failed: {} }; for (const parts of [{}, undefined]) { const s = { ...snap(), ...(parts ? { parts } : {}) }; assert.deepEqual(front.rows(s, u).flatMap(validateItem), []); front.pages(s, u); for (const x of front.tools()) if (!x.run) assert.ok(front.form(front.of(x.kind), s, { v: null, id: '' }), x.kind); assert.deepEqual([...front.faults()], [], p.key); }
+  }
+});

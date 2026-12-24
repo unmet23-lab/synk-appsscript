@@ -62,7 +62,7 @@ test('인자파싱과 기본전송제외는 저장소·후보 모드, 동시성 
   assert.equal(r.저장소, true);
   assert.equal(r.동시, 12);
   assert.throws(() => 회사시험.인자파싱([]), /--저장소 또는 --후보/);
-  assert.throws(() => 회사시험.인자파싱(['--저장소', '--동시', '0']), /1~32/);
+  assert.throws(() => 회사시험.인자파싱(['--저장소', '--동시', '0']), /1~16/);
   assert.ok(회사시험.기본전송제외.includes('--exclude=.env'));
   assert.ok(회사시험.기본전송제외.includes('--exclude=*.sqlite'));
   assert.ok(회사시험.기본전송제외.includes('--exclude=*.key'));

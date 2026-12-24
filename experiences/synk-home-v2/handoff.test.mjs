@@ -665,7 +665,7 @@ test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜�
   for (const base of ['/', '/en/']) {
     const home = page(base), studio = page(base + 'studio/'), office = base === '/' ? 'office' : 'office-en';
     // 첫 화면의 두 그룹은 큰 칸과 이름표가 같은 작품을 가리킨다
-    for (const [cls, id, loop] of [['half night', 'noctin', 'night'], ['half day', 'rivet', 'day'], ['film k', 'bridge', 'bridge'], ['stop', 'jamkkan', 'jamkkan']]) {
+    for (const [cls, id, loop] of [['half night', 'noctin', 'night'], ['half day', 'rivet', 'day'], ['cine k', 'bridge', 'bridge-band'], ['tall', 'jamkkan', 'jamkkan-band']]) {
       const card = home.match(new RegExp('<a\\b[^>]*class="' + cls + '"[\\s\\S]*?</a>'))?.[0] || '';
       const open = card.match(/^<a\b[^>]*>/)?.[0] || '';
       assert.equal(attr(open, 'href'), base + 'studio/#work-' + id);
@@ -680,7 +680,7 @@ test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜�
       }
     }
     const videos = [...home.matchAll(/<video\b[^>]*data-src=[^>]*>/g)].map((m) => m[0]);
-    assert.deepEqual(videos.map((v) => attr(v, 'data-src').match(/home-(.+)-\d{8}\.mp4$/)?.[1]), ['night', 'day', 'bridge', office, 'jamkkan']);
+    assert.deepEqual(videos.map((v) => attr(v, 'data-src').match(/home-(.+)-\d{8}\.mp4$/)?.[1]), ['night', 'day', office, 'bridge-band', 'jamkkan-band']);
     for (const v of videos) {
       for (const key of ['muted', 'loop', 'playsinline']) assert.match(v, new RegExp('\\s' + key + '(?:\\s|>)'), v);
       assert.match(v, /\spreload="none"/);

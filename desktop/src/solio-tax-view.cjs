@@ -5,6 +5,8 @@ const {KINDS} = require('./solio-tax-read.cjs');
 const D = require('./solio-tax-domain.cjs');
 const {UNSEEN} = require('./solio-tax-papers.cjs');
 
+/* 받은 파일에서 온 줄이 든 거래인가. 갈래가 더한 줄(part, 종이 영수증)만으로 선 거래는 그달의 파일을 받으셨다는 뜻이 아니다 */
+const filed = e => e.raws.some(r => !r.part);
 const nextDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 /* 읽은 줄의 갈래마다 건수와 첫날, 마지막 날, 자료가 든 달. 줄 목록이 그대로면 앞에서 센 것을 쓴다 */
 const known = new WeakMap();
@@ -50,7 +52,7 @@ function half(b, p, {form = false} = {}) {
   const {book} = b, list = book.within(p), terms = termsIn(b, p), tax = taxOn(b, p), {vat} = tax, round = roundIn(b, p), mine = chosen(list, round);
   let open = 0, ruled = 0; for (const e of list) { if (e.open) open++; if (D.byRule(e)) ruled++; }
   return {key: p.key, part: p.part === true, from: p.from, to: p.to, deadline: p.deadline, n: list.length, vat, start: vat.due + (mine.length ? book.due(p, terms, book.tryOn(mine, undefined)) - book.due(p, terms) : 0), asks: book.asks(p, terms, shown(round), k => round.get(k)).map(({files, ...q}) => (files ? {...q, why: whichFiles(b, files) || q.why} : q)), open, ruled,
-    last: list.findLast(e => e.raws.length)?.date || '', cards: [...factsOf(b.data.raws).cards].filter(m => m >= p.from.slice(0, 7) && m <= p.to.slice(0, 7)).sort().at(-1) || '',
+    last: list.findLast(filed)?.date || '', cards: [...factsOf(b.data.read).cards].filter(m => m >= p.from.slice(0, 7) && m <= p.to.slice(0, 7)).sort().at(-1) || '',
     ...(form ? {form: D.formRows(tax.list, p, vat), mark: markOf(b, p, tax)} : {})};
 }
 /* 합친 거래 하나의 본보기. 카드 매출과 통장처럼 파일 둘에 있던 것이 먼저다 */
@@ -68,14 +70,14 @@ function taxesOf({today, data}) {
 }
 /* 오늘 목록의 한 판. s: 읽는 중인 것과 여쭙는 표를 쥔 자리 */
 function snapshotOf(b, s, talk) {
-  const {today, data, entries, book} = b, p = data.prefs, facts = factsOf(data.raws), month = today.slice(0, 7), day = Number(today.slice(8)), before = D.monthShift(month, -1), past = String(Number(today.slice(0, 4)) - 1);
+  const {today, data, entries, book} = b, p = data.prefs, facts = factsOf(data.read), month = today.slice(0, 7), day = Number(today.slice(8)), before = D.monthShift(month, -1), past = String(Number(today.slice(0, 4)) - 1);
   const {now, filing} = spans(b), cover = !!filing && book.within(filing).length > 0, live = cover && !p.filed[filing.key] ? half(b, filing, {form: true}) : null, cur = half(b, now), taxes = taxesOf(b);
-  let span = 0, m = ''; for (const e of entries) if (e.raws.length && !e.date.startsWith(m || '-')) { m = e.date.slice(0, 7); span++; }
+  let span = 0, m = ''; for (const e of entries) if (filed(e) && !e.date.startsWith(m || '-')) { m = e.date.slice(0, 7); span++; }
   const filled = [...facts.months].filter(m => m.startsWith(past)).map(m => Number(m.slice(5))).sort((x, y) => x - y);
   // 확인하신 뒤에는 금액이 크게 달라지거나, 문을 연 달을 새로 여쭐 때만 다시 보인다
   const ack = p.ack.vat, moved = !ack || ack.key !== cur.key || ack.month !== month || Math.abs(ack.due - cur.vat.due) >= Math.max(50000, ack.due * .1) || (!!cur.vat.when && cur.vat.when !== ack.when);
   return {ok: true, today, on: entries.length > 0, kind: {type: b.kind, known: b.known, runs: Array.isArray(b.kinds) ? b.kinds.length : 1, rate: p.rate, corp: b.shop.corp, trade: p.trade, born: p.born, no: p.owner.no, name: p.owner.name}, now: cur, filing: live,
-    need: !data.raws.length ? (p.skip.files === month ? '' : 'first') : day >= 16 && facts.last < before + '-01' && p.skip.files !== month ? 'month' : '',
+    need: !data.read.length ? (p.skip.files === month ? '' : 'first') : day >= 16 && facts.last < before + '-01' && p.skip.files !== month ? 'month' : '',
     showVat: cur.n > 0 && cur.vat.kind !== 'free' && !live && moved, cover, span, pair: pairOf(entries), talk, year: Number(today.slice(5, 7)) <= 5 && filled.length > 0 && filled.length < 12 && p.skip.year !== past ? {year: past, filled} : null,
     reading: s.reading, last: p.last || null, unknown: [...s.unknown.values()].map(u => ({id: u.id, name: u.name, head: u.head, sample: u.sample, ...(u.at ? {at: u.at} : {}), ...(u.either ? {either: true} : {}), ...(u.again ? {again: true} : {})})),
     // 읽은 금액이 맞는지 여쭐 파일. 여쭐 표에서 읽은 금액만 달마다 더해 보인다. 같은 파일에 이미 아는 표가 있어도 섞지 않고, 여쭐 표가 둘 이상이면 표마다(tab) 나눠 보인다
@@ -88,7 +90,7 @@ function snapshotOf(b, s, talk) {
 /* 거래 하나가 어느 파일의 몇째 줄에서 왔는가. 같은 줄이 다른 파일에도 있으면(also), 또는 같은 합계를 다시 받으셨으면(more) 그 파일도 함께 보여 하나씩 뺄 수 있게 한다. 줄이 많으면 열둘까지만 보이되, 처음 나오는 파일은 빠뜨리지 않는다 */
 function rawsFor(e, files, more = []) {
   const all = [...e.raws, ...more.map(r => ({...r, twin: true}))].flatMap(r => (r.also ? [r, ...r.also.map(x => ({...r, ...x, twin: true}))] : [r])), met = new Set(), show = all.length < 13 ? all : all.filter((r, i) => { const first = !met.has(r.file); met.add(r.file); return i < 12 || (first && met.size <= 200); });
-  return {raws: show.map(r => ({kind: r.kind, line: r.line || 0, file: files.get(r.file) || '', fid: files.has(r.file) ? r.file : '', cash: !!r.cash, date: r.date, g: r.g, name: r.name || '', ...(r.twin ? {twin: true} : {})})), many: all.length - show.length};
+  return {raws: show.map(r => ({kind: r.kind, line: r.line || 0, file: files.get(r.file) || '', fid: files.has(r.file) ? r.file : '', cash: !!r.cash, date: r.date, g: r.g, name: r.name || '', ...(r.twin ? {twin: true} : {}), ...(r.part ? {part: r.part, ref: r.id.slice(r.part.length + 1)} : {})})), many: all.length - show.length};
 }
 /* 장부 자리: 한 해의 거래 전부. goods: 내 가게에 적으신 상품. 다시 받으신 합계(into)는 대신 세는 거래에 접어 넣는다 */
 function yearOf(b, want, goods) {
@@ -106,7 +108,7 @@ function yearOf(b, want, goods) {
   };
   return {ok: true, year, years, today: b.today, wageRate: D.wageRate(b.today), kind: D.kindAt(b.kinds, year === b.today.slice(0, 4) ? b.today : year + '-12-31'), months: D.months(all, b.kinds), asks, cats: {in: ['매출', ...goods.filter(x => x !== '매출'), '지원금'], out: D.OUT_CATS},
     rows: all.filter(e => !folded(e)).map(e => ({id: e.id, date: e.date, name: e.name, io: e.io, cat: e.cat, g: e.g, vat: e.vat, ded: e.ded, own: e.own, open: !!e.open, hold: !!e.hold, why: e.why || (e.io === 'in' && e.raws[0]?.doubt ? UNSEEN : ''), note: e.note && e.note !== e.name ? e.note : '', net: D.net(e, D.kindAt(b.kinds, e.date) !== 'normal'),
-      ...(e.got ? {got: e.got} : {}), ...(e.in ? {in: e.in} : {}), ...(e.wait ? {wait: true} : {}), ...(e.slip ? {slip: true} : {}), ...(D.canAid(e) ? {aid: true} : {}), ...(e.free ? {free: true} : {}), ...(e.calc ? {calc: e.calc} : {}), ...(e.mine ? {mine: true} : {}), ...(e.pay ? {pay: true} : {}), ...(e.prepaid ? {prepaid: true} : {}), ...(D.byRule(e) ? {ruled: true} : {}), ...(e.count ? {count: e.count} : {}),
+      ...(e.got ? {got: e.got} : {}), ...(e.in ? {in: e.in} : {}), ...(e.wait ? {wait: true} : {}), ...(e.slip ? {slip: true} : {}), ...(D.canAid(e) ? {aid: true} : {}), ...(e.free ? {free: true} : {}), ...(e.calc ? {calc: e.calc} : {}), ...(e.mine ? {mine: true} : {}), ...(e.part ? {part: e.part, ref: e.id.slice(e.part.length + 1), say: e.say || ''} : e.pay ? {pay: true} : {}), ...(e.prepaid ? {prepaid: true} : {}), ...(D.byRule(e) ? {ruled: true} : {}), ...(e.count ? {count: e.count} : {}),
       ...(e.ask ? {ask: e.ask, group: e.group, pick: e.pick || '', ...asked(e)} : {}), ...rawsFor(e, files, again.get(e.id))}))};
 }
 module.exports = {whichFiles, taxOn, warm, snapshotOf, yearOf, taxesOf, spans, termsIn, factsOf, markOf, groupIn};

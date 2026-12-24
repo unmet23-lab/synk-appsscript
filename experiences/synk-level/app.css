@@ -430,6 +430,18 @@ textarea:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
 .fixed .seen:empty{margin:0}
 .fixed .model{margin-top:4px}
 
+/* 알릴 것과 내 글, 고친 문장과 내가 쓴 문장 */
+.study .heed+*{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.own>.fine:not([hidden])+*{margin-top:10px}
+.own .link:disabled{visibility:hidden}
+.sheet.rows>span{display:block}
+.sheet.rows>span+span{margin-top:6px}
+.edit+.edit,.edit+.seen{margin-top:20px;padding-top:18px;border-top:1px solid var(--ink)}
+.turned{font-size:19px;line-height:1.55;letter-spacing:-.025em;text-wrap:pretty}
+.was{margin-top:5px;font-size:15px;line-height:1.5;color:var(--soft);text-wrap:pretty}
+.was b{font-weight:600;color:var(--ink)}
+.edit .use .name{font-size:16px;font-weight:800;letter-spacing:-.02em}
+
 /* ── 창: 메뉴, 묻기, 옮기기 ── */
 dialog{position:fixed;inset:auto 0 0;width:100%;max-width:none;max-height:86dvh;margin:0;padding:24px var(--pad) calc(18px + env(safe-area-inset-bottom,0px));border:0;background:#fff;color:var(--ink);overflow:auto}
 dialog::backdrop{background:rgba(10,10,10,.42)}
@@ -575,6 +587,10 @@ dialog .acts{position:sticky;bottom:0;display:grid;gap:2px;margin-top:8px;paddin
   .mine .given+p{margin-top:9px}
   .pairs .point>p:not(.given){font-size:18px;line-height:1.6}
   .turns dd{font-size:20px}
+  .page>.text>.sheet,.page .own .sheet,.page .own .draft textarea{font-size:22px;line-height:1.85}
+  .page .label+.own .fixed{margin-top:12px}
+  .turned{font-size:21px}
+  .was{font-size:16px}
   .turns dd+dt{margin-top:20px;padding-top:20px}
   .sheet,.draft textarea{padding:3px 0 18px;font-size:19px}
   .pairs .verdict,.verdict.tiny{font-size:15px}

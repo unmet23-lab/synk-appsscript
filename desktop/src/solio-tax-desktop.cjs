@@ -1,6 +1,7 @@
 'use strict';
 // 솔리오 장부의 요청 창구(2026-12-19). 화면은 정해진 낱말과 값만 보내고, 파일 고르기와 저장, 파일 만들기, 브라우저와 메일 열기는 여기서만 한다.
 // 받은 파일을 읽고 내려받기 폴더를 지켜보는 일은 solio-tax-intake.cjs, 화면에 줄 답을 고르는 일은 solio-tax-view.cjs가 맡는다.
+// 종이 영수증이나 급여처럼 장부를 함께 쓰는 갈래는 solio-tax-part.cjs에 적힌 꼴로 여기에 붙는다.
 // 자료는 이 PC의 이 계정 폴더에만 두고 밖으로 보내지 않는다. 홈택스와 은행의 비밀번호나 인증서는 묻지 않고, 신고서를 내는 일은 사람이 한다.
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
@@ -15,38 +16,24 @@ const V = require('./solio-tax-view.cjs');
 const {coTold} = require('./solio-tax-words.cjs');
 const {createIntake, WATCH_NAME} = require('./solio-tax-intake.cjs');
 const {simpleBook, vatPack, word} = require('./solio-tax-pack.cjs');
+const {PARTS, createParts, takesOf} = require('./solio-tax-part.cjs');
+const {bad, realDay, take, text, may, KEY, INT, BOOL, SORT, YEAR, PATHS, AT} = require('./solio-tax-takes.cjs');
 
 const UNDO_MAX = 20, RATES = [15, 20, 25, 30, 40];
 const HOMETAX = 'https://hometax.go.kr/', WETAX = 'https://www.wetax.go.kr/';
 const hashOf = v => createHash('sha256').update(v).digest('hex');
 const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0009\u000b-\u001f]+/g, ' ').trim().slice(0, max) : '');
 const MAIL = /^[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
-const bad = message => B.fail('INVALID', message);
-/* 동작마다 받는 칸. 모르는 칸, 빠진 칸, 꼴이 다른 값은 동작을 부르기 전에 거절한다. 값을 자르거나 빈 값으로 바꿔 알아듣지 않는다.
-   다리(preload)의 표와 어긋나면 시험이 떨어진다. eg는 그 시험이 다리에 보내 보는 본보기이고, 꼴이 다른 값도 받으면 also에 적는다. 고를 수 있는 값인지, 그 거래가 있는지는 동작이 본다 */
-const text = (max, min = 0) => ({ok: v => typeof v === 'string' && v.length >= min && v.length <= max, eg: '가나다라'.slice(0, max), max});
-const may = take => ({...take, may: true}), KEY = text(400, 1), INT = {ok: v => Number.isSafeInteger(v), eg: 1000}, BOOL = {ok: v => typeof v === 'boolean', eg: true}, SORT = {ok: v => typeof v === 'boolean' || v === 'care', eg: true, also: 'care'};
-const AT = {ok: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, n]) => PICK.includes(k) && Number.isSafeInteger(n) && n >= 0), eg: Object.fromEntries(PICK.map((k, i) => [k, i]))};
-const YEAR = {ok: v => v === '' || typeof v === 'string' && /^20\d\d$/.test(v), eg: '2026'};
+/* 장부의 동작마다 받는 칸(solio-tax-takes.cjs). 다리(preload)의 표와 어긋나면 시험이 떨어진다 */
 const TAKES = {
-  files: {}, drop: {paths: {ok: v => Array.isArray(v) && v.every(p => typeof p === 'string'), eg: ['가']}}, map: {id: KEY, kind: KEY, at: AT}, dropFile: {id: KEY}, sure: {id: KEY, ok: BOOL}, forget: {id: KEY}, pick: {group: KEY, ans: KEY, mark: KEY, key: may(KEY), id: may(KEY)},
+  files: {}, drop: {paths: PATHS}, map: {id: KEY, kind: KEY, at: AT}, dropFile: {id: KEY}, sure: {id: KEY, ok: BOOL}, forget: {id: KEY}, pick: {group: KEY, ans: KEY, mark: KEY, key: may(KEY), id: may(KEY)},
   rule: {on: BOOL}, told: {stamp: INT}, asked: {}, seen: {key: KEY, due: INT}, skip: {what: KEY}, own: {id: KEY, own: BOOL}, cat: {id: KEY, cat: text(20, 1)}, watch: {on: BOOL}, kind: {kind: KEY, all: may(BOOL)}, trade: {on: BOOL}, born: {month: text(7)}, rate: {rate: INT}, mail: {to: text(254), name: text(40)},
   payNew: {name: text(30), work: text(40), pay: INT, keep: may(SORT)}, paySet: {id: KEY, pay: INT}, paySent: {id: KEY, pay: INT, date: may(text(10))}, payDrop: {id: KEY}, paidTax: {month: KEY, a: INT, b: INT}, add: {io: KEY, date: text(10), name: text(60), g: INT}, dropMine: {id: KEY},
   vatMail: {key: KEY, to: text(254), mark: KEY, text: text(3000)}, talk: {text: text(1000)}, hometax: {}, wetax: {}, filed: {key: KEY}, export: {year: YEAR}, undo: {token: KEY},
 };
-function take(input) {
-  const what = input?.do, {do: _, ...rest} = input || {};
-  if (typeof what !== 'string' || !Object.hasOwn(TAKES, what)) throw bad('잘못된 요청입니다.');
-  const takes = TAKES[what], got = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
-  for (const [k, t] of Object.entries(takes)) {
-    if (!Object.hasOwn(got, k) ? !t.may : !t.ok(got[k])) throw bad(t.max && typeof got[k] === 'string' && got[k].length > t.max ? `글이 너무 깁니다. ${t.max}자 안으로 줄여 주세요.` : '다시 눌러 주세요.');
-  }
-  if (Object.keys(got).some(k => !Object.hasOwn(takes, k))) throw bad('잘못된 요청입니다.');
-  return [what, got];
-}
 const dayText = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
-function createSolioTax({userData, getAuthState, clock = () => new Date(), chooseFiles, openPath, showFile, openExternal, copy = () => {}, downloads = () => '', readProducts = async () => [], talkReady = () => false, openTalk = async () => { throw Error('NO_TALK'); }, onChanged = () => {}, timers = null, reading}) {
+function createSolioTax({userData, getAuthState, clock = () => new Date(), chooseFiles, openPath, showFile, openExternal, copy = () => {}, downloads = () => '', readProducts = async () => [], talkReady = () => false, openTalk = async () => { throw Error('NO_TALK'); }, readPicture = () => null, onChanged = () => {}, timers = null, reading, parts = PARTS}) {
   const base = path.join(userData, 'BillingAssistant'), states = new Map();
   let watchTimer = null, closed = false, here = null;
   function account() {
@@ -57,8 +44,8 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
   }
   /* 닫은 뒤에는 누구도 같은 사람이 아니다. 자료를 지우는 사이에 하던 일이 지운 폴더를 다시 만들지 않는다 */
   const same = a => { const b = closed ? null : account(); return !!b && b.id === a.id && b.generation === a.generation; };
-  /* 계정마다 쥔 것. shelf: 풀어 둔 줄과 답, data: 적힌 것 그대로, book: 앞에서 센 장부, others: 확인 전 파일이 있을 때 갈래마다의 장부, cache: 지금 장부, shown: 읽기 전에 보이던 장부, making: 토막 내어 세는 중, busy와 reading: 읽는 중, unknown: 칸을 여쭙는 표, undo: 되돌릴 표, tries: 못 연 파일을 본 횟수, pulled: 빼신 파일과 그 차례(turn) */
-  const stateOf = a => { let s = states.get(a.root); if (!s) states.set(a.root, s = {shelf: B.createShelf(), data: null, book: null, others: [], cache: null, shown: null, making: null, busy: false, reading: null, unknown: new Map(), undo: new Map(), products: [], tries: new Map(), pulled: new Map(), turn: 0}); return s; };
+  /* 계정마다 쥔 것. shelf: 풀어 둔 줄과 답, data: 적힌 것 그대로, book: 앞에서 센 장부, others: 확인 전 파일이 있을 때 갈래마다의 장부, cache: 지금 장부, shown: 읽기 전에 보이던 장부, making: 토막 내어 세는 중, busy와 reading: 읽는 중, unknown: 칸을 여쭙는 표, undo: 되돌릴 표, tries: 못 연 파일을 본 횟수, pulled: 빼신 파일과 그 차례(turn), joined와 held: 갈래의 줄을 이은 목록과 갈래마다 쥔 것 */
+  const stateOf = a => { let s = states.get(a.root); if (!s) states.set(a.root, s = {shelf: B.createShelf(), data: null, book: null, others: [], cache: null, shown: null, making: null, busy: false, reading: null, unknown: new Map(), undo: new Map(), products: [], tries: new Map(), pulled: new Map(), turn: 0, joined: {}, held: {}}); return s; };
   /* 로그인이 풀려 있던 사이에 받은 파일은 이 컴퓨터를 함께 쓰는 다른 분의 것일 수 있다. 새로 들어오셨으면 그때부터만 지켜본다.
      앱이 켜지면서 저절로 이어진 로그인(회차 0, auth-service.cjs)은 앱을 끈 사이에도 로그아웃한 적이 없어 앞에 이어 본다 */
   function enter(a) {
@@ -94,13 +81,13 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
   /* 결제 메일과 매출 관리의 과세 유형은 다른 장부에 있다. 그 파일이 바뀌었으면 다시 센다 */
   const stampOf = a => ['billing.sqlite', 'billing.sqlite-wal', 'Revenue/revenue.sqlite', 'Revenue/revenue.sqlite-wal'].map(f => { const st = fs.lstatSync(path.join(a.home, f), {throwIfNoEntry: false}); return st ? st.mtimeMs + ':' + st.size : ''; }).join('|');
   /* ── 장부. 적을 때마다 다시 읽고, 앞의 장부에서 달라진 것만 다시 센다 ── */
-  const dataOf = a => { const s = stateOf(a); return (s.data ||= B.withBook(a.root, userData, db => B.load(db, s.shelf))); };
+  const dataOf = a => { const s = stateOf(a); return (s.data ||= hub.join(s.joined, B.withBook(a.root, userData, db => B.load(db, s.shelf)))); };
   /* 세는 데 드는 것 */
   function partsOf(a, today) {
-    const data = dataOf(a), p = data.prefs, {first} = V.factsOf(data.raws);
+    const data = dataOf(a), p = data.prefs, {first} = V.factsOf(data.read);
     // 과세 유형은 「언제부터 무엇」의 목록이다. 고르신 적이 없으면 매출 관리에서 고르신 것을 쓴다
     const known = D.freeNo(p.owner.no) ? 'free' : p.kinds.length ? p.kinds : kindFromRevenue(a), kinds = known || 'normal';
-    return {data, known: !!known, kinds, args: {raws: data.raws, choices: data.choices, rules: p.rule ? data.rules : new Map(), manual: data.manual, kinds, pays: data.pays.filter(x => x.state === 'sent'), mails: data.raws.length ? mailsOf(a, today).filter(m => m.date >= first) : [], me: p.owner}};
+    return {data, known: !!known, kinds, args: {raws: data.raws, choices: data.choices, rules: p.rule ? data.rules : new Map(), manual: data.manual, kinds, pays: data.pays.filter(x => x.state === 'sent'), spends: hub.spends(data), mails: data.read.length ? mailsOf(a, today).filter(m => m.date >= first) : [], me: p.owner}};
   }
   /* 새 자료로 처음부터 세거나 여쭐 것을 다시 세는 일은 오래 걸릴 수 있다. 창이 멈추지 않게 토막 내어 먼저 세어 둔다. 여기서 세어 둔 것이 없어도 book과 view의 답은 같다 */
   async function warmUp(a, s) {
@@ -130,7 +117,8 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
     const s = stateOf(a);
     if (!s.swept) { try { sweep(a); } catch { /* 다음에 켤 때 지운다 */ } }
     let talk = false; try { talk = talkReady() === true; } catch { /* 카카오톡이 없는 것으로 본다 */ }
-    return V.snapshotOf(shownOf(a), s, talk);
+    const b = shownOf(a);
+    return {...V.snapshotOf(b, s, talk), ...hub.snaps(a, b)};
   }
   async function ledger(a, input) {
     const s = stateOf(a);
@@ -145,10 +133,23 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
   const tick = () => inTurn(async () => { const a = closed ? null : account(); if (!a) return 0; try { return await intake.look(enter(a)); } catch { return 0; } });
 
   /* ── 파일로 내기 ── */
-  function outFolder(a, name) {
-    const dir = path.join(a.root, '내보내기');
+  /* 이 계정 장부 안의 폴더 하나 */
+  function folderOf(a, name = '내보내기') {
+    if (typeof name !== 'string' || !/^[가-힣a-zA-Z0-9 _]{1,40}$/.test(name)) throw Error('FOLDER');
+    const dir = path.join(a.root, name);
     safeRoot(dir, userData); fs.mkdirSync(dir, {recursive: true, mode: 0o700});
-    if (!name) return dir;
+    return dir;
+  }
+  /* 파일 하나를 「내보내기」 폴더에 적는다. 같은 이름이 있으면 번호를 붙인다 */
+  function fileOut(a, name, bytes) {
+    const dir = folderOf(a), {name: stem, ext, base: safe} = path.parse(name);
+    let file = path.join(dir, safe);
+    for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${stem}_${n}${ext}`);
+    fs.writeFileSync(file, bytes, {flag: 'wx', mode: 0o600});
+    return file;
+  }
+  function outFolder(a, name) {
+    const dir = folderOf(a);
     let to = path.join(dir, name);
     for (let n = 2; fs.existsSync(to); n++) to = path.join(dir, `${name}_${n}`);
     const making = path.join(dir, '.만드는중_' + randomUUID());
@@ -197,13 +198,14 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
     return {folder: to, left, held, wide, files: pack.files.map(([n, x]) => ({name: n, size: x.length}))};
   }
   const open = async (fn, arg) => { try { return !(await fn(arg)); } catch { return false; } };
+  /* 글을 복사하고 이 PC의 카카오톡을 앞으로 꺼낸다. 받는 사람을 고르고 보내는 일은 사람이 한다 */
+  const talkOut = body => { copy(body); return open(async () => { if (talkReady() !== true) throw Error('NO_TALK'); await openTalk(); return ''; }); };
 
   /* ── 부탁 ── */
   const remember = (a, steps) => { const s = stateOf(a), id = randomUUID(); s.undo.set(id, steps); while (s.undo.size > UNDO_MAX) s.undo.delete(s.undo.keys().next().value); return id; };
   const entryOf = (b, id) => b.entries.find(e => e.id === id) || (() => { throw bad('장부가 그 사이 바뀌었습니다. 다시 골라 주세요.'); })();
   /* 설정 한 칸을 바꾸고 되돌릴 표를 준다 */
   const setOne = (a, key, sub, value) => remember(a, [write(a, db => B.setSub(db, key, sub, value))]);
-  const realDay = d => { const t = Date.parse(d + 'T00:00:00Z'); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d; };
   const wonOf = v => (Number.isSafeInteger(v) && v > 0 && v <= 1e10 ? v : 0);
   /* 장부가 적으라고 한 것(solio-tax-ledger.cjs의 plan)을 적는다. → 되돌릴 표 */
   const jot = (db, steps) => steps.map(s => B.pick(db, s.scope, s.id, s.field, s.value));
@@ -224,7 +226,18 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
   }
   const ACTS = {
     async files(a) { const picked = await chooseFiles(); if (!same(a)) return null; if (!picked?.length) return {none: true}; return {read: await intake.readFiles(a, picked)}; },
-    async drop(a, {paths}) { return {read: await intake.readFiles(a, paths)}; },
+    /* 창에 놓은 파일. 영수증 사진처럼 갈래가 맡는 것은 그 갈래로 보내고(did), 나머지는 장부가 읽는다 */
+    async drop(a, {paths}) {
+      const {given, rest} = hub.share(paths), did = [];
+      for (const [what, list] of given) {
+        let got;
+        // 한 갈래가 받지 못해도 함께 놓으신 다른 파일은 읽는다
+        try { got = await hub.acts[what](a, {paths: list}); } catch (e) { if (['AUTH_CHANGED', 'DATA_DELETING', 'NOT_AVAILABLE'].includes(e?.code)) throw e; got = {ok: false, message: e?.code === 'INVALID' ? e.say : '파일을 받지 못했습니다. 다시 놓아 주세요.'}; }
+        if (!got || !same(a)) return null;
+        did.push({...got, do: what});
+      }
+      return {...(did.length ? {did} : {}), ...(rest.length || !given.length ? {read: await intake.readFiles(a, rest)} : {})};
+    },
     /* 못 알아본 표의 칸을 사람이 골라 주었다 */
     async map(a, {id, kind, at}) {
       const {unknown} = stateOf(a), u = unknown.get(id);
@@ -368,22 +381,23 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
       const mail = await open(openExternal, fits ? full : head);
       return {files: made.files, left: made.left, held: made.held, wide: made.wide, folder, mail, pasted: !fits, where: path.basename(made.folder)};
     },
-    /* 보낼 글을 복사하고 이 PC의 카카오톡을 앞으로 꺼낸다. 받는 사람을 고르고 보내는 일은 사람이 한다 */
-    async talk(a, {text}) { const t = str(text, 1000); if (!t) throw bad('보낼 글을 적어 주세요.'); copy(t); return {opened: await open(async () => { if (talkReady() !== true) throw Error('NO_TALK'); await openTalk(); return ''; })}; },
+    async talk(a, {text}) { const t = str(text, 1000); if (!t) throw bad('보낼 글을 적어 주세요.'); return {opened: await talkOut(t)}; },
     async hometax() { return {opened: await open(openExternal, HOMETAX)}; },
     async wetax() { return {opened: await open(openExternal, WETAX)}; },
     filed(a, {key}) { const b = book(a), p = V.spans(b).filing; if (!p || p.key !== key || !b.book.within(p).length) throw bad('신고 기간이나 장부가 바뀌었습니다. 오늘 목록을 다시 읽어 주세요.'); return {undo: setOne(a, 'filed', key, b.today)}; },
     async export(a, {year}) {
       const b = doneOf(a), y = year || b.today.slice(0, 4);
       if (!D.live(b.entries).some(e => e.io !== 'tax' && e.date.startsWith(y))) throw bad('이 해에 적은 거래가 없습니다.');
-      const dir = outFolder(a, ''), name = `간편장부_${y}`;
-      let file = path.join(dir, name + '.xlsx');
-      for (let n = 2; fs.existsSync(file); n++) file = path.join(dir, `${name}_${n}.xlsx`);
-      fs.writeFileSync(file, simpleBook(b.entries, y, b.kinds), {flag: 'wx', mode: 0o600});
+      const file = fileOut(a, `간편장부_${y}.xlsx`, simpleBook(b.entries, y, b.kinds));
       return {file: path.basename(file), opened: await open(showFile, file)};
     },
     undo(a, {token}) { const s = stateOf(a), steps = s.undo.get(token); if (!steps) throw bad('되돌릴 것이 없습니다.'); const files = steps.filter(x => x.t === 'file').map(x => x.id); write(a, db => { B.undo(db, s.shelf, steps); if (files.length) { const p = B.prefsOf(db); p.dropped = p.dropped.filter(x => !files.includes(x.id)); B.savePrefs(db, p); } }); s.undo.delete(token); for (const id of files) s.pulled.delete(id); if (s.aside && steps.some(x => x.t === 'file' && x.id === s.aside.id)) { s.unknown.set(s.aside.id, s.aside); s.aside = null; } return {}; },
   };
+  /* 장부에 붙은 갈래(solio-tax-part.cjs). 셈과 저장은 위의 것을 그대로 쓴다 */
+  const hub = createParts(parts, {
+    today: () => dayText(clock()), clock, same, changed, held: (a, key) => (stateOf(a).held[key] ||= {}), book, done: doneOf, write, remember, folder: folderOf, save: fileOut,
+    show: file => open(showFile, file), browse: async url => /^https:\/\//.test(url) && await open(openExternal, url), copy, talk: talkOut, choose: want => chooseFiles(want), picture: () => readPicture(),
+  }), all = {takes: {...TAKES, ...hub.takes}, acts: {...ACTS, ...hub.acts}};
 
   const guarded = async work => {
     if (closed) return {ok: false, code: 'DATA_DELETING'};
@@ -402,22 +416,23 @@ function createSolioTax({userData, getAuthState, clock = () => new Date(), choos
     snapshot: () => { startWatch(); return guarded(async a => { if (!stateOf(a).reading) await ready(a); return same(a) ? view(a) : null; }); },
     ledger: input => guarded(a => ledger(a, input)),
     act: input => { startWatch(); return guarded(async a => {
-      const [what, got] = take(input), out = await ACTS[what](a, got);
+      const [what, got] = take(all.takes, input), out = await all.acts[what](a, got);
       if (!out) return null;
       // 이미 적은 뒤에는 새 화면을 못 만들어도 적었다고 답한다. 못 적은 줄 알고 다시 누르시면 같은 거래가 두 번 적힌다. 화면은 따로 다시 읽게 한다
       let snap = null;
       try { if (!stateOf(a).reading) await ready(a); if (same(a)) snap = view(a); } catch { changed(a); }
       return same(a) ? {ok: true, ...out, ...(snap ? {snap} : {})} : null;
     }); },
-    tick, acts: Object.keys(ACTS),
+    /* takes: 받는 칸, faults: 갈래가 던진 것(시험이 본다) */
+    tick, acts: Object.keys(all.acts), takes: all.takes, faults: hub.faults,
     /* 계정이 바뀌거나 자료를 지우면 들고 있던 것을 모두 잊는다 */
     accountChanged: () => {
       const a = account();
       // 같은 로그인에서 인증만 새로 받은 것이면 여쭙던 표와 되돌리기를 그대로 둔다
       if (a && here && here.id === a.id && here.generation === a.generation) return;
-      states.clear(); intake.stop(); if (a) inTurn(() => enter(a));
+      states.clear(); intake.stop(); hub.stop(); if (a) inTurn(() => enter(a));
     },
-    close: () => { closed = true; states.clear(); intake.close(); if (watchTimer) timers.clearInterval(watchTimer); watchTimer = null; },
+    close: () => { closed = true; states.clear(); intake.close(); hub.stop(); if (watchTimer) timers.clearInterval(watchTimer); watchTimer = null; },
   };
 }
-module.exports = {createSolioTax, WATCH_NAME, RATES, TAKES};
+module.exports = {createSolioTax, WATCH_NAME, RATES, TAKES: {...TAKES, ...takesOf(PARTS)}};

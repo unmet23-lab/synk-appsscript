@@ -14,9 +14,9 @@ import { NATIVE_ENTRY_IDENTITY, PORTAL_ENTRY_IDENTITY } from './entry-destinatio
 import { bookDownloadFile, isBookStorePath } from './book-store-routes.mjs';
 import { BOOK_CATALOG, BOOK_KINDS, PAYMENT_METHODS, createBookStore as openBookStore, resolvePgConfig, publicPg, verifyPortoneWebhook, verifyPgPayment, cancelPgPayment, normalizeAccessCode, publicCatalog, TOSS_CONFIRM_TIMEOUT_MS } from './book-store.mjs';
 
-// 결제, 환불, 서재 시험은 예전 한국어 구성으로 만든 주문을 쓴다. 지금은 팔지 않는 구성이라 이 시험들에서만 다시 팔게 연다. 지금 기본값은 맨 아래 [한국어판 판매 종료] 시험이 본다
-const sellsOldPlans = () => true;
-const createBookStore = options => openBookStore({ onSale: sellsOldPlans, ...options });
+// 결제, 환불, 서재 시험은 예전 한국어 구성으로 만든 주문을 쓴다. 지금은 팔지 않는 구성이라 이 시험들에서만 설정으로 다시 판다. 설정이 없을 때는 맨 아래 [한국어판 판매 종료] 시험이 본다
+const sellsOldPlans = env => ({ ...env, SYNK_BOOK_SELL_RETIRED_PLANS: '1' });
+const createBookStore = ({ env = process.env, ...options }) => openBookStore({ ...options, env: sellsOldPlans(env) });
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const REQ = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -347,7 +347,7 @@ async function companyServer(t, { env = {}, fetcher, current = false } = {}) {
   };
   const app = createCompanyApp({ dataDir: directory, messengerDataDir: join(directory, 'messenger'), port: 0, host: '127.0.0.1', origin, allowTestHost: true, platformUrl: origin + '/platform/', schedule: false,
     workNotificationsEnabled: false, deviceNotificationsEnabled: false, synkIdentityConfig: null, synkCustomerIdentityConfig: config, synkCustomerIdentityFetch: identityFetch, synkEntryIdentityFetch: identityFetch,
-    messengerIdentityLinks: [], messengerDriveStorage: { active: async () => null, status: async () => ({ provider: 'local' }) }, bookStoreEnv: env, bookStorePgFetcher: fetcher, ...(current ? {} : { bookStoreOnSale: sellsOldPlans }) });
+    messengerIdentityLinks: [], messengerDriveStorage: { active: async () => null, status: async () => ({ provider: 'local' }) }, bookStoreEnv: current ? env : sellsOldPlans(env), bookStorePgFetcher: fetcher });
   t.after(async () => { await app.stop(); assert.ok(basename(directory).startsWith('synk-book-store-http-')); await rm(directory, { recursive: true, force: true }); });
   const address = await app.start(), base = 'http://127.0.0.1:' + address.port;
   const call = async (method, path, { json, raw, bearer, headers = {} } = {}) => {
@@ -2729,6 +2729,22 @@ test('[한국어판 판매 종료] 상품표에 한국어 구성이 없고, 영�
     assert.ok(!JSON.stringify(catalog).includes('retired'));
   }
   assert.deepEqual(OLD_KO.map(id => BOOK_CATALOG['ai-manual-v1'].plans[id].retired), [true, true]);
+});
+
+test('[한국어판 판매 종료] 거둔 구성은 설정 값이 정확히 1일 때만 다시 팔고, 그때도 안쪽 표시(retired)는 나가지 않는다', async t => {
+  const store = await tempStore(t), open = value => openBookStore({ store, env: { SYNK_BOOK_SELL_RETIRED_PLANS: value } });
+  for (const value of [undefined, '', '0', 'true', 'yes', '11', 1, true]) {
+    const books = open(value);
+    assert.deepEqual(books.catalogView().books[0].plans, []);
+    for (const productId of OLD_KO) assert.throws(() => books.createOrder(order({ productId }), { now: NOW }), notOnSale);
+  }
+  assert.equal(store.count(BOOK_KINDS.orders), 0);
+  const reopened = open('1');
+  for (const catalog of [reopened.catalogView().books, reopened.library(ALICE, { now: NOW }).catalog]) {
+    assert.deepEqual(catalog[0].plans.map(plan => [plan.productId, plan.price]), [[OLD_KO[0], 39000], [OLD_KO[1], 59000]]);
+    assert.ok(!JSON.stringify(catalog).includes('retired'));
+  }
+  assert.equal(reopened.createOrder(order(), { now: NOW }).order.status, 'RESERVED');
 });
 
 test('[한국어판 판매 종료] 새 한국어 주문은 결제 설정과 상관없이 받지 않고 저장소에 아무것도 남기지 않는다', async t => {

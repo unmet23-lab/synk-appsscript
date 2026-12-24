@@ -35,13 +35,13 @@ test('패키지호환여부는 Remotion 의존성과 빌드용 devDependencies �
 });
 
 test('인자파싱은 필수 옵션·동시성 범위·컴포지션 ID 형식을 검증한다', () => {
-  const ok = 렌더.인자파싱(['docs/편', '--컴포지션', 'MainComp', '--출력', 'out.mp4', '--동시', '24']);
+  const ok = 렌더.인자파싱(['docs/편', '--컴포지션', 'MainComp', '--출력', 'out.mp4', '--동시', '12']);
   assert.equal(ok.컴포지션, 'MainComp');
-  assert.equal(ok.동시, 24);
+  assert.equal(ok.동시, 12);
   assert.equal(렌더.인자파싱(['--점검', '--json']).점검, true);
   assert.throws(() => 렌더.인자파싱([]), /지정해 주세요/);
   assert.throws(() => 렌더.인자파싱(['docs/편', '--컴포지션', 'Main;id', '--출력', 'a.mp4']), /형식이 올바르지 않다/);
-  assert.throws(() => 렌더.인자파싱(['docs/편', '--컴포지션', 'Main', '--출력', 'a.mp4', '--동시', '64']), /1~32/);
+  assert.throws(() => 렌더.인자파싱(['docs/편', '--컴포지션', 'Main', '--출력', 'a.mp4', '--동시', '17']), /1~16/);
   assert.throws(() => 렌더.인자파싱(['docs/편', '--명령', 'echo hi', '--회수', 'out/a.mp4']), /--출력/);
 });
 

@@ -128,11 +128,13 @@ function picksOf(db, shelf) {
 }
 /* 장부에 있는 것 전부 */
 function load(db, shelf = createShelf()) {
-  if (!db) return {raws: NONE, others: NONE, files: [], doubt: new Map(), gone: [], pays: [], manual: [], choices: new Map(), rules: new Map(), prefs: {...prefsOf(null), owner: ownerOf([])}};
+  if (!db) return {raws: NONE, others: NONE, files: [], doubt: new Map(), gone: [], pays: [], manual: [], things: new Map(), choices: new Map(), rules: new Map(), prefs: {...prefsOf(null), owner: ownerOf([])}};
   const list = (sql, ...v) => ask(db, sql).all(...v).map(r => JSON.parse(r.body)), picks = picksOf(db, shelf);
   const files = list('SELECT body FROM files WHERE off=0 ORDER BY at DESC,rowid DESC'), prefs = {...prefsOf(db), owner: ownerOf(files.filter(f => !f.auto).reverse().map(f => f.who || {}))};
   const {raws, open, others} = stackOf(db, shelf);
-  return {raws, others: others(), files, doubt: open, gone: list('SELECT body FROM files WHERE off>0'), pays: list("SELECT body FROM things WHERE kind='pay'"), manual: list("SELECT body FROM things WHERE kind='my'"), choices: picks.entry, rules: picks.rule, prefs};
+  // 장부에 붙은 갈래(solio-tax-part.cjs)가 적은 것. 「갈래:종류」마다 적은 차례로 준다
+  const things = new Map(); for (const {kind, body} of ask(db, "SELECT kind,body FROM things WHERE kind LIKE '%:%' ORDER BY rowid").all()) { if (!things.has(kind)) things.set(kind, []); things.get(kind).push(JSON.parse(body)); }
+  return {raws, others: others(), files, doubt: open, gone: list('SELECT body FROM files WHERE off>0'), pays: list("SELECT body FROM things WHERE kind='pay'"), manual: list("SELECT body FROM things WHERE kind='my'"), things, choices: picks.entry, rules: picks.rule, prefs};
 }
 /* 한 줄이 두 파일에 있을 때 무엇을 세는가. 나중에 넣은 파일이 정정이고, 거기 적히지 않은 칸(공제 여부, 수수료)은 앞에서 읽은 것을 지킨다.
    카드사는 또렷하게 적힌 쪽을 남긴다. 세액을 말하는 칸(SAYS)만은 한 파일에 적힌 것을 통째로 쓴다. 칸마다 섞으면 어느 파일에도 없던 세금이 선다. 0원도 적힌 것이다.
@@ -202,7 +204,7 @@ function thing(db, kind, id, body) {
 }
 /* 설정 묶음(key) 가운데 한 칸(sub)만 바꾼다. 되돌릴 때도 그 칸만 돌아간다 */
 function setSub(db, key, sub, value) {
-  const p = prefsOf(db), was = p[key][sub], at = ['sub', key, sub].join('|');
+  const p = prefsOf(db), was = (p[key] ||= {})[sub], at = ['sub', key, sub].join('|');
   if (value === undefined) delete p[key][sub]; else p[key][sub] = value;
   savePrefs(db, p);
   return {t: 'sub', part: key, sub, value: was, key: at, rev: bump(db, at)};

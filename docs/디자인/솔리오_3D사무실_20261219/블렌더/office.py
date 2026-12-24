@@ -11,7 +11,9 @@
 #   night <폴더> [--frames 48]                  여섯이 함께 잠든 방 전체를 되풀이 한 벌로(--eve와 함께). 저녁에는 아무도 움직이지 않으니 친구마다 오리지 않는다
 #         한두 친구만 바뀌었으면 --cutpx 왼쪽,위,오른쪽,아래(점)로 그 둘레만 굽고 옛 장면에 얹는다
 #   meta  <json>                                이름표, 누를 칸, 자른 칸 좌표
+#   layer <폴더> [--bare] [--noshade]           방, 그림자, 친구를 떼어 굽는다. 방이나 옷이 늘어도 어울려 얹힌다
 # --eve를 붙이면 저녁 빛으로 굽는다. 오늘 할 일을 다 끝낸 뒤의 방이다(night, edge, keep)
+# --set walnut|bakery는 방을(sets.py), --wear walnut|bakery는 친구의 옷을(wear.py) 갈아입힌다. 없으면 기본 방과 평소 모습이다
 import sys, os, math, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
@@ -22,6 +24,8 @@ from types import SimpleNamespace
 import lib3d as L
 import friends as FR
 import shelf as SH
+import sets as ST
+import wear as WR
 FR.HAIR = float(os.environ.get('HAIR', '1'))     # 구도와 빛을 볼 때만 털을 줄인다
 
 A = sys.argv[sys.argv.index('--') + 1:]
@@ -36,6 +40,9 @@ RES = tuple(int(v) for v in opt('--res', '3200x1720').split('x'))
 SAMPLES = int(opt('--samples', '96'))
 EDGE, LAP = 800, 160
 EVE = '--eve' in A
+ROOM, WEAR = opt('--set'), opt('--wear')       # 갈아입을 방과 옷
+if ROOM:
+    ST.install(ROOM)
 T0 = time.time()
 Z0 = 0.24          # 뒤 단의 높이
 tau = 2 * math.pi
@@ -178,7 +185,10 @@ def rug():
     m, n = L.new_mat('rug', '#EFE7DA', rough=0.96, spec=0.12, sheen=0.3, sheen_tint='#FFF8EC', sheen_rough=0.5)
     v = n.coord('Object')
     f = n.noise(v, 2.2, 4, 0.55, 0.4)
-    n.to('Base Color', n.ramp(f, [(0.3, '#E6DCCB'), (0.5, '#EFE7DA'), (0.72, '#F7F1E7')]))
+    tone = ST.SET[ROOM]['rug'] if ROOM else ('#E6DCCB', '#EFE7DA', '#F7F1E7')
+    col = n.ramp(f, [(0.3, tone[0]), (0.5, tone[1]), (0.72, tone[2])])
+    band = ST.rug_band(m, n, ROOM) if ROOM else None
+    n.to('Base Color', n.mix(band, col, '#B07A58') if band is not None else col)
     n.to('Normal', n.bump(n.noise(v, 70, 5, 0.75), 0.7, 0.02))
     R, H = (3.05, 1.20), 0.045
     V, F, N = [], [], 220
@@ -1044,6 +1054,8 @@ def make(c, P):
     x, y, z, yaw = SPOT[c]
     f = FR.MAKE[c](None, (x, y, z), SIZE.get(c, 1.0))
     f.base_z = f.body.location.z
+    if WEAR:
+        WR.wear(WEAR, f)
     if c == 'noya':
         P['tail'] = Tail(f)
     if c == 'mongle':
@@ -1145,6 +1157,8 @@ if DO == 'cards':
     sys.exit(0)
 
 build_room()
+if ROOM:
+    ST.room(ROOM)
 lights()
 cam = make_camera()
 P = props(ALL)
@@ -1265,6 +1279,38 @@ elif DO == 'still':
     if opt('--crop'):
         set_border(crop(cam, opt('--crop')))
     render(OUT)
+elif DO == 'layer':
+    # 방에서 떼어 굽는다: bare(친구 없는 방), shade(친구는 안 보이고 그림자만 드리운 방), rgba(친구만, 투명). 그림자는 shade / bare의 비율로 뽑는다
+    want = {c: 'work@0.3' for c in ALL}
+    if opt('--poses'):
+        want.update(kv.split('=') for kv in opt('--poses').split(','))
+    os.makedirs(OUT, exist_ok=True)
+    rest_props(P)
+    if '--bare' in A:
+        render(OUT + '/bare.png')
+    mine = set()
+    for c in ALL:
+        f = make(c, P)
+        ex = own_props(c, P)
+        nme, _, t = want[c].partition('@')
+        pose(f, P, nme, float(t or 0.3))
+        mine |= set(f.root.children_recursive) | set(ex)
+    # 친구가 일하며 바꾸는 것(비토 책상의 막대, 모루 캔버스의 물감, 쟁반에 쌓인 카드)도 방이 아니라 친구 쪽에 둔다
+    mine |= {o for e in P['bars'] + P['dabs'] for o in [e, *e.children_recursive]} | {o for o in bpy.data.objects if o.name.startswith(('dc', 'done'))}
+    mine = {o for o in mine if o.type not in ('EMPTY', 'LIGHT', 'CAMERA')}
+    print('BUILT', round(time.time() - T0, 1), flush=True)
+    r = L.scene().render
+    if '--noshade' not in A:
+        for o in mine:
+            o.visible_camera = False
+        render(OUT + '/shade.png')
+        for o in mine:
+            o.visible_camera = True
+    for o in bpy.data.objects:
+        if o.type not in ('EMPTY', 'LIGHT', 'CAMERA'):
+            o.is_holdout = o not in mine
+    r.film_transparent, r.image_settings.color_mode = True, 'RGBA'
+    render(OUT + '/rgba.png')
 elif DO == 'night':
     rest_props(P)
     late = dict(mongle=0, yuzu=0.38, moru=0.71, noya=0.19, bito=0.55, solio=0.86)      # 숨은 저마다 다른 때에 쉰다

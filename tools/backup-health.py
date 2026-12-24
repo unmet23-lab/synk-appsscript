@@ -23,7 +23,7 @@ LABELS = {'onedrive': 'OneDrive 문서·소스', 'github': 'GitHub 커밋',
           'workspace': '20TB 업무 문서·첨부·조사 상태', 'space': '공간 지킴이(C: 여유)',
           'capacity': '드라이브 용량', 'vault': '금고 두 번째 사본(5TB)',
           'workmethod': '작업 방식 꾸러미(GitHub 비공개 · 두 드라이브)', 'restorebundle': '복원 묶음(비공개 문서 · 장부 · 기록 · 대화)',
-          'frozen': '20TB 얼린 보관 묶음'}
+          'frozen': '20TB 얼린 보관 묶음', 'b2copy': '구글 밖 사본(업무 백업 앱)'}
 STATUS_LABELS = {'healthy': '정상', 'pending': '동기화 대기', 'running': '실행 중', 'paused': '의도적 중지',
                  'attention': '확인 필요', 'failed': '실패', 'missed': '최신 백업 지연', 'interrupted': '실행 중단',
                  'partial_failure': '일부 실패', 'unknown': '상태 확인 불가', 'blocked': '준비 미완료',
@@ -60,6 +60,14 @@ VAULT_KNOWN_UNCLASSIFIED = frozenset({
 # No task of its own: checked here like capacity and vault, so the installer cannot drop it.
 FROZEN = {'id': 'frozen', 'receipt': '상태/얼린대조/latest.json', 'maxAgeHours': 192, 'maxRunHours': 3,
           'scope': '로컬을 지운 얼린 보관 묶음(옛 릴리스 · 다운로드 · 공모전 · town 등)의 Drive 사본을 주 1회 다시 대조(휴지통 30일 안에 잡는다).'}
+# The work-backup app (experiences/solo-backup-rust) keeps this PC's work outside Google, hourly while the PC is awake. When a store
+# refuses it, the app itself speaks up only after three days, so a day without a new copy is reported here (12-24). Only the times
+# and results in the app's settings file are read: asking the store would need another key, and the two daily key audits compare
+# that list. No task or installer entry of its own, like capacity and vault. Remove this item together with that backup.
+B2COPY = {'id': 'b2copy', 'settings': Path(os.environ.get('APPDATA') or Path.home() / 'AppData' / 'Roaming') / 'SynkWorkBackup' /
+          'cloud-vault' / 'settings.json', 'receipt': '%APPDATA%/SynkWorkBackup/cloud-vault/settings.json',
+          'maxAgeHours': 24, 'maxPartialHours': 72,
+          'scope': '이 노트북 작업 폴더의 구글 밖 사본(업무 백업 앱). 앱 설정 파일의 날짜와 결과만 읽고 저장소에는 묻지 않는다.'}
 # A suspended PC runs no backup, yet a running receipt's heartbeat and run ages are wall-clock times (10-20: five
 # sleeps, 46 minutes the longest). Each resume from sleep or hibernation sets the clock again from the hardware clock and
 # logs Kernel-General 1 with reason 2 at once: OldTime is when the clock stopped, NewTime when it was set again, and
@@ -514,6 +522,46 @@ def frozen_archive(root, lib, now, item=FROZEN, suspended=None):
     return row
 
 
+def b2_copy(root, lib, now, item=B2COPY, suspended=None):
+    settings, problem = None, None
+    try:
+        # The app replaces this file while it runs, so a refused read is tried again for a few seconds.
+        settings = lib.read_json(item['settings'], retry=True)
+        if settings is None: problem = 'RECEIPT_MISSING'
+        elif not isinstance(settings, dict): raise ValueError('B2_SETTINGS_SHAPE')
+    except (OSError, ValueError):
+        problem = 'RECEIPT_UNREADABLE'
+    settings = settings if not problem else {}
+    part = lambda key: settings[key] if isinstance(settings.get(key), dict) else {}
+    whole, some = lib.instant(part('lastBackup').get('at')), lib.instant(part('lastPartial').get('at'))
+    # A partial copy is a copy too: it left out only the files another program held open at that moment.
+    newest = max((x for x in (whole, some) if x), default=None)
+    until = lib.instant(settings.get('pausedUntil'))
+    codes, notes, state = [], [], 'healthy'
+    if problem:
+        state = 'unknown'; codes.append(problem)
+        notes.append('업무 백업 앱의 설정 파일이 없음' if problem == 'RECEIPT_MISSING' else '업무 백업 앱의 설정 파일을 못 읽음')
+    elif until and until > now:
+        state = 'paused'; notes.append('업무 백업 앱에서 잠시 멈춰 둠')
+    elif not newest or overdue(newest, now, dt.timedelta(hours=item['maxAgeHours']), suspended):
+        state = 'missed'; codes.append('BACKUP_STALE')
+        notes.append(f'{int((now - newest).total_seconds() // 3600)}시간째 새 사본 없음' if newest else '끝난 사본이 아직 없음')
+        # Only whether a daily cap refused it is taken from the app's own words; the text itself may hold paths and is not kept.
+        if re.search(r'\bcap exceeded|cap_exceeded', f"{settings.get('lastError')} {settings.get('warning')}", re.I):
+            codes.append('B2_DAILY_CAP'); notes.append('저장소의 하루 한도에 막힘')
+    else:
+        if some and some == newest and (not whole or overdue(whole, now, dt.timedelta(hours=item['maxPartialHours']), suspended)):
+            state = 'attention'; codes.append('B2_COPY_PARTIAL'); notes.append('사흘 넘게 일부 파일을 못 담음')
+        if part('health').get('status') not in ('ok', None):
+            state = 'attention'; codes.append('B2_COPY_CHECK_FAILED'); notes.append('앱의 전체 점검이 통과하지 못함')
+        if not notes and isinstance(part('lastBackup').get('bytes'), (int, float)):
+            notes.append(f"{part('lastBackup')['bytes'] / 1e9:.1f}GB")
+    return {'id': item['id'], 'label': LABELS[item['id']], 'status': state,
+            'checkedAt': lib.stamp(newest) if newest else None, 'lastSuccessAt': lib.stamp(newest) if newest else None,
+            'repaired': False, 'repairedAt': None, 'codes': sorted(set(codes)), 'detail': ', '.join(notes) or None,
+            'scope': item['scope'], 'receiptPath': item['receipt']}
+
+
 def task_snapshot(config_path, extra=()):
     query, temp = Path(config_path), None
     if extra:
@@ -588,7 +636,7 @@ def gather(root, lib, config, tasks, now, sleep_record=lambda: None):
     except (OSError, ValueError, TypeError, KeyError):
         components.append({'id': SPACE_GUARD['id'], 'label': LABELS[SPACE_GUARD['id']], 'status': 'unknown',
                            'codes': ['RECEIPT_UNREADABLE'], 'lastSuccessAt': None})
-    for item, check in ((CAPACITY, drive_capacity), (VAULT, vault_copy), (FROZEN, frozen_archive)):
+    for item, check in ((CAPACITY, drive_capacity), (VAULT, vault_copy), (FROZEN, frozen_archive), (B2COPY, b2_copy)):
         try:
             components.append(check(root, lib, now, suspended=sleep_record))
         except (OSError, ValueError, TypeError, KeyError):

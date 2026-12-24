@@ -12,7 +12,7 @@
 
 - `node experiences/name-hangul-mn/build.mjs`로 배포 원본을 `dist/`에 만든다. 변환 규칙과 사전은 `tools/lib/몽골이름한글.js`에서 가져오며 이름 게시물 옵션을 켠다. 획 자료와 펜은 서울행 체험의 원본 두 파일을 그대로 복사한다. 이 세 파일이 바뀌면 다시 빌드한다.
 - `node tools/일꾼시험.js --자동 experiences/name-hangul-mn/name-hangul.test.mjs tests/몽골이름한글.test.js tests/신사업_문의경로.test.mjs tests/사이트방문공개사본.test.js tests/사이트방문행동.test.js tests/사이트방문공개범위.test.js tests/사이트방문.test.js tests/문의견적.test.mjs`로 변환, 측정, 기존 견적 문의 경로를 검사한다.
-- `node experiences/name-hangul-mn/qa/screen.mjs`는 390px와 1440px에서 Chrome으로 공개 후보를 열어 검사한다. 같은 표기를 다시 고르거나 화면을 돌려도 필기가 그대로인지 확인하고, 시범의 줄 수와 초점 표시도 살핀다. 견적 링크를 눌러 새 탭이 열리고 카드가 보존되는지 확인한다. 양식과 행동 집계를 포함한 모든 요청은 로컬에서 처리한다. 기본은 시험용 방문 모듈을 사용하며 환경 변수 `SYNK_VISIT_ASSET`으로 공개 방문 모듈 사본을 지정할 수 있다. 실행마다 출력한 QA 폴더에 공개 후보 `copy/`와 캡처, PNG가 남는다.
+- `node experiences/name-hangul-mn/qa/screen.mjs`는 390px와 1440px에서 Chrome으로 공개 후보를 열어 검사한다. 카드를 만들 때마다 카드가 화면 안에 통째로 서는지 재고, 같은 표기를 다시 고르거나 화면을 돌려도 필기가 그대로인지 확인하고, 시범의 줄 수와 초점 표시도 살핀다. 견적 링크를 눌러 새 탭이 열리고 카드가 보존되는지 확인한다. 양식과 행동 집계를 포함한 모든 요청은 로컬에서 처리한다. 기본은 시험용 방문 모듈을 사용하며 환경 변수 `SYNK_VISIT_ASSET`으로 공개 방문 모듈 사본을 지정할 수 있다. 실행마다 출력한 QA 폴더에 공개 후보 `copy/`와 캡처, PNG가 남는다.
 - `node tools/사이트방문/행동브라우저검증.mjs --이름후보 <QA 폴더>/copy --방문자산 <검증용 visit-count.js>`로 연속 클릭, 방문 집계 끄기, 내부 점검, GPC와 별칭 경로를 확인한다. 시험은 실제 설문에 전송하지 않는다.
 
 ## 측정과 개인정보

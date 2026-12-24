@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { 판정, 점검, 통과기록, 설정읽기, 숨고편들, 크몽편들, 상품자료, 한국날, 기본설정파일 } from '../tools/판매처점검.mjs';
+import { 판정, 점검, 통과기록, 설정읽기, 숨고편들, 크몽편들, 상품자료, 열려있나, 저절로여는날, 한국날, 기본설정파일 } from '../tools/판매처점검.mjs';
 
 const 설정 = {
   옛말: ['첨벙', 'AI 모델 21명'],
@@ -207,9 +207,108 @@ test('점검은 쓰기 때 실패 기록만 남기고, 심사 통과는 알림�
   }
 });
 
+test('접수 창구는 여는 날 전에는 닫혀 있고 그날부터는 열려 있어야 하며, 제대로 열린 것은 알림이 나간 뒤 다시 싣지 않는다', () => {
+  const 창구 = { 자리: [{ id: 'door', 이름: '크몽 영상 상품', 꼴: '크몽접수', 주소: 'https://example.test/door', 보는곳: 'https://example.test/d', 여는날: '2027-01-04' }] };
+  const 본 = (열림, 지금, 상태, 설정 = 창구) => 판정({ 설정, 결과들: { door: { ok: true, 열림 } }, 상태, 지금 });
+  const 쉬는중 = 본(false, 날('2026-12-25'));
+  assert.deepEqual(쉬는중.이벤트들, []);
+  assert.deepEqual(쉬는중.줄들, ['크몽 영상 상품: 접수 닫힘(여는 날 1월 4일)']);
+  // 12월 23일에 있었던 일: 판매자 설정은 휴가인데 손님에게는 열려 있었다
+  const 벌써 = 본(true, 날('2027-01-03', '23:59'));
+  assert.deepEqual(아이디(벌써), ['storefront-early-door']);
+  assert.equal(벌써.이벤트들[0].title, '크몽 영상 상품 접수가 벌써 열려 있음');
+  assert.match(벌써.이벤트들[0].detail, /^1월 4일부터 받기로 했는데 손님 화면에서는 지금 맡길 수 있어요\..* https:\/\/example\.test\/d$/);
+  const 아직 = 본(false, 날('2027-01-04'));
+  assert.deepEqual(아이디(아직), ['storefront-late-door']);
+  assert.equal(아직.이벤트들[0].title, '크몽 영상 상품 접수가 닫혀 있음');
+  // 여는 날에 열렸으면 한 번 싣고, 알림이 나가 기록되면 조용하다. 기록이 없어도 이레가 지나면 싣지 않는다
+  const 열림 = 본(true, 날('2027-01-04', '00:01'));
+  assert.deepEqual(아이디(열림), ['storefront-passed-door']);
+  assert.equal(열림.이벤트들[0].title, '크몽 영상 상품 접수 열림');
+  assert.deepEqual(열림.새통과, [{ 열쇠: 'door/열림', 자리: 'door' }]);
+  const 기록됨 = { 통과: { 'door/열림': '2027-01-04' } };
+  assert.deepEqual(본(true, 날('2027-01-05'), 기록됨).이벤트들, []);
+  assert.deepEqual(본(true, 날('2027-01-11')).이벤트들, []);
+  // 다시 쉬기로 하고 여는날을 뒤로 옮기면 처음부터 새로 센다
+  const 다시쉼 = structuredClone(창구);
+  다시쉼.자리[0].여는날 = '2027-02-01';
+  assert.deepEqual(아이디(본(true, 날('2027-01-31'), 기록됨, 다시쉼)), ['storefront-early-door']);
+  assert.deepEqual(아이디(본(true, 날('2027-02-01'), 기록됨, 다시쉼)), ['storefront-passed-door']);
+});
+
+test('여는 날 이레 앞부터는 휴가나 접수 쉬기의 끝이 여는 날에 맞는지도 본다', () => {
+  const 창구 = { 자리: [{ id: 'door', 이름: '크몽 영상 상품', 꼴: '크몽접수', 주소: 'https://example.test/door', 여는날: '2027-01-04' }] };
+  const 본 = (저절로, d, 열림 = false) => 판정({ 설정: 창구, 결과들: { door: { ok: true, 열림, 저절로 } }, 지금: 날(d) });
+  // 크몽 휴가는 하루나 주 단위로만 걸려 12월 28일 전에는 끝을 1월 4일에 맞출 수 없다. 그때까지는 줄에만 남긴다
+  const 이른날 = 본('2027-01-07', '2026-12-27');
+  assert.deepEqual(이른날.이벤트들, []);
+  assert.deepEqual(이른날.줄들, ['크몽 영상 상품: 접수 닫힘(여는 날 1월 4일, 지금은 1월 7일에 열리게 되어 있음)']);
+  const 안맞춤 = 본('2027-01-07', '2026-12-28');
+  assert.deepEqual(아이디(안맞춤), ['storefront-reopen-door']);
+  assert.equal(안맞춤.이벤트들[0].title, '크몽 영상 상품 접수가 1월 7일에 열리게 되어 있음');
+  assert.equal(안맞춤.이벤트들[0].detail, '1월 4일부터 받기로 했으니 휴가나 접수 쉬기의 끝을 1월 4일로 맞춰야 해요.');
+  assert.deepEqual(본('2027-01-04', '2026-12-28').이벤트들, []);
+  assert.equal(본('', '2027-01-03').이벤트들[0].title, '크몽 영상 상품 접수를 다시 여는 날이 비어 있음');
+  // 먼저 풀리게 되어 있어도 알리고, 벌써 열렸거나 여는 날에 닫힌 것은 그 말로만 알린다
+  assert.deepEqual(아이디(본('2027-01-02', '2026-12-30')), ['storefront-reopen-door']);
+  assert.deepEqual(아이디(본('', '2027-01-03', true)), ['storefront-early-door']);
+  assert.deepEqual(아이디(본('2027-01-07', '2027-01-04')), ['storefront-late-door']);
+  assert.equal(저절로여는날('크몽접수', { COMMON: { on_vacation: true, vacation: { expired_at: '27.01.07 12:00' } } }), '2027-01-07');
+  assert.equal(저절로여는날('크몽접수', { COMMON: { on_vacation: true, vacation: null } }), '');
+  assert.equal(저절로여는날('의뢰서접수', { state: 'paused', until: '2027-01-04' }), '2027-01-04');
+  assert.equal(저절로여는날('의뢰서접수', { state: 'paused', until: '' }), '');
+});
+
+test('접수 상태는 손님에게 가는 자료로만 읽고, 모르는 꼴은 열림이나 닫힘으로 치지 않는다', async () => {
+  assert.equal(열려있나('크몽접수', { COMMON: { on_vacation: true } }), false);
+  assert.equal(열려있나('크몽접수', { COMMON: { on_vacation: false } }), true);
+  for (const state of ['open', 'queue', 'full']) assert.equal(열려있나('의뢰서접수', { state }), true, state);
+  assert.equal(열려있나('의뢰서접수', { state: 'paused', until: '2027-01-04' }), false);
+  for (const [꼴, j] of [['크몽접수', {}], ['크몽접수', { COMMON: {} }], ['의뢰서접수', { state: 'closed' }], ['의뢰서접수', null]]) {
+    assert.throws(() => 열려있나(꼴, j), { code: 'SHAPE_CHANGED' });
+  }
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-접수-'));
+  try {
+    const 설정파일 = path.join(방, '설정.json');
+    const 상태파일 = path.join(방, '상태.json');
+    const 자리 = [
+      { id: 'form', 이름: 'PULSE 의뢰서', 꼴: '의뢰서접수', 주소: 'https://example.test/form', 여는날: '2027-01-04' },
+      { id: 'door', 이름: '크몽 영상 상품', 꼴: '크몽접수', 주소: 'https://example.test/door', 여는날: '2027-01-04' },
+    ];
+    fs.writeFileSync(설정파일, JSON.stringify({ 자리 }));
+    const fetchImpl = async (주소) => ({ ok: true, json: async () => (주소.endsWith('/form') ? { state: 'open' } : { 바뀐꼴: true }) });
+    const 첫날 = await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2027-01-04'), 쓰기: true });
+    assert.deepEqual(아이디(첫날), ['storefront-passed-form']);
+    assert.ok(첫날.줄들.includes('크몽 영상 상품: 읽지 못함(SHAPE_CHANGED)'), 첫날.줄들.join('\n'));
+    assert.equal(통과기록({ 판: 첫날, 알린id: new Set(['storefront-passed-form']) }), 1);
+    assert.deepEqual(아이디(await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2027-01-05'), 쓰기: true })), ['storefront-read-door']);
+    const 쉬는중 = async (주소) => ({ ok: true, json: async () => (주소.endsWith('/form') ? { state: 'paused', until: '' } : { COMMON: { on_vacation: true, vacation: { expired_at: '27.01.07 12:00' } } }) });
+    assert.deepEqual(아이디(await 점검({ 설정파일, 상태파일: path.join(방, '상태2.json'), fetchImpl: 쉬는중, 지금: 날('2026-12-28') })), ['storefront-reopen-form', 'storefront-reopen-door']);
+    for (const 틀림 of [{ ...자리[0], 여는날: '1월 4일' }, { ...자리[0], 있어야: [{ 글: 'x', 뜻: 'y', 부터: '2027-1-4' }] }, { ...자리[0], 없어야: [{ 글: 'x' }] }]) {
+      fs.writeFileSync(설정파일, JSON.stringify({ 자리: [틀림] }));
+      assert.throws(() => 설정읽기(설정파일), { code: 'SHAPE_CHANGED' });
+    }
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});
+
+test('부터와 까지가 붙은 기대 글은 그 기간에만 본다', () => {
+  const 기간 = structuredClone(설정);
+  기간.자리[2].있어야.push({ 글: 'D-DAY', 뜻: '시작일 안내', 까지: '2027-01-03' });
+  기간.자리[2].없어야.push({ 글: 'D-DAY', 뜻: '지난 시작일 안내', 부터: '2027-01-04', 말: '아직 보임' });
+  기간.자리 = [기간.자리[2]];
+  const 본 = (더, d) => 판정({ 설정: 기간, 결과들: { 'kmong-gig': 상품쪽({ 더: `정해진 AI 모델 중에서${더}` }) }, 지금: 날(d) }).이벤트들.map((e) => e.detail);
+  assert.deepEqual(본('D-DAY', '2027-01-03'), []);
+  assert.match(본('', '2027-01-03')[0], /^시작일 안내 안 보임\./);
+  assert.deepEqual(본('', '2027-01-04'), []);
+  assert.match(본('D-DAY', '2027-01-04')[0], /^지난 시작일 안내 아직 보임\./);
+});
+
 test('저장소의 기대값 파일이 꼴에 맞고, 공개 저장소에 둘 수 없는 값이 없다', () => {
   const s = 설정읽기(기본설정파일);
-  assert.deepEqual(s.자리.map((z) => z.id), ['soomgo', 'kmong-portfolio', 'kmong-gig', 'kmong-book']);
+  // 아침 알림은 한 통에 여덟 건까지만 싣는다. 접수 창구를 뒤에 두면 여는 날에 다른 알림에 밀려 잘릴 수 있다
+  assert.deepEqual(s.자리.map((z) => z.id), ['pulse-request', 'kmong-gig-door', 'soomgo', 'kmong-portfolio', 'kmong-gig', 'kmong-book']);
   for (const z of s.자리) for (const p of z.편 || []) if (p.심사) assert.ok(p.심사.낸날 <= p.심사.기한, `${z.id}/${p.id}`);
   const 글 = fs.readFileSync(기본설정파일, 'utf8');
   assert.doesNotMatch(글, /@[a-z0-9.-]+\.[a-z]{2,}|token|password|비밀번호/i);

@@ -2,9 +2,10 @@
 // tests/_부하판정.cjs — 시간 목표를 못 채운 판은 측정 앞, 측정하는 동안, 측정 뒤가 모두 한가할 때만 실패로 판정하고, 어느 때든 바빴으면 건너뛴다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { machineLoad, cpuWindow, loaded, loadText, loadWatch } = require('./_부하판정.cjs');
+const { machineLoad, cpuWindow, bareSave, loaded, loadText, loadWatch } = require('./_부하판정.cjs');
 const { measureBatches } = require('./_wal-batches.cjs');
 
 test('S390 keeps both rounds on either side of the target and never retries a broken commit', () => {
@@ -113,6 +114,7 @@ test('임시 폴더를 못 쓰면 fsync를 null로 두고 던지지 않는다', 
     const 잰것 = machineLoad();
     assert.equal(잰것.fsync, null);
     assert.equal(loaded({ ...잰것, cpu: 0 }), false);
+    assert.equal(bareSave(2), null);
   } finally {
     for (const [이름, 값] of Object.entries(옛)) { if (값 === undefined) delete process.env[이름]; else process.env[이름] = 값; }
   }
@@ -153,6 +155,30 @@ test('앞뒤 1초가 한가한 틈에 걸려도 측정하는 동안 다른 프�
     assert.equal(loadWatch({ sample: 차례로(한가, 한가), meter: 동안(사이) }).skipIfLoaded(t, '목표'), 바쁨, JSON.stringify(사이));
     assert.match(t.진단[0], new RegExp(', during cpu ' + (사이.cpu ?? '\\?') + '%, '));
   }
+});
+
+test('우리 엔진 없이 같은 일을 해도 목표를 넘기는 순간이면 건너뛰고, 목표 안이거나 못 쟀으면 그대로 판정한다(12-24 S390)', () => {
+  for (const [bare, 바쁨, 글] of [[100, true, '100\\.0'], [99.9, false, '99\\.9'], [null, false, '\\?']]) {
+    const t = 가짜t();
+    const 부하 = loadWatch({ sample: 차례로(한가, 한가), meter: 동안({ ...동안한가, bare, goal: 100 }) });
+    assert.equal(부하.skipIfLoaded(t, '목표'), 바쁨, String(bare));
+    assert.equal(t.건너뜀.length, 바쁨 ? 1 : 0);
+    assert.match(t.진단[0], new RegExp(', during cpu 12%, same work without the engine ' + 글 + ' ms, after cpu 12%, '));
+  }
+});
+
+test('비우기가 네 번에 한 번만 멈추면 중앙값은 멀쩡하고, 여덟 번을 차례로 하는 맨몸 재기에만 나타난다', () => {
+  const 옛 = fs.fsyncSync;
+  let 수 = 0;
+  try {
+    fs.fsyncSync = () => { if (++수 % 4 === 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30); };
+    assert.ok(machineLoad().fsync < 20);
+    수 = 0;
+    const 맨몸 = bareSave(8);
+    assert.equal(수, process.platform === 'win32' ? 8 : 0);
+    if (process.platform === 'win32') assert.ok(맨몸 >= 55, String(맨몸));
+    else assert.equal(맨몸, null);
+  } finally { fs.fsyncSync = 옛; }
 });
 
 test('missed()는 못 채운 그 자리에서 동안의 몫을 끊고 뒤를 한 번만 재며, 끝의 판정은 그 값을 쓴다', () => {
@@ -203,6 +229,7 @@ test('SystemRoot가 없는 폴더를 가리키면 spawn을 null로 두고 던지
   try {
     process.env.SystemRoot = path.join(os.tmpdir(), 'synk-load-missing-' + process.pid, 'inner');
     assert.equal(machineLoad({ spawn: true }).spawn, null);
+    assert.equal(bareSave(2), null);
   } finally {
     if (옛 === undefined) delete process.env.SystemRoot;
     else process.env.SystemRoot = 옛;

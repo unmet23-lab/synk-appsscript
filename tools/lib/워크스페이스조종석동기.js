@@ -40,9 +40,9 @@ const 명령들 = Object.freeze({
   'auto-check-health': '24시간 서버 상태 점검',
   'auto-run-collect': '24시간 서버 수집 1회 실행',
   'auto-restart-timers': '24시간 서버 타이머 재시작',
-  'worker-check-health': '32코어 서버 상태 점검',
-  'worker-wake': '32코어 서버 켜기',
-  'worker-stop': '유휴 32코어 서버 끄기',
+  'worker-check-health': '작업 서버 상태 점검',
+  'worker-wake': '작업 서버 켜기',
+  'worker-stop': '유휴 작업 서버 끄기',
   'refresh-fuel': '연료통 새로고침',
 });
 const 허용안됨글 = '허용되지 않은 제어 명령이에요.';
@@ -275,7 +275,7 @@ function 연료통수집({ env = process.env, boardFile, creditFn, clock = () =>
 
 const 서버표 = Object.freeze([
   { id: 'synk-auto-1', label: '24시간 자동화 서버', 열쇠: 'auto' },
-  { id: 'synk-worker-1', label: '32코어 작업 서버', 열쇠: 'worker' },
+  { id: 'synk-worker-1', label: '작업 서버', 열쇠: 'worker' },
 ]);
 /**
  * 탐지기가 내는 상태(GCE 꼴 포함)를 서버 OPS_COCKPIT_SERVER_STATES(online · idle · busy · offline · error · unknown)로 옮긴다.
@@ -434,7 +434,7 @@ const 마지막줄 = (s) => String(s || '').trim().split(/\r?\n/).filter(Boolean
  * POWEROFF_ISSUED(sudo -n poweroff 성공 뒤에만 찍힘)가 있고 종료 코드가 0 · 255(전원이 꺼져 SSH가 끊김) · null(끊김 · 마감)일 때만 껐다고 본다(GD6)
  */
 function 정지판정(r) {
-  if (r?.offline) return { ok: true, summary: '32코어 작업 서버는 이미 꺼져 있어요.' };
+  if (r?.offline) return { ok: true, summary: '작업 서버는 이미 꺼져 있어요.' };
   const out = String(r?.stdout || '');
   if (r?.code === 75 || /\bBUSY_SLOTS\b|\bBUSY_SESSIONS\b/.test(out)) {
     if (/\bBUSY_SESSIONS\b/.test(out)) return { ok: false, busy: true, error: '열려 있는 작업 세션이 있어 서버를 끄지 않았어요.' };
@@ -443,7 +443,7 @@ function 정지판정(r) {
   if (/\bLOCK_DIR_FAILED\b/.test(out)) return { ok: false, error: '작업 잠금 폴더를 만들지 못해 서버를 끄지 않았어요.' };
   if (/\bLOCK_OPEN_FAILED\b/.test(out)) return { ok: false, error: '작업 잠금을 열지 못해 서버를 끄지 않았어요.' };
   if (/\bPOWEROFF_FAILED\b/.test(out)) return { ok: false, error: `끄기 명령이 거절돼 서버를 끄지 않았어요: ${마지막줄(r?.stderr) || `종료 코드 ${r?.code}`}` };
-  if (/\bPOWEROFF_ISSUED\b/.test(out) && (r?.code === 0 || r?.code === 255 || r?.code === null)) return { ok: true, summary: '모든 작업 슬롯이 비어 있어 32코어 작업 서버를 껐어요.' };
+  if (/\bPOWEROFF_ISSUED\b/.test(out) && (r?.code === 0 || r?.code === 255 || r?.code === null)) return { ok: true, summary: '모든 작업 슬롯이 비어 있어 작업 서버를 껐어요.' };
   return { ok: false, error: `서버를 끄지 못했어요: ${마지막줄(r?.stderr || out) || `종료 코드 ${r?.code}`}` };
 }
 
@@ -474,7 +474,7 @@ function 기본처리기들({ env, repoRoot = 뿌리, 원격실행 = 기본원�
     'auto-run-collect': ({ 실행옵션 } = {}) => 원격결과('auto', 자동화원격['auto-run-collect'], '수집을 시작했어요.', 실행옵션),
     'auto-restart-timers': ({ 실행옵션 } = {}) => 원격결과('auto', 자동화원격['auto-restart-timers'], '타이머를 다시 켰어요.', 실행옵션),
     'worker-check-health': ({ 실행옵션 } = {}) => 도구결과([path.join(repoRoot, 'tools', '일꾼서버.js')], (r) => `점검 결과: ${마지막줄(r.stdout)}`, 실행옵션),
-    'worker-wake': ({ 실행옵션 } = {}) => 도구결과([path.join(repoRoot, 'tools', '일꾼서버.js'), '--켜기'], () => '32코어 작업 서버를 켰어요.', 실행옵션),
+    'worker-wake': ({ 실행옵션 } = {}) => 도구결과([path.join(repoRoot, 'tools', '일꾼서버.js'), '--켜기'], () => '작업 서버를 켰어요.', 실행옵션),
     'worker-stop': async ({ 실행옵션 } = {}) => {
       const r = await 원격('worker', { remote: 일꾼정지원격, input: 일꾼정지스크립트 }, 실행옵션);
       if (r?.notStarted) return { ok: false, notStarted: true, error: '명령을 보내기 전에 멈췄어요(다음 동기화에 다시).' };

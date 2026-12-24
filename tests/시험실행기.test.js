@@ -61,7 +61,9 @@ test('실행기 상자는 코어가 겹치지 않고, 등록은 저장소가 비
   const { 상자들, 등록해도되나, 서비스글, 설치글, 등록글 } = await 도구();
   const 코어 = 상자들.flatMap((b) => { const [a, z] = b.코어.split('-').map(Number); return Array.from({ length: z - a + 1 }, (_, i) => a + i); });
   assert.equal(new Set(코어).size, 상자들.length * 4);
-  assert.ok(Math.max(...코어) < 32, '일꾼 서버는 32코어다');
+  const { 코어수 } = require('../tools/일꾼서버.js');
+  assert.equal(Math.max(...코어), 코어수 - 1, '서버에 없는 코어 번호를 쓰지 않는다');
+  assert.equal(Math.min(...코어), 코어수 / 2, '앞쪽 절반은 서버의 다른 작업 몫이다');
   for (const 값 of [{ private: false }, {}, { private: 'true' }]) assert.throws(() => 등록해도되나(값), /공개/);
   assert.doesNotThrow(() => 등록해도되나({ private: true }));
   assert.match(서비스글, /--memory 10g /);
