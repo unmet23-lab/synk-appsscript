@@ -186,30 +186,34 @@ function nativeSession({env = process.env, platform = process.platform, addon} =
     if (typeof addon.runAsync !== 'function') throw nativeError('missing-async-export');
     if (signal?.aborted) throw nativeError('cancelled');
     let timer, onAbort, expired = false;
-    async function submit(encoded, limit = MAX_TIMEOUT_MS) {
-      const giveUp = performance.now() + limit;
+    async function submit(limit, cancelId) {
+      const giveUp = performance.now() + (limit ?? MAX_TIMEOUT_MS);
+      let left = limit;
       for (;;) {
         try {
-          return parseAddonResponse(await addon.runAsync(encoded));
+          return parseAddonResponse(await addon.runAsync(
+            JSON.stringify({...payload, timeoutMs: left, ...(cancelId ? {cancelId} : {})})));
         } catch (error) {
           if (error?.code !== 'busy' || !WAITS_FOR_SLOT.test(payload.cmd)) throw error;
         }
         await new Promise(resolve => setTimeout(resolve, SLOT_RETRY_MS));
         // Never start late. After a stall this timer can run before the one that reports the timeout.
+        const rest = giveUp - performance.now();
         if (signal?.aborted) throw nativeError('cancelled');
-        if (expired || performance.now() >= giveUp) throw nativeError('timeout');
+        if (expired || rest <= 0) throw nativeError('timeout');
+        // The worker counts from its own start, so pass on only the time that is left.
+        if (limit !== undefined) left = Math.ceil(rest);
       }
     }
     // Keep the UAC prompt and a normal installation free of implicit deadlines.
-    if (payload.cmd === 'winlock_setup_start') return submit(JSON.stringify(payload));
+    if (payload.cmd === 'winlock_setup_start') return submit();
     const waiting = payload.cmd === 'winlock_setup_wait';
     const limit = waiting && timeoutMs === undefined ? payload.timeoutMs : boundedTimeout(timeoutMs);
     if (limit === 0) throw nativeError('timeout');
     const wantsCancel = signal || (waiting && limit !== undefined) ||
       ['office_scan_jsonl', 'harness_fast_inventory', 'winlock_acquire'].includes(payload.cmd);
     const cancelId = wantsCancel ? 'c_' + process.pid + '_' + INSTANCE_ID + '_' + ++cancelSeq : undefined;
-    const encoded = JSON.stringify({...payload, timeoutMs: limit, ...(cancelId ? {cancelId} : {})});
-    const work = submit(encoded, limit).then(result => {
+    const work = submit(limit, cancelId).then(result => {
       if (expired && payload.cmd === 'winlock_acquire' && result.token) {
         call({cmd: 'winlock_release', token: result.token});
       }

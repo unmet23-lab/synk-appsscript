@@ -148,6 +148,16 @@ test('a full worker pool delays locks and access changes and refuses reads at on
   await assert.rejects(session.callAsync({cmd: 'winlock_write', token: '1'}, {timeoutMs: 100}), {code: 'timeout'});
   await new Promise(resolve => setTimeout(resolve, 60));
   assert.ok(last < 300, 'started again ' + Math.round(last) + ' ms after the call');
+
+  // A later start gets only the time that is left.
+  const limits = [];
+  addon.runAsync = async input => {
+    limits.push(JSON.parse(input).timeoutMs);
+    return limits.length < 3 ? '{"ok":false,"error":"busy"}' : '{"ok":true,"data":{"ok":true}}';
+  };
+  await session.callAsync({cmd: 'winlock_write', token: '1'}, {timeoutMs: 5000});
+  assert.equal(limits[0], 5000);
+  assert.ok(limits[1] < 5000 && limits[2] < limits[1] && limits.every(Number.isSafeInteger), String(limits));
 });
 
 test('a setup check that runs out of time is told to stop', async () => {
@@ -541,6 +551,16 @@ if (win) {
       await lock.dispose();
       await slow.close();
     }
+  });
+
+  test('a setup check stops at its own time limit and frees the file, even when nobody cancels it', async t => {
+    const file = path.join(fixture(t), 'setup.exe');
+    fs.writeFileSync(file, '');
+    fs.truncateSync(file, 2 ** 30);
+    const reply = await native.verifyAndLoadNative().runAsync(
+      JSON.stringify({cmd: 'winlock_acquire', kind: 'setup', path: file, timeoutMs: 20}));
+    assert.deepEqual(JSON.parse(reply), {ok: false, error: 'timeout'});
+    fs.unlinkSync(file);
   });
 
   test('an export and an access change wait while other work holds every native slot', async t => {

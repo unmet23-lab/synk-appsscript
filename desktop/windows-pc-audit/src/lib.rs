@@ -212,11 +212,9 @@ fn dispatch(input: &str, cancel: Option<&Arc<AtomicBool>>, asynchronous: bool) -
 
     let outcome: Result<JsonValue, String> = match req.cmd.as_str() {
         "winlock_acquire" | "winlock_release" | "winlock_write" | "winlock_read"
-        | "winlock_stat" => Ok(winlock::dispatch(
-            &req.cmd,
-            &req.extra,
-            cancel.map(Arc::as_ref),
-        )),
+        | "winlock_stat" => {
+            winlock::dispatch(&req.cmd, &req.extra, deadline, cancel.map(Arc::as_ref))
+        }
         "winlock_setup_start" => winlock::setup_start(&req.extra),
         "winlock_setup_wait" => winlock::setup_wait(&req.extra, deadline, cancel.map(Arc::as_ref)),
         "dacl_restrict_current_user" => {
@@ -299,6 +297,16 @@ mod tests {
         .unwrap();
         assert_eq!(timed_out["ok"], false);
         assert_eq!(timed_out["error"], "timeout");
+    }
+
+    #[test]
+    fn a_setup_check_keeps_the_time_limit_of_its_request() {
+        // Reading the whole test program takes far longer than this.
+        let path = std::env::current_exe().unwrap();
+        let request = json!({"cmd":"winlock_acquire","kind":"setup","path":path,"timeoutMs":1});
+        let reply: JsonValue =
+            serde_json::from_str(&dispatch(&request.to_string(), None, true)).unwrap();
+        assert_eq!(reply, json!({"ok":false,"error":"timeout"}));
     }
 
     #[test]
