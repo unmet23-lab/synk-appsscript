@@ -305,7 +305,12 @@ test('저장소: 소개서 원고는 모두 감시 목록에 있고, 쪽을 셀 
   const 원고들 = fs.readdirSync(path.join(뿌리, 'docs', '발표물')).filter((n) => /^_src_앱소개서_.+\.html$/.test(n)).map((n) => `docs/발표물/${n}`);
   assert.ok(원고들.length >= 6);
   assert.deepEqual(원고들.filter((f) => !등록.has(f)), [], '새 소개서 원고는 docs/발표물/앱소개서_감시.json에 등록한다');
-  for (const x of 저장소설정.소개서) assert.ok(저장소원고[x.id].length >= 10, `${x.id} 쪽 칸(class에 sl)을 찾지 못함`);
+  for (const x of 저장소설정.소개서) {
+    const 쪽수 = 저장소원고[x.id].length;
+    // 12월 24일 개정한 Calm 원고와 PDF는 표지부터 시작하기까지 아홉 쪽이다.
+    if (x.id === 'calm') assert.equal(쪽수, 9, `calm 소개서에서 ${쪽수}쪽을 읽었다. PDF의 9쪽과 대조한다.`);
+    else assert.ok(쪽수 >= 10, `${x.id} 소개서에서 ${쪽수}쪽을 읽었다. 10쪽 이상이어야 한다.`);
+  }
 });
 
 test('저장소: 끝을 적지 않은 약속은 그 소개서에 약속 줄로 남아 있고, 표지가 있는 문장은 모두 어느 약속이나 허용 머리글이 맡는다', () => {
