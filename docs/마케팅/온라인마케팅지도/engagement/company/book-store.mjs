@@ -80,8 +80,9 @@ export function findPlan(productId) {
   return null;
 }
 
-/* 지금 새 주문을 받는 구성인가 */
+/* 지금 새 주문을 받는 구성인가. 거둔 구성은 SYNK_BOOK_SELL_RETIRED_PLANS=1일 때만 다시 판다(결제와 환불 시험이 쓴다) */
 const planOnSale = plan => plan.retired !== true;
+const saleRule = env => text(env?.SYNK_BOOK_SELL_RETIRED_PLANS) === '1' ? () => true : planOnSale;
 
 /* 공개 원장. 지금 파는 구성만, 클라이언트에 그대로 내보내도 되는 칸만 */
 export function publicCatalog(onSale = planOnSale) {
@@ -498,9 +499,9 @@ export async function lookupPgCancelStatus(order, { fetcher = globalThis.fetch, 
 
 export function createBookStore({ store, env = process.env, pgConfig = resolvePgConfig(env), fetcher = globalThis.fetch, clock = () => new Date().toISOString(), downloadTtlDays = 30,
   confirmTimeoutMs = TOSS_CONFIRM_TIMEOUT_MS, cancelTimeoutMs = 30000, lookupTimeoutMs = 10000, patchnotesPath, readPatchnotes, patchnotesEnPath, readPatchnotesEn,
-  readerCodeBuiltinHashes, onSale = planOnSale, warn = console.warn } = {}) {
+  readerCodeBuiltinHashes, warn = console.warn } = {}) {
   if (!store) throw new Error('store가 필요합니다.');
-  const K = BOOK_KINDS;
+  const K = BOOK_KINDS, onSale = saleRule(env);
   const releases = createBookReleases({ store, env, kind: K.releases, fault });
   const readerCodes = resolveReaderCodeConfig(env || {}, readerCodeBuiltinHashes ? { builtinHashes: readerCodeBuiltinHashes } : undefined);
   if (readerCodes.conflicts.length && typeof warn === 'function') {
