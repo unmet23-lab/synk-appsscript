@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { 판정, 점검, 통과기록, 설정읽기, 숨고편들, 크몽편들, 상품자료, 열려있나, 한국날, 기본설정파일 } from '../tools/판매처점검.mjs';
+import { 판정, 점검, 통과기록, 설정읽기, 숨고편들, 크몽편들, 상품자료, 열려있나, 저절로여는날, 한국날, 기본설정파일 } from '../tools/판매처점검.mjs';
 
 const 설정 = {
   옛말: ['첨벙', 'AI 모델 21명'],
@@ -236,6 +236,29 @@ test('접수 창구는 여는 날 전에는 닫혀 있고 그날부터는 열려
   assert.deepEqual(아이디(본(true, 날('2027-02-01'), 기록됨, 다시쉼)), ['storefront-passed-door']);
 });
 
+test('여는 날 이레 앞부터는 휴가나 접수 쉬기의 끝이 여는 날에 맞는지도 본다', () => {
+  const 창구 = { 자리: [{ id: 'door', 이름: '크몽 영상 상품', 꼴: '크몽접수', 주소: 'https://example.test/door', 여는날: '2027-01-04' }] };
+  const 본 = (저절로, d, 열림 = false) => 판정({ 설정: 창구, 결과들: { door: { ok: true, 열림, 저절로 } }, 지금: 날(d) });
+  // 크몽 휴가는 하루나 주 단위로만 걸려 12월 28일 전에는 끝을 1월 4일에 맞출 수 없다. 그때까지는 줄에만 남긴다
+  const 이른날 = 본('2027-01-07', '2026-12-27');
+  assert.deepEqual(이른날.이벤트들, []);
+  assert.deepEqual(이른날.줄들, ['크몽 영상 상품: 접수 닫힘(여는 날 1월 4일, 지금은 1월 7일에 열리게 되어 있음)']);
+  const 안맞춤 = 본('2027-01-07', '2026-12-28');
+  assert.deepEqual(아이디(안맞춤), ['storefront-reopen-door']);
+  assert.equal(안맞춤.이벤트들[0].title, '크몽 영상 상품 접수가 1월 7일에 열리게 되어 있음');
+  assert.equal(안맞춤.이벤트들[0].detail, '1월 4일부터 받기로 했으니 휴가나 접수 쉬기의 끝을 1월 4일로 맞춰야 해요.');
+  assert.deepEqual(본('2027-01-04', '2026-12-28').이벤트들, []);
+  assert.equal(본('', '2027-01-03').이벤트들[0].title, '크몽 영상 상품 접수를 다시 여는 날이 비어 있음');
+  // 먼저 풀리게 되어 있어도 알리고, 벌써 열렸거나 여는 날에 닫힌 것은 그 말로만 알린다
+  assert.deepEqual(아이디(본('2027-01-02', '2026-12-30')), ['storefront-reopen-door']);
+  assert.deepEqual(아이디(본('', '2027-01-03', true)), ['storefront-early-door']);
+  assert.deepEqual(아이디(본('2027-01-07', '2027-01-04')), ['storefront-late-door']);
+  assert.equal(저절로여는날('크몽접수', { COMMON: { on_vacation: true, vacation: { expired_at: '27.01.07 12:00' } } }), '2027-01-07');
+  assert.equal(저절로여는날('크몽접수', { COMMON: { on_vacation: true, vacation: null } }), '');
+  assert.equal(저절로여는날('의뢰서접수', { state: 'paused', until: '2027-01-04' }), '2027-01-04');
+  assert.equal(저절로여는날('의뢰서접수', { state: 'paused', until: '' }), '');
+});
+
 test('접수 상태는 손님에게 가는 자료로만 읽고, 모르는 꼴은 열림이나 닫힘으로 치지 않는다', async () => {
   assert.equal(열려있나('크몽접수', { COMMON: { on_vacation: true } }), false);
   assert.equal(열려있나('크몽접수', { COMMON: { on_vacation: false } }), true);
@@ -259,6 +282,8 @@ test('접수 상태는 손님에게 가는 자료로만 읽고, 모르는 꼴은
     assert.ok(첫날.줄들.includes('크몽 영상 상품: 읽지 못함(SHAPE_CHANGED)'), 첫날.줄들.join('\n'));
     assert.equal(통과기록({ 판: 첫날, 알린id: new Set(['storefront-passed-form']) }), 1);
     assert.deepEqual(아이디(await 점검({ 설정파일, 상태파일, fetchImpl, 지금: 날('2027-01-05'), 쓰기: true })), ['storefront-read-door']);
+    const 쉬는중 = async (주소) => ({ ok: true, json: async () => (주소.endsWith('/form') ? { state: 'paused', until: '' } : { COMMON: { on_vacation: true, vacation: { expired_at: '27.01.07 12:00' } } }) });
+    assert.deepEqual(아이디(await 점검({ 설정파일, 상태파일: path.join(방, '상태2.json'), fetchImpl: 쉬는중, 지금: 날('2026-12-28') })), ['storefront-reopen-form', 'storefront-reopen-door']);
     for (const 틀림 of [{ ...자리[0], 여는날: '1월 4일' }, { ...자리[0], 있어야: [{ 글: 'x', 뜻: 'y', 부터: '2027-1-4' }] }, { ...자리[0], 없어야: [{ 글: 'x' }] }]) {
       fs.writeFileSync(설정파일, JSON.stringify({ 자리: [틀림] }));
       assert.throws(() => 설정읽기(설정파일), { code: 'SHAPE_CHANGED' });
