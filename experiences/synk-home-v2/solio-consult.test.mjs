@@ -82,7 +82,7 @@ test('초기 설정 예시는 원문 공고와 한계를 같은 자리에서 보
 });
 
 test('쪽이 부르는 파일의 지문이 지금 파일과 같고, 걷어 낸 옛 견적 계산기는 부르지 않는다', () => {
-  for (const name of ['shift/solio/my-shop.css', 'shift/solio/my-shop.mjs', 'shift/solio/daily.js', 'shift/solio/workshop.css', 'shift/solio/workshop.mjs', 'shift/solio/practice.mjs', 'assets/v13/solio.css', 'assets/v13/solio.js']) assert.equal(count(html, `/${name}?v=${mark(name)}"`), 1, name);
+  for (const name of ['shift/solio/my-shop.css', 'shift/solio/my-shop.mjs', 'shift/solio/daily.js', 'shift/solio/workshop.css', 'shift/solio/workshop.mjs', 'shift/solio/practice.mjs', 'assets/v13/solio.css', 'assets/v13/solio.js', 'assets/v13/office-live.css', 'assets/v13/office-live.js']) assert.equal(count(html, `/${name}?v=${mark(name)}"`), 1, name);
   assert.ok(read('shift/solio/my-shop.mjs').includes(`./ask.mjs?v=${mark('shift/solio/ask.mjs')}'`));
   assert.ok(read('shift/solio/daily.js').includes("'solio:asked'"), '접수를 방문 집계가 센다');
   assert.doesNotMatch(html, /own-quote\.(?:css|mjs)/);
