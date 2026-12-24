@@ -32,12 +32,12 @@ test('페이스북 본문에는 우리 주소를 두고, 다른 사이트 주소
   fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-facebook': { platform: 'facebook' } } }));
   const url = 'https://example.com/brief/', own = 'synk.im/reserve/?from=lab-facebook';
   const caption = '가'.repeat(130) + '\n' + url;
-  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true };
   for (const [name, extra, expected] of [
-    ['LAB_기준일_20261212', {}, 규칙.FIX],
-    ['LAB_이전_20261211', {}, 규칙.LOOK],
-    ['LAB_예외_20261213', { 외부링크판단: '신청 주소를 본문에 남긴다' }, 규칙.LOOK],
-    ['LAB_슬롯기준', {}, 규칙.FIX],
+    ['LAB_기준일_20261212', {}, [규칙.FIX]],
+    ['LAB_이전_20261211', {}, []],
+    ['LAB_예외_20261213', { 외부링크판단: '신청 주소를 본문에 남긴다' }, []],
+    ['LAB_슬롯기준', {}, [규칙.FIX]],
   ]) {
     const dir = 편만들기(root, name, {
       브랜드: 'LAB', 슬롯: '2026-12-13', ...extra,
@@ -45,8 +45,8 @@ test('페이스북 본문에는 우리 주소를 두고, 다른 사이트 주소
     }, { '게시/01/캡션.txt': caption });
     const { findings } = await 검사.run(dir, opts);
     const hits = findings.filter((f) => f.code === 'fb-external-url');
-    assert.deepEqual(hits.map((f) => f.level), [expected], name);
-    assert.ok(hits[0].message.includes(url));
+    assert.deepEqual(hits.map((f) => f.level), expected, name);
+    if (hits.length) assert.ok(hits[0].message.includes(url));
   }
   // 우리 주소: 본문에 있으면 지나고, 12월 23일 편 폴더부터 첫 댓글 파일에만 있거나, 본문에 우리 주소 없이 링크를 첫 댓글로 미루면 막는다. 그 전에 만든 편은 그대로 둔다.
   const 긴글 = '가'.repeat(130), 물음 = 'Танд ямар солонгос нэр гарсан бэ?', 시험 = 'https://synk.im/korean/topik-mock/?from=lab-facebook';
@@ -112,7 +112,7 @@ test('몽골 네 계정의 본문에는 그 계정의 사전예약 주소가 있
   fs.mkdirSync(path.join(root, 'tools'));
   fs.mkdirSync(path.join(root, 'docs', '마케팅'), { recursive: true });
   fs.writeFileSync(path.join(root, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram' }, 'lab-tiktok': { platform: 'tiktok' } } }));
-  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true };
   for (const [name, 시각, expected] of [
     ['LAB_사전예약_20261223', '2026-12-25T21:00:00+09:00', ['고칠 것:lab-tiktok 캡션']], ['LAB_먼저만든편_20261222', '2026-12-25T21:00:00+09:00', []],
     ['LAB_여는달_20270201', '2027-02-05T21:00:00+09:00', ['확인할 것:lab-tiktok 캡션']], ['LAB_연뒤_20270301', '2027-03-05T21:00:00+09:00', []],
@@ -231,16 +231,6 @@ test('내부 번호·만든 도구 이름·LAB의 AI 이름', () => {
   assert.deepEqual(codes(blog).sort(), ['확인할 것:internal-code', '확인할 것:maker-tool']);
 });
 
-test('숫자 대조: 조사가 붙은 단위, 한국어 숫자말, 옛 숫자를 찾는다', () => {
-  assert.deepEqual(규칙.numbers('가로 270픽셀로 줄이고 24초가 2.5초(6%)가 됐어요'), ['270px', '24초', '2.5초', '6%']);
-  assert.deepEqual(규칙.spelledNumbers('사십이 초 쇼츠를 재 보니, 이십사 초가 · 이 점 오 초 · 육 퍼센트'), ['42초', '24초', '2.5초', '6%']);
-  assert.equal(규칙.sinoToNumber('천이백삼십사'), 1234);
-  const found = 규칙.compareNumbers([{ name: '블로그 티스토리.md', text: '24초가 2초(5%)가 됐습니다. 기준은 15%.' }], ['24초 → 2.5초(6%), 기준 15% 이하']);
-  assert.equal(found.length, 1);
-  assert.match(found[0].message, /2초 · 5%/);
-  assert.equal(found[0].level, '확인할 것');
-});
-
 function 편만들기(root, name, prep, files = {}) {
   const dir = path.join(root, 'docs', '마케팅', name);
   fs.mkdirSync(path.join(dir, '게시'), { recursive: true });
@@ -294,7 +284,7 @@ test('준비.json 판을 한 모양으로 — 원고.json 판, md 코드 블록 
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('틱톡 판(10-26) — 캡션 4,000자 · DM 약속은 고칠 것, 짝 틱톡 판이 없거나 끝 말이 DM · 고정 댓글 판과 같은 영상이면 확인할 것', () => {
+test('틱톡 판(10-26) — 캡션 4,000자 · DM 약속은 고칠 것, 짝 틱톡 판이 없으면 확인할 것', () => {
   const tt = (caption) => codes(규칙.checkPlate({ caption }, { brand: 'yuhobuilds', language: 'ko', platform: 'tiktok' }));
   assert.ok(tt('훅 문장\n\n댓글에 「한줄」이라고 남겨 주시면 DM으로 보내 드려요').includes('고칠 것:tiktok-dm'));
   assert.ok(tt('훅 문장\n\n메시지로 보내 드릴게요').includes('고칠 것:tiktok-dm'));
@@ -328,9 +318,7 @@ test('틱톡 판(10-26) — 캡션 4,000자 · DM 약속은 고칠 것, 짝 틱�
     };
     assert.deepEqual(run('짝없음', [ig, yt]), ['tiktok-plate:yuhobuilds-instagram']);
     assert.deepEqual(run('까닭', [ig, yt], { 틱톡없음: '여러 장 편' }), []);
-    assert.deepEqual(run('끝말판', [ig, yt, { 계정: 'yuhobuilds-tiktok', 파일: 'out/tt.mp4', 원고: '게시/03-tt/원고.json' }]), [], '끝 말만 바꾼 틱톡판');
-    assert.deepEqual(run('인스타같음', [ig, yt, { 계정: 'yuhobuilds-tiktok', 파일: 'out/ig.mp4', 원고: '게시/03-tt/원고.json' }]), ['tiktok-ending:yuhobuilds-tiktok']);
-    assert.deepEqual(run('유튜브같음', [ig, yt, { 계정: 'yuhobuilds-tiktok', 파일: 'out/yt.mp4', 원고: '게시/03-tt/원고.json' }]), ['tiktok-ending:yuhobuilds-tiktok']);
+    assert.deepEqual(run('짝있음', [ig, yt, { 계정: 'yuhobuilds-tiktok', 파일: 'out/tt.mp4', 원고: '게시/03-tt/원고.json' }]), []);
     // LAB 몽골 화면 글 편은 인스타 · 페북 · 틱톡이 같은 영상 · 같은 캡션이어도 된다(DM · 고정 댓글이 없다).
     const mn = { '게시/01-mn/video.mp4': 'x', '게시/01-mn/캡션_mn.txt': 'Таагаарай!' };
     const labPrep = (판) => ({ 브랜드: 'LAB', 슬롯: '2026-10-27', 판 });
@@ -341,6 +329,19 @@ test('틱톡 판(10-26) — 캡션 4,000자 · DM 약속은 고칠 것, 짝 틱�
     const [, , ttPlate] = 묶음.plates(묶음.load(편만들기(root, 'yuho_말', { 브랜드: 'yuhobuilds', 슬롯: '2026-10-27', 판: [ig, yt, { 계정: 'yuhobuilds-tiktok', 파일: 'out/tt.mp4', 원고: '게시/03-tt/원고.json' }] }, files)));
     assert.equal(ttPlate.language, 'ko', 'synkbrief · yuhobuilds 틱톡 판은 한국어로 본다');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('run()은 표지 그림이 없는 판을 알리고, 표지시각을 골랐거나 첫 장면을 표지로 쓰는 yuhobuilds면 넘어가되 적어 둔 파일이 없으면 알린다', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-표지-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'tools'));
+  const 표지알림 = async (name, 브랜드, 판) => {
+    const dir = 편만들기(root, name, { 브랜드, 슬롯: '2026-12-26', 판: 판.map((p) => ({ 파일: 'out/v.mp4', ...p })) }, { '게시/표지.jpg': 'x' });
+    const { findings } = await 검사.run(dir, { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true });
+    return findings.filter((f) => f.code === 'cover').map((f) => `${f.level} ${f.where} ${/적은 파일이 없다/.test(f.message) ? '파일' : '없음'}`);
+  };
+  assert.deepEqual(await 표지알림('LAB_표지', 'LAB', [{ 계정: 'lab-instagram', 표지: '게시/표지.jpg' }, { 계정: 'lab-tiktok' }, { 계정: 'lab-youtube', 표지시각: 1.5 }, { 계정: 'lab-facebook' }]), ['확인할 것 lab-tiktok 없음']);
+  assert.deepEqual(await 표지알림('yuhobuilds_표지', 'yuhobuilds', [{ 계정: 'yuhobuilds-instagram' }, { 계정: 'yuhobuilds-youtube', 표지: '게시/없는표지.jpg' }]), ['확인할 것 yuhobuilds-youtube 파일']);
 });
 
 test('⑩ 매일 판 — 판 계정의 줄에서 빠진 계정은 확인할 것, 「빠진판」 · 「틱톡없음」 · 막힌 계정은 넘어가고, 짝 틱톡이 매일 판이면 ⑨는 말하지 않는다', () => {
@@ -381,39 +382,7 @@ test('⑩ 매일 판 — 판 계정의 줄에서 빠진 계정은 확인할 것,
   assert.equal(검사.tiktokFindings(plates('lab-instagram'), {}, {}).filter((f) => f.code === 'tiktok-plate').length, 1, '계정 표에 줄이 없으면 ⑨가 그대로 본다');
 });
 
-test('판 시각과 슬롯은 그 계정의 현지 날짜로 견준다(11-21 — @synklabusa 영어 편은 현지 21:00 -05:00, 한국 날짜로는 다음 날)', () => {
-  const accounts = {
-    'lab-us-youtube': { platform: 'youtube', timeZone: 'America/New_York', dailyLine: 'LAB 영어' },
-    'lab-youtube': { platform: 'youtube', timeZone: 'Asia/Ulaanbaatar', dailyLine: 'LAB 몽골' },
-    'lab-mm-tiktok': { platform: 'tiktok', timeZone: 'Asia/Yangon', dailyLine: 'LAB 두 채널' },
-    'yuhobuilds-youtube': { platform: 'youtube' },
-  };
-  const p = (account, time, raw = {}) => ({ account, time, raw });
-  const prep = { 슬롯: '2026-11-22' };
-  assert.equal(검사.slotDayProblem(p('lab-us-youtube', '2026-11-22T21:00:00-05:00'), prep, accounts), null, '현지 11-22 21:00 = 한국 11-23 11:00 — 슬롯 날이다');
-  assert.match(검사.slotDayProblem(p('lab-us-youtube', '2026-11-23T21:00:00-05:00'), prep, accounts), /슬롯 2026-11-22 날이 아니다/);
-  assert.equal(검사.slotDayProblem(p('lab-youtube', '2026-11-22T21:00:00+09:00'), prep, accounts), null, '몽골 편은 한국 시각으로 적어도 같은 날(울란바토르 20:00)');
-  assert.equal(검사.slotDayProblem(p('yuhobuilds-youtube', '2026-11-22T21:00:00+09:00'), prep, accounts), null, '시간대가 없는 계정은 한국 날짜');
-  assert.match(검사.slotDayProblem(p('yuhobuilds-youtube', '2026-11-22T21:00:00-05:00'), prep, accounts), /날이 아니다/, '시간대가 없으면 한국 날짜로 본다(옛 셈 그대로)');
-  assert.equal(검사.slotDayProblem(p('lab-mm-tiktok', '2026-11-24T23:30:00+09:00'), prep, accounts), null, '두 채널 판은 날이 달라도 된다');
-  assert.equal(검사.slotDayProblem(p('lab-us-youtube', '2026-11-25T13:00:00-05:00', { 돌림: true }), prep, accounts), null, '돌림 판은 날이 달라도 된다');
-  assert.equal(검사.slotDayProblem(p('lab-us-youtube', '2026-11-22T21:00:00-05:00'), {}, accounts), null, '슬롯이 없으면 이 검사는 말하지 않는다(「slot」 고칠 것이 따로 뜬다)');
-});
-
-test('⑫ 한 편의 같은 플랫폼 판 둘이 20시간 안이면 고칠 것 — 버마어 판을 다음 날로 두면 통과(10-26 유호님 · 11-10 20시간)', () => {
-  const tt = (account, time) => ({ account, platform: 'tiktok', time });
-  const xhs = { account: 'lab-cn-xiaohongshu', platform: 'xiaohongshu', time: '2026-10-30T22:00:00+09:00' };
-  const same = 검사.tiktokDayFindings([tt('lab-tiktok', '2026-10-30T21:00:00+09:00'), tt('lab-mm-tiktok', '2026-10-30T22:30:00+09:00'), xhs]);
-  assert.deepEqual(same.map((f) => `${f.level}:${f.code}:${f.where}`), ['고칠 것:tiktok-same-day:lab-tiktok · lab-mm-tiktok']);
-  assert.deepEqual(검사.tiktokDayFindings([tt('lab-tiktok', '2026-10-30T21:00:00+09:00'), tt('lab-mm-tiktok', '2026-10-31T22:30:00+09:00'), xhs]), [], '다음 날이면 된다 · 샤오훙수는 같은 날이어도 된다');
-  // 11-10부터 한국 날짜로 나누지 않는다 — 10-30 23:30 KST와 10-31 00:30 KST는 한 시간 차이라 고칠 것(옛 셈은 다른 날로 넘겼다)
-  assert.equal(검사.tiktokDayFindings([tt('lab-tiktok', '2026-10-30T14:30:00Z'), tt('lab-mm-tiktok', '2026-10-30T15:30:00Z')]).length, 1);
-  // 멕시코 저녁(한국 다음 날 12:00)과 몽골 다음 날 저녁(한국 21:00)은 9시간 — 고칠 것, 21시간이면 통과
-  assert.equal(검사.samePlatformFindings([tt('lab-mx-tiktok', '2026-11-20T21:00:00-06:00'), tt('lab-tiktok', '2026-11-21T21:00:00+09:00')]).length, 1);
-  assert.deepEqual(검사.samePlatformFindings([tt('lab-kz-tiktok', '2026-11-20T13:00:00+05:00'), tt('lab-tiktok', '2026-11-21T13:00:00+09:00')]), []);
-  // 틱톡 말고 같은 플랫폼도 — 페북 둘이 같은 날, 유튜브는 같은 언어끼리만
-  const fb = 검사.samePlatformFindings([{ account: 'lab-np-facebook', platform: 'facebook', time: '2026-11-20T13:00:00+05:45' }, { account: 'lab-kh-facebook', platform: 'facebook', time: '2026-11-20T13:00:00+07:00' }]);
-  assert.deepEqual(fb.map((f) => f.code), ['same-platform-close']);
+test('유튜브 같은 말 두 판 — 언어가 다르면 같은 날 되고, 같으면 안 된다', () => {
   const yt = (account, language, time) => ({ account, platform: 'youtube', language, time });
   assert.deepEqual(검사.samePlatformFindings([yt('lab-th-youtube', 'th', '2026-11-20T21:00:00+07:00'), yt('lab-jp-youtube', 'ja', '2026-11-20T21:00:00+09:00')]), [], '언어가 다른 유튜브 판은 같은 날 된다');
   assert.equal(검사.samePlatformFindings([yt('lab-us-youtube', 'en', '2026-11-20T21:00:00-05:00'), yt('lab-ca-youtube', 'en', '2026-11-20T21:00:00-05:00')]).length, 1, '같은 언어 유튜브 판은 안 된다');
@@ -469,14 +438,13 @@ test('⑩ 돌림 판(11-10) — 「LAB 나라별」은 모든 계정을 요구�
     known['lab-th-youtube'].postRouteVerified = false;
     assert.deepEqual(codes([plate('lab-th-youtube', '2026-11-20T13:00:00+07:00')]), ['rotation-ready:lab-th-youtube']);
     known['lab-th-youtube'].postRouteVerified = true;
-    // 뜻 검사에서 둘 이상이 짚은 줄을 판정으로 내린 판본은 확인할 것으로 보인다(막지는 않는다)
+    // 뜻 검사에서 둘 이상이 짚은 줄을 사람이 판정한 판본은 이미 답한 것이라 다시 알리지 않는다(12-25)
     판본.TH.검수.뜻.판정줄 = [{ 줄: 'rule', 갈래: '원본', 까닭: '팻말 장면은 동결한 원본의 박자', 짚은수: 2 }];
     const verdict = 검사.rotationFindings(bundle, [plate('lab-th-youtube', '2026-11-20T13:00:00+07:00')], { ledger: { labRotation: { 판본검수: ['뜻', '글자'] } } });
-    assert.deepEqual(verdict.map((f) => f.level + ':' + f.code), ['확인할 것:rotation-verdict']);
-    assert.ok(verdict[0].message.includes('rule(원본)'));
+    assert.deepEqual(verdict, []);
     delete 판본.TH.검수.뜻.판정줄;
     // 현지어 대조 기록(11-11 P2-4): 판본검수에 「현지어」가 없는 동안에는 기록이 없거나 · 통과가 아니거나 · 글이 바뀐 판본을 확인할 것으로 보인다.
-    // 판본검수에 들면 versionState가 고칠 것으로 막는다(확인할 것과 겹치지 않는다). 사람 판정으로 넘긴 줄은 어느 쪽이든 보인다
+    // 판본검수에 들면 versionState가 고칠 것으로 막는다(확인할 것과 겹치지 않는다). 사람 판정으로 넘긴 줄은 다시 알리지 않는다
     const 현지어 = 판본.TH.검수.현지어;
     const lv = (cfg = ['뜻', '글자']) => 검사.rotationFindings(bundle, [plate('lab-th-youtube', '2026-11-20T13:00:00+07:00')], { ledger: { labRotation: { 판본검수: cfg } } }).map((f) => `${f.level}:${f.code}`);
     delete 판본.TH.검수.현지어;
@@ -488,8 +456,8 @@ test('⑩ 돌림 판(11-10) — 「LAB 나라별」은 모든 계정을 요구�
     assert.deepEqual(lv(), ['확인할 것:rotation-local'], '대조 뒤 글이 바뀜');
     assert.deepEqual(lv(['뜻', '글자', '현지어']), ['고칠 것:rotation-version-check']);
     판본.TH.검수.현지어 = { ...현지어, 판정줄: [{ 줄: '게시글.youtube.본문.2', 까닭: '현지 구어에서 흔한 어순이라 그대로 둔다' }] };
-    assert.deepEqual(lv(), ['확인할 것:rotation-verdict-local']);
-    assert.deepEqual(lv(['뜻', '글자', '현지어']), ['확인할 것:rotation-verdict-local']);
+    assert.deepEqual(lv(), []);
+    assert.deepEqual(lv(['뜻', '글자', '현지어']), []);
     판본.TH.검수.현지어 = 현지어;
     // 이미 걸린 판(11-11): 걸린 뒤 판본 검수가 무효가 되면 고칠 것이 아니라 확인할 것(rotation-version-booked) — 고칠 것은 그 편의 다른 계정 판까지 막는데
     // 걸린 판은 다시 걸 수 없다(플랫폼 예약부터 내린다 — 예약큐 경고가 알린다). 이미 나간 판은 안 보고, 거둔 예약은 안 걸린 판이다.
@@ -599,7 +567,7 @@ test('끝 화면은 마지막 12초 안의 마지막 전체 컷부터 끝까지,
   assert.equal(none.pass, true);
 });
 
-test('글자 인식 줄의 안전 영역과 작은 글자 — 1080×1920 기준으로 늘려 본다', () => {
+test('글자 인식 줄의 안전 영역 — 1080×1920 기준으로 늘려 본다', () => {
   const image = { width: 540, height: 960, lines: [
     { text: '제목 줄', words: [{ x: 40, y: 200, w: 300, h: 40 }] },
     { text: '오른쪽 끝 글', words: [{ x: 300, y: 300, w: 200, h: 20 }] },
@@ -610,16 +578,13 @@ test('글자 인식 줄의 안전 영역과 작은 글자 — 1080×1920 기준�
   assert.deepEqual(lines.map((l) => l.text), ['제목 줄', '오른쪽 끝 글', '작은 글자'], '드문 한자 줄은 무늬로 본다');
   assert.deepEqual(검사.problemsOf(lines[0]).map((p) => p.kind), []);
   assert.deepEqual(검사.problemsOf(lines[1]).map((p) => p.kind), ['right']);
-  assert.deepEqual(검사.problemsOf(lines[2]).map((p) => p.kind), ['small']);
   assert.equal(검사.linesOf(image, { allowHan: true }).length, 4, '중국어판은 한자 줄을 둔다');
 });
 
-test('아르곤 검수(10-22)에서 나온 오탐 — 낱말 속 상대 날짜, 단위 뒤 다른 낱말, 띄움 없는 숫자말, 코드 블록 안 제목', () => {
+test('아르곤 검수(10-22)에서 나온 오탐 — 낱말 속 상대 날짜, 코드 블록 안 제목', () => {
   const ko = (s) => 규칙.checkText(s, { where: '캡션', brand: 'synkbrief', language: 'ko', platform: 'instagram' }).map((f) => f.code);
   for (const s of ['오늘날 AI는', '그제서야 알았다', '내일배움카드로', '자체 제작일 경우', '지원금일 때', '좋은 시작일 수 있다']) assert.deepEqual(ko(s), [], s);
   for (const s of ['오늘 배운 것', '어제 나온 기능', '이번 주에 바뀜']) assert.deepEqual(ko(s), ['relative-date'], s);
-  assert.deepEqual(규칙.numbers('1원칙 · 1분기 · 2분할 · 1명령 · 24초가 · 3초간 · 270픽셀로 · 3명이'), ['24초', '3초', '270px', '3명']);
-  assert.deepEqual(규칙.spelledNumbers('구분에 따라 · 이분법 · 사십이 초'), ['42초']);
   const md = ['## 인스타 릴스', '', '**캡션**', '', '```', '# 이건 캡션 속 주석', '본문', '```', '', '## 유튜브'].join('\n');
   assert.deepEqual(묶음.parseMarkdown(md, 'instagram'), { caption: '# 이건 캡션 속 주석\n본문' });
 });
@@ -848,78 +813,6 @@ test('⑰ 소리 빈자리 — 합계 · 최장이 다 넘으면 고칠 것, 하
   assert.equal(검사.gapFinding(판정([], 20)), null);
 });
 
-test('⑱ 미학 맹검(11-08 · 11-10 설계 18): 모든 편은 결과가 있어야 하고, 기각 · 빠짐 · 맹검 뒤 바뀐 영상은 고칠 것, 기각의 「맹검판단」은 확인할 것, 답 빠짐은 막힌 증거 + 대체 눈 결과가 있어야 확인할 것', (t) => {
-  // 11-12부터 ⑱ 기본은 권고(tools/lib/미학관문.js) — 이 시험은 옛 막음 판정을 보므로 SYNK_미학관문=막음을 켜고 끝나면 되돌린다
-  const 앞스위치 = process.env.SYNK_미학관문;
-  process.env.SYNK_미학관문 = '막음';
-  t.after(() => { if (앞스위치 === undefined) delete process.env.SYNK_미학관문; else process.env.SYNK_미학관문 = 앞스위치; });
-  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'aesthetic-'));
-  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
-  const 편 = (name, prep = {}) => { const dir = path.join(뿌리, name); fs.mkdirSync(path.join(dir, '게시'), { recursive: true }); return { name, dir, prep }; };
-  const 결과쓰기 = (b, body) => fs.writeFileSync(path.join(b.dir, '게시', '미학맹검.json'), JSON.stringify(body));
-  const 레벨 = (list) => list.map((f) => `${f.level}:${f.code}`);
-
-  assert.deepEqual(레벨(검사.aestheticFindings(편('synkbrief_옛편_20261104'), [])), ['고칠 것:aesthetic-missing'], '이미 만들어 둔 비축 편도 묻는다(11-08 「그냥 지금부터 걸어」)');
-  assert.deepEqual(레벨(검사.aestheticFindings(편('synkbrief_날짜없는편'), [])), ['고칠 것:aesthetic-missing']);
-  assert.deepEqual(레벨(검사.aestheticFindings(편('synkbrief_새편_20261109'), [])), ['고칠 것:aesthetic-missing']);
-  assert.deepEqual(레벨(검사.aestheticFindings(편('synkbrief_막힘_20261109', { 맹검못함: '아르곤 한도' }), [])), ['고칠 것:aesthetic-unverified'], '11-10 설계 18 — 「맹검못함」 글만으로는 못 넘는다(11-09 LAB 세 편)');
-
-  const 기각편 = 편('synkbrief_기각_20261110');
-  결과쓰기(기각편, { 만든때: new Date(Date.now() + 60_000).toISOString(), 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['[K7] 글자'] }, { 번호: '02', 판정: '고쳐서 냄', 점수: 6, 약점: ['끝'] }], 빠짐: ['03'] });
-  assert.deepEqual(레벨(검사.aestheticFindings(기각편, [])), ['고칠 것:aesthetic-incomplete', '고칠 것:aesthetic-reject', '확인할 것:aesthetic-fix']);
-  기각편.prep.맹검판단 = '빈 날 없음 — 가장 나은 판';
-  assert.deepEqual(레벨(검사.aestheticFindings(기각편, [])), ['고칠 것:aesthetic-incomplete', '확인할 것:aesthetic-reject', '확인할 것:aesthetic-fix'], '「맹검판단」은 아르곤이 본 기각만 내린다 — 답 빠짐은 막힌 증거가 없으면 그대로 고칠 것');
-
-  const 늦은편 = 편('synkbrief_늦음_20261110');
-  결과쓰기(늦은편, { 만든때: new Date(Date.now() - 3_600_000).toISOString(), 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
-  const 영상 = path.join(늦은편.dir, '최종.mp4'); fs.writeFileSync(영상, 'x');
-  assert.deepEqual(레벨(검사.aestheticFindings(늦은편, [영상])), ['고칠 것:aesthetic-stale'], '맹검 뒤 다시 렌더한 영상');
-  assert.deepEqual(레벨(검사.aestheticFindings(늦은편, [])), [], '그대로 냄뿐이면 조용하다');
-
-  // 11-10: 아르곤이 막혀 모든 화면 답이 빠진 결과가 남은 편 — 설계 18부터 「맹검판단」 · 「맹검못함」 글만으로는 안 넘는다. 다시 렌더한 판은
-  // 다시 맹검하고(막히면 tools/미학맹검.js가 막힌 증거를 남긴다), 막힌 증거 + 대체 눈(GPT → Opus) 결과가 있어야 확인할 것
-  const 빈편 = 편('LAB_빈결과_20261113');
-  결과쓰기(빈편, { 만든때: new Date(Date.now() - 3_600_000).toISOString(), 낱장: [], 빠짐: ['01', '02', '03'] });
-  const 새판 = path.join(빈편.dir, '최종.mp4'); fs.writeFileSync(새판, 'x');
-  const 옛판 = path.join(빈편.dir, '옛판.mp4'); fs.writeFileSync(옛판, 'x'); fs.utimesSync(옛판, new Date(Date.now() - 7_200_000), new Date(Date.now() - 7_200_000));
-  const 같이 = (prep, 영상) => 레벨(검사.aestheticFindings({ ...빈편, prep }, 영상));
-  assert.deepEqual(같이({}, [새판]), ['고칠 것:aesthetic-stale']);
-  assert.deepEqual(같이({ 맹검판단: '아르곤 줄 막힘' }, [새판]), ['고칠 것:aesthetic-stale'], '옛 판의 「맹검판단」은 다시 렌더한 판에 안 통한다');
-  assert.deepEqual(같이({ 맹검못함: '아르곤 줄 막힘' }, [새판]), ['고칠 것:aesthetic-stale'], '다시 렌더한 판은 다시 맹검 — 막혀도 증거가 남아 대체 눈으로 넘어간다');
-  assert.deepEqual(같이({}, [옛판]), ['고칠 것:aesthetic-incomplete']);
-  assert.deepEqual(같이({ 맹검판단: '아르곤 줄 막힘' }, [옛판]), ['고칠 것:aesthetic-incomplete'], '막힌 증거가 없는 옛 결과 — 글만으로는 못 넘는다');
-  assert.deepEqual(같이({ 맹검못함: '아르곤 줄 막힘' }, [옛판]), ['고칠 것:aesthetic-incomplete']);
-  // 막힌 증거(미학맹검.js 「막힘」) + 대체 눈 결과(게시/미학맹검_대체.json)가 있으면 확인할 것
-  const 막힌편 = 편('LAB_막힘대체_20261113', { 맹검못함: '11-09 아르곤 거절' });
-  결과쓰기(막힌편, { 만든때: new Date(Date.now() - 60_000).toISOString(), 화면: [{ 번호: '01', 컷: '순간@1.20' }], 낱장: [], 빠짐: ['01'], 막힘: [{ 묶음: 1, 화면: ['01'], 꼴: '거절', 보낸때: '2026-11-09 17:36:24', 첫줄: '저는 그런 것을 하도록 프로그램되지 않았습니다.' }] });
-  assert.deepEqual(레벨(검사.aestheticFindings(막힌편, [])), ['고칠 것:aesthetic-unverified']);
-  fs.writeFileSync(path.join(막힌편.dir, '게시', '미학맹검_대체.json'), JSON.stringify({ 만든때: new Date().toISOString(), 눈: 'gpt', 적중: { 기각: '5/8' }, 화면: [{ 번호: '01', 컷: '순간@1.20' }], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 7 }], 빠짐: [] }));
-  assert.deepEqual(레벨(검사.aestheticFindings(막힌편, [])), ['확인할 것:aesthetic-substitute']);
-  assert.deepEqual(레벨(검사.aestheticFindings(편('LAB_판단만_20261113', { 맹검판단: '빈 날 없음' }), [])), ['고칠 것:aesthetic-missing'], '결과가 아예 없으면 「맹검판단」만으로는 못 넘는다(그대로)');
-  const { aestheticBlock } = require('../tools/lib/미학관문.js');
-  assert.equal(aestheticBlock({ ...빈편, prep: { 맹검못함: '막힘' } }, [새판]), '맹검 뒤 영상 바뀜', '예약 큐 · 14시 게시도 같은 판정');
-  assert.equal(aestheticBlock(막힌편, []), null);
-  assert.equal(aestheticBlock({ ...빈편, prep: { 맹검판단: '막힘' } }, [새판]), '맹검 뒤 영상 바뀜');
-
-  // 11-10 지마: 씨앗이 나간 뒤 원본 그림을 고쳐 나라 판본을 다시 렌더했다 — 맹검은 고친 그림의 판본 영상으로 다시 받는다. 그 기록의 「영상」이
-  // 판본 영상이면(판본영상으로 넘김) 받고, 판본 영상이 맹검 뒤에 또 바뀌면 다시 맹검, 판본영상으로 안 넘기면 예전처럼 「다른 영상」
-  const 돌림편 = 편('LAB_돌림고침_20261031');
-  fs.mkdirSync(path.join(돌림편.dir, '게시', '판본', 'MN'), { recursive: true });
-  const 씨앗판 = path.join(돌림편.dir, '게시', '01-mn', 'video.mp4');
-  fs.mkdirSync(path.dirname(씨앗판), { recursive: true }); fs.writeFileSync(씨앗판, 'old'); fs.utimesSync(씨앗판, new Date(Date.now() - 86_400_000), new Date(Date.now() - 86_400_000));
-  const 판본판 = path.join(돌림편.dir, '게시', '판본', 'MN', 'video.mp4');
-  fs.writeFileSync(판본판, 'fixed'); fs.utimesSync(판본판, new Date(Date.now() - 600_000), new Date(Date.now() - 600_000));
-  결과쓰기(돌림편, { 만든때: new Date(Date.now() - 60_000).toISOString(), 영상: [{ 파일: 'LAB_돌림고침_20261031/게시/판본/MN/video.mp4', 이름: 'video.mp4', 크기: 5 }],
-    낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['[K26] 멈춘 그림'] }], 빠짐: [] });
-  const 판단 = { 맹검판단: '맹은 고침 — 남은 지적은 LAB 그림체 틀' };
-  assert.deepEqual(레벨(검사.aestheticFindings({ ...돌림편, prep: 판단 }, [씨앗판])), ['고칠 것:aesthetic-stale', '확인할 것:aesthetic-reject'], '판본영상을 안 넘기면 판본 맹검은 다른 영상');
-  assert.deepEqual(레벨(검사.aestheticFindings({ ...돌림편, prep: 판단 }, [씨앗판], { 판본영상: [판본판] })), ['확인할 것:aesthetic-reject'], '고친 판본으로 받은 맹검 — 기각은 「맹검판단」으로 확인할 것');
-  assert.deepEqual(레벨(검사.aestheticFindings({ ...돌림편, prep: {} }, [씨앗판], { 판본영상: [판본판] })), ['고칠 것:aesthetic-reject']);
-  fs.utimesSync(판본판, new Date(), new Date(Date.now() + 5_000));
-  assert.deepEqual(레벨(검사.aestheticFindings({ ...돌림편, prep: 판단 }, [씨앗판], { 판본영상: [판본판] })), ['고칠 것:aesthetic-stale', '확인할 것:aesthetic-reject'], '맹검한 판본 영상이 맹검 뒤 또 바뀌면 다시 맹검');
-  assert.equal(aestheticBlock({ ...돌림편, prep: 판단 }, [씨앗판], { 판본영상: [판본판] }), '맹검 뒤 영상 바뀜', '예약 큐 · 14시 게시도 같은 판정');
-});
-
 // ── 같은 언어 묶음(11-10 — 돌림 ⑥ · ⑫ · ⑫-2) ──
 test('⑫ 같은 언어 묶음 — 유튜브 같은 말은 24시간, 원장 languageGroup으로 묶고, 다른 플랫폼도 같은 말 두 계정은 24시간', () => {
   const yt = (account, language, time) => ({ account, platform: 'youtube', language, time });
@@ -951,7 +844,7 @@ test('⑫-2 같은 언어 묶음의 같은 파일 — 같은 영상 지문 · �
       'lab-th-youtube': { platform: 'youtube', countryCode: 'TH', language: 'th', timeZone: 'Asia/Bangkok' },
     };
     const 줄 = (key, over = {}) => ({ 꼴: '판본글/1', 언어: 'en', 줄: [
-      // 나라마다 낱말이 다른 글(11-11: 「Hello US!」 · 「Hello CA!」처럼 한 낱말만 바꾼 꼴은 이제 「바꿔 말한 꼴」 확인할 것이다)
+      // 나라마다 낱말이 다른 글(11-11: 「Hello US!」 · 「Hello CA!」처럼 한 낱말만 바꾼 꼴은 「바꿔 말한 꼴」이다)
       { id: 'h', 칸: '머리', 글: over.머리 || `${key}one ${key}two opening!` }, { id: 'q', 칸: '질문', 글: 'What does it mean?' },
       { id: 'e', 칸: '예문', 글: over.예문 || `An example in ${key}` }, { id: 'z', 칸: '끝질문', 글: over.끝질문 || `${key}three ${key}four ending?` }, { id: 'p', 칸: '게시글', 글: over.게시글 || `Caption ${key}` }] });
     const put = (key, { video = `${key}-video`, cover = `${key}-cover`, text = 줄(key), caption = `${key} caption` } = {}) => {
@@ -989,13 +882,10 @@ test('⑫-2 같은 언어 묶음의 같은 파일 — 같은 영상 지문 · �
     const plain = 검사.sameLanguageFindings(bundle, [us(), ca()]);
     assert.deepEqual(plain.map((f) => `${f.level}:${f.code}`), ['고칠 것:same-language-same-lines']);
     assert.match(plain[0].message, /첫 카드이\(가\) 같다/);
-    // 바꿔 말한 꼴(낱말 겹침이 절반 넘음)은 확인할 것 — 첫 카드 · 끝 질문만 보고, 가르치는 줄이 같은 예문 · 게시글은 겹침으로 가르지 않는다
+    // 바꿔 말한 꼴(낱말 겹침이 절반 넘음)은 넘어간다(12-25 — 뜬 다섯 편이 모두 그대로 나갔다)
     판본.US = put('US', { text: 줄('US', { 머리: 'He always told me “don’t”…', 예문: 'Last slice of pizza? 먹지 마! means do not eat', 끝질문: 'Who says this to you?' }) });
     판본.CA = put('CA', { text: 줄('CA', { 머리: 'He only ever told me “don’t”…', 예문: 'Last slice of poutine? 먹지 마! means do not eat', 끝질문: 'Tag a friend who never listens' }) });
-    const para = 검사.sameLanguageFindings(bundle, [us(), ca()]);
-    assert.deepEqual(para.map((f) => `${f.level}:${f.code}`), ['확인할 것:same-language-similar']);
-    assert.match(para[0].message, /첫 카드\(낱말 겹침 \d+% — 「He always told me/);
-    assert.doesNotMatch(para[0].message, /예문|끝 질문/);
+    assert.deepEqual(codes([us(), ca()]), []);
     판본.US = put('US');
     // 판본 글에 견줄 칸이 없으면 눈으로 본다
     판본.CA = put('CA', { text: { 줄: ['캐나다'] } });
@@ -1451,37 +1341,21 @@ test('12-07 v3 GE9 — timeZone 없는(기본 Asia/Seoul) LAB 계정에도 slot-
   assert.deepEqual(결과({ 형식: '오팔린실사' }, '2026-12-08T14:00:00+09:00'), []);
 });
 
-// ㉘ 시각 다양성 · ㉙ 자료 PDF(12-07) — ㉗ 바로 아래에 이어 붙고, 끄기 두 길 · 예외 비차단을 ㉗과 같은 꼴로 지킨다
-test('㉘ · ㉙ 연결: visualDiversityFindings · resourcePdfFindings를 내보내고, 끄기 두 길이 「건너뜀」에 남는다', () => {
-  const 검사 = require('../tools/올리기전검사.js');
-  assert.equal(검사.visualDiversityFindings, require('../tools/lib/시각다양성관문.js').visualDiversityFindings);
+test('㉙ 연결: resourcePdfFindings를 내보내고, 끄기 두 길이 「건너뜀」에 남는다', () => {
   assert.equal(검사.resourcePdfFindings, require('../tools/lib/자료PDF관문.js').resourcePdfFindings);
-  const 옛 = { 시: process.env.SYNK_시각다양성, 자: process.env.SYNK_자료PDF, 소: process.env.SYNK_소리박자 };
+  const 옛 = { 자: process.env.SYNK_자료PDF, 소: process.env.SYNK_소리박자 };
   try {
-    delete process.env.SYNK_시각다양성; delete process.env.SYNK_자료PDF; delete process.env.SYNK_소리박자;
+    delete process.env.SYNK_자료PDF; delete process.env.SYNK_소리박자;
     assert.deepEqual(검사.건너뜀목록({}), []);
-    assert.deepEqual(검사.건너뜀목록({ skipVisualDiversity: true, skipResourcePdf: true }), ['시각 다양성', '자료 PDF']);
-    process.env.SYNK_시각다양성 = '끔';
+    assert.deepEqual(검사.건너뜀목록({ skipResourcePdf: true }), ['자료 PDF']);
     process.env.SYNK_자료PDF = '끔';
-    assert.equal(검사.시각다양성끔({}), true);
     assert.equal(검사.자료PDF끔({}), true);
-    assert.deepEqual(검사.건너뜀목록({}), ['시각 다양성', '자료 PDF']);
+    assert.deepEqual(검사.건너뜀목록({}), ['자료 PDF']);
     // 꺼져 있으면 관문을 부르지도 않는다
-    assert.deepEqual(검사.시각다양성안전({}, {}, () => { throw new Error('불리면 안 된다'); }), []);
     assert.deepEqual(검사.자료PDF안전({}, {}, () => { throw new Error('불리면 안 된다'); }), []);
   } finally {
-    for (const [k, v] of [['SYNK_시각다양성', 옛.시], ['SYNK_자료PDF', 옛.자], ['SYNK_소리박자', 옛.소]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    for (const [k, v] of [['SYNK_자료PDF', 옛.자], ['SYNK_소리박자', 옛.소]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   }
-});
-
-test('㉘ 시각다양성안전: 관문이 던지면 확인할 것 한 줄 · 관문이 고칠 것을 내도 걸러 게시를 막지 않는다', () => {
-  const 검사 = require('../tools/올리기전검사.js');
-  const r = 검사.시각다양성안전({}, {}, () => { throw new Error('기획.md를 못 읽었다\n둘째 줄'); });
-  assert.deepEqual(r.map((f) => [f.level, f.code]), [[규칙.LOOK, 'visual-diversity-failed']]);
-  assert.match(r[0].message, /기획\.md를 못 읽었다\)/);
-  const 섞임 = 검사.시각다양성안전({}, {}, () => [{ level: 규칙.FIX, code: 'x' }, { level: 규칙.LOOK, code: 'opalin-member-repeat' }]);
-  assert.deepEqual(섞임.map((f) => f.code), ['opalin-member-repeat']);
-  assert.deepEqual(검사.시각다양성안전({}, {}, () => undefined), []);
 });
 
 test('㉙ 자료PDF안전: 관문이 던지면 확인할 것 한 줄, 정상 결과는 그대로', () => {
@@ -1492,9 +1366,9 @@ test('㉙ 자료PDF안전: 관문이 던지면 확인할 것 한 줄, 정상 결
   assert.deepEqual(검사.자료PDF안전({}, {}, () => 정상), 정상);
 });
 
-test('㉘ · ㉙ run 연결: 오팔린 멤버 잇달음은 확인할 것, 깨진 자료 PDF는 고칠 것으로 결과에 들어가고 --건너뛰기면 빠진다', async () => {
+test('㉙ run 연결: 깨진 자료 PDF는 고칠 것으로 결과에 들어가고 --건너뛰기면 빠진다', async () => {
   const 검사 = require('../tools/올리기전검사.js');
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), '시각자료연결-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '자료연결-'));
   // 가짜 저장소 뿌리(docs/마케팅 + tools)를 세워 묶음.load가 실제 저장소 docs/마케팅을 훑지 않게 격리한다(syntax-check 희소 체크아웃 보호)
   const mkt = path.join(root, 'docs', '마케팅');
   fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
@@ -1507,29 +1381,21 @@ test('㉘ · ㉙ run 연결: 오팔린 멤버 잇달음은 확인할 것, 깨진
     return dir;
   };
   try {
-    편('LAB_오팔린인사_mn_20261207', { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-08', 출연멤버: '윤슬', 오팔린포맷: '현지어인사', 판: [] });
-    const dir = 편('LAB_오팔린억양_mn_20261208', { 브랜드: 'LAB', 형식: '오팔린실사', 슬롯: '2026-12-09', 출연멤버: '윤슬', 오팔린포맷: '한단어억양', 판: [] });
+    const dir = 편('LAB_자료연결_mn_20261208', { 브랜드: 'LAB', 슬롯: '2026-12-09', 판: [] });
     fs.writeFileSync(path.join(dir, '게시', '자료_시험.pdf'), 'not a pdf');
     const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipMusicAuto: true };
     const { findings } = await 검사.run(dir, opts);
     const 걸림 = codes(findings);
-    assert.ok(걸림.includes(`${규칙.LOOK}:opalin-member-repeat`), 걸림.join('\n'));
-    assert.ok(!걸림.includes(`${규칙.LOOK}:opalin-format-repeat`));
     assert.ok(걸림.includes(`${규칙.FIX}:resource-pdf-invalid`), 걸림.join('\n'));
-    const 꺼짐 = await 검사.run(dir, { ...opts, skipVisualDiversity: true, skipResourcePdf: true });
-    const 끔 = codes(꺼짐.findings);
-    assert.ok(!끔.some((c) => /opalin-|visual-diversity|resource-pdf/.test(c)), 끔.join('\n'));
-    // ㉙만 꺼도 검사 기록 「건너뜀」에 참고로 남는다(조용히 빠지지 않는다)
-    const 자료만끔 = await 검사.run(dir, { ...opts, skipResourcePdf: true });
-    assert.ok(자료만끔.record.건너뜀.includes('자료 PDF'), JSON.stringify(자료만끔.record.건너뜀));
-    assert.ok(!자료만끔.record.건너뜀.includes('시각 다양성'));
-    assert.ok(!codes(자료만끔.findings).some((c) => /resource-pdf/.test(c)));
-    assert.ok(꺼짐.record.건너뜀.includes('자료 PDF') && 꺼짐.record.건너뜀.includes('시각 다양성'));
+    const 꺼짐 = await 검사.run(dir, { ...opts, skipResourcePdf: true });
+    assert.ok(!codes(꺼짐.findings).some((c) => /resource-pdf/.test(c)));
+    // 꺼도 검사 기록 「건너뜀」에 참고로 남는다(조용히 빠지지 않는다)
+    assert.ok(꺼짐.record.건너뜀.includes('자료 PDF'), JSON.stringify(꺼짐.record.건너뜀));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('⑦ AI 표시 정책 보강(2026-12-08): 틱톡 누락 2026-12-09부터 고칠 것 · AI표시 false 오기재 교차 검사 · 구조화 AI표시판단 예외 · 1·2차 교차 검수 전수 반영', () => {
-  const 경고정리 = require('../tools/lib/경고정리.js');
+  const { 알림줄 } = require('../tools/lib/알림묶기.js');
   const plate = (platform, ai, account = `acc-${platform}`, time = null) => ({ account, platform, blog: false, video: { path: 'v.mp4', exists: true, reduced: false }, ai, time, index: 0 });
   // 1. 날짜 해석(A1 · GA4 · GA6): 단일 날짜·시각만 채택, 범위 문자열(20261208~20261209)은 거절해 다음 출처(슬롯)로 넘김, 미확인 날짜는 fail-closed
   assert.equal(검사.bundleDateYmd({ name: 'LAB_녹틴인사_mn_20261208', prep: { 슬롯: '2026-12-09' } }), '20261208');
@@ -1665,7 +1531,7 @@ test('⑦ AI 표시 정책 보강(2026-12-08): 틱톡 누락 2026-12-09부터 �
   );
   assert.deepEqual(partialReason.map((f) => `${f.level}:${f.code}`), ['고칠 것:ai-label-mismatch']);
   assert.match(partialReason[0].message, /AI 나레이션 음성 파일/);
-  //   - GA3 · GA5 · GA7 · 2C: 모든 추론 축을 엄격 열거형으로 선언한 판만 완화, 경고 본문은 true 강제 대신 확인 안내 + enum 고정 문구, 경고정리 호환
+  //   - GA3 · GA5 · GA7 · 2C: 모든 추론 축을 엄격 열거형으로 선언한 판만 완화, 경고 본문은 true 강제 대신 확인 안내 + enum 고정 문구, 알림 묶기 호환
   const scoped = 검사.aiLabelFindings(
     { name: 'PULSE_실사촬영_20261209', prep: { 브랜드: 'PULSE', AI표시판단: {
       'pulse-yt': { 근거: { 시각: '직접촬영', 음성: '직접녹음' } },
@@ -1683,10 +1549,7 @@ test('⑦ AI 표시 정책 보강(2026-12-08): 틱톡 누락 2026-12-09부터 �
   const excusedItem = scoped.find((f) => f.where === 'pulse-yt');
   assert.match(excusedItem.message, /현재 AI 표시와 비AI 제작 근거를 확인한다 · 「AI표시판단」: 시각=직접촬영 · 음성=직접녹음$/);
   assert.doesNotMatch(excusedItem.message, /true로 고친다/);
-  assert.match(경고정리.이력글(excusedItem), /^「AI표시판단」: 시각=직접촬영 · 음성=직접녹음 · pulse-yt · /);
-  const folded = 경고정리.경고분류([excusedItem], new Set());
-  assert.equal(folded.접힘.length, 1);
-  assert.equal(folded.새로뜸.length, 0);
+  assert.deepEqual(알림줄([excusedItem]), [], '근거를 적은 판은 이미 답한 것이라 다시 알리지 않는다');
 });
 
 test('⑦ 단일 음성 수집기 · 세 진입점 패리티(설계 검토 1A · r2 A2/GA2/GA5 · r3 GA1/GA2/GA3/GA7 · E1~E5)', async () => {
@@ -1710,7 +1573,7 @@ test('⑦ 단일 음성 수집기 · 세 진입점 패리티(설계 검토 1A ·
       '게시/01/게시문안.txt': '[제목]\nT\n\n[설명]\nD',
     };
     const ytChannel = { channels: [{ id: 'ch-sb', name: 'synkbrief', platform: 'youtube', active: true, canPublish: true, capability: { canPublish: true, mode: 'automatic', connection: { profile: 'synkbrief' }, options: ['language', 'audioLanguage', 'madeWithAi'] } }] };
-    const runOpts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+    const runOpts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true };
 
     const checkParity = (dir, { withMain = false, expectBlocked, label }) => {
       const b = withMain ? { ...묶음.load(dir), mediaRoot: mainRoot } : 묶음.load(dir);
@@ -1870,7 +1733,7 @@ test('⑦ run · 작업실예약 연결(GA1 · GA4 · CA2): 2026-12-09 오팔린
       '게시/02-tt/upload_10MB.mp4': 'x',
       '게시/02-tt/캡션.txt': 'Caption',
     });
-    const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+    const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true };
     const { findings } = await 검사.run(dir, opts);
     const list = findings.map((f) => `${f.level}:${f.code}:${f.where}`);
     assert.ok(list.includes('고칠 것:ai-label-mismatch:lab-youtube'), list.join('\n'));
@@ -2413,7 +2276,7 @@ test('run()은 LAB 이야기 원본의 이해 시험 기록이 없거나 허용 
   const mkt = path.join(root, 'docs', '마케팅');
   fs.mkdirSync(mkt, { recursive: true });
   fs.writeFileSync(path.join(mkt, 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram' } } }));
-  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+  const opts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true };
   const code = 'lab-story-missing-audience-test';
   const 판정 = async (name, 기록, extra = {}) => {
     const dir = 편만들기(root, name, {

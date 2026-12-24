@@ -345,6 +345,25 @@ test('회귀시험: 범주 · 구간이 어긋난 탐지는 TP가 아니고, 한
   assert.equal(onlyDefects.adopted, false);
 });
 
+test('회귀시험: 시청자를 못 부른 사례는 틀린 것이 아니라 못 잰 것이고, 다시 돌리면 그 사례부터 잇는다', async () => {
+  const outDir = path.join(dir, 'bench-resume');
+  const 본다 = watcher(new Set(['d1', 'd2', 'd3']));
+  let 부름 = [];
+  const 끊김 = (a) => { const id = path.basename(a.videoPath, '.mp4'); 부름.push(id); if (['d3', 'n1', 'n2'].includes(id)) throw new Error('쓸 수 있는 계정이 없다'); return 본다(a); };
+  const 첫 = await runRegressionBenchmark({ manifestPath, analyzeImpl: stubAnalyze, watchImpl: 끊김, outDir });
+  assert.deepEqual([첫.TP, 첫.FN, 첫.FP, 첫.TN, 첫.못잼], [2, 0, 0, 0, 3]);
+  assert.equal(첫.adopted, false);
+  assert.deepEqual(첫.cases.map((c) => c.outcome), ['TP', 'TP', '못잼', '못잼', '못잼']);
+  부름 = [];
+  const 이음 = await runRegressionBenchmark({ manifestPath, analyzeImpl: stubAnalyze, watchImpl: (a) => { 부름.push(path.basename(a.videoPath, '.mp4')); return 본다(a); }, outDir });
+  assert.deepEqual(부름, ['d3', 'n1', 'n2']);
+  assert.deepEqual([이음.TP, 이음.TN, 이음.못잼, 이음.adopted], [3, 2, 0, true]);
+  // 다른 눈으로 재면 앞 결과를 쓰지 않는다
+  부름 = [];
+  await runRegressionBenchmark({ manifestPath, analyzeImpl: stubAnalyze, watchImpl: (a) => { 부름.push(1); return 본다(a); }, outDir, model: 'astra' });
+  assert.equal(부름.length, 5);
+});
+
 test('CLI --회귀시험은 채용이면 0, 아니면 1', async () => {
   let text = '';
   assert.equal(await main(['--회귀시험', manifestPath, '--json'], { stdout: (s) => { text += s; }, analyzeImpl: stubAnalyze, watchImpl: watcher(new Set(['d1', 'd2', 'd3'])) }), 0);

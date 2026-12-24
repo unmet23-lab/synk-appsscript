@@ -287,7 +287,6 @@ test('주간증류 GA1 · GA4: 정본 목록은 포집기의 실제 시그니처
   const { 단계들 } = req(path.join(REPO, 'tools', '고르심장부.js'));
   const { DEFECTS } = req(path.join(REPO, 'tools', '탈락컷보관.js'));
   const horizons = /const REWARD_HORIZONS = new Set\(\[([^\]]+)\]\)/.exec(읽(path.join(REPO, 'tools', '원장드레인.mjs')))[1].match(/'([A-Z0-9_]+)'/g).map((x) => x.slice(1, -1));
-  assert.ok(읽(path.join(REPO, 'tools', '맞대결심사.mjs')).includes("taskSignature: 'taste.pairwise.vote'"));
   assert.ok(읽(path.join(REPO, 'tools', '검수묶음.mjs')).includes("'guard.review.p0_resolved' : 'guard.review.p1_resolved'"));
   const captures = { 'lib/현지어선검사.js': 'fluency.locale_prefilter.verdict', 'SHIFT적재분류.js': 'motif.shift_triage.verdict',
     '크레딧작업/팁적용안.js': 'motif.tip_triage.verdict', 'lib/contest-eligibility.cjs': 'motif.contest_elig.verdict',

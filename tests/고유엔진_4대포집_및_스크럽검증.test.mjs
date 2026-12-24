@@ -401,7 +401,7 @@ test('실전 판정 여섯 종류는 스풀에 원문 없이 남고 모두 내�
   const secret = '비공개메모', mediaPath = path.join(dir, '비공개영상.mp4');
   const bundle = { name: mediaPath, prep: { 브랜드: 'synkbrief' } };
   const result = { 결과: '작은 흠', 메모: secret, 갈래: [secret], 독립검수: secret, 파일: [{ 경로: mediaPath, 해시: sha('video') }] };
-  const blind = { 이름: secret, 화면들: [{ 파일: mediaPath, 지문: sha('frame') }, { 본보기: true, 지문: secret }],
+  const blind = { 이름: secret, 화면들: [{ 파일: mediaPath, 지문: sha('frame') }],
     모음: { 낱장: ['기각', '고쳐서 냄', '그대로 냄'].map(판정 => ({ 판정, 약점: secret })), 쌍: [{}] }, 반복약점: [secret] };
   const eye = { 눈: 'opus', 편: mediaPath, 의도: secret, 참고: [secret] };
   await 포집최종확인판정(bundle, result, { spoolDir });
@@ -792,7 +792,7 @@ test('몽골어 대조의 기본 판정과 L0 조기 종료는 출력과 종료 
     const stub = (id, exports) => { require.cache[local.resolve(id)] = { loaded: true, exports }; };
     stub('./lib/몽골어맞춤법.js', { 맞춤법검사: async () => ({ 의심: [], 허용: [] }) });
     stub('./lib/제미나이구독호출.js', { 부르기: async ({ model, schema }) =>
-      ({ model, text: schema ? JSON.stringify({ 판정: '정상', 이유: '' }) : '인사' }) });
+      ({ model, text: schema ? JSON.stringify({ 지적: [{ 칸: '철자', 문제: 'уу', 고칠말: 'үү', 까닭: '' }], 틀림: [] }) : '인사' }) });
     require('node:module').runMain();`;
   for (const enabled of ['0', '1']) {
     const run = mode => {
@@ -1740,31 +1740,4 @@ test('이해도 포집이 예외를 던져도 금지선 차단을 그대로 돌�
     assert.ok(result.ran && result.hardBlocked);
     assert.deepEqual(result.forbiddenHits, ['forbidden']);
   } finally { require.cache[id] = cached; }
-});
-
-test('기준안이 하나일 때만 채택과 기각을 기록하고 순수 대결에는 승패 ID만 남긴다', async t => {
-  const { dir } = fixture(t);
-  const { recordVote, KEY_FILE } = await import('../tools/맞대결심사.mjs');
-  const seen = [];
-  t.mock.method(capture, 'captureTasteDiff', row => seen.push(row));
-  for (const [a, b, winnerSymbol, choice] of [[true, false, 'A', 'reject'], [false, true, 'A', 'accept'],
-    [false, true, 'B', 'reject'], [false, false, 'A'], [true, true, 'B']]) {
-    const match = { matchId: 'M01', A: 'left', B: 'right' };
-    fs.writeFileSync(path.join(dir, KEY_FILE), JSON.stringify({ matches: [match],
-      candidates: [{ id: 'left', isReference: a }, { id: 'right', isReference: b }] }));
-    recordVote({ outDir: dir, matchId: 'M01', judge: '유호님', winnerSymbol,
-      axisWinners: { scrollStop: 'B', opticalRealism: 'A', impactRecall: 'B' },
-      weakestMoment: '0:04 둘째 컷 정적', preserveStrength: '0:00 첫 프레임 역광', singleNextUpgrade: '0:06 타격음 맞추기' });
-    const r = seen.pop();
-    assert.ok(!Object.hasOwn(r.stateSnapshot, 'passed') && !Object.hasOwn(r.aiDraftPayload, 'choice'));
-    assert.equal(r.humanFinalPayload.choice, choice);
-    assert.equal(r.humanFinalPayload.candidateId, match[winnerSymbol]);
-    if (choice) {
-      assert.deepEqual(r.candidateActions, ['accept', 'reject']);
-      assert.deepEqual(r.rejectedAlternatives, [choice === 'accept' ? 'reject' : 'accept']);
-    } else {
-      assert.ok(!Object.hasOwn(r.humanFinalPayload, 'choice'));
-      assert.deepEqual(r.candidateActions, ['left', 'right']);
-    }
-  }
 });

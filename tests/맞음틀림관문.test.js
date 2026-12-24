@@ -82,19 +82,24 @@ test('판본 글의 ❌도 틀림 표시로 본다', () => {
   assert.deepEqual(코드of(found), [`${LOOK}:right-wrong-sign`]);
 });
 
-test('칸이 없으면 틀림 표시가 있든 없든 고칠 것(모든 LAB 편이 칸을 적는다)', () => {
-  assert.deepEqual(코드of(rightWrongFindings(편({ 코드: 산호만 }))), [`${FIX}:right-wrong-row`]);
-  assert.deepEqual(코드of(rightWrongFindings(편({ 코드: 표시없음 }))), [`${FIX}:right-wrong-row`]);
+test('새 편 — 칸이 없으면(기획.md가 없어도 같다) 화면 코드로 정한다: 틀림 표시가 없으면 지나가고, 있으면 두 색을 본다', () => {
+  for (const 기획 of [true, false]) {
+    assert.deepEqual(rightWrongFindings(편({ 기획, 코드: 표시없음 })), [], '표시가 없으면 「없음」');
+    assert.deepEqual(rightWrongFindings(편({ 기획, 코드: 두색 })), [], '표시가 있고 두 색도 있으면 「있음」');
+    const found = rightWrongFindings(편({ 기획, 코드: 산호만 }));
+    assert.deepEqual(코드of(found), [`${FIX}:right-wrong-color`]);
+    assert.match(found[0].message, new RegExp(`${OK}.*${NG}`));
+    assert.match(found[0].message, /맞음틀림 \| 없음/, '틀린 말 표시가 아닐 때 푸는 길');
+    assert.deepEqual(코드of(rightWrongFindings(편({ 기획, 코드: 표시없음, 글: '{"pills": ["❌ «사!»"]}' }))), [`${FIX}:right-wrong-color`], '판본 글의 ❌');
+  }
 });
 
-test('새 편 — 기획.md가 없으면 틀림 표시가 있든 없든 고칠 것(짐작으로 못 찾는 꼴이어도 같다)', () => {
-  assert.deepEqual(코드of(rightWrongFindings(편({ 기획: false, 코드: 산호만 }))), [`${FIX}:right-wrong-row`]);
-  assert.deepEqual(코드of(rightWrongFindings(편({ 기획: false, 코드: 표시없음 }))), [`${FIX}:right-wrong-row`]);
+test('새 편 — 칸도 화면 코드도 없거나 못 읽은 파일이 있으면 기계가 못 정하니 칸을 적으라고 막는다', () => {
+  assert.deepEqual(코드of(rightWrongFindings(편({}))), [`${FIX}:right-wrong-row`]);
   assert.deepEqual(코드of(rightWrongFindings(편({ 기획: false }))), [`${FIX}:right-wrong-row`]);
-  // HTML 엔티티로 적은 ❌는 글 검사가 못 찾지만, 기획.md가 없으니 그대로 막힌다
-  const 엔티티 = 'export const A = () => <span>&#x274C; 반말</span>;\n';
-  assert.equal(signOfCode(엔티티), null);
-  assert.deepEqual(코드of(rightWrongFindings(편({ 기획: false, 코드: 엔티티 }))), [`${FIX}:right-wrong-row`]);
+  const 못읽음 = rightWrongFindings(편({ 코드: 표시없음, 글: '{깨진 글' }));
+  assert.deepEqual(코드of(못읽음), [`${FIX}:right-wrong-row`]);
+  assert.match(못읽음[0].message, /판본\/MN\.json/);
 });
 
 test('칸 값이 없음 · 있음으로 시작하지 않으면 고칠 것', () => {

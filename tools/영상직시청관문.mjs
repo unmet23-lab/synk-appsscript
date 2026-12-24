@@ -11,6 +11,7 @@
  *   node tools/영상직시청관문.mjs --회귀시험 <매니페스트.json> [--밖 <폴더>] [--json]
  * 매니페스트: { cases: [{ id, video, expectedDefect: true|false, expectedCategory?, expectedWindow?: [s, e] }] }
  *   (video는 매니페스트 폴더 기준 상대 경로 가능. 정답 칸은 시청자에게 넘기지 않는다 — 블라인드.)
+ *   --밖을 주면 같은 눈으로 이미 본 같은 영상은 다시 부르지 않는다. 구독 한도로 끊기면 같은 명령으로 못 잰 사례부터 잇는다.
  * 종료 코드: 직시청 0 = 결함 없음, 1 = 결함 있음 / 회귀시험 0 = 채용, 1 = 불채용 / 2 = 실행 실패.
  */
 
@@ -34,6 +35,7 @@ export const ADOPT = Object.freeze({ minRecall: 0.80, maxFpr: 0.15 });
 const DEFAULT_MODEL = 'gemini-4-carbon';
 const ASTRA = require('./lib/GPT검수모델.js').GPT검수.모델;
 const CROSS_MODELS = [DEFAULT_MODEL, ASTRA];
+const requestModel = (o) => (o.crossWatch ? CROSS_MODELS.join('+') : isAstraModel(o.model) ? ASTRA : o.model || DEFAULT_MODEL);
 export const isAstraModel = model => /^(?:gpt-6\.3-astra|astra)$/i.test(String(model || '').trim());
 
 /* 창작 수정 제안 필드(키 이름) — 어디에 있든 지운다. */
@@ -252,13 +254,13 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
     files: [{ videoPath, name: WATCH_TARGET, videoSha256 }], runAgy, 계정, 고르기, timeoutMs });
 }
 
-// 단독 직시청과 블라인드 맞대결은 같은 계정 확인, 샌드박스, 정리 절차를 쓴다.
+// 직시청과 소리 설계(sfx_네온설계.mjs)는 같은 계정 확인, 샌드박스, 정리 절차를 쓴다.
 // 12-16 유호님 「agy에 남겨야하는거 제외하고 일단 둘 다 옮겨줘」로 영상도 웹 카본 여섯 줄에 먼저 보내 봤으나, 같은 날 a · c 두 줄 모두 영상을 붙이자
 // 「동영상 제작에 관한 알림 · 동의」 창이 떠 보내기가 멈췄다. 같은 날 오후 「권리 동의 창 뜨면 동의하도록 해서 웹으로 해」로 기본을 웹으로 바꿨다 —
 // 직시청웹부르기가 그 허락 원문을 실어 페이지가 그 창의 「동의」만 누르고, 소리를 직접 듣지 못했다는 웹 답(11-05 · 11-15에 있었다)은 버린다.
 // 웹이 막히거나 소리를 못 들었으면 그때만 아래 agy로 간다. SYNK_CARBON_ROUTE=agy면 처음부터 agy다. runAgy를 주입한 부름(시험 · 손으로 고른 agy)은 웹을 건너뛴다.
 // 2027-01-03까지는 통로고르기가 영상 검수도 처음부터 agy로 준다(12-24 유호님 「웹으로 하지말고 1월 3일까지는 agy검수 필요할때는 전부 cli 나 터미널로」).
-// 맞대결의 업계 최상급 레퍼런스도 같은 길이다(12-16 「래퍼런스 분석만하는거니까 이것도 카본으로 보내」).
+// 업계 최상급 레퍼런스도 같은 길이다(12-16 「래퍼런스 분석만하는거니까 이것도 카본으로 보내」).
 export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정, 고르기, timeoutMs = 180_000 }) {
   if (typeof runAgy !== 'function' && typeof runWeb !== 'function' && process.env.NODE_TEST_CONTEXT) {
     throw new Error('시험(node --test) 안에서는 실제 agy를 부르지 않는다 — runAgy를 주입하거나 watchImpl을 쓴다');
@@ -547,7 +549,7 @@ async function watchSnapshot(o, video, snapPath) {
 
   const request = {
     schema: 'synk-native-watch-request/v1',
-    model: o.crossWatch ? CROSS_MODELS.join('+') : isAstraModel(o.model) ? ASTRA : o.model || DEFAULT_MODEL,
+    model: requestModel(o),
     ...(o.crossWatch ? { crossModels: [...CROSS_MODELS] } : {}),
     thinking: 'high',
     media: [{ kind: 'video', mimeType: 'video/mp4', file: videoName, sizeBytes, streams: { video: true, audio: hasAudio }, source: 'native-mp4' }],
@@ -606,11 +608,20 @@ function overlaps(f, w, pad = 0.5) {
   return f.startSec <= Number(w[1]) + pad && f.endSec >= Number(w[0]) - pad;
 }
 
+// 같은 눈이 같은 영상을 이미 본 결과 → 그대로 쓴다. 없거나 다르면 null
+function 본결과(outDir, video, o) {
+  let r;
+  try { r = readJson(path.join(outDir, '직시청_결과.json')); } catch { return null; }
+  return r.watched && !r.invalidResponse && r.model === requestModel(o) && r.videoSha256 === sha256File(video) ? r : null;
+}
+
 /**
  * 결함 · 정상 사례를 블라인드로 돌려 채용 여부를 정한다.
  * 결함 사례는 (기대 범주 · 기대 구간이 있으면 그것과 맞는) 결함을 하나라도 내면 TP, 아니면 FN.
- * 정상 사례는 결함을 하나라도 내면 FP, 아니면 TN. 실행 실패는 보수적으로 결함 사례 FN · 정상 사례 FP.
- * 채용: recall >= 0.80 && fpr <= 0.15 && 결함 사례 1+ && 정상 사례 1+.
+ * 정상 사례는 결함을 하나라도 내면 FP, 아니면 TN. 답이 무효면 보수적으로 결함 사례 FN · 정상 사례 FP로 센다.
+ * 시청자를 아예 못 부른 사례는 「못잼」이다 — 비율에 넣지 않고, 하나라도 있으면 채용하지 않는다(2026-12-25 — 계정이 없어 못 본
+ * 열네 편이 검출률 0 · 헛짚음 0.9로 셈에 들어갔다).
+ * 채용: recall >= 0.80 && fpr <= 0.15 && 결함 사례 1+ && 정상 사례 1+ && 못잼 0.
  */
 export async function runRegressionBenchmark(o = {}) {
   let manifest = o.manifest;
@@ -634,7 +645,7 @@ export async function runRegressionBenchmark(o = {}) {
     }
   });
   const outRoot = o.outDir ? path.resolve(o.outDir) : null;
-  let TP = 0, FP = 0, TN = 0, FN = 0;
+  let TP = 0, FP = 0, TN = 0, FN = 0, 못잼 = 0;
   const rows = [];
   const perCategory = Object.fromEntries(CATEGORIES.map((k) => [k, { TP: 0, FN: 0, total: 0, recall: null }]));
   for (const [i, c] of cases.entries()) {
@@ -650,8 +661,9 @@ export async function runRegressionBenchmark(o = {}) {
       if (path.dirname(outDir) !== outRoot) throw new Error(`사례 폴더가 결과 폴더 밖을 가리킨다: ${maskString(caseDir)}`);
     }
     try {
+      r = 본결과(outDir, video, o);
       // 블라인드: 정답 칸(expectedDefect · expectedCategory · expectedWindow)은 넘기지 않는다.
-      r = await runNativeWatch({
+      r ||= await runNativeWatch({
         video, focusOnly: false, dryRun: false, model: o.model, crossWatch: o.crossWatch,
         carbonWatchImpl: o.carbonWatchImpl, astraWatchImpl: o.astraWatchImpl, runAstra: o.runAstra,
         watchImpl: o.watchImpl, analyzeImpl: o.analyzeImpl, timeoutMs: o.timeoutMs, runAgy: o.runAgy,
@@ -663,10 +675,11 @@ export async function runRegressionBenchmark(o = {}) {
     const matched = findings.filter((f) => (!c.expectedCategory || f.category === (CATEGORY_ALIAS.get(c.expectedCategory) || c.expectedCategory))
       && (!Array.isArray(c.expectedWindow) || overlaps(f, c.expectedWindow)));
     let outcome;
-    if (c.expectedDefect) outcome = !error && matched.length ? 'TP' : 'FN';
+    if (!r) outcome = '못잼';
+    else if (c.expectedDefect) outcome = !error && matched.length ? 'TP' : 'FN';
     else outcome = error || findings.length ? 'FP' : 'TN';
-    if (outcome === 'TP') TP++; else if (outcome === 'FN') FN++; else if (outcome === 'FP') FP++; else TN++;
-    if (c.expectedDefect && c.expectedCategory) {
+    if (outcome === 'TP') TP++; else if (outcome === 'FN') FN++; else if (outcome === 'FP') FP++; else if (outcome === 'TN') TN++; else 못잼++;
+    if (r && c.expectedDefect && c.expectedCategory) {
       const pc = perCategory[CATEGORY_ALIAS.get(String(c.expectedCategory)) || String(c.expectedCategory)];
       if (pc) { pc.total++; if (outcome === 'TP') pc.TP++; else pc.FN++; }
     }
@@ -676,9 +689,9 @@ export async function runRegressionBenchmark(o = {}) {
   const totalNormal = TN + FP;
   const recall = totalDefect ? TP / totalDefect : 0;
   const fpr = totalNormal ? FP / totalNormal : 0;
-  const adopted = recall >= ADOPT.minRecall && fpr <= ADOPT.maxFpr && totalDefect >= 1 && totalNormal >= 1;
+  const adopted = recall >= ADOPT.minRecall && fpr <= ADOPT.maxFpr && totalDefect >= 1 && totalNormal >= 1 && !못잼;
   const result = maskPrivate({
-    schema: BENCH_SCHEMA, TP, FP, TN, FN, totalDefect, totalNormal,
+    schema: BENCH_SCHEMA, TP, FP, TN, FN, 못잼, totalDefect, totalNormal,
     recall: Math.round(recall * 10000) / 10000, fpr: Math.round(fpr * 10000) / 10000,
     thresholds: { ...ADOPT }, adopted, cases: rows,
     perCategory: Object.fromEntries(Object.entries(perCategory).map(([k, v]) => [k, { ...v, recall: v.total ? Math.round((v.TP / v.total) * 10000) / 10000 : null }])),
@@ -698,7 +711,7 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   if (o.regression) {
     const r = await runRegressionBenchmark({ ...deps, manifestPath: o.regression, outDir: o.outDir, model: o.model, crossWatch: o.crossWatch });
     if (o.json) out(`${JSON.stringify(r, null, 2)}\n`);
-    else out(`${r.adopted ? '채용' : '불채용'} — recall ${r.recall} · fpr ${r.fpr} (TP ${r.TP} · FN ${r.FN} · FP ${r.FP} · TN ${r.TN})\n`);
+    else out(`${r.adopted ? '채용' : '불채용'} — recall ${r.recall} · fpr ${r.fpr} (TP ${r.TP} · FN ${r.FN} · FP ${r.FP} · TN ${r.TN}${r.못잼 ? ` · 못 잰 사례 ${r.못잼}` : ''})\n`);
     return r.adopted ? 0 : 1;
   }
   if (!o.video) { console.error(USAGE); return 2; }

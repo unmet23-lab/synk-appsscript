@@ -89,14 +89,13 @@ test('영상세션재기는 압축 뒤 훅이 넣은 한 장을 「압축 뒤 �
   assert.equal(out.합.제출_규칙, 1, '그 문맥의 굽기 제출은 규칙이 있던 제출로 센다');
 });
 
-test('1~3단계 신규 영상 도구(AE 조립 · 마감 레일 · 색 연속성 · 직시청 관문 · 비트 그리드 · 맞대결 심사) 부름도 영상 일로 잡는다', () => {
+test('1~3단계 신규 영상 도구(AE 조립 · 마감 레일 · 색 연속성 · 직시청 관문 · 비트 그리드) 부름도 영상 일로 잡는다', () => {
   for (const command of [
     'node tools/vfx/에펙_조립.mjs --계획 a.json --밖 out --모드 ai직결',
     'node tools/vfx/마감레일.mjs a.mp4',
     'node tools/모션색연속성.js final.mp4',
     'node tools/영상직시청관문.mjs final.mp4',
     'node tools/비트그리드.mjs song.wav',
-    'node tools/맞대결심사.mjs a.mp4 b.mp4',
   ]) assert.equal(didVideoWork(거듭(bash(command))), true, command);
 });
 

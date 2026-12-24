@@ -53,7 +53,6 @@ const path = require('node:path');
 const { handleOf, VIDEO, load: 묶음읽기, plates: 묶음판, platformOf } = require('./lib/게시묶음.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { uploadBitrateProblem, probeUploadProblemSync, hasInspectionHash } = require('./lib/upload-audio-bitrate.cjs');
-const { aestheticBlock } = require('./lib/미학관문.js');
 const { aiLabelFindings, formatAiLabelBlock } = require('./lib/AI표시관문.js');
 const T = require('./lib/계정시간.js');
 const { rowOf, TRIAL, WITHDRAWN } = require('./게시장부.js');
@@ -215,27 +214,6 @@ function checkOf(prep, needsBooking) {
   return { result, stale: false };
 }
 
-// ⑱이 맹검과 견줄 판 영상 — 올리기 전 검사(tools/올리기전검사.js의 videos)와 같은 묶음: 돌림 아닌 판의 있는 영상. 검사 기록(「검사」.파일)은
-// 이미 나간 씨앗 판을 다시 재지 않아 빠지므로, 돌림 원본에 판을 단 뒤 다시 검사하면 판본 영상만 남는다 — 그 기록으로 보면 씨앗 영상을
-// 맹검한 기록이 「판 영상이 아니다」로 헛막힌다(11-11 Fable 5.2 검수 P1-1, 「화날때」). 묶음을 못 읽으면 예전처럼 검사 기록의 영상(저장소에
-// 없으면 공용 작업본)으로 본다.
-function videosOf(prep, pieceDir) {
-  if (pieceDir) {
-    try {
-      const list = [...new Set(묶음판(묶음읽기(pieceDir)).filter((p) => p.video && p.video.exists && !p.raw?.돌림).map((p) => p.video.path))];
-      // 빈 목록이면 못 읽은 것과 같이 본다(11-11 Fable 5.2 다시 검수 P3-6) — --폴더가 저장소 꼴이 아니면 묶음이 판 경로를 못 찾아 빈 목록이 되고,
-      // 그대로 쓰면 맹검한 영상이 「판 영상이 아니다」로 헛막힌다
-      if (list.length) return list;
-    } catch { /* 아래 검사 기록 */ }
-  }
-  const repo = path.resolve(ROOT, '..', '..');
-  const shared = 공용작업본(repo);
-  return (prep.검사?.파일 || []).filter((f) => VIDEO.test(f.경로 || '')).map((f) => {
-    const own = path.join(repo, f.경로);
-    return shared !== repo && !fs.existsSync(own) ? path.join(shared, f.경로) : own;
-  });
-}
-
 // 검사 뒤 더해진 판(11-11 Fable 5.2 검수 P2-9) — 아직 걸 판(pending: 준비.json 「판」 번호)의 영상이 검사 기록(「검사」.파일)에 없거나, 기록 줄에
 // 「판」(그 영상을 쓴 계정) 목록이 있는데 그 계정이 없으면 그 판은 검사 뒤에 달린 것이다(돌림표 --쓰기가 판을 단 뒤 올리기 전 검사를 다시
 // 안 돌림 — 그 판의 글 · 언어 · 판본 검수는 아무도 안 봤다). 기록 경로는 checkOf처럼 이 저장소 · 공용 작업본(그리고 묶음이 본 뿌리) 기준의
@@ -262,16 +240,6 @@ function addedAfterCheck(prep, pieceDir, pending) {
     if (!f || (Array.isArray(f.판) && !f.판.includes(p.account))) out.push(p.account);
   }
   return [...new Set(out)];
-}
-
-// 돌림 원본의 나라 판본 영상(「돌림」.판본) — ⑱이 맹검한 영상으로 받는다(tools/lib/미학관문.js 바뀐영상, 11-10 지마 저녁 그림 고침)
-function 판본영상of(prep, pieceDir) {
-  const repo = path.resolve(ROOT, '..', '..');
-  const shared = 공용작업본(repo);
-  return Object.values(prep.돌림?.판본 || {}).filter((v) => v && v.파일).map((v) => {
-    const own = path.resolve(pieceDir, v.파일);
-    return shared !== repo && !fs.existsSync(own) ? path.join(shared, path.relative(repo, own)) : own;
-  });
 }
 
 const 헤르메스 = require('./lib/헤르메스보내기.js');
@@ -524,9 +492,6 @@ function collect(server, accounts, now) {
     const needsBooking = pending.size > 0;
     const check = checkOf(prep, needsBooking);
     const added = addedAfterCheck(prep, path.join(ROOT, dir.name), pending);
-    // ⑱ 미학 맹검(11-08 유호님 「그냥 지금부터 걸어」) — 준비.json 「검사」가 ⑱ 전에 남은 기록이어도, 아직 걸 판이 남은 편은
-    // 지금의 게시/미학맹검.json으로 다시 본다(11-08 14시 회차가 옛 검사 기록만 보고 맹검 없는 비축 편을 건 뒤).
-    const aesthetic = needsBooking ? aestheticBlock({ dir: path.join(ROOT, dir.name), prep }, videosOf(prep, path.join(ROOT, dir.name)), { 판본영상: 판본영상of(prep, path.join(ROOT, dir.name)) }) : null;
     // ⑦ AI 표시 정책 관문(12-08 · A1 · GA3 · GA4 · CA1):
     //   - 이미 나간 판의 원고 JSON 오류로 대기 판 검사가 무력화되지 않게 브랜드 묶음별 대기 판만 정규화하되,
     //     편 날짜 · LAB 형식 판정은 전체 판(allDatePlates)을 함께 넘겨 구판 강등 우회를 막는다.
@@ -562,12 +527,12 @@ function collect(server, accounts, now) {
         kind: prep.성격 || null, role: prep.역할 || null, deadline: prep.시한 || null,
         state: pieceState(states),
         failed: states.filter((s) => s.state === '실패').length,
-        check: check.stale || plus.length || groupAiError ? '다시 검사' : (aesthetic || aiBlock) ? '고칠 것' : check.result,
+        check: check.stale || plus.length || groupAiError ? '다시 검사' : aiBlock ? '고칠 것' : check.result,
         checkWhy: plus.length
           ? `검사 뒤 ${check.stale ? '영상 바뀜 · ' : ''}판이 더해짐(${plus.join(', ')})`
           : groupAiError
             ? groupAiError
-            : !check.stale && (aesthetic || aiBlock) ? (aesthetic || aiBlock) : null,
+            : !check.stale ? aiBlock : null,
         ...(plus.length ? { added: plus } : {}),
         plates: states, warnings,
       });
