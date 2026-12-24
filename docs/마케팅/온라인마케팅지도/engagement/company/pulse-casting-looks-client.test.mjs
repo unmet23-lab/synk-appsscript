@@ -396,7 +396,7 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   assert.match(html,/이 장에서 무엇을 바꾸면 좋을까요\?/);
   assert.doesNotMatch(html,/영상 전 확인|움직이는 동안|제작 시작|컷을 하나씩|장면 이미지/);
   const filmHtml=draftView(draftModel(film));
-  assert.match(filmHtml,/^<div class="sx-room sx-draft is-images" data-room-a data-draft data-state="images"/);assert.match(filmHtml,/장면 이미지 확인 <b class="sx-no">3\/3<\/b>/);assert.match(filmHtml,/data-draft-do="approve"><span>이대로 제작 시작<\/span>/);assert.match(filmHtml,/aria-label="1번 컷, 3\.0초"/);
+  assert.match(filmHtml,/^<div class="sx-room sx-draft is-images" data-room-a data-draft data-state="images"/);assert.match(filmHtml,/장면 이미지 확인 <b class="sx-no">3\/3<\/b>/);assert.match(filmHtml,/data-draft-do="approve"><span>이대로 제작 시작<\/span>/);assert.match(filmHtml,/aria-label="1번 컷, 3초"/);
   // 일지: 사진 상품의 그림 판은 「장면 이미지」가 아니라 「첫 장」이다.
   assert.equal(journalModel(photo).items.find(item=>item.id==='r:1').what,'첫 장 1판을 보냈어요');
   const closed=journalModel(sheet('photo',{feedbackAt:'2026-11-12T03:30:00.000Z',changes:2,approvedAt:'2026-11-12T04:00:00.000Z'})).items;

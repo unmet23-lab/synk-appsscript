@@ -19,6 +19,9 @@ const report={kind:'sales',version:1,runId:'2026-11',title:'11월 결과',measur
 const stateOf=(heads,reports)=>({status:'ready',heads:marketingHeads(heads),picks:Object.fromEntries(heads.map(item=>[item.kind,item.runId])),reports,open:new Set()});
 const ready=()=>stateOf([head],{['sales\u0001'+'2026-11']:{status:'ready',report}});
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('판매 결과: 화면과 목록이 새 종류를 알고, 고객 방의 한 줄은 판매 결과가 먼저다',()=>{
   assert.ok(MARKETING_KINDS.includes('sales'));
   const memo={kind:'memo',runId:'2026-11',title:'11월 한 장',measuredAt:at,summaryLine:'이번 달 한 장의 결론'};
@@ -38,14 +41,14 @@ test('판매 결과: 큰 수 앞에 「최소」가 붙고, 받은 숫자를 더
   for(const [name,n] of [['인스타그램 프로필 링크',26],['인스타그램 스토리 링크',9],['유튜브 채널 링크',2]])assert.ok(html.includes(`<li><span>${name}</span><span class="sx-mk-sales-n">${n}명</span></li>`),name);
   assert.match(html,/가게 이름을 검색해서 산 분이 12명에서 29명이 됐어요\./);
   assert.match(html,/참고 · 저희 덕이라고 말하지 않는 숫자/);
-  assert.match(html,/왜 「최소」인가요/);
-  assert.match(html,/판매 통계의 「데이터분석 › 방문 분석 › 방문 리포트 › 사용자 정의」에서 같은 숫자를 보실 수 있어요\./);
+  assert.match(whole(html),/왜 「최소」인가요/);
+  assert.match(whole(html),/판매 통계의 「데이터분석 › 방문 분석 › 방문 리포트 › 사용자 정의」에서 같은 숫자를 보실 수 있어요\./);
   assert.match(html,/24시간 안에 결제한 분을 가게의 판매 통계가 세요\./);
   // 약속하는 낱말이 없다.
   for(const word of ['보장','ROAS','전환율','순위','%'])assert.equal(html.includes(word),false,word);
   // 받은 글은 평문으로만 들어간다.
   assert.equal(html.includes('<b>영상</b>'),false);
-  assert.ok(html.includes('합성 &lt;b&gt;영상&lt;/b&gt;'));
+  assert.ok(whole(html).includes('합성 &lt;b&gt;영상&lt;/b&gt;'));
 });
 
 test('판매 결과: 판매 결과만 있으면 「이번 달 한 장」 자리를 그리지 않고, 참고 숫자가 없으면 그 칸도 없다',()=>{

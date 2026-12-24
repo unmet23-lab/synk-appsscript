@@ -283,7 +283,7 @@ test('a customer with a request gets the new room; the review and delivery tabs 
 test('the room asks only what is open and offers the extra work staff requested',()=>{
   const r=request({asks:[{id:'a',label:'로고 파일',why:'끝 화면에 얹어요',status:'open'},{id:'b',label:'받은 것',status:'answered',answer:'네'}]});
   const html=projectView(roomState2(r));
-  assert.match(html,/data-form="ask" data-id="a"/);assert.match(html,/끝 화면에 얹어요/);assert.match(html,/「받은 것」에 답했어요/,'an answered ask is a line in the journal');
+  assert.match(html,/data-form="ask" data-id="a"/);assert.match(html,/끝 화면에 얹어요/);assert.match(html,/<span class="sx-nw">「받은<\/span> <span class="sx-nw">것」에<\/span> 답했어요/,'an answered ask is a line in the journal');
   const model=projectView(roomState2(request({modelProposal:{modelId:'M07',status:'open',note:'잘 어울려요'}})));
   assert.match(model,/이 모델로 갈까요/);assert.match(model,/data-room-do="model-accept"/);assert.match(model,/data-hall-key="models:M07:[^"]*"/);assert.match(model,/data-hall-id="F08"/);assert.match(model,/data-hall-id="IP01"/);assert.doesNotMatch(model,/data-hall-id="(?:F0[1-7]|M0[12456])"/,'the twelve old stock models removed on 12-09');assert.match(model,/영상 전 확인/);
   const kickoff=projectView(roomState2(request(),{kickoff:{enabled:true,status:'waiting'}}));
@@ -1211,9 +1211,9 @@ test('책과 강의는 상세 주소, 메타, 직접 입력에서 디지털 상�
   assert.equal(guessKind('책상 조명'),'living');
   assert.equal(plainRec('digital').action,'buy');
   const answers=normalizeRequestAnswers(answersForServer({...full(),kind:'digital'}),{strict:true});
-  assert.match(briefRows(answers)[0].value,/책 · 강의 · 디지털 상품/);
+  assert.match(briefRows(answers)[0].value,/책\u00a0·\u00a0강의\u00a0·\u00a0디지털 상품/);
   const model=deskModel({id:'p',title:'강의',studio:{assets:[],request:request({answers})}});
-  assert.match(model.brief[0][1],/책 · 강의 · 디지털 상품/);
+  assert.match(model.brief[0][1],/책\u00a0·\u00a0강의\u00a0·\u00a0디지털 상품/);
 });
 test('SVG 로고는 파일명 또는 MIME으로 구별하며 픽셀 수와 관계없이 선명하다고 안내한다',async()=>{
   const {photoAdvice}=await import('./public/pulse-app/request-data.mjs'),{setLocale}=await import('./public/pulse-app/i18n.mjs');

@@ -116,7 +116,9 @@ test('one place to ask: the journal on every screen with its own support form an
   assert.equal(review.split('data-form="support"').length-1,1,'the video screen keeps one ask box — in the journal');
   const app=read('app.mjs');
   // 운영 조각 8-B: 글이나 사진 하나는 있어야 보내고, 사진은 id로 함께 간다(사진이 없으면 전처럼 글만).
-  assert.match(app,/if\(type==='support'\)\{const text=String\(values\.text\|\|''\)\.trim\(\),items=form\.querySelector\('\[data-say-photos\]'\)\?sayItems\(\)\.slice\(\):\[\];if\(!text&&!items\.length\)\{/);
+  // 사진을 맞추는 동안 화면이 다시 그려질 수 있어, 기다린 뒤에는 지금 서 있는 양식에서 글을 읽는다(12-24).
+  assert.match(app,/if\(type==='support'\)\{\s*const owner=identity\(\),attach=!!form\.querySelector\('\[data-say-photos\]'\);for\(let seen;seen!==sayPicking;\)\{seen=sayPicking;await seen;\}if\(busy\|\|loading\|\|identity\(\)!==owner\)return;/);
+  assert.match(app,/const box=form\.isConnected\?form:main\.querySelector\('form\[data-form="support"\]'\)\|\|form,text=String\(box\.elements\.text\?\.value\?\?values\.text\?\?''\)\.trim\(\),items=attach\?sayItems\(\)\.slice\(\):\[\];\s*if\(!text&&!items\.length\)\{/);
   assert.match(app,/return await projectAction\('support',\{text,\.\.\.\(items\.length\?\{photos:items\.map\(item=>item\.id\)\}:\{\}\)\}\)/);
   assert.match(app,/if\(stage==='journal'\|\|stage==='contact'\)\{openJournal\(\);return;\}/,'any old ask path opens the journal where you are');
   assert.doesNotMatch(app,/s\.tab='review';s\.reviewPanel='ask'/,'asking no longer borrows the video screen');

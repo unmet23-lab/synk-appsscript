@@ -27,6 +27,9 @@ const delivered=(extra={})=>project({approvedAt:at},{stage:'delivered',versions:
 const state=(p,extra={})=>({mode:'customer',tab:'overview',live:{},versionId:'',project:p,...extra});
 const count=(html,needle)=>html.split(needle).length-1;
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('P2-2 사용 안내는 묶음 위에 한 번: 파일마다 같은 안내면 한 번만 쓰고, 다른 안내는 그 파일 줄에 남긴다 · 일지도 한 줄만 인용한다',()=>{
   const parts=list=>guideParts(list).map(({guide,files})=>[guide,files.length]);
   assert.deepEqual(parts(bundle().slice(1)),[[GUIDE,4]]);assert.deepEqual(parts([{guide:'가'},{guide:'나'}]),[['',2]]);assert.deepEqual(parts([{guide:'가'},{}]),[['',2]]);assert.deepEqual(parts([{guide:'가'}]),[['가',1]]);assert.deepEqual(parts([]),[]);
@@ -138,7 +141,7 @@ test('카본 B 12-17 시안 없이 최종본만 올린 옛 방: 매체별 안내
   const old=versions=>{const row=delivered({versions,closeout:{receipt:{confirmedAt:at},files:[]}});row.studio.request.answers={...row.studio.request.answers,package:'s15'};return row;};
   const model=roomModel(old([video('f1','최종본 16:9 가로','final',{requirementId:'video'})]));
   assert.deepEqual(model.finals,['최종본 16:9 가로']);assert.equal(model.clean,false);
-  const html=roomView(model);assert.match(html,/유튜브: 16:9 가로 파일을 올리고/);assert.doesNotMatch(html,/9:16 세로/);
+  const html=roomView(model);assert.match(whole(html),/유튜브: 16:9 가로 파일을 올리고/);assert.doesNotMatch(html,/9:16 세로/);
   assert.equal(roomModel(old([video('f1','최종본 9:16','final',{requirementId:'video'}),video('f2','자막 없는 판','final',{requirementId:'video-clean'})])).clean,true);
   // 시안이 있는 방은 그대로 지금 묶음만 본다(앞 납품의 자막 없는 판은 이번 것이 아니다).
   const second=delivered({versions:[approved,video('f1','최종본','final',{approvedPreviewId:'v1',requirementId:'video-clean'}),video('v2','3차 시안','preview',{approvedAt:at}),video('f3','최종본 16:9','final',{approvedPreviewId:'v2',requirementId:'video'})]});
@@ -219,7 +222,7 @@ test('P1-3 숫자 볼 날: 진행 중인 판매 추적에는 손님 방에 그�
   const base=roomModel(delivered());
   const req=(addonId,status,checkDate)=>({id:'r-'+addonId,addonId,name:addonId,status,at,amount:0,trail:[],...(checkDate?{checkDate}:{})});
   const card=addonsCard({...base,addons:[req('sales-tracking','active','2027-01-07')]});
-  assert.match(card,/data-addon-check><b>다음에 판매 숫자 볼 날<\/b> 1월 7일/);
+  assert.match(card,/data-addon-check><b>다음 판매 결과 확인일<\/b> 1월 7일/);
   assert.doesNotMatch(addonsCard({...base,addons:[req('sales-tracking','done','2027-01-07')]}),/data-addon-check/,'끝난 추가 서비스에는 없다');
   assert.doesNotMatch(addonsCard({...base,addons:[req('sales-tracking','active','')]}),/data-addon-check/);
   const desk=resultsDeskView({status:'loading',project:{title:'합성 프로젝트'},steps:[],addons:[req('sales-tracking','active','2027-01-07'),req('monthly-hooks','reviewing'),req('detail-boost','reviewing')]});
@@ -256,7 +259,7 @@ test('GB7 납품 칸과 기록은 묶음마다 같은 안내를 한 번만 쓴�
 // 12-19 리허설: 수령 확인은 손님의 다음 할 일이라 파일과 보관 안내 바로 아래, 꾸러미 · 공유 · 추가 서비스보다 앞에 한 번만 선다.
 test('수령 확인 단추와 안내 글은 파일과 보관 안내 바로 다음에 있고, 확인한 뒤에는 판 아래 기록만 남는다',()=>{
   const p=delivered({closeout:{deliveryKey:'k1',approvedPreviewId:'v1',canConfirm:true,files:[]}}),html=projectView(state(p,{tab:'review'})),at=text=>{const i=html.indexOf(text);assert.ok(i>0,text);return i;};
-  assert.equal(count(html,'data-action="confirm-delivery"'),1);assert.equal(count(html,'받아 보신 뒤 눌러 주세요. 확인한 시각이 담당자에게 가요.'),1);
+  assert.equal(count(html,'data-action="confirm-delivery"'),1);assert.equal(count(html,'받아 보신 뒤 눌러 주세요. 확인한 시각을 담당자가 볼 수 있어요.'),1);
   assert.ok(html.includes(' data-get>'),'파일 받기 단추');
   const order=[html.lastIndexOf(' data-get>'),at('sx-deliver-foot'),at('받아 보신 뒤 눌러 주세요.'),at('data-action="confirm-delivery"'),at('sx-deliver-links'),at('sx-share-card')];
   assert.deepEqual(order,[...order].sort((a,b)=>a-b));if(html.includes('data-addons'))assert.ok(at('sx-share-card')<at('data-addons'));
@@ -336,13 +339,13 @@ test('재검수 GC2 · GC3: 다시 납품한 본편이 링크뿐이거나 새 �
 });
 
 // 195 재검수 GB2: 받으신 뒤의 매체별 안내도 이번 납품에 자막 없는 판이 실제로 있는지로 말한다. 파일 이름에 그 말이 없어도, 거꾸로 「제외」라고 적혀 있어도 맞게 말한다.
-test('재검수 GB2: 받으신 뒤 매체별 안내는 자막 없는 판을 실제로 드렸을 때만 클린본을 말한다',()=>{
+test('재검수 GB2: 받으신 뒤 매체별 안내는 자막 없는 판을 실제로 드렸을 때만 말한다',()=>{
   const file=(id,label,requirementId)=>video(id,label,'final',{approvedPreviewId:'v1',requirementId});
   const done=files=>roomView(roomModel(delivered({versions:[approved,...files],closeout:{deliveryKey:'k1',approvedPreviewId:'v1',receipt:{confirmedAt:at},files:[]}})));
-  assert.match(done([file('f1','본편 9:16','video'),file('f2','편집용 9:16','video-clean')]),/자막 없는 클린본을 넣고/);
-  for(const label of ['본편 9:16 (클린본 제외)','본편 9:16 (클린본 미제공)']){const none=done([file('f1',label,'video')]);assert.match(none,/9:16 세로 파일을 그대로/);assert.doesNotMatch(none,/클린본을 넣고|자막 없는 판은/,label);}
+  assert.match(done([file('f1','본편 9:16','video'),file('f2','편집용 9:16','video-clean')]),/자막 없는 판을 넣고/);
+  for(const label of ['본편 9:16 (클린본 제외)','본편 9:16 (클린본 미제공)']){const none=done([file('f1',label,'video')]);assert.match(whole(none),/9:16 세로 파일을 그대로/);assert.doesNotMatch(none,/자막 없는 판을 넣고|자막 없는 판은/,label);}
   // 비율을 모르는 이름은 한 문장으로 말하고, 그 문장도 같은 기준이다.
-  assert.match(done([file('f1','본편','video'),file('f2','편집용','video-clean')]),/자막 없는 판은 상세페이지에 넣거나/);assert.doesNotMatch(done([file('f1','본편 클린본 미제공','video')]),/클린본을 넣고|자막 없는 판은/);
+  assert.match(done([file('f1','본편','video'),file('f2','편집용','video-clean')]),/자막 없는 판은 상세페이지에 넣거나/);assert.doesNotMatch(done([file('f1','본편 클린본 미제공','video')]),/자막 없는 판을 넣고|자막 없는 판은/);
 });
 
 // ── 195 핵심 검수 ──

@@ -47,9 +47,9 @@ export const MAKE_STEPS=Object.freeze({
   ]),
   photo:Object.freeze([
     step('shots','나머지 장 만들기','확인하신 첫 장과 같은 결로 나머지 장을 만들어요.'),
-    step('check','내부 검수','만든 장을 한 장씩 보며 얼굴과 손, 제품 모양을 확인해요.'),
+    step('check','내부 검수','만든 사진을 한 장씩 보며 얼굴과 손, 제품 모양을 확인해요.'),
     step('polish','보정과 다듬기','색과 빛을 맞추고 올릴 곳에 맞는 크기로 다듬어요.'),
-    step('final','마지막 확인','보내 드리기 전에 모든 장을 한 번 더 봐요.'),
+    step('final','마지막 확인','보내 드리기 전에 모든 사진을 한 번 더 봐요.'),
   ]),
 });
 export const makeStepsOf=photo=>MAKE_STEPS[photo?'photo':'film'];
@@ -178,7 +178,7 @@ function copyOf(state,r,photo,seat,review='open',reopened=false){
   if(state==='prepare-images'&&pay==='confirmed')return {turn:'us',title:'결제를 확인했어요',text:'확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
   if(state==='prepare'&&chosen&&pay==='confirmed')return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 결제는 이미 확인했으니 보시고 맞으면 바로 장면 이미지를 만들어요.'};
   if(state==='prepare'&&chosen)return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.'};
-  if(state==='redirect'&&last)return {turn:'us',title:'담당자가 직접 연락드려요',text:'주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.'};
+  if(state==='redirect'&&last)return {turn:'us',title:'담당자가 직접 연락드려요',text:'주신 의견을 바탕으로 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.'};
   if(state==='model'&&photo)return {...COPY.model,text:'첫 장을 만들기 전에 모델부터 정해요. 마음에 들면 그대로, 아니면 다른 모델을 골라 주세요.'};
   if(state==='images'&&photo)return {...COPY.images,title:'첫 장이 도착했어요',text:'첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'};
   if(state==='review'&&review==='revising')return {turn:'us',title:'의견을 반영하고 있어요',text:'보내 주신 의견대로 고쳐서 새 판을 보내 드려요.'};

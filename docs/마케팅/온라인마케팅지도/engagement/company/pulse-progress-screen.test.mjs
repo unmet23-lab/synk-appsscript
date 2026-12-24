@@ -46,7 +46,7 @@ test('일지 소식 줄 그리기: 글은 이스케이프, 그림 칸 수 · 「
   const html=journalView(journalModel(p),{owner:'김하늘'});
   const row=html.match(/<li class="sx-j-row is-progress"[\s\S]*?<\/li>/)?.[0]||'';
   assert.ok(row,'소식 줄');assert.match(row,/data-journal-id="n:bbbbbbbb-0000-4000-8000-000000000001"/);
-  assert.match(row,/작업 소식 · 제작/);assert.match(row,/&lt;b&gt;편집&lt;\/b&gt; 중이에요/);assert.doesNotMatch(row,/<b>편집/);
+  assert.match(row,/작업 소식 · 제작/);assert.match(row,/<span class="sx-nw">&lt;b&gt;편집&lt;\/b&gt;<\/span> 중이에요/);assert.doesNotMatch(row,/<b>편집/);
   // 12-18 제작 과정 공유: 소식 그림은 누르면 크게 보기를 여는 단추다(묶음 표시 data-lightbox-set).
   assert.match(row,/<figure class="sx-j-shots" data-count="2" data-lightbox-set>/);assert.equal((row.match(/<img /g)||[]).length,2);
   assert.match(row,/작업 중인 화면이에요 · 완성본이 아니에요/);

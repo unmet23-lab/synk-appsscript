@@ -7,6 +7,9 @@ import { roomModel } from './public/pulse-app/room-view.mjs';
 import { roomView, shareCard, addonsCard } from './public/pulse-app/film-views.mjs';
 import { marketingScreen } from './public/pulse-app/marketing-view.mjs';
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('shareView: loading, error, ready states render cleanly with zero PII or write controls', async () => {
   const prevLocation = globalThis.location;
   globalThis.location = { origin: 'https://workspace.synk.im' };
@@ -142,8 +145,8 @@ test('correctionOnly rounds are excluded from counted revisions and display exem
   const customerHtml = feedbackRoundsColumn({ project, mode: 'customer', versionId: 'v1' });
   assert.match(customerHtml, /제작 오류 정정 · 수정 횟수 제외/);
   assert.match(customerHtml, /sx-round-exempt/);
-  assert.match(customerHtml, /보낸 의견 2회 · 약정 수정 2회 \(제작상 오류 정정은 횟수에서 빼지 않아요\)/);
-  assert.match(customerHtml, /약정 수정은 2회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\./);
+  assert.match(whole(customerHtml), /보낸 의견 2회 · 약정 수정 2회 \(제작상 오류 정정은 횟수에서 빼지 않아요\)/);
+  assert.match(whole(customerHtml), /약정 수정은 2회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\./);
   assert.doesNotMatch(customerHtml, /다 썼어요/);
 
   const groupedHtml = feedbackRoundsColumn({ project, mode: 'customer', versionId: 'v1' }, { sheet: false });

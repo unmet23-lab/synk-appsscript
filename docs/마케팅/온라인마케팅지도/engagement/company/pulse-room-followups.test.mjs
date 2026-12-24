@@ -41,7 +41,7 @@ test('장면 이미지(12-04 하늘): 휴대폰의 큰 그림은 화면 높이�
   const base={round:1,kind:'images',ratio:'9:16',oneLine:'한 문장',note:'',cuts:[cut],model:null,look:null};
   const photo=draftView({...base,photo:true}),video=draftView(base),spoken=draftView({...base,cuts:[{...cut,say:'톡, 하고 열어요',text:'오미톡'}]});
   for(const html of [photo,video])assert.doesNotMatch(html,/class="sx-cut-say"|sx-cut-word/);
-  assert.match(spoken,/<p class="sx-cut-say">「톡, 하고 열어요」<\/p><p class="sx-small sx-cut-word">화면 글자 <b>오미톡<\/b><\/p>/);
+  assert.match(spoken,/<p class="sx-cut-say"><span class="sx-nw">「톡,<\/span> 하고 <span class="sx-nw">열어요」<\/span><\/p><p class="sx-small sx-cut-word">화면 글자 <b>오미톡<\/b><\/p>/);
   assert.doesNotMatch(photo,/data-tc|data-draft-do="play"|sx-cut-at/);
   assert.match(video,/data-tc/);assert.match(video,/data-draft-do="play"/);assert.match(video,/<span class="sx-no sx-cut-at">0:00<\/span>/);
 });

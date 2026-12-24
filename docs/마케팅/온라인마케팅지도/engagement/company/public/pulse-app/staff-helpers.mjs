@@ -49,7 +49,7 @@ function josa(word,withBatchim,withoutBatchim,{rieulAsWithout=false}={}){
 }
 
 export const ADDON_META=Object.freeze({
-  'sales-tracking':{name:'무료 판매 추적 세팅',badge:'무료 기본 포함',priceHint:'무료 포함'},
+  'sales-tracking':{name:'무료 판매 추적 세팅',badge:'판매 추적',priceHint:'무료 포함'},
   'detail-boost':{name:'상세페이지 상단 전환 보강',badge:'전환 보강',priceHint:'협의 안내'},
   'influencer-spread':{name:'인플루언서 채널 확산',badge:'채널 확산',priceHint:'채널별 안내'},
   'monthly-hooks':{name:'월간 숏폼 훅 변형과 성과 점검',badge:'월간 관리',priceHint:'월간 협의'},

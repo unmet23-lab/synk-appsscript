@@ -53,6 +53,9 @@ const REPORTS={memo,'ai-search':ai,'competitor-ads':ads,'label-review':label};
 const ready=(list=heads)=>{const h=marketingHeads(list),picks={},reports={};for(const head of h)picks[head.kind]??=head.runId;for(const head of h)reports[head.kind+'\u0001'+head.runId]={status:'ready',report:REPORTS[head.kind]};return {projectId:'p1',on:true,status:'ready',heads:h,picks,reports};};
 const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('api: the two contract GETs go through request() with a checked kind and run, and refuse anything else without calling the server',async()=>{
   assert.deepEqual([...MARKETING_KINDS],['memo','ai-search','competitor-ads','label-review','sales']);
   for(const ok of ['20261116-1','2026-11','r_1.2'])assert.equal(marketingRunOk(ok),true,ok);
@@ -95,7 +98,7 @@ test('ai search counts come from the cells: unanswered answers leave the denomin
   assert.match(html,/AI 브리핑이 뜬 답 2 \/ 4/);assert.match(html,/AI 브리핑이 떴어요/);
   assert.doesNotMatch(html,/<a [^>]*href="[^"]*(video\.test|example-brand\.test)/,'sources are never links');
   assert.doesNotMatch(html,/<img src=x/,'answer excerpts are escaped text');
-  assert.match(html,/&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(whole(html),/&lt;img src=x onerror=alert\(1\)&gt;/);
   // 순위 낱말은 리포트 자신의 읽는 법(「순위는 재지 않습니다.」)에만 있다.
   // \b는 한글 뒤에서 듣지 않는다(「1위」를 놓쳤다 — 카본 검수 11-16). 뒤에 오는 낱말만 몇 개 빼고 숫자 + 위를 잡는다.
   const RANK=/순위|\d+\s*위(?!치|원|험|기|반|해)|랭킹/;
@@ -136,7 +139,7 @@ test('competitor ads: unreliable counts are not charted and carry their note, th
   const second={...ads,changes:{since:'20261109-1',started:[{id:'3003',startedAt:'2026-11-12',advertiser:'Gana',text:'새 광고'}],stopped:[{id:'4004',startedAt:'2026-10-16',advertiser:'Gana',text:'끈 광고 본문'}],longRunning:[]}};
   const base=ready(),reports={...base.reports,['competitor-ads\u000120261116-1']:{status:'ready',report:second}};
   const withPrev=marketingScreen({...base,heads:[...base.heads,{kind:'competitor-ads',runId:'20261109-1',title:'경쟁사 광고 11월 둘째 주',summaryLine:'',from:'',to:''}],reports});
-  assert.doesNotMatch(withPrev,/첫 기록/);assert.match(withPrev,/「경쟁사 광고 11월 둘째 주」 뒤에 달라진 것/);assert.match(withPrev,/새 광고/);
+  assert.doesNotMatch(withPrev,/첫 기록/);assert.match(whole(withPrev),/「경쟁사 광고 11월 둘째 주」 뒤에 달라진 것/);assert.match(withPrev,/새 광고/);
   assert.doesNotMatch(withPrev,/20261109-1 회차|>20261109-1</,'the internal run id is never shown as a name');
   const stopped=withPrev.slice(withPrev.indexOf('끈 광고 <'));
   assert.match(stopped,/10월 16일에 시작/);assert.doesNotMatch(stopped.slice(0,stopped.indexOf('끈 광고 본문')),/일째/,'a stopped ad has no running-day count');
@@ -160,7 +163,7 @@ test('label review: eight-or-fewer checklist columns, six verdicts with counts, 
   const html=marketingScreen(ready()),section=html.slice(html.indexOf('id="mk-label-review"'));
   assert.equal((section.match(/<th scope="col" class="sx-mk-col">/g)||[]).length,3);
   for(const word of ['걸림','확인 필요','문제없음','해당 없음','기록 없음','원고를 읽지 못함'])assert.ok(text(section).includes(word),word);
-  assert.match(section,/「첫째 근거」[^]*「둘째 근거」/);
+  assert.match(whole(section),/「첫째 근거」[^]*「둘째 근거」/);
   assert.match(section,/첫째 까닭/);
 });
 
@@ -170,7 +173,7 @@ test('this month\'s page leads, with at most three next steps and a jump list to
   assert.ok(html.indexOf('id="mk-memo"')<html.indexOf('id="mk-ai-search"')&&html.indexOf('id="mk-ai-search"')<html.indexOf('id="mk-competitor-ads"')&&html.indexOf('id="mk-competitor-ads"')<html.indexOf('id="mk-label-review"'),'memo, then ai-search, competitor-ads, label-review');
   assert.match(html,/<h1 class="sx-display sx-mk-headline" data-room-title>합성 브랜드는 이름 없는 질문에서 한 번 나왔습니다\.<\/h1>/);
   assert.doesNotMatch(html,/넷은 보이지 않는다/);
-  // 넓은 화면의 「이번 회차에 잰 것」(세 리포트), 휴대폰의 바로 가기 줄(한 장과 세 리포트), 칸 끝의 「맨 위로」 차례다(11-18).
+  // 넓은 화면의 「이번 회차에 확인한 내용」(세 리포트), 휴대폰의 바로 가기 줄(한 장과 세 리포트), 칸 끝의 「맨 위로」 차례다(11-18).
   const toc=html.slice(html.indexOf('class="sx-mk-toc"'),html.indexOf('</aside>')),bar=html.slice(html.indexOf('class="sx-mk-jump"'),html.indexOf('</nav>',html.indexOf('class="sx-mk-jump"')));
   assert.deepEqual([...toc.matchAll(/data-mk-jump="([a-z-]+)"/g)].map(m=>m[1]),['ai-search','competitor-ads','label-review']);
   assert.deepEqual([...bar.matchAll(/data-mk-jump="([a-z-]+)"/g)].map(m=>m[1]),['memo','ai-search','competitor-ads','label-review']);
@@ -250,7 +253,7 @@ test('waiting, failing, empty and half-loaded states each say what is happening'
   const failed=marketingScreen({status:'error',heads:[],picks:{},reports:{}});
   assert.match(failed,/리포트를 불러오지 못했어요/);assert.match(failed,/data-mk-do="retry"/);
   const empty=text(marketingScreen({status:'ready',heads:[],picks:{},reports:{}}));
-  assert.match(empty,/아직 잰 것이 없어요/);assert.match(empty,/AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요/);
+  assert.match(empty,/아직 올라온 리포트가 없어요/);assert.match(empty,/AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요/);
   const partial=ready();
   partial.reports['ai-search\u000120261116-1']={status:'error'};partial.reports['label-review\u000120261116-1']={status:'missing'};partial.reports['competitor-ads\u000120261116-1']={status:'loading'};
   const html=marketingScreen(partial);

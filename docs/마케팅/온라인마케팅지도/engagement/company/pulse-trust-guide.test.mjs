@@ -39,6 +39,8 @@ function makeNode(extra={}){
   return node;
 }
 
+// 부호가 든 낱말을 묶는 조각과 이음 점 앞의 붙임 빈칸(api.mjs prose)은 빼고 글만 본다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
 test('안내는 다섯 가지이고 질문과 답에 금지어가 없다',()=>{
   assert.deepEqual(TRUST_GUIDE.map(item=>item.id),['commercial','model-rights','compliance','process-refund','fit']);
   assert.ok(Object.isFrozen(TRUST_GUIDE));
@@ -55,7 +57,7 @@ test('첫 화면: 1쪽에 안내 단추 하나, 화면 끝에 다섯 가지를 �
   assert.ok(dialog.includes('<h2 class="sx-trust-title" id="trust-dialog-title">권리와 안전 안내</h2><button type="button" class="sx-small sx-trust-close" data-trust-close>닫기</button>'));
   assert.ok(html.indexOf('<dialog class="sx-trust-dialog"')>html.indexOf('<nav class="sx-nums"'),'.sx-home 끝');
   assert.equal((dialog.match(/<div class="sx-trust-item" data-trust-id="/g)||[]).length,5);
-  for(const item of TRUST_GUIDE){assert.ok(dialog.includes(`data-trust-id="${item.id}"><dt>${item.q}</dt><dd>${item.a}</dd>`),item.id);}
+  for(const item of TRUST_GUIDE){assert.ok(whole(dialog).includes(`data-trust-id="${item.id}"><dt>${item.q}</dt><dd>${item.a}</dd>`),item.id);}
   const realHtml=entryView({real:true}),realDialog=dialogOf(realHtml);
   assert.ok(realDialog.includes('실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만'));
   assert.ok(!realDialog.includes('실존 인물을 닮게 만드는 요청은 받지 않아요'));
@@ -319,7 +321,7 @@ test('의뢰서 확인 단계: 약관 바로 아래 접이식 안내가 실제 �
     // 3판(12-05): 확인 화면에 날짜 달력 접이(<details class="sx-q-cal">)가 먼저 서서, 닫는 꼬리는 안내 상자가 시작된 뒤에서 찾는다.
     const from=html.indexOf('<details class="sx-trust-box"'),box=html.slice(from,html.indexOf('</details>',from)+10);
     assert.equal((box.match(/data-trust-id=/g)||[]).length,5);
-    for(const item of trustGuideFor({real}))assert.ok(box.includes(`<dt>${item.q}</dt><dd>${item.a}</dd>`),item.id);
+    for(const item of trustGuideFor({real}))assert.ok(whole(box).includes(`<dt>${item.q}</dt><dd>${item.a}</dd>`),item.id);
     assert.equal(box.includes('실존 인물을 닮게 만드는 요청은 받지 않아요'),!real);
     assert.equal(box.includes('실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만'),real);
     assert.doesNotMatch(box,/\sstyle=/);
@@ -475,12 +477,22 @@ test('-r2 P2 ②: showModal이 없는 브라우저에서도 열고 닫히며, �
   assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(veil2.removed,true);
   // 5) 닫기 단추로도 닫힌다
   open();trustDialog.dispatchEvent({type:'click',target:trustClose});assert.equal(trustDialog.hasAttribute('open'),false);
+  // 5-b) 휴대폰의 뒤로 가기(app.mjs backLayers)가 부르는 닫기도 같은 길이라 막았던 것을 되돌린다.
+  open();trustDialog.sxShut();assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(doc.count('keydown'),0);assert.equal(reelEl.hasAttribute('inert'),false);
   // 6) 열린 채 pause · unmount: 되돌리고 듣개를 남기지 않는다
   open();handle.pause();assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(doc.count('keydown'),0);assert.equal(reelEl.hasAttribute('inert'),false);
   handle.resume();open();assert.equal(trustDialog.hasAttribute('open'),true);
   handle.unmount();assert.equal(trustDialog.hasAttribute('open'),false);assert.equal(doc.count('keydown'),0);assert.equal(doc.count('focusin'),0);
   for(const n of [stage,reelEl,nav,appHeader])assert.equal(n.hasAttribute('inert'),false);
   assert.equal(created.filter(n=>n.className==='sx-trust-veil').every(n=>n.removed),true,'뒤 판은 모두 걷혔다');
+}));
+
+test('첫 화면의 「내 광고 방」 칸: 손님이 눌러 연 칸에만 뒤로 가기 표시를 달고, 메일 링크가 연 칸에는 달지 않는다',()=>withStage(st=>{
+  const {host}=st,handle=mountEntry(st.root,{animate:false}),button=makeNode({dataset:{entry:'open'},closest:sel=>sel==='[data-entry]'?button:null});
+  const press=()=>host.dispatchEvent({type:'click',target:button});
+  press();assert.equal(host.dataset.doorOn,'room');assert.equal(host.dataset.doorWent,'1');
+  handle.openInvite();assert.equal(host.dataset.doorOn,'room');assert.equal('doorWent' in host.dataset,false);
+  press();assert.equal(host.dataset.doorWent,'1');handle.unmount();
 }));
 
 test('-r2 P2 ③: 열린 채 real 스위치가 바뀌면 목록과 맨 아래 한 줄이 함께 바뀌고, 같은 값은 다시 쓰지 않으며 읽던 자리를 지킨다',()=>withStage(async st=>{

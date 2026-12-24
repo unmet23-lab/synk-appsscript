@@ -1,4 +1,4 @@
-import {request as send,esc,day} from './api.mjs';
+import {request as send,esc,prose,day} from './api.mjs';
 import {t,k,locale} from './i18n.mjs';
 import {localeMenu,LOCALE_EVENT} from './locale-menu.mjs';
 
@@ -37,7 +37,7 @@ function gate(st){
     <p class="sx-body">${esc(t('SYNK ID로 로그인하면 브랜드에 보관한 모델을 보고, 사진을 다시 보내지 않고 다음 광고를 맡길 수 있어요.'))}</p>
     ${st.failed?`<div class="sx-invite-alert" role="alert"><strong>${esc(t('로그인을 마치지 못했어요'))}</strong><p>${esc(t('다시 시도해 주세요. 계속 안 되면 담당자에게 알려 주세요.'))}</p></div>`:''}${alertOf(st)}
     <div class="sx-mm-gate-act"><button type="button" class="sx-go is-solid" data-mm-do="login" ${off||st.busy?'disabled':''}><span>${esc(t('SYNK ID로 로그인'))}</span>${arrow}</button></div>
-    <p class="sx-small">${esc(off?t('지금은 SYNK ID 로그인을 쓸 수 없어요. 잠시 뒤 다시 열어 주세요.'):t('브랜드 회원만 볼 수 있어요. 이미 회원이면 위에서 로그인해 주세요. 아직이면 맞춤 인물이 있는 의뢰의 고객 방에서 「내 모델로 모아 두기」를 눌러 주세요 — 담당자가 확인하고 브랜드에 연결해 드려요.'))}</p></section>`;
+    <p class="sx-small">${prose(off?t('지금은 SYNK ID 로그인을 쓸 수 없어요. 잠시 뒤 다시 열어 주세요.'):t('브랜드 회원만 볼 수 있어요. 이미 회원이면 위에서 로그인해 주세요. 아직이면 맞춤 인물이 있는 의뢰의 고객 방에서 「내 모델로 모아 두기」를 눌러 주세요 — 담당자가 확인하고 브랜드에 연결해 드려요.'))}</p></section>`;
 }
 function stateLine(card){
   // 삭제 요청은 쓰기를 막지 않는다(서버가 쓸 수 있는지를 따로 정하고, 담당자가 지우기 시작하면 그때 막힌다) — 쓸 수 있는 동안은 「쓸 수 있어요」와 요청 줄을 따로 두지 않고 상태 한 줄로.
@@ -48,7 +48,7 @@ function stateLine(card){
 function meta(card){
   // 지우는 날(11-11 판 4 설계 11-3)은 지금 새 광고에 쓸 수 없는 모델(기한 지남 · 다시 쓰기 꺼짐 · 사용 멈춤)에만 — 그날 전에 다시 동의하면 계속 쓴다.
   const rows=[card.until&&[t('다시 쓰기 기한'),dateOf(card.until)],!card.usable&&card.deleteAt&&[t('지우는 날'),dateOf(card.deleteAt)],card.lastUsedAt&&[t('마지막 사용'),dateOf(card.lastUsedAt)]].filter(row=>row&&row[1]);
-  return rows.length?`<dl class="sx-mm-meta sx-small">${rows.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:'';
+  return rows.length?`<dl class="sx-mm-meta sx-small">${rows.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${prose(value)}</dd></div>`).join('')}</dl>`:'';
 }
 // 관리자 일: 보관(연장 · 다시 켜기 — 서버가 지금 동의를 받을 수 있을 때만 consent를 준다) · 다시 쓰기 끄기 · 사용 멈추기(저장 상태가 ready일 때 — 기간이 끝난 모델도) · 삭제 요청.
 function manage(ws,card){
@@ -68,12 +68,12 @@ function pendingCard(ws,card){
   // 90일 시계(판 4 설계 11-6): 그 광고가 제작으로 이어지지 않은 채 멈춰 있으면 서버가 지우는 날을 싣는다 — 보관에 동의하면 브랜드 시계로 옮겨 가고,
   // 원래 광고가 다시 움직이거나 제작으로 이어져도 날이 옮겨 가거나 사라진다(그래서 「보관하지 않으면 지운다」가 아니라 「원래 광고에 진행이 없으면」 — 화면 검수 A2).
   const clock=dateOf(card.deleteAt);
-  return `<li class="sx-mm-card is-pending"><figure class="sx-mm-face ${card.image?'':'is-empty'}">${face(card)}</figure><div class="sx-mm-info"><h3 class="sx-serif">${esc(nameOf(card))}</h3><p class="sx-small sx-mm-state">${esc(t('광고 하나를 위해 만든 모델이에요. 보관을 정하면 이 브랜드 회원들이 다음 광고에도 쓸 수 있어요.'))}</p>${clock?`<p class="sx-small sx-mm-state sx-mm-clock">${esc(t('원래 광고에 진행이 없으면 {date}에 지워요. 그 전에 보관을 정하면 남겨 둬요.',{date:clock}))}</p>`:''}
+  return `<li class="sx-mm-card is-pending"><figure class="sx-mm-face ${card.image?'':'is-empty'}">${face(card)}</figure><div class="sx-mm-info"><h3 class="sx-serif">${esc(nameOf(card))}</h3><p class="sx-small sx-mm-state">${esc(t('광고 하나를 위해 만든 모델이에요. 보관을 정하면 이 브랜드 회원들이 다음 광고에도 쓸 수 있어요.'))}</p>${clock?`<p class="sx-small sx-mm-state sx-mm-clock">${prose(t('원래 광고에 진행이 없으면 {date}에 지워요. 그 전에 보관을 정하면 남겨 둬요.',{date:clock}))}</p>`:''}
     ${card.consent?`<button type="button" class="sx-go" data-mm-do="consent" data-ws="${esc(ws.id)}" data-id="${esc(card.id)}" data-pending="1"><span>${esc(t('다음 광고에도 쓰기'))}</span>${arrow}</button>`:''}</div></li>`;
 }
 function list(st){
   const brands=st.data?.workspaces||[];
-  if(!brands.length)return `<section class="sx-mm-gate"><p class="sx-kicker">${esc(t('내 모델'))}</p><h1 class="sx-display" tabindex="-1" data-mm-title>${esc(t('아직 연결된 브랜드가 없어요'))}</h1>${alertOf(st)}<p class="sx-body">${esc(t('맞춤 인물이 있는 의뢰의 고객 방에서 「내 모델로 모아 두기」를 누르면, 담당자가 확인하고 브랜드에 연결해 드려요. 연결되면 여기에서 그 브랜드의 모델을 볼 수 있어요.'))}</p></section>`;
+  if(!brands.length)return `<section class="sx-mm-gate"><p class="sx-kicker">${esc(t('내 모델'))}</p><h1 class="sx-display" tabindex="-1" data-mm-title>${esc(t('아직 연결된 브랜드가 없어요'))}</h1>${alertOf(st)}<p class="sx-body">${prose(t('맞춤 인물이 있는 의뢰의 고객 방에서 「내 모델로 모아 두기」를 누르면, 담당자가 확인하고 브랜드에 연결해 드려요. 연결되면 여기에서 그 브랜드의 모델을 볼 수 있어요.'))}</p></section>`;
   return `<header class="sx-mm-head"><p class="sx-kicker">${esc(t('내 모델'))}</p><h1 class="sx-display" tabindex="-1" data-mm-title>${esc(t('브랜드에 보관한 모델'))}</h1><p class="sx-body">${esc(t('고르면 사진을 다시 보내지 않고 다음 광고를 맡길 수 있어요. 광고마다 쓸 범위는 담당자가 정리해 따로 확인받아요.'))}</p>${alertOf(st)}</header>
     ${brands.map(ws=>`<section class="sx-mm-brand" aria-label="${esc(ws.name)}"><header class="sx-mm-brand-head"><h2 class="sx-serif">${esc(ws.name)}</h2><span class="sx-small">${esc(ws.role==='admin'?t('브랜드 관리자'):t('브랜드 회원'))}</span></header>
       ${ws.models.length?`<ol class="sx-mm-cards">${ws.models.map(card=>modelCard(ws,card)).join('')}</ol>`:`<p class="sx-small sx-mm-none">${esc(t('아직 보관한 모델이 없어요.'))}</p>`}
@@ -91,7 +91,7 @@ function consent(st){
     [t('백업'),t('지운 뒤에도 서버 백업 사본에는 최대 {months}개월 남았다가 차례로 지워져요. 오래 두는 별도 보관 사본에는 처음부터 넣지 않아요.',{months:Number(terms.backup?.maxMonths)||13})]].filter(([,value])=>value);
   return `<article class="sx-mm-paper"><p class="sx-kicker">${esc(first?t('보관 동의'):t('기한 연장'))} · ${esc(ws.name)}</p><h1 class="sx-display" tabindex="-1" data-mm-title>${esc(t('다음 광고에도 이 모델을 쓸까요?'))}</h1>
     <div class="sx-mm-paper-main"><figure class="sx-mm-paper-face"><div class="sx-mm-face ${card.image?'':'is-empty'}">${face(card)}</div><figcaption class="sx-small">${esc(nameOf(card))}</figcaption></figure>
-    <dl class="sx-mm-terms">${rows.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl></div>${alertOf(st)}
+    <dl class="sx-mm-terms">${rows.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd>${prose(value)}</dd></div>`).join('')}</dl></div>${alertOf(st)}
     <div class="sx-mm-paper-act"><button type="button" class="sx-go is-solid" data-mm-do="consent-go" ${st.busy?'disabled':''}><span>${esc(first?t('동의하고 보관'):t('동의하고 연장'))}</span>${arrow}</button><button type="button" class="sx-quiet" data-mm-do="back">${esc(t('내 모델로 돌아가기'))}</button></div></article>`;
 }
 function ask(st){
@@ -191,6 +191,9 @@ export function mountMyModels(root,{onExit,onRequest,onLogin,onNotice,loginFaile
   paint();void load();
   return {
     reload:()=>load(),
+    // 휴대폰의 뒤로 가기(app.mjs backLayers)도 Esc처럼 약관 확인과 요청 화면에서는 목록으로 한 칸만 돌아간다.
+    inner:()=>['consent','ask'].includes(st.view),
+    back(){if(!st.busy)handlers.back();},
     unmount(){closed=true;removeEventListener(LOCALE_EVENT,onLocale);},
   };
 }

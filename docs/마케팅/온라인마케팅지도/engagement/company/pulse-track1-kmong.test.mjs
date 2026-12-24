@@ -26,6 +26,9 @@ const studioOf=(request={})=>({...emptyPulseStudio(),request:{schemaVersion:1,nu
 const act=(studio,input,{staff=true,row={stage:'received'}}={})=>applyRequestAction({studio,row,input,staff,stamp});
 const unescape=html=>html.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'");
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('크몽 선결제: 의뢰서 확인 전에도 크몽 주문 번호로 결제를 확인하고, 손님 보기에는 크몽 결제 사실만 내린다',()=>{
   const studio=studioOf();
   assert.throws(()=>act(studio,{action:'payment_confirm'}),error=>error.status===409&&/의뢰서 확인을 먼저/.test(error.message),'선결제가 아니면 확인 전에는 받지 않는다');
@@ -132,7 +135,7 @@ test('후속 안내 메일 동의는 선택이고 기본 꺼짐이며 접수와 
   assert.equal(answersForServer({...emptyAnswers(),marketingConsent:true}).marketingConsent,true);
   const html=stepView('review',{...emptyAnswers(),name:'바삭칩',package:'s15'},STEPS.find(step=>step.id==='review'),0,STEPS.length,{});
   const box=html.match(/<label class="sx-tick is-optional"[^>]*><input type="checkbox" data-bind="marketingConsent" ?>/);
-  assert.ok(box,'선택 칸, 기본 꺼짐');assert.match(html,/제작 완료 후 후속 활용 안내와 새 소식을 메일로 받아 볼게요 \(선택\)/);assert.match(html,/고르지 않으셔도 접수와 제작은 똑같이 진행돼요/);
+  assert.ok(box,'선택 칸, 기본 꺼짐');assert.match(whole(html),/제작 완료 후 후속 활용 안내와 새 소식을 메일로 받아 볼게요 \(선택\)/);assert.match(html,/고르지 않으셔도 접수와 제작은 똑같이 진행돼요/);
   assert.ok(html.indexOf('data-bind="rights"')<html.indexOf('data-bind="marketingConsent"'),'필수 동의 둘 뒤에 따로 선다');
 });
 
@@ -163,8 +166,8 @@ test('납품 완료 카드: 크몽 주문은 구매확정 안내가 맨 앞, 매
   assert.ok(card.startsWith('<section class="sx-done" data-room-in><p class="sx-body sx-done-kmong" data-done-kmong>크몽에서 작업물 확인 후 구매확정을 눌러 주세요. 사용해 보신 솔직한 후기는 다음 개선에 큰 도움이 돼요.</p>'),'구매확정 안내가 맨 앞');
   assert.doesNotMatch(card,/별점|5점|리뷰 이벤트|적립|쿠폰|사은품|할인/,'대가성 후기 유도 표현 없음');
   // 15초 패키지에 최종 파일 하나(이름에 비율 없음): 비율을 미루어 9:16이라 하지 않고(GA17 v4-r2) 일반 안내로 — 받지 않은 가로 · 클린본을 올리라고 하지 않는다(GA5).
-  assert.doesNotMatch(card,/릴스 · 쇼츠: 9:16 세로/);assert.match(card,/받으신 파일의 화면 비율에 맞춰/);assert.doesNotMatch(card,/유튜브: 16:9 가로/);assert.doesNotMatch(card,/상세페이지: 자막 없는 클린본/);
-  assert.match(card,/이미 만들어 둔 모델과 제품 자료 그대로, 첫 3초 도입부 교체나 단골 구매 질문에 답하는 후속편을 이어 만들 수 있어요\./);
+  assert.doesNotMatch(card,/릴스 · 쇼츠: 9:16 세로/);assert.match(card,/받으신 파일의 화면 비율에 맞춰/);assert.doesNotMatch(card,/유튜브: 16:9 가로/);assert.doesNotMatch(card,/상세페이지: 자막 없는 판/);
+  assert.match(card,/이미 만든 모델과 제품 자료 그대로 첫 3초를 바꾸거나, 구매 전 자주 묻는 질문에 답하는 후속편을 이어 만들 수 있어요\./);
   assert.match(card,/크몽에서 안전결제로 다시 주문해 주시면/);
   const links=[...card.matchAll(/<a [^>]*>/g)].map(match=>match[0]);
   assert.deepEqual(links,['<a class="sx-link" href="https://synk.im/shift/ai-one-task/?role=shop&task=adCopy" target="_blank" rel="noopener noreferrer">'],'바깥 링크는 무료 실습 하나');
@@ -176,7 +179,7 @@ test('납품 완료 카드: 크몽 주문은 구매확정 안내가 맨 앞, 매
   const legacy=unescape(roomView(roomModel(done({status:'confirmed'})),{bar:false}));assert.doesNotMatch(legacy,/data-done-portfolio/,'작품 소개 칸을 모르는 서버에는 단추가 없다');
   // 수령 확인 창: 작품 소개 동의는 수령 확인 칸과 다른 선택 칸(기본 아무것도 고르지 않음).
   const dialog=dialogContent('delivery-confirm',{deliveryKey:'k1',revision:9,files:[],portfolio:true});
-  assert.match(dialog,/<fieldset class="receipt-portfolio"><legend>완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요\? \(선택\)<\/legend>/);
+  assert.match(whole(dialog),/<fieldset class="receipt-portfolio"><legend>완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요\? \(선택\)<\/legend>/);
   assert.doesNotMatch(dialog,/name="portfolioConsent"[^>]*checked/);assert.match(dialog,/name="confirmed" value="yes" required/);
   assert.doesNotMatch(dialogContent('delivery-confirm',{deliveryKey:'k1',revision:9,files:[]}),/receipt-portfolio/);
   // 아직 고르지 않은 동의(빈 글자 '')에도 고르는 칸이 보인다(CB9). 옛 서버(null)에는 없다.
@@ -185,17 +188,17 @@ test('납품 완료 카드: 크몽 주문은 구매확정 안내가 맨 앞, 매
   // 받은 파일 · 패키지에 맞는 매체별 안내(GA5).
   const guide=(pkg,labels,payment={status:'confirmed',channel:'direct'},ids=[])=>{const p=done(payment,{portfolioConsent:''});p.studio.request.answers.package=pkg;p.versions=[p.versions[0],...labels.map((label,i)=>({id:'f'+i,kind:'final',label,createdAt:at,approvedPreviewId:'v1',...(ids[i]?{requirementId:ids[i]}:{})}))];const html=unescape(roomView(roomModel(p),{bar:false}));const start=html.indexOf('<section class="sx-done"');return html.slice(start,html.indexOf('</section>',start));};
   const all=guide('s30',['세로 9:16','가로 16:9','편집용'],undefined,['video','cut15','video-clean']);
-  assert.match(all,/릴스 · 쇼츠: 9:16 세로/);assert.match(all,/유튜브: 16:9 가로/);assert.match(all,/상세페이지: 자막 없는 클린본/);
+  assert.match(whole(all),/릴스 · 쇼츠: 9:16 세로/);assert.match(whole(all),/유튜브: 16:9 가로/);assert.match(all,/상세페이지: 자막 없는 판/);
   // 이름에 클린본이라고 적혀 있어도 납품 준비가 남긴 종류가 아니면 말하지 않는다(195 셋째 검수 GA6).
-  assert.doesNotMatch(guide('s30',['세로 9:16','가로 16:9','클린본(자막 없음)']),/상세페이지: 자막 없는 클린본/);
+  assert.doesNotMatch(guide('s30',['세로 9:16','가로 16:9','클린본(자막 없음)']),/상세페이지: 자막 없는 판/);
   const plain=guide('s30',['최종본']);
-  assert.doesNotMatch(plain,/9:16 세로 파일을 그대로|16:9 가로 파일을 올리고|자막 없는 클린본을 넣고/);
+  assert.doesNotMatch(plain,/9:16 세로 파일을 그대로|16:9 가로 파일을 올리고|자막 없는 판을 넣고/);
   // 자막 없는 판은 이번 납품에 실제로 담긴 때만 말한다(195 검수 GC6: 상품 이름만으로 단정하지 않는다). 「있다면」으로 미루지도 않는다(195판 P2-7).
   assert.match(plain,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\.<\/p>/);assert.doesNotMatch(plain,/자막 없는 판은|있다면/);
   const pair=guide('s30',['최종본','최종본 둘째'],undefined,['video','video-clean']);
   assert.match(pair,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\. 자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요\./);assert.doesNotMatch(pair,/있다면/);
   const corp=guide('corp',['최종 영상']);assert.match(corp,/받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요\.<\/p>/);assert.doesNotMatch(corp,/자막 없는 판은/);
-  const wide=guide('s15',['유튜브용 가로']);assert.match(wide,/유튜브: 16:9 가로/);assert.doesNotMatch(wide,/릴스 · 쇼츠: 9:16/);
+  const wide=guide('s15',['유튜브용 가로']);assert.match(whole(wide),/유튜브: 16:9 가로/);assert.doesNotMatch(wide,/릴스 · 쇼츠: 9:16/);
   assert.doesNotMatch(guide('photo',['최종 사진']),/data-done-guide/,'사진은 매체별 영상 안내가 없다');
   // 받은 곳만 크몽인 옛 직접 결제(선결제 · 주문 번호 없음)는 크몽 구매확정 안내를 띄우지 않는다(CC6).
   assert.doesNotMatch(guide('s15',['최종본'],{status:'confirmed',channel:'kmong'}),/data-done-kmong/);
@@ -507,7 +510,7 @@ test('v4 의뢰서 선결제 문구 · 올리기 안내 · 크몽 한 줄 · 화
   const dated=review({package:'s15'},{prepaid:true,paidDue:'2026-12-17'});
   assert.match(dated,/크몽 결제가 확인됐어요\. 받으실 날은 .*12.*17.*이에요\./);assert.doesNotMatch(dated,/결제는 (방향과 글 콘티|첫 장)를 보신 뒤에/);assert.match(dated,/수정은 /);
   const undated=review({package:'s15'},{prepaid:true});
-  assert.match(undated,/결제와 필수 자료 확인이 모두 끝난 날부터 10일이에요/);assert.doesNotMatch(undated,/오늘 보내시면/);
+  assert.match(undated,/결제와 필수 자료 확인이 모두 끝난 날부터 <span class="sx-nw">10일이에요\(주말\u00a0·<\/span>/);assert.doesNotMatch(undated,/오늘 보내시면/);
   assert.match(review({package:''},{prepaid:true}),/받으실 날과 수정 횟수는 구성에 맞춰 함께 정해요/);
   const photo=review({package:'photo'},{prepaid:true,paidDue:'2026-12-17'});
   assert.match(photo,/크몽에서 먼저 결제하신 주문이라 첫 장을 확인하신 뒤 나머지 사진을 만들어요\./);assert.doesNotMatch(photo,/결제는 첫 장을 보신 뒤에 해요/);
@@ -516,7 +519,7 @@ test('v4 의뢰서 선결제 문구 · 올리기 안내 · 크몽 한 줄 · 화
   // GB5: 1:1만 받은 15초 상품에는 세로 안내가 없다.
   assert.deepEqual(doneGuideLines({finals:['최종본 1:1'],pkg:'s15'}),[]);
   // CB1 · 195 셋째 검수 GA6: 자막 없는 판은 이름으로 짐작하지 않는다. 이름에 무엇이 적혀 있든 실제로 드렸을 때(방 모델의 clean)만 한 줄을 더한다.
-  const upright='릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요',cleanLine='상세페이지: 자막 없는 클린본을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요';
+  const upright='릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요',cleanLine='상세페이지: 자막 없는 판을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요';
   for(const label of ['본편 9:16','클린뷰티 세럼 9:16','Deep Clean 샴푸 9:16','ad_clean 9:16','최종본 클린본 9:16','9:16 본편 (클린본 제외)','9:16 본편 (클린본 미제공)','최종본 9:16 자막 없는 판 없음','본편 9:16 (무자막은 별도)','Main film 9:16, no captions']){
     for(const clean of [false,undefined])assert.deepEqual(doneGuideLines({finals:[label],clean,pkg:'s30'}),[upright],label);
     assert.deepEqual(doneGuideLines({finals:[label],clean:true,pkg:'s30'}),[upright,cleanLine],label);
@@ -600,7 +603,7 @@ test('v4-r2 화면: 수령 확인 알림 · 올리기 안내 · 의뢰서 저장
   // GA17: 비율을 모르는 파일 이름에는 9:16을 미루어 말하지 않고, 「Cleanser」는 클린본이 아니다.
   assert.deepEqual(doneGuideLines({finals:['최종본'],pkg:'s15'}),[]);assert.deepEqual(doneGuideLines({finals:['최종본 2:3'],pkg:'s15'}),[]);
   assert.deepEqual(doneGuideLines({pkg:'s15'}),['릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요']);assert.deepEqual(doneGuideLines({finals:['최종본 9:16'],pkg:'s15'}),['릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요']);
-  assert.ok(!doneGuideLines({finals:['제품 (Cleanser) 16x9'],pkg:'s30'}).some(line=>/클린본/.test(line)));
+  assert.ok(!doneGuideLines({finals:['제품 (Cleanser) 16x9'],pkg:'s30'}).some(line=>/자막 없는 판/.test(line)));
   // GA2 · GA3 · GA15 · GA16 · GA24: 의뢰서 화면(긴 한 줄 파일이라 원문으로 확인).
   const flow=src('request-flow.mjs');
   assert.ok(flow.includes("const savedPkg=a.package;await backend.save?.(a,step().id);if(ctx.paid&&!ctx.paidPackage&&savedPkg&&savedPkg!=='ask'){ctx.paidPackage=savedPkg;if(a.package!==savedPkg){const prevPkg=a.package;a.package=savedPkg;"));

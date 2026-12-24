@@ -143,13 +143,13 @@ test('recent news on the overview counts what the team shared, not only messages
 });
 
 test('the entrance explains a failed or ended link in place, and only the customer header drops the logout button',()=>{
-  const failed=welcome({entryError:{title:'이 초대 링크로는 열 수 없어요',text:'<담당자>에게 새 링크를 요청해 주세요.'}});
-  assert.match(failed,/<div class="sx-invite-alert" role="alert"><strong>이 초대 링크로는 열 수 없어요<\/strong><p>&lt;담당자&gt;에게 새 링크를 요청해 주세요\.<\/p><\/div>/);
+  const failed=welcome({entryError:{title:'이 링크로는 열 수 없어요',text:'<담당자>에게 새 링크를 요청해 주세요.'}});
+  assert.match(failed,/<div class="sx-invite-alert" role="alert"><strong>이 링크로는 열 수 없어요<\/strong><p>&lt;담당자&gt;에게 새 링크를 요청해 주세요\.<\/p><\/div>/);
   assert.doesNotMatch(welcome({}),/sx-invite-alert/);
   assert.doesNotMatch(header({mode:'customer',project:{id:'p'},live:{}}),/data-action="logout"/);
   assert.match(header({mode:'staff',user:{name:'제작자'},live:{}}),/data-action="logout"/);
   const offered=view(base(),{rememberOffer:true});assert.match(offered,/class="sx-offer remember-offer"/);assert.match(offered,/data-action="remember-device"/);assert.match(offered,/data-action="remember-dismiss"/);
-  assert.match(offered,/초대 링크 없이 이 브라우저에서 프로젝트가 열려요/);assert.match(view(base(),{rememberOffer:true,desktopApp:true}),/초대 링크 없이 이 PC 앱에서 프로젝트가 열려요/);
+  assert.match(offered,/30일 동안 링크 없이 이 브라우저에서 프로젝트가 열려요/);assert.match(view(base(),{rememberOffer:true,desktopApp:true}),/30일 동안 링크 없이 이 PC 앱에서 프로젝트가 열려요/);
   assert.doesNotMatch(view(base(),{rememberOffer:true,demo:true,demoGuide:{step:1,total:7,title:'체험',description:'체험 설명',tab:'direction',action:'taste',button:'열기'}}),/remember-offer/);assert.match(view(base(),{demo:true,demoPersistent:true,demoGuide:{step:1,total:7,title:'체험',description:'체험 설명',tab:'direction',action:'taste',button:'열기'}}),/실제 의뢰나 승인으로 이어지지 않아요/,'체험 안내 띠의 면책 한 줄');assert.doesNotMatch(view(base(),{rememberOffer:false}),/remember-offer/);
   const panel=remembered=>liveView({mode:'customer',live:{open:true,status:'connected',notifications:[],unreadCount:0,rememberKnown:true,remembered}});
   assert.match(panel(false),/class="button quiet small-button panel-logout is-customer" data-action="logout"/);
@@ -176,10 +176,12 @@ ${line('connectionExpired')}
 globalThis.api={drafts,s,expire:()=>connectionExpired(),restore:()=>restoreKeptDrafts(),kept:()=>keptDrafts};`,context);
   const {api}=context;api.drafts.set('customer:customer:p:round-draft:new',{values:{text:'보내기 전 의견'}});
   api.expire();assert.equal(api.drafts.size,0);assert.match(api.s.entryError.text,/쓰던 글이 그대로 남아 있어요/);assert.equal(api.kept().projectId,'p');
+  // 메일로도 다시 열린다. 메일 길이 꺼진 서버에 서는 글(plain)에는 메일 이야기가 없다.
+  assert.match(api.s.entryError.text,/^의뢰서에 적은 메일이나 받은 초대코드, 링크를 아래 칸에 넣어 다시 열면/);assert.match(api.s.entryError.plain,/^받은 초대코드나 링크를 아래 칸에 넣어 다시 열면, 쓰던 글이 그대로 남아 있어요/);
   api.s.project={id:'other'};assert.equal(api.restore(),false,'another project never receives the writing');assert.equal(api.kept(),null);
   api.drafts.set('customer:customer:p:round-draft:new',{values:{text:'다시'}});api.s.project={id:'p'};api.expire();api.s.project={id:'p'};
   assert.equal(api.restore(),true);assert.equal(api.drafts.get('customer:customer:p:round-draft:new').values.text,'다시');
-  api.drafts.clear();api.s.project={id:'p'};api.expire();assert.equal(api.kept(),null);assert.doesNotMatch(api.s.entryError.text,/쓰던 글/);
+  api.drafts.clear();api.s.project={id:'p'};api.expire();assert.equal(api.kept(),null);assert.doesNotMatch(api.s.entryError.text,/쓰던 글/);assert.doesNotMatch(api.s.entryError.plain,/쓰던 글|메일/);
 });
 
 test('every button the client room renders has a handler',()=>{

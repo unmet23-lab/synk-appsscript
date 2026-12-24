@@ -15,18 +15,21 @@ function project({direction=null,status='confirmed',mail,rounds=[]}={}){
 const on={mailOn:true,mailTo:'b***@example.com'};
 const desk=p=>deskView({...deskModel(p),queue:[]});
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('손님 화면: 메일이 꺼져 있으면 메일 말이 없고, 켜져 있으면 저희 차례 글과 방향 화면에 가린 주소 한 줄',()=>{
   const offRoom=roomView(roomModel(project())),offDirection=directionView(roomModel(project({direction:open})));
   assert.doesNotMatch(offRoom+offDirection,/메일/);
   assert.equal(roomModel(project({mail:{mailOn:false,mailTo:null}})).mail,'');
   // 다음 손님 차례가 실제 메일 순간일 때만, 무엇이 오는지와 함께(서버 pulseMailMoment와 같은 약속)
-  assert.match(roomView(roomModel(project({mail:on}))),/글 콘티가 오면 메일\(b\*\*\*@example\.com\)로도 알려 드려요\./);
-  assert.match(roomView(roomModel(project({mail:on,status:'submitted'}))),/방향 제안이 오면 메일\(b\*\*\*@example\.com\)로도 알려 드려요\./);
+  assert.match(roomView(roomModel(project({mail:on}))),/글 콘티가 오면 <span class="sx-nw">메일\(b\*\*\*@example\.com\)로도<\/span> 알려 드려요\./);
+  assert.match(roomView(roomModel(project({mail:on,status:'submitted'}))),/방향 제안이 오면 <span class="sx-nw">메일\(b\*\*\*@example\.com\)로도<\/span> 알려 드려요\./);
   const scriptOk={round:1,kind:'script',approvedAt:'x',sentAt:'x',scenes:[]};
-  assert.match(roomView(roomModel(project({mail:on,rounds:[{round:1,kind:'script',feedbackAt:'x',changes:1,sentAt:'x',scenes:[]}]}))),/고친 글 콘티가 오면 메일/);
+  assert.match(roomView(roomModel(project({mail:on,rounds:[{round:1,kind:'script',feedbackAt:'x',changes:1,sentAt:'x',scenes:[]}]}))),/고친 글 콘티가 오면 <span class="sx-nw">메일/);
   for(const rounds of [[scriptOk],[scriptOk,{round:2,kind:'images',feedbackAt:'x',changes:1,sentAt:'x',scenes:[]}]])assert.doesNotMatch(roomView(roomModel(project({mail:on,rounds}))),/메일/,'장면 이미지 둘째 판부터는 메일이 없다');
   const direction=directionView(roomModel(project({direction:open,mail:on})));
-  assert.match(direction,/<dt>알림<\/dt><dd>글 콘티가 오면 메일\(b\*\*\*@example\.com\)로도 알려 드려요<\/dd>/);
+  assert.match(whole(direction),/<dt>알림<\/dt><dd>글 콘티가 오면 메일\(b\*\*\*@example\.com\)로도 알려 드려요<\/dd>/);
   assert.doesNotMatch(direction,/차례가 오면/,'손님 차례 화면에는 저희 차례 줄을 붙이지 않는다');
   assert.doesNotMatch(roomView(roomModel(project({mail:{mailOn:true,mailTo:'<img src=x>'}}))),/<img src=x>/);
 });

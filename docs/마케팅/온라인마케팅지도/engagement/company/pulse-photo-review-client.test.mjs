@@ -110,7 +110,7 @@ test('the room hangs the arrived photos where a film order plays its film, and t
   const film=roomModel(project('s15',{versions:[clip('v1','1차 시안')]}));assert.equal('shots' in film,false);assert.equal(film.film.src,'/pulse/api/media/v1');
   const filmStill=roomModel(project('s15',{versions:[shot('v1','표지')]}));assert.equal('shots' in filmStill,false);
   const filmDone=roomView(roomModel({...project('s15',{stage:'delivered',versions:[clip('v1','1차','preview',{approvedAt:at}),clip('f1','최종','final',{approvedPreviewId:'v1'})]}),closeout:{deliveryKey:'k1',receipt:{confirmedAt:at},files:[]}}));
-  assert.match(filmDone,/이미 만들어 둔 모델과 제품 자료 그대로, 첫 3초 도입부 교체나 단골 구매 질문에 답하는 후속편을 이어 만들 수 있어요\./);
+  assert.match(filmDone,/이미 만든 모델과 제품 자료 그대로 첫 3초를 바꾸거나, 구매 전 자주 묻는 질문에 답하는 후속편을 이어 만들 수 있어요\./);
 });
 
 test('the journal says notes went to the photo, and the ask box hint follows the product only while a preview is open',()=>{
@@ -239,6 +239,18 @@ test('the leftover film words on a photo order: install note, the send dialog, t
   const cancelled=pkg=>{const p=project(pkg,{stage:'planning'});p.studio.request={...p.studio.request,approvedAt:'',approvedRound:null,scriptApprovedAt:pkg==='photo'?'':at,rounds:[{round:1,kind:pkg==='photo'?'images':'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:at,approvedAt:at}],payment:{status:'cancelled',requestedAt:at,cancelledAt:at,amount:150000}};return roomView(roomModel(p));};
   assert.match(cancelled('photo'),/다시 진행하시려면 담당자에게 알려 주세요\. 보내 주신 자료는 그대로 있어요\./);assert.doesNotMatch(cancelled('photo'),/글 콘티/);
   assert.match(cancelled('s15'),/다시 진행하시려면 담당자에게 알려 주세요\. 보내 주신 자료와 글 콘티는 그대로 있어요\./);
+});
+
+test('the ad check on a photo order leaves out the opening-seconds ideas, a film order keeps them',()=>{
+  const card={version:1,source:'auto',strengths:['촉촉한 마무리','가벼운 병'],risks:[{word:'최고',why:'근거가 있어야 해요',suggest:'많이 찾는'}],hooks:[{type:'visual',line:'한 줄을 자막으로 얹습니다'}]};
+  const room=(pkg,auditCard)=>roomView(roomModel(project(pkg,{request:{auditCard}})));
+  const photo=room('photo',card);
+  assert.match(photo,/내 제품 광고 진단서<\/span><b class="sx-body">살릴 강점 2가지 · 조심할 표현 1가지<\/b>/);assert.match(photo,/촉촉한 마무리/);assert.doesNotMatch(photo,/첫 3초|자막으로 얹습니다/);
+  assert.match(room('photo',{...card,risks:[]}),/<b class="sx-body">살릴 강점 2가지<\/b>/);
+  assert.doesNotMatch(room('photo',{...card,strengths:[],risks:[]}),/data-audit/,'nothing left to show, no card');
+  const film=room('s15',card);
+  assert.match(film,/살릴 강점 2가지 · 조심할 표현 1가지 · 첫 3초 1가지<\/b>/);assert.match(film,/첫 3초 도입부/);assert.match(film,/자막으로 얹습니다/);
+  assert.doesNotMatch(room('s15',{...card,hooks:[]}),/첫 3초/,'a card without opening ideas does not count zero of them');
 });
 
 test('in English a photo order never reads film or watch on the review, approval and delivery screens',async()=>{

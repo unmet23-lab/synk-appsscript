@@ -9,7 +9,7 @@ import {IDOL_TEAMS,ACTIVE_SOLO_MODELS,ORIGINAL_CHARACTERS} from './casting-catal
 import * as reqData from './request-data.mjs';
 const {sceneSet}=reqData;
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
-const trustListHtml=({real=false}={})=>trustItems({real}).map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('');
+const trustListHtml=({real=false}={})=>trustItems({real}).map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${prose(t(item.q))}</dt><dd>${prose(t(item.a))}</dd></div>`).join('');
 
 // 첫 화면(2026-12-04 하늘 한 벌): 일곱 쪽이 하늘 무대 하나 위에 선다. 왼쪽은 제목, 오른쪽은 판 하나라 쪽을 넘기면 판 안만 바뀌고, 끝 쪽은 같은 들판의 밤이다.
 // 12-15 기본 겉은 흰 룩북(is-book)이다. 의뢰서 B판과 같은 흰 종이 · 먹색 · 1px 줄이고, 작품 · 만드는 사람 · 끝 쪽만 검은 종이다(data-layer="ink"). 출연진은 1쪽 판에서 나와 제 쪽(2쪽)에 선다.
@@ -34,7 +34,7 @@ const HERO_NOTE=k('무료로 먼저 보고, 마음에 들 때만 맡기면 돼�
 // 세 줄은 시험(pulse-direction-client)이 이 줄의 원문을 그대로 대조해 k로 감싸지 않았다 — 그리는 자리에서 t(text)로 옮긴다(사전 키는 있다).
 const CHECK_THREE=['방향과 모델 고르기','광고가 남길 한 문장과 글 콘티','컷마다 장면 이미지']; // i18n-skip
 // 12-15 글 콘티와 컷 그림 예시는 가상 향수 브랜드 ONDO의 15초 한 편이다(의뢰서 B판 시안과 같은 한마디 · 같은 그림, 내린 도담 예시를 걷었다). 컷 그림 네 장이 글 콘티 네 줄과 같은 차례다.
-const CHECK_WORD={one:k('체온에 닿으면, 피어납니다.'),rows:[['0:00',k('아침 창빛이 리넨 침대 위의 병에 닿아요.')],['0:04',k('한낮의 콘크리트 갤러리, 받침대 위에 병이 홀로 서요.')],['0:08',k('밤의 바, 검은 대리석 위 병에 램프 빛이 번져요.')],['0:12',k('병과 상자 위로 ONDO 로고가 2.5초 동안 서요.')]]};
+const CHECK_WORD={one:k('체온에 닿으면, 피어납니다.'),rows:[['0:00',k('아침 창빛이 리넨 침대 위의 병에 닿아요.')],['0:04',k('한낮의 콘크리트 갤러리, 받침대 위에 병이 홀로 놓여 있어요.')],['0:08',k('밤의 바, 검은 대리석 위 병에 램프 빛이 번져요.')],['0:12',k('병과 상자 위로 ONDO 로고가 2.5초 동안 나타나요.')]]};
 const CHECK_CUTS=['linen','gallery','bar','box'];
 const CHECK_EXAMPLE=k('예시: 가상 향수 브랜드 ONDO의 15초 광고');
 // 12-16 기능 중심 첫 화면: 모델 얼굴보다 「주소 하나로 초안이 선다」는 기능이 먼저 보이게 한다. 흰 룩북 1쪽은 상세페이지 주소 칸과,
@@ -52,7 +52,7 @@ const SERVICES=[k('필요한 일만 골라 맡겨요'),k('15초 광고부터 브
 const SVC_FILM=[k('광고 영상과 제품 사진'),k('15초 한 편부터 30초와 15초, 6초 편집본, 60초 브랜드 필름과 시리즈 3편까지 만들어요. 기업 캠페인과 모델이 제품을 든 사진 다섯 장도 함께 맡길 수 있어요.')];
 const SVC_CUSTOM=[k('전속 모델과 마스코트 제작'),k('우리 브랜드 전용 AI 모델과 가게 마스코트를 새로 만들어요. 내 광고 방에 보관해 두고 다음 편에도 그대로 이어 쓸 수 있어요.')];
 const SVC_MARKET=[k('판매 추적과 후속 마케팅'),k('내 광고 방에서 필요한 일을 골라 신청할 수 있어요. 판매 추적은 무료로 달아 드리고, 한 달 뒤 판매 숫자를 함께 봐요. 상세페이지 전환 보강, 매달 앞 3초 변형, 인플루언서 확산, 다국어 현지화는 상의해서 이어 가요.')];
-const SVC_FIT=[k('내 가게 60초 광고 진단'),k('로그인 없이 네 가지만 고르면 맞춤 광고 구성과 예상 정가, 의뢰 전 확인할 것과 준비 메모가 나와요.'),k('무료로 60초 진단하기')];
+const SVC_FIT=[k('내 가게 60초 광고 진단'),k('로그인 없이 네 가지만 고르면 맞춤 광고 구성과 예상 금액, 의뢰 전 확인할 것과 준비 메모가 나와요.'),k('무료로 60초 진단하기')];
 const FIT_URL='https://synk.im/studio/fit/';
 // 만드는 사람 쪽 그림(12-16): 아이돌 사진 대신 수상작 「잠깐」의 한 장면이다.
 const MAKER_STILL={src:'./assets/films/jamkkan-poster-v1.webp',cap:k('제1회 유스업 SDGs 공모전 숏츠 부문 대상작 「잠깐」의 한 장면이에요.')};
@@ -203,7 +203,7 @@ export function openScreening(film,{onClose}={}){
 
 // 내 프로젝트 다시 열기(판 4): 위는 메일로 코드 받기(의뢰서에 적은 메일 → 여섯 자리 → 열림, 둘 이상이면 고르기 — 앱이 서버를 보고 켤 때만 보인다),
 // 아래는 담당자에게 받은 초대코드(12-18 · 열두 자리)나 접수증 · 링크 붙여 넣기. 메일에는 방 열쇠를 넣지 않는다 — 메일 코드는 10분 동안 한 번만 쓴다.
-const inviteForm=entryError=>`<div class="sx-invite" data-entry-invite>${entryError?`<div class="sx-invite-alert" role="alert"><strong>${esc(entryError.title)}</strong><p>${esc(entryError.text)}</p></div>`:''}<form class="sx-invite-form sx-invite-mail" data-form="mail-open" data-entry-mail data-step="email" data-checking novalidate><label data-mail-step="email"><span class="sx-small">${esc(t('의뢰서에 적은 메일'))}</span><input name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="name@company.com"></label><label data-mail-step="code" hidden><span class="sx-small">${esc(t('진행 중인 의뢰가 있으면 이 주소로 코드를 보냈어요. 메일의 여섯 자리를 넣어 주세요.'))}</span><input name="code" type="text" maxlength="7" autocomplete="one-time-code" inputmode="numeric"></label><div class="sx-mail-pick" data-mail-step="pick" hidden></div><input class="sx-hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit" class="sx-go is-solid" data-mutate><span data-mail-go>${esc(t('코드 받기'))}</span>${arrow}</button><p class="sx-small" data-mail-help hidden>${esc(t('몇 분 안에 오지 않으면 스팸함을 보시고, 그래도 없으면 hello@synk.im으로 접수 번호를 보내 주세요.'))} <button type="button" class="sx-link" data-action="mail-again">${esc(t('다른 주소로 다시 받기'))}</button></p></form><button type="button" class="sx-door-link sx-small" data-door-link aria-expanded="${entryError?'true':'false'}" aria-controls="door-invite">${esc(t('초대코드로 열기'))}</button><form class="sx-invite-form" id="door-invite" data-form="invite" ${entryError?'':'hidden'}><label><span class="sx-small">${esc(t('담당자에게 받은 초대코드나 링크'))}</span><input name="invite" type="text" inputmode="url" maxlength="3000" required placeholder="${esc(t('예) K7M3-Q9X2-HT4P'))}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><button type="submit" class="sx-go" data-mutate><span>${esc(t('열기',null,'open'))}</span>${arrow}</button></form><button type="button" class="sx-small sx-link" data-action="retry">${esc(t('이 기기에서 다시 확인'))}</button></div>`;
+const inviteForm=entryError=>`<div class="sx-invite" data-entry-invite>${entryError?`<div class="sx-invite-alert" role="alert"><strong>${esc(entryError.title)}</strong><p${entryError.plain?` data-plain="${esc(entryError.plain)}"`:''}>${prose(entryError.text)}</p></div>`:''}<form class="sx-invite-form sx-invite-mail" data-form="mail-open" data-entry-mail data-step="email" data-checking novalidate><label data-mail-step="email"><span class="sx-small">${esc(t('의뢰서에 적은 메일'))}</span><input name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="name@company.com"></label><label data-mail-step="code" hidden><span class="sx-small">${esc(t('진행 중인 의뢰가 있으면 이 주소로 코드를 보냈어요. 메일의 여섯 자리를 넣어 주세요.'))}</span><input name="code" type="text" maxlength="7" autocomplete="one-time-code" inputmode="numeric"></label><div class="sx-mail-pick" data-mail-step="pick" hidden></div><input class="sx-hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit" class="sx-go is-solid" data-mutate><span data-mail-go>${esc(t('코드 받기'))}</span>${arrow}</button><p class="sx-small" data-mail-help hidden>${prose(t('몇 분 안에 오지 않으면 스팸함을 보시고, 그래도 없으면 hello@synk.im으로 접수 번호를 보내 주세요.'))} <button type="button" class="sx-link" data-action="mail-again">${esc(t('다른 주소로 다시 받기'))}</button></p></form><button type="button" class="sx-door-link sx-small" data-door-link aria-expanded="${entryError?'true':'false'}" aria-controls="door-invite">${esc(t('초대코드로 열기'))}</button><form class="sx-invite-form" id="door-invite" data-form="invite" ${entryError?'':'hidden'}><label><span class="sx-small">${esc(t('담당자에게 받은 초대코드나 링크'))}</span><input name="invite" type="text" inputmode="url" maxlength="3000" required placeholder="${esc(t('예) K7M3-Q9X2-HT4P'))}" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"></label><button type="submit" class="sx-go" data-mutate><span>${esc(t('열기',null,'open'))}</span>${arrow}</button></form><button type="button" class="sx-small sx-link" data-action="retry">${esc(t('이 기기에서 다시 확인'))}</button></div>`;
 
 // 접수를 쉬는 동안(운영 조각 3 · 2026-11-11, 서버 pulse-capacity.mjs): 「광고 의뢰하기」 자리에 안내가 선다 — 머리 한 줄,
 // 그 아래 다시 여는 날과 담당자가 적은 안내. 열려 있거나 쓰던 의뢰서가 있으면(이어 쓰기는 쉬는 동안에도 된다) 아무것도 더하지 않는다.
@@ -217,7 +217,7 @@ const waitlistSlot=paused=>paused.state!=='full'||!paused.notify?'':paused.notif
   :`<form class="sx-wait" data-form="waitlist" novalidate><label><span class="sx-small">${esc(t('열리면 메일로 알려 드릴까요?'))}</span><input name="email" type="email" maxlength="254" autocomplete="email" autocapitalize="off" spellcheck="false" required></label><input class="sx-hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true"><button type="submit" class="sx-go" data-mutate><span>${esc(t('알려 주세요'))}</span>${arrow}</button><p class="sx-small sx-wait-note">${esc(t('자리가 나면 이 주소로 한 번만 보내 드리고, 그 뒤 주소는 지워요.'))}</p></form>`;
 // 휴대폰 1쪽(두 줄 높이)은 칸 대신 둘째 줄을 끝 쪽 칸으로 내려가는 한 줄 단추로 바꾼다 — 1쪽에서 돌아서는 손님도 알림을 만나게(최종 검수). 넓은 화면에서는 숨는다.
 const waitJump=paused=>paused.state==='full'&&paused.notify&&!paused.notified;
-const pausedInner=(paused,works,door=false)=>{const note=pausedNote(paused),jump=waitJump(paused);return `<p class="sx-paused-head">${esc(pausedHead(paused))}</p><p class="sx-small${jump&&!door?' sx-paused-when':''}">${esc(pausedWhen(paused))}</p>${jump?`<button type="button" class="sx-go sx-wait-jump" data-entry="wait"><span>${esc(t('열리면 메일로 알려 드릴까요?'))}</span>${arrow}</button>`:''}${note?`<p class="sx-small sx-paused-note">${esc(note)}</p>`:''}${door?(paused.notified?waitlistSlot(paused):''):waitlistSlot(paused)}${works?`<button type="button" class="sx-go sx-paused-works" data-entry="works"><span>${esc(t('완성 광고 보기'))}</span>${arrow}</button>`:''}`;};
+const pausedInner=(paused,works,door=false)=>{const note=pausedNote(paused),jump=waitJump(paused);return `<p class="sx-paused-head">${esc(pausedHead(paused))}</p><p class="sx-small${jump&&!door?' sx-paused-when':''}">${esc(pausedWhen(paused))}</p>${jump?`<button type="button" class="sx-go sx-wait-jump" data-entry="wait"><span>${esc(t('열리면 메일로 알려 드릴까요?'))}</span>${arrow}</button>`:''}${note?`<p class="sx-small sx-paused-note">${prose(note)}</p>`:''}${door?(paused.notified?waitlistSlot(paused):''):waitlistSlot(paused)}${works?`<button type="button" class="sx-go sx-paused-works" data-entry="works"><span>${esc(t('완성 광고 보기'))}</span>${arrow}</button>`:''}`;};
 const pausedKey=paused=>!paused?'':paused.state==='full'?JSON.stringify(['full',paused.noticeDate||'',locale(),!!paused.notify,paused.notified||'']):JSON.stringify([paused.until||'',paused.note||'',paused.noteEn||'',locale()]);
 // data-key: 처음부터 쉬는 채로 그려진 화면이 그 상태에서 시작하게(mountEntry) 그린 안내의 열쇠를 적어 둔다. tabindex: 단추가 사라질 때 초점을 받을 자리.
 const pausedSlot=(paused,works=false,door=false)=>`<div class="sx-paused" data-paused${works?' data-paused-works':''}${door?' data-paused-door':''} data-in tabindex="-1" data-key="${esc(pausedKey(paused))}"${paused?'':' hidden'}>${paused?pausedInner(paused,works,door):''}</div>`;
@@ -262,7 +262,7 @@ const workCard=sky=>([id,image,width,height,clip,small=''])=>{const film=filmOf(
 // 1쪽 예시의 도는 장면(12-15): 「시스루」에서 고른 여섯 컷을 상영 면 모양(5:4)으로 이은 12초다. 컷마다 인물 자리를 잡아 잘라 얼굴이 잘리지 않는다(굽기.cjs app --clip, 컷 목록은 작품.json). 첫 프레임이 그대로 그림이고, 휴대폰은 작은 판(-s)을 받는다.
 const DOOR_CLIP=`${A}film-opalin-seethrough`;
 const doorPoster=sky=>sky?`<img src="${esc(DOOR_FILM.poster)}" alt="" width="1280" height="720" decoding="async">`:`<img src="${DOOR_CLIP}.webp" alt="" width="1280" height="1024" decoding="async">`;
-const doorFilm=sky=>!DOOR_FILM?'':sky?`<figure class="sx-door-film" data-in><button type="button" class="sx-door-play" data-work="${esc(DOOR_FILM.id)}" aria-describedby="door-film-note">${doorPoster(true)}${playTag(DOOR_FILM)}</button><figcaption class="sx-small" id="door-film-note">${esc(t('저희가 만든 AI 아이돌 뮤직비디오 「시스루」예요. 이런 표정과 연기 연출을 광고에도 그대로 담아요.'))}</figcaption></figure>`
+const doorFilm=sky=>!DOOR_FILM?'':sky?`<figure class="sx-door-film" data-in><button type="button" class="sx-door-play" data-work="${esc(DOOR_FILM.id)}" aria-describedby="door-film-note">${doorPoster(true)}${playTag(DOOR_FILM)}</button><figcaption class="sx-small" id="door-film-note">${prose(t('저희가 만든 AI 아이돌 뮤직비디오 「시스루」예요. 이런 표정과 연기 연출을 광고에도 그대로 담아요.'))}</figcaption></figure>`
   :`<figure class="sx-door-film"><button type="button" class="sx-door-play" data-work="${esc(DOOR_FILM.id)}" aria-describedby="door-film-note"><span class="sx-door-shot">${doorPoster(false)}${clipVideo(`${DOOR_CLIP}.mp4`,`${DOOR_CLIP}-s.mp4`)}</span><span class="sx-door-name" data-in><b>${esc(filmTitle(DOOR_FILM))}</b> <span class="sx-small">${esc(filmNote(DOOR_FILM))}</span> ${playTag(DOOR_FILM)}</span></button><figcaption class="sx-small" id="door-film-note" data-in>${esc(t('이런 표정과 연기 연출을 광고에도 그대로 담아요.'))}</figcaption></figure>`;
 const CHECK_MARK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const TEAM_LOGOS={RIVET:{src:'./assets/casting/logo-rivet.svg',w:640,h:129},NOCTIN:{src:'./assets/casting/logo-noctin.svg',w:545,h:164}};
@@ -345,7 +345,7 @@ const shotPair=()=>`<div class="sx-shots" data-in><figure><img data-src="${A}how
 // 「AI 모델」과 「SYNK PULSE」가 줄 끝에서 갈라지지 않게 붙임 빈칸을 쓴다.
 const glue=html=>html.replaceAll('AI ','AI\u00a0').replaceAll('SYNK PULSE','SYNK\u00a0PULSE');
 // 이력 줄은 작품 이름(「…」, 영어는 “…”)만 또렷하게 세운다.
-const credit=line=>esc(t(line)).replace(/「[^」]+」|“[^”]+”/g,name=>`<b>${name}</b>`);
+const credit=line=>t(line).split(/(「[^」]+」|“[^”]+”)/).map((part,i)=>i%2?`<b>${prose(part)}</b>`:prose(part)).join('');
 const pages=({start,demoHref,paused=null,customPaused=false,resume=false,entryError=null,real=false,custom=false,hasTrust=true,look='book'})=>{const sky=look==='sky',paper=sky?'sky':'paper',ink=sky?'sky':'ink';return [
   // 흰 룩북의 문서 차례는 제목 → 주소 칸 → 초안 예시다(12-16). 휴대폰이 이 차례로 쌓여 제목과 주소 칸이 첫 화면에 함께 선다. 하늘 겉은 제목 → 유리 판 → 예시 그대로다.
   {layer:paper,cls:'is-door',html:!sky?`${doorHero(false)}
@@ -536,7 +536,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   const invite=$('[data-entry-invite]'),linkForm=$('form[data-form="invite"]'),linkButton=$('[data-door-link]');
   // 1쪽 유리 판의 두 칸(12-04 하늘): 고른 칸만 흰 젤리 알약이다. 좌우 화살표 · Home · End로 옮겨 간다.
   const doorTabs=$$('[data-door-tab]'),doorPanels=$$('[data-door-panel]'),doorTabBox=$('[data-door-tabs]');
-  const showTab=(id,{focus=false}={})=>{cancelTrustWait();doorTabs.forEach(tab=>{const on=tab.dataset.doorTab===id;tab.setAttribute('aria-selected',on?'true':'false');tab.tabIndex=on?0:-1;if(on&&focus)tab.focus();});doorPanels.forEach(panel=>{panel.hidden=panel.dataset.doorPanel!==id;});doorTabBox?.setAttribute('data-on',id);host.dataset.doorOn=id;};
+  const showTab=(id,{focus=false}={})=>{cancelTrustWait();doorTabs.forEach(tab=>{const on=tab.dataset.doorTab===id;tab.setAttribute('aria-selected',on?'true':'false');tab.tabIndex=on?0:-1;if(on&&focus)tab.focus();});doorPanels.forEach(panel=>{panel.hidden=panel.dataset.doorPanel!==id;});doorTabBox?.setAttribute('data-on',id);host.dataset.doorOn=id;delete host.dataset.doorWent;};
   // 흰 룩북의 「내 광고 방」에서 새 광고로 돌아오기: 사라진 단추의 초점은 의뢰 단추(쉬는 중이면 그 안내)가 받는다.
   $('[data-door-back]')?.addEventListener('click',()=>{showTab('new');const start=$('.sx-door-start');(start&&!start.hidden?start:$('[data-paused]'))?.focus({preventScroll:true});});
   doorTabs.forEach((tab,at)=>{tab.addEventListener('click',()=>showTab(tab.dataset.doorTab));tab.addEventListener('keydown',event=>{const to={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:doorTabs.length-1}[event.key];if(to===undefined)return;event.preventDefault();showTab(doorTabs[(to+doorTabs.length)%doorTabs.length].dataset.doorTab,{focus:true});});});
@@ -554,7 +554,8 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
     urlSay('');onStart?.({startUrl:raw});
   });
   const showLink=(open,{focus=false}={})=>{linkForm.hidden=!open;linkButton.setAttribute('aria-expanded',open?'true':'false');if(open&&focus)linkForm.querySelector('input')?.focus();};
-  const goDoor=()=>{cancelTrustWait();showTab('room');sections[0].scrollIntoView({behavior:smooth()});const mail=$('[data-entry-mail]');if(!mail||mail.hidden)showLink(true);const field=mail&&!mail.hidden?mail.querySelector('[data-mail-step]:not([hidden]) input'):linkForm.querySelector('input');field?.focus({preventScroll:true});};
+  // 손님이 눌러 연 칸(data-door-went)은 휴대폰의 뒤로 가기로 처음 칸에 돌아간다(app.mjs backLayers). 메일이나 끝난 링크가 열어 둔 칸에는 표시하지 않는다.
+  const goDoor=()=>{cancelTrustWait();showTab('room');host.dataset.doorWent='1';sections[0].scrollIntoView({behavior:smooth()});const mail=$('[data-entry-mail]');if(!mail||mail.hidden)showLink(true);const field=mail&&!mail.hidden?mail.querySelector('[data-mail-step]:not([hidden]) input'):linkForm.querySelector('input');field?.focus({preventScroll:true});};
   host.addEventListener('click',event=>{
     if(!event.target.closest?.('[data-trust-open]'))cancelTrustWait();
     if(onDemo&&event.target.closest('[data-entry-demo]')){event.preventDefault();onDemo();return;}
@@ -630,6 +631,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   const onTrustClick=event=>{if(event.target===trustDialog||event.target.closest?.('[data-trust-close]'))closeTrust();};
   const onTrustClose=()=>{cancelTrustWait();if(!gone&&!hold)trustOpen?.focus();};
   trustOpen?.addEventListener('click',openTrust);
+  if(trustDialog)trustDialog.sxShut=closeTrust; // 휴대폰의 뒤로 가기(app.mjs backLayers)가 닫을 때도 같은 길로 닫는다.
   trustDialog?.addEventListener('click',onTrustClick);
   trustDialog?.addEventListener('close',onTrustClose);
   activate(0);sections[0].classList.add('is-in');
@@ -652,11 +654,13 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
   // 12-16 주소 칸과 「주소가 없나요?」는 이어 쓰기나 접수 쉼에 숨는다. 숨는 순간 초점이 거기 있었으면 1쪽 단추(쉬면 안내)로 옮긴다.
   const syncDoorUrl=()=>{const off=!!intake.resume||!!intake.paused;for(const node of [urlBox,$('[data-entry="start-nourl"]')]){if(!node)continue;const held=off&&!node.hidden&&node.contains(document.activeElement);node.hidden=off;if(held){const start=$('.sx-door-start');(start&&!start.hidden?start:$('[data-paused]'))?.focus({preventScroll:true});}}if(off)urlSay('');};
   const syncStart=()=>{syncWorks();syncDoorUrl();applyEntryIntake({starts:$$('[data-entry="start"]'),notes:$$('[data-start-note]'),slots:$$('[data-paused]'),say:$('[data-paused-say]')},intake);syncCustom();};
+  // 메일로 여는 길이 꺼진 서버인지. 끝난 링크 안내는 그때 메일 이야기를 뺀 글(plain)로 선다 — 안내가 먼저 서든 확인이 먼저 끝나든 같다(12-24).
+  let mailOff=false;
   return {
     // 메일의 「?open=mail」로 왔을 때 앱이 다시 열기 판을 열어 둔다(판 4).
-    openInvite(){goDoor();},
+    openInvite(){goDoor();delete host.dataset.doorWent;},
     // 메일로 열기 확인이 끝났을 때(app.mjs applyMailOpen). 꺼졌으면 메일 양식을 숨기고 링크 칸을 편다.
-    mail(available){const box=$('[data-entry-mail]');if(!box)return;box.removeAttribute('data-checking');box.hidden=!available;linkButton.hidden=!available;if(!available){showLink(true);const lead=$('[data-door-lead]');if(lead)lead.textContent=t('담당자에게 받은 초대코드나 링크를 넣으면 열려요.');}},
+    mail(available){mailOff=!available;const box=$('[data-entry-mail]');if(!box)return;box.removeAttribute('data-checking');box.hidden=!available;linkButton.hidden=!available;if(!available){showLink(true);const lead=$('[data-door-lead]');if(lead)lead.textContent=t('담당자에게 받은 초대코드나 링크를 넣으면 열려요.');const said=$('.sx-invite-alert [data-plain]');if(said)said.innerHTML=prose(said.dataset.plain);}},
     // 들어가는 순간(11-24 복도)은 12-04 하늘 1쪽에서 복도와 함께 걷었다. 앱은 기다리지 않고 바로 방을 그린다.
     arrive(){return Promise.resolve();},
     // 「내 모델」 입구(PULSE 인물 판 4): 넓은 화면 머리(다시 열기 옆)와 휴대폰 1쪽(다시 열기 아래)에 한 번만 붙인다.
@@ -685,7 +689,7 @@ export function mountEntry(root,{onStart,onStartCustom,onInvite,onDemo,onModels,
       if(entryError!==undefined){
         host.classList.toggle('has-entry-error',!!entryError);
         const form=$('[data-entry-invite]');form.querySelector('.sx-invite-alert')?.remove();
-        if(entryError){const box=document.createElement('div');box.className='sx-invite-alert';box.setAttribute('role','alert');const title=document.createElement('strong');title.textContent=entryError.title;const text=document.createElement('p');text.textContent=entryError.text;box.append(title,text);form.prepend(box);showLink(true);showTab('room');}
+        if(entryError){const box=document.createElement('div');box.className='sx-invite-alert';box.setAttribute('role','alert');const title=document.createElement('strong');title.textContent=entryError.title;const text=document.createElement('p');text.innerHTML=prose(mailOff&&entryError.plain||entryError.text);if(entryError.plain)text.dataset.plain=entryError.plain;box.append(title,text);form.prepend(box);showLink(true);showTab('room');}
       }
     },
     unmount(){

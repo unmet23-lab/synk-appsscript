@@ -167,7 +167,7 @@ test('the update dialog shows how the update will hang in the customer room, fil
   assert.match(html,/<p class="desk-preview-cap">작업 중인 화면이에요 · 완성본이 아니에요<\/p>/);
   const app=read('app.mjs');
   // 창을 열 때 한 번, 글은 쓸 때마다, 그림은 고를 때마다. 새로 고른 파일의 주소는 창을 닫으면 놓는다.
-  assert.match(app,/dialog\.showModal\(\);if\(type==='desk-progress'\)progressPreview\(\);/);
+  assert.match(app,/dialog\.showModal\(\);if\(!document\.activeElement\?\.matches\?\.\('input,textarea,select'\)\)dialog\.scrollTop=0;if\(type==='desk-progress'\)progressPreview\(\);/);
   assert.match(app,/dialog\.addEventListener\('input',event=>\{if\(\['text','textTr'\]\.includes\(event\.target\?\.name\)&&event\.target\.closest\?\.\('form\[data-form="desk-progress"\]'\)\)progressPreview\(\{pictures:false\}\);\}\);/);
   assert.match(app,/dialog\.addEventListener\('change',event=>\{if\(\['keep','files'\]\.includes\(event\.target\?\.name\)/);
   assert.match(app,/dialog\.addEventListener\('close',dropPreviewUrls\);/);

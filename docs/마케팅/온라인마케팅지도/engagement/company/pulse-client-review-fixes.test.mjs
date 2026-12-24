@@ -29,8 +29,8 @@ async function throughScenes(demo){
 
 // 11-04 소개글(유호님 「원고대로 올려」 · 원고 docs/마케팅/PULSE_소개글_20261103/README.md): 처음 들어온 사람의 첫 화면에 원고의 말을 해요체로 둔다. 작업 중인 손님의 현황판에는 넣지 않는다.
 // 11-05 첫 줄 판(유호님 「좋아 훌륭해」 · 「52에 같이」, 결정 표 「PULSE 첫 화면 제목」): 제목 · 소개 줄 · 만드는 사람 경력 문장 · 쪽 제목 · manifest를 새 말로. 「모든 컷 먼저」는 진행 설명 칸이 맡는다.
-// <b>는 줄 안의 굵은 낱말(이력 줄의 작품 이름)이라 글을 끊지 않는다.
-const words=html=>html.replace(/<\/?b>/g,'').replace(/<[^>]+>/g,' ').replace(/[\s\u00A0]+/g,' ');
+// <b>는 줄 안의 굵은 낱말(이력 줄의 작품 이름), sx-nw는 줄 끝에서 갈라지지 않게 묶은 낱말이라 글을 끊지 않는다.
+const words=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replace(/<\/?b>/g,'').replace(/<[^>]+>/g,' ').replace(/[\s\u00A0]+/g,' ');
 test('the entry page introduces PULSE in the approved words and keeps the invite door and the demo',()=>{
   const html=welcome({publicCustom:true}),text=words(html);
   for(const line of [
@@ -65,7 +65,7 @@ test('the entry page introduces PULSE in the approved words and keeps the invite
     '완성 작품','공모전 수상작과 저희 버추얼 아이돌의 최근 영상이에요. 누르면 소리와 함께 크게 볼 수 있어요.',
   ])assert.ok(text.includes(line),line);
   // 이력 차례: 12-11 한국지속가능발전학회 대상과 CTS 최종 선정이 맨 앞, 그다음 서울로 당선.
-  assert.match(html,/<ul class="sx-maker-credits"><li class="sx-small" data-in>2026 한국지속가능발전학회 제1회 유스업\(Youth UP!\) SDGs 공모전 숏츠 부문 대상/);
+  assert.match(html,/<ul class="sx-maker-credits"><li class="sx-small" data-in>2026 한국지속가능발전학회 제1회 <span class="sx-nw">유스업\(Youth<\/span> <span class="sx-nw">UP!\)<\/span> SDGs 공모전 숏츠 부문 대상/);
   assert.equal(CASTING_MODELS.length,17,'카탈로그는 예전 방을 읽으려고 M03 유호와 아이돌 · 솔로(퇴역 포함) 16명, 17명을 둔다(12-09 옛 스톡모델 12명 삭제 — 화면에는 활성 16종만 내놓는다)');
   // 12-08 3축 개편 · 12-15 2팀 + 솔로 2인: 소개글은 인원수 대신 버추얼 아이돌 2팀 · 전속 솔로 모델 2인 · 오리지널 캐릭터 6종 · 브랜드 맞춤 전속 제작을 말한다. 옛 「AI 모델 29명」 · 「4팀」 줄과 더보기 단추는 어디에도 없다.
   // 12-16부터는 첫 화면에 출연진 명단 줄도 두지 않는다.

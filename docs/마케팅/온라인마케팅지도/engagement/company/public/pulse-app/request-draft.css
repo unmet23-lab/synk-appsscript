@@ -239,7 +239,8 @@
 .pq.B .big-line .l2{font-weight:800}
 .pq.B .look{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:48px;align-items:start;max-width:780px}
 .pq.B .look figure{position:relative;cursor:pointer;min-width:0}
-.pq.B .look figcaption .wd{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.9em}
+/* 장면 설명은 세 줄까지: 고를 수 있는 글을 모두 넣어 재면 휴대폰과 영어 화면에서 가장 긴 것이 세 줄이고, 두 줄로 묶으면 문장 끝이 잘린다(12-24). */
+.pq.B .look figcaption .wd{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:2.9em}
 .pq.B .look .frame{width:100%}
 .pq.B .look figure:hover .frame{outline:1px solid #0a0a0a;outline-offset:4px}
 .pq.B .sec{padding:56px 56px 0;border-top:1px solid var(--line);margin:0 0 0}
@@ -397,6 +398,7 @@
   .pq.B .look{order:4;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:64px;padding-top:0}
   .pq.B .look figcaption{display:block;font-size:11.5px;margin-top:6px}
   .pq.B .look figcaption .tc{display:none}
+  .pq.B .look figcaption .wd{min-height:4.35em}
   .pq.B .look .chg{display:none}
   .pq.B .m-rows{display:block!important;list-style:none;border-top:1px solid var(--line);margin-top:28px;scroll-margin-top:52px}
   .pq.B .m-rows .row{padding:13px 20px}
@@ -697,4 +699,10 @@
   .pq.B .rail-b{position:sticky;bottom:0;margin-top:auto;padding-top:10px;padding-bottom:12px;background:#fff}
   .pq.B .rail-b .send{height:44px;margin-top:8px}
   .pq.B .rail-b .need:not(.lk,.ok){display:none}
+}
+/* ── 손가락으로 쓰는 화면: 로고, 언어, 글자만 있는 단추는 둘레까지 그 단추가 받는다(12-24). 보이는 모양과 자리는 그대로다. .lk::after는 화살표라 ::before를 쓴다 ── */
+@media (pointer:coarse),(max-width:760px){
+  .pq :is(.lk,.rail .brand,.rail .locale-option){position:relative}
+  .pq .lk::before,.pq .rail :is(.brand,.locale-option)::after{content:'';position:absolute;inset:-13px -8px}
+  .pq .rail .locale-option::after{inset:-9px -6px}
 }

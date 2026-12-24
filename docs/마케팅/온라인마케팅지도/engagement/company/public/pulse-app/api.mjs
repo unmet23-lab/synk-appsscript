@@ -77,9 +77,11 @@ export const day=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||
 // 어림 날짜(운영 조각 6-B 「○일쯤」): 요일 없이 달 · 날만 — 「11월 20일」 · 영어 「Nov 20」. 해가 다르면 해를 붙인다. 읽을 수 없는 날은 빈 글자.
 export const aboutDay=value=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value||''));if(!m)return '';const date=new Date(+m[1],+m[2]-1,+m[3]);if(date.getMonth()!==+m[2]-1)return '';const other=date.getFullYear()!==new Date().getFullYear();if(locale()!=='ko')return new Intl.DateTimeFormat(intlLocale(locale()),{...(other?{year:'numeric'}:{}),month:'short',day:'numeric'}).format(date);return (other?date.getFullYear()+'년 ':'')+(date.getMonth()+1)+'월 '+date.getDate()+'일';}; // i18n-skip
 export const keepDots=html=>String(html).replace(/([^\s<>]+·[^\s<>]+)/g,'<span class="nw">$1</span>');
-// 손님이 읽는 문장(12-23): 낫표가 든 낱말은 한 덩어리로 둔다. 사파리 엔진은 여는 「를 줄 끝에 홀로 남기고, 다른 브라우저도 닫는 」 뒤의 조사만 다음 줄로 넘긴다.
-// 화면에 놓는 글에만 쓴다(속성 값에는 esc). 14자가 넘는 낱말은 좁은 화면을 넘을 수 있어 그대로 둔다.
-export const prose=value=>esc(value).replace(/\S*[「」『』]\S*/g,word=>word.length>14?word:`<span class="sx-nw">${word}</span>`);
+// 손님이 읽는 문장(12-23, 12-24): 낫표나 문장 부호가 낱말 안에 끼면 한 덩어리로 둔다. 사파리 엔진은 keep-all이어도 부호 바로 뒤에서 줄을 나눠
+// 「9.」과 「9만원부터」가 갈라지고 여는 괄호만 줄 끝에 남는다. 붙임 빈칸과 U+2060도 지키지 않아 조각으로 감싸는 길뿐이다. 이음 점( · )은 앞 낱말에 붙여 줄 맨 앞에 서지 않게 한다. 영어 화면은 word-break:normal이라 한국어 글만 본다.
+// 화면에 놓는 글에만 쓴다(속성 값에는 esc). 긴 낱말은 좁은 화면을 넘을 수 있어 그대로 둔다: max는 한글 글자 수로 센 폭이고, 값 칸처럼 좁은 자리는 9.5를 준다.
+const MARKED=/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}][^ \t\r\n]/u,wideOf=word=>[...word].reduce((sum,char)=>sum+(char>'\u2fff'?1:/[\p{L}\p{N}]/u.test(char)?.6:.35),0);
+export const prose=(value,max=14)=>{const text=String(value??''),korean=/[가-힣]/.test(text);return (korean?text.replace(/ · /g,'\u00a0· '):text).replace(/[^ \t\r\n]+/g,word=>(/[「」『』]/.test(word)||korean&&MARKED.test(word))&&wideOf(word)<=max?`<span class="sx-nw">${esc(word)}</span>`:esc(word));}; // i18n-skip
 export const clock=value=>{const time=Math.max(0,Number(value)||0);return Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0');};
 // 그림을 실제 화소의 1.5배 넘게 늘리지 않는다(11-13): data-cap을 단 그림은 받은 파일(currentSrc)의 실제 화소를 --cap-w · --cap-h로 적고,
 // film.css가 칸을 「실제 화소 × 화소비 띠의 몫」 안으로 줄여 가운데 둔다(넘칠 때만 — 둘레는 그 칸의 어두운 바탕).

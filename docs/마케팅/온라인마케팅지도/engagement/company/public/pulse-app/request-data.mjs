@@ -48,7 +48,8 @@ export function dueDay(pkg,from=new Date()){if(!pkg?.days)return '';const at=new
 // 수정 경계선(12-07 Track 1): 합의와 다르게 만든 제작상 오류는 횟수에서 빼고 바로잡는다는 말을 함께 둔다(크몽 글 · 권리와 안전 안내와 같은 약속).
 export const revisionNote=pkg=>!pkg?.days?'':pkg.photo?t('사진이 나온 뒤 {count}번. 첫 장으로 방향을 맞춘 뒤 나머지를 만들어요',{count:pkg.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티 · 장면 이미지 의견은 세지 않고, 합의와 다르게 만든 제작상 오류는 횟수와 상관없이 바로잡아요',{count:pkg.revisions});
 // 준비물: 「꼭」은 없으면 그 자리를 비워 두고 1차안을 만들어야 하는 것, 「있으면」은 있으면 수정이 줄어드는 것이다. 어느 쪽도 보내기를 막지 않는다.
-const LOGO={id:'logo',label:k('로고 파일'),need:true,accept:'image/*,.svg,.ai,.eps,.pdf',why:k('끝 화면과 자막에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'),kind:'logo'};
+// photoWhy: 사진 의뢰에서 대신 보일 글이다. 영상에만 맞는 이야기(끝 화면과 자막, 돌아가는 컷)를 뺀다.
+const LOGO={id:'logo',label:k('로고 파일'),need:true,accept:'image/*,.svg,.ai,.eps,.pdf',why:k('끝 화면과 자막에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'),photoWhy:k('AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'),kind:'logo'};
 const USE={id:'use',label:k('쓰는 모습'),accept:'image/*,video/*',why:k('여는 법, 쓰는 법이 틀리면 장면을 다시 만들어야 해요. 찍어 둔 게 없으면 한 줄로 적어 주세요.'),note:k('예) 뚜껑을 돌려 열고 손등에 펴 발라요')};
 const ETC={id:'etc',label:k('그 밖에 보낼 자료'),accept:'image/*,video/*,.svg,.ai,.eps,.pdf,.ppt,.pptx',why:k('상세페이지, 회사 소개서, 지난 광고처럼 도움이 될 것 같은 건 뭐든 좋아요.'),multiple:true};
 // 소리 파일(11-13 의뢰서 탭): 있으면만 받는다 — 없으면 영상에 맞춰 새로 만든다. 서버는 소리 파일(MP3 · WAV · M4A · AAC)을 내려받기 전용으로 받는다.
@@ -56,7 +57,7 @@ const SOUND={id:'sound',label:k('브랜드 음악 · 로고 소리'),accept:'aud
 export const SLOTS=Object.freeze({
   product:[
     {id:'front',label:k('제품 정면 사진'),need:true,accept:'image/*',why:k('화면에 나오는 제품은 AI로 그리지 않고 이 사진으로 합성해요.'),kind:'photo',multiple:true},
-    {id:'side',label:k('옆면 · 뒷면 사진'),need:true,accept:'image/*',why:k('돌아가는 컷과 손에 든 컷의 모양을 이 사진으로 잡아요.'),kind:'photo',multiple:true},
+    {id:'side',label:k('옆면 · 뒷면 사진'),need:true,accept:'image/*',why:k('돌아가는 컷과 손에 든 컷의 모양을 이 사진으로 잡아요.'),photoWhy:k('손에 든 컷의 모양을 이 사진으로 잡아요.'),kind:'photo',multiple:true},
     LOGO,
     {id:'label',label:k('라벨 · 패키지 인쇄 파일'),accept:'image/*,.svg,.ai,.eps,.pdf',why:k('있으면 제품 위 글자가 훨씬 또렷해요.'),kind:'logo'},
     USE,
@@ -167,6 +168,8 @@ export const VOICES=Object.freeze([
 ]);
 // 참고 광고의 좋았던 곳: 서버 허용 목록(pulse-requests.mjs POINTS)과 같은 한국어 값이다(보일 때만 번역).
 export const REFERENCE_POINTS=Object.freeze([k('전개 · 구성'),k('색감 · 빛'),k('카메라 · 속도'),k('모델 연기'),k('소리 · 음악')]);
+// 사진 의뢰에는 카메라의 속도와 소리를 묻지 않는다. 옛 초안에서 이미 고른 것은 볼 수 있고 풀 수 있게 남긴다.
+export const referencePoints=(photo,picked=[])=>REFERENCE_POINTS.filter((point,at)=>!photo||![2,4].includes(at)||picked.includes(point));
 // 모델 추천: 캐스팅북 명세(roster-v2.json의 tagline · fits)에서 옮긴 한 줄과 업종이다.
 export const MODEL_LINES=Object.freeze({
   M03:{line:k('동네 특이한 형'),fits:['app','food','living']},
@@ -222,12 +225,12 @@ const MODEL_RIGHTS_REAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 �
 // 수정 경계선 · 모델 쓰임 · 답 시간(12-07 Track 1): 방향 제안 카드 「더 보기」 · 크몽 글과 같은 약속 세 줄. 권리와 안전 안내는 같은 말을 문단 안에 품는다.
 export const REVISION_BOUNDARY=k('제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.');
 export const MODEL_USE=k('기본 출연 AI 모델은 SYNK 소속 버추얼 아이돌과 솔로 모델을 포함해 한 브랜드 전용이 아니라 여러 브랜드가 함께 쓰는 가상 모델이라 온라인 상업 이용이 가능해요. 동종 업계 중복을 피하는 브랜드 전용 모델은 별도 맞춤 인물 계약으로 만들어 드려요.');
-export const RESPONSE_TIME=k('진행 단계는 작업방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요.');
+export const RESPONSE_TIME=k('진행 단계는 내 광고 방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요.');
 export const TRUST_GUIDE=Object.freeze([
   {id:'commercial',q:k('완성한 광고를 자사몰이나 유료 SNS 광고에 바로 써도 되나요?'),a:k('네. 계약할 때 올릴 매체와 상업적 이용 범위를 먼저 정리해 드려요. 음악과 글꼴도 상업 이용이 확인된 자료만 써요.')},
   {id:'model-rights',q:k('AI 모델이라 초상권 문제는 없나요? 다른 브랜드와 중복되지 않나요?'),a:MODEL_RIGHTS_VIRTUAL},
   {id:'compliance',q:k('건강기능식품이나 화장품처럼 표시와 심의가 까다로운 업종은 어떻게 챙기나요?'),a:k('꼭 붙여야 하는 표시나 법적으로 제한되는 표현(예: 화장품과 식품에서 AI 전문가가 추천하는 연출)은 기획과 글 콘티 단계에서 먼저 알려 드려요. 최종 심의 문구는 확인을 받고 반영해요.')},
-  {id:'process-refund',q:k('연락 시간과 일정 변경, 수정과 환불은 어떻게 진행되나요?'),a:k('진행 단계는 작업방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요. 진행 중 일정이 달라질 것 같으면 미리 알려 드리고 다시 맞춰요. 영상은 글 콘티를 보신 뒤에 결제하고 장면을 확정하기 전에 그만두시면 전액 돌려드려요. 크몽에서 먼저 결제하신 주문은 이 방에서 따로 결제하실 일 없이 그대로 이어서 만들어요. 사진은 첫 장을 보신 뒤에 결제하며, 첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 패키지 수정 횟수 안에서 고쳐 드려요. 제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.')},
+  {id:'process-refund',q:k('연락 시간과 일정 변경, 수정과 환불은 어떻게 진행되나요?'),a:k('진행 단계는 내 광고 방에서 24시간 실시간으로 보실 수 있고, 담당자 직접 답변은 평일 오전 10시부터 저녁 7시 사이 두 시간 안에 드려요. 진행 중 일정이 달라질 것 같으면 미리 알려 드리고 다시 맞춰요. 영상은 글 콘티를 보신 뒤에 결제하고 장면을 확정하기 전에 그만두시면 전액 돌려드려요. 크몽에서 먼저 결제하신 주문은 이 방에서 따로 결제하실 일 없이 그대로 이어서 만들어요. 사진은 첫 장을 보신 뒤에 결제하며, 첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 패키지 수정 횟수 안에서 고쳐 드려요. 제품 형태나 로고, 글자 왜곡처럼 합의와 다르게 만든 제작상 오류는 수정 횟수에서 빼지 않고 끝까지 바로잡아 드려요. 콘티와 대표 장면을 승인하신 뒤에 기획 방향이나 대본 자체를 바꾸실 때는 추가 주문으로 진행해요.')},
   {id:'fit',q:k('어떤 브랜드에 잘 맞고, 어떤 경우는 맞지 않을 수 있나요?'),a:k('이미 정해진 콘티를 낮은 가격으로 빠르게 대량 뽑아내는 작업만 원하시면 다른 곳이 더 맞을 수 있어요. 제품 디테일과 로고를 실제 파일 그대로 살리고, 영상 전에 모든 컷을 함께 확인하며 실제 반응까지 고민하는 브랜드에 잘 맞아요.')},
 ]);
 export const trustGuideFor=({real=false}={})=>real?TRUST_GUIDE.map(item=>item.id==='model-rights'?{...item,a:MODEL_RIGHTS_REAL}:item):TRUST_GUIDE;
@@ -398,6 +401,8 @@ export const pageLinkOk=value=>{
   if(/\s/.test(full.replace(/^[a-z][a-z0-9+-]*:\/*/i,'').split(/[/?#]/)[0]))return false;
   try{const url=new URL(full);return /^https?:$/.test(url.protocol)&&!url.username&&!url.password&&!/[%\s<>^|\\]/.test(url.hostname);}catch{return false;}
 };
+// 「화장품 · 뷰티」처럼 이름 하나 안에 든 가운뎃점은 줄 끝에서 갈라지지 않게 붙임 빈칸으로 묶는다(12-24).
+const oneLine=text=>text.replace(/ · /g,'\u00a0·\u00a0');
 // 의뢰서 한 장. 비어 있으면 막지 않고, 없으면 어떻게 하는지를 그 자리에 쓴다.
 // paid: 결제를 이미 확인한 의뢰서(크몽 선결제 등)는 「…부터」 시작가 대신 구성과 조건만 보인다(값은 이미 정해졌다, 초대코드 검수 GA6).
 export function briefRows(a,{paid=false}={}){
@@ -407,7 +412,7 @@ export function briefRows(a,{paid=false}={}){
   const fileCount=slotCount(a),written=[hasPage(a)&&k('제품 페이지'),a.driveUrl&&k('드라이브 링크'),a.useNote&&k('쓰는 모습 설명')].filter(Boolean).map(text=>t(text));
   const refs=(a.refs||[]).map(ref=>[ref.url,(ref.points||[]).map(point=>t(point)).join(', '),ref.why].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
   const rows=[
-    {key:k('광고할 것'),step:'files',value:[a.name,kindOf(a)&&t(kindOf(a).label)].filter(Boolean).join(' · '),missing:a.name?'':k('이름을 알려 주세요')},
+    {key:k('광고할 것'),step:'files',value:[a.name,kindOf(a)&&oneLine(t(kindOf(a).label))].filter(Boolean).join(' · '),missing:a.name?'':k('이름을 알려 주세요')},
     {key:k('올릴 곳'),step:'where',value:[channelText(a),a.paid?t('광고비 집행'):''].filter(Boolean).join(' · '),missing:a.channels.length?'':k('모르면 저희가 제안해요')},
     {key:k('길이 · 구성'),step:'where',value:pkg?paid?t('{label} · {title} · {terms}',{label:t(pkg.label),title:t(pkg.title),terms:termsOf(pkg)}):t('{label} · {title} · {price}부터 · {terms}',{label:t(pkg.label),title:t(pkg.title),price:price(pkg.price),terms:termsOf(pkg)}):a.package==='ask'?t('추천해 주세요'):'',missing:a.package?'':k('모르면 저희가 제안해요')},
     {key:k('받은 자료'),step:'files',value:[fileCount?t('파일 {count}개',{count:fileCount}):'',...written,missing.length?t('아직 없음: {list}',{list:missing.join(', ')}):''].filter(Boolean).join(' · '),missing:fileCount||written.length?'':k('아직 없어요. 받기 전까지는 자리만 잡아 둘게요')},

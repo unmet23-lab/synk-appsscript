@@ -6,7 +6,7 @@
 // 직원 「채널 명단」의 미리 보기는 예시 칸까지 그리되 의뢰 · 묻기를 막는다(preview).
 // 값은 칸에 있을 때만 숫자로 쓴다. 없으면 담당자가 채널과 확인한다고 쓴다 — 값을 지어내지 않는다. 최종 값은 담당자의 값 안내다.
 // 「광고」 표시는 저희가 지키는 약속으로만 쓰고(담당자가 게시물을 올릴 때 확인한다), 규정을 단정하는 글은 쓰지 않는다. 가상 인물 칸에는 「가상 인물」 이름표만 단다.
-import {esc,safeUrl,day,stamp} from './api.mjs';
+import {esc,prose,safeUrl,day,stamp} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {arrow} from './film-home.mjs';
 import {PEOPLE_STEPS,PEOPLE_OPEN_MAX,PEOPLE_TOTAL_MAX,openRequest} from './room-view.mjs';
@@ -40,12 +40,12 @@ function blockedWhy(item,{requests,hasVideo}){
 // 채널 줄 아래에 펴는 의뢰 시트. 보내기는 app.mjs(people-request 폼)가 판 번호와 명단 판을 실어 보낸다.
 function sheet(item){
   return `<form class="sx-ppl-sheet" data-form="people-request" data-id="${esc(item.id)}" aria-label="${esc(t('「{name}」 채널에 의뢰하기',{name:item.name}))}">
-    <h4 class="sx-serif">${esc(t('「{name}」 채널에 의뢰하기',{name:item.name}))}</h4>
-    <p class="sx-small sx-ppl-sheet-price">${esc(priceLine(item))}</p>
-    <ol class="sx-ppl-how sx-small"><li>${esc(t('담당자가 채널과 값 · 일정을 확인해 알려 드려요'))}</li><li>${esc(t('값에 동의하시면 결제 안내를 「나눈 말」에 남겨 드려요'))}</li><li>${esc(t('채널에 올라가면 게시물 링크를 보내 드려요'))}</li></ol>
-    <label class="sx-field"><span class="sx-small">${esc(t('담당자에게 남길 말(비워 두셔도 돼요)'))}</span><textarea name="note" rows="3" maxlength="500" placeholder="${esc(t('예) 주말 오전에 올려 주시면 좋겠어요.'))}"></textarea></label>
+    <h4 class="sx-serif">${prose(t('「{name}」 채널에 의뢰하기',{name:item.name}))}</h4>
+    <p class="sx-small sx-ppl-sheet-price">${prose(priceLine(item))}</p>
+    <ol class="sx-ppl-how sx-small"><li>${esc(t('담당자가 채널과 값 · 일정을 확인해 알려 드려요'))}</li><li>${prose(t('값에 동의하시면 결제 안내를 「나눈 말」에 남겨 드려요'))}</li><li>${esc(t('채널에 올라가면 게시물 링크를 보내 드려요'))}</li></ol>
+    <label class="sx-field"><span class="sx-small">${prose(t('담당자에게 남길 말(비워 두셔도 돼요)'))}</span><textarea name="note" rows="3" maxlength="500" placeholder="${esc(t('예) 주말 오전에 올려 주시면 좋겠어요.'))}"></textarea></label>
     <p class="sx-small sx-ppl-hint">${esc(t('채널이 직접 찍는 후기나 채널 이름을 붙여 우리 광고에 다시 쓰기를 원하시면 적어 주세요. 담당자가 채널과 확인해 값에 넣어 드려요.'))}</p>
-    <p class="sx-small sx-ppl-hint">${esc(t('채널 게시물에는 「광고」 표시를 붙여요.'))}</p>
+    <p class="sx-small sx-ppl-hint">${prose(t('채널 게시물에는 「광고」 표시를 붙여요.'))}</p>
     <div class="sx-ppl-sheet-act"><button type="submit" class="sx-go is-solid"><span>${esc(t('의뢰 보내기'))}</span>${arrow}</button><button type="button" class="sx-quiet" data-ppl-do="close" data-id="${esc(item.id)}">${esc(t('닫기'))}</button></div>
   </form>`;
 }
@@ -61,9 +61,9 @@ function row(item,{preview,requests,hasVideo,open:sheetOpen}){
   const go=`<button type="button" class="sx-go" ${preview||why?'disabled aria-disabled="true"':`data-ppl-do="open" data-id="${esc(item.id)}" aria-expanded="${shown}"`}><span>${esc(t('이 채널에 의뢰하기'))}</span>${arrow}</button>`;
   return `<li class="sx-ppl-row${shown?' is-open':''}" data-ppl-id="${esc(item.id)}">
     <figure class="sx-ppl-face">${face(item)}</figure>
-    <div class="sx-ppl-main"><h3 class="sx-serif">${esc(item.name)}${tags}</h3>${meta?`<p class="sx-small sx-ppl-meta">${esc(meta)}</p>`:''}${item.audience?`<p class="sx-body sx-ppl-who">${esc(item.audience)}</p>`:''}
+    <div class="sx-ppl-main"><h3 class="sx-serif">${esc(item.name)}${tags}</h3>${meta?`<p class="sx-small sx-ppl-meta">${prose(meta)}</p>`:''}${item.audience?`<p class="sx-body sx-ppl-who">${esc(item.audience)}</p>`:''}
       ${nums.length?`<dl class="sx-ppl-nums sx-small">${nums.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}
-      <p class="sx-small sx-ppl-price">${esc(priceLine(item))}</p>${why?`<p class="sx-small sx-ppl-why">${esc(why)}</p>`:''}</div>
+      <p class="sx-small sx-ppl-price">${prose(priceLine(item))}</p>${why?`<p class="sx-small sx-ppl-why">${prose(why)}</p>`:''}</div>
     ${item.samples?.length?`<div class="sx-ppl-shots" aria-hidden="true">${item.samples.map(src=>`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`).join('')}</div>`:''}
     <div class="sx-ppl-act">${url?`<a class="sx-link sx-small" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t('채널 보기'))}</a>`:''}${go}${ask}</div>
     ${shown?sheet(item):''}
@@ -95,14 +95,14 @@ function requestCard(r,{preview}){
   const acts=preview?'':r.status==='quoted'&&amountOk(r.quote?.amount)?`<button type="button" class="sx-go is-solid" data-ppl-do="agree" data-id="${esc(r.id)}" data-amount="${r.quote.amount}"><span>${esc(t('이 값으로 진행'))}</span>${arrow}</button><button type="button" class="sx-quiet" data-ppl-do="decline" data-id="${esc(r.id)}">${esc(t('진행하지 않기'))}</button>`
     :r.status==='sent'?`<button type="button" class="sx-quiet" data-ppl-do="cancel" data-id="${esc(r.id)}">${esc(t('의뢰 거두기'))}</button>`:'';
   return `<li class="sx-ppl-req is-${esc(r.status)}" data-ppl-request="${esc(r.id)}" tabindex="-1">
-    <header class="sx-ppl-req-head"><h3 class="sx-serif">${esc(ch.name||'')}${ch.virtual?`<span class="sx-ppl-tag">${esc(t('가상 인물'))}</span>`:''}</h3><p class="sx-small sx-ppl-meta">${esc([meta,r.at&&stamp(r.at)?t('보낸 때 {when}',{when:stamp(r.at)}):''].filter(Boolean).join(' · '))}</p></header>
+    <header class="sx-ppl-req-head"><h3 class="sx-serif">${esc(ch.name||'')}${ch.virtual?`<span class="sx-ppl-tag">${esc(t('가상 인물'))}</span>`:''}</h3><p class="sx-small sx-ppl-meta">${prose([meta,r.at&&stamp(r.at)?t('보낸 때 {when}',{when:stamp(r.at)}):''].filter(Boolean).join(' · '))}</p></header>
     ${track(r)}
-    <p class="sx-body sx-ppl-req-now">${esc(nowLine(r))}</p>
+    <p class="sx-body sx-ppl-req-now">${prose(nowLine(r))}</p>
     ${quoteBox(r)}
     ${posts.length?`<ul class="sx-ppl-posts">${posts.map((href,i)=>`<li><a class="sx-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(posts.length>1?t('게시물 {n} 보기',{n:i+1}):t('게시물 보기'))}</a></li>`).join('')}</ul>`:''}
-    ${r.status==='done'&&r.result?`<p class="sx-body sx-ppl-result">${esc(r.result)}</p>`:''}
-    ${r.status==='closed'&&r.closed?.why?`<p class="sx-small sx-ppl-why">${esc(t('이유: {why}',{why:r.closed.why}))}</p>`:''}
-    ${r.note?`<p class="sx-small sx-ppl-note">${esc(t('남기신 말: {note}',{note:r.note}))}</p>`:''}
+    ${r.status==='done'&&r.result?`<p class="sx-body sx-ppl-result">${prose(r.result)}</p>`:''}
+    ${r.status==='closed'&&r.closed?.why?`<p class="sx-small sx-ppl-why">${prose(t('이유: {why}',{why:r.closed.why}))}</p>`:''}
+    ${r.note?`<p class="sx-small sx-ppl-note">${prose(t('남기신 말: {note}',{note:r.note}))}</p>`:''}
     ${acts?`<div class="sx-ppl-req-act">${acts}</div>`:''}
   </li>`;
 }

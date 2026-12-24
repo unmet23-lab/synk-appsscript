@@ -34,6 +34,9 @@ const direction=(extra={})=>({round:1,status:'chosen',chosenId:'a',answeredAt:at
 const stageOf=html=>{const kind=(html.match(/<section class="sx-room-a" data-stage="([^"]*)">/)||[])[1];const body=(html.match(/<div class="sx-room-stage" data-room-stage>([\s\S]*?)<\/div>\n/)||[])[1]||'';return {kind,body,first:body.split('<template data-stage-next>')[0],next:body.split('<template data-stage-next>').slice(1)};};
 const room=(p,patch={},options={})=>roomView({...roomModel(p),...patch},options);
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('the head bar: five stage buttons with the old lock rules and the name inside each button, one spoken-free stage line, and three icons',()=>{
   const cases=[
     ['check',project(),{now:'check',open:['request','check']}],
@@ -222,7 +225,7 @@ test('the model proposal: a strip tap only brings that model to the centre, the 
 test('the remember-device notice keeps its full text and both buttons, and stands last in the glass panel — never over the picture or the main button',()=>{
   const html=projectView(state(project(),{rememberOffer:true}));
   const tail=html.match(/<div class="sx-room-tail">([^]*?<\/aside>)/)?.[1]||'';
-  assert.match(tail,/<aside class="sx-offer remember-offer" aria-label="이 기기 기억하기"><strong>다음에도 이 기기에서 바로 열까요\?<\/strong><p class="sx-small">「이 기기 기억하기」를 누르면 30일 동안/);
+  assert.match(whole(tail),/<aside class="sx-offer remember-offer" aria-label="이 기기 기억하기"><strong>다음에도 이 기기에서 바로 열까요\?<\/strong><p class="sx-small">「이 기기 기억하기」를 누르면 30일 동안/);
   assert.match(tail,/data-action="remember-device">이 기기 기억하기<\/button><button type="button" class="sx-small sx-link" data-action="remember-dismiss">괜찮아요<\/button>/);
   assert.ok(html.indexOf('class="sx-room-stage"')<html.indexOf('class="sx-room-main"')&&html.indexOf('class="sx-room-main"')<html.indexOf('class="sx-room-tail"'),'inside the panel, after the picture');
   assert.match(html,/<div class="sx-room-tail">[^]*?<\/aside>\s*<\/div>\s*<\/div>/,'the last card of the panel');
@@ -283,7 +286,7 @@ test('Fable follow-ups: a language switch redraws the stage strip, prep alerts o
   assert.ok(app.includes("if(roomCustomer()&&['changes','kickoff','deliverables'].includes(item.target)&&document.querySelector(`#room-brief [data-paper-for=\"${item.target}\"]`)){showRoomPaper(item.target);return;}"));
   // F3(12-04 하늘): 휴대폰 머리는 이름 오른쪽에 지금 단계를 글로 쓴다. 막대 안의 단계 이름은 글자 크기만 0이라 화면 읽기와 자동 안내가 그대로 읽는다.
   assert.match(css,/\n  \.sx-head-stage\{position:absolute;right:0;top:4px;display:block;/);
-  assert.match(css,/\n  \.sx-head-steps \.sx-step\{height:22px;[^}]*font-size:0;/);
+  assert.match(css,/\n  \.sx-head-steps \.sx-step\{height:36px;[^}]*font-size:0;/);
   // F4: 내 차례에는 휴대폰 그림을 낮추고, 주 단추 줄은 화면 아래에 붙어 늘 보인다.
   assert.ok(css.includes('.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{--stage-h:clamp(240px,37vh,310px)}'));
   // 12-05 검수: 붙박이 줄이 무대 아래 줄을 덮지 않게, svh를 아는 브라우저는 화면 높이에서 무대 높이를 정한다.
@@ -310,7 +313,7 @@ test('a word that carries a corner bracket never splits at the end of a line, an
   assert.equal(prose('컷마다 「좋아요」나 「고칠 곳」을 눌러 주세요'),'컷마다 <span class="sx-nw">「좋아요」나</span> <span class="sx-nw">「고칠</span> <span class="sx-nw">곳」을</span> 눌러 주세요');
   assert.equal(prose('낫표가 없는 문장이에요'),'낫표가 없는 문장이에요');assert.equal(prose(null),'');
   // 이스케이프가 먼저다. 긴 낱말은 좁은 화면을 넘을 수 있어 묶지 않는다.
-  assert.equal(prose('<b>「가」</b>'),'&lt;b&gt;「가」&lt;/b&gt;');assert.equal(prose('「아주길게이어진제품이름이에요」에'),'「아주길게이어진제품이름이에요」에');
+  assert.equal(prose('<b>「가」</b>'),'<span class="sx-nw">&lt;b&gt;「가」&lt;/b&gt;</span>');assert.equal(prose('「아주길게이어진제품이름이에요」에'),'「아주길게이어진제품이름이에요」에');
   const css=read('film.css');
   assert.ok(css.includes('.sx-nw{white-space:nowrap}'));assert.match(css,/html\.sx:lang\(en\) :is\(body,\.pq,[^)]*\)\{word-break:normal\}/);
   // 「번호 복사」의 넓힌 누를 자리가 결제 순서 둘째 줄을 키우지 않는다(번호표와 글의 높이가 어긋난다).

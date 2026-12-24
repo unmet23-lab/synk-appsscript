@@ -12,6 +12,9 @@ const {PEOPLE_SEED,CASTING_IMAGES,PEOPLE_TOPICS,PEOPLE_PLATFORMS,PEOPLE_LIMITS}=
 const read=name=>readFileSync(new URL('./public/pulse-app/'+name,import.meta.url),'utf8');
 const channel=(extra={})=>({id:'ch_cafe01',name:'합성 카페',platform:'instagram',handle:'@synthetic.cafe',url:'https://www.instagram.com/synthetic.cafe/',topics:['food'],audience:'카페를 찾는 20대',followers:12300,avgViews:3400,prices:{post:300000,review:null},image:'',samples:[],virtual:false,...extra});
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('손님 칸: 이 제품에 맞는 채널을 먼저, 값은 있을 때만 숫자, 묻기는 나눈 말의 묻기 칸으로',()=>{
   const entries=[channel(),channel({id:'ch_beauty1',name:'합성 뷰티',topics:['beauty'],prices:{post:null,review:null},followers:null,avgViews:null,url:''}),channel({id:'ch_run0001',name:'합성 러닝',topics:['fitness','daily'],virtual:true,image:PEOPLE_SEED[2].image})];
   const html=peopleScreen({entries,kind:'food'});
@@ -19,7 +22,7 @@ test('손님 칸: 이 제품에 맞는 채널을 먼저, 값은 있을 때만 �
   const first=html.indexOf('이 제품에 맞는 채널'),other=html.indexOf('다른 채널');
   assert.ok(first>0&&other>first,'맞는 채널이 먼저');
   assert.ok(html.indexOf('합성 카페')<other&&html.indexOf('합성 러닝')<other,'음료 · 식품은 푸드 · 일상 채널이 먼저');assert.ok(html.indexOf('합성 뷰티')>other);
-  assert.match(html,/게시 한 번 300,000원/);assert.match(html,/값은 담당자가 채널과 확인한 뒤 알려 드려요/);
+  assert.match(whole(html),/게시 한 번 300,000원/);assert.match(html,/값은 담당자가 채널과 확인한 뒤 알려 드려요/);
   assert.match(html,/<dt>팔로워<\/dt><dd>1\.2만<\/dd>/,'숫자에 한글(만)이 붙어 고정폭 글꼴을 쓰지 않는다');
   assert.match(html,/data-room-do="journal" data-journal-say="「합성 카페」 채널에 이 영상으로 광고를 의뢰하고 싶어요\. 값과 일정을 알려 주세요\."/);
   assert.match(html,/<a class="sx-link sx-small" href="https:\/\/www\.instagram\.com\/synthetic\.cafe\/" target="_blank" rel="noopener noreferrer">채널 보기<\/a>/);
@@ -111,7 +114,7 @@ test('잇는 자리: 손님 칸은 결제 뒤 · 스위치가 켜진 방에서�
   assert.match(read('staff.css'),/\.ppl-preview-box\{[^}]*background:#000;color:var\(--sx-ink\)\}/);
   assert.match(views,/const peopleStage=m=>m\.reopened\|\|\['make','review'\]\.includes\(m\.stage\);/);
   assert.match(views,/const peopleOn=s=>isCustomerRoom\(s\)&&s\.people\?\.projectId===s\.project\?\.id&&\(s\.people\.on===true&&peopleStage\(roomModel\(s\.project\)\)\|\|peopleRequests\(s\.project\)\.length>0\);/);
-  assert.match(views,/if\(view==='people'&&peopleOn\(s\)\)return peopleRoom\(s\);/);
+  assert.match(views,/if\(view==='marketing'&&!marketingOn\(s\)\|\|view==='people'&&!peopleOn\(s\)\|\|/);
   assert.match(views,/\$\{info\.people\?peopleEntry\(s\):''\}/);
   assert.match(read('staff-admin-view.mjs'),/isAdmin\?\[\['roster','채널 명단'\]\]:\[\]/,'통합 관리 허브의 채널 명단 서브탭은 관리자만 본다');
   // 2판 ①: 머리의 입구는 단계 줄 밑이 아니라 「더 보기」 차림이다(조건 info.people 그대로).
@@ -144,7 +147,7 @@ test('내 의뢰: 진행 줄, 값 안내의 동의 · 진행하지 않기, 결�
   assert.match(html,/href="https:\/\/www\.instagram\.com\/p\/abc\/"[^>]*>게시물 보기<\/a>/);assert.doesNotMatch(html,/javascript:/,'게시물 주소는 https만');
   assert.match(html,/지난 의뢰 2건/);assert.doesNotMatch(html,/합성 지난/,'지난 의뢰는 접혀 있다');
   const open=peopleScreen({entries:[channel()],kind:'food',requests,hasVideo:true,past:true});
-  assert.match(open,/3일 동안 조회 1\.2만/);assert.match(open,/담당자가 의뢰를 닫았어요\./);assert.match(open,/이유: 채널 일정이 맞지 않아요/);assert.match(open,/지난 의뢰 접기/);
+  assert.match(whole(open),/3일 동안 조회 1\.2만/);assert.match(open,/담당자가 의뢰를 닫았어요\./);assert.match(open,/이유: 채널 일정이 맞지 않아요/);assert.match(open,/지난 의뢰 접기/);
   assert.match(html,/남기신 말: 주말 오전이면 좋겠어요/);
   assert.doesNotMatch(html,/\sstyle=/);
   // 스위치가 꺼져 명단이 없어도 보낸 의뢰는 보인다.
@@ -163,8 +166,8 @@ test('의뢰 시트: 채널 줄 아래에 펴고, 막히는 때는 까닭 한 �
   assert.match(closed,/data-ppl-do="open" data-id="ch_cafe01" aria-expanded="false"/);assert.doesNotMatch(closed,/data-form="people-request"/);
   const html=peopleScreen({entries:[channel()],kind:'food',hasVideo:true,sheet:'ch_cafe01'});
   assert.match(html,/aria-expanded="true"/);assert.match(html,/<form class="sx-ppl-sheet" data-form="people-request" data-id="ch_cafe01"/);
-  assert.match(html,/<textarea name="note" rows="3" maxlength="500"/);assert.match(html,/채널 게시물에는 「광고」 표시를 붙여요\./);
-  assert.match(html,/값에 동의하시면 결제 안내를 「나눈 말」에 남겨 드려요/);assert.match(html,/게시 한 번 300,000원/);
+  assert.match(html,/<textarea name="note" rows="3" maxlength="500"/);assert.match(whole(html),/채널 게시물에는 「광고」 표시를 붙여요\./);
+  assert.match(whole(html),/값에 동의하시면 결제 안내를 「나눈 말」에 남겨 드려요/);assert.match(whole(html),/게시 한 번 300,000원/);
   assert.match(html,/data-room-do="journal" data-journal-say="「합성 카페」/,'먼저 물어보기는 나눈 말의 묻기 칸으로');
   // 열린 의뢰는 프로젝트마다 한 건 — 다른 채널 줄도 같은 까닭으로 막는다.
   const other=req({id:'pr_o',channel:{...req().channel,id:'ch_other01'}});
@@ -186,8 +189,8 @@ test('영어: 내 의뢰와 의뢰 시트도 영어로 그린다',async()=>{
     const sheet=peopleScreen({entries:[channel()],kind:'food',hasVideo:true,sheet:'ch_cafe01',requests:[req({id:'pr_d2',status:'done',result:'',channel:{...req().channel,id:'ch_other02',name:'합성 셋'},note:''})]});
     assert.match(html,/My requests/);assert.match(html,/Go ahead at this price/);assert.match(sheet,/Send request/);assert.match(html,/KRW 350,000/);assert.match(sent,/Withdraw request/);
     assert.match(sent,/You can request another channel once your current request is finished/);
-    for(const page of [sent,sheet])assert.doesNotMatch(page.replace(/합성 [가-힣]+|카페를 찾는 20대|>합<|주말 오전이면 좋겠어요/g,''),/[가-힣]/,'채널 이름 · 손님 글 말고는 한글이 없다');
-    assert.doesNotMatch(html.replace(/합성 [가-힣]+|카페를 찾는 20대|>합<|게시 1회 · 직접 찍은 후기|주말 오전이면 좋겠어요/g,''),/[가-힣]/,'채널 이름 · 직원 글 · 손님 글 말고는 한글이 없다');
+    for(const page of [sent,sheet])assert.doesNotMatch(whole(page).replace(/합성 [가-힣]+|카페를 찾는 20대|>합<|주말 오전이면 좋겠어요/g,''),/[가-힣]/,'채널 이름 · 손님 글 말고는 한글이 없다');
+    assert.doesNotMatch(whole(html).replace(/합성 [가-힣]+|카페를 찾는 20대|>합<|게시 1회 · 직접 찍은 후기|주말 오전이면 좋겠어요/g,''),/[가-힣]/,'채널 이름 · 직원 글 · 손님 글 말고는 한글이 없다');
   }finally{await setLocale('ko');}
 });
 

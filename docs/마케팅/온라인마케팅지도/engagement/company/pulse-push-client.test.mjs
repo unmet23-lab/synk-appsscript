@@ -60,7 +60,7 @@ test('the PC app window explains in-app notices instead of browser settings and 
   const pc={secure:true,serviceWorker:true,pushManager:true,notification:true,permission:'denied',ios:false,standalone:false,desktopApp:true};
   for(const env of [pc,{...pc,permission:'default'},{...pc,pushManager:false}]){
     const note=deviceAvailability(env);
-    assert.match(note,/PC 앱/);assert.match(note,/앱 안 알림/);assert.match(note,/초대 링크/);
+    assert.match(note,/PC 앱/);assert.match(note,/앱 안 알림/);assert.match(note,/받으신 링크/);
     assert.doesNotMatch(note,/사이트 설정|주소창|이 브라우저/);
   }
   // The PC window note wins over every browser-specific case the same environment could also report.
@@ -70,8 +70,8 @@ test('the PC app window explains in-app notices instead of browser settings and 
   assert.match(panel,/data-action="read-notifications"/);assert.match(panel,/data-action="logout"/);assert.match(panel,/PC 앱에서는/);
   assert.match(liveView({mode:'customer',live:{open:true,deviceReady:false,notifications:[]}}),/data-action="device-notifications"/);
   const remember=desktopApp=>liveView({mode:'customer',desktopApp,live:{open:true,deviceReady:false,notifications:[],rememberKnown:true,remembered:false}});
-  assert.match(remember(true),/이 PC 앱에서 30일 동안 초대 링크 없이 열 수 있어요/);assert.doesNotMatch(remember(true),/이 브라우저/);
-  assert.match(remember(false),/이 브라우저에서 30일 동안 초대 링크 없이 열 수 있어요/);
+  assert.match(remember(true),/이 PC 앱에서 30일 동안 링크 없이 열 수 있어요/);assert.doesNotMatch(remember(true),/이 브라우저/);
+  assert.match(remember(false),/이 브라우저에서 30일 동안 링크 없이 열 수 있어요/);
 });
 test('a lost registration response preserves the subscribed browser endpoint for server reconciliation',()=>{
   for(const error of [new DeviceTimeout('late response'),{status:0},{status:408},{status:500},{name:'AbortError'}])assert.equal(rejectedDeviceRegistration(error),false);

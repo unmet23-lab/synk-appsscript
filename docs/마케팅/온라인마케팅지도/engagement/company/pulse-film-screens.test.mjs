@@ -219,7 +219,7 @@ test('12-04 하늘: the first draft is one list — each row carries its picture
   assert.match(html,/<ol class="sx-cuts" data-cuts aria-label="컷 목록">/);
   const second=html.slice(html.indexOf('data-cut="1"'));
   assert.match(second,/<span class="sx-cut-pic is-no"><b class="sx-no">2<\/b>/,'a script row has its number where the picture will stand');
-  assert.match(second,/<p class="sx-cut-what">이름이 떠요\.<\/p><p class="sx-cut-say">「한번 발라 봐요」<\/p><p class="sx-small sx-cut-word">화면 글자 <b>霜の肌理<\/b><\/p>/);
+  assert.match(second,/<p class="sx-cut-what">이름이 떠요\.<\/p><p class="sx-cut-say"><span class="sx-nw">「한번<\/span> 발라 <span class="sx-nw">봐요」<\/span><\/p><p class="sx-small sx-cut-word">화면 글자 <b>霜の肌理<\/b><\/p>/);
   assert.doesNotMatch(html.slice(html.indexOf('data-cuts'),html.indexOf('</ol>',html.indexOf('data-cuts'))),/<img/,'no empty picture frame in the list');
   assert.equal(html.split('data-draft-do="ok"').length-1,2);assert.equal(html.split('data-draft-do="fix"').length-1,2,'every row is answered in place');
   // mountDraft가 찾는 칸은 모두 있어야 한다.

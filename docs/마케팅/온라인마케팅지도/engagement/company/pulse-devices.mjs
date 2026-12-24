@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 const DAY=86400000;
 export const PULSE_DEVICE_DAYS=30;
 const digest=value=>createHash('sha256').update(value).digest('hex');
-const fail=()=>Object.assign(new Error('연결이 끝났어요. 담당자에게 새 초대 링크를 요청해 주세요.'),{status:401});
+const fail=()=>Object.assign(new Error('연결이 끝났어요. 의뢰서에 적은 메일을 첫 화면에서 입력하거나 담당자에게 새 링크를 요청해 주세요.'),{status:401});
 
 // A remembered device is created only by explicit customer consent: push opt-in or
 // 「이 기기 기억하기」(/pulse/api/remember-device, 2026-10-19). The invitation's

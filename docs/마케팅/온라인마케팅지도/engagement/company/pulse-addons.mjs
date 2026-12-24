@@ -12,7 +12,7 @@ export const ADDON_CATALOG=Object.freeze([
   Object.freeze({
     id:'sales-tracking',
     name:'무료 판매 추적 세팅',
-    badge:'무료 기본 포함',
+    badge:'판매 추적',
     summary:'스마트스토어와 자사몰 전용 링크를 만들어 한 달 뒤 판매 숫자를 함께 봐 드려요.',
     priceHint:'무료 포함',
   }),

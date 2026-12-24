@@ -8,6 +8,8 @@ globalThis.location??=new URL('http://localhost/pulse-app/');
 const appDir=new URL('./public/pulse-app/',import.meta.url);
 const read=name=>readFileSync(new URL(name,appDir),'utf8');
 const code=text=>text.split(/\r?\n/).filter(line=>!line.trimStart().startsWith('//')).join('\n');
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
 const between=(text,from,to)=>{const a=text.indexOf(from),b=text.indexOf(to,a+from.length);assert.ok(a>=0&&b>a,`${from} … ${to}`);return text.slice(a,b);};
 
 test('결제 카드와 끝맺음은 없는 크몽 상품으로 보내지 않고, 담당자의 결제 안내를 결제 칸에 그린다',()=>{
@@ -132,7 +134,7 @@ test('12-03 결제 카드 화면: 열린 안내만 결제 칸에 그리고(거�
   const open=project({status:'requested',requestedAt:at,amount:290000,guide});
   assert.deepEqual([payPhase(open.studio.request),turnOf(open)],['open','you']);
   const shown=view(open);
-  assert.ok(shown.includes('<div class="sx-pay-guide" data-pay-guide><p class="sx-small">담당자의 결제 안내</p><p class="sx-body sx-pay-guide-text">받는 계좌: 합성은행(시험용)\n예금주: 합성상사</p></div>'),'열린 안내를 결제 칸에');
+  assert.ok(whole(shown).includes('<div class="sx-pay-guide" data-pay-guide><p class="sx-small">담당자의 결제 안내</p><p class="sx-body sx-pay-guide-text">받는 계좌: 합성은행(시험용)\n예금주: 합성상사</p></div>'),'열린 안내를 결제 칸에');
   assert.doesNotMatch(shown,/data-room-do="journal"/,'안내가 결제 칸에 있으면 「나눈 말」로 보내지 않는다');assert.match(shown,/결제해 주세요/);
   // 받는 계좌 없이 열린 요청(크몽 때 열린 것): 담당자가 다시 적을 차례.
   const preparing=project({status:'requested',requestedAt:at,amount:290000},{id:'p2'});
@@ -187,7 +189,7 @@ test('계좌와 카드: 결제 안내에 카드 결제 주소가 있으면 손�
   const withCard=view(both);
   assert.deepEqual([payModel(project(both)).guide,payModel(project(both)).card],[bank,url]);
   assert.ok(withCard.includes('<a class="sx-go is-solid sx-pay-card" data-pay-card href="https://pay.example.com/l/abc?x=1&amp;y=2" target="_blank" rel="noopener noreferrer"><span>카드로 결제하기</span>'));
-  assert.ok(withCard.includes(`<p class="sx-body sx-pay-guide-text">${bank}</p>`)&&withCard.includes(`data-guide="${bank}"`),'계좌 칸과 복사에는 카드 주소가 섞이지 않는다');
+  assert.ok(whole(withCard).includes(`<p class="sx-body sx-pay-guide-text">${bank}</p>`)&&withCard.includes(`data-guide="${bank}"`),'계좌 칸과 복사에는 카드 주소가 섞이지 않는다');
   assert.match(withCard,/계좌로 보내실 때는 접수 번호를 함께 적어 주세요/);assert.doesNotMatch(withCard,/카드 결제: https/);
   const bankOnly=view(bank);
   assert.doesNotMatch(bankOnly,/data-pay-card|카드로 결제하기/);assert.match(bankOnly,/안내대로 결제하실 때 접수 번호를 함께 적어 주세요/);

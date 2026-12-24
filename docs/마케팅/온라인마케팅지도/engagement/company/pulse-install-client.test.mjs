@@ -51,7 +51,7 @@ test('iPhone and desktop-mode iPad always explain home-screen installation, not 
     const guide=installationGuide(env,{connected:true,canPrompt:true});
     assert.equal(guide.canPrompt,false);assert.equal(guide.openNotifications,false);assert.equal(guide.needsHomeScreen,true);
     assert.match(guide.steps.join(' '),/홈 화면에 추가/);assert.match(guide.notes.join(' '),/16\.4/);
-    assert.match(guide.notes.join(' '),/초대 링크를 첫 화면에 붙여/);
+    assert.match(guide.notes.join(' '),/받으신 링크를 첫 화면에 붙여/);
   }
 });
 
@@ -59,7 +59,7 @@ test('standalone apps skip installation and require a project connection before 
   const env=installationEnvironment({userAgent:iphone,standalone:true});
   const disconnected=installationGuide(env,{canPrompt:true});
   assert.equal(disconnected.canPrompt,false);assert.equal(disconnected.openNotifications,false);
-  assert.match(disconnected.steps[0],/초대 링크/);
+  assert.match(disconnected.steps[0],/받으신 링크/);
   const connected=installationGuide(env,{connected:true,enabled:true});
   assert.equal(connected.openNotifications,true);assert.equal(connected.needsHomeScreen,false);
   assert.match(connected.summary,/알림 연결이 켜져/);assert.doesNotMatch(connected.summary,/도착|수신 완료/);
@@ -70,7 +70,7 @@ test('messenger and Android webview guides use the original invitation without c
     const env=installationEnvironment({userAgent});assert.equal(env.embedded,true);
     const guide=installationGuide(env,{connected:true,canPrompt:true});
     assert.equal(guide.canPrompt,false);assert.equal(guide.openNotifications,false);
-    assert.match(guide.steps.join(' '),/원본 초대 링크/);assert.match(guide.notes.join(' '),/현재 주소/);
+    assert.match(guide.steps.join(' '),/받으신 원본 링크/);assert.match(guide.notes.join(' '),/현재 주소/);
   }
 });
 
@@ -102,7 +102,9 @@ test('mobile blocked and missing permissions point to the appropriate OS or brow
 test('permission timeouts retain actionable instructions on each mobile platform',()=>{
   assert.match(devicePermissionTimeout({android:true}),/삼성 인터넷/);
   assert.match(devicePermissionTimeout({ios:true}),/홈 화면의 PULSE/);
-  assert.match(devicePermissionTimeout(),/Chrome 또는 Edge/);
+  assert.match(devicePermissionTimeout(),/Chrome 또는 Edge에서 PULSE를 열어 주세요\. 받으신 링크로 열면 돼요\./);
+  assert.doesNotMatch(devicePermissionTimeout({staff:true}),/링크/,'staff never received a customer link');
+  assert.match(devicePermissionTimeout({staff:true,android:true}),/삼성 인터넷에서 PULSE를 열고/);assert.doesNotMatch(devicePermissionTimeout({staff:true,android:true}),/링크/);
 });
 
 test('customer and creator headers expose installation help without a browser install event',()=>{
@@ -153,7 +155,7 @@ test('the app records the PC app window before its first render and hands it to 
   const inApp=app.indexOf(`s.embedded=${embedded}.test(navigator.userAgent||'');`);assert.ok(inApp>0&&inApp<app.indexOf("if(demo){accept(demo.snapshot());"));
   assert.equal(installationEnvironment({userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22B83 KAKAOTALK/25.10.0 (INAPP)'}).embedded,true);
   assert.match(app,/function pushSupport\(\)\{return deviceAvailability\(\{\.\.\.installEnvironment\(\),/);
-  assert.match(app,/초대 링크 없이 \$\{s\.desktopApp\?'이 PC 앱':'이 브라우저'\}에서 열려요/);
+  assert.match(app,/30일 동안 링크 없이 \$\{s\.desktopApp\?'이 PC 앱':'이 브라우저'\}에서 열려요/);
 });
 
 // The PC app opens the demo (?demo=coffee) inside its own window too, so the demo names that window as 「이 PC 앱」.

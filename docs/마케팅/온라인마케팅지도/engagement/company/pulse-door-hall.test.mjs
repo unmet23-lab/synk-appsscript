@@ -101,8 +101,8 @@ test('흰 룩북의 머리 줄은 쪽 이름으로 옮겨 다니고, 작품 쪽�
   for(const name of ['how-ondo-pack','how-ondo-scene'])assert.ok(existsSync(new URL(`assets/request/${name}.webp`,appDir)),name);
   const sky=entryView({look:'sky'});
   assert.doesNotMatch(sky,/sx-shots|data-entry="start-works"|is-names/,'하늘 겉에는 더하지 않는다');
-  // 이력 줄은 작품 이름만 굵다.
-  const credits=page('is-maker',html);
+  // 이력 줄은 작품 이름만 굵다(낫표가 든 낱말을 묶는 조각은 빼고 본다).
+  const credits=page('is-maker',html).replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1');
   for(const name of ['잠깐','문 밖에 서서','다리가 기억하는 것'])assert.ok(credits.includes(`<b>「${name}」</b>`),name);
 });
 

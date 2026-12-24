@@ -15,7 +15,8 @@ export {entryView,mountEntry} from './film-home.mjs';
 const ASSET='./assets/request/';
 const pad=(value,size=2)=>String(value).padStart(size,'0');
 const secs=value=>t('{sec}초',{sec:Number(value).toFixed(value%1?2:0)});
-const cutName=(index,cut,react='',photo=false)=>{const vars={n:index+1,sec:cut.seconds.toFixed(1)};if(photo)return react==='ok'?t('{n}번째 장, 좋아요',vars):react==='fix'?t('{n}번째 장, 고칠 곳 있음',vars):t('{n}번째 장',vars);return react==='ok'?t('{n}번 컷, {sec}초, 좋아요',vars):react==='fix'?t('{n}번 컷, {sec}초, 고칠 곳 있음',vars):t('{n}번 컷, {sec}초',vars);};
+const tenth=value=>String(Math.round(Number(value)*10)/10);
+const cutName=(index,cut,react='',photo=false)=>{const vars={n:index+1,sec:tenth(cut.seconds)};if(photo)return react==='ok'?t('{n}번째 장, 좋아요',vars):react==='fix'?t('{n}번째 장, 고칠 곳 있음',vars):t('{n}번째 장',vars);return react==='ok'?t('{n}번 컷, {sec}초, 좋아요',vars):react==='fix'?t('{n}번 컷, {sec}초, 고칠 곳 있음',vars):t('{n}번 컷, {sec}초',vars);};
 // 오리지널 캐릭터(12-08)는 장면 사진이 없어 스튜디오 정본 그림을 쓴다(없는 model-scene-ip01.webp를 부르지 않는다).
 const modelScene=id=>isOriginalCharacter(id)?modelCard(id)?.image||'':`${ASSET}model-scene-${String(id).toLowerCase()}.webp`;
 // 고객 방의 장면 사진(11-13, 12-05 다시 잼): 화소비가 높은 큰 화면만 큰 판(폭 1600)을 받는다. sizes = 그려지는 폭 ÷ 1.47, 사진 비율은 0.805다.
@@ -67,29 +68,29 @@ const askForm=ask=>`<form class="sx-ask-reply" data-form="ask" data-id="${esc(as
 // pin(2판 ①): 답할 되묻기를 맨 위에 둘지. 방은 되묻기 차례에 답 칸을 왼쪽 판(askList)에 두므로 서랍에는 다시 두지 않는다(같은 칸이 두 벌 서지 않게).
 export function journalView(j,{place='column',here=null,video=false,photo=false,open=false,all=false,talk=false,owner=t('담당자'),attach=false,pin=true}={}){
   const overlay=place!=='column',isHere=go=>!!go&&!!here&&go.tab===here.tab&&(!go.versionId||go.versionId===here.versionId||!!go.final&&Array.isArray(here.finals)&&here.finals.includes(go.versionId));
-  const when=at=>at&&stamp(at)?` · <time datetime="${esc(at)}">${esc(stamp(at))}</time>`:'';
+  const when=at=>at&&stamp(at)?`&nbsp;· <time datetime="${esc(at)}">${esc(stamp(at))}</time>`:'';
   // 「열기」 · 「이 화면」은 머리 줄 끝에. 지금 화면의 일감을 가리키는 인용은 그 글이 바로 옆에 있으니 머리 줄만 둔다(같은 말이 한 화면에 두 번 서지 않게).
   // 최종본을 볼 때는 판 고르기에 함께 선 최종본(here.finals) 줄이 모두 「지금 화면」이고, 나머지 최종본 줄은 「열기」다(195 핵심 검수 GB4). 서랍은 일감을 덮으므로 인용 글을 그대로 둔다.
   const row=item=>{
     const here=isHere(item.go),tail=item.go?(here?`<span class="sx-j-here">${esc(t('지금 화면'))}</span>`:`<button type="button" class="sx-quiet" data-journal-go="${esc(item.go.tab)}"${item.go.versionId?` data-version="${esc(item.go.versionId)}"`:''}>${esc(t('열기',null,'open'))}</button>`):'';
     // 제작 소식은 세부 단계 이름을 단계 뒤에 잇는다(12-18 — 「제작 · 내부 검수」).
     const stepName=item.kind==='progress'&&item.stage==='make'&&item.step?makeStepsOf(j.photo).find(step=>step.id===item.step)?.name:'';
-    const meta=`<p class="sx-j-meta"><b>${esc(item.name)}</b>${item.what?` ${esc(item.what)}`:''}${item.kind==='progress'&&stageName(item.stage)?` · ${esc(stageName(item.stage,j.photo))}${stepName?` · ${esc(t(stepName))}`:''}`:''}${when(item.at)}</p>`;
+    const meta=`<p class="sx-j-meta"><b>${esc(item.name)}</b>${item.what?` ${prose(item.what)}`:''}${item.kind==='progress'&&stageName(item.stage)?` · ${esc(stageName(item.stage,j.photo))}${stepName?` · ${esc(t(stepName))}`:''}`:''}${when(item.at)}</p>`;
     // 작업 소식(운영 조각 4): 글 전문 + 그림 넷까지, 그림 아래 「작업 중인 화면이에요 · 완성본이 아니에요」.
     // 문의에 붙인 사진(운영 조각 8-B)도 같은 띠로 그린다 — 「작업 중」 안내는 소식 그림에만, 문의 사진 띠에는 「사진 N장」 이름.
     // 12-18: 소식의 그림과 클립은 단추다 — 누르면 그 소식의 묶음을 크게 보기로 연다(bindLightbox). 클립은 첫 장과 재생 표시로 선다.
     const progress=item.kind==='progress',media=progress?(Array.isArray(item.media)?item.media:Array.isArray(item.pictures)?item.pictures.map(src=>({src,kind:'image'})):[]).map(m=>({...m,src:safeUrl(m.src,{media:true})})).filter(m=>m.src):[],pics=progress?media.map(m=>m.src):item.kind==='talk'&&item.pictures?.length?item.pictures:[];
     const shots=pics.length?`<figure class="sx-j-shots" data-count="${pics.length}"${progress?' data-lightbox-set':` aria-label="${esc(t('사진 {count}장',{count:pics.length}))}"`}><div>${progress?media.map((m,i)=>lightboxButton(m,i,media.length,'sx-j-shot')).join(''):pics.map(src=>`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" data-keep-pic>`).join('')}</div>${progress?`<figcaption class="sx-small sx-j-wip">${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</figcaption>`:''}</figure>`:'';
-    const body=(item.kind==='talk'||item.kind==='progress')&&item.text?`<p class="sx-body sx-j-text">${esc(item.text)}</p>${shots}`:item.kind==='quote'&&(!here||place==='drawer')?`<p class="sx-j-quote">${esc(item.text)}</p>`:shots;
+    const body=(item.kind==='talk'||item.kind==='progress')&&item.text?`<p class="sx-body sx-j-text">${prose(item.text)}</p>${shots}`:item.kind==='quote'&&(!here||place==='drawer')?`<p class="sx-j-quote">${prose(item.text)}</p>`:shots;
     return `<li class="sx-j-row is-${esc(item.kind)}${tail?' has-tail':''}" data-who="${esc(item.who)}" data-journal-id="${esc(item.id)}" tabindex="-1">${meta}${tail}${body}</li>`;
   };
-  const asks=(pin?j.pinned.asks:[]).map(ask=>`<section class="sx-j-ask" data-journal-id="a:${esc(ask.id)}" tabindex="-1"><p class="sx-j-meta"><b>${esc(owner)}</b> ${esc(t('물어봐요'))}${when(ask.at)}</p><h3 class="sx-serif">${esc(ask.label)}</h3>${ask.why?`<p class="sx-j-why">${esc(ask.why)}</p>`:''}${askForm(ask)}</section>`).join('');
+  const asks=(pin?j.pinned.asks:[]).map(ask=>`<section class="sx-j-ask" data-journal-id="a:${esc(ask.id)}" tabindex="-1"><p class="sx-j-meta"><b>${esc(owner)}</b> ${esc(t('물어봐요'))}${when(ask.at)}</p><h3 class="sx-serif">${esc(ask.label)}</h3>${ask.why?`<p class="sx-j-why">${prose(ask.why)}</p>`:''}${askForm(ask)}</section>`).join('');
   const talks=j.items.filter(item=>item.kind==='talk'),filter=talk||talks.length>0&&talks.length<j.items.length,items=talk?talks:j.items;
   const shown=all?items:items.slice(0,JOURNAL_SHOWN),rest=items.length-JOURNAL_SHOWN;
   return `${overlay?`<div class="sx-j-scrim" data-journal-do="close" data-place="${esc(place)}"${open?'':' hidden'}></div>`:''}<aside class="sx-journal${open?' is-open':''}" id="room-journal" data-journal data-place="${esc(place)}" aria-labelledby="room-journal-title"${place==='drawer'?' role="dialog"':''}>
     <header class="sx-j-head"><h2 class="sx-serif" id="room-journal-title">${esc(t('담당자와 나눈 말'))}</h2>${overlay?`<button type="button" class="sx-quiet sx-j-close" data-journal-do="close">${esc(t('닫기'))}</button>`:''}</header>
     ${asks?`<div class="sx-j-pin" aria-label="${esc(t('답해 주실 것'))}">${asks}</div>`:''}
-    ${j.pinned.next?`<p class="sx-j-next"><span>${esc(t('지금 담당자 안내'))}</span>${esc(j.pinned.next)}</p>`:''}
+    ${j.pinned.next?`<p class="sx-j-next"><span>${esc(t('지금 담당자 안내'))}</span><span>${prose(j.pinned.next)}</span></p>`:''}
     <form class="sx-j-say" data-form="support"><textarea name="text" rows="1" maxlength="3000"${attach?'':' required'} placeholder="${esc(t('담당자에게 물어보세요'))}" aria-label="${esc(t('담당자에게 물어보기'))}" data-grow></textarea><button type="submit" class="sx-go" data-mutate><span>${esc(t('보내기',null,'send'))}</span>${arrow}</button>${attach?sayAttach():''}${video?`<p class="sx-j-hint" data-when="typing">${photo?withMarks(t('사진에서 고칠 곳은 {where} 의견 칸에 남겨 주세요.'),{where:`<span class="is-wide">${esc(t('오른쪽',null,'where'))}</span><span class="is-phone">${esc(t('사진 아래',null,'where'))}</span>`}):withMarks(t('영상에서 고칠 곳은 {where} 의견 칸에, 그 장면에서 남겨 주세요.'),{where:`<span class="is-wide">${esc(t('오른쪽',null,'where'))}</span><span class="is-phone">${esc(t('영상 아래',null,'where'))}</span>`})}</p>`:''}</form>
     ${filter?`<p class="sx-j-tools"><button type="button" class="sx-quiet sx-j-filter" data-journal-do="talk" aria-pressed="${talk?'true':'false'}">${esc(t('대화만 보기'))}</button></p>`:''}
     ${items.length?`<ol class="sx-j-list" aria-label="${esc(t('지난 말'))}">${shown.map(row).join('')}</ol>`:talk?`<p class="sx-small sx-j-empty">${esc(t('나눈 말이 아직 없어요'))}</p>`:''}
@@ -97,7 +98,7 @@ export function journalView(j,{place='column',here=null,video=false,photo=false,
   </aside>`;
 }
 // 문의 사진(운영 조각 8-B): 고르기 단추(이름 없는 파일 칸 — 그리기 기억 · 되살리기가 건드리지 않는다, 보내는 동안 잠김 data-mutate — 카본 A1)와 고른 사진의 미리 보기 칸.
-const sayAttach=()=>`<div class="sx-j-attach"><label class="sx-quiet sx-j-pick"><input type="file" class="sr" accept="image/png,image/jpeg" multiple data-say-photos data-mutate><span>${esc(t('사진 붙이기'))}</span></label><span class="sx-j-note" data-say-note role="status">${esc(t('JPG · PNG 4장까지'))}</span></div><ul class="sx-j-chips" data-say-chips aria-label="${esc(t('붙인 사진'))}" hidden></ul>`;
+const sayAttach=()=>`<div class="sx-j-attach"><label class="sx-quiet sx-j-pick"><input type="file" class="sr" accept="image/png,image/jpeg,image/webp,image/avif" multiple data-say-photos data-mutate><span>${esc(t('사진 붙이기'))}</span></label><span class="sx-j-note" data-say-note role="status">${esc(t('사진 4장까지'))}</span></div><ul class="sx-j-chips" data-say-chips aria-label="${esc(t('붙인 사진'))}" hidden></ul>`;
 const chipX='<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
 // 고른 사진 미리 보기(items: {src} — blob 주소). 빼기 단추는 보내는 동안 잠긴다(data-mutate).
 export const sayPhotoChips=items=>items.map((item,i)=>`<li><img src="${esc(item.src)}" alt="" decoding="async"><button type="button" class="sx-j-chip-x" data-say-photo-remove="${i}" data-mutate aria-label="${esc(t('사진 {n} 빼기',{n:i+1}))}">${chipX}</button></li>`).join('');
@@ -268,7 +269,7 @@ function makeStage(p,items,fall){
   const m=p.make,time=at=>stamp(at)?`<time datetime="${esc(at)}">${esc(stamp(at))}</time>`:'';
   const panel=(step,i)=>{
     const list=items[i];if(!list.length)return '';
-    const slides=list.map((item,n)=>`<li class="sx-make-slide">${lightboxButton(item,n,list.length,'sx-make-open',{eager:i===m.now,loop:true})}<p class="sx-small sx-make-cap"><span class="sx-make-line"><b>${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</b> ${time(item.at)}${item.text?` <span class="sx-make-text">${esc(item.text)}</span>`:''}</span>${journalLink(item.newsId,n>0)}</p></li>`).join('');
+    const slides=list.map((item,n)=>`<li class="sx-make-slide">${lightboxButton(item,n,list.length,'sx-make-open',{eager:i===m.now,loop:true})}<p class="sx-small sx-make-cap"><span class="sx-make-line"><b>${esc(t('작업 중인 화면이에요 · 완성본이 아니에요'))}</b> ${time(item.at)}${item.text?` <span class="sx-make-text">${prose(item.text)}</span>`:''}</span>${journalLink(item.newsId,n>0)}</p></li>`).join('');
     const nav=list.length>1?`<div class="sx-make-nav"><button type="button" class="sx-make-move" data-make-move="-1" aria-label="${esc(t('이전 자료'))}" disabled>${chevron(-1)}</button><span class="sx-no" data-make-count aria-hidden="true">1 / ${list.length}</span><button type="button" class="sx-make-move" data-make-move="1" aria-label="${esc(t('다음 자료'))}">${chevron(1)}</button></div>`:'';
     return `<div class="sx-make-panel" data-make-panel="${esc(step.id)}" data-lightbox-set${i===m.now?'':' hidden'}><ul class="sx-make-track" data-make-track tabindex="0" aria-label="${esc(t('{name} 자료 {count}개',{name:t(step.name),count:list.length}))}">${slides}</ul>${nav}</div>`;
   };
@@ -464,7 +465,7 @@ const workOf=o=>{const film=o?.workId?worksById()[o.workId]:null;return film?{sr
 const dpFilmButtons=o=>`${o.film?`<button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="${esc(o.id)}" aria-pressed="false"><span class="sx-dp-taste-mark">${PLAY_MARK}</span><span><b data-dp-taste-label>${esc(t('미리 움직여 보기'))}</b><span class="sx-small">${esc(t('{note} · 소리 있음',{note:o.filmNote||t('이 방향의 첫 판')}))}</span></span></button>`:''}${workOf(o)?`<button type="button" class="sx-quiet sx-dp-work" data-dp-film="work" data-dp-for="${esc(o.id)}" aria-pressed="false">${esc(t('비슷한 작품 보기'))}</button>`:''}`;
 // 안 카드: 그림 · 이름 · 한 문장. 누르면 그 안으로 보고 큰 그림 · 제목 · 주 단추가 따라 바뀐다(보내지 않는다). 흐름과 까닭 · 견본은 「흐름 자세히 보기」가 여는 방향 판에 있다.
 function dpOptions(d,ui){
-  return `<div class="sx-dp-opts" role="group" aria-label="${esc(t('방향 고르기'))}" data-room-in data-dp-opts>${d.options.map(o=>{const on=o.id===ui.focus;return `<button type="button" class="sx-dp-opt${on?' is-on':''}" aria-pressed="${on?'true':'false'}" data-dp-pick="${esc(o.id)}">${o.src?`<img src="${esc(o.src)}" alt="" decoding="async">`:''}<span class="sx-dp-opt-t"><b>${esc(o.name)}</b>${o.recommended?`<em>${esc(t('추천'))}</em>`:''}<span>${esc(o.sentence)}</span></span></button>`;}).join('')}<button type="button" class="sx-link sx-dp-opts-more" data-dp-fold="dir" aria-controls="dp-sheet-dir" aria-expanded="${ui.sheet==='dir'?'true':'false'}">${esc(t('흐름 자세히 보기'))}</button></div>`;
+  return `<div class="sx-dp-opts" role="group" aria-label="${esc(t('방향 고르기'))}" data-room-in data-dp-opts>${d.options.map(o=>{const on=o.id===ui.focus;return `<button type="button" class="sx-dp-opt${on?' is-on':''}" aria-pressed="${on?'true':'false'}" data-dp-pick="${esc(o.id)}">${o.src?`<img src="${esc(o.src)}" alt="" decoding="async">`:''}<span class="sx-dp-opt-t"><b>${esc(o.name)}</b>${o.recommended?`<em>${esc(t('추천'))}</em>`:''}<span>${prose(o.sentence)}</span></span></button>`;}).join('')}<button type="button" class="sx-link sx-dp-opts-more" data-dp-fold="dir" aria-controls="dp-sheet-dir" aria-expanded="${ui.sheet==='dir'?'true':'false'}">${esc(t('흐름 자세히 보기'))}</button></div>`;
 }
 // 고를 것 줄(방향은 위의 안 카드가 맡는다): 누르면 그 판이 열리고, 모델 칸은 왼쪽 복도로 간다. 바꾼 칸은 흰 테두리가 선다.
 function dpFolds(d,ui){
@@ -495,7 +496,7 @@ function dpStage(d,ui,ids){
 // 방향 판의 카드: 그림 · 이름 · 문장 · 흐름 · 왜 · 견본 · 「추천」 또는 「다른 안」(추천이 없는 제안은 번호만). 「이 안으로」를 누르면 그 안으로 보고 판이 닫힌다.
 function dpCard(d,o,ui){
   const on=o.id===ui.focus,rec=d.options.some(item=>item.recommended);
-  return `<article class="sx-dp-card${on?' is-on':''}" data-dp-card="${esc(o.id)}"><div class="sx-dp-card-pic" data-dp-frame="${esc(o.id)}"${d.ratio==='16:9'?' data-dp-wide':''}>${o.src?`<img src="${esc(o.src)}" alt="" loading="lazy" decoding="async">`:''}${zoomButton(o)}</div><div class="sx-dp-card-body"><p class="sx-small sx-dp-card-tag"><span class="sx-no">${esc(o.no)}</span>${rec?` ${esc(o.recommended?t('추천'):t('다른 안'))}`:''}</p><h3 class="sx-serif">${esc(o.name)}</h3><p class="sx-body">${esc(o.sentence)}</p><ol class="sx-dp-flow">${o.flow.map(line=>`<li><span class="sx-no">${esc(line.at)}</span><span class="sx-small">${esc(line.text)}</span></li>`).join('')}</ol>${o.why?`<p class="sx-small sx-dp-why">${esc(o.why)}</p>`:''}<div class="sx-dp-card-acts">${dpFilmButtons(o)}</div><button type="button" class="sx-go${on?' is-solid':''} sx-dp-card-go" data-dp-pick="${esc(o.id)}" aria-pressed="${on?'true':'false'}">${dpPickLabel(on)}</button></div></article>`;
+  return `<article class="sx-dp-card${on?' is-on':''}" data-dp-card="${esc(o.id)}"><div class="sx-dp-card-pic" data-dp-frame="${esc(o.id)}"${d.ratio==='16:9'?' data-dp-wide':''}>${o.src?`<img src="${esc(o.src)}" alt="" loading="lazy" decoding="async">`:''}${zoomButton(o)}</div><div class="sx-dp-card-body"><p class="sx-small sx-dp-card-tag"><span class="sx-no">${esc(o.no)}</span>${rec?` ${esc(o.recommended?t('추천'):t('다른 안'))}`:''}</p><h3 class="sx-serif">${esc(o.name)}</h3><p class="sx-body">${prose(o.sentence)}</p><ol class="sx-dp-flow">${o.flow.map(line=>`<li><span class="sx-no">${esc(line.at)}</span><span class="sx-small">${prose(line.text)}</span></li>`).join('')}</ol>${o.why?`<p class="sx-small sx-dp-why">${prose(o.why)}</p>`:''}<div class="sx-dp-card-acts">${dpFilmButtons(o)}</div><button type="button" class="sx-go${on?' is-solid':''} sx-dp-card-go" data-dp-pick="${esc(o.id)}" aria-pressed="${on?'true':'false'}">${dpPickLabel(on)}</button></div></article>`;
 }
 const dpPickLabel=on=>`<span>${esc(on?t('이 안을 보고 있어요'):t('이 안으로'))}</span>${on?'':arrow}`;
 // 옷 · 머리 판: 「담당자에게 맡기기」(추천, 결정 11-10) + 그 모델의 세 가지. 누르면 고르고 판이 닫힌다.
@@ -506,7 +507,7 @@ function dpLookPicks(d,ui,key){
   return `<div class="sx-dp-picks" role="group" aria-label="${esc(key==='outfit'?t('옷'):t('머리'))}" data-model="${esc(id)}"><button type="button" class="sx-dp-keep${keep?' is-on':''}" aria-pressed="${keep?'true':'false'}" data-dp-look-pick="${key}" data-value=""><b>${esc(t('담당자에게 맡기기'))}</b><span class="sx-small">${esc(t('추천'))} · ${esc(t('방향에 맞춰 골라 드려요'))}</span></button>${items.map(cell).join('')}</div><p class="sx-small sx-dp-look-note">${esc(t('고른 옷 · 머리는 장면 이미지에서 이 사진 그대로 맞춰요.'))}</p>`;
 }
 // 포함 안내 여덟 칸(메일이 켜져 있으면 알림 칸 하나 더).
-const dpMore=(p,d)=>`<dl class="sx-dp-more sx-small"><div><dt>${esc(t('만드는 법'))}</dt><dd>${esc(t('사람과 목소리는 모두 AI로 만들어요. 제품 · 로고 · 글자는 보내 주신 파일을 그대로 얹어요. 지금 그림은 방향을 보여 드리는 첫 그림이에요'))}</dd></div>${d.gets?`<div><dt>${esc(t('받으시는 것'))}</dt><dd>${esc(t(d.gets))}</dd></div>`:''}<div><dt>${esc(t('쓸 수 있는 곳'))}</dt><dd>${esc(t('온라인 광고 · SNS · 자사몰 · 상세페이지(음악 · 목소리 포함). TV · 옥외 · 극장 · 인쇄는 따로 여쭤 주세요'))}</dd></div><div><dt>${esc(t('받으실 날'))}</dt><dd>${esc(d.kmong?t('주문 결제와 필수 자료 확인이 모두 끝난 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요'):t('결제한 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요'))}</dd></div><div><dt>${esc(t('수정'))}</dt><dd>${esc(d.photo?t('사진이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}))}</dd></div><div><dt>${esc(t('수정 경계'))}</dt><dd>${esc(t(REVISION_BOUNDARY))}</dd></div><div><dt>${esc(t('모델'))}</dt><dd>${esc(t(MODEL_USE))}</dd></div><div><dt>${esc(t('답변'))}</dt><dd>${esc(t(RESPONSE_TIME))}</dd></div><div><dt>${esc(t('결제'))}</dt><dd>${esc(d.kmong?t('크몽에서 결제를 마치셨어요. 이 방에서 따로 결제하실 일은 없어요'):t('글 콘티를 보신 뒤, 장면 이미지 전에 해요. 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 글 콘티까지는 값을 받지 않아요'))}</dd></div><div><dt>${esc(t('취소 · 환불'))}</dt><dd>${esc(t('결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 수정 횟수 안에서 고쳐 드려요'))}</dd></div><div><dt>${esc(t('작품 소개'))}</dt><dd>${esc(t('완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요'))}</dd></div>${p.mail?`<div><dt>${esc(t('알림'))}</dt><dd>${esc(t('글 콘티가 오면 메일({mail})로도 알려 드려요',{mail:p.mail}))}</dd></div>`:''}</dl>`;
+const dpMore=(p,d)=>`<dl class="sx-dp-more sx-small"><div><dt>${esc(t('만드는 법'))}</dt><dd>${esc(t('사람과 목소리는 모두 AI로 만들어요. 제품 · 로고 · 글자는 보내 주신 파일을 그대로 얹어요. 지금 그림은 방향을 보여 드리는 첫 그림이에요'))}</dd></div>${d.gets?`<div><dt>${esc(t('받으시는 것'))}</dt><dd>${prose(t(d.gets))}</dd></div>`:''}<div><dt>${esc(t('쓸 수 있는 곳'))}</dt><dd>${prose(t('온라인 광고 · SNS · 자사몰 · 상세페이지(음악 · 목소리 포함). TV · 옥외 · 극장 · 인쇄는 따로 여쭤 주세요'))}</dd></div><div><dt>${esc(t('받으실 날'))}</dt><dd>${esc(d.kmong?t('주문 결제와 필수 자료 확인이 모두 끝난 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요'):t('결제한 날부터 세요. 주말과 공휴일을 포함한 날이고, 확인이 늦어지면 그만큼 함께 미뤄요'))}</dd></div><div><dt>${esc(t('수정'))}</dt><dd>${esc(d.photo?t('사진이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}):t('영상이 나온 뒤 {count}번. 글 콘티와 장면 이미지의 의견은 횟수에 세지 않아요',{count:d.revisions}))}</dd></div><div><dt>${esc(t('수정 경계'))}</dt><dd>${esc(t(REVISION_BOUNDARY))}</dd></div><div><dt>${esc(t('모델'))}</dt><dd>${esc(t(MODEL_USE))}</dd></div><div><dt>${esc(t('답변'))}</dt><dd>${esc(t(RESPONSE_TIME))}</dd></div><div><dt>${esc(t('결제'))}</dt><dd>${esc(d.kmong?t('크몽에서 결제를 마치셨어요. 이 방에서 따로 결제하실 일은 없어요'):t('글 콘티를 보신 뒤, 장면 이미지 전에 해요. 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 글 콘티까지는 값을 받지 않아요'))}</dd></div><div><dt>${esc(t('취소 · 환불'))}</dt><dd>${esc(t('결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드려요. 제작을 시작한 뒤에는 맞춤 제작이라 수정 횟수 안에서 고쳐 드려요'))}</dd></div><div><dt>${esc(t('작품 소개'))}</dt><dd>${esc(t('완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요'))}</dd></div>${p.mail?`<div><dt>${esc(t('알림'))}</dt><dd>${prose(t('글 콘티가 오면 메일({mail})로도 알려 드려요',{mail:p.mail}))}</dd></div>`:''}</dl>`;
 // 판 다섯(방향 · 옷 · 머리 · 한마디 · 자세히). 넓은 화면은 무대 오른쪽을 덮는 판(모달 아님), 휴대폰은 아래에서 올라오는 시트(mountDirection이 대화상자로 바꾼다).
 function dpSheets(p,d,ui){
   const box=(key,title,body)=>`<section class="sx-dp-panel is-${key}" id="dp-sheet-${key}" data-dp-sheet="${key}" aria-labelledby="dp-sheet-${key}-title"${ui.sheet===key?'':' hidden'}><header class="sx-dp-panel-head"><h2 class="sx-serif" id="dp-sheet-${key}-title" tabindex="-1">${esc(title)}</h2><button type="button" class="sx-quiet" data-dp-close>${esc(t('닫기'))}</button></header><div class="sx-dp-panel-body" data-dp-sheet-body>${body}</div></section>`;
@@ -536,7 +537,7 @@ export function directionView(p,{top='',ui={},journal='',bar=false}={}){
       <div class="sx-room-stage" data-room-stage data-dp-stage${d.ratio==='16:9'?' data-dp-wide':''}>${dpStage(d,ui,ids)}</div>
       <div class="sx-room-side">
         <div class="sx-room-main">
-          ${d.lead?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${esc(d.lead)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager||t('담당자'))}</b></figcaption>${whoMark(p.manager)}</figure>`:''}
+          ${d.lead?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${prose(d.lead)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager||t('담당자'))}</b></figcaption>${whoMark(p.manager)}</figure>`:''}
           ${dpOptions(d,ui)}
           ${dpFolds(d,ui)}
           <div class="sx-dp-terms" data-room-in>${termsOf(d)}<p class="sx-small sx-dp-incl">${esc(d.kmong?t('어느 방향이든 값은 같고, 모델 · 목소리 · 음악 · 자막이 모두 들어 있어요.')+' '+t('크몽에서 먼저 결제하신 주문이라 글 콘티를 확인하신 뒤 바로 장면 이미지를 만들어요.'):t('어느 방향이든 값은 같고, 모델 · 목소리 · 음악 · 자막이 모두 들어 있어요. 결제는 글 콘티를 보신 뒤에 해요.'))} <button type="button" class="sx-link" data-dp-fold="more" aria-controls="dp-sheet-more" aria-expanded="${ui.sheet==='more'?'true':'false'}">${esc(t('자세히'))}</button></p></div>
@@ -760,7 +761,7 @@ const proposeLooks=(m,ui,folded=false)=>lookBox(m.id,ui,{box:`data-room-look dat
 // 자동 안내가 읽는 마크업(차례 줄 · 제목 · 이끄는 글)과 상태마다 문구(ROOM_COPY · copyBase)는 글자 하나 바꾸지 않는다.
 // 담당자 한마디: 저희 차례에 가장 최근에 올린 소식의 글. 넉 줄까지만 보이고(CSS가 자른다) 전문은 나눈 말의 그 줄에 있다 — 알림과 「소식 보기」가 가는 자리는 그대로 나눈 말이다.
 export const whoMark=name=>`<span class="sx-who" aria-hidden="true">${esc(Array.from(String(name||t('담당자')).trim())[0]||'')}</span>`;
-const wordCard=p=>p.word?`<figure class="sx-room-say" data-room-in data-room-say><blockquote class="sx-body">${esc(p.word.text)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager)}</b>${stamp(p.word.at)?` · <time datetime="${esc(p.word.at)}">${esc(stamp(p.word.at))}</time>`:''} <button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(p.word.id)}">${esc(t('나눈 말에서 보기'))}</button></figcaption>${whoMark(p.manager)}</figure>`:'';
+const wordCard=p=>p.word?`<figure class="sx-room-say" data-room-in data-room-say><blockquote class="sx-body">${prose(p.word.text)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager)}</b>${stamp(p.word.at)?` · <time datetime="${esc(p.word.at)}">${esc(stamp(p.word.at))}</time>`:''} <button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(p.word.id)}">${esc(t('나눈 말에서 보기'))}</button></figcaption>${whoMark(p.manager)}</figure>`:'';
 // 받으실 날: 결제를 확인하며 정한 날(room-view roomDue). 저희 차례에는 남은 날을 함께, 손님 차례에는 날짜만. 지난 날은 싣지 않아 이 줄이 없다. 왼쪽 판 맨 아래에 선다.
 const dueDay=date=>{try{return new Intl.DateTimeFormat(intlLocale(locale()),{month:'long',day:'numeric',weekday:'long',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}catch{return date;}};
 const dueLine=p=>{
@@ -869,7 +870,7 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
   </div>`;
 }
 // 보내 주신 의뢰서 칸 · 받은 자료 칸: 의뢰서 서랍(briefView)이 쓴다(방향 화면 아래 인화지 쪽은 2판 ②에서 서랍으로 옮겼다).
-const paperRows=p=>`<dl class="sx-kv">${p.brief.map(([key,value])=>`<div><dt>${esc(t(key))}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>${p.canEdit?`<button type="button" class="sx-quiet" data-room-do="edit">${esc(t('고치기'))}</button>`:''}`;
+const paperRows=p=>`<dl class="sx-kv">${p.brief.map(([key,value])=>`<div><dt>${esc(t(key))}</dt><dd>${prose(value,9.5)}</dd></div>`).join('')}</dl>${p.canEdit?`<button type="button" class="sx-quiet" data-room-do="edit">${esc(t('고치기'))}</button>`:''}`;
 const paperFiles=p=>`<div class="sx-contact">${p.files.map(file=>`<figure><img src="${esc(file.src)}" alt="" loading="lazy" decoding="async"><figcaption class="sx-small">${esc(t(file.label))}</figcaption></figure>`).join('')}</div>${p.others?.length?`<ul class="sx-room-others-list">${p.others.map(name=>`<li class="sx-small">${esc(name)}</li>`).join('')}</ul>`:''}<label class="sx-quiet sx-room-more"><input type="file" class="sr" multiple data-room-file>${esc(t('자료 더 보내기'))}</label>`;
 // 그 상태의 왼쪽 글. 방향을 고른 뒤 · 두 번째 제안도 거절한 뒤는 글이 다르다.
 // 저희 차례인 글에는, 다음 손님 차례가 실제로 메일이 나가는 순간일 때만 그 이름과 함께 한 줄을 붙인다
@@ -920,7 +921,7 @@ function copyBase(p){
   if(p.state==='prepare-images'&&p.pay?.status==='confirmed')return {turn:'us',title:k('결제를 확인했어요'),text:k('확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.')};
   if(p.state==='prepare'&&p.direction?.chosen&&p.payStatus==='confirmed')return {turn:'us',title:k('이 방향으로 정했어요'),text:k('광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 결제는 이미 확인했으니 보시고 맞으면 바로 장면 이미지를 만들어요.')};
   if(p.state==='prepare'&&p.direction?.chosen)return {turn:'us',title:k('이 방향으로 정했어요'),text:k('광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.')};
-  if(p.state==='redirect'&&p.direction?.last)return {turn:'us',title:k('담당자가 직접 연락드려요'),text:k('주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.')};
+  if(p.state==='redirect'&&p.direction?.last)return {turn:'us',title:k('담당자가 직접 연락드려요'),text:k('주신 의견을 바탕으로 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.')};
   // 사진 상품의 모델 제안: 장면이 아니라 첫 장을 만들기 전이다.
   // 제안 모델이 지워져 고를 수 없는 모델 제안(F2): 「이 모델로 갈까요?」 대신 다시 골라 달라고 말한다.
   if(p.state==='model'&&p.proposal?.unavailable)return {...ROOM_COPY.model,title:k('모델을 다시 골라 주세요'),text:p.photo?k('전에 제안드렸던 모델은 지금 고를 수 없어요. 첫 장을 만들기 전에 다른 모델을 골라 주세요.'):k('전에 제안드렸던 모델은 지금 고를 수 없어요. 장면을 만들기 전에 다른 모델을 골라 주세요.')};
@@ -951,9 +952,9 @@ function payCard(p){
   const step1=open?(when?t('담당자가 결제 안내를 적어 두었어요({day})',{day:when}):t('담당자가 결제 안내를 적어 두었어요')):legacy?(when?t('담당자가 결제 안내를 남겼어요({day})',{day:when}):t('담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요')):phase==='preparing'?t('담당자가 받는 계좌를 곧 이 방에 적어 드려요'):t('담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요');
   const terms=[pay.price&&[t('값'),pay.price],pay.days&&[t('기간'),t('{count}일',{count:pay.days})],Number.isFinite(pay.revisions)&&[t('수정'),t('{count}회',{count:pay.revisions})]].filter(Boolean);
   return `<section class="sx-pay" data-room-in aria-label="${esc(t('결제 안내'))}">
-    ${terms.length?`<dl class="sx-pay-terms">${terms.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd class="sx-serif">${esc(value)}</dd></div>`).join('')}</dl>`:''}
+    ${terms.length?`<dl class="sx-pay-terms">${terms.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd class="sx-serif">${prose(value,9.5)}</dd></div>`).join('')}</dl>`:''}
     <p class="sx-small sx-pay-fee">${esc(pay.days?t('기간은 결제한 날부터 세요. 부가세는 따로 받지 않아요.'):t('부가세는 따로 받지 않아요.'))}</p>
-    ${open&&pay.guide?`<div class="sx-pay-guide-wrap"><div class="sx-pay-guide" data-pay-guide><p class="sx-small">${esc(t('담당자의 결제 안내'))}</p><p class="sx-body sx-pay-guide-text">${esc(pay.guide)}</p></div><button type="button" class="sx-quiet sx-pay-copy" data-room-do="copy-guide" data-guide="${esc(pay.guide)}">${esc(t('계좌 안내 복사'))}</button></div>`:''}
+    ${open&&pay.guide?`<div class="sx-pay-guide-wrap"><div class="sx-pay-guide" data-pay-guide><p class="sx-small">${esc(t('담당자의 결제 안내'))}</p><p class="sx-body sx-pay-guide-text">${prose(pay.guide)}</p></div><button type="button" class="sx-quiet sx-pay-copy" data-room-do="copy-guide" data-guide="${esc(pay.guide)}">${esc(t('계좌 안내 복사'))}</button></div>`:''}
     ${open&&pay.card?`<a class="sx-go is-solid sx-pay-card" data-pay-card href="${esc(pay.card)}" target="_blank" rel="noopener noreferrer"><span>${esc(t('카드로 결제하기'))}</span>${arrow}</a>`:''}
     ${pay.seat&&pay.status!=='requested'&&pay.status!=='confirmed'?`<p class="sx-small sx-pay-seat" data-seat>${esc(pay.seat.noticeDay?t('지금은 제작 자리가 차 있어요. 결제 안내는 {date}쯤 드려요.',{date:pay.seat.noticeDay}):t('지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.'))}</p>`:''}
     <ol class="sx-pay-steps sx-body">
@@ -980,14 +981,14 @@ export function doneGuideLines(p){
   /* GA17(v4-r2): 비율을 모르는 파일 이름에는 9:16을 미루어 말하지 않는다 — 파일 이름이 아직 없는 15초 안내만 세로로 본다. */ if(vertical||p?.pkg==='s15'&&!labels.length)lines.push(t('릴스 · 쇼츠: 9:16 세로 파일을 그대로 올려 주세요'));
   if(horizontal)lines.push(t('유튜브: 16:9 가로 파일을 올리고, 첫 3초 장면을 썸네일로 써 보세요'));
   // 비율을 하나도 모를 때는 아래 doneGuide의 한 문장이 자막 없는 판까지 함께 말한다.
-  if(p?.clean===true&&lines.length)lines.push(t('상세페이지: 자막 없는 클린본을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요'));
+  if(p?.clean===true&&lines.length)lines.push(t('상세페이지: 자막 없는 판을 넣고, 꼭 남길 문구는 페이지 글로 적어 주세요'));
   return lines;
 }
 function doneGuide(p){
   const lines=doneGuideLines(p);
   // 자막 없는 판은 이번 납품에 실제로 담겼을 때만 말하고(195 검수 GC6, 방 모델의 clean) 「있다면」으로 미루지 않는다. 담기지 않은 납품과 옛 방은 그 말을 하지 않는다(P2-7).
   if(!lines.length)return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(p?.clean?t('받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요. 자막 없는 판은 상세페이지에 넣거나 다시 편집할 때 쓰실 수 있어요.'):t('받으신 파일의 화면 비율에 맞춰 릴스와 쇼츠, 유튜브, 상세페이지에 바로 올려 보세요.'))}</p></div>`;
-  return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(t('올리실 곳마다 이렇게 쓰시면 좋아요'))}</p><ul class="sx-small">${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul></div>`;
+  return `<div class="sx-done-guide" data-done-guide><p class="sx-small">${esc(t('올리실 곳마다 이렇게 쓰시면 좋아요'))}</p><ul class="sx-small">${lines.map(line=>`<li>${prose(line)}</li>`).join('')}</ul></div>`;
 }
 // 마지막 줄(12-18 · 설계 4절): 서버가 보관 날짜를 약속한 납품이면 그 날짜를 쓴다(납품 칸 · 묶음 안내 글과 같은 날). 진행 중인 인플루언서 광고가 있으면 지금 문장 그대로.
 function doneCard(p){
@@ -996,10 +997,10 @@ function doneCard(p){
   const guide=photo?'':doneGuide(p);
   const next=photo?'':`<p class="sx-small sx-done-reorder" data-done-reorder>${prose(kmong?t('다음 편은 크몽에서 안전결제로 다시 주문해 주시면 같은 자료로 바로 시작해요.'):t('다음 편이 필요하시면 아래 「다음 편 묻기」로 담당자에게 알려 주세요.'))}</p>`;
   // 작품 소개 공개 동의(12-07): 수령 확인과 따로 고른다. 고르지 않았으면 두 단추, 골랐으면 지금 고름과 바꾸기.
-  const portfolio=p?.portfolio===null||p?.portfolio===undefined?'':p.portfolio?`<p class="sx-small sx-done-portfolio" data-done-portfolio>${esc(p.portfolio==='allow'?t('작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요'):t('작품 소개: 소개하지 않을게요'))} <button type="button" class="sx-link" data-action="portfolio-consent" data-value="${p.portfolio==='allow'?'decline':'allow'}">${esc(p.portfolio==='allow'?t('소개하지 말아 주세요'):t('공개하신 뒤에 소개해도 좋아요'))}</button></p>`:`<div class="sx-done-portfolio" data-done-portfolio><p class="sx-small">${esc(t('완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요? (선택)'))}</p><p class="sx-done-next"><button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="allow">${esc(t('공개하신 뒤에 소개해도 좋아요'))}</button> <button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="decline">${esc(t('소개하지 말아 주세요'))}</button></p></div>`;
+  const portfolio=p?.portfolio===null||p?.portfolio===undefined?'':p.portfolio?`<p class="sx-small sx-done-portfolio" data-done-portfolio>${esc(p.portfolio==='allow'?t('작품 소개: 공개하신 뒤에 소개해도 좋다고 하셨어요'):t('작품 소개: 소개하지 않을게요'))} <button type="button" class="sx-link" data-action="portfolio-consent" data-value="${p.portfolio==='allow'?'decline':'allow'}">${esc(p.portfolio==='allow'?t('소개하지 말아 주세요'):t('공개하신 뒤에 소개해도 좋아요'))}</button></p>`:`<div class="sx-done-portfolio" data-done-portfolio><p class="sx-small">${prose(t('완성한 광고를 SYNK PULSE 작품으로 소개해도 될까요? (선택)'))}</p><p class="sx-done-next"><button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="allow">${esc(t('공개하신 뒤에 소개해도 좋아요'))}</button> <button type="button" class="sx-quiet" data-action="portfolio-consent" data-value="decline">${esc(t('소개하지 말아 주세요'))}</button></p></div>`;
   // 꾸러미가 선 방(12-18)은 납품 칸의 꾸러미에 같은 실습 줄이 있어 여기서는 그리지 않는다(같은 링크가 두 번 서지 않게).
   const practice=photo||p?.bonus?'':`<p class="sx-small sx-done-practice" data-done-practice>${esc(t('받은 영상으로 인스타 · 상세페이지 홍보 문구를 직접 써 보고 싶다면'))} <a class="sx-link" href="${DONE_PRACTICE_URL}" target="_blank" rel="noopener noreferrer">${esc(t('무료 1분 실습 열기'))}</a></p>`;
-  return `<section class="sx-done" data-room-in>${lead}<ol class="sx-pay-steps sx-body"><li><span>${esc(t('받은 파일이 잘 열리는지 확인해 주세요. 문제가 있으면 바로 알려 주세요'))}</span></li><li><span>${esc(photo?t('같은 모델로 다음 사진을 이어 만들 수 있어요. 담당자에게 알려 주세요'):t('이미 만들어 둔 모델과 제품 자료 그대로, 첫 3초 도입부 교체나 단골 구매 질문에 답하는 후속편을 이어 만들 수 있어요.'))}</span></li></ol>${next}${guide}${practice}${portfolio}${p?.people?`<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-go="people">${esc(t('이 영상을 다른 채널에도 실어 보기'))}</button></p>`:''}<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-do="journal" data-journal-say="${esc(p?.photo?t('다음 사진을 이어 만들고 싶어요.'):t('다음 편을 이어 만들고 싶어요.'))}">${esc(p?.photo?t('다음 사진 묻기'):t('다음 편 묻기'))}</button></p><p class="sx-small" data-done-keep>${esc(p?.peopleOpen?t('광고가 끝날 때까지 이 방은 열려 있어요. 받은 파일은 따로 보관해 주세요.'):p?.keepDay?t('받으신 파일은 {date}까지 이 방에 보관해요. 따로 저장해 두시면 언제든 쓰실 수 있어요.',{date:p.keepDay}):t('받으신 파일은 언제든 꺼내 쓰실 수 있도록 따로 보관해 주세요.'))}</p></section>`;
+  return `<section class="sx-done" data-room-in>${lead}<ol class="sx-pay-steps sx-body"><li><span>${esc(t('받은 파일이 잘 열리는지 확인해 주세요. 문제가 있으면 바로 알려 주세요'))}</span></li><li><span>${esc(photo?t('같은 모델로 다음 사진을 이어 만들 수 있어요. 담당자에게 알려 주세요'):t('이미 만든 모델과 제품 자료 그대로 첫 3초를 바꾸거나, 구매 전 자주 묻는 질문에 답하는 후속편을 이어 만들 수 있어요.'))}</span></li></ol>${next}${guide}${practice}${portfolio}${p?.people?`<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-go="people">${esc(t('이 영상을 다른 채널에도 실어 보기'))}</button></p>`:''}<p class="sx-done-next"><button type="button" class="sx-quiet" data-room-do="journal" data-journal-say="${esc(p?.photo?t('다음 사진을 이어 만들고 싶어요.'):t('다음 편을 이어 만들고 싶어요.'))}">${esc(p?.photo?t('다음 사진 묻기'):t('다음 편 묻기'))}</button></p><p class="sx-small" data-done-keep>${esc(p?.peopleOpen?t('광고가 끝날 때까지 이 방은 열려 있어요. 받은 파일은 따로 보관해 주세요.'):p?.keepDay?t('받으신 파일은 {date}까지 이 방에 보관해요. 따로 저장해 두시면 언제든 쓰실 수 있어요.',{date:p.keepDay}):t('받으신 파일은 언제든 꺼내 쓰실 수 있도록 따로 보관해 주세요.'))}</p></section>`;
 }
 // 내 제품 광고 진단서 1장(12-07 Track 1): 접수 직후 서버가 만든 1차판, 담당자가 올린 정밀판. 접어 둔 채 요약 한 줄만 보이고 펼치면 세 칸.
 // 강점 · 주의 표현 · 첫 3초 글은 서버가 만든 글(저장값)이라 그대로 보이고, 칸 이름 · 면책 고지만 번역한다.
@@ -1009,11 +1010,13 @@ const HOOK_LABEL={empathy:()=>t('공감형'),visual:()=>t('시각 임팩트형')
 const auditInKorean=a=>{const said=[...a.strengths,...a.risks.flatMap(item=>[item.why,item.suggest]),...a.hooks.map(item=>item.line)].filter(Boolean).join(' ');return (said.match(/[가-힣]/g)||[]).length>(said.match(/[A-Za-z]/g)||[]).length;}; // i18n-skip
 function auditCard(a){
   if(locale()!=='ko'&&(!a.ai||auditInKorean(a)))return '';
-  const summary=a.risks.length?t('살릴 강점 {strong}가지 · 조심할 표현 {risk}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,risk:a.risks.length,hook:a.hooks.length}):t('살릴 강점 {strong}가지 · 첫 3초 {hook}가지',{strong:a.strengths.length,hook:a.hooks.length});
+  const count={strong:a.strengths.length,risk:a.risks.length,hook:a.hooks.length};
+  const summary=a.hooks.length?(a.risks.length?t('살릴 강점 {strong}가지 · 조심할 표현 {risk}가지 · 첫 3초 {hook}가지',count):t('살릴 강점 {strong}가지 · 첫 3초 {hook}가지',count))
+    :a.risks.length?t('살릴 강점 {strong}가지 · 조심할 표현 {risk}가지',count):t('살릴 강점 {strong}가지',count);
   return `<details class="sx-audit" data-room-in data-audit><summary><span class="sx-small">${esc(a.ai?(a.manual?t('내 제품 광고 진단서 · 담당자 확인판'):t('내 제품 광고 진단서 · 1차 분석판')):t('내 제품 광고 진단서'))}</span><b class="sx-body">${esc(summary)}</b></summary>
-    ${a.strengths.length?`<h3 class="sx-small">${esc(t('살릴 강점'))}</h3><ol class="sx-body">${a.strengths.map(item=>`<li>${esc(item)}</li>`).join('')}</ol>`:''}
-    ${a.risks.length?`<h3 class="sx-small">${esc(t('조심할 표현'))}</h3><ul class="sx-small sx-audit-risks">${a.risks.map(item=>`<li><b>${esc(item.word)}</b>${item.why?` ${esc(item.why)}`:''}${item.suggest?` <span>${esc(item.suggest)}</span>`:''}</li>`).join('')}</ul>`:''}
-    ${a.hooks.length?`<h3 class="sx-small">${esc(t('첫 3초 도입부'))}</h3><ul class="sx-body sx-audit-hooks">${a.hooks.map(item=>`<li><span class="sx-small">${esc((HOOK_LABEL[item.type]||HOOK_LABEL.empathy)())}</span> ${esc(item.line)}</li>`).join('')}</ul>`:''}
+    ${a.strengths.length?`<h3 class="sx-small">${esc(t('살릴 강점'))}</h3><ol class="sx-body">${a.strengths.map(item=>`<li>${prose(item)}</li>`).join('')}</ol>`:''}
+    ${a.risks.length?`<h3 class="sx-small">${esc(t('조심할 표현'))}</h3><ul class="sx-small sx-audit-risks">${a.risks.map(item=>`<li><b>${esc(item.word)}</b>${item.why?` ${prose(item.why)}`:''}${item.suggest?` <span>${prose(item.suggest)}</span>`:''}</li>`).join('')}</ul>`:''}
+    ${a.hooks.length?`<h3 class="sx-small">${esc(t('첫 3초 도입부'))}</h3><ul class="sx-body sx-audit-hooks">${a.hooks.map(item=>`<li><span class="sx-small">${esc((HOOK_LABEL[item.type]||HOOK_LABEL.empathy)())}</span> ${prose(item.line)}</li>`).join('')}</ul>`:''}
     ${a.note?`<p class="sx-small">${esc(t('페이지 자동 읽기가 제한되어 입력하신 설명 기준으로 진단했어요.'))}</p>`:''}
     <p class="sx-small sx-audit-note">${esc(t('이 진단서는 광고 기획을 돕기 위한 사전 참고용이며 법률 자문이 아닙니다.'))}</p></details>`;
 }
@@ -1022,7 +1025,7 @@ export function shareCard(share,{review=false}={}){
   if(!share||typeof share!=='object')return '';
   const url=typeof share.url==='string'?share.url:'';
   const active=!!share.active||!!url;
-  const desc=review?t('수정이나 승인 권한 없이 지금 시안과 발행된 성과 요약만 보여 주는 읽기 전용 링크예요.'):t('수정이나 승인 권한 없이 완성본과 발행된 판매 결과만 보여 주는 읽기 전용 링크예요.');
+  const desc=review?t('수정이나 승인 권한 없이 지금 시안과 담당자가 올린 성과 요약만 보여 주는 읽기 전용 링크예요.'):t('수정이나 승인 권한 없이 완성본과 담당자가 올린 판매 결과만 보여 주는 읽기 전용 링크예요.');
   return `<section class="sx-share-card" data-share-card data-room-in aria-label="${esc(t('팀원 · 대표님께 공유'))}">
     <div class="sx-share-card-head">
       <div><h2>${esc(t('팀원 · 대표님께 공유'))}</h2><p class="sx-small">${esc(desc)}</p></div>
@@ -1072,14 +1075,14 @@ export function addonsCard(p,{openAddon='',compact=false}={}){
     const metaLines=req?[
       Number.isSafeInteger(req.amount)?`<p class="sx-small"><b>${esc(t('안내 금액'))}</b> ${esc(addonAmount(req.amount))}</p>`:'',
       // 다음에 숫자 볼 날(P1-3): 진행 중인 판매 추적 · 월간 점검에 담당자가 잡은 날. 그날 담당자에게 일감이, 손님에게 메일이 간다.
-      req.status==='active'&&/^\d{4}-\d{2}-\d{2}$/.test(req.checkDate||'')?`<p class="sx-small" data-addon-check><b>${esc(t('다음에 판매 숫자 볼 날'))}</b> ${esc(dueDay(req.checkDate))}</p>`:'',
+      req.status==='active'&&/^\d{4}-\d{2}-\d{2}$/.test(req.checkDate||'')?`<p class="sx-small" data-addon-check><b>${esc(t('다음 판매 결과 확인일'))}</b> ${esc(dueDay(req.checkDate))}</p>`:'',
       req.staffNote?`<p class="sx-small sx-addon-staff">${esc(req.staffNote)}</p>`:'',
       req.note?`<p class="sx-small">${esc(t('남기신 말: {note}',{note:req.note}))}</p>`:'',
     ].filter(Boolean).join(''):'';
     return `<article class="sx-addon-card${isOpen?' is-open':isDone?' is-done':isClosed?' is-closed':''}" data-addon-card="${esc(item.id)}">
       <div class="sx-addon-top"><span class="sx-addon-badge">${esc(t(item.badge))}</span>${statusText?`<span class="sx-addon-status is-${esc(req.status)}">${esc(statusText)}</span>`:`<span class="sx-addon-price">${esc(t(item.priceHint))}</span>`}</div>
       <h3 class="sx-addon-name">${esc(t(item.name))}</h3>
-      <p class="sx-addon-sum">${esc(t(item.summary))}</p>
+      <p class="sx-addon-sum">${prose(t(item.summary))}</p>
       ${metaLines?`<div class="sx-addon-meta">${metaLines}</div>`:''}
       ${actBtns?`<div class="sx-addon-act">${actBtns}</div>`:''}
       ${expanded?`<form class="sx-addon-form" data-form="addon-request" data-id="${esc(item.id)}" data-addon="${esc(item.id)}">
@@ -1107,15 +1110,15 @@ function chosenCard(d,{road=true}={}){
   const o=d.chosen;
   // 옷 · 머리(11-10): 그때 고른 모델 · 옷 · 머리 한 줄(서버가 기록을 남긴 판만 — 없으면 전처럼).
   const look=d.picked&&d.model?`<p class="sx-small sx-dp-chosen-look">${esc(t('모델 {name} · {look}',{name:nameOf(d.model.name),look:lookLine(d.picked)}))}</p>`:'';
-  return `<section class="sx-dp-chosen" data-room-in><p class="sx-small">${esc(t('고르신 방향'))}${d.status==='settled'?` · ${esc(t('담당자와 정함'))}`:''}</p><h2 class="sx-serif">${esc(o.name)}</h2><p class="sx-body">${esc(o.sentence)}</p>${look}${d.note?`<p class="sx-small">${esc(d.status==='settled'?t('담당자와 정한 내용: {note}',{note:d.note}):t('덧붙이신 말: {note}',{note:d.note}))}</p>`:''}${termsOf(d)}${road?`<ol class="sx-dp-road sx-small"><li class="is-done">${esc(t('방향'))}</li><li class="is-now">${esc(t('글 콘티'))}</li><li>${esc(t('장면 이미지'))}</li><li>${esc(t('영상'))}</li></ol>`:''}${d.canPick?`<button type="button" class="sx-quiet" data-room-go="pick">${esc(t('다시 고르기'))}</button>`:''}</section>`;
+  return `<section class="sx-dp-chosen" data-room-in><p class="sx-small">${esc(t('고르신 방향'))}${d.status==='settled'?` · ${esc(t('담당자와 정함'))}`:''}</p><h2 class="sx-serif">${esc(o.name)}</h2><p class="sx-body">${prose(o.sentence)}</p>${look}${d.note?`<p class="sx-small">${esc(d.status==='settled'?t('담당자와 정한 내용: {note}',{note:d.note}):t('덧붙이신 말: {note}',{note:d.note}))}</p>`:''}${termsOf(d)}${road?`<ol class="sx-dp-road sx-small"><li class="is-done">${esc(t('방향'))}</li><li class="is-now">${esc(t('글 콘티'))}</li><li>${esc(t('장면 이미지'))}</li><li>${esc(t('영상'))}</li></ol>`:''}${d.canPick?`<button type="button" class="sx-quiet" data-room-go="pick">${esc(t('다시 고르기'))}</button>`:''}</section>`;
 }
 // 되묻기: 칸마다 글로 답하거나 파일을 보낸다. 파일만, 글만 보내도 된다.
-function askList(p){return `<ul class="sx-asks" data-room-in>${p.asks.map(item=>`<li><div class="sx-ask-head"><b class="sx-serif">${esc(item.label)}</b>${item.why?`<p class="sx-small">${esc(item.why)}</p>`:''}</div><form class="sx-ask-reply" data-form="ask" data-id="${esc(item.id||'')}"${item.slot?` data-slot="${esc(item.slot)}"`:''}><textarea name="text" rows="1" maxlength="1000" placeholder="${esc(t('글로 답하거나 파일을 보내 주세요'))}" aria-label="${esc(t('{label} 답',{label:item.label}))}"></textarea><div class="sx-ask-tools"><label class="sx-small sx-link"><input type="file" class="sr" name="file" data-ask-file><span data-ask-name>${esc(t('파일 고르기'))}</span></label><button type="submit" class="sx-go" data-mutate><span>${esc(t('보내기',null,'send'))}</span>${arrow}</button></div></form></li>`).join('')}${(p.answered||[]).map(item=>`<li class="is-answered"><div class="sx-ask-head"><b>${esc(item.label)}</b><p class="sx-small">${esc(item.answer||item.fileName||t('파일을 보내 주셨어요.'))}</p></div><span class="sx-small">${esc(t('보냈어요'))}</span></li>`).join('')}</ul>`;}
+function askList(p){return `<ul class="sx-asks" data-room-in>${p.asks.map(item=>`<li><div class="sx-ask-head"><b class="sx-serif">${esc(item.label)}</b>${item.why?`<p class="sx-small">${prose(item.why)}</p>`:''}</div><form class="sx-ask-reply" data-form="ask" data-id="${esc(item.id||'')}"${item.slot?` data-slot="${esc(item.slot)}"`:''}><textarea name="text" rows="1" maxlength="1000" placeholder="${esc(t('글로 답하거나 파일을 보내 주세요'))}" aria-label="${esc(t('{label} 답',{label:item.label}))}"></textarea><div class="sx-ask-tools"><label class="sx-small sx-link"><input type="file" class="sr" name="file" data-ask-file><span data-ask-name>${esc(t('파일 고르기'))}</span></label><button type="submit" class="sx-go" data-mutate><span>${esc(t('보내기',null,'send'))}</span>${arrow}</button></div></form></li>`).join('')}${(p.answered||[]).map(item=>`<li class="is-answered"><div class="sx-ask-head"><b>${esc(item.label)}</b><p class="sx-small">${esc(item.answer||item.fileName||t('파일을 보내 주셨어요.'))}</p></div><span class="sx-small">${esc(t('보냈어요'))}</span></li>`).join('')}</ul>`;}
 // 영상 전 첫 확인: 모델을 맡긴 손님에게 저희가 고른 모델을 보여 드린다(2판 ①: 다른 모델은 무대 복도에서 가운데로 데려와 왼쪽 판 주 단추로 정한다 — modelGo).
 // 「말로 알려 주세요」 양식(model-say)은 이 카드 아래 그대로다. 펼침은 ui.say(실시간 다시 그리기에도 남는다). 다른 모델을 가운데로 데려오면 제안 모델의 옷 · 머리 줄은 접는다(그 모델 몫이 아니다).
 function proposeCard(m,ui={}){
   if(m.looks)seedPropose(m,ui);
-  return `<section class="sx-propose" data-room-in>${m.unavailable?`<h2 class="sx-serif">${esc(t('다른 모델을 골라 주세요'))}</h2><p class="sx-body sx-propose-line">${esc(t('이전에 제안된 모델은 현재 선택할 수 없어요. 사진을 눌러 다른 모델을 고르거나 아래에서 말로 알려 주세요.'))}</p>`:`<h2 class="sx-serif">${esc(nameOf(m.name))}</h2><p class="sx-body sx-propose-line">${esc(t(m.line))}</p>`}${m.note?`<p class="sx-small">${esc(m.note)}</p>`:''}${m.looks?proposeLooks(m,ui,!!ui.pick&&ui.pick!==m.id):''}<p class="sx-propose-actions"><button type="button" class="sx-quiet" data-room-do="model-say" aria-expanded="${ui.say?'true':'false'}" aria-controls="room-model-say">${esc(t('말로 알려 주기'))}</button></p>
+  return `<section class="sx-propose" data-room-in>${m.unavailable?`<h2 class="sx-serif">${esc(t('다른 모델을 골라 주세요'))}</h2><p class="sx-body sx-propose-line">${esc(t('이전에 제안된 모델은 현재 선택할 수 없어요. 사진을 눌러 다른 모델을 고르거나 아래에서 말로 알려 주세요.'))}</p>`:`<h2 class="sx-serif">${esc(nameOf(m.name))}</h2><p class="sx-body sx-propose-line">${esc(t(m.line))}</p>`}${m.note?`<p class="sx-small">${prose(m.note)}</p>`:''}${m.looks?proposeLooks(m,ui,!!ui.pick&&ui.pick!==m.id):''}<p class="sx-propose-actions"><button type="button" class="sx-quiet" data-room-do="model-say" aria-expanded="${ui.say?'true':'false'}" aria-controls="room-model-say">${esc(t('말로 알려 주기'))}</button></p>
     <form class="sx-propose-say" id="room-model-say" data-form="model-say" data-model-say${ui.say?'':' hidden'}><label class="sx-field"><span class="sx-small">${esc(t('딱 맞는 모델이 없으면 말로 알려 주세요'))}</span><textarea name="note" rows="2" maxlength="300" required placeholder="${esc(t('예) 조금 더 어린 느낌이면 좋겠어요'))}"></textarea></label><button type="submit" class="sx-go" data-mutate><span>${esc(t('이대로 보내기'))}</span>${arrow}</button></form></section>`;
 }
 // 고객 방과, 영상 확인 · 납품의 단계 낱말 줄에 같이 쓴다.
@@ -1277,7 +1280,7 @@ function draftCut(cut,i,{photo,sent,locked,from}){
   const pic=cut.src?`<button type="button" class="sx-cut-pic" data-cut-see aria-pressed="${i===0?'true':'false'}" aria-label="${name}"><img src="${esc(cut.src)}" alt="" loading="lazy" decoding="async">${when}</button>`:`<span class="sx-cut-pic is-no"><b class="sx-no">${i+1}</b>${when}</span>`;
   const react=(what,label)=>`<button type="button" class="sx-react" data-draft-do="${what}" aria-pressed="false">${REACT_ICON[what]}${esc(label)}</button>`;
   const answer=locked?'<p class="sx-small sx-cut-sent" data-cut-sent hidden></p>':`<div class="sx-cut-react" role="group" aria-label="${name}">${react('ok',t('좋아요'))}${react('fix',t('고칠 곳'))}</div><label class="sx-field sx-cut-comment" data-comment hidden><span class="sx-small">${esc(photo?t('이 장에서 무엇을 바꾸면 좋을까요?'):t('이 컷에서 무엇을 바꾸면 좋을까요?'))}</span><textarea rows="2" maxlength="1000" placeholder="${esc(t('예) 강아지가 조금 더 크게 보이면 좋겠어요'))}" data-comment-input></textarea></label>`;
-  return `<li class="sx-cut${i===0?' is-on':''}" data-cut="${i}"${sent?` data-state="${esc(sent)}"`:''}>${pic}<div class="sx-cut-body"><p class="sx-cut-what">${esc(cut.what)}</p>${cut.say?`<p class="sx-cut-say">${esc(t('「{name}」',{name:cut.say}))}</p>`:''}${cut.text?`<p class="sx-small sx-cut-word">${esc(t('화면 글자'))} <b>${esc(cut.text)}</b></p>`:''}${answer}</div></li>`;
+  return `<li class="sx-cut${i===0?' is-on':''}" data-cut="${i}"${sent?` data-state="${esc(sent)}"`:''}>${pic}<div class="sx-cut-body"><p class="sx-cut-what">${prose(cut.what,11)}</p>${cut.say?`<p class="sx-cut-say">${prose(t('「{name}」',{name:cut.say}),9.5)}</p>`:''}${cut.text?`<p class="sx-small sx-cut-word">${esc(t('화면 글자'))} <b>${esc(cut.text)}</b></p>`:''}${answer}</div></li>`;
 }
 // ── 1차안 꾸러미(12-18 설계 docs/마케팅/PULSE_의뢰흐름_20261104/룩보드_가편집_드라이브_설계_20261218.md): 룩 보드와 가편집 ──
 // 장면 목록 위에 칸 둘. 룩 보드는 질감 · 색감 · 조명 · 분위기 그림 격자이고 누르면 검은 바탕에 크게 선다(앞뒤 · 좌우 화살표 · Esc).
@@ -1321,7 +1324,7 @@ function kitAnswer(part,locked,label){
 function draftKit(d,{locked}){
   const names=lookNames(),out=[];
   if(d.board)out.push(`<section class="sx-kit" data-part="look" aria-label="${esc(t('룩 보드'))}"><div class="sx-kit-head"><h2 class="sx-kit-t">${esc(t('룩 보드'))}</h2><span class="sx-small sx-no">${esc(t('{count}장',{count:d.board.items.length}))}</span></div><p class="sx-small sx-kit-lede">${esc(t('이 결로 만들어요. 질감과 색, 빛의 기준이에요.'))}</p><ul class="sx-kit-grid">${d.board.items.map((item,i)=>`<li><button type="button" class="sx-kit-pic" data-look-see="${i}" aria-label="${esc(t('{aspect} 크게 보기',{aspect:names[item.aspect]}))}"><img src="${esc(item.src)}" alt="" loading="lazy" decoding="async"></button><b class="sx-small sx-kit-aspect">${esc(names[item.aspect])}</b>${item.note?`<span class="sx-small sx-kit-note">${esc(item.note)}</span>`:''}</li>`).join('')}</ul>${kitAnswer('look',locked,t('룩 보드'))}</section>`);
-  if(d.sound)out.push(`<section class="sx-kit" data-part="sound" aria-label="${esc(t('가편집'))}"><div class="sx-kit-head"><h2 class="sx-kit-t">${esc(t('가편집'))}</h2><span class="sx-small">${esc(t('목소리와 음악'))}</span></div><p class="sx-small sx-kit-lede">${esc(t('목소리와 음악을 입힌 임시 편집이에요. 완성 영상 전에 소리를 먼저 맞춰요.'))}</p><audio preload="metadata" src="${esc(d.sound.src)}" data-kit-audio></audio><div class="sx-kit-play"><button type="button" class="sx-kit-listen" data-draft-do="listen" aria-pressed="false"><i aria-hidden="true"></i><span data-listen-label>${esc(t('소리와 함께 보기'))}</span></button><span class="sx-small sx-no sx-kit-time" data-kit-time>0:00</span><button type="button" class="sx-quiet" data-draft-do="mute" aria-pressed="false">${esc(t('소리 끄기'))}</button></div><p class="sx-small sx-kit-msg" data-kit-msg role="status" hidden></p>${d.sound.note?`<p class="sx-small sx-kit-note">${esc(d.sound.note)}</p>`:''}${kitAnswer('sound',locked,t('가편집'))}</section>`);
+  if(d.sound)out.push(`<section class="sx-kit" data-part="sound" aria-label="${esc(t('가편집'))}"><div class="sx-kit-head"><h2 class="sx-kit-t">${esc(t('가편집'))}</h2><span class="sx-small">${esc(t('목소리와 음악'))}</span></div><p class="sx-small sx-kit-lede">${esc(t('목소리와 음악을 입힌 임시 편집이에요. 완성 영상 전에 소리를 먼저 맞춰요.'))}</p><audio preload="metadata" src="${esc(d.sound.src)}" data-kit-audio></audio><div class="sx-kit-play"><button type="button" class="sx-kit-listen" data-draft-do="listen" aria-pressed="false"><i aria-hidden="true"></i><span data-listen-label>${esc(t('소리와 함께 보기'))}</span></button><span class="sx-small sx-no sx-kit-time" data-kit-time>0:00</span><button type="button" class="sx-quiet" data-draft-do="mute" aria-pressed="false">${esc(t('소리 끄기'))}</button></div><p class="sx-small sx-kit-msg" data-kit-msg role="status" hidden></p>${d.sound.note?`<p class="sx-small sx-kit-note">${prose(d.sound.note)}</p>`:''}${kitAnswer('sound',locked,t('가편집'))}</section>`);
   return out.length?`<div class="sx-kits" data-kits>${out.join('')}</div>`:'';
 }
 // 룩 보드를 크게 보는 판: 검은 바탕 한 장, 갈래와 설명, 앞뒤 단추. mountDraft가 열고 닫는다.
@@ -1347,7 +1350,7 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
   const approve=photo?t('이 첫 장대로 진행'):script?t('이대로 장면 이미지 만들기'):t('이대로 제작 시작');
   const lede=locked||(room?.reopened&&['script','images'].includes(room.state)?copyOf(room).text:photo?t('첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'):script?t('광고가 남길 한 문장과 컷마다 들어갈 말을 글로 먼저 보내 드려요. 컷마다 「좋아요」나 「고칠 곳」을 눌러 주세요.'):t('컷마다 보고 의견을 남겨 주세요. 괜찮으면 그대로 제작을 시작해요.'));
   const warn=photo?t('첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지 장을 만들어요.'):script?t('글이 맞으면 컷마다 장면 이미지를 만들어 보여 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요.'):t('장면 이미지는 그 컷의 첫 화면이에요. 움직이는 동안 작은 부분은 달라질 수 있어요. 제품 · 로고 · 글자는 실제 파일을 얹고, 글자를 또렷이 읽어야 하는 컷은 멈춘 컷으로 잡아요.');
-  const facts=photo?withMarks(t('첫 장 · {round}판 · {count}장',{round:String(d.round),count:d.cuts.length}),{}):withMarks(t('{cuts}컷 · {sec}초 · {round}판',{count:d.cuts.length,round:String(d.round)}),{cuts:`<span class="sx-no">${d.cuts.length}</span>`,sec:`<span class="sx-no">${total.toFixed(1)}</span>`});
+  const facts=photo?withMarks(t('첫 장 · {round}판 · {count}장',{round:String(d.round),count:d.cuts.length}),{}):withMarks(t('{cuts}컷 · {sec}초 · {round}판',{count:d.cuts.length,round:String(d.round)}),{cuts:`<span class="sx-no">${d.cuts.length}</span>`,sec:`<span class="sx-no">${tenth(total)}</span>`});
   const due=room?dueLine(room):'';let from=0;
   return `<div class="sx-room sx-draft ${script?'is-script':'is-images'}${photo?' is-photo':''}${locked?' is-locked':''}" data-room-a data-draft data-state="${esc(locked?room?.state||'revise':script?'script':'images')}" data-ratio="${esc(d.ratio||'9:16')}">
     ${head}
@@ -1361,7 +1364,7 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
       <div class="sx-room-stage${script?'':' sx-cut-stage'}" data-room-stage>${draftStage(d,room,{script,photo})}</div>
       <div class="sx-room-side">
         <div class="sx-room-main">
-          ${d.note?`<figure class="sx-room-say sx-draft-note" data-room-in><blockquote class="sx-body">${esc(d.note)}</blockquote><figcaption class="sx-small"><b>${esc(room?.manager||t('담당자'))}</b></figcaption>${whoMark(room?.manager)}</figure>`:''}
+          ${d.note?`<figure class="sx-room-say sx-draft-note" data-room-in><blockquote class="sx-body">${prose(d.note)}</blockquote><figcaption class="sx-small"><b>${esc(room?.manager||t('담당자'))}</b></figcaption>${whoMark(room?.manager)}</figure>`:''}
           ${draftKit(d,{locked})}
           <div class="sx-cuts-box"><p class="sx-small sx-cut-facts">${facts}</p>
           <ol class="sx-cuts" data-cuts aria-label="${esc(photo?t('사진 목록'):t('컷 목록'))}">${d.cuts.map((cut,i)=>{const row=draftCut(cut,i,{photo,sent:sentOf(cut),locked,from});from+=cut.seconds;return row;}).join('')}</ol>
@@ -1420,7 +1423,7 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
       const s=state[i],name=cutName(i,d.cuts[i],s.react,photo);
       if(s.react)el.dataset.state=s.react;else delete el.dataset.state;
       el.querySelector('[data-cut-see]')?.setAttribute('aria-label',name);
-      if(locked){const box=el.querySelector('[data-cut-sent]');if(box){box.hidden=!s.react;box.textContent=s.react==='fix'?t('고칠 곳으로 보내셨어요 · {note}',{note:s.note}):s.react==='ok'?t('좋아요로 보내셨어요'):'';}return;}
+      if(locked){const box=el.querySelector('[data-cut-sent]');if(box){box.hidden=!s.react;box.textContent=s.react==='fix'?t('고칠 곳을 적어 보내셨어요 · {note}',{note:s.note}):s.react==='ok'?t('「좋아요」라고 보내셨어요'):'';}return;}
       el.querySelector('.sx-cut-react').setAttribute('aria-label',name);
       el.querySelectorAll('.sx-react').forEach(button=>{const on=button.dataset.draftDo===s.react;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',on?'true':'false');});
       const input=el.querySelector('[data-comment-input]');el.querySelector('[data-comment]').hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
@@ -1440,7 +1443,7 @@ export function mountDraft(root,d,{animate=true,state:kept,parts:keptParts,at:st
     for(const part of partList){
       const box=host.querySelector(`[data-part="${part}"]`),s=parts[part];if(!box)continue;
       if(s.react)box.dataset.state=s.react;else delete box.dataset.state;
-      if(locked){const sent=box.querySelector('[data-part-sent]');if(sent){sent.hidden=!s.react;sent.textContent=s.react==='fix'?t('고칠 곳으로 보내셨어요 · {note}',{note:s.note}):s.react==='ok'?t('좋아요로 보내셨어요'):'';}continue;}
+      if(locked){const sent=box.querySelector('[data-part-sent]');if(sent){sent.hidden=!s.react;sent.textContent=s.react==='fix'?t('고칠 곳을 적어 보내셨어요 · {note}',{note:s.note}):s.react==='ok'?t('「좋아요」라고 보내셨어요'):'';}continue;}
       box.querySelectorAll('[data-kit-do]').forEach(button=>{const on=button.dataset.kitDo===s.react;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',on?'true':'false');});
       const input=box.querySelector('[data-part-input]');box.querySelector('[data-part-comment]').hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
     }

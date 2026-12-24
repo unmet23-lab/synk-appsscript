@@ -132,6 +132,9 @@ const advance=(f,ms)=>{f.stamp+=ms;};
 // 90일 시계의 지우는 날은 그 한국 날짜의 끝(23:59:59.999)으로 올린 순간이다(화면 Fable 5.2 최종 P1) — 기대값과 「그날이 끝난 뒤」 시각.
 const endOf=ms=>kstDayEnd(new Date(ms+9*3600000).toISOString().slice(0,10)),afterDay=ms=>Date.parse(endOf(ms))+1000;
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('보관 계산(설계 3-4 · 5판 D13): 한국 날짜 끝 · 12개월(달 끝) · 만료는 ready인 다시 쓰기 인물에만',()=>{
   assert.equal(kstDayEnd('2027-11-10'),'2027-11-10T14:59:59.999Z');
   assert.throws(()=>kstDayEnd('2027-02-30'));
@@ -566,7 +569,7 @@ test('화면(판 4): 서버 응답 그대로 — 모아 두기 · 보관 대기 
   let models=(await a.member('/models')).data,html=myModelsView({view:'list',session:{authenticated:true},data:models});
   assert.ok(html.includes('보관 동의를 기다리는 모델')&&html.includes('data-pending="1"')&&!html.includes('data-mm-do="request"'));
   const ws=models.workspaces[0],pending=ws.pending[0];
-  html=myModelsView({view:'consent',pick:{ws,card:pending}});
+  html=whole(myModelsView({view:'consent',pick:{ws,card:pending}}));
   assert.ok(html.includes('브랜드 「가 브랜드」의 다음 광고예요')&&html.includes('2027년 11월 10일')&&html.includes('기준 얼굴 · 동작 시안 · 이 모델을 다시 만드는 데 필요한 파일'),'서버 terms를 문장으로');
   // 11-11 결정 표 ① · ④ · ⑥(설계 11-4): 12개월 · 기한 뒤 30일에 지우는 날 · 백업 최대 13개월 · 오래 두는 보관용 사본 제외가 동의 칸에 보인다.
   assert.ok(html.includes('오늘부터 12개월, 2027년 11월 10일')&&/기한 30일 뒤인 2027년 12월 10일[^에]*에 보내 주신 사진을 포함해 이 모델의 그림과 파일을 지워요/.test(html)&&html.includes('이미 받으신 광고 영상은 지우지 않아요')&&html.includes('최대 13개월')&&html.includes('오래 두는 별도 보관 사본에는 처음부터 넣지 않아요')&&!html.includes('최대 30일'),'보관 기간 · 지우는 날 · 백업 · 금고 제외');
@@ -595,7 +598,7 @@ test('화면(판 4): 서버 응답 그대로 — 모아 두기 · 보관 대기 
   for(const part of ['가 브랜드','data-action-name="pause"','data-action-name="delete"','data-action-name="unassign"','data-action-name="set_role"','보관 동의를 받았어요'])assert.ok(desk.includes(part),'브랜드 데스크: '+part);
   // 영어 화면: 내 모델 동의 · 다시 쓰기 방 카드에 남는 한글은 손님 · 직원이 적은 글(브랜드 이름 · 사용 범위)뿐이다.
   const written=['가 브랜드',...Object.values(USAGE).filter(Boolean)];
-  const hangulLeft=text=>written.reduce((rest,word)=>rest.split(word).join(' '),text.replace(/<[^>]+>/g,' ')).match(/[가-힣]+/g)||[];
+  const hangulLeft=text=>written.reduce((rest,word)=>rest.split(word).join(' '),whole(text).replace(/<[^>]+>/g,' ')).match(/[가-힣]+/g)||[];
   await setLocale('en');
   try{
     const card=models.workspaces[0].models[0];

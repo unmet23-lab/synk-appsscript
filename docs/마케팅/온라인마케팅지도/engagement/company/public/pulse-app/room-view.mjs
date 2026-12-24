@@ -134,7 +134,7 @@ export const openRequest=item=>!!item&&PEOPLE_STEPS.includes(item.status)&&item.
 export const peopleRequests=p=>(Array.isArray(p?.studio?.people?.requests)?p.studio.people.requests:[]).filter(item=>item&&typeof item==='object'&&typeof item.id==='string'&&(PEOPLE_STEPS.includes(item.status)||item.status==='closed'));
 // 납품 후 마케팅 추가 서비스(2026-12-07): 고객 방과 납품 화면에서 원클릭으로 요청한다.
 export const ADDON_CATALOG=Object.freeze([
-  {id:'sales-tracking',name:k('무료 판매 추적 세팅'),badge:k('무료 기본 포함'),summary:k('가게 전용 링크를 만들어 한 달 뒤 실제 판매 숫자를 함께 봐 드려요.'),priceHint:k('무료 포함'),needsStore:true},
+  {id:'sales-tracking',name:k('무료 판매 추적 세팅'),badge:k('판매 추적'),summary:k('가게 전용 링크를 만들어 한 달 뒤 실제 판매 숫자를 함께 봐 드려요.'),priceHint:k('무료 포함'),needsStore:true},
   {id:'detail-boost',name:k('상세페이지 상단 전환 보강'),badge:k('전환 보강'),summary:k('광고를 보고 들어온 손님이 바로 구매하도록 핵심 컷과 첫 문구를 맞춰 드려요.'),priceHint:k('협의 안내')},
   {id:'influencer-spread',name:k('인플루언서 채널 확산'),badge:k('채널 확산'),summary:k('완성된 광고를 업종에 잘 맞는 크리에이터 채널에 실어 더 많은 분께 보여 드려요.'),priceHint:k('채널별 안내')},
   {id:'monthly-hooks',name:k('월간 숏폼 훅 변형과 성과 점검'),badge:k('월간 관리'),summary:k('반응 좋은 광고의 새 도입 변형본을 매달 만들고 판매 숫자를 함께 점검해요.'),priceHint:k('월간 협의')},
@@ -164,7 +164,7 @@ export function marketingHeads(list){
   const seen=new Set();
   return (Array.isArray(list)?list:[]).filter(item=>item&&MARKETING_KIND_IDS.includes(item.kind)&&typeof item.runId==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(item.runId)).map(item=>({kind:item.kind,runId:item.runId,title:plainText(item.title,120),summaryLine:plainText(item.summaryLine,300),from:typeof item.measuredAt?.from==='string'?item.measuredAt.from:'',to:typeof item.measuredAt?.to==='string'?item.measuredAt.to:''})).filter(item=>{const key=item.kind+'\u0001'+item.runId;if(seen.has(key))return false;seen.add(key);return true;});
 }
-// 고객 방의 입구 한 줄: 이번 달 한 장의 결론, 없으면 가장 최근 리포트의 한 문장. 아무것도 없으면 빈 글자(부르는 쪽이 「아직 잰 것이 없어요」를 쓴다).
+// 고객 방의 입구 한 줄: 이번 달 한 장의 결론, 없으면 가장 최근 리포트의 한 문장. 아무것도 없으면 빈 글자(부르는 쪽이 「아직 리포트가 없어요」를 쓴다).
 export function marketingLine(heads){
   // 판매 결과(11-29)가 있으면 그 한 줄이 먼저다(「저희 영상 링크로 들어와서 산 분, 최소 N명」).
   const memo=heads.find(item=>item.kind==='sales'&&item.summaryLine)||heads.find(item=>item.kind==='memo'&&item.summaryLine);
@@ -320,7 +320,8 @@ export function auditModel(r){
   const list=value=>Array.isArray(value)?value:[];
   const strengths=list(card.strengths).map(item=>cap(item,160)).filter(Boolean).slice(0,3);
   const risks=list(card.risks).map(item=>({word:cap(item?.word,40),why:cap(item?.why,200),suggest:cap(item?.suggest,200)})).filter(item=>item.word).slice(0,5);
-  const hooks=list(card.hooks).map((item,i)=>({type:HOOK_TYPES.includes(item?.type)?item.type:HOOK_TYPES[i]||'empathy',line:cap(item?.line,200)})).filter(item=>item.line).slice(0,3);
+  // 첫 3초는 영상의 이야기다 — 사진 의뢰의 진단서에는 강점과 조심할 표현만 싣는다.
+  const hooks=(r.answers?.package==='photo'?[]:list(card.hooks)).map((item,i)=>({type:HOOK_TYPES.includes(item?.type)?item.type:HOOK_TYPES[i]||'empathy',line:cap(item?.line,200)})).filter(item=>item.line).slice(0,3);
   if(!strengths.length&&!risks.length&&!hooks.length)return null;
   return {strengths,risks,hooks,ai:card.source==='ai',manual:card.source==='ai'&&card.manual===true,note:cap(card.fetchNote,200)};
 }
@@ -441,9 +442,9 @@ export const MAKE_STEPS=Object.freeze({
   ]),
   photo:Object.freeze([
     makeStep('shots',k('나머지 장 만들기'),k('확인하신 첫 장과 같은 결로 나머지 장을 만들어요.')),
-    makeStep('check',k('내부 검수'),k('만든 장을 한 장씩 보며 얼굴과 손, 제품 모양을 확인해요.')),
+    makeStep('check',k('내부 검수'),k('만든 사진을 한 장씩 보며 얼굴과 손, 제품 모양을 확인해요.')),
     makeStep('polish',k('보정과 다듬기'),k('색과 빛을 맞추고 올릴 곳에 맞는 크기로 다듬어요.')),
-    makeStep('final',k('마지막 확인'),k('보내 드리기 전에 모든 장을 한 번 더 봐요.')),
+    makeStep('final',k('마지막 확인'),k('보내 드리기 전에 모든 사진을 한 번 더 봐요.')),
   ]),
 });
 export const makeStepsOf=photo=>MAKE_STEPS[photo?'photo':'film'];

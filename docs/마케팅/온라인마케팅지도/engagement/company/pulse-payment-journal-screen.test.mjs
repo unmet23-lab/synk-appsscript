@@ -20,6 +20,9 @@ const pay=j=>j.items.filter(item=>item.id.startsWith('p:'));
 // 다시 요청한 결제: 요청 → (24시간 무응답) 취소 → 다시 요청 → 확인. 서버가 내리는 꼴 그대로.
 const TRAIL=[{kind:'requested',at:T(2),amount:290000},{kind:'cancelled',at:T(3),amount:290000},{kind:'requested',at:T(4),amount:300000},{kind:'confirmed',at:T(5),amount:300000,dueDate:'2026-11-22'}];
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('일지 결제 줄: 다시 요청해도 앞 요청 · 취소 줄이 남고, 새 것이 위, 줄마다 담당자 이름 · 값 · 받으실 날',()=>{
   const j=journalModel(project({payment:{status:'confirmed',requestedAt:T(4),confirmedAt:T(5),amount:300000,dueDate:'2026-11-22'},paymentTrail:TRAIL}));
   const lines=pay(j);
@@ -67,7 +70,7 @@ test('일지 결제 줄: 옛 서버(paymentTrail 없음)는 지금 결제 상태
 
 test('일지 결제 줄: 그리면 줄마다 한 줄씩 서고, 열린 요청 줄만 「열기」가 붙는다',()=>{
   const html=journalView(journalModel(project({payment:{status:'requested',requestedAt:T(4),amount:300000},paymentTrail:TRAIL.slice(0,3)})),{all:true});
-  for(const text of ['결제 안내를 남겼어요 · 30만원','결제 요청을 취소했어요','결제 안내를 남겼어요 · 29만원'])assert.ok(html.includes(text),text);
+  for(const text of ['결제 안내를 남겼어요\u00a0· 30만원','결제 요청을 취소했어요','결제 안내를 남겼어요\u00a0· 29만원'])assert.ok(html.includes(text),text);
   assert.equal((html.match(/data-journal-go="overview"/g)||[]).length,1,'열린 요청 줄 하나만 결제 카드로 간다');
   assert.equal((journalView(journalModel(project({payment:{status:'requested',requestedAt:T(4),amount:300000},paymentTrail:TRAIL.slice(0,3)})),{all:true,here:{tab:'overview',versionId:''}}).match(/data-journal-go="overview"/g)||[]).length,0,'고객 방에서 보면 「지금 화면」');
   assert.doesNotMatch(html,/undefined|NaN/);
@@ -90,7 +93,7 @@ const review=({revisions=2,rounds=0,canDraft=true,stage='review',direction=true,
   p.studio.feedbackRounds={drafts:[],rounds:Array.from({length:rounds},(_,i)=>({id:'r'+i,number:i+1,versionId:'v'+i,versionLabel:(i+1)+'차',representativeName:'김합성',submittedAt:T(6+i),items:[]})),latestVersionId:'v9',latestVersionLabel:'3차',canDraft,maxItems:20,nextNumber:rounds+1};
   return feedbackRoundsColumn({project:p,versionId:''});
 };
-const leftLine=html=>(html.match(/<p class="sx-small sx-rounds-left" data-rounds-left>(.*?)<\/p>/)||[])[1]||null;
+const leftLine=html=>(whole(html).match(/<p class="sx-small sx-rounds-left" data-rounds-left>(.*?)<\/p>/)||[])[1]||null;
 
 test('남은 수정: 시안을 보는 동안 「수정 n회 중 k회 남았어요」가 늘 서고, 보낸 의견 묶음 하나가 한 회다',()=>{
   assert.equal(leftLine(review({rounds:0})),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
@@ -118,7 +121,7 @@ test('남은 수정: 확인 창의 횟수와 같은 정한 횟수를 쓴다(사�
   const p=project({answers:{...emptyAnswers(),package:'photo',contactName:'김합성'}},{stage:'review'});
   p.studio.feedbackRounds={drafts:[{id:'d1',versionId:'v9',versionLabel:'1차',current:true,canSubmit:true,items:[{id:'i1',text:'더 밝게',seconds:2}]}],rounds:[],latestVersionId:'v9',latestVersionLabel:'1차',canDraft:true,maxItems:20,nextNumber:1};
   const html=feedbackRoundsColumn({project:p,versionId:''});
-  assert.match(html,/약정 수정은 2회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\./);assert.equal(leftLine(html),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
+  assert.match(whole(html),/약정 수정은 2회예요 \(제작상 오류 정정은 횟수에서 빼지 않아요\)\./);assert.equal(leftLine(html),'보낸 의견 0회 · 약정 수정 2회 (제작상 오류 정정은 횟수에서 빼지 않아요)');
 });
 
 test('남은 수정 · 영어',async()=>{

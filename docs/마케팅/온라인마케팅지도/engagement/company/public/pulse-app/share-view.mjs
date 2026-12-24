@@ -1,4 +1,4 @@
-import {esc,safeUrl,saveUrl,stamp,day} from './api.mjs';
+import {esc,prose,safeUrl,saveUrl,stamp,day} from './api.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {arrow} from './film-home.mjs';
 import {guideParts} from './views.mjs';
@@ -48,7 +48,7 @@ function mediaCard(v,title,embedded,shared=''){
   return `<article class="sx-share-media">
     ${player}
     <div class="sx-share-media-meta">
-      <div><h3>${esc(label)}</h3>${guide?`<p class="sx-small">${esc(guide)}</p>`:''}</div>
+      <div><h3>${esc(label)}</h3>${guide?`<p class="sx-small">${prose(guide)}</p>`:''}</div>
       ${action}
     </div>
   </article>`;
@@ -75,9 +75,9 @@ function memoBlock(memo){
   const body=(Array.isArray(memo.body)?memo.body:[]).filter(Boolean);
   const next=(Array.isArray(memo.nextActions)?memo.nextActions:[]).filter(Boolean);
   return `<section class="sx-share-sec sx-share-memo" aria-labelledby="share-memo-h">
-    <p class="sx-kicker">${esc(memo.title||t('이번 달 한 장'))}</p>
+    <p class="sx-kicker">${esc(memo.title||t('이번 달 요약'))}</p>
     <h2 id="share-memo-h">${esc(memo.headline)}</h2>
-    ${body.length?`<div class="sx-share-memo-body">${body.map(line=>`<p class="sx-body">${esc(line)}</p>`).join('')}</div>`:''}
+    ${body.length?`<div class="sx-share-memo-body">${body.map(line=>`<p class="sx-body">${prose(line)}</p>`).join('')}</div>`:''}
     ${next.length?`<div class="sx-share-next"><p class="sx-small">${esc(t('다음 달에 할 일'))}</p><ol>${next.map((line,i)=>`<li><span class="sx-no">${String(i+1).padStart(2,'0')}</span><span>${esc(line)}</span></li>`).join('')}</ol></div>`:''}
   </section>`;
 }
@@ -108,7 +108,7 @@ export function shareView(state={}){
       <header class="sx-share-hero">
         <p class="sx-small sx-share-meta">${esc(meta)}</p>
         <h1 class="sx-display">${esc(titleText)}</h1>
-        <p class="sx-body sx-share-desc">${esc(t('팀원이나 대표님께 결과물을 보여 드리는 읽기 전용 화면이에요. 승인이나 수정은 의뢰하신 분의 전용 초대 링크에서 진행해 주세요.'))}</p>
+        <p class="sx-body sx-share-desc">${esc(t('팀원이나 대표님께 결과물을 보여 드리는 읽기 전용 화면이에요. 승인이나 수정은 의뢰하신 분의 전용 링크에서 진행해 주세요.'))}</p>
       </header>
       <section class="sx-share-sec" aria-label="${esc(t('공유된 파일'))}">
         ${versions.length?`${mediaLists(versions,titleText,state.embedded===true)}${elsewhere}`:`<p class="sx-body">${esc(t('아직 공유할 완성본이나 시안이 올라오지 않았어요.'))}</p>`}

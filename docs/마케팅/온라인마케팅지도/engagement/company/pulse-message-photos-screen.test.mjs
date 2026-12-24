@@ -23,9 +23,9 @@ test('the ask box offers photos only in a real customer room whose server takes 
   const room=s=>projectView({mode:'customer',tab:'overview',live:{},versionId:'',...s});
   const on=room({project:project()});
   assert.equal(on.split('data-say-photos').length-1,1,'one photo picker');
-  assert.match(on,/<input type="file" class="sr" accept="image\/png,image\/jpeg" multiple data-say-photos data-mutate>/,'the picker locks while a question is sending (setBusy locks [data-mutate])');
+  assert.match(on,/<input type="file" class="sr" accept="image\/png,image\/jpeg,image\/webp,image\/avif" multiple data-say-photos data-mutate>/,'the picker locks while a question is sending (setBusy locks [data-mutate])');
   assert.match(on,/<ul class="sx-j-chips" data-say-chips aria-label="붙인 사진" hidden><\/ul>/);
-  assert.match(on,/data-say-note role="status">JPG · PNG 4장까지</,'the count is read out when it changes');
+  assert.match(on,/data-say-note role="status">사진 4장까지</,'the count is read out when it changes');
   const box=on.slice(on.indexOf('data-form="support"'),on.indexOf('</form>',on.indexOf('data-form="support"')));
   assert.doesNotMatch(box,/ required/,'a photo alone can be sent, so the words are not required');
   assert.doesNotMatch(box,/name="photos"/,'the picker has no name: drafts never store or restore it');
@@ -89,7 +89,7 @@ test('staff screens: the question photos open from the staff media route and nev
 });
 
 test('every new customer sentence has English, with plural forms where a count is shown',async()=>{
-  for(const key of ['사진 붙이기','JPG · PNG 4장까지','사진 {count}장 · 4장까지','붙인 사진','사진 {n} 빼기','사진 {count}장','사진은 한 번에 4장까지 보낼 수 있어요.','묻고 싶은 것을 적거나 사진을 붙여 주세요.','사진 {count}장과 함께 문의를 보냈어요. 답이 오면 알려 드려요.','문의에는 사진(JPG · PNG)만 붙일 수 있어요.','사진은 한 장에 15MB까지 붙일 수 있어요.'])assert.ok(Object.hasOwn(en,key),key);
+  for(const key of ['사진 붙이기','사진 4장까지','사진 {count}장 · 4장까지','붙인 사진','사진 {n} 빼기','사진 {count}장','사진은 한 번에 4장까지 보낼 수 있어요.','묻고 싶은 것을 적거나 사진을 붙여 주세요.','사진 {count}장과 함께 문의를 보냈어요. 답이 오면 알려 드려요.','문의에는 사진(JPG · PNG)만 붙일 수 있어요.','사진은 한 장에 15MB까지 붙일 수 있어요.'])assert.ok(Object.hasOwn(en,key),key);
   assert.deepEqual(Object.keys(en['사진 {count}장']).sort(),['one','other']);
   assert.deepEqual(Object.keys(en['사진 {count}장 · 4장까지']).sort(),['one','other']);
   assert.deepEqual(Object.keys(en['사진 {count}장과 함께 문의를 보냈어요. 답이 오면 알려 드려요.']).sort(),['one','other'],'one photo reads “Question and photo sent.”');

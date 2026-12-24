@@ -38,6 +38,9 @@ function project({persona=null,state='check',castingSelection={}}={}){
 }
 const count=(html,needle)=>html.split(needle).length-1;
 
+// 줄 끝에서 갈라지지 않게 묶은 조각(12-24)은 걷어 내고 글만 견준다.
+const whole=html=>html.replace(/<span class="sx-nw">([^<]*)<\/span>/g,'$1').replaceAll('\u00a0· ',' · ');
+
 test('맞춤 인물 사진 칸은 서버와 같은 id이고, 받은 자료 수 · 스크린 사진에 섞이지 않는다 — 의뢰서 「모델」 줄은 맞춤 인물 요청을 말한다',()=>{
   assert.deepEqual(PERSONA_SLOTS.map(slot=>slot.id),[...SERVER_SLOTS]);
   assert.ok(PERSONA_SLOTS.every(slot=>slot.persona&&isPersonaSlot(slot.id)));
@@ -93,7 +96,7 @@ test('고객 방: 인물이 없으면 인물 칸도 일지 줄도 없다(판 3 �
   const html=roomView(roomModel(plain),{bar:false});
   assert.ok(!html.includes('sx-persona')&&!html.includes('data-persona'),'인물 마크업 없음');
   // 2판 ①: 보내 주신 의뢰서는 방 아래가 아니라 의뢰서 서랍(briefView)에 있다.
-  assert.ok(briefView(roomModel(plain)).includes('맞춤 인물 요청 · 새 가상 인물'),'보내 주신 의뢰서의 모델 줄은 고른 것을 그대로 말한다');
+  assert.ok(briefView(roomModel(plain)).includes('맞춤 인물 요청\u00a0· 새 가상 인물'),'보내 주신 의뢰서의 모델 줄은 고른 것을 그대로 말한다');
   assert.ok(!journalModel(plain).items.some(item=>item.id.startsWith('p:')));
   assert.equal(draftModel(plain),null);
 });
@@ -314,7 +317,7 @@ test('90일 시계 화면(판 4 설계 11-6): 손님 차례 카드 · 지운 뒤
   assert.ok(!roomView(roomModel(project()),{bar:false}).includes('data-persona-removed'),'묘비가 없으면 판 3 전 모양 그대로');
   // 내 모델 보관 대기 카드: 그 광고가 멈춰 있으면 「{날짜}까지 보관에 동의하지 않으면 지워요」.
   const pendingCard=extra=>myModelsView({view:'list',data:{workspaces:[{id:'w1',name:'가 브랜드',role:'admin',models:[],pending:[{id:ID,name:'하루',kind:'virtual',revisionId:REV,image:null,consent:null,...extra}]}]}});
-  assert.match(pendingCard({deleteAt}),/원래 광고에 진행이 없으면 [^<]*2월 8일[^<]*에 지워요\. 그 전에 보관을 정하면 남겨 둬요\.<\/p>/,'보관하지 않아도 원래 광고가 움직이면 남는다(화면 카본 A2)');
+  assert.match(whole(pendingCard({deleteAt})),/원래 광고에 진행이 없으면 [^<]*2월 8일[^<]*에 지워요\. 그 전에 보관을 정하면 남겨 둬요\.<\/p>/,'보관하지 않아도 원래 광고가 움직이면 남는다(화면 카본 A2)');
   assert.ok(!pendingCard({}).includes('sx-mm-clock'));
   // 영어: 네 문장 모두 사전에 있고, 날짜 자리에 그 언어 날짜가 들어간다.
   await setLocale('en');
