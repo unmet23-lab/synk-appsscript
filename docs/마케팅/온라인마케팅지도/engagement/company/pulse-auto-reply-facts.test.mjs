@@ -125,6 +125,17 @@ test('실제 회사 서버 길: 방향을 고른 뒤 → 결제 차례 → 결�
   const earlier=(await f.room()).project.messages.find(m=>m.text==='결제는 어떻게 해요?');
   assert.equal(requested.facts.최근대화.find(m=>m.text==='결제는 어떻게 해요?').at,kst(earlier.at));
 
+  // 카드 결제 주소를 더해 고쳐 보내면 자동 안내도 카드 단추가 있다고 안다(12-24). 계좌와 주소는 여전히 모델에 가지 않고, 주소를 거두면 앞의 말로 돌아온다.
+  await f.act({action:'payment_request',guide:`${GUIDE}\n카드 결제: https://pay.example.com/l/SECRET-PAY-LINK`,amount:290000});
+  const byCard=await f.ask('카드로 내도 되나요?');
+  sameAsScreen(byCard);
+  assert.equal(byCard.facts.의뢰.결제.상태,'방의 결제 안내에 담당자가 적은 금액과 받는 계좌, 「카드로 결제하기」 단추가 있고, 아직 결제 확인 전이에요.');
+  assert.ok(byCard.html.includes('data-pay-card href="https://pay.example.com/l/SECRET-PAY-LINK"'),'손님 방에 카드 단추가 있다');
+  assert.doesNotMatch(byCard.raw,/합성은행|pay\.example\.com|SECRET-PAY-LINK/);
+  await f.act({action:'payment_request',guide:GUIDE,amount:290000});
+  const bankAgain=await f.ask('카드는 이제 안 되나요?');
+  assert.equal(bankAgain.facts.의뢰.결제.상태,requested.facts.의뢰.결제.상태);assert.ok(!bankAgain.html.includes('data-pay-card'));
+
   // ③ 요청 취소(낸 돈 없음) — 취소 까닭은 사실에 없다.
   await f.act({action:'payment_cancel',note:'크몽 요청이 24시간 지나 닫힘 SECRET-CANCEL-NOTE'});
   const cancelled=await f.ask('결제가 취소됐다고 떠요');

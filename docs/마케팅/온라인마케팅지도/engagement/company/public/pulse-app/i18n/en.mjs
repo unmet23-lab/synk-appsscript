@@ -2506,6 +2506,8 @@ export default {
   "요청 취소":"Cancel request",
   "제작 오류 정정 · 수정 횟수 제외":"Production correction · not counted toward revisions",
   "계좌 안내 복사":"Copy bank details",
+  "카드로 결제하기":"Pay by card",
+  "계좌로 보내실 때는 접수 번호를 함께 적어 주세요":"If you pay by bank transfer, please add your reference number",
   "팀원 · 대표님께 공유":"Share with team or executive",
   "수정이나 승인 권한 없이 완성본과 발행된 판매 결과만 보여 주는 읽기 전용 링크예요.":"A read-only link showing the final work and published sales results without edit or approval access.",
   "공유 닫기":"Close link",

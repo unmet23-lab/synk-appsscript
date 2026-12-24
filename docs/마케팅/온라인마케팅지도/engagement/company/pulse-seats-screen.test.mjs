@@ -208,7 +208,7 @@ test('직원 결제 칸 · 창: 결제 전이면 이 건 종류의 자리 줄, �
   assert.doesNotMatch(dialogContent('desk-pay-confirm',{seatWarn:'이 건은 아직'}),/overSeat/,'결제 확인은 경고만');
   const payApp=read('app.mjs');
   assert.ok(payApp.includes(",over=values.overSeat==='1',guided=!!form.querySelector('[name=guide]')"),'자리 확인 값을 읽는다');
-  assert.ok(payApp.includes("studioAction('payment_request',{amount,guide,...(tr?{translation:{guide:trText(values.guideTr)}}:{}),...(over?{overSeat:true}:{})})"),'안내 칸이 있는 창(12-03 결제 카드)');
+  assert.ok(payApp.includes("studioAction('payment_request',{amount,guide:payGuideJoin(guide,card),...(tr?{translation:{guide:payGuideJoin(english,card,'Card payment')}}:{}),...(over?{overSeat:true}:{})})"),'안내 칸이 있는 창(12-03 결제 카드)');
   assert.ok(payApp.includes("studioAction('payment_request',{amount,...(over?{overSeat:true}:{})})"),'안내를 결제 상태로 받지 않는 앞 판 서버의 창');
   const guided=dialogContent('desk-pay-request',{number:'P',amount:290000,guided:true,seatWarn:'이 건은 아직'});
   assert.match(guided,/<form data-form="desk-pay-request"><input type="hidden" name="overSeat" value="1">/);assert.match(guided,/name="guide"/);
@@ -249,7 +249,7 @@ test('셋째 서버 검수 GC2 · GC3: 결제 요청 창의 두 길이 모두 �
   const app=read('app.mjs'),cut=(from,to)=>{const at=app.indexOf(from);assert.ok(at>=0,from);const end=app.indexOf(to,at+from.length);assert.ok(end>at,to);return app.slice(at+from.length,end);};
   // GC2: 안내 칸이 있는 창과 앞 판 서버의 창이 각자 seatWait를 건다(한쪽만 빠져도 실패한다).
   assert.ok(app.includes("studioAction('payment_request',{amount,...(over?{overSeat:true}:{})}).catch(seatWait)"),'앞 판 서버의 창');
-  assert.ok(app.includes("studioAction('payment_request',{amount,guide,...(tr?{translation:{guide:trText(values.guideTr)}}:{}),...(over?{overSeat:true}:{})}).catch(seatWait)"),'안내 칸이 있는 창');
+  assert.ok(app.includes("studioAction('payment_request',{amount,guide:payGuideJoin(guide,card),...(tr?{translation:{guide:payGuideJoin(english,card,'Card payment')}}:{}),...(over?{overSeat:true}:{})}).catch(seatWait)"),'안내 칸이 있는 창');
   // seatWait는 자리 확인 409에서만 프로젝트를 다시 읽고(판 번호 충돌 409는 아님), 다시 읽기가 실패해도 오류를 그대로 던진다.
   const makeWait=new Function('s','loadProject',`return async error=>{${cut('seatWait=async error=>{','};if(!guided){')}};`);
   const loads=[],wait=makeWait({project:{id:'p1'}},async id=>{loads.push(id);});

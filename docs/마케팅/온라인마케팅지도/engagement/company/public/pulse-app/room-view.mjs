@@ -48,6 +48,22 @@ export function payPhase(r,seat=false){
   if(!payState(r))return 'none';
   return seat?'seat':'waiting';
 }
+// 카드 결제(12-24 결정, 직접 의뢰는 계좌 이체와 카드): 담당자가 「결제 안내 보냄」 창에 카드 결제 주소를 넣으면 결제 안내의 끝 줄(「카드 결제: https://…」)로 함께 저장된다.
+// 손님 결제 카드는 그 줄을 글에서 떼어 「카드로 결제하기」 단추로 그린다. 주소는 이름으로 된 https 주소만 받고(숫자 주소와 점 없는 이름은 받지 않는다), 받지 못하는 줄은 글 그대로 둔다(서버 짝은 pulse-room-facts.mjs roomPayCard).
+const PAY_CARD_LINE=/^[ \t]*(?:카드 결제|Card payment)[ \t]*:[ \t]*(https:\/\/\S+)[ \t]*$/im;
+export function payCardUrl(value){
+  // 주소 둘이나 곁말이 함께 붙여 넣어진 값은 받지 않는다(URL은 가운데 빈칸과 줄바꿈을 지우거나 %20으로 바꿔 엉뚱한 주소로 통과시킨다).
+  const link=String(value||'').trim();if(/\s/.test(link))return '';
+  try{const url=new URL(link);return url.protocol==='https:'&&!url.username&&!url.password&&/\.[a-z][a-z0-9-]*\.?$/i.test(url.hostname)?url.href:'';}catch{return '';}
+}
+export function payGuideParts(guide){
+  const text=typeof guide==='string'?guide.trim():'',line=PAY_CARD_LINE.exec(text),card=line?payCardUrl(line[1]):'';
+  return card?{text:(text.slice(0,line.index).trimEnd()+text.slice(line.index+line[0].length)).trim(),card}:{text,card:''};
+}
+// 카드 결제 주소는 「카드 결제 주소」 칸에서만 받는다: 안내 글에 옛 주소 줄이 섞여 있으면 그 칸을 비워도 단추가 되살아나므로, 창이 이 판정으로 보내기 전에 막는다.
+// 메신저나 웹에서 붙여 넣은 글은 공백과 콜론의 꼴이 달라, 「카드 결제」로 시작하는 줄에 주소가 있으면 모두 막는다.
+export const payCardInText=value=>/^[^\S\n]*(?:카드\s*결제|card\s*payment)[^\n]*https?:/im.test(String(value||''));
+export const payGuideJoin=(text,card,label='카드 결제')=>card?`${text}${text?'\n':''}${label}: ${card}`:text; // i18n-skip
 export const PAY_TURN=Object.freeze({waiting:'us',seat:'us',preparing:'us',open:'you',legacy:'you',cancelled:'you'});
 const seatOf=p=>p?.seat?.state==='queue';
 // 크몽 결제(12-07 Track 1): 서버 손님 보기가 확인한 크몽 결제에만 받은 곳 · 선결제를 싣는다. 이때 방은 「크몽 결제 확인됨」만 보이고 계좌 · 다른 금액 안내를 띄우지 않는다.
@@ -332,10 +348,10 @@ export function payModel(p){
   const r=requestOf(p);if(!r)return null;
   const a=r.answers||{},pkg=pkgOf(a),pay=r.payment||null,d=r.directionProposal;
   const amount=Number.isSafeInteger(pay?.amount)?pay.amount:Number.isSafeInteger(d?.price)?d.price:pkg?Math.round(pkg.price*10000):null;
-  const requested=Date.parse(pay?.requestedAt||'');
+  const requested=Date.parse(pay?.requestedAt||''),said=payGuideParts(pay?.guide);
   // seat(운영 조각 6-B): 담당자가 확인했고 결제 전인데 제작 자리가 모자랄 때만 서버가 싣는다 — 결제 카드에 「결제 안내는 ○일쯤」 한 줄.
   const seat=p?.seat?.state==='queue'?{noticeDay:longDay(p.seat.noticeDate)}:null;
-  return {status:pay?.status||'',kmong:kmongPaid(r),phase:payPhase(r,!!seat),guide:typeof pay?.guide==='string'?pay.guide.trim():'',requestedDay:Number.isFinite(requested)?longDay(new Date(requested+9*3600000).toISOString().slice(0,10)):'',price:amount?won(amount):'',days:pkg?.days||null,revisions:d?.revisions??pkg?.revisions??null,number:r.number||'',photo:a.package==='photo',seat};
+  return {status:pay?.status||'',kmong:kmongPaid(r),phase:payPhase(r,!!seat),guide:said.text,card:said.card,requestedDay:Number.isFinite(requested)?longDay(new Date(requested+9*3600000).toISOString().slice(0,10)):'',price:amount?won(amount):'',days:pkg?.days||null,revisions:d?.revisions??pkg?.revisions??null,number:r.number||'',photo:a.package==='photo',seat};
 }
 // 방향 제안(영상 전 확인 1/3)을 화면 자료로. 그림 · 견본은 손님 보기의 자산 주소, 값 · 기간은 제안에 적힌 것(손님이 실제로 내는 값 · 정한 날).
 const assetById=(p,id)=>(p?.studio?.assets||[]).find(asset=>asset.id===id);

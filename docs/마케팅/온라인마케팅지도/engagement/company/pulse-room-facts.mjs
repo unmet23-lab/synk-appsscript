@@ -97,6 +97,11 @@ export function roomPayPhase(r,seat=null){
   if(!roomPayState(r))return 'none';
   return seat?'seat':'waiting';
 }
+// 열린 결제 안내에 카드 결제 주소가 있는가(12-24, room-view.mjs payGuideParts와 같은 규칙). 자동 안내가 카드 단추가 있을 때만 카드로 결제할 수 있다고 말한다.
+export function roomPayCard(r){
+  const line=roomPayPhase(r)==='open'?/^[ \t]*(?:카드 결제|Card payment)[ \t]*:[ \t]*(https:\/\/\S+)[ \t]*$/im.exec(r.payment.guide):null;if(!line)return false;
+  try{const url=new URL(line[1]);return !url.username&&!url.password&&/\.[a-z][a-z0-9-]*\.?$/i.test(url.hostname);}catch{return false;}
+}
 // 결제 차례의 차례(room-view.mjs PAY_TURN과 같다): 결제 안내를 기다리는 동안은 저희 차례, 안내가 오거나 거둔 뒤에는 손님 차례.
 export const ROOM_PAY_TURN=Object.freeze({waiting:'us',seat:'us',preparing:'us',open:'you',cancelled:'you'});
 // 영상 확인의 단계(room-view.mjs reviewPhase): 보낸 의견을 고치는 중 · 고친 시안에 의견이 들어갔는지 보는 중 · 승인 뒤 최종본을 만드는 중은 저희 차례다.

@@ -135,15 +135,15 @@ test('the staff desk names a photo order in photo words, and a film order as bef
   assert.equal(model.photo,true);assert.equal('photo' in deskModel(film),false,'a film order keeps the earlier shape');
   const desk=deskView({...model,queue:[],canEdit:true},{bar:false});
   assert.match(desk,/<b>1판 · 첫 장<\/b>/);
-  assert.match(desk,/<p class="desk-at">첫 장은 결제 전에도 보내요\. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요\. 「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보여요/);
+  assert.match(desk,/<p class="desk-at">첫 장은 결제 전에도 보내요\. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요\. 「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보이고, 카드 결제 주소를 넣으면 카드 단추도 보여요/);
   assert.match(desk,/손님에게 올림 · [^<]* · 사진 · 납품<\/b>/);
   assert.match(desk,/<li>첫 장 · Gmail에 넘김 [^<]*<\/li><li>사진 확인 · 보낼 차례<\/li>/);
   assert.doesNotMatch(desk.replace(/data-tab="review">영상 확인</,''),/장면 이미지|영상 · 납품|영상 확인/,'only the staff tab keeps its tool name');
   const filmDesk=deskView({...deskModel({...film,studio:{...film.studio,request:{...film.studio.request,progressFeed:true,progress:[{id:'n1',state:'posted',stage:'review',text:'고르는 중이에요',at,postedAt:at,assets:[]}]}},mail:{connection:'on',recipient:'set',moments:{images_ready:{state:'sent',at},preview_ready:{state:'pending'}}}}),queue:[],canEdit:true},{bar:false});
-  assert.match(filmDesk,/<b>1판 · 장면 이미지<\/b>/);assert.match(filmDesk,/<p class="desk-at">장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요\. 「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보여요/);
+  assert.match(filmDesk,/<b>1판 · 장면 이미지<\/b>/);assert.match(filmDesk,/<p class="desk-at">장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요\. 「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보이고, 카드 결제 주소를 넣으면 카드 단추도 보여요/);
   // 결제 안내를 결제 상태로 받지 않는 앞 판 서버면 앞 판 글 그대로(「나눈 말」에 남기고 누른다).
   const oldDesk=deskView({...deskModel({...film,studio:{...film.studio,request:{...film.studio.request,paymentGuide:undefined}}}),queue:[],canEdit:true},{bar:false});
-  assert.match(oldDesk,/「나눈 말」에 결제할 금액과 받을 계좌를 남기고 「결제 안내 보냄」을 눌러요/);assert.doesNotMatch(oldDesk,/손님 방 결제 안내에 보여요/);assert.match(filmDesk,/ · 영상 · 납품<\/b>/);assert.match(filmDesk,/<li>장면 이미지 · Gmail에 넘김 [^<]*<\/li><li>영상 확인 · 보낼 차례<\/li>/);
+  assert.match(oldDesk,/「나눈 말」에 결제할 금액과 받을 계좌를 남기고 「결제 안내 보냄」을 눌러요/);assert.doesNotMatch(oldDesk,/손님 방 결제 안내에 보이고, 카드 결제 주소를 넣으면 카드 단추도 보여요/);assert.match(filmDesk,/ · 영상 · 납품<\/b>/);assert.match(filmDesk,/<li>장면 이미지 · Gmail에 넘김 [^<]*<\/li><li>영상 확인 · 보낼 차례<\/li>/);
   // 담당자 창: 작업 소식의 단계 이름 · 결제 확인 · 결제 취소.
   assert.match(dialogContent('desk-progress',{photo:true,stage:'review'}),/<option value="review" selected>사진 · 납품<\/option>/);
   assert.match(dialogContent('desk-progress',{stage:'review'}),/<option value="review" selected>영상 · 납품<\/option>/);

@@ -160,6 +160,75 @@ test('12-03 결제 카드 화면: 열린 안내만 결제 칸에 그리고(거�
   assert.deepEqual(Object.fromEntries([...board.ours,...board.theirs].map(item=>[item.id,item.turn]).sort()),{p1:'them',p2:'us',p3:'us',p4:'them'});
 });
 
+// 직접 의뢰한 손님의 결제는 계좌 이체와 카드다(12-24 유호님 「계좌와 카드로」). 카드 결제 주소는 결제 안내의 끝 줄로 함께 저장하고, 손님 결제 카드는 그 줄을 단추로 그린다.
+test('계좌와 카드: 결제 안내에 카드 결제 주소가 있으면 손님 방에 카드 단추가 함께 서고, 없으면 계좌만 보인다',async()=>{
+  const {roomModel,payModel,payGuideParts,payGuideJoin,payCardUrl}=await import('./public/pulse-app/room-view.mjs');
+  const {roomView}=await import('./public/pulse-app/film-views.mjs');
+  const {dialogContent}=await import('./public/pulse-app/views.mjs');
+  const {emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
+  const {roomPayCard}=await import('./pulse-room-facts.mjs');
+  const at='2026-12-24T03:00:00.000Z',bank='받는 계좌: 합성은행(시험용)\n예금주: 합성상사',url='https://pay.example.com/l/abc?x=1&y=2';
+  // 묶기와 떼기는 서로 되돌린다. 줄 끝이 CRLF여도, 영어 안내여도 같다.
+  const both=payGuideJoin(bank,url);
+  assert.equal(both,`${bank}\n카드 결제: ${url}`);assert.deepEqual(payGuideParts(both),{text:bank,card:url});
+  assert.deepEqual(payGuideParts(both.replaceAll('\n','\r\n')),{text:bank.replaceAll('\n','\r\n'),card:url});
+  assert.deepEqual(payGuideParts(payGuideJoin('Account: Test Bank',url,'Card payment')),{text:'Account: Test Bank',card:url});
+  assert.deepEqual(payGuideParts(`받는 계좌: 합성은행\n카드 결제: ${url}\n예금주: 합성상사`),{text:'받는 계좌: 합성은행\n예금주: 합성상사',card:url},'가운데 줄이어도 뗀다');
+  assert.equal(payGuideJoin(bank,''),bank);assert.deepEqual(payGuideParts(undefined),{text:'',card:''});
+  // https가 아니거나 계정 이름이 섞인 주소는 단추로 그리지 않고 글로 남긴다.
+  for(const bad of ['http://pay.example.com/a','javascript:alert(1)','https://user:pw@pay.example.com/a','https://localhost/a','https://123/pay','https://203.0.113.5/pay','https://pay.example.com/a (합성음료)','https://pay.example.com/a https://pay.example.com/b','결제 주소']){
+    assert.equal(payCardUrl(bad),'',bad);const text=`${bank}\n카드 결제: ${bad}`;assert.deepEqual(payGuideParts(text),{text,card:''},bad);
+  }
+  const project=guide=>({id:'p1',title:'합성 탄산수',customerName:'합성 음료',ownerName:'김하늘',stage:'planning',revision:3,versions:[],messages:[],updatedAt:at,
+    studio:{assets:[],scenes:[],comments:[],feedbackRounds:{drafts:[],rounds:[],latestVersionId:'',latestVersionLabel:'',canDraft:false,maxItems:20,nextNumber:1},
+      request:{status:'confirmed',number:'P-1224-AB12',submittedAt:at,confirmedAt:at,answers:{...emptyAnswers(),name:'합성 탄산수',kind:'food',channels:['shorts'],package:'s15'},files:[],asks:[],
+        rounds:[{round:1,kind:'script',sentAt:at,approvedAt:at,scenes:[]}],scriptApprovedAt:at,paymentFlow:true,paymentGuide:true,payment:{status:'requested',requestedAt:at,amount:290000,guide}}}});
+  const view=guide=>roomView(roomModel(project(guide)),{bar:false});
+  const withCard=view(both);
+  assert.deepEqual([payModel(project(both)).guide,payModel(project(both)).card],[bank,url]);
+  assert.ok(withCard.includes('<a class="sx-go is-solid sx-pay-card" data-pay-card href="https://pay.example.com/l/abc?x=1&amp;y=2" target="_blank" rel="noopener noreferrer"><span>카드로 결제하기</span>'));
+  assert.ok(withCard.includes(`<p class="sx-body sx-pay-guide-text">${bank}</p>`)&&withCard.includes(`data-guide="${bank}"`),'계좌 칸과 복사에는 카드 주소가 섞이지 않는다');
+  assert.match(withCard,/계좌로 보내실 때는 접수 번호를 함께 적어 주세요/);assert.doesNotMatch(withCard,/카드 결제: https/);
+  const bankOnly=view(bank);
+  assert.doesNotMatch(bankOnly,/data-pay-card|카드로 결제하기/);assert.match(bankOnly,/안내대로 결제하실 때 접수 번호를 함께 적어 주세요/);
+  // 자동 안내의 사실도 같은 판정이다(카드 단추가 있을 때만 카드로 결제할 수 있다고 말한다).
+  for(const guide of [both,both.replaceAll('\n','\r\n'),bank,`${bank}\n카드 결제: http://pay.example.com/a`,`${bank}\n카드 결제: https://user:pw@pay.example.com/a`,`${bank}\n카드 결제: https://123/pay`,`${bank}\n카드 결제: https://결제.example.com/a`,`${bank}\n카드 결제: https://pay.example.com./a`])
+    assert.equal(roomPayCard(project(guide).studio.request),!!payGuideParts(guide).card,guide);
+  assert.equal(roomPayCard({...project(both).studio.request,payment:{status:'confirmed',guide:both}}),false,'확인한 뒤에는 단추가 없다');
+  // 직원 창: 안내 칸에는 계좌만, 카드 결제 주소는 제 칸에. 영어 칸도 마찬가지다.
+  const again=dialogContent('desk-pay-request',{guided:true,amount:290000,guide:both});
+  assert.ok(again.includes(`>${bank}</textarea>`)&&again.includes('name="cardUrl" type="text" value="https://pay.example.com/l/abc?x=1&amp;y=2"'));
+  assert.match(dialogContent('desk-pay-request',{guided:true,amount:290000}),/name="cardUrl" type="text" value=""/);
+  const english=dialogContent('desk-pay-request',{guided:true,amount:290000,guide:both,tr:{locale:'en',entries:{'payment:guide':{text:payGuideJoin('Account: Test Bank',url,'Card payment'),fresh:true}}}});
+  assert.match(english,/name="guideTr"[^>]*>Account: Test Bank<\/textarea>/);
+  // 보내는 쪽: 창의 실제 코드를 돌려 본다. 틀린 주소와 안내 글에 섞인 카드 주소는 보내지 않고, 칸의 주소만 두 언어 안내에 함께 싣는다.
+  const {payCardInText}=await import('./public/pulse-app/room-view.mjs');
+  const app=read('app.mjs'),from=app.indexOf("  if(type==='desk-pay-request'){"),handler=app.slice(from,app.indexOf('\n',from));
+  assert.equal(payCardUrl('https://pay.example.com/a\t290000'),'');assert.equal(payCardUrl('https://pay.example.com/a\nhttps://pay.example.com/b'),'');assert.equal(payCardUrl(` ${url}\n`),url,'앞뒤 빈칸은 떼고 받는다');assert.equal(payCardUrl('https://pay.example.com./a'),'https://pay.example.com./a');
+  // 영어 안내를 비우면 카드 줄이 붙기 전에 막는 것까지 보려고 앱의 needEnglish를 그대로 쓴다.
+  const line=app.slice(app.indexOf('function needEnglish('));const needEnglish=new Function('trText','PulseError',`${line.slice(0,line.indexOf('\n'))}\nreturn needEnglish;`)(value=>String(value||'').trim(),Error);
+  const send=async(values,{tr='',open=null}={})=>{
+    const out={sent:[],said:'',focus:''},form={querySelector:pick=>{const name=/name=(\w+)/.exec(pick)[1];return name in values?{focus(){out.focus=name;}}:null;}};
+    await new Function('type','values','form','s','payCardUrl','payCardInText','payGuideJoin','staffLocale','needEnglish','studioAction','mutate','showMutationError','loadProject','closeDialog',`return (async()=>{${handler}\n})()`)(
+      'desk-pay-request',{amount:'290,000',...values},form,{project:{id:'p1',studio:{request:{payment:open}}}},payCardUrl,payCardInText,payGuideJoin,()=>tr,needEnglish,async(action,input)=>{out.sent.push({action,...input});},async run=>{try{await run();}catch(error){out.said=error.message;}},text=>{out.said=text;},async()=>{},()=>{});
+    return out;
+  };
+  const old='https://pay.example.com/old',en='Account: Test Bank';
+  assert.deepEqual((await send({guide:bank,cardUrl:url})).sent,[{action:'payment_request',amount:290000,guide:both}]);
+  assert.deepEqual((await send({guide:bank,cardUrl:''},{open:{status:'requested',guide:both}})).sent,[{action:'payment_request',amount:290000,guide:bank}],'칸을 비우면 앞에 보낸 주소도 사라진다');
+  assert.deepEqual((await send({guide:bank,guideTr:en,cardUrl:url},{tr:'en'})).sent,[{action:'payment_request',amount:290000,guide:both,translation:{guide:`${en}\nCard payment: ${url}`}}]);
+  assert.deepEqual((await send({guide:bank,guideTr:en,cardUrl:''},{tr:'en'})).sent,[{action:'payment_request',amount:290000,guide:bank,translation:{guide:en}}]);
+  for(const [values,focus] of [[{guide:bank,cardUrl:'http://pay.example.com/a'},'cardUrl'],[{guide:bank,cardUrl:'https://localhost/a'},'cardUrl'],
+    [{guide:`${bank}\n카드 결제: ${old}`,cardUrl:''},'guide'],[{guide:`${bank}\n카드 결제: https://localhost/a`,cardUrl:url},'guide'],[{guide:`카드 결제: ${old}`,cardUrl:''},'guide'],
+    [{guide:bank,guideTr:`${en}\nCard payment: ${old}`,cardUrl:url},'guideTr'],[{guide:'받는 계좌: ',cardUrl:url},'guide'],[{guide:'',cardUrl:url},'guide']]){
+    const out=await send(values,{tr:'guideTr' in values?'en':''});assert.deepEqual(out.sent,[],JSON.stringify(values));assert.ok(out.said);assert.equal(out.focus,focus,JSON.stringify(values));
+  }
+  const noEnglish=await send({guide:bank,guideTr:' ',cardUrl:url},{tr:'en'});assert.deepEqual(noEnglish.sent,[]);assert.match(noEnglish.said,/「결제 안내」의 영어도 함께 적어 주세요/);
+  for(const pasted of ['카드 결제:\u00a0'+old,'\u00a0카드 결제 : '+old,'카드 결제：'+old,'카드결제 주소 '+old,'CARD PAYMENT: http://pay.example.com/a','카드 결제: https:/pay.example.com/old'])assert.equal(payCardInText(`${bank}\n${pasted}`),true,pasted);
+  assert.equal(payCardInText('카드 결제: 아직 준비하고 있어요'),false,'주소가 아닌 말은 막지 않는다');assert.equal(payCardInText(bank),false);
+  assert.ok(app.includes('{amount,guide:payGuideJoin(guide,card),')&&app.includes("payGuideJoin(english,card,'Card payment')")&&app.includes('if(cardText&&!card){showMutationError('));
+});
+
 test('서버 검수 GA4: 받으실 날은 확인한 날이 아니라 입금한 날부터 패키지 일수, 입금한 날은 결제 안내를 남긴 날부터 오늘 사이',async()=>{
   const {applyRequestAction}=await import('./pulse-requests.mjs');
   const confirm=(input,at='2026-12-03T03:00:00.000Z')=>{

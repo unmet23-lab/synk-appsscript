@@ -72,7 +72,7 @@ function opsSettingsSection(ops,s,{top=''}={}){
       <div class="admin-card-head">
         <div>
           <h2>기본 입금 계좌 안내</h2>
-          <p class="admin-sub">여기에 한 번 적어 두면 「결제 안내 보내기」 창을 열 때마다 계좌가 자동으로 채워져요.</p>
+          <p class="admin-sub">여기에 한 번 적어 두면 「결제 안내 보내기」 창을 열 때마다 계좌가 자동으로 채워져요. 카드 결제 주소는 손님마다 달라 그 창에서 넣어요.</p>
         </div>
       </div>
       <fieldset ${canEdit?'':'disabled'}>

@@ -942,8 +942,8 @@ function copyBase(p){
   return ROOM_COPY[p.state]||ROOM_COPY.check;
 }
 // 결제 안내 카드(판 4): 값 · 받으실 날 · 수정, 세 걸음(담당자의 결제 안내 → 접수 번호를 적어 결제 → 확인 뒤 제작), 결제 · 취소 · 증빙.
-// 12-03: 크몽 상품(#854445)이 심사에 내지 않은 임시 저장본이라 「크몽 상품 열기」가 없는 쪽으로 갔다. 방 안 계좌이체(결정 11-25)를 짓기 전까지
-// 담당자가 「결제 안내 보냄」 창에 적은 결제 안내(받는 계좌)를 이 카드가 금액과 함께 그린다(결제 단계 open — 12-03 결제 카드 설계 검토).
+// 직접 의뢰한 손님은 계좌 이체와 카드로 결제한다(12-24 결정). 담당자가 「결제 안내 보냄」 창에 적은 결제 안내(받는 계좌)를 이 카드가 금액과 함께 그리고,
+// 카드 결제 주소가 있으면 「카드로 결제하기」 단추를 함께 둔다(결제 단계 open — 12-03 결제 카드 설계 검토).
 // 받는 계좌 없이 열린 요청(preparing)은 담당자가 다시 적을 때까지 기다리라는 말만, 안내를 결제 상태로 받지 않는 앞 판 서버(legacy)는 앞 판 그대로 「나눈 말」로 가는 단추를 둔다.
 function payCard(p){
   const pay=p.pay||{};if(pay.status==='cancelled')return '';
@@ -953,11 +953,12 @@ function payCard(p){
   return `<section class="sx-pay" data-room-in aria-label="${esc(t('결제 안내'))}">
     ${terms.length?`<dl class="sx-pay-terms">${terms.map(([key,value])=>`<div><dt class="sx-small">${esc(key)}</dt><dd class="sx-serif">${esc(value)}</dd></div>`).join('')}</dl>`:''}
     <p class="sx-small sx-pay-fee">${esc(pay.days?t('기간은 결제한 날부터 세요. 부가세는 따로 받지 않아요.'):t('부가세는 따로 받지 않아요.'))}</p>
-    ${open?`<div class="sx-pay-guide-wrap"><div class="sx-pay-guide" data-pay-guide><p class="sx-small">${esc(t('담당자의 결제 안내'))}</p><p class="sx-body sx-pay-guide-text">${esc(pay.guide)}</p></div><button type="button" class="sx-quiet sx-pay-copy" data-room-do="copy-guide" data-guide="${esc(pay.guide)}">${esc(t('계좌 안내 복사'))}</button></div>`:''}
+    ${open&&pay.guide?`<div class="sx-pay-guide-wrap"><div class="sx-pay-guide" data-pay-guide><p class="sx-small">${esc(t('담당자의 결제 안내'))}</p><p class="sx-body sx-pay-guide-text">${esc(pay.guide)}</p></div><button type="button" class="sx-quiet sx-pay-copy" data-room-do="copy-guide" data-guide="${esc(pay.guide)}">${esc(t('계좌 안내 복사'))}</button></div>`:''}
+    ${open&&pay.card?`<a class="sx-go is-solid sx-pay-card" data-pay-card href="${esc(pay.card)}" target="_blank" rel="noopener noreferrer"><span>${esc(t('카드로 결제하기'))}</span>${arrow}</a>`:''}
     ${pay.seat&&pay.status!=='requested'&&pay.status!=='confirmed'?`<p class="sx-small sx-pay-seat" data-seat>${esc(pay.seat.noticeDay?t('지금은 제작 자리가 차 있어요. 결제 안내는 {date}쯤 드려요.',{date:pay.seat.noticeDay}):t('지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.'))}</p>`:''}
     <ol class="sx-pay-steps sx-body">
       <li class="${requested?'is-done':''}"><span>${prose(step1)}</span></li>
-      <li><span>${esc(t('안내대로 결제하실 때 접수 번호를 함께 적어 주세요'))}</span>${pay.number?` <b class="sx-no">${esc(pay.number)}</b> <button type="button" class="sx-quiet" data-room-do="copy-number" data-number="${esc(pay.number)}">${esc(t('번호 복사'))}</button>`:''}</li>
+      <li><span>${esc(open&&pay.card?t('계좌로 보내실 때는 접수 번호를 함께 적어 주세요'):t('안내대로 결제하실 때 접수 번호를 함께 적어 주세요'))}</span>${pay.number?` <b class="sx-no">${esc(pay.number)}</b> <button type="button" class="sx-quiet" data-room-do="copy-number" data-number="${esc(pay.number)}">${esc(t('번호 복사'))}</button>`:''}</li>
       <li><span>${esc(p.photo?t('결제하시면 확인한 뒤 나머지 장을 만들어요'):t('결제하시면 확인한 뒤 장면 이미지를 만들기 시작해요'))}</span></li>
     </ol>
     ${legacy?`<div class="sx-pay-act"><button type="button" class="sx-go is-solid" data-room-do="journal"><span>${esc(t('나눈 말에서 보기'))}</span>${arrow}</button></div>`:''}

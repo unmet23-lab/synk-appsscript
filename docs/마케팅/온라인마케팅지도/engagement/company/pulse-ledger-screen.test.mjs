@@ -141,14 +141,14 @@ test('결제 확인 창: 서버가 장부를 알면(ledger) 받은 곳 · 금액
   assert.match(old,/<h2 id="dialog-title">결제를 확인했나요\?<\/h2>/);assert.doesNotMatch(old,/name="channel"|name="amount"|name="net"/);
   assert.match(old,/입금 메모 · 선택/);assert.doesNotMatch(old,/크몽/);
   const requested=dialogContent('desk-pay-confirm',{ledger:true,requested:290000,dueDate:'2026-11-30'});
-  assert.match(requested,/<span class="eyebrow ko">결제<\/span><h2 id="dialog-title">결제를 확인했나요\?<\/h2><p>계좌나 크몽으로 결제가 들어온 것을/);
-  assert.match(requested,/<legend>받은 곳<\/legend><label class="desk-check"><input type="radio" name="channel" value="direct" checked><span>직접\(계좌 등\)<\/span><\/label><label class="desk-check"><input type="radio" name="channel" value="kmong"><span>크몽<\/span><\/label>/);
+  assert.match(requested,/<span class="eyebrow ko">결제<\/span><h2 id="dialog-title">결제를 확인했나요\?<\/h2><p>계좌나 카드, 크몽으로 결제가 들어온 것을/);
+  assert.match(requested,/<legend>받은 곳<\/legend><label class="desk-check"><input type="radio" name="channel" value="direct" checked><span>직접\(계좌, 카드\)<\/span><\/label><label class="desk-check"><input type="radio" name="channel" value="kmong"><span>크몽<\/span><\/label>/);
   assert.match(requested,/<label class="field">받은 금액\(원\) · 요청한 290,000원과 다르게 받았으면 고쳐 주세요<input name="amount" type="number" value="290000" maxlength="3000" placeholder="" required min="10000" max="100000000" step="1" inputmode="numeric">/,'요청 금액으로 채우고 고칠 수 있다(화면 검수 F6)');
   assert.match(requested,/name="net" type="number"/);
   const free=dialogContent('desk-pay-confirm',{ledger:true,requested:null,amount:390000});
   assert.match(free,/name="amount" type="number" value="390000"[^>]*min="10000" max="100000000" step="1" inputmode="numeric"/);assert.doesNotMatch(free,/요청한|required/,'요청 없이 확인하면 비워도 된다(금액 없음)');
   assert.match(free,/입금 메모 · 크몽 주문 번호 · 선택/);
-  assert.match(dialogContent('desk-pay-confirm',{ledger:true,photo:true}),/<p>계좌나 크몽으로 결제가 들어온 것을 본 뒤 눌러 주세요\. 시안을/);
+  assert.match(dialogContent('desk-pay-confirm',{ledger:true,photo:true}),/<p>계좌나 카드, 크몽으로 결제가 들어온 것을 본 뒤 눌러 주세요\. 시안을/);
 });
 
 test('앱 연결: 운영판은 직원만 늦게 불러오고(목록 밖), 결제 확인은 장부 표시가 있을 때만 새 칸을 보낸다',()=>{
