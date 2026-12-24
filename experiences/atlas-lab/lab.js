@@ -56,20 +56,26 @@ function frame(now) {
 }
 
 /* ── 누르기 ── */
-const other = e => e.target.closest?.('a, button');
+const other = e => e.target.closest?.('a, button'); let brink = null;
+/* 문은 단추까지 통째로 손이 닿는 순간 열리고, 누른 채 들어온 우유는 이어서 찬다. 아이폰은 링크를 0.7초 넘게 누르면 떼어도 click을 주지 않는다.
+ * 화면 가장자리에서 시작한 손길은 밀어서 뒤로 가려는 것일 수 있어, 그대로 떼었을 때에야 문을 연다 */
 root.addEventListener('pointerdown', e => {
-  if (other(e) || e.button || app.failed) return; const name = e.target.closest('.cup') ? 'cup' : 'cut'; sound.wake();
-  if (app.at === 'home') { if (plays[name]) go(name, true); } else if (app.at === name) plays[name]?.press();
+  const enter = app.at === 'home' && e.target.closest?.('.enter'); brink = null; if ((other(e) && !enter) || e.button || app.failed) return;
+  const name = e.target.closest('.cup') ? 'cup' : 'cut'; sound.wake(); if (app.at !== 'home') { if (app.at === name) plays[name]?.press(); return; }
+  if (!plays[name] && !enter) return; if (e.pointerType !== 'mouse' && Math.min(e.clientX, root.clientWidth - e.clientX) < 32) brink = name; else go(name, true);
 });
-const release = e => { if (e?.type === 'pointerup' && sound.ctx && sound.ctx.state !== 'running') sound.wake(); plays[app.at]?.release(); };   // 아이폰은 손을 뗄 때 비로소 소리를 허락한다
-for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, release); addEventListener('contextmenu', e => e.preventDefault());
+const release = e => {
+  if (e?.type === 'pointerup') { if (sound.ctx && sound.ctx.state !== 'running') sound.wake(); if (brink && app.at === 'home') go(brink); } brink = null; plays[app.at]?.release();   // 아이폰은 손을 뗄 때 비로소 소리를 허락한다
+};
+for (const n of ['pointerup', 'pointercancel', 'blur']) addEventListener(n, release); for (const n of ['contextmenu', 'dragstart']) addEventListener(n, e => e.preventDefault());
 const key = e => (e.code === 'Space' || e.code === 'Enter') && app.at !== 'home' && !other(e);
 addEventListener('keydown', e => { if (e.code === 'Escape' && app.at !== 'home') return go('home'); if (key(e)) { e.preventDefault(); if (!e.repeat) { sound.wake(); plays[app.at]?.press(); } } }); addEventListener('keyup', e => { if (key(e)) plays[app.at]?.release(); });
 /* 초점 테두리는 글쇠로 다닐 때만 보인다. 사파리는 마우스로 문을 열어도 사진에 테두리를 두른다 */
 const keys = e => { if (['Tab', 'Enter', 'Space', 'Escape'].includes(e.code)) document.documentElement.dataset.keys = ''; }; addEventListener('keydown', keys, true); addEventListener('keyup', keys, true); addEventListener('pointerdown', () => { delete document.documentElement.dataset.keys; }, true);
 /* 마우스를 올린 쪽 문이 조금 더 열린다 */
 if (matchMedia('(hover: hover) and (pointer: fine)').matches && !calm) { root.addEventListener('pointermove', e => { if (app.at === 'home' && !move) lean = e.clientX < edge * root.clientWidth ? .535 : .465; }); root.addEventListener('pointerleave', () => { if (app.at === 'home') lean = .5; }); }
-for (const a of root.querySelectorAll('.enter')) a.addEventListener('click', e => { if (app.failed) return; e.preventDefault(); sound.wake(); go(a.hash.slice(1)); });
+/* mousedown도 막아야 마우스로 연 뒤에 초점이 놀이에 남아 스페이스로 이어서 할 수 있다. 그림을 못 그리는 기기에서는 단추가 진짜 링크라 막지 않는다(사파리는 mousedown을 막으면 링크로 넘어가지 않는다) */
+for (const a of root.querySelectorAll('.enter')) for (const n of ['click', 'mousedown']) a.addEventListener(n, e => { if (app.failed) return; e.preventDefault(); if (n === 'click') { sound.wake(); go(a.hash.slice(1)); } });
 for (const b of root.querySelectorAll('.shut')) { b.setAttribute('aria-label', ALL.shut); b.onclick = () => go('home'); }
 const ears = [...root.querySelectorAll('.ear')], hear = () => ears.forEach(b => b.setAttribute('aria-pressed', String(sound.on)));
 ears.forEach(b => { b.setAttribute('aria-label', ALL.sound); b.onclick = () => { sound.on = !sound.on; hear(); if (sound.on) sound.click(true); else sound.stop(true); }; }); hear();
