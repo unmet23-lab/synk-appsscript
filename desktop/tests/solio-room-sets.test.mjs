@@ -137,19 +137,18 @@ test('화면: 고르면 바뀐 때만 알리고, 잠긴 것과 실패는 까닭�
 });
 
 test('화면: 가장 나중에 읽은 것만 보이고, 읽지 못하거나 로그인이 끝나면 기본 방이다', async () => {
-  let saved = { room: 'oak', wear: 'oak', rooms }, fail = null, hold = false;
+  let saved = { room: 'oak', wear: 'oak', rooms }, fail = null, hold = true, save = null;
   const waiting = [];
   const api = {
     snapshot: () => { const res = fail ? { ok: false, code: fail } : { ok: true, preferences: saved }; return hold ? new Promise(done => waiting.push(() => done(res))) : Promise.resolve(res); },
-    update: async patch => { saved = { ...saved, ...patch }; return { ok: true, preferences: saved }; },
+    update: patch => new Promise(done => { save = () => { saved = { ...saved, ...patch }; done({ ok: true, preferences: saved }); }; }),
   };
-  hold = true;
   const sets = createRoomSets({ api });                        // 고르기 전에 물은 읽기
-  const during = sets.read();                                  // 고르는 사이에 물은 읽기
-  hold = false;
-  await sets.pick('walnut');
+  const picked = sets.pick('walnut'), during = sets.read();    // 저장되기 전에 물은 읽기. 둘 다 옛 방을 들고 늦게 온다
+  hold = false; save(); await picked;
+  assert.equal(sets.room, 'walnut');
   waiting.forEach(go => go()); await during; await tick();
-  assert.equal(sets.room, 'walnut', '늦게 온 옛 답이 새로 고른 것을 덮지 않는다');
+  assert.deepEqual([waiting.length, sets.room], [2, 'walnut'], '늦게 온 옛 답이 새로 고른 것을 덮지 않는다');
   fail = 'STORAGE'; await sets.read();
   assert.deepEqual([sets.room, sets.wear, sets.rooms.length], ['oak', 'oak', 0], '읽지 못하면 기본 방이다');
   fail = null; await sets.read();
@@ -161,10 +160,10 @@ test('화면: 가장 나중에 읽은 것만 보이고, 읽지 못하거나 로�
 });
 
 test('화면: 고르는 사이에 회원이 바뀌면 곧바로 새 회원의 방이고, 앞 회원의 답이 늦게 와도 그대로다', async () => {
-  let member = 'a', fail = null, answer = null, listen = null;
+  let member = 'a', fail = null, answer = null, listen = null, wait = null;
   const saved = { a: { room: 'walnut', wear: 'walnut', rooms }, b: { room: 'oak', wear: 'walnut', rooms } };
   const api = {
-    snapshot: async () => (fail ? { ok: false, code: fail } : { ok: true, preferences: saved[member] }),
+    snapshot: async () => { await wait; return fail ? { ok: false, code: fail } : { ok: true, preferences: saved[member] }; },
     update: patch => new Promise(done => { answer = code => { if (!code) saved.a = { ...saved.a, ...patch }; done(code ? { ok: false, code } : { ok: true, preferences: saved.a }); }; }),
     onChanged: fn => { listen = fn; return () => {}; },
   };
@@ -176,6 +175,12 @@ test('화면: 고르는 사이에 회원이 바뀌면 곧바로 새 회원의 �
   answer('AUTH_CHANGED');
   assert.deepEqual([await done, shown()], [{ ok: false, code: 'AUTH_CHANGED' }, ['oak', 'walnut']]);
   member = 'a'; await sets.read(); assert.deepEqual(shown(), ['walnut', 'walnut']);
+  for (const code of ['AUTH_CHANGED', 'SIGN_IN_REQUIRED']) {
+    let go; wait = new Promise(resolve => { go = resolve; });
+    done = sets.pick('oak'); answer(code); await tick();
+    assert.deepEqual([shown(), sets.rooms.length], [['oak', 'oak'], 0], '사람이 바뀐 것을 알면 새로 읽기 전에도 앞 회원의 방을 치운다');
+    wait = null; go(); await done; assert.deepEqual(shown(), ['walnut', 'walnut']);
+  }
   done = sets.pick('oak'); member = 'b'; fail = 'STORAGE'; answer('AUTH_CHANGED'); await done;
   assert.deepEqual([shown(), sets.rooms.length], [['oak', 'oak'], 0], '새 회원의 것을 읽지 못해도 앞 회원의 방은 남지 않는다');
   member = 'a'; fail = null; done = sets.pick('oak');

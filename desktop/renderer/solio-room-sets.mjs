@@ -17,20 +17,18 @@ export const friendFile = (friend, pose, wear = BASE, still = false) => `${frien
 export function createRoomSets({ api = null, onChange = () => {} } = {}) {
   let now = FIRST, turn = 0, closed = false;
   const ask = async call => { try { return await call(); } catch { return null; } };
+  const show = next => { if (closed || JSON.stringify(next) === JSON.stringify(now)) return; now = next; onChange(now); };
   /* 보이는 방은 언제나 가장 나중에 물은 읽기의 답이다. 읽지 못했거나 로그인이 끝났으면 기본 방이라, 앞 사람의 방이 남지 않는다 */
   async function read() {
     const mine = ++turn, res = await ask(() => api?.snapshot?.());
-    if (mine !== turn || closed) return;
     const saved = res?.ok ? res.preferences : null;
-    const next = Array.isArray(saved?.rooms) ? { room: nameOf(saved.room), wear: nameOf(saved.wear), rooms: saved.rooms } : FIRST;
-    if (JSON.stringify(next) === JSON.stringify(now)) return;
-    now = next;
-    onChange(now);
+    if (mine === turn) show(Array.isArray(saved?.rooms) ? { room: nameOf(saved.room), wear: nameOf(saved.wear), rooms: saved.rooms } : FIRST);
   }
   /* 한 벌을 고르고 다시 읽는다. part가 'room'이나 'wear'면 그것만 바꾼다. 답은 {ok, code}이고, 가지지 않은 것은 LOCKED다 */
   async function pick(id, part = null) {
     if (typeof api?.update !== 'function') return { ok: false, code: 'NOT_AVAILABLE' };
     const res = await ask(() => api.update(part === 'room' ? { room: id } : part === 'wear' ? { wear: id } : { room: id, wear: id }));
+    if (res?.code === 'AUTH_CHANGED' || res?.code === 'SIGN_IN_REQUIRED') show(FIRST);          // 사람이 바뀌었다. 새로 읽기를 기다리지 않고 앞 사람의 방부터 치운다
     await read();
     return res?.ok ? { ok: true, code: null } : { ok: false, code: res?.code || 'STORAGE' };
   }
