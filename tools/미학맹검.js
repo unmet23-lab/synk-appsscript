@@ -1071,8 +1071,8 @@ async function 아르곤부르기(작업들, 끼움 = {}) {
   const { 답있음 } = require('./아르곤웹.js');
   const { 표시읽기, 보낸때, 풀기기다림 } = require('./아르곤웹.js');
   let 꼬리 = '';
-  const 한번 = 끼움.한번 || ((명령) => new Promise((resolve) => {
-    const 남은 = 작업들.filter(w => !답있음(w.답)).map(w => w.작업);
+  const 한번 = 끼움.한번 || ((명령, 대상 = 작업들) => new Promise((resolve) => {
+    const 남은 = 대상.filter(w => !답있음(w.답)).map(w => w.작업);
     if (!남은.length) return resolve(0);
     // 12-07 유호님 「계정마다 역할별로」 — 맹검은 역할 「맹검」(77yuhbs부터, 막히면 yuhobuilds · unmet25 · 남은 줄 — tools/lib/제미나이역할.js)
     const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄', '--역할', '맹검'], { cwd: 뿌리, stdio: ['inherit', 'pipe', 'pipe'] });
@@ -1082,16 +1082,20 @@ async function 아르곤부르기(작업들, 끼움 = {}) {
     c.on('error', (e) => { 꼬리 += `\n${e.message}`; resolve(1); });
     c.on('close', (code) => resolve(code ?? 1));
   }));
-  await 한번('보내기');
-  if (작업들.some(w => !답있음(w.답))) await 한번('읽기');
-  const 사라진때 = 작업들.filter(w => !답있음(w.답)).map(w => 표시읽기(w.답)).filter(p => p && !p.대화).map(보낸때).filter(Number.isFinite);
+  // 검수를 agy로 돌리는 동안(2027-01-03까지)에는 agy가 못 받은 묶음을 아래에서 다시 보내지 않는다 — 웹에 보냈다가 사라진 것만 다시 보낸다(12-25)
+  const agy때 = 끼움.agy때 ?? require('./lib/카본agy보내기.js').agy로갈까({ 역할: '맹검' });
+  await 한번('보내기', 작업들);
+  if (작업들.some(w => !답있음(w.답))) await 한번('읽기', 작업들);
+  const 사라진 = 작업들.filter(w => !답있음(w.답)).filter(w => { const p = 표시읽기(w.답); return p && !p.대화 && Number.isFinite(보낸때(p)); });
+  const 사라진때 = 사라진.map(w => 보낸때(표시읽기(w.답)));
   if (사라진때.length) {
     // 표시를 풀 수 있는 때까지 — 보낸 때가 이상해도 25분을 넘겨 기다리지 않는다
     const 기다림 = Math.min(Math.max(...사라진때) + 풀기기다림 + 60_000 - (끼움.지금 || Date.now)(), 풀기기다림 + 5 * 60_000);
     console.log(`  보낸 글이 사라진 묶음 ${사라진때.length}개 — ${기다림 > 0 ? `${Math.ceil(기다림 / 60_000)}분 기다렸다가 ` : ''}사고 수준 「보통」으로 한 번 더 보낸다(12-05)`);
     if (기다림 > 0) await (끼움.쉬기 || ((ms) => new Promise(r => setTimeout(r, ms))))(기다림);
-    await 한번('보내기');
-    if (작업들.some(w => !답있음(w.답))) await 한번('읽기');
+    const 다시 = agy때 ? 사라진 : 작업들;
+    await 한번('보내기', 다시);
+    if (다시.some(w => !답있음(w.답))) await 한번('읽기', 다시);
   }
   return 꼬리;
 }

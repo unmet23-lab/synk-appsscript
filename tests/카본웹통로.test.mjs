@@ -224,7 +224,7 @@ test('웹자리있나(12-17): 답 기다림에 ego 자리를 돌려주니 꺼지
   assert.equal(빈줄수({ 줄들: [], 줄쉼, 지금 }), null, '줄이 하나도 없으면 모름');
 });
 
-test('후캡처고르기: 화면마다 넓은 폭 먼저, 남으면 좁은 폭, 넷까지 · 폴더 밖 · 없는 파일은 뺀다', () => {
+test('후캡처고르기: 화면마다 넓은 폭 먼저, 남으면 좁은 폭, 넷까지 · 폴더 밖 · 없는 파일은 빠짐으로 알린다', () => {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-cap-'));
   const 쓰기 = (rel) => { const p = path.join(폴더, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'x'); return rel; };
   const 장 = (이름, 판, 기기, 그림) => ({ 이름, 판, 기기, 그림 });
@@ -234,9 +234,11 @@ test('후캡처고르기: 화면마다 넓은 폭 먼저, 남으면 좁은 폭, 
     장('결제', '후', 1440, 쓰기('캡처/후/1440/결제.png')), 장('결제', '후', 390, 쓰기('캡처/후/390/결제.png')),
     장('없음', '후', 1440, '캡처/후/1440/없음.png'), 장('밖', '후', 1440, '../밖.png'),
   ] } };
-  const r = 후캡처고르기(폴더, 목록).map((p) => path.relative(폴더, p).replace(/\\/g, '/'));
+  const { 그림들, 빠짐 } = 후캡처고르기(폴더, 목록);
+  const r = 그림들.map((p) => path.relative(폴더, p).replace(/\\/g, '/'));
   assert.deepEqual(r, ['캡처/후/1440/홈.png', '캡처/후/1440/목록.png', '캡처/후/1440/결제.png', '캡처/후/390/홈.png']);
-  assert.deepEqual(후캡처고르기(폴더, {}), []);
+  assert.deepEqual(빠짐, ['캡처/후/1440/없음.png', '../밖.png'], '붙일 차례인데 못 여는 그림 — 부르는 쪽이 멈춘다');
+  assert.deepEqual(후캡처고르기(폴더, {}), { 그림들: [], 빠짐: [] });
 });
 
 test('인자읽기: --통로 값을 받는다', () => {

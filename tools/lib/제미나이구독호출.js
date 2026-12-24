@@ -18,6 +18,7 @@
  * 먼저 받고, 던지면 agy로 한 번 넘긴다(아래 「AI 스튜디오 먼저」 절). 무료 등급이라 공개할 글 · 우리가 쓴 공개 카피만 보낸다.
  * 검수(역할 맹검 · 카본검수 · 현지어대조, 또는 검수 · --검수를 준 부름)는 2027-01-03까지 웹먼저 · 스튜디오먼저를 줘도 바로 agy다(12-24, 카본웹부르기.js 통로고르기).
  * 그림(12-24): 부르기의 그림들이나 손잡이의 --그림 <파일>(여러 번)을 주면 agy가 그림을 직접 열어 보고 답한다. 그림이 있는 부름은 늘 agy다.
+ *   한 장이라도 열지 않고 낸 답은 받지 않는다 — agy가 남기는 도구 사건으로 확인한다(12-25, 연파일 · 연것확인).
  *
  * 사용:
  *   node tools/lib/제미나이구독호출.js --model <정책 모델> [--thinking high] [--역할 카본검수]
@@ -170,6 +171,26 @@ function 결과읽기(stdout) {
   return { init: init ? init.init : null, result: 결과들[0] };
 }
 
+/* 이 사건이 파일을 연 것이면 그 파일 이름, 아니면 '' — stream-json은 도구를 쓸 때마다 step_update를 남긴다(12-25 실측).
+ * 그림 · 영상을 열면 read_file이 DONE으로 끝나고, 없는 파일은 ERROR다. 그림이 아닌 파일은 글로 열려 DONE이어도 output에
+ * 「1 lines, 1 bytes」가 붙는다 — 그림 · 영상을 본 것이 아니니 세지 않는다. */
+const 여는도구 = new Set(['read_file', 'view_file']);
+function 연파일(사건) {
+  const s = 사건 && 사건.event === 'step_update' && 사건.step_update;
+  if (!s || s.step_type !== 'tool' || s.state !== 'DONE' || !여는도구.has(s.tool_name)) return '';
+  const 정보 = s.tool_info || {};
+  if (정보.error || /^\d+ lines?, \d+ bytes/.test(String(정보.output || ''))) return '';
+  const 길 = Object.values(정보.parameters || {}).find((v) => typeof v === 'string') || ''; // { Path, ImageOptions? · VideoOptions? }
+  return path.win32.basename(길).normalize('NFC');
+}
+
+/** 붙인 그림 · 영상을 agy가 모두 열고 답했나(받음 = agy받기의 결과). 하나라도 열지 않았으면 던진다 — 보지 않은 것을 본 척한 검수를 받지 않게. */
+function 연것확인(받음, 이름들) {
+  const 연 = new Set(받음.연것 || []);
+  const 안연 = 이름들.filter((n) => !연.has(n.normalize('NFC')));
+  if (안연.length) throw new Error(`agy가 붙인 파일을 열지 않고 답했다(${안연.join(', ')}) — 보지 않고 낸 답이라 받지 않는다. 같은 명령으로 다시 부른다`);
+}
+
 /* 받은 init·result를 지금까지와 같은 기록 모양으로 만든다. 성공이 아니거나, 고른 모델이 요청과 다르거나,
  * 답이 비었으면 멈춘다. */
 function 기록만들기({ init, result }, { model, thinking, selectedModel }) {
@@ -214,7 +235,7 @@ const 끝남여유Ms = 5_000;
 /**
  * agy를 띄워 stdout을 줄마다 읽는다. 끝나기를 기다렸다 읽지 않는다 — 10-19 긴 검수에서 agy가 답(result 사건)을
  * 3분 만에 내고도 17분 넘게 끝나지 않아, 종료를 기다리던 spawnSync가 시간 제한에 걸려 받은 답까지 버렸다.
- * result가 오면 { init, result, 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
+ * result가 오면 { init, result, 연것(열어 본 파일 이름들), 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
  * 묶음을 닫고, 닫았으면 true를 돌려준다. result 전에 끝나거나, 제한Ms가 지나거나, JSON이 아닌 줄이 오면
  * 묶음을 닫고 오류로 끝난다.
  */
@@ -237,6 +258,7 @@ function agy받기({ args, cwd, input, env, 제한Ms = 330_000, 여유Ms = 끝�
     let init = null;
     let 정해짐 = false;
     let 나감후 = null;
+    const 연것 = [];
     const 제한 = setTimeout(() => 끝(new Error(`agy가 ${Math.round(제한Ms / 1000)}초 안에 결과를 내지 않았다(시간 제한)`)), 제한Ms);
     function 끝(e, 값) {
       if (정해짐) return;
@@ -250,7 +272,9 @@ function agy받기({ args, cwd, input, env, 제한Ms = 330_000, 여유Ms = 끝�
       let 사건;
       try { 사건 = 사건읽기(줄, ++번호); } catch (e) { 끝(e); return; }
       if (사건 && 사건.event === 'init' && 사건.init) init = 사건.init;
-      if (사건 && 사건.event === 'result' && 사건.result) 끝(null, { init, result: 사건.result });
+      const 연 = 연파일(사건);
+      if (연) 연것.push(연);
+      if (사건 && 사건.event === 'result' && 사건.result) 끝(null, { init, result: 사건.result, 연것 });
     }
     const 남은줄 = () => { const 줄 = 버퍼; 버퍼 = ''; 줄읽기(줄); };
     const 결과없음 = (code, signal) => {
@@ -337,12 +361,14 @@ const 도구없이 = '[이 요청은 도구 없이 답한다] 파일 읽기·명
  * 12-24 실측: 390px 캡처 한 장 100초, 1440px 두 장과 390px 한 장(가장 큰 것 2.0MB) 133초에 화면 글자를 그대로 읽었다. */
 const 그림한도 = 10;
 const 그림꼴 = /\.(?:png|jpe?g|webp)$/i;
+/** 앞 열두 바이트로 본 그림인가(PNG · JPEG · WebP) — 이름만 그림인 파일은 agy가 글로 연다(12-25). */
+const 그림머리인가 = (b) => /^(?:\x89PNG\r\n\x1a\n|\xff\xd8\xff|RIFF[^]{4}WEBP)/.test(b.toString('latin1'));
 /** 방에 베낄 때의 이름(그림1.png …) — 부르는 쪽이 의뢰 글에 어느 그림인지 적을 때도 이것을 쓴다. */
 const 그림이름들 = (그림들) => 그림들.map((g, i) => `그림${i + 1}${path.extname(g).toLowerCase()}`);
-const 그림보고 = (이름들) => `[이 요청은 그림 ${이름들.length}장을 눈으로 보고 답한다] 먼저 현재 작업 폴더의 그림 파일 ${이름들.join(', ')}을(를) read_file 도구로 하나도 빠짐없이 직접 열어 본다. `
+const 그림보고 = (이름들) => `[이 요청은 그림 ${이름들.length}장을 눈으로 보고 답한다] 먼저 현재 작업 폴더의 그림 파일 ${이름들.join(', ')}을(를) read_file 도구(ImageOptions의 MediaResolution은 high)로 하나도 빠짐없이 직접 열어 본다. `
   + '그 밖의 파일 읽기·명령 실행·검색은 하지 말고, 그 그림과 아래에 주어진 글만 보고 답해라. 열지 못한 그림이 있으면 본 척하지 말고 어느 것을 못 열었는지 답에 적어라.\n\n';
 
-/** 붙일 그림을 확인해 절대 경로로 돌려준다 — 없는 파일 · 빈 파일 · 그림이 아닌 파일은 부르기 전에 멈춘다(보지 않은 그림을 본 척한 답을 받지 않게). */
+/** 붙일 그림을 확인해 절대 경로로 돌려준다 — 없는 파일 · 빈 파일 · 그림이 아닌 파일(이름만 그림인 것도)은 부르기 전에 멈춘다. 정말 열었는지는 부른 뒤 연것확인이 본다. */
 function 그림확인(그림들) {
   const 목록 = (그림들 == null ? [] : Array.isArray(그림들) ? 그림들 : [그림들]).map((g) => path.resolve(String(g)));
   if (목록.length > 그림한도) throw new Error(`그림은 한 번에 ${그림한도}장까지다(받은 수 ${목록.length})`);
@@ -351,6 +377,9 @@ function 그림확인(그림들) {
     let 크기 = 0;
     try { 크기 = fs.statSync(g).size; } catch { throw new Error(`그림 파일이 없다: ${g}`); }
     if (!크기) throw new Error(`그림 파일이 비었다: ${g}`);
+    const 머리 = Buffer.alloc(12), fd = fs.openSync(g, 'r');
+    try { fs.readSync(fd, 머리, 0, 12, 0); } finally { fs.closeSync(fd); }
+    if (!그림머리인가(머리)) throw new Error(`그림이 아니거나 깨진 파일이다(png · jpg · webp 머리가 없다): ${g}`);
   }
   return 목록;
 }
@@ -613,6 +642,7 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
         const 실제 = 기록파일 ? agy계정.로그계정(기록파일) : null;
         if (!agy계정.계정맞음(계정, 실제)) throw new Error(`agy 계정 폴더 ${계정.이름}의 실제 로그인(${실제})이 이름표(${계정.메일})와 다르다 — 그 폴더에 다시 로그인하거나 이름표를 고친다`);
       } catch (e) { agy계정.기억지우기(계정); throw e; }
+      연것확인(받음, 그림이름);
       if (계정.집 || 계정.서버홈) 기록.account = 계정.이름; // 기본 계정의 기록 모양은 그대로 둔다
       const 절대출력 = path.resolve(out);
       fs.mkdirSync(path.dirname(절대출력), { recursive: true });
@@ -697,7 +727,7 @@ function agy자식부르기({ model, prompt, schema = null, thinking = 'high', t
 
 module.exports = {
   경로표, 카본올림, 하이드로젠올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
-  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 그림한도, 그림꼴, 그림확인, 그림이름들, 웹으로갈까, 웹으로부르기, 스튜디오모델들, 스튜디오모델고르기, 스튜디오로갈까, 스튜디오로부르기,
+  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 그림한도, 그림꼴, 그림확인, 그림이름들, 연파일, 연것확인, 웹으로갈까, 웹으로부르기, 스튜디오모델들, 스튜디오모델고르기, 스튜디오로갈까, 스튜디오로부르기,
 };
 
 if (require.main === module) {

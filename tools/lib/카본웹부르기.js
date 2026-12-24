@@ -56,26 +56,30 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 /* 검수를 agy로 먼저 돌리는 기간의 끝(12-24 유호님 「1월 3일까지는」) — 이 시각부터 검수도 웹이 먼저인 옛 규칙이다 */
 const 검수agy끝 = Date.parse('2027-01-04T00:00:00+09:00');
 
-/* 그 기간인지를 볼 때의 지금(ms). SYNK_CARBON_NOW(날짜 · 시각 글)가 있으면 그 시각이다. 시험(NODE_TEST_CONTEXT) 안에서 그것이 없으면 기간이 끝난 때로 본다 —
- * 웹이 먼저인 규칙을 보는 시험이 이 두 주 동안에도 같은 답을 내게(제미나이역할.js 구독시계와 같은 꼴). 실제 실행은 Date.now() */
+/* 그 기간인지를 볼 때의 지금(ms). SYNK_CARBON_NOW(날짜 · 시각 글)가 있으면 그 시각이다 — 넣어 준 env가 먼저, 없으면 이 프로세스의 환경. 시험(NODE_TEST_CONTEXT)
+ * 안에서 둘 다 없으면 기간이 끝난 때로 본다 — 웹이 먼저인 규칙을 보는 시험이 이 두 주 동안에도 같은 답을 내게(제미나이역할.js 구독시계와 같은 꼴).
+ * 실제 실행은 Date.now() */
 function 검수시계(env = process.env) {
-  const v = Date.parse(String(env.SYNK_CARBON_NOW || ''));
-  if (Number.isFinite(v)) return v;
-  return env.NODE_TEST_CONTEXT ? 검수agy끝 : Date.now();
+  for (const e of [env, process.env]) {
+    const v = Date.parse(String(e.SYNK_CARBON_NOW || ''));
+    if (Number.isFinite(v)) return v;
+  }
+  return env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT ? 검수agy끝 : Date.now();
+}
+
+/** 손으로 고른 통로 — --통로(강제)가 먼저, 없으면 SYNK_CARBON_ROUTE. 고르지 않았으면 ''. 둘은 같은 뜻이다(검수묶음은 손으로 고른 웹을 줄 자리가 없어도 기다린다). */
+function 손통로(강제 = null, env = process.env) {
+  const 손 = String(강제 || '').trim().toLowerCase();
+  if (손 && !['agy', '웹', 'web'].includes(손)) throw new Error(`--통로는 웹 · agy 가운데 하나(받음 ${강제})`);
+  const 고른 = 손 || String(env.SYNK_CARBON_ROUTE || '').trim().toLowerCase();
+  return 고른 === 'agy' ? 'agy' : 고른 === '웹' || 고른 === 'web' ? '웹' : '';
 }
 
 /** 웹으로 보낼까: 종류(화면 · 백엔드 · 영상 · 글)와 손 스위치(--통로 · SYNK_CARBON_ROUTE)로 정한다. 넷은 웹, 그 밖은 agy.
  *  검수(화면 · 백엔드 · 영상은 늘, 글은 부르는 쪽이 검수라고 준 것만)는 2027-01-03까지 agy다. */
-function 통로고르기({ 종류 = '', 강제 = null, env = process.env, 검수 = ['화면', '백엔드', '영상'].includes(종류), 지금 = 검수시계() } = {}) {
-  const 손 = String(강제 || '').trim().toLowerCase();
-  if (손) {
-    if (손 === 'agy') return 'agy';
-    if (손 === '웹' || 손 === 'web') return '웹';
-    throw new Error(`--통로는 웹 · agy 가운데 하나(받음 ${강제})`);
-  }
-  const e = String(env.SYNK_CARBON_ROUTE || '').trim().toLowerCase();
-  if (e === 'agy') return 'agy';
-  if (e === '웹' || e === 'web') return '웹';
+function 통로고르기({ 종류 = '', 강제 = null, env = process.env, 검수 = ['화면', '백엔드', '영상'].includes(종류), 지금 = 검수시계(env) } = {}) {
+  const 손 = 손통로(강제, env);
+  if (손) return 손;
   if (!['화면', '백엔드', '영상', '글'].includes(종류)) return 'agy';
   return 검수 && Number(지금) < 검수agy끝 ? 'agy' : '웹';
 }
@@ -474,5 +478,5 @@ async function 직시청웹부르기({ request, files, timeoutMs = null, 알리�
   return JSON.stringify(답);
 }
 
-module.exports = { 웹모델, 스튜디오모델, 지시한도, 기본제한ms, 검수agy끝, 검수시계, 통로고르기, 웹자리있나, 빈줄수, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기,
+module.exports = { 웹모델, 스튜디오모델, 지시한도, 기본제한ms, 검수agy끝, 검수시계, 손통로, 통로고르기, 웹자리있나, 빈줄수, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기,
   스튜디오검수부르기, 스튜디오표시경로, 직시청웹부르기 };

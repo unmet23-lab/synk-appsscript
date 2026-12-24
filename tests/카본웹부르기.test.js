@@ -46,7 +46,23 @@ test('검수시계: SYNK_CARBON_NOW가 먼저이고, 시험 안에서는 기간�
   assert.equal(웹부르기.검수시계({ SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00', NODE_TEST_CONTEXT: 'child' }), Date.parse('2026-12-25T09:00:00+09:00'));
   assert.equal(웹부르기.검수시계({ NODE_TEST_CONTEXT: 'child' }), 웹부르기.검수agy끝);
   assert.equal(웹부르기.검수시계({ SYNK_CARBON_NOW: '모름', NODE_TEST_CONTEXT: 'child' }), 웹부르기.검수agy끝);
-  assert.ok(Math.abs(웹부르기.검수시계({}) - Date.now()) < 5_000);
+  // 넣어 준 env가 먼저, 없으면 이 프로세스의 환경 — 통로고르기도 같은 시계를 본다(12-25 검수 A2 · GA6)
+  const 안 = { SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00' };
+  assert.equal(웹부르기.검수시계({}), 웹부르기.검수agy끝, '빈 env를 줘도 시험 안이면 기간 밖');
+  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: {} }), '웹');
+  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: 안 }), 'agy');
+  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: { SYNK_CARBON_NOW: '2027-01-04T00:00:00+09:00' } }), '웹');
+  const 옛 = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try { assert.ok(Math.abs(웹부르기.검수시계({}) - Date.now()) < 5_000); } finally { process.env.NODE_TEST_CONTEXT = 옛; }
+});
+
+test('손통로: --통로가 먼저, 없으면 SYNK_CARBON_ROUTE — 둘은 같은 뜻이고 고르지 않으면 빈 글이다(12-25)', () => {
+  assert.equal(웹부르기.손통로(null, {}), '');
+  assert.equal(웹부르기.손통로(null, { SYNK_CARBON_ROUTE: 'web' }), '웹');
+  assert.equal(웹부르기.손통로('agy', { SYNK_CARBON_ROUTE: '웹' }), 'agy');
+  assert.equal(웹부르기.손통로(null, { SYNK_CARBON_ROUTE: '모름' }), '');
+  assert.throws(() => 웹부르기.손통로('api', {}), /웹 · agy/);
 });
 
 test('아르곤웹돌리기: 웹으로 정해진 부름이 띄우는 아이에게는 통로를 웹으로 못박는다 — 아이가 검수 역할을 보고 agy로 돌리지 않게(12-24)', async (t) => {

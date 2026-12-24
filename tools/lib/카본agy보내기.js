@@ -13,12 +13,18 @@
  * 어떻게 묻나: 그림은 agy가 직접 열어 보고(제미나이구독호출.js 그림들), 글 파일은 의뢰 뒤에 전문을 붙인다. 답은 웹과 같은 꼴(답파일글)로
  *   같은 자리에 쓰므로 부르는 쪽은 바꿀 것이 없다. 계정은 역할 차례로 고르고 막히면 다음 계정으로 넘긴다(제미나이구독호출.js 넘기며부르기).
  *   agy도 못 받으면 까닭을 적고 실패로 끝낸다 — 웹으로 저절로 넘기지 않는다(웹이 꼭 필요하면 --통로 웹).
+ * 두 번 묻지 않기(12-25): 답 파일마다 한 실행만 묻는다(자리쥐기). 다른 실행이 묻는 중이면 그 답을 기다려 쓰고, 이 실행이 시작된 뒤 남이 받은 답은
+ *   --덮어쓰기여도 덮지 않는다. 1월 4일 0시를 넘겨 웹으로 돌아간 보내기도 아직 도는 agy가 있으면 보내지 않는다(아르곤웹.js 돌리기가 묻는중을 본다).
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
+const crypto = require('node:crypto');
+const { OS잠금 } = require('./OS잠금.js');
 
 const 기본동시 = 3; // agy 한 계정이 나란히 받는 수(agy계정.js)와 같다
 const 기본제한ms = 20 * 60_000; // 그림 넷(장마다 1.0~1.7MB) 묶음이 10분쯤 걸렸다(12-24)
+const 자리한도ms = 70 * 60_000; // 다른 실행이 계정 셋을 모두 거치는 가장 긴 때(3 × 20분)보다 조금 길게
 
 /** 이 보내기 · 읽기를 agy가 받을까. 시험(NODE_TEST_CONTEXT)은 지금이나 SYNK_CARBON_NOW를 주지 않으면 기간이 끝난 때로 본다(카본웹부르기.js 검수시계). */
 function agy로갈까(o = {}, { env = process.env, 플랫폼 = process.platform, 지금 } = {}) {
@@ -28,10 +34,10 @@ function agy로갈까(o = {}, { env = process.env, 플랫폼 = process.platform,
   return require('./카본웹부르기.js').통로고르기({ 종류: '글', 강제: o.통로 || null, env, 검수: true, ...(지금 === undefined ? {} : { 지금 }) }) === 'agy';
 }
 
-/** 글 파일의 글. UTF-8 글이 아니면(PDF · 압축 등) null. */
+/** 글 파일의 글. 문서 · 압축이거나 UTF-8 글이 아니면 null — 압축하지 않은 PDF는 글로도 풀리지만 안의 명령만 보여, 이름과 머리로도 가린다(12-25). */
 function 글읽기(f) {
   const b = fs.readFileSync(f);
-  if (b.includes(0)) return null;
+  if (/\.(?:pdf|docx?|xlsx?|pptx?|hwpx?|rtf|epub|zip|7z)$/i.test(f) || /^(?:%PDF-|\{\\rtf)/.test(b.toString('latin1', 0, 8)) || b.includes(0)) return null;
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b).replace(/\r\n?/g, '\n'); } catch { return null; }
 }
 
@@ -79,9 +85,47 @@ function 나누기(jobs, 처음, o = {}) {
 const 한줄 = (e) => String(e?.message || e).replace(/\s+/g, ' ').trim();
 const 서울때 = (ms) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
 
-/** 한 작업을 agy에 묻고 답 파일을 쓴다 → 아르곤웹.js 보고가 읽는 결과 한 줄. */
-async function 한건({ 작업: j, 의뢰 }, { 역할, 부르기, 지금, 알리기, 덮어쓰기 }) {
+/* 답 파일마다 하나인 자리 — 편 폴더에 파일을 남기지 않게 임시 폴더에 둔다. 쥔 프로세스가 죽으면 OS가 바로 거둔다(OS잠금.js). */
+const 자리파일 = (out) => path.join(os.tmpdir(), 'synk-agy-asking', `${crypto.createHash('sha1').update(path.resolve(out).toLowerCase()).digest('hex')}.sqlite`);
+
+/** 다른 실행이 지금 이 답을 agy에 묻고 있나. */
+function 묻는중(out) {
+  const f = 자리파일(out);
+  if (!fs.existsSync(f)) return false;
+  const 자리 = OS잠금(f);
+  if (자리.busy) return true;
+  자리.풀기();
+  return false;
+}
+
+/** 답 자리를 쥔다 → { 풀기 }. 다른 실행이 쥐고 있으면 놓을 때까지 기다리고, 한도를 넘기면 null. */
+async function 자리쥐기(out, { 알리기 = () => {}, 쉬는ms = 3_000, 한도ms = 자리한도ms } = {}) {
+  const 끝 = Date.now() + 한도ms;
+  for (let 처음 = true; ; 처음 = false) {
+    const 자리 = OS잠금(자리파일(out), { 기다림ms: 500 }); // 묻는중이 잠깐 쥐어 본 것에 밀리지 않게
+    if (!자리.busy) return 자리;
+    if (Date.now() >= 끝) return null;
+    if (처음) 알리기('다른 실행이 같은 것을 agy에 묻고 있어 그 답을 기다린다');
+    await new Promise((r) => setTimeout(r, 쉬는ms));
+  }
+}
+
+/** 한 작업의 자리를 쥐고 묻는다 — 아래 묻고쓰기의 결과 한 줄(아르곤웹.js 보고가 읽는다). */
+async function 한건(몫, o) {
+  const j = 몫.작업;
+  const 자리 = await 자리쥐기(j.out, { ...o.자리, 알리기: (m) => o.알리기(`${j.이름}: ${m}`) });
+  if (!자리) return { 작업: j, 결과: '실패', 까닭: '다른 실행이 한 시간 넘게 같은 것을 agy에 묻고 있다 — 그 실행을 본 뒤 다시 부른다' };
+  try { return await 묻고쓰기(몫, o); } finally { 자리.풀기(); }
+}
+
+async function 묻고쓰기({ 작업: j, 의뢰 }, { 역할, 부르기, 지금, 알리기, 덮어쓰기, 처음시각 }) {
   const 웹 = require('../아르곤웹.js');
+  // 차례를 기다린 뒤와 답을 받은 뒤에 다시 본다 — 이 실행이 시작된 뒤 남이 받은 답은 --덮어쓰기여도 덮지 않는다(아르곤웹.js 차례뒤할일과 같은 잣대)
+  const 지금할일 = () => 웹.차례뒤할일({ ...j, 할일: '보내기' }, { 덮어쓰기 }, 처음시각);
+  const 받아둠 = { 작업: j, 결과: '건너뜀', 까닭: '기다리는 사이 다른 실행이 답을 받아 두었다' };
+  const 할일 = 지금할일();
+  if (할일 === '건너뜀') return 받아둠;
+  if (할일 === '읽기') return { 작업: j, 결과: '보냄', 까닭: '기다리는 사이 다른 실행이 웹에 보냈다' };
   const 시작 = 지금();
   알리기(`${j.이름}: agy 터미널로 묻는다(그림 ${의뢰.그림들.length}장 · 글 ${의뢰.prompt.length}자)`);
   let 기록;
@@ -91,7 +135,7 @@ async function 한건({ 작업: j, 의뢰 }, { 역할, 부르기, 지금, 알리
   const 몸 = String(기록?.text || '').trim();
   const 오류 = 웹.Gemini오류답(몸) || (몸 ? '' : '빈 답');
   if (오류) return { 작업: j, 결과: '실패', 까닭: `agy 답이 답이 아니다 — ${오류}` };
-  if (!덮어쓰기 && 웹.답있음(j.out)) return { 작업: j, 결과: '건너뜀', 까닭: '묻는 사이 다른 실행이 답을 받아 두었다' };
+  if (지금할일() === '건너뜀') return 받아둠;
   const 이름들 = j.files.map((f) => path.basename(f)).join(', ');
   fs.writeFileSync(j.out, 웹.답파일글(j.head, 서울때(지금()), `agy 터미널(${기록.modelVersion || 'gemini-4-carbon-high'}, 대화 주소 없음)`, 이름들, 몸), 'utf8');
   알리기(`${j.이름}: 받음(${Math.round((지금() - 시작) / 1000)}초)`);
@@ -99,17 +143,18 @@ async function 한건({ 작업: j, 의뢰 }, { 역할, 부르기, 지금, 알리
 }
 
 /** agy 몫을 셋씩 나란히 묻는다 → 결과 목록(받은 차례가 아니라 준 차례). */
-async function 보내기(몫, { 역할 = '기본', 동시 = 기본동시, 부르기 = require('./제미나이구독호출.js').부르기, 지금 = () => Date.now(), 알리기 = (m) => console.log(`  ${m}`), 덮어쓰기 = false } = {}) {
+async function 보내기(몫, { 역할 = '기본', 동시 = 기본동시, 부르기 = require('./제미나이구독호출.js').부르기, 지금 = () => Date.now(), 알리기 = (m) => console.log(`  ${m}`), 덮어쓰기 = false, 자리 = {} } = {}) {
   const 결과 = new Array(몫.length);
+  const 처음시각 = Date.now(); // 파일 때와 견주므로 시험이 바꿔 끼우는 지금을 쓰지 않는다
   let 다음 = 0;
   const 일꾼 = async () => {
     while (다음 < 몫.length) {
       const i = 다음++;
-      결과[i] = await 한건(몫[i], { 역할, 부르기, 지금, 알리기, 덮어쓰기 });
+      결과[i] = await 한건(몫[i], { 역할, 부르기, 지금, 알리기, 덮어쓰기, 처음시각, 자리 });
     }
   };
   await Promise.all(Array.from({ length: Math.min(동시, 몫.length) }, 일꾼));
   return 결과;
 }
 
-module.exports = { agy로갈까, 글읽기, 의뢰짓기, 나누기, 보내기, 기본동시, 기본제한ms };
+module.exports = { agy로갈까, 글읽기, 의뢰짓기, 나누기, 묻는중, 자리쥐기, 보내기, 기본동시, 기본제한ms };

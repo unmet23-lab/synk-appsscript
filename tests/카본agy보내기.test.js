@@ -47,6 +47,7 @@ test('agy로갈까: 검수 역할이나 --검수만, 1월 3일까지만, 손으�
   assert.equal(본({ 역할: '맹검', 통로: 'agy' }, { 지금: 뒤 }), true, '손으로 고른 agy는 그 뒤에도');
   assert.throws(() => 본({ 역할: '맹검', 통로: 'api' }), /웹 · agy/);
   assert.equal(agy.agy로갈까({ 역할: '맹검' }, { env: { NODE_TEST_CONTEXT: 'child' }, 플랫폼: 'win32' }), false, '시각을 주지 않은 시험은 웹 규칙 그대로');
+  assert.equal(agy.agy로갈까({ 역할: '맹검' }, { env: { SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00' }, 플랫폼: 'win32' }), true, '넣어 준 env의 시각을 본다');
 });
 
 test('의뢰짓기: 그림은 이름표와 함께 따로, 글 파일은 전문을 붙이고, 영상 · 글이 아닌 파일이면 agy로 보내지 않는다', (t) => {
@@ -60,6 +61,10 @@ test('의뢰짓기: 그림은 이름표와 함께 따로, 글 파일은 전문�
   assert.match(agy.의뢰짓기(작업('다', [쓰기('최종.mp4', 'x')])).못감, /영상/);
   assert.match(agy.의뢰짓기(작업('라', [쓰기('자료.pdf', Buffer.from([0x25, 0x50, 0, 0xff]))])).못감, /글이 아닌 파일/);
   assert.match(agy.의뢰짓기(작업('마', [쓰기('움직임.gif', 'x')])).못감, /열지 못하는 그림/);
+  // 압축하지 않은 PDF는 UTF-8 글로 풀린다 — 이름이 달라도 머리로 가린다(12-25 검수 GA7)
+  for (const [이름, 몸] of [['글로풀리는.pdf', '%PDF-1.4\n1 0 obj\n<<>>\nendobj\n'], ['이름만글.txt', '%PDF-1.7\n'], ['계약서.docx', 'x'], ['옛글.md', '{\\rtf1 x}']]) {
+    assert.match(agy.의뢰짓기(작업('바', [쓰기(이름, 몸)])).못감, /글이 아닌 파일/, 이름);
+  }
 });
 
 test('나누기: 답이 있으면 건너뛰고, 이미 웹에 보낸 작업은 웹에서 읽고, 보낸 적 없는 읽기는 줄에 서지 않고 바로 끝낸다', (t) => {
@@ -106,6 +111,53 @@ test('보내기: 셋씩 나란히 묻고 웹과 같은 꼴로 답을 쓴다 — 
   for (const i of [1, 2, 3]) assert.equal(fs.existsSync(jobs[i].out), false, jobs[i].이름);
 });
 
+test('보내기: 이 실행이 시작된 뒤 남이 받은 답은 --덮어쓰기여도 덮지 않고, 차례를 기다리는 사이 답이나 웹 보냄 표시가 생기면 묻지 않는다(12-25 검수 GA2 · GA3 · A3)', async (t) => {
+  const { 쓰기, 작업 } = 방(t);
+  const 그림 = 쓰기('화면01.png', 'x');
+  const [덮을, 사이, 늦은, 보낸] = ['덮을', '사이', '늦은', '보낸'].map((n) => 작업(n, [그림], { prompt: `의뢰 ${n}` }));
+  const 답두기 = (j, 몇초전 = 0) => {
+    fs.writeFileSync(j.out, 웹.답파일글('카본 답', '2026-12-25 09:01', 'https://gemini.google.com/app/b', '화면01.png', '{"남":1}'));
+    const 때 = new Date(Date.now() - 몇초전 * 1000);
+    fs.utimesSync(j.out, 때, 때);
+  };
+  답두기(덮을, 60); 답두기(사이, 60);
+  const 물은 = [];
+  const 부르기 = async (a) => {
+    const 이름 = a.prompt.split(' ').at(-1);
+    물은.push(이름);
+    if (이름 === '사이') { 답두기(사이); 답두기(늦은); fs.writeFileSync(웹.표시경로(보낸.out), '{}'); } // 묻는 사이 다른 실행이 한 일
+    return { text: `{"${이름}":2}`, modelVersion: 'gemini-4-carbon-high' };
+  };
+  const 몫 = agy.나누기([덮을, 사이, 늦은, 보낸], '보내기', { 덮어쓰기: true }).agy;
+  const 결과 = await agy.보내기(몫, { 부르기, 동시: 1, 덮어쓰기: true, 알리기: () => {} });
+  assert.deepEqual(결과.map((x) => [x.작업.이름, x.결과]), [['덮을', '받음'], ['사이', '건너뜀'], ['늦은', '건너뜀'], ['보낸', '보냄']]);
+  assert.deepEqual(물은, ['덮을', '사이']);
+  assert.match(fs.readFileSync(덮을.out, 'utf8'), /"덮을":2/, '실행 전부터 있던 답은 --덮어쓰기대로 덮는다');
+  assert.match(fs.readFileSync(사이.out, 'utf8'), /"남":1/);
+});
+
+test('보내기: 두 실행이 같은 답을 함께 물으면 한쪽만 묻고 다른 쪽은 그 답을 기다려 쓰며, 그동안 웹 보내기도 보내지 않는다(12-25 검수 GA3 · A3)', async (t) => {
+  const { 쓰기, 작업 } = 방(t);
+  const 줄 = 조용히(t);
+  const 하나 = 작업('가', [쓰기('화면01.png', 'x')]);
+  let 물음 = 0, 답오게;
+  const 답 = new Promise((r) => { 답오게 = r; });
+  const 부르기 = async () => { 물음 += 1; await 답; return { text: '{"a":1}' }; };
+  let 기다림;
+  const 기다린다 = new Promise((r) => { 기다림 = r; });
+  const 보냄 = (자리) => agy.보내기(agy.나누기([하나], '보내기').agy, { 부르기, 자리: { 쉬는ms: 20, ...자리 }, 알리기: (m) => { if (/다른 실행이 같은 것을/.test(m)) 기다림(); } });
+  const 둘 = [보냄(), 보냄()];
+  await 기다린다;
+  assert.equal(agy.묻는중(하나.out), true);
+  assert.equal(await 웹.돌리기([하나], { 역할: '맹검' }, '보내기'), 1, '1월 4일 0시를 넘겨 다시 부른 웹 보내기');
+  assert.ok(줄.some((s) => /안 함 {2}가 — 다른 실행이 지금 agy 터미널로 묻고 있다/.test(s)), 줄.join('\n'));
+  assert.deepEqual((await 보냄({ 한도ms: 0 })).map((x) => x.결과), ['실패'], '한도를 넘기면 까닭을 적고 끝낸다');
+  답오게();
+  assert.deepEqual((await Promise.all(둘)).flat().map((x) => x.결과).sort(), ['건너뜀', '받음']);
+  assert.equal(물음, 1);
+  assert.equal(agy.묻는중(하나.out), false);
+});
+
 test('검수돌리기: agy 몫은 agy로, 웹 몫만 웹으로 보내고, 하나라도 못 받으면 끝 코드 1, 첨부가 없으면 아무것도 보내지 않는다', async (t) => {
   const { 쓰기, 작업 } = 방(t);
   const 줄 = 조용히(t);
@@ -126,7 +178,7 @@ test('검수돌리기: agy 몫은 agy로, 웹 몫만 웹으로 보내고, 하나
 
 test('끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례를 잡지 않고 (가짜) agy가 그림을 받아 답 파일을 쓴다', { skip: process.platform !== 'win32' && 'agy로 돌리는 것은 Windows(이 PC)뿐이다', timeout: 60_000 }, (t) => {
   const { d, 쓰기 } = 방(t);
-  쓰기('화면01.png', 'x');
+  쓰기('화면01.png', Buffer.from('89504e470d0a1a0a00000000', 'hex'));
   쓰기('지시.md', '화면을 보고 답한다.');
   const 작업 = 쓰기('작업_1.json', JSON.stringify({ files: ['화면01.png'], promptFile: '지시.md', out: '답_1.md' }));
   const 가짜 = 쓰기('fake-agy.js', `
@@ -138,14 +190,23 @@ test('끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례
       const 글 = JSON.parse(입력).message.content;
       const 사건 = (e) => process.stdout.write(JSON.stringify(e) + '\\n');
       사건({ event: 'init', init: { model: process.argv[process.argv.indexOf('--model') + 1] } });
+      if (!process.env.FAKE_AGY_SKIP) for (const f of fs.readdirSync('.').filter((n) => /png$/.test(n))) {
+        사건({ event: 'step_update', step_update: { step_type: 'tool', tool_name: 'read_file', state: 'DONE', tool_info: { parameters: { Path: process.cwd() + '\\\\' + f } } } });
+      }
       사건({ event: 'result', result: { status: 'SUCCESS', response: '본 파일 ' + fs.readdirSync('.').filter((f) => /png$/.test(f)).join() + ' / ' + 글.slice(0, 24) } });
     });`);
   쓰기('settings.json', '{}');
   const 차례 = 쓰기('차례.py', `import pathlib\npathlib.Path(r"${path.join(d, '차례불림')}").write_text("x")\n`);
-  const r = spawnSync(process.execPath, [path.join(뿌리, 'tools', '아르곤웹.js'), '보내기', 작업, '--여러줄', '--역할', '맹검'], {
-    cwd: d, encoding: 'utf8', timeout: 50_000, windowsHide: true,
-    env: { ...process.env, SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00', SYNK_CARBON_ROUTE: '', SYNK_AGY_BIN: 가짜, SYNK_AGY_SETTINGS: path.join(d, 'settings.json'), SYNK_CHARYE_PY: 차례 },
+  const 부름 = (더 = {}) => spawnSync(process.execPath, [path.join(뿌리, 'tools', '아르곤웹.js'), '보내기', 작업, '--여러줄', '--역할', '맹검'], {
+    cwd: d, encoding: 'utf8', timeout: 25_000, windowsHide: true,
+    env: { ...process.env, SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00', SYNK_CARBON_ROUTE: '', SYNK_AGY_BIN: 가짜, SYNK_AGY_SETTINGS: path.join(d, 'settings.json'), SYNK_CHARYE_PY: 차례, ...더 },
   });
+  // 그림을 열지 않고 낸 답이면 답 파일을 쓰지 않고 실패로 끝난다(12-25 검수 A1 · GA1)
+  const 안봄 = 부름({ FAKE_AGY_SKIP: '1' });
+  assert.equal(안봄.status, 1, `${안봄.stdout}\n${안봄.stderr}`);
+  assert.match(안봄.stdout, /열지 않고 답했다\(그림1\.png\)/);
+  assert.equal(fs.existsSync(path.join(d, '답_1.md')), false);
+  const r = 부름();
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(fs.readFileSync(path.join(d, '답_1.md'), 'utf8'), /본 파일 그림1\.png \/ \[이 요청은 그림 1장을 눈으로 보고 답한다/);
   assert.equal(fs.existsSync(path.join(d, '차례불림')), false, '웹 차례를 부르지 않는다');

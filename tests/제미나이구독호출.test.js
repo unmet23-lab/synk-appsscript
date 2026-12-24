@@ -15,6 +15,7 @@ const 구독 = require(도구);
 
 /* FAKE_AGY_MODE: linger(결과 뒤 손주와 함께 버팀) · exit(결과 뒤 스스로 끝남) · status(SUCCESS 아님, 버팀)
  * · noresult(결과 없이 종료 3) · silent(아무것도 안 내고 버팀) · badline(JSON 아닌 줄, 버팀).
+ * 방에 놓인 그림은 모두 연 것으로 사건을 남긴다. FAKE_AGY_SKIP에 적은 그림은 열지 않고 답한다.
  * FAKE_AGY_LOG에 pid·작업 폴더·인자·받은 글 길이, 손주 pid를 한 줄씩 남긴다. */
 const 가짜 = `
 const fs = require('fs');
@@ -35,6 +36,10 @@ process.stdin.on('end', () => {
   if (판 === 'badline') { console.log('새 판이 있습니다'); return 버티기(); }
   사건({ event: 'init', init: { model: 모델 } });
   사건({ event: 'step_update', step_update: { state: 'DONE' } });
+  for (const f of fs.readdirSync('.').filter((n) => /^그림/.test(n) && n !== process.env.FAKE_AGY_SKIP)) {
+    const 도구 = { step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: { ImageOptions: { MediaResolution: 'high' }, Path: require('path').resolve(f) } } };
+    for (const state of ['ACTIVE', 'DONE']) 사건({ event: 'step_update', step_update: { ...도구, state } });
+  }
   if (판 === 'noresult') { console.error('가짜 오류: 몫을 못 읽었다'); process.exit(3); }
   사건({ event: 'result', result: 판 === 'status'
     ? { status: 'ERROR', error: '가짜 몫 초과' }
@@ -45,6 +50,9 @@ process.stdin.on('end', () => {
   버티기();
 });
 `;
+
+/* 그림 머리만 있는 시험 그림 — 그림확인이 앞 열두 바이트를 본다 */
+const 그림몸 = { png: Buffer.from('89504e470d0a1a0a00000000', 'hex'), jpg: Buffer.from('ffd8ffe000104a4649460001', 'hex'), webp: Buffer.from('RIFF\0\0\0\0WEBP', 'latin1') };
 
 function 무대만들기(모드) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-fake-'));
@@ -724,7 +732,7 @@ test('그림(12-24): 부르기의 그림들은 agy 방에 그림1 · 그림2로 
   t.after(() => 무대.치우기());
   환경바꾸기(t, 가짜agy환경(무대));
   const 웹 = 웹받이();
-  const 그림들 = ['넓은화면.png', '좁은화면.JPG'].map((n) => { const f = path.join(무대.뿌리, n); fs.writeFileSync(f, 'x'); return f; });
+  const 그림들 = ['넓은화면.png', '좁은화면.JPG'].map((n) => { const f = path.join(무대.뿌리, n); fs.writeFileSync(f, 그림몸[path.extname(n).slice(1).toLowerCase()]); return f; });
   const 기록 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 그림들, 웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32' });
   assert.equal(기록.route, 'google-ai-subscription');
   assert.equal(웹.받은.length, 0, '웹 길은 글만 싣는다');
@@ -732,13 +740,37 @@ test('그림(12-24): 부르기의 그림들은 agy 방에 그림1 · 그림2로 
   assert.deepEqual(부른.그림, 구독.그림이름들(그림들));
   assert.deepEqual(부른.그림, ['그림1.png', '그림2.jpg']);
   assert.match(부른.머리, /^\[이 요청은 그림 2장을 눈으로 보고 답한다\].*그림1\.png, 그림2\.jpg.*read_file/);
+
+  // 한 장이라도 열지 않고 낸 답은 받지 않는다(12-25 검수 A1 · GA1) — SUCCESS와 그럴듯한 답이 와도 실패다
+  process.env.FAKE_AGY_SKIP = '그림2.jpg';
+  t.after(() => { delete process.env.FAKE_AGY_SKIP; });
+  await assert.rejects(구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 그림들 }), /열지 않고 답했다\(그림2\.jpg\)/);
+});
+
+test('연파일(12-25): agy가 남긴 실제 사건 — 그림 · 영상을 연 것만 세고, 글로 열린 가짜 그림 · 없는 파일 · 여는 중은 세지 않는다', () => {
+  const 방 = 'C:\\Users\\q1212\\AppData\\Local\\Temp\\synk-agy-review-ev\\';
+  const 사건 = (state, 이름, 정보 = {}, 옵션 = {}, tool_name = 'read_file') => ({ event: 'step_update', step_update: { conversation_id: 'a', step_index: 2, state, step_type: 'tool', tool_name,
+    duration_seconds: 1.2, tool_info: { name: tool_name, parameters: { ...옵션, Path: 방 + 이름 }, ...정보 } } });
+  assert.equal(구독.연파일(사건('DONE', '그림1.png')), '그림1.png');
+  assert.equal(구독.연파일(사건('DONE', '그림1.png', {}, { ImageOptions: { MediaResolution: 'high' } })), '그림1.png');
+  assert.equal(구독.연파일(사건('DONE', 'target.mp4', {}, { VideoOptions: { ContentLayers: ['frames', 'audio'] } })), 'target.mp4');
+  assert.equal(구독.연파일(사건('ACTIVE', '그림1.png')), '', '여는 중');
+  assert.equal(구독.연파일(사건('DONE', '그림1.png', { output: '1 lines, 1 bytes' })), '', '글로 열린 깨진 그림');
+  assert.equal(구독.연파일(사건('ERROR', '그림9.png', { error: { type: 'TOOL_ERROR', message: 'file does not exist' } })), '');
+  assert.equal(구독.연파일(사건('DONE', '그림1.png', {}, {}, 'list_dir')), '', '목록만 본 것');
+  assert.equal(구독.연파일({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response' } }), '');
+  assert.doesNotThrow(() => 구독.연것확인({ 연것: ['그림1.png', '그림2.jpg'] }, ['그림1.png', '그림2.jpg']));
+  assert.throws(() => 구독.연것확인({ 연것: ['그림1.png'] }, ['그림1.png', '그림2.jpg']), /그림2\.jpg/);
+  assert.throws(() => 구독.연것확인({}, ['그림1.png']), /열지 않고/);
 });
 
 test('그림확인(12-24): 없는 파일 · 빈 파일 · 그림이 아닌 파일 · 한도를 넘는 수는 agy를 부르기 전에 멈춘다', async (t) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-pic-'));
   t.after(() => fs.rmSync(d, { recursive: true, force: true }));
   const 쓰기 = (n, 몸) => { const f = path.join(d, n); fs.writeFileSync(f, 몸); return f; };
-  const 좋은 = 쓰기('가.webp', 'x');
+  const 좋은 = 쓰기('가.webp', 그림몸.webp);
+  for (const [n, 몸] of [['나.png', 그림몸.png], ['다.jpg', 그림몸.jpg], ['이름만다른.png', 그림몸.jpg]]) assert.equal(구독.그림확인([쓰기(n, 몸)]).length, 1, n);
+  for (const 몸 of ['x', '<html>', Buffer.alloc(40)]) assert.throws(() => 구독.그림확인([쓰기('깨진.png', 몸)]), /깨진 파일/, 'agy가 글로 연다');
   assert.deepEqual(구독.그림확인(좋은), [좋은]);
   assert.deepEqual(구독.그림확인(null), []);
   assert.throws(() => 구독.그림확인([path.join(d, '없다.png')]), /그림 파일이 없다/);
@@ -754,7 +786,7 @@ test('손잡이 --검수 · --그림(12-24): --검수는 기간 안에 --웹을 
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-pic-'));
   t.after(() => fs.rmSync(d, { recursive: true, force: true }));
   const 그림 = path.join(d, '가.png');
-  fs.writeFileSync(그림, 'x');
+  fs.writeFileSync(그림, 그림몸.png);
   const 웹 = 웹받이(), 넘긴 = [];
   const 넘기며 = async (a) => { 넘긴.push(a); return 0; };
   const 부름 = (...더) => 구독.main(['--model', 'gemini-4-carbon', '--thinking', 'high', '-o', path.join(d, 'a.json'), '--웹', ...더], { 읽기: () => '질문', 웹묻기: 웹.묻기, 넘기며, 플랫폼: 'win32', env: {} });
