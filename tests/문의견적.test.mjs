@@ -147,6 +147,9 @@ test('개수를 적지 않은 이름 선물은 아래에 붙는 견적이 이름
   const 안내=(...rows)=>견적안내(견적대상({rows}));
   for(const rows of [[name],[training,name],[row(name.message+'\n수량: 여러 개')]]) assert.match(안내(...rows),/이름 하나를 기준/);
   for(const rows of [[training],[row(name.message+'\n수량: 3건')]]) assert.doesNotMatch(안내(...rows),/이름 하나를 기준/);
+  // 답장에 견적 PDF와 수락 링크가 함께 가므로, 파는 물건과 헷갈리지 않고 먼저 할 일이 하나로 보이게 한다
+  for(const rows of [[name],[training]]) assert.match(안내(...rows),/주문하시면 받는 것[\s\S]*링크로 수락하기 전에 먼저 이 메일에 답장/);
+  assert.match(안내(name),/Үнийн санал: хангыль нэрийн бэлэг/);
 });
 test('잘못된 날짜와 통화, 중복, 임의 문구나 개인정보를 견적에 복사하지 않는다',()=>{
   const [x,y,z]=견적대상({rows:[row('[한글 이름 선물 견적]\n예산(통화 포함): USD 50 send now\n희망 구매 시기: 2026-02-29'),

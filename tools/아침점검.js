@@ -225,7 +225,7 @@ function JSON쓰기(파일, 값) {
 }
 
 // 영업은 일반 점검의 여덟 자리를 쓰지 않는다. 표시와 발송 영수증은 같은 목록을 사용한다.
-const 영업알림 = new Set(['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue', 'ai-consult']);
+const 영업알림 = new Set(['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue', 'ai-consult', 'quote-follow']);
 // 12-19 트랙 남은 일의 날짜 알림(tools/남은일날짜.js)도 여덟 자리를 쓰지 않고 맨 끝 「날이 된 남은 일」 칸에 따로 싣는다.
 const 날짜알림 = (x) => x?.kind === 'track_due';
 const 성적표알림 = (x) => x?.id === 'marketing-play-scoreboard';
@@ -1396,6 +1396,26 @@ async function 실행(옵션 = {}) {
         `문의함에서 발송 기록을 확인해 주세요. ${cs작업실주소()}/?tab=crm&section=inquiries`,
     });
   }
+  // 12-25 견적을 보낸 뒤 챙길 손님(tools/신사업/후속.mjs): 수락, 답장, 이레 넘게 답이 없는 견적을 읽기만 한다. 매시간 보던 Codex 예약의
+  //   등록이 사라져 손님이 수락해도 알리는 곳이 없었다. 아직 싣지 않은 일만 세어 싣고, 한 통이 나간 뒤에만 실은 것으로 적는다.
+  //   메일함이나 회사 서버를 읽지 못한 날은 고쳐질 때까지 날마다 알린다.
+  const 견적실은파일 = path.join(점검방, 'quote-follow-shown.json');
+  const 실은견적 = () => { const x = JSON읽기(견적실은파일)?.todo; return Array.isArray(x) ? x : []; };
+  let 견적할일 = [];
+  if (옵션.skipQuoteFollowCheck !== true && (옵션.quoteFollow || !process.env.NODE_TEST_CONTEXT)) {
+    let 못읽음 = false;
+    try {
+      const 후속 = await import('./신사업/후속.mjs');
+      const { report, todo } = await (옵션.quoteFollow || 후속.monitor)({ record: !dryRun });
+      const 줄 = 후속.morning(후속.unseen(todo, new Set(실은견적())));
+      견적할일 = todo.map((x) => x.id);
+      if (줄) 최우선이벤트.push({ id: 'quote-follow', kind: 'quote_follow', needs_attention: true, notify: true, ...줄 });
+      못읽음 = report.unread > 0;
+    } catch { 못읽음 = true; }
+    if (못읽음) 최우선이벤트.push({ id: 'quote-follow-unreadable', kind: 'quote_follow_unreadable', needs_attention: true, notify: true,
+      title: '보낸 견적의 답을 확인하지 못했어요',
+      detail: `손님이 수락했거나 답장했을 수 있어요. 운영 승인함과 회사 메일함을 봐 주세요. ${cs작업실주소()}/?tab=ops-approvals` });
+  }
   // 12-14 첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「오늘 보낼 것 N건」과 운영 승인함 주소, 이틀 멈춤(한 번), 보냈는지 확인 필요를 싣는다.
   //   승인 묶음이 쌓이지 않게 8건 자르기에 묻히지 않는 맨 앞에 둔다. 읽기만 하고, 시험에서는 함수나 보관 폴더를 넘겼을 때만 본다.
   if (옵션.skipOutreachCheck !== true && (옵션.outreachCheck || 옵션.outreachDir || !process.env.NODE_TEST_CONTEXT)) {
@@ -1704,6 +1724,10 @@ async function 실행(옵션 = {}) {
     if (text.includes(clean(이벤트.longDetail, 600)) || text.includes(clean(이벤트.detail, 360))) {
       try { (await import('./lib/상담묶음.mjs')).실은것적기(상담실은파일, 실은상담, 실린, now.getTime()); } catch (e) { console.error(`실은 상담을 적지 못함(다음 점검에 한 번 더 실린다): ${e?.code || 'error'}`); }
     }
+  }
+
+  if (sendResult?.ok === true && 요약.shownIds.includes('quote-follow')) {
+    try { JSON쓰기(견적실은파일, { todo: [...new Set([...실은견적(), ...견적할일])].slice(-1000), at: now.toISOString() }); } catch { /* 다음 점검에 한 번 더 싣는다 */ }
   }
 
   // 발송 성공 후 실제로 본문에 표시한 묶음만 알림 완료로 처리한다.

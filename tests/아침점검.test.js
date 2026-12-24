@@ -1202,6 +1202,52 @@ test('새 AI 상담은 한국어 요약으로 영업 칸에 싣고, 한 통이 �
   } finally { 환경.지우기(); }
 });
 
+test('견적을 보낸 뒤 챙길 손님은 영업 칸에 한 줄로 싣고, 처음 보는 일이 생긴 날에만 다시 알린다(12-25)', async () => {
+  const 환경 = 임시장환경('2026-12-26T00:00:00.000Z');
+  const 수락 = { id: 'a', say: 'accepted' }, 답장 = { id: 'b', say: 'reply' };
+  const 답 = (todo, unread = 0) => ({ report: { unread }, todo });
+  try {
+    const sent = [];
+    let 지금것 = 답([수락]);
+    const 부름 = [];
+    const 공통 = { ...계기판공통(환경, sent), skipWorkflowBoardSync: true, quoteFollow: async (인자) => { 부름.push(인자); return 지금것; } };
+    const 실은파일 = path.join(환경.점검방, 'quote-follow-shown.json');
+    const 날 = (일) => ({ now: new Date(`2026-12-${일}T00:00:00.000Z`) });
+
+    const 마른 = await 아침점검.실행({ ...공통, dryRun: true });
+    assert.match(마른.text, /오늘 볼 영업 기회\n- 견적을 받은 손님에게 새로 챙길 일이 생겼어요\n  수락한 견적 1건\. 수락은 운영 승인함에, 답장은 회사 메일함에 있어요\./);
+    assert.deepEqual([부름, fs.existsSync(실은파일)], [[{ record: false }], false], '마른실행은 기록하지 않는다');
+
+    // 못 나간 날은 적지 않아 다음 날 다시 실리고, 나간 뒤에는 처음 보는 일만 센다
+    await 아침점검.실행({ ...공통, sender: async () => ({ ok: false, error: 'x' }) });
+    assert.ok(!fs.existsSync(실은파일));
+    assert.ok((await 아침점검.실행({ ...공통, ...날(27) })).shownIds.includes('quote-follow'));
+    assert.deepEqual([sent.length, sent[0].opts.silent], [1, true]);
+    assert.ok(!(await 아침점검.실행({ ...공통, ...날(28), dryRun: true })).attentionIds.includes('quote-follow'));
+    지금것 = 답([수락, 답장]);
+    assert.match((await 아침점검.실행({ ...공통, ...날(28) })).text, /생겼어요\n  손님 답장 1건\./);
+    // 하나를 끝내 줄어든 날과, 하루 사라졌다 돌아온 날에는 이미 본 말을 다시 싣지 않는다
+    for (const todo of [[답장], [수락], [수락, 답장], []]) {
+      지금것 = 답(todo);
+      assert.ok(!(await 아침점검.실행({ ...공통, ...날(29) })).attentionIds.includes('quote-follow'), JSON.stringify(todo));
+    }
+
+    // 메일함이나 회사 서버를 읽지 못한 날은 고쳐질 때까지 날마다 한 줄로 알리고, 점검은 끝까지 간다
+    for (const quoteFollow of [async () => 답([수락], 1), async () => { throw new Error('INCOMPLETE'); }]) {
+      for (const 일 of [30, 31]) {
+        const 못읽음 = await 아침점검.실행({ ...공통, ...날(일), quoteFollow });
+        assert.ok(못읽음.shownIds.includes('quote-follow-unreadable') && !못읽음.attentionIds.includes('quote-follow'));
+        assert.match(못읽음.text, /보낸 견적의 답을 확인하지 못했어요\n  .*회사 메일함을 봐 주세요/);
+      }
+    }
+    // 주입이 없거나 끄면 보지 않는다
+    for (const 옵션 of [{ quoteFollow: undefined }, { skipQuoteFollowCheck: true }]) {
+      const 조용 = await 아침점검.실행({ ...공통, ...날(30), dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.some((id) => id.startsWith('quote-follow')));
+    }
+  } finally { 환경.지우기(); }
+});
+
 test('한 통이 길어지는 날에는 AI 상담 글만 짧은 것으로 바꿔 한도 안에 싣는다(12-24)', () => {
   const 상담 = { id: 'ai-consult', needs_attention: true, title: '새 AI 상담 9건', detail: `짧은 상담 글 ${'가'.repeat(350)}`, longDetail: `긴 상담 글 ${'나'.repeat(580)}` };
   const 여유 = 아침점검.본문만들기([상담], null);
