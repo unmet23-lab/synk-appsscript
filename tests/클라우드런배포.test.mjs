@@ -233,49 +233,65 @@ test('배포: 손님이 묶여 있으면 짓기 전에 멈추고, 풀라고 하�
   t.mock.method(console, 'error', () => {});
   /** 구글 대신 답하는 서비스 하나. 지금 판은 s-4고, 배포하면 s-5가 생긴다. 사이에는 짓는 동안, 뒤에는 새 판이 뜨는 동안 남이 바꾼 것 */
   const run = async (traffic, { flag = [], ready = 's-5', during = {}, after = {} } = {}) => {
-    let now = { uri: 'https://s', etag: 'e', template: { containers: [{ image: 'old' }] }, traffic, latestCreatedRevision: 's-4', latestReadyRevision: 's-4' };
+    let now = { uri: 'https://s', etag: 'e1', template: { containers: [{ image: 'old' }] }, traffic, latestCreatedRevision: 's-4', latestReadyRevision: 's-4' };
     const seen = () => ({ ...now, trafficStatuses: now.traffic.map((x) => ({ ...x, revision: x.revision || now.latestReadyRevision })) });
+    let opened = false;
     const sent = [], serving = () => seen().trafficStatuses.filter((x) => x.percent).map((x) => x.revision).join();
     let built = 0;
     const call = async (method, url, body) => {
       if (url.endsWith(':getIamPolicy')) return { ok: true, j: {} };
+      if (url.endsWith(':setIamPolicy')) { opened = true; return { ok: true, j: body.policy }; }
       if (method === 'GET') return { ok: true, status: 200, j: seen() };
+      if (body.etag && body.etag !== now.etag) return { ok: false, status: 409, j: { error: '읽은 뒤에 바뀌었다' } }; // 구글은 바꿀 때마다 새 etag를 주고, 옛것은 거절한다
       sent.push([url.split('updateMask=')[1], JSON.parse(JSON.stringify(body))]);
       now = body.template ? { ...now, template: body.template, latestCreatedRevision: 's-5', latestReadyRevision: ready, ...after } : { ...now, traffic: body.traffic };
+      now.etag = `e${sent.length + 1}`;
       return { ok: true, j: {} };
     };
     const build = async () => { built += 1; Object.assign(now, during); return 'new'; };
     const code = await deployService(parseArgs(['배포', 'synk-test', '--소스', '.', ...flag]), { call, build }).catch((e) => e.message);
-    return { code, built, serving: serving(), masks: sent.map((x) => x[0]), prev: sent[0]?.[1].template.annotations['synk.im/prev-revision'], moved: sent[1]?.[1] };
+    return { code, built, opened, serving: serving(), masks: sent.map((x) => x[0]), prev: sent[0]?.[1].template.annotations['synk.im/prev-revision'], moved: sent[1]?.[1] };
   };
   const plain = await run([LATEST()]);
   assert.deepEqual([plain.code, plain.serving, plain.masks, plain.prev], [0, 's-5', ['ingress,template'], 's-4']);
   const stop = await run([PIN('s-2')]);
-  assert.match(stop.code, /손님이 s-2에 묶여 있어 새 판을 내지 않았다.*--되돌림풀기/);
+  assert.match(stop.code, /손님이 s-2에 묶여 있어 새 판을 내지 않았다.*--되돌림풀기 s-2을/);
   assert.deepEqual([stop.built, stop.masks], [0, []], '이미지를 짓기 전에 멈춘다');
   const raced = await run([LATEST()], { during: { traffic: [PIN('s-2')] } });
   assert.match(raced.code, /손님이 s-2에 묶여 있어/);
   assert.deepEqual([raced.built, raced.masks], [1, []], '짓는 사이에 되돌린 것도 덮지 않는다');
 
-  const flag = ['--되돌림풀기'];
+  const part = await run([LATEST(10), PIN('s-2', 90)]);
+  assert.deepEqual([/손님이 s-2에 묶여 있어/.test(part.code), part.built], [true, 0], '일부만 묶여 있어도 새 판이 그만큼 못 받는다');
+
+  const flag = ['--되돌림풀기', 's-2'];
   const fixed = await run([PIN('s-2'), PIN('s-0', 0, 'try')], { flag });
   assert.deepEqual([fixed.code, fixed.serving, fixed.masks, fixed.prev], [0, 's-5', ['ingress,template', 'traffic'], 's-2']);
-  assert.deepEqual(fixed.moved, { etag: 'e', traffic: [LATEST(), PIN('s-0', 0, 'try')] }, '시험용 주소는 남긴다');
+  assert.deepEqual(fixed.moved, { etag: 'e2', traffic: [LATEST(), PIN('s-0', 0, 'try')] }, '시험용 주소는 남긴다');
   // 새 판이 못 뜨면 손님은 묶여 있던 판에 그대로 있다. 구글의 「최신 판」은 이때 되돌렸던 나쁜 판(s-4)이라 풀면 안 된다
   const dead = await run([PIN('s-2')], { flag, ready: 's-4' });
   assert.match(dead.code, /아직 준비되지 않았거나/);
   assert.deepEqual([dead.serving, dead.masks], ['s-2', ['ingress,template']]);
   const other = await run([PIN('s-2')], { flag, after: { traffic: [PIN('s-1')] } });
   assert.deepEqual([/손님 배분을 바꿔/.test(other.code), other.serving], [true, 's-1'], '그사이 남이 옮긴 손님은 건드리지 않는다');
-  assert.equal((await run([LATEST()], { after: { traffic: [PIN('s-4')] } })).code, 1, '새 판이 떠도 손님이 다른 판에 있으면 성공이 아니다');
-  assert.throws(() => parseArgs(['되돌리기', 'synk-test', '--되돌림풀기']), /쓰지 않는 인자다/);
+  const again = await run([PIN('s-2')], { flag, during: { traffic: [PIN('s-1')] } });
+  assert.deepEqual([/손님이 s-1에 묶여 있어/.test(again.code), again.masks], [true, []], '짓는 사이에 다른 판으로 또 되돌린 것은 보지 못한 것이라 풀지 않는다');
+  for (const [traffic, more, who] of [[[PIN('s-2')], flag, 's-2'], [[LATEST()], [], 's-6']]) {
+    const twice = await run(traffic, { flag: [...more, '--공개'], ready: 's-6', after: { latestCreatedRevision: 's-6', template: { containers: [{ image: 'theirs' }] } } });
+    assert.deepEqual([/다른 세션이 새 판 s-6을 또 내서/.test(twice.code), twice.serving, twice.opened], [true, who, false], '남이 낸 판으로 손님을 옮기거나 그 판을 누구나 보게 열지 않는다');
+  }
+  assert.equal((await run([LATEST()], { flag: ['--공개'] })).opened, true);
+  for (const traffic of [[PIN('s-4')], [LATEST(10), PIN('s-4', 90)]]) assert.equal((await run([LATEST()], { after: { traffic } })).code, 1, '새 판이 떠도 손님이 일부라도 다른 판에 있으면 성공이 아니다');
+  assert.throws(() => parseArgs(['되돌리기', 'synk-test', '--되돌림풀기', 's-2']), /쓰지 않는 인자다/);
+  assert.throws(() => parseArgs(['배포', 'synk-test', '--소스', '.', '--되돌림풀기']), /뒤에 값이 없다/);
 });
 
 test('planDeployTraffic은 손님이 묶여 있는 판을 가려내고, 앞 판은 손님을 모두 받는 판일 때만 적는다', () => {
   const service = (traffic) => ({ latestReadyRevision: 'x/s-4', traffic, trafficStatuses: traffic });
   assert.deepEqual(planDeployTraffic(service([LATEST()])), { prev: 's-4', pinned: [] });
   assert.deepEqual(planDeployTraffic(service([PIN('s-2')])), { prev: 's-2', pinned: ['s-2'] });
-  assert.deepEqual(planDeployTraffic(service([PIN('s-2', 90), PIN('s-1', 10)])), { prev: null, pinned: ['s-2', 's-1'] });
+  assert.deepEqual(planDeployTraffic(service([PIN('s-2', 90), PIN('s-1', 10)])), { prev: null, pinned: ['s-1', 's-2'] });
+  assert.deepEqual(planDeployTraffic(service([LATEST(10), PIN('s-2', 90)])), { prev: null, pinned: ['s-2'] });
   assert.deepEqual(planDeployTraffic(null), { prev: null, pinned: [] }, '처음 만드는 서비스');
   assert.equal(planDeployTraffic({ ...service([LATEST()]), reconciling: true }).prev, null);
   // 시험용 주소가 달린 배분은 손님을 받지 않게만 하고 지우지 않는다

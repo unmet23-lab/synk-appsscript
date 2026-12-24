@@ -69,7 +69,8 @@ function 돌리기(명령, 인자, { cwd, env, input, timeout, 허용 = [0] } = 
 const git = (root, 인자, 옵션 = {}) => String(돌리기('git', ['-c', 'core.quotepath=false', '--no-pager', ...인자], { cwd: root, ...옵션 }).stdout).replace(/\r?\n$/, '');
 const 조상인가 = (root, 앞, 뒤) => 돌리기('git', ['merge-base', '--is-ancestor', 앞, 뒤], { cwd: root, 허용: [0, 1] }).status === 0;
 const 짧게 = (커밋) => String(커밋).slice(0, 10);
-const 숫자빼기 = (글) => 글.replace(/\d+/g, '0');
+/** 문법 오류 글에서 자리만 뺀다. 줄이 밀려도 같은 오류로 알아본다. 원문에 적힌 숫자까지 빼면 다른 줄에 새로 낸 오류가 옛 오류와 같아 보인다. */
+const 자리빼기 = (글) => 글.replace(/\(\d+:\d+\)|\b(?:line|column|position) \d+|^\d+번째 줄/g, '');
 /** 목록에 열쇠가 같은 것이 남아 있으면 하나 쓰고 참을 주는 함수. 같은 것이 여럿이면 개수만큼만 짝짓는다. */
 function 짝짓기(목록, 열쇠 = (x) => x) {
   const 수 = new Map();
@@ -150,7 +151,6 @@ function 더한줄읽기(받기) {
 // ── 안전 ────────────────────────────────────────────────────────────────────
 
 const 열쇠꼴 = Object.freeze([
-  ['비공개 열쇠 파일', /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----(?:(?:\\r)?\\n|\s)*[A-Za-z0-9+/=]{20,}/], // 여러 줄에 걸친 것은 안전검사가 다음 줄까지 본다
   ['AWS 열쇠', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
   ['Google API 열쇠', /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/],
   ['Google 로그인 비밀', /\bGOCSPX-[0-9A-Za-z_-]{20,}/],
@@ -168,13 +168,23 @@ const 열쇠꼴 = Object.freeze([
   ['서버용 JWT', /\beyJ[0-9A-Za-z_-]{10,}\.eyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{20,}/],
 ]);
 
-const 열쇠머리 = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----/, 열쇠몸 = /[A-Za-z0-9+/]{40,}={0,2}|^\s*(?:Proc-Type|DEK-Info):.*/;
+// 비공개 열쇠는 머리 줄 뒤로 몸이 여러 줄 이어진다. 코드나 주석에 적혀 \n, 따옴표, 더하기, #, //로 나뉘어 있어도 잇는다
+const 열쇠덩이 = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----((?:(?:\\[nrt]|[\s"'`,;+\\#*>|/])*(?:(?:Proc-Type|DEK-Info):[^\n\\]*|[A-Za-z0-9+/]{16,}={0,2}))+)/g;
+const 열쇠같은줄 = /PRIVATE KEY-----|^[\s"'`,;+\\#*>|/]*[A-Za-z0-9+/]{40,}/;
 
 /** 시험과 설명에 쓰는 견본 열쇠인가. 무작위로 만든 진짜 열쇠에 우연히 나올 수 없을 만큼 긴 글만 본다(여섯 글자면 천만에 한 번이 안 된다).
  *  이어진 대문자 A만으로는 견본이라 하지 않는다. 빈 바이트가 그렇게 적혀서, OpenSSH 비공개 열쇠의 첫 줄에는 늘 있다. */
 function 견본열쇠(값) {
   const 몸 = 값.replace(/^-----[^-]+-----|^[A-Za-z]+(?:[-_][a-z]+)*[-_:.]|^AIza|^A[KS]IA/, '');
   return /example|sample|dummy-|placeholder|redacted|fixture|abcdefg|1234567/i.test(몸) || /0{8}|[xX]{8}|a{8}/.test(몸) || /[-_](?:fake|test|dummy)(?=[-_]|$)/i.test(값) || new Set(몸.toLowerCase()).size < 7;
+}
+
+/** 글에 든 비공개 열쇠 → [{ 이름, 값, 자리 }]. 값은 몸 전체다. 첫 줄만으로는 가를 수 없다. 암호를 걸지 않은 ssh 열쇠는 첫 줄이 모두 같다. */
+function 비공개열쇠(글) {
+  return [...글.matchAll(열쇠덩이)].map((m) => ({
+    이름: '비공개 열쇠 파일', 값: m[1].replace(/(?:Proc-Type|DEK-Info):[^\n\\]*/g, '').replace(/\\[nrt]|[^A-Za-z0-9+/=]/g, ''),
+    자리: m.index + m[0].length - m[1].length + m[1].search(/[A-Za-z0-9+/]{16}/),
+  })).filter((x) => x.값.length >= 40 && !견본열쇠(x.값));
 }
 
 /** 한 줄에서 찾은 비밀키 → [{ 이름, 값 }]. 웹 화면에 실려도 되는 JWT(anon 열쇠)는 뺀다. */
@@ -197,20 +207,22 @@ const 가림 = (값) => `${값.trim().slice(0, 6)}…(${값.length}자)`;
 
 /** 안전 확인 → { 막음: [글], 알림: [글], 줄: [글] } */
 async function 안전검사({ root, 바탕, 머리 }) {
-  const 막음 = [], 알림 = [], 열쇠들 = new Map(), 표시 = new Map();
-  let 줄수 = 0, 머리줄 = null;
-  const 열쇠보기 = (x) => {
-    const 찾은 = 열쇠찾기(x.글), 몸 = 머리줄 && x.경로 === 머리줄.경로 && x.커밋 === 머리줄.커밋 && x.줄 === 머리줄.줄 + 1 ? 열쇠몸.exec(x.글)?.[0] : null;
-    if (몸 && !견본열쇠(몸)) 찾은.push({ 이름: '비공개 열쇠 파일', 값: 몸 });
-    머리줄 = 열쇠머리.test(x.글) ? x : null;
-    for (const k of 찾은) if (!열쇠들.has(k.값)) 열쇠들.set(k.값, { ...k, 경로: x.경로, 줄: x.줄, 커밋: x.커밋 });
-  };
+  const 막음 = [], 알림 = [], 열쇠들 = new Map(), 표시 = new Map(), 통째로 = new Set();
+  let 줄수 = 0;
+  const 넣기 = (k, 어디) => { const 열쇠 = `${k.값}\0${어디.경로}`; if (!열쇠들.has(열쇠)) 열쇠들.set(열쇠, { ...k, ...어디 }); };
   // 저장소가 공개라 뒤 커밋이 지운 줄도 기록에 남는다. 그래서 끝 모습이 아니라 커밋마다 더한 줄을 본다(합친 커밋은 손으로 고친 자리만)
-  await 줄마다(root, ['log', '-p', '--remerge-diff', '--format=%x01%H', ...차이꼴, `${바탕}..${머리}`], 더한줄읽기((x) => { 줄수++; 열쇠보기(x); }));
-  let 커밋 = null, 번호 = 0; // 커밋 메시지도 함께 올라가 누구나 본다
-  for (const 글 of git(root, ['log', '--format=%x01%H%n%B', `${바탕}..${머리}`]).split('\n')) {
-    if (글[0] === '\x01') { 커밋 = 글.slice(1); 번호 = 0; } else 열쇠보기({ 경로: null, 줄: ++번호, 글, 커밋 });
+  await 줄마다(root, ['log', '-p', '--remerge-diff', '--format=%x01%H', ...차이꼴, `${바탕}..${머리}`], 더한줄읽기(({ 경로, 줄, 글, 커밋 }) => {
+    줄수++;
+    for (const k of 열쇠찾기(글)) 넣기(k, { 경로, 줄, 커밋 });
+    if (열쇠같은줄.test(글)) 통째로.add(`${커밋}:${경로}`);
+  }));
+  // 비공개 열쇠는 여러 줄에 걸치니 그 커밋의 파일을 통째로 본다. 더한 줄만 보면, 머리 줄은 그대로 두고 견본이던 몸만 진짜로 바꾼 것을 놓친다
+  for (const [곳, b] of 내용들(root, [...통째로])) {
+    const 글 = String(b ?? '');
+    for (const k of 비공개열쇠(글)) 넣기(k, { 경로: 곳.slice(곳.indexOf(':') + 1), 줄: 글.slice(0, k.자리).split('\n').length, 커밋: 곳.split(':')[0] });
   }
+  // 커밋 메시지도 함께 올라가 누구나 본다
+  for (const 글 of git(root, ['log', '-z', '--format=%H %B', `${바탕}..${머리}`]).split('\0')) for (const k of [...열쇠찾기(글), ...비공개열쇠(글)]) 넣기(k, { 경로: null, 커밋: 글.split(' ')[0] });
   await 줄마다(root, ['diff', ...차이꼴, 바탕, 머리], 더한줄읽기(({ 경로, 줄, 글 }) => {
     if (!경로 || !/^(?:<{7}|>{7})(?: |$)/.test(글)) return;
     if (!표시.has(경로)) 표시.set(경로, { 줄, 꼴: new Set() });
@@ -218,7 +230,9 @@ async function 안전검사({ root, 바탕, 머리 }) {
   }));
   for (const x of 열쇠들.values()) {
     // 이미 공개된 값은 막아도 되돌릴 수 없어 알리기만 한다(진짜면 새로 발급받을 일이다). 시험 폴더라고 봐주지 않는다. 공개 저장소에서는 어디에 두든 똑같이 보인다
-    const 있던 = Boolean(x.경로) && 돌리기('git', ['grep', '-q', '-F', '-e', x.값, 바탕, '--', x.경로], { cwd: root, 허용: [0, 1] }).status === 0;
+    const 있던 = Boolean(x.경로) && (x.이름 === '비공개 열쇠 파일'
+      ? 비공개열쇠(String([...내용들(root, [`${바탕}:${x.경로}`]).values()][0] ?? '')).some((k) => k.값 === x.값)
+      : 돌리기('git', ['grep', '-q', '-F', '-e', x.값, 바탕, '--', x.경로], { cwd: root, 허용: [0, 1] }).status === 0);
     const 글 = `${x.이름}: ${x.경로 ? `${x.경로}:${x.줄}` : '커밋 메시지'} ${가림(x.값)} (커밋 ${짧게(x.커밋)})`;
     if (있던) 알림.push(`전부터 들어 있던 ${글}`);
     else 막음.push(`${글} — 진짜 열쇠면 그 커밋부터 빼고 다시 쌓는다(뒤에서 지워도 기록에 남는다). 견본이면 값에 EXAMPLE을 넣는다`);
@@ -237,16 +251,25 @@ async function 안전검사({ root, 바탕, 머리 }) {
 // ── 코드: 문법 ──────────────────────────────────────────────────────────────
 
 let 파서 = null;
-const 줄보기 = (줄) => (줄?.trim() ? ` 「${줄.trim().slice(0, 80)}」` : '');
+/** 깨진 자리 둘레의 글. 한 줄로 묶인 파일은 줄머리만 보면 어디가 깨졌는지도, 전부터 있던 오류인지도 알 수 없다 */
+const 줄보기 = (줄, 칸 = 0) => { const 조각 = String(줄 ?? '').slice(Math.max(0, 칸 - 40), 칸 + 40).trim(); return 조각 ? ` 「${조각}」` : ''; };
 /** js 글의 문법 오류 → 글 또는 null. 꼴을 모르면 스크립트와 모듈 어느 쪽으로든 읽히면 괜찮다. */
 function js문법(글, 꼴, { 밖return = 꼴 !== 'module' } = {}) {
   파서 ??= require('acorn');
   const 해보기 = (sourceType) => {
-    try { 파서.parse(글, { ecmaVersion: 'latest', allowHashBang: true, sourceType, allowReturnOutsideFunction: 밖return && sourceType === 'script' }); return null; } catch (e) { return `${e.message}${줄보기(글.split('\n')[e.loc?.line - 1])}`; }
+    try { 파서.parse(글, { ecmaVersion: 'latest', allowHashBang: true, sourceType, allowReturnOutsideFunction: 밖return && sourceType === 'script' }); return null; } catch (e) { return { 곳: e.pos ?? 0, 글: `${e.message}${줄보기(글.split('\n')[e.loc?.line - 1], e.loc?.column)}` }; }
   };
-  if (꼴) return 해보기(꼴);
-  const 첫 = 해보기('script');
-  return 첫 && 해보기('module') && 첫;
+  const 첫 = 해보기(꼴 || 'script'), 둘 = 첫 && !꼴 ? 해보기('module') : 첫;
+  return 둘 && (둘.곳 > 첫.곳 ? 둘 : 첫).글; // 더 멀리 읽은 쪽이 그 파일의 꼴이다. 모듈을 스크립트로 읽은 말은 늘 「첫 import」라, 진짜 오류가 바뀌어도 같아 보인다
+}
+/** JSON 글의 문법 오류 → 글 또는 null. 같은 말의 오류가 다른 줄로 옮겨 간 것을 알아보게 깨진 줄도 적는다. */
+function json문법(글) {
+  try { JSON.parse(글); return null; } catch (e) {
+    const 곳 = /position (\d+)/.exec(e.message)?.[1] ?? (/end of JSON/.test(e.message) ? 글.trimEnd().length : null); // 자리를 말하지 않는 오류는 그 둘레의 글을 스스로 보인다
+    if (곳 === null) return e.message;
+    const 앞 = 글.slice(0, Number(곳)).split('\n');
+    return `${e.message}${줄보기(글.split('\n')[앞.length - 1], 앞.at(-1).length)}`;
+  }
 }
 
 /** html 안 스크립트의 문법 → [오류 글]. 하나가 깨져도 브라우저는 나머지를 읽으니 끝까지 본다. src가 있는 것과 모르는 type(틀 · 셰이더)은 보지 않는다. */
@@ -258,7 +281,7 @@ function html문법(글) {
     let 오류 = null;
     if (['', 'text/javascript', 'application/javascript'].includes(종류)) 오류 = js문법(m[2], 'script', { 밖return: false }); // 브라우저는 함수 밖 return을 못 읽는다
     else if (종류 === 'module') 오류 = js문법(m[2], 'module');
-    else if (['application/json', 'application/ld+json', 'importmap'].includes(종류)) { try { JSON.parse(m[2]); } catch (e) { 오류 = e.message; } }
+    else if (['application/json', 'application/ld+json', 'importmap'].includes(종류)) 오류 = json문법(m[2]);
     if (오류) 나옴.push(`${글.slice(0, m.index).split('\n').length}번째 줄에서 시작하는 스크립트: ${오류}`);
   }
   return 나옴;
@@ -268,17 +291,16 @@ function html문법(글) {
 function 문법(경로, 버퍼) {
   if (버퍼.length > 8 << 20 || 버퍼.includes(0)) return [];
   const 글 = 버퍼.toString('utf8').replace(/^\uFEFF/, '');
-  const json = (s) => { try { JSON.parse(s); return null; } catch (e) { return e.message; } };
   const 하나 = (오류) => (오류 ? [오류] : []);
   switch (path.posix.extname(경로).toLowerCase()) {
     case '.js': case '.gs': return 하나(js문법(글));
     case '.cjs': return 하나(js문법(글, 'script'));
     case '.mjs': return 하나(js문법(글, 'module'));
     case '.html': case '.htm': return html문법(글);
-    case '.json': return /(?:^|\/)(?:[jt]sconfig[^/]*|\.vscode\/[^/]*)\.json$/.test(경로) ? [] : 하나(json(글)); // 이 둘은 주석을 쓴다
-    case '.jsonl': return 글.split('\n').flatMap((줄, i) => 하나(줄.trim() && json(줄)).map((오류) => `${i + 1}번째 줄: ${오류}`));
+    case '.json': return /(?:^|\/)(?:[jt]sconfig[^/]*|\.vscode\/[^/]*)\.json$/.test(경로) ? [] : 하나(json문법(글)); // 이 둘은 주석을 쓴다
+    case '.jsonl': return 글.split('\n').flatMap((줄, i) => 하나(줄.trim() && json문법(줄)).map((오류) => `${i + 1}번째 줄: ${오류}`));
     case '.ts': case '.tsx': case '.jsx': case '.mts': case '.cts': {
-      try { require('esbuild').transformSync(글, { loader: { '.tsx': 'tsx', '.jsx': 'jsx' }[path.posix.extname(경로).toLowerCase()] || 'ts', logLevel: 'silent' }); return []; } catch (e) { return [`${e.errors?.[0]?.text || e.message}${줄보기(e.errors?.[0]?.location?.lineText)}`]; }
+      try { require('esbuild').transformSync(글, { loader: { '.tsx': 'tsx', '.jsx': 'jsx' }[path.posix.extname(경로).toLowerCase()] || 'ts', logLevel: 'silent' }); return []; } catch (e) { return [`${e.errors?.[0]?.text || e.message}${줄보기(e.errors?.[0]?.location?.lineText, e.errors?.[0]?.location?.column)}`]; }
     }
     default: return [];
   }
@@ -338,7 +360,7 @@ function 문법검사({ root, 바탕, 머리, 바뀐 }) {
   for (const x of 걸린) {
     const 옛 = 옛것.get(`${바탕}:${x.경로}`), 종류 = 파이썬종류(x.경로);
     // 전부터 깨져 있던 파일이라고 통째로 봐주면 새로 낸 오류가 그 뒤에 숨는다. 같은 글에서 난 같은 오류만 전부터 있던 것이다
-    const 전부터 = 짝짓기(!옛 ? [] : 종류 ? [...(파이썬문법(종류, [[x.경로, 옛.toString('utf8')]])?.values() || [])] : 문법(x.경로, 옛), 숫자빼기);
+    const 전부터 = 짝짓기(!옛 ? [] : 종류 ? [...(파이썬문법(종류, [[x.경로, 옛.toString('utf8')]])?.values() || [])] : 문법(x.경로, 옛), 자리빼기);
     const 새것 = x.오류들.filter((글) => !전부터(글)), 보일 = 새것.length ? 새것 : x.오류들;
     (새것.length ? 막음 : 알림).push(`문법 오류${새것.length ? '' : '(전부터 있던 것)'}: ${x.경로} — ${보일.slice(0, 3).join(' / ')}${보일.length > 3 ? ` 등 ${보일.length}곳` : ''}`);
   }
@@ -627,8 +649,8 @@ function 이름다듬기(글) {
 /** 내 커밋을 바탕(최신 master) 위에 얹는다 → { 커밋 } | { 없음: true } | { 충돌: [파일] }. 작업본과 가지는 건드리지 않는다. */
 function 후보짓기(root, 바탕, 내, 제목, env = process.env) {
   if (조상인가(root, 내, 바탕)) return { 없음: true };
-  // 최신 master 바로 위의 커밋 하나면 그대로 쓴다. 커밋이 여럿이거나 가지에서 master를 받아 합쳤으면 master를 첫 부모로 다시 묶는다. 그래야 나중에 그 커밋 하나로 이번 변경만 되돌아간다
-  if (돌리기('git', ['rev-parse', '-q', '--verify', `${내}^1`], { cwd: root, 허용: null }).stdout.trim() === 바탕) return { 커밋: 내 };
+  // 최신 master 바로 위의 커밋 하나면 그대로 쓴다. 커밋이 여럿이거나 스스로 합친 커밋이면 master를 첫 부모로 다시 묶는다. 그래야 나중에 그 커밋 하나로 이번 변경만 되돌아간다
+  if (git(root, ['log', '-1', '--format=%P', 내]) === 바탕) return { 커밋: 내 };
   const r = 돌리기('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', 바탕, 내], { cwd: root, 허용: [0, 1] });
   const 칸 = r.stdout.split('\0').filter(Boolean);
   if (r.status === 1) return { 충돌: [...new Set(칸.slice(1))] };
