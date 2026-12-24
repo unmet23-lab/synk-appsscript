@@ -26,6 +26,7 @@ const TRAIN_BUS_SCALE = 0.46;
 const PAD_BUS_SCALE = 0.52;
 const BREATH_BUS_SCALE = 0.6;
 const PREVIEW_GAIN = 0.24; // 약 -12dB
+const TAIL_MS = 2000; // 마지막 소리가 다 사그라들기를 기다리는 시간
 
 export const DEFAULT_LAYERS = Object.freeze({
   brown: 0.55,
@@ -243,13 +244,29 @@ export function padVoices(chordHz) {
   return { triangleHz, sineHz };
 }
 
+/** 소리 장치가 서 있는 상태. 아이폰은 전화, 알람, 화면 잠금, 다른 앱 뒤에 interrupted로 남는다 */
+const HALTED = Object.freeze(['suspended', 'interrupted']);
+
+/**
+ * 아이폰은 무음 스위치가 켜져 있으면 웹 소리를 통째로 막는다. 음악 앱과 같은 갈래(playback)로 바꾸면 들리지만, 그동안 다른 앱의 음악은 멈춘다.
+ * 이 설정이 없는 브라우저에서는 아무 일도 하지 않는다
+ */
+function claimSpeaker(on) {
+  try {
+    const session = globalThis.navigator?.audioSession;
+    const type = on ? 'playback' : 'auto';
+    if (session && session.type !== type) session.type = type;
+  } catch (_) { /* 무시 */ }
+}
+
 function resolveAudioContextClass(explicit) {
   if (explicit) return explicit;
   const g = typeof globalThis !== 'undefined' ? globalThis : {};
   return g.AudioContext || g.webkitAudioContext || null;
 }
 
-export function createSoundEngine({ AudioContextClass } = {}) {
+/** onCut = 소리가 앱 밖에서 멎으면 true로, 다시 나면 false로 부른다. 받는 쪽이 숨도 함께 멈추고 잇는다 */
+export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
   let ctx = null;
   let nodes = null;
   let buffers = null;
@@ -259,8 +276,12 @@ export function createSoundEngine({ AudioContextClass } = {}) {
   let protocol = null;
   let mix = sanitizeMix(DEFAULT_MIX);
   let lastBreath = null;
+  let breathAt = null; // 앞 숨을 받은 때(소리 장치의 시계)
   let fadeGain = 1;
   let suspendTimer = null;
+  let before = ''; // 소리 장치의 앞 상태
+  let halting = false; // 장치를 앱이 스스로 재우는 중
+  let cut = false; // 소리가 앱 밖에서 멎어 숨도 함께 멈춘 채
   let modeChanges = 0;
   const fallbacks = { waveShaper: false, merger: false, analyser: false };
 
@@ -314,6 +335,8 @@ export function createSoundEngine({ AudioContextClass } = {}) {
     const Ctor = resolveAudioContextClass(AudioContextClass);
     if (!Ctor) throw new Error('SYNK Calm: AudioContext unavailable');
     ctx = new Ctor();
+    before = ctx.state;
+    ctx.addEventListener?.('statechange', heed);
     return ctx;
   }
 
@@ -537,8 +560,14 @@ export function createSoundEngine({ AudioContextClass } = {}) {
     setParam(nodes.amDepthGain.gain, amDepth / 2, tc);
   }
 
+  /** 시작한 숨에 들리는 소리가 있는지 */
+  const loud = () => running && !previewing && (mix.binauralEnabled || Object.values(mix.layers).some((v) => v > 0));
+  /** 들리는 숨을 쉬는 동안만 스피커를 잡는다. 첫 화면의 미리 듣기는 무음 스위치를 따르고, 소리를 모두 끈 손님은 듣던 음악을 이어 듣는다 */
+  const holdSpeaker = () => claimSpeaker(loud());
+
   function applyLevels(tc = PARAM_TC) {
     if (!nodes) return;
+    holdSpeaker();
     setParam(nodes.noiseGain.gain, noiseLevelTarget(), tc);
     setParam(nodes.rainGain.gain, rainLevelTarget(), tc);
     setParam(nodes.windGain.gain, windLevelTarget(), tc);
@@ -588,8 +617,41 @@ export function createSoundEngine({ AudioContextClass } = {}) {
     }
   }
 
+  /**
+   * 낼 소리가 없으면 장치를 재운다. 켜 두면 숨이 끝난 뒤에도 배터리를 쓰고, 화면을 잠근 채 잠든 손님의 휴대폰이 깨어 있다.
+   * 밖에서 이미 멎었으면 손대지 않는다. 앱이 한 번 더 재우면 잠금 화면의 재생이 듣지 않는다
+   */
+  function doze(ms) {
+    clearSuspendTimer();
+    if (typeof ctx?.suspend !== 'function' || typeof setTimeout !== 'function') return;
+    suspendTimer = setTimeout(() => {
+      suspendTimer = null;
+      if ((running && !paused) || ctx?.state !== 'running') return;
+      halting = true;
+      try { Promise.resolve(ctx.suspend()).catch(() => { halting = false; }); } catch (_) { halting = false; }
+    }, ms);
+    suspendTimer?.unref?.();
+  }
+
+  /**
+   * 잠금 화면의 멈춤, 이어폰의 단추, 이어폰을 빼는 일, 전화는 앱에 묻지 않고 소리 장치부터 세운다. 그대로 두면 숨만 소리 없이 흘러간다.
+   * 소리를 모두 끄고 눈으로 쉬는 숨은 상관없이 흐른다
+   */
+  function heed() {
+    const was = before;
+    before = ctx.state;
+    if (before === 'running') {
+      halting = false;
+      if (cut) { cut = false; onCut?.(false); }
+      if (!running || paused) doze(TAIL_MS); // 전화를 받는 사이에 끝냈거나 멈춘 숨. 장치만 다시 켜졌으니 도로 재운다
+    } else if (was === 'running' && HALTED.includes(before)) {
+      if (halting) { halting = false; if (running && !paused) resumeContext(); } // 멈추자마자 이어 한 손님
+      else if (!paused && loud()) { cut = true; onCut?.(true); }
+    }
+  }
+
   function resumeContext() {
-    if (ctx && ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+    if (ctx && HALTED.includes(ctx.state) && typeof ctx.resume === 'function') {
       try { return Promise.resolve(ctx.resume()).catch(() => undefined); } catch (_) { return Promise.resolve(); }
     }
     return Promise.resolve();
@@ -607,6 +669,7 @@ export function createSoundEngine({ AudioContextClass } = {}) {
         else if (v && typeof v === 'object' && v.src) { safeDisconnect(v.src); safeDisconnect(v.gain); }
         else safeDisconnect(v);
       }
+      holdSpeaker(); // 소리가 다 사그라든 뒤에 스피커를 놓는다
     };
     if (typeof setTimeout === 'function' && when > now()) {
       const timer = setTimeout(disconnectAll, Math.ceil((when - now()) * 1000) + 50);
@@ -618,6 +681,7 @@ export function createSoundEngine({ AudioContextClass } = {}) {
     start(p, mixOverride) {
       if (!p) throw new Error('SYNK Calm: protocol required');
       previewing = false;
+      cut = false;
       if (running && nodes) {
         api.setMode(p, mixOverride);
         clearSuspendTimer();
@@ -717,30 +781,29 @@ export function createSoundEngine({ AudioContextClass } = {}) {
       if (!running || paused) return;
       paused = true;
       setParam(nodes.masterGain.gain, SILENT, 0.08);
-      clearSuspendTimer();
-      if (ctx && typeof ctx.suspend === 'function' && typeof setTimeout === 'function') {
-        suspendTimer = setTimeout(() => {
-          suspendTimer = null;
-          if (paused && ctx && typeof ctx.suspend === 'function') {
-            try { Promise.resolve(ctx.suspend()).catch(() => undefined); } catch (_) { /* 무시 */ }
-          }
-        }, 320);
-        if (suspendTimer && typeof suspendTimer.unref === 'function') suspendTimer.unref();
-      }
+      doze(320);
     },
 
     resume() {
       if (!running || !paused) return Promise.resolve();
       clearSuspendTimer();
       paused = false;
+      cut = false;
       const pr = resumeContext();
       setParam(nodes.masterGain.gain, masterTarget(), 0.15);
       return pr;
     },
 
+    /** 소리가 나야 할 때인데 장치가 멎어 있으면 다시 켠다. 멈춘 숨의 소리는 그대로 둔다 */
+    wake() {
+      return running && !paused ? resumeContext() : Promise.resolve();
+    },
+
     stop() {
-      clearSuspendTimer();
+      doze(TAIL_MS);
       previewing = false;
+      breathAt = null;
+      cut = false;
       if (!running || !nodes) {
         running = false;
         paused = false;
@@ -797,11 +860,16 @@ export function createSoundEngine({ AudioContextClass } = {}) {
       if (!running || !nodes) return;
       const preset = presetOf(protocol);
       const cutoffBase = isNum(state.currentLowpassHz) ? state.currentLowpassHz : (preset.lowpassStartHz || 600);
-      setParam(nodes.noiseFilter.frequency, cutoffBase * (0.85 + 0.3 * bv), 0.12);
-      if (isNum(state.currentAmHz)) setParam(nodes.amOsc.frequency, state.currentAmHz, 0.2);
-      setParam(nodes.breathFilter.frequency, 160 + bv * 460, 0.1);
-      setParam(nodes.breathGain.gain, breathGainTarget(bv), 0.1);
-      if (!paused) setParam(nodes.masterGain.gain, masterTarget(), 0.1);
+      // 화면이 꺼져 숨이 1초에 한 번만 올 때는 그만큼 느리게 따라가, 소리가 계단처럼 튀지 않는다
+      const t = now();
+      const slow = breathAt === null ? 0 : Math.min(0.6, Math.max(0, t - breathAt) * 0.5);
+      breathAt = t;
+      const glide = (tc) => Math.max(tc, slow);
+      setParam(nodes.noiseFilter.frequency, cutoffBase * (0.85 + 0.3 * bv), glide(0.12));
+      if (isNum(state.currentAmHz)) setParam(nodes.amOsc.frequency, state.currentAmHz, glide(0.2));
+      setParam(nodes.breathFilter.frequency, 160 + bv * 460, glide(0.1));
+      setParam(nodes.breathGain.gain, breathGainTarget(bv), glide(0.1));
+      if (!paused) setParam(nodes.masterGain.gain, masterTarget(), glide(0.1));
     },
 
     getMix() {

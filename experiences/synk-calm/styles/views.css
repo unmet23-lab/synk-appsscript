@@ -34,9 +34,10 @@
 .dim-word { grid-area: 2 / 1 / 3 / 4; justify-self: center; color: var(--ink-2); }
 .dim.is-out .dim-sec { font-weight: 300; }
 /* 시작 단추는 구슬이다. 구슬은 무대가 그리고, 여기에는 그 위에 얹힌 글과 누를 자리만 있다 */
-.ball { position: absolute; left: 0; top: 0; width: calc(var(--ball) * 2); height: calc(var(--ball) * 2); margin: calc(var(--ball) * -1) 0 0 calc(var(--ball) * -1); padding-bottom: calc(var(--ball) * 0.12); border-radius: 50%; display: grid; align-content: center; justify-items: center; gap: calc(var(--ball) * 0.1); color: var(--satin-ink); will-change: transform; }
-.ball-label { font: 680 max(13px, calc(var(--ball) * 0.3)) / 1 var(--kr); letter-spacing: -0.045em; }
-.ball-label::after, .calm .ball:focus-visible > .ball-label { font-weight: 900; }
+.ball { position: absolute; left: 0; top: 0; width: calc(var(--ball) * 2); height: calc(var(--ball) * 2); margin: calc(var(--ball) * -1) 0 0 calc(var(--ball) * -1); padding-bottom: clamp(0px, calc((var(--ball) - 26px) * 0.5), calc(var(--ball) * 0.12)); border-radius: 50%; display: grid; align-content: center; justify-items: center; gap: calc(var(--ball) * 0.1); color: var(--satin-ink); will-change: transform; }
+/* 작은 휴대폰에서는 구슬도 작다. 글이 가장자리에 걸리지 않게 한 단계 줄이고 두 줄을 구슬 가운데로 내린다 */
+.ball-label { font: 680 min(max(13px, calc(var(--ball) * 0.3)), max(12px, calc(var(--ball) * 0.42))) / 1 var(--kr); letter-spacing: -0.045em; }
+.ball-label::after, .calm:where(:not(.by-hand)) .ball:focus-visible > .ball-label { font-weight: 900; }
 .ball-min { font: 500 max(12px, calc(var(--ball) * 0.21)) / 1 var(--kr); letter-spacing: -0.02em; opacity: 0.62; }
 /* 넓은 첫 화면에서는 제목과 한마디와 고르기가 왼쪽 아래에 한 묶음으로 선다. 한마디는 젤리 아래에서 숨을 읽는 말과 같은 줄에 온다 */
 @media (min-height: 560px) {
@@ -49,6 +50,7 @@
 
 /* ------------------------------------------------------------------ 세션: 구슬 바로 아래에 지금 숨, 오른쪽에 남은 시간. 구슬과 숫자가 한 세로줄에 있어 눈이 옮겨 다니지 않는다 */
 .session .head { left: calc(var(--now) - var(--hand)); right: calc(var(--safe-r) + var(--edge) + var(--u) * 0.5 + 190px); bottom: calc(var(--safe-b) + clamp(26px, var(--u) * 0.46, 64px) + 24px); display: flex; align-items: baseline; align-items: last baseline; gap: calc(var(--u) * 0.26); }
+:where(.calm[data-count="clock"]) .session .head { right: calc(var(--safe-r) + var(--edge) + 110px); } /* 남은 시간이 크게 선 장면은 단추 옆에 시계가 없어, 그만큼 글이 넓게 앉는다 */
 .session .dock { left: auto; gap: calc(var(--u) * 0.5); }
 .count { --n: calc(var(--u) * 1.6); display: flex; align-items: baseline; transition: opacity 400ms linear; }
 .num { font: var(--w, 300) var(--n) / 0.76 var(--num); font-variant-numeric: tabular-nums; letter-spacing: -0.065em; transform: translateX(calc(var(--bear, 0) * 1em)); }
@@ -96,7 +98,7 @@
 .done .title { font-size: calc(var(--u) * 0.72); }
 .done .feel { margin-top: calc(var(--u) * 0.2); }
 .ask { margin-top: calc(var(--u) * 0.08); font: 600 clamp(16px, var(--u) * 0.25, 34px) / 1.35 var(--kr); letter-spacing: -0.04em; }
-.lift { --from: calc(var(--crest) - var(--u) * 0.6); position: absolute; left: 0; right: 0; top: var(--from); height: calc(var(--floor) - var(--from) + var(--u) * 1.12); cursor: grab; touch-action: none; }
+.lift { --from: calc(var(--crest) - var(--u) * 0.6); position: absolute; left: 0; right: 0; top: var(--from); height: calc(var(--floor) - var(--from) + max(var(--u) * 1.12, var(--row) + 36px)); cursor: grab; touch-action: none; }
 .calm[data-wide="true"] .lift { clip-path: inset(0 0 0 calc(var(--jelly) - 12px)); } /* 넓은 화면에서 왼쪽 글을 눌러도 답이 바뀌지 않는다 */
 .lift.is-dragging { cursor: grabbing; }
 .lift > * { position: absolute; left: 0; top: 0; pointer-events: none; }
@@ -106,9 +108,9 @@
 .lift-now { padding-top: calc(var(--u) * 0.11); font-weight: 700; font-size: clamp(17px, var(--u) * 0.22, 30px); letter-spacing: -0.045em; }
 .lift-end { color: var(--ink-2); transition: opacity 200ms linear; }
 /* 고른 말이 곁에 오면 끝의 말은 비켜 준다 */
-.lift.is-rated:is([data-score="1"], [data-score="2"]) .is-low, .lift.is-rated:is([data-score="4"], [data-score="5"]) .is-high { opacity: 0; }
+.lift.is-rated:is([data-score="1"], [data-score="2"]) .is-low, .lift.is-rated:is([data-score="4"], [data-score="5"]) .is-high, .lift-end.is-near { opacity: 0; }
 .done .quiet { margin-left: -20px; }
-.lift:focus-visible .lift-end, .lift:focus-visible .lift-now { font-weight: 800; }
+:where(.calm:not(.by-hand)) .lift:focus-visible .lift-end, :where(.calm:not(.by-hand)) .lift:focus-visible .lift-now { font-weight: 800; }
 
 /* ------------------------------------------------------------------ 휴대폰 세로 */
 @media (max-width: 860px) and (orientation: portrait), (max-width: 559px) {
@@ -129,6 +131,9 @@
   /* 남은 시간이 큰 장면에서는 숨 방향이 숫자 아래, 멈춤 단추와 같은 줄에 선다 */
   .calm[data-count="clock"] .session .head { display: grid; align-content: space-between; bottom: calc(var(--safe-b) + clamp(16px, var(--u) * 0.5, 28px)); }
   .calm[data-count="clock"] .session .phase { font-size: clamp(18px, var(--u) * 0.36, 28px); margin-bottom: calc(32px - 0.6em); }
+  /* 안내는 그 줄 위에 얹는다. 아래에 두면 멈춤 단추 밑으로 파고들고, 뜨고 사라질 때마다 숨 방향이 위아래로 튄다 */
+  .calm[data-count="clock"] .session .words { position: relative; }
+  .calm[data-count="clock"] .session .guide { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 8px; }
   .unit { font-size: 17px; }
   .calm .phase { font-size: max(18px, calc(var(--u) * 0.5)); }
   .calm[data-count="none"] .phase { font-size: calc(var(--u) * 0.86); }
@@ -191,6 +196,7 @@
   .scenes .jelly-thumb { top: 5px; bottom: 5px; }
   .scenes .jelly-btn { height: 40px; padding: 0 12px; font-size: 14.5px; }
   .session .head { right: calc(var(--safe-r) + var(--edge) + var(--u) * 0.5 + 165px); bottom: calc(var(--safe-b) + 32px); }
+  :where(.calm[data-count="clock"]) .session .head { right: calc(var(--safe-r) + var(--edge) + 110px); }
   .count { --n: min(calc(var(--u) * 1.6), 74px); }
   .calm[data-count="clock"] .count { --n: min(calc(var(--u) * 1.4), 68px); }
   .unit { font-size: 16px; }
@@ -211,6 +217,6 @@
 @media (orientation: landscape) and (max-height: 289px) and (min-width: 560px) {
   .calm { --bar: 42px; }
   .calm .top :is(.icon-btn, .text-btn, .quiet-link) { height: 42px; min-height: 0; }
-  .home .feel, .dim-word { display: none; }
+  .feel, .dim-word { display: none; }
   .ball-label { font-size: 12px; }
 }

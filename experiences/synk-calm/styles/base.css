@@ -84,11 +84,12 @@ body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .calm.is-opening .stage { opacity: 0; }
 
 /* ------------------------------------------------------------------ 초점은 굵기로
- * 고리나 판을 두르지 않고 같은 색의 글이 굵어진다. 굵어질 폭은 처음부터 잡아 두어 옆이 밀리지 않는다 */
+ * 고리나 판을 두르지 않고 같은 색의 글이 굵어진다. 굵어질 폭은 처음부터 잡아 두어 옆이 밀리지 않는다.
+ * 손가락이나 마우스로 다니는 동안(by-hand)에는 알리지 않는다. 글을 적는 칸만은 늘 알린다 */
 .calm [data-label] { display: inline-grid; justify-items: center; }
 .calm [data-label]::after { content: attr(data-label); height: 0; overflow: hidden; visibility: hidden; font-weight: 800; }
-.calm :focus-visible > [data-label], .calm :focus-visible > .menu-label, .calm :focus-visible > .menu-text > .menu-label { font-weight: 800; }
-.calm .icon-btn:focus-visible svg { stroke-width: 3; }
+.calm:where(:not(.by-hand)) :focus-visible > [data-label], .calm:where(:not(.by-hand)) :focus-visible > .menu-label, .calm:where(:not(.by-hand)) :focus-visible > .menu-text > .menu-label { font-weight: 800; }
+.calm:where(:not(.by-hand)) .icon-btn:focus-visible svg { stroke-width: 3; }
 @media (forced-colors: active) { .calm :focus-visible { outline: 2px solid Highlight; outline-offset: 2px; } }
 
 /* ------------------------------------------------------------------ 위 줄 */
@@ -114,8 +115,8 @@ body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .quiet-link { display: inline-flex; align-items: center; gap: 2px; min-height: 48px; font-size: 14px; white-space: nowrap; color: var(--ink-2); transition: color 200ms linear; }
 .quiet-link svg { width: 17px; height: 17px; }
 .has-fine-pointer .quiet-link:hover { color: #fff; }
-.quiet-link:focus-visible { font-weight: 800; color: #fff; }
-.quiet-link:focus-visible svg { stroke-width: 3; }
+:where(.calm:not(.by-hand)) .quiet-link:focus-visible { font-weight: 800; color: #fff; }
+:where(.calm:not(.by-hand)) .quiet-link:focus-visible svg { stroke-width: 3; }
 .icon-btn { width: 48px; height: 48px; display: grid; place-items: center; color: #fff; transition: opacity 200ms linear; }
 .text-btn { height: 48px; padding: 0 14px; font: 500 16px/1 var(--kr); letter-spacing: -0.02em; transition: opacity 200ms linear; }
 .has-fine-pointer .icon-btn:hover, .has-fine-pointer .text-btn:hover { opacity: 0.6; }
@@ -175,7 +176,7 @@ body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .jelly-thumb.is-on { opacity: 1; }
 .jelly-btn { height: 44px; padding: 0 16px; font: 500 15px/1 var(--kr); letter-spacing: -0.03em; color: #fff; white-space: nowrap; transition: color 200ms linear; }
 .jelly-btn[data-on="true"] { color: var(--satin-ink); font-weight: 700; }
-.calm .jelly-btn[data-on="true"]:focus-visible > [data-label], .calm .jelly-btn > [data-label]::after { font-weight: 900; } /* 고른 칸은 이미 굵어서 초점이 서면 더 굵어진다 */
+.calm:where(:not(.by-hand)) .jelly-btn[data-on="true"]:focus-visible > [data-label], .calm .jelly-btn > [data-label]::after { font-weight: 900; } /* 고른 칸은 이미 굵어서 초점이 서면 더 굵어진다 */
 
 /* ------------------------------------------------------------------ 켜고 끄기 */
 .switch { flex: none; position: relative; width: 52px; height: 32px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); transition: background 260ms linear; }

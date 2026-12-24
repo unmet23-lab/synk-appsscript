@@ -520,6 +520,153 @@ test('pause, resume, stop', async () => {
   engine.destroy();
 });
 
+test('밖에서 멎은 소리 장치는 wake로 다시 켜고, 손님이 멈춘 소리는 그대로 둔다', async () => {
+  const { engine, ctx } = startEngine('reset');
+  for (const state of ['interrupted', 'suspended']) { // 아이폰은 전화나 화면 잠금 뒤에 interrupted로 남는다
+    ctx.state = state;
+    await engine.wake();
+    assert.equal(ctx.state, 'running', state);
+  }
+  const calls = ctx.resumeCalls;
+  await engine.wake();
+  assert.equal(ctx.resumeCalls, calls); // 도는 중에는 부르지 않는다
+  engine.pause();
+  ctx.state = 'interrupted';
+  await engine.wake();
+  assert.equal(ctx.state, 'interrupted');
+  await engine.resume(); // 손님이 이어 하기를 누르면 interrupted에서도 돌아온다
+  assert.equal(ctx.state, 'running');
+  engine.stop();
+  ctx.state = 'suspended';
+  await engine.wake();
+  assert.equal(ctx.state, 'suspended');
+  engine.destroy();
+});
+
+test('소리가 앱 밖에서 멎으면 숨도 함께 멈추고, 다시 나면 함께 이어진다', async () => {
+  const Base = makeMockCtx();
+  const Ctx = class extends Base { // 상태가 바뀌면 알리는 소리 장치
+    addEventListener(_name, fn) { this.tell = fn; }
+    go(state) { this.state = state; this.tell?.(); }
+    resume() { this.resumeCalls++; if (this.state !== 'running') this.go('running'); return Promise.resolve(); }
+    suspend() { this.suspendCalls++; if (this.state === 'running') this.go('suspended'); return Promise.resolve(); }
+  };
+  const nap = (ms) => new Promise((done) => setTimeout(done, ms));
+  let session = null;
+  const sound = createSoundEngine({ AudioContextClass: Ctx, onCut: (cut) => { if (cut) session.pause(); else session.resume(); } });
+  session = createSessionEngine({ soundEngine: sound, storage: createCalmStorage(memStore()), scheduleFrame: () => 0, cancelFrame: () => {} });
+  const status = () => session.getState().status;
+  session.start();
+  const ctx = Base.instances[0];
+  assert.equal(status(), 'running');
+  for (const halted of ['suspended', 'interrupted']) { // 잠금 화면의 멈춤과 이어폰은 suspended, 전화는 interrupted
+    ctx.go(halted);
+    assert.equal(status(), 'paused', halted);
+    await nap(360);
+    assert.equal(ctx.suspendCalls, 0, '앱이 한 번 더 재우면 잠금 화면의 재생이 듣지 않는다');
+    ctx.go('running');
+    assert.equal(status(), 'running', halted);
+  }
+  // 멈춘 채 앱으로 돌아온 손님은 앱의 단추로 이어 간다
+  ctx.go('suspended');
+  session.resume();
+  assert.deepEqual([status(), ctx.state], ['running', 'running']);
+  // 앱에서 멈춘 숨은 장치가 밖에서 켜져도 멈춰 있다
+  session.pause();
+  await nap(360);
+  assert.equal(ctx.suspendCalls, 1);
+  ctx.go('running');
+  assert.equal(status(), 'paused');
+  session.resume();
+  // 장치가 다 잠들기 전에 이어 하면 소리가 남는다
+  let land = null;
+  ctx.suspend = () => { land = () => ctx.go('suspended'); return Promise.resolve(); };
+  session.pause();
+  await nap(360);
+  session.resume();
+  land();
+  assert.deepEqual([status(), ctx.state], ['running', 'running']);
+  // 소리를 모두 끄고 눈으로 쉬는 숨은 상관없이 흐른다
+  session.setMix({ layers: Object.fromEntries(LAYER_KEYS.map((k) => [k, 0])), binauralEnabled: false });
+  ctx.go('interrupted');
+  assert.equal(status(), 'running');
+  ctx.go('running');
+  session.stop();
+  ctx.go('suspended');
+  assert.equal(status(), 'completed');
+  session.destroy();
+  sound.destroy();
+});
+
+test('낼 소리가 없으면 장치를 재우고, 다시 시작하면 깨운다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { engine, ctx } = startEngine('reset');
+  const seen = () => [ctx.state, ctx.suspendCalls];
+  engine.stop();
+  t.mock.timers.tick(1900);
+  assert.deepEqual(seen(), ['running', 0], '마지막 소리가 다 사그라들기를 기다린다');
+  engine.start(P('reset')); // 끝 화면의 「다시 시작하기」
+  t.mock.timers.tick(5000);
+  assert.deepEqual(seen(), ['running', 0]);
+  engine.stop();
+  engine.stop();
+  t.mock.timers.tick(2100);
+  assert.deepEqual(seen(), ['suspended', 1]);
+  engine.previewMode(P('focus')); // 첫 화면으로 가면 다시 깬다
+  t.mock.timers.tick(5000);
+  assert.deepEqual(seen(), ['running', 1]);
+  engine.stopPreview();
+  t.mock.timers.tick(2100);
+  assert.deepEqual(seen(), ['suspended', 2]);
+  engine.destroy();
+});
+
+test('숨을 시작한 동안만 아이폰의 무음 스위치를 넘고, 미리 듣기와 소리를 모두 끈 숨은 다른 앱의 음악을 막지 않는다', async () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const audioSession = { type: 'auto' };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { audioSession } });
+  try {
+    const engine = createSoundEngine({ AudioContextClass: makeMockCtx() });
+    engine.previewMode(P('reset'));
+    assert.equal(audioSession.type, 'auto');
+    engine.stopPreview();
+    engine.start(P('reset'));
+    assert.equal(audioSession.type, 'playback');
+    engine.pause();
+    assert.equal(audioSession.type, 'playback');
+    const { layers } = engine.getMix();
+    engine.setLayers(Object.fromEntries(Object.keys(layers).map((k) => [k, 0])));
+    assert.equal(audioSession.type, 'auto');
+    engine.setLayers(layers);
+    assert.equal(audioSession.type, 'playback');
+    engine.stop();
+    assert.equal(audioSession.type, 'playback'); // 사그라드는 동안은 그대로 두고, 다 사그라들면 놓는다
+    await new Promise((done) => setTimeout(done, 460));
+    assert.equal(audioSession.type, 'auto');
+    engine.destroy();
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', had); else delete globalThis.navigator;
+  }
+});
+
+test('숨이 1초에 한 번만 와도 소리가 계단처럼 튀지 않게 느리게 따라간다', () => {
+  const { engine, ctx } = startEngine('reset');
+  const n = engine.getNodes();
+  const b = evaluateBreathState(P('reset'), 90, 180);
+  const pace = () => n.breathGain.gain.events.at(-1).tc;
+  engine.updateBreath(b);
+  ctx.currentTime += 0.016;
+  engine.updateBreath(b);
+  assert.ok(close(pace(), 0.1));
+  ctx.currentTime += 1;
+  engine.updateBreath(b);
+  assert.ok(close(pace(), 0.5));
+  ctx.currentTime += 30;
+  engine.updateBreath(b);
+  assert.ok(close(pace(), 0.6));
+  engine.destroy();
+});
+
 test('최소 Mock 환경 폴백 (WaveShaper, Merger, Analyser 없음)', () => {
   const { engine, ctx } = startEngine('focus', { minimal: true });
   const n = engine.getNodes();
