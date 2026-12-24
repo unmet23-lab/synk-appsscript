@@ -32,6 +32,20 @@ def warehouse():
 
 
 lib = health.load_legacy(warehouse())
+
+
+def setUpModule():
+    # gather() also reads the settings of the work-backup app on this PC. Every test starts from a stand-in whose last copy is
+    # never old, so the real app's state cannot change a result; B2CopyTests writes its own.
+    global app_settings
+    app_settings = tempfile.TemporaryDirectory()
+    health.B2COPY['settings'] = Path(app_settings.name) / 'settings.json'
+    health.B2COPY['settings'].write_text(json.dumps({'lastBackup': {'at': '2099-01-01T00:00:00Z', 'bytes': 1e9}}), encoding='utf-8')
+
+
+def tearDownModule(): app_settings.cleanup()
+
+
 spec = importlib.util.spec_from_file_location('command', REPO / 'tools' / 'backup-command.py')
 command = importlib.util.module_from_spec(spec); spec.loader.exec_module(command)
 
@@ -864,7 +878,7 @@ class SpaceGuardTests(unittest.TestCase):
         lib.atomic_json(self.root / 'onedrive.json', {'status': 'healthy', 'lastSuccessAt': lib.stamp(self.now)})
         config = {'components': [{'id': 'onedrive', 'receipt': 'onedrive.json', 'maxAgeHours': 2}]}
         summary = health.gather(self.root, lib, config, {'onedrive': {'exists': True, 'enabled': True, 'result': 0}}, self.now)
-        self.assertEqual([x['id'] for x in summary['components']], ['onedrive', 'space', 'capacity', 'vault', 'frozen'])
+        self.assertEqual([x['id'] for x in summary['components']], ['onedrive', 'space', 'capacity', 'vault', 'frozen', 'b2copy'])
         self.assertEqual((summary['status'], summary['issues']), ('healthy', []))
         (self.root / health.SPACE_GUARD['receipt']).write_text('{broken', encoding='utf-8')
         self.assertEqual(health.space_guard(self.root, lib, None, self.now)['status'], 'not_ready')
@@ -1043,7 +1057,8 @@ class RetentionStepTests(unittest.TestCase):
     def test_new_checks_do_not_block_recovery_before_their_first_run(self):
         summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
         self.assertEqual([(x['id'], x['status']) for x in summary['components']],
-                         [('space', 'not_ready'), ('capacity', 'not_ready'), ('vault', 'not_ready'), ('frozen', 'not_ready')])
+                         [('space', 'not_ready'), ('capacity', 'not_ready'), ('vault', 'not_ready'), ('frozen', 'not_ready'),
+                          ('b2copy', 'healthy')])
         self.assertEqual(summary['status'], 'healthy')
         self.capacity(used5=2.6)
         summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
@@ -1128,6 +1143,96 @@ class FrozenArchiveTests(unittest.TestCase):
         self.frozen('failed', groups=[self.group('다운로드-20261102', missing_or_bad=149)])
         summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
         self.assertEqual((summary['status'], summary['issues']), ('attention', [{'component': 'frozen', 'code': 'FROZEN_ARCHIVE_MISSING'}]))
+
+class B2CopyTests(unittest.TestCase):
+    """The work-backup app's copy outside Google, judged from the app's settings file alone."""
+    CAP = 'client.PutObject: Cannot upload files, storage cap exceeded. See the Caps & Alerts page to increase your cap.'
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.root = Path(self.temp.name)
+        self.now = dt.datetime(2026, 12, 24, 13, tzinfo=dt.timezone.utc)
+        self.file = self.root / 'settings.json'
+        self.patch = patch.dict(health.B2COPY, {'settings': self.file}); self.patch.start()
+
+    def tearDown(self): self.patch.stop(); self.temp.cleanup()
+
+    def ago(self, hours): return self.now - dt.timedelta(hours=hours)
+
+    def settings(self, hours=1, **value):
+        # The app writes Windows round-trip times: seven decimals and the local offset.
+        at = self.ago(hours).astimezone(dt.timezone(dt.timedelta(hours=9))).strftime('%Y-%m-%dT%H:%M:%S.8324997+09:00')
+        self.file.write_text(json.dumps({'lastBackup': {'id': 'x', 'at': at, 'files': 3, 'bytes': 112.5e9}, 'lastPartial': None,
+            'health': {'status': 'ok', 'checkedAt': lib.stamp(self.ago(24 * 20))}, **value}), encoding='utf-8')
+
+    def row(self, **options): return health.b2_copy(self.root, lib, self.now, **options)
+
+    def test_a_copy_within_a_day_is_healthy_even_while_the_last_try_failed(self):
+        self.settings(23, lastError=self.CAP)
+        row = self.row()
+        self.assertEqual((row['status'], row['codes'], row['detail']), ('healthy', [], '112.5GB'))
+        self.assertEqual(lib.instant(row['lastSuccessAt']).replace(microsecond=0), self.ago(23))
+
+    def test_a_day_without_a_copy_is_missed_and_names_the_cap(self):
+        self.settings(26)
+        self.assertEqual((self.row()['status'], self.row()['codes'], self.row()['detail']), ('missed', ['BACKUP_STALE'], '25시간째 새 사본 없음'))
+        for where in ('lastError', 'warning'):
+            self.settings(26, **{where: self.CAP})
+            row = self.row()
+            self.assertEqual((row['status'], row['codes']), ('missed', ['B2_DAILY_CAP', 'BACKUP_STALE']))
+            self.assertEqual(row['detail'], '25시간째 새 사본 없음, 저장소의 하루 한도에 막힘')
+        self.assertIsNotNone(row['lastSuccessAt'])
+        # The capacity of a drive is not a daily cap.
+        self.settings(26, lastError='backup capacity exceeded somewhere')
+        self.assertEqual(self.row()['codes'], ['BACKUP_STALE'])
+        self.file.write_text('{}', encoding='utf-8')
+        self.assertEqual((self.row()['status'], self.row()['detail'], self.row()['lastSuccessAt']), ('missed', '끝난 사본이 아직 없음', None))
+
+    def test_a_night_asleep_is_not_a_missed_copy(self):
+        self.settings(30)
+        self.assertEqual(self.row(suspended=[(self.ago(20), self.ago(10))])['status'], 'healthy')
+        self.assertEqual(self.row(suspended=[(self.ago(20), self.ago(18))])['status'], 'missed')
+        self.assertEqual(self.row(suspended=lambda: None)['status'], 'missed')
+
+    def test_a_partial_copy_counts_until_the_whole_one_is_three_days_old(self):
+        self.settings(30, lastPartial={'at': lib.stamp(self.ago(1)), 'unreadable': 2})
+        self.assertEqual((self.row()['status'], self.row()['codes']), ('healthy', []))
+        self.assertEqual(lib.instant(self.row()['lastSuccessAt']), self.ago(1))
+        self.settings(80, lastPartial={'at': lib.stamp(self.ago(1)), 'unreadable': 2})
+        self.assertEqual((self.row()['status'], self.row()['codes']), ('attention', ['B2_COPY_PARTIAL']))
+        # An old partial note beside a newer whole copy says nothing.
+        self.settings(2, lastPartial={'at': lib.stamp(self.ago(90)), 'unreadable': 2})
+        self.assertEqual(self.row()['status'], 'healthy')
+
+    def test_a_failed_whole_check_and_a_pause(self):
+        self.settings(1, health={'status': 'attention', 'checkedAt': lib.stamp(self.ago(1))})
+        self.assertEqual((self.row()['status'], self.row()['codes']), ('attention', ['B2_COPY_CHECK_FAILED']))
+        self.settings(1, health=None)
+        self.assertEqual(self.row()['status'], 'healthy')
+        self.settings(50, pausedUntil=lib.stamp(self.ago(-3)))
+        self.assertEqual((self.row()['status'], self.row()['codes']), ('paused', []))
+        self.settings(50, pausedUntil=lib.stamp(self.ago(3)))
+        self.assertEqual(self.row()['status'], 'missed')
+
+    def test_a_missing_or_broken_settings_file_is_told(self):
+        self.assertEqual((self.row()['status'], self.row()['codes']), ('unknown', ['RECEIPT_MISSING']))
+        for text in ('{broken', '[1]', ''):
+            self.file.write_text(text, encoding='utf-8')
+            self.assertEqual((self.row()['status'], self.row()['codes']), ('unknown', ['RECEIPT_UNREADABLE']))
+        # Fields of another shape do not stop the whole check.
+        self.file.write_text(json.dumps({'lastBackup': 'x', 'lastPartial': [1], 'health': 'ok', 'pausedUntil': 5}), encoding='utf-8')
+        self.assertEqual(self.row()['status'], 'missed')
+
+    def test_the_alarm_carries_the_label_and_reason_but_none_of_the_apps_text(self):
+        self.settings(26, lastError=self.CAP + ' C:/Users/someone/private', sources=['C:/Users/someone/private'], accountKey='K004secret')
+        summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
+        self.assertEqual((summary['status'], summary['issues']),
+                         ('attention', [{'component': 'b2copy', 'code': 'B2_DAILY_CAP'}, {'component': 'b2copy', 'code': 'BACKUP_STALE'}]))
+        event = health.choose_event(summary, {}, self.now, lib)[0]
+        self.assertIn('구글 밖 사본(업무 백업 앱): 25시간째 새 사본 없음, 저장소의 하루 한도에 막힘', event['body'])
+        self.assertNotRegex(json.dumps([summary, event], ensure_ascii=False), 'someone|private|K004secret|PutObject')
+        # The digest reads at most 20 rows, and an id it accepts.
+        self.assertRegex(health.B2COPY['id'], r'^[a-z][a-z0-9-]{0,30}$')
+
 
 class ServerStatusTests(unittest.TestCase):
     """read-status.cjs healthOf: research receipts that checked collect and found it absent are failed (GB1)."""
