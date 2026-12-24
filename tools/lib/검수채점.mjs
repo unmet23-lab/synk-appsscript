@@ -27,31 +27,33 @@ export async function 한문제({ 뿌리, 문제, 누가, 관점, 띄우기, 도
       맞힘: 맞힌것.length, 겪을것: 맞힌것.filter((f) => f.얼마나 !== '드묾' || f.되돌릴수없음).length, 다른흠: 지적.filter((f) => 진짜인가(f) && !맞았나(f)).length,
       헛지적: 셈('헛지적'), 확인안됨: 셈('확인안됨'),
       제목: 지적.map((f) => `${맞았나(f) ? '맞힘' : f.판정}(${f.얼마나}): ${f.제목}`), ...(끝남 ? {} : { 막힘: r.까닭 || '결과를 남기지 않았다' }) };
-  } finally { 사본닫기(자리); }
+  } finally { try { 사본닫기(자리); } catch { /* 낡은것치우기가 다음에 치운다 */ } }
 }
 
 export async function 채점(뿌리, o, { 띄우기, 도구 }) {
   const 자리 = 도구.기록뿌리(뿌리), 문제집 = JSON.parse(fs.readFileSync(path.join(자리, '문제집.json'), 'utf8'));
   const 볼것 = o.남은.length ? 문제집.filter((x) => o.남은.includes(x.이름)) : 문제집, 누가 = o.누가 || 'gpt', 관점 = o.관점 || '하루';
+  let 막힘 = 0;
   for (const 문제 of 볼것) {
     if (!git(뿌리, ['cat-file', '-t', 문제.고친판], { 봐줌: true })) { console.log(`${문제.이름}: 판이 사라졌다`); continue; }
     const 줄 = { 때: new Date().toISOString(), ...await 한문제({ 뿌리, 문제, 누가, 관점, 띄우기, 도구 }) };
-    if (줄.막힘 && !줄.지적) { console.log(`${문제.이름}: 막혔다(${줄.막힘})`); continue; }
+    if (줄.막힘 && !줄.지적) { 막힘++; console.log(`${문제.이름}: 막혔다(${줄.막힘})`); continue; }
     fs.appendFileSync(path.join(자리, '채점.jsonl'), `${JSON.stringify(줄)}\n`);
     console.log(`${문제.이름}: 맞힘 ${줄.맞힘}(겪을 것 ${줄.겪을것}), 다른 흠 ${줄.다른흠}, 헛지적 ${줄.헛지적}, ${줄.분}분`);
   }
-  return 채점표(자리);
+  채점표(자리);
+  return 막힘 && 막힘 === 볼것.length ? 3 : 0;
 }
 
 /** 눈과 관점마다: 문제 몇 개 가운데 몇 개에서 실제 흠을 찾았나, 문제당 몇 개, 헛지적, 걸린 분. 같은 문제를 다시 재면 마지막 것만 센다. */
 export function 채점표(자리) {
   const 마지막 = new Map();
-  for (const l of fs.readFileSync(path.join(자리, '채점.jsonl'), 'utf8').trim().split('\n')) { const x = JSON.parse(l); 마지막.set(`${x.누가} ${x.관점} ${x.문제}`, x); }
+  let 글 = ''; try { 글 = fs.readFileSync(path.join(자리, '채점.jsonl'), 'utf8').trim(); } catch { /* 아직 잰 것이 없다 */ }
+  for (const l of 글 ? 글.split('\n') : []) { const x = JSON.parse(l); 마지막.set(`${x.누가} ${x.관점} ${x.문제}`, x); }
   const 묶음 = Map.groupBy([...마지막.values()].filter((x) => !x.막힘 || x.지적), (x) => `${눈[x.누가].이름}, ${x.관점}`);
   for (const [이름, 줄] of 묶음) {
     const 합 = (k) => 줄.reduce((a, x) => a + (x[k] || 0), 0);
     console.log(`${이름}: 문제 ${줄.length}개 가운데 ${줄.filter((x) => x.맞힘).length}개에서 고쳤던 흠을 찾음, 맞힘 ${합('맞힘')}(겪을 것 ${합('겪을것')}), 다른 흠 ${합('다른흠')}, 헛지적 ${합('헛지적')}, 확인 안 됨 ${합('확인안됨')}, 문제당 ${Math.round(합('분') / 줄.length)}분`);
   }
-  return 0;
 }
 

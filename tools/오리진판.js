@@ -1634,6 +1634,7 @@ function 반영판정(장, { 효력, 준값 = {}, 묶음정보 = null, 확인하
     for (const x of 묶음) {
       const 끝 = 묶음끝이름(x).toLowerCase();
       const m = 표준묶음식.exec(끝);
+      if (!m && 깨보기기록(x)) return 걸림(`검수 「${x}」의 이름이 origin-${장.id}로 시작하지 않는다. 다른 장의 검수로 보인다`); // 새 검수는 이름을 우리가 정한다. 제멋대로인 이름은 옛 묶음에만 있다
       if (!m && 판밖닫기) {
         if (판밖기록에적힘(장, 끝)) continue;
         return 걸림(`검수묶음 「${x}」이 이 장의 묶음인지 알 수 없다. 판 밖에서 맡은 뒤의 기록에 그 이름이 없다. 이 장을 만들며 받은 묶음이면 적기 ${장.id} --글 "검수 묶음 ${묶음끝이름(x)}"로 먼저 남긴다`);
@@ -1817,17 +1818,19 @@ function 검수폴더(이름) {
   return path.join(공용임시(), '검수', 이름);
 }
 
-/** 새 검수(tools/검수.mjs 깨보기)의 기록. 없으면 null이고, 그때는 예전 묶음으로 본다. */
+/** 새 검수(tools/검수.mjs 깨보기)의 기록들. 닫은 이름을 다시 쓰면 이름--2로 이어지므로 여럿일 수 있고, 마지막이 지금 것이다. 없으면 null이고, 그때는 예전 묶음으로 본다. */
 function 깨보기기록(이름) {
   if (/[\\/]/.test(이름)) return null;
-  return JSON읽기(path.join(process.env.SYNK_REVIEW_HOME || path.join(공용임시(), '깨보기'), 이름.toLowerCase(), '기록.json'));
+  const 기록들 = require('./lib/검수기록.mjs').이어진기록(path.join(__dirname, '..'), 이름.toLowerCase());
+  return 기록들.length ? 기록들 : null;
 }
 
-/** 새 검수 기록 → 묶음 정보. 기록 하나가 화면과 백엔드를 함께 덮는다. 작은 고침을 함께 낸 시험으로 닫은 것은 읽은 눈 대신 그렇게 적는다. */
-function 깨보기읽기(이름, g) {
+/** 새 검수 기록들 → 묶음 정보. 기록 하나가 화면과 백엔드를 함께 덮는다. 작은 고침을 함께 낸 시험으로 닫은 것은 읽은 눈 대신 그렇게 적는다. */
+function 깨보기읽기(이름, 기록들) {
+  const g = 기록들.at(-1);
   if (!g.닫음) return { 이름, 까닭: `아직 닫히지 않았다. node tools/검수.mjs 깨보기 ${이름.toLowerCase()}를 다시 쳐서 닫는다` };
   const 이름표 = { gpt: 'GPT', fable: 'Fable', opus: 'Opus' };
-  const 읽은 = [...new Set((g.회차 || []).flatMap((r) => r.눈들 || []).map((e) => 이름표[e.누가]).filter(Boolean))];
+  const 읽은 = [...new Set(기록들.flatMap((x) => x.회차 || []).flatMap((r) => r.눈들 || []).map((e) => 이름표[e.누가]).filter(Boolean))];
   return { 이름, 종류: g.화면 ? '화면' : '백엔드', 깨보기: true, 읽은: 읽은.length ? 읽은 : ['함께 낸 시험'], 생략: false, 까닭: null };
 }
 
@@ -1847,7 +1850,7 @@ function 검수묶음읽기(이름) {
 
 /** 검수묶음읽기의 몸. 지나온은 합침 고리를 따라온 묶음 이름들이다(배열의 map에서 순번이 들어오지 않게 바깥과 나눴다). */
 function 묶음폴더읽기(이름, 지나온) {
-  const 깬기록 = 깨보기기록(이름);
+  const 깬기록 = 지나온.length ? null : 깨보기기록(이름); // 옛 합침 고리가 잇는 앞은 언제나 옛 묶음이다
   if (깬기록) return 깨보기읽기(이름, 깬기록);
   const 폴더 = 검수폴더(이름);
   const 목록파일 = path.join(폴더, '묶음.json');
@@ -1915,7 +1918,7 @@ function 검수확인스크립트() {
 /** 검수 묶음과 그 앞 고리들(목록.앞을 따라)의 묶음.json에 적힌 파일 경로를 모은다(--확인커밋 판에 꺼낼 파일). */
 function 묶음경로모으기(이름) {
   const 깬기록 = 깨보기기록(이름);
-  if (깬기록) return 깬기록.파일들 || [];
+  if (깬기록) return [...new Set(깬기록.flatMap((g) => g.파일들 || []))];
   const 경로들 = new Set();
   const 본 = new Set();
   const 걷기 = (o) => {
@@ -2038,11 +2041,12 @@ function 검수묶음확인(이름, 옵션 = {}) {
 function 검수도구확인(이름, 저장소, 더 = []) {
   const 깬기록 = 깨보기기록(이름);
   if (깬기록 && 더.includes('--대조없이')) return 깨보기읽기(이름, 깬기록).까닭;
+  const 제한ms = 깬기록 ? 4 * 검수확인MS : 검수확인MS; // 새 검수는 닫은 뒤 바뀐 파일이 있으면 쌓인 시험을 다시 돌린다
   const r = spawnSync(process.execPath, 깬기록 ? [path.join(__dirname, '검수.mjs'), '확인', 이름.toLowerCase()] : [검수확인스크립트(), '확인', 이름, '--저장소', 저장소, ...더], {
-    cwd: 깬기록 ? 저장소 : undefined, encoding: 'utf8', timeout: 깬기록 ? 4 * 검수확인MS : 검수확인MS, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
+    cwd: 깬기록 ? 저장소 : undefined, encoding: 'utf8', timeout: 제한ms, windowsHide: true, maxBuffer: 64 * 1024 * 1024,
   });
   if (!r.error && r.status === 0) return null;
-  if (r.error && r.error.code === 'ETIMEDOUT') return `확인이 ${검수확인MS / 1000}초 안에 끝나지 않았다`;
+  if (r.error && r.error.code === 'ETIMEDOUT') return `확인이 ${제한ms / 1000}초 안에 끝나지 않았다`;
   let 까닭 = '';
   try {
     const j = JSON.parse(r.stdout || '');

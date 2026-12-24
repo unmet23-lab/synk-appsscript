@@ -1,6 +1,7 @@
 // 재현 시험을 돌려 「왜 빨간가」까지 읽는다. 검수자와 tools/검수.mjs가 같은 눈으로 보도록 둘 다 이 파일을 쓴다.
 //   node 검수돌리기.mjs <시험 파일…>       파일마다 상태 한 줄
 //   node 검수돌리기.mjs --표본 <표본 파일>  { 이름: () => 답 } 표를 돌려 답을 JSON으로. 두 판의 답을 견주는 데 쓴다
+//   node 검수돌리기.mjs --꺼내기 <폴더…>    사본에 없는 폴더를 꺼낸다
 // 사본에 복사해 쓰므로 node에 든 것만 부른다. 이 파일은 node:test의 리포터이기도 하다.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -67,6 +68,7 @@ export function 시험환경(자리, env = process.env) {
   fs.mkdirSync(집, { recursive: true });
   const 원집 = os.homedir(), 원앱 = env.LOCALAPPDATA || path.join(원집, '.cache');
   Object.assign(새, { HOME: 집, USERPROFILE: 집, APPDATA: 집, LOCALAPPDATA: 집, TEMP: 집, TMP: 집, TMPDIR: 집,
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*',
     PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH || path.join(원앱, 'ms-playwright'),
     PYTHONUSERBASE: env.PYTHONUSERBASE || path.join(env.APPDATA || path.join(원집, '.local'), 'Python') });
   return 새;
@@ -77,8 +79,11 @@ function 끄기(자식) {
   else { try { process.kill(-자식.pid, 'SIGKILL'); } catch { 자식.kill('SIGKILL'); } }
 }
 
+/** 리포터가 낸 줄만 고른다. 제품이 화면에 찍은 글이나 JSON이 앞에 붙어 있어도 가려낸다. */
+const 사건읽기 = (줄) => { const i = 줄.indexOf('{"type":"test:'); try { return i < 0 ? [] : [JSON.parse(줄.slice(i))]; } catch { return []; } };
+
 /** 시험 파일 하나. 안 끝나는 시험은 node의 시간 제한으로 멈추지 않으므로 여기서 끊는다. */
-export function 시험하나(자리, 시험파일, { 제한ms = 90_000, env = 시험환경(자리) } = {}) {
+export function 시험하나(자리, 시험파일, { 제한ms = 180_000, env = 시험환경(자리) } = {}) {
   return new Promise((끝) => {
     if (!fs.existsSync(path.join(자리, 시험파일))) return 끝({ 상태: '시험없음', 글: '시험 파일이 없다' });
     const 자식 = spawn(process.execPath, [`--test-reporter=${pathToFileURL(나).href}`, 시험파일], { cwd: 자리, env, windowsHide: true, detached: !윈도, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -89,8 +94,7 @@ export function 시험하나(자리, 시험파일, { 제한ms = 90_000, env = �
     자식.on('error', (e) => { clearTimeout(시계); 끝({ 상태: '시험잘못', 글: e.message }); });
     자식.on('close', (종료) => {
       clearTimeout(시계);
-      const 사건들 = 글.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
-      끝(시험읽기({ 사건들, 오류글, 종료, 시간초과, 시험파일 }));
+      끝(시험읽기({ 사건들: 글.split('\n').flatMap(사건읽기), 오류글, 종료, 시간초과, 시험파일 }));
     });
   });
 }
@@ -112,7 +116,20 @@ export function 표본답(자리, 표본파일, { 제한ms = 60_000 } = {}) {
 /** 두 답에서 달라진 것 [{ 이름, 전, 뒤 }]. 한쪽에만 있는 이름은 견주지 않는다. */
 export const 달라진답 = (전, 뒤) => !전 || !뒤 ? [] : Object.keys(뒤).filter((k) => k in 전 && 전[k] !== 뒤[k]).map((k) => ({ 이름: k, 전: 전[k], 뒤: 뒤[k] }));
 
-if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--표본') {
+/** 검수자가 부를 폴더를 꺼낸다. GPT의 울타리는 .git에 쓰지 못해 git sparse-checkout이 막히므로 색인을 밖에 둔다. 적어 둔 이름은 도구가 같은 폴더를 제 판으로 맞출 때 쓴다. */
+function 폴더꺼내기(폴더들) {
+  const 색인 = path.resolve('검수자료', `색인-${process.pid}`);
+  const git = (...a) => spawnSync('git', ['-c', 'safe.directory=*', '-c', 'core.sparseCheckout=false', ...a], { env: { ...process.env, GIT_INDEX_FILE: 색인 }, encoding: 'utf8', windowsHide: true });
+  for (const d of 폴더들) {
+    const r = [['read-tree', '--empty'], ['read-tree', `--prefix=${d}/`, `HEAD:${d}`], ['checkout-index', '-q', '-a', '-f']].map((a) => git(...a)).find((x) => x.status);
+    if (!r) fs.appendFileSync(path.join('재현', '꺼낸폴더.txt'), `${d}\n`);
+    console.log(r ? `못 꺼냄 ${d}: ${(r.stderr || r.error?.message || '').trim()}` : `꺼냄 ${d}`);
+  }
+  fs.rmSync(색인, { force: true });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--꺼내기') 폴더꺼내기(process.argv.slice(3).map((d) => 슬래시(d).replace(/^\/+|\/+$/g, '')));
+else if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--표본') {
   const 답 = {};
   for (const [이름, 부르기] of Object.entries((await import(pathToFileURL(path.resolve(process.argv[3])).href)).default)) {
     try { 답[이름] = inspect(await 부르기(), { depth: 6, sorted: true, breakLength: Infinity, maxArrayLength: 60, maxStringLength: 600 }); } catch (e) { 답[이름] = `오류: ${e?.message || e}`; }

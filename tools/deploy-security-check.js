@@ -295,13 +295,15 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기
   const 자료 = 배포후보읽기(root);
   let 사슬 = null;
   let 검수확인 = null, 검수줄 = null;
-  if (생략 !== null) {
-    // 깨 본 기록은 배포를 막는 문이 아니다. 깨지는 시험으로 확인한 흠을 고치지도 넘기지도 않은 채 그 파일이 그대로 나갈 때만 멈춘다.
-    const { 나가기전, 열린흠글 } = await import(require('url').pathToFileURL(path.join(__dirname, 'lib', '검수기록.mjs')).href);
-    const r = 나가기전(root, 자료.파일.map((x) => path.join(root, x.경로)));
+  // 깨 본 기록은 배포를 막는 문이 아니다. 깨지는 시험으로 확인한 흠을 고치지도 넘기지도 않은 채 그 파일이 그대로 나갈 때만 멈춘다.
+  const { 나가기전, 열린흠글 } = await import(require('url').pathToFileURL(path.join(__dirname, 'lib', '검수기록.mjs')).href);
+  const 열린흠보기 = () => {
+    const r = 나가기전(root, 자료.파일.map((x) => ({ 파일: path.join(root, x.경로), 내용: x.버퍼 })));
     if (r.열림.length) throw new Error(열린흠글(r.열림));
-    검수줄 = [r.줄, 생략].filter((x, i, a) => x && a.indexOf(x) === i).join('. ');
-  } else {
+    return [r.줄, 생략].filter((x, i, a) => x && a.indexOf(x) === i).join('. ');
+  };
+  if (생략 !== null) 검수줄 = 열린흠보기();
+  else {
     const 모듈 = await import(require('url').pathToFileURL(path.join(__dirname, '검수묶음.mjs')).href);
     검수확인 = 모듈.검수확인;
     const 증거 = await 검수확인(검수, { 저장소: root });
@@ -320,7 +322,7 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기
     if (!git(['ls-tree', 'origin/master', '--', x.경로]).toString().startsWith('100644 ') || !git(['ls-files', '--stage', '--', x.경로]).toString().startsWith('100644 ')) throw new Error(`배포 파일 모드가 검수 후보와 다르다: ${x.경로}`);
     if (!git(['cat-file', '--filters', `origin/master:${x.경로}`]).equals(x.버퍼)) throw new Error(`배포 파일이 origin/master와 다르다: ${x.경로}`);
   }
-  git(['diff', '--quiet', 'origin/master', '--', 'tools/deploy-security-check.js', 'tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/검수기록.mjs', 'tools/배포판점검.js', '.claude/hooks/lib/clasp-project.js']);
+  git(['diff', '--quiet', 'origin/master', '--', 'tools/deploy-security-check.js', 'tools/검수묶음.mjs', 'tools/lib/검수증명.mjs', 'tools/lib/검수기록.mjs', 'tools/lib/검수판정.mjs', 'tools/lib/검수사본.mjs', 'tools/배포판점검.js', '.claude/hooks/lib/clasp-project.js']);
   const 임시기준 = fs.realpathSync(os.tmpdir());
   const snapshot = fs.mkdtempSync(path.join(임시기준, 'synk-reviewed-deploy-'));
   const 상태 = { 단계: '준비', ...(생략 === null ? { 검수 } : { 검수줄 }), deployment, versionNumber: null, 설명: description, ...(사슬 ? { 사슬 } : {}) };
@@ -351,7 +353,7 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기
     if (생략 === null) {
       const 직전검수 = await 검수확인(검수, { 저장소: root });
       if (!직전검수.통과 || !같은후보(직전검수.증명?.배포후보, 자료.후보)) throw new Error('clasp 호출 전 검수 증거·소스·후보가 바뀌었다');
-    }
+    } else 열린흠보기(); // 배포 목록을 받는 사이에 새로 확인된 흠
     상태.단계 = 'HEAD push 시도';
     clasp실행(['push', '--force'], snapshot);
     상태.단계 = 'HEAD push 완료·고정 버전 생성 시도';

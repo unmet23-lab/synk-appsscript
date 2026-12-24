@@ -7,6 +7,7 @@
  *   node tools/검수.mjs 넘김 <이름> <번호,…> --까닭 "<왜 안 고치나>"
  *   node tools/검수.mjs 확인 [이름 | 경로…]   고치지 않은 흠이 남았으면 2, 아니면 0. 검수한 적이 없어도 0이다(배포를 막는 관문이 아니다)
  *   node tools/검수.mjs 치우기 <이름> · 숫자 · 채점
+ * 닫힌 이름을 다시 쓰면 이름--2로 새로 열고, 닫은 뒤 바뀐 파일만 본다. 앞에서 고친 흠의 시험은 이어 와서 다시 돌린다.
  *
  * 깨보기의 차례
  *   처음: 60줄까지의 작은 고침이고 함께 낸 시험이 앞 판에서 빨갛고 지금 초록이면 그대로 닫는다. 아니면 검수자를 부른다(보통 20분, 배경으로 돌린다).
@@ -19,11 +20,11 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { 갈래정하기, 결과읽기, 나눌줄, 남은막음, 다른관문, 두눈줄, 막는가, 보고글, 빨강, 작은줄, 제품줄, 진짜인가, 판정하기, 한번더 } from './lib/검수판정.mjs';
+import { 갈래정하기, 결과읽기, 나눌줄, 남은막음, 다른관문, 두눈줄, 막는가, 모든지적, 보고글, 빨강, 작은줄, 제품줄, 진짜인가, 판정하기, 한번더 } from './lib/검수판정.mjs';
 import { 달라진답, 시험들, 표본답 } from './lib/검수돌리기.mjs';
-import { git, 공용뿌리, 꺼낸폴더, 나무, 바뀐파일, 사본닫기, 사본맞추기, 사본뿌리, 사본열기, 슬래시, 임시커밋, 저장소뿌리, 커밋찾기 } from './lib/검수사본.mjs';
+import { git, 공용뿌리, 꺼낸폴더, 나무, 더꺼내기, 바뀐파일, 사본닫기, 사본맞추기, 사본뿌리, 사본열기, 슬래시, 안에든, 우리사본인가, 임시커밋, 저장소뿌리, 커밋찾기 } from './lib/검수사본.mjs';
 import { 눈, 눈띄우기 } from './lib/검수눈.mjs';
-import { 기록뿌리, 기록쓰기, 기록자리, 모든기록, 이름꼴, 기록읽기 as 있는기록 } from './lib/검수기록.mjs';
+import { 기록뿌리, 기록쓰기, 기록자리, 다음이름, 모든기록, 이름꼴, 이어진기록, 기록읽기 as 있는기록 } from './lib/검수기록.mjs';
 
 const 도구 = path.dirname(fileURLToPath(import.meta.url));
 const 시험꼴 = /\.test\.[cm]?js$/, 표본이름 = '표본.mjs';
@@ -40,18 +41,30 @@ function 인자읽기(argv) {
     else throw new 멈춤(`모르는 인자이거나 값이 없다: ${argv[i]}`);
   }
   if (o.누가 && !눈[o.누가]) throw new 멈춤(`--누가는 ${Object.keys(눈).join(', ')} 가운데 하나다`);
+  if (o.쓴이 && !['claude', 'gpt', 'gemini'].includes(o.쓴이)) throw new 멈춤('--쓴이는 claude, gpt, gemini 가운데 하나다');
   return o;
 }
 
 // ── 기록 ─────────────────────────────────────────────
+const 지금 = () => new Date().toISOString();
+/** 그 이름의 지금 기록. 닫힌 뒤 다시 연 것이 있으면 마지막 것이고, 이름--2처럼 번호까지 적으면 바로 그것이다. */
 function 기록읽기(뿌리, 이름) {
   if (!이름꼴.test(이름 || '')) throw new 멈춤('검수 이름은 영문 소문자, 숫자, 붙임표로 적는다(예: solio-order-1224)');
-  return 있는기록(뿌리, 이름);
+  return /--\d+$/.test(이름) ? 있는기록(뿌리, 이름) : 이어진기록(뿌리, 이름).at(-1) || null;
 }
 const 장부파일 = (뿌리) => path.join(기록뿌리(뿌리), '장부.jsonl');
 /** 회차와 닫힘마다 숫자 한 줄. 기록을 치워도 남아 얼마나 찾고 얼마나 걸렸는지 잴 수 있다. */
-const 장부적기 = (뿌리, 줄) => { try { fs.appendFileSync(장부파일(뿌리), `${JSON.stringify({ 때: new Date().toISOString(), ...줄 })}\n`); } catch { /* 숫자를 못 적어도 검수는 간다 */ } };
-const 살아있나 = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const 장부적기 = (뿌리, 줄) => { try { fs.appendFileSync(장부파일(뿌리), `${JSON.stringify({ 때: 지금(), ...줄 })}\n`); } catch { /* 숫자를 못 적어도 검수는 간다 */ } };
+/** 지금 도는 검수인가. 프로세스 번호는 다시 쓰이므로 네 시간이 지난 표시는 믿지 않는다. */
+const 돌고있나 = (x) => {
+  if (!x?.pid || !(Date.now() - Date.parse(x.때) < 4 * 36e5)) return false;
+  try { process.kill(x.pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+};
+/** 도는 사이 다른 세션이 넘긴 지적을, 내가 적으며 지우지 않게 합친다. */
+function 넘김합치기(뿌리, g) {
+  const 디스크 = 있는기록(뿌리, g.이름), 넘긴 = 디스크 ? 모든지적(디스크).filter((f) => f.상태 === '넘김') : [];
+  for (const f of 모든지적(g)) { const x = 넘긴.find((y) => y.번호 === f.번호); if (x) Object.assign(f, { 상태: '넘김', 까닭: x.까닭 }); }
+}
 
 // ── 무엇을 볼까 ───────────────────────────────────────
 function 변경읽기(뿌리, { 바탕, 범위, 경로들 }) {
@@ -67,16 +80,32 @@ function 변경읽기(뿌리, { 바탕, 범위, 경로들 }) {
   return { 바탕: a, 끝: b, 파일들: 바뀐파일(뿌리, a, b, 경로들) };
 }
 const 경로로 = (뿌리, x) => 슬래시(path.relative(뿌리, path.resolve(process.cwd(), x)));
+/** 이름을 안 주면 가지 이름이다. 여럿이 함께 쓰는 가지나 가지가 없는 사본에서는 null이다. */
+function 가지이름(뿌리) {
+  const 이름 = git(뿌리, ['rev-parse', '--abbrev-ref', 'HEAD']).trim().split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  return 이름꼴.test(이름) && !['head', 'master', 'main'].includes(이름) ? 이름 : null;
+}
 /** 이름과 경로를 가른다. 있는 파일이나 폴더면 경로다. */
 function 이름과경로(뿌리, 남은) {
-  const 이름있음 = 남은.length && 이름꼴.test(남은[0]) && !fs.existsSync(path.resolve(process.cwd(), 남은[0]));
-  return { 이름: 이름있음 ? 남은[0] : 가지이름(뿌리), 경로들: (이름있음 ? 남은.slice(1) : 남은).map((x) => 경로로(뿌리, x)).filter(Boolean) };
+  const 이름있음 = 남은.length && 이름꼴.test(남은[0]) && !fs.existsSync(path.resolve(process.cwd(), 남은[0])), 이름 = 이름있음 ? 남은[0] : 가지이름(뿌리);
+  if (!이름) throw new 멈춤('가지 이름으로 부를 수 없는 곳이다. 검수 이름을 먼저 적는다(예: 깨보기 solio-order-1224 <경로…>)');
+  return { 이름, 경로들: (이름있음 ? 남은.slice(1) : 남은).map((x) => 경로로(뿌리, x)).filter(Boolean) };
 }
-const 가지이름 = (뿌리) => git(뿌리, ['rev-parse', '--abbrev-ref', 'HEAD']).trim().split('/').pop().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+/, '').slice(0, 60);
+/** 닫은 판과 글자 그대로 같은 파일은 다시 보지 않는다. 닫은 뒤 그때의 바탕으로 되돌린 파일은 바뀐 것이고, 남이 고쳐 합쳐진 파일은 내 변경이 아니다. */
+function 닫은뒤바뀐것(뿌리, 이름, { 끝, 파일들 }, 경로들) {
+  const 본 = new Set(), 바뀜 = new Set(), 되돌림 = [];
+  for (const x of 이어진기록(뿌리, 이름).filter((r) => r.닫음 && r.이름 !== 이름).reverse()) {
+    const 몫 = x.파일들.filter((p) => !본.has(p) && 안에든(경로들)(p)), 다름 = 몫.length ? 바뀐파일(뿌리, x.닫음.나무, 끝, 몫) : [];
+    몫.forEach((p) => 본.add(p)); 다름.forEach((f) => 바뀜.add(f.경로));
+    const 바탕과다름 = 다름.length && x.닫음.바탕 ? 바뀐파일(뿌리, x.닫음.바탕, 끝, 몫).map((f) => f.경로) : 몫;
+    되돌림.push(...다름.filter((f) => !바탕과다름.includes(f.경로) && !파일들.some((y) => y.경로 === f.경로)));
+  }
+  return [...파일들.filter((f) => !본.has(f.경로) || 바뀜.has(f.경로)), ...되돌림];
+}
 
 function 보기(뿌리, o) {
   const 경로들 = o.남은.map((x) => 경로로(뿌리, x)).filter(Boolean);
-  const 열림 = 모든기록(뿌리).filter((g) => !g.닫음 && path.resolve(g.뿌리) === path.resolve(뿌리));
+  const 열림 = 모든기록(뿌리).filter((g) => !g.닫음 && path.resolve(g.뿌리) === path.resolve(뿌리)), 권할이름 = 가지이름(뿌리) || '<이름>';
   const { 파일들 } = 변경읽기(뿌리, { ...o, 경로들 });
   if (!파일들.length) console.log('바뀐 것이 없다');
   else {
@@ -85,8 +114,8 @@ function 보기(뿌리, o) {
     console.log(`바뀐 것: 파일 ${파일들.length}개, 제품 코드 ${줄}줄 (${g.까닭})\n확인: ${할일}${g.화면 ? '. 화면은 띄워서 누른다' : ''}`);
     if (줄 > 나눌줄) console.log(`크기: ${나눌줄}줄이 넘는다. 따로 설 수 있는 조각이 있으면 경로를 나눠 조각마다 깨 보는 편이 더 많이 찾는다`);
     for (const x of 다른관문(파일들)) console.log(x);
-    if (g.갈래 === '안쪽') console.log(`명령: node tools/관련시험.js ${경로들.join(' ') || '<경로…>'} --돌리기${g.글만 ? `\n이 글대로 코드를 쓸 설계라면: node tools/검수.mjs 깨보기 ${가지이름(뿌리)} ${파일들.filter((f) => /\.md$/.test(f.경로)).slice(0, 3).map((f) => f.경로).join(' ')} --배경 "…"` : ''}`);
-    else if (!열림.length) console.log(`명령: node tools/검수.mjs 깨보기 ${가지이름(뿌리)}${경로들.length ? ` ${경로들.join(' ')}` : ''} --배경 "<부탁하신 말씀 그대로, 누가 쓰나, 무엇을 약속하나>"  (보통 20분, 배경으로)${줄 <= 작은줄 && g.갈래 === '쓰는것' ? '\n작은 고침이라 앞 판에서 깨지고 지금 통과하는 시험을 함께 내면 바로 닫힌다. 글자, 링크, 그림, 색만 바꿨으면 바뀐 쪽을 한 번 띄워 보는 것으로 끝낸다' : ''}`);
+    if (g.갈래 === '안쪽') console.log(`명령: node tools/관련시험.js ${경로들.join(' ') || '<경로…>'} --돌리기${g.글만 ? `\n이 글대로 코드를 쓸 설계라면: node tools/검수.mjs 깨보기 ${권할이름} ${파일들.filter((f) => /\.md$/.test(f.경로)).slice(0, 3).map((f) => f.경로).join(' ')} --배경 "…"` : ''}`);
+    else if (!열림.length) console.log(`명령: node tools/검수.mjs 깨보기 ${권할이름}${경로들.length ? ` ${경로들.join(' ')}` : ''} --배경 "<부탁하신 말씀 그대로, 누가 쓰나, 무엇을 약속하나>"  (보통 20분, 배경으로)${줄 <= 작은줄 && g.갈래 === '쓰는것' ? '\n작은 고침이라 앞 판에서 깨지고 지금 통과하는 시험을 함께 내면 바로 닫힌다. 글자, 링크, 그림, 색만 바꿨으면 바뀐 쪽을 한 번 띄워 보는 것으로 끝낸다' : ''}`);
   }
   for (const g of 열림) console.log(`열린 검수: ${g.이름}, ${남은막음(g).length ? `고칠 것 ${남은막음(g).length}개` : '고친 뒤 확인할 차례'}`);
   return 0;
@@ -99,30 +128,37 @@ export function 지시문짓기({ 관점, 화면, 다시, 바탕, 파일들, 꺼
   return `${지시글(관점)}${화면 ? 지시글('화면') : ''}${다시 ? 지시글('다시') : ''}${지시글('공통')}
 ## 이번 일
 - 배경: \`검수자료/배경.md\`, 변경: \`검수자료/변경.diff\`(사본에는 이미 들어 있다), 바탕 커밋: ${바탕}
-- 꺼내 둔 폴더: ${꺼냄.join(', ')}. 다른 폴더가 필요하면 \`git sparse-checkout add "/<폴더>/"\`로 꺼낸다
+- 꺼내 둔 폴더: ${꺼냄.join(', ')}. 다른 폴더의 글은 \`git show HEAD:<경로>\`로 읽고, 그 코드를 불러 돌릴 때만 \`node 검수자료/돌리기.mjs --꺼내기 <폴더>\`로 꺼낸다
 - 바뀐 파일
 ${목록}
 `;
 }
 
-/** 누가 어떤 관점으로 볼까. 쓴 모델과 다른 회사가 먼저이고, 화면은 브라우저를 띄우는 눈이 먼저 본다. 막히면 차례의 다음 눈이 잇는다. */
-export function 눈고르기({ 갈래, 화면, 제품줄: 줄 = 0, 쓴이 = 'claude', 둘, 누가, 다시 }) {
+/** 누가 어떤 관점으로 볼까. 쓴 모델과 다른 회사가 먼저 보고, 막히면 차례의 다음 눈이 잇는다. 쓴이를 안 적었으면 대외 글은 GPT가, 나머지는 Claude가 쓴 것으로 본다. */
+export function 눈고르기({ 갈래, 제품줄: 줄 = 0, 쓴이, 둘, 누가, 다시 }) {
   const 지피티먼저 = ['gpt', 'opus', 'fable'], 클로드먼저 = ['opus', 'fable', 'gpt']; // 문제집에서 Opus가 Fable의 두 배쯤 찾았다(12-25)
   const 글로 = { 설계글: '설계', 대외글: '글' }[갈래], 첫 = 글로 || (다시 ? '상태표' : '하루');
   if (누가) return [{ 차례: [누가], 관점: 첫 }];
-  const [앞, 뒤] = 화면 || 갈래 === '대외글' || 쓴이 === 'gpt' ? [클로드먼저, 지피티먼저] : [지피티먼저, 클로드먼저];
+  const [앞, 뒤] = (쓴이 || (갈래 === '대외글' ? 'gpt' : 'claude')) === 'gpt' ? [클로드먼저, 지피티먼저] : [지피티먼저, 클로드먼저];
   const 두눈 = !다시 && (둘 || 갈래 === '되돌릴수없음' || 갈래 === '설계글' || (갈래 === '쓰는것' && 줄 > 두눈줄));
   return 두눈 ? [{ 차례: 앞, 관점: 첫 }, { 차례: 뒤, 관점: 글로 || '상태표' }] : [{ 차례: 앞, 관점: 첫 }];
 }
 
-const 사본에없음 = /ENOENT|no such file|Cannot find (?:module|package)|ERR_MODULE_NOT_FOUND/i;
-const 인용있나 = (자리, 인용) => 인용.every((q) => { try { return fs.readFileSync(path.join(자리, q.곳), 'utf8').normalize('NFC').replace(/\s+/g, ' ').includes(q.글); } catch { return false; } });
+/** 시험이 찾다가 못 찾은 파일. 그런 말이 아니면 null이다. */
+const 못찾은것 = (글) => (/ENOENT|no such file|Cannot find (?:module|package)|ERR_MODULE_NOT_FOUND/i.test(글) ? 글.match(/['"]([^'"]+)/)?.[1] || 글 : null);
+/** 옮긴 글이 모두 지금 판에 그대로 있나. 꺼내지 않은 폴더의 글은 커밋에서 읽고, 배경처럼 우리가 차려 준 자료는 묻지 않는다. */
+const 인용있나 = (자리, 인용) => 인용.every((q) => {
+  if (q.곳.startsWith('검수자료/')) return true;
+  let 글; try { 글 = fs.readFileSync(path.join(자리, q.곳), 'utf8'); } catch { 글 = git(자리, ['show', `HEAD:${q.곳}`], { 봐줌: true }); }
+  return 글.normalize('NFC').replace(/\s+/g, ' ').includes(q.글);
+});
 
 /** 사본에서 재현 시험을 새 판 두 번, 바탕 판 한 번 돌려 지적마다 판정을 적는다. 결과가 갈리면 여섯 번씩 더 돌려 본다. */
 export async function 가리기({ 자리, 지적, 바탕, 끝, 도우미 = [] }) {
   const 파일들 = [...new Set(지적.map((f) => f.시험).filter(Boolean))], 표본 = fs.existsSync(path.join(자리, '재현', 표본이름)) && `재현/${표본이름}`;
   const 여러번 = async (몫, 번) => { const 판들 = []; for (let i = 0; i < 번 && 몫.length; i++) 판들.push(await 시험들(자리, 몫)); return 판들; };
   사본맞추기(자리, 끝);
+  더꺼내기(자리, [...파일들, ...(표본 ? [표본] : [])]);
   const 인용 = new Map(지적.filter((f) => !f.시험).map((f) => [f, f.인용.length > 1 && 인용있나(자리, f.인용)]));
   const 새 = await 여러번(파일들, 2), 새답 = 표본 && 표본답(자리, 표본);
   const 갈림 = 파일들.filter((p) => 새.filter((r) => 빨강(r.get(p).상태)).length === 1);
@@ -137,7 +173,7 @@ export async function 가리기({ 자리, 지적, 바탕, 끝, 도우미 = [] })
     지적: 지적.map((f) => {
       const 모음 = (판들) => 판들.map((r) => r.get(f.시험)).filter(Boolean), 새것 = 모음(새), 옛것 = 모음(옛);
       const 본글 = 새것.find((s) => 빨강(s.상태))?.글 || 새것[0]?.글 || '';
-      const 자리탓 = 사본에없음.test(본글) && 옛것.some((s) => 사본에없음.test(s.글));
+      const 자리탓 = Boolean(못찾은것(본글)) && 옛것.some((s) => 못찾은것(s.글) === 못찾은것(본글)); // 두 판이 같은 파일을 찾다가 깨졌으면 사본에 없는 것이다
       const 판정 = f.시험 ? 판정하기({ 새: 새것.map((s) => s.상태), 바탕: 옛것.map((s) => s.상태), 전부터: f.전부터, 자리탓 }) : 인용.get(f) ? '읽어서찾음' : '확인안됨';
       return { ...f, 본글, 가끔: 갈림.includes(f.시험), 상태들: { 새: 새것.map((s) => s.상태), 바탕: 옛것.map((s) => s.상태) }, 판정, 상태: '열림' };
     }),
@@ -149,7 +185,11 @@ const 답줄 = (달라짐) => 달라짐.slice(0, 12).map((x) => `   ${x.이름}\
 /** 사본에 자료를 차리고 눈 하나를 부른 뒤, 가져온 것을 가린다. 시험은 기록에 옮겨 둔다. 사본이 사라져도 다시 돌릴 수 있고, 고치는 사람이 시험을 고쳐 초록을 만들 수도 없다. */
 export async function 눈하나({ 뿌리, 자리, 누가, 관점, 배경, 변경, 화면 = false, 앞 = null, 기록, 띄우기 }) {
   const 재현 = path.join(자리, '재현'), 자료 = path.join(자리, '검수자료');
-  const 차이 = (a) => git(뿌리, ['diff', '--no-renames', '--no-ext-diff', a, 변경.끝, '--', ...변경.파일들.map((f) => `:(literal)${f.경로}`).slice(0, 400)]);
+  const 차이 = (a) => { // 파일이 많으면 한 줄 명령에 안 들어가므로 나눠 부른다
+    let 글 = '';
+    for (let i = 0; i < Math.min(변경.파일들.length, 400); i += 80) 글 += git(뿌리, ['diff', '--no-renames', '--no-ext-diff', a, 변경.끝, '--', ...변경.파일들.slice(i, i + 80).map((f) => `:(literal)${f.경로}`)]);
+    return 글;
+  };
   for (const d of [재현, 자료]) { fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); }
   fs.mkdirSync(기록, { recursive: true });
   fs.writeFileSync(path.join(자료, '변경.diff'), 차이(변경.바탕));
@@ -162,30 +202,30 @@ export async function 눈하나({ 뿌리, 자리, 누가, 관점, 배경, 변경
   const 시험파일들 = fs.readdirSync(재현).filter((x) => 시험꼴.test(x)).map((x) => `재현/${x}`);
   let 글 = ''; try { 글 = fs.readFileSync(path.join(재현, '결과.json'), 'utf8'); } catch { /* 결과를 못 쓰고 끝났다 */ }
   if (!글 && !시험파일들.length) return { r, 끝남: false, 지적: [], 작은것: [], 달라짐: [] };
-  const 읽음 = 결과읽기(글, 시험파일들, `${눈[누가].글자}${앞 ? 앞.회차 : ''}-`), 가림 = await 가리기({ 자리, 지적: 읽음.지적, 바탕: 변경.바탕, 끝: 변경.끝, 도우미: 변경.파일들.filter((f) => f.더함 && /(?:^|\/)tests?\//.test(f.경로)).map((f) => f.경로) });
+  const 읽음 = 결과읽기(글, 시험파일들, `${눈[누가].글자}-`), 가림 = await 가리기({ 자리, 지적: 읽음.지적, 바탕: 변경.바탕, 끝: 변경.끝, 도우미: 변경.파일들.filter((f) => f.더함 && /(?:^|\/)tests?\//.test(f.경로)).map((f) => f.경로) });
   fs.cpSync(재현, path.join(기록, '재현'), { recursive: true });
   if (가림.답) fs.writeFileSync(path.join(기록, '재현', '답.json'), JSON.stringify(가림.답, null, 1));
-  return { r, 끝남: Boolean(글), 약속: 읽음.약속, 작은것: 읽음.작은것, 지적: 가림.지적, 달라짐: 가림.달라짐 };
+  return { r, 끝남: 읽음.끝남, 약속: 읽음.약속, 작은것: 읽음.작은것, 지적: 가림.지적, 달라짐: 가림.달라짐 };
 }
 
 /** 맡은 관점 하나. 눈이 막히면 차례의 다음 눈이 같은 관점으로 잇되, 앞 눈이 써 둔 시험은 버리지 않는다. */
-async function 한관점보기({ 뿌리, g, 회차, 맡음, 순번, 변경, 띄우기 }) {
+async function 한관점보기({ 뿌리, g, 앞, 맡음, 순번, 변경, 띄우기 }) {
   const 막힘 = [], 모음 = { 작은것: [], 지적: [], 달라짐: [] };
   for (const 누가 of 맡음.차례) {
-    const 자리 = 사본열기({ 뿌리, 이름: `${g.이름}-${순번}`, 커밋: 변경.끝, 파일들: 변경.파일들.map((f) => f.경로), 꺼냄: g.꺼냄 }), 묶 = `${회차}-${순번}${눈[누가].글자}`;
+    const 자리 = 사본열기({ 뿌리, 이름: `${g.이름}-${순번}`, 커밋: 변경.끝, 파일들: 변경.파일들.map((f) => f.경로), 꺼냄: g.꺼냄 }), 묶 = `${g.번째}-${순번}${눈[누가].글자}`;
     console.log(`${눈[누가].이름}, ${맡음.관점} 관점으로 깨 보는 중. 기록: ${슬래시(기록자리(뿌리, g.이름, 묶, '검수자.log'))}`);
-    const x = await 눈하나({ 뿌리, 자리, 누가, 관점: 맡음.관점, 배경: g.배경, 변경, 화면: g.화면, 앞: 회차 > 1 ? { 끝: g.회차.at(-1).끝, 보고: 보고글(g), 회차 } : null, 기록: 기록자리(뿌리, g.이름, 묶), 띄우기 });
+    const x = await 눈하나({ 뿌리, 자리, 누가, 관점: 맡음.관점, 배경: g.배경, 변경, 화면: g.화면, 앞: 앞 && { 끝: 앞.끝, 보고: 보고글(g) }, 기록: 기록자리(뿌리, g.이름, 묶), 띄우기 });
     g.꺼냄 = [...new Set([...(g.꺼냄 || []), ...꺼낸폴더(자리)])];
     모음.작은것.push(...x.작은것); 모음.달라짐.push(...x.달라짐); 모음.지적.push(...x.지적.map((f) => ({ ...f, 묶 })));
     if (x.끝남) return { 눈: { 누가, 관점: 맡음.관점, 분: x.r.분, ...(막힘.length ? { 막힘: 막힘.join(' / ') } : {}) }, ...모음 };
     막힘.push(`${눈[누가].이름}: ${x.r.까닭 || '결과를 남기지 않았다'}`);
   }
-  return { 눈: { 누가: 모음.지적.length ? '일부' : null, 관점: 맡음.관점, 막힘: 막힘.join(' / ') }, ...모음 };
+  return { 눈: { 누가: null, 관점: 맡음.관점, 막힘: 막힘.join(' / ') }, ...모음 };
 }
 
 /** 쌓인 시험을 지금 판에서 다시 돌려 풀린 것을 표시하고, 고치면서 답이 달라진 입력을 돌려준다. 모델을 부르지 않는다. */
-async function 다시돌리기({ 뿌리, g, 변경 }) {
-  const 볼것 = g.지적.filter((f) => 진짜인가(f) && f.상태 !== '넘김'), 묶음들 = fs.readdirSync(기록자리(뿌리, g.이름)).filter((d) => fs.existsSync(기록자리(뿌리, g.이름, d, '재현')) || 볼것.some((f) => f.묶 === d));
+async function 다시돌리기({ 뿌리, g, 변경, 답적기 = true }) {
+  const 볼것 = 모든지적(g).filter((f) => 진짜인가(f) && f.상태 !== '넘김'), 묶음들 = fs.readdirSync(기록자리(뿌리, g.이름)).filter((d) => fs.existsSync(기록자리(뿌리, g.이름, d, '재현')) || 볼것.some((f) => f.묶 === d));
   if (!묶음들.length) return [];
   const 자리 = 사본열기({ 뿌리, 이름: `${g.이름}-1`, 커밋: 변경.끝, 파일들: 변경.파일들.map((f) => f.경로), 꺼냄: g.꺼냄 }), 재현 = path.join(자리, '재현'), 달라짐 = [];
   for (const 묶 of 묶음들) {
@@ -204,9 +244,10 @@ async function 다시돌리기({ 뿌리, g, 변경 }) {
     if (fs.existsSync(답파일)) {
       const 전 = JSON.parse(fs.readFileSync(답파일, 'utf8')), 뒤 = 표본답(자리, `재현/${표본이름}`);
       달라짐.push(...달라진답(전, 뒤));
-      if (뒤) fs.writeFileSync(답파일, JSON.stringify(뒤, null, 1));
+      if (뒤 && 답적기) fs.writeFileSync(답파일, JSON.stringify(뒤, null, 1));
     }
   }
+  g.시험한판 = 변경.끝;
   return 달라짐;
 }
 
@@ -224,55 +265,84 @@ async function 낸시험으로닫기({ 뿌리, g, 변경 }) {
   return 옛.length > 0;
 }
 
+/** 앞에서 닫은 검수의 시험을 새 검수로 이어 온다. 고쳤던 흠이 돌아오면 모델을 부르지 않고 알아챈다. */
+function 이어오기(뿌리, 앞, 이름) {
+  const 몫 = 모든지적(앞).filter((f) => f.상태 === '고침' && f.시험 && f.묶 && fs.existsSync(기록자리(뿌리, 앞.이름, f.묶, '재현')));
+  for (const 묶 of new Set(몫.map((f) => f.묶))) fs.cpSync(기록자리(뿌리, 앞.이름, 묶, '재현'), 기록자리(뿌리, 이름, `앞-${묶}`, '재현'), { recursive: true });
+  return 몫.map((f) => ({ ...f, 번호: `앞-${f.번호}`, 묶: `앞-${f.묶}` }));
+}
+/** 같은 눈이 두 관점을 잇거나 여러 번 보아도 번호가 겹치지 않게 기록 안에서 이어 매긴다. */
+function 지적더하기(g, 새것들) {
+  for (const f of 새것들) {
+    const 글자 = f.번호[0], 끝번호 = Math.max(0, ...g.지적.filter((x) => x.번호[0] === 글자).map((x) => Number(x.번호.split('-').at(-1)) || 0));
+    g.지적.push(Object.assign(f, { 번호: `${글자}-${끝번호 + 1}` }));
+  }
+}
+
 export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
-  const { 이름, 경로들 } = 이름과경로(뿌리, o.남은), 앞 = 기록읽기(뿌리, 이름);
-  const g = 앞 || { 이름, 뿌리, 만든때: new Date().toISOString(), 경로들, 바탕: o.바탕, 쓴이: o.쓴이, 회차: [], 지적: [], 작은것: [] };
-  if (경로들.length) g.경로들 = [...new Set([...g.경로들, ...경로들])];
-  for (const k of ['범위', '누가', '둘']) if (o[k]) g[k] = o[k];
+  const { 이름: 준이름, 경로들 } = 이름과경로(뿌리, o.남은), 앞 = 기록읽기(뿌리, 준이름.replace(/--\d+$/, '')), 새로 = !앞 || Boolean(앞.닫음);
+  if (!새로 && 돌고있나(앞.도는중)) throw new 멈춤(`같은 검수가 이미 돌고 있다(프로세스 ${앞.도는중.pid}). 끝나면 다시 친다`);
+  if (!새로 && path.resolve(앞.뿌리) !== path.resolve(뿌리) && fs.existsSync(앞.뿌리)) throw new 멈춤(`${앞.이름}은 다른 작업 사본에서 보고 있다(${앞.뿌리}). 이 변경에는 다른 이름을 쓴다`);
+  const g = 새로 ? { 이름: 앞 ? 다음이름(앞.이름) : 준이름, 만든때: 지금(), 경로들: 앞 && !경로들.length ? 앞.경로들 : 경로들, 배경: 앞?.배경, 바탕: 앞?.바탕, 쓴이: 앞?.쓴이, 파일들: [], 회차: [], 지적: [], 작은것: [] } : 앞, { 이름 } = g;
+  g.뿌리 = 뿌리;
+  if (!새로 && g.경로들.length) g.경로들 = [...new Set([...g.경로들, ...경로들])];
+  for (const k of ['범위', '누가', '둘', '쓴이']) if (o[k]) g[k] = o[k];
+  if (o.바탕 && !(g.바탕 = 커밋찾기(뿌리, o.바탕))) throw new 멈춤(`--바탕 커밋을 찾지 못했다: ${o.바탕}`); // HEAD~1 같은 이름은 다음에 칠 때 다른 커밋이 된다
   if (o.배경) g.배경 = fs.existsSync(o.배경) ? fs.readFileSync(o.배경, 'utf8') : o.배경;
-  if (g.도는중 && 살아있나(g.도는중)) throw new 멈춤(`같은 검수가 이미 돌고 있다(프로세스 ${g.도는중}). 끝나면 다시 친다`);
-  const 변경 = 변경읽기(뿌리, g), 파일이름들 = 변경.파일들.map((f) => f.경로);
-  if (!변경.파일들.length) throw new 멈춤('바뀐 것이 없다');
+  const 변경 = 변경읽기(뿌리, g);
+  변경.파일들 = 닫은뒤바뀐것(뿌리, 이름, 변경, g.경로들);
+  const 사라짐 = !변경.파일들.length, 파일이름들 = 변경.파일들.map((f) => f.경로);
+  if (사라짐 && 새로) {
+    if (!앞) throw new 멈춤('바뀐 것이 없다');
+    console.log(`${앞.이름}을 닫은 뒤로 바뀐 것이 없다`);
+    return 0;
+  }
+  if (사라짐) 변경.파일들 = g.파일들.map((경로) => ({ 경로, 더함: 0, 뺌: 0 })); // 바꾼 것을 모두 되돌렸다. 쌓인 시험으로 풀렸는지만 본다
   if (!g.배경) {
-    g.배경 = git(뿌리, ['log', '--format=%B', `${변경.바탕}..${g.범위 ? 변경.끝 : 'HEAD'}`, '--', ...파일이름들.slice(0, 200).map((p) => `:(literal)${p}`)], { 봐줌: true }).trim();
+    g.배경 = git(뿌리, ['log', '--format=%B', `${변경.바탕}..${g.범위 ? 변경.끝 : 'HEAD'}`, '--', ...파일이름들.slice(0, 80).map((p) => `:(literal)${p}`)], { 봐줌: true }).trim();
     if (!g.배경) throw new 멈춤('검수자가 약속을 알아야 어긋남을 찾는다. --배경 "<부탁하신 말씀 그대로, 누가 쓰나, 무엇을 약속하나, 일부러 그런 것>"을 적는다');
   }
-  Object.assign(g, 갈래정하기(변경.파일들), { 도는중: process.pid, 파일들: 파일이름들 });
-  if (g.글만) g.갈래 = '설계글'; // 글만 바뀐 변경을 깨 보라고 했으면 그 글대로 코드를 쓸 설계다
-  delete g.닫음;
+  if (!사라짐) { const 갈 = 갈래정하기(변경.파일들); Object.assign(g, { 갈래: 갈.글만 ? '설계글' : 갈.갈래, 까닭: 갈.까닭, 화면: 갈.화면 }); } // 글만 바뀐 변경을 깨 보라고 했으면 그 글대로 코드를 쓸 설계다
+  g.파일들 = [...new Set([...g.파일들, ...파일이름들])];
+  g.도는중 = { pid: process.pid, 때: 지금() };
+  if (새로 && 앞) { g.이어온 = 이어오기(뿌리, 앞, 이름); console.log(`${앞.이름}은 닫혔다. 그 뒤 바뀐 파일 ${파일이름들.length}개를 ${이름}으로 본다`); }
   기록쓰기(뿌리, g);
   const 쥔자리 = process.env.SYNK_REVIEW_HOME ? null : createRequire(import.meta.url)('./관련시험.js').자리잡기(path.join(기록뿌리(뿌리), '자리'), { 수: 4, 기다림ms: 40 * 60_000, 간격ms: 5000 });
+  const 판남기기 = () => { g.시험한판 = 변경.끝; git(뿌리, ['update-ref', `refs/synk/review/${이름}`, 변경.끝], { 봐줌: true }); }; // 고친 곳만 다시 보거나 나가는 파일과 견줄 때 이 판이 남아 있게
   const 닫기 = (까닭 = '') => {
-    g.닫음 = { 때: new Date().toISOString(), 나무: 나무(뿌리, 변경.끝) };
+    판남기기();
+    g.닫음 = { 때: 지금(), 나무: 나무(뿌리, 변경.끝), 바탕: 변경.바탕 };
     const 옮길것 = g.지적.filter((f) => f.상태 === '고침' && f.시험 && 막는가(f));
     console.log(`\n닫힘: ${이름}${까닭}${옮길것.length ? `\n고친 흠 ${옮길것.length}개의 사례를 그 기능의 기존 시험 파일에 옮겨 같은 커밋에 넣는다. 2초 안에 끝나고 시계나 포트에 기대지 않는 것만 옮긴다: ${슬래시(기록자리(뿌리, 이름))}` : ''}`);
     장부적기(뿌리, { 이름, 닫힘: true, 갈래: g.갈래, 회차: g.회차.length, 고침: g.지적.filter((f) => f.상태 === '고침').length, 넘김: g.지적.filter((f) => f.상태 === '넘김').length, 분: Math.round((Date.now() - Date.parse(g.만든때)) / 60_000) });
     사본모두닫기(이름);
     문제집에넣기(뿌리, g, 변경);
-    git(뿌리, ['update-ref', '-d', `refs/synk/review/${이름}`], { 봐줌: true });
     return 0;
   };
   try {
-    if (!g.회차.length && await 낸시험으로닫기({ 뿌리, g, 변경 })) return 닫기(' (작은 고침이라 함께 낸 시험으로 확인했다)');
-    if (g.회차.length) {
-      const 달라짐 = await 다시돌리기({ 뿌리, g, 변경 });
-      if (달라짐.length) console.log(`고치면서 답이 달라진 입력 ${달라짐.length}개. 뜻한 것인지 본다\n${답줄(달라짐)}\n`);
-      const 남음 = 남은막음(g);
-      if (남음.length) { console.log(`${보고글(g)}\n\n아직 풀리지 않은 것 ${남음.length}개. 고친 뒤 같은 명령을 다시 친다.`); return 1; }
-    }
-    const 앞회차 = g.회차.at(-1), 고친줄 = 앞회차 ? 제품줄(바뀐파일(뿌리, 앞회차.끝, 변경.끝, 파일이름들)) : 0;
+    const 달라짐 = await 다시돌리기({ 뿌리, g, 변경 });
+    넘김합치기(뿌리, g);
+    if (달라짐.length) console.log(`고치면서 답이 달라진 입력 ${달라짐.length}개. 뜻한 것인지 본다\n${답줄(달라짐)}\n`);
+    const 남음 = 남은막음(g);
+    if (남음.length) { 판남기기(); console.log(`${보고글(g)}\n\n아직 풀리지 않은 것 ${남음.length}개. 고친 뒤 같은 명령을 다시 친다.`); return 1; }
+    if (사라짐) return 닫기(' (바꾼 것을 모두 되돌렸다)');
+    if (!g.회차.length && !g.지적.length && await 낸시험으로닫기({ 뿌리, g, 변경 })) return 닫기(' (작은 고침이라 함께 낸 시험으로 확인했다)');
+    const 앞회차 = g.회차.at(-1), 고친줄 = 앞회차 ? 제품줄(바뀐파일(뿌리, 앞회차.끝, 변경.끝, g.파일들)) : 0;
     if (!한번더({ 회차수: g.회차.length, 갈래: g.갈래, 고친줄, 앞회차막음: 앞회차?.막음 })) return 닫기();
     const 회차 = g.회차.length + 1, 눈들 = 눈고르기({ ...g, 제품줄: 제품줄(변경.파일들), 다시: 회차 > 1 });
-    const 본것 = await Promise.all(눈들.map((맡음, i) => 한관점보기({ 뿌리, g, 회차, 맡음, 순번: i + 1, 변경, 띄우기 })));
-    if (본것.every((r) => !r.눈.누가)) throw new 멈춤(`검수자가 모두 막혔다(${본것.map((r) => r.눈.막힘).join(' / ')}). 멈추지 말고 이어진 시험으로 확인한 뒤 나아가고, 보고에 「깨 보지 못하고 나감」이라고 적는다`, 3);
-    const 새지적 = 본것.flatMap((r) => r.지적), 달라짐 = 본것.flatMap((r) => r.달라짐);
-    g.회차.push({ 때: new Date().toISOString(), 끝: 변경.끝, 고친줄, 막음: 새지적.filter(막는가).length, 눈들: 본것.map((r) => r.눈) });
-    g.지적.push(...새지적);
+    g.번째 = (g.번째 || g.회차.length) + 1; // 모두 막힌 부름은 회차로 세지 않지만, 그때 쌓은 시험은 제 폴더에 남는다
+    const 본것 = await Promise.all(눈들.map((맡음, i) => 한관점보기({ 뿌리, g, 앞: 앞회차, 맡음, 순번: i + 1, 변경, 띄우기 })));
+    넘김합치기(뿌리, g);
+    const 새지적 = 본것.flatMap((r) => r.지적), 달라진것 = 본것.flatMap((r) => r.달라짐);
+    지적더하기(g, 새지적);
     g.작은것.push(...본것.flatMap((r) => r.작은것));
-    git(뿌리, ['update-ref', `refs/synk/review/${이름}`, 변경.끝], { 봐줌: true }); // 고친 곳만 다시 볼 때 앞 판이 남아 있게
-    장부적기(뿌리, { 이름, 회차, 갈래: g.갈래, 화면: g.화면, 파일: 변경.파일들.length, 줄: 제품줄(변경.파일들), 고친줄, 눈들: g.회차.at(-1).눈들, 지적: 새지적.map((f) => ({ 번호: f.번호, 판정: f.판정, 막음: 막는가(f), 얼마나: f.얼마나 })) });
+    판남기기();
+    if (본것.some((r) => r.눈.누가)) {
+      g.회차.push({ 때: 지금(), 끝: 변경.끝, 고친줄, 막음: 새지적.filter(막는가).length, 눈들: 본것.map((r) => r.눈) });
+      장부적기(뿌리, { 이름, 회차, 갈래: g.갈래, 화면: g.화면, 파일: 변경.파일들.length, 줄: 제품줄(변경.파일들), 고친줄, 눈들: g.회차.at(-1).눈들, 지적: 새지적.map((f) => ({ 번호: f.번호, 판정: f.판정, 막음: 막는가(f), 얼마나: f.얼마나 })) });
+    } else if (!남은막음(g).length) throw new 멈춤(`검수자가 모두 막혔다(${본것.map((r) => r.눈.막힘).join(' / ')}). 멈추지 말고 이어진 시험으로 확인한 뒤 나아가고, 보고에 「깨 보지 못하고 나감」이라고 적는다`, 3);
     console.log(`\n${보고글(g) || '깨 보았지만 흠을 찾지 못했다.'}`);
-    if (달라짐.length) console.log(`\n이 변경으로 답이 달라진 입력 ${달라짐.length}개. 뜻한 것인지 본다\n${답줄(달라짐)}`);
+    if (달라진것.length) console.log(`\n이 변경으로 답이 달라진 입력 ${달라진것.length}개. 뜻한 것인지 본다\n${답줄(달라진것)}`);
     for (const r of 본것) if (r.눈.막힘) console.log(`\n막힌 눈: ${r.눈.막힘}`);
     console.log(`\n전체 기록(작은 것 ${g.작은것.length}개): ${슬래시(기록자리(뿌리, 이름, '보고.md'))}`);
     if (!남은막음(g).length) return 닫기();
@@ -281,6 +351,7 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
     return 1;
   } finally {
     쥔자리?.놓기();
+    넘김합치기(뿌리, g);
     delete g.도는중;
     기록쓰기(뿌리, g);
     fs.writeFileSync(기록자리(뿌리, 이름, '보고.md'), `# ${이름}\n\n${보고글(g)}\n\n## 작은 것\n${g.작은것.map((x) => `- ${x}`).join('\n')}\n`);
@@ -291,28 +362,33 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
 function 문제집에넣기(뿌리, g, 변경) {
   const 고친것 = g.지적.filter((f) => f.상태 === '고침' && 막는가(f)), 흠판 = g.회차[0]?.끝;
   if (!고친것.length || !흠판) return;
+  const 파일 = path.join(기록뿌리(뿌리), '문제집.json'), 임시 = `${파일}.${process.pid}`, 읽기 = () => { try { return fs.readFileSync(파일, 'utf8'); } catch { return ''; } };
   try {
-    const 파일 = path.join(기록뿌리(뿌리), '문제집.json'), 옛 = fs.existsSync(파일) ? JSON.parse(fs.readFileSync(파일, 'utf8')) : [];
     git(뿌리, ['update-ref', `refs/synk/problem/${g.이름}/b`, 흠판]);
     git(뿌리, ['update-ref', `refs/synk/problem/${g.이름}/c`, 변경.끝]);
     const 새 = { 이름: g.이름, 종류: g.화면 ? '화면' : g.갈래, 바탕: 변경.바탕, 흠판, 고친판: 변경.끝, 줄: 제품줄(변경.파일들), 배경: g.배경,
       정답: 고친것.map((f) => `${f.얼마나} ${f.곳} ${f.제목}`), 넘긴것: g.지적.filter((f) => f.상태 === '넘김').map((f) => `${f.제목}: ${f.까닭}`) };
-    fs.writeFileSync(`${파일}.새`, JSON.stringify([...옛.filter((x) => x.이름 !== g.이름), 새], null, 1));
-    fs.renameSync(`${파일}.새`, 파일);
-  } catch (e) { console.log(`문제집에 넣지 못했다. 검수는 닫혔다: ${e.message}`); }
+    for (let 앞 = 읽기(), i = 0; i < 20; i++) { // 여러 세션이 함께 닫는다. 읽고 쓰는 사이에 남이 더했으면 그 위에 다시 더한다
+      fs.writeFileSync(임시, JSON.stringify([...(앞 ? JSON.parse(앞) : []).filter((x) => x.이름 !== g.이름), 새], null, 1));
+      const 그사이 = 읽기();
+      if (그사이 === 앞) { fs.renameSync(임시, 파일); return; }
+      앞 = 그사이;
+    }
+  } catch (e) { console.log(`문제집에 넣지 못했다. 검수는 닫혔다: ${e.message}`); } finally { fs.rmSync(임시, { force: true }); }
 }
 
 function 사본모두닫기(이름) {
   for (const n of [1, 2]) { try { 사본닫기(path.join(사본뿌리(), `${이름}-${n}`)); } catch (e) { console.log(`사본을 못 치웠다. 다음에 치운다: ${e.message}`); } }
 }
-/** 닷새 넘게 버려진 사본과 한 달 넘은 닫힌 기록을 치운다. */
+const 기록지우기 = (뿌리, 이름) => { git(뿌리, ['update-ref', '-d', `refs/synk/review/${이름}`], { 봐줌: true }); fs.rmSync(기록자리(뿌리, 이름), { recursive: true, force: true }); };
+/** 닷새 넘게 버려진 사본과 한 달 넘게 손대지 않은 기록을 치운다. 이 도구가 만든 것만 건드린다. */
 function 낡은것치우기(뿌리) {
   let 이름들 = []; try { 이름들 = fs.readdirSync(사본뿌리()); } catch { /* 아직 없다 */ }
   for (const x of 이름들) {
-    const p = path.join(사본뿌리(), x), 때 = fs.statSync(p, { throwIfNoEntry: false })?.mtimeMs;
-    if (x.includes('.버림-') || (때 && Date.now() - 때 > 5 * 하루)) { try { 사본닫기(p); } catch { /* 다음에 */ } }
+    const p = path.join(사본뿌리(), x), 때 = 우리사본인가(p) && fs.statSync(p, { throwIfNoEntry: false })?.mtimeMs;
+    if (때 && (x.includes('.버림-') || Date.now() - 때 > 5 * 하루)) { try { 사본닫기(p); } catch { /* 다음에 */ } }
   }
-  for (const g of 모든기록(뿌리)) if (g.닫음 && Date.now() - Date.parse(g.닫음.때) > 30 * 하루) fs.rmSync(기록자리(뿌리, g.이름), { recursive: true, force: true });
+  for (const g of 모든기록(뿌리)) if (Date.now() - Date.parse(g.닫음?.때 || g.회차.at(-1)?.때 || g.만든때) > 30 * 하루) 기록지우기(뿌리, g.이름);
 }
 
 function 넘김(뿌리, o) {
@@ -320,7 +396,7 @@ function 넘김(뿌리, o) {
   if (!g) throw new 멈춤(`그런 검수가 없다: ${이름}`);
   if (!번호글 || String(o.까닭 || '').trim().length < 6) throw new 멈춤('넘길 번호와 --까닭 "<왜 안 고치나>"를 적는다');
   for (const n of 번호글.split(',')) {
-    const f = g.지적.find((x) => x.번호 === n.trim());
+    const f = 모든지적(g).find((x) => x.번호 === n.trim());
     if (!f) throw new 멈춤(`그런 지적이 없다: ${n}`);
     Object.assign(f, { 상태: '넘김', 까닭: o.까닭 });
   }
@@ -332,15 +408,15 @@ function 넘김(뿌리, o) {
 /** 이름이나 경로로 검수를 찾아, 고치지 않은 흠이 남았는지 본다. 닫은 뒤 그 파일이 바뀌었으면 쌓인 시험만 다시 돌린다. */
 async function 확인(뿌리, o) {
   const 이름으로 = o.남은.length === 1 && 이름꼴.test(o.남은[0]) && 기록읽기(뿌리, o.남은[0]);
-  const 경로들 = o.남은.map((x) => 경로로(뿌리, x)).filter(Boolean), 겹침 = (g) => (g.파일들 || []).some((p) => 경로들.some((r) => p === r || p.startsWith(`${r}/`) || r.startsWith(`${p}/`)));
-  const 볼것 = 이름으로 ? [이름으로] : 모든기록(뿌리).filter((g) => 경로들.length ? 겹침(g) : path.resolve(g.뿌리) === path.resolve(뿌리)).filter((g) => Date.now() - Date.parse(g.닫음?.때 || g.만든때) < 14 * 하루);
+  const 경로들 = o.남은.map((x) => 경로로(뿌리, x)).filter(Boolean), 겹침 = (g) => (g.파일들 || []).some((p) => 안에든(경로들)(p) || 경로들.some((r) => r.startsWith(`${p}/`)));
+  const 볼것 = 이름으로 ? [이름으로] : 모든기록(뿌리).filter((g) => (경로들.length ? 겹침(g) : path.resolve(g.뿌리) === path.resolve(뿌리)) && Date.now() - Date.parse(g.닫음?.때 || g.만든때) < 14 * 하루 && 이어진기록(뿌리, g.이름).at(-1)?.이름 === g.이름);
   if (!볼것.length) { console.log('깨 보지 않고 나감'); return 0; }
   let 남음수 = 0;
   for (const g of 볼것) {
     if (g.닫음) {
-      const 변경 = 변경읽기(뿌리, { 범위: g.범위, 바탕: g.바탕, 경로들: g.파일들 });
-      if (변경.파일들.length && 바뀐파일(뿌리, g.닫음.나무, 나무(뿌리, 변경.끝), g.파일들).length) {
-        const 달라짐 = await 다시돌리기({ 뿌리, g, 변경 });
+      const { 바탕, 끝 } = 변경읽기(뿌리, { 범위: g.범위, 바탕: g.바탕, 경로들: g.파일들 });
+      if (바뀐파일(뿌리, g.닫음.나무, 끝, g.파일들).length) {
+        const 달라짐 = await 다시돌리기({ 뿌리, g, 변경: { 바탕, 끝, 파일들: g.파일들.map((경로) => ({ 경로 })) }, 답적기: false });
         if (달라짐.length) console.log(`${g.이름}: 닫은 뒤 답이 달라진 입력 ${달라짐.length}개\n${답줄(달라짐)}`);
         사본모두닫기(g.이름);
       }
@@ -355,11 +431,12 @@ async function 확인(뿌리, o) {
 function 치우기(뿌리, o) {
   const 이름 = o.남은[0], g = 기록읽기(뿌리, 이름);
   if (!g) throw new 멈춤(`그런 검수가 없다: ${이름}`);
-  if (g.도는중 && 살아있나(g.도는중)) throw new 멈춤('아직 돌고 있다');
-  사본모두닫기(이름);
-  git(뿌리, ['update-ref', '-d', `refs/synk/review/${이름}`], { 봐줌: true });
-  fs.rmSync(기록자리(뿌리, 이름), { recursive: true, force: true });
-  console.log(`치웠다: ${이름}`);
+  for (const x of /--\d+$/.test(이름) ? [g] : 이어진기록(뿌리, 이름)) {
+    if (돌고있나(x.도는중)) throw new 멈춤(`아직 돌고 있다: ${x.이름}`);
+    사본모두닫기(x.이름);
+    기록지우기(뿌리, x.이름);
+    console.log(`치웠다: ${x.이름}`);
+  }
   return 0;
 }
 

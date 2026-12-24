@@ -155,7 +155,7 @@ const 막은플래그 = ['--permission-mode', '--dangerously-skip-permissions', 
 // 순환 실행기와 맞지 않는 세션 플래그 — 어느 계정 폴더의 「마지막 세션」인지 정할 수 없거나(--continue),
 // 고정 ID로 여러 계정 폴더에 같은 세션 파일을 남긴다(--session-id).
 const 막은세션플래그 = ['--continue', '-c', '--fork-session', '--session-id'];
-const 제어대기ms = 20000;
+const 제어대기ms = 60000; // 쉰 개 넘는 세션이 함께 도는 PC에서 20초는 모자라 멀쩡한 계정을 모두 건너뛰었다(12-25)
 const 인증대기ms = 20000;
 
 class 인자오류 extends Error { constructor(m) { super(m); this.종료 = 2; } }
