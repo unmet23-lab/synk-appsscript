@@ -95,6 +95,8 @@ video[data-src].on{opacity:1}
 .cine.k{color:#0a0a0a}
 .cine img,.cine video{object-position:50% 100%}
 .cine h2{position:absolute;z-index:1;left:var(--pad);top:26px}
+/* 제목이 검은 글자로 바뀌는 밝은 장면에서는 위쪽을 조금 더 밝혀 크레인 줄에 글자가 걸리지 않게 한다 */
+.cine.k::before{content:'';position:absolute;z-index:1;inset:0 0 auto;height:clamp(96px,12vw,190px);background:linear-gradient(to bottom,rgba(255,255,255,.66),rgba(255,255,255,.42) 45%,transparent)}
 .cine .fact{position:absolute;z-index:1;left:var(--pad);right:var(--pad);bottom:24px;padding-right:40px;color:#fff}
 .tall{display:flex}
 .tall .t{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;padding:26px var(--pad) 24px}
@@ -257,7 +259,7 @@ video[data-src].on{opacity:1}
   .player .name{display:none}
   :lang(en) .duo{--fs:min(15.6vw,9.6vh);--fs:min(15.6vw,9.6svh)}
   :lang(en) .say .n{padding:0 0 .04em}
-  :lang(en) .prize h2{font-size:3.4vw}
+  :lang(en) .prize h2{font-size:3vw}
   :lang(en) .end .big{font-size:13.4vw}
   :lang(en) .won li{grid-template-columns:1fr;gap:0;padding:6px 0}
 }
