@@ -1,0 +1,315 @@
+/* 우리 가게 한 장: 왼쪽에서 한 줄씩 적고, 오른쪽 종이에서 그 줄이 쓰이는 자리를 본다.
+ * 글꼴, 색, 여백, 머리줄은 홈과 SHIFT 쪽(assets/v13/pages.css)의 값을 잇는다. 화면은 밀리지 않고 칸 안에서만 움직인다. */
+@font-face{font-family:'SYNK Sans';src:url(/assets/v13/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+/* 예시 종이에 찍힌 글씨. 화면이 하는 말(SUIT)과 가게의 인쇄물을 가른다. Noto Serif KR에서 예시에 쓰는 글자만 뽑았으니, 예시 글을 고치면 docs/디자인/가게한장_무대_20261225/글꼴.py로 다시 뽑는다 */
+@font-face{font-family:'Shop Print';src:url(./print.woff2) format('woff2');font-weight:500 900;font-display:swap}
+:root{--ink:#0a0a0a;--paper:#fff;--soft:#6e6e6e;--pad:48px;--half:50%;--band:0px;--ease:cubic-bezier(.22,1,.36,1);
+  --print:'Shop Print','Noto Serif KR','AppleMyungjo','Batang',serif;--kr:'SYNK Sans','SUIT','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;height:100%;background:var(--ink)}
+body{height:100%;overflow:hidden;font-family:var(--kr);color:var(--paper);background:var(--ink);word-break:keep-all;overflow-wrap:break-word;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;border-radius:0;text-align:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:rgba(127,127,127,.24)}
+textarea{display:block;resize:none;field-sizing:content;text-wrap:pretty}
+h1,h2{font-size:inherit;font-weight:inherit}
+img{display:block}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+:is(h2,main):focus,:is(h2,main):focus-visible{outline:0}
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:fixed;left:16px;top:-80px;z-index:50;padding:14px 18px;background:var(--paper);color:var(--ink);font-weight:700}
+.skip:focus{top:16px}
+.plain{position:fixed;inset:auto 0 0;padding:20px var(--pad);background:var(--paper);color:var(--ink);font-size:17px}
+
+.app{position:fixed;inset:var(--vt,0px) 0 auto;height:var(--vh,100dvh);overflow:hidden;background:var(--ink)}
+/* 적기 시작하면 왼쪽 절반이 흰 종이로 바뀐다 */
+.app::before{content:'';position:absolute;z-index:1;inset:0 var(--half) 0 0;background:var(--paper);clip-path:inset(0 100% 0 0);transition:clip-path .75s var(--ease)}
+.app[data-tone=paper]::before{clip-path:inset(0)}
+
+.top{position:absolute;inset:0 0 auto;z-index:4;display:flex;align-items:center;justify-content:space-between;height:88px;padding:0 var(--pad);font-size:15px;font-weight:600;letter-spacing:-.02em;color:#fff;mix-blend-mode:difference;pointer-events:none}
+.top>*{pointer-events:auto}
+.top .logo{padding:10px 0}
+.top .logo img{width:97px;height:24px}
+.top nav{display:flex;gap:32px}
+.top button{min-height:44px;white-space:nowrap}
+
+/* ---- 무대 ---- */
+.stage{position:absolute;inset:0;z-index:0;overflow:hidden}
+.stage::after{content:'';position:absolute;inset:0;background:url(./grain.png);pointer-events:none}
+.cam{position:absolute;left:0;top:0;width:800px;height:1000px;transform-origin:0 0;opacity:0;transition:transform .95s var(--ease),opacity .5s}
+.cam.set{opacity:1}
+.cam.still{transition:opacity .5s}
+.paper3{position:absolute;left:0;top:0;width:800px;height:1000px;max-width:none}
+/* 한 줄씩 물을 때는 그 종이만 비춘 그림이 위로 떠오르고, 다른 종이는 무대에서 빠진다 */
+.paper3[data-only]{opacity:0;transition:opacity .55s}
+.cam[data-lit=talk] [data-only=talk],.cam[data-lit=strip] [data-only=strip],.cam[data-lit=tent] [data-only=tent]{opacity:1}
+.cam[data-lit=talk] .ob:not([data-on=talk]),.cam[data-lit=strip] .ob:not([data-on=strip]),.cam[data-lit=tent] .ob:not([data-on=tent]){opacity:0}
+/* 종이 위의 글. 자리와 기울기는 구운 그림의 모서리에서 셈한 값이다(800x1000 바탕) */
+.ob{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:rgba(10,10,10,.95);font-weight:600;letter-spacing:-.04em;line-height:1.4}
+.ob-ask{width:464px;height:120px;transform:matrix3d(0.7347,0,0,0,0.06671045,0.73801057,0,0.00016678,0,0,1,0,125.2224,58.591,0,1)}
+.ob-reply{width:664px;height:300px;transform:matrix3d(0.71560482,0,0,0,0.06497537,0.7188249,0,0.00016244,0,0,1,0,192.4744,172.081,0,1)}
+.ob-s1{width:198px;height:352px;transform:matrix3d(0.62839499,0.0667207,0,-0.00012857,0.06705764,0.74186092,0,0.00016765,0,0,1,0,130.7912,422.991,0,1)}
+.ob-s2{width:198px;height:352px;transform:matrix3d(0.75034562,-0.06846474,0,0.00013192,0.06880601,0.76123131,0,0.00017202,0,0,1,0,261.88,447.596,0,1)}
+.ob-s3{width:198px;height:352px;transform:matrix3d(0.62839163,0.06672189,0,-0.00012857,0.06705447,0.7418533,0,0.00016764,0,0,1,0,400,422.991,0,1)}
+.ob-s4{width:198px;height:352px;transform:matrix3d(0.75035165,-0.06846356,0,0.00013193,0.06881248,0.76123954,0,0.00017203,0,0,1,0,538.12,447.596,0,1)}
+.ob-tent{width:528px;height:180px;transform:matrix3d(0.82148023,0.02034786,0,-0.0000392,0.01678276,0.86727502,0,0.00009517,0,0,1,0,223.2264,718.451,0,1)}
+.ob-ask{padding:0 34px 0 38px;font-size:30px;line-height:1.32;text-wrap:balance}
+.ob-reply{padding:0 42px;font-size:37px;letter-spacing:-.05em;line-height:1.5}
+.ob-reply span{display:block;white-space:nowrap}
+.ob-s{padding:26px 6px 26px 18px;justify-content:flex-start;font-family:var(--print);font-size:33px;font-weight:700;line-height:1.46;letter-spacing:-.07em}
+.ob-s p{margin:auto 0}
+.ob-s b{font-family:var(--kr);font-size:21px;font-weight:600;letter-spacing:-.02em}
+.ob-s :is(span,strong){display:block;white-space:nowrap}
+/* 광고의 마지막 면은 가게 이름이 남는 끝 장면이다 */
+.ob-s4 span{font-size:.76em;font-weight:600}
+.ob-s4 strong{font-size:1.24em;font-weight:900;letter-spacing:-.09em;line-height:1.3}
+.ob-tent{padding:0 38px}
+.ob-tent b{margin-bottom:6px;font-size:22px;font-weight:600;letter-spacing:-.03em}
+.ob-tent p{font-family:var(--print);font-size:39px;font-weight:800;letter-spacing:-.075em;line-height:1.3;text-wrap:balance}
+.plate{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:48px;font-weight:800;letter-spacing:-.06em;line-height:1.16;text-wrap:balance}
+/* 지금 묻는 줄에서 나온 구절만 진하게 남는다 */
+.ob{transition:color .5s,opacity .35s}
+.ob :is([data-l],p){transition:color .5s,font-weight .5s}
+.cam.pick .ob{color:rgba(10,10,10,.6)}
+.cam.pick .ob :is(p,b){font-weight:500}
+.cam.pick .ink{color:rgba(10,10,10,.97)}
+.cam.pick :is(span.ink,b.ink,.ink p){font-weight:800}
+.cam.pick .ink b{font-weight:700}
+.cam.blank .ob:not(.ob-tent){visibility:hidden}
+
+/* ---- 왼쪽 ---- */
+main{position:absolute;inset:0;z-index:2;pointer-events:none}
+.v{position:absolute;inset:0 var(--half) 0 0;display:flex;flex-direction:column;pointer-events:auto}
+.big{font-size:min(5.3vw,12.4vh);font-size:min(5.3vw,12.4svh);font-weight:700;letter-spacing:-.056em;word-spacing:.03em;line-height:1.12;margin-left:-.045em}
+.big span{display:block;white-space:nowrap}
+.fact{font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.5}
+.fire{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:64px;padding:0 30px;background:var(--ink);color:var(--paper);font-size:19px;font-weight:700;letter-spacing:-.03em;white-space:nowrap;transition:opacity .2s}
+.fire::after{content:'';flex:none;width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.fire:disabled{opacity:.28;cursor:default}
+.fire[aria-disabled=true]::after{display:none}
+.fire.pale{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.window{display:none}
+
+.v-open,.v-sent{padding:100px var(--pad) 40px;justify-content:flex-end;gap:min(6.4vh,60px)}
+.v-open{right:0;padding-bottom:min(15vh,150px);pointer-events:none}
+.v-open>*{pointer-events:auto}
+.v-open .big{align-self:flex-start}
+.picks{display:none}
+.start{width:calc(50vw - var(--pad)*2)}
+.start .fact{margin-bottom:26px;font-size:20px;font-weight:500;line-height:1.55;text-wrap:balance}
+.start-row{display:flex;height:80px;box-shadow:inset 0 0 0 1px var(--paper)}
+.start-row label{flex:1;min-width:0;display:flex}
+.start-row input{width:100%;padding:0 26px;font-size:27px;font-weight:700;letter-spacing:-.045em;outline:0}
+.start-row label:focus-within{box-shadow:inset 0 0 0 2px var(--paper)}
+.start-row input::placeholder{color:#9a9a9a;font-weight:300;opacity:1}
+.start .fire{min-height:0;background:var(--paper);color:var(--ink);font-size:21px}
+.start .fire:focus-visible{outline-offset:-8px}
+.made{position:absolute;left:50%;right:0;bottom:26px;z-index:1;text-align:center;font-size:15px;font-weight:500;letter-spacing:-.015em;color:#b8b8b8}
+.app:is([data-view=send],[data-view=sent],[data-view=paste],[data-view=clash]) .made,.v-open .made{display:none}
+
+/* 흰 종이 쪽 */
+.v:not(.v-open,.v-sent){top:88px;color:var(--ink)}
+.card{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden auto;padding:min(4.4vh,40px) var(--pad) 24px}
+.v-paste .card{padding-top:min(7.4vh,72px)}
+.card>*{flex-shrink:0}
+.ask{font-size:min(3.25vw,6.2vh);font-size:min(3.25vw,6.2svh);font-weight:700;letter-spacing:-.055em;line-height:1.24;margin-left:-.03em;text-wrap:balance}
+.tag{margin-bottom:14px;font-size:17px;font-weight:800;letter-spacing:-.02em}
+.lead{margin-top:14px;font-size:17px;font-weight:500;letter-spacing:-.02em;line-height:1.55;color:var(--soft);text-wrap:pretty}
+.card textarea,.card input[type=email]{width:100%;margin-top:min(5vh,44px);padding:24px 0;border:solid var(--ink);border-width:1px 0;font-size:28px;font-weight:700;letter-spacing:-.045em;line-height:1.42;outline:0}
+.card textarea{min-height:90px;max-height:min(36vh,330px);overflow:auto}
+.card textarea.long{font-size:21px;font-weight:600;letter-spacing:-.035em;line-height:1.5}
+/* 누른 칸은 줄만 굵어진다. 높이가 바뀌면 단추가 밀려 눌림이 사라진다 */
+.card :is(textarea,input[type=email]):focus{box-shadow:inset 0 1px 0 var(--ink),inset 0 -1px 0 var(--ink)}
+.card :is(textarea,input[type=email])::placeholder{color:#767676;font-weight:300;opacity:1}
+.count{margin-top:10px;font-size:14px;font-weight:600;color:var(--soft);font-variant-numeric:tabular-nums}
+.err{font-size:17px;font-weight:700;letter-spacing:-.02em}
+.err:not(:empty){margin-top:16px}
+.act{display:flex;align-items:center;gap:28px;margin-top:28px}
+.act .fire{min-width:156px}
+.back,.link{min-height:44px;font-size:17px;font-weight:600;letter-spacing:-.02em}
+.note{font-size:14px;font-weight:500;letter-spacing:-.015em;color:var(--soft)}
+.card>.note{margin-top:22px}
+/* 받는 셋. 이름마다 두 줄이고, 지나온 줄은 막대가 진하다 */
+.legs{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-bottom:min(7vh,64px)}
+.leg{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:5px;height:48px}
+.leg button{position:relative;height:48px}
+.leg button::before{content:'';position:absolute;inset:0 0 auto;height:3px;background:#d4d4d4;transition:background .4s}
+.leg button.on::before{background:var(--ink)}
+.leg b{position:absolute;left:0;top:15px;font-size:16px;font-weight:400;letter-spacing:-.035em;line-height:1.3;color:var(--soft);pointer-events:none}
+.leg:has(.on) b{color:var(--ink)}
+.leg.now b{font-weight:800}
+.v-send .leg b{font-weight:800}
+
+.scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:min(4.4vh,40px) var(--pad) 40px;scrollbar-width:thin;scrollbar-color:#c4c4c4 transparent}
+.foot{flex:none;margin:0 var(--pad);height:104px;border-top:1px solid var(--ink)}
+.lines{margin-top:30px}
+.ln{display:grid;grid-template-columns:8.2em 1fr;gap:20px;padding:13px 0;font-size:19px;letter-spacing:-.035em;line-height:1.5;cursor:text}
+.ln span{font-weight:300}
+.ln.on span{font-weight:800}
+.ln textarea{width:100%;font-weight:500;outline:0;line-height:1.5}
+.ln textarea::placeholder{color:#767676;font-weight:300;opacity:1}
+.ln:focus-within{box-shadow:inset 0 -2px 0 var(--ink),inset 0 1px 0 var(--ink)}
+.tail{display:flex;flex-wrap:wrap;gap:4px 28px;margin-top:26px}
+.wipe{display:flex;flex-wrap:wrap;align-items:center;gap:2px 28px;margin-top:10px;font-size:17px;letter-spacing:-.02em}
+.wipe p{flex:1 0 100%;font-weight:700}
+
+.read{margin-top:18px;font-size:17px;font-weight:700;letter-spacing:-.02em;line-height:1.55;min-height:1.55em}
+.read span{font-weight:400}
+.v-paste .card textarea{flex:0 1 auto;height:36vh;min-height:120px;font-size:19px;font-weight:500;letter-spacing:-.03em;line-height:1.55;field-sizing:fixed}
+
+.pair{margin-top:34px;border:0}
+.pair legend{font-size:19px;font-weight:800;letter-spacing:-.035em;padding-bottom:8px}
+.pair label{display:grid;grid-template-columns:7.4em 1fr;gap:20px;padding:15px 0;border-top:1px solid #d6d6d6;font-size:19px;font-weight:300;letter-spacing:-.035em;line-height:1.5;cursor:pointer;color:var(--soft)}
+.pair input{position:absolute;opacity:0;width:1px;height:1px}
+.pair label:has(:checked){color:var(--ink);font-weight:700}
+.pair label:has(:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
+.pair p{white-space:pre-line}
+
+.yes{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;margin-top:22px;font-size:17px;letter-spacing:-.025em}
+.yes label{position:relative;display:flex;align-items:center;gap:13px;min-height:48px;font-weight:600;cursor:pointer}
+.yes input{position:absolute;opacity:0;inset:0 auto 0 0;width:26px;height:100%}
+.yes i{flex:none;position:relative;width:26px;height:26px;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.yes i::after{content:'';position:absolute;left:9px;top:4px;width:7px;height:13px;border:solid var(--paper);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);opacity:0}
+.yes :checked+i{background:var(--ink)}
+.yes :checked+i::after{opacity:1}
+.yes :focus-visible+i{outline:2px solid var(--ink);outline-offset:3px}
+.yes a{padding:10px 0;font-size:15px;font-weight:600;color:var(--soft)}
+
+.after .fact{margin-bottom:30px;font-weight:500;text-wrap:pretty}
+.after .fact b{display:block;font-weight:800}
+.row{display:flex;align-items:center;gap:24px;width:100%;min-height:84px;border-top:1px solid #4a4a4a;letter-spacing:-.02em;font-size:17px}
+.row b{flex:none;width:9.4em;font-size:min(2.1vw,30px);font-weight:300;letter-spacing:-.055em;line-height:1.2}
+.row span{color:#b0b0b0;font-weight:500;text-wrap:balance}
+.row::after{content:'';flex:none;width:11px;height:11px;margin:0 4px 0 auto;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.row:focus-visible b{font-weight:800}
+@media (hover:hover){
+  .row:hover b,.leg:hover b{font-weight:800}
+  .top button:hover,.back:hover,.link:hover,.yes a:hover{font-weight:800}
+}
+
+/* 휴대폰과 세로로 세운 태블릿: 종이 하나씩 크게 보이고, 적을 때는 위쪽 띠에 남는다 */
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  :root{--pad:20px;--half:0px}
+  .app[data-tone=paper]{--band:clamp(64px,calc(var(--vh,100dvh) - 450px),300px)}
+  .app:is([data-view=sheet],[data-view=paste],[data-view=clash]){--band:64px}
+  .app::before{inset:var(--band) 0 0;clip-path:inset(100% 0 0)}
+  .top{height:64px;font-size:14px;mix-blend-mode:normal}
+  .top .logo img{width:81px;height:20px}
+  .top nav{gap:20px}
+  .ob-ask{padding:0 26px 0 32px;font-size:33px}
+  .ob-reply{padding:0 34px;font-size:39px;letter-spacing:-.055em}
+  .ob-s{padding:20px 4px 20px 16px;font-size:35px;line-height:1.42}
+  .ob-s b{font-size:24px}
+  .ob-tent{padding:0 32px}
+  .ob-tent b{font-size:25px}
+  .ob-tent p{font-size:41px}
+  .big{font-size:min(10.8vw,8.4vh);font-size:min(10.8vw,8.4svh);line-height:1.16}
+  .fact{font-size:15px}
+  .v-open,.v-sent{inset:0;padding:76px var(--pad) max(20px,env(safe-area-inset-bottom));justify-content:flex-start;gap:0}
+  .window{display:block;flex:1;min-height:90px}
+  .picks{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:10px}
+  .picks button{position:relative;height:50px;padding-top:6px;font-size:16px;font-weight:400;letter-spacing:-.035em;color:#9a9a9a}
+  .picks button::before{content:'';position:absolute;inset:0 0 auto;height:3px;background:#3a3a3a;transition:background .4s}
+  .picks [aria-pressed=true]{font-weight:800;color:var(--paper)}
+  .picks [aria-pressed=true]::before{background:var(--paper)}
+  .start{width:auto}
+  .start .fact{margin-bottom:16px;font-size:15.5px;line-height:1.5}
+  .start-row{height:auto;box-shadow:none}
+  .start-row label{display:none}
+  .start .fire{width:100%;min-height:62px;font-size:20px}
+  .v-open .made{display:block;position:static;align-self:flex-end;margin:-4px 0 24px;font-size:13px}
+  .v:not(.v-open,.v-sent){inset:var(--band) 0 0}
+  .legs{gap:12px;margin-bottom:20px}
+  .leg{gap:4px;height:44px}.leg button{height:44px}
+  .leg b{top:12px;font-size:14px}
+  .card,.v-paste .card{padding:18px var(--pad) 14px}
+  .ask{font-size:min(6.9vw,40px);line-height:1.28}
+  .tag{margin-bottom:8px;font-size:15px}
+  .lead{margin-top:8px;font-size:15px}
+  .card textarea,.card input[type=email]{margin-top:18px;padding:16px 0;font-size:21px}
+  .card textarea{min-height:64px;max-height:30vh}
+  .card textarea.long{font-size:17px}
+  .err{font-size:15px}.err:not(:empty){margin-top:12px}
+  .act{gap:22px;margin-top:18px}
+  .act .fire{flex:1;min-height:56px;font-size:18px}
+  .act .back{order:-1}
+  .card>.note{margin-top:12px;font-size:13px}
+  .scroll{padding:22px var(--pad) 28px}
+  .foot{height:84px;margin:0 var(--pad) env(safe-area-inset-bottom)}
+  .foot .note{display:none}
+  .lines{margin-top:18px}
+  .ln{grid-template-columns:1fr;gap:0;padding:11px 0;font-size:17px}
+  .ln textarea{font-size:17px}
+  .v-paste .card textarea{height:26vh;font-size:16px}
+  .pair label{grid-template-columns:1fr;gap:0;padding:12px 0;font-size:17px}
+  .yes{margin-top:14px;font-size:15px}
+  .after .fact{margin-bottom:16px;text-wrap:pretty}
+  .row{min-height:66px;flex-wrap:nowrap}
+  .row b{width:auto;font-size:21px}
+  .row span{display:none}
+}
+/* 휴대폰에서는 물음 화면의 띠 안에만 예시라고 적는다 */
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  .stage .made{display:none}
+  .app[data-view=ask]:not([data-low]) .stage .made{display:block;left:0;bottom:auto;top:calc(var(--band) - 27px);font-size:12.5px}
+}
+@media (max-width:560px) and (max-height:699px){
+  .app[data-view=ask]:not([data-low]) .stage .made{display:none}
+}
+/* 키가 큰 휴대폰과 태블릿은 종이 셋이 한눈에 들어온다. 하나씩 고르는 줄을 접는다 */
+@media (max-width:1100px) and (orientation:portrait) and (min-height:780px){
+  .picks{display:none}
+}
+/* 세로로 세운 태블릿 */
+@media (min-width:561px) and (max-width:1100px) and (orientation:portrait){
+  :root{--pad:40px}
+  .app[data-tone=paper]{--band:clamp(80px,calc(var(--vh,100dvh) - 640px),62vw)}
+  .app:is([data-view=sheet],[data-view=paste],[data-view=clash]){--band:80px}
+  .top{height:80px;font-size:16px}
+  .fact,.start .fact{font-size:20px}
+  .start .fire{min-height:72px;font-size:22px}
+  .v-open .made{font-size:14px}
+  .legs{gap:20px;margin-bottom:44px}
+  .leg{height:48px}.leg button{height:48px}
+  .leg b{top:15px;font-size:17px}
+  .card,.v-paste .card{padding-top:36px}
+  .ask{font-size:42px}
+  .tag{font-size:18px}
+  .card textarea,.card input[type=email]{margin-top:30px;padding:24px 0;font-size:28px}
+  .card textarea.long{font-size:22px}
+  .act{margin-top:26px}
+  .act .fire{flex:0 1 340px;min-height:66px;font-size:20px}
+  .card>.note{margin-top:20px;font-size:15px}
+}
+/* 자판이 올라와 자리가 좁을 때: 띠는 머리줄만 남기고 묻는 말과 칸을 지킨다. 아이폰은 자판이 올라와도 화면 높이가 그대로라 app.mjs가 재서 알려 준다 */
+.app[data-low]{--band:52px!important}
+.app[data-low] .top{height:52px}
+.app[data-low] .card{padding-top:14px}
+.app[data-low] :is(.legs,.v-send .lead,.card>.note,.v-sent .window){display:none}
+.app[data-low] .card :is(textarea,input[type=email]){margin-top:12px;padding:12px 0}
+.app[data-low] .yes{margin-top:8px}
+.app[data-low] .yes a{padding:5px 0}
+.app[data-low] .act:not(.foot){margin-top:10px}
+.app[data-low] .v-sent{justify-content:space-between}
+/* 이만큼 낮은 첫 화면에는 제목과 한 문장, 단추만 남긴다 */
+.app[data-low] .v-open :is(.picks,.made),.app[data-low][data-view=open] .stage{display:none}
+/* 가로로 누인 휴대폰 */
+@media (max-height:560px) and (orientation:landscape){
+  :root{--pad:24px}
+  .top{height:56px}
+  .v-open,.v-sent{padding:60px var(--pad) 18px}
+  .v:not(.v-open,.v-sent){top:56px}
+  .card{padding:10px var(--pad) 10px}
+  .card textarea,.card input[type=email]{margin-top:12px;padding:12px 0;font-size:19px;min-height:52px}
+  .ask{font-size:22px}
+  .act{margin-top:12px}
+  .fire{min-height:48px;font-size:16px}
+  .start-row{height:54px}.start-row input{font-size:19px;padding:0 16px}.start .fact{margin-bottom:10px}
+  .legs,.card>.note{display:none}
+  .foot{height:68px}
+  .row{min-height:52px}.row span{display:none}.row b{width:auto;font-size:19px}.after .fact{font-size:14px;margin-bottom:10px}
+  .lead{margin-top:6px;font-size:15px}.yes{margin-top:8px;font-size:15px}.yes label{min-height:44px}
+  .made{bottom:8px;font-size:12px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

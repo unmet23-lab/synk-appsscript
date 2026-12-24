@@ -115,6 +115,17 @@ test('current form choices separate SHIFT services while historical broad inquir
   const old=classifyWebsiteInquiry(sample({type:choices.at(-1)[0]}));assert.equal(old.label,'SHIFT · 기존 기관·기업 문의');assert.match(old.nextAction,/원문/);
 });
 
+test('a shop sheet keeps its own label and is not held for privacy review because of house rules',()=>{
+  const type='SHIFT · AI 업무 자동화',sheet=lines=>'[오늘 세 가지]\n가게 이름: 시험 가게\n'+lines+'\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장';
+  const plain=classifyWebsiteInquiry(sample({type,message:sheet('운영 조건: 당일 취소 안 됨, 예약 때 이름과 연락처를 받음')}));
+  assert.equal(plain.category,'shift-automation');assert.equal(plain.label,'오늘 세 가지');assert.equal(plain.reviewNeeded,undefined);assert.equal(plain.isTest,false);assert.equal(plain.draft,'');
+  assert.equal(classifyWebsiteInquiry(sample({type:'변경된 유형',message:sheet('파는 것: 케이크')})).category,'other');
+  const own=classifyWebsiteInquiry(sample({type,message:sheet('운영 조건: 답장을 보낸 뒤 제 이메일은 지워 주세요')}));
+  assert.equal(own.reviewNeeded,true);assert.equal(own.label,'문의 내용 확인');
+  assert.equal(classifyWebsiteInquiry(sample({type,message:sheet('파는 것: 케이크')}),{confirmedPrivacy:true}).category,'privacy');
+  assert.equal(classifyWebsiteInquiry(sample({type,message:'[SYNK 기능 점검 · 실제 문의 아님]\n'+sheet('파는 것: 케이크')})).isTest,true);
+});
+
 test('plain interest registration creates no reply task; notes and corrected emails remain review work',async t=>{
   const f=await fixture(t);f.items=[sample({message:registrationMessage}),sample({responseId:'note',message:registrationMessage+'\n쓰기에서 어려운 점: 단어가 잘 떠오르지 않아요'}),sample({responseId:'resubmit',message:registrationMessage+'\n다시 등록: 이메일을 고쳐 다시 보냄'})];
   await f.enable();await f.service.tick({force:true});f.restart();await f.service.tick({force:true});

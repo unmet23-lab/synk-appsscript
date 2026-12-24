@@ -1,6 +1,6 @@
 import {createHash,createHmac,randomUUID} from 'node:crypto';
 import {websiteInquiryRegistration} from './website-inquiry-registration.mjs';
-import {inquiryLanguage,inquiryKind} from './inquiry-routing.mjs';
+import {inquiryLanguage,inquiryKind,isShopSheet,sheetRightsRequest} from './inquiry-routing.mjs';
 
 // SYNK 2.0 Wave 3C: 3단 고객응대관.
 // 0단계 고정 접수 확인(사람 · AI가 쓰지 않은 확정 문구 1종), 1단계 3갈래 자동 분류(긴급 · FAQ · 일반),
@@ -105,10 +105,12 @@ export function privacyRightsRequested(text){
 }
 
 export function urgentReasonsFor({message='',type='',confirmedPrivacy=false}={}){
-  const text=[String(type||''),String(message||'')].join('\n');
+  // 가게 한 장에 적힌 환불 규정, 견적 받는 법, 고장 수리 같은 말은 그 가게의 장사 이야기다(12-25: 시험한 네 가게 가운데 셋이 긴급으로 읽혔다).
+  const sheet=isShopSheet(message);
+  const text=[String(type||''),sheet?'':String(message||'')].join('\n');
   const reasons=[];
   for(const [reason,pattern]of URGENT_PATTERNS)if(pattern.test(text))reasons.push(reason);
-  if(confirmedPrivacy===true||privacyRightsRequested(message))reasons.push('privacy_rights');
+  if(confirmedPrivacy===true||(sheet?sheetRightsRequest(message):privacyRightsRequested(message)))reasons.push('privacy_rights');
   return ['payment_refund','outage','privacy_rights','paid_request'].filter(reason=>reasons.includes(reason));
 }
 
@@ -120,7 +122,9 @@ const FAQ_PATTERNS=[
   ['faq_ai_training',/ai\s*강의|출강|커리큘럼|워크숍|강사\s*소개/iu],
 ];
 // FAQ는 고객이 직접 쓴 본문에서만 찾는다(양식이 고정으로 붙이는 유형 제목 「SHIFT · 학교·기업·기관 AI 강의」로는 고르지 않는다).
+// 가게 한 장에는 그 가게의 가격표와 수업 안내가 적혀 있을 뿐 우리에게 묻는 말이 아니라서 고르지 않는다.
 export function faqFor({message=''}={}){
+  if(isShopSheet(message))return null;
   const text=String(message||'');
   for(const [id,pattern]of FAQ_PATTERNS)if(pattern.test(text))return id;
   return null;
@@ -132,7 +136,7 @@ const addHours=(at,hours)=>new Date(Date.parse(at)+hours*HOUR).toISOString();
 export function classifyCsTriage({message='',type='',category='',source='',locale='ko',createdAt,confirmedPrivacy=false,isTest=false}={}){
   if(isTest===true)return {tier:'ignored',dept:'ALL',urgentReasons:[],faqId:null,slaHours:null,slaDueAt:null,shouldNotifyTelegram:false,draft:''};
   const created=iso(createdAt,new Date().toISOString());
-  const dept=inferDepartment({message,type,category,source});
+  const dept=inferDepartment({message:isShopSheet(message)?'':message,type,category,source});
   const urgentReasons=urgentReasonsFor({message,type,confirmedPrivacy});
   // 응대 목표(slaDueAt)는 긴급 2시간 · 그 밖 24시간, 미응답 승격(escalationDueAt)은 모든 등급이 24시간이다.
   const escalationDueAt=addHours(created,ESCALATION_HOURS);
