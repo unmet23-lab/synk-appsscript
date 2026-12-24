@@ -1,4 +1,5 @@
-# 앱 소개서 원고 일곱 벌의 표지 제목에 앱 아이콘(어두운 판 SVG)을 심는다. 다시 돌려도 한 번만 들어간다.
+# 앱 소개서 원고 다섯 벌의 표지 제목에 앱 아이콘(어두운 판 SVG)을 심는다. 다시 돌려도 한 번만 들어간다.
+# PULSE와 Calm 소개서는 저마다의 시안 폴더에서 표지에 직접 넣으므로 여기서 다루지 않는다(README의 「소개서 표지에 넣은 방식」).
 #   python docs/디자인/앱아이콘_20261218/표지에넣기.py
 # 그다음 원고를 발표물빌드.js로 굽는다(README의 「소개서 표지에 넣은 방식」).
 import base64, os, re, sys
@@ -14,8 +15,6 @@ BOOKS = {
     "HANGUL365_mn": "hangul-365",
     "PATH": "path",
     "PATH_유학원": "path",
-    "PULSE": "pulse",
-    "CALM": "calm",
 }
 
 MARK = "/* 앱아이콘: docs/디자인/앱아이콘_20261218 */"
@@ -48,7 +47,7 @@ def put(name, key):
         anchor = '<h1 class="name">'
         css = CSS_HANGUL
     else:
-        anchor = '<h1 class="latin"><span class="nb">' if name == "CALM" else '<h1 class="latin">'
+        anchor = '<h1 class="latin">'
         css = CSS_ONE_LINE
     at = html.find(anchor)
     if at < 0:
