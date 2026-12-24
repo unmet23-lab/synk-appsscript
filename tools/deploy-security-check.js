@@ -333,8 +333,10 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기
     const 이전 = 앞.find(x => x.deploymentId === deployment);
     if (!이전 || !Number.isInteger(이전.versionNumber) || 이전.versionNumber < 1) throw new Error('해당 프로젝트의 기존 고정 deployment ID가 아니다');
     // 되돌려 둔 웹앱에 평소처럼 배포하면, 되돌린 까닭을 모르는 세션이 같은 문제를 다시 내보낸다
-    // 어느 버전으로 되돌린 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 버전으로 되돌렸으면 그것은 풀지 않는다
-    if (되돌린배포.test(이전.description || '') && String(되돌림풀기 ?? '').replace(/^@/, '') !== String(이전.versionNumber)) throw new Error(`웹앱은 문제가 생겨 @${이전.versionNumber}로 되돌려 둔 상태라 반영하지 않았다(${이전.description}). 그 문제를 고친 코드면 같은 명령에 --되돌림풀기 ${이전.versionNumber}을 붙인다. 원인 커밋만 빼려면 node tools/되돌리기.js 커밋 <커밋>을 먼저 한다`);
+    // 어느 버전으로 되돌린 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 버전으로 되돌렸거나, 먼저 고쳐서 냈으면 멈추고 다시 보게 한다
+    const 되돌려둠 = 되돌린배포.test(이전.description || ''), 푼 = String(되돌림풀기 ?? '').replace(/^@/, '');
+    if (!되돌려둠 && 푼) throw new Error(`웹앱은 지금 되돌려 둔 상태가 아닌데(@${이전.versionNumber}) --되돌림풀기 ${푼}을 받아 반영하지 않았다. 그사이 다른 세션이 고쳐서 냈을 수 있다. 무엇이 나가 있는지 보고, 그 위에 낼 것이면 --되돌림풀기를 빼고 다시 부른다`);
+    if (되돌려둠 && 푼 !== String(이전.versionNumber)) throw new Error(`웹앱은 문제가 생겨 @${이전.versionNumber}로 되돌려 둔 상태라 반영하지 않았다(${이전.description}). 그 문제를 고친 코드면 같은 명령에 --되돌림풀기 ${이전.versionNumber}을 붙인다. 원인 커밋만 빼려면 node tools/되돌리기.js 커밋 <커밋>을 먼저 한다`);
     const { 라이브대조, 지문 } = require('./배포판점검.js');
     // #prev는 지금까지 나가 있던 버전이다. 되돌리기(tools/되돌리기.js)가 이 번호로 돌아갈 곳을 안다
     const 설명 = `${말} #prev:${이전.versionNumber} #fp:${지문(snapshot, snapshot)}`.trim();

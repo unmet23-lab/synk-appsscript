@@ -76,17 +76,22 @@ jobs:
       - name: 더한 줄의 비밀키, 개인정보, 충돌 표시, 큰 파일
         run: node tools/문지기.js 검사 안전 --바탕 "$BASE" --머리 "$HEAD"
 
+  # 이어진 시험이 많은 변경은 한 대로 10분에서 25분이 걸려, 세 대가 나눠 돈다. 나누는 규칙은 tools/문지기.js의 내몫에 있다
   code:
-    name: 코드와 이어진 시험
+    name: 코드와 이어진 시험 ${{ matrix.part }}/3
+    strategy:
+      fail-fast: false # 한 대가 걸려도 나머지 까닭까지 한 번에 본다
+      matrix:
+        part: [1, 2, 3]
     if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
     runs-on: ubuntu-24.04
-    # 이어진 시험은 25분까지 돈다(tools/문지기.js의 시험한도초). 깔기와, 깨진 시험을 다시 보는 시간을 더한 값이다
-    timeout-minutes: 50
+    # 이어진 시험은 20분까지 돈다(tools/문지기.js의 시험한도초). 깔기와, 깨진 시험을 다시 보는 시간을 더한 값이다
+    timeout-minutes: 40
     permissions:
       contents: read
       actions: read # 시험 읽기 지도(syntax-check의 test-read-map)를 받는다
     concurrency:
-      group: gate-code-${{ inputs.name }}
+      group: gate-code-${{ inputs.name }}-${{ matrix.part }}
       cancel-in-progress: true
     steps:
       - name: 확인하는 도구 받기(master)
@@ -128,7 +133,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node ../synk-gate/tools/문지기.js 계획 --바탕 "$BASE" --머리 "$HEAD"
+        run: node ../synk-gate/tools/문지기.js 계획 --바탕 "$BASE" --머리 "$HEAD" --몫 ${{ matrix.part }}/3
       - uses: actions/setup-python@v6
         if: steps.plan.outputs.tests != '0'
         with:
@@ -139,6 +144,7 @@ jobs:
         env:
           INSTALL: ${{ steps.plan.outputs.install }}
           MEDIA: ${{ steps.plan.outputs.media }}
+          WIDE: ${{ steps.plan.outputs.wide }}
         run: |
           set -euo pipefail
           IFS='|' read -r -a dirs <<< "$INSTALL"
@@ -147,6 +153,8 @@ jobs:
             [ -n "$dir" ] || continue
             (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund) & pids+=($!)
           done
+          # 회사 서버, 경험 앱, PC 앱의 시험은 그림과 소리도 읽는다. 그 시험이 원래 도는 wide-tests.yml과 같은 파일을 받는다
+          if [ "$WIDE" = "true" ]; then node ../synk-gate/tools/문지기.js 펼치기 넓게 & pids+=($!); fi
           if [ "$MEDIA" = "true" ]; then
             # 판과 해시는 syntax-check.yml의 「install media」 걸음에 적힌 것을 그대로 쓴다
             requirements="$RUNNER_TEMP/gate-requirements.txt"
