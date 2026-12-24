@@ -367,6 +367,20 @@ function advancedSince(root, base) {
   return git(root, 'diff', '--name-only', base, 'origin/master', '--', '.', ':(exclude)docs/**');
 }
 
+// Following takes minutes on a busy computer, so master can move before it ends. Nothing has been read yet:
+// follow again instead of failing, and keep the one fresh run (sourceMoved) for the later steps.
+// Documents are not in the checked tables, and the publish step allows them as well.
+function followMaster(root, record, follow) {
+  for (let left = 2; ; left--) {
+    follow();
+    const base = git(root, 'rev-parse', 'HEAD');
+    record.revision = base;
+    git(root, 'merge-base', '--is-ancestor', base, 'origin/master');
+    if (!advancedSince(root, base)) return base;
+    assert.ok(left, 'master sources advanced during follow');
+  }
+}
+
 // Code that lands on master during a run makes both checked trees stale, whichever check notices first.
 // Until the publish command starts nothing has been sent, so a run may begin again from the new base.
 // A real mismatch fails there as well.
@@ -603,12 +617,11 @@ function refresh(workspace, record, save, pending = []) {
   step('follow');
   recover(root, journal);
   assert.equal(status(), '');
-  publish('따라가기');
-  guard(root);
-  assert.equal(status(), '');
-  const base = git(root, 'rev-parse', 'HEAD');
-  assert.equal(base, git(root, 'rev-parse', 'origin/master'));
-  record.revision = base;
+  const base = followMaster(root, record, () => {
+    publish('따라가기');
+    guard(root);
+    assert.equal(status(), '');
+  });
   const before = snapshot(root);
   assert.deepEqual(snapshot(ops), before);
   const old = pair(root);
@@ -720,4 +733,4 @@ function refresh(workspace, record, save, pending = []) {
   }
 }
 
-module.exports = { lockedSources, dependencyTree, refreshInputs, migrateLock, requireSameDocs, parallelComparison, pairResults, initialScans, confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, sourceMoved, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };
+module.exports = { lockedSources, dependencyTree, refreshInputs, migrateLock, requireSameDocs, parallelComparison, pairResults, initialScans, confirmApplied, confirmInstallation, compareScans, extractionFingerprint, verifyInputs, stagedEnv, publishSummary, publishTimeout, stagedChecks, refusal, queueTimeout, refresh, coverage, sourceMoved, followMaster, readyToPublish, guard, pair, exportRows, scan, validateChange, installExclusive, recover };

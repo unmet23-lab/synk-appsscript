@@ -510,6 +510,35 @@ test('no retry on WAL, timeout, lock error, checkpoint error, a later failure, o
   }
 });
 
+test('commits that land while the follow command runs are followed again before anything is read', t => {
+  const { followMaster } = require('../tools/lib/solio-index-refresh.cjs');
+  const root = temp(t), marks = path.join(root, 'marks');
+  const commit = (file, i, branch = 'master', from = '') => `commit refs/heads/${branch}\nmark :${i}\n` +
+    `committer Fixture <fixture@example.invalid> ${1700000000 + i} +0000\ndata 7\nfixture\n${from}M 100644 inline ${file}\ndata 1\n${i}\n`;
+  const files = ['tools/a.js', 'docs/note.md', 'tools/a.js', 'tools/b.js', 'tools/a.js'];
+  execFileSync('git', ['init', '-q', '-b', 'master', root], { windowsHide: true });
+  execFileSync('git', ['fast-import', '--quiet', '--export-marks=' + marks], { cwd: root, windowsHide: true,
+    input: files.map((file, i) => commit(file, i + 1)).join('') + commit('docs/local.md', 6, 'local', 'from :1\n') });
+  const id = Object.fromEntries(fs.readFileSync(marks, 'utf8').trim().split('\n').map(line => line.slice(1).split(' ')));
+  const point = (ref, i) => {
+    const file = path.join(root, '.git/refs', ref);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, id[i] + '\n');
+  };
+  // Every follow reaches the master of its start. The next commit has landed by the time it ends.
+  const run = (...masters) => {
+    const record = {};
+    let follows = 0;
+    const follow = () => { point('heads/master', masters[follows]); point('remotes/origin/master', masters[++follows] ?? masters.at(-1)); };
+    try { return [followMaster(root, record, follow), follows, record.revision]; }
+    catch (error) { return [error.message, follows, record.revision]; }
+  };
+  assert.deepEqual(run(1, 2), [id[1], 1, id[1]], 'documents do not need another follow');
+  assert.deepEqual(run(2, 3, 4), [id[4], 3, id[4]]);
+  assert.deepEqual(run(2, 3, 4, 5), ['master sources advanced during follow', 3, id[4]], 'the run may still begin again from this base');
+  assert.match(run(6, 5)[0], /merge-base/, 'a commit that is not on master is a real failure');
+});
+
 test('code that lands on master before the publish command allows one fresh run, and nothing else does', async t => {
   const lib = require('../tools/lib/solio-index-refresh.cjs');
   const remote = temp(t), work = path.join(temp(t), 'work'), health = temp(t);
