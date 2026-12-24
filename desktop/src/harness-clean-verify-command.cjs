@@ -221,6 +221,9 @@ async function windowsChildren(pid, sinceMs) {
 
 const EXIT_WAIT_MS = 3000;
 const EXIT_POLL_MS = 50;
+// The console host Windows starts for a command, and helpers draining work, outlive their parent.
+// On a customer PC conhost.exe took up to 2.5 s, so only what is left after this long is a leak.
+const LINGER_MS = 10000;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // ESRCH is the only proof a PID has ended: libuv reports it once the process has an exit code, even
@@ -291,7 +294,9 @@ async function stopWindowsDescendants(pid, sinceMs, tools = WINDOWS_TOOLS) {
   let children = living(await tools.list(pid, sinceMs));
   if (!children.length) return false;
   // Same grace as the Unix path: a helper may still be draining work as its parent exits.
-  await wait(250);
+  // The native listing answers at once, so the real tools wait for the helpers themselves.
+  if (tools === WINDOWS_TOOLS) await waitForExit(children, { timeoutMs: LINGER_MS });
+  else await wait(250);
   children = living(await tools.list(pid, sinceMs));
   if (!children.length) return false;
   await tools.kill(children);
@@ -319,18 +324,15 @@ function trackWindowsJob(session, child, sinceMs) {
     if (session.required) throw error;
     return null;
   }
+  const active = async timeoutMs =>
+    (await waitForExit([child.pid], { running: () => call('active'), timeoutMs })).length > 0;
   return {
     close: () => call('close'),
     async stop(immediate) {
-      if (!call('active')) return false;
-      if (!immediate) await delay(250);
-      if (!call('active')) return false;
+      if (!await active(immediate ? 0 : LINGER_MS)) return false;
       if (!call('stop')) throw new Error('Could not stop verification job');
-      for (let i = 0; i < 60; i++) {
-        if (!call('active')) return true;
-        await delay(50);
-      }
-      throw new Error('Verification job did not exit');
+      if (await active(EXIT_WAIT_MS)) throw new Error('Verification job did not exit');
+      return true;
     },
   };
 }
@@ -390,7 +392,10 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
         stopping = (async () => {
           let stopped = false, failure = null;
           if (job) await job.stop(false).then(value => { stopped = value; }, err => { failure = err; });
-          if (job && !failure && !(await windowsChildren(child.pid, spawnedAt)).some(processRunning)) return stopped;
+          if (job && !failure) {
+            const outside = await windowsChildren(child.pid, spawnedAt);
+            if (!(await waitForExit(outside, { timeoutMs: LINGER_MS })).length) return stopped;
+          }
           // A job that could not be stopped still leaves its descendants to the birth-time sweep.
           stopped = await stopRemainingTree(child.pid, spawnedAt) || stopped;
           if (failure) throw failure;

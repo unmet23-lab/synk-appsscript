@@ -475,7 +475,7 @@ if (win) {
   }
 
   // A pipe that never ends stands in for a drive or share that is too slow.
-  async function endlessPipe(t) {
+  async function endlessPipe() {
     const name = '\\\\.\\pipe\\synk-wave8a-' + process.pid + '-' + randomBytes(4).toString('hex');
     const sockets = new Set();
     const server = net.createServer(socket => {
@@ -485,11 +485,10 @@ if (win) {
     });
     server.listen(name);
     await once(server, 'listening');
-    t.after(() => {
+    return {name, close() {
       for (const socket of sockets) socket.destroy();
       return new Promise(resolve => server.close(resolve));
-    });
-    return name;
+    }};
   }
   async function eventually(check, limit = 10000) {
     for (const end = performance.now() + limit; ;) {
@@ -502,16 +501,19 @@ if (win) {
     modeForTest(t, 'auto');
     const dir = fixture(t);
     const {createWinLock} = require('../desktop/src/solio-shortform-winlock.cjs');
-    const slow = await endlessPipe(t);
+    const slow = await endlessPipe();
     const lock = createWinLock({opTimeoutMs: 4000});
     try {
       const parent = await lock.openParent(dir);
       const target = await lock.createRelative(parent.handle, 'slow.bin');
       assert.equal(target.ok, true, target.code);
-      assert.deepEqual(await lock.writeFromFileAndSync(target.handle, slow), {ok: false, code: 'ETIMEDOUT'});
+      assert.deepEqual(await lock.writeFromFileAndSync(target.handle, slow.name), {ok: false, code: 'ETIMEDOUT'});
       assert.equal(lock.openCount(), 0);
       await eventually(() => fs.unlinkSync(path.join(dir, 'slow.bin')));
-    } finally { await lock.dispose(); }
+    } finally {
+      await lock.dispose();
+      await slow.close();
+    }
   });
 
   test('an export and an access change wait while other work holds every native slot', async t => {
@@ -522,16 +524,17 @@ if (win) {
     const seen = watchChildren(t);
     const addon = native.verifyAndLoadNative();
     const lock = createWinLock();
-    const others = [];
+    const others = [], pipes = [];
     try {
       for (let i = 0; i < 8; i++) {
-        const slow = await endlessPipe(t);
+        const slow = await endlessPipe();
+        pipes.push(slow);
         const other = createWinLock({opTimeoutMs: 60000, disposeTimeoutMs: 50});
         others.push(other);
         const parent = await other.openParent(dir);
         const target = await other.createRelative(parent.handle, 'held-' + i + '.bin');
         assert.equal(target.ok, true, target.code);
-        void other.writeFromFileAndSync(target.handle, slow);
+        void other.writeFromFileAndSync(target.handle, slow.name);
       }
       await eventually(async () => assert.equal(JSON.parse(await addon.runAsync('{"cmd":"profile_slow"}')).error, 'busy'));
       const file = path.join(dir, 'token.json');
@@ -548,20 +551,27 @@ if (win) {
       assert.equal((await lock.createRelative(parent.handle, 'after.bin')).ok, true);
       assert.deepEqual(seen, []);
     } finally {
+      // End the copies before the fixture is removed. They still hold its files.
       for (const each of [lock, ...others]) await each.dispose();
+      for (const pipe of pipes) await pipe.close();
     }
   });
 
   test('binder narrows a settings file on a network share as the earlier release did', async t => {
     modeForTest(t, 'auto');
-    const dir = fixture(t);
+    const base = fixture(t);
+    // Inherited access, as under a customer's profile folder. icacls takes that away.
+    const dir = path.join(base, 'profile');
+    fs.mkdirSync(dir);
+    query('icacls', [dir, '/inheritance:r', '/grant:r', '*' + ownSid() + ':(OI)(CI)F', '/grant:r', '*S-1-5-18:(OI)(CI)F']);
     const file = path.join(dir, 'token.json');
     fs.writeFileSync(file, 'fixture');
     const share = '\\\\localhost\\' + file[0] + '$' + file.slice(2);
     if (!fs.existsSync(share)) return t.skip('this account cannot reach the administrative share');
     const {restrictWindowsAcl} = require('../desktop/src/solio-design-binder.cjs');
+    assert.match(readDacl(file, base), /;SY\)/);
     assert.equal(await restrictWindowsAcl(share), true);
-    assert.match(readDacl(file, dir), new RegExp('^D:P(?:AI)?\\(A;;FA;;;' + ownSid() + '\\)$'));
+    assert.match(readDacl(file, base), new RegExp('^D:P(?:AI)?\\(A;;FA;;;' + ownSid() + '\\)$'));
   });
 
   test('binder protects an open folder and propagates one user ACE to existing and new files', async t => {

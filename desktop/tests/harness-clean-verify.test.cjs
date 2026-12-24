@@ -674,6 +674,27 @@ test('Windows exits reclaim a detached descendant on success, failure and leaked
   assert.equal(quiet.stoppedTree, null);
 });
 
+test('Windows exits wait for the console host of a finished command instead of reporting a leak', { skip: process.platform !== 'win32' }, async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 20000 };
+  const ops = [];
+  let ended = 0;
+  t.mock.method(require('../src/pc-audit-native.cjs'), 'nativeSession', () => ({
+    call({ op }) {
+      ops.push(op);
+      if (op !== 'active') return true;
+      ended ||= performance.now();
+      return performance.now() - ended < 1500;
+    },
+  }));
+  const result = await runCommand(node('process.exitCode=0'), options);
+  assert.equal(result.error, null, String(result.error));
+  assert.equal(result.leakedGroup, false);
+  assert.equal(result.stoppedTree, null);
+  assert.equal(result.passed, true);
+  assert.equal(ops.includes('stop'), false, 'a helper that ends by itself is never stopped');
+});
+
 test('Windows exits reclaim a detached descendant even when its job cannot be stopped', { skip: process.platform !== 'win32' }, async t => {
   const { root } = fakeProject(t);
   const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 20000 };
