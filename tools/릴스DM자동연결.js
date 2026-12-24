@@ -39,6 +39,7 @@
  */
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('./lib/공용임시.js');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
@@ -193,7 +194,7 @@ function 안전답장(종류, { episode, keyword, code, state } = {}) {
 
 // ── 게시결과 후속 기록 ───────────────────────────────────────────────────────
 
-const 기본게시결과잠금폴더 = () => path.join(os.tmpdir(), 'synk-reels-dm-locks');
+const 기본게시결과잠금폴더 = () => path.join(공용임시(), 'synk-reels-dm-locks');
 /** 편별 게시결과 잠금 파일 — 저장소 밖(임시 잠금 폴더)에 두어 git 추적 폴더에 잠금 파일이 남지 않게 한다(GB4) */
 function 게시결과잠금경로(repo, episode, 잠금폴더 = 기본게시결과잠금폴더()) {
   const 키 = createHash('sha256').update(`${실경로(repo)}\0${episode}`).digest('hex').slice(0, 32);

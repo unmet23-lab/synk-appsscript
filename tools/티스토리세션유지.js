@@ -24,6 +24,7 @@
  */
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('./lib/공용임시.js');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { OS잠금 } = require('./lib/OS잠금.js');
@@ -251,7 +252,7 @@ function defaultPidAlive(pid) {
  * 잠금 JSON에 pid가 있고 maxPidAliveMs(120분) 안이면 PID 생존으로 판단한다 — 살아 있으면 20분이 지나도 양보하고, 죽었으면(ESRCH) 20분 안이라도 낡은 잠금이다.
  * pid가 없거나 JSON이 깨졌으면 예전처럼 수정 시각이 staleMs(20분) 안인지로 본다.
  */
-function isNaverClipLockAlive(lockPath = path.join(os.tmpdir(), 'synk-naver-clip.lock'), staleMs = CLIP_STALE_MS, nowMs = Date.now(), { pidAliveImpl = defaultPidAlive, maxPidAliveMs = CLIP_PID_MAX_MS } = {}) {
+function isNaverClipLockAlive(lockPath = path.join(공용임시(), 'synk-naver-clip.lock'), staleMs = CLIP_STALE_MS, nowMs = Date.now(), { pidAliveImpl = defaultPidAlive, maxPidAliveMs = CLIP_PID_MAX_MS } = {}) {
   let st;
   try { st = fs.statSync(lockPath); } catch { return false; }
   const age = nowMs - st.mtimeMs;
@@ -645,7 +646,7 @@ async function runTistoryKeepalive(options = {}) {
   const stateDir = path.resolve(options.stateDir || defaultStateDir(env));
   const notifyImpl = options.notifyImpl || defaultNotify;
   const log = options.log || ((m) => console.error(String(m).replace(/u(\d+):[A-Za-z0-9_-]+/g, 'u$1:****')));
-  const clipLock = options.clipLockPath || path.join(os.tmpdir(), 'synk-naver-clip.lock');
+  const clipLock = options.clipLockPath || path.join(공용임시(), 'synk-naver-clip.lock');
   const clipAlive = () => isNaverClipLockAlive(clipLock, CLIP_STALE_MS, nowDate().getTime(), { pidAliveImpl: options.pidAliveImpl });
 
   // ① 정적 설정(호스트 검사 포함)

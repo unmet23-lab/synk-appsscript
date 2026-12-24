@@ -33,6 +33,7 @@
  */
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('./공용임시.js');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
@@ -385,7 +386,7 @@ const 안쪽 = (뿌리경로, 대상) => {
  * expectedLibraryRoot · expectedPreviousFolderId — 호출부가 Drive 폴더를 준비하기 전에 읽은 값. 그 사이 원고의 자료함 · 자료 폴더가
  * 바뀌었으면 덮어쓰지 않고 draft_changed_during_prepare로 멈춘다(GA7 · GB5).
  */
-const 기본원고잠금폴더 = () => path.join(os.tmpdir(), 'synk-reels-dm-locks');
+const 기본원고잠금폴더 = () => path.join(공용임시(), 'synk-reels-dm-locks');
 const 실경로 = (p) => { let q; try { q = fs.realpathSync.native(p); } catch { q = path.resolve(p); } return process.platform === 'win32' ? q.toLowerCase() : q; };
 /** 편별 원고 잠금 파일 — 저장소 밖(임시 잠금 폴더)에 두어 git 추적 폴더에 잠금 파일이 남지 않게 한다(GB4) */
 function 원고잠금경로(repo, episode, 잠금폴더 = 기본원고잠금폴더()) {
