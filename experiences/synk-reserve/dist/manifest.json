@@ -4,8 +4,8 @@
     "sha256": "e72d25cac55ee70a60641c1d764c950651fc0b193f4862b2b7dd8ce1d583b629"
   },
   "reserve/app.js": {
-    "bytes": 82182,
-    "sha256": "88b34e0ffea1c360cf4cc507364e9ea69d37bccbe9a157b6fac1054e3e536080"
+    "bytes": 83703,
+    "sha256": "9e636dbff009a273fddb4e6e238f48bd85ba8a0d06d88ea21c678b33b88c2631"
   },
   "reserve/assets/reserve-inter-500.woff2": {
     "bytes": 29560,
@@ -192,8 +192,8 @@
     "sha256": "13448600a1b78772de7cece165497aeec1463fee9cb71aa7f427b318c579af36"
   },
   "reserve/index.html": {
-    "bytes": 24843,
-    "sha256": "27b15bd59c57a03d50509dc2668c28b598e4879d0890e40c5111f85646e95b5e"
+    "bytes": 24869,
+    "sha256": "ded20c55507eac46c08435aeda9a33addfce4c3264cbcdcb7b3b7c3299e3da1c"
   },
   "reserve/og.jpg": {
     "bytes": 136173,
@@ -212,12 +212,12 @@
     "sha256": "1a5c668a9ff9d1a27b1c0070fe76d583798733892f4091e90ec76c6acf8fe2cf"
   },
   "reserve/reserve.css": {
-    "bytes": 66867,
-    "sha256": "19f28fff2202883c0dde3618faa424110ed548e48485e7441000c3c289d2b5a6"
+    "bytes": 66774,
+    "sha256": "a24f77b3f85fdc0cd5b2db76b98b9c1fe94eeaaa7e78c7436775a44bde8f23fd"
   },
   "reserve/solio/index.html": {
     "bytes": 6343,
-    "sha256": "4346b0b99a5f63af55b0d708356fb0b09686a7d8cb06ea02546231a85c3921aa"
+    "sha256": "be34dde066ce885d9bb2bd14972c12d23203afc57b68bf6ca3f63393fda2e0f5"
   },
   "reserve/solio/og.jpg": {
     "bytes": 47136,

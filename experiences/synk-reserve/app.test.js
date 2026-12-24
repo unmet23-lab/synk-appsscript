@@ -88,6 +88,8 @@ test('첫 화면(12-07 두 칸 판): SYNK WORLD · 몽글 앱 두 칸이 폼으�
   for (const m of html.matchAll(/<img [^>]*src="img\/([^"]+)" width="(\d+)" height="(\d+)"/g)) assert.deepEqual(sizes[m[1]], [+m[2], +m[3]], `${m[1]} 크기 속성`);
   for (const m of html.matchAll(/"img\/([^"]+)"/g)) assert.ok(sizes[m[1]], `부르는 그림 ${m[1]}`);
   assert.ok(fs.statSync(path.join(__dirname, 'src/img/ms-street.webp')).size < 180 * 1024, 'ms-street.webp 크기');
+  // 두 칸의 소개 줄은 휴대폰에서 flex다. 글을 안쪽 span 하나에 담아야 몽골어의 「4-р」 묶음이 따로 칸이 되어 소개가 세 토막으로 갈리지 않는다(12-25).
+  assert.equal((html.match(/<small><span data-t="(?:world|mongle)Kicker">[^<]+<\/span><\/small>/g) || []).length, 2);
   assert.ok(fs.statSync(path.join(__dirname, 'src/img/name-card-mn.webp')).size < 60 * 1024, 'name-card-mn.webp 크기');
   // WORLD 칸은 드라마 촬영 장면 한 장이다(12-07 유호님 「한눈에 k드라마 주인공이되어서 … 영화도 찍는 이런 컨셉」). 그림 설명은 화면 언어를 따라간다.
   assert.match(html, /<img class="pn-w-shot" src="img\/world-drama\.webp" width="1296" height="1728" alt="[^"]+" data-t-attr="alt:worldAlt"/);
@@ -310,8 +312,8 @@ function nameCardFixture({ href = 'https://synk.im/reserve/?from=ig-synkmn&lang=
     return mod;
   };
   const post = async (url, options) => { posts.push({ url, options }); };
-  const create = () => A.createNameCardTracker({
-    doc, win, visitAsset, load, post, fetch: post, getHref: () => href, href, storage, sessionStorage: storage,
+  const create = more => A.createNameCardTracker({
+    doc, win, visitAsset, load, post, fetch: post, getHref: () => href, href, storage, sessionStorage: storage, ...more,
   });
   return { create, loads, posts, data, visitAsset };
 }
@@ -353,6 +355,20 @@ test('이름 카드 방문 자산은 한 번만 받고 같은 탭에서 열기�
   await finishWarm(back.warm());
   assert.equal(back.send(), 'skip');
   assert.equal(f.posts.length, 1);
+});
+
+test('등록을 마친 기록은 이름 카드 열기와 따로 한 번 가고, 이메일도 고른 앱도 싣지 않는다', async () => {
+  const f = nameCardFixture(), card = f.create();
+  const make = () => f.create({ action: 'reserve_signup_done', sentKey: 'synk.reserve.signup_done.sent' });
+  const signup = make();
+  await finishWarm(card.warm(), signup.warm());
+  assert.deepEqual([card.send(), signup.send(), signup.send()], ['sent', 'sent', 'skip']);
+  assert.deepEqual(f.posts.map(p => JSON.parse(p.options.body.get('entry.test'))), ['reserve_name_card_open', 'reserve_signup_done'].map(행동 => ({ 판: 'action-v1', 쪽: '/reserve/', 행동 })));
+  for (const p of f.posts) assert.deepEqual([...p.options.body.keys()], ['entry.test']);
+  const back = make();
+  await finishWarm(back.warm());
+  assert.equal(back.send(), 'skip', '같은 탭에서 두 번 세지 않는다');
+  assert.equal(f.posts.length, 2);
 });
 
 test('탭 저장소를 읽거나 쓸 수 없어도 이름 카드 열기를 한 번 보낸다', async () => {
@@ -720,7 +736,7 @@ function formFlow() {
     chunkIn(app, '  function goPick(', '  /* ───────── 솔리오 안내'),
     chunkIn(app, '  function guideDone()', '  function guideClearPick()'),
   ].join('\n');
-  const ui = { focused: null, scrolled: 0, sent: [], reqs: [], doneShown: null };
+  const ui = { focused: null, scrolled: 0, sent: [], reqs: [], doneShown: null, signups: 0 };
   const net = { mode: 'ok', pending: [] };
   const node = (o = {}) => Object.assign({ hidden: false, focus() { ui.focused = this; }, select() {}, scrollIntoView() { ui.scrolled += 1; } }, o);
   // 라디오는 한 묶음이라 하나를 고르면 나머지가 풀린다.
@@ -759,7 +775,7 @@ function formFlow() {
       if (net.mode === 'hold') await new Promise((ok, no) => net.pending.push({ ok, fail: () => no(new Error('보내기 실패')) }));
     },
     showErrors() {}, showShare() {}, markPicked() {}, focusField() {}, live() {}, render, renderDone,
-    morph() {}, canMorph: () => false,
+    morph() {}, canMorph: () => false, signupTracker: { warm() {}, send() { ui.signups += 1; } },
   };
   const names = Object.keys(deps);
   const run = new Function(...names, `${src}\nreturn { values, syncRadios, enter, submit, again, goPick, appPick, formInput, guideDone };`)(...names.map(k => deps[k]));
@@ -808,7 +824,7 @@ function formFlow() {
     Object.assign(els['#f-submit'], { disabled: false, textContent: '' });
     els['#done-body'].textContent = '';
     els['.rs-sign-say .rs-try'].hidden = false;
-    Object.assign(ui, { focused: null, scrolled: 0, doneShown: null });
+    Object.assign(ui, { focused: null, scrolled: 0, doneShown: null, signups: 0 });
     ui.sent.length = 0; ui.reqs.length = 0;
     net.mode = 'ok'; net.pending.length = 0; inflight = null;
   };
@@ -941,6 +957,22 @@ test('재검수(reserve-live-final-20261209-r2) GA8: 이메일을 고치는 동�
 
 /** 앱 라디오마다 [값, 잠김]. */
 const locks = (f, ...keys) => keys.map(k => [k, f.radios[k].disabled]);
+
+test('등록을 마친 수는 새로 접수된 때만 세고, 보내지 못했거나 이메일만 고쳐 다시 보낸 때는 세지 않는다', async () => {
+  const f = formFlow();
+  f.run.goPick('world', true);
+  f.fill('first@x.com');
+  f.net.mode = 'fail';
+  await f.send();
+  assert.deepEqual([f.showing(), f.ui.signups], ['form', 0]);
+  f.net.mode = 'ok';
+  await f.send();
+  assert.deepEqual([f.showing(), f.ui.signups], ['done', 1]);
+  f.run.again();
+  f.fill('second@x.com');
+  await f.send();
+  assert.deepEqual([f.state.submitted.world.email, f.ui.signups], ['second@x.com', 1]);
+});
 
 test('설계 검토(reserve-live-final-20261209) GA1: 앱마다 다른 이메일로 접수한 뒤 그 완료 판에서 다시 적으면, 이메일 칸에 그 접수의 이메일이 돌아오고 정정도 그 접수와 짝지어 나간다', async () => {
   const f = formFlow();
