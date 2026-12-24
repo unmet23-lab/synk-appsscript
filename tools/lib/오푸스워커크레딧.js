@@ -43,7 +43,9 @@ const 전달상한 = 후보 => (typeof 후보?.전달상한USD === 'number' && N
 const 확인주소 = 'https://api.anthropic.com/v1/messages';
 const 확인본문 = Object.freeze({ model: 'claude-haiku-5-5', max_tokens: 1, messages: [{ role: 'user', content: '.' }] });
 const 크레딧모드들 = new Set(['auto', 'only', 'fallback', 'off']);
-const 제어대기ms = 60000;
+// Claude가 켜져 답할 때까지 기다리는 한도. 정말 멈춘 것만 끊는다 — 붐비는 이 PC에서는 켜지는 데만 8초에서 90초 넘게 걸려(12-25 실측),
+// 옛 20초는 멀쩡한 계정을 「확인 못 함」으로 버리고 예약을 실패로 끝냈다. 로그인 확인, 로그인 갱신, 원격 일꾼도 이 값을 쓴다.
+const 제어대기ms = 180_000;
 // fable · FABLE · fable[1m] · fable-… · claude-fable-5-2 같은 별칭을 모두 Fable로 본다(사전 인자 검사에서 막는다).
 const 페이블인가 = model => { const s = String(model || '').trim(); return /^(?:claude-fable-|fable(?:$|\[|:|-))/i.test(s); };
 // 키 목록 항목 이름에 키 원문이 들어간 꼴 — 후보에서 빼고 어디에도 그대로 내지 않는다.
@@ -1021,5 +1023,5 @@ module.exports = {
   크레딧초기화점검, 크레딧막힘종류, 크레딧비용기록, 프로모실행예약, 크레딧모드, 크레딧모드검사, 임박일수읽기, 목록임박일수읽기, 임박일값, 크레딧계획, 크레딧점검요약, 크레딧표시,
   한번돌리기크레딧, 페이블인가, 크레딧넘길걸림, 크레딧넘길까닭, 구독막힌종류, 삼단계막는까닭,
   후보재확인, 단일후보재확인, 지시문직전키확인, 예산초과소진표시인가, 한도키묶음읽기, 표시까닭, 삼단계후보조회, 구독속도제한인가, 크레딧자식환경, 표식파일이름, 크레딧인자, 오류가리기,
-  프로모최소잔액USD, 프로모예산여유USD,
+  프로모최소잔액USD, 프로모예산여유USD, 제어대기ms,
 };

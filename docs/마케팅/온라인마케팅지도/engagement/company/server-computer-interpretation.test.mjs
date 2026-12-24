@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
@@ -251,17 +252,15 @@ test('session revoked during provider I/O cannot receive the result, while alrea
 
 test('Lab static allowlist serves browser dependencies and never exposes model server code, fixtures or storage', async t => {
   const f = await fixture(t, { env: {} });
-  for (const path of ['/atlas-lab/', '/atlas-lab/lab.js', '/atlas-lab/lab.css', '/atlas-lab/interpretation.mjs', '/atlas-lab/consultation.mjs',
-    '/consult/core/domain.js', '/consult/core/engine.js', '/consult/core/personalization.js', '/consult/core/interpretation.js', '/consult/computer/content.js', '/consult/computer/rules.js',
-    '/atlas-lab/meeting.mjs', '/atlas-lab/meeting-ui.mjs', '/atlas-lab/discovery.mjs', '/atlas-lab/discovery-ui.mjs',
-    '/learning-hub/atlas-learning.js', '/learning-hub/assets/SUIT-Variable.woff2', '/learning-hub/assets/slab-cream-long.webp',
-    '/order-rush/learning.mjs', '/korean-rhythm/personalization.mjs', '/korean-rhythm/core.mjs?v=20261002-flow', '/korean-rhythm/suno-tracks.mjs', '/korean-rhythm/listening.mjs', '/korean-rhythm/narration.mjs',
-    '/korean-rhythm/kit/josa.mjs', '/korean-rhythm/kit/return-practice.mjs', '/korean-rhythm/supplemental.mjs', '/korean-rhythm/supplemental.json',
-    '/topik-items/holdout.mjs', '/topik-items/review/holdout-20261028.json']) {
+  const art = readdirSync(new URL('../../../../../experiences/atlas-lab/art/', import.meta.url)).map(name => '/atlas-lab/art/' + name);
+  for (const path of ['/atlas-lab/', '/atlas-lab/lab.css', ...['lab', 'cup', 'cut', 'words', 'sound', 'parts', 'glass-gl', 'focus-gl', 'lens-gl'].map(name => `/atlas-lab/${name}.js`),
+    '/atlas-lab/fonts/InterTight.woff2', '/consult/core/temper.js', '/consult/core/flow.js', '/learning-hub/assets/SUIT-Variable.woff2', ...art,
+    '/consultation/interpretation.mjs', '/consultation/consultation.mjs', '/consultation/model-host.mjs']) {
     assert.equal((await f.request(path, { user: null })).status, 200, path);
   }
-  for (const path of ['/atlas-lab/model-extraction.mjs', '/atlas-lab/qa/example.json', '/korean-rhythm/server.mjs', '/korean-rhythm/kit/lab.mjs',
-    '/topik-items/bank.mjs', '/topik-items/review/existing-verdicts.json', '/tests/fixtures/example.json', '/computer-interpretation-service.mjs', '/data/company.sqlite', '/encryption.key']) {
+  // The screens the old lab carried are no longer public.
+  for (const path of ['/atlas-lab/model-extraction.mjs', '/atlas-lab/interpretation.mjs', '/atlas-lab/discovery.mjs', '/atlas-lab/meeting.mjs', '/atlas-lab/qa/example.json', '/atlas-lab/art/', '/atlas-lab/art/../model-extraction.mjs',
+    '/learning-hub/atlas-learning.js', '/consult/core/engine.js', '/korean-rhythm/core.mjs', '/topik-items/holdout.mjs', '/order-rush/learning.mjs', '/tests/fixtures/example.json', '/computer-interpretation-service.mjs', '/data/company.sqlite', '/encryption.key']) {
     assert.equal((await f.request(path, { user: null })).status, 404, path);
   }
   assert.equal(f.calls.length, 0);

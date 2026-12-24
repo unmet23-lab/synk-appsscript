@@ -8,8 +8,6 @@
 // 구문검사도 안전 테스트도 전부 초록이었다 — 재는 층이 달랐기 때문이다.
 //
 // 코드에 적힌 "끝나면 제거한다"는 **사람의 약속이지 장치가 아니다.** 그래서 장치로 옮긴다.
-// 의도된 예외 절차(임시 doGet 러너 운용 중)는 CLASP_GUARD_BYPASS=1 로 의식적으로 우회한다
-// — clasp-guard가 그 시점에 이 검사까지 통째로 건너뛴다(우회 레버를 늘리지 않는다).
 'use strict';
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -20,7 +18,7 @@ const crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..');
 
 /* 검사 대상 = 실제 배포되는 파일. 목록을 베끼지 않고 .claspignore에서 읽는다.
- * (clasp-guard가 08-01에 하드코딩 목록 때문에 파일 절반을 못 보던 것과 같은 함정 — [[guard-must-check-result]])
+ * (08-01에는 손으로 적은 목록 때문에 배포되는 파일 절반을 못 봤다)
  *
  * ⚠ 2026-08-04(F061): 이 저장소에는 clasp 프로젝트가 **둘**이다(루트 · crewcard/).
  *   ROOT를 상수로 박아 두면 크루카드를 배포할 때 **메인 코드를 검사하고 크루카드 코드는

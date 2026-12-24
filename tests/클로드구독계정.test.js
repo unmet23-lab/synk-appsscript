@@ -58,7 +58,7 @@ test('SYNK_CLAUDE_NO_ROTATE=1이면 다른 계정을 붙이지 않는다', t => 
   assert.equal(목록.length, 1); assert.equal(목록[0].이름, 'claude-aaa');
 });
 
-test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보여도, 기본 로그인이어도 뺀다 · 끝난것도면 그대로 돌려준다(12-19)', t => {
+test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보여도, 기본 로그인이어도 뺀다 · 믿는 시간은 부르는 쪽이 줄일 수 있다(12-19)', t => {
   const 뿌리 = 구독폴더(t, [
     줄('claude-aaa', 'aaa@example.com', { live: { weekly: { usedPercent: 100, resetsAt: 지금 - 1000 } } }), // 끝난 계정 — 옛 100%가 풀린 것처럼 보인다
     줄('claude-bbb', 'bbb@example.com', { live: { weekly: { usedPercent: 60, resetsAt: 지금 + 1000 } } }),
@@ -78,7 +78,8 @@ test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보
   assert.equal(구독.구독끝났나(자리('claude-bbb'), { now: 지금 }), false);
   assert.equal(구독.구독끝났나(자리('claude-ccc'), { now: 지금 }), false);
   assert.deepEqual(이름들(), ['기본', 'bbb', 'ccc']);
-  assert.deepEqual(이름들({ 끝난것도: true }), ['기본', 'aaa', 'bbb', 'ccc']);
+  assert.deepEqual(이름들({ 끝남믿는: 0 }), ['기본', 'aaa', 'bbb', 'ccc'], '0이면 끝난 계정도 모두 돌려준다');
+  assert.deepEqual(구독.클로드구독계정조회({ subsDir: 뿌리, env: {}, now: 지금, 홈 }).끝난들, ['aaa']);
 
   // 「끝남」이 이틀 넘게 낡았거나 앞날로 적혔거나 적힌 때를 모르면 믿지 않는다 — 그사이 다시 구독한 계정이 영영 빠지지 않게 한 번 부르고, 그때 CLI가 새로 적는다
   적기(자리('claude-aaa'), 'none', 지금 - 2 * 날 + 1000);
@@ -87,6 +88,12 @@ test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보
     적기(자리('claude-aaa'), 'none', 때);
     assert.deepEqual(이름들(), ['기본', 'aaa', 'bbb', 'ccc'], String(때));
   }
+  // 믿는 시간을 짧게 주면 그보다 낡은 「끝남」은 다시 부른다(오푸스 워커는 32시간)
+  적기(자리('claude-aaa'), 'none', 지금 - 날 + 1000);
+  assert.deepEqual(이름들({ 끝남믿는: 날 }), ['기본', 'bbb', 'ccc']);
+  적기(자리('claude-aaa'), 'none', 지금 - 날);
+  assert.deepEqual(이름들({ 끝남믿는: 날 }), ['기본', 'aaa', 'bbb', 'ccc']);
+  assert.deepEqual(이름들(), ['기본', 'bbb', 'ccc'], '검수 목록은 그대로 이틀을 믿는다');
   적기(자리('claude-aaa'), 'none');
 
   // 기본 로그인은 ~/.claude.json과 ~/.claude/.claude.json 가운데 새로 적힌 쪽을 본다
@@ -105,7 +112,8 @@ test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보
   assert.deepEqual(이름들(), ['aaa', 'bbb', 'ccc']);
   // 모두 끝났으면 맨 앞 하나를 돌려줘 실제 오류가 보이게 한다
   for (const n of ['claude-aaa', 'claude-bbb', 'claude-ccc']) 적기(자리(n), 'none');
-  assert.deepEqual(구독.클로드구독계정조회({ subsDir: 뿌리, env: {}, now: 지금, 홈 }), { 계정들: [{ 이름: '기본', configDir: null, 사용률: null }], 전체확인됨: true, 사유: null });
+  assert.deepEqual(구독.클로드구독계정조회({ subsDir: 뿌리, env: {}, now: 지금, 홈 }),
+    { 계정들: [{ 이름: '기본', configDir: null, 사용률: null }], 끝난들: ['aaa', 'bbb', 'ccc'], 전체확인됨: true, 사유: null });
 });
 
 test('시험 중(NODE_TEST_CONTEXT)에는 실제 AppData 구독 폴더를 읽지 않는다 · 폴더가 없으면 기본 하나', t => {
@@ -268,7 +276,7 @@ test('GB2 클로드구독계정조회: 돌림을 끄거나 구독 폴더 · boar
   assert.equal(빈.전체확인됨, false); assert.match(빈.사유, /accounts/);
 });
 
-test('GB2 CLI: 목록은 예전처럼 배열, 목록상세는 { 계정들, 전체확인됨, 사유 }', t => {
+test('GB2 CLI: 목록은 예전처럼 배열, 목록상세는 { 계정들, 끝난들, 전체확인됨, 사유 }', t => {
   const { spawnSync } = require('node:child_process');
   const 뿌리 = 구독폴더(t, [줄('claude-aaa', 'aaa@example.com')], ['claude-aaa']);
   const 도구 = path.join(__dirname, '..', 'tools', 'lib', '클로드구독계정.js');

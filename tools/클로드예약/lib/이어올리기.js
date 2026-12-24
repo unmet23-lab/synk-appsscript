@@ -115,6 +115,12 @@ function previousNames(root, id, pool = {}) {
 // 같은 사본인지 — 가지가 둘 다 있으면 가지로, 옛 기록(가지 없음)은 폴더로 짝짓는다.
 const sameCopy = (a, b) => Boolean(a && b) && (a.branch && b.branch ? a.branch === b.branch : a.dir === b.dir);
 
+/** 올리지 못한 까닭 한 줄 — 깨진 시험이 있으면 그 파일 이름, 없으면 올리기가 낸 글. 버리면 다음 회차가 같은 검사를 처음부터 다시 돌려야 안다. */
+function whyBlocked(j) {
+  const broken = [...new Set((j?.관련시험?.결과?.실패 || []).map(x => x?.파일).filter(Boolean))];
+  return (broken.length ? '깨진 시험 ' + broken.slice(0,5).join(', ') : String(j?.이유 || '')).replace(/\s+/g,' ').slice(0,300);
+}
+
 function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = () => {}, poolDir }) {
   const read = (dir, args) => {
     const r = run('git', ['-C', dir, ...args], 15000);
@@ -148,9 +154,9 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = 
   }
   function push(wt, info, remaining, { afterWorker = false } = {}) {
     const timeout = Math.min(afterWorker ? POST_PUSH_MS : PUSH_MS, Math.floor(remaining));
-    const finish = reason => {
-      const result = { ...info, at: new Date(now()).toISOString(), ok: reason === 'ok', reason };
-      say('이어올리기 ' + info.dir + ' ' + info.commits + '개 ' + reason);
+    const finish = (reason, detail) => {
+      const result = { ...info, at: new Date(now()).toISOString(), ok: reason === 'ok', reason, ...(detail ? { detail } : {}) };
+      say('이어올리기 ' + info.dir + ' ' + info.commits + '개 ' + reason + (detail ? ' · ' + detail : ''));
       return result;
     };
     if (wt.pool === 'slot' || info.movable) return finish('moving_slot');
@@ -158,10 +164,11 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = 
     if (timeout < 1000) return finish('budget');
     if (inspect(wt)?.head !== info.head) return finish('changed');
     const r = run(nodeBin, [path.join(repoRoot, 'tools', '바로올리기.js'), '이어올리기', '--실행', '--json'], timeout, wt.dir);
+    let j = null;
+    try { j = JSON.parse(r.stdout); } catch { /* 시한에 끊겼거나 글이 깨졌다 */ }
     if (r.status !== 0) return finish(r.error?.code === 'ETIMEDOUT' ? 'timeout' :
-      ({ 4: 'conflict', 5: 'check', 6: 'network', 124: 'timeout' })[r.status] || 'failed');
-    let j;
-    try { j = JSON.parse(r.stdout); } catch { return finish('invalid'); }
+      ({ 4: 'conflict', 5: 'check', 6: 'network', 124: 'timeout' })[r.status] || 'failed', whyBlocked(j));
+    if (!j) return finish('invalid');
     return finish((j.결과 === '올림' && j.원격확인 || j.결과 === '올릴 것 없음') ? 'ok' : 'unverified');
   }
   function find(state = {}) {
@@ -179,7 +186,7 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = 
     const held = [...(state.blockedPushes || []),state.lastPendingPush];
     for (const {info} of left) {
       const hold = held.find(x=>x?.fails >= 2 && sameCopy(x, info) && x.head === info.head);
-      if (hold) info.blocked = hold.reason || 'failed';
+      if (hold) info.blocked = [hold.reason || 'failed', hold.detail].filter(Boolean).join(' · ');
     }
     left.sort((a,b) => b.info.latest-a.info.latest);
     return { left, unknown, failed, first: left.find(x => !x.info.movable && x.info.commits && !x.info.stale && !x.info.blocked) };
@@ -228,7 +235,7 @@ function heldWork(round) {
 }
 function handoff(round) {
   const x = round.before;
-  const msg = x && !x.ok ? '남은 사본 ' + x.dir + '에 올리지 못한 커밋 ' + x.commits + '개, 까닭 ' + x.reason + '. 새 편을 고르기 전에 이것부터 이 사본으로 옮겨 풀고 올려라. 원본은 건드리지 않는다.\n' : '';
+  const msg = x && !x.ok ? '남은 사본 ' + x.dir + '에 올리지 못한 커밋 ' + x.commits + '개, 까닭 ' + x.reason + (x.detail ? '(' + x.detail + ')' : '') + '. 새 편을 고르기 전에 이것부터 이 사본으로 옮겨 풀고 올려라. 원본은 건드리지 않는다.\n' : '';
   const recent = (round.left || []).filter(a => !a.movable && !a.stale).sort((a,b)=>b.latest-a.latest);
   const pending = recent.filter(a => a.changes).slice(0,3);
   const held = heldWork(round);

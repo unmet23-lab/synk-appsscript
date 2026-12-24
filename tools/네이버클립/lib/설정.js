@@ -17,6 +17,7 @@
  */
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('../../lib/공용임시.js');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -26,7 +27,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const PLAN_DIR_REL = 'docs/마케팅/SHIFT_네이버클립_기획_20261204';
 const LEDGER_PATH = path.join(REPO_ROOT, ...PLAN_DIR_REL.split('/'), '자동화_장부.json');
 const DEFAULT_ACCOUNTS_PATH = path.join(os.homedir(), 'SYNK_보안', 'naver_clip_accounts.json');
-const DEFAULT_LOCK_PATH = path.join(os.tmpdir(), 'synk-naver-clip.lock');
+const DEFAULT_LOCK_PATH = path.join(공용임시(), 'synk-naver-clip.lock');
 const ASIDE_EXE = 'C:\\Program Files\\Aside\\Application\\Aside.exe';
 const ASIDE_PORT = 21420;
 const CHANNELS = ['shift', 'brief'];

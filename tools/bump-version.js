@@ -287,7 +287,7 @@ function engineFiles() {
  *   그때 진단은 TOCTOU 였는데, 원인은 둘이었고 한쪽만 처방됐다.
  *
  * 🔑 정본은 `.claspignore` 다 — clasp 가 **실제로 미는 것**이 거기 적혀 있다. 목록을 여기 베끼지
- *   않고 `clasp-guard` 가 쓰는 공용 통로(`.claude/hooks/lib/clasp-project.js`)를 그대로 부른다.
+ *   않고 배포판점검과 함께 쓰는 공용 통로(`.claude/hooks/lib/clasp-project.js`)를 그대로 부른다.
  *   두 곳에 적으면 갈라지고, 갈라진 쪽은 언제나 「통과」로 샌다.
  * 🚫 `ENGINE_FILES` 에 배포 파일을 더 넣는 것으로 때우지 않는다 — 그 목록은 테스트 195건의
  *   구간 자르기가 매달린 다른 계약이라, 얹으면 그쪽이 같이 흔들린다. 두 목록은 갈라 둔 채

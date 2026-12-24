@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import 임시자리 from '../tools/lib/공용임시.js';
 import { samplePlan, loadAiDirectContext, VfxError } from '../tools/vfx/에펙_조립.mjs';
 import {
   checkAdobeCacheGuard, probeMedia, encodeDeliveryMp4, buildAbCompareSheet, buildDeliveryManifest, runFinishingRail,
@@ -973,7 +974,7 @@ test('원커맨드: CLI 새 옵션 · 최종 영상 기본 경로 · 결과 파�
   assert.equal(resolveFinalVideoPath({ finalVideo: 'a/b.mp4', episodeDir: 'ep', outDir: 'o', stem: 's' }), path.resolve('a/b.mp4'));
   assert.equal(resolveFinalVideoPath({ episodeDir: 'ep', outDir: 'o', stem: 's' }), path.resolve('ep', '게시', '01-ig-fb-mn', 'video.mp4'));
   assert.equal(resolveFinalVideoPath({ outDir: 'o', stem: 's' }), path.resolve('o', 's_최종.mp4'));
-  assert.ok(finalVideoLockPath('x/video.mp4').startsWith(os.tmpdir()), '최종 영상 잠금은 게시 폴더가 아니라 OS 임시 폴더에');
+  assert.ok(finalVideoLockPath('x/video.mp4').startsWith(임시자리.공용임시()), '최종 영상 잠금은 게시 폴더가 아니라 OS 임시 폴더에');
   const H = 'ab'.repeat(32);
   assert.deepEqual(lipsyncRecord({ 걸림: 0, 확인: 0, 영상sha256: H }, { videoSha256: H, outDirLabel: 'v_입모양' }), { status: 'ok', blocked: 0, check: 0, videoSha256: H, outDir: 'v_입모양' });
   assert.equal(lipsyncRecord({ 걸림: 0, 영상sha256: H.toUpperCase() }, { videoSha256: H, outDirLabel: 'x' }).status, 'ok', '대문자 hex도 인정');

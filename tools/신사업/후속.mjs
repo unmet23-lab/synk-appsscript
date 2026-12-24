@@ -75,7 +75,8 @@ export function analyze({rows,meta,cards,accepted,metrics=[]},now=Date.now()){
     if(post)post.requests++;
     else stats[kind].unattributed++;
   }
-  let hold=0,excluded=0;
+  let excluded=0;
+  const held=[];
   const seenRow=new Set(),seenNum=new Set(),collisions=new Set();
   const entries=Object.entries(cards).filter(([,c])=>c?.quote&&!c.test&&['sent','uncertain','sending'].includes(c.state));
   for(const [,c] of entries){
@@ -90,9 +91,9 @@ export function analyze({rows,meta,cards,accepted,metrics=[]},now=Date.now()){
     if(!selected.some(r=>requests.has(r?.id))){excluded++;continue}
     const number=c.quote.number;
     if(c.state!=='sent'||collisions.has('q:'+number)||c.rowIds.some(id=>collisions.has('r:'+id))||
-       !selected.every(r=>live(r)&&!blocked.has(addr(r)))||!confirmedDelivery(fp,c,selected,meta,now)){hold++;continue}
+       !selected.every(r=>live(r)&&!blocked.has(addr(r)))||!confirmedDelivery(fp,c,selected,meta,now)){held.push(fp);continue}
     const since=Date.parse(c.sentRecordAt||c.sentAt),acceptedAt=receipts.get(number);
-    if(acceptedAt!=null&&acceptedAt<since){hold++;continue}
+    if(acceptedAt!=null&&acceptedAt<since){held.push(fp);continue}
     if(acceptedAt!=null)seenNum.add(number);
     for(const id of c.rowIds){
       const x=requests.get(id);
@@ -112,22 +113,28 @@ export function analyze({rows,meta,cards,accepted,metrics=[]},now=Date.now()){
     }
   }
   // 여러 항목의 한 수락은 수락함에서 한 건. 발송 카드가 보존기간을 지나도 수락 알림은 유지한다.
-  const board={scope:'currentOpenInquiries',metricsError,accepted:accepted.total,missingDetails:accepted.total-seenNum.size,hold,excluded,
+  const board={scope:'currentOpenInquiries',metricsError,accepted:accepted.total,missingDetails:accepted.total-seenNum.size,hold:held.length,excluded,
     unconfirmed:[...requests.keys()].filter(id=>!sentRows.has(id)).length,stats,posts:metricsError?null:publicSummary(posts)};
-  return {board,candidates,requests:[...requests.keys()].sort(),receipts:[...receipts.keys()].sort(),partial:accepted.total>accepted.items.length};
+  return {board,candidates,requests:[...requests.keys()].sort(),receipts:[...receipts.keys()].sort(),held:held.sort(),partial:accepted.total>accepted.items.length};
 }
 
 export async function follow(snapshot,readMail=replies,now=Date.now()){
-  const {candidates,requests,receipts,board,partial}=analyze(snapshot,now);
-  const status={change:0,reply:0,week:0,waiting:0,expired:0,stop:0,hold:board.hold};
+  const {candidates,requests,receipts,held,board,partial}=analyze(snapshot,now);
+  const status={change:0,reply:0,rights:0,asked:0,week:0,waiting:0,expired:0,stop:0,hold:board.hold,unread:0};
   const changes=[],ambiguous=new Map();
+  // 사람이 챙길 일마다의 표와 부를 말. 아침 한 통은 처음 보는 표만 센다. 끝내서 줄어든 날이나 홈페이지에 새 문의만 온 날에는 새 표가 없다.
+  const todo=new Map();
+  const tell=(say,...key)=>{const id=digest(key);if(!todo.has(id)||todo.get(id)==='hold')todo.set(id,say)};
+  for(const n of receipts)tell('accepted','accepted',n);
+  for(const fp of held)tell('hold','held',fp);
   for(const c of candidates){
     const multi=candidates.some(other=>other!==c&&other.email===c.email);
     const more=c.acceptedAt==null&&snapshot.rows.some(r=>live(r)&&['new','reviewing'].includes(r.status)&&addr(r)===c.email&&!c.ids.includes(r.id)&&Date.parse(r.submittedAt)>c.since);
-    let signal='hold';
-    try{signal=await readMail(c)}catch{/* 조회 실패는 보류 */}
+    let heard;
+    try{heard=await readMail(c)}catch{heard={signal:'hold',unread:true}/* 조회 실패는 보류 */}
+    const {signal,unread=false,mails=[]}=heard&&typeof heard==='object'?heard:{signal:heard};
     let state;
-    if(signal==='stop')state='stop';
+    if(signal==='stop'||signal==='rights')state=signal;
     else if(!['change','reply','none'].includes(signal))state='hold';
     else if(c.acceptedAt!=null&&signal!=='change')state='accepted';
     else if(multi&&(['change','reply'].includes(signal)||more)){
@@ -135,18 +142,39 @@ export async function follow(snapshot,readMail=replies,now=Date.now()){
       state='hold';
     }
     else if(signal==='change'||signal==='reply')state=signal;
-    else if(more)state='reply';
+    // 홈페이지에 새로 남긴 문의다. 답장 초안과 승인 알림이 따로 가므로 메일 답장과 섞지 않는다.
+    else if(more)state='asked';
     else if(multi||partial)state='hold';
     else if(now-c.since>=30*day)state='expired';
     else state=now-c.since>=7*day?'week':'waiting';
     if(state!=='accepted')status[state]++;
+    if(unread)status.unread++;
     c.state=state;
     changes.push([c.number,state]);
+    // 편지는 한 통씩 세어, 이미 알린 견적에 새 답장이 와도 알아본다.
+    if(mails.length)for(const m of mails)tell(m.signal,'mail',m.id);
+    // 같은 분께 견적을 두 번 보내 보류한 것은 답이 없는 이레 동안 조용히 둔다.
+    else if(!unread&&!['waiting','accepted','asked'].includes(state)&&!(state==='hold'&&signal==='none'&&now-c.since<7*day))tell(state,state,c.number);
   }
   const drafts=await proposals(candidates,now);
   const report={...board,...status,ambiguousChange:[...ambiguous.values()].filter(x=>x==='change').length,
     ambiguousReply:[...ambiguous.values()].filter(x=>x==='reply').length,automatedPayments:false,delivered:null,repeatDrafts:drafts.length};
-  return {report,signature:digest([requests,receipts,changes.sort(),report])};
+  return {report,signature:digest([requests,receipts,changes.sort(),report]),todo:[...todo].map(([id,say])=>({id,say}))};
+}
+// 아직 싣지 않은 일을 말마다 센다.
+export function unseen(todo,shown){
+  const count={};
+  for(const {id,say} of todo)if(!shown.has(id))count[say]=(count[say]||0)+1;
+  return count;
+}
+// 아침 점검에 실을 한 줄. 챙길 견적이 없으면 null이다. 번호, 주소와 금액은 싣지 않는다.
+const parts=[['수락한 견적','accepted'],['고쳐 달라는 답장','change'],['손님 답장','reply','rights'],['취소나 연락 중단 요청','stop'],
+  ['이레 넘게 답이 없는 견적','week'],['서른 날이 지난 견적','expired'],['사람이 확인할 견적','hold','bounce']];
+export function morning(count){
+  const found=parts.map(([label,...says])=>[label,says.reduce((n,k)=>n+(count[k]||0),0)]).filter(([,n])=>n>0);
+  if(!found.length)return null;
+  return {title:'견적을 받은 손님에게 새로 챙길 일이 생겼어요',
+    detail:found.map(([label,n])=>label+' '+n+'건').join(', ')+'. 수락은 운영 승인함에, 답장은 회사 메일함에 있어요. https://workspace.synk.im/?tab=ops-approvals'};
 }
 async function inputs(ws){
   const [a,b,c]=await Promise.all(['/api/website-inquiries','/api/crm/inquiry-meta','/api/ops-approvals'].map(u=>ws.get(u)));
