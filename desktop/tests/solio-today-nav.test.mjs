@@ -604,6 +604,39 @@ test('가게 업무: 내 가게의 「새 견적」과 「열기」는 「‹ �
   assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:work']);
 });
 
+test('내 가게의 「가게 돈」에서 받을 돈은 그 주문을, 예상 잔액은 돈 탭을 바로 열고, 돌아오면 누른 단추로 간다', async t => {
+  const x = workBridge({ asOf: '2026-12-21', money: { owed: { count: 1, sum: 30000, blank: 0, id: 'o7' }, cash: null, orders: 2 } });
+  // 매출 관리의 판도 내 가게에 들어올 때 함께 읽는다
+  let reads = 0, down = false;
+  const billingAssistant = { snapshot: async () => ({ ok: true, totals: [], alerts: [], subscriptions: [] }),
+    revenue: async () => (reads++, down) ? { ok: false, code: 'UNAVAILABLE', message: '장부를 열지 못했습니다.' } : ({ ok: true, today: '2026-12-21', broken: false, due: [{ ref: 'A1', currency: 'KRW', amount: '450000', due: '2026-12-20', late: true, days: 1, deal: null }], dueMore: 0, receipts: null, ahead: null, close: null, vat: null }) };
+  const h = await enter(t, { productBridges: { solioOps: x.api }, billingAssistant }, { storage: greeted() });
+  h.face.handle('place', 'setup');
+  await settle();
+  const money = await until(() => { const s = h.room().shop?.secs.find(c => c.key === 'money'); return s?.rows[0]?.text.includes('매출 관리') ? s : null; }, '두 곳의 받을 돈이 함께 서지 않는다');
+  assert.deepEqual(money.rows.map(r => [r.text, r.go?.arg]), [['주문 1건 30,000원, 매출 관리 1건 450,000원', 'work:owed'], ['지금 통장 잔액을 적으면 모자라는 날을 미리 알려 드립니다.', 'work:cash']]);
+  for (const [arg, tab, id] of [['work:owed', 'orders', 'o7'], ['work:cash', 'money', 'cash']]) {
+    assert.equal(h.face.handle('shop', arg), true);
+    await settle();
+    assert.deepEqual([at(h), h.room().work.target.tab, h.room().work.target.id], [['work', 'setup', '가게 업무'], tab, id]);
+    h.face.handle('subnav', 'setup');
+    await settle();
+    assert.deepEqual([h.room().prog, h.view.last().focus], ['shop', 'shop-arg:' + arg]);
+  }
+  // 돌아올 때마다 주문과 함께 다시 읽는다
+  const was = reads;
+  h.face.handle('shop', 'work:owed'); await settle();
+  h.face.handle('subnav', 'setup'); await settle();
+  assert.ok(reads > was, '매출 관리도 다시 읽는다');
+  // 장부를 열지 못한 앱에서는 받을 돈이 없다고도, 주문 쪽만 있다고도 하지 않는다
+  down = true;
+  const lost = await enter(t, { productBridges: { solioOps: x.api }, billingAssistant }, { storage: greeted() });
+  lost.face.handle('place', 'setup');
+  await settle();
+  const said = await until(() => { const s = lost.room().shop?.secs.find(c => c.key === 'money'); return /읽지 못/.test(s?.rows[0]?.text) ? s.rows[0].text : null; }, '읽지 못했다고 말하지 않는다');
+  assert.equal(said, '주문 1건 30,000원. 매출 관리는 읽지 못했습니다.');
+});
+
 test('가게 업무: 찾기에서 바로 열고, 다리가 없으면 줄도 구역도 서지 않고 열리지 않는다', async t => {
   const x = workBridge();
   const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted() });

@@ -111,7 +111,8 @@ export function installShop(core) {
   }
   function shopRead() {
     // 모은 자료의 네 엔진 판(shopFeedRead)은 수집기 판 읽기가 답한 뒤 그 길에서 읽는다. 여기서 또 부르면 같은 판을 두 번 읽고 앞 답을 버린다(GPT 판 2 GB2)
-    for (const k of ['canon', 'collect', 'bots', 'calls']) void core.extraRead(k);
+    // 「지금 받을 돈」은 주문과 매출 관리를 한 줄에서 말하므로 둘을 같은 때에 다시 읽는다
+    for (const k of ['canon', 'collect', 'money', 'bots', 'calls']) void core.extraRead(k);
     if (!core.shopBot.busy) core.shopBot = freshShopBot();
     if (!core.shopCalls.busy) core.shopCalls = freshShopCalls();
     core.syncRead('bizplan', { again: true });
@@ -145,7 +146,7 @@ export function installShop(core) {
       calls: { snap: core.extraOf('calls', state), form: core.shopCalls.account === acct ? { open: core.shopCalls.open, busy: core.shopCalls.busy, note: core.shopCalls.note, fail: core.shopCalls.fail } : null },
       ops: core.opsUsable() ? { data: core.opsData, state: core.opsData ? 'ready' : core.opsStatus === 'error' ? 'failed' : 'loading', mail: core.estimateOn() } : { state: 'none' },
       bizplan: !readApi.bizplan ? {} : core.reads.bizplan.account === acct ? core.reads.bizplan.result : null,
-      plan: core.planCtl.scene(core.extraOf('bots', state)), hand: core.handCtl.scene(), tax: core.taxCtl.shopSections(), reveal: core.shopReveal && now() - core.shopReveal.at < 5000 ? core.shopReveal : null,
+      plan: core.planCtl.scene(core.extraOf('bots', state)), hand: core.handCtl.scene(), tax: core.taxCtl.shopSections(), reveal: core.shopReveal && now() - core.shopReveal.at < 5000 ? core.shopReveal : null, money: { state: core.moneyStateOf(acct), snap: core.extraOf('money', state) },
       can: { motif: core.motifable(state), export: core.exportable(state), revenue: core.revenueOn(state) }, now: now(),
     });
   }
@@ -176,6 +177,9 @@ export function installShop(core) {
     if (arg === 'collect') return core.openCollect();
     if (arg === 'work') return core.openWork();
     if (arg === 'work:new') return core.openWork({ tab: 'orders', id: 'new' });
+    // 가게 돈의 두 줄: 받을 돈은 그 주문을, 예상 잔액은 돈 탭의 그 자리를 바로 연다
+    if (arg === 'work:owed') return core.openWork({ tab: 'orders', id: core.opsData?.money?.owed?.id || '' });
+    if (arg === 'work:cash') return core.openWork({ tab: 'money', id: 'cash' });
     if (arg === 'estimate') return core.openEstimate();
     if (arg === 'revenue') return view.openRevenue?.() === true;
     if (arg === 'review') return core.roomGo('bizplan') === true;
