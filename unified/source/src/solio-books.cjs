@@ -1,6 +1,6 @@
 'use strict';
 // 솔리오 「SYNK 서재」의 회사 서버 길(workspace.synk.im). main만 부른다. 서버 쪽 계약은 회사 서버 book-store.mjs · book-store-routes.mjs다.
-// - 서재 읽기 GET /api/native/solio/library, 주문 만들기 POST /api/store/orders, 홈페이지 주문 연결 POST /api/native/solio/library/claim.
+// - 서재 읽기 GET /api/native/solio/library, 홈페이지 주문 연결 POST /api/native/solio/library/claim. 새 주문은 만들지 않는다(한국어판은 크몽에서만 판다, 유호님 12-22).
 // - Authorization은 auth의 지금 access token이다. 쿠키를 보내지 않고(credentials omit), 이동을 따르지 않는다(redirect error). 20초면 그만둔다.
 // - 화면이 보여 준 계정 번호가 지금 로그인과 다르면 보내지 않는다(토큰을 받는 앞뒤로 같은 로그인인지 본다, solio-feedback.cjs와 같다).
 // - 서버 답은 정해진 칸만 다시 만들어 화면에 건넨다. 주소는 synk.im · workspace.synk.im의 https만 연다. 토큰과 원본 오류는 돌려주지도 기록하지도 않는다.
@@ -12,23 +12,24 @@ const fs=require('node:fs');
 const path=require('node:path');
 const BASE_URL='https://workspace.synk.im';
 const BOOK_ID='ai-manual-v1';
-const PRODUCTS=Object.freeze(['ai-manual-12w','ai-manual-24w']);
+/* 예전에 팔던 두 구성. 새로 팔지 않고, 그때 산 책과 접수한 주문을 읽을 때만 쓴다 */
+const OLD_PLANS=Object.freeze({
+  'ai-manual-12w':Object.freeze({name:'12주 주간 업데이트 포함',weeks:12,price:39000,supplyPrice:35455,vat:3545}),
+  'ai-manual-24w':Object.freeze({name:'24주 주간 업데이트 포함',weeks:24,price:59000,supplyPrice:53636,vat:5364}),
+});
+const PRODUCTS=Object.freeze(Object.keys(OLD_PLANS));
 // 12-09 영어판: 같은 책의 영어판(ai-manual-en-v1). 보유 · 업데이트 · 작업 폴더를 판본마다 따로 다룬다
 const EN_BOOK_ID='ai-manual-en-v1';
 const BOOK_IDS=Object.freeze([BOOK_ID,EN_BOOK_ID]);
 const EN_PRODUCTS=Object.freeze(['ai-manual-en-12w','ai-manual-en-24w']);
 const productsOf=bookId=>bookId===EN_BOOK_ID?EN_PRODUCTS:PRODUCTS;
 const PAYMENT_METHODS=Object.freeze(['card','tosspay','kakaopay','naverpay','transfer']);
-const RECEIPT_TYPES=Object.freeze(['cash','biz','none']);
-const LINK_KINDS=Object.freeze(['webbook','pdf','kit','checkout','book']);
+const LINK_KINDS=Object.freeze(['webbook','pdf','kit','book']);
 const LINK_HOSTS=Object.freeze(['synk.im','workspace.synk.im']);
 const WEBBOOK_URL='https://synk.im/ai/manual/';
-const CHECKOUT_URL='https://synk.im/ai/book/';
 const MAX_BYTES=262144,MAX_TOKEN=16384,TIMEOUT_MS=20000;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const EMAIL=/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 const ORDER_ID=/^SYNK-\d{6}-[A-Z0-9]{6}$/;
-const RECEIPT_TOKEN=/^[A-Za-z0-9._~-]{8,512}$/;
 const DOWNLOAD_TOKEN=/^[A-Za-z0-9_-]{8,400}\.[0-9a-f]{32,128}$/;
 const READER_ID=/^reader:(?:ai-manual-v1|ai-manual-en-v1|single|edition):[A-Za-z0-9:_-]{1,100}$/;
 const READER_CHANNELS=Object.freeze(['kmong','taling','kdp','gumroad','whop','mbook','polar','ridi','direct','external']);
@@ -55,17 +56,12 @@ const KIT_FILES_EN=Object.freeze([
 const ISO=v=>typeof v==='string'&&v.length<=40&&Number.isFinite(Date.parse(v))?v:null;
 const int=v=>Number.isSafeInteger(v)&&v>=0&&v<=10000000?v:null;
 const str=(v,max)=>typeof v==='string'&&v.length<=max?v:null;
-/* 서버가 닿지 않을 때도 보이는 정가표(회사 서버 BOOK_CATALOG와 같은 값) */
-const DEFAULT_CATALOG=Object.freeze([Object.freeze({bookId:BOOK_ID,title:'실전 AI & 바이브 코딩 매뉴얼',edition:'개정 1.3판',pages:84,kitCount:11,webbookUrl:WEBBOOK_URL,currency:'KRW',plans:Object.freeze([
-  Object.freeze({productId:'ai-manual-12w',name:'12주 주간 업데이트 포함',subtitle:'매주 월요일 AI 도구 추천 웹북 12주간 열람',weeks:12,price:39000,supplyPrice:35455,vat:3545}),
-  Object.freeze({productId:'ai-manual-24w',name:'24주 주간 업데이트 포함',subtitle:'매주 월요일 AI 도구 추천 웹북 24주간 열람 (12주 추가, 19,000원 절약)',weeks:24,price:59000,supplyPrice:53636,vat:5364}),
-])})]);
 // HTTP 상태와 서버 code → 앱 code. 표에 없는 조합은 잠시 닿지 못함(NETWORK)이다
 const SERVER_ERRORS=new Map([
   ['401 AUTH_REQUIRED','LOGIN'],['403 CLIENT_FORBIDDEN','LOGIN'],['403 ACCOUNT_UNAVAILABLE','LOGIN'],
-  ['400 INVALID_INPUT','VALUE'],['400 INVALID_EMAIL','EMAIL'],['400 CONSENT_REQUIRED','CONSENT'],['400 INVALID_CODE','CODE'],
+  ['400 INVALID_INPUT','VALUE'],['400 INVALID_CODE','CODE'],
   ['409 ALREADY_CLAIMED','ALREADY_CLAIMED'],['400 INVALID_READER_CODE','READER_CODE'],['404 READER_CODE_NOT_FOUND','READER_CODE'],['409 READER_CODE_USED','READER_USED'],
-  ['403 BOOK_REQUIRED','BOOK_REQUIRED'],['403 UPDATES_EXPIRED','UPDATES_EXPIRED'],['409 REFUND_IN_PROGRESS','REFUND_IN_PROGRESS'],['409 REQUEST_CONFLICT','CONFLICT'],['429 RATE_LIMITED','RATE_LIMITED'],['503 TEMPORARY_UNAVAILABLE','NETWORK'],
+  ['403 BOOK_REQUIRED','BOOK_REQUIRED'],['403 UPDATES_EXPIRED','UPDATES_EXPIRED'],['409 REFUND_IN_PROGRESS','REFUND_IN_PROGRESS'],['429 RATE_LIMITED','RATE_LIMITED'],['503 TEMPORARY_UNAVAILABLE','NETWORK'],
 ]);
 
 /* 정해진 집(synk.im · workspace.synk.im)의 https 주소만 다시 만들어 돌려준다. 그 밖은 null */
@@ -98,17 +94,6 @@ function readerInput(input){
   if(!who)return {code:'VALUE'};
   return {value:{accessCode:code,channel,bookId,account:who}};
 }
-/* 주문 입력: 정해진 칸만 다시 만든다. 금액은 받지 않는다(서버 가격표로만 정한다) */
-function orderInput(input){
-  if(!input||typeof input!=='object'||Array.isArray(input))return null;
-  const {productId,paymentMethod,email,receiptType='cash',receiptNumber='',consentAccepted,requestId,account}=input;
-  if(!PRODUCTS.includes(productId)||!PAYMENT_METHODS.includes(paymentMethod)||consentAccepted!==true)return null;
-  if(typeof requestId!=='string'||!UUID.test(requestId)||typeof account!=='string'||!UUID.test(account))return null;
-  const mail=typeof email==='string'?email.trim():'';
-  if(!mail||mail.length>254||/[\u0000-\u001f\u007f]/.test(mail)||!EMAIL.test(mail)||mail.split('@')[0].length>64)return null;
-  if(!RECEIPT_TYPES.includes(receiptType)||typeof receiptNumber!=='string'||receiptNumber.length>32||!/^[0-9-]*$/.test(receiptNumber)||(receiptType==='none'&&receiptNumber))return null;
-  return {productId,paymentMethod,email:mail.toLowerCase(),receiptType,receiptNumber,consentAccepted:true,requestId:requestId.toLowerCase(),account:account.toLowerCase()};
-}
 function claimInput(input){
   if(!input||typeof input!=='object'||Array.isArray(input))return null;
   const {orderId,accessCode,account}=input;
@@ -123,19 +108,6 @@ function cleanDownloads(d){
   if(!d||typeof d!=='object')return null;
   const pdf=typeof d.pdf==='string'&&DOWNLOAD_TOKEN.test(d.pdf)?d.pdf:null,kit=typeof d.kit==='string'&&DOWNLOAD_TOKEN.test(d.kit)?d.kit:null;
   return pdf||kit?{pdf,kit,expiresAt:ISO(d.expiresAt)}:null;
-}
-function cleanPlan(p){
-  if(!p||!PRODUCTS.includes(p.productId))return null;
-  const fallback=DEFAULT_CATALOG[0].plans.find(x=>x.productId===p.productId);
-  const price=int(p.price),supply=int(p.supplyPrice),vat=int(p.vat);
-  return {productId:p.productId,name:fallback.name,subtitle:fallback.subtitle,weeks:fallback.weeks,
-    price:price??fallback.price,supplyPrice:supply!==null&&vat!==null&&price!==null&&supply+vat===price?supply:fallback.supplyPrice,vat:supply!==null&&vat!==null&&price!==null&&supply+vat===price?vat:fallback.vat};
-}
-function cleanCatalog(list){
-  const book=Array.isArray(list)?list.find(b=>b&&b.bookId===BOOK_ID):null;
-  if(!book||!Array.isArray(book.plans))return DEFAULT_CATALOG.map(b=>({...b,plans:b.plans.map(p=>({...p}))}));
-  const plans=PRODUCTS.map(id=>cleanPlan(book.plans.find(p=>p&&p.productId===id))||{...DEFAULT_CATALOG[0].plans.find(p=>p.productId===id)});
-  return [{...DEFAULT_CATALOG[0],plans}];
 }
 /* 독자 특전(독자 코드로 연 30일 체험 따위) */
 function cleanPerk(p){
@@ -185,18 +157,16 @@ function cleanUpdates(d){
 const ORDER_STATUS=['RESERVED','PENDING_PAYMENT','PAID','REFUNDED'];
 function cleanOrder(o){
   if(!o||typeof o.orderId!=='string'||!ORDER_ID.test(o.orderId)||!PRODUCTS.includes(o.productId)||!ORDER_STATUS.includes(o.status))return null;
-  const plan=DEFAULT_CATALOG[0].plans.find(p=>p.productId===o.productId);
+  const plan=OLD_PLANS[o.productId];
   const out={orderId:o.orderId,status:o.status,productId:o.productId,planName:plan.name,weeks:plan.weeks,amount:int(o.amount)??plan.price,supplyPrice:int(o.supplyPrice)??plan.supplyPrice,vat:int(o.vat)??plan.vat,
     paymentMethod:PAYMENT_METHODS.includes(o.paymentMethod)?o.paymentMethod:null,mode:o.mode==='pg_live'?'pg_live':'preorder_ready',createdAt:ISO(o.createdAt),paidAt:ISO(o.paidAt),
     updatesUntil:ISO(o.updatesUntil),webbookUrl:safeLink(o.webbookUrl)||WEBBOOK_URL,linkedToAccount:o.linkedToAccount===true};
   const code=normalizeAccessCode(o.accessCode);if(o.status==='PAID'&&code)out.accessCode=code;
   const downloads=o.status==='PAID'?cleanDownloads(o.downloads):null;if(downloads)out.downloads=downloads;
-  // 결제 대기 주문은 홈페이지 결제창을 다시 열 수 있게 영수증 확인값을 함께 건넨다(같은 계정의 서재 읽기 답에만 실린다)
-  if(o.status==='PENDING_PAYMENT'&&typeof o.receiptToken==='string'&&RECEIPT_TOKEN.test(o.receiptToken))out.receiptToken=o.receiptToken;
   return out;
 }
 const modeOf=v=>v==='pg_live'?'pg_live':'preorder_ready';
-const fallbackShelf=extra=>({catalog:cleanCatalog(null),owned:[],pendingOrders:[],mode:'preorder_ready',pg:{mode:'preorder_ready'},...extra});
+const fallbackShelf=extra=>({owned:[],pendingOrders:[],mode:'preorder_ready',pg:{mode:'preorder_ready'},...extra});
 
 async function readLimited(response){
   const body=response&&response.body;
@@ -205,14 +175,6 @@ async function readLimited(response){
   for await(const chunk of body){const b=Buffer.from(chunk);size+=b.length;if(size>MAX_BYTES)throw new Error('SIZE');chunks.push(b);}
   return Buffer.concat(chunks).toString('utf8');
 }
-/* 홈페이지 결제창 주소. 주문 번호만 주소에 싣고, 영수증 확인값은 서버로 가지 않는 # 뒤에 둔다 */
-function checkoutLink(orderId,receiptToken){
-  if(!ORDER_ID.test(orderId||''))return null;
-  const u=new URL(CHECKOUT_URL);u.searchParams.set('orderId',orderId);
-  if(typeof receiptToken==='string'&&RECEIPT_TOKEN.test(receiptToken))u.hash='receipt='+encodeURIComponent(receiptToken);
-  return safeLink(u.href);
-}
-
 /* 고른 폴더 안에 있는가(같은 자리도 안으로 본다) */
 function inside(root,target){const rel=path.relative(root,target);return rel===''||(!!rel&&!rel.startsWith('..')&&!path.isAbsolute(rel));}
 const OS_JUNK=new Set(['.DS_Store','Thumbs.db','desktop.ini']);
@@ -350,31 +312,8 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
     forget(t.who);
     for(const bid of BOOK_IDS)if(owned.some(o=>o.bookId===bid))entitled.set(bookKey(t.who,bid),{updates:owned.some(o=>o.bookId===bid&&o.updatesActive)});
     const readerPerk=cleanPerk(d.readerPerk);
-    return {ok:true,account,mode:modeOf(d.mode),pg:{mode:modeOf(d.pg?.mode)},catalog:cleanCatalog(d.catalog),owned,
+    return {ok:true,account,mode:modeOf(d.mode),pg:{mode:modeOf(d.pg?.mode)},owned,
       pendingOrders:(Array.isArray(d.pendingOrders)?d.pendingOrders:[]).slice(0,20).map(cleanOrder).filter(Boolean),...(readerPerk?{readerPerk}:{})};
-  }
-  async function createOrder(input){
-    const value=orderInput(input);
-    if(!value)return {ok:false,code:'VALUE'};
-    return once('order',async()=>{
-      const t=await token(value.account);
-      if(!t.ok)return t.code==='SIGN_IN_REQUIRED'?{ok:false,code:'LOGIN'}:t;
-      const res=await call('/api/store/orders',{method:'POST',auth:t.token,body:{bookId:BOOK_ID,productId:value.productId,paymentMethod:value.paymentMethod,email:value.email,
-        receiptType:value.receiptType,receiptNumber:value.receiptNumber,consentAccepted:true,source:'solio-app',requestId:value.requestId}});
-      // 답을 기다리는 사이 계정이 바뀌었으면 이전 계정의 주문 · 영수증 확인값 · 결제창 주소를 건네지 않는다
-      if(!same(t.who))return {ok:false,code:'ACCOUNT_CHANGED'};
-      if(res.network)return {ok:false,code:'NETWORK'};
-      if(res.code)return {ok:false,code:res.code};
-      const order=cleanOrder(res.data.order);
-      if(!order)return {ok:false,code:'NETWORK'};
-      const receiptToken=typeof res.data.receiptToken==='string'&&RECEIPT_TOKEN.test(res.data.receiptToken)?res.data.receiptToken:null;
-      const live=order.mode==='pg_live'&&order.status==='PENDING_PAYMENT';
-      const checkoutUrl=live?checkoutLink(order.orderId,receiptToken):null;
-      let opened=false;
-      // 실결제가 열려 있으면 홈페이지 결제창을 기본 브라우저로 연다. 카드 정보는 PG 결제창에서만 다룬다
-      if(checkoutUrl&&typeof openExternal==='function'&&same(t.who)){try{await openExternal(checkoutUrl);opened=true;}catch{opened=false;}}
-      return {ok:true,mode:order.mode,order,receiptToken,checkoutUrl,opened};
-    });
   }
   async function claimOrder(input){
     const value=claimInput(input);
@@ -500,7 +439,7 @@ function createSolioBooks({current,getAccessToken,fetcher,openExternal,chooseFol
     if(!href||typeof openExternal!=='function')return {ok:false,code:'VALUE'};
     try{await openExternal(href);return {ok:true};}catch{return {ok:false,code:'OPEN_FAILED'};}
   }
-  return {snapshot,createOrder,claimOrder,openLink,claimReaderCode,readUpdates,installKit,openInstalledFolder};
+  return {snapshot,claimOrder,openLink,claimReaderCode,readUpdates,installKit,openInstalledFolder};
 }
-module.exports={createSolioBooks,orderInput,claimInput,readerInput,safeLink,normalizeAccessCode,normalizeReaderCode,checkoutLink,cleanOrder,cleanOwned,cleanPerk,cleanCatalog,cleanUpdates,
-  KIT_FILES,KIT_DIR,KIT_FILES_EN,KIT_DIR_EN,EN_BOOK_ID,BOOK_IDS,EN_PRODUCTS,READER_CHANNELS,BASE_URL,BOOK_ID,PRODUCTS,PAYMENT_METHODS,LINK_KINDS,DEFAULT_CATALOG,SERVER_ERRORS,WEBBOOK_URL,CHECKOUT_URL};
+module.exports={createSolioBooks,claimInput,readerInput,safeLink,normalizeAccessCode,normalizeReaderCode,cleanOrder,cleanOwned,cleanPerk,cleanUpdates,
+  KIT_FILES,KIT_DIR,KIT_FILES_EN,KIT_DIR_EN,EN_BOOK_ID,BOOK_IDS,EN_PRODUCTS,READER_CHANNELS,BASE_URL,BOOK_ID,OLD_PLANS,PRODUCTS,PAYMENT_METHODS,LINK_KINDS,SERVER_ERRORS,WEBBOOK_URL};

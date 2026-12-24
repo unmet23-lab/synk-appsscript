@@ -1020,9 +1020,6 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const bad=code=>Promise.resolve({ok:false,code});
     return Object.freeze({
       snapshot:()=>ipcRenderer.invoke('synk:solio-books-snapshot'),
-      createOrder:input=>{const {productId,paymentMethod,email,receiptType='cash',receiptNumber='',consentAccepted,requestId,account}=input&&typeof input==='object'?input:{};
-        return str(productId,40)&&str(paymentMethod,20)&&str(email,254)&&str(receiptType,10)&&str(receiptNumber,32)&&consentAccepted===true&&str(requestId,40)&&str(account,40)
-          ?ipcRenderer.invoke('synk:solio-books-order',{productId,paymentMethod,email,receiptType,receiptNumber,consentAccepted:true,requestId,account}):bad('VALUE');},
       claimOrder:input=>{const {orderId,accessCode,account}=input&&typeof input==='object'?input:{};
         return str(orderId,40)&&str(accessCode,40)&&str(account,40)?ipcRenderer.invoke('synk:solio-books-claim',{orderId,accessCode,account}):bad('CODE');},
       openLink:(kind,url)=>str(kind,20)&&str(url,2048)?ipcRenderer.invoke('synk:solio-books-open',kind,url):bad('VALUE'),

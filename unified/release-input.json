@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "version": "0.6.35",
-  "releaseId": "platform-preview-0.6.35",
-  "buildId": "20261224.15",
+  "version": "0.6.36",
+  "releaseId": "platform-preview-0.6.36",
+  "buildId": "20261224.16",
   "electronVersion": "44.10.0",
-  "sourceHash": "9ab2bb0ee6305bf4b180e7a7680230964dde167017c6b31ba01ff219e6bf5be7",
+  "sourceHash": "931e2f25a4e24fad1bb08d5204c96083b683a4c37f6428cc942a64e67989361d",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -2592,18 +2592,18 @@
     },
     {
       "path": "renderer/solio-books-view.mjs",
-      "bytes": 23462,
-      "sha256": "8282b1f69e95f9986cac9d83f76e95d02446cc54f9af24ebc9580b1bdbdb1a7e"
+      "bytes": 19443,
+      "sha256": "92c5facece8f4f4facdcd0c59569548429456355c6d8cccd11ce17fe21707a13"
     },
     {
       "path": "renderer/solio-books.css",
-      "bytes": 18540,
-      "sha256": "f02fa3d309ffff97a69571e89c1e6c7870662d9205e3d59cf71d0229af03fddb"
+      "bytes": 17248,
+      "sha256": "493f01d253266c1c5a72ee0c7b70dfe75386f57f07e0a56cdb2f3a1213890cd0"
     },
     {
       "path": "renderer/solio-books.mjs",
-      "bytes": 63487,
-      "sha256": "384800da1054ef2ae5d99c3e0b9082701ac950006d6f93f88b7e14607dfdd71d"
+      "bytes": 52789,
+      "sha256": "557bbde4948c27e1754c58576aa904016cf8956d3d3decca8b43838bd2347ab3"
     },
     {
       "path": "renderer/solio-bots-model.mjs",
@@ -3507,8 +3507,8 @@
     },
     {
       "path": "src/channel-owners.json",
-      "bytes": 12196,
-      "sha256": "d3497373a0be96cecc3cda8566296644068b67fc57049a2edabf58a41684f72b"
+      "bytes": 12160,
+      "sha256": "a6fb72134857d30a5d26952efcabcbb3f1a746852713dc0faeb51744c1ac8e3d"
     },
     {
       "path": "src/chatgpt-connection.cjs",
@@ -3917,8 +3917,8 @@
     },
     {
       "path": "src/main.cjs",
-      "bytes": 258597,
-      "sha256": "ddda5049df0b56003dfe58dcc2f5e78acebc9fd9e6744ca0c6e78821129863ca"
+      "bytes": 258498,
+      "sha256": "4bb19f059f0ca35738616f11e2d3baa703fff9d03ba333a1b2edec252bfec4b9"
     },
     {
       "path": "src/messenger-teacher.cjs",
@@ -4642,8 +4642,8 @@
     },
     {
       "path": "src/preload.cjs",
-      "bytes": 154290,
-      "sha256": "f697154aa1b5a5ae05cc3959aaa4b32092e5279b29a67ce903d6c5050883927e"
+      "bytes": 153770,
+      "sha256": "307999cde9e932a9e2be8dd8d238c61c4ad05573e27aa01855a64fe09e0e2213"
     },
     {
       "path": "src/product-main.cjs",
@@ -4842,8 +4842,8 @@
     },
     {
       "path": "src/solio-books.cjs",
-      "bytes": 37992,
-      "sha256": "ba8d8f8a003602c4f5144e7e2ff2a3c08a5a5629c7d689eebd12ba7f1211f906"
+      "bytes": 32092,
+      "sha256": "b9259c8272a41326d33de236e7647f8a31a3338c75e9e0f7d1375b97f2985049"
     },
     {
       "path": "src/solio-bot-notices.cjs",

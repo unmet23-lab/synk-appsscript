@@ -754,7 +754,7 @@ function trackSolioServiceResult(scope,startOwner,result){
   return result&&typeof result.then==='function'?result.then(record,err=>{recordSolioErrorCode(`${scope}:${typeof err?.code==='string'?err.code:'ERROR'}`,startOwner);throw err;}):record(result);
 }
 function solioFeedbackCall(work){return runtime.clientId!=='platform'||smoke?{ok:false,code:'LAUNCHER_ONLY'}:trackSolioServiceResult('feedback',solioErrorOwnerKey(),work(solioFeedback()));}
-// 솔리오 「SYNK 서재」(12-07): 1호 도서 자체결제와 서재 연동. 계정은 본체가 로그인에서 읽고, 화면이 건넨 값은 solio-books.cjs가 다시 거른다. 주소는 synk.im · workspace.synk.im의 https만 연다
+// 솔리오 「SYNK 서재」(12-07): 산 책을 이 계정에 잇고 읽는다. 계정은 본체가 로그인에서 읽고, 화면이 건넨 값은 solio-books.cjs가 다시 거른다. 주소는 synk.im · workspace.synk.im의 https만 연다
 let solioStarterService=null;
 function solioStarterRun(input){
   if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};
@@ -2244,10 +2244,9 @@ function createWindow(){
     // 피드백 창을 열기 직전의 이 창 화면 한 장(창 안만 찍는다. 다른 앱과 바탕화면은 찍지 않는다)과, 손님이 붙인 그림을 보낼 꼴로 다시 그리기
     'synk:solio-feedback-capture':()=>solioFeedbackCall(service=>service.capture(()=>window.webContents.capturePage())),
     'synk:solio-feedback-shot':input=>solioFeedbackCall(service=>service.shot(input)),
-    // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 주문 · 홈페이지 주문 연결 · 정해진 주소 열기
+    // 솔리오 「SYNK 서재」(12-07): 서재 읽기 · 홈페이지 주문 연결 · 정해진 주소 열기
     'synk:solio-starter-run':input=>solioStarterRun(input),
     'synk:solio-books-snapshot':()=>solioBooksCall(service=>service.snapshot()),
-    'synk:solio-books-order':input=>solioBooksCall(service=>service.createOrder(input)),
     'synk:solio-books-claim':input=>solioBooksCall(service=>service.claimOrder(input)),
     'synk:solio-books-open':(kind,url)=>solioBooksCall(service=>service.openLink(kind,url)),
     'synk:solio-books-claim-reader':input=>solioBooksCall(service=>service.claimReaderCode(input)),
