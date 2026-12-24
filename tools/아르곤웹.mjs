@@ -670,8 +670,7 @@ const 글태스크 = J.태스크 && mode === "보내기" && !files.length;
 // 같은 계정 첫 화면을 열고 sorry · 한도 · 계정을 본다(보내기 · 확인 · 사이드바 찾기). 한도 문구는 보낼 때만 멈춘다 — 읽기는 모델 몫이 없어도 된다.
 const 첫화면 = async () => {
   await page.info();
-  const win = await page.cdp("Browser.getWindowForTarget", {});
-  if (win.bounds.windowState === "minimized") { await page.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } }); await page.waitForTimeout(1500); }
+  // 최소화된 창에서도 작업 탭은 이동과 입력을 받는다. 공용 창의 표시 상태는 그대로 둔다.
   await 알림막기(); // Gemini로 가기 전에 이 프로필의 gemini.google.com 알림을 「거부」로(12-09 — 보낸 직후 알림 권한 창이 공간을 사람 몫으로 넘겼다)
   for (let i = 0; ; i++) {
     try { await page.goto(`https://gemini.google.com/u/${u}/app`, 글태스크 ? { waitUntil: "domcontentloaded" } : {}); break; } catch (e) {

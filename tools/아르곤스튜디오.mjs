@@ -327,8 +327,7 @@ try {
     await p.close().catch(() => {});
     log({ step: "close-old", url: pu.replace(/[?#].*$/, "").slice(0, 80) });
   }
-  const win = await page.cdp("Browser.getWindowForTarget", {}).catch(() => null);
-  if (win && win.bounds && win.bounds.windowState === "minimized") { await page.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } }).catch(() => {}); await 쉬기(1500); }
+  // 첫 화면도 작업 탭 안에서 연다. 공용 창의 표시 상태는 그대로 둔다.
   for (let i = 0; ; i++) {
     try { await page.goto(새대화, { timeout: 60000 }); break; } catch (e) {
       if (/navigation committed/.test(e.message)) break;

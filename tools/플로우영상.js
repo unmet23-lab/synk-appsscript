@@ -321,7 +321,8 @@ function jpg크기(p) {
 function ego(args, 옵션 = {}) {
   const 대신 = process.env.SYNK_FLOW_EGO_BROWSER;
   if (대신 && /\.[cm]?js$/i.test(대신)) return spawnSync(process.execPath, [대신, ...args], 옵션);
-  return spawnSync(대신 || 'ego-browser', args, 옵션);
+  if (!대신) require('./lib/브라우저시작.cjs').prepareEgoSync();
+  return spawnSync(대신 || 'ego-browser', args, { ...옵션, windowsHide: true });
 }
 
 /** 실행기 하나를 ego 브라우저에서 돌린다. -e 글은 ASCII만(경로는 file URL로 퍼센트 부호화) */

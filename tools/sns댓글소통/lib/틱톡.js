@@ -688,6 +688,7 @@ function parseEgoResult(stdout) {
  */
 function runEgoScript(scriptText, { timeoutMs = DEFAULT_TIMEOUT_MS, spawnImpl = spawnSync, platform = process.platform } = {}) {
   const bin = platform === 'win32' ? 'ego-browser.exe' : 'ego-browser';
+  if (spawnImpl === spawnSync && platform === 'win32') require('../../lib/브라우저시작.cjs').prepareEgoSync();
   const r = spawnImpl(bin, ['nodejs'], { input: scriptText, encoding: 'utf8', timeout: timeoutMs, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
   const said = `${r?.stdout || ''}\n${r?.stderr || ''}`;
   if (r?.error?.code === 'ENOENT') return { ok: false, errorCode: 'EGO_NOT_FOUND', uncertain: false };

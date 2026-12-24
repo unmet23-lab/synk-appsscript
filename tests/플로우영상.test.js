@@ -2803,6 +2803,33 @@ function lib돌리기(편폴더, code, env = {}) {
   ], { encoding: 'utf8', env: { ...깨끗한env(), ...env } });
 }
 
+test('최소화한 Flow 창에서 탭을 다시 그리고 캡처해도 창을 펼치지 않는다', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우화면-'));
+  try {
+    const r = lib돌리기(base, `
+      const calls = [], states = [];
+      let windowState = 'normal';
+      const page = {
+        async cdp(name) {
+          calls.push(name);
+          if (name === 'Browser.getWindowForTarget') return { bounds: { windowState } };
+        },
+        async screenshot() { calls.push('screenshot'); },
+      };
+      states.push(await L.unmin(page, 'test'));
+      windowState = 'minimized';
+      states.push(await L.unmin(page, 'test'));
+      await L.shot(page, 'test', 'background');
+      console.log('@@' + JSON.stringify({ calls, states }));
+    `);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(JSON.parse(r.stdout.split('\n').find(l => l.startsWith('@@')).slice(2)), {
+      calls: ['Browser.getWindowForTarget', 'Browser.getWindowForTarget', 'Page.captureScreenshot', 'screenshot'],
+      states: ['normal', 'minimized'],
+    });
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
 test('20분 넘게 끊긴 실행은 잠금을 더는 갱신하지 못한다(2026-12-14 E66 s3 — 남은 실행이 받기 잠금을 47분 쥠)', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), '플로우잠금-'));
   const lock = path.join(base, 'notes', 'ego_받기.lock');
@@ -4661,7 +4688,7 @@ test('12-09 openAccount — 프로젝트 화면에서 끝내 아바타가 없으
   assert.equal(x.오류, '멈춤 — 계정 창 단추를 하나로 못 좁힘');
   assert.equal(x.evals, 15);
   assert.deepEqual(x.waits, Array(14).fill(1000));
-  assert.deepEqual(x.cdp, ['Page.bringToFront', 'Page.captureScreenshot', 'Page.bringToFront', 'Page.captureScreenshot'], '4·9회차에 한 번씩 깨운다');
+  assert.deepEqual(x.cdp, ['Page.captureScreenshot', 'Page.captureScreenshot'], '4회차와 9회차에 창을 앞세우지 않고 작업 탭만 다시 그린다');
   assert.equal(x.clicks.length, 0);
   assert.match(x.stdout, /아바타 후보/);
   assert.match(x.stdout, /Google 계정: \(가림\)/);

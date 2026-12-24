@@ -1,0 +1,221 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { EventEmitter } = require('node:events');
+const { startBrowser, asideRunning, prepareEgo, startEgoService } = require('../tools/lib/브라우저시작.cjs');
+const { 작업탭그리기 } = require('../tools/lib/작업탭.cjs');
+const { ensureAsideReady } = require('../tools/네이버클립/lib/설정.js');
+
+test('일반 작업은 공용 창 복원, 앞세우기, 다른 탭 활성화를 요청하지 않는다', () => {
+  for (const relative of ['아르곤웹.mjs', '아르곤스튜디오.mjs', '수요스캔/카본조사/보내기.mjs',
+    '수요스캔/카본조사/읽기.mjs', '플로우영상/lib.mjs', 'lib/작업탭.cjs']) {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'tools', relative), 'utf8');
+    assert.doesNotMatch(source, /Browser\.setWindowBounds|Page\.bringToFront|Target\.activateTarget|\.bringToFront\(/, relative);
+  }
+});
+
+test('작업 탭 한 곳만 다시 그리며, 화면이 늦어도 재시도나 창 복원을 하지 않는다', async () => {
+  const calls = [];
+  const page = { async cdp(...args) { calls.push(args); throw new Error('timeout'); } };
+  await 작업탭그리기(page);
+  assert.deepEqual(calls, [['Page.captureScreenshot', {
+    format: 'jpeg', quality: 10, clip: { x: 0, y: 0, width: 8, height: 8, scale: 1 },
+  }, { timeout: 1500 }]]);
+});
+
+test('Windows에서 실행 경로와 프로필을 개별 인수로 전달하고 새 창에만 최소화를 지정한다', async () => {
+  const calls = [];
+  const exe = 'C:/Test & Dev/Aside.exe';
+  await startBrowser(exe, ['--profile-directory=Default'], {
+    platform: 'win32', execute: async (...args) => { calls.push(args); }, launch: assert.fail,
+  });
+  assert.equal(calls.length, 1);
+  const [[name, argv, options]] = calls;
+  assert.equal(name, 'python');
+  assert.deepEqual(argv.slice(-2), [exe, '--profile-directory=Default']);
+  assert.match(argv[3], /si\.wShowWindow = 7/);
+  assert.equal(options.windowsHide, true);
+  assert.ok(!options.shell);
+});
+
+test('실행 결과가 모호하면 중복으로 열지 않고 Python 자체가 없을 때만 기존 방식으로 한 번 시작한다', async () => {
+  const calls = [];
+  const launch = (...args) => {
+    const child = new EventEmitter();
+    child.unref = () => {};
+    calls.push(args);
+    queueMicrotask(() => child.emit('spawn'));
+    return child;
+  };
+  const start = code => startBrowser('ego.exe', ['--ego-server-name=sample'], {
+    platform: 'win32', execute: async () => { throw Object.assign(new Error(code), { code }); }, launch,
+  });
+  await assert.rejects(start('ETIMEDOUT'), /ETIMEDOUT/);
+  assert.equal(calls.length, 0);
+  await start('ENOENT');
+  assert.deepEqual(calls, [['ego.exe', ['--ego-server-name=sample'], { windowsHide: true, detached: true, stdio: 'ignore' }]]);
+});
+
+test('Aside 명령줄과 브라우저의 실행 파일 이름이 같아도 구분한다', async () => {
+  const check = stdout => asideRunning({ platform: 'win32', execute: async () => ({ stdout }) });
+  const cli = 'C:\\Local\\Aside\\CLI\\current\\aside.exe';
+  assert.equal(await check(''), false);
+  assert.equal(await check(cli + '\r\n'), false);
+  assert.equal(await check(cli + '\r\nC:\\Program Files\\Aside\\Application\\Aside.exe'), true);
+  assert.equal(await check('?'), true);
+  const fallback = stdout => asideRunning({ platform: 'win32', execute: async (exe) => {
+    if (exe === 'powershell.exe') throw new Error('unavailable');
+    assert.equal(exe, 'tasklist.exe');
+    return { stdout };
+  } });
+  assert.equal(await fallback('"AsideTray.exe","20"\r\n"aside-daemon.exe","30"'), false);
+  assert.equal(await fallback('"Aside.exe","40"'), true);
+});
+
+function fakeAside(responses, isOpen) {
+  const calls = [];
+  const options = {
+    lock: () => ({ 풀기() {} }),
+    exePath: process.execPath, alive: async () => responses.shift(), pause: async () => calls.push('wait'),
+    running: async () => { calls.push('inspect'); return isOpen; },
+    prepare: () => { calls.push('prepare'); return { changed: false }; },
+    start: async (...args) => { calls.push(args); },
+  };
+  return { calls, options };
+}
+test('Aside가 준비되어 있으면 새 프로세스나 프로필 검사가 필요 없다', async () => {
+  const { calls, options } = fakeAside([true], true);
+  assert.deepEqual(await ensureAsideReady(options), { alreadyRunning: true });
+  assert.deepEqual(calls, []);
+});
+
+test('열린 Aside의 데몬이 늦으면 프로필과 창을 그대로 두고 기다린다', async () => {
+  const { calls, options } = fakeAside([false, false, true], true);
+  assert.deepEqual(await ensureAsideReady(options), { alreadyRunning: true });
+  assert.deepEqual(calls, ['inspect', 'wait', 'wait']);
+  const stalled = fakeAside([false], true);
+  await assert.rejects(ensureAsideReady({ ...stalled.options, waitMs: 0 }), /답하지 않았습니다/);
+  assert.deepEqual(stalled.calls, ['inspect']);
+});
+
+test('꺼진 Aside만 기존 프로필로 한 번 시작한다', async () => {
+  const { calls, options } = fakeAside([false, true], false);
+  assert.deepEqual(await ensureAsideReady(options), { alreadyRunning: false, started: true });
+  assert.deepEqual(calls, ['inspect', 'prepare', [process.execPath, ['--profile-directory=Default']], 'wait']);
+});
+
+test('일반 브라우저 준비는 네이버 전용 프로필 정리를 하지 않는다', async () => {
+  const { calls, options } = fakeAside([false, true], false);
+  await ensureAsideReady({ ...options, prepare: null });
+  assert.deepEqual(calls, ['inspect', [process.execPath, ['--profile-directory=Default']], 'wait']);
+});
+
+test('다른 작업이 먼저 시작한 Aside와 Ego는 그 연결을 기다리고 두 번째 창을 열지 않는다', async () => {
+  const { calls, options } = fakeAside([false, true], false);
+  const lock = () => ({ busy: true });
+  assert.deepEqual(await ensureAsideReady({ ...options, lock }), { alreadyRunning: true });
+  assert.deepEqual(calls, ['wait']);
+  let ready = false;
+  await prepareEgo({ platform: 'win32', exists: () => true, ready: () => ready, lock,
+    active: assert.fail, start: assert.fail, wait: async () => { ready = true; } });
+  assert.ok(ready);
+});
+
+test('Ego가 열려 있으면 건드리지 않고, 꺼졌으면 기본 서비스만 최소화해서 시작한다', async () => {
+  let ready = true, existing = true, released = 0;
+  const starts = [];
+  const options = { platform: 'win32', exists: () => true, ready: () => ready,
+    lock: () => ({ 풀기() { released++; } }), active: async () => existing,
+    start: async (exe, args) => { starts.push([path.basename(exe), args]); },
+    wait: async () => { ready = true; } };
+  await prepareEgo(options);
+  assert.equal(released, 0);
+  ready = false;
+  await prepareEgo(options);
+  assert.equal(starts.length, 0);
+  assert.equal(ready, true, '열려 있는 브라우저가 준비될 때까지 기다린다');
+  ready = false;
+  existing = false;
+  await prepareEgo(options);
+  assert.deepEqual(starts, [['ego.exe', ['--startup-ego-browser-service']]]);
+  assert.equal(released, 2);
+  assert.equal(ready, true);
+  ready = false;
+  await assert.rejects(prepareEgo({ ...options, start: async () => { throw new Error('offline'); } }), /offline/);
+  assert.equal(released, 3);
+});
+
+test('별도 Ego 서버도 시작 중인 세션과 경합하면 새로 열지 않고 통로를 기다린다', async () => {
+  let ready = false, released = 0, launches = 0;
+  const options = {
+    ready: () => ready, attempts: 60, interval: 500, launch: () => { launches++; },
+    lock: () => ({ 풀기: () => { released++; } }),
+    wait: async ms => { assert.equal(ms, 500); ready = true; },
+  };
+  assert.equal(await startEgoService({ ...options, lock: () => ({ busy: true }) }), false);
+  assert.equal(ready, true);
+  assert.equal(await startEgoService(options), false);
+  ready = false;
+  assert.equal(await startEgoService({ ...options, active: async () => { ready = true; return false; } }), false);
+  assert.equal(launches, 0);
+  ready = false;
+  assert.equal(await startEgoService(options), true);
+  assert.equal(launches, 1);
+  assert.equal(released, 2);
+});
+
+test('예약과 수집 도구가 이미 열린 Ego를 쓰면 준비 프로세스를 만들지 않는다', () => {
+  const { prepareEgoSync } = require('../tools/lib/브라우저시작.cjs');
+  const calls = [];
+  const opts = { platform: 'win32', test: false, ready: () => true, prepare: (...args) => calls.push(args) };
+  prepareEgoSync(opts);
+  prepareEgoSync({ ...opts, ready: () => false, platform: 'linux' });
+  prepareEgoSync({ ...opts, ready: () => false, test: true });
+  assert.equal(calls.length, 0);
+  prepareEgoSync({ ...opts, ready: () => false });
+  assert.deepEqual(calls, [[process.execPath, [path.resolve(__dirname, '../tools/브라우저준비.cjs'), 'ego'],
+    { windowsHide: true, stdio: 'ignore', timeout: 25000 }]]);
+  let attempts = 0;
+  prepareEgoSync({ ...opts, ready: () => false, prepare: () => { attempts++; throw Error('timeout'); } });
+  assert.equal(attempts, 1);
+});
+
+test('통계를 읽을 때 Aside가 응답 중이거나 대상이 원격이면 이 PC의 창을 열지 않는다', async () => {
+  const { prepareAsideForAccount } = require('../tools/브라우저준비.cjs');
+  const launches = [], probes = [];
+  let running = true, host = 'local';
+  const opts = {
+    platform: 'win32', test: false,
+    browser: { isAsideAlive: async () => running, ensureAsideReady: async arg => launches.push(arg) },
+    execute: async (cmd, args, options) => {
+      probes.push([cmd, args, options.windowsHide]);
+      return { stdout: JSON.stringify({ host: { spec: host } }) };
+    },
+  };
+  await prepareAsideForAccount('u0:sample', undefined, opts);
+  running = false;
+  await prepareAsideForAccount('u0:sample', AbortSignal.abort(), opts);
+  await prepareAsideForAccount('u0:sample', undefined, { ...opts, platform: 'linux' });
+  assert.equal(probes.length, 0);
+  host = 'remote';
+  await prepareAsideForAccount('u0:sample', undefined, opts);
+  await prepareAsideForAccount('u0:sample', undefined, { ...opts, execute: async () => ({ stdout: 'invalid' }) });
+  assert.equal(launches.length, 0);
+  host = 'local';
+  await prepareAsideForAccount('u0:sample', undefined, opts);
+  assert.deepEqual(probes[1], ['aside', ['host', 'status', '--account', 'u0:sample', '--json'], true]);
+  assert.deepEqual(launches, [{ prepare: null }]);
+});
+
+test('계정 통계, 수집, 예약 게시에서 기본 브라우저의 첫 실행을 준비한다', () => {
+  for (const name of ['계정통계예약/capture-routes.cjs', '수집서버/대화복구.cjs', '브라우저예약.mjs',
+    '링크드인공개확인.js', '메타댓글자동화.js', 'sns댓글소통/lib/틱톡.js', '스레드예약/게시.js',
+    '수요스캔/릴스.js', '그록마케팅/웹봇호출.mjs', '오리지널5종게시.js', '업종브리핑/브리핑.js',
+    'path자료/원문대조.mjs', '공모지도동기화.cjs', 'lib/contest-pilot.cjs', '오마주.js', '플로우영상.js']) {
+    const source = fs.readFileSync(path.join(__dirname, '..', 'tools', name), 'utf8');
+    assert.match(source, /\bprepareEgo(?:Sync)?\(\)/, name);
+    if (name.startsWith('계정통계예약/')) assert.match(source, /prepareAsideForAccount\(ctx\.profile\.account,/);
+  }
+});

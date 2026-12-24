@@ -7,6 +7,7 @@
 //   영상칸/계획.json  칸(샷)마다 { model, n, cost, dur, proj, start, end?, key } + 「_누적상한」(이 편에서 다시 굽기까지 낼 크레딧 상한 — 적은 편만, 없으면 계정 바닥만 본다)
 //   영상칸/지시문.json { 공통, 클립: [{ id, prompt }] }   영상칸/시작/<start>.jpg   영상칸/받음/<id>_a.mp4(git 밖)   영상칸/flow/(기록 · 캡처, git 밖)
 import { classifyFlowConsentDialog, pickConsentAgreeButton, decideFlowConsentAction, AGREE_RE, NEGATIVE_RE } from "./consent.mjs";
+import { 작업탭그리기 } from "../lib/작업탭.cjs";
 export { classifyFlowConsentDialog, pickConsentAgreeButton, decideFlowConsentAction };
 const fs = await import("node:fs");
 const os = await import("node:os");
@@ -312,13 +313,11 @@ export function checkKey(id, key, prompt, others) {
   for (const [oid, t] of Object.entries(others)) if (oid !== id && t.includes(key)) throw new Error(`KEY 겹침 ${id} ↔ ${oid}`);
 }
 
+// 기존 라운드의 호출 이름과 반환값은 유지한다. 최소화돼도 창을 펼치지 않는다.
 export async function unmin(page, round) {
   try {
-    const { windowId, bounds } = await page.cdp("Browser.getWindowForTarget", {});
-    if (bounds.windowState === "minimized") {
-      await page.cdp("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
-      step(round, "창 펴기", { from: bounds.windowState });
-    }
+    const { bounds } = await page.cdp("Browser.getWindowForTarget", {});
+    if (bounds.windowState === "minimized") await 작업탭그리기(page);
     return bounds.windowState;
   } catch (e) {
     step(round, "창 상태 못 읽음", { e: String(e).slice(0, 120) });
@@ -390,23 +389,16 @@ export async function fixInput(page, round) {
   };
   return true;
 }
-export async function front(page) { try { await page.cdp("Page.bringToFront", {}); } catch {} }
-// 깨우기(11-29): 여러 세션이 같은 ego를 쓰면 Flow 창이 가려져 그리기를 멈춘다 — 그때 「계정 세부정보」 · 「설정 트리거」를 눌러도
-// 창이 안 열렸다(e9r4~r9 · 다른 세션 z6 「계정이 아님: null」 · 「설정 창 없음」). 앞으로 가져온 뒤 8×8 캡처 한 장으로 한 번 그리게 하면 열렸다(진단 71ms).
-export async function wake(page) {
-  await front(page);
-  try { await page.cdp("Page.captureScreenshot", { format: "jpeg", quality: 10, clip: { x: 0, y: 0, width: 8, height: 8, scale: 1 } }); } catch {}
-}
+// 가려진 탭의 계정 창과 설정 창이 늦게 그려질 때만 쓴다. 화면 캡처 자체에는 앞세울 필요가 없다.
+export const wake = 작업탭그리기;
 
 export async function shot(page, round, name) {
-  await front(page);
   try { await page.screenshot({ path: FLOW + name + ".png" }); return FLOW + name + ".png"; }
   catch (e) { step(round, "캡처 못 함", { name, e: String(e).slice(0, 80) }); return null; }
 }
 // 확대 캡처: rectFn(페이지 안에서 도는 함수)이 돌려준 자리를 ×2로 찍는다
 export async function zoomShot(page, round, name, rectFn) {
   try {
-    await front(page);
     const r = await page.evaluate(rectFn);
     if (!r || !(r.w > 0 && r.h > 0)) { step(round, "확대 캡처 자리 없음", { name }); return null; }
     const pad = 8;
@@ -546,8 +538,7 @@ export async function closeAccount(page, round) {
 
 // 계정 창에서 크레딧 · 메일 · 워터마크를 읽고 닫는다(읽기만). 고른 계정(V4.account)이 아니거나 띠가 보이거나 창이 안 닫히면 멈춘다.
 export async function readCredits(page, round, tag, shotName = null) {
-  await unmin(page, round);
-  await wake(page); // 11-29 — 가려진 창은 계정 창을 그리지 않는다(위 wake)
+  await wake(page);
   await openAccount(page, round);
   let a = await readAccount(page);
   // 메일이 안 보이면 깨워 가며 2초씩(최대 약 30초) 다시 읽고, 창이 아예 안 열렸으면(닫기 단추 0) 다시 연다(두 번까지). 읽기만 늘린 것이다.

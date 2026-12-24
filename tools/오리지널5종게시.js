@@ -1577,6 +1577,7 @@ function ego결과읽기(r) {
 }
 /** 기본 실행기. */
 function 기본ego실행(script) {
+  require('./lib/브라우저시작.cjs').prepareEgoSync();
   return ego결과읽기(spawnSync(process.platform === 'win32' ? 'ego-browser.exe' : 'ego-browser', ['nodejs'], { input: script, encoding: 'utf8', timeout: 12 * 60000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }));
 }
 

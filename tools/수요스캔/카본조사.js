@@ -31,6 +31,8 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const 아르곤웹 = require('../아르곤웹.js');
+const { prepareEgo } = require('../lib/브라우저시작.cjs');
+const { 작업탭그리기 } = require('../lib/작업탭.cjs');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 const { OS잠금 } = require('../lib/OS잠금.js');
 
@@ -401,7 +403,7 @@ function 보내기결과(단계, 표시있음) {
 }
 
 // 판단 함수 소스 — 페이지 스크립트에 그대로 붙는다(카본 고르기는 아르곤웹과 같은 함수)
-const 판단함수 = [아르곤웹.글정규화, 아르곤웹.카본인가, 아르곤웹.수준순위, 아르곤웹.가장높은수준, 아르곤웹.카본모드맞나, 보고서인가, 끝남판정];
+const 판단함수 = [아르곤웹.글정규화, 아르곤웹.카본인가, 아르곤웹.수준순위, 아르곤웹.가장높은수준, 아르곤웹.카본모드맞나, 보고서인가, 끝남판정, 작업탭그리기];
 function 글정규화(t) { return 아르곤웹.글정규화(t); }
 function 판단머리() {
   return `const 진행꼴 = ${진행꼴.toString()};\nconst 버림시간 = ${버림시간};\n`
@@ -467,9 +469,10 @@ function ego돌리기(script, 원문경로, 상한ms, 서버 = '') {
   return require('../lib/ego차례.js').ego실행감싸기({ tag: 'carbon-research' }, () => ego한번(script, 원문경로, 상한ms, 서버));
 }
 
-function ego한번(script, 원문경로, 상한ms, 서버 = '') {
+async function ego한번(script, 원문경로, 상한ms, 서버 = '') {
   fs.mkdirSync(path.dirname(원문경로), { recursive: true });
   fs.writeFileSync(원문경로, '');
+  if (!서버 && !process.env.NODE_TEST_CONTEXT) await prepareEgo().catch(() => {});
   return new Promise((resolve) => {
     const child = spawn(서버 ? `ego-browser --ego-server-name=${서버} nodejs` : 'ego-browser nodejs', { shell: true, windowsHide: true });
     let 출력 = '';

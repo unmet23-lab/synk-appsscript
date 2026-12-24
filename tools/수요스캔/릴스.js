@@ -91,6 +91,7 @@ function 일시정지읽기(파일, 지금 = Date.now()) {
 
 function 돌리기(job) {
   const body = fs.readFileSync(path.join(__dirname, '릴스읽기.mjs'), 'utf8');
+  require('../lib/브라우저시작.cjs').prepareEgoSync();
   const r = spawnSync('ego-browser nodejs', { input: `globalThis.JOB = ${JSON.stringify(job)};\n${body}`, encoding: 'utf8', windowsHide: true, shell: true, timeout: 40 * 60_000 });
   if (r.status !== 0) throw new Error('ego 실행 실패: ' + String(r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' '));
   return JSON.parse(fs.readFileSync(job.out, 'utf8'));

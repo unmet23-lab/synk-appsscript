@@ -15,7 +15,6 @@ const log = (o) => console.log(JSON.stringify({ ...o, t: new Date().toISOString(
 let page = null, 새탭 = false;
 const shot = async (n) => { if (!page) return; try { await Promise.race([page.screenshot({ path: `${J.shots}/${J.piece}_읽기_${n}.png` }), new Promise((_, j) => setTimeout(() => j(new Error("4초 넘음")), 4000))]); } catch (e) { log({ step: "찍기 실패", n, e: String(e).slice(0, 100) }); } };
 const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); log({ step: "실패", kind, why, ...more }); const e = new Error(why); e.done = true; throw e; };
-const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
 // 딥리서치 답이 오류 한두 문장뿐인 꼴(보내기.mjs와 같은 꼴, 12-01 「서버 용량이 부족합니다. 나중에 다시 시도해 보세요.」)
 const 오류답 = (글) => { const t = String(글 || "").replace(/^답:\s*/, "").replace(/Gemini의 응답/g, "").replace(/\s+/g, " ").trim(); return t.length > 0 && t.length < 160 && /오류가 발생|문제가 발생했습니다|서버 용량이 부족|Something went wrong|An error occurred|at capacity/i.test(t) ? t : ""; };
 // 12-16 밤부터 a · e 줄에 먼저 온 새 화면은 질문과 답 요소의 이름이 다르다 — 옛 이름과 새 이름을 함께 찾는다(아르곤웹.mjs와 같은 이름)
@@ -171,7 +170,6 @@ try {
   if (!page) {
     page = await task.newPage();
     새탭 = true;
-    await front();
     for (let k = 0; k < 3; k++) { // 덜 그려진 첫 화면 · 빈 대화면 다시 연다(11-27 보내기 첫 시험)
       await page.goto(J.url).catch((e) => { if (!/navigation committed|timed out/.test(e.message)) throw e; });
       let 뜸 = false;
@@ -210,7 +208,7 @@ try {
     const 가운데로누름 = async () => {
       const 있음 = await page.evaluate(() => { const el = document.querySelector('[data-synk="go"]'); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); return !!el; }).catch(() => false);
       if (!있음) return false;
-      await front();
+      await 작업탭그리기(page);
       await page.waitForTimeout(400);
       return page.click('loc=css:[data-synk="go"]', { timeout: 8000, label: "start research (read)" }).then(() => true).catch(() => false);
     };
@@ -285,7 +283,7 @@ try {
         return null;
       }, 제목).catch(() => null);
       if (opened) {
-        await front();
+        await 작업탭그리기(page);
         await page.click('loc=css:[data-synk="open"]', { timeout: 15000, label: "open research report" }).catch(() => {});
         await page.waitForTimeout(6000);
         // 새 화면은 판이 먼저 열리고 본문이 늦게 찬다 — 조사 중(진행 띠)이 아니면 본문 길이가 두 번 이어 같아질 때까지 18초 안에서 더 본다(덜 찬 글을 보고서로 받지 않게)

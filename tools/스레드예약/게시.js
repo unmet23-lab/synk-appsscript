@@ -109,6 +109,7 @@ function main(argv) {
       줄.결과 = '실행 파일 없음';
       줄.까닭 = !fs.existsSync(스크립트) ? 스크립트 : EGO;
     } else {
+      require('../lib/브라우저시작.cjs').prepareEgoSync();
       const r = spawnSync(EGO, ['nodejs', '-e', `await import('file:///${스크립트}')`], { encoding: 'utf8', timeout: 9 * 60 * 1000, windowsHide: true });
       /* ego는 스크립트의 console.log를 표준 오류로 내는 때가 있다(11-14 첫 실행). 둘 다 본다. */
       const j = 마지막json(r.stdout) || 마지막json(r.stderr);

@@ -18,7 +18,6 @@ const 서울 = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Seoul"
 let page = null, 누름 = false;
 const shot = async (n) => { if (!page) return; try { await Promise.race([page.screenshot({ path: `${SHOT}/${J.piece}_보내기_${n}.png` }), new Promise((_, j) => setTimeout(() => j(new Error("4초 넘음")), 4000))]); } catch (e) { log({ step: "찍기 실패", n, e: String(e).slice(0, 100) }); } };
 const fail = async (why, kind = "실패", more = {}) => { await shot("실패"); log({ step: "실패", kind, why, ...more }); const e = new Error(why); e.done = true; throw e; };
-const front = () => (page ? page.cdp("Page.bringToFront", {}).catch(() => {}) : null);
 // 12-16 밤부터 a · e 줄에 먼저 온 새 화면은 입력창 · 「+」 · 모드 단추 · 질문과 답 요소의 이름이 모두 다르다 — 옛 이름과 새 이름을 함께 찾는다(아르곤웹.mjs와 같은 이름)
 const 입력창자리 = 'loc=css:[aria-label="Gemini 프롬프트 입력"], [data-test-id="prompt-input"][contenteditable="true"]';
 const 더하기자리 = 'loc=css:button[aria-label="업로드 및 도구"], button[aria-label^="입력 메뉴를 열고"]';
@@ -28,7 +27,7 @@ const 시작흔적 = /연구를 진행하는 동안|조사 시작 중|조사하�
 const 가운데로누름 = async () => {
   const 있음 = await page.evaluate(() => { const el = document.querySelector('[data-synk="go"]'); if (el) el.scrollIntoView({ block: 'center', inline: 'center' }); return !!el; }).catch(() => false);
   if (!있음) return false;
-  await front();
+  await 작업탭그리기(page);
   await page.waitForTimeout(400);
   return page.click('loc=css:[data-synk="go"]', { timeout: 5000, label: "start research" }).then(() => true).catch(() => false);
 };
@@ -87,9 +86,6 @@ try {
   for (const p of await task.pages()) { const pu = await p.url().catch(() => ""); if (/^https:\/\/gemini\.google\.com\/u\/\d+\/app\/?$/.test(pu) || /^chrome:\/\/new-?tab/.test(pu) || pu === "about:blank") await p.close().catch(() => {}); }
   page = await task.newPage();
   log({ step: "시작", space: task.spaceId, page: page.label, len: prompt.length });
-  const win = await page.cdp("Browser.getWindowForTarget", {}).catch(() => null);
-  if (win && win.bounds && win.bounds.windowState === "minimized") { await page.cdp("Browser.setWindowBounds", { windowId: win.windowId, bounds: { windowState: "normal" } }).catch(() => {}); await page.waitForTimeout(1500); }
-  await front();
   // 11-27 21:28 첫 열기가 덜 그려진 껍데기(이름 없는 textarea · 「plus mic」뿐, 단추 0)에서 7분 멈췄다 — 새로 고치자 바로 떴다.
   // 그래서 한 번에 40초만 기다리고 세 번까지 다시 연다(goto 시간 초과는 그대로 넘어가 화면을 본다)
   let s = { mode: "", len: -1 };
@@ -125,7 +121,7 @@ try {
 
   // 빈 입력창에서는 모드 단추가 숨는다 — 「.」을 먼저 넣는다(아르곤웹 10-31). 지시문을 넣을 때 지운다
   if (!s.mode && s.len >= 0) {
-    await front();
+    await 작업탭그리기(page);
     await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch(() => {});
     await page.waitForTimeout(400);
     await page.keyboard.insertText(".");
@@ -145,7 +141,7 @@ try {
       if (s.mode) return;
       await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(500);
-      await front();
+      await 작업탭그리기(page);
       await page.click(더하기자리, { timeout: 15000, label: "open tools panel" }).catch(() => {});
       for (let k = 0; k < 8; k++) { await page.waitForTimeout(1500); s = await state(); if (s.mode) return; }
     }
@@ -154,7 +150,7 @@ try {
   };
   const 모드단추누르기 = async () => {
     for (let i = 0; ; i += 1) {
-      try { await front(); await page.click(모드자리, { timeout: 15000, label: "open mode menu" }); return; } catch (e) {
+      try { await 작업탭그리기(page); await page.click(모드자리, { timeout: 15000, label: "open mode menu" }); return; } catch (e) {
         if (i >= 2) throw e;
         await 위치창닫기();
         await page.keyboard.press("Escape").catch(() => {});
@@ -250,7 +246,7 @@ try {
   for (let i = 0; i < 2 && !/Deep Research|딥 ?리서치|도구 더보기/.test(mt); i++) {
     await page.keyboard.press("Escape").catch(() => {});
     await page.waitForTimeout(600);
-    await front();
+    await 작업탭그리기(page);
     await page.click(더하기자리, { timeout: 15000, label: "open tools menu" }).catch(() => {});
     for (let k = 0; k < 6 && !/Deep Research|딥 ?리서치|도구 더보기/.test(mt); k++) { await page.waitForTimeout(1000); mt = await menuText(); }
   }
@@ -279,7 +275,7 @@ try {
   log({ step: "도구고름", m, mode: s.mode, dr: s.dr, 칩: s.칩 });
 
   // 지시문 — 한 줄(부르는 쪽이 이음). 공백을 뺀 길이끼리 견준다(현장 노트 10-22)
-  await front();
+  await 작업탭그리기(page);
   await page.click(입력창자리, { timeout: 15000, label: "focus prompt box" }).catch(async () => {
     await page.click('loc=css:rich-textarea [contenteditable="true"]', { timeout: 15000, label: "focus prompt box" });
   });
@@ -321,7 +317,7 @@ try {
   const 뒤오류 = () => 뒤글.map(오류답).find(Boolean) || "";
   const 멈출글 = () => 뒤한도() || !!뒤오류();
   await page.evaluate(() => document.querySelector('[aria-label="메시지 보내기"]')?.scrollIntoView({ block: "center" }));
-  await front();
+  await 작업탭그리기(page);
   await page.click('loc=css:[aria-label="메시지 보내기"]', { timeout: 15000, label: "send research prompt" });
   let url = await page.url();
   for (let i = 0; i < 40 && !/\/app\/[0-9a-f]+/.test(url) && !멈출글(); i++) { await page.waitForTimeout(1500); await 뒤보기(); url = await page.url(); }

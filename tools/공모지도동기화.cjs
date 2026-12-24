@@ -44,6 +44,7 @@ function 브라우저수신(config, importedIds, missingSlots) {
   const run = (input, timeout) => spawnSync(browserExe, ['nodejs'], {
     input, encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024,
   });
+  require('./lib/브라우저시작.cjs').prepareEgoSync();
   const result = run(command, 240000);
   const output = [result.stdout, result.stderr].filter(Boolean).join('\n');
   const data = /^SYNKGROKDATA=([^\r\n]+)$/m.exec(output)?.[1];

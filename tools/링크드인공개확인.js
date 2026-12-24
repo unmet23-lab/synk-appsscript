@@ -98,6 +98,7 @@ async function 최근활동읽기(a) {
 }
 
 function ego(file, timeout) {
+  require('./lib/브라우저시작.cjs').prepareEgoSync();
   const r = spawnSync('ego-browser', ['nodejs', '-e', `await import(${JSON.stringify(pathToFileURL(file).href)})`], { encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
   const said = `${r.stdout || ''}\n${r.stderr || ''}\n${r.error ? r.error.message : ''}`;
   return { ok: r.status === 0 && !r.error, said };

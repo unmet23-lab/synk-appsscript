@@ -26,6 +26,7 @@ function script(dir,name,source) {const out=path.join(dir,name);privateWrite(out
 // 시간 제한은 ego-alert.cjs가 잰다. ego 오류 알림을 닫았으면 밀린 스크립트가 도는 동안 더 기다린다.
 async function egoRound(dir,name,source,signal,{start=runFile,guard=guardEgo}={}) {
   const file=script(dir,name+'.mjs',source);
+  if (start === runFile && !signal?.aborted && !process.env.NODE_TEST_CONTEXT) await require('../lib/브라우저시작.cjs').prepareEgo().catch(() => {});
   const job=start('ego-browser',['nodejs','-e','await import('+json(pathToFileURL(file).href)+')'],{windowsHide:true,shell:false,maxBuffer:2*1024*1024,encoding:'utf8',signal});
   const stop=guard(job.child,{dir,name});
   try{return await job;}finally{stop();}
@@ -53,6 +54,7 @@ async function aside(ctx,name,source){
   if(!ctx.profile.account)throw Error('SYNK_OWNER');
   const file=script(ctx.dir,name+'.js',source);
   let output;
+  await require('../브라우저준비.cjs').prepareAsideForAccount(ctx.profile.account,ctx.signal);
   try{output=(await external('aside',['repl','--account',ctx.profile.account,'--file',file,'--json'],ctx.signal)).stdout;}
   catch(error){if(!error.stdout||ctx.signal?.aborted)throw error;output=error.stdout;}
   let decoded;

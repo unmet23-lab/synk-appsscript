@@ -175,6 +175,7 @@ async function 받아넘기기(waiting, slots, now) {
     const 꼴=JSON.parse(fs.readFileSync(path.join(__dirname,'카드스키마.json'),'utf8'));
     const 가리기주소=pathToFileURL(path.join(__dirname,'lib','가리기.mjs')).href;
     fs.writeFileSync(script,'await ('+collect.toString()+')(createTaskSpace,'+JSON.stringify(items)+','+JSON.stringify(file)+','+JSON.stringify(꼴)+','+JSON.stringify(가리기주소)+');',{flag:'wx'});
+    if (!process.env.NODE_TEST_CONTEXT) await require('../lib/브라우저시작.cjs').prepareEgo().catch(() => {});
     const r=spawnSync('ego-browser',['nodejs','-e','await import('+JSON.stringify(pathToFileURL(script).href)+')'],{windowsHide:true,timeout:240000});
     if (r.status!==0 || !fs.existsSync(file)) throw Error('browser');
     const {data,failed,unreadable=0,unseen=0}=JSON.parse(fs.readFileSync(file,'utf8'));

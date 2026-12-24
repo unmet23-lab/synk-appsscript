@@ -200,6 +200,7 @@ function 마지막json(글) {
 function 이고로걸기(안, { spawn = spawnSync, env = process.env } = {}) {
   const EGO = env.SYNK_EGO_EXE || path.join(os.homedir(), '.local', 'share', 'ego', 'active_version_dir', 'ego-browser.exe');
   if (!fs.existsSync(EGO)) return { ok: false, reason: `ego 실행 파일 없음(${EGO})` };
+  if (spawn === spawnSync && !env.SYNK_EGO_EXE) require('./lib/브라우저시작.cjs').prepareEgoSync();
   const r = spawn(EGO, ['nodejs'], { input: 이고스크립트(안), encoding: 'utf8', timeout: 4 * 60 * 1000, windowsHide: true });
   const j = 마지막json(r.stdout) || 마지막json(r.stderr);
   if (j) return j;

@@ -155,11 +155,14 @@ test('실행기 출력 → 보낸목록 상태', () => {
   assert.deepEqual([r.상태, r.막힘], ['보내기 전 실패', true]);
 });
 
-test('페이지 글 — 판단 함수가 소스째 붙어 페이지 쪽에서 같은 판정을 한다', () => {
+test('페이지 글 — 판단 함수가 소스째 붙어 페이지 쪽에서 같은 판정을 한다', async () => {
   const 글 = 카.판단머리();
   for (const 이름 of ['글정규화', '카본인가', '수준순위', '가장높은수준', '카본모드맞나', '보고서인가', '끝남판정', '진행꼴', '버림시간']) assert.match(글, new RegExp(`const ${이름} = `));
   // 붙인 소스만으로 돌려 본다(아르곤웹 · Node 모듈 없이)
-  const f = new Function(`${글}\nreturn { 끝남판정, 카본모드맞나 };`)();
+  const f = new Function(`${글}\nreturn { 끝남판정, 카본모드맞나, 작업탭그리기 };`)();
+  const 호출 = [];
+  await f.작업탭그리기({ cdp(method) { 호출.push(method); } });
+  assert.deepEqual(호출, ['Page.captureScreenshot']);
   assert.equal(f.끝남판정({ 덩이들: [덩이()], 멈춤: false }, 0, 1).상태, '받음');
   assert.equal(f.카본모드맞나('모드 선택 도구 열기, 현재 카본 높음 모드 사용 중', '높음'), true);
   assert.equal(f.카본모드맞나('모드 선택 도구 열기, 현재 Argon 높음 모드 사용 중', '높음'), false);
@@ -267,10 +270,10 @@ test('「연구 시작」 — 보내기 · 읽기 모두 단추를 가운데로 
     const 글 = fs.readFileSync(파일, 'utf8');
     const 이름 = path.basename(파일);
     assert.match(글, /scrollIntoView\(\{ block: 'center', inline: 'center' \}\)/, `${이름}: 가운데 정렬`);
-    // 가운데로 → 앞으로 → 400ms → 클릭 순서
+    // 가운데로 → 작업 탭 그리기 → 400ms → 클릭 순서
     const 몸 = 글.slice(글.indexOf('const 가운데로누름'));
-    const [s, f, w, c] = ['scrollIntoView', 'await front()', 'waitForTimeout(400)', "page.click('loc=css:[data-synk=\"go\"]'"].map((x) => 몸.indexOf(x));
-    assert.ok(s >= 0 && s < f && f < w && w < c, `${이름}: 스크롤 → front → 400ms → 클릭 순서`);
+    const [s, f, w, c] = ['scrollIntoView', 'await 작업탭그리기(page)', 'waitForTimeout(400)', "page.click('loc=css:[data-synk=\"go\"]'"].map((x) => 몸.indexOf(x));
+    assert.ok(s >= 0 && s < f && f < w && w < c, `${이름}: 스크롤 → 작업 탭 그리기 → 400ms → 클릭 순서`);
     // 확인은 ~15초(1.5초 × 10), 재시도는 한 번만(가운데로누름 호출이 미시작 분기 안에 하나)
     assert.match(글, /for \(let i = 0; i < 10; i\+\+\) \{ await page\.waitForTimeout\(1500\)/, `${이름}: 15초 확인`);
     const 분기 = 글.slice(글.indexOf('연구시작 다시') - 1200, 글.indexOf('연구시작 다시') + 200);

@@ -74,9 +74,10 @@ function 받는사람(설정, o, 폴더 = null) {
 }
 
 /** ego 안에서 스크립트를 돌린다(릴스.js와 같은 꼴: JOB을 앞에 붙여 표준 입력으로). 시간 상한을 넘으면 프로세스 나무를 끝내고 받은 만큼만 */
-function ego돌리기(스크립트, job, 상한분) {
+async function ego돌리기(스크립트, job, 상한분) {
+  const body = fs.readFileSync(path.join(여기, 스크립트), 'utf8');
+  if (!process.env.NODE_TEST_CONTEXT) await require('../lib/브라우저시작.cjs').prepareEgo().catch(() => {});
   return new Promise((풀기) => {
-    const body = fs.readFileSync(path.join(여기, 스크립트), 'utf8');
     const 자식 = spawn('ego-browser nodejs', { shell: true, windowsHide: true });
     let 출력 = '', 끊음 = false;
     자식.stdout.on('data', (b) => { 출력 += b; });

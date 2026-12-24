@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
+import { prepareEgoSync } from './lib/브라우저시작.cjs';
 import bundles from './lib/게시묶음.js';
 import postRules from './lib/게시글규칙.js';
 import ledger from './게시장부.js';
@@ -1502,6 +1503,7 @@ export function egoRunner({ root, script }) {
   // cmd에는 고정 ASCII 이름만 건네고 사용자 경로와 본문은 스크립트 안에서만 사용한다.
   const name = randomUUID() + '.mjs';
   fs.writeFileSync(path.join(root, name), script, 'utf8');
+  prepareEgoSync();
   const command = 'ego-browser nodejs < ' + name + ' 2>&1';
   const win = process.platform === 'win32';
   const result = spawnSync(win ? 'cmd.exe' : 'sh', win ? ['/d', '/c', command] : ['-c', command],

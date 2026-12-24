@@ -238,6 +238,7 @@ for (const u of URLS) {
 }
 await page.close().catch(() => {});
 `;
+  if (!process.env.NODE_TEST_CONTEXT) await require('../lib/브라우저시작.cjs').prepareEgo().catch(() => {});
   const 출력 = await new Promise((resolve) => {
     const child = spawn('ego-browser nodejs', { shell: true, windowsHide: true });
     let out = '';

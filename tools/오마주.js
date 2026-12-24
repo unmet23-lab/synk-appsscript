@@ -543,6 +543,7 @@ function argon(id, opts = {}) {
   const 웹 = require('./아르곤웹.js');
   const mode = fs.existsSync(웹.표시경로(job.out)) ? '읽기' : '보내기';
   const 시작 = Date.now();
+  require('./lib/브라우저시작.cjs').prepareEgoSync();
   const r = spawnSync('ego-browser nodejs', { input: 웹.페이지글(job, u, mode, 계정), encoding: 'utf8', windowsHide: true, timeout: (job.answerMin + 18) * 60_000, shell: true });
   const 출력 = `${r.stdout || ''}\n${r.stderr || ''}`; // ego는 스크립트 출력을 표준 오류로 낸다(10-31)
   process.stdout.write(`${출력.trim()}\n`);

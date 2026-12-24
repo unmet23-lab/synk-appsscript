@@ -62,6 +62,7 @@ function receiveGemini(config) {
   const exe = path.join(os.homedir(), '.local/share/ego/active_version_dir/ego-browser.exe');
   const source = fs.readFileSync(path.join(__dirname, '../gemini-contest-source.mjs'), 'utf8');
   const input = 'const geminiContest=' + JSON.stringify(config) + ';\n' + source;
+  require('./브라우저시작.cjs').prepareEgoSync();
   const run = spawnSync(exe, ['nodejs'], { input, encoding: 'utf8', windowsHide: true, timeout: 75000, maxBuffer: 8 * 1024 * 1024 });
   const line = /^SYNKGEMINIDATA=(.+)$/m.exec([run.stdout, run.stderr].filter(Boolean).join('\n'));
   if (run.status !== 0 || !line) throw Error('예약 계정의 Gemini 대화를 읽지 못했습니다. 다음 실행에서 다시 확인합니다.');

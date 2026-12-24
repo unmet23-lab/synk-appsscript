@@ -20,6 +20,7 @@ const os = require('node:os');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { startBrowser, asideRunning, startLock } = require('../../lib/브라우저시작.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const PLAN_DIR_REL = 'docs/마케팅/SHIFT_네이버클립_기획_20261204';
@@ -232,20 +233,30 @@ function fixAsideLocalState(localStatePath = defaultLocalStatePath()) {
   return { changed: true, before, after: ['Default'] };
 }
 
-/** Aside가 꺼져 있으면 Local State를 정리하고 Default 프로필로 띄운 뒤 최대 25초 기다린다. */
-async function ensureAsideReady({ exePath = ASIDE_EXE, port = ASIDE_PORT, waitMs = 25000, log = console.log } = {}) {
-  if (await isAsideAlive(port)) return { alreadyRunning: true };
-  const fix = fixAsideLocalState();
-  if (fix.changed) log(`Aside Local State 정리: ${JSON.stringify(fix.before)} → ["Default"]`);
-  if (!fs.existsSync(exePath)) throw new Error(`Aside 실행 파일을 찾지 못했습니다: ${exePath}`);
-  const child = spawn(exePath, ['--profile-directory=Default'], { detached: true, stdio: 'ignore', windowsHide: false });
-  child.unref();
+/** 데몬이 느려도 열린 Aside를 재실행하거나 실행 중인 프로필 설정을 덮지 않는다. */
+async function ensureAsideReady({ exePath = ASIDE_EXE, port = ASIDE_PORT, waitMs = 25000, log = console.log,
+  alive = isAsideAlive, running = asideRunning, start = startBrowser, prepare = fixAsideLocalState,
+  pause = sleep, lock = () => startLock('aside') } = {}) {
+  if (await alive(port)) return { alreadyRunning: true };
+  const hold = lock();
+  let started = false;
+  try {
+    if (!hold.busy && !(await running())) {
+      if (!fs.existsSync(exePath)) throw new Error(`Aside 실행 파일을 찾지 못했습니다: ${exePath}`);
+      const fix = prepare?.();
+      if (fix?.changed) log(`Aside Local State 정리: ${JSON.stringify(fix.before)} → ["Default"]`);
+      await start(exePath, ['--profile-directory=Default']);
+      started = true;
+    }
+  } finally {
+    if (!hold.busy) hold.풀기();
+  }
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
-    await sleep(1000);
-    if (await isAsideAlive(port)) return { alreadyRunning: false, started: true };
+    await pause(1000);
+    if (await alive(port)) return started ? { alreadyRunning: false, started: true } : { alreadyRunning: true };
   }
-  throw new Error(`Aside를 띄웠지만 ${Math.round(waitMs / 1000)}초 안에 127.0.0.1:${port}가 답하지 않았습니다`);
+  throw new Error(`Aside가 열려 있지만 ${Math.round(waitMs / 1000)}초 안에 127.0.0.1:${port}가 답하지 않았습니다`);
 }
 
 /** sessionsRoot 아래 최대 2단계에서 markerName 파일이 있는 폴더를 찾는다. */

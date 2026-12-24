@@ -83,6 +83,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { StringDecoder } = require('node:string_decoder');
 const { spawn, spawnSync } = require('node:child_process');
+const { startBrowser, startLock, prepareEgo, startEgoService } = require('./lib/브라우저시작.cjs');
 const 제미나이역할 = require('./lib/제미나이역할.js');
 
 const 페이지 = path.join(__dirname, '아르곤웹.mjs');
@@ -1001,7 +1002,7 @@ function 공간정리(space, 서버 = '') {
 // 이름 붙은 ego 서버가 떠 있나 — 통로 \\.\pipe\mojo.CitroLabs.ego.<판>.<서버>(없으면 '')
 function 서버통로(서버) {
   if (process.platform !== 'win32' || !/^[\w-]+$/.test(String(서버 || ''))) return '';
-  const 꼴 = new RegExp(`^mojo\\.CitroLabs\\.ego\\.[\\d.]+\\.${서버}$`);
+  const 꼴 = new RegExp(`^mojo\\.CitroLabs\\.(?:egolite|ego)\\.[\\d.]+\\.${서버}$`, 'i');
   try { return fs.readdirSync('\\\\.\\pipe\\').find((f) => 꼴.test(f)) || ''; } catch { return ''; }
 }
 
@@ -1021,11 +1022,13 @@ async function 서버준비(서버) {
     if (!fs.existsSync(exe) || !fs.existsSync(데이터)) return 끝({ 됨: false, 띄움, 까닭: `ego 서버 ${서버}를 띄울 수 없다 — ${fs.existsSync(exe) ? 데이터 : exe} 없음` });
     try {
       // 알림 권한 창이 뜨면 ego가 작업 공간을 사람 손으로 넘긴다(11-03 0장) — --disable-notifications
-      spawn(exe, [`--user-data-dir=${데이터}`, `--ego-server-name=${서버}`, '--disable-notifications'], { detached: true, stdio: 'ignore' }).unref();
+      띄움 = await startEgoService({
+        ready: () => 서버통로(서버), lock: () => startLock('ego-server-' + 서버),
+        launch: () => startBrowser(exe, [`--user-data-dir=${데이터}`, `--ego-server-name=${서버}`, '--disable-notifications']),
+        attempts: 60, interval: 500,
+      });
     } catch (e) { return 끝({ 됨: false, 띄움, 까닭: `ego 서버 ${서버}를 못 띄움: ${e.message}` }); }
-    띄움 = true;
-    for (let i = 0; i < 60 && !서버통로(서버); i += 1) await 쉬기(500);
-    if (!서버통로(서버)) return 끝({ 됨: false, 띄움, 까닭: `ego 서버 ${서버}를 띄웠는데 30초 안에 통로가 안 생겼다` });
+    if (!서버통로(서버)) return 끝({ 됨: false, 띄움, 까닭: `ego 서버 ${서버}에 30초 안에 통로가 안 생겼다` });
   }
   const r = spawnSync(설정.이름에고(서버), { shell: true, windowsHide: true, encoding: 'utf8', timeout: 60_000, input: "console.log('붙음', (await listTaskSpaces()).length)" });
   const 글 = `${r.stdout || ''}${r.stderr || ''}`;
@@ -1416,6 +1419,9 @@ async function 페이지돌리기(job, u, mode, 계정, 선택 = {}) {
 
 async function 페이지한번(job, u, mode, 계정, 선택 = {}) {
   const 기록 = 실행기기록(job, u, mode); // 파일을 못 쓰면 잠금 · 브라우저를 잡기 전에 멈춘다
+  if (!job.서버 && 설정.에고 === 기본에고 && !process.env.NODE_TEST_CONTEXT) {
+    await prepareEgo().catch(() => {}); // 준비할 수 없는 설치본도 기존 CLI로 연결한다.
+  }
   let 잠금 = null;
   // AI 스튜디오(12-17)는 글 파일을 올리지 않고 입력칸에 붙여 넣는다 — 파일 고르기 창을 쓰지 않으니 올리기 잠금을 잡지 않는다
   if (mode === '보내기' && (job.files || []).length && job.곳 !== '스튜디오') {
