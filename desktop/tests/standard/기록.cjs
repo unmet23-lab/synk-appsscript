@@ -37,8 +37,12 @@ const TRAIL = {
     return [fs.readdirSync(dir).sort().join(', '), all.length === 3 && fs.readdirSync(dir).sort().join() === '2026-10.jsonl,2026-11.jsonl,2026-12.jsonl,메모.txt'];
   },
   async '어느 기능이 왜 어디서 멈췄는지 많이 난 차례로'() {
-    const ok = {at: T, id: 'pc-check', step: '적기', ok: true, why: null}, table = trailTable([bad({times: 5}), bad(), bad({id: 'links', why: 'OURS', raw: 'TypeError', file: 'links.cjs:12', at: T + 1}), ok, {...ok, step: '읽기', raw: 'RESTORED'}]);
-    return [table.map(r => `${r.id} ${r.step} ${r.why} ${r.times}번 ${r.file ?? ''}`.trim()).join(' / '), table.length === 3 && table[0].times === 6 && table[1].file === 'links.cjs:12' && table[2].why === '되살림'];
+    const ok = {at: T, id: 'pc-check', step: '적기', ok: true, why: null}, table = trailTable([bad({times: 5}), bad(), bad({id: 'links', why: 'OURS', raw: 'TypeError', file: 'links.cjs:12', at: T + 1}), ok, {...ok, step: '읽기', raw: 'RESTORED'}, {...ok, step: '남기기', why: 'DISK', raw: 'NO_TWIN', at: T - 1}]);
+    return [table.map(r => `${r.id} ${r.step} ${r.why} ${r.times}번 ${r.file ?? ''}`.trim()).join(' / '), table.length === 4 && table[0].times === 6 && table[1].file === 'links.cjs:12' && table[2].why === '되살림' && table[3].raw === 'NO_TWIN' && table[3].why === 'DISK'];
+  },
+  async '보지 못한 한 건의 까닭을 카드가 적어 줌'() {
+    const w = world(), s = w.wire(home('g7'), [watchCard(w, {prepare: async () => [{key: 'a', missed: 'SLOW', raw: 'ESOCKETTIMEDOUT'}, {key: 'b', missed: 'SLOW'}, {key: 'c', missed: 'SLOW', raw: 7}]})]); await s.turn(CK); const got = w.log.filter(l => l.part).map(l => l.raw).join();
+    return [`기록에 ${got}`, got === 'ESOCKETTIMEDOUT,MISSED,MISSED'];
   },
   async '기록할 자리가 막힘'() {
     const w = world(), t = createTrail({dir: path.join(home('g5'), 'trail'), io: {mkdir: async () => { throw oops('ENOSPC'); }, readdir: async () => { throw oops('ENOSPC'); }}}), s = w.wire(home('g5b'), [watchCard(w)], {log: l => { t.log(l); throw oops('ENOSPC'); }}); w.finds = {a: 1}; const f = await s.turn(CK); w.fall = 'ETIMEDOUT'; const g = await s.turn(CK); await t.flush();

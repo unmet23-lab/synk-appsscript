@@ -15,7 +15,7 @@ const STAGES = Object.freeze(['public', 'owner', 'dev']); // 누구에게 서나
 const EVERY = Object.freeze(['SIGN_IN', 'SWITCHED', 'CLOSING', 'DISK', 'LOCKED', 'FULL', 'BROKEN', 'NEWER', 'CHANGED', 'GONE', 'OURS']); // 어느 기능에서나 날 수 있어 카드에 적지 않는 까닭
 const CAUSES = Object.freeze(['hand', 'open', 'clock', 'back', 'change', 'edit', 'again', 'plan']); // 왜 불렸나. 이 밖의 이름은 앱이 정한 사건이다(accounts, keys, update, backup)
 const FIELDS = new Set(['id', 'name', 'bot', 'stage', 'when', 'onlyPress', 'start', 'reads', 'uses', 'from', 'edits', 'inner', 'door', 'makes', 'good', 'prepare', 'many', 'key', 'until', 'heavy',
-  'place', 'calls', 'kind', 'says', 'show', 'button', 'goes', 'press', 'into', 'outside', 'went', 'once', 'limitMs', 'keeps', 'stops', 'plan', 'undo']);
+  'place', 'calls', 'kind', 'over', 'says', 'show', 'button', 'goes', 'press', 'into', 'outside', 'went', 'once', 'limitMs', 'keeps', 'stops', 'plan', 'undo']);
 const READS = new Set(['say', 'do', 'word', 'door', 'must', 'has', 'at', 'nice']);
 const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const OWN = '23:00'; // 사장님이 시각을 정하지 않으셨을 때
@@ -75,7 +75,7 @@ function cardProblem(c, shared = {}, ids = new Set()) {
   if (c.inner !== undefined && (!Array.isArray(c.inner) || c.inner.some(n => !Object.hasOwn(c.edits ?? {}, n)))) return '3 읽는 것'; // inner: 본체만 부를 수 있는 적기
   if (c.door !== undefined && !text(c.door)) return '3 읽는 것'; // door: 사장님이 적으시는 자리의 이름
   if (!jots && (!text(c.makes) || !fn(c.good) || !fn(c.prepare))) return '4 준비해 두는 것';
-  if (!PLACES.includes(c.place) || (c.calls !== undefined && (!fn(c.calls) || !fn(c.kind))) || (!c.calls && c.kind !== undefined) || (c.place !== 'hidden' && !jots && !fn(c.says)) || (c.show !== undefined && !fn(c.show))) return '5 보이는 자리와 말'; // kind: 문제의 종류. 빠뜨리면 넘기신 것이 다른 문제까지 가린다
+  if (!PLACES.includes(c.place) || (c.calls !== undefined && (!fn(c.calls) || !fn(c.kind))) || (!c.calls && (c.kind !== undefined || c.over !== undefined)) || (c.over !== undefined && !fn(c.over)) || (c.place !== 'hidden' && !jots && !fn(c.says)) || (c.show !== undefined && !fn(c.show))) return '5 보이는 자리와 말'; // kind: 문제의 종류. 빠뜨리면 넘기신 것이 다른 문제까지 가린다. over: 이번에 본 것으로 앞의 문제가 끝났나(볼 수 없게 된 것이 풀린 것일 때, 괜찮아 보여도 잠시 가려진 것일 때만 적는다)
   if (!jots && c.button !== null && (!plain(c.button) || !(text(c.button.say) || fn(c.button.say)) || !(c.button.when === undefined || fn(c.button.when)))) return '6 누르는 단추 하나';
   if (!GOES.includes(c.goes) || (c.button ? !fn(c.press) : c.goes !== 'none')) return '7 누르면 일어나는 일';
   if (c.outside !== undefined && !text(c.outside) && !(plain(c.outside) && Object.entries(c.outside).every(([k, v]) => ['make', 'press'].includes(k) && text(v)))) return '7 누르면 일어나는 일';

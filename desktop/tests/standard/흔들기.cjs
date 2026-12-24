@@ -127,7 +127,7 @@ const KEYS = ['a', 'b', 'c', 'd', 'e', 'f'];
 async function shakeCheck(seed, steps) {
   const r = rng(seed), pick = a => a[Math.floor(r() * a.length)], w = world(), u = home('k' + seed), trail = paths[seed] = [], F = fileOf(u, CK), TWIN = twinOf(u, CK), count = {점검: 0, 넘김: 0, 부름: 0};
   const real = Object.fromEntries(KEYS.map(k => [k, {call: 0, kind: 'x'}])), hidden = new Set(); // 진짜 세상. hidden은 이번에 보이지 않는 것
-  let model = {keys: [], items: new Map(), skips: new Map(), at: null}, runs = [], s, life, last = null, cold = false, tap = null; w.fall = null; // cold: 막 켰거나 계정이 바뀌어 외운 것이 없다. tap: 방금 누르신 건
+  let model = {keys: [], items: new Map(), skips: new Map(), at: null}, runs = [], s, life, last = null, cold = false, torn = false, tap = null; w.fall = null; // cold: 막 켰거나 계정이 바뀌어 외운 것이 없다. torn: 켜 둔 채 파일이 깨져 언제든 파일에서 다시 읽을 수 있다. tap: 방금 누르신 건
   const copy = m => ({keys: [...m.keys], items: new Map([...m.items].map(([k, v]) => [k, {...v}])), skips: new Map([...m.skips].map(([k, v]) => [k, {...v}])), at: m.at}), tell = () => trail.slice(-14).join(' > ');
   const card = () => watchCard(w, {outside: '사이트', when: {off: ['on accounts'], low: ['daily own', 'bad 15m', 'on accounts'], mid: ['daily own', 'open 6h', 'bad 15m', 'on accounts'], high: ['open 6h', 'every 60m', 'bad 15m', 'on accounts']}, limitMs: 2000,
     reads: [{say: '볼 것', must: true, has: d => d.keys.length > 0}], keeps: {v: 1, empty: () => ({version: 1, keys: []}), good: d => (Array.isArray(d.keys) ? {data: d} : null)}, edits: {keys: (d, v) => ({...d, keys: v})},
@@ -136,18 +136,19 @@ async function shakeCheck(seed, steps) {
       if (r() < 0.3) await wait(r() * 5);
       if (w.fall) throw oops(w.fall); return list;
     }});
-  const boot = () => { life?.kill(); life = mortal(w); s = w.wire(u, [card()], {io: life.io}); cold = true; };
+  const boot = () => { life?.kill(); life = mortal(w); s = w.wire(u, [card()], {io: life.io}); cold = true; torn = false; };
   /* 한 회차의 결과를 규칙대로 넣는다 */
   function take(m, {only, list, t, net, fall}) {
-    if (fall || (net !== 'ok' && list.some(i => i.missed || i.value.call))) return m; // 통째로 막혔거나 인터넷 탓이면 앞의 것이 그대로다
+    const calm = i => { const o = m.items.get(i.key); return !i.missed && !i.value.call && !!o?.value && !o.stop && o.value.call === i.value.call; }; // 괜찮던 것이 그대로 괜찮다
+    if (fall || (net !== 'ok' && !list.every(calm))) return m; // 통째로 막혔거나, 인터넷 탓일 수 있으면 앞의 것이 그대로다
     const n = copy(m), got = new Map(list.map(i => [i.key, i])), whole = !only || m.at === null;
     for (const k of whole ? new Set([...m.items.keys(), ...got.keys()]) : only) {
       const i = got.get(k), old = m.items.get(k), skip = n.skips.get(k);
       if (!i) { n.items.delete(k); n.skips.delete(k); continue; }
-      const seen = old?.at ?? t, from = skip && skip.at - seen > 7 * DAY ? skip.at : seen;
-      if (skip && (i.missed ? old?.value?.call : i.value.call) === 2 && t - from > 7 * DAY) n.skips.delete(k); // 넘기신 급한 것을 이레 넘게 보지 못했다. 마지막으로 본 때부터 세고, 이레가 지난 뒤에 넘기셨으면 넘기신 때부터 센다
-      if (i.missed) { n.items.set(k, {value: old?.value ?? null, at: old?.at ?? null, stop: true}); continue; }
-      n.items.set(k, {value: i.value, at: t, stop: false});
+      const seen = old?.known ?? old?.at ?? t, from = skip && skip.at - seen > 7 * DAY ? skip.at : seen;
+      if (skip && (i.missed ? old?.value?.call : i.value.call) === 2 && t - from > 7 * DAY) n.skips.delete(k); // 넘기신 급한 것을 이레 넘게 보지 못했다. 마지막으로 본 때부터 세고(볼 수 없던 동안은 본 것이 아니다), 이레가 지난 뒤에 넘기셨으면 넘기신 때부터 센다
+      if (i.missed) { n.items.set(k, {value: old?.value ?? null, at: old?.at ?? null, known: old?.known, stop: true}); continue; }
+      n.items.set(k, {value: i.value, at: t, stop: false, ...(i.value.call === null && old ? {known: old.known ?? old.at ?? t} : {})});
       if (!skip || i.value.call === null) continue;
       if (!i.value.call || i.value.kind !== skip.kind || i.value.call > skip.call) n.skips.delete(k); else skip.call = i.value.call;
     }
@@ -155,15 +156,15 @@ async function shakeCheck(seed, steps) {
   }
   const want = ({value, stop}, skip) => (skip && value?.call ? 'skip' : value && !stop && value.call === null ? 'blind' : !value || (stop && !value.call) ? 'stopped' : value.call ? 'ready' : 'fine');
   const show = m => JSON.stringify([...m.items].map(([k, i]) => [k, want(i, m.skips.get(k)), i.at, i.value]).sort()), seenOf = f => JSON.stringify(f.items.map(i => [i.key, i.state, i.at, i.value]).sort());
-  /* 달라진 것이 없으면 디스크에는 한 시간에 한 번만 쓴다. 그래서 막 켠 뒤에는 「본 때」만 한 시간까지 옛것일 수 있다. 값과 상태와 넘김은 그때도 같아야 한다 */
-  const near = (a, b) => a === b || (cold && a !== null && b !== null && b <= a && a - b < HOUR);
+  /* 달라진 것이 없으면 디스크에는 한 시간에 한 번만 쓴다. 그래서 막 켰거나 파일에서 다시 읽은 뒤에는 「본 때」만 한 시간까지 옛것일 수 있다. 값과 상태와 넘김은 그때도 같아야 한다 */
+  const near = (a, b) => a === b || ((cold || torn) && a !== null && b !== null && b <= a && a - b < HOUR);
   const fits = (m, f) => JSON.stringify(m.keys) === JSON.stringify(f.mine?.keys) && m.items.size === f.items.length && near(m.at, f.at) && f.items.every(i => { const x = m.items.get(i.key); return !!x && want(x, m.skips.get(i.key)) === i.state && JSON.stringify(x.value) === JSON.stringify(i.value) && near(x.at, i.at); });
   async function same(what, maybe = []) { // maybe: 하는 중에 껐으면 되었을 수도, 안 되었을 수도 있다
     await s.idle(); for (const run of runs) model = take(model, run); runs = [];
     const f = await s.look(CK); assert.ok(['first', 'ready', 'done', 'stopped'].includes(f.state), what + ': 얼굴이 다섯 밖 ' + f.state); assert.ok(f.ok || (f.why?.say && !/[{}]|undefined/.test(f.why.say)), what + ': 까닭 없이 멈춤');
     if (f.need && !model.keys.length) model = {keys: [], items: new Map(), skips: new Map(), at: null}; // 볼 것을 모두 지우셨으면 앞의 경고도 내려간다
     const hit = [model, ...maybe].find(m => fits(m, f));
-    assert.ok(hit, `${what}: 얼굴이 규칙과 다름\n본 것 ${seenOf(f)} ${JSON.stringify(f.mine)}\n규칙 ${show(model)} ${JSON.stringify(model.keys)}\n${tell()}`); model = copy(hit); if (cold) { model.at = f.at; for (const i of f.items) model.items.get(i.key).at = i.at; cold = false; }
+    assert.ok(hit, `${what}: 얼굴이 규칙과 다름\n본 것 ${seenOf(f)} ${JSON.stringify(f.mine)}\n규칙 ${show(model)} ${JSON.stringify(model.keys)}\n${tell()}`); model = copy(hit); if (cold || torn) { model.at = f.at; for (const i of f.items) model.items.get(i.key).at = i.at; cold = false; }
     assert.equal(f.left, f.items.filter(i => i.needs).length); assert.equal(f.passed, f.items.filter(i => i.state === 'skip').length); assert.ok(f.items.every(i => !i.needs || i.button || i.why?.button), what + ': 부르면서 누르실 것이 없음');
     count.부름 += f.left; last = f; return f;
   }
@@ -191,7 +192,7 @@ async function shakeCheck(seed, steps) {
     async 적다꺼짐() { await same('앞'); const v = KEYS.filter(() => r() < 0.7); void s.edit(CK, 'keys', v); await wait(r() * 8); boot(); await same('적다꺼짐', [{...copy(model), keys: v}]); },
     async 넘기다꺼짐() { await same('앞'); const i = pick(last.items.filter(x => x.needs && x.value)); if (!i) return; void s.answer(CK, 'skip', {seen: i.mark}); await wait(r() * 8); boot(); const m = copy(model); m.skips.set(i.key, {call: i.call, kind: i.value.kind, at: w.t}); await same('넘기다꺼짐', [m]); },
     async 파일깨짐() { // 짝은 적으신 것과 넘기신 것, 부르거나 못 본 건이 달라졌을 때만 쓴다. 되살리면 괜찮은 건은 조금 옛것일 수 있어도 나머지는 그대로다
-      const calls = f => JSON.stringify(f.items.filter(i => i.state !== 'fine').map(i => [i.key, i.mark, i.state, i.why?.key ?? null]).sort()); await same('앞'); const before = calls(last); if (!sound(F) || !sound(TWIN)) return; const main = r() < 0.6; cut(main ? F : TWIN); if (r() < 0.7) boot(); const f = await s.look(CK); assert.ok(f.ok || f.why.key === last.why?.key, `되살리지 못함 ${f.why?.key} ` + tell()); assert.deepEqual(f.mine.keys, model.keys, '적으신 것이 사라짐 ' + tell());
+      const calls = f => JSON.stringify(f.items.filter(i => i.state !== 'fine').map(i => [i.key, i.mark, i.state, i.why?.key ?? null]).sort()); await same('앞'); const before = calls(last); if (!sound(F) || !sound(TWIN)) return; const main = r() < 0.6; cut(main ? F : TWIN); if (r() < 0.7) boot(); else torn = true; const f = await s.look(CK); assert.ok(f.ok || f.why.key === last.why?.key, `되살리지 못함 ${f.why?.key} ` + tell()); assert.deepEqual(f.mine.keys, model.keys, '적으신 것이 사라짐 ' + tell());
       const skips = readJson(F)._std.acts.filter(a => a.state === 'skip').map(a => [a.key, a.call, a.kind]).sort(), mine = [...model.skips].map(([k, v]) => [k, v.call, v.kind]).sort(); assert.deepEqual(skips, mine, '넘기신 것이 달라짐 ' + tell());
       if (main && f.ok && last.ok) assert.equal(calls(f), before, '부르던 건이 달라짐 ' + tell());
       if (main) { model.items = new Map(f.items.map(i => [i.key, {value: i.value, at: i.at, stop: !!i.why || i.state === 'stopped'}])); model.at = f.at; for (const i of f.items) if (i.state === 'skip' && i.why === null && readJson(F)._std.made.items.find(x => x.key === i.key).stop) model.items.get(i.key).stop = true; }

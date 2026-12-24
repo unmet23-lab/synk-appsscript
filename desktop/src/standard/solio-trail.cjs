@@ -50,11 +50,11 @@ function createTrail({dir, io = fsp, keepMonths = 3}) {
   }
   return {log, read, flush};
 }
-/* 어느 기능의 어느 걸음이 왜 멈췄고 코드 어디인지, 많이 난 차례로. 되살린 일도 함께 센다 */
+/* 어느 기능의 어느 걸음이 왜 멈췄고 코드 어디인지, 많이 난 차례로. 되살린 일과 짝을 만들지 못한 일도 함께 센다. 둘 다 멈춤은 아니지만 자료가 한 벌뿐이었던 때다 */
 function trailTable(lines) {
   const by = new Map();
   for (const l of lines) {
-    if (l.ok && !/^RE(?:STORED|STARTED)/.test(l.raw || '')) continue;
+    if (l.ok && !/^(?:RESTORED|RESTARTED|NO_TWIN)/.test(l.raw || '')) continue;
     const k = [l.id, l.step, l.why, l.raw || '', l.file || ''].join('|'), was = by.get(k);
     by.set(k, {id: l.id, step: l.step, why: l.why || '되살림', raw: l.raw || null, file: l.file || null, times: (was?.times || 0) + (l.times || 1), last: Math.max(was?.last || 0, l.at), app: l.app, odd: !!l.odd});
   }

@@ -174,6 +174,32 @@ const BOOK = {
     down = false; w.t += 6 * MIN; await s.tick(); await s.idle(); const g = await s.look(DN), y = await s.press(DN, {seen: markOf(g, 'o1')});
     return [`${ko(x)} 풀리면 새 금액으로 나감`, x.why?.key === 'REFUSED' && /은행/.test(x.why.say) && !y.why && w.sent.map(m => m.left).join() === '72000'];
   },
+  async '장부의 셈을 그만두신 뒤 옛 안내를 누름'() {
+    const w = world(), base = book(), s = await opened(home('b5b'), w, {bookMore: {prepare: async (...a) => { w.reads = (w.reads ?? 0) + 1; if (w.hold) await w.hold.wait; return base.prepare(...a); }}}), f = await s.look(DN); await s.edit(BK, 'pay', {id: 'o1', amount: 12000}); const n = w.reads; w.hold = gate(); const t = s.tick('edit'); await until(() => w.reads > n); await s.answer(BK, 'stop'); w.hold.open(); w.hold = null; await t; await s.idle();
+    const x = await s.press(DN, {seen: markOf(f, 'o1')}); await s.idle(); const g = await s.look(DN), y = await s.press(DN, {seen: markOf(g, 'o1')});
+    return [`${ko(x)} 그만두신 셈을 새것으로 알지 않고, 다시 셈한 72,000원으로 나감`, x.why?.key === 'CHANGED' && !y.why && w.sent.map(m => m.left).join() === '72000'];
+  },
+  async '여러 안내를 보내는 사이, 이미 보냈는지 묻는 사이에 입금을 적음'() {
+    const w = world(), first = gate(), begun = gate(), s = shop(home('b5c'), w, {dueMore: {press: async (_, v, key) => { if (key === 'o1') { begun.open(); await first.wait; } w.sent.push({key, left: v.left}); return {}; }}}); for (const [id, total] of [['o1', 84000], ['o3', 50000]]) await s.edit(BK, 'order', {id, who: id, total, due: T0 - HOUR}); await s.tick('edit'); await s.idle();
+    const p = s.press(DN, {seen: marks(await s.look(DN))}); await begun.wait; await s.edit(BK, 'pay', {id: 'o3', amount: 50000}); first.open(); const x = await p; // 뒤의 분은 그사이 다 내셨다
+    const w2 = world(), asked = gate(), say = gate(), s2 = await opened(home('b5d'), w2, {dueMore: {went: async () => { asked.open(); await say.wait; return false; }}}), q = s2.press(DN, {seen: markOf(await s2.look(DN), 'o2')}); await asked.wait; await s2.edit(BK, 'pay', {id: 'o2', amount: 30000}); say.open(); const y = await q;
+    return [`${ko(x)} 앞의 분께만 나가고(${w.sent.map(m => m.key).join()}), 그사이 다 내신 분께는 나가지 않음`, x.why?.key === 'CHANGED' && w.sent.map(m => m.key).join() === 'o1' && y.why?.key === 'CHANGED' && !w2.sent.length];
+  },
+  async '안내를 누르신 일이 앞의 일을 기다리는 사이 입금을 적음'() {
+    const w = world(), stuck = gate(), free = gate(); let hold = false; const io = {...w.io, open: async (...a) => { const h = await w.io.open(...a); if (hold && String(a[0]).includes(DN) && String(a[0]).endsWith('.tmp')) { hold = false; stuck.open(); await free.wait; } return h; }}, s = await opened(home('b5f'), w, {wire: {io}}), f = await s.look(DN);
+    hold = true; const skip = s.answer(DN, 'skip', {seen: markOf(f, 'o2')}); await stuck.wait; const p = s.press(DN, {seen: markOf(f, 'o1')}); await wait(40); await s.edit(BK, 'pay', {id: 'o1', amount: 12000}); free.open(); await skip; const x = await p;
+    return [`${ko(x)} 84,000원으로는 나가지 않음`, x.why?.key === 'CHANGED' && !w.sent.length];
+  },
+  async '읽는 기능이 보는 가게 정보가 볼 때마다 바뀜'() {
+    const w = world(); let n = 0, on = false; const shared = {canon: async () => { if (on && ++n > 60) throw oops('TURNS'); return {seq: on ? n : 0}; }}, s = await opened(home('b5g'), w, {bookMore: {uses: ['canon']}, wire: {shared}}), f = await s.look(DN); on = true; const x = await s.press(DN, {seen: markOf(f, 'o1')});
+    return [`${ko(x)} 끝없이 다시 준비하지 않음(${n}번 읽음)`, x.why?.key === 'CHANGED' && n < 60 && !w.sent.length];
+  },
+  async '옛 장부를 막 물려받은 날 장부가 잠깐 막힘'() {
+    const w = world(), u = home('b5e'); put(fileOf(u, BK), {version: 1, orders: [{id: 'o1', who: 'kim', total: 84000, due: T0 - HOUR, pays: []}], spends: []}); // 표준보다 먼저 쓰시던 장부라 돌았다는 기록이 없다
+    const sum = plainCard('sum', {uses: [BK], when: ['daily 23:00'], prepare: async ctx => [{key: 'sum', value: {left: ctx.sees[BK].reduce((a, o) => a + o.value.left, 0)}}], button: {say: '저장'}, goes: 'save', press: async (_, v) => { w.opened.push(v.left); }}), s = shop(u, w, {bookMore: {outside: '은행'}, cards: [sum]});
+    w.net = 'off'; const f = await s.turn('sum'), x = await s.press('sum', {seen: marks(f)[0]}), early = w.opened.length; w.net = 'ok'; await s.press('sum', {seen: marks(f)[0]}); await s.idle(); const y = await s.press('sum', {seen: marks(await s.look('sum'))[0]});
+    return [`${ko(x)} 「0원」이 저장되지 않고, 이어진 뒤 ${w.opened.join()}원으로 저장함`, f.items[0].value.left === 0 && x.why?.key === 'OFFLINE' && !early && y.ok && w.opened.join() === '84000'];
+  },
   async '한 번에 받은 돈을 나눠 적다가 하나가 틀림'() {
     const w = world(), s = await opened(home('b6'), w), x = await s.edit(BK, 'split', [{id: 'o1', amount: 10000}, {id: 'o2', amount: 999999}]), a = [await pays(s), await pays(s, 'o2')].join(), y = await s.edit(BK, 'split', [{id: 'o1', amount: 10000}, {id: 'o2', amount: 20000}]);
     return [`${ko(x)} 하나도 적지 않음`, x.why?.key === 'BAD_VALUE' && a === '없음,없음' && y.ok && await pays(s, 'o2') === '20000'];
@@ -398,15 +424,36 @@ const RULES = {
     w.fall = 'ETIMEDOUT'; await s.turn(CK); w.fall = null; w.lv = 2; w.t += 11 * MIN; const back = await s.tick(), i = await s.look(CK); // 막힌 채로 쉬기를 그만두셨다
     return ['정한 소식과 손수 하신 것만 따라가고, 저절로 돌다 멈춘 것은 보이지 않음. 손수 누르셨다 막힌 것은 「다시 하기」로 남고, 쉬기를 그만두시면 그때 저절로 이어짐', f.rest && !quiet.length && ev.join() === CK && g.rest && g.left === 1 && !still.length && ed.join() === CK && n === 2 && auto.ok && [hand, shown].every(v => v.why?.key === 'SLOW' && !v.why.waits && !/저절로/.test(v.why.say) && v.why.button === '다시 하기' && v.why.does === 'retry' && v.next === null) && !alone.length && h.ok && back.join() === CK && i.ok];
   },
+  async '쉬는 중에도 볼 때를 적어 둔 기능'() {
+    const w = world(), every = ['every 15m', 'on backup'], s = checks(home('r7f'), w, {when: {off: every, low: every, mid: every, high: every}}); w.lv = 0; w.finds = {a: 0}; await s.tick(); const first = looksOf(w); w.fall = 'ETIMEDOUT'; w.t += 16 * MIN; await s.tick(); const f = await s.look(CK); w.fall = null; w.finds = {a: 2, b: 'SLOW'}; w.t += 6 * MIN; await s.tick(); const g = await s.look(CK); w.saw = []; w.t += 6 * MIN; await s.tick();
+    return [`쉬게 하셨어도 한 번 걸린 뒤 저절로 이어서 봄. 「${f.why?.say}」`, first === 'clock' && !f.rest && f.why?.key === 'SLOW' && f.why.waits && /저절로/.test(f.why.say) && f.next !== null && g.ok && !g.rest && stateOf(g, 'a') === 'ready' && on(g, 'b').why.waits && looksOf(w) === 'again:b'];
+  },
   async '못 본 건은 5분, 10분, 20분으로 쉬며 다시 봄'() {
     const w = world(), s = checks(home('r8'), w, {when: ['daily 23:00']}); w.finds = {a: 'SLOW', b: 0}; await s.turn(CK); w.saw = []; const gaps = []; let last = w.t; for (let i = 0; i < 160; i++) { w.t += MIN; await s.tick(); if (w.saw.length) { gaps.push((w.t - last) / MIN); last = w.t; w.saw = []; } }
     w.lv = 0; w.t += 7 * HOUR; w.lv = 2; const times = []; for (let i = 0; i < 2; i++) { await s.tick(); times.push(w.saw.at(-1).old.get('a').times); w.t += 6 * MIN; } const f = await s.look(CK), r = await s.answer(CK, 'retry', {seen: on(f, 'a').mark}); await s.idle();
     return [`${gaps.join('분, ')}분. 오래 쉬었으면 처음부터 셈(${times.join()}). 다시 하기를 누르시면 바로`, gaps.join() === '5,10,20,40,80' && times.join() === '0,1' && r.state === 'working' && w.saw.at(-1).cause === 'hand' && w.saw.at(-1).only.join() === 'a'];
   },
   async '못 본 까닭이 바뀜'() {
-    const w = world(), s = checks(home('r8c'), w, {when: ['daily 23:00'], stops: ['SLOW', 'REFUSED', 'OFFLINE']}), got = []; w.finds = {a: 0}; await s.turn(CK); for (const stop of ['REFUSED', 'SLOW', 'SLOW', 'SLOW']) { w.t += MIN; w.finds = {a: stop}; await s.turn(CK); const {stop: k, times} = w.saw.at(-1).old.get('a'); got.push(`${k ?? '봄'} ${times}`); }
-    w.looks = 0; w.t += 39 * MIN; await s.tick(); const early = w.looks; w.t += 2 * MIN; await s.tick(); // 쉬는 시간은 까닭이 바뀌어도 이어서 늘어난다
-    return [`카드에는 그 까닭으로 이어진 횟수를 줌: ${got.join(', ')}`, got.join() === '봄 0,REFUSED 1,SLOW 1,SLOW 2' && !early && w.looks === 1];
+    const w = world(), s = checks(home('r8c'), w, {when: ['daily 23:00'], stops: ['SLOW', 'REFUSED', 'OFFLINE']}), got = []; w.finds = {a: 0}; await s.turn(CK); for (const stop of ['REFUSED', 'SLOW', 'SLOW', 'SLOW']) { w.t += MIN; w.finds = {a: stop}; await s.turn(CK); const {stop: k, times, row} = w.saw.at(-1).old.get('a'); got.push(`${k ?? '봄'} ${times}/${row}`); }
+    return [`카드에는 그 까닭으로 이어진 횟수와, 까닭을 가리지 않고 이어진 횟수를 함께 줌: ${got.join(', ')}`, got.join() === '봄 0/0,REFUSED 1/1,SLOW 1/2,SLOW 2/3'];
+  },
+  async '한 건의 쉬는 시간은 까닭이 바뀌어도 이어서 늘고, 손수 누르시면 처음부터 셈'() {
+    const w = world(), s = checks(home('r8d'), w, {when: ['weekly mon 09:00'], stops: ['SLOW', 'REFUSED', 'LOCKED', 'LIMIT']}), run = async (reasons, min = 1) => { const gaps = []; let last = w.t; for (let i = 0; i < 3000 && gaps.length < reasons.length; i++) { w.t += min * MIN; w.saw = []; w.finds = {a: reasons[gaps.length]}; await s.tick(); if (w.saw.length) { gaps.push((w.t - last) / MIN); last = w.t; } } return gaps.join(); };
+    w.finds = {a: 'REFUSED'}; await s.turn(CK); const mixed = await run(['SLOW', 'REFUSED', 'SLOW', 'REFUSED']); for (let i = 0; i < 8; i++) { w.t += MIN; await s.turn(CK); } const hand = await run(['SLOW', 'SLOW']); // 여덟 번을 거듭 누르셨다
+    w.finds = {a: 0}; w.t += MIN; await s.turn(CK); w.t += MIN; w.finds = {a: 'LOCKED'}; await s.turn(CK); const locked = await run(['LOCKED', 'LOCKED', 'LOCKED', 'LIMIT']), limit = await run(['LIMIT', 'LIMIT'], 10); // 잠긴 파일은 1분부터, 한도는 늘 열두 시간
+    return [`까닭이 번갈아 바뀌면 ${mixed}분. 여덟 번 누르신 뒤에는 ${hand}분. 잠긴 파일은 ${locked}분, 한도는 ${limit}분`, mixed === '5,10,20,40' && hand === '5,10' && locked === '1,2,4,8' && limit === '720,720'];
+  },
+  async '켜신 때에는 못 본 건을 10분만 지났어도 다시 봄'() {
+    const w = world(), s = checks(home('r8f'), w, {when: ['weekly mon 09:00'], stops: ['SLOW', 'LIMIT']}); w.finds = {a: 'SLOW'}; await s.turn(CK); for (const m of [6, 11, 21]) { w.t += m * MIN; await s.tick(); } // 다음은 40분 뒤
+    w.saw = []; w.t += 9 * MIN; await s.tick('open'); const early = looksOf(w); w.t += 2 * MIN; await s.tick('open'); const seen = looksOf(w); w.saw = []; w.t += 39 * MIN; await s.tick(); const before = looksOf(w); w.t += 2 * MIN; await s.tick(); const after = looksOf(w); // 일찍 본 것은 쉬는 시간을 늘리지 않는다. 그대로 40분이다
+    w.finds = {a: 'LIMIT'}; w.saw = []; w.t += 81 * MIN; await s.tick(); const hit = looksOf(w); w.t += 3 * HOUR; await s.tick('open');
+    return [`${early || '안 봄'} / ${seen} / ${before || '안 봄'} / ${after}. 한도에 막힌 것은 켜셔도 두드리지 않음`, early === '' && seen === 'again:a' && before === '' && after === 'again:a' && hit === 'again:a' && looksOf(w) === hit];
+  },
+  async '기능 전체가 멈췄을 때의 쉬는 시간도 같음'() {
+    const w = world(), s = checks(home('r8e'), w, {when: ['every 60m'], stops: ['SLOW', 'REFUSED']}), run = async codes => { const gaps = []; let last = w.t; for (let i = 0; i < 400 && gaps.length < codes.length; i++) { w.t += MIN; w.saw = []; w.fall = codes[gaps.length]; await s.tick(); if (w.saw.length) { gaps.push((w.t - last) / MIN); last = w.t; } } return gaps.join(); };
+    w.fall = 'ETIMEDOUT'; await s.turn(CK); const mixed = await run(['ECONNREFUSED', 'ETIMEDOUT', 'ECONNREFUSED']); for (let i = 0; i < 6; i++) { w.t += MIN; await s.turn(CK); } const hand = await run(['ETIMEDOUT', 'ETIMEDOUT']);
+    w.t += 11 * MIN; w.saw = []; await s.tick(); const still = !w.saw.length; await s.tick('open'); const woke = w.saw.length === 1; w.fall = 'DAILY_LIMIT'; w.t += 21 * MIN; await s.tick(); w.saw = []; w.t += 11 * MIN; await s.tick('open'); const limit = !w.saw.length; // 깨어나셨어도 한도는 앞당기지 않는다
+    return [`까닭이 번갈아 바뀌면 ${mixed}분, 여섯 번 누르신 뒤에는 ${hand}분. 쉬는 중에 PC가 깨어나면 바로 보고, 한도는 기다림`, mixed === '5,10,20' && hand === '5,10' && still && woke && limit];
   },
   async '쉬는 시간이 여섯 시간을 넘어도 이어서 셈'() {
     const w = world(), s = checks(home('r8b'), w, {when: ['weekly mon 09:00']}); w.finds = {a: 'SLOW'}; await s.turn(CK); w.saw = []; const gaps = []; let last = w.t; for (let i = 0; i < 520; i++) { w.t += 5 * MIN; await s.tick(); if (w.saw.length) { gaps.push((w.t - last) / MIN); last = w.t; w.saw = []; } }
@@ -435,6 +482,19 @@ const RULES = {
     await s.answer(CK, 'skip', {seen: on(g, 'a').mark}); for (let i = 9; i <= 16; i++) got.push(stateOf(await next(), 'a'));
     return ['마지막으로 본 때부터 이레를 셈. 이레가 지난 뒤에 넘기셨으면 넘기신 때부터 또 이레', got.join() === 'skip,skip,skip,skip,ready,skip,skip,skip,skip,skip,skip,skip,ready'];
   },
+  async '넘기신 건을 보지 못함'() {
+    const w = world(), s = checks(home('r11c'), w, {when: ['daily 23:00']}); w.finds = {a: 1}; const f = await s.turn(CK); await s.answer(CK, 'skip', {seen: on(f, 'a').mark}); w.t += HOUR; w.finds = {a: 'SLOW'}; const quiet = stateOf(await s.turn(CK), 'a'); w.saw = []; w.finds = {a: 2}; w.t += 6 * MIN; await s.tick(); const g = await s.look(CK);
+    return ['넘겨 두셨어도 잠시 뒤 다시 보고, 그사이 더 나빠졌으면 다시 섬', quiet === 'skip' && looksOf(w) === 'again:a' && stateOf(g, 'a') === 'ready' && on(g, 'a').value.call === 2];
+  },
+  async '넘기신 급한 것을 한동안 볼 수 없었음'() {
+    const got = []; for (const days of [5, 12]) { const w = world(), s = checks(home('r11d'), w, {when: ['daily 23:00']}); w.finds = {a: 2}; const f = await s.turn(CK); await s.answer(CK, 'skip', {seen: on(f, 'a').mark}); w.finds = {a: null}; for (let d = 1; d < days; d++) { w.t += DAY; await s.turn(CK); } w.finds = {a: 2}; w.t += DAY; got.push(stateOf(await s.turn(CK), 'a')); }
+    return [`볼 수 없던 동안은 본 것으로 치지 않음. 닷새 만이면 ${got[0]}, 열이틀 만이면 ${got[1]}`, got.join() === 'skip,ready'];
+  },
+  async '볼 수 없게 된 것이 풀린 것일 때와, 괜찮아 보여도 가려진 것일 때'() {
+    const got = [], over = v => v.over; for (const [name, value] of [['끝남', {call: null, over: true}], ['가려짐', {call: 0, over: false}], ['적지 않음', {call: null}]]) { const w = world(), s = checks(home('r11e'), w, {over, when: ['daily 23:00']}); w.finds = {a: 1}; const f = await s.turn(CK); await s.answer(CK, 'skip', {seen: on(f, 'a').mark}); w.finds = {a: value}; w.t += DAY; await s.turn(CK); w.finds = {a: 1}; w.t += DAY; got.push(`${name} ${stateOf(await s.turn(CK), 'a')}`); }
+    const w = world(); w.finds = {a: 2}; const s = checks(home('r11f'), w, {over, when: ['daily 23:00']}), f = await s.turn(CK); await s.answer(CK, 'skip', {seen: on(f, 'a').mark}); w.finds = {a: {call: 0, over: false}}; for (let d = 1; d < 12; d++) { w.t += DAY; await s.turn(CK); } w.finds = {a: 2}; w.t += DAY; got.push(`오래 가려짐 ${stateOf(await s.turn(CK), 'a')}`);
+    return [`카드가 over에 적은 대로 넘기신 것을 잊거나 지킴: ${got.join(', ')}`, got.join() === '끝남 ready,가려짐 skip,적지 않음 skip,오래 가려짐 ready' && cardProblem(watchCard(w, {over: true})) === '5 보이는 자리와 말' && cardProblem(plainCard('x', {over})) === '5 보이는 자리와 말'];
+  },
   async '넘기신 문제가 풀린 뒤 못 보게 됨'() {
     const w = world(), s = checks(home('r11b'), w); w.finds = {a: 1}; const f = await s.turn(CK); await s.answer(CK, 'skip', {seen: marks(f)[0]}); await nextLook(s, w, {a: 0}); const g = await nextLook(s, w, {a: 'SLOW'}); w.saw = []; w.t += 6 * MIN; await s.tick();
     return ['넘김은 풀릴 때 잊었으므로, 못 본 것을 여느 때처럼 5분 뒤 다시 봄', stateOf(g, 'a') === 'stopped' && looksOf(w) === 'again:a'];
@@ -444,8 +504,12 @@ const RULES = {
     return [`볼 수 없음 ${f.blind}. 그사이에도 넘기신 것은 기억함`, f.state === 'done' && f.blind === 1 && stateOf(f, 'a') === 'blind' && !f.left && on(f, 'a').button === null && h.blind === 1 && stateOf(i, 'a') === 'skip'];
   },
   async '카페 와이파이의 로그인 화면에 걸림'() {
-    const w = world(), s = checks(home('r13'), w, {outside: '내 사이트'}); w.finds = {a: 0, b: 0}; const f = await s.turn(CK), cheap = !w.asked.includes(true); w.net = 'portal'; w.asked = []; const g = await nextLook(s, w, {a: 2, b: 'SLOW'}), n = w.looks; w.t += 2 * MIN; await s.tick(); const held = w.looks === n; w.net = 'ok'; w.finds = {a: 0, b: 'SLOW'}; w.t += 2 * MIN; await s.tick(); const h = await s.look(CK);
-    return [`${ko(g)} 사이트가 멈췄다고 하지 않고, 정말 이어질 때까지 사이트를 다시 두드리지 않음`, f.ok && cheap && g.why?.key === 'OFFLINE' && g.items.every(i => i.state === 'fine' && i.at === f.at) && w.asked.includes(true) && held && h.ok && stateOf(h, 'a') === 'fine' && h.missed === 1 && w.saw.at(-1).old.get('b').times === 0];
+    const w = world(), s = checks(home('r13'), w, {outside: '내 사이트'}); w.finds = {a: 0, b: 0}; await s.turn(CK); const first = w.asked.includes(true); w.asked = []; const f = await nextLook(s, w, {a: 0, b: 0}), cheap = !w.asked.includes(true); w.net = 'portal'; w.asked = []; const g = await nextLook(s, w, {a: 2, b: 'SLOW'}), n = w.looks; w.t += 2 * MIN; await s.tick(); const held = w.looks === n; w.net = 'ok'; w.finds = {a: 0, b: 'SLOW'}; w.t += 2 * MIN; await s.tick(); const h = await s.look(CK);
+    return [`${ko(g)} 사이트가 멈췄다고 하지 않고, 정말 이어질 때까지 사이트를 다시 두드리지 않음. 처음 볼 때와 달라졌을 때만 인터넷을 확인함`, f.ok && first && cheap && g.why?.key === 'OFFLINE' && g.items.every(i => i.state === 'fine' && i.at === f.at) && w.asked.includes(true) && held && h.ok && stateOf(h, 'a') === 'fine' && h.missed === 1 && w.saw.at(-1).old.get('b').times === 0];
+  },
+  async '카페 와이파이의 로그인 화면이 멈춘 사이트를 열린 듯 보이게 함'() {
+    const w = world(), s = checks(home('r13b'), w, {outside: '내 사이트'}); w.finds = {a: 2, b: 0}; await s.turn(CK); w.net = 'portal'; const f = await nextLook(s, w, {a: 0, b: 0}), w2 = world('portal'), s2 = checks(home('r13c'), w2, {outside: '내 사이트'}); w2.finds = {a: 0}; const g = await s2.turn(CK); // 뒤의 것은 처음 보는 사이트
+    return ['풀렸다고도, 처음부터 괜찮다고도 하지 않음', f.why?.key === 'OFFLINE' && stateOf(f, 'a') === 'ready' && on(f, 'a').value.call === 2 && g.why?.key === 'OFFLINE' && !g.items.length];
   },
   async '여는 단추를 잇달아 두 번 누름'() {
     const w = world(); let n = 0; const s = checks(home('r15'), w, {press: async () => { n++; }}); w.finds = {a: 1, b: 1}; const f = await s.turn(CK), a = {seen: on(f, 'a').mark}, x = await s.press(CK, a), y = await s.press(CK, a), one = n, z = await s.press(CK, {seen: on(f, 'b').mark}), two = n; w.t += 1000; await s.press(CK, {seen: on(f, 'b').mark});
@@ -459,6 +523,17 @@ const RULES = {
     const w = world(), s = checks(home('r14c'), w, {from: (key, d) => d.to?.[key] ?? null, edits: {aim: (d, v) => ({...d, to: {...d.to, ...v}})}, press: async (_, v, key) => { w.opened.push(key + v.call); }}); w.finds = {a: 1, b: 1}; const f = await s.turn(CK); await s.edit(CK, 'aim', {a: '새 자리'}); w.finds = {a: 2, b: 1}; const x = await s.press(CK, {seen: on(f, 'a').mark}), y = await s.press(CK, {seen: on(f, 'b').mark}); await s.idle(); const g = await s.look(CK), z = await s.press(CK, {seen: on(g, 'a').mark});
     const bare = w.wire(home('r14d'), [watchCard(w, {edits: {aim: d => d}, from: undefined})]).rejected()[0]?.problem;
     return [`${ko(x)} 새로 본 것으로 엶. 무엇을 보고 여는지 적지 않은 카드는 서지 않음(${bare})`, x.why?.key === 'CHANGED' && y.ok && z.ok && w.opened.join() === 'b1,a2' && /^7 /.test(bare)];
+  },
+  async '읽는 기능의 주소를 고치자마자 여는 단추를 누름'() {
+    const w = world(), links = plainCard('links-book', {when: ['daily 23:00'], prepare: async (_, d) => Object.entries(d.map).map(([key, url]) => ({key, value: {url}})), edits: {set: (d, {key, url}) => ({...d, map: {...d.map, [key]: url}})}, keeps: {v: 1, empty: () => ({version: 1, map: {}}), good: d => (d.map ? {data: d} : null)}});
+    const s = w.wire(home('r14f'), [links, watchCard(w, {uses: ['links-book'], when: ['change', 'daily 23:00'], from: (key, _, sees) => sees['links-book'].find(x => x.key === key)?.value.url ?? null, prepare: async ctx => ctx.sees['links-book'].map(x => ({key: x.key, value: {call: 2, url: x.value.url}})), press: async (_, v) => { w.opened.push(v.url); }})]), set = url => s.edit('links-book', 'set', {key: 'a', url});
+    await set('옛 주소'); await s.turn('links-book'); await s.idle(); const f = await s.look(CK); await set('새 주소'); const x = await s.press(CK, {seen: marks(f)[0]}); await s.idle(); const y = await s.press(CK, {seen: marks(await s.look(CK))[0]});
+    return [`${ko(x)} 새로 본 「${w.opened.join()}」만 엶`, x.why?.key === 'CHANGED' && y.ok && w.opened.join() === '새 주소'];
+  },
+  async '이름은 같은데 보는 곳이 바뀐 뒤 첫 확인을 못 함'() {
+    const w = world(), got = [], aim = {from: (key, d) => d.to[key].at, keeps: {v: 1, empty: () => ({version: 1, to: {}}), good: d => ({data: d})}, edits: {aim: (d, v) => ({...d, to: v})}, press: async (_, v, key) => { w.opened.push(key + v.call); }}; // from은 지우신 건의 이름을 받으면 던진다
+    for (const call of [2, 0]) { const s = checks(home('r14g'), w, aim); await s.edit(CK, 'aim', {a: {at: '옛 곳'}, b: {at: '비'}}); w.finds = {a: call, b: 0}; const e = await s.turn(CK); if (call) await s.answer(CK, 'skip', {seen: on(e, 'a').mark}); await s.edit(CK, 'aim', {a: {at: '새 곳'}}); w.finds = {a: 'SLOW'}; const f = await s.turn(CK), i = on(f, 'a'), x = await s.press(CK, {seen: i.mark}); got.push([i.state, i.value === null, i.at === null, f.passed, w.saw.at(-1).old.size, x.why?.key].join(' ')); }
+    return [`옛 곳의 문제도, 괜찮음도, 넘기심도 새 곳의 것으로 보이지 않음: ${got.join(' / ')}`, got.every(x => x === 'stopped true true 0 0 GONE') && !w.opened.length];
   },
   async '저장하는 단추를 잇달아 두 번 누름'() {
     const w = world(); let n = 0; const s = w.wire(home('r15d'), [plainCard('saver', {prepare: async () => [{key: 'x', value: 1}], button: {say: '저장'}, goes: 'save', press: async () => { n++; return {file: n}; }, undo: () => null})]), seen = marks(await s.turn('saver'))[0], x = await s.press('saver', {seen}), y = await s.press('saver', {seen}), one = n; await s.undo('saver', {seen}); await s.press('saver', {seen});

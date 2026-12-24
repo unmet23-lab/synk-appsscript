@@ -179,10 +179,11 @@ async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit 
   };
   const initial = target();
   const temp = path.join(root.real, '.' + path.basename(file) + '.' + crypto.randomUUID() + '.tmp');
-  let renamed = false, ours, landed = null;
+  let renamed = false, opened = false, ours, landed = null;
   rootInPlace(io, base);
   try {
     const handle = await io.open(temp, CREATE_FLAGS, 0o600);
+    opened = true; // 이름이 무작위이고 새로 만들 때만 열리므로, 열렸으면 우리가 만든 것이다
     try {
       ours = await handle.stat({bigint: true});
       await handle.writeFile(text, 'utf8');
@@ -211,7 +212,7 @@ async function writeAtomic(io, base, id, text, guard = () => true, beforeCommit 
     return landed;
   } finally {
     if (!renamed) try {
-      if (ours && sameFile(lstatSync(temp, {bigint: true}), ours)) syncOf(io, 'unlinkSync')(temp);
+      if (opened && (!ours || sameFile(lstatSync(temp, {bigint: true}), ours))) syncOf(io, 'unlinkSync')(temp);
     } catch { /* 만들지 못한 임시 파일 */ }
   }
 }
