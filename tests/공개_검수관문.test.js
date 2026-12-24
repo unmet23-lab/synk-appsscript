@@ -34,6 +34,12 @@ test('검수: 도구가 ?v= 꼬리표를 고쳐 넣어도, 고치지 않은 흠�
   const 미리 = await 원도구.올리기(공.옵션({ 원본, 항목: ['index.html', 'style.css'] }));
   assert.equal(미리.결과, '미리 보기');
   assert.match(String(미리.검수.사유), /예약이 두 번 들어간다/);
+  // 고친 글로 후보를 지은 뒤에는, 그사이 원고가 되돌아가도 나가는 것은 고친 글이다
+  const 고친글 = Buffer.concat([쪽글, Buffer.from('<!-- 고침 -->\n')]);
+  쓰기(원본, 'index.html', 고친글);
+  const 고친 = 공.옵션({ 원본, 항목: ['index.html'] }), 둘째 = await 원도구.올리기(고친);
+  const 나감 = await 원도구.올리기({ ...고친, 실행: true, 계획: 둘째.계획, 메시지: '예약 쪽을 고침', 검수없이: '시험', _밀기전: async () => 쓰기(원본, 'index.html', 쪽글), 받기: async () => ({ 상태: 200, 버퍼: 고친글, 머리: '' }) });
+  assert.equal(나감.결과, '올림', JSON.stringify(나감.이유));
 });
 
 test('검수 관문: 고객 index.html을 내부라고 적어 검수를 생략할 수 없고 정상 화면 증거는 반영한다', async t => {
