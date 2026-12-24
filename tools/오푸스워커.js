@@ -59,7 +59,8 @@
  *      subscriptionType이 비어 있지 않은 문자열이 아니거나 email이 없으면 확인실패. email이 처음 auth status와 다르거나 양쪽에 조직 이름이
  *      있는데 서로 다르면 인증. current_permission_mode가 있고 auto가 아니면 권한.
  *   2) get_usage: rate_limits_available이 참이 아니면 확인실패. extra_usage.is_enabled나 spend.enabled가 true면 종량제.
- *      extra_usage.is_enabled가 false로 오지 않았으면(없음 · null) 확인실패. 5시간이나 주간 창이 100% 이상(초기화 전)이면 한도.
+ *      extra_usage.is_enabled가 false로 오지 않았으면(없음 · null) 확인실패. 다만 조회가 거절돼 rate_limits가 통째로 비었고 그 계정의
+ *      크레딧이 꺼진 것을 일주일 안에 확인했으면 통과한다(12-25). 5시간이나 주간 창이 100% 이상(초기화 전)이면 한도.
  *   3) auth status 다시 보기: 같은 환경 · 같은 폴더에서 한 번 더 본다. 실행이나 읽기 실패는 확인실패, 구독 로그인이 아니거나
  *      email · orgId · orgName이 처음과 다르면 인증. 기다리는 동안에도 실행 자식의 종량제 이벤트와 종료를 처리한다.
  *   어긋나면 지시문 없이 자식을 끄고 다음 계정으로 간다. 지시문 뒤 안전망: system/init의 apiKeySource가 none이 아니면 인증,
@@ -819,9 +820,10 @@ function 창소진(창, now) {
  * 사용량 크레딧(종량제)이 켜졌으면 '종량제', 꺼짐이 확인되지 않으면(없음 · null) '확인실패', 5시간 · 주간 창이 소진이면 '한도'.
  * --100포함(소진포함)은 한도만 넘기고 종량제 · 확인실패는 넘기지 않는다.
  */
-function 사용량점검(m, { 소진포함 = false, now = Date.now() } = {}) {
+function 사용량점검(m, { 소진포함 = false, now = Date.now(), 꺼짐확인 = 0 } = {}) {
   const report = m?.response?.response;
   if (m?.response?.subtype !== 'success' || !report || report.rate_limits_available !== true) return { 종류: '확인실패', 사유: 'get_usage가 구독 한도를 돌려주지 않았다' };
+  if (report.rate_limits == null) return now - 꺼짐확인 < 꺼짐유효ms ? null : { 종류: '확인실패', 사유: '사용량 조회가 거절됐고(여러 세션이 함께 물으면 40분쯤 막힌다) 사용량 크레딧이 꺼진 것을 최근에 확인한 적이 없다' };
   const rl = report.rate_limits || {};
   if (rl.extra_usage?.is_enabled === true || rl.spend?.enabled === true) return { 종류: '종량제', 사유: '사용량 크레딧(종량제)이 켜져 있다' };
   if (rl.extra_usage?.is_enabled !== false) return { 종류: '확인실패', 사유: '사용량 크레딧이 꺼졌는지 확인되지 않는다' };
@@ -830,6 +832,23 @@ function 사용량점검(m, { 소진포함 = false, now = Date.now() } = {}) {
     if (창소진(rl.seven_day, now)) return { 종류: '한도', 사유: `주간 한도 ${rl.seven_day.utilization}% 소진` };
   }
   return null;
+}
+
+/** 계정마다 사용량 크레딧이 꺼진 것을 마지막으로 확인한 때. 조회가 거절될 때 쓰고, 실행 중에 크레딧으로 넘어가면 rate_limit_event가 곧바로 끊는다. */
+const 꺼짐유효ms = 7 * 24 * 3600 * 1000;
+function 꺼짐파일(env) {
+  if (process.env.NODE_TEST_CONTEXT && !env.SYNK_OPUS_WORKER_STATE) return null; // 시험이 진짜 기록을 고치지 않게
+  const 자리 = 공용자리(env);
+  return 자리 ? path.join(path.dirname(자리), '오푸스워커_크레딧꺼짐.json') : null;
+}
+function 꺼짐모두(파일) { try { return JSON.parse(fs.readFileSync(파일, 'utf8')); } catch { return {}; } }
+function 꺼짐읽기(계정, env = process.env) { const 파일 = 꺼짐파일(env); return (파일 && Date.parse(꺼짐모두(파일)[계정지문(계정)])) || 0; }
+function 꺼짐적기(계정, m, env = process.env) {
+  const 파일 = 꺼짐파일(env), 지문 = 계정지문(계정), rl = m?.response?.response?.rate_limits;
+  if (!파일 || !지문 || !rl) return;
+  const 모두 = 꺼짐모두(파일);
+  if (rl.extra_usage?.is_enabled === false && rl.spend?.enabled !== true) 모두[지문] = new Date().toISOString(); else delete 모두[지문];
+  try { const 임시 = `${파일}.${process.pid}`; fs.writeFileSync(임시, JSON.stringify(모두)); fs.renameSync(임시, 파일); } catch { /* 다음에 확인할 때 다시 적는다 */ }
 }
 
 /**
@@ -1086,7 +1105,8 @@ function 구독실행({ 계정, 지시문, 옵션, env, 지시문보냄직후 = 
           쓰기({ type: 'control_request', request_id: usageId, request: { subtype: 'get_usage', skip_behaviors: true } });
           return;
         }
-        const 걸림 = 사용량점검(m, { 소진포함: 옵션.소진포함 });
+        const 걸림 = 사용량점검(m, { 소진포함: 옵션.소진포함, 꺼짐확인: 꺼짐읽기(계정, env) });
+        꺼짐적기(계정, m, env);
         if (걸림) { 막기(걸림.종류, 걸림.사유); return; }
         기다림 = '재인증'; clearTimeout(시계); // 재인증은 제 시간 제한(인증대기ms)을 따로 둔다
         // 지시문 직전에 같은 환경 · 같은 폴더로 auth status를 한 번 더 본다(앞 계정이 오래 일한 사이 다시 로그인된 폴더를 막는다).
@@ -1972,7 +1992,7 @@ function 로컬임대준비(db, env = process.env) {
   };
 }
 
-module.exports = { 실행, 실행로컬, 한번돌리기, 사용량으로갱신, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
+module.exports = { 실행, 실행로컬, 한번돌리기, 사용량으로갱신, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 꺼짐읽기, 꺼짐적기, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
 
 module.exports.토큰만료인가 = 토큰만료인가;
 module.exports.확정인증실패 = 확정인증실패;
