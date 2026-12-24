@@ -164,7 +164,8 @@ test('a plain member without the office axis still finds 「구독과 정산」 
     assert.deepEqual([it.id, it.run, it.section], [id, run, '가게 일'], word);
   }
   // 「견적」과 「문의」는 날마다 만드는 새 견적이 먼저고, 견적 비서는 그 아래에 선다
-  for (const word of ['견적', '문의']) assert.deepEqual(buildCommandPalette({ ...on, query: word }).items.slice(0, 2).map(i => i.id), ['work:new', 'estimate'], word);
+  // 답장을 찾는 분도 메일을 이어 둔 분만은 아니다. 붙여 넣어 만드는 길이 먼저다(2026-12-24)
+  for (const word of ['견적', '문의', '답장', '답변', '회신']) assert.deepEqual(buildCommandPalette({ ...on, query: word }).items.slice(0, 2).map(i => i.id), ['work:new', 'estimate'], word);
   const has = extra => buildCommandPalette(extra).items.filter(i => i.id === 'revenue' || i.id === 'estimate').length;
   assert.deepEqual([has(on), has({ ...on, every: true }), has({ every: true })], [0, 2, 0]);
   assert.equal(buildCommandPalette({}).items.some(i => i.id === 'sub:subs'), false, 'without the subs room there is no entry');
@@ -272,16 +273,17 @@ test('command palette(한 목록 설계 4-4절, 사무실 설계 3-2절): 낱말
   assert.equal(first('숏폼'), undefined, '가게 숏폼이 열리지 않은 계정에는 숏폼 줄이 없다');
   assert.equal(first('숏폼', { shortformOn: true }), 'more:shortform');
   assert.deepEqual(buildCommandPalette({ query: '숏폼', shortformOn: true }).items[0].run, { kind: 'more', key: 'shortform' });
-  // 가게 업무는 그 다리가 있는 PC에서만 선다. 낱말 없이 열면 자리 셋 바로 다음이고, 그 안의 새 견적과 가격표도 이름으로 바로 연다
+  // 가게 업무는 그 다리가 있는 PC에서만 선다. 낱말 없이 열면 자리 셋 바로 다음이고, 그 안의 새 견적과 가격표, 손님도 이름으로 바로 연다
   assert.equal(buildCommandPalette(base).items.some(i => /^(sub:work$|work:)/.test(i.id)), false);
   const shopFirst = buildCommandPalette({ ...base, workOn: true }).items.map(i => i.id);
   assert.deepEqual(shopFirst, ['place:oneclick', 'place:more', 'place:setup', 'sub:work', 'work:new', 'sub:subs', 'more:inbox', 'settings', 'every']);
   const work = (query, id) => buildCommandPalette({ ...base, query, workOn: true }).items.find(i => i.id === id);
-  for (const word of ['가게 업무', '사업 점검', '주문', '일하는 순서', '재고']) assert.equal(first(word, { workOn: true }), 'sub:work', word);
-  for (const word of ['새 견적', '견적', '견적서', '카톡', '문의']) assert.equal(first(word, { workOn: true }), 'work:new', word);
+  for (const word of ['가게 업무', '사업 점검', '주문', '일하는 순서', '재고', '취소', '환불', '발주', '재료']) assert.equal(first(word, { workOn: true }), 'sub:work', word);
+  for (const word of ['새 견적', '견적', '견적서', '카톡', '문의', '답장', '손님 문의', '고객 답변']) assert.equal(first(word, { workOn: true }), 'work:new', word);
   for (const word of ['가격표', '단가']) assert.equal(first(word, { workOn: true }), 'work:prices', word);
-  assert.deepEqual([work('가게 업무', 'sub:work').run, work('새 견적', 'work:new').run, work('가격표', 'work:prices').run],
-    [{ kind: 'room', key: 'work' }, { kind: 'work', target: { tab: 'orders', id: 'new' } }, { kind: 'work', target: { tab: 'data', id: 'prices' } }]);
+  for (const word of ['손님', '고객', '단골']) assert.equal(first(word, { workOn: true, officeBots: true }), 'work:people', word);
+  assert.deepEqual([work('가게 업무', 'sub:work').run, work('새 견적', 'work:new').run, work('가격표', 'work:prices').run, work('손님', 'work:people').run],
+    [{ kind: 'room', key: 'work' }, { kind: 'work', target: { tab: 'orders', id: 'new' } }, { kind: 'work', target: { tab: 'data', id: 'prices' } }, { kind: 'work', target: { tab: 'data', id: 'people' } }]);
   assert.equal(buildCommandPalette({ ...base, workOn: true, place: { place: 'setup', room: 'work' } }).items.find(i => i.id === 'sub:work').hint, '지금 여기');
   const none = buildCommandPalette({ query: '아무것도없음', ...base });
   assert.equal(none.empty, true);

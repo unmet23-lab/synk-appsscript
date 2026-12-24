@@ -269,11 +269,12 @@ const SHOP_JOBS = '가게 일', OFTEN = '자주 여는 것';
 const PALETTE_PLACE_NAV = Object.freeze({ oneclick: 'oneclick', setup: 'design', more: 'more' });
 const PALETTE_MORE_WORDS = Object.freeze({
   shortform: ['가게숏폼', '숏폼', '영상', '릴스', '쇼츠', '홍보', 'shortform'],
-  work: ['가게업무', '사업점검', '업무', '주문', '거래', '잔금', '입금', '납품', '배송', '픽업', '예약', '증빙', '재고', '원가', '반복업무', '주문자료', '정산자료', '업무폴더', '일하는순서', 'ops', 'work', 'order'],
-  quote: ['새견적', '견적', '견적서', '견적만들기', '새주문', '주문적기', '문의', '받은문의', '카톡', '문자', 'quote', 'estimate'],
+  work: ['가게업무', '사업점검', '업무', '주문', '거래', '잔금', '입금', '납품', '배송', '픽업', '예약', '증빙', '재고', '원가', '반복업무', '주문자료', '정산자료', '업무폴더', '일하는순서', '취소', '환불', '재료', '발주', 'ops', 'work', 'order'],
+  quote: ['새견적', '견적', '견적서', '견적만들기', '새주문', '주문적기', '문의', '받은문의', '카톡', '문자', '답장', '답변', '회신', 'quote', 'estimate'],
   prices: ['가격표', '단가', '단가표', '메뉴판', '가격', 'price'],
+  people: ['손님', '고객', '단골', 'customer'],
   revenue: ['매출관리', '매출', '미수', '미수금', '받을돈', '지출', '월매출', '고정비', 'revenue', 'sales'],
-  estimate: ['견적비서', '메일', '메일문의', '문의메일', '지메일', '답장', '메일답장', 'gmail', 'mail'],
+  estimate: ['견적비서', '메일', '메일문의', '문의메일', '지메일', '답장', '답변', '회신', '메일답장', 'gmail', 'mail'],
   inbox: ['알림', '알림함', '소식', '새소식', 'inbox', 'notification'],
   books: ['synk서재', '서재', '책', '매뉴얼', 'books'],
   community: ['커뮤니티', '질문', '사장님', 'community'],
@@ -291,11 +292,11 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   const shopRooms = [...SETUP_ROOMS, ...(motifable ? ['motif'] : []), ...(exportable ? ['export'] : [])];
   for (const { key, label } of PLACES) add({ id: 'place:' + key, section: '자리', label, hint: here(key) ? '지금 여기' : PALETTE_PLACE_HINT[key],
     run: { kind: 'nav', target: PALETTE_PLACE_NAV[key] }, keywords: workOn && key === 'oneclick' ? PALETTE_PLACE_WORDS[key].filter(w => w !== '견적' && w !== '문의') : PALETTE_PLACE_WORDS[key], quick: '자리' }, order++);
-  // 날마다 하는 가게 일이 방 이름들보다 앞이다. 「새 견적」과 「가격표」는 가게 업무의 그 자리를 바로 연다
+  // 날마다 하는 가게 일이 방 이름들보다 앞이다. 「새 견적」, 「가격표」, 「손님」은 가게 업무의 그 자리를 바로 연다
   if (workOn) {
     add({ id: 'sub:work', section: SHOP_JOBS, label: ROOM_LABEL[WORK], hint: place?.room === WORK ? '지금 여기' : '주문과 견적, 돈, 자주 하는 일', run: { kind: 'room', key: WORK }, keywords: PALETTE_MORE_WORDS.work, quick: SHOP_JOBS }, order++);
-    add({ id: 'work:new', section: SHOP_JOBS, label: '새 견적', hint: '받은 문의를 붙여 넣기', run: { kind: 'work', target: { tab: 'orders', id: 'new' } }, keywords: PALETTE_MORE_WORDS.quote, quick: SHOP_JOBS }, order++);
-    if (normalizeQuery(query)) add({ id: 'work:prices', section: SHOP_JOBS, label: '가격표', hint: ROOM_LABEL[WORK], run: { kind: 'work', target: { tab: 'data', id: 'prices' } }, keywords: PALETTE_MORE_WORDS.prices }, order++);
+    add({ id: 'work:new', section: SHOP_JOBS, label: '새 견적', hint: '받은 문의로 답장과 견적 만들기', run: { kind: 'work', target: { tab: 'orders', id: 'new' } }, keywords: PALETTE_MORE_WORDS.quote, quick: SHOP_JOBS }, order++);
+    if (normalizeQuery(query)) for (const [id, label] of [['prices', '가격표'], ['people', '손님']]) add({ id: 'work:' + id, section: SHOP_JOBS, label, hint: ROOM_LABEL[WORK], run: { kind: 'work', target: { tab: 'data', id } }, keywords: PALETTE_MORE_WORDS[id] }, order++);
   }
   if (revenueOn) add({ id: 'revenue', section: SHOP_JOBS, label: '매출 관리', hint: '이번 달 매출과 받을 돈, 지출', run: { kind: 'revenue' }, keywords: PALETTE_MORE_WORDS.revenue }, order++);
   if (estimateOn) add({ id: 'estimate', section: SHOP_JOBS, label: '메일로 온 문의', hint: '견적 비서가 답장 초안을 만듭니다', run: { kind: 'estimate' }, keywords: PALETTE_MORE_WORDS.estimate }, order++);
