@@ -7,7 +7,7 @@
  *   node tools/git잠금.js --정리     주인 없는 잠금이면 지운다
  *   node tools/git잠금.js --json     기계 판독용
  *
- * 주인 없는 잠금 = 0바이트 · 10초 넘게 남아 있음 · 잠금보다 먼저 시작한 git 프로세스가 없음.
+ * 주인 없는 잠금 = 0바이트 · 10초 넘게 남아 있음 · 잠금보다 먼저 시작한 git 프로세스가 없음(파일 감시 데몬은 빼고 센다).
  * 잠금 파일은 O_EXCL로 만들어지므로 잠금보다 늦게 시작한 프로세스는 주인이 될 수 없다.
  * 프로세스 목록을 못 읽으면 주인이 있다고 보고 지우지 않는다.
  *
@@ -15,6 +15,9 @@
  * index.lock이 15분에 30번(각 0.5~2초) 생겼다. 그런 조회가 중간에 끊기면 0바이트 잠금이 남아
  * 커밋·reset이 «File exists»로 멈춘다(10-02~03 여덟 번). 공용 인덱스를 늘 같이 쓰는 커밋 절차는
  * 이 잠금에 막히면 몇 초 기다렸다 다시 하고, 10초 넘게 남으면 이 도구로 가린다.
+ *
+ * 2026-12-24: `core.fsmonitor`가 작업 사본마다 띄우는 `git fsmonitor--daemon`은 몇 시간씩 떠 있지만 인덱스를
+ * 읽지도 쓰지도 않는다. 이것까지 주인으로 세던 동안에는 한번 남은 잠금이 영영 풀리지 않아 운영 사본이 78분 멈췄다.
  */
 const fs = require('fs');
 const path = require('path');
@@ -33,14 +36,24 @@ function 판정(s) {
   return { 상태: '주인 없음', 지움: true, 이유: `0바이트 · ${Math.round(나이)}초째 · 잠금보다 먼저 시작한 git 없음` };
 }
 
-/** 잠금보다 먼저 시작한 git 프로세스 수. 못 읽으면 null. */
+/** 잠금을 쥘 수 없는 git — 파일이 바뀌는지 지켜보기만 하는 데몬 */
+const 감시데몬 = /\bfsmonitor--daemon\b/;
+
+/** 「시작ms<탭>명령줄」 줄들에서 잠금보다 먼저 시작해 주인일 수 있는 git 수. 명령줄을 못 읽은 것은 주인일 수 있다고 센다. */
+function 주인후보수(출력, 잠금수정ms) {
+  return 출력.split(/\r?\n/)
+    .map((줄) => /^\s*(\d+)(?:\t(.*))?$/.exec(줄))
+    .filter((m) => m && Number(m[1]) < 잠금수정ms && !감시데몬.test(m[2] || '')).length;
+}
+
+/** 잠금보다 먼저 시작해 주인일 수 있는 git 프로세스 수. 못 읽으면 null. */
 function 먼저시작한git(잠금수정ms) {
   try {
     if (process.platform === 'win32') {
       const 출력 = execFileSync('powershell', ['-NoProfile', '-Command',
-        "Get-CimInstance Win32_Process -Filter \"Name='git.exe'\" | ForEach-Object { [int64]($_.CreationDate.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds }"],
+        "Get-CimInstance Win32_Process -Filter \"Name='git.exe'\" | ForEach-Object { [string][int64]($_.CreationDate.ToUniversalTime() - [datetime]'1970-01-01').TotalMilliseconds + [char]9 + ($_.CommandLine -replace '\\s+', ' ') }"],
       { encoding: 'utf8', timeout: 20000, windowsHide: true });
-      return 출력.split(/\s+/).filter(Boolean).map(Number).filter((t) => t < 잠금수정ms).length;
+      return 주인후보수(출력, 잠금수정ms);
     }
     const 출력 = execFileSync('ps', ['-eo', 'lstart=,comm='], { encoding: 'utf8' });
     return 출력.split('\n').filter((l) => /\bgit$/.test(l.trim())).map((l) => Date.parse(l.trim().slice(0, 24))).filter((t) => t < 잠금수정ms).length;
@@ -102,4 +115,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { 판정, 살피기, 정리, 잠금경로, 기다림초 };
+module.exports = { 판정, 살피기, 정리, 잠금경로, 주인후보수, 기다림초 };

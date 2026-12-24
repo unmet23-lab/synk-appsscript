@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { 판정, 살피기, 정리, 잠금경로, 기다림초 } = require(path.join(__dirname, '..', 'tools', 'git잠금.js'));
+const { 판정, 살피기, 정리, 잠금경로, 주인후보수, 기다림초 } = require(path.join(__dirname, '..', 'tools', 'git잠금.js'));
 
 const 지금 = Date.UTC(2026, 9, 3, 0, 0, 0);
 const 잠금 = (초전, 덧) => ({ 있음: true, 크기: 0, 수정ms: 지금 - 초전 * 1000, 지금ms: 지금, 먼저시작한git수: 0, ...덧 });
@@ -30,6 +30,15 @@ test('잠금보다 먼저 시작한 git이 있으면 주인이 있다', () => {
   const r = 판정(잠금(60, { 먼저시작한git수: 1 }));
   assert.equal(r.지움, false);
   assert.equal(r.상태, '주인 있음');
+});
+
+test('파일 감시 데몬은 잠금보다 먼저 시작했어도 주인으로 세지 않는다 — 12-24 운영 사본이 데몬 27개 탓에 멈춰 있었다', () => {
+  const 앞 = 지금 - 3600e3, 뒤 = 지금 + 1000;
+  const 데몬 = `${앞}\tgit fsmonitor--daemon run --detach --ipc-threads=8`;
+  assert.equal(주인후보수([데몬, 데몬, ''].join('\r\n'), 지금), 0);
+  assert.equal(주인후보수([데몬, `${앞}\tgit status --porcelain`].join('\r\n'), 지금), 1, '먼저 시작한 다른 git은 주인일 수 있다');
+  assert.equal(주인후보수(`${뒤}\tgit commit -m x`, 지금), 0, '잠금보다 늦게 시작한 git은 주인이 될 수 없다');
+  assert.equal(주인후보수(`${앞}\t\r\n${앞}`, 지금), 2, '명령줄을 못 읽은 git은 주인일 수 있다고 센다');
 });
 
 test('프로세스 목록을 못 읽으면 지우지 않는다 — 모름을 주인 없음으로 바꾸지 않는다', () => {
