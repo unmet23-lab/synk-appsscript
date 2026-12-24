@@ -3,6 +3,7 @@
 //   숨고와 크몽에 올린 대표 작업과 값이 로그인 없이 누구나 보는 화면에 기대대로 있는지 아침 점검(tools/아침점검.js)이 매일 본다.
 //   심사를 기다리는 편은 공개된 것을 알림이 실제로 나간 뒤에 한 번만 기록하고, 기한이 지나도 안 보이면 알린다.
 //   빠진 편, 기대에 없는 편, 옛 이름, 다른 값은 보이는 날마다 알린다. 못 읽음은 둘째 날부터, 404와 410은 그날 바로 알린다.
+//   접수 창구(PULSE 의뢰서, 크몽 영상 상품)는 「여는날」 전에 열려 있거나 그날부터 닫혀 있으면 날마다 알리고, 그날 제대로 열린 것은 한 번만 싣는다(12-24).
 //   읽기만 하고 로그인, 브라우저, AI를 쓰지 않는다. 기대값은 docs/마케팅/판매처_공개점검.json에 있다.
 //   node tools/판매처점검.mjs [--json]   지금 상태를 보인다(알림 기록은 쓰지 않는다)
 import fs from 'node:fs';
@@ -14,7 +15,9 @@ const 여기 = path.dirname(fileURLToPath(import.meta.url));
 export const 기본설정파일 = path.join(여기, '..', 'docs', '마케팅', '판매처_공개점검.json');
 const 하루ms = 86_400_000;
 const 날꼴 = /^\d{4}-\d\d-\d\d$/;
-const 꼴들 = new Set(['숨고목록', '크몽목록', '크몽상품']);
+const 접수꼴 = new Set(['의뢰서접수', '크몽접수']);
+const 꼴들 = new Set(['숨고목록', '크몽목록', '크몽상품', ...접수꼴]);
+const 열림알림날 = 7; // 여는 날부터 이만큼만 「열림」을 싣는다(기록이 지워져도 묵은 소식을 다시 싣지 않는다)
 const 없어짐 = new Set(['HTTP_404', 'HTTP_410']);
 const 머리 = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'accept-language': 'ko' };
 
@@ -41,6 +44,10 @@ export function 설정읽기(파일 = 기본설정파일) {
       if (!p?.id || !p.이름) throw 꼴오류(`편 꼴: ${z.id}`);
       if (p.심사 && !(날꼴.test(p.심사.낸날 || '') && 날꼴.test(p.심사.기한 || ''))) throw 꼴오류(`심사 날짜 꼴: ${z.id}/${p.id}`);
     }
+    if (접수꼴.has(z.꼴) && !날꼴.test(z.여는날 || '')) throw 꼴오류(`여는날 꼴: ${z.id}`);
+    for (const x of [...(z.있어야 || []), ...(z.없어야 || [])]) {
+      if (!x?.글 || !x.뜻 || [x.부터, x.까지].some((d) => d !== undefined && !날꼴.test(d))) throw 꼴오류(`기대 글 꼴: ${z.id}`);
+    }
   }
   return s;
 }
@@ -65,6 +72,16 @@ export function 크몽편들(j) {
   return items.map((x) => ({ id: String(x?.id ?? x?.portfolioId ?? x?.portfolio_id ?? x?.PID ?? ''),
     제목: String(x?.title ?? x?.name ?? ''), 금액: null, 글: JSON.stringify(x ?? {}) }));
 }
+// 손님이 지금 맡길 수 있는가. 크몽은 판매자 설정이 아니라 손님에게 가는 상품 자료를 본다: 12-23에 상품 글을 고쳐 낸 직후 휴가를 다시 걸었더니
+// 설정과 프로필은 휴가인데 상품은 하루 동안 구매가 열려 있었다. 의뢰서의 queue와 full은 자리가 찬 것이라 접수는 열린 것으로 본다.
+export function 열려있나(꼴, j) {
+  if (꼴 === '크몽접수') {
+    if (typeof j?.COMMON?.on_vacation !== 'boolean') throw 꼴오류('크몽 상품 자료 꼴이 바뀌었다');
+    return !j.COMMON.on_vacation;
+  }
+  if (!['open', 'queue', 'full', 'paused'].includes(j?.state)) throw 꼴오류('의뢰서 접수 상태 꼴이 바뀌었다');
+  return j.state !== 'paused';
+}
 const 경계 = (글, 번호) => new RegExp(`(^|[^0-9A-Za-z])${String(번호).replace(/[^0-9A-Za-z]/g, '')}([^0-9A-Za-z]|$)`).test(글);
 const 맞음 = (편, 기대) => (편.id ? 편.id === 기대.id : 경계(편.글, 기대.id));
 
@@ -79,8 +96,9 @@ export function 상품자료(html) {
   return 상품들;
 }
 
-function 상품판정(z, html, 옛말, 알림, 줄들, 끝) {
+function 상품판정(z, html, 옛말, 알림, 줄들, 끝, 오늘) {
   const 문제 = [];
+  const 오늘볼것 = (목록) => (목록 || []).filter((x) => (!x.부터 || 오늘 >= x.부터) && (!x.까지 || 오늘 <= x.까지));
   const 번호 = (z.주소.match(/gig\/(\d+)/) || [])[1];
   // 같은 쪽에 다른 판매자의 추천 상품도 Product로 섞여 있어, 우리 상품 번호와 맞는 것만 본다(다른 상품으로 대신하지 않는다).
   const 상품 = 상품자료(html).find((x) => String(x?.sku || '') === `gig-${번호}`);
@@ -103,15 +121,31 @@ function 상품판정(z, html, 옛말, 알림, 줄들, 끝) {
     for (const w of 옛말) if (상품글.includes(w)) 문제.push(`상품 소개에 옛 이름 ${꺾쇠(w)}`);
   }
   // 아래 글은 우리 소개 문장과 사진 파일 이름처럼 다른 판매자 글과 겹치지 않는 것만 둔다(쪽 전체에서 찾는다).
-  for (const x of z.있어야 || []) if (!html.includes(x.글)) 문제.push(`${x.뜻} 안 보임`);
-  for (const x of z.없어야 || []) if (html.includes(x.글)) 문제.push(`${x.뜻} 다시 보임`);
+  for (const x of 오늘볼것(z.있어야)) if (!html.includes(x.글)) 문제.push(`${x.뜻} 안 보임`);
+  for (const x of 오늘볼것(z.없어야)) if (html.includes(x.글)) 문제.push(`${x.뜻} ${x.말 || '다시 보임'}`);
   줄들.push(`${z.이름}: ${문제.length ? 문제.join(', ') : '기대대로'}`);
   if (문제.length) 알림(`storefront-page-${z.id}`, `${z.이름} 공개 화면이 기대와 다름`, `${문제.join(', ')}.${끝}`);
 }
 
+function 접수판정(z, 열림, { 오늘, 통과들, 새통과, 줄들, 알림, 끝 }) {
+  const 여는때 = 오늘 >= z.여는날;
+  const 열쇠 = `${z.id}/열림`;
+  줄들.push(`${z.이름}: 접수 ${열림 ? '열림' : '닫힘'}(여는 날 ${날말(z.여는날)})`);
+  if (열림 && !여는때) {
+    알림(`storefront-early-${z.id}`, `${z.이름} 접수가 벌써 열려 있음`,
+      `${날말(z.여는날)}부터 받기로 했는데 손님 화면에서는 지금 맡길 수 있어요. 휴가나 접수 쉬기가 풀렸는지 확인이 필요해요.${끝}`);
+  } else if (!열림 && 여는때) {
+    알림(`storefront-late-${z.id}`, `${z.이름} 접수가 닫혀 있음`,
+      `${날말(z.여는날)}부터 받기로 했는데 손님 화면에서는 맡길 수 없어요. 휴가나 접수 쉬기가 남아 있는지 확인이 필요해요.${끝}`);
+  } else if (열림 && 날차(오늘, z.여는날) < 열림알림날 && !(날꼴.test(통과들[열쇠] || '') && 통과들[열쇠] >= z.여는날)) {
+    알림(통과알림id(z.id), `${z.이름} 접수 열림`, `${날말(z.여는날)}에 맞춰 손님이 맡길 수 있게 열렸어요.${끝}`);
+    새통과.push({ 열쇠, 자리: z.id });
+  }
+}
+
 // 읽은 결과와 지난 기록으로 오늘 알릴 것을 정한다. 네트워크와 파일을 만지지 않는다.
-//   결과들[자리 id] = { ok: true, 편들 } | { ok: true, html } | { ok: false, 까닭 }
-//   상태 = { 통과: { '자리/편': 알림이 나간 날 }, 실패: { 자리: { 처음, 까닭 } } }
+//   결과들[자리 id] = { ok: true, 편들 } | { ok: true, html } | { ok: true, 열림 } | { ok: false, 까닭 }
+//   상태 = { 통과: { '자리/편' 또는 '자리/열림': 알림이 나간 날 }, 실패: { 자리: { 처음, 까닭 } } }
 //   새상태에는 실패 기록만 바뀌어 있다. 심사 통과는 새통과로 돌려주고, 알림이 실제로 나간 뒤 통과기록이 적는다.
 export function 판정({ 설정, 결과들 = {}, 상태 = {}, 지금 = Date.now() }) {
   const 오늘 = 한국날(지금);
@@ -143,7 +177,8 @@ export function 판정({ 설정, 결과들 = {}, 상태 = {}, 지금 = Date.now(
       continue;
     }
     delete 새상태.실패[z.id];
-    if (z.꼴 === '크몽상품') { 상품판정(z, String(r.html ?? ''), 옛말, 알림, 줄들, 끝); continue; }
+    if (z.꼴 === '크몽상품') { 상품판정(z, String(r.html ?? ''), 옛말, 알림, 줄들, 끝, 오늘); continue; }
+    if (접수꼴.has(z.꼴)) { 접수판정(z, r.열림 === true, { 오늘, 통과들, 새통과, 줄들, 알림, 끝 }); continue; }
     const 편들 = Array.isArray(r.편들) ? r.편들 : [];
     const 통과 = [], 기한넘김 = [], 빠짐 = [], 값다름 = [];
     for (const 기대 of z.편 || []) {
@@ -221,6 +256,7 @@ export async function 점검({ 설정파일 = 기본설정파일, fetchImpl = gl
     try {
       if (z.꼴 === '크몽상품') return [z.id, { ok: true, html: await 받기(z.주소, fetchImpl, 'text') }];
       const j = await 받기(z.주소, fetchImpl, 'json');
+      if (접수꼴.has(z.꼴)) return [z.id, { ok: true, 열림: 열려있나(z.꼴, j) }];
       return [z.id, { ok: true, 편들: z.꼴 === '숨고목록' ? 숨고편들(j) : 크몽편들(j) }];
     } catch (e) {
       return [z.id, { ok: false, 까닭: String(e?.code || e?.cause?.code || e?.name || 'UNKNOWN') }];
