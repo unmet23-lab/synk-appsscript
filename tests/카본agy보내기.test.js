@@ -111,36 +111,46 @@ test('보내기: 셋씩 나란히 묻고 웹과 같은 꼴로 답을 쓴다 — 
   for (const i of [1, 2, 3]) assert.equal(fs.existsSync(jobs[i].out), false, jobs[i].이름);
 });
 
-test('보내기: 이 실행이 시작된 뒤 남이 받은 답은 --덮어쓰기여도 덮지 않고, 차례를 기다리는 사이 답이나 웹 보냄 표시가 생기면 묻지 않는다(12-25 검수 GA2 · GA3 · A3)', async (t) => {
-  const { 쓰기, 작업 } = 방(t);
+test('보내기: --덮어쓰기는 앞서 있던 답을 옮겨 두고 새로 묻고, 그 뒤 남이 받은 답은 덮지 않으며, 차례를 기다리는 사이 답이나 웹 보냄 표시가 생기면 묻지 않는다(12-25 검수 GA1 · GA2 · GA3 · A3)', async (t) => {
+  const { d, 쓰기, 작업 } = 방(t);
   const 그림 = 쓰기('화면01.png', 'x');
-  const [덮을, 사이, 늦은, 보낸] = ['덮을', '사이', '늦은', '보낸'].map((n) => 작업(n, [그림], { prompt: `의뢰 ${n}` }));
-  const 답두기 = (j, 몇초전 = 0) => {
-    fs.writeFileSync(j.out, 웹.답파일글('카본 답', '2026-12-25 09:01', 'https://gemini.google.com/app/b', '화면01.png', '{"남":1}'));
-    const 때 = new Date(Date.now() - 몇초전 * 1000);
-    fs.utimesSync(j.out, 때, 때);
-  };
-  답두기(덮을, 60); 답두기(사이, 60);
+  const [덮을, 사이, 늦은, 보낸, 오류] = ['덮을', '사이', '늦은', '보낸', '오류'].map((n) => 작업(n, [그림], { prompt: `의뢰 ${n}` }));
+  const 답두기 = (j, 몸) => fs.writeFileSync(j.out, 웹.답파일글('카본 답', '2026-12-25 09:01', 'https://gemini.google.com/app/b', '화면01.png', 몸));
+  const 옆 = (j, 꼬리) => fs.readdirSync(d).filter((f) => f.startsWith(`${path.basename(j.out)}.${꼬리}-`)).map((f) => 웹.답파일몸(fs.readFileSync(path.join(d, f), 'utf8')).trim());
+  답두기(덮을, '{"옛":0}'); 답두기(사이, '{"옛":0}');
   const 물은 = [];
   const 부르기 = async (a) => {
     const 이름 = a.prompt.split(' ').at(-1);
     물은.push(이름);
-    if (이름 === '사이') { 답두기(사이); 답두기(늦은); fs.writeFileSync(웹.표시경로(보낸.out), '{}'); } // 묻는 사이 다른 실행이 한 일
+    if (이름 === '사이') { 답두기(사이, '{"남":1}'); 답두기(늦은, '{"남":1}'); fs.writeFileSync(웹.표시경로(보낸.out), '{}'); } // 묻는 사이 다른 실행이 한 일
     return { text: `{"${이름}":2}`, modelVersion: 'gemini-4-carbon-high' };
   };
   const 몫 = agy.나누기([덮을, 사이, 늦은, 보낸], '보내기', { 덮어쓰기: true }).agy;
   const 결과 = await agy.보내기(몫, { 부르기, 동시: 1, 덮어쓰기: true, 알리기: () => {} });
   assert.deepEqual(결과.map((x) => [x.작업.이름, x.결과]), [['덮을', '받음'], ['사이', '건너뜀'], ['늦은', '건너뜀'], ['보낸', '보냄']]);
   assert.deepEqual(물은, ['덮을', '사이']);
-  assert.match(fs.readFileSync(덮을.out, 'utf8'), /"덮을":2/, '실행 전부터 있던 답은 --덮어쓰기대로 덮는다');
-  assert.match(fs.readFileSync(사이.out, 'utf8'), /"남":1/);
+  assert.match(fs.readFileSync(덮을.out, 'utf8'), /"덮을":2/);
+  assert.deepEqual([옆(덮을, '옛'), 옆(사이, '옛')], [['{"옛":0}'], ['{"옛":0}']], '앞서 있던 답은 지우지 않고 옮겨 둔다');
+  assert.match(fs.readFileSync(사이.out, 'utf8'), /"남":1/, '먼저 받은 답이 자리를 갖는다');
+  assert.deepEqual([옆(사이, 'agy'), 옆(덮을, 'agy')], [['{"사이":2}'], []], '늦게 온 agy 답은 곁에 남는다');
+  assert.match(결과[1].까닭, /agy가 받은 답은 .+답_사이\.md\.agy-.+\.md에 두었다/);
 
-  // 묻는 사이 손으로 웹에도 보냈으면 답 자리는 웹에 맡기고, agy 답은 버리지 않고 곁에 둔다
+  // 오류 문구만 든 파일은 답이 아니니 --덮어쓰기가 없어도 옮기고 묻는다. 옮기지 못하면 묻지 않는다
+  답두기(오류, '오류가 발생했습니다.\n다시 시도');
+  const 다시 = () => agy.보내기(agy.나누기([오류], '보내기').agy, { 부르기, 알리기: () => {} });
+  const 막음 = t.mock.method(웹, '옛답치우기', async () => { throw new Error('앞서 있던 답 파일을 옮기지 못했다(EBUSY)'); });
+  const 못옮김 = await 다시();
+  막음.mock.restore();
+  assert.ok(못옮김[0].결과 === '실패' && /EBUSY.+묻지 않았다/.test(못옮김[0].까닭) && !물은.includes('오류'), JSON.stringify(못옮김[0].까닭));
+  assert.deepEqual([(await 다시())[0].결과, 옆(오류, '옛').length], ['받음', 1]);
+
+  // 묻는 사이 손으로 웹에도 보냈는데 agy가 먼저 답하면 그 답이 자리를 갖고, 웹이 늦게 쓰는 답(아르곤웹.mjs finish도 같은 답쓰기)은 곁에 남는다
   const 웹에도 = 작업('웹에도', [그림]);
   const 둘째 = await agy.보내기(agy.나누기([웹에도], '보내기').agy, { 부르기: async () => { fs.writeFileSync(웹.표시경로(웹에도.out), '{}'); return { text: '{"agy":1}' }; }, 알리기: () => {} });
-  assert.deepEqual([둘째[0].결과, fs.existsSync(웹에도.out)], ['보냄', false]);
-  assert.match(fs.readFileSync(`${웹에도.out}.agy.md`, 'utf8'), /"agy":1/);
-  assert.ok(둘째[0].까닭.includes(`${웹에도.out}.agy.md`));
+  assert.equal(둘째[0].결과, '받음');
+  assert.notEqual(await 웹.답쓰기(fs.promises, 웹에도.out, 웹.답파일글('카본 답', '2026-12-25 09:02', 'https://gemini.google.com/app/c', '화면01.png', '{"웹":1}'), '웹'), 웹에도.out);
+  assert.match(fs.readFileSync(웹에도.out, 'utf8'), /"agy":1/);
+  assert.deepEqual(옆(웹에도, '웹'), ['{"웹":1}']);
 });
 
 test('보내기: 두 실행이 같은 답을 함께 물으면 한쪽만 묻고 다른 쪽은 그 답을 기다려 쓰며, 그동안 웹 보내기도 보내지 않는다(12-25 검수 GA3 · A3)', async (t) => {
