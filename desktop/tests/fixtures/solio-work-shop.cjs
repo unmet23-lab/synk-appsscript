@@ -3,7 +3,7 @@
    진짜 본체(src/solio-ops-host.cjs)를 임시 폴더에 세우고, 여러 처지의 주문과 돈, 손님, 할 일을 심는다. 시계는 앞으로만 간다 */
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), http = require('node:http');
 const { createHash } = require('node:crypto'), { EventEmitter } = require('node:events');
-const { createOps } = require('../../src/solio-ops-host.cjs');
+const { createOps } = require('../../src/solio-ops-host.cjs'), { createShopHours } = require('../../src/solio-shop-hours.cjs');
 const CANON = { identity: { industry: '케이크 공방' }, essence: { products: '딸기 케이크, 치즈 케이크', pricing: '딸기 케이크 1호 42,000원;치즈 케이크 1호 39,000원;영업시간: 09:00~18:00;최소 준비시간: 4시간;시간당 제작 한도: 2개;휴무일: 일요일' } };
 
 /* 지금 보고 있는 가게의 표시. 장부에 적는 일에는 이것을 함께 보낸다 */
@@ -13,14 +13,15 @@ function shop(name, folder, canon = CANON, kept = '') {
   const home = kept || fs.mkdtempSync(path.join(os.tmpdir(), `solio-work-${name}-`)), clock = { at: new Date(2026, 11, 22, 9) }, saved = [], threads = [];
   const place = title => { const at = path.join(home, title); if (kept && fs.existsSync(at)) return at; fs.mkdirSync(at); for (const [file, text] of Object.entries(folder || {})) fs.writeFileSync(path.join(at, `${file}.csv`), text); return at; };
   let data = place('우리 가게 자료');
-  const api = createOps({ userData: home, getAuthState: () => ({ signedIn: true, account: { synk_user_id: 'qa-owner' }, sessionGeneration: 1 }), now: () => new Date(clock.at),
-    pick: async a => (saved.push(a), { path: a === 'connect' ? data : home, online: false }), open: async () => '', readApp: async () => ({ plan: { ok: true, canon }, estimate: { ok: true, data: { boxes: [], threads } } }) });
+  const getAuthState = () => ({ signedIn: true, account: { synk_user_id: 'qa-owner' }, sessionGeneration: 1 }), hours = createShopHours({ userData: home, getAuthState });
+  const api = createOps({ userData: home, getAuthState, saveHours: (value, today) => hours.save(value, today), now: () => new Date(clock.at),
+    pick: async a => (saved.push(a), { path: a === 'connect' ? data : home, online: false }), open: async () => '', readApp: async () => ({ plan: { ok: true, canon }, estimate: { ok: true, data: { boxes: [], threads } }, hours: await hours.snapshot() }) });
   let revision = '', shopKey = '';
   // 화면이 먼저 적어 판이 바뀌었으면 새로 읽고 한 번 더 보낸다
   const run = async (input, again = true) => { revision ||= (await api.snapshot()).data.revision; const r = await api.run({ ...input, revision }); if (r.code === 'STALE' && again) { revision = ''; return run(input, false); } if (!r.ok) throw Error(`${input.action} ${input.payload || ''}: ${r.message}`); revision = r.revision || r.data.revision; if (r.model) shopKey = r.model.shop; return r; };
   const open = () => run({ action: 'studio', payload: '{"cmd":"open"}' }), studio = async (cmd, value = {}) => { if (cmd === 'open') return open(); if (!shopKey) await open(); return run({ action: 'studio', payload: JSON.stringify({ cmd, value, shop: shopKey }) }); };
   const on = (day, hour = 9, minute = 0) => { const [y, m, d] = day.split('-').map(Number); clock.at = new Date(y, m - 1, d, hour, minute); revision = ''; };
-  return { api, clock, home, data, saved, threads, run, studio, on, move: title => { data = place(title); }, daily: (section, input) => studio('daily', { section, input }), to: (d, hour, minute) => on(`2026-12-${d}`, hour, minute), done: () => fs.rmSync(home, { recursive: true, force: true }) };
+  return { api, clock, home, data, saved, threads, hours, run, studio, on, move: title => { data = place(title); }, daily: (section, input) => studio('daily', { section, input }), to: (d, hour, minute) => on(`2026-12-${d}`, hour, minute), done: () => fs.rmSync(home, { recursive: true, force: true }) };
 }
 /* 업무 폴더에 넣은 메일 원본 하나. direction은 발신이나 수신이고, 같은 job과 direction으로 다시 부르면 앞 메일을 새 메일로 바꾼다 */
 function mail(s, job, direction, at, body) {

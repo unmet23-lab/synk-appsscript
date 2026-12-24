@@ -2,10 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { ASK_KEY, ASK_IMAGE_MAX, askFacts, askRead, askReply, askSample, createTodayAskCtl, dayGuess, itemGuess } from '../renderer/solio-today-ask.mjs';
+import { ASK_KEY, ASK_IMAGE_MAX, askFacts, askSample, createTodayAskCtl } from '../renderer/solio-today-ask.mjs';
+import { quoteText, slotText } from '../renderer/solio-work-model.mjs';
+import { askRead, dayGuess, itemGuess } from '../renderer/solio-ask-read.mjs';
 import { createTodayAskView } from '../renderer/solio-today-ask-view.mjs';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';
-const { shop } = createRequire(import.meta.url)('./fixtures/solio-work-shop.cjs');
+const { CANON, shop } = createRequire(import.meta.url)('./fixtures/solio-work-shop.cjs');
 
 const TODAY = '2026-12-22', NOW = new Date(2026, 11, 22, 9).getTime();   // 화요일
 const memStore = () => { const m = new Map(); return { m, get: k => m.get(k) ?? null, set(k, v) { m.set(k, v); return true; } }; };
@@ -38,11 +40,23 @@ test('읽은 내용: 읽은 칸은 줄로 보이고, 못 읽은 칸만 여쭌다
   assert.equal(askRead('케이크요', { fields: {} }, TODAY).title, '가격, 받는 날, 시각만 알려 주세요'.replace('가격', '품목, 가격'));
 });
 
-test('손님께 보낼 답장: 받는 날과 금액을 말하고, 주소가 있으면 답할 길을 붙인다', () => {
-  const o = { item: '딸기 케이크 1호', count: 1, date: '2026-12-26', time: '15:00', amount: 42000 };
-  assert.equal(askReply(o, TODAY), '안녕하세요, 문의 주셔서 감사합니다.\n12월 26일 토요일 오후 3시에 딸기 케이크 1호 가능합니다. 금액은 42,000원입니다.');
-  assert.match(askReply({ ...o, count: 2, amount: 84000, date: '2026-12-23', time: '09:30' }, TODAY, 'https://synk.im/x'), /^안녕하세요, 문의 주셔서 감사합니다\.\n내일 오전 9시 30분에 딸기 케이크 1호 2개 가능합니다\. 금액은 모두 84,000원입니다\.\n아래 주소에서 내용을 확인하고 답해 주시면 바로 잡아 두겠습니다\.\nhttps:\/\/synk\.im\/x$/);
-  assert.equal(askReply(null, TODAY), '');
+test('손님께 보낼 답장: 받는 날과 금액을 말하고, 주소가 있으면 답할 길을 붙인다. 가게 업무의 견적 글과 같은 글이다', () => {
+  const o = { item: '딸기 케이크 1호', count: 1, date: '2026-12-26', time: '15:00', amount: 42000 }, say = (x, link, more) => quoteText(x, link, { today: TODAY, ...more });
+  assert.equal(say(o), '안녕하세요, 문의 주셔서 감사합니다.\n12월 26일 토요일 오후 3시에 딸기 케이크 1호 가능합니다. 금액은 42,000원입니다.');
+  // 하루 뒤에 읽을 수도 있어 「내일」이라고 적지 않는다
+  assert.equal(say({ ...o, count: 2, amount: 84000, date: '2026-12-23', time: '09:30' }, 'https://synk.im/x'), '안녕하세요, 문의 주셔서 감사합니다.\n12월 23일 수요일 오전 9시 30분에 딸기 케이크 1호 2개 가능합니다. 금액은 모두 84,000원입니다.\n아래 주소에서 내용을 확인하고 답해 주시면 바로 잡아 두겠습니다.\nhttps://synk.im/x');
+  assert.match(say({ ...o, date: '2027-01-05' }), /\n2027년 1월 5일 화요일 오후 3시에 /, '해가 다르면 해도 적는다');
+  assert.match(say({ ...o, terms: '예약금 10,000원 입금 뒤 제작' }, 'https://synk.im/x'), /\n예약금 10,000원 입금 뒤 제작\n아래 주소에서 내용을 확인하고 답해 주세요\.\n/, '먼저 지킬 조건이 있으면 답만 하면 잡아 둔다고 하지 않는다');
+  assert.match(say(o, 'https://synk.im/x', { change: true, paid: 10000 }), /^바뀐 내용으로 다시 보내 드립니다\.\n.*42,000원입니다\.\n이미 주신 10,000원을 빼면 32,000원이 남습니다\.\n아래 주소에서 바뀐 내용을 확인하고 답해 주세요\.\n/);
+  assert.equal(say(null), '');
+});
+
+test('바라는 시각이 안 될 때 여쭐 글: 되는 시각을 말하는 대로 적고, 같은 날이면 날을 되풀이하지 않는다', () => {
+  const at = (date, time) => ({ date, time }), ask = '하루에 8개까지 준비할 수 있습니다. 나누어 받으실 수 있을까요?';
+  assert.equal(slotText([at('2026-12-26', '16:00'), at('2026-12-26', '17:30'), at('2026-12-27', '10:00')], '', { today: TODAY }), '말씀하신 시간은 어렵습니다. 12월 26일 토요일 오후 4시 또는 오후 5시 30분 또는 12월 27일 일요일 오전 10시 가운데 편한 시간이 있으실까요?');
+  assert.equal(slotText([at('2026-12-26', '16:00')], '', { today: TODAY, first: true }), '안녕하세요, 문의 주셔서 감사합니다.\n말씀하신 시간은 어렵습니다. 12월 26일 토요일 오후 4시는 괜찮으실까요?');
+  assert.equal(slotText([], ask, { today: TODAY }), ask, '되는 시각이 없으면 본체가 준 말로 여쭌다');
+  assert.equal(slotText([], '', { today: TODAY, first: true }), '', '여쭐 말이 없으면 인사만 남은 글을 내지 않는다');
 });
 
 /* 진짜 본체에 잇는다. 처음 켠 날처럼 업무 폴더는 아직 없다. 본체의 답을 앱의 다리(renderer/orb-face.mjs의 askSend)와 같은 꼴로 돌려준다 */
@@ -69,8 +83,8 @@ test('첫 문의: 붙여 넣고 가격만 적으면 답장과 견적이 나온�
   assert.deepEqual([h.see().step, h.acts()], ['paste', ['read!:off', 'later']], '글이 없으면 만들 수 없다');
   await h.do('text', ASKING); await h.do('read');
   let x = h.see();
-  assert.deepEqual([x.step, x.title, x.fields.map(f => [f.key, f.value]), x.want], ['fill', '가격만 알려 주세요', [['item', '레몬 케이크 2호'], ['price', '']], 'price']);
-  assert.deepEqual(x.facts, [['받는 날', '12월 26일 토요일 오후 3시'], ['수량', '1개']]);
+  assert.deepEqual([x.step, x.title, x.fields.map(f => [f.key, f.value]), x.want], ['fill', '가격만 알려 주세요', [['item', '레몬 케이크 2호'], ['price', ''], ['count', '1']], 'price'], '가격표에 없는 물건은 읽은 수도 채워 두고 함께 확인을 받는다');
+  assert.deepEqual(x.facts, [['받는 날', '12월 26일 토요일 오후 3시']]);
   await h.do('make');
   assert.ok(h.see().fail && h.see().note, '빈칸이 있으면 무엇이 빠졌는지 말한다');
   assert.equal((await h.orders()).length, 0);
@@ -117,7 +131,7 @@ test('두 번째 문의부터는 적어 둔 가격이 저절로 채워진다. �
 test('예시는 읽기와 셈까지만 하고 장부에 남기지 않는다. 받은 문의로 해 보기를 누르면 빈 카드로 돌아간다', async t => {
   const h = rig(t);
   await h.do('sample');
-  assert.deepEqual([h.see().step, h.see().sample, h.see().fields.map(f => f.value)], ['fill', true, ['딸기 케이크 1호', '42000']]);
+  assert.deepEqual([h.see().step, h.see().sample, h.see().fields.map(f => f.value)], ['fill', true, ['딸기 케이크 1호', '42000', '1']]);
   await h.do('make');
   assert.deepEqual([h.see().step, h.acts()], ['made', ['mine!', 'later']]);
   assert.match(h.see().tip, /예시라서 장부에 적지 않았습니다/);
@@ -156,7 +170,7 @@ test('캡처 그림에서 읽은 글로 이어지고, 어디서 온 문의인지
   const h = rig(t, { change: { capture: async () => ({ ok: true, response: { text: '안녕하세요 치즈 케이크 1호\n12월 26일 오후 4시에 2개\n주문하고 싶어요' } }) } });
   await h.do('image', { data: 'data:image/png;base64,AAAA' });
   const x = h.see();
-  assert.deepEqual([x.step, x.fields.map(f => [f.key, f.value, f.label])], ['fill', [['item', '치즈 케이크 1호', '품목'], ['price', '', '한 개 가격']]]);
+  assert.deepEqual([x.step, x.fields.map(f => [f.key, f.value, f.label])], ['fill', [['item', '치즈 케이크 1호', '품목'], ['price', '', '한 개 가격'], ['count', '2', '수량']]]);
   h.fill({ price: '39000' });
   assert.equal(h.see().total, '합계 78,000원');
   await h.do('make');
@@ -239,6 +253,22 @@ test('견적을 만드는 사이 계정이 바뀌어도, 넣어 봤다는 표시
   await new Promise(r => setTimeout(r, 60));
   assert.deepEqual([JSON.parse(h.store.get(ASK_KEY + 'a1') || '{}').how, h.store.get(ASK_KEY + 'b2')], ['done', null]);
   assert.deepEqual([h.see().step, h.see().text, h.ctl.due({}), h.made.length], ['paste', '', true, 0]);
+});
+
+test('짐작해 채운 칸은 이름을 짚어 함께 보시게 한다. 고친 칸은 더 말하지 않고, 또렷이 읽은 글과 예시에는 말하지 않는다', async t => {
+  const h = rig(t);
+  await h.do('text', '이번 주 토요일 4시에 딸기 케이크 1호 하나 될까요?'); await h.do('read');
+  assert.deepEqual([h.see().title, h.see().tip], ['가격만 알려 주세요', '품목, 수량, 받는 날, 시각은 짐작한 것이니 맞는지 봐 주세요.']);
+  h.fill({ time: '16:30', item: '딸기 케이크' });
+  assert.equal(h.see().tip, '수량과 받는 날은 짐작한 것이니 맞는지 봐 주세요.');
+  await h.do('back'); await h.do('text', '12월 26일 오후 4시에 될까요?'); await h.do('read');
+  assert.equal(h.see().tip, '', '짐작한 것이 없다');
+  await h.do('back'); await h.do('sample');
+  assert.equal(h.see().tip, '');
+  // 빈칸이 없으면 제목이 이미 확인을 청하니 무엇을 짐작했는지만 말한다
+  const known = rig(t, { canon: CANON });
+  await known.do('text', '이번 주 토요일 4시에 딸기 케이크 1호 하나 될까요?'); await known.do('read');
+  assert.deepEqual([known.see().title, known.see().tip], ['읽은 내용이 맞는지 봐 주세요', '받는 날과 시각은 짐작한 것입니다.']);
 });
 
 test('답을 기다리는 동안에는 글과 칸이 바뀌지 않는다. 예시를 읽는 사이 글을 쳐도 예시 그대로다', async t => {

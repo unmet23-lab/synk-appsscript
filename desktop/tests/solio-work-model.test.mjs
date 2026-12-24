@@ -156,10 +156,15 @@ test('문의를 읽어도 손으로 적은 칸은 지키고, 못 읽은 칸은 �
     ['3개로 바꿔 적었습니다.', '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요. 수량이 2개, 3개로 여럿 적혀 있어 그대로 두었습니다.', '16:00로 바꿔 적었습니다. 애매한 말이 있으니 받은 글과 견주어 봐 주세요.']);
   assert.equal(M.readWords({ fields: {}, counts: [3], unread: ['count'], unsure: true }, today, { change: true, lines: true }), '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요. 품목이 여럿인 주문이라 품목과 수량, 가격은 아래에서 직접 고쳐 주세요.');
   assert.equal(M.readWords({ fields: { time: '17:00' }, counts: [1], unread: [] }, today, { change: true, lines: true }), '17:00로 바꿔 적었습니다.', '바꾸자고 하지 않은 수량과 가격은 고치라고 하지 않는다');
-  // 손으로 적은 값을 지켰으면 바꿔 적었다고 하지 않는다. 글과 같은 값이면 따로 말하지 않는다
+  // 손으로 적은 값을 지켰으면 바꿔 적었다고 하지 않는다. 글과 같은 값일 때만 따로 말하지 않는다
   const typed = { ...v, count: '3', price: '42,000', date: '2026-12-26', touched: { count: true, price: true, date: true } }, said = fields => { const n = { fields, counts: [], unread: [] }; return M.readWords(n, today, { change: true, stay: M.stayOf(typed, n) }); };
   assert.deepEqual([{ count: 2, price: 42000, date: '2026-12-26' }, { count: 2 }, { count: 3 }, { count: 2, price: 39000, time: '16:00' }].map(said),
-    ['한 개 42,000원, 12월 26일 토요일로 바꿔 적었습니다. 수량은 직접 적으신 값을 그대로 두었습니다.', '수량은 직접 적으신 값을 그대로 두었습니다.', '3개로 바꿔 적었습니다.', '16:00로 바꿔 적었습니다. 가격, 수량은 직접 적으신 값을 그대로 두었습니다.']);
+    ['한 개 42,000원, 12월 26일 토요일로 바꿔 적었습니다. 수량은 직접 적으신 값을 그대로 두었습니다.', '가격, 수량, 날짜는 직접 적으신 값을 그대로 두었습니다.', '3개로 바꿔 적었습니다. 가격, 날짜는 직접 적으신 값을 그대로 두었습니다.', '16:00로 바꿔 적었습니다. 가격, 수량, 날짜는 직접 적으신 값을 그대로 두었습니다.']);
+  // 지킨 칸만 있는 글에서도 읽지 못한 다른 칸을 짚는다. 글에서 아무것도 못 찾았으면 지킨 칸이 있어도 그렇게 말한다
+  assert.equal(M.readWords({ fields: { time: '14:00' }, unread: ['date'] }, today, { change: true, stay: ['time'] }), '시각은 직접 적으신 값을 그대로 두었습니다. 날짜는 읽지 못했으니 아래에서 직접 고쳐 주세요.');
+  assert.equal(M.readWords({ fields: {}, unread: ['time'] }, today, { change: true, stay: ['time'] }), '시각은 직접 적으신 값을 그대로 두었습니다.');
+  assert.equal(M.readWords({ fields: {} }, today, { change: true, stay: ['price'] }), '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요. 가격은 직접 적으신 값을 그대로 두었습니다.');
+  assert.equal(M.readWords({ fields: {} }, today, { stay: ['price'] }), '품목이나 날짜를 찾지 못했습니다. 가격은 직접 적으신 값을 그대로 두었습니다.');
   // 글에는 있는데 읽지 못한 값은 어느 칸인지 짚어 말한다. 앞에서 이미 말한 수량은 두 번 말하지 않는다
   const half = (note, o) => M.readWords({ unsure: true, ...note }, today, { change: true, ...o });
   assert.equal(half({ fields: { count: 2 }, unread: ['date', 'time'] }), '2개로 바꿔 적었습니다. 날짜, 시각은 읽지 못했으니 아래에서 직접 고쳐 주세요.');
@@ -194,7 +199,7 @@ test('품목과 비용을 더한 견적은 본체와 한 원도 다르지 않게
   const w = work([], { model: { catalog: [{ item: '쿠키', price: 3000 }, { item: '마카롱', price: 2500 }, { item: '배송비', price: 1 }] } });
   assert.deepEqual(M.offList(w, v({ extras: [line('마카롱', 2500, 1), line('배송비', 4000, 1, true)] })), [{ at: 'price', item: '쿠키', price: 3333, listed: 3000 }], '비용은 가격표와 견주지 않는다');
   assert.equal(M.quoteText(orders.preview(ctx, store, M.quoteInput(v({ extras: [line('마카롱', 2500, 2), line('배송비', 4000, 1, true)], rush: true, rate: '10', terms: '예약금 5,000원' }), null)).order, 'https://synk.im/x'),
-    '2026년 12월 26일 토요일 오후 2시에 준비하는 조건으로 모두 35,164원입니다.\n쿠키 7개 23,331원\n마카롱 2개 5,000원\n배송비 4,000원\n급행료 10% 2,833원\n예약금 5,000원\n조건을 확인하시고 아래 주소에서 답해 주세요.\nhttps://synk.im/x');
+    '안녕하세요, 문의 주셔서 감사합니다.\n2026년 12월 26일 토요일 오후 2시에 아래 내용으로 가능합니다. 금액은 모두 35,164원입니다.\n쿠키 7개 23,331원\n마카롱 2개 5,000원\n배송비 4,000원\n급행료 10% 2,833원\n예약금 5,000원\n아래 주소에서 내용을 확인하고 답해 주세요.\nhttps://synk.im/x');
 });
 test('바꾸는 조건은 달라진 것만 앞뒤로 보이고, 품목이 여럿이면 줄마다 견준다', () => {
   const o = over => ({ item: '쿠키', count: 5, price: 3000, amount: 15000, date: '2026-12-24', time: '14:00', terms: '', rate: 0, ...over }), box = o({ amount: 24000, lines: [{ item: '쿠키', count: 5, price: 3000 }, { item: '마카롱', count: 2, price: 2500 }, { item: '배송비', count: 1, price: 4000, fee: true }] });
@@ -226,7 +231,7 @@ test('조건을 바꾸는 주문은 앞 약속을 그대로 두고, 바꾼 조�
   assert.deepEqual([hold.group, hold.line, hold.p.go.label, hold.p.answer.map(b => b.act).join(' '), hold.p.payAsk, hold.p.terms], ['booked', '12월 24일 목요일 15:00, 바꾼 조건의 답 기다림', '바꾼 견적 글 복사', 'agree edit drop reply', true, '예약금 5,000원']);
   assert.deepEqual(hold.p.change, { rows: [['수량', '5개에서 8개로'], ['조건', '예약금 5,000원'], ['금액', '15,000원에서 24,000원으로, 9,000원 늘어남'], ['바꾸면 남을 돈', '19,000원'], ['답할 기한', '내일']], copy: null });
   assert.deepEqual([hold.copied.go, hold.copied.change.copy.act], [null, 'copyQuote'], '글을 복사했으면 노란 단추는 답으로 옮겨 간다');
-  assert.match(hold.p.draft.text, /^바꾼 조건입니다\.\n쿠키 8개를 .*24,000원입니다\.\n예약금 5,000원\n이미 주신 5,000원을 빼면 19,000원이 남습니다\.$/);
+  assert.match(hold.p.draft.text, /^바뀐 내용으로 다시 보내 드립니다\.\n12월 24일 목요일 오후 2시에 쿠키 8개 가능합니다\. 금액은 모두 24,000원입니다\.\n예약금 5,000원\n이미 주신 5,000원을 빼면 19,000원이 남습니다\.$/);
   const mailed = see('hold', {}, { mail: true });
   assert.deepEqual([mailed.p.go, mailed.p.lead], [null, '바꾼 견적을 메일로 보냈습니다. 손님이 답하기 전까지 지금 약속은 그대로입니다. 답이 오면 아래에서 눌러 주세요.']);
   assert.deepEqual([see('due', { due: today }).p.go.act, see('due', { due: today }).p.answer.length, see('due', { due: today }).p.change.copy.label], ['pay', 4, '글 복사'], '받을 돈이 먼저여도 바꾼 조건의 답을 적을 수 있다');

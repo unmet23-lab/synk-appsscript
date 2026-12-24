@@ -120,7 +120,9 @@ function removePrivateDirectory(parent, dir) {
   directoryIntact(parent);
   if (fs.lstatSync(dir).isSymbolicLink()) return fs.unlinkSync(dir);
   directoryIntact(dir);
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  // Windows frees the folder of a stopped program up to 1.4 s after the program has ended. The waits
+  // grow by 100 ms each, so ten retries allow 5.5 s.
+  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
 }
 
 async function verifyCleanup(root, options = {}, execute = runCommand) {

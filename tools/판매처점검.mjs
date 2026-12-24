@@ -119,9 +119,9 @@ function 최근회차(집, { id, target_thread_id: 대화 }, 지금) {
       r.지난 ||= 때;
       if (지금 - 때 > 하루ms) break;
       const 말 = /<decision>\s*NOTIFY\s*<\/decision>\s*<message>([\s\S]*?)<\/message>/.exec(답)?.[1];
-      if (말) r.남긴말.unshift(`${때말(때)} ${꺾쇠(자르기(말.replace(/\s+/g, ' ').trim(), 120))}`);
+      if (말) r.남긴말.push({ 때, 말: 말.replace(/\s+/g, ' ').trim() });
     }
-    return { ...r, 남긴말: r.남긴말.slice(-3) };
+    return { ...r, 남긴말: r.남긴말.slice(0, 3) };
   } finally { fs.closeSync(fd); }
 }
 // Codex 앱이 돌리는 예약의 상태와 마지막으로 돈 때. 같은 이름이 둘이면 켜진 것을 본다.
@@ -234,7 +234,10 @@ function 예약판정(z, r, { 지금, 줄들, 알림, 끝 }) {
   }
   if (r.남긴말?.length) {
     본것.push(`남긴 말 ${r.남긴말.length}개`);
-    알림(`storefront-said-${z.id}`, `${z.이름}에서 온 소식`, `${r.남긴말.join(' ')}${끝}`);
+    // 아침 한 통은 설명을 240자에서 자른다. 가장 새 말을 앞에 길게 두고 그 앞의 말은 첫머리만 적는다
+    const [새말, ...앞말] = r.남긴말;
+    const 앞서 = 앞말.length ? ` 앞서 ${앞말.map((x) => 꺾쇠(자르기(x.말, 35))).join(', ')}` : '';
+    알림(`storefront-said-${z.id}`, `${z.이름}에서 온 소식`, `${때말(새말.때)} ${꺾쇠(자르기(새말.말, 90))}${앞서}${끝}`);
   }
   if (r.준비 === false) {
     본것.push('보낼 자료가 맞지 않음');

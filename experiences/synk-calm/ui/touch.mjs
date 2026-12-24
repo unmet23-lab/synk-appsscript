@@ -1,7 +1,5 @@
 // 젤리를 만지는 손. 누르면 들어가고, 끌면 따라오고, 떼면 출렁인다. 구슬을 누르면 한 번 튄다.
 // 첫 화면에서 옆으로 밀면 장면이 바뀌고, 「직접 호흡 맞추기」를 켠 세션에서는 누르는 동안 들이마신다.
-import { SESSION_STATUS } from '../core/index.mjs';
-
 export function attachTouch(app, surface) {
   const { session, sound } = app;
   const held = new Map();
@@ -26,9 +24,7 @@ export function attachTouch(app, surface) {
     surface.setPointerCapture?.(e.pointerId);
     if (stage.overBead(e.clientX, e.clientY)) { stage.hop(4.1); app.device.buzz(6); tone(stage.spot.crest); } else if (stage.press(e.pointerId, e.clientX, e.clientY)) { held.set(e.pointerId, true); app.device.buzz(5); tone(e.clientY); }
     if (app.view === 'session') {
-      const state = session.getState();
-      if (state.status === SESSION_STATUS.RUNNING && sound.getTelemetry().contextState === 'suspended') sound.resume();
-      if (state.touchBreathEnabled) { breathing = e.pointerId; session.setTouchHolding(true); }
+      if (session.getState().touchBreathEnabled) { breathing = e.pointerId; session.setTouchHolding(true); }
     }
   });
   surface.addEventListener('pointermove', (e) => {

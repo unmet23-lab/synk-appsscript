@@ -3,6 +3,7 @@
 const {cakeNote,describe}=require('./solio-cake-inquiry.cjs');
 const {shopNote}=require('./solio-order-shop.cjs');
 const {shape,limits,hasRule,problem,suggest}=require('./estimate-chat-rules.cjs');
+const {withHours,usable}=require('./solio-shop-hours.cjs');
 const actions=new Set(['shopBook','chatRules','chatSave','chatClear','chatUndo','chatSuggest','chatOrganize','chatOcr']);
 const bookMessages={
     "PDF_CANCEL": "PDF 저장을 취소했습니다.",
@@ -95,7 +96,7 @@ function readRules(store){
   catch{return {unavailable:true,revision:'unavailable',leadHours:null,freeLetters:null,canUndo:false};}
 }
 
-async function chatAction(name,input,{store,valid,settings,readImage,signal,changed,shopUI}){
+async function chatAction(name,input,{store,valid,settings,hours=null,readImage,signal,changed,shopUI}){
   const ensure=()=>{if(!valid())throw problem('AUTH_CHANGED');};
   try{
     ensure();
@@ -110,7 +111,7 @@ async function chatAction(name,input,{store,valid,settings,readImage,signal,chan
         break;
       case 'chatSave': case 'chatUndo': case 'chatClear':
         if(input?.revision==='unavailable')throw problem('STORE');
-        data=store.change(name,input,valid);
+        data=await store.change(name,input,valid);
         changed();
         break;
       case 'chatSuggest':
@@ -128,7 +129,9 @@ async function chatAction(name,input,{store,valid,settings,readImage,signal,chan
         const chosen=once?limits(input.once):limits(saved);
         if(once&&!hasRule(chosen))throw problem('LIMITS');
         const rules=saved.unavailable?{...chosen,unavailable:true}:chosen;
-        data=organize(text,canon||{},canon?rules:{...rules,planUnavailable:true});
+        // 이번 주문에만 다르게 쓰는 준비시간이 있으면 저장한 영업시간의 것 대신 그것을 본다
+        const shop=withHours(canon||{},usable(hours)?{...hours,leadHours:chosen.leadHours??hours.leadHours}:hours);
+        data=organize(text,shop,canon?rules:{...rules,planUnavailable:true});
         break;
       }
       case 'chatOcr': {

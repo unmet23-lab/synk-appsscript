@@ -877,5 +877,5 @@ async function boot(){
  if(view==='campus'&&q.get('ask')!=null)openAsk();
  host.ready(api);
 }
-// 시작하다 깨져도 빈 화면(pre)으로 남기지 않고 다시 열라는 안내를 보인다.
-boot().catch(error=>{console.error(error);noHost();});
+// 시작하다 깨져도 빈 화면(pre)으로 남기지 않고 다시 열라는 안내를 보이고, 앱에 알려 다른 길로 넘어가게 한다.
+boot().catch(error=>{console.error(error);noHost();host?.fail?.();});

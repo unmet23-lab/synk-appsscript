@@ -1,7 +1,7 @@
 // SYNK Calm. 까만 바닥에 놓인 젤리 한 덩이가 곧 숨 하나다.
 //   core/   숨, 소리, 세션, 저장, 문구               stage/  젤리 무대(모양, 셰이더, 용수철)
 //   views/  첫 화면, 세션, 끝 화면                   sheets/ 소리, 기록, 근거 시트
-//   ui/     고르는 줄, 메뉴, 손길, 기기              qa/     시험(node qa/verify-calm.mjs)
+//   ui/     고르는 줄, 메뉴, 손길, 기기, 뒤로 가기   qa/     시험(node qa/verify-calm.mjs)
 import {
   PROTOCOLS, SESSION_STATUS, createCalmStorage, createSessionEngine, createSoundEngine, detectPlatformContext, getProtocol,
 } from './core/index.mjs';
@@ -11,6 +11,7 @@ import { mountSession, sessionMarkup } from './views/session-view.mjs';
 import { doneMarkup, mountDone } from './views/done-view.mjs';
 import { mountSheets, sheetsMarkup } from './sheets/sheets.mjs';
 import { createMenus } from './ui/menu.mjs';
+import { createBack } from './ui/back.mjs';
 import { createDevice } from './ui/handset.mjs';
 import { attachTouch } from './ui/touch.mjs';
 import { reduceMotion } from './ui/soft-motion.mjs';
@@ -26,7 +27,8 @@ function localStore() {
 
 export function mountCalm(root) {
   const store = localStore();
-  const sound = createSoundEngine();
+  // 잠금 화면이나 이어폰에서 멈추거나 전화가 오면 숨도 함께 멈추고, 소리가 다시 나면 함께 이어진다
+  const sound = createSoundEngine({ onCut: (cut) => { if (cut) session.pause(); else session.resume(); } });
   const storage = createCalmStorage(store);
   const session = createSessionEngine({ soundEngine: sound, storage });
   const platform = detectPlatformContext(window);
@@ -75,12 +77,19 @@ export function mountCalm(root) {
     art: app.art, reduceMotion, onLayout, onFrame: () => { app.home.follow(); app.done.follow(); },
   });
 
+  // ---------------------------------------------------------------- 마지막 손길
+  // 사파리는 손가락이나 마우스로 누른 단추에 초점을 두지 않아, 그 뒤 코드가 옮긴 초점까지 글쇠로 온 것(:focus-visible)으로 친다.
+  // 마지막 손길을 직접 적어 두고, 글쇠로 다니는 손님에게만 초점을 굵은 글로 알린다
+  window.addEventListener('pointerdown', () => root.classList.add('by-hand'), { capture: true, passive: true });
+  window.addEventListener('keydown', () => root.classList.remove('by-hand'), { capture: true });
+  const keyed = () => !root.classList.contains('by-hand') && Boolean(root.querySelector('.session :focus-visible'));
+
   // ---------------------------------------------------------------- 조작 숨기기(세션)
   const quiet = () => app.view === 'session' && session.getState().status === SESSION_STATUS.RUNNING && !app.sheets.open && !app.menus.open;
   app.wake = () => {
     root.classList.remove('is-ambient');
     clearTimeout(ambientTimer);
-    if (quiet()) ambientTimer = setTimeout(() => { if (quiet() && !root.querySelector('.session :focus-visible')) root.classList.add('is-ambient'); }, AMBIENT_HIDE_MS);
+    if (quiet()) ambientTimer = setTimeout(() => { if (quiet() && !keyed()) root.classList.add('is-ambient'); }, AMBIENT_HIDE_MS);
   };
   app.hold = () => { root.classList.remove('is-ambient'); clearTimeout(ambientTimer); };
 
@@ -104,6 +113,7 @@ export function mountCalm(root) {
     if (next === 'home') { app.hold(); app.home.refresh(); } else { sound.stopPreview(); app.wake(); }
     app.sheets.syncExpanded();
     app.device.sync(session.getState());
+    app.back?.sync();
   }
 
   app.focusScene = (idx, { silent = false, immediate = false } = {}) => {
@@ -218,6 +228,20 @@ export function mountCalm(root) {
     audioArmed = true;
     if (previewOn && app.view === 'home') sound.previewMode(PROTOCOLS[app.focus]); else sound.stopPreview();
   });
+  // 전화나 다른 앱이 세운 미리 듣기, 소리를 모두 끄고 쉬던 숨의 소리 장치는 화면이 다시 보이거나 손님이 손을 떼면 다시 켠다.
+  // 휴대폰은 누르는 순간이 아니라 떼는 순간에 소리를 허락하므로 첫 손길의 소리도 여기서 열린다(사파리는 밀었다 뗀 것은 치지 않아 톡 눌러야 열린다)
+  const revive = () => { if (!document.hidden) sound.wake(); };
+  for (const name of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(name, revive, { capture: true, passive: true });
+  window.addEventListener('pageshow', revive);
+  // 화면이 꺼지거나 다른 앱에 가 있는 동안 첫 화면의 미리 듣기는 쉬고, 시작한 숨은 소리로 이어진다. 그림이 멈춰 숨을 세는 이가 없으니
+  // 1초에 한 번 맞추고, 시간이 다 되면 그때 끝낸다
+  let unseen = 0;
+  document.addEventListener('visibilitychange', () => {
+    clearInterval(unseen);
+    unseen = document.hidden ? setInterval(() => session.tick(), 1000) : 0;
+    if (document.hidden) sound.stopPreview(); else if (app.view === 'home' && app.audible()) sound.previewMode(PROTOCOLS[app.focus]);
+    revive();
+  });
 
   // ---------------------------------------------------------------- 키보드
   // 직접 호흡을 맞추는 동안 스페이스는 초점이 어디에 있든 들숨이다. 단추는 Enter로 누른다
@@ -274,6 +298,7 @@ export function mountCalm(root) {
     app.done.showSample(start, minutesOf(start.defaultDurationSec));
   } else setView('home', { immediate: true });
   if (q.get('drawer')) app.sheets.show(q.get('drawer'));
+  app.back = createBack(app);
 
   document.fonts?.ready?.then(() => { app.home.refresh(); app.sessionView.refresh(); app.done.place({ immediate: app.view === 'done' }); });
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('is-opening')));
@@ -283,5 +308,5 @@ export function mountCalm(root) {
     getState: () => session.getState(), getTelemetry: () => sound.getTelemetry(), getAnalytics: () => session.getAnalytics(), getPresets: () => session.getPresets(),
     getLift: () => app.done.value, getFrameCount: () => app.stage?.frames ?? 0, session, soundEngine: sound, storage, stage: app.stage, app,
   };
-  return { destroy() { clearTimeout(ambientTimer); app.device.letSleep(); app.sessionView.destroy(); app.stage?.destroy(); session.destroy(); sound.destroy(); } };
+  return { destroy() { clearTimeout(ambientTimer); clearInterval(unseen); app.device.letSleep(); app.sessionView.destroy(); app.stage?.destroy(); session.destroy(); sound.destroy(); } };
 }
