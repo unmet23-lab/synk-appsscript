@@ -1145,7 +1145,8 @@ let solioTaxService=null;
 function solioTax(){
   if(solioTaxService)return solioTaxService;
   solioTaxService=require('./solio-tax-desktop.cjs').createSolioTax({userData:app.getPath('userData'),getAuthState:accountStatus,
-    chooseFiles:async()=>{if(!window||window.isDestroyed())return null;const r=await dialog.showOpenDialog(window,{title:'홈택스와 은행에서 받은 파일',properties:['openFile','multiSelections'],filters:[{name:'엑셀, CSV, 웹 문서 표',extensions:['xls','xlsx','csv','html','htm']}]});return r.canceled?null:r.filePaths;},
+    chooseFiles:async({title='홈택스와 은행에서 받은 파일',name='엑셀, CSV, 웹 문서 표',ext=['xls','xlsx','csv','html','htm']}={})=>{if(!window||window.isDestroyed())return null;const r=await dialog.showOpenDialog(window,{title,properties:['openFile','multiSelections'],filters:[{name,extensions:ext}]});return r.canceled?null:r.filePaths;},
+    readPicture:()=>{const picture=clipboard.readImage();return picture.isEmpty()?null:picture.toPNG();},
     openPath:dir=>shell.openPath(dir),showFile:file=>shell.showItemInFolder(file),openExternal:url=>shell.openExternal(url),copy:text=>clipboard.writeText(text),downloads:()=>app.getPath('downloads'),
     readProducts:async()=>{const r=await handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot());return require('./solio-canon.cjs').canonFieldList(r?.canon?.essence?.products);},
     talkReady:()=>!!app.getApplicationNameForProtocol('kakaotalk://'),openTalk:()=>shell.openExternal('kakaotalk://'),

@@ -369,7 +369,19 @@ function solioCallsInput(input){
 // 가게 장부와 부가세(12-19): 동작마다 정해진 칸만 새 객체로 건너간다. 파일 경로는 화면에 닿지 않고, 놓은 파일의 경로는 이 다리에서만 얻는다
 const SOLIO_TAX_ACTS={files:[],told:['stamp'],trade:['on'],born:['month'],map:['id','kind','at'],forget:['id'],sure:['id','ok'],pick:['group','ans','mark','key','id'],rule:['on'],asked:[],seen:['key','due'],skip:['what'],own:['id','own'],cat:['id','cat'],watch:['on'],kind:['kind','all'],rate:['rate'],mail:['to','name'],
   payNew:['name','work','pay','keep'],paySet:['id','pay'],paySent:['id','pay','date'],payDrop:['id'],paidTax:['month','a','b'],add:['io','date','name','g'],dropMine:['id'],dropFile:['id'],vatMail:['key','to','mark','text'],talk:['text'],hometax:[],wetax:[],filed:['key'],export:['year'],undo:['token']};
+// 장부에 붙은 갈래의 동작(「갈래.동작」, solio-tax-part.cjs): 글, 정수, 참거짓과 그것들의 목록과 표만 새 객체로 옮긴다. 무엇을 받을지는 본체의 표가 본다. 파일의 자리는 drop에서만 건너간다
+function solioTaxValue(v,deep=0){
+  if(typeof v==='boolean'||Number.isSafeInteger(v)||typeof v==='string'&&v.length<=12000)return v;
+  if(deep>=3)return undefined;
+  if(Array.isArray(v)){if(v.length>400)return undefined;const out=v.map(x=>solioTaxValue(x,deep+1));return out.includes(undefined)?undefined:out;}
+  if(!solioPlain(v)||Object.prototype.toString.call(v)!=='[object Object]')return undefined;
+  const all=Object.entries(v).filter(([,x])=>x!==undefined),out={};
+  if(all.length>60)return undefined;
+  for(const [k,x] of all){const y=/^[a-zA-Z]{1,20}$/.test(k)&&k!=='constructor'?solioTaxValue(x,deep+1):undefined;if(y===undefined)return undefined;out[k]=y;}
+  return out;
+}
 function solioTaxInput(input){
+  if(solioPlain(input)&&typeof input.do==='string'&&/^[a-z]{2,12}\.[a-zA-Z]{1,30}$/.test(input.do)){const {do:what,...rest}=input,out=Object.hasOwn(rest,'paths')||Object.hasOwn(rest,'do')?undefined:solioTaxValue(rest);return out===undefined?null:{do:what,...out};}
   if(!solioPlain(input)||typeof input.do!=='string'||!Object.hasOwn(SOLIO_TAX_ACTS,input.do)||Object.keys(input).some(k=>k!=='do'&&!SOLIO_TAX_ACTS[input.do].includes(k)))return null;
   const out={do:input.do};
   for(const k of SOLIO_TAX_ACTS[input.do]){

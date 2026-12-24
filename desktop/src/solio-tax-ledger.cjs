@@ -250,9 +250,9 @@ class Ledger {
 }
 
 /* 자료와 답으로 장부를 세운다. was: 앞의 장부. 읽은 줄(raws)이 같은 목록이면 달라진 답과 손으로 적은 것이 닿는 묶음만 다시 센다.
-   raws: 읽은 줄 전부. pays: 프리랜서에게 보낸 것. mails: 메일로 온 결제. manual: 손으로 적은 것. choices: Map(줄이나 거래의 열쇠 → {own, cat, ans, dup, zero}), rules: Map(갈래나 곳 → 같은 꼴). me: {boss, name}, kinds: 과세 유형 */
-function* raise({raws = [], pays = [], mails = [], manual = [], choices = new Map(), rules = new Map(), me = {}, kinds = 'normal'} = {}, was = null) {
-  const boss = me.boss || '', base = was && was.F.base.raws === raws && was.F.base.boss === boss ? was.F.base : yield* ground(raws, boss), given = {pays, mails, manual}, ways = {kinds, me: {boss}};
+   raws: 읽은 줄 전부. pays: 프리랜서에게 보낸 것. spends: 갈래가 더한 나간 돈. mails: 메일로 온 결제. manual: 손으로 적은 것. choices: Map(줄이나 거래의 열쇠 → {own, cat, ans, dup, zero}), rules: Map(갈래나 곳 → 같은 꼴). me: {boss, name}, kinds: 과세 유형 */
+function* raise({raws = [], pays = [], spends = [], mails = [], manual = [], choices = new Map(), rules = new Map(), me = {}, kinds = 'normal'} = {}, was = null) {
+  const boss = me.boss || '', base = was && was.F.base.raws === raws && was.F.base.boss === boss ? was.F.base : yield* ground(raws, boss), given = {pays, spends, mails, manual}, ways = {kinds, me: {boss}};
   const A = new Answers({choices, rules, heirs: base.slips.heirs});
   if (was?.F.base !== base) {
     const F = yield* frame(base, {...extras(base, given), given}, A, null), cells = [];
