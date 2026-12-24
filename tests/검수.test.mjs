@@ -9,7 +9,8 @@ import test from 'node:test';
 const 뿌리 = path.join(import.meta.dirname, '..');
 const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
-const { 띄울인자 } = await 불러오기('lib/검수눈.mjs');
+const { 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
+const { 눈고르기 } = await 불러오기('검수.mjs');
 const { 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
 
 test('바뀐 것의 성질로 깊이를 가른다', () => {
@@ -21,6 +22,9 @@ test('바뀐 것의 성질로 깊이를 가른다', () => {
   assert.equal(갈래('tools/작업표.js', 'tests/작업표.test.js'), '안쪽');
   assert.equal(갈래('docs/_ops/트랙.md', 'tests/결제.test.js', 'docs/주문서.md'), '안쪽');
   assert.equal(갈래('docs/설계_새것_20261225.md', 'docs/_ops/결정.md'), '설계글');
+  assert.equal(갈래('docs/영업/방송국_제안서.md'), '대외글');
+  assert.equal(갈래('docs/SHIFT/회사_소개서.html'), '대외글+화면');
+  assert.equal(갈래('docs/영업/방송국_제안서.md', 'desktop/src/main.cjs'), '쓰는것');
   assert.equal(갈래정하기([{ 경로: 'tools/새도구.mjs', 더함: 301, 뺌: 0 }]).갈래, '큰안쪽');
   assert.equal(제품줄([{ 경로: 'app/a.js', 더함: 3, 뺌: 2 }, { 경로: 'tests/a.test.js', 더함: 90, 뺌: 0 }, { 경로: 'docs/a.md', 더함: 90, 뺌: 0 }]), 5);
   assert.equal(다른관문([{ 경로: 'docs/마케팅/LAB_가_mn_20261225/게시/01/캡션_mn_facebook.txt' }, { 경로: 'docs/마케팅/광고/컷표.json' }]).length, 2);
@@ -53,6 +57,19 @@ test('모델은 많아야 두 번, 되돌릴 수 없는 일만 세 번까지 부
   assert.equal(한번더({ 회차수: 2, 갈래: '되돌릴수없음', 고친줄: 900, 앞회차막음: 0 }), false);
   assert.equal(한번더({ 회차수: 2, 갈래: '되돌릴수없음', 고친줄: 900, 앞회차막음: 2 }), true, '되돌릴 수 없는 일은 새 흠이 또 나왔으면 한 번 더');
   assert.equal(한번더({ 회차수: 3, 갈래: '되돌릴수없음', 고친줄: 900, 앞회차막음: 2 }), false);
+});
+
+test('바뀐 것의 성질과 쓴 모델로 볼 눈과 관점을 고른다', () => {
+  const 고름 = (더) => 눈고르기({ 갈래: '쓰는것', 화면: false, 제품줄: 100, ...더 }).map((x) => `${x.차례[0]} ${x.관점}`).join(', ');
+  assert.equal(고름({}), 'gpt 하루');
+  assert.equal(고름({ 쓴이: 'gpt' }), 'fable 하루', '쓴 모델과 다른 회사가 먼저 본다');
+  assert.equal(고름({ 갈래: '되돌릴수없음' }), 'gpt 하루, fable 상태표');
+  assert.equal(고름({ 갈래: '되돌릴수없음', 다시: true }), 'gpt 상태표', '고친 뒤에는 한 눈이면 된다');
+  assert.equal(고름({ 화면: true }), 'fable 하루, gpt 상태표');
+  assert.equal(고름({ 화면: true, 제품줄: 60 }), 'fable 하루');
+  assert.equal(고름({ 갈래: '설계글', 둘: true }), 'gpt 설계, fable 설계');
+  assert.equal(고름({ 갈래: '대외글', 화면: true }), 'fable 글');
+  assert.equal(고름({ 갈래: '되돌릴수없음', 누가: 'opus' }), 'opus 하루');
 });
 
 test('결과 글이 깨져도 시험 파일이 있으면 지적으로 살린다', () => {
@@ -180,4 +197,5 @@ test('검수 도구는 비밀값이나 바깥 서비스를 스스로 부르지 �
     assert.doesNotMatch(글, /API_KEY|fetch\(|https?:\/\//, p);
   }
   assert.ok(띄울인자('fable', '사본', '글').includes('--구독만'), 'Claude 눈은 구독만 쓴다');
+  assert.equal(막힌까닭('준비\n[워커] 주간 한도 100% 소진\n\nNode.js v26.13.0\n'), '[워커] 주간 한도 100% 소진', '막힌 까닭은 사람이 알아볼 줄로 남긴다');
 });

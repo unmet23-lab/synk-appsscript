@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { 비밀빼기 } from './검수돌리기.mjs';
+import { 공용뿌리 } from './검수사본.mjs';
 
 const require = createRequire(import.meta.url);
 const 나 = fileURLToPath(import.meta.url);
@@ -17,9 +18,22 @@ export const 눈 = {
   opus: { 이름: 'Opus 5.6', 글자: 'O', 모델: 'claude-opus-5-6' },
 };
 
+/** 워커 도구가 있는 곳. 필요한 폴더만 꺼낸 작업본에는 워커가 부르는 앱 코드가 없으므로, 그때는 공용 작업본의 것을 쓴다. */
+let 워커곳 = '';
+function 워커자리() {
+  const 내것 = path.dirname(path.dirname(나));
+  if (!워커곳) 워커곳 = fs.existsSync(path.join(내것, '../desktop/src/ai-subscriptions.cjs')) ? 내것 : path.join(공용뿌리(내것), 'tools');
+  return 워커곳;
+}
+/** 기록 끝에서 사람이 알아볼 까닭 한 줄을 고른다. */
+export function 막힌까닭(글) {
+  const 줄 = 글.trim().split('\n').map((l) => l.trim()).filter(Boolean);
+  return (줄.findLast((l) => /한도|막힘|실패|시간을 넘|계정이 없|limit|quota|not logged in|unauthorized/i.test(l)) || 줄.findLast((l) => /Error|Cannot find/.test(l)) || 줄.at(-1) || '').slice(0, 260);
+}
+
 /** Codex 안에서 6.3 아스트라를 돌린다. 계정 고르기, 마지막 확인, 샌드박스 준비는 GPT 워커의 것을 그대로 쓴다. */
 async function GPT돌리기(자리, 지시문) {
-  const 워커 = require('../GPT워커.js');
+  const 워커 = require(path.join(워커자리(), 'GPT워커.js'));
   const { 선택, 점검목록 } = await 워커.계정고르기();
   if (!선택) throw new Error(`쓸 수 있는 GPT 계정이 없다: ${점검목록.map((a) => `${a.이름} ${a.까닭 || ''}`).join(', ')}`);
   const 확인 = await 워커.계정실행직전확인({ 선택 });
@@ -34,7 +48,7 @@ async function GPT돌리기(자리, 지시문) {
 
 /** 띄울 명령. Claude 눈은 언제나 구독만 쓴다(API 크레딧 금지). */
 export const 띄울인자 = (누가, 자리, 지시문파일) => 누가 === 'gpt' ? [나, 'gpt', 자리, 지시문파일]
-  : [path.join(path.dirname(path.dirname(나)), '오푸스워커.js'), '--로컬', '--로컬사유', 'env-local', '--구독만', '--기억안함', '--model', 눈[누가].모델, '--작업폴더', 자리, '--지시문', 지시문파일];
+  : [path.join(워커자리(), '오푸스워커.js'), '--로컬', '--로컬사유', 'env-local', '--구독만', '--기억안함', '--model', 눈[누가].모델, '--작업폴더', 자리, '--지시문', 지시문파일];
 
 /** 눈 하나를 띄우고 끝까지 기다린다 → { 됨, 까닭, 분 }. 결과는 사본의 재현/에 남는다. */
 export function 눈띄우기(누가, { 자리, 지시문파일, 기록파일 }) {
@@ -49,8 +63,7 @@ export function 눈띄우기(누가, { 자리, 지시문파일, 기록파일 }) 
     }, 50 * 분);
     const 마침 = (코드) => {
       clearTimeout(시계); fs.closeSync(기록);
-      const 꼬리 = fs.readFileSync(기록파일, 'utf8').trim().split('\n').slice(-3).join(' ').slice(-300);
-      끝({ 됨: 코드 === 0, 까닭: 코드 === 0 ? '' : 꼬리 || `종료 ${코드}`, 분: Math.round((Date.now() - 시작) / 6000) / 10 });
+      끝({ 됨: 코드 === 0, 까닭: 코드 === 0 ? '' : 막힌까닭(fs.readFileSync(기록파일, 'utf8')) || `종료 ${코드}`, 분: Math.round((Date.now() - 시작) / 6000) / 10 });
     };
     자식.on('error', (e) => { fs.appendFileSync(기록파일, e.message); 마침(-1); });
     자식.on('close', 마침);

@@ -20,6 +20,7 @@ const 되돌릴수없는것 = [
 const 글이나시험 = /(?:^|\/)tests?\/|\.(?:test|spec)\.[cm]?[jt]sx?$|_test\.py$|\.(?:md|txt|csv|jsonl)$|^docs\/_ops\//i;
 const 안쪽 = /^(?:tools|\.github|\.claude)\//;
 const 화면꼴 = /\.(?:html|css|jsx|tsx|svelte|vue)$|(?:^|\/)(?:renderer|ui|screens?|components?|views?)\//i;
+const 대외글 = /(?:^|\/)[^/]*(?:제안서|지원서|신청서|소개서|사업계획서|소개글|판매글|상세페이지|보도자료)[^/]*\.(?:md|txt|html?)$/;
 const 만든것 = /(?:^|\/)(?:dist|build|vendor|bundle)\/|\.min\.|(?:package-lock|pnpm-lock)|\.(?:png|jpe?g|webp|gif|mp[34]|wav|m4a|woff2?|ttf|pdf|zip|ico|glb)$/i;
 
 export const 큰안쪽줄 = 300;   // 안쪽 도구라도 이만큼 새로 지으면 한 눈이 본다
@@ -44,6 +45,8 @@ export function 다른관문(파일들) {
 /** 바뀐 것의 성질 → 얼마나 깊게 볼까. 파일들: [{ 경로, 더함, 뺌 }] */
 export function 갈래정하기(파일들) {
   const 코드 = 코드만(파일들);
+  const 글 = 파일들.find((f) => 대외글.test(슬래시(f.경로)));
+  if (글 && 코드.every((f) => 대외글.test(f.경로))) return { 갈래: '대외글', 까닭: 글.경로, 화면: 코드.length > 0 };
   const 화면 = 코드.some((f) => 화면꼴.test(f.경로));
   for (const [식, 무엇] of 되돌릴수없는것) {
     const 걸린 = 코드.find((f) => 식.test(f.경로) && !화면꼴.test(f.경로)); // 화면은 보여 주기만 한다
@@ -123,6 +126,7 @@ export function 보고글(기록) {
   const 막음 = 진짜.filter(막는가), 그밖 = 진짜.filter((f) => !막는가(f) && f.판정 !== '전부터있던흠'), 옛것 = 진짜.filter((f) => f.판정 === '전부터있던흠');
   if (막음.length) { 줄.push(`고쳐야 닫히는 것 ${막음.filter((f) => !풀림.has(f.상태)).length}개`); 막음.forEach(하나); }
   if (그밖.length) { 줄.push('', `고치면 좋은 것 ${그밖.length}개(닫는 데 걸리지 않는다)`); 그밖.forEach(하나); }
+  if (진짜.some((f) => f.판정 === '읽어서찾음' && !풀림.has(f.상태))) 줄.push('', '글로 찾은 것은 인용한 글이 사라져야 저절로 풀린다. 다른 자리를 고쳐 풀었으면 넘김에 「고쳤다」와 그 자리를 적어 닫는다.');
   if (옛것.length) { 줄.push('', `전부터 있던 흠 ${옛것.length}개(이번 일이 아니면 맡은 곳에 알린다)`); 옛것.forEach(하나); }
   const 버림 = 기록.지적.length - 진짜.length;
   if (버림) 줄.push('', `시험도 인용도 뒷받침하지 못해 버린 지적 ${버림}개: ${기록.지적.filter((f) => !진짜인가(f)).map((f) => `${f.번호} ${f.제목}(${f.판정})`).join(', ').slice(0, 600)}`);
