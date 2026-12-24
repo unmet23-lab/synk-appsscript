@@ -1,6 +1,6 @@
 'use strict';
 // Flow 4K 업스케일 공용 규칙(2026-12-09 Claude) — tools/플로우영상.js(CommonJS) · tools/플로우영상/up4k.mjs(ESM dynamic import) · tests/플로우영상.test.js가 같이 쓴다.
-// 브라우저 · 파일 없이 도는 순수 함수만 둔다: 다운로드 메뉴에서 4K 업스케일 항목 하나 고르기, 받은 파일 해상도 검사, 페이지 글의 오류 신호 읽기,
+// 브라우저 · 파일 없이 도는 순수 함수만 둔다: 다운로드 메뉴에서 4K 업스케일 항목 하나 고르기, 받은 파일 해상도 검사, 페이지 글의 오류 신호 읽기, 4K 요청의 답에서 거절 읽기,
 // 다운로드 폴더 파일 이름이 이 판의 4K인지 보기, 상세 주소에서 카드 id 뽑기.
 // 「크레딧 추가」 · 업그레이드 · 구독 · 요금제 · 결제 · 구매 · 충전 항목은 4K 글이 있어도 고르지 않는다(tools/플로우영상/lib.mjs 머리의 금지 조항).
 
@@ -114,7 +114,67 @@ function hasUpscaleErrorText(text) {
   return null;
 }
 
+/** 「4K 업스케일」을 누를 때 나가는 요청(batchexecute, rpcids에 p0UkFb)의 주소인가 */
+function isUpscaleRequestUrl(url) {
+  const s = String(url || '');
+  const m = /\/batchexecute\?/.test(s) && s.match(/[?&]rpcids=([^&#]*)/);
+  return Boolean(m) && m[1].split(/,|%2C/i).includes('p0UkFb');
+}
+
+/** 그 요청의 답에서 거절을 읽는다 → { kind, code, text } 또는 null(받아들임 · 모르는 답).
+ *  Flow는 거절해도 화면에 아무 말을 띄우지 않고 HTTP 200 답 안에만 적는다(12-22 · 12-23 실측). 답은 JSON 줄이 이어진 글이고, 호출 하나의 답은
+ *  ["wrb.fr","<이름>",<결과 또는 null>,null,null,<오류 또는 null>,…]이다. 4K 호출의 답이 모두 결과 없이 PUBLIC_ERROR_…를 달고 있을 때만 거절로 읽는다.
+ *  읽는 까닭은 360초를 다 기다리지 않으려는 것뿐이다. 거절로 읽어도 접수 잠금은 그대로 두니, 잘못 읽어도 같은 카드를 두 번 누르지 않는다 */
+function upscaleRefusal(body) {
+  const 답들 = [];
+  for (const line of String(body || '').split(/\r?\n/)) {
+    if (!line.startsWith('[')) continue;
+    let 줄 = null;
+    try { 줄 = JSON.parse(line); } catch { return null; }
+    답들.push(...줄.filter((r) => Array.isArray(r) && r[0] === 'wrb.fr' && r[1] === 'p0UkFb'));
+  }
+  const 코드들 = 답들.map((r) => (r[2] == null ? JSON.stringify(r[5] || null).match(/"PUBLIC_ERROR_[A-Z0-9_]+"/g) : null));
+  if (!코드들.length || 코드들.some((c) => !c)) return null;
+  const 모두 = 코드들.flat().map((c) => c.slice(1, -1));
+  const code = 모두.find((c) => /UNUSUAL_ACTIVITY/.test(c)) || 모두[0];
+  if (/UNUSUAL_ACTIVITY/.test(code)) return { kind: 'abnormal', code, text: `비정상적인 활동 — 구글이 4K 요청을 거절함(${code})` };
+  return { kind: 'upscaleError', code, text: `업스케일 요청 실패 — 구글이 거절함(${code})` };
+}
+
+/** 4K 실행이 계정 기록에 끝내 못 적은 마지막 줄 하나를 두는 곁 파일의 이름. 막혔는지 볼 때는 기록과 함께 읽는다(blockedToday) */
+const sideLog = (기록, 계정) => `${기록}.${String(계정 || '').replace(/[^A-Za-z0-9_-]/g, '_')}.4k`;
+
+const 사케칸 = ['사케막힘', '사케누름', '사케받음', '사케안누름'];
+/** 그 줄을 적은 때. 적은때는 12-24부터 적으니, 그 앞의 줄은 적힌 일의 때로 본다 */
+const 적은때 = (r) => [r.적은때, ...사케칸.map((k) => r[k])].find(Number.isFinite);
+
+/** 계정 기록(flow_계정.json.jsonl) 글과 곁 파일 글에서 그 계정의 마지막 4K 줄이 오늘(KST)의 막힘이면 { 때, 까닭 }, 아니면 null. 앞의 줄은 보지 않는다.
+ *  한 글 안에서는 뒤에 있는 줄이, 두 글 사이에서는 나중에 적은 줄이 마지막이다. 그래서 곁 파일을 못 지워 옛 줄이 남아도 그 뒤에 기록에 적은 줄을 뒤집지 않는다.
+ *  줄은 up4k.mjs만, 계정 크레딧 잠금을 쥔 채로 덧붙인다: 사케누름(4K를 누르러 Flow를 열기 앞) · 사케막힘(누른 뒤 못 받음 · 계정 경고) · 사케받음(값을 치르고 받음) · 사케안누름(적어 두고 못 눌렀거나, 눌렀지만 요청이 나가지 않음).
+ *  메일 해시가 지금 메일의 것과 같은 줄만 본다 — 계정 이름에 이은 메일을 바꾸면 옛 메일의 막힘은 새 메일의 것이 아니다.
+ *  깨진 줄이 있으면 그것이 막힘이었는지 알 수 없어 던진다. 까닭 글에 그 줄을 싣지 않는다 — 「비정상…」이라는 말이 들어 있으면 부르는 쪽이 새 경고로 읽는다.
+ *  inLock은 그 잠금을 쥔 up4k.mjs만 참으로 준다: 결과 없이 남은 누름은 앞 실행이 중간에 끊겼거나 결과를 못 적은 것이다. 화면에서 경고를 봤는지 알 수 없으니 막힘으로 본다. 잠금 밖에서는 지금 누르고 기다리는 중일 수 있어 막힘으로 보지 않는다 */
+function blockedToday(글들, account, emailHash, { now = Date.now(), inLock = false } = {}) {
+  const 날 = (t) => Math.floor((t + 9 * 3600_000) / 86_400_000);
+  let 끝 = null;
+  for (const 글 of [].concat(글들)) {
+    let 줄 = null;
+    for (const line of String(글 || '').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      let r = null;
+      try { r = JSON.parse(line); } catch { throw new Error('멈춤 — 계정 기록에 깨진 줄이 있어 오늘 막혔는지 모름'); }
+      if (r && r.계정 === account && r.메일해시 === emailHash && 사케칸.some((k) => Number.isFinite(r[k]))) 줄 = r;
+    }
+    if (줄 && (!끝 || 적은때(줄) >= 적은때(끝))) 끝 = 줄;
+  }
+  if (!끝) return null;
+  const 막힘 = Number.isFinite(끝.사케막힘) ? { 때: 끝.사케막힘, 까닭: String(끝.사케까닭 || '') }
+    : inLock && Number.isFinite(끝.사케누름) ? { 때: 끝.사케누름, 까닭: '앞 실행이 결과를 못 남김' } : null;
+  return 막힘 && 날(막힘.때) === 날(now) ? 막힘 : null;
+}
+
 module.exports = {
   MAX_4K_COST, MIN_4K_SHORT_SIDE, MIN_4K_LONG_SIDE,
-  pick4kMenuItem, isValid4kDims, hasUpscaleErrorText, matchesExpected4kDownloadName, editIdFromUrl,
+  pick4kMenuItem, isValid4kDims, hasUpscaleErrorText, matchesExpected4kDownloadName, editIdFromUrl, isUpscaleRequestUrl, upscaleRefusal,
+  blockedToday, sideLog,
 };

@@ -93,6 +93,47 @@ class 예약시험(바탕):
         hf.예약하기(250, '나', 한도, 여유초=0, 지금=time.time() - hf.예약덤초 - 300)   # 이미 만료된 때로 잡은 것
         hf.예약하기(290, '다', 한도, 여유초=0)
 
+    def test_장부를_다른_프로그램이_잠깐_쥐어도_다시_적는다(self):
+        # 값을 치른 뒤 예약을 풀다 멈추면 받은 것까지 잃는다
+        진짜, 막힘 = os.replace, {}
+
+        def 잠깐쥠(앞, 뒤):
+            이름 = Path(뒤).name
+            막힘[이름] = 막힘.get(이름, 0) + 1
+            if 막힘[이름] <= 3:
+                raise PermissionError(13, '쥐고 있음', str(뒤))
+            return 진짜(앞, 뒤)
+
+        id가 = hf.예약하기(250, '가', hf.한도풀기(원본(300)), 여유초=0)
+        with patch.object(hf.os, 'replace', 잠깐쥠), patch.object(hf.time, 'sleep'):
+            hf.예약풀기(id가)
+        self.assertEqual((막힘, hf._장부(hf.상태폴더())), ({'푼예약.json': 4, '예약.json': 4}, (1, set())))
+        with patch.object(hf.os, 'replace', side_effect=PermissionError(13, '쥐고 있음')) as 바꿈, patch.object(hf.time, 'sleep'), self.assertRaises(PermissionError):
+            hf._json쓰기(hf.상태폴더() / '예약.json', [])
+        self.assertEqual(바꿈.call_count, 20, '끝없이 붙들지 않는다')
+
+    def test_장부를_바꿔_놓는_순간에_읽다_거절되면_다시_읽는다(self):
+        hf.예약풀기(hf.예약하기(10, '남', hf.한도풀기(원본(300))))
+        id가 = hf.예약하기(250, '가', hf.한도풀기(원본(300)), 여유초=0)
+        hf.멈추기('시험')
+        진짜, 막힘 = Path.read_text, {}
+
+        def 잠깐못읽음(p, *인자, **이름인자):
+            막힘[p.name] = 막힘.get(p.name, 0) + 1
+            if 막힘[p.name] <= 3:
+                raise PermissionError(13, '바꾸는 중', str(p))
+            return 진짜(p, *인자, **이름인자)
+
+        with patch.object(Path, 'read_text', 잠깐못읽음):
+            self.assertEqual((hf._장부(hf.상태폴더()), hf.멈춤보기()['까닭']), ((1, {id가}), '시험'))
+        self.assertEqual(막힘, {'푼예약.json': 4, '예약.json': 4, '멈춤.json': 4})
+        with patch.object(Path, 'read_text', side_effect=PermissionError(13, '바꾸는 중')) as 읽기:   # 끝내 못 읽으면 남의 예약이나 멈춤이 없는 것으로 치지 않는다
+            for 일 in (lambda: hf.예약하기(10, '나', hf.한도풀기(원본(300)), 여유초=0), hf.멈춤보기):
+                읽기.reset_mock()
+                with self.assertRaises(PermissionError):
+                    일()
+                self.assertEqual(읽기.call_count, 20)
+
     def test_죽은_잠금은_60초_뒤에_걷는다(self):
         자물쇠 = Path(self.temp.name) / '예약.lock'
         자물쇠.write_text('')
@@ -125,6 +166,73 @@ class 부르기시험(바탕):
             self.부르기()                       # 100초 필요, 100 − 30 = 70
         self.assertEqual(self.클라.불림, [])
 
+    def test_한도를_읽는_사이_다른_호출이_끝나면_다시_읽고_잡는다(self):
+        for 예상초, 됨 in ((120, False), (60, True)):      # 남이 쓰기 앞의 200초로 보면 둘 다 들지만, 남이 쓴 뒤의 100초에는 뒤엣것만 든다
+            남, 읽음 = hf.예약하기(100, '남', hf.한도풀기(원본(1000))), []
+
+            def 읽기(토큰):      # 처음 읽은 값은 남이 쓰기 앞의 것이다. 그 답이 오는 사이 남이 100초를 쓰고 예약을 푼다
+                읽음.append(len(self.클라.불림))
+                if len(읽음) == 1:
+                    hf.예약풀기(남)
+                    return 원본(200)
+                return 원본(100 - 60 * len(self.클라.불림))
+
+            with patch.object(hf, '_한도원본', 읽기):
+                if 됨:
+                    self.assertEqual(self.부르기(예상초=예상초)['쓴초'], 60.0)
+                else:
+                    with self.assertRaisesRegex(hf.한도모자람, '남은 100초'):
+                        self.부르기(예상초=예상초)
+            self.assertEqual((읽음[:2], len(self.클라.불림)), ([0, 0], int(됨)))
+        # 읽는 사이 새로 잡아 쓰고 벌써 푼 것은 앞뒤 어느 목록에도 없다. 푼 예약의 수가 늘어난 것으로 알고 다시 읽는다
+        읽음 = []
+
+        def 잡고풂(토큰):
+            읽음.append(1)
+            if len(읽음) > 1:
+                return 원본(100)
+            hf.예약풀기(hf.예약하기(100, '남', hf.한도풀기(원본(1000))))
+            return 원본(200)
+
+        with patch.object(hf, '_한도원본', 잡고풂), self.assertRaisesRegex(hf.한도모자람, '남은 100초'):
+            self.부르기(예상초=120)
+        self.assertEqual((len(읽음), len(self.클라.불림)), (2, 1))
+        # 수를 세지 않는 옛 판의 도구가 풀었거나 잡아 둔 때가 지나 사라진 예약은 목록에서 없어진 것으로 안다
+        hf.예약하기(100, '남', hf.한도풀기(원본(1000)))
+        읽음 = []
+
+        def 사라짐(토큰):
+            읽음.append(1)
+            if len(읽음) > 1:
+                return 원본(100)
+            hf._json쓰기(hf.상태폴더() / '예약.json', [])
+            return 원본(200)
+
+        with patch.object(hf, '_한도원본', 사라짐), self.assertRaisesRegex(hf.한도모자람, '남은 100초'):
+            self.부르기(예상초=120)
+        self.assertEqual((len(읽음), len(self.클라.불림)), (2, 1))
+        # 그사이 새로 잡은 것은 장부에 있으니 다시 읽지 않고 그만큼 뺀다. 남이 넘겨서 멈춤이 걸렸으면 다시 볼 때 멈춘다
+        읽음 = []
+
+        def 새로잡음(토큰):
+            읽음.append(1)
+            hf.예약하기(100, '남', hf.한도풀기(원본(1000)))
+            return 원본(200)
+
+        with patch.object(hf, '_한도원본', 새로잡음), self.assertRaisesRegex(hf.한도모자람, '예약 100초'):
+            self.부르기(예상초=120)
+        self.assertEqual(len(읽음), 1)
+
+        def 넘기고끝남(토큰):
+            for x in hf._예약읽기(hf.상태폴더(), time.time()):
+                hf.예약풀기(x['id'])
+            hf.멈추기('남이 넘김')
+            return 원본(200)
+
+        with patch.object(hf, '_한도원본', 넘기고끝남), self.assertRaisesRegex(hf.멈춰있음, '남이 넘김'):
+            self.부르기(예상초=60)
+        self.assertEqual(len(self.클라.불림), 1)
+
     def test_배수는_필요초를_곱한다(self):
         self.한도들 = [원본(250), 원본(240)]
         self.부르기(배수=2)                      # 100 × 2 = 200 ≤ 250 − 30
@@ -142,6 +250,12 @@ class 부르기시험(바탕):
         with self.assertRaises(hf.멈춰있음):   # 다음 호출은 막힌다
             self.부르기(예상초=10)
         self.assertEqual(len(self.클라.불림), 1)
+
+    def test_넘친_뒤에_예약을_못_풀어도_멈춤은_남는다(self):
+        self.한도들 = [원본(50), 원본(0, 넘친=40)]
+        with patch.object(hf, '예약풀기', side_effect=TimeoutError('장부 잠금을 못 얻음')), self.assertRaises(TimeoutError):
+            self.부르기(예상초=10)
+        self.assertIn('넘친 초', hf.멈춤보기()['까닭'])
 
     def test_이미_넘친_초가_있으면_부르지_않고_멈춘다(self):
         self.한도들 = [원본(0, 넘친=5)]

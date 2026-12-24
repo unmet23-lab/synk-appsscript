@@ -23,7 +23,7 @@ delete process.env.SYNK_FLOW_DAILY_CAP;
 /** 자식 CLI env — 바깥 SYNK_FLOW_DAILY_CAP · 가짜 브라우저 설정을 지운다(GPT 6.2 P3-2) */
 function 깨끗한env() {
   const e = { ...process.env };
-  for (const k of ['SYNK_FLOW_DAILY_CAP', 'SYNK_FLOW_EGO_BROWSER', 'FAKE_FLOW']) delete e[k];
+  for (const k of ['SYNK_FLOW_DAILY_CAP', 'SYNK_FLOW_EGO_BROWSER', 'FAKE_FLOW', 'SYNK_FLOW_POLISH', 'FAKE_POLISH']) delete e[k];
   return e;
 }
 const 공통 = fs.readFileSync(path.join(__dirname, '..', 'docs', '마케팅', 'LAB_하루두편_설계_20261110', '영상_공통글.txt'), 'utf8').trim();
@@ -1011,16 +1011,55 @@ if (종류 === 'r01') {
   out({ step: '생성 시작 누름' });
   out({ step: '받음 ' + v4.id });
 } else if (종류 === 'up4k') {
-  // 가짜 4K: 라운드 중복 · 경고 · 실패를 흉내 내거나, 시험이 ffmpeg로 만든 mp4(2160×3840 또는 720×1280)를 destPath로 복사한다.
-  // 중복은 진짜 up4k처럼 공간을 열지 않고 한 줄만 낸다. 실패는 _4k.mp4를 남기지 않는다
+  // 가짜 4K — 진짜 up4k.mjs와 같은 차례로 단계와 계정 기록 줄(사케누름 → 화면 → 누름 → 사케받음 · 사케막힘 · 사케안누름)을 낸다. 시험이 ffmpeg로 만든 mp4(2160×3840 또는 720×1280)를 destPath로 복사한다.
+  // 중복은 진짜처럼 공간을 열지 않고 한 줄만 낸다. 못누름(잠금을 못 얻음) · 남이받음 · 첫줄못적음은 화면을 열기 전, 경고 · 실패(구글이 안 내줌) · 화면탓(우리 쪽 사정) · 끊김 · 매달림은 화면을 열고 누르기 전, 누른뒤실패 · 누른뒤끊김 · 저장실패 · 장부실패 · 받은뒤경고는 누른 뒤의 일이다.
+  // 못적음은 결과 줄을 못 적은 때, 무료다시는 값이 없는 누름. 앞실행받음은 이 실행이 잠금을 기다리는 사이 앞 실행이 받았다고 적은 때.
+  // 남이받음은 앞서 끊긴 실행이 그사이 4K를 받아 둔 때다 — 「장부」면 장부에도 적었고, 「딴크기」면 장부에 적힌 크기가 그 파일과 다르고, 「파일만」이면 아직 못 적었다
   if (걸림(cfg.중복)) { out({ step: '중복 — 그만둠' }); process.exit(0); }
   out({ step: '작업 공간 엶', space: 'fake' });
-  if (걸림(cfg.경고)) { 경고줄(); out({ step: '끝', stop: '비정상적인 활동' }); process.exit(1); }
-  if (걸림(cfg.실패)) { out({ step: '오류', e: '멈춤 — 4K 업스케일 항목이 없음' }); out({ step: '끝', stop: '실패' }); process.exit(1); }
-  if (cfg.가짜4k원본) fs.copyFileSync(cfg.가짜4k원본, v4.destPath);
-  if (cfg.크레딧뒤 != null) out({ step: '크레딧 업스케일 끝 ' + v4.id + '_' + v4.판, credits: cfg.크레딧뒤, account: v4.account, emailOk: true, email: v4.account === '77yuhbs' ? '77yuhbs@gmail.com' : v4.account === 'unmet23' ? 'unmet23@gmail.com' : null });
-  out({ step: '4K 받음 ' + v4.id + '_' + v4.판, dest: v4.destPath });
-  out({ step: '끝' });
+  const 이름 = v4.id + '_' + v4.판;
+  const 메일 = { '77yuhbs': '77yuhbs@gmail.com', unmet23: 'unmet23@gmail.com' }[v4.account] || JSON.parse(fs.readFileSync(path.join(path.dirname(process.env.SYNK_FLOW_ACCOUNTS), 'flow_메일.json'), 'utf8'))[v4.account];
+  const 메일해시 = require('node:crypto').createHash('sha256').update(메일.toLowerCase()).digest('hex').slice(0, 16);
+  const 적기 = (칸) => fs.appendFileSync(v4.막힘기록, '\\n' + JSON.stringify({ 계정: v4.account, 메일해시, ...칸, 적은때: Date.now() }) + '\\n');
+  if (cfg.앞실행받음) 적기({ 사케받음: Date.now() });
+  const { blockedToday, sideLog } = require(${JSON.stringify(path.join(__dirname, '..', 'tools', '플로우영상', 'up4k-match.cjs'))});
+  const 앞막힘 = blockedToday([v4.막힘기록, sideLog(v4.막힘기록, v4.account)].map((p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '')), v4.account, 메일해시, { inLock: true });
+  const 끝냄 = (e, google = true) => { if (e) out({ step: '오류', e: 'Error: ' + e, ...(google ? { google } : {}) }); out({ step: '끝', stop: e ? 'Error: ' + e : null }); process.exit(0); };
+  if (걸림(cfg.못누름)) 끝냄('멈춤 — 크레딧 잠금을 400초 안에 못 잡음', false);
+  if (v4.막힘보기 && 앞막힘) 끝냄('멈춤 — 잠금을 기다리는 사이 ' + v4.account + '의 구글 4K가 오늘 막힘 — 누르지 않음');
+  if (cfg.남이받음) {
+    fs.copyFileSync(cfg.가짜4k원본, v4.destPath);
+    const f = path.join(v4.편, '영상칸', 'flow', 'results.json');
+    const res = JSON.parse(fs.readFileSync(f, 'utf8'));
+    if (cfg.남이받음 !== '파일만') fs.writeFileSync(f, JSON.stringify({ ...res, [v4.run]: { ...res[v4.run], upscale4k: { take: v4.판, dest: v4.destPath, size: fs.statSync(v4.destPath).size + (cfg.남이받음 === '딴크기' ? 1 : 0), upscaledAt: '이번' } } }));
+    끝냄('멈춤 — 잠금을 기다리는 사이 이 판의 4K가 생김 — 새로 받지 않음', false);
+  }
+  const 못적은줄 = (result) => out({ step: '4K 계정 기록 못 적음 ' + 이름, e: 'EBUSY: resource busy', result });
+  if (걸림(cfg.첫줄못적음)) { 못적은줄(false); 끝냄('멈춤 — 계정 기록을 못 적어 Flow를 열지 않음', false); }
+  적기({ 사케누름: Date.now() });
+  const 되돌림 = () => (cfg.못적음 ? 못적은줄(true) : 적기(앞막힘 ? { 사케막힘: 앞막힘.때, 사케까닭: 앞막힘.까닭 } : { 사케안누름: Date.now() }));
+  if (걸림(cfg.경고)) { 적기({ 사케막힘: Date.now(), 사케까닭: '「비정상적인 활동」(프로젝트)' }); 끝냄('멈춤 — 「비정상적인 활동」(프로젝트)'); }
+  if (걸림(cfg.실패)) { 되돌림(); 끝냄('멈춤 — 4K 업스케일 항목이 없음'); }
+  if (걸림(cfg.화면탓)) { 되돌림(); 끝냄('멈춤 — 상세를 열 카드를 하나로 못 좁힘(0개)', false); }
+  if (걸림(cfg.끊김)) process.exit(1);
+  if (걸림(cfg.매달림)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000);
+  out({ step: '4K 누름 ' + 이름 });
+  if (걸림(cfg.누른뒤끊김)) process.exit(1);
+  const 못받음 = 걸림(cfg.누른뒤실패) ? cfg.누른뒤글 || '멈춤 — 360초 안에 4K 파일을 못 받음(다시 누르지 않음)' : null;
+  if (!못받음 && !걸림(cfg.저장실패) && cfg.가짜4k원본) fs.copyFileSync(cfg.가짜4k원본, v4.destPath);
+  const 뒤경고 = 걸림(cfg.받은뒤경고) ? '멈춤 — 「비정상적인 활동」(받은 뒤)' : null;
+  if (뒤경고) out({ step: '4K 끝 크레딧 못 읽음 ' + 이름, e: 뒤경고 });
+  const 저장실패 = 걸림(cfg.저장실패);
+  if (cfg.못적음) 못적은줄(true);
+  else if (못받음 || 뒤경고) 적기({ 사케막힘: Date.now(), 사케까닭: (못받음 || 뒤경고).replace('멈춤 — ', '') });
+  else if (!cfg.무료다시 && !저장실패) 적기({ 사케받음: Date.now() });
+  else 되돌림();
+  if (못받음) 끝냄(못받음);
+  if (저장실패) 끝냄('EBUSY: resource busy or locked, copyfile', false);
+  if (걸림(cfg.장부실패)) 끝냄('멈춤 — 4K는 받았지만 results.json에 기록 못 함', false);
+  if (cfg.크레딧뒤 != null) out({ step: '크레딧 업스케일 끝 ' + 이름, credits: cfg.크레딧뒤, account: v4.account, emailOk: true, email: v4.account === '77yuhbs' ? '77yuhbs@gmail.com' : v4.account === 'unmet23' ? 'unmet23@gmail.com' : null });
+  out({ step: '4K 받음 ' + 이름, dest: v4.destPath });
+  끝냄(null);
 }
 `;
 const 계정넷 = ['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25'];
@@ -1944,19 +1983,72 @@ test('업스케일계정검사 — 메일 · 바닥은 지키고 일일 상한(1
 });
 
 let 가짜영상캐시 = null;
-/** ffmpeg로 1프레임 mp4 둘(2160×3840 · 720×1280)을 한 번만 만든다 */
+/** ffmpeg로 mp4 셋을 한 번만 만든다: 한 장짜리 2160×3840과 1080×1920, 실제 장면처럼 아흔여섯 장(4초)인 720×1280 */
 function 가짜영상() {
   if (가짜영상캐시) return 가짜영상캐시;
   const d = fs.mkdtempSync(path.join(os.tmpdir(), '플로우4k영상-'));
-  const 만들기 = (w, h) => {
+  const 만들기 = (w, h, 장 = 1) => {
     const f = path.join(d, `${w}x${h}.mp4`);
-    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=gray:s=${w}x${h}:d=0.1`, '-frames:v', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', f], { encoding: 'utf8' });
+    const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=gray:s=${w}x${h}:r=24:d=5`, '-frames:v', String(장), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', f], { encoding: 'utf8' });
     assert.equal(r.status, 0, `ffmpeg 실패: ${r.stderr}`);
     return f;
   };
-  가짜영상캐시 = { d, k4: 만들기(2160, 3840), p720: 만들기(720, 1280) };
+  가짜영상캐시 = { d, k4: 만들기(2160, 3840), p720: 만들기(720, 1280, 96), hd: 만들기(1080, 1920) };
   return 가짜영상캐시;
 }
+/** 영상으로는 그대로 읽히지만 내용은 달라지게 mp4 끝에 글을 담은 빈 상자(free)를 붙인다 */
+const 상자붙이기 = (p, 글 = '') => {
+  const 덧 = Buffer.concat([Buffer.alloc(8), Buffer.from(글.padEnd(56, ' '), 'utf8')]);
+  덧.writeUInt32BE(덧.length, 0);
+  덧.write('free', 4, 'latin1');
+  fs.appendFileSync(p, 덧);
+};
+const 앞지문 = (p) => require('node:crypto').createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 16);
+
+/* 가짜 tools/고화질손질.py(SYNK_FLOW_POLISH) — 불린 인자를 log에 적고 1080×1920 판을 나올 자리에 만든다. 판의 끝에는 「<길 원본이름 원본지문>」을 붙여 vid에 어느 판이 들어갔는지 가리고,
+ * 옆 파일(<나올>.재료)에 진짜처럼 원본(구글은 4K도)의 내용 지문과 키운 구간을 적어 맞는 판인지 가린다. 장 수는 원본에서 재며, 구간이 그 밖에서 시작하면 틀린 부름이다. 원본은 720p를 쓸 수 있는지만 본다.
+ * FAKE_POLISH = { log, hd, 실패: { 원본|구글|서버: { 코드, 까닭 } }, 죽음: 길, 다른크기: 파일, 원본바뀜: 길(답을 내기 바로 앞에 원본이 바뀐다) } */
+const 가짜손질 = `'use strict';
+const fs = require('node:fs');
+const cfg = JSON.parse(process.env.FAKE_POLISH || '{}');
+const a = process.argv.slice(2);
+const 길 = a[0];
+const 자리 = [];
+const 깃 = {};
+for (let i = 1; i < a.length; i += 1) {
+  if (a[i] === '--구간' || a[i] === '--메모') { 깃[a[i]] = a[i + 1]; i += 1; } else if (a[i].startsWith('--')) 깃[a[i]] = true; else 자리.push(a[i]);
+}
+const src = 자리[0];
+const out = 자리[자리.length - 1];
+const 받는것 = { 원본: [1, ['--json']], 구글: [3, ['--json', '--다시']], 서버: [2, ['--json', '--다시', '--구간', '--메모', '--있던것만']] }[길];
+if (!받는것 || 자리.length !== 받는것[0] || Object.keys(깃).some((k) => !받는것[1].includes(k))) { console.error('usage: 고화질손질.py'); process.exit(2); }
+fs.appendFileSync(cfg.log, JSON.stringify({ 길, 자리, 깃 }) + '\\n');
+const 끝 = (o, 코드) => { console.log('경고: 가짜 손질기의 다른 줄'); console.log(JSON.stringify(o)); process.exit(코드); };
+const 실패 = (cfg.실패 || {})[길];
+if (실패 && 실패.코드 === 6) 끝({ ok: false, ...실패 }, 6); // 이 PC의 메모리는 무엇보다 먼저 본다
+const 지문글 = (b) => require('node:crypto').createHash('sha256').update(b).digest('hex').slice(0, 16);
+const 지문 = (p) => 지문글(fs.readFileSync(p));
+const 원본글 = fs.readFileSync(src);
+const 장 = 원본글.readUInt32BE(원본글.indexOf('stsz') + 12);
+const 구간 = 깃['--구간'] ? 깃['--구간'].split('-').map(Number) : [0, 장 - 1];
+if (구간[0] >= 장) 끝({ ok: false, 코드: 2, 까닭: '구간이 영상 밖에서 시작함' }, 2);
+구간[1] = Math.min(구간[1], 장 - 1);
+const 재료 = { 길, 원본: 지문글(원본글), 사케: 길 === '구글' ? 지문(자리[1]) : null, 구간 };
+const 됨 = (o) => { if (cfg.원본바뀜 === 길) fs.appendFileSync(src, Buffer.from([0, 0, 0, 8, 102, 114, 101, 101])); 끝({ ok: true, 방식: 길, 지문: 재료.원본, 장, ...o }, 0); };
+const 적힌 = 길 !== '원본' && fs.existsSync(out) && fs.existsSync(out + '.재료') ? JSON.parse(fs.readFileSync(out + '.재료', 'utf8')) : null;
+const 있음 = 적힌 && 적힌.길 === 길 && 적힌.원본 === 재료.원본 && 적힌.사케 === 재료.사케 && 적힌.구간[0] <= 구간[0] && 구간[1] <= 적힌.구간[1];
+if (있음) 됨({ 재사용: true, 나옴: out, ...(길 === '서버' ? { 구간: 적힌.구간 } : {}) });
+if (깃['--있던것만']) 끝({ ok: false, 코드: 5, 까닭: '맞는 판이 없음' }, 5);
+if (cfg.죽음 === 길) { console.error('Traceback\\nModuleNotFoundError: cv2'); process.exit(1); }
+if (실패) 끝({ ok: false, ...실패 }, 실패.코드);
+if (길 === '원본') 됨({});
+const 꼬리 = Buffer.from('    free<' + 길 + ' ' + require('node:path').basename(src) + ' ' + 재료.원본 + '>', 'utf8');
+꼬리.writeUInt32BE(꼬리.length, 0);
+fs.writeFileSync(out, Buffer.concat([fs.readFileSync(cfg.다른크기 || cfg.hd), 꼬리]));
+fs.writeFileSync(out + '.재료', JSON.stringify(재료));
+됨(길 === '서버' ? { 재사용: false, 나옴: out, 구간, 쓴초: 64, 남은초: 1250.4 }
+  : { 재사용: false, 나옴: out, 얼굴금전: 4.69, 얼굴금뒤: 1.32, 채운장: cfg.채운장 || 0 });
+`;
 process.on('exit', () => { if (가짜영상캐시) fs.rmSync(가짜영상캐시.d, { recursive: true, force: true }); });
 
 /** 4K 시험 편 — 샷마다 받음/<칸>_a.mp4(720p)와 새 꼴 굽기 기록(계정 · 주소 · 받은 파일)을 둔다 */
@@ -1967,11 +2059,13 @@ function 사케판({ 샷들 = ['S1'], 계정 = '77yuhbs' } = {}) {
   const 받음 = path.join(편폴더, '영상칸', '받음');
   fs.mkdirSync(받음, { recursive: true });
   fs.mkdirSync(path.join(편폴더, '영상칸', 'flow'), { recursive: true });
-  const res = { _projects: { omni: 'https://flow.example/p77', 'omni@unmet23': 'https://flow.example/p23' } };
-  // 720p 판은 10분 전에 받은 것으로 둔다 — Windows copyFileSync는 원본 수정 시각을 옮겨, 캐시 4K가 720p보다 옛것으로 잘못 보일 수 있다(GA7 신선도 검사)
+  const res = { _projects: { omni: 'https://flow.example/p77', 'omni@unmet23': 'https://flow.example/p23', 'omni@yuhobuilds': 'https://flow.example/pyh' } };
+  // 720p 판은 10분 전에, 4K는 지금 받은 것으로 둔다 — Windows copyFileSync는 원본 수정 시각을 옮겨, 한 번 만들어 돌려 쓰는 가짜 4K가 720p보다 옛것으로 잘못 보일 수 있다(GA7 신선도 검사)
   const 예전 = new Date(Date.now() - 600_000);
+  fs.utimesSync(v.k4, new Date(), new Date());
   for (const id of 샷들) {
     fs.copyFileSync(v.p720, path.join(받음, `${id}_a.mp4`));
+    상자붙이기(path.join(받음, `${id}_a.mp4`), id);   // 샷마다 다른 원본이라, 다른 샷의 판이 들어가면 드러난다
     fs.utimesSync(path.join(받음, `${id}_a.mp4`), 예전, 예전);
     res[id] = { id, run: id, key: `key ${id}`, titles: [`제목 ${id}`], account: 계정, projectUrl: res._projects[계정 === '77yuhbs' ? 'omni' : `omni@${계정}`], destFile: `${id}_a.mp4`, round: `${id}-0900`, accepted: true };
   }
@@ -1984,12 +2078,21 @@ function 사케판({ 샷들 = ['S1'], 계정 = '77yuhbs' } = {}) {
   fs.writeFileSync(가짜, 가짜브라우저, 'utf8');
   const log = path.join(base, '호출.log');
   const 공간log = path.join(base, '공간.log');
-  const 돌려 = (args, cfg = {}) => spawnSync(process.execPath, [TOOL, ...args], {
+  const 손질기 = path.join(base, 'fake-polish.cjs');
+  fs.writeFileSync(손질기, 가짜손질, 'utf8');
+  const 손질log = path.join(base, '손질.log');
+  // cfg.손질은 가짜 손질기에 넘길 것(실패 · 죽음 · 다른크기), 나머지는 가짜 브라우저의 것
+  const 돌려 = (args, { 손질: 손질cfg = {}, 환경 = {}, ...cfg } = {}) => spawnSync(process.execPath, [TOOL, ...args], {
     encoding: 'utf8',
-    env: { ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f, SYNK_FLOW_EGO_BROWSER: 가짜, FAKE_FLOW: JSON.stringify({ log, 공간log, ...cfg }) },
+    env: {
+      ...깨끗한env(), SYNK_FLOW_ACCOUNTS: f, SYNK_FLOW_EGO_BROWSER: 가짜, FAKE_FLOW: JSON.stringify({ log, 공간log, ...cfg }),
+      SYNK_FLOW_POLISH: 손질기, FAKE_POLISH: JSON.stringify({ log: 손질log, hd: v.hd, ...손질cfg }), ...환경,
+    },
   });
   const 줄들 = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
   const 호출 = () => 줄들(log);
+  const 손질호출 = () => 줄들(손질log).filter((x) => x.길 !== '원본');
+  const 원본봄 = () => 줄들(손질log).filter((x) => x.길 === '원본').map((x) => path.basename(x.자리[0]));
   const 공간닫음 = () => 줄들(공간log);
   const 기록 = () => 줄들(`${f}.jsonl`);
   const 적기 = (o) => fs.appendFileSync(`${f}.jsonl`, `${JSON.stringify(o)}\n`);
@@ -1997,41 +2100,83 @@ function 사케판({ 샷들 = ['S1'], 계정 = '77yuhbs' } = {}) {
   const 장부 = () => JSON.parse(fs.readFileSync(resf, 'utf8'));
   const 장부쓰기 = (res) => fs.writeFileSync(resf, JSON.stringify(res));
   const vid = (id = 'S1') => path.join(편폴더, 'remotion', 'public', 'vid', `${id}.mp4`);
+  /** vid에 들어간 손질판이 어느 길로 어느 샷의 지금 원본에서 만들어졌는가 → 「구글 S1」. 손질판이 아니거나 원본이 지금 것이 아니면 그 글 */
+  const 넣은것 = (id = 'S1') => {
+    const m = fs.readFileSync(vid(id)).subarray(-120).toString('utf8').match(/<(구글|서버) (\S+)_a\.mp4 ([0-9a-f]{16})>$/);
+    if (!m) return '손질판이 아님';
+    return m[3] === 앞지문(path.join(받음, `${m[2]}_a.mp4`)) ? `${m[1]} ${m[2]}` : `${m[1]} ${m[2]}의 옛 원본`;
+  };
+  /** 가장 최근에 실행기에 넘긴 V4 */
+  const 넘긴v4 = (id = 'S1') => {
+    const flow = path.join(편폴더, '영상칸', 'flow');
+    const 라운드 = fs.readdirSync(flow).filter((n) => n.startsWith(`_라운드_4k-${id}_a-`)).sort().at(-1);
+    return JSON.parse(fs.readFileSync(path.join(flow, 라운드), 'utf8').match(/^globalThis\.V4 = (.*);$/m)[1]);
+  };
   const 치우기 = () => fs.rmSync(base, { recursive: true, force: true });
-  return { base, 편폴더, 받음, 돌려, 호출, 공간닫음, 기록, 적기, 장부, 장부쓰기, vid, 치우기, v };
+  return { base, 편폴더, 받음, 돌려, 호출, 손질호출, 원본봄, 공간닫음, 기록, 적기, 장부, 장부쓰기, vid, 넣은것, 넘긴v4, 치우기, v };
 }
+const 크기 = (p) => fs.statSync(p).size;
+/** 「오늘 막힘」을 보는 시험이 도는 사이 KST 날이 바뀌면 어제가 된다. 자정이 4분 안에 오면 지나간 뒤에 시작한다 */
+const 자정비키기 = () => {
+  const 남은 = 86_400_000 - ((Date.now() + 9 * 3_600_000) % 86_400_000);
+  if (남은 < 240_000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 남은 + 1000);
+};
 
-test('넣기 기본은 4K — _4k.mp4가 없으면 up4k로 받아 2160×3840을 확인하고 vid에 넣으며, 크레딧은 적되 오늘 샷 수는 늘리지 않는다', () => {
+test('넣기 기본은 4K — _4k.mp4가 없으면 up4k로 받아 2160×3840을 확인하고 원본 색과 얼굴에 맞춘 1080p를 vid에 넣으며, 크레딧은 적되 오늘 샷 수는 늘리지 않는다', () => {
   const 판 = 사케판();
   try {
     const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4, 크레딧뒤: 4950 });
     assert.equal(r.status, 0, 출력(r));
-    assert.match(r.stdout, /넣음 remotion\/public\/vid\/S1\.mp4 ← S1_a_4k\.mp4 \(2160x3840 · 4K\)/);
+    assert.match(r.stdout, /넣음 remotion\/public\/vid\/S1\.mp4 ← S1_a_손질\.mp4 \(1080x1920 · 구글 4K 손질 · 얼굴에 지어낸 결 4\.69 → 1\.32\)/);
     assert.deepEqual(판.호출().map((x) => `${x.종류}:${x.계정}:${x.id}`), ['up4k:77yuhbs:S1']);
-    assert.equal(fs.statSync(판.vid()).size, fs.statSync(판.v.k4).size);
-    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
-    const 기록 = 판.기록();
+    const 자리 = (이름) => path.join(판.받음, 이름);
+    assert.deepEqual(판.손질호출(), [{ 길: '구글', 자리: [자리('S1_a.mp4'), 자리('S1_a_4k.mp4'), 자리('S1_a_손질.mp4')], 깃: { '--json': true } }]);
+    assert.equal(판.넣은것(), '구글 S1');
+    assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), '받은 4K는 남겨 둔다');
+    assert.deepEqual(판.원본봄(), ['S1_a.mp4'], '구글 값을 치르기 전에 원본을 본다');
+    assert.deepEqual(판.기록().filter((x) => x.사케누름 || x.사케막힘 || x.사케받음).map((x) => Object.keys(x).find((k) => k.startsWith('사케'))), ['사케누름', '사케받음'], '막힘 줄은 실행기만 적는다');
+    const 기록 = 판.기록().filter((x) => !(x.사케누름 || x.사케받음));
     assert.equal(기록.length, 1, JSON.stringify(기록));
     assert.equal(기록[0].계정, '77yuhbs');
     assert.equal(기록[0].크레딧, 4950);
     assert.equal(기록[0].샷, undefined, '4K 업스케일은 일일 샷 수에 들지 않는다');
-    // 라운드 파일에 그 판을 구운 계정 · 프로젝트 · key · 제목 · 4K 경로가 넘어간다
-    const 라운드 = fs.readdirSync(path.join(판.편폴더, '영상칸', 'flow')).find((n) => /^_라운드_4k-S1_a-/.test(n));
-    const v4 = JSON.parse(fs.readFileSync(path.join(판.편폴더, '영상칸', 'flow', 라운드), 'utf8').match(/^globalThis\.V4 = (.*);$/m)[1]);
-    assert.deepEqual({ run: v4.run, 판: v4.판, key: v4.key, titles: v4.titles, projectUrl: v4.projectUrl, cost: v4.cost }, { run: 'S1', 판: 'a', key: 'key S1', titles: ['제목 S1'], projectUrl: 'https://flow.example/p77', cost: 50 });
+    // 라운드 파일에 그 판을 구운 계정 · 프로젝트 · key · 제목 · 4K 경로와, 살펴본 원본의 지문이 넘어간다
+    const v4 = 판.넘긴v4();
+    assert.deepEqual({ run: v4.run, 판: v4.판, key: v4.key, titles: v4.titles, projectUrl: v4.projectUrl, cost: v4.cost, 원본지문: v4.원본지문 },
+      { run: 'S1', 판: 'a', key: 'key S1', titles: ['제목 S1'], projectUrl: 'https://flow.example/p77', cost: 50, 원본지문: 앞지문(자리('S1_a.mp4')) });
     assert.match(v4.destPath, /영상칸\/받음\/S1_a_4k\.mp4$/);
   } finally { 판.치우기(); }
 });
 
-test('넣기 캐시 — 유효한 S1_a_4k.mp4가 있으면 브라우저 없이(0크레딧) 그대로 넣는다', () => {
+test('넣기 캐시 — 유효한 S1_a_4k.mp4가 있으면 브라우저 없이(0크레딧) 손질해 넣고, --손질없이면 받은 4K를 그대로 넣는다', () => {
   const 판 = 사케판();
   try {
     fs.copyFileSync(판.v.k4, path.join(판.받음, 'S1_a_4k.mp4'));
     const r = 판.돌려(['넣기', 판.편폴더, 'S1', 'a']);
     assert.equal(r.status, 0, 출력(r));
-    assert.match(r.stdout, /← S1_a_4k\.mp4 \(2160x3840 · 4K 캐시\)/);
+    assert.match(r.stdout, /← S1_a_손질\.mp4 \(1080x1920 · 구글 4K 손질 · /);
     assert.deepEqual(판.호출(), []);
-    assert.ok(fs.existsSync(판.vid()));
+    assert.equal(판.넣은것(), '구글 S1');
+    // 두 번째는 있던 손질판을 그대로 쓴다
+    assert.match(판.돌려(['넣기', 판.편폴더, 'S1']).stdout, /← S1_a_손질\.mp4 \(1080x1920 · 구글 4K 손질 · 있던 판\)/);
+    const 그대로 = 판.돌려(['넣기', 판.편폴더, 'S1', '--손질없이']);
+    assert.equal(그대로.status, 0, 출력(그대로));
+    assert.match(그대로.stdout, /← S1_a_4k\.mp4 \(2160x3840 · 4K 캐시 · 손질 없이\)/);
+    assert.equal(크기(판.vid()), 크기(판.v.k4));
+    assert.equal(판.손질호출().length, 2, '--손질없이는 손질기를 부르지 않는다');
+    // 4K가 다른 파일로 바뀌었으면 있던 손질판을 쓰지 않고 새로 맞춘다
+    상자붙이기(path.join(판.받음, 'S1_a_4k.mp4'));
+    assert.match(판.돌려(['넣기', 판.편폴더, 'S1']).stdout, /← S1_a_손질\.mp4 \(1080x1920 · 구글 4K 손질 · 얼굴에 지어낸 결 /);
+    // 손질하는 사이 원본이 바뀌었으면 옛 원본으로 만든 판을 넣지 않는다. 다시 부르면 새 원본으로 만든다
+    fs.rmSync(판.vid());
+    const 바뀜 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 손질: { 원본바뀜: '구글' } });
+    assert.equal(바뀜.status, 1, 출력(바뀜));
+    assert.match(바뀜.stderr, /S1_a를 넣지 않음 — 손질하는 사이 원본이 바뀜\. 다시 부르면 새 원본으로 만든다/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    const 때 = new Date(Date.now() - 600_000);   // 바꾼 원본이 4K보다 새것이면 그 4K를 옛것으로 보고 멈춘다. 여기서는 내용만 본다
+    fs.utimesSync(path.join(판.받음, 'S1_a.mp4'), 때, 때);
+    assert.equal(판.돌려(['넣기', 판.편폴더, 'S1']).status, 0);
+    assert.equal(판.넣은것(), '구글 S1');
     // 4k 명령도 캐시를 쓰고 브라우저를 열지 않는다
     const r2 = 판.돌려(['4k', 판.편폴더, 'S1']);
     assert.equal(r2.status, 0, 출력(r2));
@@ -2040,17 +2185,29 @@ test('넣기 캐시 — 유효한 S1_a_4k.mp4가 있으면 브라우저 없이(0
   } finally { 판.치우기(); }
 });
 
-test('넣기 무음 강등 차단 — 4K가 실패하거나 720p가 _4k로 오면 종료 1로 vid를 만들지 않고, --원본 · --720p만 720p를 넣는다', () => {
+test('넣기 무음 강등 차단 — 구글과 서버가 다 안 되거나 720p가 _4k로 오면 종료 1로 vid를 만들지 않고, --원본 · --720p만 720p를 넣는다', () => {
   const 판 = 사케판();
   try {
-    const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { 실패: ['up4k:'] });
+    const 서버도 = { 손질: { 실패: { 서버: { 코드: 3, 까닭: '오늘 남은 GPU 20초' } } } };
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { 실패: ['up4k:'], ...서버도 });
     assert.equal(r.status, 1, 출력(r));
-    assert.match(r.stderr, /4K 업스케일 실패로 넣기를 멈춤\(긴급히 720p 원본만 넣으려면 --원본\)/);
+    assert.match(r.stdout, /구글 4K 대신 우리 서버로 — 4K 업스케일 항목이 없음/);
+    assert.match(r.stderr, /S1_a를 우리 서버에서 못 키움 — 오늘 남은 GPU 20초/);
+    assert.match(r.stderr, /--구간 처음-끝으로 주면 몫이 덜 든다/);
+    assert.match(r.stderr, /넣지 않음\(긴급히 720p 원본만 넣으려면 --원본\)/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    // --손질없이는 구글 4K만 본다 — 서버로 넘어가지 않는다
+    const 앞손질 = 판.손질호출().length;
+    const r0 = 판.돌려(['넣기', 판.편폴더, 'S1', '--손질없이'], { 실패: ['up4k:'] });
+    assert.equal(r0.status, 1, 출력(r0));
+    assert.match(r0.stderr, /4K 업스케일 실패로 넣기를 멈춤\(우리 서버에서 키우려면 --서버, 긴급히 720p 원본만 넣으려면 --원본\)/);
+    assert.equal(판.손질호출().length, 앞손질);
     assert.equal(fs.existsSync(판.vid()), false);
     const r2 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.p720 });
     assert.equal(r2.status, 1, 출력(r2));
     assert.match(r2.stderr, /S1_a_4k\.mp4를 못 받음\(받은 파일 720x1280 — 4K로 치지 않음\)/);
     assert.equal(fs.existsSync(판.vid()), false);
+    assert.equal(판.손질호출().length, 앞손질, '이상한 파일이 왔으면 서버로 넘기지 않고 사람이 보게 멈춘다');
     // 720p가 _4k 자리에 남아도 다음 넣기가 4K로 치지 않는다
     const r3 = 판.돌려(['넣기', 판.편폴더, 'S1']);
     assert.equal(r3.status, 1, 출력(r3));
@@ -2062,14 +2219,482 @@ test('넣기 무음 강등 차단 — 4K가 실패하거나 720p가 _4k로 오�
       const o = 판.돌려(['넣기', 판.편폴더, 'S1', 깃]);
       assert.equal(o.status, 0, 출력(o));
       assert.match(o.stdout, /넣음 remotion\/public\/vid\/S1\.mp4 ← S1_a\.mp4 \(720x1280 · 720p 원본\)/);
-      assert.equal(fs.statSync(판.vid()).size, fs.statSync(판.v.p720).size);
+      assert.equal(앞지문(판.vid()), 앞지문(path.join(판.받음, 'S1_a.mp4')));
     }
     assert.equal(판.호출().length, 앞호출, '--원본 · --720p는 브라우저를 열지 않는다');
     // --원본은 넣기에만, 모르는 깃발은 사용법 오류
     assert.equal(판.돌려(['4k', 판.편폴더, 'S1', '--원본']).status, 2);
     assert.equal(판.돌려(['점검', 판.편폴더, '--720p']).status, 2);
     assert.equal(판.돌려(['넣기', 판.편폴더, 'S1', '--4k']).status, 2);
+    // 길을 고르는 깃발은 하나만, 넣기에만
+    for (const 깃들 of [['--서버', '--원본'], ['--서버', '--손질없이'], ['--720p', '--손질없이'], ['--구간', '9'], ['--구간']]) assert.equal(판.돌려(['넣기', 판.편폴더, 'S1', ...깃들]).status, 2, 깃들.join(' '));
+    for (const 깃들 of [['--서버'], ['--손질없이'], ['--구간', '0-9']]) assert.equal(판.돌려(['4k', 판.편폴더, 'S1', ...깃들]).status, 2, 깃들.join(' '));
   } finally { 판.치우기(); }
+});
+
+test('넣기 — 구글이 4K를 거절하면 우리 서버에서 키운 판을 넣고, 그날은 그 계정에서 다시 누르지 않는다. 4k 명령으로 받으면 풀린다', () => {
+  자정비키기();
+  const 판 = 사케판({ 샷들: ['S1', 'S2', 'S3'] });
+  const 막힘줄 = () => 판.기록().filter((x) => Number.isFinite(x.사케막힘)).map((x) => `${x.계정}:${x.사케까닭}`);
+  try {
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1', '--구간', '10-57'], { 누른뒤실패: ['up4k:'], 누른뒤글: '멈춤 — 「비정상적인 활동」(구글이 4K 요청을 거절함)' });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /구글 4K 대신 우리 서버로 — 「비정상적인 활동」\(구글이 4K 요청을 거절함\)/);
+    assert.match(r.stdout, /넣음 remotion\/public\/vid\/S1\.mp4 ← S1_a_서버\.mp4 \(1080x1920 · 우리 서버에서 키움 · 10~57장만 키움 · 오늘 남은 서버 몫 1250초\)/);
+    assert.equal(판.넣은것(), '서버 S1');
+    const 서버부름 = (id, 더 = {}) => ({ 길: '서버', 자리: [`${id}_a.mp4`, `${id}_a_서버.mp4`].map((x) => path.join(판.받음, x)), 깃: { '--메모': `${path.basename(판.편폴더)} ${id}_a`, ...더, '--json': true } });
+    assert.deepEqual(판.손질호출(), [서버부름('S1', { '--구간': '10-57' })]);
+    assert.deepEqual(막힘줄(), ['77yuhbs:「비정상적인 활동」(구글이 4K 요청을 거절함)'], '실행기가 적은 한 줄뿐이다');
+    assert.equal(판.기록().filter((x) => Number.isFinite(x.경고)).length, 1);
+    assert.match(판.돌려(['계정']).stdout, /^77yuhbs .*오늘 구글 4K 막힘 \d\d-\d\d \d\d:\d\d/m);
+    // 같은 날 다음 장면: 구글을 누르지 않고 바로 서버
+    const r2 = 판.돌려(['넣기', 판.편폴더, 'S2'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r2.status, 0, 출력(r2));
+    assert.match(r2.stdout, /구글 4K 대신 우리 서버로 — 77yuhbs의 구글 4K가 오늘 \d\d:\d\d에 막혀 다시 누르지 않음\(「비정상적인 활동」\(구글이 4K 요청을 거절함\)\)/);
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1']);
+    assert.equal(판.넣은것('S2'), '서버 S2');
+    assert.deepEqual(판.손질호출().at(-1), 서버부름('S2'));
+    // --손질없이도 막힌 계정을 다시 누르지 않는다. 서버로 가지도 않으니 넣지 않고 멈춘다
+    const 앞손질 = 판.손질호출().length;
+    const r2b = 판.돌려(['넣기', 판.편폴더, 'S3', '--손질없이'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r2b.status, 1, 출력(r2b));
+    assert.match(r2b.stderr, /77yuhbs의 구글 4K가 오늘 \d\d:\d\d에 막혀 다시 누르지 않음.*받아 둔 4K가 없어 넣지 않음\(우리 서버에서 키우려면 --서버, 구글을 다시 해 보려면 4k 명령\)/);
+    assert.deepEqual([판.호출().length, 판.손질호출().length, fs.existsSync(판.vid('S3'))], [1, 앞손질, false]);
+    // 사람이 4k 명령으로 다시 해 보아 받으면 막힘이 풀리고, 넣기는 받은 4K를 손질해 넣는다
+    const r3 = 판.돌려(['4k', 판.편폴더, 'S2'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r3.status, 0, 출력(r3));
+    assert.doesNotMatch(판.돌려(['계정']).stdout, /막힘/);
+    assert.match(판.돌려(['넣기', 판.편폴더, 'S2']).stdout, /← S2_a_손질\.mp4/);
+    // 구글이 되는 날에는 --구간을 줘도 장면 전체를 구글 4K로 맞춘다
+    const r4 = 판.돌려(['넣기', 판.편폴더, 'S3', '--구간', '10-57'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r4.status, 0, 출력(r4));
+    assert.match(r4.stdout, /← S3_a_손질\.mp4/);
+    assert.deepEqual(판.손질호출().at(-1).깃, { '--json': true });
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1', 'S2', 'S3']);
+    // 누르기 바로 앞에서 막힘을 보는 것은 넣기만이고(4k 명령은 막힘을 무시하고 다시 해 보는 길), 적을 자리는 둘 다 넘긴다
+    assert.deepEqual(['S1', 'S2', 'S3'].map((id) => { const v = 판.넘긴v4(id); return [path.basename(v.막힘기록), v.막힘보기, v.원본지문]; }),
+      [['flow_계정.json.jsonl', true, 앞지문(path.join(판.받음, 'S1_a.mp4'))], ['flow_계정.json.jsonl', false, null], ['flow_계정.json.jsonl', true, 앞지문(path.join(판.받음, 'S3_a.mp4'))]]);
+  } finally { 판.치우기(); }
+});
+
+test('넣기 — 누른 뒤에 못 받거나 화면에 계정 경고가 뜨면 그날은 다시 누르지 않고, 누르기 전 실패와 크레딧 바닥은 막힘으로 적지 않은 채 서버로 간다. 어제의 막힘은 보지 않는다', () => {
+  자정비키기();
+  const 막힘줄 = (어느) => 어느.기록().filter((x) => Number.isFinite(x.사케막힘));
+  const 내메일 = 메일해시('77yuhbs@gmail.com');
+  const 판 = 사케판({ 샷들: ['S1', 'S2', 'S3'] });
+  try {
+    const 앞 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 실패: ['up4k:'] });
+    assert.equal(앞.status, 0, 출력(앞));
+    assert.match(앞.stdout, /구글 4K 대신 우리 서버로 — 4K 업스케일 항목이 없음/);
+    assert.equal(막힘줄(판).length, 0, '누르지 않았으니 다음 장면은 구글을 다시 해 본다');
+    const 뒤 = 판.돌려(['넣기', 판.편폴더, 'S2'], { 누른뒤실패: ['up4k:'] });
+    assert.equal(뒤.status, 0, 출력(뒤));
+    assert.match(뒤.stdout, /구글 4K 대신 우리 서버로 — 360초 안에 4K 파일을 못 받음/);
+    assert.deepEqual(막힘줄(판).map((x) => [x.계정, x.사케까닭, x.메일해시]), [['77yuhbs', '360초 안에 4K 파일을 못 받음(다시 누르지 않음)', 내메일]]);
+    assert.match(판.돌려(['넣기', 판.편폴더, 'S3'], { 가짜4k원본: 판.v.k4 }).stdout, /다시 누르지 않음\(360초 안에/);
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1', 'S2']);
+  } finally { 판.치우기(); }
+  // 누르기 전에 화면에 계정 경고가 떠도 서버로 가고, 다음 장면은 그 계정의 화면을 다시 열지 않는다
+  const 판9 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const r = 판9.돌려(['넣기', 판9.편폴더, 'S1'], { 경고: ['up4k:'] });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /구글 4K 대신 우리 서버로 — 「비정상적인 활동」\(프로젝트\)/);
+    assert.equal(판9.기록().filter((x) => Number.isFinite(x.경고)).length, 1);
+    assert.match(판9.돌려(['넣기', 판9.편폴더, 'S2'], { 가짜4k원본: 판9.v.k4 }).stdout, /다시 누르지 않음\(「비정상적인 활동」\(프로젝트\)\)[^]*← S2_a_서버\.mp4/);
+    assert.deepEqual(판9.호출().map((x) => x.id), ['S1']);
+  } finally { 판9.치우기(); }
+  // 실행기가 계정 기록에 끝내 못 적은 막힘은 곁 파일에 있다. 그것만 있어도 구글에 가지 않고, 어제의 것이거나 그 뒤에 기록에 적은 것이 있으면 간다
+  for (const [때, 기록때, 부름, 넣음] of [[Date.now(), Date.now(), 0, '서버 S1'], [Date.now() - 86_400_000, Date.now() - 86_400_000, 1, '구글 S1'], [Date.now() - 1, Date.now(), 1, '구글 S1']]) {
+    const 판10 = 사케판();
+    try {
+      판10.적기({ 계정: '77yuhbs', 메일해시: 메일해시('77yuhbs@gmail.com'), 사케받음: 기록때 });
+      fs.writeFileSync(path.join(판10.base, '상태', 'flow_계정.json.jsonl.77yuhbs.4k'), JSON.stringify({ 계정: '77yuhbs', 메일해시: 메일해시('77yuhbs@gmail.com'), 사케막힘: 때, 사케까닭: '「비정상적인 활동」(프로젝트)' }));
+      const r = 판10.돌려(['넣기', 판10.편폴더, 'S1'], { 가짜4k원본: 판10.v.k4 });
+      assert.deepEqual([r.status, 판10.호출().length, 판10.넣은것()], [0, 부름, 넣음], 출력(r));
+    } finally { 판10.치우기(); }
+  }
+  // 메일이 바뀔 수 있는 계정은 메일 해시가 든 줄만 믿는다
+  const 판7 = 사케판({ 샷들: ['S1', 'S2'], 계정: 'yuhobuilds' });
+  try {
+    const r = 판7.돌려(['넣기', 판7.편폴더, 'S1'], { 누른뒤실패: ['up4k:'] });
+    assert.equal(r.status, 0, 출력(r));
+    assert.deepEqual(막힘줄(판7).map((x) => [x.계정, x.메일해시]), [['yuhobuilds', 메일해시(TEST_MAIL)]]);
+    const 뒤 = 판7.돌려(['넣기', 판7.편폴더, 'S2'], { 가짜4k원본: 판7.v.k4 });
+    assert.equal(뒤.status, 0, 출력(뒤));
+    assert.match(뒤.stdout, /yuhobuilds의 구글 4K가 오늘 \d\d:\d\d에 막혀 다시 누르지 않음/);
+    assert.deepEqual(판7.호출().map((x) => x.id), ['S1']);
+    // 그 계정 이름에 이은 메일을 바꾸면 옛 메일의 막힘은 새 메일을 막지 않는다
+    fs.writeFileSync(path.join(판7.base, '상태', 'flow_메일.json'), JSON.stringify({ yuhobuilds: 'new.yuho@example.com', unmet25: TEST_MAIL4 }));
+    fs.rmSync(판7.vid('S2'));
+    fs.rmSync(path.join(판7.받음, 'S2_a_서버.mp4'));
+    const 새 = 판7.돌려(['넣기', 판7.편폴더, 'S2'], { 가짜4k원본: 판7.v.k4 });
+    assert.match(새.stdout, /← S2_a_손질\.mp4/, 출력(새));
+    assert.deepEqual(판7.호출().map((x) => x.id), ['S1', 'S2']);
+  } finally { 판7.치우기(); }
+  // 눌러서 받은 파일이 4K가 아니면 up4k.mjs가 그 파일을 받음 폴더에 놓지 않고 멈춘다 — 서버 판을 넣고, 값만 나갈 누름을 되풀이하지 않게 오늘은 막는다
+  const 판4 = 사케판();
+  try {
+    const r = 판4.돌려(['넣기', 판4.편폴더, 'S1'], { 누른뒤실패: ['up4k:'], 누른뒤글: '멈춤 — 받은 파일이 4K 9:16이 아님(1080x1920)' });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /구글 4K 대신 우리 서버로 — 받은 파일이 4K 9:16이 아님\(1080x1920\)/);
+    assert.match(r.stdout, /← S1_a_서버\.mp4/);
+    assert.deepEqual(막힘줄(판4).map((x) => x.사케까닭), ['받은 파일이 4K 9:16이 아님(1080x1920)']);
+  } finally { 판4.치우기(); }
+  // 4K는 받았는데 장부만 못 적었으면 이번에는 멈추되 막힘으로 적지 않고, 다음 부름은 받아 둔 4K를 쓴다
+  const 판6 = 사케판();
+  try {
+    const r = 판6.돌려(['넣기', 판6.편폴더, 'S1'], { 장부실패: ['up4k:'], 가짜4k원본: 판6.v.k4 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.doesNotMatch(r.stdout, /우리 서버로/);
+    assert.match(r.stderr, /S1_a_4k\.mp4는 받았지만 끝내지 못함 — 4K는 받았지만 results\.json에 기록 못 함/);
+    assert.equal(막힘줄(판6).length, 0);
+    const 뒤 = 판6.돌려(['넣기', 판6.편폴더, 'S1'], { 가짜4k원본: 판6.v.k4 });
+    assert.equal(뒤.status, 0, 출력(뒤));
+    assert.equal(판6.호출().length, 1, '받아 둔 4K를 쓰고 다시 누르지 않는다');
+  } finally { 판6.치우기(); }
+  // 파일은 왔는데 이 PC에서 저장만 못 했으면 구글이 막은 것이 아니다. 서버 몫을 쓰지 않고 멈추며, 다시 부르면 구글에서 값 없이 다시 받는다
+  const 판11 = 사케판();
+  try {
+    const r = 판11.돌려(['넣기', 판11.편폴더, 'S1'], { 저장실패: ['up4k:'], 가짜4k원본: 판11.v.k4 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.match(r.stderr, /S1_a_4k\.mp4를 못 받음\(EBUSY: resource busy or locked, copyfile — 4K는 왔는데 저장하지 못함\. 까닭을 풀고 다시 부르면 값 없이 다시 받는다\)/);
+    assert.deepEqual([판11.손질호출(), fs.existsSync(판11.vid()), 막힘줄(판11)], [[], false, []]);
+    assert.equal(판11.돌려(['넣기', 판11.편폴더, 'S1'], { 무료다시: true, 가짜4k원본: 판11.v.k4 }).status, 0);
+    assert.deepEqual([판11.넣은것(), 판11.호출().length], ['구글 S1', 2]);
+  } finally { 판11.치우기(); }
+  // 4K를 받은 뒤에 경고가 떴으면 값을 치른 4K는 그대로 쓰되, 다음 장면은 더 누르지 않고 서버로 간다
+  const 판8 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const r = 판8.돌려(['넣기', 판8.편폴더, 'S1'], { 받은뒤경고: ['up4k:'], 가짜4k원본: 판8.v.k4 });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /← S1_a_손질\.mp4/);
+    assert.match(판8.돌려(['넣기', 판8.편폴더, 'S2'], { 가짜4k원본: 판8.v.k4 }).stdout, /다시 누르지 않음\(「비정상적인 활동」\(받은 뒤\)\)[^]*← S2_a_서버\.mp4/);
+    assert.deepEqual([판8.호출().map((x) => x.id), 막힘줄(판8).length], [['S1'], 1]);
+  } finally { 판8.치우기(); }
+  // 경고가 뜨고 받음 폴더에 못 쓸 파일이 남았으면 서버로 넘기지 않고 사람이 보게 멈춘다
+  const 판10 = 사케판();
+  try {
+    const r = 판10.돌려(['넣기', 판10.편폴더, 'S1'], { 받은뒤경고: ['up4k:'], 가짜4k원본: 판10.v.p720 });
+    assert.equal(r.status, 1, 출력(r));
+    assert.match(r.stderr, /4K 9:16이 아님\(720x1280\)/);
+    assert.deepEqual([판10.손질호출(), fs.existsSync(판10.vid())], [[], false]);
+  } finally { 판10.치우기(); }
+  // 결과를 계정 기록에 못 적으면 알리고, 앞에 적은 누름이 남아 다음 장면은 누르지 않고 서버로 간다
+  const 판5 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const r = 판5.돌려(['넣기', 판5.편폴더, 'S1'], { 누른뒤실패: ['up4k:'], 못적음: true });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stderr, /77yuhbs의 오늘 4K를 계정 기록에 못 적음 — 오늘은 넣기가 이 계정에서 새로 누르지 않는다/);
+    assert.match(r.stdout, /← S1_a_서버\.mp4/);
+    const 뒤 = 판5.돌려(['넣기', 판5.편폴더, 'S2'], { 가짜4k원본: 판5.v.k4 });
+    assert.match(뒤.stdout, /구글 4K 대신 우리 서버로 — 잠금을 기다리는 사이 77yuhbs의 구글 4K가 오늘 막힘/, 출력(뒤));
+    assert.deepEqual([뒤.status, 판5.넣은것('S2'), 판5.기록().filter((x) => x.사케누름).length], [0, '서버 S2', 1]);
+  } finally { 판5.치우기(); }
+  // 어제의 막힘과 다른 편이 지금 누르는 중인 것은 막힘으로 보지 않고 구글로 간다. 누르는 중이던 앞 실행의 결과는 잠금을 얻은 실행기가 본다 — 받았다고 적었으면 누르고, 결과 없이 끊겼으면 누르지 않고 서버로 넘긴다
+  for (const [줄, 더, 누름, 넣음] of [
+    [{ 사케막힘: Date.now() - 25 * 3_600_000, 사케까닭: '어제 거절' }, {}, 1, '구글 S1'],
+    [{ 사케누름: Date.now() }, { 앞실행받음: true }, 2, '구글 S1'], [{ 사케누름: Date.now() }, {}, 1, '서버 S1'],
+  ]) {
+    const 판2 = 사케판();
+    try {
+      판2.적기({ 계정: '77yuhbs', 메일해시: 내메일, ...줄 });
+      const r = 판2.돌려(['넣기', 판2.편폴더, 'S1'], { 가짜4k원본: 판2.v.k4, ...더 });
+      const 글 = `${JSON.stringify([줄, 더])}: ${출력(r)}`;
+      assert.equal(r.status, 0, 글);
+      assert.deepEqual([판2.호출().map((x) => x.id), 판2.기록().filter((x) => x.사케누름).length, 판2.넣은것()], [['S1'], 누름, 넣음], 글);
+      if (넣음 === '서버 S1') assert.match(r.stdout, /구글 4K 대신 우리 서버로 — 잠금을 기다리는 사이 77yuhbs의 구글 4K가 오늘 막힘 — 누르지 않음/);
+    } finally { 판2.치우기(); }
+  }
+  const 판3 = 사케판();
+  try {
+    판3.적기({ 계정: '77yuhbs', 크레딧: 340, 크레딧때: Date.now() });
+    const r = 판3.돌려(['넣기', 판3.편폴더, 'S1']);
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /구글 4K 대신 우리 서버로 — 77yuhbs 크레딧 340 — 4K 50을 쓰면 바닥 300 밑/);
+    assert.deepEqual(판3.호출(), []);
+  } finally { 판3.치우기(); }
+});
+
+test('넣기 — 이미 업스케일한 판을 사람이 무료로 다시 받은 것으로는 막힘이 풀리지 않는다', () => {
+  자정비키기();
+  const 판 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    판.적기({ 계정: '77yuhbs', 메일해시: 메일해시('77yuhbs@gmail.com'), 사케막힘: Date.now(), 사케까닭: '거절' });
+    const r = 판.돌려(['4k', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4, 무료다시: true });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(판.돌려(['넣기', 판.편폴더, 'S2'], { 가짜4k원본: 판.v.k4 }).stdout, /다시 누르지 않음/);
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1']);
+    // 받아 둔 S1은 막힌 날에도 그대로 쓴다. 4K가 조금 짧아 원본으로 채운 장이 있으면 넣은 줄에 알린다
+    assert.match(판.돌려(['넣기', 판.편폴더, 'S1'], { 손질: { 채운장: 2 } }).stdout, /← S1_a_손질\.mp4 \(1080x1920 · 구글 4K 손질 · 얼굴에 지어낸 결 4\.69 → 1\.32 · 4K에 없는 2장은 원본을 키움\)/);
+  } finally { 판.치우기(); }
+});
+
+test('넣기 — 구글을 눌러 보지 못한 까닭이 우리 쪽(잠금 · 화면 · 브라우저 · 끊김 · 못 읽은 기록)이면 서버 몫을 쓰지 않고 멈추며, 다시 부르면 구글로 간다. 화면을 연 뒤 결과를 못 남기고 끊겼으면 다시 불러도 누르지 않고 서버로 간다', () => {
+  const 판 = 사케판();
+  try {
+    for (const [탓, 까닭] of [['못누름', '크레딧 잠금을 400초 안에 못 잡음'], ['화면탓', '상세를 열 카드를 하나로 못 좁힘(0개)'], ['첫줄못적음', '계정 기록을 못 적어 Flow를 열지 않음']]) {
+      const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { [탓]: ['up4k:'], 가짜4k원본: 판.v.k4 });
+      assert.equal(r.status, 1, 출력(r));
+      assert.ok(r.stderr.includes(`S1_a_4k.mp4를 못 받음(${까닭} — 구글을 눌러 보지 못함. 조금 뒤 다시 부르고, 또 같은 까닭이면 넣기 --서버로 부른다)`), 출력(r));
+      assert.deepEqual([판.손질호출(), fs.existsSync(판.vid()), /오늘은 넣기가/.test(r.stderr)], [[], false, false], 탓);
+      // 4k 명령도 서버를 권하지 않는다
+      assert.doesNotMatch(출력(판.돌려(['4k', 판.편폴더, 'S1'], { [탓]: ['up4k:'] })), /구글을 거치지 않으려면|서버에서 키운 판/);
+    }
+    // 브라우저를 못 띄운 것은 누르지 못한 것이다
+    const 못띄움 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 환경: { SYNK_FLOW_EGO_BROWSER: path.join(판.base, '없는브라우저.exe') } });
+    assert.equal(못띄움.status, 1, 출력(못띄움));
+    assert.ok(못띄움.stderr.includes('S1_a_4k.mp4를 못 받음(ego-browser를 못 돌림 ENOENT — 구글을 눌러 보지 못함. 조금 뒤 다시 부르고, 또 같은 까닭이면 넣기 --서버로 부른다)'), 출력(못띄움));
+    assert.deepEqual([판.손질호출(), fs.existsSync(판.vid())], [[], false]);
+    // 계정 기록이 깨져 못 읽는 것은 구글이 막은 것이 아니다
+    const 상태 = path.join(판.base, '상태', 'flow_계정.json');
+    fs.writeFileSync(상태, '{"77yuhbs": {');
+    const 앞 = 판.호출().length;
+    const 못읽음 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(못읽음.status, 1, 출력(못읽음));
+    assert.match(못읽음.stderr, /4K 업스케일을 내지 않음 — /);
+    assert.deepEqual([판.호출().length, 판.손질호출(), fs.existsSync(판.vid())], [앞, [], false]);
+    fs.rmSync(상태);
+    const 다시 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(다시.status, 0, 출력(다시));
+    assert.match(다시.stdout, /← S1_a_손질\.mp4/);
+  } finally { 판.치우기(); }
+  // 화면을 연 뒤에 끊기거나 결과를 못 적으면 멈추고, 부모가 끊은 것은 눌렀는지도 모른다고 알린다(20분을 시험에서만 1.5초로 줄인다).
+  // 그 실행이 화면에서 무엇을 봤는지 알 수 없으니, 다시 부르면 그날은 그 계정을 누르지 않고 서버로 간다
+  const 판3 = 사케판();
+  try {
+    const 빨리끊기 = path.join(판3.base, '빨리끊기.cjs');
+    fs.writeFileSync(빨리끊기, "const c = require('node:child_process'), 원래 = c.spawnSync; c.spawnSync = (a, b, o) => 원래(a, b, o && o.timeout === 20 * 60 * 1000 ? { ...o, timeout: 1500 } : o);");
+    for (const [cfg, 글] of [
+      [{ 매달림: ['up4k:'], 환경: { NODE_OPTIONS: `--require ${JSON.stringify(빨리끊기)}` } }, '20분 안에 안 끝나 끊음 — 눌렀는지 모름. 조금 뒤 다시 부르면 그사이 온 4K를 쓴다'],
+      [{ 끊김: ['up4k:'] }, '실행기가 1로 끝남 — 구글을 눌러 보지 못함. 조금 뒤 다시 부르고, 또 같은 까닭이면 넣기 --서버로 부른다'],
+      [{ 화면탓: ['up4k:'], 못적음: true }, '상세를 열 카드를 하나로 못 좁힘(0개) — 구글을 눌러 보지 못함. 조금 뒤 다시 부르고, 또 같은 까닭이면 넣기 --서버로 부른다'],
+    ]) {
+      fs.rmSync(path.join(판3.base, '상태', 'flow_계정.json.jsonl'), { force: true });
+      const r = 판3.돌려(['넣기', 판3.편폴더, 'S1'], cfg);
+      assert.equal(r.status, 1, 출력(r));
+      assert.ok(r.stderr.includes(`S1_a_4k.mp4를 못 받음(${글})`), 출력(r));
+      assert.deepEqual([판3.손질호출(), fs.existsSync(판3.vid()), /오늘은 넣기가 이 계정에서 새로 누르지 않는다/.test(r.stderr)], [[], false, Boolean(cfg.못적음)], 글);
+    }
+    const 뒤 = 판3.돌려(['넣기', 판3.편폴더, 'S1'], { 가짜4k원본: 판3.v.k4 });
+    assert.match(뒤.stdout, /구글 4K 대신 우리 서버로 — 잠금을 기다리는 사이 77yuhbs의 구글 4K가 오늘 막힘/, 출력(뒤));
+    assert.deepEqual([뒤.status, 판3.넣은것(), 판3.기록().filter((x) => x.사케누름).length], [0, '서버 S1', 1]);
+  } finally { 판3.치우기(); }
+  // 누른 뒤에 까닭도 못 적고 끊긴 것은 그 카드를 다시 누를 수 없으니 서버로 간다
+  const 판2 = 사케판();
+  try {
+    const r = 판2.돌려(['넣기', 판2.편폴더, 'S1'], { 누른뒤끊김: ['up4k:'] });
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /구글 4K 대신 우리 서버로 — 실행기가 1로 끝남[^]*← S1_a_서버\.mp4/);
+  } finally { 판2.치우기(); }
+});
+
+/** 부르는 쪽(플로우영상.js)에서만 4K를 재고 여는 것, 장부와 원본을 읽는 것이 저마다 처음 네 번 안 되게 하는 걸쇠. 다른 프로그램이 그 파일을 잠깐 쥐었거나 ffprobe가 뜨지 못하거나 뜨다 죽은 모습이다 */
+function 잠깐쥠() {
+  if (!/플로우영상\.js$/.test(process.argv[1] || '')) return;
+  const cp = require('node:child_process'), fs = require('node:fs');
+  const { spawnSync } = cp, { openSync, readFileSync } = fs, 남은 = { 머리: 4, 장부: 4, 원본: 4 };
+  const 못잰답 = [{ status: 1, stdout: '{\n\n}', stderr: 'x.mp4: Permission denied' }, { status: 1, stdout: '{\n\n}', stderr: 'x.mp4: Illegal byte sequence' },
+    { status: 0xC0000142, stdout: '', stderr: '' }, { status: null, stdout: null, stderr: null }];
+  const 못읽음 = () => { throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); };
+  cp.spawnSync = (일, 인자, ...더) => (일 === 'ffprobe' && /_4k\.mp4$/.test(인자.at(-1)) && 못잰답.length ? 못잰답.shift() : spawnSync(일, 인자, ...더));
+  fs.openSync = (p, ...더) => (/_4k\.mp4$/.test(String(p)) && 남은.머리-- > 0 ? 못읽음() : openSync(p, ...더));
+  fs.readFileSync = (p, ...더) => ((/results\.json$/.test(String(p)) && 남은.장부-- > 0) || (/S1_a\.mp4$/.test(String(p)) && 남은.원본-- > 0) ? 못읽음() : readFileSync(p, ...더));
+}
+
+test('넣기 — 받아 둔 4K와 장부와 원본을 다른 프로그램이 잠깐 쥐고 있으면 깨졌거나 비었거나 바뀌었다고 하지 않고 다시 읽는다', () => {
+  const 판 = 사케판();
+  try {
+    const 걸쇠 = path.join(판.base, '잠깐쥠.cjs');
+    fs.writeFileSync(걸쇠, `(${잠깐쥠})();\n`);
+    const 쥠 = { 환경: { NODE_OPTIONS: `--require ${JSON.stringify(걸쇠)}` } };
+    fs.copyFileSync(판.v.k4, path.join(판.받음, 'S1_a_4k.mp4'));
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1'], 쥠);
+    assert.deepEqual([r.status, 판.호출(), 판.넣은것()], [0, [], '구글 S1'], 출력(r));
+    fs.rmSync(판.vid());
+    판.장부쓰기({ ...판.장부(), S1: { ...판.장부().S1, upscale4k: { dest: path.join(판.받음, 'S1_a_4k.mp4'), sourceSize: 1 } } });
+    const 옛 = 판.돌려(['넣기', 판.편폴더, 'S1'], 쥠);
+    assert.match(옛.stderr, /옛 4K임 — 원본 판 파일 크기가 4K 기록과 다름/, 출력(옛));
+    assert.deepEqual([옛.status, fs.existsSync(판.vid())], [1, false]);
+  } finally { 판.치우기(); }
+});
+
+test('넣기 — 앞서 끊긴 실행이 그사이 받아 장부에 적은 4K는 이번 실행이 못 눌렀어도 쓰고, 장부에 없으면 멈췄다가 다음 부름에 쓴다', () => {
+  // 옛장부는 부르기 전부터 장부에 있던 기록이다. 같은 4K를 다시 받으면 이름도 크기도 그것과 같지만, 이번에 적힌 것이 아니다
+  for (const [남이받음, 옛장부, 넣음] of [['장부', false, true], ['장부', true, true], ['딴크기', false, false], ['파일만', false, false], ['파일만', true, false]]) {
+    const 판 = 사케판();
+    try {
+      const 앞 = 판.장부();
+      if (옛장부) 판.장부쓰기({ ...앞, S1: { ...앞.S1, upscale4k: { take: 'a', dest: path.join(판.받음, 'S1_a_4k.mp4'), size: 크기(판.v.k4) } } });
+      const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { 남이받음, 가짜4k원본: 판.v.k4 });
+      if (!넣음) {
+        assert.equal(r.status, 1, 출력(r));
+        assert.match(r.stderr, /4K는 받아 두었지만 장부\(results\.json\)에 못 적어 멈춤 — 다시 부르면 받아 둔 4K를 쓴다/);
+        assert.doesNotMatch(r.stderr, /--서버/);
+        assert.equal(판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 }).status, 0);
+      } else assert.equal(r.status, 0, 출력(r));
+      assert.equal(판.넣은것(), '구글 S1');
+      assert.deepEqual([판.호출().length, 판.손질호출().map((x) => x.길)], [1, ['구글']], `${남이받음} ${옛장부}`);
+    } finally { 판.치우기(); }
+  }
+});
+
+test('넣기 — 깨진 원본, 같은 라운드 중복, 못 잡은 작업 공간은 구글 값도 서버 몫도 쓰지 않고 종료 1이다', () => {
+  const 안씀 = (판, r, 누름) => {
+    assert.equal(r.status, 1, 출력(r));
+    assert.deepEqual([판.호출().length, 판.손질호출(), fs.existsSync(판.vid())], [누름, [], false], 출력(r));
+  };
+  const 판 = 사케판();
+  try {
+    const 깨짐 = { 손질: { 실패: { 원본: { 코드: 1, 까닭: '원본이 끝까지 풀리지 않음' } } }, 가짜4k원본: 판.v.k4 };
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1'], 깨짐);
+    안씀(판, r, 0);
+    assert.match(r.stderr, /S1_a 원본을 쓸 수 없어 구글도 서버도 부르지 않음 — 원본이 끝까지 풀리지 않음\(긴급히 그대로 넣으려면 --원본\)/);
+    const 중복 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 중복: ['up4k:'] });
+    안씀(판, 중복, 1);
+    assert.match(중복.stderr, /같은 라운드가 이미 도는 중 — 그만둠/);
+    // --손질없이는 원본에 맞추지 않으니 원본 검사를 부르지 않는다
+    const 앞 = 판.원본봄().length;
+    const 그대로 = 판.돌려(['넣기', 판.편폴더, 'S1', '--손질없이'], 깨짐);
+    assert.equal(그대로.status, 0, 출력(그대로));
+    assert.equal(판.원본봄().length, 앞);
+  } finally { 판.치우기(); }
+  const 판2 = 사케판();
+  try {
+    fs.writeFileSync(path.join(판2.편폴더, '영상칸', 'flow', '_space_holders'), 'not a dir');
+    const r = 판2.돌려(['넣기', 판2.편폴더, 'S1'], { 가짜4k원본: 판2.v.k4 });
+    안씀(판2, r, 0);
+    assert.match(r.stderr, /작업 공간 holder를 못 남김/);
+  } finally { 판2.치우기(); }
+});
+
+test('넣기 --서버 · 있던 서버 판 — 구글을 열지 않고 서버 판을 넣으며, 다시 구운 판이면 옛 서버 판을 쓰지 않는다', () => {
+  const 판 = 사케판();
+  try {
+    const r = 판.돌려(['넣기', 판.편폴더, 'S1', '--서버']);
+    assert.equal(r.status, 0, 출력(r));
+    assert.match(r.stdout, /구글 4K 대신 우리 서버로 — --서버로 부름/);
+    assert.match(r.stdout, /← S1_a_서버\.mp4 \(1080x1920 · 우리 서버에서 키움 · 오늘 남은 서버 몫 1250초\)/);
+    // 깃발 없이 다시 불러도 구글을 누르지 않고 있던 서버 판을 넣는다
+    fs.rmSync(판.vid());
+    const r2 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r2.status, 0, 출력(r2));
+    assert.match(r2.stdout, /← S1_a_서버\.mp4 \(1080x1920 · 우리 서버에서 키움 · 있던 판\)/);
+    assert.deepEqual(판.호출(), []);
+    assert.ok(fs.existsSync(판.vid()));
+    // 있던 서버 판이 맞는지 보는 사이 원본이 바뀌었으면 넣지 않고 멈춘다
+    fs.rmSync(판.vid());
+    const 원래 = fs.readFileSync(path.join(판.받음, 'S1_a.mp4'));
+    const 바뀜 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 손질: { 원본바뀜: '서버' }, 가짜4k원본: 판.v.k4 });
+    assert.equal(바뀜.status, 1, 출력(바뀜));
+    assert.match(바뀜.stderr, /손질하는 사이 원본이 바뀜/);
+    assert.deepEqual([판.호출(), fs.existsSync(판.vid())], [[], false]);
+    fs.writeFileSync(path.join(판.받음, 'S1_a.mp4'), 원래);
+    // 파일 시각만 달라진 것(복사 · 옮김)은 같은 판이다
+    const src = path.join(판.받음, 'S1_a.mp4');
+    const 새 = new Date(Date.now() - 300_000);
+    fs.utimesSync(src, 새, 새);
+    assert.match(판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 }).stdout, /← S1_a_서버\.mp4 .*있던 판/);
+    // 굽기 기록에 없는 판이면 있던 서버 판이 있어도 깃발 없는 넣기는 멈추고, --서버만 넣는다
+    const 장부 = 판.장부();
+    판.장부쓰기({ _projects: 장부._projects });
+    fs.rmSync(판.vid());
+    const 없음 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(없음.status, 1, 출력(없음));
+    assert.match(없음.stderr, /굽기 기록을 영상칸\/flow\/results\.json에서 못 찾음\(구글을 거치지 않고 우리 서버에서 키우려면 --서버\)/);
+    assert.equal(fs.existsSync(판.vid()), false);
+    assert.equal(판.돌려(['넣기', 판.편폴더, 'S1', '--서버']).status, 0);
+    assert.deepEqual(판.호출(), []);
+    판.장부쓰기(장부);
+    // 720p를 새로 구웠으면(내용이 다르면) 옛 서버 판을 버리고 구글 4K로 간다
+    상자붙이기(src);
+    fs.utimesSync(src, 새, 새);
+    const r3 = 판.돌려(['넣기', 판.편폴더, 'S1'], { 가짜4k원본: 판.v.k4 });
+    assert.equal(r3.status, 0, 출력(r3));
+    assert.match(r3.stdout, /← S1_a_손질\.mp4/);
+    assert.equal(판.넣은것(), '구글 S1');
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1']);
+  } finally { 판.치우기(); }
+  // 일부만 키운 서버 판은 그 안의 장만 달라고 할 때 다시 쓰고, 더 넓게 달라고 하면 새로 키우거나 구글로 간다
+  const 판2 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    for (const id of ['S1', 'S2']) assert.equal(판2.돌려(['넣기', 판2.편폴더, id, '--서버', '--구간', '10-57']).status, 0);
+    assert.match(판2.돌려(['넣기', 판2.편폴더, 'S1', '--구간', '20-50']).stdout, /← S1_a_서버\.mp4 \(1080x1920 · 우리 서버에서 키움 · 10~57장만 키움 · 있던 판\)/);
+    assert.deepEqual(판2.호출(), []);
+    // 끝이 장면보다 길면 마지막 장까지로 줄여 받고, 장면 밖에서 시작하는 구간은 넣지 않는다
+    assert.match(판2.돌려(['넣기', 판2.편폴더, 'S1', '--서버', '--구간', '40-500']).stdout, /← S1_a_서버\.mp4 \(1080x1920 · 우리 서버에서 키움 · 40~95장만 키움 · 오늘 남은 서버 몫 1250초\)/);
+    assert.equal(판2.돌려(['넣기', 판2.편폴더, 'S1', '--서버', '--구간', '96-120']).status, 1);
+    assert.match(판2.돌려(['넣기', 판2.편폴더, 'S1', '--서버']).stdout, /← S1_a_서버\.mp4 \(1080x1920 · 우리 서버에서 키움 · 오늘 남은 서버 몫 1250초\)/);
+    assert.match(판2.돌려(['넣기', 판2.편폴더, 'S2'], { 가짜4k원본: 판2.v.k4 }).stdout, /← S2_a_손질\.mp4/);
+    assert.deepEqual(판2.호출().map((x) => x.id), ['S2']);
+  } finally { 판2.치우기(); }
+});
+
+test('넣기 — 손질이 실패하거나 나온 파일이 1080×1920이 아니면 넣지 않고 까닭과 다른 길을 알린다', () => {
+  for (const [손질cfg, 글] of [
+    [{ 실패: { 구글: { 코드: 1, 까닭: '원본과 4K가 다른 영상으로 보임' } } }, /S1_a를 원본에 못 맞춤 — 원본과 4K가 다른 영상으로 보임/],
+    [{ 다른크기: 가짜영상().p720 }, /S1_a를 원본에 못 맞춤 — 나온 파일이 1080x1920이 아님\(720x1280\)/],
+  ]) {
+    const 판 = 사케판();
+    try {
+      fs.copyFileSync(판.v.k4, path.join(판.받음, 'S1_a_4k.mp4'));
+      const r = 판.돌려(['넣기', 판.편폴더, 'S1'], { 손질: 손질cfg });
+      assert.equal(r.status, 1, 출력(r));
+      assert.match(r.stderr, 글);
+      assert.match(r.stderr, /우리 서버에서 키우려면 --서버, 4K가 이 판의 것이 맞는데 손질만 안 되면 --손질없이로 그대로, 긴급히 720p 원본만 넣으려면 --원본/);
+      assert.equal(fs.existsSync(판.vid()), false);
+      assert.deepEqual(판.손질호출().map((x) => x.길), ['구글'], '손질이 안 된다고 서버 몫을 쓰지 않는다');
+    } finally { 판.치우기(); }
+  }
+});
+
+/** 부르는 쪽(플로우영상.js)에서 이름이 이것으로 끝나는 파일을 재는 ffprobe가 늘 뜨지 못하거나(0xC000012D는 윈도가 메모리를 더 내주지 못할 때의 코드다) 메모리를 못 얻게 한다.
+ *  머리면 재는 것은 되고 여는 것만 늘 안 되게 한다. 다시 해 보기 앞의 쉼은 건너뛴다 */
+function 못재게(판, 이름, 머리 = false) {
+  const 걸쇠 = path.join(판.base, '못재게.cjs');
+  fs.writeFileSync(걸쇠, `if (/플로우영상\\.js$/.test(process.argv[1] || '')) {
+  const cp = require('node:child_process'), fs = require('node:fs'), { spawnSync } = cp, { openSync } = fs, 맞나 = (p) => String(p).endsWith(${JSON.stringify(이름)});
+  let 번 = 0;
+  if (${머리}) fs.openSync = (p, ...더) => { if (맞나(p)) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return openSync(p, ...더); };
+  else cp.spawnSync = (일, 인자, ...더) => (일 !== 'ffprobe' || !맞나(인자.at(-1)) ? spawnSync(일, 인자, ...더)
+    : (번 += 1) % 2 ? { status: 0xC000012D, stdout: '', stderr: '' } : { status: 1, stdout: '{ }', stderr: 'x.mp4: Cannot allocate memory' });
+  Atomics.wait = () => 'timed-out';
+}\n`);
+  return { 환경: { NODE_OPTIONS: `--require ${JSON.stringify(걸쇠)}` } };
+}
+
+test('넣기와 4k — 이 PC의 메모리가 모자라거나 도구가 못 뜬 것은 파일 탓으로 돌리지 않고, 다른 길을 권하지 않고 그대로 다시 부르게 한다', () => {
+  const 모자람 = (길) => () => ({ 손질: { 실패: { [길]: { 코드: 6, 까닭: '이 PC의 메모리가 모자람' } } } });
+  const 받아둠 = (판) => fs.copyFileSync(판.v.k4, path.join(판.받음, 'S1_a_4k.mp4'));
+  const 키워둠 = (판) => { assert.equal(판.돌려(['넣기', 판.편폴더, 'S1', '--서버']).status, 0); fs.rmSync(판.vid()); };
+  for (const [앞일, 명령, 형편, 글, 부른, 누름] of [
+    [null, ['넣기'], 모자람('원본'), /S1_a 원본을 지금은 못 살펴봐 구글도 서버도 부르지 않음 — 이 PC의 메모리가 모자람/, [], 0],
+    [받아둠, ['넣기'], 모자람('구글'), /S1_a를 지금은 못 넣음 — 이 PC의 메모리가 모자람/, ['구글'], 0],
+    [받아둠, ['넣기'], () => ({ 손질: { 죽음: '구글' } }), /S1_a를 지금은 못 넣음 — ModuleNotFoundError: cv2/, ['구글'], 0],
+    [null, ['넣기', '--서버'], 모자람('서버'), /S1_a를 지금은 못 넣음 — 이 PC의 메모리가 모자람/, ['서버'], 0],
+    [키워둠, ['넣기'], 모자람('서버'), /S1_a를 지금은 못 넣음 — 이 PC의 메모리가 모자람/, ['서버', '서버'], 0],
+    [받아둠, ['넣기'], (판) => 못재게(판, 'S1_a_4k.mp4'), /S1_a_4k\.mp4를 지금은 못 읽음/, [], 0],
+    [받아둠, ['넣기'], (판) => 못재게(판, 'S1_a_4k.mp4', true), /S1_a_4k\.mp4를 지금은 못 읽음/, [], 0],
+    [null, ['넣기'], (판) => 못재게(판, 'S1_a_4k.mp4'), /S1_a_4k\.mp4를 못 받음\(받은 파일을 지금은 못 읽음\)[^]*S1_a_4k\.mp4를 지금은 못 읽음/, [], 1],
+    [받아둠, ['넣기'], (판) => 못재게(판, 'S1_a_손질.mp4'), /S1_a를 지금은 못 넣음 — 나온 파일을 못 읽음/, ['구글'], 0],
+    [null, ['넣기', '--원본'], (판) => 못재게(판, 'S1_a.mp4'), /S1_a\.mp4를 지금은 못 읽음/, [], 0],
+    [null, ['4k'], (판) => 못재게(판, 'S1_a.mp4'), /S1_a\.mp4를 지금은 못 읽어[^\n]*4K를 누르지 않음/, [], 0],
+  ]) {
+    const 판 = 사케판();
+    try {
+      if (앞일) 앞일(판);
+      const 인자 = [명령[0], 판.편폴더, 'S1', ...명령.slice(1)];
+      const r = 판.돌려(인자, { 가짜4k원본: 판.v.k4, ...형편(판) });
+      assert.deepEqual([r.status, 판.호출().length, 판.손질호출().map((x) => x.길), fs.existsSync(판.vid())], [1, 누름, 부른, false], 출력(r));
+      assert.match(r.stderr, 글);
+      assert.match(r.stderr, /조금 뒤 그대로 다시 부/);
+      assert.doesNotMatch(r.stderr, /--서버|--손질없이|--원본|지운 뒤|못 맞춤|못 키움|NaN/);
+      // 형편이 풀린 뒤 그대로 다시 부르면 된다. 이미 받은 4K는 다시 누르지 않는다
+      const 다시 = 판.돌려(인자, { 가짜4k원본: 판.v.k4 });
+      const 더누름 = !앞일 && !명령.includes('--서버') && !명령.includes('--원본') ? 1 : 0;
+      assert.deepEqual([다시.status, 판.호출().length, fs.existsSync(판.vid())], [0, 더누름, 명령[0] === '넣기'], 출력(다시));
+    } finally { 판.치우기(); }
+  }
 });
 
 test('4k 배치 — 판을 차례로 받고, 첫 판에서 「비정상적인 활동」이 뜨면 세션을 재부팅하고 둘째 판을 부르지 않으며(경고 기록), 바로 다시 실행하면 쉼 없이 받는다', () => {
@@ -2290,19 +2915,132 @@ test('GA6 — saveResKey는 여러 실행이 동시에 써도 자기 키만 합�
 
 /* 진짜 tools/플로우영상/up4k.mjs를 모의 taskSpace · page로 돌린다(GA14 · GA1 · GA3 · GA8 · GA10 · GA12).
  * 모의 page.evaluate는 넘어온 함수 글의 고유 낱말로 어느 화면 읽기인지 가려 정해 둔 답을 준다. 장면(JSON):
- *   { v4, 크레딧, 크레딧뒤, 메뉴, editUrl, 상세단추, 본문: { project, detail, wait }, 받기: { 종류: '사건' | '폴더', 파일, 파일들: [{ 이름, 원본 }] }, 자라는파일, 가상시계 } */
+ *   { v4, 크레딧, 크레딧뒤, 메뉴, editUrl, 상세단추, 본문: { project, detail, wait }, 받기: { 종류: '사건' | '폴더', 파일, 파일들: [{ 이름, 원본 }] }, 자라는파일, 가상시계,
+ *     요청답: 4K를 누른 뒤 batchexecute가 돌려줄 글, 둘째답: { 글, 겹침 } 같은 누름에서 또 나간 요청의 답(글이 없으면 답이 안 옴), 앞선답: 누르기 전에 쌓여 있던 답,
+ *     답꼴: '못들음' | '못읽음' | 'base64', 막힘적기실패: [계정 기록 적기가 막히는 차례…], 누른뒤죽음: 누르자마자 실행이 끊김, 덮임: 카드가 덮여 있는 확인 횟수,
+ *     저장중경고: 받은 파일을 저장하는 사이 화면에 뜨는 글(화면을 옮기면 사라진다),
+ *     누르기앞 | 적은뒤: 계정 기록에 누름을 적기 바로 앞 · 바로 뒤에 끼어드는 일 { 늦음: ms, 잠금: 크레딧 잠금을 가로챈 글, 원본: 720p가 바뀜, 접수: 접수 잠금 이름(앞만) },
+ *     공간실패: 작업 공간을 못 엶, 메일: 계정 창에 보이는 메일, 누름던짐: 누르기가 던지는 글, 누른뒤잠금: 누른 뒤 크레딧 잠금을 가로챈 글, 잠금못갱신: 받은 뒤 크레딧 잠금을 못 만지는 횟수,
+ *     귀: 누른 뒤의 사건 듣기가 '끊김' | '조용' | '매달림'(돌아오지 않음), 늦은요청: 누른 뒤 몇 ms가 지나서야 4K 요청이 나감, 누른뒤장부깨짐: 누른 뒤 results.json이 깨짐,
+ *     쥔파일: { 복사 | 읽기 | 재기 | 놓기: 다른 프로그램이 받은 파일을 쥐고 있어 거절되는 횟수(읽기는 파일 머리, 재기는 ffprobe) }, 저장중4k | 기다림중4k: 받은 것을 놓기 바로 앞 · 크레딧 잠금을 기다리는 사이 다른 실행이 놓은 이 판의 4K,
+ *     곁실패: 못 적은 줄을 두는 곁 파일도 못 씀, 곁못지움: 곁 파일을 못 지움, 옛표식: 끊긴 실행이 판 이름 잠금을 놓고 못 지운 임시 파일에 적힌 카드 id(같은 PID의 것),
+ *     못읽음: { 계정기록 | 곁기록 | 접수목록 | 장부 | 잠금글: 거절되는 횟수 }, 기록채움: 반쯤 적힌 계정 기록이 두 번째로 읽을 때 다 적혀 있는 글, 표식실패: 판 이름 잠금을 못 놓음,
+ *     본문실패: { 국면: 화면 글을 못 읽는 횟수 }, 열린창: 열린 창이 보이는 횟수, 새로읽은본문: 프로젝트를 다시 연 뒤의 본문 }
+ * 본문의 값이 여럿이면 읽을 때마다 하나씩 넘어가고 마지막 것이 남는다 */
 const up4k모의 = `
+import cp from 'node:child_process';
 import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 const sc = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
-const 기록 = { clicks: [], keys: [], detailPolls: 0, unknown: [], accountOpens: 0, 잠금중크레딧: [], 크레딧잠금중: [], 상세본문: 0, 순서: [] };
+const 기록 = { clicks: [], keys: [], detailPolls: 0, unknown: [], accountOpens: 0, 잠금중크레딧: [], 크레딧잠금중: [], 상세본문: 0, 순서: [], 계정줄: [], 연때잠금: [] };
 const 크레딧잠금 = path.join(path.dirname(process.env.SYNK_FLOW_DL_LOCK), 'flow_credit_77yuhbs.lock');
 const 진짜때 = Date.now.bind(Date);
 let 가상 = 0;
-if (sc.가상시계) Date.now = () => 진짜때() + 가상;
+let 울림 = () => {};
+if (sc.가상시계) {
+  // 실행기가 스스로 쉬는 것(기록이나 파일을 다시 해 보기)도 가상 시계로 지나간다. 긴 것은 한도를 재는 시계라 가상 시계가 거기 닿으면 울리고, 모두 매달려 시계가 안 가면 거기까지 건너뛴다
+  Date.now = () => 진짜때() + 가상;
+  const 쉬기 = globalThis.setTimeout;
+  const 시계들 = new Set();
+  울림 = () => { for (const x of [...시계들]) if (Date.now() >= x.끝) { 시계들.delete(x); x.fn(); } };
+  const 재깍 = () => {
+    const 앞 = 가상;
+    쉬기(() => {
+      if (시계들.size && 가상 === 앞) { 가상 += Math.max(0, Math.min(...[...시계들].map((x) => x.끝)) - Date.now()); 울림(); }
+      if (시계들.size) 재깍();
+    }, 300);
+  };
+  globalThis.setTimeout = (fn, ms = 0) => {
+    const x = { fn, 끝: Date.now() + ms };
+    if (ms > 5000) { 시계들.add(x); if (시계들.size === 1) 재깍(); } else setImmediate(() => { 가상 += ms; 울림(); fn(); });
+    return x;
+  };
+  globalThis.clearTimeout = (x) => { 시계들.delete(x); };
+}
 let 국면 = 'project';
 let 사건풀기 = null;
 const 사건 = new Promise((r) => { 사건풀기 = r; });
+// 4K 요청(p0UkFb)의 답 — 크롬 DevTools 사건 꼴 그대로. 다른 요청도 섞어 가려 듣는지 본다.
+// 누른 뒤의 사건은 요청 → 응답 → 끝이 한 차례씩 나뉘어 오고, 끝나기 전에는 본문을 읽을 수 없다
+let 망사건 = [];
+let 올사건 = [];
+const 망답 = {};
+const 끝난답 = new Set();
+const 답사건 = (id, 글, rpc = 'p0UkFb') => {
+  망답[id] = 글;
+  return [
+    { method: 'Network.requestWillBeSent', params: { requestId: id, request: { url: 'https://labs.google/fx/_/VideoFxUi/data/batchexecute?rpcids=' + rpc + '&source-path=%2Ffx&rt=c' } } },
+    { method: 'Network.responseReceived', params: { requestId: id, response: { status: 200 } } },
+    { method: 'Network.loadingFinished', params: { requestId: id } },
+  ];
+};
+if (sc.앞선답) 망사건.push(...답사건('앞선', sc.앞선답));
+// 계정 기록을 적는 순간의 모습을 남긴다 — 이 실행의 크레딧 잠금이 있는가, 4K를 눌렀는가, 접수 잠금이 몇 개인가
+const { appendFileSync: 진짜붙이기, readdirSync: 진짜목록, readFileSync: 진짜읽기 } = fs;
+const 흐름칸 = path.resolve(sc.v4.편, '영상칸', 'flow');
+const 끼어듦 = (일 = {}) => {
+  가상 += 일.늦음 || 0;
+  if (일.잠금) fs.writeFileSync(크레딧잠금, 일.잠금);
+  if (일.접수) fs.writeFileSync(path.join(흐름칸, 일.접수 + '.lock'), '');
+  if (일.원본) 진짜붙이기(path.resolve(sc.v4.편, '영상칸', '받음', sc.v4.id + '_' + sc.v4.판 + '.mp4'), Buffer.from([0, 0, 0, 8, 102, 114, 101, 101]));
+};
+fs.appendFileSync = (p, ...나머지) => {
+  if (sc.v4.막힘기록 && String(p) === sc.v4.막힘기록) {
+    기록.적기 = (기록.적기 || 0) + 1;
+    if ((sc.막힘적기실패 || []).includes(기록.적기)) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+    const { 계정, 메일해시, 사케까닭, 적은때, ...일 } = JSON.parse(나머지[0]);
+    기록.계정줄.push({ 일: Object.keys(일).join(), 까닭: 사케까닭, 메일해시, 잠금: fs.existsSync(크레딧잠금), 연번: 기록.연때잠금.length, 누름: 기록.clicks.includes('[data-synk-up4k="1"]'),
+      접수: 진짜목록(흐름칸).filter((n) => /_4k\\.submit\\.lock$/.test(n)).length });
+    진짜붙이기(p, ...나머지);
+    if (일.사케누름) 끼어듦(sc.적은뒤);
+    return;
+  }
+  return 진짜붙이기(p, ...나머지);
+};
+// 다른 프로그램이 파일을 잠깐 쥔 흉내 — 받은 4K의 복사와 제자리에 놓기, 받은 뒤의 크레딧 잠금 갱신, 누르기 앞의 읽기가 정해 둔 횟수만큼 거절된다
+const 거절 = (일, 번) => { 기록[일] = (기록[일] || 0) + 1; if (기록[일] <= (번 || 0)) throw Object.assign(new Error('EBUSY: resource busy or locked, ' + 일), { code: 'EBUSY' }); };
+const { copyFileSync: 진짜복사, linkSync: 진짜잇기, openSync: 진짜열기, rmSync: 진짜지우기, utimesSync: 진짜때적기, writeFileSync: 진짜쓰기 } = fs;
+const { spawnSync: 진짜실행 } = cp;
+if (sc.옛표식) {
+  const 표 = path.join(흐름칸, sc.v4.run + '_' + sc.v4.판 + '_4k.');
+  진짜쓰기(표 + process.pid + '.tmp', sc.옛표식);
+  진짜잇기(표 + process.pid + '.tmp', 표 + 'submit.lock');
+}
+fs.writeFileSync = (p, ...나머지) => { if (sc.곁실패 && String(p).endsWith('.4k')) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); return 진짜쓰기(p, ...나머지); };
+fs.rmSync = (p, ...나머지) => { if (sc.곁못지움 && String(p).endsWith('.4k')) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' }); return 진짜지우기(p, ...나머지); };
+fs.openSync = (p, ...나머지) => { if (String(p).endsWith('.tmp.mp4')) 거절('읽기', (sc.쥔파일 || {}).읽기); return 진짜열기(p, ...나머지); };
+cp.spawnSync = (일, 인자, ...나머지) => {
+  if (일 === 'ffprobe' && String(인자.at(-1)).endsWith('.tmp.mp4')) { try { 거절('재기', (sc.쥔파일 || {}).재기); } catch (e) { return { status: 1, stdout: '{}', stderr: e.message }; } }
+  return 진짜실행(일, 인자, ...나머지);
+};
+const 못읽음 = sc.못읽음 || {};
+fs.copyFileSync = (a, b, ...나머지) => { if (String(b).endsWith('.tmp.mp4')) 거절('복사', (sc.쥔파일 || {}).복사); return 진짜복사(a, b, ...나머지); };
+fs.linkSync = (a, b) => {
+  if (String(b) === sc.v4.destPath) { 거절('놓기', (sc.쥔파일 || {}).놓기); if (sc.저장중4k) 진짜복사(sc.저장중4k, b); }
+  if (sc.표식실패 && /_[a-z]_4k\\.submit\\.lock$/.test(String(b))) throw Object.assign(new Error('EPERM: operation not permitted, link'), { code: 'EPERM' });
+  return 진짜잇기(a, b);
+};
+fs.readdirSync = (p, ...나머지) => { if (국면 === 'menu' && path.resolve(String(p)) === 흐름칸) 거절('접수목록', 못읽음.접수목록); return 진짜목록(p, ...나머지); };
+fs.readFileSync = (p, ...나머지) => {
+  const 이름 = String(p);
+  if (sc.v4.막힘기록 && 이름 === sc.v4.막힘기록) { 거절('계정기록', 못읽음.계정기록); if (sc.기록채움 && 기록.계정기록 === 2) fs.writeFileSync(이름, sc.기록채움); }
+  if (이름.endsWith('.4k')) 거절('곁기록', 못읽음.곁기록);
+  if (국면 === 'menu' && 이름.endsWith('results.json')) 거절('장부', 못읽음.장부);
+  if (국면 === 'menu' && /_4k\\.submit\\.lock$/.test(이름)) 거절('잠금글', 못읽음.잠금글);
+  return 진짜읽기(p, ...나머지);
+};
+fs.utimesSync = (p, ...나머지) => { if (국면 === 'back' && path.resolve(String(p)) === 크레딧잠금) 거절('잠금갱신', sc.잠금못갱신); return 진짜때적기(p, ...나머지); };
+syncBuiltinESMExports();
+// 앞서 잠금을 쥔 실행 흉내 — 이쪽이 두 번 기다린 뒤에 막힘을 적거나 받은 4K를 놓고 잠금을 푼다
+const 앞실행 = () => {
+  if (!(sc.기다림중막힘 || sc.기다림중4k) || !fs.existsSync(크레딧잠금) || !fs.readFileSync(크레딧잠금, 'utf8').startsWith('credit 앞실행 ')) return;
+  기록.잠금기다림 = (기록.잠금기다림 || 0) + 1;
+  if (기록.잠금기다림 < 2) return;
+  if (sc.기다림중막힘) 진짜붙이기(sc.v4.막힘기록, '\\n' + JSON.stringify(sc.기다림중막힘) + '\\n');
+  if (sc.기다림중4k) 진짜복사(sc.기다림중4k, sc.v4.destPath);
+  fs.unlinkSync(크레딧잠금);
+};
 const 받기폴더 = path.join(process.env.USERPROFILE, 'Downloads');
 const 자라기 = () => {
   if (!sc.자라는파일 || 국면 !== 'wait') return;
@@ -2311,26 +3049,77 @@ const 자라기 = () => {
   const t = new Date(Date.now());
   fs.utimesSync(f, t, t);
 };
-const 누름 = () => {
-  국면 = 'wait';
+// 받기는 답을 듣는 감시가 몇 차례 돈 뒤에 온다
+let 받기까지 = null;
+const 받기오기 = () => {
+  if (국면 !== 'wait' || 받기까지 === null || --받기까지 > 0) return;
+  받기까지 = null;
   const b = sc.받기 || {};
-  if (b.종류 === '사건') 사건풀기({ suggestedFilename: () => path.basename(b.파일), saveAs: async (p) => fs.copyFileSync(b.파일, p) });
+  if (b.종류 === '사건') 사건풀기({ suggestedFilename: () => path.basename(b.파일), saveAs: async (p) => { fs.copyFileSync(b.파일, p); if (sc.저장중경고) sc.본문 = { wait: sc.저장중경고 }; } });
   if (b.종류 === '폴더') for (const x of b.파일들 || []) { const p = path.join(받기폴더, x.이름); fs.copyFileSync(x.원본, p); const t = new Date(Date.now()); fs.utimesSync(p, t, t); }
+};
+let 누른때 = 0;
+let 늦은사건 = [];
+const 누름 = () => {
+  if (sc.누른뒤죽음) process.exit(9);
+  if (sc.누른뒤잠금) fs.writeFileSync(크레딧잠금, sc.누른뒤잠금);
+  if (sc.누른뒤장부깨짐) fs.writeFileSync(path.join(흐름칸, 'results.json'), '{"S1": {"id": "S1"');
+  누른때 = Date.now();
+  국면 = 'wait';
+  받기까지 = sc.둘째답 ? 20 : 10;
+  const 다른것 = 답사건('다른것', '[["wrb.fr","xYz","PUBLIC_ERROR_UNUSUAL_ACTIVITY"]]', 'xYz');
+  const 사케 = sc.요청답 ? 답사건('4k', sc.요청답) : [];
+  올사건 = 다른것.map((x, i) => [x, sc.늦은요청 ? null : 사케[i]].filter(Boolean));
+  if (sc.늦은요청) 늦은사건 = 사케;
+  // 화면이 같은 요청을 또 보낸 때: 겹침이면 첫 답이 오기 전에, 아니면 첫 답이 온 바로 다음에 나간다
+  if (sc.둘째답) {
+    const [나감, ...답들] = 답사건('4k둘째', sc.둘째답.글 || '');
+    if (sc.둘째답.겹침) 올사건[0].push(나감); else 올사건.push([나감]);
+    if (sc.둘째답.글) 올사건.push(...답들.map((x) => [x]));
+  }
   if (sc.자라는파일) { fs.writeFileSync(path.join(받기폴더, sc.자라는파일), Buffer.alloc(300000)); 자라기(); }
+  if (sc.누름던짐) throw new Error(sc.누름던짐);
 };
 const page = {
   label: 'p1',
-  async cdp(method) {
+  async events() {
+    기록.사건읽기 = (기록.사건읽기 || 0) + 1;
+    if (국면 === 'wait' && sc.귀 === '조용') return [];
+    if (국면 === 'wait' && sc.귀 === '끊김' && (기록.들은번 = (기록.들은번 || 0) + 1) > 2) throw new Error('Target closed');
+    if (국면 === 'wait' && sc.귀 === '매달림' && (기록.들은번 = (기록.들은번 || 0) + 1) > 2) return new Promise(() => {});
+    const x = [...망사건, ...(올사건.shift() || [])];
+    if (늦은사건.length && Date.now() - 누른때 >= sc.늦은요청) x.push(늦은사건.shift());
+    망사건 = [];
+    for (const e of x) if (e.method === 'Network.loadingFinished') 끝난답.add(e.params.requestId);
+    return x;
+  },
+  async cdp(method, params) {
+    if (method === 'Network.enable') {   // 누르기 바로 앞에 부르니, 그 사이에 끼어드는 일도 여기서 흉내 낸다
+      끼어듦(sc.누르기앞);
+      if (sc.답꼴 === '못들음') throw new Error('Network.enable 막힘');
+      return {};
+    }
+    if (method === 'Network.getResponseBody') {
+      if (sc.답꼴 === '못읽음' || !끝난답.has(params.requestId)) throw new Error('No resource with given identifier found');
+      return sc.답꼴 === 'base64' ? { body: Buffer.from(망답[params.requestId], 'utf8').toString('base64'), base64Encoded: true } : { body: 망답[params.requestId], base64Encoded: false };
+    }
     if (method === 'Browser.getWindowForTarget') return { windowId: 1, bounds: { windowState: 'normal' } };
     if (method === 'Page.captureScreenshot') return { data: '' };
     return {};
   },
-  async goto(u) { if (u === sc.v4.projectUrl) 국면 = 국면 === 'wait' ? 'back' : 'project'; },
+  async goto(u) {
+    기록.연때잠금.push(fs.existsSync(크레딧잠금));
+    if (sc.열다죽음) process.exit(9);
+    if (u === sc.v4.projectUrl) 국면 = 국면 === 'wait' ? 'back' : 'project';
+    if (국면 === 'project' && 기록.연때잠금.length === 2 && sc.새로읽은본문) sc.본문 = sc.새로읽은본문;
+  },
   async waitForLoadState() {},
   async screenshot() {},
   async waitForTimeout(ms) {
     기록.순서.push('wait:' + ms + ':' + 국면);
-    if (sc.가상시계) { 가상 += ms; 자라기(); await new Promise((r) => setImmediate(r)); }
+    앞실행();
+    받기오기();
+    if (sc.가상시계) { 가상 += ms; 자라기(); 울림(); await new Promise((r) => setImmediate(r)); }
     else await new Promise((r) => setTimeout(r, Math.min(ms, 2)));
   },
   keyboard: { async press(k) { 기록.keys.push(k); } },
@@ -2350,19 +3139,22 @@ const page = {
     if (한줄 === '()=>innerHeight') return 900;
     if (s.includes('__synkHits.length')) return false;
     if (s.includes('[role=alert]')) {
+      if (((sc.본문실패 || {})[국면] || 0) > 0) { sc.본문실패[국면] -= 1; throw new Error('Execution context was destroyed'); }
       if (국면 === 'detail') { 기록.상세본문 += 1; if (sc.본문늦게 != null && 기록.상세본문 <= sc.본문늦게) return ''; }
-      return (sc.본문 || {})[국면] || '';
+      const 글 = (sc.본문 || {})[국면] || '';
+      return Array.isArray(글) ? (글.length > 1 ? 글.shift() : 글[0]) : 글;
     }
+    if (s.includes('elementFromPoint')) { 기록.카드확인 = (기록.카드확인 || 0) + 1; return 기록.카드확인 <= (sc.덮임 || 0) ? { ok: false, by: 'DIV.cdk-overlay' } : { ok: true }; }
     if (s.includes('data-synk-open-edit')) return sc.카드 || { ok: true, n: 1, mode: 'classic', batches: 1 };
     if (s.includes('div.batch-container') && s.includes('설정 트리거')) return true;
     if (s.includes('프레임 이미지 선택')) return false;
-    if (s.includes('creditBand') && s.includes('location.href')) return { creditBand: false, dialogs: 0, url: sc.v4.projectUrl };
+    if (s.includes('creditBand') && s.includes('location.href')) return { creditBand: false, dialogs: (sc.열린창 || 0) > 0 ? sc.열린창-- && 1 : 0, url: sc.v4.projectUrl };
     if (s.includes('data-synk-acct')) { 기록.accountOpens += 1; return { n: 1, list: [] }; }
     if (s.includes('Google Flow 크레딧')) {
       기록.잠금중크레딧.push(fs.existsSync(process.env.SYNK_FLOW_DL_LOCK));
       기록.크레딧잠금중.push(fs.existsSync(크레딧잠금));
       const c = 기록.accountOpens >= 2 && sc.크레딧뒤 != null ? sc.크레딧뒤 : sc.크레딧;
-      return { email: '77yuhbs@gmail.com', credits: String(c), watermark: null, watermarkText: false, closeBtn: 1, dialogs: 0, creditBand: false };
+      return { email: sc.메일 || '77yuhbs@gmail.com', credits: String(c), watermark: null, watermarkText: false, closeBtn: 1, dialogs: 0, creditBand: false };
     }
     if (s.includes('계정 패널 닫기') && s.includes('.length')) return 1;
     if (s.includes('[role=dialog]') && s.includes('.length')) return 0;
@@ -2378,7 +3170,10 @@ const page = {
     return undefined;
   },
 };
-globalThis.taskSpace = async () => ({ spaceId: 'fake-space', pages: async () => [page], page: () => page, finish: async () => {} });
+globalThis.taskSpace = async () => {
+  if (sc.공간실패) throw new Error('connect ECONNREFUSED');
+  return { spaceId: 'fake-space', pages: async () => [page], page: () => page, finish: async () => {} };
+};
 globalThis.V4 = sc.v4;
 await import(sc.up4k);
 console.log('@@' + JSON.stringify(기록));
@@ -2417,6 +3212,9 @@ function up4k판() {
       편: 편폴더.split(path.sep).join('/'), round: `4k-S1_${판}-t${n}`, id: 'S1', 판, run: 장면.run || 'S1', key: 'key S1', titles: [기대제목],
       account: '77yuhbs', projectUrl, destPath: path.join(받음, `S1_${판}_4k.mp4`).split(path.sep).join('/'), cost: 50,
       ...(장면.downloadName ? { downloadName: 장면.downloadName } : {}),
+      ...(장면.막힘기록 === null ? {} : { 막힘기록: 장면.막힘기록 || path.join(base, 'flow_계정.json.jsonl') }),
+      ...(장면.막힘보기 ? { 막힘보기: true } : {}),
+      ...(장면.칸 || {}),
     };
     const 장면파일 = path.join(base, `장면${n}.json`);
     fs.writeFileSync(장면파일, JSON.stringify({ editUrl, 크레딧: 5000, 메뉴: ['720p 원본 크기', '4K 업스케일 · 50크레딧'], ...장면, v4, up4k: UP4K_URL }));
@@ -2430,9 +3228,641 @@ function up4k판() {
   };
   const 장부 = () => JSON.parse(fs.readFileSync(path.join(flow, 'results.json'), 'utf8'));
   const 치우기 = () => fs.rmSync(base, { recursive: true, force: true });
-  return { base, 편폴더, 받음, flow, 받기폴더, 큰4k, 카드id, editUrl, projectUrl, lock, 돌려, 장부, 치우기, v };
+  /** 받을 수 있는 장면(받아들인 답과 온전한 4K) */
+  const 받을 = { 요청답: 받아들임답, 받기: { 종류: '사건', 파일: 큰4k }, 크레딧뒤: 4950 };
+  /** 지금 있는 접수 잠금 이름들 */
+  const 접수 = () => fs.readdirSync(flow).filter((n) => /_4k\.submit\.lock$/.test(n)).sort();
+  const 온4k = (판 = 'a') => path.join(받음, `S1_${판}_4k.mp4`);
+  /** 다른 실행이 크레딧 잠금을 쥐고 있다 */
+  const 앞실행잠금 = () => {
+    fs.mkdirSync(path.dirname(lock), { recursive: true });
+    fs.writeFileSync(path.join(path.dirname(lock), 'flow_credit_77yuhbs.lock'), 'credit 앞실행 77yuhbs 12-23');
+  };
+  return { base, 편폴더, 받음, flow, 받기폴더, 큰4k, 카드id, editUrl, projectUrl, lock, 돌려, 장부, 치우기, v, 받을, 접수, 온4k, 앞실행잠금, 막힘기록: path.join(base, 'flow_계정.json.jsonl') };
 }
 const 모의출력 = (x) => `${x.r.stdout}\n${x.r.stderr}`;
+const 누른수 = (x) => x.기록.clicks.filter((c) => c === '[data-synk-up4k="1"]').length;
+const 줄이름 = (x) => x.기록.계정줄.map((r) => r.일);
+/** 12-23에 실제로 받은 4K 요청 답의 꼴(카드 id는 지어낸 것) */
+const 거절답 = ")]}'\n\n172\n[[\"wrb.fr\",\"p0UkFb\",null,null,null,[7,null,[[\"type.googleapis.com/google.rpc.ErrorInfo\",[\"PUBLIC_ERROR_UNUSUAL_ACTIVITY\"]]]],\"generic\"],[\"di\",812]]\n";
+const 받아들임답 = ")]}'\n\n210\n[[\"wrb.fr\",\"p0UkFb\",\"[null,24002,[[\\\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\\\"]]]\",null,null,null,\"generic\"],[\"di\",15810]]\n";
+
+test('4K 요청의 답 읽기(12-23) — p0UkFb 요청만 가리고, 4K 호출의 답이 모두 결과 없이 오류일 때만 거절로 읽어 「비정상적인 활동」과 그 밖의 실패로 나눈다', () => {
+  const M = require('../tools/플로우영상/up4k-match.cjs');
+  assert.equal(M.isUpscaleRequestUrl('https://labs.google/fx/_/VideoFxUi/data/batchexecute?rpcids=p0UkFb&rt=c'), true);
+  assert.equal(M.isUpscaleRequestUrl('https://labs.google/fx/_/VideoFxUi/data/batchexecute?rt=c&rpcids=aB1%2Cp0UkFb'), true);
+  for (const u of ['https://labs.google/fx/_/VideoFxUi/data/batchexecute?rpcids=xYz&rt=c', 'https://labs.google/fx/ko?rpcids=p0UkFb', '', null, undefined]) assert.equal(M.isUpscaleRequestUrl(u), false, String(u));
+  const 거절 = M.upscaleRefusal(거절답);
+  assert.deepEqual([거절.kind, 거절.code], ['abnormal', 'PUBLIC_ERROR_UNUSUAL_ACTIVITY']);
+  assert.match(거절.text, /비정상적인 활동/);
+  const 다른 = M.upscaleRefusal(거절답.replace('UNUSUAL_ACTIVITY', 'USER_QUOTA_REACHED'));
+  assert.deepEqual([다른.kind, 다른.code], ['upscaleError', 'PUBLIC_ERROR_USER_QUOTA_REACHED']);
+  assert.doesNotMatch(다른.text, /비정상적인 활동/);
+  // 코드는 글 하나 통째로만 읽는다. 꼴이 다르거나 JSON이 깨졌거나 결과가 있으면 거절이라고 하지 않는다
+  for (const 글 of [받아들임답, '', null, undefined, '{"error":"PUBLIC_ERROR_UNUSUAL_ACTIVITY"}', 거절답.replace('_ACTIVITY"', '_ACTIVITY-v2"'), 거절답.replace('"PUBLIC_ERROR', '"OTHER_PUBLIC_ERROR'),
+    거절답.replace('],["di",812]]', ',["di",812]]'), 거절답.replace('"p0UkFb",null', '"p0UkFb","[]"')]) assert.equal(M.upscaleRefusal(글), null, String(글));
+});
+
+test('진짜 up4k.mjs(12-23): 구글이 4K 요청을 거절하면 화면에 글이 없어도 6분을 기다리지 않고 「비정상적인 활동」으로 멈추고, 접수 잠금을 남겨 그 카드를 다시 누르지 않는다', () => {
+  const 접수잠금 = (판) => fs.readdirSync(판.flow).filter((n) => /_4k\.submit\.lock$/.test(n)).sort();
+  for (const 답꼴 of [undefined, 'base64']) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ 요청답: 거절답, 답꼴, 가상시계: true });
+      assert.equal(x.r.status, 0, 모의출력(x));
+      assert.deepEqual(x.기록.unknown, []);
+      assert.match(x.오류, /「비정상적인 활동」\(구글이 4K 요청을 거절함\)/, 모의출력(x));
+      const 답 = x.줄.find((s) => s.step === '4K 요청 답 S1_a');
+      assert.equal(답.refused, 'PUBLIC_ERROR_UNUSUAL_ACTIVITY');
+      assert.ok(답.sec < 30, `거절을 ${답.sec}초에 알아챔`);
+      assert.equal(누른수(x), 1, '다시 누르지 않는다');
+      assert.equal(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), false);
+      assert.equal(fs.existsSync(판.lock), false, '받기 잠금을 푼다');
+      assert.equal(접수잠금(판).length, 2, '거절돼도 접수 잠금은 남는다');
+      const y = 판.돌려({ 요청답: 받아들임답, 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+      assert.match(y.오류, /이미 4K 업스케일을 한 번 누름/, `다음 날 불러도 이 카드는 누르지 않는다: ${모의출력(y)}`);
+      assert.deepEqual([누른수(y), y.기록.계정줄.map((r) => [r.일, r.까닭])], [0, [['사케누름', undefined], ['사케막힘', '「비정상적인 활동」(구글이 4K 요청을 거절함)']]], '앞의 막힘으로 되돌린다');
+      // 화면이 「4K 업스케일링됨」(무료)이라고 하면 접수됐던 것이니 다시 받는다
+      const z = 판.돌려({ 메뉴: ['720p 원본 크기', '4K 업스케일링됨'], 요청답: 받아들임답, 받기: { 종류: '사건', 파일: 판.큰4k } });
+      assert.equal(z.오류, '', 모의출력(z));
+      assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+    } finally { 판.치우기(); }
+  }
+  // 한 번 눌렀는데 요청이 둘 나갔으면 둘 다 거절됐을 때 멈춘다. 하나라도 답을 못 들었으면 접수됐을 수 있어 끝까지 기다린다. 어느 쪽이든 접수 잠금은 남는다
+  const 몫답 = 거절답.replace('UNUSUAL_ACTIVITY', 'USER_QUOTA_REACHED');
+  for (const [첫답, 둘째답, 오류] of [
+    [거절답, { 글: 거절답, 겹침: true }, /비정상적인 활동/], [거절답, { 글: 몫답, 겹침: true }, /비정상적인 활동/], [몫답, { 글: 거절답, 겹침: true }, /비정상적인 활동/],
+    [몫답, { 글: 몫답, 겹침: true }, /USER_QUOTA_REACHED/], [거절답, { 글: null, 겹침: true }, /360초 안에 4K 파일을 못 받음/],
+  ]) {
+    const 둘 = up4k판();
+    try {
+      const x = 둘.돌려({ 요청답: 첫답, 둘째답, 가상시계: true });
+      assert.match(x.오류, 오류, 모의출력(x));
+      assert.equal(접수잠금(둘).length, 2);
+      assert.equal(x.줄.filter((s) => s.step === '4K 요청 답 S1_a').length, 둘째답.글 ? 2 : 1);
+    } finally { 둘.치우기(); }
+  }
+  // 다른 까닭의 거절도 바로 멈추되 「비정상적인 활동」(계정 경고)으로 적지 않는다
+  const 판 = up4k판();
+  try {
+    const x = 판.돌려({ 요청답: 몫답, 가상시계: true });
+    assert.match(x.오류, /업스케일 실패 글\(구글이 4K 요청을 거절함\)/, 모의출력(x));
+    assert.doesNotMatch(x.오류, /비정상적인 활동|360초/);
+    assert.equal(x.줄.find((s) => s.step === '4K 요청 답 S1_a').refused, 'PUBLIC_ERROR_USER_QUOTA_REACHED');
+    assert.equal(접수잠금(판).length, 2);
+  } finally { 판.치우기(); }
+});
+
+test('진짜 up4k.mjs(12-23): 받아들인 답 · 누르기 전에 쌓인 옛 거절 · 답을 못 듣거나 못 읽는 때는 예전처럼 4K를 받는다', () => {
+  for (const [이름, 장면, 줄] of [
+    ['받아들임', { 요청답: 받아들임답 }, /^4K 요청 답 S1_a$/],
+    ['옛 거절', { 앞선답: 거절답, 요청답: 받아들임답 }, /^4K 요청 답 S1_a$/],
+    ['받아들임과 거절이 섞인 답', { 요청답: 받아들임답.replace(',["di",', `,${거절답.slice(거절답.indexOf('["wrb.fr"'), 거절답.indexOf(',["di"'))},["di",`) }, /^4K 요청 답 S1_a$/],
+    ['못들음', { 요청답: 거절답, 답꼴: '못들음' }, /^4K 요청 답을 못 들음 /],
+    ['못읽음', { 요청답: 거절답, 답꼴: '못읽음' }, /^4K 요청 답 못 읽음 /],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ ...장면, 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+      assert.equal(x.r.status, 0, 모의출력(x));
+      assert.equal(x.오류, '', `${이름}: ${모의출력(x)}`);
+      assert.deepEqual(x.기록.unknown, []);
+      assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), 이름);
+      const 본 = x.줄.filter((s) => 줄.test(s.step || ''));
+      assert.equal(본.length, 1, `${이름}: ${모의출력(x)}`);
+      assert.equal(본[0].refused ?? null, null, 이름);
+    } finally { 판.치우기(); }
+  }
+  // 첫 요청은 거절됐지만 함께 나간 요청이 받아들여졌으면 멈추지 않고 받는다
+  {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ 요청답: 거절답, 둘째답: { 글: 받아들임답, 겹침: true }, 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+      assert.equal(x.오류, '', 모의출력(x));
+      assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+      assert.deepEqual(x.줄.filter((s) => s.step === '4K 요청 답 S1_a').map((s) => s.refused), ['PUBLIC_ERROR_UNUSUAL_ACTIVITY', null]);
+      assert.equal(fs.readdirSync(판.flow).filter((n) => /_4k\.submit\.lock$/.test(n)).length, 2, '접수 잠금은 남는다');
+    } finally { 판.치우기(); }
+  }
+});
+
+test('4K 요청이 다른 호출과 한 묶음으로 나가면 주소도 답도 4K 몫만 본다(12-23)', () => {
+  const M = require('../tools/플로우영상/up4k-match.cjs');
+  const 주소 = (ids) => `https://labs.google/fx/api/_/data/batchexecute?rpcids=${ids}&rt=c`;
+  for (const [ids, 맞음] of [['p0UkFb', true], ['as29s,p0UkFb', true], ['p0UkFb%2Cas29s', true], ['xp0UkFb', false], ['p0UkFbx,as29s', false], ['as29s', false]]) assert.equal(M.isUpscaleRequestUrl(주소(ids)), 맞음, ids);
+  const 줄 = (이름, 오류) => `["wrb.fr","${이름}",null,null,null,${오류 ? `[7,null,[["type.googleapis.com/google.rpc.ErrorInfo",["${오류}"]]]]` : 'null'},"generic"]`;
+  const 답 = (...줄들) => `)]}'\n\n300\n[${줄들.join(',')},["di",812]]\n`;
+  assert.equal(M.upscaleRefusal(답(줄('p0UkFb'), 줄('as29s', 'PUBLIC_ERROR_UNUSUAL_ACTIVITY'))), null, '다른 호출의 오류는 4K 거절이 아니다');
+  assert.equal(M.upscaleRefusal(답(줄('as29s', 'PUBLIC_ERROR_INTERNAL'), 줄('p0UkFb', 'PUBLIC_ERROR_UNUSUAL_ACTIVITY'))).code, 'PUBLIC_ERROR_UNUSUAL_ACTIVITY');
+  const 거절줄 = 줄('p0UkFb', 'PUBLIC_ERROR_UNUSUAL_ACTIVITY');
+  assert.equal(M.upscaleRefusal(답(줄('p0UkFb'), 거절줄)), null, '4K 줄 가운데 오류가 없는 것이 있으면 거절이라고 하지 않는다');
+  // 까닭이 여럿이면 계정 경고를 앞세운다
+  for (const 글 of [답(거절줄, 거절줄), 답(줄('p0UkFb', 'PUBLIC_ERROR_USER_QUOTA_REACHED'), 거절줄), 답(거절줄.replace('["PUBLIC_ERROR', '["PUBLIC_ERROR_INTERNAL"],["PUBLIC_ERROR'))]) assert.equal(M.upscaleRefusal(글).code, 'PUBLIC_ERROR_UNUSUAL_ACTIVITY', 글);
+  // 12-23에 실제로 받은 답의 전체 꼴 — 뒤 덩이의 다른 줄은 읽되 4K 몫으로 치지 않는다
+  assert.equal(M.upscaleRefusal(`)]}'\n\n193\n[${거절줄},["di",382],["af.httprm",381,"12",157]]\n25\n[["e",4,null,null,229]]\n`).kind, 'abnormal');
+  assert.equal(M.upscaleRefusal(`)]}'\n\n60\n[${줄('p0UkFb')}]\n90\n[${줄('as29s', 'PUBLIC_ERROR_UNUSUAL_ACTIVITY')}]\n`), null, '뒤 덩이의 다른 호출 오류를 4K 거절로 읽지 않는다');
+});
+
+test('계정 기록에서 오늘 막힘 읽기 — 그 계정의 마지막 4K 줄이 오늘(KST)의 막힘일 때만이고, 다른 계정 · 다른 메일은 보지 않고 깨진 줄이 있으면 모른다고 던지며, 결과 없는 누름은 잠금 안에서만 막힘이다', () => {
+  const { blockedToday } = require('../tools/플로우영상/up4k-match.cjs');
+  const 낮 = Date.UTC(2026, 11, 23, 3); // KST 12-23 12:00
+  const 줄 = (칸, 더 = {}) => JSON.stringify({ 계정: '77yuhbs', 메일해시: '가', ...칸, ...더 });
+  const 막 = (때, 까닭 = '거절', 더) => 줄({ 사케막힘: 때, 사케까닭: 까닭 }, 더);
+  const 받 = (때) => 줄({ 사케받음: 때 });
+  const 눌 = (때) => 줄({ 사케누름: 때 });
+  const 봄 = (줄들, inLock = false) => blockedToday(줄들.join('\r\n'), '77yuhbs', '가', { now: 낮, inLock });
+  for (const 줄들 of [['{깨진 사케 줄', 막(낮 - 1000)], [막(낮 - 1000), '{"계정":"77yuhbs","사케받'], ['{"계정":"unmet23"', 받(낮 - 1000)]]) {
+    for (const inLock of [false, true]) assert.throws(() => 봄(줄들, inLock), { message: '멈춤 — 계정 기록에 깨진 줄이 있어 오늘 막혔는지 모름' }, '어느 계정의 줄인지, 막힘인지 받음인지 알 수 없다');
+  }
+  assert.deepEqual(봄(['\uFEFF' + 막(낮 - 1000), '', '   ']), { 때: 낮 - 1000, 까닭: '거절' }, '파일 머리표와 빈 줄은 깨진 것이 아니다');
+  assert.equal(봄([막(낮 - 12 * 3_600_000 - 1)]), null, 'KST 자정 앞은 어제다');
+  assert.ok(봄([막(낮 - 12 * 3_600_000)]));
+  assert.equal(봄([막(낮 - 5000), 받(낮 - 1000)]), null);
+  assert.deepEqual(봄([막(낮 - 5000, '옛'), 받(낮 - 4000), 막(낮 - 1000, '새')]), { 때: 낮 - 1000, 까닭: '새' });
+  for (const inLock of [false, true]) {
+    assert.equal(봄([눌(낮 - 2000), 받(낮 - 1000)], inLock), null);
+    assert.equal(봄([눌(낮 - 2000), 막(낮 - 1000)], inLock).까닭, '거절');
+  }
+  assert.equal(봄([눌(낮 - 1000)]), null, '다른 편이 지금 누르는 중일 수 있다');
+  assert.equal(봄([막(낮 - 5000), 눌(낮 - 1000)]), null, '막힌 뒤 다시 누르는 중이면 앞의 막힘으로 서버에 가지 않고, 잠금을 얻어 그 결과를 본다');
+  assert.equal(봄([막(낮 - 5000), 눌(낮 - 1000)], true).까닭, '앞 실행이 결과를 못 남김');
+  for (const inLock of [false, true]) assert.equal(봄([눌(낮 - 2000), 줄({ 사케안누름: 낮 - 1000 })], inLock), null, '적어 두고 못 누른 것은 막힘이 아니다');
+  assert.deepEqual(봄([받(낮 - 2000), 눌(낮 - 1000)], true), { 때: 낮 - 1000, 까닭: '앞 실행이 결과를 못 남김' }, '잠금을 쥐었는데 결과가 없으면 앞 실행이 끊긴 것이다');
+  for (const 더 of [{ 계정: 'unmet23' }, { 메일해시: '나' }, { 메일해시: undefined }]) assert.equal(봄([막(낮 - 1000, '거절', 더)]), null, JSON.stringify(더));
+  assert.equal(봄(['']), null);
+  // 곁 파일에 남은 줄은 기록의 마지막 줄과 적은 때를 견주어 나중 것을 따른다(적은 때가 없는 옛 줄은 적힌 일의 때로 본다)
+  const 적 = (줄글, 때) => JSON.stringify({ ...JSON.parse(줄글), 적은때: 때 });
+  const 둘 = (기록, 곁, inLock = false) => blockedToday([기록, 곁], '77yuhbs', '가', { now: 낮, inLock });
+  const 막힘 = { 때: 낮 - 9000, 까닭: '거절' };
+  for (const inLock of [false, true]) {
+    for (const [기록, 곁, 답] of [
+      [적(눌(낮 - 5000), 낮 - 5000), 적(받(낮 - 4000), 낮 - 4000), null],   // 받음을 기록에 끝내 못 적었다
+      [적(눌(낮 - 5000), 낮 - 5000), 적(막(낮 - 9000), 낮 - 4000), 막힘],   // 막힘으로 되돌리는 줄이면 적힌 때가 아니라 적은 때로 견준다
+      [적(받(낮 - 1000), 낮 - 1000), 적(막(낮 - 9000), 낮 - 9000), null],   // 곁 파일을 못 지웠지만 그 뒤에 받았다
+      [적(막(낮 - 9000), 낮 - 1000), 적(받(낮 - 4000), 낮 - 4000), 막힘],
+      [적(받(낮 - 9000), 낮 - 9000), 적(막(낮 - 9000), 낮 - 9000), 막힘],   // 때가 같으면 끝내 못 적은 쪽이 나중 일이다
+      [받(낮 - 9500), 막(낮 - 9000), 막힘], [받(낮 - 1000), 막(낮 - 9000), null], ['', 막(낮 - 9000), 막힘], [막(낮 - 9000), '', 막힘],
+      [`${막(낮 - 1000)}\n${적(받(낮 - 8000), 낮 - 8000)}`, '', null],   // 한 글 안에서는 뒤에 있는 줄이 마지막이다
+    ]) assert.deepEqual(둘(기록, 곁, inLock), 답, `${기록} / ${곁} / ${inLock}`);
+    assert.throws(() => 둘(받(낮 - 1000), '{"계정":"77yuhbs","사케막'), /깨진 줄이 있어/);
+  }
+  assert.equal(둘(적(받(낮 - 5000), 낮 - 5000), 적(눌(낮 - 4000), 낮 - 4000), true).까닭, '앞 실행이 결과를 못 남김');
+});
+
+test('진짜 up4k.mjs(12-23): 잠금을 기다리는 사이 같은 계정이 오늘 막혔거나 앞 실행이 누르고 끊겼으면 값이 없는 다시 받기라도 누르지 않고, 기록이 없거나 그 뒤에 받았거나 옛 메일의 막힘이면 누른다', () => {
+  자정비키기();
+  const now = Date.now();
+  const 내메일 = 메일해시('77yuhbs@gmail.com');
+  const 막 = { 계정: '77yuhbs', 메일해시: 내메일, 사케막힘: now, 사케까닭: '구글이 「비정상적인 활동」으로 거절함' };
+  const 받을 = (판) => ({ 요청답: 받아들임답, 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+  for (const [이름, 줄들, 더, 누름] of [
+    ['오늘 막힘', [막], {}, 0],
+    ['기다리는 사이 막힘', [{ 계정: '77yuhbs', 크레딧: 5000 }], { 기다림중막힘: 막 }, 0],
+    ['막힌 뒤 받음', [막, { 계정: '77yuhbs', 메일해시: 내메일, 사케받음: now }], {}, 1],
+    ['앞 실행이 누르고 끊김', [{ 계정: '77yuhbs', 메일해시: 내메일, 사케누름: now }], {}, 0],
+    ['옛 메일의 막힘', [{ ...막, 메일해시: 메일해시('old@example.com') }], {}, 1],
+    ['기록 없음', null, {}, 1],
+    ['무료 다시 받기', [막], { 메뉴: ['720p 원본 크기', '4K 업스케일링됨'], 크레딧뒤: 5000 }, 0],
+    ['지난 실행이 남긴 화면의 경고', [막], { 본문: { project: '비정상적인 활동이 감지되었습니다' } }, 0],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const 막힘기록 = path.join(판.base, 'flow_계정.json.jsonl');
+      if (줄들) fs.writeFileSync(막힘기록, 줄들.map((x) => JSON.stringify(x)).join('\n'));
+      if (더.기다림중막힘) 판.앞실행잠금();
+      const x = 판.돌려({ ...받을(판), 막힘기록, 막힘보기: true, ...더 });
+      assert.equal(x.기록.잠금기다림 || 0, 더.기다림중막힘 ? 2 : 0, `${이름}: ${모의출력(x)}`);
+      assert.equal(x.기록.clicks.filter((c) => c === '[data-synk-up4k="1"]').length, 누름, `${이름}: ${모의출력(x)}`);
+      assert.equal(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), Boolean(누름), 이름);
+      if (!누름) {
+        assert.match(x.오류, /잠금을 기다리는 사이 77yuhbs의 구글 4K가 오늘 막힘 — 누르지 않음/);
+        assert.doesNotMatch(x.오류, /비정상/, '부르는 쪽이 새 경고로 읽지 않게');
+        assert.deepEqual([x.기록.연때잠금, x.기록.계정줄], [[], []], '프로젝트를 열지도, 계정 기록을 고치지도 않는다');
+        assert.deepEqual(fs.readdirSync(판.flow).filter((n) => /submit\.lock$/.test(n)), [], '누르지 않았으니 접수 잠금도 없다');
+      }
+    } finally { 판.치우기(); }
+  }
+});
+
+test('진짜 up4k.mjs(12-24): 누름은 Flow를 열기 전에 계정 기록에 먼저 적고(못 적으면 열지 않는다), 결과도 크레딧 잠금 안에서 적는다. 결과를 못 남기고 끝나면 무엇을 봤든 다음 넣기가 누르지 않는다', () => {
+  자정비키기();
+  const 내메일 = 메일해시('77yuhbs@gmail.com');
+  const 받을 = (판) => ({ 요청답: 받아들임답, 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+  const 접수 = (판) => fs.readdirSync(판.flow).filter((n) => /_4k\.submit\.lock$/.test(n)).length;
+  const 줄들 = (x) => x.기록.계정줄.map((r) => [r.일, r.잠금, r.누름, r.접수]);
+  const 누름줄 = ['사케누름', true, false, 0];   // 크레딧 잠금 안, 누르기 전, 접수 잠금을 걸기 전
+  const 경고화면 = { 본문: { project: '비정상적인 활동이 감지되었습니다' } };
+  const 다른카드 = (판) => ({ 판: 'b', run: 'S1r2', editUrl: `${판.projectUrl}/edit/bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee`, 막힘보기: true });
+  // 받으면 누름과 받음, 거절되면 누름과 막힘. 잠깐 막힌 기록은 다시 적어 본다
+  const 판 = up4k판();
+  try {
+    const 거 = 판.돌려({ 요청답: 거절답, 막힘적기실패: [1, 2, 4] });
+    assert.deepEqual(줄들(거), [누름줄, ['사케막힘', true, true, 2]], 모의출력(거));
+    assert.deepEqual([거.기록.적기, 거.기록.계정줄.map((r) => r.연번)], [5, [0, 1]], '누름은 Flow를 열기 전에 적는다');
+    assert.deepEqual([거.기록.계정줄[1].까닭, 거.기록.계정줄[1].메일해시], ['「비정상적인 활동」(구글이 4K 요청을 거절함)', 내메일]);
+    assert.deepEqual((({ got, paid }) => [got, paid])(거.줄.find((s) => s.step === '4K 결과 S1_a')), [false, true]);
+    // 같은 날 다른 카드의 넣기는 누르지 않고, 사람이 부른 4k(막힘보기 없음)는 다시 해 보며 받으면 풀린다
+    const 뒤 = 판.돌려({ ...받을(판), ...다른카드(판) });
+    assert.match(뒤.오류, /잠금을 기다리는 사이/, 모의출력(뒤));
+    assert.deepEqual([누른수(뒤), 뒤.기록.계정줄], [0, []]);
+    const 손 = 판.돌려({ ...받을(판), ...다른카드(판), 막힘보기: false });
+    assert.equal(손.오류, '', 모의출력(손));
+    assert.deepEqual(줄들(손), [['사케누름', true, false, 2], ['사케받음', true, true, 4]]);
+    const { blockedToday } = require('../tools/플로우영상/up4k-match.cjs');
+    const 적힌글 = fs.readFileSync(판.막힘기록, 'utf8');
+    assert.equal(blockedToday(적힌글, '77yuhbs', 내메일, { inLock: true }), null);
+    assert.deepEqual(적힌글.split('\n').filter(Boolean).map((l) => Number.isFinite(JSON.parse(l).적은때)), [true, true, true, true], '곁 파일의 줄과 견줄 적은 때를 줄마다 남긴다');
+  } finally { 판.치우기(); }
+  // 누름을 못 적으면 Flow를 열지 않는다. 화면을 안 봤으니 남길 것도 없어 곁 파일을 만들지 않는다
+  const 판9 = up4k판();
+  try {
+    const x = 판9.돌려({ ...받을(판9), ...경고화면, 막힘적기실패: [1, 2, 3, 4] });
+    assert.match(x.오류, /계정 기록을 못 적어 Flow를 열지 않음/, 모의출력(x));
+    assert.deepEqual([x.기록.연때잠금, x.기록.clicks, 접수(판9), x.줄.find((s) => s.step === '4K 계정 기록 못 적음 S1_a').result], [[], [], 0, false]);
+    assert.deepEqual(fs.readdirSync(판9.base).filter((n) => n.endsWith('.4k')), []);
+  } finally { 판9.치우기(); }
+  // 누르기 바로 앞에 크레딧 잠금을 잃었거나, 20분 안에 답을 다 못 기다릴 만큼 늦었거나, 원본이 바뀌었으면 누르지 않는다(남의 잠금은 그대로 둔다).
+  // 잠금이 아직 내 것이면 누름을 적기 앞의 모습으로 되돌린다
+  const 늦음글 = /크레딧 잠금을 잃었거나 너무 늦어 4K를 누르지 않음/;
+  const 딴잠금 = { 잠금: 'credit 딴실행 77yuhbs 12-24' };
+  for (const [장면, 오류, 줄] of [
+    [{ 누르기앞: 딴잠금 }, 늦음글, ['사케누름']], [{ 누르기앞: { 늦음: 12 * 60_000 } }, 늦음글, ['사케누름', '사케안누름']], [{ 누르기앞: { 늦음: 11 * 60_000 } }, null, ['사케누름', '사케받음']],
+    [{ 누르기앞: { 원본: true } }, /원본 720p가 그사이 바뀌어 4K를 누르지 않음/, ['사케누름', '사케안누름']],
+    [{ 적은뒤: 딴잠금 }, 늦음글, ['사케누름']], [{ 적은뒤: { 늦음: 12 * 60_000 }, 막힘적기실패: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }, 늦음글, ['사케누름', '사케안누름']],
+    [{ 적은뒤: { 원본: true } }, /원본 720p가 그사이 바뀌어 4K를 누르지 않음/, ['사케누름', '사케안누름']],
+  ]) {
+    const 판2 = up4k판();
+    try {
+      const x = 판2.돌려({ ...받을(판2), 가상시계: true, ...장면 });
+      const 글 = `${JSON.stringify(장면)}: ${모의출력(x)}`;
+      assert.match(x.오류, 오류 || /^$/, 글);
+      assert.deepEqual([누른수(x), 접수(판2), 줄이름(x)], [오류 ? 0 : 1, 오류 ? 0 : 2, 줄], 글);
+      assert.equal((x.줄.find((s) => s.step === '오류') || {}).google, undefined, '우리 쪽 사정이라 서버로 넘기지 않는다');
+      const 잠금 = path.join(path.dirname(판2.lock), 'flow_credit_77yuhbs.lock');
+      assert.equal(fs.existsSync(잠금) ? fs.readFileSync(잠금, 'utf8') : undefined, (장면.누르기앞 || 장면.적은뒤).잠금);
+    } finally { 판2.치우기(); }
+  }
+  // 적어 두고 접수 잠금을 못 얻어 누르지 못했으면 계정을 적기 앞의 모습으로 되돌린다
+  for (const 앞줄 of [null, { 계정: '77yuhbs', 메일해시: 내메일, 사케막힘: Date.now(), 사케까닭: '거절' }]) {
+    const 판2 = up4k판();
+    try {
+      const 막힘기록 = path.join(판2.base, 'flow_계정.json.jsonl');
+      if (앞줄) fs.writeFileSync(막힘기록, JSON.stringify(앞줄));
+      const x = 판2.돌려({ ...받을(판2), 누르기앞: { 접수: `edit_${판2.카드id}_4k.submit` } });
+      assert.match(x.오류, /4K 접수 잠금이 이미 있거나 못 걺/, 모의출력(x));
+      assert.deepEqual([누른수(x), 줄들(x)], [0, [누름줄, [앞줄 ? '사케막힘' : '사케안누름', true, false, 1]]]);
+      const { blockedToday } = require('../tools/플로우영상/up4k-match.cjs');
+      for (const inLock of [false, true]) {
+        assert.deepEqual(blockedToday(fs.readFileSync(막힘기록, 'utf8'), '77yuhbs', 내메일, { inLock }), 앞줄 && { 때: 앞줄.사케막힘, 까닭: '거절' });
+      }
+    } finally { 판2.치우기(); }
+  }
+  // 끝의 기록은 1분쯤 되풀이해 적어 본다. 끝내 못 적은 받음이나 못 누름은 곁 파일에 두어, 다음 넣기가 앞에 적힌 누름만 보고 오늘 막힌 계정으로 읽지 않게 한다.
+  // 곁 파일도 못 쓰면 받은 4K는 두고 단계로 알린다(부르는 쪽이 다음 유료 판을 멈춘다)
+  for (const [번, 더, 곁줄] of [[39, {}, []], [40, {}, ['사케받음']], [40, { 적은뒤: { 원본: true } }, ['사케안누름']], [40, { 곁실패: true }, []]]) {
+    const 판3 = up4k판();
+    try {
+      const 곁 = `${판3.막힘기록}.77yuhbs.4k`;
+      const x = 판3.돌려({ ...받을(판3), 가상시계: true, 막힘적기실패: Array.from({ length: 번 }, (_, i) => i + 2), ...더 });
+      assert.match(x.오류, 더.적은뒤 ? /원본 720p가 그사이 바뀌어/ : /^$/, 모의출력(x));
+      assert.deepEqual([fs.existsSync(판3.온4k()), x.줄.some((s) => s.step === '4K 계정 기록 못 적음 S1_a'), 줄이름(x)], [!더.적은뒤, Boolean(더.곁실패), 번 === 40 ? ['사케누름'] : ['사케누름', '사케받음']], 모의출력(x));
+      assert.deepEqual(Object.keys(fs.existsSync(곁) ? JSON.parse(fs.readFileSync(곁, 'utf8')) : {}).filter((k) => k.startsWith('사케')), 곁줄);
+      const 뒤 = 판3.돌려({ ...받을(판3), ...다른카드(판3) });
+      assert.deepEqual([누른수(뒤), fs.existsSync(곁)], [더.곁실패 ? 0 : 1, false], 모의출력(뒤));
+    } finally { 판3.치우기(); }
+  }
+  // 누르기 전에 화면에서 본 막힘을 끝내 못 적었으면 곁 파일에 두고, 곁 파일도 못 쓰면 앞에 적은 누름만 남는다. 어느 쪽이든 다음 넣기는 누르지 않는다.
+  // 기록에 새 줄을 적으면 곁 파일은 없어진다. 못 지워 남아도 나중에 적은 줄을 따른다
+  for (const 곁실패 of [false, true]) {
+    const 판6 = up4k판();
+    try {
+      const 곁 = `${판6.막힘기록}.77yuhbs.4k`;
+      const x = 판6.돌려({ ...받을(판6), ...경고화면, 가상시계: true, 막힘적기실패: Array.from({ length: 40 }, (_, i) => i + 2), 곁실패 });
+      assert.match(x.오류, /「비정상적인 활동」\(프로젝트\)/, 모의출력(x));
+      assert.deepEqual([누른수(x), 줄이름(x), x.기록.적기, fs.existsSync(곁), x.줄.some((s) => s.step === '4K 계정 기록 못 적음 S1_a' && s.result)], [0, ['사케누름'], 41, !곁실패, 곁실패], 모의출력(x));
+      if (!곁실패) fs.writeFileSync(곁, JSON.stringify({ ...JSON.parse(fs.readFileSync(곁, 'utf8')), 사케막힘: Date.now(), 적은때: Date.now() }));   // 가상시계로 앞서 간 때를 지금으로 돌린다
+      const 뒤 = 판6.돌려({ ...받을(판6), 막힘보기: true });
+      assert.match(뒤.오류, /잠금을 기다리는 사이 77yuhbs의 구글 4K가 오늘 막힘/, 모의출력(뒤));
+      assert.deepEqual([누른수(뒤), 뒤.기록.연때잠금, fs.existsSync(곁)], [0, [], !곁실패]);
+      const 손 = 판6.돌려({ ...받을(판6), 곁못지움: true });   // 사람이 부른 4k는 다시 해 보고, 받으면 풀린다
+      assert.deepEqual([손.오류, 줄이름(손), fs.existsSync(곁)], ['', ['사케누름', '사케받음'], !곁실패], 모의출력(손));
+      const 다음 = 판6.돌려({ ...받을(판6), ...다른카드(판6) });
+      assert.deepEqual([다음.오류, 누른수(다음), fs.existsSync(곁)], ['', 1, false], 모의출력(다음));
+    } finally { 판6.치우기(); }
+  }
+  // 화면을 연 뒤 누르기 전에 끊겨도 같다. 무엇을 봤는지 알 수 없으니, 크레딧 잠금이 만료된 뒤 들어온 다음 넣기는 화면을 열지도 않는다
+  const 판8 = up4k판();
+  try {
+    assert.equal(판8.돌려({ ...받을(판8), 열다죽음: true }).r.status, 9);
+    const 뒤 = 판8.돌려({ ...받을(판8), 가상시계: true, 막힘보기: true });
+    assert.match(뒤.오류, /잠금을 기다리는 사이 77yuhbs의 구글 4K가 오늘 막힘/, 모의출력(뒤));
+    assert.deepEqual([뒤.기록.연때잠금, 뒤.기록.계정줄], [[], []]);
+  } finally { 판8.치우기(); }
+  // 누르자마자 실행이 끊기면 결과 없는 누름이 남고, 크레딧 잠금이 만료된 뒤 들어온 다른 카드의 넣기가 누르지 않는다
+  const 판4 = up4k판();
+  try {
+    assert.equal(판4.돌려({ ...받을(판4), 누른뒤죽음: true }).r.status, 9);
+    const 뒤 = 판4.돌려({ ...받을(판4), ...다른카드(판4), 가상시계: true });
+    assert.match(뒤.오류, /잠금을 기다리는 사이/, 모의출력(뒤));
+    assert.equal(누른수(뒤), 0);
+    // 누르기 앞에 건 접수 잠금은 끊긴 뒤에도 남아, 막힘을 보지 않는 4k 명령도 같은 카드를 다시 누르지 않는다
+    assert.deepEqual([판4.접수(), fs.readFileSync(path.join(판4.flow, 'S1_a_4k.submit.lock'), 'utf8')], [['S1_a_4k.submit.lock', `edit_${판4.카드id}_4k.submit.lock`], 판4.카드id]);
+    const 손 = 판4.돌려({ ...받을(판4), 가상시계: true });
+    assert.match(손.오류, /이미 4K 업스케일을 한 번 누름/, 모의출력(손));
+    assert.deepEqual([누른수(손), 손.기록.계정줄.map((r) => [r.일, r.까닭])], [0, [['사케누름', undefined], ['사케막힘', '앞 실행이 결과를 못 남김']]]);
+  } finally { 판4.치우기(); }
+  // 값이 없는 다시 받기도 누름을 먼저 적는다. 못 받으면 막힘이고, 받은 것은 구글이 새 4K를 내주는지 말해 주지 않으니 적기 앞의 모습으로 되돌린다
+  const 무료 = { 메뉴: ['720p 원본 크기', '4K 업스케일링됨'] };
+  for (const 막혔던 of [false, true]) {
+    const 판5 = up4k판();
+    try {
+      if (막혔던) assert.deepEqual(줄들(판5.돌려({ ...무료, 요청답: 거절답 })), [누름줄, ['사케막힘', true, true, 0]]);
+      const 됨 = 판5.돌려({ ...무료, ...받을(판5), 크레딧뒤: 5000 });
+      assert.deepEqual([됨.오류, 줄들(됨)], ['', [누름줄, [막혔던 ? '사케막힘' : '사케안누름', true, true, 0]]], 모의출력(됨));
+      const { blockedToday } = require('../tools/플로우영상/up4k-match.cjs');
+      const 본 = blockedToday(fs.readFileSync(판5.막힘기록, 'utf8'), '77yuhbs', 내메일, { inLock: true });
+      assert.equal(본 && 본.까닭, 막혔던 ? '「비정상적인 활동」(구글이 4K 요청을 거절함)' : null);
+    } finally { 판5.치우기(); }
+  }
+  // 무료로 다시 받다가 끊겨도 결과 없는 누름이 남는다
+  const 판6 = up4k판();
+  try {
+    assert.equal(판6.돌려({ ...무료, ...받을(판6), 누른뒤죽음: true }).r.status, 9);
+    assert.match(판6.돌려({ ...받을(판6), ...다른카드(판6), 가상시계: true }).오류, /잠금을 기다리는 사이/);
+  } finally { 판6.치우기(); }
+});
+
+test('진짜 up4k.mjs(12-24): 화면이 누름을 먹어 4K 요청이 나가지 않은 것을 들어서 알면 막힘으로 적지 않고, 요청이 나갔는데 못 받았거나 못 들었으면 막힘으로 적는다', () => {
+  자정비키기();
+  const 내메일 = 메일해시('77yuhbs@gmail.com');
+  for (const [이름, 장면, 나감] of [
+    ['다른 요청만 들림', {}, false], ['누르기가 던짐', { 누름던짐: 'page.click timed out after 30000ms' }, false],
+    ['받아들였는데 파일이 안 옴', { 요청답: 받아들임답 }, true], ['처음부터 못 들음', { 답꼴: '못들음' }, null], ['듣다 끊김', { 귀: '끊김' }, null], ['아무 사건도 안 들림', { 귀: '조용' }, null],
+    ['듣기가 돌아오지 않음', { 귀: '매달림' }, null], ['마감 바로 앞에 요청이 나감', { 요청답: 받아들임답, 늦은요청: 359_500 }, true],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ ...장면, 가상시계: true });
+      assert.match(x.오류, 나감 === false ? /360초 안에 4K 파일을 못 받음\(화면이 4K 요청을 보내지 않음, 다시 누르지 않음\)/ : /360초 안에 4K 파일을 못 받음\(다시 누르지 않음\)/, `${이름}: ${모의출력(x)}`);
+      assert.equal(x.줄.find((s) => s.step === '4K 기다림 끝 S1_a').requestSent, 나감, 이름);
+      assert.deepEqual(x.기록.계정줄.map((r) => [r.일, r.잠금]), [['사케누름', true], [나감 === false ? '사케안누름' : '사케막힘', true]], 이름);
+      assert.equal(x.기록.clicks.filter((c) => c === '[data-synk-up4k="1"]').length, 1);
+      assert.equal(fs.readdirSync(판.flow).filter((n) => /_4k\.submit\.lock$/.test(n)).length, 2, '이 카드는 다시 누르지 않는다');
+    } finally { 판.치우기(); }
+  }
+  // 화면의 실패 글이나 이름이 겹친 파일로 일찍 멈출 때도 같다. 요청이 나갔는지는 누른 지 30초까지 더 듣고 정한다
+  const 실패글 = { 본문: { wait: '업스케일 실패 — 나중에 다시 시도하세요' } };
+  const 겹침 = (판) => ({ 받기: { 종류: '폴더', 파일들: ['', ' (1)'].map((꼬리) => ({ 이름: `${기대제목}_4K${꼬리}.mp4`, 원본: 판.큰4k })) } });
+  for (const [이름, 장면, 오류, 줄] of [
+    ['실패 글, 요청 없음', () => 실패글, /업스케일 실패 글/, '사케안누름'], ['실패 글, 늦게 나간 요청', () => ({ ...실패글, 요청답: 받아들임답, 늦은요청: 20_000 }), /업스케일 실패 글/, '사케막힘'],
+    ['실패 글, 나간 요청', () => ({ ...실패글, 요청답: 받아들임답 }), /업스케일 실패 글/, '사케막힘'],
+    ['겹친 파일, 요청 없음', 겹침, /새 mp4가 여럿/, '사케안누름'], ['겹친 파일, 나간 요청', (판) => ({ ...겹침(판), 요청답: 받아들임답 }), /새 mp4가 여럿/, '사케막힘'],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ ...장면(판), 가상시계: true });
+      assert.match(x.오류, 오류, `${이름}: ${모의출력(x)}`);
+      assert.deepEqual([줄이름(x), 누른수(x), fs.existsSync(판.온4k())], [['사케누름', 줄], 1, false], `${이름}: ${모의출력(x)}`);
+    } finally { 판.치우기(); }
+  }
+  // 막힌 날 사람이 4k로 다시 해 보다 누름이 먹혔으면 앞의 막힘이 그대로 남는다
+  const 판 = up4k판();
+  try {
+    const 막힘기록 = path.join(판.base, 'flow_계정.json.jsonl');
+    const 때 = Date.now();
+    fs.writeFileSync(막힘기록, JSON.stringify({ 계정: '77yuhbs', 메일해시: 내메일, 사케막힘: 때, 사케까닭: '거절' }));
+    판.돌려({ 가상시계: true });
+    const { blockedToday } = require('../tools/플로우영상/up4k-match.cjs');
+    assert.deepEqual(blockedToday(fs.readFileSync(막힘기록, 'utf8'), '77yuhbs', 내메일, { inLock: true }), { 때, 까닭: '거절' });
+  } finally { 판.치우기(); }
+});
+
+test('진짜 up4k.mjs(12-24): 받은 4K를 다른 프로그램이 잠깐 쥐고 있으면 다시 해 보고, 끝내 저장을 못 하거나 못 읽어도 구글이 막은 것으로 적지 않으며, 다 받은 4K는 임시 이름으로 남긴다', () => {
+  const 폴더 = (판) => ({ 종류: '폴더', 파일들: [{ 이름: `${기대제목}_4K.mp4`, 원본: 판.큰4k }] });
+  const 못읽음 = /4K는 왔지만 이 PC에서 못 읽음\(.*S1_a_4k\.mp4\..*\.tmp\.mp4에 남김\): /;
+  for (const [받기, 쥔파일, 오류, 줄] of [
+    ['사건', { 복사: 4 }, null, '사케받음'], ['폴더', { 복사: 4 }, null, '사케받음'], ['사건', { 놓기: 4 }, null, '사케받음'],
+    ['사건', { 읽기: 4 }, null, '사케받음'], ['폴더', { 재기: 4 }, null, '사케받음'], ['폴더', { 읽기: 5 }, 못읽음, '사케안누름'], ['사건', { 재기: 5 }, 못읽음, '사케안누름'],
+    ['사건', { 복사: 5 }, /EBUSY.*복사/, '사케안누름'], ['폴더', { 복사: 5 }, /EBUSY.*복사/, '사케안누름'], ['사건', { 놓기: 5 }, /4K는 받았지만 제 이름으로 못 놓음\(.*S1_a_4k\.mp4\..*\.tmp\.mp4에 남김\): .*EBUSY/, '사케받음'],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ 요청답: 받아들임답, 받기: 받기 === '사건' ? { 종류: '사건', 파일: 판.큰4k } : 폴더(판), 크레딧뒤: 4950, 쥔파일, 가상시계: true });
+      const 글 = `${받기} ${JSON.stringify(쥔파일)}: ${모의출력(x)}`;
+      assert.match(x.오류, 오류 || /^$/, 글);
+      assert.equal((x.줄.find((s) => s.step === '오류') || {}).google, undefined, '파일은 왔으니 서버로 넘길 일이 아니다');
+      assert.equal(x.줄.filter((s) => s.step === (쥔파일.읽기 || 쥔파일.재기 ? '4K 다시 읽음 S1_a' : '4K 저장 다시 S1_a')).length, 4, 글);
+      assert.equal(fs.existsSync(판.온4k()), !오류, 글);
+      assert.deepEqual(줄이름(x), ['사케누름', 줄], 글);
+      const 남은 = fs.readdirSync(판.받음).filter((n) => /\.tmp\.mp4$/.test(n));
+      assert.deepEqual(남은.map((n) => 앞지문(path.join(판.받음, n))), [쥔파일.놓기, 쥔파일.읽기, 쥔파일.재기].includes(5) ? [앞지문(판.큰4k)] : [], `값을 치르고 다 받은 4K만 남긴다: ${글}`);
+    } finally { 판.치우기(); }
+  }
+});
+
+test('진짜 up4k.mjs(12-24): 다른 실행이 그사이 놓은 이 판의 4K를 덮지 않는다 — 잠금을 기다리는 사이 생겼으면 누르지 않고, 받는 사이 생겼으면 받은 것을 임시 이름으로 남긴다', () => {
+  const 기다림 = up4k판();
+  try {
+    기다림.앞실행잠금();
+    const x = 기다림.돌려({ ...기다림.받을, 기다림중4k: 기다림.v.k4, 막힘보기: true });
+    assert.match(x.오류, /잠금을 기다리는 사이 이 판의 4K가 생김 — 새로 받지 않음/, 모의출력(x));
+    assert.deepEqual([누른수(x), 기다림.접수(), x.기록.계정줄, x.기록.연때잠금, 앞지문(기다림.온4k())], [0, [], [], [], 앞지문(기다림.v.k4)]);
+    assert.equal(x.줄.find((s) => s.step === '오류').google, undefined);
+  } finally { 기다림.치우기(); }
+  const 받는중 = up4k판();
+  try {
+    const x = 받는중.돌려({ ...받는중.받을, 저장중4k: 받는중.v.k4 });
+    assert.match(x.오류, /4K는 받았지만 제 이름으로 못 놓음/, 모의출력(x));
+    const 남은 = fs.readdirSync(받는중.받음).filter((n) => /\.tmp\.mp4$/.test(n)).map((n) => 앞지문(path.join(받는중.받음, n)));
+    assert.deepEqual([앞지문(받는중.온4k()), 남은, 줄이름(x)], [앞지문(받는중.v.k4), [앞지문(받는중.큰4k)], ['사케누름', '사케받음']]);
+    assert.equal(받는중.장부().S1.upscale4k, undefined, '남의 4K를 이 실행이 받은 것으로 적지 않는다');
+  } finally { 받는중.치우기(); }
+});
+
+test('진짜 up4k.mjs(12-24): 누르기 앞에 보는 것(오늘 막힘 · 화면 글 · 접수 잠금 · 카드 id)을 못 읽으면 괜찮다고 치지 않고, 누르지도 서버로 넘기지도 않는다. 잠깐 못 읽은 것은 다시 읽는다', () => {
+  자정비키기();
+  const 막힘못읽음 = /오늘 구글 4K가 막혔는지 계정 기록에서 못 읽음/;
+  const 접수못읽음 = /이 카드를 앞서 눌렀는지 접수 잠금에서 못 읽음/;
+  const 화면못읽음 = /화면 글을 못 읽음/;
+  const 받은줄 = JSON.stringify({ 계정: '77yuhbs', 메일해시: 메일해시('77yuhbs@gmail.com'), 사케받음: Date.now() });
+  for (const [이름, 장면, 오류] of [
+    ['곁 파일을 못 읽음', { 못읽음: { 곁기록: 4 } }, 막힘못읽음], ['곁 파일을 잠깐 못 읽음', { 못읽음: { 곁기록: 3 } }],
+    ['계정 기록을 못 읽음', { 못읽음: { 계정기록: 4 } }, 막힘못읽음], ['계정 기록을 잠깐 못 읽음', { 못읽음: { 계정기록: 3 } }],
+    ['계정 기록에 깨진 줄', { 기록글: '{"계정":"77yuhbs","사케막' }, 막힘못읽음], ['적히던 줄이 곧 다 적힘', { 기록글: '{"계정":"77yuhbs","사케받', 기록채움: 받은줄 }],
+    ['프로젝트 글을 못 읽음', { 본문실패: { project: 3 } }, 화면못읽음], ['프로젝트 글을 잠깐 못 읽음', { 본문실패: { project: 2 } }],
+    ['메뉴를 연 뒤 글을 못 읽음', { 본문실패: { menu: 3 } }, 화면못읽음], ['메뉴를 연 뒤 글을 잠깐 못 읽음', { 본문실패: { menu: 2 } }],
+    ['접수 잠금 폴더를 못 읽음', { 못읽음: { 접수목록: 5 } }, 접수못읽음], ['접수 잠금 폴더를 잠깐 못 읽음', { 못읽음: { 접수목록: 4 } }],
+    ['장부를 못 읽음', { 못읽음: { 장부: 5 } }, 접수못읽음], ['장부를 잠깐 못 읽음', { 못읽음: { 장부: 4 } }],
+    ['깨진 장부', { 장부글: '{"S1": {"id": "S1"' }, 접수못읽음], ['판 이름 잠금의 글을 못 읽음', { 못읽음: { 잠금글: 5 }, 옛잠금: 'dddddddd-bbbb-cccc-dddd-eeeeeeeeeeee' }, 접수못읽음],
+    ['카드 id가 없는 주소', { 짧은주소: true }, /상세 주소에서 카드 id를 못 읽음/],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const { 기록글, 장부글, 옛잠금, 짧은주소, ...나머지 } = 장면;
+      if (기록글) fs.writeFileSync(판.막힘기록, 기록글);
+      if (장부글) fs.writeFileSync(path.join(판.flow, 'results.json'), 장부글);
+      if (옛잠금) fs.writeFileSync(path.join(판.flow, 'S1_a_4k.submit.lock'), 옛잠금);
+      const x = 판.돌려({ ...판.받을, 가상시계: true, 막힘보기: true, ...(짧은주소 ? { editUrl: `${판.projectUrl}/edit/abc` } : {}), ...나머지 });
+      const 글 = `${이름}: ${모의출력(x)}`;
+      assert.match(x.오류, 오류 || /^$/, 글);
+      assert.deepEqual([누른수(x), fs.existsSync(판.온4k()), 줄이름(x)], 오류 ? [0, false, 오류 === 막힘못읽음 ? [] : ['사케누름', '사케안누름']] : [1, true, ['사케누름', '사케받음']], 글);
+      if (오류) assert.equal(x.줄.find((s) => s.step === '오류').google, undefined, 이름);
+      assert.deepEqual(판.접수(), [...(옛잠금 || !오류 ? ['S1_a_4k.submit.lock'] : []), ...(오류 ? [] : [`edit_${판.카드id}_4k.submit.lock`])], 이름);
+    } finally { 판.치우기(); }
+  }
+});
+
+test('진짜 up4k.mjs(12-24): 부르는 쪽이 살펴본 원본과 지금 원본이 다르면 Flow를 열지도 않고 멈추고, 같으면 받는다', () => {
+  const 판 = up4k판();
+  try {
+    const 다름 = 판.돌려({ ...판.받을, 칸: { 원본지문: '0'.repeat(16) } });
+    assert.match(다름.오류, /원본 720p가 살펴본 뒤에 바뀜 — 다시 부르면 새 원본을 본다/, 모의출력(다름));
+    assert.deepEqual([다름.줄.some((s) => s.step === '작업 공간 엶'), 누른수(다름), 다름.줄.find((s) => s.step === '오류').google], [false, 0, undefined]);
+    const 같음 = 판.돌려({ ...판.받을, 칸: { 원본지문: 앞지문(path.join(판.받음, 'S1_a.mp4')) } });
+    assert.deepEqual([같음.오류, 누른수(같음)], ['', 1], 모의출력(같음));
+  } finally { 판.치우기(); }
+});
+
+test('진짜 up4k.mjs(12-24): 두 번 누르기를 막는 것은 카드 id 잠금 하나다 — 같은 이름으로 다시 구운 카드는 옛 판 이름 잠금에 막히지 않고, 판 이름 표식을 못 남겨도 같은 카드는 다시 누르지 않는다', () => {
+  const 판 = up4k판();
+  try {
+    const 옛카드 = 'dddddddd-bbbb-cccc-dddd-eeeeeeeeeeee';
+    fs.writeFileSync(path.join(판.flow, `edit_${옛카드}_4k.submit.lock`), '');
+    const x = 판.돌려({ 요청답: 거절답, 옛표식: 옛카드 });   // 옛 표식은 끊긴 실행이 못 지운 임시 파일과 한 파일이다. 새 표식을 적다가 그것을 바꾸지 않는다
+    assert.deepEqual([누른수(x), 판.접수().length, fs.readFileSync(path.join(판.flow, 'S1_a_4k.submit.lock'), 'utf8')], [1, 3, 옛카드], 모의출력(x));
+    const y = 판.돌려({ ...판.받을 });
+    assert.match(y.오류, new RegExp(`이미 4K 업스케일을 한 번 누름.*edit_${판.카드id}_4k\\.submit\\.lock`), 모의출력(y));
+    assert.equal(누른수(y), 0);
+  } finally { 판.치우기(); }
+  const 판2 = up4k판();
+  try {
+    const x = 판2.돌려({ 요청답: 거절답, 표식실패: true });
+    assert.deepEqual([누른수(x), 판2.접수(), x.줄.some((s) => s.step === '4K 판 이름 잠금 못 적음 S1_a')], [1, [`edit_${판2.카드id}_4k.submit.lock`], true], 모의출력(x));
+    assert.deepEqual(fs.readdirSync(판2.flow).filter((n) => /\.tmp$/.test(n)), [], '표식의 임시 파일을 남기지 않는다');
+    assert.match(판2.돌려({ ...판2.받을 }).오류, /이미 4K 업스케일을 한 번 누름/);
+  } finally { 판2.치우기(); }
+});
+
+test('진짜 up4k.mjs(12-24): 누른 뒤 크레딧 잠금을 잃었으면 그사이 다른 실행이 적은 계정 줄을 뒤집지 않게 적지 않고, 잠금 파일을 잠깐 못 만진 것은 다시 해 본다', () => {
+  for (const [더, 줄들, 못적음] of [
+    [{ 누른뒤잠금: 'credit 딴실행 77yuhbs 12-24' }, ['사케누름'], '크레딧 잠금을 잃음'],
+    [{ 누른뒤잠금: 'credit 딴실행 77yuhbs 12-24', 요청답: 거절답 }, ['사케누름'], '크레딧 잠금을 잃음'],
+    [{ 잠금못갱신: 3 }, ['사케누름', '사케받음'], undefined],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ ...판.받을, 가상시계: true, ...더 });
+      assert.deepEqual(줄이름(x), 줄들, 모의출력(x));
+      if (더.잠금못갱신) assert.equal(x.기록.잠금갱신, 4, '세 번 거절되고 네 번째에 된다');
+      assert.equal((x.줄.find((s) => s.step === '4K 계정 기록 못 적음 S1_a') || {}).e, 못적음, 모의출력(x));
+      const 잠금 = path.join(path.dirname(판.lock), 'flow_credit_77yuhbs.lock');
+      assert.equal(fs.existsSync(잠금) ? fs.readFileSync(잠금, 'utf8') : undefined, 더.누른뒤잠금, '남의 잠금은 그대로 두고 내 것은 푼다');
+    } finally { 판.치우기(); }
+  }
+});
+
+test('진짜 up4k.mjs(12-24): 구글에서 4K를 얻을 수 없는 것이 확실한 멈춤에만 「오류」 줄에 google을 달고, 다시 부르면 될 수 있는 멈춤에는 달지 않는다', () => {
+  자정비키기();
+  const 막 = { 계정: '77yuhbs', 메일해시: 메일해시('77yuhbs@gmail.com'), 사케막힘: Date.now(), 사케까닭: '거절' };
+  for (const [장면, 오류, google] of [
+    [{ 공간실패: true }, /ECONNREFUSED/], [{ 메일: 'other@example.com' }, /계정이 77yuhbs가 아님/], [{ 카드: { ok: false, n: 0 } }, /상세를 열 카드를 하나로 못 좁힘/],
+    [{ 상세단추: false }, /20초 안에 상세/], [{ 메뉴단추: 0 }, /「미디어 다운로드」 단추가 0개/], [{ 메뉴: [] }, /다운로드 메뉴가 안 열림/], [{ 남의받기: true, 가상시계: true }, /받기 잠금을 400초 안에 못 잡음/],
+    [{ 남의크레딧: true, 가상시계: true }, /크레딧 잠금을 400초 안에 못 잡음/], [{ 누르기앞: { 늦음: 14 * 60_000 }, 가상시계: true }, /너무 늦어/], [{ 막힘기록: null }, /V4에 .* 다 있지 않음/], [{ 막힘적기실패: [1, 2, 3, 4] }, /계정 기록을 못 적어 Flow를 열지 않음/],
+    [{ 칸: { key: '', titles: ['가', '나'] } }, /굽기 기록에 카드를 찾을 key도 하나뿐인 제목도 없음/], [{ 칸: { projectUrl: '' } }, /V4에 .* 다 있지 않음/], [{ 열린창: 9 }, /열린 창이 있음/],
+    [{ 메뉴: ['720p 원본 크기'] }, /4K 업스케일 항목.*이 없음/, true], [{ 메뉴: ['4K 업스케일 · 60크레딧'] }, /상한 50크레딧을 넘음/, true], [{ 크레딧: 340 }, /Flow 크레딧 바닥/, true],
+    [{ 본문: { project: '비정상적인 활동이 감지되었습니다' } }, /「비정상적인 활동」/, true], [{ 본문: { detail: '크레딧 추가' } }, /「크레딧 추가」 띠/, true],
+    [{ 눌렀던: true }, /이미 4K 업스케일을 한 번 누름/, true], [{ 막힘보기: true, 막힘줄: 막 }, /구글 4K가 오늘 막힘/, true], [{ 요청답: 거절답 }, /구글이 4K 요청을 거절함/, true], [{ 가상시계: true }, /360초/, true],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const { 남의받기, 남의크레딧, 눌렀던, 막힘줄, ...나머지 } = 장면;
+      fs.mkdirSync(path.dirname(판.lock), { recursive: true });
+      const 뒤 = new Date(Date.now() + 3_600_000);   // 갱신이 이어지는 남의 잠금(가상 시계로 400초를 기다려도 묵지 않는다)
+      for (const [켬, f, 글] of [[남의받기, 판.lock, 'labvt 딴실행 S9 x'], [남의크레딧, path.join(path.dirname(판.lock), 'flow_credit_77yuhbs.lock'), 'credit 딴실행 77yuhbs x']]) {
+        if (켬) { fs.writeFileSync(f, 글); fs.utimesSync(f, 뒤, 뒤); }
+      }
+      if (눌렀던) fs.writeFileSync(path.join(판.flow, `edit_${판.카드id}_4k.submit.lock`), '');
+      if (막힘줄) fs.writeFileSync(path.join(판.base, 'flow_계정.json.jsonl'), JSON.stringify(막힘줄));
+      const x = 판.돌려(나머지);
+      const 오류줄 = x.줄.find((s) => s.step === '오류');
+      assert.match(오류줄 ? 오류줄.e : '', 오류, `${JSON.stringify(장면)}: ${모의출력(x)}`);
+      assert.equal(오류줄.google, google, JSON.stringify(장면));
+    } finally { 판.치우기(); }
+  }
+});
+
+test('진짜 up4k.mjs(12-24): 화면을 새로 읽거나 다른 까닭으로 멈추면 사라질 「비정상적인 활동」도 놓치지 않고 막힘으로 적는다. 누르기 앞의 막힘도 1분쯤 되풀이해 적는다', () => {
+  const 경고 = '비정상적인 활동이 감지되었습니다';
+  for (const [이름, 장면, 자리] of [
+    ['열린 창과 함께 떴다가 새로 읽으면 사라짐', { 열린창: 1, 본문: { project: 경고 }, 새로읽은본문: {} }, '프로젝트'],
+    ['열린 창을 본 뒤에 뜨고 새로 읽으면 사라짐', { 열린창: 1, 본문: { project: ['', 경고] }, 새로읽은본문: {} }, '프로젝트'],
+    ['새로 읽은 뒤에 뜸', { 열린창: 1, 새로읽은본문: { project: 경고 } }, '프로젝트'],
+    ['받기 잠금을 얻은 뒤에 뜸', { 본문: { project: ['', 경고] } }, '받기 잠금을 기다린 뒤'],
+    ['카드를 열기 바로 앞에 뜸', { 본문: { project: ['', '', 경고] } }, '카드 열기'],
+    ['메뉴가 열린 뒤에 뜸', { 본문: { menu: 경고 } }, '다운로드 메뉴'],
+    ['누르기 바로 앞에 뜸', { 본문: { menu: ['', '', '', 경고] } }, '다운로드 메뉴'],
+    ['바닥으로 멈추는 자리에 뜸', { 크레딧: 340, 본문: { menu: ['', '', '', 경고] } }, '멈출 때'],
+    ['열 번 못 적다가 적힘', { 본문: { project: 경고 }, 가상시계: true, 막힘적기실패: Array.from({ length: 10 }, (_, i) => i + 2) }, '프로젝트'],
+  ]) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ ...판.받을, ...장면 });
+      const 글 = `${이름}: ${모의출력(x)}`;
+      assert.ok(x.오류.includes(`멈춤 — 「비정상적인 활동」(${자리})`), 글);
+      assert.deepEqual([x.기록.계정줄.map((r) => [r.일, r.까닭, r.잠금]), 누른수(x), 판.접수()], [[['사케누름', undefined, true], ['사케막힘', `「비정상적인 활동」(${자리})`, true]], 0, []], 글);
+      assert.equal(x.줄.find((s) => s.step === '오류').google, true, 글);
+      if (자리 === '멈출 때') assert.match(x.줄.find((s) => s.step === '4K 멈춘 자리 S1_a').e, /Flow 크레딧 바닥/, '앞의 까닭은 단계에 남긴다');
+    } finally { 판.치우기(); }
+  }
+});
+
+test('진짜 up4k.mjs(12-24): 화면에 「비정상적인 활동」이 뜨면 누르기 전에는 막힘을 적고 멈추며, 받은 뒤에는 받은 4K를 두고 막힘을 적는다', () => {
+  const 경고 = '비정상적인 활동이 감지되었습니다';
+  for (const 자리 of ['project', 'detail']) {
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ 본문: { [자리]: 경고 }, 받기: { 종류: '사건', 파일: 판.큰4k } });
+      assert.match(x.오류, /멈춤 — 「비정상적인 활동」/, 모의출력(x));
+      assert.deepEqual(x.기록.계정줄.map((r) => [r.일, r.잠금, r.누름, r.접수]), [['사케누름', true, false, 0], ['사케막힘', true, false, 0]], 자리);
+      assert.deepEqual(x.기록.연때잠금, [true], '프로젝트를 여는 것부터 크레딧 잠금 안이다');
+      assert.match(x.기록.계정줄[1].까닭, /^「비정상적인 활동」\(/);
+    } finally { 판.치우기(); }
+  }
+  for (const 뒤 of [{ 본문: { back: 경고 } }, { 저장중경고: 경고 }]) {   // 돌아간 프로젝트 화면에 뜬 것과, 저장하는 사이 상세 화면에만 떴다 사라지는 것
+    const 판 = up4k판();
+    try {
+      const x = 판.돌려({ ...뒤, 요청답: 받아들임답, 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+      assert.equal(x.오류, '', 모의출력(x));
+      assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
+      assert.deepEqual(x.기록.계정줄.map((r) => [r.일, r.까닭, r.잠금]), [['사케누름', undefined, true], ['사케막힘', '「비정상적인 활동」(받은 뒤)', true]], JSON.stringify(뒤));
+      assert.match(x.줄.find((s) => s.step === '4K 끝 크레딧 못 읽음 S1_a').e, /비정상적인 활동/, '부르는 쪽이 경고로 읽는다');
+      assert.equal(판.장부().S1.upscale4k.width, 2160);
+    } finally { 판.치우기(); }
+  }
+});
+
+test('진짜 up4k.mjs(12-23): 카드를 다른 층이 덮고 있으면 걷힐 때까지 기다렸다 누르고, 끝내 안 걷히면 40초쯤에서 그대로 진행한다', () => {
+  const 판 = up4k판();
+  try {
+    const x = 판.돌려({ 덮임: 3, 받기: { 종류: '사건', 파일: 판.큰4k }, 크레딧뒤: 4950 });
+    assert.equal(x.오류, '', 모의출력(x));
+    assert.deepEqual(x.기록.unknown, []);
+    assert.equal(x.기록.카드확인, 5, '덮인 세 번 뒤에 두 번 이어 맑은지 본다');
+    const 덮임 = x.줄.find((s) => s.step === '4K 카드 덮임 S1_a');
+    assert.deepEqual([덮임.ok, 덮임.was.by], [true, 'DIV.cdk-overlay']);
+    assert.ok(x.기록.clicks.includes('[data-synk-open-edit="1"]'));
+  } finally { 판.치우기(); }
+  const 판2 = up4k판();
+  try {
+    const x = 판2.돌려({ 덮임: 9999, 가상시계: true, 받기: { 종류: '사건', 파일: 판2.큰4k }, 크레딧뒤: 4950 });
+    assert.equal(x.오류, '', 모의출력(x));
+    const 덮임 = x.줄.find((s) => s.step === '4K 카드 덮임 S1_a');
+    assert.equal(덮임.ok, false);
+    assert.ok(덮임.ms >= 40000 && 덮임.ms < 45000, `${덮임.ms}ms`);
+    assert.deepEqual(['open-edit', 'up4k'].map((n) => x.기록.clicks.filter((c) => c === `[data-synk-${n}="1"]`).length), [1, 1], '카드와 4K 항목을 한 번씩 누른다');
+    assert.ok(fs.existsSync(path.join(판2.받음, 'S1_a_4k.mp4')));
+  } finally { 판2.치우기(); }
+});
 
 test('GA14 — 진짜 up4k.mjs: 720p가 4K 자리로 받아지면 임시 파일을 치우고(섞임 보존) destPath를 만들지 않으며 받기 잠금을 푼다', () => {
   const 판 = up4k판();
@@ -2441,6 +3871,7 @@ test('GA14 — 진짜 up4k.mjs: 720p가 4K 자리로 받아지면 임시 파일�
     assert.equal(x.r.status, 0, 모의출력(x));
     assert.deepEqual(x.기록.unknown, [], '모의가 모르는 화면 읽기가 없어야 함');
     assert.match(x.오류, /받은 파일이 4K 9:16이 아님\(720x1280\)/, 모의출력(x));
+    assert.deepEqual([x.줄.find((s) => s.step === '오류').google, 줄이름(x)], [true, ['사케누름', '사케막힘']], '구글이 4K를 내줬는지 모르는 것이다');
     assert.equal(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')), false);
     assert.deepEqual(fs.readdirSync(판.받음).filter((n) => /\.tmp/.test(n)), [], '임시 파일이 남지 않는다');
     assert.equal(fs.readdirSync(path.join(판.flow, 'zip')).filter((n) => /^_섞임_4k_S1_a_/.test(n)).length, 1, '섞인 파일은 진단용으로 zip에 보존');
@@ -2536,6 +3967,8 @@ test('GA10 — 진짜 up4k.mjs: 잔액 300에서 「4K 업스케일링됨」(0�
     assert.ok(fs.existsSync(path.join(판.받음, 'S1_a_4k.mp4')));
     assert.equal(판.장부().S1.upscale4k.costQuoted, 0);
     assert.equal(fs.existsSync(path.join(판.flow, `edit_${판.카드id}_4k.submit.lock`)), false, '무료 다시 받기는 접수 잠금을 만들지 않는다');
+    const 결과 = 무료.줄.find((s) => s.step === '4K 결과 S1_a');
+    assert.deepEqual([결과.got, 결과.paid], [true, false]);
   } finally { 판.치우기(); }
 });
 
@@ -2631,12 +4064,27 @@ test('GA9 — 4k 배치는 한 판이 실패하면 남은 판(유료)을 부르�
     assert.equal(r.status, 1, 출력(r));
     assert.deepEqual(판.호출().map((x) => x.id), ['S1'], 'S2는 부르지 않는다');
     assert.equal(fs.existsSync(path.join(판.받음, 'S2_a_4k.mp4')), false);
-    assert.match(r.stderr, /실패 1건/);
+    assert.match(r.stderr, /실패 1건 — 구글을 거치지 않으려면 넣기 --서버를 부른다/, '넣기는 구글부터 다시 해 보니 서버로 간다고 하지 않는다');
+    // 누른 뒤에 못 받았으면 오늘은 넣기가 그 계정을 다시 누르지 않으니 그대로 넣기를 부르라고 한다
+    const 막 = 판.돌려(['4k', 판.편폴더, 'S1:a', 'S2:a'], { 누른뒤실패: ['up4k:'], 가짜4k원본: 판.v.k4 });
+    assert.equal(막.status, 1, 출력(막));
+    assert.match(막.stderr, /실패 1건 — 되풀이해 누르지 않는다\. 넣기를 부르면 우리 서버에서 키운 판이 들어간다/);
+    assert.deepEqual(판.호출().map((x) => x.id), ['S1', 'S1'], 'S2는 부르지 않는다');
   } finally { 판.치우기(); }
+  // 받았어도 결과를 계정 기록에 못 적었으면 다음 유료 판으로 넘어가지 않는다
+  const 판4 = 사케판({ 샷들: ['S1', 'S2'] });
+  try {
+    const 못 = 판4.돌려(['4k', 판4.편폴더, 'S1:a', 'S2:a'], { 가짜4k원본: 판4.v.k4, 못적음: true });
+    assert.equal(못.status, 1, 출력(못));
+    assert.match(못.stderr, /77yuhbs의 오늘 4K를 계정 기록에 못 적음 — 받은 4K는 그대로 쓴다/);
+    assert.ok(fs.existsSync(path.join(판4.받음, 'S1_a_4k.mp4')));
+    assert.deepEqual(판4.호출().map((x) => x.id), ['S1'], 'S2는 부르지 않는다');
+  } finally { 판4.치우기(); }
   // 해상도가 틀린 4K(720p)가 와도 같다
   const 판2 = 사케판({ 샷들: ['S1', 'S2'] });
   try {
     const r = 판2.돌려(['4k', 판2.편폴더, 'S1:a', 'S2:a'], { 가짜4k원본: 판2.v.p720 });
+    assert.doesNotMatch(r.stderr, /우리 서버/, '틀린 파일이 남아 있으면 넣기도 멈추니 서버로 가라고 하지 않는다');
     assert.equal(r.status, 1, 출력(r));
     assert.deepEqual(판2.호출().map((x) => x.id), ['S1']);
   } finally { 판2.치우기(); }
@@ -2789,9 +4237,10 @@ test('r2 GA1 — tryEvictStaleLock은 .evict 안에서 나이를 다시 보고, 
     const 옛 = new Date(Date.now() - 20_000);
     fs.utimesSync(`${resf}.lock`, 옛, 옛);
     const 시작 = Date.now() + 1200;
+    // 셋이 쉬지 않고 다투니 바쁜 PC에서는 하나가 5초 넘게 밀린다. 그때는 아무것도 쓰지 않고 던지므로 다시 잡고, 40초가 지나도 못 잡으면 실패한다(12-23)
     const 일꾼 = (k) => new Promise((resolve) => {
       const c = spawn(process.execPath, ['--input-type=module', '-e',
-        `globalThis.V4 = { 편: ${JSON.stringify(b2)} }; const L = await import(${JSON.stringify(LIB_URL)}); while (Date.now() < ${시작}); for (let i = 0; i < 15; i++) L.saveResKey('${k}', (cur) => ({ ...(cur || {}), n: ((cur && cur.n) || 0) + 1 }));`,
+        `globalThis.V4 = { 편: ${JSON.stringify(b2)} }; const L = await import(${JSON.stringify(LIB_URL)}); while (Date.now() < ${시작}); const 끝 = Date.now() + 40000; for (let i = 0; i < 15; i++) for (;;) { try { L.saveResKey('${k}', (cur) => ({ ...(cur || {}), n: ((cur && cur.n) || 0) + 1 })); break; } catch (e) { if (Date.now() > 끝 || !String(e && e.message).includes('5초 안에 못 잡음')) throw e; } }`,
       ], { env: 깨끗한env() });
       let err = '';
       c.stderr.on('data', (d) => { err += d; });
@@ -2811,8 +4260,7 @@ test('r2 GA2 — 진짜 up4k.mjs: 4K를 받은 뒤 results.json 기록이 실패
   const 판 = up4k판();
   try {
     const resf = path.join(판.flow, 'results.json');
-    fs.writeFileSync(resf, '{"S1": {"id": "S1"');
-    const x = 판.돌려({ 받기: { 종류: '사건', 파일: 판.큰4k } });
+    const x = 판.돌려({ 받기: { 종류: '사건', 파일: 판.큰4k }, 누른뒤장부깨짐: true });
     assert.equal(x.r.status, 0, 모의출력(x));
     assert.match(x.오류, /4K는 받았지만 results\.json에 기록 못 함/, 모의출력(x));
     assert.ok(x.끝.stop, '끝 줄에 멈춤 까닭이 있다');
@@ -2906,6 +4354,21 @@ test('r2 GA5 — 진짜 up4k.mjs: 옛 판 S1이 남긴 S1_a_4k.submit.lock만 �
     assert.equal(b.기록.clicks.includes('[data-synk-up4k="1"]'), false);
     assert.equal(fs.existsSync(path.join(판.flow, 'edit_bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee_4k.submit.lock')), false);
     assert.equal(fs.existsSync(path.join(판.받음, 'S1_b_4k.mp4')), false);
+    // 카드가 안 적힌 잠금은 장부의 4K 기록이 다른 카드를 가리켜도 막는다 — 그 잠금이 어느 카드의 것인지 잠금 스스로 말하지 않는다
+    fs.writeFileSync(resf, JSON.stringify({ _projects: { omni: 판.projectUrl }, S1: { id: 'S1', key: 'key S1', destFile: 'S1_a.mp4', upscale4k: { take: 'a', editUuid: 판.카드id } }, S1r2: { id: 'S1', key: 'key S1', destFile: 'S1_b.mp4' } }));
+    assert.match(판.돌려({ 판: 'b', run: 'S1r2', editUrl: 다른카드 }).오류, /이미 4K 업스케일을 한 번 누름/);
+    // 잠금에 적힌 카드가 이 카드면 막고, 다른 카드면 막지 않는다 — 거절된 a판이 같은 굽기의 b판이나 다시 구운 판까지 막지 않게
+    fs.writeFileSync(path.join(판.flow, 'S1_a_4k.submit.lock'), 'bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee');
+    assert.match(판.돌려({ 판: 'b', run: 'S1r2', editUrl: 다른카드 }).오류, /이미 4K 업스케일을 한 번 누름/);
+    fs.rmSync(path.join(판.flow, 'S1_a_4k.submit.lock'));
+    const 거절 = 판.돌려({ 요청답: 거절답 });
+    assert.match(거절.오류, /비정상적인 활동/, 모의출력(거절));
+    assert.equal(fs.readFileSync(path.join(판.flow, 'S1_a_4k.submit.lock'), 'utf8'), 판.카드id);
+    const 다른 = 판.돌려({ 판: 'b', run: 'S1r2', editUrl: `${판.projectUrl}/edit/dddddddd-bbbb-cccc-dddd-eeeeeeeeeeee`, 받기: { 종류: '사건', 파일: 판.큰4k } });
+    assert.equal(다른.오류, '', 모의출력(다른));
+    fs.rmSync(path.join(판.받음, 'S1_b_4k.mp4'));
+    for (const n of fs.readdirSync(판.flow).filter((x) => /_4k\.submit\.lock$/.test(x))) fs.rmSync(path.join(판.flow, n));
+    fs.writeFileSync(path.join(판.flow, 'S1_a_4k.submit.lock'), '');
     // 형제가 아닌(key · 제목이 다른) 판의 잠금은 막지 않는다
     fs.writeFileSync(resf, JSON.stringify({ _projects: { omni: 판.projectUrl }, S1: { id: 'S1', key: 'key 다른', destFile: 'S1_a.mp4' }, S1r2: { id: 'S1', key: 'key S1', destFile: 'S1_b.mp4' } }));
     const c = 판.돌려({ 판: 'b', run: 'S1r2', editUrl: 다른카드, 받기: { 종류: '사건', 파일: 판.큰4k } });

@@ -93,11 +93,26 @@ def 상태폴더() -> Path:
     return 폴더
 
 
+def _다시해보기(일):
+    """백신이 잠깐 열었거나 다른 호출이 막 바꿔 놓는 파일은 윈도가 읽지도 바꾸지도 못하게 한다. 1초까지 다시 해 본다."""
+    for i in range(1, 21):
+        try:
+            return 일()
+        except PermissionError:
+            if i == 20:
+                raise
+            time.sleep(0.05)
+
+
+def _json읽기(경로: Path):
+    return json.loads(_다시해보기(lambda: 경로.read_text(encoding='utf-8')))
+
+
 def _json쓰기(경로: Path, 값) -> None:
     임시 = 경로.with_name(f'{경로.name}.{os.getpid()}.tmp')
     with open(임시, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(값, f, ensure_ascii=False, indent=1)
-    os.replace(임시, 경로)
+    _다시해보기(lambda: os.replace(임시, 경로))
 
 
 def _기록남기기(줄: dict) -> None:
@@ -174,18 +189,35 @@ def _잠금(폴더: Path, 기다릴초: float = 15, 이름: str = '예약.lock')
 
 def _예약읽기(폴더: Path, 지금: float) -> list:
     try:
-        줄 = json.loads((폴더 / '예약.json').read_text(encoding='utf-8'))
+        줄 = _json읽기(폴더 / '예약.json')
     except (FileNotFoundError, json.JSONDecodeError):
         줄 = []
     return [x for x in 줄 if x.get('만료', 0) > 지금]
 
 
-def 예약하기(필요초: float, 이름: str, 한도: dict, 여유초: float = 기본여유초, 지금: float | None = None) -> str:
-    """남은 초 − 남들이 잡아 둔 초 − 여유 안에 들면 잡고 예약 id를 준다. 안 들면 한도모자람."""
+def _푼수(폴더: Path) -> int:
+    """지금까지 푼 예약의 수. 이것이 늘었으면 그사이 끝난 호출이 있다 — 잡자마자 쓰고 푼 것은 예약 목록만 보아서는 모른다."""
+    try:
+        return int(_json읽기(폴더 / '푼예약.json'))
+    except (FileNotFoundError, ValueError, TypeError):
+        return 0
+
+
+def _장부(폴더: Path) -> tuple[int, set]:
+    """한도를 읽기 바로 앞에 잠금 안에서 떠 두는 것: (푼 예약의 수, 잡혀 있는 예약 id들). 예약하기가 이것과 견준다."""
+    return _푼수(폴더), {x['id'] for x in _예약읽기(폴더, time.time())}
+
+
+def 예약하기(필요초: float, 이름: str, 한도: dict, 여유초: float = 기본여유초, 지금: float | None = None,
+         앞장부: tuple[int, set] | None = None) -> str | None:
+    """남은 초 − 남들이 잡아 둔 초 − 여유 안에 들면 잡고 예약 id를 준다. 안 들면 한도모자람.
+    앞장부(한도를 읽기 바로 앞의 _장부) 뒤로 예약이 하나라도 풀렸거나 사라졌으면 잡지 않고 None — 그쪽이 쓴 초가 한도에 빠져 있을 수 있어 다시 읽어야 한다."""
     지금 = time.time() if 지금 is None else 지금
     폴더 = 상태폴더()
     with _잠금(폴더):
         남들 = _예약읽기(폴더, 지금)
+        if 앞장부 and (앞장부[0] != _푼수(폴더) or 앞장부[1] - {x['id'] for x in 남들}):
+            return None
         잡힌 = sum(x['초'] for x in 남들)
         쓸수있는 = 한도['남은'] - 잡힌 - 여유초
         if 필요초 > 쓸수있는:
@@ -201,6 +233,7 @@ def 예약하기(필요초: float, 이름: str, 한도: dict, 여유초: float =
 def 예약풀기(예약id: str) -> None:
     폴더 = 상태폴더()
     with _잠금(폴더):
+        _json쓰기(폴더 / '푼예약.json', _푼수(폴더) + 1)
         _json쓰기(폴더 / '예약.json', [x for x in _예약읽기(폴더, time.time()) if x['id'] != 예약id])
 
 
@@ -208,7 +241,7 @@ def 예약풀기(예약id: str) -> None:
 
 def 멈춤보기() -> dict | None:
     try:
-        return json.loads((상태폴더() / '멈춤.json').read_text(encoding='utf-8'))
+        return _json읽기(상태폴더() / '멈춤.json')
     except FileNotFoundError:
         return None
 
@@ -297,16 +330,19 @@ def 한도지키기(space: str, 필요초: float, 이름: str = '', 여유초: f
             client.predict(..., api_name='/render')
         if 셈['넘침']: ...   # 멈춤이 걸렸다
     """
-    멈춤 = 멈춤보기()
-    if 멈춤:
-        raise 멈춰있음(f'멈춰 있다({멈춤.get("때")}): {멈춤.get("까닭")} — 확인한 뒤 `풀기 --확인`')
-    토큰 = 토큰 or _토큰()
-    전 = 한도읽기(토큰)
-    if 전['넘친'] > 0:
-        멈추기(f'부르기 전에 이미 넘친 초 {전["넘친"]:.1f}가 있다(이 도구 밖에서 쓴 것)', 넘친초=전['넘친'])
-        raise 멈춰있음(f'이미 넘친 초 {전["넘친"]:.1f}가 있어 멈췄다 — 결제 화면에서 누가 썼는지 보고 `풀기 --확인`')
-    이름 = 이름 or space
-    예약id = 예약하기(필요초, 이름, 전, 여유초)
+    이름, 예약id = 이름 or space, None
+    while not 예약id:   # 한도를 읽는 사이 다른 호출이 끝나 예약을 풀었으면 멈춤부터 다시 본다. 먼저 읽은 한도로 잡으면 그쪽이 쓴 초만큼 넘칠 수 있다
+        멈춤 = 멈춤보기()
+        if 멈춤:
+            raise 멈춰있음(f'멈춰 있다({멈춤.get("때")}): {멈춤.get("까닭")} — 확인한 뒤 `풀기 --확인`')
+        토큰 = 토큰 or _토큰()
+        with _잠금(상태폴더()):
+            앞장부 = _장부(상태폴더())
+        전 = 한도읽기(토큰)
+        if 전['넘친'] > 0:
+            멈추기(f'부르기 전에 이미 넘친 초 {전["넘친"]:.1f}가 있다(이 도구 밖에서 쓴 것)', 넘친초=전['넘친'])
+            raise 멈춰있음(f'이미 넘친 초 {전["넘친"]:.1f}가 있어 멈췄다 — 결제 화면에서 누가 썼는지 보고 `풀기 --확인`')
+        예약id = 예약하기(필요초, 이름, 전, 여유초, 앞장부=앞장부)
     셈 = {'쓴초': None, '남은초': None, '넘침': False, '왕복초': None}
     시작 = time.time()
     오류 = None
@@ -324,14 +360,14 @@ def 한도지키기(space: str, 필요초: float, 이름: str = '', 여유초: f
                 후 = 한도읽기(토큰)
         except Exception:  # noqa: BLE001
             후 = None
-        예약풀기(예약id)
         if 후:
             셈.update(쓴초=round(전['남은'] - 후['남은'], 1), 남은초=후['남은'], 넘침=후['넘친'] > 전['넘친'])
         else:
             print('부른 뒤 ZeroGPU 한도를 다시 못 읽었다 — 넘쳤는지 모르니 `한도`로 넘친 초를 본다', file=sys.stderr)
-        if 셈['넘침']:
+        if 셈['넘침']:   # 예약을 풀기 앞에 적는다. 푸는 데서 넘어져도 다음 호출이 멈춘다
             멈추기(f'{이름}를 부른 뒤 넘친 초가 {전["넘친"]:.1f} → {후["넘친"]:.1f}로 늘었다(크레딧이 나갔을 수 있다)',
                  space=space, 넘친초=후['넘친'])
+        예약풀기(예약id)
         _기록남기기({
             '때': dt.datetime.now(KST).isoformat(timespec='seconds'), 'space': space, '이름': 이름, '필요초': float(필요초),
             '전남은초': 전['남은'], '후남은초': 후['남은'] if 후 else None, '쓴초': 셈['쓴초'],

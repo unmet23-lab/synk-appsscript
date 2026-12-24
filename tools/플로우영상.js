@@ -10,12 +10,19 @@
  *   node tools/플로우영상.js 준비 <편 폴더>            점검 → Flow 프로젝트 만들기(처음 한 번) → 시작 그림 올리기(안 올린 것만). 크레딧 없음
  *   node tools/플로우영상.js 굽기 <편 폴더> [칸…]      칸(샷)마다 한 판 굽고 영상칸/받음/<칸>_<a|b|…>.mp4로 받는다(칸을 안 주면 계획의 모든 칸). 끝에 작업 공간을 닫는다
  *   node tools/플로우영상.js 띠 <편 폴더> <칸> [판]    받은 판을 0.5초 간격 띠(영상칸/flow/<칸>_<판>_띠.jpg)로 — 몽글 검사용
- *   node tools/플로우영상.js 넣기 <편 폴더> <칸> [판] [--원본|--720p] [--계정 <계정>]
- *       고른 판(기본 a)을 기본으로 Flow 4K 업스케일(50크레딧 · 2160×3840)한 뒤 remotion/public/vid/<칸>.mp4로 복사한다(12-09 — LAB · synkbrief · yuhobuilds 매일 편).
+ *   node tools/플로우영상.js 넣기 <편 폴더> <칸> [판] [--계정 <계정>] [--구간 <처음 장>-<끝 장>] [--서버 | --손질없이 | --원본(--720p)]
+ *       고른 판(기본 a)을 Flow 4K로 업스케일(50크레딧 · 2160×3840)하고, 원본 720p의 색과 얼굴에 맞춘 1080×1920 판(받음/<칸>_<판>_손질.mp4)을 만들어
+ *       remotion/public/vid/<칸>.mp4로 넣는다(12-09 4K 기본 — LAB · synkbrief · yuhobuilds 매일 편, 12-23 손질). 구글 4K는 벽을 분홍빛으로 돌리고 얼굴에 없던 실금을 그린다.
  *       이미 받은 영상칸/받음/<칸>_<판>_4k.mp4가 4K 9:16이고 지금 720p 판에서 나온 것이면 크레딧 없이 그것을 쓴다(같은 이름으로 새로 구운 판의
- *       옛 4K · 불량 4K는 쓰지 않고 종료 1). 4K가 실패하면 720p로 몰래 바꾸지 않고 종료 1로 멈추며, 긴급할 때만 --원본(또는 --720p)으로 720p 원본을 복사한다.
+ *       옛 4K · 불량 4K는 쓰지 않고 종료 1). 한 장면에 1~2분 걸린다.
+ *       구글이 4K를 안 주면(거절 · 누른 뒤 못 받음 · 이미 한 번 누른 카드 · 크레딧 바닥 · 끝난 구독) 까닭을 알리고 우리 비공개 서버에서 키운 판(받음/<칸>_<판>_서버.mp4)을
+ *       넣는다. 거절됐거나 누른 뒤에 못 받은 계정은 그날(KST) 넣기가 다시 누르지 않는다(화면이 누름을 먹어 4K 요청이 아예 안 나간 때는 빼고). 구글을 다시 해 보려면
+ *       4k 명령으로 받은 뒤 넣기를 부른다. 브라우저 · 로그인 · 잠금 탓에 눌러 보지도 못했으면 서버로 넘어가지 않고 종료 1이니 조금 뒤 다시 부른다. 서버는 크레딧이 안 들고
+ *       ZeroGPU 몫(하루 2,400초)을 한 장에 2초쯤 쓴다. 편집이 쓰는 장 번호를 --구간으로 주면 그만큼만 키운다(0부터, 밖은 원본을 그대로 늘린 화면).
+ *       둘 다 안 되면 720p로 몰래 바꾸지 않고 종료 1로 멈춘다. --서버는 구글을 건너뛰고(굽기 기록이 없어도 720p만 있으면 된다), --손질없이는 받은 4K를 그대로
+ *       넣으며 서버로 넘어가지 않고, --원본(또는 --720p)은 긴급할 때 720p 원본을 넣는다.
  *   node tools/플로우영상.js 4k <편 폴더> <칸> [판] | <칸1[:판]> <칸2[:판]> … [--계정 <계정>]
- *       고른 판(들)을 차례대로 Flow 4K 업스케일해 영상칸/받음/<칸>_<판>_4k.mp4로 받는다. 계정은 그 판을 구운 계정(results.json)이고,
+ *       고른 판(들)을 차례대로 Flow 4K 업스케일해 영상칸/받음/<칸>_<판>_4k.mp4로 받는다(손질은 넣기가 한다). 계정은 그 판을 구운 계정(results.json)이고,
  *       바닥(300) · 메일 검증은 굽기와 같게 지키되 일일 상한(12샷)은 세지 않는다.
  *       어느 판이든 실패하면 남은 판을 부르지 않고 바로 멈춘다(유료 실행을 이어 가지 않음). 「비정상적인 활동」이 뜨면 이 편의 ego 세션만 재부팅하고
  *       이번 묶음은 멈춘다(4K는 구운 계정에서만 받을 수 있고 유료 누름이 겹치면 안 된다). 쉬는 시간이 없으니 바로 다시 실행할 수 있다.
@@ -50,7 +57,7 @@
  *   _누적상한을 적은 편만 다시 굽기까지 합한 값이 넘을 때 실행기가 멈춘다. 「다시 시도」 · 결제 단추는 누르지 않는다(tools/플로우영상/lib.mjs 머리).
  *   4K 업스케일은 넣기 · 4k 명령에서만, Flow 카드(/edit/<id>)마다 한 번(접수 잠금)만 누른다. 값이 50크레딧을 넘거나 메뉴를 하나로 못 좁히거나 받은 파일이 2160×3840(9:16)이 아니면 멈춘다(tools/플로우영상/up4k.mjs).
  *   두 세션의 4K가 같은 잔액을 읽고 연달아 내지 않게 업스케일 전 크레딧부터 끝 크레딧까지 ego 받기 잠금 하나로 묶는다.
- * 종료 코드: 0 = 됨 · 1 = 점검 걸림 · 굽기 실패 · 2 = 사용법 · 실행 오류.  시험: node --test tests/플로우영상.test.js
+ * 종료 코드: 0 = 됨 · 1 = 점검 걸림 · 굽기 실패 · 2 = 사용법 · 실행 오류.  시험: node --test tests/플로우영상.test.js(손질은 python -X utf8 tests/고화질손질.test.py)
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -61,7 +68,7 @@ const { pathToFileURL } = require('node:url');
 const os = require('node:os');
 const 현장주입 = require('./현장주입.js');
 const 제미나이역할 = require('./lib/제미나이역할.js');
-const { MAX_4K_COST, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText, matchesExpected4kDownloadName } = require('./플로우영상/up4k-match.cjs');
+const { MAX_4K_COST, pick4kMenuItem, isValid4kDims, hasUpscaleErrorText, matchesExpected4kDownloadName, blockedToday, sideLog } = require('./플로우영상/up4k-match.cjs');
 
 const 실행기 = path.join(__dirname, '플로우영상');
 const OMNI = 'Omni 1.2 Flash';
@@ -328,10 +335,18 @@ function 돌리기(파일, v4) {
   const 줄 = out.split(/\r?\n/).filter((l) => /^\{/.test(l)).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   for (const s of 줄) if (/오류|멈춤|끝|받음|옮김|생성 시작 누름|4K (메뉴|누름|받음|이미 있음)|크레딧 (시작 전|접수 뒤|업스케일 전|업스케일 끝|끝)|새 프로젝트|올리기 끝|예산|이미지 권리 동의 누름|동의 뒤 다시 올리기|덮개 닫음/.test(s.step || '')) console.log(`  ${s.local || ''} ${s.step}${s.e ? ` — ${String(s.e).slice(0, 200)}` : ''}${s.stop ? ` — ${String(s.stop).slice(0, 200)}` : ''}${Array.isArray(s.menu) ? ` [${s.menu.join(' | ').slice(0, 200)}]` : ''}${s.text ? ` 「${String(s.text).slice(0, 80)}」` : ''}${s.width ? ` ${s.width}x${s.height}` : ''}${s.dest ? ` → ${s.dest}` : ''}${s.credits != null ? ` (크레딧 ${s.credits})` : ''}`);
   if (r.status !== 0) console.log(`  ego-browser 종료 ${r.status}: ${out.split(/\r?\n/).filter((l) => /Error/.test(l)).slice(0, 3).join(' | ').slice(0, 300)}`);
-  return { status: r.status, 줄 };
+  return { status: r.status, 줄, 탓: r.error ? r.error.code || r.error.message : null };
 }
 
-function 결과(편) { try { return 읽기(path.join(편, '영상칸', 'flow', 'results.json')); } catch { return {}; } }
+/** 파일을 읽는 일을 한다. 다른 프로그램이 잠깐 쥐고 있어 못 읽은 것은 없는 것도 깨진 것도 아니니, 그때만 1초쯤까지 다시 해 본다 */
+function 쥐면다시(일) {
+  for (let i = 1; ; i += 1) {
+    try { return 일(); } catch (e) { if (i === 5 || !재시도오류.has(e.code)) throw e; }
+    Atomics.wait(재시도칸, 0, 0, 100 * i);
+  }
+}
+/** 편의 장부. 없거나 깨졌으면 빈 것으로 본다 */
+function 결과(편) { try { return 쥐면다시(() => 읽기(path.join(편, '영상칸', 'flow', 'results.json'))); } catch { return {}; } }
 /** results.json을 lib.mjs와 같은 results.json.lock 안에서 최신본과 합쳐 원자 교체한다(GPT 6.2 Sol r3 GA10) */
 function 결과키병합(편, mutator) {
   const resPath = path.join(편, '영상칸', 'flow', 'results.json');
@@ -527,13 +542,19 @@ function main(argv) {
     if (a === '--계정') {
       if (i + 1 >= argv.length) { console.error('--계정 뒤에 계정 이름을 준다'); return 2; }
       옵션.계정 = argv[i + 1]; i += 1;
+    } else if (a === '--구간') {
+      if (!/^\d+-\d+$/.test(argv[i + 1] || '')) { console.error('--구간 뒤에 「처음 장-끝 장」을 준다(예: --구간 10-57)'); return 2; }
+      옵션.구간 = argv[i + 1]; i += 1;
     } else if (a === '--원본' || a === '--720p') 옵션.원본 = true;
+    else if (a === '--서버') 옵션.서버 = true;
+    else if (a === '--손질없이') 옵션.손질없이 = true;
     else if (a === '--두계정보호건너뜀') 옵션.두계정보호건너뜀 = true;
     else if (a.startsWith('--')) { console.error(`모르는 옵션: ${a} — 파일 머리 참고`); return 2; }
     else 인자.push(a);
   }
   if (옵션.계정 !== undefined && !계정들.includes(옵션.계정)) { console.error(`--계정은 ${계정들.join(' · ')} 가운데 하나`); return 2; }
-  if (옵션.원본 && 인자[0] !== '넣기') { console.error('--원본 · --720p는 넣기에만 쓴다'); return 2; }
+  if ((옵션.원본 || 옵션.서버 || 옵션.손질없이 || 옵션.구간) && 인자[0] !== '넣기') { console.error('--원본 · --720p · --서버 · --손질없이 · --구간은 넣기에만 쓴다'); return 2; }
+  if ([옵션.원본, 옵션.서버, 옵션.손질없이].filter(Boolean).length > 1) { console.error('--원본(--720p) · --서버 · --손질없이는 하나만 준다'); return 2; }
   // 12-10 두 계정 잠금을 없애 아무 일도 하지 않는 옛 옵션 — 쓰던 호출이 깨지지 않게 받기만 하고, 쓸 수 있는 명령은 예전 그대로 둔다
   if (옵션.두계정보호건너뜀 && !['준비', '굽기', '4k', '넣기'].includes(인자[0])) { console.error('--두계정보호건너뜀은 준비 · 굽기 · 4k · 넣기에만 쓴다'); return 2; }
   if (인자[0] === '계정') return 계정보기();
@@ -563,7 +584,9 @@ function main(argv) {
     let 대상;
     try { 대상 = 사케대상파싱(편, 나머지); } catch (e) { console.error(`${e.message}\n쓰는 법: node tools/플로우영상.js 4k <편 폴더> <칸> [판] | <칸1[:판]> <칸2[:판]> … [--계정 <계정>]`); return 2; }
     const r = 사케실행(편, 대상, { 고정계정: 옵션.계정 });
-    if (!r.ok) console.error(`✗ 4K 업스케일 ${r.경고중단 ? '「비정상적인 활동」으로 멈춤' : `실패 ${r.실패}건`}`);
+    // 오늘 막힌 계정이면 넣기가 저절로 서버로 간다. 막히지 않았으면 넣기는 구글부터 다시 해 보니, 구글을 거치지 않을 길을 알린다
+    const 다음 = !r.서버로 ? '' : 오늘4k막힘(r.계정) ? ' — 되풀이해 누르지 않는다. 넣기를 부르면 우리 서버에서 키운 판이 들어간다' : ' — 구글을 거치지 않으려면 넣기 --서버를 부른다';
+    if (!r.ok) console.error(`✗ 4K 업스케일 ${r.경고중단 ? '「비정상적인 활동」으로 멈춤' : `실패 ${r.실패}건`}${다음}`);
     return r.ok ? 0 : 1;
   }
 
@@ -1075,7 +1098,8 @@ function 계정보기() {
     }
     const 상한 = 일일상한();
     const 오늘 = `오늘 사용 ${오늘사용수(a, now)}${상한 === Infinity ? '' : `/${상한}`}샷`;
-    console.log(`${계정}  크레딧 ${a.크레딧 ?? '모름'}(${때(a.크레딧때)} 읽음) · 마지막 사용 ${때(a.마지막사용때)} · ${오늘} · 다시 참 ${때(다음다시참(계정, now))} · 경고 ${(a.경고 || []).map(때).join(', ') || '없음'}${메일표시}`);
+    const 막힘 = 오늘4k막힘(계정, now);
+    console.log(`${계정}  크레딧 ${a.크레딧 ?? '모름'}(${때(a.크레딧때)} 읽음) · 마지막 사용 ${때(a.마지막사용때)} · ${오늘} · 다시 참 ${때(다음다시참(계정, now))} · 경고 ${(a.경고 || []).map(때).join(', ') || '없음'}${막힘 ? ` · 오늘 구글 4K 막힘 ${때(막힘.때)}` : ''}${메일표시}`);
   }
   // 목록과 추천이 같은 스냅샷을 보게 한다(GPT r2 GA3)
   const 골라 = 계정고르기스냅샷(0, now, 상태, null, mRes);
@@ -1094,15 +1118,23 @@ function 다음run(편, id) {
 /* ── 4K 업스케일(12-09) ── 넣기는 기본으로 고른 판을 Flow 4K(50크레딧 · 2160×3840)로 받아 넣고, 4k 명령은 여러 판을 차례로 받는다.
  * 4K는 그 판을 구운 계정의 프로젝트 상세 화면에서만 받을 수 있어 results.json 기록으로 계정과 프로젝트를 찾는다. 브라우저 조작은 tools/플로우영상/up4k.mjs. */
 
-/** ffprobe로 첫 영상 줄의 가로 · 세로 · 길이 */
+const 못잰까닭 = '다른 프로그램이 쥐고 있거나 이 PC의 메모리가 모자람';
+/** ffprobe로 첫 영상 줄의 가로 · 세로 · 길이. 다른 프로그램이 쥐고 있어 못 열었거나 ffprobe가 뜨지 못했거나 메모리를 못 얻었거나 죽은 것은 파일이 깨진 것이 아니니, 그때만 3초쯤까지 다시 재고 끝내 안 되면 못잼을 단다.
+ *  못 열면 이름에 한글이 있을 때는 Illegal byte sequence, 없을 때는 Permission denied라고 하고, 죽으면 종료 코드가 0xC0으로 시작한다(고화질손질.py 열어보기와 같은 잣대) */
 function 영상정보(파일) {
-  const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', 파일], { encoding: 'utf8' });
-  try {
-    const j = JSON.parse(r.stdout || '{}');
-    const s = (j.streams || [])[0] || {};
-    const w = Number(s.width), h = Number(s.height), dur = Number((j.format || {}).duration);
-    return { ok: r.status === 0 && w > 0 && h > 0, w, h, dur };
-  } catch { return { ok: false, w: NaN, h: NaN, dur: NaN }; }
+  for (let i = 1; ; i += 1) {
+    const r = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', 파일], { encoding: 'utf8' });
+    let v = { ok: false, w: NaN, h: NaN, dur: NaN };
+    try {
+      const j = JSON.parse(r.stdout || '{}');
+      const s = (j.streams || [])[0] || {};
+      const w = Number(s.width), h = Number(s.height), dur = Number((j.format || {}).duration);
+      v = { ok: r.status === 0 && w > 0 && h > 0, w, h, dur };
+    } catch {}
+    if (v.ok || !(r.status === null || r.status >>> 24 === 0xC0 || /Permission denied|Illegal byte sequence|allocate memory|malloc of size/.test(r.stderr))) return v;
+    if (i === 5) return { ...v, 못잼: true };
+    Atomics.wait(재시도칸, 0, 0, 300 * i);
+  }
 }
 
 const 받은이름 = (v) => {
@@ -1220,35 +1252,38 @@ function 사케대상파싱(편, 나머지) {
 }
 
 /** 4K 업스케일을 그 계정으로 내도 되나 — 메일 · 바닥 · 구독 끝은 굽기(계정고르기스냅샷)와 같게 보고, 일일 상한(샷 수)과 지난 경고 이력은 보지 않는다.
- *  구독이 끝난 계정의 판은 끝나는 날 0시(서울)부터 4K로 올리지 않는다(올리기는 구운 계정으로만 된다 · 12-19) */
+ *  구독이 끝난 계정의 판은 끝나는 날 0시(서울)부터 4K로 올리지 않는다(올리기는 구운 계정으로만 된다 · 12-19).
+ *  → { ok, 까닭, 못줌? }. 못줌은 구글이 그 계정에 4K를 내줄 수 없는 때(구독 끝 · 크레딧 모자람)이고, 나머지 까닭은 우리 기록이나 설정을 못 읽은 것이다 */
 function 업스케일계정검사(계정, now, sRes, mRes, 값 = MAX_4K_COST) {
   if (!sRes || !sRes.ok) return { ok: false, 까닭: (sRes && sRes.오류) || '계정 상태를 못 읽음' };
   if (!계정들.includes(계정)) return { ok: false, 까닭: `모르는 Flow 계정: ${계정}` };
-  if (제미나이역할.구독끝남(계정)) return { ok: false, 까닭: `${계정} 구독 끝남(${제미나이역할.구독끝[계정]}부터) — 그 계정으로 구운 판은 4K로 올리지 않는다` };
+  if (제미나이역할.구독끝남(계정)) return { ok: false, 못줌: true, 까닭: `${계정} 구독 끝남(${제미나이역할.구독끝[계정]}부터) — 그 계정으로 구운 판은 4K로 올리지 않는다` };
   if (!Object.hasOwn(기본메일, 계정) && !(mRes && mRes.ok)) return { ok: false, 까닭: `${계정} ${(mRes && mRes.오류) || 'flow_메일.json을 못 읽음'}` };
   const m = 계정메일상세(계정, mRes && mRes.ok ? mRes.값 : {});
   if (!m.메일) return { ok: false, 까닭: m.까닭 };
   const a = (sRes.값 || {})[계정] || {};
   const 찼다 = a.크레딧때 && 다음다시참(계정, a.크레딧때) <= now;
-  if (Number.isFinite(a.크레딧) && !찼다 && a.크레딧 - 값 < 바닥) return { ok: false, 까닭: `${계정} 크레딧 ${a.크레딧} — 4K ${값}을 쓰면 바닥 ${바닥} 밑` };
+  if (Number.isFinite(a.크레딧) && !찼다 && a.크레딧 - 값 < 바닥) return { ok: false, 못줌: true, 까닭: `${계정} 크레딧 ${a.크레딧} — 4K ${값}을 쓰면 바닥 ${바닥} 밑` };
   return { ok: true, 까닭: null };
 }
 
-/** 파일 첫 12바이트의 4~8번째가 「ftyp」(mp4 머리)인가 */
+/** 파일 첫 12바이트의 4~8번째가 「ftyp」(mp4 머리)인가. 다른 프로그램이 내내 쥐고 있어 모르면 null */
 function mp4머리확인(파일) {
-  let fd = null;
   try {
-    fd = fs.openSync(파일, 'r');
-    const b = Buffer.alloc(12);
-    const n = fs.readSync(fd, b, 0, 12, 0);
-    return n >= 8 && b.toString('latin1', 4, 8) === 'ftyp';
-  } catch { return false; } finally { if (fd != null) { try { fs.closeSync(fd); } catch {} } }
+    return 쥐면다시(() => {
+      const fd = fs.openSync(파일, 'r');
+      try {
+        const b = Buffer.alloc(12);
+        return fs.readSync(fd, b, 0, 12, 0) >= 8 && b.toString('latin1', 4, 8) === 'ftyp';
+      } finally { fs.closeSync(fd); }
+    });
+  } catch (e) { return 재시도오류.has(e.code) ? null : false; }
 }
 
 const 밑이름 = (p) => path.posix.basename(String(p || '').replace(/\\/g, '/'));
 
-/** 받음/<id>_<판>_4k.mp4 캐시를 써도 되나 → { 상태: '없음' | '유효' | '불량' | '오래됨', v?, 이유? }
- *  불량: mp4 머리가 아니거나 4K 9:16(2160×3840)이 아님. 오래됨: 같은 이름으로 새로 구운 720p 판보다 옛 4K다(GA7 —
+/** 받음/<id>_<판>_4k.mp4 캐시를 써도 되나 → { 상태: '없음' | '유효' | '못읽음' | '불량' | '오래됨', v?, 이유? }
+ *  못읽음: 지금 못 여는 것이라 좋은지 나쁜지 모름. 불량: mp4 머리가 아니거나 4K 9:16(2160×3840)이 아님. 오래됨: 같은 이름으로 새로 구운 720p 판보다 옛 4K다(GA7 —
  *  720p가 4K보다 새로 쓰임 · 최신 굽기 기록이 4K보다 뒤 · 4K 기록의 원본 크기와 지금 720p 크기가 다름 · 4K가 이전 굽기 run의 결과임).
  *  옵션.res로 results.json을 넘길 수 있다(없으면 읽는다) */
 function 캐시4k검사(편, id, 판, 옵션 = {}) {
@@ -1258,7 +1293,9 @@ function 캐시4k검사(편, id, 판, 옵션 = {}) {
   const src720 = path.join(받음, `${id}_${판}.mp4`);
   if (!fs.existsSync(dst4k)) return { 상태: '없음' };
   const v = 영상정보(dst4k);
-  if (!mp4머리확인(dst4k)) return { 상태: '불량', v, 이유: 'mp4 머리(ftyp)가 아님' };
+  const 머리 = mp4머리확인(dst4k);
+  if (v.못잼 || 머리 === null) return { 상태: '못읽음', v, 이유: 못잰까닭 };
+  if (!머리) return { 상태: '불량', v, 이유: 'mp4 머리(ftyp)가 아님' };
   if (!isValid4kDims(v.w, v.h)) return { 상태: '불량', v, 이유: `4K 9:16이 아님(${v.w}x${v.h})` };
   const st4k = fs.statSync(dst4k);
   // 720p를 옮기거나 지웠어도 장부 대조는 한다(GPT 6.2 Sol r2 GA9) — 파일 시각 · 크기 비교만 720p가 있을 때 한다
@@ -1289,32 +1326,45 @@ function 캐시4k검사(편, id, 판, 옵션 = {}) {
 /** 캐시가 못 쓰는 것일 때 알리는 글 */
 function 캐시거절글(id, 판, 캐시) {
   const 이름4k = `${id}_${판}_4k.mp4`;
+  if (캐시.상태 === '못읽음') return `✗ ${이름4k}를 지금은 못 읽음(${캐시.이유}) — 지우지 말고 조금 뒤 그대로 다시 부른다`;
   if (캐시.상태 === '불량') return `✗ ${이름4k}가 있지만 ${캐시.이유} — 4K로 치지 않음. 파일을 확인하고 지운 뒤 다시 받는다(긴급히 720p 원본만 넣으려면 넣기 --원본)`;
   return `✗ ${이름4k}는 옛 4K임 — ${캐시.이유}. 옛 4K를 지우거나 옮긴 뒤 다시 받는다(새 판을 4K로 업스케일, 긴급히 720p 원본만 넣으려면 넣기 --원본)`;
 }
 
 /** 판들을 차례로(하나씩) 4K로 받는다. 유효한 4K 캐시는 다시 받지 않고, 어느 판이든 실패하면 남은 판(유료)을 부르지 않고 바로 멈추며(GA9),
- *  「비정상적인 활동」이 뜨면 이 편의 ego 세션을 재부팅하고 이번 묶음을 멈춘다(유료 누름이 겹치지 않게 다시 누르지 않음) → { ok, 실패, 경고중단 } */
+ *  「비정상적인 활동」이 뜨면 이 편의 ego 세션을 재부팅하고 이번 묶음을 멈춘다(유료 누름이 겹치지 않게 다시 누르지 않음) → { ok, 실패, 경고중단, 서버로, 받음, 계정 }(뒤의 셋은 마지막 판의 것).
+ *  서버로: 구글에서 이 장면의 4K를 얻을 수 없는 것이 확실한 까닭(실행기가 google을 단 멈춤 · 누른 뒤 말없이 끊긴 실행 · 구독 끝 · 크레딧 모자람) — 넣기가 이때만 우리 서버로 넘어간다.
+ *  그 밖(판 · 기록 · 파일이 잘못됨, 다른 실행이 받는 중, 브라우저 · 로그인 · 잠금 · 화면 탓에 눌러 보지 못함, 온 파일을 저장 못 함)은 null — 구글이 되는 날 서버 몫을 쓰지 않게 멈추고 다시 부르게 한다
+ *  받음: 온전히 받아 장부에 적었는가(받은 뒤에 경고가 떠도 참이다).
+ *  계정이 오늘 막힌 것은 up4k.mjs만 적고 여기서는 읽기만 한다. 옵션.막힘보기는 계정 크레딧 잠금을 얻은 뒤에 그 기록을 한 번 더 보게 하고,
+ *  옵션.원본지문은 손질할 수 있는지 살펴본 원본의 지문이다 — 누르기 앞에 원본이 그것과 다르면 누르지 않는다(둘 다 넣기만 준다) */
 function 사케실행(편, 대상들, 옵션 = {}) {
   let 브라우저엶 = false;
   let 실패 = 0;
   let 경고중단 = false;
-  const 받음 = path.join(편, '영상칸', '받음');
+  let 서버로 = null;
+  let 받음 = false;
+  let 계정 = null;
+  const 받음칸 = path.join(편, '영상칸', '받음');
   let holder;
-  try { holder = 공간잡기(편); } catch (e) { console.error(`  ✗ ${e.message}`); return { ok: false, 실패: 1, 경고중단: false }; }
+  try { holder = 공간잡기(편); } catch (e) { console.error(`  ✗ ${e.message}`); return { ok: false, 실패: 1, 경고중단: false, 서버로, 받음, 계정 }; }
   try {
     for (const { id, 판 } of 대상들) {
+      받음 = false;
       const 이름4k = `${id}_${판}_4k.mp4`;
-      const dst4k = path.join(받음, 이름4k);
+      const dst4k = path.join(받음칸, 이름4k);
       const 캐시 = 캐시4k검사(편, id, 판);
       if (캐시.상태 === '유효') { console.log(`이미 4K 있음 ${이름4k} (${캐시.v.w}x${캐시.v.h}) — 캐시 씀(0크레딧)`); continue; }
       if (캐시.상태 !== '없음') { console.error(`  ${캐시거절글(id, 판, 캐시)}`); 실패 += 1; break; }
-      const src720 = path.join(받음, `${id}_${판}.mp4`);
+      const src720 = path.join(받음칸, `${id}_${판}.mp4`);
       if (!fs.existsSync(src720)) { console.error(`  ✗ 받은 판이 없음: ${src720}`); 실패 += 1; break; }
       // 가로(16:9) 판의 4K는 받은 파일 대조(2160×3840)가 세로 전용이라 50크레딧을 누르기 전에 멈춘다(12-15)
-      { const v = 영상정보(src720); if (v.ok && Math.abs(v.w / v.h - 9 / 16) > 0.01) { console.error(`  ✗ ${id}_${판}.mp4는 ${v.w}x${v.h} 가로 판이라 4K로 받지 않는다 — 720p 받음 판을 그대로 쓴다`); 실패 += 1; break; } }
+      { const v = 영상정보(src720);
+        if (v.못잼) { console.error(`  ✗ ${id}_${판}.mp4를 지금은 못 읽어(${못잰까닭}) 4K를 누르지 않음 — 조금 뒤 그대로 다시 부른다`); 실패 += 1; break; }
+        if (v.ok && Math.abs(v.w / v.h - 9 / 16) > 0.01) { console.error(`  ✗ ${id}_${판}.mp4는 ${v.w}x${v.h} 가로 판이라 4K로 받지 않는다 — 720p 받음 판을 그대로 쓴다`); 실패 += 1; break; } }
       const 찾음 = 판기록찾기(결과(편), id, 판, { stepsPath: path.join(편, '영상칸', 'flow', 'steps.jsonl'), 고정계정: 옵션.고정계정 });
       if (!찾음.ok) { console.error(`  ✗ ${찾음.오류}`); 실패 += 1; break; }
+      계정 = 찾음.account;
       // 이미 업스케일한 판(기록 또는 옛 판 이름 접수 잠금)은 Flow가 「4K 업스케일링됨」으로 무료 다시 받기를 줄 수 있어 바닥 검사를 0크레딧으로 본다(GA10).
       // 같은 key · 같은 (계정, 첫 제목)인 형제 판이 같은 카드를 이미 업스케일했어도 같다(GPT 6.2 Sol r2 GA11).
       // Flow가 값을 요구하면 up4k.mjs가 메뉴의 값으로 바닥을 다시 보고 누르기 전에 멈춘다
@@ -1325,44 +1375,125 @@ function 사케실행(편, 대상들, 옵션 = {}) {
         || 형제.some(([, v]) => v.upscale4k && typeof v.upscale4k === 'object') || 형제접수잠금들(flow칸, 형제).length > 0;
       const 값 = 무료다시 ? 0 : MAX_4K_COST;
       const 검사 = 업스케일계정검사(찾음.account, Date.now(), 상태읽기상세(), 메일맵읽기(), 값);
-      if (!검사.ok) { console.error(`  ✗ ${id}_${판} 4K 업스케일을 내지 않음 — ${검사.까닭}`); 실패 += 1; break; }
+      if (!검사.ok) { console.error(`  ✗ ${id}_${판} 4K 업스케일을 내지 않음 — ${검사.까닭}`); 실패 += 1; 서버로 = 검사.못줌 ? 검사.까닭 : null; break; }
       console.log(`${id}_${판} → 4K 업스케일(${찾음.account} · ${무료다시 ? '이미 업스케일한 판 — 무료 다시 받기 확인' : `${MAX_4K_COST}크레딧`})`);
       const r = 돌리기('up4k.mjs', {
         편, round: `4k-${id}_${판}-${시각()}`, id, 판, run: 찾음.run, key: 찾음.key, titles: 찾음.titles,
         account: 찾음.account, projectUrl: 찾음.projectUrl, destPath: 슬래시(dst4k), cost: MAX_4K_COST, downloadName: 찾음.downloadName,
+        막힘기록: 슬래시(상태기록파일()), 막힘보기: Boolean(옵션.막힘보기), 원본지문: 옵션.원본지문 || null,
       });
       // 라운드 잠금 중복 · 이미 있는 4K면 up4k가 작업 공간을 열지 않았다 — 그때는 같은 편 공간을 쓰는 다른 실행을 닫지 않는다(GA5)
       const 중복 = r.줄.some((s) => s.step === '중복 — 그만둠');
       const 이미있음 = r.줄.some((s) => /^4K 이미 있음 /.test(s.step || ''));
       const 공간엶 = r.줄.some((s) => s.step === '작업 공간 엶' || s.step === '프로젝트' || /^4K (메뉴|누름|받음)/.test(s.step || ''));
       if (공간엶 || (r.status !== 0 && !중복 && !이미있음)) 브라우저엶 = true;
+      const v = fs.existsSync(dst4k) ? 영상정보(dst4k) : null;
+      const 오류줄 = r.줄.find((s) => s.step === '오류');
+      const 비정상 = 비정상줄(r.줄);
+      const 온전 = Boolean(v) && mp4머리확인(dst4k) && isValid4kDims(v.w, v.h);
+      받음 = r.status === 0 && !오류줄 && !중복 && 온전;
+      const 못적음 = r.줄.some((s) => /^4K 계정 기록 못 적음 /.test(s.step || '') && s.result); // 결과를 못 적어 앞에 적은 누름만 남았다
+      const 끊음 = !오류줄 && r.탓 === 'ETIMEDOUT'; // 부모가 20분에 끊었다. ego 안의 실행은 남아 마저 끝낼 수 있어, 「4K 누름」 줄이 없어도 눌렀는지 모른다
+      const 까닭 = String((오류줄 && 오류줄.e) || (끊음 ? '20분 안에 안 끝나 끊음' : r.탓 ? `ego-browser를 못 돌림 ${r.탓}` : `실행기가 ${r.status}로 끝남`)).replace(/^(Error: )?(멈춤 — )?/, '').slice(0, 200);
+      const 누름 = r.줄.some((s) => /^4K 누름 /.test(s.step || ''));
       // 잔액 · 경고 · 마지막 사용만 남기고 오늘 샷 수는 늘리지 않는다
-      const 끝때 = Date.now();
-      상태적기(찾음.account, r.줄, 끝때, { 샷: 0 });
-      if (비정상줄(r.줄)) {
+      상태적기(찾음.account, r.줄, Date.now(), { 샷: 0 });
+      if (못적음) console.error(`  ✗ ${찾음.account}의 오늘 4K를 계정 기록에 못 적음 — ${받음 ? '받은 4K는 그대로 쓴다. ' : ''}오늘은 넣기가 이 계정에서 새로 누르지 않는다`);
+      // 받음 폴더에 파일이 남았으면(받은 4K든 못 쓸 것이든) 서버로 넘길 일이 아니다. up4k.mjs는 4K가 아닌 파일을 그 자리에 놓지 않는다
+      if (!받음 && !중복 && !v && (오류줄 ? 오류줄.google : 누름)) 서버로 = 까닭;
+      if (비정상) {
         경고중단 = true;
-        console.log(`  ✗ ${id}_${판} ${찾음.account} 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 이번 4K 묶음을 멈춤(바로 다시 실행할 수 있음)`);
+        console.log(`  ✗ ${id}_${판} ${찾음.account} 「비정상적인 활동」 — 해당 Flow ego 세션 재부팅 후 이번 4K 묶음을 멈춤`);
         const 재부팅 = 세션재부팅(편, holder);
         if (재부팅.상태 === '재부팅됨') 브라우저엶 = false; // 이미 닫았으면 끝에서 또 닫지 않는다
         else if (재부팅.상태 === '실패') console.error(`  ✗ 해당 Flow ego 세션 재부팅 실패(${재부팅.이유}) — 작업 공간 상태를 확인한 뒤 다시 실행한다`);
         break;
       }
-      const v = fs.existsSync(dst4k) ? 영상정보(dst4k) : null;
-      const 오류 = r.줄.some((s) => s.step === '오류');
-      if (r.status !== 0 || 오류 || 중복 || !v || !mp4머리확인(dst4k) || !isValid4kDims(v.w, v.h)) {
-        console.error(`  ✗ ${이름4k}를 못 받음${중복 ? '(같은 라운드가 이미 도는 중 — 그만둠)' : ''}${v ? `(받은 파일 ${v.w}x${v.h} — 4K로 치지 않음)` : ''}`);
+      if (!받음) {
+        const 다시 = 누름 ? '4K는 왔는데 저장하지 못함. 까닭을 풀고 다시 부르면 값 없이 다시 받는다' : 끊음 ? '눌렀는지 모름. 조금 뒤 다시 부르면 그사이 온 4K를 쓴다' : '구글을 눌러 보지 못함. 조금 뒤 다시 부르고, 또 같은 까닭이면 넣기 --서버로 부른다';
+        console.error(온전 && !중복 ? `  ✗ ${이름4k}는 받았지만 끝내지 못함 — ${까닭}`
+          : `  ✗ ${이름4k}를 못 받음${중복 ? '(같은 라운드가 이미 도는 중 — 그만둠)' : !서버로 && !v ? `(${까닭} — ${다시})` : ''}${v && !온전 ? `(받은 파일${v.못잼 ? '을 지금은 못 읽음' : ` ${v.w}x${v.h} — 4K로 치지 않음`})` : ''}`);
         실패 += 1;
         break;
       }
+      if (못적음) { 실패 += 1; break; } // 받은 4K는 두고, 다음 판(유료)으로 넘어가지 않는다
       console.log(`  4K 받음 ${이름4k} (${v.w}x${v.h})`);
     }
   } finally {
     공간놓기(편, holder, 브라우저엶);
   }
-  return { ok: 실패 === 0 && !경고중단, 실패, 경고중단 };
+  return { ok: 실패 === 0 && !경고중단, 실패, 경고중단, 서버로, 받음, 계정 };
 }
 
-/** 넣기 — 기본은 4K(유효한 캐시면 그것, 없으면 업스케일), --원본 · --720p일 때만 720p 원본. 4K가 실패하거나 캐시가 불량 · 옛 4K면 720p로 바꾸지 않고 1 */
+/* ── 손질해 넣기(12-23 유호님 「넣어 줘」) ── 만드는 일은 tools/고화질손질.py가 한다: 구글 4K를 원본 720p의 색과 얼굴에 맞추거나(받음/<칸>_<판>_손질.mp4),
+ * 우리 비공개 서버(ZeroGPU)에서 키워 맞춘다(받음/<칸>_<판>_서버.mp4). 둘 다 1080×1920이고 장 수 · 빠르기 · 소리는 원본과 같다. 재료가 같으면 다시 만들지 않는다. */
+const 맞는판없음 = 5; // 고화질손질.py 종료 코드 — --있던것만으로 불렀는데 지금 원본으로 만든 판이 없다
+const 지금못함 = 6; // 고화질손질.py 종료 코드 — 이 PC의 지금 형편(메모리나 디스크가 모자람, 다른 프로그램이 파일을 쥠, 도구가 뜨지 못함) 탓이라 파일도 구글도 잘못이 없다. 다른 길을 권하지 않고 다시 부르게 한다
+const 다시부를말 = '조금 뒤 그대로 다시 부르고, 또 같은 까닭이면 그것부터 푼다';
+
+/** 고화질손질.py의 지문과 같은 셈(sha256 앞 16자리). 못 읽으면 null */
+function 파일지문(p) {
+  try { return 쥐면다시(() => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex').slice(0, 16)); } catch { return null; }
+}
+
+/** 고화질손질.py를 부른다 → { ok: true, 지문(원본의 것), … } 또는 { ok: false, 코드, 까닭 }. 답을 못 준 것은 도구가 돌지 못했거나 도는 사이 죽은 것이라 지금못함이다.
+ *  시험은 SYNK_FLOW_POLISH로 가짜 도구(.cjs)를 준다 */
+function 손질돌리기(인자들) {
+  const 도구 = process.env.SYNK_FLOW_POLISH || path.join(__dirname, '고화질손질.py');
+  const [실행, ...앞] = /\.py$/i.test(도구) ? [process.env.SYNK_PYTHON || 'python', '-X', 'utf8', 도구] : [process.execPath, 도구];
+  const r = spawnSync(실행, [...앞, ...인자들, '--json'], { encoding: 'utf8', windowsHide: true, timeout: 45 * 60_000, maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  const 줄 = String(r.stdout || '').split(/\r?\n/).reverse().find((l) => l.startsWith('{'));
+  try {
+    const o = JSON.parse(줄);
+    if (o.ok === false || (o.ok === true && r.status === 0)) return o;
+  } catch {}
+  const 까닭 = (r.error && r.error.message) || String(r.stderr || '').trim().split(/\r?\n/).pop() || `답이 없음(종료 ${r.status})`;
+  return { ok: false, 코드: 지금못함, 까닭: 까닭.slice(0, 300) };
+}
+
+/** 원본 720p에 맞춘 판을 만들어 vid에 넣는다. 길: 「손질」(구글 4K) · 「서버」. 못 만들면 넣지 않고 1, 옵션.있던것만인데 맞는 판이 없으면 맞는판없음 */
+function 맞춰넣기(편, id, 판, 길, 옵션, 복사, 상대) {
+  const 받음 = path.join(편, '영상칸', '받음');
+  const src720 = path.join(받음, `${id}_${판}.mp4`);
+  const out = path.join(받음, `${id}_${판}_${길}.mp4`);
+  const 서버 = 길 === '서버';
+  if (!fs.existsSync(src720)) { console.error(`✗ 받은 판이 없음: ${src720}${서버 ? '' : ' — 색과 얼굴을 맞출 원본이 없어 넣지 않음(받은 4K를 그대로 넣으려면 --손질없이)'}`); return 1; }
+  if (!옵션.있던것만) console.log(`  ${id}_${판} ${서버 ? '우리 서버에서 키우는 중(4초 장면에 5분쯤)' : '구글 4K를 원본 색과 얼굴에 맞추는 중(1~2분)'}`);
+  const r = 손질돌리기(서버
+    ? ['서버', src720, out, '--메모', `${path.basename(편)} ${id}_${판}`, ...(옵션.구간 ? ['--구간', 옵션.구간] : []), ...(옵션.있던것만 ? ['--있던것만'] : [])]
+    : ['구글', src720, path.join(받음, `${id}_${판}_4k.mp4`), out]);
+  if (!r.ok && 옵션.있던것만 && r.코드 === 맞는판없음) return 맞는판없음;
+  const v = r.ok && fs.existsSync(out) ? 영상정보(out) : null;
+  if (r.코드 === 지금못함 || (v && v.못잼)) {
+    console.error(`✗ ${id}_${판}를 지금은 못 넣음 — ${v ? `나온 파일을 못 읽음(${못잰까닭})` : r.까닭}\n  받아 두거나 키워 둔 것은 그대로 있다. ${다시부를말}`);
+    return 1;
+  }
+  if (!v || v.w !== 1080 || v.h !== 1920) {
+    const 까닭 = r.ok ? `나온 파일이 1080x1920이 아님(${v ? `${v.w}x${v.h}` : '없음'})` : r.까닭;
+    console.error(`✗ ${id}_${판}를 ${서버 ? '우리 서버에서 못 키움' : '원본에 못 맞춤'} — ${까닭}`);
+    if (r.코드 === 3) console.error('  편집이 쓰는 장만 --구간 처음-끝으로 주면 몫이 덜 든다. 몫은 하루가 지나면 다시 찬다');
+    console.error(`  넣지 않음(${서버 ? '' : '우리 서버에서 키우려면 --서버, 4K가 이 판의 것이 맞는데 손질만 안 되면 --손질없이로 그대로, '}긴급히 720p 원본만 넣으려면 --원본)`);
+    return 1;
+  }
+  if (r.지문 !== 파일지문(src720)) { console.error(`✗ ${id}_${판}를 넣지 않음 — 손질하는 사이 원본이 바뀜. 다시 부르면 새 원본으로 만든다`); return 1; }
+  복사(out);
+  const 구간 = Array.isArray(r.구간) && Number.isFinite(r.장) && (r.구간[0] > 0 || r.구간[1] < r.장 - 1) ? ` · ${r.구간[0]}~${r.구간[1]}장만 키움` : '';
+  const 셈 = r.재사용 ? ' · 있던 판' : 서버 ? (Number.isFinite(r.남은초) ? ` · 오늘 남은 서버 몫 ${Math.round(r.남은초)}초` : '')
+    : ` · 얼굴에 지어낸 결 ${r.얼굴금전} → ${r.얼굴금뒤}${r.채운장 ? ` · 4K에 없는 ${r.채운장}장은 원본을 키움` : ''}`;
+  console.log(`넣음 ${상대} ← ${path.basename(out)} (${v.w}x${v.h} · ${서버 ? '우리 서버에서 키움' : '구글 4K 손질'}${구간}${셈})`);
+  return 0;
+}
+
+/** 그 계정이 오늘(KST) 구글 4K에서 막혔으면 { 때, 까닭 }, 아니면 null. 기록을 못 읽으면 null — 업스케일계정검사가 같은 까닭으로 누르기 전에 멈춘다 */
+function 오늘4k막힘(계정, now = Date.now()) {
+  const mRes = 메일맵읽기();
+  const 메일 = Object.hasOwn(기본메일, 계정) ? 기본메일[계정] : (mRes.ok ? 계정메일상세(계정, mRes.값).메일 : null);
+  const 글 = (p) => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '');
+  try { const 기록 = 상태기록파일(); return blockedToday([글(기록), 글(sideLog(기록, 계정))], 계정, 메일해시(메일), { now }); } catch { return null; }
+}
+
+/** 넣기 — 기본은 구글 4K(유효한 캐시면 그것, 없으면 업스케일)를 원본 색과 얼굴에 맞춘 판, 구글이 안 주면 우리 서버에서 키운 판.
+ *  --서버 · --손질없이 · --원본(--720p)은 그 길만. 둘 다 안 되거나 캐시가 불량 · 옛 4K면 720p로 바꾸지 않고 1 */
 function 넣기(편, id, 판, 옵션 = {}) {
   const 받음 = path.join(편, '영상칸', '받음');
   const src720 = path.join(받음, `${id}_${판}.mp4`);
@@ -1373,29 +1504,63 @@ function 넣기(편, id, 판, 옵션 = {}) {
   if (옵션.원본) {
     if (!fs.existsSync(src720)) { console.error(`받은 판이 없음: ${src720}`); return 1; }
     const v = 영상정보(src720);
+    if (v.못잼) { console.error(`✗ ${id}_${판}.mp4를 지금은 못 읽음(${못잰까닭}) — ${다시부를말}`); return 1; }
     if (!(v.w > 0 && v.h > 0) || Math.abs(v.w / v.h - 9 / 16) > 0.01) { console.error(`9:16 영상이 아님(${v.w}x${v.h})`); return 1; }
     복사(src720);
     console.log(`넣음 ${상대} ← ${id}_${판}.mp4 (${v.w}x${v.h} · 720p 원본)`);
     return 0;
   }
-  const 캐시 = 캐시4k검사(편, id, 판);
-  if (캐시.상태 === '유효') {
+  const 맞춰 = (길, 더 = {}) => 맞춰넣기(편, id, 판, 길, { ...옵션, ...더 }, 복사, 상대);
+  const 받은4k = (v, 말) => {
+    if (!옵션.손질없이) return 맞춰('손질');
     복사(dst4k);
-    console.log(`넣음 ${상대} ← ${id}_${판}_4k.mp4 (${캐시.v.w}x${캐시.v.h} · 4K 캐시)`);
+    console.log(`넣음 ${상대} ← ${id}_${판}_4k.mp4 (${v.w}x${v.h} · ${말} · 손질 없이)`);
     return 0;
-  }
+  };
+  const 서버로 = (까닭) => { console.log(`  구글 4K 대신 우리 서버로 — ${까닭}`); return 맞춰('서버'); };
+  if (옵션.서버) return 서버로('--서버로 부름');
+  const 캐시 = 캐시4k검사(편, id, 판);
+  if (캐시.상태 === '유효') return 받은4k(캐시.v, '4K 캐시');
   if (캐시.상태 !== '없음') { console.error(캐시거절글(id, 판, 캐시)); return 1; }
   if (!fs.existsSync(src720)) { console.error(`받은 판이 없음: ${src720}`); return 1; }
-  const r = 사케실행(편, [{ id, 판 }], { 고정계정: 옵션.계정 });
-  const 뒤 = r.ok ? 캐시4k검사(편, id, 판) : null;
-  if (!r.ok || !뒤 || 뒤.상태 !== '유효') {
-    if (뒤 && 뒤.상태 !== '유효' && 뒤.상태 !== '없음') console.error(캐시거절글(id, 판, 뒤));
-    console.error('✗ 4K 업스케일 실패로 넣기를 멈춤(긴급히 720p 원본만 넣으려면 --원본)');
+  const 찾음 = 판기록찾기(결과(편), id, 판, { stepsPath: path.join(편, '영상칸', 'flow', 'steps.jsonl'), 고정계정: 옵션.계정 });
+  if (!찾음.ok) { console.error(`✗ ${찾음.오류}(구글을 거치지 않고 우리 서버에서 키우려면 --서버)`); return 1; }
+  // 앞서 서버에서 키워 둔 판이 지금 원본의 것이면 구글을 다시 누르지 않고 그것을 쓴다
+  if (!옵션.손질없이 && fs.existsSync(path.join(받음, `${id}_${판}_서버.mp4`))) {
+    const 있던 = 맞춰('서버', { 있던것만: true });
+    if (있던 !== 맞는판없음) return 있던;
+  }
+  // 오늘 막힌 계정은 손질을 하든 안 하든 다시 누르지 않는다. 막힘을 무시하고 구글을 다시 해 보는 길은 사람이 부르는 4k 명령뿐이다
+  const 막힘 = 오늘4k막힘(찾음.account);
+  if (막힘) {
+    const 때 = new Date(막힘.때).toLocaleTimeString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 5);
+    const 글 = `${찾음.account}의 구글 4K가 오늘 ${때}에 막혀 다시 누르지 않음(${막힘.까닭})`;
+    if (!옵션.손질없이) return 서버로(글);
+    console.error(`✗ ${글} — 받아 둔 4K가 없어 넣지 않음(우리 서버에서 키우려면 --서버, 구글을 다시 해 보려면 4k 명령)`);
     return 1;
   }
-  복사(dst4k);
-  console.log(`넣음 ${상대} ← ${id}_${판}_4k.mp4 (${뒤.v.w}x${뒤.v.h} · 4K)`);
-  return 0;
+  // 원본이 깨졌거나 우리가 못 다루는 꼴이면 맞춘 판을 만들 수 없으니, 구글 값을 치르기 전에 멈춘다
+  let 원본지문 = null;
+  if (!옵션.손질없이) {
+    const 봄 = 손질돌리기(['원본', src720]);
+    원본지문 = 봄.지문;
+    if (봄.코드 === 지금못함) { console.error(`✗ ${id}_${판} 원본을 지금은 못 살펴봐 구글도 서버도 부르지 않음 — ${봄.까닭}\n  ${다시부를말}`); return 1; }
+    if (!봄.ok) { console.error(`✗ ${id}_${판} 원본을 쓸 수 없어 구글도 서버도 부르지 않음 — ${봄.까닭}(긴급히 그대로 넣으려면 --원본)`); return 1; }
+  }
+  const r = 사케실행(편, [{ id, 판 }], { 고정계정: 옵션.계정, 막힘보기: true, 원본지문 });
+  // 구글을 다녀온 뒤에는 까닭보다 받음 폴더의 4K를 먼저 본다. 값을 치르고 받은 4K는 그 뒤에 경고가 떴어도 쓰고, 못 쓸 파일이 남았으면 서버로 넘어가지 않는다
+  const 뒤 = 캐시4k검사(편, id, 판);
+  // 앞서 끊긴 실행이 그사이 받아 장부에 적은 4K도 받은 것이다. 부르기 전부터 있던 기록은 옛 4K의 것이니, 위에서 읽어 둔 것과 다르게 새로 적힌 것만 친다
+  const [, 지금] = 판기록고르기(결과(편), id, 판) || [];
+  const u = 지금 && 지금.upscale4k;
+  const 적음 = 뒤.상태 === '유효' && Boolean(u) && JSON.stringify(u) !== JSON.stringify(찾음.rec.upscale4k) && 밑이름(u.dest) === path.basename(dst4k) && Number(u.size) === fs.statSync(dst4k).size;
+  if (뒤.상태 === '유효' && (r.ok || r.받음 || 적음)) return 받은4k(뒤.v, '4K');
+  if (뒤.상태 === '유효') { console.error('✗ 4K는 받아 두었지만 장부(results.json)에 못 적어 멈춤 — 다시 부르면 받아 둔 4K를 쓴다'); return 1; }
+  if (뒤.상태 === '없음' && r.서버로 && !옵션.손질없이) return 서버로(r.서버로);
+  if (뒤.상태 !== '유효' && 뒤.상태 !== '없음') console.error(캐시거절글(id, 판, 뒤));
+  if (뒤.상태 === '못읽음') return 1; // 값을 치르고 받은 4K가 그대로 있으니 다른 길을 권하지 않는다
+  console.error('✗ 4K 업스케일 실패로 넣기를 멈춤(우리 서버에서 키우려면 --서버, 긴급히 720p 원본만 넣으려면 --원본)');
+  return 1;
 }
 
 module.exports = {

@@ -265,17 +265,17 @@ test('주소가 바뀌어도 같은 프로젝트의 4K 접수 잠금은 유지�
   const r01 = fs.readFileSync(path.join(dir, 'r01.mjs'), 'utf8');
   // 실제 함수에 가짜 파일 목록과 기록만 준다. 접수와 다운로드는 실행하지 않는다.
   const lock = up.match(/^const 정규식글 = .*$/m)[0] + '\n' +
-    up.match(/function 형제접수잠금\(editId\) \{[\s\S]*?\n\}/)[0];
+    up.match(/function 접수잠금들\(editId\) \{[\s\S]*?\n\}/)[0];
   const guard = r01.match(/const opened = await page\.url\(\);[\s\S]*?(?=\s*await L\.skipTour\(page\);)/)[0];
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'flow-project-'));
   try {
     const r = lib돌리기(base, `
       const projectUrl = 'https://flow.google.com/u/2/project/P';
       const old = { account: 'worker', key: 'A', projectUrl: 'https://labs.google/fx/ko/tools/flow/project/P/chat/new' };
-      const find = new Function('L', 'fs', 'run', 'key', 'titles', 'projectUrl', ${JSON.stringify(lock + '\nreturn 형제접수잠금;')});
+      const find = new Function('L', 'fs', 'run', 'key', 'titles', 'projectUrl', ${JSON.stringify(lock + '\nreturn 접수잠금들;')});
       const hits = (change, edit) => find(
-        { ...L, ACCOUNT: 'worker', loadRes: () => ({ old: { ...old, ...change } }) },
-        { readdirSync: () => ['old_a_4k.submit.lock'] }, 'new', 'A', [], projectUrl
+        { ...L, ACCOUNT: 'worker' },
+        { readdirSync: () => ['old_a_4k.submit.lock'], readFileSync: (p) => p === L.RESF ? JSON.stringify({ old: { ...old, ...change } }) : '' }, 'new', 'A', [], projectUrl
       )(edit).length;
       const check = async url => {
         const page = { url: async () => url }, PJ = 'p', res = { _projects: { p: projectUrl } };
