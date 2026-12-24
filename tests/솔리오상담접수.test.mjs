@@ -20,7 +20,7 @@ test('받는 쪽은 AI 업무 자동화 문의로 담고, 답장 초안에는 �
   assert.equal(groups.length, 1);
   assert.deepEqual(맞은화면들(groups[0]), ['솔리오 유료 맞춤 설정 상담(synk.im/shift/solio/)']);
   const said = JSON.stringify(맥락만들기(groups[0], { now: Date.parse('2026-12-23T04:00:00Z') }));
-  for (const fact of ['49만 원', 'Windows PC 1대', '결제 없이 상담만']) assert.ok(said.includes(fact), fact);
+  for (const fact of ['49만 원', 'Windows PC 1대', '상담을 신청할 때는 결제하지 않는다', '상담 신청은 2027년 1월 4일 월요일부터 받는다']) assert.ok(said.includes(fact), fact);
   assert.ok(!said.includes(EMAIL), '맥락에 이메일을 싣지 않는다');
 });
 
