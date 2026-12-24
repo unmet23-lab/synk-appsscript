@@ -334,6 +334,8 @@ docs/마케팅/LAB_관용구퀴즈3_20261019/판/판1_074138.png
 !docs/_ops/qa/company-social-health-20261102/operating47.json
 # 서울 하루 장소 재확인 대장(11-08): tests/path-travel-live-catalog.test.mjs가 확인일로 recheck-<날짜>/sources.json을 읽는다 — CI에도 있어야 한다
 !experiences/path-travel/qa/recheck-*/sources.json
+# SYNK LEVEL AI 선생님의 정답표(12-24): 결과가 아니라 재는 기준이고 key-fix.test.mjs가 읽는다. 학생 글이 아니라 지어 쓴 문장이다
+!experiences/synk-level/qa/teacher/key-*.json
 **/qa/*/**/*.jsonl
 **/qa/*/**/*.ndjson
 **/qa/*/**/*.log
