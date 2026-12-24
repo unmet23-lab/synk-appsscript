@@ -602,8 +602,9 @@ export async function deployService(opt, { call = api, build = buildAndPushImage
     const r = await call('GET', svcUrl);
     if (!r.ok && r.status !== 404) throw new Error(`서비스 조회 실패(${r.status}): ${JSON.stringify(r.j).slice(0, 300)}`);
     const plan = planDeployTraffic(r.ok ? r.j : null), { pinned } = plan;
-    // 어느 판에 묶인 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 판으로 되돌렸으면 그것은 풀지 않는다
-    if (pinned.length && pinned.join() !== opt.releasePin) throw new Error(`손님이 ${pinned.join(', ')}에 묶여 있어 새 판을 내지 않았다. 문제가 생겨 되돌려 두었거나 누가 일부러 묶은 것이다. 그 문제를 고친 판이면 같은 명령에 --되돌림풀기 ${pinned.join()}을 붙인다`);
+    // 어느 판에 묶인 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 판으로 되돌렸거나, 먼저 풀고 새 판을 냈으면 멈추고 다시 보게 한다
+    if (!pinned.length && opt.releasePin) throw new Error(`손님이 묶여 있지 않은데 --되돌림풀기 ${opt.releasePin}을 받아 새 판을 내지 않았다. 그사이 다른 세션이 풀고 새 판을 냈을 수 있다. 지금 판을 보고, 그 위에 낼 것이면 --되돌림풀기를 빼고 다시 부른다: node tools/클라우드런배포.mjs 상태 ${opt.service}`);
+    if (pinned.join() !== (opt.releasePin || '')) throw new Error(`손님이 ${pinned.join(', ')}에 묶여 있어 새 판을 내지 않았다. 문제가 생겨 되돌려 두었거나 누가 일부러 묶은 것이다. 그 문제를 고친 판이면 같은 명령에 --되돌림풀기 ${pinned.join()}을 붙인다`);
     return { ...r, ...plan };
   };
   await readService(); // 이미지를 짓느라 몇 분을 쓰기 전에 먼저 본다

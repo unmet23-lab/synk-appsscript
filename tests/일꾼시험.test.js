@@ -1017,6 +1017,15 @@ test('작업본원격명령 — Windows ssh 한도(8,000바이트) 아래이고,
   assert.equal(p.status, 0, `${p.stdout}\n${p.stderr}`);
   assert.match(p.stderr, /dev-0 자리 · 기준 .{10} 위 작업본으로 시험 1개/);
   assert.deepEqual(fs.readdirSync(path.join(집, 'dev-test', 'jobs')), [], '끝나면 작업 폴더를 지운다');
+  // 서버 저장소는 파일 내용을 쓸 때 받는 꼴이다. 서버가 꺼낸 적 없는 커밋이 기준이어도 빠진 내용을 받아서 돈다
+  const 저장 = path.join(집, 'repo'), 온것 = path.join(집, 'repo-온것');
+  fs.renameSync(저장, 온것);
+  g('config', 'uploadpack.allowFilter', 'true'); g('config', 'uploadpack.allowAnySHA1InWant', 'true');
+  execFileSync('git', ['clone', '-q', '--bare', '--filter=blob:none', `file://${root}`, 저장], { env: git환경, stdio: 'pipe' });
+  assert.match(execFileSync('git', ['-C', 저장, 'cat-file', '--batch-check'], { input: g('rev-parse', `${A}:keep.txt`), encoding: 'utf8', env: { ...git환경, GIT_NO_LAZY_FETCH: '1' } }), / missing/);
+  const 빠진판 = 돌기(A);
+  assert.equal(빠진판.status, 0, `${빠진판.stdout}\n${빠진판.stderr}`);
+  fs.rmSync(저장, { recursive: true, force: true }); fs.renameSync(온것, 저장);
   assert.deepEqual(fs.readdirSync(path.join(집, 'dev-test', 'slots')).sort(), ['dev-0.lock']);
   assert.ok(!fs.existsSync(path.join(집, 'slot')) && !fs.existsSync(path.join(집, 'jobs')), 'push 관문 자리를 만들지 않는다');
   const 원문명령 = 일꾼.작업본원격명령({ 작업: 'x', 기준: 'a'.repeat(40) });
