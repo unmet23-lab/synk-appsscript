@@ -599,3 +599,97 @@ print(json.dumps({'even': a, 'stut': b}))
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('드리미나 판의 ffprobe 값(r_frame_rate 60/1)을 실제 초당 24장으로 읽고, avg_frame_rate가 없거나 0/0이면 r_frame_rate를 쓴다', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hw60_rate_'));
+  try {
+    const dummy = path.join(tmpDir, 'dummy.mp4');
+    fs.writeFileSync(dummy, 'x');
+    const got = runPy(`${loadTool()}
+base = {'width': 720, 'height': 1280}
+cases = {
+  'dreamina': {'r_frame_rate': '60/1', 'avg_frame_rate': '7260/301', 'duration': '5.016667', 'nb_frames': '121'},
+  'dreamina_no_nb': {'r_frame_rate': '60/1', 'avg_frame_rate': '7260/301', 'duration': '5.016667'},
+  'cfr24': {'r_frame_rate': '24/1', 'avg_frame_rate': '24/1', 'duration': '5.041667', 'nb_frames': '121'},
+  'cfr30': {'r_frame_rate': '30/1', 'avg_frame_rate': '30/1', 'duration': '5', 'nb_frames': '150'},
+  'cfr60': {'r_frame_rate': '60/1', 'avg_frame_rate': '60/1', 'duration': '5', 'nb_frames': '300'},
+  'avg_zero': {'r_frame_rate': '24/1', 'avg_frame_rate': '0/0', 'duration': '5', 'nb_frames': '120'},
+  'avg_missing': {'r_frame_rate': '30000/1001', 'duration': '5', 'nb_frames': '150'},
+}
+out = {}
+orig_co = m.subprocess.check_output
+try:
+  for name, st in cases.items():
+    m.subprocess.check_output = lambda *a, _st=st, **kw: json.dumps({'streams': [{**base, **_st}]})
+    _, _, fps, _, nf = m.probe_video(r'${dummy.replace(/\\/g, '\\\\')}')
+    out[name] = [round(fps, 2), nf, m.verify_cycle(fps)]
+finally:
+  m.subprocess.check_output = orig_co
+print(json.dumps(out))
+    `);
+    assert.deepEqual(got, {
+      dreamina: [24.12, 121, 4],
+      dreamina_no_nb: [24.12, 121, 4],
+      cfr24: [24, 121, 4],
+      cfr30: [30, 150, 5],
+      cfr60: [60, 300, 10],
+      avg_zero: [24, 120, 4],
+      avg_missing: [29.97, 150, 5],
+    });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('24장을 60Hz 눈금에 적은 판을 plan과 verify가 장을 겹치지 않고 읽어 등속은 정지 0, 4프레임 정지는 정지로 잡는다', { skip: !HAS_FFMPEG && 'ffmpeg/ffprobe 없음' }, () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hw60_grid60_'));
+  try {
+    const even = path.join(tmpDir, 'even_grid60.mp4');
+    const stut = path.join(tmpDir, 'stutter_grid60.mp4');
+    const res = runPy(`${loadTool()}
+vcodec = ${JSON.stringify(TEST_VCODEC_ARGS)}
+H, W = 128, 128
+rng = np.random.default_rng(5)
+canvas = rng.integers(0, 255, size=(H, 600, 3), dtype=np.uint8)
+def write(path, frozen):
+  # 드리미나 판처럼 장 간격이 50ms와 33ms를 오가도록 시각만 1/60초 눈금에 반올림한다.
+  p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', '24',
+    '-i', 'pipe:0', '-vf', 'settb=1/60,setpts=round(N*2.5)', '-fps_mode', 'passthrough', '-enc_time_base', '1/60',
+    '-video_track_timescale', '15360', *vcodec, '-pix_fmt', 'yuv420p', path], stdin=subprocess.PIPE)
+  x = 0
+  for i in range(48):
+    if i > 0 and not (frozen and i % 4 == 2):
+      x += 3
+    p.stdin.write(canvas[:, x:x + W].tobytes())
+  p.stdin.close()
+  assert p.wait() == 0
+out = {}
+for name, path, frozen in (('even', r'${even.replace(/\\/g, '\\\\')}', False), ('stut', r'${stut.replace(/\\/g, '\\\\')}', True)):
+  write(path, frozen)
+  raw = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_streams', '-of', 'json', path], text=True))['streams'][0]
+  plan = m.pass1_plan(path, path + '.plan.json', split_cuts=False)   # 잡음 무늬라 컷 나누기는 끈다(그 판정은 위 2샷 시험이 본다)
+  ver = m.verify_flatness(path, start_f=6)
+  ver.pop('mags')
+  out[name] = {'r': raw['r_frame_rate'], 'nf': plan['nf'], 'total': plan['total_out_frames'], 'spans': sum(b['span_in'] for b in plan['blocks']),
+               'frozen': sum(1 for b in plan['blocks'] if b['frozen']), 'blks': plan['n_blks'], 'ver': ver}
+print(json.dumps(out))
+    `);
+    for (const r of [res.even, res.stut]) {
+      assert.equal(r.r, '60/1', '시험 영상이 드리미나 판처럼 60fps로 적혀 있어야 한다');
+      assert.equal(r.nf, 48);
+      assert.equal(r.total, 48);
+      assert.equal(r.spans + 1, 48);
+      assert.equal(r.ver.cycle, 4);
+      assert.equal(r.ver.start_f, 4);
+    }
+    assert.equal(res.even.frozen, 0);
+    assert.equal(res.even.ver.stutter_cnt, 0);
+    assert.ok(Math.abs(res.even.ver.mean - 3.0) < 0.3, `장마다 3px이어야 함: ${res.even.ver.mean}`);
+    assert.ok(res.even.ver.phase_ratio < 1.2, `등속 위상비 ${res.even.ver.phase_ratio}`);
+    assert.ok(res.stut.frozen >= res.stut.blks - 1, `정지 블록 ${res.stut.frozen}/${res.stut.blks}`);
+    assert.ok(res.stut.ver.stutter_cnt >= 5, `정지 ${res.stut.ver.stutter_cnt}`);
+    assert.ok(res.stut.ver.phase_ratio > 5, `정지 위상비 ${res.stut.ver.phase_ratio}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

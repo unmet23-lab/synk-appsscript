@@ -69,6 +69,8 @@ DEFAULT_CUT_L1 = 26.0
 DEFAULT_CUT_HIST = 0.28
 # HappyWan Prime VAE 정지 격자 주기(원본 프레임 기준 4k 고정)
 GRID = 4
+# 회색 장 디코드의 출력 옵션. rawvideo는 기본이 고정 fps 맞춤이라 60Hz 눈금 판(드리미나)에서 같은 장을 겹쳐 내보낸다. 있는 장만 한 번씩 받는다.
+RAW_GRAY_OUT = ("-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1")
 
 
 def normalize_mode(name):
@@ -199,6 +201,16 @@ def _extract_rotation_deg(stream):
     return 0
 
 
+def _parse_rate(text):
+    """ffprobe 분수 글("24/1", "7260/301")을 fps로 바꾼다. 없거나 0/0이면 0.0이다."""
+    num, _, den = str(text or "").partition("/")
+    try:
+        n, d = float(num), float(den or 1)
+    except ValueError:
+        return 0.0
+    return n / d if n > 0 and d > 0 else 0.0
+
+
 def probe_video(path):
     """ffprobe로 영상 표시 해상도(회전 반영)·fps·길이·프레임 수를 읽는다."""
     if not os.path.isfile(path):
@@ -215,8 +227,8 @@ def probe_video(path):
     rot = _extract_rotation_deg(st)
     if abs(rot) % 180 == 90:
         w, h = h, w
-    num, den = st["r_frame_rate"].split("/")
-    fps = float(num) / max(float(den), 1e-6)
+    # 드리미나 판은 초당 24장을 60Hz 눈금에 적어 r_frame_rate가 60/1로 온다. 장수를 길이로 나눈 avg_frame_rate를 먼저 쓴다.
+    fps = _parse_rate(st.get("avg_frame_rate")) or _parse_rate(st.get("r_frame_rate"))
     dur = float(st.get("duration") or 0.0)
     nf = int(st.get("nb_frames") or round(dur * fps))
     if w <= 0 or h <= 0 or nf < 2:
@@ -480,7 +492,7 @@ def pass1_plan(src, plan_path, mode=DEFAULT_MODE, shutter_angle=None, shutter_ta
 
     dec = subprocess.Popen([
         "ffmpeg", "-v", "error", "-threads", "1", "-i", src,
-        "-vf", f"scale={gw}:{gh}", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1",
+        "-vf", f"scale={gw}:{gh}", *RAW_GRAY_OUT,
     ], stdout=subprocess.PIPE)
 
     def read_g():
@@ -819,7 +831,7 @@ def verify_flatness(path, start_f=120):
     raw = subprocess.check_output([
         "ffmpeg", "-v", "error", "-threads", "1", "-i", path,
         "-vf", f"trim=start_frame={s0}:end_frame={s0+win},setpts=PTS-STARTPTS,scale={gw}:{gh}",
-        "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1",
+        *RAW_GRAY_OUT,
     ])
     g = np.frombuffer(raw, np.uint8).reshape(-1, gh, gw).astype(np.float32)
     n_steps = min(30, len(g) - 1)
@@ -855,7 +867,7 @@ def _verify_flatness_cycle(path, start_f, w, h, fps, nf, cycle, n_cycles=6):
     raw = subprocess.check_output([
         "ffmpeg", "-v", "error", "-threads", "1", "-i", path,
         "-vf", f"trim=start_frame={s0}:end_frame={s0+win},setpts=PTS-STARTPTS,scale={gw}:{gh}",
-        "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1",
+        *RAW_GRAY_OUT,
     ])
     g = np.frombuffer(raw, np.uint8).reshape(-1, gh, gw).astype(np.float32)
     n_steps = len(g) - 1
