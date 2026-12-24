@@ -339,7 +339,7 @@
    "kind": "service",
    "what": "회원이 적은 사이트가 열리는지 본다. 표준의 카드와 가게 업무 봇이 함께 쓴다",
    "places": {
-    "modules": 2
+    "modules": 3
    }
   },
   "solio-agenda-google.cjs": {

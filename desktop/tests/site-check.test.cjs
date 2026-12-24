@@ -1,9 +1,10 @@
 'use strict';
 /* 내 사이트 점검이 하는 일(src/site-check.cjs): 주소와 이름 검사(사설 주소, 비밀값), 접속과 판정(인증서, 옮겨 감, 막아 둔 곳, 늦은 답).
-   바깥 인터넷에 나가지 않는다. 이름 풀이는 주입한 lookup, 요청은 주입한 가짜 request이고, 진짜 http와 https.request는 사설 주소 차단만 확인한다.
+   바깥 인터넷에 나가지 않는다. 이름 풀이는 주입한 lookup, 요청은 주입한 가짜 request이고, 진짜 http와 https.request는 사설 주소 차단과 이 PC 안에 세운 서버의 별난 답만 확인한다.
    언제 보고 무엇을 부르는지는 카드의 일이라 tests/standard/사이트.cjs가 본다 */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const net = require('node:net'), http = require('node:http'), tls = require('node:tls');
 const {EventEmitter} = require('node:events');
 const {createChecker, checkUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS} = require('../src/site-check.cjs');
 const pageFetch = require('../src/office-page-fetch.cjs');
@@ -28,7 +29,7 @@ test('checkUrl blocks private, loopback, metadata, IPv6 and mapped literals, oth
   assert.equal(checkUrl('https://example.com/a?page=2#section').href, 'https://example.com/a?page=2', 'the #hash is dropped');
   assert.equal(checkUrl('HTTPS://Example.COM:443/').href, 'https://example.com/', 'the default port is fine');
   assert.equal(checkUrl('https://[2606:4700:4700::1111]/').hostname, '[2606:4700:4700::1111]', 'a public IPv6 literal is allowed');
-  assert.deepEqual([LIMITS.urls, LIMITS.urlLength, LIMITS.label, LIMITS.redirects, LIMITS.urlMs, LIMITS.warnDays, LIMITS.lastDays], [10, 512, 60, 5, 7000, 14, 3]);
+  assert.deepEqual([LIMITS.urls, LIMITS.urlLength, LIMITS.label, LIMITS.redirects, LIMITS.urlMs, LIMITS.warnDays, LIMITS.lastDays], [10, 512, 60, 20, 7000, 14, 3]);
 });
 
 test('checkUrl: percent-encoded secrets in the path, query names or values are refused too', () => {
@@ -120,16 +121,18 @@ const DNS = {
   'rebind.example': [{address: '93.184.215.14', family: 4}, {address: '10.0.0.7', family: 4}],
   'mapped.example': [{address: '::ffff:192.168.0.10', family: 6}],
   'ula.example': [{address: 'fd00::1', family: 6}],
+  '1.1.1.1': [{address: '1.1.1.1', family: 4}],
+  [new URL('https://한글가게.한국/').hostname]: [{address: '93.184.215.14', family: 4}],
 };
 const resolver = async host => { if (!DNS[host]) throw Object.assign(new Error('getaddrinfo ENOTFOUND ' + host), {code: 'ENOTFOUND'}); return DNS[host]; };
-/* 가짜 request. 먼저 넘겨받은 lookup으로 접속 자리를 정한다(소켓처럼). 길은 routes[href]이고, 배열이면 부를 때마다 차례로 쓴다. days는 인증서가 며칠 남았나, hang이면 끊길 때까지 답하지 않는다 */
+/* 가짜 request. 먼저 넘겨받은 lookup으로 접속 자리를 정한다(소켓처럼). 길은 routes[href]이고, 배열이면 부를 때마다 차례로 쓴다. days는 인증서가 며칠 남았나, life는 모두 며칠짜리인가, hang이면 끊길 때까지 답하지 않는다 */
 const NOW = new Date('2026-12-24T15:00:00').getTime(), DAY = 864e5;
-function fake(routes, limits = {}) {
+function fake(routes, limits = {}, trust = () => null) {
   const log = [];
   const requestImpl = (url, options, onResponse) => {
     const req = new EventEmitter();
     req.end = () => options.lookup(url.hostname.replace(/^\[|\]$/g, ''), {all: true}, (err, addresses) => {
-      log.push({method: options.method, href: url.href, host: url.hostname, agent: options.agent, rejectUnauthorized: options.rejectUnauthorized, cookie: options.headers.Cookie ?? null, addresses: err ? null : addresses});
+      log.push({method: options.method, href: url.href, host: url.hostname, agent: options.agent, rejectUnauthorized: options.rejectUnauthorized, cookie: options.headers.Cookie ?? null, addresses: err ? null : addresses, addressMs: options.autoSelectFamilyAttemptTimeout});
       if (err) { req.emit('error', err); return; }
       let r = routes[url.href]; if (Array.isArray(r)) r = r.length > 1 ? r.shift() : r[0];
       if (typeof r === 'function') r = r(options);
@@ -137,11 +140,11 @@ function fake(routes, limits = {}) {
       if (options.signal.aborted) { req.emit('error', Object.assign(new Error('aborted'), {code: 'ABORT_ERR'})); return; }
       if (r.hang) { options.signal.addEventListener('abort', () => req.emit('error', Object.assign(new Error('aborted'), {code: 'ABORT_ERR'})), {once: true}); return; }
       if (r.error) { req.emit('error', Object.assign(new Error('x'), {code: r.error})); return; }
-      setImmediate(() => onResponse({statusCode: r.status, headers: {...(r.to ? {location: r.to} : {}), ...r.headers}, socket: {getPeerCertificate: () => (r.days === undefined ? {} : {valid_to: new Date(NOW + r.days * DAY).toUTCString()})}, destroy() {}}));
+      setImmediate(() => onResponse({statusCode: r.status, headers: {...(r.to ? {location: r.to} : {}), ...r.headers}, socket: {getPeerCertificate: () => (r.days === undefined ? {} : {valid_to: new Date(NOW + r.days * DAY).toUTCString(), ...(r.life ? {valid_from: new Date(NOW + (r.days - r.life) * DAY).toUTCString()} : {})})}, destroy() {}}));
     });
     return req;
   };
-  const check = createChecker({lookup: resolver, requestImpl, now: () => NOW, limits: {againMs: 1, ...limits}});
+  const check = createChecker({lookup: resolver, requestImpl, trust, now: () => NOW, limits: {againMs: 1, ...limits}});
   return {log, look: async url => { const v = await check(url, new AbortController().signal); return [v.status, v.reason, v.http]; }, check};
 }
 
@@ -149,7 +152,7 @@ test('잘 열리는 곳, 오류로 답하는 곳, 옮겨 가는 곳을 가른다
   const f = fake({
     'https://example.com/ok': {status: 200, days: 90}, 'https://example.com/gone': {status: 404, days: 90}, 'https://example.com/fail': {status: 503, days: 90}, 'http://example.com/plain': {status: 204},
     'https://example.com/moved': {status: 301, to: '/new', days: 90}, 'https://example.com/new': {status: 302, to: 'https://www.example.com/', days: 90}, 'https://www.example.com/': {status: 200, days: 90}, 'https://shop.example.com/': {status: 200, days: 40},
-    'https://example.com/r0': {status: 302, to: '/r1'}, 'https://example.com/r1': {status: 302, to: '/r2'}, 'https://example.com/r2': {status: 302, to: '/r3'}, 'https://example.com/r3': {status: 302, to: '/r4'}, 'https://example.com/r4': {status: 302, to: '/r5'}, 'https://example.com/r5': {status: 200}, 'https://example.com/loop': {status: 302, to: '/loop'},
+    ...Object.fromEntries(Array.from({length: 21}, (_, i) => ['https://example.com/r' + i, {status: 302, to: '/r' + (i + 1)}])), 'https://example.com/r21': {status: 200}, 'https://example.com/loop': {status: 302, to: '/loop'}, 'https://example.com/nowhere': {status: 302, to: 'http://['},
   });
   assert.deepEqual(await f.look('https://example.com/ok'), ['ok', null, 200]);
   assert.deepEqual(await f.look('https://example.com/gone'), ['error', 'HTTP_STATUS', 404]);
@@ -157,9 +160,11 @@ test('잘 열리는 곳, 오류로 답하는 곳, 옮겨 가는 곳을 가른다
   assert.deepEqual(await f.look('http://example.com/plain'), ['ok', null, 204]);
   assert.deepEqual(await f.look('https://example.com/moved'), ['ok', null, 200]);
   assert.deepEqual(await f.look('https://shop.example.com/'), ['ok', null, 200], '공개 IPv6 답도 괜찮다');
-  assert.deepEqual(await f.look('https://example.com/r0'), ['ok', null, 200], '다섯 번까지 따라간다');
+  assert.deepEqual([await f.look('https://example.com/r1'), await f.look('https://example.com/r0')], [['ok', null, 200], ['error', 'TOO_MANY_REDIRECTS', 302]], '브라우저처럼 스무 번까지 따라간다');
   assert.deepEqual(await f.look('https://example.com/loop'), ['error', 'TOO_MANY_REDIRECTS', 302]);
+  assert.deepEqual(await f.look('https://example.com/nowhere'), ['error', 'HTTP_STATUS', 302], '갈 수 없는 꼴의 주소로 보내면 손님께도 화면이 없다');
   for (const e of f.log) {
+    assert.ok(e.addressMs >= 2000, '먼 나라의 서버가 이어질 만큼 기다린다');
     assert.equal(e.method, 'GET', '손님이 여실 때처럼 묻는다'); assert.equal(e.agent, false);
     assert.ok(!/^\d|^\[/.test(e.host), '도메인 이름을 그대로 두어 인증서 검사가 선다');
     assert.equal(e.rejectUnauthorized, e.href.startsWith('https:') ? true : undefined, e.href);
@@ -177,6 +182,18 @@ test('인증서: 오늘 안에 끝나는 것은 아직 유효하고, 지나온 �
   assert.equal((await f.check('http://example.com/hop', new AbortController().signal)).certUntil, '2027-03-24', '보안 연결이 아닌 첫 걸음에는 셀 인증서가 없다');
 });
 
+test('짧은 인증서(45일, 엿새)는 저절로 바뀔 때가 지나서도 그대로일 때 말한다', async () => {
+  const got = {}, ways = {'45 14.5': 'ok', '45 8.5': 'SSL_EXPIRING', '45 2.9': 'SSL_ENDING', '6.7 4': 'ok', '6.7 1.2': 'SSL_EXPIRING', '6.7 0.3': 'SSL_ENDING', '90 14.5': 'SSL_EXPIRING', '90 3.5': 'SSL_ENDING', '398 14.5': 'SSL_EXPIRING', '398 15.5': 'ok'};
+  for (const way of Object.keys(ways)) { const [life, days] = way.split(' ').map(Number), [status, reason] = await fake({'https://example.com/': {status: 200, days, life}}).look('https://example.com/'); got[way] = reason ?? status; }
+  assert.deepEqual(got, ways);
+});
+
+test('자동 점검을 막는 곳들이 지어 쓰는 번호는 막아 둔 것이고, 이름 없는 오백 번대는 고장이다', async () => {
+  const f = fake(Object.fromEntries([418, 430, 490, 999, 400, 405, 451, 520, 599].map(status => ['https://example.com/' + status, {status}]))), got = {};
+  for (const n of [418, 430, 490, 999, 400, 405, 451, 520, 599]) got[n] = (await f.look('https://example.com/' + n))[1];
+  assert.deepEqual(got, {418: 'SHUT', 430: 'SHUT', 490: 'SHUT', 999: 'SHUT', 400: 'HTTP_STATUS', 405: 'HTTP_STATUS', 451: 'HTTP_STATUS', 520: 'HTTP_STATUS', 599: 'HTTP_STATUS'});
+});
+
 test('막아 둔 곳은 고장이 아니라 볼 수 없는 것이다', async () => {
   const f = fake({'https://example.com/a': {status: 401}, 'https://example.com/b': {status: 403}, 'https://example.com/c': {status: 429}, 'https://example.com/d': {status: 406}, 'https://example.com/e': {status: 503, headers: {'cf-mitigated': 'challenge'}}, 'https://example.com/f': {status: 202, headers: {'x-amzn-waf-action': 'challenge'}}, 'https://example.com/g': {status: 403, days: 5}});
   for (const p of 'abcdef') assert.deepEqual((await f.look('https://example.com/' + p)).slice(0, 2), ['guarded', 'SHUT'], p);
@@ -190,6 +207,27 @@ test('쿠키를 심고 제자리로 돌려보내는 곳을 고리로 보지 않�
   });
   assert.deepEqual(await f.look('https://example.com/'), ['ok', null, 200]);
   assert.deepEqual(f.log.map(e => e.cookie), [null, 'seen=1; lang=ko', null]);
+});
+
+test('쿠키를 적어 준 도메인 안에서도 돌려주고, 남의 도메인에 심으려는 것은 버린다', async () => {
+  const f = fake({
+    'https://www.example.com/': {status: 302, to: 'https://example.com/in', headers: {'set-cookie': ['all=1; Domain=.example.com; Path=/', 'mine=1; Path=/', 'other=1; Domain=shop.example.com', 'com=1; Domain=com', 'twice=1; Domain=shop.example.com; Domain=example.com']}},
+    'https://example.com/in': {status: 302, to: 'https://shop.example.com/', headers: {'set-cookie': ['self=1', 'up=1; Domain=EXAMPLE.com']}}, 'https://shop.example.com/': {status: 302, to: 'https://1.1.1.1/'},
+    'https://1.1.1.1/': {status: 302, to: '/end', headers: {'set-cookie': ['ip=1; Domain=1.1.1.1', 'part=1; Domain=1.1']}}, 'https://1.1.1.1/end': {status: 200},
+  });
+  assert.deepEqual(await f.look('https://www.example.com/'), ['ok', null, 200]);
+  assert.deepEqual(f.log.map(e => e.cookie), [null, 'all=1; twice=1', 'all=1; twice=1; up=1', null, 'ip=1']);
+});
+
+test('기간이 날이 아닌 쿠키와 이름 없는 쿠키도 돌려주고, 보낼 수 없는 글자가 든 것은 버린다', async () => {
+  const f = fake({'https://example.com/': {status: 302, to: '/in', headers: {'set-cookie': ['a=1; Expires=0', 'b=1; Expires=-1', 'c=1; Max-Age=', 'seen', 'gone=1; Expires=Thu, 01-Jan-1970 00:00:01 GMT', 'bad=\x01', '', 'ko=\xea\xb0\x80']}}, 'https://example.com/in': {status: 200}});
+  assert.deepEqual(await f.look('https://example.com/'), ['ok', null, 200]); assert.deepEqual(f.log.map(e => e.cookie), [null, 'a=1; b=1; c=1; seen; ko=\xea\xb0\x80']);
+});
+
+test('옮겨 가라는 주소에 한글을 그대로 적은 곳도 브라우저처럼 따라간다', async () => {
+  const raw = s => Buffer.from(s, 'utf8').toString('latin1'), host = new URL('https://한글가게.한국/').href; // 노드는 머리글을 한 바이트씩 글자로 읽는다
+  const f = fake({'https://example.com/': {status: 302, to: raw('/겨울?맛=딸기')}, [new URL('https://example.com/겨울?맛=딸기').href]: {status: 200}, 'https://example.com/host': {status: 301, to: raw('https://한글가게.한국/')}, [host]: {status: 200}, 'https://example.com/euc': {status: 302, to: '/\xb0\xa1'}, 'https://example.com/%B0%A1': {status: 200}});
+  for (const p of ['', 'host', 'euc']) assert.deepEqual(await f.look('https://example.com/' + p), ['ok', null, 200], p);
 });
 
 test('보안 연결에서만 쓰라고 한 쿠키는 보안 연결이 아닌 곳에 보내지 않는다', async () => {
@@ -218,7 +256,7 @@ test('쿠키는 적힌 경로와 기간 안에서만 돌려준다', async () => 
 });
 
 test('옛 쿠키를 잔뜩 지우라고 해도 새로 준 것은 돌려준다', async () => {
-  const f = fake({'https://example.com/': {status: 302, to: '/in', headers: {'set-cookie': [...Array.from({length: 40}, (_, i) => `old${i}=; Path=/; Max-Age=0`), 'seen=1; Path=/']}}, 'https://example.com/in': {status: 200}});
+  const f = fake({'https://example.com/': {status: 302, to: '/in', headers: {'set-cookie': [...Array.from({length: 80}, (_, i) => `old${i}=; Path=/; Max-Age=0`), 'seen=1; Path=/']}}, 'https://example.com/in': {status: 200}});
   assert.deepEqual(await f.look('https://example.com/'), ['ok', null, 200]); assert.deepEqual(f.log.map(e => e.cookie), [null, 'seen=1']);
 });
 
@@ -235,12 +273,13 @@ test('옮겨 간 곳에서 막히면 앞 자리의 인증서 날짜를 함께 �
 
 test('인증서 오류에는 저마다 이름이 있고, 사설 주소로 가는 길은 모두 막힌다', async () => {
   const f = fake({
-    'https://example.com/expired': {error: 'CERT_HAS_EXPIRED'}, 'https://example.com/altname': {error: 'ERR_TLS_CERT_ALTNAME_INVALID'}, 'https://example.com/self': {error: 'DEPTH_ZERO_SELF_SIGNED_CERT'}, 'https://example.com/leaf': {error: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'},
+    'https://example.com/expired': {error: 'CERT_HAS_EXPIRED'}, 'https://example.com/altname': {error: 'ERR_TLS_CERT_ALTNAME_INVALID'}, 'https://example.com/self': {error: 'DEPTH_ZERO_SELF_SIGNED_CERT'}, 'https://example.com/leaf': {error: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'}, 'https://example.com/issuer': {error: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'}, 'https://example.com/refuse': {error: 'EPROTO'},
     'https://example.com/chain': {error: 'SELF_SIGNED_CERT_IN_CHAIN'}, 'https://example.com/proto': {error: 'ERR_SSL_WRONG_VERSION_NUMBER'}, 'https://example.com/reset': {error: 'ECONNRESET'},
     'https://example.com/to-loopback': {status: 302, to: 'http://127.0.0.1/admin'}, 'https://example.com/to-meta': {status: 307, to: 'http://meta.example/latest'}, 'https://example.com/to-port': {status: 301, to: 'https://example.com:8443/'},
     'https://example.com/to-v6': {status: 301, to: 'http://[::ffff:10.0.0.1]/'}, 'https://example.com/to-app': {status: 302, to: 'intent://open'},
   });
-  for (const [p, reason] of [['expired', 'SSL_EXPIRED'], ['altname', 'SSL_MISMATCH'], ['self', 'SSL_UNTRUSTED'], ['leaf', 'SSL_UNTRUSTED'], ['chain', 'SSL_UNTRUSTED'], ['proto', 'SSL_ERROR']]) assert.deepEqual(await f.look('https://example.com/' + p), ['error', reason, null], p);
+  for (const [p, reason] of [['expired', 'SSL_EXPIRED'], ['altname', 'SSL_MISMATCH'], ['self', 'SSL_UNTRUSTED'], ['issuer', 'SSL_UNTRUSTED'], ['chain', 'SSL_UNTRUSTED'], ['proto', 'SSL_ERROR'], ['refuse', 'SSL_ERROR']]) assert.deepEqual(await f.look('https://example.com/' + p), ['error', reason, null], p);
+  assert.deepEqual(await f.look('https://example.com/leaf'), ['warn', 'SSL_CHAIN', null], '중간 인증서를 빠뜨린 곳은 브라우저가 대개 연다');
   assert.deepEqual(await f.look('https://example.com/reset'), ['unknown', 'NETWORK', null], '끊긴 것은 죽은 것이 아니라 보지 못한 것이다');
   for (const p of ['to-loopback', 'to-meta', 'to-port', 'to-v6', 'to-app']) assert.deepEqual((await f.look('https://example.com/' + p)).slice(0, 2), ['guarded', 'BLOCKED'], p);
   for (const host of ['evil.test.example', 'rebind.example', 'mapped.example', 'ula.example']) assert.deepEqual((await f.look(`https://${host}/`)).slice(0, 2), ['guarded', 'BLOCKED'], host);
@@ -248,6 +287,41 @@ test('인증서 오류에는 저마다 이름이 있고, 사설 주소로 가는
   // 사설 주소로는 한 번도 접속하지 않았다(lookup이 막은 곳은 주소 없이 끝났다)
   for (const e of f.log) for (const a of e.addresses ?? []) assert.ok(pageFetch.publicAddress(a.address), e.href + ' ' + a.address);
   assert.ok(!f.log.some(e => /127\.0\.0\.1|8443|::ffff|intent/.test(e.href)), '막힌 곳으로는 요청도 가지 않았다');
+});
+
+test('누가 내준 인증서인지 모르면 이 PC가 따로 믿는 목록까지 넣어 한 번 더 본다', async () => {
+  const LIST = {}, codes = {leaf: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', chain: 'SELF_SIGNED_CERT_IN_CHAIN', issuer: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', self: 'DEPTH_ZERO_SELF_SIGNED_CERT', old: 'CERT_HAS_EXPIRED'}; let asked = 0;
+  const routes = Object.fromEntries(Object.entries(codes).map(([p, error]) => ['https://example.com/' + p, o => (o.secureContext === LIST ? {status: 200, days: 90} : {error})])), see = async f => { const got = {}; for (const p of Object.keys(codes)) got[p] = (await f.look('https://example.com/' + p)).slice(0, 2).join(' '); return got; };
+  assert.deepEqual(await see(fake(routes, {}, () => { asked++; return LIST; })), {leaf: 'ok ', chain: 'ok ', issuer: 'ok ', self: 'error SSL_UNTRUSTED', old: 'error SSL_EXPIRED'}, '보안 프로그램이 바꿔 놓은 인증서도 브라우저처럼 연다. 스스로 서명한 것과 지난 것은 목록으로 가리지 않는다');
+  assert.equal(asked, 3);
+  assert.deepEqual(await see(fake(routes)), {leaf: 'warn SSL_CHAIN', chain: 'error SSL_UNTRUSTED', issuer: 'error SSL_UNTRUSTED', self: 'error SSL_UNTRUSTED', old: 'error SSL_EXPIRED'}, '목록에도 없거나 목록을 읽지 못하면 처음 본 대로다');
+});
+test('이 PC의 목록은 정말로 읽어 한 벌을 만들고, 만든 것을 이어 쓴다', async () => {
+  const seen = [], f = fake({'https://example.com/': o => { seen.push(o.secureContext); return {error: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'}; }}, {}, undefined), real = createChecker({lookup: resolver, requestImpl: (url, o, cb) => { seen.push(o.secureContext); const req = new EventEmitter(); req.end = () => queueMicrotask(() => req.emit('error', Object.assign(new Error('x'), {code: 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'}))); return req; }});
+  await f.look('https://example.com/'); assert.deepEqual(seen, [undefined], '시험이 끼운 것은 진짜 목록을 읽지 않는다'); seen.length = 0;
+  for (let i = 0; i < 2; i++) assert.equal((await real('https://example.com/', new AbortController().signal)).reason, 'SSL_UNTRUSTED');
+  assert.ok(seen[0] === undefined && seen[2] === undefined && seen[1]?.context && seen[1] === seen[3] && seen[1].constructor === tls.createSecureContext().constructor);
+});
+
+/* 진짜 http로 이 PC 안의 서버에 묻는다. 이름 풀이의 답은 공개 주소 검사를 그대로 지나고, 잇는 자리만 이 PC로 돌린다 */
+async function raw(bytes) {
+  const server = net.createServer(s => { s.on('error', () => {}); s.once('data', () => s.end(bytes)); }); await new Promise(yes => server.listen(0, '127.0.0.1', yes));
+  const HERE = {address: '127.0.0.1', family: 4}, requestImpl = (url, options, cb) => http.request(url, {...options, port: server.address().port, lookup: (host, o, done) => options.lookup(host, {...o, all: true}, error => (error ? done(error) : o.all ? done(null, [HERE]) : done(null, HERE.address, HERE.family)))}, cb);
+  try { const v = await createChecker({lookup: resolver, requestImpl, limits: {againMs: 1, urlMs: 20000}})('http://example.com/', new AbortController().signal); return [v.status, v.reason, v.http].join(' '); } finally { server.close(); }
+}
+test('규칙에 조금 어긋난 답도 브라우저처럼 읽고, 끝내 읽지 못하는 꼴은 고장이 아니라 볼 수 없는 것이다', async () => {
+  const OK = 'HTTP/1.1 200 OK\r\n', ways = {
+    '줄 끝이 LF뿐': ['HTTP/1.1 200 OK\nContent-Length: 0\n\n', 'ok  200'], '길이와 나눠 보내기를 함께 적음': [OK + 'Content-Length: 0\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n', 'ok  200'], '머리글이 아주 긺': [OK + `X-Long: ${'a'.repeat(40000)}\r\nContent-Length: 0\r\n\r\n`, 'ok  200'],
+    '머리글 이름에 빈칸': [OK + 'Bad Name: 1\r\nContent-Length: 0\r\n\r\n', 'guarded ODD '], '웹 서버의 말이 아님': ['SSH-2.0-OpenSSH_9.6\r\n', 'error HTTP_STATUS '], '말을 바꾸자는 답': ['HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n', 'error HTTP_STATUS 101'],
+    '머리글을 보내다 끊김': [OK + 'Content-', 'unknown NETWORK '], '한마디도 없이 끊김': ['', 'unknown NETWORK '],
+  };
+  const got = Object.fromEntries(await Promise.all(Object.entries(ways).map(async ([name, [bytes]]) => [name, await raw(bytes)])));
+  assert.deepEqual(got, Object.fromEntries(Object.entries(ways).map(([name, [, want]]) => [name, want])));
+});
+test('답도 오류도 없이 닫힌 접속은 보지 못한 것으로 끝난다', async () => {
+  const requestImpl = () => { const req = new EventEmitter(); req.end = () => queueMicrotask(() => req.emit('close')); return req; };
+  const v = await Promise.race([createChecker({lookup: resolver, requestImpl})('https://example.com/', new AbortController().signal), new Promise(yes => setTimeout(yes, 3000, {status: '끝나지 않음'}))]);
+  assert.equal(v.status, 'unknown');
 });
 
 test('진짜 http와 https의 request도 검증한 주소로만 잇는다', async () => {
