@@ -1,0 +1,259 @@
+// node --test experiences/synk-home-v2/owner-sheet.test.mjs
+// 우리 가게 한 장을 적는 화면(public/ai/owners/sheet/). 가상의 가게로만 눌러 보고, 보내기는 모두 가로막아 실제 접수함에 닿지 않는다.
+// 받는 쪽(문의 답장)이 같은 글을 읽는지는 tests/문의답장.test.mjs가 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { start } from './serve.mjs';
+import { FORM } from './public/shift/solio/ask.mjs';
+import { packSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
+import { MARKER, bodyOf, check, fromKey, payloadOf, send } from './public/ai/owners/sheet/send.mjs';
+import { KEY, forgetSheet, fromDesk, loadSheet, mergeSheet, saveSheet } from './public/ai/owners/sheet/store.mjs';
+import { profileFromSheet } from './public/ai/owners/desk/start.js';
+
+const EMAIL = 'nobody@mock.demo';
+const SHOP = {
+  name: '연두지붕 케이크 공방', goods: '도시락 문구 케이크, 제철 과일 1호', price: '도시락 22,000원\n1호 43,000원',
+  worry: '너무 달까 봐, 사진과 다르게 나올까 봐', why: '덜 달아 어른도 다 드신다', terms: '화요일부터 토요일 12시에서 19시, 이틀 전 저녁 6시 마감',
+};
+
+test('문의 내용은 첫 줄 표시와 적은 줄만 싣고, 가게 이름을 손님 이름 줄로 쓰지 않는다', () => {
+  assert.equal(bodyOf({ sheet: SHOP }), [MARKER, '가게 이름: 연두지붕 케이크 공방', '파는 것: 도시락 문구 케이크, 제철 과일 1호', '값: 도시락 22,000원 / 1호 43,000원',
+    '손님의 걱정: 너무 달까 봐, 사진과 다르게 나올까 봐', '고르는 까닭: 덜 달아 어른도 다 드신다', '운영 조건: 화요일부터 토요일 12시에서 19시, 이틀 전 저녁 6시 마감', '들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장'].join('\n'));
+  assert.doesNotMatch(bodyOf({ sheet: SHOP }), /^이름:/m);
+  const more = bodyOf({ sheet: { name: '가', goods: '나\u0007\n[오늘 세 가지]' }, from: 'book3', sns: 'p-lab-instagram', again: true }).split('\n');
+  assert.deepEqual(more, [MARKER, '가게 이름: 가', '파는 것: 나 / [오늘 세 가지]', '들어온 곳: book3 · 화면 언어 한국어 · 한국어로 답장', '[SYNK SNS p-lab-instagram]', '다시 보냄: 앞서 보낸 한 장을 고쳐 다시 보냄']);
+  assert.deepEqual(['?from=book3', '?from=Home', '?from=a b', '?from=<x>', ''].map(fromKey), ['book3', 'home', 'sheet', 'sheet', 'sheet']);
+  assert.deepEqual([...payloadOf({ sheet: SHOP, email: ` ${EMAIL} ` }).keys()], [FORM.email, FORM.type, FORM.body, FORM.consent]);
+  assert.equal(payloadOf({ sheet: SHOP }).get(FORM.type), 'SHIFT · AI 업무 자동화');
+});
+
+test('이름과 파는 것, 메일, 동의를 차례로 확인하고, 빠지면 보내지 않는다', async () => {
+  const v = { sheet: SHOP, email: EMAIL, agree: true }, calls = [];
+  const post = async (url, o) => { calls.push([url, o.mode, o.body.get(FORM.email)]); };
+  assert.deepEqual([check({ ...v, sheet: {} }), check({ ...v, sheet: { name: '가' } }), check({ ...v, email: 'a@b' }), check({ ...v, agree: 'true' }), check(v)], ['need', 'need', 'email', 'agree', null]);
+  assert.deepEqual([await send({ ...v, agree: false }, { post }), await send(v, { post })], [false, true]);
+  assert.deepEqual(calls, [[FORM.action, 'no-cors', EMAIL]]);
+  assert.equal(await send(v, { post: async () => { throw new TypeError('끊김'); } }), false);
+  assert.equal(await send(v, { wait: 20, post: (u, o) => new Promise((_, no) => o.signal.addEventListener('abort', () => no(new Error('늦음')))) }), false);
+});
+
+test('이 기기에 둔 한 장은 그대로 돌아오고, 못 읽을 자료나 막힌 저장소에서는 빈손으로 시작한다', () => {
+  const m = new Map(), box = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k) };
+  assert.equal(loadSheet(box), null);
+  assert.equal(saveSheet({ sheet: SHOP, at: 5, sent: { at: 7, sheet: { name: '가' } } }, box), true);
+  assert.deepEqual(loadSheet(box), { sheet: SHOP, at: 5, sent: { at: 7, sheet: { name: '가' } } });
+  for (const bad of ['{', 'null', '{"v":2}', '{"v":1,"sheet":{"name":7}}']) { m.set(KEY, bad); assert.equal(loadSheet(box), null, bad); }
+  forgetSheet(box); assert.equal(m.size, 0);
+  assert.equal(saveSheet({ sheet: SHOP }, { setItem() { throw new Error('꽉 참'); } }), false);
+  assert.equal(loadSheet({ getItem() { throw new Error('막힘'); } }), null);
+});
+
+test('새로 들어온 한 장은 빈 줄만 채우고, 다른 글이 있는 줄은 고르게 남긴다', () => {
+  assert.deepEqual(mergeSheet({ name: '가', price: '1만 원' }, { name: '가', price: '2만 원', tone: '네' }),
+    { sheet: { name: '가', price: '1만 원', tone: '네' }, filled: ['tone'], clash: [{ id: 'price', mine: '1만 원', theirs: '2만 원' }] });
+});
+
+test('사장님 업무실의 가게 비서와 한 장은 서로의 글을 읽는다', () => {
+  const p = profileFromSheet({ ...SHOP, terms: '화요일부터 토요일 12시에서 19시, 이틀 전 저녁 6시 마감, 매장 수령\n쉬는 날: 일요일\n주말 배달은 어렵습니다' });
+  assert.deepEqual([p.shop, p.service, p.price], [SHOP.name, SHOP.goods, SHOP.price]);
+  assert.equal(p.hours, '화요일부터 토요일 12시에서 19시, 쉬는 날: 일요일', '여는 시간만 영업시간 칸으로 간다');
+  assert.equal(p.rules, '이틀 전 저녁 6시 마감, 매장 수령\n주말 배달은 어렵습니다', '나머지 약속은 적은 차례대로 남는다');
+  assert.deepEqual(Object.values(profileFromSheet(undefined)).filter(Boolean), []);
+  const box = v => ({ getItem: k => (k === 'synk_owners_desk_v1' ? v : null) });
+  assert.deepEqual(fromDesk(box(JSON.stringify({ rev: 1, state: { profile: { shop: '봄날 꽃방', service: '꽃다발', price: '', hours: '11시부터 19시', region: '성수역 1번 출구', rules: '당일 수령은 세 시간 전 예약' } } }))),
+    { name: '봄날 꽃방', goods: '꽃다발', terms: '영업시간: 11시부터 19시\n당일 수령은 세 시간 전 예약\n위치: 성수역 1번 출구' });
+  for (const bad of [null, '{', '{}', '{"state":{"profile":{}}}']) assert.equal(fromDesk(box(bad)), null, String(bad));
+});
+
+test('화면', { timeout: 120000 }, async t => {
+  let browser;
+  try { browser = await chromium.launch({ channel: 'chrome' }); }
+  catch (chrome) {
+    try { browser = await chromium.launch(); }
+    catch (e) {
+      const missing = x => /not found|doesn.t exist|not installed|is not found/i.test(x.message);
+      if (missing(chrome) && missing(e)) return t.skip('Chromium이 필요합니다.');
+      throw e;
+    }
+  }
+  const server = await start(0);
+  t.after(async () => { await browser.close(); server.close(); });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  async function visit(t, { width = 390, height = width > 900 ? 900 : 844, path = '', init, net = 'ok', touch = width < 900 } = {}) {
+    const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, reducedMotion: 'reduce', serviceWorkers: 'block', locale: 'ko-KR', permissions: ['clipboard-read', 'clipboard-write'] });
+    const p = await c.newPage(), errors = [], sent = [];
+    p.setDefaultTimeout(6500);
+    p.on('pageerror', e => errors.push(e.message));
+    p.on('console', m => { if (m.type() === 'error' && !(net === 'cut' && /ERR_FAILED|Failed to load/.test(m.text()))) errors.push(m.text()); });
+    await c.route('**/*', r => {
+      const q = r.request(), u = new URL(q.url());
+      if (u.href === FORM.action) { sent.push(new URLSearchParams(q.postData() || '')); return net === 'cut' ? r.abort() : r.fulfill({ status: 200, body: 'ok' }); }
+      if (['blob:', 'data:'].includes(u.protocol) || (u.origin === origin && q.method() === 'GET' && !/sheet=/.test(q.url()))) return r.continue();
+      errors.push([q.method(), u.href]); return r.abort();
+    });
+    if (init) await p.addInitScript(init);
+    await p.goto(`${origin}/ai/owners/sheet/${path}`);
+    await p.waitForSelector('.cam.set', { state: 'attached' });
+    t.after(async () => { await c.close(); assert.deepEqual(errors, []); });
+    return { p, sent };
+  }
+  /** 지금 보이는 누를 것이 화면 안에 있고 다른 것에 가려지지 않았는지, 옆으로 넘치지 않는지 */
+  async function clear(p, where) {
+    const bad = await p.evaluate(() => {
+      const W = visualViewport.width, H = visualViewport.height, out = [];
+      if (document.documentElement.scrollWidth > W) out.push(['옆으로 넘침', document.documentElement.scrollWidth, W]);
+      for (const n of document.querySelectorAll('button,a,input:not([type=checkbox],[type=radio]),textarea,h1,h2')) {
+        if (n.closest('[hidden]') || n.closest('.scroll') || n.matches('.skip')) continue;
+        const r = n.getBoundingClientRect();
+        if (!r.width || getComputedStyle(n).visibility === 'hidden') continue;
+        const name = (n.textContent || n.placeholder || n.getAttribute('aria-label') || n.tagName).trim().slice(0, 14);
+        if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) { out.push(['화면 밖', name, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]); continue; }
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (hit !== n && !n.contains(hit) && !hit?.contains(n)) out.push(['가려짐', name, hit?.className || hit?.tagName]);
+        if (n.matches('button') && r.height < 40) out.push(['작은 단추', name, Math.round(r.height)]);
+      }
+      return out;
+    });
+    assert.deepEqual(bad, [], where);
+  }
+  const answer = async (p, id, press) => { await p.fill('#answer', SHOP[id]); if (press) await p.press('#answer', 'Enter'); else await p.click('[data-next]'); };
+
+  await Promise.all([[1440, 900], [390, 844], [360, 640], [390, 460], [844, 390], [820, 1180]].map(([width, height]) => t.test(`여섯 줄을 적고 보내기까지 ${width}x${height}`, async t => {
+    const { p, sent } = await visit(t, { width, height, path: '?from=test' });
+    await clear(p, '첫 화면');
+    const stage = await p.locator('.cam').textContent(), ink = () => p.locator('.cam .ink').allInnerTexts().then(a => a.map(x => x.replace(/\s+/g, ' ')));
+    assert.match(stage, /58,000원/);
+    // 종이 위의 글은 제 면 안에 들어가고, 한 줄씩 물을 때는 그 종이만 무대에 남는다
+    assert.deepEqual(await p.locator('.cam .ob').evaluateAll(a => a.filter(e => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1).map(e => e.className)), []);
+    const papers = () => p.locator('.cam .ob').evaluateAll(a => [...new Set(a.filter(e => getComputedStyle(e).opacity === '1').map(e => e.dataset.on))]);
+    if (await p.isVisible('#first-name')) {
+      await p.fill('#first-name', SHOP.name);
+      assert.match(await p.locator('.ob-tent').innerText(), new RegExp(SHOP.name), '적은 이름이 명패에 앉는다');
+      await p.press('#first-name', 'Enter');
+    } else { await p.click('.start .fire'); await clear(p, '이름'); await answer(p, 'name', true); }
+    await p.click('[data-next]');
+    assert.match(await p.locator('#ask-err').innerText(), /꼭 적어야/);
+    const low = await p.locator('.app[data-low]').count(); // 자판이 올라온 크기에서는 무대와 막대를 접는다
+    for (const [id, leg, paper, words] of [['goods', '소개 한 줄: 파는 것', 'tent', ['부모님 생신 케이크']], ['price', '문의 답장: 값', 'talk', ['2호는 58,000원이에요.']], ['terms', '문의 답장: 운영 조건', 'talk', ['이틀 전 저녁 6시 마감이에요.']],
+      ['worry', '광고 대본: 손님의 걱정', 'strip', ['0~3초 부모님은 달다며 남기셨죠']], ['why', '광고 대본: 고르는 까닭', 'strip', ['3~7초 그래서 설탕을 줄였습니다', '7~11초 이번엔 접시가 비었네요']]]) {
+      assert.equal(await p.locator('.v-ask .legs [aria-current]').getAttribute('aria-label'), leg);
+      if (!low) { assert.deepEqual(await ink(), words, `${id}: 예시에서 그 줄이 쓰인 구절만 진하다`); assert.deepEqual(await papers(), [paper], `${id}: 그 종이만 남는다`); }
+      await clear(p, id); await answer(p, id);
+    }
+    assert.equal(await p.locator('.v-send .legs .on').count(), 6);
+    assert.equal(await p.evaluate(() => document.activeElement.id), 'email');
+    assert.equal(await p.locator('.ob-tent').textContent(), SHOP.name, '예시가 물러나고 우리 가게 이름만 남는다');
+    await clear(p, '메일');
+    await p.click('[data-fire]'); assert.match(await p.locator('#send-err').innerText(), /메일 주소/);
+    await p.fill('#email', EMAIL); await p.press('#email', 'Enter'); assert.match(await p.locator('#send-err').innerText(), /동의/);
+    assert.equal(sent.length, 0);
+    await p.locator('#agree').check({ force: true }); await p.click('[data-fire]');
+    await p.waitForSelector('.v-sent:not([hidden])');
+    await clear(p, '보낸 뒤');
+    assert.deepEqual(sent.map(x => [x.get(FORM.email), x.get(FORM.body)]), [[EMAIL, bodyOf({ sheet: SHOP, from: 'test' })]]);
+    assert.match(await p.locator('.v-sent').innerText(), new RegExp(EMAIL.replace('.', '\\.')));
+    await p.reload(); await p.waitForSelector('.cam.set', { state: 'attached' });
+    assert.equal(await p.locator('[data-start]').textContent(), '이어서 적기');
+    assert.deepEqual((await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY)).sheet, SHOP);
+  })));
+
+  await t.test('종이에 찍힌 글씨는 모두 함께 실은 명조로 그린다', async t => {
+    const { p } = await visit(t, { width: 1440 });
+    await p.evaluate(() => document.fonts.ready.then(() => true));
+    const cdp = await p.context().newCDPSession(p);
+    await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+    const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '.ob-s p, .ob-tent p' });
+    const fonts = [];
+    for (const nodeId of nodeIds) fonts.push(...(await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts.map(f => [f.isCustomFont, f.familyName]));
+    assert.equal(nodeIds.length, 5);
+    assert.deepEqual(fonts.filter(f => !f[0]), [], '예시 글을 고쳤으면 docs/디자인/가게한장_무대_20261225/글꼴.py로 글꼴을 다시 뽑는다');
+  });
+
+  await t.test('아이폰처럼 자판이 화면을 덮어도 묻는 말과 칸, 단추가 보이는 자리에 있다', async t => {
+    const { p } = await visit(t, { height: 664 });
+    await p.click('.start .fire');
+    // 아이폰은 자판이 올라와도 화면 높이는 그대로고 보이는 높이만 줄어든다
+    await p.evaluate(() => { Object.defineProperty(visualViewport, 'height', { value: 352, configurable: true }); visualViewport.dispatchEvent(new Event('resize')); });
+    for (const id of ['name', 'goods', 'price', 'terms', 'worry', 'why']) { await p.fill('#answer', SHOP[id]); await clear(p, `자판 위 ${id}`); await p.click('[data-next]'); }
+    await clear(p, '자판 위 메일');
+    await p.evaluate(() => { delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize')); });
+    assert.equal(await p.locator('.app[data-low]').count(), 0, '자판이 내려가면 종이가 다시 보인다');
+    await clear(p, '자판이 내려간 뒤');
+  });
+
+  await t.test('보내다 끊기면 알리고, 적은 글과 주소를 그대로 둔다', async t => {
+    const { p, sent } = await visit(t, { net: 'cut', init: `localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }))})` });
+    await p.click('.start .fire'); await p.click('[data-send]');
+    await p.fill('#email', EMAIL); await p.locator('#agree').check({ force: true }); await p.click('[data-fire]');
+    await p.waitForFunction(() => /보내지 못했지만/.test(document.querySelector('#send-err').textContent));
+    assert.equal(sent.length, 1); assert.equal(await p.inputValue('#email'), EMAIL);
+    assert.equal(await p.locator('[data-fire]').textContent(), '보내기');
+  });
+
+  await t.test('다른 화면이 넘긴 한 장은 주소에서 지우고, 다른 글이 있는 줄은 고르게 한다', async t => {
+    const code = await packSheet({ name: SHOP.name, price: '1호 45,000원', tone: '네, 잡아 드릴게요' });
+    const { p } = await visit(t, { width: 1440, path: `?from=book3#sheet=${code}`, init: `if (!localStorage.getItem(${JSON.stringify(KEY)})) localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }))})` });
+    await p.waitForSelector('.v-clash:not([hidden])');
+    assert.equal(new URL(p.url()).hash, '');
+    assert.equal(await p.locator('.pair').count(), 1);
+    assert.equal(await p.locator('.pair input:checked').getAttribute('value'), 'mine', '지금 적힌 글이 먼저 골라져 있다');
+    await clear(p, '고르기');
+    await p.locator('.pair label').nth(1).click(); await p.click('[data-settle]');
+    assert.equal(await p.locator('.ln textarea').nth(4).inputValue(), '1호 45,000원');
+    assert.equal(await p.locator('.ln textarea').nth(11).inputValue(), '네, 잡아 드릴게요');
+    await p.click('[data-undo]');
+    assert.equal(await p.locator('.ln textarea').nth(4).inputValue(), SHOP.price, '되돌리면 받기 전 글이다');
+    assert.equal(await p.locator('.ln textarea').nth(11).inputValue(), '');
+  });
+
+  await t.test('책을 보며 적은 메모를 붙이면 줄을 읽고, 복사와 지우기가 듣는다', async t => {
+    const { p } = await visit(t, {});
+    await p.click('.top [data-go=paste]');
+    assert.equal(await p.locator('[data-take]').isDisabled(), true);
+    await p.fill('#pasted', '안녕하세요'); assert.match(await p.locator('#paste-read').innerText(), /채울 내용을 찾지 못했습니다/);
+    await p.fill('#pasted', `우리 가게 정보\n가게 이름: ${SHOP.name}\n대표 상품: 제철 과일 1호\n쉬는 날: 일요일`);
+    assert.match(await p.locator('#paste-read').innerText(), /^세 줄을 읽었습니다\. 이름, 파는 것, 운영 조건$/);
+    await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])'); await clear(p, '한 장');
+    await p.click('.tail [data-copy]');
+    assert.match((await p.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, '\n'), /^우리 가게 한 장 \(\d{4}-\d\d-\d\d\)\n\n이름: 연두지붕 케이크 공방\n파는 것: 제철 과일 1호\n운영 조건: 쉬는 날: 일요일\n$/);
+    await p.click('[data-wipe]'); await p.click('[data-wipe-yes]');
+    assert.equal(await p.locator('[data-start]').textContent(), '여섯 줄 적기');
+    assert.equal(await p.evaluate(k => localStorage.getItem(k), KEY), null);
+    await p.reload(); await p.waitForSelector('.cam.set', { state: 'attached' });
+    assert.equal(await p.locator('[data-start]').textContent(), '여섯 줄 적기', '지운 뒤에는 다시 열어도 비어 있다');
+  });
+
+  await t.test('업무실의 빈 칸을 한 장으로 채우고, 다르게 적힌 칸은 고르게 한다', async t => {
+    const sheet = JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }));
+    const { p } = await visit(t, { width: 1440, init: `if (!localStorage.getItem(${JSON.stringify(KEY)})) localStorage.setItem(${JSON.stringify(KEY)}, ${sheet})` });
+    await p.goto(`${origin}/ai/owners/desk/#profile`);
+    await p.click('#btn-storage'); await p.click('#btn-confirm-ok');
+    assert.equal(await p.inputValue('#prof-shop'), SHOP.name);
+    assert.equal(await p.inputValue('#prof-hours'), '화요일부터 토요일 12시에서 19시');
+    assert.equal(await p.inputValue('#prof-rules'), '이틀 전 저녁 6시 마감');
+    assert.doesNotMatch(await p.evaluate(() => localStorage.getItem('synk_owners_desk_v1') || ''), /연두지붕/, '저장은 사장님이 누른다');
+    await p.fill('#prof-price', '도시락 21,000원'); await p.click('#prof-save');
+    assert.equal(await p.isVisible('#prof-sheet'), false);
+    await p.reload(); await p.waitForSelector('[data-from-sheet]');
+    assert.deepEqual(await p.locator('[data-from-sheet]').evaluateAll(a => a.map(b => b.dataset.fromSheet)), ['price']);
+    assert.equal(await p.inputValue('#prof-price'), '도시락 21,000원', '저장해 둔 글은 그대로다');
+    await p.click('[data-from-sheet=price]');
+    assert.equal(await p.inputValue('#prof-price'), SHOP.price);
+    assert.equal(await p.isVisible('#prof-sheet'), false);
+    await p.click('#prof-sample'); assert.notEqual(await p.inputValue('#prof-shop'), SHOP.name);
+    await p.click('#prof-clear'); await p.click('#prof-sheet-get');
+    assert.equal(await p.inputValue('#prof-shop'), SHOP.name, '비운 뒤에도 다시 가져온다');
+  });
+
+  await t.test('브라우저의 뒤로는 앞 물음으로 돌아간다', async t => {
+    const { p } = await visit(t, { width: 1440 });
+    await p.fill('#first-name', SHOP.name); await p.press('#first-name', 'Enter'); await answer(p, 'goods'); await answer(p, 'price');
+    await p.goBack(); assert.equal(await p.inputValue('#answer'), SHOP.price);
+    await p.click('.v-ask [data-back]'); assert.equal(await p.inputValue('#answer'), SHOP.goods);
+    await p.goBack(); await p.waitForSelector('.v-open:not([hidden])');
+    assert.equal(await p.inputValue('#first-name'), SHOP.name);
+  });
+});

@@ -1,3 +1,6 @@
+import { sheetTo } from '../sheet/shop-sheet.mjs';
+import { loadSheet } from '../sheet/store.mjs';
+
 const TASKS = {
   order: {
     id: 'order',
@@ -1157,6 +1160,18 @@ function buildProfileAiPrompt(prof, alias, inquiry, topics, draft, gaps) {
   return lines.join('\n');
 }
 
+/* 「우리 가게 한 장」(../sheet/)에 적은 글을 이 화면의 칸으로 옮긴다.
+ * 운영 조건 한 줄에는 여는 시간과 예약 규칙이 함께 적힌다. 여는 시간만 적힌 토막은 영업시간 칸으로 보낸다. */
+const SHEET_FIELDS = { shop: '가게 이름', hours: '영업시간과 휴무일', service: '주요 상품과 서비스', price: '대표 가격 안내', rules: '예약과 배송 및 매장 규칙' };
+export function profileFromSheet(sheet) {
+  const prof = sheetTo('desk', sheet);
+  const isHours = (s) => /영업|휴무|쉬는 ?날|쉽니다|요일|평일|주말|매일/.test(s) && !/마감|예약|주문|환불|취소|교환|배송|배달|수령|포장/.test(s);
+  const hours = [];
+  prof.rules = (prof.rules || '').split('\n').map((row) => row.split(/,\s+/).filter((s) => !(isHours(s) && hours.push(s))).join(', ')).filter(Boolean).join('\n');
+  prof.hours = hours.join(', ');
+  return prof;
+}
+
 export function profile(ctx) {
   const { root, esc } = ctx;
   const guard = { seq: 0 };
@@ -1178,7 +1193,9 @@ export function profile(ctx) {
             <button type="button" id="prof-sample">예시 채우기</button>
             <button type="button" id="prof-clear">새로 쓰기</button>
             <button type="button" id="prof-restore" hidden>저장된 내 정보 불러오기</button>
+            <button type="button" id="prof-sheet-get" hidden>우리 가게 한 장 가져오기</button>
           </div>
+          <div id="prof-sheet" class="stack" role="status" hidden></div>
           <div class="pair">
             <div>
               <label for="prof-industry">업종</label>
@@ -1313,6 +1330,38 @@ export function profile(ctx) {
     fields.rules.value = p.rules || '';
     applyPlaceholders(fields.industry.value);
   };
+
+  // 빈 칸만 채운다. 다르게 적힌 칸은 한 장의 글을 보여 주고 사장님이 고른다. 저장도 사장님이 누른다
+  const sheetProf = profileFromSheet(loadSheet()?.sheet);
+  const sheetKeys = Object.keys(SHEET_FIELDS).filter((k) => sheetProf[k]);
+  const sheetEl = root.querySelector('#prof-sheet');
+  const sheetBtn = root.querySelector('#prof-sheet-get');
+  const plain = (s) => String(s || '').replace(/\s+/g, '');
+  const takeSheet = () => {
+    const filled = sheetKeys.filter((k) => !fields[k].value.trim());
+    for (const k of filled) fields[k].value = sheetProf[k];
+    const other = sheetKeys.filter((k) => plain(fields[k].value) !== plain(sheetProf[k]));
+    sheetEl.innerHTML = `
+      ${filled.length ? `<p class="note">우리 가게 한 장에서 ${filled.length === 1 ? esc(SHEET_FIELDS[filled[0]]) : `${['', '', '두', '세', '네', '다섯'][filled.length]}`} 칸을 채웠습니다. 저장해 두면 다른 업무에서도 그대로 씁니다.</p>` : ''}
+      ${other.length ? `<p class="note">우리 가게 한 장과 다른 칸이 있습니다.</p>${other.map((k) => `
+        <div class="item stack">
+          <strong>${esc(SHEET_FIELDS[k])}</strong>
+          <p>${esc(sheetProf[k]).replace(/\n/g, '<br>')}</p>
+          <div class="actions"><button type="button" data-from-sheet="${k}">가져온 글로 바꾸기</button></div>
+        </div>`).join('')}` : ''}`;
+    sheetEl.hidden = !(filled.length || other.length);
+    sheetBtn.hidden = !sheetKeys.length || !sheetEl.hidden;
+    return filled.length > 0;
+  };
+  sheetEl.addEventListener('click', (e) => {
+    const key = e.target.closest('[data-from-sheet]')?.dataset.fromSheet;
+    if (!key) return;
+    fields[key].value = sheetProf[key];
+    takeSheet();
+    clearGenerated('가져온 글로 바꿨습니다. 답장 초안과 파일 준비 버튼을 눌러 최신 결과를 확인해 주세요.');
+    fields[key].focus();
+  });
+  const hideSheet = () => { sheetEl.hidden = true; sheetBtn.hidden = !sheetKeys.length; };
 
   const clearGenerated = (noticeText) => {
     guard.seq++;
@@ -1478,6 +1527,7 @@ export function profile(ctx) {
       return;
     }
     syncUi();
+    hideSheet();
     ctx.toast('가게 정보를 저장했습니다.');
   });
 
@@ -1488,6 +1538,7 @@ export function profile(ctx) {
   root.querySelector('#prof-sample').addEventListener('click', () => {
     isSample = true;
     syncUi();
+    hideSheet();
     showMsg(errEl, '');
     const chosenInd = fields.industry.value && INDUSTRY_HINTS[fields.industry.value] ? fields.industry.value : '꽃집';
     const samples = {
@@ -1534,6 +1585,7 @@ export function profile(ctx) {
   root.querySelector('#prof-clear').addEventListener('click', () => {
     isSample = false;
     syncUi();
+    hideSheet();
     showMsg(errEl, '');
     writeProfileInputs({});
     fields.alias.value = '연습가';
@@ -1549,10 +1601,19 @@ export function profile(ctx) {
     fields.alias.value = '연습가';
     fields.inquiry.value = '';
     clearGenerated('저장된 가게 정보를 불러왔습니다. 손님 문의를 넣고 답장 초안과 파일 준비를 눌러 보세요.');
+    takeSheet();
+  });
+
+  sheetBtn.addEventListener('click', () => {
+    if (isSample) { isSample = false; writeProfileInputs(ctx.state?.profile || {}); fields.inquiry.value = ''; }
+    syncUi();
+    showMsg(errEl, '');
+    if (takeSheet()) clearGenerated('우리 가게 한 장을 가져왔습니다. 손님 문의를 넣고 답장 초안과 파일 준비를 눌러 보세요.');
   });
 
   writeProfileInputs({ ...savedProf, industry: initialIndustry });
   syncUi();
+  takeSheet();
   if (hasSavedData()) {
     renderProfileResult();
   }
