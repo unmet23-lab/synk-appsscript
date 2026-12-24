@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { 갈래정하기, 결과읽기, 나눌줄, 남은막음, 다른관문, 두눈줄, 막는가, 모든지적, 보고글, 빨강, 작은줄, 제품줄, 진짜인가, 판정하기, 한번더 } from './lib/검수판정.mjs';
+import { 갈래정하기, 결과읽기, 나눌줄, 남은막음, 다른관문, 두눈줄, 막는가, 모든지적, 보고글, 빨강, 작은줄, 제품줄, 진짜인가, 짚은파일, 판정하기, 한번더 } from './lib/검수판정.mjs';
 import { 달라진답, 시험들, 표본답 } from './lib/검수돌리기.mjs';
 import { git, 공용뿌리, 꺼낸폴더, 나무, 더꺼내기, 바뀐파일, 사본닫기, 사본맞추기, 사본뿌리, 사본열기, 슬래시, 안에든, 우리사본인가, 임시커밋, 저장소뿌리, 커밋찾기 } from './lib/검수사본.mjs';
 import { 눈, 눈띄우기 } from './lib/검수눈.mjs';
@@ -146,11 +146,16 @@ export function 눈고르기({ 갈래, 제품줄: 줄 = 0, 쓴이, 둘, 누가, 
 
 /** 시험이 찾다가 못 찾은 파일. 그런 말이 아니면 null이다. */
 const 못찾은것 = (글) => (/ENOENT|no such file|Cannot find (?:module|package)|ERR_MODULE_NOT_FOUND/i.test(글) ? 글.match(/['"]([^'"]+)/)?.[1] || 글 : null);
-/** 옮긴 글이 모두 지금 판에 그대로 있나. 꺼내지 않은 폴더의 글은 커밋에서 읽고, 배경처럼 우리가 차려 준 자료는 묻지 않는다. */
+/** 옮긴 글이 모두 지금 판에 그대로 있나. 꺼내지 않은 폴더의 글은 커밋에서 읽고, 배경처럼 우리가 차려 준 자료는 묻지 않는다. 파일을 절대 경로나 줄 번호를 붙여 적어도 찾는다. */
 const 인용있나 = (자리, 인용) => 인용.every((q) => {
-  if (q.곳.startsWith('검수자료/')) return true;
-  let 글; try { 글 = fs.readFileSync(path.join(자리, q.곳), 'utf8'); } catch { 글 = git(자리, ['show', `HEAD:${q.곳}`], { 봐줌: true }); }
-  return 글.normalize('NFC').replace(/\s+/g, ' ').includes(q.글);
+  if (/(?:^|\/)검수자료\//.test(q.곳)) return true;
+  const 담겼나 = (p) => {
+    let 글; try { 글 = fs.readFileSync(path.join(자리, p), 'utf8'); } catch { 글 = git(자리, ['show', `HEAD:${p}`], { 봐줌: true }); }
+    return 글.normalize('NFC').replace(/\s+/g, ' ').includes(q.글);
+  };
+  if (담겼나(q.곳.replace(/:\d+.*$/, ''))) return true;
+  const 후보 = 짚은파일(q.곳, git(자리, ['ls-tree', '-r', '--name-only', '-z', 'HEAD']).split('\0').filter(Boolean));
+  return 후보.length <= 20 && 후보.some(담겼나);
 });
 
 /** 사본에서 재현 시험을 새 판 두 번, 바탕 판 한 번 돌려 지적마다 판정을 적는다. 결과가 갈리면 여섯 번씩 더 돌려 본다. */
@@ -233,7 +238,8 @@ async function 다시돌리기({ 뿌리, g, 변경, 답적기 = true }) {
     fs.rmSync(재현, { recursive: true, force: true });
     if (fs.existsSync(원본)) fs.cpSync(원본, 재현, { recursive: true });
     for (const f of 몫.filter((x) => !x.시험)) f.상태 = 인용있나(자리, f.인용) ? '열림' : '고침';
-    const 돌릴것 = [...new Set(몫.filter((f) => f.시험).map((f) => f.시험))], 판들 = 돌릴것.length ? [await 시험들(자리, 돌릴것)] : [];
+    const 돌릴것 = [...new Set(몫.filter((f) => f.시험).map((f) => f.시험))], 판들 = [];
+    if (돌릴것.length) { 더꺼내기(자리, 돌릴것); 판들.push(await 시험들(자리, 돌릴것)); }
     const 가끔 = [...new Set(몫.filter((f) => f.가끔).map((f) => f.시험))];
     for (let i = 0; i < 7 && 가끔.length; i++) 판들.push(await 시험들(자리, 가끔));
     for (const f of 몫.filter((x) => x.시험)) {
@@ -283,7 +289,7 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
   const { 이름: 준이름, 경로들 } = 이름과경로(뿌리, o.남은), 앞 = 기록읽기(뿌리, 준이름.replace(/--\d+$/, '')), 새로 = !앞 || Boolean(앞.닫음);
   if (!새로 && 돌고있나(앞.도는중)) throw new 멈춤(`같은 검수가 이미 돌고 있다(프로세스 ${앞.도는중.pid}). 끝나면 다시 친다`);
   if (!새로 && path.resolve(앞.뿌리) !== path.resolve(뿌리) && fs.existsSync(앞.뿌리)) throw new 멈춤(`${앞.이름}은 다른 작업 사본에서 보고 있다(${앞.뿌리}). 이 변경에는 다른 이름을 쓴다`);
-  const g = 새로 ? { 이름: 앞 ? 다음이름(앞.이름) : 준이름, 만든때: 지금(), 경로들: 앞 && !경로들.length ? 앞.경로들 : 경로들, 배경: 앞?.배경, 바탕: 앞?.바탕, 쓴이: 앞?.쓴이, 파일들: [], 회차: [], 지적: [], 작은것: [] } : 앞, { 이름 } = g;
+  const g = 새로 ? { 이름: 앞 ? 다음이름(앞.이름) : 준이름, 만든때: 지금(), 경로들: 앞 && !경로들.length ? 앞.경로들 : 경로들, 배경: 앞?.배경, 바탕: 앞?.바탕, 쓴이: 앞?.쓴이, 꺼냄: 앞?.꺼냄, 파일들: [], 회차: [], 지적: [], 작은것: [] } : 앞, { 이름 } = g;
   g.뿌리 = 뿌리;
   if (!새로 && g.경로들.length) g.경로들 = [...new Set([...g.경로들, ...경로들])];
   for (const k of ['범위', '누가', '둘', '쓴이']) if (o[k]) g[k] = o[k];
@@ -291,6 +297,12 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
   if (o.배경) g.배경 = fs.existsSync(o.배경) ? fs.readFileSync(o.배경, 'utf8') : o.배경;
   const 변경 = 변경읽기(뿌리, g);
   변경.파일들 = 닫은뒤바뀐것(뿌리, 이름, 변경, g.경로들);
+  const 안보임 = g.파일들.filter((p) => !변경.파일들.some((f) => f.경로 === p));
+  if (g.첫바탕 && !g.범위 && 안보임.length && 바뀐파일(뿌리, g.첫바탕, 변경.끝, 안보임).length) { // 보는 사이에 본판으로 올라가 지금 바탕과는 같아졌다. 되돌린 것이 아니다
+    변경.바탕 = g.첫바탕;
+    변경.파일들 = 바뀐파일(뿌리, g.첫바탕, 변경.끝, [...안보임, ...변경.파일들.map((f) => f.경로)]);
+  }
+  g.첫바탕 ||= 변경.바탕;
   const 사라짐 = !변경.파일들.length, 파일이름들 = 변경.파일들.map((f) => f.경로);
   if (사라짐 && 새로) {
     if (!앞) throw new 멈춤('바뀐 것이 없다');
@@ -298,8 +310,10 @@ export async function 깨보기(뿌리, o, { 띄우기 = 눈띄우기 } = {}) {
     return 0;
   }
   if (사라짐) 변경.파일들 = g.파일들.map((경로) => ({ 경로, 더함: 0, 뺌: 0 })); // 바꾼 것을 모두 되돌렸다. 쌓인 시험으로 풀렸는지만 본다
-  if (!g.배경) {
-    g.배경 = git(뿌리, ['log', '--format=%B', `${변경.바탕}..${g.범위 ? 변경.끝 : 'HEAD'}`, '--', ...파일이름들.slice(0, 80).map((p) => `:(literal)${p}`)], { 봐줌: true }).trim();
+  if (!g.배경 || (새로 && !o.배경)) {
+    const 커밋글 = git(뿌리, ['log', '--format=%B', `${변경.바탕}..${g.범위 ? 변경.끝 : 'HEAD'}`, '--', ...파일이름들.slice(0, 80).map((p) => `:(literal)${p}`)], { 봐줌: true }).trim();
+    if (g.배경) console.log('배경을 적지 않아 앞 검수의 배경에 커밋 글을 이어 쓴다. 다른 일이면 --배경을 준다');
+    g.배경 = [g.배경, 커밋글].filter(Boolean).join('\n\n');
     if (!g.배경) throw new 멈춤('검수자가 약속을 알아야 어긋남을 찾는다. --배경 "<부탁하신 말씀 그대로, 누가 쓰나, 무엇을 약속하나, 일부러 그런 것>"을 적는다');
   }
   if (!사라짐) { const 갈 = 갈래정하기(변경.파일들); Object.assign(g, { 갈래: 갈.글만 ? '설계글' : 갈.갈래, 까닭: 갈.까닭, 화면: 갈.화면 }); } // 글만 바뀐 변경을 깨 보라고 했으면 그 글대로 코드를 쓸 설계다

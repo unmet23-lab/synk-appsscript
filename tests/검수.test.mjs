@@ -81,7 +81,8 @@ test('결과 글이 깨져도 시험 파일이 있으면 지적으로 살린다'
   const r = 결과읽기('{"findings":[{', ['재현/01-합계.test.cjs'], 'G');
   assert.deepEqual([r.끝남, r.지적.map((f) => [f.번호, f.시험, f.얼마나])], [false, [['G1', '재현/01-합계.test.cjs', '가끔']]], '끝까지 적지 못한 결과는 끝난 검수로 세지 않는다');
   const 얼마나 = (often) => 결과읽기(JSON.stringify({ findings: [{ title: '흠', often }] }), [], 'G').지적[0].얼마나;
-  assert.deepEqual(['흔함', '가끔 (한 달에 한 번)', '드묾', '', undefined].map(얼마나), ['흔함', '가끔', '드묾', '가끔', '가끔'], '적지 않은 것을 드물다고 읽지 않는다');
+  assert.deepEqual(['흔함', '가끔 (한 달에 한 번)', '드묾', '', undefined, '드묾은 아니고 흔함'].map(얼마나), ['흔함', '가끔', '드묾', '가끔', '가끔', '흔함'], '적지 않은 것을 드물다고 읽지 않는다');
+  for (const repro of ['재현/01-합계.test.cjs', '01-합계', ' 「01-합계.test.cjs」 ']) assert.equal(결과읽기(JSON.stringify({ findings: [{ title: '흠', repro }] }), ['재현/01-합계.test.cjs'], 'G').지적.length, 1, repro);
   assert.equal(결과읽기('{"findings":[]}', [], 'G').끝남, true);
 });
 
@@ -217,6 +218,7 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
         { title: '헛지적', often: '흔함', repro: '02-헛것.test.cjs' },
         { title: '드문 새 흠', often: '드묾', repro: '03-새것.test.cjs' },
         { title: '꺼내지 않은 문서와 어긋난다', often: '드묾', quotes: [{ file: 'app/price.cjs', text: 'exports.total=(n,p)=>n+p;' }, { file: 'docs/긴 문서.md', text: '합계는 수량과 값을 곱한다' }] },
+        ...['b/docs/긴 문서.md#L1', `${자리}\\docs\\긴 문서.md (1줄)`, 'HEAD:docs/긴 문서.md:L1'].map((file) => ({ title: '파일을 적는 꼴', often: '드묾', quotes: [{ file, text: '합계는 수량과 값을 곱한다' }, { file, text: '합계는 수량과 값을 곱한다' }] })),
         { title: '세금도 틀린다', often: '드묾', repro: '04-세금.test.cjs' }] }),
     });
     return { 됨: true, 까닭: '', 분: 1 };
@@ -233,8 +235,8 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
   assert.equal(await 치기('깨보기', 'one', '--배경', '수량과 값을 곱한 합계'), 1);
   assert.deepEqual(부른것, ['gpt', 'opus'], 'GPT가 막히면 다음 눈이 이어서 본다');
   assert.deepEqual([fs.readdirSync(path.join(저장소, 'node_modules')), fs.existsSync(path.join(집, '사본/one-1/node_modules/.cache')), fs.existsSync(path.join(집, '사본/one-1/app/out'))], [['pkg'], false, false], '검수자의 캐시가 원본 꾸러미에 닿거나 다음 판정에 섞이지 않는다');
-  assert.equal(new Set(읽기('one').지적.map((f) => f.번호)).size, 8, '지적 번호는 겹치지 않는다');
-  assert.deepEqual(읽기('one').지적.map((f) => f.판정), ['이번에깨짐', '읽어서찾음', '확인안됨', '이번에깨짐', '헛지적', '새기능의흠', '읽어서찾음', '이번에깨짐'], '막힌 눈이 써 둔 시험도 버리지 않고, 꺼내지 않은 폴더의 글과 코드도 견준다');
+  assert.equal(new Set(읽기('one').지적.map((f) => f.번호)).size, 11, '지적 번호는 겹치지 않는다');
+  assert.deepEqual(읽기('one').지적.map((f) => f.판정), ['이번에깨짐', '읽어서찾음', '확인안됨', '이번에깨짐', '헛지적', '새기능의흠', ...Array(4).fill('읽어서찾음'), '이번에깨짐'], '막힌 눈이 써 둔 시험도 버리지 않고, 꺼내지 않은 폴더의 글과 코드도 견준다');
   assert.match(말.join('\n'), /답이 달라진 입력 1개[\s\S]*3개 24000원[\s\S]*전 72000[\s\S]*뒤 24003/, '앞 판과 답이 달라진 입력을 보여 준다');
   assert.equal(g(작업, 'status', '--porcelain'), 전상태, '작업본의 파일은 그대로다');
   assert.equal(g(작업, 'ls-files', '-s'), 전색인, '작업본의 색인도 그대로다');
@@ -269,7 +271,7 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
 
 test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 다시 쓰는 일을 잃지 않는다', async (t) => {
   const { 집, 저장소, 작업, g, 말, 기록 } = 무대(t), 바른글 = 'exports.total=(n,p)=>n*p;\n', 틀린글 = 'exports.total=(n,p)=>n+p;\n';
-  짓기(저장소, { 'app/price.cjs': 바른글, 'app/package.json': '{}', 'tools/a.js': '' });
+  짓기(저장소, { 'app/price.cjs': 바른글, 'app/package.json': '{}', 'web/title.cjs': '', 'web/package.json': '{}', 'tools/a.js': '' });
   g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
   g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
   짓기(작업, { 'app/price.cjs': 틀린글 });
@@ -318,6 +320,18 @@ test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 �
   assert.ok(기록('two--2').닫음);
   assert.equal(await 치기('치우기', 'two'), 0);
   assert.deepEqual([fs.readdirSync(path.join(집, '기록')).filter((x) => x.startsWith('two')), fs.readdirSync(path.join(집, '사본'))], [[], ['남의것']], '이어진 기록을 함께 치우고, 이 도구가 만들지 않은 폴더는 건드리지 않는다');
+
+  막힘 = true;
+  짓기(작업, { 'app/price.cjs': 틀린글 });
+  await assert.rejects(() => 치기('깨보기', 'up', '--배경', '합계를 낸다'), /모두 막혔다/);
+  막힘 = false;
+  g(작업, 'commit', '-qam', '합계'); g(저장소, 'update-ref', 'refs/remotes/origin/master', g(작업, 'rev-parse', 'HEAD').trim());
+  assert.equal(await 치기('깨보기', 'up'), 1, '아무도 못 본 채 본판에 올린 변경을 되돌린 것으로 여겨 닫지 않는다');
+  짓기(작업, { 'app/price.cjs': 바른글 });
+  assert.equal(await 치기('깨보기', 'up'), 0);
+  짓기(작업, { 'web/title.cjs': 'exports.title=1;\n' });
+  assert.equal(await 치기('깨보기', 'up', '--배경', '제목을 더한다'), 0);
+  assert.deepEqual(기록('up--2').이어온.map((f) => `${f.상태} ${f.지금}`), ['고침 초록'], '이어 온 시험이 부르는 폴더는 이번에 바꾸지 않았어도 꺼낸다');
 });
 
 test('다른 구독이 모두 막혀도 이 세션의 하위 에이전트가 같은 관점으로 이어서 본다', async (t) => {

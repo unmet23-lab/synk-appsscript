@@ -102,6 +102,7 @@ export function 짚은파일(곳, 파일들) {
   return [...new Set(찾음.filter((x) => !찾음.some((y) => 낫다(y, x))).map((x) => x.p))];
 }
 
+const 시험이름 = (p) => path.posix.basename(슬래시(p)).replace(/^[\s"'`「『(]+|[\s"'`」』)]+$/g, '').replace(/\.test\.\w+$/, '').toLowerCase();
 /** 검수자가 쓴 결과 → 지적 목록. 꼴이 조금 어긋나도 시험 파일이 있으면 살린다. 끝남은 검수자가 결과를 끝까지 적었는가다. */
 export function 결과읽기(글, 시험파일들, 접두) {
   let 답 = null;
@@ -109,12 +110,11 @@ export function 결과읽기(글, 시험파일들, 접두) {
   const 끝남 = Array.isArray(답?.findings);
   const 남은 = new Set(시험파일들);
   const 지적 = (끝남 ? 답.findings : []).map((f) => {
-    const 이름 = path.posix.basename(슬래시(f?.repro));
-    const 시험 = 시험파일들.find((p) => path.posix.basename(p) === 이름) || null;
+    const 시험 = 시험파일들.find((p) => 시험이름(p) === 시험이름(f?.repro)) || null;
     남은.delete(시험);
     return { 제목: String(f?.title || '이름 없는 지적'), 곳: String(f?.where || ''), 장면: String(f?.scene || ''), 결과: String(f?.result || ''),
-      얼마나: String(f?.often || '').match(/흔함|가끔|드묾/)?.[0] || '가끔', 되돌릴수없음: f?.irreversible === true, 전부터: f?.before === true, 고칠법: String(f?.fix || ''), 시험,
-      인용: (Array.isArray(f?.quotes) ? f.quotes : []).map((q) => ({ 곳: 슬래시(String(q?.file || '').replace(/:\d+.*$/, '')), 글: String(q?.text || '').normalize('NFC').replace(/\s+/g, ' ').trim() })).filter((q) => q.곳 && q.글.length >= 8) };
+      얼마나: ['흔함', '가끔', '드묾'].find((w) => String(f?.often || '').includes(w)) || '가끔', 되돌릴수없음: f?.irreversible === true, 전부터: f?.before === true, 고칠법: String(f?.fix || ''), 시험,
+      인용: (Array.isArray(f?.quotes) ? f.quotes : []).map((q) => ({ 곳: 슬래시(q?.file), 글: String(q?.text || '').normalize('NFC').replace(/\s+/g, ' ').trim() })).filter((q) => q.곳 && q.글.length >= 8) };
   });
   for (const p of 남은) 지적.push({ 제목: path.posix.basename(p).replace(/\.test\.\w+$/, ''), 곳: '', 장면: '', 결과: '', 얼마나: '가끔', 되돌릴수없음: false, 전부터: false, 고칠법: '', 시험: p, 인용: [] });
   return { 끝남, 약속: String(답?.promise || ''), 작은것: (Array.isArray(답?.minor) ? 답.minor : []).map(String), 지적: 지적.map((f, i) => ({ 번호: `${접두}${i + 1}`, ...f })) };
