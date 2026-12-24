@@ -88,9 +88,19 @@ function 짝짓기(목록, 열쇠 = (x) => x) {
 }
 const 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function gh(인자, 옵션 = {}) {
-  const r = 돌리기('gh', 인자, { timeout: 60000, 허용: null, ...옵션 });
+/** GitHub를 한 번 부른다. 세션 수십 개가 도는 PC에서는 답이 1분을 넘기도 한다(12-25, 커밋만 올라가고 확인을 부르다 멈췄다).
+ *  시간이 넘으면 멈추지 않고 「늦음」으로 돌려준다. 묻기만 하는 자리는 답까지()로 다시 묻고, 확인을 부르는 자리는 떠 있는지부터 본다. */
+function gh(인자, { 명령 = 'gh', ...옵션 } = {}) {
+  let r;
+  try { r = 돌리기(명령, 인자, { timeout: 120000, 허용: null, ...옵션 }); } catch (e) {
+    if (!/ETIMEDOUT/.test(e.message)) throw e;
+    return { ok: false, 상태: 0, 늦음: true, out: '', 오류: 'GitHub 답을 제때 받지 못했다. PC가 바쁘면 같은 명령을 다시 한다' };
+  }
   return { ok: r.status === 0, 상태: Number((/HTTP (\d{3})/.exec(r.stderr) || [])[1]) || (r.status === 0 ? 200 : 0), out: String(r.stdout), 오류: String(r.stderr).trim().split('\n').slice(-1)[0] };
+}
+/** 답이 늦었을 때만 두 번 더 묻는다. 두 번 닿아도 같은, 읽기만 하는 부름에 쓴다. */
+function 답까지(부르기, 인자) {
+  for (let i = 0; ; i++) { const r = 부르기(인자); if (!r.늦음 || i >= 2) return r; }
 }
 function 저장소이름(root) {
   if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
@@ -697,12 +707,12 @@ const 가지이름 = (root) => 돌리기('git', ['symbolic-ref', '-q', '--short'
 /** 문지기는 GitHub 로그인(gh)으로 부른다. 못 부를 자리면 커밋을 올리기 전에 알려 준다. */
 function 부를수있나(저장소, 부르기) {
   let r;
-  try { r = 부르기(['api', `repos/${저장소}`, '--jq', '.permissions.push']); } catch (e) { r = { ok: false, 오류: e.message }; }
+  try { r = 답까지(부르기, ['api', `repos/${저장소}`, '--jq', '.permissions.push']); } catch (e) { r = { ok: false, 오류: e.message }; }
   if (!r.ok || r.out.trim() !== 'true') throw new 멈춤(`이 자리에서는 문지기를 부를 수 없다(GitHub 로그인 gh: ${r.오류 || '쓰기 권한 없음'}). 서버 세션처럼 git만 되는 곳에서는 node tools/바로올리기.js <경로…> -m "…" --실행으로 올린다`, 2);
 }
 
 /** 커밋 하나를 문지기로 보낸다. 올리기와 되돌리기(tools/되돌리기.js)가 함께 쓴다 → 끝 코드. 부르기는 시험에서만 바꿔 끼운다. */
-async function 보내기({ root, 내, 이름, 제목, 기다림 = false, 합치지않음 = false, 부르기 = gh }) {
+async function 보내기({ root, 내, 이름, 제목, 기다림 = false, 합치지않음 = false, 부르기 = gh, 쉼ms = 2500 }) {
   const 저장소 = 저장소이름(root);
   부를수있나(저장소, 부르기);
   const 바탕 = 받기(root);
@@ -722,11 +732,15 @@ async function 보내기({ root, 내, 이름, 제목, 기다림 = false, 합치�
   const 자리 = `${자리앞}${이름}-${짧게(후보.커밋)}`;
   돌리기('git', ['push', '-q', 'origin', `${후보.커밋}:${자리}`], { cwd: root, timeout: 300000 });
   const 표 = `${짧게(후보.커밋)}-${crypto.randomBytes(2).toString('hex')}`; // 같은 이름으로 같은 커밋을 또 보내도 제 실행을 가려낸다
-  const 부름 = 부르기(['api', '-X', 'POST', `repos/${저장소}/actions/workflows/${워크플로}/dispatches`, '-f', `ref=${본가지}`, '-f', `inputs[name]=${이름}`,
-    '-f', `inputs[title]=${표} ${제목.slice(0, 80)}`, '-f', `inputs[head]=${후보.커밋}`, '-f', `inputs[base]=${바탕}`, '-f', `inputs[merge]=${합치지않음 ? 'false' : 'true'}`]);
-  if (!부름.ok) throw new 멈춤(`커밋은 올렸지만 문지기를 못 불렀다: ${부름.오류}. 급하면 node tools/바로올리기.js로 올린다`);
+  const 부를말 = ['api', '-X', 'POST', `repos/${저장소}/actions/workflows/${워크플로}/dispatches`, '-f', `ref=${본가지}`, '-f', `inputs[name]=${이름}`,
+    '-f', `inputs[title]=${표} ${제목.slice(0, 80)}`, '-f', `inputs[head]=${후보.커밋}`, '-f', `inputs[base]=${바탕}`, '-f', `inputs[merge]=${합치지않음 ? 'false' : 'true'}`];
+  const 찾기 = () => 실행찾기(저장소, `문지기 · ${이름} · ${표} `, 부르기, 쉼ms);
+  let 부름, 실행 = null;
+  // 답만 늦고 확인은 떠 있을 수 있다. 찾아보고 없을 때만 다시 부른다 — 그냥 다시 부르면 먼저 뜬 확인이 취소되고, 떠 있는데 못 불렀다고 알리게 된다
+  for (let i = 0; i < 3 && !실행; i++) { 부름 = 부르기(부를말); if (!부름.늦음) break; 실행 = await 찾기(); }
+  if (!부름.ok && !실행) throw new 멈춤(`커밋은 올렸지만 문지기를 못 불렀다: ${부름.오류}. 급하면 node tools/바로올리기.js로 올린다`);
   console.log(`보냈다: ${제목} · 파일 ${바뀐.length}개 · ${짧게(후보.커밋)} · ${합치지않음 ? '확인만 한다' : '통과하면 저절로 합쳐진다'}`);
-  const 실행 = await 실행찾기(저장소, `문지기 · ${이름} · ${표} `, 부르기);
+  실행 ??= await 찾기();
   console.log(`  보기: ${실행 ? 실행.html_url : `https://github.com/${저장소}/actions/workflows/${워크플로}`}`);
   const 흐름파일 = !합치지않음 && 바뀐.some((x) => x.경로.startsWith('.github/workflows/'));
   if (흐름파일 && !기다림) console.log('  워크플로 파일이 들어 있어 GitHub가 스스로 못 합친다. 통과할 때까지 기다렸다가 여기서 마저 합친다');
@@ -768,10 +782,10 @@ async function 올리기(o) {
 // ── 결과 보기 ───────────────────────────────────────────────────────────────
 
 const 실행들 = (저장소, 수 = 30, 부르기 = gh) => { const r = 부르기(['api', `repos/${저장소}/actions/workflows/${워크플로}/runs?per_page=${수}`]); if (!r.ok) throw new 멈춤(r.상태 === 404 ? 'GitHub에서 문지기를 못 찾았다. 로그인(gh auth status)을 본다' : `문지기 실행을 못 읽었다: ${r.오류}`); return JSON.parse(r.out).workflow_runs; };
-async function 실행찾기(저장소, 앞글, 부르기 = gh) {
-  for (let i = 0; i < 10; i++) {
+async function 실행찾기(저장소, 앞글, 부르기 = gh, 쉼ms = 2500) {
+  for (let i = 0, 끝 = Date.now() + 60e3; i < 10 && Date.now() < 끝; i++) { // 답이 늦는 PC에서 한 번에 2분씩 열 번을 기다리지 않게 시간도 잰다
     try { const 맞는 = 실행들(저장소, 30, 부르기).find((x) => x.display_title.startsWith(앞글)); if (맞는) return 맞는; } catch { /* 다시 본다 */ }
-    await 쉬기(2500);
+    await 쉬기(쉼ms);
   }
   return null;
 }
@@ -784,18 +798,18 @@ function 작업기록(저장소, id, 부르기 = gh) {
 }
 
 /** 실행이 끝날 때까지 기다려 작업마다 한 줄, 걸린 작업은 까닭까지 찍는다 → 결론 */
-async function 결과까지(저장소, id, { 기다림 = true } = {}) {
-  const 읽기 = () => { const r = gh(['api', `repos/${저장소}/actions/runs/${id}`]); return r.ok ? JSON.parse(r.out) : null; };
+async function 결과까지(저장소, id, { 기다림 = true, 부르기 = gh, 쉼ms = 12000 } = {}) {
+  const 읽기 = () => { const r = 답까지(부르기, ['api', `repos/${저장소}/actions/runs/${id}`]); return r.ok ? JSON.parse(r.out) : null; };
   let v = 읽기();
   const 끝 = Date.now() + 70 * 60e3;
-  while (기다림 && v?.status !== 'completed' && Date.now() < 끝) { await 쉬기(12000); v = 읽기() || v; }
-  const j = gh(['api', `repos/${저장소}/actions/runs/${id}/jobs`]);
+  while (기다림 && v?.status !== 'completed' && Date.now() < 끝) { await 쉬기(쉼ms); v = 읽기() || v; }
+  const j = 답까지(부르기, ['api', `repos/${저장소}/actions/runs/${id}/jobs`]);
   const 작업들 = j.ok ? JSON.parse(j.out).jobs : [];
   for (const x of 작업들) {
     const 표 = { success: '✓', skipped: '–' }[x.conclusion] || (x.status === 'completed' ? '✗' : '…');
     console.log(`  ${표} ${x.name}${x.completed_at && x.started_at && x.conclusion !== 'skipped' ? ` ${Math.round((new Date(x.completed_at) - new Date(x.started_at)) / 1000)}초` : ''}`);
     if (표 !== '✗') continue;
-    const 줄들 = 작업기록(저장소, x.id).split('\n').map((l) => l.replace(/^\S+Z /, '').trimEnd());
+    const 줄들 = 작업기록(저장소, x.id, 부르기).split('\n').map((l) => l.replace(/^\S+Z /, '').trimEnd());
     const 까닭 = 줄들.filter((l) => /^ {2}(?:✗|알림:) /.test(l));
     for (const l of (까닭.length ? 까닭 : 줄들.filter((l) => /##\[error\]|Error:/.test(l)).slice(-5)).slice(0, 40)) console.log(`    ${l.trim().slice(0, 700)}`);
   }
@@ -1025,6 +1039,6 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
-  합치기한번, 합치기, 마저합치기, 실행찾기, 부를검사, 작업기록, 커밋확인, 파이썬목록, 인자읽기, main, 멈춤, 자리앞, 본가지, git, gh, 받기, 저장소이름, 짧게 };
+  합치기한번, 합치기, 마저합치기, 실행찾기, 결과까지, 부를검사, 작업기록, 커밋확인, 파이썬목록, 인자읽기, main, 멈춤, 자리앞, 본가지, git, gh, 받기, 저장소이름, 짧게 };
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e instanceof 멈춤 ? e.message : e.stack || e.message); process.exitCode = e.코드 || 1; });
