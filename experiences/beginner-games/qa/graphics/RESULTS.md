@@ -8,7 +8,7 @@
 |---|---|---|
 | 말의 마법사 | 원경과 입체 작업대, 좁은 아치와 축소 전후, 전용 상자 열림/닫힘, 실제 상품별 썸네일, 고해상도 Canvas | [게임 기록](../../../word-magic/qa/GRAPHICS-20261009.md), `../../../word-magic/qa/visual-before/`, `../../../word-magic/qa/visual-after/` |
 | 주문 폭주 입문 | 승인 카페의 색·빛 복원, 손님/카운터, 분리된 주문표, 작은 화면의 첫 조작, 상점 | `../../../order-rush/qa/beginner-graphics/before/`, `../../../order-rush/qa/beginner-graphics/after/` |
-| 협동 우주선 | 전용 로켓과 승인 몽글, 도킹 장면, 수리 시스템, 설명서/조종판, 상점 | [게임 기록](../../../spaceship-coop/qa/GRAPHICS-V2-20261008.md), `../../../spaceship-coop/qa/graphics-before-*.png`, `../../../spaceship-coop/qa/graphics-after-*.png` |
+| 협동 우주선 | 전용 로켓과 승인 몽글, 도킹 장면, 수리 시스템, 설명서/조종판, 상점 | [게임 기록](https://github.com/unmet23-lab/synk-appsscript/blob/88aeea8efb6f7284a7897588b7603eb5ac3e1a71/experiences/spaceship-coop/qa/GRAPHICS-V2-20261008.md), `../../../spaceship-coop/qa/graphics-before-*.png`, `../../../spaceship-coop/qa/graphics-after-*.png` |
 | 허브/상점 모음 | 실제 놀이 장면을 보여 주는 커버, 흰 읽기 면, 펠트 행동 버튼 | `hub-before-*`, `hub-after-*`, `shops-before-*`, `shops-after-*`, [6개 화면 확인](hub-results.json) |
 
 1440 또는 1280px, 390px, 320px에서 실제 Chrome 캡처를 비교했다. 마법은 DPR 2도 확인했으며 논리 좌표와 저장 사진의 960×612 크기를 유지한다. 수정 후 대표 화면을 통합 담당도 독립적으로 열어 확인했고, 작은 화면의 첫 조작 위치·보조 단추의 늘어남·상점 썸네일 비동기 대기를 추가로 바로잡았다. 상점 썸네일은 6개 `data-ready` 및 이미지 decode 완료 뒤 확인한다.

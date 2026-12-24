@@ -6,7 +6,7 @@ test('beginner speech comes from 26 exact requests with approved narrator and ma
  assert.equal(jobs.length,26);assert.equal(new Set(jobs.map(x=>x.text)).size,26);
  const report=await V.dryRun({games:['beginner-games']});assert.deepEqual(report.problems,[]);assert.ok(report.totals.cached>=0&&report.totals.cached<=26);
  const source=JSON.parse(fs.readFileSync(path.join(__dirname,'audio/manifest.json'),'utf8'));
- for(const[game,manifest,key,prefix,count]of[['word-magic','audio/manifest.json','file','audio',6],['order-rush','assets/beginner/voices.json','file','assets/beginner',15],['spaceship-coop','assets/audio/manifest.json','src','assets/audio',7]]){
+ for(const[game,manifest,key,prefix,count]of[['word-magic','audio/manifest.json','file','audio',6],['order-rush','assets/beginner/voices.json','file','assets/beginner',15]]){
   const bank=JSON.parse(fs.readFileSync(path.join(__dirname,'..',game,manifest),'utf8'));assert.equal(bank.approved,true);assert.equal(Object.keys(bank.clips).length,count);
   for(const[id,c]of Object.entries(bank.clips)){
    const bytes=fs.readFileSync(path.join(__dirname,'..',game,prefix,c[key]));
@@ -17,7 +17,7 @@ test('beginner speech comes from 26 exact requests with approved narrator and ma
  }
  // 들어 있는 음성이 지금 요청(해설 하나, 2026-10-17)으로 구운 것인지: 굽기 도구가 적용할 때 qa/voice.source.json에 줄마다 key·sha를 남긴다.
  const recordFile=path.join(__dirname,'qa/voice.source.json');
- assert.ok(fs.existsSync(recordFile),'굽기 기록이 없다 — 입문 내레이션을 tools/미니게임_목소리.cjs로 다시 굽고 node experiences/beginner-games/sync-banks.cjs로 세 게임에 복사해야 한다');
+ assert.ok(fs.existsSync(recordFile),'굽기 기록이 없다 — 입문 내레이션을 tools/미니게임_목소리.cjs로 다시 굽고 node experiences/beginner-games/sync-banks.cjs로 두 게임에 복사해야 한다');
  const record=JSON.parse(fs.readFileSync(recordFile,'utf8'));
  for(const j of jobs){
   assert.equal(record.lines[j.id]?.key,j.key,`${j.id}: 지금 요청으로 구운 음성이 아니다`);
@@ -25,9 +25,9 @@ test('beginner speech comes from 26 exact requests with approved narrator and ma
  }
  assert.equal(G.GAMES['beginner-games'].newBank,true);
 });
-// 세 게임 목록은 synk.im에 그대로 공개된다: 승인 칸은 중립 값이고, 만든 서비스·모델·목소리 이름은 없다(2026-10-19). 만든 길은 README 「음성 준비」.
-test('the three game voice lists carry the neutral approval value and no production service or voice names',()=>{
- for(const[game,manifest]of[['word-magic','audio/manifest.json'],['order-rush','assets/beginner/voices.json'],['spaceship-coop','assets/audio/manifest.json']]){
+// 두 게임 목록은 synk.im에 그대로 공개된다: 승인 칸은 중립 값이고, 만든 서비스·모델·목소리 이름은 없다(2026-10-19). 만든 길은 README 「음성 준비」.
+test('the two game voice lists carry the neutral approval value and no production service or voice names',()=>{
+ for(const[game,manifest]of[['word-magic','audio/manifest.json'],['order-rush','assets/beginner/voices.json']]){
   const text=fs.readFileSync(path.join(__dirname,'..',game,manifest),'utf8');
   assert.equal(JSON.parse(text).provider,'approved-voice-v1',game);assert.doesNotMatch(text,G.TOOL_NAMES,game);
  }

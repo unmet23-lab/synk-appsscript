@@ -1,6 +1,6 @@
 # 한국어를 처음 배우는 세 가지 놀이
 
-> **11-04 공개 내림:** 둘이서 우주선 고치기는 유호님 결정으로 버렸다 — `/try/spaceship-coop/`과 허브 카드 · 상점을 내렸다. 공개된 입문 놀이는 말의 마법사 · 주문 폭주 입문 둘이고, 아래의 우주선 기록은 당시 이력이다([결정 표](../../docs/_ops/결정.md)).
+> **11-04 공개 내림:** 둘이서 우주선 고치기는 유호님 결정으로 버렸다 — `/try/spaceship-coop/`과 허브 카드 · 상점을 내렸다. 공개된 입문 놀이는 말의 마법사 · 주문 폭주 입문 둘이고, 아래의 우주선 기록은 당시 이력이다([결정 표](../../docs/_ops/결정.md)). 코드 폴더도 12-24에 접었다([접기 바로 앞 판](https://github.com/unmet23-lab/synk-appsscript/blob/88aeea8efb6f7284a7897588b7603eb5ac3e1a71/experiences/spaceship-coop/README.md)).
 
 2026-10-08 제작 범위. 로컬 구현과 실제 이용자 검증·공개 배포는 구분한다.
 
@@ -81,7 +81,7 @@
 기존 Typecast 도구의 월 크레딧 확인·캐시·중단 정책을 재사용한다. 여기서 별도 결제나 합성을 실행하지 않는다.
 원본·제작 설정은 저장소 밖 캐시와 `qa/voice.source.json`, 게임용 파일에는 문구·경로·길이만 둔다.
 
-세 게임 목록(`word-magic/audio/manifest.json`·`order-rush/assets/beginner/voices.json`·`spaceship-coop/assets/audio/manifest.json`)은 synk.im에 그대로 공개되므로 승인 칸 `provider`에 만든 서비스 이름 대신 중립 값 `approved-voice-v1`을 둔다(2026-10-19, 옛 값은 서비스 이름 `typecast`). 만든 길: Typecast API로 해설(10-21 하나 — 10-08 서현 판을 10-17 「해설은 하나」에 맞춰 다시 구움)을 `tools/미니게임_목소리.cjs`로 굽고, `node experiences/beginner-games/sync-banks.cjs`가 세 게임에 복사하며 이 값을 쓴다. 이 값을 승인 조건으로 보는 곳은 주문 폭주 입문 `beginner-core.mjs`(`validateVoiceManifest`)·우주선 `audio.mjs`·SYNK-website 출시 도구 `prepare-play-candidate.mjs`(`inspectVoices`)라, 바꿀 때는 목록과 함께 셋을 같이 바꾼다. `voice.test.cjs`가 세 목록의 값과 도구·목소리 이름이 없음을 본다.
+두 게임 목록(`word-magic/audio/manifest.json`·`order-rush/assets/beginner/voices.json`)은 synk.im에 그대로 공개되므로 승인 칸 `provider`에 만든 서비스 이름 대신 중립 값 `approved-voice-v1`을 둔다(2026-10-19, 옛 값은 서비스 이름 `typecast`). 만든 길: Typecast API로 해설(10-21 하나 — 10-08 서현 판을 10-17 「해설은 하나」에 맞춰 다시 구움)을 `tools/미니게임_목소리.cjs`로 굽고, `node experiences/beginner-games/sync-banks.cjs`가 두 게임에 복사하며 이 값을 쓴다. 이 값을 승인 조건으로 보는 곳은 주문 폭주 입문 `beginner-core.mjs`(`validateVoiceManifest`)·우주선 `audio.mjs`·SYNK-website 출시 도구 `prepare-play-candidate.mjs`(`inspectVoices`)라, 바꿀 때는 목록과 함께 셋을 같이 바꾼다. `voice.test.cjs`가 세 목록의 값과 도구·목소리 이름이 없음을 본다.
 
 10-21 하나 판의 읽기: 끝에 문장부호가 없는 낱말·짧은 말 17줄은 Typecast에 보내는 글에만 마침표를 붙인다(레이싱 낱말과 같은 까닭 — 마침표가 없으면 외치듯 읽어 흐려진다). 세 게임이 목록 `text`를 화면 글과 맞춰 보므로 목록에는 화면 글을 그대로 둔다(`tools/lib/미니게임목소리_게임.cjs`의 `beginnerSpoken`). 굽고 나서 로컬 받아쓰기(medium·large-v3-turbo × 앞뒤 무음 다섯 가지)로 서현 판보다 흐린 줄을 찾아, 같은 글에 시드만 바꾼 판 가운데 가장 또렷한 것을 `tools/minigame-voice-casting.json` `lines`의 `beginner-games/<id>` seed로 남긴다(「사과 주세요.」·「사과 세 개 주세요.」 2001). 한 음절·동음어 줄(「빵」, 「한 개」↔「한계」)은 문맥 없는 받아쓰기가 흔들려 장면 문맥 한 줄과 `temperature=0`으로 판끼리만 견줬다. 「한 개」는 seed·빠르기·마침표를 바꿔도 반쯤 「한계」로 들려(서현 판은 10/10), 레이싱 「년」처럼 「빵 한 개.」로 구워 받은 낱말 시각으로 「한」부터 잘라 쓴다(`BEGINNER_KEEP`, 문맥 받아쓰기 10/10). 받아쓰기는 사람의 청취 확인을 대신하지 않는다.
 
@@ -89,7 +89,7 @@
 
 `node experiences/learning-hub/server.mjs`의 학습 허브에서 입장한다. 현재 준비·검증 상태는 `qa/verification.json`에 남긴다.
 
-개별 원문: [말의 마법사](../word-magic/README.md), [주문 폭주 입문](../order-rush/README.md), [협동 우주선](../spaceship-coop/README.md).
+개별 원문: [말의 마법사](../word-magic/README.md), [주문 폭주 입문](../order-rush/README.md).
 입문 카드에서 두 솔로 게임을 먼저 고를 수 있고, 협동은 두 사람이 같은 서버 주소에 접속한다. localhost 주소는 현재 컴퓨터용이며 공개 서비스 주소가 아니다.
 
 ## 검증 명령과 경계
@@ -98,9 +98,9 @@
 
 상점 추가 전 마감에서는 선택 검사 **83/83**, Atlas 사본 일치, 허브 1280/390/320px 및 세 게임 입구 6개 검사를 통과했습니다. 마법은 320px에서 18퍼즐·확인 6개를 재완주하고 복귀 마감 5흐름을 확인했습니다. 주문은 실제 음성 마감 8흐름과 결과 화면 3크기를 확인했습니다. 우주선은 상점 연결 후 두 브라우저의 실제 18수리·3문항 회상·완주 보상까지 79체크를 통과했습니다. 최신 상점 검사 합계는 위 상점 절을 따릅니다. 각 `qa/` 원문은 전체 완주와 필요한 장면의 저장 fixture 사용, 실제 뒤로가기와 합성 페이지 복귀 이벤트를 구분합니다.
 
-- `node --test experiences/word-magic/core.test.mjs experiences/spaceship-coop/server.test.mjs experiences/order-rush/beginner.test.mjs` — 게임 상태·학습 판정·협동 권한.
+- `node --test experiences/word-magic/core.test.mjs experiences/order-rush/beginner.test.mjs` — 게임 상태·학습 판정.
 - `node --test experiences/beginner-games/voice.test.cjs experiences/learning-hub/server.test.mjs experiences/play-common/kit.test.mjs` — 음성 무결성·실제 허브 연결·비공개 서버 파일·공통 키트.
-- `node experiences/beginner-games/qa/integration.cjs` — 기본 주소 4340, 1280/390/320px 허브 및 세 게임 입구.
+- `node experiences/beginner-games/qa/integration.cjs` — 기본 주소 4340, 1280/390/320px 허브 및 두 게임 입구.
 - `node experiences/beginner-games/qa/voice-check.cjs` — 설치된 로컬 음성 인식만 사용, 네트워크·추가 비용 없음. 26개 요청 의미와 받아쓰기 대조. 사람의 청취 확인과는 구분한다.
 
 각 게임 `qa/`에는 실제 MP3를 재생한 완주와 오류·재접속·저장 시험 및 화면을 둔다. 소리가 끝났다는 브라우저 기록은 사람의 청취·학습 효과·재미 검증을 대신하지 않는다.

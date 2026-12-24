@@ -10,21 +10,29 @@ const { pathToFileURL } = require('node:url');
 
 const C = require('./src/copy.js');
 const A = require('./src/app.js');
-const T4 = require('../lab-topik4/src/copy.js');
 
+// 홈페이지 문의 구글 폼의 주소와 질문 번호. 폼을 새로 만들지 않는 한 바뀌지 않고, 하나라도 다르면 등록이 조용히 거절된다.
+const FORM_FIELDS = {
+  action: 'https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse',
+  email: 'emailAddress',
+  type: 'entry.1425474537',
+  body: 'entry.1372278933',
+  consent: 'entry.1000387687',
+  consentValue: '위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.',
+};
 const FORM_PAGE_OPTIONS = {
-  // 홈페이지 문의 구글 폼(2026-10-23 현행 분류)의 최종 선택지 글. experiences/lab-topik4/app.test.js와 같은 목록.
+  // 홈페이지 문의 구글 폼(2026-10-23 현행 분류)의 최종 선택지 글.
   type: ['LAB · 한국어 교육', 'SHIFT · 학교·기업·기관 AI 강의', 'SHIFT · AI 강사·진로 강사 에이전시', 'SHIFT · AI 업무 자동화', 'PATH · 유학·취업 연계', 'PULSE · 제작 협업·작품 이용·광고', '출시 소식 문의'],
   consent: ['위 안내를 읽고, 문의 답변을 위한 개인정보 수집·이용에 동의합니다.'],
 };
 
-test('폼 고정 값은 구글 폼 선택지 글과 같고, 질문 번호는 같은 폼을 쓰는 쪽과 같다', () => {
+test('폼 고정 값은 구글 폼 선택지 글과 같고, 주소와 질문 번호는 홈페이지 문의 폼 그대로다', () => {
   assert.ok(FORM_PAGE_OPTIONS.type.includes(C.FORM.typeValue));
   assert.ok(FORM_PAGE_OPTIONS.consent.includes(C.FORM.consentValue));
   // 화면 동의 글은 이 쪽의 목적(출시 안내)을 밝히고, 기록은 폼의 고정 선택지 글이다.
   assert.match(C.ko.consent, /출시 안내를 위한 개인정보 수집·이용에 동의합니다/);
   assert.ok(!/문의 답변/.test(C.ko.consent));
-  for (const k of ['action', 'email', 'type', 'body', 'consent', 'consentValue']) assert.equal(C.FORM[k], T4.FORM[k], k);
+  for (const [k, value] of Object.entries(FORM_FIELDS)) assert.equal(C.FORM[k], value, k);
 });
 
 /** 앱 이름을 뺀 글(이름 속 숫자를 약속으로 읽지 않게). */

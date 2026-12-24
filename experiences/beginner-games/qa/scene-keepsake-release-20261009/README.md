@@ -15,9 +15,9 @@
 | 문제 | 재현과 수정 |
 |---|---|
 | 공개 경로 중복 | 공개 변환기가 동적으로 합치는 학습 주소에 `/try/`를 다시 붙일 수 있었다. runtime `gamePath`로 만들고 실제 변환 bundle을 VM에서 실행했다. [public-route.test.mjs](public-route.test.mjs) |
-| 마법의 다른 기기 진도 손실 | 보관함 읽기가 저장의 관찰 기준을 바꾸면서 옛 화면 진도를 정상 저장할 수 있었다. 초기/직전 원문과 최신 원문을 비교해 본편 변경 시 쓰기를 멈추고, 보관 작품만 바뀌었을 때만 병합한다. [독립 전후 재현](../../../spaceship-coop/qa/scene-keepsake-data-review-20261009/README.md) |
+| 마법의 다른 기기 진도 손실 | 보관함 읽기가 저장의 관찰 기준을 바꾸면서 옛 화면 진도를 정상 저장할 수 있었다. 초기/직전 원문과 최신 원문을 비교해 본편 변경 시 쓰기를 멈추고, 보관 작품만 바뀌었을 때만 병합한다. [독립 전후 재현](https://github.com/unmet23-lab/synk-appsscript/blob/88aeea8efb6f7284a7897588b7603eb5ac3e1a71/experiences/spaceship-coop/qa/scene-keepsake-data-review-20261009/README.md) |
 | 첫 가게의 같은 저장 경계 | 공통 보상 안내의 읽기도 게임의 관찰 기준을 바꿀 수 있었다. 계정 snapshot의 허용된 기록만 읽고 관찰 기준을 전진시키지 않도록 수정했다. 실제 WORLD host에서 이전 코드의 진도 덮어쓰기와 현재 충돌/보존을 확인했다. [reward-cas.test.mjs](reward-cas.test.mjs) |
-| 종료된 탐험의 복습 버튼 | 다른 창으로 탐험이 넘어간 상태에서 보이는 복습 버튼이 아무 반응이 없었다. 중단되어 입구로 돌아온 상태만 허용하고 정상 협동 중에는 차단한다. [집중 검증](../../../spaceship-coop/qa/scene-keepsake-release-review-20261009/README.md) |
+| 종료된 탐험의 복습 버튼 | 다른 창으로 탐험이 넘어간 상태에서 보이는 복습 버튼이 아무 반응이 없었다. 중단되어 입구로 돌아온 상태만 허용하고 정상 협동 중에는 차단한다. [집중 검증](https://github.com/unmet23-lab/synk-appsscript/blob/88aeea8efb6f7284a7897588b7603eb5ac3e1a71/experiences/spaceship-coop/qa/scene-keepsake-release-review-20261009/README.md) |
 
 ## 확인 범위
 

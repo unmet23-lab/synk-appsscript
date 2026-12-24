@@ -126,16 +126,12 @@ test('account classrooms serve teacher UI and Town assets while model, answer ke
   for(const route of ['/teacher-world/?account=1','/teacher-world/app.mjs','/teacher-world/workspace-overview.mjs','/teacher-world/workspace-overview.css','/teacher-world/sharing-fence.mjs','/synk-account/world-classroom.css','/synk-town/linked.html','/synk-town/engine/loom-motion.js'])assert.ok(targetFor(route),route);
   for(const route of ['/teacher-world/model.mjs','/teacher-world/account-service.mjs','/teacher-world/learning-runs.mjs','/teacher-world/.local/linked-state.json','/synk-town/core.mjs','/synk-town/server.mjs'])assert.equal(targetFor(route),null,route);
 });
-test('beginner games expose playable assets but keep cooperative authority and QA private', async () => {
-  for (const route of ['/word-magic/', '/word-magic/atlas-learning.js', '/word-magic/audio/grow.mp3', '/order-rush/beginner.html', '/spaceship-coop/', '/spaceship-coop/assets/audio/red.mp3']) assert.ok(targetFor(route), route);
-  for (const route of ['/spaceship-coop/core.mjs', '/spaceship-coop/server.mjs', '/spaceship-coop/server.test.mjs', '/spaceship-coop/qa/data.json', '/word-magic/core.test.mjs', '/word-magic/qa/data.json']) assert.equal(targetFor(route), null, route);
+test('beginner games expose playable assets but keep QA private', async () => {
+  for (const route of ['/word-magic/', '/word-magic/atlas-learning.js', '/word-magic/audio/grow.mp3', '/order-rush/beginner.html']) assert.ok(targetFor(route), route);
+  for (const route of ['/spaceship-coop/', '/word-magic/core.test.mjs', '/word-magic/qa/data.json']) assert.equal(targetFor(route), null, route);
   const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
-    assert.equal((await fetch(base + '/api/spaceship/health').then(r=>r.json())).service, 'spaceship-coop');
-    const room = await fetch(base + '/api/spaceship/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: 'integration-room-20261008' }) }).then(r=>r.json());
-    assert.match(room.code, /^[A-Z2-9]{6}$/);
-    assert.ok(room.token.length >= 16);
     const audio = await fetch(base + '/word-magic/audio/grow.mp3', { headers: { Range: 'bytes=0-31' } });
     assert.equal(audio.status, 206); assert.equal((await audio.arrayBuffer()).byteLength, 32);
   } finally { await new Promise(resolve => server.close(resolve)); }
@@ -144,7 +140,7 @@ test('shared origin serves executable common bundles with nosniff-safe MIME', as
   const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const origin = `http://127.0.0.1:${server.address().port}`;
-    for (const route of ['/', '/learning-hub/app.js', '/learning-hub/atlas-learning.js', '/korean-rhythm/atlas-learning.js', '/order-rush/core.mjs', '/spaceship-coop/starbook.mjs', '/consult/core/domain.js', '/consult/core/interpretation.js', '/consult/core/engine.js', '/consult/core/personalization.js', '/atlas-lab/meeting.mjs', '/atlas-lab/meeting-ui.mjs', '/atlas-lab/discovery.mjs', '/atlas-lab/discovery-ui.mjs']) {
+    for (const route of ['/', '/learning-hub/app.js', '/learning-hub/atlas-learning.js', '/korean-rhythm/atlas-learning.js', '/order-rush/core.mjs', '/consult/core/domain.js', '/consult/core/interpretation.js', '/consult/core/engine.js', '/consult/core/personalization.js', '/atlas-lab/meeting.mjs', '/atlas-lab/meeting-ui.mjs', '/atlas-lab/discovery.mjs', '/atlas-lab/discovery-ui.mjs']) {
       const response = await fetch(origin + route); assert.equal(response.status, 200, route);
       assert.match(response.headers.get('content-type'), route === '/' ? /text\/html/ : /text\/javascript/);
       await response.arrayBuffer();
@@ -170,7 +166,7 @@ test('WORLD wardrobe serves its CSS, lazy ESM bundle and exact image assets with
     '/synk-account/assets/wardrobe/unknown.webp', '/synk-account/assets/wardrobe/private.json',
     '/synk-account/dist/wardrobe-three.js.map', '/synk-account/dist/unknown.js',
     '/synk-account/qa/wardrobe-20261008/browser-validation.json',
-    '/synk-account/tests/wardrobe-three-preview.test.mjs', '/mascot-render-lab/three/renderer.mjs',
+    '/synk-account/tests/wardrobe-three-preview.test.mjs',
   ];
   const server = createServer(); await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {

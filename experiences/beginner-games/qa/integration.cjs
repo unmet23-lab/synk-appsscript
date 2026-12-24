@@ -10,7 +10,7 @@ const origin = process.env.SYNK_BEGINNER_ORIGIN || 'http://127.0.0.1:4340';
    page.on('pageerror',e=>errors.push(e.message));
    await page.goto(origin+'/learning-hub/',{waitUntil:'networkidle'});
    const links=await page.locator('.beginner-games>a').evaluateAll(rows=>rows.map(a=>a.getAttribute('href')));
-   assert.deepEqual(links,['/word-magic/','/order-rush/beginner.html','/spaceship-coop/']);
+   assert.deepEqual(links,['/word-magic/','/order-rush/beginner.html']);
    const failures=await page.locator('.beginner img').evaluateAll(rows=>rows.filter(i=>!i.complete||!i.naturalWidth).map(i=>i.src));assert.deepEqual(failures,[]);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'hub overflow '+width);
    await page.screenshot({path:path.join(__dirname,`hub-${width}.png`),fullPage:true});
@@ -35,7 +35,7 @@ const origin = process.env.SYNK_BEGINNER_ORIGIN || 'http://127.0.0.1:4340';
    assert.equal(await page.locator('#beginner-title').isVisible(),true);
    assert.deepEqual(errors,[]);results.push({width,links,errors,images:'loaded',overflow:false,cardOverlap:false,keyboardJump:'passed',playAndReturn:'passed'});await page.close();
   }
-  for (const [id,route] of [['magic','/word-magic/'],['order','/order-rush/beginner.html'],['spaceship','/spaceship-coop/']]) {
+  for (const [id,route] of [['magic','/word-magic/'],['order','/order-rush/beginner.html']]) {
    const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],failed=[];
    page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)failed.push(r.url())});
    await page.goto(origin+route,{waitUntil:'networkidle'});await page.screenshot({path:path.join(__dirname,id+'-390.png'),fullPage:true});

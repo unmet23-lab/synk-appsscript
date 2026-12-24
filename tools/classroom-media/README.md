@@ -2,7 +2,7 @@
 
 **현재 상태: 2026-10-09 리허설·운영 DB 및 수업 API 반영 완료, 교실 프로그램은 로컬 검증 단계.** 실제 SYNK LAB 채널의 생성·업로드·송출, 학생 재생, OBS 실기기 이벤트는 아직 실행하지 않았다. 서버의 반 영상 설정·이용권·전용 sync 비밀도 아직 없으며, 학생 앱과 교실 프로그램 설치가 남았다. [배포·검증 기록](../../docs/_ops/qa/classroom-release-20261009/README.md)에 완료 범위를 구분했다. 추가 유료 서비스 가입이나 결제가 없다. Node 22 이상, OBS 29 이상과 기존 YouTube OAuth 자격을 사용한다. 이전 버전의 시험 통과를 새 버전의 운영 검증으로 사용하지 않는다.
 
-2026-10-22 반 리허설([첫 연락 준비 목록 4절](../../experiences/lab-topik4/첫연락_준비목록.md#rehearsal))에서 온라인 반 예시 설정으로 이 도구에 가짜 YouTube만 끼워 운영 판 classroom-sync까지 예정 → live → processing → ready를 보냈고, WORLD 「우리 반 수업」이 그대로 따라 바뀌었다(순번 1~4). 실제 채널·OBS·학생 재생은 그 확인에 들지 않는다.
+2026-10-22 반 리허설([첫 연락 준비 목록 4절](https://github.com/unmet23-lab/synk-appsscript/blob/88aeea8efb6f7284a7897588b7603eb5ac3e1a71/experiences/lab-topik4/첫연락_준비목록.md#rehearsal))에서 온라인 반 예시 설정으로 이 도구에 가짜 YouTube만 끼워 운영 판 classroom-sync까지 예정 → live → processing → ready를 보냈고, WORLD 「우리 반 수업」이 그대로 따라 바뀌었다(순번 1~4). 실제 채널·OBS·학생 재생은 그 확인에 들지 않는다.
 
 장비 선정·스마트폰·착용 마이크·OBS 설정·교사 운영 순서는 [교실 세팅 안내](교실세팅.md)를 따른다. 사용자 확인상 장비는 아직 미정이며 원격 학생은 영상과 소리만 시청하므로 이번 운영에는 화상회의가 필요 없다.
 

@@ -544,7 +544,7 @@ const orderRush = {
 
 // Three beginner games share one small narration bank and the existing credit/cache safeguards.
 // 낱말·짧은 말(끝에 문장부호가 없는 줄)은 레이싱 낱말처럼 끝에 마침표를 붙여 읽는다(10-21 하나로 다시 구울 때) — 마침표가 없으면 외치듯 읽어 흐려진다.
-// 세 게임이 목록의 text를 화면 글과 맞춰 보니(word-magic SPELLS·spaceship WORDS·order-rush VOICE_LINES) 목록에는 화면 글을 그대로 둔다.
+// 두 게임이 목록의 text를 화면 글과 맞춰 보니(word-magic SPELLS·order-rush VOICE_LINES) 목록에는 화면 글을 그대로 둔다.
 // 「한 개」만 따로 읽으면 받아쓰기가 seed·빠르기·마침표와 상관없이 반쯤 「한계」로 듣는다(10-21, 문장 속 「한 개」와 서현 판은 맞게 들음).
 // 레이싱 「년」처럼 「빵 한 개.」로 구워 받은 원본의 낱말 시각으로 「한」부터 잘라 쓴다(keepWord).
 const BEGINNER_KEEP = { 'count-1': { text: '빵 한 개.', keep: '한' } };
