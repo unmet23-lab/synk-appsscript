@@ -6,7 +6,7 @@
 //   접수 창구(PULSE 의뢰서, 크몽 영상 상품)는 「여는날」 전에 열려 있거나 그날부터 닫혀 있으면 날마다 알리고, 그날 제대로 열린 것은 한 번만 싣는다(12-24).
 //   여는 날 이레 앞부터는 휴가나 접수 쉬기가 그날에 끝나게 되어 있는지도 본다. 그날이 되기 전에 고칠 틈을 남긴다.
 //   크몽 전자책 코드 전달과 새 문의 확인은 이 PC의 Codex 앱이 매시간 돌리는 예약이다. 꺼져 있거나 「늦음시간」 넘게 끝까지 돌지 못했으면 알리고,
-//   돈을 냈는데 코드가 나갔는지 확인되지 않은 주문과 보낼 자료가 바뀐 것도 알린다(12-25). 주문과 손님 내용은 열지 않는다.
+//   그 예약이 앱 안에만 남긴 알림 말, 돈을 냈는데 코드가 나갔는지 확인되지 않은 주문, 보낼 자료가 바뀐 것도 알린다(12-25).
 //   읽기만 하고 로그인, 브라우저, AI를 쓰지 않는다. 기대값은 docs/마케팅/판매처_공개점검.json에 있다.
 //   node tools/판매처점검.mjs [--json]   지금 상태를 보인다(알림 기록은 쓰지 않는다)
 import fs from 'node:fs';
@@ -96,9 +96,9 @@ export function 저절로여는날(꼴, j) {
   const m = /^(?:20)?(\d\d)\.(\d\d)\.(\d\d)(?!\d)/.exec(j?.COMMON?.vacation?.expired_at || '');
   return m ? `20${m[1]}-${m[2]}-${m[3]}` : '';
 }
-// 한 대화에 이어 도는 예약이 답을 남기고 끝난 마지막 때. 앱이 적는 last_run_at은 시작한 때라, 사용량 한도나 오류로
-// 아무것도 못 하고 끝난 회차에도 새로 찍힌다. 기록의 끝부분만 읽고 글 내용은 보지 않는다.
-function 끝까지돈때(집, 대화) {
+// 한 대화에 이어 도는 예약이 답을 남기고 끝난 마지막 때와, 하루 안에 남긴 알림 말. 앱이 적는 last_run_at은 시작한 때라 사용량 한도나
+// 오류로 아무것도 못 하고 끝난 회차에도 새로 찍힌다. 알림 말은 앱 안에만 보여 12월 24일 13시에 브라우저가 멈춘 것을 아무도 몰랐다.
+function 최근회차(집, 대화, 지금) {
   const 방들 = ['sessions', 'archived_sessions'].map((방) => path.join(집, 방)).filter((방) => fs.existsSync(방));
   const [파일] = 방들.flatMap((방) => fs.readdirSync(방, { recursive: true }).filter((f) => f.endsWith(`${대화}.jsonl`)).map((f) => path.join(방, f)));
   if (!파일) throw 꼴오류('예약이 붙은 대화 기록이 없다');
@@ -107,18 +107,23 @@ function 끝까지돈때(집, 대화) {
     const 크기 = fs.fstatSync(fd).size;
     const 꼬리 = Buffer.alloc(Math.min(크기, 8 * 1024 * 1024));
     fs.readSync(fd, 꼬리, 0, 꼬리.length, 크기 - 꼬리.length);
+    const r = { 지난: 0, 남긴말: [] };
     for (const 줄 of 꼬리.toString('utf8').split('\n').reverse()) {
       if (!줄.includes('"task_complete"')) continue;
-      try {
-        const j = JSON.parse(줄);
-        if (j.payload?.type === 'task_complete' && j.payload.last_agent_message) return Date.parse(j.timestamp) || 0;
-      } catch { /* 읽기 시작한 자리에서 잘린 줄 */ }
+      let j;
+      try { j = JSON.parse(줄); } catch { continue; } // 읽기 시작한 자리에서 잘린 줄
+      const 때 = Date.parse(j.timestamp), 답 = j.payload?.type === 'task_complete' && j.payload.last_agent_message;
+      if (!답 || !때) continue;
+      r.지난 ||= 때;
+      if (지금 - 때 > 하루ms) break;
+      const 말 = /<decision>\s*NOTIFY\s*<\/decision>\s*<message>([\s\S]*?)<\/message>/.exec(답)?.[1];
+      if (말) r.남긴말.unshift(`${때말(때)} ${꺾쇠(자르기(말.replace(/\s+/g, ' ').trim(), 120))}`);
     }
-    return 0;
+    return { ...r, 남긴말: r.남긴말.slice(-3) };
   } finally { fs.closeSync(fd); }
 }
 // Codex 앱이 돌리는 예약의 상태와 마지막으로 돈 때. 같은 이름이 둘이면 켜진 것을 본다.
-async function 코덱스예약(이름, env) {
+async function 코덱스예약(이름, env, 지금) {
   const 집 = env.CODEX_HOME || path.join(os.homedir(), '.codex');
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(path.join(집, 'sqlite', 'codex.db'), { readOnly: true, timeout: 2000 });
@@ -126,7 +131,7 @@ async function 코덱스예약(이름, env) {
   try {
     줄 = db.prepare("SELECT status, last_run_at, target_thread_id FROM automations WHERE name = ? ORDER BY status = 'ACTIVE' DESC, last_run_at DESC LIMIT 1").get(이름);
   } finally { db.close(); }
-  return { 상태: 줄?.status || '', 지난: 줄?.target_thread_id ? 끝까지돈때(집, 줄.target_thread_id) : Number(줄?.last_run_at) || 0 };
+  return { 상태: 줄?.status || '', ...줄?.target_thread_id ? 최근회차(집, 줄.target_thread_id, 지금) : { 지난: Number(줄?.last_run_at) || 0, 남긴말: [] } };
 }
 // 전달 기록(tools/책자동화/크몽전달.mjs)은 주문을 맡을 때 「<주문>.claim」을, 보낸 것을 확인한 뒤 「<주문>/sent」를 남긴다.
 // 맡은 지 한 시간이 넘도록 보낸 표시가 없으면 돈을 낸 손님이 기다리고 있을 수 있다. 손으로 챙긴 뒤에도 기록은 그대로 남으니
@@ -142,7 +147,7 @@ function 못보낸주문(폴더, 지금) {
 // 전달 예약도 같은 운영 사본의 이 모듈로 보낸다. 모듈이 열리지 않으면 코드도 나가지 못하니 준비가 안 된 것으로 본다.
 const 전달준비 = async () => (await import('./책자동화/크몽전달.mjs')).preflight().status === 'ready';
 export async function 예약읽기(z, { 지금 = Date.now(), env = process.env, 켜진시간 = os.uptime() / 3600, 자료확인 = 전달준비 } = {}) {
-  const r = { ok: true, ...await 코덱스예약(z.예약, env), 켜진시간 };
+  const r = { ok: true, ...await 코덱스예약(z.예약, env, 지금), 켜진시간 };
   if (!z.전달기록) return r;
   const 폴더 = path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', z.전달기록);
   return { ...r, 준비: await 자료확인().catch(() => false), 못보냄: 못보낸주문(폴더, 지금) };
@@ -225,6 +230,10 @@ function 예약판정(z, r, { 지금, 줄들, 알림, 끝 }) {
     알림(`storefront-unsent-${z.id}`, `코드가 나갔는지 확인 안 된 주문 ${r.못보냄}건`,
       `돈을 낸 손님이 코드를 못 받고 기다리고 있을 수 있어요. 크몽 판매 관리에서 그 손님과의 대화를 열어 확인해 주세요.${끝}`);
   }
+  if (r.남긴말?.length) {
+    본것.push(`남긴 말 ${r.남긴말.length}개`);
+    알림(`storefront-said-${z.id}`, `${z.이름}에서 온 소식`, `${r.남긴말.join(' ')}${끝}`);
+  }
   if (r.준비 === false) {
     본것.push('보낼 자료가 맞지 않음');
     알림(`storefront-supply-${z.id}`, `${z.이름}에 쓸 자료가 맞지 않음`,
@@ -235,7 +244,7 @@ function 예약판정(z, r, { 지금, 줄들, 알림, 끝 }) {
 }
 
 // 읽은 결과와 지난 기록으로 오늘 알릴 것을 정한다. 네트워크와 파일을 만지지 않는다.
-//   결과들[자리 id] = { ok: true, 편들 } | { ok: true, html } | { ok: true, 열림, 저절로 } | { ok: true, 상태, 지난, 켜진시간, 준비, 못보냄 } | { ok: false, 까닭 }
+//   결과들[자리 id] = { ok: true, 편들 } | { ok: true, html } | { ok: true, 열림, 저절로 } | { ok: true, 상태, 지난, 남긴말, 켜진시간, 준비, 못보냄 } | { ok: false, 까닭 }
 //   상태 = { 통과: { '자리/편' 또는 '자리/열림': 알림이 나간 날 }, 실패: { 자리: { 처음, 까닭 } } }
 //   새상태에는 실패 기록만 바뀌어 있다. 심사 통과는 새통과로 돌려주고, 알림이 실제로 나간 뒤 통과기록이 적는다.
 export function 판정({ 설정, 결과들 = {}, 상태 = {}, 지금 = Date.now() }) {
