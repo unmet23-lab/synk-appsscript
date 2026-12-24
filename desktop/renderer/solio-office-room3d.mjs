@@ -54,6 +54,8 @@ const EVE_MS = 1600;
 const WIDE = 1.25;
 /* 뒤 친구의 몸이나 소품 바로 앞에 있는 앞줄 친구. 다가가면 흐림 위로 올려, 저는 뛰어도 또렷하고 뒤는 고르게 흐리다(묶기.py의 LIFT) */
 const LIFT = new Set(['bito', 'solio']);
+/* 일하는 영상에서 앞을 보는 자세와 가장 가까운 때(초). 두 친구는 첫 장에서 고개를 깊이 숙이고 있어, 몸짓을 마치고 일로 돌아갈 때 여기부터 튼다. 나머지는 첫 장이 가장 가깝다 */
+const CALM = { bito: 2.6, moru: 2.8 };
 /* 방을 자리에 가득 채운다. 넓은 창에서는 제목이 얹힌 벽 위쪽부터 접되, 뒷줄 친구의 머리와 잎(위에서 0.21)은 한 줄 제목(아래 끝 64px) 밑에 남긴다 */
 export const roomHeight = (w, h) => Math.max(h, Math.min(w * PH / PW, h * 1.13, (h - 68) / 0.79));
 /* 두 줄로 선 제목(위 73px, 글자 25~36px)이 유주의 머리와 잎, 모루의 머리, 벽 선반의 물건에 닿는 낮은 창인지. 그때 제목은 보기 단추 옆 한 줄로 간다.
@@ -125,6 +127,8 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
   /* 한 번이라도 불러온 영상. 되감는 동안 준비 상태(readyState)는 잠깐 1로 내려가지만 loadeddata는 다시 오지 않으니, 준비됐는지는 여기서 본다 */
   const loaded = new WeakSet();
   const play = v => { try { v.play?.()?.catch?.(() => {}); } catch { /* 영상을 못 열어도 첫 장 그림이 남는다 */ } };
+  /* 지금 모습의 영상을 튼다. 솔리오는 일을 시작하자마자 옆으로 구르므로, 다 스며들 때까지는 첫 장에 세워 둔다. 구르며 스며들면 공이 둘로 비친다 */
+  const stir = c => { const A = ACT[c], v = A.cur; if (!(A.fade && c === 'solio' && v.dataset.clip === 'work')) play(v); };
   function clip(c, name) {
     const A = ACT[c];
     if (A.clips[name]) return A.clips[name];
@@ -136,7 +140,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     v.poster = roomSrc(`${c}_${name}.webp`);
     v.src = roomSrc(`${c}_${name}.webm`);
     // 창이 잠깐 가려지면 브라우저가 소리 없는 영상을 전기를 아끼려고 멈춘다. 다시 보이는데 멈춰 있으면 이어서 튼다
-    v.addEventListener('pause', () => later(() => { if (ACT[c].cur === v && v.paused && !v.ended && daylit()) play(v); }, 400));
+    v.addEventListener('pause', () => later(() => { if (ACT[c].cur === v && v.paused && !v.ended && daylit()) stir(c); }, 400));
     return (A.clips[name] = v);
   }
   /* 쓰지 않는 영상은 놓아 준다. 이 PC 안의 파일이라 다시 열어도 바로 선다.
@@ -161,11 +165,11 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
       if (A.next) { A.want++; A.next = null; }
       if (v.ended) v.currentTime = 0;   // 되풀이를 켜면 ended가 꺼지므로 먼저 본다
       v.loop = true;
-      if (v.paused && awake()) play(v);
+      if (v.paused && awake()) stir(c);
       return;
     }
-    const ticket = ++A.want;
-    let left = times;
+    const ticket = ++A.want, calm = A.cur && name === 'work' && !still() ? CALM[c] || 0 : 0;
+    let left = times + (calm ? 1 : 0);   // 앞을 보는 장부터 틀면 첫 바퀴는 조각이다. 온전한 바퀴를 따로 센다
     A.next = v;
     v.loop = !times;
     v.onended = times ? () => { if (ticket !== A.want) return; if (--left > 0) { v.currentTime = 0; play(v); } else show(c, A.base); } : null;
@@ -178,10 +182,17 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
       A.next = null;
       if (before !== v) {
         const soft = !!before && awake();
+        if (soft && c === 'solio' && before.dataset.clip === 'work' && before.ended) before.currentTime = 0;   // 구르기의 마지막 장은 제자리의 바로 앞이다. 제자리인 첫 장으로 돌려놓고 바꾼다
         v.classList.toggle('in', soft);
+        v.classList.toggle('nap', name === 'sleep' || before?.dataset.clip === 'sleep');   // 눕고 일어날 때만 천천히 스며든다. 깨어 있는 몸짓끼리 천천히 겹치면 고개를 든 얼굴과 숙인 얼굴이 함께 비쳐 눈이 넷이 된다
         A.box.append(v);
         // 다 덮인 뒤에 앞의 영상을 내린다. 장이 밀리는 PC에서 친구가 잠깐 비치지 않게 시간이 아니라 스며들기의 끝을 본다
-        const mark = {}, done = () => { if (A.fade !== mark) return; A.fade = null; letGo(c); const go = A.after; A.after = null; go?.(); };
+        const mark = {}, done = () => {
+          if (A.fade !== mark) return;
+          A.fade = null; letGo(c);
+          const go = A.after; A.after = null; go?.();
+          if (A.cur === v && v.paused && !v.ended && daylit()) stir(c);   // 첫 장에서 기다리던 솔리오가 구르기 시작한다
+        };
         A.fade = mark;
         // 끝 신호가 오지 않는 때(움직임 줄이기로 바뀜, 방이 잠깐 떼어짐)에는 정말 다 덮였는지 보고 내린다
         const look = () => { if (A.fade === mark) { if (el.isConnected && +win?.getComputedStyle?.(v).opacity < 1) later(look, 300); else done(); } };
@@ -189,7 +200,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
         else done();
         if (seen) tags();   // 엎드리거나 일어서면 말풍선도 머리를 따라간다
       }
-      if (awake()) play(v);
+      if (awake()) stir(c);
       // 영상을 못 읽어도 첫 장 그림은 보이고, 제자리로 돌아온다
       if (v.error && times) later(() => { if (ticket === A.want) show(c, A.base); }, 1600);
     };
@@ -204,6 +215,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     const had = loaded.has(v) || v.readyState >= 2 || !!v.error;   // 아래에서 되감기 전에 본다
     // 처음 들어섰을 때 여섯이 한 박자로 움직이지 않게 되풀이의 다른 자리에서 시작한다
     if (!times && !A.cur && !(v.readyState >= 1)) v.addEventListener('loadedmetadata', () => { if (!still() && v.duration > 0) v.currentTime = Math.random() * v.duration * 0.8; }, { once: true });
+    else if (calm) v.currentTime = calm;
     else if (v.readyState) v.currentTime = 0;
     if (had || !A.cur) turn();
     else { v.addEventListener('loadeddata', turn, { once: true }); v.addEventListener('error', turn, { once: true }); }
@@ -213,7 +225,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     if (night) { if (eve && awake()) play(night); else { night.pause?.(); if (still() && night.readyState) night.currentTime = 0; } }
     for (const c of CHARS) {
       const v = ACT[c].cur;
-      if (v && up) { play(v); continue; }
+      if (v && up) { stir(c); continue; }
       for (const x of Object.values(ACT[c].clips)) x.pause?.();   // 스며들며 내려가던 앞의 영상까지 함께 멈춘다
       if (v && still() && v.readyState) v.currentTime = 0;
     }

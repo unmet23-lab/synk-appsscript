@@ -31,10 +31,14 @@ window.play = async (rounds, seed) => {
     const draw = () => room.render({ sel, listed: Object.values(cur).reduce((a, v) => a + v[1], 0), rows: BOT_ORDER.map(b => ({ bot: b, state: cur[b][0], n: cur[b][1], sel: b === sel, word: '', nick: PAL[b].nick, name: BOTS[b].name, lv: 1, say: '' })) }, { flat: false });
     host.append(room.el); draw();
     // 친구마다 겹친 영상들의 진하기를 합친 값. 바탕 그림에는 친구가 없어서 1보다 작으면 그만큼 비친다
-    const thin = {}, look = setInterval(() => {
+    const thin = {}; let early = null;
+    const look = setInterval(() => {
       for (const c of CHARS) {
         const vs = [...room.el.querySelectorAll('.or-who[data-c="' + c + '"] video')], cover = 1 - vs.reduce((a, v) => a * (1 - getComputedStyle(v).opacity), 1);
         if (vs.length && cover < (thin[c]?.[0] ?? .9)) thin[c] = [cover, past()];
+        // 솔리오는 일하며 옆으로 구른다. 앞의 영상 위로 다 스며들기 전에 구르면 공이 둘로 보인다
+        const up = vs.at(-1);
+        if (c === 'solio' && vs.length > 1 && up.dataset.clip === 'work' && !up.paused && getComputedStyle(up).opacity < 1) early ??= past();
       }
     }, 10);
     steps.push('0 ' + BOT_ORDER.map(b => b + '=' + cur[b][0]).join(' '));
@@ -43,6 +47,7 @@ window.play = async (rounds, seed) => {
       if (rnd() < .15) { sel = pick(BOT_ORDER); steps.push(past() + ' 고름 ' + sel); room.near(); }
       else { const b = pick(BOT_ORDER), s = pick(['work', 'check', 'done', 'rest']); cur[b] = [s, s === 'check' ? 1 + Math.floor(rnd() * 3) : 0]; steps.push(past() + ' ' + b + '=' + s); }
       draw();
+      if (rnd() < .4) { await wait(rnd() * 250); draw(); }   // 모습이 바뀌는 사이에 한 번 더 그려지는 때
     }
     // 걸린 몸짓이 끝나고 모두 제 모습으로 돌아올 때까지. 바쁜 PC에서는 영상이 느리게 가니 넉넉히 기다린다
     const top = c => room.el.querySelector('.or-who[data-c="' + c + '"]').lastElementChild, left = new Map(BOT_ORDER.map(b => [PAL[b].c, poseOf(b, cur[b][0])]));
@@ -51,6 +56,7 @@ window.play = async (rounds, seed) => {
     }
     const bad = [...left].map(([c, want]) => { const v = top(c); return c + (v?.paused ? ' 멈춤' : ' 모습이 다름') + ' · 있어야 할 모습 ' + want + ' · 지금 ' + v?.dataset.clip + ' ' + v?.currentTime.toFixed(2) + '초' + (v?.ended ? ' 끝남' : ''); });
     clearInterval(look);
+    if (early !== null) bad.push('솔리오가 ' + early + ' 때 다 덮이기 전에 구름');
     for (const c in thin) bad.push(c + ' 비침 · ' + thin[c][1] + ' 때 진하기 ' + thin[c][0].toFixed(2));
     out.push({ round: k, bad, steps });
     room.dispose();

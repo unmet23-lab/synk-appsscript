@@ -174,17 +174,17 @@ test('좁은 판에서는 방의 이름표가 숨고 봇 줄이 대신한다. �
 });
 
 /* 영상이 도는 방. 가짜 화면에는 영상이 없어 읽힌 정도와 재생만 흉내 낸다 */
-function reel(ready = 4) {
+function reel(ready = 4, calm = false) {
   const { window, document } = createMiniWindow({ width: 1440, height: 940 }), make = document.createElement.bind(document);
   document.createElement = tag => {
     const n = make(tag);
     if (tag === 'video') Object.assign(n, { readyState: ready, duration: 3, currentTime: 0, paused: true, ended: false, play() { n.paused = false; return Promise.resolve(); }, pause() { n.paused = true; }, load() {} });
     return n;
   };
-  const room = createOfficeRoom(document, { btn: () => document.createElement('button') });
+  const room = createOfficeRoom(document, { btn: () => document.createElement('button'), reduced: () => calm });
   document.body.append(room.el);
   for (const k of ['clientWidth', 'clientHeight']) Object.defineProperty(room.el, k, { value: 1000 });   // 보이는 방이라야 영상이 돈다
-  const put = (over, ui) => { const sc = scene(ui); for (const r of sc.rows) Object.assign(r, over[r.bot]); room.render(sc, { flat: false }); };
+  const put = (over, ui, more) => { const sc = { ...scene(ui), ...more }; for (const r of sc.rows) Object.assign(r, over[r.bot]); room.render(sc, { flat: false }); };
   const vids = c => [...room.el.querySelectorAll(`.or-who[data-c="${c}"] video`)];
   const now = c => vids(c).at(-1), covered = c => now(c).dispatchEvent(new window.Event('transitionend'));   // 맨 위의 영상이 다 스며들었다
   return { window, room, put, vids, now, covered };
@@ -242,7 +242,7 @@ test('틈틈이 일하는 친구는 돌아가며 하나씩이다. 첫날처럼 �
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { room, put, now, covered } = reel(), clip = c => now(c).dataset.clip;
   const all = (state, over = {}) => put({ ...Object.fromEntries(BOT_ORDER.map(b => [b, { state, n: 0 }])), ...over });
-  const wait = () => t.mock.timers.tick(13100), done = c => { covered(c); now(c).onended(); now(c).onended(); covered(c); };
+  const wait = () => t.mock.timers.tick(13100), done = c => { covered(c); for (let i = 0; i < 4 && !now(c).loop; i++) now(c).onended(); covered(c); };
   all('rest', { design: { state: 'off', n: 0 } });
   t.mock.timers.tick(6000);
   for (let i = 0; i < 3; i++) {
@@ -338,6 +338,78 @@ test('앞의 영상은 화면에서 먼저 빼고 파일은 조금 뒤에 놓는
   assert.equal(after.isConnected, false);
   t.mock.timers.tick(500);
   assert.deepEqual(gone, [['sleep', 'src'], ['idle', 'src']]);
+  room.dispose();
+});
+
+test('솔리오는 일하는 모습으로 다 바뀐 뒤에 구르기 시작하고, 구르기를 마치면 첫 장의 제자리에서 다음 모습으로 넘어간다', () => {
+  const { room, put, now, covered } = reel(), at = (guard, guest) => put({ guard: { state: guard, n: 0 }, guest: { state: guest, n: 0 } });
+  at('rest', 'rest'); room.run();
+  at('work', 'work');
+  const roll = now('solio');
+  assert.deepEqual([roll.dataset.clip, roll.paused, now('mongle').paused], ['work', true, false], '스며드는 동안 구르면 공이 둘로 비친다. 다른 친구는 바로 움직인다');
+  at('work', 'work'); room.run();
+  assert.deepEqual([now('solio') === roll, roll.paused], [true, true], '그 사이에 다시 그리거나 창 크기가 바뀌어도 기다린다');
+  covered('solio');
+  assert.equal(roll.paused, false);
+  at('rest', 'rest');
+  roll.currentTime = 2.96; roll.paused = roll.ended = true;
+  roll.onended();
+  assert.deepEqual([now('solio').dataset.clip, roll.currentTime], ['sleep', 0]);
+  room.dispose();
+});
+
+test('다 스며들기 전에 또 바뀌면 첫 장에서 기다리던 솔리오는 구르지 않고 넘어가고, 도로 일로 돌아오면 이어서 구른다', () => {
+  const { room, put, now, covered } = reel(), at = state => put({ guard: { state, n: 0 } });
+  at('rest'); room.run();
+  at('work');
+  const roll = now('solio');
+  at('rest');
+  covered('solio');
+  assert.deepEqual([now('solio').dataset.clip, roll.paused], ['sleep', true]);
+  covered('solio');
+  at('work');
+  const again = now('solio');
+  at('rest'); at('work');
+  assert.equal(again.paused, true);
+  covered('solio');
+  assert.deepEqual([now('solio') === again, again.dataset.clip, again.paused], [true, 'work', false]);
+  room.dispose();
+});
+
+test('깨어 있는 몸짓끼리는 짧게 바뀌고, 눕거나 일어날 때만 천천히 스며든다. 고개를 든 얼굴과 숙인 얼굴이 오래 겹치면 눈이 넷으로 비친다', () => {
+  const { room, put, now, covered } = reel(), at = state => { put({ grant: { state, n: 0 } }); const v = now('bito'); covered('bito'); return `${v.dataset.clip}${v.classList.contains('nap') ? ' 천천히' : ''}`; };
+  at('work'); room.run();
+  assert.deepEqual(['done', 'work', 'rest', 'done'].map(at), ['idle', 'work', 'sleep 천천히', 'idle 천천히']);
+  const css = fs.readFileSync(new URL('../renderer/solio-office.css', import.meta.url), 'utf8'), sec = re => Number(css.match(re)?.[1]);
+  const quick = sec(/\.or-who video\{[^}]*transition:opacity ([\d.]+)s/), slow = sec(/\.or-who video\.nap\{transition-duration:([\d.]+)s\}/);
+  assert.ok(quick <= 0.12 && slow >= 0.25, `${quick} ${slow}`);
+  room.dispose();
+});
+
+test('비토와 모루는 일로 돌아갈 때 앞을 보는 자세와 가까운 장부터 튼다. 첫 장부터 틀면 고개가 한 번에 떨어진다', () => {
+  const { room, put, now, covered } = reel(), CS = ['bito', 'moru', 'yuzu'], at = state => { put({ grant: { state, n: 0 }, design: { state, n: 0 }, money: { state, n: 0 } }); const t = CS.map(c => now(c).currentTime); CS.forEach(covered); return t; };
+  at('done'); room.run();
+  assert.deepEqual([at('work'), at('done')], [[2.6, 2.8, 0], [0, 0, 0]]);
+  room.dispose();
+});
+
+test('자리에서 한 번 일하는 비토는 앞을 보는 장의 남은 조각에 이어 온전한 한 바퀴를 마치고 제자리로 돌아온다', () => {
+  const { room, put, now, covered } = reel(), done = { grant: { state: 'done', n: 0 } };
+  put(done); room.run();
+  put(done, {}, { act: { bot: 'grant', clip: 'work', key: '1' } });
+  const v = now('bito'), lap = () => { v.paused = v.ended = true; v.onended(); v.ended = false; return [now('bito').dataset.clip, v.currentTime]; };
+  assert.deepEqual([v.dataset.clip, v.loop, v.currentTime], ['work', false, 2.6]);
+  covered('bito');
+  assert.deepEqual([lap(), lap()[0]], [['work', 0], 'idle'], '첫 바퀴는 0.4초짜리 조각이다. 거기서 끝내면 일하는 모습이 깜빡이고 만다');
+  room.dispose();
+});
+
+test('움직임 줄이기에서는 일하는 친구가 늘 첫 장에 서 있다. 창 크기가 바뀌어도 자세가 달라지지 않는다', () => {
+  const { room, put, now } = reel(4, true), at = state => put({ grant: { state, n: 0 }, design: { state, n: 0 } }), t = () => ['bito', 'moru'].map(c => `${now(c).dataset.clip} ${now(c).currentTime} ${now(c).paused}`);
+  at('done'); room.run();
+  at('work');
+  const first = t(); room.run();
+  assert.deepEqual([first, t()], [['work 0 true', 'work 0 true'], ['work 0 true', 'work 0 true']]);
   room.dispose();
 });
 

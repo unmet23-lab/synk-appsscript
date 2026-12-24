@@ -278,7 +278,8 @@
 #portal-entry :is(.room-more,.room-list) .or-world::after{content:'';position:absolute;left:calc(100% - 1px);top:0;width:100%;height:100%;background:var(--or-edge,none) 0 0/25% 100% no-repeat,var(--or-wall,none) 100% 0/75.1% 100% no-repeat}
 #portal-entry :is(.room-more,.room-list) :is(.or-who,.or-tray-pic){position:absolute;overflow:hidden;pointer-events:none}
 #portal-entry :is(.room-more,.room-list) .or-who{-webkit-mask:var(--or-mask,none) 0 0/100% 100% no-repeat;mask:var(--or-mask,none) 0 0/100% 100% no-repeat}
-#portal-entry :is(.room-more,.room-list) .or-who video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;transition:opacity .3s linear}
+#portal-entry :is(.room-more,.room-list) .or-who video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;transition:opacity .1s linear}
+#portal-entry :is(.room-more,.room-list) .or-who video.nap{transition-duration:.3s}
 #portal-entry :is(.room-more,.room-list) .or-who video.in{opacity:0;transition:none}
 #portal-entry :is(.room-more,.room-list) .or-tray-pic img{position:absolute;inset:0;display:block;width:100%;height:100%}
 #portal-entry :is(.room-more,.room-list) .or-fly{z-index:3;position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 10px 9px rgba(60,44,28,.28));will-change:transform}
