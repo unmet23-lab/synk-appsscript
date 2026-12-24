@@ -203,9 +203,9 @@ export const STATES = Object.freeze(['work', 'miss', 'check', 'off', 'rest', 'do
 /* 읽지 못한 원천이 걸치는 봇. 그 원천의 줄을 받을 수 있는 봇을 모두 적는다(checkBot, queueBot, opsBot, collectBot, setupBot과 같다. 카본 검수 D3) */
 const SRC_BOTS = Object.freeze({ check: ['guard', 'guest', 'mkt', 'grant'], queue: ['guest', 'guard', 'grant', 'mkt'], ops: ['guest', 'money', 'mkt', 'grant', 'guard'], collect: ['grant', 'mkt'], setup: ['grant', 'guard', 'guest', 'mkt'] });
 const COLLECT_RUN = new Set(['running', 'queued']);
-/* 그 봇에 걸린 정해진 일(4-3의 표): 매일 점검(봇마다 그 단계, 회계는 점검이 함께 새로 읽는 가게 업무), 지원사업 찾기, 자료 모으기 */
-function sourcesOf(b, { guard, grant, collect }) {
-  const out = [];
+/* 그 봇에 걸린 정해진 일(4-3의 표): 매일 점검(봇마다 그 단계, 회계는 점검이 함께 새로 읽는 가게 업무), 지원사업 찾기, 자료 모으기, 솔리오 표준의 기능(std는 봇마다 그 기능들의 때를 준다. solio-std-view.mjs의 stdSources) */
+function sourcesOf(b, { guard, grant, collect, std }) {
+  const out = std ? [...std(b)] : [];
   const daily = isObj(guard) && guard.on === true;
   // 더하는 회차는 점검 봇의 줄만 다시 읽는다. 다른 봇의 다음 때는 정한 시각 회차의 때다(slotNext를 주지 않은 호출은 next를 그대로 쓴다. Fable 검수 F2)
   const slotNext = isObj(guard) && Object.hasOwn(guard, 'slotNext') ? guard.slotNext : guard?.next;
@@ -223,9 +223,9 @@ function sourcesOf(b, { guard, grant, collect }) {
   return out;
 }
 /* 봇 하나의 상태. tally는 오늘 목록이 낸 봇마다의 수, run은 지금 도는 매일 점검의 단계 봇이다 */
-export function botState(b, { tally = null, guard = null, grant = null, collect = null, run = null, now = Date.now() } = {}) {
+export function botState(b, { tally = null, guard = null, grant = null, collect = null, std = null, run = null, now = Date.now() } = {}) {
   const t = isObj(tally?.bots?.[b]) ? tally.bots[b] : { m: 0, k: 0, miss: 0, failed: 0 };
-  const srcs = sourcesOf(b, { guard, grant, collect });
+  const srcs = sourcesOf(b, { guard, grant, collect, std });
   const lasts = srcs.flatMap(s => [s.last, s.extra]).filter(x => x != null && x > 0 && x <= now + SKEW);
   const last = lasts.length ? Math.max(...lasts) : null;
   const nexts = srcs.map(s => s.next).filter(x => x != null && x > now);
@@ -244,7 +244,7 @@ export function botState(b, { tally = null, guard = null, grant = null, collect 
   return { ...base, state: 'rest' };
 }
 /* 앞으로 올 때: 「오늘 밤 11시」, 「내일 아침 7시」, 「12월 22일 오전 7시」 */
-function clockAhead(at, now) {
+export function clockAhead(at, now) {
   const d = new Date(at), n = new Date(now);
   const day = (x, y) => x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
   const tm = timeWords(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
@@ -396,10 +396,10 @@ function didLine(t, did) {
 }
 /* 그 봇이 지금 오늘 목록에 올린 줄. 자세히의 「오늘 목록에 올린 일」과 오른쪽 클릭 메뉴의 「오늘 목록에서 보기」가 이 줄로 간다 */
 const listedOf = t => (Array.isArray(t?.ids) ? t.ids : []).slice(0, 8).filter(isObj).map(x => ({ id: str(x.id), title: flat(x.title) })).filter(x => x.id && x.title);
-export function officeScene({ tally = null, guard = null, grant = null, collect = null, run = null, ledger = null, inbox = [], dev = null, ui = {}, now = Date.now(), tz } = {}) {
+export function officeScene({ tally = null, guard = null, grant = null, collect = null, std = null, run = null, ledger = null, inbox = [], dev = null, ui = {}, now = Date.now(), tz } = {}) {
   const u = isObj(ui) ? ui : {};
   const time = str(guard?.time) || '23:00';
-  const ctx = { tally, guard, grant, collect, run, now };
+  const ctx = { tally, guard, grant, collect, std, run, now };
   const states = Object.fromEntries(BOT_ORDER.map(b => [b, botState(b, ctx)]));
   const say = isObj(u.say) ? u.say : null;
   const levels = Object.fromEntries(BOT_ORDER.map(b => [b, levelOf(b, { guard, grant, busy: states[b].next != null || states[b].last != null, ...(tz === undefined ? {} : { tz }) })]));

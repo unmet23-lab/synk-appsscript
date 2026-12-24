@@ -21,7 +21,7 @@ export function installReads(core) {
     // 원클릭 콕핏 01 · 04 줄이 처음부터 실제 상태를 보이게 PC 진단 · PC 사양 · 업데이트 판을 회원마다 한 번 가볍게 읽어 둔다
     if (account && core.pcAuditState.account !== account) { void core.readPcAudit(); core.rooms.warmCockpit?.(); }
     // 점검실 03 · 04 줄과 사무실 03 줄이 처음부터 실제 상태를 보이게 가벼운 판(메모리 판)을 회원마다 한 번 읽어 둔다. 무거운 점검은 누를 때만 돈다
-    if (account && core.extra.inspect.account !== account) for (const k of ['inspect', 'site', 'card', 'billing', 'canon', 'collect', 'money', 'bots', 'calls']) void core.extraRead(k);
+    if (account && core.extra.inspect.account !== account) for (const k of ['inspect', 'std', 'card', 'billing', 'canon', 'collect', 'money', 'bots', 'calls']) void core.extraRead(k);
     if (!subs || !account) { core.render(); return; }
     if (!core.sol.unsubscribe && typeof subs.onChanged === 'function') {
       try {
@@ -69,7 +69,7 @@ export function installReads(core) {
     core.designLast = SETUP_FIRST; core.roomFrom = 'oneclick'; core.moreRow = ''; core.designFocus = null; core.shopReset();
     if (DESIGN_AXIS_PROGS.includes(core.prog)) core.prog = SETUP_FIRST;
     core.bizFrom = 'oneclick';
-    // 점검실 · 사무실 원클릭이 더 읽은 판(AI 도구와 PC 위생, 사이트 생존, 명세 대조, 결제 비서, 부서 기능)도 앞 계정의 것을 버린다
+    // 점검실 · 사무실 원클릭이 더 읽은 판(AI 도구와 PC 위생, 솔리오 표준의 기능, 명세 대조, 결제 비서, 부서 기능)도 앞 계정의 것을 버린다
     core.extraReset();
     core.deskReset();
     core.pcAuditState.seq += 1; core.pcAuditState.snap = null; core.pcAuditState.account = undefined;

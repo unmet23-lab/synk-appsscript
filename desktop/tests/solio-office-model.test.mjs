@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
   BOT_ORDER, BOTS, PAL, FACE_WORD, SOLIO_FACE, faceSrc, friendOf, fullName, checkBot, bizBots, queueBot, opsBot, setupBot, collectBot, inboxBot,
@@ -50,7 +51,9 @@ test('친구 얼굴 그림: 봇마다 표정 다섯과 전신이 앱 안에 있�
 
 /* ── 줄마다의 봇(5절) ── */
 test('점검 줄 열쇠는 모두 봇이 있다: 점검 묶음의 모든 줄과 매일 점검의 점검실 단계', () => {
-  for (const key of [...TODAY_GROUPS.flatMap(g => g.rows), ...TODAY_CHECKUP_STEPS]) assert.notEqual(checkBot(key), undefined, key);
+  // 솔리오 표준의 기능은 카드가 제 봇을 말하고, 그 봇이 본체의 답에 실려 온다. 여기 표에 또 적지 않는다
+  const cards = createRequire(import.meta.url)('../src/cards/index.cjs').IDS;
+  for (const key of [...TODAY_GROUPS.flatMap(g => g.rows), ...TODAY_CHECKUP_STEPS]) assert.equal(checkBot(key) === undefined, cards.includes(key), key);
   assert.deepEqual(['pc', 'backup', 'update', 'ai', 'runtime', 'rsi', 'site'].map(checkBot), Array(7).fill('guard'));
   assert.deepEqual([checkBot('todo'), checkBot('sns'), checkBot('biz')], ['guest', 'mkt', 'grant']);
   assert.equal(checkBot('새 줄'), undefined, '표에 없는 새 줄은 시험이 알 수 있게 undefined다');

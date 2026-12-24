@@ -153,12 +153,12 @@ function createKeep({io, userData, now, live, log, tell, settleMs = 700}) {
       return kept;
     }
   }
-  /* 두 벌이 모두 깨졌을 때 사장님이 「새로 시작」을 누르시면. 깨진 것은 둘 다 베껴 둔다 */
+  /* 두 벌이 모두 깨졌을 때 사장님이 「새로 시작」을 누르시면. 깨진 것은 둘 다 베껴 둔다. 판은 1부터 센다. 자료를 지우신 뒤(0)와 가려진다 */
   async function restart(e, held) {
     cache.delete(slotOf(e, held));
     await aside(e, held, e.main); if (e.twin) await aside(e, held, e.twin);
     const {data, std} = fresh(e.card);
-    return put(e, held, data, std, true);
+    return put(e, held, data, {...std, n: 1}, true);
   }
   return {place, load, put, hush, restart, clear: () => cache.clear()};
 }

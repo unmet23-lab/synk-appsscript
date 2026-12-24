@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
-const {createChecker, checkUrl, cleanLabel, labelHasSecret, LIMITS} = require('../src/site-check.cjs');
+const {createChecker, checkUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS} = require('../src/site-check.cjs');
 const pageFetch = require('../src/office-page-fetch.cjs');
 
 const codeOf = value => { try { checkUrl(value); return 'OK'; } catch (e) { return e.code; } };
@@ -98,6 +98,15 @@ test('이름 칸: 공개 주소는 그대로 두고, 로그인 콜백과 열쇠�
   for (const secret of ['https://example.com/signin-oidc?code=sample&state=fixture', 'https://example.com/shop;jsessionid=fixture', shop + '#token=abc', 'https://example.com/store#/signin-oidc?code=sample',
     'https://a.co/?next=https://a.co/?token=abc', 'Cookie: sid=abc']) assert.equal(labelHasSecret(secret), true, secret);
   assert.equal(checkUrl('https://example.com/store#brand=Lock%26Key').href, 'https://example.com/store');
+});
+
+test('한글 주소는 적으신 글자로 보이고, 접속할 때는 원래 꼴 그대로다', () => {
+  const url = checkUrl('https://한글가게.한국/겨울%20케이크?맛=딸기&n=50%25'), plain = new URL('https://shop.example.com/a%20b/%2Fc');
+  assert.match(url.href, /^https:\/\/xn--[a-z0-9-]+\.xn--3e0b707e\/%EA%B2%A8/, '저장하고 여는 주소는 바꾸지 않는다');
+  assert.equal(readable(url), 'https://한글가게.한국/겨울%20케이크?맛=딸기&n=50%25'); assert.equal(new URL(readable(url)).href, url.href, '보이는 주소를 그대로 적어도 같은 곳이다');
+  assert.equal(readable(plain), plain.href, '글자가 아닌 것은 그대로 둔다');
+  for (const odd of ['https://x.example.com/%FF%ED%95%9C', 'https://x.example.com/%E2%80%AEabc', 'https://1.1.1.1/', 'https://[2606:4700:4700::1111]/']) assert.equal(readable(new URL(odd)), odd, odd);
+  assert.deepEqual([hostOf(url), cleanLabel('', url), cleanLabel(url.hostname, url), cleanLabel('내 가게', url)], ['한글가게.한국', '한글가게.한국', '한글가게.한국', '내 가게'], '이름이 없거나 옛 판이 도메인을 넣어 둔 것이면 읽을 수 있는 도메인이 이름이다');
 });
 
 /* ── 접속과 판정 ── */

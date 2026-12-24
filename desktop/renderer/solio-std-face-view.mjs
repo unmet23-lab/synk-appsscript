@@ -1,0 +1,205 @@
+/* 솔리오 표준의 기능 하나를 방에서 보이는 판(2026-12-24). 어느 기능이든 이 판 하나가 그린다.
+   이름과 지금의 말, 시작 단추, 건마다의 줄과 단추는 본체의 얼굴에서 나온다(solio-std-view.mjs). 기능마다 다른 것은 적는 칸뿐이라 그것만 받는다(내 사이트는 아래의 SITE_FACE).
+   짜임은 한 번만 짓고 바뀐 글과 줄만 고친다. 그래서 적으시던 글과 초점이 그대로 있다. 모든 글은 textContent로 넣고, 회원이 바뀌면 바로 비운다 */
+import { stdCure, stdDoor, stdHead, stdLines, stdReply } from './solio-std-view.mjs';
+
+/* 적으신 주소를 보내기 전에 다듬는다. 앞뒤 빈칸을 지우고, 방식이 없으면 https를 붙인다. 이 PC의 경로와 다른 방식은 그대로 두어 본체가 거절하게 한다.
+   한글 도메인(내사이트.com)도 받는다. 「example.com:8080」의 앞부분은 방식이 아니라 주소다 */
+export function siteAddress(raw) {
+  const v = String(raw ?? '').trim();
+  if (!v || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(v) || /^[a-z]:[\\/]/i.test(v) || v.startsWith('\\') || v.startsWith('/')) return v;
+  return /^[^\s:/?#\\]+\.[^\s:/?#\\]{2,}(?:[:/?#].*)?$/u.test(v) ? 'https://' + v : v;
+}
+/* 내 사이트. list는 적어 두신 것마다의 줄, add와 remove는 카드의 적기 이름과 그 말이다. fix는 이 방을 열어 달라는 답이 왔을 때 여기서 하실 일이다 */
+export const SITE_FACE = Object.freeze({
+  id: 'site-watch', unit: '곳', empty: '홈페이지나 쇼핑몰, 공개 링크를 적어 두시면 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 봐 드립니다.', fix: '새 주소를 적어 더하신 뒤 지금 주소는 지워 주세요.',
+  list: mine => mine.items.map(i => ({ key: i.id, name: i.label, sub: i.url })), limit: mine => mine.limit,
+  add: Object.freeze({
+    name: 'add', label: '주소 추가', aria: '확인할 주소 더하기', said: '주소를 더했습니다. 바로 확인해 드립니다.', same: '이미 적어 두신 주소입니다.', none: '확인할 주소를 적어 주세요.',
+    fields: Object.freeze([{ key: 'url', label: '주소', hint: 'https://내사이트.com', max: 512, mode: 'url', clean: siteAddress }, { key: 'label', label: '이름(선택)', hint: '예: 쇼핑몰', max: 60, clean: v => v.trim() }]),
+  }),
+  remove: Object.freeze({ name: 'remove', label: '지우기', said: '주소를 지웠습니다.', back: '지운 주소 되돌리기', backSaid: '지운 주소를 되돌렸습니다.' }),
+});
+
+const LOADING = '불러오는 중입니다.', LOST = '지금은 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+
+/* bridge는 solio-std-bridge.mjs의 다리, onOpen은 다른 자리를 여는 일이다. show(회원)이 그 회원의 판을 세우고, null이면 비운다 */
+export function mountStdFace(host, bridge, { id, unit, empty, fix = '', list: entries = null, limit = null, add = null, remove = null, doc = host?.ownerDocument, now = () => Date.now(), onOpen = () => {} } = {}) {
+  if (!host || !bridge) return { show() { return Promise.resolve(); }, dispose() {} };
+  const el = (tag, cls, text = '') => { const n = doc.createElement(tag); n.className = cls; n.textContent = text; return n; };
+  const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
+  let owner = null, gen = 0, seq = 0, off = null, f = null, lost = '', busy = false, asking = false, drawn = '';
+
+  /* 하는 동안에는 단추를 끄지 않고 받지 않는다. 껐다 켜면 키보드의 초점이 사라진다 */
+  function button(cls, label, does) {
+    const b = el('button', cls, label);
+    b.type = 'button';
+    b.addEventListener('click', () => { if (!busy && b.getAttribute('aria-disabled') !== 'true') void does(); });
+    return b;
+  }
+  const rest = (b, on) => (on ? b.setAttribute('aria-disabled', 'true') : b.removeAttribute('aria-disabled'));
+
+  const head = el('header', 'sfv-head'), title = el('h2', 'sfv-title'), say = el('p', 'sfv-say'), then = el('p', 'sfv-then');
+  title.id = `sfv-${id}`;
+  say.setAttribute('role', 'status');
+  head.append(title, say, then);
+  const form = el('form', 'sfv-add'), addBtn = el('button', 'sfv-go', add?.label), inputs = (add?.fields || []).map(x => {
+    const box = el('label', 'sfv-field'), input = el('input', 'sfv-in');
+    box.dataset.field = x.key;
+    Object.assign(input, { type: 'text', name: x.key, autocomplete: 'off', spellcheck: false, maxLength: x.max, placeholder: x.hint });
+    if (x.mode) input.inputMode = x.mode;
+    box.append(el('span', 'sfv-lab', x.label), input);
+    form.append(box);
+    return input;
+  });
+  form.setAttribute('aria-label', add?.aria || '');
+  form.noValidate = true;
+  form.hidden = !add;
+  addBtn.type = 'submit';
+  form.append(addBtn);
+  const bar = el('div', 'sfv-bar'), count = el('span', 'sfv-count'), backBtn = button('oss-ghost', remove?.back, () => act({ do: 'undo' }, () => bridge.undo(id, f.rev), remove.backSaid)), startBtn = button('', '', turn), cureBtn = button('oss-pill', '', cure);
+  bar.append(count, backBtn, startBtn, cureBtn);
+  const ask = el('div', 'sfv-ask'), askSay = el('p', 'sfv-text'), askMore = el('p', 'sfv-text'), yes = button('oss-pill', '', cure), no = button('oss-ghost', '', () => { asking = false; paint(); cureBtn.focus(); });
+  ask.setAttribute('role', 'group');
+  ask.append(askSay, askMore, yes, no);
+  const live = el('p', 'sfv-live');
+  live.setAttribute('role', 'status');
+  const list = el('ol', 'sfv-list');
+  host.classList.add('oss-host', 'fx-host');
+  host.setAttribute('role', 'region');
+  host.setAttribute('aria-labelledby', title.id);
+  host.replaceChildren(head, form, bar, ask, live, list);
+
+  /* 이 방을 여는 단추는 방 안에서는 뜻이 없다. 문이 없는 기능으로 보면 다시 해 보는 단추가 선다 */
+  const inside = () => ({ ...f, door: null });
+  const cureOf = () => (f?.why && stdHead(f, { now: now() }).mood === 'stop' ? stdCure(inside(), f.why, { asking }) : null);
+  const mineOf = () => (entries && f?.mine ? entries(f.mine) : []);
+  function rowsOf() {
+    const lines = f ? stdLines(inside()) : [];
+    if (!entries) return lines.map(l => ({ ...l, name: l.title, sub: '', text: [l.line, l.note], facts: l.rows, can: false }));
+    return mineOf().map(m => {
+      const l = lines.find(x => x.key === m.key) || { mark: '', tone: 'idle', word: f.state === 'working' ? '확인하는 중' : '확인 전', say: '', rows: [], note: '', acts: [], back: '' };
+      return { ...l, ...m, text: [l.say, l.note], facts: l.rows.filter(([, v]) => !m.sub.includes(v)), can: true };
+    });
+  }
+  function rowEl(r, n) {
+    const li = el('li', 'sfv-row'), main = el('div', 'sfv-main'), facts = el('div', 'sfv-facts'), acts = el('div', 'sfv-acts');
+    li.dataset.tone = r.tone;
+    main.append(el('b', 'sfv-name', r.name));
+    if (r.sub) main.append(el('small', 'sfv-sub', r.sub));
+    for (const [k, v] of r.facts) facts.append(el('span', 'sfv-fact', `${k} ${v}`));
+    const key = (b, name) => { b.dataset.k = `${r.key}:${name}`; return b; };
+    li.append(main, facts, el('span', 'sfv-word', r.word));
+    if (r.can && remove) { const b = key(button('sfv-del', remove.label, () => drop(r.key, n)), 'remove'); b.setAttribute('aria-label', `${r.name} ${remove.label}`); li.append(b); }
+    for (const t of r.text) if (t) li.append(el('p', 'sfv-text', t));
+    for (const a of r.acts) { const b = key(button('oss-ghost', a.label, () => (a.run.open ? onOpen(a.run.open) : act(a.run.std, () => tell(a.run.std)))), a.id); rest(b, a.busy || a.disabled); acts.append(b); }
+    if (r.back) acts.append(key(button('oss-ghost', r.back, () => act({ do: 'undo' }, () => bridge.undo(id, r.mark), r.tone === 'idle' ? '다시 알려 드립니다.' : '')), 'back'));
+    if (acts.childNodes.length) li.append(acts);
+    return li;
+  }
+  const tell = p => bridge[p.do](p.id, ...(p.do === 'answer' ? [p.what] : []), p.seen);
+
+  function paint() {
+    if (!owner) return;
+    const c = cureOf(), mine = mineOf(), { say: big, then: small } = f ? stdHead(f, { now: now(), unit, empty: mine.length ? '' : empty }) : { say: lost || LOADING, then: '' }, run = f?.state === 'working', full = !!f?.mine && !!limit && mine.length >= limit(f.mine), closed = !f?.mine || full;
+    host.hidden = false;
+    put(title, f?.name || ''); put(say, big); put(then, small);
+    for (const i of inputs) i.disabled = closed;
+    addBtn.disabled = closed;
+    count.hidden = !entries || !f?.mine;
+    if (!count.hidden) put(count, `등록 ${mine.length}/${limit(f.mine)}`);
+    backBtn.hidden = !remove || f?.back?.name !== remove.name;
+    startBtn.hidden = !f || !!c || (!run && !f.start) || (!!entries && !mine.length);
+    if (!startBtn.hidden) put(startBtn, run ? '확인하는 중' : f.start);
+    rest(startBtn, run);
+    cureBtn.hidden = !c || !!c.consent;
+    if (c) put(cureBtn, c.label);
+    ask.hidden = !c?.consent;
+    if (c?.consent) { put(askSay, c.consent.head); put(askMore, c.consent.market); put(yes, c.consent.confirm); put(no, c.consent.cancel); }
+    // 꽉 찬 단추는 하나다. 멈췄으면 푸는 단추, 적으신 것이 없으면 더하는 단추, 그 밖에는 시작 단추
+    addBtn.className = (c || (entries && mine.length) ? 'oss-ghost' : 'oss-pill') + ' sfv-go';
+    startBtn.className = 'oss-pill sfv-start';
+    bar.hidden = [backBtn, startBtn, cureBtn].every(n => n.hidden) && !mine.length;
+    const rows = rowsOf(), was = JSON.stringify(rows);
+    if (was === drawn) return;
+    // 줄을 새로 세울 때는 보시던 단추에 초점을 돌려준다. 그 단추가 없어졌으면 그 줄의 다른 단추나 시작 단추다. 지우기로는 보내지 않는다. Enter를 또 누르시면 지워진다
+    const at = list.contains(doc.activeElement) ? doc.activeElement.dataset.k : null;
+    drawn = was;
+    list.setAttribute('aria-label', f?.name || '');
+    list.replaceChildren(...rows.map(rowEl));
+    if (at) { const all = [...list.querySelectorAll('[data-k]')], row = at.slice(0, at.lastIndexOf(':') + 1); (all.find(b => b.dataset.k === at) || all.find(b => b.dataset.k.startsWith(row) && !b.classList.contains('sfv-del')) || startBtn).focus({ preventScroll: true }); }
+  }
+
+  async function load() {
+    const g = gen, n = ++seq, r = await bridge.look(id);
+    if (g !== gen || n !== seq) return;
+    if (Array.isArray(r?.items)) { f = r; lost = ''; if (!r.why) asking = false; } else if (!f) lost = r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED' ? '' : LOST; // 열쇠가 오면 다리가 다시 읽으라고 알린다
+    paint();
+  }
+  /* 시키신 일 하나. p는 stdReply가 읽는 꼴이고 said는 잘됐을 때의 말이다. 됐으면 true. 그사이 회원이 바뀌었으면 답을 버린다 */
+  async function act(p, call, said = '') {
+    const g = gen;
+    busy = true; put(live, '');
+    const r = stdReply(p, await call());
+    if (g !== gen) return false;
+    await load();
+    if (g !== gen) return false;
+    busy = false;
+    put(live, r.note || r.say || (r.ok ? said : ''));
+    if (r.open && JSON.stringify(r.open) === JSON.stringify(stdDoor(f?.door))) { put(live, fix); inputs[0]?.focus(); } else if (r.open) onOpen(r.open);
+    return r.ok;
+  }
+  async function turn() {
+    const g = gen;
+    f = { ...f, state: 'working', start: null, progress: null };
+    put(live, ''); paint();
+    const r = stdReply({ do: 'turn' }, await bridge.turn(id));
+    if (g !== gen) return;
+    await load();
+    if (g === gen && !r.ok && !f?.why) put(live, r.note); // 멈춘 까닭은 판의 큰 말이 한다
+  }
+  function cure() {
+    const { run } = cureOf() || {};
+    if (!run) return undefined;
+    if (run.open) return onOpen(run.open);
+    if (run.std.ask && !asking) { asking = true; paint(); return yes.focus(); }
+    asking = false;
+    return act(run.std, () => tell(run.std));
+  }
+  async function send() {
+    if (busy || addBtn.disabled) return;
+    const input = Object.fromEntries(add.fields.map((x, n) => [x.key, x.clean(inputs[n].value)]).filter(([, v]) => v)), was = mineOf().length;
+    if (!input[add.fields[0].key]) { put(live, add.none); inputs[0].focus(); return; }
+    if (!(await act({ do: 'edit' }, () => bridge.edit(id, add.name, input, f.rev), add.said))) { if (owner) inputs[0].focus(); return; }
+    if (mineOf().length === was) put(live, add.same);
+    for (const i of inputs) i.value = '';
+  }
+  /* 지운 뒤 초점은 같은 자리의 다음 줄로, 없으면 앞 줄로, 다 지우셨으면 적는 칸으로 간다 */
+  async function drop(key, n) {
+    if (!(await act({ do: 'edit' }, () => bridge.edit(id, remove.name, { id: key }, f.rev), remove.said))) return;
+    const all = [...list.querySelectorAll('.sfv-del')];
+    (all[Math.min(n, all.length - 1)] || inputs[0])?.focus({ preventScroll: true });
+  }
+  const onSubmit = e => { e.preventDefault(); void send(); };
+  form.addEventListener('submit', onSubmit);
+  function clear() {
+    gen++; owner = null; f = null; lost = ''; busy = false; asking = false; drawn = '';
+    off?.(); off = null;
+    list.replaceChildren(); put(live, '');
+    for (const i of inputs) i.value = '';
+    host.hidden = true;
+  }
+  clear();
+  return {
+    show(next) {
+      if ((next || null) === owner) { paint(); return Promise.resolve(); }
+      clear();
+      if (!next) return Promise.resolve();
+      owner = next;
+      off = bridge.onChanged(news => { if (!news?.ids?.length || news.ids.includes(id)) void load(); });
+      paint();
+      return load();
+    },
+    dispose() { clear(); form.removeEventListener('submit', onSubmit); },
+  };
+}

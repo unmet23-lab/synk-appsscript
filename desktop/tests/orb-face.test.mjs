@@ -8,6 +8,9 @@ import { createOrbFaceController, faceSentence, ORB_RETURNING_KEY, SOLIO_TODO_KE
 import { ROOM_TIMING, UNIFIED_BK_TIMEOUT_MS, UNIFIED_SAY } from '../renderer/orb-rooms.mjs';
 import { officeState, officeReduce } from '../renderer/office-model.mjs';
 import { FIRSTRUN_KEY } from '../renderer/solio-firstrun.mjs';
+import { fakeStd, stdFace } from './fixtures/std-fake.mjs';
+import { createRequire } from 'node:module';
+const { sayOf } = createRequire(import.meta.url)('../src/standard/solio-why.cjs');
 
 const ACCOUNT = '20000000-0000-4000-8000-000000000002';
 const OTHER = '60000000-0000-4000-8000-000000000006';
@@ -4596,21 +4599,32 @@ test('카본 화면 검수 B2: 판만 다시 읽는 시스템 건강이 끝 시�
   assert.deepEqual([row.tone, row.word], ['warn', '확인 필요']);
 });
 
-test('GA7: 사이트 생존 점검이 BROKEN으로 답하면 사무실 원클릭 03 줄은 등록 전이 아니라 목록 손상이다', async t => {
-  const siteProbe = {
-    snapshot: async () => ({ ok: false, code: 'BROKEN', broken: true, limit: 10, items: [] }),
-    run: async () => ({ ok: false, code: 'BROKEN' }), add: async () => ({ ok: false, code: 'BROKEN' }), remove: async () => ({ ok: false, code: 'BROKEN' }),
-    onChanged: () => () => {},
-  };
-  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { siteProbe } });
+test('GA7: 적어 두신 주소 목록이 깨졌으면 「내 사이트」는 괜찮은 것이 아니라 오늘 목록의 한 줄로 서고, 새로 시작할지 먼저 여쭌다', async t => {
+  const why = sayOf({ key: 'BROKEN' }), std = fakeStd([stdFace({ ok: false, state: 'stopped', why, rev: 3 })]);
+  const h = harness(t, { storage: memoryStorage({ [ORB_RETURNING_KEY]: '1' }), options: { std } });
   await settle();
   h.face.setState(signedIn());
   await settle(24);
-  h.face.handle('seg', 'office');
-  await settle(24);
-  const row = officeRoom(h).officeCockpit.rows.find(r => r.key === 'site');
-  assert.deepEqual([row.tone, row.word], ['warn', '목록 손상']);
-  assert.match(row.line, /저장한 주소 목록이 손상되어 불러오지 못했습니다/);
+  const rows = () => Object.values(officeRoom(h).today.bands).flatMap(b => b.rows).filter(r => r.id.startsWith('check:'));
+  assert.deepEqual(rows().map(r => [r.id, r.title]), [['check:site-watch:stop', '내 사이트 점검이 멈춰 있습니다']], '목록에 한 줄로 선다');
+  assert.equal(officeRoom(h).officeCockpit.rows.some(r => r.key === 'site'), false, '옛 점검 줄은 서지 않는다');
+  const fine = () => { h.face.handle('today-list', { act: 'c', id: 'fine' }); return officeRoom(h).today.detail.groups.flatMap(g => g.rows).find(r => r.key === 'site-watch'); };
+  assert.equal(fine()?.state, 'listed', '괜찮은 것으로 세지 않는다');
+  // 단추는 새로 시작이고, 누르면 먼저 여쭌 뒤 한 번만 한다
+  const press = id => { assert.equal(h.face.handle('today-list', { act: 'c', id }), true, id); return settle(12); };
+  const acts = () => officeRoom(h).today.controls.filter(c => c.slot === 'act').map(c => [c.id, c.label]);
+  const ASK = [['act:check:site-watch:stop:cure', '새로 시작']], ASKED = [['ok:check:site-watch:stop:cure', '새로 시작'], ['no:check:site-watch:stop:cure', '그만두기']];
+  h.face.handle('today-list', { act: 'c', id: 'row:check:site-watch:stop' });
+  await settle(6);
+  assert.deepEqual(acts(), ASK);
+  await press(ASK[0][0]);
+  assert.deepEqual(std.calls.filter(c => c[0] === 'answer'), [], '여쭙기만 하고 아직 하지 않는다');
+  assert.deepEqual(acts(), ASKED);
+  await press(ASKED[1][0]);
+  assert.deepEqual([std.calls.filter(c => c[0] === 'answer'), acts()], [[], ASK], '그만두시면 아무 일도 없다');
+  await press(ASK[0][0]);
+  await press(ASKED[0][0]);
+  assert.deepEqual(std.calls.filter(c => c[0] === 'answer').map(c => c.slice(0, 3)), [['answer', 'site-watch', 'restart']]);
 });
 
 test('GA2: 첫 시스템 건강 재기가 끝 시간을 넘긴 채 계정을 바꾸면 새 계정이 새로 재고, 옛 요청이 AUTH_CHANGED로 늦게 끝나도 새 요청의 재는 중은 남는다', async t => {

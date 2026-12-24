@@ -6,6 +6,7 @@ import {
   officeScene, officeLedgerRead, officeLedgerAdd, OFFICE_KEY, OFFICE_KEEP_MS, VIEW_KEY, viewOf, SAY_MS, BOT_ORDER, isBot, checkBot,
   collectBot, inboxBot, fullName, lvChangeText, levelOf,
 } from '../solio-office-model.mjs';
+import { stdSources } from '../solio-std-view.mjs';
 import { readStorage, writeStorage } from './constants.mjs';
 
 export function installOfficeBots(core) {
@@ -114,7 +115,7 @@ export function installOfficeBots(core) {
     const acct = state.accountKey, { guard, grant, t } = officeInputs(state);
     // 자료 모으기 판을 읽지 못했으면 그렇다고 넘긴다. 그 판에 걸린 봇이 끝냈다고 말하지 않게 한다(카본 검수 D3)
     const collect = core.extraOf('collect', state) || (core.extra.collect.account === acct && core.extra.collect.got === 'failed' ? { ok: false } : null);
-    return officeScene({ tally: core.listCtl.tally(acct), guard, grant, collect, run: officeRunOf(acct), ledger: readStorage(storage, OFFICE_KEY + acct),
+    return officeScene({ tally: core.listCtl.tally(acct), guard, grant, collect, std: b => stdSources(core.extraOf('std', state), b), run: officeRunOf(acct), ledger: readStorage(storage, OFFICE_KEY + acct),
       inbox: Array.isArray(core.inbox.rows) ? core.inbox.rows : [], dev, ui, now: t });
   }
   function officeSceneOf(state) {

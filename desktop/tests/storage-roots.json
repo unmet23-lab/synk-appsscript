@@ -274,7 +274,7 @@
     },
     {
       "root": "SolioSiteProbe",
-      "product": "site-probe",
+      "product": "std",
       "group": "member",
       "member": "파일 m-<SHA-256>.json",
       "compartment": "칸 구분 밖",
@@ -579,9 +579,6 @@
     ],
     "teacher-main.cjs": [
       "Session"
-    ],
-    "site-probe.cjs": [
-      "SolioSiteProbe"
     ],
     "solio-phone-calls.cjs": [
       "SolioCalls"

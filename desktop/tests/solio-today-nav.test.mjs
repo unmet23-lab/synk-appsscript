@@ -105,10 +105,9 @@ function sweepBridges({ update = { state: 'current', currentVersion: '0.6.2' } }
   const calls = [];
   const audit = { ok: true, platform: 'win32', security: { checks: [{ id: 'firewall', status: 'ok' }] }, startup: { items: [] } };
   let snap = BACKUP_SAFE;
-  const box = { audit: async () => audit, site: null };
-  const items = [{ id: 'ushop0001', url: 'https://shop.example.com/', label: '쇼핑몰' }];
-  let siteResult = null, siteAt = null;
-  const siteRun = async () => { calls.push('site.run'); siteAt = Date.now(); siteResult = { id: 'ushop0001', status: 'ok', http: 200, ms: 120, sslDaysLeft: 60, reason: null }; return { ok: true, checkedAt: siteAt, items: [{ ...siteResult, url: items[0].url, label: items[0].label }] }; };
+  const box = { audit: async () => audit, visits: null };
+  // 방문자 숫자. 최신화 단계가 다시 읽을 때(두 번째부터) 시험이 붙잡을 수 있다. 새로 모은 숫자라 늘 최신이다
+  const visitsRead = async () => { calls.push('visits.read'); return { ok: true, available: true, version: 3, summary: { 만든때: new Date().toISOString() } }; };
   return {
     calls, box, audit,
     options: {
@@ -118,11 +117,9 @@ function sweepBridges({ update = { state: 'current', currentVersion: '0.6.2' } }
         onChanged: () => () => {} },
       subscriptions: { snapshot: async () => ({ ok: true, rows: [WEEKLY(72)], check: { at: NOW } }), check: async () => { calls.push('subs.check'); return { ok: true, rows: [WEEKLY(72)], check: { at: NOW } }; }, onChanged: () => () => {} },
       oneclickInspect: inspectFake(calls),
-      siteProbe: {
-        snapshot: async () => ({ ok: true, limit: 10, checkedAt: siteAt, running: false, items: items.map(i => ({ ...i, result: siteResult })) }),
-        run: () => (box.site ? box.site(siteRun) : siteRun()),
-        add: async () => ({ ok: false, code: 'LIMIT' }), remove: async () => ({ ok: false, code: 'NOT_FOUND' }), onChanged: () => () => {},
-      },
+      siteVisits: { snapshot: () => (box.visits ? box.visits(visitsRead) : visitsRead()) },
+      // 솔리오 표준의 다리. 사람이 누른 점검이면 본체의 기능도 함께 본다
+      std: { look: async id => (id === '*' ? { ok: true, faces: [] } : { ok: false }), turn: async id => { calls.push('std.turn:' + id); return { ok: true, did: [] }; }, edit: async () => ({ ok: false }), onChanged: () => () => {}, setKey() {}, dispose() {} },
       rooms: {
         updates: { status: async () => update, check: async () => { calls.push('updates.check'); return update; }, download: async () => ({ ok: true }), install: async () => ({ ok: true }) },
         pcProfile: { snapshot: async () => ({ ok: true, profile: null }), again: async () => { calls.push('pc.again'); return { ok: true, profile: null }; }, seen: async () => ({ ok: true }), openStorage: async () => ({ ok: true }) },
@@ -156,6 +153,7 @@ test('오늘: 들어오면 오늘이 서고, 점검 단추와 찾기가 넘기�
   const h = await enter(t, b.options, { storage: greeted(), setTimeout: slowTimeout(t) });
   const r = h.room();
   assert.deepEqual([r.prog, r.place, r.today.phase, r.today.run, fixed(h, 'sweep')], ['oneclick', { place: 'oneclick', room: null }, 'idle', null, '점검하고 백업하기']);
+  let turned = 0;
   for (const [name, press] of [['점검 단추', () => tap(h, 'sweep')], ['찾기의 점검', () => h.face.handle('oneclick-run', { kind: 'sweep' })]]) {
     const before = h.view.scenes.length;
     assert.equal(press(), true, name);
@@ -165,9 +163,10 @@ test('오늘: 들어오면 오늘이 서고, 점검 단추와 찾기가 넘기�
     assert.deepEqual(runOrder(scenes), ['pc', 'backup', 'update', 'ai', 'runtime', 'todo', 'site', 'biz'], name + ': 줄이 위에서 아래로 한 번씩 돈다');
     // 경고는 없고, 심사를 한 번도 받지 않은 사업계획서만 「처음 할 일」로 선다. 나머지는 괜찮은 것으로 센다
     assert.deepEqual([d.run, rowsOf(h).map(x => x.title), [d.fine.ok, d.fine.unsure], fixed(h, 'sweep')], [null, ['사업계획서 심사받기'], [7, 0], '다시 점검하고 백업하기'], name);
+    assert.equal(b.calls.filter(x => x === 'std.turn:*').length, ++turned, name + ': 솔리오 표준의 기능도 함께 한 번 본다');
     assert.match(d.foot.line, /^마지막 점검 오늘 /, name);
   }
-  assert.ok(b.calls.filter(x => x === 'site.run').length === 2, '최신화 단계도 두 번 돌았다');
+  assert.equal(b.calls.filter(x => x === 'visits.read').length, 3, '들어올 때 한 번, 최신화 단계가 두 번 읽었다');
 });
 
 test('오늘: 다시 누르면 지난 결과를 들고 있어도 도는 차례와 셈을 0부터 다시 센다(메뉴 정리 3-2절 「오늘 회차 한 장」)', async t => {
@@ -175,7 +174,7 @@ test('오늘: 다시 누르면 지난 결과를 들고 있어도 도는 차례�
   const h = await enter(t, b.options, { storage: greeted(), setTimeout: slowTimeout(t) });
   assert.equal(tap(h, 'sweep'), true);
   await todayDone(h);
-  assert.ok(h.room().officeCockpit.rows.some(x => x.key === 'site' && x.tone === 'ok'), '지난 최신화의 사이트 결과가 남아 있다');
+  assert.ok(h.room().officeCockpit.rows.some(x => x.key === 'site' && x.tone === 'ok'), '지난 최신화의 방문자 결과가 남아 있다');
   // 이번에는 PC 진단을 붙잡아 점검 단계 첫 줄에 머문다
   let release = null;
   b.box.audit = () => new Promise(resolve => { release = () => resolve(b.audit); });
@@ -209,7 +208,7 @@ test('오늘: 점검 단계 도중 계정이 바뀌면 최신화 단계가 시�
   const r = h.room(), d = r.today;
   assert.deepEqual([r.account, d.phase, d.run, d.sel, d.foot.progress, d.foot.line, r.cockpit.phase, r.officeCockpit.phase],
     [OTHER, 'idle', null, rowsOf(h)[0].id, null, '매일 밤 11시에 저절로 점검합니다.', 'idle', 'idle']);
-  assert.ok(!b.calls.includes('site.run'), '앞 계정의 늦은 답이 최신화 단계를 시작하지 않는다');
+  assert.ok(h.view.scenes.every(x => x.room?.officeCockpit?.phase !== 'running'), '앞 계정의 늦은 답이 최신화 단계를 시작하지 않는다');
   assert.equal(tap(h, 'sweep'), true, '새 계정은 바로 누를 수 있다');
   h.ran = runsDone(h);
   await todayDone(h);
@@ -218,10 +217,10 @@ test('오늘: 점검 단계 도중 계정이 바뀌면 최신화 단계가 시�
 test('오늘: 최신화 단계 도중 로그인이 잠깐 끊기면 그 회차를 끝낸 것으로 세지 않고, 같은 계정으로 돌아오면 다시 눌러 처음부터 돈다', async t => {
   const b = sweepBridges();
   let letGo = null;
-  b.box.site = run => new Promise(resolve => { letGo = () => resolve(run()); });
   const h = await enter(t, b.options, { storage: greeted(), setTimeout: slowTimeout(t) });
+  b.box.visits = run => new Promise(resolve => { letGo = () => resolve(run()); });
   assert.equal(tap(h, 'sweep'), true);
-  await until(() => letGo, '사이트 확인이 불리지 않았습니다');
+  await until(() => letGo, '방문자 숫자를 다시 읽지 않았습니다');
   assert.deepEqual([h.room().cockpit.phase, h.room().officeCockpit.stepKey, h.room().today.phase], ['done', 'site', 'running']);
   // 다시 시도할 수 없는 로그인 오류: 회원 판정만 잠깐 꺼지고 같은 계정으로 돌아온다
   h.face.setState({ status: 'error', accountKey: null, generation: 1 });
@@ -232,16 +231,19 @@ test('오늘: 최신화 단계 도중 로그인이 잠깐 끊기면 그 회차�
   await settle(40);
   let d = h.room().today;
   assert.deepEqual([d.phase, d.run, d.foot.line], ['idle', null, '점검이 중간에 멈췄습니다. 다시 점검하면 남은 것을 확인합니다.'], '끊긴 회차가 「점검 중」을 쥐지 않고, 끝냈다고 말하지 않는다');
-  // 다 마친 점검 단계의 다섯 줄만 세고, 끊긴 최신화 단계의 줄은 확인하지 못한 것이다. 처음 할 일로 선 사업 줄은 어느 쪽으로도 세지 않는다
+  // 다 마친 점검 단계의 다섯 줄만 세고, 끊긴 최신화 단계의 줄은 확인하지 못한 것이다. 처음 할 일로 선 사업 줄은 어느 쪽으로도 세지 않고,
+  // 방문자 줄은 볼 수 있는 계정인지 다시 알기 전이라 아직 서지 않는다
   assert.equal(tap(h, 'fine'), true);
   d = h.room().today;
-  assert.deepEqual([d.fine.ok, d.fine.unsure, d.detail.groups.flatMap(g => g.rows).filter(x => x.state === 'unsure').map(x => x.key)], [5, 2, ['todo', 'site']]);
-  b.box.site = null;
+  assert.deepEqual([d.fine.ok, d.fine.unsure, d.detail.groups.flatMap(g => g.rows).filter(x => x.state === 'unsure').map(x => x.key)], [5, 1, ['todo']]);
+  b.box.visits = null;
+  letGo(); // 돌아온 로그인이 시작해 둔 방문자 읽기가 이제 끝난다
+  await settle(30);
   const before = b.calls.length;
   h.ran = runsDone(h);
   assert.equal(tap(h, 'sweep'), true, '같은 계정으로 돌아오면 다시 누를 수 있다');
   const e = await todayDone(h);
-  assert.ok(b.calls.slice(before).includes('audit.run:all') && b.calls.slice(before).includes('site.run'), '점검 단계부터 다시 돈다');
+  assert.ok(b.calls.slice(before).includes('audit.run:all') && b.calls.slice(before).includes('visits.read'), '점검 단계부터 다시 돈다');
   assert.match(e.foot.line, /^마지막 점검 오늘 /);
   assert.deepEqual([e.fine.ok, e.fine.unsure], [7, 0]);
 });

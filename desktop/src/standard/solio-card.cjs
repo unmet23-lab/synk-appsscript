@@ -16,6 +16,7 @@ const EVERY = Object.freeze(['SIGN_IN', 'SWITCHED', 'CLOSING', 'DISK', 'LOCKED',
 const CAUSES = Object.freeze(['hand', 'open', 'clock', 'back', 'change', 'edit', 'again', 'plan']); // 왜 불렸나. 이 밖의 이름은 앱이 정한 사건이다(accounts, keys, update, backup)
 const FIELDS = new Set(['id', 'name', 'bot', 'stage', 'when', 'onlyPress', 'start', 'reads', 'uses', 'from', 'edits', 'inner', 'door', 'makes', 'good', 'prepare', 'many', 'key', 'until', 'heavy',
   'place', 'calls', 'kind', 'says', 'show', 'button', 'goes', 'press', 'into', 'outside', 'went', 'once', 'limitMs', 'keeps', 'stops', 'plan', 'undo']);
+const READS = new Set(['say', 'do', 'word', 'door', 'must', 'has', 'at', 'nice']);
 const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const OWN = '23:00'; // 사장님이 시각을 정하지 않으셨을 때
 const KEBAB = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -34,6 +35,14 @@ const partsOf = when => WHEN.exec(when)?.groups ?? {};
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = v => typeof v === 'string' && v.trim().length > 0;
 const fn = v => typeof v === 'function';
+/* 읽는 것 하나의 꼴. at은 꼭 있어야 하는 가게 정보의 칸(「묶음.칸」), nice는 있으면 더 나아지는 칸이다. door는 적으시는 자리가 카드의 자리와 다를 때만 적는다 */
+const FIELD = /^[a-z][A-Za-z]{0,39}\.[a-z][A-Za-z]{0,39}$/, fields = v => v === undefined || (Array.isArray(v) && v.length > 0 && v.every(f => FIELD.test(f)));
+const readOk = (r, c) => plain(r) && Object.keys(r).every(k => READS.has(k)) && text(r.say) && (r.has === undefined ? !!r.at : fn(r.has)) && [r.do, r.word, r.door].every(v => v === undefined || text(v))
+  && fields(r.at) && fields(r.nice) && (!(r.at || r.nice) || !!c.uses?.includes('canon'));
+/* 적으신 값이 있나. 빈 글과 빈 목록은 없는 것이다 */
+const filled = v => (typeof v === 'string' ? v.trim().length > 0 : v !== null && typeof v === 'object' ? Object.values(v).some(filled) : v !== null && v !== undefined && v !== false);
+/* 읽을 것이 있나. has를 적었으면 그것으로 보고, 적지 않았으면 at의 칸이 모두 차 있나로 본다 */
+const hasRead = (r, data, sees) => (r.has ? !!r.has(data, sees) : r.at.every(f => { const [group, name] = f.split('.'); return filled(sees.canon?.[group]?.[name]); }));
 /* 바깥의 이름. 준비할 때 부르는 곳과 누를 때 닿는 곳이 다르면 {make: 'AI', press: '메일'}로 적는다. 하나만 있으면 다른 쪽은 이 PC 안의 일이라 인터넷이 끊겨도 한다 */
 const outOf = (card, at) => (plain(card.outside) ? card.outside[at] : card.outside) ?? null;
 /* 카드에 적힌 때 모두. 꼴이 틀리면 null */
@@ -60,7 +69,7 @@ function cardProblem(c, shared = {}, ids = new Set()) {
     const when = allWhen(c); // 하, 중, 상이 다르면 {low, mid, high}. 누를 때만 도는 기능은 까닭(onlyPress)과 시작 단추(start)를 적는다
     if (!when || when.some(w => !WHEN.test(w) || CAUSES.includes(partsOf(w).event)) || (!when.length && !(text(c.onlyPress) && text(c.start))) || (when.includes('change') && !c.uses?.length) || (!c.calls && when.some(w => partsOf(w).bad))) return '2 저절로 움직이는 때';
   }
-  if (!(jots && c.reads === undefined) && (!Array.isArray(c.reads) || c.reads.some(r => !plain(r) || !text(r.say) || !fn(r.has) || ![r.do, r.word].every(v => v === undefined || text(v))))) return '3 읽는 것';
+  if (!(jots && c.reads === undefined) && (!Array.isArray(c.reads) || c.reads.some(r => !readOk(r, c)))) return '3 읽는 것';
   if ((c.uses ?? []).some(u => !fn(shared[u]) && !ids.has(u)) || (c.edits !== undefined && (!plain(c.edits) || Object.values(c.edits).some(f => !fn(f))))) return '3 읽는 것';
   if (c.inner !== undefined && (!Array.isArray(c.inner) || c.inner.some(n => !Object.hasOwn(c.edits ?? {}, n)))) return '3 읽는 것'; // inner: 본체만 부를 수 있는 적기
   if (c.door !== undefined && !text(c.door)) return '3 읽는 것'; // door: 사장님이 적으시는 자리의 이름
@@ -116,4 +125,4 @@ function nextOf(whens, ran, now) {
 }
 const dayOf = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-module.exports = {BOTS, PLACES, GOES, LEVELS, STAGES, EVERY, CAUSES, OWN, plain, text, outOf, allWhen, whenOf, partsOf, cardProblem, lastDue, nextDue, isDue, nextOf, dayOf};
+module.exports = {BOTS, PLACES, GOES, LEVELS, STAGES, EVERY, CAUSES, OWN, plain, text, outOf, allWhen, whenOf, partsOf, hasRead, cardProblem, lastDue, nextDue, isDue, nextOf, dayOf};

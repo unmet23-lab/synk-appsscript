@@ -13,6 +13,7 @@ import { dayWords, opsTask, opsDataError, readOps, OPS_DRAFT } from './solio-tod
 import { readMoney, trimDues } from './solio-today-money.mjs';
 import { readBots } from './solio-bots-model.mjs';
 import { callsTodayRow, CALLS_TEXT } from './solio-calls-model.mjs';
+import { readStandard } from './solio-std-view.mjs';
 import { clockKo, workPack } from './solio-today-work.mjs';
 import { BOT_ORDER, SOLIO_FACE, checkBot, bizBots, queueBot, opsBot, setupBot, friendOf } from './solio-office-model.mjs';
 export { dayWords };
@@ -164,8 +165,7 @@ const runRank = key => { const i = TODAY_PICK_ORDER.indexOf(key); return i < 0 ?
 
 /* ── ① 점검 결과(check) ── */
 /* 마지막으로 정해진 판정(경고나 양호)을 줄마다 기억한다(3-3 ①). 조정기가 렌더마다 부르고 결과를 계정마다 쥔다.
-   본체의 결과가 비었거나 일부만 온 줄(unread)의 판정은 온전하지 않으니 기억을 덮지 않는다. 다 읽고도 판정이 없는 남기는 줄(KEPT_ROWS)은 앞의 판정이 지금 것이 아니므로 잊는다
-   (확인한 뒤 주소 목록을 바꾼 사이트) */
+   본체의 결과가 비었거나 일부만 온 줄(unread)의 판정은 온전하지 않으니 기억을 덮지 않는다. 다 읽고도 판정이 없는 남기는 줄(KEPT_ROWS)은 앞의 판정이 지금 것이 아니므로 잊는다 */
 export function rememberCheck(memory, checkup, office) {
   const next = isObj(memory) ? { ...memory } : {};
   for (const sc of [checkup, office]) {
@@ -183,7 +183,7 @@ export function rememberCheck(memory, checkup, office) {
 const settled = r => (r.key === 'pc' && r.tone === 'idle' && flat(r.word) === '폴더 없음' ? { ...r, tone: 'ok', word: '양호' } : r);
 /* 본체가 결과를 메모리에만 두어 앱을 다시 켜면 잊는 점검 줄(3-3 ①). 허브는 그때 이 줄들에 unread를 단다. 조정기가 마지막 판정을 계정마다 저장해 두고,
    지금 몫 안에서 끝까지 돈 회차가 그 줄을 읽었을 때만 다시 쓴다. 그래서 어젯밤에 찾은 경고가 앱을 다시 켰다고 사라지지 않는다 */
-export const KEPT_ROWS = Object.freeze(['pc', 'runtime', 'site']);
+export const KEPT_ROWS = Object.freeze(['pc', 'runtime']);
 const AGO_BIT = /^확인 (?:방금|\d+(?:분|시간|일) 전)$/;   // 때가 지나면 틀리는 조각이라 남기지 않는다
 export function keptVerdicts(raw) {
   const out = {};
@@ -191,16 +191,15 @@ export function keptVerdicts(raw) {
     const r = isObj(raw) ? raw[key] : null;
     if (!isObj(r) || (r.tone !== 'warn' && r.tone !== 'ok') || !flat(r.word)) continue;
     const bits = (Array.isArray(r.bits) ? r.bits : []).filter(b => isObj(b) && flat(b.text) && !AGO_BIT.test(flat(b.text))).slice(0, 12).map(b => ({ text: flat(b.text).slice(0, 200), bad: b.bad === true }));
-    // 열리는 주소의 수(「2/3」)는 다시 켜면 「0/3」이 되므로 함께 남긴다. PC의 남은 공간은 켤 때마다 새로 읽는다
-    out[key] = { tone: r.tone, word: flat(r.word).slice(0, 40), line: bits.map(b => b.text).join(', '), bits, ...(key === 'site' && /^\d+\/\d+$/.test(flat(r.value)) ? { value: flat(r.value) } : {}) };
+    // PC의 남은 공간(value)은 켤 때마다 새로 읽으므로 남기지 않는다
+    out[key] = { tone: r.tone, word: flat(r.word).slice(0, 40), line: bits.map(b => b.text).join(', '), bits };
   }
   return out;
 }
-/* 저장해 둔 판정을 쓸 줄인가. 일부만 읽은 지금 판이 새 경고를 말하는데 앞의 판정이 괜찮음이면 새 경고가 맞다. 등록한 주소의 수가 달라졌으면 옛 판정을 쓰지 않는다 */
-const siteCount = r => /^\d+\/(\d+)$/.exec(flat(r.value))?.[1] || '';
-const forgot = (r, held) => r.unread === true && !isObj(r.setup) && !(r.tone === 'warn' && held.tone === 'ok') && (r.key !== 'site' || !siteCount(r) || siteCount(r) === siteCount(held));
+/* 저장해 둔 판정을 쓸 줄인가. 일부만 읽은 지금 판이 새 경고를 말하는데 앞의 판정이 괜찮음이면 새 경고가 맞다 */
+const forgot = (r, held) => r.unread === true && !isObj(r.setup) && !(r.tone === 'warn' && held.tone === 'ok');
 /* 아직 시작하지 않은 것의 낱말. 확인하지 못한 것이 아니므로 세지 않고 그 낱말을 그대로 보인다 */
-export const UNSET_WORDS = Object.freeze({ backup: Object.freeze(['첫 백업 전']), ai: Object.freeze(['연결 전']), update: Object.freeze(['직접 관리']), sns: Object.freeze(['진단 전']), site: Object.freeze(['등록 전', '사이트 등록 전']),
+export const UNSET_WORDS = Object.freeze({ backup: Object.freeze(['첫 백업 전']), ai: Object.freeze(['연결 전']), update: Object.freeze(['직접 관리']), sns: Object.freeze(['진단 전']),
   biz: Object.freeze(['조사 전', '심사 중', '내 가게 정보 비어 있음', '자료 모으기 꺼짐', '다시 켜야 함', '나라 고르기 전']), rsi: Object.freeze(['잰 적 없음']) });
 const ran = x => (typeof x.result === 'string' ? x.result === 'done' || x.result === 'warn' : x.checked === true);
 const passed = x => (typeof x.result === 'string' ? ['done', 'warn', 'skip'].includes(x.result) : x.checked === true);
@@ -265,8 +264,7 @@ export const CHECK_SAY = Object.freeze({
   runtime: Object.freeze({ '설치 필요': say('AI 도구 설치하기'), '재로그인': say('AI 도구에 다시 로그인하기'), '확인 못함': say('AI 도구 연결 확인하기'), '확인 필요': say('AI 도구 확인하기') }),
   update: Object.freeze({ '업데이트 필요': say('솔리오 새 판 설치하기'), '확인 실패': say('솔리오 새 판 다시 확인하기'), '확인 필요': say('솔리오 새 판 다시 확인하기') }),
   sns: Object.freeze({ '읽지 못함': say('SNS 계정 진단 다시 읽기'), '오래됨': say('SNS 계정 다시 진단하기'), '확인 필요': say('SNS 계정 상태 확인하기'), '지켜볼 것': say('지켜볼 SNS 계정 확인하기') }),
-  site: Object.freeze({ '목록 손상': say('내 사이트 주소 다시 등록하기'), '접속 오류': say('열리지 않는 내 사이트 확인하기'), '비밀 주소 확인': say('비밀이 든 사이트 주소 바꾸기'),
-    '인증서 만료': say('만료된 사이트 인증서 바꾸기'), '인증서 오류': say('사이트 인증서 고치기'), '인증서 확인': say('사이트 인증서 확인하기'), '확인 필요': say('내 사이트 확인하기') }),
+  site: Object.freeze({ '읽지 못함': say('사이트 방문자 숫자 다시 읽기'), '오래됨': say('사이트 방문자 숫자 다시 모으기'), '확인 필요': say('사이트 방문자 확인하기') }),
   biz: Object.freeze({ '마감 임박': say('마감이 가까운 공모전 보기'), '변동 있음': say('경쟁사 새 소식 보기'), '확인 필요': say('사업 조사 다시 확인하기') }),
   rsi: Object.freeze({ '읽지 못함': say('시스템 건강 기록 다시 읽기'), '멈춤': say('멈춘 자동 개선 확인하기'), '끊김': say('끊긴 무인 실행 확인하기'), '확인 필요': say('시스템 건강 확인하기'), '결정 대기': say('자동 개선 제안 정하기') }),
 });
@@ -285,7 +283,6 @@ function checkTable(x) {
   if (x.key === 'ai') return (Array.isArray(g?.items) ? g.items : []).filter(i => isObj(i) && flat(i.name)).map(i => [flat(i.name), i.relogin ? '다시 로그인 필요' : i.pct !== null && Number.isFinite(i.pct) ? `${Math.round(i.pct)}% 남음` : i.credit && Number.isFinite(i.credits) ? `${i.credits.toLocaleString('ko-KR')} 크레딧` : '확인 전']);
   if (x.key === 'update') return Array.isArray(x.fresh) && x.fresh.length ? x.fresh.filter(Array.isArray).map(([of, now, next]) => [flat(of), [flat(now) ? `지금 ${flat(now)}` : '', flat(next) ? `새 판 ${flat(next)}` : ''].filter(Boolean).join(', ')]).filter(r => r[1]) : v ? [['지금 판', v]] : [];
   if (x.key === 'backup') return v ? [['지키는 폴더', `${v}개`]] : [];
-  if (x.key === 'site') return /^\d+\/\d+$/.test(v) ? [['열리는 주소', `${v.split('/')[1]}곳 가운데 ${v.split('/')[0]}곳`]] : [];
   return [];
 }
 /* 점검 줄을 옮긴다. rows는 괜찮은 것 판의 줄(off가 아닌 모든 줄)이고 kind는 ok, unsure, item(경고 줄이 섬), covered(조건이 모두 다른 줄로 감), todo, setup이다.
@@ -619,6 +616,20 @@ export function fromCalls(calls) {
     detail: { kind: 'card', head: title, lead: r.lead, table: [], draft: null, note: '', acts: goOne(acts, a => a.id === 'look') } }];
 }
 
+/* ── ④-4 솔리오 표준의 기능(12-24) ──
+   기능이 몇이든 본체의 얼굴 한 꼴에서 나온다(solio-std-view.mjs). 줄은 점검 원천의 것이고, 넘기신 것은 본체가 기억하므로 목록 장부에 적지 않는다.
+   stay는 넘기기를 스스로 낸 줄이라는 표시다. 넘기기가 없는 줄(멈춘 기능)에 목록이 「오늘은 넘기기」를 달지 않는다.
+   well은 이제 괜찮은 줄의 열쇠, fine은 괜찮은 것 판의 줄이다 */
+const stdId = (id, key) => 'check:' + safeKey(`${id}:${safeKey(key)}`);
+export function fromStandard(std, now = Date.now()) {
+  const { rows, fine, well } = readStandard(std?.snap, { now, ask: std?.ask ?? null });
+  return { fine, well: well.map(([id, key]) => stdId(id, key)), items: rows.map(r => {
+    const id = stdId(r.id, r.key), title = cutTitle(r.title), line = flat(r.line);
+    return { id, src: 'check', band: 'now', rank: r.rank, title, line, meta: '', fp: fpOf(...r.fp), group: null, row: id, bot: r.bot, stay: true, ...(r.door === 'subs' ? { acct: true } : {}),
+      detail: { kind: 'card', head: title, lead: line, table: r.table, draft: null, facts: r.facts, note: r.note, fail: false, acts: goOne(r.acts.map(a => act(a.id, a.label, a.kind, a))) } };
+  }) };
+}
+
 /* ── ⑤ 처음 할 일(setup) ── */
 export const CANON_FIELDS = Object.freeze([
   Object.freeze({ key: 'oneLiner', path: Object.freeze(['identity', 'oneLiner']), label: '하는 일', hint: '예: 망원동 1인 사진관', max: 120 }),
@@ -678,7 +689,7 @@ export function fromSetup({ setups = [], fixes = null, canon = null, form = null
     }
     if (key === 'biz' && open?.kind === 'room' && open.key === 'bizplan' && (planHeld === true || firstrunDue === true)) continue;
     const acts = open ? [act('open', flat(setup.label) || openLabel(open), 'open', { run: { open } })] : [];
-    out.push(card(safeKey(key + '-' + (setup.title || 'setup')), key, key === 'site' ? 140 : 141, setup.title, setup.short, setup.line, acts));
+    out.push(card(safeKey(key + '-' + (setup.title || 'setup')), key, 141, setup.title, setup.short, setup.line, acts));
   }
   // 적기 시작한 폼은 서는 조건이 풀려도 저장하거나 칸을 모두 비울 때까지 남는다(3-3 ⑤)
   if (typing && !out.some(i => i.id === 'setup:canon') && isObj(canon) && canon.ok === true) out.push(canonItem(canon, form));
@@ -787,6 +798,7 @@ const fill = (text, v) => text.replace(/\{(\w+)\}/g, (_, k) => str(v[k]));
    ledger: 목록 장부. sched: { ask, askSay, line, lineKind, ranOnce, first, next }(조정기가 매일 점검 모듈의 scheduleLine, askWords, nextSlotWords로 채운다)
    ui: { sel, week, open, narrow, menu, ask, toast: { text, undo }, busy: { '<임자>#<동작>': true }, notes: { '<임자>': { text, fail } }, copied: { '<임자>': 때 }, next: { '<임자>': { id: '<동작 id>', fp, run } }, storeNote }
    임자는 줄 열쇠이고, 문의 묶음 안에서는 문의 열쇠다.
+   std는 솔리오 표준의 판({ snap, ask, state }, fromStandard)이다. 점검 원천의 줄로 선다.
    state는 원천마다 ready, loading, failed, partial(일부만 읽음: 읽은 줄은 서고 읽지 못한 곳으로 센다), none(이 계정이 쓰지 않는 원천, 읽은 것으로 친다)
    돌려주는 것은 오늘 장면(scene)과 resolve(단추 열쇠 → 그 단추의 출처와 원래 동작)다. 장면에는 run이 없고, resolve만 run이 든 원래 동작을 준다.
    지금 장면에 없는 열쇠는 null이다(3-2, 3-5) */
@@ -806,15 +818,17 @@ function consentOf(c, label) {
     confirm: flat(c.confirm) || label, cancel: flat(c.cancel) || '닫기' };
 }
 
-export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, plan = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
+export function buildTodayModel({ check = null, queue = null, ops = null, collect = null, setup = null, bots = null, calls = null, std = null, plan = null, ledger = null, sched = null, ui = null, now = Date.now(), note = '' } = {}) {
   const u = isObj(ui) ? ui : {};
   const src = { check, queue, ops, collect, setup };
   const running = isObj(check?.run) && (check.run.stage === 'checkup' || check.run.stage === 'office');
   // 로그인이 끊기는 따위로 끝까지 돌지 못한 회차. 새로 돌 때까지 다 끝났다고 하지 않고 아래 줄이 멈췄다고 말한다
   const halted = isObj(check?.run) && check.run.stage === 'aborted';
   const states = Object.fromEntries(TODAY_SOURCES.map(s => [s, src[s]?.state || 'ready']));
-  const failed = TODAY_SOURCES.filter(s => states[s] === 'failed' || states[s] === 'partial').length;
-  const loading = TODAY_SOURCES.some(s => states[s] === 'loading');
+  // 표준의 기능은 한 판으로 온다. 한 번도 읽지 못했으면 점검을 읽지 못한 것이다
+  const lost = TODAY_SOURCES.filter(s => states[s] === 'failed' || states[s] === 'partial' || (s === 'check' && std?.state === 'failed'));
+  const failed = lost.length;
+  const loading = TODAY_SOURCES.some(s => states[s] === 'loading') || std?.state === 'loading';
   const ok = s => states[s] !== 'failed';
 
   // 모은 자료 줄을 먼저 짓는다. 솔리오 자리의 공고 조건은 그 줄이 실제로 섰거나 넘겼을 때만 점검 줄에서 뺀다(카본 화면 검수 E1)
@@ -830,12 +844,13 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const planHeld = setup?.planHeld === true || [...(Array.isArray(queue?.queue) ? queue.queue : []), ...(Array.isArray(queue?.later) ? queue.later : [])].some(x => x?.key === FIRSTRUN_PLAN_KEY || x?.key === FIRSTRUN_ASK_KEY);
   const s = fromSetup({ ...(ok('setup') ? setup || {} : {}), setups: c.setups, fixes: check?.fixes || null, planHeld });
 
-  const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...fromCalls(calls), ...(Array.isArray(plan) ? plan : []), ...s];
+  const z = fromStandard(std, now);
+  const all = [...c.items, ...z.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...fromCalls(calls), ...(Array.isArray(plan) ? plan : []), ...s];
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
   const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)
     .filter(a => !hides(a.id, a.fp)).map(a => ({ ...a, acts: canPass(a.acts) }));
-  const checked = [], put = i => { const it = validateItem(i).length ? degradeItem(i) : i; checked.push(it.band === 'week' ? it : { ...it, detail: it.detail.kind === 'reply' ? { ...it.detail, asks: it.detail.asks.map(a => ({ ...a, acts: canPass(a.acts) })) } : { ...it.detail, acts: canPass(it.detail.acts) } }); };
+  const checked = [], put = i => { const it = validateItem(i).length ? degradeItem(i) : i; checked.push(it.band === 'week' ? it : { ...it, detail: it.detail.kind === 'reply' ? { ...it.detail, asks: it.detail.asks.map(a => ({ ...a, acts: canPass(a.acts) })) } : { ...it.detail, acts: it.stay === true ? it.detail.acts : canPass(it.detail.acts) } }); };
   for (const it of trimDues(all.filter(i => i.group !== 'reply').filter(i => !hides(i.id, i.fp)), Number(ops?.money?.dueMore) || 0)) put(it);
   // 묶음 안에 든 줄 → 그 묶음. 알림함이나 다른 방이 그 줄의 열쇠로 찾아와도 묶음에서 그것을 펼친다
   const inside = new Map(replyAsks.map(a => [a.id, 'queue:replies']));
@@ -879,18 +894,21 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const queueLater = (Array.isArray(queue?.later) && queue.later.some(x => isObj(x) && typeof x.key === 'string')) || [...q, ...o.asks].some(i => off.has(i.id) && !i.id.startsWith('queue:agenda-'));
   // 끝까지 돈 점검이 아직 없는 첫날에는 못 읽은 것이 아니라 아직 점검하지 않은 것이다. 고장처럼 읽히지 않게 「점검 전」이라고 말한다
   const notYet = sched?.ranOnce === false && !halted;
-  const fineRows = c.rows.map(r => {
+  const checkFine = c.rows.map(r => {
     const held = off.has(`check:${r.key}`) ? 'later' : r.kind === 'covered' && (r.held === 'later' || r.held === 'seen') ? r.held : r.kind === 'todo' && !queueListed && queueLater ? 'later' : '';
     const rest = r.unset === true ? 'unset' : 'unsure';
     const state = held ? 'listed' : r.kind === 'ok' ? 'ok' : r.kind === 'unsure' ? rest : r.kind === 'todo' ? (queueListed ? 'listed' : 'unsure')
       : r.kind === 'item' || r.kind === 'covered' || r.held === 'list' || listedRows.has(r.key) ? 'listed' : rest;
     return { key: r.key, name: r.name, state, say: held ? VERDICT[held] : state === 'ok' ? r.word || VERDICT.ok : state === 'unset' ? r.word : state === 'unsure' && notYet ? VERDICT.notyet : VERDICT[state], open: r.open };
   });
+  const fineRows = [...checkFine, ...z.fine.map(r => ({ ...r, say: r.say || VERDICT[r.state] }))];
   const okN = fineRows.filter(r => r.state === 'ok').length, unsureN = fineRows.filter(r => r.state === 'unsure').length;
   const fineOn = fineRows.length > 0;
   const vals = { w, ok: okN, unsure: unsureN ? `, ${notYet ? '점검 전' : '확인하지 못한 것'} ${unsureN}가지` : '', cta: '' };
   const fineLabel = fineOn ? fill(LIST_FIXED.find(f => f.id === 'fine').text, vals) : '';
-  const fineGroups = TODAY_GROUPS.map(g => ({ key: g.key, name: g.name, rows: g.rows.map(key => fineRows.find(r => r.key === key)).filter(Boolean) })).filter(g => g.rows.length);
+  // 묶음 표에 아직 적지 않은 표준의 기능은 맡은 봇의 묶음 끝에 선다. 새 기능이 말없이 빠지지 않는다
+  const known = new Set(TODAY_GROUPS.flatMap(g => g.rows)), groupOf = r => ({ guard: 'pc', grant: 'biz' }[r.bot] || 'work');
+  const fineGroups = TODAY_GROUPS.map(g => ({ key: g.key, name: g.name, rows: [...g.rows.map(key => fineRows.find(r => r.key === key)).filter(Boolean), ...z.fine.length ? fineRows.filter(r => !known.has(r.key) && r.bot && groupOf(r) === g.key) : []] })).filter(g => g.rows.length);
 
   // 고른 줄(3-1): 보이는 줄이 아니면 보이는 첫 줄, 없으면 괜찮은 것. 도는 동안 고를 줄이 없으면 오른쪽에 도는 차례가 선다
   let sel = moved ? moved.sel : typeof u.sel === 'string' ? u.sel : null;
@@ -934,7 +952,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   if (showDetail && sel === 'fine') {
     detail = { id: 'fine', kind: 'fine', k: flat(sched?.line), kn: '', head: fineLabel, lead: '달라지면 오늘 목록에 한 줄로 올라옵니다.',
       // 묶음 옆의 수도 제목처럼 괜찮음만 센다. 하나도 없으면 비운다(더하면 제목의 N이 된다)
-      groups: fineGroups.map(g => ({ key: g.key, name: g.name, n: (k => (k ? `${k}가지` : ''))(g.rows.filter(r => r.state === 'ok').length), rows: g.rows.map(r => ({ key: r.key, name: r.name, state: r.state, say: r.say, open: !!r.open })) })) };
+      groups: fineGroups.map(g => ({ key: g.key, name: g.name, n: (k => (k ? `${k}가지` : ''))(g.rows.filter(r => r.state === 'ok').length), rows: g.rows.map(r => ({ key: r.key, name: r.name, state: r.state, say: r.say, ...(r.more ? { more: r.more } : {}), open: !!r.open })) })) };
   } else if (showDetail && items.has(sel)) {
     const it = items.get(sel);
     const pos = visible.findIndex(i => i.id === it.id), inBand = bands[it.band].findIndex(i => i.id === it.id);
@@ -1014,13 +1032,13 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
     for (const b of bs) { per[b].m++; per[b].ids.push({ id: i.id, title: i.title }); }
   }
   for (const r of fineRows) {
-    const b = checkBot(r.key);
+    const b = r.bot ?? checkBot(r.key);
     if (!b || !per[b]) continue;
     if (r.state === 'ok') { per[b].k++; fineN++; } else if (r.state === 'unsure' && !notYet) per[b].miss++;
   }
   const nowStep = runInfo ? runInfo.steps.find(x => x.state === 'now') || null : null;
   // now와 week는 오늘 화면의 머리가 말하는 수 그대로다. 사무실도 이 수를 말한다(두 화면이 다른 수를 말하지 않게)
-  const tally = { bots: per, total: { now: n, week: w, fine: fineN }, off: off.size, failedSrc: TODAY_SOURCES.filter(x => states[x] === 'failed' || states[x] === 'partial'),
+  const tally = { bots: per, total: { now: n, week: w, fine: fineN }, off: off.size, failedSrc: lost,
     run: nowStep ? { bot: checkBot(nowStep.key) ?? null, key: nowStep.key, label: nowStep.name } : null };
 
   const scene = {
@@ -1035,7 +1053,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   };
   // 한 장씩 보기는 줄이 없어졌을 때 그 점검이 괜찮다고 했는지(fine)로 정말 끝낸 것인지 안다
   return { scene, resolve: id => (typeof id === 'string' && found.has(id) ? found.get(id) : null), tally, moved, inside,
-    rowOf: new Map(visible.map(i => [i.id, i.row || ''])), fine: new Set(fineRows.filter(r => r.state === 'ok').map(r => r.key)) };
+    rowOf: new Map(visible.map(i => [i.id, i.row || ''])), fine: new Set([...fineRows.filter(r => r.state === 'ok').map(r => r.key), ...z.well]) };
 }
 export const buildTodayList = args => buildTodayModel(args).scene;
 

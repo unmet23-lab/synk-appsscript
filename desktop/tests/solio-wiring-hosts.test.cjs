@@ -829,22 +829,15 @@ function bridge() {
 test('preload: the new namespaces are frozen and pass only rebuilt, allowed values', async () => {
   const {api, calls, last} = bridge();
   const refused = async (p, why) => { const n = calls.length; assert.equal((await p).ok, false, why); assert.equal(calls.length, n, why + ': nothing crosses'); };
-  for (const name of ['solioExport', 'pcAudit', 'oneclickInspect', 'siteProbe']) assert.ok(Object.isFrozen(api[name]), name);
+  for (const name of ['solioExport', 'pcAudit', 'oneclickInspect']) assert.ok(Object.isFrozen(api[name]), name);
   assert.deepEqual(Object.keys(api.solioExport), ['preview', 'exportBundle', 'openLastFolder']);
   assert.deepEqual(Object.keys(api.pcAudit), ['snapshot', 'run', 'openSetting', 'onChanged']);
   assert.deepEqual(Object.keys(api.oneclickInspect), ['snapshot', 'run', 'refreshOffice', 'onChanged']);
-  assert.deepEqual(Object.keys(api.siteProbe), ['snapshot', 'add', 'remove', 'run', 'onChanged']);
 
   await api.oneclickInspect.run({scope: 'pc-hygiene', roots: ['C:\\x']}); assert.deepEqual(last(), ['synk:oneclick-inspect-run', {scope: 'pc-hygiene'}]);
   await refused(api.oneclickInspect.run({scope: 'disk'}), 'unknown scope');
   await api.oneclickInspect.refreshOffice({target: 'sns', account: OTHER}); assert.deepEqual(last(), ['synk:oneclick-refresh-office', {target: 'sns'}]);
   await refused(api.oneclickInspect.refreshOffice({target: 'rsi'}), 'unknown target');
-  await api.siteProbe.add({url: 'https://example.com/', label: '홈', member: OTHER.synk_user_id}); assert.deepEqual(last(), ['synk:site-probe-add', {url: 'https://example.com/', label: '홈'}]);
-  await refused(api.siteProbe.add({url: 'C:\\Users\\yuho\\index.html'}), 'local path');
-  await refused(api.siteProbe.add({url: 'file:///C:/x'}), 'file URL');
-  await api.siteProbe.remove({id: 'default-synk'}); assert.deepEqual(last(), ['synk:site-probe-remove', {id: 'default-synk'}]);
-  await refused(api.siteProbe.remove({id: '../m-1.json'}), 'unsafe id');
-
 
   await api.solioExport.exportBundle({targets: ['cursor'], sections: ['folders'], folder: 'C:\\x'});
   assert.deepEqual(last(), ['synk:solio-export-run', {targets: ['cursor'], sections: ['folders']}]);
@@ -1037,13 +1030,14 @@ test('main: the export plan collector reads every department and keeps the newes
 test('main: the new channels are in handlers, go through the signed-in platform gate, and reach accountChanged', () => {
   const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
   const channels = ['solio-export-preview', 'solio-export-run', 'solio-export-open', 'pc-audit-snapshot', 'pc-audit-run', 'pc-audit-open-setting',
-    'oneclick-inspect-snapshot', 'oneclick-inspect-run', 'oneclick-refresh-office', 'site-probe-snapshot', 'site-probe-add', 'site-probe-remove', 'site-probe-run'];
+    'oneclick-inspect-snapshot', 'oneclick-inspect-run', 'oneclick-refresh-office'];
   for (const c of channels) assert.match(main, new RegExp(`^ {4}'synk:${c}':[^\\n]*=>solioHostCall\\(`, 'm'), c);
   // 점검실 · 사무실 원클릭: 바뀜 알림과 계정 전환 배선
-  for (const c of ['oneclick-inspect-changed', 'site-probe-changed']) assert.match(main, new RegExp(`sendDesktop\\('synk:${c}'\\)`), c);
-  assert.match(main, /function solioHostsAccountChanged\(state\)\{[^\n]*oneclickInspectorService\?\.accountChanged\(\);siteProbeService\?\.accountChanged\(\);/);
+  assert.match(main, /sendDesktop\('synk:oneclick-inspect-changed'\)/);
+  assert.match(main, /function solioHostsAccountChanged\(state\)\{[^\n]*oneclickInspectorService\?\.accountChanged\(\);/);
   assert.match(main, /createOneclickInspector\(\{getAuthState:accountStatus,[^\n]*isPackaged:packaged,/, 'the installed app passes isPackaged so only the operations copy runs');
-  assert.match(main, /createSiteProbe\(\{userData:app\.getPath\('userData'\),getAuthState:accountStatus,/);
+  // 내 사이트 점검은 솔리오 표준의 등록부 길로만 간다. 손으로 이은 옛 길이 되살아나지 않는다
+  assert.doesNotMatch(main, /site-?probe/i);
   for (const c of ['handoff-status', 'handoff-trigger']) assert.match(main, new RegExp(`^ {4}'synk:office-${c}':[^\\n]*=>officeCall\\(`, 'm'), c);
   assert.match(main, /function applyHandWiredAuth\(state,\{accountData\}\)\{\r?\n[^\n]*ideaOffice\?\.loginChanged\(\);solioHostsAccountChanged\(state\);/);
   const preload = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');

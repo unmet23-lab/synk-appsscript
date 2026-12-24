@@ -1,8 +1,8 @@
 'use strict';
-/* 카드: 내 사이트 열어 보기(점검 솔리오). 적어 두신 주소가 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 본다.
+/* 카드: 내 사이트(점검 솔리오). 적어 두신 주소가 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 본다.
    어떻게 여는지는 ../site-check.cjs가 하고, 여기서는 본 것을 어떻게 알릴지만 정한다 */
 const crypto = require('node:crypto');
-const {checkUrl, cleanLabel, labelHasSecret, LIMITS, SAFE_ID} = require('../site-check.cjs');
+const {checkUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS, SAFE_ID} = require('../site-check.cjs');
 const {why, josa} = require('../standard/solio-why.cjs');
 
 const AT_ONCE = 4, DAY = 864e5;
@@ -23,7 +23,7 @@ const TLS = Object.freeze({
 });
 const SOON = ['SSL_EXPIRING', 'SSL_ENDING'], SHUT = ['SHUT', 'BLOCKED'], REASONS = new Set([...Object.keys(DOWN), ...Object.keys(TLS), ...SOON, ...SHUT, 'SECRET_IN_URL']);
 
-const host = url => new URL(url).hostname;
+const host = url => hostOf(new URL(url));
 /* 저장된 항목 하나. 읽을 수 없으면 null(그 항목만 따로 둔다) */
 function item(it) {
   try {
@@ -34,11 +34,13 @@ function item(it) {
 }
 /* 옛 판에서 비밀값이 든 채 저장된 주소. 열어 보지 않고, 도메인만 보인다 */
 function secret(it) { try { checkUrl(it.url); return false; } catch { return true; } }
+/* 화면에 보이는 주소. 사람이 읽는 꼴이고, 비밀값이 든 옛 주소는 도메인까지만 보인다 */
+function shown(it) { const u = new URL(it.url); return secret(it) ? `${u.protocol}//${hostOf(u)}` : readable(u); }
 const nameOf = it => (secret(it) || labelHasSecret(it.label) ? host(it.url) : it.label), short = s => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s);
 const daysTo = (day, now) => Math.round((new Date(day + 'T00:00:00') - new Date(now).setHours(0, 0, 0, 0)) / DAY);
 
 module.exports = io => ({
-  id: 'site-watch', name: '내 사이트 열어 보기', bot: 'guard',
+  id: 'site-watch', name: '내 사이트', bot: 'guard',
   when: {low: ['daily own', 'open 6h', 'bad 15m'], mid: ['daily own', 'open 6h', 'bad 15m'], high: ['daily own', 'open 6h', 'every 60m', 'bad 15m']}, start: '지금 모두 점검',
   reads: [{say: '내 사이트 주소', word: '주소 적기 전', must: true, has: d => d.items.length > 0}], door: 'visits',
   makes: '주소마다 지금 열리는지와 보안 인증서가 끝나는 날', many: true,
@@ -74,7 +76,7 @@ module.exports = io => ({
     return tell(`${josa(name, '이')} 잘 열립니다`);
   },
   /* 옛 비밀값은 화면에도 다른 기능에도 내보내지 않는다 */
-  show: d => ({limit: LIMITS.urls, items: d.items.map(it => ({id: it.id, label: nameOf(it), url: secret(it) ? new URL(it.url).origin : it.url, ...(nameOf(it) !== it.label || secret(it) ? {secretMasked: true} : {}), ...(it.defaultSeed ? {defaultSeed: true} : {})}))}),
+  show: d => ({limit: LIMITS.urls, items: d.items.map(it => ({id: it.id, label: nameOf(it), url: shown(it), ...(nameOf(it) !== it.label || secret(it) ? {secretMasked: true} : {}), ...(it.defaultSeed ? {defaultSeed: true} : {})}))}),
   button: {say: v => (v.reason === 'SECRET_IN_URL' ? '주소 고치기' : '사이트 열기')},
   goes: 'open',
   async press({mine}, v, key) {
@@ -109,7 +111,7 @@ module.exports = io => ({
     },
   },
   stops: ['OFFLINE', 'SLOW', 'REFUSED', 'BAD_VALUE'],
-  undo: {no: '사이트를 여는 일이라 되돌릴 것이 없습니다. 지우신 주소는 「방금 지운 것 되돌리기」로 돌아옵니다.'},
+  undo: {no: '사이트를 여는 일이라 되돌릴 것이 없습니다. 지우신 주소는 「지운 주소 되돌리기」로 돌아옵니다.'},
 });
 /* 가게 업무 봇이 읽는 꼴(solio-ops-sources.cjs의 fromApp). 이번에 보지 못한 곳은 앞의 값을 말하지 않고 모른다고 한다. seen은 이 카드를 peek한 것 */
 module.exports.sitesOf = seen => ({ok: !!seen, items: (seen?.data.items ?? []).map(it => {

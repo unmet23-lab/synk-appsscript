@@ -697,6 +697,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
       for (const r of g.rows) {
         const li = mk(doc, 'li', 'f-' + r.state);
         li.append(mk(doc, 'span', 'f-name', r.name), numText(doc, mk(doc, 'span', 'f-say'), r.say));
+        if (r.more) li.append(numText(doc, mk(doc, 'span', 'f-more'), r.more));
         const b = ctl('open:' + r.key, 'f-open');
         if (b) li.append(b);
         ul.append(li);

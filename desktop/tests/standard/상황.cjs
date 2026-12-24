@@ -254,6 +254,12 @@ const RULES = {
     const w2 = world(), s2 = checks(home('r1a'), w2); w2.finds = {a: 2, b: 'SLOW'}; const x = await s2.turn(CK); await s2.answer(CK, 'skip', {seen: on(x, 'a').mark}); w2.lv = 0; w2.t += 8 * DAY; await s2.answer(CK, 'retry', {seen: on(x, 'b').mark}); await s2.idle(); const y = await s2.look(CK); // 여드레 뒤 하나만 다시 보셨다. 보지 않은 급한 것의 넘김은 그대로다
     return [`못 본 하나만 다시 봄(${looksOf(w)}). 나머지의 본 때와 넘김은 그대로`, looksOf(w2) === 'hand hand:b' && stateOf(y, 'a') === 'skip' && did.join() === CK && looksOf(w) === 'hand again:c' && stateOf(g, 'c') === 'fine' && on(g, 'c').at === w.t && stateOf(g, 'a') === 'ready' && on(g, 'a').at === f.at && stateOf(g, 'b') === 'skip' && g.at === f.at && g.next === f.next];
   },
+  async '하나만 다시 보다가 함께 본 것'() {
+    const w = world(), s = checks(home('r1d'), w, {prepare: async ctx => { (w.saw ??= []).push({only: ctx.only, cause: ctx.cause}); return w.all; }}); // 하나를 보려고 원천을 열면 다른 것까지 함께 보이는 점검
+    w.all = [{key: 'a', value: {call: 1}}, {key: 'b', value: {call: 1}}, {key: 'c', missed: 'SLOW'}]; const f = await s.turn(CK); w.t += 6 * MIN; w.all = [{key: 'c', value: {call: 0}}, {key: 'b', value: {call: 0}}, {key: 'd', value: {call: 2}}, {key: 'a', missed: 'SLOW'}, {key: 'e', missed: 'SLOW'}]; await s.tick(); const g = await s.look(CK), saw = looksOf(w);
+    w.all = {need: {say: 'AI 계정', word: '연결 전'}}; await s.answer(CK, 'retry', {seen: on(g, 'd').mark}); await s.idle(); const h = await s.look(CK);
+    return [`제대로 본 것은 처음 보는 것까지 바로 서고(${g.items.map(i => i.key + ' ' + i.state).join(', ')}), 못 본 것은 앞의 것을 건드리지 않음. 점검할 것이 없어졌으면 「${h.need?.word}」`, saw === 'hand again:c' && stateOf(g, 'c') === 'fine' && stateOf(g, 'b') === 'fine' && on(g, 'b').at === w.t && stateOf(g, 'd') === 'ready' && stateOf(g, 'a') === 'ready' && on(g, 'a').at === f.at && on(g, 'a').why === null && !on(g, 'e') && g.at === f.at && g.next === f.next && h.need?.word === '연결 전' && !h.items.length && h.at === null && looksOf(w).endsWith('hand:d')];
+  },
   async '한 건만 다시 보았는데 그 건이 사라졌거나, 앞서 본 것이 없음'() {
     const w = world(), s = checks(home('r1b'), w); w.finds = {a: 1, b: 1}; const f = await s.turn(CK); w.finds = {b: 1}; await s.answer(CK, 'retry', {seen: on(f, 'a').mark}); await s.idle(); const g = await s.look(CK);
     const w2 = world(), s2 = checks(home('r1c'), w2); w2.fall = 'ETIMEDOUT'; await s2.turn(CK); w2.fall = null; w2.finds = {a: 1, b: 0}; w2.t += 6 * MIN; await s2.tick(); const h = await s2.look(CK);
@@ -277,6 +283,26 @@ const RULES = {
     const w = world(), s = checks(home('r3b'), w, {prepare: async ctx => { w.looks = (w.looks ?? 0) + 1; return w.none ? {need: {say: 'AI 계정', do: '계정 잇기', word: '연결 전'}} : ctx.each(['a'], k => k, async () => ({call: 1})); }}); const f = await s.turn(CK); w.none = true; const g = await nextLook(s, w), n = w.looks; w.t += 10 * MIN; await s.tick(); w.none = false; const h = await nextLook(s, w);
     return [`${g.need?.word}. 앞의 경고는 내려가고, 매분 다시 묻지 않음`, f.left === 1 && g.ok && g.state === 'first' && g.need?.word === '연결 전' && !g.items.length && g.at === null && w.looks === n + 1 && h.left === 1 && h.need === null];
   },
+  async '적으실 자리가 카드의 자리와 다름'() {
+    const w = world(), wire = {shared: {canon: async () => w.shop ?? {}}}, shop = {uses: ['canon'], reads: [{say: '한 줄 소개', must: true, has: (_, sees) => !!sees.canon.line, door: 'shop'}]}, s = w.wire(home('r3c'), [watchCard(w, {...shop, door: 'visits'}), plainCard('mk', {...shop, door: 'visits'})], wire);
+    w.finds = {a: 1}; const f = await s.turn(CK), g = await s.turn('mk'); w.shop = {line: '빵집'}; const h = await s.turn(CK), u = home('r3d'), t = w.wire(u, [plainCard('bk', {door: 'book', edits: {add: d => ({...d, n: 1})}}), plainCard('rd', {uses: ['bk'], when: ['change'], door: 'visits'})]); await t.edit('bk', 'add'); await t.turn('bk'); for (const file of [fileOf(u, 'bk'), twinOf(u, 'bk')]) cut(file); const x = await t.turn('rd');
+    return [`적기 전에는 「${f.need?.door}」, 멈추면 「${g.why?.door}」, 읽는 기능이 멈췄으면 그 기능의 「${x.why?.door}」`, f.need?.door === 'shop' && f.door === 'visits' && g.why?.key === 'NEED' && g.why.door === 'shop' && g.door === 'visits' && h.need === null && h.left === 1 && x.why?.key === 'NEED' && x.why.door === 'book'];
+  },
+  async '가게 정보의 어느 칸이 있어야 하는지 카드에 적음'() {
+    const w = world(), wire = {shared: {canon: async () => w.shop}}, s = checks(home('r3e'), w, {uses: ['canon'], reads: [{say: '한 줄 소개와 손님', must: true, at: ['identity.oneLiner', 'audience.who'], nice: ['taste.words']}]}, wire); w.finds = {a: 1}; const words = [];
+    for (const shop of [{}, {identity: {oneLiner: '빵집'}}, {identity: {oneLiner: '빵집'}, audience: {who: ''}}, {identity: {oneLiner: ' '}, audience: {who: ['동네 손님']}}, {identity: {oneLiner: '빵집'}, audience: {who: []}}, {identity: {oneLiner: '빵집'}, audience: {who: [' ']}}, {identity: {oneLiner: '빵집'}, audience: {who: ['동네 손님']}}]) { w.shop = shop; words.push((await s.turn(CK)).need?.word ?? '점검함'); }
+    const f = await s.look(CK); return [words.join(', '), words.slice(0, 6).every(x => x === '한 줄 소개와 손님 적기 전') && words[6] === '점검함' && JSON.stringify(f.reads) === JSON.stringify([{say: '한 줄 소개와 손님', must: true, at: ['identity.oneLiner', 'audience.who'], nice: ['taste.words']}])];
+  },
+  async '저절로 돌지 않는 기능이 멈춤'() {
+    const w = world(), s = checks(home('r7b'), w, {when: [], onlyPress: '오래 걸려 누르실 때만 합니다', start: '점검 시작'}); w.fall = 'ETIMEDOUT'; const f = await s.turn(CK), g = await s.look(CK); w.fall = null; w.finds = {a: 1, b: 'SLOW'}; const h = await s.turn(CK); w.t += 2 * HOUR; await s.tick(); await s.tick('open'); const n = w.looks;
+    const w2 = world(), s2 = checks(home('r7c'), w2); w2.finds = {b: 'SLOW'}; const x = await s2.turn(CK); w2.lv = 0; const y = await s2.look(CK), auto = v => /저절로/.test(v.why.say); // 이어서 쉬게 하셨다
+    return [`${f.why?.say} 쉬는 중에도 「${on(y, 'b').why.say}」`, [f, g].every(v => v.why?.key === 'SLOW' && !auto(v) && !v.why.waits && v.next === null) && !auto(on(h, 'b')) && !on(h, 'b').why.waits && n === 2 && auto(on(x, 'b')) && on(x, 'b').why.waits && !auto(on(y, 'b')) && !on(y, 'b').why.waits];
+  },
+  async '단추는 건의 이름과 자료를 함께 받음'() {
+    const w = world(), s = checks(home('r7d'), w, {edits: {name: (d, v) => ({...d, name: v})}, button: {say: (v, env, {key, data}) => `${data.name} ${key} 열기 ${env.version}`, when: (v, env, {key, data}) => key !== data.shut}}); w.finds = {a: 1, b: 1}; await s.edit(CK, 'name', '우리'); const f = await s.turn(CK), x = await s.press(CK, {seen: on(f, 'a').mark}); w.t += MIN;
+    const w2 = world(), s2 = checks(home('r7e'), w2, {button: {say: '열기', when: (v, env, {key}) => key !== 'b'}}); w2.finds = {a: 1, b: 1}; const g = await s2.turn(CK), y = await s2.press(CK, {seen: on(g, 'b').mark}), z = await s2.press(CK, {seen: on(g, 'a').mark});
+    return [`[${on(f, 'a').button}] [${on(f, 'b').button}]. 단추가 없는 건은 눌리지 않음`, on(f, 'a').button === '우리 a 열기 0.6.37' && on(f, 'b').button === '우리 b 열기 0.6.37' && x.ok && on(g, 'a').button === '열기' && on(g, 'b').button === null && y.why?.key === 'GONE' && z.ok && w2.opened.join() === 'a'];
+  },
   async '도는 중에 또 부르심'() {
     const w = world(), s = checks(home('r4'), w, {when: ['open', 'every 60m', 'on accounts']}); w.finds = {a: 1, b: 1}; const f = await s.turn(CK), hold = () => { w.saw = []; w.hold = gate(); return () => until(() => w.saw.length === 1); }; let begun = hold();
     void s.answer(CK, 'retry', {seen: on(f, 'a').mark}); await begun(); const both = Promise.all([s.turn(CK), s.turn(CK)]); w.hold.open(); const [x, y] = await both; await s.idle(); const one = looksOf(w); begun = hold(); // 하나만 보는 중에 모두를 부르심
@@ -287,6 +313,18 @@ const RULES = {
   async '사건으로 가볍게 도는 중에 누르심'() {
     const w = world(), s = checks(home('r4b'), w, {when: ['open', 'on accounts']}); w.finds = {a: 1}; w.hold = gate(); void s.tick('accounts'); await until(() => w.saw?.length === 1); const p = s.turn(CK); w.hold.open(); const f = await p;
     return ['가벼운 회차가 끝난 뒤 제대로 한 번 더 봄: ' + looksOf(w), looksOf(w) === 'accounts hand' && f.state === 'ready'];
+  },
+  async '소식으로 가볍게 본 것은 정해 둔 때를 미루지 않음'() {
+    const more = {when: ['every 60m', 'on accounts']}, w = world(), s = checks(home('r4c'), w, more); w.finds = {a: 1}; const f = await s.turn(CK); w.t += 40 * MIN; w.finds = {a: 0}; await s.tick('accounts'); const g = await s.look(CK); w.t += 21 * MIN; await s.tick();
+    const w2 = world(), s2 = checks(home('r4d'), w2, more); await s2.tick('accounts'); await s2.tick(); // 처음부터 소식으로만 보았다
+    return [`소식은 바로 보이고 한 시간마다의 점검도 제때 돎(${looksOf(w)}). 소식만으로는 점검한 것으로 치지 않음(${looksOf(w2)})`, stateOf(g, 'a') === 'fine' && g.next === f.next && looksOf(w) === 'hand accounts clock' && looksOf(w2) === 'accounts clock'];
+  },
+  async '가벼운 소식은 무거운 줄을 기다리지 않고, 무거운 일은 가벼운 줄에서 하지 않음'() {
+    const w = world(), deep = gate(), s = w.wire(home('r5e'), [slowCard('h1', w, {heavy: true, when: ['open'], prepare: async () => { (w.ran ??= []).push('h1'); await deep.wait; return []; }}), ...['w1', 'w2', 'w3'].map(id => slowCard(id, w, {when: ['on keys']})), watchCard(w, {heavy: true, when: ['every 60m', 'on accounts']})]);
+    w.finds = {a: 1}; await s.turn(CK); w.saw = []; void s.tick('open'); await until(() => w.ran?.length === 1); void s.tick('accounts'); await until(() => w.saw.length, 2000).catch(() => {}); while ((await s.look(CK)).state === 'working' && w.saw.length) await wait(2); const soon = looksOf(w); // 무거운 줄은 h1이 쓰고 있다
+    w.saw = []; w.hold = gate(); void s.tick('keys'); await until(() => w.ran.length === 4); void s.tick('accounts'); while ((await s.look(CK)).state !== 'working') await wait(2); // 가벼운 줄도 꽉 차서 소식이 줄을 섰다
+    const a = await s.turn('*', {bot: 'guard'}); w.hold.open(); w.hold = null; for (const id of ['w1', 'w2', 'w3']) while ((await s.look(id)).state === 'working') await wait(2); await until(() => w.saw.length, 500).catch(() => {}); const early = looksOf(w); deep.open(); await s.idle(); // 가벼운 줄이 다 빈 뒤에도 잠깐 지켜본다
+    return [`소식은 바로 봄(${soon}). 줄에 선 사이 누르신 점검은 앞의 무거운 일이 끝난 뒤에 봄(${early || '아직'}, ${looksOf(w)})`, soon === 'accounts' && a.did.join() === CK && early === '' && looksOf(w) === 'hand'];
   },
   async '줄은 셋이고, 무거운 것은 하나씩, 줄에 선 동안에도 「준비 중」'() {
     const w = world(), heavy = ['h1', 'h2', 'h3'].map(id => slowCard(id, w, {heavy: true})), s = w.wire(home('r5'), heavy); w.hold = gate(); const p = s.tick('open'); await until(() => w.ran?.length); const mid = await s.look('*'); w.hold.open(); await p;
@@ -410,9 +448,10 @@ const RULES = {
   },
   async '카드의 칸을 잘못 적음'() {
     const w = world(), c = watchCard(w, {}), p = more => cardProblem({...c, ...more}), got = {우체국: p({outsid: '메일'}), 자리: p({keeps: {...c.keeps, root: 'SolioX'}}), 단계: p({stage: 'vip'}), 때: p({when: ['every 5']}), 사건: p({when: ['on hand']}), 급한때: cardProblem(plainCard('x', {when: ['bad 15m']})), 쉴때: p({when: {off: 'open', low: [], mid: [], high: []}}), 안쪽: p({inner: ['laid']}), 물려받기: p({keeps: {...c.keeps, legacy: {root: '../x'}}}), 이름: p({id: 'PC_CHECK'})};
-    return [Object.entries(got).map(([k, v]) => k + ' ' + parseInt(v)).join(', '), Object.values(got).map(v => parseInt(v)).join() === '1,8,1,2,2,2,2,3,8,1' && cardProblem(c) === null];
+    const read = (r, uses = ['canon']) => cardProblem({...c, uses, reads: [{say: '소개', ...r}]}, {canon() {}}), bad = {없음: read({}), 묶음만: read({at: ['identity']}), 빈목록: read({at: []}), 글: read({at: 'identity.name'}), 좋은칸만: read({nice: ['taste.words']}), 모르는칸: read({at: ['identity.name'], wher: 'shop'}), 정본없이: read({at: ['identity.name']}, []), 자리: read({at: ['identity.name'], door: 3})};
+    return [[...Object.entries(got), ...Object.entries(bad)].map(([k, v]) => k + ' ' + parseInt(v)).join(', '), Object.values(got).map(v => parseInt(v)).join() === '1,8,1,2,2,2,2,3,8,1' && cardProblem(c) === null && Object.values(bad).every(v => v === '3 읽는 것') && read({at: ['identity.name'], nice: ['taste.words'], door: 'shop'}) === null && read({has: () => true, nice: ['taste.words']}) === null];
   },
 };
 
-const GROUPS = [['보내는 기능', SENDS, '보내기'], ['이어지는 기능과 운영', CHAIN, '이어짐'], ['주문과 돈을 적는 장부', BOOK, '장부'], ['점검하는 카드', CHECKS, '점검'], ['한 길이 지키는 것', RULES, '지킴'], ['남기는 자리', STORE, '저장'], ['기록', TRAIL, '기록'], ['내 사이트 열어 보기', SITES, '사이트']];
+const GROUPS = [['보내는 기능', SENDS, '보내기'], ['이어지는 기능과 운영', CHAIN, '이어짐'], ['주문과 돈을 적는 장부', BOOK, '장부'], ['점검하는 카드', CHECKS, '점검'], ['한 길이 지키는 것', RULES, '지킴'], ['남기는 자리', STORE, '저장'], ['기록', TRAIL, '기록'], ['내 사이트', SITES, '사이트']];
 module.exports = {GROUPS, sweep};

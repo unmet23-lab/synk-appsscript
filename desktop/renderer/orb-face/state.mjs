@@ -241,7 +241,7 @@ export function installState(core) {
       run: {
         queue: (key, id, still) => core.queueAct(key, id, still), queueDone: (key, on) => core.listQueueDone(key, on), finished: rec => { core.todo.flash += 1; core.deckCtl.finished(rec); }, passed: () => core.deckCtl.passed(), undone: rec => core.deckCtl.undone(rec), shown: id => core.deckCtl.pick(id),
         fix: (p, tell) => core.todayFixAct(p, tell), open: run => core.todayRunAct(run), ops: (run, still) => core.opsListAct(run, still), collect: (args, still) => core.collectSourceAct(args, still),
-        bot: (p, still) => core.botAct(p, still),
+        bot: (p, still) => core.botAct(p, still), std: (p, still) => core.stdAct(p, still),
         canonSave: (p, still) => core.canonSaveAct(p, still), firstrun: () => core.firstrunShow(), sweep: () => core.runTodaySweep(),
         tax: (p, still) => core.taxCtl.act(p, still), field: (key, value) => core.taxCtl.field(key, value), drop: files => core.taxCtl.drop(files),
         reread: () => core.listReread(), time: () => core.oneclickRun({ kind: 'aside', key: 'settings', focus: 'today' }), ask: choice => core.todaySchedule.ask(choice),
@@ -271,9 +271,9 @@ export function installState(core) {
     core.sweeps = { checkup: freshSweep(), office: freshSweep() };
     /* PC 보안과 시작 앱 진단 판(options.pcAudit). 원클릭 콕핏 01 줄이 읽는다. 계정이 바뀌면 비운다 */
     core.pcAuditApi = options.pcAudit && typeof options.pcAudit.snapshot === 'function' ? options.pcAudit : null;
-    /* 점검실 · 사무실 원클릭(2026-12-07)의 다리: 본체 점검(AI 도구와 PC 위생, 사무실 최신화), 내 사이트 생존 점검, 명세와 영수증 대조, 결제 비서 */
+    /* 점검실 · 사무실 원클릭(2026-12-07)의 다리: 본체 점검(AI 도구와 PC 위생, 사무실 최신화), 명세와 영수증 대조, 결제 비서. std는 솔리오 표준의 기능 모두를 부르는 다리 하나다(solio-std-bridge.mjs) */
     core.inspectApi = options.oneclickInspect && typeof options.oneclickInspect.snapshot === 'function' ? options.oneclickInspect : null;
-    core.siteProbeApi = options.siteProbe && typeof options.siteProbe.snapshot === 'function' ? options.siteProbe : null;
+    core.std = options.std || null;
     core.cardApi = options.cardReconciliation && typeof options.cardReconciliation.status === 'function' ? options.cardReconciliation : null;
     core.billingApi = options.billingAssistant && typeof options.billingAssistant.snapshot === 'function' ? options.billingAssistant : null;
     /* 명세로 붙은 제품의 방(room-registry.mjs). 방이 스스로 닫히면 그 자리의 잠금을 푼다 */

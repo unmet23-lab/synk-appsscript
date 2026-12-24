@@ -1,5 +1,5 @@
 'use strict';
-/* 견본: 내 사이트 열어 보기 */
+/* 견본: 내 사이트 */
 const day = '2027-04-01', it = (n, url, label) => ({id: 'u' + String(n).repeat(16), url, label}), id = n => 'u' + String(n).repeat(16);
 const HOOK = 'https://old.example.com/?token=' + 'q'.repeat(12); // 옛 판이 저장한, 열쇠가 든 주소
 const ok = {status: 'ok', reason: null, http: 200, certUntil: day}, bad = (reason, http = null, certUntil = null) => ({status: 'error', reason, http, certUntil}), warn = (reason, certUntil) => ({status: 'warn', reason, http: 200, certUntil}), shut = {status: 'guarded', reason: 'SHUT', http: 403, certUntil: day}, lost = {status: 'unknown', reason: 'NETWORK', http: null, certUntil: null};

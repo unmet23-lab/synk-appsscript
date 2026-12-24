@@ -56,7 +56,7 @@ const ROOTS = Object.freeze([
   {root: 'SolioOps', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOpsBackups', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioOpsLibrary', product: 'ops', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
-  {root: 'SolioSiteProbe', product: 'site-probe', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
+  {root: 'SolioSiteProbe', product: 'std', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'SolioCalls', product: 'calls', group: 'member', split: 'file', nameOf: full, unit: 'folder', keyed: true},
   {root: 'BillingAssistant', product: 'billing', group: 'member', split: 'dir', nameOf: bare, unit: 'folder', keyed: true},
   {root: 'ChatGPTConnection', product: 'chatgpt', group: 'member', split: 'owner', nameOf: chatgptName, unit: 'folder', keyed: true},

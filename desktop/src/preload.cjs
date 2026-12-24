@@ -344,7 +344,7 @@ const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','cla
 const solioInvalid=()=>Promise.resolve({ok:false,code:'VALUE'});
 const solioPlain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 // 솔리오 점검실 · 사무실 원클릭(12-07): 점검 범위와 최신화 대상은 정해진 이름만, 사이트 주소는 http(s) 글만 새 객체로 건너간다. 로컬 경로는 본체에 닿지 않는다
-const ONECLICK_SCOPES=['ai-runtime','pc-hygiene','all'],ONECLICK_TARGETS=['sns','visits'],SITE_PROBE_ID=/^[A-Za-z0-9_-]{4,64}$/;
+const ONECLICK_SCOPES=['ai-runtime','pc-hygiene','all'],ONECLICK_TARGETS=['sns','visits'];
 // 솔리오가 스스로 하는 일(12-17): 동작마다 정해진 칸만 새 객체로 건너간다. 공고 주소는 화면에 없고 번호만 오간다
 // key는 화면이 읽은 판의 열쇠다. 본체가 지금 로그인의 열쇠와 맞을 때만 적는다
 function solioBotsInput(input){
@@ -437,13 +437,6 @@ function solioHandInput(input){
 function solioHandOpen(input){
   if(!solioPlain(input)||typeof input.key!=='string'||!/^[\w-]{8,64}$/.test(input.key)||typeof input.id!=='string'||!SOLIO_HAND_ID.test(input.id))return null;
   return {key:input.key,id:input.id};
-}
-function siteProbeAdd(input){
-  if(!solioPlain(input))return null;
-  const url=input.url,label=input.label;
-  if(typeof url!=='string'||url.length>512||!/^https?:\/\//i.test(url)||/[\u0000-\u0020\u007f-\u009f\\]/.test(url))return null;
-  if(label!==undefined&&!(typeof label==='string'&&label.length<=60&&!/[\u0000-\u001f\u007f-\u009f]/.test(label)))return null;
-  return label===undefined?{url}:{url,label};
 }
 function solioPrefsPatch(input){
   if(!solioPlain(input))return null;
@@ -1591,13 +1584,6 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       }
       return ipcRenderer.invoke('synk:solio-ops-run',value);
     }
-  }),
-  siteProbe:Object.freeze({
-    snapshot:()=>ipcRenderer.invoke('synk:site-probe-snapshot'),
-    add:input=>{const value=siteProbeAdd(input);return value?ipcRenderer.invoke('synk:site-probe-add',value):solioInvalid();},
-    remove:input=>{const id=solioPlain(input)?input.id:input;return typeof id==='string'&&SITE_PROBE_ID.test(id)?ipcRenderer.invoke('synk:site-probe-remove',{id}):solioInvalid();},
-    run:()=>ipcRenderer.invoke('synk:site-probe-run'),
-    onChanged:callback=>subscribe('synk:site-probe-changed',callback),
   }),
   onAuthChanged:callback=>{if(typeof callback!=='function')throw new TypeError('A callback is required');const listener=(_event,status)=>callback(status);ipcRenderer.on('synk:auth-changed',listener);return ()=>ipcRenderer.removeListener('synk:auth-changed',listener);},
   onClientsChanged:callback=>subscribe('synk:clients-changed',callback),

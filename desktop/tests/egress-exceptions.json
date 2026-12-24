@@ -342,13 +342,6 @@
     "modules": 2
    }
   },
-  "site-probe.cjs": {
-   "kind": "service",
-   "what": "회원 사이트 생존 점검",
-   "places": {
-    "modules": 2
-   }
-  },
   "solio-agenda-google.cjs": {
    "kind": "service",
    "what": "사용자 동의 후 Google 인증과 캘린더 빈 시간 조회, 솔리오 전용 달력의 사본 관리를 한다. 인증 응답만 이 PC에서 받는다.",

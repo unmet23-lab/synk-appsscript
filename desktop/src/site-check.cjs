@@ -6,7 +6,7 @@
    - 접속은 검증한 IP로만 하되(lookup 고정, DNS 리바인딩 방어) 주소 글은 바꾸지 않아 SNI와 인증서 검증이 그대로 선다. 인증서 검증은 끄지 않는다
    - 시간 안에 답을 못 받은 주소는 「죽음」이 아니라 보지 못한 것(unknown)이다. 서버는 살아 답하는데 점검만 막는 곳(로그인, 봇 확인)과 공개 주소가 아닌 데로 넘어가는 곳은 고장이 아니라 볼 수 없는 것(guarded)이다
    - 고장이라고 말하기 전에 한 번 더 본다. 손님이 여실 때처럼 GET으로 묻고, 쿠키를 심고 제자리로 돌려보내는 곳에는 그 쿠키를 돌려준다 */
-const dns = require('node:dns').promises, http = require('node:http'), https = require('node:https'), net = require('node:net'), { setTimeout: pause } = require('node:timers/promises');
+const dns = require('node:dns').promises, http = require('node:http'), https = require('node:https'), net = require('node:net'), { domainToUnicode } = require('node:url'), { setTimeout: pause } = require('node:timers/promises');
 const { validatePageUrl, publicAddress, publicLookup } = require('./office-page-fetch.cjs');
 const { CONTROL, hasSecret } = require('./solio-member-file.cjs');
 const { UA } = require('./oss-collect.cjs');
@@ -17,7 +17,7 @@ const LIMITS = Object.freeze({ urls: 10, urlLength: 512, label: 60, redirects: 5
 const DAY = 864e5;
 const REDIRECT = new Set([301, 302, 303, 307, 308]), SHUT = new Set([401, 403, 406, 429]); // SHUT: 서버는 살아 있는데 이 점검에는 열어 주지 않는다는 답
 const SAFE_ID = /^[A-Za-z0-9_-]{4,64}$/;
-// 새로 저장할 주소(add)에만 쓰는 이름 규칙이다. 판마다 늘 수 있어 이미 저장된 주소를 읽을 때(load · probe)는 쓰지 않는다
+// 새로 저장할 주소(add)에만 쓰는 이름 규칙이다. 판마다 늘 수 있어 이미 저장된 주소를 읽거나 열어 볼 때는 쓰지 않는다
 const SECRET_PARAMS = new Set(['token', 'key', 'secret', 'auth', 'password', 'passwd', 'pwd', 'apikey', 'api_key', 'access_token', 'id_token',
   'refresh_token', 'auth_token', 'authorization', 'sig', 'signature', 'sessionid', 'session_id', 'jsessionid', 'phpsessid', 'sid', 'jwt', 'bearer',
   'cookie', 'x-amz-signature', 'x-amz-credential', 'x-amz-security-token', 'x-goog-signature', 'x-goog-credential']);
@@ -164,11 +164,17 @@ function checkParams(params, onAuthPath) {
     if (onAuthPath && OAUTH_PARAMS.has(key)) throw problem('SECRET_IN_URL');
   }
 }
+/* 사람이 읽는 주소. 한글 도메인은 xn--가 아니라, 한글 경로는 %ED가 아니라 적으신 글자로 보인다. 글자가 아닌 것은 원래 꼴로 둔다 */
+const hostOf = url => domainToUnicode(url.hostname) || url.hostname;
+const readable = url => url.href.replace(url.hostname, hostOf(url)).replace(/(?:%[0-9a-f]{2})+/gi, seq => {
+  try { return [...decodeURIComponent(seq)].map(c => (/[\p{L}\p{M}\p{N}]/u.test(c) ? c : encodeURIComponent(c))).join(''); } catch { return seq; }
+});
+/* 이름을 적지 않으셨거나 옛 판이 도메인을 그대로 넣어 둔 것이면 사람이 읽는 도메인이 이름이다 */
 function cleanLabel(value, url) {
-  if (value === undefined || value === null || value === '') return url.hostname.slice(0, LIMITS.label);
+  if (value === undefined || value === null || value === '' || value === url.hostname) return hostOf(url).slice(0, LIMITS.label);
   if (typeof value !== 'string' || [...value].length > LIMITS.label || CONTROL.test(value) || hasSecret(value)) throw problem('VALUE');
   const text = value.trim();
-  return text || url.hostname.slice(0, LIMITS.label);
+  return text || hostOf(url).slice(0, LIMITS.label);
 }
 
 /* 접속 하나. 머리만 받고 바로 끊는다. NODE_TLS_REJECT_UNAUTHORIZED=0이 걸린 PC에서도 인증서 검증을 끄지 않는다. lookup, requestImpl, now, limits는 시험이 바꿔 끼운다 */
@@ -229,4 +235,4 @@ function createChecker({ lookup = (host, options) => dns.lookup(host, options), 
   };
 }
 
-module.exports = { createChecker, checkUrl, cleanLabel, labelHasSecret, LIMITS, SAFE_ID };
+module.exports = { createChecker, checkUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS, SAFE_ID };

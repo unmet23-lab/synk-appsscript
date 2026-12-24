@@ -1,5 +1,5 @@
 'use strict';
-/* 카드 「내 사이트 열어 보기」의 상황 시험. 앱에 실리는 카드와 점검 부품을 그대로 쓰고, 이름 풀이와 접속만 흉내 낸다. 바깥으로 나가는 연결은 하나도 없다
+/* 카드 「내 사이트」의 상황 시험. 앱에 실리는 카드와 점검 부품을 그대로 쓰고, 이름 풀이와 접속만 흉내 낸다. 바깥으로 나가는 연결은 하나도 없다
    w.site[주소]에 그 사이트가 어떻게 답할지를 적는다: {status, days(인증서가 며칠 남았나), error(접속 오류 이름), headers}. 적지 않은 주소는 잘 열린다 */
 const {EventEmitter} = require('node:events'), fs = require('node:fs'), path = require('node:path');
 const {need, A, B, MIN, HOUR, DAY, home, until, gate, oops, world, memberFile, cut, readJson, put, ko, lastLog, on, stateOf} = require('./세상.cjs');
@@ -135,6 +135,10 @@ const SITES = {
   async '옛 판이 저장한 비밀값 든 주소'() {
     const w = world(), u = home('w23'); put(file(u), old([row('aaaa', HOOK, '웹훅'), row('bbbb', SHOP, HOOK)])); const s = site(u, w), f = await s.turn(), i = on(f, 'aaaa'), x = await s.press(i.mark), g = await s.remove('aaaa'), h = await s.remove('bbbb'), leaked = JSON.stringify([f, x, g, w.log, w.asks, w.told]).includes('qqqqqq') || fs.readdirSync(path.join(u, 'SolioSiteProbe')).some(n => fs.readFileSync(path.join(u, 'SolioSiteProbe', n), 'utf8').includes('qqqqqq'));
     return [`${i.say.title} [${i.button}] ${JSON.stringify(x.open)}. 접속 ${w.asks}`, i.call === WARN && i.button === '주소 고치기' && x.open?.to === 'visits' && !w.opened.length && w.asks.join() === SHOP && f.mine.items.map(m => [m.label, m.url, m.secretMasked].join()).join(' ') === `old.example.com,https://old.example.com,true shop.example.com,${SHOP},true` && titles(f)[1] === 'shop.example.com이 잘 열립니다' && h.mine.items.length === 0 && !leaked];
+  },
+  async '한글 도메인은 적으신 글자로 보임'() {
+    const w = world(), u = home('w23b'), s = site(u, w), a = await s.add('https://한글가게.한국/겨울'), f = await s.turn(), i = first(f); w.site[w.asks[0]] = {status: 500}; const g = await s.turn(), x = await s.press(first(g).mark);
+    return [`${i.say.title}. ${a.mine.items[0].url}. 연 곳 ${w.opened}`, i.say.title === '한글가게.한국이 잘 열립니다' && i.say.rows[0][1] === '한글가게.한국' && a.mine.items[0].url === 'https://한글가게.한국/겨울' && a.mine.items[0].label === '한글가게.한국' && x.ok && w.asks.every(q => /^https:\/\/xn--/.test(q)) && /^https:\/\/xn--/.test(w.opened[0]) && oldOpens(file(u))];
   },
   async '공개 주소가 아닌 곳으로 넘어가는 사이트'() {
     const w = world(), s = site(home('w24'), w), seen = []; await s.add(SHOP, '내 가게');
