@@ -3020,6 +3020,34 @@ class Order(Base):
             os.environ.pop('SYNK_복원_집', None)
         self.assertEqual(calls[-3:], ['대조대기', '창고장부', '대조대기'])
 
+    def export(self, body):
+        """가짜 원본창고 도구를 두고 매일 회차를 돌린다. 창고장부가 나가는 순간 폴더에 있던 복원 목록의 글을 준다(없으면 None)."""
+        vault = self.home / 'Documents' / 'SYNK_원본창고'
+        vault.mkdir(parents=True, exist_ok=True)
+        (vault / '창고.py').write_text('import json, sys, time\nfrom pathlib import Path\nout = Path(__file__).with_name("원본_복원목록.json")\n' + body, encoding='utf-8')
+        seen = {}
+        def run_bundle(ctx, bundle, beat=None):
+            index = vault / '원본_복원목록.json'
+            seen[bundle.name] = index.read_text(encoding='utf-8') if index.exists() else None
+            return {'bundle': bundle.name, 'issues': []}
+        with mock.patch.dict(os.environ, {'SYNK_복원_집': str(self.home)}), mock.patch.object(M, 'make_context', lambda *a, **k: self.ctx), \
+                mock.patch.object(M, 'run_bundle', run_bundle), mock.patch.object(M, 'settle', lambda *a, **k: None):
+            self.assertEqual(M.main(['전부']), 0)
+        return seen
+
+    def test_ledger_goes_out_with_a_restore_index_written_just_before(self):
+        seen = self.export('out.write_text(json.dumps(sys.argv[1:], ensure_ascii=False), encoding="utf-8")\n')
+        self.assertEqual(json.loads(seen.pop('창고장부')), ['복원목록', '600'])
+        self.assertEqual(set(seen), set(M.DAILY[:-1]))
+        self.assertEqual(set(seen.values()), {None})  # 앞 묶음이 다 나간 뒤 한 번만 쓴다
+
+    def test_ledger_goes_out_even_when_the_restore_index_cannot_be_written(self):
+        self.assertIn('창고장부', self.export('sys.exit(1)\n'))
+        with mock.patch.object(M, 'INDEX_LIMIT', 1):  # 전송 잠금에 걸려 끝나지 않는 때
+            began = time.monotonic()
+            self.assertIn('창고장부', self.export('time.sleep(60)\n'))
+            self.assertLess(time.monotonic() - began, 30)
+
 
 class Drill(Base):
     """복원 시험 도구 — 받은 폴더로 실제로 풀어 원본과 대조한다."""
