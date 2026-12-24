@@ -1,6 +1,7 @@
 'use strict';
 const {createHash,privateDecrypt}=require('node:crypto');
 const {시각읽기}=require('../사이트방문/방문셈.js');
+const {ads}=require('./관측.cjs');
 const day=86400000;
 const date=t=>new Date(t+9*3600000).toISOString().slice(0,10);
 const proof=o=>createHash('sha256').update('book-v1\n'+o.orderId+'\n'+o.createdAt).digest('hex');
@@ -25,7 +26,7 @@ function aggregate({start,end,tags,placements,raw,items,orders,groups,privateKey
   return row;
  });
  const byKey=new Map(rows.map(x=>[x.key,x]));
- const excluded={conflicts:0,unassigned:0,unmatchedOrders:0,unknownForms:0,unknownPayments:0};
+ const excluded={conflicts:0,unassigned:0,unmatchedOrders:0,unknownForms:0,unknownPayments:0,ads:{}};
  function route(tag,t){
   const [key,slot]=tags.get(tag)||[];
   const target=byKey.get(key)?.[slot];
@@ -69,6 +70,9 @@ function aggregate({start,end,tags,placements,raw,items,orders,groups,privateKey
   const reg=r.registration;
   if(reg?.source&&tags.has(reg.source))all.add(reg.source);
   if(!reg&&!msg.replace(pattern,'').trim())continue;
+  // 광고로 온 문의는 어느 계정의 실적도 아니다. 광고 이름별로만 세고 편성에는 넣지 않는다.
+  const ad=ads.find(x=>all.has(x)||reg?.source===x);
+  if(ad){excluded.ads[ad]=(excluded.ads[ad]||0)+1;continue}
   if(all.size>1){excluded.conflicts++;continue}
   if(!all.size){excluded.unknownForms++;continue}
   const v=route([...all][0],t);if(!v)continue;

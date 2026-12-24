@@ -48,6 +48,18 @@ test('주문만으로 돈을 세지 않는다. 결제 대조와 취소, 보류, 
  assert.equal(stats([event('p-'+key,'order',token)],[],[o]).total.payments,0);
  assert(!JSON.stringify(check({})).includes(o.orderId));
 });
+test('광고로 들어온 가입, 문의, 주문은 계정 실적에 섞지 않고 문의만 광고 이름별로 센다',()=>{
+ const ad='ig-ad-pulse-reels',r={id:'one',message:'질문 [SYNK SNS lab-youtube]',createdAt:at,salesOutcome:{consultation:'2026-12-20'}};
+ const o={orderId:'SYNK-261220-YYYYYY',status:'RESERVED',createdAt:at};
+ const token=crypto.publicEncrypt({key:pair.publicKey,oaepHash:'sha256'},Buffer.from(proof(o)+'|'+ad)).toString('base64');
+ const only=stats([event()],[r]),mixed=stats([event(),event(ad,'signup','a'.repeat(64)),event(ad,'order',token)],[r,
+  {...r,id:'2',message:'광고를 보고 문의합니다\n[SYNK SNS '+ad+']'},
+  {...r,id:'3',message:'신청합니다\n[SYNK SNS '+ad+']',registration:{source:key,hasNote:true}},
+  {...r,id:'4',message:'신청합니다',registration:{source:ad,hasNote:false}},
+  {...r,id:'5',message:'[SYNK SNS '+ad+']'}],[o]);
+ assert.deepEqual(mixed.rows,only.rows);assert.deepEqual(mixed.total,only.total);
+ assert.deepEqual(mixed.excluded,{...only.excluded,ads:{[ad]:3}});
+});
 test('같은 형식의 제시간 첫날 표본만 쓴다',()=>{
  const cp={hours:24,timing:'on-time',metrics:{views:37},status:'recorded'};
  const e={channelId:'c',postIdentity:'youtube:123',title:'연습',publishedAt:at,checkpoints:[cp]};
