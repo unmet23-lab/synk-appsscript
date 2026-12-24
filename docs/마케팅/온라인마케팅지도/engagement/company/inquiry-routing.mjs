@@ -23,6 +23,14 @@ export function authoredMessage(row) {
     .map(line=>line.replace(/^(?:궁금한 점|쓰기에서 어려운 점)\s*[:：]\s*/u,'')).join('\n')
     .replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+/giu,' ').trim();
 }
+// 가게 한 장(synk.im/ai/owners/sheet/)은 첫 줄 표시 아래가 모두 그 가게의 장사 이야기다. 외국어 메뉴, 「영어로 답장 가능」, 「사흘 전까지 환불」,
+// 「예약 때 받은 연락처는 한 달 뒤 삭제」가 늘 섞이므로 보낸 분이 우리에게 하는 말로 읽지 않는다. 답장 언어는 화면이 붙인 마지막 줄 「들어온 곳: … · 한국어로 답장」에서만 읽는다.
+const shopSheet=/^(?:\[SYNK 기능 점검[^\n]*\n)?\s*\[오늘 세 가지\][^\S\n]*(?:\n|$)/u;
+export const isShopSheet=message=>shopSheet.test(normalize(message));
+// 한 장 안에서 우리에게 내 정보를 지워 달라거나 메일을 그만 보내라고 하는 말. 회사 서버의 분류와 문의 답장 도구가 이 하나를 함께 쓴다.
+const sheetRights=/(?:(?:제|저의|저희|내|본인)\s*(?:개인\s*정보|정보|연락처|이?메일(?:\s*주소)?|전화번호|기록|글)|개인\s*정보|(?:보낸|적은)\s*(?:한\s*장|글|내용))(?:를|을|는|은|도)?\s*(?:모두|전부|다|좀)?\s*(?:삭제|지워|파기|열람|철회)\s*(?:를|을)?\s*(?:해\s*)?(?:주세요|주십시오|주시|줘|부탁|바랍니다|바라|요청\s*(?:합|드))|(?:메일|소식)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)?\s*)?(?:그만\s*보내|보내지\s*(?:마|말)|받고\s*싶지\s*않|받지\s*않겠)|수신\s*(?:거부|동의\s*철회)/u;
+export const sheetRightsRequest=message=>sheetRights.test(normalize(message));
+const askedIn=s=>shopSheet.test(s)?s.match(/^들어온 곳\s*[:：].*$/gmu)?.at(-1)||'':s;
 function explicitLanguage(s) {
   const langs=requests.filter(([,pattern])=>pattern.test(s)).map(([lang])=>lang);
   if(langs.length&&/(?:답변|회신|답장)(?:은|는|을|를|도)?\s*(?:말고|하지\s*(?:마|않)|(?:해\s*)?주지\s*마)/u.test(s))return 'review';
@@ -85,7 +93,7 @@ export function textLanguage(raw) {
 }
 export function inquiryLanguage(row) {
   const text=authoredMessage(row);
-  const requested=explicitLanguage(text);
+  const requested=explicitLanguage(askedIn(text));
   const decided=row.routing?.reviewedLanguage;
   const manual=Object.hasOwn(names,decided)?{language:decided,reason:'reviewed'}:null;
   if(requested)return requested==='review'&&manual?manual:{language:requested,reason:'request'};
@@ -119,6 +127,8 @@ export function inquiryKind(row){
   if(row.classification?.category==='privacy'||row.classification?.reviewNeeded||row.salesPurpose==='privacy')return 'manual';
   if(row.registration?.waitlistOnly)return 'waitlist';
   if(/^\[(?:SYNK 사전예약|AI 매뉴얼 시즌 1 사전예약)\](?:\n|$)/u.test(normalize(row.message))&&!registrationQuestion(row))return 'registration-review';
+  // 한 장에 적힌 「회사에 납품해 드립니다」는 그 가게가 파는 것이지 우리에게 하는 공급 제안이 아니다.
+  if(isShopSheet(row.message))return 'consultation';
   if(/utm_source=outreach\b/iu.test(row.message))return 'vendor';
   if(/(?:견적\s*(?:을|이)?\s*(?:요청|문의|부탁)|제작\s*문의|\b(?:need|want|request|looking for)\s+(?:a\s+)?(?:quote|video production|estimate))/iu.test(row.message))return 'consultation';
   if(/\b(?:we|i)\s+(?:can\s+)?(?:offer|supply|provide|sell)\b[^.!?。！？\n]{0,100}\b(?:API|services?|discount|rates?|pricing|access)\b|\b(?:discounted|wholesale)\s+(?:video\s+)?API|(?:공급|판매|입점|납품)(?:을|해|하고|을\s*해)?\s*(?:제안|드립니다)/iu.test(row.message))return 'vendor';

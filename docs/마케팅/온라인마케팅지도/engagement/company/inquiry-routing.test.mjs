@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inquiryLanguage,replyProblem,inquiryKind} from './inquiry-routing.mjs';
+import {inquiryLanguage,replyProblem,inquiryKind,isShopSheet,sheetRightsRequest} from './inquiry-routing.mjs';
 import {buildWebsiteTriageEvent,createCsTriageService,websiteReceiptStatus} from './cs-triage.mjs';
 import {inquirySendIssue} from './pulse-mail.mjs';
 import {launchPlan,websiteInquiryRegistration} from './website-inquiry-registration.mjs';
@@ -46,6 +46,29 @@ test('explicit preference wins across scripts, quoted requests are ignored, conf
     ['Do not answer in English.','review'],['Reply in Finnish.','review'],['مرحبا','review']]){
     assert.equal(inquiryLanguage(row(message)).language,lang,message);
   }
+});
+test('a shop sheet is answered in the language of the screen, menus and house rules in other languages do not count',()=>{
+  const sheet=(lines,end='들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장')=>'[오늘 세 가지]\n가게 이름: MOMENT COFFEE\n'+lines+'\n'+end;
+  for(const lines of ['파는 것: Americano, Flat white, Basque cheesecake','운영 조건: 영어로 답장 가능, 예약제','말투: Please reply in English when you visit us','파는 것: хуушуур, бууз, 김치찌개']){
+    for(const head of ['','[SYNK 기능 점검 · 실제 문의 아님]\n'])assert.equal(inquiryLanguage(row(head+sheet(lines))).language,'ko',head+lines);
+  }
+  assert.equal(replyProblem(row(sheet('운영 조건: 영어로 답장 가능')),ko,'ko'),'');
+  // 표시가 첫 줄이 아니면 손님이 쓴 말을 그대로 읽는다
+  assert.equal(inquiryLanguage(row('영어로 답장해 주세요.\n[오늘 세 가지]\n들어온 곳: sheet · 한국어로 답장')).language,'review');
+});
+test('a shop sheet is recognised by its first line only, and only the sender speaking about their own data is a rights request',()=>{
+  const sheet=lines=>'[오늘 세 가지]\n가게 이름: 연두지붕 케이크 공방\n'+lines+'\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장';
+  for(const message of [sheet('값: 1호 43,000원'),'[SYNK 기능 점검 · 실제 문의 아님]\r\n'+sheet('값: 1호 43,000원'),'\n[오늘 세 가지] \n가게 이름: 가','[오늘 세 가지]'])assert.equal(isShopSheet(message),true,message);
+  for(const message of ['안녕하세요.\n[오늘 세 가지]\n가게 이름: 가','[오늘 세 가지] 받고 싶어요','오늘 세 가지','',null])assert.equal(isShopSheet(message),false,String(message));
+  for(const house of ['운영 조건: 예약 때 받은 이름과 연락처는 한 달 뒤 삭제합니다','운영 조건: 당일 취소 안 됨, 문구 수정 2회','운영 조건: 늦은 밤 연락은 사절'])assert.equal(sheetRightsRequest(sheet(house)),false,house);
+  for(const own of ['운영 조건: 답장을 보낸 뒤 제 이메일은 지워 주세요','피할 것: 메일은 그만 보내 주세요','하는 일: 보낸 한 장을 모두 삭제해 주세요'])assert.equal(sheetRightsRequest(sheet(own)),true,own);
+  // 가게가 「회사에 납품해 드립니다」라고 적어도 우리에게 하는 공급 제안이 아니다
+  assert.equal(inquiryKind(row('회사 간식을 납품해 드립니다')),'vendor');
+  assert.equal(inquiryKind(row(sheet('파는 것: 회사 간식을 납품해 드립니다'))),'consultation');
+  assert.equal(inquiryKind(row('[SYNK 기능 점검 · 실제 문의 아님]\n'+sheet('파는 것: 케이크'))),'test');
+  // 접수 확인 메일은 다른 한국어 문의와 똑같이 나간다
+  const received=event(row(sheet('운영 조건: 사흘 전까지 환불'),{type:'SHIFT · AI 업무 자동화'}));
+  assert.equal(received.locale,'ko');assert.equal(received.recipientEmail,'demo@example.test');assert.equal(received.isTest,false);
 });
 test('direct text outranks screen, unsupported templates never send Korean by default',()=>{
   for(const [s,lang] of [[mn,'mn'],[en,'en'],[ko,'ko'],['Sain baina uu','mn'],['Xin chào','vi'],
