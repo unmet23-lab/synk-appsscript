@@ -1347,3 +1347,19 @@ test('커밋 · 올리기: SYNK_CORTEX_NATIVE가 require든 off든 auto(못 쓰�
   assert.equal(결과들[0].lf, 'a\nB\nc\n');
   for (const r of 결과들.slice(1)) assert.deepEqual(r, 결과들[0]);
 });
+
+test('원격받기: 다른 세션이 같은 참조를 쥐고 있으면 쉬었다 다시 받고, 끝내 안 풀리거나 다른 까닭이면 멈춘다', (t) => {
+  const { git도구, 원격받기 } = require('../tools/lib/git-commit-core.cjs');
+  const 저장 = 새저장소(t, { 원격: true, 파일: { 'a.txt': '1\n' } });
+  const git = git도구(저장.작업본), 잠금 = path.join(저장.작업본, '.git', 'refs', 'remotes', 'origin', 'master.lock');
+  저장.원격에올림({ 'a.txt': '2\n' });
+  fs.writeFileSync(잠금, '');
+  let 쉰 = 0;
+  const 받기 = (가지, 쉬는사이 = () => {}) => { 쉰 = 0; return 원격받기(git, 'origin', 가지, { 쉬기: () => { 쉰++; 쉬는사이(); } }); };
+  assert.throws(() => 받기('master'), /fetch 실패 — [\s\S]*cannot lock ref/);
+  assert.equal(쉰, 5);
+  assert.equal(받기('master', () => fs.rmSync(잠금, { force: true })), 저장.원격머리());
+  assert.equal(쉰, 1);
+  assert.throws(() => 받기('없는-가지'), /fetch 실패/);
+  assert.equal(쉰, 0, '기다려도 그대로인 실패에는 쉬지 않는다');
+});
