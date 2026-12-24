@@ -18,6 +18,9 @@
  *     웹이 먼저다(종류 「글」, 12-16 「이것도 전부 옮겨」). 자유 글 답은 받을꼴 「글」로 받는다.
  *   - 서버 예약 조사(리눅스, 브라우저 없음) · 카본이 파일을 직접 고치는 일 · 30분마다 숨어 도는 문의 답장 말 검사는 이 길을 쓰지 않는다.
  *   - SYNK_CARBON_ROUTE=agy면 모두 agy로 돌린다(웹 줄이 모두 막힌 날의 손 스위치).
+ *   - 2027-01-03까지 검수(화면 · 백엔드 · 영상 직시청 · 현지어 대조 · 문항 검수 · 맹검)는 웹이 아니라 agy가 먼저 받는다 — 12-24 유호님 「너무 속도가 느리다.
+ *     웹으로 하지말고 1월 3일까지는 agy검수 필요할때는 전부 cli 나 터미널로 빠르게 진행해」. 1월 4일 0시(서울)부터는 고치지 않아도 위 규칙으로 돌아온다.
+ *     검수가 아닌 글(콜드메일 초안 · 조사 · 오리진 태스크)은 그동안에도 웹이 먼저다. 손으로 준 --통로 웹 · SYNK_CARBON_ROUTE=웹은 그대로 듣는다.
  * 웹이 막히면(못 보냄 두 번 · 제한 시간 · JSON이 아닌 답) 던진다 — 부르는 쪽이 한 번만 agy로 넘긴다.
  *
  * 보내는 법: tools/아르곤웹.js 보내기 <작업.json> --역할 카본검수(공용 차례 · 올리기 잠금 · 줄 쉼 · 계정 대조는 그쪽이 맡는다).
@@ -50,8 +53,20 @@ const 스튜디오표시경로 = (out) => `${out}.스튜디오보냄.json`; // t
 const 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
-/** 웹으로 보낼까: 종류(화면 · 백엔드 · 영상 · 글)와 손 스위치(--통로 · SYNK_CARBON_ROUTE)로 정한다. 넷은 웹, 그 밖은 agy. */
-function 통로고르기({ 종류 = '', 강제 = null, env = process.env } = {}) {
+/* 검수를 agy로 먼저 돌리는 기간의 끝(12-24 유호님 「1월 3일까지는」) — 이 시각부터 검수도 웹이 먼저인 옛 규칙이다 */
+const 검수agy끝 = Date.parse('2027-01-04T00:00:00+09:00');
+
+/* 그 기간인지를 볼 때의 지금(ms). SYNK_CARBON_NOW(날짜 · 시각 글)가 있으면 그 시각이다. 시험(NODE_TEST_CONTEXT) 안에서 그것이 없으면 기간이 끝난 때로 본다 —
+ * 웹이 먼저인 규칙을 보는 시험이 이 두 주 동안에도 같은 답을 내게(제미나이역할.js 구독시계와 같은 꼴). 실제 실행은 Date.now() */
+function 검수시계(env = process.env) {
+  const v = Date.parse(String(env.SYNK_CARBON_NOW || ''));
+  if (Number.isFinite(v)) return v;
+  return env.NODE_TEST_CONTEXT ? 검수agy끝 : Date.now();
+}
+
+/** 웹으로 보낼까: 종류(화면 · 백엔드 · 영상 · 글)와 손 스위치(--통로 · SYNK_CARBON_ROUTE)로 정한다. 넷은 웹, 그 밖은 agy.
+ *  검수(화면 · 백엔드 · 영상은 늘, 글은 부르는 쪽이 검수라고 준 것만)는 2027-01-03까지 agy다. */
+function 통로고르기({ 종류 = '', 강제 = null, env = process.env, 검수 = ['화면', '백엔드', '영상'].includes(종류), 지금 = 검수시계() } = {}) {
   const 손 = String(강제 || '').trim().toLowerCase();
   if (손) {
     if (손 === 'agy') return 'agy';
@@ -61,7 +76,8 @@ function 통로고르기({ 종류 = '', 강제 = null, env = process.env } = {})
   const e = String(env.SYNK_CARBON_ROUTE || '').trim().toLowerCase();
   if (e === 'agy') return 'agy';
   if (e === '웹' || e === 'web') return '웹';
-  return ['화면', '백엔드', '영상', '글'].includes(종류) ? '웹' : 'agy';
+  if (!['화면', '백엔드', '영상', '글'].includes(종류)) return 'agy';
+  return 검수 && Number(지금) < 검수agy끝 ? 'agy' : '웹';
 }
 
 /**
@@ -232,7 +248,8 @@ function 아르곤웹돌리기({ 작업파일, 역할 = '카본검수', 제한ms
     const 도구 = 곳 === '스튜디오' ? 아르곤스튜디오경로 : 아르곤웹경로;
     const 자식 = spawn(process.execPath, 인자 || [도구, '보내기', 작업파일, '--역할', 역할], { // 인자: 시험이 가짜 아이를 띄울 때만
       cwd: path.join(__dirname, '..', '..'), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-      env: { ...process.env, SYNK_CARBON_ROUTE: '', SYNK_WEB_REVIEW_RETRY_SINCE: String(재검수시작) },
+      // 여기까지 온 부름은 이미 웹으로 정해졌다 — 아이(아르곤웹.js 보내기)가 검수 역할을 보고 agy로 돌리지 않게 웹이라고 못박는다(12-24, 카본agy보내기.js)
+      env: { ...process.env, SYNK_CARBON_ROUTE: '웹', SYNK_WEB_REVIEW_RETRY_SINCE: String(재검수시작) },
     });
     let 꼬리 = '';
     const 머리 = 곳 === '스튜디오' ? '카본 스튜디오' : '카본 웹';
@@ -457,5 +474,5 @@ async function 직시청웹부르기({ request, files, timeoutMs = null, 알리�
   return JSON.stringify(답);
 }
 
-module.exports = { 웹모델, 스튜디오모델, 지시한도, 기본제한ms, 통로고르기, 웹자리있나, 빈줄수, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기,
+module.exports = { 웹모델, 스튜디오모델, 지시한도, 기본제한ms, 검수agy끝, 검수시계, 통로고르기, 웹자리있나, 빈줄수, JSON뽑기, 나무JSON읽기, 글블록뽑기, 검수답분, 아르곤웹돌리기, 카본웹묻기, 검수웹부르기,
   스튜디오검수부르기, 스튜디오표시경로, 직시청웹부르기 };

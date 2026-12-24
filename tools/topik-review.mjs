@@ -805,8 +805,8 @@ export async function runArgon(packet, dir, { groupSize = 4, parallel = 3, call,
     const { marker, prompt } = kind === 'writing' ? argonWritingPrompt(group) : kind === 'compose' ? argonComposePrompt(group) : kind === 'drama' ? argonDramaPrompt(group, rubricText('drama', packet.rubric?.id)) : argonPrompt(group);
     const started = Date.now();
     let record, error = null;
-    // 12-17 웹 먼저: 같은 카본을 Gemini Ultra 웹이 먼저 받고 던지면 agy로 한 번 넘긴다(tools/lib/제미나이구독호출.js 부르기의 웹먼저)
-    try { record = await call({ model: ARGON.model, thinking: ARGON.thinking, 웹먼저: true, prompt, schema: kind === 'writing' ? ARGON_WRITING_SCHEMA : kind === 'compose' ? ARGON_COMPOSE_SCHEMA : kind === 'drama' ? ARGON_DRAMA_SCHEMA : ARGON_SCHEMA, timeoutMs: 1_200_000 }); }
+    // 12-17 웹 먼저: 같은 카본을 Gemini Ultra 웹이 먼저 받고 던지면 agy로 한 번 넘긴다(tools/lib/제미나이구독호출.js 부르기의 웹먼저). 검수라 2027-01-03까지는 바로 agy다(12-24)
+    try { record = await call({ model: ARGON.model, thinking: ARGON.thinking, 웹먼저: true, 검수: true, prompt, schema: kind === 'writing' ? ARGON_WRITING_SCHEMA : kind === 'compose' ? ARGON_COMPOSE_SCHEMA : kind === 'drama' ? ARGON_DRAMA_SCHEMA : ARGON_SCHEMA, timeoutMs: 1_200_000 }); }
     catch (e) { error = e.message; }
     const seconds = Math.round((Date.now() - started) / 1000);
     let parsed = null;

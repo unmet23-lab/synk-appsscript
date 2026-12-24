@@ -32,6 +32,15 @@ test('웹먼저인가: 이 PC(Windows)에서만, 가짜 agy 시험과 손 스위
   assert.equal(판.웹먼저인가({ env: { SYNK_AGY_BIN: 'C:/Users/u/AppData/Local/agy/bin/agy.exe' }, 플랫폼: 'win32' }), true, '진짜 agy 자리는 웹 먼저 그대로');
 });
 
+test('웹먼저인가: 검수라고 준 글은 2027-01-03까지 아니오이고 1월 4일부터 예다 — 검수가 아닌 글은 그동안에도 예(12-24)', () => {
+  const 본 = (더) => 판.웹먼저인가({ env: {}, 플랫폼: 'win32', ...더 });
+  const 안에 = Date.parse('2026-12-25T09:00:00+09:00'), 뒤 = Date.parse('2027-01-04T00:00:00+09:00');
+  assert.equal(본({ 검수: true, 지금: 안에 }), false);
+  assert.equal(본({ 검수: true, 지금: 뒤 }), true);
+  assert.equal(본({ 지금: 안에 }), true);
+  assert.equal(본({ 검수: true, 지금: 안에, env: { SYNK_CARBON_ROUTE: '웹' } }), true, '손으로 웹을 고르면 그대로');
+});
+
 test('막힘줄: 까닭을 한 줄로 접어 200자 안에 남긴다', () => {
   assert.equal(판.막힘줄(new Error('카본 웹으로 보내지 못했다\n(줄이 모두 막혔거나 꺼짐)')),
     '참고: 카본 웹 막힘 — 같은 요청을 agy로 한 번 넘긴다(카본 웹으로 보내지 못했다 (줄이 모두 막혔거나 꺼짐))');

@@ -28,6 +28,8 @@
  *   a 말고 다른 줄에서 화면 계정이 다르면(로그아웃 · 다른 계정) 그 줄을 끄고(차례 `끄기`) 그 건을 다른 줄로 다시 선다. 차례가 ego=<서버>를 주는 줄은
  *   그 이름 붙은 ego 브라우저(프로필 Default, 공간 synk-argon-web-<키>)에서 돌린다 — 안 떠 있으면 띄우고 붙어 본다.
  *   한 건마다 공용차례 폴더 gemini.아르곤웹.jsonl에 줄 · 계정 · 역할 · 할 일 · 결과 한 줄을 남긴다(줄마다 하루 몇 건 받았나 — 차례.py gemini 쓰임).
+ * 검수는 agy로(12-24 유호님 「웹으로 하지말고 1월 3일까지는 agy검수 필요할때는 전부 cli 나 터미널로 빠르게 진행해」): 역할이 맹검 · 카본검수 · 현지어대조이거나
+ *   --검수를 준 보내기는 2027-01-03까지 웹 줄에 서지 않고 agy 터미널이 받아 같은 답 파일에 쓴다(tools/lib/카본agy보내기.js). 꼭 웹이어야 하면 --통로 웹.
  * 역할 계정(12-07 유호님 「계정마다 역할별로 세션 나눠서 집행하면 서버에 문제가 없을것같은데」): 보내기는 --역할(없으면 기본)이 먼저 쓸 계정 차례로
  *   줄에 선다 — 맹검은 77yuhbs(a)부터, 기본(이미지 확인 · 카본 판 심사 · 그 밖)은 yuhobuilds(f)부터, 그 뒤는 표의 다음 계정과 남은 줄
  *   (tools/lib/제미나이역할.js · agy 구독 통로와 같은 표). 공용 차례 「--줄 f,b,a」가 그 차례로 빈 줄을 잡는다(먼저 선 표가 먼저인 규칙은 그대로).
@@ -121,7 +123,7 @@ const 차례경로 = () => process.env.SYNK_CHARYE_PY || path.join(os.homedir(),
 
 // ── 인자 ──
 
-const 참거짓 = new Set(['json', '두줄', 'b줄만', '여러줄', '덮어쓰기', '차례없이', '검색']); // 검색: tools/아르곤스튜디오.js(Google 검색 근거 켬)
+const 참거짓 = new Set(['json', '두줄', 'b줄만', '여러줄', '덮어쓰기', '차례없이', '검색', '검수']); // 검색: tools/아르곤스튜디오.js(Google 검색 근거 켬)
 function parseArgs(argv) {
   const o = { _: [], 파일: [] };
   for (let i = 0; i < argv.length; i += 1) {
@@ -2196,6 +2198,26 @@ function 점검보고(r) {
 
 // ── 입구 ──
 
+/* 검수 작업을 agy 터미널로 묻는다(12-24, tools/lib/카본agy보내기.js). 이미 웹에 보낸 작업과 영상 · 글이 아닌 파일이 붙은 작업만 아래 웹 길로 남긴다. */
+async function 검수돌리기(jobs, o, 처음, { 보내기, 웹으로 = 돌리기 } = {}) {
+  const 문제 = jobs.flatMap((j) => 작업문제(j).map((p) => `${j.이름}: ${p}`));
+  if (문제.length) { for (const p of 문제) console.error(`  ✗ ${p}`); console.error('작업 파일을 고친 뒤 다시 부른다(아무것도 보내지 않았다).'); return 2; }
+  const agy = require('./lib/카본agy보내기.js');
+  const 역할 = 제미나이역할.역할정하기(o.역할);
+  const 몫 = agy.나누기(jobs, 처음, o);
+  if (몫.agy.length) console.log(`  검수는 2027-01-03까지 웹보다 agy 터미널이 먼저다(유호님 12-24) — ${몫.agy.length}건을 agy로 묻는다. 꼭 웹이어야 하면 --통로 웹`);
+  const [결과, 웹코드] = await Promise.all([
+    (보내기 || agy.보내기)(몫.agy, { 역할, 덮어쓰기: Boolean(o.덮어쓰기), 알리기: (m) => console.log(`  ${시각()} ${m}`) }),
+    (async () => {
+      if (!몫.웹.length) return 0;
+      for (const w of 몫.웹) console.log(`  ${w.작업.이름}: 웹으로 둔다 — ${w.까닭}`);
+      return 웹으로(몫.웹.map((w) => w.작업), o, 처음);
+    })(),
+  ]);
+  const 코드 = 결과.length || 몫.결과.length ? 보고([...몫.결과, ...결과], '') : 0;
+  return 코드 || 웹코드;
+}
+
 async function main(argv) {
   let o;
   try { o = parseArgs(argv); } catch (e) { console.error(e.message); return 2; }
@@ -2209,8 +2231,12 @@ async function main(argv) {
   if (cmd === '확인') return 확인(o);
   if ((cmd === '보내기' || cmd === '읽기') && (rest.length || o.파일.length)) {
     let jobs;
-    try { jobs = o.파일.length ? [깃발작업(o)] : rest.map((f) => 작업읽기(f, o)); } catch (e) { console.error(e.message); return 2; }
-    return 돌리기(jobs, o, cmd);
+    let agy몫 = false;
+    try {
+      jobs = o.파일.length ? [깃발작업(o)] : rest.map((f) => 작업읽기(f, o));
+      agy몫 = require('./lib/카본agy보내기.js').agy로갈까(o);
+    } catch (e) { console.error(e.message); return 2; }
+    return agy몫 ? 검수돌리기(jobs, o, cmd) : 돌리기(jobs, o, cmd);
   }
   console.error('사용: node tools/아르곤웹.js 점검 <지시문 파일…> [--json] [--없이 <항목,…>]\n'
     + '      node tools/아르곤웹.js 보내기 <작업.json…> [--이름 <줄 이름>] [--역할 <맹검|카본검수|현지어대조|기본>] [--줄 <c,d…>] [--덮어쓰기] [--차례없이 --u <번호>] — 줄을 안 고르면 역할 계정 차례로 먼저 비는 줄\n'
@@ -2220,20 +2246,21 @@ async function main(argv) {
   return 2;
 }
 
-if (require.main === module) {
-  main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
-}
-
 module.exports = {
   태스크계정값, 태스크가족, 태스크등록확인, 태스크기록,
   parseArgs, 작업만들기, 작업읽기, 작업문제, 작업경고, 할일정하기, 차례뒤할일, 줄이름, 페이지글, 판단머리, 결과가르기, 계정번호, 계정이름, 표시경로, 풀린표시경로, 종류, 칩이름, 그림셈,
   지시문읽기, 점검한편, 점검, 모호한좌우, 충돌표, 첨부한도, 지시문한도, 그림한도, 풀기기다림, 기본답분, 기본공간, 기본프로필, 페이지, 새답, 다시할일,
   글정규화, 대화아이디, 대화견주기, 보낸때, 표시계정, 표시풀까, 풀린기록, Gemini오류답, 빈답몸, 답파일글, 답파일몸, 오류답글, 오류답파일, 답있음, 올리기뒤기다림, 올리기끝상한초, 답대화, 표시읽기, 찾기정보, 표식붙이기, 표식길이, 이번표식,
   카본인가, 수준순위, 가장높은수준, 고를수준, 카본모드맞나, 권한창꼴, 공간고르기,
-  설정, 살아있나, 올리기상한, 올리기상한계산, 잠금주인읽기, 잠금풀기, 줄주인, 멈춘주인, 잠금치우기, 올리기잠금, 폴더표, 페이지돌리기, 기다림에도쥠, 한건, 돌리기,
+  설정, 살아있나, 올리기상한, 올리기상한계산, 잠금주인읽기, 잠금풀기, 줄주인, 멈춘주인, 잠금치우기, 올리기잠금, 폴더표, 페이지돌리기, 기다림에도쥠, 한건, 돌리기, 검수돌리기,
   다른에고프로필, 줄표, 줄서버, 줄키, 줄자리, 고른줄키, 표시줄, 쓸줄, 줄들읽기, 줄계정표, 줄계정읽기, 꺼진줄, 줄끄기, 서버통로, 서버준비, 쓰임기록, 확인,
   역할줄차례, 구독끝난줄, 쉼분, 쉼파일, 줄쉼, 태스크쉼, 줄쉬게, 쉼까닭, 큰일바이트, 일글크기, 큰일쉼면제, 피할줄경로, 피할줄읽기, 피할줄더하기, 피할줄시간, 공간정리, 정리페이지,
   다른자동대기, 장기검수오류셋, 태스크본문, 태스크생존표,
   영상작업인가, 영상동의파일, 영상동의막힘, 영상동의막기, 영상동의창인가, 기본영상동의허락,
   차례, 차례기다리기, 차례경로, 보고, 스튜디오페이지, 스튜디오페이지글, 스튜디오글, 스튜디오오류꼴, 스튜디오약관창,
 };
+
+// 내보내기 뒤에 돌린다 — lib/카본agy보내기.js가 이 모듈의 함수를 되불러 쓰는데, 앞에서 돌리면 그때 내보내기가 비어 있다(12-24)
+if (require.main === module) {
+  main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); process.exitCode = 1; });
+}

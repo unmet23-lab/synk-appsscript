@@ -1002,6 +1002,8 @@ function 지난정리(화면들, 지난, { 눈 = 카본기록키, 뺌 = [], 아�
  *  해지한 Ultra 구독이 끝난 계정의 줄(12-19, tools/lib/제미나이역할.js 구독끝)은 아르곤웹이 보내지 않으니 꺼진 줄처럼 센다. */
 async function 줄꺼짐(차례py = process.env.SYNK_CHARYE_PY || path.join(os.homedir(), 'Documents', 'synk-vendor', '_공용차례', '차례.py'),
   서버준비 = (서버) => require('./아르곤웹.js').서버준비(서버), 줄들 = null) {
+  // 2027-01-03까지는 맹검도 웹 줄이 아니라 agy 터미널이 받는다(12-24, tools/lib/카본agy보내기.js) — 웹 줄이 다 꺼져 있어도 막힌 것이 아니다
+  if (!Array.isArray(줄들) && require('./lib/카본agy보내기.js').agy로갈까({ 역할: '맹검' })) return null;
   const 끝남 = (l) => require('./lib/제미나이역할.js').구독끝남(l.계정);
   const 끈것 = (k) => {
     const f = path.join(path.dirname(차례py), `gemini-${k}.off`);

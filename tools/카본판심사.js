@@ -212,7 +212,8 @@ async function 아르곤부르기(작업들) {
   const 한번 = (명령) => new Promise((resolve) => {
     const 남은 = 작업들.filter((w) => !답있음(w.답)).map((w) => w.작업);
     if (!남은.length) return resolve(0);
-    const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄'], { cwd: 뿌리, stdio: ['inherit', 'inherit', 'inherit'] });
+    // --검수: 2027-01-03까지 agy 터미널이 받는다(12-24, tools/lib/카본agy보내기.js)
+    const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄', '--검수'], { cwd: 뿌리, stdio: ['inherit', 'inherit', 'inherit'] });
     c.on('error', () => resolve(1));
     c.on('close', (code) => resolve(code ?? 1));
   });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { 카본부르기만들기, 카본자리보기만들기, 후캡처고르기, 인자읽기, 핵심까닭확인 } from '../tools/검수묶음.mjs';
+import { 카본부르기만들기, 카본자리보기만들기, agy의뢰만들기, 후캡처고르기, 인자읽기, 핵심까닭확인 } from '../tools/검수묶음.mjs';
 import { carbonWatchFiles } from '../tools/영상직시청관문.mjs';
 import { createRequire } from 'node:module';
 
@@ -114,6 +114,18 @@ test('카본자리보기만들기(12-18): 그림 없는 의뢰서는 크기와 �
   assert.equal(카본자리보기만들기({ 통로: '웹', 종류: '백엔드', 손통로: '웹', 자리있나 }).자리보기, null);
   assert.deepEqual(카본자리보기만들기({ 통로: 'agy', 종류: '백엔드', 자리있나 }), { 자리보기: null, 알림: '' });
   assert.equal(물음, 2, '손 스위치와 화면 묶음은 줄 자리를 묻지 않는다');
+});
+
+test('agy 통로(12-24): 후 캡처가 있으면 몇 장을 여는지 알리고, 의뢰서 앞에 어느 그림이 어느 화면인지 적어 그림과 함께 넘긴다', () => {
+  assert.match(카본자리보기만들기({ 통로: 'agy', 종류: '화면', 그림수: 3 }).알림, /agy 터미널\(후 캡처 그림 3장을 직접 열어 본다\)/);
+  const 폴더 = path.join(os.tmpdir(), 'synk-bundle-x');
+  const 그림들 = [path.join(폴더, '캡처', '후', '1440', '01-홈.png'), path.join(폴더, '캡처', '후', '390', '01-홈.jpg')];
+  const a = { prompt: '의뢰서 전문', schema: { type: 'object' }, timeoutMs: 5 };
+  const r = agy의뢰만들기(a, 그림들, 폴더);
+  assert.deepEqual([r.그림들, r.schema, r.timeoutMs], [그림들, a.schema, 5]);
+  assert.match(r.prompt, /^그림 2장은 아래 의뢰서 화면 항목의 「후」 캡처\(바뀐 뒤 화면\)다\./);
+  assert.match(r.prompt, /- 그림1\.png: 캡처\/후\/1440\/01-홈\.png\n- 그림2\.jpg: 캡처\/후\/390\/01-홈\.jpg\n\n의뢰서 전문$/);
+  assert.equal(agy의뢰만들기(a, [], 폴더), a, '그림이 없으면 의뢰 그대로');
 });
 
 test('카본자리보기만들기 + 카본부르기만들기(12-18): 줄 자리가 있는 작은 백엔드 의뢰서는 스튜디오가 받고 Gemini 앱과 agy는 부르지 않는다', async () => {

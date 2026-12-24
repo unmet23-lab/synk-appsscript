@@ -29,7 +29,8 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { 입력 += d; });
 process.stdin.on('end', () => {
   const 글 = JSON.parse(입력).message.content;
-  남기({ pid: process.pid, cwd: process.cwd(), argv: process.argv.slice(2), 유료허용: process.env.SYNK_ALLOW_PAID_API ?? null, 글자: 글.length });
+  남기({ pid: process.pid, cwd: process.cwd(), argv: process.argv.slice(2), 유료허용: process.env.SYNK_ALLOW_PAID_API ?? null, 글자: 글.length,
+    ...(fs.readdirSync('.').some((f) => /^그림/.test(f)) ? { 그림: fs.readdirSync('.').filter((f) => /^그림/.test(f)).sort(), 머리: 글.slice(0, 200) } : {}) });
   if (판 === 'silent') return 버티기();
   if (판 === 'badline') { console.log('새 판이 있습니다'); return 버티기(); }
   사건({ event: 'init', init: { model: 모델 } });
@@ -701,6 +702,68 @@ test('부르기: 웹먼저가 없거나, 카본이 아니거나, Windows가 아�
   assert.equal(웹.받은.length, 0);
   assert.equal(진짜웹.mock.callCount(), 0);
   assert.equal(무대.남긴것().length, 5);
+});
+
+test('부르기: 검수 역할 · 검수를 준 부름은 2027-01-03까지 웹먼저 · 스튜디오먼저를 줘도 바로 agy이고, 1월 4일부터는 다시 웹이 먼저다(12-24)', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 웹 = 웹받이();
+  const 안에 = Date.parse('2026-12-25T09:00:00+09:00'), 뒤 = Date.parse('2027-01-04T00:00:00+09:00');
+  const 부름 = async (더) => (await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32', 지금: 안에, ...더 })).route;
+  assert.equal(await 부름({ 역할: '현지어대조', 웹먼저: false, 스튜디오먼저: true }), 'google-ai-subscription', '현지어 대조');
+  assert.equal(await 부름({ 검수: true }), 'google-ai-subscription', '역할 없이 검수를 준 부름(문항 검수)');
+  assert.equal(웹.받은.length, 0);
+  assert.equal(await 부름({ 역할: '기본' }), 'gemini-web', '검수가 아닌 글은 웹 그대로');
+  assert.equal(await 부름({ 역할: '카본검수', 지금: 뒤 }), 'gemini-web', '1월 4일부터 웹');
+  assert.equal(무대.남긴것().length, 2);
+});
+
+test('그림(12-24): 부르기의 그림들은 agy 방에 그림1 · 그림2로 놓이고 열어 보라는 말이 앞에 붙으며, 웹먼저를 줘도 웹으로 가지 않는다', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 웹 = 웹받이();
+  const 그림들 = ['넓은화면.png', '좁은화면.JPG'].map((n) => { const f = path.join(무대.뿌리, n); fs.writeFileSync(f, 'x'); return f; });
+  const 기록 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 그림들, 웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32' });
+  assert.equal(기록.route, 'google-ai-subscription');
+  assert.equal(웹.받은.length, 0, '웹 길은 글만 싣는다');
+  const [부른] = 무대.남긴것();
+  assert.deepEqual(부른.그림, 구독.그림이름들(그림들));
+  assert.deepEqual(부른.그림, ['그림1.png', '그림2.jpg']);
+  assert.match(부른.머리, /^\[이 요청은 그림 2장을 눈으로 보고 답한다\].*그림1\.png, 그림2\.jpg.*read_file/);
+});
+
+test('그림확인(12-24): 없는 파일 · 빈 파일 · 그림이 아닌 파일 · 한도를 넘는 수는 agy를 부르기 전에 멈춘다', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-pic-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 쓰기 = (n, 몸) => { const f = path.join(d, n); fs.writeFileSync(f, 몸); return f; };
+  const 좋은 = 쓰기('가.webp', 'x');
+  assert.deepEqual(구독.그림확인(좋은), [좋은]);
+  assert.deepEqual(구독.그림확인(null), []);
+  assert.throws(() => 구독.그림확인([path.join(d, '없다.png')]), /그림 파일이 없다/);
+  assert.throws(() => 구독.그림확인([쓰기('빈.png', '')]), /비었다/);
+  assert.throws(() => 구독.그림확인([쓰기('글.txt', 'x')]), /그림 파일\(png/);
+  assert.throws(() => 구독.그림확인(Array(구독.그림한도 + 1).fill(좋은)), /10장까지/);
+  await assert.rejects(구독.부르기({ model: 'gemini-4-carbon', prompt: '질문', 그림들: [path.join(d, '없다.png')] }), /그림 파일이 없다/);
+  await assert.rejects(구독.main(['--model', 'gemini-4-carbon', '-o', path.join(d, 'a.json'), '--그림'], { 읽기: () => '질문', 넘기며: async () => { throw new Error('불리면 안 된다'); } }), /--그림 뒤에/);
+});
+
+test('손잡이 --검수 · --그림(12-24): --검수는 기간 안에 --웹을 건너뛰고, --그림은 넘기며에 그대로 싣는다', async (t) => {
+  환경바꾸기(t, { SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00', SYNK_AGY_ROLE: undefined });
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-pic-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 그림 = path.join(d, '가.png');
+  fs.writeFileSync(그림, 'x');
+  const 웹 = 웹받이(), 넘긴 = [];
+  const 넘기며 = async (a) => { 넘긴.push(a); return 0; };
+  const 부름 = (...더) => 구독.main(['--model', 'gemini-4-carbon', '--thinking', 'high', '-o', path.join(d, 'a.json'), '--웹', ...더], { 읽기: () => '질문', 웹묻기: 웹.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  await 부름('--검수');
+  await 부름('--그림', 그림);
+  assert.equal(웹.받은.length, 0);
+  assert.deepEqual(넘긴.map((a) => a.그림들 ?? null), [null, [그림]]);
+  await 부름();
+  assert.equal(웹.받은.length, 1, '검수가 아닌 글은 웹 그대로');
 });
 
 test('손잡이 --웹: 웹 카본이 받으면 -o에 웹 기록을 쓰고, 던지면 같은 글과 출력으로 agy(넘기며)에 한 번 넘기며, --웹이 없으면 웹을 부르지 않는다(12-16)', async (t) => {
