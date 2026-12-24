@@ -288,10 +288,10 @@ export function 카본답읽기(글, 순번표) {
 }
 
 // 웹(12-17 유호님 「카본으로 검수하는 워크플로우중에 퀄리티 저하 크지 않은선에서 전부 웹 제미나이로」): 합성 말은 같은 카본을 Gemini Ultra 웹이 먼저
-// 받는다(--웹, 웹이 던지면 agy로 한 번). 동의녹음(학생 말)은 메타 「카본경로확인」으로 확인한 구독 경로(agy) 그대로 둔다 — 웹 앱은 데이터 처리가 다르다.
+// 받는다(--웹, 웹이 던지면 agy로 한 번. 2027-01-03까지는 --검수라 바로 agy — 12-24 유호님). 동의녹음(학생 말)은 메타 「카본경로확인」으로 확인한 구독 경로(agy) 그대로 둔다 — 웹 앱은 데이터 처리가 다르다.
 function 카본부르기(요청, 답경로, { 웹 = false } = {}) {
   return new Promise((풀림, 막힘) => {
-    const p = spawn(process.execPath, [path.join(여기, 'lib/제미나이구독호출.js'), '--model', 'gemini-4-carbon', '--thinking', 'high', '-o', 답경로, '--timeout', '900000', ...(웹 ? ['--웹'] : [])], { stdio: ['pipe', 'ignore', 'pipe'] });
+    const p = spawn(process.execPath, [path.join(여기, 'lib/제미나이구독호출.js'), '--model', 'gemini-4-carbon', '--thinking', 'high', '-o', 답경로, '--timeout', '900000', ...(웹 ? ['--웹', '--검수'] : [])], { stdio: ['pipe', 'ignore', 'pipe'] });
     let 오류글 = '';
     p.stderr.on('data', (d) => { 오류글 += d; });
     p.on('error', 막힘);

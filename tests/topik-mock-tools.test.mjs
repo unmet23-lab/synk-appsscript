@@ -127,7 +127,9 @@ test('카본이 한 문항에 판정을 둘 주면 쓰지 않고 다시 묻는�
   const { packet, dir } = reviewPacket(temp(t), 'p1', [choice('ti-m01-r31')]);
   const answer = items => async () => ({ text: JSON.stringify({ seen: ['u001'], items }) });
   assert.deepEqual((await runCarbon(packet, dir, { call: answer([carbon('u001', 'fix'), carbon('u001', 'pass')]), log: quiet })).results, {});
-  assert.equal((await runCarbon(packet, dir, { call: answer([carbon('u001', 'fix')]), log: quiet })).results.u001.verdict, 'fix');
+  let 부름; // 검수라고 알려야 2027-01-03까지 웹 대신 agy가 받는다(12-25 검수 A4)
+  assert.equal((await runCarbon(packet, dir, { call: a => { 부름 = a; return answer([carbon('u001', 'fix')])(); }, log: quiet })).results.u001.verdict, 'fix');
+  assert.deepEqual([부름.웹먼저, 부름.검수], [true, true]);
   for (const bad of [{ groupSize: -1 }, { groupSize: 0 }, { groupSize: 1.5 }, { parallel: NaN }]) await assert.rejects(runCarbon(packet, dir, { call: answer([]), log: quiet, ...bad }), /1 이상의 정수/);
 });
 
