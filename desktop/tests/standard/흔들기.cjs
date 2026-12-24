@@ -127,7 +127,7 @@ const KEYS = ['a', 'b', 'c', 'd', 'e', 'f'];
 async function shakeCheck(seed, steps) {
   const r = rng(seed), pick = a => a[Math.floor(r() * a.length)], w = world(), u = home('k' + seed), trail = paths[seed] = [], F = fileOf(u, CK), TWIN = twinOf(u, CK), count = {점검: 0, 넘김: 0, 부름: 0};
   const real = Object.fromEntries(KEYS.map(k => [k, {call: 0, kind: 'x'}])), hidden = new Set(); // 진짜 세상. hidden은 이번에 보이지 않는 것
-  let model = {keys: [], items: new Map(), skips: new Map(), at: null}, runs = [], s, life, last = null, cold = false; w.fall = null; // cold: 막 켰거나 계정이 바뀌어 외운 것이 없다
+  let model = {keys: [], items: new Map(), skips: new Map(), at: null}, runs = [], s, life, last = null, cold = false, tap = null; w.fall = null; // cold: 막 켰거나 계정이 바뀌어 외운 것이 없다. tap: 방금 누르신 건
   const copy = m => ({keys: [...m.keys], items: new Map([...m.items].map(([k, v]) => [k, {...v}])), skips: new Map([...m.skips].map(([k, v]) => [k, {...v}])), at: m.at}), tell = () => trail.slice(-14).join(' > ');
   const card = () => watchCard(w, {outside: '사이트', when: {off: ['on accounts'], low: ['daily own', 'bad 15m', 'on accounts'], mid: ['daily own', 'open 6h', 'bad 15m', 'on accounts'], high: ['open 6h', 'every 60m', 'bad 15m', 'on accounts']}, limitMs: 2000,
     reads: [{say: '볼 것', must: true, has: d => d.keys.length > 0}], keeps: {v: 1, empty: () => ({version: 1, keys: []}), good: d => (Array.isArray(d.keys) ? {data: d} : null)}, edits: {keys: (d, v) => ({...d, keys: v})},
@@ -144,10 +144,11 @@ async function shakeCheck(seed, steps) {
     for (const k of whole ? new Set([...m.items.keys(), ...got.keys()]) : only) {
       const i = got.get(k), old = m.items.get(k), skip = n.skips.get(k);
       if (!i) { n.items.delete(k); n.skips.delete(k); continue; }
+      if (skip && (i.missed ? old?.value?.call : i.value.call) === 2 && t - Math.max(old?.at ?? t, skip.at) > 7 * DAY) n.skips.delete(k); // 넘기신 급한 것을 이레 넘게 보지 못했다
       if (i.missed) { n.items.set(k, {value: old?.value ?? null, at: old?.at ?? null, stop: true}); continue; }
       n.items.set(k, {value: i.value, at: t, stop: false});
       if (!skip || i.value.call === null) continue;
-      if (!i.value.call || i.value.kind !== skip.kind || i.value.call > skip.call || (i.value.call === 2 && t - (old?.at ?? t) > 7 * DAY)) n.skips.delete(k); else skip.call = i.value.call;
+      if (!i.value.call || i.value.kind !== skip.kind || i.value.call > skip.call) n.skips.delete(k); else skip.call = i.value.call;
     }
     if (whole) n.at = t; return n;
   }
@@ -179,15 +180,16 @@ async function shakeCheck(seed, steps) {
     async 가림() { const k = pick(KEYS); if (!hidden.delete(k)) hidden.add(k); },
     async 통째() { w.fall = w.fall ? null : pick(['ETIMEDOUT', 'BUG']); }, async 인터넷() { w.net = w.net === 'ok' ? pick(['off', 'portal']) : 'ok'; }, async 강도() { w.lv = Math.floor(r() * 4); },
     async 적기() { const v = KEYS.filter(() => r() < 0.7), f = await s.edit(CK, 'keys', v); assert.ok(f.ok, '적기가 막힘 ' + f.why?.key); model.keys = v; if (r() < 0.7) await s.tick('edit'); },
-    async 넘김() { const i = pick(last.items.filter(x => x.needs)); if (!i) return; assert.ok((await s.answer(CK, 'skip', {seen: i.mark})).ok); if (i.value) { model.skips.set(i.key, {call: i.call, kind: i.value.kind}); count.넘김++; } },
+    async 넘김() { const i = pick(last.items.filter(x => x.needs)); if (!i) return; assert.ok((await s.answer(CK, 'skip', {seen: i.mark})).ok); if (i.value) { model.skips.set(i.key, {call: i.call, kind: i.value.kind, at: w.t}); count.넘김++; } },
     async 되돌림() { const i = pick(last.items.filter(x => x.state === 'skip')); if (!i) return; assert.ok((await s.undo(CK, {seen: i.mark})).ok); model.skips.delete(i.key); },
     async 다시() { const i = pick(last.items); if (i) assert.ok((await s.answer(CK, 'retry', {seen: i.mark})).ok); },
-    async 누름() { const i = pick(last.items.filter(x => x.button)); if (!i) return; const f = await s.press(CK, {seen: i.mark}); assert.ok(f.ok || f.why.key === 'OFFLINE', '누르기가 막힘 ' + f.why?.key + ' ' + tell()); if (f.ok && r() < 0.7 && real[i.key]) real[i.key] = {call: 0, kind: 'x'}; },
-    async 옛것누름() { const i = pick(last.items.filter(x => x.state === 'ready')); if (!i) return; await s.turn(CK); await same('옛것누름'); const now = on(last, i.key), f = await s.press(CK, {seen: i.mark}); if (!now || now.mark !== i.mark) assert.equal(f.why?.key, 'CHANGED', '옛 화면에서 눌림 ' + tell()); },
+    async 누름() { const i = pick(last.items.filter(x => x.button)); if (!i) return; const f = await s.press(CK, {seen: i.mark}); assert.ok(f.ok || f.why.key === 'OFFLINE', '누르기가 막힘 ' + f.why?.key + ' ' + tell()); tap = {mark: i.mark, at: w.t}; if (f.ok && r() < 0.7 && real[i.key]) real[i.key] = {call: 0, kind: 'x'}; },
+    async 옛것누름() { const i = pick(last.items.filter(x => x.state === 'ready')); if (!i) return; await s.turn(CK); await same('옛것누름'); const now = on(last, i.key), n = w.opened.length, f = await s.press(CK, {seen: i.mark}); if (now?.mark === i.mark) return;
+      assert.equal(w.opened.length, n, '옛 화면에서 열림 ' + tell()); if (!(tap?.mark === i.mark && w.t - tap.at < 1000)) assert.equal(f.why?.key, 'CHANGED', '옛 화면에서 눌림 ' + tell()); }, // 방금 누르신 것을 또 누르셨으면 처음 누르신 일의 답을 함께 드린다
     async 점검하다꺼짐() { await same('앞'); const p = s.turn(CK); await wait(r() * 8); boot(); void p; const m = runs.reduce(take, copy(model)); runs = []; await same('점검하다꺼짐', [m]); },
     async 적다꺼짐() { await same('앞'); const v = KEYS.filter(() => r() < 0.7); void s.edit(CK, 'keys', v); await wait(r() * 8); boot(); await same('적다꺼짐', [{...copy(model), keys: v}]); },
-    async 넘기다꺼짐() { await same('앞'); const i = pick(last.items.filter(x => x.needs && x.value)); if (!i) return; void s.answer(CK, 'skip', {seen: i.mark}); await wait(r() * 8); boot(); const m = copy(model); m.skips.set(i.key, {call: i.call, kind: i.value.kind}); await same('넘기다꺼짐', [m]); },
-    async 파일깨짐() { // 짝은 적으신 것과 넘기신 것이 바뀔 때만 쓴다. 되살리면 본 것은 조금 옛것일 수 있어도 적으신 것과 넘기신 것은 그대로다
+    async 넘기다꺼짐() { await same('앞'); const i = pick(last.items.filter(x => x.needs && x.value)); if (!i) return; void s.answer(CK, 'skip', {seen: i.mark}); await wait(r() * 8); boot(); const m = copy(model); m.skips.set(i.key, {call: i.call, kind: i.value.kind, at: w.t}); await same('넘기다꺼짐', [m]); },
+    async 파일깨짐() { // 짝은 적으신 것과 넘기신 것이 바뀌거나 새 문제를 찾았을 때만 쓴다. 되살리면 본 것은 조금 옛것일 수 있어도 적으신 것과 넘기신 것은 그대로다
       await same('앞'); if (!sound(F) || !sound(TWIN)) return; const main = r() < 0.6; cut(main ? F : TWIN); if (r() < 0.7) boot(); const f = await s.look(CK); assert.ok(f.ok || f.why.key === last.why?.key, `되살리지 못함 ${f.why?.key} ` + tell()); assert.deepEqual(f.mine.keys, model.keys, '적으신 것이 사라짐 ' + tell());
       const skips = readJson(F)._std.acts.filter(a => a.state === 'skip').map(a => [a.key, a.call, a.kind]).sort(), mine = [...model.skips].map(([k, v]) => [k, v.call, v.kind]).sort(); assert.deepEqual(skips, mine, '넘기신 것이 달라짐 ' + tell());
       if (main) { model.items = new Map(f.items.map(i => [i.key, {value: i.value, at: i.at, stop: !!i.why || i.state === 'stopped'}])); model.at = f.at; for (const i of f.items) if (i.state === 'skip' && i.why === null && readJson(F)._std.made.items.find(x => x.key === i.key).stop) model.items.get(i.key).stop = true; }

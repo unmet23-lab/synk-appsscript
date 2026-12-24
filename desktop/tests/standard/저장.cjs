@@ -36,9 +36,14 @@ const STORE = {
     return [f.note, list(f) === '하나,둘' && fs.existsSync(fileOf(u, ID)) && !brokenOf(u, ID).length && w.log.some(x => x.raw === 'RESTORED_MISSING')];
   },
   async '되살린 뒤에는 옛 점검 결과에 머물지 않음'() {
-    const w = world(), u = home('t4b'), more = {when: ['daily 23:00']}, s = open(u, w, more); await s.edit(ID, 'add', '하나'); w.finds = {a: 0, b: 1}; const e = await s.turn(ID); await s.answer(ID, 'skip', {seen: on(e, 'b').mark}); w.t += 10 * MIN; w.finds = {a: 2, b: 1}; const f = await s.turn(ID); cut(fileOf(u, ID)); // 급한 것이 생긴 것은 본래 파일에만 적혀 있었다
+    const w = world(), u = home('t4b'), more = {when: ['daily 23:00']}, s = open(u, w, more); await s.edit(ID, 'add', '하나'); w.finds = {a: 0, b: 1}; const e = await s.turn(ID); await s.answer(ID, 'skip', {seen: on(e, 'b').mark}); w.t += 10 * MIN; w.finds = {a: 2, b: 1}; await s.turn(ID); w.t += 10 * MIN; w.finds = {a: 0, b: 1}; const f = await s.turn(ID); cut(fileOf(u, ID)); // 풀린 것은 본래 파일에만 적혀 있었다
     const s2 = open(u, w, more), g = await s2.look(ID); w.t += MIN; const did = await s2.tick(), h = await s2.look(ID);
-    return ['짝으로 되살리면 정해 둔 때를 기다리지 않고 바로 다시 점검함', stateOf(f, 'a') === 'ready' && stateOf(g, 'a') === 'fine' && did.join() === ID && stateOf(h, 'a') === 'ready' && stateOf(h, 'b') === 'skip' && list(h) === '하나'];
+    return ['짝으로 되살리면 정해 둔 때를 기다리지 않고 바로 다시 점검함', stateOf(f, 'a') === 'fine' && stateOf(g, 'a') === 'ready' && did.join() === ID && stateOf(h, 'a') === 'fine' && stateOf(h, 'b') === 'skip' && list(h) === '하나'];
+  },
+  async '문제를 찾은 뒤 본래 파일이 깨지고 인터넷도 끊김'() {
+    const w = world(), u = home('t4c'), more = {when: ['daily 23:00'], outside: '내 사이트'}, s = open(u, w, more); await s.edit(ID, 'add', '하나'); w.finds = {a: 0, b: 0}; await s.turn(ID); w.t += 10 * MIN; w.finds = {a: 2, b: 0}; const f = await s.turn(ID); w.t += 10 * MIN; w.finds = {a: 1, b: 0}; await s.turn(ID); cut(fileOf(u, ID));
+    w.net = 'off'; const s2 = open(u, w, more), g = await s2.look(ID); w.t += MIN; await s2.tick(); const h = await s2.look(ID);
+    return ['앞서 찾은 문제는 짝에도 있어 다시 보지 못하는 동안에도 그대로 섬', stateOf(f, 'a') === 'ready' && [g, h].every(v => stateOf(v, 'a') === 'ready' && on(v, 'a').value.call === 1) && h.why?.key === 'OFFLINE'];
   },
   async '켜 둔 채 본래 파일이 깨지거나 사라짐'() {
     const w = world(), u = home('t5'), s = await filled(u, w); cut(fileOf(u, ID)); const f = await s.look(ID); fs.rmSync(fileOf(u, ID)); const g = await s.look(ID), x = await s.edit(ID, 'add', '셋');

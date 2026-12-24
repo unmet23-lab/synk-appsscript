@@ -24,7 +24,6 @@ const TLS = Object.freeze({
 const SOON = ['SSL_EXPIRING', 'SSL_ENDING'], SHUT = ['SHUT', 'BLOCKED'];
 const REASONS = Object.freeze({ok: [null], warn: SOON, guarded: SHUT, error: [...Object.keys(DOWN), ...Object.keys(TLS), 'SECRET_IN_URL']}); // 상태마다 있을 수 있는 까닭
 
-const host = url => hostOf(new URL(url));
 /* 저장된 항목 하나. 읽을 수 없으면 null(그 항목만 따로 둔다) */
 function item(it) {
   try {
@@ -33,11 +32,12 @@ function item(it) {
     return {...it, url: url.href, label: cleanLabel(it.label, url)};
   } catch { return null; }
 }
-/* 옛 판에서 비밀값이 든 채 저장된 주소. 열어 보지 않고, 도메인만 보인다 */
+/* 옛 판에서 비밀값이 든 채 저장된 주소. 열어 보지 않고, 도메인만 보인다. 그 값이 도메인 자체에 들어 있으면 도메인도 가린다 */
 function secret(it) { try { checkUrl(it.url); return false; } catch { return true; } }
+function host(it, hidden = '가린 주소') { const h = hostOf(new URL(it.url)); return secret(it) && labelHasSecret(h) ? hidden : h; }
 /* 화면에 보이는 주소. 사람이 읽는 꼴이고, 비밀값이 든 옛 주소는 도메인까지만 보인다 */
-function shown(it) { const u = new URL(it.url); return secret(it) ? `${u.protocol}//${hostOf(u)}` : readable(u); }
-const nameOf = it => (secret(it) || labelHasSecret(it.label) ? host(it.url) : it.label), short = s => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s);
+function shown(it) { const u = new URL(it.url), h = host(it); return !secret(it) ? readable(u) : h === hostOf(u) ? `${u.protocol}//${h}` : h; }
+const nameOf = it => (secret(it) || labelHasSecret(it.label) ? host(it, '가려 둔 곳') : it.label), short = s => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s);
 const daysTo = (day, now) => Math.round((new Date(day + 'T00:00:00') - new Date(now).setHours(0, 0, 0, 0)) / DAY);
 
 module.exports = io => ({
@@ -68,7 +68,7 @@ module.exports = io => ({
   says(v, {key, data, now}) {
     const it = data.items.find(i => i.id === key);
     if (!it) return null; // 방금 지우신 주소다
-    const name = short(nameOf(it)), rows = [['주소', host(it.url)], ...(v?.http ? [['서버의 답', String(v.http)]] : []), ...(v?.certUntil ? [['보안 인증서', `${v.certUntil}까지`]] : [])], tell = (title, line = null) => ({title, line, rows});
+    const name = short(nameOf(it)), rows = [['주소', host(it)], ...(v?.http ? [['서버의 답', String(v.http)]] : []), ...(v?.certUntil ? [['보안 인증서', `${v.certUntil}까지`]] : [])], tell = (title, line = null) => ({title, line, rows});
     if (!v) return tell(`${josa(name, '을')} 아직 확인하지 못했습니다`);
     if (v.reason === 'SECRET_IN_URL') return tell(`${name} 주소를 바꿔 주세요`, '주소에 비밀번호나 열쇠처럼 보이는 값이 들어 있어 열어 보지 않았습니다. 그 값을 뺀 주소로 다시 적어 주세요.');
     if (SOON.includes(v.reason)) {
@@ -123,5 +123,5 @@ module.exports = io => ({
 /* 가게 업무 봇이 읽는 꼴(solio-ops-sources.cjs의 fromApp). 이번에 보지 못한 곳은 앞의 값을 말하지 않고 모른다고 한다. seen은 이 카드를 peek한 것 */
 module.exports.sitesOf = seen => ({ok: !!seen, items: (seen?.data.items ?? []).map(it => {
   const r = seen.items.find(i => i.key === it.id), hide = secret(it);
-  return {url: hide ? new URL(it.url).origin : it.url, label: nameOf(it), secretMasked: hide, defaultSeed: it.defaultSeed === true, result: {status: r?.value && !r.stop ? r.value.status : 'unknown'}};
+  return {url: hide ? shown(it) : it.url, label: nameOf(it), secretMasked: hide, defaultSeed: it.defaultSeed === true, result: {status: r?.value && !r.stop ? r.value.status : 'unknown'}};
 })});

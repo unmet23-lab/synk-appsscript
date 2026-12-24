@@ -200,6 +200,16 @@ test('보안 연결에서만 쓰라고 한 쿠키는 보안 연결이 아닌 곳
   assert.deepEqual(f.log.map(e => e.cookie), [null, 'lang=ko', 'sess=1; lang=ko']);
 });
 
+test('쿠키는 적힌 경로와 기간 안에서만 돌려준다', async () => {
+  const f = fake({
+    'https://example.com/shop/start': {status: 302, to: '/shop/go', headers: {'set-cookie': ['a=1; Path=/shop', 'b=1; Path=/admin', 'c=1', 'd=1; Path=/; Max-Age=0', 'e=1; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT', 'g=1; Path=/']}},
+    'https://example.com/shop/go': {status: 302, to: '/shopping', headers: {'set-cookie': ['g=; Path=/; Max-Age=0', 'h=1; Max-Age=60; Expires=Thu, 01 Jan 1970 00:00:00 GMT']}},
+    'https://example.com/shopping': {status: 302, to: '/shop/end'}, 'https://example.com/shop/end': {status: 200},
+  });
+  assert.deepEqual(await f.look('https://example.com/shop/start'), ['ok', null, 200]);
+  assert.deepEqual(f.log.map(e => e.cookie), [null, 'a=1; c=1; g=1', null, 'a=1; c=1; h=1']);
+});
+
 test('어디로 가라는지 없는 옮김과 까닭 없는 304는 잘 열린 것이 아니다', async () => {
   const f = fake({'https://example.com/a': {status: 302}, 'https://example.com/b': {status: 304}, 'https://example.com/c': {status: 300}, 'https://example.com/d': {status: 206}});
   for (const [p, http] of [['a', 302], ['b', 304], ['c', 300]]) assert.deepEqual(await f.look('https://example.com/' + p), ['error', 'HTTP_STATUS', http], p);

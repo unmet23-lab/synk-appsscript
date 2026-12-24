@@ -3,7 +3,7 @@
    w.site[주소]에 그 사이트가 어떻게 답할지를 적는다: {status, days(인증서가 며칠 남았나), error(접속 오류 이름), headers}. 적지 않은 주소는 잘 열린다 */
 const {EventEmitter} = require('node:events'), fs = require('node:fs'), path = require('node:path');
 const {need, A, B, MIN, HOUR, DAY, home, until, gate, oops, world, memberFile, cut, readJson, put, ko, lastLog, on, stateOf} = require('./세상.cjs');
-const {createChecker, checkUrl, cleanLabel, LIMITS} = need('site-check.cjs'), siteCard = need('cards/site-watch.cjs');
+const {createChecker, checkUrl, cleanLabel, LIMITS} = need('site-check.cjs'), siteCard = need('cards/site-watch.cjs'), {sitesOf} = siteCard;
 
 const ID = 'site-watch', SHOP = 'https://shop.example.com/', BLOG = 'https://blog.example.com/', WARN = 1, URGENT = 2;
 const HOOK = 'https://old.example.com/?token=' + 'q'.repeat(12); // 옛 판이 저장한, 열쇠가 든 주소
@@ -149,6 +149,10 @@ const SITES = {
   async '옛 판이 저장한 비밀값 든 주소'() {
     const w = world(), u = home('w23'); put(file(u), old([row('aaaa', HOOK, '웹훅'), row('bbbb', SHOP, HOOK)])); const s = site(u, w), f = await s.turn(), i = on(f, 'aaaa'), x = await s.press(i.mark), g = await s.remove('aaaa'), h = await s.remove('bbbb'), leaked = JSON.stringify([f, x, g, w.log, w.asks, w.told]).includes('qqqqqq') || fs.readdirSync(path.join(u, 'SolioSiteProbe')).some(n => fs.readFileSync(path.join(u, 'SolioSiteProbe', n), 'utf8').includes('qqqqqq'));
     return [`${i.say.title} [${i.button}] ${JSON.stringify(x.open)}. 접속 ${w.asks}`, i.call === WARN && i.button === '주소 고치기' && x.open?.to === 'visits' && !w.opened.length && w.asks.join() === SHOP && f.mine.items.map(m => [m.label, m.url, m.secretMasked].join()).join(' ') === `old.example.com,https://old.example.com,true shop.example.com,${SHOP},true` && titles(f)[1] === 'shop.example.com이 잘 열립니다' && h.mine.items.length === 0 && !leaked];
+  },
+  async '옛 주소의 도메인 자체에 열쇠 모양이 들어 있음'() {
+    const KEY = 'sk-abcdefghijklmnop', w = world(), u = home('w23a'); put(file(u), old([row('aaaa', `https://${KEY}.example.com/`, KEY + '.example.com'), row('bbbb', SHOP, '내 가게')])); const s = site(u, w), f = await s.turn(), i = on(f, 'aaaa'), x = await s.press(i.mark), seen = sitesOf(await s.raw.peek(ID)), leaked = JSON.stringify([f, x, seen, w.log, w.asks, w.told]).includes(KEY), g = await s.remove('aaaa');
+    return [`${i.say.title} [${i.button}]. ${f.mine.items[0].url}`, i.call === WARN && i.say.title === '가려 둔 곳 주소를 바꿔 주세요' && x.open?.to === 'visits' && f.mine.items[0].label === '가려 둔 곳' && f.mine.items[0].url === '가린 주소' && seen.items[0].secretMasked && seen.items[1].url === SHOP && w.asks.join() === SHOP && g.mine.items.length === 1 && !leaked];
   },
   async '한글 도메인은 적으신 글자로 보임'() {
     const w = world(), u = home('w23b'), s = site(u, w), a = await s.add('https://한글가게.한국/겨울'), f = await s.turn(), i = first(f); w.site[w.asks[0]] = {status: 500}; const g = await s.turn(), x = await s.press(first(g).mark);

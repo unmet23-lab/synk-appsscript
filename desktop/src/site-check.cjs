@@ -177,6 +177,18 @@ function cleanLabel(value, url) {
   return text || hostOf(url).slice(0, LIMITS.label);
 }
 
+/* 받은 쿠키를 브라우저처럼 챙긴다(RFC 6265). 준 곳의 적힌 경로에만, 기간 안에만 돌려주고, 보안 연결에서만 쓰라고 한 것(Secure)은 http에 싣지 않는다 */
+const under = (path, at) => at === path || at.startsWith(path.endsWith('/') ? path : path + '/');
+const cookiesFor = (mine, url) => [...mine.values()].filter(c => under(c.path, url.pathname) && (!c.safe || url.protocol === 'https:')).map(c => `${c.name}=${c.value}`).join('; ');
+function keepCookies(mine, url, lines, at) {
+  for (const line of lines) {
+    const [, name, value] = /^\s*([^=;\s]+)=([^;]*)/.exec(line) ?? [], attr = key => new RegExp(`;\\s*${key}\\s*=\\s*([^;]*)`, 'i').exec(line)?.[1].trim();
+    if (!name) continue;
+    const path = attr('path')?.startsWith('/') ? attr('path') : url.pathname.replace(/\/[^/]*$/, '') || '/', age = attr('max-age'), until = age ? at + Number(age) * 1000 : Date.parse(attr('expires')), key = `${name} ${path}`;
+    if (until <= at) mine.delete(key); // 지우라는 뜻이다
+    else if (mine.size < 30 || mine.has(key)) mine.set(key, { name, value, path, safe: /;\s*secure\s*(?:;|$)/i.test(line) });
+  }
+}
 /* 접속 하나. 머리만 받고 바로 끊는다. NODE_TLS_REJECT_UNAUTHORIZED=0이 걸린 PC에서도 인증서 검증을 끄지 않는다. lookup, requestImpl, now, limits는 시험이 바꿔 끼운다 */
 function createChecker({ lookup = (host, options) => dns.lookup(host, options), requestImpl = null, now = Date.now, limits = {} } = {}) {
   const lim = { ...LIMITS, ...limits }, pinned = publicLookup(lookup); // 검증한 공개 IP로만 소켓을 잇는다. 사설이나 예약 주소가 하나라도 섞이면 막는다
@@ -205,13 +217,12 @@ function createChecker({ lookup = (host, options) => dns.lookup(host, options), 
     try {
       let url = checkUrl(address, { forStorage: false });
       for (let hop = 0; ; hop++) {
-        const mine = jar.get(url.host) ?? new Map(), res = await once(url, [...mine].filter(([, c]) => !c.safe || url.protocol === 'https:').map(([k, c]) => `${k}=${c.value}`).join('; '), over); // 보안 연결에서만 쓰라고 한 쿠키는 다른 곳에 싣지 않는다
+        const mine = jar.get(url.host) ?? new Map(), res = await once(url, cookiesFor(mine, url), over);
         seen = res.http;
         if (Number.isFinite(res.end)) first = Math.min(first ?? Infinity, res.end);
         if (REDIRECT.has(res.http) && res.to) {
           if (hop >= lim.redirects) return done('error', 'TOO_MANY_REDIRECTS');
-          for (const c of res.cookies) { const [, k, value] = /^\s*([^=;\s]+)=([^;]*)/.exec(c) ?? []; if (k && mine.size < 30) mine.set(k, { value, safe: /;\s*secure\s*(?:;|$)/i.test(c) }); }
-          jar.set(url.host, mine);
+          keepCookies(mine, url, res.cookies, now()); jar.set(url.host, mine);
           url = checkUrl(new URL(res.to, url).href, { forStorage: false }); // 옮겨 간 주소도 같은 검사(공개 주소, 기본 포트)를 지나야 따라간다
           continue;
         }

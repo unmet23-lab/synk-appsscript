@@ -79,7 +79,7 @@ function createKeep({io, userData, now, live, log, tell, settleMs = 700}) {
   async function aside(e, held, base) {
     try { await io.copyFile(fileOf(base, held), spare(e, held, base)); } catch (error) { if (error.code !== 'ENOENT') throw toWhy(error).key === 'OURS' ? why('LOCKED', {}, error) : error; }
   }
-  /* both: 사장님이 적으신 것이나 하신 일이 바뀌었으면 짝도 함께 쓴다. 준비한 것만 바뀌었으면 다시 준비하면 되므로 원본만 쓴다. odd: 덮기 전에 베껴 두어야 할 짝이 남아 있다(mend가 알아낸다) */
+  /* both: 사장님이 적으신 것이나 하신 일이 바뀌었거나 새 문제를 찾았으면 짝도 함께 쓴다. 나머지는 다시 준비하면 되므로 원본만 쓴다. odd: 덮기 전에 베껴 두어야 할 짝이 남아 있다(mend가 알아낸다) */
   async function put(e, held, data, std, both) {
     const k = slotOf(e, held), was = cache.get(k), seen = was ? was.mark : await mark(e, held), packed = pack(data, std), twice = both && !!e.twin, odd = !!was?.kept.odd;
     const ok = () => { if (!live(held)) return false; still(e, held, seen); return true; };
