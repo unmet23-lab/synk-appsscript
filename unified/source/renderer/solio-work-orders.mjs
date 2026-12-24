@@ -2,13 +2,13 @@
    무엇을 누를 수 있는지는 solio-work-model.mjs의 orderPlan이, 장부에 적을 값은 ASK가 정한다. 여기서는 그 답을 그리고, 누른 일을 본체에 보낸다 */
 import { h, T, btn, field, tick, rowTable, sub, para, linkRow, listRow, listGroup, headOf, draftBox } from './solio-work-kit.mjs';
 import { addDay, allRows, ASK, askedOf, askText, billOf, buyPlan, costPreview, COSTS, dayKo, externalPlan, historyOf, lastHour, lastRework, moneyRow, nameSay, num, numOf, onDay, orderGroups, orderLine, orderName, orderOf, orderPlan, orderTable, payPreview, planOf, planStart, prepLine, prepPlan, readyPlan, restOf, rowOf, spentOn, STEPS, totalsOf, whenKo, won } from './solio-work-model.mjs';
-import { agreeWith, ASK_MORE, backPlan, backStart, handFrom, lossOf, paidFrom, paidSay, partOf, partStart, refOf, restPlan, restStart } from './solio-work-sums.mjs';
-import { billBox, billRead, cardActs, cardBody } from './solio-work-data.mjs';
+import { agreeWith, ASK_MORE, backPlan, backStart, refundKey, refundPart, handFrom, lossOf, paidFrom, paidSay, partOf, partStart, refOf, restPlan, restStart } from './solio-work-sums.mjs';
+import { billBox, billRead, cardActs, cardBody, recordField } from './solio-work-data.mjs';
 import { collectFor } from './solio-work-money.mjs';
 import { phoneActs, phoneFile, phonePanel, phoneSave } from './solio-work-phone.mjs';
-import { quoteActs, quoteEdit, quoteField, quoteMove, quoteView } from './solio-work-quote.mjs';
+import { QUOTE_SOURCE as FORM, quoteActs, quoteEdit, quoteField, quoteMove, quoteView } from './solio-work-quote.mjs';
 
-const FORM = /^(edit|again):/, isQuote = key => key === 'new' || FORM.test(key), baseOf = key => String(key).replace(FORM, '');
+const isQuote = key => key === 'new' || FORM.test(key), baseOf = key => String(key).replace(FORM, '');
 const mark = r => `${r.key}:${r.version || 0}:${r.amend?.version || 0}:${r.step}`;
 const act = (b, r, extra) => ({ ...b, do: b.act, key: r.key, ...extra });
 const plan = (c, r) => orderPlan(r, c.w, { copied: c.s.copied === mark(r), made: !!r.amend && c.s.made === `${r.id}:${r.amend.version}` });
@@ -69,6 +69,7 @@ function orderView(c, r) {
     p.change?.rows.length ? h('section', { key: 'chg', cls: 'evs' }, h('div', { cls: 'ln' }, sub('바꾸는 조건'), p.change.copy ? btn(p.change.copy.label, act(p.change.copy, r), { small: true, text: true, key: 'b:again' }) : null), rowTable(p.change.rows)) : null,
     p.answer.length && !PANELS[open] ? answers(p, r, p.go || p.side.length ? null : more) : null,
     p.draft ? draftBox(p.draft, p.draft.side ? copyOf(p.draft) : null) : null,
+    afterBox(c, r),
     readyBox(c, r),
     p.change ? sub('지금 약속') : null,
     rowTable(orderTable(r, w)),
@@ -121,7 +122,7 @@ const PANELS = {
   },
   unpaid(c, r) {
     const t = c.w.today, n = at(r, 'due'), f = c.form(n, () => ({ due: r.due > t ? r.due : r.date > t ? r.date : addDay(t, 1) }));
-    return [h('div', { cls: 'fs' }, field(`${n}|due`, '받기로 한 날', f.due, { type: 'date', min: t })), f.due && f.due < t ? para('받기로 한 날은 오늘이나 그 뒤로 골라 주세요.', 'tip bad') : para('그날이 되면 오늘 목록에서 알려 드립니다.', 'tip'),
+    return [h('div', { cls: 'fs' }, field(`${n}|due`, '받기로 한 날', f.due, { type: 'date', min: t })), f.due && f.due < t ? para('받기로 한 날은 오늘이나 그 뒤로 골라 주세요.', 'tip bad') : para(`${r.paid === null ? '저장하면 지금까지 받은 돈은 0원으로 적습니다. ' : ''}그날이 되면 오늘 목록에서 알려 드립니다.`, 'tip'),
       save('이 날 받기로 했어요', r, { off: !(f.due >= t) || (f.due === r.due && r.paid !== null), side: r.due || r.paid === null ? [btn('아직 안 정했어요', { do: 'savePanel', key: r.key, none: true }, { key: 'b:none' })] : [] })];
   },
   /* 나눠 받기. 잔금은 나머지라 비율을 묻지 않는다 */
@@ -146,7 +147,7 @@ const PANELS = {
     const n = at(r, 'delay'), f = c.form(n, () => ({ by: '1', unit: '60', of: 0, got: null, said: '' })), g = f.got, wait = f.of !== lateOf(f), when = s => `${dayKo(s.slice(0, 10), c.w.today)} ${s.slice(11)}`;
     return [h('div', { cls: 'fs' }, field(`${n}|by`, '얼마나 늦어지나요', f.by, { num: true, max: 4 }), field(`${n}|unit`, '단위', f.unit, { options: SPANS })),
       f.said ? para(f.said, 'tip bad') : !g ? para('뒤의 주문과 겹치는지 보고 있습니다.', 'tip') : [rowTable([['지금 약속', when(g.from)], ['늦어지면', when(g.to)], ...g.clashes.map(x => [x.item, `${when(x.at)}, ${x.why}`, 'bad'])]),
-        g.options.length ? [h('h3', { key: 'alt', cls: 'sec' }, '대신 되는 시각'), h('div', { key: 'alts', cls: 'do' }, g.options.map(x => btn(when(x), { do: 'moveTo', key: r.key, at: x }, { off: wait, key: `m:${x}` }))), para('손님이 고른 시각을 누르면 그 시각을 넣은 채로 조건 바꾸기가 열립니다.', 'tip')] : g.known ? para('사흘 안에는 대신 되는 시각이 없습니다.', 'tip') : para('영업시간과 준비시간을 적어 두면 대신 되는 시각도 찾아 드립니다. 새 견적의 「되는 시간 보기」에 적는 예가 있습니다.', 'tip'),
+        g.options.length ? [h('h3', { key: 'alt', cls: 'sec' }, '대신 되는 시각'), h('div', { key: 'alts', cls: 'do' }, g.options.map(x => btn(when(x), { do: 'moveTo', key: r.key, at: x }, { off: wait, key: `m:${x}` }))), para(r.parts?.length?'시각을 누르면 남은 약속 바꾸기가 열립니다.':'손님이 고른 시각을 누르면 그 시각을 넣은 채로 조건 바꾸기가 열립니다.', 'tip')] : g.monthEnd ? para('이달 안에 대신 제안할 시간이 없습니다. 다음 달 주문은 별도로 확인해 주세요.', 'tip') : g.known ? para('사흘 안에는 대신 되는 시각이 없습니다.', 'tip') : para('영업시간과 준비시간을 적어 두면 대신 되는 시각도 찾아 드립니다. 새 견적의 「되는 시간 보기」에 적는 예가 있습니다.', 'tip'),
         draftBox({ label: '손님께 보낼 글', text: g.draft })],
       h('div', { key: 'save', cls: 'do' }, btn('글 복사', copyOf({ text: g?.draft || '' }), { go: true, off: !g || wait || !!f.said, key: 'go:late' }), btn('닫기', { do: 'closePanel' }, { text: true, key: 'b:close' }))];
   },
@@ -171,8 +172,9 @@ const PANELS = {
   },
   /* 건넨 것 가운데 일부를 환불했을 때 */
   giveBack(c, r) {
-    const t = c.w.today, n = at(r, 'giveBack'), f = c.form(n, () => ({ ...backStart(r, t), ref: refOf('R', t, c.now()) })), p = backPlan(r, orderOf(c.w, r.id), f, t, baseDay(c));
-    return [h('div', { cls: 'fs' }, r.returnable.length > 1 ? field(`${n}|item`, '환불한 품목', p.item, { wide: true, options: r.returnable.map(x => [x.item, x.item]) }) : null, field(`${n}|qty`, '환불한 수량', f.qty, { num: true, unit: '개', max: 3, note: `${r.returns.some(x => x.item === p.item) ? '아직 환불하지 않은 것' : '건넨 것'} ${num(p.most)}개` }), field(`${n}|amount`, '돌려드린 돈', p.amount, { num: true, unit: '원', max: 15, note: `${won(p.cap)}까지` }),
+    const t = c.w.today, n = at(r, 'giveBack'), f = c.form(n, () => ({ ...backStart(r, t), ref: refOf('R', t, c.now()) })), o = orderOf(c.w, r.id), p = backPlan(r, o, f, t, baseDay(c));
+    const many = r.goods.length > 1, about = x => refundPart(r, x, t, o?.rate), line = r.returnable.find(x => refundKey(x) === p.choice), at1 = line && about(line);
+    return [h('div', { cls: 'fs' }, r.returnable.length > 1 ? field(`${n}|item`, '환불한 품목', p.choice, { wide: true, options: r.returnable.map(x => [refundKey(x), x.from == null ? `${x.item}, 한 개 ${about(x).unit}` : `${many ? `${x.item}, ` : ''}한 개 ${about(x).unit}, ${about(x).where} (${num(x.qty)}개)`]) }) : null, field(`${n}|qty`, '환불한 수량', f.qty, { num: true, unit: '개', max: 3, note: `${at1?.past ? '아직 환불하지 않은 것' : '건넨 것'} ${num(p.most)}개${at1 ? `, ${at1.price}, ${at1.where}` : ''}` }), field(`${n}|amount`, '돌려드린 돈', p.amount, { num: true, unit: '원', max: 15, note: `${won(p.cap)}까지` }),
       field(`${n}|on`, '돌려드린 날', f.on, { type: 'date', min: p.since, until: t }), field(`${n}|why`, '까닭', f.why, { max: 80 })), para(p.text, p.ok ? 'tip' : 'tip bad'), save('환불했다고 적기', r, { off: !p.ok })];
   },
   hand(c, r) {
@@ -271,14 +273,16 @@ async function askDelay(c, r) {
     try { const { response } = await c.daily('growth', { ...key(r), op: 'delay', minutes }, { look: look(r) }); if (same()) Object.assign(f, { got: response, of: minutes, said: '' }); } catch (e) { if (!e.message) throw e; if (same()) f.said = e.message; }
   });
 }
+import {afterBox,afterActs,visitAt} from './solio-work-after.mjs';
 export const ordersActs = {
+  ...afterActs,
   ...quoteActs, ...cardActs,
   filter: (c, a) => { c.s.filter = c.s.filter === a.key ? '' : a.key; c.follow(); },
   clearFind: c => { c.s.filter = c.s.q = ''; c.follow(); },
   more: (c, a, e) => { const r = own(c, a); if (r) c.menu(menuOf(r, plan(c, r).more), e); },
   pastAll: c => { c.s.past = true; c.draw(); },
   panelMode: with_((c, r, a) => { c.form(at(r, c.panel)).mode = a.mode; c.draw(); c.focusPanel(c.panel); }),
-  moveTo: with_((c, r, a) => { c.drop(at(r, 'delay')); quoteMove(c, r.id, a.at.slice(0, 10), a.at.slice(11)); }),
+  moveTo: with_((c, r, a) => { c.drop(at(r, 'delay')); if(r.parts?.length)visitAt(c,r,a.at);else quoteMove(c, r.id, a.at.slice(0, 10), a.at.slice(11)); }),
   ...Object.fromEntries(['payPart', 'unpaid', 'plan', 'revision', 'delay', 'bill', 'fix', 'hand', 'fixDate', 'cost', 'partly', 'restOff', 'giveBack', 'cancel', 'reply', 'answer', 'memo', 'phone', 'remove'].map(name => [name, opener(name)])),
   ...Object.fromEntries(Object.entries(phoneActs).map(([name, fn]) => [name, with_(fn)])),
   logAll: with_((c, r) => { c.form(at(r, 'log')).all = true; c.draw(); }),
@@ -346,6 +350,16 @@ export const ordersActs = {
   }),
 };
 export function ordersField(c, form, name, value, fast) {
+  recordField(c, form, name);
+  if (form.startsWith('care:') && name !== 'sure') {
+    const f = c.forms[form];
+    f.sure = false;
+    if (name === 'item' && form.endsWith(':offerRest')) {
+      const r = c.w.rows.find(x => x.id === c.sel);
+      const price = r?.residualChanges?.findLast(x => x.item === value)?.price ?? r?.goods?.find(x => x.item === value)?.price;
+      f.price = String(price ?? '');
+    }
+  }
   if (form.startsWith('q:')) return quoteField(c, form, name, value, fast);
   if (form.startsWith('bill:')) return void billRead(c, form.slice(5));
   if (form.startsWith('giveBack:')) { const f = c.forms[form]; if (name === 'amount') f.own = true; if (name === 'item') f.qty = '1'; if (name === 'item' || name === 'qty') Object.assign(f, { own: false, amount: '' }); return; }

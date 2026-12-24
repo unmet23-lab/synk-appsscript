@@ -3,21 +3,23 @@ const {deflateRawSync,inflateRawSync}=require('node:zlib');
 const {error}=require('./solio-ops-files.cjs');
 const maxOutputLength=3*1024*1024;
 function unpack(shop,version){
-  if(!Object.hasOwn(shop,'packed'))return shop;
+  if(!Object.hasOwn(shop,'packed')&&!Object.hasOwn(shop,'cycle'))return shop;
   try{
-    if(![3,4].includes(version)||typeof shop.packed!=='string'||'orders'in shop||'daily'in shop)throw Error();
-    const {orders,daily}=JSON.parse(inflateRawSync(Buffer.from(shop.packed,'base64'),{maxOutputLength}));
-    if(!daily||!Array.isArray(orders))throw Error();
-    return {orders,daily,rules:shop.rules};
+    if(![3,4,5].includes(version)||typeof shop.packed!=='string'||'orders'in shop||'daily'in shop)throw Error();
+    if(Object.hasOwn(shop,'cycle')&&(version!==5||shop.cycle!==require('./solio-ops-sources.cjs').hash(shop.packed)))throw Error();
+    const {orders,daily,cycle}=JSON.parse(inflateRawSync(Buffer.from(shop.packed,'base64'),{maxOutputLength}));
+    if(!daily||!Array.isArray(orders)||!!shop.cycle!==!!cycle||cycle!==undefined&&cycle!=='cycle-v1')throw Error();
+    return {orders,daily,rules:shop.rules,...(shop.cycle?{cycle:true}:{})};
   }catch{throw error('BROKEN','적어 둔 주문 자료를 열 수 없습니다. 원본은 그대로 두었습니다.');}
 }
-function pack({orders,daily={},rules}){
+function pack({orders,daily={},rules,cycle}){
   if(!daily||typeof daily!=='object'||Array.isArray(daily)||!Array.isArray(orders)||!Array.isArray(rules))
     throw error('BROKEN','가게 자료를 확인하세요.');
-  const bytes=Buffer.from(JSON.stringify({orders,daily}));
+  const bytes=Buffer.from(JSON.stringify({orders,daily,...(cycle?{cycle:'cycle-v1'}:{})}));
   if(bytes.length>maxOutputLength)throw Error('이 가게의 기록이 3MB를 넘었습니다. 지난 주문을 지워 자리를 비워 주세요.');
-  if(bytes.length<48000&&orders.length<120)return {orders,daily,rules};
-  return {rules,packed:deflateRawSync(bytes).toString('base64')};
+  if(!cycle&&bytes.length<48000&&orders.length<120)return {orders,daily,rules};
+  const packed=deflateRawSync(bytes).toString('base64');
+  return {rules,packed,...(cycle?{cycle:require('./solio-ops-sources.cjs').hash(packed)}:{})};
 }
 function record(data,o){
   const r=data.daily?.records?.[o.id];

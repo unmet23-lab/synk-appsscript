@@ -26,7 +26,7 @@ function archive({base,member,guard,now}){
     for(const row of store.rows){
       check(row&&typeof row==='object'&&!Array.isArray(row));
       const {digest,...payload}=row;
-      check(digest===hash([owner,payload])&&[1,2,3,4].includes(row.version)&&typeof row.scope==='string');
+      check(digest===hash([owner,payload])&&[1,2,3,4,5].includes(row.version)&&typeof row.scope==='string');
     }
     return store.rows;
   }
@@ -69,6 +69,7 @@ function archive({base,member,guard,now}){
       o.serial=Math.max(o.serial||0,o.version||0,now)+1;
       check(Number.isSafeInteger(o.serial)&&o.serial<Number.MAX_SAFE_INTEGER);
       delete o.pending;
+      if(shop.daily.records?.[o.id])delete shop.daily.records[o.id].proposal;
       if(!o.confirmed&&!o.cancelled){o.expires=0;delete o.change;}
     }
     return shop;

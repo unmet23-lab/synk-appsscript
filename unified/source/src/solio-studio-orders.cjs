@@ -31,7 +31,7 @@ function coming(info,today){
   const day=info.date,next=(+day.slice(0,4)+1)+day.slice(4);
   return today&&day<today&&!/년/.test(info.fields.date)&&validDay(next)&&Date.parse(next)-Date.parse(today)<=183*86400000?next:day;
 }
-function parse(ctx,raw,previous){
+function parse(ctx,raw,previous,cycleDate){
   if(typeof raw!=='string'||!raw.trim()||raw.length>12000)fail('고객이 요청한 부분을 12,000자 안에서 선택하세요.');
   const whole=raw.normalize('NFKC'),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
@@ -58,7 +58,18 @@ function parse(ctx,raw,previous){
   const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)];
   const time=times.length===1&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
   if(previous&&!stop){
-    const {unsure,part,...read}=asks(text,{...previous.lines?.[0]||previous,date:previous.date,time:previous.time,amount:previous.amount},{items:catalog(ctx),today:ctx.today,lines:previous.lines,plus});
+    const scheduled=typeof cycleDate==='string'&&validDay(cycleDate);
+    const {unsure,part,...read}=asks(text,{...previous.lines?.[0]||previous,date:scheduled?cycleDate:previous.date,time:previous.time,amount:previous.amount},{items:catalog(ctx),today:ctx.today,lines:previous.lines,plus});
+    // 정기 주문에 온 문의는 품목과 수량을 함께 말하기도 한다. 명확한 날짜와 시각은 새 문의와 같이 읽고
+    // 여러 후보가 섞였으면 회차의 기본값으로 조용히 돌아가지 않게 해당 칸을 비운다.
+    if(scheduled){
+      const direct=!change&&!/아니|또는|[이거]나|혹은|[~∼]/.test(text);
+      const hint={date:noted||(validDay(iso)?iso:''),time:clock(info?.time)?info.time:time};
+      for(const k of ['date','time'])if(read.unread.includes(k)){
+        read.fields[k]=direct?hint[k]:'';
+        if(read.fields[k])read.unread=read.unread.filter(key=>key!==k);
+      }
+    }
     return {...read,stop,change:true,unsure,part,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
       (part==='first'?' 일부를 먼저 달라는 말로 보여 전체 수량은 그대로 두었습니다. 건넨 만큼은 일부만 건넨 것으로 적어 주세요.':'')+
       (part==='pack'?' 나눠 담는 수는 전체 수량과 따로 확인하세요.':'')+
@@ -67,9 +78,12 @@ function parse(ctx,raw,previous){
   }
   // 「2개씩 포장」과 「2개만 먼저」의 수는 전체 수량이 아니다
   const unitOnly=/\d\s*(?:개|건|판|세트|장|명)\s*(?:씩|(?:만\s*)?(?:먼저|우선|(?:나눠|분할)(?!\s*포장)))|(?:한\s*(?:봉|묶음|상자)에|일부만?|나머지)\s*\d/.test(asked);
-  return {warning:warning+(unitOnly?' 전체 주문 수량을 따로 확인하세요.':''),stop,change,counts,fields:stop?{}:{
+  // ‘총 12장, 2장씩 포장’처럼 한 가지로 읽히고 정확히 나눠질 때만 채운다.
+  const packed=asked.trim().match(/^(?:총|합계)\s*([1-9]\d{0,2})\s*(개|건|판|세트|장|명)\s*[,，]?\s*([1-9]\d{0,2})\s*\2씩\s*(?:포장|나눠\s*담)(?:\s*(?:부탁(?:해요|드려요|드립니다)?|해주세요|해\s*주세요|요))?[.!]?\s*$/u);
+  const packing=!stop&&!change&&items.length===1&&packed&&+packed[1]%+packed[3]===0?{total:+packed[1],unit:packed[2],each:+packed[3]}:null;
+  return {warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(unitOnly?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,fields:stop?{}:{
     item:!change&&items.length===1?items[0].item:'',price:!change&&!plus&&items.length===1?items[0].price:null,
-    count:counts.length>1||unitOnly?null:info?.count||counts[0]||null,
+    count:packing?packing.total:counts.length>1||unitOnly?null:info?.count||counts[0]||null,
     date:noted||(validDay(iso)?iso:''),
     time:clock(info?.time)?info.time:time}};
 }
@@ -138,6 +152,9 @@ function preview(ctx,store,v){
   if(!clean(item,48)||!item.trim()||typeof terms!=='string'||!clean(terms.replace(/[\r\n\t]/g,' '),180)||typeof image!=='string'||image.length>240||
     !number(count,999,1)||!number(price,1e9,1)||!validDay(date)||!clock(time)||typeof rush!=='boolean'||
     !number(rate,100)||!rush&&rate!==0||leadMinutes!=null&&!number(leadMinutes,60000))fail('품목과 수량, 단가, 일정, 추가 요금과 공개 조건을 확인하세요. 연락처는 넣지 마세요.');
+  // 발행한 정기 견적을 다시 고칠 때도 처음 선택한 회차 안에서만 제안한다.
+  const month=previous?.sourceMonth||(!previous&&v.repeat?.month);
+  if(month&&date.slice(0,7)!==month)fail('정기 견적은 해당 달 안에서 날짜를 골라 주세요. 다른 달에는 별도 주문을 만들어 주세요.');
   if(rush&&rate===0)fail('급행료를 1~100%로 입력하거나 급행 주문 선택을 해제하세요.');
   if(image){
     let url;
@@ -185,7 +202,7 @@ function preview(ctx,store,v){
   }
   const check=availability(ctx,flow.schedule(store),order);
   if(check.leadMinutes!=null)order.leadMinutes=Math.max(order.leadMinutes||0,check.leadMinutes);
-  const options=check.options, original=catalog(ctx).find(p=>same(p.item)===same(order.item));
+  const options=month?check.options.filter(t=>t.date.slice(0,7)===month):check.options, original=catalog(ctx).find(p=>same(p.item)===same(order.item));
   if(original)order.item=lines[0].item=original.item;
   const others=options.length?catalog(ctx).filter(p=>p.item!==order.item).slice(0,3):[];
   const risk=require('./solio-daily-fulfillment.cjs').risk(v.risk,amount);
@@ -242,6 +259,8 @@ function modify(ctx,store,action,v,now,proposal=false){
     if(reason)fail(reason);
     if(old?.confirmed&&v.replace!==true)fail('확정된 예약을 다시 여는 데 동의해 주세요.');
     order.id=old?.id||randomBytes(8).toString('hex');
+    // 이미 만든 회차의 견적을 고쳐도 그 회차를 다시 열지 않는다.
+    if(old?.sourceCycle)Object.assign(order,{sourceCycle:old.sourceCycle,sourceMonth:old.sourceMonth});
     order.expires=Math.min(now+7*86400000,new Date(order.date+'T'+order.time+':00').getTime()-(order.leadMinutes||0)*60000);
     if(order.expires<=now)fail('이미 준비가 시작되어야 하는 주문입니다.');
     order.learned=order.rush&&store.rules.some(r=>r.item===order.item&&r.rate===order.rate);
