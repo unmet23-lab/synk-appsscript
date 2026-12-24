@@ -51,6 +51,11 @@ const channelPattern = /크몽|탈잉|검로드|웝|\b(?:kmong|gumroad|whop|tali
 const bookId = /^(?:899460|ai-manual(?:-(?:ko|en|mn))?(?:-v1|-(?:12|24|52)w)?|vibe-coding)$/i;
 const book = /\b899460\b|실전\s*AI\b|바이브\s*코딩|\b(?:practical AI|vibe[ -]coding|AI[ -](?:& )?manual)\b/i;
 const uncertain = /취소|환불|거절|실패|보류|미결제|입금\s*전|대기|문의|요청|예정|추정|테스트|불명|미확인|확인\s*필요|[?？]|cancel|refund|chargeback|declined|failed|pending|unpaid|inquiry|test order|not paid|dispute/i;
+// 취소나 환불이 끝났다는 말. 묻거나 신청한 단계와 거절, 일부 환불은 주문이 살아 있는 것으로 본다.
+const undoneWord = /(?:취소|환불)(?:[이가를을]?\s*(?:처리\s*)?(?:완료|승인|확정|되었|됐|돼|되어|된|됨|했|함|하셨|하였|해\s*드렸)|\s*처리(?=[\s.*]*$)|[\s.*]*$)|\b(?:cancell?ed|refunded|chargeback)\b/im;
+const undoneYet = /문의|요청|신청|접수|예정|대기|진행|보류|거절|철회|실패|불가|일부|부분|미확인|확인\s*필요|없|않|아님|아니|이전|다른|취소\s*시|[?？]|inquiry|request|pending|declined|failed|partial/i;
+// 뒤에 붙은 다른 문장의 「문의」나 「대기」에 흔들리지 않게 문장마다 본다.
+const isUndone = text => text.split(/\n|(?<=[.!?？])\s+/).some(s => undoneWord.test(s) && !undoneYet.test(s));
 const orderLabel = /(?:주문\s*(?:번\s*호|ID|#)|\b(?:order|sale|purchase)\s*(?:id\b|number\b|no\b\.?|#))[*`]*\s*[:：#=]?\s*[*`]*([^\s,;|)\]\/&]+)/gi;
 const orderValue = value => value.replace(/[.*`]+$/, '');
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -159,7 +164,7 @@ export function mailOrders(markdown, date) {
   const rows = [];
   for (const { start, lines } of mailSections(markdown)) {
     const text = lines.join('\n');
-    const unsure = uncertain.test(text.replace(/https?:\/\/\S+/gi, ''));
+    const plain = text.replace(/https?:\/\/\S+/gi, ''), unsure = uncertain.test(plain);
     const sellers = new Set((text.match(channelPattern) || []).map(channelOf));
     if (!/주문|구매|판매|결제|\b(?:order|sale|purchase|sold)\b/i.test(text)) continue;
     const ids = [...text.matchAll(orderLabel)];
@@ -180,7 +185,7 @@ export function mailOrders(markdown, date) {
           if (id) blocked.push(id.key);
         }
       }
-      rows.push({ [mailLocation]: location, [blockedKeys]: blocked });
+      rows.push({ [mailLocation]: location, [blockedKeys]: blocked, cancelled: isUndone(plain) });
       continue;
     }
     rows.push({ channel, productId, productName, orderId: numbers[0], weeks: durations[0]?.[1], plan: plansIn(text), [mailLocation]: location });
@@ -216,13 +221,45 @@ function inputs(input, today) {
   return rows;
 }
 
-function loadLedger(file) {
+function loadLedger(file, name = '처리 원장', day = '') {
   if (!fs.existsSync(file)) return {};
   const ledger = readJson(file);
   check(ledger && typeof ledger === 'object' && !Array.isArray(ledger) &&
-    Object.entries(ledger).every(([key, date]) => /^(kmong|taling|gumroad|whop):[a-f0-9]{64}$/.test(key) && validDate(date)),
-  '처리 원장의 형식을 확인하세요. 기존 기록은 덮어쓰지 않습니다.');
+    Object.entries(ledger).every(([key, date]) => /^(kmong|taling|gumroad|whop):[a-f0-9]{64}$/.test(key) && validDate(date + day)),
+  name + '의 형식을 확인하세요. 기존 기록은 덮어쓰지 않습니다.');
   return ledger;
+}
+
+// PREMIUM의 1시간 화면 공유는 한 달에 다섯 분까지 받는다. 처리 원장 옆에 주문 해시와 자리를 잡은 달만 적고, 그 달이 차면 빈자리가 있는 다음 달로 넘긴다.
+// 한 주문은 몇 번을 물어도 처음 잡은 자리 하나만 쓴다. 실제로 메시지를 보내는 크몽전달도 이 장부를 함께 써야 수가 맞는다.
+const monthSeats = 5; // 바꾸면 글에 적힌 「다섯」도 함께 고친다
+const shareStart = '2027-01'; // 화면 공유는 2027년 1월 4일부터 한다. 그 전에 산 분도 1월에 만나므로 1월 자리로 센다
+const monthName = month => Number(month.slice(5)) + '월';
+export function seatBook(dir, save = true) {
+  const file = path.join(dir, 'share-seats.json'), load = () => loadLedger(file, '화면 공유 자리 기록', '-01');
+  let seats = load();
+  const keep = () => save && atomic(file, JSON.stringify(seats, null, 2) + '\n');
+  const open = month => {
+    while (Object.values(seats).filter(at => at === month).length >= monthSeats)
+      month = new Date(Date.UTC(...month.split('-').map(Number))).toISOString().slice(0, 7);
+    return month;
+  };
+  return {
+    free(key) {
+      if (!Object.hasOwn(seats, key)) return;
+      delete seats[key];
+      keep();
+    },
+    // 구성을 모르는 주문은 key 없이 불러 자리를 잡지 않고 지금 빈 달만 본다.
+    seat(today, key) {
+      if (save) seats = load();
+      const thisMonth = today.slice(0, 7), month = thisMonth < shareStart ? shareStart : thisMonth, at = seats[key] ?? open(month);
+      if (key && !seats[key]) { seats[key] = at; keep(); }
+      const next = open(month);
+      return { later: at > month ? monthName(at) : '',
+        notice: next > month ? `이번 달 화면 공유 다섯 자리가 찼습니다. 다음 빈자리는 ${monthName(next)}입니다.` : '' };
+    },
+  };
 }
 
 function argsFor({ channel, orderId, weeks, lang }) {
@@ -256,7 +293,9 @@ const kmongText = {
 https://synk.im/ai/manual/#k=${code}
 링크가 열리지 않으면 https://synk.im/ai/manual/ 에 들어가 개인 코드 ${code} 를 입력해 주세요. 처음 연 날부터 1년(52주) 동안 매주 새 글을 받아 보실 수 있습니다. 링크와 코드는 구매하신 분 전용이니 다른 분께 전달하지 말아 주세요.`,
   question: '함께 고르신 1:1 질문 3회는 이 크몽 메시지로 이용하실 수 있습니다. 따라 하다 막힌 곳을 세 번까지 물어보실 수 있습니다.',
-  share: '1시간 1:1 화면 공유 일정을 맞추기 위해 가능하신 날짜와 시간 두세 개를 메시지로 보내 주시면 확인 후 안내해 드립니다. 당일에는 윈도우 10, 11이나 맥 컴퓨터, 인터넷, 깃허브 무료 계정을 미리 준비해 주셔야 합니다. 화면을 함께 보는 동안 비밀번호는 직접 입력하시므로 따로 알려 주실 필요가 없습니다.',
+  // 이번 달 자리가 찼으면 빈자리가 있는 달(later)의 날짜를 여쭙는다.
+  share: later => `${later ? `1시간 1:1 화면 공유는 한 달에 다섯 분까지 도와드리는데 이번 달 자리가 모두 찼습니다. ${later} 중에` :
+    '1시간 1:1 화면 공유 일정을 맞추기 위해'} 가능하신 날짜와 시간 두세 개를 메시지로 보내 주시면 확인 후 안내해 드립니다. 당일에는 윈도우 10, 11이나 맥 컴퓨터, 인터넷, 깃허브 무료 계정을 미리 준비해 주셔야 합니다. 화면을 함께 보는 동안 비밀번호는 직접 입력하시므로 따로 알려 주실 필요가 없습니다.`,
   start: `처음에는 아래 순서대로 해 보세요.
 1. 백업용 깃허브 무료 계정을 만들고, 책 26쪽을 따라 바탕화면 폴더에서 터미널을 엽니다.
 2. 작업 폴더에서 시작 요청문을 붙여 넣어 AI가 먼저 묻는 내 사업 질문 세 가지에 답합니다.
@@ -267,13 +306,13 @@ https://synk.im/ai/manual/#k=${code}
 export const cutLine = '==== 여기부터는 보내지 않습니다 ====';
 const planOf = ({ plans }) => plans.length === 1 ? plans[0] : null;
 
-// 발급한 코드가 든 공식 안내문을 받아 판매처와 구성에 맞는 초안으로 바꾼다. 크몽 한국어 1년 구성만 바뀐다.
+// 발급한 코드가 든 공식 안내문을 받아 판매처와 구성에 맞는 초안으로 바꾼다. 크몽 한국어 1년 구성만 바뀐다. order.seat은 seatBook이 돌려준 화면 공유 자리다.
 export function draftFor(message, order) {
   if (!order.plans) return message;
   const code = message.match(/#k=(SYNK-[A-Z0-9]{4}-[A-Z0-9]{4})\n/)[1];
-  const plan = planOf(order), { intro, question, share, start } = kmongText;
+  const plan = planOf(order), { later, notice } = order.seat ?? {}, { intro, question, start } = kmongText, share = kmongText.share(later);
   const body = [intro(code), ...(plan === 'DELUXE' || plan === 'PREMIUM' ? [question] : []), ...(plan === 'PREMIUM' ? [share] : []), start];
-  const note = [cutLine, '함께 붙일 파일: 작업 폴더 11종 압축 파일'];
+  const note = [cutLine, ...(notice ? [notice] : []), '함께 붙일 파일: 작업 폴더 11종 압축 파일'];
   if (plan) note.push('산 구성: ' + plan + ' (보내기 전에 크몽 구매 내역의 구성과 맞는지 확인해 주세요)');
   else note.push('산 구성을 알 수 없습니다. 크몽 구매 내역에서 확인하고, 「처음에는 아래 순서대로」 앞에 해당하는 문단을 넣어 주세요.',
     '[DELUXE와 PREMIUM]\n' + question, '[PREMIUM]\n' + share);
@@ -281,15 +320,25 @@ export function draftFor(message, order) {
 }
 
 async function processOrders(rows, ledgerFile, archive, today, execute, runner, repo) {
-  const ledger = loadLedger(ledgerFile);
-  const report = { execute, newOrders: [], duplicateSkipped: 0, needsManualReview: [], issued: 0, errors: [] };
+  const ledger = loadLedger(ledgerFile), book = seatBook(path.dirname(ledgerFile), execute);
+  const report = { execute, newOrders: [], duplicateSkipped: 0, needsManualReview: [], notices: [], issued: 0, errors: [] };
   const unique = new Map();
+  // PREMIUM이면 화면 공유 자리를 잡고, 구성을 모르면 지금 빈 달만 본다.
+  const seatOf = order => {
+    const plan = order.plans ? planOf(order) : '';
+    if (plan !== null && plan !== 'PREMIUM') return;
+    const seat = book.seat(today, plan ? order.key : undefined);
+    if (plan && seat.notice && !report.notices.includes(seat.notice)) report.notices.push(seat.notice);
+    return seat;
+  };
   for (const [index, row] of rows.entries()) {
     const order = normalizeOrder(row);
     if (!order) {
       const id = identity(row);
-      if (id) unique.set(id.key, null);
-      for (const key of row?.[blockedKeys] ?? []) unique.set(key, null);
+      for (const key of [...(id ? [id.key] : []), ...(row?.[blockedKeys] ?? [])]) {
+        unique.set(key, null);
+        if (row.refunded || row.cancelled || row.canceled || isUndone(String(row.status ?? ''))) book.free(key);
+      }
       report.needsManualReview.push({ index: index + 1, ...row?.[mailLocation], reason: '판매처, 상품, 결제 상태 또는 주문 정보 확인' });
       continue;
     }
@@ -314,7 +363,7 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
     const ref = channel + '-' + key.split(':')[1].slice(0, 8);
     const command = ['node', ...argsFor({ ...order, orderId: '[가림]' })].join(' ');
     report.newOrders.push({ ref, channel, lang, weeks, ...(order.plans ? { plan: planOf(order) ?? '확인 필요' } : {}), command });
-    if (!execute) continue;
+    if (!execute) { seatOf(order); continue; }
     const dest = privatePath(path.join(archive, today, ref + '.md'), repo);
     let reason = '안내문 보관 경로를 확인하세요.';
     try {
@@ -324,7 +373,9 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
         continue;
       }
       reason = '발급 또는 결과 확인 실패';
-      const message = draftFor(parseIssued(await runner(argsFor(order), repo), order), order);
+      const issued = parseIssued(await runner(argsFor(order), repo), order);
+      reason = '화면 공유 자리 기록 실패';
+      const message = draftFor(issued, { ...order, seat: seatOf(order) });
       reason = '발급 후 안내문 보관 실패';
       atomic(dest, message, { exclusive: true });
       reason = '안내문 보관 후 원장 저장 실패';

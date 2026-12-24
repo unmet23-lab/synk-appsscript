@@ -11,9 +11,9 @@ const SAMPLE_FOR = Object.freeze({ talk: 'prompt', report: 'prompt', automation:
 
 const clean = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
-/** 청구 시간. 하루는 6시간 기준, 2시간 안쪽 강의는 실제 수업 길이(예: 90분 = 1.5시간)로 센다. */
+/** 청구 시간. 하루는 7시간 기준(점심시간 별도), 2시간 안쪽 강의는 실제 수업 길이(예: 90분 = 1.5시간)로 센다. */
 export function billableHours(lecture, duration) {
-  if (duration === 'day') return 6;
+  if (duration === 'day') return 7;
   if (duration === '4h') return 4;
   return lecture.totalMinutes && lecture.totalMinutes <= 120 ? lecture.totalMinutes / 60 : 2;
 }
@@ -79,7 +79,7 @@ export function buildProposalData(opts = {}) {
   const sampleId = SAMPLE_FOR[lecture.id];
   const sample = sampleId ? SAMPLES.find((s) => s.id === sampleId) ?? null : null;
   const durationNotes = [];
-  if (duration === 'day') durationNotes.push('하루 과정은 정해진 시간표가 없어 4시간 강의 둘을 묶는 안으로 함께 짭니다(청구 기준 6시간).');
+  if (duration === 'day') durationNotes.push('하루 과정은 점심시간을 빼고 오전과 오후에 강의를 하나씩 이어 7시간 진행합니다. 시간표는 함께 짜고 청구 기준은 7시간입니다.');
   else if (duration === '4h' && detail.totalMinutes < 240 && detail.extra) durationNotes.push(detail.extra);
   if (detail.steps.some((s) => s.minutes == null)) durationNotes.push(detail.extra || '분 단위 시간표는 협의할 때 함께 보내 드립니다.');
 
@@ -87,7 +87,7 @@ export function buildProposalData(opts = {}) {
     isSample: !!opts.isSample,
     org, contact: clean(opts.contact, 60), note: clean(opts.note, 300),
     issuedAt, date: opts.date || '', audience, audienceText: audienceLabel(audience, 'long'),
-    duration, durationText: durationLabel(duration), people,
+    duration, durationText: duration === 'day' ? `하루 ${hours}시간` : durationLabel(duration), people,
     lecture: { id: lecture.id, name: nameOf(lecture), title: lecture.title, kind: lecture.kind, durationText: lecture.durationText },
     detail, mode, checklist, school, sample,
     fitWarnings: fitNotes(lecture, { orgType: audience, duration }),
@@ -159,7 +159,7 @@ ${sampleBanner(d.isSample)}${brand(1)}
 <tr><th>기관</th><td>${esc(d.org)}</td><th>담당자</th><td>${esc(d.contact || '협의')}</td></tr>
 <tr><th>제안일</th><td>${esc(d.issuedAt)}</td><th>희망일</th><td>${esc(d.date || '협의')}</td></tr>
 <tr><th>과정</th><td>${esc(d.lecture.kind)} · ${esc(d.lecture.title)}</td><th>대상</th><td>${esc(d.audienceText)}</td></tr>
-<tr><th>시간</th><td>${esc(d.durationText)} (강의 길이: ${esc(d.lecture.durationText)})</td><th>인원</th><td>${esc(people)}</td></tr>
+<tr><th>시간</th><td>${esc(d.durationText)} (${esc(d.duration === 'day' ? '점심시간 별도' : `강의 길이: ${d.lecture.durationText}`)})</td><th>인원</th><td>${esc(people)}</td></tr>
 <tr><th>진행 방식</th><td colspan="3">${esc(modeText)}</td></tr>
 </table>
 ${d.fitWarnings.length ? `<div class="box warn"><ul>${li(d.fitWarnings)}</ul></div>` : ''}

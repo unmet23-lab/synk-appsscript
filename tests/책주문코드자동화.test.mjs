@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { main as issue } from '../tools/책코드.mjs';
-import { cutLine, draftFor, main, mailOrders, normalizeOrder, parseIssued, plansIn } from '../tools/책자동화/주문코드초안.mjs';
+import { cutLine, draftFor, main, mailOrders, normalizeOrder, parseIssued, plansIn, seatBook } from '../tools/책자동화/주문코드초안.mjs';
 
 const now = Date.parse('2030-01-06T16:00Z');
 const today = '2030-01-07';
@@ -119,6 +119,99 @@ test('크몽 초안은 산 구성에 맞는 문단만 담고, 구성을 모르�
   // 옛 12주와 24주 주문은 구성을 가리지 않고 공식 안내문 그대로 남긴다
   const old = normalizeOrder({ channel: 'kmong', productId: '899460', orderId: id(), weeks: 24, plan: 'DELUXE' });
   assert.deepEqual([old.plans, draftFor('그대로', old)], [null, '그대로']);
+});
+
+// 화면 공유 자리 시험. 지금까지 들어온 주문으로 한 번 돌리고 새 주문의 [보내는 글, 대표만 보는 메모]를 돌려준다.
+const full = '이번 달 화면 공유 다섯 자리가 찼습니다';
+const sale = (plan = 'PREMIUM') => ({ channel: 'kmong', productId: '899460', orderId: orderId(), plan });
+const sales = length => Array.from({ length }, () => sale());
+async function sell({ tmp, archive, execute }, rows, at = now) {
+  fs.writeFileSync(path.join(tmp, 'inbox.json'), JSON.stringify(rows));
+  const report = await main(execute, { now: at, runner: args => reply(args, personal()) });
+  assert.deepEqual(report.errors, []);
+  const day = new Date(at + 9 * 3600000).toISOString().slice(0, 10);
+  return { report, drafts: report.newOrders.map(x => fs.readFileSync(path.join(archive, day, x.ref + '.md'), 'utf8').split(cutLine)) };
+}
+// 보내는 글이 어느 달 날짜를 여쭙는지와, 대표 메모에 자리가 찼다는 줄이 있는지
+const asked = text => text.includes('화면 공유 일정을 맞추기 위해') ? '이번 달' : text.match(/(\d+월) 중에 가능하신 날짜/)?.[1] ?? '없음';
+const seen = ([send, keep]) => [asked(send), keep.includes(full)];
+
+test('화면 공유는 한 달 다섯 자리까지 세어 다섯째부터 대표 메모에 알리고 여섯째부터 다음 달 날짜를 여쭙는다', async t => {
+  const s = setup(t, []), first = sales(3);
+  // 이미 처리한 주문이 다시 들어오거나, 다른 구성과 구성을 모르는 주문이 섞여도 자리는 줄지 않는다
+  const rest = [sale('DELUXE'), sale('199,000원'), ...sales(4), sale('DELUXE'), sale('199,000원')];
+  const a = await sell(s, first), b = await sell(s, [...first, ...rest]);
+  assert.deepEqual(a.drafts.map(seen), Array(3).fill(['이번 달', false]));
+  assert.deepEqual(b.drafts.map(seen), [['없음', false], ['없음', false],
+    ['이번 달', false], ['이번 달', true], ['2월', true], ['2월', true], ['없음', false], ['없음', true]]);
+  // 구성을 모르는 주문에는 대표가 붙여 넣을 문단을 그때 빈자리에 맞춰 둔다
+  assert.deepEqual([b.drafts[1], b.drafts[7]].map(([, keep]) => asked(keep)), ['이번 달', '2월']);
+  assert.deepEqual([a, b].map(x => x.report.notices), [[], [full + '. 다음 빈자리는 2월입니다.']]);
+  const seats = path.dirname(s.ledger), read = () => fs.readFileSync(path.join(seats, 'share-seats.json'), 'utf8'), kept = read();
+  assert.deepEqual(Object.values(JSON.parse(kept)), [...Array(5).fill('2030-01'), '2030-02', '2030-02']);
+  assert.ok(![...first, ...rest].some(x => kept.includes(x.orderId)));
+  // 실제로 보내는 도구가 같은 주문을 다시 물어도 처음 잡은 자리를 돌려주고 기록은 그대로다
+  assert.deepEqual(Object.keys(JSON.parse(kept)).map(key => seatBook(seats).seat(today, key).later), [...Array(5).fill(''), '2월', '2월']);
+  assert.equal(read(), kept);
+});
+
+test('화면 공유 자리의 달은 한국 시각으로 바뀌고, 앞 달에서 넘어온 분도 그 달 다섯 자리에 든다', async t => {
+  const s = setup(t, []);
+  const january = await sell(s, sales(6), Date.parse('2030-01-31T14:59Z'));
+  const february = await sell(s, sales(6), Date.parse('2030-01-31T15:00Z'));
+  assert.deepEqual(january.drafts.map(seen), [...Array(4).fill(['이번 달', false]), ['이번 달', true], ['2월', true]]);
+  assert.deepEqual(february.drafts.map(seen), [...Array(3).fill(['이번 달', false]), ['이번 달', true], ['3월', true], ['3월', true]]);
+  const december = await sell(setup(t, []), sales(6), Date.parse('2030-12-31T14:59Z'));
+  assert.deepEqual(seen(december.drafts[5]), ['1월', true]);
+});
+
+test('화면 공유를 시작하기 전(2027년 1월 4일 전)에 산 분은 1월 자리로 센다', async t => {
+  const s = setup(t, []);
+  const before = await sell(s, sales(3), Date.parse('2026-12-28T03:00Z')), after = await sell(s, sales(3), Date.parse('2027-01-05T03:00Z'));
+  assert.deepEqual([before, after].map(x => x.drafts.map(seen)), [Array(3).fill(['이번 달', false]), [['이번 달', false], ['이번 달', true], ['2월', true]]]);
+  const seats = JSON.parse(fs.readFileSync(path.join(path.dirname(s.ledger), 'share-seats.json'), 'utf8'));
+  assert.deepEqual(Object.values(seats), [...Array(5).fill('2027-01'), '2027-02']);
+});
+
+test('끝난 취소와 환불만 자리를 풀고, 없거나 다른 주문이라는 말과 규정 안내에는 풀지 않는다', () => {
+  const cancelled = tail => !!mailOrders('## 크몽 알림\n상품번호 899460 실전 AI 주문번호: ORD-2001\n' + tail + '\n', '2027-04-10')[0].cancelled;
+  const over = ['주문이 취소 처리돼 결제 금액이 돌아갑니다', '구매자가 취소함', '구매자가 주문을 취소하셨습니다', '환불해 드렸습니다', '전액 환불 처리',
+    '주문이 취소되었습니다. 문의는 고객센터로', '환불 완료. 정산 대기', '취소 완료', '환불', '자동 취소됨'];
+  const alive = ['취소된 내역 없음', '환불된 건 없음', '취소됨 아님', '이전 주문은 취소됨', '다른 구매자의 주문이 취소되었습니다', '구매 확정 전 취소 시 전액 환불',
+    '환불 완료 여부는 해당 없음', '환불이 완료되지 않았습니다', '환불 문의', '취소 요청이 접수됨', '환불 신청 완료', '일부 환불 완료', '취소와 환불 규정은 크몽 정책을 따름'];
+  assert.deepEqual(over.filter(tail => !cancelled(tail)), []);
+  assert.deepEqual(alive.filter(cancelled), []);
+});
+
+test('취소나 환불이 끝난 주문은 화면 공유 자리에서 빼고, 묻거나 신청한 단계에서는 빼지 않는다', async t => {
+  const s = setup(t, []), rows = sales(5);
+  const { drafts } = await sell(s, [{ ...sale(), cancelled: true }, ...rows]);
+  assert.deepEqual(drafts.map(seen), [...Array(4).fill(['이번 달', false]), ['이번 달', true]]);
+  s.execute[1] = s.tmp;
+  const next = async (mail, patch) => {
+    fs.writeFileSync(path.join(s.tmp, today + '.md'), mail.map((tail, i) => '크몽 실전 AI 주문번호 ' + rows[i].orderId + ' ' + tail).join('\n'));
+    const { drafts } = await sell(s, [rows[0], rows[1], { ...rows[2], ...patch }, rows[3], rows[4], sale()]);
+    return drafts.map(seen);
+  };
+  assert.deepEqual(await next(['환불 문의', '취소 요청이 접수됨']), [['2월', true]]);
+  assert.deepEqual(await next(['환불 완료']), [['이번 달', true]]);
+  assert.deepEqual(await next(['환불 완료'], { refunded: true }), [['이번 달', true]]);
+  // 같은 취소 기록을 다시 읽어도 자리가 더 비지 않고, 취소한 주문이 다시 들어오지도 않는다
+  assert.deepEqual(await next(['환불 완료'], { refunded: true }), [['2월', true]]);
+});
+
+test('미리보기는 화면 공유 자리를 셈만 하고, 자리 기록이 손상되면 덮어쓰지 않고 멈춘다', async t => {
+  const { tmp, args, execute, ledger } = setup(t, sales(6));
+  const { notices } = await main(args, { runner: assert.fail, now });
+  assert.deepEqual(notices, [full + '. 다음 빈자리는 2월입니다.']);
+  assert.deepEqual(fs.readdirSync(tmp), ['inbox.json']);
+  const file = path.join(path.dirname(ledger), 'share-seats.json');
+  fs.mkdirSync(path.dirname(file));
+  for (const broken of ['[]', '{"kmong:1":"2030-01"}', JSON.stringify({ ['kmong:' + 'a'.repeat(64)]: '2030-13' })]) {
+    fs.writeFileSync(file, broken);
+    await assert.rejects(main(execute, { now, runner: assert.fail }), /화면 공유 자리 기록/);
+    assert.equal(fs.readFileSync(file, 'utf8'), broken);
+  }
 });
 
 test('발급 실패와 손상된 링크는 기록하지 않고 다음 회차에 다시 시도한다', async t => {
