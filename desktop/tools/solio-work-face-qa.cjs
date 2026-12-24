@@ -2,9 +2,11 @@
 // 「가게 업무」 방이 앱의 진짜 얼굴에 선 모습의 실제 Chromium 흐름(2026-12-22). orb-face-browser-qa.cjs가 부른다(ORB_QA_ONLY=work).
 // 방 안에서 일하는 흐름은 solio-work-browser-qa.cjs가 본다. 여기서는 오늘, 내 가게, 찾기에서 여는 길과 돌아오는 길, 앱의 단축키와 부딪히지 않는지, 방에서 한 일이 오늘에 비치는지를 본다.
 // 본체는 흉내가 아니라 실제 모듈(src/solio-ops-host.cjs)을 임시 폴더에 두고 잇는다(tests/fixtures/solio-work-shop.cjs). 가게와 손님, 금액은 모두 지어낸 것이다(공개 저장소).
-// ORB_QA_WORK_PART=today,shop,sizes 처럼 주면 그 흐름만 돈다.
+// ORB_QA_WORK_PART=today,shop,purse,sizes 처럼 주면 그 흐름만 돈다.
+const fs = require('node:fs'), path = require('node:path');
 const { C, ROOT, look, settle } = require('./solio-today-browser-check.cjs').kit;
 const { FOLDER, shop, seed } = require('../tests/fixtures/solio-work-shop.cjs');
+const { createRevenue } = require('../src/revenue-desktop.cjs'), { createSolioTax } = require('../src/solio-tax-desktop.cjs'), F = require('../tests/helpers/solio-tax-files.cjs');
 
 const WORK = '#portal-entry [data-room="solio-work"]', SHOP = '#portal-entry [data-room="solio-shop"]', PALETTE = '#portal-entry [data-command-palette]';
 const BACK = '#portal-entry [data-office-subnav] .subnav-back', TAB = k => `#portal-entry [data-places-nav] .place[data-orb-arg="${k}"]`;
@@ -14,7 +16,7 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
   const { ipcMain } = require('electron');
   const PART = String(process.env.ORB_QA_WORK_PART || '').split(',').map(s => s.trim()).filter(Boolean), part = id => !PART.length || PART.includes(id);
   const errs0 = consoleErrors.length, blocked0 = blockedRequests.length, ACCOUNT = signedIn('none').account.synk_user_id;
-  let host = null;
+  let host = null, tax = null;
   ipcMain.handle('orb-qa-work', (_e, what, input) => (what === 'run' ? host.api.run(input) : host.api.snapshot()));
 
   /* 화면의 시계를 가게의 시계(12월 22일 아침 9시)에 맞춘다. 흐르는 속도는 그대로다 */
@@ -26,9 +28,9 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
     await d.sendCommand('Page.enable');
     await d.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: `(()=>{const R=Date,by=${at}-R.now();globalThis.Date=class extends R{constructor(...a){if(a.length)super(...a);else super(R.now()+by);}static now(){return R.now()+by;}};})()` });
   }
-  async function enter(s) {
+  async function enter(s, more = {}) {
     host = s;
-    const w = await open({ width: 1440, height: 940, work: true }), at = Number(s.clock.at);
+    const w = await open({ width: 1440, height: 940, work: true, ...more }), at = Number(s.clock.at);
     await clockTo(w, at);
     await w.win.loadURL('synk-desktop://platform/index.html').catch(() => null);
     await w.js(`(()=>{localStorage.setItem(${JSON.stringify('synk.solio.today.' + ACCOUNT)},${JSON.stringify(JSON.stringify({ v: 2, on: true, time: '12:00', since: at - 1728e5, picked: true, last: { startedAt: at - 72e5, finishedAt: at - 71e5, how: 'auto', result: 'done' } }))});return true;})()`).catch(() => null);
@@ -58,6 +60,7 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
       yellow:[...document.querySelectorAll('#portal-entry .orb-stage button')].filter(vis).filter(b=>getComputedStyle(b).backgroundColor==='rgb(254, 208, 39)').map(t)};})()`);
   /* 오늘에서 고른 줄의 주문을 연다. 단추 이름표에는 그 주문의 열쇠가 붙으니 화면의 글자로 찾는다 */
   const openOrder = async w => { const b = (await look(w)).detail?.btns.find(x => /주문 보기|가게 업무에서 보기/.test(x.text)); return !!b && press(w, C(b.id)); };
+  const purseOf = w => w.js(`[...document.querySelectorAll(${JSON.stringify(SHOP)}+' [data-sec="money"] .sh-dl>div')].map(n=>n.textContent.replace(/\\s+/g,' ').trim())`);
   const ready = w => poll(() => room(w), v => v.on && !v.busy && (v.rows > 0 || v.head), { timeout: 9000 });
   const theme = (w, t) => w.js(`(()=>{const t=${JSON.stringify(t)};if(t)document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme;document.dispatchEvent(new CustomEvent('synk:theme-change',{detail:{theme:t}}));return true;})()`);
   async function shots(w, name, sizes = [[1440, 940], [390, 844]], light = false) {
@@ -114,6 +117,9 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
       await press(w, TAB('setup'));
       const sh = await poll(() => look(w), v => !!v.shop, { timeout: 5000 });
       check('work my shop starts with the shop jobs', sh.shop?.secs[0] === 'order', sh.shop);
+      // 가게 돈의 두 줄은 본체가 낸 값이고, 누르면 돈 탭이 바로 열린다
+      const purse = await poll(() => purseOf(w), v => v.length > 1, { timeout: 5000 });
+      check('work my shop shows what to collect and the balance ahead', /^지금 받을 돈(?:주문 \d+건 [\d,]+원|받은 돈을 적지 않은 주문)/.test(purse[0] || '') && /^예상 잔액/.test(purse[1] || ''), purse);
       await shots(w, 'shop', [[1440, 940], [390, 844]], true);
       check('work my shop opens a new quote', await pressText(w, SHOP, '새 견적'));
       const r1 = await ready(w);
@@ -123,6 +129,13 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
       await press(w, BACK);
       const f = await w.js(`(()=>{const a=document.activeElement;return {text:(a?.textContent||'').trim(),shop:!!a?.closest(${JSON.stringify(SHOP)})};})()`);
       check('work coming back puts the focus on the button that was pressed', f.shop && f.text === '새 견적', f);
+      // 가게 돈의 예상 잔액은 돈 탭의 그 자리를 바로 열고, 돌아오면 누른 단추로 간다
+      const cash = await press(w, `${SHOP} [data-sh="work:cash"]`), rc = await ready(w);
+      check('work the balance row opens the money tab', cash && rc.on && /^돈/.test(rc.tab) && /내 가게/.test(rc.back), rc);
+      await capture(w, 'work-cash-1440');
+      await press(w, BACK);
+      const fc = await w.js(`document.activeElement?.dataset?.sh||''`);
+      check('work coming back from the money tab lands on the balance row', fc === 'work:cash', fc);
       // 찾기
       const find = async words => {
         w.win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'K', modifiers: ['control'] }); w.win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'K', modifiers: ['control'] });
@@ -148,6 +161,42 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
       const v2 = await poll(() => look(w), v => v.today, { timeout: 5000 });
       check('work a place tab leaves the room', v2.today && !(await room(w)).on, v2.prog);
     }
+    if (part('purse')) {
+      // 가게 업무와 장부와 매출 관리를 모두 켠 가게. 셋의 돈이 「가게 돈」 한 구역에 서고, 두 곳에 적은 받을 돈은 더하지 않는다
+      const s = shop('face4', FOLDER); await seed(s);
+      const more = path.join(s.home, '함께'), clock = () => new Date(Number(s.clock.at)), getAuthState = () => ({ signedIn: true, sessionGeneration: 1, account: { synk_user_id: ACCOUNT } });
+      fs.mkdirSync(more);
+      const revenue = createRevenue({ userData: more, clock, getAuthState, openPath: async () => '', readQuotes: async () => null });
+      tax = createSolioTax({ userData: more, clock, getAuthState, chooseFiles: async () => [], openPath: async () => '', openExternal: async () => {} });
+      for (const [id, type, amount, due] of [['S1', '매출', '450000', '2026-12-20'], ['P1', '입금', '150000', '']])
+        await revenue.request('add', ACCOUNT, { entry: { id, ref: '송년회-간식', type, amount, date: '2026-12-10', dept: '케이크', currency: 'KRW', ...(due ? { due } : {}) } }, () => true);
+      const file = path.join(more, '입출금거래내역.csv');
+      fs.writeFileSync(file, '\uFEFF' + F.csv(F.bank([['2026-12-03 10:00', '온누리빌딩', 550000, 0, 2450000], ['2026-12-10 11:00', '가온누리 주식회사', 0, 150000, 2600000]])));
+      ipcMain.handle('orb-qa-revenue', (_e, action, owner, input) => revenue.request(action, owner, input, () => true));
+      ipcMain.handle('orb-qa-tax', (_e, what, input) => (what === 'act' ? tax.act(input) : what === 'ledger' ? tax.ledger(input) : tax.snapshot()));
+      await tax.act({ do: 'drop', paths: [file] });
+      const w = await enter(s, { tax: true, revenue: true }); wins.push(w);
+      await press(w, TAB('setup'));
+      const rows = await poll(() => purseOf(w), v => /매출 관리/.test(v[0] || '') && v.some(r => /^장부/.test(r)), { timeout: 8000 });
+      const acts = await w.js(`[...document.querySelectorAll(${JSON.stringify(SHOP)}+' [data-sec="money"] button')].map(b=>b.dataset.sh)`);
+      check('work all the money of the shop stands in one section and nothing is added twice', /^지금 받을 돈주문 \d+건 [\d,]+원, 매출 관리 1건 300,000원/.test(rows[0] || '') && /^예상 잔액/.test(rows[1] || '') && rows.length > 2, rows);
+      check('work every place that keeps the money opens from that section', ['work:owed', 'work:cash', 'revenue', 'room:ledger'].every(a => acts.includes(a)), acts);
+      await shots(w, 'purse', [[1440, 940], [390, 844]], true);
+      const owed = await press(w, `${SHOP} [data-sh="work:owed"]`), r = await ready(w);
+      check('work the money to collect opens that very order', owed && r.on && /^주문/.test(r.tab) && !!r.row && /내 가게/.test(r.back), r);
+      await capture(w, 'work-owed-1440');
+      await press(w, BACK);
+      const back = await w.js(`document.activeElement?.dataset?.sh||''`);
+      check('work coming back from that order lands on the button that was pressed', back === 'work:owed', back);
+      // 매출 폴더에 읽지 못한 파일이 생기면 다시 들어온 내 가게가 매출 관리 쪽을 빼놓지 않고 그렇게 말한다
+      const sheet = fs.readdirSync(more, { recursive: true }).find(n => /매출양식\.csv$/.test(n));
+      fs.writeFileSync(path.join(more, path.dirname(sheet), '입금.csv'), '머리글이 없는 파일\r\n');
+      await revenue.request('scan', ACCOUNT, {}, () => true);
+      await press(w, TAB('more')); await press(w, TAB('setup'));
+      const lost = await poll(() => purseOf(w), v => /읽지 못한/.test(v[0] || ''), { timeout: 5000 });
+      check('work a sales file that could not be read is told in the same line', /^지금 받을 돈주문 \d+건 [\d,]+원\. 매출 관리에 읽지 못한 파일이 1개 있습니다\./.test(lost[0] || ''), lost);
+      await shots(w, 'purse-lost');
+    }
     if (part('sizes')) {
       const s = shop('face3', FOLDER); await seed(s);
       const w = await enter(s); wins.push(w);
@@ -163,7 +212,8 @@ module.exports = async function checkSolioWork({ open, boot, until, wait, captur
     }
     check('work nothing failed in the console and nothing went outside', consoleErrors.length === errs0 && blockedRequests.length === blocked0, { errors: consoleErrors.slice(errs0, errs0 + 5), blocked: blockedRequests.slice(blocked0, blocked0 + 5) });
   } finally {
-    ipcMain.removeHandler('orb-qa-work');
+    for (const name of ['work', 'tax', 'revenue']) ipcMain.removeHandler('orb-qa-' + name);
+    tax?.close();
     for (const w of wins) if (!w.win.isDestroyed()) w.win.destroy();
   }
 };
