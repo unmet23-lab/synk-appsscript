@@ -120,8 +120,8 @@ export async function mountCut(root, shell) {
   const open = () => (frozen?.at ?? blurOf(lens.value.width)) * (frozen?.k || 1);   // 찍힌 사진은 그때의 폭으로 둔다. 링이 도는 동안 흔들리지 않게
   function frame(dt, t, edge) {
     const moved = put(edge); clock = t; slow(dt); lens.settle(); if (!sweep) return;
-    /* 멈춘 장면도 세 번은 그린다. 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는 브라우저가 있다 */
-    if (app.scene === 'door') { if (perform(dt) || moved) app.drawn = 0; else if (app.drawn > 2) return; } else if (app.scene === 'aim') { if (box.k === 1) sweep.step(dt); else if (sweep.back) sweep.step(dt); if (sweep.passes === 3 && app.i === 0 && !touched) hint(); if (sweep.passes >= 6) setTimeout(() => shoot(true)); }
+    /* 멈춘 장면도 세 번은 그린다. 한 번만 그린 그림을 다음 그림이 올 때까지 내보이지 않는 브라우저가 있다. 그림 판을 되찾는 동안에는 초점도 기다린다 */
+    if (app.scene === 'door') { if (perform(dt) || moved) app.drawn = 0; else if (app.drawn > 2) return; } else if (app.scene === 'aim') { if (!view.has(photoAt(app.i).k)) return; if (box.k === 1) sweep.step(dt); else if (sweep.back) sweep.step(dt); if (sweep.passes === 3 && app.i === 0 && !touched) hint(); if (sweep.passes >= 6) setTimeout(() => shoot(true)); }
     if (app.scene === 'result') { if (app.drawn < 3) hero(); return; } if (live) return alive(dt, t);
     const photo = photoAt(app.i); if (!photo) return; app.drawn += 1;
     const u = frozen ? frozen.u : sweep.u; if (!frozen || app.scene === 'door') crop = view.crop(photo, { zoom: breath(u), ratio: box.sw / box.sh, ...(app.scene === 'door' ? {} : sway(t)) });
