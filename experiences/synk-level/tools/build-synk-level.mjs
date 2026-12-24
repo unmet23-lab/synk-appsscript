@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSync } from 'esbuild';
+import { buildBank } from './build-teacher-bank.mjs';
 import { AUDIO, makeCheck, textOf } from './make-check.mjs';
 import { notReady, packUnit, reviewOf, roomsOf } from './pack-units.mjs';
 
@@ -36,7 +37,14 @@ function pickUnits(draft, fake) {
   return { weeks, packs };
 }
 
-export function build(out = DIST, { draft = false, fake = null } = {}) {
+/** AI 선생님의 스위치. 꺼진 묶음에는 선생님의 코드도 글도 들어가지 않는다. 아직 /level/에 로그인을 잇지 않아 켤 수 있는 것은 시험뿐이고, 그때는 쪽에 심은 가짜 통로(synkTeacherLink)를 부른다 */
+function teacherOf(on) {
+  if (!on) return { __TEACHER__: 'null', __TEACHER_LINK__: 'null' };
+  const { teacher, hash, essayHash } = buildBank();
+  return { __TEACHER__: JSON.stringify({ hash: { teacher: hash, essay: essayHash }, tasks: teacher.tasks.map((t) => t.id) }), __TEACHER_LINK__: 'globalThis.synkTeacherLink' };
+}
+
+export function build(out = DIST, { draft = false, fake = null, fakeTeacher = false } = {}) {
   const fresh = `${out}.new-${process.pid}`;
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel));
   const put = (rel, data) => { const to = path.join(fresh, rel); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, data); };
@@ -78,7 +86,7 @@ export function build(out = DIST, { draft = false, fake = null } = {}) {
     put('app.css', css);
     const shots = Object.fromEntries(images.filter((name) => name.endsWith('.webp')).map((name) => [name, marks.get(name)]));
     const bundle = buildSync({ entryPoints: [path.join(HERE, 'app.mjs')], outdir: path.join(HERE, 'js'), absWorkingDir: HERE, bundle: true, write: false, splitting: true, metafile: true, format: 'esm', target: ['es2022', 'safari15'], charset: 'utf8', legalComments: 'none', minify: true, logLevel: 'warning', chunkNames: '[name]-[hash]',
-      define: { __SHOTS__: JSON.stringify(shots), __CHECK__: JSON.stringify(`./check.json?v=${made.rev}`), __HELLO__: JSON.stringify(`./audio/hello.mp3?v=${mark(hello)}`), __WEEKS__: JSON.stringify(weeks), __UNITS__: JSON.stringify(units), __OPEN__: String(packs.length > 0) } });
+      define: { __SHOTS__: JSON.stringify(shots), __CHECK__: JSON.stringify(`./check.json?v=${made.rev}`), __HELLO__: JSON.stringify(`./audio/hello.mp3?v=${mark(hello)}`), __WEEKS__: JSON.stringify(weeks), __UNITS__: JSON.stringify(units), __OPEN__: String(packs.length > 0), ...teacherOf(fakeTeacher) } });
     // 몽골에는 iOS 15에서 멈춘 아이폰이 남아 있다. 뒤돌아보는 정규식 하나면 그 사파리에서는 앱이 통째로 서지 않는다
     for (const file of bundle.outputFiles) if (/\(\?<[=!]/.test(file.text)) throw new Error(`옛 사파리가 읽지 못하는 정규식이 있다: ${path.basename(file.path)}. lib/text.mjs의 splitAfter처럼 나눈다`);
     for (const file of bundle.outputFiles) put(path.basename(file.path), file.contents); // 조각의 이름에는 내용 지문이 들어 있어 ?v=가 필요 없다

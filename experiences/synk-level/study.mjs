@@ -104,6 +104,7 @@ export function createStudy(k) {
     s.room = steps.slice(0, s.run.at + 1).map(roomOf).filter(Boolean).at(-1) ?? null; // 이어 하면 지나온 장면의 사진도 이어진다
     new Set(steps.map(roomOf).filter(Boolean)).forEach(k.fetchSeason);
     fresh();
+    teach?.look();
     k.goTo('study');
   }
   const fresh = () => { s.answer = null; s.plays = 0; s.model = 0; s.check = 0; s.open = false; s.typing = ''; };
@@ -368,7 +369,7 @@ export function createStudy(k) {
       return { extra, leaf: page([sheet, wait].filter(Boolean)), body: given, dock: [done] };
     },
 
-    fix({ task }) { clearInterval(s.clock); return s.check < task.check.length ? probe(task) : compare(task); },
+    fix({ task }) { clearInterval(s.clock); return teach?.view(task) ?? (s.check < task.check.length ? probe(task) : compare(task)); },
   };
   /** 흰 바탕의 큰 글: 지금 할 일 한 줄 */
   const todo = (text) => h('h2', { class: 'todo', tabindex: '-1', 'data-head': true, lang: ui.lang }, bySentence(text));
@@ -668,16 +669,16 @@ export function createStudy(k) {
   const line = (ok, text) => h('p', { class: ok ? 'ok' : 'no' }, icon(ok ? 'check' : 'next'), h('span', {}, text));
   /** 기계가 확실히 아는 것만 말한다: 꼭 들어갈 말, 글자 수, 말투. 물음을 보는 동안에는 고칠 것만 적고, 다 맞으면 마지막에 모범 답과 견줄 때 한 줄로 알린다. 맞고 틀림은 매기지 않는다 */
   function found(task) {
-    const r = look(s.run.words.w ?? '', task), gone = task.must.filter((m, i) => !r.must[i]).map((m) => T('found_no', { what: L(m.say) }));
+    const r = look(s.run.words.w ?? '', task), must = teach?.must(r.must, task) ?? r.must, gone = task.must.filter((m, i) => must[i] === false).map((m) => T('found_no', { what: L(m.say) }));
     if (!r.length.ok) gone.push(T(r.length.n < task.least ? 'found_short' : 'found_long', { n: r.length.n, least: task.least, most: task.most }));
     if (!r.ending.ok) gone.push(T('found_odd', { line: r.ending.odd[0] }));
-    return gone.length ? gone.map((x) => line(false, x)) : s.check >= task.check.length ? [line(true, T('found_all', { n: task.must.length }))] : [];
+    return gone.length ? gone.map((x) => line(false, x)) : s.check >= task.check.length && must.every(Boolean) ? [line(true, T('found_all', { n: task.must.length }))] : [];
   }
   /** 빈칸마다 내가 쓴 말을 그 자리에서 고친다. 물음을 보는 동안에는 빠진 것만 적고, 마지막 걸음(last)에서 찾은 것과 모범 답이 칸 아래에 선다 */
   function gapsFixed(task, last = false) {
     return h('div', { class: 'fixed' }, task.gaps.map((g, i) => {
       const key = `g${i + 1}`, seen = h('div', { class: 'seen', lang: ui.lang });
-      const tell = () => { const { must } = look(s.run.words[key], g); seen.replaceChildren(...g.must.flatMap(({ say }, j) => (say && (last || !must[j]) ? [line(must[j], T(must[j] ? 'found_yes' : 'found_no', { what: L(say) }))] : []))); };
+      const tell = () => { const own = look(s.run.words[key], g).must, must = teach?.must(own, task, i) ?? own; seen.replaceChildren(...g.must.flatMap(({ say }, j) => (say && must[j] !== null && (last || !must[j]) ? [line(must[j], T(must[j] ? 'found_yes' : 'found_no', { what: L(say) }))] : []))); };
       tell();
       return h('div', { class: 'one' }, h('div', { class: 'slot' }, h('b', {}, `( ${i + 1} )`), oneLine(key, L(g.hint), tell)), seen, ...(last ? [label(T('fix_models')), ...g.models.map((m) => h('p', { class: 'model' }, m))] : []));
     }));
@@ -706,9 +707,11 @@ export function createStudy(k) {
     const n = Number(e.key), onButton = Boolean(e.target.closest?.('a, button')); // 링크와 단추는 제 일을 한다
     if (n >= 1 && n <= 4) { const el = k.body.querySelectorAll('.study .choice')[n - 1]; if (el && !s.answer) { el.click(); return true; } }
     if (e.key === ' ' && !onButton) { const el = k.body.querySelector('[data-play]') ?? k.dock.querySelector('[data-play]'); if (el) { el.click(); return true; } }
-    if (e.key === 'Enter' && !onButton) { const all = [...k.dock.querySelectorAll('.btn:not(.quiet):not(:disabled)')]; if (all.length) { all.at(-1).click(); return true; } }
+    if (e.key === 'Enter' && !onButton) { const all = [...k.dock.querySelectorAll('.btn:not(.quiet):not(:disabled):not([data-asked])')]; if (all.length) { all.at(-1).click(); return true; } }
     return false;
   }
 
+  // AI 선생님은 켜고 지은 묶음에만 있다. 없으면 글은 늘 스스로 고친다
+  const teach = k.teach?.({ k, s, keep, tools: { L, raw, terms, inSky, page, label, mine, line, todo, draft, gapsFixed, taskTool, unitOf } }) ?? null;
   return { today, study, menu, key, forget, save, running: () => s.run !== null };
 }

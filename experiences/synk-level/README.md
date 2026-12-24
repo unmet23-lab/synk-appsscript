@@ -5,8 +5,9 @@
 - 설계 정본은 [한국어앱 재설계](../../docs/한국어앱_재설계_20261222.md), AI 선생님은 [따로 한 장](../../docs/한국어앱_AI선생님_설계_20261222.md)이다. 화면의 말, 셈, 글자와 색의 역할을 바꾸기 전에 거기부터 고친다.
 - 짓기: `node experiences/synk-level/tools/build-synk-level.mjs`(→ `dist/`). 공개는 깨끗한 사본에서 지은 `dist/`를 `node tools/공개.js 올리기 level=<그 폴더>`로 올린다. 사전예약, 이 앱, 만료일 확인을 함께 고쳤으면 되도록 한 커밋에 담고, 나눠야 하면 이 차례로 올린다. 새 사전예약 쪽이 있어야 여기서 고른 앱을 다시 묻지 않고, 만료일 확인의 새 단추는 이 앱이 있어야 빈 쪽으로 가지 않는다.
 - 이 PC에서 보기: 지은 뒤 `node experiences/synk-level/tools/serve.mjs 5521` → `http://127.0.0.1:5521/level/`
-- 시험: `node --test experiences/synk-level/synk-level.test.mjs experiences/synk-level/content.test.mjs experiences/synk-level/course.test.mjs experiences/synk-level/teacher-bank.test.mjs experiences/synk-level/teacher.test.mjs experiences/synk-level/qa/teacher/key-fix.test.mjs`
+- 시험: `node --test experiences/synk-level/synk-level.test.mjs experiences/synk-level/content.test.mjs experiences/synk-level/course.test.mjs experiences/synk-level/teacher-bank.test.mjs experiences/synk-level/teacher.test.mjs experiences/synk-level/teach.test.mjs experiences/synk-level/qa/teacher/key-fix.test.mjs`
 - 화면 확인: `node experiences/synk-level/qa/screen.mjs`(2~3분, 캡처는 `.tmp/synk-level-qa/`. 원고를 고쳐 검수 기록이 아직 없을 때는 `--미리`를 붙인다). 공부 화면은 `node experiences/synk-level/qa/study.mjs`(가짜 단원으로 돈다, 캡처는 `.tmp/synk-level-study-qa/`). 화면을 고칠 때마다 돌리고 캡처를 눈으로도 본다. 이름 앞글자를 쉼표로 주면 그 장면만 돈다(`ko-390,자판`).
+- 선생님 화면: `node experiences/synk-level/qa/teach.mjs`(2분쯤). 가짜 답으로 짧은 글 고치기의 갈래를 모두 눌러 본다. 서버는 부르지 않고 캡처는 `.tmp/synk-level-teach-qa/`에 남는다.
 - 진짜 원고로 끝까지: `node experiences/synk-level/qa/course.mjs`(4분쯤, 두 단원 48개 공부를 세 언어와 세 크기로 눌러 본다). 원고를 고친 뒤 돌린다. 걸린 화면만 `.tmp/synk-level-course-qa/`에 남고, `ko-390-u13-1일 --그림`처럼 부르면 그 장면을 모두 찍는다.
 - 단원 원고 확인: `node experiences/synk-level/tools/check-unit.mjs u13 u14`
 
@@ -20,6 +21,7 @@
 | 단원의 소리 | `node experiences/synk-level/tools/bake-unit.mjs u13`이 새로 만들 줄을 알려 주고, `--굽기`를 붙이면 만든다. 대본이 바뀐 것만 다시 만든다 |
 | AI 선생님이 고를 물음 | `content/teacher/asks.json`. 장면마다 열 개, 잊은 말마다 두 쌍이고 두 검수를 마쳤다. 아직 화면에서 쓰지 않는다. 고친 뒤에는 `node experiences/synk-level/tools/check-asks.mjs`로 보고 두 검수를 다시 받는다 |
 | AI 선생님을 부르는 앱 모듈 | `lib/teacher.mjs`. 서버를 부르는 곳은 여기 하나다. 꺼져 있거나 실패하면 `own`을 돌려주고 화면은 미리 쓴 길로 끝낸다. 보내는 통로 `post`는 밖에서 받으며, `/level/`의 로그인을 잇는 일은 아직 남았다 |
+| 짧은 글을 AI 선생님에게 보여 주는 화면 | `teach.mjs`, 문구는 `content/teacher-copy.json`, 고침을 문장에 올리는 셈은 `lib/fixes.mjs`. 스위치는 꺼져 있어 공개 묶음에는 코드도 글도 실리지 않는다(`tools/build-synk-level.mjs`의 `teacherOf`). 켜는 것은 시험뿐이고(`fakeTeacher`), 로그인을 이은 뒤 진짜 통로 `{ post, login }`을 넘기면 열린다 |
 | AI 선생님의 정답표 | `qa/teacher/key-fix.json`. 짧은 글 고치기의 여는 기준을 재는 글 257개다. 굳힌 뒤에는 고치지 않는다 |
 | AI 선생님의 서버 묶음 | 과제는 단원 원고, 덧붙임은 `content/teacher/tasks.json`이다. 단원의 쓰기 과제나 말하기 물음, 문형 풀이, `lib/write.mjs`를 고치면 `node experiences/synk-level/tools/build-teacher-bank.mjs --talk <SYNK-talk 폴더>`로 서버의 생성물 셋을 다시 짓는다. 화면과 서버의 지문이 다르면 선생님은 쉬고 미리 쓴 길로 간다. 서버를 먼저 올리고 화면을 나중에 올린다 |
 | 열린 주와 여는 날 | `content/weeks.json`. 정말로 연 주만 `open`으로 바꾼다. 여는 날이 지났는데 열지 못했으면 화면은 날짜를 말하지 않는다 |

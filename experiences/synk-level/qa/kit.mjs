@@ -26,8 +26,9 @@ export const UA = {
 let browser, dist, OUT;
 const opened = new AsyncLocalStorage(); // 지금 도는 장면이 연 창들. 장면 하나가 창을 여럿 열어도 오류를 빠뜨리지 않고 다 닫는다
 
+/** init은 [쪽에서 돌 함수, 넘길 값]. 앱이 켜지기 전에 돈다 */
 /** linger를 켜면 알림이 4초 뒤에 걷히지 않는다. PC가 바빠 늦게 찍어도 알림과 글이 겹치는지 잰다 */
-export async function open({ size = [390, 844], lang = 'ko', userAgent, now = NOW, hash = '', record = null, blocked = false, calm = true, audio = true, stop = null, linger = false } = {}) {
+export async function open({ size = [390, 844], lang = 'ko', userAgent, now = NOW, hash = '', record = null, blocked = false, calm = true, audio = true, stop = null, linger = false, init = null } = {}) {
   const phone = size[0] < 900;
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: phone ? 2 : 1, isMobile: phone, hasTouch: phone, locale: LOCALE[lang], timezoneId: 'Asia/Ulaanbaatar', reducedMotion: calm ? 'reduce' : 'no-preference', ...(userAgent ? { userAgent } : {}) });
   const page = await context.newPage(), errors = [], requests = [], state = { audio, stop };
@@ -54,6 +55,7 @@ export async function open({ size = [390, 844], lang = 'ko', userAgent, now = NO
     if (stop) Storage.prototype.setItem = () => { throw new DOMException('막힘', 'QuotaExceededError'); };
   }, [KEY, record, blocked]);
   if (linger) await page.addInitScript(() => { const real = window.setTimeout; window.setTimeout = (fn, ms, ...rest) => real(fn, ms === 4200 ? 120000 : ms, ...rest); });
+  if (init) await page.addInitScript(...init);
   await page.goto(SITE + PAGE + hash, { waitUntil: 'networkidle' }); await awake(page);
   await page.evaluate(() => document.fonts.ready);
   return { page, context, errors, requests, state, size };
