@@ -97,7 +97,13 @@ const Hook: React.FC<{ L: LocPack }> = ({ L }) => {
   return (
     <div style={{ position: 'absolute', left: LAYOUT.left, top: LAYOUT.top, width: LAYOUT.width, transform: `scale(${p})`, transformOrigin: '50% 0%' }}>
       <div style={{ background: CARD_BG, border: `5px solid ${INK}`, borderRadius: 40, padding: '16px 22px 18px', textAlign: 'center', boxShadow: '0 10px 26px rgba(0,0,0,0.32)' }}>
-        <div style={{ fontFamily: KO, fontWeight: 800, fontSize: 48, color: CREAM, lineHeight: 1.15, whiteSpace: 'nowrap' }}>{HOOK_KO}</div>
+        <div style={{ fontFamily: KO, fontWeight: 800, fontSize: 48, color: CREAM, lineHeight: 1.15, whiteSpace: 'nowrap' }}>
+          {L.lang === 'mn' ? HOOK_KO : HOOK_KO.split(/(눈)/).map((part, i) =>
+            part === '눈' ? (
+              <span key={i} style={{ color: '#A4EAFF', borderBottom: '4px solid currentColor' }}>{part}</span>
+            ) : part
+          )}
+        </div>
         <div style={{ fontFamily: L.font, fontWeight: 800, fontSize: 42, color: CARD_MEAN, lineHeight: 1.2, marginTop: 6, whiteSpace: 'nowrap' }}>{L.hook}</div>
       </div>
     </div>
