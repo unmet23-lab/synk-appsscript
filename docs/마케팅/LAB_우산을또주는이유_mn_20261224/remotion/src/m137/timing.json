@@ -1,0 +1,56 @@
+[
+  {
+    "id": "s1",
+    "trim": 2,
+    "speed": 1.4
+  },
+  {
+    "id": "s2",
+    "trim": 2,
+    "speed": 1
+  },
+  {
+    "id": "s3",
+    "trim": 12,
+    "speed": 1.53
+  },
+  {
+    "id": "s4",
+    "trim": 5,
+    "speed": 1.03
+  },
+  {
+    "id": "s5",
+    "trim": 5,
+    "speed": 1.98
+  },
+  {
+    "id": "s6",
+    "trim": 0,
+    "speed": 1.12
+  },
+  {
+    "id": "s7",
+    "trim": 0,
+    "speed": 1.06
+  },
+  {
+    "id": "s8",
+    "trim": 0,
+    "speed": 1
+  },
+  {
+    "id": "s9",
+    "trim": 0,
+    "speed": 1
+  },
+  {
+    "id": "s10",
+    "trim": 0,
+    "speed": 1.14
+  },
+  {
+    "id": "s11",
+    "trim": 12, "speed": 1
+  }
+]

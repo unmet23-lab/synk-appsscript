@@ -1,0 +1,14 @@
+{
+  "note": "비토가 처음 권한 말을 나중에 몽글이 그대로 돌려준다. 위를 보며 궁금해하는 왜요는 질문 끝에 힘을 빼고 말한다.",
+  "voice": "mongle",
+  "voices": {"mongle":"mongle","bito":"bito"},
+  "defaults": {"lang":"ko","seed":1226,"lufs":-16},
+  "out": "../remotion/public/vo",
+  "trim": "both",
+  "lines": [
+    {"id":"s2","role":"bito","text":"이거 쓰세요.","emotion":"happy","tempo":1,"seed":122602},
+    {"id":"s4","role":"mongle","text":"왜요?","prev":"어? 우산 있는데요.","emotion":"normal","tempo":0.95,"seed":122614},
+    {"id":"s7","role":"bito","text":"우산에 구멍이 났어요.","emotion":"normal","tempo":1,"seed":122607},
+    {"id":"s11","role":"mongle","text":"이거 쓰세요.","emotion":"happy","tempo":1,"seed":122611}
+  ]
+}

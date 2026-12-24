@@ -1,0 +1,50 @@
+{
+  "공통": "One unbroken vertical shot of real handcrafted stop motion miniatures. Preserve the exact felt textures, natural rain, cold daylight, geometry, height and eye designs. No text or dialogue. MONGLE has no mouth and no nose, only two black bead eyes, a coral red wool dome and stitched cream hem. BITO has no mouth and no nose, just the original pair of navy pixel eyes on a light blue screen. No human faces. The coral wool bell never grows limbs. Yellow pole always attached to its tiny backpack. Blue umbrella held in the same mitten throughout. Do not add any objects. Soft tactile motion from the first frame, no transitions. Keep the straight white shaft in the glove on VIEWER LEFT of BITO. The blue umbrella is above the yellow one when overlapping. If the camera is on the fabric, keep it there.",
+  "클립": [
+    {
+      "id": "s1",
+      "prompt": "At once, the astronaut holds the blue umbrella over the yellow one, letting its edge sway gently. The coral friend shifts its gaze from yellow to blue in two tiny head tilts. The puddle ripples under fine rain. Keep the feet planted. Immediate strong action from the FIRST frame: the astronaut swings its open umbrella leftward by extending the gloved arm, overlapping the tiny yellow one, as the coral wool head tips way back. Camera begins a slight dolly in. Two small solid glass eyes, bead black throughout."
+    },
+    {
+      "id": "s2",
+      "prompt": "The astronaut reaches the white handle out a little farther toward the left without releasing it. A friendly nod, and the lower yellow umbrella bobs away left with its wearer. The blue canopy stays raised. The little yellow edge exits to the lower left within 0.6 seconds. Keep the two solid pixelated navy eyes exactly identical, no smile, no mouth. One gentle nod."
+    },
+    {
+      "id": "s3",
+      "prompt": "The coral puppet tilts in puzzlement. The blue edge in the background flutters in the wind. The yellow fabric stays taut, the sky above it open to rain. Keep both eyes round and the camera on the coral puppet. No mouth. Both shiny black round eyes stay perfectly black and identical. Tilt the dome to the left, then bounce back with curiosity."
+    },
+    {
+      "id": "s4",
+      "prompt": "Solo shot of ONE coral felt bell only. It leans first toward the friend who is outside the frame to the RIGHT and stays invisible. Two glossy solid bead eyes fixed to the wool, a tiny glint of curiosity. At 1.3 seconds it tilts its head up to study its own umbrella. All beads of water stay fixed to the rim for the entire shot. Nothing drips onto its head yet. Only background rain. Fixed camera. No other character or blue fabric enters."
+    },
+    {
+      "id": "s5",
+      "prompt": "An extreme macro of just one clear water bead. It grows from a single pinhole next to the golden spoke, hanging heavier and stretching down in the first 1.2 seconds. The fabric dimples under the weight. Hold it by a thinning neck until the cut. No second drop. The bead hangs vertically from that same spot, never sliding along the cloth."
+    },
+    {
+      "id": "s6",
+      "prompt": "Fixed camera on a soft domed cushion. The SINGLE small bead already hanging UNDER the yellow cloth drops down and hits the very TOP of the coral felt dome at 0.4s. The entire soft dome instantly collapses under its weight like a deflating balloon, sinking LOW into a broad THIN pancake with just two beads for eyes. The yellow roof and bag descend TOGETHER with it, retaining the same air gap over the dome. At 0.8s the top of the coral wool is almost touching the pavement, the hem stays on the ground. Keep this squashed pose to the end. Smooth unbroken sides. Nothing new appears. The rain is entirely BEHIND the puppet, no other drops enter the foreground.",
+      "공통": "One unbroken vertical shot, physical stop motion miniature. Cold rainy daylight and needle felt. No dialogue or text. MONGLE has no mouth and no nose. The coral object is simply a rounded seamless blob of wool with two black bead eyes and a wavy cream hem. NO arms, NO hands, NO feet, NO legs at any time. Backpack and umbrella attached behind it."
+    },
+    {
+      "id": "s7",
+      "prompt": "Locked camera. The blue astronaut gazes down at the hole on the little yellow dome, making two expressive head tilts to indicate the leak. Same gloved grip on the white umbrella pole. Water pools at the far right of the blue canopy. The flattened red object is a completely solid domed pincushion, a stationary ONE PIECE of seamless wool with two black buttons for eyes and fixed bottom edge glued to the wet ground. No face changes, no limbs. Only the astronaut moves. The yellow canopy outside the blue one bobs very slightly as rain taps onto it. Stay apart."
+    },
+    {
+      "id": "s8",
+      "prompt": "One simple bell of solid wool, only two black beads for eyes, just like a tiny chess piece. The dome tilts toward the pinhole and in one quick motion GLIDES along the ground like a curling stone on ice. It glides to the right carrying the backpack and umbrella as a single object and exits frame at 1.9s. The cream stitched hem ALWAYS stays flush against the wet ground. Absolutely nothing under the hem. Eyes are solid black with two pinpoints of light, no change in the eyes, no face motion. No walking or jumping. No other characters. Subtle rightward tracking camera."
+    },
+    {
+      "id": "s9",
+      "prompt": "The astronaut reaches the white shaft left in a single fluid gesture. The larger blue canopy covers the smaller dome just below it. The blue canopy right edge is above the white helmet and retains a little pool of water. The coral puppet relaxes. All the water beads on the yellow umbrella remain attached. Only the gloved arm moves, the characters keep two solid unmoving dot eyes. Keep the blue canopy structure stable and connected to the pole."
+    },
+    {
+      "id": "s10",
+      "prompt": "Water spills immediately from the blue umbrella edge onto the white helmet. The startled astronaut tilts the blue canopy away to the upper left keeping the SAME mitten firmly gripping the white pole, ducks the helmet sharply down and LEFT. The intact solid white pole remains joined to the canopy. Pole and canopy rotate together and BOTH leave the frame at the upper LEFT corner by 1.4 seconds. The two solid navy dot eyes remain exactly identical on the screen. Keep the camera locked."
+    },
+    {
+      "id": "s11",
+      "prompt": "The two friends huddle closer, cheek against helmet. A clear bead hangs from the yellow pinhole and at 2.1 seconds drops onto the bowed helmet. The astronaut tips its helmet up very slightly and freezes in surprise. Its navy pixel eyes are two solid DARK NAVY pixel ovals, perfectly unchanged, no white inside and no blinking. No new drop. The camera stays locked, keeping the tiny hole, droplet, helmet and both faces in frame."
+    }
+  ]
+}
