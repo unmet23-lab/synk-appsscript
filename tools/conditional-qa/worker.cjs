@@ -364,11 +364,12 @@ function scheduleFullRun(queue, head, now = Date.now(), everyMs = FULL_RUN_EVERY
   if (item.status === 'passed') supersede(queue, item, now);
   return item;
 }
-// Oldest first, so the oldest commit waiting in local-status settles first. A failed call stops the round and is tried again at the next.
+// New arrivals first: their hosted run fails until the PC has registered them, so they must not wait behind a long list (12-24: 1,116 old lines at once).
+// Then oldest first, so the oldest commit waiting in local-status settles first. A failed call stops the round and is tried again at the next.
 function publishNotRun(queue, publish = github.publish, limit = NOT_RUN_PER_ROUND) {
   let published = 0;
-  for (const row of queue.items) {
-    if (row.status !== 'not-run-pending') continue;
+  const lines = queue.items.filter(row => row.status === 'not-run-pending');
+  for (const row of [...lines.filter(row => row.registrationPending).reverse(), ...lines.filter(row => !row.registrationPending)]) {
     if (published >= limit) break;
     try { publish(row.commit, 'pending', notRunText(row.notRun), undefined, row.notRun.by || row.commit); row.status = 'not-run'; delete row.notRunError;
       if (row.registrationPending) { delete row.registrationPending; row.resumePending = true; }

@@ -1327,6 +1327,19 @@ test('a failed NOT RUN publication keeps the pending registration repair until i
   assert.equal(item.resumePending, false);
 });
 
+test('a commit whose hosted run waits for its registration is posted before a long list of older NOT RUN lines', () => {
+  const { publishNotRun } = require('../tools/conditional-qa/worker.cjs');
+  const line = (commit, extra) => ({ commit, status: 'not-run-pending', notRun: { reason: 'untouched' }, ...extra });
+  const queue = { items: [line('old-1'), line('old-2'), line('old-3'), line('new-1', { registrationPending: true }), line('new-2', { registrationPending: true })] };
+  const posted = [], publish = id => { posted.push(id); };
+  assert.equal(publishNotRun(queue, publish, 3), 3);
+  assert.deepEqual(posted, ['new-2', 'new-1', 'old-1']);
+  assert.deepEqual(queue.items.map(row => row.status), ['not-run', 'not-run-pending', 'not-run-pending', 'not-run', 'not-run']);
+  assert.deepEqual(queue.items.map(row => [!!row.registrationPending, !!row.resumePending]), [[false, false], [false, false], [false, false], [false, true], [false, true]]);
+  assert.equal(publishNotRun(queue, publish, 3), 2);
+  assert.deepEqual(posted.slice(3), ['old-2', 'old-3'], 'the older lines still go oldest first and none is left out');
+});
+
 test('a finished commit stays flagged until its runs settle, and one cancelled after that is found again', () => {
   const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(40));
   const queue = { items: [{ commit: a, status: 'passed', resumePending: true, resumeError: 'old' }, { commit: b, status: 'failed', resumePending: true }, { commit: c, status: 'passed', resumePending: true }, { commit: d, status: 'passed' }] };
