@@ -51,11 +51,10 @@ const { 고유엔진건강점검, 고유엔진상태경로, 고유엔진상태�
 const 레이더후속 = require('./레이더후속처리.js');
 
 const 대상 = 'telegram:6017495834';
+const 문서상한 = require('./lib/문서상한.js');
 const 핵심문서상한 = [
-  { 경로: 'AGENTS.md', 단위: 'bytes', 상한: 12 * 1024, 표시: '12KB' },
-  { 경로: 'docs/AI_운영원칙.md', 단위: 'bytes', 상한: 38 * 1024, 표시: '38KB' },
-  { 경로: 'docs/AI_계정과_크레딧.md', 단위: 'bytes', 상한: 48 * 1024, 표시: '48KB' },
-  { 경로: '.claude/skills/synk-video/SKILL.md', 단위: 'chars', 상한: 6000, 표시: '6,000자' },
+  ...Object.entries(문서상한.바이트).map(([경로, 상한]) => ({ 경로, 단위: 'bytes', 상한, 표시: `${상한 / 1024}KB` })),
+  ...Object.entries(문서상한.글자).map(([경로, 상한]) => ({ 경로, 단위: 'chars', 상한, 표시: `${상한.toLocaleString('en-US')}자` })),
 ];
 
 /**

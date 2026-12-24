@@ -19,7 +19,7 @@
  *   (라) 계획 표 머리 — 이 push가 닿은 설계 문서(이름에 설계 · DESIGN · ROADMAP · 로드맵 · 계획 · PLAN)의 절 가운데 일정표와 「여쭐 것 · 유호님 차례」
  *        표 · 목록에 「이 표는 <날짜>의 계획이다 … 트랙」 줄이 없으면 막는다. 더한 줄이 닿은 절만 본다(손대지 않은 옛 절로 남의 push를 막지 않는다 — D5).
  *        검사 도구가 던지면 막지 않는다. 이 push와 무관하면 바로올리기 --계획표건너뜀 "<까닭>".
- *   「지금 읽히는 문서」 = AGENTS · CLAUDE · 운영 원칙 · 문서 지도 · AI 계정과 크레딧 · DESIGN · 스킬 · 에이전트 · 문서 지도가 가리키는 담당 원문
+ *   「지금 읽히는 문서」 = AGENTS · CLAUDE · 운영 원칙 · 문서 지도 · AI 계정과 크레딧 · DESIGN · 스킬 · 에이전트 · 문서 지도와 상세 색인의 「지금 쓰는 원문」이 가리키는 담당 원문
  *   (전체 점검은 Claude 메모까지, push 때는 저장소 안만). 기록류(docs/_ops · 현장 노트 · qa · QA · RESULTS · 보관 · 검토 · fable · 트렌드스캔 · 게시)는 빼고 본다.
  *
  *   node tools/낡은곳.js 점검 [--모두] [--json]           작업본 전체 — (나) · (다) · (라)를 한 번에(정리할 때, --모두면 담당 원문의 없는 경로까지)
@@ -42,7 +42,8 @@ const 표길 = 'tools/lib/물러난말.json';
 // ── 범위 ─────────────────────────────────────────────────────────────────
 
 const 기록류 = [/^docs\/_ops\//, /^docs\/현장노트\//, /(^|\/)qa\//, /(^|\/)(QA|RESULTS|CHANGELOG)[^/]*\.md$/i, /(^|\/)보관\//,
-  /(^|\/)(검토|fable|검수)\//, /^docs\/마케팅\/트렌드스캔\//, /(^|\/)node_modules\//, /^\.tmp\//, /(^|\/)게시\//];
+  /(^|\/)(검토|fable|검수)\//, /^docs\/마케팅\/트렌드스캔\//, /(^|\/)node_modules\//, /^\.tmp\//, /(^|\/)게시\//,
+  /(^|\/)(말씀_원문|버전_이력)\.md$/]; // 그때 하신 말씀과 지난 판을 글자 그대로 남긴 글이라 옛 이름이 맞다
 const 기록인가 = (rel) => 기록류.some((re) => re.test(rel));
 const 늘읽는 = ['AGENTS.md', 'CLAUDE.md', 'DESIGN.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'docs/AI_계정과_크레딧.md'];
 // 바깥에서 받아 그대로 두는 스킬(.claude/skills/외부반입_출처.md · 힉스필드 명령 도구) — 그 안의 경로는 그 스킬 저장소 기준이라 보지 않는다
@@ -57,16 +58,19 @@ function 링크들(글, 문서경로) {
   return 지금.줄길들(String(글).replace(/`[^`]*`/g, ' '), 문서경로);
 }
 
-function 지도문서(지도글) {
-  return 지금.줄길들(지도글 || '', 'docs/문서_지도.md').filter((p) => /\.md$/i.test(p) && !기록인가(p));
+/** 문서 지도와, 상세 색인의 「지금 쓰는 원문」(「기록」 앞까지)이 가리키는 담당 원문. 읽기(경로) → 글, 없으면 빈 글. */
+function 지도문서(읽기) {
+  const 색인 = 'docs/자료안내/상세_색인.md';
+  return [...지금.줄길들(읽기('docs/문서_지도.md'), 'docs/문서_지도.md'), ...지금.줄길들(읽기(색인).split(/^## 기록/m)[0], 색인)]
+    .filter((p) => /\.md$/i.test(p) && !기록인가(p));
 }
 
-/** 지금 읽히는 문서 — 파일 목록(저장소 상대)과 문서 지도 글로 정한다. */
-function 읽히는문서들(파일목록, 지도글) {
+/** 지금 읽히는 문서 — 파일 목록(저장소 상대)과, 지도와 색인을 읽는 함수로 정한다. */
+function 읽히는문서들(파일목록, 읽기) {
   const 있음 = new Set(파일목록);
   const out = new Set(늘읽는.filter((p) => 있음.has(p)));
   for (const p of 파일목록) if (스킬인가(p)) out.add(p);
-  for (const p of 지도문서(지도글)) if (있음.has(p)) out.add(p);
+  for (const p of 지도문서(읽기)) if (있음.has(p)) out.add(p);
   return [...out].sort();
 }
 
@@ -437,7 +441,7 @@ function push검사({ git, O, 머리 }) {
   let 목록 = [];
   해('파일 목록', () => { 목록 = git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', 머리]).split('\n').filter(Boolean); });
   const 있음 = new Set(목록);
-  const 읽히는 = 읽히는문서들(목록, 보기('docs/문서_지도.md'));
+  const 읽히는 = 읽히는문서들(목록, 보기);
   const 읽힘 = new Set(읽히는);
   const 찾기 = git찾기(git, 머리);
 
@@ -670,7 +674,6 @@ function 원문거름안전(틀) {
 function 전체점검(저장소 = 뿌리, { 모두 = false, 파일목록 = null, 폴더집합 = null } = {}) {
   const git = (args) => execFileSync('git', ['-C', 저장소, ...args], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
   const 읽기 = (p) => { try { return fs.readFileSync(path.join(저장소, p), 'utf8'); } catch { return ''; } };
-  const 지도 = 읽기('docs/문서_지도.md');
   const 표 = 물러난표(읽기(표길));
   const 메모 = 메모폴더();
   let 메모파일들 = [];
@@ -683,7 +686,7 @@ function 전체점검(저장소 = 뿌리, { 모두 = false, 파일목록 = null,
     if (목록) return;
     목록 = Array.isArray(파일목록) ? 파일목록 : git(['-c', 'sparse.expectFilesOutsideOfPatterns=true', '-c', 'core.quotePath=false', 'ls-files']).split('\n').filter(Boolean);
     문서목록 = 목록.filter((p) => /\.md$/i.test(p));
-    읽히는 = 읽히는문서들(문서목록, 지도);
+    읽히는 = 읽히는문서들(문서목록, 읽기);
   }
   const bridge = require('./lib/cortex-native-bridge.cjs');
   if (bridge.parseNativeMode() !== 'off') {
@@ -700,7 +703,7 @@ function 전체점검(저장소 = 뿌리, { 모두 = false, 파일목록 = null,
       const 꼴 = (re) => (re.ignoreCase ? '(?i)' : '') + re.source;
       try {
         결과 = bridge.staleScan({
-          ...공통, trackedFiles: [], docs: 지도문서(지도), coreDocs: 늘읽는, codeFiles: [], designFiles: [],
+          ...공통, trackedFiles: [], docs: 지도문서(읽기), coreDocs: 늘읽는, codeFiles: [], designFiles: [],
           selectors: {
             skill: 꼴(스킬경로), external: 꼴(바깥스킬), records: 기록류.map(꼴),
             code: 꼴(코드확장자), design: 꼴(설계이름),
@@ -783,9 +786,9 @@ function main() {
     const 결정글 = git(['show', `${판}:docs/_ops/결정.md`]);
     let 트랙글 = ''; try { 트랙글 = git(['show', `${판}:docs/_ops/트랙.md`]); } catch { /* 없음 */ }
     const 목록 = git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', 판]).split('\n').filter(Boolean);
-    let 지도 = ''; try { 지도 = git(['show', `${판}:docs/문서_지도.md`]); } catch { /* 없음 */ }
+    const 보기 = (p) => { try { return git(['show', `${판}:${p}`]); } catch { return ''; } };
     const 결정줄 = 결정글.split(/\r?\n/);
-    const r = 결정낡은줄({ 새행들: 번호들.map((n) => 결정줄[n - 1] || ''), 찾기: git찾기(git, 판), 바뀐곳들: 곳들, 핵심: 읽히는문서들(목록, 지도).filter(핵심문서), 이름곳: (이름) => 이름의곳들(이름, 결정글, 트랙글), 한도: 1e9 });
+    const r = 결정낡은줄({ 새행들: 번호들.map((n) => 결정줄[n - 1] || ''), 찾기: git찾기(git, 판), 바뀐곳들: 곳들, 핵심: 읽히는문서들(목록, 보기).filter(핵심문서), 이름곳: (이름) => 이름의곳들(이름, 결정글, 트랙글), 한도: 1e9 });
     if (json) { console.log(JSON.stringify(r, null, 1)); return 0; }
     if (!r.length) console.log('걸린 줄이 없다.');
     for (const x of r) {
