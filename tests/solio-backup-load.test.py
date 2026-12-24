@@ -129,16 +129,50 @@ class LoadTests(unittest.TestCase):
             self.assertEqual((detached["branch"], detached["upstream"]), ("", info["head"]))
             git = work.git
 
-            def moving(repo, *args):
-                result = git(repo, *args)
-                if args[0] == "ls-files":
-                    run("branch", "moved")
-                return result
+            def meanwhile(*command):
+                # Another window runs one command while the listing is under way.
+                left = [command]
 
-            with patch.object(work, "git", moving), self.assertRaisesRegex(RuntimeError, "GIT_MOVED"):
-                work.pack_local(root, root, detached, set())
+                def moving(repo, *args):
+                    result = git(repo, *args)
+                    if args[0] == "ls-files" and left:
+                        run(*left.pop())
+                    return result
+                return patch.object(work, "git", moving)
+
+            with meanwhile("branch", "moved"):
+                work.pack_local(root, root, detached, set()).unlink()
             self.assertEqual(detached["remoteBases"], sorted([info["head"], base]))
             self.assertEqual(detached["refs"], [info["head"] + " refs/heads/topic/local"])
+
+            # A commit that exists only here is in the pack even if its branch is gone by the end.
+            run("switch", "-c", "only-here")
+            (root / "only.txt").write_bytes(b"not pushed")
+            run("add", "only.txt")
+            run("commit", "-m", "only here")
+            kept = run("rev-parse", "HEAD")
+            run("switch", "--detach", info["head"])
+            listed, _ = work.working_set(root)
+            with meanwhile("branch", "-D", "only-here"):
+                pack = work.pack_local(root, root, listed, set())
+            self.assertIn(kept + " refs/heads/only-here", listed["refs"])
+            run("index-pack", str(pack))
+            self.assertIn(kept, run("verify-pack", "-v", str(pack)))
+            for f in root.glob(pack.stem + ".*"):
+                f.chmod(0o600)
+                f.unlink()
+
+            # A commit on top keeps the listing valid. Going back to another commit does not.
+            with meanwhile("commit", "--allow-empty", "-m", "from another window"):
+                listed, _ = work.working_set(root)
+            with meanwhile("commit", "--allow-empty", "-m", "one more"):
+                work.pack_local(root, root, listed, set()).unlink()
+            now, _ = work.working_set(root)
+            with meanwhile("reset", "--hard", base), self.assertRaisesRegex(RuntimeError, "GIT_MOVED"):
+                work.pack_local(root, root, now, set())
+            run("reset", "--hard", now["head"])
+            with meanwhile("reset", "--hard", base), self.assertRaisesRegex(RuntimeError, "GIT_MOVED"):
+                work.working_set(root)
 
 
 if __name__ == "__main__":
