@@ -1,0 +1,2088 @@
+{
+ "id": "level-u14",
+ "app": "level",
+ "grade": 4,
+ "title": {
+  "ko": "설문 결과 브리핑",
+  "en": "Presenting the survey results",
+  "mn": "Санал асуулгын дүнг танилцуулах нь"
+ },
+ "items": [
+  {
+   "id": "u14.w01",
+   "kind": "word",
+   "day": 1,
+   "ko": "비교",
+   "mean": {
+    "mn": "харьцуулалт, харьцуулах",
+    "en": "comparison, comparing"
+   },
+   "line": {
+    "ko": "방을 구할 때는 여러 집을 [[비교]]해 보는 것이 좋아요.",
+    "en": "When you're looking for a room, it's a good idea to compare several places.",
+    "mn": "Байр хайхдаа хэд хэдэн газрыг харьцуулж үзсэн нь дээр."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w01.mp3",
+    "cues": [
+     [
+      0.06,
+      0.9
+     ],
+     [
+      1.22,
+      5.46
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w02",
+   "kind": "word",
+   "day": 1,
+   "ko": "차이",
+   "mean": {
+    "mn": "ялгаа, зөрүү",
+    "en": "difference, gap"
+   },
+   "line": {
+    "ko": "한국과 몽골은 시간 [[차이]]가 한 시간밖에 안 나요.",
+    "en": "There's only a one-hour time difference between Korea and Mongolia.",
+    "mn": "Солонгос, Монгол хоёрын цагийн зөрүү ердөө нэг цаг."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w02.mp3",
+    "cues": [
+     [
+      0.06,
+      0.77
+     ],
+     [
+      1.09,
+      5.48
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w03",
+   "kind": "word",
+   "day": 1,
+   "ko": "증가",
+   "mean": {
+    "mn": "өсөлт, нэмэгдэх",
+    "en": "increase, rise"
+   },
+   "line": {
+    "ko": "올해 우리 학교의 유학생이 작년보다 20% [[증가]]했습니다.",
+    "en": "The number of international students at our school is up 20% from last year.",
+    "mn": "Энэ жил манай сургуулийн гадаад оюутны тоо өнгөрсөн жилийнхээс 20 хувиар нэмэгдсэн."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w03.mp3",
+    "cues": [
+     [
+      0.06,
+      1.02
+     ],
+     [
+      1.34,
+      6.92
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w04",
+   "kind": "word",
+   "day": 1,
+   "ko": "감소",
+   "mean": {
+    "mn": "бууралт, багасах",
+    "en": "decrease, drop"
+   },
+   "line": {
+    "ko": "비가 자주 와서 공원을 찾는 사람이 크게 [[감소]]했습니다.",
+    "en": "It has rained so often that far fewer people are coming to the park.",
+    "mn": "Бороо байнга орсноос болж цэцэрлэгт хүрээлэнд ирэх хүн эрс цөөрсөн."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w04.mp3",
+    "cues": [
+     [
+      0.06,
+      0.92
+     ],
+     [
+      1.24,
+      6.09
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w05",
+   "kind": "word",
+   "day": 2,
+   "ko": "설문",
+   "mean": {
+    "mn": "санал асуулга",
+    "en": "survey, questionnaire"
+   },
+   "line": {
+    "ko": "이름은 쓰지 않는 [[설문]]이니까 편하게 답해 주세요.",
+    "en": "This survey is anonymous, so please feel free to answer honestly.",
+    "mn": "Нэр бичихгүй санал асуулга учраас чөлөөтэй хариулаарай."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w05.mp3",
+    "cues": [
+     [
+      0.06,
+      0.98
+     ],
+     [
+      1.3,
+      5.27
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w06",
+   "kind": "word",
+   "day": 2,
+   "ko": "조사",
+   "mean": {
+    "mn": "судалгаа, судлах",
+    "en": "research, investigation, survey"
+   },
+   "line": {
+    "ko": "학생들이 하루에 휴대폰을 몇 시간 쓰는지 [[조사]]했습니다.",
+    "en": "We looked into how many hours a day students spend on their phones.",
+    "mn": "Оюутнууд өдөрт хэдэн цаг гар утсаа ашигладгийг судалсан."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w06.mp3",
+    "cues": [
+     [
+      0.06,
+      0.75
+     ],
+     [
+      1.07,
+      6.06
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w07",
+   "kind": "word",
+   "day": 2,
+   "ko": "응답",
+   "mean": {
+    "mn": "хариулт, хариу",
+    "en": "response, answer"
+   },
+   "line": {
+    "ko": "‘잠이 부족하다’는 [[응답]]이 가장 많았습니다.",
+    "en": "The most common response was \"I don't get enough sleep.\"",
+    "mn": "«Нойр дутдаг» гэсэн хариулт хамгийн олон байсан."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w07.mp3",
+    "cues": [
+     [
+      0.06,
+      0.78
+     ],
+     [
+      1.1,
+      5.28
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w08",
+   "kind": "word",
+   "day": 2,
+   "ko": "결과",
+   "mean": {
+    "mn": "үр дүн, дүн",
+    "en": "result, outcome"
+   },
+   "line": {
+    "ko": "면접 [[결과]]는 다음 주 금요일에 문자로 알려 드리겠습니다.",
+    "en": "We will text you the interview results next Friday.",
+    "mn": "Ярилцлагын дүнг ирэх долоо хоногийн баасан гарагт мессежээр мэдэгдэнэ."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w08.mp3",
+    "cues": [
+     [
+      0.06,
+      1
+     ],
+     [
+      1.32,
+      6.15
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w09",
+   "kind": "word",
+   "day": 3,
+   "ko": "대상",
+   "mean": {
+    "mn": "хамрагдах хүн эсвэл зүйл, хамрах хүрээ",
+    "en": "the people or things something is aimed at, target"
+   },
+   "line": {
+    "ko": "유학생을 [[대상]]으로 무료 한국어 수업을 엽니다.",
+    "en": "We are offering free Korean classes for international students.",
+    "mn": "Гадаад оюутнуудад зориулж солонгос хэлний үнэгүй хичээл явуулна."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w09.mp3",
+    "cues": [
+     [
+      0.06,
+      0.79
+     ],
+     [
+      1.11,
+      5.06
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w10",
+   "kind": "word",
+   "day": 3,
+   "ko": "비율",
+   "mean": {
+    "mn": "эзлэх хувь, харьцаа",
+    "en": "proportion, percentage"
+   },
+   "line": {
+    "ko": "우리 반은 안경을 쓴 학생의 [[비율]]이 60%입니다.",
+    "en": "60% of the students in our class wear glasses.",
+    "mn": "Манай ангийн оюутнуудын 60 хувь нь нүдний шил зүүдэг."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w10.mp3",
+    "cues": [
+     [
+      0.06,
+      0.79
+     ],
+     [
+      1.11,
+      5.8
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w11",
+   "kind": "word",
+   "day": 3,
+   "ko": "절반",
+   "mean": {
+    "mn": "тал, хагас",
+    "en": "half"
+   },
+   "line": {
+    "ko": "아르바이트로 번 돈의 [[절반]]을 저금했어요.",
+    "en": "I saved half of the money I earned from my part-time job.",
+    "mn": "Цагийн ажлаас олсон мөнгөнийхөө талыг хадгаламжид хийсэн."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w11.mp3",
+    "cues": [
+     [
+      0.06,
+      0.89
+     ],
+     [
+      1.21,
+      4.87
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w12",
+   "kind": "word",
+   "day": 3,
+   "ko": "선호",
+   "mean": {
+    "mn": "илүүд үзэх, илүү дуртай байх",
+    "en": "preference, liking one thing more than others"
+   },
+   "line": {
+    "ko": "저는 혼자 하는 여행을 [[선호]]하는 편이에요.",
+    "en": "I tend to prefer traveling alone.",
+    "mn": "Би ганцаараа аялахыг илүүд үздэг."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w12.mp3",
+    "cues": [
+     [
+      0.06,
+      0.85
+     ],
+     [
+      1.17,
+      4.81
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w13",
+   "kind": "word",
+   "day": 4,
+   "ko": "그래프",
+   "mean": {
+    "mn": "график, диаграмм",
+    "en": "graph, chart"
+   },
+   "line": {
+    "ko": "이 [[그래프]]를 보면 8월에 전기를 가장 많이 쓴 것을 알 수 있습니다.",
+    "en": "This graph shows that we used the most electricity in August.",
+    "mn": "Энэ графикаас харахад 8-р сард цахилгаан хамгийн их хэрэглэсэн байна."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w13.mp3",
+    "cues": [
+     [
+      0.06,
+      0.98
+     ],
+     [
+      1.3,
+      7.15
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w14",
+   "kind": "word",
+   "day": 4,
+   "ko": "순위",
+   "mean": {
+    "mn": "байр, эрэмбэ",
+    "en": "ranking, rank"
+   },
+   "line": {
+    "ko": "많이 빌린 책의 [[순위]]가 도서관 입구에 붙어 있어요.",
+    "en": "A ranking of the most borrowed books is posted at the library entrance.",
+    "mn": "Хамгийн их авч уншсан номын эрэмбийг номын сангийн үүдэнд наасан байгаа."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w14.mp3",
+    "cues": [
+     [
+      0.06,
+      0.8
+     ],
+     [
+      1.12,
+      5.63
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w15",
+   "kind": "word",
+   "day": 4,
+   "ko": "자료",
+   "mean": {
+    "mn": "материал, мэдээлэл",
+    "en": "material, data"
+   },
+   "line": {
+    "ko": "문지영 교수님이 수업 [[자료]]를 학교 홈페이지에 올려 주셨어요.",
+    "en": "Professor Moon posted the class materials on the school website.",
+    "mn": "Профессор Мун хичээлийн материалыг сургуулийн вэб хуудсанд тавьж өгсөн."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w15.mp3",
+    "cues": [
+     [
+      0.06,
+      0.89
+     ],
+     [
+      1.21,
+      6.7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.w16",
+   "kind": "word",
+   "day": 4,
+   "ko": "변화",
+   "mean": {
+    "mn": "өөрчлөлт",
+    "en": "change"
+   },
+   "line": {
+    "ko": "한국에 온 뒤로 제 생활에 많은 [[변화]]가 있었어요.",
+    "en": "My life has changed a lot since I came to Korea.",
+    "mn": "Солонгост ирснээс хойш миний амьдралд олон өөрчлөлт гарсан."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/w16.mp3",
+    "cues": [
+     [
+      0.06,
+      0.98
+     ],
+     [
+      1.3,
+      5.35
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.g01",
+   "kind": "form",
+   "day": 1,
+   "ko": "에 비하여",
+   "mean": {
+    "mn": "-тай (-тэй, -той) харьцуулахад",
+    "en": "compared with, compared to"
+   },
+   "line": {
+    "ko": "작년[[에 비하여]] 올해는 눈이 많이 왔습니다.",
+    "en": "Compared with last year, we've had a lot of snow this year.",
+    "mn": "Өнгөрсөн жилтэй харьцуулахад энэ жил цас их орсон."
+   },
+   "how": {
+    "ko": "명사 뒤에 붙여요. 말할 때는 「에 비해」나 「에 비해서」를 많이 쓰고, 「에 비하여」는 글이나 발표에서 써요.",
+    "en": "Attach it to a noun. In conversation people mostly say 「에 비해」 or 「에 비해서」, while 「에 비하여」 is used in writing and presentations.",
+    "mn": "Нэр үгийн ард залгана. Ярианд ихэвчлэн 「에 비해」, 「에 비해서」 гэдэг бөгөөд 「에 비하여」-г бичгийн хэл, илтгэлд хэрэглэдэг."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/g01.mp3",
+    "cues": [
+     [
+      0.06,
+      3.89
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.g02",
+   "kind": "form",
+   "day": 2,
+   "ko": "에 따라",
+   "mean": {
+    "mn": "-ийн хэлснээр, -ийн мэдээлснээр",
+    "en": "according to"
+   },
+   "line": {
+    "ko": "이 책[[에 따르면]] 하루에 30분만 걸어도 건강에 좋다고 해요.",
+    "en": "According to this book, walking just 30 minutes a day is good for your health.",
+    "mn": "Энэ номд бичсэнээр өдөрт ердөө 30 минут алхахад л эрүүл мэндэд тустай гэнэ."
+   },
+   "how": {
+    "ko": "뉴스, 책, 조사 결과 같은 명사 뒤에 붙여요. 사람이 한 말이면 「친구 말에 따르면」처럼 써요. 문장 끝에는 「-다고 해요」나 「-다고 합니다」를 자주 써요.",
+    "en": "Attach it to nouns such as news, books or survey results. For something a person said, use a form like 「친구 말에 따르면」. The sentence often ends in 「-다고 해요」 or 「-다고 합니다」.",
+    "mn": "Мэдээ, ном, судалгааны дүн зэрэг нэр үгийн ард залгана. Хүний хэлсэн зүйл бол 「친구 말에 따르면」 гэх мэтээр хэрэглэнэ. Өгүүлбэр нь ихэвчлэн 「-다고 해요」 эсвэл 「-다고 합니다」 гэж төгсдөг."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/g02.mp3",
+    "cues": [
+     [
+      0.06,
+      5.6
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.g03",
+   "kind": "form",
+   "day": 3,
+   "ko": "-는 반면",
+   "mean": {
+    "mn": "харин, нөгөө талаар",
+    "en": "while, whereas"
+   },
+   "line": {
+    "ko": "언니는 운동을 좋아하[[는 반면]] 저는 집에 있는 것을 좋아해요.",
+    "en": "My older sister loves to exercise, while I like staying at home.",
+    "mn": "Эгч маань спортоор хичээллэх дуртай, харин би гэртээ байх дуртай."
+   },
+   "how": {
+    "ko": "동사에는 「-는 반면」을 붙여요. 형용사나 이미 끝난 일에는 「싼 반면」, 「많은 반면」, 「늘어난 반면」처럼 「-ㄴ/은 반면」을 써요. 「있다」, 「없다」, 「맛있다」는 「-는 반면」, 명사는 「1위인 반면」이에요. 「반면에」라고 해도 뜻이 같아요.",
+    "en": "Use 「-는 반면」 with verbs. With adjectives, or when the action is already finished, use 「-ㄴ/은 반면」, as in 「싼 반면」, 「많은 반면」 and 「늘어난 반면」. 「있다」, 「없다」 and 「맛있다」 take 「-는 반면」, and with nouns, use a form like 「1위인 반면」. You can also say 「반면에」 with the same meaning.",
+    "mn": "Үйл үгэнд 「-는 반면」 залгана. Тэмдэг нэр, эсвэл нэгэнт дууссан үйл бол 「싼 반면」, 「많은 반면」, 「늘어난 반면」 гэх мэтээр 「-ㄴ/은 반면」 болно. 「있다」, 「없다」, 「맛있다」 нь 「-는 반면」 авдаг, нэр үг бол 「1위인 반면」 гэнэ. 「반면에」 гэсэн ч утга нь адил."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/g03.mp3",
+    "cues": [
+     [
+      0.06,
+      5.1
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.g04",
+   "kind": "form",
+   "day": 4,
+   "ko": "-은 결과",
+   "mean": {
+    "mn": "-сны үр дүнд, -ж үзэхэд",
+    "en": "as a result of, after (used to say what you found out or what happened)"
+   },
+   "line": {
+    "ko": "두 길을 모두 걸어 [[본 결과]] 왼쪽 길이 5분 더 빨랐습니다.",
+    "en": "After walking both routes, I found that the one on the left was five minutes faster.",
+    "mn": "Хоёр замын аль алинаар нь алхаж үзэхэд зүүн талынх нь 5 минутаар хурдан байсан."
+   },
+   "how": {
+    "ko": "동사 뒤에 붙여서 「조사하다」는 「조사한 결과」, 「찾다」는 「찾은 결과」가 돼요. 그래서 알게 된 것이나 생긴 일을 뒤에 적어요.",
+    "en": "Attach it to a verb: 「조사하다」 becomes 「조사한 결과」 and 「찾다」 becomes 「찾은 결과」. After it, say what you found out or what happened.",
+    "mn": "Үйл үгийн ард залгана: 「조사하다」 нь 「조사한 결과」, 「찾다」 нь 「찾은 결과」 болно. Ард нь тухайн үйлийн үр дүнд юу мэдсэн, юу болсныг бичнэ."
+   },
+   "sound": {
+    "url": "../synk-level/content/u14/audio/g04.mp3",
+    "cues": [
+     [
+      0.06,
+      5.77
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s11.1",
+   "kind": "line",
+   "day": 1,
+   "ko": "지난 학기 판매 기록하고 이번 학기 기록을 비교해 봤어요?",
+   "mean": {
+    "mn": "Өнгөрсөн улирлын борлуулалтын бүртгэлийг энэ улирлынхтай харьцуулж үзсэн үү?",
+    "en": "Have you compared last semester's sales records with this semester's?"
+   },
+   "who": "taeo",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s11.mp3",
+    "cues": [
+     [
+      0.06,
+      3.7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s11.2",
+   "kind": "line",
+   "day": 1,
+   "ko": "네, 지난 학기에 비해 월요일 아침 샌드위치가 스무 개 더 팔렸어요.",
+   "mean": {
+    "mn": "Тийм ээ. Өнгөрсөн улиралтай харьцуулахад даваа гарагийн өглөө хорин сэндвич илүү зарагдсан.",
+    "en": "Yes. Compared with last semester, we sold twenty more sandwiches on Monday mornings."
+   },
+   "who": "me",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s11.mp3",
+    "cues": [
+     [
+      4.02,
+      9.74
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s11.3",
+   "kind": "line",
+   "day": 1,
+   "ko": "준비한 서른 개가 다 팔린 거네요. 금요일은 어땠어요?",
+   "mean": {
+    "mn": "Тэгэхээр бэлдсэн гучин сэндвич бүгд зарагджээ. Баасан гарагт ямар байсан бэ?",
+    "en": "So all thirty we made sold out. How were Fridays?"
+   },
+   "who": "taeo",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s11.mp3",
+    "cues": [
+     [
+      10.06,
+      13.87
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s11.4",
+   "kind": "line",
+   "day": 1,
+   "ko": "금요일은 월요일에 비해 손님이 적었어요. 그래도 스무 개를 다 팔았어요.",
+   "mean": {
+    "mn": "Баасан гарагт даваа гарагтай харьцуулахад үйлчлүүлэгч цөөн байсан. Гэхдээ хорин ширхгээ бүгдийг нь зарсан.",
+    "en": "Fridays had fewer customers than Mondays. Still, we sold all twenty."
+   },
+   "who": "me",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s11.mp3",
+    "cues": [
+     [
+      14.19,
+      20.04
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s11.5",
+   "kind": "line",
+   "day": 1,
+   "ko": "요일마다 차이가 있네요. 다음 회의는 그 이야기부터 시작하죠.",
+   "mean": {
+    "mn": "Гараг бүрд ялгаатай юм байна. Дараагийн хурлаа үүнээс эхэлье.",
+    "en": "So it differs from day to day. Let's open the next meeting with that."
+   },
+   "who": "taeo",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s11.mp3",
+    "cues": [
+     [
+      20.36,
+      24.7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s11.6",
+   "kind": "line",
+   "day": 1,
+   "ko": "네, 두 요일의 기록을 나란히 적어 갈게요.",
+   "mean": {
+    "mn": "За, хоёр өдрийн бүртгэлийг зэрэгцүүлж бичээд авч ирье.",
+    "en": "Sure. I'll write down the records for the two days side by side and bring them."
+   },
+   "who": "me",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s11.mp3",
+    "cues": [
+     [
+      25.02,
+      28.88
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s12.1",
+   "kind": "line",
+   "day": 1,
+   "ko": "빵을 주문하는 가게를 바꾸고 싶어요. 학교 뒤에 새 가게가 생겼어요.",
+   "mean": {
+    "mn": "Талх захиалдаг газраа солимоор байна. Сургуулийн ард талхны шинэ дэлгүүр нээгдсэн.",
+    "en": "I'd like to change the bakery we order from. A new one opened behind the school."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s12.mp3",
+    "cues": [
+     [
+      0.06,
+      5.48
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s12.2",
+   "kind": "line",
+   "day": 1,
+   "ko": "지금 가게에 비해 뭐가 좋아요?",
+   "mean": {
+    "mn": "Одоогийн дэлгүүртэй харьцуулахад юугаараа дээр вэ?",
+    "en": "What makes it better than the one we use now?"
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s12.mp3",
+    "cues": [
+     [
+      5.8,
+      8.3
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s12.3",
+   "kind": "line",
+   "day": 1,
+   "ko": "빵 하나에 이백 원이 싸요. 서른 개를 사면 육천 원 차이가 나요.",
+   "mean": {
+    "mn": "Нэг талх нь 200 воноор хямд. 30 талх авбал 6,000 воны зөрүү гарна.",
+    "en": "Each roll is 200 won cheaper. For 30 rolls, that's a difference of 6,000 won."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s12.mp3",
+    "cues": [
+     [
+      8.62,
+      13
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s12.4",
+   "kind": "line",
+   "day": 1,
+   "ko": "배달은 몇 시에 와요?",
+   "mean": {
+    "mn": "Хэдэн цагт хүргэж өгдөг вэ?",
+    "en": "What time do they deliver?"
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s12.mp3",
+    "cues": [
+     [
+      13.32,
+      15.08
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s12.5",
+   "kind": "line",
+   "day": 1,
+   "ko": "아침 여덟 시요. 지금 가게에 비해 한 시간 늦어요.",
+   "mean": {
+    "mn": "Өглөөний 8 цагт. Одоогийн дэлгүүрээс нэг цагаар хожуу.",
+    "en": "8 a.m. That's an hour later than our current bakery."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s12.mp3",
+    "cues": [
+     [
+      15.4,
+      19.38
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s12.6",
+   "kind": "line",
+   "day": 1,
+   "ko": "우리도 여덟 시에 문을 열잖아요. 값은 싸도 바꾸기는 어렵겠네요.",
+   "mean": {
+    "mn": "Бид ч бас 8 цагт нээдэг шүү дээ. Үнэ нь хямд ч солиход хэцүү юм байна.",
+    "en": "But we open at 8 too. It's cheaper, but switching would be hard."
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s12.mp3",
+    "cues": [
+     [
+      19.7,
+      25.49
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s13.1",
+   "kind": "line",
+   "day": 1,
+   "ko": "여보세요, 국제학부 박 조교예요. 다음 주 신입생 모임에 샌드위치를 주문하려고요.",
+   "mean": {
+    "mn": "Байна уу, Олон улс судлалын тэнхимийн туслах Пак байна. Ирэх долоо хоногийн шинэ оюутнуудын уулзалтад сэндвич захиалах гэсэн юм.",
+    "en": "Hello, this is Mr. Park from International Studies. I'd like to order sandwiches for next week's new student gathering."
+   },
+   "who": "assist",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s13.mp3",
+    "cues": [
+     [
+      0.06,
+      4.94
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s13.2",
+   "kind": "line",
+   "day": 1,
+   "ko": "네, 조교님. 작년처럼 마흔 개를 준비할까요?",
+   "mean": {
+    "mn": "За. Өнгөрсөн жилийнх шиг дөчин ширхэг бэлдэх үү?",
+    "en": "Sure, Mr. Park. Shall we make forty, like last year?"
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s13.mp3",
+    "cues": [
+     [
+      5.26,
+      9.92
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s13.3",
+   "kind": "line",
+   "day": 1,
+   "ko": "올해는 작년에 비해서 신입생이 많이 늘었어요. 예순 명쯤 올 거예요.",
+   "mean": {
+    "mn": "Энэ жил өнгөрсөн жилтэй харьцуулахад шинэ оюутан их нэмэгдсэн. Жар орчим хүн ирнэ.",
+    "en": "We have a lot more new students than last year. About sixty will come."
+   },
+   "who": "assist",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s13.mp3",
+    "cues": [
+     [
+      10.24,
+      14.37
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s13.4",
+   "kind": "line",
+   "day": 1,
+   "ko": "그럼 샌드위치도 예순 개로 할게요. 음료는 몇 잔 필요하세요?",
+   "mean": {
+    "mn": "Тэгвэл сэндвичээ бас жар болгоё. Ундаа хэдэн аяга хэрэгтэй вэ?",
+    "en": "Then let's make it sixty sandwiches too. How many drinks do you need?"
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s13.mp3",
+    "cues": [
+     [
+      14.69,
+      19.54
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s13.5",
+   "kind": "line",
+   "day": 1,
+   "ko": "서른 잔만 주세요. 작년에는 음료가 반이나 남았거든요.",
+   "mean": {
+    "mn": "Гучин аяга л өгөөрэй. Өнгөрсөн жил ундааны тал нь үлдсэн юм.",
+    "en": "Just thirty, please. Last year half the drinks were left over."
+   },
+   "who": "assist",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s13.mp3",
+    "cues": [
+     [
+      19.86,
+      23.2
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s13.6",
+   "kind": "line",
+   "day": 1,
+   "ko": "네, 샌드위치 예순 개, 음료 서른 잔으로 적어 둘게요.",
+   "mean": {
+    "mn": "За, сэндвич жар, ундаа гучин аяга гэж тэмдэглэе.",
+    "en": "Got it. I'll put you down for sixty sandwiches and thirty drinks."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s13.mp3",
+    "cues": [
+     [
+      23.52,
+      28.52
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s21.1",
+   "kind": "line",
+   "day": 2,
+   "ko": "오늘은 샌드위치를 왜 이렇게 많이 만들었어요?",
+   "mean": {
+    "mn": "Өнөөдөр яагаад ийм олон сэндвич хийсэн юм бэ?",
+    "en": "Why did you make so many sandwiches today?"
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s21.mp3",
+    "cues": [
+     [
+      0.06,
+      2.67
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s21.2",
+   "kind": "line",
+   "day": 2,
+   "ko": "설문 결과에 따르면 아침에 샌드위치를 먹고 싶은 학생이 제일 많아요.",
+   "mean": {
+    "mn": "Санал асуулгын дүнгээс харахад өглөө сэндвич идэх хүсэлтэй оюутан хамгийн олон байна.",
+    "en": "According to the survey, more students want a sandwich in the morning than anything else."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s21.mp3",
+    "cues": [
+     [
+      2.99,
+      8.34
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s21.3",
+   "kind": "line",
+   "day": 2,
+   "ko": "몇 명한테 물어봤는데요?",
+   "mean": {
+    "mn": "Хэдэн хүнээс асуусан юм бэ?",
+    "en": "How many people did you ask?"
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s21.mp3",
+    "cues": [
+     [
+      8.66,
+      10.27
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s21.4",
+   "kind": "line",
+   "day": 2,
+   "ko": "삼백 명이 응답했어요. 그중에 백오십 명이 샌드위치를 골랐어요.",
+   "mean": {
+    "mn": "300 хүн хариулсан. Тэдний 150 нь сэндвич сонгосон.",
+    "en": "Three hundred responded, and 150 of them chose a sandwich."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s21.mp3",
+    "cues": [
+     [
+      10.59,
+      16.18
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s21.5",
+   "kind": "line",
+   "day": 2,
+   "ko": "반이나 되네요. 샐러드는요?",
+   "mean": {
+    "mn": "Тал нь байна шүү дээ. Салат яасан бэ?",
+    "en": "That's half! What about salad?"
+   },
+   "who": "harin",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s21.mp3",
+    "cues": [
+     [
+      16.5,
+      18.78
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s21.6",
+   "kind": "line",
+   "day": 2,
+   "ko": "샐러드는 십사 퍼센트밖에 안 돼서 조금만 준비했어요.",
+   "mean": {
+    "mn": "Салат ердөө 14 хувь байсан болохоор цөөхнийг л бэлдсэн.",
+    "en": "Only 14 percent picked salad, so we made just a little."
+   },
+   "who": "me",
+   "place": "counter",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s21.mp3",
+    "cues": [
+     [
+      19.1,
+      23.7
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s22.1",
+   "kind": "line",
+   "day": 2,
+   "ko": "설문 조사는 잘 끝났어요?",
+   "mean": {
+    "mn": "Санал асуулга амжилттай дууссан уу?",
+    "en": "Did the survey go well?"
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s22.mp3",
+    "cues": [
+     [
+      0.06,
+      2.04
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s22.2",
+   "kind": "line",
+   "day": 2,
+   "ko": "네, 교수님. 설문 결과에 따르면 저녁에는 커피나 음료를 찾는 학생이 제일 많습니다.",
+   "mean": {
+    "mn": "Тийм ээ, багш аа. Дүнгээс нь харахад орой кофе юм уу ундаа авах хүсэлтэй оюутан хамгийн олон байна.",
+    "en": "Yes, Professor. According to the results, more students want coffee or another drink in the evening than anything else."
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s22.mp3",
+    "cues": [
+     [
+      2.36,
+      10.28
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s22.3",
+   "kind": "line",
+   "day": 2,
+   "ko": "얼마나 많아요? 숫자로 말해 주면 좋겠어요.",
+   "mean": {
+    "mn": "Хэр олон бэ? Тоогоор хэлж өгвөл сайн байна.",
+    "en": "How many? I'd like to hear a number."
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s22.mp3",
+    "cues": [
+     [
+      10.6,
+      13.78
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s22.4",
+   "kind": "line",
+   "day": 2,
+   "ko": "응답한 학생의 오십사 퍼센트입니다. 그다음이 디저트로 이십오 퍼센트입니다.",
+   "mean": {
+    "mn": "Хариулсан оюутнуудын 54 хувь нь. Дараа нь амттан 25 хувьтай орсон.",
+    "en": "Fifty-four percent of those who responded. Dessert comes next at 25 percent."
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s22.mp3",
+    "cues": [
+     [
+      14.1,
+      20.76
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s22.5",
+   "kind": "line",
+   "day": 2,
+   "ko": "좋아요. 발표할 때도 어디에서 나온 숫자인지 먼저 말하세요. 그래야 듣는 사람이 믿어요.",
+   "mean": {
+    "mn": "Сайн байна. Илтгэл тавихдаа ч тэр тоо хаанаас гарсныг эхлээд хэлээрэй. Тэгж байж сонсож байгаа хүн итгэнэ.",
+    "en": "Good. When you present, start by saying where the numbers come from. That's what makes people trust them."
+   },
+   "who": "prof",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s22.mp3",
+    "cues": [
+     [
+      21.08,
+      27.25
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s22.6",
+   "kind": "line",
+   "day": 2,
+   "ko": "네, 조사한 방법부터 말씀드리겠습니다.",
+   "mean": {
+    "mn": "За, судалгааг яаж хийснээсээ эхэлж ярья.",
+    "en": "I will. I'll begin with how we did the survey."
+   },
+   "who": "me",
+   "place": "professor",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s22.mp3",
+    "cues": [
+     [
+      27.57,
+      31.27
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s23.1",
+   "kind": "line",
+   "day": 2,
+   "ko": "내일 아침에 빵이 좀 늦게 올 것 같아요.",
+   "mean": {
+    "mn": "Маргааш өглөө талх жаахан оройтож ирэх байх.",
+    "en": "The bread may be a little late tomorrow morning."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s23.mp3",
+    "cues": [
+     [
+      0.06,
+      2.96
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s23.2",
+   "kind": "line",
+   "day": 2,
+   "ko": "왜요? 무슨 일 있어요?",
+   "mean": {
+    "mn": "Яагаад? Юу болсон юм бэ?",
+    "en": "Why? Did something happen?"
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s23.mp3",
+    "cues": [
+     [
+      3.28,
+      5.24
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s23.3",
+   "kind": "line",
+   "day": 2,
+   "ko": "일기 예보에 따르면 새벽부터 눈이 많이 온다고 해요. 빵 가게에서도 삼십 분쯤 늦는다고 문자가 왔어요.",
+   "mean": {
+    "mn": "Цаг агаарын мэдээгээр үүрээс эхлэн их цас орно гэсэн. Талхны дэлгүүрээс ч 30 минут орчим хоцорно гэж мессеж ирсэн.",
+    "en": "According to the forecast, it will snow heavily starting early in the morning. The bakery texted too. They'll be about 30 minutes late."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s23.mp3",
+    "cues": [
+     [
+      5.56,
+      13.22
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s23.4",
+   "kind": "line",
+   "day": 2,
+   "ko": "그럼 샌드위치를 만들 시간이 모자라겠네요.",
+   "mean": {
+    "mn": "Тэгвэл сэндвич хийх цаг хүрэлцэхгүй нь дээ.",
+    "en": "Then we won't have enough time to make the sandwiches."
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s23.mp3",
+    "cues": [
+     [
+      13.54,
+      17.37
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s23.5",
+   "kind": "line",
+   "day": 2,
+   "ko": "네, 아침에 한 사람만 더 오면 될 것 같아요.",
+   "mean": {
+    "mn": "Тийм ээ. Өглөө нэг хүн нэмж ирчихвэл болох байх.",
+    "en": "Right. One more person in the morning should be enough."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s23.mp3",
+    "cues": [
+     [
+      17.69,
+      20.88
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s23.6",
+   "kind": "line",
+   "day": 2,
+   "ko": "제가 일곱 시까지 갈게요. 길이 미끄러울 테니까 조심해서 오세요.",
+   "mean": {
+    "mn": "Би 7 цаг гэхэд очъё. Зам гулгаатай байх болохоор болгоомжтой ирээрэй.",
+    "en": "I'll be there by seven. The roads will be icy, so be careful on your way."
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s23.mp3",
+    "cues": [
+     [
+      21.2,
+      25.56
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s31.1",
+   "kind": "line",
+   "day": 3,
+   "ko": "잠깐만요. 누구한테 물어봤는지가 빠졌어요. 그 말부터 해야 돼요.",
+   "mean": {
+    "mn": "Түр хүлээгээрэй. Хэнээс асууснаа орхигдуулчихлаа. Түүнээсээ эхлэх хэрэгтэй.",
+    "en": "Hold on. You left out who you asked. Start with that."
+   },
+   "who": "harin",
+   "place": "classroom",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s31.mp3",
+    "cues": [
+     [
+      0.06,
+      4.36
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s31.2",
+   "kind": "line",
+   "day": 3,
+   "ko": "네, 다시 할게요. 저희는 학생 삼백 명을 대상으로 설문 조사를 했습니다.",
+   "mean": {
+    "mn": "За, дахиад эхэлье. Бид 300 оюутнаас санал асуулга авсан.",
+    "en": "OK, let me start over. We surveyed 300 students."
+   },
+   "who": "me",
+   "place": "classroom",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s31.mp3",
+    "cues": [
+     [
+      4.68,
+      11.58
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s31.3",
+   "kind": "line",
+   "day": 3,
+   "ko": "좋아요. 이제 결과를 말해 보세요.",
+   "mean": {
+    "mn": "Сайн байна. Одоо дүнгээ хэлээрэй.",
+    "en": "Good. Now the results."
+   },
+   "who": "harin",
+   "place": "classroom",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s31.mp3",
+    "cues": [
+     [
+      11.9,
+      14.24
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s31.4",
+   "kind": "line",
+   "day": 3,
+   "ko": "학생들은 아침에는 샌드위치를 선호하는 반면 저녁에는 커피나 음료를 선호합니다.",
+   "mean": {
+    "mn": "Оюутнууд өглөө сэндвичийг илүүд үздэг бол орой кофе юм уу ундааг илүүд үздэг.",
+    "en": "Students prefer sandwiches in the morning, whereas in the evening they prefer coffee or other drinks."
+   },
+   "who": "me",
+   "place": "classroom",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s31.mp3",
+    "cues": [
+     [
+      14.56,
+      21.28
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s31.5",
+   "kind": "line",
+   "day": 3,
+   "ko": "비율도 같이 말해 주세요. 숫자가 없으면 차이가 얼마나 큰지 모르잖아요.",
+   "mean": {
+    "mn": "Хувийг нь ч хамт хэлээрэй. Тоогүй бол ялгаа нь хэр их байгааг мэдэхгүй шүү дээ.",
+    "en": "Give the percentages too. Without numbers, no one can tell how big the difference is."
+   },
+   "who": "harin",
+   "place": "classroom",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s31.mp3",
+    "cues": [
+     [
+      21.6,
+      26.45
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s31.6",
+   "kind": "line",
+   "day": 3,
+   "ko": "네, 샌드위치는 절반, 음료는 오십사 퍼센트라고 붙일게요.",
+   "mean": {
+    "mn": "За, сэндвич тал хувь, ундаа 54 хувь гэж нэмж хэлье.",
+    "en": "Right. I'll add that it's half for sandwiches and 54 percent for drinks."
+   },
+   "who": "me",
+   "place": "classroom",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s31.mp3",
+    "cues": [
+     [
+      26.77,
+      31.88
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s32.1",
+   "kind": "line",
+   "day": 3,
+   "ko": "보고서 잘 읽었어요. 그런데 이 문장은 친구한테 하는 말 같아요.",
+   "mean": {
+    "mn": "Тайланг чинь уншлаа, сайн болжээ. Гэхдээ энэ өгүүлбэр найзтайгаа ярьж байгаа юм шиг санагдлаа.",
+    "en": "I enjoyed your report. But this sentence sounds like you are talking to a friend."
+   },
+   "who": "assist",
+   "place": "department",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s32.mp3",
+    "cues": [
+     [
+      0.06,
+      3.5
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s32.2",
+   "kind": "line",
+   "day": 3,
+   "ko": "‘아침에는 많은데 저녁에는 적어요.’ 이 문장이요?",
+   "mean": {
+    "mn": "「아침에는 많은데 저녁에는 적어요」 гэсэн өгүүлбэр үү?",
+    "en": "You mean 「아침에는 많은데 저녁에는 적어요」?"
+   },
+   "who": "me",
+   "place": "department",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s32.mp3",
+    "cues": [
+     [
+      3.82,
+      7.89
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s32.3",
+   "kind": "line",
+   "day": 3,
+   "ko": "네. 보고서에는 ‘아침에는 많은 반면 저녁에는 적다.’ 이렇게 쓰는 게 좋아요.",
+   "mean": {
+    "mn": "Тийм ээ. Тайланд бол 「아침에는 많은 반면 저녁에는 적다」 гэж бичвэл дээр.",
+    "en": "Yes. In a report it is better to write 「아침에는 많은 반면 저녁에는 적다」."
+   },
+   "who": "assist",
+   "place": "department",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s32.mp3",
+    "cues": [
+     [
+      8.21,
+      13.43
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s32.4",
+   "kind": "line",
+   "day": 3,
+   "ko": "아, 그렇게 바꾸니까 정말 보고서 같네요.",
+   "mean": {
+    "mn": "Аа, тэгж өөрчлөхөөр үнэхээр тайлан шиг болж байна.",
+    "en": "Oh, when you change it like that, it really does sound like a report."
+   },
+   "who": "me",
+   "place": "department",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s32.mp3",
+    "cues": [
+     [
+      13.75,
+      18.02
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s32.5",
+   "kind": "line",
+   "day": 3,
+   "ko": "끝도 ‘적어요’가 아니라 ‘적다’로 맞춰 주세요. 한 글에서는 끝이 모두 같아야 해요.",
+   "mean": {
+    "mn": "Төгсгөлийг нь ч 「적어요」 биш 「적다」 болгоорой. Нэг бичвэрт төгсгөл бүгд ижил байх ёстой.",
+    "en": "End it with 「적다」, too, not 「적어요」. All the endings in one piece of writing should match."
+   },
+   "who": "assist",
+   "place": "department",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s32.mp3",
+    "cues": [
+     [
+      18.34,
+      23.1
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s32.6",
+   "kind": "line",
+   "day": 3,
+   "ko": "네, 나머지 문장도 고쳐서 내일 다시 보여 드릴게요.",
+   "mean": {
+    "mn": "За, бусад өгүүлбэрээ ч засаад маргааш дахин үзүүлье.",
+    "en": "I'll fix the other sentences too and show you again tomorrow."
+   },
+   "who": "me",
+   "place": "department",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s32.mp3",
+    "cues": [
+     [
+      23.42,
+      28.08
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s33.1",
+   "kind": "line",
+   "day": 3,
+   "ko": "설문 결과하고 실제 판매를 비교해 봤어요?",
+   "mean": {
+    "mn": "Санал асуулгын дүнг бодит борлуулалттай харьцуулж үзсэн үү?",
+    "en": "Have you compared the survey results with our actual sales?"
+   },
+   "who": "taeo",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s33.mp3",
+    "cues": [
+     [
+      0.06,
+      3.39
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s33.2",
+   "kind": "line",
+   "day": 3,
+   "ko": "네. 샌드위치는 아침마다 다 팔리는 반면 샐러드는 절반이 남습니다.",
+   "mean": {
+    "mn": "Тийм ээ. Сэндвич өглөө бүр дуусдаг бол салатны тал нь үлддэг.",
+    "en": "Yes. Sandwiches sell out every morning, whereas half of the salads are left over."
+   },
+   "who": "me",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s33.mp3",
+    "cues": [
+     [
+      3.71,
+      10.01
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s33.3",
+   "kind": "line",
+   "day": 3,
+   "ko": "그럼 샐러드는 그만 팔까요?",
+   "mean": {
+    "mn": "Тэгвэл салат зарахаа болих уу?",
+    "en": "Should we stop selling salads, then?"
+   },
+   "who": "taeo",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s33.mp3",
+    "cues": [
+     [
+      10.33,
+      12.22
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s33.4",
+   "kind": "line",
+   "day": 3,
+   "ko": "계속 팔면 좋겠습니다. 많지는 않지만 매일 샐러드만 찾는 손님이 있습니다.",
+   "mean": {
+    "mn": "Үргэлжлүүлээд зарвал сайн байна. Олон биш ч өдөр бүр зөвхөн салат авдаг үйлчлүүлэгч бий.",
+    "en": "I'd like us to keep selling them. There aren't many, but some customers come just for salad every day."
+   },
+   "who": "me",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s33.mp3",
+    "cues": [
+     [
+      12.54,
+      18.71
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s33.5",
+   "kind": "line",
+   "day": 3,
+   "ko": "좋아요. 샐러드를 지금의 절반만 만들고 샌드위치를 그만큼 늘리죠.",
+   "mean": {
+    "mn": "За. Салатаа одоогийнхоо талыг л хийгээд, сэндвичээ тэр хэмжээгээр нэмье.",
+    "en": "All right. Let's make half as many salads as we do now and add that many more sandwiches."
+   },
+   "who": "taeo",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s33.mp3",
+    "cues": [
+     [
+      19.03,
+      23.32
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s33.6",
+   "kind": "line",
+   "day": 3,
+   "ko": "네, 내일 아침부터 그렇게 준비하겠습니다.",
+   "mean": {
+    "mn": "За, маргааш өглөөнөөс тэгж бэлдье.",
+    "en": "OK. We'll do that starting tomorrow morning."
+   },
+   "who": "me",
+   "place": "meeting",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s33.mp3",
+    "cues": [
+     [
+      23.64,
+      26.92
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s41.1",
+   "kind": "line",
+   "day": 4,
+   "ko": "발표 자료는 다 됐어요?",
+   "mean": {
+    "mn": "Илтгэлийн материал бэлэн болсон уу?",
+    "en": "Is the presentation ready?"
+   },
+   "who": "taeo",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s41.mp3",
+    "cues": [
+     [
+      0.06,
+      1.65
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s41.2",
+   "kind": "line",
+   "day": 4,
+   "ko": "거의 다 됐어요. 그런데 표만 네 장이라서 좀 지루해 보여요.",
+   "mean": {
+    "mn": "Бараг бэлэн. Гэхдээ дөрвөн хуудас дан хүснэгт болохоор жаахан уйтгартай харагдаж байна.",
+    "en": "Almost. But it's four pages of nothing but tables, so it looks a bit dull."
+   },
+   "who": "me",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s41.mp3",
+    "cues": [
+     [
+      1.97,
+      7.98
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s41.3",
+   "kind": "line",
+   "day": 4,
+   "ko": "표를 그래프로 바꾸면 순위가 한눈에 보일 거예요.",
+   "mean": {
+    "mn": "Хүснэгтээ график болгочихвол эрэмбэ нь нэг дор харагдана.",
+    "en": "Turn the tables into graphs and the ranking will be clear at a glance."
+   },
+   "who": "taeo",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s41.mp3",
+    "cues": [
+     [
+      8.3,
+      11.59
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s41.4",
+   "kind": "line",
+   "day": 4,
+   "ko": "좋네요. 그럼 그래프 위에는 뭐라고 쓸까요?",
+   "mean": {
+    "mn": "Сайхан санаа байна. Тэгвэл графикийн дээр юу гэж бичих вэ?",
+    "en": "Good idea. What should I write above the graph?"
+   },
+   "who": "me",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s41.mp3",
+    "cues": [
+     [
+      11.91,
+      16.14
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s41.5",
+   "kind": "line",
+   "day": 4,
+   "ko": "‘학생 삼백 명에게 물어본 결과 아침에는 샌드위치가 일 위였다.’ 이렇게 한 줄이면 돼요.",
+   "mean": {
+    "mn": "“300 оюутнаас асуухад өглөө сэндвич 1-р байранд орсон” гэсэн нэг мөр л хангалттай.",
+    "en": "One line is enough: “We asked 300 students, and sandwiches came first in the morning.”"
+   },
+   "who": "taeo",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s41.mp3",
+    "cues": [
+     [
+      16.46,
+      22.22
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s41.6",
+   "kind": "line",
+   "day": 4,
+   "ko": "네, 나머지 숫자는 말로 설명할게요.",
+   "mean": {
+    "mn": "За, бусад тоог нь ярьж тайлбарлая.",
+    "en": "OK. I'll explain the other numbers as I talk."
+   },
+   "who": "me",
+   "place": "office",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s41.mp3",
+    "cues": [
+     [
+      22.54,
+      26.51
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s42.1",
+   "kind": "line",
+   "day": 4,
+   "ko": "샐러드를 반으로 줄였다고 들었어요. 손님이 줄지는 않았어요?",
+   "mean": {
+    "mn": "Салатаа хоёр дахин багасгасан гэж сонслоо. Үйлчлүүлэгч цөөрөөгүй юү?",
+    "en": "I heard you're making half as many salads. Did you lose any customers?"
+   },
+   "who": "prof",
+   "place": "hallway",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s42.mp3",
+    "cues": [
+     [
+      0.06,
+      4.52
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s42.2",
+   "kind": "line",
+   "day": 4,
+   "ko": "사흘 동안 지켜본 결과 손님 수에는 변화가 없었습니다. 남는 샐러드만 없어졌습니다.",
+   "mean": {
+    "mn": "Гурван өдөр ажиглаж үзэхэд үйлчлүүлэгчийн тоонд өөрчлөлт гараагүй. Зөвхөн илүүддэг байсан салат л байхгүй болсон.",
+    "en": "We watched for three days, and the number of customers didn't change. The only thing that disappeared was the leftover salad."
+   },
+   "who": "me",
+   "place": "hallway",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s42.mp3",
+    "cues": [
+     [
+      4.84,
+      11.85
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s42.3",
+   "kind": "line",
+   "day": 4,
+   "ko": "샐러드를 사러 왔다가 그냥 간 사람은요?",
+   "mean": {
+    "mn": "Салат авах гэж ирээд хоосон буцсан хүн байв уу?",
+    "en": "What about people who came for a salad and left without one?"
+   },
+   "who": "prof",
+   "place": "hallway",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s42.mp3",
+    "cues": [
+     [
+      12.17,
+      14.89
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s42.4",
+   "kind": "line",
+   "day": 4,
+   "ko": "두 명 있었습니다.",
+   "mean": {
+    "mn": "Хоёр хүн байсан.",
+    "en": "There were two."
+   },
+   "who": "me",
+   "place": "hallway",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s42.mp3",
+    "cues": [
+     [
+      15.21,
+      16.63
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s42.5",
+   "kind": "line",
+   "day": 4,
+   "ko": "그것도 발표에 넣으세요. 좋은 이야기만 하면 듣는 사람이 결과를 안 믿어요.",
+   "mean": {
+    "mn": "Түүнийгээ ч илтгэлдээ оруулаарай. Сайн талыг нь л яривал сонсож байгаа хүн дүнд чинь итгэхгүй.",
+    "en": "Put that in the presentation too. If you share only the good parts, people won't trust your results."
+   },
+   "who": "prof",
+   "place": "hallway",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s42.mp3",
+    "cues": [
+     [
+      16.95,
+      21.95
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s42.6",
+   "kind": "line",
+   "day": 4,
+   "ko": "네, 마지막 장에 그대로 적겠습니다.",
+   "mean": {
+    "mn": "За, сүүлийн хуудсанд яг байгаагаар нь бичье.",
+    "en": "I will. I'll write it on the last page exactly as it happened."
+   },
+   "who": "me",
+   "place": "hallway",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s42.mp3",
+    "cues": [
+     [
+      22.27,
+      25.77
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s43.1",
+   "kind": "line",
+   "day": 4,
+   "ko": "재료를 확인한 결과 참치가 다섯 캔밖에 안 남았어요.",
+   "mean": {
+    "mn": "Орцоо шалгаж үзэхэд туна ердөө таван лааз үлдсэн байна.",
+    "en": "I checked our supplies, and there are only five cans of tuna left."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s43.mp3",
+    "cues": [
+     [
+      0.06,
+      4.32
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s43.2",
+   "kind": "line",
+   "day": 4,
+   "ko": "월요일 아침에는 몇 캔이 필요해요?",
+   "mean": {
+    "mn": "Даваа гарагийн өглөө хэдэн лааз хэрэгтэй вэ?",
+    "en": "How many do we need for Monday morning?"
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s43.mp3",
+    "cues": [
+     [
+      4.64,
+      7.34
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s43.3",
+   "kind": "line",
+   "day": 4,
+   "ko": "지난주 판매 자료를 보면 여덟 캔은 있어야 해요.",
+   "mean": {
+    "mn": "Өнгөрсөн долоо хоногийн борлуулалтаас харахад наад зах нь найман лааз байх хэрэгтэй.",
+    "en": "Going by last week's sales, we need at least eight."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s43.mp3",
+    "cues": [
+     [
+      7.66,
+      11.35
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s43.4",
+   "kind": "line",
+   "day": 4,
+   "ko": "지금 주문하면 월요일 전에 와요?",
+   "mean": {
+    "mn": "Одоо захиалбал даваа гарагаас өмнө ирэх үү?",
+    "en": "If we order now, will they come before Monday?"
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s43.mp3",
+    "cues": [
+     [
+      11.67,
+      14.45
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s43.5",
+   "kind": "line",
+   "day": 4,
+   "ko": "주말에는 배달을 안 해요. 시장에서 사 와야 할 것 같아요.",
+   "mean": {
+    "mn": "Амралтын өдрүүдэд хүргэлт хийдэггүй. Захаас авч ирэх хэрэгтэй болох нь.",
+    "en": "They don't deliver on weekends. I think someone has to go to the market."
+   },
+   "who": "subin",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s43.mp3",
+    "cues": [
+     [
+      14.77,
+      18.69
+     ]
+    ]
+   }
+  },
+  {
+   "id": "u14.u14-s43.6",
+   "kind": "line",
+   "day": 4,
+   "ko": "내일 시장 앞을 지나가니까 제가 세 캔 사 올게요.",
+   "mean": {
+    "mn": "Би маргааш захын хажуугаар өнгөрөх болохоор гурван лааз аваад ирье.",
+    "en": "I'm passing the market tomorrow, so I'll pick up three cans."
+   },
+   "who": "me",
+   "place": "chat",
+   "sound": {
+    "url": "../synk-level/content/u14/audio/s43.mp3",
+    "cues": [
+     [
+      19.01,
+      22.81
+     ]
+    ]
+   }
+  }
+ ]
+}
