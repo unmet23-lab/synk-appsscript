@@ -147,17 +147,21 @@ function saveCredentialInteractive() {
 
 // ── 표지 그림(12-25) ──
 // 우리 표지는 PNG가 많고 이름만 JPG인 영상도 있다(12-14 현장 노트). 확장자를 믿지 않고 첫 장면을 JPEG로 굽는다.
-function coverJpeg(file) {
+// 계획을 짤 때(최종 확인을 견준 그때)의 표지에서 바뀌었으면, 표지만 빼고 거는 대신 영상 올리기처럼 멈춘다.
+const fileSha = (file) => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+function coverJpeg({ path: file, sha256 }) {
   const r = spawnSync(process.env.SYNK_FFMPEG_EXE || 'ffmpeg', ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=min(1080\\,iw):-2',
     '-pix_fmt', 'yuvj420p', '-q:v', '2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'], { windowsHide: true, timeout: 60000, maxBuffer: 32 * 1024 * 1024 });
+  if (fileSha(file) !== sha256) throw new Error('검사 뒤 표지가 바뀌었다 — 다시 검사');
+  if (r.error && r.error.code !== 'ENOBUFS') throw new Error(`표지 변환을 돌리지 못함(${r.error.code || r.error.message})`); // 시간 초과 같은 이 PC의 사정이라 다음 회차에 다시 한다
   if (r.status !== 0 || !r.stdout?.length || r.stdout.length > COVER_BYTES) throw Object.assign(new Error('표지 그림을 JPEG로 바꾸지 못함'), { code: 'COVER_FILE' });
   return r.stdout;
 }
 
 // 게시결과 줄의 표지 칸. 까닭이 없으면 앞 예약이 남긴 두 칸을 지운다(JSON으로 쓸 때 빠진다). 아침 점검이 읽는다 — 페이스북 판과 같은 칸이다(tools/브라우저예약.mjs).
 const coverFields = (까닭, 때) => ({ coverSkipped: 까닭 ? true : undefined, 표지빠짐: 까닭 ? { 때: 때 || new Date().toISOString(), 까닭 } : undefined });
-// 시각이 돼 보낼 때 메타가 표지를 거절해 서버가 표지만 빼고 올린 판
-const droppedCover = (job) => (job?.coverDropped === true ? coverFields('인스타그램이 표지 그림을 받지 않음', job.publishedAt) : {});
+// 시각이 돼 보낼 때 메타가 표지를 거절해 서버가 표지만 빼고 올린 판. 때는 조회할 때마다 같아야 아침 점검이 한 번만 알린다(게시 시각을 모르면 예약 시각).
+const droppedCover = (job) => (job?.coverDropped === true ? coverFields('인스타그램이 표지 그림을 받지 않음', job.publishedAt || job.scheduledAt) : {});
 
 // ── 작업실 API ──
 class Workspace {
@@ -227,11 +231,11 @@ class Workspace {
     return data;
   }
 
-  async uploadCover(file, label) {
-    const name = path.basename(file).replace(/\.[^.]*$/, '') + '.jpg';
+  async uploadCover(cover, label) {
+    const name = path.basename(cover.path).replace(/\.[^.]*$/, '') + '.jpg';
     const r = await this.fetch(this.base + '/api/social/media', { method: 'POST', redirect: 'error',
       headers: this.headers({ 'content-type': COVER_TYPE, 'x-file-name': encodeURIComponent(name), 'x-version-label': encodeURIComponent(label.slice(0, 90)) }),
-      body: coverJpeg(file), signal: AbortSignal.timeout(120000) });
+      body: coverJpeg(cover), signal: AbortSignal.timeout(120000) });
     return this.parse(r, '표지 올리기');
   }
 }
@@ -529,7 +533,7 @@ function planBundle(bundle, workspace, opts = {}) {
       const coverAt = Number(plate.raw.표지시각);
       if (Number.isFinite(coverAt) && coverAt >= 0) options.thumbnailTimestamp = Math.round(coverAt * 1000);
       if (plate.cover) {
-        if (cap.coverMediaTypes?.includes(COVER_TYPE)) row.cover = { path: plate.cover, rel: 묶음.rel(bundle, plate.cover) };
+        if (cap.coverMediaTypes?.includes(COVER_TYPE)) row.cover = { path: plate.cover, rel: 묶음.rel(bundle, plate.cover), sha256: fileSha(plate.cover) };
         else row.coverMissed = '작업실 서버가 표지 그림을 함께 보내지 못함';
       } else if (plate.coverMissing) row.coverMissed = '표지 파일이 없음';
     }
@@ -760,8 +764,9 @@ async function registerLocked(bundle, ws, rows, opts = {}) {
       row.variant.media = [{ assetId: state.자산[row.video.rel] }];
       if (!row.cover) continue;
       try {
-        state.자산[row.cover.rel] ??= (await ws.uploadCover(row.cover.path, `${bundle.name} · 표지`)).asset.id;
-        row.variant.cover = { assetId: state.자산[row.cover.rel] };
+        const key = `표지 ${row.cover.rel}`; // 표지 칸이 영상 파일을 가리켜도 영상 자산과 섞이지 않게
+        state.자산[key] ??= (await ws.uploadCover(row.cover, `${bundle.name} · 표지`)).asset.id;
+        row.variant.cover = { assetId: state.자산[key] };
       } catch (error) {
         // 표지 파일이 문제면 표지만 빼고 건다. 연결이나 로그인이 문제면 영상 올리기처럼 멈추고 다음 회차에 다시 한다.
         if (error.code !== 'COVER_FILE' && ![400, 409, 413, 415].includes(error.status)) throw error;
@@ -907,7 +912,7 @@ async function registerLocked(bundle, ws, rows, opts = {}) {
     const live = liveJobs.get(row.account);
     return { 계정: row.account, 상태: reviewFlow ? '승인 대기' : (live ? STATUS(live) : '예약됨'), ...(reviewFlow ? {} : { 승인: autoNote }),
     시각: row.time, 방법: '작업실', 작업: state.판.find((p) => p.계정 === row.account)?.작업 || null,
-    ...(shas[row.video.rel] ? { 지문: shas[row.video.rel] } : {}), ...(row.platform === 'instagram' ? coverFields(row.coverMissed) : {}),
+    ...(shas[row.video.rel] ? { 지문: shas[row.video.rel] } : {}), ...(row.platform === 'instagram' ? { ...coverFields(row.coverMissed), ...droppedCover(live) } : {}),
     ...(row.notes.length ? { 후속: row.notes } : {}) };
   }));
   if (!reviewFlow) return { post, jobs, url: null, expiresAt: null, rows: eligible, archived, autoPublish: true };

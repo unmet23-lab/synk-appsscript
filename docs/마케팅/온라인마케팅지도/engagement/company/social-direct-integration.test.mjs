@@ -108,5 +108,7 @@ test('올린 표지 그림은 승인과 예약을 거쳐 릴스와 함께 나가
   assert.match(post.variants[0].cover.sha256,/^[a-f0-9]{64}$/);assert.deepEqual([post.variants[0].cover.width,post.variants[0].cover.height],[1080,1350],'크기는 서버가 파일을 직접 읽어 채운다');
   await f.app.scanSocialPublishing();const saved=f.app.store.get('socialPublishJobs',job.id);assert.equal(saved.status,'published',JSON.stringify(saved));assert.equal(saved.coverDropped,undefined);
   assert.equal(f.grants.length,2);for(const grant of f.grants)assert.equal((await fetch(f.base+new URL(grant).pathname)).status,404);
-  assert.equal((await f.api(f.outsider,'/api/social/posts',{title:'남의 표지',body:'문구',variants:[{channelId:'channel',format:'reel',cover:post.variants[0].cover}]})).status,403);
+  const save=cover=>f.api(f.member,'/api/social/posts',{title:'표지 권한',body:'문구',variants:[{channelId:'channel',format:'reel',media:[f.asset(true)],cover}]}),theirs=f.asset();
+  f.app.store.put('socialMedia',theirs.assetId,{...f.app.store.get('socialMedia',theirs.assetId),ownerId:f.outsider.id,teamId:'b'});
+  assert.equal((await save(f.asset())).status,200);assert.equal((await save(theirs)).status,403,'같은 사람이 같은 계정에 올려도 남의 표지는 싣지 못한다');
 });

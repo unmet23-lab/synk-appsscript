@@ -285,15 +285,20 @@ test('fail-closed (GA2-부분게시): 확인 실패 뒤 원고 취소가 200이�
 test('슬롯이 임박해 상세 조회 전에 한 판이 이미 게시됨으로 넘어가도 취소하지 않고 게시결과에 「게시됨」을 적는다', async (t) => {
   const f = await fixture(t);
   let once = false;
-  const ws = wrapWs(f.ws, { get: (p, r) => (isDetail(p) && !once && (once = true) ? { ...r, jobs: (r.jobs || []).map((j) => (j.channelId === 'ig' ? { ...j, status: 'published', reviewWaiting: false } : j)) } : r) });
+  const ws = wrapWs(f.ws, { get: (p, r) => (isDetail(p) && !once && (once = true) ? { ...r, jobs: (r.jobs || []).map((j) => (j.channelId === 'ig' ? { ...j, status: 'published', reviewWaiting: false, coverDropped: true } : j)) } : r) });
   const bundle = 묶음.load(f.dir);
-  const done = await f.예약.register(bundle, ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), {});
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  const done = await f.예약.register(bundle, ws, rows, {});
   assert.equal(done.autoPublish, true);
   const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
   assert.equal('실패' in state, false);
   assert.ok(f.app.store.all('socialPublishJobs').every((j) => j.status === 'scheduled'), '헛실패로 취소하지 않는다');
   const result = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '게시결과.json'), 'utf8'));
   assert.deepEqual(result.판.map((p) => [p.계정, p.상태]), [['yuhobuilds-instagram', '게시됨'], ['yuhobuilds-youtube', '예약됨']]);
+  // 그사이 인스타그램이 표지를 받지 않아 빼고 나갔으면 그 사실도 첫 줄부터 남는다. 게시 시각을 아직 모르면 예약 시각을 쓴다.
+  assert.equal(result.판[0].표지빠짐.까닭, '인스타그램이 표지 그림을 받지 않음');
+  assert.equal(Date.parse(result.판[0].표지빠짐.때), Date.parse(rows[0].time));
+  assert.equal('표지빠짐' in result.판[1], false);
 });
 
 test('최종 확인 대상이 아닌 편(LAB 12-04 이전 편)은 게시결과 「승인」에 최종 확인 통과라고 적지 않는다', async (t) => {
@@ -1165,8 +1170,8 @@ test('인스타 표지 그림은 JPEG로 바뀌어 릴스와 함께 나가고, �
   const [row] = resultRows(f);
   assert.equal('coverSkipped' in row || '표지빠짐' in row, false);
   const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
-  assert.deepEqual(Object.keys(state.자산), ['docs/마케팅/yuhobuilds_시험_20261021/remotion/out/a_final.mp4', rows[0].cover.rel]);
-  const asset = f.app.store.get('socialMedia', state.자산[rows[0].cover.rel]);
+  assert.deepEqual(Object.keys(state.자산), ['docs/마케팅/yuhobuilds_시험_20261021/remotion/out/a_final.mp4', '표지 ' + rows[0].cover.rel]);
+  const asset = f.app.store.get('socialMedia', state.자산['표지 ' + rows[0].cover.rel]);
   assert.deepEqual([asset.mimeType, asset.fileName, asset.width, asset.height], ['image/jpeg', 'cover.jpg', 1080, 1920]);
 
   f.server.answer = { coverDropped: true };
@@ -1220,7 +1225,18 @@ test('표지 그림을 실을 수 없으면 표지 없이 예약하고 까닭을
   await assert.rejects(걸기(bundle, 가로챔(async () => { throw new TypeError('fetch failed'); })), /fetch failed/);
   assert.equal(f.app.store.all('socialPosts').length, posts);
   assert.equal(fs.existsSync(path.join(f.dir, '게시', '작업실.json')), false);
+  // 변환 도구가 돌지 않는 것도, 계획(최종 확인 대조) 뒤에 표지가 바뀐 것도 표지만 빼고 넘어가지 않고 멈춘다.
+  process.env.SYNK_FFMPEG_EXE = path.join(f.root, '없는-ffmpeg');
+  try { await assert.rejects(걸기(bundle), /표지 변환을 돌리지 못함\(ENOENT\)/); } finally { delete process.env.SYNK_FFMPEG_EXE; }
+  const 계획 = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), 원본 = fs.readFileSync(계획[0].cover.path);
+  fs.appendFileSync(계획[0].cover.path, '바뀐 표지');
+  await assert.rejects(f.예약.register(bundle, 연결({ upload }), 계획, {}), /검사 뒤 표지가 바뀌었다/);
+  fs.writeFileSync(계획[0].cover.path, 원본);
+  assert.equal(f.app.store.all('socialPosts').length, posts);
+  assert.equal(fs.existsSync(path.join(f.dir, '게시', '작업실.json')), false);
   const { row, cover } = await 걸기(bundle);
   assert.equal(cover.mimeType, 'image/jpeg');
   assert.equal('coverSkipped' in row || '표지빠짐' in row, false);
+  // 표지 칸이 영상 파일을 가리키면 첫 장면을 JPEG로 따로 올린다(영상 자산을 표지로 잘못 쓰지 않는다).
+  assert.equal((await 걸기(withCover(f, undefined, { 표지: 'docs/마케팅/yuhobuilds_시험_20261021/remotion/out/a_final.mp4' }))).cover.mimeType, 'image/jpeg');
 });

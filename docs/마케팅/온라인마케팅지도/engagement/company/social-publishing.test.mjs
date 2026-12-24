@@ -574,6 +574,17 @@ test('표지를 빼고 나간 게시물은 작업에 남고, 표지까지 나간
   }
 });
 
+test('표지를 뺀 사실은 결과를 기다리는 동안에도 남고, 게시되지 않고 끝나면 지워져 다음 시도에 옮지 않는다',async t=>{
+  let answer={status:'processing',coverDropped:true};
+  const f=await fixture(t,{publish:async()=>answer,status:async()=>{if(!answer)throw Error('lost');return answer;}}),saved=id=>f.store.get('socialPublishJobs',id),act=(id,input)=>f.service.jobAction(f.users.manager,id,input);
+  const run=async()=>{answer={status:'processing',coverDropped:true};const [job]=f.schedule(f.approve(f.create(reelPost({cover:coverRef}))));await f.service.tick();assert.deepEqual([saved(job.id).status,saved(job.id).coverDropped],['processing',true]);return job.id;};
+  const lost=await run();answer=null;await act(lost,{action:'reconcile'});assert.deepEqual([saved(lost).status,saved(lost).coverDropped],['unknown',true]);
+  await act(lost,{action:'manual_complete',publicationUrl:'https://www.instagram.com/p/ABCDE/',publishedAt:'2026-10-13T00:00:00.000Z'});
+  assert.equal(saved(lost).coverDropped,true);assert.match(saved(lost).message,/영상 속 장면이 표지로 나갔어요/);
+  const failed=await run();answer={status:'failed',definitive:true,retryable:true,coverDropped:true};await act(failed,{action:'reconcile'});
+  assert.equal(saved(failed).status,'failed');assert.equal(Object.hasOwn(saved(failed),'coverDropped'),false);
+});
+
 test('SNS 앱에서 마무리하는 예약은 승인한 표지 그림도 파일로 내준다',async t=>{
   const f=await fixture(t),post=f.approve(f.create(reelPost({cover:coverRef,options:{notifyOnly:true}}))),[job]=f.schedule(post),{media}=f.service.get(f.users.manager,post.id).jobs[0].handoff;
   assert.deepEqual(media.map(m=>[m.id,m.role]),[['film',undefined],['cover','cover']]);assert.deepEqual(Object.keys(media[0]),['id','assetId','url','type','mimeType','sha256']);

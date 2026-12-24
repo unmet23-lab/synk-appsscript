@@ -174,7 +174,7 @@ export function createSocialDirectMeta({store,fetchImpl=globalThis.fetch,clock=(
       if([401,403].includes(status)||[102,190,200,283,459].includes(code))throw fail('AUTH_REQUIRED','SNS의 게시 권한이나 토큰을 다시 연결해 주세요.');
       // Codes 1 and 2 ("unknown error", "service temporarily unavailable") do not say whether the write happened.
       if(final&&[1,2].includes(code))throw fail('META_TRANSIENT','Meta가 일시적인 오류를 알려 왔어요. 처리됐는지 확인하기 전까지 다시 보내지 않아요.',502,{uncertain:true});
-      if(status<200||status>=300||data?.error)throw fail('META_REQUEST_REJECTED','Meta가 이 요청을 거절했어요. 계정 권한과 미디어 규격을 확인해 주세요.',409);
+      if(status<200||status>=300||data?.error)throw fail('META_REQUEST_REJECTED','Meta가 이 요청을 거절했어요. 계정 권한과 미디어 규격을 확인해 주세요.',409,{transient:[1,2].includes(code)||data?.error?.is_transient===true});
       if(method==='GET')assert();return data;
     }
     if(channel.platform==='facebook'&&credentials.authType==='facebook-user'){
@@ -190,7 +190,7 @@ export function createSocialDirectMeta({store,fetchImpl=globalThis.fetch,clock=(
   const recheck=row=>row.status==='preparing'&&row.errorCode==='MEDIA_DELIVERY_BUSY'?RECHECK[0]:['processing','creating'].includes(row.status)&&row.processingChecks>0?RECHECK[row.processingChecks-1]:undefined;
   const view=row=>result(['preparing','creating'].includes(row.status)?'processing':row.status==='submitting'?'uncertain':row.status,row.message||'Meta 게시 결과를 확인하고 있어요.',{providerId:row.providerId||null,requestId:row.id,url:row.url||null,publishedAt:row.publishedAt||null,observedAt:row.observedAt||null,errorCode:row.errorCode||null,retryable:row.retryable===true,definitive:row.definitive===true,nextRetryAt:row.nextRetryAt||null,...(row.cover==='dropped'?{coverDropped:true}:{}),...(recheck(row)?{checkAfterMs:recheck(row)}:{})});
   function update(id,changes,claim){return transaction(()=>{const row=store.get(JOBS,id);if(!row||claim&&row.claimToken!==claim||row.status==='published'&&changes.status!=='published'||changes.status==='processing'&&!['preparing','creating','processing'].includes(row.status))return row;const next={...row,...changes,updatedAt:now()};store.put(JOBS,id,next);return next;});}
-  function failure(id,error){const row=store.get(JOBS,id),safe=safeError(error);if(!row)return result('failed',safe.message,{errorCode:safe.code});if(['published','uncertain'].includes(row.status)||error.code==='PREPARATION_SUPERSEDED')return view(row);if(row.status==='processing'&&error.code==='PUBLISH_CANCELLED')return view(update(id,{message:'게시 준비 확인이 중단돼 다음 확인에서 이어서 봐요.'}));if(row.status==='submitting'&&(!error.finalWrite||error.uncertain||!error.providerSafe))return view(update(id,{status:'uncertain',message:'게시됐는지 알 수 없어요. SNS 원문을 확인하기 전까지 다시 보내지 않아요.',errorCode:'SUBMISSION_RESULT_UNKNOWN',definitive:false,retryable:false}));if(row.providerId)return view(update(id,{status:'submitted',message:'게시 접수 ID는 받았지만 원문 확인을 마치지 못했어요. 다시 보내지 않고 결과만 확인해요.',errorCode:safe.code,proofChecks:error.proofCheck?(row.proofChecks||0)+1:row.proofChecks||0,definitive:false,retryable:false}));if(row.status==='preparing'&&error.busy){const checks=(row.busyChecks||0)+1;if(checks<BUSY_CHECKS)return view(update(id,{message:safe.message,errorCode:safe.code,busyChecks:checks,retryable:true}));return view(update(id,{status:'failed',message:'게시 파일 전달이 계속 바빠 준비를 멈췄어요. 공개 게시 요청은 보내지 않았으니 다시 예약할 수 있어요.',errorCode:'MEDIA_DELIVERY_BUSY',definitive:true,retryable:true}));}return view(update(id,{status:'failed',message:safe.message,errorCode:safe.code,definitive:true,retryable:safe.retryable,nextRetryAt:safe.nextRetryAt}));}
+  function failure(id,error){const row=store.get(JOBS,id),safe=safeError(error);if(!row)return result('failed',safe.message,{errorCode:safe.code});if(['published','uncertain'].includes(row.status)||error.code==='PREPARATION_SUPERSEDED'||row.status==='creating'&&row.cover==='dropped'&&error.claim!==row.claimToken)return view(row);if(row.status==='processing'&&error.code==='PUBLISH_CANCELLED')return view(update(id,{message:'게시 준비 확인이 중단돼 다음 확인에서 이어서 봐요.'}));if(row.status==='submitting'&&(!error.finalWrite||error.uncertain||!error.providerSafe))return view(update(id,{status:'uncertain',message:'게시됐는지 알 수 없어요. SNS 원문을 확인하기 전까지 다시 보내지 않아요.',errorCode:'SUBMISSION_RESULT_UNKNOWN',definitive:false,retryable:false}));if(row.providerId)return view(update(id,{status:'submitted',message:'게시 접수 ID는 받았지만 원문 확인을 마치지 못했어요. 다시 보내지 않고 결과만 확인해요.',errorCode:safe.code,proofChecks:error.proofCheck?(row.proofChecks||0)+1:row.proofChecks||0,definitive:false,retryable:false}));if(row.status==='preparing'&&error.busy){const checks=(row.busyChecks||0)+1;if(checks<BUSY_CHECKS)return view(update(id,{message:safe.message,errorCode:safe.code,busyChecks:checks,retryable:true}));return view(update(id,{status:'failed',message:'게시 파일 전달이 계속 바빠 준비를 멈췄어요. 공개 게시 요청은 보내지 않았으니 다시 예약할 수 있어요.',errorCode:'MEDIA_DELIVERY_BUSY',definitive:true,retryable:true}));}return view(update(id,{status:'failed',message:safe.message,errorCode:safe.code,definitive:true,retryable:safe.retryable,nextRetryAt:safe.nextRetryAt}));}
   const fingerprint=input=>hash({post:input.post,variant:input.variant,contentVersion:input.job.contentVersion,approvalHash:input.job.approvalHash});
   async function authorize(input,continuation=false){if(typeof authorizePublish!=='function')throw fail('PUBLISH_AUTHORIZATION_REQUIRED','발행 승인 검증이 연결되지 않았어요.');await authorizePublish({...input,continuation});if(input.signal?.aborted)throw fail('PUBLISH_CANCELLED','게시 준비가 중단됐어요.');}
   async function mediaUrl(ref,input,continuation=false){
@@ -258,15 +258,17 @@ export function createSocialDirectMeta({store,fetchImpl=globalThis.fetch,clock=(
   }
   // 표지 그림을 함께 보낸 준비 파일을 Meta가 처리하지 못했다. 공개 게시 요청을 보내기 전이라 겹쳐 올라갈 일이 없으니, 표지 때문에 게시를
   // 놓치지 않게 표지만 빼고 한 번 더 준비한다(cover: sent → dropped). 뺀 뒤에도 실패하면 영상 문제라 그대로 실패로 끝난다.
+  // 오류에 실은 claim은 이 준비를 맡은 실행의 것이라는 표시다. 다른 실행의 오류는 failure()가 이 준비를 건드리지 못하게 막는다.
   async function prepareWithoutCover(row,input,account,continuation){
     const id=row.id,channel=liveChannel(input.channel),prepared=validate(input),videoUrl=await mediaUrl(prepared.media[0],input,continuation);account.check();await authorize(input,continuation);
     const claim=randomUUID(),won=transaction(()=>{const live=store.get(JOBS,id);if(live.status!=='processing'||live.containerId!==row.containerId||live.updatedAt!==row.updatedAt)return false;store.put(JOBS,id,{...live,status:'creating',cover:'dropped',claimToken:claim,updatedAt:now()});return true;});if(!won)return view(store.get(JOBS,id));
     let created;try{created=await account.api(channel.externalId+'/media',reelParams(prepared,videoUrl),'POST');}catch(error){
-      // 요청이 나가지 않았거나 요청 한도에 잠시 막혔다. 앞 상태로 되돌려 다음 확인에서 다시 한다.
-      if(error.preSend||error.retryable)transaction(()=>{const live=store.get(JOBS,id);if(live?.status==='creating'&&live.claimToken===claim)store.put(JOBS,id,{...live,status:'processing',cover:'sent',updatedAt:now()});});
-      throw error;
+      // 준비 파일은 공개되지 않으니 다시 만들어도 겹쳐 올라가지 않는다. 요청 한도, 끊긴 연결처럼 분명한 거절이 아니면 앞 상태로 되돌려 다음 확인에서 다시 한다.
+      const again=error.retryable||error.uncertain||error.transient||error.code==='PUBLISH_CANCELLED';
+      if(again)transaction(()=>{const live=store.get(JOBS,id);if(live?.status==='creating'&&live.claimToken===claim)store.put(JOBS,id,{...live,status:'processing',cover:'sent',updatedAt:now()});});
+      throw Object.assign(error,{claim},again?{retryable:true}:{});
     }
-    if(!graphId(created.id))throw fail('CONTAINER_ID_MISSING','릴스 준비 ID를 받지 못했어요. 공개 게시 요청은 보내지 않았어요.');
+    if(!graphId(created.id))throw Object.assign(fail('CONTAINER_ID_MISSING','릴스 준비 ID를 받지 못했어요. 공개 게시 요청은 보내지 않았어요.'),{claim});
     return view(update(id,{status:'processing',containerId:created.id,processingChecks:1,message:'Instagram이 표지 그림을 받지 않아 영상 속 장면을 표지로 다시 준비하고 있어요.'},claim));
   }
   async function advance(input,{continuation=false}={}){
@@ -291,7 +293,7 @@ export function createSocialDirectMeta({store,fetchImpl=globalThis.fetch,clock=(
     if(state.status_code==='ERROR'&&row.cover==='sent')return prepareWithoutCover(row,input,sessionValue,continuation);
     if(['ERROR','EXPIRED'].includes(state.status_code))throw fail('MEDIA_PROCESSING_FAILED','Meta가 파일을 처리하지 못했거나 준비 시간이 만료됐어요. 파일을 확인하고 새로 예약해 주세요.');
     if(state.status_code==='PUBLISHED')return view(update(id,{status:'uncertain',message:'Instagram은 준비 파일이 게시됐다고 응답했지만 게시물 ID를 확인하지 못했어요. SNS 원문을 확인해 주세요.',errorCode:'SUBMISSION_ID_UNKNOWN',definitive:false,retryable:false}));
-    if(state.status_code!=='FINISHED')return view(update(id,{status:'processing',message:'Meta가 미디어를 처리하고 있어요. 완료된 뒤 승인과 권한을 다시 확인해 게시해요.',processingChecks:(row.processingChecks||0)+1}));
+    if(state.status_code!=='FINISHED')return view(update(id,{status:'processing',message:'Meta가 미디어를 처리하고 있어요. 완료된 뒤 승인과 권한을 다시 확인해 게시해요.',processingChecks:(row.processingChecks||0)+1},row.claimToken));
     await authorize(input,continuation);sessionValue.check();
     const claim=randomUUID(),won=transaction(()=>{const live=store.get(JOBS,id);if(live.status!=='processing'||live.containerId!==row.containerId||live.updatedAt!==row.updatedAt)return false;store.put(JOBS,id,{...live,status:'submitting',claimToken:claim,submittedAt:now(),updatedAt:now()});return true;});if(!won)return view(store.get(JOBS,id));
     let response;try{response=await api(channel.externalId+'/media_publish',{creation_id:row.containerId},'POST',{final:true});}catch(error){
@@ -328,13 +330,14 @@ export function createSocialDirectMeta({store,fetchImpl=globalThis.fetch,clock=(
         if(prepared.media.length>1){for(let n=0;n<urls.length;n++){await authorize(input,continuation);account.check();const created=await account.api(channel.externalId+'/media',{image_url:urls[n],is_carousel_item:true,...(prepared.media[n].alt||prepared.options.altText?{alt_text:prepared.media[n].alt||prepared.options.altText}:{})},'POST');if(!graphId(created.id))throw fail('CONTAINER_ID_MISSING','사진 준비 ID를 받지 못했어요. 공개 게시 요청은 보내지 않았어요.');childIds.push(created.id);update(id,{childIds:[...childIds]},initial.claimToken);}update(id,{status:'processing',childIds},initial.claimToken);}
         else{
           const create=async cover=>{await authorize(input,continuation);account.check();return account.api(channel.externalId+'/media',prepared.reel?reelParams(prepared,urls[0],cover):{image_url:urls[0],caption:prepared.content,...(prepared.media[0]?.alt||prepared.options.altText?{alt_text:prepared.media[0]?.alt||prepared.options.altText}:{}),...(prepared.options.madeWithAi===true?{is_ai_generated:true}:{})},'POST');};
-          let created,cover=coverUrl?'sent':null;
-          try{created=await create(coverUrl);}catch(error){
-            // Meta가 요청을 거절했으면 준비 파일도 공개된 글도 없다. 표지 탓일 수 있으니 표지를 빼고 한 번만 다시 보낸다.
-            if(!coverUrl||error.code!=='META_REQUEST_REJECTED')throw error;
-            cover='dropped';created=await create(null);
-          }
-          if(!graphId(created.id))throw fail('CONTAINER_ID_MISSING','사진·릴스 준비 ID를 받지 못했어요. 공개 게시 요청은 보내지 않았어요.');update(id,{status:'processing',containerId:created.id,...(cover?{cover}:{})},initial.claimToken);
+          // Meta가 요청을 거절했으면 준비 파일도 공개된 글도 없다. 표지 탓일 수 있으니 표지를 빼고 한 번만 다시 보낸다.
+          // 일시 오류라고 알려 온 첫 거절은 표지 탓이 아니니 표지째 한 번 더 보낸다.
+          const attempt=async(cover,again=true)=>{try{return {created:await create(cover),cover};}catch(error){
+            if(!cover||error.code!=='META_REQUEST_REJECTED')throw error;
+            return error.transient&&again?attempt(cover,false):attempt(null);
+          }};
+          const {created,cover}=await attempt(coverUrl);
+          if(!graphId(created.id))throw fail('CONTAINER_ID_MISSING','사진·릴스 준비 ID를 받지 못했어요. 공개 게시 요청은 보내지 않았어요.');update(id,{status:'processing',containerId:created.id,...(coverUrl?{cover:cover?'sent':'dropped'}:{})},initial.claimToken);
         }
         return await advance(input,{continuation});
       }catch(error){

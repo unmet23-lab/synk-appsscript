@@ -463,6 +463,13 @@ test('Meta가 표지와 함께 보낸 준비 요청을 거절하면 표지만 �
   assert.equal(prepares(f)[1].params.get('video_url'),prepares(f)[0].params.get('video_url'));assert.equal(releases(f).length,1);
   assert.equal((await resume(f)).coverDropped,true,'나중에 다시 물어도 표지를 뺐다는 표시가 남는다');
 });
+test('일시 오류라고 알려 온 거절은 표지째 한 번 더 보내고, 또 거절될 때만 표지를 뺀다',async()=>{
+  for(const [times,error,cover] of [[1,{code:2},'sent'],[1,{code:-1,is_transient:true},'sent'],[2,{code:2},'dropped']]){
+    let left=times;const f=coverReel({},{handler:c=>c.path==='100/media'&&left-->0?json({error},400):undefined}),response=await f.provider.publish(f.input);
+    assert.equal(response.status,'published');assert.equal(response.coverDropped,cover==='dropped'||undefined);assert.equal(f.ledger().cover,cover);
+    assert.deepEqual(prepares(f).map(c=>c.params.has('cover_url')),cover==='sent'?[true,true]:[true,true,false]);assert.equal(releases(f).length,1);
+  }
+});
 test('표지를 빼도 거절되면 두 번에서 멈추고, 권한이나 연결 문제는 표지 탓으로 보지 않는다',async()=>{
   const both=coverReel({},{handler:c=>c.path==='100/media'?json({error:{code:100}},400):undefined}),rejected=await both.provider.publish(both.input);
   assert.equal(rejected.status,'failed');assert.equal(rejected.errorCode,'META_REQUEST_REJECTED');assert.equal(prepares(both).length,2);assert.equal(releases(both).length,0);
@@ -482,20 +489,47 @@ test('표지를 뺀 준비 파일까지 오류면 영상 문제로 끝내고, �
   const both=coverReel({},{handler:c=>/^60[12]$/.test(c.path)?json({id:c.path,status_code:'ERROR'}):undefined});
   assert.equal((await both.provider.publish(both.input)).status,'processing');const ended=await resume(both);
   assert.equal(ended.status,'failed');assert.equal(ended.errorCode,'MEDIA_PROCESSING_FAILED');assert.equal(prepares(both).length,2);assert.equal(releases(both).length,0);
+  const refused=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:'ERROR'}):c.path==='100/media'&&!c.params.has('cover_url')?json({error:{code:100}},400):undefined}),response=await refused.provider.publish(refused.input);
+  assert.equal(response.status,'failed');assert.equal(response.errorCode,'META_REQUEST_REJECTED');assert.equal(refused.ledger().status,'failed');assert.equal(prepares(refused).length,2);assert.equal(releases(refused).length,0);
   const expired=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:'EXPIRED'}):undefined}),plain=fixture({format:'reel',media:[asset('video',MP4)],handler:c=>c.path==='601'?json({id:'601',status_code:'ERROR'}):undefined});
   for(const f of [expired,plain]){const response=await f.provider.publish(f.input);assert.equal(response.status,'failed');assert.equal(response.errorCode,'MEDIA_PROCESSING_FAILED');assert.equal(prepares(f).length,1);assert.equal(releases(f).length,0);}
 });
-test('표지를 빼고 다시 준비하다 요청 한도에 막히면 앞 상태로 돌아가 다음 확인에서 이어 간다',async()=>{
-  let limited=true;const f=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:'ERROR'}):c.path==='100/media'&&!c.params.get('cover_url')&&limited?json({error:{code:4}},400):undefined});
-  assert.equal((await f.provider.publish(f.input)).status,'processing');assert.equal(f.ledger().status,'processing');assert.equal(f.ledger().containerId,'601');assert.equal(f.ledger().cover,'sent');
-  limited=false;f.advance(16*60000);assert.equal((await resume(f)).status,'processing');assert.equal(f.ledger().containerId,'602');
-  const done=await resume(f);assert.equal(done.status,'published');assert.equal(done.coverDropped,true);assert.equal(releases(f).length,1);
+test('표지를 빼고 다시 준비하다 요청 한도, 끊긴 연결, 일시 오류에 막히면 앞 상태로 돌아가 다음 확인에서 이어 간다',async()=>{
+  for(const [code,block] of [['META_RATE_LIMIT',()=>json({error:{code:4}},400)],['META_NETWORK',()=>{throw Error('lost');}],['META_UNAVAILABLE',()=>json({},503)],['META_REQUEST_REJECTED',()=>json({error:{code:2}},400)]]){
+    let blocked=true;const f=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:'ERROR'}):c.path==='100/media'&&!c.params.get('cover_url')&&blocked?block():undefined}),first=await f.provider.publish(f.input);
+    assert.deepEqual([first.status,first.errorCode,first.coverDropped],['processing',code,undefined]);assert.deepEqual([f.ledger().status,f.ledger().containerId,f.ledger().cover],['processing','601','sent'],code);
+    blocked=false;f.advance(16*60000);assert.equal((await resume(f)).status,'processing',code);assert.equal(f.ledger().containerId,'602');
+    const done=await resume(f);assert.equal(done.status,'published',code);assert.equal(done.coverDropped,true);assert.equal(releases(f).length,1);
+  }
 });
 test('표지를 뺀 다시 준비를 두 실행이 동시에 맡아도 준비 파일은 하나만 더 생긴다',async()=>{
   let finished=false;const f=coverReel({},{handler:c=>c.path==='601'?json({id:'601',status_code:finished?'ERROR':'IN_PROGRESS'}):undefined});
   assert.equal((await f.create({containerPoll:{checks:0}}).publish(f.input)).status,'processing');finished=true;
   await Promise.all([resume(f),resume(f)]);assert.equal(prepares(f).length,2);assert.equal(releases(f).length,0);
   assert.equal((await resume(f)).status,'published');assert.equal(releases(f).length,1);
+});
+test('다른 실행이 늦게 받은 「처리 중」은 표지를 뺀 다시 준비를 덮지 않는다',async()=>{
+  let reads=0,remake,remade;const started=new Promise(done=>remake=done),opened=new Promise(done=>remade=done);
+  const f=coverReel({},{handler:async c=>{
+    if(c.path==='601'){const n=++reads;if(n===3)await started;return json({id:'601',status_code:n===2?'ERROR':'IN_PROGRESS'});}
+    if(c.path==='100/media'&&!c.params.has('cover_url')){remake();await opened;}
+  }}),check=()=>f.create({containerPoll:{checks:0}}).status({channel:f.input.channel,job:f.input.job});
+  assert.equal((await f.create({containerPoll:{checks:0}}).publish(f.input)).status,'processing');
+  const first=check(),late=check();assert.equal((await late).status,'processing');assert.equal(f.ledger().status,'creating');
+  assert.equal((await check()).status,'processing');assert.equal(f.ledger().status,'creating','새 준비 파일이 오기 전에 옛 파일의 오류로 끝내지 않는다');
+  remade();assert.equal((await first).status,'processing');assert.equal(f.ledger().containerId,'602');
+  assert.equal((await resume(f)).status,'published');assert.equal(prepares(f).length,2);assert.equal(releases(f).length,1);
+});
+test('다시 준비하는 동안 다른 실행이 낸 조회 오류는 그 준비를 실패로 끝내지 않는다',async()=>{
+  let reads=0,remake,remade;const started=new Promise(done=>remake=done),opened=new Promise(done=>remade=done);
+  const f=coverReel({},{handler:async c=>{
+    if(c.path==='601'){if(++reads===1){await started;throw Error('lost');}return json({id:'601',status_code:'ERROR'});}
+    if(c.path==='100/media'&&!c.params.has('cover_url')){remake();await opened;}
+  }});
+  const first=f.provider.publish(f.input);while(f.ledger()?.containerId!=='601')await new Promise(done=>setImmediate(done));
+  const other=resume(f);assert.equal((await first).status,'processing');assert.equal(f.ledger().status,'creating');
+  remade();assert.equal((await other).status,'processing');assert.equal(f.ledger().containerId,'602');
+  assert.equal((await resume(f)).status,'published');assert.equal(prepares(f).length,2);assert.equal(releases(f).length,1);
 });
 test('못 쓰는 표지 그림은 보내기 전에 걸러지고, 릴스가 아닌 게시물에는 붙지 않는다',()=>{
   const check=(f,cover)=>f.provider.preflight({...f.input,variant:{...f.input.variant,cover}}),reel=coverReel();
