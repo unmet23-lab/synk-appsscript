@@ -516,6 +516,92 @@ test('계정 폴더를 고르면 그때의 로그인 파일 모습을 적고, �
   assert.notEqual(계정.토큰표(a), 고름.확인토큰);
 });
 
+/* 실제 로그인 파일이 있는 계정 폴더 하나 — 로그인 파일의 모습(도장)을 보는 시험에 쓴다 */
+function 로그인폴더(뿌리) {
+  const 집 = path.join(뿌리, 'accounts', 'gemini-um23aaaa'), 토큰 = path.join(집, '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
+  fs.mkdirSync(path.dirname(토큰), { recursive: true });
+  fs.writeFileSync(토큰, 'x');
+  let 길이 = 1;
+  return { a: { 이름: 'unmet23', 메일: 'unmet23@example.com', 집 }, 다시로그인: () => fs.writeFileSync(토큰, 'x'.repeat(길이 += 1)) };
+}
+
+test('10분 안에 확인한 계정 폴더는 로그인 파일이 그대로이고 몫이 넉넉하면 /usage를 다시 띄우지 않는다(12-25)', (t) => {
+  const { a, 다시로그인 } = 로그인폴더(무대(t));
+  const 목록 = [{ 이름: '기본', 집: null }, a], 지금 = 1_800_000_000_000;
+  let 띄움 = 0, 몫 = { 주간: 0.5, 다섯시간: 0.8 }, 확인중 = () => {};
+  const 확인하기 = () => { 띄움 += 1; 확인중(); return { 확인: true, 몫 }; };
+  const 고름 = (분) => 계정.고르기({ 지금: 지금 + 분 * 60_000, 목록, 읽기: () => null, 확인하기, 기본있음: () => true, 부르는중: 안붐빔 });
+  고름(0);
+  const 둘 = 고름(9);
+  assert.equal(띄움, 1, '9분 뒤에는 앞 확인을 그대로 쓴다');
+  assert.equal(둘.이름, 'unmet23'); assert.deepEqual(둘.몫, 몫); assert.equal(둘.확인토큰, 계정.토큰표(a));
+  고름(11);
+  assert.equal(띄움, 2, '10분이 지나면 다시 확인한다');
+  다시로그인(); 고름(12);
+  assert.equal(띄움, 3, '로그인 파일이 바뀌면 10분 안이어도 다시 확인한다');
+  계정.기억지우기(a); 고름(13);
+  assert.equal(띄움, 4, '막힌 부름이 기억을 지우면 다시 확인한다');
+  // 확인하는 사이 로그인 파일이 바뀌었으면 어느 로그인을 본 것인지 몰라 다음에 다시 확인한다
+  확인중 = 다시로그인; 계정.기억지우기(a); 고름(14); 확인중 = () => {}; 고름(15);
+  assert.equal(띄움, 6);
+  // 빠듯한 몫(5시간 30% 이하 · 주간 5% 이하 · 못 읽은 칸)은 고를 때마다 다시 읽는다(GPT agy-unmet23-k GA1)
+  for (const 빠듯한 of [{ 주간: 0.5, 다섯시간: 0.3 }, { 주간: 0.05, 다섯시간: 0.9 }, { 주간: 0.5, 다섯시간: null }]) {
+    몫 = 빠듯한; 계정.기억지우기(a); 띄움 = 0;
+    assert.equal(고름(16).이름, 'unmet23'); assert.equal(고름(17).이름, 'unmet23');
+    assert.equal(띄움, 2, JSON.stringify(빠듯한));
+  }
+});
+
+test('/usage가 제때 끝나지 않아도 로그인 파일이 마지막으로 확인한 그대로면 그 계정을 쓰고, 바뀌었거나 확인한 적이 없으면 쓰지 않는다(12-25)', (t) => {
+  const { a, 다시로그인 } = 로그인폴더(무대(t));
+  const 목록 = [{ 이름: '기본', 집: null }, a], 지금 = 1_800_000_000_000, 몫 = { 주간: 0.5, 다섯시간: 0.8 };
+  let 띄움 = 0;
+  const 됨 = (값 = 몫) => () => { 띄움 += 1; return { 확인: true, 몫: 값 }; };
+  const 늦음 = () => { 띄움 += 1; return { 확인: false, 몫: null, 늦음: true }; };
+  const 고름 = (분, 확인하기, 더 = {}) => 계정.고르기({ 지금: 지금 + 분 * 60_000, 목록, 읽기: () => null, 확인하기, 기본있음: () => true, 부르는중: 안붐빔, ...더 });
+  // 확인한 적이 없는 계정으로는 보내지 않는다. 까닭은 로그인이 틀린 것과 갈라 말한다(기억에서 나온 까닭도 같다)
+  for (const 분 of [0, 1]) assert.throws(() => 고름(분, 늦음, { 기본있음: () => false }), /지금 쓸 수 없고\(로그인 확인 늦음\(PC 붐빔\) 1\)/);
+  assert.equal(띄움, 1);
+  // 한 번 확인한 뒤에는 시간에 걸려도 그 확인과 몫으로 부르고, 그다음 10분은 다시 띄우지 않는다
+  고름(20, 됨()); 띄움 = 0;
+  const r = 고름(50, 늦음);
+  assert.equal(r.이름, 'unmet23'); assert.deepEqual(r.몫, 몫); assert.equal(r.확인토큰, 계정.토큰표(a));
+  assert.equal(고름(59, 늦음).이름, 'unmet23'); assert.equal(띄움, 1);
+  // 그 사이 다시 로그인했으면 쓰지 않는다. 로그인이 틀린 것으로 확인되면 파일이 그대로여도 쓰지 않는다
+  다시로그인();
+  assert.equal(고름(61, 늦음).이름, '기본');
+  고름(80, 됨());
+  assert.equal(고름(100, () => ({ 확인: false, 몫: null })).이름, '기본');
+  // 마지막으로 본 몫이 바닥이면 풀릴 때까지 쓰지 않고, 풀린 뒤에는 쓴다
+  const 바닥 = { 주간: 0.5, 다섯시간: 0, 다섯풀림: 지금 + 150 * 60_000 };
+  고름(120, 됨(바닥));
+  assert.equal(고름(140, 늦음).이름, '기본');
+  계정.기억지우기(a); 고름(141, 됨(바닥));
+  assert.equal(고름(152, 늦음).이름, 'unmet23');
+  // 지정한 계정도 까닭을 갈라 말한다 — 멀쩡한 폴더에 다시 로그인하게 하지 않는다
+  process.env.SYNK_AGY_ACCOUNT = 'unmet23@example.com';
+  assert.throws(() => 고름(200, 늦음), /PC가 붐벼 제때 끝나지 않았다\. 잠시 뒤 다시 부른다/);
+  assert.throws(() => 고름(200, () => ({ 확인: false, 몫: null })), /실제 로그인이 이름표와 다르거나/);
+});
+
+test('읽어보기: 답을 다 내고 시간에 걸린 /usage는 로그인을 대조해 그대로 쓰고, 답이 덜 왔으면 늦음으로 가른다(12-25)', (t) => {
+  const { a } = 로그인폴더(무대(t));
+  const 걸림 = Object.assign(new Error('spawnSync agy ETIMEDOUT'), { code: 'ETIMEDOUT' });
+  const 한도들 = [];
+  const 부르면 = (stdout, 메일, 더 = { status: null, error: 걸림 }) => 계정.읽어보기(a, { bin: 'agy', 실행: (_f, 인자, 옵션) => {
+    한도들.push(옵션.timeout);
+    if (메일) fs.writeFileSync(인자[인자.indexOf('--log-file') + 1], `OAuth: authenticated successfully as ${메일}\n`);
+    return { stdout, stderr: '', ...더 };
+  } });
+  const 답 = 몫답(0.5, 0.8), 없음 = { 확인: false, 몫: null };
+  assert.deepEqual(부르면(답, a.메일), { 확인: true, 몫: { 주간: 0.5, 다섯시간: 0.8 } });
+  assert.deepEqual(부르면(답.slice(0, 80), a.메일), { ...없음, 늦음: true }, '답이 덜 왔다');
+  assert.deepEqual(부르면(답, null), { ...없음, 늦음: true }, '로그인 줄을 아직 못 썼다');
+  assert.deepEqual(부르면(답, 'other@example.com'), 없음, '다른 로그인이면 늦음이 아니라 틀린 것이다');
+  assert.deepEqual(부르면(답, a.메일, { status: 1 }), 없음, '시간이 아니라 실패로 끝난 것은 답이 있어도 쓰지 않는다');
+  assert.ok(한도들.every((ms) => ms === 120_000));
+});
+
 // 12-07에 「같은 호출을 다른 계정으로 다시 보내지 않는다」를 유호님 말씀으로 바꿨다 — 넘김은 넘길까닭이 가른 계정 탓 막힘에만 하고(제미나이구독호출.test.js),
 // 실패를 몫 바닥으로 적거나 오류에 표시를 덧붙이는 옛 길(GPT agy-unmet23-e GA8 ~ k GA3)은 여전히 없다.
 test('막힘은 몫 바닥으로 적지 않고 오류에 표시를 덧붙이지 않는다 — 넘김은 쉼(쉬게)으로만 한다(GPT agy-unmet23-e GA8 ~ k GA3 · 12-07)', () => {
