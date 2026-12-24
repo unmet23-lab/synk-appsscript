@@ -2,7 +2,7 @@
 export const REAL_COURSE_META = Object.freeze({
   "version": 1,
   "area": "서울 종로·안국·인사동·북촌",
-  "verifiedAt": "2026-11-30",
+  "verifiedAt": "2026-12-25",
   "freshnessDays": 30,
   "sourceKind": "official-web-notices",
   "liveAvailability": false,
@@ -22,7 +22,7 @@ export const REAL_COURSE_OFFERINGS = Object.freeze({
     "unit": "menu-item",
     "taxStatus": "not-stated",
     "sourceUrl": "https://www.koong.co.kr/2020/menuinfo/meals.php",
-    "verifiedAt": "2026-11-30",
+    "verifiedAt": "2026-12-25",
     "availabilityNote": "메뉴 1개 표시가격이에요. 인분·세금·주문 가능 여부는 매장 확인이 필요해요."
   }
 });
@@ -31,8 +31,8 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "gaeseong-mandu-koong",
     "name": "개성만두 궁",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://www.koong.co.kr/2020/menuinfo/meals.php",
       "https://www.koong.co.kr/2020/storeinfo/headoffice.php",
@@ -43,8 +43,8 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "balwoo-gongyang",
     "name": "발우공양",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://korean.visitseoul.net/restaurants/%EB%B0%9C%EC%9A%B0-%EA%B3%B5%EC%96%91/KOP030871"
     ],
@@ -53,8 +53,8 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "kyungin-traditional-teahouse",
     "name": "경인미술관 전통다원",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://korean.visitseoul.net/restaurants/%EA%B2%BD%EC%9D%B8%EB%AF%B8%EC%88%A0%EA%B4%80%EC%A0%84%ED%86%B5%EB%8B%A4%EC%9B%90/KOP010878"
     ],
@@ -63,8 +63,8 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "osulloc-bukchon",
     "name": "오설록 티하우스 북촌점",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://www.osulloc.com/kr/ko/store-introduction/312"
     ],
@@ -73,8 +73,8 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "nine-tree-insadong",
     "name": "나인트리 바이 파르나스 서울 인사동",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://www.ninetreehotels.com/ko/insadong/room/standard-double"
     ],
@@ -83,8 +83,8 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "orakai-insadong-suites",
     "name": "오라카이 인사동 스위츠",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://insa.orakaihotels.com/kr/page/view.asp?page_code=guest%5Finfo"
     ],
@@ -93,18 +93,18 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "seoul-museum-craft-art",
     "name": "서울공예박물관",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://craftmuseum.seoul.go.kr/preview/visit"
     ],
-    "note": "2027년 1월 야간개관 확대 시간표, 부분 휴관 공지와 대관전시·예약 프로그램의 별도 조건을 확인해요."
+    "note": "2027년 1월에 넓어진 전시1동 야간개관이 안내대로 도는지, 부분 휴관 공지와 대관전시·예약 프로그램의 별도 조건을 확인해요."
   },
   {
     "placeId": "unhyeongung",
     "name": "운현궁",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://www.unhyeongung.or.kr/sub/introduce/preview.php",
       "https://korean.visitseoul.net/attractions/%EC%9A%B4%ED%98%84%EA%B6%81_/471"
@@ -114,38 +114,39 @@ export const REAL_COURSE_RECHECKS = Object.freeze([
   {
     "placeId": "gyeongbokgung",
     "name": "경복궁",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://royal.khs.go.kr/ROYAL/contents/R703000000.do",
-      "https://royal.khs.go.kr/ROYAL/contents/R403000000.do?id=20260930144202825885&schM=view",
+      "https://royal.khs.go.kr/ROYAL/contents/R702000000.do?schGroupCode=gbg",
       "https://royal.khs.go.kr/ROYAL/contents/R403000000.do?id=20260528151556017843&schM=view",
       "https://royal.khs.go.kr/ROYAL/contents/R707000000.do?schGroupCode=gbg"
     ],
-    "note": "1월 운영시간, 매월 마지막 수요일 무료와 매주 수요일 무료 확대 여부, 휴궁일을 함께 확인해요."
+    "note": "3월에 바뀌는 운영시간과 설 연휴 개방, 매월 마지막 수요일 무료와 매주 수요일 무료 확대 여부, 휴궁일을 함께 확인해요."
   },
   {
     "placeId": "changgyeonggung",
     "name": "창경궁",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://royal.khs.go.kr/ROYAL/contents/R703000000.do",
       "https://royal.khs.go.kr/ROYAL/contents/R702000000.do?schGroupCode=cgg",
       "https://royal.khs.go.kr/ROYAL/contents/R403000000.do?id=20261007095901706396&schM=view",
-      "https://royal.khs.go.kr/ROYAL/contents/R707000000.do?schGroupCode=cgg"
+      "https://royal.khs.go.kr/ROYAL/contents/R707000000.do?schGroupCode=cgg",
+      "https://royal.khs.go.kr/ROYAL/contents/R403000000.do?id=20261130132808983310&schM=view"
     ],
-    "note": "매주 수요일 무료 관람, 야간개방구역 이동시간과 대온실 개방, 휴궁일을 함께 확인해요."
+    "note": "매주 수요일 무료 관람, 3월에 바뀌는 야간개방구역 이동시간, 2.28까지인 대온실 야간 통제와 휴궁일을 함께 확인해요."
   },
   {
     "placeId": "national-folk-museum",
     "name": "국립민속박물관 본관",
-    "verifiedAt": "2026-11-30",
-    "reviewBy": "2026-12-30",
+    "verifiedAt": "2026-12-25",
+    "reviewBy": "2027-01-24",
     "sourceUrls": [
       "https://nfm.go.kr/home/subIndex/1239.do"
     ],
-    "note": "상설전시관1 휴관 종료 예정일(12.21)과 실제 재개, 동절기 시간과 옥외 내부 제한을 확인해요."
+    "note": "동절기 시간과 설 당일(2.7) 휴관, 새 부분 휴관 공지와 옥외전시장 내부 제한을 확인해요."
   }
 ]);
 
@@ -157,10 +158,10 @@ export const REAL_COURSE_PERIODS = Object.freeze([
     ],
     "kind": "season-change",
     "startsOn": "2026-11-01",
-    "reviewOn": "2026-12-30",
-    "sourceUrl": "https://royal.khs.go.kr/ROYAL/contents/R403000000.do?id=20260930144202825885&schM=view",
-    "verifiedAt": "2026-11-30",
-    "note": "11월 일반 관람 09:00~17:00, 입장마감 16:00으로 바뀌어요."
+    "reviewOn": "2027-01-24",
+    "sourceUrl": "https://royal.khs.go.kr/ROYAL/contents/R702000000.do?schGroupCode=gbg",
+    "verifiedAt": "2026-12-25",
+    "note": "11~2월 일반 관람은 09:00~17:00, 입장마감 16:00이에요."
   },
   {
     "id": "changgyeonggung-night-area",
@@ -169,10 +170,10 @@ export const REAL_COURSE_PERIODS = Object.freeze([
     ],
     "kind": "season-change",
     "startsOn": "2026-11-01",
-    "reviewOn": "2026-12-30",
+    "reviewOn": "2027-01-24",
     "sourceUrl": "https://royal.khs.go.kr/ROYAL/contents/R702000000.do?schGroupCode=cgg",
-    "verifiedAt": "2026-11-30",
-    "note": "11~1월은 17:30부터 야간 공개 구역으로 제한되고, 12~1월에는 18:00부터 대온실 내부를 열지 않아요."
+    "verifiedAt": "2026-12-25",
+    "note": "11~2월은 17:30부터 야간 공개 구역으로 제한돼요."
   },
   {
     "id": "folk-winter-hours",
@@ -181,23 +182,34 @@ export const REAL_COURSE_PERIODS = Object.freeze([
     ],
     "kind": "season-change",
     "startsOn": "2026-11-01",
-    "reviewOn": "2026-12-30",
+    "reviewOn": "2027-01-24",
     "sourceUrl": "https://nfm.go.kr/home/subIndex/1239.do",
-    "verifiedAt": "2026-11-30",
+    "verifiedAt": "2026-12-25",
     "note": "11~2월 09:00~17:00, 종료 1시간 전 입장마감이며 수요일 야간 연장은 운영하지 않아요."
   },
   {
-    "id": "folk-hall1-closure",
+    "id": "craft-extended-evening",
     "placeIds": [
-      "national-folk-museum"
+      "seoul-museum-craft-art"
+    ],
+    "kind": "partial-extension",
+    "startsOn": "2027-01-02",
+    "reviewOn": "2027-01-24",
+    "sourceUrl": "https://craftmuseum.seoul.go.kr/preview/visit",
+    "verifiedAt": "2026-12-25",
+    "note": "2027년 1월부터 화·수·금·토·일 전시1동을 21:00까지 열어요. 전체 전시실 연장이 아니에요."
+  },
+  {
+    "id": "changgyeonggung-greenhouse-night",
+    "placeIds": [
+      "changgyeonggung"
     ],
     "kind": "partial-closure",
-    "from": "2026-09-30",
-    "through": "2026-12-21",
-    "endIsTentative": true,
-    "reviewOn": "2026-12-21",
-    "sourceUrl": "https://nfm.go.kr/home/subIndex/1239.do",
-    "verifiedAt": "2026-11-30",
-    "note": "상설전시관1 휴관 종료는 12월 21일 예정이에요. 확정 재개일로 사용하지 않아요."
+    "from": "2026-12-01",
+    "through": "2027-02-28",
+    "reviewOn": "2027-01-24",
+    "sourceUrl": "https://royal.khs.go.kr/ROYAL/contents/R403000000.do?id=20261130132808983310&schM=view",
+    "verifiedAt": "2026-12-25",
+    "note": "야간에는 대온실 내부를 열지 않아요. 내부 주간 관람(09:00~17:30)은 그대로예요."
   }
 ]);
