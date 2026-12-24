@@ -516,17 +516,17 @@ test('계정 폴더를 고르면 그때의 로그인 파일 모습을 적고, �
   assert.notEqual(계정.토큰표(a), 고름.확인토큰);
 });
 
-/* 실제 로그인 파일이 있는 계정 폴더 하나 — 로그인 파일의 모습(도장)을 보는 시험에 쓴다 */
+/* 실제 로그인 파일이 있는 계정 폴더 하나 — 확인한 로그인의 도장을 보는 시험에 쓴다 */
 function 로그인폴더(뿌리) {
   const 집 = path.join(뿌리, 'accounts', 'gemini-um23aaaa'), 토큰 = path.join(집, '.gemini', 'antigravity-cli', 'antigravity-oauth-token');
   fs.mkdirSync(path.dirname(토큰), { recursive: true });
   fs.writeFileSync(토큰, 'x');
   let 길이 = 1;
-  return { a: { 이름: 'unmet23', 메일: 'unmet23@example.com', 집 }, 다시로그인: () => fs.writeFileSync(토큰, 'x'.repeat(길이 += 1)) };
+  return { a: { 이름: 'unmet23', 메일: 'unmet23@example.com', 집 }, 토큰, 다시로그인: () => fs.writeFileSync(토큰, 'x'.repeat(길이 += 1)) };
 }
 
-test('10분 안에 확인한 계정 폴더는 로그인 파일이 그대로이고 몫이 넉넉하면 /usage를 다시 띄우지 않는다(12-25)', (t) => {
-  const { a, 다시로그인 } = 로그인폴더(무대(t));
+test('10분 안에 확인한 계정 폴더는 로그인 파일과 이름표가 그대로이고 몫이 넉넉하면 /usage를 다시 띄우지 않는다(12-25)', (t) => {
+  const { a, 토큰, 다시로그인 } = 로그인폴더(무대(t));
   const 목록 = [{ 이름: '기본', 집: null }, a], 지금 = 1_800_000_000_000;
   let 띄움 = 0, 몫 = { 주간: 0.5, 다섯시간: 0.8 }, 확인중 = () => {};
   const 확인하기 = () => { 띄움 += 1; 확인중(); return { 확인: true, 몫 }; };
@@ -544,6 +544,17 @@ test('10분 안에 확인한 계정 폴더는 로그인 파일이 그대로이�
   // 확인하는 사이 로그인 파일이 바뀌었으면 어느 로그인을 본 것인지 몰라 다음에 다시 확인한다
   확인중 = 다시로그인; 계정.기억지우기(a); 고름(14); 확인중 = () => {}; 고름(15);
   assert.equal(띄움, 6);
+  // 로그인 파일은 그대로인데 이름표 메일만 바뀌었으면 앞 확인은 다른 메일을 대조한 것이다
+  a.메일 = 'other@example.com'; 고름(15); assert.equal(띄움, 7);
+  a.메일 = 'unmet23@example.com'; 고름(15); assert.equal(띄움, 8);
+  // 크기와 수정 시각을 똑같이 맞춰 바꿔 넣은 로그인 파일도 가른다
+  const 수정 = new Date(1_700_000_000_000);
+  fs.utimesSync(토큰, 수정, 수정); 고름(15);
+  const 모습 = 계정.토큰표(a); 띄움 = 0; 고름(16); assert.equal(띄움, 0);
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+  fs.writeFileSync(토큰, 'y'.repeat(fs.statSync(토큰).size)); fs.utimesSync(토큰, 수정, 수정);
+  assert.equal(계정.토큰표(a), 모습, '크기와 수정 시각이 같다'); 고름(16); assert.equal(띄움, 1);
+  assert.doesNotMatch(fs.readFileSync(process.env.SYNK_AGY_ACCOUNTS_CACHE, 'utf8'), /@/, '기억 파일에 메일을 적지 않는다');
   // 빠듯한 몫(5시간 30% 이하 · 주간 5% 이하 · 못 읽은 칸)은 고를 때마다 다시 읽는다(GPT agy-unmet23-k GA1)
   for (const 빠듯한 of [{ 주간: 0.5, 다섯시간: 0.3 }, { 주간: 0.05, 다섯시간: 0.9 }, { 주간: 0.5, 다섯시간: null }]) {
     몫 = 빠듯한; 계정.기억지우기(a); 띄움 = 0;
@@ -562,22 +573,25 @@ test('/usage가 제때 끝나지 않아도 로그인 파일이 마지막으로 �
   // 확인한 적이 없는 계정으로는 보내지 않는다. 까닭은 로그인이 틀린 것과 갈라 말한다(기억에서 나온 까닭도 같다)
   for (const 분 of [0, 1]) assert.throws(() => 고름(분, 늦음, { 기본있음: () => false }), /지금 쓸 수 없고\(로그인 확인 늦음\(PC 붐빔\) 1\)/);
   assert.equal(띄움, 1);
-  // 한 번 확인한 뒤에는 시간에 걸려도 그 확인과 몫으로 부르고, 그다음 10분은 다시 띄우지 않는다
+  // 한 번 확인한 뒤에는 시간에 걸려도 그 확인과 몫으로 부른다. 새로 잰 몫이 아니라 다음에는 다시 읽어 본다
   고름(20, 됨()); 띄움 = 0;
   const r = 고름(50, 늦음);
   assert.equal(r.이름, 'unmet23'); assert.deepEqual(r.몫, 몫); assert.equal(r.확인토큰, 계정.토큰표(a));
-  assert.equal(고름(59, 늦음).이름, 'unmet23'); assert.equal(띄움, 1);
-  // 그 사이 다시 로그인했으면 쓰지 않는다. 로그인이 틀린 것으로 확인되면 파일이 그대로여도 쓰지 않는다
+  assert.equal(고름(51, 늦음).이름, 'unmet23'); assert.equal(띄움, 2);
+  // 그 사이 다시 로그인했거나 이름표 메일이 바뀌었으면 쓰지 않는다. 로그인이 틀린 것으로 확인되면 파일이 그대로여도 쓰지 않는다
   다시로그인();
   assert.equal(고름(61, 늦음).이름, '기본');
   고름(80, 됨());
-  assert.equal(고름(100, () => ({ 확인: false, 몫: null })).이름, '기본');
+  a.메일 = 'other@example.com'; assert.equal(고름(91, 늦음).이름, '기본'); a.메일 = 'unmet23@example.com';
+  고름(102, 됨());
+  assert.equal(고름(113, () => ({ 확인: false, 몫: null })).이름, '기본');
   // 마지막으로 본 몫이 바닥이면 풀릴 때까지 쓰지 않고, 풀린 뒤에는 쓴다
   const 바닥 = { 주간: 0.5, 다섯시간: 0, 다섯풀림: 지금 + 150 * 60_000 };
-  고름(120, 됨(바닥));
+  고름(124, 됨(바닥)); 띄움 = 0;
   assert.equal(고름(140, 늦음).이름, '기본');
-  계정.기억지우기(a); 고름(141, 됨(바닥));
-  assert.equal(고름(152, 늦음).이름, 'unmet23');
+  assert.throws(() => 고름(141, 늦음, { 기본있음: () => false }), /지금 쓸 수 없고\(몫 바닥 1\)/);
+  assert.equal(띄움, 1, '바닥인 것을 알면 10분 동안 다시 띄우지 않는다');
+  assert.equal(고름(152, 늦음).이름, 'unmet23', '중간에 확인하지 못했어도 풀림 시각을 잊지 않는다');
   // 5시간 창이 풀렸어도 주간 창이 아직 바닥이면 쓰지 않는다
   고름(170, 됨({ ...바닥, 주간: 0.01, 주간풀림: 지금 + 900 * 60_000 }));
   assert.equal(고름(181, 늦음).이름, '기본');
@@ -585,6 +599,34 @@ test('/usage가 제때 끝나지 않아도 로그인 파일이 마지막으로 �
   process.env.SYNK_AGY_ACCOUNT = 'unmet23@example.com';
   assert.throws(() => 고름(200, 늦음), /PC가 붐벼 제때 끝나지 않았다\. 잠시 뒤 다시 부른다/);
   assert.throws(() => 고름(200, () => ({ 확인: false, 몫: null })), /실제 로그인이 이름표와 다르거나/);
+});
+
+test('/usage를 기다리는 사이 다른 프로세스가 적거나 지운 기억을 지킨다 — 한도로 지운 몫을 되살리지 않고, 남이 확인한 계정을 실패로 덮지 않는다(12-25)', (t) => {
+  const { a, 다시로그인 } = 로그인폴더(무대(t));
+  const 지금 = 1_800_000_000_000, 몫 = { 주간: 0.5, 다섯시간: 0.8 }, 기본 = { 이름: '기본', 집: null };
+  const 됨 = () => ({ 확인: true, 몫 }), 늦음 = () => ({ 확인: false, 몫: null, 늦음: true });
+  const 고름 = (분, 확인하기, 목록 = [기본, a]) => 계정.고르기({ 지금: 지금 + 분 * 60_000, 목록, 읽기: () => null, 확인하기, 기본있음: () => true, 부르는중: 안붐빔 });
+  const 기억 = () => JSON.parse(fs.readFileSync(process.env.SYNK_AGY_ACCOUNTS_CACHE, 'utf8')).몫[a.집];
+  // 기다리는 사이 다른 부름이 한도에 막혀 몫을 지웠다
+  고름(0, 됨);
+  assert.equal(고름(20, () => { 계정.기억지우기(a); return 늦음(); }).이름, '기본');
+  assert.deepEqual(기억(), { 때: 지금 + 20 * 60_000, 값: null, 실패: true, 늦음: true });
+  // 먼저 고르기 시작한 다른 프로세스가 기다리는 사이 확인을 마쳤다 — 그 확인으로 부른다
+  assert.equal(고름(40, () => { 고름(39, 됨); return 늦음(); }).이름, 'unmet23');
+  assert.equal(기억().때, 지금 + 39 * 60_000);
+  // 그 확인 도중 토큰이 새로 바뀌어 도장이 없으면 이번에는 쓰지 않지만, 남이 확인한 몫을 실패로 덮지도 않는다
+  assert.equal(고름(60, () => { 고름(59, () => { 다시로그인(); return 됨(); }); return 늦음(); }).이름, '기본');
+  assert.deepEqual(기억(), { 때: 지금 + 59 * 60_000, 값: 몫 });
+  // 앞 계정을 확인하는 사이 막힌 계정은 시작할 때 읽은 기억으로 고르지 않는다 — 몫이 지워졌으면 다시 확인하고, 쉬게 됐으면 건너뛴다
+  const 앞 = { 이름: '77yuhbs', 메일: '77yuhbs@example.com', 집: `${a.집}x` }, 본것 = [];
+  const 둘째로 = (분, 그사이) => 계정.고르기({ 지금: 지금 + 분 * 60_000, 역할: '카본검수', 목록: [기본, 앞, a], 읽기: () => null, 기본있음: () => true, 부르는중: 안붐빔,
+    확인하기: (x) => { 본것.push(x.이름); if (x === a) return 됨(); 그사이(); return { 확인: true, 몫: { 주간: 0, 다섯시간: 1 } }; } });
+  고름(80, 됨);
+  assert.equal(둘째로(81, () => {}).이름, 'unmet23'); assert.deepEqual(본것, ['77yuhbs']);
+  고름(91, 됨);
+  assert.equal(둘째로(92, () => { 계정.기억지우기(a); }).이름, 'unmet23'); assert.deepEqual(본것, ['77yuhbs', '77yuhbs', 'unmet23']);
+  고름(100, 됨);
+  assert.equal(둘째로(103, () => { 계정.쉬게(a, '한도', '', 지금 + 103 * 60_000); }).이름, '기본'); assert.equal(본것.length, 4);
 });
 
 test('읽어보기: 답을 다 내고 시간에 걸린 /usage는 로그인을 대조해 그대로 쓰고, 답이 덜 왔으면 늦음으로 가른다(12-25)', (t) => {
@@ -600,7 +642,7 @@ test('읽어보기: 답을 다 내고 시간에 걸린 /usage는 로그인을 �
   assert.deepEqual(부르면(답, a.메일), { 확인: true, 몫: { 주간: 0.5, 다섯시간: 0.8 } });
   assert.deepEqual(부르면(답.slice(0, 80), a.메일), { ...없음, 늦음: true }, '답이 덜 왔다');
   assert.deepEqual(부르면(답, null), { ...없음, 늦음: true }, '로그인 줄을 아직 못 썼다');
-  assert.deepEqual(부르면(답, 'other@example.com'), 없음, '다른 로그인이면 늦음이 아니라 틀린 것이다');
+  for (const 온만큼 of [답, 답.slice(0, 80), '']) assert.deepEqual(부르면(온만큼, 'other@example.com'), 없음, '다른 로그인이면 답이 덜 왔어도 늦음이 아니라 틀린 것이다');
   assert.deepEqual(부르면(답, a.메일, { status: 1 }), 없음, '시간이 아니라 실패로 끝난 것은 답이 있어도 쓰지 않는다');
   assert.ok(한도들.every((ms) => ms === 120_000));
 });

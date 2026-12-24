@@ -425,6 +425,15 @@ test('넘기며부르기는 계정 탓 막힘이면 그 계정을 쉬게 하고 
   assert.match(알림들[0], /긴 호출\(11분\)이 끊겼다 — 큰 묶음 탓일 수 있어 다른 계정으로 다시 보내지 않는다/);
   assert.equal(fs.existsSync(process.env.SYNK_AGY_ACCOUNTS_CACHE), false);
 
+  // 보내기 전 로그인 확인이 늦은 계정은 로그인이 틀린 것이 아니라 10분만 쉬게 하고 같은 요청을 다음 계정으로 보낸다(12-25)
+  실패.clear(); 실패.set('unmet25', 'agy 계정 폴더 unmet25의 로그인 파일이 바뀌어 다시 확인했으나 PC가 붐벼 제때 끝나지 않았다 — 보내지 않았다');
+  부른.length = 0;
+  const 전 = Date.now();
+  assert.equal((await 구독.넘기며부르기({ 고르기, 부름, 알림, prompt: 'x' })).account, 'yuhobuilds');
+  assert.deepEqual(부른.map((x) => x.이름), ['unmet25', 'yuhobuilds']);
+  const 쉼 = JSON.parse(fs.readFileSync(process.env.SYNK_AGY_ACCOUNTS_CACHE, 'utf8')).쉼[차례[0].집], 쉰분 = (쉼.까지 - 전) / 60_000;
+  assert.equal(쉼.꼴, '붐빔'); assert.ok(쉰분 >= 10 && 쉰분 < 11, `${쉰분}분`);
+
   // 고르기가 이미 해 본 계정을 돌려주면(다른 계정이 없음) 처음 오류로 멈춘다
   실패.set('unmet25', 'agy 상태 ERROR: RESOURCE_EXHAUSTED');
   부른.length = 0;
@@ -465,9 +474,6 @@ test('고른 뒤 계정 폴더의 로그인 파일이 바뀌면 보내기 전에
   const 늦은 = await 구독.한번부르기({ 계정, ...요청, 다시확인: () => ({ 확인: false, 늦음: true }) }).then(() => null, (e) => e);
   assert.match(늦은.message, /PC가 붐벼 제때 끝나지 않았다 — 보내지 않았다/);
   assert.equal(무대.남긴것().filter((줄) => 줄.부름).length, 부른수, 'agy를 부르지 않았다');
-  assert.equal(구독.넘길까닭(늦은), '붐빔');
-  const 전 = Date.now();
-  assert.ok(agy계정.쉬게(계정, '붐빔', 늦은.message).까지 - 전 <= 10 * 60_000 + 5_000);
 });
 
 test('손잡이: 역할 차례의 첫 계정(현지어대조 = unmet23)이 한도로 막히면 쉬게 하고 같은 요청을 다음 계정으로 보내며, 다음 실행은 쉬는 계정을 건너뛴다(12-07)', { timeout: 120_000 }, async (t) => {
