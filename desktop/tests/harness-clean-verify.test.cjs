@@ -347,7 +347,7 @@ test('timeout also terminates a long-running child launched by the check', async
   const result = await run({ commands: [node(
     "const p=require('node:child_process').spawn(process.execPath, ['-e','setTimeout(()=>{},30000)'],{stdio:'ignore'});" +
     "console.log(p.pid); setTimeout(()=>{},30000);"
-  )], timeoutMs: 1800 });
+  )], timeoutMs: 8000 }); // A busy Windows PC took over 2 s just to start Node.
   noArtifact(result);
   const check = result.checks[0];
   const pid = Number(check.stdout.trim());
