@@ -1404,6 +1404,13 @@
 
 ## Codex 예약
 
+<a id="codex-archived-heartbeat-1224"></a>
+### GPT 앱에서 예약이 사는 대화를 보관하면 앱이 그 예약을 지운다 (2026-12-24 Claude)
+- 증상: 매일 09시 40분에 도는 「구글 서버 절감 확인과 결제 이전」이 12월 24일 회차를 돌지 않았다. `~/.codex/sqlite/codex.db`의 `automations` 줄은 `ACTIVE`였고 앱도 켜져 있었으며, 같은 아침 다른 예약들은 돌았다. 오류도 알림도 없었다.
+- 원인: 이 예약은 회차마다 새 대화를 여는 `cron`이 아니라 정해진 대화 하나에서 도는 `heartbeat`다. 그 대화(「Gemini API 무료 크레딧 사용 현황 조사」)가 12월 23일 21시 44분에 앱 옆줄 메뉴로 보관됐고, 앱은 대화를 보관할 때 거기 붙은 heartbeat를 함께 지운다. `~/.codex/automations/<id>/automation.toml`은 사라지는데 DB 줄은 `ACTIVE`로 남아 살아 있는 것처럼 보인다.
+- 고침: 대화를 다시 꺼내는 것만으로는 돌아오지 않았다. 앱에 들어 있는 `codex.exe`로 `unarchive <대화 id>`를 부르고(npm의 `codex`는 앱보다 옛 판일 수 있다), `codex://threads/<대화 id>`로 앱에서 한 번 열어 앱의 대화 목록에 올린 뒤, DB에 남은 줄로 `automation.toml`을 다시 지어 제자리에 뒀다. 쓰기 전에 살아 있는 heartbeat 넷을 같은 방법으로 지어 원본과 글자까지 같은지 확인했다. DB의 `notification_policy`에 값이 있는 예약은 그 줄도 적어야 원본과 같아진다. 파일을 둔 지 25초 만에 밀린 회차가 돌았고 다음 회차가 12월 25일로 잡혔다.
+- 다시 확인: DB의 `kind='heartbeat'` 줄마다 `automation.toml`이 있는지 본다. DB에만 있으면 지워진 예약이니 `status`만 보고 살아 있다고 판단하지 않는다. GPT 앱에서 대화를 정리할 때는 예약이 사는 대화를 남긴다.
+
 ### heartbeat RRULE의 시각 해석이 예약 형태마다 달랐다
 - 증상: 10-17 새 `COUNT=2` 일간 예약에 `BYHOUR=8,16`을 넣자 첫 명목 실행이 예상한 08:00 KST 대신 17:00 KST였다. 기존 무기한 일간 `synk-sns`는 `BYHOUR=16`일 때 다음 명목 실행이 16:10 KST였고, 시험 삼아 `BYHOUR=7`로 바꾸자 07:10 KST가 됐다.
 - 원인: 내부 해석 차이의 원인은 미확정이다. 이 판에서 확인한 `COUNT=2` 일간 예약과 `COUNT=1`·`COUNT=3` 월간 예약의 `BYHOUR`는 UTC로, 기존 무기한 일간 예약의 `BYHOUR`는 한국 시각으로 반영됐다. RRULE 전체에 한 시간대를 가정하면 예약이 어긋난다.
