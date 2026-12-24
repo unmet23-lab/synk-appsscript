@@ -115,23 +115,23 @@
     ready(v, !own, () => { if (a.cur === v) { tone(c, v); a.el.classList.add('film'); v.classList.remove('in'); } }, true);
   }
   // 거의 안 보이게 올려 둔 새 영상이 정말 화면에 그려진 뒤에 부른다. 첫 신호는 그려지기 전에도 와서, 화면이 두 번 넘어간 다음부터 신호를 셋 센다. 먼저 바꾸면 바쁜 PC에서 친구가 잠깐 사라진다
-  // 몸짓을 시작할 때(back)는 기다리는 동안 흘러간 만큼 첫 장으로 되감는다. 그대로 바꾸면 이미 움직인 자리로 툭 튀거나 둘로 겹쳐 보인다
+  // 몸짓을 시작할 때(back)는 기다리는 동안 흘러간 만큼 첫 장(from이 있으면 그 장)으로 되감는다. 그대로 바꾸면 이미 움직인 자리로 툭 튀거나 둘로 겹쳐 보인다
   // 안 보이는 동안에는 그려지지 않는다. 앞 영상이 서 있으면 기다리지 않고 끝내고, 그림으로 서 있으면(stay) 다시 보일 때까지 기다린다
   function ready(v, back, f, stay) {
     let k = 0, n = 0, at = 0;
-    const tag = v.tag = {}, mine = () => v.tag === tag && v.isConnected, end = () => { v.tag = null; f(); }, ask = () => v.requestVideoFrameCallback(sign);
+    const from = v.from || 0, tag = v.tag = {}, mine = () => v.tag === tag && v.isConnected, end = () => { v.tag = null; f(); }, ask = () => v.requestVideoFrameCallback(sign);
     const sign = (_, m) => {
       if (!mine()) return;
       if (++k < 3) ask(); else if (!back) end();
-      else if (k === 3) { at = m.mediaTime; v.currentTime = 0; ask(); }
+      else if (k === 3) { at = m.mediaTime; v.currentTime = from; ask(); }
       else if (m.mediaTime < at || !v.seeking) end(); else ask();      // 되감기 전의 장이 한 번 더 올 수 있다
     };
     const late = () => {      // 신호가 없는 브라우저와 멈춘 영상은 0.4초, 도는 영상은 늦어도 4초. 이때도 흘러간 만큼 되감고 바꾼다
       if (!mine()) return;
       if (!shown()) { if (back && !stay) end(); else setTimeout(late, 400); return; }
       if (++n < 10 && (v.paused ? v.seeking || v.readyState < 2 : v.requestVideoFrameCallback)) { setTimeout(late, 400); return; }
-      if (!back || v.currentTime < .05) { end(); return; }
-      back = false; v.addEventListener('seeked', () => requestAnimationFrame(() => requestAnimationFrame(() => { if (mine()) end(); })), { once: true }); v.currentTime = 0; setTimeout(late, 400);
+      if (!back || Math.abs(v.currentTime - from) < .05) { end(); return; }
+      back = false; v.addEventListener('seeked', () => requestAnimationFrame(() => requestAnimationFrame(() => { if (mine()) end(); })), { once: true }); v.currentTime = from; setTimeout(late, 400);
     };
     if (v.requestVideoFrameCallback) requestAnimationFrame(() => requestAnimationFrame(ask));
     setTimeout(late, 400);
@@ -161,6 +161,8 @@
   // 솔리오는 구르고 뛴다. 몸짓의 처음과 끝에만 제자리에 있다. 멈춤을 눌러 도중에 서 있는 것(mid)도 제자리가 아니다. 멈춤을 풀면 마저 돌아와 바뀐다
   const mid = () => { const o = A.solio.cur; return !!o && o.dataset.clip !== 'idle' && !o.ended && (!o.paused || o.currentTime > .1); }, away = () => mid() && !A.solio.cur.paused;
   const again = (c) => { const v = A[c].cur; if (v.ended) v.currentTime = 0; v.loop = true; v.onended = null; v.home = false; if (plays(c)) kick(v); };      // 되풀이를 켜면 ended가 꺼지므로 먼저 본다
+  // 비토와 모루가 알리거나 기뻐한 뒤 일로 돌아갈 때는 앞을 보는 장부터 잇는다. 첫 장부터 틀면 고개가 한 번에 툭 떨어진다. 앱과 같은 자리(초)다
+  const CALM = { bito: 2.6, moru: 2.8 };
   function show(c, name, times = 0, then) {
     const a = A[c], id = ++a.want;
     if (a.next) { drop(a.next); a.next = null; }
@@ -174,7 +176,7 @@
     const put = () => {
       if (id !== a.want) return;      // 그사이 다른 몸짓을 불렀거나 방이 닫혔으면 이미 치웠다
       const old = a.cur; a.next = null; a.cur = v;
-      if (!shown()) { if (old) drop(old); v.pause(); v.currentTime = 0; bare(c, v); return; }      // 안 보이는 동안 바뀐 친구는 그림으로 서 있다가, 다시 보일 때 그려진 뒤에 움직인다
+      if (!shown()) { if (old) drop(old); v.pause(); v.from = v.currentTime = 0; bare(c, v); return; }      // 안 보이는 동안 바뀐 친구는 그림으로 서 있다가, 다시 보일 때 그려진 뒤에 움직인다
       const cut = c === 'solio' || !old || !a.el.classList.contains('film');      // 솔리오는 몸짓의 끝과 처음이 같은 자세이고, 그림으로 서 있던 친구는 첫 장이 그 그림이라 스며들지 않고 바로 잇는다
       tone(c, v); a.el.classList.add('film'); if (cut) v.style.transition = 'none'; v.classList.remove('in');
       if (!plays(c)) v.pause();
@@ -186,6 +188,7 @@
     const start = () => {
       if (id !== a.want) return;
       if (!sheer(c, v)) { a.next = null; drop(v); return; }
+      if (name === 'work' && !times && plays(c) && a.cur && a.cur.dataset.clip !== name && a.el.classList.contains('film')) v.from = CALM[c];      // 멈춰 설 친구는 깔아 둔 그림과 같은 첫 장에 선다
       v.classList.add('in'); a.el.append(v);
       if (shown()) { kick(v); ready(v, true, put); } else put();
     };

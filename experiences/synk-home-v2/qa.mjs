@@ -952,8 +952,10 @@ try {
       await page.waitForTimeout(2500);
       for (const [name, key] of [['솔리오', 'solio'], ['비토', 'bito']]) {
         await page.evaluate((k) => {
-          const el = document.querySelector(`.lv-who[data-c=${k}]`), log = window.__gone = { ms: 0, early: 0, swaps: 0 }; let was = performance.now();
+          const el = document.querySelector(`.lv-who[data-c=${k}]`), log = window.__gone = { ms: 0, early: 0, swaps: 0, fade: 0, back: [] }; let was = performance.now();
           new MutationObserver((list) => { for (const m of list) for (const v of m.removedNodes) if (v.tagName === 'VIDEO') { log.swaps++; if (!v.hasAttribute('src')) log.early++; } }).observe(el, { childList: true });
+          new MutationObserver((list) => { for (const m of list) if (m.target.classList.contains('out') && !m.target.src.endsWith('_work.webm')) { const v = el.querySelector('video:not(.out)'); if (v?.src.endsWith('_work.webm')) log.back.push(v.currentTime); } }).observe(el, { subtree: true, attributes: true, attributeFilter: ['class'] });
+          el.addEventListener('transitionend', (e) => { if (e.target.tagName === 'VIDEO') log.fade = Math.max(log.fade, e.elapsedTime); });
           const look = () => {
             if (window.__gone !== log) return;
             const now = performance.now(), here = !el.classList.contains('film') || [...el.querySelectorAll('video')].some((v) => v.shown && +getComputedStyle(v).opacity > .3);
@@ -966,6 +968,8 @@ try {
         await page.waitForTimeout(5200);
         const g = await page.evaluate(() => window.__gone);
         if (g.ms > 60) bad.push(`${name}가 ${Math.round(g.ms)}밀리초 동안 화면에 없음`);
+        if (g.fade > .15) bad.push(`${name}의 앞뒤 얼굴이 ${g.fade}초 동안 겹쳐 눈이 넷으로 보임`);
+        if (key === 'bito' && !g.back.some((t) => t > 2.4)) bad.push(`비토가 일로 돌아갈 때 앞을 보는 장이 아니라 ${g.back.map((t) => t.toFixed(1)).join()}초 자리부터 이어져 고개가 툭 떨어짐`);
         if (g.early) bad.push(`${name}의 앞 영상을 화면에서 빼기 전에 파일부터 놓음(${g.early}번)`);
         if (!g.swaps) bad.push(`${name}의 몸짓이 바뀌지 않음`);
       }

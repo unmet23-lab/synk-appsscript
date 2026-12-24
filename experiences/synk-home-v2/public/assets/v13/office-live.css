@@ -12,7 +12,8 @@
 .lv-who video,.lv-tray img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;object-fit:fill}
 .lv-who.film{background:none}
 /* 밤낮 영상을 감추는 규칙(.dawn video)보다 앞서야 친구가 보인다. 몸짓이 바뀔 때는 앞의 것이 옅어지는 만큼 뒤의 것이 짙어진다 */
-.lv-world .lv-who video{opacity:1;transition:opacity .3s linear}
+/* 0.3초 동안 겹치면 고개를 든 얼굴과 숙인 얼굴이 함께 비쳐 눈이 넷으로 보인다. 앱처럼 짧게 바꾼다 */
+.lv-world .lv-who video{opacity:1;transition:opacity .1s linear}
 .lv-who:has(.out) video{mix-blend-mode:plus-lighter}
 .live.lit .lv-who video{filter:brightness(.925) contrast(1.15)}      /* 영상을 그림보다 밝게 그리는 사파리에서만 붙는다 */
 .lv-world .lv-who video.in{opacity:.01;transition:none}      /* 0이면 브라우저가 그리지 않아 준비되지 않는다 */
