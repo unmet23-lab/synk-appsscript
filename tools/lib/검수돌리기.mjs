@@ -1,0 +1,125 @@
+// 재현 시험을 돌려 「왜 빨간가」까지 읽는다. 검수자와 tools/검수.mjs가 같은 눈으로 보도록 둘 다 이 파일을 쓴다.
+//   node 검수돌리기.mjs <시험 파일…>       파일마다 상태 한 줄
+//   node 검수돌리기.mjs --표본 <표본 파일>  { 이름: () => 답 } 표를 돌려 답을 JSON으로. 두 판의 답을 견주는 데 쓴다
+// 사본에 복사해 쓰므로 node에 든 것만 부른다. 이 파일은 node:test의 리포터이기도 하다.
+import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { inspect } from 'node:util';
+
+const 나 = fileURLToPath(import.meta.url);
+const 윈도 = process.platform === 'win32';
+const 슬래시 = (p) => String(p || '').replace(/\\/g, '/').normalize('NFC');
+
+/** node:test 리포터: 판정에 쓸 사건만 한 줄 JSON으로 낸다. */
+export default async function* 리포터(흐름) {
+  for await (const { type, data } of 흐름) {
+    if (type !== 'test:pass' && type !== 'test:fail') continue;
+    const 까닭 = data.details?.error?.cause;
+    yield `${JSON.stringify({ type, 이름: data.name, 뺌: Boolean(data.skip || data.todo), 종류: data.details?.error?.failureType,
+      오류: 까닭 && { 이름: 까닭.name, 코드: 까닭.code, 글: String(까닭.message ?? 까닭), 자취: String(까닭.stack || '') } })}\n`;
+  }
+}
+
+const 이름없음 = /is not a function|is not defined|is not a constructor|Cannot (?:find (?:module|package)|destructure)|ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|does not provide an export|ENOENT/;
+/** 오류 자취에서 처음 나오는 우리 파일. 시험 파일이면 시험이, 아니면 제품이 던진 것이다. */
+function 던진곳(자취, 시험파일) {
+  for (const 줄 of 자취.split('\n')) {
+    if (!/^\s+at /.test(줄) || /node:|node_modules/.test(줄)) continue;
+    let 곳 = 줄; try { 곳 = decodeURIComponent(줄); } catch { /* 그대로 */ }
+    return 슬래시(곳).includes(슬래시(시험파일)) ? '시험' : '제품';
+  }
+  return '모름';
+}
+
+/**
+ * 사건 → { 상태, 글 }
+ *   어긋남  기대값과 다르다          죽음    제품 코드가 오류를 냈다        (이 둘이 「빨강」)
+ *   초록    모두 맞다                못부름  부를 파일이나 함수가 없다      시험잘못  시험 코드 스스로 깨졌다
+ *   안끝남  제한 시간을 넘겼다       시험없음 도는 시험이 없다
+ */
+export function 시험읽기({ 사건들, 오류글 = '', 종료 = 0, 시간초과 = false, 시험파일 }) {
+  const 시험 = 사건들.filter((e) => !e.뺌 && e.종류 !== 'subtestsFailed');
+  const 실패 = 시험.filter((e) => e.type === 'test:fail');
+  const 첫줄 = (글) => String(글).replace(/\s+/g, ' ').trim().slice(0, 220);
+  const 어긋남 = 실패.find((e) => e.오류?.코드 === 'ERR_ASSERTION');
+  if (어긋남) return { 상태: '어긋남', 글: 첫줄(어긋남.오류.글) };
+  const 제품탓 = 실패.find((e) => e.오류 && 던진곳(e.오류.자취, 시험파일) === '제품');
+  if (제품탓) return { 상태: '죽음', 글: 첫줄(제품탓.오류.글) };
+  if (시간초과) return { 상태: '안끝남', 글: '제한 시간 안에 끝나지 않았다' };
+  if (실패.length) return { 상태: 이름없음.test(실패[0].오류?.글 || '') ? '못부름' : '시험잘못', 글: 첫줄(실패[0].오류?.글 || 실패[0].종류) };
+  if (종료) { // 시험이 시작하기 전이나 끝난 뒤에 프로그램째 깨졌다
+    const 줄 = 첫줄(오류글.split('\n').find((l) => /Error\b.*:/.test(l)) || 오류글);
+    if (이름없음.test(오류글)) return { 상태: '못부름', 글: 줄 };
+    return { 상태: /ERR_ASSERTION/.test(오류글) ? '어긋남' : 던진곳(오류글, 시험파일) === '제품' ? '죽음' : '시험잘못', 글: 줄 };
+  }
+  return 시험.length ? { 상태: '초록', 글: '' } : { 상태: '시험없음', 글: '도는 시험이 없다' };
+}
+
+export const 비밀빼기 = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/KEY|TOKEN|SECRET|PASSW|COOKIE|CREDENTIAL|NODE_TEST_CONTEXT|^GIT_/i.test(k)));
+
+/** 시험이 실제 사용자 자료나 비밀값에 닿지 않게 집 폴더를 사본 안으로 돌리고, 비밀 이름의 환경 변수를 뺀다. */
+export function 시험환경(자리, env = process.env) {
+  const 새 = 비밀빼기(env);
+  const 집 = path.join(자리, '검수자료', '집');
+  fs.mkdirSync(집, { recursive: true });
+  const 원집 = os.homedir(), 원앱 = env.LOCALAPPDATA || path.join(원집, '.cache');
+  Object.assign(새, { HOME: 집, USERPROFILE: 집, APPDATA: 집, LOCALAPPDATA: 집, TEMP: 집, TMP: 집, TMPDIR: 집,
+    PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH || path.join(원앱, 'ms-playwright'),
+    PYTHONUSERBASE: env.PYTHONUSERBASE || path.join(env.APPDATA || path.join(원집, '.local'), 'Python') });
+  return 새;
+}
+
+function 끄기(자식) {
+  if (윈도) spawnSync('taskkill', ['/pid', String(자식.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+  else { try { process.kill(-자식.pid, 'SIGKILL'); } catch { 자식.kill('SIGKILL'); } }
+}
+
+/** 시험 파일 하나. 안 끝나는 시험은 node의 시간 제한으로 멈추지 않으므로 여기서 끊는다. */
+export function 시험하나(자리, 시험파일, { 제한ms = 90_000, env = 시험환경(자리) } = {}) {
+  return new Promise((끝) => {
+    if (!fs.existsSync(path.join(자리, 시험파일))) return 끝({ 상태: '시험없음', 글: '시험 파일이 없다' });
+    const 자식 = spawn(process.execPath, [`--test-reporter=${pathToFileURL(나).href}`, 시험파일], { cwd: 자리, env, windowsHide: true, detached: !윈도, stdio: ['ignore', 'pipe', 'pipe'] });
+    let 글 = '', 오류글 = '', 시간초과 = false;
+    자식.stdout.setEncoding('utf8').on('data', (d) => { 글 += d; });
+    자식.stderr.setEncoding('utf8').on('data', (d) => { 오류글 += d; });
+    const 시계 = setTimeout(() => { 시간초과 = true; 끄기(자식); }, 제한ms);
+    자식.on('error', (e) => { clearTimeout(시계); 끝({ 상태: '시험잘못', 글: e.message }); });
+    자식.on('close', (종료) => {
+      clearTimeout(시계);
+      const 사건들 = 글.split('\n').flatMap((l) => { try { return [JSON.parse(l)]; } catch { return []; } });
+      끝(시험읽기({ 사건들, 오류글, 종료, 시간초과, 시험파일 }));
+    });
+  });
+}
+
+/** 여러 파일을 넷씩 → Map(파일 → 상태). */
+export async function 시험들(자리, 파일들, { 동시 = 4, ...나머지 } = {}) {
+  const 결과 = new Map(), 줄 = [...파일들];
+  await Promise.all(Array.from({ length: Math.min(동시, 줄.length) }, async () => {
+    for (let f = 줄.shift(); f; f = 줄.shift()) 결과.set(f, await 시험하나(자리, f, 나머지));
+  }));
+  return 결과;
+}
+
+/** 표본 파일을 지금 판에서 돌린 답 { 이름: 글 }. 못 돌리면 null. */
+export function 표본답(자리, 표본파일, { 제한ms = 60_000 } = {}) {
+  const r = spawnSync(process.execPath, [나, '--표본', 표본파일], { cwd: 자리, env: 시험환경(자리), encoding: 'utf8', windowsHide: true, timeout: 제한ms, maxBuffer: 1 << 26 });
+  try { return JSON.parse(r.stdout.slice(r.stdout.lastIndexOf('\n{"표본"') + 1)).표본; } catch { return null; }
+}
+/** 두 답에서 달라진 것 [{ 이름, 전, 뒤 }]. 한쪽에만 있는 이름은 견주지 않는다. */
+export const 달라진답 = (전, 뒤) => !전 || !뒤 ? [] : Object.keys(뒤).filter((k) => k in 전 && 전[k] !== 뒤[k]).map((k) => ({ 이름: k, 전: 전[k], 뒤: 뒤[k] }));
+
+if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--표본') {
+  const 답 = {};
+  for (const [이름, 부르기] of Object.entries((await import(pathToFileURL(path.resolve(process.argv[3])).href)).default)) {
+    try { 답[이름] = inspect(await 부르기(), { depth: 6, sorted: true, breakLength: Infinity, maxArrayLength: 60, maxStringLength: 600 }); } catch (e) { 답[이름] = `오류: ${e?.message || e}`; }
+  }
+  process.stdout.write(`\n${JSON.stringify({ 표본: 답 })}`, () => process.exit(0));
+} else if (process.argv[1] && path.resolve(process.argv[1]) === 나) {
+  const 파일들 = process.argv.slice(2).map(슬래시);
+  if (!파일들.length) { console.error('쓰는 법: node 검수자료/돌리기.mjs 재현/<시험 파일>…'); process.exit(2); }
+  for (const [f, r] of await 시험들(process.cwd(), 파일들)) console.log(`${r.상태}\t${f}${r.글 ? `\t${r.글}` : ''}`);
+}
