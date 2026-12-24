@@ -65,12 +65,12 @@ test('experiences runs inside Xvfb and other bundles use node directly, preservi
     if (baseline) fs.writeFileSync(path.join(root, 'tests/ci넓은시험_알려진실패.json'), '{}');
     const result = spawnSync(bash, [posix(command)], {
       cwd: root, encoding: 'utf8', windowsHide: true,
-      env: { ...process.env, BUNDLE: bundle, RUNNER_TEMP: 'fixture-output' },
+      env: { ...process.env, BUNDLE: bundle, PART: '2', PARTS: '3', RUNNER_TEMP: 'fixture-output' },
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), (bundle === 'experiences'
       ? 'xvfb <--auto-servernum> <--server-args=-screen 0 1600x1000x24 -nolisten tcp> <node>'
-      : 'node') + ' <tools/ci넓은시험.js> <' + bundle + '> <' + (baseline ? '--후보' : '--기준선') + '> <fixture-output/wide-baseline.json>');
+      : 'node') + ' <tools/ci넓은시험.js> <' + bundle + '> <--몫> <2/3> <' + (baseline ? '--후보' : '--기준선') + '> <fixture-output/wide-baseline.json>');
   }
 });
 
@@ -237,7 +237,9 @@ test('wide preparation retains deterministic installs, minimal checkout credenti
   for (const input of ['SYNK-appsscript/package-lock.json', 'desktop/package-lock.json', 'experiences/synk-account/package-lock.json', 'experiences/solo-backup/package-lock.json', '영상/package-lock.json', 'SYNK-talk/package-lock.json', '.github/workflows/wide-tests.yml']) assert.ok(setup.includes(input), input);
   assert.doesNotMatch(setup, /cache-dependency-path:.*node_modules/);
   assert.match(workflow, /matrix:\s+bundle: \[experiences, 루트, desktop, 회사, tools\]/);
-  assert.doesNotMatch(workflow, /max-parallel:/);
+  // 함께 도는 수는 묶음 수보다 적지 않되, 계정에 주어진 20칸 가운데 문지기와 홈페이지 배포의 몫을 남긴다(docs/_ops/관문_자동화.md의 「검사 대기열」)
+  const 함께 = Number(workflow.match(/^      max-parallel: (\d+)$/m)[1]);
+  assert.ok(함께 >= 5 && 함께 <= 6, String(함께));
   assert.match(workflow, /fail-fast: false/);
   assert.match(workflow, /NODE_OPTIONS: --require .*\/tools\/ci읽기기록\.cjs/);
   const guard = workflow.match(/      - name: verify sparse inputs were not skipped\n([\s\S]*?)(?=      - name:)/)?.[1];
@@ -333,4 +335,43 @@ test('wide sparse checkout excludes only intended production PNGs and episode me
   for (const file of omitted) assert.equal(fs.existsSync(path.join(root, file)), false, file);
   for (const file of kept) assert.equal(fs.existsSync(path.join(root, file)), true, file);
   assert.equal(git(['ls-files', '-z']).split('\0').filter(Boolean).length, omitted.length + kept.length, 'checkout narrowing never deletes source or changes the tracked test denominator');
+});
+
+// 12-24 오래 걸리는 묶음을 나눠 함께 돈다. 돌릴 몫(matrix와 exclude)과 나눈 수(PARTS)가 어긋나면 어느 몫의 시험은 조용히 한 번도 돌지 않는다.
+test('넓은 시험은 묶음마다 나눈 수만큼의 몫이 빠짐없이 한 번씩 돈다', () => {
+  const 묶음들 = workflow.match(/^        bundle: \[([^\]]+)\]$/m)[1].split(/\s*,\s*/);
+  const 몫들 = workflow.match(/^        part: \[([^\]]+)\]$/m)[1].split(/\s*,\s*/).map(Number);
+  const 뺌 = new Set([...workflow.matchAll(/^          - \{ bundle: (\S+), part: (\d+) \}$/gm)].map(m => m[1] + '/' + m[2]));
+  const 식 = workflow.match(/^          PARTS: \$\{\{ (.+) \}\}$/m)[1];
+  const 나눈수 = 묶음 => {
+    for (const 칸 of 식.split(' || ')) {
+      const m = /^matrix\.bundle == '([^']+)' && (\d+)$/.exec(칸);
+      if (!m) { assert.match(칸, /^\d+$/, '모르는 PARTS 꼴: ' + 칸); return Number(칸); }
+      if (m[1] === 묶음) return Number(m[2]);
+    }
+    return assert.fail('PARTS가 끝나는 값이 없다');
+  };
+  for (const 묶음 of 묶음들) {
+    const 도는몫 = 몫들.filter(몫 => !뺌.has(묶음 + '/' + 몫));
+    assert.deepEqual(도는몫, Array.from({ length: 나눈수(묶음) }, (_, i) => i + 1), 묶음);
+  }
+});
+
+test('구문 검사는 시험을 나눈 수만큼 몫이 돌고, 시험 밖의 검사는 몫 0에서 한 번만 돈다', () => {
+  const syntax = fs.readFileSync(path.join(__dirname, '../.github/workflows/syntax-check.yml'), 'utf8').replace(/\r\n/g, '\n');
+  const 몫들 = syntax.match(/^        part: \[([^\]]+)\]$/m)[1].split(/\s*,\s*/).map(Number);
+  const 나눈수 = Number(syntax.match(/^          SHARD: \$\{\{ matrix\.part \}\}\/(\d+)$/m)[1]);
+  assert.deepEqual(몫들, Array.from({ length: 나눈수 + 1 }, (_, i) => i));
+  assert.match(syntax, /^          node --test --test-shard="\$SHARD" [^\n]*tests\/\*\.test\.js/m);
+  // 지도 모으기는 같은 수의 몫이 다 있을 때만 새 지도를 올린다. 하나라도 빠진 지도는 그 몫의 시험을 못 고르게 한다
+  const 모으기 = JSON.parse(syntax.match(/const parts = (\[[^\]]+\])\.map\(read\)/)[1]);
+  assert.deepEqual(모으기, 몫들.filter(Boolean));
+  const 걸음들 = syntax.split('\n  read-map:\n')[0].split(/^      - /m).slice(1);
+  const 한번만 = ['check new Git storage payloads', 'test Git storage guards', 'verify all local Atlas', 'verify account library', 'verify Atlas package',
+    'node --check all', 'validate appsscript.json', 'prism 접점', '싱크타운 30생활일'];
+  for (const 이름 of 한번만) {
+    const 걸음 = 걸음들.filter(x => x.startsWith('name: ' + 이름));
+    assert.equal(걸음.length, 1, 이름);
+    assert.match(걸음[0], /^        if: matrix\.part == 0$/m, 이름);
+  }
 });

@@ -5,6 +5,7 @@
  *
  *   node tools/ci넓은시험.js <묶음>             돌리고 판정한다(새 실패가 있으면 종료 1)
  *   node tools/ci넓은시험.js <묶음> --목록      돌릴 파일만 보인다
+ *   … --몫 <i>/<n>                           파일을 n으로 나눈 i번째 몫만(12-24, wide-tests가 오래 걸리는 묶음을 나눠 함께 돌린다). --목록에도 듣는다
  *   node tools/ci넓은시험.js <묶음> --기준선 <파일>   이번 실패를 기준선 후보 JSON으로 쓴다(이번 판정은 막지 않는다)
  *   node tools/ci넓은시험.js <묶음> --후보 <파일>     판정은 그대로 하고 이번 실패를 후보로도 남긴다(wide-tests가 늘 붙인다)
  *   node tools/ci넓은시험.js 기준선모으기 <run 번호>  처음 한 번 — 그 run의 후보로 기준선 파일을 쓴다(까닭 = 본 오류 첫 줄)
@@ -104,9 +105,23 @@ function 견주기(실패, 기준) {
   };
 }
 
-function 돌리기(묶음, { root = ROOT, 시험한도ms = 120000 } = {}) {
-  const 파일들 = 목록(묶음, root);
-  if (!파일들.length) return { 파일: 0, 시험: 0, 통과: 0, 실패수: 0, 실패: [], 초: 0 };
+/** 「i/n」 → { 번, 수 }. 없으면 통째(1/1)다. 꼴이 틀리면 던진다 — 조용히 통째나 빈 몫을 돌면 빠진 시험이 통과로 보인다. */
+function 몫읽기(글) {
+  if (글 === null || 글 === undefined) return { 번: 1, 수: 1 };
+  const m = /^([1-9]\d?)\/([1-9]\d?)$/.exec(글);
+  if (!m || Number(m[1]) > Number(m[2])) throw new Error(`--몫은 1/4처럼 쓴다: ${글}`);
+  return { 번: Number(m[1]), 수: Number(m[2]) };
+}
+
+/** 정렬한 목록에서 n개마다 하나씩 — 같은 폴더의 시험이 한 몫에 몰리지 않는다(node --test-shard와 같은 나눔). */
+const 몫고르기 = (파일들, { 번, 수 }) => 파일들.filter((_, i) => i % 수 === 번 - 1);
+
+/** 이 몫이 돌린 파일의 기준선 줄만 — 다른 몫의 줄을 견주면 돌지도 않은 시험이 「이제 통과」로 보인다. 파일을 모르는 줄은 모든 몫이 안다. */
+const 몫기준 = (줄들, 파일들) => { const 내 = new Set(파일들); return (줄들 || []).filter((x) => 내.has(x.파일) || !x.파일 || x.파일 === 파일모름); };
+
+function 돌리기(묶음, { root = ROOT, 시험한도ms = 120000, 몫 = { 번: 1, 수: 1 } } = {}) {
+  const 파일들 = 몫고르기(목록(묶음, root), 몫);
+  if (!파일들.length) return { 파일: 0, 파일들, 시험: 0, 통과: 0, 실패수: 0, 취소: 0, 건너뜀: 0, 실패: [], 제외: [], 제외묶음: [], 초: 0 };
   const tap = path.join(os.tmpdir(), `synk-ci넓은시험-${묶음}-${process.pid}.tap`);
   const 제외기록 = `${tap}.skipped.jsonl`;
   const env = { ...process.env };
@@ -125,23 +140,37 @@ function 돌리기(묶음, { root = ROOT, 시험한도ms = 120000 } = {}) {
   finally { fs.rmSync(tap, { force: true }); fs.rmSync(제외기록, { force: true }); }
   const 제외 = 기록.filter((x) => x.종류 !== 'suite');
   const 제외묶음 = 기록.filter((x) => x.종류 === 'suite');
-  return { 파일: 파일들.length, 종료: r.status, ...실패읽기(글, root), 제외, 제외묶음, 초: Math.round((Date.now() - 시작) / 1000) };
+  return { 파일: 파일들.length, 파일들, 종료: r.status, ...실패읽기(글, root), 제외, 제외묶음, 초: Math.round((Date.now() - 시작) / 1000) };
 }
 
-/** wide-tests run 하나의 후보(artifact wide-baseline-*, 묶음마다 그 run의 실패)를 받는다 → { 묶음: [{파일, 시험, 오류}] } */
+/** 후보들을 묶음별 실패로 모은다. 몫으로 나눠 돈 묶음은 모든 몫이 한 번씩, 끝까지 돌았을 때만 넣는다 — 못 본 시험을 통과로 치면 기준선이 잘못 준다. */
+function 후보모으기(후보들) {
+  const 몫들 = new Map();
+  for (const 후보 of 후보들) {
+    const { 번, 수 } = 몫읽기(후보.몫);
+    if (!몫들.has(후보.묶음)) 몫들.set(후보.묶음, { 수, 본: new Map(), 흠: null });
+    const 칸 = 몫들.get(후보.묶음);
+    if (칸.수 !== 수) 칸.흠 = '나눈 수가 서로 다른 후보가 섞였다';
+    else if (칸.본.has(번)) 칸.흠 = `몫 ${번}의 후보가 둘이다`;
+    else if (!(후보.완전 ?? (후보.실행 && !빠진것({ ...후보.실행, 실패: 후보.실패 })))) 칸.흠 = `몫 ${번}이 끝까지 돌지 못했다`; // 12-24 전의 후보에는 「완전」 칸이 없어 적힌 수로 가린다
+    칸.본.set(번, 후보.실패);
+  }
+  const 묶음 = {};
+  for (const [이름, { 수, 본, 흠 }] of 몫들) {
+    if (흠 || 본.size !== 수) { console.warn(`${이름}: ${흠 || `몫 ${수}개 가운데 ${본.size}개만 있다`}. 이 run으로는 견주지 않는다`); continue; }
+    묶음[이름] = [...본].sort((a, b) => a[0] - b[0]).flatMap(([, 실패]) => 실패).map((x) => ({ ...x, 파일: x.파일 || 파일모름 }));
+  }
+  return 묶음;
+}
+
+/** wide-tests run 하나의 후보(artifact wide-baseline-*, 작업마다 그 run의 실패)를 받는다 → { 묶음: [{파일, 시험, 오류}] } */
 function 후보받기(runId, root = ROOT) {
   const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ci넓은시험-후보-'));
   try {
     const r = spawnSync('gh', ['run', 'download', String(runId), '--pattern', 'wide-baseline-*', '--dir', 임시], { cwd: root, encoding: 'utf8', windowsHide: true });
     if (r.status !== 0) throw new Error(`후보를 못 받았다 — ${String(r.stderr || '').trim().split('\n')[0]}`);
-    const 묶음 = {};
-    for (const 폴더 of fs.readdirSync(임시)) {
-      const 파일 = path.join(임시, 폴더, 'wide-baseline.json');
-      if (!fs.existsSync(파일)) continue;
-      const 후보 = JSON.parse(fs.readFileSync(파일, 'utf8'));
-      묶음[후보.묶음] = 후보.실패.map((x) => ({ ...x, 파일: x.파일 || 파일모름 }));
-    }
-    return 묶음;
+    return 후보모으기(fs.readdirSync(임시).map((폴더) => path.join(임시, 폴더, 'wide-baseline.json')).filter((p) => fs.existsSync(p))
+      .map((p) => JSON.parse(fs.readFileSync(p, 'utf8'))));
   } finally { fs.rmSync(임시, { recursive: true, force: true }); }
 }
 
@@ -250,18 +279,20 @@ function main(argv = process.argv.slice(2)) {
     return 공개자산받기(argv[1]).then((줄들) => { for (const 줄 of 줄들) console.log(줄); return 0; });
   }
   const 묶음 = argv[0];
-  if (!묶음 || !묶음들[묶음]) { console.error(`사용: node tools/ci넓은시험.js <${Object.keys(묶음들).join('|')}> [--목록] [--기준선 <파일>]`); return 2; }
-  if (argv.includes('--목록')) { for (const p of 목록(묶음)) console.log(p); return 0; }
-  const 값 = (이름) => { const i = argv.indexOf(이름); return i >= 0 ? argv[i + 1] : null; };
+  if (!묶음 || !묶음들[묶음]) { console.error(`사용: node tools/ci넓은시험.js <${Object.keys(묶음들).join('|')}> [--목록] [--몫 <i>/<n>] [--기준선 <파일>]`); return 2; }
+  const 값 = (이름) => { const i = argv.indexOf(이름); return i >= 0 ? argv[i + 1] ?? '' : null; };
+  let 몫;
+  try { 몫 = 몫읽기(값('--몫')); } catch (e) { console.error(e.message); return 2; }
+  if (argv.includes('--목록')) { for (const p of 몫고르기(목록(묶음), 몫)) console.log(p); return 0; }
   const 처음후보 = 값('--기준선'), 후보 = 값('--후보');
-  const r = 돌리기(묶음);
-  console.log(`\n[${묶음}] 파일 ${r.파일} · 시험 ${r.시험} · 통과 ${r.통과} · 실패 ${r.실패수} · 건너뜀 ${r.건너뜀} · ${r.초}초`);
+  const r = 돌리기(묶음, { 몫 });
+  console.log(`\n[${묶음}${몫.수 > 1 ? ` ${몫.번}/${몫.수}` : ''}] 파일 ${r.파일} · 시험 ${r.시험} · 통과 ${r.통과} · 실패 ${r.실패수} · 건너뜀 ${r.건너뜀} · ${r.초}초`);
   if (r.실패수 && !r.실패.length) console.log('  (실패를 TAP에서 못 읽었다 — 스폰 실패·구문 오류 쪽을 본다)');
   for (const x of r.실패.filter((y) => y.출력)) { console.log(`  ⤷ 파일째 죽음: ${x.파일}`); for (const l of x.출력.slice(0, 6)) console.log(`      ${l.slice(0, 240)}`); }
   // 이번 실패는 늘 후보로 남긴다 — 기준선줄이기가 통과하기 시작한 줄을 그 run으로 뺀다.
   for (const 파일 of [처음후보, 후보].filter(Boolean)) {
     fs.mkdirSync(path.dirname(path.resolve(파일)), { recursive: true });
-    fs.writeFileSync(파일, JSON.stringify({ 묶음, 만든때: new Date().toISOString(), 실패: r.실패,
+    fs.writeFileSync(파일, JSON.stringify({ 묶음, 몫: `${몫.번}/${몫.수}`, 만든때: new Date().toISOString(), 완전: !빠진것(r), 실패: r.실패,
       실행: { 파일: r.파일, 시험: r.시험, 통과: r.통과, 실패수: r.실패수, 취소: r.취소, 건너뜀: r.건너뜀 },
       제외: r.제외, 제외묶음: r.제외묶음 }, null, 2));
   }
@@ -279,9 +310,22 @@ function main(argv = process.argv.slice(2)) {
   if (advisory.length) console.warn('[경고] 내부 도구 미등록 조건부 제외(차단 안 함):', JSON.stringify(advisory));
   if (blocking.length) { console.error('등록되지 않은 조건부 제외(핵심 제품):', JSON.stringify(blocking)); return 1; }
   if (!기준) console.log('  기준선 파일이 없다 — 이번 실패를 모두 새 실패로 친다');
-  const 판 = 종료판정(r, 기준 && 기준.묶음 ? 기준.묶음[묶음] : []);
+  const 판 = 종료판정(r, 몫기준(기준 && 기준.묶음 ? 기준.묶음[묶음] : [], r.파일들));
   for (const 줄 of 판.줄들) console.log(`  ${줄}`);
   return 판.코드;
+}
+
+/** 끝까지 돌고 실패를 다 읽었나 → 빠진 것을 적은 글 또는 null. 이번 판정과 다음 견줌에 쓸 후보의 「완전」이 같은 규칙을 쓴다. */
+function 빠진것(r) {
+  if (!r.파일) return '돌린 시험 파일이 하나도 없다 — 나눈 수가 파일보다 많거나 시험 목록을 못 읽었다';
+  if (r.종료 === null) return 'node --test가 끝나기 전에 신호로 멈췄다';
+  if (r.취소) return `취소된 시험 ${r.취소}개 — 시간을 넘겼거나 부모가 먼저 끝났다. 그 뒤의 시험은 돌지 않았을 수 있다`;
+  if (r.제외 && r.제외.length !== r.건너뜀) return `TAP의 제외 ${r.건너뜀}개와 실제 이벤트 기록 ${r.제외.length}개가 다르다 — 제외 목록을 완전히 수집하지 못했다`;
+  const 읽은수 = r.셈 ?? r.실패.length;
+  if (r.실패수 > 읽은수) return `TAP 요약의 실패 ${r.실패수}개 가운데 ${r.실패수 - 읽은수}개를 못 읽었다 — 파일째 죽은 시험·스폰 실패 쪽을 본다`;
+  if (r.파일 && !r.시험) return 'TAP 요약(# tests)이 없다 — 시험 실행기가 끝까지 못 갔다';
+  if (r.종료 !== undefined && r.종료 !== 0 && !r.실패수) return `node --test 종료 ${r.종료} — 시험 밖에서 실패했다`;
+  return null;
 }
 
 /** 돌린 결과와 기준선 줄들로 종료 코드와 찍을 줄을 정한다. 기준선에 실패가 있어도 못 읽은 실패·끝까지 못 간 실행은 빨강이다
@@ -289,24 +333,15 @@ function main(argv = process.argv.slice(2)) {
 function 종료판정(r, 기준줄들) {
   const { 새, 남은, 풀린, 좁힐 } = 견주기(r.실패, 기준줄들);
   const 줄들 = [];
-  if (r.제외 && r.제외.length !== r.건너뜀) {
-    줄들.push(`TAP의 제외 ${r.건너뜀}개와 실제 이벤트 기록 ${r.제외.length}개가 다르다 — 제외 목록을 완전히 수집하지 못했다`);
-    return { 코드: 1, 줄들 };
-  }
   if (남은.length) 줄들.push(`알려진 실패 ${남은.length}개(기준선) — 그대로`);
   for (const x of 풀린) 줄들.push(`✓ 이제 통과 — 기준선에서 뺀다: ${x.파일} — ${x.시험}`);
   for (const x of 좁힐) 줄들.push(`◐ 파일째 죽던 것이 풀려 안의 시험만 깨진다 — 기준선줄이기가 그 줄로 좁힌다: ${x.파일}`);
   for (const x of 새) 줄들.push(`✗ 새 실패: ${x.파일 || 파일모름} — ${x.시험}`);
-  const 읽은수 = r.셈 ?? r.실패.length;
-  if (r.실패수 > 읽은수) {
-    줄들.push(`TAP 요약의 실패 ${r.실패수}개 가운데 ${r.실패수 - 읽은수}개를 못 읽었다 — 파일째 죽은 시험·스폰 실패 쪽을 본다`);
-    return { 코드: 1, 줄들 };
-  }
-  if (r.파일 && !r.시험) { 줄들.push('TAP 요약(# tests)이 없다 — 시험 실행기가 끝까지 못 갔다'); return { 코드: 1, 줄들 }; }
-  if (r.종료 !== undefined && r.종료 !== 0 && !r.실패수) { 줄들.push(`node --test 종료 ${r.종료} — 시험 밖에서 실패했다`); return { 코드: 1, 줄들 }; }
-  return { 코드: 새.length ? 1 : 0, 줄들 };
+  const 빠짐 = 빠진것(r);
+  if (빠짐) 줄들.push(빠짐);
+  return { 코드: 새.length || 빠짐 ? 1 : 0, 줄들 };
 }
 
 if (require.main === module) Promise.resolve(main()).then((코드) => { process.exitCode = 코드; }, (e) => { console.error(e.message); process.exitCode = 1; });
 
-module.exports = { 목록, 실패읽기, 기준선읽기, 견주기, 종료판정, 기준선모으기, 기준선줄이기, 공개자산받기, 묶음들, 기준선파일 };
+module.exports = { 목록, 몫읽기, 몫고르기, 몫기준, 후보모으기, 실패읽기, 기준선읽기, 견주기, 종료판정, 기준선모으기, 기준선줄이기, 공개자산받기, 묶음들, 기준선파일 };

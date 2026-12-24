@@ -9,11 +9,11 @@ const 흐름 = (이름) => fs.readFileSync(path.join(뿌리, '.github/workflows'
 const 도구 = () => import(pathToFileURL(path.join(뿌리, 'tools/시험실행기.mjs')).href);
 const 공개식 = "github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on'";
 
-/** 흐름의 ${{ }} 식을 자바스크립트로 푼다. 여기 쓰인 연산은 == · != · && · || · fromJSON뿐이고 뜻이 같다. */
+/** 흐름의 ${{ }} 식을 자바스크립트로 푼다. 여기 쓰인 연산은 == · != · && · || · ! · fromJSON뿐이고 뜻이 같다. cancelled()는 멈추지 않은 실행으로 본다. */
 function 풀기(식, { 비공개, hosted = '', own = '', 계기 = 'push', 일정 = '', 갈래 = '', os = '' }) {
   const github = { event: { repository: { private: 비공개 }, schedule: 일정 }, event_name: 계기, repository: 'unmet23-lab/synk-appsscript', ref: 'refs/heads/master' };
   const vars = { SYNK_HOSTED_CI: hosted, SYNK_SELFHOSTED: own };
-  return Function('github', 'vars', 'matrix', 'fromJSON', `return (${식})`)(github, vars, { route: 갈래, os }, JSON.parse);
+  return Function('github', 'vars', 'matrix', 'fromJSON', 'cancelled', `return (${식})`)(github, vars, { route: 갈래, os }, JSON.parse, () => false);
 }
 const 식들 = (글, 열쇠) => [...글.matchAll(new RegExp(`^ +${열쇠}: \\$\\{\\{ (.+) \\}\\}$`, 'gm'))].map((m) => m[1]);
 const 우리것 = ['self-hosted', 'linux'];

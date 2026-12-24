@@ -43,7 +43,8 @@ const 빨강결론 = new Set(['failure', 'timed_out', 'startup_failure']);
 const 셈밖결론 = new Set(['cancelled', 'skipped', 'neutral', 'stale', 'action_required']);
 // PC 판 빌드는 손으로 걸고 master가 아니라 pc-release 가지의 커밋을 짓는다(12-18부터 이 저장소). Mac 장비 배정 실패나 판 원천의 실패가
 // 「master CI 빨강」으로 모든 세션에 뜨지 않게 판정에서 뺀다. 그 결과는 판을 내는 세션이 실행에서 직접 본다.
-const 판정밖파일 = new Set(['desktop-platform-unified.yml']);
+// 문지기(gate.yml)도 뺀다. master에 합치기 전의 변경을 보는 것이라, 걸려도 master는 멀쩡하고 보낸 세션이 고친다.
+const 판정밖파일 = new Set(['desktop-platform-unified.yml', 'gate.yml']);
 const 판정밖이름 = new Set(['SYNK Platform unified Preview']);
 const 빠른상태신선ms = 10 * 60e3;
 const 예약이름 = 'SYNK CI 빨간불 알림';

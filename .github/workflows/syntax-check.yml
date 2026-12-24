@@ -39,6 +39,13 @@ concurrency:
 
 jobs:
   check:
+    # 한 작업이 25분씩 걸리던 검사를 네 몫으로 나눠 함께 돈다(12-24). 몫 0은 시험 밖의 검사(저장 용량, 묶음, 문법, 접점, 싱크타운)이고
+    # 몫 1~3은 tests/*.test.js를 셋으로 나눈 것이다. 계정의 러너 20칸을 배포와 함께 쓰므로 몫을 늘리기 전에
+    # docs/_ops/관문_자동화.md의 「검사 대기열」 줄에서 세 검사가 쓰는 칸부터 센다.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
     # Private hosted CI is opt-in, after verifying the account's spending stop.
     if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_SELFHOSTED == 'on' }}
     runs-on: ${{ (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') && 'ubuntu-24.04' || fromJSON('["self-hosted","linux"]') }}
@@ -163,6 +170,7 @@ jobs:
           cache: pip
           cache-dependency-path: SYNK-appsscript/.github/workflows/syntax-check.yml
       - name: install media and XLSX test dependencies
+        if: matrix.part > 0
         run: |
           bash tools/ci-install-ffmpeg.sh
           requirements="$RUNNER_TEMP/syntax-requirements.txt"
@@ -176,6 +184,7 @@ jobs:
           python -m pip install --disable-pip-version-check --no-input --only-binary=:all: --require-hashes -r "$requirements"
           python -I -X utf8 -c "import numpy, PIL, cv2, openpyxl; print(numpy.__version__, PIL.__version__, cv2.__version__, openpyxl.__version__)"
       - name: check new Git storage payloads
+        if: matrix.part == 0
         env:
           STORAGE_BEFORE: ${{ github.event.before }}
           STORAGE_EVENT: ${{ github.event_name }}
@@ -190,6 +199,7 @@ jobs:
           fi
           node tools/git-storage-check.cjs --base "$base" --head "$GITHUB_SHA" --allow-lazy-fetch
       - name: test Git storage guards and recovery
+        if: matrix.part == 0
         run: |
           node --test tests/git-storage-check.test.cjs
           python3 -B tests/git-storage-restore.test.py
@@ -199,10 +209,12 @@ jobs:
           (cd experiences/synk-account && npm ci --ignore-scripts --no-audit --no-fund)
           (cd packages/atlas && npm ci --ignore-scripts --no-audit --no-fund)
       - name: verify all local Atlas consumer copies
+        if: matrix.part == 0
         env:
           NODE_OPTIONS: --require ${{ github.workspace }}/SYNK-appsscript/tools/ci읽기기록.cjs
         run: npm run check:atlas:local
       - name: verify account library and portal bundles
+        if: matrix.part == 0
         # 원천만 고치고 생성기를 안 돌린 커밋을 잡는다(experiences/synk-account/dist).
         env:
           NODE_OPTIONS: --require ${{ github.workspace }}/SYNK-appsscript/tools/ci읽기기록.cjs
@@ -210,11 +222,13 @@ jobs:
           npm run check:account-bundles
           npm run check:topik4-course
       - name: verify Atlas package (format · complexity · bundle size · tests)
+        if: matrix.part == 0
         # 새 엔진 packages/atlas의 관문 — 줄 수 상한 대신 포맷터(한 줄 한 문장) · 인지 복잡도 15 · 묶음 압축 용량 상한(재설계 §9 · §14-3).
         env:
           NODE_OPTIONS: --require ${{ github.workspace }}/SYNK-appsscript/tools/ci읽기기록.cjs
         run: npm --prefix packages/atlas run check
       - name: node --check all .js files
+        if: matrix.part == 0
         run: |
           set -e
           for f in *.js; do
@@ -223,6 +237,7 @@ jobs:
             node --check "$f"
           done
       - name: validate appsscript.json
+        if: matrix.part == 0
         run: node -e "JSON.parse(require('fs').readFileSync('appsscript.json','utf8')); console.log('appsscript.json OK')"
       - name: 시험이 만드는 저장소의 자동 정리 끄기
         # 커밋이 뒤에 띄운 자동 정리가 바로 다음 worktree add의 반쯤 만든 폴더를 지워 시험이 어쩌다 깨졌다(12-24). 전역 설정은 시험이 스스로
@@ -230,7 +245,9 @@ jobs:
         if: runner.environment == 'github-hosted'
         run: sudo git config --file /usr/share/git-core/templates/config maintenance.auto false
       - name: run SYNK safety tests
+        if: matrix.part > 0
         env:
+          SHARD: ${{ matrix.part }}/3
           SYNK_REQUIRE_TALK_SOURCE: ${{ vars.SYNK_TALK_CI == 'on' && '1' || '0' }}
           NODE_OPTIONS: --require ${{ github.workspace }}/SYNK-appsscript/tools/ci읽기기록.cjs
         run: |
@@ -238,7 +255,7 @@ jobs:
           rc=0
           test_log="$RUNNER_TEMP/synk-test.txt"
           skip_log="$RUNNER_TEMP/synk-skipped.jsonl"
-          node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./tools/lib/시험제외보고기.cjs --test-reporter-destination="$skip_log" tests/*.test.js 2>&1 | tee "$test_log" || rc=$?
+          node --test --test-shard="$SHARD" --test-reporter=tap --test-reporter-destination=stdout --test-reporter=./tools/lib/시험제외보고기.cjs --test-reporter-destination="$skip_log" tests/*.test.js 2>&1 | tee "$test_log" || rc=$?
           node tools/conditional-qa/guard.cjs --skips "$skip_log" || rc=1
           if [ "$rc" -eq 0 ]; then
             exit 0
@@ -252,11 +269,66 @@ jobs:
           exit "$rc"
       - name: 시험 읽기 지도 (바로올리기가 push 전 관련 시험을 고른다 — tools/관련시험.js)
         # 위 시험 단계의 읽기 기록으로 「시험 → 읽은 파일·나열한 폴더·git 무늬」 지도를 만든다. 실패해도 검사를 막지 않는다.
-        if: ${{ success() || failure() }}
+        # 몫마다 제 시험만 적고, 아래 read-map 작업이 세 몫을 test-read-map 하나로 모은다.
+        if: ${{ (success() || failure()) && matrix.part > 0 }}
         continue-on-error: true
-        run: node tools/관련시험.js 지도 --trace "$SYNK_READ_TRACE_DIR" --out "$RUNNER_TEMP/test-read-map.json"
+        run: |
+          # 시험이 도중에 끊긴 몫은 읽은 기록도 반쪽이라 지도를 만들지 않는다. 끝까지 돌았으면 TAP 끝에 요약이 있고 취소된 시험이 없다
+          for line in '^# tests [1-9]' '^# cancelled 0$'; do
+            if ! grep -q "$line" "$RUNNER_TEMP/synk-test.txt"; then echo "지도: 시험이 끝까지 돌지 않아 만들지 않는다"; exit 0; fi
+          done
+          node tools/관련시험.js 지도 --trace "$SYNK_READ_TRACE_DIR" --out "$RUNNER_TEMP/test-read-map.json"
       - name: 시험 읽기 지도 올리기
+        if: ${{ (success() || failure()) && matrix.part > 0 }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-read-map-part-${{ matrix.part }}
+          path: ${{ runner.temp }}/test-read-map.json
+          retention-days: 5
+          if-no-files-found: ignore
+      - name: prism 접점 래칫 (학생·학부모 참조 0)
+        if: matrix.part == 0
+        env:
+          NODE_OPTIONS: --require ${{ github.workspace }}/SYNK-appsscript/tools/ci읽기기록.cjs
+        run: node tools/prism래칫.js
+      - name: 싱크타운 30생활일 × 마을 씨앗 100 시뮬레이션 (세로 조각 설계 §15-1, 2분 안팎 · 알려진 실패만이면 통과)
+        if: matrix.part == 0
+        # 읽기 기록(NODE_OPTIONS)을 붙이지 않는다 — 시험 읽기 지도는 tests/*.test.js의 읽기만 모은다.
+        timeout-minutes: 3
+        run: npm run check:town-sim
+      - name: 읽기 대조 (기록 전용 경로를 읽는 시험·희소 체크아웃이 뺀 파일)
         if: ${{ success() || failure() }}
+        run: node tools/ci읽기대조.cjs --trace "$SYNK_READ_TRACE_DIR"
+
+  # 세 몫의 읽기 지도를 test-read-map 하나로 모은다. 바로올리기는 이 이름으로 받아 push 전에 돌 시험을 고른다.
+  # 한 몫이라도 없으면 올리지 않는다. 반쪽 지도가 온전한 지도를 덮으면 빠진 몫의 시험을 고르지 못한다(받는 쪽은 앞 실행의 지도를 쓴다).
+  read-map:
+    needs: check
+    if: ${{ !cancelled() && (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' || vars.SYNK_SELFHOSTED == 'on') }}
+    runs-on: ${{ (github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on') && 'ubuntu-24.04' || fromJSON('["self-hosted","linux"]') }}
+    timeout-minutes: 10
+    steps:
+      - name: 세 몫 받기
+        continue-on-error: true
+        uses: actions/download-artifact@v5
+        with:
+          pattern: test-read-map-part-*
+          path: ${{ runner.temp }}/parts
+      - name: 하나로 모으기
+        run: |
+          cd "$RUNNER_TEMP" && node - <<'EOF'
+          const fs = require('node:fs'), path = require('node:path');
+          const read = (n) => { try { return JSON.parse(fs.readFileSync(path.join('parts', `test-read-map-part-${n}`, 'test-read-map.json'), 'utf8')); } catch { return null; } };
+          const parts = [1, 2, 3].map(read);
+          const missing = parts.flatMap((p, i) => (p && p.시험 && Object.keys(p.시험).length ? [] : [i + 1]));
+          if (missing.length) { console.log(`지도: 몫 ${missing.join(', ')}이 없어 모으지 않았다`); process.exit(0); }
+          const 시험 = Object.assign({}, ...parts.map((p) => p.시험));
+          if (Object.keys(시험).length !== parts.reduce((n, p) => n + Object.keys(p.시험).length, 0)) { console.log('지도: 같은 시험이 두 몫에 있어 모으지 않았다'); process.exit(0); }
+          fs.writeFileSync('test-read-map.json', JSON.stringify({ 판: parts[0].판, 만든때: new Date().toISOString(), 시험 }));
+          console.log(`지도: 시험 ${Object.keys(시험).length}개`);
+          EOF
+      - name: 모은 지도 올리기
         continue-on-error: true
         uses: actions/upload-artifact@v7.0.2
         with:
@@ -264,14 +336,3 @@ jobs:
           path: ${{ runner.temp }}/test-read-map.json
           retention-days: 5
           if-no-files-found: ignore
-      - name: prism 접점 래칫 (학생·학부모 참조 0)
-        env:
-          NODE_OPTIONS: --require ${{ github.workspace }}/SYNK-appsscript/tools/ci읽기기록.cjs
-        run: node tools/prism래칫.js
-      - name: 싱크타운 30생활일 × 마을 씨앗 100 시뮬레이션 (세로 조각 설계 §15-1, 2분 안팎 · 알려진 실패만이면 통과)
-        # 읽기 기록(NODE_OPTIONS)을 붙이지 않는다 — 시험 읽기 지도는 tests/*.test.js의 읽기만 모은다.
-        timeout-minutes: 3
-        run: npm run check:town-sim
-      - name: 읽기 대조 (기록 전용 경로를 읽는 시험·희소 체크아웃이 뺀 파일)
-        if: ${{ success() || failure() }}
-        run: node tools/ci읽기대조.cjs --trace "$SYNK_READ_TRACE_DIR"

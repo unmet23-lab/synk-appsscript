@@ -4,7 +4,7 @@
  * 객관 결함 네 가지만 빠르게 잡는다(2026-12-06, 아스트라 · 페이블 축소안). 줄 맞춤 · 여백 같은 주관 계측은 하지 않는다.
  *
  *   node tools/체험스모크.mjs [--대상 <shift-one-task|shift-lectures|lab-idioms|pulse-fit|path-check|전부>] [--url <직접 주소>]
- *                            [--로컬 <폴더>] [--뷰포트 <mobile|desktop|both>] [--시간 <초>] [--json]
+ *                            [--로컬 <폴더> [--빈자리 <https 주소> [--지운것 <목록 json>]]] [--뷰포트 <mobile|desktop|both>] [--시간 <초>] [--json]
  *
  *   잡는 것: ① 런타임 오류(pageerror · console.error — 클립보드 권한 거부 같은 무해한 외부 원인은 「참고」로 따로)
  *           ② 네트워크 오류(필수 HTML · JS · CSS · 글꼴의 4xx/5xx — 그 밖의 자원은 「참고」)
@@ -12,6 +12,9 @@
  *           ④ 넘침 · 잘림(문서 가로 넘침, 또는 overflow: hidden으로 글자가 잘린 보이는 button · a)
  *   --로컬 <폴더>: 127.0.0.1 임시 정적 서버로 그 폴더를 바로 본다(공개 전 사전 점검). 끝나면 서버를 닫는다.
  *     shift-lectures(synk.im/ai/)는 폴더에 ai/index.html이 있으면(짓기.mjs 출력 폴더) 그 /ai/를, 없으면 폴더 첫 쪽을 본다.
+ *   --빈자리 <https 주소>: --로컬 폴더에 없는 파일만 그 공개 주소에서 읽어 준다. 홈처럼 다른 묶음의 공용 스크립트를 부르는 쪽을 폴더째 볼 때 쓴다
+ *     (문지기 tools/문지기.js가 https://synk.im을 준다). 폴더에 있는 파일은 늘 폴더 것이고, 공개본에도 없으면 그대로 404라 빠진 파일은 전처럼 잡힌다.
+ *     html 문서는 채우지 않는다. 이번 변경이 지운 파일은 공개본에 아직 있으므로, 그 경로들(/로 시작하는 글의 json 배열)을 --지운것으로 주면 404로 둔다.
  *   --url · --로컬을 대상 하나와 함께 주면 그 대상의 시나리오로, 대상 없이(또는 전부로) 주면 기본 시나리오(첫 버튼을 눌러 화면이 바뀌나)로 본다.
  *   공개 주소에는 ?nocount=1을 붙여 방문 집계를 늘리지 않는다. 읽기 요청(GET · HEAD · OPTIONS)만 보내고 POST · PUT · PATCH · DELETE는 막는다
  *   (운영 양식을 실제로 제출하지 않게). 결과의 url에는 쿼리 · 아이디 · 비밀번호를 빼고 남긴다.
@@ -39,19 +42,21 @@ export const 대상주소 = Object.freeze({
 export const 뷰포트들 = Object.freeze({ mobile: { width: 390, height: 844 }, desktop: { width: 1440, height: 900 } });
 export const 기본한도초 = 180;
 const 단계한도ms = 8000;
-const 쓰는법 = '쓰는 법: node tools/체험스모크.mjs [--대상 <shift-one-task|shift-lectures|lab-idioms|pulse-fit|path-check|전부>] [--url <주소>] [--로컬 <폴더>] [--뷰포트 <mobile|desktop|both>] [--시간 <초>] [--json]';
+const 쓰는법 = '쓰는 법: node tools/체험스모크.mjs [--대상 <shift-one-task|shift-lectures|lab-idioms|pulse-fit|path-check|전부>] [--url <주소>] [--로컬 <폴더> [--빈자리 <https 주소> [--지운것 <목록 json>]]] [--뷰포트 <mobile|desktop|both>] [--시간 <초>] [--json]';
 
 class 쓰는법오류 extends Error {}
 
 /** 인자를 읽는다. 돌려줌: { 대상: [이름…] | ['기본'], url, 로컬, 뷰포트: ['mobile', 'desktop'], 한도초, json } */
 export function 인자읽기(argv) {
-  const o = { 대상이름: '전부', url: null, 로컬: null, 뷰포트이름: 'both', 한도초: 기본한도초, json: false };
+  const o = { 대상이름: '전부', url: null, 로컬: null, 빈자리: null, 지운것: null, 뷰포트이름: 'both', 한도초: 기본한도초, json: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const 값 = () => { const v = argv[i + 1]; i += 1; if (v === undefined || v === '' || String(v).startsWith('--')) throw new 쓰는법오류(`${a} 뒤에 값을 준다\n${쓰는법}`); return String(v); };
     if (a === '--대상') o.대상이름 = 값();
     else if (a === '--url') o.url = 값();
     else if (a === '--로컬') o.로컬 = 값();
+    else if (a === '--빈자리') o.빈자리 = 값();
+    else if (a === '--지운것') o.지운것 = 값();
     else if (a === '--뷰포트') o.뷰포트이름 = 값();
     else if (a === '--시간') { const n = Number(값()); if (!Number.isFinite(n) || n <= 0 || n > 3600) throw new 쓰는법오류('--시간은 1~3600초'); o.한도초 = n; }
     else if (a === '--json') o.json = true;
@@ -60,6 +65,18 @@ export function 인자읽기(argv) {
   if (o.대상이름 !== '전부' && !Object.hasOwn(대상주소, o.대상이름)) throw new 쓰는법오류(`--대상은 ${Object.keys(대상주소).join(' · ')} · 전부 가운데 하나: ${o.대상이름}`);
   if (!['mobile', 'desktop', 'both'].includes(o.뷰포트이름)) throw new 쓰는법오류(`--뷰포트는 mobile · desktop · both: ${o.뷰포트이름}`);
   if (o.url && o.로컬) throw new 쓰는법오류('--url과 --로컬은 하나만 준다');
+  if (o.빈자리) {
+    if (!o.로컬) throw new 쓰는법오류('--빈자리는 --로컬과 함께 준다');
+    let u; try { u = new URL(o.빈자리); } catch { throw new 쓰는법오류(`--빈자리가 주소가 아니다: ${o.빈자리}`); }
+    if (u.protocol !== 'https:') throw new 쓰는법오류('--빈자리는 https 주소만');
+    o.빈자리 = u.origin;
+  }
+  if (o.지운것) {
+    if (!o.빈자리) throw new 쓰는법오류('--지운것은 --빈자리와 함께 준다');
+    let v; try { v = JSON.parse(fs.readFileSync(o.지운것, 'utf8')); } catch (e) { throw new 쓰는법오류(`--지운것 목록을 못 읽었다: ${e.message}`); }
+    if (!Array.isArray(v) || !v.every((p) => typeof p === 'string' && p.startsWith('/'))) throw new 쓰는법오류('--지운것은 /로 시작하는 경로의 json 배열이다');
+    o.지운것 = v;
+  }
   if (o.url) {
     let u; try { u = new URL(o.url); } catch { throw new 쓰는법오류(`--url이 주소가 아니다: ${o.url}`); }
     if (!/^https?:$/.test(u.protocol)) throw new 쓰는법오류('--url은 http · https 주소만');
@@ -67,7 +84,7 @@ export function 인자읽기(argv) {
   const 하나 = o.대상이름 !== '전부';
   const 대상 = (o.url || o.로컬) ? [하나 ? o.대상이름 : '기본'] : (하나 ? [o.대상이름] : Object.keys(대상주소));
   const 뷰포트 = o.뷰포트이름 === 'both' ? ['mobile', 'desktop'] : [o.뷰포트이름];
-  return { 대상, url: o.url, 로컬: o.로컬, 뷰포트, 한도초: o.한도초, json: o.json };
+  return { 대상, url: o.url, 로컬: o.로컬, ...(o.빈자리 && { 빈자리: o.빈자리 }), ...(o.지운것 && { 지운것: o.지운것 }), 뷰포트, 한도초: o.한도초, json: o.json };
 }
 
 /** 공개 주소에 ?nocount=1을 붙인다(방문 집계를 늘리지 않게). 로컬 · 127.0.0.1 주소는 그대로. */
@@ -177,8 +194,19 @@ export function 로컬바탕(서버주소, 폴더, 대상, 있나 = fs.existsSyn
   return 하위 && 있나(path.join(path.resolve(폴더), 하위, 'index.html')) ? new URL(하위, 서버주소).href : 서버주소;
 }
 
-/** 폴더를 127.0.0.1 임의 포트로 낸다. 폴더 밖으로 나가는 경로는 막는다. 돌려줌: { url, 닫기() } */
-export async function 정적서버(폴더) {
+/** 폴더에 없는 파일을 공개본에서 한 번 읽는다(문서는 빼고 읽기만). 못 받으면 한 번 더 해 보고 그 상태를 그대로 돌려준다. */
+async function 공개본읽기(빈자리, 길) {
+  for (let i = 0; ; i += 1) {
+    try {
+      const r = await fetch(`${빈자리}${길.split('/').map(encodeURIComponent).join('/')}`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+      if (r.ok || r.status < 500 || i) return { 상태: r.status, 형식: r.headers.get('content-type'), 몸: Buffer.from(await r.arrayBuffer()) };
+    } catch { if (i) return { 상태: 502, 형식: 'text/plain', 몸: Buffer.from('공개본을 못 읽었다') }; }
+  }
+}
+
+/** 폴더를 127.0.0.1 임의 포트로 낸다. 폴더 밖으로 나가는 경로는 막는다. 빈자리를 주면 폴더에 없는 파일만 그 주소에서 읽어 준다(html 문서와 지운것은 빼고). 돌려줌: { url, 닫기() } */
+export async function 정적서버(폴더, { 빈자리 = null, 지운것 = [] } = {}) {
+  const 받아둠 = new Map(), 지움 = new Set(지운것);
   const 뿌리 = fs.realpathSync(path.resolve(폴더));
   if (!fs.statSync(뿌리).isDirectory()) throw new Error('--로컬은 폴더다');
   const 서버 = http.createServer((req, res) => {
@@ -187,7 +215,13 @@ export async function 정적서버(폴더) {
     let 파일 = path.join(뿌리, 길);
     if (길.endsWith('/')) 파일 = path.join(파일, 'index.html');
     let 실제;
-    try { 실제 = fs.realpathSync(파일); } catch { res.writeHead(404, { 'content-type': 'text/plain' }).end('없음'); return; }
+    try { 실제 = fs.realpathSync(파일); } catch {
+      const 없음 = () => res.writeHead(404, { 'content-type': 'text/plain' }).end('없음');
+      if (!빈자리 || !['GET', 'HEAD'].includes(req.method) || !path.posix.extname(길) || /\.html?$/i.test(길) || 지움.has(길) || 길.split('/').includes('..')) { 없음(); return; }
+      if (!받아둠.has(길)) 받아둠.set(길, 공개본읽기(빈자리, 길));
+      받아둠.get(길).then((r) => res.writeHead(r.상태, { 'content-type': r.형식 || 'application/octet-stream', 'cache-control': 'no-store' }).end(r.몸), 없음);
+      return;
+    }
     if (실제 !== 뿌리 && !실제.startsWith(뿌리 + path.sep)) { res.writeHead(403).end(); return; }
     if (fs.statSync(실제).isDirectory()) {
       // 한글 폴더 이름을 그대로 Location에 넣으면 ERR_INVALID_CHAR로 서버가 죽는다 — 조각마다 인코딩하고 쿼리는 잇는다.
@@ -518,7 +552,7 @@ export async function 스모크실행(o, 덧 = {}) {
   let browser = null, 서버 = null, 시계, 시간초과됨 = false;
   const 열기 = 덧.브라우저열기 || 브라우저열기;
   const 일 = (async () => {
-    const 열린서버 = o.로컬 ? await 정적서버(o.로컬) : null;
+    const 열린서버 = o.로컬 ? await 정적서버(o.로컬, { 빈자리: o.빈자리, 지운것: o.지운것 }) : null;
     // 한도가 서버를 여는 도중에 터졌으면 바깥 finally가 이미 지나갔다 — 여기서 닫고 끝낸다.
     if (시간초과됨) { if (열린서버) await 열린서버.닫기(); return []; }
     서버 = 열린서버;

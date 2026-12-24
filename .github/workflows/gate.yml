@@ -1,0 +1,253 @@
+name: gate
+
+# 문지기 — 고친 것을 세 가지로 확인하고, 다 통과하면 master에 합친다(2026-12-24 유호님 「문지기를 통과한 변경만 병합」).
+# 부르는 곳은 tools/문지기.js 올리기다. push로는 뜨지 않으니 다른 검사 줄을 늘리지 않는다. 판정과 합치기의 규칙은 모두 그 파일에 있고,
+# 여기서는 확인할 커밋을 받고 필요한 것만 깐다. 쓰는 법: docs/_ops/배포와_되돌리기.md
+#
+# 확인하는 도구는 늘 master 것(github.sha)을 쓴다. 확인할 커밋의 도구로 그 커밋을 재면, 검사를 약하게 고친 변경이 제 검사를 통과한다.
+# 다른 가지에서 손으로 부르면 그 가지의 도구로 확인만 하고 합치지 않는다. 이 파일이나 도구를 고치는 중에 시험해 볼 때 쓴다.
+# 쓰기 권한은 확인할 커밋의 코드를 한 줄도 돌리지 않는 「master에 합치기」에만 준다.
+run-name: 문지기 · ${{ inputs.name }} · ${{ inputs.title }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: 줄 이름. 같은 이름으로 다시 보내면 앞의 확인은 저절로 멈춘다
+        required: true
+        type: string
+      title:
+        description: 실행 목록에 보일 글
+        required: true
+        type: string
+      head:
+        description: 확인할 커밋(master 위에 얹은 것, 40자리)
+        required: true
+        type: string
+      base:
+        description: 견줄 master 커밋(40자리)
+        required: true
+        type: string
+      merge:
+        description: 통과하면 master에 합치기
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: SYNK-appsscript
+
+env:
+  NAME: ${{ inputs.name }}
+  HEAD: ${{ inputs.head }}
+  BASE: ${{ inputs.base }}
+
+# 같은 가지에서 다시 보내면 옛 확인은 쓸모가 없어 저절로 멈춘다. 가지가 다르면 서로 기다리지 않고 함께 돈다.
+# 멈추는 것은 세 확인뿐이다. 합치기까지 멈추면, master만 옮기고 이어서 돌 전체 시험은 못 부른 채 끝날 수 있다.
+jobs:
+  safety:
+    name: 비밀키와 치명 오류
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: gate-safety-${{ inputs.name }}
+      cancel-in-progress: true
+    steps:
+      # 확인할 커밋은 파일로 펴지 않고 내용만 읽는다
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          path: SYNK-appsscript
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.js
+            /tools/*.cjs
+            /tools/lib/
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: 더한 줄의 비밀키, 개인정보, 충돌 표시, 큰 파일
+        run: node tools/문지기.js 검사 안전 --바탕 "$BASE" --머리 "$HEAD"
+
+  code:
+    name: 코드와 이어진 시험
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
+    runs-on: ubuntu-24.04
+    # 이어진 시험은 25분까지 돈다(tools/문지기.js의 시험한도초). 깔기와, 깨진 시험을 다시 보는 시간을 더한 값이다
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      actions: read # 시험 읽기 지도(syntax-check의 test-read-map)를 받는다
+    concurrency:
+      group: gate-code-${{ inputs.name }}
+      cancel-in-progress: true
+    steps:
+      - name: 확인하는 도구 받기(master)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          filter: blob:none
+          path: synk-gate
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/
+            /package.json
+      - name: 확인할 커밋 받기
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.head }}
+          fetch-depth: 0
+          filter: blob:none
+          path: SYNK-appsscript
+          # 먼저 이것만 받고, 아래 「파일 펼치기」가 구문 검사와 같은 목록으로 편다. 목록을 여기에 또 적으면 두 곳이 어긋난다.
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            /package.json
+            /package-lock.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: SYNK-appsscript/package-lock.json
+      - name: 파일 펼치기와 꾸러미 깔기
+        run: |
+          node ../synk-gate/tools/문지기.js 펼치기 & unfold=$!
+          npm ci --ignore-scripts --no-audit --no-fund
+          wait "$unfold"
+          ln -s "$PWD/node_modules" ../synk-gate/node_modules
+          sudo git config --file /usr/share/git-core/templates/config maintenance.auto false
+      - name: 바꾼 것과 이어진 시험 고르기
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node ../synk-gate/tools/문지기.js 계획 --바탕 "$BASE" --머리 "$HEAD"
+      - uses: actions/setup-python@v6
+        if: steps.plan.outputs.tests != '0'
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: SYNK-appsscript/.github/workflows/syntax-check.yml
+      - name: 고른 시험이 쓰는 도구 깔기
+        env:
+          INSTALL: ${{ steps.plan.outputs.install }}
+          MEDIA: ${{ steps.plan.outputs.media }}
+        run: |
+          set -euo pipefail
+          IFS='|' read -r -a dirs <<< "$INSTALL"
+          pids=()
+          for dir in "${dirs[@]}"; do
+            [ -n "$dir" ] || continue
+            (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund) & pids+=($!)
+          done
+          if [ "$MEDIA" = "true" ]; then
+            # 판과 해시는 syntax-check.yml의 「install media」 걸음에 적힌 것을 그대로 쓴다
+            requirements="$RUNNER_TEMP/gate-requirements.txt"
+            node ../synk-gate/tools/문지기.js 파이썬목록 > "$requirements"
+            python -m pip install --disable-pip-version-check --no-input --only-binary=:all: --require-hashes -r "$requirements" & pids+=($!)
+            bash ../synk-gate/tools/ci-install-ffmpeg.sh & pids+=($!)
+            deps="$RUNNER_TEMP/sibling-deps"; mkdir -p "$deps" ../SYNK-talk ../SYNK-website
+            (cd "$deps" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts parse5@8.0.1 postcss@8.5.28) & pids+=($!)
+          fi
+          for pid in "${pids[@]}"; do wait "$pid"; done
+          if [ "$MEDIA" = "true" ]; then
+            ln -s "$deps/node_modules" ../SYNK-talk/node_modules
+            ln -s "$deps/node_modules" ../SYNK-website/node_modules
+          fi
+      - name: 문법, 원천과 생성물의 짝, 이어진 시험
+        env:
+          SYNK_GATE_PLAN: ${{ steps.plan.outputs.plan }}
+        run: |
+          git -C ../synk-gate diff --quiet || { echo '  ✗ 앞의 설치 걸음이 확인하는 도구를 바꿨다. 이 도구의 판정은 믿을 수 없다'; exit 1; }
+          node ../synk-gate/tools/문지기.js 검사 코드 --바탕 "$BASE" --머리 "$HEAD"
+
+  screens:
+    name: 핵심 화면 열기
+    if: ${{ github.event.repository.private == false || vars.SYNK_HOSTED_CI == 'on' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: gate-screens-${{ inputs.name }}
+      cancel-in-progress: true
+    steps:
+      - name: 확인하는 도구 받기(master)
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          filter: blob:none
+          path: synk-gate
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.js
+            /tools/*.mjs
+            /tools/*.cjs
+            /tools/lib/
+            /package.json
+            /package-lock.json
+      - name: 확인할 커밋 받기
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.head }}
+          fetch-depth: 0
+          filter: blob:none
+          path: SYNK-appsscript
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: synk-gate/package-lock.json
+      - name: 화면에 닿는 변경인지 보기
+        id: need
+        run: node ../synk-gate/tools/문지기.js 화면필요 --바탕 "$BASE" --머리 "$HEAD"
+      - name: 화면 파일과 브라우저 도구 준비
+        if: steps.need.outputs.screens == 'true'
+        run: |
+          node ../synk-gate/tools/문지기.js 펼치기 화면 & unfold=$!
+          (cd ../synk-gate && npm ci --ignore-scripts --no-audit --no-fund)
+          wait "$unfold"
+      - name: 핵심 화면을 390px와 1440px로 열어 눌러 보기
+        run: node ../synk-gate/tools/문지기.js 검사 화면 --바탕 "$BASE" --머리 "$HEAD"
+
+  merge:
+    name: master에 합치기
+    needs: [safety, code, screens]
+    # 세 확인이 모두 「통과」여야 합친다. 건너뛴 확인은 통과로 치지 않는다. master의 도구로 확인한 것만 합친다
+    if: ${{ inputs.merge && github.ref == 'refs/heads/master' && needs.safety.result == 'success' && needs.code.result == 'success' && needs.screens.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write # 합친 뒤 전체 시험을 부른다. GITHUB_TOKEN으로 올린 커밋은 다른 워크플로를 스스로 띄우지 않는다
+    concurrency:
+      group: gate-merge-${{ inputs.name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          path: SYNK-appsscript
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/*.js
+            /tools/*.cjs
+            /tools/lib/
+            /.github/workflows/
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: 합치고 전체 시험 부르기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/문지기.js 합치기 --이름 "$NAME" --바탕 "$BASE" --머리 "$HEAD"

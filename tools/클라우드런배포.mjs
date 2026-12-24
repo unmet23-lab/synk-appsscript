@@ -8,6 +8,11 @@
  *   node tools/클라우드런배포.mjs 상태 <서비스명>
  *   node tools/클라우드런배포.mjs 배포 <서비스명> --소스 <폴더> [--포트 8080] [--메모리 512Mi] [--CPU 1] [--최소인스턴스 0] [--최대인스턴스 5] [--공개] [--환경변수 KEY=VAL] [--미리보기]
  *   node tools/클라우드런배포.mjs 삭제 <서비스명> --확인
+ *   node tools/클라우드런배포.mjs 되돌리기 <서비스명> [--판 <리비전>] [--지금 <리비전>] [--확인]
+ *       트래픽을 바로 앞에 손님을 받던 판으로 옮긴다. 새로 짓지 않아 몇 초면 끝난다. --확인이 없으면 어느 판으로 가는지와 실행할 한 줄만 보인다.
+ *       앞 판은 배포할 때 새 판에 적어 둔 기록으로만 안다. 기록이 없는 판(2026-12-24 전에 낸 것)이면 고를 판을 보이고 --판을 받는다.
+ *       --지금을 주면 그 판이 트래픽을 모두 받고 있을 때만 옮긴다. 그사이 나간 다른 배포를 덮지 않는다. 여러 판에 나눠 둔 서비스는 옮기지 않는다.
+ *       되돌린 뒤 다음 배포는 저절로 새 판이 트래픽을 받는다. 손으로 묶어 둔 판은 배포가 풀지 않는다.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -280,10 +285,57 @@ export function mergeExistingServiceSpec(existingSvc, newSpec, { replaceEnv = fa
   };
 }
 
+const revisionName = (name) => String(name || '').split('/').pop();
+const PIN_REVISION = 'TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION';
+const FOLLOW_LATEST = 'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST';
+
+const PREV_NOTE = 'synk.im/prev-revision'; // 판에 적는다: 이 판을 낼 때 손님을 받던 판
+const PIN_NOTE = 'synk.im/rolled-back-to'; // 서비스에 적는다: 되돌리기가 손님을 묶어 둔 판
+
+/** 지금 손님을 모두 받는 판 하나의 이름. 여러 판에 나뉘어 있으면 누가 일부러 나눈 것이라 까닭을 말하고 멈춘다. */
+export function currentRevision(service, expected = null) {
+  const serving = (service?.trafficStatuses || []).filter((t) => Number(t.percent) > 0).map((t) => ({ name: revisionName(t.revision || service.latestReadyRevision), percent: t.percent }));
+  const names = [...new Set(serving.map((t) => t.name))];
+  if (names.length > 1) throw new Error(`손님이 여러 판에 나뉘어 있다(${serving.map((t) => `${t.name} ${t.percent}%`).join(', ')}). 일부러 나눈 배분을 없애지 않게 옮기지 않는다`);
+  if (!names[0]) throw new Error('지금 트래픽을 받는 판을 못 찾았다');
+  if (expected && revisionName(expected) !== names[0]) throw new Error(`준비할 때는 ${revisionName(expected)}이었는데 지금은 ${names[0]}이 트래픽을 받는다. 그사이 다른 배포가 나갔으니 옮기지 않는다`);
+  return names[0];
+}
+
+/** 시험용 주소(tag)가 달린 배분. 트래픽을 한 판으로 모을 때 주소는 남기고 손님만 받지 않게 한다. */
+export const keepTagged = (service) => (service?.traffic || []).filter((t) => t.tag).map((t) => ({ ...t, percent: 0 }));
+
+/** 새 판을 낼 때 트래픽을 어떻게 할지 → { prev: 지금 손님을 모두 받는 판이나 null, unpin: 되돌리기가 묶은 것을 풀까, held: 손으로 묶어 둔 판들(그대로 둔다) }
+ *  만든 때로 앞 판을 짐작하지 않는다. A에서 B로, 다시 A로 되돌린 뒤 C를 냈으면 C의 앞 판은 B가 아니라 A다. */
+export function planDeployTraffic(service) {
+  const targets = service?.traffic || [], live = targets.filter((t) => Number(t.percent) > 0), pinned = service?.annotations?.[PIN_NOTE];
+  let prev = null;
+  try { prev = currentRevision(service); } catch { /* 나뉘어 있으면 적지 않는다. 되돌릴 때 고르게 한다 */ }
+  const unpin = Boolean(pinned) && live.length === 1 && live[0].type === PIN_REVISION && revisionName(live[0].revision) === pinned;
+  const followsLatest = !targets.length || live.some((t) => t.type === FOLLOW_LATEST);
+  return { prev, unpin, held: unpin || followsLatest ? [] : live.map((t) => revisionName(t.revision)) };
+}
+
+/** 되돌아갈 판을 정한다. read(경로)는 서비스 아래의 것을 읽어 { ok, status, j }를 준다 → { service, current, target, targetCreated } */
+export async function planRollback(read, { revision = null, current: expected = null } = {}) {
+  const get = async (what, path) => { const r = await read(path); if (!r.ok) throw new Error(`${what} 조회 실패(${r.status}): ${JSON.stringify(r.j).slice(0, 200)}`); return r.j; };
+  const isReady = (r) => (r.conditions || []).some((c) => c.type === 'Ready' && c.state === 'CONDITION_SUCCEEDED');
+  const service = await get('서비스', ''), current = currentRevision(service, expected);
+  const target = revisionName(revision || (await get('지금 판', `/revisions/${current}`)).annotations?.[PREV_NOTE]);
+  if (!target) {
+    const list = ((await get('판 목록', '/revisions?pageSize=50')).revisions || []).filter((r) => isReady(r) && revisionName(r.name) !== current).sort((a, b) => Date.parse(b.createTime) - Date.parse(a.createTime));
+    throw new Error(`${current}에는 그 전에 어느 판이 손님을 받았는지 적혀 있지 않다. 돌아갈 판을 --판으로 고른다\n${list.slice(0, 6).map((r) => `  ${revisionName(r.name)} (${r.createTime})`).join('\n') || '  (고를 수 있는 판이 없다)'}`);
+  }
+  if (target === current) throw new Error(`이미 ${target}이 트래픽을 받고 있다`);
+  const found = await get(`돌아갈 판 ${target}`, `/revisions/${target}`);
+  if (!isReady(found)) throw new Error(`정상으로 뜬 판이 아니라 돌아갈 수 없다: ${target}`);
+  return { service, current, target, targetCreated: found.createTime };
+}
+
 export function parseArgs(argv) {
   const cmd = argv[0];
-  if (!['목록', '상태', '배포', '삭제'].includes(cmd)) {
-    throw new Error('사용법: node tools/클라우드런배포.mjs <목록|상태|배포|삭제> ...');
+  if (!['목록', '상태', '배포', '삭제', '되돌리기'].includes(cmd)) {
+    throw new Error('사용법: node tools/클라우드런배포.mjs <목록|상태|배포|삭제|되돌리기> ...');
   }
   const opt = {
     cmd,
@@ -307,6 +359,8 @@ export function parseArgs(argv) {
     skipHealth: false,
     preview: false,
     confirm: false,
+    revision: null,
+    current: null,
     rawEnv: [],
   };
   let i = 1;
@@ -320,6 +374,7 @@ export function parseArgs(argv) {
       if (i + 1 >= argv.length) throw new Error(`${a} 뒤에 값이 없다`);
       return argv[++i];
     };
+    if (cmd === '되돌리기' && !['--판', '--지금', '--미리보기', '--확인'].includes(a)) throw new Error(`되돌리기가 쓰지 않는 인자다: ${a}`);
     if (a === '--소스') opt.source = path.resolve(val());
     else if (a === '--포트') { opt.port = Number(val()); opt.explicit.port = true; }
     else if (a === '--메모리') { opt.memory = val(); opt.explicit.memory = true; }
@@ -332,10 +387,13 @@ export function parseArgs(argv) {
     else if (a === '--헬스건너뛰기') opt.skipHealth = true;
     else if (a === '--미리보기') opt.preview = true;
     else if (a === '--확인') opt.confirm = true;
+    else if (a === '--판' && cmd === '되돌리기') opt.revision = validateServiceName(val());
+    else if (a === '--지금' && cmd === '되돌리기') opt.current = validateServiceName(val());
     else if (a === '--환경변수') opt.rawEnv.push(val());
     else throw new Error(`알 수 없는 인자: ${a}`);
   }
   if (opt.isPublic && opt.makePrivate) throw new Error('--공개와 --비공개는 동시에 지정할 수 없다');
+  if (cmd === '되돌리기' && opt.preview && opt.confirm) throw new Error('되돌리기에 --미리보기와 --확인을 함께 줄 수 없다. --확인을 빼면 미리 보기다');
   opt.env = parseEnvEntries(opt.rawEnv);
   if (cmd === '배포' && !opt.source) throw new Error('배포에는 --소스 <폴더>가 필요하다');
   if (cmd === '삭제' && !opt.confirm && !opt.preview) throw new Error('삭제에는 --확인 플래그가 필요하다');
@@ -344,7 +402,7 @@ export function parseArgs(argv) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function getAccessToken() {
+export async function getAccessToken() {
   const credPath = path.join(os.homedir(), '.clasprc.json');
   const j = JSON.parse(fs.readFileSync(credPath, 'utf8'));
   const t = (j.tokens && j.tokens.default) || j;
@@ -568,7 +626,16 @@ async function deployService(opt) {
     op = cr.j;
   } else {
     console.error(`[클라우드런] 기존 서비스 갱신(미지정 자원·스케일링·사이드카·환경변수·ingress 보존): ${opt.service}`);
-    const mask = mergedSpec.scaling ? 'ingress,scaling,template' : 'ingress,template';
+    const { prev, unpin, held } = planDeployTraffic(exists.j);
+    // 옛 판에서 물려받은 기록은 버리고, 지금 손님을 받는 판을 새로 적는다. 되돌리기가 이것으로 돌아갈 곳을 안다
+    mergedSpec.template.annotations = { ...mergedSpec.template.annotations, [PREV_NOTE]: prev || undefined };
+    if (unpin) {
+      console.error('[클라우드런] 되돌리기로 묶어 둔 판을 풀고 새 판이 트래픽을 받게 한다');
+      mergedSpec.traffic = [{ type: FOLLOW_LATEST, percent: 100 }, ...keepTagged(exists.j)];
+      mergedSpec.annotations = { ...exists.j.annotations, [PIN_NOTE]: undefined };
+    }
+    if (held.length) console.error(`[클라우드런] 손으로 묶어 둔 판(${held.join(', ')})이 손님을 받고 있어 그대로 둔다. 새 판으로 옮기려면 콘솔에서 트래픽을 바꾼다`);
+    const mask = [mergedSpec.scaling ? 'ingress,scaling,template' : 'ingress,template', ...(unpin ? ['traffic', 'annotations'] : [])].join(',');
     const pa = await api('PATCH', `https://run.googleapis.com/v2/${svcPath}?updateMask=${mask}`, mergedSpec);
     if (!pa.ok) throw new Error(`서비스 갱신 실패(${pa.status}): ${JSON.stringify(pa.j).slice(0, 400)}`);
     op = pa.j;
@@ -658,6 +725,32 @@ async function deployService(opt) {
   return overallOk ? 0 : 1;
 }
 
+/** 트래픽을 앞 판으로 옮긴다. 이미 지어 둔 판이라 새로 짓지 않는다. */
+async function rollbackService(opt, base) {
+  const url = `${base}/${opt.service}`;
+  const plan = await planRollback((path) => api('GET', `${url}${path}`), opt);
+  if (!opt.confirm) {
+    console.log(JSON.stringify({ mode: 'preview', action: 'rollback', service: opt.service, from: plan.current, to: plan.target, toCreated: plan.targetCreated }, null, 2));
+    console.error(`\n실행할 한 줄:\n  node tools/클라우드런배포.mjs 되돌리기 ${opt.service} --판 ${plan.target} --지금 ${plan.current} --확인`);
+    return 0;
+  }
+  const started = Date.now();
+  // etag를 함께 보내면, 읽은 뒤에 누가 서비스를 바꿨을 때 구글이 거절한다
+  const pa = await api('PATCH', `${url}?updateMask=traffic,annotations`, {
+    ...(plan.service.etag && { etag: plan.service.etag }),
+    annotations: { ...plan.service.annotations, [PIN_NOTE]: plan.target }, // 다음 배포가 이 표시를 보고 되돌리기가 묶은 것만 푼다
+    traffic: [{ type: PIN_REVISION, revision: plan.target, percent: 100 }, ...keepTagged(plan.service)],
+  });
+  if (!pa.ok) throw new Error(`되돌리기 실패(${pa.status}): ${JSON.stringify(pa.j).slice(0, 400)}`);
+  if (pa.j?.name) await waitLro(`https://run.googleapis.com/v2/${pa.j.name}`, 180000);
+  const after = await api('GET', url);
+  if (!after.ok) throw new Error(`되돌린 뒤 서비스 조회 실패(${after.status})`);
+  const serving = (after.j?.trafficStatuses || []).filter((t) => Number(t.percent) > 0).map((t) => ({ revision: revisionName(t.revision), percent: t.percent }));
+  const ok = serving.length === 1 && serving[0].revision === plan.target;
+  console.log(JSON.stringify({ ok, action: 'rollback', service: opt.service, from: plan.current, to: plan.target, serving, uri: after.j?.uri, seconds: Math.round((Date.now() - started) / 1000) }, null, 2));
+  return ok ? 0 : 1;
+}
+
 async function main(argv) {
   const opt = parseArgs(argv);
   const base = `https://run.googleapis.com/v2/projects/${PROJECT}/locations/${REGION}/services`;
@@ -685,6 +778,7 @@ async function main(argv) {
     }, null, 2));
     return 0;
   }
+  if (opt.cmd === '되돌리기') return rollbackService(opt, base);
   if (opt.cmd === '삭제') {
     if (opt.preview) {
       console.log(JSON.stringify({ mode: 'preview', action: 'delete', project: PROJECT, region: REGION, service: opt.service }, null, 2));

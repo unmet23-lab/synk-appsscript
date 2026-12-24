@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import http from 'node:http';
 import { 인자읽기, 넘침판정, 결과요약, 콘솔오류무해, 시험주소, 브라우저후보, 브라우저환경, 브라우저열기, 정적서버, 스모크실행, 대상주소, 기본한도초, main, 주소정리, 읽기메서드 } from '../tools/체험스모크.mjs';
 
 test('인자: 기본은 대상 전부 · 두 뷰포트 · 180초, --로컬 · --url은 대상 하나 또는 기본 시나리오', () => {
@@ -409,4 +410,32 @@ test('SHIFT 출강 메일 주소 복사: 클립보드가 실패해도 대체 복
   // 화면이 실패를 숨기고 「복사했습니다」를 띄워도, 실제로 써진 글이 없으면 통과하지 않는다.
   const 거짓 = 복사쪽("navigator.clipboard.writeText=()=>Promise.reject(new Error('막힘'));document.execCommand=()=>false;").replace("ok?'복사했습니다':'복사할 수 없습니다'", "'복사했습니다'");
   assert.match(await 복사돌리기(t, 거짓, false), /복사한 글이 메일 주소가 아니다: undefined/);
+});
+
+test('정적 서버의 빈자리: 폴더에 없는 파일만 공개 주소에서 읽어 주고, 폴더의 것이 늘 먼저다', async (t) => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-smoke-gap-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(폴더, 'mine.js'), '내 것');
+  const 물음 = [];
+  const 공개본 = http.createServer((req, res) => { 물음.push(req.url); if (req.url === '/shared.js') res.end('공개된 것'); else { res.statusCode = 404; res.end(); } });
+  await new Promise((r) => 공개본.listen(0, '127.0.0.1', r));
+  t.after(() => 공개본.close());
+  const 서버 = await 정적서버(폴더, { 빈자리: `http://127.0.0.1:${공개본.address().port}`, 지운것: ['/gone/app.js'] });
+  t.after(() => 서버.닫기());
+  const 받기 = async (길, 옵션) => { const r = await fetch(new URL(길, 서버.url), 옵션); return [r.status, await r.text()]; };
+  assert.deepEqual(await 받기('mine.js'), [200, '내 것']);
+  assert.deepEqual(await 받기('shared.js'), [200, '공개된 것']);
+  assert.equal((await 받기('shared.js', { method: 'HEAD' }))[0], 200);
+  assert.equal((await 받기('none.js'))[0], 404);
+  // 이번 변경이 지운 파일은 공개본에 아직 있다. 채워 주면 지우고도 화면이 멀쩡해 보인다. html 문서도 내 폴더에 있어야 한다
+  for (const 길 of ['folder/', 'gone/app.js', 'page.html']) assert.equal((await 받기(길))[0], 404, 길);
+  assert.deepEqual(물음.filter((x) => !['/shared.js', '/none.js'].includes(x)), []);
+  assert.throws(() => 인자읽기(['--빈자리', 'https://synk.im']), /--로컬과 함께/);
+  assert.throws(() => 인자읽기(['--로컬', 'x', '--빈자리', 'http://synk.im']), /https 주소만/);
+  const 목록 = path.join(폴더, 'gone.json'), 인자 = ['--로컬', 'x', '--빈자리', 'https://synk.im', '--지운것', 목록];
+  fs.writeFileSync(목록, '["/a.js"]');
+  assert.deepEqual(인자읽기(인자).지운것, ['/a.js']);
+  fs.writeFileSync(목록, '["a.js"]');
+  assert.throws(() => 인자읽기(인자), /json 배열이다/);
+  assert.throws(() => 인자읽기(['--로컬', 'x', '--지운것', 목록]), /--빈자리와 함께/);
 });

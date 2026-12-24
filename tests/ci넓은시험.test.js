@@ -90,6 +90,12 @@ test('종료판정 — 기준선에 실패가 있어도 못 읽은 실패·요�
   assert.equal(넓은.종료판정({ 파일: 3, 시험: 0, 실패수: 0, 셈: 0, 종료: 1, 실패: [] }, 기준).코드, 1, '요약 없음');
   assert.equal(넓은.종료판정({ 파일: 3, 시험: 10, 실패수: 0, 셈: 0, 종료: 1, 실패: [] }, []).코드, 1, '시험 밖 실패');
   assert.equal(넓은.종료판정({ 파일: 3, 시험: 10, 실패수: 1, 셈: 1, 종료: 1, 실패: [{ 파일: 'tests/b.test.mjs', 시험: 'B' }] }, 기준).코드, 1, '새 실패');
+  // 하나도 돌지 않은 몫, 알던 실패 뒤에 숨은 취소, 신호로 멈춘 실행도 통과가 아니다(12-24)
+  const 알던판 = { 파일: 3, 시험: 10, 실패수: 1, 셈: 1, 종료: 1, 실패: 알던 };
+  for (const [판, 글] of [[{ 파일: 0, 시험: 0, 실패수: 0, 실패: [] }, /하나도 없다/], [{ ...알던판, 취소: 1 }, /취소된 시험 1개/], [{ ...알던판, 종료: null }, /신호로 멈췄다/]]) {
+    const r = 넓은.종료판정(판, 기준);
+    assert.equal(r.코드, 1); assert.match(r.줄들.join('\n'), 글);
+  }
 });
 
 test('기준선줄이기 — 그 run에서 통과한 줄만 빠지고, 새 실패는 안 들어오고, 후보 없는 묶음은 그대로다', () => {
@@ -205,4 +211,41 @@ test('자산받기 — WORLD git 밖 자산은 한 벌이 다 맞을 때만 놓�
     assert.ok(줄들.includes('✗ 한 벌을 다 받지 못해 놓지 않았다 — experiences/synk-town/assets/district'));
     assert.equal(fs.existsSync(path.join(방, 'experiences/synk-town/assets/district')), false, '맞은 townwide-merged.json도 놓지 않아 시험이 이름 대고 건너뛴다');
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
+test('몫 — 나눈 몫을 모으면 빠지거나 겹친 파일이 없고, 틀린 꼴은 통째로 돌지 않고 멈춘다', () => {
+  const 파일들 = Array.from({ length: 11 }, (_, i) => `a/${i}.test.js`);
+  for (const 수 of [1, 2, 3, 4]) {
+    const 몫들 = Array.from({ length: 수 }, (_, i) => 넓은.몫고르기(파일들, 넓은.몫읽기(`${i + 1}/${수}`)));
+    assert.deepEqual(몫들.flat().sort(), [...파일들].sort());
+    assert.ok(Math.max(...몫들.map((x) => x.length)) - Math.min(...몫들.map((x) => x.length)) <= 1);
+  }
+  assert.deepEqual(넓은.몫읽기(null), { 번: 1, 수: 1 }, '몫을 안 주면 전부 돈다');
+  for (const 글 of ['', '0/3', '4/3', '1', 'a/b', '1/3 ', '-1/3']) assert.throws(() => 넓은.몫읽기(글), /--몫은/, 글);
+});
+
+test('몫 — 이 몫이 돌리지 않은 파일의 기준선 줄은 견주지 않고, 파일을 모르는 줄은 남긴다', () => {
+  const 줄 = (파일) => ({ 파일, 시험: 't', 까닭: 'x' });
+  assert.deepEqual(넓은.몫기준([줄('a.test.js'), 줄('b.test.js'), 줄(null)], ['a.test.js']), [줄('a.test.js'), 줄(null)]);
+  assert.deepEqual(넓은.몫기준(undefined, ['a.test.js']), []);
+});
+
+test('후보모으기 — 나눠 돈 묶음은 몫이 다 있을 때만 합치고, 하나라도 빠지면 그 묶음은 견주지 않는다', () => {
+  const 실패 = (파일) => ({ 파일, 시험: 't', 오류: 'e' });
+  const 경고 = console.warn; console.warn = () => {};
+  try {
+    assert.deepEqual(넓은.후보모으기([
+      { 묶음: 'experiences', 몫: '2/2', 완전: true, 실패: [실패('b')] }, { 묶음: 'experiences', 몫: '1/2', 완전: true, 실패: [실패('a')] },
+      { 묶음: '루트', 몫: '1/2', 완전: true, 실패: [실패('c')] },
+      { 묶음: 'tools', 실행: { 파일: 3, 시험: 9, 통과: 8, 실패수: 1, 취소: 0, 건너뜀: 0 }, 실패: [실패('d')] }, // 나누기 전에 돈 run의 후보에는 몫과 「완전」이 없다
+    ]), { experiences: [실패('a'), 실패('b')], tools: [실패('d')] });
+    // 못 본 시험을 통과로 치지 않는다: 끝까지 못 간 몫, 나눈 수가 섞인 후보, 같은 몫이 둘인 후보
+    for (const 후보들 of [
+      [{ 묶음: 'desktop', 완전: false, 실패: [] }], [{ 묶음: 'desktop', 실패: [] }],
+      ...[{ 취소: 1 }, { 시험: 0, 통과: 0 }, { 실패수: 1 }].map((x) => [{ 묶음: 'desktop', 실행: { 파일: 3, 시험: 9, 통과: 9, 실패수: 0, 취소: 0, 건너뜀: 0, ...x }, 실패: [] }]), // 옛 후보는 적힌 수로 가린다
+      [{ 묶음: 'desktop', 몫: '1/2', 완전: true, 실패: [] }, { 묶음: 'desktop', 몫: '2/3', 완전: true, 실패: [] }],
+      [{ 묶음: 'desktop', 몫: '1/2', 완전: true, 실패: [] }, { 묶음: 'desktop', 몫: '1/2', 완전: true, 실패: [] }, { 묶음: 'desktop', 몫: '2/2', 완전: true, 실패: [] }],
+    ]) assert.deepEqual(넓은.후보모으기(후보들), {}, JSON.stringify(후보들));
+    assert.deepEqual(넓은.후보모으기([{ 묶음: 'desktop', 완전: true, 실행: { 취소: 0 }, 실패: [실패('e')] }]), { desktop: [실패('e')] });
+  } finally { console.warn = 경고; }
 });

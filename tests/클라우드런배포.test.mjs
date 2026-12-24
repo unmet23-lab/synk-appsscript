@@ -11,6 +11,10 @@ import {
   buildServiceSpec,
   mergeExistingServiceSpec,
   parseArgs,
+  currentRevision,
+  keepTagged,
+  planDeployTraffic,
+  planRollback,
 } from '../tools/클라우드런배포.mjs';
 
 test('validateServiceName은 유효한 소문자·하이픈 서비스명만 허용한다', () => {
@@ -192,4 +196,48 @@ test('mergeExistingServiceSpec은 재배포 시 미지정 자원·스케일링·
   assert.equal(mergedSplit.template.containers[1].image, 'app:2');
   assert.deepEqual(mergedSplit.template.containers[1].ports, [{ containerPort: 9000 }]);
   assert.equal(mergedSplit.template.containers[1].resources.cpuIdle, false);
+});
+
+const LATEST = (percent = 100) => ({ type: 'TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST', percent });
+const PIN = (revision, percent = 100, tag) => ({ type: 'TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION', revision, percent, ...(tag && { tag }) });
+
+test('planRollback은 배포할 때 적어 둔 앞 판으로만 저절로 간다. 만든 때로 짐작하지 않고, 적힌 것이 없으면 고를 판을 보인다', async () => {
+  // 1에서 2로, 다시 1로 되돌린 뒤 4를 냈다. 만든 때로는 2가 앞이지만 손님이 쓰던 판은 1이다. 3은 뜨지 못했다
+  const rev = (n, prev, state = 'CONDITION_SUCCEEDED') => ({ name: `projects/p/locations/l/services/s/revisions/s-${n}`, createTime: `2026-12-0${n}T00:00:00Z`, conditions: [{ type: 'Ready', state }], ...(prev && { annotations: { 'synk.im/prev-revision': prev } }) });
+  const revisions = [rev(1), rev(2, 's-1'), rev(3, 's-1', 'CONDITION_FAILED'), rev(4, 's-1')];
+  const read = (traffic) => async (path) => {
+    if (!path) return { ok: true, j: { etag: 'e', latestReadyRevision: revisions[3].name, trafficStatuses: traffic } };
+    if (path.startsWith('/revisions?')) return { ok: true, j: { revisions } };
+    const j = revisions.find((r) => path === `/revisions/${r.name.split('/').pop()}`);
+    return j ? { ok: true, j } : { ok: false, status: 404, j: {} };
+  };
+  const go = async (traffic, opt) => { const r = await planRollback(read(traffic), opt); return [r.current, r.target]; };
+  assert.deepEqual(await go([LATEST()]), ['s-4', 's-1']);
+  assert.deepEqual(await go([PIN('s-1')], { revision: 's-4' }), ['s-1', 's-4'], '되돌린 뒤 다시 앞으로 갈 수도 있다');
+  await assert.rejects(go([PIN('s-1')]), (e) => /s-1에는 .*적혀 있지 않다/.test(e.message) && /s-4 .*\n.*s-2 /.test(e.message) && !/s-3/.test(e.message));
+  await assert.rejects(go([LATEST()], { revision: 's-3' }), /정상으로 뜬 판이 아니라/);
+  await assert.rejects(go([LATEST()], { revision: 's-9' }), /돌아갈 판 s-9 조회 실패\(404\)/);
+  await assert.rejects(go([LATEST()], { revision: 's-4' }), /이미 s-4이 트래픽을 받고 있다/);
+  // 준비한 뒤 다른 배포가 나갔거나 일부가 다른 판으로 갔으면, 그 배분을 덮지 않고 멈춘다
+  assert.deepEqual(await go([LATEST()], { current: 's-4' }), ['s-4', 's-1']);
+  await assert.rejects(go([LATEST()], { current: 's-2' }), /그사이 다른 배포가 나갔으니/);
+  await assert.rejects(go([PIN('s-4', 90), PIN('s-2', 10)], { current: 's-4' }), /여러 판에 나뉘어 있다\(s-4 90%, s-2 10%\)/);
+  assert.throws(() => currentRevision({}), /못 찾았다/);
+});
+
+test('planDeployTraffic은 되돌리기가 묶은 것만 풀고, 손으로 묶은 판과 나눈 배분은 그대로 둔다', () => {
+  const service = (traffic, pinned) => ({ latestReadyRevision: 'x/s-4', traffic, trafficStatuses: traffic, ...(pinned && { annotations: { 'synk.im/rolled-back-to': pinned } }) });
+  assert.deepEqual(planDeployTraffic(service([LATEST()])), { prev: 's-4', unpin: false, held: [] });
+  assert.deepEqual(planDeployTraffic(service([PIN('s-2')], 's-2')), { prev: 's-2', unpin: true, held: [] });
+  assert.deepEqual(planDeployTraffic(service([PIN('s-2')])), { prev: 's-2', unpin: false, held: ['s-2'] });
+  assert.deepEqual(planDeployTraffic(service([PIN('s-1')], 's-2')).held, ['s-1'], '되돌린 뒤 누가 손으로 다시 묶었다');
+  // 시험용 주소가 달린 배분은 손님을 받지 않게만 하고 지우지 않는다
+  const { percent, ...zero } = PIN('s-3', 0, 'try'); // 구글은 0인 값을 빼고 준다
+  assert.equal(planDeployTraffic(service([PIN('s-2'), zero], 's-2')).unpin, true);
+  assert.deepEqual(keepTagged({ traffic: [LATEST(), PIN('s-3', 0, 'try'), PIN('s-2', 100, 'now')] }), [PIN('s-3', 0, 'try'), PIN('s-2', 0, 'now')]);
+  assert.deepEqual(planDeployTraffic(service([PIN('s-2', 90), PIN('s-1', 10)], 's-2')), { prev: null, unpin: false, held: ['s-2', 's-1'] });
+  assert.throws(() => parseArgs(['되돌리기', 'synk-edge-gateway', '--미리보기', '--확인']), /함께 줄 수 없다/);
+  assert.throws(() => parseArgs(['되돌리기', 'synk-edge-gateway', '--확인', '--비공개']), /쓰지 않는 인자다: --비공개/);
+  assert.deepEqual([parseArgs(['되돌리기', 'synk-edge-gateway']).confirm, parseArgs(['되돌리기', 'synk-edge-gateway', '--판', 'synk-edge-gateway-00003-cmd']).revision], [false, 'synk-edge-gateway-00003-cmd']);
+  assert.equal(parseArgs(['되돌리기', 'synk-edge-gateway', '--판', 'synk-edge-gateway-00003-cmd', '--지금', 'synk-edge-gateway-00004-x5m', '--확인']).current, 'synk-edge-gateway-00004-x5m');
 });

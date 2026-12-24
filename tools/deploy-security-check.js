@@ -250,6 +250,29 @@ function clasp실행(args, cwd, timeout = 120000) {
     { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout, windowsHide: true });
 }
 
+/** 웹앱을 바꾸는 일은 이 PC에서 한 번에 하나만 한다(배포와 되돌리기가 함께 쓴다). 지금 버전을 본 뒤 바꾸기까지 사이에 다른 배포가 끼면 그 배포를 덮는다. */
+function 배포잠금(root) {
+  const 공용git = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30000 }).toString().trim();
+  const 잠금 = require('./lib/OS잠금.js').OS잠금(path.join(공용git, 'synk-apps-script.lock.sqlite'), { 기다림ms: 180000 });
+  if (잠금.busy) throw new Error('다른 세션이 Apps Script를 배포하고 있어 3분 기다리다 멈췄다. 그 배포가 끝난 뒤 다시 한다');
+  return 잠금;
+}
+
+/** 웹앱을 이미 만들어 둔 앞 버전으로 바꾼다. 코드를 올리지 않아 몇 초면 끝난다. 무엇으로 바꿀지는 tools/되돌리기.js 앱스크립트가 골라 이 명령을 적어 준다. */
+function 되돌림반영({ root = ROOT, 되돌림, 지금, deployment, description }) {
+  const 갈 = Number(되돌림), 본 = Number(지금);
+  if (![갈, 본].every((n) => Number.isInteger(n) && n > 0) || 갈 === 본 || !/^[A-Za-z0-9_-]+$/.test(deployment || '') || !description) throw new Error('--되돌림 <돌아갈 버전>에는 --지금 <지금 버전>·--deployment <기존ID>·--description이 모두 필요하다');
+  const 지금버전 = () => JSON.parse(clasp실행(['deployments', '--json'], root)).find(x => x.deploymentId === deployment)?.versionNumber;
+  const 잠금 = 배포잠금(root);
+  try {
+    const 나간 = 지금버전();
+    if (나간 !== 본) throw new Error(`준비할 때는 @${본}이었는데 지금 웹앱은 ${나간 ? `@${나간}이다` : '목록에 없다'}. 그사이 다른 배포가 나갔으니 바꾸지 않는다. 되돌리기를 다시 준비한다`);
+    clasp실행(['deploy', '-i', deployment, '--versionNumber', String(갈), '--description', description, '--json'], root);
+    if (지금버전() !== 갈) throw new Error(`바꾼 뒤 웹앱이 @${갈}인지 확인하지 못했다. node tools/되돌리기.js 앱스크립트로 지금 버전을 본다`);
+    return { versionNumber: 갈 };
+  } finally { 잠금.풀기(); }
+}
+
 /** 이 함수의 실행기는 공식 clasp뿐이다. 시험은 child_process 모의로 원격 호출을 전부 대체한다. */
 async function 검수반영({ root = ROOT, 검수, 검수없이, deployment, description }) {
   const 생략 = 검수없이 ? String(검수없이).trim() : '';
@@ -281,12 +304,14 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, deployment, des
   const 임시기준 = fs.realpathSync(os.tmpdir());
   const snapshot = fs.mkdtempSync(path.join(임시기준, 'synk-reviewed-deploy-'));
   const 상태 = { 단계: '준비', ...(생략 ? { 검수없이: 생략 } : { 검수 }), deployment, versionNumber: null, 설명: description, ...(사슬 ? { 사슬 } : {}) };
+  let 잠금 = null;
   try {
     후보쓰기(snapshot, 자료);
     // clasp가 실제 다시 읽을 디렉터리에서 범위·설정·바이트를 재검사한다.
     if (!같은후보(자료.후보, 배포후보읽기(snapshot).후보)) throw new Error('snapshot 작성 뒤 바이트가 달라졌다');
     const 문제 = checkCode(snapshot);
     if (문제.length) throw new Error(`배포 표면 위반: ${문제.join(' / ')}`);
+    잠금 = 배포잠금(root);
     const 목록 = () => JSON.parse(clasp실행(['deployments', '--json'], snapshot));
     const 앞 = 목록();
     if (!Array.isArray(앞)) throw new Error('배포 목록 응답을 확인하지 못했다');
@@ -294,7 +319,8 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, deployment, des
     const 이전 = 앞.find(x => x.deploymentId === deployment);
     if (!이전 || !Number.isInteger(이전.versionNumber) || 이전.versionNumber < 1) throw new Error('해당 프로젝트의 기존 고정 deployment ID가 아니다');
     const { 라이브대조, 지문 } = require('./배포판점검.js');
-    const 설명 = `${description} #fp:${지문(snapshot, snapshot)}`;
+    // #prev는 지금까지 나가 있던 버전이다. 되돌리기(tools/되돌리기.js)가 이 번호로 돌아갈 곳을 안다. 받은 설명에 같은 표시가 섞여 있으면 뺀다
+    const 설명 = `${description.replace(/\s*#(?:prev|fp):\S*/g, '').trim()} #prev:${이전.versionNumber} #fp:${지문(snapshot, snapshot)}`.trim();
     // 원격 조회 동안에도 snapshot은 재확인한다. 임시 폴더는 다른 작업과 공유하지 않는다.
     if (!같은후보(자료.후보, 배포후보읽기(snapshot).후보)) throw new Error('clasp 호출 전 snapshot 바이트가 달라졌다');
     if (!생략) {
@@ -323,6 +349,7 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, deployment, des
     e.message = `${e.message} (진행: ${상태.단계}${상태.versionNumber ? ` @${상태.versionNumber}` : ''})`;
     throw e;
   } finally {
+    잠금?.풀기();
     if (path.dirname(path.resolve(snapshot)) !== 임시기준 || !path.basename(snapshot).startsWith('synk-reviewed-deploy-')) throw new Error('snapshot 정리 경로 확인 실패');
     fs.rmSync(snapshot, { recursive: true, force: true });
   }
@@ -334,12 +361,17 @@ async function main(argv = process.argv.slice(2)) {
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
       if (a === '--push') o.push = true;
-      else if (['--검수', '--검수없이', '--deployment', '--description', '--후보'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
+      else if (['--검수', '--검수없이', '--deployment', '--description', '--후보', '--되돌림', '--지금'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
       else throw new Error(`모르는 인자 또는 값 없음: ${a}`);
     }
     if (o.push && o.후보) throw new Error('--후보와 --push는 함께 쓰지 않는다');
     if (o.후보) { console.log(`Apps Script 검수 후보: ${후보쓰기(o.후보, 배포후보읽기())}`); return; }
-    if (!o.push) throw new Error('--후보 또는 --push를 준다');
+    if (o.되돌림) {
+      if (o.push) throw new Error('--되돌림과 --push는 함께 쓰지 않는다');
+      console.log(`Apps Script 웹앱을 @${되돌림반영(o).versionNumber}로 되돌렸다`);
+      return;
+    }
+    if (!o.push) throw new Error('--후보, --push, --되돌림 가운데 하나를 준다');
     const r = await 검수반영(o);
     console.log(`Apps Script 기존 배포 반영·대조 완료 @${r.versionNumber} · ${r.검수없이 ? `검수 생략(${r.검수없이})` : `검수 ${r.검수}${r.사슬 ? `(사슬 ${r.사슬.join(' → ')})` : ''}`}`);
     return;
@@ -351,7 +383,7 @@ async function main(argv = process.argv.slice(2)) {
   console.log(`[deploy-security-check] 통과 — 배포 표면 이상 없음(프로젝트 ${projects.length}: ${이름})`);
 }
 
-module.exports = { check, checkCode, checkDeployments, claspProjects, looksSecret, topLevelFunctions, parseDeploymentLine, 배포후보읽기, 후보쓰기, 같은후보, 검수반영, main };
+module.exports = { check, checkCode, checkDeployments, claspProjects, looksSecret, topLevelFunctions, parseDeploymentLine, 배포후보읽기, 후보쓰기, 같은후보, 배포잠금, 되돌림반영, 검수반영, main };
 
 if (require.main === module) main().then(() => {
   try { require('./현장주입.js').도구안내({ 단계: ['앱스스크립트'], 도구: ['deploy-security-check.js', 'clasp'], 최대: 2, 머리말: 'Apps Script 배포 주의' }); } catch {}
