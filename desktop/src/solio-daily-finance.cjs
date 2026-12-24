@@ -21,11 +21,14 @@ function snapshot(ctx,data){
   production(ctx,orders,estimates);
   return orders.map(o=>{
     const r=record(data,o),e=estimates.get(o.id);
-    const cost=r.expense?.total??e?.cost;
+    const baseCost=r.expense?.total??e?.cost;
+    const remake=require('./solio-daily-cycle.cjs').extra(r).cost;
+    const cost=baseCost==null?null:baseCost+remake;
+    const detail=r.expense?'직접 입력한 원가 '+money(baseCost):e?'재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra):'';
     // 품목이 여럿인 묶음은 한 품목의 주문과 섞어 견주지 않게 한 묶음으로 센다
     const kinds=made(o,r);
     return {id:o.id,version:o.version,item:title(o),lines:o.lines,amount:worth(o,r),count:kinds.length>1?1:kinds[0].count,done:r.done||'',date:o.date,
-      cost:amount(cost)?cost:null,breakdown:r.expense?'직접 입력한 원가 '+money(cost):e?('재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra)):'',
+      cost:amount(cost)?cost:null,breakdown:[detail,remake?'재제작 '+money(remake):''].filter(Boolean).join(' / '),
       payments:installments(o,r),paid:r.paid??null,due:r.due||''};
   });
 }

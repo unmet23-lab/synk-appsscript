@@ -54,14 +54,17 @@ function canOffer(ctx){
     return r.leadMinutes!=null&&!!(r.hours||ctx.tables.예약가능?.length)&&!!(r.dayLimit||r.limit);
   }catch{return false;}
 }
-function slots(ctx,data,count){
+function slots(ctx,data,count,month=''){
+  check(month===''||typeof month==='string'&&validDay(month+'-01'),'정기 견적의 달을 확인하세요.');
   check(Number.isInteger(count)&&count>0&&count<=999,'수량은 1부터 999 사이로 입력하세요.');
   const rules=orders.settings(ctx);
   check(rules.leadMinutes!=null&&(rules.hours||ctx.tables.예약가능?.length)&&(rules.dayLimit||rules.limit),
     '영업시간과 최소 준비시간, 제작 한도를 적어 두면 되는 시간을 찾아 드립니다.');
   const list=[],bookings=flow.schedule(data);
-  for(let i=0;i<14&&list.length<5;i++){
-    const day=plus(ctx.today,i);
+  const start=month&&month>ctx.today.slice(0,7)?month+'-01':ctx.today;
+  for(let i=0;i<(month?31:14)&&list.length<5;i++){
+    const day=plus(start,i);
+    if(month&&day.slice(0,7)!==month)break;
     for(let step=0;step<48;step++){
       const time=String(step>>1).padStart(2,'0')+':'+(step%2?'30':'00');
       const tryOrder={date:day,time,count,leadMinutes:rules.leadMinutes};

@@ -1,6 +1,7 @@
 'use strict';
 const {randomBytes}=require('node:crypto');
 const fulfill=require('./solio-daily-fulfillment.cjs');
+const cycle=require('./solio-daily-cycle.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
 const {hash,localDay}=require('./solio-ops-sources.cjs');
 const {whenKo}=require('./solio-when-text.cjs');
@@ -66,12 +67,12 @@ function outsideStep(o,today){
 // 거절하는 자리: 아래 modify와 before, solio-studio-orders.cjs의 modify, solio-daily-mobile.cjs, solio-daily-growth.cjs. 어긋나지 않는지는 시험이 하나씩 눌러 본다
 function actsOf(o,r,now){
   const open=status(o,r,now)==='회신 대기',live=!o.cancelled&&!r.delivered,booked=!o.cancelled&&!!o.confirmed,p=booked&&live?o.pending:null;
-  const ask=!!p&&!p.change&&p.expires>now,free=booked&&live&&!p,owed=booked&&(r.paid??0)<worth(o,r);
+  const ask=!!p&&!p.change&&p.expires>now,free=booked&&live&&!p&&!r.proposal,owed=booked&&(r.paid??0)<worth(o,r);
   // 일부를 건넸거나 돌려준 주문(split)은 처음 견적으로 되돌릴 수 없어 조건 바꾸기와 취소를 닫고, 남은 것을 정리하는 길을 연다
   const split=!!(r.parts?.length||r.returns?.length),kept=booked?fulfill.goods(o,r):[],left=kept.reduce((n,g)=>n+g.left,0);
   return Object.entries({copy:open||ask,sent:open&&!r.sentAt,follow:!r.answered&&follow(o,r,now),answer:open||ask,mobile:open,
     edit:live&&!split&&(booked||fresh(r)),drop:!!p,deposit:owed,payment:booked&&live,correct:booked,plan:owed,
-    deliver:free,part:free&&left>1,closeRest:free&&!!r.parts?.length&&left>0&&Number.isSafeInteger(r.paid),refundPart:booked&&!p&&r.paid>0&&fulfill.returnable(o,r).length>0,
+    deliver:free,part:free&&left>1,closeRest:free&&!!r.parts?.length&&left>0&&Number.isSafeInteger(r.paid),refundPart:booked&&!p&&!r.proposal&&r.paid>0&&fulfill.returnable(o,r).length>0,
     correctDate:booked&&!live&&!r.returns?.length&&!r.closed,cost:booked,step:booked&&live,revision:free,delay:booked&&live,cancel:live&&!p&&!split,link:!o.cancelled,tag:!o.cancelled,
     remove:!p&&(!!o.cancelled||live&&fresh(r)&&!split||!!r.delivered&&r.paid===worth(o,r))}).filter(([,ok])=>ok).map(([k])=>k);
 }
@@ -186,7 +187,8 @@ function view(ctx,data,now){
     return {id:o.id,version:o.version,item:title(o),...visit(o,r),amount:net,original:o.amount,source:o.source||'직접 접수',
       goods:kept,left:r.nextVisit?kept.reduce((n,g)=>n+g.left,0):null,parts:r.parts||[],closed:r.closed||null,returns:r.returns||[],returnable:can.includes('refundPart')?fulfill.returnable(o,r):[],
       state:status(o,r,now),step,money:step==='amend'?moneyOf(o,r,ctx.today):'',ended:endOf(o,r,step),can,count:o.count,kinds:goods(o).length,sentAt:r.sentAt,follow:r.follow,pending,code,
-      expense:r.expense,hourly:hourly(net,r.expense),channel:r.channel,mail:r.mail,answered:r.answered,reply:r.reply||'',unread:!!r.unread,alone:!!r.alone,job:r.job||'',done:r.done,history:r.history||[],
+      ...cycle.view(ctx,data,o,r),
+      expense:r.expense,hourly:hourly(net,cycle.expense(r)),channel:r.channel,mail:r.mail,answered:r.answered,reply:r.reply||'',unread:!!r.unread,alone:!!r.alone,job:r.job||'',done:r.done,history:r.history||[],
       due:dueOf(o,r),payments,claim:claimOf(o,r,payments,ctx.today),paid:r.paid??null,refunded:r.refunded??null,balance:due,delivered:!!r.delivered,confirmed:!!o.confirmed,payAsk:payAsk(o.terms),payFirst:payFirst(o.terms),
       hears:told?.job||'',shared:told?told.shared||1:0,waits,archived:archived(data,o),rework:r.rework||null,billed:o.billed||0,changes:r.changes||[],
       amend:p?{version:p.version,item:title(p),amount:p.amount,expires:p.expires,change:!!p.change,payAsk:payAsk(p.terms),payFirst:payFirst(p.terms),
@@ -212,8 +214,9 @@ function view(ctx,data,now){
   return {rows,external,customers,today:ctx.today,undo:last?{token:last.token,id:last.id||'',op:last.op}:null};
 }
 function modify(ctx,data,v,now){
-  if(['buy','ship','voidBuy','receive','reconcile'].includes(v.op))return fulfill.stock(ctx,data,v,now);
+  if(['buy','ship','voidBuy','receive','batch','reconcile'].includes(v.op))return fulfill.stock(ctx,data,v,now);
   if(v.op==='collect')return fulfill.collect(ctx,data,v,now);
+  if(v.op==='closeMonth')return require('./solio-daily-close.cjs').close(ctx,data,v,now);
   const d=data.daily,people=d.customers||=[];
   if(v.op==='undo')return undo(ctx,data,v);
   if(v.op==='customer'||v.op==='forget'){
@@ -221,11 +224,12 @@ function modify(ctx,data,v,now){
     const existing=people.find(c=>c.code===v.code);
     if(v.op==='forget'){
       check(existing&&v.approved===true);
+      check(!cycle.balance(d,v.code).length&&!d.closings?.some(x=>x.code===v.code),'예치금이나 확정한 정산서가 있는 손님입니다. 연결을 유지하고 메모만 비워 주세요.');
       // 지운 주문의 손님을 알아보던 표도 함께 지운다. 다시 주문한 날은 남는다(solio-daily-marks.cjs)
       const firsts=forget(data,view(ctx,data,now).rows,v.code);
       if(firsts)d.firsts=firsts;else delete d.firsts;
       d.customers=people.filter(c=>c!==existing);
-      for(const r of Object.values(d.records||{}))if(r.code===v.code)delete r.code;
+      for(const r of Object.values(d.records||{}))if(r.code===v.code){delete r.monthly;delete r.code;}
       return {message:'메모와 고객 연결을 지웠습니다. 주문은 그대로입니다.'};
     }
     check(v.edit===!!existing,'이미 쓰는 코드인지 확인하세요. 고객마다 다른 코드가 필요합니다.');
@@ -237,15 +241,21 @@ function modify(ctx,data,v,now){
   const o=data.orders.find(t=>t.id===v.id&&t.version===v.version);
   check(o&&!o.cancelled);
   const r={...record(data,o)},proof=seen(ctx,o,r,now);
+  if(cycle.operations.includes(v.op))return cycle.modify(ctx,data,o,r,v,now);
+  check(!r.proposal||!['part','closeRest','refundPart','deliver','revision'].includes(v.op),'먼저 남은 수량의 변경안을 확인하세요.');
   const before=capture(data,o,touched(v,ctx.today)),net=worth(o,r);
   if(v.op==='refundPart'||v.op==='closeRest')fulfill.settle(ctx,data,o,r,v,now);
-  else if(v.op==='part'){
+  else if(v.op==='visit'||v.op==='fixPart'){
+    fulfill.editPart(ctx,data,o,r,v,now);
+    data.cycle=true;
+  }else if(v.op==='part'){
     check(o.confirmed&&v.approved===true);
     check(!o.pending,'바꾸는 중인 조건이 있습니다. 변경안을 먼저 정한 뒤 적어 주세요.');
     fulfill.part(ctx,data,o,r,v);
     data.extended=true;
   }else if(v.op==='link'){
     check(v.code===''||people.some(c=>c.code===v.code));
+    check(v.code===r.code||!r.monthly&&!d.credits?.some(x=>x.id===o.id),'정기 주문 또는 예치금에 연결된 주문입니다.');
     r.code=v.code;
   }else if(v.op==='plan'){
     check(o.confirmed&&v.approved===true);
@@ -326,6 +336,7 @@ function modify(ctx,data,v,now){
     const date=v.received??ctx.today;
     check(typeof date==='string'&&validDay(date)&&date<=ctx.today&&(!r.received||date>=r.received),'입금일은 직전 기록일과 오늘 사이여야 합니다.');
     const delta=v.paid-(r.paid??0);
+    if(delta<0)check(!r.history?.some(x=>x.op==='creditUse'),'예치금을 쓴 주문입니다. 실제 반환은 환불로 기록하세요.');
     if(delta&&d.finance?.base)check(date>=d.finance.base.date,'잔고 기준일 전 입금은 기준 잔고를 먼저 다시 확인하세요.');
     const due=r.plan||v.paid===net?'':v.due;
     check(r.paid!==v.paid||(r.due||'')!==due,'기존과 같은 입금 기록입니다.');
@@ -347,9 +358,12 @@ function before(data,cmd,v){
   if(cmd!=='remove')check(!o.cancelled,'취소된 주문입니다.');
   if(cmd==='issue')check(!o.confirmed,'확정한 주문은 바꾼 조건으로 견적을 만들어 손님의 답을 받아 주세요.');
   if(cmd==='issue')check(!r.delivered&&fresh(r),'입금이나 전달을 기록한 주문입니다. 정산과 새 견적을 분리하세요.');
-  if(cmd==='remove')check(o.cancelled||(!r.delivered&&fresh(r)&&!r.parts?.length)||(r.delivered&&r.paid===worth(o,r)),'받은 돈이나 건넨 것이 있는 주문입니다. 남은 일을 먼저 정리해 주세요.');
+  if(cmd==='remove'){
+    check(!r.monthly&&!data.daily.credits?.some(x=>x.id===o.id)&&!r.remakes?.some(x=>!x.done&&!x.voided),'정기 주문이나 예치금, 재제작에 연결된 주문은 그대로 보관하세요.');
+    check(o.cancelled||(!r.delivered&&fresh(r)&&!r.parts?.length)||(r.delivered&&r.paid===worth(o,r)),'받은 돈이나 건넨 것이 있는 주문입니다. 남은 일을 먼저 정리해 주세요.');
+  }
 }
-function after(data,cmd,v,now){
+function after(data,cmd,v,now,ctx){
   const d=data.daily;
   if(cmd==='remove'){if(d.records)delete d.records[v.id];return;}
   if(cmd!=='issue')return;
@@ -363,6 +377,7 @@ function after(data,cmd,v,now){
   if(!v.id&&v.repeat){
     const old=data.orders.find(t=>t.id===v.repeat.id&&t.version===v.repeat.version);
     check(old);
+    cycle.repeat({today:localDay(new Date(now)),...ctx},data,o,old,v.repeat.month);
     const code=record(data,old).code;
     if(code)(d.records??={})[o.id]={version:o.version,code};
   }
