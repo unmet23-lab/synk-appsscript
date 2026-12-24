@@ -71,6 +71,15 @@ function classify(c,type,day){
 }
 
 // 최초 발견일은 보존하고 최신 판정이 이전 조건과 달라지면 검수와 승인을 승계하지 않는다.
+function negotiation(r,id,d,first){
+  const a=r.rate;
+  if(!Number.isSafeInteger(a.cost)||a.cost<=0||!Number.isFinite(a.low)||a.low<=0||a.low>a.cost||
+     !Number.isFinite(a.hours)||!Number.isInteger(a.changes)||a.ask!==Math.ceil(a.cost/7000)*10000)return;
+  const guide='하한 '+a.low.toLocaleString('ko-KR')+'원, 예상 원가 '+a.cost.toLocaleString('ko-KR')+
+    '원. '+a.hours+'시간과 수정 '+a.changes+'회 기준 잔액 30%를 남기려면 '+a.ask/10000+'만 원 이상. 원본 분량, 수정 범위와 접수 가능 시간부터 확인';
+  return {id,url:r.url,type:'영상의뢰',kind:'hold',date:d,first:first||d,deadline:r.deadline,
+    priority:0,flags:[],tags:[],issue:[guide],negotiable:true,f:{stamp:r.stamp}};
+}
 function collect({repo,root,dir},day,events,newId){
   const applied=new Set(events.filter(e=>e.stage==='협업지원').map(e=>e.id));
   if(newId)applied.add(newId);
@@ -106,6 +115,24 @@ function collect({repo,root,dir},day,events,newId){
       if(c.status==='근거 일치'&&!c.older&&c.desk!=='market'&&c.id===key(publicUrl(c.url)))put(c,'웹봇',d);
     }
     const live=loadBook(dir,d);
+    // 발송 이력은 모집 기한이 지난 뒤에도 회신 확인을 위해 유지한다.
+    for(const [id,item] of byId){
+      if(!item.negotiable)continue;
+      const listing=live?.list?.[id];
+      if(listing&&(listing.closed||listing.stamp!==item.f.stamp||listing.due&&listing.due!==item.deadline)){
+        byId.set(id,{...item,negotiable:false,issue:['목록 변경 또는 마감. 원문 재확인']});
+      }
+    }
+    {
+      const daily=current(join(dir,d+'.발주관찰.json'),null);
+      if(daily?.day===d)for(const r of daily.records||[]){
+        if(r?.status!=='손익 보류'||!r.rate?.ask||!r.stamp||!r.url||publicUrl(r.url)!==r.url||!dated(r.deadline)||r.deadline<d)continue;
+        const id=key(r.url);
+        if(live?.changes?.[id]||live?.list[id]?.closed||(live?.list[id]&&live.list[id].stamp!==r.stamp))continue;
+        const item=negotiation(r,id,d,byId.get(id)?.first);
+        if(item)byId.set(id,item);
+      }
+    }
     const v=combine(current(join(dir,d+'.영상의뢰.json'),null)??current(join(dir,d+'.발주탐색.json'),null),live);
     if(applied.size){
       const daily=current(join(dir,d+'.발주관찰.json'),null);
@@ -120,9 +147,19 @@ function collect({repo,root,dir},day,events,newId){
     }
     for(const [id,value] of Object.entries(live?.changes||{})){
       const r=value.record;
-      if(value.row||!byId.has(id))continue;
+      if(value.row)continue;
+      // 보류 건은 마감 안내만 제공한다. 기존 제출, 보류와 회신 상태가 더 우선이다.
+      const a=r?.rate;
+      if(r?.status==='손익 보류'&&r.url===value.url&&dated(r.deadline)&&r.deadline>=d&&
+         a?.ask&&Number.isSafeInteger(a.cost)&&a.cost>0&&a.low>0&&a.low<=a.cost&&a.ask===Math.ceil(a.cost/7000)*10000&&
+         !live.list[id]?.closed&&r.stamp&&r.stamp===live.list[id]?.stamp&&(!live.list[id].due||live.list[id].due===r.deadline)){
+        const item=negotiation(r,id,d,byId.get(id)?.first);
+        if(item)byId.set(id,item);
+        continue;
+      }
+      if(!byId.has(id))continue;
       const old=byId.get(id);
-      byId.set(id,{...old,kind:'hold',issue:[r?.status==='손익 보류'?'손익 보류. 편당 하한 '+r.rate.low+'원, 예상 원가 '+r.rate.cost+'원':'모집 조건 변경 또는 마감. 새 원문 재확인']});
+      byId.set(id,{...old,kind:'hold',negotiable:false,issue:[r?.status==='손익 보류'?'손익 보류. 편당 하한 '+r.rate.low+'원, 예상 원가 '+r.rate.cost+'원':'모집 조건 변경 또는 마감. 새 원문 재확인']});
     }
     if(v?.day===d)for(const c of v.rows)if(c.id===key(publicUrl(c.url)))put(c,'영상의뢰',d);
   }
@@ -211,6 +248,10 @@ function status(item,events,state,proof,day,now,dir){
     const approved=history.some(e=>e.stage==='문의승인');
     return done(approved?'문의 승인 기록':'제품 발표',item.edge+' / '+(approved?'발송 여부 대조. 승인만으로 접수 처리하지 않음':
       item.live?'발주 미확인. 광고 제안 접수처와 기존 연락 대조':'최신 발표와 접수처 재확인'),8);
+  }
+  if(item.negotiable&&!history.length){
+    if(Date.parse(day)-Date.parse(item.date)>=3*DAY)return done('조건 보류','협상 조건 원문 재확인',8);
+    return done('가격 협상 검토',item.issue[0],4);
   }
   if(kind==='partner'){
     if(history.some(e=>e.stage==='인재풀접수'))return done('인재풀접수','프로젝트 연락 대기. 등록은 수주와 구분하고 중복 접수하지 않습니다.',6);
@@ -313,11 +354,13 @@ function publish(dir,items,day,now,events){
     week:active.filter(x=>x.week).map(x=>x.week),
     follow:active.filter(x=>x.until).map(x=>x.until),response:active.filter(x=>answered.includes(x.step)).length,
     funnel,inquiries:active.filter(x=>x.checkAt).map(x=>x.checkAt),
-    urgent:active.filter(x=>x.deadline&&x.deadline>=day&&x.deadline<=seoul(now+DAY)&&(x.notes||x.checkAt||answered.includes(x.step))).length};
+    urgent:active.filter(x=>x.deadline&&x.deadline>=day&&x.deadline<=seoul(now+DAY)&&(x.step==='가격 협상 검토'||x.notes||x.checkAt||answered.includes(x.step))).length};
+  summary.negotiations=active.filter(x=>x.step==='가격 협상 검토').length;
   summary.strategy=research(items,events,dir,day,now);
   const md=['# 수주 진행 목록','',stamp(now)+' 한국 시각 기준. 알림을 확인해도 이 목록에는 남습니다.',
     '','오늘과 내일 마감 '+summary.urgent+'건, 수시 모집 확인 '+summary.rolling+'건, 승인 후 제출 대기 '+summary.submit+'건, 48시간 경과 '+summary.follow.filter(t=>t<=now).length+'건, 7일 경과 '+summary.week.filter(t=>t<=now).length+'건.',
     '','내부 초안과 접수증은 구분합니다. 제출 대기 건은 해당 원문에서 직접 접수합니다.',''];
+  if(summary.negotiations)md.push('가격 협상 검토 '+summary.negotiations+'건은 단가와 작업 범위가 미확정입니다. 제출 대기와 매출에서 제외합니다.','');
   if(items.some(x=>x.kind==='direct'))md.push('[직접 광고주 발표와 제안 준비](./직접광고주.md)  발표는 발주나 지원으로 세지 않습니다.','');
   md.push('## 수주 전환','',Object.entries(funnel).map(([k,v])=>k+' '+v+'건').join(', ')+'.',
     '현재 목록의 공고별로 기록된 단계만 셉니다. 문의는 지원과 구분하며 한 공고가 여러 단계에 포함될 수 있습니다.','');

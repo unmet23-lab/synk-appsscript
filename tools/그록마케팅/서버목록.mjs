@@ -43,3 +43,36 @@ export function mergeSnapshots(data,items,now){
   return counts;
 }
 
+
+// 서버가 같은 사이트에 한꺼번에 요청하지 않도록 직렬 처리한다. 제한 이후 대기 중인 요청도 중단한다.
+export function serialReader(get,cooldown,clock=Date.now,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
+  const tails=new Map(),started=clock();
+  return (url,opts)=>{
+    const host=new URL(url).hostname,prior=tails.get(host);
+    const task=(prior||Promise.resolve()).catch(()=>{}).then(async()=>{
+      if(cooldown[host]>clock())return {됨:false};
+      if(prior)await pause(620);
+      const now=clock(),time=started+58500-now;
+      if(time<2000||cooldown[host]>now)return {됨:false};
+      const r=await get(url,{...opts,전체시한:Math.min(time,14000),시한:Math.min(time,10000)});
+      if([403,429].includes(r?.상태))cooldown[host]=clock()+3*H;
+      return r;
+    });
+    tails.set(host,task);
+    return task;
+  };
+}
+
+// 같은 시간 서버 원본은 보존한다. PC에서 확인한 공개 주소로 해당 시간대에 실제 빠진 수만 집계한다.
+export function localCoverage(frame,items,now){
+  const same=Number.isSafeInteger(frame?.at)&&frame.at<=now+60000&&slot(frame.at)===slot(now)&&Array.isArray(frame.rows);
+  const seen=new Set((same?frame.rows:[]).map(normalize).filter(Boolean).map(r=>r.url));
+  const rows=[...new Map(items.map(normalize).filter(Boolean).map(r=>[r.url,r])).values()];
+  const extra=rows.filter(r=>!seen.has(r.url));
+  const counts={};
+  for(const r of extra){
+    const host=new URL(r.url).hostname;
+    counts[host]=(counts[host]||0)+1;
+  }
+  return {slot:slot(now),server:same?seen.size:null,pc:rows.length,extra:extra.length,counts};
+}

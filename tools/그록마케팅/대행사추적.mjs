@@ -86,7 +86,22 @@ export function firstSearchSite(round,rescue){
   const index=rescue?round:Math.floor(round/4);
   return index%2?'site:creativebox.kr/recruit':'site:filmmakers.co.kr/crewRecruitingPro';
 }
-export async function probe(day,group,priority=[],round=0,focus='편당 단가와 반복 물량 명시',rescue=false,lead){
+// 발주처별 원문과 날짜가 일치하는 공고만 선택한다. 한 회사의 같은 날 공고를 여러 차례 발주로 간주하지 않는다.
+export function repeatBatch(seeds,proofs,round){
+  if(round%4!==3)return [];
+  const byName=new Map();
+  for(const s of seeds){
+    const p=proofs.find(r=>r.archive&&!r.pool&&r.buyer===buyerId(s.name,true)&&r.date===s.date&&r.url===s.url&&['마감','과거 원문'].includes(r.status));
+    if(!p)continue;
+    const score=(s.kind==='광고대행사'?4:0)+(p.repeat?2:0)+(p.rate?.net>=p.rate?.low*.3?1:0);
+    const prior=byName.get(s.name);
+    if(!prior||prior.score<score||prior.score===score&&prior.date<s.date)byName.set(s.name,{name:s.name,date:s.date,score});
+  }
+  const ranked=[...byName.values()].sort((a,b)=>b.score-a.score||b.date.localeCompare(a.date));
+  const start=Math.floor(round/4)*4;
+  return ranked.slice(start,start+4).map(x=>x.name);
+}
+export async function probe(day,group,priority=[],round=0,focus='편당 단가와 반복 물량 명시',rescue=false,lead,repeatNames=[]){
   const channel=['site:ninehire.site/job_posting OR site:zighang.com/recruitment 외주 파트너 인재풀 숏폼',
     'site:wanted.co.kr/wd OR site:saramin.co.kr 영상 편집 프리랜서 광고 외주 협력',
     '필름메이커스 crewRecruitingPro productionrequest 또는 크리에이티브박스 recruit 광고주 원본 편집 재외주',
@@ -94,7 +109,10 @@ export async function probe(day,group,priority=[],round=0,focus='편당 단가�
   const format='URL과 분류만 최대 6건. 연락처, 원문, 계정명 금지. 분류는 '+signals.join(', ')+' 중 하나. 없으면 빈 배열. JSON {"items":[{"url":"https://...","signal":"반복 공고"}]}';
   const intentOnly=rescue||round%4===2;
   const firstSite=firstSearchSite(round,rescue);
-  const msg=lead?[safety,day+' 한국. 한 번만 검색한다. '+lead.name+' 영상 편집 외주 협력사 모집 광고 소재 파트너.',
+  const msg=repeatNames.length?[safety,day+' 한국 기준. 아래는 과거에 발주한 회사다. 새 글만 찾는다. '+JSON.stringify(repeatNames),
+    '회사명을 따옴표로 묶고 OR로 연결해 필름메이커스, 크리에이티브박스에서 편집 외주, 광고 소재 제작, 쇼츠 장기 편집을 검색한다. 최대 두 번. '+focus+'.',
+    '검색일 기준 지난 30일 내 실제 맡길 영상이 명시된 유료 모집의 상세 링크만. 편당 단가, 월 최소 물량이나 유료 첫 편 후 정기 발주 조건을 우선. 과거 마감 공고, 협력사 등록, 상근, 제작 서비스 판매는 제외한다. 검색 결과가 없으면 빈 배열.',
+    '다음은 참고할 대행사 목록이며 개별 조회한 것으로 세지 않는다. '+JSON.stringify(group.map(c=>c.name)),format].join('\n'):lead?[safety,day+' 한국. 한 번만 검색한다. '+lead.name+' 영상 편집 외주 협력사 모집 광고 소재 파트너.',
     '공식 발표일 '+lead.posted+' '+lead.signal+' 이후 별도로 공개한 영상 편집 위탁, 추가 제작사 모집, 유료 테스트의 상세 주소만. 수주 기사, 수상, 채용, 상시 풀, 판매 글은 제외한다.',
     '공식 도메인 '+lead.host+' 또는 필름메이커스, 크리에이티브박스의 원문을 우선한다. 추가 검색 없이 실제 결과만 보고 반환한다.',format].join('\n'):intentOnly?[safety,day+' 한국. 웹 검색 딱 1회. '+firstSite+' 광고 편집 외주 장기 유료 모집. 지난 30일 중 마감 전 상세 링크 3개 이내.',
     '대행사 반복 발주 우선. 상근, 판매, 마감 제외. '+focus+'. 상세 페이지를 열지 말고 실제 검색 결과만 보고 곧바로 JSON으로 반환한다.',
@@ -138,6 +156,7 @@ export function watchText(data,history){
     ...(measured.length?['집계 가능한 검색 '+measured.length+'회에서 주소 '+measured.reduce((n,g)=>n+g.received,0)+'건 수신, 출처 검사 후 '+measured.reduce((n,g)=>n+g.found.length,0)+'건. '+Object.entries(rejects).map(([k,v])=>k+' '+v+'건').join(', ')]:[]),
     '명부 기준일 '+data.sourceDay+'. 첫 화면 '+visits.size+'곳 대조 시도, 본문 확인 '+read.length+'곳. 확인하지 못한 곳은 수요가 없는 것으로 세지 않습니다.',
     ...(data.routes?['[실제 발주 이력과 파트너 모집](./발주경로.md)  과거 공고 '+data.routes.history+'건, 오늘 원문 대조한 협업 후보 '+data.routes.leads+'건. 등록과 계약은 따로 셉니다.']:[]),
+    '발주 이력이 확인된 업체명으로 새 공고를 검색한 곳 '+new Set(work.flatMap(g=>g.repeatSources||[])).size+'곳. 이전 공고와 동일한 주소는 제외합니다.',
     ...newsText(data.news,data.groups),
     '첫 화면의 수주나 광고주 언급에는 과거 실적도 포함됩니다. 게시일과 외주 모집 여부를 따로 확인합니다.',
     '','## 첫 화면에 나온 문구. 게시일과 현재 모집 여부 미확인','',
@@ -183,11 +202,12 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     return (x?.score||0)+(x?.watch&&Math.abs(Date.parse(x.watch)-Date.parse(day))<=2*DAY?10:0);
   };
   const names=[...new Set([...seeds].sort((a,b)=>rank(b)-rank(a)).map(s=>s.name))];
-  let buyers=[];
+  let buyers=[],archiveProofs=[];
   try{
     const cached=readJSON(path.join(dir,'과거발주.json'))?.rows||[];
     const proofs=cached.filter(r=>r?.record&&r.checked<=day&&r.url===r.record.url&&
       seeds.some(s=>s.url===r.url&&r.mark===key(JSON.stringify([s.date,s.name,s.kind])))).map(r=>r.record);
+    archiveProofs=proofs;
     const choices=readJSON(path.join(dir,'제안조건.json'))||[];
     buyers=pipelineBuyers(day,seeds,proofs,Array.isArray(choices)?choices:[]);
     save(path.join(dir,'재발주준비.md'),buyerMemo(buyers,day));
@@ -218,13 +238,16 @@ export async function watch({dir,day,hour,history,read,save,errors,find=probe}){
     async function search(row,batch,rescue){
       try{
         const round=row.index-(index-regular);
-        row.intentOnly=!row.follow&&(rescue||round%4===2);
-        const hits=await find(day,row.follow?[]:batch,row.follow?[]:priority,round,focusFor(dir,day),rescue,row.follow?lead:undefined);
+        const names=row.follow||rescue?[]:repeatBatch(seeds,archiveProofs,round);
+        row.intentOnly=!row.follow&&(rescue||round%4===2||names.length>0);
+        const hits=await find(day,row.follow?[]:batch,row.follow?[]:priority,round,focusFor(dir,day),rescue,row.follow?lead:undefined,names);
         row.received=hits.length;
+        if(names.length)row.repeatSources=names.map(n=>buyerId(n,true));
         row.rejected={};
         row.found=cleanHints(hits,sources,row.rejected).filter(x=>!row.follow||x.url!==lead.url);
-        row.priorityCount=row.follow?0:priority.length;
-        row.returning=row.follow?[]:buyers.filter(b=>priority.includes(b.name)).map(b=>b.buyer);
+        if(names.length){const old=new Set(seeds.map(s=>s.url));row.found=row.found.filter(x=>!old.has(x.url));row.reused=hits.filter(x=>old.has(x?.url)).length;}
+        row.priorityCount=row.follow?0:names.length||priority.length;
+        row.returning=row.follow?[]:buyers.filter(b=>(names.length?names:priority).includes(b.name)).map(b=>b.buyer);
         row.ok=true;
       }catch(e){
         row.failure=/TIMEOUT|초 안에|시간 초과/i.test(String(e?.code)+' '+e?.message)?'시간 초과':'검색 응답 미확인';

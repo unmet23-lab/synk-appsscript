@@ -10,6 +10,7 @@ import shared from '../lib/공용작업본.js';
 import {seoul,key,DAY} from './선별.mjs';
 import {plans} from './기획대조.mjs';
 import {monthlyNote,salesRank} from './월간손익.mjs';
+import {localCoverage,record as snapshot} from './서버목록.mjs';
 import {receive} from './서버목록받기.mjs';
 import {watch} from './대행사추적.mjs';
 import {discover} from './공개외주목록.mjs';
@@ -53,7 +54,9 @@ export function select(items,book,previous,history,handled,now,spent){
       continue;
     }
     const urgentRefresh=!linked?.manual&&item.fast&&!item.low&&checked&&seoul(checked)<seoul(now)&&!main;
-    if(recentMatch||same&&checked&&now-checked<3*DAY&&!urgentRefresh)continue;
+    const oldFloor=item.fast&&!item.low&&!linked?.manual&&linked?.record?.status==='손익 보류'&&
+      linked.record.rate?.low&&!linked.record.rate.priceChecked&&!linked.record.rate.ask;
+    if(!oldFloor&&(recentMatch||same&&checked&&now-checked<3*DAY&&!urgentRefresh))continue;
     const attempts=book.charges.filter(x=>x.id===id&&(x.kind==='속보'||focused.includes(x.kind))).length;
     // 재시작과 같은 회차의 중복 처리를 막고, 실제 실패만 뒤에 한 번 더 읽는다.
     if(!update&&attempts&&(attempts>=2||!linked||now-linked.at<3*3600000))continue;
@@ -97,6 +100,8 @@ export function summaryText(book){
     '목록 후보 '+s.found+'건 중 처음 본 공고 '+s.fresh+'건, 변경 '+s.changed+'건. 이번 상세 대조 '+s.checked+'건, 오늘 누적 '+s.spent+'건.',
     '마감일만 있는 내일 공고는 긴급 확인용입니다. 정확한 시각과 접수 상태를 다시 확인합니다.',
     ...s.errors,'','[수주 진행 목록](./수주목록.md)',''];
+  const local=book.server?.local;
+  if(local)out.push('이번 시간 서버 '+(local.server===null?'미수신':local.server+'건')+', PC 직접 확인 '+local.pc+'건. PC에서 보완한 공개 주소 '+local.extra+'건. '+Object.entries(local.counts).map(([h,n])=>h+' '+n+'건').join(', '),'');
   if(book.server?.hours)out.push('서버 최근 24시간 중 전체 목록을 읽은 시간대 '+book.server.hours.length+'개, 부분 확인 '+book.server.partial.length+'개. PC 목록에서 빠져 재검토한 주소 '+book.server.added+'개.','');
   if(book.tracked!=null)out.push('[대행사 추적](./대행사추적.md)  그록 검색 대상 '+book.tracked+'곳. 개별 확인 건수와 다릅니다.','');
   const manual=Object.values(book.changes).filter(v=>v.manual);
@@ -120,6 +125,7 @@ export function summaryText(book){
       if(v.estimate?.low)out.push('편당 하한 '+v.estimate.low+'원, 가정한 비용 차감 후 잔액 '+v.estimate.net+'원.');
       out.push(v.tags.join(', '),'[준비 자료](./수주자료/'+v.id+'/준비.md)  [검토 단계](./수주목록.md)');
     }
+    else if(r?.status==='손익 보류'&&r.rate?.ask)out.push('비용 협의 명시. 현재 범위에서 잔액 30%를 남길 제안 하한 '+r.rate.ask/10000+'만 원. 수락 여부 미확인.');
     else if(r?.preparation){
       out.push(r.preparation,workLink(r.sample),'첫 확인 질문  '+(r.question||'실제 발주 일정과 범위를 확인합니다.'));
       if(r.rate?.low)out.push('예정 단가 하한 '+r.rate.low+'원. 발주 확정 전에는 수익으로 잡지 않습니다.');
@@ -182,14 +188,22 @@ export async function scan({dir,root,repo,scheduled=false,now=Date.now(),read=pa
     };
     const tracking=monitor?watch({dir,day,hour:hourOf(now),history,read,save,errors,...(typeof monitor==='function'?{find:monitor}:{})})
       .catch(()=>{errors.push('대행사 추적 장부 확인');return null;}):null;
-    const items=await listing(read,day,history,errors);
+    const listErrors=[];
+    const items=await listing(read,day,history,listErrors);
+    errors.push(...listErrors);
     const data=await tracking;
-    if(scheduled&&monitor===true&&listing===discover){
+    if(monitor===true&&listing===discover&&get===page.읽기){
+      const cache=path.join(dir,'공개외주목록_PC.json');
+      try{
+        const last=fs.existsSync(cache)?JSON.parse(fs.readFileSync(cache,'utf8')):null;
+        save(cache,JSON.stringify(snapshot(last,items,listErrors,now)));
+      }catch{errors.push('PC 공개 목록 보관 확인');}
+      const fallback=localCoverage(null,items,now);
       try{
         const report=await receive(items,now);
         book.server={at:now,...report};
-        if(report.invalid||!report.hours.length)errors.push('서버 목록 일부 미확인');
-      }catch{book.server={at:now,failed:true};errors.push('서버 외주 목록 미수신, PC 조사 유지');}
+        if(report.invalid||!report.hours.includes(report.local.slot))errors.push('서버 목록 일부 미확인');
+      }catch{book.server={at:now,failed:true,local:fallback};errors.push('서버 외주 목록 미수신, PC 조사 유지');}
     }
     if(data){
       const map=new Map(items.map(x=>[x.url,x]));

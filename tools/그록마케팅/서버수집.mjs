@@ -1,19 +1,13 @@
 import fs from 'node:fs';
 import page from '../lib/공개쪽읽기.js';
 import {discover} from './공개외주목록.mjs';
-import {record,slot} from './서버목록.mjs';
+import {record,slot,serialReader} from './서버목록.mjs';
 
 async function run(){
   const file='snapshots.json',now=Date.now(),errors=[];
   const previous=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):null;
   const cooldown=previous?.cooldown||{};
-  const read=async (url,opts)=>{
-    const host=new URL(url).hostname;
-    if(cooldown[host]>now)return {됨:false};
-    const r=await page.읽기(url,{...opts,전체시한:18000,시한:12000});
-    if([403,429].includes(r?.상태))cooldown[host]=now+10800000;
-    return r;
-  };
+  const read=serialReader(page.읽기,cooldown);
   const items=await discover(read,slot(now).slice(0,10),[],errors);
   const state=record(previous,items,errors,now);
   state.cooldown=cooldown;

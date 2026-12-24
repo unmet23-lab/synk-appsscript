@@ -63,6 +63,14 @@ export function economy(body){
   const grade=net<=0?'손익 보류':low>=300000&&net>=low*0.3?'우선 검토':'조건 확인';
   return {...terms,low,high,net,grade};
 }
+// 최소 금액은 계약 상한이 아니다. 협의할 근거가 있는 경우에도 보류 상태와 원가를 유지한다.
+function canNegotiate(body,rate){
+  if(!rate.low||rate.low!==rate.high||rate.monthly||rate.grade!=='손익 보류')return false;
+  const floor=/(?:편당|건당|건별|작품당)\s*(?:최저|최소)\s*[\d,.]+|원\s*(?:부터|이상)/;
+  const terms=/(?:편집비|비용|제작비|단가|페이|금액|예산)\s*(?:은|는)?\s*[:：]?\s*(?:별도|추후|상호|조정|면접\s*후)?\s*협의(?:\s*가능)?/;
+  return floor.test(body)&&terms.test(body)&&
+    !/협의.{0,8}(?:불가|불가능|없|안\s*됨|어렵|하지\s*않)|조정\s*불가|고정\s*(?:단가|금액|페이)|(?:단가|금액|비용|페이|원)\s*고정|최대|상한|재외주\s*(?:금지|불가)|무료|무상|제공\s*불가|무급|원\s*[~～-]\s*\d/.test(body);
+}
 export function observe({url,date,deadline,body,evidence,org,closed,stamp,agency},history){
   const declared=body.match(/(?:콘텐츠 제작사|영상 제작사|광고대행사|마케팅 대행사)\s+([가-힣a-z0-9]{3,18})입니다/i)?.[1];
   const buyer=buyerId(org,!!declared&&declared===org)||buyerId(body.match(/제작하는\s+([가-힣a-z0-9]{2,15}\s*스튜디오)입니다/i)?.[1]);
@@ -87,6 +95,10 @@ export function observe({url,date,deadline,body,evidence,org,closed,stamp,agency
   }
   if(pre)rate.grade='예정 단가 확인';
   const status=closed?'마감':block?'제외':pre?'협업 후보':repost?'재게시 확인':rate.grade==='손익 보류'?'손익 보류':'검증 대기';
+  if(status==='손익 보류'&&deadline){
+    rate.priceChecked=true;
+    if(canNegotiate(terms,rate))rate.ask=Math.ceil(rate.cost/7000)*10000;
+  }
   const type=/숏폼|릴스|쇼츠/.test(body)?'숏폼':/후반|2D|색보정/.test(body)?'후반 작업':'영상 편집';
   return {url,date,deadline,stamp,buyer,work,type,repeat,agency,status,rate,
     ...(prior?{sameTitle:prior.work===work,previous:prior.url,gap:(Date.parse(date)-Date.parse(prior.date))/DAY,priorType:prior.type,priorRate:prior.rate?.low}:{} )};
