@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="referrer" content="no-referrer">
+  <meta name="synk-visit-scope" content="excluded">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>우리 가게 한 장 | SYNK</title>
+  <meta name="description" content="가게 이야기를 여섯 줄 적어 보내면 15초 광고 대본과 문의 답장 셋, 소개 한 줄을 무료로 써서 메일로 보내 드립니다.">
+  <link rel="canonical" href="https://synk.im/ai/owners/sheet/">
+  <link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/v13/fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=20261225">
+  <script type="module" src="./app.mjs?v=20261225"></script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로 가기</a>
+
+<div class="app" data-view="open" data-tone="night">
+
+  <header class="top">
+    <a class="logo" href="/"><img src="/assets/v13/img/synk-master-white.svg" alt="SYNK 홈" width="97" height="24"></a>
+    <nav aria-label="가게 한 장">
+      <button type="button" data-go="sheet" data-when="ask send">적은 글 모아 보기</button>
+      <button type="button" data-go="paste" data-when="open ask sheet">미리 쓴 글 붙이기</button>
+    </nav>
+  </header>
+
+  <!-- 무대: 종이 말풍선 둘, 네 폭으로 접힌 광고 대본, 앞을 접어 세운 명패. 그림은 블렌더로 구웠고 글은 그 위에 얹는다. data-l은 그 구절이 나온 줄이다.
+       data-only 그림 셋은 그 종이만 비춘 같은 무대다. 한 줄씩 물을 때 그 위로 겹쳐 떠오른다 -->
+  <section class="stage" aria-label="가상의 케이크 공방으로 만든 예시">
+    <div class="cam">
+      <img class="paper3" src="./stage.webp" srcset="./stage-1200.webp 1200w, ./stage.webp 2000w" sizes="(orientation:landscape) 82vh, 145vw" width="800" height="1000" alt="">
+      <img class="paper3" data-only="talk" src="./stage-talk.webp" srcset="./stage-talk-1200.webp 1200w, ./stage-talk.webp 2000w" sizes="(orientation:landscape) 66vw, 145vw" width="800" height="1000" fetchpriority="low" alt="">
+      <img class="paper3" data-only="strip" src="./stage-strip.webp" srcset="./stage-strip-1200.webp 1200w, ./stage-strip.webp 2000w" sizes="(orientation:landscape) 66vw, 145vw" width="800" height="1000" fetchpriority="low" alt="">
+      <img class="paper3" data-only="tent" src="./stage-tent.webp" srcset="./stage-tent-1200.webp 1200w, ./stage-tent.webp 2000w" sizes="(orientation:landscape) 66vw, 145vw" width="800" height="1000" fetchpriority="low" alt="">
+      <div class="ob ob-ask" data-on="talk"><p>부모님 생신 케이크가 너무 달지는 않나요?</p></div>
+      <div class="ob ob-reply" data-on="talk"><p><span>설탕을 줄여 덜 달게 만들어요.</span> <span data-l="price">2호는 58,000원이에요.</span> <span data-l="terms">이틀 전 저녁 6시 마감이에요.</span></p></div>
+      <div class="ob ob-s ob-s1" data-on="strip" data-l="worry"><b>0~3초</b><p><span>부모님은</span> <span>달다며</span> <span>남기셨죠</span></p></div>
+      <div class="ob ob-s ob-s2" data-on="strip" data-l="why"><b>3~7초</b><p><span>그래서</span> <span>설탕을</span> <span>줄였습니다</span></p></div>
+      <div class="ob ob-s ob-s3" data-on="strip" data-l="why"><b>7~11초</b><p><span>이번엔</span> <span>접시가</span> <span>비었네요</span></p></div>
+      <div class="ob ob-s ob-s4" data-on="strip"><b>11~15초</b><p><span>생신 케이크는</span> <strong>연두지붕</strong></p></div>
+      <div class="ob ob-tent" data-on="tent"><b data-l="name">연두지붕 케이크 공방</b><p>어른도 끝까지 드시는 <span data-l="goods">부모님 생신 케이크</span></p></div>
+    </div>
+    <p class="made">가상의 가게로 만든 예시</p>
+  </section>
+
+  <main id="main" tabindex="-1">
+
+    <!-- 첫 화면 -->
+    <section class="v v-open" data-v="open" aria-labelledby="t-open">
+      <h1 id="t-open" class="big"><span>가게 이야기 여섯 줄이</span> <span>광고 대본이 됩니다</span></h1>
+      <div class="window" data-window></div>
+      <div class="picks" role="group" aria-label="받는 세 가지">
+        <button type="button" data-look="strip" aria-pressed="true">광고 대본</button>
+        <button type="button" data-look="talk" aria-pressed="false">문의 답장</button>
+        <button type="button" data-look="tent" aria-pressed="false">소개 한 줄</button>
+      </div>
+      <p class="made" aria-hidden="true">가상의 가게로 만든 예시</p>
+      <form class="start" novalidate>
+        <p class="fact">문의&nbsp;답장과 소개&nbsp;한&nbsp;줄도 무료로&nbsp;써서 메일로 보내&nbsp;드립니다.</p>
+        <div class="start-row">
+          <label><span class="vh">가게 이름</span><input id="first-name" type="text" maxlength="80" placeholder="가게 이름" autocomplete="organization" enterkeyhint="next"></label>
+          <button type="submit" class="fire"><span data-start>여섯 줄 적기</span></button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 한 줄씩 묻기 -->
+    <section class="v v-ask" data-v="ask" aria-labelledby="t-ask" hidden>
+      <form class="card" novalidate>
+        <nav class="legs" aria-label="받는 세 가지와 적는 줄"></nav>
+        <p class="tag" data-nth>첫째 줄</p>
+        <h2 id="t-ask" class="ask" data-q-ask></h2>
+        <textarea id="answer" rows="1" aria-labelledby="t-ask" aria-describedby="ask-err"></textarea>
+        <p class="count" data-count hidden></p>
+        <p class="err" id="ask-err" role="alert"></p>
+        <div class="act"><button type="submit" class="fire" data-next>다음</button><button type="button" class="back" data-back>이전</button></div>
+        <p class="note">적은 글은 보내기 전까지 이 기기에만 남습니다.</p>
+      </form>
+    </section>
+
+    <!-- 한 장 전체 -->
+    <section class="v v-sheet" data-v="sheet" aria-labelledby="t-sheet" hidden>
+      <div class="scroll">
+        <h2 id="t-sheet" class="ask" tabindex="-1">우리 가게 한 장</h2>
+        <p class="lead">자세히 적을수록 답장과 대본이 우리 가게다워집니다.</p>
+        <div class="lines"></div>
+        <div class="tail">
+          <button type="button" class="link" data-copy>글로 복사하기</button>
+          <button type="button" class="link" data-wipe>기기에서 지우기</button>
+          <button type="button" class="link" data-undo hidden>되돌리기</button>
+        </div>
+        <div class="wipe" role="group" aria-label="기기에서 지우기" hidden><p>지운 글은 되돌릴 수 없습니다. 모두 지우시겠습니까?</p><button type="button" class="link" data-wipe-yes>모두 지우기</button><button type="button" class="link" data-wipe-no>그대로 두기</button></div>
+      </div>
+      <div class="act foot"><button type="button" class="fire" data-send>소개, 답장, 대본 받기</button><button type="button" class="back" data-back>이전</button><p class="note" data-sheet-note role="status"></p></div>
+    </section>
+
+    <!-- 적어 둔 글 붙이기 -->
+    <section class="v v-paste" data-v="paste" aria-labelledby="t-paste" hidden>
+      <form class="card" novalidate>
+        <h2 id="t-paste" class="ask">미리 쓴 글 붙여 넣기</h2>
+        <p class="lead">책이나 수업 활동지, 메모장에 적은 글을 붙여 넣으면 줄에 맞춰 채웁니다.</p>
+        <textarea id="pasted" rows="6" aria-labelledby="t-paste" aria-describedby="paste-read" spellcheck="false"></textarea>
+        <p class="read" id="paste-read" role="status"></p>
+        <div class="act"><button type="submit" class="fire" data-take disabled>다음</button><button type="button" class="back" data-back>이전</button></div>
+      </form>
+    </section>
+
+    <!-- 같은 줄에 글이 둘일 때 -->
+    <section class="v v-clash" data-v="clash" aria-labelledby="t-clash" hidden>
+      <div class="scroll">
+        <h2 id="t-clash" class="ask" tabindex="-1">이미 적힌 내용과 다릅니다</h2>
+        <div class="pairs"></div>
+      </div>
+      <div class="act foot"><button type="button" class="fire" data-settle>다음</button><button type="button" class="back" data-back>이전</button></div>
+    </section>
+
+    <!-- 메일 주소 -->
+    <section class="v v-send" data-v="send" aria-labelledby="t-send" hidden>
+      <form class="card" novalidate>
+        <nav class="legs" aria-label="받는 세 가지와 적은 줄"></nav>
+        <h2 id="t-send" class="ask">받을 메일 주소</h2>
+        <p class="lead">평일에는 보통 그날 보내며, 신청이 많은 날은 다음&nbsp;날 도착합니다.</p>
+        <input id="email" type="email" inputmode="email" autocomplete="email" maxlength="254" spellcheck="false" autocapitalize="off" enterkeyhint="done" placeholder="이메일 주소" aria-labelledby="t-send" aria-describedby="send-err">
+        <div class="yes"><label><input id="agree" type="checkbox" autocomplete="off" aria-describedby="send-err"><i aria-hidden="true"></i><span>문의 답변을 위한 개인정보 수집과 이용에 동의합니다.</span></label><a href="/privacy/#website-contact" target="_blank" rel="noopener">문의 개인정보 안내</a></div>
+        <p class="err" id="send-err" role="alert"></p>
+        <div class="act"><button type="submit" class="fire" data-fire>보내기</button><button type="button" class="back" data-back>이전</button></div>
+      </form>
+    </section>
+
+    <!-- 보낸 뒤 -->
+    <section class="v v-sent" data-v="sent" aria-labelledby="t-sent" hidden>
+      <h2 id="t-sent" class="big" tabindex="-1"><span>적어 주신 한 장을</span> <span>잘 받았습니다</span></h2>
+      <div class="window" data-window></div>
+      <div class="after">
+        <p class="fact"><b data-sent-to></b>사람이 확인한 뒤 보냅니다. 평일 기준 늦어도 다음&nbsp;날 도착합니다. 내용은 이 기기에 저장되어 다시 적지 않아도 됩니다.</p>
+        <button type="button" class="row" data-copy><b>글로 복사하기</b><span>자주 쓰는 곳에 바로 붙여 넣을 수 있습니다.</span></button>
+        <button type="button" class="row" data-again><b>고쳐서 다시 보내기</b><span>빠진 줄을 더 적으면 새로 만들어 보냅니다.</span></button>
+      </div>
+    </section>
+  </main>
+</div>
+<noscript><p class="plain">이 화면은 자바스크립트를 켜야 쓸 수 있습니다. 가게 이야기를 <a href="mailto:hello@synk.im">hello@synk.im</a>으로 보내도 됩니다.</p></noscript>
+</body>
+</html>
