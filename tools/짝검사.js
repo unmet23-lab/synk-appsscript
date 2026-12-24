@@ -227,6 +227,10 @@ function 기본표(root = 뿌리) {
       `${PULSE회사}/pulse-ui-text.mjs`, 'tools/build-pulse-fonts.py'],
   });
   표.push({
+    이름: '가게 한 장 사본', 단계: 'tests/가게한장.test.mjs', 시험: ['tests/가게한장.test.mjs', '^사본은'],
+    고침: 'node tools/가게한장.mjs 맞추기', 결과물: ['**/shop-sheet.mjs'], 원천: ['packages/shop-sheet/shop-sheet.mjs', 'tools/가게한장.mjs'],
+  });
+  표.push({
     // 지면 하나하나의 판정이라 작업본 대조는 하지 않는다 — 안 올리는 다른 지면은 CI에 안 간다.
     이름: '지면 SUIT 싣기(지면폰트 ⑦)', 단계: 'tests/지면폰트.test.js', 시험: ['tests/지면폰트.test.js', '^⑦'],
     고침: 'node tools/lib/브랜드폰트.js --심기 "<지면>"', 결과물: [], 원천: ['**/*.html'], 작업본대조: false,
