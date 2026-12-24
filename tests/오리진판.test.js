@@ -1181,7 +1181,7 @@ test('고객 화면 · 백엔드 장의 반영은 --검수묶음이 있어야 �
   장쓰기(폴더, '261202-ACADEMY-screen-cli', { 상태: '검수중', 검수행: '고객 화면', 재는값: 화면재는값 });
   const c = 실행(['상태', '261202-ACADEMY-screen-cli', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'made-up-screen-cli'], 폴더);
   assert.equal(c.status, 3);
-  assert.match(c.stderr, /^거절: 검수묶음 「made-up-screen-cli」이 검수 도구의 확인\(검수묶음\.mjs 확인\)을 지나지 못했다: made-up-screen-cli: GPT 답 없음/);
+  assert.match(c.stderr, /^거절: 검수묶음 「made-up-screen-cli」이 검수 도구의 확인을 지나지 못했다: made-up-screen-cli: GPT 답 없음/);
   assert.equal(실행(['상태', '261202-ACADEMY-screen-cli', '반영됨', '--누가', '검수', '--검수', '첫 검수 통과', '--검수자', '카본 → Fable', '--검수묶음', 'ok-screen-cli'], 폴더).status, 0);
 
   // 가짜 확인 스크립트는 시험 실행 안에서만 듣는다(밖에서는 늘 tools/검수묶음.mjs)
