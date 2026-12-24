@@ -331,7 +331,8 @@ async function 검수반영({ root = ROOT, 검수, 검수없이, 되돌림풀기
     const 이전 = 앞.find(x => x.deploymentId === deployment);
     if (!이전 || !Number.isInteger(이전.versionNumber) || 이전.versionNumber < 1) throw new Error('해당 프로젝트의 기존 고정 deployment ID가 아니다');
     // 되돌려 둔 웹앱에 평소처럼 배포하면, 되돌린 까닭을 모르는 세션이 같은 문제를 다시 내보낸다
-    if (되돌린배포.test(이전.description || '') && !되돌림풀기) throw new Error(`웹앱은 문제가 생겨 @${이전.versionNumber}로 되돌려 둔 상태라 반영하지 않았다(${이전.description}). 그 문제를 고친 코드면 같은 명령에 --되돌림풀기를 붙인다. 원인 커밋만 빼려면 node tools/되돌리기.js 커밋 <커밋>을 먼저 한다`);
+    // 어느 버전으로 되돌린 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 버전으로 되돌렸으면 그것은 풀지 않는다
+    if (되돌린배포.test(이전.description || '') && String(되돌림풀기 ?? '').replace(/^@/, '') !== String(이전.versionNumber)) throw new Error(`웹앱은 문제가 생겨 @${이전.versionNumber}로 되돌려 둔 상태라 반영하지 않았다(${이전.description}). 그 문제를 고친 코드면 같은 명령에 --되돌림풀기 ${이전.versionNumber}을 붙인다. 원인 커밋만 빼려면 node tools/되돌리기.js 커밋 <커밋>을 먼저 한다`);
     const { 라이브대조, 지문 } = require('./배포판점검.js');
     // #prev는 지금까지 나가 있던 버전이다. 되돌리기(tools/되돌리기.js)가 이 번호로 돌아갈 곳을 안다. 받은 설명에 같은 표시가 섞여 있으면 뺀다
     const 설명 = `${description.replace(/\s*#(?:prev|fp):\S*/g, '').trim()} #prev:${이전.versionNumber} #fp:${지문(snapshot, snapshot)}`.trim();
@@ -374,8 +375,8 @@ async function main(argv = process.argv.slice(2)) {
     const o = {};
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
-      if (a === '--push' || a === '--되돌림풀기') o[a.slice(2)] = true;
-      else if (['--검수', '--검수없이', '--deployment', '--description', '--후보', '--되돌림', '--지금'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
+      if (a === '--push') o.push = true;
+      else if (['--검수', '--검수없이', '--deployment', '--description', '--후보', '--되돌림', '--되돌림풀기', '--지금'].includes(a) && argv[i + 1]) o[a.slice(2)] = argv[++i];
       else throw new Error(`모르는 인자 또는 값 없음: ${a}`);
     }
     if (['후보', 'push', '되돌림'].filter(k => o[k]).length !== 1) throw new Error('--후보, --push, --되돌림 가운데 하나만 준다');

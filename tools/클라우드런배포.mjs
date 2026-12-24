@@ -6,9 +6,9 @@
  * 사용법:
  *   node tools/클라우드런배포.mjs 목록
  *   node tools/클라우드런배포.mjs 상태 <서비스명>
- *   node tools/클라우드런배포.mjs 배포 <서비스명> --소스 <폴더> [--포트 8080] [--메모리 512Mi] [--CPU 1] [--최소인스턴스 0] [--최대인스턴스 5] [--공개] [--환경변수 KEY=VAL] [--미리보기] [--되돌림풀기]
+ *   node tools/클라우드런배포.mjs 배포 <서비스명> --소스 <폴더> [--포트 8080] [--메모리 512Mi] [--CPU 1] [--최소인스턴스 0] [--최대인스턴스 5] [--공개] [--환경변수 KEY=VAL] [--미리보기] [--되돌림풀기 <판 이름>]
  *       손님이 어느 판에 묶여 있으면(되돌리기를 했거나 누가 콘솔에서 묶었거나) 짓기 전에 멈춘다. 되돌린 까닭을 모르는 배포가 같은 문제를 다시 내보내지 않게 하려는 것이다.
- *       그 문제를 고친 판이면 --되돌림풀기를 붙인다. 새 판이 다 뜬 뒤에 손님을 옮기므로, 새 판이 못 뜨면 손님은 묶여 있던 판에 그대로 있다.
+ *       그 문제를 고친 판이면 멈출 때 알려 준 판 이름으로 --되돌림풀기 <판 이름>을 붙인다. 새 판이 다 뜬 뒤에 손님을 옮기므로, 새 판이 못 뜨면 손님은 묶여 있던 판에 그대로 있다.
  *   node tools/클라우드런배포.mjs 삭제 <서비스명> --확인
  *   node tools/클라우드런배포.mjs 되돌리기 <서비스명> [--판 <리비전>] [--지금 <리비전>] [--확인]
  *       트래픽을 바로 앞에 손님을 받던 판으로 옮긴다. 새로 짓지 않아 몇 초면 끝난다. --확인이 없으면 어느 판으로 가는지와 실행할 한 줄만 보인다.
@@ -309,12 +309,12 @@ export function currentRevision(service, expected = null) {
 export const keepTagged = (service) => (service?.traffic || []).filter((t) => t.tag).map((t) => ({ ...t, percent: 0 }));
 
 /** 새 판을 내기 전에 손님이 어디 있는지 본다 → { prev: 지금 손님을 모두 받는 판이나 null, pinned: 손님이 묶여 있는 판들. 새 판이 저절로 손님을 받을 자리면 비어 있다 }
+ *  일부만 묶여 있어도 묶인 것이다. 새 판을 내도 그만큼의 손님은 옛 판에 남는다.
  *  만든 때로 앞 판을 짐작하지 않는다. A에서 B로, 다시 A로 되돌린 뒤 C를 냈으면 C의 앞 판은 B가 아니라 A다. */
 export function planDeployTraffic(service) {
-  const targets = service?.traffic || [], live = targets.filter((t) => Number(t.percent) > 0);
   let prev = null;
   try { prev = currentRevision(service); } catch { /* 나뉘어 있으면 적지 않는다. 되돌릴 때 고르게 한다 */ }
-  return { prev, pinned: !targets.length || live.some((t) => t.type === FOLLOW_LATEST) ? [] : live.map((t) => revisionName(t.revision)) };
+  return { prev, pinned: [...new Set((service?.traffic || []).filter((t) => Number(t.percent) > 0 && t.type !== FOLLOW_LATEST).map((t) => revisionName(t.revision)))].sort() };
 }
 
 /** 손님을 모두 한쪽으로 옮긴다. to는 어느 판에 묶을지(PIN_REVISION과 판 이름), 늘 최신 판을 따르게 할지(FOLLOW_LATEST)다. */
@@ -367,7 +367,7 @@ export function parseArgs(argv) {
     replaceEnv: false,
     skipHealth: false,
     preview: false,
-    releasePin: false,
+    releasePin: null,
     confirm: false,
     revision: null,
     current: null,
@@ -396,7 +396,7 @@ export function parseArgs(argv) {
     else if (a === '--환경변수초기화') opt.replaceEnv = true;
     else if (a === '--헬스건너뛰기') opt.skipHealth = true;
     else if (a === '--미리보기') opt.preview = true;
-    else if (a === '--되돌림풀기' && cmd === '배포') opt.releasePin = true;
+    else if (a === '--되돌림풀기' && cmd === '배포') opt.releasePin = val();
     else if (a === '--확인') opt.confirm = true;
     else if (a === '--판' && cmd === '되돌리기') opt.revision = validateServiceName(val());
     else if (a === '--지금' && cmd === '되돌리기') opt.current = validateServiceName(val());
@@ -599,7 +599,8 @@ export async function deployService(opt, { call = api, build = buildAndPushImage
     const r = await call('GET', svcUrl);
     if (!r.ok && r.status !== 404) throw new Error(`서비스 조회 실패(${r.status}): ${JSON.stringify(r.j).slice(0, 300)}`);
     const plan = planDeployTraffic(r.ok ? r.j : null), { pinned } = plan;
-    if (pinned.length && !opt.releasePin) throw new Error(`손님이 ${pinned.join(', ')}에 묶여 있어 새 판을 내지 않았다. 문제가 생겨 되돌려 두었거나 누가 일부러 묶은 것이다. 그 문제를 고친 판이면 같은 명령에 --되돌림풀기를 붙인다`);
+    // 어느 판에 묶인 것을 보고 푸는지까지 맞아야 한다. 그사이 다른 세션이 또 다른 판으로 되돌렸으면 그것은 풀지 않는다
+    if (pinned.length && pinned.join() !== opt.releasePin) throw new Error(`손님이 ${pinned.join(', ')}에 묶여 있어 새 판을 내지 않았다. 문제가 생겨 되돌려 두었거나 누가 일부러 묶은 것이다. 그 문제를 고친 판이면 같은 명령에 --되돌림풀기 ${pinned.join()}을 붙인다`);
     return { ...r, ...plan };
   };
   await readService(); // 이미지를 짓느라 몇 분을 쓰기 전에 먼저 본다
@@ -654,10 +655,13 @@ export async function deployService(opt, { call = api, build = buildAndPushImage
     op = pa.j;
   }
   if (op?.name) await waitLro(`https://run.googleapis.com/v2/${op.name}`, 300000);
+  // 손님과 공개 설정을 바꾸기 전에, 지금 맨 위에 있는 판이 내가 낸 것인지 본다. 남이 그사이 낸 판을 내 것으로 알고 열면 안 된다
+  const now = await call('GET', svcUrl), made = revisionName(now.j?.latestCreatedRevision);
+  if (!now.ok) throw new Error(`배포 후 서비스 조회 실패(${now.status}): ${JSON.stringify(now.j).slice(0, 300)}`);
+  if (now.j.template?.containers?.[0]?.image !== image) throw new Error(`그사이 다른 세션이 새 판 ${made}을 또 내서, 손님 배분과 공개 설정은 건드리지 않고 멈췄다. 지금 상태를 본다: node tools/클라우드런배포.mjs 상태 ${opt.service}`);
   if (exists.pinned.length) {
     // 묶어 둔 손님은 새 판이 다 뜬 뒤에 옮긴다. 구글의 「최신 판」은 준비가 끝난 최신 판이라, 먼저 풀면 새 판이 뜨는 동안 손님이 되돌렸던 나쁜 판으로 간다
-    const now = await call('GET', svcUrl), made = revisionName(now.j?.latestCreatedRevision);
-    if (!now.ok || revisionName(now.j.latestReadyRevision) !== made || planDeployTraffic(now.j).pinned.join() !== exists.pinned.join()) {
+    if (revisionName(now.j.latestReadyRevision) !== made || planDeployTraffic(now.j).pinned.join() !== exists.pinned.join()) {
       throw new Error(`새 판 ${made}이 아직 준비되지 않았거나 그사이 누가 손님 배분을 바꿔, 손님을 옮기지 않았다. 살펴본 뒤 옮긴다: node tools/클라우드런배포.mjs 되돌리기 ${opt.service} --판 ${made}`);
     }
     console.error(`[클라우드런] 새 판이 떴다. ${exists.pinned.join(', ')}에 묶여 있던 손님을 새 판으로 옮긴다`);
@@ -727,8 +731,8 @@ export async function deployService(opt, { call = api, build = buildAndPushImage
     }
   }
   const deployedEnvKeys = (finalSvc.j?.template?.containers?.[0]?.env || []).map((e) => e.name).filter(Boolean);
-  // 새 판이 떠도 손님이 다른 판에 있으면 배포된 것이 아니다
-  const serving = servingRevisions(finalSvc.j), newServing = serving.some((t) => t.revision === revisionName(finalSvc.j?.latestCreatedRevision));
+  // 새 판이 떠도 손님이 일부라도 다른 판에 있으면 배포된 것이 아니다
+  const serving = servingRevisions(finalSvc.j), newServing = serving.length > 0 && serving.every((t) => t.revision === revisionName(finalSvc.j?.latestCreatedRevision));
   const overallOk = Boolean(uri && latestReadyRevision && imageMatches && healthOk && newServing);
   console.log(JSON.stringify({
     ok: overallOk,
@@ -747,7 +751,7 @@ export async function deployService(opt, { call = api, build = buildAndPushImage
     envKeys: deployedEnvKeys,
     health,
   }, null, 2));
-  if (!newServing) console.error(`[클라우드런] 새 판은 만들었지만 손님은 다른 판에 있다(${serving.map((t) => t.revision).join(', ') || '없음'}). 그사이 누가 되돌렸을 수 있으니 살펴본다`);
+  if (!newServing) console.error(`[클라우드런] 새 판은 만들었지만 손님이 모두 새 판에 있지는 않다(${serving.map((t) => `${t.revision} ${t.percent}%`).join(', ') || '없음'}). 그사이 누가 되돌렸을 수 있으니 살펴본다`);
   return overallOk ? 0 : 1;
 }
 

@@ -222,15 +222,22 @@ function 홈페이지준비({ g, 나간, 가지 = 'refs/remotes/origin/main', �
     return 나옴;
   };
   const 쪽인가 = (p) => /\.html?$/i.test(p), 그동안 = 바뀐것(g, 앞, 끝);
-  // 앞 판의 화면이 부르던 파일을 다른 공개가 「이제 안 쓴다」며 지웠을 수 있다. 그 파일도 앞 판에서 함께 되살린다(쪽은 빼고)
-  const 되살린 = 따라가기([...올릴것], new Map(그동안.filter((x) => x.상태 === 'D' && !올릴것.has(x.경로) && !쪽인가(x.경로) && !x.경로.startsWith('.github/')).map((x) => [x.경로, x.옛])));
+  // 앞 판의 화면이 부르던 파일을 다른 공개가 「이제 안 쓴다」며 지웠을 수 있다. 그 파일도 앞 판에서 함께 되살린다(쪽은 빼고). 그대로 남아 있는 스타일과 스크립트를 거쳐 부르는 것까지 따라간다
+  const 지워진 = new Map(그동안.filter((x) => x.상태 === 'D' && !올릴것.has(x.경로) && !쪽인가(x.경로) && !x.경로.startsWith('.github/')).map((x) => [x.경로, x.옛]));
+  const 남은것 = !지워진.size ? [] : g(['ls-tree', '-r', '-z', 끝]).toString('utf8').split('\0').map((l) => /^\S+ blob (\S+)\t([\s\S]+\.(?:css|m?js))$/i.exec(l)).filter((m) => m && !올릴것.has(m[2])).map((m) => [m[2], m[1]]);
+  const 되살린 = 따라가기([...올릴것], new Map([...남은것, ...지워진])).filter(([p]) => 지워진.has(p));
   for (const [p, 내용] of 되살린) 올릴것.set(p, 내용);
-  // 내리려는 새 파일을 다른 공개가 그사이 쓰기 시작했으면 남긴다. 새 쪽은 시킨 대로 내린다
+  // 내리려는 새 파일의 이름이 남는 글 어디에든 보이면 내리지 않는다. 주소를 풀어 따지지 않는다. 잘못 남긴 파일은 해가 없지만 잘못 지운 파일은 화면을 깨뜨린다. 새 쪽은 시킨 대로 내린다
   if (지울.size) {
-    const 남는글 = 그동안.filter((x) => x.상태 !== 'D' && 글파일인가(x.경로) && !지울.has(x.경로) && !올릴것.has(x.경로));
-    내용받기(g, 남는글.map((x) => x.새));
-    const 온 = 내용들(g.폴더, [...new Set(남는글.map((x) => x.새))]);
-    for (const [p] of 따라가기([...올릴것, ...남는글.map((x) => [x.경로, 온.get(x.새)])], new Map([...지울].filter(([p]) => !쪽인가(p))))) 지울.delete(p);
+    const 남는글 = 그동안.filter((x) => x.상태 !== 'D' && 글파일인가(x.경로) && !지울.has(x.경로) && !올릴것.has(x.경로)).map((x) => [x.경로, x.새]), 새글 = [...지울].filter(([p]) => 글파일인가(p));
+    내용받기(g, [...남는글, ...새글].map(([, oid]) => oid));
+    const 온 = 내용들(g.폴더, [...new Set([...남는글, ...새글].map(([, oid]) => oid))]);
+    for (let 볼 = [...[...올릴것].filter(([p]) => 글파일인가(p)).map(([, 내용]) => 내용), ...남는글.map(([, oid]) => 온.get(oid))]; 볼.length;) {
+      const 글 = 볼.join('\n'), 푼글 = 글.replace(/(?:%[0-9a-f]{2})+/gi, (s) => { try { return decodeURIComponent(s); } catch { return s; } });
+      const 남김 = [...지울.keys()].filter((p) => !쪽인가(p) && [글, 푼글].some((x) => x.includes(path.posix.basename(p))));
+      볼 = 남김.filter(글파일인가).map((p) => 온.get(지울.get(p)));
+      for (const p of 남김) 지울.delete(p);
+    }
   }
   const 있나 = (길) => { const p = 쪽파일(길); return !지울.has(p) && (올릴것.has(p) || Boolean(블롭(끝, p))); };
   for (const x of 표들) {
@@ -251,10 +258,10 @@ function 홈페이지준비({ g, 나간, 가지 = 'refs/remotes/origin/main', �
 }
 
 /** 공개 도구에 줄 인자. 기준은 준비할 때의 맨 끝 공개다. 준비한 뒤에 다른 사람이 같은 파일을 고쳤으면 공개 도구가 그 고침을 남기거나 멈춘다.
- *  돌아갈 판은 여기서 이미 골랐으니, 되돌린 것을 다시 내는지 묻는 확인은 지난다(되돌린 것을 다시 되돌릴 때 걸린다). */
-function 공개인자({ 커밋, 앞, 기준, 폴더, 올릴, 지울 }) {
+ *  되돌린 것을 다시 되돌릴 때는, 고른 그 공개를 다시 내는 줄 알고 하는 것이라 되돌림풀기에 적는다. */
+function 공개인자({ 커밋, 앞, 기준, 함께, 폴더, 올릴, 지울 }) {
   // 꺼내 둔 폴더를 통째로 준다. 파일이 많아도 명령 길이 한도에 걸리지 않는다
-  return ['올리기', ...(올릴.length ? ['--원본', 폴더.replace(/\\/g, '/'), '.'] : []), '--기준', 짧게(기준), ...지울.flatMap((p) => ['--지움', p]), '--되돌림풀기', '--검수없이', `되돌림: ${짧게(커밋)} 전에 손님에게 나가 있던 판 ${짧게(앞)}`];
+  return ['올리기', ...(올릴.length ? ['--원본', 폴더.replace(/\\/g, '/'), '.'] : []), '--기준', 짧게(기준), ...지울.flatMap((p) => ['--지움', p]), '--되돌림풀기', [커밋, ...함께].map(짧게).join(','), '--검수없이', `되돌림: ${짧게(커밋)} 전에 손님에게 나가 있던 판 ${짧게(앞)}`];
 }
 
 function 홈페이지(o) {
@@ -278,7 +285,8 @@ function 홈페이지(o) {
   console.log(`앞 판으로 돌아갈 파일 ${준비.올릴.length}개${준비.지울.length ? `, 새로 올라와 내릴 파일 ${준비.지울.length}개` : ''}`);
   if (준비.되살린.length) console.log(`이 가운데 ${준비.되살린.length}개는 다른 공개가 지웠지만 되돌린 화면이 부르는 파일이라 함께 되살린다: ${준비.되살린.slice(0, 5).join(', ')}${준비.되살린.length > 5 ? ' …' : ''}`);
   const 남는쪽 = 준비.남길.filter((p) => /\.html?$/i.test(p));
-  if (준비.남길.length) console.log(`새로 올린 파일 ${준비.남길.length}개는 남긴다${남는쪽.length ? `. 이 가운데 쪽 ${남는쪽.length}개는 주소를 직접 치면 열린다(${남는쪽.slice(0, 3).join(', ')}${남는쪽.length > 3 ? ' …' : ''})` : ''}. ${o.새파일도 ? '그 뒤의 공개가 다시 고친 파일이라 내리지 않는다' : '모두 내리려면 --새파일도를 붙인다'}`);
+  if (준비.남길.length && o.새파일도) console.log(`새로 올린 파일 ${준비.남길.length}개는 남는 쪽의 글에 이름이 보이거나 그 뒤의 공개가 다시 고쳐서 내리지 않는다: ${준비.남길.join(', ')}. 그래도 내려야 하면 되돌린 뒤 따로 내린다: node tools/공개.js 올리기 --지움 <경로>`);
+  else if (준비.남길.length) console.log(`새로 올린 파일 ${준비.남길.length}개는 남긴다${남는쪽.length ? `. 이 가운데 쪽 ${남는쪽.length}개는 주소를 직접 치면 열린다(${남는쪽.slice(0, 3).join(', ')}${남는쪽.length > 3 ? ' …' : ''})` : ''}. 모두 내리려면 --새파일도를 붙인다`);
   const r = spawnSync(process.execPath, [path.join(공용, 'tools', '공개.js'), ...공개인자(준비)], { cwd: 공용, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'inherit'] });
   if (r.error) throw new 멈춤(`공개 도구를 못 돌렸다: ${r.error.message}`);
   const 메시지 = `되돌림: ${제목(준비.커밋).replace(/['\r\n]/g, ' ')}`;
@@ -351,9 +359,10 @@ function 서버(o) {
 /** 바탕(최신 master)에서 커밋 하나의 변화만 거꾸로 얹은 커밋을 만든다 → { 커밋, 둔것: [경로] } | { 없음 } | { 기록뿐 } | { 충돌: [파일] } | { 두갈래: [부모] }. 작업본은 건드리지 않는다.
  *  트랙과 결정 같은 기록은 되돌리지 않고 둔다. 날마다 같은 자리에 줄이 늘어 늘 겹치고, 되돌린 일도 지난 일로 남아야 한다. */
 function 되돌린커밋(root, 바탕, 커밋, 메시지) {
-  // 문지기가 합친 커밋은 첫 부모가 앞의 master라 그 변경만 빠진다. 자기 가지에 master를 받아 합친 커밋은 거꾸로라, 되돌리면 남의 변경이 빠진다
+  // 문지기가 master에 합친 커밋은 첫 부모가 앞의 master라 그 변경만 빠진다. 자기 가지에 master를 받아 합친 커밋은 거꾸로라, 되돌리면 남의 변경이 빠진다. 제목이 같을 수 있어 master의 본줄기에 있는지도 본다
   const [원제목, 부모들] = git(root, ['log', '-1', '--format=%s%x00%P', 커밋]).split('\0');
-  if (부모들.includes(' ') && !원제목.startsWith('합침: ')) return { 두갈래: 부모들.split(' ') };
+  const 문지기것 = () => 원제목.startsWith('합침: ') && git(root, ['rev-list', '--first-parent', `${커밋}^1..${바탕}`]).split('\n').includes(커밋);
+  if (부모들.includes(' ') && !문지기것()) return { 두갈래: 부모들.split(' ') };
   const 바뀐 = 바뀐파일(root, `${커밋}^1`, 커밋).map((x) => x.경로);
   // 무엇이 기록인지는 부른 작업본이 아니라 되돌릴 바탕에 적힌 대로 가른다. 가지마다 답이 다르면 안 된다
   const 칸 = git(root, ['check-attr', '--source', 바탕, '--stdin', '-z', 'merge'], { input: 바뀐.map((p) => `${p}\0`).join('') }).split('\0');

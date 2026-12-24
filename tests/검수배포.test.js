@@ -139,10 +139,12 @@ test('Apps Script: 되돌리기는 준비할 때 본 버전이 아직 나가 있
 
 test('Apps Script: 되돌려 둔 웹앱에는 그 문제를 고친 코드라고 말한 배포만 나간다', async t => {
   const f = await 시나리오(t, { 지금설명: '되돌림: @8에서 @7로 #fp:0a1b2c3d' });
-  await assert.rejects(f.도구.검수반영(f.args), /@7로 되돌려 둔 상태라 반영하지 않았다.*--되돌림풀기를 붙인다/);
+  await assert.rejects(f.도구.검수반영(f.args), /@7로 되돌려 둔 상태라 반영하지 않았다.*--되돌림풀기 7을 붙인다/);
+  await assert.rejects(f.도구.검수반영({ ...f.args, 되돌림풀기: '8' }), /@7로 되돌려 둔 상태라/, '그사이 다른 버전으로 또 되돌린 것은 풀지 않는다');
   assert.equal(f.calls.some(x => x.args.includes('push')), false, '예약이 쓰는 최신 코드도 바꾸지 않는다');
-  assert.equal((await f.도구.검수반영({ ...f.args, 되돌림풀기: true })).versionNumber, 11);
-  await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림풀기']), /--되돌림풀기는 --push와 함께 쓴다/);
+  assert.equal((await f.도구.검수반영({ ...f.args, 되돌림풀기: '@7' })).versionNumber, 11);
+  await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림풀기', '7']), /--되돌림풀기는 --push와 함께 쓴다/);
+  await assert.rejects(f.도구.main(['--push', '--되돌림풀기']), /값 없음: --되돌림풀기/);
 });
 
 test('Apps Script: 배포와 되돌리기는 한 번에 하나씩 한다. 다른 세션이 다른 사본에서 하고 있어도 끝날 때까지 기다린다', async t => {
