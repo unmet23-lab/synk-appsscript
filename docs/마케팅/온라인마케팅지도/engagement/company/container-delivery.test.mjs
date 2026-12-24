@@ -191,7 +191,7 @@ test('Docker COPY payload starts the company host and delivers SHIFT and messeng
     const runner=join(directory,'verify.mjs');
     await writeFile(runner,`
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {execFile} from 'node:child_process';
@@ -209,10 +209,6 @@ try{
   const health=await fetch(base+'/api/health');check('host health',health.ok);
   const probe=await promisify(execFile)(process.execPath,[join(root,company,'deploy/healthcheck.mjs')],{env:{...process.env,SYNK_COMPANY_ORIGIN:app.origin,SYNK_COMPANY_PORT:String(address.port)},timeout:5000});
   check('container readiness command runs from the copied payload',probe.stdout.trim()==='SYNK company health: ready');
-  const discovery=await import(pathToFileURL(join(root,'experiences/atlas-lab/discovery.mjs')));
-  check('Atlas discovery imports its region vocabulary from the image',typeof discovery.createDiscoveryAdapter==='function');
-  const regionAsset=await fetch(base+'/atlas-lab/meeting-regions.mjs');
-  check('Atlas region vocabulary is served to the browser',regionAsset.ok&&/MEETING_REGION_VERSION/.test(await regionAsset.text()));
   // Walk the lab as a browser does: one module missing from the server list, the Dockerfile or its ignore file stops the
   // whole page, and only here is that visible (kit/josa.mjs was missing from 10-08 to 12-24).
   const labTypes=new Map(),labQueue=[{path:'/atlas-lab/',from:'the visitor',expected:/^text\\/html/}];
@@ -224,7 +220,10 @@ try{
       :/html/.test(type)?text.matchAll(/<(?:script|link|img)\\b[^>]*?\\b(?:src|href)="([^"]+)"/g):/css/.test(type)?text.matchAll(/url\\(\\s*['"]?([^'")]+)/g):[];
     for(const [,link] of links){const next=new URL(link,base+path);if(next.origin===base)labQueue.push({path:next.pathname,from:path,expected:!module?/./:next.pathname.endsWith('.json')?/^application\\/json/:/^text\\/javascript/});}
   }
-  check('Atlas lab walk reaches the reserved listening items at the end of the chain',labTypes.has('/topik-items/review/holdout-20261028.json'));
+  check('Atlas lab walk reaches both plays and the shared engine',['/atlas-lab/cup.js','/atlas-lab/cut.js','/atlas-lab/words.js','/consult/core/flow.js','/consult/core/temper.js'].every(path=>labTypes.has(path)));
+  // The plays load their pictures from script, where the walk cannot follow: every file in the image's art folder must be served.
+  const labArt=readdirSync(join(root,'experiences/atlas-lab/art'));check('Atlas lab art is in the image',labArt.length>70);
+  for(const name of labArt){const r=await fetch(base+'/atlas-lab/art/'+name);check('Atlas lab art '+name,r.ok&&(await r.arrayBuffer()).byteLength>0&&!/^text/.test(r.headers.get('content-type')));}
   for(const path of ['/consultation/','/consultation/customer-computer.js','/consultation/customer-computer-state.mjs','/consultation/customer-computer-view.mjs','/consultation/customer-computer.css','/consultation/consultation.mjs','/consultation/interpretation.mjs','/consultation/model-host.mjs','/consultation/core/domain.js','/consultation/core/interpretation.js','/consultation/core/ask.js','/consultation/computer/content.js','/consultation/computer/rules.js','/consultation/assets/SUIT-Variable.woff2','/consultation/assets/SYNKLatin-Regular.woff2','/consultation/assets/SYNKLatin-SemiBold.woff2','/consultation/assets/SYNKLatin-Bold.woff2','/consultation/assets/DMMono.ttf',...['owned','uses','video','photo','code','localai','multitask','current','place','os','budget'].map(art=>'/consultation/assets/computer-art-'+art+'.webp'),...['intro','summary','saved'].map(art=>'/consultation/assets/consult-'+art+'.webp'),'/brand-logo.svg']){
     const r=await fetch(base+path);check('public customer asset '+path,r.ok&&(await r.arrayBuffer()).byteLength>0);
   }
@@ -256,7 +255,7 @@ try{
     const r=await fetch(base+'/api/workroom-source/'+encodeURIComponent(source.id),{headers:{Cookie:cookie}});
     check('workroom source '+source.id,r.ok&&(await r.json()).text.length>0);
   }
-  for(const path of ['/', '/workroom-practice.js','/workroom-practice-sync.js','/workroom-practice/model.mjs','/workroom-practice/storage-upgrade.mjs','/workroom-practice/core.js','/workroom-practice/domain.js','/workroom-practice/temper-outcomes.js','/workroom-practice/personalization.js','/messenger/','/messenger/app.js','/signal.css','/messenger/signal.css','/atlas-lab/','/atlas-lab/model-host.mjs','/learning-hub/atlas-learning.js','/learning-hub/assets/scrapbook.css','/consult/core/interpretation.js','/consult/computer/content.js','/consult/computer/rules.js','/order-rush/learning.mjs','/korean-rhythm/core.mjs','/font.woff2','/brand-logo.svg','/messenger/assets/felt-ui/chip-blush-long.webp']){
+  for(const path of ['/', '/workroom-practice.js','/workroom-practice-sync.js','/workroom-practice/model.mjs','/workroom-practice/storage-upgrade.mjs','/workroom-practice/core.js','/workroom-practice/domain.js','/workroom-practice/temper-outcomes.js','/workroom-practice/personalization.js','/messenger/','/messenger/app.js','/signal.css','/messenger/signal.css','/atlas-lab/','/font.woff2','/brand-logo.svg','/messenger/assets/felt-ui/chip-blush-long.webp']){
     const r=await fetch(base+path,{headers:{Cookie:cookie}});check('asset '+path,r.ok&&(await r.arrayBuffer()).byteLength>0);
   }
   // 교사 앱은 오프라인 학원과 함께 2026-12-16에 회사 서버에서 걷어 냈다
