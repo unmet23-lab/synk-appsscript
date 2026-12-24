@@ -47,18 +47,13 @@ on:
 permissions:
   contents: read
 
-# Keep waiting pushes. A public ref shares five bounded queues across reruns.
-# Private and self-hosted routes keep a single queue per ref.
+# A newer push replaces the waiting run, so only the newest commit waits (2026-12-24, the owner asked for "the latest one only").
+# On master a running run is never cut off: pushes land every 3-5 minutes, faster than one run, so cutting it off would leave no
+# finished run. Other branches cancel the running one too. A rerun gets its own lane; in the shared one it would push out the
+# waiting newest commit. tools/원격ci.js reads the newest finished run that contains a commit, so a replaced commit is still judged.
 concurrency:
-  group: >-
-    conditional-batch-${{ github.ref }}-${{
-      github.event.repository.private != false && 'private' ||
-      (endsWith(github.run_number, '0') || endsWith(github.run_number, '5')) && 'a' ||
-      (endsWith(github.run_number, '1') || endsWith(github.run_number, '6')) && 'b' ||
-      (endsWith(github.run_number, '2') || endsWith(github.run_number, '7')) && 'c' ||
-      (endsWith(github.run_number, '3') || endsWith(github.run_number, '8')) && 'd' || 'e' }}
-  cancel-in-progress: false
-  queue: max
+  group: conditional-latest-${{ github.run_attempt == '1' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   hosted:

@@ -1294,7 +1294,7 @@ test('the hosted run skips only records pushes, queues bursts per branch and run
   assert.equal(걸리나(filter, ['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/현장노트/git_줄끝_잠금.md', 'docs/_ops/보관/트랙_2026-11.md', 'docs/마케팅/기획장부/제작절차.md', 'AGENTS.md']), false, 'a records-only push skips it');
   assert.equal(걸리나(filter, ['docs/_ops/트랙.md', hosted[0]]), true, 'a records push that also touches a registered test runs it');
   assert.match(workflow, /\n  schedule:\n    - cron: '45 18 \* \* \*'/, 'the daily 03:45 KST run checks the newest master after filtered or replaced pushes');
-  assert.match(workflow, /\nconcurrency:\n  group: >-\n    conditional-batch-/);
+  assert.match(workflow, /\nconcurrency:\n  group: conditional-latest-/);
   assert.doesNotMatch(workflow, /github\.sha \}\}\n  cancel-in-progress/, 'a group per commit let every push start its own runners');
   // Every trigger reaches local-registration, and wait-local has to trust each one, or that run turns red without reading the PC.
   const events = [...workflow.split('\non:\n')[1].split(/\n(?=\S)/)[0].matchAll(/^  ([a-z_]+):/gm)].map(match => match[1]);
@@ -1537,22 +1537,14 @@ test('a worker state moved behind a junction hands on its real folder, and anoth
 
 // The whole tick on two checkouts, with git, GitHub and the test run replaced and the receipts, queue file and lock real.
 // A tick's disk room is injected: GitHub runners sit near the 15 GiB limit, so reading the real disk failed nine tests whenever one dipped below it (2026-11-05).
-test('evenly distributed public workflow queues per ref preserve pending pushes and keep retries in their lane', () => {
+test('only the newest push waits for a hosted workflow, a running master run is kept and a rerun stands in its own lane', () => {
   for (const [name, key] of [['conditional-qa','conditional'], ['syntax-check','syntax'], ['wide-tests','wide']]) {
     const text = fs.readFileSync(path.join(root, '.github/workflows', name + '.yml'), 'utf8').replace(/\r/g, '');
     const policy = text.split('\nconcurrency:\n')[1].split('\njobs:')[0].trim().replace(/\s+/g, ' ');
-    // One bucket per final digit, paired five apart for the two-platform conditional job.
-    const lanes = key === 'conditional' ? 5 : 10;
-    const labels = 'abcdefghij'.slice(0, lanes);
-    const branches = [...labels.slice(0, -1)].map((label, i) => {
-      const digit = n => "endsWith(github.run_number, '" + n + "')";
-      const match = lanes === 10 ? digit(i) : '(' + digit(i) + ' || ' + digit(i + lanes) + ')';
-      return match + " && '" + label + "' || ";
-    });
-    assert.equal(policy, 'group: >- ' + key + '-batch-${{ github.ref }}-${{ ' +
-      "github.event.repository.private != false && 'private' || " +
-      branches.join('') + "'" + labels.at(-1) + "'" +
-      " }} cancel-in-progress: false queue: max", name);
+    // Without `queue` GitHub keeps one waiting run and cancels the older waiting one. `queue: max` kept every push for hours and
+    // filled all 20 runners, so even the synk.im deployment waited (2026-12-24).
+    assert.equal(policy, 'group: ' + key + "-latest-${{ github.run_attempt == '1' && github.ref || github.run_id }} " +
+      "cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}", name);
   }
 });
 
