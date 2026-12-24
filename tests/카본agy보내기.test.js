@@ -124,7 +124,7 @@ test('검수돌리기: agy 몫은 agy로, 웹 몫만 웹으로 보내고, 하나
   assert.equal(웹받음.length, 1);
 });
 
-test('끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례를 잡지 않고 (가짜) agy가 그림을 받아 답 파일을 쓴다', { timeout: 60_000, skip: process.platform !== 'win32' && 'agy로 돌리는 것은 Windows(이 PC)뿐이다' }, (t) => {
+test('끝까지: 기간 안에 보내기 --역할 맹검을 부르면 웹 차례를 잡지 않고 (가짜) agy가 그림을 받아 답 파일을 쓴다', { skip: process.platform !== 'win32' && 'agy로 돌리는 것은 Windows(이 PC)뿐이다', timeout: 60_000 }, (t) => {
   const { d, 쓰기 } = 방(t);
   쓰기('화면01.png', 'x');
   쓰기('지시.md', '화면을 보고 답한다.');
