@@ -83,7 +83,7 @@ export function readWork(model) {
   return {
     ready: !!model, shop: str(m.shop), elsewhere: list(m.elsewhere), hours: hoursOf(m.hours && typeof m.hours === 'object' ? m.hours : {}), today: str(ledger.today) || localDay(Date.now()),
     orders: list(m.orders).map(unit), rows: list(ledger.rows).map(unit), external: list(ledger.external), customers: list(ledger.customers), undo: ledger.undo || null, usage: ledger.usage || null,
-    rules: list(m.rules), proposals: list(m.proposals), catalog: list(m.catalog), tomorrow: str(m.tomorrow), prep: { day: str(m.prep?.day), jobs: list(m.prep?.jobs), needs: list(m.prep?.needs), incomplete: !!m.prep?.incomplete }, profit: str(m.profit), report: str(m.report), options: list(m.options),
+    rules: list(m.rules), proposals: list(m.proposals), catalog: list(m.catalog), fees: list(m.fees), tomorrow: str(m.tomorrow), prep: { day: str(m.prep?.day), jobs: list(m.prep?.jobs), needs: list(m.prep?.needs), incomplete: !!m.prep?.incomplete }, profit: str(m.profit), report: str(m.report), options: list(m.options),
     training: m.training && typeof m.training === 'object' ? m.training : null, notice: str(m.notice), mobile: list(d.mobile?.orders),
     finance: { ...finance, rows: list(finance.rows), flow: list(finance.flow), events: list(finance.events), tests: list(finance.tests), omitted: list(finance.omitted), base: finance.base || null, oldCount: finance.oldCount || 0, shortage: finance.shortage || null },
     growth: growthOf(d.growth && typeof d.growth === 'object' ? d.growth : {}),
@@ -621,14 +621,23 @@ export const QUOTE_FIELDS = Object.freeze(['item', 'price', 'count', 'date', 'ti
 export const blankQuote = () => ({ text: '', source: '직접 접수', item: '', price: '', count: '1', date: '', time: '', extras: [], rush: false, rate: '', manualRate: false, leadMinutes: '', terms: '', image: '', cut: false, cutMin: '', cutPrice: '', cost: '', minutes: '', hour: '', more: false, touched: {} });
 /* 깎아 주기는 앞 품목에만 붙는다. 품목이 바뀌면 푼다 */
 export const NO_CUT = Object.freeze({ cut: false, cutMin: '', cutPrice: '' });
-/* 더한 품목이나 비용 한 줄. 비용은 이름과 금액이면 되지만, 수량이 여럿인 비용(many)은 수량도 보인다. own은 가격을 손으로 적었는지 */
-export const blankLine = fee => ({ item: '', price: '', count: '1', fee, many: false, own: false });
+/* 더한 품목이나 비용 한 줄. 비용은 이름과 금액이면 되지만, 수량이 여럿인 비용(many)은 수량도 보인다. own은 가격을 손으로 적었는지, auto는 이름을 보고 비용으로 바꾼 줄인지 */
+export const blankLine = fee => ({ item: '', price: '', count: '1', fee, many: false, own: false, auto: false });
 export const LINES = 7;
 /* 추가 수정비처럼 본체가 저절로 붙인 줄은 옮기지 않는다. 다시 만들 때 본체가 새로 셈한다 */
 export const quoteFrom = (o, [main, ...rest] = linesOf(o).filter(l => !l.automatic)) => ({ ...blankQuote(), source: str(o.source) || '직접 접수', item: str(main.item), price: String(o.tier?.regular ?? main.price ?? ''), count: String(main.count ?? ''), extras: rest.map(l => ({ ...blankLine(!!l.fee), item: str(l.item), price: String(l.price), count: String(l.count), many: l.count > 1, own: true })), date: str(o.date), time: str(o.time), rush: !!o.rush, rate: o.rush ? String(o.rate || '') : '',
   manualRate: !!o.rush, leadMinutes: o.leadMinutes == null ? '' : String(o.leadMinutes), terms: str(o.terms), image: str(o.image), ...(o.tier ? { cut: true, cutMin: String(o.tier.min), cutPrice: String(o.tier.sale) } : {}), more: !!(o.rush || o.terms || o.image || o.tier) });
 const same = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
-export const catalogOf = (w, item) => w.catalog.find(c => same(c.item) === same(item)) || w.catalog.find(c => c.raw && same(c.raw) === same(item)) || null; // raw는 가격표에 적힌 이름이다(「티셔츠 1장」)
+/* 가격표에서 그 이름의 줄 찾기. raw는 가격표에 적힌 이름이다(「티셔츠 1장」) */
+const listed = (rows, item) => rows.find(c => same(c.item) === same(item)) || rows.find(c => c.raw && same(c.raw) === same(item)) || null;
+export const catalogOf = (w, item) => listed(w.catalog, item);
+/* 가격표의 더하는 돈(「토퍼 추가금」, 「배송비」). 만들 물건이 아니라서 비용 줄에 넣는다. 품목으로 넣으면 만드는 수량으로 세어 하루 제작 한도에 걸린다 */
+export const feeOf = (w, item) => listed(w.fees, item);
+/* 더한 줄의 이름을 적거나 고를 때. 「품목 더하기」에서 더하는 돈을 골랐으면 비용 줄로 바꾸고, 이름을 다시 바꾸면 품목으로 돌린다. 「비용 더하기」로 연 줄은 그대로 비용이다. 손으로 적은 금액은 지킨다 */
+export function nameLine(w, x, item) {
+  const fee = feeOf(w, item), auto = !!fee && (x.auto || !x.fee), hit = fee || (x.fee && !x.auto ? null : catalogOf(w, item));
+  return { ...x, item, ...(x.auto || !x.fee ? { fee: auto, auto, many: auto } : {}), ...(hit && !x.own ? { price: String(hit.price) } : {}) };
+}
 /* 손으로 적은 품목의 가격. 가격표에 없는 이름이면 null이다. 글(note)이 추가금이 붙는 것을 부탁했으면 비우고(plus), 요일마다 값이 다른 품목이면 받는 날(date)의 값을 고르되 얼마인지 모르면 비운다(apart).
    week를 함께 내어, 받는 날을 고칠 때도 적으신 이름은 두고 그날의 가격으로 바꾸게 한다 */
 export function ownDay(w, item, note, date = '') {

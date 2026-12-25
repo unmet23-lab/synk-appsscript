@@ -398,3 +398,19 @@ test('화면 글에는 가운뎃점과 줄표가 없다', async t => {
   await h.do('sample'); keep(); await h.do('make'); keep();
   for (const s of all.filter(Boolean)) assert.doesNotMatch(s, /[·ㆍ・—–]/, s);
 });
+
+test('준비시간이 모자란 때라도 이미 약속하셨으면 한 번 더 눌러 그대로 만들고, 때를 고치면 다시 여쭌다. 지난 시각은 몇 번을 눌러도 그대로다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '딸기 케이크 1호 42,000원;영업시간: 09:00~18:00;최소 준비시간: 48시간' } } });
+  await h.do('text', '내일 오후 2시에 딸기 케이크 1호 하나 될까요?'); await h.do('read'); await h.do('make');
+  assert.equal(h.see().note, '준비시간이 부족합니다. 가게의 준비시간은 48시간인데 29시간 남았습니다. 이미 약속하셨거나 맞출 수 있으면 한 번 더 눌러 주세요. 아니면 받는 날이나 시각을 바꿔 주세요.');
+  h.fill({ time: '15:00' }); await h.do('make');
+  assert.match(h.see().note, /30시간 남았습니다\. 이미 약속하셨거나/, '때를 고치면 다시 여쭌다');
+  h.fill({ price: '45,000' }); await h.do('make');
+  assert.match(h.see().note, /^가격표와 다른 금액입니다\. 등록 단가 42,000원과 다릅니다\. 지금 적힌 45,000원으로 만들려면 한 번 더 눌러 주세요\./, '금액만 고친 것은 같은 때라, 받는 때는 다시 묻지 않는다');
+  await h.do('make');
+  assert.equal(h.see().step, 'made');
+  assert.match(h.see().draft.text, /12월 23일 수요일 오후 3시에 딸기 케이크 1호 가능합니다/);
+  const old = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '딸기 케이크 1호 42,000원;최소 준비시간: 48시간' } } });
+  await old.do('text', '22일 오전 8시에 딸기 케이크 1호 하나 될까요?'); await old.do('read');
+  for (const n of [1, 2]) { await old.do('make'); assert.deepEqual([old.see().step, old.see().note], ['fill', '이미 지난 시각입니다. 받는 날이나 시각을 바꿔 주세요.'], `${n}번째`); }
+});

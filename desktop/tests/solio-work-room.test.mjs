@@ -2254,3 +2254,101 @@ test('입고량은 천 단위 쉼표를 붙여도 저장하고 잘못 나눈 숫
   const purchase = (await s.studio('open')).model.daily.growth.stock.purchases[0];
   assert.deepEqual([purchase.usable, purchase.left], ['1000', '500']);
 });
+
+/* 가게 규칙에 걸려도 이미 약속하셨으면 지나갈 길과, 가격표의 더하는 돈(2026-12-25) */
+const RULED = (more = '') => ({ identity: { industry: '케이크 공방' }, essence: { products: '딸기 케이크, 치즈 케이크', pricing: `딸기 케이크 1호 42,000원;치즈 케이크 1호 39,000원;${more}영업시간: 09:00~18:00;최소 준비시간: 48시간;하루 제작 한도: 2개` } });
+const fillNew = async (v, o) => { for (const [k, x] of Object.entries(o)) await v.type(`q:new|${k}`, x); };
+test('준비시간이 모자란 때라도 이미 약속하셨으면 이대로 만들고, 때를 고치면 다시 여쭌다. 지난 시각에는 그 단추가 없다', async t => {
+  const s = shop('promise', {}, RULED()), v = await mount(t, s), orders = async () => (await s.studio('open')).model.orders;
+  await fillNew(v, { item: '딸기 케이크 1호', date: '2026-12-22', time: '08:00' });
+  await v.click('견적 만들기');
+  assert.match(v.text(), /이미 지난 시각입니다\./);
+  assert.equal(v.btn('이대로 만들기'), undefined, '지난 시각은 넘기지 못한다');
+  await fillNew(v, { date: '2026-12-23', time: '14:00' });
+  await v.click('견적 만들기');
+  assert.match(v.text(), /준비시간이 부족합니다\. 가게의 준비시간은 48시간인데 29시간 남았습니다\.이미 약속하셨거나 맞출 수 있으면 이대로 만드셔도 됩니다\./);
+  assert.match(v.text(), /이때는 됩니다/, '다른 때도 그대로 권한다');
+  await v.type('q:new|time', '15:00');
+  assert.equal(v.btn('이대로 만들기'), undefined, '때를 고치면 앞에서 본 까닭은 거둔다');
+  await v.click('견적 만들기');
+  assert.equal((await orders()).length, 0, '다시 여쭙는다');
+  await v.click('이대로 만들기');
+  assert.deepEqual([v.kick(), (await orders()).map(o => [o.time, o.agreed.of])], ['아직 안 보낸 견적', [['15:00', ['lead']]]]);
+  await v.click('견적 글 복사');
+  assert.match(v.copied[0], /12월 23일 수요일 오후 3시에 딸기 케이크 1호 가능합니다/);
+  await v.click('보냈어요');
+  await v.click('이대로 하겠대요');
+  assert.equal(v.kick(), '예약 확정');
+  // 확정한 약속에 초 하나를 더하는 일은 준비시간으로 다시 막지 않는다
+  await more(v, '조건 바꾸기');
+  await v.click('비용 더하기');
+  const id = (await orders())[0].id;
+  await v.type(`q:edit:${id}|x0.item`, '숫자 초');
+  await v.type(`q:edit:${id}|x0.price`, '1000');
+  await v.click('바뀐 견적 만들기');
+  assert.equal((await rowsOf(s))[0].amend?.amount, 43000);
+});
+
+test('까닭을 알고 넘긴 뒤에 가격을 여쭈어도, 어느 쪽으로 답하든 넘긴 것은 다시 묻지 않는다', async t => {
+  for (const [i, [name, price]] of [['이 금액으로 만들기', 250000], ['가격표대로 고치기', 300000]].entries()) {
+    const canon = WEEK(), s = shop(`both${i}`, {}, { ...canon, essence: { ...canon.essence, pricing: canon.essence.pricing.replace('4시간', '120시간') } }), v = await mount(t, s);
+    await fillNew(v, { item: '가족사진', date: '2026-12-26', time: '14:00' });
+    await v.click('견적 만들기');
+    assert.match(v.text(), /가게의 준비시간은 120시간인데 101시간 남았습니다\./);
+    await v.click('이대로 만들기');
+    assert.match(v.text(), /받는 날의 가격은 가격표의 「주말 가족사진」 300,000원입니다\. 지금 적힌 250,000원이 맞나요\?/);
+    assert.doesNotMatch(v.text(), /준비시간이 부족합니다/);
+    await v.click(name);
+    const [o] = (await s.studio('open')).model.orders;
+    assert.deepEqual([o.agreed.of, o.price, v.kick()], [['lead'], price, '아직 안 보낸 견적'], name);
+  }
+});
+
+test('품목 더하기에서 가격표의 더하는 돈을 고르면 비용 줄이 되어 만드는 수량에 세지 않고, 이름을 바꾸면 품목으로 돌아온다', async t => {
+  const s = shop('charge', {}, RULED('토퍼 추가금 3,000원;인원 추가 1인 20,000원;배송비 3,500원;')), v = await mount(t, s), options = id => [...v.root.querySelectorAll(`#${id} option`)].map(o => o.value), list = f => v.at(`q:new|${f}`).getAttribute('list'), price = i => v.at(`q:new|x${i}.price`).value;
+  const goods = ['딸기 케이크 1호', '치즈 케이크 1호'], fees = ['토퍼 추가금', '인원 추가', '배송비'];
+  assert.deepEqual([options('wk-items'), options('wk-lines'), options('wk-fees')], [goods, [...goods, ...fees], fees]);
+  await fillNew(v, { item: '딸기 케이크 1호', count: '2', date: '2026-12-26', time: '14:00' });
+  await v.click('품목 더하기');
+  assert.deepEqual([list('item'), list('x0.item')], ['wk-items', 'wk-lines']);
+  await v.type('q:new|x0.item', '토퍼 추가금');
+  assert.deepEqual([price(0), v.at('q:new|x0.count')?.value], ['3,000', '1']);
+  assert.match(v.text(), /더하는 돈이라 만드는 수량에는 세지 않습니다\.[\s\S]*합계 87,000원/);
+  await v.type('q:new|x0.item', '치즈 케이크 1호');
+  assert.equal(price(0), '39,000');
+  assert.doesNotMatch(v.text(), /만드는 수량에는 세지 않습니다/);
+  await v.type('q:new|x0.item', '토퍼 추가금');
+  // 「비용 더하기」에서도 이름을 고르면 금액이 들어가고, 손으로 적은 금액은 지킨다
+  await v.click('비용 더하기');
+  assert.equal(list('x1.item'), 'wk-fees');
+  await v.type('q:new|x1.item', '배송비');
+  assert.equal(price(1), '3,500');
+  await v.type('q:new|x1.price', '4,000');
+  await v.type('q:new|x1.item', '인원 추가 1인');
+  assert.equal(price(1), '4,000');
+  await v.type('q:new|x1.item', '배송비');
+  await v.click('견적 만들기');
+  const [o] = (await s.studio('open')).model.orders;
+  assert.deepEqual([o.count, o.amount, o.lines.map(l => [l.item, l.price, l.count, l.fee])], [2, 91000, [['딸기 케이크 1호', 42000, 2, false], ['토퍼 추가금', 3000, 1, true], ['배송비', 4000, 1, true]]], '하루 한도 2개인 가게에서도 막히지 않는다');
+});
+
+test('견적을 보낸 사이에 그날이 찼으면 확정하기 전에 까닭을 보이고, 그래도 받기로 하시면 한 번 더 눌러 확정한다', async t => {
+  const s = shop('full', {}, RULED()), day = { date: '2026-12-26' }, a = await booked(s, day), b = await make(s, { ...day, time: '16:00' }), c = await make(s, { ...day, time: '17:00', terms: '예약금 10,000원 입금 뒤 제작' }), row = async o => (await rowsOf(s)).find(r => r.id === o.id);
+  for (const o of [b, c]) await s.daily('ledger', { ...ref(o), op: 'sent' });
+  await s.studio('accept', { ...ref(b), manual: true });
+  assert.equal((await row(a)).confirmed && (await row(b)).confirmed, true, '하루 두 개까지는 묻지 않는다');
+  const v = await mount(t, s, { target: { tab: 'orders', id: c.id, seq: 1 } });
+  await v.click('이대로 하겠대요');
+  await v.click('나중에 받기로 했어요, 예약 확정');
+  assert.match(v.root.querySelector('[data-pan]').textContent, /같은 날 2개가 잡혀 있습니다\. 하루 2개 한도를 넘습니다\.이미 약속하셨거나 맞출 수 있으면 이대로 확정하셔도 됩니다\./);
+  assert.deepEqual([v.kick(), /손님께 저절로 보내지 않습니다/.test(v.say()), !!(await row(c)).confirmed], ['답 기다리는 중', true, false], '아직 적지 않고, 아래에 오류로 보이지도 않는다');
+  await v.click('닫기');
+  assert.equal(v.root.querySelector('[data-pan]'), null);
+  await v.click('이대로 하겠대요');
+  await v.click('나중에 받기로 했어요, 예약 확정');
+  await v.click('그래도 예약 확정');
+  assert.deepEqual([v.kick(), v.root.querySelector('[data-pan]'), (await row(c)).confirmed], ['예약 확정', null, true]);
+  assert.match(v.toast(), /예약을 확정했습니다\.되돌리기/);
+  await v.click('되돌리기');
+  assert.equal(!!(await row(c)).confirmed, false);
+});

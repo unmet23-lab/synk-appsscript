@@ -3,7 +3,7 @@
 // 가격 칸은 사장님이 편한 대로 적는다. 모든 줄이 상품 칸의 이름과 값 하나로 풀리면 읽고, 모르는 조건이나 폭이 끼면 칸을 통째로 앞 판처럼 둔다. 가게와 상품은 모두 지어냈다
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {catalog,offers,parse}=require('../src/solio-studio-orders.cjs');
+const {catalog,charges,offers,parse}=require('../src/solio-studio-orders.cjs');
 const {priceLines,feeNames,shopNote}=require('../src/solio-order-shop.cjs');
 const {cakeNote}=require('../src/solio-cake-inquiry.cjs');
 const read=(pricing,products='')=>catalog({canon:{pricing,products}}).map(v=>v.item+' '+v.price);
@@ -254,4 +254,12 @@ test('가격 칸에 함께 적은 가게 조건은 건드리지 않고, 추가�
   assert.deepEqual(priceLines({products:'딸기 케이크',pricing:'레터링 추가금: 3천원'}),['레터링 추가금: 3,000원']);
   // 레터링이 값에 들었다는데 추가금도 적혀 있으면 어느 쪽인지 사장님이 정한다
   assert.equal(amount('딸기 케이크 1호 42,000원 (레터링 포함)\n레터링 추가금: 3,000원'),0);
+});
+
+test('더하는 돈은 상품과 따로 이름과 값으로 낸다. 견적의 비용 줄에 넣을 것이라 상품은 끼지 않는다',()=>{
+  const fees=(pricing,products='딸기 케이크')=>charges({canon:{products,pricing}}).map(v=>v.item+' '+v.price);
+  assert.deepEqual(fees('딸기 케이크 1호 42,000원\n토퍼 추가금 3,000원\n레터링 추가 5,000원\n출장비 30,000원\n배송비 3,500원'),['토퍼 추가금 3000','레터링 추가 5000','출장비 30000','배송비 3500']);
+  assert.deepEqual(fees('가족사진 250,000원\n인원 추가 1인 20,000원\n추가 보정 1장 10,000원','가족사진'),['인원 추가 20000','추가 보정 10000'],'하나의 값이면 세는 말을 뗀다');
+  for(const line of ['딸기 케이크 1호 42,000원','포장 상자 3,000원','설치 미술 300,000원','택배 쿠키 12,000원'])assert.deepEqual(fees(line),[],line);
+  assert.deepEqual(fees('토퍼 추가금 3,000원\n토퍼 추가금 5,000원\n배송비 3,500원'),['배송비 3500'],'같은 이름에 값이 둘이면 어느 것인지 모른다');
 });

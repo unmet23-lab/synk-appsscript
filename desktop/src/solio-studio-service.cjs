@@ -224,6 +224,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
       const gone=cmd==='remove'&&value.discard!==true,lost=gone||cmd==='accept'&&old?.pending||cmd==='issue'&&!old?.confirmed;
       const firsts=old&&lost?hold(data,ledger.view(ctx,data,now).rows,old.id,gone):null;
       const change=flow.amendment(orders,ctx,data,cmd,value,now);
+      if(change?.ask)return change;
       if(change){
         // 확정한 주문의 바꾼 조건(변경안). 답을 적은 일과 바꾸지 않기로 한 일은 바로 되돌릴 수 있다
         Object.assign(result,change);
@@ -231,6 +232,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
       }else{
         ledger.before(data,cmd,value);
         Object.assign(result,orders.modify(ctx,data,cmd,value,now));
+        if(result.ask)return result;
         if(prior&&cmd==='accept')ledger.keep(data,old,'accept',prior,now);
         // 다시 보내는 견적도 처음에 어디서 온 주문인지는 그대로다
         ledger.after(data,cmd,{...value,source:source??value.source},now,ctx);
@@ -355,7 +357,7 @@ function view(ctx,doc,now=Date.now()){
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
   const seen=withGrowth(ctx,data,views(ctx,data,now));
   seen.ledger.usage=usage(doc);
-  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),
+  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),fees:orders.charges(ctx),
     ...reports,report,options,training:lesson,notice};
 }
 module.exports={attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

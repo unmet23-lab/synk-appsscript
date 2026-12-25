@@ -38,6 +38,19 @@ function offers(ctx){
   const seen=new Set();
   return list.filter(row=>{const key=same(row.item);return !seen.has(key)&&seen.add(key);});
 }
+// 가격표에 적힌 더하는 돈(「토퍼 추가금 3,000원」, 「인원 추가 20,000원」, 「배송비 3,500원」). 만들 물건이 아니라 견적의 비용 줄에 들어가고, 제작 수량으로 세지 않는다.
+// 이런 이름의 줄만 받는다. 「인원 추가 1인」은 세는 말을 떼어 이름으로 삼고, 가격표에 적힌 이름은 raw에 둔다. 같은 이름에 값이 둘이면 어느 것인지 몰라 내지 않는다
+const CHARGE=/^추가 ?[가-힣1]|추가 ?(?:금액?|비용?|요금|료)?$|(?:배송|택배|배달|퀵|출장|설치|포장) ?(?:비용?|료)$/,isCharge=name=>CHARGE.test(name.normalize('NFKC').trim());
+function charges(ctx){
+  const prices=new Map();
+  for(const {item:raw,price} of priceRows(ctx.canon)){
+    const m=raw&&eachOf(raw,true),item=m&&m.per!=='시간'?m.name:raw;
+    if(!item||!clean(item,48)||!isCharge(item)||!number(price,1e9,1))continue;
+    const key=same(item);
+    prices.set(key,prices.has(key)&&prices.get(key)?.price!==price?null:{item,price,...(item===raw?{}:{raw})});
+  }
+  return [...prices.values()].filter(Boolean).slice(0,40);
+}
 // 그 상품을 세는 말. 「1벌 35,000원」으로 적었으면 벌이고, 사람은 명으로 센다. 적지 않은 상품은 개다
 const counter=ctx=>{const menu=offers(ctx);return item=>{const per=menu.find(row=>isOffer(row,item))?.per||'';return per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';};},unitOf=(ctx,item)=>counter(ctx)(item);
 const isOffer=(row,name)=>same(row.item)===same(name)||!!row.raw&&same(row.raw)===same(name);
@@ -183,42 +196,62 @@ function settings(ctx){
   return {hours,days,leadMinutes:hoursNeeded==null?null:hoursNeeded*60,limit:+(read('시간당 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0),
     dayLimit:+(read('하루 제작 한도',/^([1-9]\d{0,3})\s*개$/)?.[1]||0)};
 }
+// 그 날과 시각에 받을 수 있는지 본다. 걸리면 까닭을 모두 말하고(reason) 그 종류를 함께 낸다(kinds): lead 준비시간, closed 쉬는 날, hours 영업시간, slots 예약표, limit 제작 한도.
+// 이 규칙은 사장님이 정한 것이라, 알고도 그때 하기로 한 종류(order.agreed)로는 다시 막지 않는다. 적어 둔 그 날과 시각(at)에만 통한다. passed는 그렇게 넘긴 종류다. 이미 지난 시각은 넘길 수 없어 종류가 없다.
 // begun은 이미 만들고 있는 주문이다. 남은 것을 건넬 때라 준비시간을 새로 재지 않고, 지난 시각인지만 본다
+const KINDS=['lead','closed','hours','slots','limit'];
+const long=m=>[m>=60?Math.floor(m/60)+'시간':'',m%60?m%60+'분':''].filter(Boolean).join(' ');
 function availability(ctx,orders,order,suggest=true,begun=false){
   const rules=settings(ctx), now=minute(ctx.today,ctx.nowHHmm);
   // 이 주문만으로 한도를 넘으면 어느 시각에도 만들 수 없다. 다른 시각 대신 나누어 받을 수 있는지 여쭙게 한다
   const over=[['시간당',rules.limit],['하루',rules.dayLimit]].find(([,most])=>most&&order.count>most);
   // 그 상품을 세는 말로 적는다. 품목이 여럿이면 개다
   const unit=over&&!(order.lines?.length>1)?unitOf(ctx,order.item):'개';
-  if(over)return {reason:`${order.count}${unit}${(unit.charCodeAt(unit.length-1)-0xac00)%28?'은':'는'} ${over[0]} 제작 한도 ${over[1]}${unit}${(unit.charCodeAt(unit.length-1)-0xac00)%28?'을':'를'} 넘습니다. 나누어 받을 수 있는지 손님께 여쭤 보세요.`,options:[],leadMinutes:rules.leadMinutes,
+  const full=over&&{reason:`${order.count}${unit}${(unit.charCodeAt(unit.length-1)-0xac00)%28?'은':'는'} ${over[0]} 제작 한도 ${over[1]}${unit}${(unit.charCodeAt(unit.length-1)-0xac00)%28?'을':'를'} 넘습니다. 나누어 받을 수 있는지 손님께 여쭤 보세요.`,
     split:`${over[0]==='하루'?'하루에':'한 시간에'} ${over[1]}${unit}까지 준비할 수 있습니다. 나누어 받으실 수 있을까요?`};
   const booked=Object.entries(ctx.state).filter(([k,o])=>k.startsWith('order_')&&['reserved','paid','picked'].includes(o?.stage));
   for(const o of orders)if(o.id!==order.id&&o.confirmed)booked.push([o.id,o]);
   for(const o of ctx.dailyBookings||[])booked.push(['import_'+o.id,o]);
   const windows=ctx.tables.예약가능||[],held=ctx.tables.취소자리||[];
-  function unavailable(date,time){
-    if(minute(date,time)<=now+(begun?0:Math.max(rules.leadMinutes||0,order.leadMinutes||0)))return begun?'이미 지난 시각입니다. 남은 것을 건넬 때를 다시 적어 주세요.':'준비시간이 부족하거나 이미 지난 시각입니다.';
-    if(rules.days.includes(date)||rules.days.includes('일월화수목금토'[new Date(date).getUTCDay()]+'요일'))return '휴무일입니다.';
-    if(rules.hours&&(time<rules.hours[1]||time>=rules.hours[2]))return '영업시간을 벗어납니다.';
+  // 걸리는 까닭을 [종류, 말]로 모두 모은다. 지난 시각이면 그 말만 한다
+  function blocks(date,time){
+    const list=[],at=minute(date,time),lead=begun?0:Math.max(rules.leadMinutes||0,order.leadMinutes||0);
+    if(at<=now)return [['',begun?'이미 지난 시각입니다. 남은 것을 건넬 때를 다시 적어 주세요.':'이미 지난 시각입니다.']];
+    if(full)list.push(['limit',full.reason]);
+    if(at<=now+lead)list.push(['lead',`준비시간이 부족합니다. ${lead>(rules.leadMinutes||0)?'이 주문':'가게'}의 준비시간은 ${long(lead)}인데 ${long(at-now)} 남았습니다.`]);
+    if(rules.days.includes(date)||rules.days.includes('일월화수목금토'[new Date(date).getUTCDay()]+'요일'))list.push(['closed','휴무일입니다.']);
+    if(rules.hours&&(time<rules.hours[1]||time>=rules.hours[2]))list.push(['hours','영업시간을 벗어납니다.']);
     const hits=rows=>{
       const day=rows.filter(r=>r.날짜===date).map(r=>[String(r.시작).padStart(5,'0'),String(r.종료).padStart(5,'0'),r.예약창]);
       if(day.some(([a,b])=>!clock(a)||!clock(b)||a>=b))fail('예약표의 시각을 확인하세요.');
       return day.filter(([a,b])=>a<=time&&time<b);
     };
     const slots=hits(windows);
-    if(windows.length&&(slots.length!==1||slots[0][2]!=='공개')||hits(held).length)return '예약표에서 받을 수 있는 시각을 확인하세요.';
-    return capacity(booked,'',{...rules,date,time,count:order.count});
+    if(windows.length&&(slots.length!==1||slots[0][2]!=='공개')||hits(held).length)list.push(['slots','예약표에서 받을 수 있는 시각을 확인하세요.']);
+    const busy=!full&&capacity(booked,'',{...rules,date,time,count:order.count});
+    if(busy)list.push(['limit',busy]);
+    return list;
   }
-  const reason=unavailable(order.date,order.time),options=[];
-  if(suggest&&reason&&(rules.hours||windows.length)&&(order.leadMinutes!=null||rules.leadMinutes!=null)){
+  const all=blocks(order.date,order.time),known=order.agreed?.at===order.date+' '+order.time?order.agreed.of:[];
+  const left=all.filter(([kind])=>!known.includes(kind)),kinds=left.map(([kind])=>kind),reason=left.map(([,text])=>text).join(' '),options=[];
+  // 이 주문만으로 한도를 넘으면 다른 시각도 마찬가지라 찾지 않는다
+  if(suggest&&reason&&!full&&(rules.hours||windows.length)&&(order.leadMinutes!=null||rules.leadMinutes!=null)){
     const start=minute(order.date,order.time);
     for(let i=1;i<=48&&options.length<3;i++)for(const delta of [i,-i]){
       const stamp=dateAt((start+delta*30)*60000),date=stamp.slice(0,10),time=stamp.slice(11,16);
-      if(date<order.date||options.length>=3||unavailable(date,time))continue;
+      if(date<order.date||options.length>=3||blocks(date,time).length)continue;
       options.push({date,time});
     }
   }
-  return {reason,options,leadMinutes:rules.leadMinutes};
+  return {reason,kinds,passed:all.map(([kind])=>kind).filter(kind=>known.includes(kind)),options,leadMinutes:rules.leadMinutes,...(full&&kinds.includes('limit')?{split:full.split}:{})};
+}
+// 이 견적에서 넘기고 갈 종류. 사장님이 화면에서 누른 것(told)에, 같은 날과 시각으로 이미 한 약속을 더한다. 확정한 주문은 그때 건네기로 했고, 앞 견적은 넘긴 것이 적혀 있다.
+// 한도는 개수가 늘면 다시 여쭙는다
+function agreedOf(previous,told,at,count){
+  const of=(Array.isArray(told)?told:[]).filter(kind=>KINDS.includes(kind));
+  for(const o of [previous,previous?.pending])if(o&&o.date+' '+o.time===at)
+    of.push(...(o.confirmed?KINDS:o.agreed?.of||[]).filter(kind=>kind!=='limit'||count<=o.count));
+  return {at,of:KINDS.filter(kind=>of.includes(kind))};
 }
 function preview(ctx,store,v){
   const {id,item,count,date,time,terms,image,rush,rate,leadMinutes}=v;
@@ -288,14 +321,18 @@ function preview(ctx,store,v){
     order.lines=lines;
     require('./solio-studio-confirm.cjs').details(order);
   }
+  order.agreed=agreedOf(previous,v.agreed,date+' '+time,units);
   const check=availability(ctx,flow.schedule(store),order);
   if(check.leadMinutes!=null)order.leadMinutes=Math.max(order.leadMinutes||0,check.leadMinutes);
+  // 걸리지 않은 것까지 적어 두면 나중에 생긴 까닭을 말없이 넘긴다. 실제로 넘긴 것만 남긴다
+  if(check.passed.length)order.agreed.of=check.passed;else delete order.agreed;
   const options=month?check.options.filter(t=>t.date.slice(0,7)===month):check.options, original=menu.find(p=>isOffer(p,order.item));
   if(original)order.item=lines[0].item=kept(order.item,original);
-  const others=options.length?menu.filter(p=>p!==original&&sells(week,p,options[0].date)).slice(0,3):[];
+  const others=options.length?menu.filter(p=>p!==original&&!isCharge(p.item)&&sells(week,p,options[0].date)).slice(0,3):[];
   const risk=require('./solio-daily-fulfillment.cjs').risk(v.risk,amount);
   const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
-  return {order,reason:check.reason,options,others,previous,risk,forecast,
+  // agree는 화면이 「이대로 만들기」에 실어 보낼 종류다. 지난 시각이 섞이면 비운다
+  return {order,reason:check.reason,agree:check.kinds.every(Boolean)?check.kinds:[],options,others,previous,risk,forecast,
     priceWarning:[original?differs(original,price,count):'',...warnings].filter(Boolean).join('\n'),
     // 요일마다 값이 다른 가게에서 받는 날의 값이 평소와 다른 품목과, 가격표에 적힌 그날의 이름과 값(얼마인지 모르면 null). 화면이 「가격표대로 고치기」에 쓴다
     ...(Object.keys(day).length?{day}:{}),
@@ -350,7 +387,8 @@ function modify(ctx,store,action,v,now,proposal=false){
     order.id=old?.id||randomBytes(8).toString('hex');
     // 이미 만든 회차의 견적을 고쳐도 그 회차를 다시 열지 않는다.
     if(old?.sourceCycle)Object.assign(order,{sourceCycle:old.sourceCycle,sourceMonth:old.sourceMonth});
-    order.expires=Math.min(now+7*86400000,new Date(order.date+'T'+order.time+':00').getTime()-(order.leadMinutes||0)*60000);
+    // 준비를 시작할 때까지 답을 받는다. 준비시간이 모자란 것을 알고 만든 견적은 건넬 때까지다
+    order.expires=Math.min(now+7*86400000,new Date(order.date+'T'+order.time+':00').getTime()-(order.agreed?.of.includes('lead')?0:order.leadMinutes||0)*60000);
     if(order.expires<=now)fail('이미 준비가 시작되어야 하는 주문입니다.');
     const call=calls(ctx);
     order.learned=order.rush&&store.rules.some(r=>call(r.item)===call(order.item)&&r.rate===order.rate);
@@ -373,12 +411,15 @@ function modify(ctx,store,action,v,now,proposal=false){
     if(reply.status==='confirmed'){
       if(payAsk(old.terms)&&(v.paymentChecked===true)===(v.payLater===true))
         fail('조건에 적힌 돈이 들어왔는지, 나중에 받기로 했는지 골라 주세요.');
-      const {reason,leadMinutes}=availability(ctx,flow.schedule(store),old);
+      const at=old.date+' '+old.time,{reason,kinds,passed,leadMinutes}=availability(ctx,flow.schedule(store),{...old,agreed:agreedOf(old,v.agreed,at,old.count)});
+      // 견적을 보낸 사이에 자리가 찼거나 쉬는 날이 됐다. 되물을 수 있는 화면(agreed를 함께 보낸다)에는 적지 않고 까닭을 돌려주어, 그래도 하실지 여쭙게 한다
+      if(reason&&Array.isArray(v.agreed)&&kinds.every(Boolean))return {ask:{reason,agree:kinds}};
       if(reason)fail(reason);
+      if(passed.length)old.agreed={at,of:passed};
       if(leadMinutes!=null)old.leadMinutes=Math.max(old.leadMinutes||0,leadMinutes);
       old.confirmed=true;
     }else old.change=true;
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,offers,counter,unitOf,calls,availability,settings,contact,payAsk,payFirst};
+module.exports={parse,preview,modify,proposals,catalog,offers,charges,counter,unitOf,calls,availability,settings,contact,payAsk,payFirst};

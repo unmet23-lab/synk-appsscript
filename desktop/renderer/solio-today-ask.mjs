@@ -62,7 +62,7 @@ const TEXT = Object.freeze({
    run.made(견적): 새 견적이 생겼다. run.sent({ id, title, token }): 보냈다고 적었다(token은 되돌리기 표). run.later(): 나중에 하기로 했다 */
 export function createTodayAskCtl({ now = Date.now, store = null, render = () => {}, account = () => null, send = async () => ({ ok: false }), copy = async () => false, run = {} } = {}) {
   let key = 0, disposed = false;
-  const fresh = (more = {}) => ({ key: ++key, step: 'paste', text: '', shot: false, sample: null, busy: '', note: '', fail: false, want: '', values: { item: '', price: '', count: '', date: '', time: '' }, asks: [], guessed: [], like: '', apart: false, week: null, per: '', title: '', order: null, sure: '', tried: false, copied: false, shown: '', ...more });
+  const fresh = (more = {}) => ({ key: ++key, step: 'paste', text: '', shot: false, sample: null, busy: '', note: '', fail: false, want: '', values: { item: '', price: '', count: '', date: '', time: '' }, asks: [], guessed: [], like: '', apart: false, week: null, per: '', title: '', order: null, sure: '', agreed: [], tried: false, copied: false, shown: '', ...more });
   let st = { account: null, memo: undefined, s: fresh() };
   function sync() {
     const acct = account() || null;
@@ -94,7 +94,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     s.busy = '';
     if (r?.ok !== true || !isObj(r.response)) say(s, why(r, TEXT.parse), true);
     else if (r.response.stop) say(s, TEXT.stop, true);
-    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, like: got.like, apart: got.apart, plus: got.plus, steps: got.steps, week: got.week, per: got.per, title: got.title, blank: got.blank.length, order: null, sure: '', want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
+    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, like: got.like, apart: got.apart, plus: got.plus, steps: got.steps, week: got.week, per: got.per, title: got.title, blank: got.blank.length, order: null, sure: '', agreed: [], want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
     render();
   }
   async function readImage(s, image) {
@@ -113,14 +113,20 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     if (s.busy) return;
     const acct = st.account, v = s.values, miss = quoteMiss({ ...v, rush: false });
     if (miss) { say(s, miss, true, ASK_FIELDS.find(k => !v[k].trim()) || (numOf(v.price) > 0 ? 'count' : 'price')); render(); return; }
-    const input = { source: s.shot ? '카톡 캡처' : '대화 입력', item: v.item.trim(), price: numOf(v.price), count: numOf(v.count), date: v.date, time: v.time, leadMinutes: null, rate: 0, rush: false, terms: '', image: '' };
+    const input = { source: s.shot ? '카톡 캡처' : '대화 입력', item: v.item.trim(), price: numOf(v.price), count: numOf(v.count), date: v.date, time: v.time, leadMinutes: null, rate: 0, rush: false, terms: '', image: '', ...(s.agreed.length ? { agreed: s.agreed } : {}) };
     s.busy = 'make'; say(s, ''); render();
     const p = await send('preview', input);
     if (!alive(s)) return;
     const o = p?.response, stop = (note, want = '') => { s.busy = ''; say(s, note, true, want); render(); };
     if (p?.ok !== true || !isObj(o)) { stop(why(p, TEXT.make)); return; }
-    // 받을 수 없는 때이면 날과 시각을, 가격표와 다르면 금액을 다시 여쭌다
-    if (o.reason) { s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'date' || k === 'time'); stop(`${o.reason} 받는 날이나 시각을 바꿔 주세요.`, 'time'); return; }
+    // 받을 수 없는 때이면 날과 시각을, 가격표와 다르면 금액을 다시 여쭌다. 준비시간이나 쉬는 날에 걸려도 이미 약속하셨으면 한 번 더 눌러 그대로 만드신다. 지난 시각은 넘기지 못한다
+    if (o.reason) {
+      const agree = list(o.agree);
+      s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'date' || k === 'time');
+      s.agreed = [...s.agreed, ...agree];
+      stop(`${o.reason} ${agree.length ? '이미 약속하셨거나 맞출 수 있으면 한 번 더 눌러 주세요. 아니면 ' : ''}받는 날이나 시각을 바꿔 주세요.`, 'time');
+      return;
+    }
     if (o.priceWarning && s.sure !== o.priceWarning) { s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'price'); s.sure = o.priceWarning; stop(`${/평소 가격|받는 날의 가격/.test(o.priceWarning) ? '' : '가격표와 다른 금액입니다. '}${o.priceWarning} 지금 적힌 ${won(input.price)}으로 만들려면 한 번 더 눌러 주세요.`, 'price'); return; }
     if (s.sample) { Object.assign(s, { busy: '', step: 'made', order: { ...o.order, sample: true } }); render(); return; }
     const seen = await send('open', {});
@@ -224,6 +230,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
         const k = id.slice(6);
         if (!ASK_FIELDS.includes(k) || s.step !== 'fill') return false;
         s.values = { ...s.values, [k]: str(value).slice(0, 60) }; s.guessed = s.guessed.filter(x => x !== k); if (k === 'price') Object.assign(s, { like: '', apart: false, plus: false, steps: false }); s.sure = '';
+        if (['date', 'time', 'count'].includes(k)) s.agreed = [];
         // 받는 날을 고치면 요일마다 따로 적은 값도 그날의 것으로 바꾼다. 품목이나 가격을 손으로 고친 뒤에는 그대로 둔다
         if (k === 'item' || k === 'price') s.week = null;
         if (k === 'item') s.per = '';
