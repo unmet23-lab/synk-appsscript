@@ -1,0 +1,67 @@
+{
+ "검수자": {
+  "모델": "gpt-6.3-astra",
+  "모델들": [
+   "gpt-6.3-astra"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "C4": {
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지12",
+    "지18"
+   ],
+   "고칠것": [
+    {
+     "무엇": "C5 시작그림에서 윤슬의 눈은 소매에 가리고 얼굴 아래쪽은 소매와 남은 김에 가린다. 현재는 얼굴 아래쪽까지 소매 하나로 가리게 해 소매가 지나치게 넓어질 수 있다.",
+     "고칠문장": "AROUND: The clear band reveals the young woman's black bob down to her fringe and brow, with her eyes behind the diagonal navy sleeve and her lower face concealed by the sleeve and the remaining mist below the band."
+    },
+    {
+     "무엇": "C4 시작그림에서 아래쪽 발자국은 위쪽보다 흐리다. CAMERA는 두 발자국을 모두 선명하게 지정해 시작그림 및 PHYSICS의 농도 차이와 어긋난다.",
+     "고칠문장": "CAMERA: The cloth and the hand print are in sharp focus against the softly blurred alley, with the upper paw print distinct and the lower paw print faint and soft exactly as in the first frame."
+    },
+    {
+     "무엇": "천이 지나간 자리만 걷히게 했지만 시작그림에서 천의 오른쪽 끝과 오른쪽 창틀 사이에는 김이 남아 있다. 그대로 왼쪽으로만 닦으면 C5 시작그림처럼 오른쪽 창틀까지 열린 띠가 나오지 않는다.",
+     "고칠문장": "PHYSICS: As he presses down, the loose right edge of the grey cloth spreads against the glass up to the right wooden upright, so the single leftward stroke clears one continuous horizontal band from upright to upright."
+    }
+   ],
+   "새흠": [],
+   "모델": "gpt-6.3-astra"
+  },
+  "C5": {
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지5",
+    "지12",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "왼쪽 위에서 손을 내리면서 곧바로 오른쪽으로 닦으면 왼쪽 손자국 아래에 닦이지 않은 김이 삼각형으로 남을 수 있다. 끝그림은 왼쪽 창틀 바로 옆까지 아래쪽 김이 걷혀 있다.",
+     "고칠문장": "ACTION: At about 0.3 s he lowers his hand along the left upright, letting the lower fold open against the glass all the way down to the lower boundary of the clear opening in the last frame, then continues smoothly toward the right edge in the same unbroken return stroke."
+    },
+    {
+     "무엇": "소매가 발자국 둘을 계속 가리다가 천이 해당 자리를 닦은 뒤에만 드러내라는 조건은 팔을 먼저 내리는 동작과 부딪친다. 소매가 내려가면서 발자국이 천보다 먼저 노출될 수 있으므로 가림과 농도 변화를 구분해야 한다.",
+     "고칠문장": "PHYSICS: The two outer paw prints remain fixed on the glass wherever the sleeve or cloth covers them, and any briefly exposed marks remain faint against the mist until the cloth passes, when they lose contrast against the revealed background and become indistinguishable as in the last frame."
+    },
+    {
+     "무엇": "AROUND 마지막 문장의 전원이 창을 향한다는 지시가 바로 앞의 고양이가 화면 왼쪽을 본다는 지시와 충돌한다. 끝그림의 고양이 방향을 따로 유지해야 한다.",
+     "고칠문장": "AROUND: The three customers stay outside facing the window and never turn back, while the cat keeps its muzzle and open eyes directed toward the left edge of the frame through the last frame."
+    },
+    {
+     "무엇": "1.2초에 천을 떼기 시작하지만 소매까지 완전히 빠지는 완료 시점이 없다. 끝그림은 4초에 고정되고 실제 사용은 3.0초에 끝나므로 소매가 남은 상태에서 C5b로 넘어갈 위험이 있다.",
+     "고칠문장": "ACTION: At about 1.2 s he lifts the cloth off the glass at the right upright, and by about 1.5 s his hand, cloth, cream cuff and entire navy sleeve have cleared the right edge of the frame, leaving the unobstructed composition of the last frame while the young woman continues breathing with both hands lowered."
+    }
+   ],
+   "새흠": [],
+   "모델": "gpt-6.3-astra"
+  }
+ }
+}
