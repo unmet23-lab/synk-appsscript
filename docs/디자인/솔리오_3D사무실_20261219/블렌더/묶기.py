@@ -16,7 +16,7 @@ python 묶기.py <구운 폴더> <나갈 폴더> --저녁 <저녁 폴더>   여�
 import glob, json, os, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 META = json.load(open(SRC + '/meta.json'))
@@ -76,10 +76,10 @@ LIFT = ('bito', 'solio')
 BARE = {'bito': (1090, 1170), 'solio': (1150, 1230)}          # 방 그림에서 이 높이 위로는 제 몸만 남긴다(아래 값까지 서서히). 그림자는 그 아래 러그에만 진다. 위에 바닥이 함께 담기면 흐린 뒤쪽에 또렷한 바닥 조각이 남는다
 
 
-def near(c, body, others, w=800):
+def near(c, body, others, theirs, w=800):
     """다가갔을 때 흐릴 자리(near_친구.webp의 투명도). 구울 때 잰 깊이(depth.npz)에서 그 친구와 앞뒤로 먼 자리일수록 짙다.
     같은 깊이에 나란히 앉은 옆 자리도 물러나게 제 칸 밖을 함께 더한다. 깊이는 친구 없는 방에서 재므로 다른 친구들의 몸은 따로 받아
-    통째로 고르게 흐리고(한쪽 눈만 흐려지지 않게), 그 친구가 움직이는 자리는 늘 또렷하게 비운다.
+    통째로 고르게 흐리고(한쪽 눈만 흐려지지 않게), 그 친구가 움직이는 자리는 늘 또렷하게 비운다. 다만 긴 그림자가 닿은 옆 친구의 몸(theirs)까지 비우지는 않는다.
     오른쪽에 이어 구운 방(바탕 폭의 4분의 1)까지 한 장에 담아, 노야에게 다가갔을 때 서랍장이 이음매에서 갈라져 보이지 않는다"""
     D = np.load(SRC + '/depth.npz')
     y, at = D['y'], float(D[c])
@@ -93,7 +93,7 @@ def near(c, body, others, w=800):
     a = np.maximum(far, step(np.maximum(x0 - xx, xx - x1), -0.03, 0.07))
     grow = lambda m, r: np.asarray(Image.fromarray((fit(m) > 0.4).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(r)), np.float32) / 255
     a = np.maximum(a, grow(others, 9))
-    a = blur(a * (1 - grow(body, 13)), 4)
+    a = blur(np.maximum(a * (1 - grow(body, 13)), grow(theirs, 5)), 4)
     out = np.zeros((h, W, 4), np.uint8)
     out[..., 3] = np.clip(a * 255, 0, 255).astype(np.uint8)
     Image.fromarray(out).save(f'{OUT}/near_{c}.webp', quality=80, alpha_quality=80, method=6)
@@ -104,7 +104,7 @@ FACE = {
     'mongle': {1: ('idle', 0, 178, 185, 400), 2: ('joy', 11, 180, 100, 400), 3: ('alert', 0, 172, 185, 400), 4: ('sleep', 24, 156, 246, 400), 5: ('work', 36, 178, 185, 400)},
     'yuzu': {1: ('idle', 0, 165, 115, 400), 2: ('joy', 13, 160, 52, 430), 3: ('alert', 24, 158, 66, 415), 4: ('sleep', 24, 190, 140, 400), 5: ('work', 24, 165, 130, 400)},
     'moru': {1: ('idle', 0, 170, 118, 400), 2: ('joy', 11, 195, 78, 400), 3: ('alert', 24, 170, 112, 400), 4: ('sleep', 24, 175, 128, 400), 5: ('work', 24, 160, 125, 400)},
-    'noya': {1: ('idle', 0, 146, 165, 360), 2: ('joy', 24, 142, 155, 360), 3: ('alert', 24, 148, 160, 360), 4: ('sleep', 24, 40, 420, 340), 5: ('work', 18, 144, 165, 360)},
+    'noya': {1: ('idle', 0, 124, 186, 300), 2: ('joy', 24, 123, 182, 300), 3: ('alert', 24, 125, 184, 300), 4: ('sleep', 24, 52, 422, 320), 5: ('work', 18, 125, 186, 300)},
     'bito': {1: ('idle', 0, 320, 165, 400), 2: ('joy', 6, 310, 140, 410), 3: ('alert', 24, 318, 162, 400), 4: ('sleep', 24, 318, 180, 400), 5: ('work', 6, 302, 180, 400)},
     'solio': {1: ('idle', 0, 208, 199, 450), 2: ('joy', 12, 208, 163, 450), 3: ('alert', 24, 208, 199, 450), 4: ('sleep', 24, 208, 270, 450), 5: ('work', 66, 188, 195, 450)},
 }
@@ -126,6 +126,9 @@ def faces():
             s_ = shape_of(f'{SRC}/{c}/{pose}_a/{at // 2 if pose in HALF else at:03d}.png', c)
             if s_ is not None:                             # 따로 구운 실루엣이 있으면 그것만 쓴다. 차이로 오리면 흰 털과 유리에 얼룩이 지고 잎 사이에 뒤 책이 낀다
                 m = Image.fromarray((np.clip(s_, 0, 1) * 255).astype(np.uint8))
+            if c == 'noya' and pose != 'sleep':            # 든 팻말이 귀퉁이에 잘려 걸린다. 네모 안에서 얼굴과 이어지지 않은 덩어리는 뺀다
+                k = m.crop((x, y, x + s, y + s)); one = k.point(lambda v: 255 * (v > 8)); ImageDraw.floodfill(one, (s // 2, s // 2), 128)
+                m.paste(Image.composite(k, Image.new('L', k.size), one.point(lambda v: 255 * (v == 128))), (x, y))
             far = base.filter(ImageFilter.GaussianBlur(34))
             Image.composite(f, far, m).crop((x, y, x + s, y + s)).resize((224, 224), Image.LANCZOS).save(f'{OUT}/face_{c}_{n}.webp', quality=88, method=6)
     os.remove(f'{OUT}/_face.png')
@@ -150,10 +153,12 @@ def shade(f, none):
 
 
 def shape_of(path, c, wide=3):
-    """따로 구운 실루엣(0~1). 없는 친구는 None. 가장자리 털까지 담게 한 점 넓힌다"""
+    """따로 구운 실루엣(0~1). 없는 친구는 None. 가장자리 털까지 담게 한 점 넓힌다. wide가 음수면 그만큼 안으로 들인다"""
     if not os.path.exists(path):
         return None
     s = Image.fromarray(snug(np.asarray(Image.open(path).getchannel('A')), c))
+    if wide < 0:
+        return blur(np.asarray(s.filter(ImageFilter.MinFilter(-wide)), np.float32) / 255, .7)
     return blur(np.asarray(s.filter(ImageFilter.MaxFilter(wide)), np.float32) / 255, 1) if wide > 1 else np.asarray(s, np.float32) / 255
 
 
@@ -344,10 +349,16 @@ if LAST:
         x0, y0, x1, y1 = f['crop']
         save_mask(c, M[c][y0:y1, x0:x1])
     Image.fromarray(plate.astype(np.uint8)).save(OUT + '/plate.webp', quality=88, method=6)
+    S = {c: np.zeros(plate.shape[:2], np.float32) for c in META['friends'] if c not in LIFT}         # 뒷줄 친구마다 몸이 지나는 자리
+    for c in S:
+        x0, y0, x1, y1 = META['friends'][c]['crop']
+        for q in sorted(glob.glob(f'{SRC}/{c}/*_a/*.png'))[::6]:
+            S[c][y0:y1, x0:x1] = np.maximum(S[c][y0:y1, x0:x1], shape_of(q, c))
     for c in META['friends']:
         rest = np.max([P[o] for o in P if o != c], 0)
         own = np.where(rest > P[c] + .2, 0, P[c]) * (c not in LIFT)          # 제 긴 그림자 위에 앉은 옆 친구는 제 몸이 아니다. 함께 흐린다
-        near(c, *(np.clip(a / 0.40, 0, 1) for a in (own, rest)))      # P는 바탕과 달라진 정도다. 옅은 그림자는 담지 않는다
+        theirs = np.max([S[o] for o in S if o != c], 0) * (S.get(c, rest) < .3)      # 모루의 긴 그림자가 노야의 팻말에 닿아, 모루에게 다가가면 팻말의 아래만 또렷했다
+        near(c, *(np.clip(a / 0.40, 0, 1) for a in (own, rest)), theirs)      # P는 바탕과 달라진 정도다. 옅은 그림자는 담지 않는다
     side_wall()
     faces()
     x0, y0, x1, y1 = META['tray']['crop']
@@ -394,7 +405,8 @@ for c in WHO:
                 if back is not None:
                     own, dim = s, 0
                     if c in DARK:
-                        own = np.clip((shape_of(f'{d}_a/{files[i]}', c, 1) - .25) / .75, 0, 1)
+                        # 노야의 짧은 털은 구울 때 둘레 한 점에 밝은 바닥이 섞인다. 모루의 그림자 위에서 다리와 꼬리, 팻말 막대를 따라 밝은 점선이 되니 한 점 안으로 오린다
+                        own = shape_of(f'{d}_a/{files[i]}', c, -3) if c == 'noya' else np.clip((shape_of(f'{d}_a/{files[i]}', c, 1) - .25) / .75, 0, 1)
                         dim = shade(soft, none) * (1 - own)
                         ink = back * np.maximum(dim, .02 * (1 - own))
                         g = g + (np.array([24, 21, 25], np.float32) - g) * (ink / (1 - back + back * own + ink))[..., None]
