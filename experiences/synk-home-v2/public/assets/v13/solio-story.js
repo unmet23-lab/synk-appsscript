@@ -109,7 +109,7 @@
   if (purse) {
     const won = $('.won', purse), vat = $('[data-vat]', purse), heard = $('[data-heard]', purse), say = $('[data-say]', purse), gets = $$('.get1', purse), joys = $$('.loop[data-once]', purse), calm = $('.loop[data-v]', purse), hello = say.innerHTML;
     const f = (n) => n.toLocaleString('ko-KR') + '원', base = 138000, tax0 = +vat.dataset.vat, count = () => gets.filter((x) => x.getAttribute('aria-pressed') === 'true').length;
-    let shown = base, owed = tax0, tick = 0;
+    let shown = base, owed = tax0, tick = 0, seat = false;   // seat는 유주의 장면이 화면에 보이는가
     const to = (n, v) => {                                    // n은 받은 돈, v는 그 안에 든 부가세
       const a = shown, b = owed, t0 = performance.now(), put = () => { won.textContent = f(shown); vat.textContent = f(owed); };
       heard.textContent = `12월에 받은 돈 ${f(n)}, 그 안에 든 부가세 ${f(v)}`;
@@ -123,7 +123,7 @@
     const cheer = (n) => {                                    // n번째 동전이 떨어지는 몸짓. 끝나면 그 수만큼 얹힌 그림이 남는다
       const v = joys[n - 1];
       joys.forEach((x) => { if (x !== v) { x.classList.remove('on'); x.pause(); } });
-      if (!v || stopped || still.matches || !src(v)) { settle(); return; }
+      if (!v || !seat || stopped || still.matches || !src(v)) { settle(); return; }
       purse.dataset.n = n - 1;
       v.currentTime = 0;
       v.play().catch(settle);
@@ -135,7 +135,7 @@
     });
     onHold.push((on) => { if (on) settle(); });
     // 유주의 장면이 화면을 벗어나면 떨어지던 동전도 멈추고, 받은 수만큼 얹힌 그림이 남는다
-    new IntersectionObserver(([e]) => { if (!e.isIntersecting) settle(); }).observe($('.set', purse));
+    new IntersectionObserver(([e]) => { seat = e.isIntersecting; if (!seat) settle(); }, { threshold: 0.2 }).observe($('.set', purse));
     gets.forEach((b) => {
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => {
