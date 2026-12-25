@@ -2,6 +2,9 @@
 // 남은 일 날짜 알림(tools/남은일날짜.js) 시험 — 트랙 원본은 열지 않고 글을 직접 넣는다(CI 읽기 대조가 기록 파일을 막는다).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const 날 = require('../tools/남은일날짜.js');
 
 const t = (글) => Date.parse(`${글}T00:00:00Z`);
@@ -30,6 +33,10 @@ test('세지 않는 날짜: 근거로 단 날, 말씀 인용, 링크 · 코드, 
   assert.deepEqual(날들('남은 일: 정할 것 하나(결정 11-17).'), []);
   assert.deepEqual(날들('남은 일: [결정](결정.md) 12-03에 따라 바꾼다.'), []);
   assert.deepEqual(날들('남은 일: 유호님 12-17 「예약 걸어 줘」대로 건다.'), []);
+  for (const 말 of ['12-17에 「예약 걸어 줘」라고 하신 대로 건다', '12-17, 「예약 걸어 줘」대로 건다', '12-17 21시 「예약 걸어 줘」대로 건다', '12-17에 고르신 시안대로 옮긴다', '12월 17일에 말씀하신 대로 옮긴다', '12-17 답대로 옮긴다', '12-17 캡처 지적대로 고친다', '12-17 「한 달 뒤에 해」대로 둔다'])
+    assert.deepEqual(날들(`남은 일: 유호님 ${말}.`, '2026-12-10'), [], 말);
+  for (const 말 of ['12-30까지 카드 결제', '12월 30일 전에 카드 결제', '12-30 전까지 서명', '12-30 결정을 기다린다', '12월 30일 확정 뒤 접수한다'])
+    assert.deepEqual(날들(`남은 일: 유호님 ${말}.`, '2026-12-10').length, 1, `기한과 기다리는 날은 말씀한 날이 아니다: ${말}`);
   assert.deepEqual(날들('남은 일: 12월 18일 「일단 발송은 한달 뒤쯤」 말씀대로 둔다.'), []);
   assert.deepEqual(날들('남은 일: `synk-x-20261224`를 [기록](보관/트랙_2026-12.md#t1224-01)에서 본다.'), []);
   assert.deepEqual(날들('남은 일: 10-20분 전에 도착한다.'), []);
@@ -78,6 +85,17 @@ test('열린 줄만: 닫힌 줄, 「남은 일: 없음(참고 …)」, 칸 없�
   assert.equal(날.날이된줄(줄, { 오늘: '2026-12-19' }).줄들.length, 0);
   assert.equal(날.날이된줄(줄, { 오늘: '2026-12-19', 모두: true }).줄들.length, 2);
   assert.throws(() => 날.날이된줄(줄, { 오늘: '12-19' }), /YYYY-MM-DD/);
+});
+
+test('트랙 세 장을 함께 읽고, 줄마다 어느 장인지 적는다', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-due-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 파일들 = ['트랙.md', '트랙_기다림.md'].map((f) => path.join(방, f));
+  fs.writeFileSync(파일들[0], '- **지금 줄 (12월 18일)** 남은 일: 12-20 결과를 본다.\n');
+  fs.writeFileSync(파일들[1], '# 기다림\n\n- **기다림 줄 (12월 18일)** 남은 일: 12-22 답을 본다.\n- **열린 줄 (12월 18일)** 남은 일: 고친다.\n');
+  const r = 날.장들읽기(파일들, { 오늘: '2026-12-22' });
+  assert.deepEqual(r.줄들.map((x) => [x.파일, x.줄번호, x.날짜]), [['트랙_기다림.md', 3, '2026-12-22'], ['트랙.md', 1, '2026-12-20']]);
+  assert.deepEqual(r.셈, { 열린줄: 3, 날짜있는줄: 2, 날이된줄: 2 });
 });
 
 test('아침 이벤트: 일주일 안에 날이 된 줄은 한 줄씩, 더 묵은 줄은 수 하나, 오늘 줄이 맨 앞', () => {

@@ -122,6 +122,20 @@ test('받으며 그림을 열었으면 텔레그램 「확인할 것」에 알�
   assert.equal((await fixture().run([줄])).받기그림, '모름');
 });
 
+test('판단에 주는 지도는 트랙 세 장의 제목을 모으고, 뒤 결정으로 바뀐 행도 제목을 보인다', () => {
+  const 뿌리 = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'synk-팁지도-'));
+  try {
+    const { 지금, 기다림, 후속 } = require('../tools/lib/트랙파일.js');
+    const 문서 = { [지금]: '# 이어갈 작업\n\n- **지금 할 일:** 남은 일: 하나.\n', [기다림]: '# 기다리는 일\n\n## 1. 유호님 차례\n\n- **답을 기다리는 일:** 남은 일: 둘.\n',
+      [후속]: '# 나중에 할 일\n\n- **나중 일:** 남은 일: 셋.\n- **끝난 일:** 남은 일: 없음\n',
+      'docs/_ops/결정.md': '| 2026-12-20 | 확정 | [2026-12-22 결정으로 바뀜] [책값은 두 가지](x.md) 한국어판만 판다 | 근거 |\n| 2026-12-19 | 확정 | 태그 없는 결정 | 근거 |\n' };
+    for (const [길, 글] of Object.entries(문서)) { fs.mkdirSync(path.dirname(path.join(뿌리, 길)), { recursive: true }); fs.writeFileSync(path.join(뿌리, 길), 글); }
+    const 지도 = require('../tools/크레딧작업/팁판단자료.js').SYNK지도(뿌리);
+    for (const 줄 of ['- 지금 할 일', '- 답을 기다리는 일', '- 나중 일', '- 2026-12-20 [2026-12-22 결정으로 바뀜] [책값은 두 가지]', '- 2026-12-19 태그 없는 결정']) assert.ok(지도.split('\n').includes(줄), 줄);
+    assert.doesNotMatch(지도, /끝난 일/);
+  } finally { fs.rmSync(뿌리, { recursive: true, force: true }); }
+});
+
 test('판단 값이 세 갈래가 아니면 기록하지 않고 다음 실행에 남긴다', async () => {
   const t = fixture();
   const r = await t.run([{ row: 7, 게시물ID: 'fixture-a', 종류: '기타', 판단: '지금', 사유: '옛 값' }]);

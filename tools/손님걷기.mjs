@@ -630,8 +630,8 @@ const 원자쓰기 = (파일, 값) => { fs.mkdirSync(path.dirname(파일), { rec
 
 /** 한국 시각으로 지은 기록 폴더 이름 */
 const 방이름 = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19).replace(/[:T]/g, '-');
-/** 서버처럼 메모리가 좁은 곳에서는 적게 띄운다. */
-const 일꾼수 = () => { const 쓸것 = Math.min(process.constrainedMemory?.() || Infinity, os.totalmem()); return Math.max(1, Math.min(4, os.cpus().length - 1, Math.floor(쓸것 / 1.2e9))); };
+/** 메모리와 코어가 적은 곳에서는 적게 띄운다. 코어보다 많이 띄우면 붐벼서 순간 겹침을 놓친다. */
+const 일꾼수 = () => { const 쓸것 = Math.min(process.constrainedMemory?.() || Infinity, os.totalmem()); return Math.max(1, Math.min(4, os.cpus().length, Math.floor(쓸것 / 1.2e9))); };
 
 export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 = [], 못받은지도 = null, 한도초, 칸한도초, 폴더 = 기록폴더(), 남기기 = true, 알리기 = () => {}, 일꾼 = 일꾼수(), 다시걷기 = true, 막히면쉼 = 60_000 }) {
   const 시작 = Date.now(), 끝 = 시작 + 한도초 * 1000;

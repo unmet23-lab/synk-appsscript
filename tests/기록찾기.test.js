@@ -303,6 +303,38 @@ test('현장 노트는 낱말이 든 항목의 제목으로 묶고, --곳으로 
   assert.equal(돌리기('줄끝', '--곳', '없는곳').코드, 2);
 });
 
+test('--함정은 오류 글에 맞는 노트 항목과 고침을 셋까지 보이고 지난기록도 본다', (t) => {
+  const 항목 = (제목, 증상, 고침) => `### ${제목}\n\n- 증상: ${증상}\n- 고침: ${고침}\n\n`;
+  const { 뿌리, 돌리기 } = 판(t, {
+    현장: '# 셸\n\n' + 항목('소리 없는 영상', '`Stream map 0:a matches no streams`로 멈춘다', '`-map 0:a?`로 준다.')
+      + ['하나', '둘', '셋'].map((n) => 항목(`리믹스가 ffmpeg에서 멈춘 자리 ${n}`, '리믹스 스트림이 없다', '길이를 맞춘다.')).join('')
+      + 항목('상관없는 항목', '다른 이야기', '다른 고침.').repeat(20),
+  });
+  fs.mkdirSync(path.join(뿌리, 'docs/현장노트/지난기록'));
+  fs.writeFileSync(path.join(뿌리, 'docs/현장노트/지난기록/옛.md'), '# 옛\n' + 항목('옛 함정', '「원격 판과 N곳이 겹친다」', `손으로 합친다. ${'긴 설명. '.repeat(100)}`));
+
+  const r = 돌리기('--함정', 'ffmpeg 리믹스: Stream map 0:a matches no streams.');
+  assert.equal(r.코드, 0);
+  assert.match(r.글, /^소리 없는 영상\n {2}고침: `-map 0:a\?`로 준다\.\n {2}docs\/현장노트\/셸\.md:3\n\n리믹스/);
+  assert.equal(r.글.match(/고침: /g).length, 3);
+  assert.doesNotMatch(r.글, /상관없는/);
+
+  // 카드가 가리키는 항목은 카드로 한 번만 보인다.
+  const 카드 = { id: 'T-1', 단계: ['실패'], 도구: ['ffmpeg'], 스택: 's', 상태: '활성', 중요도: '높음', 확인일: '2026-12-24', 유통일: 9999, 제목: '「Stream map 0:a matches no streams」로 멈춘다', 행동: '물음표를 붙인다.', 원문: 'docs/현장노트/셸.md#소리-없는-영상' };
+  fs.mkdirSync(path.join(뿌리, 'docs/현장카드'), { recursive: true });
+  fs.writeFileSync(path.join(뿌리, 'docs/현장카드/a.json'), JSON.stringify({ 판: 1, 활성스택: {}, 은퇴스택: [], 카드: [카드] }));
+  const 자리들 = JSON.parse(돌리기('--함정', 'Stream map 0:a matches no streams.', '--json').글).map((h) => [h.고침, h.자리]);
+  assert.deepEqual(자리들.filter(([, 자리]) => 자리 === 'docs/현장노트/셸.md:3'), [['물음표를 붙인다.', 'docs/현장노트/셸.md:3']]);
+
+  const [옛] = JSON.parse(돌리기('--함정', '원격 판과 12곳이 겹친다', '--json').글);
+  assert.equal(옛.자리, 'docs/현장노트/지난기록/옛.md:2');
+  assert.ok(옛.고침.length <= 300 && 옛.고침.endsWith('설명.'));
+  assert.equal(JSON.parse(돌리기('--함정', '--- a.md: 원격 판과 12곳이 겹친다', '--json').글)[0].자리, 옛.자리);
+  assert.match(돌리기('--함정', '--zzz').글, /맞는 항목이 없다/, '「--」로 시작하는 오류 글을 깃발로 보지 않는다');
+  assert.match(돌리기('--함정', 'zzz').글, /맞는 항목이 없다/);
+  assert.equal(돌리기('--함정').코드, 2);
+});
+
 const 머리 = (이름) => `---\nname: ${이름}\ndescription: 설명\n---\n\n`;
 const 좋은메모 = {
   'MEMORY.md': '# 메모\n\n- [영상은 다시 뽑는다](video.md) — 후보정하지 않는다.\n- [배포할 때](deploy.md) — 확인할 것.\n',

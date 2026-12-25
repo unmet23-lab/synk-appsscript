@@ -88,6 +88,9 @@ def 뽑기(단계=None, 도구=None, 최대=기본최대, 최대글자=기본최
             if 확인 is None or (오늘 - 확인).days > 유통:
                 continue
 
+            if "실패" in (c.get("단계") or []) and "실패" not in 단계들:
+                continue  # 오류가 난 뒤에만 쓸모가 있어 훅이 그때 넣는다
+
             점수 = 0
             for t in c.get("도구") or []:
                 if str(t).lower() in 도구들:
