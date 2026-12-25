@@ -2,7 +2,8 @@
 
 const {randomBytes}=require('node:crypto');
 const {validDay,minute,shopNote,savedRule,priceRows,eachOf,feeNames}=require('./solio-order-shop.cjs');
-const {weekOf,daysFor,variesOf,restDays,onDate,sells,dayOnly}=require('./solio-shop-days.cjs');
+const {weekOf,daysFor,variesOf,restDays,onDate,sells}=require('./solio-shop-days.cjs');
+const {dayOnly,apart}=require('./solio-day-words.cjs');
 const {capacity}=require('./solio-order-desk.cjs');
 const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
 const {asks,spoken,unstamped}=require('./solio-studio-asks.cjs');
@@ -21,7 +22,7 @@ const dateAt=ms=>new Date(ms).toISOString();
 function catalog(ctx){
   const prices=new Map();
   for(const {item,price} of priceRows(ctx.canon)){
-    if(!item||!clean(item,48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(item))continue;
+    if(!item||!clean(item,48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(item)||apart(item)?.rest==='')continue;
     const key=same(item);
     prices.set(key,prices.has(key)?null:{item,price});
   }

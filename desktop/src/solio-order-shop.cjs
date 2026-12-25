@@ -2,6 +2,7 @@
 
 // Interpret only labelled, owner-supplied conditions. A customer's suggested
 // amount, an approximate price or an unrecognised calendar never opens a slot.
+const {daysIn,spans,apart,dated,mark,unmark,hide,after,shifts,FEAST,CALM,TIMES}=require('./solio-day-words.cjs');
 const pad=n=>String(n).padStart(2,'0');
 const lines=s=>String(s||'').normalize('NFKC').split(/[;\n]/).map(v=>v.trim()).filter(Boolean);
 // 가격 칸은 사장님이 편한 대로 적는다: 「가족사진 25만 원」, 「1호 4만3천원」, 「가족사진 ₩250,000」, 「가족사진(250,000원)」.
@@ -18,6 +19,8 @@ const INCLUDED=/^(?:(?:부가(?:가치)?세|vat|세금|(?:배송|택배|배달|�
 const RULE=/^(?:영업시간|휴무일|최소 준비시간|시간당 제작 한도|하루 제작 한도|별칭)\s*:/;
 // 이름 안에서 값 뒤에 빗금이나 쉼표가 이어지면(「6구 12,000원 / 보냉백 2,000원」) 여러 상품이 뭉친 줄이다
 const MIXED=/\d\s*(?:[만천]\s*원?|원)\s*[,~/|•·▪ᆞ・]/;
+// 요일에 붙어 그날 값이 달라진다는 말, 나머지 날을 부르는 말
+const LIFTS=new RegExp(`추가|할증|가산|인상|할인|별도|문의|협의|상이|다르|다릅|다름|달라|웃돈|[+%]|퍼센트|더(?![가-힣])|${TIMES}`),USUAL=/^(?:기본|평소|평상시|그외|나머지)(?:요일|날)?$/;
 // 글 끝의 값: 250,000 · 25만 · 4만 3천 · 4만 3,000 · 4.3만 · 3천 · 3천500
 const WON=/^(.*?)(₩ ?)?(?:(\d{1,3}(?:,\d{3}){1,2}|\d{1,9})|(\d{1,4}|\d{1,2},\d{3}) ?만(?: ?(\d) ?천(?: ?(\d{3}))?| ?(\d{3,4}|\d,\d{3}))?|(\d{1,3})\.(\d) ?만|(\d{1,3}) ?천(?: ?(\d{3}))?)( ?원)?$/;
 const num=s=>Number((s||'0').replace(/,/g,''));
@@ -64,16 +67,18 @@ function priceRows(canon){
   const named=list=>list.filter((v,i)=>!SIZE.test(flat(v))||/^(?:미니|도시락)$/.test(flat(v))&&!SIZED.test(list[i-1]||''));
   const products=lines(canon.products),pick=f=>[...new Set(products.flatMap(v=>[/[,、]/,/[,、/]/].flatMap(cut=>f(v.split(cut)))).map(flat).filter(Boolean))],listed=pick(v=>v),goods=pick(named);
   // 파는 것도 가격 칸도 하나뿐인 가게는 값만 적거나(「25만 원」) 크기만 적는다(「1호 4만원, 2호 5만원」). 가격이 여러 줄이면 어느 것의 크기인지 모른다
-  const one=listed.length===1&&listed[0].length<=40&&!RULE.test(products[0])&&typed.filter(v=>!RULE.test(v)&&!/^\S+ ?추가금/.test(v)).length===1;
-  const only=one?products[0].replace(/[\s,、/]+$/,''):'';
+  // 「평일 촬영, 주말 촬영」은 요일만 다른 한 상품이다
+  const kinds=new Map(products.flatMap(v=>v.split(/[,、/]/)).map(v=>apart(v.trim())?.rest??v.trim()).filter(Boolean).map(v=>[flat(v),v]));
+  const sole=listed.length===1&&listed[0].length<=40&&!RULE.test(products[0])?products[0].replace(/[\s,、/]+$/,''):listed.length>1&&kinds.size===1?[...kinds.values()][0]:'',alone=apart(sole)?.rest||sole;
+  const only=listed.length===1&&typed.filter(v=>!RULE.test(v)&&!/^\S+ ?추가금/.test(v)&&!daysIn(v)).length===1?sole:'';
   // 이름 없이 값만 있거나 크기만 있는가. 상품 칸에 적힌 말(도시락)이면 크기가 아니라 상품이다
   const bare=name=>SIZE.test(flat(name))&&!goods.includes(flat(name));
   // 「딸기 케이크 1호 4만원, 도시락 1만5천원」의 도시락이 따로 파는 도시락 케이크일 수 있으면 앞 상품의 크기로 잇지 않는다
   const other=(base,name)=>name.length>1&&goods.some(g=>g!==flat(base)+name&&(g.startsWith(name)||!/\d/.test(name)&&g.includes(name)));
   // 상품 칸의 이름이거나, 거기에 크기만 더한 이름인가. 추가금은 레터링이거나 상품 칸에도 적힌 것(토퍼)만 안다. 주말이나 급행 추가금은 모르는 조건이다
   const fee=(name,goods)=>['레터링',...goods].some(g=>name===g||name===g+'추가금');
-  const fits=(name,first)=>name.endsWith('추가금')?!first&&fee(name,goods):
-    goods.some(g=>name.startsWith(g)&&SIZE.test(name.slice(g.length).replace(/^(?:세트|박스|상자|묶음|패키지|코스)/,'').replace(/^\((.{1,8})\)$/,'$1')));
+  const fits=(name,first,pool=goods)=>name.endsWith('추가금')?!first&&fee(name,goods):
+    pool.some(g=>name.startsWith(g)&&SIZE.test(name.slice(g.length).replace(/^(?:세트|박스|상자|묶음|패키지|코스)/,'').replace(/^\((.{1,8})\)$/,'$1')));
   // 이미 「이름 숫자원」이면 적힌 그대로 둔다. 주문 창구는 추가금을 「레터링 추가금:」으로 찾으므로 붙여 쓴 것은 띄우고 쌍점은 남긴다
   const write=(said,v,raw)=>{
     const name=said.replace(/(\S)추가금$/,'$1 추가금'),neat=name+(v.colon?': ':' ')+v.price.toLocaleString('ko-KR')+'원',m=PRICED.exec(raw);
@@ -98,15 +103,95 @@ function priceRows(canon){
     }
     return null;
   };
+  /* 요일마다 값을 달리 적은 줄: 「가족사진 25만 원, 주말 30만 원」, 「파티룸 평일 10만원 / 주말 15만원」, 「가족사진 25만원(주말 30만원)」, 「스냅 20만원, 주말 5만원 추가」. 줄이나 {line, near, said}로 준다.
+     요일만 적은 값은 바로 앞 상품의 것이다(near). 앞에 요일 없는 상품이 둘 이상이면(「가족사진 25만원, 스냅 20만원, 주말 30만원」) 누구의 값인지 몰라 적힌 그대로(said) 두고, 그날의 값은 여쭌다 */
+  const weekly=(line,up)=>{
+    if(RULE.test(line)||!daysIn(line)&&!FEAST.test(line))return null;
+    const text=mark(linked(line));
+    for(const cut of CUTS){
+      const parts=text.split(new RegExp(cut.source+'|\uE1FF')).map(unmark).filter(v=>v.text&&!INCLUDED.test(v.text)),got=parts.map((v,i)=>part(v,parts[i-1]));
+      const rows=got.length&&got.every(Boolean)&&chain(got,{...up});
+      if(rows)return rows;
+    }
+    return null;
+  };
+  // 「주말 가족사진·프로필 5만원 추가」처럼 상품 이름을 나란히 적은 자리에서는 나누지 않는다
+  const linked=line=>line.replace(/\s*[,、/|·•▪ᆞ・]\s*/g,(all,at,src)=>{
+    const a=flat(src.slice(0,at)),b=flat(src.slice(at+all.length));
+    return goods.some(g=>a.endsWith(g))&&goods.some(g=>b.startsWith(g))?hide(all):all;
+  });
+  // 한 조각: 상품과 요일의 값이거나, 값이 달라진다는 말(「주말 5만원 추가」)이나 값과 무관한 요일 이야기(「일요일 휴무」)다
+  const part=({raw,text:typed,own},past)=>{
+    // 요일을 차례로 적은 줄의 「금 12만원」과 「일 휴무」는 금요일과 일요일이다. 「월 10만원」은 한 달 값일 수 있다
+    const text=typed.replace(/^([화수목금토일])(?=\s*:?\s*(?:\d[\d,.]*\s*[만천원]|휴무|쉼))/,(d)=>d==='일'&&!/토/.test(past?.text||'')?d:d+'요일');
+    const days=spans(text).length>0,tail=days?after(text):null,v=priced(tail?tail.head:text,goods),whole=!CUTS[2].test(raw);
+    if(days&&LIFTS.test(text)||FEAST.test(text))return whole?{row:{said:v?.name.endsWith('추가금')?write(v.name,v,text):text}}:null;
+    // 「일요일 휴무」는 값과 무관하다. 「주말은 전화 주세요」는 값이 다를 수 있어 그날의 값을 여쭌다(ask)
+    // 「주말 가족사진」뿐이면 뒤의 값과 떨어진 조각이라 무슨 말인지 모른다
+    if(!v)return days&&whole&&!/\d/.test(text.replace(/\d{1,2}(?::\d\d|\s*(?:시간?|분|명|인|개|팀))/g,''))&&!fits(flat(apart(text)?.rest||''),false,[...goods,...kinds.keys()])?{row:{said:text,ask:!CALM.test(text)}}:null;
+    const name=tail?v.name+' '+tail.day:v.name,run=!days&&apart(name,true),day=run&&!run.rest&&run.day.length>1?run:apart(name);
+    // 「일요일 휴무, 가족사진 25만원」의 휴무는 상품에 붙은 말이 아니다. 쉼표에서 나눠 본다
+    return day&&(!day.on||day.no&&!whole)?null:{text,own,v,rest:day?day.rest:name,day};
+  };
+  const chain=(got,up)=>{
+    let base='',head=null;
+    const rows=[],seen=[],last=new Map();
+    for(const [i,{row,text,own,v,rest,day:said}] of got.entries()){
+      if(row){rows.push(row);continue;}
+      const name=flat(rest),usual=!said&&USUAL.test(name);
+      let to=rest,day=usual?null:said||head,near='';
+      if(rest.endsWith('추가금')){if(said||!fee(name,goods))return null;rows.push(write(rest,v,text));continue;}
+      if(said?.head)head=said;
+      if(!rest||usual){
+        // 요일만 적은 값. 이름도 요일도 없는 값은 상품이 하나뿐인 가게의 맨 앞에서만 안다. 「주말 30만원, 그 외 25만원」의 그 외는 평소 값이다
+        to=up.full||alone;
+        if(!day&&(usual?!to||!up.day&&up.full:i||up.full||!alone))return null;
+        if(!to||day&&up.full&&!own&&!up.day&&up.free>1){rows.push({said:text});continue;}
+        if(day){near=flat(to);if(up.day&&!day.no&&!day.head)day={...day,last:up.day.last};}
+      }else if(bare(rest)){
+        // 「평일 2시간 5만원, 4시간 9만원」의 4시간도 평일이다
+        const on=base||alone,past1=i&&up.day&&!said;
+        // 앞에 요일 없이 적은 크기들에 없던 크기면(「1인 5만원, 주말 1인 6만원, 4인 20만원」) 어느 날의 값인지 모른다
+        if(!on||past1&&(!up.sized||seen.some(o=>!o.on&&o.base===flat(on))&&!seen.some(o=>!o.on&&o.key===flat(on+rest)))||i&&other(on,name))return null;
+        day=said||(past1?up.day:null)||head;to=on+' '+rest;
+        const past=last.get(day?.on||'');
+        if(past&&!grows(past,{...v,name:rest}))return null;
+      }else{
+        if(!fits(name,false,[...goods,...kinds.keys()]))return null;
+        base=SIZED.test(rest)?rest.replace(SIZED,''):'';last.clear();
+      }
+      const key=flat(to),on=day?.on||'',inside=(a,b)=>a.length<b.length&&[...a].every(d=>b.includes(d));
+      // 같은 상품의 요일이 겹치면 어느 값인지 모른다. 「평일 10만원, 금요일 12만원」처럼 한쪽이 더 좁은 것은 좁은 쪽의 값이다
+      if(seen.some(o=>o.key===key?!on&&!o.on||[...on].some(d=>o.on.includes(d))&&!inside(on,o.on)&&!inside(o.on,on):o.key.includes(key)||key.includes(o.key)))return null;
+      seen.push({key,on,base:flat(to.replace(SIZED,''))});last.set(on,{...v,name:rest||to});
+      Object.assign(up,{full:to,free:day?0:up.free+1,day,sized:SIZED.test(to)});
+      const neat=write(day?dated(to,day):to,v,day?'':text);
+      if(!PRICED.test(neat))return null;
+      rows.push(near?{line:neat,near,on,said:text}:neat);
+    }
+    Object.assign(state,up);
+    return rows;
+  };
+  // 줄을 바꾸어 적은 「주말 30만원」도 바로 윗줄의 상품에 딸린 것이다
+  const state={full:'',free:0,day:null,sized:false};
+  const each=line=>{
+    const rows=read(line);
+    if(!rows)return weekly(line,state);
+    for(const v of rows){const name=RULE.test(v)?'':PRICED.exec(v)?.[1].trim();if(name&&!name.endsWith('추가금'))Object.assign(state,{full:name,free:state.day?1:state.free+1,day:null,sized:SIZED.test(name)});}
+    return rows;
+  };
   // 모르는 줄이 있을 때 전부터 하던 대로 나누기: 쉼표로 이은 숫자 값이 모두 상품 칸의 이름(과 크기)이나 추가금일 때만
   const plain=line=>{
     const parts=line.split(CUTS[1]).map(v=>v.trim()),names=parts.map(v=>flat(PRICED.exec(v)?.[1]||''));
     return parts.length>1&&names.every((name,i)=>name&&(name.endsWith('추가금')?i&&fee(name,listed):listed.some(g=>name.startsWith(g)&&PLAIN.test(name.slice(g.length))))&&!names.some((k,j)=>j!==i&&name.includes(k)))?parts:[line];
   };
-  const got=typed.map(read),rows=(got.every(Boolean)?got.flat():typed.flatMap(plain)).map(line=>{
+  const got=typed.map(each),row=line=>{
     const m=PRICED.exec(line),item=m&&!MIXED.test(m[1])?m[1].trim():'',price=m?num(m[2]):0;
     return item&&price?{line,item,price}:{line};
-  });
+  },list=(got.every(Boolean)?got.flat():typed.flatMap(plain)).map(v=>v.said?{...v,...(v.line?row(v.line):{line:v.said})}:row(v));
+  // 「가족사진 25만 원, 주말 5만 원」의 5만 원은 더 받는 값일 수 있다. 앞에 적은 값과 견주어 너무 싸거나 비싸면 그날의 값을 여쭌다
+  const likely=(r,i)=>list.slice(0,i).every(o=>!o.item||flat(apart(o.item)?.rest||o.item)!==r.near||r.price>=o.price*(/[1-4]/.test(r.on)?.4:.8)&&r.price<=o.price*4);
+  const rows=list.map((r,i)=>r.near?likely(r,i)?{line:r.line,item:r.item,price:r.price}:{line:r.said}:r.said?{line:r.line,...(r.ask?{ask:true}:{})}:r);
   return [...rows,...(given?.rows||[]).map(({item,price})=>({line:lines(item+' '+price+'원').join(' '),item:item.normalize('NFKC').trim(),price}))];
 }
 const priceLines=canon=>priceRows(canon).map(v=>v.line);
@@ -272,6 +357,8 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
       else amount=0;
     }
     if(hints?.extra||extras.test(unquoted)||feeNames(canon).some(name=>name!=='레터링'&&flat(query).includes(name)))amount=0;
+    // 「주말 5,000원 추가」라고 적은 가게의 주말 주문. 다른 메뉴의 값을 적은 줄은 빼고 본다
+    if(amount&&priceLines(canon).some(v=>!rows.includes(v)&&!menus.some(m=>m!==f.flavor&&flat(v).includes(flat(m)))&&shifts(v,validDay(date)?date:'')))amount=0;
   }
   const review=!!(note.review||warnings.length);
   return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review,...(applied.length?{applied}:{})};

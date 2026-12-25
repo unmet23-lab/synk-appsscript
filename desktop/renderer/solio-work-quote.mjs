@@ -247,7 +247,7 @@ export function quoteField(c, form, name, value, fast) {
   mark(f, name, ...(name === 'rush' || name === 'rate' ? ['manualRate'] : []));
   if (name === 'date') onDay(c, f);
   if (name === 'item' && !f.touched.price) {
-    const own = ownDay(c.w, value, f.note, f.date >= c.w.today ? f.date : '');
+    const own = ownDay(c.w, value, f.note, owned(f, 'date') && f.date >= c.w.today ? f.date : '');
     if (f.note) f.note = { ...f.note, week: own?.week || null };
     if (own) { reprice(f, own); mark(f, 'price'); }
   }
