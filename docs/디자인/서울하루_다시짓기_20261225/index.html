@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>서울 하루 시안 셋</title>
-<meta name="claude:search" content="SYNK 서울 하루의 새 화면 시안 셋을 지금 앱과 나란히 놓고 바로 눌러 보는 쪽이다. 흰 종이 서울 모형에 불을 켜며 고르는 모형, 사진 칸을 넓히며 고르는 칸, 빈칸을 채워 한 문장을 만드는 문장이 있다. 가고 싶은 동네와 하고 싶은 것, 먹고 싶은 음식을 고르면 서울에서 보낼 하루 코스가 나온다. 흑백 바탕의 여행 코스 추천 앱이다.">
+<title>서울 하루 새 시안</title>
+<meta name="claude:search" content="SYNK 서울 하루의 새 화면 시안이다. 흰 종이 서울 모형에서 떠날 시각과 동네를 정하고, 사진 칸에서 하고 싶은 것과 먹고 싶은 음식을 고르면 모형 위의 길과 사진이 함께 흐르는 하루 코스가 나온다. 이 합친 판을 모형 시안, 칸 시안, 지금 앱과 나란히 놓고 바로 눌러 보며 견준다. 흑백 바탕의 여행 코스 추천 앱이다.">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="data:,">
 <style>
@@ -24,7 +24,7 @@ nav button[aria-current=true] { background: #0a0a0a; color: #fff; }
 main { min-height: 0; display: grid; }
 section { min-height: 0; display: none; }
 body[data-view=all] .all, body[data-view=compare] .compare, body[data-view=notes] .all { display: grid; }
-body:is([data-view=model], [data-view=pane], [data-view=line]) .all { display: grid; }
+body:is([data-view=both], [data-view=model], [data-view=pane]) .all { display: grid; }
 
 /* 나란히: 휴대폰 화면 그대로 줄여 놓는다 */
 .all { grid-template: minmax(0, 1fr) auto / repeat(4, minmax(0, 1fr)); }
@@ -42,14 +42,14 @@ h2 em { padding: 3px 8px 4px; border-radius: 6px; background: #fed027; font-size
 .now { background: #f4f4f4; } .now h2 { font-weight: 300; }
 
 /* 하나씩 크게 */
-body:is([data-view=model], [data-view=pane], [data-view=line]) .all { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
-body:is([data-view=model], [data-view=pane], [data-view=line]) article { display: none; }
-body:is([data-view=model], [data-view=pane], [data-view=line]) article.on { display: grid; grid-row: auto; grid-template-rows: minmax(0, 1fr); border: 0; }
-body:is([data-view=model], [data-view=pane], [data-view=line]) .note { display: none; }
+body:is([data-view=both], [data-view=model], [data-view=pane]) .all { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+body:is([data-view=both], [data-view=model], [data-view=pane]) article { display: none; }
+body:is([data-view=both], [data-view=model], [data-view=pane]) article.on { display: grid; grid-row: auto; grid-template-rows: minmax(0, 1fr); border: 0; }
+body:is([data-view=both], [data-view=model], [data-view=pane]) .note { display: none; }
 
 /* 한눈에: 같은 답을 넣은 네 화면을 같은 순간끼리 */
 .compare { --w: min((100vw - 188px) / 4, (100dvh - 172px) / 3 * 1.6); grid-template: auto repeat(3, auto) / 66px repeat(4, var(--w)); gap: 14px; padding: 24px 28px 22px; align-content: start; justify-content: center; }
-.compare b { font-size: 17px; font-weight: 700; letter-spacing: -.045em; align-self: end; } .compare b:nth-child(2) { font-weight: 300; }
+.compare b { font-size: 17px; font-weight: 700; letter-spacing: -.045em; align-self: end; } .compare b:nth-child(5) { font-weight: 300; }
 .compare span { font-size: 15px; font-weight: 600; padding-top: 2px; }
 .compare button { aspect-ratio: 1.6; min-width: 0; }
 .compare img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; box-shadow: 0 0 0 1px var(--line); }
@@ -70,19 +70,19 @@ dialog :focus-visible { outline-color: #fff; }
 </head>
 <body data-view="all">
 <header>
-  <h1>서울 하루 시안 셋</h1>
-  <nav id="nav"><button class="wide" data-to="all">나란히 보기</button><button data-to="model">모형</button><button data-to="pane">칸</button><button data-to="line">문장</button><button data-to="compare">한눈에</button><button class="phone" data-to="notes">설명</button></nav>
+  <h1>서울 하루 새 시안</h1>
+  <nav id="nav"><button data-to="both">합친 판</button><button class="wide" data-to="all">나란히 보기</button><button data-to="model">모형</button><button data-to="pane">칸</button><button data-to="compare">한눈에</button><button class="phone" data-to="notes">설명</button></nav>
 </header>
 <main>
   <section class="all">
-    <article class="now">
-      <div class="play"><img src="비교/폰-지금-1.webp" alt="지금 synk.im에 있는 서울 하루의 첫 화면"></div>
-      <div class="note"><h2>지금</h2><p>종로 스물세 곳 안에서만 고르고, 먹고 싶은 음식은 묻지 않습니다.</p>
-        <small>새 시안 셋은 서울 아홉 동네 193곳에서 고르고, 한식과 양식, 일식에 이어 라멘인지 초밥인지까지 묻습니다. 장소 사진은 자리를 보이려고 AI로 그린 그림이며, 고르신 뒤에 실제 사진으로 바꿉니다.</small></div>
+    <article id="both" data-src="합침/index.html">
+      <div class="play"></div>
+      <div class="note"><h2>합친 판 <em>추천</em></h2><p>시간과 동네는 모형에서, 하고 싶은 것과 먹고 싶은 것은 사진에서 고릅니다. 짠 하루는 모형 위의 길과 사진이 함께 흐릅니다.</p>
+        <small>답할 때마다 작은 모형의 길이 바뀝니다. 고른 것과 지금 있는 곳에만 색이 남습니다.</small></div>
     </article>
     <article id="model" data-src="모형/index.html">
       <div class="play"></div>
-      <div class="note"><h2>모형 <em>추천</em></h2><p>흰 종이로 만든 서울에 불을 켜며 고릅니다. 답할수록 나에게 맞는 동네가 밝아집니다.</p>
+      <div class="note"><h2>모형</h2><p>흰 종이로 만든 서울에 불을 켜며 고릅니다. 답할수록 나에게 맞는 동네가 밝아집니다.</p>
         <small>참고: <a target="_blank" rel="noopener" href="https://explore.ownprimland.com/">Explore Primland</a>의 입체 지형을 훑으며 장소를 고르는 방식(Awwwards 오늘의 사이트, 2026년 2월 4일)</small></div>
     </article>
     <article id="pane" data-src="칸/index.html">
@@ -90,29 +90,29 @@ dialog :focus-visible { outline-color: #fff; }
       <div class="note"><h2>칸</h2><p>끌리는 사진을 눌러 넓히며 고릅니다. 짠 하루는 머무는 시간만큼 넓은 사진으로 섭니다.</p>
         <small>견준 곳: <a target="_blank" rel="noopener" href="https://preymaker.com/showreels">Preymaker</a>의 세로 칸을 가리켜 고르는 방식(같은 상, 2026년 11월 14일)</small></div>
     </article>
-    <article id="line" data-src="문장/index.html">
-      <div class="play"></div>
-      <div class="note"><h2>문장</h2><p>빈칸을 채워 내 하루를 한 문장으로 만듭니다. 낱말을 바꾸면 코스도 따라 바뀝니다.</p>
-        <small>참고: <a target="_blank" rel="noopener" href="https://www.qinsaba.com/">Q'in Saba</a>의 느낌 낱말로 갈 곳을 찾는 방식(CSS Design Awards 오늘의 사이트, 2026년 11월 25일)</small></div>
+    <article class="now">
+      <div class="play"><img src="비교/폰-지금-1.webp" alt="지금 synk.im에 있는 서울 하루의 첫 화면"></div>
+      <div class="note"><h2>지금</h2><p>종로 스물세 곳 안에서만 고르고, 먹고 싶은 음식은 묻지 않습니다.</p>
+        <small>새 시안은 서울 아홉 동네 193곳에서 고르고, 한식과 양식, 일식에 이어 라멘인지 초밥인지까지 묻습니다. 장소 사진은 자리를 보이려고 AI로 그린 그림이며, 실제 앱에서는 진짜 사진으로 바꿉니다.</small></div>
     </article>
   </section>
-  <section class="compare" id="compare" aria-label="지금 앱과 세 시안을 같은 순간끼리 견주기"></section>
+  <section class="compare" id="compare" aria-label="합친 판과 두 시안, 지금 앱을 같은 순간끼리 견주기"></section>
 </main>
 <dialog id="big"><button type="button" aria-label="닫기"><img alt=""></button></dialog>
 <script>
 {
-  /* 나란히 보기에서는 셋을, 하나씩 볼 때는 고른 것만 켠다 */
+  /* 처음에는 합친 판을 크게 켠다. 나란히 보기에서는 셋을 함께, 하나씩 볼 때는 고른 것만 켠다 */
   const wide = matchMedia('(min-width: 900px)'), cards = [...document.querySelectorAll('article[data-src]')], names = cards.map(c => c.id), nav = document.getElementById('nav'), grid = document.getElementById('compare'), big = document.getElementById('big');
   const mount = (card, on) => { const box = card.querySelector('.play'), had = box.firstChild; if (on && !had) { const f = document.createElement('iframe'); f.src = card.dataset.src; f.title = card.querySelector('h2').firstChild.textContent.trim(); box.append(f); } else if (!on && had) had.remove(); };
   /* 한눈에: 컴퓨터에서는 컴퓨터 화면끼리, 휴대폰에서는 휴대폰 화면끼리 */
   const make = (tag, text) => { const n = document.createElement(tag); if (text) n.textContent = text; return n; };
   function compare() {
-    const tag = wide.matches ? 'PC' : '폰', kinds = ['지금', '모형', '칸', '문장'];
-    grid.replaceChildren(make('i'), ...kinds.map(k => make('b', k)), ...['처음', '물을 때', '짠 하루'].flatMap((t, i) => [make('span', t), ...kinds.map(k => { const b = make('button'), im = make('img'); b.type = 'button'; im.src = `비교/${tag}-${k}-${i + 1}.webp`; im.alt = `${k}, ${t} 화면`; im.loading = 'lazy'; b.append(im); b.onclick = () => { const x = big.querySelector('img'); x.src = im.src; x.alt = im.alt; big.showModal(); }; return b; })]));
+    const tag = wide.matches ? 'PC' : '폰', kinds = [['합친 판', '합침'], ['모형', '모형'], ['칸', '칸'], ['지금', '지금']];
+    grid.replaceChildren(make('i'), ...kinds.map(([k]) => make('b', k)), ...['처음', '물을 때', '짠 하루'].flatMap((t, i) => [make('span', t), ...kinds.map(([k, file]) => { const b = make('button'), im = make('img'); b.type = 'button'; im.src = `비교/${tag}-${file}-${i + 1}.webp`; im.alt = `${k}, ${t} 화면`; im.loading = 'lazy'; b.append(im); b.onclick = () => { const x = big.querySelector('img'); x.src = im.src; x.alt = im.alt; big.showModal(); }; return b; })]));
   }
   big.addEventListener('click', () => big.close());
   function show() {
-    let to = location.hash.slice(1); if (![...names, 'all', 'compare', 'notes'].includes(to) || (to === 'all' && !wide.matches) || (to === 'notes' && wide.matches)) to = wide.matches ? 'all' : names[0];
+    let to = location.hash.slice(1); if (![...names, 'all', 'compare', 'notes'].includes(to) || (to === 'all' && !wide.matches) || (to === 'notes' && wide.matches)) to = names[0];
     document.body.dataset.view = to; for (const c of cards) { c.classList.toggle('on', c.id === to); mount(c, to === 'all' || c.id === to); } if (to === 'compare') compare();
     for (const b of nav.children) b.setAttribute('aria-current', String(b.dataset.to === to));
   }

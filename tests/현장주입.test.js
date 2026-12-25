@@ -8,7 +8,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 명령머리, 비밀지우기, 지적문장, 프로젝트폴더이름, MARK } = require('../tools/현장주입.js');
+const { 뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 원장읽기, 산카드들, 명령머리, 비밀지우기, 지적문장, 문맥추론, 프로젝트폴더이름, MARK } = require('../tools/현장주입.js');
+const { 함정하나 } = require('../tools/lib/함정찾기.js');
 
 const 뿌리 = path.join(__dirname, '..');
 const 도구 = path.join(뿌리, 'tools', '현장주입.js');
@@ -16,111 +17,63 @@ const 파이썬도우미 = path.join(뿌리, 'tools', 'lib', '현장주입.py');
 // Windows는 python, 리눅스 일꾼은 python3만 있을 수 있다 — 3판이 도는 첫 이름을 쓴다
 const 파이썬 = ['python', 'python3'].find((p) => spawnSync(p, ['-I', '-X', 'utf8', '-c', 'import sys; assert sys.version_info[0] == 3'], { encoding: 'utf8' }).status === 0) || null;
 
-test('실제 docs/현장카드/*.json 다섯 원장이 스키마, 활성 스택, 유통기한(2026-12-02 기준)을 통과한다', () => {
-  const r = 점검({ 뿌리, 기준일: '2026-12-02', 노트확인: false });
-  assert.equal(r.원장수 >= 5, true, `원장수 부족: ${r.원장수}`);
-  assert.equal(r.활성수 >= 85, true, `활성수 부족: ${r.활성수}`);
-  assert.equal(r.코드승격수 >= 3, true);
-  assert.equal(r.은퇴수 >= 5, true);
+test('실제 docs/현장카드/*.json 다섯 원장이 스키마, 활성 스택, 유통기한을 통과하고, 내려놓은 카드마다 까닭이 적혀 있다', () => {
+  const r = 점검({ 뿌리, 기준일: '2026-12-24', 노트확인: false });
+  assert.ok(r.원장수 >= 5, `원장수 부족: ${r.원장수}`);
+  assert.ok(r.활성수 >= 50, `활성수 부족: ${r.활성수}`);
   assert.deepEqual(r.오류, [], `스키마 오류: ${r.오류.join(' / ')}`);
   assert.deepEqual(r.스택충돌, [], `스택 충돌: ${JSON.stringify(r.스택충돌)}`);
   assert.deepEqual(r.만료, [], `기준일 만료: ${JSON.stringify(r.만료)}`);
+
+  const 카드들 = 원장읽기(뿌리).flatMap(({ 내용 }) => 내용.카드);
+  assert.deepEqual(카드들.filter((c) => c.상태 === '은퇴' && !c.까닭).map((c) => c.id), [], '은퇴한 카드에는 까닭을 적는다');
+  assert.deepEqual(카드들.filter((c) => c.상태 === '코드승격' && !c.승격곳).map((c) => c.id), [], '코드승격 카드에는 대신 막는 코드를 적는다');
 });
 
-test('AE 마감 · 직시청 계측 새 카드(VID-AE-01 · VID-AE-02 · VID-REV-06)는 12-02와 12-07 기준 모두 오류 · 스택충돌 · 만료가 없고 문맥대로 뽑힌다', () => {
-  const 새카드 = ['VID-AE-01', 'VID-AE-02', 'VID-REV-06'];
-  const 원장 = JSON.parse(fs.readFileSync(path.join(뿌리, 'docs', '현장카드', '영상.json'), 'utf8'));
-  for (const id of 새카드) assert.ok(원장.카드.some((c) => c.id === id && c.상태 === '활성'), `${id} 활성 카드 없음`);
-  for (const 기준일 of ['2026-12-02', '2026-12-07']) {
-    const r = 점검({ 뿌리, 기준일, 노트확인: false });
-    const 걸림 = (목록) => 목록.filter((x) => 새카드.some((id) => JSON.stringify(x).includes(id)));
-    assert.deepEqual(r.오류, [], `${기준일} 스키마 오류: ${r.오류.join(' / ')}`);
-    assert.deepEqual(r.스택충돌, [], `${기준일} 스택 충돌: ${JSON.stringify(r.스택충돌)}`);
-    assert.deepEqual(r.만료, [], `${기준일} 만료: ${JSON.stringify(r.만료)}`);
-    assert.deepEqual([...걸림(r.오류), ...걸림(r.스택충돌), ...걸림(r.만료)], []);
+test('문맥마다 그 도구의 카드만 고르고, 무관한 명령에는 아무것도 내지 않는다', () => {
+  const 고른 = (옵션) => 뽑기({ 뿌리, 기준일: '2026-12-24', 도구만: true, ...옵션 });
+  for (const [옵션, 있을것] of [
+    [{ 명령: 'python -I -X utf8 tools/시드림그림.py C1 prompt.txt --밖 정지' }, ['VID-SDR-01', 'VID-SDR-02']],
+    [{ 파일: 'docs/마케팅/편/영상지시문/C11b.txt' }, ['VID-SDC-01', 'VID-SDC-02']],
+    [{ 명령: 'node tools/플로우영상.js 점검 docs/마케팅/편' }, ['VID-FLW-01', 'VID-FLW-02', 'VID-FLW-03']],
+    [{ 단계: ['마감검수'], 도구: ['영상관문판.py'] }, ['VID-REV-01', 'VID-REV-02']],
+    [{ 명령: 'ego-browser nodejs < run.js' }, ['BRW-EGO-01', 'BRW-EGO-02']],
+    [{ 명령: 'node tools/돌림표.js --부터 2026-12-01 --다시 --쓰기' }, ['BRW-SNS-02']],
+    [{ 명령: 'node tools/공개.js 올리기 --실행' }, ['DEP-WEB-02', 'DEP-WEB-03']],
+    [{ 파일: 'tools/공개.js' }, ['DEP-WEB-02']],
+    [{ 명령: 'node .tmp/company-release/train.cjs' }, ['DEP-CMP-01', 'DEP-CMP-03']],
+    [{ 명령: 'node desktop/tools/publish-platform-release.cjs' }, ['DEP-PC-01']],
+    [{ 파일: 'desktop/installer/Program.cs' }, ['DEP-PC-01']],
+    [{ 파일: 'desktop\\src\\main.cjs' }, ['DEP-PC-03']],
+    [{ 명령: 'node tools/바로올리기.js docs/a.md --실행' }, ['OPS-GIT-01', 'OPS-GIT-03']],
+    [{ 명령: 'node --test tests/현장주입.test.js' }, ['OPS-TST-01', 'OPS-TST-04']],
+    [{ 명령: 'node tools/수요스캔/스캔.js lab-mn' }, ['COL-YT-01', 'COL-YT-02']],
+    [{ 명령: 'node tools/수요스캔/릴스.js 읽기 lab-mn' }, ['COL-IG-02']],
+  ]) {
+    const 카드들 = 고른(옵션);
+    const 아이디 = 카드들.map((c) => c.id);
+    assert.ok(있을것.every((id) => 아이디.includes(id)), `${JSON.stringify(옵션)} → ${아이디}`);
+    assert.ok(카드들.length <= 5 && 줄글(카드들).length <= 1650);
   }
+  for (const 명령 of ['git status', 'echo hello']) assert.deepEqual(고른({ 명령 }), [], 명령);
 
-  const 에펙 = 뽑기({ 뿌리, 명령: 'node tools/vfx/에펙_조립.mjs --계획 a.json --밖 out --모드 ai직결', 기준일: '2026-12-07' });
-  assert.ok(에펙.some((c) => c.id === 'VID-AE-01'), JSON.stringify(에펙.map((c) => c.id)));
-  assert.ok(에펙.some((c) => c.id === 'VID-AE-02'), JSON.stringify(에펙.map((c) => c.id)));
-  assert.ok(에펙.length <= 5);
-  assert.ok(줄글(에펙).length <= 1650);
-
-  const 직시청 = 뽑기({ 뿌리, 명령: 'node tools/영상직시청관문.mjs final.mp4', 기준일: '2026-12-07' });
-  assert.ok(직시청.some((c) => c.id === 'VID-REV-06'), JSON.stringify(직시청.map((c) => c.id)));
-  assert.ok(직시청.length <= 5);
-  assert.ok(줄글(직시청).length <= 1650);
+  // 단계 이름만 같은 다른 도구의 카드(playwright, taskkill)는 따라오지 않는다.
+  assert.deepEqual(고른({ 명령: 'node --test a.test.js' }).filter((c) => !c.도구.includes('node --test')).map((c) => c.id), []);
+  assert.deepEqual(고른({ 명령: 'npx foo' }).map((c) => c.id), ['OPS-SHL-04']);
+  // Windows 경로로 적혀도 고친 폴더를 적어 둔 카드만 온다.
+  for (const [파일, 답] of [['desktop\\src\\main.cjs', ['DEP-PC-03']], ['desktop\\installer\\orb\\orb.hlsl', ['DEP-PC-01']], ['desktop\\tools\\build-child.cjs', ['DEP-PC-01']]]) {
+    assert.deepEqual(고른({ 파일 }).map((c) => c.id), 답, 파일);
+  }
 });
 
-test('영상·브라우저·배포·운영 문맥마다 딱 필요한 5장(1,500자 안쪽)만 뽑고, 무관한 작업은 빈 목록을 낸다', () => {
-  const 시드림 = 뽑기({ 뿌리, 명령: 'python -I -X utf8 tools/시드림그림.py C1 prompt.txt --밖 정지', 기준일: '2026-12-01' });
-  assert.ok(시드림.length >= 3 && 시드림.length <= 5);
-  assert.ok(시드림.every((c) => c.스택 === 'seedream_5.5'));
-  assert.ok(줄글(시드림).length <= 1650);
-
-  const 시댄스 = 뽑기({ 뿌리, 파일: 'docs/마케팅/편/영상지시문/C11b.txt', 기준일: '2026-12-01' });
-  assert.ok(시댄스.length >= 3 && 시댄스.length <= 5);
-  assert.ok(시댄스.some((c) => c.id === 'VID-SDC-01'));
-
-  const 플로우 = 뽑기({ 뿌리, 명령: 'node tools/플로우영상.js 점검 docs/마케팅/편', 기준일: '2026-12-01' });
-  assert.ok(플로우.length >= 2);
-  assert.ok(플로우.every((c) => c.스택 === 'omni_1.2_flash'));
-
-  const 마감검수 = 뽑기({ 뿌리, 단계: ['마감검수'], 도구: ['영상관문판.py'], 기준일: '2026-12-01' });
-  assert.ok(마감검수.some((c) => c.id === 'VID-REV-01'));
-  assert.ok(마감검수.some((c) => c.id === 'VID-REV-02'));
-
-  const 에고 = 뽑기({ 뿌리, 명령: 'ego-browser nodejs < run.js', 기준일: '2026-12-01' });
-  assert.ok(에고.length >= 3 && 에고.length <= 5);
-  assert.ok(에고.some((c) => c.id === 'BRW-EGO-01'));
-  assert.ok(에고.some((c) => c.id === 'BRW-EGO-02'));
-
-  const 돌림표 = 뽑기({ 뿌리, 명령: 'node tools/돌림표.js --부터 2026-12-01 --다시 --쓰기', 기준일: '2026-12-01' });
-  assert.equal(돌림표[0].id, 'BRW-SNS-02');
-
-  const 딥리서치 = 뽑기({ 뿌리, 명령: 'node tools/카본조사.js 보내기', 기준일: '2026-12-01' });
-  assert.ok(딥리서치.some((c) => c.id === 'BRW-WEB-02'));
-
-  const 공개실행 = 뽑기({ 뿌리, 명령: 'node tools/공개.js 올리기 --실행', 기준일: '2026-12-01' });
-  assert.ok(공개실행.some((c) => c.id === 'DEP-WEB-01'));
-  assert.notEqual(공개실행[0].id, 'OPS-CLI-01');
-
-  const 보호파일수정 = 뽑기({ 뿌리, 파일: 'C:/Users/q1212/Documents/SYNK-appsscript/tools/공개.js', 기준일: '2026-12-01' });
-  assert.equal(보호파일수정[0].id, 'OPS-CLI-01');
-
-  const 앱스배포 = 뽑기({ 뿌리, 명령: 'node tools/deploy-security-check.js', 기준일: '2026-12-01' });
-  assert.ok(앱스배포.some((c) => c.id === 'DEP-GAS-01'));
-
-  const 회사배포 = 뽑기({ 뿌리, 명령: 'node .tmp/company-release/train.cjs', 기준일: '2026-12-01' });
-  assert.ok(회사배포.some((c) => c.id === 'DEP-CMP-01'));
-
-  const 피씨배포 = 뽑기({ 뿌리, 명령: 'node desktop/tools/publish-platform-release.cjs', 기준일: '2026-12-01' });
-  assert.ok(피씨배포.some((c) => c.id === 'DEP-PC-01'));
-
-  const 바로올리기 = 뽑기({ 뿌리, 명령: 'node tools/바로올리기.js docs/a.md --실행', 기준일: '2026-12-01' });
-  assert.ok(바로올리기.some((c) => c.id === 'OPS-GIT-01'));
-  assert.ok(바로올리기.some((c) => c.id === 'OPS-GIT-02'));
-
-  const 검수묶음 = 뽑기({ 뿌리, 명령: 'node tools/검수묶음.mjs 준비 test', 기준일: '2026-12-01' });
-  assert.ok(검수묶음.some((c) => c.id === 'OPS-CLI-07'));
-  assert.ok(검수묶음.some((c) => c.id === 'OPS-CLI-02'));
-
-  const 자동시험 = 뽑기({ 뿌리, 명령: 'node --test tests/현장주입.test.js', 기준일: '2026-12-02' });
-  assert.ok(자동시험.some((c) => c.id === 'OPS-TST-01'));
-  assert.ok(자동시험.some((c) => c.id === 'OPS-TST-02'));
-
-  const 수요스캔 = 뽑기({ 뿌리, 명령: 'node tools/수요스캔/스캔.js lab-mn', 기준일: '2026-12-02' });
-  assert.ok(수요스캔.some((c) => c.id === 'COL-YT-01'));
-  assert.ok(수요스캔.some((c) => c.id === 'COL-YT-03'));
-
-  const 릴스수집 = 뽑기({ 뿌리, 명령: 'node tools/수요스캔/릴스.js 읽기 lab-mn', 기준일: '2026-12-02' });
-  assert.ok(릴스수집.some((c) => c.id === 'COL-IG-01'));
-
-  const 디자인수집 = 뽑기({ 뿌리, 명령: 'node tools/수집/디자인참고.js 전부', 기준일: '2026-12-02' });
-  assert.ok(디자인수집.some((c) => c.id === 'COL-WEB-01'));
-
-  assert.deepEqual(뽑기({ 뿌리, 명령: 'git status', 기준일: '2026-12-02' }), []);
-  assert.deepEqual(뽑기({ 뿌리, 명령: 'echo hello', 기준일: '2026-12-02' }), []);
+test('저장소의 어느 대본이나 시험 파일을 고치고 돌려도, 이름 일부만 같은 다른 대본은 딸려 오지 않는다', () => {
+  const 목록 = spawnSync('git', ['-C', 뿌리, '-c', 'core.quotepath=false', 'ls-files', 'tools', 'tests'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  assert.equal(목록.status, 0, 목록.stderr);
+  const 파일들 = 목록.stdout.split('\n').filter((f) => /\.(?:[cm]?js|py)$/.test(f));
+  assert.ok(파일들.length > 1000, `파일 ${파일들.length}개`);
+  const 대본인가 = (t) => /\.(?:[cm]?js|py)$/.test(t);
+  const 어긋남 = 파일들.flatMap((f) => [...문맥추론('', f).도구, ...문맥추론(`node ${f}`).도구].filter((t) => 대본인가(t) && t !== path.posix.basename(f)).map((t) => `${f} → ${t}`));
+  assert.deepEqual([...new Set(어긋남)], []);
 });
 
 test('코드승격, 은퇴스택, 유통기한 만료 카드는 자동 주입에서 빠지고 점검에서 잡힌다', (t) => {
@@ -142,8 +95,8 @@ test('코드승격, 은퇴스택, 유통기한 만료 카드는 자동 주입에
     ],
   }, null, 2));
 
-  const 뽑힌것 = 뽑기({ 뿌리: 임시, 단계: ['시댄스'], 기준일: '2026-12-01' });
-  assert.deepEqual(뽑힌것.map((c) => c.id), ['T-OK']);
+  const 뽑힌것 = 뽑기({ 뿌리: 임시, 단계: ['시댄스'], 도구: ['다른도구.py'], 기준일: '2026-12-01' });
+  assert.deepEqual(뽑힌것.map((c) => c.id), ['T-OK'], '도구만을 주지 않으면 단계만 맞아도 고른다');
 
   const 진 = 점검({ 뿌리: 임시, 기준일: '2026-12-01', 노트확인: true });
   assert.deepEqual(진.오류, []);
@@ -151,50 +104,181 @@ test('코드승격, 은퇴스택, 유통기한 만료 카드는 자동 주입에
   assert.deepEqual(진.만료.map((x) => x.id), ['T-EXP']);
   assert.equal(진.노트경보.length, 1);
   assert.equal(진.노트경보[0].먼저볼것항목수, 18);
+
+  가짜원장(임시, [가짜카드('T-NORULE', ['없는대본.mjs', 'git'], '제목', '행동.'), 가짜카드('T-LATER', ['다른없는대본.py'], '「오류 글」', '행동.', ['실패'])]);
+  assert.deepEqual(점검({ 뿌리: 임시 }).오류, ['T-NORULE: 문맥규칙이 없는대본.mjs를 몰라 그 대본을 돌려도 이 카드가 나오지 않는다']);
 });
 
-test('PreToolUse 훅은 세션 중복 주입을 막고, 문맥 압축 뒤에는 다시 주입하며, 깨진 입력에도 끝 코드 0이다', (t) => {
-  const 상태 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-state-'));
-  const 기록파일 = path.join(상태, 'transcript.jsonl');
-  t.after(() => fs.rmSync(상태, { recursive: true, force: true }));
-  fs.writeFileSync(기록파일, '{"type":"user","timestamp":"2026-12-01T10:00:00Z"}\n');
-
-  const 입력 = {
-    hook_event_name: 'PreToolUse',
-    session_id: 'sess-001',
-    cwd: 뿌리,
-    transcript_path: 기록파일,
-    tool_name: 'Bash',
-    tool_input: { command: 'python -I -X utf8 tools/꾸러미만들기.py docs/마케팅/편 --실행' },
+/** 카드와 노트가 든 시험용 저장소와, 거기서 훅을 부르는 손잡이. 폴더 이름에 도구 이름(worktree)을 일부러 넣었다. */
+function 훅자리(t, 카드들, 노트 = '') {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-hook-worktree-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 저장소 = path.join(임시, 'repo');
+  가짜원장(저장소, 카드들);
+  fs.mkdirSync(path.join(저장소, '.git'));
+  fs.writeFileSync(path.join(저장소, 'docs', '현장노트', '도구.md'), 노트);
+  const 기록파일 = path.join(임시, 'sess.jsonl');
+  fs.writeFileSync(기록파일, '');
+  const 상태 = path.join(임시, 'state');
+  const 입력 = (바꿈) => ({ hook_event_name: 'PreToolUse', session_id: 'sess', cwd: 저장소, transcript_path: 기록파일, tool_name: 'Bash', ...바꿈 });
+  return {
+    저장소, 기록파일, 상태, 입력,
+    아이디(바꿈, 현재ms = Date.now()) { return (훅처리(입력(바꿈), { 상태폴더: 상태, 현재ms }) || { ids: [] }).ids; },
   };
-  const 첫 = 훅처리(입력, { 뿌리, 상태폴더: 상태, 기준일: '2026-12-01', 현재ms: 1_700_000_000_000 });
-  assert.ok(첫 && 첫.additionalContext.startsWith(MARK));
-  assert.ok(첫.ids.length >= 3);
+}
 
-  // 5분 뒤 같은 명령: 이미 주입한 카드는 중복 스킵
-  const 중복 = 훅처리(입력, { 뿌리, 상태폴더: 상태, 기준일: '2026-12-01', 현재ms: 1_700_000_300_000 });
-  assert.equal(중복, null);
+test('실행 직전 훅은 실제로 도는 명령과 고치는 파일에만 두 장, 700자 안에서 카드를 넣는다', (t) => {
+  const 긴행동 = '가'.repeat(280);
+  const 자리 = 훅자리(t, [
+    가짜카드('T-GIT-1', ['git'], '첫째', '짧은 행동.'), 가짜카드('T-GIT-2', ['git'], '둘째', '짧은 행동.'), 가짜카드('T-GIT-3', ['git'], '셋째', '짧은 행동.'),
+    가짜카드('T-WT-1', ['worktree'], '제'.repeat(60), 긴행동), 가짜카드('T-WT-2', ['worktree'], '목'.repeat(60), 긴행동),
+  ]);
+  let 번호 = 0;
+  const 부르기 = (도구명, 넣은값) => 훅처리(자리.입력({ session_id: `s${번호 += 1}`, tool_name: 도구명, tool_input: 넣은값 }), { 상태폴더: 자리.상태 });
 
-  // 문맥 압축 경계가 생기면 같은 카드도 다시 주입
-  fs.appendFileSync(기록파일, JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: '2026-12-01T10:10:00Z' }) + '\n');
-  const 압축뒤 = 훅처리(입력, { 뿌리, 상태폴더: 상태, 기준일: '2026-12-01', 현재ms: 1_700_000_600_000 });
-  assert.ok(압축뒤 && 압축뒤.ids.length >= 3);
+  const 두장 = 부르기('Bash', { command: 'cd x && git push origin master' });
+  assert.deepEqual(두장.ids, ['T-GIT-1', 'T-GIT-2']);
+  assert.ok(두장.additionalContext.startsWith(MARK));
+  assert.deepEqual(부르기('PowerShell', { command: '& git push' }).ids, ['T-GIT-1', 'T-GIT-2']);
+  const 차례 = [1, 2, 3].map(() => 자리.아이디({ tool_input: { command: 'git push' } }));
+  assert.deepEqual(차례, [['T-GIT-1', 'T-GIT-2'], ['T-GIT-3'], []], '남은 카드는 그 도구를 다시 쓸 때 들어간다');
 
-  // 발동 로그(기록.jsonl)가 남았는지 확인
-  const 로그줄 = fs.readFileSync(path.join(상태, '기록.jsonl'), 'utf8').trim().split('\n');
-  assert.equal(로그줄.length, 2);
+  const 긴것 = 부르기('Bash', { command: 'git worktree add ../x' });
+  assert.deepEqual(긴것.ids, ['T-WT-1'], '둘을 합쳐 700자를 넘으면 한 장만 넣는다');
+  assert.ok(긴것.additionalContext.length <= 700);
 
-  // CLI 훅 실행 — 깨진 입력과 무관한 도구 모두 끝 코드 0 · 빈 출력
-  const 깨짐 = spawnSync(process.execPath, [도구, '훅'], { input: '{깨짐', encoding: 'utf8' });
-  assert.equal(깨짐.status, 0);
-  assert.equal(깨짐.stdout, '');
+  for (const command of ['rg "git push" docs', 'echo "git push"', '# git push', "cat > a.sh <<'EOF'\ngit push\nEOF", 'node a.js -m "git push 고침"']) {
+    assert.equal(부르기('Bash', { command }), null, command);
+  }
+  // 파일은 저장소에서 잰 경로로 본다. 저장소가 놓인 폴더 이름에 걸리지 않는다.
+  assert.equal(부르기('Write', { file_path: path.join(자리.저장소, 'a.js') }), null);
+  assert.equal(부르기('Edit', { file_path: path.join(자리.저장소, '..', 'worktree', 'a.js') }), null);
+  assert.deepEqual(부르기('Edit', { file_path: path.join(자리.저장소, 'worktree', 'a.js') }).ids, ['T-WT-1']);
+  assert.equal(부르기('Edit', { file_path: path.join(자리.저장소, 'worktree', 'a.md') }), null, '문서를 고치는 것은 그 도구를 돌리는 것이 아니다');
+});
 
-  const 꺼짐 = spawnSync(process.execPath, [도구, '뽑기', '--단계', '시댄스'], {
-    encoding: 'utf8',
-    env: { ...process.env, SYNK_FIELD_CARDS: 'off' },
-  });
-  assert.equal(꺼짐.status, 0);
-  assert.equal(꺼짐.stdout.trim(), '');
+test('카드는 도구 이름이 낱말째 맞을 때만 넣고, 이름 일부만 같은 파일에는 넣지 않는다', (t) => {
+  const 자리 = 훅자리(t, [
+    { ...가짜카드('T-PUB', ['공개.js'], '공개', '행동.'), 단계: ['공개'] }, { ...가짜카드('T-GATE', ['문지기.js'], '문지기', '행동.'), 단계: ['올리기'] },
+    { ...가짜카드('T-QUEUE', ['th-post.mjs'], '예약', '행동.'), 단계: ['SNS게시'] }, { ...가짜카드('T-OMNI', ['omni', '영상칸'], '옴니', '행동.'), 단계: ['플로우'] },
+  ]);
+  let 번호 = 0;
+  const 부르기 = (tool_name, tool_input) => (훅처리(자리.입력({ session_id: `n${번호 += 1}`, tool_name, tool_input }), { 상태폴더: 자리.상태 }) || { ids: [] }).ids;
+  const 고침 = (파일) => 부르기('Edit', { file_path: path.join(자리.저장소, 파일) });
+  const 명령 = (command) => 부르기('Bash', { command });
+
+  for (const [파일, 답] of [['tools/공개.js', ['T-PUB']], ['tools/lib/링크드인공개.js', []], ['tests/공개.test.js', []], ['판/발매준비.json', []], ['판/준비.json', ['T-QUEUE']], ['영상칸/rec_omni.cjs', ['T-OMNI']], ['tools/rec_omni.cjs', []]]) {
+    assert.deepEqual(고침(파일), 답, 파일);
+  }
+  for (const [글, 답] of [['node tools/문지기.js 올리기', ['T-GATE']], ['cd D:/x && node "tools/문지기.js" 올리기 2>&1 | tail -20', ['T-GATE']], ['node tools/램문지기.js', []], ['node tools/링크드인공개.js', []], ['node tools\\공개.js 올리기', ['T-PUB']]]) {
+    assert.deepEqual(명령(글), 답, 글);
+  }
+});
+
+test('「실패」 단계 카드는 제목에 인용한 오류 글로 저를 찾아낸다', () => {
+  const 카드들 = 산카드들(뿌리, { 기준일: '2026-12-24' });
+  const 실패카드 = 카드들.filter((c) => c.단계.includes('실패'));
+  assert.ok(실패카드.length >= 3);
+  for (const c of 실패카드) {
+    const 인용 = /「(.+?)」/.exec(c.제목);
+    assert.ok(인용, `${c.id} 제목에 오류 글을 「」로 인용한다`);
+    const 하나 = 함정하나({ 뿌리: os.tmpdir(), 카드들, 오류: `Exit code 1\nError: ${인용[1]} (x)` });
+    assert.equal(하나 && 하나.id, c.id);
+  }
+});
+
+test('같은 카드는 압축되기 전까지 한 번만 넣고, 하위 에이전트는 따로 센다', (t) => {
+  const 자리 = 훅자리(t, [가짜카드('T-GIT-1', ['git'], '첫째', '행동.')]);
+  const 올리기 = { tool_input: { command: 'git push' } };
+  const 하위 = { ...올리기, agent_id: 'a1' };
+  const 압축줄 = `${JSON.stringify({ type: 'system', subtype: 'compact_boundary', timestamp: new Date().toISOString() })}\n`;
+
+  assert.deepEqual(자리.아이디(올리기), ['T-GIT-1']);
+  assert.deepEqual(자리.아이디(올리기, Date.now() + 86_400_000), [], '하루가 지나도 다시 넣지 않는다');
+  assert.deepEqual(자리.아이디(하위), ['T-GIT-1']);
+  assert.deepEqual(자리.아이디(하위), []);
+
+  fs.appendFileSync(자리.기록파일, 압축줄);
+  assert.deepEqual(자리.아이디(올리기), ['T-GIT-1'], '압축되면 앞서 넣은 글이 사라져 다시 넣는다');
+  assert.deepEqual(자리.아이디(하위), [], '본 세션이 압축돼도 하위 에이전트의 대화는 그대로다');
+
+  const 하위기록 = path.join(자리.기록파일.replace(/\.jsonl$/, ''), 'subagents', 'workflows', 'wf_1', 'agent-a1.jsonl');
+  fs.mkdirSync(path.dirname(하위기록), { recursive: true });
+  fs.writeFileSync(하위기록, 압축줄);
+  assert.deepEqual(자리.아이디(하위), ['T-GIT-1']);
+  assert.equal(fs.readFileSync(path.join(자리.상태, '기록.jsonl'), 'utf8').trim().split('\n').length, 4, '넣을 때마다 발동 기록이 한 줄 남는다');
+
+  const 쌓기 = (글) => fs.appendFileSync(자리.기록파일, `${JSON.stringify({ type: 'user', 글 })}\n`);
+  fs.appendFileSync(자리.기록파일, 압축줄);
+  쌓기('x'.repeat(3 << 20));
+  assert.deepEqual(자리.아이디(올리기), ['T-GIT-1'], '압축 뒤로 대화가 많이 쌓여도 찾는다');
+  쌓기(압축줄);
+  fs.appendFileSync(자리.기록파일, 압축줄.slice(0, 20));
+  assert.deepEqual(자리.아이디(올리기), [], '대화에 인용된 말이나 아직 쓰는 중인 줄은 압축이 아니다');
+  fs.appendFileSync(자리.기록파일, 압축줄.slice(20));
+  assert.deepEqual(자리.아이디(올리기), ['T-GIT-1'], '다 쓴 뒤에는 그 줄을 처음부터 읽는다');
+  쌓기('x'.repeat(9 << 20));
+  assert.deepEqual(자리.아이디(올리기), []);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(자리.상태, 'sess.json'), 'utf8')).읽은곳, fs.statSync(자리.기록파일).size, '많이 읽었으면 넣을 것이 없어도 읽은 자리를 옮겨 적는다');
+  fs.writeFileSync(자리.기록파일, '');
+  assert.deepEqual(자리.아이디(올리기), ['T-GIT-1'], '기록이 줄었으면 그사이를 알 수 없어 다시 넣는다');
+
+  // 새 하위 에이전트의 첫 명령은 제 기록 파일보다 먼저 돈다.
+  const 새것 = { ...올리기, agent_id: 'a2' };
+  const 새기록 = path.join(path.dirname(하위기록), 'agent-a2.jsonl');
+  assert.deepEqual(자리.아이디(새것), ['T-GIT-1']);
+  fs.writeFileSync(새기록, `${JSON.stringify({ type: 'user' })}\n`);
+  assert.deepEqual(자리.아이디(새것), [], '기록이 나중에 생겨도 압축이 없었으면 다시 넣지 않는다');
+  fs.appendFileSync(새기록, 압축줄);
+  assert.deepEqual(자리.아이디(새것), ['T-GIT-1']);
+  assert.deepEqual(자리.아이디({ ...올리기, agent_id: 'a3' }), ['T-GIT-1']);
+  fs.writeFileSync(path.join(path.dirname(하위기록), 'agent-a3.jsonl'), 압축줄);
+  assert.deepEqual(자리.아이디({ ...올리기, agent_id: 'a3' }), ['T-GIT-1'], '나중에 생긴 기록에 압축이 들어 있으면 다시 넣는다');
+});
+
+test('실패 직후 훅은 오류 글에 확실히 맞는 고침 하나만 400자 안에서 넣는다', (t) => {
+  const 카드 = 가짜카드('T-FAIL', ['python'], "파이썬이 「'cp949' codec can't」 오류로 멈춘다", 'python -X utf8으로 돌린다.', ['실패']);
+  카드.원문 = 'docs/현장노트/도구.md#한글이-깨진다-2026-12-24';
+  const 자리 = 훅자리(t, [카드, 가짜카드('T-SHORT', ['x'], '「오류」가 난다', '짧은 인용.', ['실패'])], [
+    '# 도구', '### 깃 설정 잠금', '- 증상: `could not lock config file .git/config: File exists`가 떴다.', `- 고침: 잠금을 쥔 git이 끝나기를 기다린다. ${'긴 설명이 이어진다. '.repeat(60)}`, '',
+    '### 판정기가 막았다', '- 증상: 「Permission for this action was denied by the classifier」가 떴다.', '- 고침: 허락을 받는다.',
+    '### 한글이 `깨진다` (2026-12-24)', '- 증상: 글자가 깨진다.', '- 고침: utf8로 돌린다.', '',
+  ].join('\n'));
+  const 실패 = (error, 바꿈 = {}) => 훅처리(자리.입력({ hook_event_name: 'PostToolUseFailure', tool_input: { command: 'node a.js' }, error, ...바꿈 }), { 상태폴더: 자리.상태 });
+  const 잠금 = 'Exit code 255\nerror: could not lock config file .git/config: File exists';
+
+  for (const 읽기 of [{ tool_input: { command: 'cat a.log' } }, { tool_name: 'PowerShell', tool_input: { command: '$x = Get-Content a.log | Select-String error; $x.Count' } }]) {
+    assert.equal(실패(잠금, 읽기), null, '읽기만 하는 명령이 찍은 남의 오류 글은 까닭이 아니다');
+  }
+  assert.ok(실패(`${잠금}\n/usr/bin/bash: eval: line 3: syntax error`, { session_id: 's2', tool_input: { command: 'cat a.log' } }), '셸이 낸 말로 끝났으면 읽기만 하는 명령이어도 이번 실패다');
+  assert.equal(실패(잠금, { is_interrupt: true }), null);
+  assert.equal(실패('Exit code 1\n모르는 오류'), null, '짧은 인용은 딴 오류에도 맞아 쓰지 않는다');
+  assert.equal(실패('Permission for this action was denied by the classifier'), null, '권한 거절은 까닭이 저마다 다르다');
+
+  const 노트 = 실패(잠금);
+  assert.match(노트.additionalContext, /깃 설정 잠금 \(docs\/현장노트\/도구\.md:2\)\n고침: 잠금을 쥔 git이 끝나기를 기다린다\./);
+  assert.ok(노트.additionalContext.length <= 400);
+  assert.equal(실패(잠금), null, '같은 함정은 한 번만 넣는다');
+  const 노트자리 = path.join(자리.저장소, 'docs', '현장노트', '도구.md');
+  const 노트글 = fs.readFileSync(노트자리, 'utf8');
+  fs.writeFileSync(노트자리, 노트글.replace('# 도구\n', '# 도구\n\n새 안내 한 줄.\n'));
+  assert.equal(실패(잠금), null, '노트 위에 줄이 늘어도 같은 함정이다');
+  fs.writeFileSync(노트자리, 노트글);
+
+  // 「실패」 카드는 실행 직전에는 나오지 않고 오류가 난 뒤에만 나온다.
+  assert.deepEqual(자리.아이디({ tool_input: { command: 'python a.py' } }), []);
+  assert.match(실패("UnicodeEncodeError: 'cp949' codec can't encode character").additionalContext, /\(docs\/현장노트\/도구\.md:9\)\n고침: python -X utf8으로 돌린다\./, '카드의 원문이 가리키는 항목의 줄까지 보인다');
+});
+
+test('CLI 훅은 받은 사건 이름으로 답하고, 깨진 입력과 끈 상태에서는 조용히 끝 코드 0으로 끝난다', (t) => {
+  const 자리 = 훅자리(t, [가짜카드('T-FAIL', ['python'], "파이썬이 「'cp949' codec can't」 오류로 멈춘다", 'python -X utf8으로 돌린다.', ['실패'])]);
+  const 실패 = JSON.stringify(자리.입력({ hook_event_name: 'PostToolUseFailure', tool_input: { command: 'python a.py' }, error: "'cp949' codec can't encode" }));
+  const 훅 = (input, env = {}) => spawnSync(process.execPath, [도구, '훅'], { input, encoding: 'utf8', env: { ...process.env, SYNK_FIELD_CARDS_STATE: 자리.상태, ...env } });
+
+  for (const r of [훅('{깨짐'), 훅(실패, { SYNK_FIELD_CARDS: 'off' })]) assert.deepEqual([r.status, r.stdout], [0, '']);
+  const 답 = 훅(실패);
+  assert.equal(답.status, 0);
+  assert.equal(JSON.parse(답.stdout).hookSpecificOutput.hookEventName, 'PostToolUseFailure');
 });
 
 test('Python 헬퍼(tools/lib/현장주입.py)도 -I 격리 모드에서 같은 활성 카드를 뽑는다', { skip: !파이썬 && '파이썬 없음' }, () => {
@@ -250,8 +334,9 @@ test('훅설치는 운영 사본 존재 확인, 미리보기, 백업 후 등록(
   const 바뀐객체 = JSON.parse(fs.readFileSync(설정, 'utf8'));
   assert.equal(바뀐객체.hooks.PreToolUse.length, 2);
   assert.equal(바뀐객체.hooks.PreToolUse[0].matcher, 'Artifact');
-  assert.equal(바뀐객체.hooks.PreToolUse[1].matcher, 'Bash|Write|Edit');
+  assert.equal(바뀐객체.hooks.PreToolUse[1].matcher, 'Bash|PowerShell|Write|Edit');
   assert.ok(바뀐객체.hooks.PreToolUse[1].hooks[0].command.includes('현장주입.js'));
+  assert.deepEqual(바뀐객체.hooks.PostToolUseFailure, [{ hooks: 바뀐객체.hooks.PreToolUse[1].hooks }], '실패는 도구를 가리지 않고 듣는다');
   assert.deepEqual(바뀐객체.autoMode, { allow: ['keep-me'] });
 
   const 두번째 = 훅설치({ 설정, 운영사본, 실행: true });

@@ -10,9 +10,9 @@ const { trackItems, cacheDirectory } = require('../operations-home/source-state.
 const { targets } = require('../operations-home/resume');
 const { readClaude: officialClaude } = require('../operations-home/native-status');
 const { 머리읽기, 대상나누기 } = require('../참고카드_목록');
+const { 지금: TRACK, 트랙들 } = require('../lib/트랙파일.js');
 
 const ROOT = path.resolve(__dirname, '../..');
-const TRACK = 'docs/_ops/트랙.md';
 const CARDS = 'docs/참고카드/카드';
 const MAX_TEXT = 3900;
 const MAX_CARD_FILES = 500;
@@ -103,9 +103,13 @@ function readText(root, relative, maxBytes) {
 
 function readTrack(root, matches) {
   try {
-    const document = readText(root, TRACK, 3_000_000);
-    if (!/^#\s+\S/m.test(document.content)) throw new Error('FORMAT');
-    const all = trackItems(document.content);
+    let modifiedAt = '';
+    const all = 트랙들.filter(file => file === TRACK || fs.existsSync(path.join(root, file))).flatMap(file => {
+      const document = readText(root, file, 3_000_000);
+      if (!/^#\s+\S/m.test(document.content)) throw new Error('FORMAT');
+      if (document.modifiedAt > modifiedAt) modifiedAt = document.modifiedAt;
+      return trackItems(document.content).map(row => ({ ...row, file }));
+    });
     const seen = new Map();
     const snapshotItems = all.slice(0, 2000).map(row => {
       const stableTitle = row.title.normalize('NFC').replace(/\([^)]*\d{1,2}-\d{1,2}[^)]*\)/g, '').replace(/\s+/g, ' ').trim();
@@ -122,10 +126,10 @@ function readTrack(root, matches) {
     });
     const found = all.filter(row => matches(row.heading + ' ' + row.text));
     return {
-      available: true, file: TRACK, modifiedAt: document.modifiedAt, total: all.length,
+      available: true, file: TRACK, modifiedAt, total: all.length,
       matched: found.length, omitted: Math.max(0, found.length - 6),
       items: found.slice(0, 6).map(row => ({
-        line: row.line, title: plain(row.title, 100), heading: plain(row.heading, 70),
+        file: row.file, line: row.line, title: plain(row.title, 100), heading: plain(row.heading, 70),
         summary: plain(row.text.replace(/^\*\*[^]*?\*\*\s*/, ''), 250),
         status: '문서 기록 · 현재 실행 미확인',
       })),
@@ -233,7 +237,7 @@ function formatStatus(report) {
   if (!track.available) lines.push(track.error);
   else {
     lines.push(`문서 수정 ${seoul(track.modifiedAt)} · 일치 ${track.matched}/${track.total}개`);
-    for (const item of track.items) lines.push(`- ${item.title} (${item.line}행)\n  ${item.summary || '상세 내용은 원문에서 확인하세요.'}`);
+    for (const item of track.items) lines.push(`- ${item.title} (${path.posix.basename(item.file)} ${item.line}행)\n  ${item.summary || '상세 내용은 원문에서 확인하세요.'}`);
     if (!track.matched) lines.push('관련 기록을 찾지 못했습니다. 완료나 할 일 없음의 근거는 아닙니다.');
     if (track.omitted) lines.push(`그 밖에 ${track.omitted}개 · 검색어로 좁혀 보세요.`);
   }

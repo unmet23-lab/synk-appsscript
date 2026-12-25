@@ -175,6 +175,19 @@ test('CLI는 모르는 플래그·추가 인자를 거부하며 셸로 넘기지
   }
 });
 
+test('기다리는 일과 나중에 할 일도 함께 찾고, 줄이 다른 장으로 옮겨 가도 같은 기록으로 본다', async t => {
+  const root = fixture(t, { track: '# 트랙\n## 앱\n- **WORLD:** 휴대폰 확인\n- **바람길:** 듣기\n' });
+  const before = await readStatus(inputs(root, { query: '바람길' }));
+  fs.mkdirSync(path.join(root, 'docs/_ops/보관'));
+  fs.writeFileSync(path.join(root, 'docs/_ops/트랙.md'), '# 트랙\n## 앱\n- **WORLD:** 휴대폰 확인\n');
+  fs.writeFileSync(path.join(root, 'docs/_ops/보관/트랙_기다림.md'), '# 기다리는 일\n## 앱\n- **바람길:** 듣기\n');
+  const after = await readStatus(inputs(root, { query: '바람길' }));
+  assert.equal(after.documents.track.total, 2);
+  assert.equal(after.documents.track.items[0].file, 'docs/_ops/보관/트랙_기다림.md');
+  assert.match(after.text, /바람길 \(트랙_기다림\.md 3행\)/);
+  for (const key of ['id', 'fingerprint']) assert.equal(after.snapshot.track.items[1][key], before.snapshot.track.items[1][key]);
+});
+
 test('변경 비교 snapshot은 처음 여섯 트랙·네 카드 이후까지 포함한다', async t => {
   const root = fixture(t, {
     track: '# 트랙\n## 앱\n' + Array.from({ length: 12 }, (_, i) => `- **WORLD ${i}:** ${'본문'.repeat(200)} 끝 ${i}\n`).join(''),

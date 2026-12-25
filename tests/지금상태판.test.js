@@ -69,7 +69,7 @@ test('지금과 두 기준 판의 결정·트랙을 git show로 읽은 행과 �
   assert.equal(파싱, 5);
   const 사본 = path.join(작업, 'copy', 'tools');
   fs.mkdirSync(path.join(사본, 'lib'), { recursive: true });
-  for (const 경로 of ['지금상태.js', 'lib/지금상태판.js', 'lib/표.js']) {
+  for (const 경로 of ['지금상태.js', 'lib/지금상태판.js', 'lib/표.js', 'lib/트랙파일.js']) {
     fs.copyFileSync(path.join(__dirname, '../tools', 경로), path.join(사본, 경로));
   }
   fs.appendFileSync(path.join(사본, 'lib', '표.js'), '\n// 파서 원천이 바뀐다.\n');
@@ -80,6 +80,7 @@ test('지금과 두 기준 판의 결정·트랙을 git show로 읽은 행과 �
   fs.writeFileSync(막힌폴더, '파일이 놓인 자리');
   assert.deepEqual(읽기({ 상태폴더: 막힌폴더 }), 예상, '캐시를 만들 수 없어도 git의 행을 쓴다');
   assert.deepEqual(읽기({ 기준: 밖기준, 밖기준 }).트랙기준, [], '과거 판에 문서가 없다');
+  assert.deepEqual(읽기({ 기준: 밖기준, 밖기준 }).트랙기준, [], '없다고 적어 둔 문서도 빈 행이다');
   assert.equal(읽기({ 밖기준: 기준 }).결정기준밖, undefined);
   assert.equal(읽기({ 판: 'HEAD' }).판시각, 판때('HEAD'));
   for (const 대상 of [기준, 판]) {

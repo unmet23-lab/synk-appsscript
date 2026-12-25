@@ -16,5 +16,8 @@ module.exports = Object.freeze({
   새줄바이트: Object.freeze({
     'docs/_ops/결정.md': 2048,
     'docs/_ops/트랙.md': 2048,
+    'docs/_ops/보관/트랙_기다림.md': 2048,
+    'docs/_ops/보관/트랙_후속.md': 2048,
+    'docs/_ops/관문_자동화.md': 2048,
   }),
 });

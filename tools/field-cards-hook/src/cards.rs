@@ -1,6 +1,7 @@
 //! `원장읽기` · `스택판정` · `만료판정` · `뽑기` · `한줄모양` · `줄글`.
 
 use crate::js::{cmp_utf16, js_trim, locale_compare, parse_ymd, parse_ymd_str, to_js_string, truthy, utf16_len, MS_PER_DAY};
+use crate::rules::{comparable, named};
 use serde_json::Value;
 use std::borrow::Borrow;
 use std::fs;
@@ -96,6 +97,25 @@ pub fn expired(card: &Value, ledger: &Value, today: &str) -> bool {
     }
 }
 
+/// 원장 하나에서 지금 꽂아도 되는 카드(`산카드들`의 거르기).
+fn live<'a>(ledger: &'a Value, today: &'a str) -> impl Iterator<Item = &'a Value> {
+    let cards = ledger.get("카드").and_then(Value::as_array).into_iter().flatten();
+    cards.filter(move |c| {
+        c.is_object()
+            && c.get("상태").and_then(|s| s.as_str()) == Some("활성")
+            && stack_valid(c, ledger)
+            && !expired(c, ledger, today)
+    })
+}
+
+/// `산카드들(뿌리, { 기준일 })`
+pub fn live_cards(ledgers: &[Value], today: &str) -> Vec<Value> {
+    ledgers.iter().flat_map(|l| live(l, today)).cloned().collect()
+}
+
+/// 오류가 난 뒤에만 쓸모가 있는 카드의 단계. 실행 직전에는 꽂지 않는다.
+const FAILURE_STAGE: &str = "실패";
+
 /// `한줄모양(카드)`
 pub fn line_of(card: &Value) -> String {
     format!(
@@ -116,29 +136,19 @@ pub fn render(cards: &[Value], mark: &str, lead: &str) -> String {
     out
 }
 
-/// `뽑기({ 뿌리, 명령, 파일, 최대: 5, 최대글자: 1500, 기준일 })`의 점수·정렬·길이 상한. 단계·도구는 `문맥추론` 결과.
-pub fn pick_from(
-    ledgers: &[Value],
-    stages: &[&str],
-    tools: &[&str],
-    command: &str,
-    file: &str,
-    today: &str,
-) -> Result<Vec<Value>, Abort> {
-    pick_with_limit(ledgers, stages, tools, command, file, today, MAX_CARDS)
-}
-
-pub fn pick_with_limit(
+/// `맞는카드({ 뿌리, 명령, 파일, 기준일, 도구만 })`: 맞는 카드를 점수가 높은 차례로 모두. 단계·도구는 `문맥추론` 결과.
+/// `tool_only`면 단계 이름만 같은 다른 도구의 카드를 뺀다.
+pub fn matching(
     ledgers: impl IntoIterator<Item = impl Borrow<Value>>,
     stages: &[&str],
     tools: &[&str],
     command: &str,
     file: &str,
     today: &str,
-    max_cards: usize,
+    tool_only: bool,
 ) -> Result<Vec<Value>, Abort> {
     let tools_lc: Vec<String> = tools.iter().map(|t| t.to_lowercase()).collect();
-    let raw_text = format!("{} {}", command, file).to_lowercase();
+    let raw_text = comparable(command, file);
 
     struct Cand {
         card: Value,
@@ -152,22 +162,19 @@ pub fn pick_with_limit(
         if ledger.is_null() {
             return Err(Abort);
         }
-        let cards = match ledger.get("카드") {
-            Some(Value::Array(a)) if ledger.is_object() => a,
-            _ => continue,
-        };
-        for c in cards {
-            if !c.is_object() || c.get("상태").and_then(|s| s.as_str()) != Some("활성") {
-                continue;
-            }
-            if !stack_valid(c, ledger) || expired(c, ledger, today) {
+        for c in live(ledger, today) {
+            let card_stages: Vec<&str> = match c.get("단계") {
+                Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
+                _ => Vec::new(),
+            };
+            if card_stages.contains(&FAILURE_STAGE) && !stages.contains(&FAILURE_STAGE) {
                 continue;
             }
             let mut score = 0i64;
             if let Some(Value::Array(card_tools)) = c.get("도구") {
                 for t in card_tools {
                     let t = to_js_string(Some(t)).to_lowercase();
-                    let direct = utf16_len(&t) >= 4 && raw_text.contains(&t);
+                    let direct = utf16_len(&t) >= 4 && named(&raw_text, &t);
                     if tools_lc.contains(&t) {
                         score += if direct { 14 } else { 10 };
                     } else if direct {
@@ -175,15 +182,10 @@ pub fn pick_with_limit(
                     }
                 }
             }
-            if let Some(Value::Array(card_stages)) = c.get("단계") {
-                for s in card_stages {
-                    if let Some(s) = s.as_str() {
-                        if stages.contains(&s) {
-                            score += 5;
-                        }
-                    }
-                }
+            if tool_only && score == 0 {
+                continue;
             }
+            score += 5 * card_stages.iter().filter(|s| stages.contains(*s)).count() as i64;
             if score <= 0 {
                 continue;
             }
@@ -206,18 +208,30 @@ pub fn pick_with_limit(
             .then(b.checked.cmp(&a.checked))
             .then_with(|| locale_compare(&a.id, &b.id))
     });
+    Ok(cands.into_iter().map(|c| c.card).collect())
+}
 
+/// `뽑기({ …, 최대 })`: 맞는 카드를 `max_cards`장, 1,500자까지만.
+pub fn pick_with_limit(
+    ledgers: impl IntoIterator<Item = impl Borrow<Value>>,
+    stages: &[&str],
+    tools: &[&str],
+    command: &str,
+    file: &str,
+    today: &str,
+    max_cards: usize,
+) -> Result<Vec<Value>, Abort> {
     let mut out: Vec<Value> = Vec::new();
     let mut chars = 0usize;
-    for h in cands {
+    for card in matching(ledgers, stages, tools, command, file, today, false)? {
         if out.len() >= max_cards {
             break;
         }
-        let len = utf16_len(&line_of(&h.card)) + 1;
+        let len = utf16_len(&line_of(&card)) + 1;
         if !out.is_empty() && chars + len > MAX_CHARS {
             break;
         }
-        out.push(h.card);
+        out.push(card);
         chars += len;
     }
     Ok(out)
