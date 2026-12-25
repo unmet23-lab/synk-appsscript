@@ -11,7 +11,6 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { preflight } from '../tools/이해도검문.mjs';
-import weak from '../tools/worker-loop/ast-weakening.cjs';
 import related from '../tools/관련시험.js';
 import bridge from '../tools/lib/cortex-native-bridge.cjs';
 import { native } from './_cortex-native.cjs';
@@ -209,105 +208,6 @@ test('Wave 4 missing parsers stay distinct from syntax errors', t => {
   for (const [name, module] of [['unit.js', 'acorn'], ['unit.tsx', 'esbuild']]) {
     unavailable = module;
     assert.throws(() => syntax.checkSyntax(name, 'const x = 1;'), { code: 'MODULE_NOT_FOUND' });
-  }
-});
-
-test('Wave 4 hierarchical assertions, option keys, aliases, module resolution and parse failures', native, t => {
-  const { root, put } = fixture(t);
-  const base = path.join(root, 'base');
-  const work = path.join(root, 'work');
-  const file = 'tests/unit.test.ts';
-  const src = "describe('scope', () => { it('same', () => { assert.equal(x, 1); expect(x) }); it('same', () => { assert.ok(y) }); });";
-  put('base/' + file, src);
-  put('work/' + file, src.replace('assert.equal', 'return; assert.equal').replace("it('same',", "it('same', {['skip']:true, todo:false, only:1},"));
-  put('base/lib/a.ts', 'export function add(n:number) {return n};');
-  put('base/lib/b.mts', 'export * from "./a.js";');
-  put('base/lib/c.cts', 'exports.read = () => 2;');
-  const results = modes.map(mode => {
-    process.env.SYNK_CORTEX_NATIVE = mode;
-    const problems = weak.analyzeTestWeakening(base, work, [file]);
-    const imports = weak.newSymbolImports("import { add, missing } from '../lib/b.mjs'; const {read,lost} = require('../lib/c.cjs')", file, base);
-    assert.equal(problems.engine, engine(mode));
-    assert.equal(imports.engine, engine(mode));
-    return { problems, imports };
-  });
-  assert.deepEqual(results[1], results[0]);
-  assert.deepEqual(results[1].imports.map(i => i.name), ['missing', 'lost']);
-  assert.ok(results[1].problems.some(p => p.why === 'skip_or_todo_added'));
-  assert.ok(results[1].problems.some(p => p.titles?.includes('["scope","same"]')));
-  put('work/' + file, 'const bad: = 2');
-  for (const mode of modes) {
-    process.env.SYNK_CORTEX_NATIVE = mode;
-    assert.deepEqual(weak.analyzeTestWeakening(base, work, [file]), [{ file, why: 'PARSE_ERROR' }]);
-    assert.throws(() => weak.newSymbolImports('import {', file, base), { code: 'PARSE_ERROR' });
-    put('base/tests/broken.js', 'const =');
-    put('work/tests/broken.js', 'const =');
-    put('base/tests/x.py', 'def check(): pass');
-    put('work/tests/x.py', 'def check(): return 1');
-    assert.deepEqual(weak.analyzeTestWeakening(base, work, ['tests/broken.js', 'tests/x.py']), []);
-    assert.deepEqual(weak.newSymbolImports('def check(): pass', 'tests/x.py', base), []);
-  }
-});
-
-test('Wave 4 helper calls and shadowed assertion bindings cannot hide a lost assertion', native, t => {
-  const { root, put } = fixture(t);
-  const file = 'tests/check.mjs';
-  const start = "import assert from 'node:assert/strict'; ";
-  for (const [decl, before, after, param = ''] of [
-    [start + 'function check(v){ assert.equal(v, 1); }', 'check(f())', 'f()'],
-    ['const check = v => expect(v).toBe(1);', 'check(f())', 'f()'],
-    [start, 'assert.equal(f(), 1)', 'const assert = { equal(){} }; assert.equal(f(), 1)'],
-    ['', 'expect(f())', 'const expect = () => {}; expect(f())'],
-    ["const { expect } = require('chai');", 'expect(f()).to.equal(1)', 'f()'],
-    ["const assert = require('chai').assert;", 'assert.equal(f(), 1)', 'f()'],
-    ["import { expect, assert } from 'vitest';", 'expect(f()).toBe(1); assert.equal(f(), 1)', 'assert.equal(f(), 1)'],
-    ['', 'assert.equal(f(), 1)', 'f()', 'assert'],
-    [start, 'assert.equal(f(), 1)', "const assert = require('./fake'); assert.equal(f(), 1)"],
-  ]) {
-    const lost = decl + "test('lost',(" + param + ")=>{";
-    put('base/' + file, lost + before + "}); test('other',()=>{})");
-    put('work/' + file, lost + after + "}); test('other',()=>{assert.ok(f())})");
-    for (const mode of modes) {
-      process.env.SYNK_CORTEX_NATIVE = mode;
-      const issues = weak.analyzeTestWeakening(path.join(root, 'base'), path.join(root, 'work'), [file]);
-      assert.equal(issues.engine, engine(mode));
-      assert.deepEqual(issues, [{ file, why: 'fewer_assertions', titles: ['lost'] }], mode + ': ' + before);
-    }
-  }
-});
-
-test('Wave 4 named default and barrel members resolve through transitive ESM bindings', native, t => {
-  const { root, put } = fixture(t);
-  put('mod.mjs', 'export default { oldFn() {} };');
-  put('sub.mjs', 'export const x = { oldFn() {} }; export function oldFn(){}');
-  put('named.mjs', "export { x } from './sub.mjs';");
-  put('space.mjs', "export * as sub from './sub.mjs';");
-  put('local.mjs', "import * as sub from './sub.mjs'; export { sub };");
-  put('consts.mjs', "export const LIST = ['a', 'b']; export const logger = makeLogger();");
-  for (const mode of modes) {
-    process.env.SYNK_CORTEX_NATIVE = mode;
-    const open = "import { LIST, logger } from './consts.mjs'; LIST.includes('a'); logger.info()";
-    assert.deepEqual(weak.newSymbolImports(open, 'unit.mjs', root), []);
-    for (const [file, id] of [['local', 'sub'], ['sub', 'x']]) {
-      const prefix = "import { " + id + " } from './" + file + ".mjs'; ";
-      for (const use of [`const m = ${id}; m.newFn()`, `let m; m = ${id}; m.newFn()`,
-        `const { newFn } = ${id}`, `(${id} as any).newFn()`, `(<any>${id}).newFn()`, `((${id}! satisfies any) as any).newFn()`]) {
-        const found = weak.newSymbolImports(prefix + use, 'unit.ts', root);
-        assert.equal(found.engine, engine(mode));
-        assert.deepEqual(found, [{ module: file + '.mjs', name: 'newFn' }], mode + ': ' + use);
-      }
-    }
-    const alias = "import { sub } from './space.mjs'; const m = sub; m.newFn()";
-    assert.deepEqual(weak.newSymbolImports(alias, 'unit.mjs', root), [{ module: 'space.mjs', name: 'newFn' }]);
-  }
-  for (const [file, binding] of [['mod', 'default'], ['space', 'sub'], ['named', 'x'], ['local', 'sub']]) {
-    const src = "import { " + binding + " as mod } from './" + file + ".mjs'; mod.oldFn(); mod.newFn();";
-    for (const mode of modes) {
-      process.env.SYNK_CORTEX_NATIVE = mode;
-      const found = weak.newSymbolImports(src, 'unit.mjs', root);
-      assert.equal(found.engine, engine(mode));
-      assert.deepEqual(found, [{ module: file + '.mjs', name: 'newFn' }]);
-    }
   }
 });
 

@@ -54,7 +54,7 @@ const UNASSIGNED = 'unassigned';
 export const UNREGISTERED = 'unregistered';
 
 // 닫힌 정본 시그니처 — 포집기가 실제로 스풀에 쓰는 값(고유학습포집.js signatureSlug 결과)과 고정 상수만.
-//   고르심장부.js  taste.goreusim.<단계들 slug>   맞대결심사.mjs  taste.pairwise.vote
+//   고르심장부.js  taste.goreusim.<단계들 slug>   taste.pairwise.vote(2026-12-25에 걷은 맞대결심사의 옛 포집)
 //   탈락컷보관.js  taste.rejected_cut.<DEFECTS slug>   검수묶음.mjs  guard.review.p0_resolved · p1_resolved
 //   게시성과.js(captureDelayedReward) → 원장드레인.mjs  marketing.post_perf.<REWARD_HORIZONS 소문자>
 // 여기 없는 값은 원문 · 해시 어느 것도 리포트에 옮기지 않는다(UNREGISTERED 버킷으로만 센다).

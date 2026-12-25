@@ -1,0 +1,84 @@
+{
+ "검수자": {
+  "모델": "gpt-6.3-astra",
+  "모델들": [
+   "gpt-6.3-astra"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "C4": {
+   "판정": "고침",
+   "흠": [
+    "지2",
+    "지4",
+    "지12",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "윤슬과 오른쪽 두 이웃의 몸짓이 모두 김에 가려진 0.3~0.8초에 끝날 수 있다. 실제 얼굴이 드러나는 1.9~2.4초에는 세 사람이 굳어 보일 수 있다. 첫 움직임을 유지하면서 천이 지나가는 순간에도 각자의 움직임이 보이게 한다. 컷표 C4 둘레도 바꾼다",
+     "고칠문장": "AROUND: The young woman begins lowering her chin at about 0.3 s and completes the small movement as the cloth reveals her fringe. The man in dark navy begins shifting his weight at about 0.5 s and leans a little closer as his face comes into view. The older woman begins inclining her head at about 0.8 s and finishes the slight inclination toward the man beside her as the cloth passes."
+    },
+    {
+     "무엇": "시작그림에서 천의 아랫단은 위쪽 발자국 바로 위까지 내려와 있고 손자국의 가장 높은 손끝보다 낮다. 유리에 닿은 천을 그대로 들어 올리면서 닿은 곳의 김만 걷힌다고 하면 오른쪽에 짧은 세로 닦임이 먼저 생긴다. C5 시작그림의 수평 띠와 맞지 않는다.",
+     "고칠문장": "ACTION: At about 0.1 s he curls his fingers and gathers the loose lower flap away from the glass into his palm, raising its bottom edge just above the highest fingertip of the hand print without dragging the cloth up the pane."
+    },
+    {
+     "무엇": "1.0초에 천이 왼쪽으로 먼저 이동한 뒤 1.9초에 천의 오른쪽 끝이 오른쪽 창틀까지 펼쳐진다고 했다. 시작그림에서도 천과 오른쪽 창틀 사이에 틈이 있어 천이 갑자기 늘어나거나 오른쪽에 닦이지 않은 세로 띠가 남을 수 있다. 손목의 망설임과 실제 닦기 시작점을 구분한다. 컷표 C4 연기도 바꾼다",
+     "고칠문장": "ACTION: At about 1.0 s his wrist inclines slightly toward the left edge of the frame and hesitates, his fingers tightening while the cloth remains at the upper right. At about 1.9 s he presses the existing loose right fold flat against the glass beside the right upright and immediately sweeps toward the left upright."
+    },
+    {
+     "무엇": "천의 크기가 변하지 않은 채 오른쪽 창틀에서 왼쪽 창틀까지 닦이고, C5 첫 장처럼 손자국 바로 위에서 끝나도록 접촉 범위를 한정한다.",
+     "고칠문장": "PHYSICS: Only the compressed face of the cloth removes condensation. Its loose folds gather before the stroke without clearing the glass, and the cloth retains its original fabric size as it wipes one horizontal band from the right upright to the left upright."
+    }
+   ],
+   "모델": "gpt-6.3-astra"
+  },
+  "C5": {
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지5",
+    "지12",
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "컷표 사용 구간은 1.9~3.0초로 1.1초인데 지시문은 0.3초에 되돌아 닦기 시작해 1.5초에 팔이 완전히 빠진다. 동작 자체가 1.2초이고 모델의 지연을 감안해도 사용 구간 첫 장에서 이미 천이 왼쪽 창틀을 떠났을 가능성이 크다. C4에서 창틀에 닿은 장으로 자른다는 연결과 맞지 않는다. 받은 판에서 왼쪽 창틀을 떠나기 직전부터 소매가 완전히 빠진 직후까지를 사용하고 닦는 소리도 그 구간에 맞춘다. 컷표 C5 in·out·소리도 바꾼다",
+     "고칠문장": "ACTION: At about 0.3 s the owner's hand begins the return stroke directly from its first-frame contact beside the left upright, lowering the cloth before moving toward the right edge of the frame."
+    },
+    {
+     "무엇": "시작그림의 접힌 천 높이보다 끝그림에서 새로 걷어야 하는 김의 높이가 크다. 중력으로 늘어진 천 전체가 손바닥의 압력 없이 유리에 밀착해 한 번에 김을 없앤다는 물리가 불안하다. 천이 늘어나거나 천보다 앞서 김이 사라질 수 있다. 손으로 누르는 면과 실제 닦이는 경계를 연결한다.",
+     "고칠문장": "PHYSICS: The owner's fingers spread the existing folded fabric down the pane and press its broad face against the glass. The cloth keeps its original fabric size and thickness. Condensation clears progressively behind the fabric in contact with the glass, leaving the upper and lower strips of mist in the exact positions shown in the last frame."
+    },
+    {
+     "무엇": "소매가 가린 발자국 둘이 천을 내리는 도중 다시 노출될 수 있다. 현재 문장은 발자국이 고정된 채 김이 걷히면 대비를 잃는다고 하지만 C5 시작그림에서는 두 자국이 모두 가려져 있고 끝그림에는 보이지 않는다. 중간에 발자국을 새로 그렸다가 지우는 동작이 생기지 않도록 소매와 천의 가림 순서를 정한다.",
+     "고칠문장": "PHYSICS: The descending cloth and the navy sleeve overlap across the area of the two paw prints until the inner condensation there has been wiped away. As the trailing edge passes, the bright exterior behind the glass makes the existing paw marks indistinguishable, exactly as in the last frame."
+    },
+    {
+     "무엇": "한 번의 되돌아 닦기로 천 펼침, 김 제거, 손자국 보존, 발자국 가림, 네 사람과 고양이의 노출, 팔 퇴장을 함께 처리한다. 글을 고친 뒤에도 480p 한 판에서 천의 크기와 닦임 경계, 손자국 위치, 소매가 완전히 빠지는 장을 먼저 확인할 필요가 있다.",
+     "고칠문장": "ACTION: At about 1.2 s he releases the cloth from the glass beside the right upright and withdraws the same hand, cloth, cream cuff and navy sleeve together through the right edge by about 1.5 s, leaving the exact unobstructed composition of the last frame."
+    }
+   ],
+   "모델": "gpt-6.3-astra"
+  },
+  "C5b": {
+   "판정": "시험 먼저",
+   "흠": [
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "시작그림의 흰 손자국과 끝그림의 오른손은 화면 왼쪽에 있고 엄지 방향과 손가락 배열도 대체로 맞는다. 다만 손이 아래에서 올라와 다섯 손가락을 각 자국에 정확히 맞추면서 시선을 들고 웃는 동작은 손가락 변형, 손자국 이동, 유리 관통이 생기기 쉽다. 480p 한 판에서 손이 올라오는 동안 자국이 고정되는지, 접촉 직전부터 손에 가린 부분만 자연스럽게 안 보이는지, 접촉 뒤 손가락 다섯 개와 손목이 유지되는지 확인한다. 실제 접촉 장과 컷표 사용 구간의 0.4초 「톡」도 대조한다. C6은 시간이 흐른 뒤의 별도 장면이므로 이 판 끝에서 손을 떼거나 창밖 사람을 퇴장시키지 않는다.",
+     "고칠문장": ""
+    }
+   ],
+   "모델": "gpt-6.3-astra"
+  }
+ }
+}

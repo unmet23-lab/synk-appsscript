@@ -22,7 +22,7 @@ h1,h2{font-weight:inherit;font-size:inherit}
 video[data-src]{opacity:0}
 video[data-src].on{opacity:1}
 /* 첫 화면의 멈춤 단추를 가리지 않게 상담 단추는 다른 쪽에서만 보인다 */
-#synk-ai-concierge-root{display:none !important}
+#synk-ai-concierge-root,#synk-ask-window{display:none !important}
 
 /* 머리줄 */
 .top{position:absolute;inset:0 0 auto;z-index:20;display:flex;align-items:center;justify-content:space-between;height:88px;padding:0 var(--pad);font-size:15px;font-weight:600;letter-spacing:-.02em;color:#fff}

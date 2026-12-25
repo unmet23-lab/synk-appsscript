@@ -148,7 +148,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '한국 유학 공식 안내 사이트예요. 세부 조건은 원문에서 직접 확인하세요.', en: 'Official guide to studying in Korea. Check details on the original site.' },
     source: 'official',
     url: 'https://www.studyinkorea.go.kr/',
-    checkedAt: '2026-12-24',
+    checkedAt: '2026-12-25',
     summaryOnly: true
   },
   {
@@ -158,7 +158,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '고용과 채용 관련 공공 서비스예요. PATH와 연동되어 있지 않아요.', en: 'Public employment service. Not connected to PATH.' },
     source: 'official',
     url: 'https://www.work24.go.kr/',
-    checkedAt: '2026-12-24',
+    checkedAt: '2026-12-25',
     summaryOnly: true
   },
   {
@@ -168,7 +168,7 @@ export const OFFICIAL_LINKS = [
     summary: { ko: '외국인 체류 관련 공공 안내예요. 본인 상황은 원문과 공식 문의로 확인하세요.', en: 'Public information on stay in Korea for foreign nationals. Confirm your case via the original source and official inquiry.' },
     source: 'official',
     url: 'https://www.hikorea.go.kr/',
-    checkedAt: '2026-12-24',
+    checkedAt: '2026-12-25',
     summaryOnly: true
   }
 ];
@@ -179,7 +179,7 @@ export const EXISTING_TOOLS = [
   {
     id: 'vr-hub',
     title: { ko: '일터 실사 VR 로비와 표현 수첩', en: 'Live VR workplace lobby and phrasebook' },
-    summary: { ko: '일곱 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 열어요.', en: 'Open all seven live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
+    summary: { ko: '일곱 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 열어요.', en: 'Open all seven lifelike VR workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
     url: 'https://synk.im/path/vr/'
   },
   {

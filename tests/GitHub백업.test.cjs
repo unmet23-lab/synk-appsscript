@@ -21,14 +21,14 @@ function fixture(t) {
     return g(['rev-parse', 'HEAD']).toString().trim();
   }
   const base = commit('README.md', '# base\n'); g(['push', 'origin', 'special-default']);
-  const calls = [];
+  const calls = [], url = 'https://github.com/unmet23-lab/fixture.git';
   const git = (args, input) => {
     calls.push(args);
-    if (args[0] === 'remote' && args[1] === 'get-url') return Buffer.from('https://github.com/unmet23-lab/fixture.git\n');
-    return g(args, input);
+    if (args[0] === 'remote' && args[1] === 'get-url') return Buffer.from(url + '\n');
+    return g(args.map(value => value === url ? remote : value), input);
   };
   const info = { private: true, default_branch: 'special-default', full_name: 'unmet23-lab/fixture' };
-  return { repo, remote, g, git, calls, base, commit, info };
+  return { repo, remote, url, g, git, calls, base, commit, info };
 }
 test('private history is pinned and remotely verified without altering HEAD, index, or the default branch', t => {
   const f = fixture(t), sha = f.commit('source.js', 'module.exports = 7;\n');
@@ -304,6 +304,71 @@ test('a refused retry stops before overwriting a target that another process wro
   assert.throws(() => replaceFile(temp, file, { beforeRetry: () => { asked++; return fs.readFileSync(file, 'utf8') === 'old'; } }), error => error.code === 'REPLACE_TARGET_CHANGED' && error.cause?.code === 'EPERM');
   mocked.mock.restore();
   assert.equal(calls, 1); assert.equal(asked, 1); assert.equal(fs.readFileSync(file, 'utf8'), 'editor'); assert.equal(fs.readFileSync(temp, 'utf8'), 'new', 'the caller decides what to do with the staged bytes');
+});
+test('GitHub에 못 닿은 부름은 몇 분에 걸쳐 다시 하되 한 회차에 모두 합쳐 6분까지만 쓰고, 이 PC 안의 일은 다시 하지 않는다 (2026-12-25)', t => {
+  const f = fixture(t), child = require('node:child_process'), file = require.resolve('../tools/GitHub백업.cjs');
+  const sha = f.commit('source.js', 'module.exports = 7;\n'), real = child.execFileSync;
+  let waits = [], tried = {}, broken = () => null, clock = 0, meanwhile = () => {}, fresh;
+  t.mock.method(Date, 'now', () => clock);
+  t.mock.method(Atomics, 'wait', (_cell, _index, _value, ms) => { waits.push(ms); clock += ms; meanwhile(); return 'timed-out'; });
+  t.mock.method(child, 'execFileSync', (name, args, options) => {
+    const kind = name === 'gh' ? 'gh' : ['ls-remote', 'push', 'for-each-ref'].find(word => args.includes(word)) || 'other';
+    tried[kind] = (tried[kind] || 0) + 1;
+    const answer = name === 'gh' ? Buffer.from(JSON.stringify(f.info))
+      : args.includes('get-url') ? Buffer.from(f.url + '\n') : real(name, args.map(value => value === f.url ? f.remote : value), options);
+    const error = broken(kind, tried[kind]);             // 일은 됐는데 답만 못 받은 경우까지 함께 본다
+    if (error) { clock += error.took; throw error; }
+    return answer;
+  });
+  const round = () => { delete require.cache[file]; fresh = require(file); };       // 예약 회차마다 새 프로세스다
+  t.after(() => { delete require.cache[file]; });
+  const once = kinds => { waits = []; tried = {}; broken = kinds; try { return fresh.inspectRepository(f.repo, { apply: true }).status; }
+    catch (error) { return error.message; } };
+  const lost = Object.assign(new Error('TLS handshake timeout'), { status: 1, took: 11000 });
+  const slow = Object.assign(new Error('TLS handshake timeout'), { status: 1, took: 40000 });
+  const late = Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT', took: 300000 });
+  const slept = Object.assign(new Error('connection was forcibly closed'), { status: 1, took: 3600000 });
+
+  // 저장소 물음, 원격 목록, 올리기와 그 확인이 저마다 처음 한 번 못 닿는다.
+  round();
+  assert.equal(once((kind, n) => ['gh', 'push'].includes(kind) && n === 1 || kind === 'ls-remote' && [1, 3].includes(n) ? lost : null), 'success');
+  assert.deepEqual([tried.gh, tried.push, tried['ls-remote'], waits], [2, 2, 4, [5000, 5000, 5000, 5000]]);
+  assert.match(f.g(['ls-remote', '--refs', 'origin', PREFIX + sha]).toString(), new RegExp('^' + sha));
+  // 네 번 잇따라 못 닿아도 그 몇 분 뒤에 닿으면 성공이다.
+  round();
+  assert.equal(once((kind, n) => kind === 'gh' && n < 5 ? lost : null), 'success');
+  assert.deepEqual([tried.gh, waits], [5, [5000, 20000, 60000, 120000]]);
+  // 실패 하나가 오래 걸려 다음 기다림이 남은 시간보다 길면, 남은 만큼만 기다리고 한 번 더 묻는다.
+  round();
+  assert.equal(once((kind, n) => kind === 'gh' && n < 5 ? slow : null), 'success');
+  assert.deepEqual([tried.gh, waits], [5, [5000, 20000, 60000, 115000]]);
+  // GitHub가 통째로 막힌 회차: 저장소를 거듭해도 다시 묻는 시간은 모두 합쳐 6분에서 멈추고, 그 뒤로는 한 번씩만 묻는다.
+  round();
+  const down = [1, 2, 3].map(() => [once(kind => kind === 'gh' ? lost : null), tried.gh, waits]);
+  assert.deepEqual(down, [['GITHUB_API_FAILED', 5, [5000, 20000, 60000, 120000]], ['GITHUB_API_FAILED', 4, [5000, 20000, 42000]], ['GITHUB_API_FAILED', 1, []]]);
+  // 5분 한도를 다 쓴 부름도 그 6분 안에서만 다시 한다.
+  round();
+  assert.equal(once(kind => kind === 'ls-remote' ? late : null), 'GIT_COMMAND_FAILED');
+  assert.deepEqual([tried['ls-remote'], waits], [2, [5000]]);
+  // 묻는 사이 PC가 한 시간 잠들었다 깨면 그 부름만 끊긴다. 잠든 시간은 세지 않고 곧 다시 묻는다.
+  for (const word of ['gh', 'ls-remote']) {
+    round();
+    assert.equal(once((kind, n) => kind === word && n === 1 ? slept : null), 'success');
+    assert.deepEqual([tried[word] > 1, waits], [true, [5000]]);
+  }
+  // 이 PC 안의 git은 다시 하지 않는다.
+  round();
+  assert.equal(once(kind => kind === 'for-each-ref' ? lost : null), 'GIT_COMMAND_FAILED');
+  assert.deepEqual([tried['for-each-ref'], waits], [1, []]);
+  // 올리기가 끊겨 다시 하려고 기다리는 사이 다른 작업이 origin을 바꿔도, 처음 확인한 저장소에만 올리고 거기서 대조한다.
+  const other = path.join(path.dirname(f.repo), 'other.git'), moved = f.commit('later.js', 'module.exports = 8;\n');
+  f.g(['init', '--bare', other]);
+  round();
+  meanwhile = () => f.g(['remote', 'set-url', 'origin', other]);
+  assert.equal(once((kind, n) => kind === 'push' && n === 1 ? lost : null), 'success');
+  assert.deepEqual([tried.push, waits], [2, [5000]]);
+  assert.equal(f.g(['ls-remote', '--refs', other]).toString(), '');
+  assert.match(f.g(['ls-remote', '--refs', f.remote, PREFIX + moved]).toString(), new RegExp('^' + moved));
 });
 test('oneDriveBackupEnabled reflects whether onedrive is present in backup-health-config.json (12-02)', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-backup-cfg-'));

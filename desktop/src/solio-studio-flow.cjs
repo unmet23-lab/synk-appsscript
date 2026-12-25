@@ -48,10 +48,19 @@ function installments(o,r){
   });
 }
 // 주문 금액을 바꾸기 바로 앞에 부른다. 이미 다 받은 회차를 그 돈으로 닫아, 금액이 올라도 끝난 계약금을 더 받으라고 하지 않는다. 마지막 회차는 달라진 돈을 받아야 하므로 닫지 않는다.
-// 금액을 많이 내려 받을 것이 없어진 회차(0원)도 닫지 않는다. 금액을 다시 올렸을 때 받지도 않은 중도금이 받은 것으로 서지 않는다
+// 덜 받은 회차와, 금액을 많이 내려 0원이 된 회차는 닫혀 있었더라도 푼다. 그래야 받지 않은 중도금이 받은 것으로 서거나 옛 금액에 묶이지 않고 새 금액의 비율로 다시 선다
 function closed(o,r){
   const list=installments(o,r);
-  return r.plan?.map((p,i)=>i<list.length-1&&list[i].amount&&!list[i].left?{...p,amount:list[i].amount}:p);
+  return r.plan?.map(({rate,date},i)=>({rate,date,...(i<list.length-1&&list[i].amount&&!list[i].left?{amount:list[i].amount}:{})}));
+}
+// 나눠 받기를 다시 적는다. 앞에서부터 비율이 그대로인 회차는 닫힌 채로 두어, 받을 날만 옮기거나 잔금을 둘로 나눴다고 다 받은 계약금을 더 달라고 하지 않는다.
+// 비율이 달라진 회차부터는 새로 나눈다. 화면의 미리보기(solio-work-model.mjs의 planOf)도 같은 규칙이다
+function replan(r,plan){
+  let same=true;
+  return plan.map(({rate,date},i)=>{
+    const old=r.plan?.[i];same=same&&old?.rate===rate;
+    return {rate,date,...(same&&old.amount!=null&&i<plan.length-1?{amount:old.amount}:{})};
+  });
 }
 // 돈을 받기로 한 다음 날. 나눠 받기로 했으면 아직 다 받지 못한 첫 회차의 날이다
 function dueOf(o,r){
@@ -97,12 +106,14 @@ function amendment(orders,ctx,data,cmd,v,now){
   const result=orders.modify(ctx,temp,cmd,v,now);
   if(cmd==='accept'&&pending.change)base.pending=pending;
   if(cmd==='accept'&&pending.confirmed){
+    // 더 받은 돈을 돌려드리기 앞에서 닫는다. 손님이 낸 그대로의 계약금으로 닫힌다
+    const plan=closed(base,r);
     if(pending.amount<r.paid)require('./solio-daily-fulfillment.cjs').excess(ctx,data,base,r,v,r.paid-pending.amount,now);
     else if(v.excess||v.refundChecked)throw Error('받은 돈이 바뀌었습니다. 돌려드릴 돈을 다시 확인해 주세요.');
     const snapshot=({version,item,price,count,amount,date,time,lines,terms,rate})=>({version,item,price,count,amount,date,time,lines,terms,rate});
     const next={...r,version:pending.version,changes:[...(r.changes||[]),{before:snapshot(base),after:snapshot(pending),at:now}]};
     for(const key of ['sentAt','follow','followAsked','steps','mail','answered'])delete next[key];
-    if(r.plan)next.plan=closed(base,r);
+    if(plan)next.plan=plan;
     if(pending.amount===r.paid)next.due='';
     (data.daily.records??={})[base.id]=next;
     if(data.daily.mobile)delete data.daily.mobile[base.id];
@@ -110,4 +121,4 @@ function amendment(orders,ctx,data,cmd,v,now){
   }
   return result;
 }
-module.exports={pack,unpack,record,worth,archived,schedule,installments,closed,dueOf,goods,title,amendment};
+module.exports={pack,unpack,record,worth,archived,schedule,installments,closed,replan,dueOf,goods,title,amendment};

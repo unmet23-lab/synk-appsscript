@@ -598,9 +598,7 @@ test('PC 편성기와 자동화 서버는 명시적인 프로젝트 목록을 �
     SYNK_SUPABASE_SERVICE_ROLE_KEY: rpc.key, UNRELATED: 'other',
   };
   assert.equal(pickEnv(env, JOB_ENV_KEYS['ledger-drain-live']).SYNK_SUPABASE_ALLOWED_REFS, 'tenant-123');
-  for (const job of ['origin-autonomy', 'ledger-drain']) {
-    assert.equal(pickEnv(env, JOB_ENV_KEYS[job]).SYNK_SUPABASE_ALLOWED_REFS, undefined);
-  }
+  assert.equal(pickEnv(env, JOB_ENV_KEYS['ledger-drain']).SYNK_SUPABASE_ALLOWED_REFS, undefined);
   const data = workspace(t);
   const spool = path.join(data, 'ledger-spool');
   fs.mkdirSync(spool);

@@ -269,7 +269,7 @@ async function check(width,rapid) {
     const box=await preview.boundingBox();
     assert.ok(Math.abs(box.width/box.height - 1760/1400)<0.01);
     assert.ok(await $('result').evaluate(result=>{
-      const elements=['#card','.save-guide','#gift img','#gift figcaption','#gift-quote','#reserve']
+      const elements=['#card','.save-guide','#gift img','#gift figcaption','#gift-quote','#reserve','#level']
         .map(s=>result.querySelector(s).getBoundingClientRect());
       return elements.every((rect,i)=>i===0 || rect.top>=elements[i-1].bottom-1);
     }));

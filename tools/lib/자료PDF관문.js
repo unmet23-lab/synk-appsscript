@@ -3,14 +3,14 @@
 // 왜: 자료.json을 고친 뒤 PDF를 다시 굽지 않거나, 0바이트 · 깨진 PDF · 빈 쪽 PDF가 링크로 나가거나, 자료.json에 개인 절대 경로 ·
 //   비밀 토큰이 섞여 공개 저장소에 남을 수 있었다. 굽는 도구(tools/자료PDF.js)의 검사하기를 그대로 다시 써 판정을 한곳에 둔다.
 // 작동 조건: 편에 게시/자료.json 또는 게시/자료_*.pdf가 있을 때만 — 없으면 빈 배열(LAB 일반 편 등 무영향).
-//   ① 자료.json 정적 검사: 검사하기 오류 → 고칠 것 resource-pdf-schema · 주의 → 확인할 것 resource-pdf-warn
+//   ① 자료.json 정적 검사: 검사하기 오류 → 고칠 것 resource-pdf-schema(주의는 묻지 않으면 고쳐진 적이 거의 없어 12-25부터 내지 않는다)
 //      개인 절대 경로(C:\Users\… · /Users/… · /home/…) · 비밀 토큰 → 고칠 것 resource-pdf-privacy(예외로 내리지 않는다)
 //   ② PDF 실물: 없음 · 1KB 미만 · %PDF- 머리 불일치 · %%EOF 없음(손상) → 고칠 것 resource-pdf-invalid, 25MB 초과 → 확인할 것 resource-pdf-size
 //   ③ 최신성: 자료.json 수정 시각이 가장 새 PDF보다 새로우면 → 확인할 것 resource-pdf-stale
 //   ④ 쪽 구조: /Type /Catalog · /Type /Pages · /Kids · /Type /Page(쪽 1개 이상, 압축 ObjStm도 풀어 본다)가 없으면 → 고칠 것 resource-pdf-invalid
 //   (12-07 1차 교차 검수 보완) 자료.json이 있으면 tools/자료PDF.js 기본출력(자료_<편이름>.pdf)을 기대 PDF로 본다 — 엉뚱한 옛 PDF만 있으면 고칠 것.
 //   준비.json 「자료」가 PDF를 적었는데 자료.json도 PDF도 없으면 고칠 것. 96MB 넘는 PDF는 끝 %%EOF만 보고 확인할 것 resource-pdf-unscanned.
-//   이미 멀쩡한 기대 PDF가 있으면 Git 밖 재료 그림 누락은 기록, 글자 수 초과는 확인할 것 resource-pdf-warn으로 내린다(개인정보 · 필수 칸 · PDF 손상은 고칠 것 그대로).
+//   이미 멀쩡한 기대 PDF가 있으면 Git 밖 재료 그림 누락과 글자 수 초과는 기록으로 내린다(개인정보 · 필수 칸 · PDF 손상은 고칠 것 그대로).
 //   (12-07 3차) 개인정보를 PDF 실물보다 먼저 보고, ObjStm 사전이 붙은 흐름만 합 64MiB까지 푼다. 자료.json이 PDF보다 새로우면 하향하지 않는다.
 //   준비.json 「자료」.PDF가 적은 파일은 직접 있는지 본다. 빈 /Kids []는 깨진 쪽 나무, 중첩 64단계 초과는 고칠 것. Windows는 PDF 이름을 대소문자 없이 견준다.
 // 의도한 예외: 준비.json 「자료PDF판단」 {"<code 또는 전체>": "까닭(5자 이상)"} — 고칠 것은 확인할 것으로, 확인할 것은 기록으로 내린다(privacy 제외).
@@ -273,10 +273,9 @@ function resourcePdfFindings(bundle, opts = {}) {
       for (const m of Array.isArray(r.오류) ? r.오류 : []) {
         const 글줄 = 가리기(String(m));
         if (내림 && 그림누락식.test(글줄)) add(기록, 'resource-pdf-schema', '게시/자료.json', `${글줄} — 이미 구운 PDF는 멀쩡하다(다시 구울 때만 그림이 필요하다)`);
-        else if (내림 && 글자수초과식.test(글줄)) add(LOOK, 'resource-pdf-warn', '게시/자료.json', `${글줄} — 이미 구운 PDF는 멀쩡하다(다시 구울 때 줄인다)`);
+        else if (내림 && 글자수초과식.test(글줄)) add(기록, 'resource-pdf-schema', '게시/자료.json', `${글줄} — 이미 구운 PDF는 멀쩡하다(다시 구울 때 줄인다)`);
         else add(FIX, 'resource-pdf-schema', '게시/자료.json', 글줄);
       }
-      for (const m of Array.isArray(r.주의) ? r.주의 : []) add(LOOK, 'resource-pdf-warn', '게시/자료.json', 가리기(String(m)));
     }
     if (!pdfs.length && !지정pdf) add(FIX, 'resource-pdf-invalid', '게시/자료_*.pdf', '자료.json은 있는데 자료_*.pdf가 없다 — node tools/자료PDF.js <편>/게시/자료.json으로 굽는다');
     else if (기대pdf && !기대있음) add(FIX, 'resource-pdf-invalid', `게시/${path.basename(기대pdf)}`, `자료.json이 가리키는 ${path.basename(기대pdf)}가 없다(다른 이름의 옛 자료_*.pdf만 있다) — node tools/자료PDF.js <편>/게시/자료.json으로 굽는다`);

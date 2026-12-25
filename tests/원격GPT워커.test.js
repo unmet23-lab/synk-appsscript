@@ -16,7 +16,8 @@ const runner = require('../tools/lib/관련시험몰이.cjs');
 const schedule = require('../tools/클로드예약/실행.js');
 const dev = require('../tools/일꾼시험.js');
 
-function fixture(t) {
+/** 커밋 안 된 채로 맡길 파일들을 미커밋에 준다. */
+function fixture(t, 미커밋 = {}) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-remote-'));
   t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
   const git = args => execFileSync('git', args, { cwd, windowsHide: true, stdio: 'pipe',
@@ -26,8 +27,9 @@ function fixture(t) {
   fs.writeFileSync(file, 'old');
   git(['add', '--', 'backend.js']);
   git(['-c', 'user.name=fixture', '-c', 'user.email=fixture.invalid', 'commit', '-qm', 'base']);
+  for (const [p, 내용] of Object.entries(미커밋)) fs.writeFileSync(path.join(cwd, p), 내용);
   const 옵션 = { 허용경로: ['backend.js', 'added.js'] };
-  const ctx = { api, 옵션, 기준: api.본git지문(cwd), ...remote.스냅샷(cwd, 옵션, api) };
+  const ctx = { api, 옵션, ...remote.스냅샷(cwd, 옵션, api) };
   const run = (files, extra = {}, more = {}) => remote.반입({ ...ctx, ...more, result: { clean: true, code: 0, files, ...extra } });
   return { cwd, file, run, git };
 }
@@ -59,44 +61,99 @@ test('전송 후 연결 끊김, 인증 오류와 강제 원격은 대체 금지'
   assert.equal(remote.전송전판정({ detail: 'account_invalid' }, false, false).대체, false);
 });
 
-test('원격 변경은 정리 완료와 SHA-256 일치 때만 반입한다', t => {
+test('원격 변경은 정리 완료와 SHA-256 일치 때만 반입하고, 끝까지 못 간 일은 패치로만 남긴다', t => {
   const { file, run } = fixture(t);
   const good = row('backend.js');
   assert.equal(run([good], { clean: false }), 1);
-  assert.equal(run([good], { code: 4 }), 4);
-  assert.equal(run([good], { code: 3 }), 3);
-  assert.equal(run([good], { code: 1 }), 1);
   assert.equal(run([good, { ...row('added.js'), sha256: '0'.repeat(64) }]), 4);
+  for (const [code, end] of [[4, 'old-supervisor'], [3, 'limit'], [1, 'exec']]) {
+    const 경로 = {};
+    assert.equal(run([good], { code }, { 경로 }), code);
+    assert.equal(경로.end, end);
+    assert.match(fs.readFileSync(path.join(경로.leftover, '미완성.patch'), 'utf8'), /^\+new$/m);
+  }
   assert.equal(fs.readFileSync(file, 'utf8'), 'old');
   assert.equal(run([good]), 0);
   assert.equal(fs.readFileSync(file, 'utf8'), 'new');
 });
 
-test('보호 경로, 허용 범위 이탈, 중복과 자격 표식 차단은 원자적이고 화면 파일은 통합 워커로 허용한다', t => {
+test('허용 밖 파일은 본 폴더를 건드리지 않고 패치로 남기며, 허용된 파일은 들인다', t => {
   const { cwd, file, run } = fixture(t);
-  for (const p of ['other.js', '../escape', 'a.html', 'tools/GPT워커.js', 'tools/lib/gpt-slot.py', '.git/config', 'backend.js']) {
-    assert.equal(run([row('backend.js'), row(p)]), 4, p);
-  }
-  for (const p of ['AGENTS.md', 'tools/GPT워커.js', 'tools/원격GPT워커.js', 'tools/lib/gpt-slot.py']) {
-    assert.equal(run([row(p)], {}, { 옵션: {} }), 4, p);
-  }
-  const marker = crypto.randomUUID();
-  assert.equal(run([row('backend.js', marker)], {}, { 금지키들: [marker] }), 4);
-  assert.equal(run([row('backend.js')], { message: marker }, { 금지키들: [marker] }), 4);
-  assert.equal(fs.readFileSync(file, 'utf8'), 'old');
-  assert.equal(run([row('public/app.html', '<h1>ok</h1>')], {}, { 옵션: {} }), 0);
+  const 밖 = ['other.js', 'a.html', 'tools/GPT워커.js', 'tools/lib/gpt-slot.py', '.codex/auth.json'];
+  const 못쓸이름 = ['../escape', '.git/config'];
+  const 경로 = {};
+  assert.equal(run([row('backend.js'), ...[...밖, ...못쓸이름].map(p => row(p))], { skipped: ['link.js'] }, { 경로 }), 4);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'new');
+  for (const p of [...밖, '../escape']) assert.equal(fs.existsSync(path.join(cwd, p)), false, p);
+  assert.deepEqual([경로.end, 경로.imported], ['outside', 1]);
+  assert.deepEqual([...경로.outside].sort(), [...밖, ...못쓸이름, 'link.js'].sort());
+  const 패치 = fs.readFileSync(path.join(경로.leftover, '허용밖.patch'), 'utf8');
+  for (const p of 밖) assert.ok(패치.includes(`+++ b/${p}`), p);
+  for (const p of 못쓸이름) assert.equal(패치.includes(p), false, p);
+  // 보호 파일은 허용경로를 주지 않아도 들이지 않는다. 화면 파일은 들인다.
+  assert.equal(run([row('AGENTS.md'), row('public/app.html', '<h1>ok</h1>')], {}, { 옵션: {} }), 4);
+  assert.equal(fs.existsSync(path.join(cwd, 'AGENTS.md')), false);
   assert.equal(fs.readFileSync(path.join(cwd, 'public/app.html'), 'utf8'), '<h1>ok</h1>');
 });
 
-test('PC의 동시 수정과 색인 이동은 종료 5, 원격 무단 커밋은 종료 4', t => {
-  const { file, run, cwd, git } = fixture(t);
-  fs.writeFileSync(file, 'concurrent');
-  assert.equal(run([row('backend.js'), row('added.js')]), 5);
-  assert.equal(fs.existsSync(path.join(cwd, 'added.js')), false);
-  git(['add', 'backend.js']);
-  assert.equal(run([row('backend.js')]), 5);
-  assert.equal(run([], { code: 4 }), 4);
-  assert.equal(fs.readFileSync(file, 'utf8'), 'concurrent');
+test('같은 파일이 두 번 왔거나 보낸 로그인 값이 섞였으면 아무것도 쓰지 않는다', t => {
+  const { cwd, file, run } = fixture(t);
+  const marker = crypto.randomUUID();
+  const 경로 = {};
+  assert.equal(run([row('backend.js'), row('backend.js')], {}, { 경로 }), 4);
+  assert.equal(경로.end, 'rejected');
+  assert.equal(run([row('added.js'), row('backend.js', marker)], {}, { 금지키들: [marker] }), 4);
+  assert.equal(run([row('added.js')], { message: marker }, { 금지키들: [marker] }), 4);
+  assert.equal(run([row('added.js'), row('../' + marker)], {}, { 금지키들: [marker] }), 4);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'old');
+  assert.deepEqual(fs.readdirSync(cwd).filter(x => x !== '.git'), ['backend.js']);
+});
+
+test('PC에서 같은 파일을 고쳤으면 그 파일만 패치로 남고, 그사이 커밋하거나 가지를 옮긴 것은 막지 않는다', t => {
+  const 겹침 = fixture(t);
+  fs.writeFileSync(겹침.file, 'concurrent');
+  const 경로 = {};
+  assert.equal(겹침.run([row('backend.js'), row('added.js')], {}, { 경로 }), 5);
+  assert.equal(fs.readFileSync(겹침.file, 'utf8'), 'concurrent');
+  assert.equal(fs.readFileSync(path.join(겹침.cwd, 'added.js'), 'utf8'), 'new');
+  assert.deepEqual([경로.end, 경로.imported, 경로.overlapped], ['overlap', 1, ['backend.js']]);
+  assert.match(fs.readFileSync(path.join(경로.leftover, '겹침.patch'), 'utf8'), /^-old$/m, '패치의 바탕은 일꾼이 받은 내용이다');
+
+  const 옮김 = fixture(t);
+  fs.writeFileSync(path.join(옮김.cwd, 'other.js'), 'other session');
+  옮김.git(['add', '--', 'other.js']);
+  옮김.git(['-c', 'user.name=fixture', '-c', 'user.email=fixture.invalid', 'commit', '-qm', 'other session']);
+  옮김.git(['checkout', '-q', '-b', 'moved']);
+  const 둘째 = {};
+  assert.equal(옮김.run([row('backend.js')], { committed: true }, { 경로: 둘째 }), 0);
+  assert.equal(fs.readFileSync(옮김.file, 'utf8'), 'new');
+  assert.deepEqual([둘째.end, 둘째.imported, 둘째.committed], ['done', 1, true]);
+});
+
+test('맡길 때 커밋되지 않았던 줄이 결과에서 사라졌으면 그 파일은 들이지 않는다', t => {
+  const 미커밋 = 'old\nother session\n';
+  const { cwd, file, run } = fixture(t, { 'backend.js': 미커밋, 'added.js': 'draft\n' });
+  const 경로 = {};
+  assert.equal(run([row('backend.js', 'old'), { path: 'added.js', status: 'D' }], {}, { 경로 }), 5);
+  assert.equal(fs.readFileSync(file, 'utf8'), 미커밋);
+  assert.equal(fs.readFileSync(path.join(cwd, 'added.js'), 'utf8'), 'draft\n');
+  assert.deepEqual([경로.end, 경로.imported, 경로.reverted], ['reverted', 0, ['backend.js', 'added.js']]);
+  assert.equal(run([row('backend.js', 'new\nother session\n')]), 0, '그 줄을 두고 고친 결과는 들어온다');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'new\nother session\n');
+});
+
+test('들이는 도중에 끼어든 변경도 덮지 않고, 겹치지 않은 파일은 마저 들인다', t => {
+  const { cwd, file, run } = fixture(t);
+  const 원래 = opus.반영하기;
+  let 끼어듦 = 0;
+  t.mock.method(opus, '반영하기', (...a) => {
+    if (!끼어듦++) fs.writeFileSync(file, 'late');
+    return 원래(...a);
+  });
+  assert.equal(run([row('added.js'), row('backend.js')]), 5);
+  assert.equal(끼어듦, 2);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'late');
+  assert.equal(fs.readFileSync(path.join(cwd, 'added.js'), 'utf8'), 'new');
 });
 
 test('동기화 범위 안의 변경만 전송하며 배제된 경로는 충돌 검사에 남긴다', t => {
@@ -208,19 +265,49 @@ test('SSH가 전송 전에 끊긴 경우만 로컬로 넘기고 계정 임대 �
   for (mode of ['early', 'busy', 'late']) {
     sent = 0;
     const 경로 = { resolvedTarget: 'aborted' };
-    const result = await remote.원격실행({ api, 경로, 옵션: { 작업폴더: cwd }, 본뿌리: cwd,
-      앞HEAD: api.본git지문(cwd).head, 선택: { 메일: id }, 점검목록: [], 프롬프트: async () => '분석' });
+    const result = await remote.원격실행({ api, 경로, 옵션: { 작업폴더: cwd }, 선택: { 메일: id }, 점검목록: [], 프롬프트: async () => '분석' });
     assert.equal(result, mode === 'late' ? 1 : null);
     assert.equal(sent, mode === 'late' ? 1 : 0);
     assert.equal(경로.resolvedTarget, mode === 'late' ? 'aborted' : 'local');
+    assert.equal(경로.end, mode === 'late' ? 'error' : undefined);
     assert.equal(경로.fallbackDetail, mode === 'busy' ? 'account_lease_timeout' : 'ssh_error');
   }
 });
 
-test('Linux 감독자에서 실제 잠금 경합, 미완료 정리와 통신 중단을 재현한다', { skip: process.platform !== 'linux' }, () => {
+test('결과를 다 받은 뒤 SSH가 오류로 닫혀도 만든 파일을 들인다', async t => {
+  const { cwd, file } = fixture(t);
+  const { PassThrough } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-remote-home-')));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(home, 'auth.json'), JSON.stringify({ auth_mode: 'chatgpt', tokens: { access_token: crypto.randomUUID() } }));
+  const 메일 = crypto.randomUUID();
+  const account = crypto.createHash('sha256').update(메일).digest('hex');
+  t.mock.method(server, '주소얻기', async () => 'fixture.invalid');
+  t.mock.method(server, 'ssh인자', () => []);
+  t.mock.method(require('node:child_process'), 'spawn', () => {
+    const c = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough() });
+    const 답들 = [{ prepared: true }, { clean: true, code: 0, files: [row('backend.js')] }];
+    c.stdin.on('data', () => {
+      c.stdout.write(JSON.stringify(답들.shift()) + '\n');
+      if (답들.length) return;
+      c.stdout.end();
+      c.emit('close', 255);
+    });
+    setImmediate(() => c.stdout.write(JSON.stringify({ ready: true, slot: 1, account }) + '\n'));
+    return c;
+  });
+  const 경로 = {};
+  const code = await remote.원격실행({ api, 경로, 옵션: { 작업폴더: cwd }, 선택: { 메일, home }, 점검목록: [],
+    확인: async () => ({ 통과: true }), 프롬프트: async () => '고친다' });
+  assert.deepEqual([code, 경로.end, 경로.imported], [0, 'done', 1]);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'new');
+});
+
+test('Linux 감독자에서 실제 잠금 경합, 미완료 정리와 통신 중단, 만든 파일 모으기를 재현한다', { skip: process.platform !== 'linux' }, () => {
   execFileSync('python3', ['-I', '-c', String.raw`
 from pathlib import Path
-import importlib.util, io, sys, os, tempfile, json, subprocess
+import importlib.util, io, sys, os, tempfile, json, shutil, subprocess
 from unittest.mock import patch
 from types import SimpleNamespace
 spec = importlib.util.spec_from_file_location('slot', sys.argv[1])
@@ -266,6 +353,11 @@ with tempfile.TemporaryDirectory() as tmp:
         except InterruptedError: pass
         else: raise AssertionError()
         assert m.available(u) and not list(m.RAM.iterdir()) and not list((p/'gpt-jobs').iterdir())
+        # A run that failed still returns what it made.
+        m.execute = lambda *_: dict(code=1, error='timeout')
+        m.sp.check_output.return_value = b'{"files":[1]}'
+        sys.stdin = SimpleNamespace(buffer=io.BytesIO(b'{"sub":""}\n{"auth":"e30="}\n'))
+        assert m.job(u,'head','fixture') == dict(code=1, error='timeout', files=[1])
         sys.stdin = SimpleNamespace(buffer=io.BytesIO(b''))
         m.live = lambda _: True
         try: m.job(u,'head','fixture')
@@ -273,5 +365,35 @@ with tempfile.TemporaryDirectory() as tmp:
         else: raise AssertionError()
         m.live = lambda _: False
         assert marker.exists() and not m.available(u)
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp).resolve()/'work'
+    root.mkdir()
+    m.GIT = shutil.which('git')
+    git = lambda *a: subprocess.check_call([m.GIT,'-C',str(root),'-c','user.name=t','-c','user.email=t',*a])
+    git('init','-q')
+    (root/'.gitignore').write_text('cache/\n')
+    (root/'d').mkdir()
+    for f in ['a.js','keep.js','gone.js','d/in.js']: (root/f).write_text('old')
+    before = dict(before=m.inventory(root), git=m.inventory(root/'.git'))
+    m.time.sleep(.05)  # Linux stamps ctime in ticks of up to 10 ms. A write in the same tick would look unchanged.
+    (root/'keep.js').write_text('new')
+    (root/'gone.js').unlink()
+    os.link(root/'a.js', root/'hard.js')
+    (root/'link').symlink_to('keep.js')
+    shutil.rmtree(root/'d')
+    (root/'d').symlink_to(tmp)
+    with (root/'big').open('wb') as f: f.truncate(21*m.MB)
+    for f in ['node_modules/x','cache/x']:
+        (root/f).parent.mkdir()
+        (root/f).symlink_to('keep.js')
+    git('commit','-q','--allow-empty','-m','worker commit')
+    os.chdir(root)
+    sys.stdin = io.StringIO(json.dumps(before))
+    m.stage('collect')
+    os.chdir('/')
+    got = events[-1]
+    assert got['committed'] is True and 'code' not in got
+    assert [(f['path'],f['status']) for f in got['files']] == [('gone.js','D'),('keep.js','M')]
+    assert got['skipped'] == ['a.js','big','d','d/in.js','hard.js','link']
 `, path.resolve(__dirname, '../tools/lib/gpt-slot.py')], { timeout: 30000 });
 });

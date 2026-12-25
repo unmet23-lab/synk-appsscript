@@ -7,7 +7,7 @@
  * - AI 호출 없음. overview.cjs의 검증 함수들과 되살리기.js를 재사용한다.
  * - 문제가 0건이면 아무것도 보내지 않는다.
  * - 문제가 1건 이상 있으면 tools/lib/텔레그램보내기.js로 무음(silent: true) 1통만 보낸다(하루 1통 중복 방지).
- * - 12-02: 45일 지난 미참조 현장 노트 절이 10개 이상 모이면 tools/현장노트닫기.js로 지난기록에 옮겨 올린다(성공·건너뜀은 알리지 않음).
+ * - 12-02: 30일 지난 미참조 현장 노트 절이 하나라도 있으면 tools/현장노트닫기.js로 지난기록에 옮겨 올린다(성공·건너뜀은 알리지 않음).
  *   14일 넘게 손대지 않은 C 드라이브 작업 사본이 있으면 1줄로 알린다(지우지 않는다).
  * - 12-02: 워크플로우 계기판 스냅샷을 워크스페이스에 하루 한 번 올린다(tools/워크플로우계기판.js syncToWorkspace).
  *   결과는 반환 요약의 workflowBoardSync에만 남기고, 실패해도 점검과 알림을 막지 않는다.
@@ -38,6 +38,7 @@ const 현장주입 = require('./현장주입.js');
 const 기록닫기 = require('./기록닫기.js');
 const 현장노트닫기 = require('./현장노트닫기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
+const { 트랙들 } = require('./lib/트랙파일.js');
 const { 기본점검방 } = require('./lib/아침점검경로.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
 const cli파서카나리 = require('./lib/CLI파서카나리.js');
@@ -118,11 +119,10 @@ function 문서건강점검({ 뿌리 = path.join(__dirname, '..'), 오늘 } = {}
     } catch { /* ignore */ }
   }
 
-  const 트랙길 = path.join(뿌리, 'docs', '_ops', '트랙.md');
-  if (fs.existsSync(트랙길)) {
+  for (const 장 of 트랙들) {
     try {
-      const r = 기록닫기.트랙닫기(fs.readFileSync(트랙길, 'utf8'), null, { 오늘 });
-      if ((r?.남김?.length || 0) > 10) 문제.push(`트랙.md 닫힘 형식 어긋난 줄 ${r.남김.length}건`);
+      const r = 기록닫기.트랙닫기(fs.readFileSync(path.join(뿌리, 장), 'utf8'), null, { 오늘 });
+      if ((r?.남김?.length || 0) > 10) 문제.push(`${path.basename(장)} 닫힘 형식 어긋난 줄 ${r.남김.length}건`);
     } catch { /* ignore */ }
   }
 
@@ -447,7 +447,7 @@ function 오리진매일동기화점검({ 상태파일, 지금 = new Date() } = 
   const 문제 = [];
   const 경과시간 = (지금.getTime() - 때) / 3600_000;
   if (경과시간 > 36) 문제.push(`오리진 매일 동기화가 ${Math.floor(경과시간)}시간 넘게 멈춤`);
-  for (const [칸, 이름] of [['반응', '반응 장부'], ['수집', '수집 연계']]) {
+  for (const [칸, 이름] of [['반응', '반응 장부'], ['수집', '수집 연계'], ['전환', '채널별 전환 집계']]) {
     const 단계 = 값[칸];
     if (단계?.상태 !== '정상') 문제.push(`${이름} ${단계?.상태 || '상태 없음'}${단계?.오류 ? `: ${단계.오류}` : ''}`);
   }
@@ -894,11 +894,11 @@ async function 실행(옵션 = {}) {
     } catch { /* 임시 폴더 정리 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
-  // 1-c. 45일 지난 미참조 현장 노트 절을 지난기록으로 (마른실행 제외) — 10절 이상 모였을 때만 커밋·올림, 성공·건너뜀은 알리지 않는다
+  // 1-c. 30일 지난 미참조 현장 노트 절을 지난기록으로 (마른실행 제외) — 한 절이라도 있으면 커밋·올림, 성공·건너뜀은 알리지 않는다
   let 노트이관 = null;
   let archivedNotes = 0;
   if (!dryRun && 옵션.skipFieldNoteArchive !== true) {
-    const 이관인자 = { 실행: true, 오늘: kst날짜(now), 최소: 10 };
+    const 이관인자 = { 실행: true, 오늘: kst날짜(now), 최소: 1 };
     try {
       노트이관 = 옵션.fieldNoteArchiveFn ? await 옵션.fieldNoteArchiveFn(이관인자) : await 현장노트닫기.올려닫기(이관인자);
       if (노트이관?.올림?.결과 === '올림') archivedNotes = Number(노트이관.옮긴총수) || 0;
@@ -1172,6 +1172,9 @@ async function 실행(옵션 = {}) {
       .replaceAll('SYNK 서버 자동화 받기','성과 장부 반영')
       .replaceAll('SYNK 자동화 서버 받기','자동화 변경안 반영')), id: 'sched-task-failures', kind: 'sched_tasks', 이름: 'SYNK 예약',
       제목: (문제) => `손볼 SYNK 예약 ${문제.length}건` },
+    // 12-25 「예약됨」이나 「성공」이라는 글 대신 어제 나간 편, 예약의 마지막 성공, 받아 온 자료의 날짜를 실제로 센다(tools/결과감시.mjs).
+    { 끔: 옵션.skipOutcomeCheck, 함수: 옵션.outcomeCheck, 기본: ({ 지금 }) => require('./결과감시.mjs').아침줄({ 지금 }), id: 'outcome-watch', kind: 'outcome', 이름: '결과 감시',
+      제목: (문제) => `실제로 나오지 않은 것 ${문제.length}건` },
     { 끔: 옵션.skipReelsLogoutCheck, 함수: 옵션.reelsLogoutCheck, 파일: 옵션.reelsLogoutStateFile, 기본: 인스타릴스로그아웃점검, id: 'reels-logout-pause', kind: 'reels_logout', 이름: '인스타 릴스 수집',
       // 파일이 깨져 못 읽은 것까지 「로그인 풀림」으로 보이지 않게, 실제 로그아웃 멈춤일 때만 그 제목을 쓴다(GA5).
       제목: (문제) => (문제.some((m) => m.includes('로그아웃 멈춤')) ? '인스타 릴스 수집 로그인 풀림' : '인스타 릴스 수집 점검 필요') },

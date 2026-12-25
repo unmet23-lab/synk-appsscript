@@ -350,7 +350,7 @@ export function installSpaces(core) {
       // 같은 때 거절된 정본과 수집기 판도 한 번 더 읽는다. 오늘 목록에 읽지 못한 곳으로 남지 않게 한다
       if ((before.authStatus !== 'signed-in' || core.agendaStatus === 'auth') && after.authStatus === 'signed-in') {
         core.refreshAgendaToday();
-        for (const k of ['canon', 'collect', 'money', 'bots', 'calls']) if (core.extra[k].got === 'failed') void core.extraRead(k);
+        for (const k of ['std', 'canon', 'collect', 'money', 'bots', 'calls']) if (core.extra[k].got === 'failed') void core.extraRead(k);
       }
     } else {
       // 솔리오 밖에서 계정이 바뀌거나 회원이 아니게 되어도 앞 계정의 답을 남기지 않는다

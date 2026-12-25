@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { 큰견줌 } from '../../tests/lib/큰견줌.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import {
   cleanPick, isComplete, isDimBudget, decide, resultOf, memoOf, makeStore, warningsOf, displayDirectionOf, migrateBudget, auditRequestText, requestUrlOf,
 } from './core.mjs';
@@ -60,7 +61,7 @@ const REASON_TEXT = {
   photo: '상세페이지와 배너에 바로 올릴 제품 사진 5장으로 부담 없이 시작하는 구성입니다.',
   s15: '짧은 세로 영상 1편으로 SNS 피드에서 제품의 핵심 장점을 빠르게 전달하는 구성입니다.',
   d30: '제품이 필요한 이유부터 실제 사용 장면까지 스토리를 담아 설득력을 높이는 구성입니다.',
-  p60: '브랜드 스토리나 시리즈 3편으로 강한 인상을 남기는 집중 캠페인 구성입니다.',
+  p60: '브랜드 스토리나 30초 시리즈 3편으로 강한 인상을 남기는 집중 캠페인 구성입니다.',
   corp: '브랜드 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 깊이 있게 전달하는 구성입니다.',
   photoOnly: '제품 광고 사진 5장은 제품 광고 전용 상품이므로, 가장 가볍게 시작하는 15초 세로 광고를 추천합니다.',
 };
@@ -70,19 +71,19 @@ const CAT_REASON_TEXT = {
   space: {
     s15: '짧은 세로 영상 1편으로 SNS 피드에서 매장 분위기와 방문 이유를 빠르게 전달하는 구성입니다.',
     d30: '매장을 찾을 이유부터 공간에서의 경험까지 스토리를 담아 방문을 이끄는 구성입니다.',
-    p60: '매장 스토리나 시리즈 3편으로 공간의 매력을 각인시키는 집중 캠페인 구성입니다.',
+    p60: '매장 스토리나 30초 시리즈 3편으로 공간의 매력을 각인시키는 집중 캠페인 구성입니다.',
     corp: '매장의 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 깊이 있게 전달하는 구성입니다.',
   },
   app: {
     s15: '짧은 세로 영상 1편으로 SNS 피드에서 서비스 핵심 기능을 직관적으로 전달하는 구성입니다.',
     d30: '서비스가 필요한 이유부터 실제 사용 화면까지 스토리를 담아 설득력을 높이는 구성입니다.',
-    p60: '서비스 스토리나 시리즈 3편으로 사용 장면을 선명하게 각인시키는 집중 캠페인 구성입니다.',
+    p60: '서비스 스토리나 30초 시리즈 3편으로 사용 장면을 선명하게 각인시키는 집중 캠페인 구성입니다.',
     corp: '서비스의 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 깊이 있게 전달하는 구성입니다.',
   },
   brand: {
     s15: '짧은 세로 영상 1편으로 SNS 피드에서 브랜드의 첫인상을 선명하게 전달하는 구성입니다.',
     d30: '회사가 해결하려는 문제부터 일하는 모습까지 스토리를 담아 신뢰도를 높이는 구성입니다.',
-    p60: '브랜드 스토리나 시리즈 3편으로 오랜 여운을 남기는 집중 캠페인 구성입니다.',
+    p60: '브랜드 스토리나 30초 시리즈 3편으로 오랜 여운을 남기는 집중 캠페인 구성입니다.',
     corp: '브랜드 신뢰도와 핵심 메시지를 본편과 파생 편집본으로 무게감 있게 전달하는 구성입니다.',
   },
 };
@@ -117,7 +118,7 @@ test('고를 거리는 판의 네 갈래 · 네 올릴 곳 · 여섯 예산 · �
   assert.deepEqual(CATEGORIES.map((x) => x.label), ['제품 광고', '매장/공간', '앱/웹 서비스', '회사/브랜드 영상']);
   assert.deepEqual(PLACES.map((x) => x.label), ['숏폼 9:16', '가로 영상 16:9', '상세페이지/배너 사진', '여러 비율 함께']);
   assert.deepEqual(BUDGETS.map((x) => x.label + (x.sub ? `(${x.sub})` : '')),
-    ['9.9만원부터(사진)', '29만원부터(15초)', '59만원부터(30초+편집본)', '129만원부터(60초, 시리즈)', '250만원부터(기업 캠페인)', '아직 정하지 못했습니다']);
+    ['9.9만원부터(사진)', '29만원부터(15초)', '59만원부터(30초+편집본)', '129만원부터(60초, 시리즈)', '250만원부터(기업 홍보영상)', '아직 정하지 못했습니다']);
   assert.deepEqual(FEELS.map((x) => x.label), ['이야기로 뭉클하게', '한눈에 시선 끌게', '웃으며 공유하게', '추천 구성을 원합니다']);
   assert.deepEqual(INDUSTRIES.map((x) => x.label), ['식품/건강기능식품', '화장품/뷰티', '생활/가전', '기타']);
   assert.equal(STORE_KEY, 'synk.studioFit.v1');
@@ -130,8 +131,8 @@ test('정가 「부터」 다섯 가지가 지금 판매가(15초 29만 · 30초
   assert.equal(PRODUCTS.photo.name, '제품 광고 사진 5장');
   assert.equal(PRODUCTS.s15.name, '15초 세로 광고');
   assert.equal(PRODUCTS.d30.name, '30초 광고와 편집본');
-  assert.equal(PRODUCTS.p60.name, '브랜드 필름 60초 또는 시리즈 3편');
-  assert.equal(PRODUCTS.corp.name, '기업 캠페인 30~60초와 편집본');
+  assert.equal(PRODUCTS.p60.name, '브랜드 필름 60초 또는 30초 시리즈 3편');
+  assert.equal(PRODUCTS.corp.name, '기업 홍보영상 30~60초와 편집본');
   assert.deepEqual(DIRECTIONS, DIRECTION_TEXT);
   assert.deepEqual(REASONS, REASON_TEXT);
 });
@@ -1168,4 +1169,41 @@ test('결과 카드: 서버로 보내지 않고 화면은 저장 · 공유 · �
   assert.match(css, /\.card-save \{[^}]*border: 1px solid #0b0b0b; border-radius: 8px;/);
   assert.match(css, /\.card-save:not\(\[aria-busy="true"\]\):hover \{ background: #FED027;/);
   assert.match(css, /\.card-save:not\(\[aria-busy="true"\]\):focus-visible \{ background: #FED027; border-color: #0b0b0b; color: #0b0b0b; \}/);
+});
+
+// 이 화면은 쓰는 글자만 남긴 글꼴로 그린다. 글을 고치고 글꼴을 다시 굽지 않으면 새 글자만 손님 기기의 글꼴로 보인다.
+// WOFF2에서 글자표(cmap)만 읽는다.
+function fontChars(file) {
+  const b = fs.readFileSync(file);
+  assert.equal(b.toString('latin1', 0, 4), 'wOF2');
+  let o = 48, at = 0, cmapAt = -1;
+  const num = () => { let v = 0; for (;;) { const x = b[o++]; v = v * 128 + (x & 127); if (!(x & 128)) return v; } };
+  for (let i = b.readUInt16BE(12); i > 0; i--) {
+    const f = b[o++], id = f & 63, ver = f >> 6;
+    if (id === 63) o += 4;
+    const len = num();
+    if (id === 0) cmapAt = at;
+    at += (id === 10 || id === 11 ? ver === 0 : ver !== 0) ? num() : len;
+  }
+  const c = zlib.brotliDecompressSync(b.subarray(o, o + b.readUInt32BE(20))).subarray(cmapAt);
+  const out = new Set();
+  for (let i = 0; i < c.readUInt16BE(2); i++) {
+    const s = c.readUInt32BE(8 + i * 8), fmt = c.readUInt16BE(s);
+    if (fmt === 12) for (let g = 0; g < c.readUInt32BE(s + 12); g++) {
+      for (let u = c.readUInt32BE(s + 16 + g * 12); u <= c.readUInt32BE(s + 20 + g * 12); u++) out.add(u);
+    } else if (fmt === 4) for (let k = 0, n = c.readUInt16BE(s + 6) / 2; k < n; k++) {
+      for (let u = c.readUInt16BE(s + 16 + n * 2 + k * 2); u <= c.readUInt16BE(s + 14 + k * 2) && u !== 0xFFFF; u++) out.add(u);
+    }
+  }
+  return out;
+}
+
+test('글꼴: 화면에 나오는 글자가 모두 이 화면의 글꼴에 들어 있다', () => {
+  const read = (f) => fs.readFileSync(path.join(HERE, f), 'utf8');
+  const quoted = (f) => read(f).match(/'[^'\n]*'|"[^"\n]*"|`[^`]*`/g).join('');
+  const text = read('index.html').replace(/<!--[\s\S]*?-->/g, '') + ['app.js', 'core.mjs', 'data.mjs', 'audit.mjs', 'share-card.mjs'].map(quoted).join('');
+  const has = fontChars(path.join(HERE, 'assets/suit-studio-fit.woff2'));
+  assert.ok(has.has('기'.codePointAt(0)) && !has.has('뷁'.codePointAt(0)));
+  const lack = [...new Set(text)].filter((c) => c >= ' ' && !has.has(c.codePointAt(0)));
+  assert.deepEqual(lack, [], '글꼴에 없는 글자가 있다. python -X utf8 experiences/studio-fit/qa/build-font.py로 다시 굽는다');
 });

@@ -57,9 +57,9 @@ const STAGES = Object.freeze([
   {
     id: 'rsi',
     order: 7,
-    name: '스스로 고치는 자가개선',
+    name: '시스템 건강과 자가개선',
     shortName: '자가개선',
-    role: '지침 문서가 너무 길어지지 않았는지, 불필요한 검사는 없는지 매일 숫자로 재고 스스로 정리합니다.',
+    role: '지침 문서가 너무 길어지지 않았는지, 불필요한 검사는 없는지 매일 숫자로 잽니다.',
     beginnerTip: '규칙이 계속 쌓이기만 하면 AI가 느려지고 헷갈립니다. 덜어내고 검증하는 루프가 있어야 시스템이 늙지 않습니다.',
   },
 ]);
@@ -132,7 +132,7 @@ const ACTORS = Object.freeze({
     id: 'rsi',
     name: 'RSI 자가개선',
     subtitle: '시스템 건강 측정 및 다이어트',
-    roleSummary: 'AI 비용 없이 지침 문서 비만도, 슬롭 재발률, 관문 효율을 매일 측정하고 주 2회 무인 정리와 7일 롤백을 수행합니다.',
+    roleSummary: 'AI 비용 없이 지침 문서 비만도, 슬롭 재발률, 관문 효율을 매일 측정합니다.',
     beginnerTip: '자동화 시스템이 커질수록 규칙이 엉키기 쉽습니다. 이 계기판이 시스템 자체의 건강검진을 대신 해줍니다.',
   },
   collection: {
@@ -281,7 +281,7 @@ const WORKFLOW_EXPLANATIONS = Object.freeze({
     stage: 'rsi',
     shortRole: '수동 실행용 영역별 시스템 구조 점검',
     whyNeeded: '예약, 콘텐츠, 워크플로우, 비용 네 영역 중 하나를 깊게 점검해 개선 후보를 도출합니다.',
-    founderTip: '새 RSI 자동화 시스템이 가동되면 이 수동 점검의 지혜가 매주 자동으로 순환하게 됩니다.',
+    founderTip: '매일 재는 시스템 건강 숫자에서 가장 나빠진 영역부터 고르면 점검할 곳을 찾기 쉽습니다.',
   },
   'automation-2': {
     stage: 'verify',

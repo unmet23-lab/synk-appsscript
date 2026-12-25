@@ -8,6 +8,7 @@ const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
+const { 트랙들 } = require('../lib/트랙파일.js');
 
 const LIMITS = Object.freeze({ files: 20000, bytes: 128 * 1024 * 1024,
   singleFile: 4 * 1024 * 1024, untracked: 2000, entries: 200000,
@@ -16,7 +17,7 @@ const SOURCE_EXTENSIONS = new Set(('.js .cjs .mjs .jsx .ts .tsx .mts .cts .css .
 const SOURCE_NAMES = new Set(['AGENTS.md', 'CLAUDE.md', 'Dockerfile', 'Makefile', 'Procfile', 'CMakeLists.txt', '.gitignore', '.gitattributes', '.editorconfig', '.dockerignore', 'yarn.lock', 'bun.lock']);
 // Trusted operating rules plus the field-note index only. The field-note archive is opened by an
 // explicit --scope when a task needs it, so one old note cannot hold every phone request (11-14).
-const DEFAULT_SCOPE = Object.freeze(['AGENTS.md', 'CLAUDE.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', 'docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/참고카드', 'docs/현장노트/README.md',
+const DEFAULT_SCOPE = Object.freeze(['AGENTS.md', 'CLAUDE.md', 'docs/AI_운영원칙.md', 'docs/문서_지도.md', ...트랙들, 'docs/_ops/결정.md', 'docs/참고카드', 'docs/현장노트/README.md',
   'package.json', 'package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', '.gitignore', '.gitattributes',
   'tools/git-storage-check.cjs', 'tools/git-storage-policy.json', 'tools/git잠금.js']);
 const EXCLUDED_DIR = /^(?:\.git|\.tmp|\.cache|\.next|\.nuxt|\.venv|venv|node_modules|dist|build|out|coverage|vendor|target|cache|__pycache__|artifacts|qa-output|playwright-report|test-results|\.codex|\.claude|backups)$/i;
@@ -209,7 +210,7 @@ function readState(repo, limits, filterArgs) {
 // reads them consistently. Only the re-checks after it ignore their later changes and HEAD moves:
 // a change then is the same as a change right after the worktree exists, which integration
 // already merges three ways against the snapshot.
-const VOLATILE_LEDGERS = new Set(['docs/_ops/트랙.md', 'docs/_ops/결정.md']);
+const VOLATILE_LEDGERS = new Set([...트랙들, 'docs/_ops/결정.md']);
 function scopedState(state, scope, tolerant = false) {
   const keep = name => inScope(name, scope) && !(tolerant && VOLATILE_LEDGERS.has(name));
   return { head: tolerant ? null : state.head, index: digest(state.indexRows.filter(row => keep(row.slice(row.indexOf('\t') + 1))).join('\0')),

@@ -18,7 +18,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), '권리관문-'));
 test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
 let 번호 = 0;
 // run() 통합 시험: 영상 · 네트워크 · 글자 인식 없이 권리 관문만 본다
-const RUN = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+const RUN = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true };
 const 내일모레 = new Date(Date.now() + 9 * 3600e3 + 2 * 86400e3).toISOString().slice(0, 10);
 const 블로그계정 = Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', '마케팅', 'sns-계정.json'), 'utf8')).accounts).find(([, a]) => a.platform === 'naver-blog')[0];
 
@@ -359,7 +359,7 @@ test('㉛ 관문이 던지면 인물권리안전이 개인 경로를 가리고 �
 // ── 4. 올리기전검사.run() 통합 ───────────────────────────────────
 
 test('올리기전검사.run()이 ㉚ · ㉛ 위반을 record.고칠것에 반영하고, 끄면 건너뜀에 남긴다', async () => {
-  const runOpts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipVisualDiversity: true, skipResourcePdf: true, skipMusicAuto: true };
+  const runOpts = { noSave: true, skipLinks: true, skipOcr: true, skipAudioAudit: true, skipSoundRhythm: true, skipResourcePdf: true, skipMusicAuto: true };
   const b = 격리편('PULSE_패러디_20261210', { 브랜드: 'PULSE', 슬롯: '2026-12-14', 원본없음: '시험 편', 출연모델: ['F09', 'F99'], 판: [] },
     { '게시/패러디권리.json': goodMeta({ title: '오징어 게임 패러디' }) });
   assert.equal(묶음.repoOf(b.dir), RUN_REPO);

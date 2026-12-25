@@ -105,7 +105,7 @@ test('확정 영문 문구: 제목, 설명, 질문 16칸, 세 경로 CTA, 결과
   assert.equal(COPY.quoteHref, '/en/studio/');
   assert.deepEqual(QUESTIONS.map((q) => q.title), ['What kind of business do you run?', 'Which bottleneck do you want to solve first?',
     'Which working style fits you best right now?', 'What is your current budget and timeline?']);
-  assert.deepEqual(QUESTIONS[3].list.map((o) => o.label), ['Under KRW 150,000/mo (~$100), Start Immediately', 'KRW 150,000 to 2,000,000 (~$100 to $1,500), Start This Month', 'KRW 2,000,000+ (~$1,500+), Focused Buildout', 'Not Decided Yet']);
+  assert.deepEqual(QUESTIONS[3].list.map((o) => o.label), ['Under KRW 150,000/mo (~$100), Start Immediately', 'KRW 150,000 to 2,000,000 (~$100 to $1,500), Start Step by Step', 'KRW 2,000,000+ (~$1,500+), Focused Buildout', 'Not Decided Yet']);
   assert.deepEqual(PATHS.academy.cta, { label: 'View AI Training Curriculum', href: '/en/ai/' });
   assert.deepEqual(PATHS.shift.cta, { label: 'Explore SYNK SHIFT', href: '/en/shift/' });
   assert.deepEqual(PATHS.shift.sub, { label: 'Practical AI Book', href: '/ai/book/en/' });
@@ -155,6 +155,8 @@ test('영문 실물 준비서: 256조합 모두 경로별 제목, 다섯 사실 
     assert.ok(!/[가-힣]/.test(d.text), d.text);
     assert.ok(!BANNED.test(d.text));
     if (r.primary === 'academy') assert.equal(d.sections[0].items.length, 7);
+    // 솔리오 미리보기판에서 지금 되는 일만 적는다
+    if (r.primary === 'shift') assert.doesNotMatch(d.text + PATHS.shift.title + PATHS.shift.desc, /Motif|mascot|voice|short-form/i);
     if (r.primary === 'marketing') {
       const plan = marketingPlan(pick);
       assert.equal(d.sections[0].items[0], `Recommended: ${plan.main.name}, ${plan.main.price}`);
@@ -240,7 +242,7 @@ test('결과 카드 모델: 256조합 모두 1080x1350 안에 들어가고, 금�
 test('결과 카드 요약표: 예산 칸은 짧은 cardLabel을 쓰고, 256조합 모든 칸이 근사 폭 0.62em에서도 말줄임 없이 들어간다', () => {
   const budget = DATA.QUESTIONS.find((q) => q.key === 'budget').list;
   assert.deepEqual(Object.fromEntries(budget.map((o) => [o.id, o.cardLabel])), {
-    zero: 'Under KRW 150k / mo', mid: 'KRW 150k - 2M / mo', high: 'KRW 2M+ buildout', undecided: 'Not decided yet' });
+    zero: 'Under KRW 150k / mo', mid: 'KRW 150k - 2M', high: 'KRW 2M+ buildout', undecided: 'Not decided yet' });
   const approx = (font, s) => Number(/(\d+)px/.exec(font)[1]) * 0.62 * Array.from(s).length;
   for (const pick of allPicks()) {
     const r = recommendLadder(pick);

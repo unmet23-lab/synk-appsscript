@@ -131,6 +131,13 @@ test('수업 활동지와 솔리오가 내보낸 사업계획서를 읽는다', 
   for (const l of LINES) if (l.solio && l.solio !== 'promise.terms' && !['name', 'line'].includes(l.id)) assert.equal(읽은[l.id], 보기[l.id], l.label);
 });
 
+test('수업 활동지의 이름, 묻는 말, 보기는 양식과 글자까지 같다', () => {
+  const 활동지 = readFileSync(new URL('../docs/SHIFT/수업상자_20261224/_src_활동지.html', import.meta.url), 'utf8');
+  const 글 = html => html.replace(/<em>.*?<\/em>|<[^>]+>/gs, '').replace(/&nbsp;/g, ' ').trim();
+  const 줄 = [...활동지.matchAll(/<div class="묻"><h3>(.*?)<\/h3><p>(.*?)<\/p><small>(.*?)<\/small>/gs)].map(m => m.slice(1).map(글));
+  assert.deepEqual(줄, LINES.slice(0, 16).map(l => [l.label, l.ask, l.eg]));
+});
+
 test('주소에 싣고 다시 읽는다', async () => {
   const 코드 = await packSheet(보기);
   assert.match(코드, /^b[A-Za-z0-9_-]+$/);

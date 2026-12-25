@@ -1232,12 +1232,14 @@ export function profile(ctx) {
         </div>
         <form id="prof-form" class="stack" novalidate>
           <div class="actions">
+            <a class="go" data-sheet-go href="../sheet/?from=desk" hidden>가게 이야기 먼저 적기</a>
             <button type="button" id="prof-sample">예시 채우기</button>
             <button type="button" id="prof-clear">새로 쓰기</button>
             <button type="button" id="prof-restore" hidden>저장된 내 정보 불러오기</button>
             <button type="button" id="prof-sheet-get" hidden>우리 가게 한 장 가져오기</button>
           </div>
           <div id="prof-sheet" class="stack" role="status" hidden></div>
+          <p class="muted" data-sheet-go hidden>여섯 줄을 먼저 적으면 빈칸이 한 번에 채워지고 광고 대본도 무료로 드립니다.</p>
           <div class="pair">
             <div>
               <label for="prof-industry">업종</label>
@@ -1379,6 +1381,7 @@ export function profile(ctx) {
   const sheetKeys = Object.keys(SHEET_FIELDS).filter((k) => sheetProf[k]);
   const sheetEl = root.querySelector('#prof-sheet');
   const sheetBtn = root.querySelector('#prof-sheet-get');
+  for (const el of root.querySelectorAll('[data-sheet-go]')) el.hidden = sheetKeys.length > 0; // 아직 적은 한 장이 없는 분께만 적는 자리를 알린다
   const plain = (s) => String(s || '').replace(/\s+/g, '');
   // 한 장이 이 화면의 글로 만들어졌으면 세 칸을 이은 글이 운영 조건과 같다. 그때는 나눠 읽은 꼴이 달라도 다른 글이 아니다
   const sheetLeft = () => {

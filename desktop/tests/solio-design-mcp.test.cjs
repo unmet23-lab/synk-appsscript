@@ -486,6 +486,7 @@ test('GE2 · GE3: 생성 중에도 ping · 목록이 바로 답하고, 취소 �
   t.after(() => rpc.close());
   rpc.send({jsonrpc: '2.0', id: 1, method: 'tools/call', params: {name: 'generate_design', arguments: {format: 'landing', brief: '빵집'}}});
   await enteredP;
+  assert.equal(ctx.host.isBusy(), true, '만드는 동안 앱을 저절로 끄지 않게 알린다');
   rpc.send({jsonrpc: '2.0', id: 2, method: 'ping'});
   assert.deepEqual((await rpc.waitFor(2, 2000)).result, {}, '생성 중에도 ping이 바로 답한다');
   rpc.send({jsonrpc: '2.0', id: 3, method: 'tools/call', params: {name: 'list_recent_designs', arguments: {}}});
@@ -499,6 +500,21 @@ test('GE2 · GE3: 생성 중에도 ping · 목록이 바로 답하고, 취소 �
   const after = await tokenReq(ctx, entry.env.SYNK_DESIGN_TOKEN, 'list_recent_designs', {});
   assert.equal(after.result.designs.length, 0, '취소된 생성은 저장되지 않는다');
   assert.equal(ctx.host._test.busy().size, 0, '취소된 작업이 회원 락을 푼다');
+  assert.equal(ctx.host.isBusy(), false);
+});
+
+test('브랜드를 만들고 묶음 문구를 다듬는 동안에도 도는 중이라고 알린다', async t => {
+  let release = null, enter = null;
+  const ctx = await setup(t, {llm: fakeLlm({gate: () => new Promise(r => { release = r; enter(); })})});
+  for (const [name, start] of [['brand', () => ctx.host.brandGenerate({about: {work: '동네 빵집'}})], ['pack', () => ctx.host.packGenerate({module: 'hooks', useAi: true})]]) {
+    assert.equal(ctx.host.isBusy(), false, name);
+    const entered = new Promise(r => { enter = r; }), made = start();
+    await Promise.race([entered, made.then(out => assert.fail(name + ' ended early: ' + JSON.stringify(out)))]);
+    assert.equal(ctx.host.isBusy(), true, name);
+    release();
+    await made;
+    assert.equal(ctx.host.isBusy(), false, name);
+  }
 });
 
 test('GE4 · GE11: id 없는 요청은 본체로 넘기지 않고, 프로토콜 버전은 지원 목록에서만 고른다', async () => {

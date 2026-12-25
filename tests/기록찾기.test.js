@@ -13,204 +13,46 @@ const { spawnSync } = require('node:child_process');
 
 const 도구 = path.join(__dirname, '..', 'tools', '기록찾기.js');
 
-test('현재 — 합친 원문은 지도에서 한 번만 옮기고 명시한 절과 이웃 파일을 구분한다', t => {
-  const { 뿌리 } = 판(t);
-  const { 현재찾기 } = require('../tools/lib/작업원문.js');
-  const 문서 = path.join(뿌리, 'docs');
-  fs.writeFileSync(path.join(문서, '문서_지도.md'),
-    '<!-- 통합한 원문 [옛안.md](현행.md) -->\n| 설계 | [현재 설계](현행.md) |\n');
-  fs.writeFileSync(path.join(문서, '현행.md'), '# 지금 설계\n새 기준\n<a id="2-2"></a>\n## 판단\n코드 참조\n');
-  const 찾기 = 파일 => 현재찾기(뿌리, ['설계'], [파일]).원문[0];
-  assert.equal(찾기('docs/옛안.md').제목, '지금 설계');
-  assert.equal(찾기(path.join(문서, '옛안.md') + '#2-2').발췌[0].글, '코드 참조');
-  assert.throws(() => 찾기('docs/옛안.md#없는절'), /없습니다/);
-  assert.throws(() => 찾기('docs/다른.md'), /없습니다/);
-  fs.mkdirSync(path.join(문서, '별도'));
-  fs.writeFileSync(path.join(문서, '별도/옛안.md'), '# 별도 작업\n');
-  assert.equal(찾기('docs/별도/옛안.md').제목, '별도 작업');
-  fs.appendFileSync(path.join(문서, '문서_지도.md'), '<!-- 통합한 원문 [옛안.md](다른.md) -->\n');
-  assert.throws(() => 찾기('docs/옛안.md'), /둘 이상/);
+test('--원문은 제목, 혼자 선 앵커, 글 속 앵커가 가리키는 글만 통째로 준다', () => {
+  const { 절, 제목들 } = require('../tools/lib/문서자리.js');
+  const 본문 = [
+    '# 문서', '', '<a id="검수"></a>', '', '## 검수 방법', '첫 줄', '', '```', '## 코드 속 제목', '<a id="가짜"></a>', '```', '### 속 절', '속 글', '',
+    '<a id="다음"></a>', '## 다음', '- <a id="항목"></a>첫 항목', '  딸린 줄', '', '  - 더 딸린 줄', '- 둘째 항목', '',
+    '<a id="문단"></a>', '혼자 선 앵커의 글', '둘째 줄', '', '<a id="끝"></a>', '끝 글', '## 다음', '같은 제목', '',
+    '| 이름 | 뜻 |', '|---|---|', '| <a id="칸"></a>가 | 나 |', '| 다 | 라 |', '',
+  ].join('\n');
+  const 표 = [
+    ['검수', [3, 13], '속 글'], ['검수-방법', [5, 13], '속 글'], ['속-절', [12, 13], '속 글'],
+    ['항목', [17, 20], '더 딸린 줄'], ['문단', [23, 25], '둘째 줄'], ['끝', [27, 28], '끝 글'],
+    ['다음', [15, 28], '끝 글'], ['다음-1', [29, 35], '| 다 | 라 |'], ['칸', [34, 34], '가 | 나'],
+  ];
+  assert.deepEqual(표.map(([자리]) => { const r = 절(본문, 자리); return [자리, [r.첫줄, r.끝줄]]; }), 표.map(([자리, 줄]) => [자리, 줄]));
+  for (const [자리, , 든글] of 표) assert.ok(절(본문, 자리).글.includes(든글), 자리);
+  assert.equal(절(본문, '가짜'), null);
+  assert.equal(절(본문.replace(/\n/g, '\r\n'), '문단').글, '<a id="문단"></a>\n혼자 선 앵커의 글\n둘째 줄');
+  assert.deepEqual(제목들(본문).map(t => t.자리), ['문서', '검수', '속-절', '다음', '다음-1']);
 });
 
-test('현재 — 주소만 일치한 장은 보이는 주제를 가리지 않고 주소 자체는 계속 찾는다', t => {
-  const { 뿌리 } = 판(t);
-  const { 현재찾기 } = require('../tools/lib/작업원문.js');
-  const 쓰기 = (이름, 글) => fs.writeFileSync(path.join(뿌리, 'docs', 이름), 글);
-  쓰기('문서_지도.md', '| 회사와 공통 설계 | [저장소 안내](안내.md) |\n' +
-    '| 공통 기준, 코텍스 | [내부 도구](설계_특정파일.md) |\n' +
-    '| 다른 참고 | [별도 절](설계_특정파일.md#절) |\n');
-  쓰기('안내.md', '# 안내\n');
-  쓰기('설계_특정파일.md', '# 도구\n## 절\n');
-  assert.equal(현재찾기(뿌리, ['공통', '설계']).원문[0].제목, '안내');
-  assert.equal(현재찾기(뿌리, ['설계']).원문[0].제목, '안내');
-  assert.equal(현재찾기(뿌리, ['특정파일']).후보.length, 2);
-  assert.equal(현재찾기(뿌리, ['공통']).후보.length, 2);
-});
-
-test('현재 — CORTEX 지도에서 주제별 원문과 구판 주소가 한 문서의 올바른 절을 찾는다', t => {
-  const { 뿌리 } = 판(t);
-  const { 현재찾기 } = require('../tools/lib/작업원문.js');
-  const 문서 = path.resolve(__dirname, '../docs');
-  const 지도 = fs.readFileSync(path.join(문서, '문서_지도.md'), 'utf8');
-  const 정본 = 지도.match(/\[CORTEX\]\(([^)]+\.md)\)/)[1];
-  const 통합 = 지도.match(/<!-- 통합한 원문 \[([^\]]*CORTEX[^\]]+\.md)\]\(([^)]+)\) -->/);
-  assert.equal(통합[2], 정본);
-  assert.equal(fs.existsSync(path.join(문서, 통합[1])), false);
-  // 공용 작업본과 분리해서 이번 커밋이 실제로 제공하는 지도와 설계서를 검사한다.
-  for (const 이름 of ['문서_지도.md', 정본]) fs.copyFileSync(path.join(문서, 이름), path.join(뿌리, 'docs', 이름));
-  const 읽기 = (말, 명시 = []) => {
-    const r = 현재찾기(뿌리, 말.split(' '), 명시);
-    assert.equal(r.원문.length, 1, 말);
-    assert.equal(path.basename(r.원문[0].파일), 정본);
-    return r.원문[0];
-  };
-  const 대응 = {
-    '': ['CORTEX', 'SYNK CORTEX', '코텍스'],
-    '#native': ['Rust', 'Rust단일화', 'Rust 단일화', '네이티브', 'company-dr-rs'],
-    '#decision': ['판단모델', 'Snap'], '#ledger': ['원장드레인', 'tier4-drain', 'CORTEX 원장'],
-    '#worker': ['워커검수루프', '워커기억주입'], '#origin': ['ORIGIN v3', '기술흡수관문'],
-    '#refinery': ['결정론리허설', 'Refinery'], '#retirement': ['은퇴판정', '정리경로점검'],
-  };
-  for (const [절, 낱말] of Object.entries(대응)) {
-    const 직접 = 읽기('지정', ['docs/' + 정본 + 절]);
-    for (const 말 of 낱말) {
-      assert.equal(읽기(말).지문, 직접.지문, 말);
-      if (절 && !말.startsWith('CORTEX ')) assert.equal(읽기('CORTEX ' + 말).지문, 직접.지문, 'CORTEX ' + 말);
-    }
-  }
-  assert.equal(읽기('이전', ['docs/' + 통합[1] + '#2-2']).지문, 읽기('판단모델').지문);
-});
-
-test('현재 — 이웃 프로젝트의 담당 문서를 후보로 보존하고 명시한 경우에만 읽는다', t => {
-  const { 뿌리 } = 판(t);
-  const 작업본 = path.join(뿌리, '프로젝트');
-  fs.mkdirSync(path.join(작업본, 'docs'), { recursive: true });
-  fs.writeFileSync(path.join(작업본, 'docs/문서_지도.md'),
-    '| 홈페이지 | [현재 원고](../../웹/안내.md#현재), [구성 이력](옛안.md) |\n' +
-    '| 앱 | [앱 안내](../../앱/안내.md) |\n');
-  fs.writeFileSync(path.join(작업본, 'docs/옛안.md'), '# 이전 설계\n한때 쓰던 절차\n');
-  const { 현재찾기 } = require('../tools/lib/작업원문.js');
-  const 찾기 = (말, 명시 = []) => 현재찾기(작업본, [말], 명시);
-  const 섞임 = 찾기('홈페이지');
-  assert.equal(섞임.상태, '원문 선택 필요');
-  assert.deepEqual(섞임.원문, []);
-  assert.deepEqual(섞임.후보.map(x => x.이름), ['현재 원고', '구성 이력']);
-  const 외부 = 섞임.후보[0].위치;
-  assert.equal(외부, path.join(fs.realpathSync(뿌리), '웹/안내.md') + '#현재');
-  assert.equal(찾기('앱 안내').후보[0].외부, true);
-  fs.mkdirSync(path.join(뿌리, '웹'));
-  fs.writeFileSync(path.join(뿌리, '웹/안내.md'), '# 웹\n## 현재\n이번에 쓰는 원고.\n');
-  assert.deepEqual(찾기('현재 원고').원문, []);
-  const 읽음 = 찾기('홈페이지', [외부]).원문[0];
-  assert.equal(읽음.제목, '현재');
-  assert.equal(읽음.발췌[0].글, '이번에 쓰는 원고.');
-});
-
-test('현재 — 한 담당 원문의 실제 제목, 범위와 조건을 인용하고 이전 승인과 추정을 가져오지 않는다', t => {
-  const { 뿌리, 돌리기 } = 판(t, { 보관행: [행('2026-10-01', '펜던트 모든 면 확정(예전 안)')] });
-  fs.writeFileSync(path.join(뿌리, 'docs/문서_지도.md'), '| 펜던트 | [제작](제작.md#조건) |\n');
-  const src = path.join(뿌리, 'docs/제작.md');
-  fs.writeFileSync(src, '# 펜던트\n\n외부 공개 전이다.\n\n<a id="조건"></a>\n## 관찰과 사용자 선택\n- 사용자가 선택한 범위는 앞면 색뿐이다.\n- 검수자는 뒷면을 추천했지만 사용자는 아직 고르지 않았다.\n## 과거 안\n펜던트 모든 면 확정(예전 안)\n');
-  const get = () => JSON.parse(돌리기('--현재', '펜던트', '--json').글);
-  const 첫 = get();
-  assert.equal(첫.상태, '원문 발췌');
-  assert.equal(첫.승인판정, '자동 판정하지 않음');
-  assert.equal(첫.원문[0].제목, '관찰과 사용자 선택');
-  assert.equal(첫.원문[0].안내.글, '외부 공개 전이다.');
-  const 글 = 돌리기('--현재', '펜던트').글;
-  assert.match(글, /앞면 색뿐/); assert.match(글, /아직 고르지/); assert.doesNotMatch(글, /모든 면 확정/);
-  assert.match(돌리기('펜던트').글, /모든 면 확정/);
-  fs.writeFileSync(src, fs.readFileSync(src, 'utf8').replace('앞면 색뿐', '앞면과 옆면 색'));
-  assert.notEqual(get().원문[0].지문, 첫.원문[0].지문);
-});
-
-test('현재 — 동명 후보는 선택을 미루고, 누락·긴 문장·중복 앵커를 승인으로 채우지 않는다', t => {
+test('--원문은 적은 자리만으로 열리고, 문서 지도의 링크 그대로도 열리며, 없는 자리면 제목들을 보이고 2로 끝난다', (t) => {
   const { 뿌리, 돌리기 } = 판(t);
-  fs.writeFileSync(path.join(뿌리, 'docs/문서_지도.md'), '| 장식 | [시안](시안.md), [결과](결과.md) |\n');
-  fs.writeFileSync(path.join(뿌리, 'docs/시안.md'), '# 임시 시안\n## 초안\n이력\n## 초안\n이력 둘\n## 보류\n' + '아직'.repeat(700) + ' 승인 전.\n');
-  const 둘 = JSON.parse(돌리기('--현재', '장식', '--json').글);
-  assert.equal(둘.상태, '원문 선택 필요'); assert.equal(둘.원문.length, 0); assert.equal(둘.후보.length, 2);
-  fs.writeFileSync(path.join(뿌리, 'docs/결과.md'), '# 결과\n기록\n');
-  assert.equal(JSON.parse(돌리기('--현재', '결과', '--json').글).원문[0].제목, '결과');
-  assert.equal(JSON.parse(돌리기('--현재', '무관한말', '--json').글).상태, '지정된 원문 없음');
-  const 없다 = 돌리기('--현재', '장식', '--원문', 'docs/시안.md#없는곳');
-  assert.equal(없다.코드, 2); assert.match(없다.오류, /원문에 없습니다/);
-  assert.equal(돌리기('--현재', '장식', '--원문', 'docs/시안.md#초안').코드, 2);
-  const 긴 = JSON.parse(돌리기('--현재', '장식', '--원문', 'docs/시안.md#보류', '--json').글).원문[0];
-  assert.equal(긴.발췌.length, 0); assert.equal(긴.생략줄, 1);
-  assert.equal(돌리기('--현재', '장식', '--곳', '결정').코드, 2);
+  fs.writeFileSync(path.join(뿌리, 'docs/긴 글.md'), '# 긴 글\n## 하나\n첫 절\n## 둘\n' + (긴글(1000) + '\n').repeat(40));
+  const 하나 = 돌리기('--원문', 'docs/긴 글.md#하나');
+  assert.equal(하나.코드, 0, 하나.오류);
+  assert.match(하나.글, /docs\/긴 글\.md 2~3행\n## 하나\n첫 절\n/);
+  assert.equal(돌리기('--원문', '긴%20글.md#하나').글, 하나.글);
+  const 둘 = 돌리기('--원문', 'docs/긴 글.md#하나', 'docs/긴 글.md#둘');
+  assert.match(둘.글, /첫 절/);
+  assert.ok(둘.글.length < 30000, '도구 출력 한도 안');
+  assert.match(둘.글, /이 절은 (\d+)줄이 더 있다\. (\d+)행부터/);
+  const 없음 = 돌리기('--원문', 'docs/긴 글.md#셋');
+  assert.equal(없음.코드, 2);
+  assert.match(없음.글, /#셋 자리가 없다/); assert.match(없음.글, /4 {2}## 둘 {2}#둘/);
+  assert.equal(돌리기('--원문', 'docs/없음.md#가').코드, 2);
+  assert.equal(돌리기('--원문').코드, 2);
+  const 차례 = 돌리기('--원문', 'docs/긴 글.md');
+  assert.equal(차례.코드, 0); assert.match(차례.글, /2 {2}## 하나 {2}#하나/);
 });
 
-test('현재 — 제목 없는 본문 앵커는 다른 단락과 코드 예시를 구분한다', t => {
-  const { 뿌리 } = 판(t);
-  const { 현재찾기 } = require('../tools/lib/작업원문.js');
-  const 파일 = 'docs/담당.md';
-  fs.writeFileSync(path.join(뿌리, 파일), [
-    '# 작업 기준', '## 역할', '<a id="화면"></a>', '<a name="화면별칭"></a>', '',
-    '**화면 담당**', '화면 구현은 화면 담당에게 맡긴다.',
-    '<a id="다음"></a>', '다음 단락이다.',
-    '<a id="검수"></a>', '## 검수 방법', '~~~', '<a id="화면"></a>', '~~~',
-  ].join('\n'));
-  const 읽기 = 앵커 => 현재찾기(뿌리, ['화면'], [파일 + 앵커]).원문[0];
-  const 단락 = 읽기('#화면');
-  assert.deepEqual(단락.발췌.map(x => x.글), ['**화면 담당**', '화면 구현은 화면 담당에게 맡긴다.']);
-  assert.deepEqual([단락.첫줄, 단락.끝줄], [3, 7]);
-  assert.deepEqual(읽기('#화면별칭'), 단락);
-  assert.deepEqual(읽기('#다음').발췌.map(x => x.글), ['다음 단락이다.']);
-  assert.equal(읽기('#검수').제목, '검수 방법');
-  assert.deepEqual(읽기('').절후보.map(x => x.제목), ['역할', '검수 방법']);
-  fs.appendFileSync(path.join(뿌리, 파일), '\n<a id="화면"></a>\n다른 단락');
-  assert.throws(() => 읽기('#화면'), /둘 이상/);
-});
-
-test('현재 — 옛 사본의 상대·절대 원문도 공용 작업본을 읽고 받은 원격판과 동시 수정은 구분한다', t => {
-  const { 뿌리 } = 판(t);
-  const { 현재찾기 } = require('../tools/lib/작업원문.js');
-  const git = (d, ...args) => {
-    const r = spawnSync('git', ['-c', 'user.name=시험', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false',
-      '-c', 'core.hooksPath=/dev/null', '-c', 'core.autocrlf=false', ...args], { cwd: d, encoding: 'utf8' });
-    assert.equal(r.status, 0, r.stderr); return r.stdout.trim();
-  };
-  const 파일 = 'docs/정본.md', p = path.join(뿌리, 파일), 옛 = path.join(뿌리, '옛사본');
-  fs.writeFileSync(p, '# 정본\n## 현재\n시험 A\n');
-  fs.writeFileSync(path.join(뿌리, 'docs/예전.md'), '# 예전\n## 현재\n옛 자료\n');
-  git(뿌리,'init','-b','master'); git(뿌리,'add',파일,'docs/예전.md');
-  git(뿌리,'commit','-m','시험 바탕'); git(뿌리,'worktree','add','--detach',옛,'HEAD');
-  const 읽기 = (입력 = 파일) => 현재찾기(옛, ['시험'], [입력 + '#현재']).원문[0];
-  fs.writeFileSync(p, '# 정본\n## 현재\n공용 미커밋 B\n');
-  assert.equal(읽기().발췌[0].글, '공용 미커밋 B');
-  assert.equal(읽기(path.join(옛, 파일)).발췌[0].글, '공용 미커밋 B');
-  fs.writeFileSync(path.join(옛, 파일),'# 정본\n## 현재\n받은 판 C\n');
-  const 신설 = 'docs/새자료.md';
-  fs.writeFileSync(path.join(옛, 신설), '# 새 자료\n## 현재\n첫 판\n## 보관\n' + '가'.repeat(400000));
-  const 지도 = 'docs/문서_지도.md';
-  fs.writeFileSync(path.join(옛, 지도), '<!-- 통합한 원문 [옛안.md](새자료.md) -->\n| 시험 | [시험](새자료.md#현재) |\n');
-  git(옛, 'add', 신설, 지도); git(옛, 'rm', 'docs/예전.md'); git(옛,'commit','-am','변경');
-  const 원격 = 'refs/remotes/origin/master', 받은 = git(옛,'rev-parse','HEAD');
-  git(뿌리,'update-ref',원격,받은);
-  assert.throws(읽기, /겹칩니다/);
-  fs.writeFileSync(p,'# 정본\n## 현재\n시험 A\n');
-  assert.equal(읽기().발췌[0].글, '받은 판 C');
-  assert.equal(읽기(신설).발췌[0].글, '첫 판');
-  assert.equal(읽기('docs/옛안.md').발췌[0].글, '첫 판');
-  assert.equal(현재찾기(옛, ['시험']).원문[0].지문, 읽기('docs/옛안.md').지문);
-  assert.equal(fs.existsSync(path.join(뿌리, 지도)), false);
-  assert.throws(() => 읽기('docs/예전.md'), /원문을 삭제/);
-  // 지도에서 원문으로 넘어가는 순간 원격 참조가 바뀌어도 한 검색 안에서 두 판을 섞지 않는다.
-  const 읽기전 = fs.readFileSync;
-  const 중간갱신 = t.mock.method(fs, 'readFileSync', (경로, ...args) => {
-    if (경로 === path.join(fs.realpathSync(뿌리), 신설)) git(뿌리, 'update-ref', 원격, 'HEAD');
-    return 읽기전(경로, ...args);
-  });
-  try { assert.equal(현재찾기(옛, ['시험']).원문[0].발췌[0].글, '첫 판'); }
-  finally { 중간갱신.mock.restore(); }
-  assert.equal(읽기().발췌[0].글, '시험 A');
-  git(뿌리,'update-ref',원격,받은);
-  fs.writeFileSync(path.join(뿌리, 신설), '# 새 자료\n## 현재\n동시 초안\n');
-  assert.throws(() => 읽기(신설), /겹칩니다/);
-  fs.writeFileSync(path.join(뿌리, 지도), '<!-- 통합한 원문 [옛안.md](정본.md) -->\n');
-  assert.throws(() => 읽기('docs/옛안.md'), /겹칩니다/);
-});
 const 긴글 = (n) => '가나다라마바사아자차'.repeat(n / 10);
 
 function 판(t, { 결정행 = [], 보관행 = [], 트랙줄 = [], 관문줄 = [], 현장 = '', 메모 = null } = {}) {
@@ -301,6 +143,38 @@ test('현장 노트는 낱말이 든 항목의 제목으로 묶고, --곳으로 
   assert.match(r.글, /docs\/현장노트\/셸\.md\n\s+3 {2}## 줄끝\n\s+5 {2}### 글자 수가 로컬에서만 넘는다 \(2줄\)/);
   assert.doesNotMatch(r.글, /결정 표와 보관/);
   assert.equal(돌리기('줄끝', '--곳', '없는곳').코드, 2);
+});
+
+test('--함정은 오류 글에 맞는 노트 항목과 고침을 셋까지 보이고 지난기록도 본다', (t) => {
+  const 항목 = (제목, 증상, 고침) => `### ${제목}\n\n- 증상: ${증상}\n- 고침: ${고침}\n\n`;
+  const { 뿌리, 돌리기 } = 판(t, {
+    현장: '# 셸\n\n' + 항목('소리 없는 영상', '`Stream map 0:a matches no streams`로 멈춘다', '`-map 0:a?`로 준다.')
+      + ['하나', '둘', '셋'].map((n) => 항목(`리믹스가 ffmpeg에서 멈춘 자리 ${n}`, '리믹스 스트림이 없다', '길이를 맞춘다.')).join('')
+      + 항목('상관없는 항목', '다른 이야기', '다른 고침.').repeat(20),
+  });
+  fs.mkdirSync(path.join(뿌리, 'docs/현장노트/지난기록'));
+  fs.writeFileSync(path.join(뿌리, 'docs/현장노트/지난기록/옛.md'), '# 옛\n' + 항목('옛 함정', '「원격 판과 N곳이 겹친다」', `손으로 합친다. ${'긴 설명. '.repeat(100)}`));
+
+  const r = 돌리기('--함정', 'ffmpeg 리믹스: Stream map 0:a matches no streams.');
+  assert.equal(r.코드, 0);
+  assert.match(r.글, /^소리 없는 영상\n {2}고침: `-map 0:a\?`로 준다\.\n {2}docs\/현장노트\/셸\.md:3\n\n리믹스/);
+  assert.equal(r.글.match(/고침: /g).length, 3);
+  assert.doesNotMatch(r.글, /상관없는/);
+
+  // 카드가 가리키는 항목은 카드로 한 번만 보인다.
+  const 카드 = { id: 'T-1', 단계: ['실패'], 도구: ['ffmpeg'], 스택: 's', 상태: '활성', 중요도: '높음', 확인일: '2026-12-24', 유통일: 9999, 제목: '「Stream map 0:a matches no streams」로 멈춘다', 행동: '물음표를 붙인다.', 원문: 'docs/현장노트/셸.md#소리-없는-영상' };
+  fs.mkdirSync(path.join(뿌리, 'docs/현장카드'), { recursive: true });
+  fs.writeFileSync(path.join(뿌리, 'docs/현장카드/a.json'), JSON.stringify({ 판: 1, 활성스택: {}, 은퇴스택: [], 카드: [카드] }));
+  const 자리들 = JSON.parse(돌리기('--함정', 'Stream map 0:a matches no streams.', '--json').글).map((h) => [h.고침, h.자리]);
+  assert.deepEqual(자리들.filter(([, 자리]) => 자리 === 'docs/현장노트/셸.md:3'), [['물음표를 붙인다.', 'docs/현장노트/셸.md:3']]);
+
+  const [옛] = JSON.parse(돌리기('--함정', '원격 판과 12곳이 겹친다', '--json').글);
+  assert.equal(옛.자리, 'docs/현장노트/지난기록/옛.md:2');
+  assert.ok(옛.고침.length <= 300 && 옛.고침.endsWith('설명.'));
+  assert.equal(JSON.parse(돌리기('--함정', '--- a.md: 원격 판과 12곳이 겹친다', '--json').글)[0].자리, 옛.자리);
+  assert.match(돌리기('--함정', '--zzz').글, /맞는 항목이 없다/, '「--」로 시작하는 오류 글을 깃발로 보지 않는다');
+  assert.match(돌리기('--함정', 'zzz').글, /맞는 항목이 없다/);
+  assert.equal(돌리기('--함정').코드, 2);
 });
 
 const 머리 = (이름) => `---\nname: ${이름}\ndescription: 설명\n---\n\n`;

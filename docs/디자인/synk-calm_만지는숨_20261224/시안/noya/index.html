@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>SYNK Calm 시안 가. 자는 노야</title>
+<link rel="icon" href="../../../../../experiences/synk-calm/assets/brand/favicon.svg">
+<link rel="stylesheet" href="../lib/base.css">
+<link rel="stylesheet" href="noya.css">
+</head>
+<body data-view="home">
+<canvas id="noya" role="img" aria-label="어둠 속에 웅크려 자는 고양이 노야. 손끝으로 등을 쓰다듬을 수 있습니다"></canvas>
+<header class="top"><img src="../../../../../experiences/synk-calm/assets/brand/synk-master-white.svg" alt="SYNK" height="13"><span>Calm</span></header>
+<button type="button" class="mute" id="mute" aria-pressed="false" aria-label="소리 끄기"><span>소리</span><svg viewBox="0 0 44 18" width="37" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 9H43"/></svg></button>
+<div class="say" id="say" role="status" aria-live="polite"><strong></strong><span></span></div>
+<section class="pick" aria-label="빛과 길이 고르기">
+  <div class="now"><h1 id="name"></h1><p id="when"></p></div>
+  <div class="len" id="len" role="radiogroup" aria-label="길이"><button type="button" role="radio" data-s="60">1분</button><button type="button" role="radio" data-s="180">3분</button><button type="button" role="radio" data-s="300">5분</button></div>
+  <div class="lights" id="lights" role="radiogroup" aria-label="지금 어떤 때인가요"></div>
+</section>
+<div class="run"><span id="left" class="num" aria-label="남은 시간"></span><button type="button" id="stop">그만하기</button></div>
+<section class="end" id="end" aria-label="오늘의 숨">
+  <div class="chart"><svg id="hills" aria-hidden="true"></svg><span id="h0">처음 숨</span><span id="h1">마지막 숨</span></div>
+  <div class="go"><button type="button" id="again" class="solid">한 번 더</button><button type="button" id="home">처음으로</button></div>
+</section>
+<button type="button" id="begin" class="sr">쓰다듬지 않고 숨 시작하기</button>
+<script src="../lib/back.js"></script>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

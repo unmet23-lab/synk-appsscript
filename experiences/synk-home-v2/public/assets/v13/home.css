@@ -149,7 +149,7 @@
 .aw time{font-family:var(--logo);font-size:14px;font-weight:600;letter-spacing:.02em;color:#6b6b6b;font-variant-numeric:tabular-nums}
 
 /* ───────── 5. 바닥 ───────── */
-#synk-ai-concierge-root{display:none !important}
+#synk-ai-concierge-root,#synk-ask-window{display:none !important}
 .foot--home{padding-top:clamp(64px,7vw,108px)}
 .foot--home .ask{display:block}
 .foot--home .ask strong{display:block;font-size:clamp(30px,4.8vw,72px);font-weight:300;line-height:1.16;letter-spacing:-.05em}

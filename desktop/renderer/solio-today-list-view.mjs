@@ -697,6 +697,7 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
       for (const r of g.rows) {
         const li = mk(doc, 'li', 'f-' + r.state);
         li.append(mk(doc, 'span', 'f-name', r.name), numText(doc, mk(doc, 'span', 'f-say'), r.say));
+        if (r.more) li.append(numText(doc, mk(doc, 'span', 'f-more'), r.more));
         const b = ctl('open:' + r.key, 'f-open');
         if (b) li.append(b);
         ul.append(li);
@@ -854,7 +855,8 @@ export function createTodayListView(host, send, doc, { reduced = () => false } =
     const b = e.target?.closest?.('[data-c]');
     if (b && root.contains(b)) {
       e.preventDefault();
-      if (!b.disabled) send({ act: 'c', id: b.dataset.c });
+      // 일을 하는 단추(act, 여쭌 것의 ok)는 같은 자리를 이어 누르신 것을 받지 않는다. 첫 누름에 화면이 바뀌어, 둘째 누름은 다음 줄을 넘기거나 읽지 않으신 물음에 답한다
+      if (!b.disabled && !(e.detail > 1 && /^(?:act|ok):/.test(b.dataset.c))) send({ act: 'c', id: b.dataset.c });
       return;
     }
   };

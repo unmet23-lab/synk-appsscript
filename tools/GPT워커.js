@@ -14,9 +14,11 @@
  *   본 작업 폴더의 HEAD와 Git Index는 물리적으로 단 1바이트도 손상되지 않는다.
  * - 기본(성능 1순위 양대 주전 워커 체제 · 2026-12-22): 저장소 전체 읽기 자유 + 백엔드·이관·테스트·도구와 배정된 화면/UI 모듈 구현·리팩터링.
  *   핵심 운영·관문·CI 보호 파일(`보호금지규칙`)은 블랙리스트로 반입을 차단한다.
- * - 선택(--허용경로 <접두어,…>): 병렬 실행 시 폴더 단위 허용 목록을 추가로 건다.
- * - 반입 검증: 격리 사본에서 바뀐 허용 파일만 본 작업 폴더로 가져오되, 루트부터 전 상위 경로 심볼릭/정션 검증과
- *   실행 중 동시 수정 충돌 검사를 거친다. 금지 경로 변경·무단 커밋 시 본 폴더에 반입하지 않고 사본을 폐기한다(종료 4).
+ * - 선택(--허용경로 <폴더나 파일,…>): 병렬 실행 시 고쳐도 되는 폴더와 파일을 추가로 좁힌다.
+ * - 반입: 격리 사본에서 바뀐 파일마다 본 폴더의 같은 파일이 맡긴 뒤로 달라졌는지만 본다. 그대로인 허용 경로의 파일은 들이고,
+ *   달라진 파일과 허용 밖 파일은 본 폴더를 건드리지 않고 `<본 폴더>/.tmp/GPT워커/<때>/`에 패치로 남긴다.
+ *   일꾼이 git stash 따위로 되돌려, 맡길 때 커밋되지 않았던 줄이 절반 넘게 사라진 파일도 들이지 않는다. git reset 따위로 사본의 커밋까지 옮겼으면 모두 패치로만 남긴다.
+ *   그사이 다른 세션이 커밋했거나 가지, stash, 올릴 목록을 바꾼 것은 따지지 않는다. 끝까지 못 간 일은 미완성 패치로만 남긴다.
  *
  * 워커 계정(2026-12-09 유호님 확정):
  * - --모델 astra(유일한 모델)는 Pro 워커 계정 풀(q121235 · lalamerrose)을 쓴다.
@@ -25,19 +27,23 @@
  * - 신원 강제(r3 GA6): 계정.json 최상위 워커허용계정(이름) · 워커허용메일(메일)이 모두 있어야 한다. 이름이 워커허용계정 안이고,
  *   장부 메일과 실시간 account/read 메일이 둘 다 워커허용메일 안일 때만 쓴다(고르기 · 실행 직전 확인 모두). 칸이 빠지면 아무 계정도 쓰지 않는다.
  * - 한도가 남아 있으면 주간 잔여가 1%라도 쓴다. 여럿이 열려 있으면 주간 잔여가 가장 많은 계정(같으면 5시간 사용이 적은 계정)을 고른다.
+ * - 검수(tools/lib/검수눈.mjs)만 `검수: true`로 부른다. 위의 두 계정이 모두 막혔으면 그림 굽기 계정의 몫을 빌리되 주간 10%는 그림 몫으로 남긴다(2026-12-25).
+ *   빌릴 때도 장부 메일과 실시간 메일이 같고 실시간 요금제가 Pro 계열이어야 한다. 장부의 요금제 글은 낡을 수 있어 보지 않는다.
  * - 본 계정(~/.codex)으로는 넘어가지 않는다. 쓸 계정이 없으면 종료 3 — 오푸스 워커(node tools/원격오푸스워커.js --로컬대체)로 이어 가고,
  *   오푸스·GPT 모든 계정이 0% 소진일 때만 네온이 남은 작업을 이어 간다.
  * - --사유는 선택 기록 옵션이다(2026-12-12 r3 원인 3분류 필수 제한 해제 · 기존 호출 하위 호환).
  *
  * 사용법:
  *   node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 astra] [--수준 <low|medium|high|xhigh|max|ultra>]
- *                         [--허용경로 <접두어1,접두어2>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--로컬대체 | --원격 | --로컬 --로컬사유 <사유>] [--점검]
+ *                         [--허용경로 <폴더나 파일,…>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--로컬대체 | --원격 | --로컬 --로컬사유 <사유>] [--점검]
+ *   --허용경로: 폴더나 파일의 이름 전체를 적는다. 이름 앞부분이나 별표처럼 맞을 수 없는 것이 있으면 맡기기 전에 멈춘다. 새로 만들 폴더는 끝에 /를 붙인다.
  *   --제한분: 전체 벽시계 제한(0이면 무제한). 기본은 수준별(high 이하 모델 기본 · xhigh 90 · max/ultra 0).
  *   --무응답분: 출력이 이 시간 동안 없으면 끊는 무응답 감시(1~120, 끌 수 없음). 기본 high 이하 15 · xhigh 20 · max/ultra 30.
  *   --기억안함: 지시문 앞에 현장 기억 카드(tools/lib/워커기억주입.js · 180ms 상한 · 실패 시 원본)를 붙이지 않는다.
  *
  * 종료 코드:
- *   0 성공 · 1 실행/환경 오류 · 2 인자 오류 · 3 계정/한도 불가 · 4 스마트 가드/무단 커밋 차단(본 폴더 금지 변경 0건) · 5 동시 수정 충돌
+ *   0 모두 들였다 · 1 실행/환경 오류 · 2 인자 오류 · 3 계정/한도 불가
+ *   5 본 폴더와 겹쳤거나, 들이면 본 폴더에 있던 내용이 없어질 파일을 남겼다 · 4 허용 밖 파일만 패치로 남았다(둘 다 나머지 파일은 들였다)
  */
 
 const fs = require('node:fs');
@@ -75,8 +81,8 @@ const 보호금지규칙 = [
   { 이름: 'MCP·Git 설정(.mcp.json · .gitignore · .gitattributes)', 식: /^(?:\.mcp\.json|\.git(?:ignore|attributes))$/i },
   { 이름: '저장소 규칙 문서(AGENTS/CLAUDE/GEMINI/DESIGN.md)', 식: /^(?:.+\/)?(?:AGENTS|CLAUDE|GEMINI)\.md$|^DESIGN\.md$/i },
   { 이름: '운영·계정·관문·결정 정본 문서', 식: /^docs\/(?:AI_운영원칙\.md|AI_계정과_크레딧\.md|_ops\/(?:관문_자동화\.md|결정\.md|돈장부\.json))$/i },
-  { 이름: '검수·공개·올리기·워커 핵심 도구', 식: /^tools\/(?:공개\.js|검수묶음\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i },
-  { 이름: '검수·올리기·인증·키 핵심 라이브러리', 식: /^tools\/lib\/(?:검수증명\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i },
+  { 이름: '검수·공개·올리기·워커 핵심 도구', 식: /^tools\/(?:공개\.js|검수(?:묶음)?\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i },
+  { 이름: '검수·올리기·인증·키 핵심 라이브러리', 식: /^tools\/검수지시문\/|^tools\/lib\/(?:검수(?:증명|기록|눈|돌리기|사본|생성물|채점|캡처|판정)\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i },
   { 이름: '수집 서버 보호·설치 핵심', 식: /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/i },
   { 이름: '공용 구독 조회 모듈(desktop/src/ai-subscriptions.cjs)', 식: /^desktop\/src\/ai-subscriptions\.cjs$/i },
   { 이름: '워커·정책 관문 시험', 식: /^tests\/(?:GPT워커\.test\.js|검수판11_이원화\.test\.mjs)$/i },
@@ -194,6 +200,35 @@ function 경로검사(경로들, 허용경로 = null) {
   return 위반;
 }
 
+/**
+ * 허용 경로는 폴더나 파일의 이름 전체와만 맞는다. 맞을 수 없게 적은 것이 있으면 일을 맡기기 전에 알릴 글들을 돌려준다.
+ * 이 작업 사본에 꺼내 두지 않은 파일도 있으니, 폴더에 없는 이름은 HEAD에서도 찾는다.
+ */
+function 허용경로함정(본뿌리, 허용경로) {
+  const 글들 = [];
+  for (const 적은것 of 허용경로) {
+    const rel = 정규경로(적은것);
+    const 금지 = 금지경로사유(rel);
+    if (금지) { 글들.push(`${rel}: ${금지}. 허용 경로에 적어도 들이지 않는다`); continue; }
+    if (/[*?]/.test(rel)) { 글들.push(`${rel}: 별표와 물음표는 풀지 않는다. 폴더나 파일의 이름 전체를 적는다`); continue; }
+    if (적은것.endsWith('/') || fs.existsSync(path.join(본뿌리, ...rel.split('/')))) continue;
+    const 부모 = rel.slice(0, rel.lastIndexOf('/') + 1);
+    const 끝 = rel.slice(부모.length);
+    let 이름들 = [];
+    try { 이름들 = fs.readdirSync(path.join(본뿌리, 부모)); } catch { /* 꺼내 두지 않았거나 아직 없는 폴더다 */ }
+    const 나무 = git실행(본뿌리, ['--no-optional-locks', 'ls-tree', '-z', '--name-only', 'HEAD', ...(부모 ? [부모] : [])]);
+    if (나무.status === 0) 이름들.push(...나무.stdout.split('\0').filter(Boolean).map((p) => p.slice(부모.length)));
+    if (이름들.some((x) => 비교키(x) === 비교키(끝))) continue;
+    // 확장자까지 적은 이름은 새로 만들 파일일 수 있다. a.js는 a.json의 앞부분을 적은 것이 아니다.
+    const 앞부분 = 비교키(path.extname(끝) ? `${끝}.` : 끝);
+    const 닮은것 = [...new Set(이름들.filter((x) => 비교키(x).startsWith(앞부분)))];
+    if (닮은것.length) 글들.push(`${rel}: 이 이름은 없고 이렇게 시작하는 이름만 있다(${이름줄이기(닮은것, 6).join(', ')}). 이름 전체를 적고, 새로 만들 폴더면 끝에 /를 붙인다`);
+    // 만들 파일들의 앞부분만 적으면 닮은 이름이 아직 하나도 없다(2026-12-19에 버려진 여섯 파일이 그랬다).
+    else if (!끝.startsWith('.') && /^(?:\.test|\.spec)?$/i.test(path.extname(끝))) 글들.push(`${rel}: 이 이름은 아직 없다. 새로 만들 파일이면 확장자까지 적고, 새로 만들 폴더면 끝에 /를 붙인다. 확장자가 없는 새 파일이면 빈 파일을 먼저 만들어 둔다`);
+  }
+  return 글들;
+}
+
 function 인자읽기(argv) {
   const o = {
     모델키: 'astra',
@@ -230,8 +265,9 @@ function 인자읽기(argv) {
     else if (a === '--지시문') o.지시문 = 값();
     else if (a === '--작업폴더') o.작업폴더 = path.resolve(값());
     else if (a === '--허용경로') {
-      const 목록 = 값().split(',').map(정규경로).filter(Boolean);
-      if (!목록.length) throw new 인자오류('--허용경로에 유효한 경로 접두어를 준다');
+      // 끝의 /는 폴더라는 뜻이라 남긴다. 견주는 쪽은 저마다 떼고 본다.
+      const 목록 = 값().split(',').map((x) => x.trim()).filter((x) => 정규경로(x)).map((x) => 정규경로(x) + (/[\\/]$/.test(x) ? '/' : ''));
+      if (!목록.length) throw new 인자오류('--허용경로에 폴더나 파일의 이름을 준다');
       if (목록.some((p) => path.isAbsolute(p) || p.split('/').some((seg) => seg === '..'))) {
         throw new 인자오류(`--허용경로에 절대 경로나 상위 경로(..)를 넣을 수 없다: ${목록.join(', ')}`);
       }
@@ -382,68 +418,7 @@ function 본파일상태(본뿌리, rel) {
   return { 존재: true, 종류: 'file', sha: 파일해시스트림(전체) };
 }
 
-/**
- * 본 작업 폴더의 HEAD · 체크아웃 브랜치 · 그 브랜치의 OID와 stash 목록 전체 · staged index 내용 지문을 찍는다.
- * stash는 맨 위 OID만 보면 이전 항목 삭제를 놓치므로 목록 전체를, index는 ls-files가 구분하지 못하는
- * 빈 파일의 git add -N → git add 전환까지 잡도록 HEAD 대비 staged 상태를 함께 해시한다.
- * assume-unchanged · skip-worktree 같은 인덱스 플래그 변동도 ls-files -v로 함께 잡는다.
- * 무커밋 저장소의 비교 기준 빈 트리 해시는 저장소 해시 알고리즘(SHA-1 · SHA-256)에 맞춰 git에서 얻는다.
- * 병렬 세션이 형제 워크트리에서 갱신하는 다른 브랜치는 이 폴더의 변조가 아니므로 보지 않는다. 조회에 실패하면 fail-closed로 throw한다.
- */
-function 본git지문(본뿌리) {
-  const h = git실행(본뿌리, ['--no-optional-locks', 'rev-parse', '--verify', 'HEAD']);
-  if (h.error || (h.status !== 0 && h.status !== 128)) { // 128은 초기 무커밋 저장소(HEAD 없음)
-    throw new Error(`본 저장소 HEAD 조회 실패: ${String(h.stderr || h.error?.message || '').trim()}`);
-  }
-  const head = h.status === 0 ? String(h.stdout || '').trim() : null;
-  const sym = git실행(본뿌리, ['--no-optional-locks', 'symbolic-ref', '-q', 'HEAD']);
-  if (sym.error || (sym.status !== 0 && sym.status !== 1)) { // 1은 detached HEAD
-    throw new Error(`본 저장소 현재 브랜치 조회 실패: ${String(sym.stderr || sym.error?.message || '').trim()}`);
-  }
-  const branch = sym.status === 0 ? String(sym.stdout || '').trim() : null;
-  let 브랜치참조 = '';
-  if (branch) {
-    const refs = git실행(본뿌리, ['--no-optional-locks', 'for-each-ref', '--format=%(refname)%09%(objectname)', '--', branch]);
-    if (refs.error || refs.status !== 0) {
-      throw new Error(`본 저장소 refs 조회 실패: ${String(refs.stderr || refs.error?.message || '').trim()}`);
-    }
-    브랜치참조 = String(refs.stdout || '');
-  }
-  const stash = git실행(본뿌리, ['--no-optional-locks', 'stash', 'list', '--format=%H%x09%gd%x09%gs']);
-  if (stash.error || stash.status !== 0) {
-    throw new Error(`본 저장소 stash 목록 조회 실패: ${String(stash.stderr || stash.error?.message || '').trim()}`);
-  }
-  const idx = git실행(본뿌리, ['--no-optional-locks', 'ls-files', '-s', '-z']);
-  if (idx.error || idx.status !== 0) {
-    throw new Error(`본 저장소 staged index 조회 실패: ${String(idx.stderr || idx.error?.message || '').trim()}`);
-  }
-  const 플래그 = git실행(본뿌리, ['--no-optional-locks', 'ls-files', '-v', '-z']);
-  if (플래그.error || 플래그.status !== 0) {
-    throw new Error(`본 저장소 index 플래그 조회 실패: ${String(플래그.stderr || 플래그.error?.message || '').trim()}`);
-  }
-  let 비교기준 = head;
-  if (!비교기준) {
-    const 빈트리 = git실행(본뿌리, ['--no-optional-locks', 'hash-object', '-t', 'tree', '--stdin'], { input: '' });
-    비교기준 = String(빈트리.stdout || '').trim();
-    if (빈트리.error || 빈트리.status !== 0 || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i.test(비교기준)) {
-      throw new Error(`본 저장소 빈 트리 해시 계산 실패: ${String(빈트리.stderr || 빈트리.error?.message || '').trim()}`);
-    }
-  }
-  const staged = git실행(본뿌리, ['--no-optional-locks', 'diff', '--cached', '--name-status', '-z', 비교기준, '--']);
-  if (staged.error || staged.status !== 0) {
-    throw new Error(`본 저장소 staged 상태 조회 실패: ${String(staged.stderr || staged.error?.message || '').trim()}`);
-  }
-  return {
-    head,
-    branch,
-    refsSha: 해시(Buffer.from(`${브랜치참조}\0${stash.stdout || ''}`, 'utf8')),
-    indexSha: 해시(Buffer.from(`${idx.stdout || ''}\0${플래그.stdout || ''}\0${staged.stdout || ''}`, 'utf8')),
-  };
-}
-
-const 본git지문같음 = (a, b) => a.head === b.head && a.branch === b.branch && a.refsSha === b.refsSha && a.indexSha === b.indexSha;
-
-/** 본 저장소의 .gitignore 기준으로 무시되는 경로 집합을 돌려준다(금지 가드 통과 뒤 임시 빌드 산출물 반입 방지용). */
+/** 본 저장소의 .gitignore 기준으로 무시되는 경로 집합을 돌려준다(일꾼이 시험하며 만든 산출물을 들이지 않으려고 본다). */
 function 본무시경로집합(본뿌리, 경로들) {
   if (!경로들.length) return new Set();
   const r = git실행(본뿌리, ['--no-optional-locks', 'check-ignore', '--stdin', '-z'], { input: `${경로들.join('\0')}\0` });
@@ -453,12 +428,16 @@ function 본무시경로집합(본뿌리, 경로들) {
   return new Set(String(r.stdout || '').split('\0').map(정규경로).filter(Boolean).map(비교키));
 }
 
-/** 본 폴더의 허용 대상 미커밋 변경(수정·신규·삭제)을 격리 사본에 초기 오버레이한다(본 폴더는 읽기만!). */
-function 본미커밋오버레이(본뿌리, 사본뿌리, 허용경로) {
+/**
+ * 본 폴더의 허용 대상 미커밋 변경(수정·신규·삭제)을 격리 사본에 초기 오버레이한다(본 폴더는 읽기만!).
+ * 커밋에 없는 내용이라, 나중에 패치의 바탕으로 쓰도록 바탕자리에도 한 벌 둔다. 덮거나 지운 파일의 비교키들을 돌려준다.
+ */
+function 본미커밋오버레이(본뿌리, 사본뿌리, 허용경로, 바탕자리) {
   const st = git실행(본뿌리, ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']);
   if (st.error || st.status !== 0) {
     throw new Error(`본 저장소 git status 실패: ${String(st.stderr || st.error?.message || '').trim()}`);
   }
+  const 덮은것 = new Set();
   for (const raw of String(st.stdout || '').split('\0')) {
     if (!raw || raw.length < 4) continue;
     const rel = 정규경로(raw.slice(3));
@@ -470,14 +449,14 @@ function 본미커밋오버레이(본뿌리, 사본뿌리, 허용경로) {
     if (사본검사) throw new Error(`격리 사본 초기 반영 경로 차단(${rel}): ${사본검사}`);
     const 대상 = path.join(사본뿌리, ...rel.split('/'));
     if (본체.존재 && 본체.종류 === 'file') {
-      fs.mkdirSync(path.dirname(대상), { recursive: true });
-      const 임시 = `${대상}.synk-init-${process.pid}-${crypto.randomUUID()}`;
-      fs.copyFileSync(path.join(본뿌리, ...rel.split('/')), 임시);
-      fs.renameSync(임시, 대상);
+      원자복사(path.join(본뿌리, ...rel.split('/')), 대상);
+      if (바탕자리) 원자복사(대상, path.join(바탕자리, ...rel.split('/')));
     } else if (!본체.존재) {
       fs.rmSync(대상, { force: true });
     }
+    덮은것.add(비교키(rel));
   }
+  return 덮은것;
 }
 
 // 따뜻한 사본 풀(S-1c): 같은 저장소의 워크트리들이 4슬롯을 함께 쓰고, 풀은 본 저장소와 .git 바깥(임시 폴더)에 둔다.
@@ -526,7 +505,7 @@ function 따뜻한풀자리(본뿌리) {
 }
 
 /** 따뜻한 사본 슬롯을 빌려 초기 오버레이까지 마친 사본을 돌려준다. 못 빌리면 null(호출자가 임시 사본으로 폴백). */
-function 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수) {
+function 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수, 바탕자리) {
   const 모드 = 따뜻한풀모드();
   if (모드 === 'off' || !앞HEAD) return null;
   if (모드 === 'auto' && !(추적수 > 따뜻한풀자동하한)) return null;
@@ -557,10 +536,10 @@ function 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수) {
   }
   try {
     const 사본뿌리 = fs.realpathSync.native(임대.workDir);
-    본미커밋오버레이(본뿌리, 사본뿌리, 허용경로);
+    const 덮은것 = 본미커밋오버레이(본뿌리, 사본뿌리, 허용경로, 바탕자리);
     const 초기사본맵 = 폴더파일해시맵(사본뿌리);
     console.error(`[GPT워커] 따뜻한 사본 슬롯 ${임대.slot} ${임대.reused ? '재사용' : '초기화'}${Number.isFinite(임대.elapsedMs) ? ` (${임대.elapsedMs}ms)` : ''}`);
-    return { 사본뿌리, 워크트리임: true, 초기사본맵, 임대, 따뜻한사본: true };
+    return { 사본뿌리, 워크트리임: true, 초기사본맵, 덮은것, 임대, 따뜻한사본: true };
   } catch (e) {
     try { 풀.releaseWarmWorktree(임대, { reset: true }); } catch { /* ignore */ }
     throw e;
@@ -568,7 +547,7 @@ function 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수) {
 }
 
 /** 격리 사본(따뜻한 사본 슬롯, 임시 worktree 또는 사본)을 만들고 본 폴더의 허용 미커밋 변경을 초기 반영한다. */
-function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
+function 격리사본만들기(본뿌리, 앞HEAD, 허용경로, 바탕자리 = null) {
   let 추적수 = 0;
   if (앞HEAD) {
     const ls = git실행(본뿌리, ['--no-optional-locks', 'ls-files']);
@@ -576,11 +555,12 @@ function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
       throw new Error(`본 저장소 ls-files 실패: ${String(ls.stderr || ls.error?.message || '').trim()}`);
     }
     추적수 = String(ls.stdout || '').split('\n').filter(Boolean).length;
-    const 따뜻 = 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수);
+    const 따뜻 = 따뜻한사본빌리기(본뿌리, 앞HEAD, 허용경로, 추적수, 바탕자리);
     if (따뜻) return 따뜻;
   }
   const 사본뿌리 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-sb-')));
   let 워크트리임 = false;
+  let 덮은것 = new Set();
   try {
     if (앞HEAD) {
       if (추적수 <= 6000) {
@@ -596,7 +576,7 @@ function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
       }
       워크트리임 = true;
 
-      본미커밋오버레이(본뿌리, 사본뿌리, 허용경로);
+      덮은것 = 본미커밋오버레이(본뿌리, 사본뿌리, 허용경로, 바탕자리);
     } else {
       // 초기 무커밋 저장소(HEAD 없음): 본 저장소 .git과 완전히 끊긴 독립 복사본 + 새 git init
       fs.cpSync(본뿌리, 사본뿌리, {
@@ -607,6 +587,7 @@ function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
           return base !== 'node_modules' && base !== '.git';
         },
       });
+      if (바탕자리) fs.cpSync(사본뿌리, 바탕자리, { recursive: true, verbatimSymlinks: true });
       const initR = git실행(사본뿌리, ['init', '-q']);
       if (initR.error || initR.status !== 0) {
         throw new Error(`격리 무커밋 사본 git init 실패: ${String(initR.stderr || initR.error?.message || '').trim()}`);
@@ -619,7 +600,7 @@ function 격리사본만들기(본뿌리, 앞HEAD, 허용경로) {
       }
     }
     const 초기사본맵 = 폴더파일해시맵(사본뿌리);
-    return { 사본뿌리, 워크트리임, 초기사본맵, 임대: null, 따뜻한사본: false };
+    return { 사본뿌리, 워크트리임, 초기사본맵, 덮은것, 임대: null, 따뜻한사본: false };
   } catch (e) {
     격리사본정리(본뿌리, 사본뿌리, 워크트리임);
     throw e;
@@ -641,11 +622,14 @@ function 격리사본정리(본뿌리, 사본뿌리, 워크트리임, 임대 = n
   try { fs.rmSync(사본뿌리, { recursive: true, force: true, maxRetries: 5 }); } catch { /* ignore */ }
 }
 
-/** 격리 사본의 실행 전/후 실제 디스크 파일맵과 HEAD·Index를 대조해 모든 변경 경로를 추출한다. */
+/**
+ * 격리 사본의 실행 전/후 실제 디스크 파일맵을 대조해 바뀐 경로를 뽑는다. 커밋이 있어도 바뀐 파일은 디스크에서 그대로 보인다.
+ * 갈라진곳은 앞HEAD와 사본의 지금 HEAD가 함께 지나온 마지막 커밋이다. 일꾼이 커밋만 했으면 앞HEAD 그대로고, git reset 따위로 앞HEAD가 이력에서 빠졌으면 달라진다.
+ */
 function 사본변경찾기(사본뿌리, 초기사본맵, 앞HEAD) {
   const 뒤HEAD응답 = git실행(사본뿌리, ['rev-parse', '--verify', 'HEAD']);
   const 뒤HEAD = 뒤HEAD응답.status === 0 ? String(뒤HEAD응답.stdout || '').trim() : null;
-  const 무단커밋 = 앞HEAD !== 뒤HEAD;
+  const 갈라진곳 = !앞HEAD || 뒤HEAD === 앞HEAD ? 앞HEAD : String(git실행(사본뿌리, ['merge-base', 앞HEAD, 'HEAD']).stdout || '').trim();
   const 뒤사본맵 = 폴더파일해시맵(사본뿌리);
 
   const 바뀐키들 = new Map(); // 비교키 -> 표시 경로
@@ -658,21 +642,9 @@ function 사본변경찾기(사본뿌리, 초기사본맵, 앞HEAD) {
   for (const [k, b] of 뒤사본맵.entries()) {
     if (!초기사본맵.has(k)) 바뀐키들.set(k, b.경로);
   }
-
-  // 무단 커밋 시 커밋된 경로도 합친다(HEAD가 없던 저장소의 첫 커밋 포함)
-  if (무단커밋) {
-    const d = 앞HEAD
-      ? git실행(사본뿌리, ['diff', '--name-only', '-z', `${앞HEAD}..${뒤HEAD}`])
-      : (뒤HEAD ? git실행(사본뿌리, ['ls-tree', '-r', '--name-only', '-z', 뒤HEAD]) : { status: 1 });
-    if (d.status === 0) {
-      for (const rel of String(d.stdout || '').split('\0').map(정규경로).filter(Boolean)) {
-        if (!바뀐키들.has(비교키(rel))) 바뀐키들.set(비교키(rel), rel);
-      }
-    }
-  }
   return {
-    무단커밋,
     뒤HEAD,
+    갈라진곳,
     뒤사본맵,
     바뀐경로: [...바뀐키들.values()].sort(),
   };
@@ -790,116 +762,187 @@ function 원자복사(원본, 대상) {
   }
 }
 
-function 원자버퍼쓰기(대상, 버퍼) {
-  fs.mkdirSync(path.dirname(대상), { recursive: true });
-  const 임시 = `${대상}.synk-tmp-${process.pid}-${crypto.randomUUID()}`;
-  try {
-    fs.writeFileSync(임시, 버퍼);
-    fs.renameSync(임시, 대상);
-  } catch (e) {
-    try { fs.rmSync(임시, { force: true }); } catch { /* ignore */ }
-    throw e;
-  }
+/** 맡긴 뒤로 본 폴더의 이 파일이 달라진 까닭. 그대로면 null이다. */
+function 겹친까닭(본뿌리, 본기준, 초기사본맵, rel) {
+  const 앞 = 실행전본해시조회(본기준, 초기사본맵, rel);
+  const 지금 = 본파일상태(본뿌리, rel);
+  if (지금.오류 || 앞.오류) return 지금.오류 || 앞.오류;
+  if (앞.존재 === 지금.존재 && 앞.종류 === 지금.종류 && 앞.sha === 지금.sha) return null;
+  if (앞.존재 && !지금.존재) return '본 폴더에 없다(그사이 지워졌거나, 이 작업 사본에 꺼내 두지 않은 파일이다)';
+  return '맡긴 뒤 본 폴더에서 바뀌었다';
 }
 
-/** 격리 사본에서 허용된 변경만 본 작업 폴더로 안전하게 반입한다(동시 수정 충돌 · 본/사본 심볼릭/하드링크 차단 · 임시파일 원자 교체 · 디스크 백업 롤백).
- * 반입전확인은 쓰기 루프 시작 전 · 매 파일 쓰기 직전 · 루프 완료 직후에 부르며, 거짓을 돌려주면 이미 쓴 파일을
- * 디스크 백업으로 모두 원상 복구한 뒤 git변조로 끝낸다(복구 중 오류는 백업 경로와 함께 throw). */
-function 허용변경반입(본뿌리, 사본뿌리, 허용경로들, 초기사본맵, 뒤사본맵, 본기준, { 반입전확인 = null } = {}) {
-  const 충돌 = [];
-  const 계획 = [];
-  for (const rel of 허용경로들) {
-    const 경로오류 = 안전경로검사(본뿌리, rel);
-    if (경로오류) { 충돌.push(경로오류); continue; }
-    const 사본항목 = 뒤사본맵.get(비교키(rel));
-    if (사본항목) {
-      if (사본항목.종류 === 'symlink') {
-        충돌.push(`심볼릭 링크 생성 반입 차단: ${rel}`);
-        continue;
-      }
-      if (사본항목.종류 === 'hardlink' || (사본항목.nlink && 사본항목.nlink > 1)) {
-        충돌.push(`하드링크 생성 반입 차단: ${rel}`);
-        continue;
-      }
-      const 사본경로오류 = 안전경로검사(사본뿌리, 사본항목.경로);
-      if (사본경로오류) {
-        충돌.push(`격리 사본 원본 경로 차단(${rel}): ${사본경로오류}`);
-        continue;
-      }
-    }
-    const 이전본 = 실행전본해시조회(본기준, 초기사본맵, rel);
-    const 현재본 = 본파일상태(본뿌리, rel);
-    if (현재본.오류) { 충돌.push(현재본.오류); continue; }
-    if (이전본.오류) { 충돌.push(이전본.오류); continue; }
-    const 동시변경 = 이전본.존재 !== 현재본.존재 || 이전본.종류 !== 현재본.종류 || 이전본.sha !== 현재본.sha;
-    if (동시변경) {
-      충돌.push(`동시 수정 충돌(실행 중 다른 작업이 본 폴더에서 수정함 — 덮어쓰지 않음): ${rel}`);
-      continue;
-    }
-    계획.push({ rel, 사본항목, 원래존재: 현재본.존재 && 현재본.종류 === 'file' });
-  }
-  if (충돌.length) return { 반영수: 0, 충돌 };
-  if (반입전확인 && !반입전확인()) return { 반영수: 0, 충돌: [], git변조: true };
-
-  const 백업뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-bak-'));
-  const 반영완료 = [];
-  const git변조표지 = Symbol('git변조');
-  try {
-    for (let idx = 0; idx < 계획.length; idx += 1) {
-      const { rel, 사본항목, 원래존재 } = 계획[idx];
-      // 복사 직전 본 대상 및 사본 원본 경로 재확인(심볼릭/하드링크 검증)
-      const 재검사 = 안전경로검사(본뿌리, rel);
-      if (재검사) throw new Error(재검사);
-      if (사본항목) {
-        const 사본재검사 = 안전경로검사(사본뿌리, 사본항목.경로);
-        if (사본재검사) throw new Error(`격리 사본 원본 검증 실패(${rel}): ${사본재검사}`);
-      }
-      const 본대상 = path.join(본뿌리, ...rel.split('/'));
-      if (반입전확인 && !반입전확인()) throw git변조표지;
-      let 백업경로 = null;
-      if (원래존재) {
-        백업경로 = path.join(백업뿌리, `${idx}.bak`);
-        fs.copyFileSync(본대상, 백업경로);
-      }
-      if (사본항목 && 사본항목.종류 === 'file') {
-        원자복사(path.join(사본뿌리, ...사본항목.경로.split('/')), 본대상);
+/**
+ * 사본에서 바뀐 파일을 하나씩 본 폴더에 들인다. 맡긴 뒤로 본 폴더에서 달라진 파일은 건드리지 않고 까닭을 돌려준다.
+ * 새 내용을 옆에 다 써 둔 다음 본 파일을 한 번 더 견주고 갈아 끼운다. 그래서 쓰는 사이 끼어든 변경도 덮지 않는다.
+ */
+function 허용변경반입(본뿌리, 사본뿌리, 경로들, 초기사본맵, 뒤사본맵, 본기준) {
+  const { 원자교체 } = require('./원격오푸스워커.js');
+  const 들임 = [];
+  const 겹침 = [];
+  for (const rel of 경로들) {
+    const 새것 = 뒤사본맵.get(비교키(rel));
+    const 대상 = path.join(본뿌리, ...rel.split('/'));
+    const 임시 = `${대상}.synk-tmp-${process.pid}-${crypto.randomUUID()}`;
+    const 확인 = () => {
+      const 까닭 = 겹친까닭(본뿌리, 본기준, 초기사본맵, rel);
+      if (까닭) throw new Error(까닭);
+    };
+    try {
+      if (새것 && 새것.종류 !== 'file') throw new Error('심볼릭 링크나 하드링크라서 들이지 않는다');
+      // 폴더를 링크로 바꾸면 그 안의 파일이 지워진 것처럼 보인다. 이런 삭제도 여기서 걸린다.
+      const 사본걸림 = 안전경로검사(사본뿌리, 새것?.경로 ?? rel);
+      if (사본걸림) throw new Error(사본걸림);
+      확인();
+      if (새것) {
+        fs.mkdirSync(path.dirname(대상), { recursive: true });
+        fs.copyFileSync(path.join(사본뿌리, ...새것.경로.split('/')), 임시);
+        원자교체(임시, 대상, { 사전검증: 확인 });
       } else {
-        fs.rmSync(본대상, { force: true });
+        fs.rmSync(대상, { force: true });
       }
-      반영완료.push({ rel, 본대상, 원래존재, 백업경로 });
+      들임.push(rel);
+    } catch (e) {
+      fs.rmSync(임시, { force: true });
+      겹침.push({ 경로: rel, 사유: e.message });
     }
-    if (반입전확인 && !반입전확인()) throw git변조표지;
-    try { fs.rmSync(백업뿌리, { recursive: true, force: true }); } catch { /* ignore */ }
-  } catch (e) {
-    const git변조 = e === git변조표지;
-    const 사유 = git변조 ? '반입 중 본 저장소 git 상태 변조 감지' : e.message;
-    const 복원실패 = [];
-    for (let i = 반영완료.length - 1; i >= 0; i -= 1) {
-      const { rel, 본대상, 원래존재, 백업경로 } = 반영완료[i];
-      try {
-        if (원래존재 && 백업경로) 원자복사(백업경로, 본대상);
-        else fs.rmSync(본대상, { force: true });
-      } catch (re) {
-        복원실패.push(`${rel}(${re.message})`);
-      }
-    }
-    if (복원실패.length === 0) {
-      try { fs.rmSync(백업뿌리, { recursive: true, force: true }); } catch { /* ignore */ }
-      if (git변조) return { 반영수: 0, 충돌: [], git변조: true };
-      throw new Error(`반입 중 오류 발생(이전 변경 롤백 완료): ${e.message}`);
-    }
-    throw new Error(`반입 중 오류 발생(${사유}) — 일부 파일 롤백 실패(${복원실패.join(', ')}) · 원본 디스크 백업 보존 위치: ${백업뿌리}`);
   }
-  return { 반영수: 계획.length, 충돌: [] };
+  return { 들임, 겹침 };
 }
+
+/** 그 커밋에 담긴 파일 내용(Buffer). 커밋에 없는 파일이면 null이다. */
+function 커밋내용(뿌리, 커밋, rel) {
+  const r = git실행(뿌리, ['--no-optional-locks', 'cat-file', 'blob', `${커밋}:${rel}`], { encoding: 'buffer', maxBuffer: 1 << 30 });
+  if (r.error) throw r.error; // git을 띄우지 못한 것을 없는 파일로 읽으면 되돌린 파일을 놓친다
+  return r.status === 0 ? r.stdout : null;
+}
+
+const 내용읽기 = (x) => (typeof x === 'string' ? fs.readFileSync(x) : x);
+
+/** 두 내용(Buffer나 파일 자리, 없으면 null)이 같은가. 줄끝(LF와 CRLF)만 다르면 같은 것으로 본다. */
+function 같은내용(a, b) {
+  if (a === b || a === null || b === null) return a === b;
+  return 줄끝정규화(내용읽기(a)).equals(줄끝정규화(내용읽기(b)));
+}
+
+/** 줄마다 몇 번 나오는지 센다. 글자나 숫자가 없는 줄(괄호만 든 줄)은 어디에나 있어 뺀다. */
+function 줄세기(내용) {
+  const 셈 = new Map();
+  for (const 줄 of String(내용 === null ? '' : 줄끝정규화(내용읽기(내용))).split('\n')) {
+    if (/[\p{L}\p{N}]/u.test(줄)) 셈.set(줄, (셈.get(줄) || 0) + 1);
+  }
+  return 셈;
+}
+
+/**
+ * 받은것에만 있고 커밋본에는 없던 변경이 낸것에서 사라졌는가. 셋 다 Buffer나 파일 자리이고, 없는 파일은 null이다.
+ * 일꾼이 사본에서 git stash나 git restore를 하면 파일이 커밋본으로 돌아간다. 그대로 들이면 본 폴더에 있던 다른 세션의 줄을 지운다.
+ * 돌아간 뒤 더 고친 파일도 가려야 해서, 바뀌어 있던 줄이 절반도 남지 않았으면 사라진 것으로 본다. 이 저장소의 12월 커밋으로 재니
+ * 되돌린 뒤 더 고친 파일 122개를 모두 잡았고, 그냥 이어 고친 코드 파일은 100개에 두 개쯤 잘못 붙잡았다.
+ */
+function 줄이사라졌나(커밋본, 받은것, 낸것) {
+  if (같은내용(커밋본, 받은것)) return false;
+  if (낸것 === null || 같은내용(커밋본, 낸것)) return true;
+  // 새 파일은 뼈대만 만들어 두고 채우라고 맡기는 일이 많아 없어졌는지만 본다. 그림 같은 파일은 줄로 셀 수 없다.
+  if (커밋본 === null || 내용읽기(낸것).includes(0)) return false;
+  const [앞, 받음, 뒤] = [커밋본, 받은것, 낸것].map(줄세기);
+  let 모두 = 0;
+  let 남음 = 0;
+  for (const 줄 of new Set([...앞.keys(), ...받음.keys()])) {
+    const 앞수 = 앞.get(줄) || 0;
+    const 바뀐수 = (받음.get(줄) || 0) - 앞수;
+    모두 += Math.abs(바뀐수);
+    남음 += Math.min(Math.abs(바뀐수), Math.max(0, Math.sign(바뀐수) * ((뒤.get(줄) || 0) - 앞수)));
+  }
+  return 남음 * 2 < 모두;
+}
+
+/**
+ * 들이지 않을 파일 하나를 남기기에 넘길 꼴로 만든다. 패치는 일꾼이 받은 내용에서 시작한다.
+ * 받은 줄이 사라진 파일은 커밋본에서 시작한다. 그래야 그 패치를 넣어도 본 폴더에 있던 줄이 지워지지 않는다.
+ */
+function 남길꼴(경로, 사유, [커밋본, 받은것, 낸것]) {
+  if (!줄이사라졌나(커밋본, 받은것, 낸것)) return { 경로, 사유, 앞: 받은것, 뒤: 낸것 };
+  if (낸것 === null) return { 경로, 사유: 사유 || '사본에서 없어졌다' };
+  if (같은내용(커밋본, 낸것)) return { 경로, 사유: 사유 || '앞선 커밋의 내용으로 돌아가 있다' };
+  return { 경로, 사유: 사유 || '맡길 때 있던 줄이 절반 넘게 사라졌다. 패치는 커밋된 내용에서 시작한다', 앞: 커밋본, 뒤: 낸것 };
+}
+
+/**
+ * 파일들의 앞뒤 내용(Buffer나 파일 자리, 없으면 null)으로 패치 하나를 쓴다.
+ * 맡긴 뒤 본 폴더에서 바뀐 파일에도, 고친 줄이 서로 다르면 `git apply`로 들어간다. 줄끝은 본 저장소의 설정을 따른다.
+ */
+function 패치쓰기(본뿌리, 파일, 항목들) {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-patch-'));
+  try {
+    for (const 쪽 of ['a', 'b']) fs.mkdirSync(path.join(방, 쪽));
+    for (const { 경로, 앞, 뒤 } of 항목들) {
+      for (const [쪽, 내용] of [['a', 앞], ['b', 뒤]]) {
+        if (내용 == null) continue;
+        const 자리 = path.join(방, 쪽, ...경로.split('/'));
+        fs.mkdirSync(path.dirname(자리), { recursive: true });
+        if (Buffer.isBuffer(내용)) fs.writeFileSync(자리, 내용);
+        else fs.copyFileSync(내용, 자리);
+      }
+    }
+    const 줄끝 = git실행(본뿌리, ['config', '--get', 'core.autocrlf']).stdout.trim() || 'false';
+    const r = git실행(방, ['-c', `core.autocrlf=${줄끝}`, '-c', 'core.longpaths=true', 'diff', '--no-index', '--no-renames', '--no-prefix', '--binary', `--output=${파일}`, 'a', 'b']);
+    if (r.status !== 0 && r.status !== 1) throw new Error(`패치를 만들지 못했다: ${String(r.stderr || r.error?.message || '').trim()}`);
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+}
+
+const 남긴무리 = {
+  겹침: { 장부칸: 'overlapped', 글: '본 폴더와 겹쳐 들이지 않은 파일' },
+  되돌림: { 장부칸: 'reverted', 글: '본 폴더에 있던 내용을 지키려고 들이지 않은 파일' },
+  허용밖: { 장부칸: 'outside', 글: '허용 밖이라 들이지 않은 파일' },
+  미완성: { 장부칸: 'unfinished', 글: '일이 끝까지 가지 못해 들이지 않은 파일' },
+};
+const 이름줄이기 = (이름들, 수) => (이름들.length > 수 ? [...이름들.slice(0, 수), `외 ${이름들.length - 수}개`] : 이름들);
+
+/** 들이지 않은 파일({ 경로, 사유, 앞, 뒤 })을 <본 폴더>/.tmp/GPT워커/<때>/에 패치로 남기고, 무엇이 어디 있는지 알리고 장부 칸에 적는다. */
+function 남기기(본뿌리, 무리들, 경로) {
+  const 때 = `${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}-${crypto.randomUUID().slice(0, 6)}`;
+  for (const [이름, 항목들] of Object.entries(무리들)) {
+    if (!항목들.length) continue;
+    const { 장부칸, 글 } = 남긴무리[이름];
+    경로[장부칸] = 이름줄이기(항목들.map((x) => x.경로), 20);
+    console.error(`[GPT워커] ${글} ${항목들.length}개`);
+    for (const 줄 of 이름줄이기(항목들.map((x) => (x.사유 ? `${x.경로}: ${x.사유}` : x.경로)), 20)) console.error(`  - ${줄}`);
+    const 담을것 = 항목들.filter((x) => x.앞 != null || x.뒤 != null);
+    if (!담을것.length) continue;
+    if (!경로.leftover) {
+      경로.leftover = require('./원격오푸스워커.js').보관자리(본뿌리, 때, 'GPT워커');
+      // .tmp를 무시하지 않는 저장소에서도 커밋에 섞이지 않게 한다.
+      fs.writeFileSync(path.join(경로.leftover, '.gitignore'), '*\n');
+    }
+    const 파일 = path.join(경로.leftover, `${이름}.patch`);
+    패치쓰기(본뿌리, 파일, 담을것);
+    console.error(`  만든 내용은 여기 있다. 본 폴더에서 git apply "${파일}"`);
+  }
+}
+
+/** 들인 것과 남은 것을 알리고 종료 코드를 돌려준다. 겹치거나 되돌린 파일이 남으면 5, 허용 밖 파일만 남으면 4, 다 들였으면 0이다. */
+function 마무리(본뿌리, 들임, 남은, 경로) {
+  경로.imported = 들임.length;
+  경로.end = 남은.겹침.length ? 'overlap' : 남은.되돌림.length ? 'reverted' : 남은.허용밖.length ? 'outside' : 'done';
+  console.error(`[GPT워커] 들인 파일 ${들임.length}개${들임.length ? `: ${이름줄이기(들임, 8).join(', ')}` : ''}`);
+  남기기(본뿌리, 남은, 경로);
+  return { overlap: 5, reverted: 5, outside: 4, done: 0 }[경로.end];
+}
+
+/** 저장소에 쌓인 stash의 번호와 제목들. 사본에서 한 git stash도 본 저장소의 이 목록에 쌓인다. */
+const stash목록 = (뿌리) => String(git실행(뿌리, ['--no-optional-locks', 'stash', 'list', '--format=%h %gs']).stdout || '').split('\n').filter(Boolean);
 
 function 기본금지안내(허용경로 = null) {
   const 줄 = [
     '[SYNK GPT 워커 작업 범위 안내]',
     '- 저장소 전체 파일 읽기와 백엔드·화면·UI·도구·테스트 안에서의 구현·리팩터링·모듈 분리가 허용된다.',
     '- 지시문에 확정 문구표가 주어지면 창작·의역·변형 없이 그대로 반영한다.',
-    '- 단, 핵심 운영·검수 관문·CI 보호 파일(AGENTS.md, GEMINI.md, DESIGN.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수묶음.mjs, tools/lib/검수증명.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
+    '- 단, 핵심 운영·검수 관문·CI 보호 파일(AGENTS.md, GEMINI.md, DESIGN.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수.mjs, tools/검수묶음.mjs, tools/검수지시문/, tools/lib/검수*.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
     '- 별도 지시가 없으면 `git commit`이나 `git push`를 하지 않는다.',
+    '- `git stash`, `git reset`, `git restore`, `git checkout`으로 파일을 되돌리지 않는다. 받은 파일에는 다른 세션이 아직 커밋하지 않은 줄이 들어 있을 수 있고, 되돌리면 그 줄도 사라진다.',
   ];
   if (Array.isArray(허용경로) && 허용경로.length) {
     줄.push(`- [병렬 모드 추가 제약] 병렬 진행 중이므로 다음 경로 접두어 안의 파일만 수정·생성한다: ${허용경로.join(', ')}`);
@@ -925,19 +968,24 @@ function 계정폴더실제자리(이름) {
   try { return fs.realpathSync.native(p); } catch { return null; }
 }
 
+/** 그림 굽기를 먼저 맡는 계정인가. 일꾼은 쓰지 않고, 검수만 다른 계정이 모두 막혔을 때 빌린다. */
+const 굽기몫남김 = 10; // 여러 세션의 검수가 몰려도 그림은 계속 구울 수 있게 남기는 주간 몫(%)
+const 굽기계정인가 = (a) => a.굽기우선 === true || /^synk\.yuh(?:@|$)/i.test(String(a.메일 || '').trim());
+
 /**
  * 장부 단계 워커 제외 사유 — 걸린 첫 사유 한 가지만 정확히 돌려주고, 쓸 수 있으면 null이다(r3 GA5).
  * 이미지 굽기 고정 계정(굽기우선), 예비 · 워커제외 표시 계정, Plus 요금제 계정, `워커허용계정` 밖 계정, 장부 메일이 없는 계정,
  * 장부 메일이 `워커허용메일` 밖인 계정(제3자 메일로 로그인된 허용 폴더 등)은 GPT 워커로 쓰지 않는다(r2 GA1 · r3 GA6).
  */
-function 장부워커제외사유(a, 허용계정집합 = null, 허용메일집합 = null) {
-  if (a.굽기우선 === true || /^synk\.yuh(?:@|$)/i.test(String(a.메일 || '').trim())) return '이미지 굽기 고정(굽기우선) 계정이라 GPT 워커에서 제외';
+function 장부워커제외사유(a, 허용계정집합 = null, 허용메일집합 = null, { 검수 = false } = {}) {
+  const 빌림 = 검수 && 굽기계정인가(a); // 빌리는 계정은 워커 허용 목록에 없다. 신원과 요금제는 실시간 값으로 본다
+  if (굽기계정인가(a) && !빌림) return '이미지 굽기 고정(굽기우선) 계정이라 GPT 워커에서 제외';
   if (a.예비 === true) return '예비 계정이라 GPT 워커에서 제외';
   if (a.워커제외 === true) return '워커제외 표시 계정이라 GPT 워커에서 제외';
-  if (String(a.요금제 || '').toLowerCase() === 'plus') return 'Plus 요금제 계정이라 GPT 워커에서 제외';
-  if (허용계정집합 && !허용계정집합.has(String(a.이름 || '').toLowerCase())) return '워커허용계정 목록 밖 계정이라 GPT 워커에서 제외';
+  if (!빌림 && String(a.요금제 || '').toLowerCase() === 'plus') return 'Plus 요금제 계정이라 GPT 워커에서 제외';
+  if (!빌림 && 허용계정집합 && !허용계정집합.has(String(a.이름 || '').toLowerCase())) return '워커허용계정 목록 밖 계정이라 GPT 워커에서 제외';
   if (!a.메일 || !String(a.메일).trim()) return '장부 메일 누락(오배정 차단)';
-  if (허용메일집합 && !허용메일집합.has(String(a.메일).trim().toLowerCase())) return '워커허용메일 목록 밖 계정이라 GPT 워커에서 제외';
+  if (!빌림 && 허용메일집합 && !허용메일집합.has(String(a.메일).trim().toLowerCase())) return '워커허용메일 목록 밖 계정이라 GPT 워커에서 제외';
   return null;
 }
 const 실시간메일허용밖사유 = '실시간 로그인 메일이 워커허용메일 목록 밖(오배정 차단)';
@@ -950,9 +998,9 @@ function Pro계열인가(요금제) {
 
 /**
  * 모델 키(astra)에 맞는 GPT 워커 계정을 Pro 워커 계정 풀에서 점검·선택한다.
- * 열린 계정이 여럿이면 주간 잔여가 가장 많은 계정(같으면 5시간 사용이 적은 계정)을 고른다.
+ * 열린 계정이 여럿이면 주간 잔여가 가장 많은 계정(같으면 5시간 사용이 적은 계정)을 고른다. 검수가 빌리는 그림 굽기 계정은 잔여가 많아도 맨 뒤다.
  */
-async function 계정고르기({ 묻기함수 = codex계정.묻기, 장부 = null } = {}) {
+async function 계정고르기({ 묻기함수 = codex계정.묻기, 장부 = null, 검수 = false } = {}) {
   const 원장부 = 장부풀기(장부);
   if (원장부.손상) {
     return { 선택: null, 점검목록: [{ 이름: '계정.json', 원래이름: null, home: null, 요금제: null, 주간사용: null, 잔여주간: null, 세션사용: null, 가능: false, 까닭: '계정 장부(계정.json) 손상 — 안전을 위해 실행하지 않음' }] };
@@ -972,7 +1020,8 @@ async function 계정고르기({ 묻기함수 = codex계정.묻기, 장부 = nul
       점검목록.push({ 이름: 후보.이름 || '(이름 없음)', 원래이름: 후보.이름, home: null, ...빈칸, 까닭: '계정 폴더 없음·경로 확인 실패' });
       continue;
     }
-    const 제외사유 = 장부워커제외사유(후보, 허용계정집합, 허용메일집합);
+    const 빌림 = 검수 && 굽기계정인가(후보);
+    const 제외사유 = 장부워커제외사유(후보, 허용계정집합, 허용메일집합, { 검수 });
     if (제외사유) {
       점검목록.push({ 이름: 후보.이름, 원래이름: 후보.이름, home, ...빈칸, 요금제: 후보.요금제 || null, 까닭: 제외사유 });
       continue;
@@ -1017,7 +1066,7 @@ async function 계정고르기({ 묻기함수 = codex계정.묻기, 장부 = nul
       까닭 = '실시간 로그인 메일이 장부 기록과 다름(오배정 차단)';
     }
     /* 장부 메일과 실시간 메일이 같아도 둘 다 워커허용메일 안이어야 한다 — 허용 폴더에 제3자 메일로 로그인된 경우를 막는다(r3 GA6) */
-    if (가능 && !허용메일집합.has(실제메일)) {
+    if (가능 && !빌림 && !허용메일집합.has(실제메일)) {
       가능 = false;
       까닭 = 실시간메일허용밖사유;
     }
@@ -1025,15 +1074,19 @@ async function 계정고르기({ 묻기함수 = codex계정.묻기, 장부 = nul
       가능 = false;
       까닭 = `Pro 계열 전용(현재 ${요금제 || '미확인'})`;
     }
-    점검목록.push({ 이름: 후보.이름, 원래이름: 후보.이름, 메일: 실제메일, home, 요금제, 주간사용, 잔여주간, 세션사용, 가능, 까닭 });
+    if (가능 && 빌림 && 잔여주간 < 굽기몫남김) {
+      가능 = false;
+      까닭 = '남은 몫은 그림 굽기에 남겨 둠';
+    }
+    점검목록.push({ 이름: 후보.이름, 원래이름: 후보.이름, 메일: 실제메일, home, 요금제, 주간사용, 잔여주간, 세션사용, 가능, 까닭, ...(빌림 ? { 빌림 } : {}) });
   }
   const 열린것 = 점검목록.filter((a) => a.가능);
-  열린것.sort((x, y) => (y.잔여주간 - x.잔여주간) || ((x.세션사용 ?? 100) - (y.세션사용 ?? 100)));
+  열린것.sort((x, y) => (Number(Boolean(x.빌림)) - Number(Boolean(y.빌림))) || (y.잔여주간 - x.잔여주간) || ((x.세션사용 ?? 100) - (y.세션사용 ?? 100)));
   return { 선택: 열린것[0] || null, 점검목록 };
 }
 
 /** exec 직전 선택한 계정의 최신 장부 상태와 실시간 로그인 메일·요금제를 다시 확인한다(표준입력·사본 준비 중 재로그인·굽기 고정 전환 차단). */
-async function 계정실행직전확인({ 선택, 묻기함수 = codex계정.묻기, 장부 = null } = {}) {
+async function 계정실행직전확인({ 선택, 묻기함수 = codex계정.묻기, 장부 = null, 검수 = false } = {}) {
   const 원장부 = 장부풀기(장부);
   if (원장부.손상) return { 통과: false, 까닭: '실행 직전 재확인: 계정 장부(계정.json) 손상' };
   if (허용신원미설정(원장부)) return { 통과: false, 까닭: `실행 직전 재확인: ${허용신원미설정사유}` };
@@ -1042,7 +1095,7 @@ async function 계정실행직전확인({ 선택, 묻기함수 = codex계정.묻
   const 항목 = 원장부.계정.find((a) => a.이름 === 선택.이름);
   if (!항목) return { 통과: false, 까닭: `실행 직전 재확인: 장부에서 ${선택.이름} 계정이 사라짐` };
   if (항목.로그인필요) return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름}이 로그인 필요(재로그인 제외) 상태로 바뀜` };
-  const 제외사유 = 장부워커제외사유(항목, 허용계정집합, 허용메일집합);
+  const 제외사유 = 장부워커제외사유(항목, 허용계정집합, 허용메일집합, { 검수 });
   if (제외사유) return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} ${제외사유}` };
   const home = 계정폴더실제자리(항목.이름);
   if (!home || 비교키(home) !== 비교키(선택.home)) {
@@ -1064,7 +1117,7 @@ async function 계정실행직전확인({ 선택, 묻기함수 = codex계정.묻
   if (최초메일 !== 장부메일 || 장부메일 !== 실제메일) {
     return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} 최초·장부·실시간 로그인 메일 불일치(재등록·토큰 교체 차단)` };
   }
-  if (!허용메일집합.has(장부메일) || !허용메일집합.has(실제메일)) {
+  if (!(검수 && 굽기계정인가(항목)) && (!허용메일집합.has(장부메일) || !허용메일집합.has(실제메일))) {
     return { 통과: false, 까닭: `실행 직전 재확인: ${선택.이름} ${실시간메일허용밖사유}` };
   }
   const 실제요금제 = 정보?.account?.planType || null;
@@ -1618,7 +1671,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     return e.종료 || 2;
   }
   if (옵션.도움) {
-    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 astra] [--수준 <low|medium|high|xhigh|max|ultra>] [--허용경로 <접두어,…>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--점검]');
+    console.log('사용: node tools/GPT워커.js [--지시문 <파일>] [--작업폴더 <경로>] [--모델 astra] [--수준 <low|medium|high|xhigh|max|ultra>] [--허용경로 <폴더나 파일,…>] [--사유 "<선택 기록 사유>"] [--제한분 <0|1~360>] [--무응답분 <1~120>] [--기억안함] [--점검]');
     return 0;
   }
 
@@ -1632,7 +1685,7 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
   let 종료 = 1;
   try { 종료 = await 본문(); return 종료; }
   finally {
-    try { if (!시험 && !옵션.점검) 원격.기록(경로, 시작, 종료, 옵션.모델); }
+    try { if ((!시험 || process.env.SYNK_GPT_ROUTING_LEDGER) && !옵션.점검) 원격.기록(경로, 시작, 종료, 옵션.모델); }
     catch { console.error('[GPT워커] 실행 장부를 쓰지 못했다'); }
   }
 
@@ -1681,10 +1734,14 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     return 1;
   }
   const 본뿌리 = fs.realpathSync.native(path.resolve(String(top.stdout || '').trim()));
+  const 함정 = 허용경로함정(본뿌리, 옵션.허용경로 || []);
+  if (함정.length) {
+    console.error('[GPT워커] --허용경로에 맞을 수 없는 이름이 있어 일을 맡기지 않았다');
+    for (const 글 of 함정) console.error(`  - ${글}`);
+    return 2;
+  }
   const 진짜작업폴더 = fs.realpathSync.native(옵션.작업폴더);
   const 상대작업폴더 = 정규경로(path.relative(본뿌리, 진짜작업폴더));
-  const 앞HEAD응답 = git실행(본뿌리, ['--no-optional-locks', 'rev-parse', '--verify', 'HEAD']);
-  const 앞HEAD = 앞HEAD응답.status === 0 ? String(앞HEAD응답.stdout || '').trim() : null;
   let 준비글;
   const 프롬프트 = () => 준비글 ||= (async () => {
     const 기억 = await 워커기억주입.prepareWorkerPrompt({ prompt: 원지시문, command: 'gpt-worker', files: 옵션.허용경로 || [], env: process.env,
@@ -1694,37 +1751,26 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
     return `${기본금지안내(옵션.허용경로)}\n\n${주입된지시문}`;
   })();
   if (보냄 && require('./오푸스워커.js').우리저장소인가(git실행(본뿌리, ['remote', 'get-url', 'origin']).stdout)) {
-    const code = await 원격.원격실행({ api: module.exports, 옵션, 선택, 점검목록, 본뿌리, 앞HEAD, 프롬프트, 원지시문, 경로,
+    const code = await 원격.원격실행({ api: module.exports, 옵션, 선택, 점검목록, 프롬프트, 원지시문, 경로,
       확인: 후보 => 계정실행직전확인({ 선택: 후보, 묻기함수, 장부 }) });
     if (code !== null) return code;
-    if (git실행(본뿌리, ['rev-parse', '--verify', 'HEAD']).stdout.trim() !== 앞HEAD) return 5;
   } else if (옵션.원격 && !require('./lib/오푸스라우팅장부.js').가드꺼짐(process.env)) return 2;
   else if (보냄) 경로.reasonCode = 'other-repo';
   경로.resolvedTarget = 'local';
-  let 본기준, 사본;
+  const HEAD응답 = git실행(본뿌리, ['--no-optional-locks', 'rev-parse', '--verify', 'HEAD']);
+  const 앞HEAD = HEAD응답.status === 0 ? String(HEAD응답.stdout || '').trim() : null;
+  const 바탕자리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gpt-worker-base-'));
+  let 사본 = null;
+  let 일마침 = false;
   try {
-    본기준 = 본초기기준찍기(본뿌리, 앞HEAD);
-    사본 = 격리사본만들기(본뿌리, 앞HEAD, 옵션.허용경로);
-  } catch (e) {
-    console.error(`[GPT워커] ${e.message}`);
-    return 1;
-  }
-  if (앞HEAD) {
+    const 본기준 = 본초기기준찍기(본뿌리, 앞HEAD);
+    사본 = 격리사본만들기(본뿌리, 앞HEAD, 옵션.허용경로, 바탕자리);
+    const { 사본뿌리, 초기사본맵, 덮은것 } = 사본;
     // codex exec 전에 본 폴더와 사본의 줄끝(LF · CRLF)이 다른 깨끗한 추적 파일의 실제 본 폴더 상태를 기준에 찍는다.
-    try {
-      본초기기준보강(본뿌리, 사본.사본뿌리, 본기준, 사본.초기사본맵);
-    } catch (e) {
-      console.error(`[GPT워커] ${e.message}`);
-      격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임, 사본.임대);
-      return 1;
-    }
-  }
+    if (앞HEAD) 본초기기준보강(본뿌리, 사본뿌리, 본기준, 초기사본맵);
+    const 사본안작업폴더 = path.join(사본뿌리, ...상대작업폴더.split('/'));
+    const 사본작업폴더 = fs.existsSync(사본안작업폴더) ? 사본안작업폴더 : 사본뿌리;
 
-  const 사본작업폴더 = 상대작업폴더 && fs.existsSync(path.join(사본.사본뿌리, ...상대작업폴더.split('/')))
-    ? path.join(사본.사본뿌리, ...상대작업폴더.split('/'))
-    : 사본.사본뿌리;
-
-  try {
     const 직전확인 = await 계정실행직전확인({ 선택, 묻기함수, 장부 });
     if (!직전확인.통과) {
       console.error(`[GPT워커] ${직전확인.까닭} — codex exec를 실행하지 않고 종료한다`);
@@ -1748,11 +1794,11 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
         return 1;
       }
     }
-    const 전git지문 = 본git지문(본뿌리);
     // 현장 기억 카드는 기본 금지 안내 뒤 · 원 지시문 앞에 한 번 붙인다(180ms 상한 · 어떤 실패도 원 지시문 그대로).
     const 전체프롬프트 = await 프롬프트();
     console.error(`[GPT워커] 시작(격리 사본) · 모델 ${옵션.모델}-${옵션.수준} · 계정 ${선택.이름}(주간 ${선택.주간사용 ?? '?'}%)${옵션.허용경로 ? ` · 병렬 허용 ${옵션.허용경로.join(',')}` : ' · 단독 백엔드 스마트 가드'}${옵션.사유 ? ` · 사유: ${옵션.사유}` : ''} · 제한 ${옵션.제한분 === 0 ? '무제한' : `${옵션.제한분}분`} · 무응답 ${옵션.무응답분}분`);
 
+    const 앞stash = stash목록(본뿌리);
     const r = await codexExec호출({
       작업폴더: 사본작업폴더,
       모델: 옵션.모델,
@@ -1762,75 +1808,86 @@ async function 실행하기(argv, { 묻기함수 = codex계정.묻기, 장부 = 
       제한ms: 옵션.제한분 > 0 ? 옵션.제한분 * 60_000 : 0,
       무응답ms: 옵션.무응답분 * 60_000,
     });
+    일마침 = true;
 
-    const 본git그대로 = () => 본git지문같음(전git지문, 본git지문(본뿌리));
-    const 변조종료 = () => {
-      console.error('[GPT워커] 본 저장소 git 상태(HEAD·refs·index) 변조 감지 — 격리 사본 변경은 1건도 반입하지 않고 폐기한다');
-      return 4;
+    const 변경 = 사본변경찾기(사본뿌리, 초기사본맵, 앞HEAD);
+    const 옮김 = 변경.갈라진곳 !== 앞HEAD;
+    if (옮김) {
+      console.error(`[GPT워커] 일꾼이 사본을 다른 커밋(${String(변경.뒤HEAD || '없음').slice(0, 10)})으로 옮겼다. 직접 고친 것과 그 커밋의 내용이 섞여 있어 하나도 들이지 않는다`);
+    } else if (변경.뒤HEAD !== 앞HEAD) {
+      경로.committed = true;
+      console.error('[GPT워커] 일꾼이 사본에서 git commit을 했다. 커밋은 가져오지 않고 파일만 본다');
+    }
+    // stash와 가지는 사본이 아니라 본 저장소에 남는다. 받은 내용이나 고친 것이 그 안에만 있을 수 있어 지우지 않고 알린다.
+    const 새stash = stash목록(본뿌리).filter((x) => !앞stash.includes(x));
+    if (새stash.length) console.error(`[GPT워커] 맡긴 사이 저장소에 stash가 생겼다. 맡길 때의 커밋 안 된 내용이나 일꾼이 고친 것이 들어 있을 수 있으니 git stash show -u -p <번호>로 본다: ${새stash.join(', ')}`);
+    const 가지 = 사본.워크트리임 ? String(git실행(사본뿌리, ['symbolic-ref', '--short', '-q', 'HEAD']).stdout || '').trim() : '';
+    if (가지) console.error(`[GPT워커] 일꾼이 사본에서 쓰던 가지가 저장소에 남아 있다: ${가지}`);
+
+    const 무시 = 본무시경로집합(본뿌리, 변경.바뀐경로.filter((p) => !초기사본맵.has(비교키(p))));
+    const 낸것 = 변경.바뀐경로.filter((p) => !무시.has(비교키(p)));
+    const 부산물 = 변경.바뀐경로.filter((p) => 무시.has(비교키(p)));
+    if (부산물.length) console.error(`[GPT워커] .gitignore에 걸리는 새 파일 ${부산물.length}개는 들이지 않았다: ${이름줄이기(부산물, 5).join(', ')}`);
+    const 링크인가 = (rel) => 변경.뒤사본맵.get(비교키(rel))?.종류 === 'symlink';
+    /** 이 파일의 커밋본, 일꾼이 받은 것, 일꾼이 낸 것 */
+    const 세내용 = (rel) => {
+      const 초기 = 초기사본맵.get(비교키(rel));
+      const 새것 = 변경.뒤사본맵.get(비교키(rel));
+      const 바탕 = path.join(바탕자리, ...rel.split('/'));
+      const 커밋본 = 변경.갈라진곳 ? 커밋내용(본뿌리, 변경.갈라진곳, 초기?.경로 ?? rel) : null;
+      const 받은것 = fs.existsSync(바탕) ? 바탕 : !초기 ? null : 옮김 ? 커밋내용(본뿌리, 앞HEAD, 초기.경로) : 커밋본;
+      return [커밋본, 받은것, 새것 ? path.join(사본뿌리, ...새것.경로.split('/')) : null];
     };
-    if (!본git그대로()) return 변조종료();
+    const 남길것 = (rel, 사유) => (링크인가(rel) ? { 경로: rel, 사유 } : 남길꼴(rel, 사유, 세내용(rel)));
 
-    const 변경 = 사본변경찾기(사본.사본뿌리, 사본.초기사본맵, 앞HEAD);
-    const 위반들 = 경로검사(변경.바뀐경로, 옵션.허용경로);
-    if (변경.무단커밋) {
-      console.error(`[GPT워커] 무단 git commit 감지(${앞HEAD ? 앞HEAD.slice(0, 8) : '없음'} → ${변경.뒤HEAD ? 변경.뒤HEAD.slice(0, 8) : '없음'}) — 격리 사본을 폐기해 본 작업 폴더와 HEAD는 전혀 변경되지 않았다.`);
-      for (const v of 위반들) console.error(`  - 금지 경로 커밋 포함: ${v.경로} (${v.사유})`);
-      return 4;
-    }
-    if (위반들.length) {
-      console.error(`[GPT워커] 스마트 가드 위반 ${위반들.length}건 — 원자성 보호를 위해 본 작업 폴더에 1건도 반입하지 않고 격리 사본 전체를 폐기했다:`);
-      for (const v of 위반들) console.error(`  - ${v.경로}: ${v.사유}`);
-      return 4;
-    }
-    if (r.시간초과) {
-      if (r.초과종류 === '무응답') console.error(`[GPT워커] 무응답 시간 초과(${옵션.무응답분}분 동안 출력 없음) — 반쪽 변경 반입을 막기 위해 격리 사본을 폐기했다`);
-      else console.error(`[GPT워커] 전체 시간 초과(${옵션.제한분}분) — 반쪽 변경 반입을 막기 위해 격리 사본을 폐기했다`);
-      return 1;
-    }
     const 끝오류 = r.code !== 0 ? codex계정.코덱스오류(r).pop() : null;
-    if (끝오류 && codex계정.한도문구.test(끝오류)) {
-      console.error(`[GPT워커] 실행 중 한도 도달(${선택.이름}) — 같은 계정 자동 재시도·자동 승격 없이 종료하고 격리 사본을 폐기했다`);
-      return 3;
-    }
     const 샌드박스사유 = 샌드박스차단사유(r, 전체프롬프트);
-    if (r.code !== 0) {
-      console.error(`[GPT워커] codex exec 비정상 종료(원래 코드 ${r.code})${샌드박스사유 ? ` · 샌드박스 차단 감지(${샌드박스사유})` : ''} — 래퍼 종료 코드 1로 정규화하고 격리 사본을 폐기했다`);
-      return 1;
+    let 실패 = null;
+    if (r.시간초과 && r.초과종류 === '무응답') 실패 = { 코드: 1, end: 'idle', 글: `무응답 시간 초과(${옵션.무응답분}분 동안 출력 없음)` };
+    else if (r.시간초과) 실패 = { 코드: 1, end: 'timeout', 글: `전체 시간 초과(${옵션.제한분}분)` };
+    else if (끝오류 && codex계정.한도문구.test(끝오류)) 실패 = { 코드: 3, end: 'limit', 글: `실행 중 한도 도달(${선택.이름}). 같은 계정으로 다시 돌리지 않는다` };
+    else if (r.code !== 0) 실패 = { 코드: 1, end: 'exec', 글: `codex exec 비정상 종료(원래 코드 ${r.code})${샌드박스사유 ? ` · 샌드박스 차단 감지(${샌드박스사유})` : ''}` };
+    if (실패) {
+      경로.end = 실패.end;
+      console.error(`[GPT워커] ${실패.글}`);
+      남기기(본뿌리, { 미완성: 낸것.map((p) => 남길것(p)) }, 경로);
+      return 실패.코드;
     }
-
-    // 금지 가드·실행 성공을 모두 통과한 뒤, 본 저장소 .gitignore 대상인 신규 임시 산출물은 반입에서 제외한다.
-    const 무시집합 = 본무시경로집합(본뿌리, 변경.바뀐경로);
-    const 반입대상 = 변경.바뀐경로.filter((p) => !무시집합.has(비교키(p)) || 사본.초기사본맵.has(비교키(p)));
-    if (샌드박스사유 && 반입대상.length === 0) {
+    if (샌드박스사유 && 낸것.length === 0) {
+      경로.end = 'sandbox';
       console.error(`[GPT워커] 실행 환경 샌드박스 차단 감지(${샌드박스사유}) — workspace-write가 막혀 반입할 변경 0건으로 끝났다. 오푸스 워커(node tools/원격오푸스워커.js --로컬대체)로 이어 가고, Windows Codex 샌드박스 설정(docs/현장노트/AI_CLI.md)을 확인한다`);
       return 1;
     }
 
-    const 반입 = 반입대상.length
-      ? 허용변경반입(본뿌리, 사본.사본뿌리, 반입대상, 사본.초기사본맵, 변경.뒤사본맵, 본기준, { 반입전확인: 본git그대로 })
-      : { 반영수: 0, 충돌: [] };
-
-    if (반입.git변조) return 변조종료();
-    if (반입.충돌.length) {
-      console.error(`[GPT워커] 반입 충돌 ${반입.충돌.length}건 — 다른 작업자의 변경을 보호하기 위해 본 폴더에 덮어쓰지 않았다:`);
-      for (const c of 반입.충돌) console.error(`  - ${c}`);
-      return 5;
-    }
-    console.error(`[GPT워커] 종료(0) · 안전 반입 ${반입.반영수}건${반입대상.length ? ` (${반입대상.slice(0, 8).join(', ')}${반입대상.length > 8 ? ' …' : ''})` : ''}`);
-    return 0;
+    const 밖까닭 = new Map(낸것.map((p) => [p, 경로검사([p], 옵션.허용경로)[0]?.사유]));
+    // 모두 커밋되어 있던 파일은 사라질 줄이 없으니 커밋 안 된 내용이 있던 파일만 본다.
+    const 사라졌나 = (p) => (!앞HEAD || 덮은것.has(비교키(p))) && !링크인가(p) && 줄이사라졌나(...세내용(p));
+    const 되돌린것 = new Set(낸것.filter((p) => !밖까닭.get(p) && (옮김 || 사라졌나(p))));
+    const 반입 = 허용변경반입(본뿌리, 사본뿌리, 낸것.filter((p) => !밖까닭.get(p) && !되돌린것.has(p)), 초기사본맵, 변경.뒤사본맵, 본기준);
+    return 마무리(본뿌리, 반입.들임, {
+      겹침: 반입.겹침.map((x) => 남길것(x.경로, x.사유)),
+      되돌림: [...되돌린것].map((p) => 남길것(p)),
+      허용밖: 낸것.filter((p) => 밖까닭.get(p)).map((p) => 남길것(p, 밖까닭.get(p))),
+    }, 경로);
   } catch (e) {
+    경로.end = 'error';
     console.error(`[GPT워커] 실행/반입 실패: ${e.message}`);
+    if (일마침) {
+      console.error(`  일꾼이 만든 것은 사본에 그대로 두었다(다음 워커가 이 자리를 다시 쓰면 지워지니 먼저 옮긴다): ${사본.사본뿌리}`);
+      사본 = null;
+    }
     return 1;
   } finally {
-    격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임, 사본.임대);
+    if (사본) 격리사본정리(본뿌리, 사본.사본뿌리, 사본.워크트리임, 사본.임대);
+    fs.rmSync(바탕자리, { recursive: true, force: true });
   }
   }
 }
 
 module.exports = {
-  인자읽기, 금지경로사유, 경로검사, 폴더파일해시맵, 안전경로검사,
-  격리사본만들기, 격리사본정리, 사본변경찾기, 허용변경반입, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
-  codexExec인자, 본초기기준찍기, 본초기기준보강, 본git지문, 본git지문같음, 샌드박스차단사유, 윈도우샌드박스준비,
+  인자읽기, 허용경로함정, 금지경로사유, 경로검사, 폴더파일해시맵, 안전경로검사,
+  격리사본만들기, 격리사본정리, 사본변경찾기, 허용변경반입, 커밋내용, 줄이사라졌나, 남길꼴, 남기기, 마무리, 계정고르기, 계정실행직전확인, 장부워커제외사유, 기본금지안내, 실행하기,
+  codexExec인자, 본초기기준찍기, 본초기기준보강, 샌드박스차단사유, 윈도우샌드박스준비,
   윈도우제한ACL적용, 샌드박스세그먼트확인, whoamiSID해석, 상위경로링크검사,
   codexExec호출, 수준별기본시간,
 };

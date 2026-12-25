@@ -285,7 +285,7 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
   const text = str(note?.said) || raw, named = str(note?.named) || text, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
   let f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {};
-  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)] : [], said = names.find(x => x && differs(listed, x, named)) || '', way = differs(listed, said, named) || (names.includes(null) ? 'pair' : '');
+  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)].map(x => (x && note?.named ? x.replace(/^(?:1개(?:\s|$))+/, '') : x)) : [], said = names.find(x => x && differs(listed, x, named)) || '', way = differs(listed, said, named) || (names.includes(null) ? 'pair' : '');
   if (way) { maybe = { ...maybe, item: said || listed, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
   const v = { item: str(f.item), price: f.price ? String(f.price) : '', count: f.count ? String(f.count) : told ? '' : '1', date: str(f.date) || dayGuess(text, today), time: str(f.time) };
   let asks = ASK_FIELDS.filter(k => !v[k]);
@@ -299,7 +299,7 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   Object.assign(v, { item: to.item, price: to.price });
   asks = ASK_FIELDS.filter(k => asks.includes(k) || to.open.includes(k));
   const blank = asks.filter(k => !v[k]), guessed = ['item', 'count', 'date', 'time'].filter(k => v[k] && (k === 'item' ? asks.includes(k) : !f[k]) && (k !== 'count' || !!maybe.count));
-  return { values: v, asks, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, moved: to.price !== base.price, week, title: askTitle(blank), blank, guessed };
+  return { values: v, asks, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, steps: !!note?.steps && !!v.item && !v.price, moved: to.price !== base.price, week, per: sample || way === 'other' ? '' : str(note?.per), title: askTitle(blank), blank, guessed };
 }
 /* 되풀이 주문의 견적은 다음 달이나 그다음 달 회차(cycle)의 것일 수 있다. 「25일」은 그 회차의 달에서 세고, 어느 주인지 알 수 없는 「토요일」이나 「내일」은 비워 둔다 */
 function dayIn(text, today, cycle) {

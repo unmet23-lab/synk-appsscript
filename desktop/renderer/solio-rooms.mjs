@@ -14,7 +14,7 @@
 // 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(계정 지우기 확인 묶음).
 import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, isFamilyFree, monthlyBill, pickUsageTips, restWeeks, readAhead, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } from './solio-today.mjs';
-import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
+import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, appSessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
 import { timeWords } from './solio-today-schedule.mjs';
 import { REPORT_STYLES, PERMISSION_MODES, REPORT_EXAMPLES, PERMISSION_NOTES, TOUR_FEATURES, reportWord, permissionWord, isReportStyle, isPermissionMode, PREFS_DEFAULT } from './solio-feature-tour.mjs';
@@ -28,7 +28,7 @@ export const CODE_SAY = Object.freeze({
   INVALID_CODE: '코드를 띄어쓰기나 줄바꿈 없이 그대로 붙여 넣어 주세요.',
   NODE_REQUIRED: 'Higgsfield CLI는 Node.js가 있어야 설치됩니다. 먼저 「Node.js 받기」로 설치해 주세요.',
   SIGN_IN_REQUIRED: 'SYNK ID로 로그인한 뒤 쓸 수 있습니다.',
-  LAUNCHER_ONLY: 'SYNK Platform PC 앱에서 쓸 수 있습니다.',
+  LAUNCHER_ONLY: '솔리오 PC 앱에서 쓸 수 있습니다.',
   LABEL_REQUIRED: '서비스 이름을 넣어 주세요.',
   TOO_MANY_ROWS: '구독은 200개까지 넣을 수 있습니다.',
   INSTALLER_FAILED: '설치 창을 열지 못했습니다. 명령을 복사해 PowerShell에 붙여 넣어 주세요.',
@@ -937,7 +937,7 @@ export function accountRoom(acc = {}, st = {}, now = Date.now(), ctx = {}) {
   const off = (key, act) => (st.busy === key + ':' + act ? 'off' : '');
   const name = String(account?.profile?.display_name || ctx.name || '').trim();
   const pending = pendingDeletion(data), deleting = account?.status === 'deletion-requested';
-  const sessions = sessionRows(data), n = sessions.length;
+  const sessions = appSessionRows(data), n = sessions.length;
   const due = pending ? Date.parse(pending.due_at || '') : NaN, dueText = Number.isFinite(due) ? md(due) + ' ' + hm(due) : '';
   const say = deleting ? '계정을 지워 달라고 요청했습니다.' : name ? name + ' 님으로 로그인했습니다.' : 'SYNK 회원으로 로그인했습니다.';
   const then = pending ? (dueText ? dueText + '까지는' : '7일 동안은') + ' 이 자리에서 취소할 수 있습니다.'
@@ -1135,8 +1135,8 @@ export function updateWords(u, platform) {
     case 'ready':
       if (u.code === 'UPDATE_EXIT_CANCELLED') return '앱 끄기를 취소했습니다. 쓰던 글을 저장한 뒤 다시 설치해 주세요.';
       if (auto) return '새 판' + ver + '이 준비됐습니다. 쓰던 글이 있는지 확인한 뒤 바꾸고 다시 엽니다.';
-      if (platform === 'darwin') return u.code === 'UPDATE_MANUAL_INSTALL' ? '설치 파일을 열었습니다. 쓰던 글을 저장하고 SYNK Platform을 끈 뒤, 열린 창의 앱을 Applications 폴더로 옮겨 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 파일을 연 뒤 쓰던 글을 저장하고 SYNK Platform을 꺼 주세요. 열린 창의 앱을 Applications 폴더로 옮기면 설치됩니다.';
-      return '새 판' + ver + ' 설치 파일이 준비됐습니다. 쓰던 글을 저장한 뒤 진행해 주세요. 앱을 끄고 설치 파일을 엽니다.';
+      if (platform === 'darwin') return u.code === 'UPDATE_MANUAL_INSTALL' ? '설치 파일을 열었습니다. 쓰던 글을 저장하고 솔리오를 끈 뒤, 열린 창의 앱을 Applications 폴더로 옮겨 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 파일을 연 뒤 쓰던 글을 저장하고 솔리오를 꺼 주세요. 열린 창의 앱을 Applications 폴더로 옮기면 설치됩니다.';
+      return u.waiting === true ? '새 판' + ver + '이 준비됐습니다. 앱을 쓰지 않을 때나 끌 때 저절로 바뀝니다. 지금 바꾸려면 「' + UPDATE_BTN.appInstall + '」를 눌러 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 쓰던 글을 저장한 뒤 진행해 주세요. 앱을 끄고 설치 파일을 엽니다.';
     case 'opening': return auto ? '업데이트를 준비하고 있습니다. 앱이 꺼지면 설치하고, 끝나면 다시 열립니다.' : '설치를 준비하고 있습니다. 앱이 꺼지면 열린 설치 파일에서 이어서 진행해 주세요.';
     case 'error': {
       const code = typeof u.code === 'string' ? u.code : '';
@@ -1146,7 +1146,7 @@ export function updateWords(u, platform) {
       if (/OPEN|INSTALL/.test(code)) return '설치 파일을 열지 못했습니다. 「' + UPDATE_BTN.check + '」을 누른 뒤 「' + (platform === 'darwin' ? UPDATE_BTN.appOpenMac : UPDATE_BTN.appInstall) + '」를 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
       return '새 판을 받지 못했습니다. 인터넷 연결을 확인한 뒤 「지금 확인」을 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
     }
-    default: return platform === 'darwin' ? '켤 때와 쓰는 동안 새 판을 저절로 확인하고 받습니다. 받은 설치 파일을 열어 업데이트해 주세요.' : '켤 때와 쓰는 동안 새 판을 저절로 확인합니다. 새 판이 있으면 받아서 바꾼 뒤 다시 엽니다.';
+    default: return platform === 'darwin' ? '켤 때와 쓰는 동안 새 판을 저절로 확인하고 받습니다. 받은 설치 파일을 열어 업데이트해 주세요.' : '켤 때와 쓰는 동안 새 판을 저절로 확인합니다. 새 판은 받아 두었다가 앱을 쓰지 않을 때나 끌 때 바꿉니다.';
   }
 }
 /* 맨 위 문장(설계 6.3 표) */
@@ -1217,7 +1217,7 @@ export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
   const version = verOf(u.currentVersion) || verOf(env.version);
-  const foot = st.roomNote || ['SYNK Platform' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(', ');
+  const foot = st.roomNote || ['솔리오' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(', ');
   return { say: loading ? '설정을 불러오고 있습니다.' : updateHeadSay(u, bk, unified, env.platform || '', partialBkFail), then, rows, foot, act: ['문제 알리기용 정보 복사', 'diag-copy', st.busy === 'settings:diag-copy' ? 'off' : ''] };
 }
 /* ── 자동 백업 엔진의 새 판(설정 → 업데이트에 PC 앱과 함께 싣는다, 2026-12-06) ── */

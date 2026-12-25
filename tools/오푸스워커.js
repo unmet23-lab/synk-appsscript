@@ -1058,7 +1058,7 @@ function 구독실행({ 계정, 지시문, 옵션, env, 지시문보냄직후 = 
   // 이 회차를 띄운 임대의 자식 집합을 지금 잡는다(검수 r5 P1-3): 뒤늦게 뜨는 재인증 자식이 다음 계정 임대로 새지 않게.
   const 임대자식들 = 현재임대자식들;
   return new Promise(resolve => {
-    const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
+    const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...무료크레딧.워커노력(옵션.model, 옵션.넘길), ...옵션.넘길];
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문보냄: false };
     const cwd = 옵션.작업폴더 || process.cwd();
     let child;

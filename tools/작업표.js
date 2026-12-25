@@ -114,19 +114,19 @@ function 겹침(새, 줄들, 지금 = Date.now()) {
 
 /**
  * 표를 받는다 → { 앞: 커밋|null, 표 }. 여러 세션이 동시에 받아도 안 부딪히게 저마다 다른 임시 이름으로 받고 지운다. --refmap=이 없으면 git이
- * 함께 쓰는 origin/work-board까지 덤으로 고치려다 그 참조에서 부딪힌다(12-25).
+ * 함께 쓰는 origin/work-board까지 덤으로 고치려다 그 참조에서 부딪힌다(12-25). 판도면 본선을 같은 번에 받아 그 커밋도 준다(본선).
  */
-function 받기(root) {
-  const 임시 = `refs/synk/work-board-${process.pid}`;
-  const r = git(root, ['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', `+refs/heads/${가지}:${임시}`], { 허용: null });
+function 받기(root, { 판도 = false } = {}) {
+  const 임시 = `refs/synk/work-board-${process.pid}`, 본선 = `${임시}-master`;
+  const r = git(root, ['fetch', '-q', '--no-tags', '--no-write-fetch-head', '--refmap=', 'origin', `+refs/heads/${가지}:${임시}`, ...(판도 ? [`+refs/heads/master:${본선}`] : [])], { 허용: null });
   if (r.끝 !== 0) {
-    if (/couldn't find remote ref/i.test(r.오류)) return { 앞: null, 표: { 줄들: [], 끝남: [] } };
+    if (/couldn't find remote ref/i.test(r.오류)) return 판도 ? 받기(root) : { 앞: null, 표: { 줄들: [], 끝남: [] } };
     throw new 멈춤(`작업표를 못 받았다: ${r.오류.trim().split('\n').at(-1)}`);
   }
-  const 앞 = git(root, ['rev-parse', 임시]).글;
+  const [앞, 본선커밋 = null] = git(root, ['rev-parse', 임시, ...(판도 ? [본선] : [])]).글.split('\n');
   const 글 = git(root, ['show', `${앞}:${파일}`]).글;
-  git(root, ['update-ref', '-d', 임시], { 허용: null });
-  return { 앞, 표: 표읽기(글) };
+  git(root, ['update-ref', '--stdin'], { input: `delete ${임시}\n${판도 ? `delete ${본선}\n` : ''}`, 허용: null });
+  return { 앞, 표: 표읽기(글), 본선: 본선커밋 };
 }
 
 /** 고치기(표) → 새 표나 null(쓰지 않음). 그사이 다른 세션이 적었으면 새 표를 받아 다시 고친다. */
@@ -210,12 +210,11 @@ function 내자리(root, env = process.env) {
 }
 const 한줄 = (x, 지금 = Date.now()) => `[${줄이름(x)}] ${x.때.slice(5)} ${x.누가} · ${x.무엇}${x.곳.length ? ` (${x.곳.join(', ')})` : ''} · ${x.자리}${지금 - 때읽기(x.때) > 하루 ? ' · 오래됨' : ''}`;
 
-/** 오리진 판에서 만드는중 · 검수중인 장. 못 읽으면 null. */
-function 판의일(root) {
-  const r = spawnSync(process.execPath, [path.join(root, 'tools/오리진판.js'), '보기', '--원격', '--json'], { cwd: root, encoding: 'utf8', timeout: 45000, windowsHide: true, maxBuffer: 64 << 20 });
+/** 방금 받은 본선 커밋의 오리진 판에서 만드는중 · 검수중인 장. 못 읽으면 null. 따로 띄우고 다시 받으면 붐비는 PC에서 1분이 넘어 여기서 바로 읽는다(12-25). */
+function 판의일(root, 본선) {
   try {
-    const v = JSON.parse(r.stdout), 장들 = Array.isArray(v) ? v : v.장들 || v.장 || [];
-    return 장들.filter((x) => ['만드는중', '검수중'].includes(x.상태)).map((x) => `${x.id} · ${x.제목 || ''}`);
+    const 판 = 본선 && require('./오리진판.js').원격판읽기({ 저장소: root, 원격커밋: 본선 });
+    return 판 ? 판.장들.filter((x) => ['만드는중', '검수중'].includes(x.머리.상태)).map((x) => `${x.id} · ${x.제목 || ''}`) : null;
   } catch { return null; }
 }
 
@@ -242,7 +241,7 @@ function main(argv = process.argv.slice(2)) {
   const o = 인자읽기(argv);
   const root = git(process.cwd(), ['rev-parse', '--show-toplevel']).글;
   if (o.명령 === '보기') {
-    const { 표 } = 받기(root), 판 = 판의일(root);
+    const { 표, 본선 } = 받기(root, { 판도: true }), 판 = 판의일(root, 본선);
     console.log(표.줄들.length ? `맡은 일 ${표.줄들.length}개` : '맡은 일이 없다');
     for (const x of 표.줄들) console.log(`  ${한줄(x)}`);
     if (판 === null) console.log('오리진 판은 읽지 못했다. node tools/오리진판.js 보기 --원격으로 따로 본다');

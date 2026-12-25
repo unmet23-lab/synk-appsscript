@@ -88,6 +88,9 @@ test('office tasks: a quote draft is a customer waiting, terminal and paused tas
   // 「메일에 넣어 열기」(솔리오 첫 화면 12-02): 받는 사람을 읽은 초안은 메일 창이 꽉 찬 단추다. 누르기 전에 나가는 것 한 줄이 선다
   assert.equal(q.then, '「12월 행사 촬영 견적」 답장입니다. 메일 프로그램에 넣어 보내 주세요.');
   assert.equal(q.out, 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.');
+  // 배달이나 쉬는 날 영업을 한다고 쓴 초안의 안내는 다른 글과 섞지 않고 제 칸으로 넘긴다
+  const noted = solioQueue(solioTodoItems({ office: office([{ ...draft, quoteNote: '가게 사정과 맞는지 보고 보내 주세요.' }]) }, NOW), NOW).queue[0];
+  assert.deepEqual([q.caution, noted.caution, noted.then], ['', '가게 사정과 맞는지 보고 보내 주세요.', q.then]);
   assert.deepEqual(q.acts.map(a => [a.id, a.kind]), [['mail', 'mail'], ['copy', 'copy'], ['sent', 'mark'], ['go', 'go']]);
   assert.deepEqual(q.acts[0].run, { task: { id: 'q1', kind: 'mailDraft' }, copy: '안녕하세요. 견적을 보내 드립니다.' }, '본체에는 맡긴 일 번호만 간다');
   assert.equal(q.acts[1].run.copy, '안녕하세요. 견적을 보내 드립니다.');

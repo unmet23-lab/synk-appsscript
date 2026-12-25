@@ -160,6 +160,8 @@ export function solioTaskItem(t, now) {
         who: `${whoAsked} 견적 문의`, subject: clip(q.subject, 120),
         say: `${whoAsked}의 견적 문의에 보낼 답장 초안이 있습니다.`,
         then: (subject ? `「${subject}」 답장입니다. ` : '') + (to ? '메일 프로그램에 넣어 보내 주세요.' : '초안을 복사해 메일에서 보내 주세요.'),
+        // 배달이나 쉬는 날 영업을 한다고 쓴 초안에 본체가 붙인 한 줄. then에 붙이면 지문(queueFp)이 바뀌어 이미 보낸 답장의 카드가 다시 선다
+        caution: typeof t.quoteNote === 'string' ? t.quoteNote : '',
         out: to ? `${to} 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.` : '',
         acts: [...(to ? [{ id: 'mail', label: '메일에 넣어 열기', kind: 'mail', run: { task: { id, kind: 'mailDraft' }, copy: t.answer } }] : []), copy, { id: 'sent', label: '보냈어요', kind: 'mark' }, goOffice('AI 직원에서 보기', id)],
         copied: '복사했습니다. 메일에서 보낸 뒤 「보냈어요」를 눌러 주세요.', mailed: '메일 프로그램에 답장을 넣었습니다. 보낸 뒤 「보냈어요」를 눌러 주세요.',

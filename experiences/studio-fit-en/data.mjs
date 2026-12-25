@@ -38,7 +38,7 @@ export const BUDGETS = [
   { id: 'b29', label: 'KRW 290,000+', sub: '15s' },
   { id: 'b59', label: 'KRW 590,000+', sub: '30s + edits' },
   { id: 'b149', label: 'KRW 1,290,000+', sub: '60s, series' },
-  { id: 'b250', label: 'KRW 2,500,000+', sub: 'Corporate campaign' },
+  { id: 'b250', label: 'KRW 2,500,000+', sub: 'Corporate film' },
   { id: 'unknown', label: 'Not decided yet', sub: '' },
 ];
 
@@ -56,8 +56,8 @@ export const PRODUCTS = {
   photo: { name: '5 Product Ad Photos', price: 'KRW 99,000+', note: 'Product ads only' },
   s15: { name: '15s Vertical Ad', price: 'KRW 290,000+', note: '' },
   d30: { name: '30s Ad with Edits', price: 'KRW 590,000+', note: '' },
-  p60: { name: '60s Brand Film or 3-Part Series', price: 'KRW 1,290,000+', note: '' },
-  corp: { name: 'Corporate Campaign (30s to 60s + Edits)', price: 'KRW 2,500,000+', note: '' },
+  p60: { name: '60s Brand Film or Three 30s Films', price: 'KRW 1,290,000+', note: '' },
+  corp: { name: 'Corporate Film (30s to 60s + Edits)', price: 'KRW 2,500,000+', note: '' },
 };
 
 /** 의뢰서 메모에 쓰는 연출 방향 */
@@ -130,7 +130,7 @@ export const REASONS = {
   photo: 'Start light with 5 product ad photos ready for store detail pages and ad banners.',
   s15: 'Deliver your core product strength fast on social feeds with a single 15-second vertical ad.',
   d30: 'Build persuasion from customer need to real usage scenes in a 30-second story with social cutdowns.',
-  p60: 'Leave a lasting impression with a focused 60-second brand film or 3-part series.',
+  p60: 'Leave a lasting impression with a focused 60-second brand film or a series of three 30-second films.',
   corp: 'Communicate brand authority and your core message deeply through a hero film and cutdowns.',
   photoOnly: '5 Product Ad Photos is for product ads only, so we recommend starting light with a 15-second vertical ad.',
 };
@@ -140,19 +140,19 @@ export const CAT_REASONS = {
   space: {
     s15: 'Show your venue atmosphere and reason to visit quickly on social feeds in a single 15-second vertical ad.',
     d30: 'Guide viewers from why they visit to the real experience inside your space to drive bookings and foot traffic.',
-    p60: 'Anchor your venue identity with a focused 60-second story film or 3-part series.',
+    p60: 'Anchor your venue identity with a focused 60-second story film or a series of three 30-second films.',
     corp: 'Present your venue trust and flagship message through a hero film and multi-format edits.',
   },
   app: {
     s15: 'Show your core service benefit clearly on social feeds in a single 15-second vertical ad.',
     d30: 'Connect everyday user friction to actual product screens in a persuasive 30-second story.',
-    p60: 'Make your real usage moments memorable with a focused 60-second film or 3-part series.',
+    p60: 'Make your real usage moments memorable with a focused 60-second film or a series of three 30-second films.',
     corp: 'Communicate service trust and key value through a flagship film and multi-format edits.',
   },
   brand: {
     s15: 'Deliver a sharp first impression of your brand on social feeds in a single 15-second vertical ad.',
     d30: 'Build trust by pairing the problem you solve with how your company works in a 30-second story.',
-    p60: 'Leave a lasting brand impression through a focused 60-second story film or 3-part series.',
+    p60: 'Leave a lasting brand impression through a focused 60-second story film or a series of three 30-second films.',
     corp: 'Present company authority and core vision with depth across a hero film and derivative edits.',
   },
 };

@@ -95,8 +95,8 @@ function shareHours(store,h,save){
   }
   async function change(name,input,valid){
     const rules=read(),{revision,freeLetters}=rules,far=moved(rules),seen={leadHours:far?lead:rules.leadHours,freeLetters};
-    // 비어 있던 준비시간을 이번에 처음 채우면 적어 둔다. 0시간(바로 된다)과 달라서, 되돌릴 때 0으로 적으면 예전에 적어 둔 준비시간 줄까지 가린다
-    if(name==='chatSave'&&own?.leadHours===null&&input?.leadHours!=null&&input.leadHours!==seen.leadHours)seen.blank=true;
+    // 비어 있던 준비시간을 이번에 처음 채우면 적어 둔다. 0시간(바로 된다)과 달라서, 되돌릴 때 0으로 적으면 예전에 적어 둔 준비시간 줄까지 가린다. 영업시간을 아직 저장하지 않았을 때 채운 것도 같다
+    if(name==='chatSave'&&(own||seen).leadHours===null&&input?.leadHours!=null&&input.leadHours!==seen.leadHours)seen.blank=true;
     if(far&&input?.revision!==revision+mark(h))throw problem('STALE');
     if(far&&name==='chatUndo')throw problem('UNDO');
     // 준비시간을 고쳤을 때만 영업시간 파일에도 적는다. 공방 기준은 파일에 적힌 다음에야 확정되므로, 한쪽만 바뀐 채 남지 않는다(estimate-chat-rules.cjs의 also).

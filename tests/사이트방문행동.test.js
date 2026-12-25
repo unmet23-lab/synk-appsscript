@@ -570,18 +570,18 @@ test('한글 이름 카드는 저장, 견적과 예약 이동을 구분하고 �
   assert.ok(!JSON.stringify([s,숫자줄(s),cli.stdout]).includes(예));
 });
 
-test('사전예약은 모든 방문 중 이름 카드 열기만 세고 저장, 추가 필드와 주소 꼬리는 버린다', async t => {
-  const 쪽 = '/reserve/', 행동 = 'reserve_name_card_open';
-  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[쪽], [행동]);
+test('사전예약은 이름 카드 열기로 전환율을 내고 등록을 마친 수를 따로 세며, 추가 필드와 주소 꼬리는 버린다', async t => {
+  const 쪽 = '/reserve/', 행동 = 'reserve_name_card_open', 등록 = 'reserve_signup_done';
+  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[쪽], [행동, 등록]);
   assert.ok(공개목록().measured.includes(쪽));
   const 열기 = { 판: 'action-v1', 쪽, 행동 };
   const s = await 모으기(임시폴더(t), [
     줄({ ...방문, 쪽 }), 줄({ ...방문, 쪽, '쪽 언어': '몽골어 쪽', '들어온 곳': '인스타그램' }),
-    줄(열기), 줄({ ...열기, 행동: 'name_hangul_card_save' }),
+    줄(열기), 줄({ ...열기, 행동: 등록 }), 줄({ ...열기, 행동: 'name_hangul_card_save' }),
     줄({ ...열기, from: 'ig-synkmn' }), 줄({ ...열기, name: 'sample-name' }),
     줄({ ...열기, 쪽: '/reserve/?from=ig-synkmn' }),
   ], { 범위: { ...공개범위, measured: ['/', 쪽] } });
-  assert.match(행동보기글(s, 쪽), /방문 2회, 핵심 행동 1건 \(reserve_name_card_open 1건\), 전환율 50%/);
+  assert.match(행동보기글(s, 쪽), /방문 2회, 핵심 행동 1건 \(reserve_name_card_open 1건, reserve_signup_done 1건\), 전환율 50%/);
   assert.deepEqual(s.행동.버림까닭, { '행동 이름': 1, '추가 필드': 2, '화면 경로': 1 });
 });
 

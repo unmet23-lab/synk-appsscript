@@ -478,7 +478,7 @@ async function verify(width, height, storageBlocked = false) {
       // 저장이 막혀도 네 번 고르면 결과와 복사가 된다
       for (const k of ['cat:brand', 'place:wide', 'budget:unknown', 'feel:ask']) await radio(k).click();
       await page.locator('#memo').waitFor({ state: 'attached' });
-      assert.equal(await page.locator('.main-name').innerText(), '기업 캠페인 30~60초와 편집본');
+      assert.equal(await page.locator('.main-name').innerText(), '기업 홍보영상 30~60초와 편집본');
       assert.equal((await page.locator('h1').innerText()).trim(), '회사/브랜드 영상 맞춤 진단 결과');
       await page.evaluate(() => { window.qaClipboardAvailable = true; });
       await button('준비 메모 복사하기').click();

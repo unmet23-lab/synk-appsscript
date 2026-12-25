@@ -1047,7 +1047,7 @@ test('판매처 원장(12-09): 실제 원장은 꼴이 맞고, 채널 열하나 
     if (c.status === 'pending' || c.status === 'planned') assert.equal(c.url, null, c.id);
     assert.equal(c.externalMarket, !c.id.startsWith('direct-'), c.id);
   }
-  assert.deepEqual(M.approvedChannels(d).map(c => c.id), ['kmong', 'gumroad', 'whop']);
+  assert.deepEqual(M.approvedChannels(d).map(c => c.id), ['kmong', 'kdp', 'gumroad', 'whop']);
   assert.deepEqual(M.approvedChannels(d, 'ko', { externalOnly: true }).map(c => c.id), ['kmong'], '한국어로 판매 중인 외부 판매처는 크몽 하나(12-15 승인)');
   // 자체결제가 approved여도 externalOnly: true는 외부 서점만 고른다(A1)
   const withDirect = clone(d);
@@ -1092,7 +1092,7 @@ test('채널점검 CLI: 표 · 꼴 검사 종료 코드, --승인 <id> --주소 
   const r = 채널점검([]);
   assert.equal(r.status, 0, r.stderr);
   for (const w of ['판매중', '심사대기', '예약중', '예정', '꼴 검사: 통과', 'kmong', 'kdp']) assert.ok(r.stdout.includes(w), w);
-  assert.match(r.stdout, /합계: 판매중 3, 심사대기 4, 예약중 3, 예정 1/);
+  assert.match(r.stdout, /합계: 판매중 4, 심사대기 3, 예약중 3, 예정 1/);
   // 반영은 복사본에서. 실제 원장의 크몽은 이미 승인이라 복사본에서만 심사대기로 되돌려 놓고 시험한다
   const file = tmpChannels(t, d => { Object.assign(d.channels.find(c => c.id === 'kmong'), { status: 'pending', url: null }); return d; });
   const before = fs.readFileSync(file, 'utf8');

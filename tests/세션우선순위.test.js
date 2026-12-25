@@ -1,6 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const { 세션인가, GPT앱서버인가, 조상세션, 세션과자손, GPT대상, 끌grep } = require('../tools/세션우선순위.js');
 
 const 앱 = 'C:\\Program Files\\WindowsApps\\Claude_5.11492.2.0_x64__pzs8sxrjxfjjc\\app\\Claude.exe';
@@ -41,6 +42,21 @@ test('「지금」은 세션들과 그 자손만 고른다', () => {
   const 고름 = 세션과자손(표).sort((a, b) => a - b);
   assert.deepEqual(고름, [30, 31, 32, 33, 34, 40]);
   assert.ok(!고름.includes(20) && !고름.includes(21) && !고름.includes(50));
+});
+
+test('끝난 부모의 번호를 물려받은 프로세스는 자손으로 묶지 않는다 — 먼저 켜진 브라우저를 낮추지 않는다', () => {
+  const 때 = (시각) => `2026-12-25T${시각}:00.0000000Z`;
+  const 표3 = [
+    { ...표[3], Created: 때('01:00') }, // 세션
+    { ProcessId: 90, ParentProcessId: 30, Name: 'bash.exe', ExecutablePath: 'bash', Created: 때('04:00') }, // 끝난 python의 번호 90을 물려받은 세션 셸
+    { ProcessId: 91, ParentProcessId: 90, Name: 'node.exe', ExecutablePath: 'node', Created: 때('04:01') }, // 그 셸이 띄운 일
+    { ProcessId: 92, ParentProcessId: 90, Name: 'Aside.exe', ExecutablePath: 'aside', Created: 때('03:22') }, // 번호 90이던 python이 먼저 켠 브라우저
+    { ProcessId: 93, ParentProcessId: 92, Name: 'Aside.exe', ExecutablePath: 'aside', Created: 때('03:23') }, // 그 브라우저의 탭
+    { ProcessId: 94, ParentProcessId: 90, Name: 'node.exe', ExecutablePath: 'node', Created: null }, // 시각을 못 읽으면 잇는다
+  ];
+  assert.deepEqual(세션과자손(표3).sort((a, b) => a - b), [30, 90, 91, 94]);
+  // 표를 읽을 때 생긴 시각을 빠뜨리면 위 구분이 말없이 꺼진다
+  assert.match(fs.readFileSync(require.resolve('../tools/세션우선순위.js'), 'utf8'), /Win32_Process -Property ProcessId,[^|]*,CreationDate \| Select-Object [^|]*Created/);
 });
 
 test('GPT 앱 서버(부모가 ChatGPT.exe인 codex.exe)는 낮추지 않고 그 자손만 고른다 — npm codex · 예약 일은 서버가 아니다', () => {

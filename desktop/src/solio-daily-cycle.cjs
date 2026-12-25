@@ -139,7 +139,7 @@ function upcoming(ctx,data,o,r,draftMonth){
   catch(e){blocked=e.message;}
   const plan=require('./solio-daily-advisor.cjs').purchase({...ctx,state:{}},{orders:[fresh],daily:{}});
   const prep=new Date(Date.parse(date+'T'+time+'Z')-(o.leadMinutes||0)*60000).toISOString().slice(0,16).replace('T',' ');
-  const draft=[flow.goods(o).map(l=>l.item+' '+l.count+'개').join(', '),o.leadMinutes==null?'준비 시간 확인 필요':prep+' 준비 시작',date+' '+time+' 전달',
+  const unit=require('./solio-studio-orders.cjs').counter(ctx),draft=[flow.goods(o).map(l=>l.item+' '+l.count+unit(l.item)).join(', '),o.leadMinutes==null?'준비 시간 확인 필요':prep+' 준비 시작',date+' '+time+' 전달',
     ...plan.items.map(l=>l.name+' '+l.need+' 필요'),...plan.missing].join('\n');
   return {day:want,date,time,draft,ready:!blocked&&!used,blocked,used};
 }

@@ -28,7 +28,7 @@ const JBNU_UG = freeze({
   source: freeze({ title: L('전북대학교 2027학년도 전기 학부 외국인특별전형 모집요강', 'Jeonbuk National University, Spring 2027 undergraduate international admissions guide'), url: 'https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do' }),
   id: 'docs-jbnu-ug',
   intake: '2027-spring',
-  checkedAt: '2026-12-24',
+  checkedAt: '2026-12-25',
   term: L('2027학년도 전기 요강 기준', 'Based on the Spring 2027 guide'),
   ask: L('전북대 국제협력과(admissionu@jbnu.ac.kr, 요강 15쪽)', 'JBNU Office of International Affairs (admissionu@jbnu.ac.kr, guide p. 15)'), // 공개허용: 대학이 공개 요강에 적은 입학 업무 연락처
   how: L('UWAY에서 온라인으로 접수하고(성적증명서와 사진 파일을 올려요), 서류는 우편이나 방문으로 국제협력과에 내요. 전형료는 80,000원이에요.', 'Apply online on UWAY (you upload your transcript and photo), then send the documents to the Office of International Affairs by post or in person. The application fee is ₩80,000.'),
@@ -60,9 +60,9 @@ const JBNU_UG = freeze({
     doc('jbnu-ug-family', 'apply', L('가족관계증명서와 부모 여권 사본', 'Family relation certificate and parents’ passport copies'), { paper: L('증명서는 원본과 번역본', 'Certificate: original and translation'), brief: L('부모 두 사람의 여권 사본을 내요. 여권이 없으면 신분증 사본을 내요. 본인과 부모의 이름과 국적이 보여야 해요.', 'Copies of both parents’ passports, or ID cards if they have no passport. Your and your parents’ names and nationalities must be visible.'), note: L('증명서는 원본과 번역회사 번역본, 또는 공증받은 사본이에요. 부모 두 사람의 여권 사본(여권이 없으면 신분증 사본)을 내고, 본인과 부모의 이름과 국적이 보여야 해요.', 'The certificate as an original with a translation company’s translation, or a notarized copy. Add copies of both parents’ passports (or ID cards if they have no passport); names and nationalities must be visible.') }),
     doc('jbnu-ug-language', 'apply', L('한국어 성적 서류(TOPIK 성적표나 한국어학당 수료증)', 'Language proof (TOPIK score report or language institute certificate)'), {
       due: tag('최근 2년 안 발급', 'Issued within two years'),
-      brief: L('한국어 트랙은 TOPIK 2급 이상 같은 조건이 있어요. 시험에 접수만 했으면 접수증을 먼저 내고 성적표는 2월 19일까지 내요. 장학금은 12월 23일까지 낸 성적만 반영해요.', 'The Korean track needs TOPIK level 2 or similar. If you have only registered for the test, submit the registration slip first and the score report by Feb 19. Scholarships count only scores submitted by Dec 23.'),
+      brief: L('한국어 트랙은 TOPIK 2급 이상 같은 조건이 있어요. 시험에 접수만 했으면 접수증을 먼저 내고 성적표는 2월 19일까지 내요. 장학금은 12월 23일까지 낸 성적만 반영해요(이미 지났어요).', 'The Korean track needs TOPIK level 2 or similar. If you have only registered for the test, submit the registration slip first and the score report by Feb 19. Scholarships count only scores submitted by Dec 23, which has passed.'),
       when: L('원서 접수일 기준 최근 2년 안에 발급된 것', 'Issued within the last two years as of the application date'),
-      note: L('한국어 트랙은 TOPIK 2급 이상 같은 조건이 있어요. 시험에 접수만 했으면 접수증을 먼저 내고 성적표는 2027-02-19까지 내요. 장학금은 2026-12-23까지 낸 성적만 반영해요.', 'The Korean track needs TOPIK level 2 or similar. If you have only registered for the test, submit the registration slip first and the score report by 2027-02-19. Scholarships count only scores submitted by 2026-12-23.')
+      note: L('한국어 트랙은 TOPIK 2급 이상 같은 조건이 있어요. 시험에 접수만 했으면 접수증을 먼저 내고 성적표는 2027-02-19까지 내요. 장학금은 2026-12-23까지 낸 성적만 반영해요(이미 지났어요).', 'The Korean track needs TOPIK level 2 or similar. If you have only registered for the test, submit the registration slip first and the score report by 2027-02-19. Scholarships count only scores submitted by 2026-12-23, which has passed.')
     }),
     doc('jbnu-ug-bank', 'apply', L('은행잔고증명서', 'Bank balance certificate'), {
       paper: ORIGINAL, due: tag('제출 전 30일 안 발급', 'Issued within 30 days'),
@@ -85,7 +85,7 @@ const JBNU_LANG = freeze({
   source: freeze({ title: L('전북대학교 한국어학당 입학신청 · 제출서류', 'Jeonbuk National University Korean Language Institute: application and documents'), url: 'https://wz3.jbnu.ac.kr/lec_korean/10899/subview.do' }),
   id: 'docs-jbnu-lang',
   intake: '2027-spring',
-  checkedAt: '2026-12-24',
+  checkedAt: '2026-12-25',
   term: L('2027 봄학기 접수 기준(학당 누리집)', 'Based on the spring 2027 intake (institute pages)'),
   how: L('온라인으로 접수하고 서류는 스캔해서 올려요. 전형료는 70,000원이에요(2027년 봄학기부터 오른 금액). 낸 서류와 전형료는 돌려주지 않아요.', 'Apply online and upload scanned documents. The application fee is ₩70,000 (raised from spring 2027). Documents and the fee are not returned.'),
   howShort: L('온라인으로 접수하고 서류는 스캔해서 올려요.', 'Apply online and upload scanned documents.'),
@@ -112,7 +112,7 @@ const WKU_UG = freeze({
   source: freeze({ title: L('원광대학교 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강(안)', 'Wonkwang University, Spring 2027 undergraduate international admissions guide (draft)'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786' }),
   id: 'docs-wku-ug',
   intake: '2027-spring',
-  checkedAt: '2026-12-24',
+  checkedAt: '2026-12-25',
   term: L('2027학년도 1학기 요강 기준', 'Based on the Spring 2027 guide'),
   ask: L('원광대 국제교류과(063-850-5843, 요강 문의처)', 'Wonkwang University Office of International Affairs (+82-63-850-5843, from the guide)'),
   how: L('요강에 적힌 접수 방법은 국제교류과 방문과 우편이에요. 전형료는 100,000원이고 돌려주지 않아요.', 'The guide lists two ways to submit: in person or by post to the Office of International Affairs. The fee is ₩100,000 and is not refunded.'),
@@ -156,7 +156,7 @@ const WKU_LANG = freeze({
   source: freeze({ title: L('2027학년도 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2027'), url: 'https://kocult.wku.ac.kr/?page_id=842' }),
   id: 'docs-wku-lang',
   intake: '2027-spring',
-  checkedAt: '2026-12-24',
+  checkedAt: '2026-12-25',
   term: L('2027학년도 요강의 봄학기 일정', 'Spring term dates from the 2027 guide'),
   ask: L('원광대 한국문화교육센터(063-850-5504, 요강 문의처)', 'Wonkwang University Korean Culture Education Center (+82-63-850-5504, from the guide)'),
   how: L('원본과 사본을 나눠 우편이나 방문으로 내요. 전형료 · 교재비는 100,000원이고 처음 입학할 때 한 번 내요.', 'Submit originals and copies by post or in person. The application and textbook fee of ₩100,000 is paid once, at first entry.'),
@@ -183,7 +183,7 @@ const JJ_UG = freeze({
   source: freeze({ title: L('2027학년도 전주대학교 전기 외국인 신 · 편입학 특별전형 모집요강', 'Jeonju University, Spring 2027 international admissions guide'), url: 'https://www.jj.ac.kr/global/admission/guidelines.do' }),
   id: 'docs-jj-ug',
   intake: '2027-spring',
-  checkedAt: '2026-12-24',
+  checkedAt: '2026-12-25',
   term: L('2027학년도 전기 요강 기준', 'Based on the Spring 2027 guide'),
   how: L('oia.jj.ac.kr에서 온라인 원서를 내고 서류와 면접 동영상을 올린 뒤, 서류는 기한까지 국제교육관에 도착하게 보내요. 이메일로는 받지 않아요. 전형료는 120,000원이에요.', 'Apply online at oia.jj.ac.kr and upload the documents and interview video, then send the documents so they arrive at the International Education Center by the deadline. Email is not accepted. The fee is ₩120,000.'),
   howShort: L('온라인으로 접수하고 서류는 대학으로 보내요.', 'Apply online, then send the documents to the university.'),
@@ -266,7 +266,7 @@ const VISA_PLACE = freeze({
 
 export const VISA_DOCS = freeze({
   'D-2': freeze({
-    id: 'docs-visa-d2', name: L('유학(D-2)', 'Student (D-2)'), source: KVAC_D2, checkedAt: '2026-12-24',
+    id: 'docs-visa-d2', name: L('유학(D-2)', 'Student (D-2)'), source: KVAC_D2, checkedAt: '2026-12-25',
     rules: [VISA_PLACE.rule, VISA_TRANSLATION], place: VISA_PLACE,
     docs: [
       ...visaCommon('visa-d2'),
@@ -278,7 +278,7 @@ export const VISA_DOCS = freeze({
     ]
   }),
   'D-4-1': freeze({
-    id: 'docs-visa-d4-1', name: L('어학연수(D-4-1)', 'Language trainee (D-4-1)'), source: KVAC_D4, checkedAt: '2026-12-24',
+    id: 'docs-visa-d4-1', name: L('어학연수(D-4-1)', 'Language trainee (D-4-1)'), source: KVAC_D4, checkedAt: '2026-12-25',
     rules: [VISA_PLACE.rule, VISA_TRANSLATION], place: VISA_PLACE,
     docs: [
       ...visaCommon('visa-d4'),

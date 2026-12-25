@@ -42,7 +42,7 @@ export const COPY = Object.freeze({
     gridLabel: '일터 체험 목록',
     tag: 'SYNK PATH 일터 실사 VR 체험',
     h1: '한국 일터의 첫 출근을 실전처럼 경험하세요',
-    lead: '객관식 설문이 아닌 실사 VR 회화입니다. 실제 출연진이 연기하는 고객, 바이어, 환자를 마주 보고 한국어로 직접 응대하세요. 상단에서 모국어를 선택하면 힌트 자막이 함께 제공됩니다.',
+    lead: '객관식 설문이 아닌 실사 VR 회화입니다. 한국 일터의 말씨로 말을 거는 가상 고객, 바이어, 환자를 마주 보고 한국어로 직접 응대하세요. 상단에서 모국어를 선택하면 힌트 자막이 함께 제공됩니다.',
     qr: {
       openBtn: '현장 QR',
       title: '박람회 현장 접속 QR',
@@ -149,7 +149,7 @@ export const COPY = Object.freeze({
     gridLabel: 'Ажлын байрны туршлагын жагсаалт',
     tag: 'SYNK PATH бодит ажлын туршлага',
     h1: 'Солонгос дахь анхны ажлын өдрөө урьдчилан мэдэрч үзээрэй',
-    lead: 'Уншаад сонгодог асуулга биш, жинхэнэ жүжигчдийн тоглосон зочин, худалдан авагч, өвчтөнтэй нүүр тулан солонгосоор өөрөө ярьж үйлчилдэг бодит VR туршлага юм. Дээд хэсгээс эх хэлээ сонговол туслах хадмалтай хамт туршиж болно.',
+    lead: 'Уншаад сонгодог асуулга биш, Солонгосын ажлын байрны хэллэгээр ярих виртуал зочин, худалдан авагч, өвчтөнтэй нүүр тулан солонгосоор өөрөө ярьж үйлчилдэг бодит VR туршлага юм. Дээд хэсгээс эх хэлээ сонговол туслах хадмалтай хамт туршиж болно.',
     qr: {
       openBtn: 'QR нээх',
       title: 'Үзэсгэлэнгийн шууд QR',
@@ -256,7 +256,7 @@ export const COPY = Object.freeze({
     gridLabel: 'Workplace VR experiences',
     tag: 'SYNK PATH live workplace shifts',
     h1: 'Live your first day at a Korean workplace before it begins',
-    lead: 'Skip multiple-choice quizzes. Face guests, buyers and patients played by real actors, and respond in your own Korean voice in live-action VR. Pick your language at the top to play with hint captions.',
+    lead: 'Skip multiple-choice quizzes. Come face to face with virtual guests, buyers and patients who speak the way people do at Korean workplaces, and answer out loud in Korean. Pick your language at the top to play with hint captions.',
     qr: {
       openBtn: 'Event QR',
       title: 'Booth QR Quick Entry',
@@ -363,7 +363,7 @@ export const COPY = Object.freeze({
     gridLabel: 'Danh sách trải nghiệm nơi làm việc',
     tag: 'SYNK PATH trải nghiệm nơi làm việc thực tế',
     h1: 'Trải nghiệm trước ngày đi làm đầu tiên tại Hàn Quốc',
-    lead: 'Không phải bài khảo sát đọc rồi chọn, mà là trải nghiệm VR thực cảnh nơi bạn đối diện khách hàng, người mua và bệnh nhân do diễn viên thật thể hiện, rồi tự nói tiếng Hàn để phục vụ. Chọn tiếng mẹ đẻ ở phía trên để trải nghiệm cùng phụ đề gợi ý.',
+    lead: 'Không phải bài khảo sát đọc rồi chọn, mà là trải nghiệm VR thực cảnh nơi các nhân vật ảo vào vai khách hàng, người mua và bệnh nhân, trò chuyện theo lối nói ở nơi làm việc Hàn Quốc, còn bạn tự đáp lại bằng tiếng Hàn. Chọn tiếng mẹ đẻ ở phía trên để trải nghiệm cùng phụ đề gợi ý.',
     qr: {
       openBtn: 'Mã QR',
       title: 'Mã QR truy cập tại sự kiện',
@@ -470,7 +470,7 @@ export const COPY = Object.freeze({
     gridLabel: '职场体验列表',
     tag: 'SYNK PATH 实战职场体验',
     h1: '提前体验在韩国职场上班的第一天',
-    lead: '这不是看题选答案的问卷，而是由真人演员扮演的客人、买家和患者与您面对面，由您亲口用韩语接待的实景 VR 体验。在上方选择母语，就能带着提示字幕开始体验。',
+    lead: '这不是看题选答案的问卷，而是实景 VR 会话。虚拟客人、买家和患者用韩国职场的说话方式与您面对面交谈，您亲口用韩语接待。在上方选择母语，就能带着提示字幕开始体验。',
     qr: {
       openBtn: '现场二维码',
       title: '展会现场扫码入口',
@@ -577,7 +577,7 @@ export const COPY = Object.freeze({
     gridLabel: 'Ish joyi tajribalari roʻyxati',
     tag: 'SYNK PATH jonli ish joyi tajribasi',
     h1: 'Koreyadagi birinchi ish kuningizni oldindan sinab koʻring',
-    lead: 'Bu oʻqib belgilanadigan soʻrovnoma emas. Haqiqiy aktyorlar oʻynagan mehmon, xaridor va bemorlar bilan yuzma-yuz turib, koreys tilida oʻzingiz gapirib xizmat koʻrsatadigan jonli VR tajribasi. Yuqorida ona tilingizni tanlasangiz, yordamchi subtitrlar bilan sinab koʻrasiz.',
+    lead: 'Bu oʻqib belgilanadigan soʻrovnoma emas, jonli VR tajribasi. Virtual qahramonlar mehmon, xaridor va bemor rolida Koreya ish joylariga xos uslubda gapiradi, siz esa yuzma-yuz koreyscha javob berasiz. Yuqorida ona tilingizni tanlasangiz, yordamchi subtitrlar bilan sinab koʻrasiz.',
     qr: {
       openBtn: 'QR kod',
       title: 'Koʻrgazma uchun tezkor QR',

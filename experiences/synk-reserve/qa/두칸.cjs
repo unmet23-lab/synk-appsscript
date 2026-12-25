@@ -199,10 +199,13 @@ const measure = () => {
     };
     const logo = nav.querySelector('.rs-logo'), mark = logo?.querySelector('img');
     const buttons = [...nav.querySelectorAll('.rs-langs button')], ib = img && box(img);
+    // 그림에서 두 이름이 있는 높이(168~515)가 칸에 다 들어오는지
+    const k = img && Math.max(img.clientWidth / 1080, img.clientHeight / 684), off = img && (684 * k - img.clientHeight) / 2;
+    const namesIn = !!img && 168 * k >= off && 515 * k - off <= img.clientHeight;
     out.nameCardPanel = {
       shown: visible(panel) && p.w > 0 && p.h > 0, box: p, bottom: p.b + scrollY,
       radius: getComputedStyle(panel).borderRadius, gapToTri: first ? box(first).y - p.b : null,
-      imgOk: visible(img) && img.complete && img.naturalWidth === 1080 && img.naturalHeight === 684 && ib.w > 0 && ib.h > 0 && inside(ib),
+      imgOk: visible(img) && img.complete && img.naturalWidth === 1080 && img.naturalHeight === 684 && ib.w > 0 && ib.h > 0 && inside(ib) && namesIn,
       imgWidth: ib?.w || 0, name: text('.rs-nc-k > span:first-child'), title: text('.rs-nc-t'), arrow: text('.rs-nc-k .arr'),
       navBelow: nb.y >= p.b && clickable(logo) && visible(mark) && mark.naturalWidth > 0,
       langBtnsClickable: buttons.length === 3 && buttons.every(clickable),
@@ -262,11 +265,14 @@ async function run(browser, lang, [w, h], opts = {}) {
   const q = new URLSearchParams({ from: opts.from || (opts.app ? 'level-plan' : 'qa-two'), lang, ...(opts.notice ? { notice: 'topik4' } : {}), ...(opts.guide === false ? { guide: '0' } : {}), ...(opts.app ? { app: opts.app } : {}) });
   if (opts.bare) q.delete('from');
   const origin = ig ? 'https://synk.im' : 'http://reserve.test';
+  // 대답 줄이 솔리오의 말이 끝나기를 기다리지 않고 처음부터 보이는지(12-25): 처음 생긴 때 보이는 수를 적어 둔다.
+  await page.addInitScript(() => { const t = setInterval(() => { const o = [...document.querySelectorAll('.s-opt')]; if (!o.length) return; clearInterval(t); globalThis.__early = { n: o.length, shown: o.filter(b => getComputedStyle(b).visibility === 'visible' && b.offsetHeight > 0).length }; }, 30); });
   await page.goto(`${origin}/reserve/?${q}`, { waitUntil: 'load' });
   await page.waitForTimeout(opts.wait ?? (opts.guide === false ? 2600 : 4000));
   const tag = `${lang}-${w}x${h}${opts.guide === false ? '-두칸' : ''}${opts.reduce ? '-still' : ''}${opts.notice ? '-notice' : ''}${opts.app ? `-고르고옴-${opts.app}` : ''}${ig ? '-ig-synkmn' : opts.bare ? '-직접' : ''}`;
   await page.screenshot({ path: path.join(OUT, `${tag}-첫화면.png`) });
   const m = await page.evaluate(measure);
+  const early = await page.evaluate(() => globalThis.__early || null);
   const state = await page.evaluate(() => ({ gaOpacity: getComputedStyle(document.querySelector('.mg-ga')).opacity, notice: !document.querySelector('#notice').hidden }));
   const direct = opts.app ? await page.evaluate(() => { const r = document.querySelector('#f-email').getBoundingClientRect(); return { radio: document.querySelector('input[name="app"]:checked')?.value || '', top: Math.round(r.top), bottom: Math.round(r.bottom), focus: document.activeElement?.id || document.activeElement?.tagName || '', fine: matchMedia('(hover: hover) and (pointer: fine)').matches }; }) : null;
   let guide = null;
@@ -357,7 +363,7 @@ async function run(browser, lang, [w, h], opts = {}) {
     catch (e) { errors.push('이름 카드 이동 ' + e.message.slice(0, 300)); }
   }
   await ctx.close();
-  return { tag, lang, igPanel: !!ig, bare: !!opts.bare, errors, missing: [...new Set(missing)], m, state, flow, guide, again, direct: direct && { ...direct, app: opts.app } };
+  return { tag, lang, igPanel: !!ig, bare: !!opts.bare, errors, missing: [...new Set(missing)], m, early, state, flow, guide, again, direct: direct && { ...direct, app: opts.app } };
 }
 
 화면시험({ 분: 30 }, async () => {
@@ -419,6 +425,7 @@ async function run(browser, lang, [w, h], opts = {}) {
     const no = [];
     if (r.errors.length) no.push('오류 ' + r.errors.join(' | '));
     if (r.missing.length) no.push('없는 파일 ' + r.missing.join(', '));
+    if (r.early && r.early.shown !== r.early.n) no.push(`솔리오가 말하는 동안 대답 줄이 감춰짐(${r.early.shown}/${r.early.n})`);
     const nc = r.m.nameCardPanel;
     if (r.igPanel) {
       if (!nc?.shown || r.m.card !== 0) no.push('인스타그램 방문에서 이름 카드 칸만 보여야 함');

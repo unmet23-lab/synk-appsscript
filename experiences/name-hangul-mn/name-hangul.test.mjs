@@ -55,6 +55,19 @@ test('카드 자리는 그림이 오기 전부터 카드 크기만큼 비워 둔
   assert.equal(card[0].match(/\bheight="(\d+)"/)?.[1], size('CARD_HEIGHT'));
 });
 
+test('토픽 공부로 가는 길은 선물 견적과 사전예약 아래에 두고 몽골어로 연다', async () => {
+  const { LANGS } = await import('../synk-level/copy.mjs');
+  const html = readFileSync(join(import.meta.dirname,'index.html'),'utf8');
+  const link = html.match(/<a\b[^>]*\bid="level"[^>]*>([^<]+)<\/a>/);
+  const url = new URL(link[0].match(/href="([^"]+)"/)[1].replaceAll('&amp;', '&'));
+  assert.equal(url.origin + url.pathname, 'https://synk.im/level/');
+  assert.deepEqual([...url.searchParams], [['lang','mn'],['from','name-hangul']]);
+  assert.ok(LANGS.includes('mn'));
+  assert.equal(link[1], 'TOPIK 4-р түвшний хичээлийг эхэлж үзэх →');
+  const at = ['result','card','gift-quote','reserve','level'].map(id => html.indexOf('id="' + id + '"'));
+  assert.ok(at.every((n,i) => n > (at[i-1] ?? 0)), at.join());
+});
+
 test('이름 선물 견적에는 문의 종류와 빈 조건만 싣는다', () => {
   const html = readFileSync(join(import.meta.dirname,'index.html'),'utf8');
   const link = html.match(/<a\b[^>]*\bid="gift-quote"[^>]*>/g);

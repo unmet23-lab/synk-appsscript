@@ -1458,6 +1458,7 @@ test('가격표에서 읽지 못한 줄은 저장한 뒤에도 적던 칸에 남
   assert.equal(v.go().textContent, '읽기');
   await v.click('읽기');
   assert.deepEqual([text(), v.go().textContent], ['값을 모르는 줄', '읽기']);
+  assert.match(v.text(), /2번째 줄은 읽지 못했습니다\. 한 줄에 상품 하나만 두고, 「쿠키: 2,500원」처럼 이름 뒤에 쌍점을 찍어/, '못 읽은 줄은 어떻게 적으면 되는지 함께 말한다');
   await v.click('고른 1개로 저장');
   assert.match(v.toast(), /가격표 1개를 저장했습니다/);
   assert.equal(text(), '값을 모르는 줄');
@@ -1467,6 +1468,24 @@ test('가격표에서 읽지 못한 줄은 저장한 뒤에도 적던 칸에 남
   assert.deepEqual([text(), v.go().textContent], ['', '고른 2개로 저장'], '다 읽었으면 저장이 노란 단추다');
   await v.click('고른 2개로 저장');
   assert.equal((await s.studio('open')).model.daily.setup.saved.prices.length, 2);
+});
+
+test('예전 버전이 쉼표에서 잘못 잘라 저장한 가격은 같은 글을 다시 읽으면 바른 줄로 바뀌고, 글자만 비슷한 다른 상품은 그대로 남는다', async t => {
+  const saved = async s => (await s.studio('open')).model.daily.setup.saved.prices.map(r => `${r.item} ${r.price}`).sort();
+  const reread = async (name, old, text) => {
+    const s = shop(name), v = await (async () => { await s.daily('setup', { op: 'apply', industry: '공방', prices: old, bookings: [], stock: [], approved: true }); return mount(t, s, { target: { tab: 'data', id: 'prices', seq: 1 } }); })();
+    await v.type('d:prices|text', text); await v.click('읽기'); const said = v.text(), save = /고른 \d+개로 저장/.exec(said)?.[0]; if (save) await v.click(save); return [said, await saved(s)];
+  };
+  const [said, rows] = await reread('miscut', [{ item: '미니소반 ₩12', price: 500 }, { item: '쿠키2', price: 500 }, { item: '카페라떼 - ₩4', price: 500 }, { item: 'VIP 촬영1', price: 500000 }, { item: '소반답례박스', price: 11000 }], '소반답례박스 ₩11,000\n미니소반 ₩12,500\n쿠키2,500원\n카페라떼 - ₩4,500\nVIP 촬영 1,500,000원\n보자기포장 ₩3,500');
+  assert.match(said, /6줄을 읽었습니다\. 이미 있던 4개는 새로 읽은 값으로 바꿨습니다/);
+  assert.deepEqual(rows, ['VIP 촬영 1500000', '미니소반 12500', '보자기포장 3500', '소반답례박스 11000', '카페라떼 4500', '쿠키 2500']);
+  // 「케이크 1」 35,000원은 「케이크」 135,000원을 잘못 자른 줄이 아니다
+  const both = [{ item: '케이크', price: 135000 }, { item: '케이크 1', price: 35000 }], keep = ['케이크 1 35000', '케이크 135000'];
+  assert.deepEqual((await reread('twin-again', both, '케이크 135,000원\n케이크 1: 35,000원'))[1], keep);
+  assert.deepEqual((await reread('twin-one', [both[1]], '케이크 135,000원'))[1], keep);
+  assert.deepEqual((await reread('twin-near', [{ item: '쿠키 2', price: 700 }, { item: '쿠키 3', price: 500 }], '쿠키: 2,500원'))[1], ['쿠키 2 700', '쿠키 2500', '쿠키 3 500']);
+  // 새로 읽은 글에 그 줄도 그대로 적혀 있으면 지우지 않는다
+  assert.deepEqual((await reread('twin-same', [{ item: '쿠키 2', price: 500 }], '쿠키: 2,500원\n쿠키 2: 500원'))[1], ['쿠키 2 500', '쿠키 2500']);
 });
 
 test('칸을 열어 둔 뒤에 건넨 품목으로도 바꾸기 전과 후를 견준다', async t => {
@@ -1562,16 +1581,21 @@ test('건넨 뒤에 돌려드린 돈은 지난 매출을 줄이지 않고, 돌�
   await back('2026-12-29', 'B1');
   s.on('2027-01-05');
   const v = await mount(t, s, { target: { tab: 'money', id: 'week', seq: 1 } });
-  assert.match(v.head(), /^지난주에 0건 건넸고, 그\s앞\s주보다 1건 적습니다$/);
+  assert.match(v.head(), /^지난주에는\s건넨\s주문\s없이\s42,000원을\s돌려드렸습니다$/);
   assert.match(v.text(), /건넨 금액0원, 그 앞 주 84,000원돌려드린 돈42,000원, 그 앞 주 0원/);
   await s.daily('growth', { op: 'goal', net: 100000, fixed: 20000, unit: null, approved: true });
   again(v, { tab: 'money', id: 'goal', seq: 2 });
   await v.until(() => /목표까지120,000원/.test(v.text()), '새로 정한 목표를 읽는다');
-  assert.doesNotMatch(v.text(), /지난 주문에서 돌려드린 돈/, '지난달에 돌려드린 돈은 이달과 상관없다');
+  assert.doesNotMatch(v.text(), /지난 주문 환불/, '지난달에 돌려드린 돈은 이달과 상관없다');
   await back('2027-01-05', 'B2');
   again(v, { tab: 'money', id: 'goal', seq: 3 });
   await v.until(() => /목표까지162,000원/.test(v.text()), '돌려드린 돈까지 읽는다');
-  assert.match(v.text(), /지금까지 남은 돈-62,000원지난 주문에서 돌려드린 돈42,000원, 남은 돈에서 뺐습니다목표까지162,000원/);
+  assert.match(v.text(), /지금까지 남은 돈-62,000원지난 주문 환불42,000원, 남은 돈에서 뺐습니다목표까지162,000원/);
+  assert.match(v.text(), /건넨 주문으로는 아직 다달이 나가는 돈을 채우지 못했습니다/);
+  await s.daily('growth', { op: 'goal', net: 100000, fixed: 0, unit: null, approved: true });
+  again(v, { tab: 'money', id: 'goal', seq: 4 });
+  await v.until(() => /목표까지142,000원/.test(v.text()), '고친 목표를 읽는다');
+  assert.match(v.text(), /지난 주문에서 돌려드린 돈이 이번 달에 남은 돈보다 많습니다/, '모자란 까닭이 돌려드린 돈이면 그렇게 말한다');
 });
 
 test('연락해 볼 손님은 까닭과 보낼 글이 한자리에 서고, 연락했다고 적으면 한 달 쉰다. 손님을 지워도 주문은 남는다', async t => {

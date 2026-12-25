@@ -90,7 +90,7 @@ test('platform logout fences an in-flight account response and prevents another 
   const count=f.requests.length,pending=f.service.accountRequest('load');await waitFor(()=>f.requests.length>count);
   f.service.bindPlatform({status:'signed-out',generation:'platform:2'});release();const result=await pending;
   assert.equal(result.ok,false);assert.equal(result.account,undefined);assert.equal(f.service.status().signedIn,false);assert.equal(f.service.status().account,null);
-  await assert.rejects(f.service.signIn(),{code:'PLATFORM_AUTH_REQUIRED'});
+  await assert.rejects(f.service.signIn(),{code:'PLATFORM_AUTH_REQUIRED',message:'솔리오에서 로그인하면 이 앱도 같은 계정으로 연결돼요.'});
 });
 
 test('platform refresh and exit do not interrupt a child refresh-token rotation or reopen OAuth',async t=>{
