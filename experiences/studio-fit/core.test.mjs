@@ -46,7 +46,7 @@ function expected(cat, place, budget) {
   return { main, alt, notices };
 }
 
-const PRICES = { photo: '9.9만원부터', s15: '29만원부터', d30: '59만원부터', p60: '129만원부터', corp: '250만원부터' };
+const PRICES = { photo: '9.9만원', s15: '29만원', d30: '59만원', p60: '129만원', corp: '250만원부터' };
 const DIRECTION_TEXT = {
   story: '공감 이야기로 남기는 구성(의뢰서 느낌: 뭉클하게)',
   hook: '첫 3초 시각 임팩트 중심 구성(의뢰서 느낌: 「와」 하게)',
@@ -118,15 +118,15 @@ test('고를 거리는 판의 네 갈래 · 네 올릴 곳 · 여섯 예산 · �
   assert.deepEqual(CATEGORIES.map((x) => x.label), ['제품 광고', '매장/공간', '앱/웹 서비스', '회사/브랜드 영상']);
   assert.deepEqual(PLACES.map((x) => x.label), ['숏폼 9:16', '가로 영상 16:9', '상세페이지/배너 사진', '여러 비율 함께']);
   assert.deepEqual(BUDGETS.map((x) => x.label + (x.sub ? `(${x.sub})` : '')),
-    ['9.9만원부터(사진)', '29만원부터(15초)', '59만원부터(30초+편집본)', '129만원부터(60초, 시리즈)', '250만원부터(기업 홍보영상)', '아직 정하지 못했습니다']);
+    ['9.9만원(사진)', '29만원(15초)', '59만원(30초+편집본)', '129만원(60초, 시리즈)', '250만원부터(기업 홍보영상)', '아직 정하지 못했습니다']);
   assert.deepEqual(FEELS.map((x) => x.label), ['이야기로 뭉클하게', '한눈에 시선 끌게', '웃으며 공유하게', '추천 구성을 원합니다']);
   assert.deepEqual(INDUSTRIES.map((x) => x.label), ['식품/건강기능식품', '화장품/뷰티', '생활/가전', '기타']);
   assert.equal(STORE_KEY, 'synk.studioFit.v1');
   assert.equal(REQUEST_URL, 'https://workspace.synk.im/pulse-app/?start=request');
-  assert.equal(PRICE_NOTE, '예상 정가 범위이며 지금은 결제하지 않습니다. 최종 금액과 일정은 의뢰서 확인 뒤 담당자가 안내합니다.');
+  assert.equal(PRICE_NOTE, '예상 정가이며 지금은 결제하지 않습니다. 최종 금액과 일정은 의뢰서 확인 뒤 담당자가 안내합니다.');
 });
 
-test('정가 「부터」 다섯 가지가 지금 판매가(15초 29만 · 30초 59만 · 60초 129만 · 기업 250만)와 같다', () => {
+test('정가 다섯 가지가 지금 판매가(15초 29만 · 30초 59만 · 60초 129만 · 기업 250만)와 같다', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(PRODUCTS).map(([k, v]) => [k, v.price])), PRICES);
   assert.equal(PRODUCTS.photo.name, '제품 광고 사진 5장');
   assert.equal(PRODUCTS.s15.name, '15초 세로 광고');
@@ -241,7 +241,7 @@ test('GA6(화면 검수): 앱/웹 서비스 준비물은 지금 서비스 화면
     ['현재 서비스 실제 화면 캡처', '로고와 앱 아이콘 원본 파일', '핵심 기능 한 줄과 접속·내려받기 주소']);
 });
 
-test('매장/공간 · 가로 16:9 · 29만원부터 · 한눈에 시선 끌게는 예산 기준 세로 추천과 대안을 매장 말로 설명한다', () => {
+test('매장/공간 · 가로 16:9 · 29만원 · 한눈에 시선 끌게는 예산 기준 세로 추천과 대안을 매장 말로 설명한다', () => {
   const r = resultOf({ cat: 'space', place: 'wide', budget: 'b29', feel: 'hook' });
   assert.equal(r.main.code, 's15');
   assert.equal(r.alt.code, 'd30');
@@ -254,7 +254,7 @@ test('매장/공간 · 가로 16:9 · 29만원부터 · 한눈에 시선 끌게�
   assert.equal(r.direction, DIRECTION_TEXT.hook);
 });
 
-test('GA1: 제품 광고 · 가로 16:9 · 29만원부터는 가로 영상이 없는 사진 대안을 가로 대안으로 가리키지 않는다', () => {
+test('GA1: 제품 광고 · 가로 16:9 · 29만원은 가로 영상이 없는 사진 대안을 가로 대안으로 가리키지 않는다', () => {
   const r = resultOf({ cat: 'product', place: 'wide', budget: 'b29', feel: 'hook' });
   assert.equal(r.main.code, 's15');
   assert.equal(r.alt.code, 'photo');
@@ -271,7 +271,7 @@ test('GA1: 제품 광고 · 가로 16:9 · 29만원부터는 가로 영상이 �
   assert.ok(ph.reason.endsWith('제품 사진이 필요하다면 대안인 제품 광고 사진 5장 구성을 함께 확인하세요.'), ph.reason);
 });
 
-test('GA1: 매장/공간 · 사진 · 29만원부터는 30초 영상을 사진 대안으로 안내하지 않고 사진이 제품 전용임을 밝힌다', () => {
+test('GA1: 매장/공간 · 사진 · 29만원은 30초 영상을 사진 대안으로 안내하지 않고 사진이 제품 전용임을 밝힌다', () => {
   const r = resultOf({ cat: 'space', place: 'photo', budget: 'b29', feel: 'hook' });
   assert.equal(r.main.code, 's15');
   assert.equal(r.alt.code, 'd30');
@@ -315,9 +315,9 @@ test('준비 메모는 일곱 칸과 의뢰서 주소만 담는다', () => {
     '광고 준비 메모',
     '알릴 것: 제품 광고(식품/건강기능식품)',
     '올릴 곳: 숏폼 9:16',
-    '예산 감각: 29만원부터',
+    '예산 감각: 29만원',
     '추천 구성: 15초 세로 광고',
-    '예상 정가: 29만원부터 (대안: 제품 광고 사진 5장, 9.9만원부터)',
+    '예상 정가: 29만원 (대안: 제품 광고 사진 5장, 9.9만원)',
     '추천 연출 방향: 첫 3초 시각 임팩트 중심 구성(의뢰서 느낌: 「와」 하게)',
     '챙길 준비물:',
     '1. 제품 실물 사진(앞·옆·뒤, 밝은 곳에서)',
