@@ -933,7 +933,8 @@ function 마무리(본뿌리, 들임, 남은, 경로) {
 }
 
 /** 저장소에 쌓인 stash의 번호와 제목들. 사본에서 한 git stash도 본 저장소의 이 목록에 쌓인다. */
-const stash목록 = (뿌리) => String(git실행(뿌리, ['--no-optional-locks', 'stash', 'list', '--format=%h %gs']).stdout || '').split('\n').filter(Boolean);
+// 짧은 번호가 우연히 숫자뿐이면 git stash show가 순번으로 읽는다. 온전한 번호로 적는다.
+const stash목록 = (뿌리) => String(git실행(뿌리, ['--no-optional-locks', 'stash', 'list', '--format=%H %gs']).stdout || '').split('\n').filter(Boolean);
 
 function 기본금지안내(허용경로 = null) {
   const 줄 = [

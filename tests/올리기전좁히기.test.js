@@ -328,7 +328,7 @@ test('관문인가 — 올리기와 시험 도구를 불러들일 때 함께 실
 
 test('핵심승격경로인가 — 로그인, 돈, 보안과 내보내는 관문은 들고, 시험과 보통 파일은 들지 않는다', () => {
   for (const p of ['src/auth/login.js', 'atlas/engine.js', 'tools/payment.js', 'tools/GPT워커.js', 'tools/검수.mjs', 'tools/lib/검수판정.mjs', 'tools\\lib\\클로드키.js', './docs/_ops/돈장부.json', 'experiences/a/결제창.mjs']) assert.equal(핵심승격경로인가(p), true, p);
-  for (const p of ['tests/auth.test.js', 'tools/무엇.js', 'tools/lib/검수캡처.mjs', 'experiences/a/authors.mjs', '', null]) assert.equal(핵심승격경로인가(p), false, String(p));
+  for (const p of ['tests/auth.test.js', 'tools/무엇.js', 'tools/lib/손님눈.mjs', 'experiences/a/authors.mjs', '', null]) assert.equal(핵심승격경로인가(p), false, String(p));
 });
 
 test('관문인가 — 손님의 로그인과 돈을 다루는 서버와 계정 자리는 이름에 그런 낱말이 없어도 모두 돈다(12-20)', () => {
