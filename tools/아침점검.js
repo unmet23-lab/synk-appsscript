@@ -447,7 +447,7 @@ function 오리진매일동기화점검({ 상태파일, 지금 = new Date() } = 
   const 문제 = [];
   const 경과시간 = (지금.getTime() - 때) / 3600_000;
   if (경과시간 > 36) 문제.push(`오리진 매일 동기화가 ${Math.floor(경과시간)}시간 넘게 멈춤`);
-  for (const [칸, 이름] of [['반응', '반응 장부'], ['수집', '수집 연계']]) {
+  for (const [칸, 이름] of [['반응', '반응 장부'], ['수집', '수집 연계'], ['전환', '채널별 전환 집계']]) {
     const 단계 = 값[칸];
     if (단계?.상태 !== '정상') 문제.push(`${이름} ${단계?.상태 || '상태 없음'}${단계?.오류 ? `: ${단계.오류}` : ''}`);
   }
@@ -1172,6 +1172,9 @@ async function 실행(옵션 = {}) {
       .replaceAll('SYNK 서버 자동화 받기','성과 장부 반영')
       .replaceAll('SYNK 자동화 서버 받기','자동화 변경안 반영')), id: 'sched-task-failures', kind: 'sched_tasks', 이름: 'SYNK 예약',
       제목: (문제) => `손볼 SYNK 예약 ${문제.length}건` },
+    // 12-25 「예약됨」이나 「성공」이라는 글 대신 어제 나간 편, 예약의 마지막 성공, 받아 온 자료의 날짜를 실제로 센다(tools/결과감시.mjs).
+    { 끔: 옵션.skipOutcomeCheck, 함수: 옵션.outcomeCheck, 기본: ({ 지금 }) => require('./결과감시.mjs').아침줄({ 지금 }), id: 'outcome-watch', kind: 'outcome', 이름: '결과 감시',
+      제목: (문제) => `실제로 나오지 않은 것 ${문제.length}건` },
     { 끔: 옵션.skipReelsLogoutCheck, 함수: 옵션.reelsLogoutCheck, 파일: 옵션.reelsLogoutStateFile, 기본: 인스타릴스로그아웃점검, id: 'reels-logout-pause', kind: 'reels_logout', 이름: '인스타 릴스 수집',
       // 파일이 깨져 못 읽은 것까지 「로그인 풀림」으로 보이지 않게, 실제 로그아웃 멈춤일 때만 그 제목을 쓴다(GA5).
       제목: (문제) => (문제.some((m) => m.includes('로그아웃 멈춤')) ? '인스타 릴스 수집 로그인 풀림' : '인스타 릴스 수집 점검 필요') },

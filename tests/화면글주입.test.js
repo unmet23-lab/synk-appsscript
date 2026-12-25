@@ -1,5 +1,5 @@
 'use strict';
-// 화면 글 주입(tools/lib/화면글주입.js)의 글 덩이 묶기 — 글자마다 inline-block으로 따로 튀는 줄(제작 절차 「말 글씨」의 튀는 글자)은
+// 화면 글 주입(tools/lib/화면글주입.js)의 글 덩이 묶기 — 글자마다 inline-block으로 따로 튀는 줄(LAB_영상.md의 튀어나오는 글자)은
 // data-synk-line을 단 줄만 한 덩이다. 브라우저 없이 작은 가짜 DOM으로 본다(화면에 그리는 일은 화면글검사가 Remotion으로 한다).
 const test = require('node:test');
 const assert = require('node:assert/strict');

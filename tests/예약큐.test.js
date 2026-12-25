@@ -14,22 +14,12 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-'));
 const 연말 = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-연말-'));
 test.after(() => { for (const dir of [root, 연말]) fs.rmSync(dir, { recursive: true, force: true }); });
 
-// 11-08부터 걸 판이 남은 편은 미학 맹검(⑱)을 통과해야 한다 — 시험 편은 「그대로 냄」 맹검 기록을 기본으로 둔다(⑱ 자체는 맨 아래 시험, 맹검 = null이면 기록 없음).
-const 통과맹검 = { 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] };
-function 편(name, prep, result, base = root, 맹검 = 통과맹검) {
+function 편(name, prep, result, base = root) {
   const dir = path.join(base, name, '게시');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, '준비.json'), JSON.stringify(prep));
   if (result) fs.writeFileSync(path.join(dir, '게시결과.json'), JSON.stringify(result));
-  if (맹검) fs.writeFileSync(path.join(dir, '미학맹검.json'), JSON.stringify(맹검));
 }
-// 11-12부터 ⑱ 기본은 권고(막지 않음, tools/lib/미학관문.js) — 옛 막음으로 「고칠 것」을 보는 시험만 SYNK_미학관문=막음을 켠다(도구 자식 프로세스가 물려받는다)
-function 미학막음(t) {
-  const 앞 = process.env.SYNK_미학관문;
-  process.env.SYNK_미학관문 = '막음';
-  t.after(() => { if (앞 === undefined) delete process.env.SYNK_미학관문; else process.env.SYNK_미학관문 = 앞; });
-}
-
 function 돌리기(base, ...args) {
   return spawnSync(process.execPath, [tool, '--폴더', base, ...args], { encoding: 'utf8' });
 }
@@ -433,41 +423,6 @@ test('걸린 줄 뒤에 보류를 덧붙인 판(취소됨 → 예약됨 → 보�
   assert.doesNotMatch(r.stdout, /^synkbrief-youtube +●/m);
 });
 
-test('⑱ 돌림 원본 — 씨앗 판이 나간 뒤 다시 검사해 기록에 판본 영상만 남아도, 씨앗 영상을 맹검한 기록은 「맹검 뒤 영상 바뀜」으로 헛막지 않는다(11-11 Fable 5.2 검수 P1-1 「화날때」)', (t) => {
-  미학막음(t);
-  // 저장소 꼴 임시 마당 — 검사 기록의 경로는 --폴더의 두 단계 위 기준이라(checkOf), docs/마케팅 아래에 편을 두고 실제 파일 값을 적는다.
-  // 그러지 않으면 「다시 검사」로 빠져 ⑱ 까닭이 늘 비고, 이 시험이 옛 코드에서도 통과한다(11-11 Fable 5.2 다시 검수 P2-2).
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-돌림맹검-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  const base = path.join(repo, 'docs', '마케팅');
-  fs.mkdirSync(path.join(repo, 'tools'), { recursive: true }); // 게시묶음.repoOf가 이 마당을 저장소 뿌리로 잡게
-  const 맹검of = (영상) => ({ 만든때: new Date(Date.now() + 5000).toISOString(), 영상: [영상], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
-  const 원본 = (name, 맹검영상) => {
-    const dir = path.join(base, name, '게시');
-    fs.mkdirSync(path.join(dir, 'seed'), { recursive: true });
-    fs.mkdirSync(path.join(dir, '판본', 'MX'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'seed', 'video.mp4'), 'seed');
-    const mx = path.join(dir, '판본', 'MX', 'video.mp4');
-    fs.writeFileSync(mx, 'mx');
-    const st = fs.statSync(mx);
-    const prep = { 브랜드: 'LAB', 슬롯: '2026-11-12', 성격: '상시', 제목: name, AI표시: false,
-      판: [{ 계정: 'lab-instagram', 시각: '2026-11-05T21:00+09:00', 파일: 'seed/video.mp4' },
-        { 계정: 'lab-mx-youtube', 시각: '2026-11-12T13:00:00-06:00', 파일: '판본/MX/video.mp4', 돌림: true }],
-      돌림: { 판본: { MX: { 파일: '게시/판본/MX/video.mp4' } } },
-      // 돌림 판을 단 뒤 다시 검사한 기록 — 이미 나간 씨앗 판은 다시 재지 않아 판본 영상만 남는다(지금 파일과 맞는 값)
-      검사: { 결과: '확인할 것', 파일: [{ 경로: `docs/마케팅/${name}/게시/판본/MX/video.mp4`, 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(),
-        sha256: '1'.repeat(64), 오디오비트레이트: [{ channels: 2, actualBps: 333421 }] }] } };
-    편(name, prep, { 판: [{ 계정: 'lab-instagram', 상태: '게시됨' }] }, base, 맹검of(맹검영상));
-  };
-  // 씨앗 영상으로 맹검받은 원본 — 막히면 안 된다
-  원본('LAB_원본', { 이름: 'video.mp4', 파일: '게시/seed/video.mp4' });
-  // 견줌: 이 편의 어느 판 영상도 아닌 영상으로 맹검받은 원본 — 이쪽은 막혀야 ⑱이 실제로 돈 것이다
-  원본('LAB_다른영상', { 이름: 'other.mp4', 파일: '게시/other.mp4' });
-  const r = 돌리기(base, '--오늘', '2026-11-11', '--일수', '7', '--json');
-  assert.equal(r.status, 0, r.stderr);
-  const fix = Object.fromEntries(JSON.parse(r.stdout).fix.map((x) => [x.folder, `${x.check}:${x.checkWhy}`]));
-  assert.deepEqual(fix, { LAB_다른영상: '고칠 것:맹검 뒤 영상 바뀜' }, '씨앗 영상을 맹검한 원본은 안 막고, 다른 영상을 맹검한 편만 막는다');
-});
 test('오늘 빈 계정 — 오늘 칸이 예약·게시 전인 계정을 줄로 보이고, 알림은 17시 · 21시 뒤 한 번씩, 다 차면 보내지 않는다', () => {
   // 10-23: LAB 영어 예약됨(채움) · LAB 몽골 인스타만 예약됨(틱톡 빔) · synkbrief 영상 승인 대기(블로그도 영상을 따라 승인·예약 전)
   const base = 매일판('오늘빈계정', 기본편);
@@ -486,7 +441,7 @@ test('오늘 빈 계정 — 오늘 칸이 예약·게시 전인 계정을 줄로
     'LAB 몽골 — lab-tiktok 만든 편 없음',
     'synkbrief — synkbrief-youtube 승인·예약 전, shift-naverblog 승인·예약 전',
     '막혀 못 올리는 계정: yuhobuilds-x(ego 로그아웃 — 유호님 로그인)',
-    '오늘 안에 채워요 — 관문을 못 넘은 칸은 가장 나은 판으로(제작 절차 「매일 한 편」), 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요'].join('\n'));
+    '오늘 안에 채워요. 올리기 전 검사와 최종 확인을 모두 넘은 판 가운데 가장 나은 것을 걸고, LAB 13시 칸은 재미가 모자라면 비운 채 까닭을 남겨요. 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요.'].join('\n'));
   assert.deepEqual(매일큐(base, ['--지금', '2026-10-23T18:00+09:00', '--알림']).todayAlert, { sent: false, reason: 'same-window' });
   assert.equal(매일큐(base, ['--지금', '2026-10-23T21:05+09:00', '--알림']).todayAlert.sent, true, '21시 뒤 한 번 더');
   assert.deepEqual(매일큐(base, ['--지금', '2026-10-23T23:30+09:00', '--알림']).todayAlert, { sent: false, reason: 'same-window' });
@@ -726,31 +681,6 @@ test('작업실 검토 링크를 승인한 판(게시결과 「예약됨」 + �
   assert.equal(row.byDay['2026-10-23'][0].state, '승인 대기');
 });
 
-test('⑱ 미학 맹검 — 옛 검사 기록이 「확인할 것」이어도 걸 판이 남은 편은 맹검이 없거나 기각이면 고칠 것(까닭 함께), 기각의 맹검판단은 그대로, 맹검못함 글만이면 고칠 것(11-10 설계 18), 다 건 편은 묻지 않는다', t => {
-  미학막음(t);
-  const base =fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-맹검-'));
-  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
-  const 검사 = { 결과: '확인할 것', 파일: [] };
-  const 기각 = { 낱장: [{ 번호: '01', 판정: '기각', 점수: 3, 약점: ['[K6] 끝 마침표'] }], 빠짐: [] };
-  편('없음', { ...판('LAB', '2026-11-10'), 검사 }, null, base, null);
-  편('기각', { ...판('LAB', '2026-11-11'), 검사 }, null, base, 기각);
-  편('판단', { ...판('LAB', '2026-11-12'), 검사, 맹검판단: '빈 날 없음 — 같은 편 다른 판이 이미 예약됨' }, null, base, 기각);
-  편('못함', { ...판('LAB', '2026-11-13'), 검사, 맹검못함: '아르곤 웹 줄 꺼짐' }, null, base, null);
-  편('다건', { ...판('LAB', '2026-11-14'), 검사 }, { 판: [{ 계정: 'lab-youtube', 상태: '예약됨' }] }, base, null);
-  const r = 돌리기(base, '--오늘', '2026-11-08', '--일수', '7', '--json');
-  assert.equal(r.status, 0, r.stderr);
-  const fix = Object.fromEntries(JSON.parse(r.stdout).fix.map((x) => [x.folder, `${x.check}:${x.checkWhy}`]));
-  assert.deepEqual(fix, { 없음: '고칠 것:미학 맹검 없음', 기각: '고칠 것:맹검 기각', 못함: '고칠 것:맹검 막힘 · 대체 맹검 없음' });
-  const 글 = 돌리기(base, '--오늘', '2026-11-08', '--일수', '7').stdout;
-  assert.match(글, /없음 · 검사 고칠 것\(미학 맹검 없음\)/, '편 줄에 까닭이 보여 14시 회차가 옛 기록만 믿고 걸지 않는다');
-  assert.match(글, /판단 · 검사 확인할 것/);
-  // 11-12 권고(기본): 같은 편들이 ⑱ 때문에 「고칠 것」이 되지 않는다 — 검사 기록(확인할 것) 그대로 걸 편에 든다
-  delete process.env.SYNK_미학관문;
-  const 권고 = 돌리기(base, '--오늘', '2026-11-08', '--일수', '7', '--json');
-  assert.equal(권고.status, 0, 권고.stderr);
-  assert.deepEqual(JSON.parse(권고.stdout).fix, []);
-});
-
 test('하루 두 칸 계정(LAB 몽골 12:00 · 21:00, 11-09 유호님 「두 편으로」) — 칸마다 따로 세고, 열리기 전 날은 앞 칸이 쉼, 같은 칸 두 편만 경고', () => {
   const base = path.join(매일, '두칸');
   fs.mkdirSync(base, { recursive: true });
@@ -938,13 +868,13 @@ test('몽골 네 채널의 취소됨과 지움은 서버 캐시 유무에 관계
   fs.writeFileSync(path.join(base, 'sns-계정.json'), JSON.stringify({ accounts }));
   const prep = { ...한편('LAB', day, keys), 상태: '보류', 검사: { 결과: '통과', 파일: [{ 경로: '거둔편/없는영상.mp4' }] } };
   const rows = keys.map((계정, i) => ({ 계정, 상태: i < 2 ? '취소됨' : '지움', 방법: '작업실', 작업: 'job-' + i }));
-  편('거둔편', prep, { 판: rows }, base, null);
+  편('거둔편', prep, { 판: rows }, base);
   fs.writeFileSync(path.join(base, '거둔편', '게시', '작업실_자동등록중지.json'), '{"중지":true}');
   const cache = path.join(base, '서버.json');
   const jobs = rows.map((row, i) => ({ id: row.작업, channelId: row.계정, status: i % 2 ? 'canceled' : 'cancelled', scheduledAt: prep.판[i].시각 }));
   fs.writeFileSync(cache, JSON.stringify({ checkedAt: '2026-12-15T02:00:00Z', channels, posts: [], jobs }));
   for (const args of [[], ['--서버캐시', cache]]) {
-    const r = 매일큐(base, ['--오늘', day, ...args], { SYNK_미학관문: '막음' });
+    const r = 매일큐(base, ['--오늘', day, ...args]);
     assert.equal(Boolean(r.server), args.length > 0);
     const [item] = r.brands.LAB.byDay[day];
     assert.deepEqual(item.plates.map((p) => p.state), keys.map(() => '보류'));
@@ -962,9 +892,9 @@ test('편 보류는 진행 중인 판을 살리고 자동등록 중지는 미예
   const day = '2026-10-22';
   const prep = 한편('LAB', day, ['lab-instagram', 'lab-tiktok']);
   const held = { ...prep, 상태: ' 보류 ' };
-  편('준비만', held, null, base, null);
+  편('준비만', held, null, base);
   for (const [name, raw] of [['중지', '{"중지":true}'], ['해제', '{"중지":false}'], ['깨짐', '{'], ['빈객체', '{}']]) {
-    편(name, prep, null, base, null);
+    편(name, name === '해제' ? { ...prep, 검사: { 결과: '고칠 것', 파일: [] } } : prep, null, base);
     fs.writeFileSync(path.join(base, name, '게시', '작업실_자동등록중지.json'), raw);
   }
   const chrome = { 계정: 'lab-instagram', 방법: '크롬', 상태: '예약됨' };
@@ -974,7 +904,7 @@ test('편 보류는 진행 중인 판을 살리고 자동등록 중지는 미예
   편('보류중실패만', held, { 판: [{ ...chrome, 상태: '실패' }, failed] }, base);
   편('중지중실패', prep, { 판: [chrome, failed] }, base);
   fs.writeFileSync(path.join(base, '중지중실패', '게시', '작업실_자동등록중지.json'), '{"중지":true}');
-  const r = 매일큐(base, ['--오늘', day], { SYNK_미학관문: '막음' });
+  const r = 매일큐(base, ['--오늘', day]);
   const items = Object.fromEntries(r.brands.LAB.byDay[day].map((x) => [x.folder, x]));
   for (const name of ['준비만', '중지', '깨짐', '빈객체']) {
     assert.equal(items[name].state, '보류', name);
@@ -1060,7 +990,7 @@ test('r2 CA8: 자동등록을 멈춘 편에 걸린 줄 없이 실패만 남으�
   편('실패만중지', prep, { 판: failed }, base);
   fs.writeFileSync(path.join(base, '실패만중지', '게시', '작업실_자동등록중지.json'), '{"중지":true}');
   편('실패만', prep, { 판: failed }, base);
-  const r = 매일큐(base, ['--오늘', day], { SYNK_미학관문: '막음' });
+  const r = 매일큐(base, ['--오늘', day]);
   const items = Object.fromEntries(r.brands.LAB.byDay[day].map((x) => [x.folder, x]));
   assert.deepEqual(items.실패만중지.plates.map((p) => p.state), ['보류', '보류']);
   assert.equal(items.실패만중지.state, '보류');
@@ -1289,7 +1219,7 @@ const 나라계정 = (tz, extra = {}) => ({ brand: 'LAB', platform: 'youtube', d
 
 // 돌림 원본 한 편이 든 임시 저장소(docs/마케팅) — 씨앗은 11-02에 나갔고, 멕시코(현지 11-12) · 파라과이(현지 11-13) 돌림 판이 달렸다.
 // 검사 기록에는 recorded(판본 키 → 그 영상을 쓴 판 계정)의 영상만 적는다 — 크기 · 수정 · 지문 · 오디오 실측까지 지금 파일과 맞는 기록.
-function 돌림원본(t, { recorded = { MX: ['lab-mx-youtube'], PY: ['lab-py-youtube'] }, 맹검 = 통과맹검 } = {}) {
+function 돌림원본(t, { recorded = { MX: ['lab-mx-youtube'], PY: ['lab-py-youtube'] }, 검사결과 = '확인할 것' } = {}) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-돌림판-'));
   t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
   const base = path.join(repo, 'docs', '마케팅');
@@ -1311,8 +1241,8 @@ function 돌림원본(t, { recorded = { MX: ['lab-mx-youtube'], PY: ['lab-py-you
     판: [{ 계정: 'lab-instagram', 시각: '2026-11-02T20:00:00+08:00', 파일: 'seed/video.mp4' },
       { 계정: 'lab-mx-youtube', 시각: '2026-11-12T13:00:00-06:00', 파일: '판본/MX/video.mp4', 돌림: true },
       { 계정: 'lab-py-youtube', 시각: '2026-11-13T13:00:00-03:00', 파일: '판본/PY/video.mp4', 돌림: true }],
-    검사: { 결과: '확인할 것', 파일: Object.entries(recorded).map(([k, 판]) => entry(k, 판)) } },
-  { 판: [{ 계정: 'lab-instagram', 상태: '게시됨' }] }, base, 맹검);
+    검사: { 결과: 검사결과, 파일: Object.entries(recorded).map(([k, 판]) => entry(k, 판)) } },
+  { 판: [{ 계정: 'lab-instagram', 상태: '게시됨' }] }, base);
   return base;
 }
 function 돌림큐(base, args) {
@@ -1325,23 +1255,22 @@ function 돌림큐(base, args) {
 }
 
 test('P2-9 ⓐ 돌림 원본(슬롯 = 씨앗이 나간 옛 날)의 돌림 판이 「고칠 것」이면 판이 든 날(계정 현지 날짜)에 편 줄 · 까닭이 찍히고 fix · 알림에 든다 — 브랜드 표는 그대로 슬롯으로', (t) => {
-  미학막음(t); // 「고칠 것」 편을 만드는 데 옛 ⑱ 막음(맹검 없음)을 쓴다
-  const base = 돌림원본(t, { 맹검: null });
+  const base = 돌림원본(t, { 검사결과: '고칠 것' });
   const j = JSON.parse(돌림큐(base, ['--오늘', '2026-11-11', '--일수', '5', '--json']).out);
   // fix: 슬롯(11-02)은 지났어도 아직 걸 판이 11-12 · 11-13(현지)에 있다
-  assert.deepEqual(j.fix.map((x) => [x.folder, x.check, x.checkWhy, x.days]), [['LAB_원본', '고칠 것', '미학 맹검 없음', ['2026-11-12', '2026-11-13']]]);
+  assert.deepEqual(j.fix.map((x) => [x.folder, x.check, x.checkWhy, x.days]), [['LAB_원본', '고칠 것', null, ['2026-11-12', '2026-11-13']]]);
   // 판 날: 그날 판만 추려 그 판들의 상태로 — 브랜드 표(byDay)는 슬롯으로 세니 비어 있다
   assert.deepEqual(j.brands.LAB.byDay['2026-11-12'], []);
   const day = j.brands.LAB.plateDays['2026-11-12'];
   assert.deepEqual(day.map((x) => [x.folder, x.state, x.plateDay, x.plates.map((p) => [p.account, p.rotation])]), [['LAB_원본', '승인 대기', true, [['lab-mx-youtube', true]]]]);
   assert.deepEqual(j.brands.LAB.plateDays['2026-11-11'], [], '씨앗 판(11-02)은 범위 밖');
   const { out } = 돌림큐(base, ['--오늘', '2026-11-11', '--일수', '5']);
-  assert.match(out, /^ {2}2026-11-12 LAB 승인 대기 · 돌림 원본 · 상시 · LAB_원본 · 검사 고칠 것\(미학 맹검 없음\) · 이날 판\(슬롯 2026-11-02\): lab-mx-youtube\(돌림\) —$/m);
-  assert.match(out, /^ {2}2026-11-13 LAB 승인 대기 · 돌림 원본 · 상시 · LAB_원본 · 검사 고칠 것\(미학 맹검 없음\) · 이날 판\(슬롯 2026-11-02\): lab-py-youtube\(돌림\) —$/m);
+  assert.match(out, /^ {2}2026-11-12 LAB 승인 대기 · 돌림 원본 · 상시 · LAB_원본 · 검사 고칠 것 · 이날 판\(슬롯 2026-11-02\): lab-mx-youtube\(돌림\) —$/m);
+  assert.match(out, /^ {2}2026-11-13 LAB 승인 대기 · 돌림 원본 · 상시 · LAB_원본 · 검사 고칠 것 · 이날 판\(슬롯 2026-11-02\): lab-py-youtube\(돌림\) —$/m);
   assert.match(out, /^LAB {9}· {6}· {6}· {6}· {6}· {6}0일$/m, '브랜드 표는 슬롯으로 센다');
   // 알림: 어느 편 · 무슨 까닭 · 판 날
   const { sent } = 돌림큐(base, ['--오늘', '2026-11-11', '--json', '--알림']);
-  assert.match(sent, /^검사 「고칠 것」 편: LAB_원본\(미학 맹검 없음 · 판 11-12, 11-13\)$/m);
+  assert.match(sent, /^검사 「고칠 것」 편: LAB_원본\(판 11-12, 11-13\)$/m);
   // 다 걸린 돌림 원본은 고칠 것 목록에 들지 않는다(편 줄은 채움으로 남는다)
   fs.writeFileSync(path.join(base, 'LAB_원본', '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-instagram', 상태: '게시됨' },
     { 계정: 'lab-mx-youtube', 상태: '예약됨' }, { 계정: 'lab-py-youtube', 상태: '예약됨' }] }));
@@ -1444,7 +1373,7 @@ test('P3-9 ⓑ · ⓒ 경고 날짜는 그 계정 현지 날짜(한국 날짜와
     'LAB 몽골 — lab-instagram 만든 편 없음',
     'LAB 나라별 — lab-mx-youtube 이야기 만든 편 없음',
     '현지 시각이 지나 채울 수 없는 칸(놓침): LAB 몽골 — lab-instagram 이야기 만든 편 없음 · LAB 나라별 — lab-nz-youtube 이야기 만든 편 없음',
-    '오늘 안에 채워요 — 관문을 못 넘은 칸은 가장 나은 판으로(제작 절차 「매일 한 편」), 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요'].join('\n'));
+    '오늘 안에 채워요. 올리기 전 검사와 최종 확인을 모두 넘은 판 가운데 가장 나은 것을 걸고, LAB 13시 칸은 재미가 모자라면 비운 채 까닭을 남겨요. 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요.'].join('\n'));
   // 한국 23:30 — 한국 시각 · 몽골(22:30) 끝 칸은 자정까지 채울 수 있다. 뉴질랜드는 현지 11-13 03:30이라 11-12 칸이 모두 지났다
   const late = JSON.parse(돌림큐(base, ['--지금', '2026-11-12T23:30+09:00', '--json']).out);
   assert.deepEqual(late.todayGaps.map((g) => g.account), ['lab-youtube', 'lab-instagram', 'lab-mx-youtube 이야기']);
@@ -1482,31 +1411,6 @@ test('작업실 줄 뒤에 보류를 덧붙였는데 그 작업이 서버에 살
   assert.ok(!r.warnings.some((w) => w.includes('dead') || w.includes('nojob')), r.warnings.join('\n'));
   // 서버를 안 읽으면(캐시 없음) 보류 그대로
   assert.equal(매일큐(base, ['--오늘', '2026-10-21']).accounts.find((x) => x.account === 'lab-youtube').byDay['2026-10-22'][0].state, '보류');
-});
-
-test('⑱ --폴더가 저장소 꼴이 아니어서(옆에 tools 폴더 없음) 묶음이 판 영상을 못 찾으면 검사 기록의 영상으로 본다 — 맹검한 영상을 헛막지 않는다(P3-6)', (t) => {
-  미학막음(t);
-  const repo =fs.mkdtempSync(path.join(os.tmpdir(), '예약큐-꼴아님-'));
-  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
-  const base = path.join(repo, 'docs', '마케팅'); // tools 폴더를 두지 않는다 — 게시묶음.repoOf가 도구의 저장소로 떨어진다
-  const 원본 = (name, 맹검영상) => {
-    const dir = path.join(base, name, '게시');
-    fs.mkdirSync(path.join(dir, 'seed'), { recursive: true });
-    const seed = path.join(dir, 'seed', 'video.mp4');
-    fs.writeFileSync(seed, 'seed');
-    const st = fs.statSync(seed);
-    const 경로 = `docs/마케팅/${name}/게시/seed/video.mp4`;
-    const prep = { 브랜드: 'LAB', 슬롯: '2026-11-12', 성격: '상시', 제목: name, AI표시: false,
-      판: [{ 계정: 'lab-instagram', 시각: '2026-11-12T21:00+09:00', 파일: 경로 }], // 판 경로가 저장소 기준(docs/마케팅/…)이다
-      검사: { 결과: '확인할 것', 파일: [{ 경로, 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(), sha256: '1'.repeat(64), 오디오비트레이트: [{ channels: 2, actualBps: 333421 }] }] } };
-    편(name, prep, null, base, { 만든때: new Date(Date.now() + 5000).toISOString(), 영상: [맹검영상], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }], 빠짐: [] });
-  };
-  원본('LAB_씨앗맹검', { 이름: 'video.mp4', 파일: '게시/seed/video.mp4' });
-  원본('LAB_다른영상', { 이름: 'other.mp4', 파일: '게시/other.mp4' }); // 견줌 — 이쪽은 막혀야 ⑱이 실제로 돈 것이다
-  const r = 돌리기(base, '--오늘', '2026-11-11', '--일수', '7', '--json');
-  assert.equal(r.status, 0, r.stderr);
-  const fix = Object.fromEntries(JSON.parse(r.stdout).fix.map((x) => [x.folder, `${x.check}:${x.checkWhy}`]));
-  assert.deepEqual(fix, { LAB_다른영상: '고칠 것:맹검 뒤 영상 바뀜' });
 });
 
 // ── 걸린 판의 판본이 걸린 뒤 무효가 됨(11-11 — 시험관 넷으로 다시 받은 뜻 검사에서 걸린 판 셋이 떨어졌는데 아무 도구도 알리지 않았다) ──

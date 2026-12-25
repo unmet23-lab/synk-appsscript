@@ -1,7 +1,7 @@
 {
   "version": 1,
   "bookId": "ai-manual-v1",
-  "updatedAt": "2026-12-19",
+  "updatedAt": "2026-12-25",
   "webbookBuyLinksOpen": false,
   "channels": [
     {
@@ -58,14 +58,14 @@
     },
     {
       "id": "kdp",
-      "status": "pending",
+      "status": "approved",
       "lang": "en",
-      "label": "Amazon KDP",
-      "url": null,
+      "label": "Amazon Kindle",
+      "url": "https://www.amazon.com/dp/B0HVFH25XG",
       "submissionId": null,
       "externalMarket": true,
       "solioClaimMode": "reader_code",
-      "note": "심사 대기 중 (승인 시 status를 approved로 바꾸고 url 입력)"
+      "note": "2026-12-09 제출과 출간, 12-10 알림 메일. 킨들 전자책 9.99달러(독점 판매에는 들지 않음). 12-25 상품 쪽을 열어 확인"
     },
     {
       "id": "gumroad",

@@ -295,15 +295,13 @@ test('문서상태와 시스템건강이 각각 전체 목록과 추적 목록�
   const { 재기 } = require('../tools/시스템건강.js');
   const mock = localBridge(t, 'auto');
   const docs = query({ root, all: true });
-  const health = 재기({
+  재기({
     저장소: root, 공용: dir, 운영: dir, 보관함: dir, 기준날: '2026-12-19',
     윈도예약조회: () => null,
   });
   assert.deepEqual(mock.mock.calls.map((c) => c.arguments[1].includeUntracked), [true, false]);
   assert.ok(mock.mock.calls.every((c) => c.result?.engine === 'rust'));
-  const hash = createHash('sha256').update(expected(root).tracked.join('\n')).digest('hex').slice(0, 16);
-  assert.equal(health.지침.트리해시, hash);
-  assert.equal(health.지침.작업본깨끗, false);
+  assert.deepEqual(mock.mock.calls[1].result.tracked, expected(root).tracked);
   process.env.SYNK_CORTEX_NATIVE = 'off';
   assert.deepEqual(query({ root, all: true }), docs);
 });

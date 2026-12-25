@@ -81,15 +81,23 @@ function codeContentReason(file, data) {
 }
 
 function run(file, args, options = {}) {
-  try {
-    // 창을 많이 띄운 날에는 멀쩡한 git 명령도 2분을 넘긴다. 하나만 넘겨도 그 저장소 점검이 통째로 실패로 적힌다(12-25).
-    return execFileSync(file, args, { windowsHide: true, timeout: file === 'git' ? 300000 : 120000,
-      maxBuffer: 128 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options });
-  } catch (_) {
-    // Provider stderr may include credentials/URLs. Keep a fixed diagnostic code.
-    const error = new Error(file === 'git' ? 'GIT_COMMAND_FAILED' : 'GITHUB_API_FAILED');
-    error.code = error.message;
-    throw error;
+  // GitHub에 닿는 부름은 조금 뒤 두 번까지 다시 한다. PC가 붐비면 gh가 첫인사 10초를 넘겨 스스로 포기하는데,
+  // 그 한 번으로 회차가 통째로 실패로 적혔다(12-25). 백업 ref는 커밋 번호로 못 박혀 있어 다시 올려도 같다.
+  const waits = file === 'gh' || args.includes('ls-remote') || args.includes('push') ? [5000, 20000] : [];
+  for (;;) {
+    try {
+      // 창을 많이 띄운 날에는 멀쩡한 git 명령도 2분을 넘긴다. 하나만 넘겨도 그 저장소 점검이 통째로 실패로 적힌다(12-25).
+      return execFileSync(file, args, { windowsHide: true, timeout: file === 'git' ? 300000 : 120000,
+        maxBuffer: 128 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options });
+    } catch (cause) {
+      // 시간을 다 쓴 부름까지 다시 하면 회차 한도(24분)를 넘길 수 있다.
+      const wait = cause.code === 'ETIMEDOUT' ? 0 : waits.shift();
+      if (wait) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait); continue; }
+      // Provider stderr may include credentials/URLs. Keep a fixed diagnostic code.
+      const error = new Error(file === 'git' ? 'GIT_COMMAND_FAILED' : 'GITHUB_API_FAILED');
+      error.code = error.message;
+      throw error;
+    }
   }
 }
 function reader(repo) {

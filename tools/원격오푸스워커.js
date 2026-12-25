@@ -347,7 +347,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
   // 앞 단계의 API 키와 이번 실행의 구독 토큰은 진행 글과 결과, 오류에서 모두 가린다.
   const 가림 = 글 => (비밀들.length ? 무료크레딧.가리기(글, 비밀들) : 글);
   return new Promise(resolve => {
-    const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
+    const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...무료크레딧.워커노력(옵션.model, 옵션.넘길), ...옵션.넘길];
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문시도: false, 지시문보냄: false };
     let child;
     try {

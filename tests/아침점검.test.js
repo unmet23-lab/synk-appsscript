@@ -837,7 +837,7 @@ test('오리진 매일 동기화: 정상이면 0건이고, 오류 · 36시간 �
   try {
     const 파일 = path.join(환경.dir, '매일동기화_상태.json');
     const 전 = (시간) => new Date(환경.now.getTime() - 시간 * 3600_000).toISOString();
-    const 값 = (더 = {}) => ({ 판: 1, 실행때: 전(4), 반응: { 상태: '정상' }, 수집: { 상태: '정상' }, ...더 });
+    const 값 = (더 = {}) => ({ 판: 1, 실행때: 전(4), 반응: { 상태: '정상' }, 수집: { 상태: '정상' }, 전환: { 상태: '정상' }, ...더 });
     const 점검 = (글) => {
       fs.writeFileSync(파일, typeof 글 === 'string' ? 글 : JSON.stringify(글), 'utf8');
       return 아침점검.오리진매일동기화점검({ 상태파일: 파일, 지금: 환경.now });
@@ -857,6 +857,7 @@ test('오리진 매일 동기화: 정상이면 0건이고, 오류 · 36시간 �
     하나(점검(값({ 반응: { 상태: '오류', 오류: '요약 깨짐' } })), /반응 장부 오류: 요약 깨짐/);
     하나(점검(값({ 수집: { 상태: '잠김' } })), /수집 연계 잠김/);
     하나(점검(값({ 수집: undefined })), /수집 연계 상태 없음/);
+    하나(점검(값({ 전환: { 상태: '오류', 오류: '공개본 확인 단계에서 멈췄습니다' } })), /채널별 전환 집계 오류: 공개본 확인/);
     for (const 깨진 of ['{깨짐', '', 'null', '[]', JSON.stringify(값({ 실행때: 'x' }))]) 하나(점검(깨진), /읽지 못함/);
 
     const sent = [];
@@ -976,6 +977,24 @@ test('SYNK 예약 연속 실패(12-12): 연달아 실패한 예약만 알림 한
     r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, schedTaskCheck: () => [줄], skipSchedTaskCheck: true });
     assert.deepEqual(r.attentionIds, [], '끄기 옵션');
     assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('결과 감시가 센 것은 알림 한 줄로 싣고, 없거나 점검이 던지면 조용하다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    let sent = [];
+    const 줄 = '어제(12월 24일) 나갔어야 할 8개 가운데 5개만 나간 것이 확인돼요';
+    let r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, outcomeCheck: async () => [줄] });
+    assert.deepEqual(r.attentionIds, ['outcome-watch']);
+    assert.match(sent[0].text, /실제로 나오지 않은 것 1건/);
+    assert.ok(sent[0].text.includes(줄), sent[0].text);
+    for (const outcomeCheck of [() => [], () => { throw new Error('x'); }]) {
+      r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, outcomeCheck });
+      assert.deepEqual(r.attentionIds, []);
+    }
   } finally {
     환경.지우기();
   }

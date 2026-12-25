@@ -6,9 +6,9 @@ import { PROGRAM_DOCS } from './docs-data.mjs';
 
 // 입학 요강에서 확인한 첫해 비용과 급수별 장학금. 비용 환산 구현과 독립된 기대값이다.
 const realCosts = {
-  'jbnu-ug': [4032000, 2809260, [0, 0, 0, 0, 0, 820500, 2016000]],
+  'jbnu-ug': [4032000, 2754480, [0, 0, 0, 0, 0, 820500, 2016000]],
   'jbnu-lang': [5600000, null, [0, 0, 0, 0, 0, 0, 0]],
-  'wku-ug': [6379000, 1618000, [0, 0, 0, 1624000, 1948800, 3248000, 3248000]],
+  'wku-ug': [6379000, 1666000, [0, 0, 0, 1624000, 1948800, 3248000, 3248000]],
   'wku-lang': [4400000, null, [0, 0, 0, 0, 0, 0, 0]],
   'jj-ug': [7330000, 1738000, [1466000, 1466000, 1466000, 1832500, 2565500, 3665000, 3665000]]
 };
@@ -89,6 +89,17 @@ for (const [id, oneTimeWon] of Object.entries({
     }
   });
 }
+
+test('기숙사비를 생활관 공지에서 읽은 과정은 비용 글이 그 생활관 누리집을 알려 준다', () => {
+  // 요강에는 앞 학기 금액이 적혀 있어, 학생이 새 금액을 확인할 곳은 생활관 누리집이다(2026-12-25).
+  const hosts = { 'jbnu-ug': 'likehome.jbnu.ac.kr', 'wku-ug': 'dorm.wku.ac.kr', 'wku-lang': 'dorm.wku.ac.kr' };
+  for (const [id, host] of Object.entries(hosts)) {
+    const p = PROGRAMS.find((x) => x.id === id);
+    for (const lang of ['ko', 'en']) assert.ok(p.costsNote[lang].includes(host), id + ' ' + lang);
+  }
+  // 같은 생활관의 관리비와 세 끼 식비는 학부와 어학 과정에서 같은 금액이다.
+  for (const won of ['833,000', '1,107,000']) for (const id of ['wku-ug', 'wku-lang']) assert.ok(PROGRAMS.find((x) => x.id === id).costsNote.ko.includes(won), id + ' ' + won);
+});
 
 test('빌드는 일회성 비용의 근거·단위 누락과 중복 전형료를 막는다', () => {
   const program = PROGRAMS.find(p => p.id === 'wku-lang');

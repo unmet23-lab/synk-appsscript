@@ -155,6 +155,8 @@ test('영문 실물 준비서: 256조합 모두 경로별 제목, 다섯 사실 
     assert.ok(!/[가-힣]/.test(d.text), d.text);
     assert.ok(!BANNED.test(d.text));
     if (r.primary === 'academy') assert.equal(d.sections[0].items.length, 7);
+    // 솔리오 미리보기판에서 지금 되는 일만 적는다
+    if (r.primary === 'shift') assert.doesNotMatch(d.text + PATHS.shift.title + PATHS.shift.desc, /Motif|mascot|voice|short-form/i);
     if (r.primary === 'marketing') {
       const plan = marketingPlan(pick);
       assert.equal(d.sections[0].items[0], `Recommended: ${plan.main.name}, ${plan.main.price}`);

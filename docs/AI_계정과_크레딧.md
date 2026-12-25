@@ -58,7 +58,8 @@
 
 | 일 | 모델과 도구 |
 |---|---|
-| Claude 워커와 검수 | `claude-opus-5-6`, 추론 `xhigh`. `tools/오푸스워커.js --구독만`, `tools/원격오푸스워커.js --로컬대체` |
+| 평소 Claude 대화와 앱 예약 | `claude-opus-5-6`, 추론 `high`(12-25). `~/.claude/settings.json`의 `modelSettings`가 정한다. 큰 설계는 그 대화에서만 `xhigh`로 올린다 |
+| Claude 워커와 검수 | `claude-opus-5-6`, 추론 `xhigh`. 위 설정과 상관없이 워커 도구가 고정한다. `tools/오푸스워커.js --구독만`, `tools/원격오푸스워커.js --로컬대체` |
 | Fable 검수 | `claude-fable-5-2`만(11-11). 답의 첫 줄과 기록의 model 칸으로 확인한다 |
 | GPT 워커와 검수 | `gpt-6.3-astra`. 검수의 추론 수준은 `tools/lib/GPT검수모델.js` |
 | Gemini 메인 | 평소 `gemini-4-neon`, 깊은 설계와 책 장문 `gemini-4-carbon-high`. Google 모델은 agy로 부르고 Gemini CLI는 다시 깔지 않는다(12-24) |
