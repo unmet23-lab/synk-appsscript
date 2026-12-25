@@ -224,36 +224,39 @@ export function itemGuess(text, shot = false, again = false) {
 /* ── 읽은 답을 칸으로 ── asks는 여쭐 칸, title은 그 칸의 이름으로 짓는다(적는 동안 바뀌지 않는다). guessed는 짐작해 채운 칸이다.
    수량은 아무 말이 없을 때만 1개로 둔다. 말했는데 본체가 정하지 못했으면(unread) 여쭙고, 확인이 필요한 수(maybe)는 채워 두고 여쭌다 */
 /* 가격표에서 찾은 상품이 글의 물건과 꼭 같은지 본다. 크기는 본체가 맞춰 보았으니 이름의 낱말만 견준다.
-   가격표의 「쿠키」로 읽은 글이 「초코 쿠키」면 손님이 적은 이름으로 두고 쿠키의 가격을 채워 확인을 받는다(front). 「쿠키 상자」나 「딸기 타르트 1호」면 다른 물건이라 가격을 비운다(other).
-   「아메리카노 아이스」, 「명함 200장 양면」, 「필라테스 주 2회」처럼 뒤에 옵션이 붙은 것도 front다. 옵션이 되는 말은 끝이 없어 적어 두지 않고, 다른 물건이 되는 말(THING)만 적어 둔다
+   가격표의 「쿠키」로 읽은 글이 「초코 쿠키」나 「쿠키 상자」면 손님이 적은 이름으로 두고 쿠키의 가격을 빌려 확인을 받는다(front). 가격표의 이름이 글에 그대로 적혀 있으면 뒤에 무엇이 붙었든(「명함 200장 양면」, 「코트 세탁」, 「마카롱 10개 세트」) 그렇다.
+   「딸기 케이크 1호」를 「딸기 타르트 1호」로 바꾸어 불렀으면 다른 물건이라 가격을 비운다(other). 다른 물건이 되는 말은 THING에 적어 둔다
    「케이크 1호」처럼 크기만 적은 가격표는 앞에 맛이 붙는 것이 당연하니 그대로 믿는다. 케이크라는 말은 케이크를 파는 이름에서만 있어도 없어도 같다. 「마카롱 케이크」는 마카롱이 아니다 */
 /* 이름 뒤에 붙어도 같은 상품인 말: 수와, 「커플 상담」처럼 이름이기도 하여 이름에서는 걷지 않는 말. 앞에 붙은 쓰임새(「백일 떡케이크」)도 같은 상품이다 */
 const ALIKE = new RegExp(`^(?:${MANY}(?:${ASK_UNITS.join('|')})?(?:이?나|정도|쯤|씩|만|도)?|상담|등록|제작|의뢰|시안|사진|선물(?:포장)?|생일|행사|이벤트|쿠폰|답례품?|(?:선물|답례품?|행사|단체|생일|파티|모임|개업|회사|명절|간식)용|기본|일반|준비)+$`);
 const EVENT = /^(?:기본|일반|보통|생일|생신|돌|첫돌|백일|환갑|칠순|팔순|기념일|결혼기념일|졸업식?|입학식?|승진|축하|파티|크리스마스|개업|집들이|돌잔치|답례품?|선물|단체|행사|회사|명절|추석|설날)+$/;
 const THING = /(?:상자|박스|케이스|봉투|쇼핑백|포장[지재]|리본|토퍼|카드|액자|앨범|인화|보정|원본|파일|영상|장식|화분|키트|재료|도구|기계|부품|만들기|잼|소스|시럽|가루|분말|반죽|타르트|파이|케이크|쿠키|빵|머핀|마카롱|떡|주스|라떼|스무디|빙수|아이스크림|젤리|초콜릿|사탕|세트|꾸러미|바구니|꽃다발|부케|화환|리스|리필|연장|제거|수리|수선|교체|세탁|청소|대여|렌탈|과외|책|교재)$/;
-const kind = (s, cake) => str(s).normalize('NFKC').toLowerCase().replace(/케[익잌]/g, '케이크').replace(/(?<=(?:^|\s)[대중소])자(?=\s|$)/g, '').replace(cake ? /케이크/g : /(?!)/g, ' ').replace(/\d+(?:\.\d+)?\s*(?:호|cm|센[치티]|인분|인용)(?:짜리|사이즈|크기|으?로)*|(?:맛|사이즈|크기)(?=\s|$)|(?<=[가-힣a-z\d])짜리(?=\s|$)/g, ' ').match(/[가-힣]+|[a-z]+|\d+[가-힣a-z]*/g) || [];
-function differs(item, said) {
+/* 등급 한 글자를 부르는 말: 중자, 중짜, 중형, 중간 사이즈, 중등, 중학생, 남자, 상급 */
+const bulk = s => s.replace(/(?<=(?:^|\s)[대중소])(?:[자짜형품]|(?<=중)간)(?:\s?(?:사이즈|크기|[거걸것]))?(?=\s|$)|(?<=(?:^|\s)[초중고])(?:등(?:학[생교]|부)?|학[생교])(?=\s|$)|(?<=(?:^|\s)[남여])[자성]분?(?=\s|$)|(?<=(?:^|\s)[상중하특])급(?=\s|$)/g, '');
+const kind = (s, cake, brief = bulk) => brief(str(s).normalize('NFKC').toLowerCase().replace(/케[익잌]/g, '케이크')).replace(cake ? /케이크/g : /(?!)/g, ' ').replace(/\d+(?:\.\d+)?\s*(?:호|cm|센[치티]|인분|인용)(?:짜리|사이즈|크기|으?로)*|(?:맛|사이즈|크기)(?=\s|$)|(?<=[가-힣a-z\d])짜리(?=\s|$)/g, ' ').match(/[가-힣]+|[a-z]+|\d+[가-힣a-z]*/g) || [];
+const bare = s => str(s).normalize('NFKC').toLowerCase().replace(/\s/g, '');
+function differs(item, said, text) {
   const cake = /케[이익잌]|\d\s*호/.test(item), a = kind(item, cake), b = kind(said, cake), x = a.join(''), at = b.join('').lastIndexOf(x);
   // 「200장 명함」처럼 차례만 바꾸어 말한 것은 같은 물건이다
   const y = [...a].sort().join('') === [...b].sort().join('') ? x : b.join('');
   if (!x || !y) return '';
   // 크기를 적지 않은 가격표(「딸기 케이크」)에 크기까지 말한 글(「딸기 케이크 2호」)이면 그 크기의 가격인지 여쭙는다
   if (x === y) return !SIZED.test(item) && SIZED.test(said) ? 'front' : '';
-  const rest = at < 0 ? b.at(-1) : y.slice(at + x.length);
-  if (at < 0) return !a.every(w => b.includes(w)) ? '' : !a.includes(rest) && THING.test(rest) ? 'other' : 'front';
-  const same = !rest || ALIKE.test(rest);
-  return !same && THING.test(rest) ? 'other' : !same || (at && !EVENT.test(y.slice(0, at))) ? 'front' : '';
+  if (at < 0) return a.every(w => b.includes(w)) ? 'front' : '';
+  const rest = y.slice(at + x.length);
+  if (!rest || ALIKE.test(rest)) return at && !EVENT.test(y.slice(0, at)) ? 'front' : '';
+  return THING.test(rest) && !bare(text).includes(bare(item)) ? 'other' : 'front';
 }
 /* 함께 넣어 달라는 것과 만들며 정하는 것. 수를 붙여 이어 말해도(「꽃다발 하나 카드 한 장」) 둘을 시킨 것이 아니다 */
 const WITH = /(?:초|촛불|폭죽|토퍼|포크|스푼|숟가락|젓가락|수저|칼|나이프|빨대|냅킨|물티슈|봉투|봉지|쇼핑백|종이백|카드|엽서|편지|리본|스티커|메모지|아이스팩|보냉[팩백]|문구|레터링|글씨|글자|시안|로고|사진)$/;
-/* 「양면 주세요」의 양면은 옵션이고 「포장해 주세요」의 포장해는 부탁이다 */
-const DO = /[해아어여워와려져겨켜내빼매줘봐써춰러]$/;
+/* 「양면 주세요」의 양면은 옵션이고 「포장해 주세요」의 포장해는 부탁이다. 옵션(「컬러 주세요」, 「프리지아 주세요」)은 끝이 없어 부탁하는 말만 적어 둔다. 여기 없는 말은 이름에 남아 확인을 받는다 */
+const DO = /[해줘봐]$|^(?:내|빼|써|싸|떼|둬|놔|펴|쪄|짜|매|켜|꺼|까)$|(?:넣|적|접|덮|얹|찍|섞|썰|열|풀|만들|다듬|묶|걸|심|씻|뜯|끊|틀|빗|집|밀|실|떼)어$|(?:꽂|담|깎|뽑|볶|감|잡|놓|달|말|갈|모|닫|빨|박|맡|받|팔|찾|닦|땋|삶|쌓)아$|(?:새겨|그려|올려|붙여|알려|돌려|남겨|챙겨|뿌려|튀겨|끓여|녹여|말려|줄여|늘려|당겨|옮겨|내려|보여|빌려|다려|벗겨|기다려|들려|절여|얼려|숨겨|꾸며|잘라|골라|발라|불러|눌러|둘러|보내|꺼내|꿰매|바꿔|나눠|미뤄|맞춰|늦춰|갖춰|구워|데워|채워|비워|키워|끼워|태워|세워|지워|씌워|도와|고쳐|펼쳐|합쳐|가르쳐)$/;
 const glue = (s, i) => { const t = s.slice(0, i).replace(COUNT, x => ` ${x.replace(/\s/g, '')}`); return lead(t, t.length); }, isNum = w => ONLY.test(w.replace(/(?:이?랑|하고|와|과|이?요)$/, ''));
 /* 가격표의 이름이 적힌 자리마다 바로 앞과 뒤에 붙은 말까지 넣은 이름(「카라 꽃다발」, 「투명 명함 200장」, 「명함 200장 양면」). 이름 자리에 「물건」이나 받침 없는 「물체」를 놓고 읽어 그 앞뒤에 남는 말을 본다.
    가격표에 없는 물건을 이어 말했으면(「마들렌하고 쿠키」) null이다. 여러 번 말하므로(「쿠키 있나요? 초코 쿠키 3개 주세요」) 몇 자리를 함께 보되, 고쳐 말했으면(「세트 말고 마카롱으로」) 그 뒤만 본다 */
 const plain = s => str(s).normalize('NFKC').toLowerCase().replace(/(?<=\d)\s*[키킬]로(?:그램)?/g, 'kg').replace(/(?<=\d)\s*센[치티](?:미터)?/g, 'cm').replace(/(?<=\d)\s*미터/g, 'm');
 function around(text, item) {
-  const [word, ...rest] = kind(item, true), all = plain(text), mine = plain(item), extra = w => !mine.includes(w.replace(/(?:짜리|사이즈|크기|으?로)$/, '')), names = [], clean = t => WHENS.reduce((x, re) => x.replace(re, WHEN), t);
+  const [word, ...rest] = kind(item, true, w => w), all = plain(text), mine = plain(item), extra = w => !mine.includes(bulk(w.replace(/(?:짜리|사이즈|크기|으?로)$/, ''))), names = [], clean = t => WHENS.reduce((x, re) => x.replace(re, WHEN), t);
   const other = words => { const name = nameOf(words.slice(-4), false); return name === null || (!!name && name.split(' ').some(extra) && !name.split(' ').some(w => WITH.test(w))); };
   const spell = w => [...w].join('\\s?').replace('.', '\\.'), own = [...rest, ...(mine.match(/\d+(?:\.\d+)?\s*[가-힣a-z]+/g) || []).map(w => w.replace(/\s/g, ''))].map(spell);
   const spots = word ? [...all.matchAll(new RegExp(`(?<![가-힣a-z\\d])${spell(word)}(?:(?:[\\s()[\\]/,]|맛|사이즈|크기|짜리|으?로){0,6}(?:${[...own, '케[이익잌]크?'].join('|')}))*`, 'g'))] : [], turn = Math.max(-1, ...[...all.matchAll(/말고|아니[고라다]|대신|바꿀|바꿔/g)].slice(-1).map(m => m.index)), kept = spots.filter(m => m.index > turn);
@@ -278,7 +281,7 @@ export function askRead(raw, note, today, sample = null, shot = false) {
   // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
   const text = str(note?.said) || raw, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
   let f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {};
-  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(text, shot), ...around(text, listed)] : [], said = names.find(x => x && differs(listed, x)) || '', way = differs(listed, said) || (names.includes(null) ? 'pair' : '');
+  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(text, shot), ...around(text, listed)] : [], said = names.find(x => x && differs(listed, x, text)) || '', way = differs(listed, said, text) || (names.includes(null) ? 'pair' : '');
   if (way) { maybe = { ...maybe, item: said || listed, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
   const v = { item: str(f.item), price: f.price ? String(f.price) : '', count: f.count ? String(f.count) : told ? '' : '1', date: str(f.date) || dayGuess(text, today), time: str(f.time) };
   const asks = ASK_FIELDS.filter(k => !v[k]);
