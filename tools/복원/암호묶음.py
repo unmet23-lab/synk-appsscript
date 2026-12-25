@@ -1,7 +1,7 @@
 # 복원 묶음 — 노트북을 잃어도 되살릴 수 있게, 정기 백업이 없던 것을 유호님 공개키로 암호화해 구글 드라이브 두 계정에 둔다(2026-11-09 유호님 「이대로 만들어」).
 # 평문은 디스크에 쓰지 않는다: tar → zstd → node 암호흐름.cjs(표준입력) → 임시 폴더의 .enc → 올리기 · 대조 → 임시 삭제. 비밀번호 · 토큰 값은 어디에도 찍지 않는다.
 #
-#   python -X utf8 -B tools/복원/암호묶음.py 전부                  매일 묶음 다섯(창고장부 · 비공개문서 · 작업기록 · 릴리스계보 · 대화기록)과 영수증
+#   python -X utf8 -B tools/복원/암호묶음.py 전부                  매일 묶음 다섯(창고장부 · 비공개문서 · 작업기록 · 릴리스계보 · 대화기록)과 영수증. 켠 지 두 시간이 안 됐으면 기다렸다 한다(바로 하려면 --지금)
 #   python -X utf8 -B tools/복원/암호묶음.py 열쇠                  열쇠만(바뀌었을 때만 실제로 만든다 — 30분 작업방식 회차가 부른다)
 #   python -X utf8 -B tools/복원/암호묶음.py 작업방식 [--거울 <폴더>]  거울 저장소의 지금 판을 zip(unmet23) · 암호 zip(77yuhbs)으로
 #   python -X utf8 -B tools/복원/암호묶음.py 목록 [<묶음>] [--이름]   올릴 양만 잰다(아무것도 올리지 않는다). --이름은 경로까지
@@ -22,6 +22,7 @@
 # 시험: python -X utf8 -B tests/암호묶음.test.py
 import argparse
 import base64
+import ctypes
 import datetime as dt
 import hashlib
 import io
@@ -70,6 +71,7 @@ WHOLE_DAILY_DAYS = 90
 # 열쇠 새 판은 바뀌어도 3시간에 한 번만 만든다. `.claude.json` · 사용 기록처럼 몇 분마다 바뀌는 파일이 있어 첫 시간에 판이 셋 쌓였다(30판이 15시간치).
 # 어떤 파일이 늘 바뀌는지 목록으로 가르면 진짜 열쇠를 빠뜨리게 되므로(11-09 GPT 검수) 시간으로만 막는다. 곧바로 올리려면 --지금.
 WHOLE_MIN_HOURS = 3
+AFTER_BOOT_SECONDS = 2 * 3600       # 매일 묶음은 노트북을 켠 지 이만큼 지난 뒤에 시작한다
 OTHER_PC_MARKER = '다른PC가앞섬'
 OUTSIDE_HOME = 'SYNK복원_집밖'
 # 디스크를 비우려고 D:로 옮긴 오래된 대화 기록. .claude/projects 아래 junction이 이리로 가리킨다.
@@ -1195,7 +1197,7 @@ class Context:
     sleep: object = time.sleep
     hold: object = None         # 참이면 새 조각을 만들지 않는다(휴대폰 핫스팟)
     allow_shrink: bool = False  # --줄어듦허용: 열쇠를 일부러 크게 줄였을 때만
-    force_now: bool = False     # --지금: 열쇠를 막 바꿔 3시간을 안 기다리고 올릴 때
+    force_now: bool = False     # --지금: 열쇠를 막 바꿔 3시간을 안 기다리고 올릴 때, 켠 직후에 매일 묶음을 바로 할 때
 
     def dest(self, name):
         return self.unmet23 if name == 'unmet23' else self.yuhbs
@@ -1980,6 +1982,21 @@ class Receipt:
         self.save(quiet=False)  # 끝 영수증은 못 쓰면 알려야 한다(감시가 낡은 「도는 중」을 보게 된다)
 
 
+def up_seconds():
+    """노트북을 켠 뒤 지난 초(잔 시간도 든다)."""
+    if os.name != 'nt':
+        return float('inf')
+    clock = ctypes.WinDLL('kernel32').GetTickCount64
+    clock.restype = ctypes.c_ulonglong
+    return clock() / 1000
+
+
+def wait_after_boot(ctx):
+    """밤새 굳었던 노트북을 켜면 놓친 예약이 한꺼번에 시작한다. 12-23에는 열여섯 개가 겹쳐 이 묶음만 3.7시간이 걸렸다. 건너뛰지 않고 늦춘다."""
+    while not ctx.stopped() and (left := AFTER_BOOT_SECONDS - up_seconds()) > 0:
+        ctx.sleep(min(left, 30))
+
+
 def keep_breathing(path, every=60):
     """부른 쪽(작업방식.cjs)이 기다리는 동안 그 영수증에 숨소리를 남긴다. 통합 감시는 15분 끊기면 중단으로 본다."""
     def loop():
@@ -2053,6 +2070,8 @@ def main(argv=None):
     names = ['열쇠'] if args.명령 == '열쇠' else (args.대상 or list(DAILY))
     # 열쇠만 도는 30분 회차는 매일 회차의 영수증을 덮지 않는다.
     receipt = Receipt(root / ('열쇠.json' if args.명령 == '열쇠' else '묶음.json'))
+    if args.명령 == '전부' and not args.지금:
+        wait_after_boot(ctx)
     issues, reports = [], {}
     for name in names:
         if ctx.stopped():

@@ -90,6 +90,9 @@ class Base(unittest.TestCase):
         os.environ['SYNK_복원_임시'] = str(self.base / 'temp')
         self.a, self.b = FakeDest(self.base / 'a'), FakeDest(self.base / 'b')
         self.ctx = M.Context(home=self.home, temp=M.Temp(self.home), unmet23=self.a, yuhbs=self.b, public_key=self.public, log=lambda *_: None, sleep=lambda *_: None)
+        up = mock.patch.object(M, 'up_seconds', lambda: float('inf'))  # 막 켠 PC에서 돌려도 기다리지 않게
+        up.start()
+        self.addCleanup(up.stop)
 
     def tearDown(self):
         os.environ.pop('SYNK_복원_임시', None)
@@ -3039,6 +3042,35 @@ class Order(Base):
             M.make_context, M.run_bundle, M.settle = real
             os.environ.pop('SYNK_복원_집', None)
         self.assertEqual(calls[-3:], ['대조대기', '창고장부', '대조대기'])
+
+    def test_daily_run_starts_two_hours_after_the_pc_is_switched_on(self):
+        receipt = M.state_root(self.home) / '묶음.json'
+        stop = self.ctx.stop_file = self.base / 'upload.stop'
+
+        def run(up, *argv, nap=0, stopped_at=None):
+            """켠 지 up초에 부른다. 묶음이 시작한 때(켠 뒤 초)와, 기다리는 동안 감시가 볼 상태, 끝난 뒤의 상태를 준다."""
+            clock, started, seen = [up], [], set()
+
+            def sleep(seconds):
+                seen.add(json.loads(receipt.read_text(encoding='utf-8'))['status'])
+                clock[0] += seconds + (nap if len(seen) == 1 and clock[0] == up else 0)
+                if stopped_at and clock[0] >= stopped_at:
+                    stop.write_text('{}', encoding='utf-8')
+            self.ctx.sleep = sleep
+            with mock.patch.dict(os.environ, {'SYNK_복원_집': str(self.home)}), mock.patch.object(M, 'make_context', lambda *a, **k: self.ctx), \
+                    mock.patch.object(M, 'run_bundle', lambda ctx, b, beat=None: started.append(clock[0]) or {'bundle': b.name, 'issues': []}), \
+                    mock.patch.object(M, 'settle', lambda *a, **k: None), mock.patch.object(M, 'up_seconds', lambda: clock[0]):
+                self.assertEqual(M.main(list(argv)), 0)
+            stop.unlink(missing_ok=True)
+            return (started or [None])[0], seen, json.loads((receipt.parent / ('열쇠.json' if argv[0] == '열쇠' else '묶음.json')).read_text(encoding='utf-8'))['status']
+
+        self.assertEqual(run(480, '전부'), (7200, {'running'}, 'success'))              # 켜고 8분
+        self.assertEqual(run(480, '전부', nap=3600), (7200, {'running'}, 'success'))    # 기다리다 한 시간 잠
+        self.assertEqual(run(480, '전부', nap=9000), (9510, {'running'}, 'success'))    # 두 시간을 넘겨 잠
+        self.assertEqual(run(7200, '전부'), (7200, set(), 'success'))
+        self.assertEqual(run(480, '전부', '--지금'), (480, set(), 'success'))
+        self.assertEqual(run(480, '열쇠'), (480, set(), 'success'))
+        self.assertEqual(run(480, '전부', stopped_at=600), (None, {'running'}, 'paused'))  # 기다리다 핫스팟으로 옮김
 
     def export(self, body):
         """가짜 원본창고 도구를 두고 매일 회차를 돌린다. 창고장부가 나가는 순간 폴더에 있던 복원 목록의 글을 준다(없으면 None)."""

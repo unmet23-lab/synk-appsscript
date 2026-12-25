@@ -255,14 +255,7 @@ def evaluate(item, receipt, now, lib, task=None, installed_at=None, repair=None,
     if not receipt:
         state = 'pending' if installed_at and not overdue(installed_at, now, max_age, record) else 'unknown'
         if state == 'unknown': codes.append('RECEIPT_MISSING')
-    # backup-command.py holds a run back for afterBootMinutes once the PC is started. That run is under way, and until it
-    # writes its own receipt the last one (old, or cut off when the PC hung) is not a backup that is late or broken.
-    ran = lib.instant((task or {}).get('lastRunAt'))
-    written = [t for t in (lib.instant(receipt.get(k)) for k in ('startedAt', 'heartbeatAt', 'checkedAt', 'finishedAt')) if t]
-    if ((task or {}).get('state') == 'Running' and ran and now - ran < dt.timedelta(minutes=item.get('afterBootMinutes') or 0)
-            and all(t < ran for t in written)):
-        state, codes, receipt = 'running', [], {}
-    slept, was_running = None, state == 'running' and bool(receipt)
+    slept, was_running = None, state == 'running'
     if was_running:
         heartbeat = lib.instant(receipt.get('heartbeatAt') or receipt.get('checkedAt') or receipt.get('startedAt'))
         start = lib.instant(receipt.get('startedAt'))
