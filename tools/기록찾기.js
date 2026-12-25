@@ -10,7 +10,7 @@
  *   메모 목록도 함께 본다. 하네스는 메모 목록의 앞 200줄과 25KB까지만 싣고 넘는 뒤쪽은 말없이 버린다.
  *
  *   node tools/기록찾기.js <낱말> [낱말…]        낱말이 모두 든 줄을 찾는다(영문 대소문자는 가리지 않는다)
- *   node tools/기록찾기.js --현재 <낱말> [--원문 "경로#앵커"] [--json]  작업 시작이나 재개 시 공용 원문의 범위를 짧게 본다. 명시 원문은 두 곳까지.
+ *   node tools/기록찾기.js --원문 "경로#자리" [더…]  긴 문서의 그 절을 통째로 본다. 자리는 제목이나 <a id="…">이고, #을 빼면 그 문서의 제목들을 보인다.
  *   node tools/기록찾기.js --또는 <낱말…>        낱말 가운데 하나라도 든 줄
  *   node tools/기록찾기.js --곳 결정,트랙 <낱말…>  찾을 곳을 고른다(결정 · 트랙 · 관문 · 현장 · 메모, 기본은 전부)
  *   node tools/기록찾기.js --줄 docs/_ops/결정.md:123 [더…]   그 줄을 통째로 본다
@@ -18,7 +18,7 @@
  *   node tools/기록찾기.js --메모점검            메모 목록이 한도 안인지, 목록과 파일이 맞는지, 메모가 가리키는 저장소 파일이 있는지
  *   공통: --모두(출력 한도 없이 다 보인다) · --json
  *
- * 종료 코드: 찾기는 늘 0. --메모점검은 메모 목록이 잘리거나 목록과 파일이 어긋나면 1.
+ * 종료 코드: 찾기는 늘 0. --메모점검은 메모 목록이 잘리거나 목록과 파일이 어긋나면 1. --원문은 없는 문서나 자리면 2.
  * 시험: node --test tests/기록찾기.test.js
  */
 const fs = require('fs');
@@ -276,6 +276,30 @@ function 줄보기(자리들) {
   return 줄.join('\n');
 }
 
+/** 문서 지도의 링크를 그대로 옮겨 적어도 열리게, 퍼센트 표기를 풀고 docs/ 아래도 찾는다. */
+function 원문보기(자리들) {
+  const { 절, 제목들 } = require('./lib/문서자리.js');
+  let 못찾음 = false;
+  const 줄 = 자리들.flatMap((주소) => {
+    const [길, ...뒤] = 주소.split('#').map((s) => { try { return decodeURIComponent(s); } catch { return s; } });
+    const 자리 = 뒤.join('#');
+    const 파일 = [path.resolve(뿌리, 길), path.resolve(뿌리, 'docs', 길), path.resolve(공용작업본(뿌리), 길)].find((p) => 길 && fs.existsSync(p) && fs.statSync(p).isFile());
+    if (!파일) { 못찾음 = true; return [`✗ ${길} — 이 저장소에 없는 문서다`]; }
+    const 본문 = 읽기(파일);
+    const 찾은 = 자리 && 절(본문, 자리);
+    if (!찾은) {
+      if (자리) 못찾음 = true;
+      return [자리 ? `✗ ${상대(파일)}에 #${자리} 자리가 없다. 있는 제목은 아래와 같다` : `── ${상대(파일)}의 제목`,
+        ...제목들(본문).map((t) => `${t.줄}  ${줄임(t.제목, 100)}  #${t.자리}`), ''];
+    }
+    let 보인 = 찾은.글.split('\n');
+    while (보인.length > 1 && 보인.join('\n').length > 출력한도) 보인 = 보인.slice(0, Math.floor(보인.length * 0.9));
+    const 남음 = 찾은.끝줄 - 찾은.첫줄 + 1 - 보인.length;
+    return [`── ${상대(파일)} ${찾은.첫줄}~${찾은.끝줄}행`, ...보인, ...(남음 ? [`… 이 절은 ${남음}줄이 더 있다. ${찾은.첫줄 + 보인.length}행부터 이어 읽는다.`] : []), ''];
+  });
+  return { 글: 줄.join('\n'), 못찾음 };
+}
+
 function 함정화면(오류) {
   const { 함정찾기, 자르기 } = require('./lib/함정찾기.js');
   const { 산카드들 } = require('./현장주입.js');
@@ -315,9 +339,9 @@ function rust실행파일() {
 function main() {
   const args = process.argv.slice(2);
   const 함정자리 = args.indexOf('--함정');   // 그 뒤는 화면에 뜬 오류 글이라 「--」로 시작해도 깃발이 아니다
-  const 오류 = 인자게이트('기록찾기', 함정자리 < 0 ? args : args.slice(0, 함정자리), ['--또는', '--곳', '--줄', '--메모점검', '--모두', '--json', '--현재', '--원문', '--함정']);
+  const 오류 = 인자게이트('기록찾기', 함정자리 < 0 ? args : args.slice(0, 함정자리), ['--또는', '--곳', '--줄', '--메모점검', '--모두', '--json', '--원문', '--함정']);
   if (오류) { console.error(오류); process.exit(2); }
-  if (!['--현재', '--원문', '--함정'].some((a) => args.includes(a)) && process.env.SYNK_RECORD_SEARCH_ENGINE !== 'node') {
+  if (!['--원문', '--함정'].some((a) => args.includes(a)) && process.env.SYNK_RECORD_SEARCH_ENGINE !== 'node') {
     const bin = rust실행파일();
     if (bin && fs.existsSync(bin)) {
       const { spawnSync } = require('node:child_process');
@@ -331,15 +355,12 @@ function main() {
     }
   }
   const json = args.includes('--json');
-  if (args.includes('--현재') || args.includes('--원문')) {
-    try {
-      const { values, positionals } = require('node:util').parseArgs({ args, allowPositionals: true,
-        options: { 현재: { type: 'boolean' }, 원문: { type: 'string', multiple: true, default: [] }, json: { type: 'boolean' } } });
-      if (!values.현재 || !positionals.length || values.원문.length > 2) throw Error('사용: node tools/기록찾기.js --현재 <낱말> [--원문 "경로#앵커"] [--json]');
-      const { 현재찾기, 현재화면 } = require('./lib/작업원문.js');
-      const r = 현재찾기(뿌리, positionals, values.원문);
-      console.log(json ? JSON.stringify(r) : 현재화면(r));
-    } catch (e) { console.error('현재 원문을 확인하지 못했습니다. ' + e.message); process.exitCode = 2; }
+  if (args.includes('--원문')) {
+    const 자리들 = args.filter((a) => !a.startsWith('--'));
+    if (!자리들.length) { console.error('볼 자리를 적는다 — node tools/기록찾기.js --원문 "docs/AI_운영원칙.md#비용과-권한"'); process.exit(2); }
+    const { 글, 못찾음 } = 원문보기(자리들);
+    console.log(글);
+    process.exitCode = 못찾음 ? 2 : 0;
     return;
   }
   if (args.includes('--함정')) {
