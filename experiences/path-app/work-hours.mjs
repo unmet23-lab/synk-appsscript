@@ -8,10 +8,10 @@
 import { MAX_TOPIK } from './study-shape.mjs';
 
 const POLICY = Object.freeze({
-  status: 'in-force', label: '시행 중', checkedAt: '2026-12-02',
+  status: 'in-force', label: '시행 중', checkedAt: '2026-12-25',
   sources: Object.freeze([
     Object.freeze({ title: 'Study in Korea 시간제 취업 안내', url: 'https://www.studyinkorea.go.kr/ko/life/residenceAndStayInfo.do' }),
-    Object.freeze({ title: '하이코리아 체류민원 자격별 안내 매뉴얼 2026-11-16판', url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' }),
+    Object.freeze({ title: '하이코리아 체류민원 자격별 안내 매뉴얼 2026-12-04판', url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' }),
     // 법령 열람 기록 날짜는 docs/시즌1_이야기지도_20261104.md §11-4에 따른다.
     Object.freeze({ title: '출입국관리법 제20조 체류자격 외 활동', checkedAt: '2026-11-05', url: 'https://www.law.go.kr/lsLinkProc.do?joNo=002000&lsClsCd=L&lsNm=%EC%B6%9C%EC%9E%85%EA%B5%AD%EA%B4%80%EB%A6%AC%EB%B2%95&mode=11' })
   ])
@@ -19,7 +19,7 @@ const POLICY = Object.freeze({
 
 const ANNOUNCEMENT = Object.freeze({
   status: 'announced', label: '계획 발표', title: '시간제 취업 허가 기준 개편',
-  announcedOn: '2026-10-07', effectiveOn: null, checkedAt: '2026-12-02',
+  announcedOn: '2026-10-07', effectiveOn: null, checkedAt: '2026-12-25',
   url: 'https://www.moj.go.kr/bbs/moj/182/611170/artclView.do'
 });
 

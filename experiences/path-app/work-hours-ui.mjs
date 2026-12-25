@@ -23,7 +23,7 @@ const detailsByReason = {
 
 const englishSources = {
   'Study in Korea 시간제 취업 안내': 'Study in Korea part-time work guide',
-  '하이코리아 체류민원 자격별 안내 매뉴얼 2026-11-16판': 'HiKorea residence manual (16 Nov 2026)',
+  '하이코리아 체류민원 자격별 안내 매뉴얼 2026-12-04판': 'HiKorea residence manual (4 Dec 2026)',
   '출입국관리법 제20조 체류자격 외 활동': 'Immigration Act, Article 20'
 };
 
