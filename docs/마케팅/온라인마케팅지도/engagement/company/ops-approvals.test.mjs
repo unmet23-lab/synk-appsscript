@@ -8,6 +8,7 @@ import {join,dirname,resolve} from 'node:path';
 import {Store} from './store.mjs';
 import {createOpsApprovalsService,normalizeOpsApprovalSnapshot,opsApprovalItem,opsApprovalLink,OPS_APPROVAL_KINDS,OPS_APPROVAL_LIMITS} from './ops-approvals.mjs';
 import {createOpsApprovalRoutes} from './ops-approval-routes.mjs';
+import {quoteBodyEnd,quoteFingerprint,sentByHand} from './inquiry-quote.mjs';
 
 const ORIGIN='https://workspace.example.test';
 const NOW=Date.parse('2026-12-07T03:00:00.000Z');
@@ -735,12 +736,17 @@ test('a preview candidate sends choose, and 다시 요청 opens a reason box tha
 });
 
 test('a refused decision shows the server message and reloads instead of pretending',async()=>{
-  const c=client({reply:async path=>{if(path==='/api/ops-approvals/decide')throw new Error('그 사이 내용이 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.');return served([item()]);}});
+  let refused=Object.assign(new Error('그 사이 내용이 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.'),{status:409});
+  const c=client({reply:async path=>{if(path==='/api/ops-approvals/decide')throw refused;return served([item()]);}});
   await c.load();
   c.click({oaAction:'approve',oaId:item().id});await tick();await tick();await tick();
   assert.match(c.notices.at(-1),/그 사이 내용이 바뀌었어요/);
   assert.equal(c.calls.filter(call=>call[0]==='/api/ops-approvals').length,2);
   assert.match(c.run('opsApprovalsBody()'),/data-oa-action="approve"/);
+  // 인터넷이 끊기면 브라우저의 영어 오류 대신 할 일을 알린다
+  refused=new TypeError('Failed to fetch');
+  c.click({oaAction:'approve',oaId:item().id});await tick();await tick();await tick();
+  assert.equal(c.notices.at(-1),'결정을 남기지 못했어요. 인터넷 연결을 확인하고 새로고침한 뒤 다시 해 주세요.');
 });
 
 test('empty states read plainly before the first sync and when nothing waits',async()=>{
@@ -1330,6 +1336,276 @@ test('12-13 a letter never folds while other long details still fold, and approv
   const after=trial.run('opsApprovalsBody()');
   assert.match(after,/시험 카드를 승인했어요. 메일은 나가지 않아요/);
   assert.equal(/이대로 보내기로 정했어요/.test(after),false);
+});
+
+// ── 그 자리에서 고쳐 보내기(12-25): 보통 답장은 고객 관리의 보내기 창에서 바로 나가고 서버가 카드를 「직접 보냄」으로 닫는다. 견적 답장은 글 칸에서 고친다 ──
+
+test('12-25 「직접 보냄」은 메일이 나간 뒤 서버만 적는다. 카드를 거절로 닫고 되돌리지 못하며, PC가 받아 정리한 뒤와 카드가 판에서 빠진 뒤에도 헷갈리게 보이지 않는다',t=>{
+  const f=fixture(t),card=inquiry(),only=()=>f.service.workspace(f.admin).items[0],close=(over={})=>f.service.closeByHand(f.admin,{id:card.id,fingerprint:card.fingerprint,...over});
+  push(f,[card]);
+  assert.throws(()=>f.service.decide(f.admin,{id:card.id,fingerprint:card.fingerprint,decision:'reject',feedback:sentByHand}),{status:400,code:'SYNK_OPS_INVALID'});
+  assert.throws(()=>f.service.closeByHand(f.member,card),{status:403});
+  assert.equal(close({fingerprint:'fp-old'}),false,'다시 쓴 카드는 건드리지 않는다');
+  assert.equal(only().pendingDecision,null);
+  assert.equal(close(),true);
+  const mine=only();
+  assert.deepEqual([mine.sentByHand,mine.pendingDecision.decision,mine.pendingDecision.feedback,mine.pendingDecision.canCancel],[true,'reject',sentByHand,false]);
+  assert.throws(()=>f.service.cancel(f.admin,{id:card.id,decisionId:mine.pendingDecision.decisionId}),{status:409,code:'SYNK_OPS_SENT_BY_HAND'});
+  assert.throws(()=>f.service.decide(f.admin,{id:card.id,fingerprint:card.fingerprint,decision:'approve'}),{status:409,code:'SYNK_OPS_ALREADY_DECIDED'});
+  // PC가 받아 가 정리하는 동안과 정리한 뒤에도 직접 보낸 카드라고 보인다
+  f.advance(1000);
+  const [told]=push(f,[card]).pendingDecisions;
+  assert.deepEqual([told.id,told.decision,told.feedback],[card.id,'reject',sentByHand]);
+  f.advance(1000);push(f,[card],{ackIds:[told.decisionId]});
+  assert.deepEqual([only().pcReceived,only().sentByHand],[true,true]);
+  f.advance(1000);push(f,[inquiry({status:'done_rejected'})]);
+  assert.equal(only().sentByHand,true);
+  assert.equal(close(),false,'이미 정리한 카드');
+  // PC가 받아 가기 전에 카드가 판에서 빠져도 「목록에 없는 결정」이라고 알리지 않는다. 할 일이 없는 결정이다
+  const g=fixture(t);
+  push(g,[card]);g.service.closeByHand(g.admin,card);g.advance(1000);push(g,[item()]);
+  assert.deepEqual(g.service.workspace(g.admin).orphanedDecisions,[]);
+  // 다른 종류의 카드와 시험 카드는 닫지 않는다
+  g.advance(1000);push(g,[item(),inquiry({id:'act:0a1b2c3d4f',fingerprint:'fp-test',meta:{daysSinceSent:0,test:true}})]);
+  assert.equal(g.service.closeByHand(g.admin,item()),false);
+  assert.equal(g.service.closeByHand(g.admin,{id:'act:0a1b2c3d4f',fingerprint:'fp-test'}),false);
+});
+
+test('12-25 문의 답장 카드의 「고쳐서 보내기」는 초안과 확인할 것을 담아 보내기 창을 열고, 그사이 바뀐 초안이면 까닭을 말하고 목록만 다시 읽는다',async()=>{
+  const card={inquiry:{id:'row-1',email:'made-up@example.test',revision:3},subject:'[SYNK] 답장',body:'Сайн байна уу?',checks:['교육 인원을 확인해 주세요.'],card:{id:inquiry().id,fingerprint:'fp-inquiry'},together:[{id:'row-2',revision:1}]};
+  let failed=null,wait=null;
+  const c=client({reply:async path=>{
+    if(!path.startsWith('/api/crm/reply-card?'))return served([inquiry(),item()]);
+    if(wait)await wait;
+    if(failed)throw failed;
+    return card;
+  }}),press=async()=>{c.click({oaAction:'edit',oaId:inquiry().id});for(let i=0;i<5;i++)await tick();};
+  await c.load();
+  // 보내기 창이 없는 화면에는 눌러도 아무 일 없는 단추를 두지 않는다
+  assert.doesNotMatch(c.run('opsApprovalsBody()'),/고쳐서 보내기/);
+  const opened=[];c.context.crmOpenInquirySendModal=(id,given)=>opened.push(JSON.parse(JSON.stringify([id,given])));
+  const body=c.run('opsApprovalsBody()');
+  assert.deepEqual([...body.matchAll(/data-oa-action="([a-z]+)" data-oa-id="act:0a1b2c3d4e"[^>]*>([^<]*)</g)].map(hit=>hit.slice(1)),[['approve','이대로 보내기'],['edit','고쳐서 보내기'],['reject','보내지 않기']]);
+  assert.doesNotMatch(body,/data-oa-action="edit" data-oa-id="reels-dm/,'다른 종류의 카드에는 없다');
+  await press();
+  assert.deepEqual(c.calls.at(-1),['/api/crm/reply-card?id=act%3A0a1b2c3d4e&fingerprint=fp-inquiry']);
+  assert.deepEqual(opened,[['row-1',{row:card.inquiry,subject:card.subject,body:card.body,checks:card.checks,card:card.card,together:card.together}]]);
+  assert.equal(c.calls.some(call=>/decide/.test(call[0])),false,'여는 것만으로는 아무것도 정하거나 보내지 않는다');
+  assert.doesNotMatch(c.run('opsApprovalsBody()'),/aria-busy="true"/,'창을 연 뒤 카드가 잠긴 채로 남지 않는다');
+  failed=Object.assign(new Error('이 초안을 쓴 뒤 문의가 바뀌었거나 이미 답한 문의예요.'),{status:409,code:'SYNK_REPLY_CARD_CHANGED'});
+  await press();
+  assert.equal(opened.length,1);assert.ok(c.notices.includes(failed.message),c.notices.join(' / '));
+  assert.equal(c.calls.at(-1)[0],'/api/ops-approvals');
+  failed=new TypeError('Failed to fetch');
+  await press();
+  assert.equal(opened.length,1);assert.equal(c.notices.at(-1),'초안을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
+  // 읽는 사이 다른 화면으로 옮겼으면 그 화면 위에 창을 띄우지 않는다
+  failed=null;let go;wait=new Promise(done=>{go=done;});
+  await press();c.context.state.tab='home';go();for(let i=0;i<5;i++)await tick();
+  assert.equal(opened.length,1);
+  // 읽는 사이 명령창 같은 다른 창을 열었으면 그 위에 덮어 열지 않는다
+  let layer=true;c.context.wsLayerOpen=()=>layer;c.context.state.tab='ops-approvals';wait=null;
+  await press();assert.equal(opened.length,1);
+  layer=false;await press();assert.equal(opened.length,2);
+  // 시험 카드는 이어진 문의가 기능 점검 행이라 두지 않는다
+  const trial=client({reply:()=>served([inquiry({meta:{daysSinceSent:0,test:true}})])});
+  trial.context.crmOpenInquirySendModal=()=>{};await trial.load();
+  assert.doesNotMatch(trial.run('opsApprovalsBody()'),/고쳐서 보내기/);
+});
+
+test('12-25 「보내기 전에 확인할 것」은 글을 바꾸지 않고 굵게 보이고, 문의 답장이 아닌 카드와 그 줄이 없는 카드는 그대로다',async()=>{
+  const detail='찾은 맥락\n값을 <물으셨어요>.\n\n보내기 전에 확인할 것\n- 정해 둔 것과 달라요. 답장에는 $& 3일, 정한 것은 10일\n- 인원을 확인해 주세요.\n\n보낼 제목\n[SYNK] 답장\n\n보낼 본문\n안녕하세요.\n보내기 전에 확인할 것\n\n보낼 제목\n끝';
+  const c=client({reply:()=>served([inquiry({detail}),item({detail})])});await c.load();
+  const body=c.run('opsApprovalsBody()'),texts=[...body.matchAll(/<div class="oa-detail-text[^"]*" id="([^"]+)">([\s\S]*?)<\/div>/g)].map(hit=>[hit[1],hit[2]]),plain=detail.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const letter=texts.find(([id])=>id.includes('act_'))[1],other=texts.find(([id])=>!id.includes('act_'))[1];
+  assert.equal(letter.replace(/<\/?strong[^>]*>/g,''),plain,'글은 한 자도 바뀌지 않는다');
+  assert.deepEqual([...letter.matchAll(/<strong class="oa-detail-check">([\s\S]*?)<\/strong>/g)].map(hit=>hit[1]),['보내기 전에 확인할 것\n- 정해 둔 것과 달라요. 답장에는 $&amp; 3일, 정한 것은 10일\n- 인원을 확인해 주세요.']);
+  assert.equal(other,plain);
+  const none=client({reply:()=>served([inquiry()])});await none.load();
+  assert.doesNotMatch(none.run('opsApprovalsBody()'),/oa-detail-check/);
+});
+
+test('12-25 직접 보낸 답장의 카드는 「직접 보냄」으로 보이고 되돌리기도 「바로 나가요」도 없으며, 보내기 창에서 메일이 나가면 승인함을 다시 읽는다',async()=>{
+  const mark=(over,pending)=>{const box=served([{...inquiry(over),pendingDecision:pending}]);box.items[0].sentByHand=true;return box;};
+  const decision={decisionId:'77777777-7777-4777-8777-777777777777',decision:'reject',choiceIndex:null,feedback:sentByHand,decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:false};
+  const waiting=client({reply:()=>mark({},decision)});await waiting.load();
+  const body=waiting.run('opsApprovalsBody()');
+  assert.match(body,/<span class="oa-status is-ok">직접 보냄<\/span>/);
+  assert.match(body,/<b>직접 보냈어요<\/b><span class="oa-decided-reason">이미 나간 메일이라 되돌릴 수 없어요\. 이 초안은 다시 나가지 않아요\.<\/span>/);
+  assert.doesNotMatch(body,/되돌리기<|보내지 않기로|손님 메일로 바로 나가요|data-oa-action="(?:approve|cancel|edit)"/);
+  assert.equal(/[·—]/.test(body.replace(/<[^>]+>/g,' ')),false);
+  const done=client({reply:()=>mark({status:'done_rejected'},null)});await done.load();
+  assert.match(done.run('opsApprovalsBody()'),/<span class="oa-status is-ok">직접 보냄<\/span>/);
+  const before=done.calls.length;done.run('opsApprovalsReplySent()');for(let i=0;i<4;i++)await tick();
+  assert.deepEqual(done.calls.slice(before).map(call=>call[0]),['/api/ops-approvals']);
+  const staff=client({user:{id:'m',role:'member'}});staff.run('opsApprovalsReplySent()');await tick();
+  assert.equal(staff.calls.length,0,'승인함을 보지 못하는 분의 화면은 읽지 않는다');
+});
+
+test('12-25 견적 답장은 글 칸에서 고친 글을 최종 확인에 그대로 보인 뒤에만 보내고, 고치지 않으면 예전과 같은 요청을 보내며, 고칠 것이 있으면 까닭을 말한다',async()=>{
+  const first='안녕하세요.\n요청하신 견적을 보내 드려요.',edited='안녕하세요.\n요청하신 견적과 일정을 함께 보내 드려요.';
+  const quote={v:1,number:'SQ-0123456789AB',date:'2026-12-25',lang:'ko',binding:'a'.repeat(64),lines:[{kind:'name',qty:3,people:0,minutes:0,amount:30000}]};
+  const card=inquiry({id:'act:0a1b2c3d50',title:'견적 답장 초안',summary:'',fingerprint:quoteFingerprint('iq3:'+'e'.repeat(40),quote),meta:{quote},
+    detail:`찾은 맥락\n이름 선물 견적을 물으셨어요.\n\n보낼 제목\n[SYNK] 요청하신 견적\n\n보낼 본문\n${first}\n${quoteBodyEnd}`});
+  const proof='c'.repeat(64),replyProof='d'.repeat(64),view={ok:true,filename:'SYNK-Quote.pdf',quoteAmounts:[30000],quoteProof:proof,appendix:'견적 명세',pdfBase64:'JVBERi0xLjQ='};
+  let pending=null,wrong='';
+  const c=client({reply:async(path,body)=>{
+    if(path==='/api/ops-approvals/quote-preview'){
+      if(wrong)throw Object.assign(new Error(wrong),{status:400,code:'SYNK_QUOTE_REPLY'});
+      return {...view,...(body.replyBody===undefined?{}:{replyBody:body.replyBody,replyProof})};
+    }
+    if(path==='/api/ops-approvals/decide'){pending={decisionId:'88888888-8888-4888-8888-888888888888',decision:'approve',choiceIndex:null,feedback:'',decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:true,quoteAmounts:[30000],...(body.replyProof?{quoteReply:edited}:{})};return {ok:true,decision:pending};}
+    if(path==='/api/ops-approvals/cancel'){pending=null;return {ok:true,cancelled:true};}
+    return served([{...card,pendingDecision:pending}]);
+  }});
+  c.context.crmOpenInquirySendModal=()=>{};
+  const body=()=>c.run('opsApprovalsBody()'),press=async oaAction=>{c.click({oaAction,oaId:card.id});for(let i=0;i<6;i++)await tick();};
+  const asked=path=>c.calls.filter(call=>call[0]==='/api/ops-approvals/'+path).map(call=>call[1]),box=()=>/<textarea[^>]*data-oa-quote-reply="act:0a1b2c3d50"[^>]*>([^<]*)<\/textarea>/.exec(body())?.[1];
+  await c.load();
+  assert.doesNotMatch(body(),/고쳐서 보내기/,'견적 답장은 금액 확인과 PDF를 거치는 이 카드에서만 나간다');
+  assert.match(body(),/data-oa-action="quote-reply-open"[^>]*>답장 글 고치기</);
+  assert.equal(box(),undefined,'글 칸은 누르기 전에는 접혀 있다');
+  // 고치지 않고 보내면 요청이 예전과 같다
+  await press('quote-preview');
+  assert.deepEqual(asked('quote-preview'),[{id:card.id,fingerprint:card.fingerprint,quoteAmounts:[30000]}]);
+  assert.doesNotMatch(body(),/고친 답장 글이 아래처럼 나가요/);
+  await press('quote-send');
+  assert.deepEqual(asked('decide'),[{id:card.id,fingerprint:card.fingerprint,decision:'approve',quoteAmounts:[30000],quoteProof:proof}]);
+  assert.match(body(),/<b>이대로 보내기로 정했어요<\/b>/);assert.doesNotMatch(body(),/고친 답장 글로 보내요/);
+  await press('cancel');
+  // 고친 글은 최종 확인에 그대로 보이고, 그 글의 표시를 승인에 싣는다
+  await press('quote-reply-open');
+  assert.equal(box(),first);
+  c.input({oaQuoteReply:card.id,oaQuoteFingerprint:'iq4:old'},'옛 카드에 쓰던 글');assert.equal(box(),first,'지문이 바뀌기 전에 그린 칸의 글은 적지 않는다');
+  const calls=c.calls.length;c.input({oaQuoteReply:card.id,oaQuoteFingerprint:card.fingerprint},edited);await tick();
+  assert.equal(c.calls.length,calls,'쓰는 동안에는 아무것도 보내지 않는다');
+  wrong='답장 글에 금액이 적혀 있어요. 금액은 견적 금액 칸에만 적어 주세요.';
+  await press('quote-preview');
+  assert.match(body(),new RegExp(`role="alert">${wrong}`));assert.equal(box(),edited,'쓰던 글은 남는다');
+  wrong='';await press('quote-preview');
+  assert.deepEqual(asked('quote-preview').at(-1),{id:card.id,fingerprint:card.fingerprint,quoteAmounts:[30000],replyBody:edited});
+  assert.match(body(),/고친 답장 글이 아래처럼 나가요\. 견적 명세는 바로 뒤에 이어져요\.<\/p><div class="oa-quote-appendix">안녕하세요\.\n요청하신 견적과 일정을 함께 보내 드려요\.<\/div>\s*<div class="oa-quote-appendix">견적 명세<\/div>/);
+  await press('quote-send');
+  assert.deepEqual(asked('decide').at(-1),{id:card.id,fingerprint:card.fingerprint,decision:'approve',quoteAmounts:[30000],quoteProof:proof,replyProof});
+  assert.match(body(),/<b>고쳐서 보내기로 정했어요<\/b>[\s\S]*고친 답장 글로 보내요\.<\/p><div class="oa-quote-appendix">안녕하세요\.\n요청하신 견적과 일정을/);
+  // 회수하면 고친 글에서 이어 쓰고, 처음 글로 되돌리면 고치지 않은 것과 같다
+  await press('cancel');
+  assert.equal(box(),edited);
+  await press('quote-reply-reset');
+  assert.equal(box(),undefined);
+  await press('quote-preview');
+  assert.deepEqual(asked('quote-preview').at(-1),{id:card.id,fingerprint:card.fingerprint,quoteAmounts:[30000]});
+  assert.equal(/[·—]/.test(body().replace(/<[^>]+>/g,' ')),false);
+  // 글 칸을 새로 열면 커서가 글 끝에 있다. 까닭을 읽고 돌아올 때도 앞에서 다시 쓰지 않게 한다
+  const field={dataset:{oaQuoteReply:card.id,oaKey:'quote-reply:'+card.id},value:first,focus(){this.focused=true;},setSelectionRange(...at){this.at=at;}};
+  const root={contains:()=>false,querySelector:sel=>sel===`[data-oa-key="quote-reply:${card.id}"]`?field:null};
+  const screen=client({reply:()=>served([card]),querySelector:sel=>sel==='[data-oa-root]'?root:null});await screen.load();
+  screen.click({oaAction:'quote-reply-open',oaId:card.id});await tick();
+  assert.deepEqual([field.focused,field.at],[true,[first.length,first.length]]);
+  // 서버가 고친 글을 받지 못한 옛 판이면 글은 돌려주지 않는다. 표시 없는 고친 글은 받지 않는다
+  assert.equal(c.run(`oaQuotePreviewResult(${JSON.stringify({...view,replyBody:edited})},[30000])`),null);
+});
+
+test('12-25 견적의 「보내지 않기」를 되돌리면 적던 금액과 글에서 이어 쓰고, 초안이 새로 바뀌면 고치시던 글은 목록 위에 남아 복사하거나 지울 수 있다',async()=>{
+  const first='안녕하세요.\n요청하신 견적을 보내 드려요.',edited='안녕하세요.\n견적과 <일정>을 함께 보내 드려요.';
+  const quoteCard=(seed,text=first)=>{const quote={v:1,number:'SQ-0123456789AB',date:'2026-12-25',lang:'ko',binding:seed.repeat(64),lines:[{kind:'name',qty:3,people:0,minutes:0,amount:30000}]};
+    return inquiry({id:'act:0a1b2c3d50',title:'견적 답장 초안',summary:'',fingerprint:quoteFingerprint('iq3:'+seed.repeat(40),quote),meta:{quote},detail:`보낼 제목\n[SYNK] 요청하신 견적\n\n보낼 본문\n${text}\n${quoteBodyEnd}`});};
+  let card=quoteCard('a'),pending=null;
+  const c=client({reply:async(path,body)=>{
+    if(path==='/api/ops-approvals/quote-preview')throw Object.assign(new Error('답장 글에 금액이 적혀 있어요.'),{status:400,code:'SYNK_QUOTE_REPLY'});
+    if(path==='/api/ops-approvals/decide'){pending={decisionId:'99999999-9999-4999-8999-999999999999',decision:body.decision,choiceIndex:null,feedback:body.feedback||'',decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:true};return {ok:true,decision:pending};}
+    if(path==='/api/ops-approvals/cancel'){pending=null;return {ok:true,cancelled:true};}
+    return served(card?[{...card,pendingDecision:pending}]:[]);
+  }});
+  const body=()=>c.run('opsApprovalsBody()'),press=async(oaAction,more={})=>{c.click({oaAction,oaId:'act:0a1b2c3d50',...more});for(let i=0;i<6;i++)await tick();};
+  const box=()=>/<textarea[^>]*data-oa-quote-reply="act:0a1b2c3d50"[^>]*>([^<]*)<\/textarea>/.exec(body())?.[1],amount=()=>/<input[^>]*data-oa-quote-input="act:0a1b2c3d50"[^>]*>/.exec(body())?.[0].match(/ value="([^"]*)"/)?.[1];
+  const write=text=>c.input({oaQuoteReply:'act:0a1b2c3d50',oaQuoteFingerprint:card.fingerprint},text),shown=escapeHtml(edited);
+  await c.load();await press('quote-reply-open');write(edited);
+  c.input({oaQuoteInput:'act:0a1b2c3d50',oaQuoteIndex:'0',oaQuoteFingerprint:card.fingerprint},'28000');
+  assert.deepEqual([box(),amount()],[shown,'28000']);
+  // 까닭을 읽고 글을 고치기 시작하면 앞의 까닭은 사라진다
+  await press('quote-preview');assert.match(body(),/role="alert">답장 글에 금액이 적혀 있어요\./);
+  write(edited+' ');write(edited);assert.doesNotMatch(body(),/답장 글에 금액이 적혀 있어요/);
+  await press('reject');if(!pending)await press('feedback-send');
+  assert.equal(pending?.decision,'reject');assert.equal(box(),undefined);assert.doesNotMatch(body(),/oa-quote-lost/,'보내지 않기로 한 글을 남은 글이라 하지 않는다');
+  await press('cancel');
+  assert.deepEqual([box(),amount()],[shown,'28000']);assert.doesNotMatch(body(),/oa-quote-notice/);
+  // 문의가 바뀌어 새 초안이 오면 쓰던 글은 새 카드에 섞지 않고 목록 위에 둔다
+  card=quoteCard('b','안녕하세요.\n새로 쓴 견적이에요.');await c.load();
+  assert.match(body(),new RegExp(`<section class="oa-quote-lost"><h2>고치시던 답장 글</h2><p[^>]*>[^<]+</p><div class="oa-quote-appendix">${shown}</div>`));
+  assert.ok(body().includes(`data-action="copy" data-value="${shown}">글 복사</button>`));
+  assert.ok(c.notices.at(-1).includes('승인함 맨 위에 남겨 두었어요'));
+  await press('quote-reply-open');assert.equal(box(),'안녕하세요.\n새로 쓴 견적이에요.');
+  await c.load();assert.equal((body().match(/oa-quote-lost/g)||[]).length,1,'같은 글을 거듭 남기지 않는다');
+  assert.equal(/[·—]/.test(body().replace(/<[^>]+>/g,' ')),false);
+  await press('lost-close',{oaIndex:'0'});assert.doesNotMatch(body(),/oa-quote-lost/);
+  // 고치지 않은 글은 남기지 않고, 카드가 사라져도 고친 글은 남는다. 다른 분이 들어오면 보이지 않는다
+  card=quoteCard('c');await c.load();assert.doesNotMatch(body(),/oa-quote-lost/);
+  await press('quote-reply-open');write(edited);card=null;await c.load();assert.match(body(),/oa-quote-lost/);
+  c.context.state.user={id:'u2',role:'admin'};await c.load();assert.doesNotMatch(body(),/oa-quote-lost/);
+});
+
+test('12-25 고친 견적을 승인한 답만 끊겨도 고친 글을 남은 글이라 하지 않고, 보내지 않기를 되돌리면 비워 둔 금액 칸까지 그대로다',async()=>{
+  const id='act:0a1b2c3d51',first='안녕하세요.\n요청하신 견적을 보내 드려요.',edited='안녕하세요.\n이름과 교육의 견적을 함께 보내 드려요.',gone=()=>Object.assign(new TypeError('Failed to fetch'));
+  const quoteCard=(seed,text=first)=>{const quote={v:1,number:'SQ-0123456789AB',date:'2026-12-25',lang:'ko',binding:seed.repeat(64),lines:[{kind:'name',qty:3,people:0,minutes:0,amount:30000},{kind:'hotel',qty:0,people:8,minutes:75,amount:56780}]};
+    return inquiry({id,title:'견적 답장 초안',summary:'',fingerprint:quoteFingerprint('iq3:'+seed.repeat(40),quote),meta:{quote},detail:`보낼 제목\n[SYNK] 요청하신 견적\n\n보낼 본문\n${text}\n${quoteBodyEnd}`});};
+  const start=async(sentReply=edited)=>{
+    let card=quoteCard('a'),pending=null,lost=false,taken=null;
+    const c=client({reply:async(path,sent)=>{
+      if(path==='/api/ops-approvals/quote-preview')return {ok:true,appendix:'견적 명세',filename:'SYNK-Quote.pdf',pdfBase64:'JVBERi0x',quoteProof:'a'.repeat(64),quoteAmounts:sent.quoteAmounts,...(sent.replyBody?{replyBody:sent.replyBody,replyProof:'b'.repeat(64)}:{})};
+      if(path==='/api/ops-approvals/decide'){
+        pending={decisionId:'99999999-9999-4999-8999-999999999999',decision:sent.decision,choiceIndex:null,feedback:sent.feedback||'',decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:true,...(sent.quoteAmounts?{quoteAmounts:sent.quoteAmounts,...(sentReply?{quoteReply:sentReply}:{})}:{})};
+        if(taken){card={...card,...taken};pending=null;}
+        if(lost)throw gone();return {ok:true,decision:pending};
+      }
+      if(path==='/api/ops-approvals/cancel'){pending=null;return {ok:true,cancelled:true};}
+      return served([{...card,pendingDecision:pending}]);
+    }});
+    const press=async oaAction=>{c.click({oaAction,oaId:id});for(let i=0;i<8;i++)await tick();},html=()=>c.run('opsApprovalsBody()');
+    const amounts=()=>[...html().matchAll(/<input[^>]*data-oa-quote-input[^>]*>/g)].map(m=>/ value="([^"]*)"/.exec(m[0])[1]),box=()=>/<textarea[^>]*data-oa-quote-reply[^>]*>([^<]*)<\/textarea>/.exec(html())?.[1];
+    await c.load();await press('quote-reply-open');c.input({oaQuoteReply:id,oaQuoteFingerprint:card.fingerprint},edited);
+    return {c,press,html,amounts,box,amount:(index,text)=>c.input({oaQuoteInput:id,oaQuoteIndex:String(index),oaQuoteFingerprint:card.fingerprint},text),set:next=>{if('lost' in next)lost=next.lost;if(next.card)card=next.card;if(next.taken)taken=next.taken;}};
+  };
+  {
+    const f=await start();await f.press('quote-preview');f.set({lost:true});await f.press('quote-send');await f.c.load();
+    assert.match(f.html(),/data-oa-action="cancel"/,'시험 전제: 답은 끊겼지만 승인은 남았다');assert.doesNotMatch(f.html(),/oa-quote-lost/);assert.ok(!f.c.notices.some(text=>/그사이 바뀌었어요/.test(text)),JSON.stringify(f.c.notices));
+    f.set({lost:false});await f.press('cancel');assert.equal(f.box(),edited,'되돌리면 고친 글에서 이어 쓴다');
+  }
+  // 답이 끊긴 사이 PC가 그 승인을 받아 갔으면 서버에는 결정이 남아 있지 않다. 고친 글은 그 승인에 실려 나갔으니 남은 글이 아니다
+  for(const taken of [{pcReceived:true},{status:'executing'},{status:'done'}]){
+    const f=await start();await f.press('quote-preview');f.set({lost:true,taken});await f.press('quote-send');await f.c.load();
+    assert.doesNotMatch(f.html(),/oa-quote-lost/,JSON.stringify(taken));assert.ok(!f.c.notices.some(text=>/그사이 바뀌었어요/.test(text)),JSON.stringify(f.c.notices));
+  }
+  // 승인이 서버에 닿지 못한 채 새 초안으로 바뀌었거나 다른 창에서 건너뛴 카드면 고친 글은 나가지 않았다. 목록 위에 남긴다
+  for(const taken of [{status:'superseded'},{status:'done_rejected'}]){
+    const f=await start();await f.press('quote-preview');f.set({lost:true,taken});await f.press('quote-send');await f.c.load();
+    assert.match(f.html(),/oa-quote-lost/,JSON.stringify(taken));assert.ok(f.c.notices.at(-1).includes('승인함 맨 위에 남겨 두었어요'));
+  }
+  {
+    // 다른 창에서 처음 글로 먼저 승인했으면 이 창에서 고치던 글은 나가지 않는다. 그 글은 남겨 둔다
+    const f=await start('');await f.press('quote-preview');f.set({lost:true});await f.press('quote-send');await f.c.load();
+    assert.match(f.html(),/oa-quote-lost/);assert.ok(f.c.notices.at(-1).includes('승인함 맨 위에 남겨 두었어요'));
+  }
+  {
+    const f=await start();f.amount(0,'28000');f.amount(1,'');await f.press('reject');await f.press('feedback-send');await f.press('cancel');
+    assert.deepEqual([f.amounts(),f.box()],[['28000',''],edited]);
+    // 보내지 않기를 누른 뒤 새 초안이 오면 고친 글은 목록 위에 남는다
+    await f.press('reject');await f.press('feedback-send');assert.doesNotMatch(f.html(),/oa-quote-lost/);
+    f.set({card:quoteCard('b','안녕하세요.\n새로 쓴 견적이에요.')});await f.c.load();assert.match(f.html(),/oa-quote-lost/);
+  }
+});
+
+test('12-25 견적 답장 글을 한글로 치는 도중에는 승인함을 다시 그리지 않고, 그 글자를 다 친 뒤 한 번 그린다',async()=>{
+  const field={},fake=fakeRoot(),timers=[];fake.root.contains=target=>target===field;
+  const c=client({reply:()=>served([inquiry()]),querySelector:sel=>sel==='[data-oa-root]'?fake.root:null,timers:{setTimeout:(fn,ms)=>{if(!ms)timers.push(fn);return 0;},clearTimeout(){}}});
+  await c.load();for(const fn of timers.splice(0))fn();
+  const drawn=fake.writes.body;assert.ok(drawn>0);
+  c.context.workspaceRepaint={composing:field};
+  c.run('opsApprovalsPaint();opsApprovalsPaint()');assert.equal(fake.writes.body,drawn);
+  c.context.workspaceRepaint.composing=null;c.fire('compositionend');assert.equal(timers.length,1);timers.pop()();
+  assert.equal(fake.writes.body,drawn+1);
+  c.fire('compositionend');assert.equal(timers.length,0,'밀린 것이 없으면 그리지 않는다');
+  c.context.workspaceRepaint.composing={};c.run('opsApprovalsPaint()');assert.equal(fake.writes.body,drawn+2,'다른 칸에서 치는 것은 승인함과 상관없다');
 });
 
 // ── 영업 첫 연락(12-14, docs/마케팅/마케팅봇_첫연락_구현설계_20261214.md) ──

@@ -101,25 +101,26 @@ export function 몫풀기(r) {
   };
 }
 
-/** codex app-server에 몫을 묻는다(토큰 0). 못 읽으면 null. */
-export function 몫읽기({ bin, 홈, codexHome, 시간ms = 20000 }) {
+/** codex app-server에 몫을 묻는다(토큰 0). 못 읽으면 null이고, 까닭 한 줄을 못읽은까닭에 넘긴다(다시 로그인할 일인지 가르려고). */
+export function 몫읽기({ bin, 홈, codexHome, 시간ms = 20000, 못읽은까닭 = () => {} }) {
   return new Promise((resolve) => {
     const [command, argv] = 명령꼴(codex경로(bin), ['app-server']);
     let 버퍼 = '', 끝 = false, child = null;
-    const 마침 = (값) => {
+    const 마침 = (값, 까닭 = null) => {
       if (끝) return;
       끝 = true; clearTimeout(시계);
+      if (값 == null) 못읽은까닭(까닭 || '답에 사용량이 없음');
       try { child?.stdin.end(); } catch { /* 닫힘 */ }
       try { child?.kill(); } catch { /* 끝남 */ }
       resolve(값);
     };
-    const 시계 = setTimeout(() => 마침(null), 시간ms);
+    const 시계 = setTimeout(() => 마침(null, `${Math.round(시간ms / 1000)}초 안에 답이 없음`), 시간ms);
     const 보내기 = (m) => { try { child.stdin.write(JSON.stringify(m) + '\n'); } catch { /* 닫힘 */ } };
     try {
       child = spawn(command, argv, { env: 환경(홈, codexHome), cwd: os.tmpdir(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
-    } catch { 마침(null); return; }
-    child.on('error', () => 마침(null));
-    child.on('close', () => 마침(null));
+    } catch (e) { 마침(null, `실행하지 못함(${e?.code || '모름'})`); return; }
+    child.on('error', (e) => 마침(null, `실행하지 못함(${e?.code || '모름'})`));
+    child.on('close', (code) => 마침(null, `답하기 전에 끝남(끝 코드 ${code ?? '없음'})`));
     child.stdin.on('error', () => { /* 먼저 끝난 자식 */ });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d) => {
@@ -130,7 +131,7 @@ export function 몫읽기({ bin, 홈, codexHome, 시간ms = 20000 }) {
         버퍼 = 버퍼.slice(i + 1);
         let m; try { m = JSON.parse(줄); } catch { continue; }
         if (m.id === 0) { 보내기({ method: 'initialized' }); 보내기({ id: 1, method: 'account/rateLimits/read', params: {} }); }
-        else if (m.id === 1) 마침(m.error ? null : 몫풀기(m.result));
+        else if (m.id === 1) 마침(m.error ? null : 몫풀기(m.result), m.error ? `오류 ${m.error.code ?? ''} ${m.error.message || ''}`.trim() : null);
       }
     });
     보내기({ id: 0, method: 'initialize', params: { clientInfo: { name: 'synk-collect', title: 'SYNK 수집 서버', version: '1.0.0' } } });
@@ -156,7 +157,8 @@ export async function 계정고르기({ 계정들, 문턱값, 홈, bin, 지금, 
     if (막힘?.login === false) { 본.push({ 이름, 로그인: false, 막힘: 'LOGIN_EXPIRED' }); continue; }
     로그인수 += 1;
     if (막힘?.until && 막힘.until > 지금) { 본.push({ 이름, 막힘: 'QUOTA', until: 막힘.until }); 이른(막힘.until); continue; }
-    const 몫 = await 몫읽기함수({ bin, 홈, codexHome: 자리 });
+    let 까닭 = null;
+    const 몫 = await 몫읽기함수({ bin, 홈, codexHome: 자리, 못읽은까닭: (글) => { 까닭 = 글; } });
     if (몫?.시간부족) {
       시간부족 = true;
       본.push({ 이름, 몫: null, 시간부족: true });
@@ -164,7 +166,7 @@ export async function 계정고르기({ 계정들, 문턱값, 홈, bin, 지금, 
     }
     if (몫 == null || (몫.reached !== true && (몫.weeklyUsedPct == null || 몫.손상창))) {
       읽기실패수 += 1;
-      본.push({ 이름, 몫: null, 읽기실패: true });
+      본.push({ 이름, 몫: null, 읽기실패: true, 까닭: 까닭 || (몫 ? '사용량 칸이 비었음' : null) });
       continue;
     }
     본.push({ 이름, 몫 });

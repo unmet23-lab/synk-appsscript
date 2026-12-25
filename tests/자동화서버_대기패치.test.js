@@ -7,7 +7,7 @@ const {
 } = require('./자동화서버_대기패치_시험도구.cjs');
 
 test('관문자체수정검사: 관문 · 핵심 자동화 경로는 GATE_SELF_MODIFICATION, 일반 앱 코드는 통과', () => {
-  for (const f of ['tools/lib/git-publish-core.cjs', 'tools/운영사본.js', 'tools/시안승인.js', 'tools/자동화서버/받기.cjs', 'package.json', 'tools/검수묶음.mjs',
+  for (const f of ['tools/lib/git-publish-core.cjs', 'tools/운영사본.js', 'tools/시안승인.js', 'tools/자동화서버/받기.cjs', 'package.json', 'tools/검수.mjs', 'tools/검수지시문/공통.md',
     'package-lock.json', 'tools/바로올리기.js', 'tools/관련시험.js', 'tools/공개검사.js', 'tools/짝검사.js', 'tools/공개.js', 'tools/고르심장부.js', 'tools/deploy-security-check.js',
     'tools/릴스DM승인요청.js', 'tools/릴스DM자동연결.js', 'tools/운영사본/x.js', 'tools/예약큐예약/run-hidden.py', 'tools/영업자동화/a.mjs', 'tools/conditional-qa/cases.json', 'Tools/Lib/x.js']) {
     const r = 처리.관문자체수정검사([f]);

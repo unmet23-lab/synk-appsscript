@@ -14,14 +14,17 @@
 //   원장과 승인 버스 state(SYNK_TELEGRAM_ACTIONS_STATE)는 둘 다 운영 자리이거나 둘 다 운영 밖이어야 한다. 한쪽만 운영 자리면 --실행을 거절한다
 //   (운영 카드를 남의 원장으로 처리하거나 운영 원장에 남의 카드를 적지 않게). 운영 승인함 동기화는 둘 다 운영 자리일 때만 부른다
 // 이 도구는 승인 없이 메일을 보내지 않는다. 메일은 운영 승인함에서 「이대로 보내기」를 누른 카드만 문의 접수의 직접 메일 보내기로 나간다.
+// 「고쳐서 보내기」나 첫 화면에서 직접 보내신 답장은 회사 서버가 바로 보내고 카드를 닫는다. 이 도구는 나간 글을 처음 초안 곁에 적기만 한다(12-25).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { 묶기, 묶음서명, 기다린시간, 언어짐작, 맞은화면들, 답할행인가, 주소열쇠, 묶음열쇠, 손님이름들, 카드준비, 검사에이름, 행지문, 가림, 감시id } from './핵심.mjs';
+import { 묶기, 묶음서명, 기다린시간, 언어짐작, 맞은화면들, 답할행인가, 주소열쇠, 묶음열쇠, 손님이름들, 카드준비, 검사에이름, 행지문, 가림, 감시id, 맥락만들기, 확인합치기 } from './핵심.mjs';
 import { 초안쓰기 as 기본초안쓰기, 말검사 as 기본말검사, 말검사필요 } from './초안.mjs';
-import { 견적대상, 견적준비, 권리경고 } from './견적.mjs';
+import { 견적대상, 견적안내, 견적준비, 권리경고 } from './견적.mjs';
+import { 세가지안내 } from './세가지.mjs';
+import { 정한것대조 } from './정한것대조.mjs';
 import { 기본원장폴더, 원장읽기, 원장쓰기, 잠금잡기, 운영원장인가, 같은경로 } from './원장.mjs';
 import { 문의목록, 발송기록, 초안회차, 결정회차, 카드올리기, 보낸행덧씌우기, 원장묶기, 막힌카드, 묶음판단, 버스읽기, 오류글, 풀기 as 카드풀기, 남은카드낡음, 못옮긴행들 } from './실행.mjs';
 
@@ -52,6 +55,11 @@ export function 인자풀기(argv) {
   }
   return { 명령, 옵션, 위치 };
 }
+// 직접 보내신 답장으로 닫은 초안. 나간 글을 읽지 못한 것까지 적었다고 하지 않는다
+const 직접보냄글 = (들) => {
+  const 못 = 들.filter((x) => !x.kept).length;
+  return `직접 보내신 답장 ${들.length}건의 초안을 닫았어요. ${!못 ? '나간 글을 처음 초안 곁에 적었어요.' : `${못 === 들.length ? '' : `그중 ${못}건은 `}나간 글을 읽지 못해 처음 초안 곁에 적지 못했어요.`}`;
+};
 const 오류 = (code, message, extra = {}) => Object.assign(new Error(`${code}: ${message}`), { code, ...extra });
 
 const 안쪽인가 = (뿌리, 대상) => { const r = path.relative(path.resolve(뿌리).toLowerCase(), path.resolve(대상).toLowerCase()); return !(r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r)); };
@@ -261,6 +269,7 @@ export async function main(argv, deps = {}) {
       const 줄 = [
         실행 ? `${명령}: 실행` : `${명령}: 미리보기(모델, 원장, 승인함, 메일 0회)`,
         ...(결정 ? [`결정: 보냄 ${결정.sent.length}, 보내지 않음 ${결정.rejected.length}, 건너뜀 ${결정.skipped.length}, 실패 ${결정.failed.length}, 다시 시도 ${결정.retry.length}, 앞 회차 정리 ${결정.reconciled}`] : []),
+        ...(결정?.rejected?.some((x) => x.byHand) ? [직접보냄글(결정.rejected.filter((x) => x.byHand))] : []),
         ...(초안 ? [`초안: 후보 ${초안.candidates.length}, 올림 ${초안.drafted.length}, 다시 올림 ${초안.reposted.length}, 건너뜀 ${초안.skipped.length}, 실패 ${초안.failed.length}`] : []),
         ...(초안?.failed || []).map((x) => `실패 ${x.ref}: ${(x.why || []).join(' / ')}`),
         ...(결정?.failed || []).map((x) => `보내기 실패 ${x.ref}: ${x.code}`),
@@ -329,6 +338,10 @@ export async function main(argv, deps = {}) {
     };
     // 답할 묶음을 찾아 검사한다. 원장에 보낸 기록이 있는 행은 답한 것으로 본다(초안 회차와 같은 눈으로 묶는다).
     // 잠금을 잡은 뒤에 한 번 더 한다(말 검사를 기다리는 사이 보내졌거나 새 문의, 개인정보 요청이 들어왔을 수 있다, 12-12 카본 A6)
+    const 준비보기 = (group, 볼) => {
+      const 준비 = 카드준비({ group, draft: 볼, now: 지금() });
+      if (!준비.ok) throw 오류(준비.code, 준비.problems.join(' / '), { exitCode: 2 });
+    };
     const 묶음찾기 = (목록, 원장) => {
       const 덧 = 보낸행덧씌우기(목록, 원장);
       const 행들 = ids.map((id) => 덧.find((r) => r.id === id));
@@ -344,8 +357,7 @@ export async function main(argv, deps = {}) {
       // 그 분의 지켜볼 문의가 100건을 넘으면 보낼 때 서버 확인 값 상한에 걸려 보낼 수 없다. 자동 초안과 같은 잣대로 카드를 올리지 않는다(13회차 카본 E3)
       if (감시id(group).length > 100) throw 오류('TOO_MANY', '이 분의 문의가 100건을 넘어 자동 답장으로 보낼 수 없다. 문의 접수에서 직접 답한다', { exitCode: 2 });
       // 올릴 때와 같은 카드 준비(검사, 선택 칸 가림, 다시 검사, 카드 자리)로 미리 본다
-      const 준비 = 카드준비({ group, draft, now: 지금() });
-      if (!준비.ok) throw 오류(준비.code, 준비.problems.join(' / '), { exitCode: 2 });
+      준비보기(group, draft);
       return group;
     };
     const 처음연결 = await ws();
@@ -353,14 +365,21 @@ export async function main(argv, deps = {}) {
     // 나갔으면 올리지 않는다(기다리는 사이 나간 메일을 카드를 쓸 때 본 기록으로 적지 않게, 12-13 카본 C2). 실행 때는 문의 목록보다 먼저 읽는다
     // (이 기록에 든 메일은 목록에도 보이고, 목록을 읽은 뒤 나간 메일은 잠금 뒤 다시 읽기가 잡는다, 12-14 GPT GC1)
     const 발송기록읽기 = async (연결) => { try { return await 발송기록(연결); } catch { throw 오류('LIST_FAILED', '문의 접수의 발송 기록을 읽지 못했다. 잠시 뒤 다시 올린다', { exitCode: 1 }); } };
-    const 본기록 = 실행 ? await 발송기록읽기(처음연결) : null;
+    // 미리보기도 같은 기록을 읽어야 올린 카드와 같은 확인할 것이 나온다(직접 보내신 메일의 값을 되짚은 글). 못 읽으면 미리보기만 기록 없이 보인다
+    const 본기록 = 실행 ? await 발송기록읽기(처음연결) : await 발송기록(처음연결).catch(() => null);
     const 처음 = 묶음찾기(await 문의목록(처음연결), 원장읽기(dir));
     const 견적들 = 권리경고(draft) ? [] : 견적대상(처음);
+    // 손으로 쓴 글도 자동 초안과 같이 정해 둔 것에 견준다. 다시 쓰게 하지 않고 찾은 것을 「확인할 것」에 적는다. 가게 한 장의 답은 견줄 바탕이 그 한 장이라 뺀다
+    const 찾은 = 세가지안내(처음) ? [] : 정한것대조(draft, { ...맥락만들기(처음, { now: 지금(), 보낸기록들: 본기록 }), 견적안내: 견적안내(견적들) }).확인;
+    const 낼초안 = { ...draft, check: 확인합치기(찾은, draft.check) };
+    // 찾은 줄까지 더한 카드가 실제로 올라갈 꼴이다
+    if (찾은.length) 준비보기(처음, 낼초안);
     // 미리보기는 이 PC 안의 검사로 끝낸다. 말 검사(카본)는 --실행 때만 부른다(12-12 GPT GA13)
     if (!실행) {
       const 검사말 = 옵션['--검사생략'] ? '건너뜀(--검사생략)' : 말검사필요(draft.language) ? '--실행 때 하고 결과를 카드에 싣는다' : '한국어, 영어라 하지 않는다';
       const 견적말 = 견적들.length ? ` 견적 ${견적들.length}건도 함께 싣는다.` : '';
-      보임({ preview: true, ref: 처음.refId.slice(0, 16), rows: 처음.rows.length, check: draft.check.length }, `미리보기: 문의 ${처음.rows.length}건에 이 초안을 승인함 카드로 올린다(--실행).${견적말} 말 검사: ${검사말}. 확인할 것 ${draft.check.length}줄`);
+      보임({ preview: true, ref: 처음.refId.slice(0, 16), rows: 처음.rows.length, check: 낼초안.check.length, found: 찾은 },
+        [`미리보기: 문의 ${처음.rows.length}건에 이 초안을 승인함 카드로 올린다(--실행).${견적말} 말 검사: ${검사말}. 확인할 것 ${낼초안.check.length}줄`, ...찾은.map((x) => `- ${x}`)].join('\n'));
       return 0;
     }
     const 처음이름들 = 손님이름들([...처음.rows, ...처음.history]);
@@ -395,7 +414,7 @@ export async function main(argv, deps = {}) {
       if ([...그분행].some((id) => (새기록.get(id)?.at ?? null) !== (본기록.get(id)?.at ?? null))) {
         throw 오류('SENT_MEANWHILE', '말 검사를 기다리는 사이 이 분의 문의에 메일이 나갔다. 그 답까지 읽고 다시 올린다', { exitCode: 2 });
       }
-      const r = await 카드올리기({ group, draft, 견적, review, dir, 원장, 액션, 액션옵션, now: 지금(), 손초안: true, 본기록 });
+      const r = await 카드올리기({ group, draft: 낼초안, 견적, review, dir, 원장, 액션, 액션옵션, now: 지금(), 손초안: true, 본기록 });
       const 뒤 = r.ok ? await 동기('문의 답장 초안올리기 뒤') : null;
       // 운영 자리에서는 승인함 반영까지 되어야 성공이다(이 PC에만 올라가고 승인함에 안 보이면 실패로 알린다, 12-12 GPT GA15).
       // 운영 밖(따로 둔 원장과 버스)은 이 PC 안에서 끝나는 것이 성공이고, 승인함에는 올라가지 않았다고 pcOnly로 알린다(12-13 GPT GC7)

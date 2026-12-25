@@ -6,9 +6,9 @@ import { CATEGORIES, INDUSTRIES, PLACES, BUDGETS } from './data.mjs?v=1';
 export const CARD_FILE_NAME = 'synk-studio-fit-en-result.png';
 export const CARD_LABEL = 'SYNK PULSE 60s Ad Quote Check';
 export const CARD_URL = 'synk.im/en/studio/fit/';
-export const CARD_NOTE = 'Matched ad direction and starting price from four quick picks';
+export const CARD_NOTE = 'Matched ad direction and list price from four quick picks';
 export const CARD_ALT_PREFIX = 'Alternative';
-export const CARD_PRICE_LABEL = 'Starting list price';
+export const CARD_PRICE_LABEL = 'List price';
 /** 카드 요약표의 열 제목(이 셋만 싣는다) */
 export const CARD_FACT_KEYS = Object.freeze(['Ad focus', 'Primary channel', 'Budget range']);
 /** 공용 v13 글꼴(style.css). Inter Tight는 700 한 굵기뿐이라 굵은 글에만 쓰고, 400과 500은 가변 글꼴 SUIT으로 그린다 */

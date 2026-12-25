@@ -50,9 +50,9 @@ test('첫 체험과 원래 경로', async t => {
       const click = s => root.locator(s).first().click();
       assert.equal(await root.count(), 1);
       assert.equal(await root.locator('form,input[type=email],input[type=tel]').count(), 0);
-      // 2026-12-23부터 솔리오의 주문 응대 체험은 줄을 눌러 펼친다
+      // 2026-12-23부터 솔리오의 주문 응대 체험은, 2026-12-25부터 강의 쪽(한영)의 호텔 응대 체험도 줄을 눌러 펼친다
       const fold = page.locator('details:has(#sf-' + kind + ')');
-      if (kind === 'solio') {
+      if (kind === 'solio' || kind === 'hotel') {
         assert.equal(await fold.count(), 1);
         assert.equal(await root.isVisible(), false);
         await fold.locator('> summary').click();

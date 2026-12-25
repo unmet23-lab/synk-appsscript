@@ -25,9 +25,13 @@ export function 경로(env = process.env) {
     runs: path.join(root, 'state', 'runs'),
     history: path.join(root, 'state', 'history.jsonl'),
     inbox: path.join(root, 'inbox'),
+    // PC가 올려 두는 신청 장부 한 장(bin/내보내기읽기.py의 ledger 갈래). contest-alert가 꼴을 보고 contest/로 옮긴다.
+    inboxPc: path.join(root, 'inbox-pc'),
     data: path.join(root, 'data'),
     homeMetrics: path.join(root, 'home-metrics'),
     contest: path.join(root, 'contest'),
+    // 수집 서버의 화면 만들기(사용자 synk-collect)가 읽는 자리. 이 그룹에만 연다(서버준비.sh ensure_dirs).
+    contestShare: path.join(root, 'contest-share'),
     exports: path.join(root, 'exports'),
     // systemd LoadCredential이 넘긴 자리. 사람이 손으로 돌릴 때만 SYNK_OPS_CRED_DIR을 쓴다(/etc/synk-ops를 직접 읽지 않는다).
     cred: env.CREDENTIALS_DIRECTORY || env.SYNK_OPS_CRED_DIR || null,

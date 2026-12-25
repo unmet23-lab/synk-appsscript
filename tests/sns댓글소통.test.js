@@ -6706,7 +6706,144 @@ test('통합 12-18: @synk.mn 채널의 긴 낱말 댓글은 보내지 않고 원
   assert.equal(원장(d).items['instagram:ig-mn:m1'].status, 'dm_owned');
   assert.equal(report.counts.skip, 1);
   const d2 = 임시(t);
-  const 남의 = 낱말색인(t, { captionOn: false }, ['lab-facebook']).idx;
+  const 남의 = 낱말색인(t, { captionOn: false }, ['yuhobuilds-instagram']).idx;
   await 돌리기(목서버({ channels: [몽골채널], rows: [행(1, 'Сайн байна уу, би тест гэж бичлээ. Холбоосоо явуулаарай, баярлалаа!')] }), 'run', { stateDir: d2, dmIndex: 남의 });
   assert.notEqual(원장(d2).items['instagram:ig-mn:m1']?.status, 'dm_owned');
+});
+
+test('12-25 계정 낱말: 맨 위 칸이 틀리거나 같은 페이지의 계정이 빠져도 걸려 있는 낱말은 두 채널 모두에서 가린다', (t) => {
+  const 걸린채널 = (idx) => [['instagram', 'synk.mn'], ['facebook', 'synkworld']].map(([platform, handle]) => [...검증.accountWordsFor(idx, { key: 'uuid', platform, handle })]);
+  for (const k of ['lab-instagram', 'lab-facebook']) {
+    const { idx } = 낱말색인(t, {}, [k]);
+    assert.deepEqual(걸린채널(idx), [['ТЕСТ'], ['ТЕСТ']], k);
+    assert.equal(idx.accountWordsError, null);
+  }
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(파일, JSON.stringify({ ...JSON.parse(fs.readFileSync(파일, 'utf8')), captionOn: false }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  assert.deepEqual(걸린채널(idx), [['ТЕСТ'], ['ТЕСТ']]);
+  assert.match(String(idx.accountWordsError), /맨 위에 모르는 칸/);
+});
+
+test('12-25 계정 낱말: 핸들이 없는 페이스북 페이지는 채널 주소의 페이지 번호로 찾는다', (t) => {
+  const { repo, 파일 } = 낱말색인(t);
+  const 목록 = path.join(path.dirname(파일), 'sns-계정.json');
+  const 주소 = 'https://www.facebook.com/profile.php?id=61500000000123';
+  const 계정들 = JSON.parse(fs.readFileSync(목록, 'utf8'));
+  const 찾기 = (url) => {
+    const [채널] = 워크.buildChannels({ inboxProvider: { channels: [{ channelId: 'c' }] }, channels: [{ id: 'c', platform: 'facebook', name: 'SYNK', url }], accounts: [{ id: 'a', platform: 'facebook', name: 'SYNK', canonicalUrl: url, handle: null }] });
+    return [...검증.accountWordsFor(idx, { key: 채널.accountId, platform: 채널.platform, handle: 채널.handle, url: 채널.url })];
+  };
+  let idx;
+  // 운영 계정 목록의 꼴: 핸들 없이 publicUrl에 번호, 이름과 번호 주소를 함께 가짐, handle 칸에 번호 주소.
+  for (const 칸 of [{ handle: null, publicUrl: 주소 }, { handle: 'facebook.com/synkworld', publicUrl: 주소 }, { handle: 주소 }, { handle: '61500000000123' }, { handle: null, apiPageId: '61500000000123' }]) {
+    계정들.accounts['lab-facebook'] = { platform: 'facebook', ...칸 };
+    fs.writeFileSync(목록, JSON.stringify(계정들));
+    idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+    assert.equal(idx.accountWordsError, null);
+    for (const url of [주소, 'https://www.facebook.com/61500000000123/', 'https://www.facebook.com/people/SYNK-LAB/61500000000123/?locale=mn_MN', 주소.replace('www', 'mobile')]) assert.deepEqual(찾기(url), ['ТЕСТ'], `${JSON.stringify(칸)} ${url}`);
+    assert.deepEqual(찾기(주소.replace('123', '124')), []);
+    assert.deepEqual([...검증.accountWordsFor(idx, { platform: 'facebook', handle: '@61500000000123' })], ['ТЕСТ']);
+    // 자동화 도구의 대응표에 적힌 페이지 번호로 저장된 채널도 같은 페이지다.
+    assert.deepEqual(찾기('https://www.facebook.com/1140051542527584'), ['ТЕСТ']);
+    // 핸들이 다른 계정이면 주소 칸에 옛 주소가 남아 있어도 가리지 않는다.
+    assert.deepEqual([...검증.accountWordsFor(idx, { platform: 'facebook', handle: '@synklab.np', url: 주소 })], []);
+  }
+});
+
+test('12-25 계정 낱말: 핸들로만 이어진 채널도 낱말이 든 공개 답글은 보내지 않고, 핸들 없는 페이지의 낱말 댓글은 DM 몫으로 비운다', async (t) => {
+  const 원래 = 몽골채널;
+  const { repo, 파일 } = 낱말색인(t);
+  const 목록 = path.join(path.dirname(파일), 'sns-계정.json');
+  const 주소 = 'https://www.facebook.com/profile.php?id=61500000000123';
+  fs.writeFileSync(목록, JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { platform: 'facebook', handle: 주소 } } }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  // 계정 id로 찾는 길을 비워, 작업실 채널 정보로만 이어지게 한다.
+  const 핸들만 = { ...idx, keywordsByAccount: new Map() };
+  const 회차 = async (채널, row, dmIndex, 답) => {
+    const s = 목서버({ channels: [채널], rows: [댓글행(1, { channelId: 채널.id, source: `api:${채널.platform}`, ...row })], quick: true });
+    const { report } = await 돌리기(s, 'run', { stateDir: 임시(t), dmIndex, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { detectedLanguage: 'mn', commentKo: '시험은 어떻게 봐요?', risk: [] } : 용도 === 'sns-reply-backtranslate' ? { replyKo: '모의시험을 볼 수 있어요.' } : 답)) });
+    return { item: report.items[0], report, 보냄: s.calls.filter((c) => /reply\/(quick|send)$/.test(c.path)).length };
+  };
+  const 물음 = { text: 'Шалгалтыг яаж өгөх вэ?' };
+  const 답 = { ...답글('Та ТЕСТ өгч болно.'), replyLanguage: 'mn', detectedLanguage: 'mn' };
+  const 그냥 = await 회차(원래, 물음, 빈DM, 답);
+  assert.equal(그냥.보냄, 1, JSON.stringify(그냥.report));
+  assert.equal((await 회차(원래, 물음, 핸들만, 답)).보냄, 0);
+  // 핸들이 없는 페이지는 페르소나의 계정 id로 담당이 정해진다.
+  const 페이지 = { ...원래, id: doc.personas.find((p) => p.id === 'lab-mn').match.accountIds[0], platform: 'facebook', handle: null, url: 주소 };
+  const 낱말댓글 = await 회차(페이지, { text: 'ТЕСТ' }, 핸들만, 답);
+  assert.deepEqual([낱말댓글.item.reason, 낱말댓글.보냄], ['dm_owned', 0]);
+});
+
+test('12-25 작업실 채널: 번호 주소에서는 핸들을 지어내지 않고, 번호가 다른 페이지의 계정을 가져오지 않으며, 계정에만 있는 주소도 넘긴다', () => {
+  const 번호 = (n) => `https://www.facebook.com/profile.php?id=${n}`;
+  const 짓기 = (url, accounts) => 워크.buildChannels({ inboxProvider: { channels: [{ channelId: 'c' }] }, channels: [{ id: 'c', platform: 'facebook', name: 'SYNK LAB Cambodia', url }], accounts })[0];
+  for (const url of [번호(61500000000123), 'https://www.facebook.com/61500000000123', 'https://www.facebook.com/people/SYNK-LAB/61500000000123/', 'https://www.facebook.com/pages/SYNK/61500000000123']) {
+    const ch = 짓기(url, []);
+    assert.equal(ch.handle, null, url);
+    assert.equal(페르소나.resolvePersona(ch, doc)?.id, 'lab-kh', url);
+  }
+  assert.equal(짓기('https://www.facebook.com/synklab.np', []).handle, '@synklab.np');
+  const 계정 = (id, n, handle) => ({ id, platform: 'facebook', name: id, handle, canonicalUrl: 번호(n) });
+  const 둘 = [계정('a', 61500000000124, 'other'), 계정('b', 61500000000123, 'mine')];
+  assert.equal(짓기(번호(61500000000123), 둘).handle, 'mine');
+  assert.equal(짓기('https://www.facebook.com/61500000000123', 둘).handle, 'mine');
+  for (const 길 of ['people/x', 'pages/y']) assert.equal(짓기(`https://www.facebook.com/${길}/61500000000123/?ref=a`, 둘).handle, 'mine', 길);
+  for (const 앞 of ['mobile', 'web', 'm']) {
+    const 바꿈 = (x) => ({ ...x, canonicalUrl: x.canonicalUrl.replace('www', 앞) });
+    assert.equal(짓기(번호(61500000000123).replace('www', 앞), 둘.map(바꿈)).handle, 'mine', 앞);
+  }
+  const 빈주소 = 짓기('', [{ id: 'c', platform: 'facebook', name: 'x', handle: '', canonicalUrl: 'https://www.facebook.com/1311331138729740' }]);
+  assert.deepEqual([빈주소.url, 빈주소.handle, 빈주소.accountUrl], ['', null, 'https://www.facebook.com/1311331138729740']);
+});
+
+test('12-25 계정 낱말: 운영 작업실처럼 주소가 계정 칸이나 댓글의 페이지 번호에만 있어도 낱말 댓글은 비우고, 낱말이 든 답글은 보내지 않는다', async (t) => {
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { platform: 'facebook', handle: 'facebook.com/synkworld' } } }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  const dmIndex = { ...idx, keywordsByAccount: new Map() };
+  const 답 = { ...답글('Та ТЕСТ өгч болно.'), replyLanguage: 'mn', detectedLanguage: 'mn' };
+  const claude = () => 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { detectedLanguage: 'mn', commentKo: '시험은 어떻게 봐요?', risk: [] } : 용도 === 'sns-reply-backtranslate' ? { replyKo: '모의시험을 볼 수 있어요.' } : 답));
+  const id = doc.personas.find((p) => p.id === 'lab-mn').match.accountIds[0];
+  const 페이지 = '1140051542527584';
+  for (const [이름, 채널, source] of [
+    ['계정 칸의 주소', { handle: null, url: `https://www.facebook.com/${페이지}`, 채널주소: '' }, 'fb'],
+    ['댓글의 페이지 번호', { handle: 'synk.renamed', url: 'https://www.facebook.com/synk.renamed' }, 페이지],
+  ]) {
+    for (const [text, 바람] of [['ТЕСТ', 'dm_owned'], ['Шалгалтыг яаж өгөх вэ?', null]]) {
+      const { 채널주소, ...칸 } = 채널;
+      const s = 목서버({ channels: [{ id, name: 'SYNK', platform: 'facebook', ...칸 }], rows: [댓글행(1, { channelId: id, source: 'api:facebook', sourceAccountId: source, text })], quick: true });
+      const c = s.client();
+      const 원래 = c.getWorkspace.bind(c);
+      // 운영 작업실의 꼴: 채널 주소는 비고, 계정이 채널과 같은 id로 주소를 갖는다.
+      c.getWorkspace = async () => { const ws = await 원래(); if (채널주소 !== undefined) { ws.channels[0].url = 채널주소; ws.accounts[0].id = id; } return ws; };
+      const { report } = await 돌리기({ client: () => c }, 'run', { stateDir: 임시(t), dmIndex, claude: claude() });
+      assert.equal(s.calls.filter((x) => /reply\/(quick|send)$/.test(x.path)).length, 0, `${이름} ${text} ${JSON.stringify(report)}`);
+      if (바람) assert.equal(report.items[0].reason, 바람, 이름);
+    }
+  }
+});
+
+test('12-25 계정 낱말: 댓글의 페이지 번호가 우리가 아는 다른 페이지면 채널에 남은 옛 핸들이나 주소로 비우지 않는다', (t) => {
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { platform: 'facebook', handle: 'facebook.com/synkworld' }, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: '1311331138729740' } } }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  const 몫 = (칸) => 검증.isAccountWordComment({ text: 'ТЕСТ' }, idx, { key: 'uuid', platform: 'facebook', ...칸 });
+  const 우리 = '1140051542527584', 캄보디아 = '1311331138729740';
+  for (const 칸 of [{ handle: 'synkworld' }, { handle: null, url: 'https://www.facebook.com/synkworld' }, { handle: null, url: `https://www.facebook.com/${우리}` }]) {
+    assert.equal(몫({ ...칸, pageId: 캄보디아 }), false, JSON.stringify(칸));
+    assert.equal(몫({ ...칸, pageId: 우리 }), true);
+    assert.equal(몫({ ...칸, pageId: null }), true);
+    assert.equal(몫({ ...칸, pageId: '999999999999999' }), true, '모르는 번호면 채널 정보로 본다');
+  }
+  assert.equal(몫({ handle: 'synklab.np', pageId: 우리 }), true);
+  // 공개 주소 칸에 다른 계정의 페이지 번호가 잘못 남아도 그 페이지까지 비우지 않고, 페이스북 줄이 빠져도 대응표의 페이지는 안다(까닭은 남긴다).
+  const 목록 = (fb) => fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': fb, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: 캄보디아 } } }));
+  for (const [fb, 오류] of [[{ platform: 'facebook', handle: 'facebook.com/synkworld', publicUrl: `https://www.facebook.com/profile.php?id=${캄보디아}` }, false], [undefined, true], [{ platform: '', handle: null }, true]]) {
+    목록(fb);
+    const x = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+    const 판정 = (pageId) => 검증.isAccountWordComment({ text: 'ТЕСТ' }, x, { key: 'uuid', platform: 'facebook', handle: null, pageId });
+    assert.deepEqual([판정(우리), 판정(캄보디아), Boolean(x.accountWordsError)], [true, false, 오류], JSON.stringify(fb));
+  }
 });

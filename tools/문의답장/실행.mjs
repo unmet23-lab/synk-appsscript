@@ -12,12 +12,13 @@
 //   uncertain은 닫지 않는 상시 상태다. 그 카드의 행이 지금 답할 행과 겹치는 동안 그 분께 새 초안과 다른 카드의 보내기를 막고(막힌카드),
 //   사람이 그 문의를 답변 완료나 종결로 옮기면 풀리며, 그 행이 다시 답할 문의가 되면 다시 막힌다. uncertain을 끝내는 길은 나간 흔적(→ sent)과
 //   사람의 풀기(cli.mjs 풀기, → failed) 둘뿐이다.
-import { 답장언어문제, 종류, 승인글, 거절글, 답할상태, 묶기, 묶음서명, 묶음열쇠, 기다린날, 기다린시간, 대표행, 맥락만들기, 카드지문, 카드머리, 카드준비, 손님이름들, 행지문, 행글지문, 답할행인가, 필수글, 승인함보임, 거절서명, 수명판정, 버스산것, 가림, 시각읽기, 감시id } from './핵심.mjs';
+import { 답장언어문제, 종류, 승인글, 거절글, 답할상태, 묶기, 묶음서명, 묶음열쇠, 기다린날, 기다린시간, 대표행, 맥락만들기, 카드지문, 카드머리, 카드준비, 손님이름들, 행지문, 행글지문, 답할행인가, 필수글, 승인함보임, 거절서명, 수명판정, 버스산것, 가림, 시각읽기, 감시id, 손님글다듬기 } from './핵심.mjs';
 import { 원장읽기, 원장쓰기, 운영원장인가 } from './원장.mjs';
-import { quoteBodyEnd, shownMailHash, quoteData, quoteHash, quoteBinding, quoteFingerprint, checkBaseReply } from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs';
+import { quoteBodyEnd, shownMailHash, quoteData, quoteHash, quoteBinding, quoteFingerprint, checkBaseReply, sentByHand } from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs';
 import { 본문끝, 견적상품 } from './핵심.mjs';
 import { 견적대상, 견적안내, 견적준비, 견적붙이기, 견적보관, 권리경고 } from './견적.mjs';
 import { 세가지안내, 세가지검사, 세가지한도ms } from './세가지.mjs';
+import { 정한것대조 } from './정한것대조.mjs';
 import crypto from 'node:crypto';
 
 const 분 = 60_000;
@@ -195,14 +196,15 @@ export function 보낸행덧씌우기(목록, 원장) {
   return 목록.map((r) => {
     const c = 보냄.get(r?.id);
     if (!c || !같은글(c, r)) return r;
-    const 본문 = String(c.draft?.body || '').trim();
+    // 견적 카드에서 답장 글을 고쳐 보냈으면 실제로 나간 글(sentBody)이 우리 답이다
+    const 본문 = String(c.sentBody || c.draft?.body || '').trim();
     const 우리 = 본문 ? { sentByUs: { body: 본문, subject: String(c.draft?.subject || ''), at: c.sentAt || null, recordAt: c.sentRecordAt || null } } : {};
     // 우리 옮기기가 이 행을 답장함으로 옮긴 판 번호. 맥락에는 싣지 않고 다른 카드의 닫힘 검사만 쓴다(15회차 GPT GA1 · 카본 A1)
     const 옮긴판 = Number.isSafeInteger(c.movedRevs?.[r.id]) ? { movedRevByUs: c.movedRevs[r.id] } : {};
     if (!답할상태.includes(r.status)) return { ...r, ...우리, ...옮긴판 };
     // 맥락에는 실제로 보낸 본문을 싣는다(그 행에 남은 옛 초안이 아니라, 12-13 GPT GC6). 덧씌우기 전의 실제 상태(rawStatus)도 남긴다.
     // 카드가 본 다른 문의의 상태는 실제 상태로 적고 견준다(덧씌운 답장함끼리 견주면 사람이 쥔 문의를 답장함으로 바꾼 것을 놓친다, 14회차 GPT)
-    return { ...r, status: 'replied', rawStatus: String(r.status ?? ''), replyDraft: String(c.draft?.body || r.replyDraft || ''), ...우리 };
+    return { ...r, status: 'replied', rawStatus: String(r.status ?? ''), replyDraft: String(c.sentBody || c.draft?.body || r.replyDraft || ''), ...우리 };
   });
 }
 
@@ -692,7 +694,9 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     if (대상.length) 맥락.견적안내 = 견적안내(대상);
     const 세가지 = 세가지안내(g);
     if (세가지) 맥락.세가지안내 = 세가지;
-    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계, ...(세가지 ? { 더검사: (d) => 세가지검사(d, g, 맥락), 한번한도ms: 세가지한도ms } : {}) });
+    // 가게 한 장은 그 한 장과, 나머지는 우리가 정해 둔 값과 조건에 견준다
+    const 더검사 = (d) => (세가지 ? 세가지검사(d, g, 맥락) : 정한것대조(d, 맥락));
+    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계, 더검사, ...(세가지 ? { 한번한도ms: 세가지한도ms } : {}) });
     if (!r?.ok) {
       쉬게(r?.problems || [], { 시간부족: Boolean(r?.시간부족) });
       out.failed.push({ ...표, why: (r?.problems || []).slice(0, 3).map((x) => 오류글(x, 200)) });
@@ -713,6 +717,27 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
   return out;
 }
 
+/**
+ * 사람이 초안을 고쳐 직접 보낸 답장이면 실제로 나간 글을 처음 초안 곁(c.sentByHand)에 적는다(2026-12-25). 처음 초안(c.draft)은 덮지 않는다.
+ * 카드를 쓴 뒤부터 서버가 카드를 닫은 때(닫은때)까지의 발송 기록 가운데 가장 나중 것이 그 메일이다. 그 뒤에 나간 메일은 이 초안을 고친 글이 아니다.
+ * 답 칸은 서버가 답변 완료로 바꾸며 나간 글로 갈아 둔 문의의 것만 읽는다. 상태를 바꾸지 못한 문의의 답 칸에는 다른 사람이 적던 글이 있을 수 있다.
+ * 이 원장에는 이름을 적지 않으니 그 분이 남긴 모든 문의에서 찾은 이름과 연락처를 가려 적는다 → 적었는가(못 적어도 답장은 나갔고 카드는 닫혔다)
+ */
+async function 나간글적기(c, ws, 닫은때) {
+  try {
+    const 기록 = await 발송기록(ws);
+    const 그분 = (await 문의목록(ws)).filter((r) => 묶음열쇠(r.email) === c.refId);
+    const 끝 = Date.parse(닫은때 || '');
+    const 나간 = 그분.filter((r) => (c.rowIds || []).includes(r.id) && ['replied', 'closed'].includes(r.status) && String(r.replyDraft || '').trim()
+      && 기록.has(r.id) && !(기록.get(r.id).at > 끝) && 남의발송(c, r, 기록)).sort((가, 나) => 기록.get(나.id).at - 기록.get(가.id).at)[0];
+    if (!나간) return false;
+    const { at, subject } = 기록.get(나간.id);
+    const 가림글 = (s, 최대) => 손님글다듬기(s, 최대, 손님이름들(그분)).trim();
+    c.sentByHand = { at: new Date(at).toISOString(), subject: 가림글(subject, 200), body: 가림글(나간.replyDraft, 6000) };
+    return true;
+  } catch { return false; }
+}
+
 /** 결정 회차 → { sent, rejected, skipped, failed, retry, reconciled }. 거절을 먼저 정리하고, 앞 회차가 남긴 일을 맞춘 뒤 승인을 보낸다 */
 export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = Date.now() }) {
   const out = { sent: [], rejected: [], skipped: [], failed: [], retry: [], reconciled: 0, unmoved: 0, stuck: [], held: [], newHeld: 0, overwrote: 0, badCards: 0, unchecked: 0 };
@@ -726,13 +751,19 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     const 클레임 = 액션.거절클레임(it.token, { kind: 종류, refId: it.refId, fingerprint: it.fingerprint, ...시각옵션 });
     if (!클레임?.ok) continue;
     const c = 원장.cards[it.fingerprint];
+    // 서버가 「직접 보냄」으로 닫은 카드(ops-approvals.mjs closeByHand)는 답이 이미 나갔다. 보내지 말라는 뜻이 아니므로 거절로 기억하지 않는다.
+    // 거절로 적으면 함께 답하지 않고 남은 문의나 다시 연 문의에 새 초안이 올라오지 않는다
+    const 직접 = it.feedback === sentByHand;
     if (c && c.refId === it.refId) {
       const 판 = 수명판정({ 카드: c, 버스: 'done_rejected', 지금카드: 원장.groups[c.refId]?.fingerprint === it.fingerprint });
-      if (판.상태) 판적용(원장, it.fingerprint, c, 판, now);
+      if (판.상태) 판적용(원장, it.fingerprint, c, 직접 ? { ...판, 거절기록: false } : 판, now);
     }
     저장();
-    await 액션.실행완료(it.token, { execId: 클레임.execId, status: 'done_rejected', summary: JSON.stringify({ code: 'REJECTED' }), replyText: '보내지 않았어요. 같은 문의로는 다시 묻지 않고, 새 문의가 오면 새 초안을 올릴게요.', ...액션옵션 });
-    out.rejected.push({ ref: 짧게(it.refId) });
+    const 적음 = 직접 && c?.refId === it.refId && await 나간글적기(c, ws, it.decidedAt);
+    if (적음) 저장();
+    await 액션.실행완료(it.token, { execId: 클레임.execId, status: 'done_rejected', summary: JSON.stringify({ code: 'REJECTED' }),
+      replyText: 직접 ? '직접 보내신 답장이에요. 이 초안은 보내지 않고 닫았어요.' : '보내지 않았어요. 같은 문의로는 다시 묻지 않고, 새 문의가 오면 새 초안을 올릴게요.', ...액션옵션 });
+    out.rejected.push({ ref: 짧게(it.refId), ...(직접 ? { byHand: true, kept: 적음 } : {}) });
   }
 
   // 앞 회차가 남긴 일을 맞추며 다른 초안이 새로 적힌 함께 답한 문의를 찾으면 그 수를 둔다(승인함 결과 글이 없는 복구 길이라 회차를 실패로 알린다, 12-14 Fable 설계 검토 4-3)
@@ -988,8 +1019,11 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     // 보낸 행은 서버가 답장함으로 옮겼다. 다른 변경과 겹쳐 서버가 상태를 덮지 못했으면(statusSyncPending) 그 행도 옮길 행에 둔다
     보냄적기(c, 행표, { now, sentAt: typeof 답.sentAt === 'string' ? 답.sentAt : null, 뺄행: 답.statusSyncPending ? '' : 첫.id });
     let 함께옮김 = 0;
-    if (c.quote && typeof 답.quoteReplyBody === 'string' && 답.quoteReplyBody.startsWith(c.draft.body.trim()+'\n\n')) {
+    // 승인함에서 답장 글을 고쳤으면 서버가 고친 글(quoteReplyText)도 돌려준다. 처음 초안은 그대로 두고 그 글을 곁에 적는다
+    const 나간답 = typeof 답.quoteReplyText === 'string' && 답.quoteReplyText.trim() ? 답.quoteReplyText.trim() : c.draft.body.trim();
+    if (c.quote && typeof 답.quoteReplyBody === 'string' && 답.quoteReplyBody.startsWith(나간답+'\n\n')) {
       c.sentQuoteBody = 답.quoteReplyBody;
+      if (나간답 !== c.draft.body.trim()) c.sentBody = 나간답;
       for (const moved of Array.isArray(답.quoteMoved) ? 답.quoteMoved : []) {
         if (!c.unmoved.includes(moved?.id) || !Number.isSafeInteger(moved.revision)) continue;
         c.movedRevs = {...c.movedRevs,[moved.id]:moved.revision};
@@ -1007,7 +1041,8 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
     // 옮기지 않은 행은 옮긴 것으로 세지 않고 따로 알린다(11회차 GPT)
     const 서버옮김 = (답.statusSyncPending ? 0 : 1) + 함께옮김;
     const 안옮김 = Math.max(0, 남은.length - 서버옮김 - 옮김 - 못 - 쥠);
-    await 마감('done', 'SENT', [`보냈어요. 손님 메일로 나갔고 문의 ${서버옮김 + 옮김}건을 답장함으로 옮겼어요.`, ...못옮김글(못), ...쥔행글(쥠), ...안옮김글(안옮김),
+    await 마감('done', 'SENT', [`보냈어요. 손님 메일로 나갔고 문의 ${서버옮김 + 옮김}건을 답장함으로 옮겼어요.`,
+      ...(c.sentBody ? ['승인하실 때 고친 답장 글로 나갔어요. 위 「보낼 본문」은 처음 초안이고, 나간 글은 문의 접수에서 보실 수 있어요.'] : []), ...못옮김글(못), ...쥔행글(쥠), ...안옮김글(안옮김),
       // 모든 문의에 사람이 적은 초안이 있어 그런 행으로 보냈으면 그 행의 초안은 서버가 보낸 본문으로 바꿨다(한계, 화면의 직접 보내기와 같다). 그 일도 알린다
       ...덮음글(c)].join(' '));
   }

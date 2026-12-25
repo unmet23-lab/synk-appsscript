@@ -25,6 +25,7 @@ body{background:var(--b);color:var(--a)}
 .keys:has(.cap.shift:focus-visible) .k.shift{opacity:1}
 .keys:has(.cap.shift:focus-visible) .foot .fact{font-weight:800}
 .ttl,.word{position:absolute;z-index:1;left:var(--pad);top:var(--t);font-weight:700;letter-spacing:-.06em;line-height:1.06;margin-left:-.045em;white-space:nowrap;transition:opacity .4s}
+.snap .ttl,.snap .word{transition:none}
 .ttl{font-size:var(--fs)}
 .ttl span,.word span{display:block}
 .ttl.f{font-size:calc(var(--fs)*.71);line-height:1.12;opacity:0}

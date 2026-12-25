@@ -598,7 +598,7 @@ export function createCompanyServices(runtime, channels, features) {
   const readAdminWorkspace=createAdminWorkspace({store,clock,report:memberReportSteps,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),workspaceProfiles});
   const readWorkspaceDirectory=createWorkspaceDirectory(store);
   const crewProfiles=createCrewProfileService({store,clock});
-  const crmHub=createCrmHubService({store,clientProjects,websiteInquiries,pathCases,companyWork,pulseMail,pulseMarketing,postPerformance,clock,audit});
+  const crmHub=createCrmHubService({store,clientProjects,websiteInquiries,pathCases,companyWork,pulseMail,pulseMarketing,postPerformance,opsApprovals:opsApprovalsService,clock,audit});
   crmHubHook=crmHub;
   const workspaceOps=createWorkspaceOpsService({store,crmHub,clientProjects,websiteInquiries,pathCases,companyWork,membersFor:user=>visibleMembers(store,user),channelsFor:user=>visibleChannels(user).map(channel=>safeChannel(channel,user)),readAutomationHealth,workflowBoardRead:workflowBoardService?user=>workflowBoardService.getSnapshot(user):null,rsiHealthRead:rsiHealthService?user=>rsiHealthService.view(user):null,clock,audit});
   const practiceSync=createPracticeSyncService({store,clock});

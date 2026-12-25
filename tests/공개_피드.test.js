@@ -3,7 +3,7 @@
 // 12-20 한 파일에 있던 시험을 글자 그대로 옮겼다. 나눈 까닭과 자리는 tests/lib/공개판.cjs 머리에 있다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { 원도구, 도구, 새공개본, 후보읽기 } = require('./lib/공개판.cjs');
+const { 도구, 새공개본, 후보읽기 } = require('./lib/공개판.cjs');
 const { PC공개, PC피드, PC홈, PC솔리오, PCllms, PC쪽들, PC판내기, PC항목 } = require('./lib/공개PC앱판.cjs');
 
 test('업무 백업 피드의 판 — 실제 후보: 공개본보다 낮은 판 · 지움은 걸리고 높은 판은 실제로 올라간다', async (t) => {
@@ -48,7 +48,7 @@ test('PC 앱 판 번호 줄: 피드를 함께 올리면 그 피드로 맞추고(
   assert.equal(r.결과, '미리 보기', JSON.stringify(r.걸림));
   assert.equal(후보읽기(후보, 'index.html').toString('utf8'), PC홈({ v: '0.5.99', 날: '2026-12-17', 바닥: '2026-12-16', 제목: '새 제목' }));
   assert.match(r.항목.find((x) => x.경로 === 'index.html').방법, /올릴 피드\(0\.5\.99\)에 맞춤/);
-  const 올림 = await 원도구.올리기(공.옵션({ 원본: 피드와, 항목: ['index.html', PC공개.FEED], 실행: true, 계획: r.계획, 메시지: 'PC 0.5.99', 검수없이: '시험', 기다림: 0.01, 간격: 0.1 }));
+  const 올림 = await 도구.올리기(공.옵션({ 원본: 피드와, 항목: ['index.html', PC공개.FEED], 실행: true, 계획: r.계획, 메시지: 'PC 0.5.99', 검수없이: '시험', 기다림: 0.01, 간격: 0.1 }));
   assert.match(올림.결과, /^올림/, 올림.이유);
   assert.match(공.파일('index.html').toString('utf8'), /<b>PC 앱 Preview 0\.5\.99<\/b>/);
   // --만으로 피드를 이번에 올리지 않으면 공개본 피드(이제 0.5.99)로 맞춘다

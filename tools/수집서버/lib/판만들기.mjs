@@ -1,10 +1,12 @@
 // 판 만들기(설계 6-8): 칸의 카드를 워크스페이스 줄(버전 2 판)로 바꾸고 300줄 · 1.5MB 안으로 자른다.
 // 자르는 순서: 판단 전 · 통과 카드(마감 가까운 순, 없으면 새것) → 판단한 카드 → 걸러짐(7일, 100줄까지) → 지남(30일).
+// 통과 카드가 300줄을 넘어도 판단한 카드와, 공모 칸의 걸러진 마흔 줄은 자리를 먼저 떼어 남긴다.
 // 줄 칸은 COLLECTED.md 1판 칸(take 다섯 칸 필수, 수집 카드의 whyUs를 gain에) + 2판 칸(summary · foundBy · deadline · screen · group, 사실마다 source · check).
+import fs from 'node:fs';
 import { sha256, 한줄, 여러줄, 서울날, 서울때, 누가이름, 하루 } from './바탕.mjs';
 import { 사이트 } from './근거확인.mjs';
 
-export const 판한도 = Object.freeze({ rows: 300, bytes: 1_450_000, filtered: 100, filteredDays: 7, expiredDays: 30 });
+export const 판한도 = Object.freeze({ rows: 300, bytes: 1_450_000, filtered: 100, filteredSeats: 40, decidedSeats: 100, filteredDays: 7, expiredDays: 30 });
 // 강사 모집(12-18): 줄 하나의 사실은 16개까지라 견주기가 읽는 지역 · 강의 방식을 앞에 둔다(뒤쪽 사실은 「확인 필요」 딱지에 밀려 빠질 수 있다).
 const 앞사실 = { contest: ['마감', 'AI 조항', '응모 자격', '제출물'], info: ['갈래'], content: ['갈래'], benchmark: [], lecturer: ['바뀐 점', '마감', '모집 분야', '지역', '강의 방식', '강사료', '지원 자격'] };
 // 카드의 칸 이름을 화면에서 달리 부르는 것(값이 「예 · 아니오」인 「영상」은 무엇이 예인지 보이게).
@@ -92,9 +94,11 @@ export function 읽는시각(글) {
   });
 }
 
+const 줄주소 = (card) => 링크(card.officialUrl) || 링크(card.url) || (card.facts || []).map((f) => 링크(f.sourceUrl)).find(Boolean) || null;
+
 /** 카드 → 워크스페이스 줄. 주소가 하나도 없으면(줄에 url이 필수라) null. */
 export function 줄만들기(card) {
-  const url = 링크(card.officialUrl) || 링크(card.url) || (card.facts || []).map((f) => 링크(f.sourceUrl)).find(Boolean) || null;
+  const url = 줄주소(card);
   if (!url) return null;
   // 토론 줄과 화면 자료 줄은 자리를 먼저 잡아 둔다(줄 사실 16개 한도에서 라디오 카드의 사실이 많아도 잘리지 않게).
   const 토론 = [...토론줄(card.debate), ...화면자료줄(card.mediaRefs)];
@@ -139,14 +143,56 @@ export function 줄만들기(card) {
 }
 
 const 시각 = (v) => Date.parse(v || 0) || 0;
+
+/** 견주는 제목 꼴: 자격 확인(tools/lib/contest-eligibility.cjs의 정규)과 같은 셈이다. 한쪽만 고치면 맞지 않는다(시험이 둘을 견준다). */
+export const 견줄제목 = (t) => String(t || '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+export const 못냄꼴 = 'synk-contest-ineligible/v1';
+export const 기본못냄자리 = () => process.env.SYNK_CONTEST_INELIGIBLE || '/srv/synk-ops/contest-share/자격안됨.json';
+/**
+ * 자동화 서버의 자격 확인이 공고 글을 근거로 「신청할 수 없다」고 본 공고를 읽는다(2026-12-25) → { 제목: Map, 조각: [] }.
+ * 자격 확인은 원문을 읽고 답하는데 그 결과가 이 화면에 오는 길이 없어, 이미 못 내는 것으로 확인한 공고가 통과로 남아 있었다.
+ * 파일이 없거나 꼴이 틀리면 빈 목록이다(자격 확인이 멈춰도 화면은 그대로 나가게).
+ */
+export function 못냄읽기(file = 기본못냄자리()) {
+  const out = { 제목: new Map(), 조각: [] };
+  let v;
+  try { v = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return out; }
+  if (v?.schema !== 못냄꼴 || !Array.isArray(v.items)) return out;
+  for (const x of v.items) {
+    const [제목, at] = [x?.title, x?.checkedAt].every((v) => typeof v === 'string') ? [견줄제목(x.title), Date.parse(x.checkedAt)] : [];
+    if (!제목 || !at) continue;
+    if (x.manual === true) {
+      if (제목.length >= 4) out.조각.push([제목, { reason: '직접 확인해서 뺀 공고예요.', at: new Date(at).toISOString() }]);
+      continue;
+    }
+    const quote = 한줄(x.quote, 150);
+    if (quote) out.제목.set(제목, { reason: `신청할 수 없는 공고예요. 공고 글: 「${quote}」`, at: new Date(at).toISOString() });
+  }
+  return out;
+}
+
+/** 이 제목이 못 내는 공고인가 → { reason, at } | null. 제목 전체가 같을 때만 맞춘다(앞부분만 같은 다른 부문을 숨기지 않게). 사람이 뺀 것은 적어 둔 제목 조각이 들어 있으면 맞는다. */
+export function 못냄찾기(못냄, title) {
+  if (!못냄) return null;
+  const 제목 = 견줄제목(title);
+  if (!제목) return null;
+  return 못냄.조각.find(([조각]) => 제목.includes(조각))?.[1] || 못냄.제목.get(제목) || null;
+}
 // 워크스페이스 줄 id 꼴(collected.mjs itemId: 200자 한 줄, 빈칸만은 안 됨, 제어 문자 · 짝 없는 대리 문자 없음).
 const 줄id인가 = (v) => typeof v === 'string' && v.length <= 200 && Boolean(v.trim()) && !/[\u0000-\u0008\u000a-\u001f\u007f]/.test(v) && v.isWellFormed();
 
-/** 칸의 카드들 → { rows, contentHash }. */
-export function 판만들기(cards, { now }) {
+/**
+ * 칸의 카드들 → { rows, contentHash }. 못냄(못냄읽기)에 든 공모는 화면에만 걸러짐으로 보인다. 카드에 적힌 판정은 바꾸지 않아
+ * 자격 확인이 답을 바꾸면 저절로 돌아오고, 사람이 고른 카드는 그대로 둔다. 걸러진 때는 자격 확인과 판정 가운데 늦은 쪽으로 적는다.
+ * 자격 확인 때만 적으면 한 달 전에 뺀 공고가 오늘 다시 들어왔을 때 걸러짐을 보이는 이레를 넘겨, 까닭도 없이 사라진다.
+ */
+export function 판만들기(cards, { now, 못냄 = null }) {
   const 오늘 = 서울날(now);
   const 판단전 = [], 판단함 = [], 걸러짐 = [], 지남 = [];
-  for (const c of cards) {
+  for (const 원본 of cards.filter(줄주소)) {
+    const 막힘 = 못냄 && 원본.section === 'contest' && !원본.decision && !['filtered', 'expired'].includes(원본.screen?.status) ? 못냄찾기(못냄, 원본.title) : null;
+    const c = 막힘 ? { ...원본, screen: { status: 'filtered', reason: 막힘.reason, by: '자격 확인',
+      at: new Date(Math.max(...[막힘.at, 원본.screen?.at, 원본.firstSeenAt].map(시각))).toISOString() } } : 원본;
     const st = c.screen?.status || 'pending';
     if (c.decision) 판단함.push(c);
     else if (st === 'filtered') { if (now - 시각(c.screen.at) <= 판한도.filteredDays * 하루) 걸러짐.push(c); }
@@ -157,18 +203,24 @@ export function 판만들기(cards, { now }) {
   판단전.sort((a, b) => 앞뒤(a) - 앞뒤(b)
     || (앞뒤(a) === 0 ? a.deadline.localeCompare(b.deadline) : 앞뒤(a) === 2 ? b.deadline.localeCompare(a.deadline) : 시각(b.changedAt) - 시각(a.changedAt))
     || a.id.localeCompare(b.id));
-  판단함.sort((a, b) => 시각(b.decision.decidedAt) - 시각(a.decision.decidedAt) || a.id.localeCompare(b.id));
-  걸러짐.sort((a, b) => 시각(b.screen.at) - 시각(a.screen.at) || a.id.localeCompare(b.id));
+  // 사람이 판단한 카드는 지워지지 않는다. 「안 씀」으로 치운 것과 마감이 지난 것까지 자리를 다 주면 치울수록 새 공고가 줄어 끝내 한 줄도 뜨지 않는다.
+  // 그래서 아직 쓸 것을 앞에 두고 자리도 백 줄까지만 먼저 뗀다(12-25 검수).
+  const 치운것 = (c) => c.decision.status === '안 씀' || 앞뒤(c) === 2;
+  판단함.sort((a, b) => 치운것(a) - 치운것(b) || 시각(b.decision.decidedAt) - 시각(a.decision.decidedAt) || a.id.localeCompare(b.id));
+  // 자격 확인이 뺀 것을 앞에 둔다. 통과로 보이던 공고라, 다시 심사가 하루 이백 장씩 거르는 동안에도 왜 빠졌는지 볼 수 있어야 한다.
+  걸러짐.sort((a, b) => (b.screen.by === '자격 확인') - (a.screen.by === '자격 확인') || 시각(b.screen.at) - 시각(a.screen.at) || a.id.localeCompare(b.id));
   지남.sort((a, b) => 시각(b.screen.at) - 시각(a.screen.at) || a.id.localeCompare(b.id));
   // 마감이 지난 판단 전 카드는 사람이 판단한 카드 뒤에 둔다: 120일 청소 전까지 쌓이는 지난 줄이 300줄을 채워 사람이 고른 줄을 밀어내지 않게.
   const 지난판단전 = 판단전.filter((c) => 앞뒤(c) === 2), 앞판단전 = 판단전.filter((c) => 앞뒤(c) !== 2);
-  const rows = [];
+  // 열린 공모만 육백 장이 넘어(12-25) 고른 공고는 다음 판에서 사라지고, 빠진 공고의 까닭은 한 줄도 보이지 않았다. 그래서 줄 수와 용량을 이 둘이 먼저
+  // 얻고, 남은 자리를 보이는 차례대로 채운다.
+  const 먼저 = [...판단함.slice(0, 판한도.decidedSeats), ...(못냄 ? 걸러짐.slice(0, 판한도.filteredSeats) : [])];
+  const 보일차례 = [...앞판단전, ...판단함, ...지난판단전, ...걸러짐.slice(0, 판한도.filtered), ...지남], 줄들 = new Map();
   const 카드id = new Set(cards.map((c) => c.id)), 빌린id = new Set();
   let bytes = 64;
-  for (const c of [...앞판단전, ...판단함, ...지난판단전, ...걸러짐.slice(0, 판한도.filtered), ...지남]) {
-    if (rows.length >= 판한도.rows) break;
+  for (const c of new Set([...먼저, ...보일차례])) {
+    if (줄들.size >= 판한도.rows) break;
     const row = 줄만들기(c);
-    if (!row) continue;
     // 사람 판단이 합쳐서 사라진 카드의 줄 id로 워크스페이스에 저장돼 있으면 그 id로 줄을 낸다(화면은 줄 id로 판단을 찾는다).
     // 다른 카드의 id이거나 이미 쓴 id면 빌리지 않는다(판 안에 같은 id가 둘이면 워크스페이스가 판을 거절한다).
     const 판단id = c.decision?.id;
@@ -176,7 +228,8 @@ export function 판만들기(cards, { now }) {
     const size = Buffer.byteLength(JSON.stringify(row), 'utf8') + 1;
     if (bytes + size > 판한도.bytes) break;
     bytes += size;
-    rows.push(row);
+    줄들.set(c, row);
   }
+  const rows = 보일차례.filter((c) => 줄들.has(c)).map((c) => 줄들.get(c));
   return { rows, contentHash: sha256(JSON.stringify(rows)) };
 }

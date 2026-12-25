@@ -21,7 +21,7 @@ const KIT = Object.freeze({
     Object.freeze({name: 'ggml-small-q5_1.bin', bytes: 190085487, sha256: 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'}),
   ]),
 });
-const MIN_SEC = 15, MAX_SEC = 10 * 60, RATE = 16000, ONE_MS = 15 * 60e3, OPEN_MS = 2 * 60e3;
+const MIN_SEC = 15, MAX_SEC = 10 * 60, RATE = 16000, ONE_MS = 15 * 60e3, OPEN_MS = 2 * 60e3, SPEAK_MS = 3 * 60e3;
 const STALL_MS = 30e3, HOPS = 5, TRIES = 3, AGAIN_MS = 3000, MOVED = 256 * 1024, WATCH_MS = 1000, BROKEN_MS = 10 * 60e3, MAX_TEXT = 256 * 1024;
 const LOCAL = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EPERM', 'EROFS', 'EBUSY', 'EIO', 'ENOTDIR', 'EEXIST']); // 이 PC의 디스크 탓. 다시 받아도 같다
 const failed = (code, why) => Object.assign(new Error(code), {code, ...(why ? {why} : {})});
@@ -154,7 +154,7 @@ function createKit({dir, kit = KIT, request = requestHttps, check = createChecke
 
 /* 자식 프로그램 하나를 띄워 끝까지 기다린다. alive()가 거짓이면 띄우지 않고, 도는 중이면 1초 안에 끄고 STT_CANCELLED(그보다 먼저 끝났어도 같다). 시간을 넘기면 끄고 {late:true} */
 const childEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(SYSTEMROOT|WINDIR|TEMP|TMP)$/i.test(k)));
-function runChild(launch, bin, args, {cwd, input, alive, timeoutMs, maxBytes}) {
+function runChild(launch, bin, args, {cwd, input, alive, timeoutMs, maxBytes, low = true}) {
   return new Promise((resolve, reject) => {
     if (!alive()) { reject(failed('STT_CANCELLED')); return; }
     let proc, done = false, size = 0;
@@ -169,7 +169,7 @@ function runChild(launch, bin, args, {cwd, input, alive, timeoutMs, maxBytes}) {
     const timer = setTimeout(() => finish(null, {late: true}), timeoutMs);
     const watch = setInterval(() => { if (!alive()) finish(failed('STT_CANCELLED')); }, WATCH_MS);
     try { proc = launch(bin, args, {shell: false, windowsHide: true, cwd, stdio: ['pipe', 'pipe', 'ignore'], env: childEnv()}); } catch { finish(null, {code: 0xC0000135}); return; }
-    try { if (proc.pid) os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* 낮추지 못해도 그대로 돈다 */ }
+    try { if (low && proc.pid) os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* 낮추지 못해도 그대로 돈다 */ }
     proc.once('error', () => finish(null, {code: 0xC0000135})); // 파일이 없거나 백신이 막음: 뜨지 못한 것으로 본다
     proc.stdin.on('error', () => {});
     proc.stdout.on('data', d => { size += d.length; if (size > maxBytes) finish(failed('STT_FAILED')); else out.push(d); });
@@ -194,6 +194,19 @@ function createTranscriber({kit, ffmpeg, topics, launch = spawn, timeoutMs = ONE
     const why = await kit.prepare({alive, onGet});
     return why === 'ready' ? true : {why};
   }
+  const recognize = (wav, how) => {
+    const [exe, vad, model] = kit.files;
+    return runChild(launch, path.join(kit.dir, exe), ['-m', model, '-l', 'ko', '-t', String(threads), '-bs', '3', '-bo', '3', '-mc', '0', '-ng', '-sns',
+      '--vad', '-vm', vad, '-vsd', '2000', '-vp', '400', '-np', '-nt', '-otxt', '-f', '-'], {cwd: kit.dir, input: wav, maxBytes: MAX_TEXT, ...how});
+  };
+  const linesOf = got => got.out.toString('utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  /* 저녁달(solio-moon.cjs)에 대고 한 짧은 말. 본인이 방금 한 말이라 글을 그대로 돌려주고, 사람이 기다리므로 차례를 낮추지 않는다 */
+  async function dictate(wav, {alive = () => true} = {}) {
+    const got = await recognize(wav, {alive, timeoutMs: SPEAK_MS, low: false});
+    if (CANNOT_START.has(got.code)) throw broken();
+    if (got.late || got.code !== 0) throw failed('STT_FAILED');
+    return linesOf(got).join(' ');
+  }
   async function transcribe(file, {alive = () => true} = {}) {
     // 녹음의 자리는 표준 입력의 목록으로 넘긴다. 작은따옴표는 닫고 다시 여는 꼴로 적는다
     const list = `ffconcat version 1.0\nfile '${('file:' + file.replace(/\\/g, '/')).replace(/'/g, "'\\''")}'\n`;
@@ -206,16 +219,14 @@ function createTranscriber({kit, ffmpeg, topics, launch = spawn, timeoutMs = ONE
     if (at < 0) throw failed('STT_OPEN');
     const sec = (pcm.out.length - at - 8) / (RATE * 2);
     if (sec < MIN_SEC || sec > MAX_SEC) return {state: 'long'};
-    const [exe, vad, model] = kit.files;
-    const got = await runChild(launch, path.join(kit.dir, exe), ['-m', model, '-l', 'ko', '-t', String(threads), '-bs', '3', '-bo', '3', '-mc', '0', '-ng', '-sns',
-      '--vad', '-vm', vad, '-vsd', '2000', '-vp', '400', '-np', '-nt', '-otxt', '-f', '-'], {cwd: kit.dir, input: pcm.out, alive, timeoutMs, maxBytes: MAX_TEXT});
+    const got = await recognize(pcm.out, {alive, timeoutMs});
     if (got.late) return {state: 'long'}; // 끝나지 않는 받아쓰기는 같은 파일로 다시 해도 같다. 길이 밖으로 적고 다시 하지 않는다
     if (CANNOT_START.has(got.code)) throw broken();
     if (got.code !== 0) throw failed('STT_FAILED');
-    const asked = topics(got.out.toString('utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean));
+    const asked = topics(linesOf(got));
     return asked ? {state: 'done', ...asked} : {state: 'empty'};
   }
-  return {ready, transcribe, clear: kit.clear};
+  return {ready, transcribe, dictate, clear: kit.clear};
 }
 
 module.exports = {createKit, createTranscriber, KIT};

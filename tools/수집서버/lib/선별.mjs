@@ -9,6 +9,7 @@ import { 목록읽기, 회차담당 } from './목록.mjs';
 import { 모두가리기, 가리기 } from './가리기.mjs';
 import { 카드맞추기 } from './카드검사.mjs';
 import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기, 앞판정정채우기 } from './맞추기.mjs';
+import { 대표찾기, 겹침까닭인가, 겹침처리, 앞겹침잇기, 묶음살리기, 닮은카드, 견줄줄, 재심사설정, 재심사기다림, 재심사감 } from './같은공고.mjs';
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
 import { 전달자료, 조각크기 } from './예비판정.mjs';
@@ -19,7 +20,7 @@ import { 일반소재비교, 비교판, 이력읽기, 대조갱신, 비교상태
 import { GPT모델 } from './부르기gpt.mjs';
 import { 사용집계, 검증필요 } from './분류실적.mjs';
 import * as 판정 from './판정.mjs';
-import { 판만들기 } from './판만들기.mjs';
+import { 판만들기, 못냄읽기 } from './판만들기.mjs';
 import { 내보내기, 내보내기정리, 같은글로쓰기 } from './내보내기.mjs';
 import { 원문꼴 } from './줄.mjs';
 import { 선별상태읽기 } from './상태.mjs';
@@ -225,9 +226,8 @@ function 조건표(칸) {
  * 그 판단을 뒤에 바꾸셨거나 걸러진 카드를 사람이 살렸으면 잇지 않는다.
  */
 function 안쓴카드(cards, aliases, id) {
-  const 짝 = id ? cards[따라가기(aliases, id)] : null;
-  const 앞 = 짝 && !짝.decision && 짝.screen?.status === 'filtered' && 짝.rejectedLike ? cards[따라가기(aliases, 짝.rejectedLike)] : 짝;
-  return 앞?.decision?.status === '안 씀' ? 앞 : null;
+  const r = 대표찾기(cards, aliases, id);
+  return r.끝 === '안 씀' ? r.카드 : null;
 }
 
 // 예비 담당은 자료를 가린 뒤 작은 묶음으로 검토한다. 원래 한 묶음에서 절약이 나도
@@ -283,12 +283,23 @@ export function 판정받기(뿌리, ans, stores, aliases, now, 기록들={}) {
       if (안쓴 && 안쓴 !== card) {
         card.screen = { status: 'filtered', reason: 한줄(`앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「${안쓴.title}」`, 200), by: 출처.get(r.id) || 담당, at: iso(now) };
         card.rejectedLike = 안쓴.id;
+        delete card.dupOf;
       } else {
         delete card.rejectedLike;
+        delete card.dupOf;
         const 같은 = r.dupOf ? ` (같은 공고로 보이는 카드: ${제목.get(r.dupOf) || r.dupOf})` : '';
-        const 이유 = 출처.has(r.id) ? r.reason.replace(/^L[01]:\s*/, '') : r.reason;
-        card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((이유 || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 출처.get(r.id) || 담당, at: iso(now) };
+        let 이유 = 출처.has(r.id) ? r.reason.replace(/^L[01]:\s*/, '') : r.reason, 통과 = r.verdict === 'pass', 덧 = 같은;
+        // 같은 공고라 거르라는 답은 남길 카드가 정말 화면에 있을 때만 따른다(같은공고.mjs). 다른 까닭이 함께 적힌 답은 그 까닭으로 거른다.
+        if (!통과 && !r.dupOf && 겹침까닭인가(이유)) {
+          통과 = true; 이유 = '같은 공고가 있다는 답에 어느 카드인지 적혀 있지 않아 이 카드를 남겼어요.';
+        } else if (!통과 && r.dupOf && (출처.has(r.id) || 겹침까닭인가(이유, true))) {
+          const 겹침 = 겹침처리(cards, aliases, card, r.dupOf, now);
+          if (겹침.거름) { card.dupOf = 겹침.dupOf; 이유 = 겹침.이유 || 이유; }
+          else { 통과 = true; 이유 = '같은 공고로 본 카드가 화면에 남아 있지 않아 이 카드를 남겼어요.'; 덧 = ''; }
+        }
+        card.screen = { status: 통과 ? 'pass' : 'filtered', reason: 한줄((이유 || (통과 ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 덧, 200), by: 출처.get(r.id) || 담당, at: iso(now) };
       }
+      if (batch.rubric) card.criteria = batch.rubric; else delete card.criteria;
       if(card.triage?.run && card.triage.hash===분류지문(card)){
         const elapsed=Date.parse(ans.finishedAt)-card.triage.queuedAt;
         card.triage.upper={id:ans.batchId,ms:Number.isSafeInteger(elapsed)&&elapsed>=0&&elapsed<=3*시간?elapsed:null,by:담당,
@@ -360,6 +371,25 @@ export function 이미수집공모쓰기(뿌리, cards, now, 칸 = 'contest') {
   if (Array.isArray(앞?.items) && JSON.stringify(앞.items) === JSON.stringify(items)) return 'same';
   원자쓰기(file, { version: 2, updatedAt: iso(now), items }, { 표: 'known', mode: 0o640 });
   return items.length;
+}
+
+/**
+ * 판정에 함께 보일 견줄 카드: 살아 있는 카드와 사람이 「안 씀」으로 고른 카드(같은 공고가 제목만 달리 다시 들어와도 판정이 잇게) 최근 150장,
+ * 그 밖에서 이번 카드와 제목이 닮은 것, 그리고 같은 안내 주소를 함께 쓰는 카드(related)는 걸러졌어도 싣는다.
+ */
+function 견줄카드(cards, aliases, 이번, now) {
+  const 오늘 = 서울날(now);
+  const 이번id = new Set(이번.map((c) => c.id));
+  const 산것 = Object.values(cards).filter((c) => !이번id.has(c.id) && (c.decision?.status === '안 씀' || !['filtered', 'expired'].includes(c.screen?.status)))
+    .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+  const 최근 = 산것.slice(0, 150), 견줄 = new Set([...최근, ...닮은카드(이번, 산것, 최근)]);
+  for (const id of new Set(이번.flatMap((c) => c.related || []))) {
+    if (이번id.has(id) || !cards[id]) continue;
+    // 이번 카드와 같다며 빠진 카드는 보이지 않는다. 보이면 이번 카드가 거꾸로 그 카드와 같다는 답을 받는다.
+    if (이번id.has(대표찾기(cards, aliases, id, 오늘).카드?.id)) continue;
+    견줄.add(cards[id]);
+  }
+  return [...견줄].map((c) => 견줄줄(cards, aliases, c, 오늘));
 }
 
 /**
@@ -481,6 +511,9 @@ export async function 선별돌리기(옵션 = {}) {
   대조갱신(소재이력,stores.content||{},now);
   const 만든묶음 = [];
   let 판정대기수 = 0;
+  // 같은 것이라며 함께 걸러져 한 장도 남지 않은 묶음은 한 장을 되살려 다시 판정받는다. 공모가 아닌 칸은 이레 안에 다시 본 것만 살린다.
+  const 되살림 = 칸목록.flatMap((칸) => { 앞겹침잇기(stores[칸]); return 묶음살리기(stores[칸], aliases, now, 칸 === 'contest' ? {} : { 최근: 7 * 하루 }); });
+  if (되살림.length) 선별.revived = [...(Array.isArray(선별.revived) ? 선별.revived : []), ...되살림.map((c) => ({ id: c.id, at: iso(now) }))].slice(-100);
   for (const 칸 of 칸목록) {
     const cards = stores[칸];
     let 보낼 = [];
@@ -545,13 +578,7 @@ export async function 선별돌리기(옵션 = {}) {
     }
     for (let i = 0; i < 보낼.length && 남은묶음자리 > 0; i += 판정.묶음크기, 남은묶음자리 -= 1) {
       const 이번 = 보낼.slice(i, i + 판정.묶음크기);
-      const 이번id = new Set(이번.map((c) => c.id));
-      // 견줄 카드: 살아 있는 카드와 사람이 「안 씀」으로 고른 카드(같은 공고가 제목만 달리 다시 들어와도 판정이 잇게) 최근 150장,
-      // 그리고 이번 카드와 같은 안내 주소를 함께 쓰는 카드(related)는 150장 밖이거나 걸러졌어도 싣는다.
-      const 견줄 = Object.values(cards).filter((c) => !이번id.has(c.id) && (c.decision?.status === '안 씀' || !['filtered', 'expired'].includes(c.screen?.status)))
-        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, 150);
-      for (const id of new Set(이번.flatMap((c) => c.related || []))) if (!이번id.has(id) && cards[id] && !견줄.includes(cards[id])) 견줄.push(cards[id]);
-      const live = 견줄.map((c) => ({ id: c.id, title: c.title, organizer: c.organizer, deadline: c.deadline }));
+      const live = 견줄카드(cards, aliases, 이번, now);
       if(기준경로)기준기록(칸,이번,now,i===0?기회:null);
       if(기준경로&&칸==='content'&&옵션.공개분류.일반소재비교===true){
         for(const c of 이번)if(c.triage?.at===iso(now))c.triage.contentVersion=비교판(기준);
@@ -559,13 +586,31 @@ export async function 선별돌리기(옵션 = {}) {
       const queuedAt=Date.now();
       const 부분=new Map(이번.filter(c=>비교실행&&!검증중단&&c.triage?.reason==='part'&&
         c.triage.run&&c.triage.hash===분류지문(c)).map(c=>[c.id,c.triage.part]));
-      const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now, 부분 });
+      const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now, 부분, rubric: 재심사설정[칸]?.판 });
       for (const c of 이번) {
         c.batch = batchId; c.batchAt = iso(now);
         if(c.triage?.run)c.triage.queuedAt??=queuedAt;
       }
       만든묶음.push(batchId);
     }
+  }
+
+  // 4-2. 조건표가 바뀐 칸의 통과 카드를 다시 심사한다. 새 카드의 묶음을 다 만든 뒤 자리가 남을 때만, 하루 정한 장수까지 낸다.
+  for (const 칸 of 칸목록) {
+    const 설정값 = 재심사설정[칸];
+    if (!설정값) continue;
+    const 감 = 재심사감(stores[칸], 설정값, now);
+    const 앞 = 선별.recheck?.[칸];
+    let 보냄 = 앞?.day === 오늘 && Number.isInteger(앞.sent) ? 앞.sent : 0;
+    while (감.length && 보냄 < 설정값.perDay && 기다림.size + 만든묶음.length < 재심사기다림) {
+      const 이번 = 감.splice(0, Math.min(판정.묶음크기, 설정값.perDay - 보냄));
+      const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 조건표(칸), cases: 잘못거른예(뿌리, 칸),
+        live: 견줄카드(stores[칸], aliases, 이번, now), now, rubric: 설정값.판 });
+      for (const c of 이번) { c.batch = batchId; c.batchAt = iso(now); }
+      만든묶음.push(batchId);
+      보냄 += 이번.length;
+    }
+    선별.recheck = { ...선별.recheck, [칸]: { day: 오늘, sent: 보냄, left: 재심사감(stores[칸], 설정값, now).length } };
   }
 
   // 5. 오래된 카드 정리(판단 없이 120일 못 본 것) — 별칭은 남겨 같은 것이 다시 오면 알아본다.
@@ -613,7 +658,7 @@ export async function 선별돌리기(옵션 = {}) {
   const 판 = {};
   for (const 칸 of 칸목록) {
     if (!처음받은때[칸]) { 판[칸] = 'none'; continue; }
-    const { rows, contentHash } = 판만들기(Object.values(stores[칸]), { now });
+    const { rows, contentHash } = 판만들기(Object.values(stores[칸]), { now, 못냄: 칸 === 'contest' ? 못냄읽기(옵션.못냄자리) : null });
     const 앞 = 너그럽게읽기(곳.outbox(칸), null);
     if (앞?.contentHash === contentHash) { 판[칸] = 'same'; continue; }
     원자쓰기(곳.outbox(칸), { version: 2, generatedAt: iso(now), rows, contentHash });

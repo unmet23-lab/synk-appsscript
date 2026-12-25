@@ -131,9 +131,9 @@ function groove(q, { compact = false } = {}) {
     }));
 }
 
-/** 칸 이름. 03 예산 감각의 「…만원부터」는 숫자와 단위를 나눠 다섯 가격이 한눈에 비교되게 한다(글은 원문 그대로) */
+/** 칸 이름. 03 예산 감각의 「…만원」과 「…만원부터」는 숫자와 단위를 나눠 다섯 가격이 한눈에 비교되게 한다(글은 원문 그대로) */
 function optLabel(q, o) {
-  const m = q.key === 'budget' ? /^(.*?)(만원부터)$/.exec(o.label) : null;
+  const m = q.key === 'budget' ? /^(.*?)(만원(?:부터)?)$/.exec(o.label) : null;
   if (!m) return h('span', { class: 'opt-label' }, o.label);
   return h('span', { class: 'opt-label' }, h('span', { class: 'opt-num' }, m[1]), h('span', { class: 'opt-unit' }, m[2]));
 }

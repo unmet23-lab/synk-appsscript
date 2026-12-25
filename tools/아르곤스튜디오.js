@@ -22,7 +22,7 @@
  *   node tools/아르곤스튜디오.js 보내기 <작업.json…> [--역할 <카본검수|기본|…>] [--줄 <c,d…>] [--이름 <차례 이름>] [--모델 <모델 이름>] [--검색] [--덮어쓰기]
  *   작업.json = { files(글 파일), prompt | promptFile, out, head?, answerMin?, 스튜디오?: { 모델, 검색, 사고, 출력 } }
  *   --모델(기본 gemini-4-carbon) · --검색(Google 검색 근거 켬, 기본 끔)은 작업 파일의 스튜디오 칸보다 앞선다.
- * 부르는 곳: tools/lib/카본웹부르기.js 카본웹묻기({ 곳: '스튜디오' }) · 스튜디오검수부르기(검수묶음의 그림 없는 의뢰서 — 12-17 100KB 넘는 백엔드, 12-18 크기와 상관없이).
+ * 부르는 곳: tools/lib/카본웹부르기.js 카본웹묻기({ 곳: '스튜디오' }) — LAB 판본의 현지어 · 몽골어 대조(tools/lib/제미나이구독호출.js 스튜디오로부르기, 12-18).
  */
 const fs = require('node:fs');
 const path = require('node:path');

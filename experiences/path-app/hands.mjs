@@ -153,7 +153,8 @@ export function createHands(opts) {
 
   // ── 층 ──
   // 찾기와 단축키 표는 모달이다: 열린 동안 앱(#app)을 inert로 두어 누르기와 초점이 배경으로 새지 않게 한다.
-  const modal = (on) => { if (root) root.inert = on; };
+  let openedAt = 0;
+  const modal = (on) => { if (on && !root?.inert) openedAt = Date.now(); if (root) root.inert = on; };
   function closeAll(back = true) {
     const l = layer();
     if (!l || !open) return false;
@@ -266,6 +267,8 @@ export function createHands(opts) {
       if (!tgt?.closest) return;
       const undo = tgt.closest('button[data-action="undo"]');
       if (undo) { opts.run('undo', undo); return; }
+      // 여는 단추를 두 번 누른 손님의 둘째 누름이 바탕에 닿아 바로 닫히지 않게 한다.
+      if (tgt.closest('.scrim') && Date.now() - openedAt < 600) return;
       if (tgt.closest('[data-close]')) { closeAll(); return; }
       const ci = tgt.closest('[data-ci]');
       if (ci && findState) { pickFind(Number(ci.getAttribute('data-ci'))); return; }

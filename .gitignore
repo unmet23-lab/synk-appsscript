@@ -99,11 +99,8 @@ docs/Loom_자산/구움/히어로_*_4K.avif
 docs/Loom_자산/아이콘/
 docs/Loom_자산/대조/
 
-# 인쇄본은 tools/인쇄본빌드.js, 검수 꾸러미는 tools/검수꾸러미.js로 생성한다.
-# 회수 파일은 코드 반영 여부를 확인하기 전에는 삭제하지 않는다.
+# 인쇄본은 tools/인쇄본빌드.js로 생성한다.
 docs/인쇄본/
-
-docs/_ops/검수꾸러미/
 
 # 워프 시연 HTML은 재생성한다. 재료인 누끼 PNG는 보존한다.
 docs/캐릭터/생명공방_0826/살아움직이는*.html
@@ -226,6 +223,8 @@ docs/_ops/마스코트_Drive이관_20260910/transfer/
 # 솔리오 사무실 3D 보기가 앱 안에서 트는 친구 영상(26개, 4.4MB). 파일마다 tools/git-storage-policy.json의 예외에 해시로 적는다.
 !/desktop/assets/office3d/*.webm
 !/desktop/assets/office-mini/*.webm
+# SYNK Calm 첫 화면의 방에서 도는 짧은 영상(여섯 개, 3.9MB). 파일마다 tools/git-storage-policy.json의 예외에 해시로 적는다.
+!/experiences/synk-calm/assets/home/*.mp4
 # Baked Town district set lists: they point at GLBs kept in the originals warehouse (10-18).
 experiences/synk-town/assets/district/*.json
 # 머무는 모드의 SYNK 음악 앱 파일(W7b): 원곡은 창고, 앱 파일은 공개 사이트에만 — tools/town-music-build.mjs가 만든다.

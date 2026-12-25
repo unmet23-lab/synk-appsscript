@@ -309,7 +309,7 @@ test('사람 없이 올려도 되는 변경: 작은 고침만 되고 관문 · �
     fs.writeFileSync(path.join(뿌리, '새.js'), 'a\n'.repeat(10));
     const 됨 = await 보기([['experiences/synk-world-app/src/town.js'], ['tests/town.test.js']], { 새파일: ['새.js'] });
     assert.deepEqual([됨.되나, 됨.막힘, 됨.파일들.length], [true, [], 3]);
-    for (const f of ['tools/바로올리기.js', '.github/workflows/syntax-check.yml', 'tools/공개.js', 'tools/lib/검수증명.mjs', 'tests/ci넓은시험_알려진실패.json',
+    for (const f of ['tools/바로올리기.js', '.github/workflows/syntax-check.yml', 'tools/공개.js', 'tools/lib/검수기록.mjs', 'tests/ci넓은시험_알려진실패.json',
       'tools/ci고침감시.js', 'desktop/src/payment-hook.cjs', 'docs/마케팅/온라인마케팅지도/engagement/company/solio-portone.mjs', 'Code.js']) {
       const r = await 보기([[f]]);
       assert.equal(r.되나, false, f);

@@ -4,6 +4,8 @@
 //   cards[카드 지문(iq3)]: 답할 행 id와 내용 지문(rowSigs), 글 지문(rowTexts), 거절 서명(rejectSig), 보낼 제목과 본문,
 //                    가린 뜻, 맥락, 확인할 것과 말 검사, 상태와 보낸 시각, 보낸 행(sendRowId), 나갔을 수도 있음(maybeSent),
 //                    답장함으로 아직 못 옮긴 행(unmoved)
+//     고쳐서 보내신 답장은 처음 초안(draft)을 덮지 않고 나간 글을 곁에 적는다(12-25). 승인함이나 첫 화면에서 직접 보내신 것은 sentByHand
+//     { at, subject, body }(이름과 연락처를 가림), 견적 카드에서 고친 답장 글은 sentBody(남은 문의에도 같은 글을 적어야 해 나간 그대로)다
 //     상태: pending(승인함 대기), sending(보내기 시작, 결과를 기다리거나 다시 시도하는 중), sent, uncertain(나갔는지 모름. 닫지 않고,
 //           그 카드의 행이 답할 문의인 동안 그 분께 새 초안을 쓰지 않는다. 나간 흔적이나 사람의 풀기로만 끝난다), failed, rejected, skipped, superseded
 //     상태를 바꾸는 규칙은 핵심.mjs 수명판정 한 곳에 있다(12-13 4회차 설계)
