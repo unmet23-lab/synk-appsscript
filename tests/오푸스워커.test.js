@@ -200,6 +200,23 @@ test('Claude를 기다리는 한도는 로그인 확인 · 제어 응답 · 갱�
   assert.equal(require('../tools/lib/오푸스워커크레딧.js').제어대기ms, 제어대기ms);
 });
 
+test('Opus 워커는 계정 설정과 상관없이 xhigh로 돌고, 부른 쪽이 적은 수준과 다른 모델은 그대로 둔다(12-25)', t => {
+  const 판값 = 판(t, 두계정());
+  const 수준 = 인자 => {
+    const r = 돌리기(판값, { 계획: {}, 인자 });
+    assert.equal(r.code, 0, r.stderr);
+    const a = r.부름[0].args;
+    return a.flatMap((x, i) => (x === '--effort' ? [a[i + 1]] : []));
+  };
+  assert.deepEqual(수준(['--model', 'claude-opus-5-6']), ['xhigh']);
+  assert.deepEqual(수준(['--model', 'claude-opus-5-6', '--', '--effort', 'high']), ['high']);
+  assert.deepEqual(수준([]), []);
+  const { 워커노력 } = require('../tools/lib/오푸스워커크레딧.js');
+  for (const m of ['opus', 'opus[1m]', 'claude-opus-5-6', 'claude-opus-5-6[1m]']) assert.deepEqual(워커노력(m), ['--effort', 'xhigh'], m);
+  for (const m of ['claude-fable-5-2', 'claude-sonnet-5-6', 'm', undefined]) assert.deepEqual(워커노력(m), [], String(m));
+  assert.deepEqual(워커노력('claude-opus-5-6', ['--effort=medium']), []);
+});
+
 test('첫 계정이 도구 호출 없이 한도면 둘째 계정이 같은 지시문으로 성공한다 · API 키는 넘기지 않는다', t => {
   const 판값 = 판(t, 두계정());
   // 기본 로그인은 보드에 없는 email → 사용률 모름(50)이라 aaa(10) → bbb(20) → 기본 순서
