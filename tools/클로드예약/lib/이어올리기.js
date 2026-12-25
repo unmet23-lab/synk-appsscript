@@ -7,6 +7,9 @@ const PUSH_MS = 30 * 60_000;
 // PC 시험 자리 대기 60분 + 검사 30분 + 동기화 여유 5분까지 허용한다.
 const POST_PUSH_MS = 95 * 60_000;
 const MAX_AGE = 72 * 3600_000;
+// 글만 고친 커밋은 이 PC에서 바로 올린다. 그 밖에는 문지기(tools/문지기.js)로 보내 GitHub가 시험하고 합치게 한다. 보통 5분이다(2026-12-25).
+// 이 PC에서 시험하면 자리를 60분까지 기다리고, 붐비면 멀쩡한 결과도 시한이나 초를 재는 시험에 걸린다. 12-11부터 12-25까지 46번 가운데 15번만 올라갔다.
+const RECORD = /\.(?:md|txt)$/i;
 
 const POOL_BRANCH = /^refs\/heads\/wsched\/([a-z0-9-]+)-([0-9a-f]{24})$/;
 const SLOT_NAME = /^slot-(\d+)$/;
@@ -121,6 +124,13 @@ function whyBlocked(j) {
   return (broken.length ? '깨진 시험 ' + broken.slice(0,5).join(', ') : String(j?.이유 || '')).replace(/\s+/g,' ').slice(0,300);
 }
 
+/** 문지기가 찍은 글에서 걸린 까닭만. 걸린 작업의 이름은 두 칸, 그 까닭은 네 칸 들여 쓴다. */
+function whyGate({ stdout, stderr }) {
+  const bad = String(stdout || '').split('\n').filter(l => /^ +✗ /.test(l)), deep = bad.filter(l => l.startsWith('    '));
+  const lines = deep.length ? deep : bad.length ? bad : ((stdout || '') + '\n' + (stderr || '')).trim().split('\n').slice(-1);
+  return lines.map(l => l.trim().replace(/^✗ /,'').replace(/\s+/g,' ').slice(0,140)).join(' · ').slice(0,300);
+}
+
 function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = () => {}, poolDir }) {
   const read = (dir, args) => {
     const r = run('git', ['-C', dir, ...args], 15000);
@@ -163,7 +173,22 @@ function resumeTools({ id, wtRoot, mainRepo, repoRoot, nodeBin, run, now, say = 
     if (info.stale) return finish('stale');
     if (timeout < 1000) return finish('budget');
     if (inspect(wt)?.head !== info.head) return finish('changed');
-    const r = run(nodeBin, [path.join(repoRoot, 'tools', '바로올리기.js'), '이어올리기', '--실행', '--json'], timeout, wt.dir);
+    const files = read(wt.dir, ['diff','--name-only','-z','origin/master...HEAD']);
+    let ms = timeout;
+    if (files === null || files.split('\0').some(f => f && !RECORD.test(f))) {
+      const began = now();
+      const g = run(nodeBin, [path.join(repoRoot, 'tools', '문지기.js'), '올리기', '--기다림', '--남기고'], timeout, wt.dir);
+      const sent = /^보냈다: /m.test(g.stdout);
+      // 합쳐졌으면 남은 커밋이 없다. 남았으면 같은 내용이 다른 커밋으로 먼저 올라간 것이라, 아래에서 이 사본만 master에 맞춘다.
+      if (g.status === 0 && !inspect(wt)?.commits) return finish('ok');
+      if (g.error?.code === 'ETIMEDOUT') return finish('timeout', sent ? 'GitHub가 확인을 이어 가고, 통과하면 저절로 합친다' : '');
+      if (g.status === 3) return finish('conflict', whyGate(g));
+      if (g.status && (sent || /^ +✗ /m.test(g.stdout))) return finish('check', whyGate(g));
+      // 보내지도 못했으면(로그인, 통신, 느린 git) 막힌 것이 아니다. 남은 시간 안에서 이 PC가 올린다.
+      ms -= now() - began;
+      if (ms < 1000) return finish('budget');
+    }
+    const r = run(nodeBin, [path.join(repoRoot, 'tools', '바로올리기.js'), '이어올리기', '--실행', '--json'], ms, wt.dir);
     let j = null;
     try { j = JSON.parse(r.stdout); } catch { /* 시한에 끊겼거나 글이 깨졌다 */ }
     if (r.status !== 0) return finish(r.error?.code === 'ETIMEDOUT' ? 'timeout' :
