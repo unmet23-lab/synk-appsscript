@@ -6775,3 +6775,75 @@ test('12-25 계정 낱말: 핸들로만 이어진 채널도 낱말이 든 공개
   const 낱말댓글 = await 회차(페이지, { text: 'ТЕСТ' }, 핸들만, 답);
   assert.deepEqual([낱말댓글.item.reason, 낱말댓글.보냄], ['dm_owned', 0]);
 });
+
+test('12-25 작업실 채널: 번호 주소에서는 핸들을 지어내지 않고, 번호가 다른 페이지의 계정을 가져오지 않으며, 계정에만 있는 주소도 넘긴다', () => {
+  const 번호 = (n) => `https://www.facebook.com/profile.php?id=${n}`;
+  const 짓기 = (url, accounts) => 워크.buildChannels({ inboxProvider: { channels: [{ channelId: 'c' }] }, channels: [{ id: 'c', platform: 'facebook', name: 'SYNK LAB Cambodia', url }], accounts })[0];
+  for (const url of [번호(61500000000123), 'https://www.facebook.com/61500000000123', 'https://www.facebook.com/people/SYNK-LAB/61500000000123/', 'https://www.facebook.com/pages/SYNK/61500000000123']) {
+    const ch = 짓기(url, []);
+    assert.equal(ch.handle, null, url);
+    assert.equal(페르소나.resolvePersona(ch, doc)?.id, 'lab-kh', url);
+  }
+  assert.equal(짓기('https://www.facebook.com/synklab.np', []).handle, '@synklab.np');
+  const 계정 = (id, n, handle) => ({ id, platform: 'facebook', name: id, handle, canonicalUrl: 번호(n) });
+  const 둘 = [계정('a', 61500000000124, 'other'), 계정('b', 61500000000123, 'mine')];
+  assert.equal(짓기(번호(61500000000123), 둘).handle, 'mine');
+  assert.equal(짓기('https://www.facebook.com/61500000000123', 둘).handle, 'mine');
+  for (const 길 of ['people/x', 'pages/y']) assert.equal(짓기(`https://www.facebook.com/${길}/61500000000123/?ref=a`, 둘).handle, 'mine', 길);
+  for (const 앞 of ['mobile', 'web', 'm']) {
+    const 바꿈 = (x) => ({ ...x, canonicalUrl: x.canonicalUrl.replace('www', 앞) });
+    assert.equal(짓기(번호(61500000000123).replace('www', 앞), 둘.map(바꿈)).handle, 'mine', 앞);
+  }
+  const 빈주소 = 짓기('', [{ id: 'c', platform: 'facebook', name: 'x', handle: '', canonicalUrl: 'https://www.facebook.com/1311331138729740' }]);
+  assert.deepEqual([빈주소.url, 빈주소.handle, 빈주소.accountUrl], ['', null, 'https://www.facebook.com/1311331138729740']);
+});
+
+test('12-25 계정 낱말: 운영 작업실처럼 주소가 계정 칸이나 댓글의 페이지 번호에만 있어도 낱말 댓글은 비우고, 낱말이 든 답글은 보내지 않는다', async (t) => {
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { platform: 'facebook', handle: 'facebook.com/synkworld' } } }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  const dmIndex = { ...idx, keywordsByAccount: new Map() };
+  const 답 = { ...답글('Та ТЕСТ өгч болно.'), replyLanguage: 'mn', detectedLanguage: 'mn' };
+  const claude = () => 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { detectedLanguage: 'mn', commentKo: '시험은 어떻게 봐요?', risk: [] } : 용도 === 'sns-reply-backtranslate' ? { replyKo: '모의시험을 볼 수 있어요.' } : 답));
+  const id = doc.personas.find((p) => p.id === 'lab-mn').match.accountIds[0];
+  const 페이지 = '1140051542527584';
+  for (const [이름, 채널, source] of [
+    ['계정 칸의 주소', { handle: null, url: `https://www.facebook.com/${페이지}`, 채널주소: '' }, 'fb'],
+    ['댓글의 페이지 번호', { handle: 'synk.renamed', url: 'https://www.facebook.com/synk.renamed' }, 페이지],
+  ]) {
+    for (const [text, 바람] of [['ТЕСТ', 'dm_owned'], ['Шалгалтыг яаж өгөх вэ?', null]]) {
+      const { 채널주소, ...칸 } = 채널;
+      const s = 목서버({ channels: [{ id, name: 'SYNK', platform: 'facebook', ...칸 }], rows: [댓글행(1, { channelId: id, source: 'api:facebook', sourceAccountId: source, text })], quick: true });
+      const c = s.client();
+      const 원래 = c.getWorkspace.bind(c);
+      // 운영 작업실의 꼴: 채널 주소는 비고, 계정이 채널과 같은 id로 주소를 갖는다.
+      c.getWorkspace = async () => { const ws = await 원래(); if (채널주소 !== undefined) { ws.channels[0].url = 채널주소; ws.accounts[0].id = id; } return ws; };
+      const { report } = await 돌리기({ client: () => c }, 'run', { stateDir: 임시(t), dmIndex, claude: claude() });
+      assert.equal(s.calls.filter((x) => /reply\/(quick|send)$/.test(x.path)).length, 0, `${이름} ${text} ${JSON.stringify(report)}`);
+      if (바람) assert.equal(report.items[0].reason, 바람, 이름);
+    }
+  }
+});
+
+test('12-25 계정 낱말: 댓글의 페이지 번호가 우리가 아는 다른 페이지면 채널에 남은 옛 핸들이나 주소로 비우지 않는다', (t) => {
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { platform: 'facebook', handle: 'facebook.com/synkworld' }, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: '1311331138729740' } } }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  const 몫 = (칸) => 검증.isAccountWordComment({ text: 'ТЕСТ' }, idx, { key: 'uuid', platform: 'facebook', ...칸 });
+  const 우리 = '1140051542527584', 캄보디아 = '1311331138729740';
+  for (const 칸 of [{ handle: 'synkworld' }, { handle: null, url: 'https://www.facebook.com/synkworld' }, { handle: null, url: `https://www.facebook.com/${우리}` }]) {
+    assert.equal(몫({ ...칸, pageId: 캄보디아 }), false, JSON.stringify(칸));
+    assert.equal(몫({ ...칸, pageId: 우리 }), true);
+    assert.equal(몫({ ...칸, pageId: null }), true);
+    assert.equal(몫({ ...칸, pageId: '999999999999999' }), true, '모르는 번호면 채널 정보로 본다');
+  }
+  assert.equal(몫({ handle: 'synklab.np', pageId: 우리 }), true);
+  // 공개 주소 칸에 다른 계정의 페이지 번호가 잘못 남아도 그 페이지까지 비우지 않고, 페이스북 줄이 빠져도 대응표의 페이지는 안다(까닭은 남긴다).
+  const 목록 = (fb) => fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': fb, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: 캄보디아 } } }));
+  for (const [fb, 오류] of [[{ platform: 'facebook', handle: 'facebook.com/synkworld', publicUrl: `https://www.facebook.com/profile.php?id=${캄보디아}` }, false], [undefined, true], [{ platform: '', handle: null }, true]]) {
+    목록(fb);
+    const x = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+    const 판정 = (pageId) => 검증.isAccountWordComment({ text: 'ТЕСТ' }, x, { key: 'uuid', platform: 'facebook', handle: null, pageId });
+    assert.deepEqual([판정(우리), 판정(캄보디아), Boolean(x.accountWordsError)], [true, false, 오류], JSON.stringify(fb));
+  }
+});
