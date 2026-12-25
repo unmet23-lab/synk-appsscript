@@ -30,6 +30,7 @@ const rootDate = '2020-01-01T00:00:00Z';
 const START = 'SessionStart';
 const ASK = 'UserPromptSubmit';
 const track = 'docs/_ops/트랙.md';
+const waiting = 'docs/_ops/보관/트랙_기다림.md';
 const decisions = 'docs/_ops/결정.md';
 const first = 'experiences/한글';
 const second = 'experiences/다음';
@@ -63,7 +64,8 @@ function makeHistory() {
   git(['config', 'core.hooksPath', path.join(tmp, 'empty-hooks')]);
   const table = '| 날짜 | 성격 | 결정 | 근거 |\n|---|---|---|---|\n';
   write(track, '# 트랙\n');
-  write(decisions, table);
+  const older = '| 2020-01-01 | 확정 | [앞선 표본] 하루 두 번 올린다. | [설명](../../' + filepath(first) + ') |\n';
+  write(decisions, table + older);
   write(filepath(first), '바탕\n');
   write(filepath(second), '바탕\n');
   const base = commit('바탕', rootDate);
@@ -74,10 +76,19 @@ function makeHistory() {
   write(filepath(first), '본문 변경\n');
   write(track, '# 트랙\n## 1. 유호님 차례\n- **한글 표본:** [기록](../../' + filepath(first) + '). 남은 일: 한글 확인.\n' +
     '- **다음 표본:** [기록](../../' + filepath(second) + '). 남은 일: 다음 확인.\n');
+  // Every way a track row names its title: bold text, a link label after a date, or the first sentence.
+  const link = label => '[' + label + '](../../../' + filepath(first) + ')';
+  write(waiting, ['# 트랙, 기다리는 일', '- **기다림 표본:** ' + link('기록') + '. 남은 일: 답을 받는다.',
+    '- 2020-01-02 ' + link('날짜 뒤 링크') + ' (시험) 새로 짰다. 남은 일: 둘째 확인.',
+    '- 1월 2일 **' + link('굵은 링크') + '** 새로 짰다. 끝난 일: 시안. 남은 일: 셋째 확인.',
+    '- [ ] 2020-01-02 21시 회차 0.6.31에서 ' + link('편') + '을 냈다. 남은 일: 넷째 확인.',
+    '  - 곁줄 ' + link('숨음') + '. 남은 일: 다섯째 확인.', ''].join('\n'));
   write(decisions, table +
     '| 2020-01-02 | 확정 | [한글 표본] ' + text + ' | [설명](../../' + filepath(first) + ') |\n' +
     '| 2020-01-02 | 확정 | [바깥 연구 · 검토] 외부 결과를 보관한다. | [별도](../../experiences/밖/a.md) |\n' +
-    '| 2020-01-02 | 확정 | [검수 규칙 · 공통] 문서를 먼저 확인한다. | 근거 |\n');
+    '| 2020-01-02 | 확정 | [검수 규칙 · 공통] 문서를 먼저 확인한다. | 근거 |\n' +
+    '| 2020-01-02 | 확정 | [2020-01-03 결정으로 바뀜] [바뀐 표본] 하루 한 번 올린다. | [설명](../../' + filepath(first) + ') |\n' +
+    older.replace('[앞선', '[2020-01-02 결정으로 바뀜] [앞선'));
   const main = commit('본줄의 변경', '2020-01-02T09:00:00Z');
   git(['merge', '-q', '--no-ff', '-m', '두 갈래 합침', 'side'], '2020-01-03T00:00:00Z');
   return { base, main, merged: git(['rev-parse', 'HEAD']) };
@@ -183,7 +194,9 @@ if (process.env.PARITY_WORKER_FAULT) {
   compare('고친 곳 없음', 'empty', START, { source: 'resume' }, { empty: true });
   compare('세션 밖', 'outside', START, { source: 'resume', cwd: tmp }, { empty: true });
   fs.appendFileSync(transcript, rows(edit(first)));
-  compare('곳 생김·분기 뒤 병합', 'empty', START, { source: 'startup' }, { include: ['갈래의 변경', '본줄의 변경', text], exclude: ['두 갈래 합침'] });
+  compare('곳 생김·분기 뒤 병합', 'empty', START, { source: 'startup' }, { include: ['갈래의 변경', '본줄의 변경', '보관/트랙_기다림.md:2 기다림 표본',
+    '보관/트랙_기다림.md:3 날짜 뒤 링크 · 남은 일: 둘째 확인', '보관/트랙_기다림.md:4 굵은 링크 · 끝난 것: 시안 · 남은 일: 셋째 확인',
+    '보관/트랙_기다림.md:5 21시 회차 0.6.31에서 편을 냈다 · 남은 일: 넷째 확인', text, '[바뀐 표본] 하루 한 번 올린다. (뒤 결정으로 바뀜, 결정.md:'], exclude: ['두 갈래 합침', '앞선 표본', '다섯째 확인'] });
   compare('간격 안 일반 질문', 'empty', ASK, { prompt: '이어서' }, { empty: true });
   compare('선택 필드가 null인 새 말', 'null-fields', ASK, { source: null, prompt: null }, { include: [text] });
   compare('간격 안 최근 주입 뒤 특별 질문', 'empty', ASK, { prompt: '남은 일은?' }, { empty: true });

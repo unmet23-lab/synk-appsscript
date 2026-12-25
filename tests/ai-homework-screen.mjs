@@ -322,6 +322,7 @@ async function walk(browser, name, width, height) {
     for (const part of ['가게 홍보 글', '1시간 9분', '4시간 36분', '92,000원', '3번 써 본 평균', '전 30분에서 돌린 2.5분, 고치고 확인한 4.5분', COPY.day7.card_month_note]) assert.ok(text.includes(part), `카드에 ${part}: ${text}`);
     assert.equal(await page.getByRole('link', { name: COPY.day7.next_solio_button }).getAttribute('href'), '/shift/solio/');
     assert.equal(await page.getByRole('link', { name: COPY.day7.next_lecture_button }).count(), 0);
+    assert.equal(await page.getByRole('link', { name: COPY.day7.next_sheet_link }).getAttribute('href'), '/ai/owners/sheet/?from=homework');
     assert.equal(await page.locator('.card .few').count(), 0, '세 칸이 차면 적다는 말을 붙이지 않는다');
     await shot(page, log, '7-card');
 
@@ -408,6 +409,7 @@ async function inApp(browser) {
     assert.deepEqual(await runRows(second.page), [row(1, '2분', '5분')], '앞 판에서 4일에 잰 값이 첫 줄로 옮겨진다');
     await second.page.getByRole('button', { name: COPY.day7.not_yet }).click();
     await second.page.getByText(COPY.day7.not_yet_line).waitFor();
+    assert.equal(await second.page.getByRole('link', { name: COPY.day7.next_sheet_link }).count(), 0, '아직 써 보지 않은 분께는 다음 걸음을 권하지 않는다');
     assert.equal(await second.page.getByRole('link', { name: COPY.day7.not_yet_link }).getAttribute('href'), '/shift/ai-homework/?s=2026-12-11&d=4');
     assert.equal(await second.page.locator('.bands').count(), 0);
     await shot(second.page, second.log, '7-not-yet');

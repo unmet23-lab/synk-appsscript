@@ -25,4 +25,4 @@ Google Apps Script 코드와 회사 작업 저장소다. Apps Script에는 `Code
 
 보관 위치는 [운영 원칙](docs/AI_운영원칙.md#보관-위치)을 따른다. `node tools/이어하기꾸러미.js --재기 --원드라이브`로 문서와 시스템 소스의 복사 후보·제외 사유를 확인한다. `--재기`를 빼면 OneDrive에 사본을 갱신한다. 범위는 SYNK-appsscript·SYNK-talk·SYNK-website의 현재 소스와 원본창고 최상위 운영 스크립트이며, 미디어·비밀값·빌드·캐시·Git 이력은 제외한다. 실제 클라우드 동기화 완료는 별도로 확인한다.
 
-Apps Script 수정과 배포는 [저장소 안내](AGENTS.md#맡은-작업에-맞는-입구)를 따른다.
+Apps Script 수정과 배포는 [저장소 안내](AGENTS.md#이-일을-할-때-먼저-여는-것)를 따른다.

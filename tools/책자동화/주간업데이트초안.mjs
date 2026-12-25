@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import shared from '../lib/공용작업본.js';
+import tracks from '../lib/트랙파일.js';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 export const local = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk');
@@ -80,7 +81,9 @@ const day = (date, n) => new Date(Date.parse(date) + n * 86400000).toISOString()
 export const validDate = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) && day(d, 0) === d;
 const monday = d => validDate(d) && new Date(d).getUTCDay() === 1;
 const languages = ['ko', 'en'];
-const sourceNames = ['트랙', '결정', '라디오소재', '도구인기', '도구감시'];
+const records = [...tracks.트랙들, 'docs/_ops/결정.md'];
+const recordName = file => path.basename(file, '.md');
+const sourceNames = [...records.map(recordName), '라디오소재', '도구인기', '도구감시'];
 
 // 임의의 원문, 인명, 주소, 식별자를 내보내지 않는다. 같은 문장에서 확인한 공개 용어와 변화만 조합한다.
 const tools = ['ChatGPT', 'GPT', 'Claude Code', 'Claude', 'Codex', 'Gemini', 'Copilot', 'NotebookLM', 'Cursor',
@@ -152,8 +155,8 @@ export function collect(week, { repo = root, watch } = {}) {
       if (result) items.set([source, date, result.summary].join('|'), { source, date, line, ...result });
     }
   }
-  for (const source of ['트랙', '결정']) {
-    const file = path.join(repo, 'docs/_ops', source + '.md');
+  for (const record of records) {
+    const source = recordName(record), file = path.join(repo, record);
     if (!fs.existsSync(file)) continue;
     for (const [i, line] of read(file).split(/\r?\n/).entries()) {
       const date = recordDate(line, week);

@@ -14,6 +14,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { 트랙들 } = require('../lib/트랙파일.js');
+const { 바뀜표 } = require('../lib/표.js');
 
 const 칸 = { 가로: 4, 세로: 2 };
 const 칸너비 = 392;
@@ -38,31 +40,32 @@ function 대상표(루트) {
   return 글.slice(시작 + 1, 끝 < 0 ? undefined : 끝).trim();
 }
 
-/** 결정 표 맨 위 n줄의 날짜와 대괄호 제목만. */
+/** 결정 표 맨 위 n줄의 날짜와 대괄호 제목만. 뒤 결정으로 바뀐 행은 그 표시도 함께 보인다. */
 function 결정제목(루트, n = 30) {
   const 줄들 = 읽기(path.join(루트, 'docs', '_ops', '결정.md')).split(/\r?\n/);
   const 결과 = [];
   for (const 줄 of 줄들) {
-    const m = 줄.match(/^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*[^|]*\|\s*(\[[^\]]*\])?\s*([^|]*)/);
+    const m = 줄.match(/^\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*[^|]*\|\s*(.*)/);
     if (!m) continue;
-    결과.push(`- ${m[1]} ${잘라(m[2] || m[3], 110)}`);
+    const 표시 = 바뀜표.exec(m[2])?.[0] || '', 글 = m[2].slice(표시.length);
+    결과.push(`- ${m[1]} ${표시}${잘라(/^\[[^\]]*\]/.exec(글)?.[0] || 글.split('|')[0], 110)}`);
     if (결과.length >= n) break;
   }
   return 결과.join('\n');
 }
 
-/** 트랙의 진행 줄 제목(굵은 글씨 부분). 「남은 일: 없음」으로 끝난 줄은 뺀다. 절 제목 아래로 묶는다. */
+/** 트랙 세 장의 진행 줄 제목(굵은 글씨 부분), 지금 손댈 일부터. 「남은 일: 없음」으로 끝난 줄은 뺀다. 절 제목 아래로 묶는다. */
 function 트랙제목(루트, 최대글자 = 12000) {
-  const 줄들 = 읽기(path.join(루트, 'docs', '_ops', '트랙.md')).split(/\r?\n/);
+  const 줄들 = 트랙들.flatMap((장) => 읽기(path.join(루트, 장)).split(/\r?\n/));
   const 나온 = [];
   let 글자 = 0;
   for (const 줄 of 줄들) {
-    const 절 = 줄.match(/^## (.+)$/);
+    const 절 = 줄.match(/^##? (.+)$/);
     if (절) { 나온.push(`\n[${잘라(절[1], 40)}]`); continue; }
     const m = 줄.match(/^- \*\*(.+?)\*\*/);
     if (!m || /남은 일:\s*없음/.test(줄)) continue;
     const 한줄 = `- ${잘라(m[1].replace(/[:：]\s*$/, ''), 70)}`;
-    if (글자 + 한줄.length > 최대글자) { 나온.push('- (더 있음 — 트랙은 Grep으로 낱말을 찾는다)'); break; }
+    if (글자 + 한줄.length > 최대글자) { 나온.push(`- (더 있음 — ${트랙들.join(', ')}에서 Grep으로 낱말을 찾는다)`); break; }
     나온.push(한줄);
     글자 += 한줄.length;
   }

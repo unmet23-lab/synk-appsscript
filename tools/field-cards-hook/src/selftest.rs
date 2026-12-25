@@ -1,7 +1,7 @@
 //! parity.cjs가 JS 원본과 대량 대조할 때 쓰는 숨은 입구(`--selftest <종류>`, stdin JSON 배열 → stdout JSON 배열).
 //! 훅 경로(인자 없음)에서는 쓰이지 않는다.
 
-use crate::{cards, js, rules, state};
+use crate::{cards, command, js, pitfalls, rules, state};
 use serde_json::{json, Value};
 use std::io::Read;
 
@@ -14,7 +14,7 @@ pub fn run(kind: &str) {
         "rules" => Value::Array(
             rules::RULES
                 .iter()
-                .map(|r| json!({ "source": r.source, "파일전용": r.file_only, "단계": r.stages, "도구": r.tools }))
+                .map(|r| json!({ "source": r.source, "단계": r.stages, "도구": r.tools }))
                 .collect(),
         ),
         "infer" => Value::Array(
@@ -28,15 +28,29 @@ pub fn run(kind: &str) {
                 })
                 .collect(),
         ),
-        "date" => Value::Array(
+        "running" => Value::Array(
             items
                 .iter()
-                .map(|s| match js::date_parse(s.as_str().unwrap_or("")) {
-                    Some(t) => js::number_value(t),
-                    None => Value::Null,
+                .map(|p| {
+                    let text = p.get(0).and_then(|v| v.as_str()).unwrap_or("");
+                    let heads = command::running(text, p.get(1) == Some(&Value::Bool(true)));
+                    json!([heads, command::only_reads(&heads)])
                 })
                 .collect(),
         ),
+        // [노트 뿌리, 카드들, 오류]
+        "pitfall" => Value::Array(
+            items
+                .iter()
+                .map(|p| {
+                    let root = p.get(0).and_then(|v| v.as_str()).map(std::path::Path::new);
+                    let cards = p.get(1).and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                    pitfalls::find(root, &cards, p.get(2).and_then(|v| v.as_str()).unwrap_or(""))
+                        .map_or(Value::Null, |h| json!([h.id, h.score, pitfalls::render(&h, 400)]))
+                })
+                .collect(),
+        ),
+        "pitfall-rules" => json!([pitfalls::ERROR_WORDS, pitfalls::COMMAND_LIKE, pitfalls::COMMON]),
         "collate" => Value::Array(
             items
                 .iter()

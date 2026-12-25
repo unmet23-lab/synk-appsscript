@@ -7,7 +7,8 @@ function nextAction(text){
   const marker=markers.at(-1),value=text.slice(marker.index+marker[0].length).trim();
   return clean(value.split(/\n(?=\s*(?:-|\*\*|#))/)[0]);
 }
-function references(root,text){
+// 링크는 그 줄이 든 문서의 폴더에서 푼다. 트랙 세 장 가운데 두 장은 한 단계 아래 폴더에 있다.
+function references(root,folder,text){
   const result=[],seen=new Set();
   for(const match of String(text).matchAll(/\[([^\]]{1,120})\]\(([^)\s]+)\)/g)){
     const [_,label,reference]=match;if(seen.has(reference)||result.length>=8)continue;seen.add(reference);
@@ -17,7 +18,7 @@ function references(root,text){
     }
     if(/^[a-z]+:|^[/\\]|(?:^|[/\\])(?:\.env|[^/\\]*(?:token|credential|secret)[^/\\]*)(?:[/\\]|$)/i.test(reference))continue;
     try{
-      const location=decodeURIComponent(reference.split('#')[0]),absolute=path.resolve(root,'docs/_ops',location),relative=path.relative(root,absolute);
+      const location=decodeURIComponent(reference.split('#')[0]),absolute=path.resolve(root,folder,location),relative=path.relative(root,absolute);
       if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))continue;
       let state='missing';try{const real=fs.realpathSync(absolute),rel=path.relative(fs.realpathSync(root),real);if(rel==='..'||rel.startsWith('..'+path.sep)||path.isAbsolute(rel))continue;state=fs.statSync(real).isFile()?'present':'directory';}catch{}
       result.push({label:clean(label,120),reference:relative.replace(/\\/g,'/'),kind:'local',state});
@@ -37,7 +38,7 @@ function runView(row){
   return {id:row.id,owner:row.engine==='claude'?'Claude':'Codex',stage,verified,at:times.at(-1)||null,
     nextAction:row.attention?.summary||row.integrationReceipt?.reasonCode||row.validationReceipt?.reasonCode||null,evidence};
 }
-function operationsStatus({root,pending=[],taskRecords={available:false,items:[]},modifiedAt=null}={}){
+function operationsStatus({root,pending=[],taskRecords={available:false,items:[]}}={}){
   const runs=(taskRecords.items||[]).map(runView),byId=new Map(runs.map(row=>[row.id,row]));
   const items=pending.map(row=>{
     const linked=[...new Set([...String(row.text).matchAll(/\bsynk-[a-f0-9]{12}\b/g)].map(m=>m[0]))].map(id=>byId.get(id)).filter(Boolean)
@@ -49,7 +50,7 @@ function operationsStatus({root,pending=[],taskRecords={available:false,items:[]
     return {id:'track-'+crypto.createHash('sha256').update(row.heading+'\n'+row.title).digest('hex').slice(0,16),
       title:clean(row.title,220),owner,stage:linked.length?linkedStage:owner.includes('유호')?'선택·확인 대기 기록':next?'후속 작업 기록':'현재 단계 미확인',
       nextAction:next,decision:owner.includes('유호')?next||'트랙 원문에서 요청한 선택·확인을 확인하세요.':null,
-      evidence:references(root,row.text),runs:linked,source:{file:'docs/_ops/트랙.md',line:row.line,modifiedAt},
+      evidence:references(root,path.dirname(row.file),row.text),runs:linked,source:{ref:row.ref,file:row.file,line:row.line,modifiedAt:row.modifiedAt},
       note:'원문 기록이며 링크의 존재와 실제 완료는 구분합니다.'};
   });
   return {items,runs,runSourceAvailable:taskRecords.available===true,runSourceComplete:taskRecords.complete===true,

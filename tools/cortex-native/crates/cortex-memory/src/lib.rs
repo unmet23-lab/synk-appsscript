@@ -144,7 +144,7 @@ pub fn execute(req: &RequestFrame, deadline: Deadline) -> Result<Value, String> 
 mod tests {
     use super::*;
     #[test]
-    fn overlapping_literals_keep_file_only_rules_and_boundaries() {
+    fn overlapping_literals_keep_boundaries() {
         for (command, file) in [
             ("GIT push\nnode --test", "tools/공개.js"),
             ("ffmpeg2", "Film.tsx"),

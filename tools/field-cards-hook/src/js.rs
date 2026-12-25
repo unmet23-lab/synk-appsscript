@@ -1,5 +1,5 @@
 //! JavaScript(V8) 의미를 그대로 따르는 작은 도우미들.
-//! tools/현장주입.js가 기대는 String(), 참거짓, Number(), trim, Date.parse, toISOString, localeCompare를 옮긴다.
+//! tools/현장주입.js가 기대는 String(), 참거짓, Number(), trim, toISOString, localeCompare를 옮긴다.
 
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -110,25 +110,6 @@ pub fn string_to_number(s: &str) -> f64 {
     t.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-/// JS `Number(v)`. None은 undefined(NaN).
-pub fn to_number(v: Option<&Value>) -> f64 {
-    match v {
-        None => f64::NAN,
-        Some(Value::Null) => 0.0,
-        Some(Value::Bool(b)) => {
-            if *b {
-                1.0
-            } else {
-                0.0
-            }
-        }
-        Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
-        Some(Value::String(s)) => string_to_number(s),
-        Some(a @ Value::Array(_)) => string_to_number(&to_js_string(Some(a))),
-        Some(Value::Object(_)) => f64::NAN,
-    }
-}
-
 /// JS 문자열 `.length`(UTF-16 코드 단위 수).
 pub fn utf16_len(s: &str) -> usize {
     s.encode_utf16().count()
@@ -153,7 +134,6 @@ pub fn number_value(f: f64) -> Value {
 // ── 날짜 ────────────────────────────────────────────────────────────────
 
 pub const MS_PER_DAY: i64 = 86_400_000;
-const MAX_TIME: f64 = 8.64e15;
 
 /// 그레고리력 날짜 → 1970-01-01부터의 일수(Howard Hinnant 공식).
 pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
@@ -254,128 +234,6 @@ pub fn kst_date(ms: f64) -> String {
     let s = to_iso_string(ms + 9.0 * 3_600_000.0);
     let cut = s.find('T').unwrap_or(s.len());
     s[..cut].to_string()
-}
-
-/// `Date.parse` 중 ISO 꼴(날짜만, 또는 날짜+시각+Z/오프셋)을 V8과 같게 읽는다.
-/// 오프셋 없는 날짜+시각(V8은 지역 시각으로 읽음)과 그 밖의 옛 꼴은 None으로 돌려준다.
-pub fn date_parse(s: &str) -> Option<f64> {
-    let b = s.as_bytes();
-    let mut i = 0usize;
-    fn num(b: &[u8], i: &mut usize, n: usize) -> Option<i64> {
-        if *i + n > b.len() {
-            return None;
-        }
-        let mut v = 0i64;
-        for k in 0..n {
-            let c = b[*i + k];
-            if !c.is_ascii_digit() {
-                return None;
-            }
-            v = v * 10 + (c - b'0') as i64;
-        }
-        *i += n;
-        Some(v)
-    }
-    let year = match *b.first()? {
-        c @ (b'+' | b'-') => {
-            i = 1;
-            let y = num(b, &mut i, 6)?;
-            if c == b'-' && y == 0 {
-                return None;
-            }
-            if c == b'-' {
-                -y
-            } else {
-                y
-            }
-        }
-        _ => num(b, &mut i, 4)?,
-    };
-    let (mut month, mut day) = (1, 1);
-    if b.get(i) == Some(&b'-') {
-        i += 1;
-        month = num(b, &mut i, 2)?;
-        if b.get(i) == Some(&b'-') {
-            i += 1;
-            day = num(b, &mut i, 2)?;
-        }
-    }
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
-        return None;
-    }
-    let mut time_ms = 0i64;
-    let mut has_time = false;
-    if matches!(b.get(i), Some(b'T' | b't' | b' ')) {
-        i += 1;
-        let h = num(b, &mut i, 2)?;
-        if b.get(i) != Some(&b':') {
-            return None;
-        }
-        i += 1;
-        let mi = num(b, &mut i, 2)?;
-        let (mut sec, mut frac) = (0, 0);
-        if b.get(i) == Some(&b':') {
-            i += 1;
-            sec = num(b, &mut i, 2)?;
-            if b.get(i) == Some(&b'.') {
-                i += 1;
-                let mut digits = 0;
-                while i < b.len() && b[i].is_ascii_digit() {
-                    if digits < 3 {
-                        frac = frac * 10 + (b[i] - b'0') as i64;
-                    }
-                    digits += 1;
-                    i += 1;
-                }
-                if digits == 0 {
-                    return None;
-                }
-                for _ in digits.min(3)..3 {
-                    frac *= 10;
-                }
-            }
-        }
-        if h > 24 || mi > 59 || sec > 59 || (h == 24 && (mi != 0 || sec != 0 || frac != 0)) {
-            return None;
-        }
-        time_ms = ((h * 60 + mi) * 60 + sec) * 1000 + frac;
-        has_time = true;
-    }
-    let mut offset_ms = 0i64;
-    if i < b.len() {
-        if !has_time {
-            return None;
-        }
-        match b[i] {
-            b'Z' | b'z' => i += 1,
-            c @ (b'+' | b'-') => {
-                let sign = if c == b'-' { -1 } else { 1 };
-                i += 1;
-                let oh = num(b, &mut i, 2)?;
-                if b.get(i) == Some(&b':') {
-                    i += 1;
-                }
-                let om = num(b, &mut i, 2)?;
-                if oh > 23 || om > 59 {
-                    return None;
-                }
-                offset_ms = sign * (oh * 60 + om) * 60_000;
-            }
-            _ => return None,
-        }
-        if i != b.len() {
-            return None;
-        }
-    } else if has_time {
-        return None; // 오프셋 없는 지역 시각 — 지원하지 않음
-    }
-    let t = (days_from_civil(year, month, 1) + day - 1) * MS_PER_DAY + time_ms - offset_ms;
-    let t = t as f64;
-    if t.abs() > MAX_TIME {
-        None
-    } else {
-        Some(t)
-    }
 }
 
 // ── localeCompare ──────────────────────────────────────────────────────

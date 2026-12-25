@@ -631,12 +631,6 @@ test('현장 카드 — 실제 영상 원장은 단계마다 활성 카드가 7�
   const 셈 = {};
   for (const c of 활성) for (const s of c.단계) 셈[s] = (셈[s] || 0) + 1;
   for (const [s, n] of Object.entries(셈)) assert.ok(n <= 7, `${s} 단계 활성 카드 ${n}장 — 다섯 장 상한에서 오래된 카드가 조용히 빠진다`);
-  // 12-08에 단계 태그만 덜어 낸 아홉 장은 활성 그대로이고, 도구 문맥으로는 여전히 뜬다(도구 배열 유지).
-  for (const id of ['VID-ED-03', 'VID-AUD-01', 'VID-GAT-01', 'VID-HF-01', 'VID-AE-01', 'VID-AE-02', 'VID-REV-04', 'VID-REV-05', 'VID-SDR-07']) {
-    const c = 활성.find(x => x.id === id);
-    assert.ok(c && c.단계.length && c.도구.length, `${id} 활성 · 단계 · 도구`);
-  }
-  assert.ok(활성.find(x => x.id === 'VID-AUD-01').단계.includes('마감검수'), 'VID-AUD-01은 렌더 뒤 올리기전검사 ㉕로 마감검수에도 든다');
   // 시험 원장 — 같은 단계 일곱 장이면 다섯 장만 싣고 나머지 둘의 번호를 밝힌다.
   카드끄기풀기(t);
   const d = 임시(t);

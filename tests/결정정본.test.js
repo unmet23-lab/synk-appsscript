@@ -190,6 +190,30 @@ test('⑥-2 CRLF 정본에 추가해도 새 줄이 CRLF다 — LF 한 줄이 섞
   }
 });
 
+test('⑥-다 --덮음은 바뀐 앞 행 하나의 머리에 날짜를 적고, 달별 보관에 있는 행도 찾는다', () => {
+  const 임시 = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'synk-결정-덮음-'));
+  try {
+    const 표 = path.join(임시, 'docs', '_ops', '결정.md');
+    const 보관 = path.join(임시, 'docs', '_ops', '보관', '결정_2026-10.md');
+    fs.mkdirSync(path.dirname(보관), { recursive: true });
+    const 앞표 = 본문(줄('2026-12-20', '확정', '[가격은 세 가지](x.md) 정한다'), 줄('2026-12-21', '확정', '예약은 하루 두 번'));
+    fs.writeFileSync(표, 앞표);
+    fs.writeFileSync(보관, `# 결정 · 2026-10\n\n${줄('2026-10-08', '확정', '소개 실험은 안에서만 둔다')}\n`);
+    const 실행 = (...덮음) => require('node:child_process').spawnSync(process.execPath, [path.join(REPO, 'tools', '결정.js'), '--추가', '새 결정', '--근거', '시험', '--덮음', ...덮음],
+      { env: { ...process.env, CLAUDE_PROJECT_DIR: 임시 }, encoding: 'utf8', windowsHide: true });
+    for (const 못찾음 of [['없는 말'], ['2026-12-2'], [], ['--성격', '확정']]) {
+      assert.equal(실행(...못찾음).status, 1);
+      assert.equal(fs.readFileSync(표, 'utf8'), 앞표, '앞 행을 하나로 좁힐 말이 없으면 새 행도 넣지 않는다');
+    }
+    assert.equal(실행('가격은 세 가지').status, 0);
+    assert.match(fs.readFileSync(표, 'utf8'), /\| 새 결정 \| 시험 \|\n[^]*\| 2026-12-20 \| 확정 \| \[\d{4}-\d\d-\d\d 결정으로 바뀜\] \[가격은 세 가지\]\(x\.md\) 정한다/);
+    const r = 실행('소개 실험');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /결정_2026-10\.md:3/);
+    assert.match(fs.readFileSync(보관, 'utf8'), /확정 \| \[\d{4}-\d\d-\d\d 결정으로 바뀜\] 소개 실험은 안에서만 둔다/);
+  } finally { fs.rmSync(임시, { recursive: true, force: true }); }
+});
+
 /* ── ⑦ 자기 처방을 막지 않는다 (F103) ────────────────────────────────────── */
 
 test('⑦ 차단문이 「아는 것」이라 부른 낱말은 전부 실제로 통과한다', () => {

@@ -131,10 +131,10 @@ function 행풀기(줄) {
 }
 
 /** 이름 → 곳들 — 지금 결정 표 · 트랙에서 그 이름으로 시작하고 경로를 품은 행 · 줄의 곳(D10 — 경로 없는 행). */
-function 이름의곳들(이름, 결정글, 트랙글) {
+function 이름의곳들(이름, 결정글, 트랙줄들) {
   if (!이름) return [];
   const out = new Set();
-  for (const r of [...지금.결정들(결정글), ...지금.트랙들(트랙글)]) {
+  for (const r of [...지금.결정들(결정글), ...트랙줄들]) {
     if (!r.이름 || !지금.이름맞음(r.이름, new Set([이름]))) continue;
     for (const p of r.길) { const g = 곳으로(p); if (g) out.add(g); }
   }
@@ -456,9 +456,9 @@ function push검사({ git, O, 머리 }) {
     const 앞 = new Set(String((() => { try { return git(['show', `${O}:docs/_ops/결정.md`]); } catch { return ''; } })()).split(/\r?\n/));
     const 새행들 = [...(더한글.get('docs/_ops/결정.md') || [])].filter((l) => /^\|\s*20\d\d-/.test(l) && !앞.has(l));
     if (!새행들.length) return;
-    const 결정글 = 보기('docs/_ops/결정.md'), 트랙글 = 보기('docs/_ops/트랙.md');
+    const 결정글 = 보기('docs/_ops/결정.md'), 트랙줄들 = 지금.모든트랙(보기);
     const 바뀐곳들 = [...new Set(바뀐.map((p) => 곳으로(p)).filter(Boolean))];
-    for (const x of 결정낡은줄({ 새행들, 찾기, 바뀐곳들, 핵심: 읽히는.filter(핵심문서), 더한줄: 더한글, 이름곳: (이름) => 이름의곳들(이름, 결정글, 트랙글) })) {
+    for (const x of 결정낡은줄({ 새행들, 찾기, 바뀐곳들, 핵심: 읽히는.filter(핵심문서), 더한줄: 더한글, 이름곳: (이름) => 이름의곳들(이름, 결정글, 트랙줄들) })) {
       if (!x.넓음) for (const y of x.걸림) 항목더하기('결정', y.경로, y.글);
       알림.push(`결정 「${줄임(x.주제, 40)}」(${x.날.slice(5)})와 낱말이 겹치는데 이번 push에서 그대로인 줄 ${x.수}개${x.넓음 ? ' — 낱말이 넓어 줄은 보이지 않는다' : ` — ${x.걸림.map((y) => `${y.경로}:${y.줄} 「${줄임(산문(y.글).replace(/^[\s|>*#-]+/, ''), 40)}」`).join(' · ')}`}. 옛 모습이면 그 줄을 고치거나 표 머리에 날짜를 단다(전체: node tools/낡은곳.js 결정 <줄번호>)`);
     }
@@ -784,11 +784,11 @@ function main() {
     const 번호들 = args.slice(1).filter((a, i) => /^\d+$/.test(a) && !['--판', '--곳'].includes(args[i])).map(Number);
     const git = (a) => execFileSync('git', ['-C', 뿌리, ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     const 결정글 = git(['show', `${판}:docs/_ops/결정.md`]);
-    let 트랙글 = ''; try { 트랙글 = git(['show', `${판}:docs/_ops/트랙.md`]); } catch { /* 없음 */ }
-    const 목록 = git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', 판]).split('\n').filter(Boolean);
     const 보기 = (p) => { try { return git(['show', `${판}:${p}`]); } catch { return ''; } };
+    const 트랙줄들 = 지금.모든트랙(보기);
+    const 목록 = git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', 판]).split('\n').filter(Boolean);
     const 결정줄 = 결정글.split(/\r?\n/);
-    const r = 결정낡은줄({ 새행들: 번호들.map((n) => 결정줄[n - 1] || ''), 찾기: git찾기(git, 판), 바뀐곳들: 곳들, 핵심: 읽히는문서들(목록, 보기).filter(핵심문서), 이름곳: (이름) => 이름의곳들(이름, 결정글, 트랙글), 한도: 1e9 });
+    const r = 결정낡은줄({ 새행들: 번호들.map((n) => 결정줄[n - 1] || ''), 찾기: git찾기(git, 판), 바뀐곳들: 곳들, 핵심: 읽히는문서들(목록, 보기).filter(핵심문서), 이름곳: (이름) => 이름의곳들(이름, 결정글, 트랙줄들), 한도: 1e9 });
     if (json) { console.log(JSON.stringify(r, null, 1)); return 0; }
     if (!r.length) console.log('걸린 줄이 없다.');
     for (const x of r) {
