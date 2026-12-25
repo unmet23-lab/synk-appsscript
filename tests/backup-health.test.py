@@ -735,16 +735,44 @@ ConvertTo-Json -InputObject $calls.ToArray() -Compress
         ran, marker, config = self.root / 'ran', self.root / 'upload.stop', self.root / 'config.json'
         config.write_text(json.dumps({'components': [{'id': 'fixture', 'workingDirectory': str(self.root), 'maxRunHours': 1, 'afterBootMinutes': 20,
             'command': [sys.executable, '-c', f'open({str(ran)!r}, "w").close(); raise SystemExit(7)']}]}), encoding='utf-8')
-        def run(sleep):
-            with patch.object(command, 'up_seconds', return_value=480), patch.object(command.time, 'sleep', side_effect=sleep) as slept, \
+        log = self.root / '상태' / '예약실행' / 'fixture.jsonl'
+        def run(nap=0, meanwhile=lambda: None):
+            # Both clocks count the time asleep; time.sleep does not. The lid is closed once, half a minute into the wait.
+            clock = {'passed': 2.0, 'nap': nap}; log.unlink(missing_ok=True); ran.unlink(missing_ok=True)
+            def sleep(seconds):
+                self.assertFalse(ran.exists()); meanwhile(); clock['passed'] += seconds + clock.pop('nap', 0)
+            with patch.object(command, 'up_seconds', side_effect=lambda: 480 + clock['passed']), patch.object(command.time, 'sleep', side_effect=sleep), \
+                 patch.object(command, 'started_seconds_ago', side_effect=lambda: clock['passed']), \
                  patch.object(sys, 'argv', ['backup-command.py', '--config', str(config), '--id', 'fixture']):
-                return command.main(), [c.args[0] for c in slept.call_args_list if c.args[0] > 60]
-        self.assertEqual(run(lambda s: self.assertFalse(ran.exists())), (7, [720])); self.assertTrue(ran.exists())
-        trace = [json.loads(x) for x in (self.root / '상태' / '예약실행' / 'fixture.jsonl').read_text(encoding='utf-8').splitlines()]
-        self.assertEqual([x['event'] for x in trace], ['after-boot-wait', 'start', 'end']); self.assertEqual(trace[0]['seconds'], 720)
+                code = command.main()
+            return code, 480 + clock['passed'], [json.loads(x) for x in log.read_text(encoding='utf-8').splitlines()]
+        # It starts 20 minutes after the boot, awake or not, and only the time awake is taken from its hour.
+        for nap, start, spent in ((0, 1200, 720), (300, 1200, 420), (7200, 480 + 2 + 30 + 7200, 32)):
+            with self.subTest(nap=nap):
+                code, up, trace = run(nap)
+                self.assertEqual((code, up, ran.exists()), (7, start, True))
+                self.assertEqual([x['event'] for x in trace], ['after-boot-wait', 'start', 'end'])
+                self.assertEqual((trace[0]['seconds'], trace[1]['startupSeconds']), (718, spent))
         # Moved to a hotspot while it was waiting: nothing is started.
-        ran.unlink(); self.assertEqual(run(lambda s: marker.write_text('', encoding='utf-8')), (0, [720])); self.assertFalse(ran.exists())
+        self.assertEqual(run(meanwhile=lambda: marker.write_text('', encoding='utf-8'))[0], 0); self.assertFalse(ran.exists())
         marker.unlink()
+
+    def test_a_run_held_back_after_boot_is_not_reported_late(self):
+        # The wrapper waits before the backup writes its receipt; the check that runs at the same logon must stay quiet.
+        self.item['afterBootMinutes'] = 20
+        begun = dict(self.task, state='Running', result=267009, lastRunAt=lib.stamp(self.ago(5)))
+        old = {'status': 'success', 'lastSuccessAt': lib.stamp(self.ago(540)), 'finishedAt': lib.stamp(self.ago(540))}
+        cut = dict(old, status='running', pid=1, startedAt=lib.stamp(self.ago(500)), heartbeatAt=lib.stamp(self.ago(495)))
+        with self.live(alive=False):
+            for receipt in (old, cut, None):
+                with self.subTest(receipt=receipt):
+                    row = self.evaluate(receipt, task=begun); self.assertEqual((row['status'], row['codes']), ('running', []))
+            # Reported as before: no run has started, the wait is over, the item has no wait, or this run's own receipt went quiet.
+            stale = lambda receipt, **task: self.evaluate(receipt, task=dict(begun, **task))['codes']
+            self.assertEqual(stale(old, state='Ready', result=0), ['BACKUP_STALE'])
+            self.assertEqual(stale(old, lastRunAt=lib.stamp(self.ago(21))), ['BACKUP_STALE'])
+            self.assertEqual(stale(dict(cut, startedAt=lib.stamp(self.ago(4)), heartbeatAt=lib.stamp(self.ago(4)))), ['PROCESS_OR_HEARTBEAT_MISSING'])
+            del self.item['afterBootMinutes']; self.assertEqual(stale(old), ['BACKUP_STALE'])
 
     def test_hotspot_stop_lifts_itself_only_on_another_wifi(self):
         config, marker = self.root / 'config.json', self.root / 'upload.stop'

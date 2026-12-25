@@ -13,7 +13,8 @@ Each start and end is one line in 상태/예약실행/<id>.jsonl next to the con
 
 An item with afterBootMinutes in the config waits until the PC has been up that long. On 2026-12-23 the laptop had hung
 overnight, and eight minutes after it was switched on sixteen missed runs started together: the restore bundle took 3.7
-hours and the media check 6.8. The run is held back, not skipped, so the day's backup is still made.
+hours and the media check 6.8. The run is held back, not skipped, so the day's backup is still made. Time the PC sleeps
+meanwhile counts toward those minutes, but not toward the run limit.
 """
 import argparse
 import ctypes
@@ -160,13 +161,15 @@ def main():
     if stopped(args.config):
         trace(args.config, args.id, event='stopped-on-purpose', marker=STOP_MARKER)
         return 0
-    pause = after_boot_wait(item)
-    if pause:
-        trace(args.config, args.id, event='after-boot-wait', seconds=round(pause))
-        time.sleep(pause)
-        if stopped(args.config):  # the PC may have moved to a hotspot meanwhile
-            trace(args.config, args.id, event='stopped-on-purpose', marker=STOP_MARKER)
-            return 0
+    before, held = started_seconds_ago(), 0.0
+    while pause := after_boot_wait(item):  # asked again every half minute, as time.sleep stands still while the PC sleeps
+        if not held: trace(args.config, args.id, event='after-boot-wait', seconds=round(pause))
+        step = min(pause, 30.0)
+        time.sleep(step); held += step
+    asleep = max(0.0, started_seconds_ago() - before - held)
+    if held and stopped(args.config):  # the PC may have moved to a hotspot meanwhile
+        trace(args.config, args.id, event='stopped-on-purpose', marker=STOP_MARKER)
+        return 0
     flags = CREATE_NO_WINDOW if os.name == 'nt' else 0
     limit = item['maxRunHours'] * 3600
     job = None
@@ -183,7 +186,7 @@ def main():
             if not job.start(process): job = None
         except OSError:
             process.kill(); return 2
-    startup = started_seconds_ago()
+    startup = started_seconds_ago() - asleep
     trace(args.config, args.id, event='start', child=process.pid, startupSeconds=round(startup, 1), limitSeconds=round(limit), job=job is not None)
     try:
         code, reason = process.wait(timeout=max(1.0, limit - startup)), 'exit'
