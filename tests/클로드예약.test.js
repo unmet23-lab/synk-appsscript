@@ -612,7 +612,7 @@ test('이어올리기: 워커 종료 뒤에만 POST_PUSH_MS까지 쓰고 남은 
   const 한도들 = [];
   const run = (cmd, args, timeout) => {
     if (cmd === 'git') {
-      const stdout = { 'symbolic-ref': wt.branch, 'rev-parse': args.at(-1) === 'HEAD' ? head : 'common', status: '', log: '1000' };
+      const stdout = { 'symbolic-ref': wt.branch, 'rev-parse': args.at(-1) === 'HEAD' ? head : 'common', status: '', log: '1000', diff: '기록.md' };
       return { status: 0, stdout: stdout[args[2]] };
     }
     assert.equal(args[1], '이어올리기');

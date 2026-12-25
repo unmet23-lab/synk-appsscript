@@ -89,14 +89,16 @@ function 짝짓기(목록, 열쇠 = (x) => x) {
 const 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** GitHub를 한 번 부른다. 세션 수십 개가 도는 PC에서는 답이 1분을 넘기도 한다(12-25, 커밋만 올라가고 확인을 부르다 멈췄다).
- *  시간이 넘으면 멈추지 않고 「늦음」으로 돌려준다. 묻기만 하는 자리는 답까지()로 다시 묻고, 확인을 부르는 자리는 떠 있는지부터 본다. */
+ *  시간이 넘으면 멈추지 않고 「늦음」으로 돌려준다. 묻기만 하는 자리는 답까지()로 다시 묻고, 확인을 부르는 자리는 떠 있는지부터 본다.
+ *  gh는 첫인사(TLS)가 10초를 넘기면 스스로 포기하고 끝난다. 이것도 GitHub의 거절이 아니라 늦은 것이다(12-25, 20분 사이 두 번). */
 function gh(인자, { 명령 = 'gh', ...옵션 } = {}) {
   let r;
   try { r = 돌리기(명령, 인자, { timeout: 120000, 허용: null, ...옵션 }); } catch (e) {
     if (!/ETIMEDOUT/.test(e.message)) throw e;
     return { ok: false, 상태: 0, 늦음: true, out: '', 오류: 'GitHub 답을 제때 받지 못했다. PC가 바쁘면 같은 명령을 다시 한다' };
   }
-  return { ok: r.status === 0, 상태: Number((/HTTP (\d{3})/.exec(r.stderr) || [])[1]) || (r.status === 0 ? 200 : 0), out: String(r.stdout), 오류: String(r.stderr).trim().split('\n').slice(-1)[0] };
+  const 못닿음 = r.status !== 0 && /^(?:Get|Post) "https:[^"]*": |^error connecting to /m.test(r.stderr);
+  return { ok: r.status === 0, 상태: Number((/HTTP (\d{3})/.exec(r.stderr) || [])[1]) || (r.status === 0 ? 200 : 0), ...(못닿음 && { 늦음: true }), out: String(r.stdout), 오류: String(r.stderr).trim().split('\n').slice(-1)[0] };
 }
 /** 답이 늦었을 때만 두 번 더 묻는다. 두 번 닿아도 같은, 읽기만 하는 부름에 쓴다. */
 function 답까지(부르기, 인자) {
@@ -696,7 +698,7 @@ function 후보짓기(root, 바탕, 내, 제목, env = process.env) {
 
 function 받기(root) {
   for (let i = 0; ; i++) {
-    const r = 돌리기('git', ['fetch', '-q', '--no-tags', 'origin', `+refs/heads/${본가지}:refs/remotes/origin/${본가지}`], { cwd: root, 허용: null, timeout: 120000 });
+    const r = 돌리기('git', ['fetch', '-q', '--no-tags', 'origin', `+refs/heads/${본가지}:refs/remotes/origin/${본가지}`], { cwd: root, 허용: null, timeout: 600000 });
     if (r.status === 0) return git(root, ['rev-parse', `refs/remotes/origin/${본가지}`]);
     if (i >= 3) throw new 멈춤(`master를 못 받았다: ${String(r.stderr).trim().split('\n').at(-1)}`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000); // 다른 세션이 같은 자리를 받는 중이면 잠깐 뒤에 된다
@@ -781,7 +783,7 @@ async function 올리기(o) {
 
 // ── 결과 보기 ───────────────────────────────────────────────────────────────
 
-const 실행들 = (저장소, 수 = 30, 부르기 = gh) => { const r = 부르기(['api', `repos/${저장소}/actions/workflows/${워크플로}/runs?per_page=${수}`]); if (!r.ok) throw new 멈춤(r.상태 === 404 ? 'GitHub에서 문지기를 못 찾았다. 로그인(gh auth status)을 본다' : `문지기 실행을 못 읽었다: ${r.오류}`); return JSON.parse(r.out).workflow_runs; };
+const 실행들 = (저장소, 수 = 30, 부르기 = (인자) => 답까지(gh, 인자)) => { const r = 부르기(['api', `repos/${저장소}/actions/workflows/${워크플로}/runs?per_page=${수}`]); if (!r.ok) throw new 멈춤(r.상태 === 404 ? 'GitHub에서 문지기를 못 찾았다. 로그인(gh auth status)을 본다' : `문지기 실행을 못 읽었다: ${r.오류}`); return JSON.parse(r.out).workflow_runs; };
 async function 실행찾기(저장소, 앞글, 부르기 = gh, 쉼ms = 2500) {
   for (let i = 0, 끝 = Date.now() + 60e3; i < 10 && Date.now() < 끝; i++) { // 답이 늦는 PC에서 한 번에 2분씩 열 번을 기다리지 않게 시간도 잰다
     try { const 맞는 = 실행들(저장소, 30, 부르기).find((x) => x.display_title.startsWith(앞글)); if (맞는) return 맞는; } catch { /* 다시 본다 */ }

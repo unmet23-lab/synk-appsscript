@@ -173,7 +173,8 @@ function 유학자료검사(파일들) {
 export const 몽골어유학쪽 = Object.freeze(['/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/']);
 // /shift/ai-homework/(7일 AI 숙제)는 홈페이지 public/에 바로 있어 홈과 함께 싣고, 보내는 코드는 public/shift/ai-homework/core-action.mjs다.
 // /level/(SYNK LEVEL 문)은 experiences/synk-level/tools/build-synk-level.mjs가 짓고, 보내는 코드는 experiences/synk-level/lib/level-action.mjs다.
-export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/', ...몽골어유학쪽, '/shift/ai-homework/', '/level/']);
+// /reserve/(사전예약)은 experiences/synk-reserve/build.mjs가 짓고, 보내는 코드는 experiences/synk-reserve/src/app.js다.
+export const 따로싣는화면 = new Set(['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/', ...몽골어유학쪽, '/shift/ai-homework/', '/level/', '/reserve/']);
 
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // (Artist · Contents 허브 네 쪽은 사본을 만들지 않고 public/assets/v13/hub-action.js가 직접 보내므로 목록에만 있다.)
