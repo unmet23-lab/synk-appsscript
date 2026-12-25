@@ -195,7 +195,7 @@ export function installState(core) {
   /* 워크플로우 방 안 계기판 자리(12-02). boardSent는 마지막으로 보낸 자리, boardScene은 마지막으로 그린 장면이다(창 크기가 바뀌면 그 장면으로 자리를 다시 잰다) */
   core.boardSent = ''; core.boardScene = null; core.doorScene = null;
   /* Ctrl+K 팔레트나 커뮤니티 방이 화면 위에 서 있으면 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내린다. 네이티브 화면은 DOM 위에 그려져 덮개를 가린다(GPT 검수 GA3) */
-  const nativeCovered = () => { try { return view?.coversNative?.() === true; } catch { return false; } };
+  const nativeCovered = () => { try { return core.moonUp?.() === true || view?.coversNative?.() === true; } catch { return false; } };
   /* 설정 방의 PC 쪽 다리(설계 1.3절 표). 없는 칸은 그 줄을 세우지 않는다. 옛 설정 화면으로 가는 길은 이제 없다(설계 9.2) */
   const roomPart = (name, keys) => { const v = core.roomOptions[name]; return v && typeof v === 'object' && keys.every(k => typeof v[k] === 'function') ? v : null; };
 

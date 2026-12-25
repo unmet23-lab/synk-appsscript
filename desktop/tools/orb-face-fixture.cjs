@@ -226,6 +226,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     snapshot:fresh=>ipcRenderer.invoke('orb-qa-hand','snapshot',fresh),act:input=>ipcRenderer.invoke('orb-qa-hand','act',input),open:input=>ipcRenderer.invoke('orb-qa-hand','open',input),
     onChanged:fn=>{const tellHand=()=>fn({type:'changed'});ipcRenderer.on('orb-qa-hand-changed',tellHand);return ()=>ipcRenderer.removeListener('orb-qa-hand-changed',tellHand);},
   })} : {}),
+  // 저녁달과 일정의 다리(preload.cjs solioMoon, solioChief.agenda)는 --orb-qa-moon으로 연 창에만 둔다. 시험의 본체가 임시 폴더의 실제 모듈로 답한다(solio-day-preview.cjs)
+  ...(process.argv.includes('--orb-qa-moon') ? {
+    solioMoon:Object.freeze(Object.fromEntries(['open','write','answered','arm','hear','ear','hush'].map(action=>[action,input=>ipcRenderer.invoke('orb-qa-moon','moon',{...input,action})]))),
+    solioChief:Object.freeze({agenda:input=>ipcRenderer.invoke('orb-qa-moon','agenda',input)}),
+  } : {}),
   openEstimate:async()=>{calls.push('openEstimate');return {ok:true};},
   // SYNK Calm 창 다리(main.cjs openCalm)는 --orb-qa-calm으로 연 창에만 둔다. 커스텀 목록 「휴식」과 Ctrl+K가 이 다리를 부르는지 본다
   ...(process.argv.includes('--orb-qa-calm') ? {openCalm:async()=>{calls.push('openCalm');return {ok:true};}} : {}),
