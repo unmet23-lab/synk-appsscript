@@ -55,10 +55,10 @@ export function 눈가림(card) {
 }
 
 /** 묶음 하나를 쓴다 → batchId. 보낸 때의 카드 내용 해시(contentSha)를 함께 적는다 — 답이 오기 전에 내용이 바뀐 카드는 그 답을 받지 않고 다시 묶는다. */
-export function 묶음쓰기(뿌리, { section, cards, criteria, cases, live, now, 부분=new Map(), checks={} }) {
+export function 묶음쓰기(뿌리, { section, cards, criteria, cases, live, now, 부분=new Map(), checks={}, rubric=null }) {
   const batchId = `${section}-${회차표(now)}${String(new Date(now).getUTCSeconds()).padStart(2, '0')}-${무작위(4)}`;
   const contentSha = Object.fromEntries(cards.map((c) => [c.id, c.contentSha ?? null]));
-  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), criteria, cases, live, ...(Object.keys(checks).length&&{checks}), cards: cards.map(c=>Object.hasOwn(부분이름,부분.get(c.id))?{...눈가림(c),part:부분.get(c.id)}:눈가림(c)), contentSha, ...(cards.some(c=>c.triage) && {triaged:true}) };
+  const body = { schema: 묶음꼴, batchId, section, createdAt: iso(now), ...(rubric&&{rubric}), criteria, cases, live, ...(Object.keys(checks).length&&{checks}), cards: cards.map(c=>Object.hasOwn(부분이름,부분.get(c.id))?{...눈가림(c),part:부분.get(c.id)}:눈가림(c)), contentSha, ...(cards.some(c=>c.triage) && {triaged:true}) };
   폴더(묶음자리(뿌리));
   원자쓰기(path.join(묶음자리(뿌리), batchId + '.json'), body);
   return batchId;
