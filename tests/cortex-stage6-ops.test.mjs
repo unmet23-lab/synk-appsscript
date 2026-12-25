@@ -9,7 +9,6 @@ import nativeBridge from '../tools/lib/cortex-native-bridge.cjs';
 import { drain, resolveNativeDrainTimeoutMs } from '../tools/원장드레인.mjs';
 import { ledgerDrain, 원장드레인도구 } from '../tools/자동화서버/jobs/ledger-drain.mjs';
 import bridge from '../tools/lib/판단모델연결.js';
-import guard from '../tools/lib/검수고유진단.js';
 import engines from '../tools/lib/고유엔진점검.js';
 import morning from '../tools/아침점검.js';
 import { health } from '../tools/자동화서버/jobs/health.mjs';
@@ -119,15 +118,11 @@ test('ledgerDrain은 일반 실패와 시간 초과를 재시도하지 않고 �
   assert.equal(now, c.deadline - 15_000);
 });
 
-const p1 = 'guard.review.p1_resolved', p0 = 'guard.review.p0_resolved';
-const choices = ['resolved', 'unresolved'];
-const base = { category: 'quality', truncated: false, findingCount: 1 };
-const full = { ...base, enforce: false, passed: true };
 const post = { platform: 'youtube', format: 'youtube-shorts' };
 const tasteRule = { ...bridge.sovereignInput('marketing.post_perf.ad_watch_72h', { ...post, horizon: 'ad_watch_72h' },
   'choice', ['poor', 'fair', 'good']), outcome: 'GRADUATED', promotable: true, label: 'good', confidence: 0.91 };
 const guardRule = n => ({
-  engine: 'SYNK-Guard-1', task: p1, questionType: 'choice', choices,
+  engine: 'SYNK-Guard-1', task: 'guard.review.p1_resolved', questionType: 'choice', choices: ['resolved', 'unresolved'],
   featureKey: `{"category":"quality","truncated":false,"findingCount":${n}}`,
   outcome: 'GRADUATED', promotable: true, label: 'resolved', confidence: 1,
 });
@@ -146,180 +141,6 @@ function savePolicy(dir, rules) {
   return { now: p.now, manifestPath: write(path.join(dir, 'manifest.json'), p.sovereignManifest),
     packPath: write(path.join(dir, 'pack.json'), p.sovereignPack.toString()) };
 }
-
-test('Guard는 12월 19일 두 키를 실제 브리지로 전체 특징 다음에 정확히 대조한다', async () => {
-  const pack = policy([guardRule(1), guardRule(2)]);
-  for (const findingCount of [1, 2]) {
-    const calls = [];
-    const 연결 = { tryDecideChoice(input) { calls.push(input); return bridge.tryDecideChoice(input); } };
-    const hit = await guard.검수고유예측({ ...pack, ...full, findingCount, 연결, 메모: '원문' });
-    assert.deepEqual(hit, { ok: true, provider: 'synk-sovereign', task: p1, verdict: 'resolved', confidence: 1,
-      matchedVariant: 'base', features: { ...base, findingCount } });
-    assert.deepEqual(calls.map(x => x.sovereignState), [{ task: p1, ...full, findingCount }, { task: p1, ...base, findingCount }]);
-    for (const input of calls) {
-      assert.deepEqual([input.provider, input.dataClass, input.allowPaid, input.choices],
-        ['synk-sovereign', 'public_non_pii', false, choices]);
-    }
-    assert.equal(bridge.sovereignInput(p1, hit.features, 'choice', choices).featureKey, guardRule(findingCount).featureKey);
-  }
-  assert.equal((await guard.검수고유예측({ ...pack, ...full, truncated: true })).fallback, true);
-  assert.equal((await guard.검수고유예측({ ...pack, ...full, env: { SYNK_SOVEREIGN_ENGINE: 'off' } })).fallback, true);
-});
-
-test('Guard 전체 키가 우선이고 P0도 허용하며 잘못된 과업, 제공자, 신뢰도, 예외는 자문을 내지 않는다', async () => {
-  const rule = { ...guardRule(1), ...bridge.sovereignInput(p0, full, 'choice', choices), label: 'unresolved', confidence: 0.25 };
-  const pack = policy([rule, { ...guardRule(1), task: p0 }]);
-  const hit = await guard.검수고유예측({ ...pack, task: p0, ...full });
-  assert.deepEqual([hit.verdict, hit.confidence, hit.matchedVariant, hit.features], ['unresolved', 0.25, 'full', full]);
-  let called = 0;
-  const 연결 = { tryDecideChoice() { called++; throw Error('offline'); } };
-  assert.deepEqual(await guard.검수고유예측({ task: 'guard.invalid', 연결 }), { ok: false, fallback: true, reason: 'INVALID_TASK' });
-  assert.equal((await guard.검수고유예측({ ...full, category: 'private@example.org', 연결 })).fallback, true);
-  assert.equal(called, 0);
-  assert.equal((await guard.검수고유예측({ ...full, 연결 })).fallback, true);
-  for (const patch of [{ ok: 1 }, { provider: 'other' }, { choice: 'pass' },
-    ...[0, -1, 1.1, NaN, Infinity, undefined, '1'].map(confidence => ({ confidence }))]) {
-    const answer = await guard.검수고유예측({ ...full, 연결: { tryDecideChoice: async () =>
-      ({ ok: true, choice: 'resolved', provider: 'synk-sovereign', confidence: 1, ...patch }) } });
-    assert.equal(answer.fallback, true);
-  }
-});
-
-function review(검토입력해시 = 'a'.repeat(64)) {
-  return { 통과: true, 사유: [], 증명: { 검토입력해시, 정책: { 등급: '일상' },
-    사슬: ['check', 'check-r2'], 최종파일: [{ 경로: 'source.js', 내용: 'private source' }] },
-    다시: [{ 대상: [{ 등급: 'P1', 풀림: true, 메모: 'private memo' }] }] };
-}
-
-test('통과 사슬을 읽어 보조 진단만 더하고 미해결 예측도 기존 증명, 사유와 통과를 바꾸지 않는다', async t => {
-  const statsFile = path.join(temp(t), 'telemetry', 'stats.json');
-  const env = { SYNK_GUARD_ADVISORY_STATS: statsFile };
-  const result = review();
-  for (const verdict of choices) {
-    const chain = verdict === 'resolved' ? result : review('b'.repeat(64));
-    const before = structuredClone(chain);
-    const pack = policy([{ ...guardRule(1), label: verdict }]);
-    const answer = await guard.통과패치자문(chain, { ...pack, env });
-    const { 고유진단, ...rest } = answer;
-    assert.deepEqual(chain, before);
-    assert.deepEqual(rest, before);
-    assert.deepEqual(고유진단, { engine: 'SYNK-Guard-1', task: p1, verdict, confidence: 1,
-      matchedActual: verdict === 'resolved', matchedVariant: 'base' });
-    assert.match(guard.검수자문보고줄(answer), /^- SYNK-Guard-1 자문: [^\n]+$/);
-  }
-  const stats = guard.읽기검수자문통계({ statsFile });
-  assert.deepEqual([stats.total, stats.hits, stats.misses], [2, 1, 1]);
-  assert.deepEqual(stats.byTask[p1], { total: 2, hits: 1, misses: 1 });
-  assert.equal(stats.lastReviewName, 'check-r2');
-  const saved = fs.readFileSync(statsFile, 'utf8');
-  assert.doesNotMatch(saved, /private|source.js|메모|검토입력해시|review_resolved|a{64}|b{64}/);
-  assert.deepEqual(JSON.parse(saved).recordedKeys, ['a', 'b'].map(c =>
-    sha256Hex(`${p1}|review_resolved:check-r2:${c.repeat(64)}`).slice(0, 24)));
-  const repeat = { ...policy([guardRule(1)]), env };
-  for (let i = 0; i < 3; i++) {
-    const answer = await guard.통과패치자문(result, repeat);
-    assert.equal(answer.고유진단.verdict, 'resolved');
-    assert.deepEqual(guard.읽기검수자문통계({ statsFile }), stats);
-  }
-  assert.equal(fs.readFileSync(statsFile, 'utf8'), saved);
-  const failedStats = await guard.통과패치자문(result, { ...policy([guardRule(1)]), env: { SYNK_GUARD_ADVISORY_STATS: path.dirname(statsFile) } });
-  assert.equal(failedStats.고유진단.matchedActual, true);
-  const 연결 = { tryDecideChoice() { throw Error('offline'); } };
-  for (const options of [policy([]), { 연결 }]) {
-    const unchanged = await guard.통과패치자문(result, { ...options, env });
-    assert.equal(unchanged, result);
-    assert.equal(guard.검수자문보고줄(unchanged), '');
-  }
-  let calls = 0;
-  for (const invalid of [{ ...result, 통과: false, 사유: ['blocked'] }, { ...result, 다시: [] },
-    { ...result, 다시: [{ 대상: [{ 등급: 'P2', 풀림: true }, { 등급: 'P1', 풀림: false }] }] },
-    { ...result, 증명: { ...result.증명, 사슬: ['check'] } }]) {
-    const answer = await guard.통과패치자문(invalid, { env, 연결: { tryDecideChoice() { calls++; } } });
-    assert.equal(answer, invalid);
-    assert.equal(guard.검수자문보고줄(answer), '');
-  }
-  assert.equal(calls, 0);
-  assert.deepEqual(guard.읽기검수자문통계({ statsFile }), stats);
-});
-
-test('자문 통계는 같은 키를 한 번만 기록하고 최근 128개만 내부에 보관한다', t => {
-  const statsFile = path.join(temp(t), 'guard-advisory.json');
-  const record = dedupeKey => guard.기록검수자문적중({
-    task: p1, predicted: 'resolved', actual: 'resolved', confidence: 1, statsFile, dedupeKey,
-  });
-  const key = 'a'.repeat(16);
-  assert.deepEqual(record(key), { recorded: true });
-  const saved = fs.readFileSync(statsFile, 'utf8');
-  assert.deepEqual(record(key), { recorded: false, duplicate: true });
-  assert.equal(fs.readFileSync(statsFile, 'utf8'), saved);
-  const stats = guard.읽기검수자문통계({ statsFile });
-  assert.deepEqual(JSON.parse(saved), { ...stats, recordedKeys: [key] });
-  assert.equal('recordedKeys' in stats, false);
-  for (const bad of ['', 'a'.repeat(15), 'a'.repeat(65), 'A'.repeat(16), [key], 1234567890123456]) {
-    assert.deepEqual(record(bad), { recorded: false });
-  }
-  assert.equal(fs.readFileSync(statsFile, 'utf8'), saved);
-
-  // 키가 없던 구판을 갱신한 뒤 64자리 키로 채워 종전 8192바이트 제한도 넘긴다.
-  write(statsFile, stats);
-  assert.deepEqual(guard.읽기검수자문통계({ statsFile }), stats);
-  assert.deepEqual(record(null), { recorded: true });
-  assert.deepEqual(JSON.parse(fs.readFileSync(statsFile, 'utf8')).recordedKeys, []);
-  const keys = Array.from({ length: 129 }, (_, i) => sha256Hex(String(i)));
-  for (const k of keys) assert.deepEqual(record(k), { recorded: true });
-  assert.deepEqual(JSON.parse(fs.readFileSync(statsFile, 'utf8')).recordedKeys, keys.slice(1));
-  assert.deepEqual(record(keys[1]), { recorded: false, duplicate: true });
-  assert.deepEqual(record(keys[0]), { recorded: true });
-  assert.deepEqual(JSON.parse(fs.readFileSync(statsFile, 'utf8')).recordedKeys, [...keys.slice(2), keys[0]]);
-  assert.equal(guard.읽기검수자문통계({ statsFile }).total, 132);
-
-  for (const recordedKeys of [null, key, [key, key], ['invalid'], [[key]], keys]) {
-    write(statsFile, { ...stats, recordedKeys });
-    assert.equal(guard.읽기검수자문통계({ statsFile }), null);
-    assert.deepEqual(record(key), { recorded: false });
-  }
-  write(statsFile, saved.padEnd(16385));
-  assert.equal(guard.읽기검수자문통계({ statsFile }), null);
-});
-
-test('자문 통계는 시험 경로가 없으면 생략하고 과업별 적중률만 건강 점검에 노출한다', t => {
-  const dir = temp(t), statsFile = path.join(dir, 'stats.json');
-  const options = { task: p0, predicted: 'resolved', actual: 'resolved', confidence: 1, reviewName: 'check-r2' };
-  const paths = savePolicy(dir, []);
-  assert.deepEqual(guard.기록검수자문적중({ ...options, env: { NODE_TEST_CONTEXT: 'test', XDG_STATE_HOME: dir } }),
-    { recorded: false, skipped: true });
-  assert.equal('guardAdvisory' in engines.고유엔진건강점검(paths), false);
-  const check = () => engines.고유엔진건강점검({ ...paths, guardAdvisoryStatsFile: statsFile });
-  assert.equal(check().guardAdvisory, null);
-  assert.equal(guard.기록검수자문적중({ ...options, statsFile }).recorded, true);
-  guard.기록검수자문적중({ ...options, task: p1, statsFile, predicted: 'unresolved', reviewName: 'secret@example.org' });
-  assert.equal(guard.기록검수자문적중({ ...options, task: '__proto__', statsFile }).recorded, false);
-  const before = fs.readFileSync(statsFile, 'utf8');
-  const stats = guard.읽기검수자문통계({ statsFile });
-  assert.equal(stats.schema, 'synk-guard-advisory/v1');
-  assert.deepEqual(stats.byTask, { [p0]: { total: 1, hits: 1, misses: 0 }, [p1]: { total: 1, hits: 0, misses: 1 } });
-  assert.doesNotMatch(before, /secret/);
-  assert.deepEqual(check().guardAdvisory, { total: 2, hits: 1, misses: 1, hitRate: 0.5 });
-  assert.equal(fs.readFileSync(statsFile, 'utf8'), before);
-  const folder = process.platform === 'win32' ? 'SYNK' : 'synk';
-  write(path.join(dir, folder, 'cortex-native', 'telemetry', 'guard-advisory.json'), before);
-  assert.deepEqual(guard.읽기검수자문통계({ env: { LOCALAPPDATA: dir, XDG_STATE_HOME: dir } }), stats);
-  for (const data of ['{', { ...stats, hits: -1 }, { ...stats, byTask: {} }]) {
-    write(statsFile, data);
-    assert.equal(guard.읽기검수자문통계({ statsFile }), null);
-    assert.equal(check().guardAdvisory, null);
-    assert.equal(check().status, 'idle');
-  }
-  if (process.platform !== 'win32') {
-    write(statsFile, before);
-    const link = path.join(dir, 'link');
-    fs.symlinkSync(dir, link, 'dir');
-    const redirected = path.join(link, 'stats.json');
-    assert.equal(guard.읽기검수자문통계({ statsFile: redirected }), null);
-    assert.equal(guard.기록검수자문적중({ ...options, statsFile: redirected }).recorded, false);
-    assert.equal(fs.readFileSync(statsFile, 'utf8'), before);
-  }
-});
 
 function morningOptions(dir, { now, manifestPath, packPath, ledgerPath }) {
   const checkedAt = now.toISOString();
@@ -620,103 +441,8 @@ for (const [name, create] of Object.entries(clients)) {
   });
 }
 
-// ── 6단계 마무리 배선: 검수묶음 확인 · 집계의 SYNK-Guard-1 자문, 건강 점검 단위의 telemetry 쓰기 자리 ──
+// ── 6단계 마무리 배선: 건강 점검 단위의 telemetry 쓰기 자리 ──
 const repoRoot = path.resolve(import.meta.dirname, '..');
-const reviewTool = path.join(repoRoot, 'tools', '검수묶음.mjs');
-const reviewAnswer = ({ prompt, model, thinking, 설정 }, findings = []) => {
-  const m = 설정?.모델 || model, e = 설정?.추론 || thinking || 'high';
-  // 정본 아스트라 GPT 호출은 공식 CLI 시작 배너로 실제 모델을 증명한다(검수묶음.test.js의 가짜 call과 같다)
-  const banner = /^gpt-6\.3-astra$/i.test(String(m || '')) ? { 모델확인: 'cli-banner', 모델배너: `model: ${m}\nreasoning effort: ${e}` } : {};
-  const endMarker = /자료 끝 표식: (\S+)\s*$/.exec(prompt)[1];
-  const seen = [...prompt.matchAll(/^### \[([^\]]+)\]/gm)].map(m => m[1]);
-  const targets = [...prompt.matchAll(/^- \[(Q\d+)\]/gm)].map(m => ({ id: m[1], resolved: true, note: '고친 diff에서 확인' }));
-  return { text: JSON.stringify({ findings, ...(targets.length ? { targets } : {}), seen,
-    coverage: { reviewed: '전부', limitations: '', complete: true, missing: [] }, endMarker }), ...banner };
-};
-function isolatedGit(t) {
-  const saved = { ...process.env };
-  t.after(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); });
-  for (const k of Object.keys(process.env)) if (/^GIT_/.test(k)) delete process.env[k];
-  delete process.env.SYNK_GPT_REVIEW_MODEL;
-  Object.assign(process.env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(os.tmpdir(), 'synk-review-test-no-global-config'),
-    GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: '시험', GIT_AUTHOR_EMAIL: 'test@example.invalid',
-    GIT_COMMITTER_NAME: '시험', GIT_COMMITTER_EMAIL: 'test@example.invalid' });
-}
-
-test('검수묶음 확인 CLI는 활성 Guard 팩이 있을 때만 고유진단을 붙이고 통과 · 사유 · 증명 · 다시와 종료 코드는 그대로 둔다', async t => {
-  isolatedGit(t);
-  const { execFileSync, spawnSync } = await import('node:child_process');
-  const api = await import(pathToFileURL(reviewTool));
-  const dir = temp(t), repo = path.join(dir, 'repo');
-  fs.mkdirSync(repo);
-  const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'core.autocrlf=false', ...a], { encoding: 'utf8' });
-  git('init', '-q', '-b', 'main');
-  write(path.join(repo, 'a.js'), 'export const a = 1;\n');
-  git('add', '-A'); git('commit', '-q', '-m', '바탕');
-  const 바탕 = git('rev-parse', 'HEAD').trim();
-  write(path.join(repo, 'a.js'), 'export const a = 2;\n');
-  const 몫 = () => ({ 주간: 0.9 });
-  const first = await api.준비하기({ 이름: 'guard-first', 폴더: path.join(dir, 'first'), 저장소: repo, 종류: '백엔드', 바탕 });
-  await api.GPT보내기(first.폴더, first.목록, { call: async a => reviewAnswer(a, [{ grade: 'P1', location: 'a.js:1',
-    quote: 'a = 2', problem: '부르는 곳이 1을 기대한다', fix: '부르는 곳도 고친다' }]), 몫 });
-  api.지적표고치기(first.폴더, 표 => api.처리하기(표, ['GA1=반영']));
-  write(path.join(repo, 'a.js'), 'export const a = 3;\n');
-  const again = await api.다시하기({ 이름: 'guard-again', 폴더: path.join(dir, 'again'), 앞: first.폴더 });
-  await api.GPT보내기(again.폴더, again.목록, { call: async a => reviewAnswer(a), 몫 });
-  const expected = api.검수확인(again.폴더);
-  assert.equal(expected.통과, true);
-  assert.equal(expected.다시[0].대상[0].풀림, true);
-
-  const statsFile = path.join(dir, 'telemetry', 'guard-advisory.json');
-  const cli = (args, rules) => {
-    const paths = savePolicy(fs.mkdtempSync(path.join(dir, 'pack-')), rules);
-    const env = { ...process.env, SYNK_SOVEREIGN_MANIFEST_PATH: paths.manifestPath, SYNK_SOVEREIGN_PACK_PATH: paths.packPath,
-      SYNK_GUARD_ADVISORY_STATS: statsFile,
-      // 확인의 기존 학습 스풀도 시험 폴더에만 쓴다 — 홈 원장 스풀을 건드리지 않는다
-      SYNK_LEARNING_SPOOL_DIR: path.join(dir, 'spool'), SYNK_TIER4_SPOOL_DIR: path.join(dir, 'spool') };
-    delete env.NODE_TEST_CONTEXT;
-    delete env.SYNK_SOVEREIGN_ENGINE;
-    return spawnSync(process.execPath, [reviewTool, ...args], { cwd: repoRoot, env, encoding: 'utf8' });
-  };
-  const plain = cli(['확인', again.폴더], []);
-  assert.equal(plain.status, 0, plain.stderr);
-  const plainOut = JSON.parse(plain.stdout);
-  assert.equal('고유진단' in plainOut, false);
-  assert.deepEqual(plainOut, JSON.parse(JSON.stringify(expected)));
-  assert.equal(guard.읽기검수자문통계({ statsFile }), null);
-
-  const advised = cli(['확인', again.폴더], [guardRule(1)]);
-  assert.equal(advised.status, 0, advised.stderr);
-  const { 고유진단, ...rest } = JSON.parse(advised.stdout);
-  assert.deepEqual(rest, plainOut);
-  for (const key of ['통과', '사유', '증명', '다시']) assert.deepEqual(rest[key], plainOut[key], key);
-  assert.deepEqual(고유진단, { engine: 'SYNK-Guard-1', task: p1, verdict: 'resolved', confidence: 1, matchedActual: true, matchedVariant: 'base' });
-  assert.deepEqual(guard.읽기검수자문통계({ statsFile }).byTask[p1], { total: 1, hits: 1, misses: 0 });
-
-  // 집계는 같은 보고서에 자문 한 줄만 더하고 적중 통계는 다시 세지 않는다
-  const report = path.join(again.폴더, '보고.md');
-  const plainSum = cli(['집계', again.폴더], []);
-  assert.equal(plainSum.status, 0, plainSum.stderr);
-  const plainReport = fs.readFileSync(report, 'utf8');
-  assert.doesNotMatch(plainReport, /SYNK-Guard-1/);
-  const advisedSum = cli(['집계', again.폴더], [guardRule(1)]);
-  assert.equal(advisedSum.status, 0, advisedSum.stderr);
-  const lines = fs.readFileSync(report, 'utf8').split('\n');
-  const at = lines.findIndex(x => x.startsWith('- SYNK-Guard-1 자문:'));
-  assert.equal(lines[at], '- SYNK-Guard-1 자문: resolved (신뢰도 100%, 실제 결과와 일치)');
-  assert.match(lines[at - 1], /^- 배포 조건.*: 충족$/);
-  assert.deepEqual(lines.filter((_, i) => i !== at), plainReport.split('\n'));
-  assert.deepEqual(guard.읽기검수자문통계({ statsFile }).byTask[p1], { total: 1, hits: 1, misses: 0 });
-
-  // 막힌 판정은 자문을 부르지 않고 종료 코드 1을 그대로 낸다
-  write(path.join(repo, 'a.js'), 'export const a = 4;\n');
-  const blocked = cli(['확인', again.폴더], [guardRule(1)]);
-  assert.equal(blocked.status, 1);
-  const blockedOut = JSON.parse(blocked.stdout);
-  assert.equal(blockedOut.통과, false);
-  assert.equal('고유진단' in blockedOut, false);
-  assert.deepEqual(blockedOut, JSON.parse(JSON.stringify(api.검수확인(again.폴더))));
-});
 
 test('서버 준비 시 tmpfiles.d가 exports/telemetry에 내보내기 그룹과 2750 권한을 지정한다', () => {
   const script = fs.readFileSync(path.join(repoRoot, 'tools', '자동화서버', '서버준비.sh'), 'utf8');

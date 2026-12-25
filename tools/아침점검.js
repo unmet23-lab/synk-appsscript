@@ -984,7 +984,6 @@ async function 실행(옵션 = {}) {
     ops,
     tipWorker: null,
     tipIntake: null,
-    fixes: { available: false, items: [] },
     gitLock,
   });
   const 수집이벤트 = 전체이벤트.filter((e) => e.kind !== 'notice');
@@ -1572,7 +1571,7 @@ async function 실행(옵션 = {}) {
   const sovereign = 시험생략
     ? { ok: true, status: 'skipped', activeModels: 0, activeRules: 0, models: [], issues: [], newlyActivated: false }
     : 고유엔진건강점검({
-      ...정책경로, guardAdvisoryStatsFile: 옵션.guardAdvisoryStatsFile, fluencyAdvisoryStatsFile: 옵션.fluencyAdvisoryStatsFile,
+      ...정책경로, fluencyAdvisoryStatsFile: 옵션.fluencyAdvisoryStatsFile,
       stateFile: 상태파일, now, persist: false, env: 옵션.env,
     });
   const sovereignTaste = sovereign.status === 'active' && sovereign.tasteActive

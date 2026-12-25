@@ -701,7 +701,7 @@ function scanWorkflows(opts) {
     const badResult = !isRunning && !overlapSkipped && wt.lastResult != null && wt.lastResult !== 0 && wt.lastResult !== 267009 && wt.lastResult !== 267011;
     const status = isDisabled ? 'paused' : isRunning ? 'running' : badResult ? 'attention' : 'active';
     const statusLabel = isDisabled ? '꺼짐' : isRunning ? '실행 중' : badResult ? '확인 필요' : '가동 중';
-    const isAi = /알림 해결|알림 고침|팁 적용안|서울 하루|의뢰 확인|공모 자격|공모 지도/.test(wt.name);
+    const isAi = /팁 적용안|서울 하루|의뢰 확인|공모 자격|공모 지도/.test(wt.name);
     const resultText = isRunning
       ? '현재 실행 중'
       : overlapSkipped
@@ -712,7 +712,7 @@ function scanWorkflows(opts) {
     items.push(makeWorkflowItem({
       id: `win:${wt.name}`,
       name: wt.name,
-      actor: /알림 해결|알림 고침/.test(wt.name) ? 'rsi' : 'windows',
+      actor: 'windows',
       status,
       statusLabel,
       schedule: docRow['주기'] || 'Windows 예약 주기',

@@ -12,32 +12,26 @@ const 임시 = () => fs.mkdtempSync(path.join(os.tmpdir(), 'synk-carbonweb-test-
 const 작업읽기 = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const 답쓰기 = (out, 몸) => fs.writeFileSync(out, 웹.답파일글('카본 웹 답', '2026-12-16 12:00', 'https://gemini.google.com/app/abc', ['검수의뢰'], 몸), 'utf8');
 
-test('통로고르기: 화면 · 백엔드 · 영상 · 글은 웹, 모르는 종류는 agy, 손 스위치가 먼저다(12-16 「권리 동의 창 뜨면 동의하도록 해서 웹으로 해」)', () => {
+test('통로고르기: 영상 · 글은 웹, 모르는 종류는 agy, 손 스위치가 먼저다(12-16 「권리 동의 창 뜨면 동의하도록 해서 웹으로 해」)', () => {
   const env = {};
-  assert.equal(웹부르기.통로고르기({ 종류: '화면', env }), '웹');
-  assert.equal(웹부르기.통로고르기({ 종류: '백엔드', env }), '웹');
   assert.equal(웹부르기.통로고르기({ 종류: '영상', env }), '웹', '영상 직시청도 웹이 먼저(동의 창은 허락 원문을 실어 누른다)');
   assert.equal(웹부르기.통로고르기({ 종류: '글', env }), '웹', '글만 주고받는 PC 예약');
   assert.equal(웹부르기.통로고르기({ 종류: '영상', env: { SYNK_CARBON_ROUTE: 'agy' } }), 'agy');
   assert.equal(웹부르기.통로고르기({ 종류: '글', env: { SYNK_CARBON_ROUTE: 'agy' } }), 'agy');
   assert.equal(웹부르기.통로고르기({ env }), 'agy', '종류를 모르면 agy');
-  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: { SYNK_CARBON_ROUTE: 'agy' } }), 'agy');
-  assert.equal(웹부르기.통로고르기({ 종류: '백엔드', env: { SYNK_CARBON_ROUTE: 'agy' } }), 'agy');
   assert.equal(웹부르기.통로고르기({ 종류: '영상', env: { SYNK_CARBON_ROUTE: '웹' } }), '웹');
-  assert.equal(웹부르기.통로고르기({ 종류: '백엔드', 강제: '웹', env: { SYNK_CARBON_ROUTE: 'agy' } }), '웹');
-  assert.equal(웹부르기.통로고르기({ 종류: '백엔드', 강제: 'agy', env }), 'agy');
-  assert.equal(웹부르기.통로고르기({ 종류: '화면', 강제: 'agy', env }), 'agy');
+  assert.equal(웹부르기.통로고르기({ 종류: '영상', 강제: '웹', env: { SYNK_CARBON_ROUTE: 'agy' } }), '웹');
+  assert.equal(웹부르기.통로고르기({ 종류: '영상', 강제: 'agy', env }), 'agy');
+  assert.equal(웹부르기.통로고르기({ 종류: '글', 강제: 'agy', env }), 'agy');
   assert.throws(() => 웹부르기.통로고르기({ 강제: 'api', env }), /웹 · agy/);
 });
 
 test('통로고르기: 검수는 2027-01-03까지 agy가 먼저이고 1월 4일 0시(서울)부터 저절로 웹으로 돌아온다 — 글은 검수라고 준 것만, 손으로 고른 웹은 그대로(12-24)', () => {
   const 때 = (s) => Date.parse(`${s}+09:00`);
   const 안에 = 때('2026-12-24T23:00:00'), 끝날 = 때('2027-01-03T23:59:59'), 뒤 = 때('2027-01-04T00:00:00');
-  for (const 종류 of ['화면', '백엔드', '영상']) {
-    assert.deepEqual([안에, 끝날, 뒤].map((지금) => 웹부르기.통로고르기({ 종류, env: {}, 지금 })), ['agy', 'agy', '웹'], 종류);
-    assert.equal(웹부르기.통로고르기({ 종류, 강제: '웹', env: {}, 지금: 안에 }), '웹', `${종류} — --통로 웹`);
-    assert.equal(웹부르기.통로고르기({ 종류, env: { SYNK_CARBON_ROUTE: '웹' }, 지금: 안에 }), '웹');
-  }
+  assert.deepEqual([안에, 끝날, 뒤].map((지금) => 웹부르기.통로고르기({ 종류: '영상', env: {}, 지금 })), ['agy', 'agy', '웹']);
+  assert.equal(웹부르기.통로고르기({ 종류: '영상', 강제: '웹', env: {}, 지금: 안에 }), '웹', '--통로 웹');
+  assert.equal(웹부르기.통로고르기({ 종류: '영상', env: { SYNK_CARBON_ROUTE: '웹' }, 지금: 안에 }), '웹');
   assert.equal(웹부르기.통로고르기({ 종류: '글', env: {}, 지금: 안에 }), '웹', '콜드메일 초안 · 조사는 검수가 아니다');
   assert.deepEqual([안에, 뒤].map((지금) => 웹부르기.통로고르기({ 종류: '글', 검수: true, env: {}, 지금 })), ['agy', '웹'], '현지어 대조 · 문항 검수');
 });
@@ -49,9 +43,9 @@ test('검수시계: SYNK_CARBON_NOW가 먼저이고, 시험 안에서는 기간�
   // 넣어 준 env가 먼저, 없으면 이 프로세스의 환경 — 통로고르기도 같은 시계를 본다(12-25 검수 A2 · GA6)
   const 안 = { SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00' };
   assert.equal(웹부르기.검수시계({}), 웹부르기.검수agy끝, '빈 env를 줘도 시험 안이면 기간 밖');
-  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: {} }), '웹');
-  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: 안 }), 'agy');
-  assert.equal(웹부르기.통로고르기({ 종류: '화면', env: { SYNK_CARBON_NOW: '2027-01-04T00:00:00+09:00' } }), '웹');
+  assert.equal(웹부르기.통로고르기({ 종류: '영상', env: {} }), '웹');
+  assert.equal(웹부르기.통로고르기({ 종류: '영상', env: 안 }), 'agy');
+  assert.equal(웹부르기.통로고르기({ 종류: '영상', env: { SYNK_CARBON_NOW: '2027-01-04T00:00:00+09:00' } }), '웹');
   const 옛 = process.env.NODE_TEST_CONTEXT;
   delete process.env.NODE_TEST_CONTEXT;
   try { assert.ok(Math.abs(웹부르기.검수시계({}) - Date.now()) < 5_000); } finally { process.env.NODE_TEST_CONTEXT = 옛; }
@@ -180,42 +174,25 @@ test('카본웹묻기: 줄 · 자리를 기다린 시간은 답 시간에서 빼
   await assert.rejects(돌리기(10, 40), /답이 보낸 뒤 38분 안에 오지 않았다/);
 });
 
-test('검수웹부르기: 보냈다가 큰 일 오류로 돌아온 시간은 제한에서 한 번 빼, 다음 계정 줄을 기다릴 시간을 남긴다(12-17) · 예약이 부르는 카본웹묻기는 그대로 센다', async () => {
+test('카본웹묻기: 보내지 못하고 돌아온 차례의 시간은 오류였든 줄 기다림이었든 제한에서 센다 — 예약이 웹 최대 시간(카본웹먼저.js)을 믿고 바깥 한도를 잡는다(12-17)', async () => {
   const 분 = 60_000;
-  const 돌리기 = async (오류였나, 검수인가) => {
+  for (const 오류였나 of [true, false]) {
     let 지금 = Date.parse('2026-12-17T12:29:00+09:00');
     const 받은제한 = [];
-    const 실행 = async ({ 작업파일, 제한ms, 재검수시작 }) => {
+    const 실행 = async ({ 작업파일, 제한ms }) => {
       const j = 작업읽기(작업파일);
-      assert.equal(재검수시작, 검수인가 && 받은제한.length === 1 ? Date.parse('2026-12-17T12:29:00+09:00') : 0);
       받은제한.push(Math.round(제한ms / 분));
       if (받은제한.length === 1) {
         지금 += 29 * 분; // 두 계정이 7분 · 16분 만에 오류를 냈거나(오류였나), 줄과 자리만 29분 기다렸다
         if (오류였나) fs.writeFileSync(웹.피할줄경로(j.out), JSON.stringify({ 줄들: ['gemini-d', 'gemini-b'], 때: new Date(지금).toISOString() }));
         return { code: 1, 꼬리: 'Gemini 오류 1' };
       }
-      if (제한ms < 20 * 분) { 지금 += 제한ms; return { code: null, 꼬리: '줄을 기다리다 끊김' }; } // 세 번째 계정 줄은 20분 뒤에 빈다
-      지금 += 20 * 분;
-      답쓰기(j.out, '{"findings":[]}');
-      return { code: 0, 꼬리: '받음' };
+      지금 += 제한ms;
+      return { code: null, 꼬리: '줄을 기다리다 끊김' };
     };
-    const 시계 = Date.now;
-    Date.now = () => 지금; // 검수웹부르기는 지금을 받지 않는다
-    try {
-      const 답 = 검수인가 ? await 웹부르기.검수웹부르기({ prompt: '의뢰서', schema: { type: 'object' }, 실행, 방뿌리: 임시(), 쉼ms: 0 })
-        : await 웹부르기.카본웹묻기({ 지시: '보라', 글자료: [{ 이름: '수집의뢰', 글: 'x' }], 실행, 방뿌리: 임시(), 쉼ms: 0 });
-      return { 답, 받은제한 };
-    } catch (e) { return { 까닭: e.message, 받은제한 }; } finally { Date.now = 시계; }
-  };
-  const 오류 = await 돌리기(true, true);
-  assert.equal(오류.답?.text, '{"findings":[]}', 오류.까닭);
-  assert.deepEqual(오류.받은제한, [35, 35], '검수는 오류로 날린 29분을 빼고 처음 제한을 그대로 준다');
-  const 기다림 = await 돌리기(false, true);
-  assert.match(기다림.까닭, /보내지 못했다.*끊김/);
-  assert.deepEqual(기다림.받은제한, [35, 6], '줄 · 자리를 기다리기만 한 시간은 검수도 옛날처럼 센다');
-  const 예약 = await 돌리기(true, false);
-  assert.match(예약.까닭, /보내지 못했다.*끊김/);
-  assert.deepEqual(예약.받은제한, [35, 6], '예약은 웹 최대 시간(카본웹먼저.js)을 믿고 바깥 한도를 잡아, 오류가 나도 늘리지 않는다');
+    await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 글자료: [{ 이름: '수집의뢰', 글: 'x' }], 실행, 방뿌리: 임시(), 지금: () => 지금, 쉼ms: 0 }), /보내지 못했다.*끊김/);
+    assert.deepEqual(받은제한, [35, 6]);
+  }
 });
 
 test('카본웹묻기: 두 번 못 보내면 던진다(부르는 쪽이 agy로 넘긴다)', async () => {
@@ -233,44 +210,26 @@ test('카본웹묻기: JSON이 아닌 답은 던지고, 지시가 길면 보내�
   assert.equal(불림, false);
 });
 
-test('검수웹부르기: 후 캡처는 넷까지 붙이고 검수묶음 call 꼴로 돌려준다', async () => {
-  const 뿌리 = 임시();
-  const 그림들 = [1, 2, 3, 4, 5].map((i) => { const p = path.join(뿌리, `후${i}.png`); fs.writeFileSync(p, Buffer.from([137, 80, 78, 71, i])); return p; });
-  let 본 = null;
-  const 실행 = async ({ 작업파일 }) => { 본 = 작업읽기(작업파일); 답쓰기(본.out, '{"findings":[],"seen":["A-1"],"coverage":{},"endMarker":"E"}'); return { code: 0, 꼬리: '' }; };
-  const r = await 웹부르기.검수웹부르기({ prompt: '의뢰서 [A-1]', schema: { type: 'object' }, timeoutMs: 1000, 그림들, 실행, 방뿌리: 뿌리, 쉼ms: 0 });
-  assert.equal(JSON.parse(r.text).endMarker, 'E');
-  assert.equal(r.selectedModel, 'gemini-4-carbon-web');
-  assert.equal(r.통로, '웹');
-  assert.equal(본.files.filter((f) => f.endsWith('.png')).length, 4);
-  assert.match(본.prompt, /그림 4장/);
-  assert.equal(본.answerMin, 20, '페이지는 기본 12분이 아니라 20분 답을 기다린다');
-});
-
-test('스튜디오검수부르기 · 카본웹묻기 곳 「스튜디오」(12-17): AI 스튜디오 길로 그림 없이 · 지시 한도 없이 · 웹과 다른 방에서 받고, 못 받으면 다시 부르지 않고 던진다', async () => {
+test('카본웹묻기 곳 「스튜디오」(12-17): AI 스튜디오 길로 글 자료만 · 지시 한도 없이 · 웹과 다른 방에서 받고, 못 받으면 다시 부르지 않고 던진다', async () => {
   const 뿌리 = 임시();
   const 부름 = [];
   const 실행 = async (a) => {
     부름.push(a);
-    답쓰기(작업읽기(a.작업파일).out, '```text\n{"findings":[],"seen":["A-1"],"coverage":{},"endMarker":"E"}\n```');
+    답쓰기(작업읽기(a.작업파일).out, '```text\n{"findings":[],"endMarker":"E"}\n```');
     return { code: 0, 꼬리: '받음' };
   };
-  const 큰 = `의뢰서 [A-1] ${'가'.repeat(40_000)}`;
-  const 그림 = path.join(뿌리, '후.png');
-  fs.writeFileSync(그림, Buffer.from([137, 80, 78, 71]));
-  const r = await 웹부르기.스튜디오검수부르기({ prompt: 큰, schema: { type: 'object' }, timeoutMs: 1000, 그림들: [그림], 실행, 방뿌리: 뿌리, 쉼ms: 0 });
-  assert.equal(JSON.parse(r.text).endMarker, 'E');
+  const 의뢰 = { 지시: '의뢰서를 보라', 글자료: [{ 이름: '의뢰', 글: '가'.repeat(40_000) }], 스키마: { type: 'object' }, 답분: 30, 실행, 방뿌리: 뿌리, 쉼ms: 0 };
+  const r = await 웹부르기.카본웹묻기({ ...의뢰, 곳: '스튜디오' });
+  assert.equal(r.값.endMarker, 'E');
   assert.equal(r.selectedModel, 'gemini-4-carbon-studio');
-  assert.equal(r.통로, '스튜디오');
   assert.equal(부름[0].곳, '스튜디오', '실행이 tools/아르곤스튜디오.js를 띄운다');
   assert.ok(부름[0].표시파일.endsWith('답.md.스튜디오보냄.json'), 부름[0].표시파일);
   const j = 작업읽기(부름[0].작업파일);
-  assert.deepEqual(j.files.map((f) => path.basename(f)), ['검수의뢰.txt', '답꼴.txt'], '그림은 붙이지 않는다');
-  assert.doesNotMatch(j.prompt, /그림/);
+  assert.deepEqual(j.files.map((f) => path.basename(f)), ['의뢰.txt', '답꼴.txt']);
   assert.deepEqual(j.스튜디오, { 모델: 'gemini-4-carbon', 검색: false });
   assert.equal(j.head, '카본 스튜디오 답');
-  assert.equal(j.answerMin, 30, '백KB 넘는 의뢰서');
-  const 웹답 = await 웹부르기.검수웹부르기({ prompt: 큰, schema: { type: 'object' }, 실행, 방뿌리: 뿌리, 쉼ms: 0 });
+  assert.equal(j.answerMin, 30, '큰 의뢰는 부르는 쪽이 준 만큼 답을 기다린다');
+  const 웹답 = await 웹부르기.카본웹묻기(의뢰);
   assert.notEqual(웹답.방, r.방, '같은 의뢰라도 웹 방(보냄 표시 · 답)과 섞이지 않는다');
   assert.equal(부름[1].곳, undefined, '웹 길은 곳을 넘기지 않는다(아르곤웹.js)');
   const 긴 = await 웹부르기.카본웹묻기({ 지시: '가'.repeat(5000), 곳: '스튜디오', 받을꼴: 'json', 실행, 방뿌리: 뿌리, 쉼ms: 0 });
@@ -278,7 +237,7 @@ test('스튜디오검수부르기 · 카본웹묻기 곳 「스튜디오」(12-1
   const 하 = await 웹부르기.카본웹묻기({ 지시: '직역해라', 곳: '스튜디오', 스튜디오: { 모델: 'gemini-4-hydrogen' }, 받을꼴: '글', 실행, 방뿌리: 뿌리, 쉼ms: 0 });
   assert.equal(하.selectedModel, 'gemini-4-hydrogen-studio', '스튜디오 답 모델은 고른 모델을 따른다(12-18 판본 대조의 하이드로젠)');
   assert.deepEqual(작업읽기(부름.at(-1).작업파일).스튜디오, { 모델: 'gemini-4-hydrogen', 검색: false });
-  await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 곳: '스튜디오', 첨부: [그림], 실행, 방뿌리: 뿌리 }), /글 자료만/);
+  await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 곳: '스튜디오', 첨부: [path.join(뿌리, '후.png')], 실행, 방뿌리: 뿌리 }), /글 자료만/);
   await assert.rejects(웹부르기.카본웹묻기({ 지시: '보라', 곳: '앱', 실행, 방뿌리: 뿌리 }), /웹 · 스튜디오/);
   let n = 0, 표시 = '';
   const 빈실행 = async (a) => { n += 1; 표시 = a.표시파일; fs.writeFileSync(a.표시파일, '{}'); return { code: 1, 꼬리: '  실패  작업 — 한도 · quota exceeded' }; };
@@ -291,12 +250,6 @@ test('아르곤웹돌리기: 곳 「스튜디오」면 tools/아르곤스튜디�
   const r = await 웹부르기.아르곤웹돌리기({ 작업파일: path.join(임시(), '없는작업.json'), 곳: '스튜디오', 제한ms: 60_000 });
   assert.equal(r.code, 2, r.꼬리);
   assert.match(r.꼬리, /작업 파일을 못 읽음/);
-});
-
-test('검수답분: 의뢰서가 백KB를 넘으면 30분, 그 밖은 20분(12-16 144KB 묶음은 12분에 70자)', () => {
-  assert.equal(웹부르기.검수답분('작은 의뢰서'), 20);
-  assert.equal(웹부르기.검수답분('가'.repeat(40_000)), 30, '한글 4만 자는 120KB');
-  assert.equal(웹부르기.검수답분('a'.repeat(100_000)), 20);
 });
 
 test('아르곤웹돌리기: 보냄 표시가 생기면 끊을 때를 보낸뒤ms로 늦추고, 표시가 없으면 처음 제한에 끊는다', async () => {

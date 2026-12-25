@@ -1,6 +1,6 @@
 /**
  * OpenAI API 키 차례와 부르기 — GPT Pro 구독의 월 API 크레딧을 쓰는 도구(`tools/GPT콘티굽기.mjs` · `tools/GPT시험관.mjs` · 받아쓰기 ·
- * `tools/검수묶음.mjs GPT`의 API 크레딧 길)가 같이 쓴다.
+ * `tools/lib/그림눈.js`와 `tools/lib/뜻검사GPT.js`의 API 크레딧 길)가 같이 쓴다.
  *
  * 차례: OPENAI_KEY_FILE 하나(시험 · 손으로 고를 때) → 키 목록 ~/SYNK_보안/openai_키목록.json(`[{이름, 파일, 까지?, 안씀?}]`, 파일은 목록 옆
  * 상대 경로, 「까지」 날 한국 시각 0시부터 그 키는 건너뛴다) → ~/SYNK_보안/openai.txt 하나. 키 값은 찍지 않는다.

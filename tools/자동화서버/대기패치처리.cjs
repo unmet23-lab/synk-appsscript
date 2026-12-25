@@ -53,11 +53,11 @@ const 받기모듈 = () => require('./받기.cjs');
 const 관문파일 = Object.freeze([
   'package.json', 'package-lock.json',
   'tools/바로올리기.js', 'tools/관련시험.js', 'tools/공개검사.js', 'tools/짝검사.js', 'tools/공개.js', 'tools/시안승인.js', 'tools/고르심장부.js',
-  'tools/운영사본.js', 'tools/검수.mjs', 'tools/검수묶음.mjs', 'tools/deploy-security-check.js', 'tools/릴스DM승인요청.js', 'tools/릴스DM자동연결.js',
+  'tools/운영사본.js', 'tools/검수.mjs', 'tools/deploy-security-check.js', 'tools/릴스DM승인요청.js', 'tools/릴스DM자동연결.js',
   // 공개 검사의 개인정보 허용 목록 — 패치가 스스로 허용을 늘려 공개검사를 통과하지 못하게(t2 GA1 · CA5)
   'tools/공개검사_허용.json',
 ]);
-const 관문폴더 = Object.freeze(['tools/lib/', 'tools/자동화서버/', 'tools/운영사본/', 'tools/예약큐예약/', 'tools/영업자동화/', 'tools/conditional-qa/']);
+const 관문폴더 = Object.freeze(['tools/lib/', 'tools/검수지시문/', 'tools/자동화서버/', 'tools/운영사본/', 'tools/예약큐예약/', 'tools/영업자동화/', 'tools/conditional-qa/']);
 // Windows와 macOS의 파일 시스템은 대소문자를 가리지 않는다 — Tools/Lib/x.js로 우회하지 못하게 소문자 · NFC로 견준다
 const 견줄꼴 = (p) => String(p).normalize('NFC').replace(/\\/g, '/').replace(/^\.\/+/, '').toLowerCase();
 const 관문파일들 = new Set(관문파일.map(견줄꼴));

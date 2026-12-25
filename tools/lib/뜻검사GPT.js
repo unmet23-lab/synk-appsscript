@@ -16,14 +16,14 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { GPT검수, GPT아스트라검수, 아스트라모델인가, 아스트라계열인가 } = require('./GPT검수모델.js');
+const { GPT검수, 아스트라모델인가, 아스트라계열인가 } = require('./GPT검수모델.js');
 const { 구독키지우기 } = require('../codex계정.js');
 
 const 구독경로 = '기존 GPT 구독';
 const API경로 = 'OpenAI API 크레딧';
 const 끝글 = (s, n = 600) => String(s || '').trim().slice(-n);
 
-/** Responses 답에서 글을 꺼낸다(tools/검수묶음.mjs의 같은 이름 함수와 같은 규격). 모델이 거절했으면 던진다. */
+/** Responses 답에서 글을 꺼낸다. 모델이 거절했으면 던진다. */
 function API응답글(답) {
   if (typeof 답?.output_text === 'string' && 답.output_text.trim()) return 답.output_text;
   const 글들 = [];
@@ -104,7 +104,7 @@ async function gpt시험관부르기({ 질문, tree, 제한ms = 30 * 60 * 1000, 
   const 고정설정 = Object.freeze({ 모델: String(검수설정?.모델 ?? GPT검수.모델), 추론: String(검수설정?.추론 ?? GPT검수.추론) });
   /* 옛 · 비정본 아스트라는 구독도 부르지 않고 실행 전에 거절한다(GA1) */
   if (아스트라계열인가(고정설정.모델) && !아스트라모델인가(고정설정.모델)) {
-    throw Object.assign(new Error(`옛·비정본 아스트라 모델(${고정설정.모델})은 쓸 수 없다 — 정본 아스트라 모델은 ${GPT아스트라검수.모델}이다`), { 코드: 2, 보내기전: true });
+    throw Object.assign(new Error(`옛·비정본 아스트라 모델(${고정설정.모델})은 쓸 수 없다 — 정본 아스트라 모델은 ${GPT검수.모델}이다`), { 코드: 2, 보내기전: true });
   }
 
   /* 1단계 — 기존 GPT 구독 3계정 */
