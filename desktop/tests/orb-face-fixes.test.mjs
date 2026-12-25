@@ -247,7 +247,7 @@ function sweepCore(steps, over = {}) {
     now: () => ++core.clock, clock: 1, subs: null, disposed: false, readApi: {}, sweepSeqs: { office: 1, checkup: 0 }, officeRefresh: {}, officeRefreshFail: {}, rsi: {},
     sweeps: { office: { phase: 'running', steps, results: {}, account: ACCOUNT, auto: true } }, machine: { read: () => ({ accountKey: ACCOUNT }) },
     reads: { office: read({ ok: true }), bizplan: read({ ok: true }), visits: read({ ok: true }), rsi: read({ ok: true }), health: read(null) },
-    extra: { site: { snap: { ok: true, checkedAt: 1 } }, inspect: {} }, desk: { account: ACCOUNT, lastGot: [] }, wants: [REPLY, SCOUT],
+    extra: { inspect: {} }, desk: { account: ACCOUNT, lastGot: [] }, wants: [REPLY, SCOUT],
     render() {}, sweepAlive: () => true, prefersReducedMotion: () => true, isHidden: () => false, sweepPause: async () => {},
     sweepWait: async fn => { try { return { value: await fn() }; } catch { core.sweepCtx.miss = true; return { error: true }; } },
     sweepMiss() { core.sweepCtx.miss = true; }, syncRead: async k => core.reads[k].result, deskRead: async () => core.desk.lastGot, deskWants: () => core.wants,
@@ -291,22 +291,21 @@ test('GI2: 사업 조사와 답장 초안의 경고는 깨진 곁 판이 회복�
   assert.equal(of('biz'), 'done');
 });
 
-test('GI2: 방문자 분석을 읽지 못한 경고는 사이트 판만 새로 와서는 걷히지 않는다', async () => {
-  const { core, run, of } = sweepCore(['site'], { readApi: { visits: {} }, siteProbeApi: { run: async () => ({ ok: true }) } });
+test('GI2: 방문자 분석을 읽지 못한 경고는 방문자 분석이 새로 와야 걷힌다', async () => {
+  const { core, run, of } = sweepCore(['site'], { readApi: { visits: {} } });
   core.reads.visits.result = { ok: false };
   await run();
   assert.equal(of('site'), 'warn');
   // 읽지 못한 방문자 분석은 방 목록에서도 빠진다
   core.programsFor = () => [];
-  core.extra.site.snap = { ok: true, checkedAt: 1e6 };
   assert.equal(of('site'), 'warn');
   core.reads.visits.result = { ok: true };
   assert.equal(of('site'), 'done');
 });
 
-test('GA1: 방문자 분석을 읽는 중에 시작한 사이트 점검은 새 답을 기다려 판정한다', async () => {
+test('GA1: 방문자 분석을 읽는 중에 시작한 최신화는 새 답을 기다려 판정한다', async () => {
   const make = answer => {
-    const s = sweepCore(['site'], { readApi: { visits: {} }, siteProbeApi: { run: async () => ({ ok: true }) } });
+    const s = sweepCore(['site'], { readApi: { visits: {} } });
     // reads.mjs의 규칙: 읽는 중에 again만 주면 표시만 남기고 undefined를 준다
     s.core.syncRead = (k, { force = false } = {}) => (force ? settle(6).then(() => { if (answer) s.core.reads.visits.result = answer; return answer; }) : undefined);
     return s;
@@ -316,8 +315,6 @@ test('GA1: 방문자 분석을 읽는 중에 시작한 사이트 점검은 새 �
     await run();
     assert.equal(of('site'), want, JSON.stringify(answer));
     if (want === 'done') continue;
-    core.extra.site.snap = { ok: true, checkedAt: 1e6 };
-    assert.equal(of('site'), 'warn', '사이트 판만 새로 와서는 걷지 않는다');
     core.reads.visits.result = { ok: true };
     assert.equal(of('site'), 'done');
   }

@@ -2,12 +2,12 @@
    한 목록(solio-today-list.mjs)과 오늘 회차(orb-face.mjs)가 함께 쓰는 묶음, 줄 이름, 도는 차례, 단추 글, 수와 날짜 읽기만 둔다. DOM이 없다.
    화면 글에는 가운뎃점, 줄표를 쓰지 않는다 */
 
-/* 네 묶음. 판정이 off(이 계정에 없는 방)인 줄은 묶음과 개수에서 빠진다 */
+/* 네 묶음. 판정이 off(이 계정에 없는 방)인 줄은 묶음과 개수에서 빠진다. 솔리오 표준의 기능은 카드의 id(site-watch)로 제 묶음에 선다 */
 export const TODAY_GROUPS = Object.freeze([
   Object.freeze({ key: 'pc', name: 'PC와 파일', rows: Object.freeze(['pc', 'backup', 'update']) }),
   Object.freeze({ key: 'ai', name: 'AI 도구', rows: Object.freeze(['ai', 'runtime', 'rsi']) }),
   Object.freeze({ key: 'work', name: '손님과 일', rows: Object.freeze(['todo', 'sns']) }),
-  Object.freeze({ key: 'biz', name: '사이트와 사업', rows: Object.freeze(['site', 'biz']) }),
+  Object.freeze({ key: 'biz', name: '사이트와 사업', rows: Object.freeze(['site-watch', 'site', 'biz']) }),
 ]);
 /* 오늘 회차가 도는 차례. 묶음 차례와 같아 묶음이 위에서 아래로 한 번씩만 돈다(설계 3-2절 「도는 차례」).
    점검실 회차에는 이 목록을, 사무실 회차에는 아래 차례로 줄 세운 그 계정의 줄 열쇠를 넘긴다 */
@@ -18,7 +18,7 @@ export const TODAY_ROW_NAME = Object.freeze({
   pc: '보안과 저장 공간', backup: '업무 파일 백업', update: '앱 새 판',
   ai: 'AI 구독과 비용', runtime: 'AI 도구 연결', rsi: '시스템 건강',
   todo: '일감과 문의', sns: 'SNS 계정',
-  site: '내 사이트', biz: '내 가게 정보와 조사',
+  site: '사이트 방문자', biz: '내 가게 정보와 조사',
 });
 /* 직접 챙길 것의 차례: 손님이 기다리는 것부터 */
 export const TODAY_PICK_ORDER = Object.freeze(['todo', 'backup', 'pc', 'ai', 'runtime', 'sns', 'site', 'biz', 'update', 'rsi']);
@@ -38,7 +38,7 @@ export const nameWord = (name, word) => { const n = String(name || '').trim(), w
 export const dateWords = now => { const d = new Date(now); return Number.isFinite(d.getTime()) ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일` : ''; };
 
 /* 단추 글은 줄 열쇠가 아니라 실제로 여는 곳으로 정한다(설계 3-2절 표). 같은 pc 줄도 진단 다리가 없으면 백업 방을 연다 */
-const ROOM_VERB = Object.freeze({ backup: '백업 열기', subs: '구독 보기', workflows: '협업 흐름 보기', todo: '일감 보기', health: 'SNS 상태 보기', visits: '사이트 보기', rsi: '시스템 건강 보기', bizplan: 'AI 심사 열기' });
+const ROOM_VERB = Object.freeze({ backup: '백업 열기', subs: '구독 보기', workflows: '협업 흐름 보기', todo: '일감 보기', health: 'SNS 상태 보기', visits: '방문자 보기', rsi: '시스템 건강 보기', bizplan: 'AI 심사 열기' });
 export function openLabel(open) {
   if (!isObj(open)) return '';
   if (open.kind === 'aside') return open.key === 'pc' ? 'PC 진단 보기' : open.key === 'settings' && open.focus === 'update' ? '새 판 보기' : '자세히 보기';

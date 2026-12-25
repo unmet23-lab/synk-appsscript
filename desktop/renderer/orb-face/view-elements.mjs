@@ -1,7 +1,7 @@
 // 바탕 마크업을 세우고 화면 조각들이 함께 쓰는 요소를 찾는 조각. 다른 조각보다 먼저 돈다.
 // 조립: ../orb-face-view.mjs
 import { mountRuntimeBar } from '../solio-workflow-map-view.mjs';
-import { mountSiteProbe } from '../solio-site-probe-view.mjs';
+import { mountStdFace, SITE_FACE } from '../solio-std-face-view.mjs';
 import { mountBillingAssistant } from '../billing-assistant-view.mjs';
 import { mountPcAudit } from '../pc-audit-view.mjs';
 import { mountRevenue } from '../revenue-view.mjs';
@@ -29,9 +29,9 @@ export function createViewElements(core) {
   // 같은 구역이 두 방에 선다. 보이는 방의 것만 회원을 받고, 나머지는 비운다(render).
   // 내 PC 진단 곁방의 것에는 비밀키 유출 위생과 AI 캐시 구역이 더 선다(점검실 01, 2026-12-07)
   const auditViews = { backup: mountPcAudit($('[data-pc-audit="backup"]'), options.pcAudit), pc: mountPcAudit($('[data-pc-audit="pc"]'), options.pcAudit, { inspect: options.oneclickInspect || null }) };
-  /* AI 도구 연결 상태 줄(구독과 정산 맨 위, 협업 흐름의 탭 줄 아래)과 내 사이트 생존 점검 패널(방문자와 사이트 맨 위). 설계 0절 P1-11 */
+  /* AI 도구 연결 상태 줄(구독과 정산 맨 위, 협업 흐름의 탭 줄 아래)과 「내 사이트」 판(방문자와 사이트 맨 위, 솔리오 표준). 설계 0절 P1-11 */
   const runtimeBars = { subs: mountRuntimeBar($('[data-runtime-bar="subs"]'), options.oneclickInspect || null, { doc }), workflows: mountRuntimeBar($('[data-runtime-bar="workflows"]'), options.oneclickInspect || null, { doc }) };
-  const siteProbeView = mountSiteProbe($('[data-site-probe]'), options.siteProbe || null, { doc });
+  const siteView = mountStdFace($('[data-std-face]'), options.std || null, { ...SITE_FACE, doc, onOpen: run => onAction('oneclick-run', run) });
   const stageEl = $('.orb-stage');
   /* 구독과 정산의 「AI 도구 연결 상태」 줄 높이를 무대의 --rt-h로 넘긴다. 좁은 창에서 줄이 두 줄이 되면 방이 그만큼 내려간다(GPT 검수 GB16) */
   const rtSubsBox = $('[data-runtime-bar="subs"]');
@@ -100,7 +100,7 @@ export function createViewElements(core) {
   const readBoxes = Object.values(readRooms).map(r => r.rows);
 
   return {
-    doc, win, $, billingView, revenueView, auditViews, runtimeBars, siteProbeView, stageEl, syncRtHeight, rtSubsWatch, heading, layers, ask, sw, app,
+    doc, win, $, billingView, revenueView, auditViews, runtimeBars, siteView, stageEl, syncRtHeight, rtSubsWatch, heading, layers, ask, sw, app,
     asideBoxes, readRooms, readBoxes,
   };
 }
