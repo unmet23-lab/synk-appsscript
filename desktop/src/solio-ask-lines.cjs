@@ -22,6 +22,8 @@ const COUNTED = /^(?:대|\s?(?:장|매|개|건|부|권|벌|세트|박스|상자|
 const LABELED = /(?:가격|비용|요금|금액|단가|판매가|정가|할인가)\s*[:：=]\s*$/, LENGTH = '(?:높이|가로|세로|폭|너비|길이|두께|지름|깊이|둘레|무게)\\s*(?:약\\s*)?', SIDE = new RegExp(`${LENGTH}\\d[\\d.,]*\\s*[~x×*-]\\s*$`), SIDE_OF = new RegExp(`${LENGTH}$`), SIDE_END = /^\s*(?:이하|이상|미만|이내|초과|까지|[x×*~]\s*\d)/;
 /* 「100원형」, 「레벨1 원데이」의 원은 돈의 원이 아니다. 「탁자 3000 원형」, 「배너 1500 원단」의 수는 크기인 때가 많다. 「엽서 1,500원목걸이」는 엽서의 값과 목걸이를 붙여 쓴 것이다 */
 const SHAPED = /^\s*원(?:[형탁통목단](?![가-힣])|[형목]\s?(?:테이블|탁자|식탁|책상|의자|침대|선반|도마|트레이|액자|가구|책장|스툴|벤치|상판|판|틀|거울|러그|매트|쟁반|접시|케이크|기둥|마루|바닥))/;
+/* 「식탁 3,000 원목 650,000원」의 뒤 값은 앞 수의 이백 배라 앞 수가 크기고, 「정규반 4,500 원목 도마 9,900」의 둘은 엇비슷해 저마다 값이다 */
+const sizeLike = (plain, won, after) => { const [, all, man] = /(\d{1,3}(?:,\d{3})+|\d{4,})|(\d+(?:\.\d+)?)\s*만/.exec(after) || [], next = all ? number(all) : man ? man * 10000 : Infinity; return won < 10000 && (plain.includes(',') ? next >= won * 50 : won < 1000 || next >= won * 5); };
 const WON_LIKE = '[형두단피목탁룸]|통(?!일)|하[는면시신실]|데이|어민|컬러|칼라|포인트|터치|웨이', NOT_WON = `(?!${WON_LIKE})`, WON_WORD = new RegExp(`^\\s*원(?=${WON_LIKE})`), NUM = String.raw`\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?`;
 const MONEY = new RegExp(String.raw`(?<![\d.,A-Za-z×]|\d-)(?:₩\s*)?(?:(${NUM})\s*만(?:\s*(\d)\s*천)?(?:\s*(\d{3,4})(?![\d,]))?|(\d+(?:\.\d+)?)\s*천(?:\s*(\d{3})(?![\d,]))?|(${NUM}))(?!\d|-\d)(\s*원${NOT_WON})?`, 'g');
 function moneys(source) {
@@ -34,7 +36,7 @@ function moneys(source) {
     const small = !!plain && won < 1000, listed = /[호장매개구형]\s$/.test(before) && /^\s*[,/·]/.test(after);
     const odd = plain && (won % 10 || (!plain.includes(',') && (won % 100 || plain.startsWith('0')))), word = !plain && /^(?!부터|정도|대(?![가-힣])|내외|안팎|이상|이하|미만|까지|씩|추가|할인)[가-힣]/.test(after);
     // 그 앞의 수는 크기나 차례다(「1200 원형」, 「레벨1 원데이」). 「커트 20,000원컬러」와 「정규반 35,000 원목 도마」처럼 값만큼 크면 앞 상품의 돈이다
-    const like = unit ? '' : WON_WORD.exec(after)?.[0] || '', paid = !!like && (!plain || (won >= (SHAPED.test(after) ? 10000 : like === '원' ? 100 : 1000) && (plain.includes(',') || !(won % 100))));
+    const like = unit ? '' : WON_WORD.exec(after)?.[0] || '', paid = !!like && (!plain || (won >= (like === '원' ? 100 : 1000) && !(SHAPED.test(after) && sizeLike(plain, won, after)) && (plain.includes(',') || !(won % 100))));
 
     if (!unit && plain && ((like && !paid) || SIDE.test(before) || (SIDE_OF.test(before) && SIDE_END.test(after)))) continue;
     if (!unit && !paid && (COUNTED.test(after) || (/[A-Za-z]-$/.test(before) && plain && !plain.includes(',')) || (!signed && (odd || word)) || (small && (won < 100 || won % 100 || !(signed || listed))))) continue;
@@ -1024,6 +1026,34 @@ const ANY_TASTE = /^(?:[단짠신쓴이그저제두세네한입손집옛다안�
 const BYGONE = /(?:지난|저번|예전|작년|얼마\s?전|전에)(?:(?!이번|오늘|이제|바꾸|바꿔|말고|대신)[^.!?\n]){0,40}(?:[었았했샀봤]|갔|왔)(?:어요|습니다|네요|거든요|죠|답니다)[\s.!?~ㅎㅋ]*/g;
 /* 「초코는 품절입니다」, 「딸기는 선택 불가」는 고를 수 있다고 적은 것이 아니다 */
 const CLOSED = /품절|매진|불가|소진|마감|중단|종료|제외|없|않|안\s?(?:됩|돼|되|함|합|해|팔|나)|못\s?(?:하|해|만)/;
+/* 「(품절)」, 「예약 마감」, 「당분간 받지 않습니다」라고 적어 둔 상품은 값이 있어도 지금 파는지 사장님이 보셔야 한다.
+   「품절 시 대체」, 「주문 마감 오후 5시」, 「낱개 판매 안 함」은 지금 팔지 않는다는 말이 아니다 */
+const SHUT = new RegExp([
+  '(?:품절|매진|솔드\\s?아웃|sold\\s?out|절판|(?:재고|재료)\\s?소진)(?!\\s?(?:시(?![가-힣])|시까지|될|되[면기는]|된(?!\\s?상태)|됩|이\\s?될|일\\s?(?:수|경우|때)|임박|주의|전(?![가-힣])|대비|여부|까지|후|이\\s?잦|잦|이\\s?빠|빠르))',
+  '(?:판매|주문|예약|접수|신청|시즌|생산|제작|모집)\\s?(?:[이은는가을를]\\s?)?(?:잠시\\s?|일시\\s?|조기\\s?)?(?:중지|중단|종료|마감)(?!\\s?(?:시(?![가-힣])|시[간각]|시까지|기한|기준|일(?![가-힣])|까지|후|전|임박|예정|될|되[면기는]|된(?!\\s?상태)|됩|[은:]|\\d|오전|오후|매일|당일|하루|이틀|사흘))',
+  '(?:현재|지금|당분간|잠시|일시(?:적으로)?)(?:(?!당일|취소|환불|교환|변경|배송|택배|퀵|배달|주차|카드|낱개|개별|단품|추가)[^.!?\\n]){0,24}?(?:불가|안\\s?(?:합|함|해|하|받|됩|돼|됨|되|팔|파)|[하받팔]지\\s?(?:않|못)|못\\s?(?:합|해|하|받)|중단|중지|쉽니|쉬어|쉼)',
+  '[(\\[【]\\s*(?:판매|주문|예약)\\s?(?:불가|안\\s?(?:합|함|해|됩|됨|돼)|하지\\s?않)', '[은는]\\s?(?:(?:판매|주문|예약)(?:[을를은는]\\s?|\\s)?(?:불가|[하받]지\\s?(?:않|못)|안\\s?(?:합|해|받|됩|돼))|안\\s?[팝팔파])', '(?:출시|입고|오픈|판매)\\s?(?:예정|대기)', '재입고', '[(\\[【]\\s*준비\\s?중', '\\d{1,2}월(?:\\s?\\d{1,2}일)?\\s?부터\\s?(?:판매|주문|예약|출시|오픈)',
+].join('|'), 'i'), WHILE = /^(?:현재|지금|당분간|잠시|일시|금일|오늘|이번|올해|시즌|상품|제품|메뉴|모든|모두|전체|사이즈|재[고료]|소진|품절|매진|마감|종료|죄송|양해|부탁|사정|관계|인해|인하여|예정|재입고|판매|주문|예약|접수|제작|생산|신청|모집|출시|입고|오픈|준비|받지|팔지|하지|않|못|안|불가|중단|중지|쉽|쉬|되었|됐|솔드|아웃|sold|out)/;
+const ONLY_SHUT = /^[^가-힣a-z\d]*(?:현재|지금|일시적?)?\s?(?:품절|매진|솔드\s?아웃|sold\s?out|(?:판매|주문|예약|접수|시즌)\s?(?:중지|중단|종료|마감))(?:\s?(?:(?:되었|됐)(?:습니다|어요|음)|됨|입니다|상품|상태(?:입니다)?))?[^가-힣a-z\d]*$/i;
+/* 고른 상품을 지금 팔지 않는다고 적은 줄. 「마카롱 2,500원 (초코맛 품절)」은 손님이 초코를 말했을 때만이고, 상품 바로 위아래에 「품절」만 적은 줄은 어느 쪽의 것인지 몰라 여쭌다 */
+function shutOut(table, lines, heard, date) {
+  const saidIt = w => heard.told(plainly(w).replace(/맛$/, '')), isShut = t => { const m = SHUT.exec(t); return m && !(/마감/.test(m[0]) && /(?:\d\s?(?:일|시간|주)|하루|이틀|사흘|일주일)\s?전|전날|당일|\d\s?시/.test(t)) ? m : null; }, closed = t => [...t.matchAll(/(?:(\d{1,2})\s?월\s?)?(?<!\d)(\d{1,2})\s?일(?![가-힣]*\s?(?:전|간|동안|이내))/g)], names = t => nameWords(t).filter(w => !WHILE.test(w)), sizes = t => [...t.matchAll(/(\d+)\s?(호|단|인|구|cm|센치)/g)].map(m => m[1] + m[2]);
+  for (const n of lines.keys()) {
+    const row = table.rows[n - 1], m = isShut(row), inside = m && (/^[(\[【]/.test(m[0]) ? '' : /[(\[【]([^()\[\]【】]*)$/.exec(row.slice(0, m.index))?.[1] || ''), own = names(row.replace(inside || ' ', ' ')), mine = w => own.some(o => o.includes(w) || w.includes(o)), part = inside ? names(inside) : [];
+    if (m && (part.every(mine) || part.some(saidIt))) return row;
+    const note = table.rules.find(r => {
+      if (ADDS.includes(r.effect) || !isShut(r.words)) return false;
+      const all = names(r.words), at = sizes(r.words), fit = !at.length || at.some(s => sizes(row).includes(s));
+      // 「24일, 25일 예약 마감되었습니다」는 그날 받을 손님에게만 걸린다
+      const days = closed(r.words);
+      if (days.length) return (!all.length || all.some(mine)) && !!date && days.some(([, m, d]) => Number(d) === Number(date.slice(8)) && (!m || Number(m) === Number(date.slice(5, 7))));
+      if (!all.length) return at.length ? fit : ONLY_SHUT.test(r.words) && Math.abs(r.n - n) === 1;
+      return fit && r.words.split(/[,/·&]|[과와]\s|이?랑\s|하고\s|및/).some(t => { const words = names(t); return words.length > 0 && words.every(w => mine(w) || saidIt(w)); });
+    });
+    if (note) return note.words;
+  }
+  return '';
+}
 /* 재질과 종류는 낱말을 아는 것만 본다. 「종류는 말티즈예요」는 파는 것의 종류가 아니다 */
 const PICKED_KIND = KINDS.flat().map(re => [re, new RegExp(`(?:맛|종류|재질|소재)\\s?(?:[은는]|:)\\s*(?:그냥\\s)?${re.source}`)]);
 /* 고른 줄에 적힌 맛이나 재질은 말하지 않고 그것과 다른 것을 골라 말했는지. 「커피랑 먹을 거예요」, 「창틀은 나무예요」는 고른 말이 아니다.
@@ -1424,6 +1454,8 @@ function total(table, answer, raw, { today = '', date: known0 = '' } = {}) {
   // 「다음 주에」라고만 한 손님의 요일은 AI가 고른 날로 정하지 않는다
   const sure = day(known0) || (/[월화수목금토일](?:요일|욜)|\d\s?일|\d\s?[월/]\s?\d|오늘|내일|낼|모레|글피/.test(inDigits(text)) ? date : ''), lean = leaning(text, sure), week = weekIn(table), days = new Map(week ? [...lines.keys()].map(n => [n, daysFor(week, { item: line(n).text, price: line(n).won }, '')]) : []), cal = calendar(text, sure, today);
   const all = { table, lines, rules, rows, picked, counts, units, sums, said, lean, heard: hearing(table, said, lean), held: inside0(table, lines), text, date: sure, line, days };
+  const shut = shutOut(table, lines, all.heard, sure);
+  if (shut) return pass(`값표에 「${short(shut)}」라고 적혀 있어 지금 파는지 확인이 필요합니다.`);
   for (const [n, count] of lines) { const why = unsure(line(n), count, all); if (why) return pass(why); }
   const ahead = date ? (Date.parse(date) - Date.parse(today)) / 864e5 : NaN, soon = today && (date || saysDay(text)) && tooSoon(table, lines, ahead >= 0 ? ahead : 0);
   if (soon) return pass(`「${short(soon)}」에 맞는 날짜인지 확인해 주세요.`);
