@@ -2504,6 +2504,11 @@ test('뒤로 가기: 보던 서류의 점검과 번역은 글을 비운 채 다�
     assert.equal(page(), to);
     app.click('nav', '[data-page="path"]');
   }
+  app.click('nav', '[data-page="univ"]'); clickUnivOpen(app, 'jj-ug'); app.click('pathPick', '[data-id="jj-ug"]');
+  app.fireWindow('popstate', { state: { pathView: { page: 'doccheck', docId: 'wku-ug-grad', prog: 'wku-ug' } } });
+  assert.equal(page(), 'doccheck', '준비 대학을 바꿨어도 앞 대학에서 보던 서류가 열린다');
+  assert.equal(app.root.querySelector('h1').textContent.includes('졸업(예정)증명서'), true);
+  app.click('nav', '[data-page="path"]');
   const before = app.views.length;
   app.location.hash = '#arrival72'; app.fireWindow('hashchange');
   assert.equal(page(), 'arrival');
