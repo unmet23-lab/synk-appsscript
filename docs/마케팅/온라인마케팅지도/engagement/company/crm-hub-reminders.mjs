@@ -12,9 +12,11 @@ function replyDraftOf(row, card) {
   const text = row.replyDraft || '';
   if (row.draftEdited && text && text !== row.classification?.draft && !FIXED_DRAFTS.has(text)) return { draftReply: text, draftSource: 'saved' };
   if (!card) return { draftReply: text, draftSource: 'basic' };
-  if (card.quote) return { draftReply: text, draftSource: 'quote', draftAt: card.at };
+  // 이미 승인해 곧 나갈 답장이면 그것도 알린다(첫 화면에서 또 보내면 손님이 두 통을 받는다)
+  const sending = card.sending ? { draftSending: true } : {};
+  if (card.quote) return { draftReply: text, draftSource: 'quote', draftAt: card.at, ...sending };
   // 한 통으로 문의 여러 건에 답하는 초안이면 몇 건인지도 싣는다(첫 화면에서 보내면 연 문의 한 건만 끝난다)
-  return { draftReply: card.body, draftSource: 'approval', draftSubject: card.subject, draftAt: card.at, ...(card.count > 1 ? { draftCount: card.count } : {}) };
+  return { draftReply: card.body, draftSource: 'approval', draftSubject: card.subject, draftAt: card.at, ...(card.count > 1 ? { draftCount: card.count } : {}), ...sending };
 }
 
 // 승인함의 답장 카드를 손님 문의와 잇는다. 카드에는 주소도 문의 번호도 없으므로, PC 도구가 카드를 올릴 때 잰 지문(tools/문의답장/핵심.mjs의 카드지문: 주소, 문의 번호들,
@@ -38,6 +40,7 @@ function approvalDrafts(store, rows) {
     const decided = store.get('opsApprovalDecisions', item.id);
     if (!mail || (decided?.decision === 'reject' && decided.fingerprint === item.fingerprint)) continue;
     const [, subject, body] = mail;
+    const sending = item.status !== 'pending' || decided?.decision === 'approve' && decided.fingerprint === item.fingerprint;
     for (const [email, all] of byEmail) {
       // 카드를 올릴 때 있던 문의만 모은다. 그 뒤에 손님이 글을 고쳤으면 옛 글에 쓴 초안이라 넣지 않는다
       const seen = all.filter(row => Date.parse(row.importedAt || row.createdAt) <= at), ids = seen.map(row => row.id).sort();
@@ -47,7 +50,7 @@ function approvalDrafts(store, rows) {
       let n = 1;
       while (n <= CARD_TRIES && head.copy().update(n + '}').digest('hex').slice(0, 40) !== (plain || quoted)) n += 1;
       if (n > CARD_TRIES) continue;
-      for (const id of ids) out.set(id, { subject, body, at: item.createdAt, quote: Boolean(quoted), count: ids.length });
+      for (const id of ids) out.set(id, { subject, body, at: item.createdAt, quote: Boolean(quoted), count: ids.length, sending });
       break;
     }
   }

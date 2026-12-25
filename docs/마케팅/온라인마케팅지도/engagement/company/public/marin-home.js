@@ -974,6 +974,7 @@ const WS_DRAFT_NAMES={
 function wsDraftName(c){return WS_DRAFT_NAMES[c?.draftSource]||WS_DRAFT_NAMES.basic;}
 // 그 글이 어디서 왔는지 가운데 흐름에 적는 한 줄
 function wsDraftNote(c){
+  if(c.draftSending)return wsV6Sys('make','승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.',c.draftAt||'');
   if(c.draftSource==='approval')return wsV6Sys('make',`AI가 ${c.draftCount>1?`이 고객의 문의 ${Number(c.draftCount)}건에 함께 답하는 초안을`:'문의를 읽고 답장 초안을'} 써 운영 승인함에 올려 두었습니다.`,c.draftAt||'');
   if(c.draftSource==='quote')return wsV6Sys('make','견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',c.draftAt||'');
   if(c.draftSource==='saved')return wsV6Sys('make','고쳐 쓴 답장이 저장되어 있습니다.');
@@ -1058,7 +1059,7 @@ function wsDetailBodyHtml(item,model,{meta=true,props=''}={}){
     // 관리자는 고객 문의에 바로 메일로 보내고(확인 창을 한 번 더 거친다), 그 밖에는 복사해 쓴다
     // 받는 사람과 제목 머리는 메일로 바로 보낼 수 있는 고객 문의에만 두고, 제목은 보내기 확인 창과 같은 글을 쓴다(Fable F5)
     const to=send?`<div class="v6-to"><span class="v6-to-r"><span class="v6-to-k">받는 사람</span><b>${escape(name)}</b>${c.email?`<span class="v6-to-a">${escape(c.email)}</span>`:''}</span><span class="v6-to-r"><span class="v6-to-k">제목</span><span class="v6-to-s">${escape(wsCrmSubject(c))}</span></span>${draft?`<span class="v6-to-ai">${names.short}</span>`:''}</div>`:'';
-    const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?names.title:'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" data-draft="${escape(c.draftSource||'')}" placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">${names.short}</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>${names.reset}</span></button></div>`:''}</div>`:'';
+    const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?names.title:'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" data-draft="${escape(c.draftSource||'')}"${send?` data-subject="${escape(wsCrmSubject(c))}"`:''} placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">${names.short}</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>${names.reset}</span></button></div>`:''}</div>`:'';
     const reset=draft?`<button type="button" class="ws-btn ws-btn-text v6-reset" data-v6-reset="${key}">${names.reset}</button>`:'';
     const snooze=c.kind==='reminder'?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-crm-snooze" data-key="${key}"${off}>3일 뒤 알림</button>`:'';
     const copy=draft?`<button type="button" class="ws-btn ws-btn-line" data-action="ws-crm-copy" data-key="${key}" aria-keyshortcuts="R">${workspaceShellGlyph('copy')}답장 복사</button>`:'';
@@ -1953,7 +1954,9 @@ if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){win
 async function wsCrmSend(item){
   if(!wsCrmCanSend(item)||wsO.sending)return;
   const id=wsCrmInquiryId(item.crm),field=typeof document!=='undefined'?document.getElementById?.('ws-reply'):null;
-  const body=field&&field.dataset?.key===item.key?String(field.value||''):String(workspaceInbox.replies?.[item.key]??item.crm.draftReply??'');
+  const own=Boolean(field)&&field.dataset?.key===item.key,body=own?String(field.value||''):String(workspaceInbox.replies?.[item.key]??item.crm.draftReply??'');
+  // 답장 칸에 커서가 있는 동안은 새 초안이 와도 칸을 다시 그리지 않는다. 제목도 새로 받은 자료가 아니라 칸 머리에 보인 것을 쓴다
+  const subject=own&&field.dataset.subject||wsCrmSubject(item.crm);
   if(!body.trim()){notify('보낼 답장을 먼저 적어 주세요.');field?.focus?.();return;}
   wsO.sending=item.key;
   let row=null;
@@ -1966,7 +1969,7 @@ async function wsCrmSend(item){
   if(row.source==='solio-app'||!String(row.email||'').trim()){notify('이 문의에는 받는 메일 주소가 없습니다. 고객 기록에서 확인해 주세요.');return;}
   if(typeof crmOpenInquirySendModal!=='function')return;
   wsO.sendFor={key:item.key,id:String(row.id||id)};
-  crmOpenInquirySendModal(row.id||id,{row,body,subject:wsCrmSubject(item.crm)});
+  crmOpenInquirySendModal(row.id||id,{row,body,subject});
 }
 // 사무실에서 연 확인 창으로 메일이 나가면(crm-hub.js 보내기 성공) 그 일의 고쳐 쓴 답장과 메모를 지우고, 목록에서 빠진 뒤 자세히에 「메일을 보냈습니다」를 보인다(Fable F4)
 function wsOfficeReplySent(id){

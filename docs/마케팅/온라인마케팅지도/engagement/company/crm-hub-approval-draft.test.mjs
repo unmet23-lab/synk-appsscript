@@ -84,15 +84,15 @@ async function fixture(t) {
   f.reply = async row => {
     const item = (await f.req('/api/crm/urgent-queue')).items.find(entry => entry.id === 'crm-inq:' + row.id);
     assert.ok(item, '첫 화면에 그 문의가 있다');
-    const { draftReply, draftSource, draftSubject, draftAt, draftCount } = item;
-    return { draftReply, draftSource, draftSubject, draftAt, draftCount };
+    const { draftReply, draftSource, draftSubject, draftAt, draftCount, draftSending } = item;
+    return { draftReply, draftSource, draftSubject, draftAt, draftCount, draftSending };
   };
   await f.req('/api/website-inquiries/configure', { enabled: true, revision: 0 });
   return f;
 }
-const NONE = { draftSubject: undefined, draftAt: undefined, draftCount: undefined };
+const NONE = { draftSubject: undefined, draftAt: undefined, draftCount: undefined, draftSending: undefined };
 const basic = row => ({ ...NONE, draftReply: row.replyDraft, draftSource: 'basic' });
-const approval = (item, draft = DRAFT, draftCount = undefined) => ({ draftReply: draft.body, draftSource: 'approval', draftSubject: draft.subject, draftAt: item.createdAt, draftCount });
+const approval = (item, draft = DRAFT, draftCount = undefined) => ({ draftReply: draft.body, draftSource: 'approval', draftSubject: draft.subject, draftAt: item.createdAt, draftCount, draftSending: undefined });
 
 test('승인함에 같은 손님의 초안이 올라오면 첫 화면 답장 칸에 그 글과 제목이 들어가고, 초안이 없는 손님은 기본 답장이라고 알린다', async t => {
   const f = await fixture(t);
@@ -112,9 +112,9 @@ test('승인함에 같은 손님의 초안이 올라오면 첫 화면 답장 칸
   const again = { ...DRAFT, body: DRAFT.body.replace('80만원', '75만원') }, second = await f.card({ draft: again, n: 2 });
   await f.sync(item, second.item);
   assert.deepEqual(await f.reply(bakery), approval(second.item, again));
-  // 승인해서 PC가 보내려는 동안에도 같은 글을 보인다
+  // 승인해서 PC가 보내려는 동안에도 같은 글을 보이되, 곧 나갈 답장이라고 알린다(여기서 또 보내지 않게)
   await f.sync({ ...second.item, status: 'approved' });
-  assert.deepEqual(await f.reply(bakery), approval(second.item, again));
+  assert.deepEqual(await f.reply(bakery), { ...approval(second.item, again), draftSending: true });
 });
 
 test('한 손님의 여러 문의를 한 통으로 답하는 초안은 그 문의 모두에 들어가고, 사전예약만 남긴 글과 나중에 온 문의에는 들어가지 않는다', async t => {

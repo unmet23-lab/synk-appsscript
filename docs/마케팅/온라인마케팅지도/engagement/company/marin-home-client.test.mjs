@@ -934,6 +934,8 @@ test('답장 칸은 운영 승인함에 올라온 글만 AI 초안이라 부르�
   const card={draftSource:'approval',draftSubject:'[SYNK] 교육 비용과 일정 답변드립니다',draftAt};
   assert.deepEqual(names(card),approval);
   assert.deepEqual(names({...card,draftCount:2}),{...approval,note:'AI가 이 고객의 문의 2건에 함께 답하는 초안을 써 운영 승인함에 올려 두었습니다.'});
+  // 이미 승인해 곧 나갈 답장이면 여기서 또 보내지 않게 알린다
+  assert.deepEqual(names({...card,draftSending:true}),{...approval,note:'승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.'});
   // 견적 답장은 금액과 PDF를 운영 승인함에서 확인해야 나간다. 여기에는 기본 답장이 들어 있다는 것과 견적이 있는 자리를 알린다
   const quote={...basic,title:['기본 답장(견적 답장은 운영 승인함에 있습니다)'],marks:twice('견적은 운영 승인함에 있습니다'),untouched:twice('견적은 운영 승인함에 있습니다'),
     note:'견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',at:draftAt};
@@ -942,7 +944,8 @@ test('답장 칸은 운영 승인함에 올라온 글만 AI 초안이라 부르�
   // 되돌리기는 단추 이름대로 칸에 그려 둔 글로 돌린다
   assert.match(homeSource,/field\.value=field\.defaultValue;wsOfficeSaveReply\(field\)/);
   // 보내기 확인 창도 답장 칸 머리에 보인 제목을 쓴다
-  assert.match(homeSource,/crmOpenInquirySendModal\(row\.id\|\|id,\{row,body,subject:wsCrmSubject\(item\.crm\)\}\)/);
+  assert.match(homeSource,/const subject=own&&field\.dataset\.subject\|\|wsCrmSubject\(item\.crm\);/);
+  assert.match(homeSource,/crmOpenInquirySendModal\(row\.id\|\|id,\{row,body,subject\}\)/);
 });
 
 test('the change-request box ignores a held Ctrl Enter and covered layers like the reply box, long notices wrap on a phone, and the row focus ring stands out',()=>{
