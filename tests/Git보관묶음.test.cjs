@@ -372,13 +372,15 @@ test('한 회차의 어느 GitHub 부름이든 한 번 못 닿고 곧 닿으면 
     heads: [{ sha: work, ref: 'refs/heads/work' }], requiredCommits: [base], prerequisites: [{ sha: base, ref: 'refs/heads/main', public: true }] }));
   const kept = [[`x/${name}.bundle.enc`, body], [`x/${name}.manifest.json`, receipt]];
   for (const [file, data] of kept) fs.writeFileSync(path.join(vault, 'Git-보관', file), data);
-  fs.writeFileSync(path.join(proof, 'verify-status.json'), JSON.stringify({ status: 'success', group: 'Git-보관', account: '77yuhbs@gmail.com',
-    checkedAt: at(60000), missing_or_bad: 0, historicalBad: 0,
+  const verified = () => fs.writeFileSync(path.join(proof, 'verify-status.json'), JSON.stringify({ status: 'success', group: 'Git-보관', account: '77yuhbs@gmail.com',
+    checkedAt: at(0), missing_or_bad: 0, historicalBad: 0,
     verifiedFiles: kept.map(([file, data]) => ({ path: file, id: 'synthetic', ownedByMe: true, trashed: false, ...digest(data), remoteMd5: digest(data).md5 })) }));
-  fs.writeFileSync(path.join(vault, '암호.js'), 'module.exports = {};\n');
-  let calls = 0, broken = 0;
+  fs.writeFileSync(path.join(vault, '암호.js'), 'module.exports = {};\n'); verified();
+  let calls = 0, broken = 0, ahead = 0;
+  const now = Date.now.bind(Date); t.mock.method(Date, 'now', () => now() + ahead);
   t.mock.method(console, 'log', () => {});
-  t.mock.method(Atomics, 'wait', () => 'timed-out');
+  // 다시 묻느라 기다리는 2분 사이, 앞서 시작한 Git 암호문 백업이 Drive 대조를 새로 마친다.
+  t.mock.method(Atomics, 'wait', () => { ahead += 120000; verified(); return 'timed-out'; });
   t.mock.method(child, 'execFileSync', (tool, args, options = {}) => {
     const has = word => args.includes(word), lines = String(options.input || '').split('\n').filter(Boolean);
     if ((tool === 'gh' || has('ls-remote') || has('push')) && ++calls === broken) throw Object.assign(new Error('TLS handshake timeout'), { status: 1 });
@@ -398,6 +400,27 @@ test('한 회차의 어느 GitHub 부름이든 한 번 못 닿고 곧 닿으면 
     assert.deepEqual([await round(mode, 0), calls], [good, total]);
     for (let nth = 1; nth <= total; nth++) assert.deepEqual(await round(mode, nth), good, `${mode} 회차의 ${nth}번째 부름`);
   }
+});
+
+test('비공개 저장소에 선행 커밋을 고정하는 올리기는 끊겨도 다시 하지 않는다 (2026-12-25)', async t => {
+  // 올리는 곳을 origin이라는 이름으로 부르므로, 다시 하려고 기다리는 사이 origin이 바뀌면 확인하지 않은 저장소에 비공개 커밋이 올라간다.
+  const f = fixture(t, { publicOrigin: true }), child = require('node:child_process'), file = require.resolve('../tools/Git보관묶음.cjs');
+  const repository = 'unmet23-lab/private-fixture', pub = path.join(f.root, 'public.pem'), real = child.execFileSync;
+  fs.writeFileSync(pub, 'synthetic fixture');
+  let pushes = 0;
+  t.mock.method(Atomics, 'wait', () => 'timed-out');
+  t.mock.method(child, 'execFileSync', (tool, args, options) => {
+    if (args.includes('get-url')) return Buffer.from(`https://github.com/${repository}.git\n`);
+    if (args.includes('push')) { pushes++; throw Object.assign(new Error('connection was reset'), { status: 1 }); }
+    return real(tool, args, options);
+  });
+  delete require.cache[file]; t.after(() => { delete require.cache[file]; });
+  const record = { name: 'private-fixture', path: f.source, repository, private: true,
+    refs: [{ sha: f.head, status: 'blocked-by-content-policy', sourceRefs: ['refs/heads/archive-source'] }] };
+  const encryptStream = async (_pub, input) => { let bytes = 0; for await (const chunk of input) bytes += chunk.length; return { bytes }; };
+  await assert.rejects(require(file).preserveRecord(record, path.join(f.root, 'vault'), { PUB: () => pub, encryptStream }, () => {},
+    { github: { private: true, full_name: repository } }), error => error.message === 'GIT_PUSH_FAILED');
+  assert.equal(pushes, 1);
 });
 
 test('a branch that moves after the scan still bundles the scanned commit without touching the original refs (10-19)',

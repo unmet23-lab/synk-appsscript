@@ -84,11 +84,12 @@ function codeContentReason(file, data) {
 const askGitHub = githubRetry(360000);
 function run(file, args, options = {}) {
   // 창을 많이 띄운 날에는 멀쩡한 git 명령도 2분을 넘긴다. 하나만 넘겨도 그 저장소 점검이 통째로 실패로 적힌다(12-25).
-  const call = () => execFileSync(file, args, { windowsHide: true, timeout: file === 'git' ? 300000 : 120000,
-    maxBuffer: 128 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options });
+  const settings = { windowsHide: true, timeout: file === 'git' ? 300000 : 120000,
+    maxBuffer: 128 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options };
+  const call = () => execFileSync(file, args, settings);
   try {
-    // 백업 ref는 커밋 번호로 못 박혀 있어 push를 다시 해도 같다.
-    return file === 'gh' || args.includes('ls-remote') || args.includes('push') ? askGitHub(call) : call();
+    // 올리는 곳은 확인한 주소로, 백업 ref는 커밋 번호로 못 박혀 있어 push를 다시 해도 같다.
+    return file === 'gh' || args.includes('ls-remote') || args.includes('push') ? askGitHub(call, settings.timeout) : call();
   } catch (_) {
     // Provider stderr may include credentials/URLs. Keep a fixed diagnostic code.
     const error = new Error(file === 'git' ? 'GIT_COMMAND_FAILED' : 'GITHUB_API_FAILED');
@@ -161,8 +162,11 @@ function inspectNewObjects(git, sha, known, policy = storagePolicy()) {
 function inspectRepository(repo, { apply = false, github = null, git = reader(repo), onProgress = () => {} } = {}) {
   const result = { name: path.basename(repo), path: repo, status: 'checking', checkedAt: new Date().toISOString(), refs: [] };
   const localIdentity = localRepositoryIdentity(git);
-  const identity = localIdentity || remoteIdentity(git(['remote', 'get-url', 'origin']).toString('utf8').trim());
-  if (!identity || (!localIdentity && remoteIdentity(git(['remote', 'get-url', '--push', 'origin']).toString('utf8').trim())?.toLowerCase() !== identity.toLowerCase())) throw new Error('UNAPPROVED_GITHUB_ORIGIN');
+  // 확인한 주소를 그대로 들고 묻고 올린다. origin이라는 이름으로 부르면, 다시 하려고 기다리는 사이 다른 작업이 주소를 바꿨을 때
+  // 확인하지 않은 저장소에 비공개 커밋이 올라간다(12-25).
+  const [origin, pushTo] = localIdentity ? [] : [[], ['--push']].map(flag => git(['remote', 'get-url', ...flag, 'origin']).toString('utf8').trim());
+  const identity = localIdentity || remoteIdentity(origin);
+  if (!identity || (!localIdentity && remoteIdentity(pushTo)?.toLowerCase() !== identity.toLowerCase())) throw new Error('UNAPPROVED_GITHUB_ORIGIN');
   result.repository = identity;
   const info = localIdentity ? { private: false, default_branch: null, full_name: identity } : github || JSON.parse(run('gh', ['api', `repos/${identity}`, '--jq',
     '{private: .private, default_branch: .default_branch, full_name: .full_name}']).toString('utf8'));
@@ -170,7 +174,7 @@ function inspectRepository(repo, { apply = false, github = null, git = reader(re
   result.private = localIdentity ? null : info.private;
   if (localIdentity) result.localOnly = true;
   result.defaultBranch = info.default_branch;
-  const remoteRefs = localIdentity ? [] : parseRefs(git(['ls-remote', '--refs', 'origin']));
+  const remoteRefs = localIdentity ? [] : parseRefs(git(['ls-remote', '--refs', origin]));
   const localRefs = parseRefs(git(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/heads', 'refs/stash']));
   const current = git(['rev-parse', 'HEAD']).toString('utf8').trim();
   if (!OID.test(current)) throw new Error('INVALID_HEAD');
@@ -198,8 +202,8 @@ function inspectRepository(repo, { apply = false, github = null, git = reader(re
     const existing = remoteRefs.find(value => value.ref === row.targetRef);
     if (existing && existing.sha !== sha) throw new Error('IMMUTABLE_BACKUP_REF_COLLISION');
     try {
-      if (!existing) git(['push', '--porcelain', 'origin', `${sha}:${row.targetRef}`]);
-      const verified = parseRefs(git(['ls-remote', '--refs', 'origin', row.targetRef]));
+      if (!existing) git(['push', '--porcelain', pushTo, `${sha}:${row.targetRef}`]);
+      const verified = parseRefs(git(['ls-remote', '--refs', origin, row.targetRef]));
       if (verified.length !== 1 || verified[0].ref !== row.targetRef || verified[0].sha !== sha) throw new Error('REMOTE_BACKUP_SHA_MISMATCH');
       row.status = 'remote-verified';
       row.verifiedAt = new Date().toISOString();

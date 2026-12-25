@@ -15,7 +15,8 @@ function gitReader(repo) {
       env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' },
       windowsHide: true, timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
     try {
-      return ['ls-remote', 'push'].includes(args[0]) ? askGitHub(call) : call();
+      // push는 다시 하지 않는다. origin이라는 이름으로 올리니, 기다리는 사이 주소가 바뀌면 확인하지 않은 저장소로 간다(12-25).
+      return args[0] === 'ls-remote' ? askGitHub(call, 120000) : call();
     } catch (error) {
       // git 출력에는 주소·자격 정보가 섞일 수 있다. GitHub백업.cjs처럼 고정 코드만 남기되, 어느 명령이 실패했는지와
       // 시간 초과인지는 남긴다. 예약 실행의 묶음 실패가 코드 없이 끝나 원인을 볼 수 없었다(10-19).
@@ -311,7 +312,8 @@ async function verifyDriveCoverage(receipt, vault, { now = Date.now(), verificat
 // 미게시 머리(archiveRefs)마다 Drive에 보존됐는지(10-20). Drive 검증을 마친 묶음 사슬에서 닿으면 보존된 것이다 — 그 머리를
 // 담은 묶음이든, 이름만 새로 붙은 가지가 가리키는 이미 묶은 커밋이든. 아니면 그 머리를 담은 가장 새 묶음의 Drive 상태를 낸다
 // (막 만들어 아직 올리지 않은 묶음은 GIT_ARCHIVE_AWAITING_DRIVE). 어느 묶음에도 없으면 GIT_ARCHIVE_NOT_CREATED.
-async function archiveCoverage(record, vault, { git = gitReader(record.path), now = Date.now(), verification = null } = {}) {
+// now를 주지 않으면 Drive 대조 기록을 읽는 그때 잰다. 먼저 재 두면 GitHub에 다시 묻는 몇 분 사이 끝난 대조가 앞날의 기록으로 보인다(12-25).
+async function archiveCoverage(record, vault, { git = gitReader(record.path), now, verification = null } = {}) {
   if (record.localOnly && localRepositoryIdentity(git) !== record.repository) throw new Error('BUNDLE_LOCAL_IDENTITY_CHANGED');
   const remoteRefs = record.localOnly ? [] : parseRefs(git(['ls-remote', '--refs', 'origin'])), remoteTips = presentCommits(git, remoteRefs);
   const chain = await verifiedBundles(record, vault, { now, verification, git, remoteRefs, remoteTips });
@@ -449,7 +451,7 @@ async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, 
   if (!info) {
     try {
       info = JSON.parse(askGitHub(() => execFileSync('gh', ['api', `repos/${identity}`, '--jq', '{private: .private, full_name: .full_name}'],
-        { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] })));
+        { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }), 30000));
     } catch (error) { throw new Error(error.code === 'ETIMEDOUT' ? 'GITHUB_API_TIMEOUT' : 'GITHUB_API_FAILED'); }
   }
   if (typeof info.private !== 'boolean' || info.full_name.toLowerCase() !== identity.toLowerCase()) throw new Error('BUNDLE_ORIGIN_IDENTITY_INVALID');
