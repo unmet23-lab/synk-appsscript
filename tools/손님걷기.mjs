@@ -19,7 +19,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { 대비재기, 심기, 안누를까닭 } from './lib/손님눈.mjs';
+import { 달라진점수, 대비재기, 심기, 안누를까닭 } from './lib/손님눈.mjs';
 import { 브라우저열기, 시나리오, 시험주소, 정적서버, 콘솔오류무해 } from './체험스모크.mjs';
 
 const require = createRequire(import.meta.url);
@@ -57,32 +57,54 @@ export function 칸들(길들, 고른폭들) {
 
 /** 파는 길의 두 폭은 날마다 걷는다. */
 const 매일칸 = (k) => Boolean(k.길.사는길 && 기본폭.includes(k.폭));
-/** 새벽의 차례: 날마다 걸을 칸을 먼저, 그 안에서는 가장 오래 안 걸은 칸부터. 시간이 모자라 끊겨도 다음 회차가 이어 간다. */
-export const 차례 = (들, 걸은때 = {}) => [...들].sort((a, b) => 매일칸(b) - 매일칸(a) || (걸은때[a.이름] || '').localeCompare(걸은때[b.이름] || ''));
+/** 새벽의 차례: 날마다 걸을 칸을 먼저, 그 안에서는 가장 오래 안 간 칸부터. 시간이 모자라 끊겨도 다음 회차가 이어 간다. */
+export const 차례 = (들, 간때 = {}) => [...들].sort((a, b) => 매일칸(b) - 매일칸(a) || (간때[a.이름] || '').localeCompare(간때[b.이름] || ''));
 
 /* ── 보내기 막기 ── */
 
-/** 양식과, 읽기(GET)가 아닌 요청은 하나도 밖으로 내보내지 않는다. 붙잡은 것은 가로챔에 적는다. */
+/**
+ * 양식과, 읽기(GET)가 아닌 요청은 하나도 밖으로 내보내지 않는다. 붙잡은 것은 가로챔에 적는다.
+ * 돌려주는 함수에 걸을 쪽과 그 첫 주소를 주면 그 쪽만 옮겨 다닌다. 그 쪽이 연 새 창은 아무것도 열지 못한다.
+ */
 export async function 보내기막기(context, 가로챔, 답들 = []) {
+  const 까닭들 = new Map(), 연곳 = new Set(), 막은곳 = new Set(), 새창양식 = new Set();
+  const 해시빼고 = (주소) => 주소.split('#')[0];
+  let 걷는쪽 = null;
+  await context.exposeBinding('__새창양식', (_, 주소) => { 새창양식.add(쪽이름(주소)); });
+  /**
+   * 주소에 담아 보내는 양식(GET)은 요청만 보면 링크와 같다. 그런 주소에는 늘 ?가 붙으니, ?가 붙은 쪽은 브라우저가 알려 주는 옮기는 까닭을 보고
+   * 양식이 아닌 것만 연다. 까닭 없이 옮기는 것은 뒤로 가기와 새로 고침처럼 이미 연 쪽으로 갈 때뿐이고, 그 밖에 까닭을 모르는 것은 열지 않는다.
+   */
+  const 양식인가 = async (주소) => {
+    for (let i = 0; i < 40; i += 1) {
+      const 까닭 = 까닭들.get(주소);
+      if (까닭) { 까닭들.delete(주소); return 까닭 === 'formSubmissionGet'; }
+      if (연곳.has(주소)) return false;
+      await 쉼(25);
+    }
+    return true;
+  };
   await context.routeWebSocket(/.*/, (w) => { 가로챔.push(`WS ${쪽이름(w.url())}`); w.onMessage(() => {}); });
   const 답하기 = async (route) => {
-    const q = route.request();
-    const u = new URL(q.url());
+    const q = route.request(), 주소 = 해시빼고(q.url());
+    const u = new URL(주소);
     if (측정곳.test(u.hostname)) return route.fulfill({ status: 204, body: '' });
     let 틀 = null;
     try { 틀 = q.frame(); } catch { /* 새 창의 첫 요청에는 아직 틀이 없다 */ }
-    const 화면째 = q.isNavigationRequest() && (!틀 || 틀 === 틀.page().mainFrame());
+    const 새창 = 틀?.page() !== 걷는쪽;
+    const 화면째 = q.isNavigationRequest() && (새창 || 틀 === 걷는쪽.mainFrame());
     const 머물기 = () => route.fulfill({ status: 204, body: '' }); // 204를 받은 브라우저는 있던 화면에 머문다
     // 화면째 보내는 양식은 머물게 해야 재는 사이에 화면이 바뀌지 않는다. 숨은 틀로 보내는 양식은 답 쪽이 열려야 끝 화면을 띄운다
     const 받은쪽 = (방법, { origin, pathname }) => {
       가로챔.push(`${방법} ${origin}${pathname}`);
       return 화면째 ? 머물기() : route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>접수</title><p>시험으로 붙잡은 요청입니다. 밖으로 보내지 않았습니다.' });
     };
-    if (u.pathname === '/__walk-form') return 받은쪽('GET', new URL(u.search.slice(1))); // 손님눈이 돌려보낸 GET 양식
     // 구글 양식은 GET으로도 접수된다
     if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) && !/\/formResponse/.test(u.pathname)) {
-      const 떠남 = 화면째 && (!틀 || (틀.url().startsWith('http') && u.origin !== new URL(틀.url()).origin));
-      return 떠남 ? 머물기() : route.continue(); // 바깥 쪽이나 새 창으로 떠나지 않는다. 살아 있는지는 링크 점검이 본다
+      if (새창) return 새창양식.delete(쪽이름(주소)) ? 받은쪽('GET', u) : 머물기();
+      if (q.isNavigationRequest() && 주소.includes('?') && (await 양식인가(주소))) { 막은곳.add(주소); return 받은쪽('GET', u); }
+      const 떠남 = 화면째 && 틀.url().startsWith('http') && u.origin !== new URL(틀.url()).origin;
+      return 떠남 ? 머물기() : route.continue(); // 바깥 쪽으로 떠나지 않는다. 살아 있는지는 링크 점검이 본다
     }
     if (q.resourceType() === 'document') return 받은쪽(q.method(), u);
     가로챔.push(`${q.method()} ${u.origin}${u.pathname}`);
@@ -91,6 +113,14 @@ export async function 보내기막기(context, 가로챔, 답들 = []) {
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(답) });
   };
   await context.route('**/*', (route) => 답하기(route).catch(() => {})); // 그사이 쪽이 닫혔으면 답할 곳이 없다. 답하지 못한 요청은 붙잡힌 채 밖으로 나가지 않는다
+  return async (page, 첫주소) => {
+    걷는쪽 = page;
+    연곳.add(해시빼고(new URL(첫주소).href));
+    page.on('framenavigated', (틀) => { const 주소 = 해시빼고(틀.url()); if (!막은곳.has(주소)) 연곳.add(주소); });
+    const 귀 = await context.newCDPSession(page);
+    귀.on('Page.frameRequestedNavigation', (e) => { 까닭들.set(해시빼고(e.url), e.reason); });
+    await 귀.send('Page.enable');
+  };
 }
 
 /**
@@ -153,9 +183,10 @@ class 걸음 {
     this.context = await this.browser.newContext({ viewport: { width: 폭, height: this.규격.높이 }, isMobile: Boolean(this.규격.손), hasTouch: Boolean(this.규격.손), deviceScaleFactor: 1,
       locale: 지역[언어] || 'ko-KR', timezoneId: 'Asia/Seoul', serviceWorkers: 'block' });
     await this.context.addInitScript(심기);
-    await 보내기막기(this.context, this.결과.가로챔, this.답들);
+    const 쪽에걸기 = await 보내기막기(this.context, this.결과.가로챔, this.답들);
     await this.context.grantPermissions(['clipboard-write']).catch(() => {});
     this.page = await this.context.newPage();
+    await 쪽에걸기(this.page, 시험주소(this.칸.주소));
     this.page.setDefaultTimeout(10_000);
     this.사건 = [];
     this.page.on('dialog', (d) => { this.사건.push('알림창'); (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}); });
@@ -249,11 +280,12 @@ class 걸음 {
       try { if ((await this.눈('바뀐것')).length) return true; } catch { return true; } // 옮겨 가는 중이라 못 읽는 것도 반응이다
     }
     // 캔버스처럼 DOM에 자국이 없는 화면은 그림을 견준다. 가만히 있어도 바뀌는 화면이면 판정하지 않는다
-    const 찍기 = () => this.page.screenshot({ timeout: 8000 }).catch(() => Buffer.alloc(0));
+    const 찍기 = () => this.page.screenshot({ timeout: 8000 }).then((그림) => 그림.toString('base64'), () => '');
+    const 바뀌었나 = async (앞, 뒤) => 앞 !== 뒤 && (!앞 || !뒤 || (await this.도우미.evaluate(달라진점수, [앞, 뒤])) > 10);
     const 하나 = await 찍기(); await 쉼(400); const 둘 = await 찍기();
-    if (!하나.equals(둘)) return true;
+    if (await 바뀌었나(하나, 둘)) return true;
     await this.누르기(this.점); await 쉼(900);
-    return !(await 찍기()).equals(둘);
+    return 바뀌었나(둘, await 찍기());
   }
 
   /** 단추와 링크를 하나씩 눌러 본다. 다른 쪽으로 가는 링크는 둘만 실제로 다녀오고 나머지는 링크 점검이 본다. */
@@ -517,6 +549,20 @@ async function 나눠서(들, 몇, 할일) {
   await Promise.all(Array.from({ length: Math.min(몇, 들.length) }, async () => { while (i < 들.length) await 할일(들[i++]); }));
 }
 
+/** 사이트맵에 적힌 주소들. 세 번 받아 보고도 못 받으면 못받음에 까닭을 적는다. */
+async function 지도읽기(주소) {
+  for (let 번 = 1; ; 번 += 1) {
+    let 까닭;
+    try {
+      const r = await fetch(주소, { signal: AbortSignal.timeout(20_000) });
+      if (r.ok) return { 주소들: [...(await r.text()).matchAll(/<loc>([^<]+)/g)].map((m) => m[1]) };
+      까닭 = `HTTP ${r.status}`;
+    } catch (e) { 까닭 = e.cause?.code || e.name; }
+    if (번 === 3) return { 주소들: [], 못받음: 까닭 };
+    await 쉼(번 * 3000);
+  }
+}
+
 /* ── 견주기 ── */
 
 /**
@@ -524,10 +570,10 @@ async function 나눠서(들, 몇, 할일) {
  * 새것 가운데 처음 걸어 본 쪽에서 나온 것에는 처음봄을 붙인다. 언제 깨졌는지 모르니 「새로 깨짐」이 아니다.
  * 풀림은 그 흠이 있던 칸을 이번에 모두 다시 걸었는데 안 보일 때만이다.
  * 죽은 링크는 그 링크가 있던 쪽(쪽들)을 다시 걸어 더는 없을 때도 풀린 것이다. 쪽링크 = { '쪽|언어': [이번에 그 쪽에 있던 링크 주소] }
- * 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 구간, 폭들, 쪽들, 처음, 캡처 } } }
+ * 걸은때는 다 본 때, 간때는 시간이 모자라 덜 본 것까지 친 때다. 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 간때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 구간, 폭들, 쪽들, 처음, 캡처 } } }
  */
-export function 견주기(상태, { 흠들, 걸은칸들, 때, 쪽링크 = {} }) {
-  const 흠 = { ...상태.흠 }, 걸은때 = { ...상태.걸은때 }, 이번 = new Map();
+export function 견주기(상태, { 흠들, 걸은칸들, 간칸들 = [], 때, 쪽링크 = {} }) {
+  const 흠 = { ...상태.흠 }, 걸은때 = { ...상태.걸은때 }, 간때 = { ...상태.간때 }, 이번 = new Map();
   for (const x of 흠들) {
     const v = 이번.get(x.열쇠) || { 종류: x.종류, 글: x.글, 구간: x.구간, 폭들: [], 쪽들: x.쪽들, 캡처: x.캡처 };
     if (x.폭 && !v.폭들.includes(x.폭)) v.폭들.push(x.폭);
@@ -547,7 +593,15 @@ export function 견주기(상태, { 흠들, 걸은칸들, 때, 쪽링크 = {} })
     if (v.쪽들 && !흠[k].쪽들.length || 있던칸(k, v).every((c) => 걸은칸들.includes(c))) { 풀린것.push({ 열쇠: k, ...v }); delete 흠[k]; }
   }
   for (const k of 걸은칸들) 걸은때[k] = 때;
-  return { 상태: { 시작: 상태.시작 || 때, 걸은때, 흠 }, 새것, 풀린것 };
+  for (const k of 간칸들) 간때[k] = 때;
+  return { 상태: { 시작: 상태.시작 || 때, 걸은때, 간때, 흠 }, 새것, 풀린것 };
+}
+
+/** 순수: 처음 본 흠을 다시 걸어 본 뒤에 가른다. 다시 걷다가 시간이 끝나거나 쪽이 안 열렸으면 확인하지 못한 것이지 없던 일이 아니다. */
+export function 다시본뒤(처음, 다시) {
+  const 못본것 = (x) => Boolean(다시.못엶 || 다시.못걸음 || 다시.덜봄.includes(x.구간));
+  const [한번만 = [], 믿을것 = []] = [false, true].map((값) => 처음.filter((x) => (못본것(x) || 다시.흠.some((y) => y.열쇠 === x.열쇠)) === 값));
+  return { 믿을것, 한번만, 못봄: 처음.some(못본것) };
 }
 
 /** 여러 쪽에 똑같이 나온 흠(머리줄, 바닥글)은 한 줄로 묶는다. */
@@ -574,7 +628,7 @@ const 방이름 = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19).r
 /** 서버처럼 메모리가 좁은 곳에서는 적게 띄운다. */
 const 일꾼수 = () => { const 쓸것 = Math.min(process.constrainedMemory?.() || Infinity, os.totalmem()); return Math.max(1, Math.min(4, os.cpus().length - 1, Math.floor(쓸것 / 1.2e9))); };
 
-export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 = [], 한도초, 칸한도초, 폴더 = 기록폴더(), 남기기 = true, 알리기 = () => {}, 일꾼 = 일꾼수(), 다시걷기 = true, 막히면쉼 = 60_000 }) {
+export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 = [], 못받은지도 = null, 한도초, 칸한도초, 폴더 = 기록폴더(), 남기기 = true, 알리기 = () => {}, 일꾼 = 일꾼수(), 다시걷기 = true, 막히면쉼 = 60_000 }) {
   const 시작 = Date.now(), 끝 = 시작 + 한도초 * 1000;
   const 걷기끝 = 끝 - (볼주소들.length ? 90_000 : 12_000); // 나머지는 링크와 서버 사정을 보는 시간
   const 때 = new Date(시작).toISOString();
@@ -608,7 +662,10 @@ export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 =
         if (!칸.또) { 줄.push({ ...칸, 또: true }); return; }
         Object.assign(r, { 흠: [], 못엶: true });
       } else if (다시) {
-        for (const x of 처음) if (다시.흠.some((y) => y.열쇠 === x.열쇠)) 또본것.add(x.열쇠); else 한번만보임.push(x.열쇠);
+        const { 믿을것, 한번만, 못봄 } = 다시본뒤(처음, 다시);
+        for (const x of 믿을것) 또본것.add(x.열쇠);
+        한번만보임.push(...한번만.map((x) => x.열쇠));
+        if (못봄) r.덜봄.push('다시 보기'); // 다 본 칸으로 적지 않는다
         r.흠 = [...r.흠.filter((x) => 앞상태.흠[x.열쇠] || 또본것.has(x.열쇠)), ...다시.흠.filter((x) => 사라짐.some(([k]) => k === x.열쇠))];
       }
       결과들.push(r);
@@ -619,19 +676,21 @@ export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 =
     const 링크 = new Map(), 쪽링크 = {}, 다걸음 = (r) => !r.못걸음 && !r.덜봄.length && !r.못엶;
     const 링크열쇠 = (주소) => `${주소.replaceAll('|', '%7C')}|링크`;
     const 링크적기 = (쪽, 주소, 글) => { if (!링크.has(주소)) 링크.set(주소, { 글, 쪽들: new Set() }); 링크.get(주소).쪽들.add(쪽); 쪽링크[쪽]?.push(`${링크열쇠(주소)}|죽은 링크`); };
-    if (볼주소들.length) 쪽링크['손님길.json'] = [];
+    if (볼주소들.length && !못받은지도) 쪽링크['손님길.json'] = []; // 사이트맵을 못 받은 새벽에는 목록에서 빠진 쪽인지 알 수 없다
     for (const 주소 of 볼주소들) 링크적기('손님길.json', 주소, '늘 살아 있어야 하는 주소');
     for (const r of 결과들) {
       const 쪽 = r.이름.split('|').slice(0, 2).join('|');
       if (다걸음(r)) 쪽링크[쪽] ??= [];
       for (const x of r.링크) if (/^https?:/.test(x.주소)) { const u = new URL(x.주소); u.hash = ''; u.searchParams.delete('nocount'); 링크적기(쪽, u.href, x.글); }
     }
-    const 링크흠 = [], 본링크 = [], 서버 = new Map();
+    const 링크흠 = [], 본링크 = [], 서버 = new Map(못받은지도 ? [못받은지도] : []);
+    let 링크수 = 0;
     await 나눠서([...링크], 8, async ([주소, { 쪽들, 글 }]) => {
       if (Date.now() > 끝 - 8000) return;
       const v = await 살아있나(주소);
       const 열쇠 = 링크열쇠(주소);
-      본링크.push(열쇠);
+      링크수 += 1;
+      if (/산다|없다/.test(v.상태)) 본링크.push(열쇠); // 서버가 답을 못 했거나 접속을 막은 것은 본 것이 아니다. 어제 죽어 있던 링크를 풀렸다고 하지 않는다
       if (v.상태 === '없다') 링크흠.push({ 열쇠: `${열쇠}|죽은 링크`, 종류: '죽은 링크', 글: `${[...쪽들][0].split('|')[0]}의 「${글}」 → ${v.까닭}`, 쪽들: [...쪽들] });
       if (v.상태 === '서버') 서버.set(주소, v.까닭);
     });
@@ -641,12 +700,12 @@ export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 =
 
     const 흠들 = [...결과들.flatMap((r) => r.흠.map((x) => ({ ...x, 캡처: x.캡처 && path.join(방, x.캡처) }))), ...링크흠];
     const 걸은칸들 = [...결과들.filter(다걸음).map((r) => r.이름), ...본링크];
-    const 이번 = { 흠들, 걸은칸들, 때, 쪽링크 };
+    const 이번 = { 흠들, 걸은칸들, 간칸들: 결과들.map((r) => r.이름), 때, 쪽링크 };
     const 견줌 = 견주기(앞상태, 이번);
     if (남기기) 원자쓰기(path.join(폴더, '상태.json'), 견주기(상태읽기(폴더), 이번).상태); // 걷는 동안 다른 세션이 적은 것을 덮지 않게 다시 읽어 그 위에 쓴다
     const 이틀전 = new Date(시작 - 48 * 3600e3).toISOString();
     const 간칸 = new Set(결과들.map((r) => r.이름));
-    const 기록 = { 때, 초: Math.round((Date.now() - 시작) / 1000), 새것: 견줌.새것, 풀린것: 견줌.풀린것, 그대로: Object.entries(견줌.상태.흠).filter(([k]) => 앞상태.흠[k]).map(([열쇠, v]) => ({ 열쇠, ...v })), 한번만보임, 도구오류, 서버: [...서버].map(([주소, 까닭]) => `${주소} ${까닭}`), 링크수: 본링크.length,
+    const 기록 = { 때, 초: Math.round((Date.now() - 시작) / 1000), 새것: 견줌.새것, 풀린것: 견줌.풀린것, 그대로: Object.entries(견줌.상태.흠).filter(([k]) => 앞상태.흠[k]).map(([열쇠, v]) => ({ 열쇠, ...v })), 한번만보임, 도구오류, 서버: [...서버].map(([주소, 까닭]) => `${주소} ${까닭}`), 링크수,
       못간칸수: 볼칸.filter((k) => !간칸.has(k.이름)).length, 밀린매일칸: 볼칸.filter((k) => 매일칸(k) && (견줌.상태.걸은때[k.이름] || 견줌.상태.시작) < 이틀전).map((k) => k.이름), 칸: 결과들.map(({ 링크: _, ...r }) => r) };
     원자쓰기(path.join(방, '기록.json'), 기록);
     for (const d of fs.readdirSync(폴더)) if (/^\d{4}(-\d{2}){5}$/.test(d) && d < 방이름(시작 - 15 * 86400e3)) fs.rmSync(path.join(폴더, d), { recursive: true, force: true });
@@ -716,10 +775,11 @@ export async function main(argv) {
   const 길들 = (o.전부 ? 모든길 : 바뀐길들(주소들, 모든길)).filter((g) => !o.길 || g.이름.includes(o.길));
   const 남기기 = !주소들.some((x) => /^(localhost|127\.|\[::1\])/.test(new URL(x).hostname)); // 이 PC에서 띄운 화면은 날마다 견줄 것이 아니다
   const 칸모음 = new Map(칸들(길들, o.폭 || (o.전부 ? Object.keys(폭들).map(Number) : 기본폭)).map((k) => [k.이름, k])); // 같은 쪽을 두 번 적어도 한 번만 걷는다
-  const 볼칸 = 차례(칸모음.values(), 남기기 ? 상태읽기(기록폴더()).걸은때 : {});
-  const 볼주소들 = o.전부 ? [...살아있어야, ...(await fetch(사이트맵).then((r) => r.text()).catch(() => '')).matchAll(/<loc>([^<]+)/g).map((m) => m[1])] : [];
+  const 볼칸 = 차례(칸모음.values(), 남기기 ? 상태읽기(기록폴더()).간때 : {});
+  const 지도 = o.전부 ? await 지도읽기(사이트맵) : { 주소들: [] };
+  const 볼주소들 = o.전부 ? [...살아있어야, ...지도.주소들] : [];
   const 칸한도초 = o.전부 ? 120 : 칸몫초(o.시간, 볼칸.length, 일꾼수());
-  const r = await 걷는회차({ 칸들: 볼칸, 답들, 볼주소들, 한도초: o.시간, 칸한도초, 남기기, 알리기: (글) => console.error(글) });
+  const r = await 걷는회차({ 칸들: 볼칸, 답들, 볼주소들, 못받은지도: 지도.못받음 && [사이트맵, 지도.못받음], 한도초: o.시간, 칸한도초, 남기기, 알리기: (글) => console.error(글) });
   for (const s of 서버들) await s.닫기();
 
   for (const 줄 of [...흠줄(r.새것, '새로 깨짐'), ...흠줄(r.풀린것, '풀림')]) console.log(줄);

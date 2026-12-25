@@ -47,9 +47,11 @@ async function 걸어둔판(지금, 덧인자 = []) {
     for (const p of 편.plates) {
       // 작업실 서버가 직접 올리는 판인데 시각이 두 시간 지나도 「예약됨」이면 서버가 멈춘 것이다. 예약큐는 이것을 알리지 않는다
       const 멈춤 = p.method === '작업실' && p.state === '예약됨';
-      // 서버 기록은 이 PC가 받아 둔 것이다. 그 시각이 두 시간 지난 뒤에 받은 것이 아니면 나갔는지 알 수 없어 「예약됨」으로 둔다
+      // 서버 기록은 이 PC가 받아 둔 것이다. 나갈 시각에서 두 시간이 지난 뒤에 받은 것이 아니면, 받은 다음에 승인하거나 걸어서 나갔을 수 있다.
+      // 그래서 그때의 「승인 대기」와 「서버에 없음」은 믿지 않고 「예약됨」(나갔는지 알 수 없음)으로 둔다. 실패와 게시됨은 언제 받았든 바뀌지 않는다
       const 뒤에받음 = 받은때 > Date.parse(p.time) + 2 * 시간;
-      모음.set([p.account, p.time, 편.folder].join('|'), { 계정: p.account, 때: p.time, 상태: 뒤에받음 && (p.unseen || 멈춤) ? 안나감 : p.state, 편: 편.folder });
+      const 상태 = 뒤에받음 ? (p.unseen || 멈춤 ? 안나감 : p.state) : /^(승인 대기|서버에 없음)$/.test(p.state) ? '예약됨' : p.state;
+      모음.set([p.account, p.time, 편.folder].join('|'), { 계정: p.account, 때: p.time, 상태, 편: 편.folder });
     }
   }
   if (!모음.size) throw new Error('docs/마케팅에서 사흘 동안의 편을 하나도 찾지 못함');

@@ -67,6 +67,11 @@ test('장부가 「예약됨」이어도 서버가 시각이 지나도록 들고
     { checkedAt: '2026-12-09T13:30:00Z', jobs: [{ id: 'job-a', channelId: 'y', status: 'scheduled', scheduledAt: '2026-12-09T12:00:00Z' }] });
   const [모름] = await 결과보기({ 지금: 아침('2026-12-10'), 목록: 볼것없음, 예약큐인자: 묵은기록 });
   assert.deepEqual([모름.이름, 모름.문제], ['어제 나간 편 0/2(확인할 길 없음 2)', null]);
+  // 그때 「승인 대기」였거나 서버에 없던 판도 받은 다음에 승인하거나 걸어서 나갔을 수 있다. 실패는 언제 받았든 실패다
+  const 이른때 = '2026-12-09T11:50:00Z', 작업 = (덧) => [{ id: 'job-a', channelId: 'y', scheduledAt: '2026-12-09T12:00:00Z', ...덧 }], 승인대기 = 작업({ status: 'scheduled', reviewWaiting: true });
+  const 표 = [[이른때, 승인대기, null], [이른때, [], null], [이른때, 작업({ status: 'failed' }), /\(실패\)$/], ['2026-12-10T00:00:00Z', 승인대기, /\(승인 대기\)$/], ['2026-12-10T00:00:00Z', [], /\(서버에 없음\)$/]];
+  const 나온 = await Promise.all(표.map(async ([checkedAt, jobs], i) => (await 결과보기({ 지금: 아침('2026-12-10'), 목록: 볼것없음, 예약큐인자: 큐자료(path.join(방, String(i)), { 'lab-youtube': { 상태: '예약됨', 방법: '작업실', 작업: 'job-a' } }, { checkedAt, jobs }) }))[0].문제));
+  표.forEach(([때, , 말], i) => (말 ? assert.match(나온[i], 말, `${i} ${때}`) : assert.equal(나온[i], null, `${i} ${때}`)));
 });
 
 test('서버가 글을 모으지 않는 블로그는 공개 글 목록에서 그 시각의 글을 찾는다', async () => {

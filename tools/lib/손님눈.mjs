@@ -24,26 +24,16 @@ export function 심기() {
     if (!/^(https?|about|blob|data|javascript):/i.test(e.destination.url)) {
       밖.push(e.destination.url);
       if (e.cancelable) e.preventDefault();
-      return;
     }
-    // 주소에 담아 보내는 양식(GET)은 요청만 보면 링크와 같다. 부르는 쪽이 붙잡는 자리로 돌린다
-    const 낸것 = e.sourceElement, 양식 = 낸것 instanceof HTMLFormElement ? 낸것 : 낸것?.form;
-    if (!양식 || /^post$/i.test(낸것.getAttribute('formmethod') || 양식.getAttribute('method') || '')) return;
-    e.preventDefault();
-    location.assign(`/__walk-form?${e.destination.url}`);
   });
-  // 이름 붙인 틀이나 새 창으로 보내는 양식은 그 창이 옮겨 가는 것이라 위의 사건이 여기서 나지 않는다. 보내는 자리에서 돌린다
-  const 딴창양식 = (양식, 단추) => {
+  // 새 창으로 보내는 양식(GET)은 그 창의 첫 요청만 보면 링크와 같다. 보내기막기가 알아보게 갈 곳을 먼저 알린다
+  const 새창알림 = (양식, 단추) => {
     const 값 = (이름) => 단추?.getAttribute(`form${이름}`) || 양식.getAttribute(이름) || '';
-    if (/^(|_self)$/i.test(값('target')) || /^(post|dialog)$/i.test(값('method'))) return false;
-    const 갈곳 = new URL(값('action'), document.baseURI);
-    갈곳.search = new URLSearchParams(new FormData(양식, 단추));
-    새창열기.call(window, `/__walk-form?${갈곳}`, 값('target'));
-    return true;
+    if ((값('target') || document.querySelector('base[target]')) && !/^(post|dialog)$/i.test(값('method'))) window.__새창양식?.(new URL(값('action'), document.baseURI).href);
   };
-  addEventListener('submit', (e) => { if (!e.defaultPrevented && 딴창양식(e.target, e.submitter)) e.preventDefault(); });
+  addEventListener('submit', (e) => { if (e.target instanceof HTMLFormElement) 새창알림(e.target, e.submitter); }, true);
   const 바로보내기 = HTMLFormElement.prototype.submit;
-  HTMLFormElement.prototype.submit = function submit() { if (!딴창양식(this)) 바로보내기.call(this); };
+  HTMLFormElement.prototype.submit = function submit() { 새창알림(this); 바로보내기.call(this); };
 
   function 선택자(el) {
     const 조각 = [];
@@ -63,6 +53,13 @@ export function 심기() {
   /** 요소와 부모 둘의 태그와 클래스. 글이 날마다 바뀌는 목록이나 차례로 켜지는 칸에서도 같은 자리를 알아본다. */
   const 꼴 = (el) => [el.parentElement?.parentElement, el.parentElement, el].filter(Boolean).map((x) => [x.tagName.toLowerCase(), ...(typeof x.className === 'string' ? x.className.trim().split(/\s+/).filter(Boolean) : [])].join('.')).join(' > ').replaceAll('|', '/').slice(0, 200);
   const 조상들 = function* (el) { for (let p = el; p && p !== document.documentElement; p = p.parentElement) yield p; };
+  /** 창 안으로 굴려 온다. 손님이 굴릴 수 없는 칸(overflow: hidden)까지 밀리면 제자리로 되돌린다. 그대로 두면 그 뒤로는 손님이 못 보는 화면을 재게 된다. */
+  function 데려오기(el, inline = 'nearest') {
+    const 뿌리 = document.documentElement, 잠김 = (p, 축) => [p, p === 뿌리 && document.body].some((x) => x && /hidden|clip/.test(getComputedStyle(x)[축]));
+    const 앞 = [...조상들(el.parentElement), 뿌리].map((p) => [p, p.scrollLeft, p.scrollTop]);
+    el.scrollIntoView({ block: 'center', inline, behavior: 'instant' });
+    for (const [p, 왼, 위] of 앞) { if (잠김(p, 'overflowX')) p.scrollLeft = 왼; if (잠김(p, 'overflowY')) p.scrollTop = 위; }
+  }
   const 짙기 = (el) => { let v = 1; for (const p of 조상들(el)) v *= Number(getComputedStyle(p).opacity); return v; };
   function 보이나(el) {
     if (!el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })) return false;
@@ -262,17 +259,17 @@ export function 심기() {
     const 층들 = new Set();
     for (const el of document.querySelectorAll(누름)) {
       if (열림.has(el) || 못누름(el) || !보이나(el)) continue;
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      데려오기(el, 'center');
       await 쉼(80);
       if (!누를점(el)) continue;
-      const 위 = 덮은것(el);
+      const 위 = 덮은것(el), { width, height } = 첫칸(el);
       if (!위) { 열림.add(el); continue; }
       const 층 = 덮는층(위);
       if (층) { // 뒤엣것이 안 눌리는 것이 맞다. 손님이 볼 글도 누를 것도 없는 층이 덮었으면 그것이 흠이다
         if (층들.has(층)) continue;
         층들.add(층);
         if (![...층.querySelectorAll(누름)].some(보이나) && !다듬기(층.innerText)) 흠들.push({ 종류: '화면이 막힘', 글: `화면을 덮어 아무것도 눌리지 않게 하는 「${이름(층)}」`, 자리: 선택자(층) });
-      } else 흠들.push({ 종류: '단추가 가림', 글: `「${이름(el)}」 위에 「${이름(위)}」`, 자리: 선택자(el), 꼴: 꼴(el) });
+      } else if (width * height < innerWidth * innerHeight / 2) 흠들.push({ 종류: '단추가 가림', 글: `「${이름(el)}」 위에 「${이름(위)}」`, 자리: 선택자(el), 꼴: 꼴(el) });
     }
     return 흠들;
   }
@@ -312,7 +309,7 @@ export function 심기() {
   async function 누르기전(자리) {
     const el = document.querySelector(자리);
     if (!el || 못누름(el) || !보이나(el) || 고른것(el)) return null;
-    if (!누를점(el) || 덮은것(el)) { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); await 쉼(250); }
+    if (!누를점(el) || 덮은것(el)) { 데려오기(el); await 쉼(250); }
     return 덮은것(el) ? null : 누를점(el);
   }
   const 누를수있나 = async (것들) => { for (const { 자리 } of 것들) if (await 누르기전(자리)) return true; return false; };
@@ -401,9 +398,9 @@ export function 심기() {
     }
     const 흠들 = [];
     for (const el of [...덩이].slice(0, 6)) {
-      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      데려오기(el);
       await 쉼(1200);
-      if (el.isConnected && 짙기(el) < 0.05) 흠들.push({ 종류: '안 나타남', 글: `자리에 가도 나타나지 않는 「${줄임(다듬기(el.textContent))}」`, 자리: 선택자(el) });
+      if (el.isConnected && 짙기(el) < 0.05 && 창안(el.getBoundingClientRect())) 흠들.push({ 종류: '안 나타남', 글: `자리에 가도 나타나지 않는 「${줄임(다듬기(el.textContent))}」`, 자리: 선택자(el) });
     }
     for (const el of document.querySelectorAll('main *, body > *, section, [role=tabpanel]')) {
       if (el.offsetHeight > 0 || el.offsetWidth < innerWidth / 2 || !el.checkVisibility({ visibilityProperty: true }) || el.closest('[aria-hidden=true],details,[inert]')) continue;
@@ -420,7 +417,7 @@ export function 심기() {
     const 흠들 = [];
     for (const v of [...document.querySelectorAll('video')].filter((x) => x.currentSrc || x.src || x.querySelector('source')).slice(0, 8)) {
       if (!보이나(v)) continue;
-      v.scrollIntoView({ block: 'center', behavior: 'instant' });
+      데려오기(v);
       const 처음 = { 멈춤: v.paused, 때: v.currentTime };
       v.muted = true;
       let 까닭 = null;
@@ -446,8 +443,8 @@ export function 심기() {
     const 넓은 = [...document.body.querySelectorAll('*')].filter((el) => 보이나(el) && el.getBoundingClientRect().right + scrollX > 폭 + 1 && !넘기는띠(el.parentElement, null)).at(-1);
     return [넓은 ? { 종류: '옆으로 넘침', 글: 이름(넓은), 자리: 선택자(넓은) } : { 종류: '옆으로 넘침', 글: '문서', 칸: { x: 0, y: 0, w: 폭, h: 40 } }];
   }
-  /** 여는 중이라는 알림. 「유학을 준비하는 중이신가요」처럼 뒤에 말이 이어지는 안내 문장은 알림이 아니다. */
-  const 여는말 = /(불러오|여|준비하|읽)는\s*중(입니다|이에요)?[\s.…]*$|잠시만 기다[려리]\S*(\s+주(세요|십시오))?[\s.…]*$|^loading([.…]*|(\s+\S+){1,3})$|ачаалж байна[\s.…]*$|түр хүлээнэ үү[\s.…]*$/i;
+  /** 여는 중이라는 알림. 「유학을 준비하는 중이신가요」처럼 말이 이어지는 안내 문장은 알림이 아니고, 「불러오는 중… 40%」처럼 말이 끊긴 뒤에 붙는 것은 알림이다. */
+  const 여는말 = /(불러오|여|준비하|읽)는\s*중(입니다|이에요)?\s*($|[.…!,:(\d])|잠시만 기다려(\s*주(세요|십시오))?[\s.…!]*$|^loading(\s*($|[.…!,:(\d])|\s+(the|your|more)\b|(\s+\S+){1,3}$)|(ачаалж байна|түр хүлээнэ үү)\s*($|[.…!,:(\d])/i;
   const 여는중 = () => 글마디들().find((x) => 여는말.test(x.글))?.글 || null;
   const 비었나 = () => 다듬기(document.body?.innerText).length < 20 && ![...document.querySelectorAll('img,video,canvas,svg')].some((el) => el.getBoundingClientRect().width > innerWidth / 3);
 
@@ -463,7 +460,7 @@ export function 심기() {
   /** 찍을 자리를 창 가운데로 옮기고 그 네모를 낸다 */
   function 옮겨보기(자리) {
     const el = document.querySelector(자리);
-    el?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    if (el) 데려오기(el);
     return el && 네모(el.getBoundingClientRect());
   }
 
@@ -471,6 +468,20 @@ export function 심기() {
   const 링크들 = () => [...[...document.querySelectorAll('a[href]')].map((a) => ({ 주소: a.href, 글: 이름(a) })), ...[...document.querySelectorAll('iframe[src]')].map((f) => ({ 주소: f.src, 글: f.title || '끼운 화면' }))];
 
   window.__손님눈 = { 둘러보기, 겉, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 누를수있나, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
+}
+
+/** 두 그림에서 눈에 띄게 달라진 점의 수. 브라우저는 같은 화면을 다시 그리면서 점 하나의 밝기를 한 눈금 다르게 낼 때가 있다. 도우미 쪽에서 돈다. */
+export async function 달라진점수(그림들) {
+  const [앞, 뒤] = await Promise.all(그림들.map(async (그림) => {
+    const 비트 = await createImageBitmap(await (await fetch(`data:image/png;base64,${그림}`)).blob());
+    const 판 = new OffscreenCanvas(비트.width, 비트.height).getContext('2d', { willReadFrequently: true });
+    판.drawImage(비트, 0, 0);
+    return 판.getImageData(0, 0, 비트.width, 비트.height).data;
+  }));
+  if (앞.length !== 뒤.length) return Infinity;
+  let 수 = 0;
+  for (let i = 0; i < 앞.length; i += 4) if (Math.max(Math.abs(앞[i] - 뒤[i]), Math.abs(앞[i + 1] - 뒤[i + 1]), Math.abs(앞[i + 2] - 뒤[i + 2])) > 12) 수 += 1;
+  return 수;
 }
 
 /** 그려진 그림에서 글줄마다, 글자색과 바탕이 거의 같은 조각의 몫을 잰다. 도우미 쪽(빈 화면)에서 돈다. */

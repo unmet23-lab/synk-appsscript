@@ -6,7 +6,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
-import { main, 걷는회차, 견주기, 기록폴더, 바뀐길들, 살아있나, 인자읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
+import { 달라진점수, 심기 } from '../tools/lib/손님눈.mjs';
+import { main, 걷는회차, 견주기, 기록폴더, 다시본뒤, 바뀐길들, 살아있나, 인자읽기, 차례, 칸들, 칸몫초, 흠줄 } from '../tools/손님걷기.mjs';
 import { 브라우저열기 } from '../tools/체험스모크.mjs';
 
 const 글 = '손님이 읽는 안내 글입니다. 이 화면에서는 무엇을 얻는지 한눈에 보입니다. ';
@@ -99,8 +100,15 @@ const 장면바뀜 = (어디) => 틀(`${단추('다음 장면', "document.queryS
 const 늦은접수 = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>Join the first class</h1><form id="f" method="post" action="https://walk.example/apply"><button>Apply now</button></form><p id="done"></p><script>f.onsubmit=e=>{e.preventDefault();f.querySelector("button").disabled=true;fetch("/api/apply",{method:"POST",body:"x"}).then(()=>{done.innerHTML="We are sending your answers.<br>Please keep this page open.<br>It takes a moment.<div style=height:3000px></div>Thank you for waiting.";setTimeout(()=>f.submit(),900)})}</script>';
 /** 질의가 붙었을 뿐인 링크와, 주소에 담아 보내는 양식 넷(그대로, 새 창으로, 끼운 틀로, POST 양식 안의 GET 단추). 쪽을 떠날 때도 저장을 보낸다. */
 const 주소양식 = 틀('<a href="/다음?쪽=2">다음 쪽</a><form action="/접수"><input name="email" value="walk@example.com"><button>신청 보내기</button></form><form action="/접수" target="_blank"><button>새 창으로 보내기</button></form><form method="post" action="/접수"><button formmethod="get">주소로 보내기</button></form><form action="/접수" target="틀"><input type="hidden" name="자리" value="틀"><button class="틀로">틀로 보내기</button></form><iframe name="틀" title="접수 결과"></iframe><script>addEventListener("pagehide",()=>{navigator.sendBeacon("/떠날때","x");fetch("/떠날때",{method:"POST",keepalive:true,body:"x"})})</script>');
+/** 보낸다는 사건을 쪽이 삼키는 양식, 갈 틀을 base가 정하는 양식, 대본이 만든 안쪽 틀에서 보내는 양식. 쪽 안의 사건으로는 보내는 줄 알 수 없다. */
+const 숨은양식 = 틀(`<form action="/접수" onsubmit="event.stopPropagation()"><input name="email" value="walk@example.com"><button>신청 보내기</button></form><button type="button" onclick="const i=document.createElement('iframe');document.body.append(i);const d=i.contentDocument,g=d.createElement('form');g.action='/접수';g.innerHTML='<input name=email value=walk@example.com>';d.body.append(g);g.submit()">안쪽 틀에서 보내기</button><iframe name="틀" title="접수 결과"></iframe>`, '<base target="틀">');
 
-const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/주소양식', 주소양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
+/** 검은 방 위에 흰 방이 미닫이처럼 반쯤 덮인 화면. 손님이 옆으로 굴릴 수 없는 판이라 도구가 굴려 놓으면 글과 단추가 잘려 보인다. */
+const 미닫이 = 틀(`<main id="판" class="방"><section class="방 검은"><canvas role="button" tabindex="-1" aria-label="꾹 눌러 채우기" class="방"></canvas><p>채울수록 잔이 맞춰져요</p><a href="#잔" onclick="판.dataset.곳='잔';this.previousElementSibling.textContent='꾹 누르면 차고 떼면 멈춰요'">한 잔 채우기</a></section>
+<section class="방 흰"><div role="button" tabindex="-1" aria-label="사진 찍기" class="방 사진"></div><p>찍을수록 렌즈가 맞춰져요</p><a href="#컷" onclick="판.dataset.곳='컷';this.previousElementSibling.textContent='눈을 크게 떠 보세요'">한 컷 찍기</a></section></main>`,
+'<style>html,body{height:100%;overflow:hidden}.방{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}.방>p,.방>a{position:absolute;left:20px;bottom:90px;margin:0;width:max-content}.방>a{bottom:40px}.검은{background:#0a0a0a;color:#fff}.검은 a{color:#fff}.흰{background:#fff;transform:translate(50vw,0)}.사진{width:50vw}[data-곳=잔] .흰{transform:translate(100vw,0)}[data-곳=컷] .흰{transform:none}</style>');
+
+const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
   ['/영어', `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>We make short films</h1><p id="a">지금 바로 문의하세요</p><button type="button" lang="ko" onclick="document.getElementById('b').textContent='짧은 영상을 만듭니다'">한국어</button><p id="b">We also teach.</p><p>Loading dock workers learn Korean here</p><button type="button" onclick="this.nextSibling.textContent='Thank you '+(window.n=(window.n||0)+1)">Say hello</button><p></p>`],
   ['/두번양식', 틀('<form id="f"><button>신청하기</button></form><p id="끝"></p><script>f.onsubmit=e=>{e.preventDefault();fetch("/api/apply",{method:"POST",body:"x"}).then(()=>{document.getElementById("끝").innerHTML="<b id=됨>신청을 받았습니다</b>"})}</script>')],
   // 스크립트로 그리는 앱. 열리고 몇 초는 빈 틀이 화면을 덮는다
@@ -145,14 +153,14 @@ test('12월에 새어 나간 흠 스물셋의 꼴을 그 폭에서 잡는다', {
   const 못잡음 = [];
   for (const [이름, [번호, , 종류들]] of Object.entries(새어나간것)) {
     const 칸 = r.칸.find((x) => x.길 === 이름);
-    for (const 종류 of 종류들) if (!칸?.흠.some((x) => x.종류 === 종류)) 못잡음.push(`#${번호} ${이름}: ${종류} (나온 것 ${칸?.흠.map((x) => `${x.종류} ${x.글}`).join(', ') || '없음'}${칸?.못걸음 ? `, ${칸.못걸음}` : ''})`);
+    for (const 종류 of 종류들) if (!칸?.흠.some((x) => x.종류 === 종류)) 못잡음.push(`#${번호} ${이름}: ${종류} (나온 것 ${칸?.흠.map((x) => `${x.종류} ${x.글}`).join(', ') || '없음'}, 누름 ${칸?.누름}${칸?.덜봄.length ? `, 덜 본 것 ${칸.덜봄}` : ''}${칸?.못걸음 ? `, ${칸.못걸음}` : ''})`);
   }
   없어야(못잡음);
 });
 
 test('멀쩡한 화면은 여섯 폭 어디에서도 흠이 없고, 보낸 것은 붙잡혀 서버에 닿지 않는다', { timeout: 280_000 }, async (t) => {
   if (브라우저없음) return t.skip(브라우저없음);
-  const r = await 걷기(t, [길('멀쩡'), 길('걸친단추', { 폭: 390 }), 길('길어짐', { 폭: 390 }), 길('짧아짐', { 폭: 390 }), { 이름: '시작화면', 폭: 1366, 주소: { en: `${바탕}/${encodeURIComponent('시작화면')}` } }], [320, 390, 820, 1024, 1366, 1440]);
+  const r = await 걷기(t, [길('멀쩡'), 길('걸친단추', { 폭: 390 }), 길('길어짐', { 폭: 390 }), 길('짧아짐', { 폭: 390 }), ...[390, 1440].map((폭) => 길('미닫이', { 폭 })), { 이름: '시작화면', 폭: 1366, 주소: { en: `${바탕}/${encodeURIComponent('시작화면')}` } }], [320, 390, 820, 1024, 1366, 1440]);
   없어야(r.칸.flatMap((x) => x.흠.map((v) => `${x.이름.split('|')[2]} ${v.종류} ${v.글}`)));
   없어야([...r.칸.filter((x) => x.못걸음).map((x) => x.못걸음), ...r.도구오류]);
   assert.ok(r.칸.every((x) => x.덜봄.length || x.누름 >= (x.길 === '멀쩡' ? 5 : 1)), '눌러 본 것이 너무 적다'); // 느린 기계에서 시간이 모자라 덜 본 칸은 빼고 센다
@@ -161,8 +169,8 @@ test('멀쩡한 화면은 여섯 폭 어디에서도 흠이 없고, 보낸 것�
 
 test('주소에 담아 보내는 양식(GET)도, 쪽을 떠날 때 보내는 저장도 서버에 닿지 않고, 질의가 붙은 링크는 그대로 열린다', { timeout: 200_000 }, async (t) => {
   if (브라우저없음) return t.skip(브라우저없음);
-  const [칸] = (await 걷기(t, [길('주소양식')], [390], { 칸한도초: 150 })).칸;
-  assert.deepEqual([칸.누름, 칸.흠, 칸.가로챔.filter((x) => x === `GET ${바탕}/${encodeURIComponent('접수')}`).length], [5, [], 4]);
+  const r = await 걷기(t, [길('주소양식'), 길('숨은양식')], [390], { 칸한도초: 150 });
+  assert.deepEqual(r.칸.map((칸) => [칸.길, 칸.누름, 칸.흠, 칸.가로챔.filter((x) => x === `GET ${바탕}/${encodeURIComponent('접수')}`).length]).sort(), [['숨은양식', 2, [], 2], ['주소양식', 5, [], 4]]);
   await new Promise((r) => setTimeout(r, 1500)); // 창을 닫으며 나간 요청이 닿을 만큼 기다린다
   assert.deepEqual(닿은것, []);
 });
@@ -213,7 +221,8 @@ test('시간이 모자라 덜 본 칸은 걸은 것으로 적지 않고, 파는 
   fs.writeFileSync(상태, JSON.stringify({ 시작: new Date(Date.now() - 72 * 3600e3).toISOString() }));
   const r = await 걷기(t, [길('다음', { 사는길: true })], [390], { 폴더, 칸한도초: 0.1 });
   assert.ok(r.칸[0].덜봄.length);
-  assert.deepEqual([r.밀린매일칸, r.칸[0].이름 in JSON.parse(fs.readFileSync(상태, 'utf8')).걸은때], [[r.칸[0].이름], false]);
+  const { 걸은때, 간때 } = JSON.parse(fs.readFileSync(상태, 'utf8'));
+  assert.deepEqual([r.밀린매일칸, r.칸[0].이름 in 걸은때, r.칸[0].이름 in 간때], [[r.칸[0].이름], false, true]); // 간 때는 적어 두어야 다음 회차에 다른 칸을 밀어내지 않는다
 });
 
 test('두 세션이 함께 걸어도 먼저 끝난 쪽이 적은 것을 덮지 않는다', { timeout: 200_000 }, async (t) => {
@@ -251,6 +260,57 @@ test('너무 자주 연다고 막히면(429) 함께 쉬었다가 그 칸을 다�
   const r = await 걷기(t, [길('자주'), 길('늘막힘')], [390], { 막히면쉼: 6000 });
   const 칸 = Object.fromEntries(r.칸.map((x) => [x.길, x]));
   assert.deepEqual([r.칸.length, r.새것, 칸.자주.못엶, 칸.자주.누름, 칸.늘막힘.못엶], [2, [], undefined, 1, true]);
+});
+
+test('서버가 답을 못 했거나 사이트맵을 못 받은 새벽에는, 어제 죽어 있던 링크를 풀렸다고 하지 않는다', { timeout: 200_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const 앞값 = process.env.LOCALAPPDATA, 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-walk-'));
+  process.env.LOCALAPPDATA = 임시;
+  t.after(() => { if (앞값 === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = 앞값; fs.rmSync(임시, { recursive: true, force: true }); });
+  const 말 = t.mock.method(console, 'log', () => {});
+  const 셋째날 = { '/503': 503, '/429': 429, '/403': 403, '/끊김': null, '/404': 404, '/200': 200 };
+  let 날 = 0;
+  t.mock.method(globalThis, 'fetch', async (주소) => {
+    const u = new URL(주소), 길 = decodeURIComponent(u.pathname);
+    if (길 === '/sitemap.xml') return new Response(Object.keys(셋째날).map((x) => `<loc>https://walk.example${encodeURI(x)}</loc>`).join(''), { status: 날 === 2 ? 503 : 200 });
+    if (u.host !== 'walk.example') return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
+    if (날 === 3 && 셋째날[길] === null) throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } });
+    return new Response('x', { status: 날 === 3 ? 셋째날[길] : 404 });
+  });
+  const 하루 = async () => {
+    날 += 1;
+    await main(['--전부', '--길', '걷지 않고 링크만 본다', '--시간', '150']);
+    return Object.keys(JSON.parse(fs.readFileSync(path.join(기록폴더(), '상태.json'), 'utf8')).흠).map((k) => decodeURIComponent(new URL(k.split('|')[0]).pathname)).sort();
+  };
+  const 모두 = Object.keys(셋째날).sort();
+  assert.deepEqual([await 하루(), await 하루()], [모두, 모두]);
+  assert.match(말.mock.calls.map((c) => c.arguments[0]).join('\n'), /^서버 사정\(흠이 아님\): \S+sitemap\.xml HTTP 503$/m);
+  assert.deepEqual(await 하루(), 모두.filter((x) => x !== '/200'));
+});
+
+test('화면에 남은 여는 중 알림은 알아보고 안내 문장은 알림이라 하지 않으며, 점 하나의 밝기가 한 눈금 다른 것은 달라진 화면이 아니다', { timeout: 60_000 }, async (t) => {
+  if (브라우저없음) return t.skip(브라우저없음);
+  const { browser } = await 브라우저열기((await import('playwright')).chromium);
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.evaluate(심기);
+  const 알림 = ['불러오는 중이에요!', '계정 자료를 불러오는 중입니다…', '불러오는 중… 40%', '여는 중 (3/10)', '라디오 화면을 불러오는 중입니다. 잠시 뒤 다시 입혀 주세요.', '요청을 보내고 있어요. 잠시만 기다려 주세요.', 'Loading…', 'Loading, please wait', 'Loading postings', 'Loading the conditions saved to your account.', 'Ачаалж байна.'];
+  const 안내 = ['유학을 준비하는 중이신가요?', '가게를 여는 중요한 이유 세 가지', '창업을 준비하는 중이라면 이 순서로 보세요', '책을 읽는 중간에 물어보세요', '잠시만 기다리면 답이 오는 상담', 'Loading dock workers learn Korean here'];
+  assert.deepEqual(await page.evaluate((글들) => 글들.filter((글) => { document.body.innerHTML = '<p></p>'; document.querySelector('p').textContent = 글; return window.__손님눈.여는중(); }), [...알림, ...안내]), 알림);
+  const [처음, 한점, 단추] = await page.evaluate(() => [[1, '#a2a2a2'], [1, '#a1a1a1'], [8, '#000']].map(([크기, 색]) => {
+    const 판 = Object.assign(document.createElement('canvas'), { width: 60, height: 40 }), 붓 = 판.getContext('2d');
+    붓.fillStyle = '#fff'; 붓.fillRect(0, 0, 60, 40); 붓.fillStyle = 색; 붓.fillRect(9, 9, 크기, 크기);
+    return 판.toDataURL().split(',')[1];
+  }));
+  assert.deepEqual([await page.evaluate(달라진점수, [처음, 한점]), await page.evaluate(달라진점수, [처음, 단추])], [0, 64]);
+});
+
+test('다시 걷다가 시간이 끝나거나 쪽이 안 열리면, 처음에 본 흠을 없던 일로 하지 않고 덜 본 칸으로 남긴다', () => {
+  const 흠 = (열쇠, 구간) => ({ 열쇠, 구간 }), 처음 = [흠('가', '훑기'), 흠('나', '훑기'), 흠('다', '눌러 보기')];
+  const 가른것 = (다시) => { const { 믿을것, 한번만, 못봄 } = 다시본뒤(처음, { 흠: [], 덜봄: [], ...다시 }); return [믿을것.map((x) => x.열쇠).join(''), 한번만.map((x) => x.열쇠).join(''), 못봄]; };
+  assert.deepEqual(가른것({ 흠: [흠('가', '훑기')] }), ['가', '나다', false]);
+  assert.deepEqual(가른것({ 흠: [흠('가', '훑기')], 덜봄: ['눌러 보기'] }), ['가다', '나', true]);
+  assert.deepEqual([가른것({ 못엶: true }), 가른것({ 못걸음: '도구가 멈춤' })], [['가나다', '', true], ['가나다', '', true]]);
 });
 
 test('견주기: 새것과 풀린 것만 내고, 어제도 있던 것과 이번에 안 걸은 칸은 말하지 않는다', () => {
