@@ -6,16 +6,27 @@ import { 서울날 } from './바탕.mjs';
 import { 따라가기 } from './맞추기.mjs';
 
 const 앞까닭짝 = / ?\(같은 공고로 보이는 카드: ([\s\S]+?)\)?$/;
+const 짝뗀 = (이유) => String(이유 || '').replace(앞까닭짝, '');
+
+// 「같은 공고」, 「이미 떠 있는 카드」처럼 자료를 가리키는 말. 「같은 소재로 만든 영상」, 「같은 대학에 있는 연구실」은 아니다.
+const 같은자료 = new RegExp('(?:같은|동일한?|중복(?:된|되는)?|이미 (?:수집|모은|모아|올라|떠|있는|등록된)\\S*(?: 있는)?)\\s*'
+  + '(?:(?:공고|공모전?|소식|카드|기사|게시물|지원사업|해커톤)(?=[가이은는를을와과로의도라]|예요|입니다|[\\s,]|$)|(?:소재|사례|영상|자료|글|행사|대회|사업|모집|내용)(?=[가이]\\s|이?예요|이에요|입니다|$))');
+const 같다는말 = /같|동일|중복|겹|일치|이미 (?:수집|모은|모아|올라|떠|있는|등록된)|기존 (?:공고|카드)/;
+const 받는곳말 = /만 [^.]{0,12}(?:신청|참가|참여|지원|응모|모집|낼|내|받|대상)/;
+const 닫힘말 = /마감(?:됐|되|돼|했|이 지|일이 지|이 끝)|지(?:났|남|난(?!번|주|달|해)|나(?!치))|끝[났난나]|종료|닫[혔힌]/;
+const 다른까닭말 = new RegExp(닫힘말.source + '|재학생|자격|대상이 아니|제외|[낼할] 수 없|관계없|맞지 않|입찰|용역|금지');
 
 /**
- * 거른 까닭이 「같은 공고가 이미 있어요」처럼 겹침을 말하는가. 첫 문장만 본다. 다른 까닭(접수 마감 등)을 먼저 말하고 겹친다는 말을 덧붙인 답은
- * 그 까닭으로 거른다. 짝(dupOf)을 함께 적은 답은 같다는 말이 어디에 있어도 겹침으로 본다. 잘못 보아도 한 장이 더 보일 뿐이지만, 놓치면 서로를
- * 가리킨 두 장이 함께 사라진다. 짝이 없으면 「같은 무엇이 있다」고 말할 때만 겹침이다(「같은 소재로 만든 영상이 많아요」는 아니다).
+ * 거른 까닭이 「같은 공고가 이미 있어요」처럼 겹침을 말하는가. 첫 문장만 본다(날짜와 약어의 마침표에서는 끊지 않는다).
+ * 짝(dupOf)을 함께 적은 답은 겹침이 기본이고, 접수가 끝났다거나 자격이 다르다는 까닭이 분명할 때만 그 까닭으로 거르게 한다(12-25에 센 짝 있는 답
+ * 1,595개 가운데 하나만 그랬다). 잘못 보아도 한 장이 더 보일 뿐이지만, 놓치면 서로를 가리킨 두 장이 함께 사라진다.
+ * 짝이 없으면 같은 자료가 있다고 말할 때만 겹침이다.
  */
 export function 겹침까닭인가(이유, 짝있음 = false) {
-  const 말 = String(이유 || '').replace(앞까닭짝, '').replace(/^\[[^\]]{0,80}\]\s*/, '').split(/[.!?](?:\s|$)/)[0].trim();
-  if (짝있음) return /같[은이아습다]|동일|중복|겹[치쳐침]|이미 (?:있|모|올|실|등록)|살아 있는 카드/.test(말);
-  return /(?:^|\s)(?:같은|동일한?|중복된?)\s*\S{1,12}(?:\s+(?:이미\s+)?(?:있|모았|올라)|$)/.test(말);
+  const 말 = 짝뗀(이유).replace(/^\[[^\]]{0,80}\]\s*/, '').split(/(?<!\d|\b[A-Za-z])[.!?](?:\s|$)/)[0].trim();
+  if (같은자료.test(말)) return true;
+  if (!짝있음 || 받는곳말.test(말)) return false;
+  return 같다는말.test(말) || !다른까닭말.test(말);
 }
 
 /**
@@ -23,7 +34,8 @@ export function 겹침까닭인가(이유, 짝있음 = false) {
  * 산(화면에 있다) · 안 씀(사람이 안 쓴다고 골랐다) · 까닭(그 카드 스스로의 까닭으로 걸러졌다) · 지남(마감이 지났다) ·
  * 되돌이(돌고 돌아 자기들끼리 가리킨다) · 없음(가리킨 카드가 사라졌다). 표는 살릴 때 한 묶음으로 셀 열쇠다.
  * 지남은 카드에 적힌 마감으로도 본다. 원문에서 마감을 확인하지 못한 카드는 지나도 통과로 남고, 판정이 마감으로 거른 카드도 있어, 그것을 가리킨
- * 연장 공고까지 함께 빠지기 때문이다.
+ * 연장 공고까지 함께 빠지기 때문이다. 사람이 「써 볼 것」이나 「보류」로 고른 카드도 마감이 지났으면 지남이다(그 카드는 바꾸지 않는다).
+ * 근거 주소가 없어 코드가 거른 카드는 공고가 아니라 그 카드의 흠이라, 가리킬 카드가 없는 것(없음)으로 본다.
  * 자기를 주면 그 카드로 되돌아온 것도 되돌이로 본다(지금 답을 받는 카드는 아직 걸러지지 않아 산 카드로 보이기 때문이다).
  */
 export function 대표찾기(cards, aliases, id, 오늘, 자기 = null) {
@@ -36,10 +48,12 @@ export function 대표찾기(cards, aliases, id, 오늘, 자기 = null) {
       const 고리 = card === 자기 ? [...지난길, 이번] : 지난길.slice(지난길.indexOf(이번));
       return { 끝: '되돌이', 카드: null, 표: '되돌이:' + [...고리].sort()[0] };
     }
-    if (card.decision) return { 끝: card.decision.status === '안 씀' ? '안 씀' : '산', 카드: card, 표: 이번 };
-    const 거름 = card.screen?.status === 'filtered', 다음 = 거름 ? card.rejectedLike || card.dupOf : null;
+    if (card.decision?.status === '안 씀') return { 끝: '안 씀', 카드: card, 표: 이번 };
+    const 거름 = !card.decision && card.screen?.status === 'filtered', 다음 = 거름 ? card.rejectedLike || card.dupOf : null;
+    if (거름 && card.screen.by === '코드') return { 끝: '없음', 카드: null, 표: '없음:' + 이번 };
     if (!다음) {
-      const 지남 = card.screen?.status === 'expired' || (card.deadline && card.deadline < 오늘 && (!거름 || /마감|지났|지남|끝났|종료/.test(card.screen.reason)));
+      const 까닭 = 거름 ? 짝뗀(card.screen.reason) : '';
+      const 지남 = card.screen?.status === 'expired' || (card.deadline && card.deadline < 오늘 && (!거름 || /마감/.test(까닭) || 닫힘말.test(까닭)));
       return 지남 ? { 끝: '지남', 카드: card, 표: '지남:' + 이번 } : { 끝: 거름 ? '까닭' : '산', 카드: card, 표: 이번 };
     }
     지난길.push(이번);
@@ -55,7 +69,7 @@ export function 대표찾기(cards, aliases, id, 오늘, 자기 = null) {
 export function 겹침처리(cards, aliases, card, dupOf, now) {
   const 오늘 = 서울날(now), 대표 = 대표찾기(cards, aliases, dupOf, 오늘, card);
   if (대표.끝 === '산' || 대표.끝 === '안 씀') return { 거름: true, dupOf: 대표.카드.id, 이유: null };
-  if (대표.끝 === '까닭') return { 거름: true, dupOf: 대표.카드.id, 이유: String(대표.카드.screen.reason || '').replace(앞까닭짝, '') || null };
+  if (대표.끝 === '까닭') return { 거름: true, dupOf: 대표.카드.id, 이유: 짝뗀(대표.카드.screen.reason) || null };
   if (대표.끝 === '지남' && !(card.deadline >= 오늘)) return { 거름: true, dupOf: 대표.카드.id, 이유: null };
   return { 거름: false, dupOf: null, 이유: null };
 }
@@ -95,7 +109,7 @@ const 확인된수 = (c) => (c.facts || []).filter((f) => f?.check === '확인�
 export function 묶음살리기(cards, aliases, now, { 최근 = Infinity } = {}) {
   const 오늘 = 서울날(now), 묶음들 = new Map();
   for (const card of Object.values(cards)) {
-    if (card.decision || card.screen?.status !== 'filtered' || card.rejectedLike || !card.dupOf) continue;
+    if (card.decision || card.screen?.status !== 'filtered' || card.screen.by === '코드' || card.rejectedLike || !card.dupOf) continue;
     const r = 대표찾기(cards, aliases, card.id, 오늘);
     if (!['되돌이', '없음', '지남'].includes(r.끝)) continue;
     const 묶음 = 묶음들.get(r.표) || { 끝: r.끝, 카드들: [] };
