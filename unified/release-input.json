@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "version": "0.6.39",
-  "releaseId": "platform-preview-0.6.39",
-  "buildId": "20261225.3",
+  "version": "0.6.40",
+  "releaseId": "platform-preview-0.6.40",
+  "buildId": "20261226.1",
   "electronVersion": "44.10.0",
-  "sourceHash": "ba11cf6b03fec5c5e7aabc82ca70215f87140542bd43d500cb57a5317df93011",
+  "sourceHash": "641498d9432b92ba16e58f6678b3abc8229da8bde38303a6f06ead6b7ab02b7f",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -5997,8 +5997,8 @@
     },
     {
       "path": "src/solio-studio-items.cjs",
-      "bytes": 23589,
-      "sha256": "0d1e60794f2fec5f1cc2de1706a10ab219d62880d4742135388721696dd55ba1"
+      "bytes": 24266,
+      "sha256": "f6c1c904138f84f9250be2ebf2b38efd427b3d6be0a84ebd98ca23ab8068b32a"
     },
     {
       "path": "src/solio-studio-lessons.cjs",
