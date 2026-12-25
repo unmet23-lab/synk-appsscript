@@ -670,7 +670,7 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
 test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜디오에 걸린 그 작품의 전체 영상이 열린다', async () => {
   const { createHash } = await import('node:crypto');
   const file = (src) => path.join(PUBLIC, src.replace(/\?.*$/, ''));
-  const VIDEO = (name) => new RegExp('^https://cdn\\.synk\\.im/site/v1/home/[0-9a-f]{16}/home-' + name + '-\\d{8}\\.mp4$');
+  const VIDEO = (name) => new RegExp('^https://cdn\\.synk\\.im/site/v1/home/[0-9a-f]{16}/home-' + name + '-\\d{8}[a-z]?\\.mp4$');
   const attr = (tag, name) => tag.match(new RegExp('\\s' + name + '="([^"]*)"'))?.[1];
   for (const base of ['/', '/en/']) {
     const home = page(base), studio = page(base + 'studio/'), office = base === '/' ? 'office' : 'office-en';
@@ -690,7 +690,7 @@ test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜�
       }
     }
     const videos = [...home.matchAll(/<video\b[^>]*data-src=[^>]*>/g)].map((m) => m[0]);
-    assert.deepEqual(videos.map((v) => attr(v, 'data-src').match(/home-(.+)-\d{8}\.mp4$/)?.[1]), ['night', 'day', office, 'bridge-band', 'jamkkan-band']);
+    assert.deepEqual(videos.map((v) => attr(v, 'data-src').match(/home-(.+)-\d{8}[a-z]?\.mp4$/)?.[1]), ['night', 'day', office, 'bridge-band', 'jamkkan-band']);
     for (const v of videos) {
       for (const key of ['muted', 'loop', 'playsinline']) assert.match(v, new RegExp('\\s' + key + '(?:\\s|>)'), v);
       assert.match(v, /\spreload="none"/);

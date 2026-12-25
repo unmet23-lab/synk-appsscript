@@ -351,7 +351,7 @@
   #mongle .talk{--tx:34%;--ty:35.4%;--o:.52}
   #moru .talk{--tx:25.6%;--ty:31.6%;--o:.44}
   #bito .talk{--tx:52%;--ty:38.8%}
-  #noya .talk{--tx:41%;--ty:59.5%;translate:13px -50%;transform-origin:-13px 50%}
+  #noya .talk{--tx:37.5%;--ty:58.4%;translate:13px -50%;transform-origin:-13px 50%}
   #noya .talk::after{left:-13px;top:calc(50% - 10px);width:14px;height:20px;clip-path:polygon(0 50%,100% 0,100% 100%)}
   #solio-night .talk{--tx:60%;--ty:46.6%;--o:.4}
   #yuzu .talk{--tx:30%;--ty:23%;--o:.6}

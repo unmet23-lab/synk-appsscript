@@ -231,7 +231,7 @@ for (const [r, pre] of [['/', ''], ['/en/', '/en']]) {
   chk(halves.map((m) => m[1] + href(m[0])).join() === `night${pre}/studio/#work-noctin,day${pre}/studio/#work-rivet`, '첫 화면 두 그룹의 링크');
   chk(count(s, /<h1\b/g) === 1 && /<h1 class="say">/.test(s), '첫 화면 철학 문구 h1');
   const loops = [...s.matchAll(/<video data-src="([^"]+)"(?: data-src-m="([^"]+)")?/g)].flatMap((m) => m.slice(1).filter(Boolean));
-  chk(loops.length === 9 && loops.every((u) => /^https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/home-[a-z-]+-\d{8}\.mp4$/.test(u)), `되풀이 영상 주소 ${loops.length}개(PC 다섯, 휴대폰 넷)`);
+  chk(loops.length === 9 && loops.every((u) => /^https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/home-[a-z-]+-\d{8}[a-z]?\.mp4$/.test(u)), `되풀이 영상 주소 ${loops.length}개(PC 다섯, 휴대폰 넷)`);
   // 글자 색이 바뀌는 때는 0초에서 시작해 차례대로 놓인다
   for (const [, raw] of s.matchAll(/data-cues='([^']+)'/g)) { const at = JSON.parse(raw).map((c) => c[0]); chk(at[0] === 0 && at.every((t, i) => !i || t > at[i - 1]), `글자 색 바뀌는 때 ${raw}`); }
   const end = (s.match(/<footer class="end">[\s\S]*?<\/footer>/) || [''])[0];
