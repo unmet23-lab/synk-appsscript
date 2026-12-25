@@ -20,10 +20,12 @@ html, body { height: 100%; margin: 0; background: #050505; overflow: hidden; ove
 import { mount } from './game.mjs';
 const q = new URLSearchParams(location.search), json = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const deck = q.get('deck') ? await json(`/synk-games/decks/${encodeURIComponent(q.get('deck'))}.json`) : null, num = (k) => (q.has(k) ? Number(q.get(k)) : undefined);
+const last = () => { try { return JSON.parse(localStorage.getItem('synk-beat.last')); } catch { return null; } };
+if (deck && q.get('known') === 'all') deck.known = deck.items.map((x) => x.id);
 const game = await mount(document.getElementById("room"), {
-  deck, skin: q.get('skin') ?? 'level', lang: q.get('lang') ?? 'en', calm: q.get('calm') === '1', mute: q.get('mute') === '1', song: q.get('song'),
-  options: { lanes: num('lanes'), word: num('word'), hand: q.get('hand') ?? undefined, from: num('from'), skipCount: q.get('count') === '0', log: q.get('log') === '1' ? (globalThis.soundLog = []) : null },
-  onEnd: (r) => { console.log('onEnd', JSON.stringify(r)); globalThis.lastResult = r; }, onLeave: () => location.reload(),
+  deck, skin: q.get('skin') ?? 'level', lang: q.get('lang') ?? 'en', calm: q.get('calm') === '1', mute: q.get('mute') === '1', song: q.get('song'), onward: q.get('onward'),
+  options: { alone: !q.has('app'), lanes: num('lanes'), word: num('word'), hand: q.get('hand') ?? undefined, from: num('from'), skipCount: q.get('count') === '0', log: q.get('log') === '1' ? (globalThis.soundLog = []) : null },
+  best: last(), onEnd: (r) => { console.log('onEnd', JSON.stringify(r)); globalThis.lastResult = r; try { localStorage.setItem('synk-beat.last', JSON.stringify(r.keep)); } catch { /* 저장이 막힌 곳 */ } }, onLeave: () => location.reload(),
 });
 globalThis.game = game;
 </script>

@@ -99,7 +99,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
   /** 뜻을 적는 자리(css px): 오른쪽 끝, 글의 가운데 높이, 글자 크기 */
   /** 종이가 작게 보이는 화면에서 뜻풀이를 얼마나 키울지. 어디서나 13px 아래로 줄지 않게 한다 */
   const meaning = () => { const C = frame.c, V = hv(); return Math.min(1.7, Math.max(1, 13 / (.054 * V * project(C, 0, C.far, .52 + .072 * V)[2] * frame.s))); };
-  const foot = () => { const C = frame.c, V = hv(), m = meaning(), p = project(C, .45 * C.paper[0], C.far, .52 + .072 * m * V), top = 44, q = project(C, -.45 * C.paper[0], C.far, .52 + (1 - above(top)) * V); return { x: frame.cx + p[0] * frame.s, y: frame.cy + p[1] * frame.s, size: .054 * m * V * p[2] * frame.s, left: frame.cx + q[0] * frame.s, top }; };
+  const foot = () => { const C = frame.c, V = hv(), m = meaning(), p = project(C, .45 * C.paper[0], C.far, .52 + .072 * m * V), top = 44, q = project(C, -.45 * C.paper[0], C.far, .52 + (1 - above(top)) * V), r = project(C, .45 * C.paper[0], C.far, .52 + (1 - above(top)) * V); return { x: frame.cx + p[0] * frame.s, y: frame.cy + p[1] * frame.s, size: .054 * m * V * p[2] * frame.s, left: frame.cx + q[0] * frame.s, right: frame.cx + r[0] * frame.s, top }; };
   /** 노래가 바뀌면 젤리 속 글자판을 비운다. 세 노래의 낱말을 한 판에 다 담지는 못한다 */
   function wipe() { labels.clear(); px = py = 0; pen.fillStyle = '#000'; pen.fillRect(0, 0, ...PAGE); }
   /** 아래에 적은 뜻을 드러내거나 감춘다(0에서 1) */

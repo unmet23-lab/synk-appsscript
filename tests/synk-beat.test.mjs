@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { carry, chart, HANDS, paging, tellAt } from '../experiences/synk-beat/chart.mjs';
+import { carry, chart, HANDS, learnt, paging, tellAt } from '../experiences/synk-beat/chart.mjs';
 import { breakRows } from '../experiences/synk-beat/game.mjs';
-import { createRun, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
+import { createRun, inkOf, refill, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
 import { compose } from '../experiences/synk-beat/poster.mjs';
 import { simulate } from '../experiences/synk-beat/qa/robot.mjs';
 import { say } from '../experiences/synk-beat/words.mjs';
@@ -58,6 +58,29 @@ for (const { id, song, own, decks } of songs) {
     const c = chart(song, { lanes: 4 }), run = createRun(c); simulate(c, run, { know: .5, seed: 3 }); const r = result(run, song, c, own, 168.4);
     assert.deepEqual(checkResult(r, own), []); assert.equal(r.seconds, 168); assert.ok(r.items.length > 0); const first = r.items.filter((x) => x.first).map((x) => x.id); assert.equal(new Set(first).size, first.length);
     const heard = new Set(c.notes.filter((n) => n.right).map((n) => song.words[n.word].id)); for (const w of heard) assert.ok(r.items.some((x) => x.id === w), `${w}가 결과에 없다`);
+  });
+
+  test(`${id}: 뜻을 보고 답한 것은 도움으로 적고, 떠올린 말은 도움으로 치지 않는다`, () => {
+    const play = (seen) => { const c = chart(song, { lanes: 2 }), run = createRun(c, { seen }); simulate(c, run, { sd: 0, late: 0 }); return result(run, song, c, own, 100).items; }, plain = play(() => false), helped = play(() => true);
+    assert.equal(plain.length, helped.length); assert.ok(plain.every((x) => x.right)); assert.deepEqual(new Set(plain.filter((x) => x.first).map((x) => x.id)), new Set(plain.map((x) => x.id)));
+    assert.ok(helped.some((x) => x.how !== 'make')); for (const x of helped) if (x.how !== 'make') assert.equal(x.first, false, `${x.id} ${x.how}`);
+  });
+
+  test(`${id}: 이미 배운 말로 된 줄만 뜻을 미룬다`, () => {
+    const ids = own.items.map((x) => x.id), { notes } = chart(song, { lanes: 2 }), asks = (li) => notes.filter((n) => n.line === li && n.right && n.word !== null).map((n) => n.word), none = learnt(song, notes, []), all = learnt(song, notes, ids);
+    assert.equal(none.length, song.lines.length); assert.ok(none.every((x) => x === false)); song.lines.forEach((l, li) => assert.equal(all[li], asks(li).length > 0 || !!l.has?.length, l.ko)); assert.ok(all.some(Boolean));
+    for (const l of song.lines) for (const w of l.has ?? []) assert.ok(song.words[w], `${l.ko}: 없는 말 ${w}`);
+    song.words.forEach((w, k) => { for (const i of w.at) assert.ok(song.lines[song.notes[i][4]].has.includes(k), `「${song.lines[song.notes[i][4]].ko}」에 ${w.ko}가 적혀 있지 않다`); });
+    song.lines.forEach((l, li) => { const mine = asks(li); if (!mine.length) return; const some = learnt(song, notes, ids.filter((x) => x !== song.words[mine[0]].id)); assert.equal(some[li], false, `「${l.ko}」는 아직 모르는 말을 묻는다`); });
+    for (const x of own.items) assert.equal(x.in, undefined, `${x.ko}: 짓는 데만 쓰는 값이 묶음에 샜다`);
+  });
+
+  test(`${id}: 노랫말 한 장은 글자마다 한 칸으로 남아 다음 판에서 채운 빈자리를 셀 수 있다`, () => {
+    const sung = song.notes.filter((n) => !song.lines[n[4]].talk).length, play = (o) => { const c = chart(song, { lanes: 2 }), run = createRun(c); if (o) simulate(c, run, o); else run.advance(1e4); return result(run, song, c, own, 100).keep; };
+    const empty = play(null), full = play({ sd: 0, late: 0 }), part = play({ sd: 0, late: 0, miss: .3 }); for (const k of [empty, full, part]) { assert.equal(k.song, id); assert.match(k.ink, /^[0-3x]+$/); assert.equal(k.ink.length, sung); }
+    assert.match(empty.ink, /^0+$/); assert.match(full.ink, /^3+$/); const gaps = [...part.ink].filter((x) => x === '0').length; assert.ok(gaps > sung * .1 && gaps < sung * .6);
+    assert.deepEqual(refill(part, full), { was: gaps, now: gaps }); assert.deepEqual(refill(part, part), { was: gaps, now: 0 }); assert.deepEqual(refill(empty, part), { was: sung, now: sung - gaps });
+    for (const last of [null, undefined, {}, full, { ...part, song: '다른 노래' }, { ...part, ink: part.ink.slice(1) }]) assert.equal(refill(last, full), null);      // 지난번이 없거나, 빈자리가 없거나, 노래가 바뀌었으면 견주지 않는다
   });
 }
 
@@ -157,6 +180,17 @@ for (const { id, song, own, decks } of songs) {
 test('놓친 글자는 빈자리로, 잘못 고른 글자는 그 글자로 남는다', () => {
   const { song } = songs[0], c = chart(song, { lanes: 4 }), run = createRun(c), pick = c.notes.find((n) => n.right), wrong = c.notes[c.groups[pick.group].notes.find((k) => k !== pick.k)];
   run.advance(pick.t - .01); assert.equal(run.sung.get(0).ink, 0); const e = run.press(wrong.lane, wrong.t); assert.equal(e.type, 'wrong'); assert.equal(run.sung.get(pick.at[0]).wrong, wrong.text[0]);
+});
+
+test('잘못 고른 글자는 x로 남고, 다음 판에서 채울 빈자리로 센다', () => {
+  const { song, own } = songs[0], c = chart(song, { lanes: 4 }), run = createRun(c), pick = c.notes.find((n) => n.right), wrong = c.notes[c.groups[pick.group].notes.find((k) => k !== pick.k)]; run.advance(pick.t - .01); run.press(wrong.lane, wrong.t);
+  const keep = result(run, song, c, own, 9).keep, at = song.notes.slice(0, pick.at[0]).filter((n) => !song.lines[n[4]].talk).length; assert.equal(keep.ink[at], 'x'); assert.equal(inkOf(run, song), keep.ink); assert.equal(refill(keep, { ...keep, ink: '3'.repeat(keep.ink.length) }).was, keep.ink.length);
+});
+
+test('SYNK LEVEL이 「긴급회의」로 묻는다고 적어 둔 아홉 말을 골라 치기와 외워 치기의 어떤 고름에서도 모두 묻는다', () => {
+  // 앱의 lib/game.mjs가 이 아홉을 두고 하루 공부에 노래를 넣는다. 노래나 갈리는 자리를 바꿔 하나라도 빠지면 앱의 셈이 어긋난다
+  const { song } = songs.find((s) => s.id === 'meeting'), need = ['w05', 'w06', 'w07', 'w10', 'w13', 'g01', 'g02', 'g03', 'g04'].map((x) => `u13.${x}`);
+  for (const way of ways.filter((w) => w.word > 0)) { const heard = new Set(chart(song, way).notes.filter((n) => n.word !== null && ((n.part === 'choose' && n.right) || n.part === 'recall')).map((n) => song.words[n.word]?.id)); assert.deepEqual(need.filter((x) => !heard.has(x)), [], JSON.stringify(way)); }
 });
 
 test('판정의 폭은 보통이 42, 83, 125밀리초고 처음은 두 배다', () => {

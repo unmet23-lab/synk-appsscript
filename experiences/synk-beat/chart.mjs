@@ -176,4 +176,6 @@ export function paging(song, notes = []) {
   return { lineAt, turnAt, again };
 }
 /** 다시 만난 줄의 뜻이 드러나는 때. 고를 글자를 고르고 줄의 반이 지난 뒤지만, 종이가 넘어가기 1초 전보다 늦지 않는다 */
+/** 앱에서 이미 배운 말(known)로 된 줄인지. 고를 것이 있는 줄은 고를 말로, 모두 치는 줄은 그 줄에 든 말 모두로 본다 */
+export const learnt = (song, notes, known = []) => { const has = new Set(known), knows = (w) => has.has(song.words[w]?.id); return song.lines.map((l, li) => { const ask = notes.filter((n) => n.line === li && n.right && n.word !== null).map((n) => n.word), mine = ask.length ? ask : l.has ?? []; return mine.length > 0 && mine.every(knows); }); };
 export const tellAt = (notes, { lineAt, turnAt }, li) => { const l = lineAt[li]; return Math.max(l.first, Math.min((turnAt[li + 1] ?? l.last + 1) - 1, Math.max((l.first + l.last) / 2, ...notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t + .12)))); };

@@ -7,7 +7,8 @@ export const INK = [1, .8, .55];
 /** 길게 부르는 글자가 지금 어디까지 찼는지. 젤리에 글자가 둘이면 마지막 글자가 불릴 때부터 센다 */
 export const poured = (n, t) => Math.min(1, Math.max(0, (t - n.tail) / (n.end - n.tail)));
 
-export function createRun(chart, { width = 'normal' } = {}) {
+/** seen(n): 그 물음의 뜻이 답하기 전부터 보이고 있었는지. 떼창은 뜻을 보고 말을 떠올리는 일이라 도움으로 치지 않는다 */
+export function createRun(chart, { width = 'normal', seen = () => false } = {}) {
   const win = WINDOWS[width], { notes } = chart, done = new Array(notes.length).fill(null), held = new Map(), sung = new Map(), asked = [];
   let head = 0, streak = 0, best = 0;
   const reach = win[2], covers = (n, lane) => lane >= n.lane && lane < n.lane + n.span;
@@ -16,7 +17,7 @@ export function createRun(chart, { width = 'normal' } = {}) {
   const lost = (n) => n.follow !== undefined && done[n.follow]?.type !== 'hit';
   /** 글자마다 잉크를 남긴다. 잘못 고른 글자는 그 글자가 옅게 찍힌다 */
   const print = (n, ink, wrong = null) => { n.at.forEach((i, j) => sung.set(i, { ink, wrong: wrong ? wrong[j] ?? null : null })); };
-  const answer = (n, right, t) => { if (n.part === 'choose' || n.part === 'recall') asked.push({ word: n.word, at: n.at, right, how: n.how, ms: Math.max(0, Math.round((t - n.shown) * 1000)) }); };
+  const answer = (n, right, t) => { if (n.part === 'choose' || n.part === 'recall') asked.push({ word: n.word, at: n.at, right, how: n.how, helped: n.part === 'choose' && !!seen(n), ms: Math.max(0, Math.round((t - n.shown) * 1000)) }); };
 
   /** 줄을 눌렀다. 답: { type: 'hit'|'wrong'|'empty', k, grade, late(초, 빠르면 음수) } */
   function press(lane, t, letter = null) {
@@ -70,12 +71,19 @@ export function createRun(chart, { width = 'normal' } = {}) {
   return { press, release, advance, score, done, sung, asked, held, get streak() { return streak; }, get head() { return head; }, get over() { return head >= notes.length; } };
 }
 
-/** 앱에 돌려줄 결과. 말을 몰랐다면 할 수 없었던 순간만 담는다 */
+/** 앱에 돌려줄 결과. 말을 몰랐다면 할 수 없었던 순간만 담는다. first는 이 판의 첫 답이면서 뜻을 보지 않고 답한 것이다 */
 export function result(run, song, chart, deck, seconds) {
   const known = new Set(deck.items.map((x) => x.id)), first = new Set(), items = [];
   for (const a of run.asked) {
     const id = song.words?.[a.word]?.id; if (!id || !known.has(id)) continue;
-    items.push({ id, right: a.right, first: !first.has(id), how: a.how, ms: a.ms }); first.add(id);
+    items.push({ id, right: a.right, first: !first.has(id) && !a.helped, how: a.how, ms: a.ms }); first.add(id);
   }
-  return { game: 'beat', deck: deck.id, seconds: Math.max(1, Math.round(seconds)), items, keep: { kind: 'poster', full: Math.round(run.score().full * 100) / 100 } };
+  return { game: 'beat', deck: deck.id, seconds: Math.max(1, Math.round(seconds)), items, keep: { kind: 'poster', full: Math.round(run.score().full * 100) / 100, song: song.id, ink: inkOf(run, song) } };
+}
+/** 노랫말 한 장을 글자마다 한 칸으로 줄인다. 0은 빈자리, 1에서 3은 잉크의 짙기, x는 잘못 고른 글자다. 말로 먼저 익힌 줄과 박수는 뺀다 */
+export const inkOf = (run, song) => song.notes.map((n, i) => { if (song.lines[n[4]].talk) return ''; const s = run.sung.get(i); return !s?.ink ? '0' : s.wrong ? 'x' : s.ink > .9 ? '3' : s.ink > .7 ? '2' : '1'; }).join('');
+/** 지난번 한 장에서 비었던 자리(was)와 이번에 채운 자리(now). 다른 노래였거나 빈자리가 없었으면 null */
+export function refill(last, keep) {
+  if (!last?.ink || last.song !== keep.song || last.ink.length !== keep.ink.length) return null; const gap = (c) => c === '0' || c === 'x', at = [...last.ink].flatMap((c, i) => (gap(c) ? [i] : []));
+  return at.length ? { was: at.length, now: at.filter((i) => !gap(keep.ink[i])).length } : null;
 }

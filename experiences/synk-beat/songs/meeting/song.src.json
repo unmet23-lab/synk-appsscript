@@ -110,17 +110,17 @@
   {"id": "u13.w10", "kind": "word", "ko": "담당", "mean": {"mn": "хариуцах; хариуцсан хүн", "en": "being in charge; the person in charge"}},
   {"id": "u13.w11", "kind": "word", "ko": "확인", "mean": {"mn": "шалгах, нягтлах", "en": "checking, confirming"}},
   {"id": "u13.w13", "kind": "word", "ko": "회의실", "mean": {"mn": "хурлын өрөө", "en": "meeting room"}},
-  {"id": "u13.g01", "kind": "form", "ko": "-고자", "mean": {"mn": "-хын тулд, -хаар (албан ёсны хэлбэр)", "en": "in order to; intend to (formal)"}},
-  {"id": "u13.g02", "kind": "form", "ko": "-는 대로", "mean": {"mn": "-магц, -нгуут", "en": "as soon as"}},
-  {"id": "u13.g03", "kind": "form", "ko": "-으며", "mean": {"mn": "бөгөөд, ба (голдуу бичгийн хэлэнд)", "en": "and (joining facts, mostly in writing)"}},
-  {"id": "u13.g04", "kind": "form", "ko": "-는다", "mean": {"mn": "бичвэрт өгүүлбэр төгсгөх энгийн хэлбэр", "en": "plain sentence ending used in writing"}}
+  {"id": "u13.g01", "kind": "form", "in": "고자", "ko": "-고자", "mean": {"mn": "-хын тулд, -хаар (албан ёсны хэлбэр)", "en": "in order to; intend to (formal)"}},
+  {"id": "u13.g02", "kind": "form", "in": "는 대로", "ko": "-는 대로", "mean": {"mn": "-магц, -нгуут", "en": "as soon as"}},
+  {"id": "u13.g03", "kind": "form", "in": "며", "ko": "-으며", "mean": {"mn": "бөгөөд, ба (голдуу бичгийн хэлэнд)", "en": "and (joining facts, mostly in writing)"}},
+  {"id": "u13.g04", "kind": "form", "in": "ㄴ다", "ko": "-는다", "mean": {"mn": "бичвэрт өгүүлбэр төгсгөх энгийн хэлбэр", "en": "plain sentence ending used in writing"}}
  ],
  "asks": [
   {"line": 19, "find": "일정을", "ko": "정", "wrong": "상", "word": "u13.w07", "level": 1, "how": "read"},
-  {"line": 20, "find": "담당은", "ko": "당", "wrong": "임", "word": "u13.w10", "level": 2, "how": "read"},
+  {"line": 20, "find": "담당은", "ko": "당", "wrong": "임", "word": "u13.w10", "level": 1, "how": "read"},
   {"line": 21, "find": "제안한다", "ko": "안", "wrong": "한", "word": "u13.w05", "level": 1, "how": "read"},
   {"line": 22, "find": "좋아한다고", "ko": "한", "wrong": "하", "word": "u13.g04", "level": 2, "how": "read"},
-  {"line": 23, "find": "찬성한다", "ko": "한", "wrong": "하", "word": "u13.g04", "level": 1, "how": "read"},
+  {"line": 23, "find": "찬성한다", "ko": "한", "wrong": "하", "word": "u13.g04", "level": 2, "how": "read"},
   {"line": 24, "find": "회의실에", "ko": "실", "wrong": "록", "word": "u13.w13", "level": 1, "how": "read"},
   {"line": 25, "find": "밝아진다", "ko": "진", "wrong": "지", "word": "u13.g04", "level": 2, "how": "read"},
   {"line": 29, "find": "만나고자", "ko": "자", "wrong": "서", "word": "u13.g01", "level": 1, "how": "hear"},

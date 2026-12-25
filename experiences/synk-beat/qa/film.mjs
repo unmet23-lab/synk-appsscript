@@ -1,5 +1,6 @@
 // 로봇이 치는 모습을 소리까지 영상으로 남기거나, 정한 때의 화면만 찍는다. 서버(dev.mjs)를 먼저 띄운다.
-//   node qa/film.mjs --out <mp4> --size 390x844 --from 40 --to 74 [--fps 60] [--dpr 2] [--q "lang=mn&lanes=4"] [--robot '{"miss":0.02}']
+//   node qa/film.mjs --out <mp4> --size 390x844 --from 40 --to 74 [--fps 60] [--dpr 2] [--q "lang=mn&lanes=4"] [--robot '{"miss":0.02}'] [--since 120]
+//     --since는 그때까지 찍지 않고 치기만 한다. 처음부터 친 노랫말 한 장까지 담을 때 쓴다
 //   node qa/film.mjs --shots 50.2,57.4,60 --dir <폴더> --size 390x844 [같은 고름]
 //   node qa/film.mjs --wav <wav> --from 40 --to 74 [같은 고름]      소리만. <이름>-손없이.wav도 함께 남겨, 치는 소리가 노래 위로 얼마나 솟는지 잴 수 있다
 // 시계를 멈추고 한 장씩 넘기며 찍는다. 소리는 무엇이 언제 났는지 적은 것을 같은 소리 길로 다시 섞으니 이 PC가 바빠도 어긋나지 않는다.
@@ -25,7 +26,9 @@ try {
     for (const g of groups) { const v = await open(arg.from !== undefined && groups.length === 1 ? Number(arg.from) : Math.max(0, g[0] - 5)); await v.begin(); for (const x of g) { for (let k = 0; k < 40000; k += 1) { const t = await v.T(), gap = t < -90 ? .05 : x - t; if (t > -90 && gap <= .0009) break; await v.step(Math.min(gap * 1000, 48)); } await v.shot(path.join(dir, `${x.toFixed(2)}.png`)); } await v.page.context().close(); }
     console.log(dir, list.length, '장', Math.round((Date.now() - t0) / 1000), '초');
   } else {
-    const { page, step, T, shot, begin } = await open(Number(arg.from ?? 0)); await begin(); const a = await page.evaluate(() => performance.now() / 1000); let n = 0; const to = Number(arg.to ?? 40);
+    const { page, step, T, shot, begin } = await open(Number(arg.from ?? 0)); await begin();
+    if (arg.since) { await page.evaluate(() => { const { stage } = game.inside; globalThis.paint = stage.paint; stage.paint = () => {}; }); while ((await T()) < Number(arg.since)) await step(1000 / 60 * 8); await page.evaluate(() => { game.inside.stage.paint = globalThis.paint; }); }
+    const a = await page.evaluate(() => performance.now() / 1000); let n = 0; const to = Number(arg.to ?? 40);
     const sound = async (long, bare = false) => Buffer.from(await page.evaluate(async ([from_, long_, bare_]) => { const { remix } = await import('/audio.mjs'), { audio } = game.inside, b = await remix(bare_ ? audio.log.filter((e) => e.act !== 'touch' && e.act !== 'duck') : audio.log, audio.buffers, audio.marks, from_, long_), L = b.getChannelData(0), R = b.getChannelData(1), v = new Int16Array(L.length * 2); for (let i = 0; i < L.length; i += 1) { v[i * 2] = Math.max(-1, Math.min(1, L[i])) * 32767; v[i * 2 + 1] = Math.max(-1, Math.min(1, R[i])) * 32767; } const u = new Uint8Array(v.buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, [a, long, bare]), 'base64');
     if (arg.wav) { await page.evaluate(() => { game.inside.stage.paint = () => {}; }); while ((await T()) < to) { await step(1000 / 60 * 8); n += 8; } for (const bare of [false, true]) { fs.writeFileSync(path.join(dir, 's.pcm'), await sound(n / 60, bare)); const out = path.resolve(bare ? arg.wav.replace(/\.wav$/, '-손없이.wav') : arg.wav); fs.mkdirSync(path.dirname(out), { recursive: true }); execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', '44100', '-ac', '2', '-i', path.join(dir, 's.pcm'), out]); console.log(out, (n / 60).toFixed(1), '초', '걸린 때', Math.round((Date.now() - t0) / 1000)); } } else {
     while (true) { await step(1000 / FPS); await shot(path.join(dir, `${String(n += 1).padStart(5, '0')}.jpg`), { type: 'jpeg', quality: 92 }); if (n % 30 === 0) { const t = await T(); if (t > to) break; if (n % 300 === 0) console.log(n, '장', t.toFixed(1)); } }

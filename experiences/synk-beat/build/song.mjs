@@ -45,10 +45,17 @@ const at = (line, find, ko) => {
 };
 const words = src.words.map(({ id, ko }) => ({ id, ko, at: [] })), asks = src.asks.map((a) => { const word = src.words.findIndex((w) => w.id === a.word), pos = at(a.line, a.find, a.ko); if (word < 0) bad.push(`${a.word}: 낱말 목록에 없다`); else words[word].at.push(...pos); if ([...a.wrong].length !== pos.length) bad.push(`${a.find}: 틀린 글자의 수가 다르다`); return { at: pos, wrong: a.wrong, word, level: a.level, how: a.how }; });
 for (const r of src.recall ?? []) { const word = src.words.findIndex((w) => w.id === r.word); if (word < 0) bad.push(`${r.word}: 낱말 목록에 없다`); else words[word].at.push(...at(r.line, r.find, r.find)); }
+// ── 줄마다 든 배울 말. 앱에서 이미 배운 말이면 게임이 그 줄의 뜻을 뒤로 미룬다. 낱말은 글자로 찾고, 문형은 in에 적은 꼴로 찾는다(「ㄴ다」처럼 받침으로 시작해도 된다) ──
+const TAILS = ' ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ', holds = (text, w) => {
+  if (w.in) { const tail = TAILS.indexOf(w.in[0]); return tail < 1 ? text.includes(w.in) : [...text].some((ch, i) => (ch.charCodeAt(0) - 0xac00) % 28 === tail && ch >= '가' && ch <= '힣' && text.startsWith(w.in.slice(1), i + 1)); }
+  return w.kind === 'word' && (w.ko.length > 1 ? text.includes(w.ko) : text.split(' ').includes(w.ko));
+};
+lines.forEach((l, li) => { const has = src.words.flatMap((w, i) => (holds(l.ko, w) || words[i].at.some((k) => notes[k][4] === li) ? [i] : [])); if (has.length) l.has = has; });
+for (const w of src.words) if (w.in && !lines.some((l) => holds(l.ko, w))) bad.push(`${w.id}: 「${w.in}」이 든 줄이 없다`);
 const gates = (src.gates ?? []).map((g) => at(g.line, g.find, g.find)[0]);
 for (const ko of phrase.keys()) if (!lines.some((l) => l.ko === ko)) bad.push(`「${ko}」라는 줄이 없다`);
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 
 const song = { id: src.id, title: src.title, bpm: time.bpm, key, offset: beats[time.lead], beats, lead: time.lead, seconds: when(time.seconds), end: when(src.end ?? time.seconds - .5), audio, sections: src.sections, ...(gates.length ? { gates } : {}), ...(src.finale ? { finale: notes.length - 1 } : {}), lines, notes, words, asks };
 fs.writeFileSync(path.join(dir, 'song.json'), JSON.stringify(song)); console.log(song.id, '글자', notes.length, '줄', lines.length, '갈리는 자리', asks.length, '끝', song.end, fs.statSync(path.join(dir, 'song.json')).size);
-fs.writeFileSync(path.join(dir, 'deck.json'), JSON.stringify({ id: src.id, app: src.app ?? 'level', grade: src.grade ?? 2, title: src.title, items: src.words }, null, 1));
+fs.writeFileSync(path.join(dir, 'deck.json'), JSON.stringify({ id: src.id, app: src.app ?? 'level', grade: src.grade ?? 2, title: src.title, items: src.words.map(({ in: _, ...w }) => w) }, null, 1));
