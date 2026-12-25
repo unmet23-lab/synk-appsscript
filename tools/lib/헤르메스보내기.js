@@ -37,10 +37,10 @@ function 결과(r) {
 
 /** 글 한 통을 보낸다. 기본 실행은 hermes.exe 대신 텔레그램 Bot API 직접 발송(tools/lib/텔레그램보내기.js)으로 위임한다. */
 function 보내기(exe, target, text, opts = {}) {
-  const { spawn, timeout = 한도ms } = opts;
+  const { spawn, timeout = 한도ms, silent = false } = opts;
   const 기본경로인가 = !exe || path.resolve(String(exe)).toLowerCase() === path.resolve(기본헤르메스경로()).toLowerCase();
   if (!spawn && 기본경로인가) {
-    return 텔레그램직접.보내기동기(target, text, { timeout: Math.min(timeout, 30000) });
+    return 텔레그램직접.보내기동기(target, text, { timeout: Math.min(timeout, 30000), silent });
   }
   const 실제spawn = spawn || spawnSync;
   const file = path.join(os.tmpdir(), `synk-hermes-${process.pid}-${Date.now()}.txt`);

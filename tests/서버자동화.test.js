@@ -542,6 +542,66 @@ test('실행 contest-elig · contest-map: 수집 서버 보고서를 합치고 a
   assert.equal((await 실행('contest-alert', {}, { ...deps, p, run })).결과.detail.exported, true, 'contest-alert도 베낀다');
 });
 
+test('실행 contest-alert: PC의 신청 장부로 맞춘 뒤 알리고, 알린 기록은 PC에, 신청할 수 없는 공고는 수집 서버 화면에 넘긴다(12-25)', async (t) => {
+  const { 실행 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const { 경로 } = await imp('tools/서버자동화/lib/공통.mjs');
+  const { d, env, deps } = await 환경(t, 'ca');
+  const p = 경로({ ...env, SYNK_OPS_COLLECT_CONTEST: path.join(d, 'none') });
+  const 본 = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const 판정 = (title, 더) => ({ title, status: '안 됨', reason: '신청자가 사는 곳이 달라 낼 수 없다', by: '카본', checkedAt: '2026-12-25T00:00:00Z', ...더 });
+  write(path.join(p.contest, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items: {
+    학생공모전: 판정('학생 공모전', { quote: '대학생만 낼 수 있습니다' }), 구절없는공모전: 판정('구절 없는 공모전'), 되는공모전: 판정('되는 공모전', { status: '됨', quote: '누구나' }),
+    직접뺀공모전: 판정('직접 뺀 공모전', { by: '수동' }), 되살린공모전: 판정('되살린 공모전', { by: '수동', status: '됨' }), '제3회되살린공모전본선': 판정('제3회 되살린 공모전 본선', { quote: '학생만' }),
+  } }));
+  const 장부자리 = write(path.join(p.contest, '신청현황.json'), JSON.stringify({ items: [{ id: 'a', stage: '준비 중' }] }));
+  const 서버알림 = { 알린단계: '2시간', 알린때: '2026-12-25T06:00:00.000Z' }, 앞마감알림 = { 알린단계: '2시간', 알린단계마감: '2026-12-24T09:00:00.000Z', 알린때: '2026-12-24T07:00:00.000Z' };
+  write(path.join(p.contest, '멈춤감시.json'), JSON.stringify({ schema: 'synk-contest-stall-v1', sessions: { '급한공고:x': { 알린단계: '3일' }, 급한공고통: { 아침: '2026-12-25' }, local_1: { 깨운때: 'x' }, '접수:e': 서버알림, '접수:g': 앞마감알림 } }));
+  const ledger = { items: [{ id: 'a', stage: '결과 기다림' }, { id: 'b', stage: '준비 중' }] };
+  const 대신알림 = { 알린단계: '6시간', 알린단계마감: '2026-12-25T08:00:00.000Z', 알린때: '2026-12-25T02:00:00.000Z' };
+  const body = JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger, 접수: { b: { 준비끝: '2026-12-25T01:00:00.000Z' }, c: { 준비끝: '모름' }, d: 대신알림, e: 대신알림, g: 대신알림 },
+    수동: { 피시에서뺀공모전: 판정('피시에서 뺀 공모전', { by: '수동' }) } });
+  const 받은자리 = write(path.join(p.inboxPc, '신청현황.json'), body);
+  let 코드 = 0, 알릴때장부 = null;
+  const run = async () => { 알릴때장부 = 본(장부자리); return { code: 코드, out: '', err: '' }; };
+  const 돌림 = async () => (await 실행('contest-alert', {}, { ...deps, p, run })).결과;
+  assert.equal((await 돌림()).status, 'ok');
+  assert.deepEqual(알릴때장부, ledger, '알리기 전에 새 장부로 맞춘다');
+  const 넘긴자리 = path.join(p.exports, 'contest', '멈춤감시.json');
+  const 넘긴 = 본(넘긴자리);
+  assert.deepEqual([넘긴.schema, 넘긴.ledger], ['synk-contest-alerted/v1', crypto.createHash('sha256').update(body).digest('hex')]);
+  assert.ok(Number.isFinite(Date.parse(넘긴.at)));
+  assert.deepEqual(넘긴.sessions, { '급한공고:x': { 알린단계: '3일' }, 급한공고통: { 아침: '2026-12-25' }, '접수:e': 서버알림, '접수:g': 대신알림, '접수:b': { 준비끝: '2026-12-25T01:00:00.000Z' }, '접수:d': 대신알림 },
+    'PC가 대신 알린 단계는 서버의 것보다 나중일 때만 얹고(마감이 늘었으면 새 마감의 단계다), 세션 기록과 시각이 아닌 준비 끝은 넘기지 않는다');
+  const 못냄자리 = path.join(p.contestShare, '자격안됨.json');
+  assert.deepEqual(본(못냄자리).items.map((x) => [x.title, x.quote || null, x.manual === true]), [['학생 공모전', '대학생만 낼 수 있습니다', false], ['제3회 되살린 공모전 본선', '학생만', false], ['피시에서 뺀 공모전', null, true]],
+    'PC가 보낸 수동 판정이 있으면 서버에 남아 있던 옛 수동 줄은 쓰지 않는다');
+  assert.equal(require('../tools/lib/contest-eligibility.cjs').판정읽기(p.contest).items.피시에서뺀공모전.by, '수동', '사람이 PC에서 뺀 공고는 서버의 알림도 따른다');
+  assert.doesNotMatch(fs.readFileSync(못냄자리, 'utf8'), /사는 곳/, '신청자 조건이 드러나는 까닭 글은 싣지 않는다');
+  if (process.platform !== 'win32') for (const f of [넘긴자리, 못냄자리]) assert.equal(fs.statSync(f).mode & 0o777, 0o640);
+  // 다 보내지 못한 회차는 기록의 시각을 새로 적지 않아, 이어지면 PC가 맡는다. 일부는 나갔을 수 있어 알린 단계는 넘긴다
+  코드 = 1;
+  write(path.join(p.contest, '멈춤감시.json'), JSON.stringify({ sessions: { '접수:f': { 알린단계: '24시간' } } }));
+  assert.equal((await 돌림()).status, 'failed');
+  assert.deepEqual([본(넘긴자리).at, 본(넘긴자리).sessions['접수:f']], [넘긴.at, { 알린단계: '24시간' }]);
+  fs.rmSync(넘긴자리);
+  assert.equal((await 돌림()).status, 'failed');
+  assert.equal(fs.existsSync(넘긴자리), false);
+  // 받은 장부가 없거나 꼴이 틀리면 앞 장부로 알린다. 꼴이 틀린 것은 회차를 실패로 남겨 모르고 지나지 않게 한다
+  코드 = 0;
+  for (const [글, 끝] of [[null, 'ok'], ['{', 'failed'], ['', 'failed'], [JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger: { items: [] } }), 'failed']]) {
+    if (글 === null) fs.rmSync(받은자리); else write(받은자리, 글);
+    assert.equal((await 돌림()).status, 끝, String(글));
+    assert.deepEqual([알릴때장부, 본(넘긴자리).ledger], [ledger, null]);
+  }
+  // 받은 자리를 읽지 못하면 알림은 보내되 회차를 실패로 남긴다
+  fs.rmSync(받은자리);
+  fs.mkdirSync(받은자리);
+  const 막힘 = await 돌림();
+  assert.equal(막힘.status, 'failed');
+  assert.match(막힘.error, /신청 장부를 맞추지 못했다/);
+  assert.ok(fs.existsSync(넘긴자리));
+});
+
 test('gcs토큰: 메타데이터 헤더로 받고, 실패하면 토큰 없이 던진다', async () => {
   const { 토큰받기, 주소 } = await imp('tools/서버자동화/bin/gcs토큰.mjs');
   const seen = [];
@@ -842,8 +902,10 @@ test('받기: 자격판정은 by 수동을 늘 지키고 그 밖은 checkedAt이
     b: { status: '안 됨', by: '카본', checkedAt: '2026-12-04T00:00:00Z' },
     c: { status: '안 됨', by: '카본', checkedAt: '2026-12-02T00:00:00Z' },
     e: { status: '확인 필요', by: '카본', checkedAt: '2026-12-04T00:00:00Z' },
+    f: { status: '안 됨', by: '수동', checkedAt: '2026-12-04T00:00:00Z' },
   } };
   const r = 받기.자격합치기(로컬, 서버);
+  assert.equal(r.값.items.f, undefined, 'PC에서 거둔 수동 판정이 서버에서 되돌아오지 않는다');
   assert.equal(r.값.items.a.by, '수동');
   assert.equal(r.값.items.a.status, '안 됨');
   assert.equal(r.값.items.b.status, '안 됨');
@@ -1147,6 +1209,10 @@ test('GA1 · GA2 · GA10 · GB3 · GB5 서버준비.sh: exports · repo · /etc 
   assert.match(prep, /os\.fchmod\(fd, mode\)/);
   // GB5: repo는 2750(그룹 쓰기 없음)
   assert.match(prep, /^d \$ROOT\/repo 2750 synk-ops \$SHARED -$/m);
+  // 12-25: PC 받기 열쇠는 신청 장부를 두는 inbox-pc에만 쓰고, 수집 서버 화면은 contest-share만 읽는다
+  assert.match(prep, /^d \$ROOT\/inbox-pc 2750 \$PULL_USER synk-ops -$/m);
+  assert.equal([...prep.matchAll(/^d \S+ \d{4} \$PULL_USER /gm)].length, 1);
+  assert.match(prep, /^d \$ROOT\/contest-share 2750 synk-ops \$screen_group -$/m);
   assert.match(prep, /chmod -R g-w,g\+rX,o-rwx "\$repo"/);
   assert.doesNotMatch(prep, /core\.sharedRepository group/);
   // GA2: /etc/synk-ops 0750 root:공유 그룹, secrets 0700 root, 꺼짐 표시 0644 root:root
@@ -3670,7 +3736,7 @@ test('GA5 · GA6 받기: 서버 읽기 프로그램(내보내기읽기.py)을 �
   write(path.join(root, 'path', '2026-12-04', '원문대조_0320.json'), '{"ok":1}');
   write(path.join(root, 'secret', 'x.json'), '{"no":1}');
   write(path.join(d, 'outside.json'), '{"no":2}');
-  const go = (req) => JSON.parse(spawnSync(python, ['-I', path.join(OPS, 'bin', '내보내기읽기.py')], { input: typeof req === 'string' ? req : JSON.stringify(req), encoding: 'utf8', env: { ...process.env, SYNK_OPS_EXPORTS_DIR: root, PYTHONUTF8: '1' } }).stdout);
+  const go = (req) => JSON.parse(spawnSync(python, ['-I', path.join(OPS, 'bin', '내보내기읽기.py')], { input: typeof req === 'string' ? req : JSON.stringify(req), encoding: 'utf8', env: { ...process.env, SYNK_OPS_EXPORTS_DIR: root, SYNK_OPS_PC_INBOX: path.join(d, 'inbox-pc'), PYTHONUTF8: '1' } }).stdout);
   const 목록 = go({ mode: 'list', root: d });
   assert.deepEqual(목록.entries.map((e) => e.rel).sort(), ['channel-followers/delta.jsonl', 'path/2026-12-04/원문대조_0320.json'], '정한 칸만 · 요청의 root는 무시');
   const 본문 = go({ mode: 'read', rels: ['channel-followers/delta.jsonl', 'secret/x.json', '../outside.json', 'path/../../outside.json'] });
@@ -3678,6 +3744,60 @@ test('GA5 · GA6 받기: 서버 읽기 프로그램(내보내기읽기.py)을 �
   assert.deepEqual(본문.files.slice(1).map((f) => f.error), ['BAD_PATH', 'BAD_PATH', 'BAD_PATH']);
   assert.deepEqual(go('import os; os.system("x")'), { error: 'BAD_REQUEST' }, '코드는 받지 않는다');
   assert.deepEqual(go({ mode: 'exec' }), { error: 'BAD_REQUEST' });
+  // 쓰는 것은 신청 장부 한 장뿐이다. 이름과 자리는 서버가 정하고, 꼴이 틀리면 앞 장부를 그대로 둔다(12-25)
+  const 장부 = (ledger) => JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger, 접수: {}, 수동: {} });
+  const body = 장부({ items: [{ id: 'a', name: '가 공모' }] });
+  assert.deepEqual(go({ mode: 'ledger', body }), { error: 'LEDGER_INBOX_MISSING' });
+  fs.mkdirSync(path.join(d, 'inbox-pc'));
+  assert.deepEqual(go({ mode: 'ledger', body, name: '../x.json', dir: d }), { size: Buffer.byteLength(body), sha256: crypto.createHash('sha256').update(body).digest('hex') });
+  for (const 틀린 of ['{', '[]', 장부({ items: [] }), 장부({ items: [{ id: 'a' }, '글'] }), JSON.stringify({ ledger: { items: [{ id: 'a' }] } })]) assert.deepEqual(go({ mode: 'ledger', body: 틀린 }), { error: 'LEDGER_INVALID' }, 틀린);
+  assert.deepEqual(go({ mode: 'ledger', body: { items: [] } }), { error: 'BAD_REQUEST' });
+  assert.deepEqual(go({ mode: 'ledger', body: 장부({ items: [{ id: 'a', note: 'x'.repeat(2 * 1024 * 1024) }] }) }), { error: 'LEDGER_TOO_LARGE' });
+  assert.deepEqual(fs.readdirSync(path.join(d, 'inbox-pc')), ['신청현황.json'], '임시 파일이 남지 않는다');
+  assert.equal(fs.readFileSync(path.join(d, 'inbox-pc', '신청현황.json'), 'utf8'), body);
+  assert.ok(go({ mode: 'ledger', body: 장부({ items: [{ id: 'a' }, { name: '번호 없음' }, { id: 3 }] }) }).sha256, '번호가 빠진 한 줄 때문에 장부 전체를 거절하지 않는다');
+});
+
+test('받기: 서버의 알린 기록을 두고, 신청 장부가 바뀌었을 때만 서버에 올려 둔다(12-25)', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const d = tmp(t, 'recv-contest');
+  const 지원사업 = path.join(d, '지원사업');
+  const 장부쓰기 = (items) => write(path.join(지원사업, '신청현황.json'), JSON.stringify({ items }));
+  장부쓰기([{ id: 'a', name: '가 공모' }]);
+  write(path.join(지원사업, '멈춤감시.json'), JSON.stringify({ sessions: { '접수:a': { 준비끝: '2026-12-25T01:00:00.000Z', 이름: '가 공모' }, '접수:b': { 알린단계: '24시간', 알린단계마감: '2026-12-26T01:00:00.000Z', 알린때: '2026-12-25T02:00:00.000Z', 알린점검: ['동의서 누락'] },
+    '접수:c': { 세션글단계: '24시간' }, '급한공고:x': { 알린단계: '3일' } } }));
+  const 뺀것 = { title: '직접 뺀 공모', status: '안 됨', by: '수동' };
+  write(path.join(지원사업, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items: { 직접뺀공모: 뺀것, 자동: { title: '자동', status: '안 됨', by: '카본' } } }));
+  const rel = 'contest/멈춤감시.json';
+  const 서버 = { 있음: true, ledger: null, 답: null }, 올림 = [];
+  const 읽기 = (짐) => {
+    const buf = Buffer.from(JSON.stringify({ schema: 'synk-contest-alerted/v1', at: '2026-12-25T06:05:00.000Z', ledger: 서버.ledger, sessions: { '급한공고:x': { 알린단계: '1일' } } }));
+    if (짐.mode === 'list') return { present: true, entries: 서버.있음 ? [{ rel, size: buf.length, mtime: 1 }] : [] };
+    if (짐.mode === 'read') return { files: [{ rel, size: buf.length, mtime: 1, sha256: crypto.createHash('sha256').update(buf).digest('hex'), body: buf.toString('base64') }] };
+    올림.push(JSON.parse(JSON.parse(받기.원격요청(짐)).body));
+    서버.ledger = crypto.createHash('sha256').update(짐.body).digest('hex');
+    return 서버.답 || { sha256: 서버.ledger };
+  };
+  const 돌림 = (더 = {}) => 받기.받기({ 작업본: path.join(d, 'repo'), 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 지원사업, 읽기, ...더 });
+  assert.equal((await 돌림({ 미리보기: true })).요약.신청장부, '올려 둘 것');
+  assert.equal(올림.length, 0, '미리 보기는 올리지 않는다');
+  const r = await 돌림();
+  assert.deepEqual([r.코드, r.요약.신청장부], [0, '올려 둠'], r.알림.join(' '));
+  assert.deepEqual(올림, [{ schema: 'synk-contest-ledger/v1', ledger: { items: [{ id: 'a', name: '가 공모' }] },
+    접수: { a: { 준비끝: '2026-12-25T01:00:00.000Z' }, b: { 알린단계: '24시간', 알린단계마감: '2026-12-26T01:00:00.000Z', 알린때: '2026-12-25T02:00:00.000Z' } }, 수동: { 직접뺀공모: 뺀것 } }]);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(지원사업, '멈춤감시_서버.json'), 'utf8')).sessions['급한공고:x'].알린단계, '1일');
+  assert.equal((await 돌림()).요약.신청장부, undefined, '서버가 같은 장부를 쓰면 다시 올리지 않는다');
+  장부쓰기([{ id: 'a', name: '가 공모' }, { id: 'b', name: '나 공모' }]);
+  서버.답 = { sha256: '다름' };
+  const 틀림 = await 돌림();
+  assert.equal(틀림.코드, 1);
+  assert.match(틀림.알림.join(' '), /신청 장부를 서버에 올려 두지 못했습니다\(LEDGER_MISMATCH\)/);
+  assert.equal(올림.length, 2);
+  // 알린 기록을 내보내지 않는 옛 서버에는 올리지 않는다
+  Object.assign(서버, { 있음: false, ledger: null, 답: null });
+  장부쓰기([{ id: 'c', name: '다 공모' }]);
+  assert.equal((await 돌림()).코드, 0);
+  assert.equal(올림.length, 2);
 });
 
 test('GB2: --주노드설치는 자동화 노드 check-ingest를 먼저 통과해야 주 노드를 바꾸고, ingest 키가 실패하면 주 노드 내보내기를 끈 채 둔다', async () => {

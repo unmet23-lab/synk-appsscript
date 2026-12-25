@@ -24,6 +24,8 @@ const { atomicJson } = require('./backup-primitives.cjs');
 const { 주소, 사이트, 모음사이트, 본문 } = require('./grok-contests.cjs');
 
 const 판정파일 = '자격판정.json';
+const 수동파일 = '자격판정_수동.json'; // 자동화 서버에만 있다. PC에서 사람이 넣은 판정을 장부와 함께 받아 둔다(서버자동화/lib/작업.mjs 장부받기)
+const 가린것 = new WeakMap(); // 읽은 판정 → 수동파일에서 얹은 줄에 가려진 자동 판정. 저장할 때 되돌려 놓는다
 const 조건파일 = '신청자조건.json';
 const 다시확인일 = 7;
 const model = 'gemini-4-carbon';
@@ -46,16 +48,28 @@ function 조건읽기(folder) {
 }
 
 function 판정읽기(folder) {
-  const file = path.join(folder, 판정파일);
-  if (!fs.existsSync(file)) return { schema: 'synk-contest-eligibility-v1', items: {} };
-  const value = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
-  if (value.schema !== 'synk-contest-eligibility-v1' || typeof value.items !== 'object' || !value.items) {
-    throw Error('자격판정.json의 형식이 맞지 않습니다.');
-  }
-  return value;
+  const 읽기 = (이름) => {
+    const file = path.join(folder, 이름);
+    if (!fs.existsSync(file)) return { schema: 'synk-contest-eligibility-v1', items: {} };
+    const value = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    if (value.schema !== 'synk-contest-eligibility-v1' || typeof value.items !== 'object' || !value.items) throw Error(`${이름}의 형식이 맞지 않습니다.`);
+    return value;
+  };
+  const 판정 = 읽기(판정파일);
+  if (!fs.existsSync(path.join(folder, 수동파일))) return 판정;
+  // 이 파일이 있으면 사람이 넣은 판정은 여기에 적힌 것이 전부다. 판정파일에 남은 수동 줄은 PC에서 이미 거둔 것일 수 있어 쓰지 않는다(12-25 검수).
+  const 수동 = 읽기(수동파일).items;
+  for (const [k, v] of Object.entries(판정.items)) if (v?.by === '수동') delete 판정.items[k];
+  가린것.set(판정, Object.keys(수동).map(k => [k, 판정.items[k]]));
+  Object.assign(판정.items, 수동);
+  return 판정;
 }
 
-function 판정저장(folder, 판정) { atomicJson(path.join(folder, 판정파일), 판정); }
+function 판정저장(folder, 판정) {
+  const items = { ...판정.items };
+  for (const [k, 자동] of 가린것.get(판정) || []) if (자동) items[k] = 자동; else delete items[k];
+  atomicJson(path.join(folder, 판정파일), { ...판정, items });
+}
 
 /** 이 공고의 판정. 열쇠가 같거나, 사람이 넣은 제목 조각이 공고 제목에 들어 있으면 그 판정이다. */
 function 판정찾기(판정, 제목) {
@@ -443,8 +457,8 @@ async function 자격확인본(folder, 후보, { fetchPage, carbon, budgetMs = 6
     // 공식 원문을 앞에, 모음 사이트를 뒤에 둔다.
     주소들.sort((a, b) => Number(모음사이트.test(사이트(a))) - Number(모음사이트.test(사이트(b))));
     const 날 = 남은날(v?.공고?.마감 || c.마감);
-    // 차례: 처음 보는 공고 → 마감 7일 안쪽 → 다시 볼 「확인 필요」 → 운영 조건만 채울 옛 판정. 같은 차례 안에서는 마감이 이른 것부터.
-    const 차례 = !v ? 0 : 날 < 7 ? 1 : v.status === '확인 필요' ? 2 : 3;
+    // 차례: 처음 보는 공고 → 카본이 답하지 못해 아직 판정이 없는 공고 → 마감 7일 안쪽 → 다시 볼 「확인 필요」 → 운영 조건만 채울 옛 판정. 같은 차례 안에서는 마감이 이른 것부터.
+    const 차례 = !v ? 0 : v.retry === true && v.status === '확인 필요' ? 1 : 날 < 7 ? 2 : v.status === '확인 필요' ? 3 : 4;
     할것.push({ key: k, 제목: c.제목, url: 주소들[0] || '', 주소들, 차례, 날 });
   }
   할것.sort((a, b) => a.차례 - b.차례 || a.날 - b.날);

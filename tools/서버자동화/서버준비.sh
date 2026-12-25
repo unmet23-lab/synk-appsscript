@@ -15,6 +15,7 @@ ARGON_USER=synk-argon-ultra
 ARGON_NODE=/opt/synk-argon-77yuhbs/bin/node
 SHARED=synk-ops-shared
 EXPORT_GROUP=synk-ops-export
+SCREEN_GROUP=synk-collect
 # PC 받기(받기.cjs) 전용 사용자(GA6). 내보내기 읽기 그룹에는 이 사용자 하나만 든다. 관리 사용자 synk는 그룹에서 뺀다.
 PC_READER=synk
 PULL_USER=synk-ops-pull
@@ -156,11 +157,14 @@ check_ingest() {
 # 다른 사용자(other)에게는 아무 칸도 열지 않는다(뿌리의 통과 x만). exports/는 synk-ops 주인 · synk-ops-export 그룹 2750, 파일 0640(GPT GA1).
 # repo/는 synk-ops만 쓰고 synk-argon-ultra는 공유 그룹으로 읽기만 한다(2750, GPT GB5). /etc/synk-ops는 0750 root:공유 그룹으로 열어
 # 서비스 사용자가 off · off.install(0644)을 읽게 하고, 비밀값은 secrets/(0700 root)에만 둔다(GPT GA2).
+# inbox-pc/는 PC 받기 열쇠(synk-ops-pull)가 신청 장부 한 장을 올려 두는 자리다. 이 사용자가 쓸 수 있는 곳은 여기뿐이다(2026-12-25).
+# contest-share/는 수집 서버의 화면 만들기(synk-collect)가 읽는 자리다. 그 그룹에만 열고, 수집 서버가 없는 노드에서는 synk-ops 것으로 둔다(2026-12-25).
 ensure_dirs() {
-  local p
-  for p in "$ROOT" "$ROOT/repo" "$ROOT/state" "$ROOT/inbox" "$ROOT/data" "$ROOT/contest" "$ROOT/exports" "$ROOT/home-metrics" "$ROOT/node_modules" "$ETC" "$SECRETS" "$OPT"; do
+  local p screen_group=synk-ops
+  for p in "$ROOT" "$ROOT/repo" "$ROOT/state" "$ROOT/inbox" "$ROOT/inbox-pc" "$ROOT/data" "$ROOT/contest" "$ROOT/contest-share" "$ROOT/exports" "$ROOT/home-metrics" "$ROOT/node_modules" "$ETC" "$SECRETS" "$OPT"; do
     [ -L "$p" ] && die "고리가 끼어 있다: $p (손대지 않고 멈춤)"
   done
+  if getent group "$SCREEN_GROUP" >/dev/null; then screen_group=$SCREEN_GROUP; fi
   cat > /etc/tmpfiles.d/synk-ops.conf.new <<EOF
 # SYNK 서버 운영 자동화(tools/서버자동화/서버준비.sh가 쓴다). 고치지 말고 설치.mjs --실행으로 다시 쓴다.
 d $ROOT 0751 root $SHARED -
@@ -168,6 +172,7 @@ d $ROOT/repo 2750 synk-ops $SHARED -
 d $ROOT/state 3770 synk-ops $SHARED -
 d $ROOT/state/runs 3770 synk-ops $SHARED -
 d $ROOT/inbox 2750 synk-ops-ingest synk-ops -
+d $ROOT/inbox-pc 2750 $PULL_USER synk-ops -
 d $ROOT/data 2751 synk-ops $SHARED -
 d $ROOT/data/reaction-report 0750 synk-ops synk-ops -
 d $ROOT/data/site-visits 0750 synk-ops synk-ops -
@@ -180,6 +185,7 @@ d $ROOT/data/site-visits-ai 2770 synk-ops $SHARED -
 d $ROOT/home-metrics 0700 synk-ops synk-ops -
 d $ROOT/contest 2770 synk-ops $SHARED -
 d $ROOT/contest/그록공모전 2770 synk-ops $SHARED -
+d $ROOT/contest-share 2750 synk-ops $screen_group -
 d $ROOT/exports 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/site-visits 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/site-visits-ai 2750 synk-ops $EXPORT_GROUP 90d

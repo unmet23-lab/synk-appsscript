@@ -760,6 +760,77 @@ test('앱 예약: 실제 예약멈춤.js --json을 띄워 읽고, 상한을 넘�
   assert.deepEqual(답({ status: 3, stdout: '', stderr: '' }), { 상태: '모름', 이유: '결과를 읽지 못함(종료 3)' });
 });
 
+// GPT 앱 예약(tools/클로드예약/회차조회.js stalledTasks의 결과 꼴). 이름은 지어낸 것이고, 풀리는 때는 앱처럼 이 PC의 시각으로 적는다.
+const GPT멈춤 = (이름들, cause = 'usage', resetsAt = cause === 'usage' ? new Date(2026, 11, 27, 11, 10).getTime() : null) => 이름들.map((name) => ({ name, cause, resetsAt }));
+
+test('GPT 앱 예약: 빈손으로 끝나고 있으면 몇 개가 왜 멈췄는지 맨 앞에 한 줄 싣고, 없으면 조용하며, 못 읽었으면 그것을 알린다(12-25)', async () => {
+  const 환경 = 임시장환경('2026-12-25T00:00:00.000Z');
+  const sent = [];
+  let 받은때 = null;
+  const 점검 = (결과, 더 = {}) => 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+    gptAppTaskCheck: async ({ 지금 }) => { 받은때 = 지금.getTime(); return 결과; }, ...더 });
+  try {
+    const 열넷 = GPT멈춤(['새 문의 확인', '원문 확인과 갱신', '영상 제작', ...Array.from({ length: 11 }, (_, i) => `넷째부터 ${i}`)]);
+    const 멈춤 = await 점검({ unread: 0, tasks: 열넷 }, {
+      expiryCheck: () => [{ 글: 'acct1 무료 크레딧 D-7(2027-01-01)', 짧은글: 'acct1 D-7(01-01)', 별칭: 'acct1', 만료일: '2027-01-01', 표시: 'D-7' }] });
+    assert.deepEqual(멈춤.attentionIds, ['gpt-app-task-stalls', 'expiry-watch']);
+    assert.equal(받은때, 환경.now.getTime());
+    assert.ok(멈춤.text.startsWith('SYNK · 아침 점검\n- GPT 앱 예약 14개가 빈손으로 끝나고 있어요\n'
+      + '  까닭은 GPT 사용량이 다 찬 것이고 12월 27일 11시 10분에 풀려요. 멈춘 것: 새 문의 확인, 원문 확인과 갱신, 영상 제작 말고도 11개.\n'), 멈춤.text);
+
+    // 멈춘 것이 없는 날과 이 앱이 없는 PC(null)는 조용하다
+    for (const 결과 of [{ unread: 0, tasks: [] }, null]) assert.equal((await 점검(결과)).status, 'ok');
+
+    // 못 읽었으면 조용히 넘기지 않는다. 영어 오류는 옮기지 않는다
+    const 깨짐 = await 점검(null, { gptAppTaskCheck: () => { throw new Error('database is locked'); } });
+    assert.deepEqual(깨짐.attentionIds, ['gpt-app-task-watch']);
+    assert.match(깨짐.text, /- GPT 앱 예약이 멈췄는지 확인하지 못했어요\n {2}앱이 남긴 예약 기록을 열지 못했거나 기록의 형식이 바뀌었어요\./);
+    assert.doesNotMatch(깨짐.text, /database/);
+    const 못찾음 = await 점검({ unread: 2, tasks: [] });
+    assert.deepEqual(못찾음.attentionIds, ['gpt-app-task-watch']);
+    assert.match(못찾음.text, /2개는 앱에 남은 기록을 찾지 못해 확인하지 못했어요\./);
+
+    // 끄기 옵션과 주입이 없는 시험 실행에서는 이 PC의 앱 기록을 읽지 않는다
+    받은때 = null;
+    assert.equal((await 점검({ unread: 0, tasks: 열넷 }, { skipGptAppTaskCheck: true })).status, 'ok');
+    assert.equal(받은때, null);
+    assert.equal((await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true })).status, 'ok');
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('GPT 앱 예약: 까닭이 섞이거나 이미 풀렸어도 쉬운 말로 240자 안에 적고, 알림이 많은 날 남는 앞 60자에 까닭과 풀리는 때를 둔다(12-25)', () => {
+  const 지금 = new Date(2026, 11, 25, 9).getTime();
+  const 줄 = (tasks, unread = 0) => 아침점검.GPT앱예약이벤트({ unread, tasks }, 지금);
+  const 하나 = 줄(GPT멈춤(['새 문의 확인']));
+  assert.equal(하나.detail, '까닭은 GPT 사용량이 다 찬 것이고 12월 27일 11시 10분에 풀려요. 멈춘 것: 새 문의 확인.');
+  assert.ok(하나.detail.slice(0, 60).includes('12월 27일 11시 10분에 풀려요.'));
+
+  // 예약마다 풀리는 때가 다르면 늦은 때를, 이미 풀렸으면 지난 일로 적는다
+  assert.match(줄([...GPT멈춤(['가'], 'usage', new Date(2026, 11, 25, 15).getTime()), ...GPT멈춤(['나'])]).detail, /12월 27일 11시 10분에 풀려요/);
+  const 풀림 = 줄(GPT멈춤(['하루 한 번 도는 예약'], 'usage', new Date(2026, 11, 25, 8).getTime()));
+  assert.equal(풀림.title, 'GPT 앱 예약 1개가 빈손으로 끝났어요');
+  assert.match(풀림.detail, /^까닭은 GPT 사용량이 다 찼던 것이고 12월 25일 8시에 풀려 다음 차례부터 다시 돌아요\. /);
+  assert.match(줄(GPT멈춤(['가'], 'usage', null)).detail, /^까닭은 GPT 사용량이 다 찬 것이고 풀리는 때는 기록에 없어요\. /);
+  assert.match(줄(GPT멈춤(['가'], 'login')).detail, /^까닭은 GPT 앱 로그인이 풀린 것이라 앱에 다시 로그인해야 해요\. /);
+
+  const 섞임 = 줄([...GPT멈춤(['가', '나']), ...GPT멈춤(['다'], 'error')], 1);
+  assert.equal(섞임.title, 'GPT 앱 예약 3개가 빈손으로 끝나고 있어요');
+  assert.equal(섞임.detail, '까닭은 사용량(12월 27일 11시 10분에 풀려요) 2개, 다른 오류 1개예요. '
+    + '멈춘 것: 가, 나, 다. 1개는 앱에 남은 기록을 찾지 못해 확인하지 못했어요.');
+  // 알림이 많은 날 남는 앞 60자에도 까닭이 빠짐없이 들어 있다
+  assert.match(줄([...GPT멈춤(['가', '나']), ...GPT멈춤(['다'], 'plan'), ...GPT멈춤(['라'], 'login')]).detail.slice(0, 60), /^까닭은 사용량\(12월 27일 11시 10분에 풀려요\) 2개, 요금제 1개, 로그인 1개예요\./);
+
+  // 이름이 길고 까닭이 셋이면 보일 이름을 줄여 문장이 잘리지 않게 하고, 이름 속 기호는 옮기지 않는다
+  const 긴이름 = '아주 긴 이름을 가진 예약 · 원문 대조와 갱신과 확인 — 덧붙인 설명';
+  const 길게 = 줄([...GPT멈춤([긴이름, 긴이름]), ...GPT멈춤([긴이름], 'plan'), ...GPT멈춤([긴이름], 'login')], 3);
+  assert.ok(길게.detail.length <= 240, String(길게.detail.length));
+  assert.match(길게.detail, /멈춘 것: 아주 긴 이름을 가진 예약 원문 대조와 갱신과 확인, 아주 긴 이름을 가진 예약 원문 대조와 갱신과 확인 말고도 2개\. 3개는 [^.]+\.$/);
+  for (const x of [하나, 풀림, 섞임, 길게]) assert.doesNotMatch(x.title + x.detail, /[·—]|덧붙인/);
+});
+
 async function 허깅페이스시험(파일들, 확인) {
   const 환경 = 임시장환경();
   try {
@@ -1293,6 +1364,23 @@ test('한 통이 길어지는 날에는 AI 상담 글만 짧은 것으로 바꿔
   assert.ok(가득.length <= 3890, String(가득.length));
   assert.ok(가득.includes('짧은 상담 글') && !가득.includes('긴 상담 글'));
   assert.equal((가득.match(/^- 일반 /gm) || []).length, 8, '일반 경보 여덟 건이 밀려나지 않는다');
+});
+
+test('멈춘 것을 알리는 줄은 다른 줄에 밀리지 않고 앞에 오며, 모두 가득한 날에도 한 통 한도를 넘지 않는다(12-25)', () => {
+  const 줄 = (id, 더 = {}) => ({ id, needs_attention: true, title: `${id} 제목 ${'가'.repeat(100)}`, detail: '나'.repeat(240), ...더 });
+  const 일반 = Array.from({ length: 10 }, (_, i) => 줄(`g${i}`));
+  const 멈춤 = ['claude-sched-health', 'gcs-backup-health', 'sched-task-failures', 'outcome-watch', 'gpt-app-task-stalls'].map((id) => 줄(id));
+  const 차례 = (글) => [...글.matchAll(/^- (\S+) 제목/gm)].map((m) => m[1]);
+  const 앞에온다 = [...멈춤].reverse().map((x) => x.id);
+  const 본문 = 아침점검.본문만들기([...일반, ...멈춤], null);
+  assert.deepEqual(차례(본문), [...앞에온다, 'g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6']);
+  assert.match(본문, /그 밖에 3건 더 있어요\./);
+  assert.deepEqual(차례(아침점검.본문만들기([...일반, 멈춤[2]], null)), ['sched-task-failures', 'g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7'], '하나만 멈춘 날은 여덟 줄이 그대로 남는다');
+  const 영업 = ['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue', 'quote-follow', 'ai-consult'].map((id) => 줄(id, { title: '영업'.repeat(75), longDetail: '다'.repeat(600) }));
+  const 날 = Array.from({ length: 8 }, (_, i) => ({ id: i ? `t${i}` : 'track-due-older', kind: 'track_due', title: '남은 일'.repeat(40), detail: '라'.repeat(120) }));
+  const 가득 = 아침점검.본문만들기([...영업, { id: 'marketing-play-scoreboard', title: '월요일 성적표', detail: '길별 실적'.repeat(200) }, ...일반, ...멈춤, ...날], { 예약: '백업' }, '실적'.repeat(150));
+  assert.ok(가득.length <= 4096, String(가득.length));
+  assert.equal((가득.match(/^- (gpt-app-task-stalls|outcome-watch|sched-task-failures|gcs-backup-health|claude-sched-health) /gm) || []).length, 5);
 });
 
 test('첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「오늘 보낼 것 N건」과 승인함 주소를 맨 앞에 싣고, 점검이 깨져도 아침 점검은 끝까지 간다(12-14)', async () => {
