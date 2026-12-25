@@ -105,7 +105,7 @@ const 숨은양식 = 틀(`<form action="/접수" onsubmit="event.stopPropagation
 
 /** 검은 방 위에 흰 방이 미닫이처럼 반쯤 덮인 화면. 손님이 옆으로 굴릴 수 없는 판이라 도구가 굴려 놓으면 글과 단추가 잘려 보인다. */
 const 미닫이 = 틀(`<main id="판" class="방"><section class="방 검은"><canvas role="button" tabindex="-1" aria-label="꾹 눌러 채우기" class="방"></canvas><p>채울수록 잔이 맞춰져요</p><a href="#잔" onclick="판.dataset.곳='잔';this.previousElementSibling.textContent='꾹 누르면 차고 떼면 멈춰요'">한 잔 채우기</a></section>
-<section class="방 흰"><div role="button" tabindex="-1" aria-label="사진 찍기" class="방 사진"></div><p>찍을수록 렌즈가 맞춰져요</p><a href="#컷" onclick="판.dataset.곳='컷';this.previousElementSibling.textContent='눈을 크게 떠 보세요'">한 컷 찍기</a></section></main>`,
+<section class="방 흰"><div role="button" tabindex="-1" aria-label="사진 찍기" class="방 사진" onclick="this.nextElementSibling.textContent='한 장 찍었어요'"></div><p>찍을수록 또렷해져요</p><a href="#컷" onclick="판.dataset.곳='컷';this.previousElementSibling.textContent='눈을 크게 떠 보세요'">한 컷 찍기</a></section></main>`,
 '<style>html,body{height:100%;overflow:hidden}.방{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}.방>p,.방>a{position:absolute;left:20px;bottom:90px;margin:0;width:max-content}.방>a{bottom:40px}.검은{background:#0a0a0a;color:#fff}.검은 a{color:#fff}.흰{background:#fff;transform:translate(50vw,0)}.사진{width:50vw}[data-곳=잔] .흰{transform:translate(100vw,0)}[data-곳=컷] .흰{transform:none}</style>');
 
 const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/미닫이', 미닫이], ['/주소양식', 주소양식], ['/숨은양식', 숨은양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],

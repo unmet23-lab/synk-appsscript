@@ -192,8 +192,11 @@ class 걸음 {
     this.page.on('dialog', (d) => { this.사건.push('알림창'); (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => {}); });
     this.page.on('download', (d) => { this.사건.push('받기'); d.cancel().catch(() => {}); });
     this.context.on('page', (p) => { p.close().catch(() => {}); }); // 새 창은 연 것만 알면 된다. 연 줄은 손님눈과 아래의 요청이 적는다
-    const 본요청 = new Set(); // 스스로 되풀이하는 요청은 누른 반응이 아니다
-    this.context.on('request', (q) => { if (/fetch|xhr|document|media/.test(q.resourceType()) && !본요청.has(q.url())) { 본요청.add(q.url()); this.사건.push('요청'); } });
+    const 본요청 = new Set(); // 스스로 되풀이해 받아 오는 것은 누른 반응이 아니다. 쪽이나 틀을 옮기는 것은 같은 주소라도 반응이다
+    this.context.on('request', (q) => {
+      if (q.isNavigationRequest() || (/fetch|xhr|media/.test(q.resourceType()) && !본요청.has(q.url()))) this.사건.push('요청');
+      본요청.add(q.url());
+    });
     // 붙잡은 요청에 준 답이 화면의 기대와 달라 나는 오류는 우리 탓이라 세지 않는다
     const 우리탓 = () => this.결과.가로챔.length > 0 && !this.길걷는중;
     this.page.on('pageerror', (e) => { if (!우리탓()) this.흠({ 종류: '화면 오류', 글: 한줄(e) }); });
