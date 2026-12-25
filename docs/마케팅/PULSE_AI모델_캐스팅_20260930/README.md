@@ -83,6 +83,24 @@
 
 - 고객 앱과 명단 맞추기(11-02, PULSE 고객 검토 뒤 고침): 공개 캐스팅북 명단과 고객 앱 모델 고르기 명단이 어긋나, 앱에 없는 모델을 고른 고객이 자기 프로젝트에서 그 모델을 못 골랐다. 앱 카탈로그에 빠진 모델을 이 명단 순서 · 인상 · 헤어 · 목소리 · 룩 · 장면 이름 그대로 더했고, 자산(대표 사진 · 사진 · 목소리)은 `site/`의 바이트 복사다(라이브 synk.im/pulse/casting과 sha256 같음). 회사 서버의 공개 목록과 제작 설계 검사는 이제 카탈로그에서 읽으므로, 다음에 모델을 더하면 `casting-catalog.mjs`와 자산만 고친다. 명단과 앱 카탈로그가 어긋나면 `tests/pulse-casting-code.test.mjs`가 잡는다 — 캐스팅북을 먼저 올릴 때는 그 시험의 `APP_PENDING`에 코드를 적고, 앱에 넣으면 지운다.
 
+<a id="disclosure-20261225"></a>
+
+## 08 가상인물 표시 안내의 기준 (2026-12-25 확인)
+
+화면의 08번 칸은 아래 기준을 짧은 할 일로 옮긴 것이다. 매체 이름과 메뉴 이름은 자주 바뀌니 문구를 고칠 때 원문을 다시 연다.
+
+| 곳 | 화면이 따르는 기준 | 원문 |
+|---|---|---|
+| 한국 광고 | 가상인물이 추천하거나 보증하면 가상인물임을 알아보기 쉽게 밝혀야 한다. 사진과 영상은 인물이 나오는 동안 가까운 자리에, 글은 제목이나 첫머리에 적는 것이 지침이 든 예다. 표시했어도 해 본 적 없는 사용 경험처럼 말하면 안 된다(2026-06-01). 의견 없이 배경으로만 나오는 인물은 대상이 아니라는 안내서 초안이 있으나 확정되지 않았다(2026-10-22) | [공정위 보도자료](https://www.ftc.go.kr/www/selectBbsNttView.do?pageUnit=10&pageIndex=1&searchCnd=all&key=12&bordCd=3&searchCtgry=01%2C02&nttSn=47547), [안내서 초안](https://www.ftc.go.kr/www/selectBbsNttView.do?key=12&bordCd=3&nttSn=48140) |
+| 식품, 화장품 | AI로 만든 의사, 약사, 교수가 추천하는 것으로 오인하게 하면 표시해도 금지다(2026-11-27) | [식약처](https://www.mfds.go.kr/brd/m_99/view.do?seq=50564) |
+| 메타 | 일반 게시물과 릴스는 「AI 레이블 추가」, 광고는 광고 관리자에 AI 사용 항목이 나오면 체크한다 | [일반 게시물](https://transparency.meta.com/ko-kr/enforcement/taking-action/transparency-for-ai-generated-media/), [광고](https://www.facebook.com/business/help/1010479435004531?locale=ko_KR) |
+| 유튜브 | 올릴 때 「속성」의 「AI 사용」에서 「예」 | [도움말](https://support.google.com/youtube/answer/14328491?hl=ko) |
+| 틱톡 | 광고 관리자에서 「이 광고 콘텐츠는 AI 생성 콘텐츠입니다」를 켠다 | [도움말](https://ads.tiktok.com/resources/help/article/add-disclaimers-to-ads?lang=ko) |
+| 네이버 쇼핑 | 섬네일은 그림 안에, 상세페이지는 그림 안이나 가장 가까운 자리에 AI 활용을 적는다. 의료기기, 건강기능식품, 유아식품, 신선식품, 의약외품은 AI로 만든 상품 이미지를 쓰는 것부터 제한된다고 보도됐다 | [표시 자리](https://v.daum.net/v/yeaHDbb0Zi), [제한 품목](https://v.daum.net/v/20260722060501990) |
+| 쿠팡 | 대표 이미지는 흰 배경에 상품만, 모델 컷은 추가 이미지와 상세페이지. AI 표시는 권고다 | [대표 이미지](https://sellernow.co.kr/post/507500), [AI 표시](https://zdnet.co.kr/view/?no=20260804174801) |
+| 아마존 | 파일에 `contains-synthetic-performer` 태그를 넣거나 A+ 콘텐츠 관리자에서 「AI-generated people」을 체크한다 | 판매자 도움말(2026-06) |
+| 해외 | 뉴욕은 광고 안에 눈에 띄게(2026-06-09), 캘리포니아는 영상과 음성 광고에 분명하게(2027-01-01), 유럽연합은 늦어도 처음 보는 순간에(2026-08-02) 밝힌다. 「AI 기본법」의 표시 의무는 AI 서비스를 제공하는 쪽에 있어 광고 안내에는 쓰지 않는다 | [뉴욕](https://www.nysenate.gov/legislation/laws/GBS/396-B), [캘리포니아](https://www.manatt.com/insights/newsletters/client-alert/california-joins-new-york-in-requiring-disclosure-of-synthetic-performers-in-advertising), [유럽연합](https://digital-strategy.ec.europa.eu/en/faqs/transparency-obligations-under-article-50-ai-act) |
+
 ## 남은 것
 
 - 모델을 더할 때: `plan-concept-v3.cjs` 후보에서 사용자가 고르면 `roster-v2.json`·`voices.json`에 더하고 `plan-set-v2.cjs` → `gen-gemini.cjs` → (웃음 컷 눈 위치를 재서 `hover-align.json`에 더하고 `python make-hover.py`) → `node build-site.cjs` 순서로 만든다. 10대 후보(상큼·지적)는 아직 아무도 고르지 않았다.
