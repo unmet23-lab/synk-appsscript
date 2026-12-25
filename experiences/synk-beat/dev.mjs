@@ -13,6 +13,7 @@ const inside = (base, rel) => { const p = path.resolve(base, `.${path.posix.norm
 export function find(url) {
   if (url === '/') return path.join(HERE, 'index.html');
   if (url.startsWith('/fonts/')) return FONTS[url.slice(7)] ? path.join(ROOT, FONTS[url.slice(7)]) : null;
+  if (url === '/synk-home-v2/public/assets/v13/fonts/SUIT.woff2') return path.join(ROOT, FONTS['SUIT.woff2']);      // index.html이 부르는 제자리. 파일로 열어도, 서버로 열어도 같은 서체다
   if (url.startsWith('/synk-games/')) return inside(path.join(ROOT, 'experiences/synk-games'), url.slice(11));
   if (url === '/qa-robot.mjs') return path.join(HERE, 'qa/robot.mjs');
   if (/^\/(build|qa|tests)\//.test(url)) return null;
