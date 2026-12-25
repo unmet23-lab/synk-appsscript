@@ -117,6 +117,9 @@ test('돈 탭의 줄은 볼 것이 생겼을 때만 서고, 셈하지 못할 때
   const gave = week(0, 0);
   gave.last.back = 50000;
   assert.equal(see({ week: gave }).week, '지난주에는 건넨 주문 없이 50,000원을 돌려드렸습니다');
+  // 그 앞 주에 건넨 주문이 있어도 지난주에 있던 일은 환불이다
+  gave.prior.count = 2;
+  assert.equal(see({ week: gave }).week, '지난주에는 건넨 주문 없이 50,000원을 돌려드렸습니다');
   assert.deepEqual([week(2, 2), week(1, 3), week(0, 0)].map(M.weekSay), ['지난주에 2건 건넸고, 그 앞 주와 같습니다', '지난주에 1건 건넸고, 그 앞 주보다 2건 적습니다', '지난 두 주에는 건넨 주문이 없습니다']);
   assert.deepEqual([goal({ needed: 0 }), goal({ missing: 2, profit: null, needed: null }), goal({ needed: null, unit: null }), goal({ needed: null, unit: -100 }), null].map(M.goalSay),
     ['이번 달 목표를 채웠습니다', '비용을 적지 않은 주문이 2건 있어 셈하지 못했습니다', '이번 달에 건넨 주문이 아직 없어, 한 건에 얼마가 남는지 적어 주셔야 합니다', '한 건에 남는 돈이 없어 셈하지 못했습니다', '한 달에 남기고 싶은 돈을 적으면 주문이 몇 건 더 필요한지 셈합니다']);
@@ -236,8 +239,8 @@ test('나눠 받기는 본체와 같은 금액으로 나누고, 날이 된 회�
   const full = M.orderPlan(M.rowOf(work([{ ...due, rework: { free: 1, price: 10000, used: 2, corrections: [] } }]), 'due'), w);
   assert.deepEqual([full.side.map(b => b.label), full.more[0].label], [['다르게 받았어요', '추가 수정비 10,000원 견적에 넣기'], '받을 날 바꾸기'], '곁에는 둘까지만 서고 넘친 것은 「더 하기」의 맨 위로 간다');
   assert.deepEqual(M.orderTable(own, w).filter(x => /%$|남은/.test(x[0])), [['남은 돈', '1,000,000원'], ['계약금 30%', '300,000원, 오늘 받기로 함'], ['잔금 70%', '700,000원, 12월 24일 목요일에 받기로 함']]);
-  // 금액이 바뀌기 전에 다 받은 계약금은 처음 정한 비율이 더는 맞지 않으므로 받은 돈만 보인다
-  assert.deepEqual(M.orderTable({ ...own, payments: [{ ...own.payments[0], left: 0, closed: true }, { ...own.payments[1], amount: 900000, left: 900000 }] }, w).filter(x => /^계약금|^잔금/.test(x[0])), [['계약금', '300,000원, 받음'], ['잔금 70%', '900,000원, 12월 24일 목요일에 받기로 함']]);
+  // 금액이 바뀌기 전에 다 받은 회차를 그대로 두면 나머지도 처음 정한 비율이 아니므로, 비율은 빼고 돈만 보인다
+  assert.deepEqual(M.orderTable({ ...own, payments: [{ ...own.payments[0], left: 0, closed: true }, { ...own.payments[1], amount: 900000, left: 900000 }] }, w).filter(x => /^계약금|^잔금/.test(x[0])), [['계약금', '300,000원, 받음'], ['잔금', '900,000원, 12월 24일 목요일에 받기로 함']]);
   assert.deepEqual([M.planStart(due, today).three, M.planStart(due, today).first, M.planStart(due, today).lastOn], [false, '30', '2026-12-24'], '고칠 때는 적어 둔 회차에서 연다');
 });
 test('조건을 바꾸는 주문은 앞 약속을 그대로 두고, 바꾼 조건과 답할 단추를 함께 보인다', () => {

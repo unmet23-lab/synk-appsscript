@@ -379,7 +379,9 @@ export function orderTable(r, w) {
   if (int(r.paid) !== null) t.push(['받은 돈', `${won(r.paid)}${credited ? `, 예치금에서 쓴 ${won(credited)} 포함` : ''}`]);
   if (back) t.push(['돌려드린 돈', won(back)]);
   if (live(r) && (r.own ? int(r.paid) !== null : int(r.balance) !== null)) t.push(['남은 돈', restOf(r) > 0 ? `${won(restOf(r))}${r.due && !list(r.payments).length ? `, ${onDay(r.due, today)} 받기로 함` : ''}` : '없음']);
-  for (const x of list(r.payments)) t.push([x.closed ? x.label : `${x.label} ${x.rate}%`, `${won(x.amount)}, ${x.left === 0 ? '받음' : `${onDay(x.date, today)} 받기로 함${x.left < x.amount ? `, 남은 ${won(x.left)}` : ''}`}`]);
+  // 받은 회차를 그대로 두고 금액을 바꾼 주문은 나머지도 처음의 비율이 아니다
+  const kept = list(r.payments).some(x => x.closed);
+  for (const x of list(r.payments)) t.push([kept ? x.label : `${x.label} ${x.rate}%`, `${won(x.amount)}, ${x.left === 0 ? '받음' : `${onDay(x.date, today)} 받기로 함${x.left < x.amount ? `, 남은 ${won(x.left)}` : ''}`}`]);
   if (r.rework) t.push(['고친 횟수', reworkSay(r.rework)]);
   if (cost !== null) t.push(['든 비용', `${won(cost)}, ${cost > r.amount ? `${won(cost - r.amount)} 모자람` : `${won(r.amount - cost)} 남음`}`]);
   if (int(r.hourly) !== null) t.push(['한 시간에 번 돈', r.hourly < 0 ? `${won(-r.hourly)} 손해` : won(r.hourly)]);
@@ -496,7 +498,8 @@ export function goalSay(g) {
 const backOf = k => (k.last.back || 0) + (k.prior.back || 0);
 export function weekSay(k) {
   const n = k.last.count - k.prior.count;
-  if (!k.last.count && !k.prior.count) return k.last.back ? `지난주에는 건넨 주문 없이 ${won(k.last.back)}을 돌려드렸습니다` : '지난 두 주에는 건넨 주문이 없습니다';
+  if (!k.last.count && k.last.back) return `지난주에는 건넨 주문 없이 ${won(k.last.back)}을 돌려드렸습니다`;
+  if (!k.last.count && !k.prior.count) return '지난 두 주에는 건넨 주문이 없습니다';
   return `지난주에 ${num(k.last.count)}건 건넸고, 그 앞 주${n ? `보다 ${num(Math.abs(n))}건 ${n > 0 ? '많습니다' : '적습니다'}` : '와 같습니다'}`;
 }
 /* 본체는 금액대마다 「기본」과 「급행」을 붙여 나눈다. 급행 견적이 없으면 나눌 까닭이 없으니 금액대만 보인다 */
