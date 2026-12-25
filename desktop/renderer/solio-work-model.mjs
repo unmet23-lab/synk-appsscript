@@ -600,7 +600,7 @@ export const LINES = 7;
 export const quoteFrom = (o, [main, ...rest] = linesOf(o).filter(l => !l.automatic)) => ({ ...blankQuote(), source: str(o.source) || '직접 접수', item: str(main.item), price: String(o.tier?.regular ?? main.price ?? ''), count: String(main.count ?? ''), extras: rest.map(l => ({ ...blankLine(!!l.fee), item: str(l.item), price: String(l.price), count: String(l.count), many: l.count > 1, own: true })), date: str(o.date), time: str(o.time), rush: !!o.rush, rate: o.rush ? String(o.rate || '') : '',
   manualRate: !!o.rush, leadMinutes: o.leadMinutes == null ? '' : String(o.leadMinutes), terms: str(o.terms), image: str(o.image), ...(o.tier ? { cut: true, cutMin: String(o.tier.min), cutPrice: String(o.tier.sale) } : {}), more: !!(o.rush || o.terms || o.image || o.tier) });
 const same = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
-export const catalogOf = (w, item) => w.catalog.find(c => same(c.item) === same(item)) || null;
+export const catalogOf = (w, item) => w.catalog.find(c => same(c.item) === same(item)) || w.catalog.find(c => c.raw && same(c.raw) === same(item)) || null; // raw는 가격표에 적힌 이름이다(「티셔츠 1장」)
 /* 손으로 적은 품목이 글(note)의 품목과 다르면 글에서 읽은 가격은 그 품목의 것이 아니다. 가격표에 있는 품목이면 그 가격을 내고, 요일마다 값이 다른 품목이면 어느 값인지 몰라 비운다('').
    글의 가격을 그대로 써도 되면 null이다 */
 export function ownPrice(w, item, note) {

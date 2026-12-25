@@ -3,7 +3,7 @@
 // 저장하거나 보내지 않는다. 자료가 모자라면 셈하지 않고 무엇이 없는지 말한다
 const {quantity,measure,unit}=require('./solio-studio-production.cjs');
 const {minute,validDay}=require('./solio-order-shop.cjs');
-const {availability,settings,catalog}=require('./solio-studio-orders.cjs');
+const {availability,settings,offers}=require('./solio-studio-orders.cjs');
 const {goods,record,schedule,title,worth}=require('./solio-studio-flow.cjs');
 const {made,remaining,supplies}=require('./solio-daily-fulfillment.cjs');
 const {localDay}=require('./solio-ops-sources.cjs');
@@ -168,7 +168,7 @@ function pricing(ctx,data){
   const within=d=>d>=start&&d<=ctx.today;
   const groups=Map.groupBy(data.orders.filter(o=>!o.lines&&!o.rush&&!o.rate),o=>o.item);
   const items=[];
-  for(const entry of catalog(ctx)){
+  for(const entry of offers(ctx)){
     const list=groups.get(entry.item)||[];
     const delivered=list.filter(o=>o.confirmed&&within(record(data,o).done));
     const known=delivered.filter(o=>record(data,o).expense);

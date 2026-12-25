@@ -10,7 +10,7 @@ const lines=s=>String(s||'').normalize('NFKC').split(/[;\n]/).map(v=>v.trim()).f
 // 그때는 전부터 읽던 대로, 「이름 숫자원」으로 또박또박 적은 줄만 그 이름과 값이다
 const PRICED=/^(.{1,48}?)(?:\s*:\s*|\s+)(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})\s*원$/;
 // 상품 이름 뒤에 붙는 크기: 1호, 4인, 200매, 10개, 2시간, 5m, 소, 미니
-const UNIT='(?:호|인분?|장|매|부|구|개입?|판|세트|박스|상자|팩|병|송이|조각|시간|분|회|[cm]?m|ml|k?g)',SIZE=new RegExp('^(?:\\d{1,4}'+UNIT+'|[특대중소]형?|미니|도시락)?$','i'),SIZED=new RegExp('(?:\\s*\\d{1,4}\\s*'+UNIT+'|\\s+(?:[특대중소]형?|미니))$','i');
+const UNIT='(?:호|인분?|장|매|부|구|개입?|판|세트|박스|상자|팩|병|송이|조각|시간|분|회|[cm]?m|ml|k?g)',EACH='(?:개|장|매|벌|권|부|병|잔|캔|통|판|대|건|곡|컷|팀|명|인분?|회|송이|다발|조각|마리|켤레|그릇|접시|세트|박스|상자|묶음|팩|봉지|자루|시간)',SIZE=new RegExp('^(?:\\d{1,4}'+UNIT+'|1'+EACH+'|[특대중소]형?|미니|도시락)?$','i'),SIZED=new RegExp('(?:\\s*\\d{1,4}\\s*'+UNIT+'|\\s+(?:[특대중소]형?|미니))$','i');
 // 숫자로 적은 줄을 쉼표에서 나눌 때 전부터 쓰던 크기
 const PLAIN=/^(?:\d{1,3}(?:호|인|인분|장|구|cm|ml|g|kg)|[특대중소]형?|미니|도시락)?$/i;
 // 값에 이미 든 것을 알리는 덧말(「보정 포함」, 「배송비와 부가세 포함」)만 걷는다. 모르는 말이 섞이거나(「주말 한정, 부가세 포함」) 추가금을 따로 셈하는 레터링이면 여쭌다
@@ -21,6 +21,11 @@ const MIXED=/\d\s*(?:[만천]\s*원?|원)\s*[,~/|•·▪ᆞ・]/;
 // 글 끝의 값: 250,000 · 25만 · 4만 3천 · 4만 3,000 · 4.3만 · 3천 · 3천500
 const WON=/^(.*?)(₩ ?)?(?:(\d{1,3}(?:,\d{3}){1,2}|\d{1,9})|(\d{1,4}|\d{1,2},\d{3}) ?만(?: ?(\d) ?천(?: ?(\d{3}))?| ?(\d{3,4}|\d,\d{3}))?|(\d{1,3})\.(\d) ?만|(\d{1,3}) ?천(?: ?(\d{3}))?)( ?원)?$/;
 const num=s=>Number((s||'0').replace(/,/g,''));
+// 하나의 값이라는 표시는 여러 꼴로 적는다: 「12,000원/장」, 「12,000원(1장)」, 「장당 12,000원」, 「한 장에 12,000원」. 모두 「1장 12,000원」으로 맞춘다
+const AFTER=new RegExp('^(.*\\d ?[만천]? ?원?) ?(?:/ ?(?:1 ?)?('+EACH+')|\\( ?(?:[1한] ?)?('+EACH+')(?: ?당| ?기준)? ?\\))$'),BEFORE=new RegExp('^(|.*[\\s(]|.*[가-힣)](?=1))(?:(?:[1한] ?)?('+EACH+') ?당|[1한] ?('+EACH+')(?: ?에| ?기준)?)\\)?$');
+const single=(s,find)=>{const m=find.exec(s);return m?{s:m[1],unit:m[2]||m[3]}:{s,unit:''};};
+// 상품 이름의 「1장」을 이름과 단위로 가른다. 「30장 이상 1장」이나 「추가 1인」처럼 조건이 붙은 이름은 그대로 둔다
+const eachOf=item=>{const {s,unit}=single(item.normalize('NFKC').trim(),BEFORE),name=s.replace(/[ :(]{1,40}$/,'');return unit&&name&&!/이상|이하|미만|초과|이내|부터|까지|추가|할인/.test(name)?{name,per:unit}:null;};
 // 한 조각을 이름과 값으로 가른다. 글이 값으로 끝나지 않으면(「25만원부터」) null이다. 이름은 적힌 그대로 돌려주고, 상품인지는 부르는 쪽이 상품 칸과 대 본다
 function priced(line,goods){
   // 「게임 코인 1만 9,000원」의 이름이 상품 칸에 「게임 코인 1만」으로 있으면 9,000원이다
@@ -33,14 +38,14 @@ function priced(line,goods){
       if(INCLUDED.test(said)||/^\d{1,2}(?: ?[~-] ?\d{1,2})? ?(?:인분?|인용|cm)$/.test(said)&&/\d ?호/.test(before))return '';
       return WON.exec(said)?.[1]===''&&!/[\d만천원] ?$/.test(before)?' '+said:all;
     });
-  const m=WON.exec(s);
+  const last=single(s,AFTER),m=WON.exec(last.s);
   if(!m)return null;
   const [,head,sign,digits,ten,thousand,rest,tail,whole,tenth,thousands,after,won]=m;
   // 「원」도 쉼표도 없는 맨 숫자는 00으로 끝날 때만 값이다(「달력 2027」, 「명함 200」). 이름에 바로 붙은 점과 빼기(「.5만 원」, 「-5만 원」)는 이름과 값을 가르는 표시가 아니다
   if(digits&&!sign&&!won&&!digits.includes(',')&&!/^[1-9]\d{1,4}00$/.test(digits)||/[.·]$|(?:^| )[-–—]$/.test(head))return null;
   const price=digits?num(digits):ten?num(ten)*10000+num(thousand)*1000+num(rest)+num(tail):whole?num(whole)*10000+num(tenth)*1000:num(thousands)*1000+num(after);
-  const said=head.replace(/[ .·:=–—-]{1,40}$/,'');
-  return {name:/^(?:기본 ?)?(?:가격|단가|요금|금액)$/.test(said)?'':said,price,colon:/: ?$/.test(head)};
+  const said=head.replace(/[ .·:=–—-]{1,40}$/,''),first=last.unit?{s:said,unit:last.unit}:single(said,BEFORE),name=first.s.replace(/[ :(]{1,40}$/,'');
+  return {name:[/^(?:기본 ?)?(?:가격|단가|요금|금액)$/.test(name)?'':name,first.unit&&'1'+first.unit].filter(Boolean).join(' '),price,colon:/: ?$/.test(head)};
 }
 // 「증명사진 4장 20,000원, 1장 3,000원」의 1장은 더 뽑는 값일 수 있어, 앞의 크기와 단위가 같고 수와 값이 함께 커질 때만 같은 상품의 크기로 본다. 케이크 호수는 큰 것부터 적기도 한다.
 // 수로 적은 크기와 말로 적은 크기(도시락, 미니)가 이어지는 것은 케이크뿐이다
@@ -50,7 +55,7 @@ const grows=(a,b)=>{
 };
 // 가격 칸은 한 줄이라 쉼표나 빗금으로 이어 적는다. 통째로 한 상품의 값이 아니면(「가족사진 25만원 (보정, 부가세 포함)」은 하나다) 나눠 보고, 조각마다 「가게 상품(크기) 값」이나 「… 추가금 값」으로 온전할 때만 나눈다.
 // 조건(주말, 10개 이상, 부가세 별도)이나 상품 칸에 없는 이름이 하나라도 끼면 그 줄은 통째로 둔다
-const COMMA='(?<!\\d),|,(?!\\d{3}(?!\\d))',CUTS=['(?!)',COMMA,COMMA+'|[/|•·▪ᆞ・]',COMMA+'|[/|•·▪ᆞ・]|(?<=원)\\.?\\s+'].map(s=>new RegExp(s));
+const COMMA='(?<!\\d),|,(?!\\d{3}(?!\\d))',BAR='|/(?! ?(?:1 ?)?'+EACH+' ?(?:$|[/|,、]))|[|•·▪ᆞ・]',CUTS=['(?!)',COMMA,COMMA+BAR,COMMA+BAR+'|(?<=원)\\.?\\s+(?!/ ?(?:1 ?)?'+EACH+' ?(?:$|[/|,、]))'].map(s=>new RegExp(s));
 // 가격 칸의 줄마다 { line, item, price }. 상품의 값으로 서지 않는 줄은 적힌 글(line)만 있다
 function priceRows(canon){
   // 가게 업무에 이름과 단가를 나눠 등록한 품목은 글로 합쳐 다시 풀지 않는다. 가격 칸이 한 줄인지도 사장님이 적은 글로만 센다
@@ -271,4 +276,4 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   const review=!!(note.review||warnings.length);
   return {fields:f,date,time,count,amount:review?0:amount,limit,dayLimit,deadline,warnings,review,...(applied.length?{applied}:{})};
 }
-module.exports={shopNote,savedRule,menu,PRICED,priceRows,priceLines,feeNames,validDay,minute,oddQuantity,menuHints};
+module.exports={shopNote,savedRule,menu,PRICED,priceRows,eachOf,priceLines,feeNames,validDay,minute,oddQuantity,menuHints};
