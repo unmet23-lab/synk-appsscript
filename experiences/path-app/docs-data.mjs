@@ -71,7 +71,7 @@ const JBNU_UG = freeze({
       note: L('원본이에요. 본인이나 부모 계좌로 1,600만 원(약 13,000달러) 이상이에요. 원서를 낼 때나 합격 뒤에 내도 되고, 늦어도 비자 신청 전에 내요. 비자 묶음의 예치증명서와는 명의 · 기한 · 부수가 다를 수 있어요.', 'Original, from your own or a parent’s account, ₩16,000,000 (about USD 13,000) or more. You may submit it with the application or after admission, but before the visa application at the latest. Owner, validity and copies can differ from the visa deposit certificate.')
     }),
     doc('jbnu-ug-passport', 'apply', L('여권 사본', 'Passport copy')),
-    doc('jbnu-ug-arc', 'apply', L('외국인등록증 사본', 'Alien registration card copy'), { only: only('한국에 살고 있는 사람만', 'Only if you live in Korea') }),
+    doc('jbnu-ug-arc', 'apply', L('외국인등록증 사본', 'Residence card copy'), { only: only('한국에 살고 있는 사람만', 'Only if you live in Korea') }),
     doc('jbnu-ug-portfolio', 'apply', L('작품집(포트폴리오, USB 등)', 'Portfolio (USB etc.)'), { only: only('예술대학 지원자만', 'Only for College of Arts applicants') })
   ],
   // 서류 기한은 그 차수(시작 날)에 매단다: 날짜가 바뀌어도 id가 그대로라 넣어 둔 학생은 「날짜가 바뀌었어요」를 본다. anyRound는 어느 차수에 냈든 같은 기한이다.
@@ -140,7 +140,7 @@ const WKU_UG = freeze({
     doc('wku-ug-family', 'apply', L('가족관계증명서', 'Family relation certificate'), { paper: COPY, note: L('사본이에요.', 'A copy.') }),
     doc('wku-ug-parents-id', 'apply', L('부모 신분증 사본', 'Copies of parents’ ID cards')),
     doc('wku-ug-translator', 'apply', L('번역자 확인서와 번역자 신분증 사본', 'Translator confirmation form and translator’s ID copy'), { only: only('번역본을 내는 사람만', 'Only if you submit translations') }),
-    doc('wku-ug-arc', 'apply', L('외국인등록증 사본', 'Alien registration card copy'), { only: only('한국에 살고 있는 사람만', 'Only if you live in Korea') }),
+    doc('wku-ug-arc', 'apply', L('외국인등록증 사본', 'Residence card copy'), { only: only('한국에 살고 있는 사람만', 'Only if you live in Korea') }),
     doc('wku-ug-language', 'apply', L('한국어나 영어 성적 서류', 'Language proof (Korean or English)'), { only: only('한국어나 영어 성적이 있는 사람만', 'Only if you have a Korean or English score'), note: L('입학할 때는 필수가 아니에요.', 'It is not required for admission.') }),
     doc('wku-ug-bank', 'admitted', L('재정능력 입증서류(잔고증명서)', 'Proof of funds (bank balance certificate)'), {
       paper: L('원본 2부', 'Two originals'), due: tag('1개월 안 발급', 'Issued within 1 month'),
@@ -211,7 +211,7 @@ const JJ_UG = freeze({
     }),
     doc('jj-ug-transcript', 'apply', L('고등학교 성적증명서(아포스티유 또는 영사확인, 번역공증)', 'High school transcript (apostille or consular confirmation, notarized translation)'), { paper: ORIGINAL, note: L('원본 1부예요.', 'One original.') }),
     doc('jj-ug-language', 'apply', L('한국어나 영어 성적 서류', 'Language proof'), { due: tag('접수 시작일에 유효한 것', 'Valid when applications open'), brief: L('한국어 트랙은 TOPIK 2급 이상이나 세종학당 초급2 이상 같은 조건이 있어요. 온라인 세종학당은 안 돼요.', 'The Korean track needs TOPIK level 2, King Sejong Institute Beginner 2 or similar. Online King Sejong courses do not count.'), when: L('원서 접수 시작일에 유효한 것', 'Valid on the first day of applications'), note: L('한국어 트랙은 TOPIK 2급 이상, 세종학당 초급2 이상(온라인 세종학당은 안 됨), 사회통합프로그램 2단계 같은 조건이에요.', 'The Korean track needs TOPIK level 2 or higher, King Sejong Institute Beginner 2 or higher (not online), Social Integration Program level 2 or similar.') }),
-    doc('jj-ug-arc', 'apply', L('외국인등록증 앞뒤 사본', 'Alien registration card copy (front and back)'), { only: only('한국에 살고 있는 사람만', 'Only if you live in Korea') }),
+    doc('jj-ug-arc', 'apply', L('외국인등록증 앞뒤 사본', 'Residence card copy (front and back)'), { only: only('한국에 살고 있는 사람만', 'Only if you live in Korea') }),
     doc('jj-ug-video', 'apply', L('면접 동영상', 'Interview video'), { note: L('3분 안, 100MB 이하로 원서 접수 기간에 올려요. 한국어 트랙은 한국어로 답해요.', 'Up to 3 minutes and 100 MB, uploaded during the application period. Korean-track applicants answer in Korean.') }),
     doc('jj-ug-bank', 'admitted', L('재정능력 입증서류(잔고증명서)', 'Proof of funds (bank balance certificate)'), { paper: ORIGINAL, due: tag('원서를 낸 뒤 발급', 'Issued after you applied'), brief: L('본인이나 부모 명의로 1,600만 원 이상이에요. 영어나 중국어가 아니면 번역공증도 내요. 내는 기한은 대학이 합격자에게 따로 알려요.', 'In your own or a parent’s name, ₩16,000,000 or more. If it is not in English or Chinese, add a notarized translation. The university tells admitted students the deadline.'), when: L('원서 접수 뒤에 발급된 것만', 'Issued after you applied'), note: L('원본 1부예요. 최종 합격자만 내요. 본인이나 부모 명의로 1,600만 원(13,000달러) 이상이에요. 기한은 대학이 따로 알려요. 영어 · 중국어가 아닌 말로 발급된 잔고증명서는 원본과 번역공증 원본을 함께 내요. 비자 묶음의 예치증명서와는 명의 · 기한 · 부수가 다를 수 있어요.', 'One original, final admits only, in your own or a parent’s name, ₩16,000,000 (USD 13,000) or more. The university sets the deadline separately. A balance certificate issued in a language other than English or Chinese needs the original and a notarized translation. Owner, validity and copies can differ from the visa deposit certificate.') })
   ],
