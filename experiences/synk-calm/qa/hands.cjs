@@ -93,6 +93,8 @@ async function visit({ open, out }, room, words, size = [1440, 900]) {
   const did = room === 'curtain' ? (gap + two.each) / 2 : gap;
   ok('쉰 대로 지금 숨을 읽는다', read && Math.abs(read.period - did) < 0.4 && first.startsWith(`지금 숨은 ${read.period.toFixed(1)}초 / ${words.grow}`), `${read?.period.toFixed(2)}초(쉰 것은 ${did.toFixed(2)}초), ${told} → ${first}`);
   ok('첫 숨은 읽은 그 숨이다', Math.abs(s.first.inn + s.first.out - read.period) < 0.01 && Math.abs(s.first.inn / (s.first.inn + s.first.out) - read.share) < 0.01, `${s.first.inn.toFixed(2)} + ${s.first.out.toFixed(2)}`);
+  const [min, sec] = (await S(pg, () => document.querySelector('#left').textContent)).match(/\d+/g).map(Number);
+  ok('남은 시간은 고른 시간보다 길게 보이지 않는다', min * 60 + sec <= s.chosen && min * 60 + sec > s.chosen - 20, `${min}:${sec}, 고른 것은 ${s.chosen}초`);
   await watch(pg);
   await speed(pg, 5);
   await pg.waitForFunction(() => window.__synkCalmDebug.shell.S.b?.i >= 5, null, { timeout: 20000 });
