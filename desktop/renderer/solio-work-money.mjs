@@ -77,7 +77,7 @@ const VIEWS = {
     const short = !g.missing && g.needed === null, edit = btn('목표 고치기', { do: 'panel', name: 'goal' }, { expanded: open, go: short && !open && !first, key: 'b:goal' });
     return [headOf(`${month} 목표`, goalSay(g), g.missing ? '재료비와 걸린 시간을 적으면 이번 달에 얼마가 남았는지 셈합니다.' : g.profit < 0 ? '이번 달에 건넨 주문으로는 아직 다달이 나가는 돈을 채우지 못했습니다.' : '이번 달에 건넨 주문에서 비용과 다달이 나가는 돈을 뺀 셈입니다.'),
       acts(first ? btn('든 비용 적기', { do: 'to', tab: 'orders', id: first.id, open: 'cost' }, { go: !open, key: 'b:cost' }) : null, edit), box,
-      rowTable([['남기고 싶은 돈', won(g.net)], ...(g.profit === null ? [] : [['지금까지 남은 돈', won(g.profit), g.profit < 0 ? 'bad' : ''], ['목표까지', g.gap ? won(g.gap) : '다 채웠습니다']]), ['다달이 나가는 돈', won(g.fixed)], ...(g.unit === null ? [] : [['한 건에 남는 돈', `${won(g.unit)}${g.explicit === null ? ', 이번 달 평균' : ''}`]])]),
+      rowTable([['남기고 싶은 돈', won(g.net)], ...(g.profit === null ? [] : [['지금까지 남은 돈', won(g.profit), g.profit < 0 ? 'bad' : ''], ...(g.back ? [['지난 주문에서 돌려드린 돈', `${won(g.back)}, 남은 돈에서 뺐습니다`]] : []), ['목표까지', g.gap ? won(g.gap) : '다 채웠습니다']]), ['다달이 나가는 돈', won(g.fixed)], ...(g.unit === null ? [] : [['한 건에 남는 돈', `${won(g.unit)}${g.explicit === null ? ', 이번 달 평균' : ''}`]])]),
       bare.length ? h('section', { key: 'bare' }, sub('비용을 적지 않은 주문'), bare.slice(0, 8).map(r => costRow(r, r.done, c))) : null];
   },
   week(c) {
@@ -85,7 +85,7 @@ const VIEWS = {
     if (!k) return headOf('돌아보기', '지난주', '건넨 주문이 생기면 지난주와 그 앞 주를 견주어 드립니다.');
     const two = f => `${f(k.last)}, 그 앞 주 ${f(k.prior)}`;
     return [headOf('돌아보기', tie(weekSay(k)), tie(`${dayShort(k.last.start, t)}부터 ${dayShort(k.last.end, t)}까지를 그 앞 주와 견주었습니다.`)),
-      rowTable([['건넨 주문', two(x => `${num(x.count)}건`)], ['건넨 금액', two(x => won(x.sales))], ['들어온 돈', two(x => (x.received === null ? '알 수 없음' : won(x.received)))]]),
+      rowTable([['건넨 주문', two(x => `${num(x.count)}건`)], ['건넨 금액', two(x => won(x.sales))], ...(k.last.back || k.prior.back ? [['돌려드린 돈', two(x => won(x.back || 0))]] : []), ['들어온 돈', two(x => (x.received === null ? '알 수 없음' : won(x.received)))]]),
       k.last.received === null || k.prior.received === null ? para('지난 기록을 정리해서 그때 들어온 돈은 알 수 없습니다.', 'tip') : null,
       k.actions.length ? h('section', { key: 'next' }, sub('이번 주에 먼저 할 일'), k.actions.map((x, i) => linkRow(`a${i}`, x.text, '보기', actionTo(x)))) : null];
   },

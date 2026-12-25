@@ -293,8 +293,8 @@ function askedCount(raw,full=raw){
     if(kind===DAY&&/^1 ?일$/.test(all)&&/^(?:에|마다)? ?(?:\d|하나|[한두세네] ?[가-힣])/.test(text.slice(from+all.length)))daily=true;
     // 「촬영 두 번 예약할게요」의 두 번은 센 수일 수 있다
     if(/^(?!한|몇|여러)[가-힣]+ ?번$/.test(all))aside=true;
-    // 「명함 200x2」, 「레슨 10번 끊을게요」, 「3시간 대여」, 「고구마 10kg」의 수는 몇 개라는 말일 수 있다
-    if(/^\d+ ?[x*×] ?[1-9]$/i.test(all)||/(?:kg|킬로|키로)$/i.test(all)||/시간$/.test(all)&&/^ ?(?:대여|이용|예약|빌|사용)/.test(text.slice(from+all.length))||/번$/.test(all)&&/^ ?(?:만 ?)?(?:예약|끊|받|등록|신청|결제|듣|이용|다니|다닐|할[게께]|방문|수강)/.test(text.slice(from+all.length)))aside=true;
+    // 「명함 200x2」, 「레슨 10번 끊을게요」, 「3시간 대여」, 「고구마 10kg」, 「불고기 600g」, 「리본 5m」의 수는 몇 개라는 말일 수 있다. 가격표의 이름에 든 무게(「캔들 200g」)는 여기 오기 전에 걷힌다
+    if(/^\d+ ?[x*×] ?[1-9]$/i.test(all)||/(?:\d ?[mgl]|kg|mg|ml|cc|oz|미터|그램|그람|킬로|키로|리터)$/i.test(all)||/시간$/.test(all)&&/^ ?(?:대여|이용|예약|빌|사용)/.test(text.slice(from+all.length))||/번$/.test(all)&&/^ ?(?:만 ?)?(?:예약|끊|받|등록|신청|결제|듣|이용|다니|다닐|할[게께]|방문|수강)/.test(text.slice(from+all.length)))aside=true;
     // 「1호(15cm)」는 한 크기를 두 가지로 적은 것이다
     if(kind===SIZE&&SAME.test(front))return ' ';
     if(kind!==ETC&&(kind===SIZE||!either.test(front)))for(const [sort,word] of sayKeys(kind,all,front))(said[sort]??=new Set()).add(word);

@@ -1426,6 +1426,28 @@ test('준비를 누르면 목록의 줄에도 보이고, 건넨 뒤 적은 비�
   assert.ok(v.at(`cost:${o.id}|material`), '그 주문의 비용 칸이 바로 열린다');
 });
 
+test('건넨 뒤에 돌려드린 돈은 지난 매출을 줄이지 않고, 돌려드린 주와 달에 따로 보인다', async t => {
+  const s = shop('back'), o = await booked(s, { count: 2 }), back = (day, n) => s.daily('ledger', { ...ref(o), op: 'refundPart', item: '딸기 케이크 1호', qty: 1, amount: 42000, date: day, ref: n, reason: '모양이 무너짐' });
+  s.to(24, 16);
+  await s.daily('ledger', { ...ref(o), op: 'deposit', amount: 84000, due: '' });
+  await s.daily('ledger', { ...ref(o), op: 'deliver', date: '2026-12-24' });
+  await s.daily('growth', { ...ref(o), op: 'cost', material: 30000, minutes: 0, revision: 0, hour: 0, extra: 0 });
+  s.on('2026-12-29');
+  await back('2026-12-29', 'B1');
+  s.on('2027-01-05');
+  const v = await mount(t, s, { target: { tab: 'money', id: 'week', seq: 1 } });
+  assert.match(v.head(), /^지난주에 0건 건넸고, 그\s앞\s주보다 1건 적습니다$/);
+  assert.match(v.text(), /건넨 금액0원, 그 앞 주 84,000원돌려드린 돈42,000원, 그 앞 주 0원/);
+  await s.daily('growth', { op: 'goal', net: 100000, fixed: 20000, unit: null, approved: true });
+  again(v, { tab: 'money', id: 'goal', seq: 2 });
+  await v.until(() => /목표까지120,000원/.test(v.text()), '새로 정한 목표를 읽는다');
+  assert.doesNotMatch(v.text(), /지난 주문에서 돌려드린 돈/, '지난달에 돌려드린 돈은 이달과 상관없다');
+  await back('2027-01-05', 'B2');
+  again(v, { tab: 'money', id: 'goal', seq: 3 });
+  await v.until(() => /목표까지162,000원/.test(v.text()), '돌려드린 돈까지 읽는다');
+  assert.match(v.text(), /지금까지 남은 돈-62,000원지난 주문에서 돌려드린 돈42,000원, 남은 돈에서 뺐습니다목표까지162,000원/);
+});
+
 test('연락해 볼 손님은 까닭과 보낼 글이 한자리에 서고, 연락했다고 적으면 한 달 쉰다. 손님을 지워도 주문은 남는다', async t => {
   const s = shop('people', FOLDER);
   await seed(s);

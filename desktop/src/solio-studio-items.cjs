@@ -93,7 +93,11 @@ function choose(rows,said,{exact=[]}={}){
   // 떨어져 있는 낱말도 본다: 「제일 큰 3호로 생크림 하나요」. 이름의 낱말이 하나는 있어야 하고, 크기가 여럿인 상품이면 크기도 있어야 한다
   const loose=live.filter(g=>!g.short&&!clash(g)).map(g=>({g,on:g.need.filter(seen)})).filter(({g,on})=>g.name.some(w=>on.includes(w))&&(!g.size||on.includes(g.size))&&on.length>1);
   const best=loose.filter(a=>!loose.some(b=>b!==a&&b.on.length>a.on.length&&a.on.every(w=>b.on.includes(w))));
-  return {item:null,maybe:best.length===1?best[0].g.row:null,many:best.length>1};
+  if(best.length)return {item:null,maybe:best.length===1?best[0].g.row:null,many:best.length>1};
+  // 이름 없이 호수만 말했을 때(「안녕하세요, 2호 하나요」) 그 호수를 파는 상품이 하나뿐이면 그것으로 짐작한다. 앞뒤에 다른 이름이 적혔으면(「초코 케이크 2호」) 팔지 않는 물건일 수 있어 짐작하지 않는다
+  const alone=at=>/(?:^|[^가-힣a-z]|[요다죠까]|[에날일시분반은는저]|이번|걸로)$/.test(text.slice(0,at).replace(new RegExp(`(?:\\s|${any})+$`),''));
+  const said1=[...new Set(live.flatMap(g=>g.sizes))].filter(w=>/호$/.test(w)&&all(regex(w)).length>0),only1=said1.length===1?[...new Set(live.filter(g=>g.sizes.includes(said1[0])).map(g=>g.row))]:[];
+  return {item:null,maybe:only1.length===1&&all(regex(said1[0])).every(m=>alone(m.index)&&next(m.index+m[0].length))?only1[0]:null,many:false};
 }
 
 module.exports={choose,plain,flat};

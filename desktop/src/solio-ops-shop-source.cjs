@@ -155,10 +155,12 @@ function savedHours(text, today) {
   const open = record('영업시간', of('영업시간')), off = of('휴무일').split(', ').filter(Boolean);
   if (!open) return [];
   const until = new Date(Date.parse(today) + 60 * 86400000).toISOString().slice(0, 10), days = off.filter(s => !date(s));
-  // 이어서 사흘 넘게 쉬면 「12월 25일부터 30일까지」로 묶는다. 하루라도 빼면 손님이 헛걸음하므로 자르지 않는다
+  // 이어서 사흘 넘게 쉬면 「12월 25일부터 30일까지」로 묶는다. 하루라도 빼면 손님이 헛걸음하므로 자르지 않는다. 두 달 안에 시작한 휴무는 그 뒤로 이어져도 끝날까지 적는다
   const runs = [], say = s => +s.slice(5, 7) + '월 ' + +s.slice(8) + '일';
-  for (const s of off.filter(s => date(s) && s >= today && s <= until).sort()) {
-    if (runs.length && Date.parse(s) - Date.parse(runs.at(-1).at(-1)) === 86400000) runs.at(-1).push(s); else runs.push([s]);
+  for (const s of off.filter(s => date(s) && s >= today).sort()) {
+    if (runs.length && Date.parse(s) - Date.parse(runs.at(-1).at(-1)) === 86400000) runs.at(-1).push(s);
+    else if (s <= until) runs.push([s]);
+    else break;
   }
   const near = runs.flatMap(r => (r.length > 2 ? [say(r[0]) + '부터 ' + (r[0].slice(0, 7) === r.at(-1).slice(0, 7) ? +r.at(-1).slice(8) + '일' : say(r.at(-1))) + '까지'] : r.map(say)));
   const regular = days.join(', ') || '없음', row = { source: HOURS, where: HOURS, basis: 'plan' };
