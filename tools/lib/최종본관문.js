@@ -465,7 +465,7 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
   const cacheFile = path.join(bundle.dir, '게시', '최종본검사.json');
   const live = prep.브랜드 === 'synkbrief' || prep.사람편 === true;     // 실사 재연 — 모든 컷이 사람이 움직이는 영상
   for (const file of targets(bundle, videoFiles)) {
-    const where = `최종본 ${path.basename(file)}`;
+    const where = `최종본 ${path.basename(path.dirname(file))}/${path.basename(file)}`;
     const key = cacheKey(bundle, file);
     let inputs = speechInputs(file);
     let result = cached(cacheFile, key, file, inputs, save, cacheDir);

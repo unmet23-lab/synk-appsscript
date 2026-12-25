@@ -85,3 +85,15 @@ test('못 찾은 배우는 말은 「짧게 머문다」고 하지 않고, 못 �
   assert.match(글, /「계산서」을 화면 글에서 못 찾았다, .*「키읔」을 화면 글에서 못 찾았다 — /);
   assert.doesNotMatch(글, /짧게 머무는/);
 });
+
+test('영상이 둘 이상인 편은 몇 초 앞에 어느 영상인지 붙이고, 하나뿐이거나 모두 같은 자리면 붙이지 않는다', () => {
+  const 줄 = (알림들, 덧) => 알림줄(알림들.map(([code, where, message]) => 알림(code, message, where)), 덧)[0].message;
+  const 넘김 = (초) => `${초}초 컷 경계에서 말이 끝나지 않고 다음 컷으로 넘어간다(점검표 10)`;
+  assert.equal(줄([['final-cut-말넘김', '최종본 영상/최종.mp4', 넘김(28.42)], ['final-cut-말넘김', '최종본 영상/최종_게시글판.mp4', 넘김(28.58)]]), '말이 끝나기 전에 컷이 넘어감(최종 28.42초 / 최종_게시글판 28.58초)');
+  assert.equal(줄([['final-cut-말넘김', '최종본 02-youtube-mn/video.mp4', 넘김(3.1)]], { 영상수: 4 }), '말이 끝나기 전에 컷이 넘어감(02-youtube-mn 3.1초)', '하나만 걸려도 영상이 여럿이면 어느 것인지 적는다');
+  assert.equal(줄([['final-cut-말넘김', '최종본 a/video.mp4', 넘김(3.1)], ['final-cut-말넘김', '최종본 b/video.mp4', 넘김(3.1)]], { 영상수: 2 }), '말이 끝나기 전에 컷이 넘어감(3.1초)');
+  assert.equal(줄([['final-cut-말넘김', '최종본 게시/01-ig-fb-mn/video.mp4', 넘김(3.1)], ['screen-text-머묾', '화면 글 01-ig-fb-mn/video.mp4', '「열매」이 3.0초에 떠 0.6초만 있다']], { 영상수: 1 }), '말이 끝나기 전에 컷이 넘어감(3.1초), 떴다 금방 사라지는 글(「열매」)', '같은 영상은 폴더를 어떻게 적어도 하나다');
+  const 표지 = (계정, 글) => ['cover-safe-area', `표지(${계정})`, `표지 ${글} 1군데 — 「12」`];
+  assert.equal(줄([표지('lab-instagram · lab-tiktok · lab-youtube', '위 머리 자리')]), '표지 글자가 안전선 밖(위 머리 자리)');
+  assert.equal(줄([표지('lab-br-youtube', '위 머리 자리'), 표지('lab-us-youtube', '왼쪽 가장자리')]), '표지 글자가 안전선 밖(lab-br-youtube 위 머리 자리 / lab-us-youtube 왼쪽 가장자리)');
+});

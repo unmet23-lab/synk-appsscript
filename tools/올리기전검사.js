@@ -1970,7 +1970,7 @@ async function run(dir, opts = {}) {
   findings.splice(0, findings.length, ...글자까닭올림(findings, prep, 까닭, { 지문: bundle.판지문 }));
   const fixes = findings.filter((f) => f.level === FIX);
   const looks = findings.filter((f) => f.level === LOOK);
-  const 알림 = 알림줄(findings);
+  const 알림 = 알림줄(findings, { 영상수: fileSummaries.length });
   const result = fixes.length ? FIX : 알림.length ? LOOK : '통과';
   // 고유 판정은 참고 정보로만 보관한다. 기존 걸림, 확인과 종료 코드는 위 집계로 결정한다.
   const sovereignVerdict = await 게시관문권고(fixes, looks, opts.env, fileSummaries.length);
