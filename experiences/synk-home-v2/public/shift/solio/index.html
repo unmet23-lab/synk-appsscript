@@ -14,11 +14,14 @@
 <link rel="stylesheet" href="/assets/v13/pages.css?v=4fb4e1cb1216">
 <link rel="stylesheet" href="/assets/v13/solio.css?v=b78365e225c7">
 <link rel="stylesheet" href="/assets/v13/office-live.css?v=4f0fbe0d52a6">
+<link rel="stylesheet" href="/assets/v13/pagenav.css?v=bb5c5f7f359d">
 <script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
 <script type="module" src="/shift/solio/daily.js?v=866a6089c3c7"></script>
 <script type="module" src="/social-conversion.js?v=07c3d1bb5c11"></script>
 <script defer src="/assets/v13/site.js?v=93a84e512b97"></script>
 <script defer src="/assets/v13/solio.js?v=38ccc4dc2d6e"></script>
+<script defer src="/assets/v13/solio-story.js?v=c9040a8eb60e"></script>
+<script defer src="/assets/v13/pagenav.js?v=f9c6eb30f7aa"></script>
 <script defer src="/assets/v13/fold.js?v=00005b0c3ab2"></script>
 <script defer src="/assets/v13/office-live.js?v=352b046db459"></script>
 <script defer src="/assets/v13/diag-handoff.js?v=7125d10acedc"></script>
@@ -31,10 +34,12 @@
 <link rel="stylesheet" href="/shift/solio/workshop.css?v=20f141acb302">
 <script type="module" src="/shift/solio/workshop.mjs?v=e3d13fd02b88"></script>
 <script type="module" src="/shift/solio/practice.mjs?v=edbea85cb18c"></script>
-<script type="module" src="/shift/solio/my-shop.mjs?v=d17c652bcf8a"></script>
+<script type="module" src="/shift/solio/my-shop.mjs?v=6bb01f91e3b3"></script>
 <link rel="stylesheet" href="/shift/solio/my-shop.css?v=0e3affbd5786">
+<link rel="stylesheet" href="/assets/v13/solio-story.css?v=c420fb388208">
 </head>
 <body>
+<div class="pnav"><a class="n" href="#main">솔리오</a><nav aria-label="이 페이지 차례"><a href="#friends">여섯 친구</a><a href="#features">앱 화면</a><a href="#next">곧 나올 기능</a><a href="#solio-trial">체험</a><a href="#solio-consult">맞춤 설정</a><a href="#faq">질문</a></nav><a class="c" href="#platform">무료로 받기</a></div>
 <main id="main" data-handoff-target="shift">
 <section class="dawn" id="top" aria-label="솔리오" data-office="/assets/v13/office3d/" data-plate="/assets/v13/office3d/plate-wide.webp">
   <picture><source media="(max-width:1100px) and (max-aspect-ratio:1/2)" srcset="/assets/v13/img/solio-dawn-day-m-20261224.webp" width="1000" height="1730"><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-dawn-day-s-20261224.webp" width="1400" height="1302"><img src="/assets/v13/img/solio-dawn-day-20261224.webp" alt="벽에 솔리오라고 적힌 아침 사무실에서 여섯 친구가 각자의 책상에 앉아 있습니다" width="2560" height="1302" fetchpriority="high" decoding="sync"></picture>
@@ -55,6 +60,80 @@
 /* 스크립트가 있으면 밤에서 시작한다. 없거나 움직임을 줄이면 아침 장면이 그대로 보인다 */
 if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connection && navigator.connection.saveData)) document.getElementById('top').classList.add('pm', 'n1', 'n2', 'n3');
 </script>
+
+<div class="tale">
+<section class="team" id="friends" aria-labelledby="h-team">
+  <div class="set"><picture><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-story/team-m-20261225.webp" width="1200" height="1600"><img src="/assets/v13/img/solio-story/team-20261225.webp" srcset="/assets/v13/img/solio-story/team-s-20261225.webp 2016w, /assets/v13/img/solio-story/team-20261225.webp 3840w" sizes="100vw" alt="아침 햇빛이 드는 무대에 여섯 친구가 나란히 앉아 있고, 앞에 영업 몽글, 회계 유주, 마케팅 노야, 디자인 모루, 기획 비토, 점검 솔리오라고 적힌 명패가 놓여 있습니다" width="3840" height="2400" loading="lazy" decoding="async"></picture><video class="loop" data-v="https://cdn.synk.im/site/v1/detail/story/d8499109e86c7a87/team.mp4" data-m="" style="--x:4.062%;--y:52.0%;--w:93.047%;--h:35.625%" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><a class="door" href="#mongle" data-say="우리 손님 견적 같이 챙기자!" style="--x:5.2%;--y:61.5%;--w:13.6%;--h:28.5%;--tx:12.4%;--ty:60.8%;--o:0.42;--mx:8%;--my:16%;--mw:27%;--mh:28.5%;--mtx:21%;--mty:16.6%;--mo:0.34"><span class="vh">영업 몽글</span></a><a class="door" href="#yuzu" data-say="받을 돈과 부가세를 미리 계산해 둘게요." style="--x:20.2%;--y:56%;--w:12.8%;--h:34%;--tx:27.4%;--ty:55.8%;--o:0.5;--mx:37.5%;--my:12%;--mw:27.5%;--mh:32.5%;--mtx:51.5%;--mty:12.2%;--mo:0.5"><span class="vh">회계 유주</span></a><a class="door" href="#noya" data-say="후후, 홍보 초안은 내게 맡겨." style="--x:34%;--y:54.5%;--w:13.6%;--h:35.5%;--tx:40.4%;--ty:53.8%;--o:0.5;--mx:66%;--my:10%;--mw:27%;--mh:34.5%;--mtx:81%;--mty:10.2%;--mo:0.7"><span class="vh">마케팅 노야</span></a><a class="door" href="#moru" data-say="색과 글꼴 고르는 걸 도울게요." style="--x:48%;--y:52%;--w:19%;--h:38%;--tx:57.6%;--ty:51.4%;--o:0.5;--mx:4%;--my:58%;--mw:36%;--mh:36%;--mtx:21.5%;--mty:58.2%;--mo:0.34"><span class="vh">디자인 모루</span></a><a class="door" href="#bito" data-say="삐빅! 지원사업 마감 알릴게." style="--x:67.6%;--y:59%;--w:13.2%;--h:31%;--tx:74%;--ty:58.8%;--o:0.55;--mx:42.5%;--my:65%;--mw:23.5%;--mh:29%;--mtx:54%;--mty:65%;--mo:0.5"><span class="vh">기획 비토</span></a><a class="door" href="#solio-night" data-say="밤 11시마다 가게를 살핍니다." style="--x:82%;--y:58.5%;--w:13.2%;--h:31.5%;--tx:88.6%;--ty:58.4%;--o:0.78;--mx:69%;--my:64%;--mw:24%;--mh:30%;--mtx:81.5%;--mty:64.2%;--mo:0.74"><span class="vh">점검 솔리오</span></a><p class="talk" aria-hidden="true"></p></div>
+  <div class="say"><h2 class="ttl" id="h-team"><span>혼자 꾸리던 하루</span> 여섯이 나눠 맡습니다</h2>
+    <div><p class="lead">회원 무료 PC 앱에서 여섯 친구가 가게 일을 나눠 돕습니다. 챙겨 둔 초안과 알림을 보고 사장님이 마무리합니다.</p>
+      <p class="acts"><a class="cta" href="#platform"><b>무료로 받기</b></a></p></div></div>
+  <button class="pause" type="button" hidden aria-label="움직임 멈추기" data-stop="움직임 멈추기" data-play="움직임 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+</section>
+
+<section class="sc r" id="mongle" aria-labelledby="h-mongle">
+  <div class="set"><picture><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-story/mongle-m-20261225.webp" width="1200" height="1200"><img src="/assets/v13/img/solio-story/mongle-20261225.webp" srcset="/assets/v13/img/solio-story/mongle-s-20261225.webp 2016w, /assets/v13/img/solio-story/mongle-20261225.webp 3360w" sizes="max(100vw,197vh)" alt="주황색 펠트로 만든 몽글이 손글씨 답장과 우편함이 놓인 책상 옆에 앉아 있습니다. 답장에는 딸기 케이크 1호, 42,000원이라고 적혀 있습니다" width="3360" height="1600" loading="lazy" decoding="async"></picture><video class="loop" data-v="https://cdn.synk.im/site/v1/detail/story/11d1f61def44646e/mongle.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/11d1f61def44646e/mongle.mp4" style="--x:7.937%;--y:37.5%;--w:65.714%;--h:55.0%;--mx:5.106%;--my:37.5%;--mw:137.999%;--mh:55.0%" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><button class="hot" type="button" data-letters aria-hidden="true" tabindex="-1"></button><p class="talk"><span class="vh">몽글: </span>문의 2건, 답장 써 뒀어!</p></div>
+  <div class="txt"><div>
+    <h2 id="h-mongle"><span>잊힌 견적까지 챙기는</span> 부지런한 영업 참견</h2>
+    <p class="lead"><span class="l">손님 문의를 넣으면 답장과 견적을 써 둡니다.</span> <span class="l">이틀 동안 답이 없는 견적도 알려 주며,</span> <span class="l">답장은 사장님이 확인하고 직접 보냅니다.</span></p>
+    <p class="acts"><button class="cta" type="button" data-letters aria-haspopup="dialog"><b>답장 펼쳐 보기</b></button></p>
+  </div></div>
+  <p class="eg">예시: 가상의 가게 달빛 케이크</p>
+  <button class="pause" type="button" hidden aria-label="움직임 멈추기" data-stop="움직임 멈추기" data-play="움직임 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+</section>
+
+<section class="purse" id="yuzu" aria-labelledby="h-yuzu" data-n="0">
+  <div class="book">
+    <div class="up"><h2 id="h-yuzu"><span>받을 돈과 낼 세금</span> 작은 대장의 계산</h2>
+      <p class="lead">받을 돈과 낼 부가세 참고 금액을 미리 세어 둡니다.</p></div>
+    <div class="sumup"><p class="cap">달빛 케이크가 12월에 받은 돈 <span class="ex">예시</span></p><p class="won" aria-hidden="true">138,000원</p><p class="vh" role="status" data-heard></p>
+      <p class="tax"><span class="cap">받은 돈에 든 부가세</span><b data-vat="12545">12,545원</b></p>
+      <p class="cap">받을 돈</p><div class="due"><button type="button" class="get1" data-won="22000"><b>22,000원</b><span>받았어요</span></button><button type="button" class="get1" data-won="38000"><b>38,000원</b><span>받았어요</span></button></div><p class="note">입금 확인과 세금 신고, 납부는 사장님이 직접 합니다.</p></div>
+  </div>
+  <div class="set"><div class="in"><picture><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-story/yuzu-m-20261225.webp" width="1200" height="1500"><img src="/assets/v13/img/solio-story/yuzu-20261225.webp" alt="노란 뜨개 모자를 쓴 유주가 웃으며 책상에 장부를 펼쳐 놓았습니다. 장부에는 받은 돈 138,000원과 받을 돈 60,000원이 적혀 있습니다" width="1800" height="1940" loading="lazy" decoding="async"></picture><video class="loop" data-v="https://cdn.synk.im/site/v1/detail/story/1bcea9eeb6a429d8/yuzu.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/1bcea9eeb6a429d8/yuzu.mp4" style="--x:23.472%;--y:4.897%;--w:57.083%;--h:64.24%;--mx:19.233%;--my:4.897%;--mw:66.205%;--mh:64.24%" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><img class="coin c1" src="/assets/v13/img/solio-story/yuzu-coin1-20261225.webp" alt="" width="342" height="349" style="--x:69.0%;--y:57.0%;--w:19.0%;--h:18.0%;--mx:72.036%;--my:57.0%;--mw:22.036%;--mh:18.0%" loading="lazy" decoding="async"><img class="coin c2" src="/assets/v13/img/solio-story/yuzu-coin2-20261225.webp" alt="" width="342" height="349" style="--x:69.0%;--y:57.0%;--w:19.0%;--h:18.0%;--mx:72.036%;--my:57.0%;--mw:22.036%;--mh:18.0%" loading="lazy" decoding="async"><video class="loop" data-once="https://cdn.synk.im/site/v1/detail/story/aaa2c379181fb491/yuzu-c1.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/aaa2c379181fb491/yuzu-c1.mp4" style="--x:22.5%;--y:0.0%;--w:77.5%;--h:82.474%;--mx:18.106%;--my:0.0%;--mw:89.884%;--mh:82.474%;--er:0%;--et:0%" muted playsinline preload="none" tabindex="-1" aria-hidden="true"></video><video class="loop" data-once="https://cdn.synk.im/site/v1/detail/story/96e83dc50f9aea70/yuzu-c2.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/96e83dc50f9aea70/yuzu-c2.mp4" style="--x:22.5%;--y:0.0%;--w:77.5%;--h:82.474%;--mx:18.106%;--my:0.0%;--mw:89.884%;--mh:82.474%;--er:0%;--et:0%" muted playsinline preload="none" tabindex="-1" aria-hidden="true"></video><p class="talk"><span class="vh">유주: </span><span data-say><span class="l">받을 돈이 있어요.</span> <span class="l">같이 확인해요.</span></span></p></div><button class="pause" type="button" hidden aria-label="움직임 멈추기" data-stop="움직임 멈추기" data-play="움직임 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button></div>
+</section>
+
+<section class="sc below" id="noya" aria-labelledby="h-noya">
+  <div class="set"><picture><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-story/noya-m-20261225.webp" width="1200" height="1500"><img src="/assets/v13/img/solio-story/noya-20261225.webp" srcset="/assets/v13/img/solio-story/noya-s-20261225.webp 2016w, /assets/v13/img/solio-story/noya-20261225.webp 3840w" sizes="max(100vw,226vh)" alt="남색 고양이 노야가 앉아 있고, 벽에는 딸기 케이크 포스터와 카드 세 장, 15초 영상의 네 장면을 그린 종이가 붙어 있습니다" width="3840" height="1600" loading="lazy" decoding="async"></picture><video class="loop" data-v="https://cdn.synk.im/site/v1/detail/story/fe117c1dff0b2d4e/noya.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/3ac64749585ddbb9/noya-m.mp4" style="--x:12.014%;--y:25.0%;--w:34.167%;--h:67.0%;--mx:1.458%;--my:33.667%;--mw:60.208%;--mh:58.5%" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><p class="talk"><span class="vh">노야: </span>음… 볼 만한 게 있더라.</p></div>
+  <div class="txt">
+    <h2 id="h-noya"><span>무심한 듯 꺼내 놓은</span> 오늘의 홍보 밑그림</h2>
+    <div><p class="lead">가게 자료로 홍보 글과 카드뉴스, 15초 영상 구성 초안을 만듭니다. 사장님은 가게 말투로 가볍게 다듬어 올립니다.</p>
+    <p class="acts"><a class="cta" href="/shift/shortform/"><b>15초 영상 구성해 보기</b></a></p></div>
+  </div>
+  <button class="pause" type="button" hidden aria-label="움직임 멈추기" data-stop="움직임 멈추기" data-play="움직임 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+</section>
+
+<section class="sc l" id="moru" aria-labelledby="h-moru" data-c="navy">
+  <div class="set"><picture><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-story/moru-m-20261225.webp" width="1200" height="1200"><img src="/assets/v13/img/solio-story/moru-20261225.webp" srcset="/assets/v13/img/solio-story/moru-s-20261225.webp 2016w, /assets/v13/img/solio-story/moru-20261225.webp 3360w" sizes="max(100vw,197vh)" alt="하얀 털복숭이 모루가 이젤에 그림을 그리고, 옆에는 같은 남색을 입은 달빛 케이크 간판과 케이크 상자, 종이 가방이 있습니다" width="3360" height="1600" loading="lazy" decoding="async"></picture><img class="tint" data-k="red-serif" data-src="/assets/v13/img/solio-story/moru-red-serif-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="sage-serif" data-src="/assets/v13/img/solio-story/moru-sage-serif-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="ink-serif" data-src="/assets/v13/img/solio-story/moru-ink-serif-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="navy-sans" data-src="/assets/v13/img/solio-story/moru-navy-sans-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="red-sans" data-src="/assets/v13/img/solio-story/moru-red-sans-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="sage-sans" data-src="/assets/v13/img/solio-story/moru-sage-sans-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="ink-sans" data-src="/assets/v13/img/solio-story/moru-ink-sans-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="navy-pen" data-src="/assets/v13/img/solio-story/moru-navy-pen-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="red-pen" data-src="/assets/v13/img/solio-story/moru-red-pen-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="sage-pen" data-src="/assets/v13/img/solio-story/moru-sage-pen-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><img class="tint" data-k="ink-pen" data-src="/assets/v13/img/solio-story/moru-ink-pen-20261225.webp" alt="" width="992" height="1016" style="--x:69.286%;--y:17.5%;--w:29.524%;--h:63.5%;--mx:49.164%;--my:22.115%;--mw:53.196%;--mh:54.483%" decoding="async"><video class="loop" data-v="https://cdn.synk.im/site/v1/detail/story/83b09616a1445d43/moru.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/83b09616a1445d43/moru.mp4" style="--x:46.984%;--y:31.5%;--w:22.222%;--h:52.0%;--mx:8.98%;--my:34.127%;--mw:40.04%;--mh:44.616%" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><button class="jar" type="button" data-c="navy" style="left:59.5%" aria-hidden="true" tabindex="-1"></button><button class="jar" type="button" data-c="red" style="left:63.6%" aria-hidden="true" tabindex="-1"></button><button class="jar" type="button" data-c="sage" style="left:67.7%" aria-hidden="true" tabindex="-1"></button><button class="jar" type="button" data-c="ink" style="left:71.7%" aria-hidden="true" tabindex="-1"></button><p class="talk"><span class="vh">모루: </span>그림 연습하고 있어요.</p></div>
+  <div class="txt"><div>
+    <h2 id="h-moru"><span>어디서나 한결같은</span> 우리 가게 색과 글꼴</h2>
+    <p class="lead"><span class="l">우리 가게에 어울리는 색과 글꼴 고르기를 돕습니다.</span> <span class="l">모루가 스스로 맡을 디자인 일은 지금 준비하고 있습니다.</span></p>
+    <div class="paints" role="group" aria-label="가게 색 고르기"><button type="button" data-c="navy" aria-pressed="true"><i style="--c:#1f2a4d" aria-hidden="true"></i>남색</button><button type="button" data-c="red" aria-pressed="false"><i style="--c:#b92f26" aria-hidden="true"></i>빨강</button><button type="button" data-c="sage" aria-pressed="false"><i style="--c:#55694c" aria-hidden="true"></i>풀색</button><button type="button" data-c="ink" aria-pressed="false"><i style="--c:#1a1a1c" aria-hidden="true"></i>먹색</button></div>
+    <div class="paints faces" role="group" aria-label="가게 글꼴 고르기"><button class="serif" type="button" data-f="serif" aria-pressed="true" aria-label="명조">달빛 케이크</button><button class="sans" type="button" data-f="sans" aria-pressed="false" aria-label="고딕">달빛 케이크</button><button class="pen" type="button" data-f="pen" aria-pressed="false" aria-label="손글씨">달빛 케이크</button></div>
+  </div></div>
+  <button class="pause" type="button" hidden aria-label="움직임 멈추기" data-stop="움직임 멈추기" data-play="움직임 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+</section>
+
+<section class="sc r dusk" id="bito" aria-labelledby="h-bito">
+  <div class="set"><picture><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-story/bito-m-20261225.webp" width="1200" height="1200"><img src="/assets/v13/img/solio-story/bito-20261225.webp" srcset="/assets/v13/img/solio-story/bito-s-20261225.webp 2016w, /assets/v13/img/solio-story/bito-20261225.webp 3360w" sizes="max(100vw,197vh)" alt="우주복을 입은 비토의 책상 화면에 지원사업 마감 3일 전이라고 적힌 달력이 떠 있는 노을 진 사무실입니다" width="3360" height="1600" loading="lazy" decoding="async"></picture><video class="loop" data-v="https://cdn.synk.im/site/v1/detail/story/df4f2f19c9fb7de6/bito.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/df4f2f19c9fb7de6/bito.mp4" style="--x:19.444%;--y:39.5%;--w:67.063%;--h:48.167%;--mx:34.582%;--my:39.5%;--mw:140.832%;--mh:48.167%" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><p class="talk"><span class="vh">비토: </span>삐빅! 새 공고 찾았어!</p></div>
+  <div class="txt"><div>
+    <h2 id="h-bito"><span>놓치기 쉬운 마감일</span> 사흘 전부터 알림</h2>
+    <p class="lead"><span class="l">보관한 지원사업 마감을 사흘 전부터 알립니다.</span> <span class="l">사업계획서도 세&nbsp;번까지 무료로 심사해 부담을 덜어 줍니다.</span></p>
+    <p class="acts"><a class="cta" href="/shift/solio/business-plan/"><b>사업계획서 미리 심사해 보기</b></a><a class="cta two" href="/shift/solio/grants/"><b>지원사업 공고 보기</b></a></p>
+  </div></div>
+  <p class="eg">예시 공고</p>
+  <button class="pause" type="button" hidden aria-label="움직임 멈추기" data-stop="움직임 멈추기" data-play="움직임 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+</section>
+
+<section class="sc below night" id="solio-night" aria-labelledby="h-night">
+  <div class="set"><picture><source media="(max-width:560px),(max-width:1100px) and (orientation:portrait)" srcset="/assets/v13/img/solio-story/solio-m-20261225.webp" width="1200" height="1500"><img src="/assets/v13/img/solio-story/solio-20261225.webp" srcset="/assets/v13/img/solio-story/solio-s-20261225.webp 2016w, /assets/v13/img/solio-story/solio-20261225.webp 3360w" sizes="max(100vw,226vh)" alt="벽시계가 11시를 가리키는 밤 사무실에서 다섯 친구는 잠들고, 검은 구슬 모양의 솔리오가 손님, 사이트, AI, PC라고 적힌 네 칸의 등을 켜고 있습니다" width="3360" height="1400" loading="lazy" decoding="async"></picture><video class="loop" data-v="https://cdn.synk.im/site/v1/detail/story/4f925d8febeb947e/solio.mp4" data-m="https://cdn.synk.im/site/v1/detail/story/e21b6db344e0bba3/solio-m.mp4" data-lit='[[0.24, 0.085], [0.41, 0.085], [0.58, 0.085], [0.75, 0.085]]' style="--x:8.492%;--y:24.238%;--w:75.556%;--h:70.095%;--mx:0.0%;--my:0.0%;--mw:100.0%;--mh:100.0%" muted loop playsinline preload="none" tabindex="-1" aria-hidden="true"></video><p class="talk"><span class="vh">솔리오: </span>모두 마쳤습니다. 이제 쉬시죠.</p></div>
+  <div class="txt">
+    <h2 id="h-night"><span>매일 밤 11시</span> 조용한 마감 점검</h2>
+    <div><p class="lead">밤 11시마다 아래 네 가지를 차례로 점검합니다. 멈춘 곳은 없는지 살피고 나면 하루가 끝납니다.</p>
+      <dl class="four"><div><dt data-w="손님과 일">손님과 일</dt><dd>일감과 문의, SNS 계정</dd></div><div><dt data-w="사이트와 사업">사이트와 사업</dt><dd>내 사이트, 가게 정보와 조사</dd></div><div><dt data-w="AI 도구">AI 도구</dt><dd>구독과 비용, 도구 연결</dd></div><div><dt data-w="PC와 파일">PC와 파일</dt><dd>보안과 저장 공간, 앱 업데이트</dd></div></dl></div>
+  </div>
+  <button class="pause" type="button" hidden aria-label="움직임 멈추기" data-stop="움직임 멈추기" data-play="움직임 재생"><svg class="s" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2 1h3.4v12H2zM8.6 1H12v12H8.6z"/></svg><svg class="p" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 1 13 7 2.5 13z"/></svg></button>
+</section>
+</div>
 
 <section class="app" id="features" aria-labelledby="tr-t"><span class="anchor" id="tour"></span>
   <h2 id="tr-t" class="sr">솔리오 화면 미리보기</h2>
@@ -78,6 +157,26 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
     <button class="w8" type="button" id="st-tab-1" aria-pressed="true" data-go="today" data-w="오늘" data-f="오늘 해야 할 일을 급한 순서로 추려 두고, 놓치는 업무 없이 하나씩 마칩니다.">오늘</button><button class="w8" type="button" id="st-tab-2" aria-pressed="false" data-go="office" data-w="사무실" data-f="역할별 AI 직원이 맡은 업무와 진행 상태를 한 화면에서 살핍니다.">사무실</button><button class="w8" type="button" id="st-tab-3" aria-pressed="false" data-go="shop" data-w="내 가게" data-f="내 가게 업종과 상품을 넣어 두면 기업마당의 최근 소상공인 지원사업 공고에서 관련 목록을 추려 보여 줍니다.">내 가게</button>
   </div>
 </section>
+
+<div class="tale">
+<section class="next" id="next" aria-labelledby="h-next" data-r="walnut">
+  <div class="say"><h2 class="ttl" id="h-next"><span>새로 더할</span> 기능과 사무실 방</h2>
+    <p class="lead">2027년 2월 정식 출시를 목표로 준비하고 있습니다.</p></div>
+  <div class="shelf">
+    <img class="plank" src="/assets/v13/img/solio-story/shelf-20261225.webp" srcset="/assets/v13/img/solio-story/shelf-s-20261225.webp 1920w, /assets/v13/img/solio-story/shelf-20261225.webp 3840w" sizes="100vw" alt="긴 나무 선반 위에 편지가 드나드는 우편함, 손글씨 답장이 뜬 화면, 열두 줄로 쌓은 동전, 케이크 광고가 뜬 휴대폰과 케이크, 가게 이야기라고 적힌 책이 나란히 놓여 있습니다" width="3840" height="1410" loading="lazy" decoding="async">
+    <ul class="soon">
+      <li style="--x:3.34%"><img src="/assets/v13/img/solio-story/shelf-1-20261225.webp" alt="" width="640" height="640" loading="lazy" decoding="async"><div><h3>앱으로 이어지는 문의</h3><p>손님 문의는 저절로 들어오고 사장님이 확인한 답장만 전달됩니다</p></div></li>
+      <li style="--x:24.1%"><img src="/assets/v13/img/solio-story/shelf-2-20261225.webp" alt="" width="640" height="640" loading="lazy" decoding="async"><div><h3>편지처럼 건네는 화면</h3><p>정성껏 쓴 편지처럼 답장을 건넵니다</p></div></li>
+      <li style="--x:41.05%"><img src="/assets/v13/img/solio-story/shelf-3-20261225.webp" alt="" width="640" height="640" loading="lazy" decoding="async"><div><h3>종합소득세 미리 계산</h3><p>한 해 종합소득세를 미리 세어 봅니다</p></div></li>
+      <li style="--x:61.6%"><img src="/assets/v13/img/solio-story/shelf-4-20261225.webp" alt="" width="640" height="640" loading="lazy" decoding="async"><div><h3>가게 홍보 영상 완성</h3><p>우리 가게를 알리는 홍보 영상을 만듭니다</p></div></li>
+      <li style="--x:82.4%"><img src="/assets/v13/img/solio-story/shelf-5-20261225.webp" alt="" width="640" height="640" loading="lazy" decoding="async"><div><h3>두루 쓰는 가게 이야기</h3><p>가게 소개를 한 번만 적으면 모든 일에 쓰입니다</p></div></li>
+    </ul>
+  </div>
+  <div class="say own"><h3>사무실 방과 친구들의 옷을 <span class="nw">직접 고릅니다</span></h3>
+    <div class="doors3" role="group" aria-label="사무실 방 고르기"><button type="button" data-r="base" aria-pressed="false"><img src="/assets/v13/img/solio-story/room-base-t-20261225.webp" alt="" width="528" height="318" loading="lazy" decoding="async"><span>기본 사무실</span></button><button type="button" data-r="walnut" aria-pressed="true"><img src="/assets/v13/img/solio-story/room-walnut-t-20261225.webp" alt="" width="528" height="318" loading="lazy" decoding="async"><span>호두나무 서재</span></button><button type="button" data-r="bakery" aria-pressed="false"><img src="/assets/v13/img/solio-story/room-bakery-t-20261225.webp" alt="" width="528" height="318" loading="lazy" decoding="async"><span>동네 빵집</span></button></div></div>
+  <div class="rooms"><picture data-r="base"><img src="/assets/v13/img/solio-story/room-base-20261225.webp" srcset="/assets/v13/img/solio-story/room-base-s-20261225.webp 1760w, /assets/v13/img/solio-story/room-base-20261225.webp 2880w" sizes="100vw" alt="밝은 나무와 회벽으로 꾸민 지금의 사무실에서 여섯 친구가 일하고 있습니다" width="2880" height="1548" loading="lazy" decoding="async"></picture><picture data-r="walnut" class="on"><img src="/assets/v13/img/solio-story/room-walnut-20261225.webp" srcset="/assets/v13/img/solio-story/room-walnut-s-20261225.webp 1760w, /assets/v13/img/solio-story/room-walnut-20261225.webp 2880w" sizes="100vw" alt="호두나무 바닥과 책장이 있는 서재에서 여섯 친구가 목도리와 모자를 걸치고 있습니다" width="2880" height="1548" loading="lazy" decoding="async"></picture><picture data-r="bakery"><img src="/assets/v13/img/solio-story/room-bakery-20261225.webp" srcset="/assets/v13/img/solio-story/room-bakery-s-20261225.webp 1760w, /assets/v13/img/solio-story/room-bakery-20261225.webp 2880w" sizes="100vw" alt="타일 벽과 갓 구운 빵이 놓인 빵집에서 여섯 친구가 앞치마를 두르고 있습니다" width="2880" height="1548" loading="lazy" decoding="async"></picture></div>
+</section>
+</div>
 
 <section class="order top1" id="solio-trial" data-n="1" aria-labelledby="h-trial" data-clarity-mask="true">
   <div class="show">
@@ -324,6 +423,15 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
   <details class="sc-ex" id="setup-example"><summary>초기 설정 예시, 지원사업 공고 비교표</summary><div class="faq-a"><p>이천시의 마감된 서울 박람회 지원 공고와 가상 도예 공방을 대조한 예시로, 자동 자격 판정이나 선정 보장은 아닙니다.</p><dl class="sc-cmp"><div><dt>지역</dt><dd>서울 행사지만 이천시 사업자라 대상에 맞음</dd></div><div><dt>직접 제작</dt><dd>손으로 빚어 수공예 도자 식기 조건에 부합</dd></div><div><dt>전시 취지</dt><dd>그릇이 어울리는지 주최 측에 직접 확인</dd></div></dl><p class="sc-ex-src"><a href="https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=PBLN_000000000125648" target="_blank" rel="noopener noreferrer">기업마당 원문 (2026.8.27 접수 마감)</a></p><p>‘<a href="#other-work">업무용 AI 환경 초기 설정</a><span class="nw">’을</span> 눌러 막히는 점 한 줄을 보내세요. 공고 검토일 때만 공개 공고 링크 한 개를 추가하세요.</p><p>SYNK가 유료로 한 번 해 드리는 설정이며, 솔리오 무료 미리보기판이나 월 구독과는 별개입니다.</p><p>개인정보, 원본 서류, 계정 정보는 보내지 마세요.</p><p>Windows PC 1대의 솔리오 앱에 사업 정보를 저장해 두고, 앱과 별도인 엑셀 비교표와 본인이 쓰시는 AI 도구용 요청문을 맞춰 드립니다. 가져오신 공개 공고 두 건은 원문을 보며 함께 대조하고, 새 공고 한 건은 본인이 직접 연습합니다.</p><p>공고를 자동으로 모아 오거나 자격을 자동으로 판정하지 않으며, 선정 보장이나 신청 대행도 맡지 않습니다. 최종 자격 확인과 신청은 본인이 직접 진행합니다.</p><p class="sc-web">초기 설정을 문의할 때는 <span class="nw">‘문의</span> <span class="nw">유형’에서</span> <span class="nw">‘SHIFT</span> · AI 업무 <span class="nw">자동화’를</span> 고르고, <span class="nw">‘문의</span> <span class="nw">내용’에</span> 막히는 점 한 줄을 적으세요. 공고 검토일 때만 공개 공고 링크 한 개를 추가하세요.</p></div></details>
   <details class="faq-item"><summary>방문과 클릭은 어떻게 집계합니까?</summary><div class="faq-a"><p>식별 번호 없이 기기에 마지막 집계일만 저장해 방문과 클릭을 항목별 하루 한 번 익명 집계합니다. 브라우저에 날짜 표시가 계속 남지만 경로, 행동 종류, 버전만 전송하며 날짜는 보내지 않습니다. 이 페이지의 별도 일별 집계는 한국 날짜 기준이며 기존 방문 통계는 다음 안내에서 확인할 수 있습니다. <a href="/privacy/#site-visits">사이트 방문 통계 안내</a></p></div></details>
 </section>
+<dialog class="mailbox" aria-label="몽글이 써 둔 답장 두 통"><button class="x" type="button" aria-label="닫기"></button>
+  <div class="in">
+    <p class="came c1"><b>받은 문의</b> 이번 주 토요일 오후 3시에 딸기 케이크 1호 하나 받을 수 있을까요? 아이 생일이라 이름을 적고 싶어요.</p>
+    <p class="came c2"><b>받은 문의</b> 다음 주 월요일 오전에 회사로 치즈 케이크 1호 두 개를 받고 싶습니다. 세금계산서도 되나요?</p>
+    <article><h3><b>김서연</b> 님께</h3><p>안녕하세요, 문의 주셔서 감사합니다. 12월 26일 토요일 오후 3시에 딸기 케이크 1호를 준비해 드릴 수 있습니다.</p><p class="amt">42,000원</p><p>케이크에 적을 이름을 알려 주시면 바로 예약해 두겠습니다.</p><p class="sig"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 15.2A9 9 0 0 1 8.8 4 9 9 0 1 0 20 15.2z"/></svg>달빛 케이크</p></article>
+    <article><h3><b>한빛상사</b> 담당자님께</h3><p>안녕하세요, 문의 주셔서 감사합니다. 12월 28일 월요일 오전에 치즈 케이크 1호 두 개를 준비해 드릴 수 있습니다.</p><p class="amt">78,000원</p><p>세금계산서도 발행해 드립니다. 받으실 시각을 알려 주시면 맞춰 두겠습니다.</p><p class="sig"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20 15.2A9 9 0 0 1 8.8 4 9 9 0 1 0 20 15.2z"/></svg>달빛 케이크</p></article>
+    <p class="note">읽고 고친 다음 보내기는 사장님이 직접 합니다. 가게와 이름, 금액은 예시입니다.</p>
+  </div>
+</dialog>
 </main>
 
 <footer class="end">

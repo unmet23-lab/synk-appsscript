@@ -49,6 +49,9 @@ const fitSum = (text) => {
   const cap = parseFloat(getComputedStyle(sum).fontSize) * (phone.matches ? 1.25 : 1.6), c = getComputedStyle(sum);
   const room = sum.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
   sum.style.fontSize = `${Math.min(cap, innerHeight * (phone.matches ? 1 : 0.25), room / (wide(text, sum) / 100) * 0.985).toFixed(1)}px`;
+  // 기기에서 글자를 키워 두면 위의 셈보다 넓게 그려진다. 실제로 그려진 폭을 재서 넘친 만큼 줄인다
+  const seen = document.createRange(); seen.selectNodeContents(sum); const drawn = seen.getBoundingClientRect().width;
+  if (drawn > room) sum.style.fontSize = `${(parseFloat(sum.style.fontSize) * room / drawn * 0.985).toFixed(1)}px`;
 };
 
 // 적는 칸의 폭이 글자를 따라간다. 그래야 「원」과 단위가 숫자 바로 뒤에 붙는다

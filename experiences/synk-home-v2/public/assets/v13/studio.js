@@ -1,0 +1,151 @@
+// /studio/, /en/studio/ 전용: 세 장면, 저절로 채워지는 초안, 얼굴 고르기, 세 번 보기, 의견 남기기, 수상작
+// 멈춤 단추와 전체 보기 창은 홈과 같은 home-daynight.js가 맡고, 여기서는 그 상태(html의 stopped, watching)를 따른다
+(() => {
+  const root = document.documentElement, $ = (s, el = document) => el.querySelector(s), all = (s, el = document) => [...el.querySelectorAll(s)];
+  const phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)'), touch = matchMedia('(hover:none)');
+  const halted = () => document.hidden || root.classList.contains('stopped') || root.classList.contains('watching');
+  const follow = [], tell = () => follow.forEach((f) => f());
+  new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', tell);
+  // 화면 가운데를 지나는 구역만 움직인다
+  const onStage = (el, fn, margin = '-38% 0px -38% 0px') => new IntersectionObserver(([e]) => fn(e.isIntersecting), { rootMargin: margin }).observe(el);
+  const url = (v) => (phone.matches && v.dataset.vM) || v.dataset.v;
+  const load = (v) => {
+    if (v.dataset.now === url(v)) return;
+    v.dataset.now = url(v); v.classList.remove('on'); v.muted = true; v.preload = 'auto'; v.src = v.dataset.now;
+  };
+  const play = (v) => { if (!v) return; load(v); v.play().catch(() => {}); };
+  all('video[data-v]').forEach((v) => v.addEventListener('playing', () => v.classList.add('on')));
+
+  /* ── 1. 병은 그 자리에 서고 사람과 빛이 바뀐다 ── */
+  const one = $('.one');
+  if (one) {
+    const names = all('.w', one).map((w) => w.dataset.w), stay = { photo: 2600, morning: 7800, night: 7800 }, row = $('.thumbs', one);
+    const layer = (n) => $('.w[data-w="' + n + '"]', one), film = (n) => $('video', layer(n)), set = all('[data-go]', one);
+    let at = names.indexOf(one.dataset.at), timer = 0, here = false, auto = true, ready = document.readyState === 'complete';
+    const show = (i) => {
+      at = i;
+      const n = names[i];
+      one.dataset.at = n;
+      row.style.setProperty('--n', set.findIndex((b) => b.dataset.go === n));
+      names.forEach((x) => layer(x).classList.toggle('on', x === n));
+      set.forEach((b) => b.setAttribute('aria-pressed', b.dataset.go === n));
+      run();
+    };
+    const run = () => {
+      clearTimeout(timer);
+      const go = here && ready && !halted();
+      names.forEach((n, i) => { const v = film(n); if (v && (!go || i !== at)) v.pause(); });
+      if (!go) return;
+      play(film(names[at]));
+      const next = film(names[(at + 1) % names.length]);
+      if (next) load(next);
+      if (auto) timer = setTimeout(() => show((at + 1) % names.length), stay[names[at]]);
+    };
+    set.forEach((b) => b.addEventListener('click', () => { auto = false; show(names.indexOf(b.dataset.go)); }));
+    onStage(one, (on) => { here = on; if (!on) auto = true; run(); });
+    phone.addEventListener('change', run);
+    follow.push(run);
+    if (!ready) addEventListener('load', () => { ready = true; run(); });
+  }
+
+  /* ── 2. 주소 한 줄이 일곱 칸으로 채워진다 ── */
+  const draft = $('.draft');
+  if (draft) {
+    const cells = all('.cells button', draft), pics = all('.pics [data-p]', draft), line = $('.url', draft), typed = $('[data-type]', draft), full = typed.textContent, list = $('.cells', draft);
+    let at = 1, here = false, done = false, timers = [];
+    const pick = (i) => {
+      at = i;
+      cells.forEach((c, k) => c.classList.toggle('on', k === i));
+      pics.forEach((p) => p.classList.toggle('on', p.dataset.p.split(' ').includes(String(i))));
+      run();
+    };
+    const run = () => pics.forEach((p) => { if (p.tagName !== 'VIDEO') return; if (here && !halted() && p.classList.contains('on')) play(p); else p.pause(); });
+    const finish = () => { timers.forEach(clearTimeout); timers = []; done = true; typed.textContent = full; line.classList.remove('typing'); list.classList.remove('wait'); };
+    const start = () => {
+      done = true;
+      list.classList.add('wait'); line.classList.add('typing'); typed.textContent = ''; pick(-1); pics[0].classList.add('on');
+      const later = (t, f) => timers.push(setTimeout(f, t));
+      [...full].forEach((c, i) => later(260 + i * 38, () => { typed.textContent += c; }));
+      const base = 260 + full.length * 38 + 380;
+      cells.forEach((c, i) => later(base + i * 620, () => { line.classList.remove('typing'); c.parentNode.classList.add('in'); pick(i); }));
+      later(base + cells.length * 620 + 900, () => { finish(); pick(1); });
+    };
+    cells.forEach((c, i) => {
+      const go = () => { if (timers.length) finish(); pick(i); };
+      c.addEventListener('click', go);
+      c.addEventListener('focus', () => { if (c.matches(':focus-visible')) go(); });
+      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !timers.length) go(); });
+    });
+    pick(1);
+    onStage(draft, (on) => { here = on; if (on && !done && !halted()) start(); run(); });
+    follow.push(() => { if (halted() && timers.length) { finish(); pick(1); } run(); });
+  }
+
+  /* ── 4. 열 명의 얼굴 ── */
+  const faces = $('.rowf');
+  if (faces) {
+    // 휴대폰에서는 누른 얼굴이 위에 크게 열리고, 한 번 더 누르면 캐스팅북으로 간다
+    const row = all('a:not(.book)', faces), on = (a) => row.forEach((x) => x.classList.toggle('on', x === a));
+    row.forEach((a) => a.addEventListener('click', (e) => { if (phone.matches && !a.classList.contains('on')) { e.preventDefault(); on(a); } }));
+  }
+
+  /* ── 5. 같은 여섯 칸이 방향, 글, 장면으로 바뀐다 ── */
+  const steps = $('.steps');
+  if (steps) {
+    const set = all('[data-look]', steps).filter((b) => b.tagName === 'BUTTON'), films = all('video', steps);
+    let timer = 0, here = false, auto = true;
+    const run = () => {
+      clearTimeout(timer);
+      const go = here && !halted(), n = +steps.dataset.look;
+      films.forEach((v) => { if (go && n === 3) play(v); else { if (go) load(v); v.pause(); } });
+      if (go && auto && n < 3) timer = setTimeout(() => look(n + 1), n === 1 ? 3400 : 3000);
+    };
+    const look = (n) => { steps.dataset.look = n; set.forEach((b) => b.setAttribute('aria-pressed', +b.dataset.look === n)); run(); };
+    set.forEach((b) => b.addEventListener('click', () => { auto = false; look(+b.dataset.look); }));
+    onStage(steps, (on) => { here = on; run(); });
+    follow.push(run);
+  }
+
+  /* ── 6. 의견을 남긴 순간부터 그림이 바뀐다. 한 파일의 왼쪽은 처음 판, 오른쪽은 고친 판이다 ── */
+  const room = $('.room');
+  if (room) {
+    const film = $('video', room), notes = all('[data-n]', room), track = $('.track i', room), tag = $('.tag', room), sound = $('.sound', room);
+    // [의견이 걸린 장면의 시작, 고친 판으로 넘어가는 때, 장면의 끝]
+    const span = [[0, 1.04, 2.06], [4.125, 5.5, 8.27], [10.33, 11.03, 15]];
+    let here = false, held = false;
+    const paint = (t) => {
+      const i = span.findIndex(([a, , c]) => t >= a && t < c), fresh = i < 0 || t >= span[i][1];
+      film.classList.toggle('new', fresh);
+      tag.textContent = i < 0 ? '' : fresh ? tag.dataset.new : tag.dataset.old;
+      notes.forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('done', t >= span[k][1]); });
+      track.style.setProperty('--p', film.duration ? t / film.duration : 0);
+    };
+    if (film.requestVideoFrameCallback) { const tick = (_, f) => { paint(f.mediaTime); film.requestVideoFrameCallback(tick); }; film.requestVideoFrameCallback(tick); } else film.addEventListener('timeupdate', () => paint(film.currentTime));
+    for (const e of ['seeked', 'loadedmetadata']) film.addEventListener(e, () => paint(film.currentTime));
+    const run = () => { if (here && !halted()) play(film); else film.pause(); };
+    const mute = (off) => { film.muted = off; if (sound) { sound.setAttribute('aria-pressed', !off); sound.textContent = off ? sound.dataset.off : sound.dataset.on; } };
+    notes.forEach((b, i) => b.addEventListener('click', () => {
+      load(film);
+      const go = () => { film.currentTime = span[i][0] + 0.02; film.play().catch(() => {}); };
+      if (i === 2) mute(false);
+      if (film.readyState) go(); else film.addEventListener('loadedmetadata', go, { once: true });
+    }));
+    if (sound) sound.addEventListener('click', () => mute(!film.muted));
+    onStage(room, (on) => { here = on; if (!on) mute(true); run(); });
+    follow.push(run);
+  }
+
+  /* ── 7. 수상작 두 편이 보이는 동안 흐른다 ── */
+  all('.prize .cut').forEach((cut) => {
+    const v = $('video', cut);
+    let here = false;
+    const run = () => { if (here && !halted()) play(v); else v.pause(); };
+    onStage(cut, (on) => { here = on; run(); }, '-12% 0px -12% 0px');
+    follow.push(run);
+  });
+
+  /* ── 광고를 보고 온 손님이면 그 광고 이름(from, utm)을 의뢰서까지 들고 간다 ── */
+  const from = [...new URLSearchParams(location.search)].filter(([k, v]) => /^utm_(source|medium|campaign|content|term)$/.test(k) || (k === 'from' && /^[a-z0-9_-]{2,60}$/.test(v)));
+  if (from.length) all('a[href^="https://workspace.synk.im/pulse-app/"]').forEach((a) => { const u = new URL(a.href); from.forEach(([k, v]) => u.searchParams.set(k, v.slice(0, 80))); a.href = u; });
+})();
