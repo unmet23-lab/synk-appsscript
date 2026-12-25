@@ -1000,7 +1000,7 @@ async function opsApprovalsEditReply(item){
   let card=null;
   opsApprovals.busy=item.id;opsApprovals.busyKey=`edit:${item.id}`;opsApprovalsPaint();
   try{card=oaObj(await api(`/api/crm/reply-card?id=${encodeURIComponent(item.id)}&fingerprint=${encodeURIComponent(item.fingerprint)}`));}
-  catch(error){if(user===(state.user?.id||null))notify(error?.message||'초안을 불러오지 못했어요. 잠시 후 다시 눌러 주세요.');}
+  catch(error){if(user===(state.user?.id||null))notify(error?.status&&error.message||'초안을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');}
   opsApprovalsIdentity();
   if(user!==opsApprovals.userId)return;
   opsApprovals.busy='';opsApprovals.busyKey='';opsApprovals.focus=`edit:${item.id}`;opsApprovalsPaint();

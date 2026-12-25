@@ -500,11 +500,15 @@ test('답장 보내기 창은 넘겨받은 확인할 것과 함께 답하는 다
   context.document.querySelector = () => null;
   // 보내지 못하면 창 안에 까닭을 적고, 창을 이미 닫았으면 누구께 보내던 답장인지와 함께 알린다
   const done = reply, told = notices.length, error = { isConnected: true, textContent: '' };
-  reply = new Error('메일이 나갔는지 확인하지 못했어요.');
+  reply = Object.assign(new Error('메일이 나갔는지 확인하지 못했어요.'), { status: 502 });
   await send(true, { error });
   assert.deepEqual([error.textContent, notices.length], ['메일이 나갔는지 확인하지 못했어요.', told]);
   await send(true, { error: { isConnected: false }, isConnected: false });
   assert.equal(notices.at(-1), 'made-up@example.test 님께 보내던 답장이에요. 메일이 나갔는지 확인하지 못했어요.');
+  // 인터넷이 끊기면 브라우저의 영어 오류 대신, 나갔는지 모른다는 것과 할 일을 알린다
+  reply = new TypeError('Failed to fetch');
+  await send(true, { error });
+  assert.equal(error.textContent, '연결이 끊겨 메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.');
   reply = { ok: false, relayOff: true, message: '메일 중계가 꺼져 있어 직접 보내지 못했어요.' };
   await send(true, { isConnected: false });
   assert.equal(notices.at(-1), 'made-up@example.test 님께 보내던 답장이에요. 메일 중계가 꺼져 있어 직접 보내지 못했어요.');

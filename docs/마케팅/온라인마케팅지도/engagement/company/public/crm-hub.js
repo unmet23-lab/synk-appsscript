@@ -1306,6 +1306,9 @@ document.addEventListener('submit', async event => {
         revision: Number(form.dataset.revision),
         ...(card ? { card } : {}),
         ...(form.querySelector('[name="together"]')?.checked === true ? { together } : {}),
+      }).catch(error => {
+        // 서버에 닿지 못하면 브라우저가 영어 오류를 낸다. 보내던 중 끊겼을 수도 있어 그대로 한 번 더 누르게 한다(이미 답한 문의면 서버가 돌려보낸다)
+        throw error?.status || error?.code ? error : new Error('연결이 끊겨 메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.');
       });
       if (res.relayOff) {
         if (!form.isConnected) throw new Error(res.message);

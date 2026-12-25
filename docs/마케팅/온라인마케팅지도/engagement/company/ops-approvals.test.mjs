@@ -1391,6 +1391,9 @@ test('12-25 문의 답장 카드의 「고쳐서 보내기」는 초안과 확�
   await press();
   assert.equal(opened.length,1);assert.ok(c.notices.includes(failed.message),c.notices.join(' / '));
   assert.equal(c.calls.at(-1)[0],'/api/ops-approvals');
+  failed=new TypeError('Failed to fetch');
+  await press();
+  assert.equal(opened.length,1);assert.equal(c.notices.at(-1),'초안을 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
   // 읽는 사이 다른 화면으로 옮겼으면 그 화면 위에 창을 띄우지 않는다
   failed=null;let go;wait=new Promise(done=>{go=done;});
   await press();c.context.state.tab='home';go();for(let i=0;i<5;i++)await tick();
