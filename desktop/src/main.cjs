@@ -523,9 +523,11 @@ function receiveSolioTopic(argv){
 }
 // synk-solio:quote?q=<견적 코드>(synk.im의 「PC 앱에서 이어 쓰기」). 화면이 들어온 계정의 첫 할 일에 미리 적어 두고, 저장은 사람이 누른다
 function receiveSolioQuote(argv){
-  const quote=runtime.clientId==='platform'&&!smoke?solioQuote(argv):null;
-  if(quote)requestPlatformWindow({type:'fill-store',quote});
-  return Boolean(quote);
+  const quote=runtime.clientId==='platform'&&!smoke?solioQuote(argv):null;if(!quote)return false;
+  // 앱을 끄며 새 판으로 바꾸려던 참이면 견적도 새로 켤 앱에 그대로 넘긴다(receiveSolioTopic과 같다)
+  if(platformUpdate?.noticeUse?.(['--',argv.at(-1)]))return true;
+  requestPlatformWindow({type:'fill-store',quote});
+  return true;
 }
 function pollSolioScreens(){
   if(!solioTimer&&solioScreenQueue.length){
@@ -1773,8 +1775,9 @@ async function prepareUpdateHandoff({token,version,file}={}){
   }catch{}
 }
 /*
-  앱을 닫으면 거기서 멈추는 일이 도는 중인지. 직원에게 맡긴 일, 아이디어 회의, 사업계획서 심사, 디자인 만들기, 숏폼 만들기를 본다.
-  이미 만든 서비스에만 묻고, 3초 안에 답이 없으면 도는 중으로 본다. 하루 넘게 움직임이 없는 일은 잊은 것으로 본다. 직원 일은 마지막으로 움직인 때부터, 나머지는 도는 중이라고 처음 본 때(workSeen)부터 하루를 잰다
+  앱을 닫으면 거기서 멈추는 일이 도는 중인지. 직원에게 맡긴 일, 아이디어 회의, 사업계획서 심사, 디자인 만들기, 숏폼 만들기, 치프에 맡긴 목표를 본다.
+  치프는 확인을 기다리던 목표도 앱을 다시 켜면 「중단됨」으로 닫으므로 함께 본다. 이미 만든 서비스에만 묻고, 3초 안에 답이 없으면 도는 중으로 본다.
+  하루 넘게 움직임이 없는 일은 잊은 것으로 본다. 직원 일과 치프는 마지막으로 움직인 때부터, 나머지는 도는 중이라고 처음 본 때(workSeen)부터 하루를 잰다
 */
 const workSeen=new Map();
 async function officeAtWork(){
@@ -1783,7 +1786,8 @@ async function officeAtWork(){
   const seen=await Promise.race([Promise.all([read(officeEmployeeTasks),read(ideaOffice)]),new Promise(resolve=>{timer=setTimeout(resolve,3000);})]);clearTimeout(timer);
   const now=Date.now(),fresh=at=>now-at<24*60*60*1000,going={noAnswer:!seen,idea:seen?.[1].active===true,bizplan:busy(solioBizplanService),design:busy(solioDesignService),shortform:busy(solioShortformService?.ops)};
   for(const [name,on] of Object.entries(going)){if(!on)workSeen.delete(name);else if(!workSeen.has(name))workSeen.set(name,now);}
-  return [...workSeen.values()].some(fresh)||(seen?.[0].tasks||[]).some(t=>['running','terminal'].includes(t.status)&&fresh(t.updatedAt));
+  let chief=0;try{chief=solioChiefService?.unfinishedAt()||0;}catch{}
+  return [...workSeen.values()].some(fresh)||fresh(chief)||(seen?.[0].tasks||[]).some(t=>['running','terminal'].includes(t.status)&&fresh(t.updatedAt));
 }
 /*
   지금 앱을 쓰고 있는지를 업데이터에 답한다. 받아 둔 새 판으로 저절로 바꿔도 되는지는 업데이터가 정한다(platform-update.cjs restful).

@@ -3,6 +3,7 @@
 // 방은 화면을 통째로 다시 그리고, 옮겨 가도 적던 글을 기억하고, 한 칸을 여러 글이 돌려 쓰기도 한다. 그래서 마디가 아니라 글과 칸의 이름표로 알아본다.
 //   친 글이 칸에 그대로 있으면 있음. 치기 전 글이나 저장된 글과 같아졌거나, 저장을 누른 뒤 저장 단추가 꺼졌으면 없음
 //   칸이 비었거나 사라졌으면 마지막에 누른 것으로 가른다. 저장, 보내기, 버리기처럼 글을 끝맺는 단추였으면 없음, 다른 데로 옮겼으면 방이 기억하는 글로 보고 있음
+//   「추가」나 「더하기」로 목록에 올린 글은, 그 목록을 방의 저장 단추가 따로 받으면 그 저장을 누를 때까지 있음
 //   친 지 하루가 지난 글은 잊는다. 그래야 새 판이 영영 미뤄지지 않는다
 // 글은 적어 두지 않는다. 같은 글인지 가릴 지문과 칸의 이름표, 친 때만 이 창의 메모리에 두고 밖으로는 참과 거짓만 답한다.
 const DAY = 24 * 60 * 60 * 1000;
@@ -16,6 +17,8 @@ const FINDER = /찾기|검색|search/i;
 const DONE = /(?:저장|제출|전송|등록|추가|적용|(?<!미)확정|완료|신청|요청|삭제)(?:하기)?$|(?<!내)보내기$|(?:올리기|달기|만들기|더하기|적기|(?<!붙여 )넣기|맡기기|심사받기|시작하기|정하기|바꾸기|비우기|지우기|버리기|거두기|그만두기|건너뛰기|끝내기|마치기|않기|썼습니다)$|^(?:확인|취소|취소하기|나중에 쓰기)$/;
 // 다음 걸음으로 넘기는 말. 칸은 사라져도 글은 방에 있고, 그 방에서 글을 끝맺을 때 함께 끝난다
 const STEP = /미리 ?보기|^(?:다음|계속)$/, SAVE = /(?:저장|적용)(?:하기)?$/;
+// 목록에 올리는 말과, 그 목록을 통째로 받는 방의 저장
+const ADD = /(?:추가|더하기)(?:하기)?$/, SAVE_LIST = /저장(?:하기)?$/;
 // 다른 것을 펴거나 고르는 단추. 누르면 칸이 사라져도 글은 방에 남는다
 const OPENER = '[aria-expanded],[aria-haspopup],[aria-pressed],[aria-selected],[aria-current],[aria-checked],[data-row],nav *,[role="tablist"] *';
 // 혼자 눌린 조합키와, 칸 안에서 글을 고치는 단축키는 화면을 옮기지 않는다
@@ -50,20 +53,26 @@ function nameOf(el) {
 const roomOf = el => { let room = null; for (let box = el.closest(ROOM); box; box = box.parentElement?.closest(ROOM)) room = box; return room; };
 /* 누른 자리와 칸이 한 방에 있나. 방 위에 뜬 확인 창의 단추는 그 방의 글을 끝맺을 수 있다 */
 const together = (from, el) => from === el || (shown(el) && (!!roomOf(from)?.contains(el) || !!from.closest(DIALOG)));
-/* 칸에서 가장 가까운, rule에 맞는 단추가 든 묶음에 이 단추가 있나. 한 방에 저장이 여럿이면 남의 저장으로 읽지 않는다 */
-function beside(button, el, rule = () => true) {
+/* 칸에서 올라가며 처음 만나는, rule에 맞는 단추들. 한 방에 저장이 여럿이면 남의 저장으로 읽지 않는다 */
+function nearest(el, rule = () => true) {
   for (let box = el.parentElement; box; box = box.parentElement) {
-    const near = [...box.querySelectorAll(BUTTONS)].filter(rule);
-    if (near.length) return near.includes(button);
+    const near = [...box.querySelectorAll(BUTTONS)].filter(button => rule(button, box));
+    if (near.length) return near;
   }
-  return false;
+  return [];
 }
-const savesWords = button => SAVE.test(wordsOf(button));
+const beside = (button, el, rule) => nearest(el, rule).includes(button);
+const savesWords = button => SAVE.test(wordsOf(button)), saveName = button => `${nameOf(button)}\n${wordsOf(button)}`;
+/* 이 칸에서 목록에 올린 글까지 받는 방의 저장 단추들. 저장 단추에서 올라가며 처음 만나는, 글 칸이 든 묶음에 이 칸이 없으면 제 칸만 받는 남의 저장이다 */
+function listSaves(el) {
+  const boxOf = button => { let box = button.parentElement; while (box && ![...box.querySelectorAll(FIELDS)].some(writable)) box = box.parentElement; return box; };
+  return nearest(el, (button, box) => SAVE_LIST.test(wordsOf(button)) && shown(button) && boxOf(button) === box).map(saveName);
+}
 
 export function createTypedDrafts({ doc = globalThis.document, now = Date.now, keepMs = DAY } = {}) {
   // 쓰다 만 글 하나: el 그 글이 든 칸(화면을 떠났으면 null), spot 마지막으로 있던 칸, name 칸의 이름표, was와 print 치기 전 글과 지금 글의 지문, size 글자 수, at 마지막으로 친 때,
   // back 사라졌던 칸이 돌아온 때(아직 안 돌아왔으면 Infinity),
-  // press 그 뒤에 누른 것 { kind, at, button, save, room }. kind는 end 글을 끝맺는 자리, step 다음 걸음, near 칸 곁의 단추, move 그 밖이다
+  // press 그 뒤에 누른 것 { kind, at, button, save, room, saves }. kind는 end 글을 끝맺는 자리, list 목록에 올림(saves가 그 목록을 받는 저장 단추들), step 다음 걸음, near 칸 곁의 단추, move 그 밖이다
   let drafts = [];
   const before = new WeakMap();
   const off = ({ el, name }) => { const button = el.isConnected ? el : [...doc.querySelectorAll(BUTTONS)].find(b => nameOf(b) === name); return !!button && (button.disabled === true || attr(button, 'aria-disabled') === 'true'); };
@@ -82,8 +91,8 @@ export function createTypedDrafts({ doc = globalThis.document, now = Date.now, k
         const settling = !!place && now() - d.back < SETTLE_MS;
         if (!text) return settling || !(kind === 'end' || (place && kind === 'near'));
         if (text === d.was) return settling;
-        // 다른 데로 옮긴 뒤의 다른 글은 남의 글이고, 그 자리에서 바뀐 글은 앱이 다듬은 이 글이다
-        if (kind === 'move') return true;
+        // 다른 데로 옮겼거나 목록에 올린 뒤의 다른 글은 남의 글이고, 그 자리에서 바뀐 글은 앱이 다듬은 이 글이다
+        if (kind === 'move' || kind === 'list') return true;
         Object.assign(d, { el: place, print: text });
       }
       d.spot = d.el; d.back = undefined;
@@ -108,13 +117,15 @@ export function createTypedDrafts({ doc = globalThis.document, now = Date.now, k
     for (const d of drafts) {
       const p = d.press;
       if (!d.el) {
-        if (p?.kind === 'step') { if (ends && p.room?.contains(from)) p.kind = 'end'; else if (button && !(step && p.room?.contains(from))) p.kind = 'move'; }
+        if (p?.kind === 'list') { if (button && p.saves.includes(saveName(button))) p.kind = 'end'; }
+        else if (p?.kind === 'step') { if (ends && p.room?.contains(from)) p.kind = 'end'; else if (button && !(step && p.room?.contains(from))) p.kind = 'move'; }
         continue;
       }
-      const here = together(from, d.el), kind = ends && here ? 'end' : step && here ? 'step' : words && beside(button, d.el) ? 'near' : 'move';
+      const here = together(from, d.el), adds = ends && here && (button ? ADD.test(words) && beside(button, d.el) : nearest(d.el).some(b => ADD.test(wordsOf(b)))), saves = adds ? listSaves(d.el) : [];
+      const kind = saves.length ? 'list' : ends && here ? 'end' : step && here ? 'step' : words && beside(button, d.el) ? 'near' : 'move';
       // 저장하거나 보내는 동안에는 단추가 꺼져 있다. 그사이 다른 것을 눌러도 앞의 누름이 이 글의 끝이다
       if (p?.kind === 'end' && p.button && (p.save || kind !== 'end') && off(p.button)) continue;
-      d.press = { kind, at: now(), button: button && { el: button, name: nameOf(button) }, save: kind === 'end' && !!button && savesWords(button) && beside(button, d.el, savesWords), room: roomOf(from) };
+      d.press = { kind, at: now(), button: button && { el: button, name: nameOf(button) }, save: kind === 'end' && !!button && savesWords(button) && beside(button, d.el, savesWords), room: roomOf(from), saves };
     }
   }
 
@@ -136,7 +147,7 @@ export function createTypedDrafts({ doc = globalThis.document, now = Date.now, k
     Object.assign(d, { el, spot: el, name: nameOf(el), print, size: Number(print.split(':')[0]), at: now(), press: null });
   });
   on('click', (_event, el) => { const button = el.closest?.(BUTTONS); if (button) pressed(button, button); else if (!writable(el)) pressed(el); });
-  on('submit', (_event, form) => { for (const d of drafts) if (d.el && d.press?.kind !== 'end' && form.contains(d.el)) d.press = { kind: 'end', at: now() }; });
+  on('submit', (_event, form) => { for (const d of drafts) if (d.el && !['end', 'list'].includes(d.press?.kind) && form.contains(d.el)) d.press = { kind: 'end', at: now() }; });
   on('keydown', (event, el) => {
     if (event.isComposing || event.keyCode === 229 || IDLE.test(event.key)) return;
     const mod = event.ctrlKey || event.metaKey || event.altKey, enter = event.key === 'Enter';

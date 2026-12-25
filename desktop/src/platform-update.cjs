@@ -159,8 +159,9 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
     try{
       const directory=await fsp.lstat(cacheRoot);if(!directory.isDirectory()||directory.isSymbolicLink())return;
       for(const name of await fsp.readdir(cacheRoot)){
-        const match=/^platform-preview-((?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))-\d{8}\.[1-9]\d{0,5}-(win32|darwin)-(x64|arm64)-[a-f0-9]{64}\.(exe|dmg)$/.exec(name);
-        if(!match||match[2]!==platform||match[3]!==arch||match[4]!== (platform==='win32'?'exe':'dmg')||compareVersion(match[1],limit)>0)continue;
+        const match=/^platform-preview-((?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))-\d{8}\.[1-9]\d{0,5}-(win32|darwin)-(x64|arm64)-[a-f0-9]{64}\.(exe|dmg)(\.[a-f0-9-]{36}\.partial)?$/.exec(name);
+        // 받는 중에 앱이 끝나면 조각이 남는다. 받기는 한 번에 하나뿐이고 정리할 때 받고 있는 것은 없으니, 조각은 어느 판의 것이든 지운다
+        if(!match||match[2]!==platform||match[3]!==arch||match[4]!== (platform==='win32'?'exe':'dmg')||!match[5]&&compareVersion(match[1],limit)>0)continue;
         const filename=path.join(cacheRoot,name);if(filename===readyPath)continue;
         try{const file=await fsp.lstat(filename);if(file.isFile()&&!file.isSymbolicLink())await fsp.unlink(filename);}catch{}
       }

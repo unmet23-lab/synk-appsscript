@@ -164,10 +164,12 @@ test('periodic checking pauses while a reopen gate waits for an error choice and
   f.updater.start();await f.updater.waitForIdle();online=false;gate=createStartupUpdateGate({updater:f.updater});await gate.start();assert.equal(gate.snapshot().state,'error');const count=f.requests.length;online=true;tick();await settled();assert.equal(f.requests.length,count);assert.equal(gate.snapshot().canOpenCurrent,true);gate.openCurrent();tick();await f.updater.waitForIdle();assert.equal(f.requests.length,count+1);
 });
 
-test('successful current-version check removes only old/current regular updater cache files for this target',async t=>{
+test('successful current-version check removes old/current updater cache files and the pieces of cut-off downloads, only for this target',async t=>{
   const f=await fixture(t,{document:manifest({version:'0.4.4',buildId:'20261014.1'})});await fsp.mkdir(f.cacheRoot);
   const name=(version,platform='win32',arch='x64',ext='exe')=>`platform-preview-${version}-20261014.1-${platform}-${arch}-${'a'.repeat(64)}.${ext}`;
-  const removed=[name('0.4.3'),name('0.4.4')],preserved=[name('0.4.5'),name('0.4.3','darwin','arm64','dmg'),'user-document.txt','pending-auto-update.json',name('0.4.3')+'.partial'];
+  // 받는 중에 앱이나 PC를 끄면 조각이 남는다. 어느 판을 받다 만 것이든 쓸 데가 없다
+  const piece=file=>file+'.01234567-89ab-cdef-0123-456789abcdef.partial';
+  const removed=[name('0.4.3'),name('0.4.4'),piece(name('0.4.3')),piece(name('0.4.5'))],preserved=[name('0.4.5'),name('0.4.3','darwin','arm64','dmg'),piece(name('0.4.3','darwin','arm64','dmg')),'user-document.txt','pending-auto-update.json',name('0.4.3')+'.partial'];
   for(const file of [...removed,...preserved])await fsp.writeFile(path.join(f.cacheRoot,file),'synthetic');
   const directory=name('0.4.2');await fsp.mkdir(path.join(f.cacheRoot,directory));await f.updater.checkForUpdate();
   assert.deepEqual((await fsp.readdir(f.cacheRoot)).sort(),[...preserved,directory].sort());
@@ -410,9 +412,9 @@ test('a version whose quit was cancelled for a draft, and a Mac, are not install
 test('the main process answers for its windows: one visible window, a call, a sound or an unsaved draft keeps the app open',async()=>{
   const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8').replace(/\r\n/g,'\n'),found=main.match(/(?:const workSeen=new Map\(\);\n)?(?:async function officeAtWork\(\)\{[\s\S]*?)?async function updatePresence\(\)\{\n[\s\S]*?\n\}\n/);assert.ok(found,'updatePresence moved');
   const win=shape=>({isDestroyed:()=>shape==='closed',isVisible:()=>shape!=='hidden',isMinimized:()=>shape==='minimized'});
-  const stage=({own=null,others=[],draft=false,sound=false,call=false,space=false,quitting=false,signedIn=true,tasks=null,idea=null,bizplan=null,design=null,shortform=null,clock=Date}={})=>{
+  const stage=({own=null,others=[],draft=false,sound=false,call=false,space=false,quitting=false,signedIn=true,tasks=null,idea=null,bizplan=null,design=null,shortform=null,chief=null,clock=Date}={})=>{
     const window=own?win(own):null,asked=[];
-    const context={Date:{now:()=>clock.now()},officeEmployeeTasks:tasks&&{snapshot:tasks},ideaOffice:idea&&{snapshot:idea},solioBizplanService:bizplan&&{isBusy:bizplan},solioDesignService:design&&{isBusy:design},solioShortformService:shortform&&{ops:{isBusy:shortform}},accountStatus:()=>({signedIn}),officeLoginOf:state=>state.signedIn?{synk_user_id:'synthetic'}:null,setTimeout:run=>setImmediate(run),clearTimeout:clearImmediate,window,quittingRequested:quitting,pulseView:{busy:()=>sound,hasSurface:()=>space},workspaceView:null,workspaceApp:{busy:()=>call},BrowserWindow:{getAllWindows:()=>[...(window?[window]:[]),...others.map(win)]},draftsUnsaved:async value=>{asked.push(value);return draft;},require:name=>{assert.equal(name,'electron');return {powerMonitor:{getSystemIdleTime:()=>90}};}};
+    const context={Date:{now:()=>clock.now()},officeEmployeeTasks:tasks&&{snapshot:tasks},ideaOffice:idea&&{snapshot:idea},solioBizplanService:bizplan&&{isBusy:bizplan},solioDesignService:design&&{isBusy:design},solioShortformService:shortform&&{ops:{isBusy:shortform}},solioChiefService:chief&&{unfinishedAt:chief},accountStatus:()=>({signedIn}),officeLoginOf:state=>state.signedIn?{synk_user_id:'synthetic'}:null,setTimeout:run=>setImmediate(run),clearTimeout:clearImmediate,window,quittingRequested:quitting,pulseView:{busy:()=>sound,hasSurface:()=>space},workspaceView:null,workspaceApp:{busy:()=>call},BrowserWindow:{getAllWindows:()=>[...(window?[window]:[]),...others.map(win)]},draftsUnsaved:async value=>{asked.push(value);return draft;},require:name=>{assert.equal(name,'electron');return {powerMonitor:{getSystemIdleTime:()=>90}};}};
     vm.createContext(context);vm.runInContext(found[0],context);return async()=>{const {visible,minimized,busy,idleMs}=await context.updatePresence();return {visible,minimized,busy,idleMs,asked:asked.length};};
   };
   const look=options=>stage(options)();
@@ -435,6 +437,9 @@ test('the main process answers for its windows: one visible window, a call, a so
     for(const free of [()=>false,()=>undefined,()=>{throw Error('synthetic');}])assert.equal((await look({own:'hidden',[kind]:free})).busy,false,kind+' '+free);
     assert.equal((await look({own:'hidden',signedIn:false,[kind]:()=>true})).busy,false,kind);
   }
+  // 치프에 맡긴 목표는 앱이 다시 켜지면 확인을 기다리던 것까지 「중단됨」이 된다. 마지막으로 나아간 때부터 하루를 기다린다
+  for(const [name,chief,busy]of [['방금 나아감',()=>Date.now()-60000,true],['하루 가까이 확인을 기다림',()=>Date.now()-23*60*60000,true],['하루 넘게 잊음',()=>Date.now()-25*60*60000,false],['맡긴 목표 없음',()=>null,false],['읽지 못함',()=>{throw Error('synthetic');},false]])assert.equal((await look({own:'hidden',chief})).busy,busy,name);
+  assert.equal((await look({own:'hidden',signedIn:false,chief:()=>Date.now()})).busy,false);
   // 하루 넘게 도는 중으로만 남은 일은 잊는다. 잊은 일이 있어도 새로 도는 다른 일은 기다리고, 한 번 쉰 일은 처음부터 다시 잰다
   const clock={at:Date.now(),now(){return this.at;}},on={design:true,idea:false,shortform:false},made=stage({own:'hidden',clock,design:()=>on.design,shortform:()=>on.shortform,idea:async()=>({active:on.idea})}),busyAfter=async hours=>{clock.at+=hours*60*60*1000;return (await made()).busy;};
   assert.deepEqual([await busyAfter(0),await busyAfter(23),await busyAfter(2)],[true,true,false],'a job that never ends must not keep the old version forever');

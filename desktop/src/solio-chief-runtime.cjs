@@ -254,6 +254,8 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
   attached = null, allowedFolders = () => [], now = Date.now, bootId = crypto.randomUUID(), timings = {}, onProgress = () => {}}) {
   const T = {...DEFAULTS, ...timings};
   const mem = new Map(); // `${hash}/${comp}/${runId}` -> {args: Map, previews: Map}
+  // 아직 끝나지 않은 실행이 마지막으로 나아간 때. 같은 열쇠 -> {steps: 단계 상태를 이은 글, at}. 확인 카드는 5분마다 다시 만들며 저장하므로 단계의 상태가 바뀔 때만 새로 적는다
+  const moved = new Map();
   const driving = new Map();
   const planTimes = new Map();
   const tasks = new Set();
@@ -299,12 +301,14 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     if (run.status !== 'completed') run.brief = null;
     run.completedArtifacts = artifactsOf(run.steps);
     await store.writeRun(held.memberHash, held.compartment, run, guard(held));
+    const key = memKey(held, run.runId), steps = run.steps.map(s => s.status).join();
+    if (!ACTIVE.includes(run.status)) moved.delete(key); else if (moved.get(key)?.steps !== steps) moved.set(key, {steps, at: now()});
     const index = store.rollIndex(await store.readIndex(held.memberHash, held.compartment), now());
     const drop = store.upsertRun(index, {runId: run.runId, status: run.status, createdAt: run.createdAt, updatedAt: run.updatedAt, template: run.template || null});
     // 이 요청(requestId)의 접수를 실행 기록과 같은 원장 쓰기에 함께 남긴다(재시작 뒤 같은 요청이 일을 두 번 하지 않게). 먼저 적힌 답은 덮지 않는다
     if (recordRequest && typeof held.requestKey === 'string' && held.requestKey && !store.requestGet(index, held.requestKey)) store.requestPut(index, held.requestKey, requestResult || {ok: true, runId: run.runId}, now());
     await store.writeIndex(held.memberHash, held.compartment, index, guard(held));
-    for (const id of drop) { mem.delete(memKey(held, id)); await store.removeRun(held.memberHash, held.compartment, id).catch(() => {}); }
+    for (const id of drop) { mem.delete(memKey(held, id)); moved.delete(memKey(held, id)); await store.removeRun(held.memberHash, held.compartment, id).catch(() => {}); }
     // 끝난 실행의 민감 원문(인자 · 확인 카드)은 메모리에서 바로 놓는다
     if (TERMINAL.includes(run.status)) mem.delete(memKey(held, run.runId));
     progress(held, run);
@@ -1346,7 +1350,7 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
             handedBy[c] = (before[c] || 0) + n;
             await store.wipeCompartment(held.memberHash, c, loginGuard);
           });
-          for (const k of [...mem.keys()]) if (k.startsWith(held.memberHash + '/' + c + '/')) mem.delete(k);
+          for (const m of [mem, moved]) for (const k of [...m.keys()]) if (k.startsWith(held.memberHash + '/' + c + '/')) m.delete(k);
           planTimes.delete(held.memberHash + '/' + c);
         } catch (e) { if (e?.code === 'AUTH_CHANGED') throw e; failed.push(c); }
       }
@@ -1373,18 +1377,20 @@ function createChiefRuntime({store, office, departments = async () => [], motifB
     });
   }
 
-  function accountChanged() { mem.clear(); }
+  function accountChanged() { mem.clear(); moved.clear(); }
+  /* 끝나지 않은 실행(계획, 도는 일, 확인 기다림)이 마지막으로 나아간 때. 없으면 null. 앱이 다시 켜지면 recover가 모두 「중단됨」으로 닫으므로, 저절로 꺼도 되는지 본체가 묻는다(main.cjs officeAtWork) */
+  const unfinishedAt = () => (moved.size ? Math.max(...[...moved.values()].map(x => x.at)) : null);
   /* 앱의 삭제 차례가 부르는 RAM 비우기: 그 회원의 그 칸(null이면 모든 칸)에서 돌던 실행을 멈추고 들고 있던 원문을 놓는다. 다른 칸은 그대로 돈다 */
   function wipeVolatile(memberHash, compartment = null) {
     store.cut(memberHash, compartment);
     const prefix = memberHash + '/' + (compartment ? compartment + '/' : '');
-    for (const held of [mem, dispatched]) for (const k of [...held.keys()]) if (k.startsWith(prefix)) held.delete(k);
+    for (const held of [mem, dispatched, moved]) for (const k of [...held.keys()]) if (k.startsWith(prefix)) held.delete(k);
     for (const k of [...planTimes.keys()]) if ((k + '/').startsWith(prefix)) planTimes.delete(k);
   }
   /* 시험 · 종료용: 지금 도는 실행이 멈출 때까지 기다린다 */
   async function settle() { for (let i = 0; i < 20 && tasks.size; i++) await Promise.allSettled([...tasks]); }
 
-  return {snapshot, plan, approvePlan, decideGate, acknowledgeOutcome, cancel, recordReviewMetrics, exportBenchmarkDraft, wipe, wipeReady, viewRun, accountChanged, wipeVolatile, settle, bootId,
+  return {snapshot, plan, approvePlan, decideGate, acknowledgeOutcome, cancel, recordReviewMetrics, exportBenchmarkDraft, wipe, wipeReady, viewRun, accountChanged, wipeVolatile, unfinishedAt, settle, bootId,
     _mem: mem, _drive: drive};
 }
 
