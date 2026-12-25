@@ -2,6 +2,7 @@ import { convert } from './engine.mjs';
 import { createPractice, makeCard } from './ink.mjs';
 import {
   GIFT_FORM_URL,
+  ERROR_EMAIL_MN,
   localTodayISO,
   formatBudgetPreview,
   validateGiftQuote,
@@ -62,8 +63,14 @@ let selectedWord = '';
 let saveVersion = 0;
 let isSaving = false;
 let giftSent = false;
+let giftEditAgainTimer = 0;
+let giftPanelHeightTimer = 0;
+let giftInteracted = false;
 let isGiftSubmitting = false;
 let lastSubmittedEmail = '';
+let isPointerFocusing = false;
+let pendingFocusControl = null;
+let pointerFocusTimer = 0;
 
 function scrollToSection(target) {
   if (!target || typeof target.scrollIntoView !== 'function') {
@@ -262,9 +269,17 @@ function labelForGiftControl(control) {
   return null;
 }
 
-function ensureGiftControlVisible(control) {
+function ensureGiftControlVisible(control, extraEl = null) {
   if (!control || typeof control.getBoundingClientRect !== 'function') {
     return;
+  }
+  if (
+    !extraEl &&
+    (control === giftBudgetInput || control === giftCurrencySelect) &&
+    giftBudgetPreviewEl &&
+    giftBudgetPreviewEl.textContent.trim()
+  ) {
+    extraEl = giftBudgetPreviewEl;
   }
   if (typeof control.scrollIntoView === 'function') {
     try {
@@ -276,13 +291,21 @@ function ensureGiftControlVisible(control) {
   const label = labelForGiftControl(control);
   const controlRect = control.getBoundingClientRect();
   const labelRect = label ? label.getBoundingClientRect() : controlRect;
+  const extraVisible =
+    extraEl &&
+    !extraEl.hidden &&
+    (extraEl !== giftBudgetPreviewEl || Boolean(giftBudgetPreviewEl.textContent.trim()));
+  const extraRect =
+    extraVisible && typeof extraEl.getBoundingClientRect === 'function'
+      ? extraEl.getBoundingClientRect()
+      : controlRect;
   const top = Math.min(controlRect.top, labelRect.top);
-  const bottom = Math.max(controlRect.bottom, labelRect.bottom);
+  const bottom = Math.max(controlRect.bottom, labelRect.bottom, extraRect.bottom);
+  const vvHeight =
+    window.visualViewport && window.visualViewport.height > 0 ? window.visualViewport.height : 0;
+  const winHeight = window.innerHeight || document.documentElement.clientHeight || 0;
   const viewportHeight =
-    (window.visualViewport && window.visualViewport.height) ||
-    window.innerHeight ||
-    document.documentElement.clientHeight ||
-    0;
+    vvHeight > 0 && winHeight > 0 ? Math.min(vvHeight, winHeight) : vvHeight || winHeight;
   const offsetTop = (window.visualViewport && window.visualViewport.offsetTop) || 0;
   if (viewportHeight <= 0) {
     return;
@@ -300,16 +323,22 @@ function ensureGiftControlVisible(control) {
   }
 }
 
-function focusGiftTarget(target) {
+function focusGiftTarget(target, extraEl = null) {
   if (!target || typeof target.focus !== 'function') {
     return;
   }
+  if (pointerFocusTimer) {
+    clearTimeout(pointerFocusTimer);
+    pointerFocusTimer = 0;
+  }
+  isPointerFocusing = false;
+  pendingFocusControl = null;
   try {
     target.focus({ preventScroll: true });
   } catch (_) {
     target.focus();
   }
-  ensureGiftControlVisible(target);
+  ensureGiftControlVisible(target, extraEl);
 }
 
 function setGiftFieldError(el, message, invalidControl = null) {
@@ -355,9 +384,67 @@ function setGiftFormDisabled(disabled) {
   }
 }
 
+function resetGiftFormFields() {
+  if (giftEmailInput) {
+    giftEmailInput.value = '';
+  }
+  if (giftBudgetInput) {
+    giftBudgetInput.value = '';
+  }
+  if (giftCurrencySelect) {
+    giftCurrencySelect.value = 'MNT';
+  }
+  if (giftDateInput) {
+    giftDateInput.value = '';
+    giftDateInput.min = localTodayISO();
+  }
+  if (giftConsentInput) {
+    giftConsentInput.checked = false;
+  }
+  updateGiftBudgetPreview();
+  setGiftFieldError(giftEmailErrorEl, '', giftEmailInput);
+  setGiftFieldError(giftBudgetErrorEl, '', giftBudgetInput);
+  setGiftFieldError(giftDateErrorEl, '', giftDateInput);
+  setGiftFieldError(giftConsentErrorEl, '', giftConsentInput);
+  setGiftFieldError(giftSubmitErrorEl, '');
+}
+
+function holdGiftPanelHeight(ms = 450) {
+  if (!giftPanel || giftPanel.hidden || typeof giftPanel.getBoundingClientRect !== 'function') {
+    return;
+  }
+  const height = giftPanel.getBoundingClientRect().height;
+  if (!(height > 0)) {
+    return;
+  }
+  giftPanel.style.minHeight =
+    Math.max(parseFloat(giftPanel.style.minHeight) || 0, Math.ceil(height)) + 'px';
+  if (giftPanelHeightTimer) {
+    clearTimeout(giftPanelHeightTimer);
+  }
+  giftPanelHeightTimer = setTimeout(() => {
+    giftPanelHeightTimer = 0;
+    if (giftPanel) {
+      giftPanel.style.minHeight = '';
+    }
+  }, ms);
+}
+
 function showGiftSent() {
   markGiftSent();
   giftSent = true;
+  if (giftEditAgainTimer) {
+    clearTimeout(giftEditAgainTimer);
+    giftEditAgainTimer = 0;
+  }
+  if (giftEditAgainBtn) {
+    giftEditAgainBtn.disabled = true;
+    giftEditAgainTimer = setTimeout(() => {
+      giftEditAgainTimer = 0;
+      giftEditAgainBtn.disabled = false;
+    }, 350);
+  }
+  holdGiftPanelHeight(450);
   if (giftForm) {
     giftForm.hidden = true;
   }
@@ -374,15 +461,22 @@ function showGiftSent() {
 
 function openGift(event) {
   markGift();
+  if (
+    !giftPanel ||
+    !giftForm ||
+    !giftEmailInput ||
+    !giftBudgetInput ||
+    !giftCurrencySelect ||
+    !giftDateInput ||
+    !giftConsentInput ||
+    !giftSubmitBtn
+  ) {
+    return;
+  }
   if (event) {
     event.preventDefault();
   }
-  if (!giftPanel) {
-    return;
-  }
-  if (giftDateInput) {
-    giftDateInput.min = localTodayISO();
-  }
+  giftDateInput.min = localTodayISO();
   if (giftPanel.hidden) {
     giftPanel.hidden = false;
     if (giftQuoteLink) {
@@ -404,10 +498,18 @@ async function handleGiftSubmit(event) {
     return;
   }
 
+  giftInteracted = true;
+  holdGiftPanelHeight(450);
   setGiftFieldError(giftSubmitErrorEl, '');
   const todayISO = localTodayISO();
   if (giftDateInput) {
     giftDateInput.min = todayISO;
+  }
+  if (giftEmailInput && typeof giftEmailInput.value === 'string') {
+    const trimmedEmail = giftEmailInput.value.trim();
+    if (trimmedEmail !== giftEmailInput.value) {
+      giftEmailInput.value = trimmedEmail;
+    }
   }
 
   const check = validateGiftQuote(
@@ -420,21 +522,26 @@ async function handleGiftSubmit(event) {
     },
     todayISO,
   );
+  const browserEmailInvalid =
+    Boolean(giftEmailInput) &&
+    typeof giftEmailInput.checkValidity === 'function' &&
+    !giftEmailInput.checkValidity();
+  const emailError = check.errors.email || (browserEmailInvalid ? ERROR_EMAIL_MN : '');
 
-  setGiftFieldError(giftEmailErrorEl, check.errors.email, giftEmailInput);
+  setGiftFieldError(giftEmailErrorEl, emailError, giftEmailInput);
   setGiftFieldError(giftBudgetErrorEl, check.errors.budget, giftBudgetInput);
   setGiftFieldError(giftDateErrorEl, check.errors.date, giftDateInput);
   setGiftFieldError(giftConsentErrorEl, check.errors.consent, giftConsentInput);
 
-  if (!check.ok) {
-    if (check.errors.email) {
-      focusGiftTarget(giftEmailInput);
+  if (!check.ok || emailError) {
+    if (emailError) {
+      focusGiftTarget(giftEmailInput, giftEmailErrorEl);
     } else if (check.errors.budget) {
-      focusGiftTarget(giftBudgetInput);
+      focusGiftTarget(giftBudgetInput, giftBudgetErrorEl);
     } else if (check.errors.date) {
-      focusGiftTarget(giftDateInput);
+      focusGiftTarget(giftDateInput, giftDateErrorEl);
     } else if (check.errors.consent) {
-      focusGiftTarget(giftConsentInput);
+      focusGiftTarget(giftConsentInput, giftConsentErrorEl);
     }
     return;
   }
@@ -462,12 +569,20 @@ async function handleGiftSubmit(event) {
     isGiftSubmitting = false;
     setGiftFormDisabled(false);
     setGiftFieldError(giftSubmitErrorEl, TEXT_GIFT_SEND_ERROR);
+    ensureGiftControlVisible(giftSubmitErrorEl);
   }
 }
 
 function handleGiftEditAgain() {
   if (isGiftSubmitting) {
     return;
+  }
+  if (giftEditAgainTimer) {
+    clearTimeout(giftEditAgainTimer);
+    giftEditAgainTimer = 0;
+  }
+  if (giftEditAgainBtn) {
+    giftEditAgainBtn.disabled = false;
   }
   giftSent = false;
   if (giftSentEl) {
@@ -648,6 +763,14 @@ if (choicesEl) {
   choicesEl.replaceChildren();
 }
 setError('');
+if (!giftInteracted) {
+  resetGiftFormFields();
+}
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted && !giftInteracted) {
+    resetGiftFormFields();
+  }
+});
 
 if (nameInput) {
   nameInput.addEventListener('input', handleNameInput);
@@ -712,7 +835,14 @@ if (giftEditAgainBtn) {
 
 if (giftBudgetInput) {
   giftBudgetInput.addEventListener('input', () => {
+    giftInteracted = true;
     updateGiftBudgetPreview();
+    if (
+      document.activeElement === giftBudgetInput ||
+      document.activeElement === giftCurrencySelect
+    ) {
+      ensureGiftControlVisible(giftBudgetInput, giftBudgetPreviewEl);
+    }
     if (giftBudgetErrorEl && !giftBudgetErrorEl.hidden) {
       setGiftFieldError(giftBudgetErrorEl, '', giftBudgetInput);
     }
@@ -724,7 +854,14 @@ if (giftBudgetInput) {
 
 if (giftCurrencySelect) {
   giftCurrencySelect.addEventListener('change', () => {
+    giftInteracted = true;
     updateGiftBudgetPreview();
+    if (
+      document.activeElement === giftBudgetInput ||
+      document.activeElement === giftCurrencySelect
+    ) {
+      ensureGiftControlVisible(giftBudgetInput, giftBudgetPreviewEl);
+    }
     if (giftBudgetErrorEl && !giftBudgetErrorEl.hidden) {
       setGiftFieldError(giftBudgetErrorEl, '', giftBudgetInput);
     }
@@ -736,6 +873,7 @@ if (giftCurrencySelect) {
 
 if (giftEmailInput) {
   giftEmailInput.addEventListener('input', () => {
+    giftInteracted = true;
     if (giftEmailErrorEl && !giftEmailErrorEl.hidden) {
       setGiftFieldError(giftEmailErrorEl, '', giftEmailInput);
     }
@@ -746,8 +884,15 @@ if (giftEmailInput) {
 }
 
 if (giftDateInput) {
-  giftDateInput.min = localTodayISO();
+  const syncGiftDateMin = () => {
+    giftDateInput.min = localTodayISO();
+  };
+  syncGiftDateMin();
+  giftDateInput.addEventListener('pointerdown', syncGiftDateMin);
+  giftDateInput.addEventListener('mousedown', syncGiftDateMin);
+  giftDateInput.addEventListener('focus', syncGiftDateMin);
   const clearDateError = () => {
+    giftInteracted = true;
     if (giftDateErrorEl && !giftDateErrorEl.hidden) {
       setGiftFieldError(giftDateErrorEl, '', giftDateInput);
     }
@@ -761,6 +906,7 @@ if (giftDateInput) {
 
 if (giftConsentInput) {
   giftConsentInput.addEventListener('change', () => {
+    giftInteracted = true;
     if (giftConsentErrorEl && !giftConsentErrorEl.hidden && giftConsentInput.checked) {
       setGiftFieldError(giftConsentErrorEl, '', giftConsentInput);
     }
@@ -778,19 +924,93 @@ const giftFocusableControls = [
   giftConsentInput,
 ].filter(Boolean);
 
+function isGiftControlPointerTarget(node) {
+  if (!node || typeof node.closest !== 'function') {
+    return false;
+  }
+  if (giftFocusableControls.some((control) => control === node || control.contains(node))) {
+    return true;
+  }
+  const label = node.closest('label');
+  return Boolean(
+    label &&
+      giftFocusableControls.some(
+        (control) => label.htmlFor === control.id || label.contains(control),
+      ),
+  );
+}
+
+function beginPointerFocus(event) {
+  if (!isGiftControlPointerTarget(event.target)) {
+    return;
+  }
+  if (pointerFocusTimer) {
+    clearTimeout(pointerFocusTimer);
+    pointerFocusTimer = 0;
+  }
+  isPointerFocusing = true;
+}
+
+function endPointerFocus() {
+  if (!isPointerFocusing && !pendingFocusControl) {
+    return;
+  }
+  if (pointerFocusTimer) {
+    clearTimeout(pointerFocusTimer);
+  }
+  pointerFocusTimer = setTimeout(() => {
+    pointerFocusTimer = 0;
+    isPointerFocusing = false;
+    const control = pendingFocusControl;
+    pendingFocusControl = null;
+    if (control && document.activeElement === control) {
+      ensureGiftControlVisible(control);
+    }
+  }, 0);
+}
+
+if (giftForm) {
+  giftForm.addEventListener('pointerdown', beginPointerFocus);
+  giftForm.addEventListener('mousedown', beginPointerFocus);
+}
+window.addEventListener('pointerup', endPointerFocus, true);
+window.addEventListener('pointercancel', endPointerFocus, true);
+window.addEventListener('mouseup', endPointerFocus, true);
+window.addEventListener(
+  'keydown',
+  (event) => {
+    if (event.key === 'Tab') {
+      if (pointerFocusTimer) {
+        clearTimeout(pointerFocusTimer);
+        pointerFocusTimer = 0;
+      }
+      isPointerFocusing = false;
+      pendingFocusControl = null;
+    }
+  },
+  true,
+);
+
 for (const control of giftFocusableControls) {
   control.addEventListener('focus', () => {
+    if (isPointerFocusing) {
+      pendingFocusControl = control;
+      return;
+    }
     ensureGiftControlVisible(control);
   });
 }
 
+function syncActiveGiftControlVisible() {
+  const active = document.activeElement;
+  if (active && giftFocusableControls.includes(active)) {
+    ensureGiftControlVisible(active);
+  }
+}
+
+window.addEventListener('resize', syncActiveGiftControlVisible);
 if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', () => {
-    const active = document.activeElement;
-    if (active && giftFocusableControls.includes(active)) {
-      ensureGiftControlVisible(active);
-    }
-  });
+  window.visualViewport.addEventListener('resize', syncActiveGiftControlVisible);
 }
 
 if (reserveLink) {

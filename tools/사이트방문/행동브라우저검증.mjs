@@ -238,7 +238,16 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
       const 통화칸 = page.locator('#gift-currency');
       if (await 통화칸.evaluate(el => el.tagName === 'SELECT')) await 통화칸.selectOption('MNT');
       else await 통화칸.fill('MNT');
-      await page.locator('#gift-date').fill('2027-01-15');
+      const 선물날짜 = await page.evaluate(() => {
+        const d = new Date();
+        d.setHours(12, 0, 0, 0);
+        d.setDate(d.getDate() + 14);
+        const y = String(d.getFullYear()).padStart(4, '0');
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      });
+      await page.locator('#gift-date').fill(선물날짜);
       await page.locator('#gift-consent').check();
       await page.locator('#gift-submit').click();
       await page.locator('#gift-sent').waitFor();

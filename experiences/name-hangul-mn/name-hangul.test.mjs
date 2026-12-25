@@ -5,7 +5,6 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import source from '../../tools/lib/몽골이름한글.js';
-import { summarize } from '../../tools/신사업/구매문의.mjs';
 import copy from '../synk-reserve/src/copy.js';
 import { build } from './build.mjs';
 import {
@@ -147,7 +146,7 @@ test('이름 선물 견적 대체 링크에는 문의 종류와 빈 조건만 �
   assert.match(sentText, /төлбөр үүсээгүй/);
 });
 
-test('화면 안 견적 상수와 본문은 사전예약 양식 및 구매문의 집계와 정확히 맞물린다', () => {
+test('화면 안 견적 상수와 본문은 사전예약 양식과 정확히 맞물린다', () => {
   const { FORM } = copy;
   assert.equal(GIFT_FORM_URL, FORM.action);
   assert.deepEqual(GIFT_FORM_FIELDS, {
@@ -174,19 +173,6 @@ test('화면 안 견적 상수와 본문은 사전예약 양식 및 구매문의
   assert.equal(lines[3], 'Purchase timing: 2027-01-15');
   assert.equal(lines[4], 'Sent from: /korean/name/ in-page');
   assert.doesNotMatch(body, /Анужин|아누진|Anujin|@/i);
-
-  const row = {
-    id: 'quote-inpage-1',
-    email: 'fiction@synthetic-buyer.co.kr',
-    message: body,
-    classification: { category: 'inquiry' },
-    consent: true,
-    salesPurpose: { eligible: true, decision: 'product' },
-  };
-  const counted = summarize([row]).name;
-  assert.equal(counted.requests, 1);
-  assert.equal(counted.fieldsComplete, 1);
-  assert.equal(counted.qualified, 1);
 
   const params = buildGiftQuoteParams({
     email: ' buyer@example.com ',
@@ -232,7 +218,27 @@ test('견적 입력 검증은 빈 값, 0원, 소수점, 앞자리 0, 달력 밖 
 
   assert.equal(isValidEmail('buyer@example.com'), true);
   assert.equal(isValidEmail('  buyer@example.com  '), true);
-  for (const invalidEmail of ['', '   ', 'buyer', 'buyer@', '@example.com', 'buyer@example', 'buy er@example.com']) {
+  const invalidEmails = [
+    '',
+    '   ',
+    'buyer',
+    'buyer@',
+    '@example.com',
+    'buyer@example',
+    'buy er@example.com',
+    'buyer@example..com',
+    'buyer@example.com.',
+    'buyer@example.com,',
+    'buyer@example.com;',
+    '.buyer@example.com',
+    'buyer.@example.com',
+    'buy..er@example.com',
+    'нараа@example.com',
+    'buyer@example.сом',
+    'buyer@-example.com',
+    'buyer@example-.com',
+  ];
+  for (const invalidEmail of invalidEmails) {
     assert.equal(isValidEmail(invalidEmail), false, invalidEmail);
   }
 
@@ -259,6 +265,12 @@ test('견적 입력 검증은 빈 값, 0원, 소수점, 앞자리 0, 달력 밖 
     currency: 'MNT',
     date: '2027-01-15',
   });
+
+  for (const invalidEmail of invalidEmails) {
+    const verdict = validateGiftQuote({ ...base, email: invalidEmail }, '2026-12-25');
+    assert.equal(verdict.ok, false, invalidEmail);
+    assert.match(verdict.errors.email, /[А-ЯЁӨҮа-яёөү]/);
+  }
 
   for (const [field, patch] of [
     ['email', { email: 'wrong-email' }],

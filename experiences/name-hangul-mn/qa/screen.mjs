@@ -24,7 +24,6 @@ console.log('QA', path.relative(root, out));
 공개사본({ 원본: build(path.join(out, 'dist')), 기준: path.join(root, 'tools/사이트방문/site-visit-scope.json'), 경로: prefix, 출력: copy });
 const mime = { '.html':'text/html', '.css':'text/css', '.mjs':'text/javascript', '.woff2':'font/woff2', '.webp':'image/webp' };
 const sample = ['Анужин', 'Наран', 'Туул', 'Отгонбаясгалан', 'Мөнхнасанбаяржаргал'];
-const quoteSecrets = ['buyer-test@example.com', '50000', '50,000', '2027-01-15'];
 const visit = process.env.SYNK_VISIT_ASSET ? fs.readFileSync(process.env.SYNK_VISIT_ASSET,'utf8') :
   "export const FORM={action:'https://docs.google.com/forms/d/e/test/formResponse',record:'entry.1'};export const counting=()=>true;export const pageOf=href=>new URL(href).pathname;";
 const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM ?
@@ -51,6 +50,8 @@ async function check(width,rapid) {
   let abortedGiftCount = 0;
   let expectedConsoleNetErrors = 0;
   let abortedConsoleNetCount = 0;
+  let quoteDate = '';
+  let quoteSecrets = ['buyer-test@example.com', '50000', '50,000'];
   page.on('console', m => {
     const msg = m.text();
     logs.push(msg);
@@ -165,6 +166,16 @@ async function check(width,rapid) {
     assert.ok(contrast,'검은 바탕 위 자모 대비');
   }
   await page.goto(site+prefix);
+  quoteDate = await page.evaluate(() => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() + 14);
+    const y = String(d.getFullYear()).padStart(4, '0');
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  });
+  quoteSecrets = ['buyer-test@example.com', '50000', '50,000', quoteDate];
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('html').getAttribute('lang'),'mn');
   assert.equal(await page.locator('.gift-notes').count(),0);
@@ -385,6 +396,7 @@ async function check(width,rapid) {
           assert.ok(rect && rect.height >= 44, `${sel} 터치 높이 44px 미만: ${rect?.height}`);
         }
         await page.setViewportSize({ width: 390, height: 420 });
+        await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         for (const [controlSel, labelSel] of [
           ['#gift-email', 'label[for="gift-email"]'],
           ['#gift-budget', 'label[for="gift-budget"]'],
@@ -404,7 +416,7 @@ async function check(width,rapid) {
         await layout();
       }
 
-      // 잘못된 값(빈 이메일, 예산 0, 예산 소수점, 빈 날짜, 미동의)마다 요청 0건과 칸 아래 몽골어 알림 확인
+      // 잘못된 값(빈 이메일, 깨진 도메인 이메일, 예산 0, 예산 소수점, 빈 날짜, 미동의)마다 요청 0건과 칸 아래 몽골어 알림 및 가시 범위 확인
       await $('gift-submit').click();
       assert.equal(giftPosts.length,0);
       for (const errId of ['gift-email-error','gift-budget-error','gift-date-error','gift-consent-error']) {
@@ -412,6 +424,17 @@ async function check(width,rapid) {
         assert.match(await $(errId).innerText(),/[А-ЯЁӨҮа-яёөү]/);
       }
       assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-email');
+      const emailErrFit = await page.evaluate(() => {
+        const l = document.querySelector('label[for="gift-email"]').getBoundingClientRect();
+        const e = document.getElementById('gift-email-error').getBoundingClientRect();
+        return { top: l.top, bottom: e.bottom, vh: window.innerHeight };
+      });
+      assert.ok(emailErrFit.top >= 0 && emailErrFit.bottom <= emailErrFit.vh, `이메일 오류 가시 범위 밖: ${JSON.stringify(emailErrFit)}`);
+
+      await $('gift-email').fill('buyer@example..com');
+      await $('gift-submit').click();
+      assert.equal(giftPosts.length,0);
+      assert.equal(await $('gift-email-error').isVisible(),true);
 
       await $('gift-email').fill('buyer-test@example.com');
       await $('gift-budget').fill('0');
@@ -434,7 +457,7 @@ async function check(width,rapid) {
       assert.equal(await $('gift-date-error').isVisible(),true);
       assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-date');
 
-      await $('gift-date').fill('2027-01-15');
+      await $('gift-date').fill(quoteDate);
       await $('gift-submit').click();
       assert.equal(giftPosts.length,0);
       assert.equal(await $('gift-date-error').isVisible(),false);
@@ -452,20 +475,25 @@ async function check(width,rapid) {
       assert.equal(await $('gift-email').inputValue(),'buyer-test@example.com');
       assert.equal(await $('gift-budget').inputValue(),'50,000');
       assert.equal(await $('gift-currency').inputValue(),'MNT');
-      assert.equal(await $('gift-date').inputValue(),'2027-01-15');
+      assert.equal(await $('gift-date').inputValue(),quoteDate);
       assert.equal(await $('gift-consent').isChecked(),true);
 
-      // 네트워크 오류 시 입력 값 보존 및 hello@synk.im 알림 노출
+      // 네트워크 오류 시 입력 값 보존 및 hello@synk.im 알림 가시 범위 노출
       failGiftSubmit = true;
       expectedConsoleNetErrors = 1;
       await $('gift-submit').click();
       await $('gift-submit-error').waitFor({ state: 'visible' });
       assert.equal(abortedGiftCount,1);
       assert.match(await $('gift-submit-error').innerText(),/hello@synk\.im/);
+      const submitErrFit = await $('gift-submit-error').evaluate(el => {
+        const r = el.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, vh: window.innerHeight };
+      });
+      assert.ok(submitErrFit.top >= 0 && submitErrFit.bottom <= submitErrFit.vh, `전송 실패 안내 가시 범위 밖: ${JSON.stringify(submitErrFit)}`);
       assert.equal(giftPosts.length,0);
       assert.equal(await $('gift-email').inputValue(),'buyer-test@example.com');
       assert.equal(await $('gift-budget').inputValue(),'50,000');
-      assert.equal(await $('gift-date').inputValue(),'2027-01-15');
+      assert.equal(await $('gift-date').inputValue(),quoteDate);
       failGiftSubmit = false;
 
       // 정상 제출: 보내는 동안 잠겨 두 번 눌러도 요청 1건, 키 6개, 본문 일치, 접수 글 표시
@@ -477,9 +505,15 @@ async function check(width,rapid) {
       await $('gift-sent').waitFor({ state: 'visible' });
       giftDelayMs = 0;
 
+      // 접수 직후 350ms 동안은 다시 적기 단추가 비활성화되어 연속 탭으로 눌리지 않는다.
+      assert.equal(await $('gift-edit-again').evaluate(el => el.disabled),true);
+      await page.evaluate(()=>document.getElementById('gift-edit-again')?.click());
+      assert.equal(await $('gift-sent').isVisible(),true);
+      assert.equal(await $('gift-form').isVisible(),false);
+
       assert.equal(giftPosts.length,1);
       assert.equal(giftPosts[0].method,'POST');
-      const expectedBody = buildGiftQuoteBody({ budget: '50000', currency: 'MNT', date: '2027-01-15' });
+      const expectedBody = buildGiftQuoteBody({ budget: '50000', currency: 'MNT', date: quoteDate });
       assert.deepEqual(giftPosts[0].params, [
         [GIFT_FORM_FIELDS.email, 'buyer-test@example.com'],
         [GIFT_FORM_FIELDS.type, GIFT_FORM_TYPE_VALUE],
@@ -523,7 +557,8 @@ async function check(width,rapid) {
       assert.equal(giftPosts.length,1);
       assert.equal(actions().filter(r=>r.행동==='name_hangul_gift_sent').length,1);
 
-      // 다시 적기를 누르면 적었던 값이 남은 채 입력 칸이 다시 열린다.
+      // 350ms 잠금이 풀리면 단추가 활성화되고, 다시 적기를 누르면 적었던 값이 남은 채 입력 칸이 다시 열린다.
+      await page.waitForFunction(()=>document.getElementById('gift-edit-again')?.disabled === false);
       await $('gift-edit-again').click();
       assert.equal(await $('gift-form').isVisible(),true);
       assert.equal(await $('gift-sent').isVisible(),false);

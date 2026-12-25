@@ -15,9 +15,9 @@ export const GIFT_FORM_CURRENCIES = Object.freeze(['MNT', 'KRW', 'USD']);
 export const GIFT_FORM_MARKER = '[Hangul name gift quote]';
 export const GIFT_FORM_INTRO_MN = 'Төлбөртэй хангыль нэрийн постер ба дагаж бичих хуудас бүхий хоёр хуудас PDF-ийн үнэгүй үнийн санал хүсэж байгаа бөгөөд үндсэн хэсэгт нэр, холбоо барих мэдээллээ бичээгүй болно.';
 
-const ERROR_EMAIL_MN = 'Имэйл хаягаа дахин шалгана уу.';
+export const ERROR_EMAIL_MN = 'Имэйл хаягаа дахин шалгана уу.';
 const ERROR_BUDGET_MN = 'Төсвөө 1 ба түүнээс дээш бүхэл тоогоор оруулна уу.';
-const ERROR_DATE_MN = 'Өнөөдрөөс эхлэн хүлээн авах өдрөө сонгоно уу.';
+const ERROR_DATE_MN = 'Хүлээн авах өдрөө өнөөдөр болон түүнээс хойших өдрүүдээс сонгоно уу.';
 const ERROR_CONSENT_MN = 'Үнийн саналын хүсэлт илгээхийн тулд хувийн мэдээлэл цуглуулж ашиглахыг зөвшөөрнө үү.';
 
 function isCalendarDateISO(value) {
@@ -75,7 +75,11 @@ export function isValidEmail(raw) {
     return false;
   }
   const trimmed = raw.trim();
-  return trimmed.length > 0 && trimmed.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+  const match = /^([a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64})@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})$/i.exec(trimmed);
+  if (!match || trimmed.length > 254) {
+    return false;
+  }
+  return !/^\.|\.$|\.\./.test(match[1]);
 }
 
 export function isValidDate(raw, todayISO = localTodayISO()) {

@@ -5,6 +5,7 @@ import copy from '../experiences/synk-reserve/src/copy.js';
 const {FORM}=copy;
 import {summarize,offers} from '../tools/신사업/구매문의.mjs';
 import {feedURL,liveURL} from '../tools/신사업/판매연결.mjs';
+import {buildGiftQuoteBody} from '../experiences/name-hangul-mn/gift-form.mjs';
 const html = path=>readFileSync(new URL('../experiences/synk-home-v2/public/'+path,import.meta.url),'utf8');
 for (const lang of ['','en/'])for(const [key,page] of Object.entries({name:'korean/',hotel:'ai/'})){
   test('연락과 동의는 직접 입력, 두 조건을 명시해야 유효 후보 / '+lang+page,()=>{
@@ -59,6 +60,11 @@ test('몽골어 이름 카드의 견적 문의는 두 조건을 모두 채운 �
     const {requests, fieldsComplete, qualified} = count(budget,' 2027-01-15');
     assert.deepEqual([requests,fieldsComplete,qualified], [1,1,1]);
   }
+  const inPageBody = buildGiftQuoteBody({ budget: '50000', currency: 'MNT', date: '2027-01-15' });
+  const inPageCounted = summarize([{ ...row, id: 'quote-inpage-1', message: inPageBody }]).name;
+  assert.equal(inPageCounted.requests, 1);
+  assert.equal(inPageCounted.fieldsComplete, 1);
+  assert.equal(inPageCounted.qualified, 1);
 });
 test('AI 안내에서 자사몰과 외부몰을 구분하고 조회할 두 원천을 제공한다',()=>{
   const robot=html('llms.txt');
