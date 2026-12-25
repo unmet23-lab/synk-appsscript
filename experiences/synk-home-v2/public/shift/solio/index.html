@@ -28,7 +28,7 @@
 <script defer src="/assets/v13/first.js?v=f11b2830aa59"></script>
 <script defer src="/assets/v13/first-reflection.js?v=b5f3f8e522de"></script>
 <script defer src="/assets/v13/first-solio.js?v=ebd087e66c91"></script>
-<link rel="stylesheet" href="/shift/solio/workshop.css?v=546f22c70a85">
+<link rel="stylesheet" href="/shift/solio/workshop.css?v=20f141acb302">
 <script type="module" src="/shift/solio/workshop.mjs?v=e3d13fd02b88"></script>
 <script type="module" src="/shift/solio/practice.mjs?v=edbea85cb18c"></script>
 <script type="module" src="/shift/solio/my-shop.mjs?v=d17c652bcf8a"></script>
@@ -122,7 +122,7 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
         <div class="cw-finish-actions">
           <button id="trial-finish" class="cw-button" type="button">픽업 마감 처리하고 체험 끝내기</button>
         </div>
-        <section id="trial-complete" class="cw-complete" aria-labelledby="trial-complete-title" tabindex="-1" hidden><h3 id="trial-complete-title" class="cw-complete-title">가상 주문 체험을 마쳤습니다</h3><p class="cw-complete-text">업무를 고르고 단추를 누르면 체험에 넣은 금액은 빼고 그 업무만 아래 상담 칸에 적힙니다. <span class="nw">‘상담</span> <span class="nw">신청하기’를</span> 누르기 전에는 아무것도 보내지 않습니다.</p><div class="cw-field"><select id="trial-topic" class="cw-select" autocomplete="off"><option value="askA" selected>주문 문의와 답장 정리</option><option value="askB">견적 계산과 수금 확인</option><option value="askC">가격, 원가, 하루 마감</option><option value="askD">우리 가게에도 맞는지부터 상담</option></select><label class="cw-label" for="trial-topic">상담받고 싶은 업무 선택</label></div><a id="trial-use" class="cw-use-link" href="#solio-inquiry">고른 업무로 상담하러 가기</a></section>
+        <section id="trial-complete" class="cw-complete" aria-labelledby="trial-complete-title" tabindex="-1" hidden><h3 id="trial-complete-title" class="cw-complete-title">가상 주문 체험을 마쳤습니다</h3><p class="cw-complete-text" data-from>업무를 고르고 단추를 누르면 체험에 넣은 금액은 빼고 그 업무만 아래 상담 칸에 적힙니다. <span class="nw">‘상담</span> <span class="nw">신청하기’를</span> 누르기 전에는 아무것도 보내지 않습니다.</p><div class="cw-field" data-from><select id="trial-topic" class="cw-select" autocomplete="off"><option value="askA" selected>주문 문의와 답장 정리</option><option value="askB">견적 계산과 수금 확인</option><option value="askC">가격, 원가, 하루 마감</option><option value="askD">우리 가게에도 맞는지부터 상담</option></select><label class="cw-label" for="trial-topic">상담받고 싶은 업무 선택</label></div><a id="trial-use" class="cw-use-link" href="#solio-inquiry" data-from>고른 업무로 상담하러 가기</a><p class="cw-complete-text" data-until="2027-01-04T00:00:00+09:00">유료 맞춤 설정 상담 신청은 2027년 <span class="nw">1월 4일 월요일부터</span> 받습니다. 회원은 PC 앱 미리보기판을 무료로 내려받을 수 있습니다.</p><a class="cw-use-link" href="#platform" data-until="2027-01-04T00:00:00+09:00">PC 앱 내려받기</a></section>
       </div>
     </div>
     <div class="cw-next"><button id="trial-reset" type="button">예시 값으로 되돌리기</button><a class="go down" href="#solio-inquiry">유료 맞춤 설정 상담</a></div>
@@ -282,7 +282,7 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
     <p class="q-terms">세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정합니다.</p>
     <a class="q-foot q-pc" href="/ai/book/">직접 배우는 책 보기</a>
   </div>
-  <form class="q-ask-in" action="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse" method="post" accept-charset="UTF-8">
+  <form class="q-ask-in" data-from action="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse" method="post" accept-charset="UTF-8">
     <input type="hidden" name="entry.1425474537" value="SHIFT · AI 업무 자동화">
     <div class="q-hd"><h3>주문 업무 맞춤 설정 상담</h3><p>적은 내용은 신청할 때만 보냅니다.</p></div>
     <div class="q-rows">
@@ -310,7 +310,7 @@ if (!matchMedia('(prefers-reduced-motion:reduce)').matches && !(navigator.connec
   </div>
   <a class="q-foot q-ph" href="/ai/book/">직접 배우는 책 보기</a>
 </section>
-<script>if(Date.now()<Date.parse('2027-01-04T00:00:00+09:00'))document.querySelector('.q-ask-in').hidden=true;else document.querySelector('.q-soon').remove()</script>
+<script>if(Date.now()<Date.parse('2027-01-04T00:00:00+09:00'))document.querySelectorAll('[data-from]').forEach(function(e){e.hidden=true});else document.querySelectorAll('[data-until]').forEach(function(e){e.remove()})</script>
 
 <section class="qa" id="faq" aria-labelledby="h-qa">
   <div class="hd"><h2 id="h-qa">자주 묻는 질문</h2><a class="go" href="/guides/solo-ai-automation/">1인 사장님 AI 업무 자동화 가이드</a></div>

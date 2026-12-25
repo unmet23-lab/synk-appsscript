@@ -56,20 +56,21 @@ test('상담 신청은 2027년 1월 4일 0시부터 받고, 그날이 되면 시
   const day = '2027-01-04T00:00:00+09:00', en = read('en/shift/index.html');
   // 쪽에 든 짧은 스크립트만 시계를 바꿔 돌려 본다
   const run = (page, at) => {
-    const form = { hidden: false }, notes = [...page.matchAll(/<(\w+) (?:class="([^"]*)" )?data-until="([^"]+)"/g)].map(([, , kind, until]) => ({ kind, until, gone: false, remove() { this.gone = true; } }));
-    const document = { querySelector: (s) => (s === '.q-ask-in' ? form : notes.find((n) => n.kind === s.slice(1))), querySelectorAll: (s) => (s === '[data-until]' ? notes : []) };
+    const later = [...page.matchAll(/<(\w+)(?: [^<>]*)? data-from[ >]/g)].map(([, tag]) => ({ tag, hidden: false })), notes = [...page.matchAll(/<\w+(?: [^<>]*?)? data-until="([^"]+)"/g)].map(([, until]) => ({ until, gone: false, remove() { this.gone = true; } }));
+    const document = { querySelectorAll: (s) => ({ '[data-until]': notes, '[data-from]': later })[s] };
     class Clock extends Date { static now() { return Date.parse(at); } }
     for (const [, code] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) if (code.includes('2027-01-04')) runInNewContext(code, { document, Date: Clock });
-    return { closed: form.hidden, left: notes.filter((n) => !n.gone).length, days: [...new Set(notes.map((n) => n.until))] };
+    return { hidden: later.filter((n) => n.hidden).map((n) => n.tag), left: notes.filter((n) => !n.gone).length, days: [...new Set(notes.map((n) => n.until))] };
   };
-  assert.deepEqual(run(html, '2027-01-03T23:59:59+09:00'), { closed: true, left: 2, days: [day] });
-  assert.deepEqual(run(html, day), { closed: false, left: 0, days: [day] });
-  assert.deepEqual(run(en, '2027-01-03T23:59:59+09:00'), { closed: false, left: 1, days: [day] });
-  assert.deepEqual(run(en, day), { closed: false, left: 0, days: [day] });
+  assert.deepEqual(run(html, '2027-01-03T23:59:59+09:00'), { hidden: ['p', 'div', 'a', 'form'], left: 4, days: [day] });
+  assert.deepEqual(run(html, day), { hidden: [], left: 0, days: [day] });
+  assert.deepEqual(run(en, '2027-01-03T23:59:59+09:00'), { hidden: [], left: 1, days: [day] });
+  assert.deepEqual(run(en, day), { hidden: [], left: 0, days: [day] });
   // 시작일은 걷히는 자리에만 적는다
   assert.match(area('solio-consult'), /<div class="q-soon" data-until="[^"]+">[\s\S]*상담 신청은 2027년[\s\S]*1월 4일 월요일부터[\s\S]*href="#solio-trial"/);
   assert.match(ask('other-work'), /<span data-until="[^"]+">[^<]*1월 4일 월요일부터[^<]*<\/span>/);
-  assert.equal(count(html, '1월 4일'), 2);
+  assert.match(html, /id="trial-complete"[\s\S]*?<p class="cw-complete-text" data-from>[\s\S]*?상담 칸에 적힙니다[\s\S]*?id="trial-use"[^>]* data-from>[\s\S]*?data-until="[^"]+">유료 맞춤 설정 상담 신청은 2027년[\s\S]*?href="#platform" data-until/, '체험을 마친 안내도 그날 전에는 숨은 상담 칸을 말하지 않는다');
+  assert.equal(count(html, '1월 4일'), 3);
   assert.match(en, /<p class="soon" data-until="[^"]+"[^>]*>.*January 4, 2027.*<\/p>/);
   assert.equal(count(en, 'January 4'), 1);
   for (const page of [html, en]) assert.doesNotMatch(page, /현재는 상담만|지금은 결제 없이|currently take inquiries/);

@@ -86,6 +86,11 @@ const walks = [async () => {
   ok('1월 4일 전에는 상담 칸이 시작일을 보인다', Math.abs(seen.top) < 3 && !seen.form && seen.text.includes('상담 신청은 2027년 1월 4일 월요일부터 받습니다.'), seen);
   await p.click('.q-soon a[href="#solio-trial"]'); await p.waitForTimeout(400);
   const to = await p.evaluate(() => Math.round(document.getElementById('solio-trial').getBoundingClientRect().top)); ok('무료 웹 체험으로 바로 간다', Math.abs(to) < 90, to);
+  await p.click('#trial-reply'); await p.click('#trial-finish'); await p.waitForTimeout(200);
+  const end = await p.evaluate(() => document.getElementById('trial-complete').innerText.replace(/\s+/g, ' '));
+  ok('체험을 마친 안내도 시작일을 말하고 숨은 상담 칸을 말하지 않는다', end.includes('상담 신청은 2027년 1월 4일 월요일부터') && !/상담 칸|고른 업무|선택/.test(end), end);
+  await p.click('#trial-complete a >> visible=true'); await p.waitForTimeout(400);
+  const get = await p.evaluate(() => Math.round(document.getElementById('platform').getBoundingClientRect().top)); ok('체험을 마치면 PC 앱 받는 곳으로 간다', Math.abs(get) < 90, get);
   await p.click('#other-work > summary'); ok('메일 상담의 시작일도 보인다', await p.isVisible('#other-work [data-until]'));
   await p.end('상담을 받기 전');
   const q2 = await open(1440, 900, { at: '2027-01-04T00:00:00+09:00' });
