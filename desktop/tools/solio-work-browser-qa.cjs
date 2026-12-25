@@ -1,10 +1,11 @@
 'use strict';
 /* 「가게 업무」 방을 실제 브라우저에서 확인한다(2026-12-22). 화면은 renderer/solio-work-*.mjs 그대로이고, 뒤에는 진짜 본체(src/solio-ops-host.cjs)를 임시 폴더에 붙인다.
-     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,week,weekLow,weekNarrow,cycle,cycleNarrow,repeat,repeatNarrow]
+     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,week,weekLow,weekNarrow,rule,ruleLow,ruleNarrow,cycle,cycleNarrow,repeat,repeatNarrow]
    walk는 빈 가게에서 문의를 붙여 넣어 견적을 만들고, 보내고, 확정하고, 돈을 받고, 건네고, 되돌리는 한 바퀴를 눌러 본다. 나머지는 여러 처지의 주문을 심어 화면마다 넘침과 잘림을 재고 그림을 남긴다.
    change는 조건 바꾸기, 나눠 받기, 수정 횟수, 늦어질 때, 거래 명세, 살 재료, 가격 제안을 차례로 눌러 본다(Low는 가장 작은 창 960x680).
    piece는 일부만 건네기, 남은 것 하지 않기, 환불, 취소하기 전의 셈, 더 받은 돈, 한 번에 받은 돈 나눠 적기, 재료 주문, 장부 사본, 월말 정산, 깎아 주기와 남는 돈을 눌러 본다.
    week는 요일마다 값이 다른 가게에서 받는 날을 고칠 때와 되는 시간을 고를 때 그날의 값이 들어오는 것을 눌러 본다.
+   rule은 준비시간이 모자란 때와 한도가 찬 날을 이미 약속했다고 하고 그대로 만들고 확정하는 것과, 가격표의 더하는 돈을 품목 더하기에서 고르는 것을 눌러 본다.
    hours는 영업시간을 적지 않은 가게가 새 견적에서 바로 적고 되는 시간을 받는 것과, 글로 적어 둔 옛 줄이 자료 탭의 칸으로 옮겨 오는 것을 눌러 본다.
    그림에는 화면 전체가 보이므로 결과 폴더는 .tmp나 git이 무시하는 자리에 둔다. playwright는 저장소 뿌리의 것을 쓴다(작업 사본이면 SYNK_ROOT로 공용 작업본을 가리킨다) */
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os');
@@ -13,7 +14,7 @@ const { 화면시험, 닫기 } = require(path.join(main, 'tools/lib/화면시험
 const { chromium } = require(path.join(main, 'node_modules/playwright'));
 const { CANON, FOLDER, shop, seed, mail, phone, replyText } = require('../tests/fixtures/solio-work-shop.cjs');
 const renderer = path.resolve(__dirname, '../renderer'), assets = path.resolve(__dirname, '../assets');
-const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'solio-work-qa')), parts = (process.argv[3] || 'walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,week,weekLow,weekNarrow').split(',');
+const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'solio-work-qa')), parts = (process.argv[3] || 'walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,week,weekLow,weekNarrow,rule,ruleLow,ruleNarrow').split(',');
 const CSS = ['launcher.css', 'orb-face.css', 'solio-lobby.css', 'solio-oneclick-hub.css', 'solio-today-list.css', 'solio-places.css', 'solio-work.css'];
 
 /* 휴대폰 연결의 기한은 본체가 진짜 시계로 센다. 시험 가게의 시계(2026-12-22 09:00)에 맞춰 둔다 */
@@ -802,6 +803,56 @@ async function cycle(browser, size, follow=false) {
     throw e;
   }finally{await v.context.close();s.done();}
 }
+/* 가게 규칙에 걸리는 때라도 이미 약속했으면 지나가는 길, 가격표의 더하는 돈 */
+async function rule(browser, o) {
+  const s = shop('rule', FOLDER, { identity: { industry: '케이크 공방' }, essence: { products: '딸기 케이크, 치즈 케이크', pricing: '딸기 케이크 1호 42,000원;치즈 케이크 1호 39,000원;토퍼 추가금 3,000원;배송비 3,500원;영업시간: 09:00~18:00;최소 준비시간: 48시간;하루 제작 한도: 2개' } });
+  const v = await open(browser, s, o), sees = re => v.page.waitForFunction(([src]) => new RegExp(src).test(document.querySelector('.wk').innerText), [re.source]), fresh = seq => v.page.evaluate(x => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id: 'new', seq: x } }); }, seq), fill = async f => { for (const [k, x] of Object.entries(f)) await v.at(`q:new|${k}`).fill(x); };
+  try {
+    await fresh('r1');
+    await fill({ item: '딸기 케이크 1호', date: '2026-12-23', time: '14:00' });
+    await v.click('견적 만들기');
+    await sees(/준비시간이 부족합니다\. 가게의 준비시간은 48시간인데 29시간 남았습니다/);
+    await v.look('r1-lead');
+    await v.click('이대로 만들기');
+    await sees(/아직 안 보낸 견적/);
+    await fresh('r2');
+    await fill({ item: '딸기 케이크 1호', count: '2', date: '2026-12-26', time: '14:00' });
+    await v.click('품목 더하기');
+    await v.at('q:new|x0.item').fill('토퍼 추가금');
+    await sees(/더하는 돈이라 만드는 수량에는 세지 않습니다/);
+    assert.deepEqual(await Promise.all(['x0.price', 'x0.count'].map(k => v.at(`q:new|${k}`).inputValue())), ['3,000', '1']);
+    await v.look('r2-charge');
+    await v.click('견적 만들기');
+    await sees(/아직 안 보낸 견적/);
+    await v.click('견적 글 복사');
+    await v.click('보냈어요');
+    await v.click('이대로 하겠대요');
+    await fresh('r3');
+    await fill({ item: '치즈 케이크 1호', date: '2026-12-26', time: '16:00' });
+    await v.click('견적 만들기');
+    await sees(/같은 날 2개가 잡혀 있습니다\. 하루 2개 한도를 넘습니다/);
+    await v.look('r3-limit');
+    await v.click('이대로 만들기');
+    await sees(/아직 안 보낸 견적/);
+    // 견적을 보낸 뒤에 그날이 찬 주문은 확정할 때 여쭌다
+    s.to(22, 10);
+    const { model } = await s.studio('issue', { item: '딸기 케이크 1호', price: 42000, count: 1, date: '2026-12-30', time: '11:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: null, source: '대화 입력', approved: true, checkedDifference: '' }), late = model.orders.at(-1);
+    await s.studio('hours', { open: '09:00', close: '18:00', closed: [3], holidays: [], leadHours: 48, dayLimit: 2, approved: true });
+    await v.page.evaluate(id => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id, seq: 'r4' } }); }, late.id);
+    await sees(/12월 30일/);
+    await s.daily('ledger', { id: late.id, version: late.version, approved: true, op: 'sent' });
+    await v.page.evaluate(id => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id, seq: 'r5' } }); }, late.id);
+    await v.click('이대로 하겠대요');
+    await sees(/휴무일입니다/);
+    await v.look('r4-anyway');
+    await v.click('그래도 예약 확정');
+    await sees(/예약을 확정했습니다/);
+    console.log(`${o.width}x${o.height || 900} 약속한 때와 더하는 돈 통과`);
+  } catch (e) {
+    await v.page.screenshot({ path: path.join(out, `rule-error-${o.width}.png`) }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); s.done(); }
+}
 화면시험({ 분: 4 }, async () => {
   fs.mkdirSync(out, { recursive: true });
   const browser = await chromium.launch({ channel: 'msedge', headless: true }), mobile = phone();
@@ -812,7 +863,8 @@ async function cycle(browser, size, follow=false) {
       change: () => changes(browser, { width: 1440, height: 900 }), changeLow: () => changes(browser, { width: 960, height: 680 }), changeNarrow: () => changes(browser, { width: 390, height: 844 }),
       piece: () => pieces(browser, { width: 1440, height: 900 }), pieceLight: () => pieces(browser, { width: 1440, height: 900, light: true }), pieceLow: () => pieces(browser, { width: 960, height: 680 }), pieceNarrow: () => pieces(browser, { width: 390, height: 844 }),
       hours: () => hours(browser, { width: 1440 }), hoursLight: () => hours(browser, { width: 1440, light: true }), hoursLow: () => hours(browser, { width: 960, height: 680 }), hoursNarrow: () => hours(browser, { width: 390, height: 844 }),
-      week: () => week(browser, { width: 1440, light: true }), weekLow: () => week(browser, { width: 960, height: 680 }), weekNarrow: () => week(browser, { width: 390, height: 844 }) };
+      week: () => week(browser, { width: 1440, light: true }), weekLow: () => week(browser, { width: 960, height: 680 }), weekNarrow: () => week(browser, { width: 390, height: 844 }),
+      rule: () => rule(browser, { width: 1440 }), ruleLow: () => rule(browser, { width: 960, height: 680, light: true }), ruleNarrow: () => rule(browser, { width: 390, height: 844 }) };
     const done = await Promise.allSettled(parts.filter(p => todo[p]).map(p => todo[p]()));
     for (const r of done) if (r.status === 'rejected') errors.push(r.reason?.stack?.split('\n').slice(0, 6).join('\n') || String(r.reason));
     if (errors.length) { console.error([...new Set(errors)].join('\n')); process.exitCode = 1; } else console.log('걸린 것 없음');

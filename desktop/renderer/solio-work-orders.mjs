@@ -199,6 +199,11 @@ const PANELS = {
       f.mode ? para(p.text, p.ok || p.soft ? 'tip' : 'tip bad') : btn('이미 쓴 돈이 있으면 얼마가 남는지 보기', { do: 'panelMode', key: r.key, mode: 'loss' }, { text: true, icon: 'down', key: 'b:loss' }), save('주문 취소하기', r, { off: !ok, bad: true })];
   },
   agree: (c, r, p) => settle(c, r, p),
+  /* 확정하려는데 그사이 자리가 찼거나 쉬는 날이 됐을 때. 까닭을 보이고, 그래도 받기로 하셨으면 그대로 확정한다. 까닭을 본 뒤에 견적이 바뀌었으면(of) 앞 견적의 말이라 누르지 못한다 */
+  anyway(c, r) {
+    const f = c.form(at(r, 'anyway'));
+    return [para(f.reason), para('이미 약속하셨거나 맞출 수 있으면 이대로 확정하셔도 됩니다.'), save('그래도 예약 확정', r, { off: !f.value || f.of !== ask(r).version, name: 'go:book' })];
+  },
   answer: (c, r, p) => [replies('손님이 뭐라고 하셨나요?', p.said, r, true, btn('닫기', { do: 'closePanel' }, { text: true, key: 'b:close' })), p.payAsk ? para('조건에 돈 이야기가 있어 확정하기 전에 한 번 더 여쭙니다.', 'tip') : null],
   reply(c, r, p) {
     const n = at(r, 'reply'), f = c.form(n, () => ({ text: '', got: null, of: 0 })), got = gotOf(r, f), on = askedOf(r, c.w) || r, yes = got?.status === 'confirmed';
@@ -264,8 +269,24 @@ const opener = name => async (c, a) => {
 };
 const with_ = fn => async (c, a, e) => { const r = own(c, a); if (r) { if (c.sel !== r.key) c.pick(r.key); await fn(c, r, a, e); } };
 
-const confirm = (c, r, extra = {}, name = '') => finish(c, r, c.run(() => c.studio('accept', { ...ask(r), manual: true, approved: true, ...extra }, { look: look(r) }), booked(r)), name);
 const booked = r => (r.amend ? '바꾼 조건으로 확정했습니다.' : '예약을 확정했습니다.');
+/* 손님의 답을 적는다. 그 날과 시각이 가게 규칙에 걸리면 본체가 적지 않고 까닭(ask)을 돌려준다. 그 까닭을 보이고 그래도 하실지 여쭙는다 */
+async function accept(c, r, value, ok, name) {
+  let held = null;
+  const done = await finish(c, r, c.run(async () => {
+    held = (await c.studio('accept', { agreed: [], ...ask(r), approved: true, ...value }, { look: look(r) })).response?.ask || null;
+    if (held) throw Error('');
+  }, ok), name);
+  if (held) {
+    // 되묻는 칸에서 누르신 뒤 또 걸리는 것이 생겨도, 다 끝나면 비울 칸은 처음 누르신 그 칸이다
+    const first = name === 'anyway' ? c.form(at(r, 'anyway'))?.from : name;
+    c.drop(at(r, 'anyway'));
+    c.form(at(r, 'anyway'), () => ({ of: ask(r).version, reason: held.reason, value: { ...value, agreed: [...(value.agreed || []), ...held.agree] }, ok, from: first }));
+    c.open('anyway');
+  }
+  return done;
+}
+const confirm = (c, r, extra = {}, name = '') => accept(c, r, { manual: true, ...extra }, booked(r), name);
 async function askDelay(c, r) {
   const f = c.form(at(r, 'delay')), minutes = lateOf(f), same = () => lateOf(f) === minutes;
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > 10080) { f.said = '1분에서 7일 사이로 적어 주세요.'; c.draw(); return; }
@@ -330,9 +351,10 @@ export const ordersActs = {
     if (name === 'cancel') return put(c, r, name, f, '주문을 취소했습니다.');
     if (name === 'cost') { const p = costPreview(f, r.amount); return finish(c, r, c.run(() => c.daily('growth', { ...key(r), op: 'cost', ...(a.clear ? { clear: true } : p.value) }, { look: look(r) }), a.clear ? '적은 비용을 지웠습니다.' : `든 비용을 적었습니다. ${p.left < 0 ? `주문 금액보다 ${won(-p.left)} 더 들었습니다.` : `${won(p.left)} 남습니다.`}`), name); }
     if (name === 'agree') return confirm(c, r, money, name);
+    if (name === 'anyway') { const ok = await accept(c, r, f.value, f.ok, name); if (ok && f.from) c.drop(formAt(r, f.from)); return ok; }
     if (name === 'reply') {
       const got = gotOf(r, f), asked = got?.status === 'change' ? got.message : '';
-      const ok = await finish(c, r, c.run(() => c.studio('accept', { ...ask(r), reply: f.text, approved: true, ...money }, { look: look(r) }), asked ? '바꿔 달라는 답으로 적었습니다.' : booked(r)), name);
+      const ok = await accept(c, r, { reply: f.text, ...money }, asked ? '바꿔 달라는 답으로 적었습니다.' : booked(r), name);
       if (ok && asked) await quoteEdit(c, r.id, asked);
       return ok;
     }
