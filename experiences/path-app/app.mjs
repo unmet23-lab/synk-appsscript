@@ -116,8 +116,8 @@ const DICT = {
   // 시안 A 확정 문구표(docs/디자인/PATH_클라이언트_20261214/README.md 4절)
   launch: ['2027년 2월 정식 출시 예정', 'Official launch planned for February 2027'],
   heroTitle: ['한국 유학부터 첫 출근까지 한 화면에서 준비합니다', 'Prepare from studying in Korea to your first day at work, on one screen'],
-  heroSubN: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, {n}건의 실시간 한국 근무 공고를 지금 바로 이용할 수 있습니다.', 'Compare real admissions guides, try live-action VR of Korean workplaces and browse {n} live job postings in Korea right now.'],
-  heroSub0: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, 공식 채용 안내를 한 화면에서 확인할 수 있습니다.', 'Compare real admissions guides, try live-action VR of Korean workplaces and check official job links on one screen.'],
+  heroSubN: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, {n}건의 실시간 한국 근무 공고를 지금 바로 이용할 수 있습니다.', 'Compare real admissions guides, try lifelike VR simulations of Korean workplaces and browse {n} live job postings in Korea right now.'],
+  heroSub0: ['실제 대학 모집 요강 비교, 한국 일터 실사 VR 체험, 공식 채용 안내를 한 화면에서 확인할 수 있습니다.', 'Compare real admissions guides, try lifelike VR simulations of Korean workplaces and check official job links on one screen.'],
   vrTitle: ['지금 바로 체험하는 한국 일터와 면접', 'Korean workplaces and interviews to try now'],
   reserve: ['사전예약', 'Pre-register'],
   statVr: ['실사 VR', 'Live VR'], statVrV: ['7곳', '7 sites'], statProg: ['공개 과정', 'Programs'], statJobs: ['실시간 공고', 'Live jobs'],

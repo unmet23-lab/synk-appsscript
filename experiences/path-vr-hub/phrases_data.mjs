@@ -697,7 +697,7 @@ export const PHRASEBOOK_COPY = Object.freeze({
   en: {
     eyebrow: 'Listen and shadow with scene voice clips',
     title: 'Workplace Phrasebook',
-    sub: 'Listen to 24 real Korean lines across all eight workplace scenes at normal or 0.8x speed, then record and compare your own voice.',
+    sub: 'Listen to 24 Korean lines across all eight workplace scenes at normal or 0.8x speed, then record and compare your own voice.',
     filterAriaLabel: 'Filter phrases by workplace',
     filterAll: 'All 24 lines',
     speedLabel: 'Playback speed',
@@ -723,7 +723,7 @@ export const PHRASEBOOK_COPY = Object.freeze({
     shareSheet: 'Share phrase sheet',
     cardSaved: 'Saved your workplace phrase sheet',
     cardTitle: 'Workplace Korean Phrase Sheet',
-    cardSub: 'Live-action VR review card',
+    cardSub: 'VR review card',
     cardFooter: 'Review with scene voice clips',
     audioError: 'Could not play audio. Please tap again',
     workplaceNames: {
@@ -781,7 +781,7 @@ export const PHRASEBOOK_COPY = Object.freeze({
     },
   },
   zh: {
-    eyebrow: '用体验场景原声跟读复习',
+    eyebrow: '用体验场景语音跟读复习',
     title: '职场表达手册',
     sub: '慢慢收听八个职场体验场景中的24句核心韩语，可选正常或0.8倍速，再录下自己的声音马上对比。',
     filterAriaLabel: '按职场筛选表达',
@@ -810,7 +810,7 @@ export const PHRASEBOOK_COPY = Object.freeze({
     cardSaved: '已保存职场表达卡片',
     cardTitle: '职场韩语核心表达',
     cardSub: '实景 VR 韩语复习卡',
-    cardFooter: '用场景原声复习',
+    cardFooter: '用场景语音复习',
     audioError: '无法播放声音。请再点一次',
     workplaceNames: {
       hotel: '酒店前台',

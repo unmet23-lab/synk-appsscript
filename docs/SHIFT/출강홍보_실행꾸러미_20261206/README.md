@@ -53,7 +53,7 @@
 
 | 쓰는 곳 | 주소나 명령 |
 |---|---|
-| 강의 일곱의 시간표, 준비물, 정원 | https://synk.im/shift/lectures/ |
+| AI 강의 대표 과정 6개의 시간표, 준비물, 권장 정원 | https://synk.im/ai/ |
 | 수강생이 직접 시간을 재는 도구(미끼 자료, D+14 기록) | https://synk.im/shift/ai-one-task |
 | 요청문 모음(댓글 낱말 자료) | https://synk.im/prompts |
 | 출강 운영 도구 설명 | [출강 자동화 가이드](../출강자동화_가이드.md) |
