@@ -161,12 +161,19 @@ async function connect({ origin = ORIGIN, fetchImpl, retryDelays, env = process.
 
 // ───────── 작업실 응답 읽기 ─────────
 
+// 페이스북의 번호 주소(profile.php, people, pages, 숫자뿐인 경로)에는 핸들이 없다. 가짜 핸들을 만들면 이름으로 담당을 찾는 길이 막힌다.
 const 핸들of = (url) => {
+  if (/facebook\.com\/(?:profile\.php|people\/|pages\/|\d+(?:[/?#]|$))/i.test(String(url || ''))) return null;
   const m = /(?:instagram\.com|tiktok\.com|threads\.net|youtube\.com|facebook\.com|x\.com)\/(@?[\w.-]+)/i.exec(String(url || ''));
   return m ? (m[1].startsWith('@') ? m[1] : `@${m[1]}`) : null;
 };
 
-const 프로필정규 = (u) => String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^(www\.|m\.)/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+const 프로필정규 = (u) => {
+  const s = String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^(www\.|m\.)/, '');
+  // profile.php는 id가 페이지를 가른다. 쿼리를 떼면 서로 다른 페이지가 한 주소가 되어 남의 핸들을 가져온다.
+  const 번호 = /^facebook\.com\/profile\.php\/?\?(?:[^#]*&)?id=(\d+)/.exec(s);
+  return 번호 ? `facebook.com/${번호[1]}` : s.replace(/[?#].*$/, '').replace(/\/+$/, '');
+};
 /**
  * 채널 → 계정(GB5). 우선순위: ① id(채널 id · accountId) ② 프로필 주소 정규화 일치 ③ 같은 플랫폼에서 그 이름을 가진 계정이 하나뿐일 때만 이름.
  * 이름과 주소를 한 번에 섞어 찾으면 앞쪽 동명 계정이 주소가 맞는 계정을 가로챈다.
@@ -207,6 +214,8 @@ function buildChannels(ws) {
     const metaUsage = useHealth ? (h?.metaUsage || p.metaUsage || null) : (p.metaUsage || h?.metaUsage || null);
     return {
       id: p.channelId, name: c.name || '', platform: c.platform || '', url: c.url || '',
+      // 작업실은 채널 주소를 비우고 연결 계정에만 주소를 두기도 한다(12-25 운영 채널이 모두 그렇다).
+      accountUrl: acct?.canonicalUrl || '',
       handle: acct?.handle || 핸들of(c.url) || null, accountId: acct?.id || null,
       enabled: p.enabled === true, canConfigure: p.canConfigure === true, canSync: p.canSync === true, available: p.available === true,
       missingScopes: Array.isArray(p.missingScopes) ? p.missingScopes : [], mode: p.mode || null,

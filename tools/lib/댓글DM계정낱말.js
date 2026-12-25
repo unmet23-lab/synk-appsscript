@@ -137,23 +137,29 @@ function 판끝줄후보(파일, { brand, channel, lang } = {}) {
   return { 줄들: [...new Set(글들)], 기록없음 };
 }
 
-/** 파일 → { ok: true, rows } | { ok: false, 까닭, 성한줄? }
- *  맨 위에 모르는 칸이 있으면 줄 안에 적을 끄기 설정을 잘못 둔 것일 수 있어 거부한다. 줄 자체는 성하므로 성한줄로 돌려준다
- *  — 끝줄은 내지 않되, 메타에 걸려 있는 낱말의 댓글은 서버가 계속 DM 몫으로 비워 둔다. */
+/** 다른 칸이 틀렸어도 메타에 무엇이 어느 계정에 걸려 있는지는 알 수 있는 줄인가. */
+const 걸린줄인가 = (r) => Boolean(r && typeof r === 'object' && Array.isArray(r.accountKeys) && r.accountKeys.length && r.accountKeys.every((k) => typeof k === 'string')
+  && 날짜인가(r.automationOn) && !r.automationOff && !낱말틀림(r.liveWord));
+
+/** 파일 → { ok: true, rows } | { ok: false, 까닭, 걸린줄? }
+ *  맨 위에 모르는 칸이 있으면 줄 안에 적을 끄기 설정을 잘못 둔 것일 수 있어 거부한다. 파일이 틀려도 메타에 건 자동화는 그대로 돌므로,
+ *  JSON만 읽히면 걸린 낱말을 알아볼 수 있는 줄을 걸린줄로 돌려준다 — 끝줄은 내지 않되 그 낱말의 댓글은 서버가 계속 DM 몫으로 비워 둔다. */
 function 읽기(파일) {
   const 자리 = 파일자리(파일);
   let 원;
   try { 원 = JSON.parse(fs.readFileSync(자리, 'utf8').replace(/^﻿/, '')); } catch (e) {
     return { ok: false, 까닭: e && e.code === 'ENOENT' ? '파일 없음' : 'JSON이 깨졌다' };
   }
-  if (!원 || 원.version !== 1 || !Array.isArray(원.rows)) return { ok: false, 까닭: 'version 1과 rows 목록이 아니다' };
+  if (!원 || !Array.isArray(원.rows)) return { ok: false, 까닭: 'version 1과 rows 목록이 아니다' };
+  const 거부 = (까닭) => ({ ok: false, 까닭, 걸린줄: 원.rows.filter(걸린줄인가) });
+  if (원.version !== 1) return 거부('version 1과 rows 목록이 아니다');
   for (let i = 0; i < 원.rows.length; i++) {
     const 틀림 = 줄틀림(원.rows[i], i);
-    if (틀림) return { ok: false, 까닭: 틀림 };
+    if (틀림) return 거부(틀림);
   }
-  if (new Set(원.rows.map((r) => r.id)).size !== 원.rows.length) return { ok: false, 까닭: '같은 id가 둘이다' };
+  if (new Set(원.rows.map((r) => r.id)).size !== 원.rows.length) return 거부('같은 id가 둘이다');
   const 남는칸 = Object.keys(원).filter((k) => k !== 'version' && k !== 'rows');
-  if (남는칸.length) return { ok: false, 까닭: `파일 맨 위에 모르는 칸(${남는칸.join(', ')})`, 성한줄: 원.rows };
+  if (남는칸.length) return 거부(`파일 맨 위에 모르는 칸(${남는칸.join(', ')})`);
   return { ok: true, rows: 원.rows };
 }
 

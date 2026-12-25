@@ -579,4 +579,10 @@ test('12-25 맨 위에 잘못 적은 끄기 설정이나 빠진 계정이 있으
     assert.match(결과.끝줄, /https:\/\/synk\.im\//);
     assert.ok(알림.at(-1).includes(빠진), 알림.at(-1));
   }
+  // 다른 계정에만 걸었거나 이름을 둘 다 잘못 적은 줄은 이 채널에 DM을 보내지 못한다.
+  for (const accountKeys of [['lab-tiktok'], ['lab-instagrm', 'lab-facebok'], ['yuhobuilds-instagram']]) {
+    낱말쓰기({ ...줄, accountKeys });
+    assert.equal(지금걸주소(인스타몽골, 옵션()).낱말, undefined, accountKeys.join());
+    assert.match(알림.at(-1), /이 채널의 계정\(lab-instagram\)에 건 것이 아니어서/);
+  }
 });

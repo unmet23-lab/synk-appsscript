@@ -172,14 +172,20 @@ test('메타낱말들 — 낱말 그대로가 맨 앞이고 소문자 · 첫 글
   assert.equal(낱말.등록지문(줄()), 낱말.등록지문({ ...줄(), captionLine: '다른 끝줄' }), '끝줄은 지문에 들지 않는다');
 });
 
-test('12-25 파일 맨 위에 잘못 적은 칸은 거부하되 성한 줄은 돌려주고, 같은 페이지의 계정이 빠지면 끝줄은 내지 않고 낱말은 계속 걸린 것으로 본다', (t) => {
+test('12-25 파일 맨 위에 잘못 적은 칸은 거부하되 걸린 줄은 돌려주고, 같은 페이지의 계정이 빠지면 끝줄은 내지 않고 낱말은 계속 걸린 것으로 본다', (t) => {
   const 걸림 = 줄({ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveCaptionLine: 줄().captionLine, captionOn: true, captionUntil: '2027-01-17' });
   걸림.liveHash = 낱말.등록지문(걸림);
   const r = 낱말.읽기(파일(t, { version: 1, captionOn: false, rows: [걸림] }));
   assert.equal(r.ok, false);
   assert.match(r.까닭, /맨 위에 모르는 칸\(captionOn\)/);
-  assert.deepEqual(r.성한줄, [걸림]);
-  assert.equal(낱말.읽기(파일(t, { version: 1, captionOn: false, rows: [{ ...걸림, word: '' }] })).성한줄, undefined);
+  assert.deepEqual(r.걸린줄, [걸림]);
+  // 끄기 설정을 줄에서 떼어 맨 위로 옮겼거나, 덜 채운 새 줄이 함께 있거나, version이 틀려도 걸린 낱말은 안다. 끈 줄과 낱말을 모르는 줄은 빼고 돌려준다.
+  const { captionOn, ...옮김 } = 걸림;
+  for (const 원 of [{ version: 1, captionOn: false, rows: [옮김] }, { version: 1, rows: [옮김, { id: 'L0002', word: '' }, null] }, { version: 2, rows: [옮김] },
+    { version: 1, rows: [옮김, { ...걸림, id: 'L0002', automationOff: '2026-12-20' }, { ...걸림, id: 'L0003', liveWord: null }] }]) {
+    const x = 낱말.읽기(파일(t, 원));
+    assert.deepEqual([x.ok, x.걸린줄], [false, [옮김]], JSON.stringify(원).slice(0, 80));
+  }
   const 때 = new Date('2026-12-21T00:00:00Z');
   assert.equal(낱말.끝줄낼수있나(걸림, 때), true);
   for (const 남은 of ['lab-instagram', 'lab-facebook']) {

@@ -447,13 +447,28 @@ function 채널핸들열쇠(platform, handle) {
   const p = String(platform || '').trim().toLowerCase();
   const 앞 = String(handle || '').normalize('NFKC').trim().toLowerCase()
     // www. · m.은 플랫폼 주소 앞에서만 뗀다. 핸들 「m.synk.mn」의 점은 이름이다(12-18 아스트라 GA6).
-    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m|mobile)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
+    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m|mobile|web)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
   // 슬러그 없는 페이스북 주소(profile.php?id=…)는 id가 이름이다. 쿼리를 지우면 서로 다른 페이지가 한 열쇠로 합쳐진다(12-18 카본 핵심 A2).
-  // 번호만 있는 경로(facebook.com/615…)와 people/이름/번호도 같은 페이지를 가리킨다.
-  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞) || (p === 'facebook' && /^(?:people\/[^/?#]+\/|@)?(\d{8,})\/*(?:[?#]|$)/.exec(앞));
+  // 번호만 있는 경로(facebook.com/615…)와 people/이름/번호, pages/이름/번호도 같은 페이지를 가리킨다.
+  const 아이디 = /^profile\.php\/?\?(?:[^#]*&)?id=(\d+)/.exec(앞) || (p === 'facebook' && /^(?:(?:people|pages)\/[^/?#]+\/|@)?(\d+)\/*(?:[?#]|$)/.exec(앞));
   if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
   const h = 앞.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
   return p && h && !h.includes('/') && !['profile.php', ...(p === 'facebook' ? ['people', 'pages'] : [])].includes(h) ? `${p}:${h}` : null;
+}
+
+/** 우리 계정 목록의 한 줄이 닿는 채널 열쇠 모두. 핸들이 없는 페이스북 페이지는 handle: null과 번호가 든 publicUrl로 적혀 있고,
+ *  작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있어 있는 것 모두로 잇는다. */
+function 계정채널열쇠들(account, 목록줄) {
+  const 페북 = String(목록줄?.platform || '').trim().toLowerCase() === 'facebook';
+  const 번호들 = 페북 ? [목록줄.pageId, 목록줄.apiPageId, Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null] : [];
+  return [...new Set([목록줄?.handle, 목록줄?.publicUrl, ...번호들].map((x) => 채널핸들열쇠(목록줄?.platform, x)).filter(Boolean))];
+}
+
+/** 작업실 채널 { platform, handle, url, pageId } → 채널 열쇠들. 핸들이 비었거나 이름이 아닐 때만 주소로 찾는다 — 핸들이 맞는 채널에 옛 주소가
+ *  남아 있어도 남의 낱말을 얹지 않는다. pageId는 수신함이 댓글마다 적은 메타 페이지 번호라 이름이 바뀌어도 맞다. */
+function 작업실채널열쇠들({ platform, handle, url, pageId } = {}) {
+  const 페북 = String(platform || '').trim().toLowerCase() === 'facebook';
+  return [...new Set([채널핸들열쇠(platform, handle) || 채널핸들열쇠(platform, url), 페북 ? 채널핸들열쇠(platform, pageId) : null].filter(Boolean))];
 }
 
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
@@ -535,8 +550,8 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   const 낱말 = 계정낱말.읽기(지정낱말 || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
   // 작업실 채널은 채널 열쇠로만 이어지므로, 이어지지 않는 켜진 계정은 조용히 넘기지 않고 회차 보고에 남긴다(12-18 카본 핵심 A1).
   const 못이음 = [];
-  // 맨 위 칸만 틀린 파일이면 줄은 성하다. 메타 자동화는 그대로 걸려 있으므로 낱말을 계속 거르고, 까닭은 아래에서 남긴다.
-  const 낱말줄 = 낱말.ok ? 낱말.rows : 낱말.성한줄 || [];
+  // 파일이 틀려도 메타 자동화는 그대로 걸려 있다. 걸린 낱말을 알아볼 수 있는 줄은 계속 거르고, 까닭은 아래에서 남긴다.
+  const 낱말줄 = 낱말.ok ? 낱말.rows : 낱말.걸린줄 || [];
   if (낱말줄.length) {
     const 목록글 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'));
     const 계정목록 = 목록글 && typeof 목록글.accounts === 'object' && 목록글.accounts ? 목록글.accounts : {};
@@ -547,12 +562,9 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
         if (!ws.length) continue;
         넣기(account, ws);
         const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
-        // 핸들이 없는 페이스북 페이지는 목록에 handle: null과 번호가 든 publicUrl로 적혀 있다. 있는 것 모두로 잇는다.
-        // 작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있다.
-        const 번호들 = 목록줄?.platform === 'facebook' ? [목록줄.pageId, 목록줄.apiPageId, Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null] : [];
-        const 채널열쇠들 = new Set([목록줄?.handle, 목록줄?.publicUrl, ...번호들].map((x) => 채널핸들열쇠(목록줄?.platform, x)).filter(Boolean));
+        const 채널열쇠들 = 계정채널열쇠들(account, 목록줄);
         for (const k of 채널열쇠들) 넣기(k, ws);
-        if (!채널열쇠들.size) 못이음.push(account);
+        if (!채널열쇠들.length) 못이음.push(account);
         const k = keywordsByAccount.get(account) || new Set();
         for (const w of ws) k.add(w);
         keywordsByAccount.set(account, k);
@@ -608,13 +620,12 @@ function dmKeywordsFor(row, dmIndex) {
   return [...out];
 }
 
-/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle, url }이다.
- *  핸들이 비었거나 profile.php처럼 이름이 아닐 때만 채널 주소로 찾는다. 핸들이 맞는 채널에 옛 주소가 남아 있어도 남의 낱말을 얹지 않는다. */
+/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle, url, pageId }이다(작업실채널열쇠들). */
 function accountWordsFor(dmIndex, account) {
   const out = new Set();
   const m = dmIndex?.accountWords;
   if (!m || !account) return out;
-  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle) || 채널핸들열쇠(account.platform, account.url)];
+  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, ...작업실채널열쇠들(account)];
   for (const k of 열쇠들) for (const w of (k && m.get(k)) || []) out.add(w);
   return out;
 }
@@ -691,7 +702,7 @@ function alreadyTriaged(row) {
  * 순서: 자기 댓글 → 이미 답함 → 이미 분류됨 → 강제 에스컬레이션(위험 댓글은 절대 지우지 않고 증거를 남긴다)
  *   → DM 소유(원댓글만 — 게시물이 요청한 키워드 「팔로워 늘리기」를 스팸으로 지우지 않는다, GB2) → 명백한 스팸 · 광고(대댓글 포함, delete_spam)
  *   → 일반 대댓글 → 빈 댓글 · 약한 스팸 신호 → 72시간 창.
- * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle, url } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
+ * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle, url, pageId } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };
@@ -1460,7 +1471,7 @@ function validateReplyOutput(output, ctx = {}) {
 
 module.exports = {
   normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam, classifySpam, SPAM_TYPES, TRIAGED_STATES,
-  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠,
+  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠, 계정채널열쇠들, 작업실채널열쇠들,
   handleKey, extractMentions, stripLeadingMention, isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
   SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };
