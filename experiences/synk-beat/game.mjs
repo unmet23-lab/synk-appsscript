@@ -2,7 +2,7 @@
 //   mount(el, { deck, skin, lang, calm, mute, best, onward, onEnd, onLeave }) → { pause(), resume(), leave() }
 // 앱은 말 묶음(deck)과 옷(skin)을 주고, 게임은 판이 끝나면 onEnd(result)를 한 번 부른다. 약속은 experiences/synk-games/README.md에 있다.
 import { createAudio } from './audio.mjs';
-import { chart as makeChart, learnt, paging, solos, stack as pile, tellAt, AHEAD } from './chart.mjs';
+import { chart as makeChart, glance, learnt, paging, solos, stack as pile, tellAt, AHEAD, ROLL } from './chart.mjs';
 import { createRun, poured, refill, result as makeResult } from './judge.mjs';
 import { createStage, setType } from './stage.mjs';
 import { ROAD } from './camera.mjs';
@@ -37,7 +37,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   const [list, info, marks] = await Promise.all(['songs/index.json', 'art/stage.json', 'art/foley.json'].map((x) => json(new URL(x, HERE))));
   // 묶음을 받으면 그 묶음의 노래만 튼다. 받지 않으면(혼자 열 때) 제목 종이에서 노래를 고른다
   const given = deck, songs = given ? list.filter((s) => s.decks.includes(given.id)) : list, first = list.find((s) => s.id === pick) ?? songs[0] ?? list[0];
-  let song, chars, wordsOf, wordIndex, lineAt, sectionOf, turnAt, again, knows = [], audio, raf = 0, busy = false, gone = false;
+  let song, chars, wordsOf, wordIndex, lineAt, sectionOf, turnAt, peekAt = [], beside = [], again, knows = [], audio, raf = 0, busy = false, gone = false;
   const later = (f, ms) => { const id = setTimeout(f, ms); timers.add(id); return id; }, timers = new Set(); bin.push(() => audio?.close(), () => { gone = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); });
   function leave() { if (gone) return; empty(bin); onLeave(); }
   /** 노래 하나를 들인다. 노래에 매인 값은 모두 여기서만 바뀐다 */
@@ -45,7 +45,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     const folder = new URL(`songs/${id}/`, HERE), got = await Promise.all([json(new URL('song.json', folder)), given ?? json(new URL('deck.json', folder))]); if (gone) return;
     [song, deck] = got; chars = song.notes.map((n) => n[0]); wordIndex = song.notes.map((n) => n[5]); sectionOf = song.lines.map((l) => song.sections.find((x) => x.id === l.sec));
     wordsOf = song.lines.map((_, li) => { const m = new Map(); song.notes.forEach((n, i) => { if (n[4] === li) { if (!m.has(n[5])) m.set(n[5], []); m.get(n[5]).push(i); } }); return [...m.values()]; });
-    ({ lineAt, turnAt, again } = paging(song));
+    ({ lineAt, turnAt, again } = paging(song)); peekAt = []; beside = [];
     const old = audio, mine = audio = createAudio({ song, base: folder, foley: { url: new URL('art/foley.wav', HERE), marks }, mute, latency: options.offset ?? 0, log: options.log ?? null, ctx: old?.ctx ?? null, wait }); if (old) { old.untaste(); later(() => old.part(), 400); }
     mine.ready.catch(() => {});      // 못 받은 것은 시작을 누를 때 다시 받는다
   }
@@ -62,7 +62,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   const PICKS = { lanes: (touch ? [2, 4] : [2, 4, 7]).map((n) => [n, T.lanes(n)]), word: [[0, T.word0], [1, T.word1], [2, T.word2]], hand: [['slow', T.hand0], ['normal', T.hand1], ['fast', T.hand2]] };
   const laneX = (lane, span = 1) => ((lane + span / 2) / chart.lanes - .5) * ROAD, speed = () => (stage.far + .75) / AHEAD[set.hand];
   const build = () => {
-    chart = makeChart(song, { lanes: set.lanes, hand: set.hand, word: set.word, weak: deck.weak ?? [], seed: options.seed ?? 1 + Math.floor(Math.random() * 1e6) /* 답이 놓이는 쪽은 판마다 다르다 */ }); run = createRun(chart, { width: set.width, seen: (n) => lang !== 'ko' /* 한국어 화면에는 뜻이 없다 */ && (n.line === told.line ? told.v > .5 : !hides(n.line)) }); ({ turnAt } = paging(song, chart.notes)); gaps = solos(song, chart.notes); gateAt = new Map(chart.notes.filter((n) => n.kind === 'gate').map((n) => [n.line, n.k])); asked = new Map(chart.notes.flatMap((n) => { const lead = n.follow === undefined ? n : chart.notes[n.follow]; return n.right || lead.part === 'recall' ? n.at.map((i) => [i, { own: n, lead }]) : []; })); called_ = new Set(chart.notes.filter((n) => n.part === 'recall').map((n) => n.line)); knows = learnt(song, chart.notes, deck.known);
+    chart = makeChart(song, { lanes: set.lanes, hand: set.hand, word: set.word, weak: deck.weak ?? [], seed: options.seed ?? 1 + Math.floor(Math.random() * 1e6) /* 답이 놓이는 쪽은 판마다 다르다 */ }); run = createRun(chart, { width: set.width, seen: (n) => lang !== 'ko' /* 한국어 화면에는 뜻이 없다 */ && (n.line === told.line ? told.v > .5 : n.line === look.line ? look.v > .5 : !hides(n.line)) }); ({ turnAt } = paging(song, chart.notes)); ({ peekAt, beside } = glance(chart.notes, { turnAt }, set.hand)); gaps = solos(song, chart.notes); gateAt = new Map(chart.notes.filter((n) => n.kind === 'gate').map((n) => [n.line, n.k])); asked = new Map(chart.notes.flatMap((n) => { const lead = n.follow === undefined ? n : chart.notes[n.follow]; return n.right || lead.part === 'recall' ? n.at.map((i) => [i, { own: n, lead }]) : []; })); called_ = new Set(chart.notes.filter((n) => n.part === 'recall').map((n) => n.line)); knows = learnt(song, chart.notes, deck.known);
     dropAt = new Map(chart.notes.filter((n) => n.kind === 'gate').map((n) => { const b = chart.bars.find((x) => x >= n.t - .02); return [n.k, b - n.t < .75 ? b : n.t]; }));
     letters();
     root.dataset.lanes = set.lanes; $('.b-keys').innerHTML = touch ? '' : KEYS[set.lanes].map((k) => `<b>${NAMES[k] ?? k.slice(3)}</b>`).join(''); layout();
@@ -72,12 +72,17 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
 
   // ── 종이 ──
   // 노래에서 다시 만난 줄과, 앱에서 이미 배운 말(deck.known)로 된 줄은 뜻을 먼저 떠올리게 한다. 고를 글자를 고르고 줄의 반이 지나면 드러난다(줄이 끝난 뒤에 드러내면 종이가 곧 넘어가 읽을 틈이 없다). 종이를 누르면 먼저 볼 수 있고, 놓치거나 틀리면 그때 바로 보인다
-  const hides = (li) => (again[li] || knows[li]) && !called_.has(li), told = { line: -1, v: 0, want: 0, at: 0 }, fill = { line: -1, v: 0 };
+  const hides = (li) => (again[li] || knows[li]) && !called_.has(li), told = { line: -1, v: 0, want: 0, at: 0 }, look = { line: -1, v: 0, want: 0, from: 0 } /* 앞 종이의 아랫단이 걷혀 미리 보이는 다음 줄 */, fill = { line: -1, v: 0 };
   /** 후렴의 종이는 노랗다. 문이 있는 첫 줄은 문을 터뜨릴 때 물들고, 떼창은 불러낸 만큼 차오른다 */
   const toneOf = (li) => ((sectionOf[li].light ?? 0) < 1 || (song.lines[li].talk && !song.lines[li].talk.clap) ? 0 : called_.has(li) ? called(li) : gateAt.has(li) ? (run.done[gateAt.get(li)]?.type === 'hit' ? 1 : 0) : 1), called = (li) => { const ids = lineAt[li].ids; return ids.filter((i) => { const s = run.sung.get(i); return s?.ink && !s.wrong; }).length / ids.length; };
-  const pageOf = (li) => ({ tone: toneOf(li), late: hides(li), key: keyOf(li), rows: breakRows(wordsOf[li], ...room(), song.lines[li].cut), chars, words: wordIndex, small: lang === 'ko' ? '' : song.lines[li][lang] ?? song.lines[li].en, ...sheet() });
+  const meanOf = (li) => (lang === 'ko' ? '' : song.lines[li][lang] ?? song.lines[li].en);
+  /** 고를 말로 시작하는 줄은 빈칸이 든 문장(ask)을 아래에 함께 적어 두고, 앞 종이의 아랫단이 걷힐 때 그 문장과 뜻이 먼저 보이게 한다. 떼창에서는 다음 줄의 뜻(beside)을 앞 종이에 나란히 적는다 */
+  const pageOf = (li) => {
+    const p = { tone: toneOf(li), late: hides(li), key: keyOf(li), chars, words: wordIndex, small: meanOf(li), ask: peekAt[li] < Infinity ? wordsOf[li].map((w) => w.map((i) => (asked.has(i) ? null : chars[i]))) : null, beside: beside[li + 1] ? meanOf(li + 1) : '', spare: peekAt[li + 1] < Infinity ? (lang === 'ko' ? 1 : 2) : 0, ...sheet() };
+    return { ...p, rows: breakRows(wordsOf[li], ...room(p), song.lines[li].cut) };
+  };
   /** 종이의 위는 화면 밖으로 나가 있다. 글은 보이는 데서 시작한다 */
-  const topOf = () => stage.above(stage.frame.tall ? Math.max(38, H * .05) : 26), sheet = () => (stage.frame.tall ? { top: topOf(), type: { pad: .05, lead: .035 } } : { top: topOf(), type: { pad: .03, lead: .02 } }), room = () => { const [w, h] = stage.frame.tall ? [1152, 1104] : [2304, 676], pad = sheet().type.pad; return [w * (1 - pad * 2), h * (1 - (lang === 'ko' ? 0 : .115 * stage.meaning()) - topOf()) * (1 - pad * 2.6)]; };
+  const topOf = () => stage.above(stage.frame.tall ? Math.max(38, H * .05) : 26), sheet = () => (stage.frame.tall ? { top: topOf(), type: { pad: .05, lead: .035 } } : { top: topOf(), type: { pad: .03, lead: .02 } }), room = (p) => { const [w, h] = stage.frame.tall ? [1152, 1104] : [2304, 676], { pad } = p.type; return [w * (1 - pad * 2), h * (1 - stage.low(p) - p.top) * (1 - pad * 2.6)]; };
   const plain = (key, text, small = '') => { const list_ = [...text]; return { key, rows: [list_.map((_, i) => i)], chars: list_, words: list_.map(() => 0), small, ...sheet() }; }, titleKey = () => `title.${song.id}`;
   let page = -1, rolling = null; const BLANK = { key: 'end', rows: [], chars: [], words: [] };
   const keyOf = (li) => `l${li}.${stage.frame.tall}`, slotOfLine = (li) => stage.slotOf(keyOf(li));
@@ -92,12 +97,22 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   const hollow = (slot, i) => stage.mark(slot, i, .7, 0, 0, 2);
   /** 종이를 다음 줄로 넘긴다. 인쇄기처럼 한 장이 위로 올라간다 */
   function turn(next, quick = false) {
-    const slot = stage.setPage(next); if (quick || stage.roll.a === slot) { stage.roll.a = slot; stage.roll.b = slot === 0 ? 1 : 0; stage.roll.up = 0; rolling = null; return slot; }
-    if (rolling) { stage.roll.a = rolling.b; } stage.roll.b = slot; stage.roll.up = 0; rolling = { b: slot, from: performance.now() }; return slot;
+    const slot = stage.setPage(next), { roll } = stage; if (quick || roll.a === slot) { roll.a = slot; roll.b = slot === 0 ? 1 : 0; roll.up = roll.peek = 0; rolling = null; return slot; }
+    if (rolling) roll.a = rolling.b; if (rolling || roll.b !== slot) roll.peek = 0; roll.b = slot; roll.up = 0; rolling = { b: slot, from: performance.now(), met: roll.peek > 0 /* 아랫단이 이미 걷혀 있었다 */ }; return slot;
   }
-  function toLine(li, quick) { if (li === page && !quick) return; page = li; Object.assign(told, { line: li, v: hides(li) ? 0 : 1, want: 0, at: tellAt(chart.notes, { lineAt, turnAt }, li) }); const slot = turn(pageOf(li), quick); stage.tell(slot, told.v); repaint(li); }
+  function toLine(li, quick) {
+    if (li === page && !quick) return; page = li; const met = look.line === li; Object.assign(told, { line: li, v: met ? look.v : hides(li) ? 0 : 1, want: met ? look.want : 0, at: tellAt(chart.notes, { lineAt, turnAt, peekAt }, li) }); look.line = -1; const slot = turn(pageOf(li), quick); stage.tell(slot, told.v); if (!rolling?.met) stage.hint(slot, 0); repaint(li);
+  }
+  /** 노래의 때 x에 걸려 있을 줄 */
+  const lineOf = (x) => { let li = 0; while (li + 1 < turnAt.length && x >= turnAt[li + 1]) li += 1; return li; };
+  /** 때가 되면 앞 종이의 아랫단을 한 단 걷는다. 다음 종이가 아직 덜 짜였으면 다 짜이는 대로 걷는다 */
+  function peek(now, k) {
+    if (rolling) return; const li = page + 1, slot = t >= (peekAt[li] ?? Infinity) ? slotOfLine(li) : -1, { roll } = stage; if (slot < 0) { look.line = -1; roll.peek = 0; return; }
+    if (look.line !== li) { Object.assign(look, { line: li, v: hides(li) ? 0 : 1, want: 0, from: now }); roll.b = slot; stage.hint(slot, 1); stage.tell(slot, look.v); }
+    if (look.want && look.v < 1) { look.v = clamp(look.v + (1 - look.v) * k(14)); if (look.v > .99) look.v = 1; stage.tell(slot, look.v); } roll.peek = stage.footing(slot).lift * ease(clamp((now - look.from) / (still ? 40 : 260)));
+  }
   /** 이번 줄을 치는 동안 다음 종이를 한 장면에 조금씩 짜 둔다. 마지막 줄 다음은 포스터가 앉을 빈 종이다 */
-  function ahead() { if (rolling || state !== 'play' || page < 0) return; const li = page + 1, more = li < song.lines.length; if (!stage.knows(more ? keyOf(li) : BLANK.key)) stage.prepare(more ? pageOf(li) : BLANK); if (stage.work(2.2) && more) repaint(li); }
+  function ahead() { if (state !== 'play' || page < 0 || (rolling && !(peekAt[page + 1] < t + .8) /* 곧 미리 보일 종이는 넘어가는 동안에도 짠다 */)) return; const li = page + 1, more = li < song.lines.length; if (!stage.knows(more ? keyOf(li) : BLANK.key)) stage.prepare(more ? pageOf(li) : BLANK); if (stage.work(2.2) && more) repaint(li); }
 
   // ── 치기 ──
   /** 친 떨림이 길을 타고 종이까지 달려가며, 오고 있는 젤리를 하나씩 출렁이게 한다 */
@@ -219,7 +234,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     later(() => { idle.want = 0; }, Math.max(0, 130 - performance.now() + from)); audio.wake(); $('.b-front').hidden = $('.b-songs').hidden = $('.b-hint').hidden = true; later(() => { if (waiting === mine) start(options.from ?? 0); }, 240);
   }
   function go(from) {
-    state = root.dataset.state = 'play'; ended = false; lates.length = 0; meant = [0, 0, 0]; alone = false; build(); for (const n of chart.notes) if (n.t < from) { run.done[n.k] = { type: 'gone' }; } audio.keep = set.keep; audio.unfade(); audio.play(Math.max(-.2, from - (from ? 2.2 : 1.1)), .10); t = from - 3; began = performance.now(); playedFrom = from; page = -1; const li = Math.max(0, lineAt.findIndex((l) => l.to > from)); toLine(li); if (lost || document.hidden) pause();
+    state = root.dataset.state = 'play'; ended = false; lates.length = 0; meant = [0, 0, 0]; alone = false; build(); for (const n of chart.notes) if (n.t < from) { run.done[n.k] = { type: 'gone' }; } audio.keep = set.keep; audio.unfade(); audio.play(Math.max(-.2, from - (from ? 2.2 : 1.1)), .10); t = from - 3; began = performance.now(); playedFrom = from; page = look.line = -1; toLine(lineOf(from ? from - 2.2 : -1)); if (lost || document.hidden) pause();
   }
   /** 앱이나 가려진 화면이 부른다. 제목의 맛보기와 끝의 이어지는 연주는 그 자리에서 그치고, 노래를 기다리거나 여덟 박을 세던 중이면 제목으로 돌아간다 */
   function pause() { if (state === 'title') audio.untaste(); if (state === 'end') audio.stop(); if (state === 'wait' || state === 'count') { title(); return; } if (state !== 'play') return; drop(); for (const lane of [...run.held.keys()]) run.release(lane, t); hold.clear(); /* 누르던 긴 음은 멈춘 데까지만 불린 것이다 */ state = root.dataset.state = 'pause'; pausedAt = t; restAt = performance.now(); audio.pause(); const b = $('.b-back'); b.hidden = false; b.innerHTML = `<div class="b-menu"><button type="button" class="b-jelly" data-do="resume" data-word="쭉">${T.resume}</button><button type="button" data-do="again">${T.again}</button><button type="button" data-do="keep" aria-pressed="${set.keep}">${T.keep}</button><button type="button" data-do="tune">${T.tune}</button><button type="button" data-do="leave">${T.leave}</button></div>`; b.tabIndex = -1; b.focus({ preventScroll: true }); }
@@ -227,7 +242,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   async function resume() {
     if (state !== 'pause' || lost || waking) return; waking = true; $('.b-back').hidden = true; await audio.resume(); waking = false; if (gone || state !== 'pause') return;
     if (document.hidden) { audio.pause(); $('.b-back').hidden = false; return; }
-    state = root.dataset.state = 'play'; began += performance.now() - restAt; alone = false; laid = []; audio.play(Math.max(-.2, pausedAt - 1.7), .06); audio.voice('half');
+    state = root.dataset.state = 'play'; began += performance.now() - restAt; alone = false; laid = []; const back = Math.max(-.2, pausedAt - 1.7), li = lineOf(back); if (li !== page) { stage.roll.peek = 0; toLine(li, true); } audio.play(back, .06); audio.voice('half');
   }
   function finish() {
     if (ended) return; ended = true; state = root.dataset.state = 'end'; audio.rest(); const seconds = (performance.now() - began) / 1000, r = makeResult(run, song, chart, deck, seconds), s = run.score(), more = refill(best, r.keep); best = r.keep; light.ending = performance.now();
@@ -299,10 +314,11 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     if (playing && page >= 0 && called_.has(page) && !charge && !flood) { fill.line === page || Object.assign(fill, { line: page, v: called(page) }); fill.v += (called(page) - fill.v) * k(11); if (called(page) - fill.v < .004) fill.v = called(page); stage.dye(slotOfLine(page), fill.v); }
     // 줄이 바뀔 때 종이를 넘긴다
     if (playing) { let li = page < 0 ? 0 : page; while (li + 1 < turnAt.length && t >= turnAt[li + 1]) li += 1; if (li !== page) toLine(li); }
-    if (rolling) { const u = clamp((now - rolling.from) / (still ? 60 : 300)); stage.roll.up = u < .5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2; if (u >= 1) { stage.roll.a = rolling.b; stage.roll.b = [0, 1, 2].find((x) => x !== rolling.b); stage.roll.up = 0; rolling = null; } }
+    if (rolling) { const u = clamp((now - rolling.from) / (still ? 60 : ROLL * 1000)); stage.roll.up = u < .5 ? 4 * u ** 3 : 1 - (2 - 2 * u) ** 3 / 2; if (rolling.met) stage.hint(rolling.b, u < .30 ? 1 : 0); if (u >= 1) { stage.roll.a = rolling.b; stage.roll.b = [0, 1, 2].find((x) => x !== rolling.b); stage.roll.up = stage.roll.peek = 0; rolling = null; } }
+    if (playing) peek(now, k);
     if (playing && told.v < 1) { if (t > told.at) told.want = 1; told.v = clamp(told.v + (told.want - told.v) * k(14)); if (told.v > .99) told.v = 1; stage.tell(slotOfLine(page), told.v); }
     // 말로 먼저 들려주는 줄: 말하는 때에 글자가 옅게 배었다가, 젤리가 오기 전에 마른다
-    const told_ = playing && !song.lines[page]?.talk?.clap ? song.lines[page]?.talk : null, saying = told_ ? smooth(clamp((t - told_.at + .15) / .25)) * (1 - smooth(clamp((t - told_.end) / .45))) : 0; if (told_ && t < lineAt[page].first - .1) { const slot = slotOfLine(page); lineAt[page].ids.forEach((i, j) => { const e = t - told_.heard[j], on = clamp(e / .06) * (1 - smooth(clamp((t - told_.end) / .45))); stage.mark(slot, i, .40 * on, on > 0 ? 1 : 0, 1, 0); }); }
+    const told_ = playing && !song.lines[page]?.talk?.clap ? song.lines[page]?.talk : null, saying = told_ ? smooth(clamp((t - told_.at + .15) / .25)) * (1 - smooth(clamp((t - told_.end) / .45))) : 0; if (told_ && t < lineAt[page].first - .1) { const slot = slotOfLine(page); lineAt[page].ids.forEach((i, j) => { if (run.sung.has(i)) return; /* 멈췄다가 되감아 들을 때, 이미 친 글자는 그대로 둔다 */ const e = t - told_.heard[j], on = clamp(e / .06) * (1 - smooth(clamp((t - told_.end) / .45))); stage.mark(slot, i, .40 * on, on > 0 ? 1 : 0, 1, 0); }); }
     // 비슷한 글자를 가리는 순간에는 무대가 숨을 죽인다
     let quiet = 0; if (playing) for (let i = run.head; i < chart.notes.length && chart.notes[i].t < t + .85; i += 1) if (chart.notes[i].part === 'choose' && !run.done[i]) quiet = 1; light.hush += (quiet - light.hush) * k(9); const hush = 1 - light.hush;
     // 박
@@ -318,7 +334,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     light.v += ((state === 'end' || party ? 1 : inSong ? light.v : .55) - light.v) * k(party ? 8 : 2); light.box += (((chorus && !armed) || state === 'end' || party ? .35 + .65 * light.v : 0) - light.box) * k(burst || party ? 24 : chorus && !armed ? 2.6 : 5); if (state === 'title') { light.tint += ((party ? 1 : 0) - light.tint) * k(party ? 9 : 4); if (light.tint < .004) light.tint = 0; stage.dye(stage.slotOf(titleKey()), light.tint > .985 ? 1 : light.tint); if (party !== ('party' in root.dataset)) { if (party) root.dataset.party = ''; else delete root.dataset.party; } } light.dim += ((state === 'end' && now - light.ending > (still ? 0 : 700) ? .10 : 1) - light.dim) * k(2.2); const calls = recall ? .42 + .58 * light.call : 1;
     // 따라가는 조명: 1절과 다리에서는 둥근 빛 하나가 지금 부를 낱말을 비춘다. 후렴에서는 무대가 통째로 켜지니 물러난다
     { const slot = playing && page >= 0 ? slotOfLine(page) : stage.slotOf(state === 'count' ? 'count' : titleKey()), wideP = stage.frame.c.paper[0]; let goal = null;
-      if (playing && slot >= 0) { const ids = lineAt[page].ids, q = told_ && t < told_.end ? told_.heard.findIndex((x) => x > t - .04) : ids.findIndex((i) => song.notes[i][1] > t - .03), i = ids[q < 0 ? ids.length - 1 : q], w = wordsOf[page].find((x) => x.includes(i)), a = stage.seat(slot, w[0]), b = stage.seat(slot, w.at(-1)); if (a && b) goal = [(a.u + b.u) / 2, (a.v + b.v) / 2, Math.max(1.05, (b.u - a.u) / 2 * wideP + a.half) + .55]; }
+      if (playing && slot >= 0) { const ids = lineAt[page].ids, q = told_ && t < told_.end ? told_.heard.findIndex((x) => x > t - .04) : ids.findIndex((i) => song.notes[i][1] > t - .03), i = ids[q < 0 ? ids.length - 1 : q], w = wordsOf[page].find((x) => x.includes(i)), a = stage.seat(slot, w[0]), b = stage.seat(slot, w.at(-1)), low = q < 0 && look.line === page + 1 && !rolling ? stage.footing(slotOfLine(look.line))?.seat : null; if (low) goal = [low.u, low.v, Math.max(1.3, low.half) + .45]; /* 이 줄을 다 불렀으면 빛이 다음 문장으로 내려간다 */ else if (a && b) goal = [(a.u + b.u) / 2, (a.v + b.v) / 2, Math.max(1.05, (b.u - a.u) / 2 * wideP + a.half) + .55]; }
       else if (slot >= 0) { const a = stage.seat(slot, 0), b = stage.seat(slot, state === 'count' ? 7 : [...song.title.ko].length - 1); if (a && b) goal = state === 'count' ? [.5, .56, 2.5] : stage.frame.tall ? [(a.u + b.u) / 2, a.v, Math.max(1.4, (b.u - a.u) / 2 * wideP + a.half) + .62] : [.5, a.v, 5.1]; }
       if (goal) { const f = spot.on < .02 ? 1 : k(playing ? 8.5 : 6); spot.u += (goal[0] - spot.u) * f; spot.v += (goal[1] - spot.v) * f; spot.r += (goal[2] - spot.r) * f; }
       const want = state === 'end' || chorus || party ? 0 : 1; spot.on += (want - spot.on) * k(burst ? 22 : 5); }
@@ -390,7 +406,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   // ── 손 ──
   function layout() { if (!stage.frame || !chart) return; const keys = $('.b-keys'); [...keys.children].forEach((b, i) => { const [x, y, k] = stage.screen(laneX(i), -.92); b.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`; b.style.fontSize = `${Math.max(12, k * .15)}px`; }); const [, y] = stage.screen(0, -1.0); root.style.setProperty('--under', `${y}px`); root.style.setProperty('--hint', `${stage.screen(0, -.60)[1]}px`); const f = stage.foot(); for (const k in f) root.style.setProperty(`--foot-${k}`, `${f[k]}px`); }
   const laneOf = (x) => { const [l] = stage.screen(-ROAD / 2, 0), [r] = stage.screen(ROAD / 2, 0), p = (x - l) / (r - l); return p < -.12 || p > 1.12 ? -1 : clamp(Math.floor(p * chart.lanes), 0, chart.lanes - 1); };
-  const down = (e) => { const on = e.target.closest('button'); if (on?.classList.contains('b-jelly')) { idle.want = 1; idle.glow = 1; if (state === 'end') { audio.wake(); audio.touch('squish', { gain: .8 }); audio.touch('hit', { gain: 1, rate: .8 }); } } if (on) return; e.preventDefault(); const b = canvas.getBoundingClientRect(); if (state === 'play' && told.v < 1 && e.clientY - b.top < stage.screen(0, stage.far, .52)[1]) { told.want = 1; return; } const lane = state === 'title' ? 0 : laneOf(e.clientX - b.left); if (lane < 0) return; const p = { lane, at: lane, since: 0, hit: null }; pointers.set(e.pointerId, p); p.hit = strike(lane, e.timeStamp) ?? null; }, stampOf = (e) => audio.when(Math.abs(e.timeStamp - performance.now()) > 1000 ? performance.now() : e.timeStamp);
+  const down = (e) => { const on = e.target.closest('button'); if (on?.classList.contains('b-jelly')) { idle.want = 1; idle.glow = 1; if (state === 'end') { audio.wake(); audio.touch('squish', { gain: .8 }); audio.touch('hit', { gain: 1, rate: .8 }); } } if (on) return; e.preventDefault(); const b = canvas.getBoundingClientRect(); const met = look.line === page + 1 ? look : told; /* 지금 아래에 보이는 뜻 */ if (state === 'play' && met.v < 1 && e.clientY - b.top < stage.screen(0, stage.far, .52)[1]) { met.want = 1; return; } const lane = state === 'title' ? 0 : laneOf(e.clientX - b.left); if (lane < 0) return; const p = { lane, at: lane, since: 0, hit: null }; pointers.set(e.pointerId, p); p.hit = strike(lane, e.timeStamp) ?? null; }, stampOf = (e) => audio.when(Math.abs(e.timeStamp - performance.now()) > 1000 ? performance.now() : e.timeStamp);
   const move = (e) => { const p = pointers.get(e.pointerId); if (!p || state !== 'play') return; const lane = laneOf(e.clientX - canvas.getBoundingClientRect().left); if (lane >= 0 && lane !== p.at) { p.at = lane; p.since = stampOf(e); } };
   const up = (e) => { audio.wake(); if (state === 'pause' || state === 'end') idle.want = 0; const p = pointers.get(e.pointerId); if (!p) return; pointers.delete(e.pointerId); const k = state === 'play' ? chart.notes[p.hit]?.next : undefined; if (k !== undefined && !run.done[k] && p.at === chart.notes[k].lane) { p.lane = p.at; press(p.at, stampOf(e)); } lift(p.lane, e.timeStamp); };
   const key = (e) => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return; if (e.code === 'Escape') { if (state === 'play') pause(); else if (state === 'pause') resume(); else if (state === 'title' && !options.alone) leave(); return; } if (state === 'title' && (e.code === 'Enter' || e.code === 'Space')) { if (e.target.closest?.('button')) return; e.preventDefault(); begin(); return; } if (state === 'title' && songs.length > 1 && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) { e.preventDefault(); change(songs[(songs.findIndex((x) => x.id === song.id) + (e.code === 'ArrowRight' ? 1 : songs.length - 1)) % songs.length].id); return; } if (!chart || e.target.closest?.('.b-menu,.b-acts')) return; const lane = KEYS[set.lanes].indexOf(e.code); if (lane >= 0) { e.preventDefault(); strike(lane, e.timeStamp); } else if (state === 'count') tap(e.timeStamp); }, keyUp = (e) => { const lane = chart ? KEYS[set.lanes].indexOf(e.code) : -1; if (lane >= 0) lift(lane, e.timeStamp); };

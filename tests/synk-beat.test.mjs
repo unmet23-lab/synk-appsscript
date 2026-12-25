@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { make } from '../experiences/synk-beat/build/song.mjs';
-import { carry, chart, HANDS, learnt, paging, solos, tellAt } from '../experiences/synk-beat/chart.mjs';
+import { carry, chart, glance, HANDS, learnt, paging, READ, ROLL, solos, tellAt } from '../experiences/synk-beat/chart.mjs';
 import { breakRows } from '../experiences/synk-beat/game.mjs';
 import { createRun, inkOf, refill, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
 import { compose } from '../experiences/synk-beat/poster.mjs';
@@ -215,15 +215,25 @@ for (const { id, song, own, decks } of songs) {
   });
 
   test(`${id}: 종이는 뜻마디에서만 줄을 나눈다`, () => {
-    // 세로 종이(뜻을 적을 때, 적지 않을 때)와 가로 종이의 글 놓을 자리
-    for (const l of song.lines) { const words = l.ko.split(' ').map((w) => [...w]); if (l.cut) for (const [i, k] of l.cut.entries()) assert.ok(k > (l.cut[i - 1] ?? 0) && k < words.length, `${l.ko}의 마디 ${l.cut}`); for (const [W, H] of [[1037, 773], [1037, 884], [2166, 514]]) { const rows = breakRows(words, W, H, l.cut); let k = 0; for (const r of rows.slice(0, -1)) { let n = r.length; while (n > 0) { n -= words[k].length; k += 1; } assert.equal(n, 0); if (l.cut) assert.ok(l.cut.includes(k), `「${l.ko}」를 ${k}째 낱말 앞에서 나눴다`); } } }
+    // 세로 종이(뜻을 적을 때, 적지 않을 때)와 가로 종이의 글 놓을 자리. 뒤의 둘은 다음 줄이 미리 드러날 자리까지 비워 둔 종이다
+    for (const l of song.lines) { const words = l.ko.split(' ').map((w) => [...w]); if (l.cut) for (const [i, k] of l.cut.entries()) assert.ok(k > (l.cut[i - 1] ?? 0) && k < words.length, `${l.ko}의 마디 ${l.cut}`); for (const [W, H] of [[1037, 773], [1037, 884], [2166, 514], [1037, 730], [2166, 472]]) { const rows = breakRows(words, W, H, l.cut); let k = 0; for (const r of rows.slice(0, -1)) { let n = r.length; while (n > 0) { n -= words[k].length; k += 1; } assert.equal(n, 0); if (l.cut) assert.ok(l.cut.includes(k), `「${l.ko}」를 ${k}째 낱말 앞에서 나눴다`); } } }
+  });
+
+  test(`${id}: 고르거나 떠올릴 말은 어느 고름에서나 그 줄이 ${READ}초 넘게 보인 뒤에 온다`, () => {
+    // 줄이 보이는 길은 셋이다: 종이가 넘어오거나, 앞 종이의 아랫단이 걷히거나, 앞 종이에 다음 뜻이 나란히 적혀 있다
+    for (const way of ways) for (const weak of [[], song.words?.slice(0, 5).map((w) => w.id) ?? []]) {
+      const { notes } = weak.length ? chart(song, { ...way, weak }) : once(song, way), { turnAt } = paging(song, notes), { peekAt, beside } = glance(notes, { turnAt }, way.hand), name = JSON.stringify({ ...way, weak: weak.length }), choose = notes.filter((n) => n.part === 'choose' && n.right);
+      for (const n of [...choose, ...notes.filter((x) => x.part === 'recall')]) { const li = n.line, from = beside[li] ? turnAt[li - 1] + ROLL : Math.min(turnAt[li], peekAt[li]); assert.ok(n.t - from >= READ - .002, `${name} 「${song.lines[li].ko}」의 「${n.text}」는 읽을 틈이 ${(n.t - from).toFixed(2)}초다`); }
+      // 아랫단은 앞 종이가 다 걸리고 앞 줄의 물음이 모두 끝난 뒤에 걷힌다
+      peekAt.forEach((p, li) => { if (p === Infinity) return; assert.ok(p >= turnAt[li - 1] + ROLL - .002 && p < turnAt[li], `${name} ${li}줄이 걷히는 때`); for (const n of choose) if (n.line === li - 1) assert.ok(p > n.t + .1, `${name} 「${n.text}」를 고르는 동안 다음 줄이 걷힌다`); });
+    }
   });
 
   test(`${id}: 미뤄 둔 뜻은 마지막 물음에 답한 뒤에만 저절로 드러나고, 드러나면 읽을 틈이 남는다`, () => {
     for (const way of ways) {
-      const { notes } = once(song, way), at = paging(song, notes), name = JSON.stringify(way);
+      const { notes } = once(song, way), page = paging(song, notes), at = { ...page, ...glance(notes, page, way.hand) }, name = JSON.stringify(way);
       song.lines.forEach((l, li) => {
-        if (l.talk) return; const tell = tellAt(notes, at, li), turn = at.turnAt[li + 1] ?? at.lineAt[li].last + 1, first = at.lineAt[li].first, asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t), last = Math.max(...asks);
+        if (l.talk) return; const tell = tellAt(notes, at, li), turn = Math.min(at.turnAt[li + 1] ?? at.lineAt[li].last + 1, at.peekAt[li + 1] ?? Infinity) /* 다음 줄의 아랫단이 걷히면 이 줄의 뜻은 가려진다 */, first = at.lineAt[li].first, asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t), last = Math.max(...asks);
         if (tell === Infinity) { assert.ok(asks.length && turn - last < 1.03, `${name} 「${l.ko}」는 읽을 틈이 있는데도 뜻이 드러나지 않는다`); return; }
         assert.ok(tell > last + .1, `${name} 「${l.ko}」의 뜻이 ${(last - tell).toFixed(2)}초 먼저 드러난다`); assert.ok(tell >= first); assert.ok(turn - tell >= Math.min(.899, turn - first - .001), `${name} 「${l.ko}」를 읽을 틈 ${(turn - tell).toFixed(2)}초`);
       });

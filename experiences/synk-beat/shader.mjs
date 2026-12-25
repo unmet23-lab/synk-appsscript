@@ -32,6 +32,7 @@ uniform sampler2D uPlateA, uPlateB, uPlateC, uPlateD, uGrain, uCombo;
 uniform sampler2DArray uSheet;   // 줄마다 한 장: R 글자, G 글자의 번호
 uniform sampler2D uGlyph;        // 글자마다: 잉크의 진하기, 번진 정도, 눌린 자국, 틀린 글자
 uniform vec4 uRoll;              // 지금 장, 다음 장, 올라간 정도, 종이의 떨림
+uniform float uPeek;             // 앞 종이의 아랫단이 미리 걷힌 높이. 그 아래로 다음 종이의 문장과 뜻이 먼저 보인다
 uniform vec4 uRoad;              // 줄 수, 길의 반 너비, 치는 선의 밝기, 이어치기 숫자의 밝기
 uniform vec3 uTone;              // 종이 세 장이 노랑으로 차오른 높이. 0이면 흰 종이, 1이면 온통 노랑
 uniform vec4 uCount;             // 이어치기 숫자가 눕는 자리: 가운데 x, 아래 y, 너비, 높이. x와 너비는 깊이로 나눈 값이라 옆에 놓아도 기울지 않는다
@@ -79,7 +80,7 @@ vec2 sheet(vec2 w, float layer, float lod, float grain) {
   return vec2(ink, g.z * (edge * .22 - sharp * .13));
 }
 // 넘어가는 앞 종이의 아랫단. 당겨 올릴 때 가운데가 조금 처진다. 넘어가지 않을 때는 종이 아래에 있다
-float hem(float x) { return uRoll.z > .001 ? uRoll.z - .020 * sin(3.1416 * uRoll.z) * (1. - (2. * x - 1.) * (2. * x - 1.)) : -1.; }
+float hem(float x) { float up = uRoll.z + uPeek; return up > .001 ? up - .020 * sin(3.1416 * uRoll.z) * (1. - (2. * x - 1.) * (2. * x - 1.)) : -1.; }
 // 젖은 바닥에 비친 글자. 번져서 결도 눌린 자국도 보이지 않으니, 찍힌 글자의 꼴만 흐리게 읽는다
 float ghost(vec2 w, float lod) {
   if (w.x <= 0. || w.x >= 1. || w.y <= 0. || w.y >= 1.) return 0.; bool next = w.y < hem(w.x); float layer = next ? uRoll.y : uRoll.x; if (!next) w.y -= uRoll.z; if (w.y <= 0.) return 0.;
@@ -109,7 +110,7 @@ void main() {
   if (paper > .002) {
     fine = log2(max(1., float(textureSize(uSheet, 0).x) * tw / (uCam2.z * uFit.z * uScreen.z))); vec2 k = page(w, 0., grain); float fibre = 1. + (grain - .5) * .085;
     // 앞 종이의 아랫단은 빛을 받아 밝고, 그 바로 밑의 새 종이에는 그늘이 진다
-    float cut = (w.y - hem(w.x)) * uCam2.w, behind = 1. - step(0., cut), shade = behind * (.52 * exp(min(cut, 0.) * 5.5) + .20 * exp(min(cut, 0.) * 1.3)), lip = uRoll.z > .001 ? (1. - behind) * exp(-max(cut, 0.) * 26.) : 0.; light *= (1. - shade) * (1. + .55 * lip);
+    float cut = (w.y - hem(w.x)) * uCam2.w, behind = 1. - step(0., cut), shade = behind * mix(.62 * exp(min(cut, 0.) * 16.), .52 * exp(min(cut, 0.) * 5.5) + .20 * exp(min(cut, 0.) * 1.3), smoothstep(0., .22, uRoll.z)) /* 아랫단만 걷혔을 때는 바짝 붙어 있어 그늘이 좁다 */, lip = uRoll.z + uPeek > .001 ? (1. - behind) * exp(-max(cut, 0.) * 26.) : 0.; light *= (1. - shade) * (1. + .55 * lip);
     float inked = mix(1., .010 + .016 * grain, clamp(k.x, 0., 1.)) * (1. + clamp(k.y * mix(1., 2.3, smoothstep(.40, 1.05, light)), -.62, .5));
     col = mix(col, vec3((light * fibre + beam * .22) * mix(1., inked, .985) + fog * .45) * vec3(1., .998, .990), paper);
     // 노랑은 어둡게 꺼지면 갈색이 되니 빛으로 물들이지 않고 화면 값으로 바꾼다. 물든 끝은 젖은 종이처럼 고르지 않다

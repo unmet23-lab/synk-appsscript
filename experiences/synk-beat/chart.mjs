@@ -7,6 +7,10 @@ export const HANDS = { slow: { gap: .11, hold: 1.6 }, normal: { gap: .11, hold: 
 const CHUNK = (lanes, hand) => (lanes === 2 ? { slow: 5, normal: 2, fast: 0 } : { slow: 2, normal: 0, fast: 0 })[hand];
 /** 화면에 먼저 보이는 시간(초) */
 export const AHEAD = { slow: 2.1, normal: 1.65, fast: 1.3 };
+/** 고르거나 떠올릴 말은 그 줄을 적어도 이만큼(초) 읽은 뒤에 온다. 그럴 틈이 없는 자리는 묻지 않는다 */
+export const READ = 1.2;
+/** 종이 한 장이 넘어가는 시간(초) */
+export const ROLL = .3;
 
 const seeded = (seed) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 /** 답이 놓일 자리를 판마다 새로 뽑는다. asks: 물음마다 { w 글자 수, room(앞의 자리들) 놓을 수 있는 자리 }, S: 자리의 수, show(자리들): 물음마다 자리에 놓이는 말들. 답: { at 자리들, board 놓이는 말들 }.
@@ -44,13 +48,20 @@ export function carry(a, b) {
 /** 네 글자가 넘는 낱말은 젤리에 두 줄로 앉힌다. 띄어쓰기가 있으면 거기서, 없으면 가운데에서 나눈다 */
 export const stack = (s) => { if (s.replace(/\s/g, '').length < 4) return s; if (s.includes(' ')) { const i = s.indexOf(' '); return `${s.slice(0, i)}\n${s.slice(i + 1)}`; } const m = Math.ceil(s.length / 2); return `${s.slice(0, m)}\n${s.slice(m)}`; };
 
-export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = [] } = {}) {
+export function chart(song, way = {}) { const skip = new Set(); for (;;) { const c = weave(song, way, skip), n = rushed(song, c); if (!n) return c; skip.add(n.ask.own); } }
+/** 읽을 틈이 모자란 물음. 바로 앞의 물음이 그 틈을 잡아먹었으면 둘 가운데 더 어려운 쪽을 뺀다 */
+function rushed(song, { notes, hand }) {
+  const at = paging(song, notes), from = glance(notes, at, hand).seenAt, asks = notes.filter((n) => n.part === 'choose' && n.right);
+  for (const n of asks) { if (n.t - from[n.line] >= READ - .001) continue; const prev = asks.findLast((x) => x.line === n.line - 1); return prev && prev.t + AFTER > from[n.line] - .001 && prev.ask.lv > n.ask.lv ? prev : n; }
+  return null;
+}
+function weave(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = [] } = {}, skip = new Set()) {
   const rand = seeded(7), coin = seeded(seed * 7919 + 13), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], chunk = CHUNK(lanes, hand);
   const syl = song.notes.map(([ko, t, dur, midi, line, w], i) => ({ i, ko, t, dur, midi, line, w }));
   const partOf = song.lines.map((l) => { if (l.talk) return 'talk'; const s = song.sections.find((x) => x.id === l.sec); return s.recall !== undefined && word >= s.recall && !l.easy ? 'recall' : 'all'; });
   // 갈리는 자리. 약한 말이 든 자리는 한 단계 먼저 나온다. 보고 치기(0)는 아무것도 묻지 않는다
   const weakSet = new Set(weak), asks = new Map();
-  if (word > 0) for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall') asks.set(a.at[0], a); }
+  if (word > 0) for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall' && !skip.has(a.at[0])) asks.set(a.at[0], { ...a, lv, own: a.at[0] }); }
   // 고를 글자에 같은 낱말의 글자가 0.18초 안으로 붙어 있으면 함께 담는다(정을|상을, 부른|부르). 고르자마자 다음 글자까지 치기는 어렵다. 두 줄은 아래에서 덩어리째 묻고, 빠른 손은 하나씩 다 친다
   if (!chunk && hand !== 'fast') for (const [head, a] of [...asks]) {
     const at = [...a.at], wrong = [...a.wrong], taken = new Set([...asks.values()].filter((x) => x !== a).flatMap((x) => x.at)), near = (i, j) => syl[i] && syl[j] && syl[i].line === syl[j].line && syl[i].w === syl[j].w && syl[j].t - syl[i].t < .18;
@@ -138,7 +149,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
       const next = list[i + 1]; if (!p.ask) { plain(p, next, line); return; }
       const base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), ...(syl[p.at[0]].w !== syl[p.at.at(-1)].w ? { label: spaced(p.at) } : {}), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
       const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, sides = [p.lane, away(p, list[i - 1], next)].sort((x, y) => x - y), at = p.side;
-      const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: sides[at] }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: sides[1 - at] };
+      const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: sides[at], ask: { own: a.own, lv: a.lv } }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: sides[1 - at] };
       groups.push({ notes: [right, wrong] }); notes.push(right, wrong);
     });
   }
@@ -205,10 +216,22 @@ export function paging(song, notes = []) {
   const turnAt = lineAt.map((l, i) => { const p = lineAt[i - 1], held = notes.filter((n) => n.kind === 'hold' && n.line === i - 1).map((n) => n.end + .06); if (!p) return -9; const late = Math.max(p.last + .17, l.from - .26); return song.lines[i].talk?.clap ? late /* 박수의 종이는 앞말을 다 누리고 나서 넘어온다 */ : Math.min(Math.max(p.last + .42, ...held), late); }), again = song.lines.map((l, li) => !l.talk && song.lines.slice(0, li).some((x) => x.ko === l.ko && !x.talk));
   return { lineAt, turnAt, again };
 }
+/** 물음에 답한 뒤 다음 줄을 보이기까지의 틈(초) */
+const AFTER = .12;
+/** 다음 줄을 앞 종이에서 미리 보이는 길. 종이는 앞 줄을 다 부르고서야 넘어가니, 줄의 첫 낱말을 물으면 문장을 읽을 틈이 0.1초뿐이었다(2026-12-26에 재니 「알아요」의 물음 아홉 가운데 일곱).
+ * 고를 말로 시작하는 줄은 젤리가 떠오를 때 앞 종이의 아랫단을 한 단 걷어 그 문장과 뜻을 먼저 보인다(peekAt: 걷히는 때, 걷지 않으면 Infinity). 떼창은 앞말을 부르는 동안에도 다음 뜻이 있어야 하니 앞 종이에 다음 줄의 뜻을 나란히 적어 둔다(beside). seenAt: 그 줄이 보이기 시작하는 때 */
+export function glance(notes, { turnAt }, hand) {
+  const asks = turnAt.map(() => []), peekAt = turnAt.map(() => Infinity), beside = turnAt.map(() => false), seenAt = turnAt.map((t) => t); for (const n of notes) if (n.part === 'recall' || (n.part === 'choose' && n.right)) asks[n.line].push(n);
+  asks.forEach((list, li) => {
+    if (!li || !list.length || list[0].t - turnAt[li] >= READ) return; const ready = turnAt[li - 1] + ROLL;
+    if (list[0].part === 'recall') { beside[li] = true; seenAt[li] = ready; } else seenAt[li] = peekAt[li] = Math.max(ready, list[0].t - Math.max(AHEAD[hand], AHEAD.normal), Math.min(turnAt[li - 1] + .95, list[0].t - READ - .05) /* 앞 줄의 뜻을 읽을 틈도 되도록 남긴다 */, ...asks[li - 1].map((n) => n.t + AFTER));
+  });
+  return { peekAt, beside, seenAt };
+}
 /** 앱에서 이미 배운 말(known)로 된 줄인지. 고를 것이 있는 줄은 고를 말로, 모두 치는 줄은 그 줄에 든 말 모두로 본다 */
 export const learnt = (song, notes, known = []) => { const has = new Set(known), knows = (w) => has.has(song.words[w]?.id); return song.lines.map((l, li) => { const ask = notes.filter((n) => n.line === li && n.right && n.word !== null).map((n) => n.word), mine = ask.length ? ask : l.has ?? []; return mine.length > 0 && mine.every(knows); }); };
-/** 다시 만난 줄의 뜻이 드러나는 때. 고를 글자를 다 고르고 줄의 반이 지난 뒤다. 답하기 전에 드러내면 제힘으로 맞혀도 도움받은 답이 된다. 고르자마자 종이가 넘어가는 줄은 읽을 틈이 없으니 저절로는 드러내지 않는다(Infinity) */
-export const tellAt = (notes, { lineAt, turnAt }, li) => { const l = lineAt[li], turn = turnAt[li + 1] ?? l.last + 1, asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t + .12), soon = Math.max(l.first, ...asks); return asks.length && turn - soon < .9 ? Infinity : Math.max(soon, Math.min(turn - 1, (l.first + l.last) / 2)); };
+/** 다시 만난 줄의 뜻이 드러나는 때. 고를 글자를 다 고르고 줄의 반이 지난 뒤다. 답하기 전에 드러내면 제힘으로 맞혀도 도움받은 답이 된다. 고르자마자 종이가 넘어가거나 아랫단이 걷히는 줄은 읽을 틈이 없으니 저절로는 드러내지 않는다(Infinity) */
+export const tellAt = (notes, { lineAt, turnAt, peekAt = [] }, li) => { const l = lineAt[li], turn = Math.min(turnAt[li + 1] ?? l.last + 1, peekAt[li + 1] ?? Infinity), asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t + .12), soon = Math.max(l.first, ...asks); return asks.length && turn - soon < .9 ? Infinity : Math.max(soon, Math.min(turn - 1, (l.first + l.last) / 2)); };
 /** 가수가 물러나 있는 때(떼창). 앞말이 다 불리면 물러나고, 떼창의 마지막 글자가 그치거나 모두 치는 글자가 다시 오면 돌아온다. ramp는 물러나는 데 걸리는 시간이다 */
 export function solos(song, notes) {
   const out = [], end = (n) => { const x = song.notes[n.at.at(-1)]; return x[1] + x[2]; }; let prev = null, open = false;
