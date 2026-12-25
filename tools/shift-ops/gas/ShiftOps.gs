@@ -879,7 +879,7 @@ function buildEmail_(stage, info, urls) {
     (demo ? '\n' + info.people + '명이라 강사 시연으로 진행해요. 수강생 계정과 기기는 필요 없어요.' : '');
   var list = function (a) { return a.map(function (x) { return '- ' + x; }).join('\n'); };
   var bring = demo || !l.attendeePrepare.length ? '따로 준비할 것이 없습니다.' : list(l.attendeePrepare);
-  var qna = school ? '학교 수업 뒤 질문은 담당 교사를 통해서만 받습니다.' : '수업 뒤 30일 동안 메일로 질문을 받습니다(수업 내용 범위 안에서 답합니다).';
+  var qna = school ? '학교 수업 뒤 질문은 담당 교사를 통해서만 받습니다.' : '수업 뒤 2주 동안 메일로 질문을 받습니다(수업 내용 범위 안에서 답합니다).';
   var sign = SENDER_NAME + '\n' + LINK_LECTURES;
   var boundaries = demo && l.demoBoundaries ? l.demoBoundaries : l.boundaries;
   var parts;

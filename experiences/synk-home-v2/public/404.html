@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ko" data-lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>페이지를 찾을 수 없습니다 | SYNK</title>
+<meta name="robots" content="noindex">
+<meta name="synk-visit-scope" content="excluded">
+<meta name="color-scheme" content="only light">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png"><link rel="icon" href="/assets/v13/img/favicon.svg" type="image/svg+xml">
+<!-- 없는 주소라면 깊이와 상관없이 이 한 장이 뜬다. 그래서 주소는 모두 /로 시작하고, 홈의 스타일 파일을 부르지 않고 이 안에서 다 그린다 -->
+<script>
+// 주소가 /en/ 으로 시작하거나 브라우저 말이 영어면 영어, 브라우저 말이 몽골어면 몽골어, 그 밖에는 한국어를 보인다
+(function () {
+  var said = (navigator.language || '').toLowerCase().split('-')[0];
+  var lang = /^\/en(\/|$)/.test(location.pathname) || said === 'en' ? 'en' : said === 'mn' ? 'mn' : 'ko';
+  if (lang === 'ko') return;
+  document.documentElement.lang = document.documentElement.dataset.lang = lang;
+  document.title = lang === 'en' ? 'Page not found | SYNK' : 'Хуудас олдсонгүй | SYNK';
+})();
+</script>
+<style>
+@font-face{font-family:'SYNK Sans';src:url(/assets/v13/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(/assets/v13/fonts/InterTight-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(/study-abroad/mn/assets/inter-tight-mn.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0400-04FF,U+20AE}
+:root{
+  --pad:48px;--row:min(7.4vh,76px);--row:min(7.4svh,76px);
+  --latin:'Inter Tight','SYNK Sans','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  --kr:'SYNK Sans','Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{background:#fff;color:#0a0a0a;word-break:keep-all;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:rgba(127,127,127,.24)}
+:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+
+/* 고른 말 한 벌만 보인다. 스크립트가 꺼져 있으면 한국어다. 브라우저 번역이 lang을 바꿔도 세 벌이 함께 뜨지 않게 data-lang으로 가린다 */
+html[data-lang=ko] .page:not([lang=ko]),html[data-lang=en] .page:not([lang=en]),html[data-lang=mn] .page:not([lang=mn]){display:none}
+.page{position:relative;font-family:var(--kr);font-size:17px;letter-spacing:-.02em;line-height:1.5;--fs:min(9.7vw,17.5vh);--fs:min(9.7vw,17.5svh)}
+
+/* 머리줄 */
+.top{position:absolute;inset:0 0 auto;z-index:1;display:flex;align-items:center;height:88px;padding:0 var(--pad);color:#fff}
+.top a{display:block;padding:10px 0}
+.top img{display:block;width:97px;height:24px}
+
+/* 왼쪽은 밤, 오른쪽은 낮. 홈의 첫 화면처럼 한 문장이 그 사이를 건넌다 */
+main{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto;min-height:100vh;min-height:100svh}
+main::before{content:'';grid-area:1/1/3/2;background:#0a0a0a}
+h1{grid-area:1/1/2/3;display:grid;grid-template-columns:1fr 1fr;align-items:end;padding:112px 0 .3em;font-weight:inherit;font-size:var(--fs);line-height:1.02;letter-spacing:-.055em}
+h1 b,h1 i{display:block;font-style:normal;white-space:nowrap}
+h1 b{font-weight:700}
+h1 i{font-weight:300;letter-spacing:-.05em}
+h1 .n{padding-right:.115em;color:#fff;text-align:right}
+h1 .d{padding-left:.115em}
+
+.go{grid-area:2/1;display:flex;flex-direction:column;justify-content:space-between;gap:28px;padding:calc((var(--row) - 1.5em)/2 + 1px) var(--pad) 40px;color:#fff}
+.go p{font-weight:600}
+.act{display:flex;flex-wrap:wrap;align-items:center;gap:6px 28px}
+.home{display:inline-flex;align-items:center;height:56px;padding:0 28px;background:#fff;color:#0a0a0a;font-weight:700;white-space:nowrap;transition:background .25s,color .25s,box-shadow .25s}
+.mail{font-family:var(--latin);padding:10px 0}
+
+nav{grid-area:2/2}
+nav a{display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);align-items:center;gap:4px 20px;min-height:var(--row);padding:9px var(--pad) 9px calc(var(--fs)*.115);border-top:1px solid #0a0a0a;line-height:1.4;transition:background .25s,color .25s}
+nav b{font-size:min(2.2vw,3.7vh);font-size:min(2.2vw,3.7svh);font-weight:700;letter-spacing:-.055em;line-height:1.2}
+.home:focus-visible{outline-color:#fff}
+nav a:focus-visible{outline:0;background:#0a0a0a;color:#fff}
+@media (hover:hover){
+  nav a:hover{background:#0a0a0a;color:#fff}
+  .home:hover{background:#0a0a0a;color:#fff;box-shadow:inset 0 0 0 1px #fff}
+}
+
+/* 영어와 몽골어는 글자 수가 달라 크기와 자간만 따로 잡는다 */
+.page[lang=en],.page[lang=mn]{font-family:var(--latin);letter-spacing:-.01em;word-spacing:.05em}
+[lang=en] h1 b,[lang=mn] h1 b{letter-spacing:-.045em}
+[lang=en] nav b,[lang=mn] nav b{letter-spacing:-.04em}
+.page[lang=mn]{--fs:min(8.2vw,16vh);--fs:min(8.2vw,16svh)}
+[lang=mn] nav a{grid-template-columns:minmax(0,44fr) minmax(0,56fr)}
+[lang=mn] nav b{font-size:min(1.75vw,3.1vh);font-size:min(1.75vw,3.1svh)}
+
+@media (max-width:1180px) and (orientation:landscape){
+  :root{--pad:32px}
+  .page{font-size:15px}
+}
+/* 가로로 누인 휴대폰 */
+@media (max-height:560px) and (orientation:landscape){
+  :root{--row:44px}
+  .top{height:60px}
+  h1{padding-top:72px}
+  .go{padding-bottom:20px}
+  .home{height:44px;padding:0 20px}
+  nav b{font-size:18px!important}
+  /* 몽골어는 한 낱말이 길어 좁은 화면에서 옆 설명에 닿는다 */
+  [lang=mn] nav b{font-size:min(18px,2.7vw)!important}
+}
+
+/* 휴대폰과 세로로 세운 태블릿: 위가 밤, 아래가 낮 */
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  :root{--pad:20px;--row:60px}
+  .page{font-size:15px;--fs:min(20.6vw,10.6vh);--fs:min(20.6vw,10.6svh)}
+  .page[lang=mn]{--fs:min(16.2vw,9.4vh);--fs:min(16.2vw,9.4svh)}
+  .top{height:68px}
+  .top img{width:81px;height:20px}
+  main,h1{display:block}
+  main::before{display:none}
+  h1{padding:0}
+  h1 .n{display:flex;flex-direction:column;justify-content:flex-end;min-height:42vh;min-height:42svh;padding:88px var(--pad) .04em;background:#0a0a0a;text-align:left}
+  h1 .d{display:block;padding:.02em var(--pad) 0}
+  /* 몽골어 글자는 아래로 뻗은 획이 있어 그만큼 자리를 더 준다 */
+  [lang=mn] h1 .n{padding-bottom:.2em}
+  [lang=mn] .go{padding-top:calc(var(--fs)*.36)}
+  .go{color:#0a0a0a;padding:calc(var(--fs)*.26) var(--pad) 36px}
+  .home{background:#0a0a0a;color:#fff}
+  .home:focus-visible{outline-color:#0a0a0a}
+  nav a{padding:9px var(--pad)}
+  nav b,[lang=mn] nav b{font-size:24px}
+  nav a:last-child{border-bottom:1px solid #0a0a0a}
+}
+@media (max-width:560px){
+  [lang=en] nav a,[lang=mn] nav a{grid-template-columns:minmax(0,1fr);padding:13px var(--pad) 14px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="page" lang="ko">
+  <header class="top"><a href="/"><img src="/assets/v13/img/synk-master-white.svg" width="97" height="24" alt="SYNK 홈"></a></header>
+  <main>
+    <h1><span class="n"><i>찾으시는</i> <b>페이지가</b></span> <span class="d"><b>없습니다.</b></span></h1>
+    <div class="go">
+      <p>주소가 바뀌었거나 잘못 적혔을 수 있습니다.</p>
+      <div class="act"><a class="home" href="/">홈으로</a><a class="mail" href="mailto:hello@synk.im">hello@synk.im</a></div>
+    </div>
+    <nav aria-label="바로 가기">
+      <a href="/studio/"><b>광고 영상</b><span>브랜드 영상과 제품 광고</span></a>
+      <a href="/shift/solio/"><b>솔리오</b><span>AI 업무용 PC 앱</span></a>
+      <a href="/ai/book/"><b>책</b><span>실전 AI &amp; 바이브 코딩 매뉴얼</span></a>
+      <a href="/ai/"><b>AI 강의</b><span>실무 과제 한 건을 끝내는 수업</span></a>
+      <a href="/study-abroad/"><b>한국 유학</b><span>대학 비교부터 서류와 마감까지</span></a>
+    </nav>
+  </main>
+</div>
+<div class="page" lang="en">
+  <header class="top"><a href="/en/"><img src="/assets/v13/img/synk-master-white.svg" width="97" height="24" alt="SYNK home"></a></header>
+  <main>
+    <h1><span class="n"><i>This page</i> <b>doesn’t</b></span> <span class="d"><b>exist.</b></span></h1>
+    <div class="go">
+      <p>The address may have changed or been mistyped.</p>
+      <div class="act"><a class="home" href="/en/">Go to homepage</a><a class="mail" href="mailto:hello@synk.im">hello@synk.im</a></div>
+    </div>
+    <nav aria-label="Quick links">
+      <a href="/en/studio/"><b>Ad production</b><span>Brand films and product ads</span></a>
+      <a href="/en/shift/#products"><b>SOLIO</b><span>Desktop AI app for work</span></a>
+      <a href="/ai/book/en/"><b>Book</b><span>Practical AI &amp; Vibe Coding Manual</span></a>
+      <a href="/en/ai/"><b>AI training</b><span>Finish a real work task in class</span></a>
+      <a href="/en/study-abroad/"><b>Study in Korea</b><span>Admissions guides and deadlines</span></a>
+    </nav>
+  </main>
+</div>
+<div class="page" lang="mn">
+  <header class="top"><a href="/en/"><img src="/assets/v13/img/synk-master-white.svg" width="97" height="24" alt="SYNK нүүр хуудас"></a></header>
+  <main>
+    <h1><span class="n"><i>Таны хайсан</i> <b>хуудас</b></span> <span class="d"><b>олдсонгүй.</b></span></h1>
+    <div class="go">
+      <p>Хаяг өөрчлөгдсөн эсвэл буруу бичигдсэн байж магадгүй.</p>
+      <div class="act"><a class="home" href="/en/" hreflang="en">Нүүр хуудас руу</a><a class="mail" href="mailto:hello@synk.im">hello@synk.im</a></div>
+    </div>
+    <nav aria-label="Бусад хуудас">
+      <a href="/study-abroad/mn/"><b>Солонгост суралцах</b><span>Таван хөтөлбөрийн зардал, шаардлага</span></a>
+      <a href="/level/?lang=mn"><b>Солонгос хэл</b><span>TOPIK шалгалт, 4-р түвшин</span></a>
+      <a href="/korean/name/"><b>Нэрийн карт</b><span>Өөрийн нэрийг солонгос үсгээр</span></a>
+      <a href="/ai/book/mn/"><b>Ном</b><span>Практик AI &amp; Вайб Кодинг Гарын Авлага</span></a>
+      <a href="/en/studio/" hreflang="en"><b>Сурталчилгааны видео</b><span>Брэнд, бүтээгдэхүүний видео</span></a>
+    </nav>
+  </main>
+</div>
+</body>
+</html>

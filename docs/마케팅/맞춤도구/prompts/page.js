@@ -351,6 +351,7 @@ h1 span{color:var(--ink-3)}
 .next .k{font:500 11.5px/1 var(--mono);letter-spacing:.08em;color:var(--ink-3)}
 .next .h{font-size:20px;font-weight:650;line-height:1.35;letter-spacing:-.015em}
 .next .p{font-size:15px;line-height:1.55;color:var(--ink-2)}
+.three{grid-template-columns:minmax(0,1fr);margin-top:12px}@media(min-width:861px){.three{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 22px;margin:18px 6px 0;font-size:13px;color:var(--ink-3)}
 .foot a{color:var(--ink-2)}
 @media(hover:hover){.toc a:hover,.next a:hover,.tool:hover{box-shadow:inset 0 0 0 1px var(--ink-4)}.copy:hover{opacity:.9}}
@@ -427,7 +428,7 @@ function renderPage(data, { links = {}, now = Date.now() } = {}) {
 <title>프롬프트 모음 · 영상에서 푼 문제를 그대로 | SYNK</title>
 <meta name="description" content="${esc(description)}">
 <meta name="theme-color" content="#0A0A0A">
-<meta name="synk-visit-scope" content="excluded">
+<script type="module" src="/assets/v10/visit-count.js?v=37cff7e301e4"></script>
 <script>
 /* 화면 테마: SYNK 플랫폼(웹)에서 고른 밤·낮·기기 설정을 따른다(기본 밤). */
 (function(){var v='night';try{v=localStorage.getItem('synk.platform.theme')||'night'}catch(e){}if(['night','day','system'].indexOf(v)<0)v='night';document.documentElement.setAttribute('data-theme',v);var day=v==='day'||(v==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches);document.querySelector('meta[name="theme-color"]').setAttribute('content',day?'#FFFFFF':'#0A0A0A')})();
@@ -475,6 +476,11 @@ ${upcoming.map((it) => renderItem(it, links[it.id] || [], true)).join('\n')}
     <nav class="next" aria-label="더 보기">
       <a href="/builds/"><span class="k">BUILDS</span><span class="h">내 경우에 맞춘 결과가 필요하면 → 맞춤 프로그램</span><span class="p">질문 몇 개에 답하면 내 조건에 맞춘 결과가 나와요. 로그인 없음.</span></a>
       <a href="https://synk.im/"><span class="k">SYNK</span><span class="h">이 프롬프트를 만든 회사 → synk.im</span><span class="p">한 사람에게 맞춘 배움과 일을 만드는 SYNK가 하는 일.</span></a>
+    </nav>
+    <nav class="next three" aria-label="책, AI 강의, 솔리오">
+      <a href="/ai/book/?from=prompts"><span class="k">BOOK</span><span class="h">더 배우고 싶으면 → 책</span><span class="p">코딩을 몰라도 한국어로 문서와 웹사이트를 만드는 전자책이에요. 크몽에서 살 수 있어요.</span></a>
+      <a href="/ai/?from=prompts"><span class="k">CLASS</span><span class="h">직접 배우고 싶으면 → AI 강의</span><span class="p">내 일 하나를 수업 안에서 끝내 보는 실습이에요. 2027년 2월에 시작해요.</span></a>
+      <a href="/shift/solio/?from=prompts"><span class="k">SOLIO</span><span class="h">대신 해 주길 바라면 → 솔리오</span><span class="p">손님께 보낼 견적과 답장 초안을 대신 써 주는 PC 앱이에요. 정식 출시는 2027년 2월이고, 지금은 웹에서 해 볼 수 있어요.</span></a>
     </nav>
   </main>
   <footer class="foot"><span>yuhobuilds · 유호 · AI와 회사 만들기</span><span><a href="https://www.instagram.com/yuhobuilds/" target="_blank" rel="noopener">Instagram</a> · <a href="https://www.youtube.com/@yuhobuilds" target="_blank" rel="noopener">YouTube</a> · <a href="https://yuhobuilds.tistory.com/" target="_blank" rel="noopener">블로그</a></span></footer>

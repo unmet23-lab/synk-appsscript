@@ -1436,3 +1436,23 @@ test('r6 검수: 베트남어 요양보호사는 nhân viên chăm sóc로 통�
   }
   assert.equal(COPY.vi.cards.care.title, 'Phỏng vấn nhân viên chăm sóc');
 });
+
+test('목소리와 얼굴은 가상 인물이라, 실제 사람이나 원어민이 녹음했다는 말이 여섯 언어 어디에도 없다', () => {
+  const recordedPerson = {
+    ko: /출연진|원어민|실사 인물|실제 (?:인물|사람|배우|음성|목소리|일터 음성|한국어 동료)/,
+    mn: /жүжигч|жинхэнэ|эх дуу|бодит ажлын яриа|дэлгэц дээрх хүн/i,
+    en: /\breal (?:actors?|people|voices?|Korean lines)|\bactors?\b|cast audio|native|live-action/i,
+    vi: /diễn viên|người thật|bản xứ|thoại gốc/i,
+    zh: /真人|演员|原声|真实职场|真实的韩语/,
+    uz: /aktyor|haqiqiy (?:ovoz|koreys|ish joyi)|asl ovoz|ekrandagi inson/i
+  };
+  const virtual = { ko: '가상 고객', mn: 'виртуал зочин', en: 'virtual guests', vi: 'nhân vật ảo', zh: '虚拟客人', uz: 'virtual qahramon' };
+  const dicts = { COPY, PHRASEBOOK_COPY, EXPLORER_COPY, BOOTH_COPY, QUIZ_COPY, KIT_COPY, SHARE_LABELS, DAILY_COPY, CLASSROOM_COPY };
+  for (const lang of LANGS) {
+    for (const [name, dict] of Object.entries(dicts)) {
+      for (const s of strings(dict[lang])) assert.doesNotMatch(s, recordedPerson[lang], `${name}.${lang}`);
+    }
+    assert.ok(COPY[lang].lead.toLowerCase().includes(virtual[lang]), `${lang} 소개 글이 가상의 손님이라고 말한다`);
+  }
+  assert.ok(!recordedPerson.ko.test(read('index.html')), 'index.html의 처음 한국어');
+});

@@ -54,19 +54,21 @@ export function approvedExternalStores(channelsData, lang) {
 export function buildExternalStoresHtml(channelsData, lang, ui, variant = 'footer') {
   const items = approvedExternalStores(channelsData, lang);
   if (!items.length) return '';
+  // 판매처마다 받는 것이 다르면(킨들판에는 PDF가 없다) 단추 곁에서 바로 밝힌다. 글이 없는 언어는 전과 같다
+  const note = typeof ui?.storesNote === 'string' ? ui.storesNote.trim() : '';
   const links = items.map((c) => `<a class="b-store-link" data-qa="store-link" data-store="${escHtml(c.id)}" href="${escHtml(c.url)}" target="_blank" rel="noopener noreferrer"><span>${escHtml(c.label)}</span><span class="b-store-arr" aria-hidden="true">↗</span></a>`).join('');
   if (variant === 'hero') {
     const label = typeof ui?.storesHeroLabel === 'string' && ui.storesHeroLabel.trim() ? ui.storesHeroLabel.trim() : ui?.storesLabel;
     if (typeof label !== 'string' || !label.trim()) throw new Error(`UI.storesHeroLabel이 없습니다(${lang})`);
-    return `<div class="b-hero-stores" data-qa="hero-stores"><span class="b-hero-stores-lab">${escHtml(label)}</span>${links}</div>`;
+    return `<div class="b-hero-stores" data-qa="hero-stores"><span class="b-hero-stores-lab">${escHtml(label)}</span>${links}</div>${note ? `\n      <p class="b-stores-hint" data-qa="hero-stores-note">${escHtml(note)}</p>` : ''}`;
   }
   if (variant === 'sheet') {
     const label = typeof ui?.storesSheetLabel === 'string' && ui.storesSheetLabel.trim() ? ui.storesSheetLabel.trim() : ui?.storesLabel;
     if (typeof label !== 'string' || !label.trim()) throw new Error(`UI.storesSheetLabel이 없습니다(${lang})`);
-    return `<div class="ck-stores" data-qa="sheet-stores">\n        <p class="ck-stores-lab">${escHtml(label)}</p>\n        <div class="ck-stores-links">${links}</div>\n      </div>`;
+    return `<div class="ck-stores" data-qa="sheet-stores">\n        <p class="ck-stores-lab">${escHtml(label)}</p>\n        <div class="ck-stores-links">${links}</div>${note ? `\n        <p class="ck-fine">${escHtml(note)}</p>` : ''}\n      </div>`;
   }
   if (!ui || typeof ui.storesLabel !== 'string' || !ui.storesLabel.trim()) throw new Error(`UI.storesLabel이 없습니다(${lang})`);
-  const hint = typeof ui.storesHint === 'string' && ui.storesHint.trim() ? `\n          <p class="b-stores-hint">${escHtml(ui.storesHint)}</p>` : '';
+  const hint = [note, typeof ui.storesHint === 'string' ? ui.storesHint.trim() : ''].filter(Boolean).map((t) => `\n          <p class="b-stores-hint">${escHtml(t)}</p>`).join('');
   return `<div class="b-stores" data-qa="external-stores">\n          <p class="b-stores-lab">${escHtml(ui.storesLabel)}</p>\n          <div class="b-stores-links">${links}</div>${hint}\n        </div>`;
 }
 
