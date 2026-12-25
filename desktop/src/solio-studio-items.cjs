@@ -32,6 +32,12 @@ const MORE='(?:이?랑|하고|와|과|및)\\s{1,3}(?!싶|있|계[시신]|나서|
 // 「100장짜리 두 세트(총 200장)」의 200장은 합친 수다
 const TOTAL=/(?:총|합|합계|합쳐서?|합이|모두|전부|전체|해서|도합)[은는]?\s{0,2}$/;
 
+// 호수만 말한 글(「2호 하나요」)의 호수 앞에 와도 되는 말: 글의 처음, 문장의 끝, 때와 인사. 끝 글자만 보면 「화분 2호」가 「30분」으로, 「휘낭시에 2호」가 「3시에」로 읽힌다
+const ENDS='세|어|아|해|[이니]에|예|네|까|데|고|거|구|게|께|죠|지|나|래|려|줘|돼|되|와|워';
+const BARE=new RegExp(`(?:^|\\d|(?:니|었|았|했|겠)다|(?:${ENDS})요|[죠까]|[인는은던]데|(?:이|거)라|려고|[장생]님|(?:(?:\\d\\s?|요|생|내|당|평|휴)일|(?:\\d|혹|다|[한두세네섯섭덟홉열])\\s?시|\\d\\s?분|시\\s?반|날|모레|오늘|주말|아침|점심|저녁|오전|오후|이번(?:\\s?주)?|다음\\s?주)에?|(?:저|저희|이번에|크기|사이즈|호수)(?:는|은)|(?:^|[^가-힣])(?:저|저희|그냥|그럼|일단|우선|기본|(?:제일|가장)\\s?(?:작은|큰)|(?:걸|거|것으)로))$`);
+// 맛이나 종류를 골라 말한 꼴(「초코맛」, 「초코로요」, 「초코요」). 받는 방법과 내는 방법, 수와 때는 고른 말이 아니다
+const PICKED=new RegExp(`맛(?![있나])|(?:^|[^가-힣])(?!(?:이?걸|이?거|그걸|그거|이대|그대|바|따|주|서|새|전화|문자|카톡|카드|현금|계좌|이체|택배|퀵|픽업|배달|배송|방문|시간|날짜|이름|개)으?로)[가-힣]+(?<!호|사이즈|크기|\\d\\s?[시분일])으?로(?=요|\\s|$|[^가-힣])|[가-힣](?<!${ENDS}|\\d\\s?[가-힣]|[개호씩])요(?![가-힣])`);
+
 function choose(rows,said,{exact=[]}={}){
   const text=plain(said),names=rows.map(row=>plain(row.item));
   const every=names.length>1?(names[0].match(/[가-힣]{2,}/g)||[]).filter(w=>names.every(n=>n.includes(w))):[],extra=[...new Set([...(names.some(n=>/케이크|\d\s*호/.test(n))?['케이크']:[]),...every])],any=extra.join('|')||'케이크(?!.)';
@@ -95,9 +101,9 @@ function choose(rows,said,{exact=[]}={}){
   const best=loose.filter(a=>!loose.some(b=>b!==a&&b.on.length>a.on.length&&a.on.every(w=>b.on.includes(w))));
   if(best.length)return {item:null,maybe:best.length===1?best[0].g.row:null,many:best.length>1};
   // 이름 없이 호수만 말했을 때(「안녕하세요, 2호 하나요」) 그 호수를 파는 상품이 하나뿐이면 그것으로 짐작한다. 앞뒤에 다른 이름이 적혔으면(「초코 케이크 2호」) 팔지 않는 물건일 수 있어 짐작하지 않는다
-  const alone=at=>/(?:^|[^가-힣a-z]|[요다죠까]|[에날일시분반은는저]|이번|걸로)$/.test(text.slice(0,at).replace(new RegExp(`(?:\\s|${any})+$`),''));
+  const alone=at=>BARE.test(text.slice(0,at).replace(new RegExp(`(?:(?:${any})(?:은|는|이|도)?|[^가-힣a-z\\d])+$`),''));
   const said1=[...new Set(live.flatMap(g=>g.sizes))].filter(w=>/호$/.test(w)&&all(regex(w)).length>0),only1=said1.length===1?[...new Set(live.filter(g=>g.sizes.includes(said1[0])).map(g=>g.row))]:[];
-  return {item:null,maybe:only1.length===1&&all(regex(said1[0])).every(m=>alone(m.index)&&next(m.index+m[0].length))?only1[0]:null,many:false};
+  return {item:null,maybe:only1.length===1&&!PICKED.test(text)&&all(any).every(m=>alone(m.index)||/\d\s?호(?:짜리)?\s*$/.test(text.slice(0,m.index)))&&all(regex(said1[0])).every(m=>alone(m.index)&&next(m.index+m[0].length))?only1[0]:null,many:false};
 }
 
 module.exports={choose,plain,flat};

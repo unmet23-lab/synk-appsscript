@@ -128,8 +128,10 @@ test('팔지 않는 케이크의 2호를 물으면 다른 케이크의 값을 �
   const look=(said,products='앙금 케이크, 답례떡',price=pricing)=>{const r=parse({today:'2026-12-25',nowHHmm:'10:30',canon:{products,pricing:price},state:{},tables:{},facts:new Map()},said);return [r.fields.item,r.fields.price,r.maybe.item||'',r.maybe.price||null];};
   const none=['',null,'',null],second=['',null,'앙금 케이크 2호',76000];
   assert.deepEqual(look('앙금 케이크 2호 하나 주세요'),['앙금 케이크 2호',76000,'',null]);
-  for(const said of ['초코 케이크 2호 하나 주세요','보자기케이크 2호 하나 주세요','초코 2호 하나요','2호 초코 케이크 하나요','2호랑 3호 하나씩요','2호점으로 갈게요','5호 하나 주문할게요'])assert.deepEqual(look(said),none,said);
-  for(const said of ['2호 하나 주문할게요','안녕하세요 2호 케이크 하나 예약돼요?','12월 28일에 2호로 부탁드려요','케이크 2호 하나요'])assert.deepEqual(look(said),second,said);
+  for(const said of ['초코 케이크 2호 하나 주세요','보자기케이크 2호 하나 주세요','초코 2호 하나요','2호 초코 케이크 하나요','2호랑 3호 하나씩요','2호점으로 갈게요','5호 하나 주문할게요',
+    // 이름의 끝 글자가 「30분」, 「3시에」, 「…입니다」와 같거나, 쉼표를 건너거나 뒤에 다른 이름을 적었어도 마찬가지다
+    '화분 2호 하나 주문할게요','휘낭시에 2호 하나 주문할게요','판다 케이크 2호로 부탁드려요','초코 케이크, 2호 하나요','초코 케이크\n2호로 할게요','2호 하나 주문할게요. 초코 케이크로 부탁드려요','2호 하나요, 맛은 초코요','2호로 할게요 초코로요'])assert.deepEqual(look(said),none,said);
+  for(const said of ['2호 하나 주문할게요','안녕하세요 2호 케이크 하나 예약돼요?','12월 28일에 2호로 부탁드려요','케이크 2호 하나요','3시 30분에 2호 하나요','아이 생일이라 2호 하나 주문할게요. 픽업으로 할게요'])assert.deepEqual(look(said),second,said);
   assert.deepEqual(look('2호 하나 주문할게요','앙금 케이크, 보자기 케이크',pricing+'\n보자기 케이크 2호 120,000원'),none,'2호를 파는 상품이 둘이다');
   // 메일로 온 주문의 금액도 이어 읽은 이름으로 센다
   const text='앙금 케이크 2호 1개 주문할게요. 2027년 1월 5일 오후 3시 픽업, 레터링 없음';
