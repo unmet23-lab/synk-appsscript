@@ -187,35 +187,44 @@ function 지도연도별칭(left, right) {
   return Boolean(withoutEdition) && withoutEdition !== a.name;
 }
 
+/** 견줄 때 쓰는 다듬은 값. 합치기는 한 공고를 수천 번 견주므로 공고 객체마다 한 번만 다듬어 기억한다(12-25, 한 회차 95초의 거의 전부가 이것이었다). */
+const 견줄값들 = new WeakMap();
+function 견줄값(item) {
+  let v = 견줄값들.get(item);
+  if (v) return v;
+  const 자기주소들 = [item.officialUrl, ...(item.urls || [])].map(주소);
+  v = {
+    주최: 비교글(글(item.organizer).replace(/^\((?:주|사|재)\)\s*/, '').replace(/\s+[（(].*$/, '')),
+    회차: 비교글(item.edition), 번호: 비교글(item.noticeId), 제목: 비교글(item.title), 공식: 자기주소들[0], 자기주소들,
+    상세주소들: [자기주소들[0], 주소(item.discoveryUrl), ...자기주소들.slice(1)].filter((url) => {
+      if (!url) return false;
+      const page = new URL(url);
+      const last = page.pathname.split('/').filter(Boolean).at(-1) || '';
+      if (last && !/^(?:(?:bbs|board|notice|contest|article|post|news)?list|index|search|bbs|board|notices?|contests?)(?:\.[a-z0-9]+)?$/i.test(last)) return true;
+      // 게시판, 검색, 페이지 번호는 공고 하나를 식별하지 못한다.
+      return [...page.searchParams].some(([key, value]) => value && /^(?:article_?(?:no|id|sn)|ntt_?(?:id|sn)|wr_id|post_?id|idx|bbscttSn|doc_?id)$/i.test(key) ||
+        /^(?:id|p|no|seq|sn)$/i.test(key) && /\d/.test(value));
+    }),
+  };
+  견줄값들.set(item, v);
+  return v;
+}
+
 function 동일공고(a, b, { 지도대조 = false } = {}) {
-  const 주최 = (value) => 비교글(글(value).replace(/^\((?:주|사|재)\)\s*/, '').replace(/\s+[（(].*$/, ''));
-  const hostA = 주최(a.organizer), hostB = 주최(b.organizer);
-  const editionA = 비교글(a.edition), editionB = 비교글(b.edition);
-  if (editionA && editionB && editionA !== editionB) return false;
-  const idA = 비교글(a.noticeId), idB = 비교글(b.noticeId);
-  if (idA && idB && idA !== idB) return false;
-  const urls = (item) => [item.officialUrl, item.discoveryUrl, ...(item.urls || [])].map(주소).filter(url => {
-    if (!url) return false;
-    const page = new URL(url);
-    const last = page.pathname.split('/').filter(Boolean).at(-1) || '';
-    if (last && !/^(?:(?:bbs|board|notice|contest|article|post|news)?list|index|search|bbs|board|notices?|contests?)(?:\.[a-z0-9]+)?$/i.test(last)) return true;
-    // 게시판, 검색, 페이지 번호는 공고 하나를 식별하지 못한다.
-    return [...page.searchParams].some(([key, value]) => value && /^(?:article_?(?:no|id|sn)|ntt_?(?:id|sn)|wr_id|post_?id|idx|bbscttSn|doc_?id)$/i.test(key) ||
-      /^(?:id|p|no|seq|sn)$/i.test(key) && /\d/.test(value));
-  });
-  const left = urls(a);
+  const x = 견줄값(a), y = 견줄값(b);
+  if (x.회차 && y.회차 && x.회차 !== y.회차) return false;
+  if (x.번호 && y.번호 && x.번호 !== y.번호) return false;
   // 한 모음 기사에서 소개한 서로 다른 대회를 합치지 않는다. 주소 단독 일치는 공식 상세 주소에만 쓴다.
-  const official = [주소(a.officialUrl), 주소(b.officialUrl)].filter(Boolean);
-  if (urls(b).some((url) => left.includes(url) && official.includes(url))) return true;
-  if (hostA && hostB && hostA !== hostB) return false;
-  if (idA && idB) return !!(hostA || hostB);
-  const title = 비교글(a.title), otherTitle = 비교글(b.title);
-  if (title.length >= 6 && title === otherTitle) return true;
+  const official = [x.공식, y.공식].filter(Boolean);
+  if (y.상세주소들.some((url) => x.상세주소들.includes(url) && official.includes(url))) return true;
+  if (x.주최 && y.주최 && x.주최 !== y.주최) return false;
+  if (x.번호 && y.번호) return !!(x.주최 || y.주최);
+  if (x.제목.length >= 6 && x.제목 === y.제목) return true;
   if (!지도대조 || !지도연도별칭(a.title, b.title)) return false;
   return official.some(url => {
     const page = new URL(url);
     if (page.pathname !== '/' || page.search || 모음사이트.test(사이트(url))) return false;
-    return [a, b].every(item => [item.officialUrl, ...(item.urls || [])].some(value => 주소(value) === url));
+    return x.자기주소들.includes(url) && y.자기주소들.includes(url);
   });
 }
 

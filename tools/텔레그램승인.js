@@ -244,7 +244,7 @@ let 시험순번 = 0;
 
 /** 한도ms: 승인 훅은 60초 안에 끝나야 해 기본은 45초다. 예약 회차(CI 빨간불·예약 멈춤)는 넉넉히 넘긴다 —
  *  10-23 바쁜 PC(CPU 100%)에 텔레그램 연결 지연까지 겹쳐 hermes send가 45초를 넘기자 15:48부터 한 시간 넘게 알림이 한 통도 못 나갔다. */
-function 보내기(글, 환경 = process.env, { 한도ms = 45000 } = {}) {
+function 보내기(글, 환경 = process.env, { 한도ms = 45000, 무음 = false } = {}) {
   if (환경.SYNK_TG_DRYRUN_DIR) {
     fs.mkdirSync(환경.SYNK_TG_DRYRUN_DIR, { recursive: true });
     // 같은 밀리초에 두 통을 쓰면 무작위 꼬리가 순서를 정해, 이름순으로 읽는 시험이 가끔 뒤바뀐 순서를 봤다(11-03 CI 예약멈춤.test.js:309) — 보낸 순번을 사이에 넣는다.
@@ -253,7 +253,7 @@ function 보내기(글, 환경 = process.env, { 한도ms = 45000 } = {}) {
     fs.writeFileSync(path.join(환경.SYNK_TG_DRYRUN_DIR, `${message_id}.txt`), 글);
     return { ok: true, message_id, method: 'dryrun' };
   }
-  const r = 헤르메스보내기.보내기(헤르메스, 텔레그램대상, 글, { timeout: 한도ms });
+  const r = 헤르메스보내기.보내기(헤르메스, 텔레그램대상, 글, { timeout: 한도ms, ...(무음 && { silent: true }) });
   return {
     ok: r.ok,
     message_id: r.message_id ?? null,
@@ -267,9 +267,10 @@ function 보내기(글, 환경 = process.env, { 한도ms = 45000 } = {}) {
  * 예약 회차 알림(CI 빨간불·예약 멈춤): 가벼운 기존 MTProto 길로 먼저 보내고, 못 보내면 hermes send로 넘어간다.
  * 11-04 CPU 100%에서 hermes는 뜨는 데만 39~112초라 120초 · 180초 한도를 모두 넘겨 알림이 두 시간 못 나갔다(MTProto 쪽 Python은 12초).
  * MTProto가 보내 놓고 응답을 잃으면 hermes가 한 통 더 보낼 수 있지만, 알림을 잃는 쪽이 더 나쁘다. 승인 훅은 답장 흐름이 있어 hermes 그대로다.
+ * 무음이면 소리 없이 보낼 수 있는 봇 길로 바로 간다(MTProto 길에는 무음이 없다).
  */
-function 예약알림보내기(글, 환경 = process.env, { 한도ms = 120000, 한번 = require('./lib/텔레그램_한번보내기.js'), 헤르메스로 = 보내기 } = {}) {
-  if (환경.SYNK_TG_DRYRUN_DIR) return 헤르메스로(글, 환경, { 한도ms });
+function 예약알림보내기(글, 환경 = process.env, { 한도ms = 120000, 무음 = false, 한번 = require('./lib/텔레그램_한번보내기.js'), 헤르메스로 = 보내기 } = {}) {
+  if (환경.SYNK_TG_DRYRUN_DIR || 무음) return 헤르메스로(글, 환경, { 한도ms, ...(무음 && { 무음 }) });
   try {
     const r = 한번.send(글, { ...한번.identity(텔레그램대상), randomId: crypto.randomBytes(8).readBigInt64BE().toString() });
     return { ok: true, message_id: r.messageId, method: 'mtproto' };
