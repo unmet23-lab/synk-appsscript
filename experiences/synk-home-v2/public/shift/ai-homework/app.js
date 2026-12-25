@@ -19,10 +19,11 @@ let entryNote = false;
 let restartedFromCal = false; // 달력을 넣었던 과정을 비우고 새로 여는 첫 그림만
 
 // 쓰는 도중에 저장 공간이 차면 그 자리에서 바닥의 「이 기기에 남지 않아요」 안내를 드러낸다
-const save = () => {
-  store.save(state);
-  if (!store.ok) for (const note of doc.querySelectorAll('.storage-note')) note.hidden = false;
-};
+const warnStorage = () => { if (!store.ok) for (const note of doc.querySelectorAll('.storage-note')) note.hidden = false; };
+// 지금 과정 칸을 통째로 쓴다. 과정을 시작할 때만 쓴다
+const save = () => { store.save(state); warnStorage(); };
+// 숙제에 적은 것은 저장소의 최신 기록에 바꾼 칸만 얹는다. 며칠 전에 열어 둔 탭에서 눌러도 다른 탭에서 적은 것이 남는다
+const edit = (change) => { state = store.edit(state, change); warnStorage(); };
 const fill = (tpl, vars) => String(tpl).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 
 function h(tag, attrs, ...kids) {
@@ -48,6 +49,9 @@ function urlFor(start, d = null) {
   return `${location.pathname}?${q}`;
 }
 
+// 하던 과정의 시작일을 지닌 채 달력 단추가 있는 시작 쪽을 연다
+const calUrl = (start) => `${location.pathname}?${new URLSearchParams({ s: start, cal: '1' })}`;
+
 function go(href, { replace = false } = {}) {
   history[replace ? 'replaceState' : 'pushState'](null, '', href);
   route({ focus: true });
@@ -65,22 +69,32 @@ function navLink({ replace = false, ...attrs }, ...kids) {
 
 function route({ focus = false } = {}) {
   shownKey = C.dateKey();
+  state = store.load(); // 쪽을 열어 둔 사이 다른 탭에서 적은 것까지 다시 읽는다
   const page = C.pageFor(location.search, state.s, shownKey);
+  // 비우고 새로 시작한 과정의 옛 알림이나 옛 탭이면 지금 과정을, 아직 시작하지 않았으면 시작 쪽을 연다
+  if (page.start && store.gone(page.start)) {
+    history.replaceState(null, '', !state.s ? location.pathname : page.name === 'start' ? calUrl(state.s) : urlFor(state.s));
+    return route({ focus });
+  }
   const first = entryFirst;
   entryFirst = false;
   entryNote = false;
   const oldCal = restartedFromCal;
   restartedFromCal = false;
-  // 이 기기의 과정보다 앞선 시작일(다시 시작하기 전의 옛 알림)은 이 기기 과정을 연다. 기록은 그대로 둔다
-  const older = Boolean(page.start && state.s && page.start < state.s);
-  if (page.name === 'start') return renderStart(focus, older ? state.s : page.start || null, oldCal);
+  if (page.name === 'start') {
+    // 복사해 온 주소를 즐겨찾기해도 다음 날에는 그날 숙제가 열리게 시작 쪽 표시(cal)를 뗀다
+    const q = new URLSearchParams(location.search);
+    if (q.has('cal') && !q.has('s')) { q.delete('cal'); history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}`); }
+    // 시작일을 잘못 적은 주소로 왔을 때도 하던 과정이 있으면 그 과정을 잇는 시작 쪽을 연다(기록을 비우지 않는다)
+    const running = state.s && C.rawDay(state.s, shownKey) <= C.DAYS;
+    return renderStart(focus, !page.start && !page.anew && running ? state.s : page.start || null, oldCal || (!page.start && !running && Boolean(state.time)));
+  }
   if (page.from === 'store' && page.over) return renderStart(focus, null, Boolean(state.time));
-  if (older) { history.replaceState(null, '', urlFor(state.s)); return route({ focus }); }
-  // 이 기기 과정보다 늦은 시작일은 다른 곳에서 새로 시작한 과정이다. 지난 기록을 섞지 않는다
-  if (state.s !== page.start) { state = state.s ? { ...C.fresh(), s: page.start } : { ...state, s: page.start }; save(); }
+  // 다른 시작일의 주소는 그 과정의 기록으로 연다. 하던 과정과 섞지 않고, 하던 과정은 비켜 두었다가 그 주소로 다시 오면 잇는다
+  if (state.s !== page.start) { state = store.open(page.start); warnStorage(); }
   // 과정 중에 「내 일 하나」에서 다른 일을 들고 오면 하던 숙제를 잇고, 새 일로 다시 시작할 길을 한 줄로 둔다
   if (first && page.from === 'store') {
-    if (!state.task) { state = { ...state, task: entry.title }; save(); }
+    if (!state.task) edit((s) => ({ ...s, task: s.task || entry.title }));
     else if (state.task !== entry.title) entryNote = true;
   }
   // 이 기기에만 시작일이 있으면 주소에도 붙여 둔다(즐겨찾기와 다른 기기에서도 같은 날이 열린다)
@@ -100,6 +114,22 @@ const section = (cls, head, ...body) => h('section', { class: cls },
   h('div', { class: 'wrap' }, h('div', { class: 'row' },
     head ? h('h2', { class: 'row-head' }, head) : h('div', { 'aria-hidden': 'true' }),
     h('div', { class: 'row-body' }, ...body))));
+
+// 적다가 아직 저장하지 않은 칸
+const unsaved = (input) => input.value !== input.defaultValue;
+// 저장한 뒤 칸을 저장된 값으로 맞춘다
+function settle(input, value) { input.defaultValue = String(value ?? ''); input.value = input.defaultValue; }
+
+// 다시 그려도 적다 만 칸은 남긴다. 써 본 시간 두 칸은 7일째에 다시 묻는 자리에서 이름만 다르다
+const TWIN = { 'f-run': 't-run', 'f-fix': 't-fix', 't-run': 'f-run', 't-fix': 'f-fix' };
+const field = (id) => doc.getElementById(id) || (TWIN[id] ? doc.getElementById(TWIN[id]) : null);
+const typing = () => [...main.querySelectorAll('input')].filter(unsaved).map((i) => [i.id, i.value]);
+// 되돌려 넣고, 새 화면에 자리가 없는 칸이 있으면 false
+function retype(typed) {
+  let all = true;
+  for (const [id, value] of typed) { const input = field(id); if (input) input.value = value; else all = false; }
+  return all;
+}
 
 function setStatus(el, text, kind = '') {
   el.className = `status${kind ? ` ${kind}` : ''}`;
@@ -185,17 +215,18 @@ const doneAfter = (n) => {
   return state.time ? COPY.common.done_after : COPY.common.done_after_nocal;
 };
 
+// 7일째 계산에 쓸 시간이 그날 칸에 아직 비어 있는지
+const timeMissing = (n) => (n === 1 ? !(state.d1.perWeek && state.d1.minutes) : n >= 4 && !state.runs.length);
+
 function doneRow(n, check) {
   const isDone = state.done.includes(n);
   const status = h('p', { class: 'status', role: 'status' });
   const btn = h('button', { type: 'button', class: 'btn', 'aria-pressed': isDone ? 'true' : 'false', onclick: () => {
     const wrote = check ? check(status) : null;
     if (check && !wrote) return;
-    state = C.markDone(state, n);
-    save();
+    edit((s) => C.markDone(s, n));
     btn.setAttribute('aria-pressed', 'true');
-    const after = doneAfter(n);
-    setStatus(status, wrote === true && store.ok ? `${COPY.common.saved_line} ${after}` : after, 'ok');
+    setStatus(status, [wrote === true && store.ok && COPY.common.saved_line, check && timeMissing(n) && COPY.common.time_missing, doneAfter(n)].filter(Boolean).join(' '), 'ok');
   } }, COPY.common.done);
   if (isDone) setStatus(status, doneAfter(n), 'ok');
   return h('div', { class: 'done-row' }, btn, status);
@@ -205,7 +236,7 @@ function footer(page) {
   const list = page ? [...C.pastDays(page.current), page.current] : [];
   return h('footer', { class: 'foot' }, h('div', { class: 'wrap' },
     page ? h('p', { class: 'storage-note', hidden: store.ok }, COPY.common.storage_note) : null,
-    page && page.current === 1 ? h('p', { class: 'cal-again' }, navLink({ class: 'text-btn', href: `${location.pathname}?${new URLSearchParams({ s: page.start, cal: '1' })}` }, COPY.start.calendar_head, arrow())) : null,
+    page && page.current === 1 ? h('p', { class: 'cal-again' }, navLink({ class: 'text-btn', href: calUrl(page.start) }, COPY.start.calendar_head, arrow())) : null,
     list.length > 1 ? h('nav', { class: 'past', 'aria-label': COPY.common.past },
       h('b', {}, COPY.common.past),
       list.map((n) => navLink({ href: urlFor(page.start, n < page.current ? n : null), 'aria-current': n === page.view ? 'page' : null }, `${n}일`))) : null,
@@ -227,24 +258,31 @@ function calendarLinks(time, keep = null) {
   return { plan, google, ics: `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}` };
 }
 
-// 이 시작일로 열면 새 과정인가(이 기기에 과정이 없거나 다른 날 시작한 과정)
-const isNewCourse = (start) => !state.s || state.s !== start;
 // 이 시작일로 열면 숙제에 들어갈 일 이름. 하던 과정을 이으면 그 과정의 일(비워 둔 것도 그대로)이다
 // 새 과정이면 주소로 방금 들고 온 일이 아직 시작하지 않은 옛 일보다 앞선다
-const taskOnBegin = (start) => (isNewCourse(start) ? entry?.title || (state.s ? '' : state.task) || '' : state.task || '');
+const taskOnBegin = (start) => (store.course(start) || { task: entry?.title || (state.s ? '' : state.task) }).task;
 
-function beginWith(start, time) {
-  const renew = Boolean(state.s && state.s !== start);
+// 이 시작일로 시작한다. 이 기기에 있는 과정이면 잇는다. 시작 쪽이 끝난 것으로 보고 열린 과정(ended)은 비우고,
+// 시작 쪽을 열어 둔 사이 다른 탭에서 하던 과정이면 비켜 두어 그 알림 주소로 다시 열 수 있게 한다
+function beginWith(start, time, ended = null) {
+  state = store.load();
   const task = taskOnBegin(start);
-  if (renew) state = C.fresh();
-  state = { ...state, s: start, time: time === undefined ? (renew ? null : state.time) : time, task };
+  if (ended && state.s === ended && ended !== start) store.clear(ended);
+  const base = store.open(start);
+  state = { ...base, s: start, time: time === undefined ? base.time : time, task };
   save();
 }
 
 function renderStart(focus, keep = null, oldCal = false) {
+  shownPage = null;
   where.textContent = '';
   const s = COPY.start;
   const inApp = C.inAppBrowser(navigator.userAgent);
+  // 주소가 가리킨 과정(keep)을 여는 쪽이면 끝난 과정도 비우지 않고 비켜 둔다
+  const ended = !keep && state.s && C.rawDay(state.s, shownKey) > C.DAYS ? state.s : null;
+  // 앱 안에서 다른 브라우저로 옮길 주소: 달력 단추가 있는 이 시작 쪽을, 「내 일 하나」에서 들고 온 일과 함께 다시 연다
+  const task = taskOnBegin(keep || shownKey);
+  const moveUrl = C.startUrl(location.origin, { keep, entry: entry?.title === task ? entry : C.entryOf(task) });
   const select = h('select', { id: 'time' }, C.timeOptions().map((t) => h('option', { value: t }, C.timeLabel(t))));
   select.value = C.parseTime(state.time) && C.timeOptions().includes(state.time) ? state.time : '09:00';
 
@@ -257,20 +295,22 @@ function renderStart(focus, keep = null, oldCal = false) {
   select.addEventListener('change', refresh);
 
   // 달력 단추를 누르면 오늘을 1일로 정한다. 고른 시각이 오늘 지났으면 1일 숙제를 바로 연다
-  const commit = () => {
+  // 단추는 달력 창이나 파일을 열 뿐이고 저장은 손님이 그쪽에서 한다. 넣었다고 말하지 않고 남은 한 걸음을 알린다
+  const commit = (opened) => {
     refresh();
     const time = select.value;
     const { plan } = calendarLinks(time, keep);
-    beginWith(plan.start, time);
+    beginWith(plan.start, time, ended);
     once('ai_homework_calendar');
-    history.replaceState(null, '', urlFor(plan.start));
+    // 앱 안에서는 주소를 시작 쪽 그대로 둔다. 메뉴의 「Safari나 Chrome에서 열기」가 달력 단추 없는 1일 쪽을 열지 않게
+    if (!inApp || plan.passed) history.replaceState(null, '', urlFor(plan.start));
     if (plan.passed) { setTimeout(() => { route({ focus: true }); window.scrollTo(0, 0); }, 0); return; }
     confirm.replaceChildren(
-      h('p', { class: 'confirm' }, fill(s.added_later, { time: `오늘 ${C.timeLabel(time)}` })),
+      h('p', { class: 'confirm' }, fill(opened, { time: `오늘 ${C.timeLabel(time)}` })),
       h('div', { class: 'btns' }, navLink({ class: 'btn', href: urlFor(plan.start), replace: true }, s.open_day1, arrow())));
   };
-  google.addEventListener('click', commit);
-  ics?.addEventListener('click', commit);
+  google.addEventListener('click', () => commit(s.google_opened));
+  ics?.addEventListener('click', () => commit(s.ics_opened));
 
   const copyStatus = h('p', { class: 'status', role: 'status' });
   const urlBox = h('p', { class: 'url-box', tabindex: '-1', hidden: true });
@@ -278,14 +318,14 @@ function renderStart(focus, keep = null, oldCal = false) {
     h('p', { class: 'note' }, s.inapp_note),
     h('div', { class: 'btns' },
       h('button', { type: 'button', class: 'btn ghost', onclick: async () => {
-        const ok = await copyText(location.href);
+        const ok = await copyText(moveUrl);
         setStatus(copyStatus, ok ? s.copied : COPY.common.copy_fail, ok ? 'ok' : 'warn');
-        if (!ok) { urlBox.textContent = location.href; urlBox.hidden = false; selectAll(urlBox); urlBox.focus(); }
+        if (!ok) { urlBox.textContent = moveUrl; urlBox.hidden = false; selectAll(urlBox); urlBox.focus(); }
       } }, s.copy_link), copyStatus), urlBox) : null;
 
   const today = h('button', { type: 'button', class: 'text-btn', onclick: () => {
     // 1일째 바닥에서 다시 연 시작 쪽이면 날이 바뀌었어도 하던 과정으로 돌아간다
-    beginWith(keep || C.dateKey());
+    beginWith(keep || C.dateKey(), undefined, ended);
     go(urlFor(state.s), { replace: true });
   } }, s.today_start, arrow());
 
@@ -297,7 +337,7 @@ function renderStart(focus, keep = null, oldCal = false) {
         h('h1', { tabindex: '-1' }, s.title.split('\n').flatMap((part, i) => (i ? [h('br'), part] : [part]))),
         h('p', { class: 'lead' }, s.lead),
         // 들고 온 일이 실제로 숙제에 들어갈 때만 알린다(하던 과정을 이으면 그 과정의 일이 그대로다)
-        entry && taskOnBegin(keep || C.dateKey()) === entry.title ? h('p', { class: 'task-line' }, fill(s.task_line, { task: entry.title })) : null))),
+        entry && task === entry.title ? h('p', { class: 'task-line' }, fill(s.task_line, { task: entry.title })) : null))),
     h('section', { class: 'dk cal' }, h('div', { class: 'wrap' }, h('div', { class: 'row' },
       h('h2', { class: 'row-head' }, s.calendar_head),
       h('div', { class: 'row-body' },
@@ -316,10 +356,11 @@ function renderStart(focus, keep = null, oldCal = false) {
 }
 
 /* ── 날 쪽 ─────────────────────────────────────────── */
+// 이 탭에 보이는 과정만 비운다. 다른 탭에서 하던 다른 과정은 남는다
 function restartWithEntry() {
   restartedFromCal = Boolean(state.time);
-  state = { ...C.fresh(), task: entry.title };
-  save();
+  store.clear(state.s, entry.title);
+  warnStorage();
   history.replaceState(null, '', location.pathname);
   route({ focus: true });
   window.scrollTo(0, 0);
@@ -345,14 +386,22 @@ function day1Body() {
   const min = numField('f-min', f.minutes, COPY.common.minutes_unit, state.d1.minutes);
   const won = numField('f-won', f.hourly, COPY.common.won_unit, state.d1.hourly?.toLocaleString('ko-KR'), f.hourly_hint);
   const check = (status) => {
-    const { out, bad } = readFields([
+    const defs = [
       { key: 'perWeek', input: per.input, lim: C.LIMITS.perWeek },
       { key: 'minutes', input: min.input, lim: C.LIMITS.minutes },
       { key: 'hourly', input: won.input, lim: C.LIMITS.hourly },
-    ]);
+    ];
+    const { out, bad } = readFields(defs);
     if (bad) { setStatus(status, bad === won.input ? COPY.common.won_error : COPY.common.number_error, 'warn'); bad.focus(); return false; }
-    state = { ...state, task: task.value.trim().slice(0, 80), d1: out };
-    return state.task || Object.keys(out).length ? true : 'empty';
+    // 이 탭에서 바꾼 칸만 얹는다. 손대지 않은 칸은 다른 탭에서 적은 값을 그대로 둔다
+    const put = Object.fromEntries(defs.filter((d) => unsaved(d.input)).map((d) => [d.key, out[d.key]]));
+    const name = unsaved(task) ? task.value.trim().slice(0, 80) : null;
+    edit((s) => C.setTimes({ ...s, task: name ?? s.task }, put));
+    settle(task, state.task);
+    settle(per.input, state.d1.perWeek);
+    settle(min.input, state.d1.minutes);
+    settle(won.input, state.d1.hourly?.toLocaleString('ko-KR'));
+    return state.task || Object.keys(state.d1).length ? true : 'empty';
   };
   return [
     h('div', { class: 'fields' },
@@ -380,10 +429,9 @@ function runsBlock({ onChange = () => {}, half = {} } = {}) {
       { key: 'fix', input: fix.input, lim: C.LIMITS.fix, required: true },
     ]);
     if (bad) { setStatus(say, bad.value.trim() ? c.minutes_error : c.both, 'warn'); bad.focus(); return false; }
-    state = C.addRun(state, out);
-    save();
-    run.input.value = '';
-    fix.input.value = '';
+    edit((s) => C.addRun(s, out));
+    settle(run.input);
+    settle(fix.input);
     setStatus(status, ''); // 앞서 띄운 「두 칸을 모두 적어 주세요」가 남지 않게
     draw();
     return true;
@@ -400,12 +448,12 @@ function runsBlock({ onChange = () => {}, half = {} } = {}) {
   } }, c.add);
   const entry = h('div', { class: 'runs-entry' }, h('div', { class: 'fields' }, run.el, fix.el), h('p', { class: 'hint' }, f.help), h('div', { class: 'btns' }, add));
   function draw() {
-    list.hidden = !state.runs.length;
+    const shown = state.runs;
+    list.hidden = !shown.length;
     list.replaceChildren(...state.runs.map((r, i) => h('li', {},
       h('span', {}, fill(c.row, { n: i + 1, run: C.formatShort(r.run), fix: C.formatShort(r.fix) })),
       h('button', { type: 'button', class: 'text-btn', 'aria-label': `${fill(c.row, { n: i + 1, run: C.formatShort(r.run), fix: C.formatShort(r.fix) })} ${c.remove}`, onclick: () => {
-        state = C.dropRun(state, i);
-        save();
+        edit((s) => { const at = C.findRun(s.runs, shown, i); return at < 0 ? s : C.dropRun(s, at); });
         setStatus(status, '');
         draw();
         const next = Math.min(i, state.runs.length - 1);
@@ -421,7 +469,9 @@ function runsBlock({ onChange = () => {}, half = {} } = {}) {
 
 function day4Body() {
   const runs = runsBlock({ half: state.half });
-  return [frameBlock(COPY.days[3].template), runs.el, doneRow(4, (status) => runs.commit(status))];
+  // 1일에 고른 일이 홍보 글이 아니면 그 일 이름이 든 요청문을 준다
+  const d = COPY.days[3];
+  return [frameBlock(C.isPromoTask(state.task) ? d.template : fill(d.template_any, { task: state.task })), runs.el, doneRow(4, (status) => runs.commit(status))];
 }
 
 function day5Body() {
@@ -442,8 +492,7 @@ function day6Body() {
   const draw = () => wrap.replaceChildren(
     h('h2', {}, d.choose_head),
     pathButtons([d.choose_scheduled, d.choose_calendar], (p) => {
-      state = { ...state, path: p };
-      save();
+      edit((s) => ({ ...s, path: p }));
       draw();
       setStatus(status, d.chosen, 'ok');
       wrap.querySelector('[aria-pressed="true"]')?.focus();
@@ -478,15 +527,17 @@ function dayBody(n) {
   return [doneRow(n)];
 }
 
+const exampleBlock = (text) => h('section', { class: 'dk' }, h('div', { class: 'wrap' }, h('div', { class: 'row' },
+  h('h2', { class: 'row-head' }, fill(COPY.common.example_head, { shop: COPY.example_shop })),
+  h('div', { class: 'row-body' }, paperBlock(text)))));
+
 function renderDay(page, focus) {
   where.textContent = fill(COPY.common.progress, { n: page.current });
   if (page.view === 7) return renderDay7(page, focus);
   const d = COPY.days[page.view - 1];
   paint([
     hero(page.view, d.title, d.homework, page),
-    h('section', { class: 'dk' }, h('div', { class: 'wrap' }, h('div', { class: 'row' },
-      h('h2', { class: 'row-head' }, fill(COPY.common.example_head, { shop: COPY.example_shop })),
-      h('div', { class: 'row-body' }, paperBlock(d.example))))),
+    exampleBlock(d.example),
     section('sheet', COPY.common.mine_head, ...dayBody(page.view)),
     section('sheet company', COPY.common.company_head, h('p', {}, d.company)),
     footer(page),
@@ -494,26 +545,34 @@ function renderDay(page, focus) {
 }
 
 /* ── 7일째 ─────────────────────────────────────────── */
-function renderDay7(page, focus, focusSel, runsNote) {
+// hold: 시간을 묻는 자리에 적다 만 칸이 있으면 다른 탭에서 시간을 채웠어도 그 자리를 그대로 둔다
+function renderDay7(page, focus, focusSel, runsNote, hold = false) {
   const d = COPY.day7;
   if (page.current === 7) once('ai_homework_day7');
-  const again = (sel, note) => { renderDay7(page, false, sel, note); };
+  const again = (sel, note) => {
+    const typed = typing();
+    renderDay7(page, false, sel, note);
+    if (!retype(typed)) { renderDay7(page, false, sel, note, true); retype(typed); }
+  };
   let runs = null;
   // 써 본 기록 칸에 적어 두고 「한 칸 적기」를 누르지 않았어도 다른 단추를 누를 때 함께 넣는다.
   // false면 잘못 적은 칸에서 멈춘 것이고, true면 한 칸이 늘어 평균이 바뀐 것이다
   const keepRun = () => (runs ? runs.commit() : 'empty');
-  const step = C.day7Step(state);
+  const step = hold && state.path ? 'times' : C.day7Step(state);
   const body = [];
 
   // 6일에 고른 길(바꿀 수 있다)
   body.push(h('div', { class: 'block' },
     h('p', { class: 'q', id: 'q-path', tabindex: '-1' }, d.ask_path),
-    pathButtons([d.path_scheduled, d.path_calendar], (p) => { if (keepRun() === false) return; state = { ...state, path: p }; save(); again(C.timesComplete(state) ? '#q-ask' : '#q-times'); })));
+    pathButtons([d.path_scheduled, d.path_calendar], (p) => { if (keepRun() === false) return; edit((s) => ({ ...s, path: p })); again(C.timesComplete(state) ? '#q-ask' : '#q-times'); })));
 
   // 1일의 시간과 횟수, 써 본 기록이 이 기기에 없으면 다시 묻는다
   if (state.path && step === 'times') {
     const l = d.times_labels;
     const t = C.timesOf(state);
+    // 다른 기기에서 열어 일 이름이 없으면 여기서 함께 받는다. 카드의 「줄일 일」이 비지 않게
+    const f1 = COPY.days[0].fields;
+    const fTask = state.task && !hold ? null : h('input', { id: 't-task', type: 'text', autocomplete: 'off', maxlength: '80', placeholder: f1.task_hint, value: state.task || '' });
     const fBefore = numField('t-before', l.before, COPY.common.minutes_unit, t.before);
     const fPer = numField('t-per', l.per_week, COPY.common.times_unit, t.perWeek);
     // 써 본 기록이 있으면 1일 값만 묻는다. 기록은 아래 「써 본 기록」에서 보태고 지운다
@@ -524,7 +583,8 @@ function renderDay7(page, focus, focusSel, runsNote) {
     const status = h('p', { class: 'status', role: 'status' });
     body.push(h('div', { class: 'choice' },
       h('p', { class: 'q-sub', id: 'q-times', tabindex: '-1' }, need ? d.ask_times : fill(d.ask_times_runs, { n: state.runs.length })),
-      h('div', { class: 'fields', style: 'margin-top:18px' }, fBefore.el, fPer.el, need ? [fRun.el, fFix.el] : null, h('div', { class: 'full' }, fWon.el)),
+      h('div', { class: 'fields', style: 'margin-top:18px' },
+        fTask ? h('div', { class: 'field full' }, h('label', { for: 't-task' }, f1.task), fTask) : null, fBefore.el, fPer.el, need ? [fRun.el, fFix.el] : null, h('div', { class: 'full' }, fWon.el)),
       h('div', { class: 'done-row' }, h('button', { type: 'button', class: 'btn', onclick: () => {
         const { out, bad } = readFields([
           { key: 'minutes', input: fBefore.input, lim: C.LIMITS.minutes, required: true },
@@ -536,10 +596,14 @@ function renderDay7(page, focus, focusSel, runsNote) {
           { key: 'hourly', input: fWon.input, lim: C.LIMITS.hourly },
         ]);
         if (bad) { setStatus(status, bad === fWon.input ? COPY.common.won_error : COPY.common.number_error, 'warn'); bad.focus(); return; }
-        const { minutes, perWeek, hourly, run, fix } = out;
-        state = { ...state, d1: { minutes, perWeek, ...(hourly ? { hourly } : {}) } };
-        if (need) state = C.addRun(state, { run, fix });
-        save();
+        // 1일처럼 이 탭에서 바꾼 칸만 얹는다
+        const put = Object.fromEntries([['minutes', fBefore], ['perWeek', fPer], ['hourly', fWon]].filter(([, f]) => unsaved(f.input)).map(([k]) => [k, out[k]]));
+        const task = fTask ? fTask.value.trim().slice(0, 80) : '';
+        edit((s) => {
+          const next = C.setTimes({ ...s, task: task || s.task }, put);
+          return need ? C.addRun(next, { run: out.run, fix: out.fix }) : next;
+        });
+        for (const i of main.querySelectorAll('input')) i.defaultValue = i.value; // 모두 적어 두었으니 다음 화면에 옮기지 않는다
         again('#q-ask');
       } }, d.times_save), status)));
   }
@@ -562,8 +626,7 @@ function renderDay7(page, focus, focusSel, runsNote) {
       h('div', { class: 'btns' }, C.ANSWERS.map((a) => h('button', {
         type: 'button', class: 'btn ghost', 'aria-pressed': state.answer === a ? 'true' : 'false', onclick: () => {
           if (keepRun() === false) return;
-          state = { ...state, answer: a };
-          save();
+          edit((s) => ({ ...s, answer: a }));
           once(`ai_homework_${a}`);
           again(a === 'applied' ? '#q-band' : '#q-notyet');
         },
@@ -576,7 +639,7 @@ function renderDay7(page, focus, focusSel, runsNote) {
   }
 
   // 줄어든 시간 구간: 계산한 구간을 표시해 두고 손님이 고른다
-  const sum = C.timesComplete(state) ? C.summary(C.timesOf(state)) : null;
+  const sum = step !== 'times' && C.timesComplete(state) ? C.summary(C.timesOf(state)) : null;
   if (state.answer === 'applied' && sum) {
     const label = { none: d.band_none, under30: d.band_under30, '30plus': d.band_30plus };
     body.push(h('div', { class: 'choice' },
@@ -588,8 +651,7 @@ function renderDay7(page, focus, focusSel, runsNote) {
           if (kept === false) return;
           // 방금 한 칸이 늘었으면 앞 평균을 보고 고른 구간이다. 새 표시를 보여 주고 다시 고르게 한다
           if (kept === true) { again('#q-band', runs.savedNote()); return; }
-          state = { ...state, band: b };
-          save();
+          edit((s) => ({ ...s, band: b }));
           once(`ai_homework_saved_${b}`);
           again('#card');
         },
@@ -624,6 +686,7 @@ function renderDay7(page, focus, focusSel, runsNote) {
   const sched = state.path === 'scheduled';
   paint([
     hero(7, d.title, d.intro, page),
+    exampleBlock(d.example),
     section('sheet', COPY.common.mine_head, ...body),
     showNext ? section('dk next-one', null,
       h('h2', {}, sched ? d.next_solio_head : d.next_lecture_head),
@@ -638,9 +701,33 @@ function renderDay7(page, focus, focusSel, runsNote) {
 }
 
 /* ── 시작 ─────────────────────────────────────────── */
+// 쪽을 열어 둔 채 날이 바뀌면 그날 숙제로, 다른 탭에서 적은 것이 있으면 그 기록으로 다시 그린다. 이 탭에서 적던 칸과 초점은 그대로 둔다
+function sync() {
+  const turned = C.dateKey() !== shownKey;
+  if (!shownPage) { if (turned) route(); return; } // 시작 쪽은 단추를 누를 때 다시 읽는다
+  const now = store.course(state.s);
+  if (!now) return route(); // 다른 탭에서 비우고 새로 시작한 과정
+  if (!turned && JSON.stringify(now) === JSON.stringify(C.normalize(state))) return;
+  const was = shownPage;
+  const typed = typing();
+  const at = doc.activeElement?.tagName === 'INPUT' ? doc.activeElement.id : null;
+  if (turned) route();
+  else { state = now; renderDay(was); }
+  let kept = retype(typed) || shownPage?.start !== was.start;
+  // 오늘 숙제에 그 칸이 없으면 적던 날의 숙제를 지난 숙제로 열어 둔다
+  if (!kept && shownPage.view !== was.view) {
+    history.replaceState(null, '', urlFor(was.start, was.view));
+    route();
+    kept = retype(typed);
+  }
+  if (!kept && shownPage.view === 7) { renderDay7(shownPage, false, null, null, true); retype(typed); }
+  if (at) field(at)?.focus({ preventScroll: true });
+}
 window.addEventListener('popstate', () => { route({ focus: true }); });
-// 쪽을 열어 둔 채 날이 바뀌면 그날 숙제로 다시 그린다
-doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible' && C.dateKey() !== shownKey) route(); });
-window.addEventListener('pageshow', (e) => { if (e.persisted && C.dateKey() !== shownKey) route(); });
+window.addEventListener('storage', sync);
+doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') sync(); });
+window.addEventListener('pageshow', (e) => { if (e.persisted) sync(); });
+// 브라우저가 미리 그려 둔 쪽을 손님이 정말 열면 그때 날을 다시 보고 행동을 보낸다
+if (doc.prerendering) doc.addEventListener('prerenderingchange', () => { route(); once.later(); }, { once: true });
 route();
 once.later();
