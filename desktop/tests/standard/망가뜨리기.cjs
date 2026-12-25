@@ -156,7 +156,7 @@ const BREAKS = [
   ['와이파이 로그인 화면이 보인 「열림」을 그대로 믿음', S, '!items.every(calm)', 'items.some(i => i.stop || callOf(card, i))', '지킴', '멈춘 사이트를 열린 듯'],
   ['그대로 괜찮은데도 볼 때마다 인터넷을 물음', S, '!items.every(calm)', 'true', '지킴', '카페 와이파이'],
   ['이어진 듯만 해도 다시 두드림', S, "online(stops.get(t.key)?.key === 'OFFLINE')", 'online()', '지킴', '카페 와이파이'],
-  ['다시 하기를 누르시면 앞의 것을 지움', S, "if (what === 'retry' && item && card.calls) only = [item.key];", 'if (false) ;', '지킴', '다시 하기를 눌러도'],
+  ['한 건만 다시 하기를 누르셔도 모두 다시 봄', S, "if (what === 'retry' && item && card.calls) only = [item.key];", 'if (false) ;', '지킴', '다시 하기를 눌러도'],
   /* 때 */
   ['사장님이 정하신 시각을 모름', C, '.test(own) ? own : OWN)', '.test(own) ? OWN : OWN)', '점검', '정한 시각'],
   ['급한 건을 자주 보지 않음', S, 'callOf(card, i) === 2 ? bad : Infinity', 'false ? bad : Infinity', '지킴', '켤 때와 급한'],

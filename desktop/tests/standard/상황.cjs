@@ -612,8 +612,8 @@ const RULES = {
     return [`${gaps.join('분, ')}분`, gaps.join() === '5,10,20,40,80,160,320,640,1280'];
   },
   async '다시 하기를 눌러도 앞서 본 값과 그때가 남음'() {
-    const w = world(), s = checks(home('r9'), w); w.finds = {a: 1, b: 0}; const f = await s.turn(CK), g = await nextLook(s, w, {a: 'SLOW', b: 0}); w.hold = gate(); const r = await s.answer(CK, 'retry', {seen: on(g, 'a').mark}), mid = await s.look(CK); w.hold.open(); await s.idle(); const h = await s.look(CK);
-    return ['보는 동안에도 앞의 것이 서 있음', r.state === 'working' && mid.state === 'working' && [mid, h].every(x => on(x, 'a').value.call === 1 && on(x, 'a').at === f.at && stateOf(x, 'a') === 'ready') && on(h, 'a').why.key === 'SLOW'];
+    const w = world(), s = checks(home('r9'), w); w.finds = {a: 1, b: 0}; const f = await s.turn(CK), g = await nextLook(s, w, {a: 'SLOW', b: 0}); w.hold = gate(); const r = await s.answer(CK, 'retry', {seen: on(g, 'a').mark}), mid = await s.look(CK); w.hold.open(); await s.idle(); const h = await s.look(CK), only = [...w.saw.at(-1).only ?? ['모두']].join();
+    return ['보는 동안에도 앞의 것이 서 있고, 누르신 그 건만 다시 봄: ' + only, only === 'a' && r.state === 'working' && mid.state === 'working' && [mid, h].every(x => on(x, 'a').value.call === 1 && on(x, 'a').at === f.at && stateOf(x, 'a') === 'ready') && on(h, 'a').why.key === 'SLOW'];
   },
   async '열어 드린 건은 풀릴 때까지 돌아오실 때마다 다시 봄'() {
     const w = world(), s = checks(home('r10'), w, {when: ['daily 23:00']}); w.finds = {a: 1, b: 1}; const f = await s.turn(CK); await s.press(CK, {seen: on(f, 'a').mark}); w.saw = []; const go = async sec => { w.t += sec * 1000; w.saw = []; await s.tick('back'); return looksOf(w); }, got = [await go(4), await go(20), await go(31), await go(50 * 60), await go(20 * 60), await go(5 * 60)]; w.finds = {a: 0, b: 1}; got.push(await go(6 * 60), await go(5 * 60)); w.lv = 0; got.push(await go(DAY / 1000)); // a는 풀렸고 b는 열지 않으셨다
