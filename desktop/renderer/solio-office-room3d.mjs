@@ -15,12 +15,12 @@ export const ROOM = Object.freeze({
     mongle: { crop: [360, 312, 1288, 960], top: [0.2264, 0.3045], hop: 0.2465, nap: [0.2264, 0.336], foot: [0.234, 0.4891], left: 0.1748, right: 0.2880, label: [0.1724, 0.5389] },
     yuzu: { crop: [1104, 264, 1864, 1048], top: [0.4569, 0.2427], hop: 0.1744, foot: [0.4585, 0.4825], left: 0.4099, right: 0.5065, label: [0.4425, 0.5888] },
     moru: { crop: [1584, 224, 2712, 1048], top: [0.6139, 0.2107], hop: 0.1762, foot: [0.6092, 0.4864], left: 0.5422, right: 0.6794, label: [0.5889, 0.5566] },
-    noya: { crop: [2288, 288, 3200, 1080], top: [0.8226, 0.2704], hop: 0.2552, nap: [0.785, 0.4265], foot: [0.8092, 0.5483], left: 0.7599, right: 0.8659, label: [0.8114, 0.6039] },
+    noya: { crop: [2288, 288, 3200, 1080], top: [0.7991, 0.2907], hop: 0.2721, nap: [0.7806, 0.436], foot: [0.8092, 0.5483], left: 0.7606, right: 0.8522, label: [0.8114, 0.6039] },
     bito: { crop: [344, 720, 1600, 1616], top: [0.2646, 0.5421], hop: 0.493, foot: [0.2732, 0.7775], left: 0.2232, right: 0.3178, label: [0.2387, 0.908] },
     solio: { crop: [1752, 744, 3000, 1680], top: [0.6864, 0.5518], foot: [0.678, 0.8392], left: 0.6174, right: 0.7440, label: [0.6789, 0.9445] },
   },
-  /* 누르는 자리. 앞에 선 친구부터 잡는다 */
-  hit: [['solio', [0.582, 0.55, 0.782, 0.921]], ['bito', [0.156, 0.525, 0.345, 0.884]], ['noya', [0.75, 0.275, 0.888, 0.588]], ['yuzu', [0.375, 0.21, 0.523, 0.582]], ['moru', [0.537, 0.19, 0.722, 0.577]], ['mongle', [0.172, 0.285, 0.382, 0.53]]],
+  /* 누르는 자리. 앞에 선 친구부터 잡는다. 노야의 꼬리는 솔리오의 네모 안까지 내려오지만 두 몸은 겹치지 않아 노야를 먼저 본다 */
+  hit: [['noya', [0.742, 0.271, 0.92, 0.592]], ['solio', [0.582, 0.55, 0.782, 0.921]], ['bito', [0.156, 0.525, 0.345, 0.884]], ['yuzu', [0.375, 0.21, 0.523, 0.582]], ['moru', [0.537, 0.19, 0.722, 0.577]], ['mongle', [0.172, 0.285, 0.382, 0.53]]],
   tray: { crop: [1208, 1240, 1760, 1616], label: [0.4584, 0.9236], hit: [0.39, 0.79, 0.542, 0.915] },
   card: { w: 0.1369, x: 0.4668, y: 0.8426, step: 0.0034 },
   /* 벽 선반과 그 위의 물건 여덟(keep.json). board는 선반 널의 왼쪽, 윗면, 오른쪽, 아랫면이다 */
@@ -58,11 +58,13 @@ const LIFT = new Set(['bito', 'solio']);
 const CALM = { bito: 2.6, moru: 2.8 };
 /* 방을 자리에 가득 채운다. 넓은 창에서는 제목이 얹힌 벽 위쪽부터 접되, 뒷줄 친구의 머리와 잎(위에서 0.21)은 한 줄 제목(아래 끝 64px) 밑에 남긴다 */
 export const roomHeight = (w, h) => Math.max(h, Math.min(w * PH / PW, h * 1.13, (h - 68) / 0.79));
+/* 방의 왼쪽 끝. 좁으면 양옆의 창과 서랍장부터 접힌다. 세로로 긴 창에서는 오른쪽 끝에 선 노야의 팻말(0.921)이 잘리기 전에 더 밀고, 그래도 모자라면 왼쪽 몽글의 이름표(0.142)와 고르게 나눈다 */
+export const roomLeft = (w, W) => Math.min(0, (w - W) * 0.55, Math.max(w - W * 0.921, w / 2 - W * 0.5315));
 /* 두 줄로 선 제목(위 73px, 글자 25~36px)이 유주의 머리와 잎, 모루의 머리, 벽 선반의 물건에 닿는 낮은 창인지. 그때 제목은 보기 단추 옆 한 줄로 간다.
    ems는 제목의 가장 긴 줄이 글자 크기의 몇 배인지, rows는 몇 줄인지다 */
 const HEADS = [[0.41, 0.24], [0.455, 0.205], [0.507, 0.115], [0.542, 0.2]];
 export function lowRoom(w, h, vw = w, ems = 18.2, rows = 1, k = 0.0215) {
-  const H = roomHeight(w, h), W = H * PW / PH, x = Math.min(0, (w - W) * 0.55), y = h - H, size = Math.max(25, Math.min(36, vw * k));
+  const H = roomHeight(w, h), W = H * PW / PH, x = roomLeft(w, W), y = h - H, size = Math.max(25, Math.min(36, vw * k));
   const right = Math.max(20, Math.min(168, vw * 0.095)) + ems * size, bottom = 79 + 1.16 * size * rows;
   return HEADS.some(([hx, hy]) => x + hx * W < right && y + hy * H < bottom);
 }
@@ -404,7 +406,7 @@ export function createOfficeRoom(doc, { btn, reduced = () => false, onPick = () 
     const w = el.clientWidth || 1, h = el.clientHeight || 1, k = PW / PH;
     V.h = roomHeight(w, h);
     V.w = V.h * k;
-    V.x = Math.min(0, (w - V.w) * 0.55);   // 좁으면 양옆의 창과 서랍장부터 접힌다. 오른쪽 끝에는 노야의 팻말이 있다
+    V.x = roomLeft(w, V.w);
     V.y = h - V.h;
     ov.style.setProperty('--k', Math.max(0.9, Math.min(1.16, V.h / 822)).toFixed(3));
     ov.classList.toggle('tight', bare || V.w < 1000);
