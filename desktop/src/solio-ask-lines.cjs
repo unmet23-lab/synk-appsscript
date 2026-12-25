@@ -1003,6 +1003,9 @@ function unsure(line, count, all) {
   const { table, lines, rows, said, heard, held, picked: rules, text } = all;
   if (line.won == null) return `「${short(line.text)}」은 값표에 값이 하나로 적혀 있지 않습니다.`;
   if (line.from) return `「${short(line.text)}」은 「부터」로 적힌 값이라 사장님이 정해 주셔야 합니다.`;
+  // 「도시락 스무 명 먹을 거요」는 도시락 하나가 아니다. 케이크처럼 여럿이 나누는 것은 하나가 맞다
+  const eaters = /도시락|정식|백반|식판|뷔페/.test(line.text) && !/\d\s*인/.test(line.text) && /(?<!\d)(\d+)\s?(?:명|분|사람)(?:이서?|[은는의도])?\s?(?:정도|쯤)?\s?(?:이\s)?(?:먹|드실|드시|식사|점심|저녁)/.exec(inDigits(text));
+  if (eaters && Number(eaters[1]) > all.units) return '손님이 말한 사람 수와 고른 개수가 다릅니다.';
   const others = table.lines.filter(x => x.n !== line.n), me = flat(line.text), inner = s => [...s.matchAll(/\(([^()]*)\)/g)].map(m => flat(m[1])), ho = Number(HO.exec(bare(line.text))?.[1] || 0), small = /미니|도시락/.exec(line.text)?.[0] || '', shown = pointed(line, others, said, str(text));
   if (!shown && others.some(x => Number(HO.exec(bare(x.text))?.[1] || ho) !== ho) && (ho ? !said.ho.has(ho) : small && said.sizes.length && !heard.told(small))) {
     // 「1호(7인치)」처럼 표의 어느 줄이든 그 크기를 함께 적어 두었으면 센치나 인원으로 찾아도 된다
@@ -1300,6 +1303,8 @@ function offDate({ line, days, picked, text }, cal) {
 }
 /* 「재료비 10,000원 별도」, 「시안비 별도」. 손님이 청하지 않아도 함께 낼 수 있는 돈이라 고르지 않았으면 넣지 않은 돈으로 알린다 */
 const BESIDES = new RegExp(`(?:${EXTRA}|[가-힣]{1,6}\\s?(?:비용|비|료))\\s*[은는이가]?\\s*(?:₩?\\s*[\\d,.]+\\s*(?:만|천)?\\s*원?\\s*)?(?:별도|따로|미포함|불포함|추가(?=\\s*(?:됩|돼|되|발생|로?\\s?(?:받|있|청구)|입니다|[).,]|$))|(?:발생|청구)(?=\\s?(?:합|해|됩|돼|하)))`);
+/* 「인쇄 1곳당 3,000원」, 「각인 글자당 500원」은 스무 장이면 스무 번인지 한 번인지 값표만으로 알 수 없다. 「장당」이나 「1장 기준」이 함께 적혀 있으면 안다 */
+const perSpot = words => /인쇄|프린|전사|나염|자수|각인|로고|마킹|레터링|문구|이니셜/.test(words) && /(?:곳|군데|면|위치|부위|도|색|글자|자)\s*(?:마다|당(?!일)|씩)/.test(words) && !/(?:장|벌|개|매|점|병|잔|피스|pcs)\s*(?:마다|당(?!일)|씩|기준)/i.test(words);
 /* 고른 상품에 걸리는 준비 날짜 */
 function tooSoon(table, lines, days) {
   const theirs = goesWith(table, lines);
@@ -1349,6 +1354,12 @@ function total(table, answer, raw, { today = '', date: known0 = '' } = {}) {
     if (why) return pass(why);
     if (ADDS.includes(r.effect)) (r.effect === PLUS || r.effect === MINUS ? rates : adds).push(r);
   }
+
+  const vague = rows.some(x => x.count > 1 && !perSpot(x.text)) && [...rows.map(x => x.text), ...picked.map(r => r.words)].find(perSpot);
+  if (vague) return pass(`「${short(vague)}」을 몇 개에 더하는지 값표에 적혀 있지 않습니다.`);
+  // 「타르트 2+1 행사」면 셋을 산 손님은 둘 값만 낸다
+  const gives = table.rules.find(r => !ADDS.includes(r.effect) && goesWith(table, lines)(r) && [...r.words.matchAll(ONE_MORE)].some(m => Math.max(...counts) >= Number(m[1]) + Number(m[2])));
+  if (gives) return pass(`「${short(gives.words)}」에 드는지 확인해 주세요.`);
 
   const least = table.rules.find(r => r.least && rows.concat(adds.filter(r => !SHIP.test(r.words)).map(r => ({ sum: r.amount * r.times }))).reduce((a, r) => a + r.sum, 0) < r.least);
   if (least) return pass(`「${short(least.words)}」보다 적은 값이라 확인이 필요합니다.`);
