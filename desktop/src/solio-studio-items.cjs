@@ -4,6 +4,7 @@
 // 「레터링 케이크 1호(15cm)」를 「레터링 1호」라고 한다. 이름을 낱말로 나누고, 「케이크」와 그 가게의 모든 상품에 붙는 낱말은 있어도 없어도 되는 말로 본다.
 // 나머지 낱말이 이름의 차례대로 이어져 있으면 그 상품이다(item). 떨어져 있거나, 다른 상품의 낱말이 함께 있거나, 한 낱말로 줄여 불렀으면 확인을 받을 짐작이다(maybe).
 // 둘 이상으로 읽히면 고르지 않는다(many). 글에 적힌 이름이 상품보다 긴지(「화이트 초코 1호」)는 이름을 읽는 화면(solio-ask-read.mjs)이 마지막으로 견준다
+const {spans}=require('./solio-day-words.cjs');
 const plain=s=>s.normalize('NFKC').toLowerCase().replace(/케[익잌잇]/g,'케이크').replace(/(?<=\d),(?=\d{3}(?!\d))/g,'').replace(/\d+\s*호(?=점|선)/g,' ')
   .replace(/(?<=\d)\s*(?:킬로(?:그램)?|키로(?:그램)?)/g,'kg').replace(/(?<=\d)\s*센[치티](?:미터)?/g,'cm').replace(/(?<=\d)\s*미터/g,'m');
 const flat=s=>plain(s).replace(/\s/g,'');
@@ -61,9 +62,9 @@ function choose(rows,said,{exact=[]}={}){
   // 괄호에 덧붙인 크기(「1호(15cm)」)와 「1호 15cm」의 cm는 같은 크기의 다른 표기라 없어도 된다. 「5cm 100장」의 100장은 따로 파는 규격이라 있어야 한다.
   // 괄호에 덧붙인 말(「커트(샴푸 포함)」)은 빼고 불러도 그 상품으로 짐작한다(short). 빼면 다른 상품과 같아지는 이름은 그러지 않는다
   const goods=rows.flatMap((row,i)=>{
-    const parts=[...names[i].matchAll(PART)].map(m=>({w:cut(m[0]),in:(names[i].slice(0,m.index).match(/[(\[]/g)||[]).length>(names[i].slice(0,m.index).match(/[)\]]/g)||[]).length})).filter(p=>p.w);
+    const days=spans(names[i]),parts=[...names[i].matchAll(PART)].map(m=>({w:cut(m[0]),day:days.some(d=>m.index>=d.at&&m.index<d.end),in:(names[i].slice(0,m.index).match(/[(\[]/g)||[]).length>(names[i].slice(0,m.index).match(/[)\]]/g)||[]).length})).filter(p=>p.w);
     const size=(parts.find(p=>SIZE.test(p.w)&&!p.in)||parts.find(p=>SIZE.test(p.w)))?.w,spare=p=>SIZE.test(p.w)&&p.w!==size&&(p.in||(/호$/.test(size)&&/^\d.*(?:cm|인분|인용|인)$/.test(p.w)));
-    const make=(list,short)=>({row,short,size,parts:list.map(p=>p.w),need:list.filter(p=>!spare(p)).map(p=>p.w),name:list.filter(p=>!SIZE.test(p.w)).map(p=>p.w),sizes:list.filter(p=>SIZE.test(p.w)&&!spare(p)).map(p=>p.w)});
+    const make=(list,short)=>({row,short,size,parts:list.map(p=>p.w),need:list.filter(p=>!spare(p)).map(p=>p.w),name:list.filter(p=>!SIZE.test(p.w)).map(p=>p.w),days:list.filter(p=>p.day).map(p=>p.w),sizes:list.filter(p=>SIZE.test(p.w)&&!spare(p)).map(p=>p.w)});
     const out=parts.filter(p=>!p.in);
     return UNIT.test(flat(row.item))?[]:[make(parts,false),...(out.length&&out.length<parts.length&&out.some(p=>!SIZE.test(p.w))?[make(out,true)]:[])];
   }).filter(g=>g.need.length).filter((g,_,list)=>!g.short||!list.some(o=>o.row!==g.row&&g.need.every(w=>o.parts.includes(w))));
@@ -110,8 +111,8 @@ function choose(rows,said,{exact=[]}={}){
     const sure=!not.size&&!others&&!rival&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
     return {item:sure?row:null,maybe:sure?null:row,many:false};
   }
-  // 떨어져 있는 낱말도 본다: 「제일 큰 3호로 생크림 하나요」. 이름의 낱말이 하나는 있어야 하고, 크기가 여럿인 상품이면 크기도 있어야 한다
-  const loose=live.filter(g=>!g.short&&!clash(g)).map(g=>({g,on:g.need.filter(seen)})).filter(({g,on})=>g.name.some(w=>on.includes(w))&&(!g.size||on.includes(g.size))&&on.length>1);
+  // 떨어져 있는 낱말도 본다: 「제일 큰 3호로 생크림 하나요」. 이름의 낱말이 하나는 있어야 하고(「1월 1일(금)」은 「가족사진 금~일」의 이름이 아니다), 크기가 여럿인 상품이면 크기도 있어야 한다
+  const loose=live.filter(g=>!g.short&&!clash(g)).map(g=>({g,on:g.need.filter(seen)})).filter(({g,on})=>g.name.some(w=>on.includes(w)&&!g.days.includes(w))&&(!g.size||on.includes(g.size))&&on.length>1);
   const best=loose.filter(a=>!loose.some(b=>b!==a&&b.on.length>a.on.length&&a.on.every(w=>b.on.includes(w))));
   if(best.length)return {item:null,maybe:best.length===1?best[0].g.row:null,many:best.length>1};
   // 이름 없이 호수만 말했을 때 그 호수를 파는 상품이 하나뿐이면 그것으로 짐작한다

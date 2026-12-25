@@ -3,7 +3,7 @@
    AI에는 가게가 적은 차례 그대로 번호를 매긴 값표와 연락처를 가린 손님 글만 보낸다. AI는 줄 번호와 개수, 규칙 번호와 횟수, 날짜, 사장님께 넘길지만 답하고 돈은 답하지 않는다.
    총액은 언제나 여기서 셈한다. 고른 줄의 근거가 손님 글에 없거나 값의 뜻이 하나로 서지 않으면 셈하지 않고 사장님께 넘긴다.
    켜고 끄는 자리는 회사 서버의 solio-plans.mjs(SOLIO_READ) 하나다. 꺼져 있으면 readAsk는 받은 것을 그대로 돌려준다. */
-const { daysFor, daysIn, restDays, weekOf } = require('./solio-shop-days.cjs');
+const { daysFor, restDays, weekOf } = require('./solio-shop-days.cjs'), { daysIn } = require('./solio-day-words.cjs');
 const { maskSensitive } = require('./bizplan-profile-schema.cjs');
 
 const ONCE = '한 번 더하기', EACH = '개수마다 더하기', PLUS = '비율 더하기', MINUS = '비율 깎기', TIER = '수량이나 크기 구간', NOTE = '조건만';
