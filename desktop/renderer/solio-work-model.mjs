@@ -714,6 +714,8 @@ export const likeWords = name => (name ? `가격은 가격표의 「${name}」 �
 export const apartWords = on => (on ? '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.' : '');
 /* 토퍼나 레터링처럼 추가금이 적힌 것을 부탁한 글이라 비워 둔 까닭 */
 export const plusWords = on => (on ? '추가금이 붙는 주문이라 가격은 비워 두었습니다.' : '');
+/* 「택배로 보내 주세요」의 택배에 값이 적힌 가게면, 그 값을 넣지 않았다고 말한다. how는 그 화면에서 더하는 길이다 */
+export const wayWords = (way, how) => (list(way).length ? `${josa(way.map(x => `${x.item} ${won(x.price)}`).join(', '), '은/는')} 넣지 않았습니다. 받으실 값이면 ${how} 주세요.` : '');
 /* 가격표에 여러 개면 값이 달라진다고 적은 가게(「30장 이상 10,000원」)라 비워 둔 까닭 */
 export const stepWords = on => (on ? '수량에 따라 가격이 다르다고 적어 두셔서 가격은 비워 두었습니다.' : '');
 export function readWords(note, today, { change = false, lines = false, stay = [] } = {}) {
@@ -730,7 +732,7 @@ export function readWords(note, today, { change = false, lines = false, stay = [
   const items = both ? '품목이 여럿으로 읽혀 비워 두었습니다. 여럿이면 「품목 더하기」로 나누어 적어 주세요.' : '';
   const rest = !change ? !many && left.includes(UNREAD.count) ? '몇 개인지는 글만 보고 정할 수 없어 비워 두었습니다.' : '' : !found ? '' : left.length ? `${josa(left.join(', '), '은/는')} 읽지 못했으니 아래에서 직접 고쳐 주세요.` : note?.unsure && !amount && !sure ? '애매한 말이 있으니 받은 글과 견주어 봐 주세요.' : '';
   const own = stay.length ? `${josa(stay.map(k => UNREAD[k]).join(', '), '은/는')} 직접 적으신 값을 그대로 두었습니다.` : '';
-  return [got.length ? `${josa(got.join(', '), '으로/로')} ${change ? '바꿔 적었습니다' : '읽었습니다'}.` : found ? '' : change ? '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요.' : `품목이나 날짜를 찾지 못했습니다.${own ? '' : ' 직접 적어 주세요.'}`, sure, like, own, items, amount, some, rest].filter(Boolean).join(' ');
+  return [got.length ? `${josa(got.join(', '), '으로/로')} ${change ? '바꿔 적었습니다' : '읽었습니다'}.` : found ? '' : change ? '바뀐 조건을 찾지 못했습니다. 아래 칸에서 직접 고쳐 주세요.' : `품목이나 날짜를 찾지 못했습니다.${own ? '' : ' 직접 적어 주세요.'}`, sure, like, wayWords(note?.way, '「비용 더하기」로 적어'), own, items, amount, some, rest].filter(Boolean).join(' ');
 }
 /* 바꿔 달라는 글인데 새 견적을 만들고 있을 때, 바꿀 수 있는 주문을 보인다 */
 export const editable = w => allRows(w).filter(r => r.own && r.can.includes('edit')).sort((a, b) => byTime(a, b)).slice(0, 4);
