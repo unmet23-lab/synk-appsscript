@@ -65,7 +65,7 @@ test('확정 문구표가 글자 그대로 들어 있다(화면 · 메타 · 버
   assert.deepEqual(QUESTIONS.map((q) => q.title), [
     '어떤 일을 운영하고 계십니까?', '지금 가장 먼저 풀고 싶은 병목은 무엇입니까?', '어떤 방식으로 진행하는 편이 맞습니까?', '현재 예산과 착수 일정은 어느 정도입니까?']);
   assert.deepEqual(QUESTIONS.map((q) => q.key), ['role', 'bottleneck', 'mode', 'budget']);
-  assert.deepEqual(QUESTIONS[3].list.map((o) => o.label), ['월 10만원 미만 · 바로 시작', '10만~150만원 미만 · 이번 달 착수', '150만원 이상 · 집중 구축', '아직 정하지 않음']);
+  assert.deepEqual(QUESTIONS[3].list.map((o) => o.label), ['월 10만원 미만 · 바로 시작', '10만~150만원 미만 · 단계별 착수', '150만원 이상 · 집중 구축', '아직 정하지 않음']);
   assert.equal(QUESTIONS[3].list[1].sub, '실무 워크숍·15~30초 광고·도구 도입');
   assert.equal(PATHS.academy.badge, '1순위 추천 · 배우기 (SYNK 아카데미)');
   assert.equal(PATHS.shift.cta.href, '/shift/solio/');
