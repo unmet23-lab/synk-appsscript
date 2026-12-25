@@ -89,6 +89,27 @@ function acquireLock(file, { now = Date.now, emptyStaleMs = LOCK_EMPTY_STALE_MS 
   return null;
 }
 
+// GitHub에 닿는 부름을 몇 분에 걸쳐 네 번까지 다시 하는 함수를 만든다. PC가 붐비면 gh가 첫인사 10초를 넘겨 스스로 포기하는데, 그 한 번으로
+// 백업 회차가 통째로 실패로 적혔고, 25초 안에 두 번 더 묻는 것으로는 메모리가 다 찬 고비를 못 넘겼다(12-25).
+// 실패한 부름과 기다림에 쓰는 시간은 만든 함수마다 모두 합쳐 limit까지다. 다 쓴 뒤로는 부름마다 한 번씩만 묻는다.
+function githubRetry(limit) {
+  let left = limit;
+  return call => {
+    const waits = [5000, 20000, 60000, 120000];
+    for (;;) {
+      const started = Date.now();
+      try { return call(); }
+      catch (error) {
+        left -= Date.now() - started;
+        const wait = Math.min(waits.shift() || 0, left);
+        if (wait <= 0) throw error;
+        left -= wait;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
+      }
+    }
+  };
+}
+
 // A repository with no remote still owns local commits. Bind encrypted archives to
 // its canonical common directory; an invalid or non-GitHub remote is never local-only.
 function localRepositoryIdentity(git) {
@@ -97,4 +118,4 @@ function localRepositoryIdentity(git) {
   if (process.platform === 'win32') common = common.toLowerCase();
   return 'local/' + crypto.createHash('sha256').update(common).digest('hex');
 }
-module.exports = { remoteIdentity, localRepositoryIdentity, parseRefs, replaceFile, atomicJson, acquireLock, abandonedLock, PREFIX, LOCK_EMPTY_STALE_MS };
+module.exports = { remoteIdentity, localRepositoryIdentity, parseRefs, replaceFile, atomicJson, acquireLock, abandonedLock, githubRetry, PREFIX, LOCK_EMPTY_STALE_MS };

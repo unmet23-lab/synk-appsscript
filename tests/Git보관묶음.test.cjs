@@ -351,8 +351,53 @@ test('a failing git call leaves a fixed code naming the command and never its ou
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'git-bundle-code-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const sha = 'a'.repeat(40), receipt = { requiredCommits: [sha], prerequisites: [{ sha, ref: PREFIX + sha }] };
+  const waits = []; t.mock.method(Atomics, 'wait', (_cell, _index, _value, ms) => { waits.push(ms); return 'timed-out'; });
   // 저장소가 아닌 폴더에서 ls-remote가 실패한다. 오류 원문(경로·주소)은 메시지에 남지 않는다.
   assert.throws(() => verifyPrerequisites({ path: dir, private: true }, receipt), error => error.message === 'GIT_LS_REMOTE_FAILED');
+  assert.deepEqual(waits.slice(0, 3), [5000, 20000, 60000]);
+  assert.ok(waits.reduce((sum, ms) => sum + ms, 0) <= 180000, '다시 묻는 시간은 모두 합쳐 3분까지다');
+});
+
+test('한 회차의 어느 GitHub 부름이든 한 번 못 닿고 곧 닿으면 회차도 묶음도 성공이다 (2026-12-25)', async t => {
+  const child = require('node:child_process'), files = ['../tools/GitHub백업.cjs', '../tools/Git보관묶음.cjs'].map(name => require.resolve(name));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-retry-')), forget = () => { for (const file of files) delete require.cache[file]; };
+  t.after(() => { forget(); fs.rmSync(root, { recursive: true, force: true }); });
+  // 공개 저장소에 올리지 않은 커밋 하나를 이미 Drive 검증까지 마친 묶음으로 보존한 상태다. 진짜 GitHub도 git도 부르지 않는다.
+  const base = 'a'.repeat(40), work = 'b'.repeat(40), name = 'c'.repeat(64), at = ms => new Date(Date.now() - ms).toISOString();
+  const digest = data => ({ bytes: data.length, ...Object.fromEntries(['sha256', 'md5'].map(kind => [kind, crypto.createHash(kind).update(data).digest('hex')])) });
+  const vault = path.join(root, 'vault'), state = path.join(vault, 'github-backup-status.json'), proof = path.join(vault, '상태', 'Git-보관');
+  for (const dir of [path.join(root, 'repos', 'x', '.git'), path.join(vault, 'Git-보관', 'x'), proof]) fs.mkdirSync(dir, { recursive: true });
+  const body = Buffer.from('synthetic encrypted bundle'), receipt = Buffer.from(JSON.stringify({ schemaVersion: 1, repository: 'unmet23-lab/x', selectionHash: name,
+    finishedAt: at(3600000), relativePath: `x/${name}.bundle.enc`, manifestRelativePath: `x/${name}.manifest.json`, encrypted: digest(body),
+    heads: [{ sha: work, ref: 'refs/heads/work' }], requiredCommits: [base], prerequisites: [{ sha: base, ref: 'refs/heads/main', public: true }] }));
+  const kept = [[`x/${name}.bundle.enc`, body], [`x/${name}.manifest.json`, receipt]];
+  for (const [file, data] of kept) fs.writeFileSync(path.join(vault, 'Git-보관', file), data);
+  fs.writeFileSync(path.join(proof, 'verify-status.json'), JSON.stringify({ status: 'success', group: 'Git-보관', account: '77yuhbs@gmail.com',
+    checkedAt: at(60000), missing_or_bad: 0, historicalBad: 0,
+    verifiedFiles: kept.map(([file, data]) => ({ path: file, id: 'synthetic', ownedByMe: true, trashed: false, ...digest(data), remoteMd5: digest(data).md5 })) }));
+  fs.writeFileSync(path.join(vault, '암호.js'), 'module.exports = {};\n');
+  let calls = 0, broken = 0;
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(Atomics, 'wait', () => 'timed-out');
+  t.mock.method(child, 'execFileSync', (tool, args, options = {}) => {
+    const has = word => args.includes(word), lines = String(options.input || '').split('\n').filter(Boolean);
+    if ((tool === 'gh' || has('ls-remote') || has('push')) && ++calls === broken) throw Object.assign(new Error('TLS handshake timeout'), { status: 1 });
+    return Buffer.from(tool === 'gh' ? JSON.stringify({ private: false, default_branch: 'main', full_name: 'unmet23-lab/x' })
+      : has('get-url') ? 'https://github.com/unmet23-lab/x.git\n' : has('remote') ? 'origin\n'
+      : has('ls-remote') ? `${base}\trefs/heads/main\n` : has('for-each-ref') ? `${base} refs/heads/main\n${work} refs/heads/work\n`
+      : has('rev-parse') ? `${base}\n` : has('cat-file') ? lines.map(sha => `${sha} commit\n`).join('')
+      : has('rev-list') ? lines.filter(sha => !sha.startsWith('^') && !lines.includes('^' + sha)).map(sha => sha + '\n').join('') : '');
+  });
+  const round = async (mode, nth) => {
+    calls = 0; broken = nth; forget();                                               // 예약 회차마다 새 프로세스다
+    const code = await require(files[0]).main([mode, '--parent', path.join(root, 'repos'), '--state', state]);
+    const bundle = path.join(vault, 'git-bundle-status.json');
+    return [code, ...[state, ...(mode === '--apply' ? [bundle] : [])].map(file => JSON.parse(fs.readFileSync(file, 'utf8')).status)];
+  };
+  for (const [mode, total, good] of [['--check', 3, [0, 'success']], ['--apply', 5, [0, 'success', 'success']]]) {
+    assert.deepEqual([await round(mode, 0), calls], [good, total]);
+    for (let nth = 1; nth <= total; nth++) assert.deepEqual(await round(mode, nth), good, `${mode} 회차의 ${nth}번째 부름`);
+  }
 });
 
 test('a branch that moves after the scan still bundles the scanned commit without touching the original refs (10-19)',

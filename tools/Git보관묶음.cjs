@@ -5,14 +5,17 @@
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 const { spawn, execFileSync } = require('node:child_process');
 const { Transform } = require('node:stream');
-const { acquireLock, parseRefs, remoteIdentity, localRepositoryIdentity, replaceFile, PREFIX } = require('./lib/backup-primitives.cjs');
+const { acquireLock, parseRefs, remoteIdentity, localRepositoryIdentity, replaceFile, githubRetry, PREFIX } = require('./lib/backup-primitives.cjs');
 const OID = /^[0-9a-f]{40}$/;
+// 묶음을 만들고 확인하며 다시 묻는 시간은 한 회차에 모두 합쳐 3분까지다(저장소를 훑는 GitHub백업.cjs의 6분과 따로 센다).
+const askGitHub = githubRetry(180000);
 function gitReader(repo) {
   return (args, input) => {
+    const call = () => execFileSync('git', ['--no-optional-locks', '-C', repo, ...args], { input,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' },
+      windowsHide: true, timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
     try {
-      return execFileSync('git', ['--no-optional-locks', '-C', repo, ...args], { input,
-        env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' },
-        windowsHide: true, timeout: 120000, maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
+      return ['ls-remote', 'push'].includes(args[0]) ? askGitHub(call) : call();
     } catch (error) {
       // git 출력에는 주소·자격 정보가 섞일 수 있다. GitHub백업.cjs처럼 고정 코드만 남기되, 어느 명령이 실패했는지와
       // 시간 초과인지는 남긴다. 예약 실행의 묶음 실패가 코드 없이 끝나 원인을 볼 수 없었다(10-19).
@@ -445,8 +448,8 @@ async function preserveRecord(record, vault, cryptoTool, onProgress = () => {}, 
   let info = localOnly ? { private: false, full_name: identity } : github;
   if (!info) {
     try {
-      info = JSON.parse(execFileSync('gh', ['api', `repos/${identity}`, '--jq', '{private: .private, full_name: .full_name}'],
-        { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] }));
+      info = JSON.parse(askGitHub(() => execFileSync('gh', ['api', `repos/${identity}`, '--jq', '{private: .private, full_name: .full_name}'],
+        { windowsHide: true, timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'] })));
     } catch (error) { throw new Error(error.code === 'ETIMEDOUT' ? 'GITHUB_API_TIMEOUT' : 'GITHUB_API_FAILED'); }
   }
   if (typeof info.private !== 'boolean' || info.full_name.toLowerCase() !== identity.toLowerCase()) throw new Error('BUNDLE_ORIGIN_IDENTITY_INVALID');

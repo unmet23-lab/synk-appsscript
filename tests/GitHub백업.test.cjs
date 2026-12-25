@@ -325,6 +325,7 @@ test('GitHub에 못 닿은 부름은 몇 분에 걸쳐 다시 하되 한 회차�
   const once = kinds => { waits = []; tried = {}; broken = kinds; try { return fresh.inspectRepository(f.repo, { apply: true }).status; }
     catch (error) { return error.message; } };
   const lost = Object.assign(new Error('TLS handshake timeout'), { status: 1, took: 11000 });
+  const slow = Object.assign(new Error('TLS handshake timeout'), { status: 1, took: 40000 });
   const late = Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT', took: 300000 });
 
   // 저장소 물음, 원격 목록, 올리기와 그 확인이 저마다 처음 한 번 못 닿는다.
@@ -336,10 +337,14 @@ test('GitHub에 못 닿은 부름은 몇 분에 걸쳐 다시 하되 한 회차�
   round();
   assert.equal(once((kind, n) => kind === 'gh' && n < 5 ? lost : null), 'success');
   assert.deepEqual([tried.gh, waits], [5, [5000, 20000, 60000, 120000]]);
+  // 실패 하나가 오래 걸려 다음 기다림이 남은 시간보다 길면, 남은 만큼만 기다리고 한 번 더 묻는다.
+  round();
+  assert.equal(once((kind, n) => kind === 'gh' && n < 5 ? slow : null), 'success');
+  assert.deepEqual([tried.gh, waits], [5, [5000, 20000, 60000, 115000]]);
   // GitHub가 통째로 막힌 회차: 저장소를 거듭해도 다시 묻는 시간은 모두 합쳐 6분에서 멈추고, 그 뒤로는 한 번씩만 묻는다.
   round();
   const down = [1, 2, 3].map(() => [once(kind => kind === 'gh' ? lost : null), tried.gh, waits]);
-  assert.deepEqual(down, [['GITHUB_API_FAILED', 5, [5000, 20000, 60000, 120000]], ['GITHUB_API_FAILED', 3, [5000, 20000]], ['GITHUB_API_FAILED', 1, []]]);
+  assert.deepEqual(down, [['GITHUB_API_FAILED', 5, [5000, 20000, 60000, 120000]], ['GITHUB_API_FAILED', 4, [5000, 20000, 42000]], ['GITHUB_API_FAILED', 1, []]]);
   // 5분 한도를 다 쓴 부름도 그 6분 안에서만 다시 한다.
   round();
   assert.equal(once(kind => kind === 'ls-remote' ? late : null), 'GIT_COMMAND_FAILED');

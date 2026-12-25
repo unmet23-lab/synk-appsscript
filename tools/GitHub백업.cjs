@@ -10,7 +10,7 @@ const { execFileSync } = require('node:child_process');
 const { textPolicy, MAX_TEXT_BYTES } = require('./이어하기꾸러미.js');
 const { generatedKind, validatePolicy } = require('./git-storage-check.cjs');
 const OID = /^[0-9a-f]{40}$/;
-const { remoteIdentity, localRepositoryIdentity, parseRefs, replaceFile, atomicJson, acquireLock, abandonedLock, PREFIX } = require('./lib/backup-primitives.cjs');
+const { remoteIdentity, localRepositoryIdentity, parseRefs, replaceFile, atomicJson, acquireLock, abandonedLock, githubRetry, PREFIX } = require('./lib/backup-primitives.cjs');
 const MAX_TOTAL = 50 * 1024 * 1024;
 const reviewedLiterals = require('./github-backup-reviewed-literals.json').entries;
 const SECRET_SIGNATURE = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bAIza[\w-]{30,}|\b(?:gh[pousr]_|github_pat_|xox[baprs]-|sk-(?:proj-)?)\w[\w-]{18,}|\beyJ[\w-]{12,}\.[\w-]{12,}\.[\w-]{12,}/;
@@ -80,29 +80,20 @@ function codeContentReason(file, data) {
   return null;
 }
 
-// 한 회차가 GitHub에 다시 묻느라 쓰는 시간은 모두 합쳐 6분까지다. 예약은 24분에 끊기고 평소 회차는 2분에서 6분이 든다.
-let retryLeft = 360000;
+// 저장소를 훑으며 다시 묻는 시간은 한 회차에 모두 합쳐 6분까지다. 예약은 24분에 끊기고 평소 회차는 2분에서 6분이 든다.
+const askGitHub = githubRetry(360000);
 function run(file, args, options = {}) {
-  // GitHub에 닿는 부름은 몇 분에 걸쳐 네 번까지 다시 한다. PC가 붐비면 gh가 첫인사 10초를 넘겨 스스로 포기하는데,
-  // 그 한 번으로 회차가 통째로 실패로 적혔고, 25초 안에 두 번 더 묻는 것으로는 메모리가 다 찬 고비를 못 넘겼다(12-25).
-  // 백업 ref는 커밋 번호로 못 박혀 있어 다시 올려도 같다.
-  const waits = file === 'gh' || args.includes('ls-remote') || args.includes('push') ? [5000, 20000, 60000, 120000] : [];
-  for (;;) {
-    const started = Date.now();
-    try {
-      // 창을 많이 띄운 날에는 멀쩡한 git 명령도 2분을 넘긴다. 하나만 넘겨도 그 저장소 점검이 통째로 실패로 적힌다(12-25).
-      return execFileSync(file, args, { windowsHide: true, timeout: file === 'git' ? 300000 : 120000,
-        maxBuffer: 128 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options });
-    } catch (_) {
-      const wait = waits.shift();
-      if (wait && (retryLeft -= Date.now() - started + wait) >= 0) {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait); continue;
-      }
-      // Provider stderr may include credentials/URLs. Keep a fixed diagnostic code.
-      const error = new Error(file === 'git' ? 'GIT_COMMAND_FAILED' : 'GITHUB_API_FAILED');
-      error.code = error.message;
-      throw error;
-    }
+  // 창을 많이 띄운 날에는 멀쩡한 git 명령도 2분을 넘긴다. 하나만 넘겨도 그 저장소 점검이 통째로 실패로 적힌다(12-25).
+  const call = () => execFileSync(file, args, { windowsHide: true, timeout: file === 'git' ? 300000 : 120000,
+    maxBuffer: 128 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'], ...options });
+  try {
+    // 백업 ref는 커밋 번호로 못 박혀 있어 push를 다시 해도 같다.
+    return file === 'gh' || args.includes('ls-remote') || args.includes('push') ? askGitHub(call) : call();
+  } catch (_) {
+    // Provider stderr may include credentials/URLs. Keep a fixed diagnostic code.
+    const error = new Error(file === 'git' ? 'GIT_COMMAND_FAILED' : 'GITHUB_API_FAILED');
+    error.code = error.message;
+    throw error;
   }
 }
 function reader(repo) {
