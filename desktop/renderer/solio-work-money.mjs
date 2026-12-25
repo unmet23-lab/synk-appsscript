@@ -77,7 +77,7 @@ const VIEWS = {
     const short = !g.missing && g.needed === null, edit = btn('목표 고치기', { do: 'panel', name: 'goal' }, { expanded: open, go: short && !open && !first, key: 'b:goal' });
     return [headOf(`${month} 목표`, goalSay(g), g.missing ? '재료비와 걸린 시간을 적으면 이번 달에 얼마가 남았는지 셈합니다.' : g.profit < 0 ? (g.profit + (g.back || 0) < 0 ? '이번 달에 건넨 주문으로는 아직 다달이 나가는 돈을 채우지 못했습니다.' : '지난 주문에서 돌려드린 돈이 이번 달에 남은 돈보다 많습니다.') : `이번 달에 건넨 주문에서 비용과 다달이 나가는 돈${g.back ? ', 지난 주문에서 돌려드린 돈' : ''}을 뺀 셈입니다.`),
       acts(first ? btn('든 비용 적기', { do: 'to', tab: 'orders', id: first.id, open: 'cost' }, { go: !open, key: 'b:cost' }) : null, edit), box,
-      rowTable([['남기고 싶은 돈', won(g.net)], ...(g.profit === null ? [] : [['지금까지 남은 돈', won(g.profit), g.profit < 0 ? 'bad' : ''], ...(g.back ? [['지난 주문에서 돌려드린 돈', `${won(g.back)}, 남은 돈에서 뺐습니다`]] : []), ['목표까지', g.gap ? won(g.gap) : '다 채웠습니다']]), ['다달이 나가는 돈', won(g.fixed)], ...(g.unit === null ? [] : [['한 건에 남는 돈', `${won(g.unit)}${g.explicit === null ? ', 이번 달 평균' : ''}`]])]),
+      rowTable([['남기고 싶은 돈', won(g.net)], ...(g.profit === null ? [] : [['지금까지 남은 돈', won(g.profit), g.profit < 0 ? 'bad' : ''], ...(g.back ? [['지난 주문 환불', `${won(g.back)}, 남은 돈에서 뺐습니다`]] : []), ['목표까지', g.gap ? won(g.gap) : '다 채웠습니다']]), ['다달이 나가는 돈', won(g.fixed)], ...(g.unit === null ? [] : [['한 건에 남는 돈', `${won(g.unit)}${g.explicit === null ? ', 이번 달 평균' : ''}`]])]),
       bare.length ? h('section', { key: 'bare' }, sub('비용을 적지 않은 주문'), bare.slice(0, 8).map(r => costRow(r, r.done, c))) : null];
   },
   week(c) {

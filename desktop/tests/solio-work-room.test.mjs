@@ -1586,11 +1586,11 @@ test('건넨 뒤에 돌려드린 돈은 지난 매출을 줄이지 않고, 돌�
   await s.daily('growth', { op: 'goal', net: 100000, fixed: 20000, unit: null, approved: true });
   again(v, { tab: 'money', id: 'goal', seq: 2 });
   await v.until(() => /목표까지120,000원/.test(v.text()), '새로 정한 목표를 읽는다');
-  assert.doesNotMatch(v.text(), /지난 주문에서 돌려드린 돈/, '지난달에 돌려드린 돈은 이달과 상관없다');
+  assert.doesNotMatch(v.text(), /지난 주문 환불/, '지난달에 돌려드린 돈은 이달과 상관없다');
   await back('2027-01-05', 'B2');
   again(v, { tab: 'money', id: 'goal', seq: 3 });
   await v.until(() => /목표까지162,000원/.test(v.text()), '돌려드린 돈까지 읽는다');
-  assert.match(v.text(), /지금까지 남은 돈-62,000원지난 주문에서 돌려드린 돈42,000원, 남은 돈에서 뺐습니다목표까지162,000원/);
+  assert.match(v.text(), /지금까지 남은 돈-62,000원지난 주문 환불42,000원, 남은 돈에서 뺐습니다목표까지162,000원/);
   assert.match(v.text(), /건넨 주문으로는 아직 다달이 나가는 돈을 채우지 못했습니다/);
   await s.daily('growth', { op: 'goal', net: 100000, fixed: 0, unit: null, approved: true });
   again(v, { tab: 'money', id: 'goal', seq: 4 });
