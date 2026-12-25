@@ -1,7 +1,7 @@
 //! synk-record-search — `tools/기록찾기.js`의 Rust 네이티브 판.
 //!
 //! 지원 옵션: `<낱말...>`, `--또는`, `--곳 결정,트랙,관문,현장,메모`, `--줄 <파일>:<줄번호>...`,
-//!            `--메모점검`, `--모두`, `--json`, `--현재`/`--원문`(Node 위임).
+//!            `--메모점검`, `--모두`, `--json`, `--현재`/`--원문`/`--함정`(Node 위임).
 mod memory;
 mod search;
 mod table;
@@ -14,7 +14,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const KNOWN_FLAGS: [&str; 8] = [
+const KNOWN_FLAGS: [&str; 9] = [
     "--또는",
     "--곳",
     "--줄",
@@ -23,6 +23,7 @@ const KNOWN_FLAGS: [&str; 8] = [
     "--json",
     "--현재",
     "--원문",
+    "--함정",
 ];
 
 #[derive(Default, Deserialize)]
@@ -71,12 +72,17 @@ fn resolve_root(fallback: &FallbackConfig) -> PathBuf {
     cwd
 }
 
-/// `tools/lib/인자게이트.js`와 100% 동일한 알 수 없는 `--` 플래그 검사.
+/// `tools/lib/인자게이트.js`와 100% 동일한 알 수 없는 `--` 플래그 검사. `--함정` 바로 뒤의 오류 글은 `--`로 시작해도 플래그가 아니다.
 fn arg_gate(args: &[String]) -> Option<String> {
     let unknown: Vec<&str> = args
         .iter()
-        .filter(|a| a.starts_with("--") && !KNOWN_FLAGS.contains(&a.as_str()))
-        .map(String::as_str)
+        .enumerate()
+        .filter(|(i, a)| {
+            a.starts_with("--")
+                && !KNOWN_FLAGS.contains(&a.as_str())
+                && (*i == 0 || args[i - 1] != "--함정")
+        })
+        .map(|(_, a)| a.as_str())
         .collect();
     if unknown.is_empty() {
         return None;
@@ -116,7 +122,7 @@ fn delegate_to_node(root: &Path, args: &[String], fallback: &FallbackConfig) -> 
     .find(|p| p.exists());
 
     let Some(script_path) = script else {
-        eprintln!("현재 원문을 확인하지 못했습니다. tools/기록찾기.js를 찾을 수 없습니다.");
+        eprintln!("tools/기록찾기.js를 찾을 수 없습니다.");
         return 2;
     };
     let mut cmd = Command::new(node);
@@ -129,7 +135,7 @@ fn delegate_to_node(root: &Path, args: &[String], fallback: &FallbackConfig) -> 
     match cmd.status() {
         Ok(st) => st.code().unwrap_or(1),
         Err(e) => {
-            eprintln!("현재 원문을 확인하지 못했습니다. {e}");
+            eprintln!("tools/기록찾기.js를 띄우지 못했습니다. {e}");
             2
         }
     }
@@ -144,7 +150,7 @@ fn run(args: &[String]) -> i32 {
     let root = resolve_root(&fallback);
     let json = args.iter().any(|a| a == "--json");
 
-    if args.iter().any(|a| a == "--현재" || a == "--원문") {
+    if args.iter().any(|a| matches!(a.as_str(), "--현재" | "--원문" | "--함정")) {
         return delegate_to_node(&root, args, &fallback);
     }
 
@@ -233,8 +239,9 @@ mod tests {
     #[test]
     fn arg_gate_rejects_unknown_flag_with_exact_message() {
         let err = arg_gate(&["드라마".into(), "--없는플래그".into()]).unwrap();
-        assert!(err.starts_with("모르는 플래그 --없는플래그 — 기록찾기 가 아는 것은 --또는 --곳 --줄 --메모점검 --모두 --json --현재 --원문 뿐이다."));
+        assert!(err.starts_with("모르는 플래그 --없는플래그 — 기록찾기 가 아는 것은 --또는 --곳 --줄 --메모점검 --모두 --json --현재 --원문 --함정 뿐이다."));
         assert!(arg_gate(&["드라마".into(), "--또는".into()]).is_none());
+        assert!(arg_gate(&["--함정".into(), "--- a.md: 겹친다".into(), "--json".into()]).is_none());
     }
 
     #[test]

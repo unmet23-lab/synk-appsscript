@@ -17,6 +17,7 @@
 // assemble-platform-release.cjs도 조립을 마친 뒤 같은 목록을 stderr로 보여 준다. 시험: desktop/tests/release-gap.test.cjs
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
+const { 트랙들 } = require('../../tools/lib/트랙파일.js');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const ROOTS = ['src/', 'renderer/', 'assets/'];
@@ -278,22 +279,24 @@ function history(repo, commit, days, masterPaths) {
   const specs = masterPaths.join(' ').length > 20000 ? MASTER_ROOTS : masterPaths;
   return parseLog(git(repo, ['log', commit, '--since=' + days + '.days.ago', '--no-merges', ...LOG_FORMAT, '--', ...specs], { timeout: 300000 }));
 }
-// 트랙에 커밋 번호(앞 7자 이상)가 적힌 줄을 찾는다. 숫자만으로 된 낱말(날짜)은 커밋 번호로 보지 않는다.
+// 트랙 세 장에서 커밋 번호(앞 7자 이상)가 적힌 줄을 찾는다. 숫자만으로 된 낱말(날짜)은 커밋 번호로 보지 않는다.
 function trackIndex(repo, commit) {
-  let text;
-  try { text = git(repo, ['show', commit + ':docs/_ops/트랙.md']); } catch { return () => []; }
   const index = new Map();
-  text.split(/\r?\n/).forEach((line, i) => {
-    for (const token of line.match(/\b[0-9a-f]{7,64}\b/g) || []) {
-      if (!/[a-f]/.test(token)) continue;
-      if (!index.has(token)) index.set(token, new Set());
-      index.get(token).add(i + 1);
-    }
-  });
+  for (const sheet of 트랙들) {
+    let text;
+    try { text = git(repo, ['show', commit + ':' + sheet]); } catch { continue; }
+    text.split(/\r?\n/).forEach((line, i) => {
+      for (const token of line.match(/\b[0-9a-f]{7,64}\b/g) || []) {
+        if (!/[a-f]/.test(token)) continue;
+        if (!index.has(token)) index.set(token, new Set());
+        index.get(token).add(path.posix.basename(sheet, '.md') + ' ' + (i + 1) + '행');
+      }
+    });
+  }
   return hash => {
     const lines = new Set();
     for (let n = 7; n <= hash.length; n++) for (const line of index.get(hash.slice(0, n)) || []) lines.add(line);
-    return [...lines].sort((a, b) => a - b);
+    return [...lines];
   };
 }
 
@@ -422,7 +425,7 @@ function formatGap(gap, { limit = 40 } = {}) {
   out.push(`  앱과 다른 파일 ${num(gap.files.diff.length)}개, master에만 있는 파일 ${num(gap.files.new.length)}개, 앱에만 남은 파일 ${num(gap.files.gone.length)}개`);
   const row = commit => [
     `  ${stamp(commit.time)}  ${commit.hash.slice(0, 9)}  ${commit.subject}`,
-    `      빠진 줄 ${num(commit.missing)}/${num(commit.live)}, 파일 ${commit.files.length}개, ${commit.track.length ? '트랙 ' + commit.track.slice(0, 3).join(', ') + '행' : '트랙에 번호 없음'}`,
+    `      빠진 줄 ${num(commit.missing)}/${num(commit.live)}, 파일 ${commit.files.length}개, ${commit.track.length ? commit.track.slice(0, 3).join(', ') : '트랙에 번호 없음'}`,
   ];
   const section = (title, list) => {
     if (!list.length) return;

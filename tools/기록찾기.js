@@ -14,6 +14,7 @@
  *   node tools/기록찾기.js --또는 <낱말…>        낱말 가운데 하나라도 든 줄
  *   node tools/기록찾기.js --곳 결정,트랙 <낱말…>  찾을 곳을 고른다(결정 · 트랙 · 관문 · 현장 · 메모, 기본은 전부)
  *   node tools/기록찾기.js --줄 docs/_ops/결정.md:123 [더…]   그 줄을 통째로 본다
+ *   node tools/기록찾기.js --함정 "<오류 글>"     그 오류를 적어 둔 현장 노트 항목과 고침을 셋까지 보인다. 지난기록도 본다.
  *   node tools/기록찾기.js --메모점검            메모 목록이 한도 안인지, 목록과 파일이 맞는지, 메모가 가리키는 저장소 파일이 있는지
  *   공통: --모두(출력 한도 없이 다 보인다) · --json
  *
@@ -275,6 +276,12 @@ function 줄보기(자리들) {
   return 줄.join('\n');
 }
 
+function 함정화면(오류) {
+  const { 함정찾기, 자르기 } = require('./lib/함정찾기.js');
+  const { 산카드들 } = require('./현장주입.js');
+  return 함정찾기({ 뿌리, 카드들: 산카드들(뿌리), 오류 }).map((h) => ({ 제목: 줄임(h.제목), 고침: 자르기(h.고침, 300), 자리: h.자리 }));
+}
+
 function 메모점검화면(점검) {
   if (!점검.있음) return `메모 폴더가 없다 — ${점검.폴더}\n(Claude 메모가 없는 곳에서는 볼 것이 없다.)`;
   const 줄 = [
@@ -307,9 +314,10 @@ function rust실행파일() {
 
 function main() {
   const args = process.argv.slice(2);
-  const 오류 = 인자게이트('기록찾기', args, ['--또는', '--곳', '--줄', '--메모점검', '--모두', '--json', '--현재', '--원문']);
+  const 함정자리 = args.indexOf('--함정');   // 그 뒤는 화면에 뜬 오류 글이라 「--」로 시작해도 깃발이 아니다
+  const 오류 = 인자게이트('기록찾기', 함정자리 < 0 ? args : args.slice(0, 함정자리), ['--또는', '--곳', '--줄', '--메모점검', '--모두', '--json', '--현재', '--원문', '--함정']);
   if (오류) { console.error(오류); process.exit(2); }
-  if (!args.includes('--현재') && !args.includes('--원문') && process.env.SYNK_RECORD_SEARCH_ENGINE !== 'node') {
+  if (!['--현재', '--원문', '--함정'].some((a) => args.includes(a)) && process.env.SYNK_RECORD_SEARCH_ENGINE !== 'node') {
     const bin = rust실행파일();
     if (bin && fs.existsSync(bin)) {
       const { spawnSync } = require('node:child_process');
@@ -332,6 +340,14 @@ function main() {
       const r = 현재찾기(뿌리, positionals, values.원문);
       console.log(json ? JSON.stringify(r) : 현재화면(r));
     } catch (e) { console.error('현재 원문을 확인하지 못했습니다. ' + e.message); process.exitCode = 2; }
+    return;
+  }
+  if (args.includes('--함정')) {
+    const 오류글 = [...args.slice(0, 함정자리).filter((a) => !a.startsWith('--')), ...args.slice(함정자리 + 1).filter((a) => a !== '--json')].join(' ');
+    if (!오류글) { console.error('화면에 뜬 오류 글을 적는다 — node tools/기록찾기.js --함정 "<오류 글>"'); process.exit(2); }
+    const 함정들 = 함정화면(오류글);
+    if (json) console.log(JSON.stringify(함정들, null, 2));
+    else console.log(함정들.map((h) => `${h.제목}\n  고침: ${h.고침}\n  ${h.자리}`).join('\n\n') || '맞는 항목이 없다. 오류 글에서 도구 이름이나 드문 낱말만 골라 다시 찾는다.');
     return;
   }
   if (args.includes('--메모점검')) {

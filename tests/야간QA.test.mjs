@@ -49,9 +49,9 @@ test('야간QA점검: 기본 경로는 %LOCALAPPDATA%\\synk\\nightly-qa\\latest.
 
 /* ── 서버 단위 ─────────────────────────────────────────────────────── */
 
-test('목록 · 단위: nightly-qa는 synk-auto로 매일 03:30 KST, 자격 없이 exports/qa와 exports/telemetry에 쓰고 Playwright 자리를 받는다', async () => {
+test('목록 · 단위: nightly-qa는 synk-auto로 매일 01:20 KST, 자격 없이 exports/qa와 exports/telemetry에 쓰고 Playwright 자리를 받는다', async () => {
   const u = JSON.parse(읽(path.join(AUTO, '목록.json'))).units.find((x) => x.id === 'nightly-qa');
-  assert.deepEqual(u, { id: 'nightly-qa', unit: 'synk-auto-nightly-qa', title: '클라우드 야간 공개 화면 QA', user: 'synk-auto', kst: '매일 03:30', calendar: ['*-*-* 03:30:00 Asia/Seoul'], timeoutMin: 60, memoryMax: '4G', credentials: [], maxAgeHours: 36, exports: ['qa/', 'telemetry/'], replaces: [] });
+  assert.deepEqual(u, { id: 'nightly-qa', unit: 'synk-auto-nightly-qa', title: '클라우드 야간 공개 화면 QA', user: 'synk-auto', kst: '매일 01:20', calendar: ['*-*-* 01:20:00 Asia/Seoul'], timeoutMin: 120, memoryMax: '4G', credentials: [], maxAgeHours: 36, exports: ['qa/', 'telemetry/'], replaces: [] });
   const { 단위들 } = await import(new URL('../tools/자동화서버/단위만들기.mjs', import.meta.url).href);
   const files = 단위들();
   const s = files['synk-auto-nightly-qa.service'];
@@ -60,7 +60,7 @@ test('목록 · 단위: nightly-qa는 synk-auto로 매일 03:30 KST, 자격 없�
   assert.match(s, /^ReadWritePaths=\/srv\/synk-auto\/state \/srv\/synk-auto\/repo \/srv\/synk-auto\/exports\/qa \/srv\/synk-auto\/exports\/telemetry$/m);
   assert.match(s, /^Environment=PLAYWRIGHT_BROWSERS_PATH=\/opt\/synk-auto\/playwright$/m);
   assert.doesNotMatch(s, /LoadCredential/);
-  assert.match(files['synk-auto-nightly-qa.timer'], /^OnCalendar=\*-\*-\* 03:30:00 Asia\/Seoul$/m);
+  assert.match(files['synk-auto-nightly-qa.timer'], /^OnCalendar=\*-\*-\* 01:20:00 Asia\/Seoul$/m);
   assert.equal(읽(path.join(AUTO, 'systemd', 'synk-auto-nightly-qa.service')), s);
   assert.match(읽(path.join(AUTO, '서버준비.sh')), /^d \$ROOT\/exports\/qa 2750 \$BASE \$EXPORT_GROUP 60d$/m);
 });
@@ -88,7 +88,7 @@ test('서버 nightly-qa: 리포의 손님걷기.mjs를 Playwright 자리와 함�
   assert.equal(도구흉내.본.env.PLAYWRIGHT_BROWSERS_PATH, '/opt/synk-auto/playwright');
   assert.equal(도구흉내.본.env.NODE_PATH, '/opt/synk-auto/cli/node_modules');
   const 안쪽초 = Number(도구흉내.본.args[도구흉내.본.args.indexOf('--시간') + 1]);
-  assert.ok(안쪽초 >= 60 && 안쪽초 < 60 * 60, String(안쪽초));
+  assert.ok(안쪽초 >= 60 && 안쪽초 < 120 * 60, String(안쪽초));
   const 이름들 = fs.readdirSync(path.join(p.exports, 'qa')).sort();
   assert.equal(이름들.length, 2);
   assert.ok(이름들.every((n) => 야간QA칸.test(n)), 이름들.join(','));
