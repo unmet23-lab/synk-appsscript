@@ -27,6 +27,10 @@
 .b-keys b { opacity: 0 }
 .beat[data-state='play'] .b-keys b { opacity: 1 }
 
+/* 「꾹」의 뜻이자 시작하는 법 한 줄 */
+.b-hint { position: absolute; left: 50%; top: var(--hint); transform: translate(-50%, -50%); font-size: 15px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s }
+.beat[data-state='title'] .b-hint { opacity: .86 }
+
 /* 들머리: 고르는 것 셋. 누를 때마다 다음 값으로 바뀐다 */
 .b-front { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: center; font-size: 15px; transition: opacity .3s }
 .beat[data-state='wait'] .b-front { opacity: 0 }
@@ -36,9 +40,9 @@
 .b-front button:active b { transform: translateY(1px) }
 
 /* 제목 종이에 적힌 노래 이름들. 누르면 종이가 그 노래로 넘어간다. 눕힌 화면에서는 오른쪽 아래, 세운 화면에서는 뜻 글과 부딪치지 않게 위쪽에 둔다 */
-.b-songs { position: absolute; left: 0; top: 0; transform: translate(var(--foot-x), var(--foot-y)) translate(-100%, -50%); display: flex; color: var(--ink); font-size: var(--foot-size); line-height: 1; white-space: nowrap; transition: opacity .2s }
+.b-songs { position: absolute; left: 0; top: 0; transform: translate(var(--foot-x), var(--foot-y)) translate(-100%, -50%); display: flex; color: var(--ink); font-size: calc(var(--foot-size) * 1.32); line-height: 1; letter-spacing: -.01em; white-space: nowrap; transition: opacity .2s }
 .beat[data-state='wait'] .b-songs { opacity: 0 }
-.b-songs button { min-height: 48px; padding: 0 0 0 .95em; font-weight: 550; opacity: .74 }
+.b-songs button { min-height: 48px; padding: 0 0 0 .9em; font-weight: 450; opacity: .72 }
 .b-songs button[aria-pressed='true'] { font-weight: 800; opacity: 1 }
 .beat[data-tall='true'] .b-songs { transform: translate(var(--foot-left), max(var(--foot-top), calc(env(safe-area-inset-top) + 24px))) translate(0, -50%) }
 .beat[data-tall='true'] .b-songs button { padding: 0 1.05em 0 0 }
@@ -53,10 +57,10 @@
 .b-menu button[aria-pressed='true']::before { content: ''; display: inline-block; width: .34em; height: .68em; margin: 0 .7em .1em 0; border: solid var(--sun); border-width: 0 2.5px 2.5px 0; transform: rotate(42deg) }
 @keyframes b-in { from { opacity: 0; transform: translateY(10px) } }
 
-/* 젤리 단추: 무대의 젤리와 같은 그림을 쓴다 */
-.beat .b-jelly { color: var(--ink) !important; font-weight: 800; font-size: 19px; min-height: 60px; padding: 0 34px; border-radius: 22px; background: linear-gradient(180deg, #fff 0, #ecebe8 46%, #d9d7d2 100%); box-shadow: inset 0 1px 0 #fff, inset 0 -10px 18px rgba(120, 116, 104, .22), 0 14px 26px -12px rgba(0, 0, 0, .8); transition: transform .12s var(--ease), background .12s }
-.beat .b-jelly:active { transform: scale(1.025, .92) translateY(3px); background: linear-gradient(180deg, #ffe88f 0, var(--sun) 60%, #f3bd05 100%) }
-.b-menu .b-jelly { margin-bottom: 14px }
+/* 젤리 단추: 그림은 무대가 그린다. 여기에는 자리와 뜻만 있다. 위의 78px이 젤리, 그 아래가 뜻이다 */
+.beat .b-jelly { width: 156px; height: 106px; padding: 78px 0 0; font-size: 15px; font-weight: 650; line-height: 1.25; text-align: center; white-space: nowrap; color: #fff; touch-action: none }
+.beat .b-jelly:focus-visible { outline-offset: 2px }
+.b-menu .b-jelly { margin-bottom: 12px }
 
 /* 끝: 내가 부른 노랫말 한 장 */
 .b-end { position: absolute; inset: 0; display: grid; place-items: center; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)) }
@@ -67,18 +71,22 @@
 .b-end[data-on] .b-side { opacity: 1 }
 .b-sum { font-size: 19px; font-weight: 750; letter-spacing: -.01em }
 .b-sub { font-size: 15px; color: var(--dim); font-weight: 500 }
-.b-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin-top: 10px; max-width: 420px }
-.b-acts button { min-height: 48px; padding: 0 16px; font-weight: 600; font-size: 15px; color: rgba(255, 255, 255, .78) }
-.b-acts button { white-space: nowrap }
-.b-acts .b-jelly { min-height: 56px; font-size: 18px; padding: 0 40px; margin: 0 20% }
+.b-acts { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; justify-items: center; margin-top: 10px; width: min(92vw, 420px) }
+.b-acts button { min-height: 48px; margin-top: 13px; padding: 0 6px; font-weight: 600; font-size: 15px; line-height: 1.25; color: rgba(255, 255, 255, .78); text-wrap: balance }
+.b-acts .b-jelly { order: 1; margin-top: 0; padding: 78px 0 0; color: #fff }
+.b-acts [data-do='leave'] { order: 2 }
 @media (min-aspect-ratio: 4/5) {
   .b-sheet { grid-template-columns: auto auto; align-items: center; gap: clamp(36px, 6vw, 110px) }
   .b-poster { height: min(86vh, 1200px); max-width: 60vw }
-  .b-side { justify-items: start; text-align: left }
+  .b-side { justify-items: start; text-align: left; margin-top: 11vh }
   .b-sum { font-size: clamp(22px, 2.2vw, 34px) } .b-sub { font-size: 17px }
-  .b-acts { justify-content: flex-start; margin-top: 26px; max-width: none; flex-wrap: nowrap } .b-acts .b-jelly { margin: 0 6px 0 0 }
+  .b-acts { display: flex; justify-content: flex-start; margin-top: 26px; width: auto } .b-acts button { order: 1; padding: 0 16px; white-space: nowrap } .b-acts .b-jelly { order: 0; margin: 0 6px 0 -8px }
   .b-back { padding-bottom: 9vh } .b-menu { gap: 2px }
   .b-front button { flex-basis: 150px } .b-front b { font-size: 17px } .b-front small { font-size: 13.5px }
 }
 .b-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+@media (max-height: 480px) {
+  .beat[data-state='title'] .b-hint, .b-front button:nth-child(2) small { visibility: hidden }
+  .b-back { padding-bottom: 14px } .b-menu { grid-template-columns: auto auto; justify-items: start; align-items: center; gap: 0 20px; font-size: 16px } .b-menu button { min-height: 46px } .b-menu .b-jelly { grid-row: 1 / span 4; margin: 0 }
+}
 @media (prefers-reduced-motion: reduce) { .b-poster { transition-duration: .01s } .b-menu { animation: none } }

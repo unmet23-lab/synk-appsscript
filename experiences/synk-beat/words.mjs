@@ -2,19 +2,19 @@
 const TEXT = {
   ko: {
     pause: '잠깐 멈추기', resume: '이어서', again: '처음부터', keep: '목소리 늘 들리기', tune: '박자 다시 맞추기', leave: '나가기', done: '끝내기', save: '그림으로 저장',
-    songs: '노래', lanes: '줄', word: '말', word0: '보고 치기', word1: '골라 치기', word2: '외워 치기', hand: '손', hand0: '느긋하게', hand1: '보통', hand2: '빠르게',
+    start: '누르면 시작해요', songs: '노래', lanes: '줄', word: '노랫말', word0: '보고 치기', word1: '골라 치기', word2: '외워 치기', hand: '빠르기', hand0: '느긋하게', hand1: '보통', hand2: '빠르게',
     tap: '여덟 번 들리는 소리에 맞춰 눌러요', sum: (a, b) => `${b}글자 가운데 ${a}글자를 불렀어요`, knew: (a, b) => `알아듣고 고른 말 ${b}번 가운데 ${a}번`,
     noStage: '이 기기에서는 게임을 열 수 없어요', noSound: '노래를 불러오지 못했어요. 다시 열어 주세요',
   },
   en: {
     pause: 'Pause', resume: 'Keep going', again: 'From the top', keep: 'Always hear the singer', tune: 'Match the beat again', leave: 'Leave', done: 'Done', save: 'Save as picture',
-    songs: 'Songs', lanes: 'Lanes', word: 'Words', word0: 'See and tap', word1: 'Choose', word2: 'By heart', hand: 'Hands', hand0: 'Easy', hand1: 'Normal', hand2: 'Fast',
+    start: 'Press to start', songs: 'Songs', lanes: 'Lanes', word: 'Lyrics', word0: 'Read and tap', word1: 'Pick by ear', word2: 'By heart', hand: 'Speed', hand0: 'Easy', hand1: 'Normal', hand2: 'Fast',
     tap: 'Listen for eight beats and tap along', sum: (a, b) => `You sang ${a} of ${b} syllables`, knew: (a, b) => `${a} of ${b} words chosen by ear`,
     noStage: "This device can't open the game", noSound: "The song didn't load. Please open it again",
   },
   mn: {
     pause: 'Түр зогсоох', resume: 'Үргэлжлүүлэх', again: 'Эхнээс нь', keep: 'Дуучны хоолойг үргэлж сонсох', tune: 'Хэмнэлээ дахин тааруулах', leave: 'Гарах', done: 'Дуусгах', save: 'Зургаар хадгалах',
-    songs: 'Дуу', lanes: 'Эгнээ', word: 'Үг', word0: 'Хараад дарах', word1: 'Сонгож дарах', word2: 'Цээжлээд дарах', hand: 'Хурд', hand0: 'Удаан', hand1: 'Дунд', hand2: 'Хурдан',
+    start: 'Дарж эхлээрэй', songs: 'Дуу', lanes: 'Эгнээ', word: 'Үг', word0: 'Хараад дарах', word1: 'Сонгож дарах', word2: 'Цээжлээд дарах', hand: 'Хурд', hand0: 'Удаан', hand1: 'Дунд', hand2: 'Хурдан',
     tap: 'Найман цохилтыг дагаж дараарай', sum: (a, b) => `${b} үеэс ${a} үеийг дууллаа`, knew: (a, b) => `Сонсоод сонгосон үг: ${b}-аас ${a}`,
     noStage: 'Энэ төхөөрөмж дээр тоглоомыг нээх боломжгүй байна', noSound: 'Дуу ачаалагдсангүй. Дахин нээнэ үү',
   },

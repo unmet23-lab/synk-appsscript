@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { carry, chart, HANDS, paging, tellAt } from '../experiences/synk-beat/chart.mjs';
 import { breakRows } from '../experiences/synk-beat/game.mjs';
 import { createRun, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
+import { compose } from '../experiences/synk-beat/poster.mjs';
 import { simulate } from '../experiences/synk-beat/qa/robot.mjs';
 import { say } from '../experiences/synk-beat/words.mjs';
 import { check, checkResult } from '../experiences/synk-games/deck.mjs';
@@ -138,4 +139,15 @@ test('판정의 폭은 보통이 42, 83, 125밀리초고 처음은 두 배다', 
 
 test('화면 글은 세 말에 모두 있다', () => {
   const keys = Object.keys(say('ko')).sort(); for (const l of ['en', 'mn']) { assert.deepEqual(Object.keys(say(l)).sort(), keys, l); for (const k of keys) assert.ok(typeof say(l)[k] === 'function' ? say(l)[k](3, 4).includes('3') : say(l)[k].trim(), `${l} ${k}`); }
+});
+
+test('노랫말 한 장은 부를 글자를 한 번씩 종이 안에 앉히고, 크기를 몇 단으로만 쓰며, 후렴을 더 크게 짠다', () => {
+  for (const { id, song } of songs) {
+    const box = { x: 60, y: 330, w: 960, h: 1480 }, out = compose(song, box), sung = song.notes.map((n, i) => i).filter((i) => !song.lines[song.notes[i][4]].talk), rows = new Map(); for (const g of out) rows.set(g.y, [...(rows.get(g.y) ?? []), g]);
+    assert.equal(out.map((g) => g.i).sort((a, b) => a - b).join(), sung.join(), `${id}: 빠지거나 겹친 글자`);
+    for (const g of out) assert.ok(g.x - g.size * .46 >= box.x - 3 && g.x + g.size * .46 <= box.x + box.w + 3 && g.y - g.size / 2 >= box.y - 1 && g.y + g.size / 2 <= box.y + box.h + 1, `${id}: 「${g.ch}」이 종이를 벗어난다`);
+    const sizes = [...new Set(out.map((g) => g.size.toFixed(2)))].map(Number), light = (g) => (song.sections.find((s) => s.id === song.lines[song.notes[g.i][4]].sec)?.light ?? 0) >= 1, mean = (big) => average(out.filter((g) => light(g) === big).map((g) => g.size));
+    assert.ok(sizes.length <= 9, `${id}: 크기가 ${sizes.length}단`); assert.ok(Math.min(...sizes) >= 24, `${id}: 가장 작은 글자 ${Math.min(...sizes)}`); assert.ok(mean(true) > mean(false) * 1.2, `${id}: 후렴 ${mean(true).toFixed(0)} 나머지 ${mean(false).toFixed(0)}`);
+    const full = [...rows.values()].filter((r) => Math.abs(r[0].x - r[0].size * .4525 - box.x) < 3 && Math.abs(r.at(-1).x + r.at(-1).size * .4525 - box.x - box.w) < 6); assert.ok(full.length >= rows.size - 4, `${id}: 너비를 채운 행 ${full.length}/${rows.size}`);
+  }
 });
