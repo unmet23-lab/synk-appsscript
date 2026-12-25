@@ -191,6 +191,7 @@ test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아�
   적기({ 이름: 'shop-pay--2', 회차: [{ 때, 끝: git('rev-parse', 'HEAD~1'), 눈들: [] }] });
   짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 1;\r\n' });
   assert.deepEqual(나감('experiences/shop/src/a.mjs').열림.map((x) => x.이름), ['shop-pay--2'], '줄끝만 다른 것은 같은 글이다');
+  if (process.platform === 'win32') assert.equal(나감('Experiences/Shop/src/A.mjs').열림.length, 1, '윈도는 대소문자를 달리 적어도 같은 파일이다');
   assert.equal(나가기전(작업, [{ 파일: path.join(작업, 'experiences/shop/src/a.mjs'), 내용: Buffer.from('export const a = 9;\n') }]).열림.length, 0, '나갈 글을 따로 주면 그 글로 견준다');
   fs.rmSync(path.join(기록, 'shop-pay--2'), { recursive: true });
   적기({ 이름: 'shop-pay', 만든때: '2020-01-01T00:00:00Z', 회차: [{ 때: '2020-01-01T00:00:00Z', 끝: git('rev-parse', 'HEAD'), 눈들: [] }] });
@@ -221,7 +222,8 @@ function 무대(t) {
 }
 
 test('문서는 바뀐 글이 든 폴더의 바로 아래만 펴고, 안쪽 그림과 영상은 펴지 않는다', async (t) => {
-  const { 저장소, g } = 무대(t), { 사본닫기, 사본열기 } = await 불러오기('lib/검수사본.mjs');
+  const { 저장소, g } = 무대(t), { 사본닫기, 사본열기, 앱뿌리 } = await 불러오기('lib/검수사본.mjs');
+  assert.deepEqual(['docs/안내.md', 'docs/시안.html'].map((p) => 앱뿌리([저장소], p)), ['docs/*', 'docs'], '얕은 자리라도 화면이면 곁의 그림까지 편다');
   짓기(저장소, Object.fromEntries(['tools/a.js', ...['안내.md', '옆 글.md', '그림/큰것.png', '_ops/결정.md', '_ops/보관/옛것.md', '화면/판.html', '화면/그림/곁.png', '편들/목록.md', '편들/이번/원고.md', '편들/이번/컷/1.png', '편들/남의 것/컷.png'].map((p) => `docs/${p}`)].map((p) => [p, p])));
   g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음');
   const 커밋 = g(저장소, 'rev-parse', 'HEAD').trim();

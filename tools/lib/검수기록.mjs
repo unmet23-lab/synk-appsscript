@@ -68,6 +68,9 @@ function 판블롭(집, 판, 파일들) {
   return 파일들.map((_, i) => (/^[0-9a-f]{40,64}$/.test(답[i] || '') ? 답[i] : ''));
 }
 
+/** 디스크에 적힌 그대로의 자리. 윈도는 대소문자가 달라도 같은 파일을 연다. 없는 파일은 적은 그대로 본다. */
+const 진짜자리 = (파일) => { try { return fs.realpathSync.native(파일); } catch { return path.resolve(파일); } };
+
 /**
  * 나가는 파일들 → { 직접: 경로 → 나가는 글들, 지은: 제품 → 그 원천이 있을 자리들 }.
  * 저장소 안 .tmp나 저장소 밖의 깨끗한 사본에서 지은 것도 제품 폴더 이름으로 알아본다.
@@ -75,7 +78,7 @@ function 판블롭(집, 판, 파일들) {
 function 나가는표(나갈것) {
   const 직접 = new Map(), 지은 = new Map(), 아는 = new Map();
   for (const x of 나갈것) {
-    const 파일 = path.resolve(x.파일 ?? x), 폴더 = path.dirname(파일);
+    const 파일 = 진짜자리(x.파일 ?? x), 폴더 = path.dirname(파일);
     if (!아는.has(폴더)) {
       let d = 폴더; while (!fs.existsSync(path.join(d, '.git')) && path.dirname(d) !== d) d = path.dirname(d);
       아는.set(폴더, fs.existsSync(path.join(d, '.git')) ? d : '');

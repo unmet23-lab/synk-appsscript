@@ -443,7 +443,8 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
     const 못봄 = await 도구.올리기({ ...입력, _관문모듈다름: () => 속.관문모듈다름(() => ({ status: 128, stderr: "fatal: bad revision 'origin/master'" })) });
     assert.equal(못봄.결과, '멈춤');
     assert.match(못봄.이유, /견주지 못했다 — fatal: bad revision/);
-    assert.ok(!fs.existsSync(사본));
+    assert.match((await 도구.올리기({ ...입력, 검수: '없는-검수', _관문모듈다름: () => [] })).이유, /「없는-검수」이라는 검수 기록이 없다/);
+    assert.ok(!fs.existsSync(사본), '잘못 적은 검수 이름도 공개본을 받아오기 전에 알려 준다');
   } finally {
     fs.rmSync(방, { recursive: true, force: true });
   }

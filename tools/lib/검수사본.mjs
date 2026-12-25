@@ -74,7 +74,7 @@ export const 우리사본인가 = (자리) => 버림꼴.test(자리) || Boolean(
 export function 앱뿌리(뿌리들, 파일) {
   for (let d = path.posix.dirname(파일); d !== '.'; d = path.posix.dirname(d)) if (뿌리들.some((r) => fs.existsSync(path.join(r, d, 'package.json')))) return d;
   const 토막 = 파일.split('/').slice(0, -1);
-  if (토막[0] === 'docs' && (토막.length === 1 || (토막.length === 2 && /\.(?:md|txt|csv|jsonl?)$/i.test(파일)))) return `${토막.join('/')}/*`;
+  if (토막[0] === 'docs' && 토막.length < 3 && /\.(?:md|txt|csv|jsonl?)$/i.test(파일)) return `${토막.join('/')}/*`;
   return 토막.slice(0, 토막[0] === 'docs' ? 3 : 토막[0] === 'experiences' ? 2 : 1).join('/');
 }
 

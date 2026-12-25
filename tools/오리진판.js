@@ -1785,7 +1785,7 @@ function 검수확인(이름, 저장소) {
   const g = 깨보기기록(이름).at(-1);
   if (!g.닫음) return `아직 닫히지 않았다. node tools/검수.mjs 깨보기 ${g.이름}를 다시 쳐서 닫는다`;
   const r = spawnSync(process.execPath, [검수확인스크립트(), '확인', g.이름], { cwd: 저장소, encoding: 'utf8', timeout: 검수확인MS, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-  if (!r.error && r.status === 0) return null;
+  if (!r.error && r.status === 0) return 깨보기기록(이름).at(-1).이름 === g.이름 ? null : '확인하는 동안 같은 이름의 검수를 새로 열었다. 그것까지 닫고 다시 한다';
   if (r.error && r.error.code === 'ETIMEDOUT') return `확인이 ${검수확인MS / 1000}초 안에 끝나지 않았다`;
   // 남은 흠은 표준 출력의 끝에 찍히고(앞에는 달라진 답이 올 수 있다), 도구가 멈춘 까닭은 표준 오류에 찍힌다.
   const 흠 = /[^\n]*고치지 않은 흠[^]*/.exec(r.stdout || '');

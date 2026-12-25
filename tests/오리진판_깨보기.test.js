@@ -25,4 +25,8 @@ test('닫은 이름을 다시 열어 이어진 검수(이름--2)는 마지막 �
   적기('origin-261225-solio-order-a--3', {});
   assert.equal(판.검수확인('origin-261225-solio-order-a', 집), '아직 닫히지 않았다. node tools/검수.mjs 깨보기 origin-261225-solio-order-a--3를 다시 쳐서 닫는다');
   assert.equal(fs.readFileSync(불린, 'utf8').trim().split('\n').length, 2, '열린 검수는 확인을 부르지 않는다');
+  적기('origin-261225-solio-order-a--3', 닫힘);
+  const 넷째 = path.join(집, 'origin-261225-solio-order-a--4');
+  fs.writeFileSync(가짜확인, `const fs = require('node:fs'); fs.mkdirSync(${JSON.stringify(넷째)}); fs.writeFileSync(${JSON.stringify(path.join(넷째, '기록.json'))}, '{"이름":"origin-261225-solio-order-a--4"}');\n`);
+  assert.match(판.검수확인('origin-261225-solio-order-a', 집), /확인하는 동안 같은 이름의 검수를 새로 열었다/);
 });
