@@ -103,6 +103,9 @@ const 주소양식 = 틀('<a href="/다음?쪽=2">다음 쪽</a><form action="/�
 const 쪽들 = new Map([['/멀쩡', 멀쩡한화면], ['/주소양식', 주소양식], ['/늦은접수', 늦은접수], ['/덜된글', 틀(`${바꾸는단추}<p>TODO 소개 글 넣기</p>`)], ['/스침', 장면바뀜('.장')], ['/비켜섬', 장면바뀜('.장.켬')], ['/꺼진그림', 틀(`${바꾸는단추}<img src="/꺼짐1"><img src="/꺼짐2"><img src="/꺼짐3">`)], ['/걸친단추', 걸친단추], ['/길어짐', 길어지는화면], ['/짧아짐', 짧아지는화면], ['/시작화면', 시작화면], ['/다음', 틀('<a href="/멀쩡">돌아가기</a>')],
   ['/영어', `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>x</title><h1>We make short films</h1><p id="a">지금 바로 문의하세요</p><button type="button" lang="ko" onclick="document.getElementById('b').textContent='짧은 영상을 만듭니다'">한국어</button><p id="b">We also teach.</p><p>Loading dock workers learn Korean here</p><button type="button" onclick="this.nextSibling.textContent='Thank you '+(window.n=(window.n||0)+1)">Say hello</button><p></p>`],
   ['/두번양식', 틀('<form id="f"><button>신청하기</button></form><p id="끝"></p><script>f.onsubmit=e=>{e.preventDefault();fetch("/api/apply",{method:"POST",body:"x"}).then(()=>{document.getElementById("끝").innerHTML="<b id=됨>신청을 받았습니다</b>"})}</script>')],
+  // 스크립트로 그리는 앱. 열리고 몇 초는 빈 틀이 화면을 덮는다
+  ['/늦게뜨는앱', 틀(`<div id="덮개" style="position:fixed;inset:0;background:#fff;z-index:9"><h1>SYNK</h1></div>${바꾸는단추}<script>setTimeout(()=>document.getElementById("덮개").remove(),3500)</script>`)],
+  ['/틀속이야기', 틀('<iframe src="/늦게뜨는앱" title="이야기" style="width:100%;height:600px;border:0"></iframe>')],
   ['/바로접수', 틀('<form id="f" method="post" action="https://walk.example/apply"><button>신청하기</button></form><p id="끝"></p><script>f.onsubmit=()=>{f.querySelector("button").disabled=true;document.getElementById("끝").textContent="접수 화면으로 가는 중입니다"}</script>')],
   ['/틀양식', 틀('<iframe name="h" hidden></iframe><form id="f" method="post" action="/접수" target="h"><button>신청하기</button></form><p id="끝"></p><script>let 보냄=false;f.onsubmit=()=>보냄?false:(보냄=true);document.querySelector("iframe").onload=()=>{if(보냄)document.getElementById("끝").innerHTML="<b id=됨>신청을 받았습니다</b>"}</script>')],
   ['/양식', 틀('<form id="f"><input name="email" type="email"><button>신청하기</button></form><p id="끝" hidden>신청을 받았습니다</p><script>f.onsubmit=e=>{e.preventDefault();f.querySelector("button").disabled=true;fetch("/api/apply",{method:"POST",body:"x"}).then(r=>r.json()).then(j=>{if(j.번호===7){f.hidden=true;document.getElementById("끝").hidden=false}})}</script>')]]);
@@ -168,7 +171,7 @@ test('영어 화면에 남은 한국어와 덜 쓴 글과 두 번 보내지는 �
   if (브라우저없음) return t.skip(브라우저없음);
   const 양식 = { 걸음들: [{ 이름: '신청', 적기: { 'input[name=email]': 'walk@example.com' }, 누름: 'form button', 보냄: true, 나와: '#끝' }] };
   const 영어길 = (이름, 덧) => ({ 이름, 주소: { en: `${바탕}/${encodeURIComponent(이름)}` }, ...덧 });
-  const r = await 걷기(t, [영어길('영어'), 영어길('늦은접수', { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true }] }), 길('양식', 양식), ...['두번양식', '틀양식'].map((x) => 길(x, { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true, 나와: '#됨' }] })), 길('바로접수', { 폭: 1440, 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true }] }), 길('덜된글'), 길('잠깐503')], [390], { 답들: [{ 주소: '/api/apply$', 답: { 번호: 7 } }] });
+  const r = await 걷기(t, [영어길('영어'), 영어길('늦은접수', { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true }] }), 길('양식', 양식), ...['두번양식', '틀양식'].map((x) => 길(x, { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true, 나와: '#됨' }] })), 길('바로접수', { 폭: 1440, 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true }] }), 길('덜된글'), 길('잠깐503'), 길('늦게뜨는앱')], [390], { 답들: [{ 주소: '/api/apply$', 답: { 번호: 7 } }] });
   const 칸 = Object.fromEntries(r.칸.map((x) => [x.길, x]));
   assert.deepEqual(칸.영어.흠.map((x) => x.글), ['「지금 바로 문의하세요」']);
   assert.deepEqual(칸.덜된글.흠.map((x) => `${x.종류} ${x.글}`), ['덜 된 글 「TODO 소개 글 넣기」']);
@@ -177,6 +180,7 @@ test('영어 화면에 남은 한국어와 덜 쓴 글과 두 번 보내지는 �
   assert.ok(칸.양식.가로챔.some((x) => x.endsWith('/api/apply')));
   assert.deepEqual([칸.늦은접수.흠.map((x) => `${x.종류} ${x.글}`), 칸.늦은접수.가로챔.includes('POST https://walk.example/apply')], [[], true]);
   assert.deepEqual([칸.잠깐503.흠, 칸.잠깐503.서버], [[], []]);
+  assert.deepEqual([칸.늦게뜨는앱.흠.map((x) => `${x.종류} ${x.글}`), 칸.늦게뜨는앱.누름], [[], 1]);
   assert.deepEqual(닿은것, []);
 });
 
@@ -230,9 +234,10 @@ test('이 PC에서 띄운 화면은 날마다 견주는 기록에 남기지 않�
   fs.writeFileSync(상태, '{}');
   assert.equal(await main(['--지금']), 0);
   if (브라우저없음) return t.skip(브라우저없음);
-  assert.equal(await main(['--바뀐쪽', `${바탕}/${encodeURIComponent('꺼진그림')}`, '--폭', '390', '--시간', '90']), 0);
+  assert.equal(await main(['--바뀐쪽', ...['꺼진그림', '틀속이야기'].map((x) => `${바탕}/${encodeURIComponent(x)}`), '--폭', '390', '--시간', '90']), 0);
   const 줄들 = 말.mock.calls.map((c) => c.arguments[0]);
   assert.match(줄들.join('\n'), /목록에 없는 주소라 첫 화면과 누르기만 봤어요: 127\.0\.0\.1/);
+  assert.match(decodeURI(줄들.filter((x) => x.startsWith('하나도 눌러 보지 못한 곳')).join('\n')), /^[^:]+: 127\.0\.0\.1:\d+\/틀속이야기 폭 390$/);
   assert.match(줄들.filter((x) => x.startsWith('서버 사정')).join('\n'), /^\S+ \S+ \S+ http\S+ HTTP 503 외 같은 서버 2곳$/);
   assert.equal(fs.readFileSync(상태, 'utf8'), '{}');
   const [방] = fs.readdirSync(기록폴더()).filter((d) => d !== '상태.json');

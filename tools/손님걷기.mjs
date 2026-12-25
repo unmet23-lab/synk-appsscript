@@ -9,6 +9,7 @@
  * 걸을 길은 손님길.json에 있고, 화면 안에서 재는 눈은 lib/손님눈.mjs다. 움직임은 켠 채로 본다.
  * 주문, 문의, 가입은 보내지 않는다. 양식과 쓰기 요청(POST 같은 것)은 모두 브라우저에서 붙잡아 성공 꼴로 답하고 무엇을 붙잡았는지 적는다.
  * 화면이 스스로 부르는 GET은 자료 읽기와 가를 수 없어 그대로 나간다. GET 하나로 주문을 받는 화면은 길 목록에 넣지 않는다.
+ * 화면 속 틀(iframe) 안은 그 주소가 사는지만 본다. WORLD 첫머리의 서울행 이야기와 사전예약의 미리 해 보기가 그렇다.
  * 새로 깨진 것은 한 번 더 걸어 같은 자리에서 또 나올 때만 흠으로 친다. 503이나 끊김은 세 번 다시 보고 흠과 따로 적는다.
  * 화면에는 새로 깨진 것과 풀린 것만 낸다. 기록과 캡처는 %LOCALAPPDATA%/synk/손님걷기/에 남는다.
  * 끝 코드: 0 새로 깨진 것 없음, 1 있음, 2 쓰는 법이나 브라우저 문제.
@@ -259,7 +260,10 @@ class 걸음 {
   async 눌러보기() {
     const 시작 = this.page.url();
     const 언어것 = (x) => /^(언어[, ]*)?(kr|ko|kor|en|eng|mn|mon|한글|한국어|english|монгол( хэл)?)$/i.test(x.글);
-    const 것들 = (await this.눈('누를것들')).filter((x) => !안누를까닭(x, 시작)).sort((a, b) => 언어것(a) - 언어것(b)); // 언어를 바꾸면 그 뒤가 다른 화면이 된다
+    const 모으기 = async () => (await this.눈('누를것들')).filter((x) => !안누를까닭(x, 시작)).sort((a, b) => 언어것(a) - 언어것(b)); // 언어를 바꾸면 그 뒤가 다른 화면이 된다
+    let 것들 = await 모으기();
+    // 스크립트로 그리는 앱은 열린 뒤에도 한동안 누를 수 없는 빈 틀이다
+    for (let i = 0; i < 4 && this.남음() && !(await this.눈('누를수있나', 것들)); i += 1) { await 쉼(1500); 것들 = await 모으기(); }
     if (!것들.length && !(await this.눈('링크들')).length) await this.흠({ 종류: '누를 것이 없음', 글: '단추도 링크도 없다', 칸: { x: 0, y: 0, w: this.칸.폭, h: 200 } });
     const 바꾼것 = [], 그대로인것 = [], 처음글 = await this.눈('글지문');
     let 다녀옴 = 0, 다시엶 = 0;
@@ -724,8 +728,10 @@ export async function main(argv) {
   if (r.새것.some((x) => !x.처음봄 && 사는쪽.has(x.열쇠.split('|')[0]) && /안 열림|빈 화면|화면이 막힘|걸음이 끊김|눌러도 그대로|단추가 가림/.test(x.종류))) console.log('첫 화면이나 사는 길이 깨졌어요. 방금 내보낸 것 때문이면 node tools/되돌리기.js로 앞 판부터 되돌려 주세요.');
   const 목록밖 = 길들.filter((g) => g.목록밖).map((g) => g.이름);
   if (목록밖.length) console.log(`목록에 없는 주소라 첫 화면과 누르기만 봤어요: ${목록밖.join(', ')}`);
-  const 못본것 = Object.groupBy(o.전부 ? [] : r.칸.filter((x) => x.덜봄.length), (x) => x.덜봄.join(', '));
-  for (const [구간, 들] of Object.entries(못본것)) console.log(`시간이 모자라 다 못 본 것(--시간을 늘리면 봐요): ${구간}. ${들.map((x) => `${x.이름.split('|')[0]} 폭 ${x.이름.split('|')[2]}`).join(', ')}`);
+  const 볼것 = o.전부 ? [] : r.칸, 칸글 = (들) => 들.map((x) => `${x.이름.split('|')[0]} 폭 ${x.이름.split('|')[2]}`).join(', ');
+  for (const [구간, 들] of Object.entries(Object.groupBy(볼것.filter((x) => x.덜봄.length), (x) => x.덜봄.join(', ')))) console.log(`시간이 모자라 다 못 본 것(--시간을 늘리면 봐요): ${구간}. ${칸글(들)}`);
+  const 못누른것 = 볼것.filter((x) => !x.누름 && !x.덜봄.length && !x.못걸음 && !x.못엶 && !칸모음.get(x.이름)?.길.걸음들);
+  if (못누른것.length) console.log(`하나도 눌러 보지 못한 곳(화면 속 틀 안은 이 도구가 보지 못해요): ${칸글(못누른것)}`);
   const 덜본 = r.칸.filter((x) => x.덜봄.length || x.못걸음 || x.못엶).length;
   console.log(`걸은 칸 ${r.칸.length}${r.못간칸수 ? `(시간이 모자라 ${r.못간칸수}칸은 다음에)` : ''}${덜본 ? `, 다 보지 못한 칸 ${덜본}` : ''}, 링크 ${r.링크수}, 새로 나온 것 ${r.새것.length}, 풀린 것 ${r.풀린것.length}, 그대로인 것 ${r.그대로.length}, ${r.초}초. 기록 ${r.방}`);
   if (o.출력) 원자쓰기(o.출력, 영수증(r));

@@ -315,6 +315,7 @@ export function 심기() {
     if (!누를점(el) || 덮은것(el)) { el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); await 쉼(250); }
     return 덮은것(el) ? null : 누를점(el);
   }
+  const 누를수있나 = async (것들) => { for (const { 자리 } of 것들) if (await 누르기전(자리)) return true; return false; };
   /** 마우스를 올려 둔 채 누르기 직전에 부른다. */
   function 재기시작(자리) {
     const 지금 = performance.now();
@@ -469,7 +470,7 @@ export function 심기() {
   /** 이 쪽에서 갈 수 있는 곳 */
   const 링크들 = () => [...[...document.querySelectorAll('a[href]')].map((a) => ({ 주소: a.href, 글: 이름(a) })), ...[...document.querySelectorAll('iframe[src]')].map((f) => ({ 주소: f.src, 글: f.title || '끼운 화면' }))];
 
-  window.__손님눈 = { 둘러보기, 겉, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
+  window.__손님눈 = { 둘러보기, 겉, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 누를수있나, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
 }
 
 /** 그려진 그림에서 글줄마다, 글자색과 바탕이 거의 같은 조각의 몫을 잰다. 도우미 쪽(빈 화면)에서 돈다. */
