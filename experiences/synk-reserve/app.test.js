@@ -78,6 +78,7 @@ test('첫 화면(12-07 두 칸 판): SYNK WORLD · 몽글 앱 두 칸이 폼으�
     throw new Error(`${path.basename(f)}: 모르는 webp 머리 ${k}`);
   };
   const sizes = {
+    'name-card-mn.webp': [1080, 684],
     'world-drama.webp': [1296, 1728], 'mg-street.webp': [1024, 1536], 'mg-ga.webp': [183, 216], 'mg-bang.webp': [174, 216], 'mg-mongle.webp': [348, 355], 'solio-orb.webp': [576, 576],
     // 몽글의 하루 띠의 동네 길(panels/mongle-street.py)
     'ms-street.webp': [900, 1350], 'ms-mongle.webp': [158, 132], 'ms-ga.webp': [124, 114], 'ms-bang.webp': [121, 123], 'ms-ppang.webp': [115, 106], 'ms-kkot.webp': [104, 111],
@@ -87,6 +88,7 @@ test('첫 화면(12-07 두 칸 판): SYNK WORLD · 몽글 앱 두 칸이 폼으�
   for (const m of html.matchAll(/<img [^>]*src="img\/([^"]+)" width="(\d+)" height="(\d+)"/g)) assert.deepEqual(sizes[m[1]], [+m[2], +m[3]], `${m[1]} 크기 속성`);
   for (const m of html.matchAll(/"img\/([^"]+)"/g)) assert.ok(sizes[m[1]], `부르는 그림 ${m[1]}`);
   assert.ok(fs.statSync(path.join(__dirname, 'src/img/ms-street.webp')).size < 180 * 1024, 'ms-street.webp 크기');
+  assert.ok(fs.statSync(path.join(__dirname, 'src/img/name-card-mn.webp')).size < 60 * 1024, 'name-card-mn.webp 크기');
   // WORLD 칸은 드라마 촬영 장면 한 장이다(12-07 유호님 「한눈에 k드라마 주인공이되어서 … 영화도 찍는 이런 컨셉」). 그림 설명은 화면 언어를 따라간다.
   assert.match(html, /<img class="pn-w-shot" src="img\/world-drama\.webp" width="1296" height="1728" alt="[^"]+" data-t-attr="alt:worldAlt"/);
   // 첫 화면 칸에는 영상이 없다(앱 녹화는 아래 WORLD 띠의 휴대폰 틀 하나에만).
@@ -255,6 +257,126 @@ test('들어온 곳: 짧은 영소문자 이름만, 아니면 direct', () => {
   assert.equal(A.fromKey('?from=<script>'), 'direct');
   assert.equal(A.fromKey('?from=' + 'a'.repeat(41)), 'direct');
   assert.equal(A.fromKey(''), 'direct');
+});
+
+test('이름 카드 칸은 머리말에서 로고 줄 바로 앞에 숨겨 두고 꼬리 없는 주소로 연결한다', () => {
+  const html = readLf('src/index.html').replace(/<!--[\s\S]*?-->/g, '');
+  const head = chunkIn(html, '<header class="rs-head">', '</header>');
+  assert.ok(html.indexOf('</header>') < html.indexOf('<div class="tri">'));
+  assert.equal(html.match(/id="rs-name-card-panel"/g)?.length, 1);
+  const panel = head.match(/<a ([^>]*\bid="rs-name-card-panel"[^>]*)>([\s\S]*?)<\/a>\s*<div class="rs-nav">/);
+  assert.ok(panel, '이름 카드 칸 바로 다음에 로고 줄이 온다');
+  const [, attrs, body] = panel;
+  assert.match(attrs, /\bclass="rs-nc"/); // .tri의 .pn으로 다루지 않는다.
+  assert.match(attrs, /\bhref="https:\/\/synk\.im\/korean\/name\/"/);
+  assert.match(attrs, /\blang="mn"/);
+  assert.match(attrs, /(?:^|\s)hidden(?:\s|$)/);
+  assert.match(body, /<span class="rs-nc-k">\s*<span>Хангыль нэрийн карт<\/span>\s*<span class="arr" aria-hidden="true">→<\/span>\s*<\/span>/);
+  assert.match(body, /<strong class="rs-nc-t">Өөрийн нэрийг солонгос үсгээр<\/strong>/);
+  assert.match(body, /<img class="rs-nc-img" src="img\/name-card-mn\.webp" width="1080" height="684" alt="" loading="lazy" decoding="async"/);
+  const css = readLf('src/reserve.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/\.rs-nc\s*\{([^{}]*)\}/g)].map(m => m[1]).join('\n');
+  assert.match(rules, /border-radius\s*:\s*26px\b/);
+  assert.match(css, /\.rs-nc\[hidden\]\s*\{[^}]*display\s*:\s*none\b/);
+  assert.doesNotMatch(rules, /animation|gradient|text-decoration\s*:\s*[^;]*underline/i);
+});
+
+test('이름 카드 칸과 띠는 들어온 곳, 언어와 쪽에 따라 하나만 보이거나 둘 다 숨는다', () => {
+  for (const [from, mnPanel, mnRibbon] of [
+    ['ig-synkmn', true, false], ['ig-reels', true, false], ['ig-', true, false],
+    ['direct', false, true], ['synk-mn', false, true], ['ig', false, true],
+    ['other-ig-reels', false, true], [null, false, true], ['name-hangul', false, false],
+  ]) {
+    for (const lang of ['mn', 'ko', 'en']) for (const page of ['main', 'solio']) {
+      const shown = [A.showNameCardPanel(lang, from, page), A.showNameCardRibbon(lang, from, page)];
+      assert.deepEqual(shown, lang === 'mn' && page === 'main' ? [mnPanel, mnRibbon] : [false, false],
+        [lang, from, page].join('/'));
+    }
+  }
+});
+
+function nameCardFixture({ href = 'https://synk.im/reserve/?from=ig-synkmn&lang=mn', doc = {}, storage, visit = {}, fail = false } = {}) {
+  const loads = [], posts = [], data = new Map();
+  storage ??= { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  const win = { location: { href }, sessionStorage: storage };
+  const visitAsset = '/assets/v10/visit-count.js?v=test';
+  const mod = {
+    FORM: { action: 'https://example.test/record', record: 'entry.test' },
+    pageOf: url => new URL(url).pathname, counting: (w, d) => w === win && d === doc, ...visit,
+  };
+  const load = async url => {
+    loads.push(url);
+    if (fail) throw new Error('offline');
+    return mod;
+  };
+  const post = async (url, options) => { posts.push({ url, options }); };
+  const create = () => A.createNameCardTracker({
+    doc, win, visitAsset, load, post, fetch: post, getHref: () => href, href, storage, sessionStorage: storage,
+  });
+  return { create, loads, posts, data, visitAsset };
+}
+
+// warm이 Promise를 돌려주지 않는 경우에도 load의 후속 처리가 끝난 뒤 판정한다.
+async function finishWarm(...calls) {
+  await Promise.all(calls);
+  await new Promise(setImmediate);
+}
+
+test('synk.im 밖에서는 이름 카드 방문 자산을 받거나 누름을 보내지 않는다', async () => {
+  for (const href of ['http://localhost/reserve/', 'https://evil-synk.im/reserve/']) {
+    const f = nameCardFixture({ href }), tracker = f.create();
+    await finishWarm(tracker.warm());
+    assert.equal(tracker.send(), 'skip', href);
+    assert.deepEqual(f.loads, []);
+    assert.deepEqual(f.posts, []);
+  }
+});
+
+test('이름 카드 방문 자산은 한 번만 받고 같은 탭에서 열기는 익명으로 한 번만 보낸다', async () => {
+  const f = nameCardFixture(), tracker = f.create();
+  assert.equal(tracker.send(), 'skip');
+  assert.deepEqual(f.posts, []);
+  await finishWarm(tracker.warm(), tracker.warm());
+  assert.deepEqual(f.loads, [f.visitAsset]);
+  assert.equal(tracker.send(), 'sent');
+  assert.equal(f.posts.length, 1);
+  const { url, options } = f.posts[0];
+  assert.equal(url, 'https://example.test/record');
+  const { body, ...request } = options;
+  assert.deepEqual(request, { method: 'POST', mode: 'no-cors', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer' });
+  assert.ok(body instanceof URLSearchParams);
+  assert.deepEqual([...body.keys()], ['entry.test']);
+  assert.deepEqual(JSON.parse(body.get('entry.test')), { 판: 'action-v1', 쪽: '/reserve/', 행동: 'reserve_name_card_open' });
+  assert.equal(f.data.get('synk.reserve.name_card_open.sent'), '1');
+  assert.equal(tracker.send(), 'skip');
+  const back = f.create();
+  await finishWarm(back.warm());
+  assert.equal(back.send(), 'skip');
+  assert.equal(f.posts.length, 1);
+});
+
+test('탭 저장소를 읽거나 쓸 수 없어도 이름 카드 열기를 한 번 보낸다', async () => {
+  const blocked = () => { throw new Error('blocked'); };
+  const f = nameCardFixture({ storage: { getItem: blocked, setItem: blocked } }), tracker = f.create();
+  await finishWarm(tracker.warm());
+  assert.equal(tracker.send(), 'sent');
+  assert.equal(tracker.send(), 'skip');
+  assert.equal(f.posts.length, 1);
+});
+
+test('방문 자산을 받기 전이나 받지 못했을 때, 방문을 세지 않는 화면에서는 이름 카드 열기를 보내지 않는다', async () => {
+  for (const opts of [
+    { fail: true }, { doc: { prerendering: true } }, { visit: { counting: () => false } },
+    { visit: { pageOf: () => '/korean/name/' } }, { visit: { FORM: { record: 'entry.test' } } },
+    { visit: { FORM: { action: 'https://example.test/record' } } },
+  ]) {
+    const f = nameCardFixture(opts), tracker = f.create();
+    await finishWarm(tracker.warm());
+    if (opts.fail) assert.deepEqual(f.loads, [f.visitAsset]);
+    assert.equal(tracker.send(), 'skip');
+    assert.deepEqual(f.posts, []);
+    assert.equal(f.data.size, 0);
+  }
 });
 
 test('해 보기 단추는 1회용 체험으로 간다(11-25 유호님 「1회성으로 플레이할수있게」): 언어와 들어온 곳을 이어 주고 WORLD 앱으로 바로 보내지 않는다', async () => {
@@ -1348,12 +1470,12 @@ test('재검수(reserve-live-final-20261209-r4 · r5) GA1 · GA2: 멈춘 채 날
   assert.equal(f.state.errors.consent, 'errConsent');
 });
 
-test('재검수(reserve-live-final-20261209-r2) GA1 · GA5: 빌드에 필요한 새 그림 16장과 화면 점검 스크립트 둘이 모두 존재하고 Git에 추적된다', () => {
+test('재검수(reserve-live-final-20261209-r2) GA1 · GA5: 빌드에 필요한 새 그림 17장과 화면 점검 스크립트 둘이 모두 존재하고 Git에 추적된다', () => {
   const build = readLf('build.mjs');
   const m = build.match(/const MEDIA = \[([^\]]+)\]/);
   assert.ok(m, 'build.mjs MEDIA 목록');
   const media = [...m[1].matchAll(/'([^']+)'/g)].map(x => `src/img/${x[1]}`);
-  assert.equal(media.length, 16);
+  assert.equal(media.length, 17);
   const required = [...media, 'src/solio-orb.py', 'panels/README.md', 'qa/두칸.cjs', 'qa/띠.cjs'];
   for (const rel of required) {
     assert.ok(fs.existsSync(path.join(__dirname, rel)), `파일 없음: ${rel}`);

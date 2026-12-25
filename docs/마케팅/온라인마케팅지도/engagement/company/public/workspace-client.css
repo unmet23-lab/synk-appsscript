@@ -1642,7 +1642,7 @@ html.v6 .synk-workspace .v6-more{display:none}
   html.v6 .synk-workspace .v6-msg.is-src:not(.is-open):not(.is-fit) .v6-msg-b>p+p::before{content:" "}
   html.v6 .synk-workspace .v6-more{display:inline-flex;align-items:center;height:28px;margin:4px 0 0;padding:0;border:0;background:none;box-shadow:none;color:var(--v6-mute);font:700 13px/1 var(--cl-font);cursor:pointer}
   html.v6 .synk-workspace .v6-more:hover{color:var(--v6-ink)}
-  html.v6 .synk-workspace .v6-pad[data-v6="inquiry"] .v6-flow>.v6-sys{display:none}
+  html.v6 .synk-workspace .v6-pad[data-v6="inquiry"] .v6-flow>.v6-sys:not(.is-keep){display:none}
   html.v6 .synk-workspace .v6-msg.has-mail .v6-msg-sub{display:none}
   /* 작성기는 한 단 밝은 면으로 읽는 글과 가른다 */
   html.v6 .synk-workspace .ws-inbox[data-detail="open"] .ws-dpad>.ws-dock:has(>.ws-reply){background:var(--v6-pane)}

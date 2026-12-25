@@ -17,8 +17,8 @@ export const LANG_BUTTONS = Object.freeze([
 export const SITE_ORIGIN = 'https://synk.im';
 export const PAGE_PATH = '/path/partners/';
 export const LOBBY_PATH = '/path/vr/';
-export const RESERVE_PATH = '/reserve/path/';
-export const RESERVE_FROM = 'path-partners';
+// 기관 담당자의 신청은 학생용 사전예약이 아니라 문의 양식으로 잇는다. ask/index.html이 유형을 고르고 적을 칸을 채워 연다.
+export const ASK_PATH = '/path/partners/ask/';
 
 export const CARDS = Object.freeze([
   { id: 'hotel', href: '/path/workday/', img: 'assets/cards/hotel.webp' },
@@ -321,11 +321,11 @@ export const COPY = Object.freeze({
     benefits: [
       { title: '장비 부담 0원', body: '고가 VR 헤드셋이나 전용 앱 설치 없이 교실 PC, 태블릿, 학생 스마트폰 웹 브라우저에서 링크나 QR 한 번으로 바로 열립니다.' },
       { title: '6개국어 동시 수업', body: '한국어, 몽골어, 영어, 베트남어, 중국어, 우즈베크어 힌트 자막을 각자 기기에서 즉시 전환해 다국적 반을 한 번에 지도합니다.' },
-      { title: '실제 인물 음성과 말하기', body: '기계 음성이 아닌 실제 출연진의 현장 음성과 영상으로 0.8배속 따라 말하기, 블라인드 듣기 퀴즈, 직접 말로 응대하는 실전 연습까지 이어집니다.' },
+      { title: '일터 장면으로 듣고 말하기', body: 'SYNK가 만든 가상 인물이 한국 일터에서 쓰는 말씨로 말을 건넵니다. 0.8배속 따라 말하기, 블라인드 듣기 퀴즈, 직접 말로 응대하는 실전 연습까지 이어집니다.' },
       { title: '개인정보 없는 교실 운영', body: '학생 계정 가입이나 음성 서버 업로드 없이 브라우저 안에서만 완주 도장과 체험 기록 카드를 만들어 반 단체방 과제로 바로 확인할 수 있습니다.' }
     ],
-    audioSectionTitle: '일터 현장 음성 미리 듣기',
-    audioSectionSub: '기계 합성음이 아닌 실제 출연진의 생생한 현장 한국어 억양을 1.0배속과 0.8배속으로 확인하세요.',
+    audioSectionTitle: '일터 장면 음성 미리 듣기',
+    audioSectionSub: '한국 일터의 말씨를 살린 가상 인물의 목소리를 1.0배속과 0.8배속으로 들어 보세요.',
     audioPlay: '재생',
     audioStop: '정지',
     audioSlow: '0.8배속',
@@ -359,7 +359,7 @@ export const COPY = Object.freeze({
     steps: [
       { title: '1. 8개 실사 체험 직접 확인', body: '지금 이 페이지에서 담당 선생님과 상담 직원이 스마트폰이나 PC로 직접 체험해 봅니다.' },
       { title: '2. 무상 시범 수업과 부스 키트 적용', body: '로비의 교실 수업 워크시트와 박람회 포스터를 인쇄해 실제 반이나 설명회 부스에서 바로 써 봅니다.' },
-      { title: '3. 2027년 2월 정식 출시 기관 우선 안내', body: '사전 문의를 남기시면 2027년 2월 정식 출시와 함께 기관 전용 계정 및 신규 일터 소식을 가장 먼저 안내합니다.' }
+      { title: '3. 새 일터 체험과 수업 자료 소식 먼저 받기', body: '문의를 남겨 주시면 새 일터 체험과 수업 자료가 나오는 대로 먼저 알려 드립니다.' }
     ],
     qrTitle: '스마트폰 카메라로 스캔해 바로 열어 보세요',
     qrLobbyLabel: '학생 체험 로비 바로 열기',
@@ -389,11 +389,11 @@ export const COPY = Object.freeze({
     benefits: [
       { title: 'Төхөөрөмжийн зардал 0', body: 'Үнэтэй VR дуулга, тусгай апп суулгахгүйгээр ангийн компьютер, таблет, оюутны ухаалаг утасны хөтчөөс холбоос эсвэл QR-ээр шууд нээгдэнэ.' },
       { title: '6 хэлээр зэрэг хичээллэх', body: 'Солонгос, монгол, англи, вьетнам, хятад, узбек хэлний зөвлөмж хадмалыг тус бүр өөрийн төхөөрөмж дээр шууд сольж, олон үндэстний ангийг нэг дор заана.' },
-      { title: 'Жинхэнэ хүний дуу хоолой ба ярих дасгал', body: 'Машины дуу биш, жинхэнэ жүжигчдийн газар дээрх дуу хоолой, бичлэгээр 0.8 хурдаар дагаж ярих, сохор сонсгол асуулт, өөрийн яриагаар үйлчлэх бодит дасгал хүртэл үргэлжилнэ.' },
+      { title: 'Ажлын байрны үзэгдлээр сонсож, ярих дасгал', body: 'SYNK-ийн бүтээсэн виртуал дүрүүд Солонгосын ажлын байранд хэрэглэдэг хэллэгээр ярина. Дараа нь 0.8 хурдаар дагаж ярих, харалгүй сонсох сорил, өөрөө ярьж үйлчлэх бодит дасгал үргэлжилнэ.' },
       { title: 'Хувийн мэдээлэлгүй ангийн ажиллагаа', body: 'Оюутны бүртгэл, дууг сервер рүү илгээх шаардлагагүй. Хөтөч дотроо л дуусгасан тамга, туршлагын картыг үүсгэж, ангийн групп чатад даалгавар болгон шууд шалгана.' }
     ],
-    audioSectionTitle: 'Бодит ажлын байрны үзэгдлийн дууг урьдчилан сонсох',
-    audioSectionSub: 'Машины нийлэг дуу биш, жинхэнэ жүжигчдийн газар дээрх солонгос аялгыг 1.0 болон 0.8 хурдаар шууд сонсоорой.',
+    audioSectionTitle: 'Ажлын байрны үзэгдлийн дууг урьдчилан сонсох',
+    audioSectionSub: 'Солонгосын ажлын байрны ярианы аялгыг тусгасан виртуал дүрүүдийн дуу хоолойг 1.0 болон 0.8 хурдаар сонсоорой.',
     audioPlay: 'Тоглуулах',
     audioStop: 'Зогсоох',
     audioSlow: '0.8 хурд',
@@ -427,7 +427,7 @@ export const COPY = Object.freeze({
     steps: [
       { title: '1. 8 бодит туршлагыг өөрөө үзэх', body: 'Энэ хуудаснаас хариуцсан багш, зөвлөх ажилтан ухаалаг утас эсвэл компьютерээр өөрөө туршиж үзнэ.' },
       { title: '2. Үнэгүй туршилтын хичээл ба лангууны багц', body: 'Лоббигийн ангийн даалгаврын хуудас, үзэсгэлэнгийн зурагт хуудсыг хэвлэж, бодит анги эсвэл танилцуулгын лангуунд шууд хэрэглэнэ.' },
-      { title: '3. 2027 оны 2-р сарын албан ёсны нээлтэд байгууллагад түрүүлж мэдэгдэнэ', body: 'Урьдчилан хүсэлт үлдээвэл 2027 оны 2-р сард албан ёсоор нээгдэхэд байгууллагын бүртгэл, нэмэлт ажлын байрны мэдээг хамгийн түрүүнд хүргэнэ.' }
+      { title: '3. Шинэ туршлага, хичээлийн материалын мэдээг түрүүлж авах', body: 'Хүсэлтээ үлдээвэл ажлын байрны шинэ туршлага, хичээлийн материал гармагц танд түрүүлж мэдэгдэнэ.' }
     ],
     qrTitle: 'Утасны камераар шууд нээгээрэй',
     qrLobbyLabel: 'Оюутны туршлагын лоббиг нээх',
@@ -457,11 +457,11 @@ export const COPY = Object.freeze({
     benefits: [
       { title: 'No equipment cost', body: 'No expensive VR headset or dedicated app. It opens from one link or QR code in the web browser of a classroom PC, a tablet or a student phone.' },
       { title: 'One class, six languages', body: 'Each student switches hint subtitles in Korean, Mongolian, English, Vietnamese, Chinese or Uzbek on their own device, so one teacher can guide a multinational class at once.' },
-      { title: 'Real voices and real speaking', body: 'Students hear real cast members on location, not machine voices, then shadow at 0.8x speed, take blind listening quizzes and answer customers out loud.' },
+      { title: 'Workplace listening and speaking', body: 'Virtual characters created by SYNK speak the way people do at Korean workplaces. Students shadow them at 0.8x speed, take blind listening quizzes and answer customers out loud.' },
       { title: 'A classroom with no personal data', body: 'No student accounts and no voice uploads to a server. Completion stamps and activity cards are made inside the browser, ready to check as homework in the class group chat.' }
     ],
-    audioSectionTitle: 'Listen to real workplace scenes',
-    audioSectionSub: 'Hear the on-location Korean of real cast members, not synthetic voices, at 1.0x and 0.8x speed.',
+    audioSectionTitle: 'Preview the workplace scene audio',
+    audioSectionSub: 'Hear virtual characters speak the Korean used at work, at 1.0x and 0.8x speed.',
     audioPlay: 'Play',
     audioStop: 'Stop',
     audioSlow: '0.8x speed',
@@ -495,7 +495,7 @@ export const COPY = Object.freeze({
     steps: [
       { title: '1. Try all 8 live scenes', body: 'Teachers and advisors open them from this page on a phone or PC and try them first hand.' },
       { title: '2. Run a free trial class and booth kit', body: 'Print the lobby class worksheets and fair posters and use them in a real class or info session booth.' },
-      { title: '3. Priority notice for the February 2027 launch', body: 'Leave an early inquiry and we will tell you first about institution accounts and new workplaces when we launch in February 2027.' }
+      { title: '3. Hear first about new scenes and class materials', body: 'Leave an inquiry and we will let you know first when new workplace scenes and class materials come out.' }
     ],
     qrTitle: 'Open with your phone camera',
     qrLobbyLabel: 'Open the student lobby',
@@ -525,11 +525,11 @@ export const COPY = Object.freeze({
     benefits: [
       { title: 'Không tốn chi phí thiết bị', body: 'Không cần kính VR đắt tiền hay ứng dụng riêng. Chỉ một đường link hoặc mã QR là mở được trên trình duyệt của máy tính lớp học, máy tính bảng và điện thoại sinh viên.' },
       { title: 'Một lớp, sáu ngôn ngữ', body: 'Mỗi em tự chuyển phụ đề gợi ý tiếng Hàn, Mông Cổ, Anh, Việt, Trung hoặc Uzbek trên thiết bị của mình, giúp giáo viên hướng dẫn lớp đa quốc tịch cùng lúc.' },
-      { title: 'Giọng người thật và luyện nói', body: 'Không phải giọng máy mà là giọng và video của diễn viên thật tại hiện trường, tiếp nối bằng nói đuổi tốc độ 0.8, câu đố nghe không nhìn và luyện trả lời khách bằng lời nói.' },
+      { title: 'Nghe và nói trong cảnh làm việc', body: 'Các nhân vật ảo do SYNK tạo ra trò chuyện theo lối nói thường dùng tại nơi làm việc ở Hàn Quốc. Sinh viên nói đuổi ở tốc độ 0.8, làm câu đố nghe không nhìn và luyện trả lời khách bằng lời nói.' },
       { title: 'Lớp học không cần thông tin cá nhân', body: 'Không đăng ký tài khoản sinh viên, không tải giọng nói lên máy chủ. Con dấu hoàn thành và thẻ trải nghiệm được tạo ngay trong trình duyệt để kiểm tra bài tập qua nhóm chat của lớp.' }
     ],
-    audioSectionTitle: 'Nghe thử giọng trong cảnh làm việc thật',
-    audioSectionSub: 'Không phải giọng tổng hợp mà là ngữ điệu tiếng Hàn tại hiện trường của diễn viên thật, nghe ngay ở tốc độ 1.0 và 0.8.',
+    audioSectionTitle: 'Nghe thử giọng nói trong cảnh làm việc',
+    audioSectionSub: 'Nghe các nhân vật ảo nói tiếng Hàn theo lối nói ở nơi làm việc Hàn Quốc, ở tốc độ 1.0 và 0.8.',
     audioPlay: 'Phát',
     audioStop: 'Dừng',
     audioSlow: 'Tốc độ 0.8',
@@ -563,7 +563,7 @@ export const COPY = Object.freeze({
     steps: [
       { title: '1. Tự xem 8 trải nghiệm thực cảnh', body: 'Giáo viên phụ trách và tư vấn viên mở ngay từ trang này trên điện thoại hoặc máy tính để tự trải nghiệm.' },
       { title: '2. Áp dụng lớp học thử miễn phí và bộ gian hàng', body: 'In phiếu bài tập lớp học và áp phích hội chợ trong sảnh để dùng ngay trong lớp thật hoặc gian hội thảo.' },
-      { title: '3. Ưu tiên báo tin khi ra mắt chính thức tháng 2 năm 2027', body: 'Để lại yêu cầu trước, chúng tôi sẽ báo sớm nhất về tài khoản tổ chức và nơi làm việc mới khi ra mắt chính thức vào tháng 2 năm 2027.' }
+      { title: '3. Nhận tin sớm về trải nghiệm và tài liệu mới', body: 'Chỉ cần để lại yêu cầu, chúng tôi sẽ báo tin sớm nhất khi có trải nghiệm nơi làm việc mới và tài liệu lớp học mới.' }
     ],
     qrTitle: 'Mở ngay bằng camera điện thoại',
     qrLobbyLabel: 'Mở sảnh trải nghiệm cho sinh viên',
@@ -593,11 +593,11 @@ export const COPY = Object.freeze({
     benefits: [
       { title: '设备费用为零', body: '无需昂贵的 VR 头显或专用应用，教室电脑、平板和学生手机的网页浏览器扫一次 QR 或点一次链接即可打开。' },
       { title: '一堂课六种语言', body: '韩语、蒙古语、英语、越南语、中文、乌兹别克语提示字幕可在各自设备上即时切换，一位老师就能同时带好多国籍班级。' },
-      { title: '真人声音与开口练习', body: '不是机器声音，而是真实演员的现场声音与影像，接着进行 0.8 倍速跟读、盲听小测验，以及亲口应对顾客的实战练习。' },
+      { title: '在职场场景中练习听说', body: 'SYNK 制作的虚拟人物用韩国职场的说话方式与学生对话，接着是 0.8 倍速跟读、盲听小测验和亲口应对顾客的实战练习。' },
       { title: '不收集个人信息的课堂', body: '无需学生注册账号，也不把声音上传到服务器。完成印章和体验记录卡只在浏览器内生成，可直接在班级群里作为作业查看。' }
     ],
-    audioSectionTitle: '先听一听真实职场场景的声音',
-    audioSectionSub: '不是合成语音，而是真实演员在现场的韩语语调，可用 1.0 倍速和 0.8 倍速立即试听。',
+    audioSectionTitle: '先听一听职场场景的声音',
+    audioSectionSub: '虚拟人物说的是韩国职场里使用的韩语，可用 1.0 倍速和 0.8 倍速立即试听。',
     audioPlay: '播放',
     audioStop: '停止',
     audioSlow: '0.8 倍速',
@@ -631,7 +631,7 @@ export const COPY = Object.freeze({
     steps: [
       { title: '1. 亲自打开 8 个实景体验', body: '负责老师和咨询人员现在就可以在本页用手机或电脑亲自体验。' },
       { title: '2. 免费试听课与展位套件', body: '打印大厅里的课堂作业单和展会海报，直接用于真实班级或说明会展位。' },
-      { title: '3. 2027 年 2 月正式上线时机构优先通知', body: '提前留下咨询，2027 年 2 月正式上线时我们会第一时间告知机构账号和新增职场的消息。' }
+      { title: '3. 第一时间了解新体验与课堂教学资料', body: '留下咨询后，新的职场体验和课堂教学资料一推出，我们就会最先通知您。' }
     ],
     qrTitle: '用手机相机直接打开',
     qrLobbyLabel: '打开学生体验大厅',
@@ -661,11 +661,11 @@ export const COPY = Object.freeze({
     benefits: [
       { title: 'Uskuna xarajati yoʻq', body: 'Qimmat VR shlem yoki maxsus ilova kerak emas. Sinf kompyuteri, planshet va talaba smartfoni brauzerida bitta havola yoki QR orqali darhol ochiladi.' },
       { title: 'Bir sinf, olti til', body: 'Koreys, moʻgʻul, ingliz, vyetnam, xitoy va oʻzbek tilidagi yordam yozuvlarini har kim oʻz qurilmasida darhol almashtiradi, oʻqituvchi koʻp millatli sinfni birga olib boradi.' },
-      { title: 'Haqiqiy ovoz va gapirish mashqi', body: 'Mashina ovozi emas, haqiqiy aktyorlarning joyida yozilgan ovozi va videosi bilan 0.8 tezlikda takrorlash, koʻrmasdan tinglash testi va mijozga ogʻzaki javob berish mashqi davom etadi.' },
+      { title: 'Sahnalarda tinglash va gapirish', body: 'SYNK yaratgan virtual qahramonlar Koreya ish joylarida ishlatiladigan nutq uslubida gapiradi. Soʻng 0.8 tezlikda takrorlash, koʻrmasdan tinglash testi va mijozga ogʻzaki javob berish mashqi davom etadi.' },
       { title: 'Shaxsiy maʼlumotsiz sinf', body: 'Talaba hisobi ham, ovozni serverga yuklash ham yoʻq. Tugatish muhrlari va tajriba kartalari faqat brauzer ichida yaratiladi va sinf guruh chatida uy vazifasi sifatida darhol tekshiriladi.' }
     ],
-    audioSectionTitle: 'Haqiqiy ish joyi sahnasi ovozini oldindan tinglang',
-    audioSectionSub: 'Sintetik ovoz emas, haqiqiy aktyorlarning joyidagi koreyscha ohangini 1.0 va 0.8 tezlikda darhol eshiting.',
+    audioSectionTitle: 'Ish joyi sahnasi ovozini oldindan tinglang',
+    audioSectionSub: 'Virtual qahramonlarning Koreya ish joylariga xos koreyscha nutqini 1.0 va 0.8 tezlikda tinglang.',
     audioPlay: 'Ijro etish',
     audioStop: 'Toʻxtatish',
     audioSlow: '0.8 tezlik',
@@ -699,7 +699,7 @@ export const COPY = Object.freeze({
     steps: [
       { title: '1. 8 ta jonli sahnani oʻzingiz koʻring', body: 'Masʼul oʻqituvchi va maslahatchi xodim shu sahifadan smartfon yoki kompyuterda oʻzi sinab koʻradi.' },
       { title: '2. Bepul sinov darsi va stend toʻplami', body: 'Lobbidagi sinf ish varaqlari va koʻrgazma plakatlarini chop etib, haqiqiy sinf yoki taqdimot stendida darhol ishlating.' },
-      { title: '3. 2027-yil fevraldagi rasmiy ishga tushirishda muassasalarga birinchi xabar', body: 'Oldindan soʻrov qoldirsangiz, 2027-yil fevralda rasmiy ishga tushganda muassasa hisobi va yangi ish joylari haqida birinchi boʻlib xabar beramiz.' }
+      { title: '3. Yangi sahnalar va dars materiallaridan birinchi boʻlib xabardor boʻling', body: 'Soʻrov qoldirsangiz, yangi ish joyi sahnalari va dars materiallari chiqishi bilan sizga birinchi boʻlib xabar beramiz.' }
     ],
     qrTitle: 'Telefon kamerasi bilan darhol oching',
     qrLobbyLabel: 'Talabalar lobbisini ochish',
@@ -726,8 +726,7 @@ export function withLang(href, lang) {
 }
 
 export function reserveHref(lang) {
-  const l = pickLang(lang) === DEFAULT_LANG ? 'ko' : 'en';
-  return `${RESERVE_PATH}?from=${RESERVE_FROM}&lang=${l}`;
+  return withLang(ASK_PATH, lang);
 }
 
 /** Every link the page sets, keyed by data-link name. */

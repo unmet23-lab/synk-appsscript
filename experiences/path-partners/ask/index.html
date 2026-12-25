@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYNK 기관 문의</title>
+<meta name="robots" content="noindex">
+<meta name="synk-visit-scope" content="excluded">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
+<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">
+<script>
+// 대학과 유학원 담당자의 신청을 문의 양식으로 잇는다. 유형을 미리 고르고 적을 칸을 채워 연다.
+// KIND는 양식의 「문의 유형」 보기와 글자까지 같아야 골라진다(\u00b7은 가운뎃점). 양식의 유형을 바꾸면 여기도 함께 바꾼다.
+(function () {
+  var FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform';
+  var KIND = 'PATH \u00b7 유학\u00b7취업 연계';
+  var LINES = {
+    ko: '[기관 시범 수업과 안내 신청]\n기관 이름: \n원하는 수업과 인원: \n희망 시기: \n',
+    mn: '[Байгууллагадаа туршилтын хичээл авах хүсэлт]\nБайгууллагын нэр: \nСонирхож буй хичээл, оролцогчийн тоо: \nХичээл авах хугацаа: \n',
+    en: '[Trial class and info request for institutions]\nInstitution: \nClass and group size: \nPreferred dates: \n'
+  };
+  var lang = '';
+  try { lang = (new URLSearchParams(location.search).get('lang') || 'ko').toLowerCase(); } catch (e) { lang = 'ko'; }
+  var text = LINES[lang] || LINES.en;
+  location.replace(FORM + '?usp=pp_url&entry.1425474537=' + encodeURIComponent(KIND) + '&entry.1372278933=' + encodeURIComponent(text));
+})();
+</script>
+<style>body{margin:0;padding:48px 24px;font:500 17px/1.6 system-ui,-apple-system,sans-serif;color:#0a0a0a;background:#ffffff}main{max-width:520px;margin:0 auto}h1{font-size:22px;margin:0 0 12px}a{color:#0a0a0a;font-weight:700}</style>
+</head>
+<body>
+<main>
+<h1>SYNK 기관 문의</h1>
+<p><a href="https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/viewform">문의 양식 열기 →</a></p>
+</main>
+</body>
+</html>

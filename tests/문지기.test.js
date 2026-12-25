@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const 문지기 = require('../tools/문지기.js');
 
 const 뿌리 = path.resolve(__dirname, '..');
@@ -53,7 +54,18 @@ test('비밀키 찾기: 진짜 꼴은 잡고, 견본 값과 화면에 실어도 
   assert.deepEqual(문지기.열쇠찾기(['AIza', 'x'.repeat(35)].join('')), []);
   // 무작위로 만든 열쇠에도 abcdef나 12345 같은 짧은 글은 나온다. 그것만으로 견본이라 하지 않는다
   assert.deepEqual(문지기.열쇠찾기(['gh', 'p_', 'Zq12345RmabcdefKtWv7Pn2LmT8sRb4Yc6XoUj'].join('')).map((x) => x.이름), ['GitHub 표']);
+  assert.deepEqual(문지기.열쇠찾기(['AI', 'zaagjEXAwVaGlUQLtMgGGMFCzVf-9jyjEYHJH'].join('')).map((x) => x.이름), ['Google API 열쇠']); // 붙임표 앞이 모두 글자여도 거기까지가 이름표는 아니다
   assert.deepEqual(문지기.열쇠찾기(['sk', '-ant-', 'test-Zq83RmKtWv7Pn2LmT8sRb4Yc6XoUj'].join('')), []);
+  // 다른 글자가 앞뒤에 바로 붙은 열쇠: 텔레그램 주소의 bot, 글자로 적은 줄바꿈과 따옴표와 색, PowerShell 5의 >>가 줄바꿈 없이 끝난 파일에 이어 적은 UTF-16 글
+  const 봇 = ['7483920156', ':AA', 'Hk3Jq9ZxWv7Pn2LmT8sRb4Yc6XoUjHf5G'].join(''), 이은 = (글) => String(Buffer.concat([Buffer.from(`KEY=${가짜열쇠}`), Buffer.from(글, 'utf16le')]));
+  for (const [글, 이름] of [
+    [`https://api.telegram.org/bot${봇}/sendMessage`, '텔레그램 봇 표'], [JSON.stringify(JSON.stringify(`값\t${봇}\n`)), '텔레그램 봇 표'],
+    [JSON.stringify(`이 값이에요\n${가짜열쇠}\n`), 'AWS 열쇠'], [`token=\\u0027${가짜열쇠}\\u0027`, 'AWS 열쇠'], [`?key%3D${가짜열쇠}`, 'AWS 열쇠'],
+    [`\x1b[32m${가짜열쇠}\x1b[0m`, 'AWS 열쇠'], [JSON.stringify(`\x1b[1;31m${가짜열쇠}`), 'AWS 열쇠'], [이은('PORT=3000'), 'AWS 열쇠'], [이은('메모'), 'AWS 열쇠'],
+    [`https://api.telegram.org/bot${encodeURIComponent(봇)}/getMe`, '텔레그램 봇 표'], [`KEY=\x1b[01;31m\x1b[K${가짜열쇠}\x1b[m\x1b[K`, 'AWS 열쇠'], // 주소에서는 쌍점이 %3A가 되고, grep은 색 뒤에 줄 지움 표시를 붙인다
+    [['C:\\', 'npm_', 'Zq83RmKtWv7Pn2LmT8sRb4Yc6XoUjZqHf5Gd'].join(''), 'npm 표'], // 여기의 \n은 줄바꿈이 아니다
+  ]) assert.deepEqual(문지기.열쇠찾기(글).map((x) => x.이름), [이름], 글);
+  for (const 글 of [`${가짜열쇠}Z`, `x${가짜열쇠}`, `n${가짜열쇠}Z\n`, `${봇}Z`]) assert.deepEqual(문지기.열쇠찾기(글), [], 글); // 더 긴 다른 값의 한 토막이다
 });
 
 test('안전: 여러 줄에 걸친 비공개 열쇠는 머리 줄이 다른 글에 이어 붙어 있어도 막고, 머리 글만 적은 코드는 넘긴다', async (t) => {
@@ -107,19 +119,84 @@ test('안전: 뒤 커밋에서 지운 비밀키도, 시험 폴더에 새로 넣�
   assert.match(r.막음[0], /AWS 열쇠: config\.js:1 /);
   assert.ok(!r.막음[0].includes(가짜열쇠), '값을 기록에 그대로 찍지 않는다');
 
-  const 시험만 = 커밋('시험', { 'tests/k.test.js': `const k = '${가짜열쇠}';\n` });
+  const 시험만 = 커밋('시험', { 'tests/[k].test.js': `const k = '${가짜열쇠}';\n` });
   const v = await 문지기.안전검사({ root, 바탕: 머리, 머리: 시험만 });
   assert.equal(v.막음.length, 1, v.막음.join('\n'));
-  assert.match(v.막음[0], /^AWS 열쇠: tests\/k\.test\.js:1 .*견본이면 값에 EXAMPLE을 넣는다$/);
+  assert.match(v.막음[0], /^AWS 열쇠: tests\/\[k\]\.test\.js:1 .*견본이면 값에 EXAMPLE을 넣는다$/);
   // 이미 공개된 값이 든 줄을 다시 고친 것은 막아도 되돌릴 수 없다
-  const 다시 = await 문지기.안전검사({ root, 바탕: 시험만, 머리: 커밋('같은 줄을 고친다', { 'tests/k.test.js': `const key = '${가짜열쇠}';\n` }) });
-  assert.deepEqual([다시.막음, 다시.알림.filter((x) => x.startsWith('전부터 들어 있던 AWS 열쇠: tests/k.test.js')).length], [[], 1]);
+  const 다시 = await 문지기.안전검사({ root, 바탕: 시험만, 머리: 커밋('같은 줄을 고친다', { 'tests/[k].test.js': `const key = '${가짜열쇠}';\n` }) });
+  assert.deepEqual([다시.막음, 다시.알림.filter((x) => x.startsWith('전부터 들어 있던 AWS 열쇠: tests/[k].test.js')).length], [[], 1]);
 });
 
 test('안전: 합치다 남은 충돌 표시를 막는다', async (t) => {
   const { root, 커밋, 바탕 } = 저장소(t);
   const 머리 = 커밋('반쯤 합침', { 'a.js': `const a = 1;\n${'<'.repeat(7)} HEAD\nconst b = 3;\n=======\nconst b = 4;\n${'>'.repeat(7)} other\n` });
   assert.ok((await 문지기.안전검사({ root, 바탕, 머리 })).막음.some((x) => /충돌 표시: a\.js:2/.test(x)));
+});
+
+/** 커밋 여럿을 git 한 번으로 짓는다. 적기(가지, [부모 번호], { 경로: 글 또는 Buffer, 지우면 null })가 번호를 주고, 짓기()가 저장소에 넣는다. 합침 커밋의 끝 모습은 첫 부모에 적은 것을 얹은 것이다. */
+function 이력(원격) {
+  const 조각 = [];
+  let 수 = 0;
+  const 적기 = (가지, 부모들, 파일들) => {
+    조각.push(`commit refs/heads/${가지}\nmark :${++수}\ncommitter t <t@example.com> ${1700000000 + 수} +0000\ndata 1\nx\n${부모들.map((p, i) => `${i ? 'merge' : 'from'} :${p}\n`).join('')}`);
+    for (const [p, 글] of Object.entries(파일들)) 조각.push(...(글 === null ? [`D ${p}\n`] : [`M 100644 inline ${p}\ndata ${Buffer.byteLength(글)}\n`, 글, '\n']));
+    return 수;
+  };
+  const 짓기 = () => {
+    const r = spawnSync('git', ['fast-import', '--quiet'], { cwd: 원격, input: Buffer.concat(조각.map((x) => Buffer.from(x))), encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 0, r.stderr);
+  };
+  return { 적기, 짓기, 정책: Object.fromEntries(['tools/git-storage-policy.json', 'tools/공개검사_허용.json'].map((p) => [p, 읽기(p)])) };
+}
+
+test('안전: 합침 커밋이 만든 비밀키는 뒤 커밋이 지웠어도 막는다. 부모에 이미 있던 것은 그쪽 커밋에서 보고, UTF-16 파일은 옆 글자가 한글이어도 읽고, 박아 넣은 글꼴은 열쇠로 보지 않는다', async (t) => {
+  const { 원격 } = 저장소(t), { 적기, 짓기, 정책 } = 이력(원격);
+  const [지운, 내것, 남의것, 풀며, 새로, 바꾸며, 여럿, 메모, 이어, 거꾸로, 거꾸로줄] = ['Q7ZK3NPW9XVL2TJR', 'W2FJ8KQD5RMV7BXT', 'M4RB8HYD6CFS1GQE', 'T5WJ2PVX9KZN7LDA', 'H3GC6UQS8EYF4MBR', 'B9TX4JWK7ZDN2QHV', 'R6LM3YGP8CVA5KUE', 'N8DS5EHF2XJT9WCZ', 'C7PZ4WNX8DRK2HJV', 'G5QF9TBY3SLM6XWU', 'J4VD7RXK2MWB9SNE'].map((x) => ['AKIA', x].join(''));
+  const u16 = (글) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(글, 'utf16le')]);
+  const 머리줄 = ['-----BEGIN ', 'PRIVATE KEY-----\n'].join(''), 몸 = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSj\nq3Tn8zXw5LhV2mRd7KpJ9sGf4BcY6uEaHxQvZtNo\n';
+  const 앞 = 적기('base', [], { ...정책, '0.js': '0\n', 'a.js': 'a', 'gone.js': 지운, 'u16.txt': u16('a=1\n') });
+  const 남 = 적기('base', [앞], { 'a.js': 'b', 'gone.js': '', 'theirs.js': 남의것, 'pem.txt': 몸 });
+  // 글꼴의 앞머리 그대로다. +나 / 뒤에 EAA로 시작하는 긴 글이 이어진다
+  const 글꼴 = (표) => `<style>@font-face{src:url(data:font/woff2;base64,d09GMk9UVE8AAE+${['EA', 'AsAAAAAciwAAE82AAIKPQAAAAAAAAAAAAAAAAAAAAAAAAAADYG2TxuLOByFGgZgAI00ATYCJAOJDgQGBYMiByAbZHEHmJs6YvXrTlC2VT2de'].join('')}+uIatIGIyo5qyb)}</style>\n<p>${표}</p>\n`;
+  const 메타 = ['EA', 'AGm0Rz7Kq2BO5xWv9TnLd3YcJf8HsPu6Ei1XaVb4ZgNo0CtMkSr7QwDyGjUhFl2IeOp5Bx9Az3Kv8Tn6Wd1RsYc4Mf0HuJq7Eg2L'].join('');
+  const 십육 = { 'memo.txt': u16(`젊은 메모\r\n「${메모}」이다\r\n`), 'append.txt': Buffer.concat([Buffer.from('#a=1\n#b=23\n'), Buffer.from(`새로\r\n젊은 ${이어}이다`, 'utf16le')]), 'be.txt': u16(`메모\r\n토큰은 ${거꾸로}이다`).swap16(), 'be-line.txt': u16(`메모\r\n토큰 ${거꾸로줄}\r\n`).swap16() };
+  const 나 = 적기('mine', [앞], { 'a.js': 'c', 'font.html': 글꼴(''), 'font.json': ['\\u002B', '\\/', '%2B'].map((x) => 글꼴('').replaceAll('+', x)).join(''), 'font-key.html': 글꼴(메타), 'mine.js': 내것, 'pem.txt': 머리줄, 'u16.txt': 'a=1\n', ...십육 });
+  // 새로 적은 것 가운데 합침이 처음 만든 것은 a.js, u16.txt, 새 것.js의 열쇠와, 부모마다 반씩 있던 pem.txt다. gone.js는 master가 지운 것을 되살린 것이고, theirs.js의 열쇠는 master에 있던 줄 그대로다
+  const 합침 = 적기('mine', [나, 남], { '0.js': null, 'mine.js': null, 'a.js': `d\n${풀며}`, 'theirs.js': `${남의것}\nd\n`, 'pem.txt': 머리줄 + 몸, 'u16.txt': `a=1\n${바꾸며}\n`, '새 것.js': `++ b/other.js\n${새로}` });
+  const 여럿합침 = 적기('mine', [합침, ...Array.from({ length: 63 }, () => 적기('side', [앞], {}))], { 'many.txt': 여럿, 'mine.js': 내것 }); // 부모 예순넷. mine.js의 열쇠는 지웠다 다시 넣은 것이라 처음 넣은 커밋을 알려야 한다
+  적기('mine', [여럿합침], { 'a.js': 'd', ...Object.fromEntries(['font-key.html', 'many.txt', 'mine.js', 'pem.txt', 'u16.txt', '새 것.js', ...Object.keys(십육)].map((p) => [p, null])) });
+  짓기();
+  const 자리 = new Map([['mine', '끝'], ['mine~1', '여럿합침'], ['mine~2', '합침'], ['mine~3', '나']].map(([x, 이름]) => [git(원격, 'rev-parse', x).slice(0, 10), 이름]));
+  const r = await 문지기.안전검사({ root: 원격, 바탕: git(원격, 'rev-parse', 'base'), 머리: git(원격, 'rev-parse', 'mine') });
+  assert.deepEqual(r.막음.map((x) => { const m = /: (.+?:\d+) .*\(커밋 (\w+)\)/.exec(x); return m ? `${m[1]} ${자리.get(m[2])}` : x; }).sort(),
+    ['a.js:2 합침', 'append.txt:4 나', 'be-line.txt:2 나', 'be.txt:2 나', 'font-key.html:2 나', 'gone.js:1 끝', 'many.txt:1 여럿합침', 'memo.txt:2 나', 'mine.js:1 나', 'pem.txt:2 합침', 'u16.txt:2 합침', '새 것.js:2 합침']);
+  assert.deepEqual(r.알림, []);
+});
+
+test('안전: 파일 내용이 없는 사본(확인 대)에서도 겹침을 푼 합침 커밋을 보고, 볼 내용은 한 번에 받는다. 받지 못하면 통과시키지 않는다', async (t) => {
+  const { 원격 } = 저장소(t), { 적기, 짓기, 정책 } = 이력(원격);
+  fs.appendFileSync(path.join(원격, 'config'), '[uploadpack]\n\tallowFilter = true\n\tallowAnySHA1InWant = true\n');
+  // 다시 합쳐 견주던 옛 방식은 그때 만든 임시 파일까지 원격에 달라고 하다가 멈췄다. git이 임시 파일을 없는 것으로 잘못 아는 일은 가끔 비껴가므로, 겹친 파일을 여럿 둔다
+  const 겹침 = (글) => Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`d/${i}.txt`, `${i}\n${글} ${i}\n`]));
+  적기('base', [], { ...정책, ...겹침('처음'), 'c.txt': '처음\n' });
+  적기('base', [1], { ...겹침('남의 것'), 'c.txt': '남의 것\n' });
+  적기('mine', [1], 겹침('내 것'));
+  적기('mine', [3, 2], { ...겹침('둘 다'), 'c.txt': `남의 것\n${가짜열쇠}\n` }); // c.txt는 남만 고친 파일을 합치며 손으로 더 고친 것이다
+  짓기();
+  const 사본 = path.join(path.dirname(원격), 'partial'), 판 = { root: 사본, 바탕: git(원격, 'rev-parse', 'base'), 머리: git(원격, 'rev-parse', 'mine') };
+  git(원격, 'clone', '-q', '--no-checkout', '--filter=blob:none', '-c', 'protocol.version=2', pathToFileURL(원격).href, 사본);
+  git(사본, 'config', 'remote.origin.url', `${pathToFileURL(원격).href}-없음`);
+  await assert.rejects(문지기.안전검사(판), /cat-file 실패|읽지 못해/);
+  git(사본, 'config', 'remote.origin.url', pathToFileURL(원격).href);
+  const 기록 = path.join(path.dirname(원격), 'packet.log'), 앞 = process.env.GIT_TRACE_PACKET;
+  t.after(() => { if (앞 === undefined) delete process.env.GIT_TRACE_PACKET; else process.env.GIT_TRACE_PACKET = 앞; });
+  process.env.GIT_TRACE_PACKET = 기록;
+  const r = await 문지기.안전검사(판);
+  assert.equal(r.막음.length, 1, r.막음.join('\n'));
+  assert.match(r.막음[0], /^AWS 열쇠: c\.txt:2 /);
+  const 다녀옴 = (fs.readFileSync(기록, 'utf8').match(/fetch> command=fetch/g) || []).length;
+  assert.ok(다녀옴 > 0 && 다녀옴 <= 5, `원격에 ${다녀옴}번 다녀왔다(파일마다 받으면 100번이 넘는다)`);
 });
 
 test('문법: 깨진 파일은 전부터 깨져 있었어도 막는다. 자리표시가 든 틀로 적어 둔 것과 시험 재료만 보지 않는다', (t) => {
@@ -371,6 +448,11 @@ const 늦은답 = 문지기.gh(['-e', 'setTimeout(() => {}, 60000)'], { 명령: 
 test('GitHub 답이 늦으면 예외 대신 늦음으로 돌려주고, 다른 까닭이면 전처럼 멈춘다', () => {
   assert.deepEqual([늦은답.ok, 늦은답.늦음, 늦은답.out], [false, true, '']);
   assert.throws(() => 문지기.gh([], { 명령: 'no-such-command-1225' }), /ENOENT/);
+  // 앞의 글은 12-25에 확인을 부르다 받은 것 그대로다. 뒤의 셋은 GitHub나 gh가 답한 것이라 다시 불러도 같다.
+  const 끝난답 = (글) => 문지기.gh(['-e', `console.error(${JSON.stringify(글)}); process.exit(1)`], { 명령: process.execPath });
+  const 못닿음 = 'Post "https://api.github.com/repos/o/r/actions/workflows/gate.yml/dispatches": net/http: TLS handshake timeout';
+  assert.deepEqual([끝난답(못닿음).ok, 끝난답(못닿음).늦음, 끝난답(못닿음).오류], [false, true, 못닿음]);
+  for (const 글 of ['gh: Not Found (HTTP 404)', 'To get started with GitHub CLI, please run:  gh auth login', 'unknown flag: --allow-escape-sequences']) assert.equal(끝난답(글).늦음, undefined, 글);
 });
 
 test('보내기: 답이 늦으면 떠 있는지 찾아보고, 없을 때만 같은 표로 다시 부른다', async (t) => {

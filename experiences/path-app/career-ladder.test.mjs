@@ -123,7 +123,13 @@ test('모르는 요건은 단정하지 않고 확인할 칸으로 둔다', () =>
   for (const id of ['care-e72', 'region-f2r', 'mfg-e74', 'grad-d10']) assert.equal(st({ topik: 0, kiip: 0 }, id, 'korean').status, 'check', id);
   assert.match(st({ topik: 0, kiip: 0 }, 'care-e72', 'korean').ko, /사전평가 4단계 배정/);
   assert.equal(st({ topik: 1 }, 'mfg-e74', 'korean').status, 'check');
-  assert.match(CAREER_TRACKS[1].facts.map((f) => f.ko).join(), /2026년 12월 31일까지는 한국어 외 점수가 150점 이상이면/);
+  assert.match(CAREER_TRACKS[1].facts.map((f) => f.ko).join(), /한국어 요건은 바뀔 수 있어요\. 신청하기 전에 하이코리아에서 최신 기준을 확인하세요\./);
+  // E-7-4 한국어 유예처럼 끝나는 날이 있는 안내는 화면에 적지 않는다. 적어 두면 그날 뒤로 지난 말이 된다.
+  for (const x of [{}, { topik: 0, kiip: 0 }, { topik: 1 }, { topik: 3 }]) {
+    const r = st(x, 'mfg-e74', 'korean');
+    assert.doesNotMatch(JSON.stringify([CAREER_TRACKS[1].facts, r]), /유예|2026년 12월|grace period|December 2026/);
+    if (r.status === 'check') { assert.match(r.ko, /\(신청 전에 하이코리아에서 최신 요건을 보세요\)$/); assert.match(r.en, /\(see the latest rules on HiKorea before you apply\)$/); }
+  }
   const kr = st({ degree: 'bachelor', degreePlace: 'kr' }, 'region-f2r', 'degree');
   assert.equal(kr.status, 'check'); assert.match(kr.ko, /2년 이상 체류/);
   for (const degree of ['high', 'associate']) assert.equal(st({ degree, degreePlace: 'abroad' }, 'tech-e71', 'degree').status, 'check');

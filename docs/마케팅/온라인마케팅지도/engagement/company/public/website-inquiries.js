@@ -18,8 +18,10 @@ function websiteInquiriesEnsure(){
   // 문의 화면을 떠나면 마지막 깊은 링크 기억을 지운다(검수 GC7) — 사무실에서 같은 카드를 다시 눌러도 그 문의가 열린다.
   if(state.user?.role!=='admin'||!wiActive()){s.lastTarget='';return;}
   if(!s.attempted&&!s.loading){void wiLoad();return;}
-  if(s.data&&wiTarget())wiRender();
+  if(s.data&&wiTarget()){wiRender();wiShowTarget();}
 }
+// 알림 링크로 열면 고른 문의가 목록 한참 아래에 있다. 링크로 연 그때 한 번만 그 문의 자리로 내린다.
+function wiShowTarget(){if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>document.querySelector?.('[data-wi-detail]')?.scrollIntoView?.({block:'start'}));}
 // 깊은 링크(?inquiryId=…): 처음 보거나 주소가 바뀌었을 때만 그 문의를 연다. 끝난 문의 · 기능 점검 응답이면 「모두」로 넓혀 목록에서도 보이게 한다.
 // 쓰던 초안이 있으면 다른 문의로 바꾸지 않는다(떠나기 확인 없이 버리지 않게).
 function wiTarget(){
@@ -32,18 +34,19 @@ function wiRender(){if(wiActive())render();}
 function wiForgetTargetUrl(){if(typeof location==='undefined'||typeof history==='undefined'||typeof history.replaceState!=='function')return;try{const url=new URL(location.href);if(!url.searchParams.has('inquiryId'))return;url.searchParams.delete('inquiryId');history.replaceState(history.state,'',url.pathname+url.search+url.hash);}catch{}}
 async function wiLoad(){
   const s=websiteInquiryState,identity=wiIdentity(),request=++s.request;
+  let opened=false;
   if(!identity||!wiActive())return;s.loading=true;s.attempted=true;s.registrationStale=true;s.error='';wiRender();
   try{
     const data=await api('/api/website-inquiries');
     if(identity!==wiIdentity()||request!==s.request||!wiActive())return;
     if(!Array.isArray(data?.items)||data.draftOnly!==true)throw new Error('받은 문의 접수함의 형식이 맞지 않아요. 새로 읽어 주세요.');
     s.data=data;s.registrationStale=false;
-    wiTarget();
+    opened=wiTarget();
     if(s.selected&&!s.dirty)wiSelect(s.selected);
     // 첫 화면에 할 일이 오게: 고른 것이 없으면 새 문의 → 검토 중 첫 줄을 연다(기능 점검 응답은 고르지 않는다).
     if(!s.selected){const rows=s.product?data.items.filter(row=>wiProductMatch(row,s.product)):wiOpenRows(data.items);if(rows[0])wiSelect(rows[0].id);}
   }catch(error){if(identity===wiIdentity()&&request===s.request){s.error=error.message;if([401,403].includes(error.status)){s.data=null;s.draft=null;s.selected=null;}}}
-  finally{if(identity===wiIdentity()&&request===s.request){s.loading=false;if(!wiActive())s.attempted=false;wiRender();}}
+  finally{if(identity===wiIdentity()&&request===s.request){s.loading=false;if(!wiActive())s.attempted=false;wiRender();if(opened)wiShowTarget();}}
 }
 function wiSelect(id){
   const s=websiteInquiryState,row=s.data?.items.find(item=>item.id===id);

@@ -484,7 +484,7 @@ test('화면 등록표는 허브 네 쪽, 유학 안내 홈 두 쪽과 따로 �
   const 행동목록 = require('../tools/사이트방문/핵심행동목록.json');
   // WORLD는 제 공개 빌드가 싣는다(송신 시험은 tests/world-core-action.test.mjs)
   assert.deepEqual([...따로싣는화면], ['/world/', '/shift/solio/', '/en/shift/', '/korean/mongle/',
-    '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/', '/level/']);
+    '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/', '/level/', '/reserve/']);
   assert.deepEqual([...화면규칙.keys(), ...허브들, ...유학홈, ...따로싣는화면].sort(), Object.keys(행동목록).sort());
   for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동, ...(화면.보조행동 || []), ...(화면.지난행동 || [])], 쪽);
   assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
