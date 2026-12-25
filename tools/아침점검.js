@@ -414,8 +414,11 @@ function GPT앱예약이벤트(결과, 지금ms) {
     login: 'GPT 앱 로그인이 풀린 것이라 앱에 다시 로그인해야 해요',
     error: '사용량이나 로그인과 상관없는 다른 오류예요',
   };
-  const 까닭들 = Object.keys(까닭말).map((k) => [tasks.filter((x) => x.cause === k).length, 까닭말[k]]).filter(([수]) => 수);
-  const 까닭 = 까닭들.length === 1 ? `까닭은 ${까닭들[0][1]}.` : 까닭들.map(([수, 말]) => `${수}개는 ${말}.`).join(' ');
+  const 까닭들 = Object.keys(까닭말).map((k) => [tasks.filter((x) => x.cause === k).length, 까닭말[k], k]).filter(([수]) => 수);
+  // 까닭이 여럿이면 이름과 수를 먼저 늘어놓아, 설명이 60자로 줄어도 하나도 빠지지 않게 하고 하실 일이 있는 것만 풀어 쓴다(12-25 검수).
+  const 짧은말 = { usage: `사용량${풀림.getTime() ? `(${때}에 ${지남 ? '풀렸어요' : '풀려요'})` : ''}`, plan: '요금제', login: '로그인', error: '다른 오류' };
+  const 까닭 = 까닭들.length === 1 ? `까닭은 ${까닭들[0][1]}.` : `까닭은 ${까닭들.map(([수, , k]) => `${짧은말[k]} ${수}개`).join(', ')}예요.`
+    + 까닭들.filter(([, , k]) => k === 'plan' || k === 'login').map(([, 말]) => ` ${말}.`).join('');
   const 이름들 = tasks.map((x) => 자르기(x.name.split(' — ')[0].replace(/\s*[·—]\s*/g, ' '), 30));
   const 설명 = (수) => [까닭, `멈춘 것: ${이름들.slice(0, 수).join(', ')}${tasks.length > 수 ? ` 말고도 ${tasks.length - 수}개` : ''}.`, 못찾음].filter(Boolean).join(' ');
   let 보일수 = Math.min(3, tasks.length);

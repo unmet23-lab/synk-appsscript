@@ -168,12 +168,12 @@ function stalledTasks({ home = codexHome(), now = Date.now() } = {}) {
   let unread = 0, known = 0;
   for (const run of [...latest.values(), ...beats]) {
     const log = read(run), ends = (log?.ends || []).filter(end => end.at >= run.at);
-    // 앱은 일을 마친 회차를 보관하면서 턴을 끊기도 한다. 오류가 붙지 않은 끝이 하나라도 있으면 빈손으로 보지 않는다.
-    const ok = ends.some(end => !end.error);
-    const error = ok ? null : ends[0]?.error || (run.beat && !(log?.last >= run.at) ? blocked(run.at) : null);
+    // 앱은 회차를 보관하면서 턴을 끊기도 한다. 끊긴 끝은 잘된 것도 빈손도 말해 주지 않으니, 마친 턴이 없으면 남아 있는 오류를 까닭으로 본다.
+    const error = ends.some(end => end.done) ? null
+      : ends.find(end => end.error)?.error || (run.beat && !(log?.last >= run.at) ? blocked(run.at) : null);
     if (error && !(error.account && error.at < freed)) found.push({ ...error, ...run });
     else if (!log) unread += 1;
-    if (error || ok) known += 1;
+    if (error || ends.length) known += 1;
   }
   // 앱이 바뀌어 끝난 사건을 하나도 알아보지 못하면 멈춘 것이 없다고 답하지 않는다.
   if (latest.size && !known && !unread) throw new Error('UNKNOWN_RUN_FORMAT');

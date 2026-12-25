@@ -586,11 +586,11 @@ test('실행 contest-alert: PC의 신청 장부로 맞춘 뒤 알리고, 알린 
   fs.rmSync(넘긴자리);
   assert.equal((await 돌림()).status, 'failed');
   assert.equal(fs.existsSync(넘긴자리), false);
-  // 받은 장부가 없거나 꼴이 틀리면 앞 장부로 알린다
+  // 받은 장부가 없거나 꼴이 틀리면 앞 장부로 알린다. 꼴이 틀린 것은 회차를 실패로 남겨 모르고 지나지 않게 한다
   코드 = 0;
-  for (const 글 of [null, '{', JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger: { items: [] } })]) {
+  for (const [글, 끝] of [[null, 'ok'], ['{', 'failed'], ['', 'failed'], [JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger: { items: [] } }), 'failed']]) {
     if (글 === null) fs.rmSync(받은자리); else write(받은자리, 글);
-    assert.equal((await 돌림()).status, 'ok');
+    assert.equal((await 돌림()).status, 끝, String(글));
     assert.deepEqual([알릴때장부, 본(넘긴자리).ledger], [ledger, null]);
   }
   // 받은 자리를 읽지 못하면 알림은 보내되 회차를 실패로 남긴다

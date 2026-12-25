@@ -10,7 +10,7 @@ const 짝뗀 = (이유) => String(이유 || '').replace(앞까닭짝, '');
 
 // 「같은 공고」, 「이미 떠 있는 카드」처럼 자료를 가리키는 말. 「같은 소재로 만든 영상」, 「같은 대학에 있는 연구실」은 아니다.
 const 같은자료 = new RegExp('(?:같은|동일한?|중복(?:된|되는)?|이미 (?:수집|모은|모아|올라|떠|있는|등록된)\\S*(?: 있는)?)\\s*'
-  + '(?:(?:공고|공모전?|소식|카드|기사|게시물|지원사업|해커톤)(?=[가이은는를을와과로의도라]|예요|입니다|[\\s,]|$)|(?:소재|사례|영상|자료|글|행사|대회|사업|모집|내용)(?=[가이]\\s|이?예요|이에요|입니다|$))');
+  + '(?:(?:공고|공모전?|소식|카드|기사|게시물|지원사업|해커톤)(?=[가이은는를을와과로의도라]|예요|네요|여서|입니다|[\\s,]|$)|(?:소재|사례|영상|자료|글|행사|대회|사업|모집|내용)(?=[가이]\\s|이?예요|이에요|입니다|$))');
 const 같다는말 = /같|동일|중복|겹|일치|이미 (?:수집|모은|모아|올라|떠|있는|등록된)|기존 (?:공고|카드)/;
 const 받는곳말 = /만 [^.]{0,12}(?:신청|참가|참여|지원|응모|모집|낼|내|받|대상)/;
 const 닫힘말 = /마감(?:됐|되|돼|했|이 지|일이 지|이 끝)|지(?:났|남|난(?!번|주|달|해)|나(?!치))|끝[났난나]|종료|닫[혔힌]/;
@@ -109,7 +109,8 @@ const 확인된수 = (c) => (c.facts || []).filter((f) => f?.check === '확인�
 export function 묶음살리기(cards, aliases, now, { 최근 = Infinity } = {}) {
   const 오늘 = 서울날(now), 묶음들 = new Map();
   for (const card of Object.values(cards)) {
-    if (card.decision || card.screen?.status !== 'filtered' || card.screen.by === '코드' || card.rejectedLike || !card.dupOf) continue;
+    // 「안 씀」 공고와 같다며 빠진 카드(rejectedLike)도 그 판단을 거두셨으면 함께 본다. 아직 「안 씀」이면 대표찾기가 가른다.
+    if (card.decision || card.screen?.status !== 'filtered' || card.screen.by === '코드' || !(card.rejectedLike || card.dupOf)) continue;
     const r = 대표찾기(cards, aliases, card.id, 오늘);
     if (!['되돌이', '없음', '지남'].includes(r.끝)) continue;
     const 묶음 = 묶음들.get(r.표) || { 끝: r.끝, 카드들: [] };
@@ -123,10 +124,10 @@ export function 묶음살리기(cards, aliases, now, { 최근 = Infinity } = {})
     if (!열린.length) continue;
     const [대표] = 열린.sort((a, b) => 확인된수(b) - 확인된수(a) || Number(Boolean(b.officialUrl)) - Number(Boolean(a.officialUrl))
       || String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || '')) || a.id.localeCompare(b.id));
-    delete 대표.dupOf;
     대표.screen = { status: 'pending', reason: '', by: '', at: new Date(now).toISOString() };
     대표.judgedSha = null;
-    for (const c of 카드들) if (c !== 대표) c.dupOf = 대표.id;
+    for (const c of 카드들) { delete c.rejectedLike; c.dupOf = 대표.id; }
+    delete 대표.dupOf;
     살림.push(대표);
   }
   return 살림;

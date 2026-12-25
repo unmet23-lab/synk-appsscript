@@ -642,7 +642,7 @@ function 못냄내보내기(c) {
 const 수동판정파일 = '자격판정_수동.json';
 
 /**
- * PC가 올려 둔 신청 장부(inbox-pc/신청현황.json)를 contest/로 옮긴다 → 지금 쓰는 장부의 지문 | null(받은 것이 없거나 꼴이 틀림).
+ * PC가 올려 둔 신청 장부(inbox-pc/신청현황.json)를 contest/로 옮긴다 → 지금 쓰는 장부의 지문 | null(받은 것이 없음). 꼴이 틀리면 던진다.
  * 설치할 때 넣은 장부는 그날에 멈춰, 이미 낸 공모까지 급하다고 알렸다(2026-12-25). PC에만 있는 두 가지도 함께 온다. 접수(준비가 끝났다는 기록과
  * 서버가 멈춘 동안 PC가 대신 알린 단계), 그리고 사람이 직접 넣은 자격 판정(수동)이다.
  */
@@ -651,10 +651,7 @@ function 장부받기(c) {
   try { 글 = fs.readFileSync(path.join(c.p.inboxPc, '신청현황.json')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
   let 짐 = null;
   try { 짐 = JSON.parse(글.toString('utf8')); } catch { /* 아래에서 거른다 */ }
-  if (짐?.schema !== 'synk-contest-ledger/v1' || !Array.isArray(짐.ledger?.items) || !짐.ledger.items.length) {
-    c.log('PC가 올린 신청 장부의 꼴이 틀려 앞 장부를 그대로 쓴다');
-    return null;
-  }
+  if (짐?.schema !== 'synk-contest-ledger/v1' || !Array.isArray(짐.ledger?.items) || !짐.ledger.items.length) throw new Error('PC가 올린 글의 꼴이 틀리다');
   const 자리 = path.join(c.p.contest, '신청현황.json');
   if (JSON.stringify(JSON읽기(자리, null)) !== JSON.stringify(짐.ledger)) {
     원자쓰기(자리, JSON.stringify(짐.ledger, null, 2) + '\n', 0o640);

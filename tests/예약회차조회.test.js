@@ -156,6 +156,7 @@ test('마지막 회차가 잘 끝났거나 끝이 애매하거나 꺼 둔 예약
   cron('일을 마치고 앱이 끊음', [empty, [1, [working(ago(1)), cut(ago(1))], 'ARCHIVED']]);
   cron('앱이 꺼져 끝이 없음', [empty, [1, [working(ago(1))]]]);
   cron('빈손이었다가 이어서 마침', [[1, [failed(ago(1)), done(ago(0.5))]]]);
+  cron('마친 뒤 보관하며 끊음', [[1, [failed(ago(1)), done(ago(0.5)), cut(ago(0.4))], 'ARCHIVED']]);
   cron('꺼 둠', [[1, [failed(ago(1))]]], 'PAUSED');
   cron('26시간보다 앞', [[27, [failed(ago(27))]]]);
   assert.deepEqual(read(), { unread: 0, tasks: [{ name: '도는 중인데 앞이 빈손', cause: 'error', resetsAt: null }] });
@@ -222,6 +223,9 @@ test('끊긴 회차는 풀린 것으로 보지 않고, 이어 도는 예약이 �
   assert.deepEqual(names(stuck, ['cron', '뒤늦게 보관', [[8, [working(ago(7.5)), cut(ago(1))], 'ARCHIVED']]]), ['막힘']);
   assert.deepEqual(names(stuck, ['beat', '사람이 멈춤', 3, [done(ago(20)), cut(ago(3))]]), ['막힘']);
   assert.deepEqual(names(stuck, ['cron', '마치고 보관', [[3, [done(ago(2)), cut(ago(1))], 'ARCHIVED']]]), []);
+  // 빈손으로 끝난 회차를 보관하며 끊은 것은 잘된 것이 아니다. 오류가 앞에 있든 뒤에 있든 까닭이 남는다
+  assert.deepEqual(names(['cron', '막히고 보관', [[3, [failed(ago(3), login), cut(ago(2))], 'ARCHIVED']]]), ['막히고 보관']);
+  assert.deepEqual(names(['cron', '끊긴 뒤 막힘', [[3, [cut(ago(3)), failed(ago(2))], 'ARCHIVED']]]), ['끊긴 뒤 막힘']);
   const early = ['cron', '앞서 잘 끝남', [[6, [done(ago(6))]]]], silent = ['beat', '자취 없음', 2, [done(ago(20))]];
   assert.deepEqual(names(early, ['beat', '이어 돌다 막힘', 3, [failed(ago(3))]], silent), ['이어 돌다 막힘', '자취 없음']);
   assert.deepEqual(names(early, ['beat', '앞 차례에 막힘', 1, [done(ago(20)), failed(ago(3))]]), ['앞 차례에 막힘']);

@@ -73,7 +73,7 @@ test('대표찾기: 남길 카드를 끝까지 따라가 화면에 있는지, �
 test('겹침까닭인가: 「같은 공고」라는 까닭만 겹침으로 보고, 다른 까닭에 짝을 함께 적은 답은 그 까닭으로 거르게 둔다', async () => {
   const { 겹침까닭인가 } = await 부르기('lib/같은공고.mjs');
   for (const 글 of ['같은 공고가 이미 있어요', '[우선:상 · 부서:ARTIST] 같은 공고가 이미 있어요', '동일한 공고', '동일 공고가 있어요', '같은 소식이 이미 있어요', '중복된 카드예요',
-    '같은 공고로 보여요', '같은 공고가 다른 주소로 있어요', '같은 공고예요, 정보가 더 적어요', '중복 공고로 보여요', '이미 수집한 공고예요', '이미 떠 있는 공고예요', '2026. 12. 31. 마감인 같은 공고가 이미 있어요']) assert.equal(겹침까닭인가(글), true, 글);
+    '같은 공고로 보여요', '같은 공고가 다른 주소로 있어요', '같은 공고예요, 정보가 더 적어요', '중복 공고로 보여요', '이미 수집한 공고예요', '이미 떠 있는 공고예요', '같은 공고네요', '같은 공고여서 제외해요', '2026. 12. 31. 마감인 같은 공고가 이미 있어요']) assert.equal(겹침까닭인가(글), true, 글);
   for (const 글 of ['접수가 끝났어요', '학생만 낼 수 있어요. 같은 공고도 있어요', '', null, '같은데 다르다',
     '같은 국내 대학의 학부·석사 과정 학생 3인 팀만 신청할 수 있어요.', '같은 프롬프트와 설정으로 만든 비교 영상은 있지만 근거가 없어요.', '같은 소재로 만든 영상이 많아 새롭지 않아요', '같은 글로벌 캠페인이라 배울 점이 없어요',
     '같은 지역에 있는 업체만 신청할 수 있어요', '같은 대학에 있는 연구실만 받아요', '동일 업종에 있는 기업만 받아요', '같은 공고문에 학생만 낼 수 있다고 적혀 있어요']) assert.equal(겹침까닭인가(글), false, String(글));
@@ -105,12 +105,15 @@ test('묶음살리기: 서로 가리키다 함께 빠진 공고는 확인된 사
     카드('파1', { screen: { status: 'filtered', reason: '근거 주소가 하나도 없어요.', by: '코드', at: iso(지금) }, dupOf: '파2' }, 9), 카드('파2', { screen: 거름(), dupOf: '파1' }),
     // 화면에 남은 카드가 있거나 진짜 까닭이 있거나 사람이 안 쓴다고 한 공고, 사람이 고른 카드는 건드리지 않는다
     카드('산것'), 카드('사', { screen: 거름(), dupOf: '산것' }), 카드('닫힘', { screen: 거름('접수가 끝났어요') }), 카드('아', { screen: 거름(), dupOf: '닫힘' }),
-    카드('안쓴것', { decision: { status: '안 씀' } }), 카드('자', { screen: 거름(), rejectedLike: '안쓴것' }),
+    카드('안쓴것', { decision: { status: '안 씀' }, deadline: '2026-12-10' }), 카드('자', { screen: 거름(), rejectedLike: '안쓴것' }),
+    // 「안 씀」을 거두셨고 그 공고가 지났으면 같다며 빠졌던 연장 공고 한 장이 돌아온다
+    카드('거둔것', { deadline: '2026-12-10' }), 카드('하1', { screen: 거름(), rejectedLike: '거둔것' }, 1), 카드('하2', { screen: 거름(), rejectedLike: '거둔것' }),
   );
   const 앞 = structuredClone(cards);
   const 살린 = 묶음살리기(cards, {}, 지금);
-  assert.deepEqual(살린.map((c) => c.id).sort(), ['가3', '나2', '마2', '바2', '차2', '타2', '파2'].sort());
-  for (const c of 살린) assert.deepEqual([c.screen.status, c.judgedSha, c.dupOf], ['pending', null, undefined], `${c.id}: 판정을 다시 받게 판단 전으로 되돌린다`);
+  assert.deepEqual(살린.map((c) => c.id).sort(), ['가3', '나2', '마2', '바2', '차2', '타2', '파2', '하1'].sort());
+  assert.deepEqual([cards.하2.dupOf, cards.하2.rejectedLike], ['하1', undefined]);
+  for (const c of 살린) assert.deepEqual([c.screen.status, c.judgedSha, c.dupOf, c.rejectedLike], ['pending', null, undefined, undefined], `${c.id}: 판정을 다시 받게 판단 전으로 되돌린다`);
   assert.deepEqual([cards.가1.dupOf, cards.가2.dupOf, cards.나1.dupOf], ['가3', '가3', '나2'], '나머지는 되살린 카드를 가리킨다');
   for (const id of ['다1', '다2', '라1', '라2', '사', '아', '자', '산것', '안쓴것', '닫힘', '타1', '파1']) assert.deepEqual(cards[id], 앞[id], `${id}는 그대로`);
   assert.equal(대표찾기(cards, {}, '가1', '2026-12-25').끝, '산');
@@ -368,9 +371,9 @@ test('신청할 수 없다고 확인한 공고는 화면에서 걸러짐으로 �
   // 두 도구가 제목을 똑같이 견주는지
   for (const title of ['Ａi 영상 (2026)', '봄·여름 「공모」 #1', 앞말, 'Embarko Student Challenge', '']) assert.equal(견줄제목(title).slice(0, 40), 자격.열쇠(title), title);
   // 파일이 없거나 깨졌거나 다른 꼴이면 화면은 평소대로다
-  for (const 글 of ['{깨짐', JSON.stringify({ schema: '다른 꼴', items: 목록 }), JSON.stringify({ schema: 못냄꼴, items: 'x' }), JSON.stringify({ schema: 못냄꼴, items: [null, { title: 3 }, { title: '가나다', manual: true, checkedAt: at }, { title: '날짜 없음', quote: 'x' }] })]) {
+  for (const 글 of ['{깨짐', JSON.stringify({ schema: '다른 꼴', items: 목록 }), JSON.stringify({ schema: 못냄꼴, items: 'x' }), JSON.stringify({ schema: 못냄꼴, items: [null, { title: 3 }, { title: '가나다', manual: true, checkedAt: at }, ...[undefined, null, '', '오류', [at]].map((checkedAt) => ({ title: '날짜 없음', quote: 'x', checkedAt })), { title: ['날짜 없음'], quote: 'x', checkedAt: at }] })]) {
     fs.writeFileSync(자리, 글);
-    assert.equal(못냄찾기(못냄읽기(자리), '가나다라 공모'), null, 글.slice(0, 30));
+    for (const 제목 of ['가나다라 공모', '날짜 없음']) assert.equal(못냄찾기(못냄읽기(자리), 제목), null, 글.slice(0, 30));
   }
   assert.equal(못냄찾기(못냄읽기(path.join(자리, '없음')), '가나다'), null);
 });
@@ -390,6 +393,12 @@ test('통과한 공고가 300줄을 넘어도 사람이 고른 공고와 빠진 
   assert.deepEqual(세기([...치운, ...거른], { 못냄 }), [300, 1, 0, 40], '「안 씀」과 마감이 지난 것이 아무리 쌓여도 아직 쓸 공고와 걸러진 까닭은 남는다');
   const 새줄 = (cards) => 판만들기([...통과들, ...cards], { now: 지금, 못냄 }).rows.filter((r) => r.id.startsWith('통과')).length;
   assert.deepEqual([새줄(치운), 새줄([...치운, ...거른])], [200, 160], '치운 공고가 쌓여도 새 공고의 자리가 남는다');
+  assert.deepEqual(세기(거른.map((c) => ({ ...c, officialUrl: null })), { 못냄 }), [300, 1, 0, 0], '주소가 없어 줄이 되지 못하는 카드가 자리를 비워 두지 않는다');
+  const 보류들 = Array.from({ length: 120 }, (_, i) => 카드(`보류${i}`, { decision: { status: '보류', note: '', decidedAt: iso(지금) } }));
+  const 지난들 = Array.from({ length: 240 }, (_, i) => 카드(`지난${i}`, { deadline: '2026-12-20' }));
+  assert.equal(판만들기([...보류들, ...지난들], { now: 지금, 못냄 }).rows.filter((r) => r.id.startsWith('보류')).length, 120, '새 공고가 적으면 백 줄이 넘는 고른 공고가 지난 공고보다 먼저다');
+  const 긴글 = { eligibility: '가'.repeat(300), whyUs: '나'.repeat(600), summary: '다'.repeat(600) }, 길게 = (cards) => cards.map((c) => ({ ...c, ...긴글 }));
+  assert.deepEqual(세기([...길게(통과들.slice(0, 320).map((c) => ({ ...c, id: `긴${c.id}` }))), ...거른], { 못냄 }).slice(1), [1, 0, 40], '글이 길어 용량이 먼저 차도 고른 공고와 걸러진 까닭은 남는다');
 });
 
 test('선별: 자동화 서버가 둔 목록을 읽어 공모 판에서만 빼고, 목록이 사라지면 다음 바퀴에 다시 보인다', async (t) => {
