@@ -33,6 +33,7 @@ uniform sampler2DArray uSheet;   // 줄마다 한 장: R 글자, G 글자의 번
 uniform sampler2D uGlyph;        // 글자마다: 잉크의 진하기, 번진 정도, 눌린 자국, 틀린 글자
 uniform vec4 uRoll;              // 지금 장, 다음 장, 올라간 정도, 종이의 떨림
 uniform vec4 uRoad;              // 줄 수, 길의 반 너비, 치는 선의 밝기, 이어치기 숫자의 밝기
+uniform vec3 uTone;              // 종이 세 장이 노랑으로 차오른 높이. 0이면 흰 종이, 1이면 온통 노랑
 uniform vec4 uCount;             // 이어치기 숫자가 눕는 자리: 가운데 x, 아래 y, 너비, 높이
 uniform float uLane[7];          // 줄마다 방금 친 빛
 uniform vec4 uString[4];         // 치는 선은 현이다. 눌린 자리 x, 깊이, 튕긴 뒤의 초(눌려 있으면 음수), 1이면 온 줄이 함께 눌린다
@@ -87,10 +88,14 @@ void main() {
   float grain = texture(uGrain, w * vec2(uCam2.z, uCam2.w) * .52).r;
   float tf = dir.z < 0. ? uCam.x / -dir.z : 1e6; vec2 P = vec2(ref.x * tf, dir.y * tf - uCam.y); float dark = light * (tf < 1e5 ? mix(1., mix(.16, 1., smoothstep(-.5, uCam2.y * .92, P.y)), 1. - paper) : 1.) + beam;
   vec3 col = vec3(dark * dark / (dark + .13));      // 종이 밖은 발끝을 눌러 검은 데를 검게 둔다. 길은 앞으로 올수록 어둡고 빛기둥은 끝까지 살아 있다
+  float dyed = 0.; vec3 dye = vec3(0.);
   if (paper > .002) {
     vec2 k = page(w, 0., grain); float fibre = 1. + (grain - .5) * .085;
     float inked = mix(1., .010 + .016 * grain, clamp(k.x, 0., 1.)) * (1. + k.y * 1.0);
     col = mix(col, vec3((light * fibre + beam * .22) * mix(1., inked, .985) + fog * .45) * vec3(1., .998, .990), paper);
+    // 노랑은 어둡게 꺼지면 갈색이 되니 빛으로 물들이지 않고 화면 값으로 바꾼다. 물든 끝은 젖은 종이처럼 고르지 않다
+    bool second = uRoll.z > .001 && w.y < uRoll.z; float mine = uTone[int(second ? uRoll.y : uRoll.x)], v = w.y - uRoll.z + (second ? 1. : 0.);
+    if (mine > .001) { float edge = mine > .999 ? 9. : mine * 1.12 - .06 + (noise(vec2(w.x * 7., mine * 4.)) - .5) * .085 + (noise(vec2(w.x * 31., mine * 11.)) - .5) * .026; dyed = paper * smoothstep(0., .010, edge - v) * smoothstep(.45, .92, uDim.x); dye = mix(mix(vec3(.982, .735, .060), vec3(1., .826, .165), smoothstep(.30, .95, light)) * (1. + (grain - .5) * .05) * (1. + k.y * .55), vec3(.050), clamp(k.x, 0., 1.) * .985); }
   }
   float burn = 0., thick = 1., wet = 0.;
   if (paper < .998 && tf < 1e5) {
@@ -123,7 +128,7 @@ void main() {
     col += glow * bare;
   }
   col *= uDim.x;
-  vec3 e = srgb(tone(col)); e += (hash(gl_FragCoord.xy + fract(uScreen.w) * 61.) - .5) / 160.;
+  vec3 e = mix(srgb(tone(col)), dye, dyed); e += (hash(gl_FragCoord.xy + fract(uScreen.w) * 61.) - .5) / 160.;
   outColor = vec4(gold(e, burn * uDim.x, thick, wet), 1.);
 }`;
 
@@ -166,7 +171,8 @@ void main() {
   if (abs(q.x) < 1. && abs(q.y) < 1. && uWordAt.w > 0.) { vec2 uv = mix(uWord.xy, uWord.zw, vec2(q.x, -q.y) * .5 + .5); word = smoothstep(.22, .78, texture(uLabel, uv).r) * cover * uWordAt.w; }
   float shine = smoothstep(1.02, 1.5, col.r); col = mix(col, col * .028 + .004, word * (1. - shine * .16));
   // 누르면 속에서 노랑이 켜진다. 색이 하얗게 뜨지 않게 밝기만 먼저 눌러 잡는다
-  float thick = 1. - exp(-e.z * on.z * mix(low * 1.6, 1., cover) * 1.7), lamp = smoothstep(.0, .55, thick) * mix(1., .05, word), wet = (smoothstep(.795, .87, t.r) * .75 + smoothstep(.50, .95, t.g) * .30) * cover; col *= mix(vec3(1.), vec3(1.30, 1.02, .34), lamp);
+  float thick = 1. - exp(-e.z * on.z * mix(low * 1.6, 1., cover) * 1.7), lamp = smoothstep(.0, .55, thick) * mix(1., .05, word), wet = (smoothstep(.795, .87, t.r) * .75 + smoothstep(.50, .95, t.g) * .30) * cover; if (uBody.w < 0.) { float u = vTop.x / (uBody.x * .5 * uBody.y); wet += (exp(-pow((u + .66) * 8., 2.)) * .34 + exp(-pow((u - .80) * 12., 2.)) * .16) * cover * (1. - word); }      // 긴 젤리의 두 어깨에 얇은 윤기를 앉힌다. 없으면 납작한 색종이로 보인다
+  col *= mix(vec3(1.), vec3(1.30, 1.02, .34), lamp);
   float flip = smoothstep(.05, .95, textureLod(uJelly, vec3(place(vec2(vAt.x, -.40 - vAt.y)), uPick.x), 4.2).b) * step(vAt.y, -.12) * (1. - down) * (1. - down);
   float alpha = max(cover, flip * .46);
   if (uPick.w > .5) { vec2 css = vec2(gl_FragCoord.x / uScreen.z, uScreen.y - gl_FragCoord.y / uScreen.z), puv = ((css - uFit.xy) / uFit.z - uFrame.xy) / uFrame.zw; float hide = 1. - texture(uPlateC, puv).b; col *= hide; alpha *= hide; }

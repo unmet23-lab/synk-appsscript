@@ -9,11 +9,14 @@
 .b-stage { transition: opacity .7s var(--ease) }
 
 /* 노래가 얼마나 지났는지 */
-.b-run { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #fff; transform: scaleX(0); transform-origin: 0 50%; opacity: .8; pointer-events: none; mix-blend-mode: difference }
-.b-pause { position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 48px; height: 48px; opacity: 0; pointer-events: none; transition: opacity .3s; mix-blend-mode: difference }   /* 흰 종이 위에서는 검게, 까만 글자 위에서는 희게 보인다 */
+.b-run { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #fff; transform: scaleX(0); transform-origin: 0 50%; opacity: .8; pointer-events: none; transition: background .16s }
+.b-pause { position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 48px; height: 48px; opacity: 0; pointer-events: none; transition: opacity .3s }
 .beat[data-state='play'] .b-pause { opacity: .72; pointer-events: auto }
 .b-pause:hover { opacity: 1 !important }
-.b-pause i, .b-pause i::after { position: absolute; top: 16px; width: 4px; height: 16px; background: var(--bar, #fff) }
+/* 밝은 종이에 놓이면 검게, 어두운 데 놓이면 희게 둔다. 색을 뒤집는 섞기는 회색 종이에서 사라지고 노란 종이에서 파래진다 */
+.beat[data-bar='ink'] { --bar: var(--ink) }
+.beat[data-bar='ink'] .b-run { background: var(--ink) }
+.b-pause i, .b-pause i::after { position: absolute; top: 16px; width: 4px; height: 16px; background: var(--bar, #fff); transition: background .16s }
 .b-pause i { left: 17px }
 .b-pause i::after { content: ''; top: 0; left: 10px }
 

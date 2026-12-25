@@ -1,4 +1,5 @@
 // 끝나고 남는 노랫말 한 장. 내가 친 글자는 잉크로 찍히고, 놓친 글자는 눌린 자국만 남는다. 후렴은 크게, 나머지는 두 줄을 한 줄에 작게 짠다.
+// 노랑은 부른 만큼 아래에서 차오른다. 빈자리가 하나도 없어야 온통 노란 한 장이 된다.
 const FONT = '"SUIT","Pretendard",sans-serif', LATIN = '"Inter Tight","SUIT",sans-serif', ADV = .905, GAP = .30, W = 1080, H = 1920, PAD = 60;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -25,12 +26,13 @@ export async function paintPoster(canvas, { song, sung, score, grain }) {
   for (const g of compose(song, { x: PAD, y: PAD + ts + 26, w: W - PAD * 2, h: H - PAD * 2 - ts - 26 - 46 })) { const s = sung.get(g.i), ink = s?.ink ?? 0; c.fillStyle = ink > 0 ? `rgb(${Math.round(ink * 255)},255,0)` : 'rgb(0,0,255)'; at(s?.wrong ?? g.ch, g.x, g.y, g.size); }
   c.fillStyle = 'rgb(255,255,0)'; c.textAlign = 'left'; c.font = `800 26px ${LATIN}`; c.fillText('SYNK', PAD, H - PAD); c.textAlign = 'right'; c.font = `500 26px ${LATIN}`; const d = new Date(); c.fillText(`${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`, W - PAD, H - PAD);
   let salt = null, gw = 1, gh = 1; try { const b = await createImageBitmap(await (await fetch(grain)).blob()), g = document.createElement('canvas'); gw = g.width = b.width; gh = g.height = b.height; const x = g.getContext('2d', { willReadFrequently: true }); x.drawImage(b, 0, 0); salt = x.getImageData(0, 0, gw, gh).data; } catch { /* 결이 없으면 민종이 */ }
+  const full = score.all ? score.letters / score.all : 0, edge = (x) => (full > .9995 ? -99 : full < .02 ? H + 99 : H * (1 - full) + 15 * Math.sin(x * .0093 + 1.1) + 9 * Math.sin(x * .0231 + 2.6) + 4 * Math.sin(x * .061 + .4) + 2 * Math.sin(x * .149));
   const src = c.getImageData(0, 0, W, H).data, im = c.createImageData(W, H), p = im.data;
   for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
-    const o = (y * W + x) * 4, cover = src[o + 1] / 255, dent = src[o + 2] / 255, g = salt ? salt[((y % gh) * gw + (x % gw)) * 4] / 255 : .5; let v = 246 + (g - .5) * 9;
+    const o = (y * W + x) * 4, cover = src[o + 1] / 255, dent = src[o + 2] / 255, g = salt ? salt[((y % gh) * gw + (x % gw)) * 4] / 255 : .5; const wet = Math.min(1, Math.max(0, y - edge(x) + .5)); let v = 246 + (g - .5) * 9, ink = 0;
     if (dent > 0 || (x && y && src[o - W * 4 - 2] > 0)) v += ((x && y ? src[o - W * 4 - 2] / 255 : 0) - dent) * 26 - dent * 9;      // 눌린 자국: 왼쪽 위는 그늘, 오른쪽 아래는 빛
-    if (cover > 0) { const den = Math.min(1, src[o] / 255 / cover), ink = cover * smooth(-.12, .30, den * 1.22 - g * .62) * Math.min(1, den * 1.6); v = v * (1 - ink) + (11 + g * 8) * ink; }
-    p[o] = v; p[o + 1] = v - .5; p[o + 2] = v - 2.5; p[o + 3] = 255;
+    if (cover > 0) { const den = Math.min(1, src[o] / 255 / cover), q = smooth(-.12, .30, den * 1.22 - g * .62) * Math.min(1, den * 1.6); ink = cover * q; }
+    const dark = (11 + g * 8) * ink, k = v / 246, on = (a, b) => (a * (1 - wet) + b * k * wet) * (1 - ink) + dark; p[o] = on(v, 254); p[o + 1] = on(v - .5, 208); p[o + 2] = on(v - 2.5, 39); p[o + 3] = 255;
   }
   c.putImageData(im, 0, 0); return canvas;
 }
