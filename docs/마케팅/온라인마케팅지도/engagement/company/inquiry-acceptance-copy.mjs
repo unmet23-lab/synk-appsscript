@@ -45,7 +45,7 @@ export const customerCopy={
     "notice": "We have confirmed your acceptance of quote {number}. The accepted quote total is {amount}. We are not accepting payment yet. Please do not transfer money and wait for separate instructions from SYNK. For questions, please reply to the quote email you received."
   },
   "mn": {
-    "invitation": "Үнийн саналыг зөвшөөрч байвал доорх холбоосоор баталгаажуулна уу. Энэ холбоосыг бусдад дамжуулахгүй байхыг хүсье. Энэ холбоос нь илгээснээс хойш 30 хоног хүчинтэй. SYNK-ээс тусад нь мэдэгдэх хүртэл төлбөр шилжүүлэх шаардлагагүй.",
+    "invitation": "Үнийн саналыг зөвшөөрч байвал доорх холбоосоор баталгаажуулна уу. Энэ холбоосыг бусдад дамжуулахгүй байхыг хүсье. Энэ холбоос нь илгээснээс хойш 30 хоног хүчинтэй. SYNK-ээс тусад нь мэдэгдэх хүртэл мөнгө бүү шилжүүлээрэй.",
     "linkLabel": "Харилцагчийн тусгай холбоос",
     "heading": "Үнийн саналаа шалгана уу",
     "number": "Үнийн саналын дугаар",

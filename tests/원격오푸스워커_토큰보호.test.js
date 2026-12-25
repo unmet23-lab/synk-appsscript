@@ -77,7 +77,9 @@ test('주간 사용률이 같을 때만 만료가 먼 후보가 앞서고 고정
 
 test('만료 판정은 실패한 요청의 인증 문맥만 보고 정상 출력이나 단독 숫자 401을 무시한다', () => {
   for (const 결과 of ['HTTP status: 401', 'API Error: 401', '401 Unauthorized', 'authentication_error',
-    'access token has expired', 'OAuth token expired', 'token expired', 'invalid access token', '구독 토큰 만료', 'needs-login']) {
+    'access token has expired', 'OAuth token expired', 'token expired', 'invalid access token', '구독 토큰 만료', 'needs-login',
+    '401 OAuth access token has been revoked.', 'Failed to authenticate: OAuth token revoked. Log in again.',
+    'Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.']) {
     assert.equal(오푸스.토큰만료인가({ code: 1, 결과 }), true, 결과);
     assert.equal(오푸스.토큰만료인가({ code: 0, 결과 }), false, 결과);
   }
@@ -445,11 +447,13 @@ test('로컬 401 뒤 원본 잠금 안에서만 갱신하고 새 격리 폴더�
   assert.equal(JSON.parse(원본(계정)).claudeAiOauth.refreshToken, 'ref-private');
 });
 
-test('로컬 만료 직후 선행 갱신이 있으면 잠금과 /usage를 건너뛰고 도구를 쓰기 전 지시를 그대로 보낸다', async t => {
+// 취소는 12-25 아침에 계정을 함께 쓰던 회차 넷이 받은 글이다. 앞 토큰이 취소됐으면 새 토큰이 이미 적혀 있으니 그대로 이어 가면 된다.
+for (const [무엇, expiredText] of [['만료'], ['취소', 'Failed to authenticate: OAuth token revoked. Log in again.']])
+test(`로컬 ${무엇} 직후 선행 갱신이 있으면 잠금과 /usage를 건너뛰고 도구를 쓰기 전 지시를 그대로 보낸다`, async t => {
   const 계정 = 계정만들기(t);
   const local = { [파일(계정)]: JSON.stringify({ claudeAiOauth: { accessToken: 'tok-aaa-new',
     expiresAt: Date.now() + 3600_000, refreshToken: 'ref-private' } }) };
-  const 판 = 로컬무대(t, 계정, { expiredAttempts: 1, noTools: true, local });
+  const 판 = 로컬무대(t, 계정, { expiredAttempts: 1, expiredText, noTools: true, local });
   await 인증.withActiveSession(계정.configDir, {}, async () => {
     const r = await 판.실행();
     assert.equal(r.code, 0, r.막힘사유);
@@ -478,6 +482,21 @@ test('로컬 재발급도 타 세션에 양보하고 지문 불변과 상한 도
   assert.equal(상한.막힘, '인증');
   assert.match(상한.막힘사유, /재발급 상한 2회/);
   assert.equal(반복.기록().filter(x => x.usage).length, 2);
+});
+
+// 한 계정을 회차 셋까지 함께 쓴다. 토큰은 8시간마다 끝나는데 서로의 자리를 「쓰는 중」으로 읽어, 12-25 아침에 아무도 새로 받지 못하고 일하던 회차가 끊겼다.
+test('함께 쓰는 회차가 있어도 끝난 토큰은 하나가 새로 받아 이어 가고, 아직 살아 있는 토큰은 건드리지 않는다', async t => {
+  const 계정 = 계정만들기(t);
+  const legacyLeaseDbPath = path.join(방(t, 'lease'), 'opus-worker-active.sqlite');
+  const 남 = require('../tools/lib/계정임대.cjs').계정임대잡기(legacyLeaseDbPath, { 후보목록: [계정], 작업ID: 'local-1-other', pid: process.ppid, 시작시각조회: () => new Map(), env: {} });
+  assert.ok(남.계정);
+  const 판 = 로컬무대(t, 계정, { expiredAttempts: 1 }, 갱신코드);
+  const r = await 판.실행([], { legacyLeaseDbPath });
+  assert.equal(r.code, 0, r.막힘사유);
+  assert.equal(판.기록().filter(x => x.usage).length, 1);
+  저장(계정, 'tok-aaa', Date.now() + 180_000);
+  const 물러섬 = await 로컬무대(t, 계정, {}, 갱신코드).실행([], { legacyLeaseDbPath });
+  assert.match(물러섬.막힘사유, /busy/, '3분 남은 토큰을 새로 받으면 함께 쓰던 회차가 끊긴다');
 });
 
 test('구독 차례에서 잡은 실제 계정 임대가 만료 임박 사전 갱신을 막지 않는다', async t => {

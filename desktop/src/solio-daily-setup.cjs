@@ -18,7 +18,7 @@ const read={
   prices:r=>{
     const item=r.item,amount=price(r.price);
     check(text(item)&&!/[=;+]/.test(item)&&!/^[-+]/.test(item));
-    const p=catalog({canon:{pricing:item+' '+amount+'원'}})[0];
+    const p=catalog({canon:{priceList:{typed:'',rows:[{item,price:amount}]}}})[0];
     check(p&&p.item===item&&p.price===amount);
     return p;
   },
@@ -123,7 +123,8 @@ function enrich(ctx,data){
   ctx.dailyStock??=ctx.tables.재고||[];
   const base=ctx.dailyBase,existing=catalog({canon:base});
   const extras=(s?.prices||[]).filter(p=>!existing.some(o=>key(o.item)===key(p.item)));
-  ctx.canon={...base,pricing:[base.pricing||'',...extras.map(p=>p.item+' '+p.price+'원')].filter(Boolean).join('\n')};
+  // 등록한 단가는 이름과 값이 이미 나뉘어 있다. 글로 합친 pricing은 사람이 읽는 자리에 쓰고, 값표는 priceList를 그대로 쓴다
+  ctx.canon={...base,pricing:[base.pricing||'',...extras.map(p=>p.item+' '+p.price+'원')].filter(Boolean).join('\n'),priceList:{typed:base.pricing,rows:extras}};
   ctx.dailyBookings=s?.bookings||[];
   if(!ctx.dailyStock.length&&s?.stock?.length)ctx.tables={...ctx.tables,재고:s.stock};
 }

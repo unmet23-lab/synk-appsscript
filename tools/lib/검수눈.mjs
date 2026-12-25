@@ -69,7 +69,7 @@ export function 눈띄우기(누가, { 자리, 지시문파일, 기록파일 }) 
   const 시작 = Date.now();
   return new Promise((끝) => {
     const 기록 = fs.openSync(기록파일, 'a');
-    const 자식 = spawn(process.execPath, 인자, { cwd: 자리, env: 비밀빼기(), stdio: ['ignore', 기록, 기록], windowsHide: true, detached: process.platform !== 'win32' });
+    const 자식 = spawn(process.execPath, 인자, { cwd: 자리, env: { SYNK_OPUS_LEASE_WAIT_SEC: '1200', ...비밀빼기() }, stdio: ['ignore', 기록, 기록], windowsHide: true, detached: process.platform !== 'win32' });
     const 시계 = setTimeout(() => {
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(자식.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       else { try { process.kill(-자식.pid, 'SIGKILL'); } catch { /* 이미 끝났다 */ } }
