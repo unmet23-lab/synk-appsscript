@@ -36,6 +36,8 @@ function offers(ctx){
   const list=rows.map((row,i)=>each[i]&&!kin(i)?{item:each[i].name,price:row.price,per:each[i].per,raw:row.item}:row);
   return list.filter((row,i)=>list.findIndex(o=>same(o.item)===same(row.item))===i);
 }
+// 그 상품을 세는 말. 「1벌 35,000원」으로 적었으면 벌이고, 사람은 명으로 센다. 적지 않은 상품은 개다
+const unitOf=(ctx,item)=>{const per=offers(ctx).find(row=>same(row.item)===same(item))?.per||'';return per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';};
 const isOffer=(row,name)=>same(row.item)===same(name)||!!row.raw&&same(row.raw)===same(name);
 // 12월에 받은 「1월 5일」은 다음 달이다. 연도를 적었거나 반년이 넘게 남는 날은 적힌 그대로 두고 사장님이 고친다
 function coming(info,today){
@@ -119,7 +121,7 @@ function parse(ctx,raw,previous,cycleDate){
         if(read.fields[k])read.unread=read.unread.filter(key=>key!==k);
       }
     }
-    return {...read,said:text,stop,change:true,unsure,part,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
+    return {...read,said:text,...(sold?.per?{per:sold.per}:{}),stop,change:true,unsure,part,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
       (part==='first'?' 일부를 먼저 달라는 말로 보여 전체 수량은 그대로 두었습니다. 건넨 만큼은 일부만 건넨 것으로 적어 주세요.':'')+
       (part==='pack'?' 나눠 담는 수는 전체 수량과 따로 확인하세요.':'')+
       (previous.lines?' 묶음 품목의 수량과 단가는 줄별로 직접 수정하세요.':'')+
@@ -129,8 +131,8 @@ function parse(ctx,raw,previous,cycleDate){
   const packed=counted.replace(/[\uE010-\uE0FF]/g,' ').trim().match(/^(?:총|합계)\s*([1-9]\d{0,2})\s*(개|건|판|세트|장|명)\s*[,，]?\s*([1-9]\d{0,2})\s*\2씩\s*(?:포장|나눠\s*담)(?:\s*(?:부탁(?:해요|드려요|드립니다)?|해주세요|해\s*주세요|요))?[.!]?\s*$/u);
   const packing=!stop&&!change&&items.length===1&&packed&&+packed[1]%+packed[3]===0?{total:+packed[1],unit:packed[2],each:+packed[3]}:null;
   // 수를 말했는데 정하지 못한 수량은 unread로, 확인을 받고 쓸 수량은 maybe로 알린다. 아무 말이 없으면 둘 다 없다.
-  // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다. named는 하나의 값 상품을 세는 말(「4회」, 「1인당」)까지 맞춘 글로, 품목의 이름을 볼 때만 쓴다
-  return {said:text,...(named!==text?{named}:{}),warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:stop?[]:[...(goods.many?['item']:[]),...(!packing&&(asked.unclear||asked.maybe)?['count']:[])],
+  // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다. named는 하나의 값 상품을 세는 말(「4회」, 「1인당」)까지 맞춘 글로, 품목의 이름을 볼 때만 쓴다. per는 그 상품을 세는 말(벌, 인)이다
+  return {said:text,...(named!==text?{named}:{}),...((good||near)?.per&&!stop?{per:(good||near).per}:{}),warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:stop?[]:[...(goods.many?['item']:[]),...(!packing&&(asked.unclear||asked.maybe)?['count']:[])],
     maybe:stop?{}:{...(packing||!asked.maybe?{}:{count:asked.maybe}),...(near?{item:near.item,price:plus?null:near.price}:{})},...(days.length?{days}:{}),...(varies.length?{varies}:{}),...(days.length||varies.length?{off:restDays(ctx.today)}:{}),...(plus?{plus}:{}),fields:stop?{}:{
     item:good?good.item:'',price:good&&!plus?good.price:null,
     count:packing?packing.total:asked.count,
@@ -352,4 +354,4 @@ function modify(ctx,store,action,v,now,proposal=false){
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,offers,availability,settings,contact,payAsk,payFirst};
+module.exports={parse,preview,modify,proposals,catalog,offers,unitOf,availability,settings,contact,payAsk,payFirst};

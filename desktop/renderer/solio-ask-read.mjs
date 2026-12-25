@@ -299,7 +299,7 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   Object.assign(v, { item: to.item, price: to.price });
   asks = ASK_FIELDS.filter(k => asks.includes(k) || to.open.includes(k));
   const blank = asks.filter(k => !v[k]), guessed = ['item', 'count', 'date', 'time'].filter(k => v[k] && (k === 'item' ? asks.includes(k) : !f[k]) && (k !== 'count' || !!maybe.count));
-  return { values: v, asks, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, moved: to.price !== base.price, week, title: askTitle(blank), blank, guessed };
+  return { values: v, asks, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, moved: to.price !== base.price, week, per: sample || way === 'other' ? '' : str(note?.per), title: askTitle(blank), blank, guessed };
 }
 /* 되풀이 주문의 견적은 다음 달이나 그다음 달 회차(cycle)의 것일 수 있다. 「25일」은 그 회차의 달에서 세고, 어느 주인지 알 수 없는 「토요일」이나 「내일」은 비워 둔다 */
 function dayIn(text, today, cycle) {

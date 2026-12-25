@@ -167,7 +167,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
       if(value.section==='finance'&&value.input.op==='scenario')return modules.finance.scenario(value.input);
       if(value.section==='growth'&&['statement','delay'].includes(value.input.op)){
         const advice=require('./solio-daily-advisor.cjs');
-        return value.input.op==='statement'?advice.statement(data,value.input):advice.delay(ctx,data,value.input);
+        return value.input.op==='statement'?advice.statement(data,value.input,ctx):advice.delay(ctx,data,value.input);
       }
       if(value.section==='growth'&&value.input.op==='slots')return growth.slots(ctx,data,value.input.count,value.input.month);
       const live=value.section==='mobile'&&value.input.ref;
