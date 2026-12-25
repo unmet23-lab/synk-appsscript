@@ -1,0 +1,40 @@
+// 모든 대화 장면을 처음부터 끝까지 지나가며 빈칸마다 파인 자리, 고를 말 셋, 찍은 뒤의 글이 제자리에 있는지 센다: node press/qa/scenes.mjs <나갈 폴더> <ko|en|mn> <너비> <높이> [공부 이름의 앞부분…]
+// 듣기만 하는 줄은 잉크를 쳐서 재촉하며 빨리 돈다. 들리는 말의 빈칸은 장면마다 번갈아 젤리가 솟자마자 찍거나 다 들은 뒤에 찍고, 세 번에 한 번은 틀린 말부터 찍어 본다. 움직임을 줄인 채로 돌고, MOVE=1이면 다 움직인다. 걸린 줄과 가장 긴 마디만 찍는다
+import fs from 'node:fs'; import path from 'node:path'; import { chromium } from 'playwright';
+
+const [out, lang, w, h, ...only] = process.argv.slice(2); fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio'] }), t0 = Date.now(), bad = []; let mine = 0, heard = 0, missed = 0, scenes = 0, longest = 0;
+/** 젤리가 서고 종이가 멈춘 뒤의 지금. 쪽 안에서 돈다 */
+const look = (n) => {
+  if (press.at?.() !== n) return { gone: true }; if (press.deck.onInk && !press.deck.pads.length) return { hurry: true }; const s = press.paper.now, all = press.deck.pads, box = s?.querySelector('.lines'), was = globalThis.wasTop; if (!box || s.dataset.old || !all.length || all.some((p) => p.out || p.before || p.grabbed || p.path || p.film.x < .9)) return null; globalThis.wasTop = box.scrollTop; if (was !== box.scrollTop || Math.abs(box.scrollTop - Math.max(0, box.goal ?? 0)) > 1.5) return null; // 갈 데까지 밀린 뒤에 잰다
+  const rows = [...box.querySelectorAll('.say')], row = rows.at(-1), slot = row?.querySelector('.slot:not([data-full])'), b = box.getBoundingClientRect(), flaws = [], tip = box.querySelector('.top');
+  if (row) { const r = row.getBoundingClientRect(); if (r.bottom > b.bottom + 1) flaws.push(`마지막 줄이 가려짐 ${Math.round(r.bottom - b.bottom)}`); if (r.right > b.right + 1) flaws.push(`줄이 넘침 ${Math.round(r.right - b.right)}`); for (const el of rows) { const q = el.getBoundingClientRect(); if (el !== row && !el.dataset.past && q.top < b.top - 2 && q.bottom > b.top + 2 && !el.hasAttribute('data-past')) flaws.push(`반쪽 글줄 ${Math.round(q.bottom - b.top)}`); } }
+  if (slot) { const a = slot.getBoundingClientRect(), held = row.querySelector('.held').getBoundingClientRect(); if (a.top < b.top - 1 || a.bottom > b.bottom + 1) flaws.push(`자리가 가려짐 ${Math.round(a.top - b.top)} ${Math.round(b.bottom - a.bottom)}`); if (a.right > b.right + 1 || a.left < b.left - 1) flaws.push(`자리가 넘침 ${Math.round(a.right - b.right)}`); if (held.height > a.height * 1.7) flaws.push('붙은 글이 갈라짐'); }
+  for (const p of all) { const q = p.hit.getBoundingClientRect(); if (p.px < 17) flaws.push(`젤리 글이 작음 「${p.word}」 ${p.px.toFixed(1)}`); if (q.left < 0 || q.right > innerWidth || q.bottom > innerHeight + 4 || q.top < press.stage.st.goal * press.view.k - 12) flaws.push(`젤리가 자리를 넘음 「${p.word}」 ${[q.left, q.right, q.top, q.bottom].map(Math.round)}`); }
+  const turn = press.turns[press.steps()[n].scene.id]?.[rows.length - 1]; if (slot && all.length > 1 && !all.some((p) => p.value === turn?.[0])) flaws.push('맞는 말이 없음');
+  if (tip && tip.getBoundingClientRect().height > parseFloat(getComputedStyle(tip).lineHeight) * 1.6) flaws.push('안내가 두 줄');
+  return { rows: rows.length, open: Boolean(slot), mine: Boolean(row?.dataset.mine), talking: Boolean(press.sound.talking), many: all.length, word: slot ? turn[0] : all[0].word, wrong: slot ? all.map((p) => p.value).find((v) => v !== turn[0]) ?? null : null, last: all.length === 1 && !slot && all[0].word === press.T('next'), flaws };
+};
+const done = () => { const box = press.paper.now.querySelector('.lines')?.getBoundingClientRect(), row = [...press.paper.now.querySelectorAll('.say')].at(-1), q = row && (row.querySelector('.print, .block') ?? row).getBoundingClientRect(); return box && q ? { low: Math.round(box.bottom - q.bottom), wide: Math.round(innerWidth - q.right) } : null; };
+try {
+  const page = await (await browser.newContext({ viewport: { width: Number(w), height: Number(h) }, deviceScaleFactor: 1.5, reducedMotion: process.env.MOVE ? 'no-preference' : 'reduce', hasTouch: Number(w) < 900 })).newPage(); page.on('response', (r) => r.status() >= 400 && bad.push(`못 받은 파일 ${r.status()} ${r.url()}`)); page.on('pageerror', (e) => bad.push(`오류 ${String(e.stack ?? e).slice(0, 300)}`));
+  await page.goto(`http://127.0.0.1:${process.env.PORT ?? 5531}/?lang=${lang}&at=u13-02`); await page.waitForFunction(() => document.documentElement.dataset.ready === '1' && press.deck.pads.length > 0, null, { timeout: 30_000 });
+  const ids = ['u13', 'u14'].flatMap((u) => ['02', '06', '10', '14'].map((n) => `${u}-${n}`)).filter((id) => !only.length || only.some((o) => id.startsWith(o))), tap = (value = null) => page.evaluate((v) => { const p = press.deck.pads.find((q) => q.value === v) ?? press.deck.pads[0]; if (p && !p.out) { press.hand.touch(p, p.x.x, p.y.x); press.deck.choose(p, null); } }, value);
+  for (const id of ids) for (let at = 0; at < 3; at += 1) {
+    await page.evaluate(([i, n]) => { press.sound.hush(); document.querySelectorAll('.sheet').forEach((s) => { s.dataset.old = '1'; }); press.deck.pads.forEach((p) => { p.before = true; }); press.jump('study', { id: i, from: n }); }, [id, at]);
+    await page.waitForFunction(([i, n]) => press.where?.[1]?.id === i && press.at() === n && press.paper.now && !press.paper.now.dataset.old && (press.deck.onInk || (press.deck.pads.length > 0 && !press.deck.pads[0].before)), [id, at], { timeout: 8000 }).catch(() => bad.push(`${id} ${at} 젤리가 안 나옴`)); scenes += 1; const early = scenes % 2 === 0, known = new Set(); let t = Date.now(), ended = false;
+    for (let n = 0; n < 400 && !ended; n += 1) {
+      const now = await page.evaluate(look, at); if (now?.gone) { ended = true; break; }
+      if (now?.hurry) { await page.evaluate(() => press.deck.onInk?.()); t = Date.now(); await page.waitForTimeout(40); continue; }
+      if (!now) { if (Date.now() - t > 12_000) { bad.push(`${id} ${at} 멈춤`); await page.screenshot({ path: path.join(out, `${id}_${at}_멈춤.jpg`), type: 'jpeg', quality: 82 }); break; } await page.waitForTimeout(45); continue; }
+      const key = `${now.rows}|${now.open}|${now.many}`, long = [...now.word].length; if (!known.has(key)) { known.add(key); for (const f of now.flaws) bad.push(`${id} ${at} ${now.rows}째 줄 「${now.word}」 ${f}`); if (now.flaws.length || (now.open && long > longest)) { longest = Math.max(longest, now.open ? long : 0); await page.screenshot({ path: path.join(out, `${id}_${at}_${now.rows}.jpg`), type: 'jpeg', quality: 82 }); } }
+      if (now.open && !now.mine && now.talking && !early && Date.now() - t < 9000) { await page.waitForTimeout(60); continue; } // 다 들은 뒤에 찍는다
+      if (now.open && now.many === 3 && (mine + heard) % 3 === 2) { missed += 1; await tap(now.wrong); await page.waitForFunction(() => press.deck.pads.length === 2 && press.deck.pads.every((p) => !p.path), null, { timeout: 6000 }).catch(() => bad.push(`${id} ${at} 틀린 말이 안 돌아옴 「${now.wrong}」`)); await page.waitForTimeout(process.env.MOVE ? 700 : 80); await tap(now.word); } else await tap(now.open ? now.word : null);
+      if (now.open) { if (now.mine) mine += 1; else heard += 1; } t = Date.now(); if (now.last) { await page.waitForFunction((x) => press.at?.() !== x, at, { timeout: 5000 }).then(() => { ended = true; }, () => bad.push(`${id} ${at} 다음으로 안 감`)); break; }
+      if (now.open) { await page.waitForFunction((k) => [...press.paper.now.querySelectorAll('.say')].length > k || !press.paper.now.querySelector('.say:last-of-type .slot:not([data-full])'), now.rows, { timeout: 5000 }).catch(() => bad.push(`${id} ${at} 안 찍힘 「${now.word}」`)); const q = await page.evaluate(done); if (q && (q.low < -8 || q.wide < 0)) bad.push(`${id} ${at} 찍은 말이 가려짐 「${now.word}」 ${q.low} ${q.wide}`); }
+      await page.waitForTimeout(60);
+    }
+    if (!ended) bad.push(`${id} ${at} 끝까지 못 감`);
+  }
+} finally { await browser.close(); }
+console.log(`${lang} ${w}x${h}${process.env.MOVE ? ' 움직임' : ''} 장면 ${scenes}개, 내 말 ${mine}번, 들린 말 ${heard}번, 틀려 본 말 ${missed}번, 걸림 ${bad.length}, ${Math.round((Date.now() - t0) / 1000)}초`); console.log([...new Set(bad)].join('\n'));

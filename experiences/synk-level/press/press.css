@@ -1,0 +1,489 @@
+/* SYNK LEVEL 「꾹」: 위는 종이, 아래는 젖은 검은 잉크. 젤리와 잉크는 캔버스가 그리고, 여기서는 종이 위의 글과 파인 자리를 맡는다. 글꼴은 fonts/face.css가 맡고, 내줄 때 이 앞에 붙는다(build.mjs의 styleOf). */
+@font-face { font-family: 'Level Mark'; src: url(/assets/v13/fonts/SYNKLatin-Bold.woff2) format('woff2'); font-weight: 700; font-display: block }
+:root { --live: linear-gradient(180deg, rgba(110, 76, 0, .22), rgba(110, 76, 0, .05) 38%, rgba(255, 255, 255, .14)), #fcdc5e; /* 지금 찍을 칸의 맑은 노랑. 한 화면에 하나 */ --grain: url(/art/grain.webp); /* 종이 결 */ --ink: #0a0a0a; --soft: #5d5d5b; --hair: rgba(10, 10, 10, .16); --sun: #fed027; --side: 26px; --bar: 58px; --k: 1; --vh: 1vh; --ease: cubic-bezier(.22, 1, .36, 1) }
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--ink); color: var(--ink) }
+body { font: 400 17px/1.62 'Level Inter', 'Level SUIT', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; letter-spacing: -.022em; word-break: keep-all; overflow-wrap: break-word; -webkit-font-smoothing: antialiased; font-kerning: normal; -webkit-text-size-adjust: 100% }
+button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; text-align: inherit }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+[hidden] { display: none !important }
+
+/* ── 층 ── */
+#app { position: fixed; inset: 0; padding-bottom: env(safe-area-inset-bottom, 0px); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+#paper { position: absolute; top: 0; bottom: 0; left: 50%; width: 100%; transform: translateX(-50%); overflow: hidden; background: var(--grain) 0 0 / 256px 256px #f6f6f4 }
+#paper:empty { bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(192px, 32%, 280px)) } /* 앱이 서기 전에 먼저 보이는 첫 장의 자리(app.mjs의 edgeOf 'big') */
+#ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3 }
+#hands { position: fixed; inset: var(--goal, 60%) 0 0 0; z-index: 4; touch-action: none }
+.hit { position: fixed; touch-action: none; border-radius: 30px; cursor: grab }
+.grab, .grab * { cursor: grabbing !important }
+.hit.key { cursor: pointer; border-radius: 16px }
+.hit:focus-visible { outline: 2px solid #fff; outline-offset: 3px }
+.hit::after { content: attr(data-n); position: absolute; left: 0; right: 0; bottom: -20px; text-align: center; font: 600 12px/1 'Level Inter'; color: #7e7e7c; opacity: 0 }
+
+/* 게임 한 판이 앉는 자리. 첫 그림이 서면 앱 위로 떠오른다 */
+#arcade { position: fixed; inset: 0; z-index: 20; overflow: hidden; background: #0a0a0a; opacity: 0; visibility: hidden; transition: opacity .34s ease-out; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none } #arcade[data-on] { opacity: 1; visibility: visible } #arcade[data-game='road'], #arcade[data-game='road'][data-off] { background: #f1f1ed }
+
+/* ── 위 띠 ── */
+#bar { position: absolute; z-index: 5; top: env(safe-area-inset-top, 0); left: 0; right: 0; height: var(--bar); display: flex; align-items: center; gap: 2px; padding: 0 10px 0 12px; pointer-events: none }
+#bar > * { pointer-events: auto }
+#bar .gap { flex: 1; pointer-events: none }
+.tool { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50% }
+.tool:active { background: rgba(10, 10, 10, .08) }
+.mk, .mk svg { display: block; width: 24px; height: 24px }
+.brand { font: 300 15px/1 'Level Inter'; letter-spacing: -.01em; padding-left: 14px }
+.brand b { font: 700 15px/1 'Level Mark', 'Level Inter'; letter-spacing: 0 }
+.of { font: 300 17px/1 'Level Inter'; font-variant-numeric: tabular-nums; padding: 0 6px; letter-spacing: -.02em; color: var(--soft) }
+.of b { font-weight: 800; color: var(--ink) }
+#bar .word { min-height: 44px; padding: 0 12px; font-size: 14.5px; font-weight: 600 }
+.langs { display: inline-flex }
+.lang { min-width: 40px; height: 44px; font: 400 13.5px/1 'Level Inter'; color: var(--soft); text-align: center }
+.lang[aria-pressed='true'] { font-weight: 800; color: var(--ink) }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+#paper .sheet:focus { outline: none }
+
+/* ── 종이 한 장 ── */
+.sheet { position: absolute; inset: 0; background: var(--grain) 0 0 / 256px 256px #f6f6f4; will-change: transform }
+.sheet::before { content: ''; position: absolute; inset: 0 0 auto; height: var(--edge); pointer-events: none; background: radial-gradient(130% 95% at 22% -8%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 62%), linear-gradient(180deg, rgba(10, 10, 10, 0) 58%, rgba(10, 10, 10, .045)) }
+/* 종이가 밀려 올라갈 때 글이 위 띠와 겹치지 않게 종이 한 겹을 덮는다 */
+#paper::after { content: ''; position: absolute; z-index: 2; inset: 0 0 auto; height: calc(var(--bar) + env(safe-area-inset-top, 0px)); pointer-events: none; background: radial-gradient(130% 95% at 22% -8%, rgba(255, 255, 255, .85), rgba(255, 255, 255, 0) 62%) 0 0 / 100% var(--goal) no-repeat, var(--grain) 0 0 / 256px 256px #f6f6f4; -webkit-mask: linear-gradient(#000 80%, transparent); mask: linear-gradient(#000 80%, transparent) }
+/* 종이가 넘어가는 동안만 위 띠 아래를 한 겹 더 옅게 덮는다. 글이 띠에 닿으며 스러지고 반 토막으로 잘려 보이지 않는다 */
+#paper::before { content: ''; position: absolute; z-index: 2; top: calc(var(--bar) + env(safe-area-inset-top, 0px) - 14px); left: 0; right: 0; height: 46px; pointer-events: none; opacity: 0; transition: opacity .15s; background: var(--grain) 0 0 / 256px 256px #f8f8f6; -webkit-mask: linear-gradient(#000 22%, transparent); mask: linear-gradient(#000 22%, transparent) }
+#paper[data-feed]::before { opacity: 1; transition: none } #paper[data-dark]::before { background: var(--ink) }
+.in { position: absolute; inset: 0 0 auto; height: var(--edge); padding: calc(var(--bar) + env(safe-area-inset-top, 0px) + 6px) var(--side) 26px; display: flex; flex-direction: column; overflow: hidden auto; scrollbar-width: none; overscroll-behavior: contain }
+.in[data-more], .aside[data-more], #leaf .text[data-more] { -webkit-mask: linear-gradient(#000 calc(100% - 46px), transparent calc(100% - 4px)); mask: linear-gradient(#000 calc(100% - 46px), transparent calc(100% - 4px)) }
+.in::-webkit-scrollbar, .lines::-webkit-scrollbar, .aside::-webkit-scrollbar { display: none }
+.top { font-size: 14.5px; font-weight: 500; line-height: 1.5; color: var(--soft); letter-spacing: -.015em }
+.low { margin-top: auto; padding-top: 14px; text-wrap: balance }
+
+/* 파인 자리. 찍기 전에는 종이가 눌려 있고, 찍으면 말의 폭으로 오므라든다 */
+.slot { position: relative; display: inline-block; width: var(--w, 3em); height: 1.36em; vertical-align: -.335em; border-radius: .30em; margin: 0 .06em; background: linear-gradient(180deg, rgba(10, 10, 10, .115), rgba(10, 10, 10, .05) 46%, rgba(10, 10, 10, .035)); box-shadow: inset 0 .07em .10em rgba(10, 10, 10, .22), inset 0 .015em .02em rgba(10, 10, 10, .28), inset 0 -.02em .03em rgba(255, 255, 255, .55), 0 .035em 0 rgba(255, 255, 255, .95); transition: background-color .16s, box-shadow .16s }
+.slot[data-near], .slot[data-ring] { background: var(--live) } .slot:not([data-full]) { cursor: pointer }
+.slot[data-full] { background: none; box-shadow: none; margin: 0 }
+.slot[data-slide] { transition: width .2s var(--ease), background-color .16s, box-shadow .16s } .slot[data-slide][data-full] > .print:not(.ghost) { left: calc(var(--w) / 2) }
+.print { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; pointer-events: none }
+.print canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.print canvas:first-child { filter: drop-shadow(0 .6px 0 rgba(255, 255, 255, .9)) }
+.print.drop { transform: translate(-50%, -50%) }
+.wet { animation: dry 1.1s .12s ease-out both }
+@keyframes dry { from { opacity: 1 } to { opacity: 0 } }
+.ghost { opacity: .17 }
+.held { white-space: nowrap }
+
+/* ── 물음 ── */
+.line { font-size: var(--fs, 28px); font-weight: 350; line-height: 1.56; letter-spacing: -.034em; text-wrap: pretty }
+.line b { font-weight: 800 }
+.line[data-pinned], .ko[data-pinned] { white-space: nowrap }
+/* 찍은 문장이 움직이는 동안: 글은 그대로 두고 그림만 바꿔 보인다 */
+.line, .big, .ex { position: relative }
+[data-act] { color: transparent }
+[data-act] .print { visibility: hidden }
+.act { position: absolute; z-index: 2; pointer-events: none; max-width: none }
+.s-ask .in { padding-top: calc(var(--bar) + 6px) }
+.s-ask .top { min-height: 22px }
+.s-ask .line { margin-top: clamp(14px, var(--vh) * 4.2, 42px) }
+.s-ask.mid .top { position: absolute; top: calc(var(--bar) + env(safe-area-inset-top, 0px) + 6px) }
+.s-ask.mid .line { margin-top: auto }
+.s-ask.mid .in:has(> .top) { padding-top: calc(var(--bar) + env(safe-area-inset-top, 0px) + 30px) }
+.s-ask.mid .after { min-height: clamp(96px, var(--vh) * 16, 138px); margin-bottom: auto }
+.after { padding-top: 18px; display: grid; gap: 8px }
+.after:empty { padding: 0 }
+.why { font-size: 15.5px; line-height: 1.6; color: #2c2c2b; letter-spacing: -.016em; max-width: 40em }
+.why b, .how b, .clue b, .hint b, .checks b { font-weight: 750; color: var(--ink) }
+.why.more { color: var(--soft) }
+.why .mine { margin-right: .3em }
+.why.no .mine { color: var(--soft); font-weight: 700; text-decoration: line-through; text-decoration-thickness: 1.5px }
+.clue { font-size: 15px; line-height: 1.58; color: var(--soft); margin-top: 16px; max-width: 38em }
+.after .clue { margin-top: 0 }
+.dunno { align-self: flex-start; margin: auto 0 -10px -10px; padding: 10px; min-height: 44px; font-size: 14.5px; font-weight: 600; color: var(--soft) }
+
+/* 네 줄 */
+.s-rows .line { margin: 8px 0 18px; line-height: 1.5 }
+.s-rows .about { margin: 14px 0 14px; font-weight: 650; letter-spacing: -.028em }
+.rows { display: grid; border-top: 1px solid var(--hair) }
+.row { position: relative; display: grid; grid-template-columns: 26px 1fr; align-items: center; min-height: 60px; padding: 10px 12px 10px 10px; font-size: 16.5px; line-height: 1.42; border-bottom: 1px solid var(--hair); overflow: hidden; transition: background-color .14s, opacity .22s, min-height .3s var(--ease), padding .3s var(--ease), max-height .3s var(--ease); max-height: 160px }
+.row i { font: 600 13px/1 'Level Inter'; color: #8b8b89 }
+.row > span:not(.print) { position: relative; z-index: 1 }
+.of b[data-new] { display: inline-block; animation: count .26s var(--ease) }
+@keyframes count { from { transform: translateY(.2em) } }
+.stay { font-size: 13.5px; line-height: 1.5; color: #8b8b89; padding-top: 2px }
+.row:active, .row[data-near] { background-color: rgba(254, 208, 39, .30) }
+.row[data-no] { color: #a1a19e }
+.sheet .rows .row[data-off] { transition: opacity .07s, min-height .3s var(--ease), padding .3s var(--ease), max-height .3s var(--ease); opacity: 0; min-height: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-color: transparent }
+.row[data-dim] { opacity: .3 }
+.row[data-right] { overflow: visible; color: #fff; font-weight: 600; border-color: transparent }
+.row[data-right] i { color: #fff; position: relative; z-index: 1 }
+.print.block { z-index: 0 } .row > .print.block { animation: seep .30s .13s cubic-bezier(.2, .8, .3, 1) both } @keyframes seep { from { clip-path: inset(3px 7px round 24px) } to { clip-path: inset(0 round 9px) } }
+.cite { font-size: 16.5px; line-height: 1.66; font-weight: 350; padding-bottom: 6px }
+.cite b { font-weight: 800 }
+.two .aside { display: none }
+
+/* ── 장면 ── */
+.s-scene { display: block }
+.shot { position: absolute; top: calc(var(--bar) + env(safe-area-inset-top, 0px)); left: var(--side); right: var(--side) }
+.shot img { display: block; width: 100%; height: clamp(120px, var(--vh) * 26, 232px); object-fit: cover; object-position: 50% 74%; mix-blend-mode: multiply; filter: grayscale(1) contrast(1.16) brightness(1.05); opacity: 0 }
+.shot .plate { display: block; width: 100%; height: clamp(120px, var(--vh) * 26, 232px); mix-blend-mode: multiply; opacity: 0 }
+.shot img[data-on], .shot .plate[data-on], .pic .plate[data-on] { opacity: 1; animation: roll .9s .12s cubic-bezier(.5, .05, .2, 1) both }
+@keyframes roll { from { clip-path: inset(0 0 100% 0) } to { clip-path: inset(0) } }
+.shot figcaption { padding-top: 9px; font-size: 13.5px; line-height: 1.4; color: var(--soft); font-weight: 500 }
+.lines { position: absolute; left: 0; right: 0; top: calc(var(--bar) + clamp(120px, var(--vh) * 26, 232px) + var(--cap, 34px)); height: calc(var(--edge) - var(--bar) - clamp(120px, var(--vh) * 26, 232px) - var(--cap, 34px)); padding: 14px var(--side) 26px; overflow-y: auto; scrollbar-width: none; -webkit-mask: linear-gradient(transparent, #000 16px); mask: linear-gradient(transparent, #000 16px) }
+.say { display: block; width: 100%; padding: 7px 0; font-size: 18.5px; line-height: 1.58; color: #6d6d6b; transition: color .3s, opacity .22s }
+.say[data-now], .say.me[data-now] { color: var(--ink) }
+.say[data-past]:not(:focus-visible) { opacity: 0 }
+.lines > .top { transition: opacity .2s } .lines > .top[data-gone] { opacity: 0 }
+.say .who { display: block; font-size: 13px; font-weight: 700; line-height: 1.5; color: var(--ink) }
+.say .ko { display: block }
+.say.me .ko { font-weight: 650 }
+.say .slot { height: 1.42em; vertical-align: -.40em } .say[data-mine] .tick { opacity: .56 } .say[data-mine] { color: var(--ink) } .say .slot + .tick, .say .held > .tick { margin: 0 } .say .slot[data-full] + .tick { margin-left: -.05em }
+.say .mean { display: none; font-size: 14.5px; line-height: 1.5; color: var(--soft); padding-top: 2px }
+.lines[data-mean] .mean, .say[data-open] .mean { display: block }
+/* 글은 처음부터 옅게 다 보이고, 목소리가 지나가는 대로 진하게 찍힌다 */
+.tick { opacity: .2; display: inline-block }
+.tick[data-on] { opacity: 1; animation: tick .15s cubic-bezier(.2, .9, .3, 1.2) }
+@keyframes tick { from { transform: translateY(-2px) scale(1.06) } }
+/* 단체방: 남의 말은 종이에 눌린 자국, 내 말은 잉크로 찍힌 말풍선 */
+.s-chat .say { width: fit-content; max-width: 86%; padding: 5px 0 }
+.s-chat .say .ko { position: relative; display: inline-block; padding: 9px 15px 10px; border-radius: 5px 17px 17px 17px; background: linear-gradient(180deg, rgba(10, 10, 10, .085), rgba(10, 10, 10, .04) 46%, rgba(10, 10, 10, .03)); box-shadow: inset 0 1.5px 2.5px rgba(10, 10, 10, .17), inset 0 -.5px 1px rgba(255, 255, 255, .55), 0 1px 0 rgba(255, 255, 255, .95) }
+.s-chat .say .who { padding-bottom: 4px }
+.s-chat .say.me { margin-left: auto } .s-chat .say.me .who { display: none }
+.s-chat .say.me .ko { background: none; box-shadow: none; color: #fff; font-weight: 550 } .s-chat .say.me .tick { position: relative; z-index: 1 } .s-chat .say.me .tick:not([data-on]) { opacity: .6 }
+.s-chat .say.me[data-mine] .ko { color: var(--ink); background: linear-gradient(180deg, rgba(10, 10, 10, .085), rgba(10, 10, 10, .04) 46%, rgba(10, 10, 10, .03)); box-shadow: inset 0 1.5px 2.5px rgba(10, 10, 10, .17), inset 0 -.5px 1px rgba(255, 255, 255, .55), 0 1px 0 rgba(255, 255, 255, .95) } .s-chat .say.me[data-mine] .tick:not([data-on]) { opacity: .56 }
+.s-chat .mean { padding: 4px 4px 0 } .s-chat .say.me + .top { text-align: right }
+
+/* ── 새 말 ── */
+.s-card .big { font-size: var(--fs); line-height: 1; margin: clamp(4px, var(--vh) * 3.5, 34px) 0 0 -.04em; height: 1.4em }
+.means { font-size: 19px; line-height: 1.5; font-weight: 650; letter-spacing: -.025em }
+.exs { padding-top: 12px; margin-top: 6px; border-top: 1px solid var(--hair) }
+.ex { font-size: 19.5px; line-height: 1.6; font-weight: 350; cursor: pointer }
+.ex b { font-weight: 800 }
+.fine { font-size: 14.5px; line-height: 1.55; color: var(--soft) }
+.how { padding-top: 12px; margin-top: 6px; border-top: 1px solid var(--hair); display: grid; gap: 7px; font-size: 15px; line-height: 1.6; color: #2c2c2b }
+
+/* ── 10분 확인: 네 급이 계단으로 파여 있다. 1급이 맨 아래에 가장 길게 놓이고, 오를수록 오른쪽으로 들어간다 ── */
+.s-steps .title { margin: 6px 0 0; text-wrap: balance } .s-steps .note { font-size: 15.5px; line-height: 1.6; color: #2c2c2b } .s-steps .title + .note { margin-top: 14px } .one { text-wrap: pretty } .bare .title { margin-top: auto } .bare .in > :last-child { margin-bottom: auto } .bare .in::after { content: ''; flex: 0 0 8% }
+.stairs { list-style: none; display: grid; gap: 7px; margin: auto 0; padding: 14px 0 } .stairs + .note { margin-bottom: auto } .stairs + .tell { margin-bottom: auto; padding-top: 6px }
+.stairs li { position: relative; height: clamp(42px, var(--vh) * 6.9, 62px); margin-left: calc(var(--i) * 14.5%); border-radius: 11px; display: flex; align-items: center; padding: 0 8px 0 18px; white-space: nowrap; background: linear-gradient(180deg, rgba(10, 10, 10, .10), rgba(10, 10, 10, .045) 46%, rgba(10, 10, 10, .03)); box-shadow: inset 0 1.5px 2.5px rgba(10, 10, 10, .20), inset 0 -.5px 1px rgba(255, 255, 255, .55), 0 1px 0 rgba(255, 255, 255, .95); transition: background-color .34s }
+.stairs li[data-lit] { background: var(--live); transition: none } .stairs li[data-now] { background: var(--live) }
+.stairs .lv, .stairs .slot { font-size: min(clamp(23px, var(--vh) * 3.7, 34px), 7.8vw); font-weight: 800; letter-spacing: -.05em; line-height: 1 } .stairs .lv { position: relative; opacity: .2; transition: opacity .3s } .stairs li[data-lit] .lv { opacity: .9; transition: none }
+.stairs .slot { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); margin: 0; background: none; box-shadow: none } .stairs li[data-full] .lv { opacity: 0; transition: none }
+.stairs li[data-done] { background: none; box-shadow: none; color: #fff } .stairs li[data-done] .lv { opacity: 1; transition: none } .stairs li > .print.block { animation: seep .30s cubic-bezier(.2, .8, .3, 1) both } .stairs li > .print[data-still] { animation: none }
+.strip-row.loud { height: 118px; margin: auto 0 0 } .strip-row.loud + .note { margin: 10px 0 auto; text-align: center; color: var(--soft); font-size: 14.5px }
+/* 시험 안내문: 이름 아래 줄마다 금을 긋고, (가)와 (나)는 둘째 줄이 글에 맞게 앉는다 */
+.bill { font-size: 18.5px; line-height: 1.4; font-weight: 800; letter-spacing: -.035em; padding-bottom: 8px } .passage .item, .aside .item { display: flex; gap: 14px; padding: 7px 0; border-top: 1px solid var(--hair); font-size: 16px; line-height: 1.5 } .passage .item + .para, .passage .para + .item { margin-top: 10px } .item > span:first-child:not(:only-child) { flex: 0 0 4.6em; color: var(--soft); font-weight: 500 } .item > span:last-child { font-weight: 550 }
+.passage .turn, .aside .turn { display: flex; gap: 8px; padding: 4px 0; font-size: 16px; line-height: 1.56 } .turn > span:first-child { flex: none; font-weight: 750 }
+
+/* ── 차림과 옮기기 ── */
+.lines_ { border-top: 1px solid var(--hair) } .line_ { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: 100%; min-height: 56px; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 16.5px; font-weight: 600; letter-spacing: -.026em; line-height: 1.35 } button.line_:active { background: rgba(254, 208, 39, .30) } .line_ b { font-weight: 400; color: var(--soft); font-size: 15px; text-align: right } .line_ .langs { margin-right: -10px } .line_ .lang { min-width: 0; padding: 0 10px; font-size: 14.5px } .lines_ + .fine { padding-top: 14px; font-size: 13.5px }
+.address { position: relative; margin: auto 0; padding: 18px 18px; min-height: 92px; display: grid; align-items: center; font: 500 15px/1.5 'Level Inter'; letter-spacing: -.005em; color: #2c2c2b; word-break: break-all; user-select: text; -webkit-user-select: text } .address > span:last-child { position: relative; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden }
+.address[data-near] { background: var(--live) } .address[data-done] { background: none; box-shadow: none; color: #fff; text-align: center; font: 800 25px/1.2 'Level Inter', 'Level SUIT', sans-serif; letter-spacing: -.045em } .address > .print.block { animation: seep .30s cubic-bezier(.2, .8, .3, 1) both }
+#slip { position: absolute; z-index: 6; top: 0; left: 50%; width: min(100%, 720px); margin-left: calc(min(100%, 720px) / -2); padding: calc(env(safe-area-inset-top, 0px) + 17px) var(--side) 18px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; line-height: 1.45; letter-spacing: -.022em; text-align: center; text-wrap: balance; pointer-events: none }
+
+/* ── 단원을 받는 동안과 못 받았을 때 ── */
+.s-wait .in { display: grid; align-content: center }
+.lead { font-size: 21px; line-height: 1.55; font-weight: 500; letter-spacing: -.03em; max-width: 20em; text-wrap: balance }
+
+/* ── 새 문형: 두 젤리를 붙인다 ── */
+.form { display: grid; gap: 4px; padding: 6px 0 14px; border-bottom: 1px solid var(--hair) }
+.form b { font-size: 34px; line-height: 1.25; font-weight: 800; letter-spacing: -.045em }
+.form span { font-size: 16.5px; line-height: 1.5; color: var(--soft) }
+.s-join .line { margin-top: clamp(14px, var(--vh) * 3.4, 34px) }
+.s-join .how { border-top: 0; margin-top: 0; padding-top: 4px }
+
+/* ── 글 ── */
+.title { font-size: 30px; line-height: 1.3; font-weight: 800; letter-spacing: -.045em; margin: 10px 0 18px }
+.text .para, .aside .para { font-size: 18px; line-height: 1.86; letter-spacing: -.02em; margin-bottom: 1em; text-wrap: pretty }
+.entry { display: grid; grid-template-columns: 3.2em 1fr; padding: 8px 0; border-top: 1px solid var(--hair); font-size: 16px; line-height: 1.5 }
+.entry span { color: var(--soft) }
+.entry b { font-weight: 600 }
+.entry + .para { border-top: 1px solid var(--hair); padding-top: 18px }
+.s-read .in { padding-bottom: 64px; -webkit-mask: linear-gradient(#000 calc(100% - 52px), transparent); mask: linear-gradient(#000 calc(100% - 52px), transparent) }
+.hard { font-weight: 750; padding: 2px 0; margin: -2px 0 }
+.gloss { font-size: 14.5px; color: var(--soft); background: rgba(10, 10, 10, .055); border-radius: 6px; padding: 2px 8px; margin: 0 4px }
+.words { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; padding-top: 14px; border-top: 1px solid var(--hair); font-size: 15px; line-height: 1.55 }
+.words dt { font-weight: 700 } .words dd { color: var(--soft) }
+
+/* ── 쓰기와 고치기 ── */
+.s-write .in { height: calc(var(--edge) - var(--hint, 72px)); padding-bottom: 30px; -webkit-mask: linear-gradient(#000 calc(100% - 26px), transparent); mask: linear-gradient(#000 calc(100% - 26px), transparent) }
+.s-write .top { margin-bottom: 12px }
+.s-write .para { font-size: 19px; line-height: 1.86; margin-bottom: .7em; font-weight: 380 }
+.s-write .slot[data-now] { background: var(--live) }
+.hint { position: absolute; left: var(--side); right: var(--side); top: calc(var(--edge) - var(--hint, 72px)); height: var(--hint, 72px); padding: 10px 0 12px; font-size: 14.5px; line-height: 1.5; color: #2c2c2b; border-top: 1px solid var(--hair) }
+.hint:empty { border-color: transparent }
+.pairs { display: grid; gap: 14px; margin-top: 8px }
+.pair { padding-bottom: 12px; border-bottom: 1px solid var(--hair) }
+.pair .mine { font-size: 21px; font-weight: 800; letter-spacing: -.04em; line-height: 1.4 }
+.model { font-size: 16.5px; line-height: 1.55 }
+.checks { list-style: none; margin-top: 10px }
+.checks li { display: grid; grid-template-columns: 40px 1fr; align-items: center; min-height: 54px; padding: 7px 0; font-size: 15px; line-height: 1.45; color: var(--soft); transition: color .2s }
+.checks li[data-now], .checks li[data-done] { color: var(--ink) }
+.tickbox { position: relative; width: 28px; height: 28px; border-radius: 8px; background: rgba(10, 10, 10, .06); box-shadow: inset 0 1.5px 2.5px rgba(10, 10, 10, .20), 0 1px 0 #fff }
+.checks li[data-now] .tickbox { background: rgba(254, 208, 39, .38) }
+.checks li[data-done] .tickbox { background: none; box-shadow: none }
+
+/* ── 목소리: 먹줄 ── */
+.tape { position: relative; display: block; max-width: 100% }
+.tape .print { left: 0; top: 0; transform: none }
+.tape .pale { opacity: .15 }
+.tape .lit { clip-path: inset(-2px calc(100% - var(--t, 0) * 100%) -2px -2px) }
+.tapes { list-style: none; display: grid; grid-auto-rows: var(--row, 34px) }
+.tapes button { display: grid; grid-template-columns: 58px 1fr; align-items: center; width: 100%; height: 100% }
+.tapes .who { font-size: 13.5px; line-height: 1; font-weight: 650; color: var(--soft) }
+.tapes li[data-now] .who { color: var(--ink); font-weight: 800 }
+.s-hear .title { margin: 4px 0 16px }
+.s-hear .in .shot { position: relative; inset: auto; flex: 1 1 0; min-height: 0; max-height: 290px; margin-top: 24px } .s-hear .shot img { height: 100% }
+.s-hear .words { font-size: 17px; gap: 10px 18px; padding-top: 18px }
+.dent { border-radius: 10px; background: linear-gradient(180deg, rgba(10, 10, 10, .10), rgba(10, 10, 10, .045) 46%, rgba(10, 10, 10, .03)); box-shadow: inset 0 1.5px 2.5px rgba(10, 10, 10, .20), inset 0 -.5px 1px rgba(255, 255, 255, .55), 0 1px 0 rgba(255, 255, 255, .95); transition: background .2s, box-shadow .2s }
+.dent[data-full] { background: none; box-shadow: none }
+.dent > canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+.voices { display: grid; gap: 4px; margin-top: 16px }
+.voices dt { padding-top: 10px; font-size: 13.5px; line-height: 1.4; font-weight: 700 }
+.voices button { display: block; width: 100% }
+.s-echo .line { margin-top: clamp(10px, var(--vh) * 3, 34px) }
+.skip { position: absolute; left: calc(var(--side) - 10px); top: calc(var(--edge) - 52px); margin: 0 }
+.script { display: grid; gap: 6px }
+.script p { display: grid; grid-template-columns: 3.1em 1fr; gap: 10px; font-size: 16.5px; line-height: 1.6 }
+.script b { font-size: 13.5px; line-height: 1.95; font-weight: 700 }
+.after .script { padding-bottom: 6px }
+.strip-row { display: block; flex: none; width: 100%; height: 48px; margin: 12px 0 2px }
+.s-talk .shot img, .s-talk .lines { --shot: clamp(84px, var(--vh) * 17, 160px) }
+.s-talk .shot img { height: var(--shot); transition: height .5s var(--ease) }
+.s-talk .lines { transition: top .5s var(--ease), height .5s var(--ease) }
+.s-talk[data-small] .shot img, .s-talk[data-small] .lines { --shot: clamp(56px, var(--vh) * 9, 84px) }
+.s-talk .lines { top: calc(var(--bar) + var(--shot) + var(--cap, 34px)); height: calc(var(--edge) - var(--bar) - var(--shot) - var(--cap, 34px) - 86px) }
+.s-talk[data-brief] .lines { height: calc(var(--edge) - var(--bar) - var(--shot) - var(--cap, 34px) - 16px) }
+.talktip { position: absolute; left: var(--side); right: var(--side); top: calc(var(--edge) - 84px); font-size: 14px; line-height: 1.45; color: var(--soft) }
+.say.mine button { display: block; padding: 6px 0 2px }
+.tick.keep { font-weight: 800 }
+.answers { list-style: none }
+.answers li { padding: 9px 0; border-bottom: 1px solid var(--hair) }
+.answers p { font-size: 15.5px; line-height: 1.5 }
+.answers button { display: block; padding: 6px 0 }
+
+/* ── 긴 글 ── */
+.passage { padding-top: 8px }
+.passage .para { font-size: 17px; line-height: 1.75; margin-bottom: .4em }
+.passage.brief .para { font-size: 24px; line-height: 1.55; font-weight: 350; margin: 6px 0 0; letter-spacing: -.034em }
+.passage b { font-weight: 800 }
+.s-essay .in { height: calc(var(--edge) - 50px); padding-bottom: 28px; -webkit-mask: linear-gradient(#000 calc(100% - 24px), transparent); mask: linear-gradient(#000 calc(100% - 24px), transparent) }
+.given h2 { font-size: 17.5px; line-height: 1.5; font-weight: 650; letter-spacing: -.025em; margin-bottom: 14px }
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; line-height: 1.35 }
+caption { text-align: left; font-size: 14px; font-weight: 700; padding-bottom: 6px }
+caption span { font-weight: 400; color: var(--soft) }
+th, td { text-align: left; font-weight: 400; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--hair) }
+thead th { font-size: 13.5px; color: var(--soft); border-bottom-color: rgba(10, 10, 10, .5) }
+td { font-size: 18px; font-weight: 300; color: #7c7c7a }
+td[data-used] { font-weight: 800; color: var(--ink) }
+.facts { list-style: none; margin-top: 4px }
+.facts li { padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 15.5px; line-height: 1.55 }
+.need { padding-top: 14px } .need .fine { padding-bottom: 4px }
+.musts { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px }
+.musts li { display: grid; grid-template-columns: 30px 1fr; align-items: center; min-height: 32px; font-size: 14px; line-height: 1.35; color: var(--soft) }
+.musts li[data-done] { color: var(--ink) }
+.musts .tickbox { width: 22px; height: 22px; border-radius: 7px }
+.musts li[data-done] .tickbox { background: none; box-shadow: none }
+.musts .print { zoom: .84 }
+.page { margin-top: 20px; padding: 14px 0 20px; border-top: 2px solid var(--ink); min-height: 7em; font-size: 19px; line-height: 1.86; letter-spacing: -.02em; white-space: pre-wrap; cursor: text; flex: none }
+.page:focus, .page:focus-visible, .own:focus { outline: none }
+.page .tip { color: #9d9d9a }
+.caret { display: inline-block; width: 2.5px; height: 1.16em; vertical-align: -.2em; margin: 0 -1.25px; background: var(--ink); scroll-margin: 90px 0 46px; animation: blink 1.1s steps(1) infinite }
+@keyframes blink { 60% { opacity: 0 } }
+.page b { font-weight: 800 }
+.bit.new { display: inline-block; animation: set .15s cubic-bezier(.2, .9, .3, 1.2) }
+.page b.new { display: inline-block; animation: sink .26s cubic-bezier(.2, .9, .3, 1.1) }
+@keyframes set { from { transform: translateY(-3px) scale(1.09) } }
+@keyframes sink { from { transform: translateY(-7px) scale(1.34) } 55% { transform: scale(.95) } }
+.meter { position: absolute; left: var(--side); right: var(--side); top: calc(var(--edge) - 50px); height: 50px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hair); font-size: 14px; color: var(--soft) }
+.meter .fill { position: absolute; left: 0; top: -1.5px; height: 2px; width: 0; background: var(--ink); transition: width .25s var(--ease) }
+.meter b { font-size: 18px; font-weight: 800; letter-spacing: -.03em; color: var(--ink) }
+.meter small { font-size: 13.5px }
+.meter[data-over] small { color: var(--ink); font-weight: 700 }
+.meter .clock { margin-left: auto; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink) }
+.own { flex: none; max-height: 38%; padding-bottom: 14px; -webkit-mask: linear-gradient(#000 calc(100% - 16px), transparent); mask: linear-gradient(#000 calc(100% - 16px), transparent); overflow-y: auto; margin-top: 8px; font-size: 17px; line-height: 1.75; white-space: pre-wrap; scrollbar-width: none }
+.own[data-lit] { color: #80807d }
+.own b { font-weight: 750; color: var(--ink) }
+.seen { list-style: none; padding: 10px 0 8px; border-bottom: 1px solid var(--hair); font-size: 14.5px; line-height: 1.5; color: var(--soft) }
+.s-models section { padding: 14px 0 16px; border-bottom: 1px solid var(--hair) }
+.s-models h2 { font-size: 13.5px; font-weight: 700; margin-bottom: 4px }
+.s-models p:not(.top) { font-size: 17.5px; line-height: 1.8 }
+#leaf .area { flex: 1; margin: 6px var(--side) 24px; border: 0; background: none; resize: none; outline: none; color: inherit; font: inherit; font-size: 19px; line-height: 1.8; letter-spacing: -.02em }
+
+/* ── 문 ── */
+.huge { font-size: min(25.5vw, var(--vh) * 13.2, 150px); line-height: 1.12; letter-spacing: -.065em; margin: auto 0; font-weight: 800 }
+.huge .thin { font-weight: 250; margin-left: -.04em }
+.huge .slot { margin: .10em 0 0; font-size: min(1em, calc((100vw - 52px) / var(--n, 1))) } /* --n: 찍힐 말의 너비(em) */
+.s-goal .in { padding-bottom: 30px }
+.ticket { display: grid; gap: 0; margin: 2px 0 0 }
+.cell { display: grid; grid-template-columns: 88px 1fr; align-items: center; min-height: clamp(56px, var(--vh) * 9, 82px); border-bottom: 1px solid var(--hair); opacity: .42; transition: opacity .25s }
+.cell[data-now], .cell:has([data-full]) { opacity: 1 } .s-ticket[data-tight] .cell { min-height: clamp(45px, var(--vh) * 7.4, 68px) } .s-ticket[data-tight='2'] .cell { min-height: 38px } .s-ticket[data-tight='2'] .cell dd { font-size: 25px } .s-ticket[data-tight='2'] .tell { padding-top: 6px; gap: 2px }
+.cell dt { font-size: 15px; font-weight: 500; color: var(--soft) }
+.cell dd { font-size: clamp(28px, var(--vh) * 4.7, 40px); font-weight: 800; letter-spacing: -.05em; line-height: 1 }
+.cell .slot { --w: 3.6em; vertical-align: middle } .slot .print { transition: opacity .12s } .slot[data-hint] .print { opacity: .3 } .cell dt small { display: block; font-size: 12.5px; font-weight: 400; line-height: 1.3; opacity: .8 } .cell:not(:has([data-hint])) dt small { visibility: hidden }
+.tell { padding-top: 14px; display: grid; gap: 6px; font-size: 16px; line-height: 1.5 }
+.tell p:empty { display: none } .tell .note { font-size: 15px; color: #2c2c2b; text-wrap: balance } .tell .asked { font-weight: 650 } .tell .asked[data-big] { font-size: 23px; line-height: 1.34; font-weight: 800; letter-spacing: -.042em; text-wrap: balance } .tell a { color: inherit; font-weight: 700; text-decoration: none } .tell a::after { content: ''; display: inline-block; width: .4em; height: .4em; margin-left: .32em; border: solid; border-width: 1.7px 1.7px 0 0; transform: translateY(-.1em) rotate(45deg) }
+.cell:has([data-full]):not([data-now], [data-id='goal']) { cursor: pointer }
+.three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 300px }
+.three button { display: grid; gap: 5px } .three small { font-size: 12.5px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; color: var(--soft) }
+.three .slot { width: 100%; font-size: 25px; margin: 0 } .three .slot[data-now] { background: var(--live) }
+
+/* ── 오늘 ── */
+/* 사진은 모두 왼쪽 위가 빈 벽이다. 그 벽에 며칠째인지가 찍힌다 */
+.s-today .dated { border-bottom: 0; padding-bottom: 10px }
+.pic { position: relative; flex: 1 1 0; min-height: 84px; max-height: 320px; margin: 0 calc(-1 * var(--side)); container-type: size }
+@container (max-height: 178px) { .pic .plate { -webkit-mask-image: linear-gradient(90deg, transparent 28%, #000 64%); mask-image: linear-gradient(90deg, transparent 28%, #000 64%) } :root:lang(mn) .pic .plate { -webkit-mask-image: linear-gradient(90deg, transparent 42%, #000 76%); mask-image: linear-gradient(90deg, transparent 42%, #000 76%) } } /* 사진이 낮으면 빈 벽이 잘려 나가니, 며칠째인지가 찍히는 왼쪽을 종이로 비운다 */
+.pic .plate { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply; opacity: 0 }
+.pic .day { position: absolute; left: var(--side); top: clamp(8px, 7%, 24px); margin: 0; align-items: flex-start } .pic .day small { font-size: 26px; line-height: 1; font-weight: 400; margin-top: -.06em }
+.tale { display: grid; gap: 1px; padding-top: 14px; font-size: 14.5px; line-height: 1.45; color: var(--soft) }
+.tale b { font-size: 20px; line-height: 1.35; font-weight: 800; letter-spacing: -.04em; color: var(--ink) } .tale, .shot figcaption { text-wrap: balance }
+.dated { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--hair); font-size: 15px; line-height: 1.4; color: var(--soft) }
+.dated b { font-weight: 700; color: var(--ink) }
+.day { display: flex; align-items: flex-end; gap: 8px; font-weight: 800; letter-spacing: -.05em; margin: auto 0 }
+.num { display: block; height: .84em; padding: .05em; margin: -.05em -.05em -.05em -.095em; line-height: 0; overflow: hidden } /* 큰 숫자의 투명한 둘레가 종이를 밀어 늘리지 않게 자른다 */
+.num .slot { display: block; height: .74em; margin: 0; border-radius: .08em }
+.day small { font-size: 32px; line-height: .80; font-weight: 300; letter-spacing: -.05em }
+.left { font-size: 16.5px; font-weight: 600; margin: 0 0 4px; line-height: 1.5 }
+.cells { list-style: none; position: relative; display: grid; padding-top: 18px }
+.cells li { display: grid; gap: 9px; font-size: 13px; line-height: 1.3; color: var(--soft); text-align: left; letter-spacing: -.02em }
+.cells .slot { font-size: var(--fs); font-weight: 800; width: 100%; height: 1.42em; margin: 0; border-radius: .26em; vertical-align: top }
+.cells .slot[data-full] { width: 100% }
+.cells li[data-now] { color: var(--ink); font-weight: 650 } .cells li { align-content: start } .cells small { display: block; font-size: inherit; font-weight: 400; color: var(--soft) } .s-today[data-tight='2'] .cells small { display: none }
+.cells li:not([data-now]) .slot:not([data-full]) { opacity: .5 }
+.s-today[data-just] .cells li[data-now] .slot:not([data-full]) { background: var(--live) }
+.s-today .low b { font-weight: 750; color: var(--ink) }
+.s-today[data-tight] .tale b { display: none } .s-today[data-tight] .tale { padding-top: 10px } .s-today[data-tight] .cells { padding-top: 12px } .s-today[data-tight='2'] .pic { min-height: 44px } .s-today[data-tight] .low { padding-top: 8px; font-size: 13.5px; line-height: 1.4 }
+
+/* 하루를 마친 종이의 맨 아래에 내일이 비친다 */
+.s-today[data-over] .in { padding-bottom: 0 }
+.morrow { position: relative; flex: none; height: clamp(84px, calc(var(--vh) * 14.6), 130px); margin: 20px calc(-1 * var(--side)) 0; overflow: hidden; text-align: left; background: #f5f5f3; touch-action: manipulation } .morrow:active { filter: brightness(.94) } .morrow:focus-visible { outline: 3px solid var(--ink); outline-offset: -7px }
+.pane { position: absolute; inset: 0; overflow: hidden } .morrow .pic_ { transition: none } .morrow .plate { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: multiply } .morrow[data-way='song'] { background: #0a0a0a } .morrow:not([data-way='song']) { background: none } .morrow:not([data-way='song']) .pane { -webkit-mask: linear-gradient(90deg, transparent 25%, #000 66%); mask: linear-gradient(90deg, transparent 25%, #000 66%) } .morrow[data-way='room'] .pane { -webkit-mask: linear-gradient(90deg, transparent 33%, #000 76%); mask: linear-gradient(90deg, transparent 33%, #000 76%) }
+.when { position: absolute; left: var(--side); right: 43%; top: 13px; display: grid; gap: 1px } .when b { font-size: 19px; line-height: 1.3; font-weight: 800; letter-spacing: -.045em; text-wrap: balance } .when b:not(:lang(ko)) { font-size: 17.5px; line-height: 1.28; letter-spacing: -.035em } .when small { font-size: 13.5px; line-height: 1.4; font-weight: 550; letter-spacing: -.02em } .morrow[data-way='song'] .when { right: 24% }
+
+/* 아직 찍지 않은 칸에 옅게 비치는 글자. 다 찍으면 무슨 말이 되는지 처음부터 읽힌다 */
+.soon { opacity: .11 }
+
+/* ── 포스터 ── */
+.s-poster .in { padding-left: 22px; padding-right: 22px } .poster { cursor: pointer }
+/* 오늘의 한 문장을 고르는 자리와 방금 찍은 여덟 말 */
+.s-offer .in { padding-bottom: 6px } .bands { flex: 1; min-height: 0; display: grid; grid-auto-rows: 1fr; margin-top: 10px; border-top: 1px solid var(--hair) } .band { position: relative; width: 100%; min-height: 0; text-align: left; transition: opacity .2s } .band + .band { border-top: 1px solid var(--hair) } .band > .poster { position: absolute; inset: 15px 0; margin: 0 } .band:active { opacity: .55 } @media (hover: hover) { .bands:hover .band:not(:hover) { opacity: .38 } }
+.sheet[data-leaving] { background: none; pointer-events: none } .sheet[data-leaving]::before { display: none }
+.s-glance .in { display: flex; flex-direction: column } .proofs { list-style: none; margin: 14px 0 0; padding: 0; flex: 1; min-height: 0; max-height: 520px; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; border-top: 1px solid var(--hair) } .proofs[data-cols="4"] { grid-template-columns: repeat(4, 1fr) } .proofs[data-cols="1"] { grid-template-columns: 1fr; max-height: 390px } .proofs li { position: relative; border-bottom: 1px solid var(--hair); min-width: 0 } .proofs[data-cols="2"] li:nth-child(even), .proofs[data-cols="4"] li:not(:nth-child(4n+1)) { padding-left: 14px; border-left: 1px solid var(--hair) } .proofs .slot:not([data-full]) { opacity: 0 } .proofs button { position: relative; width: 100%; height: 100%; display: grid; align-items: center; text-align: left } .proofs .big { line-height: 1.3; white-space: nowrap } .proofs [data-faint]:not([data-on]) .print { opacity: .34 } .s-glance .in { padding-bottom: 8px }
+/* 누른 칸에는 노랑이 밑동부터 차오르고, 다른 말을 누르면 위로 빠져나간다. 바깥쪽 칸은 종이 끝까지 닿는다 */
+.proofs li::before { content: ''; position: absolute; inset: 0; background: var(--sun); transform: scaleY(0); transform-origin: 50% 0; transition: transform .3s cubic-bezier(.22, 1, .36, 1) } .proofs li[data-on]::before { transform: none; transform-origin: 50% 100% } .proofs button:active .big { transform: scale(.97); transform-origin: 0 50% }
+.proofs[data-cols="2"] li:nth-child(odd)::before, .proofs[data-cols="4"] li:nth-child(4n+1)::before, .proofs[data-cols="1"] li::before { left: calc(-1 * var(--side)) } .proofs[data-cols="2"] li:nth-child(even)::before, .proofs[data-cols="4"] li:nth-child(4n)::before, .proofs[data-cols="1"] li::before, .proofs li:last-child::before { right: calc(-1 * var(--side)) }
+.opened { flex: none; height: 106px; padding-top: 12px; overflow: hidden; display: grid; align-content: start; gap: 4px } .opened .was { font-size: 18px; line-height: 1.42; font-weight: 350; letter-spacing: -.03em } .opened .was b { font-weight: 800 } .opened .mean { font-size: 16px; line-height: 1.42; font-weight: 500; color: #3a3a38 } .opened .mean b { color: var(--ink) } .opened[data-long] { gap: 2px } .opened[data-long] .was { font-size: 16px; line-height: 1.36 } .opened[data-long] .mean { font-size: 14px; line-height: 1.36 }
+.poster { position: relative; flex: 1; margin: 10px 0 0; min-height: 0 }
+.imprint { display: flex; justify-content: space-between; align-items: center; min-height: 44px; margin: 12px 0 -14px; font-size: 13.5px; font-weight: 500; color: var(--soft) }
+.imprint button { font-weight: 700; color: var(--ink); min-height: 44px; padding: 0 0 0 16px }
+.strip { left: 0; transform: none }
+.slot.room { position: absolute; margin: 0 }
+
+/* ── 무엇으로 되살릴지 고르는 자리 ── */
+/* 그림 넷이 저마다의 창으로 서 있다. 큰 말은 그림 속 빈 곳(노란 천, 하늘, 부엌 벽, 종이)에 먹으로 찍힌 것처럼 놓인다 */
+#bar .name { font-size: 17px; line-height: 1.25; font-weight: 750; letter-spacing: -.035em; text-wrap: balance } #bar { transition: opacity .2s } #bar[data-gone] { opacity: 0; pointer-events: none } #paper::after { transition: opacity .26s } #paper:has(> .s-way[data-open])::after { opacity: 0 } /* 고른 그림은 위 띠까지 덮는다 */
+.ways { list-style: none; position: absolute; inset: 0 } .way, .glass { position: absolute; inset: 0; pointer-events: none } .glass { overflow: hidden; background: #f5f5f3; transition: clip-path .46s var(--ease) } .way[data-way='song'] .glass { background: #0a0a0a } .way[data-way='paper'] .glass { background: var(--grain) 0 0 / 256px 256px #f6f6f4 } .way[data-way='paper'] .pic_ { -webkit-mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent); mask: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent) } .way[data-open] { z-index: 2 }
+.pic_ { position: absolute; left: 0; top: 0; width: 1280px; height: 760px; transform-origin: 0 0; transition: transform .46s var(--ease), filter .22s } .pic_ > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover } .pic_ video { opacity: 0; transition: opacity .3s } .pic_ video[data-on] { opacity: 1 }
+.way[data-way='road'] .pic_::after { content: ''; position: absolute; inset: 0 0 auto; height: 49%; background: linear-gradient(#fff 58%, transparent); opacity: 0; transition: opacity .24s } .way[data-way='road'][data-open] .pic_::after { opacity: .93 } /* 길의 하늘을 종이처럼 비워 표지판과 제목이 겹치지 않게 한다 */
+.cap { position: absolute; inset: 0; mix-blend-mode: multiply; transition: clip-path .46s var(--ease) } .way:not([data-way='song']):is([data-press], [data-open]) .pic_ { filter: grayscale(1) brightness(1.12) } /* 그림 속의 노랑에 노랑을 겹치면 주황이 된다. 노래는 노란 천 아래에서 멈추고, 나머지는 색을 거둔 뒤에 물들인다 */
+.full { position: absolute; inset: 0; background: var(--sun); transform: scaleY(0); transform-origin: 50% 100%; transition: transform .32s var(--ease) } .way[data-open] .full { transition: transform 14s cubic-bezier(.06, .62, .12, 1) }
+.say_ { position: absolute; left: 0; top: 0; padding: clamp(6px, calc(var(--tall) * .062), 22px) 24px 0; display: grid; justify-items: start; transition: transform .46s var(--ease), width .46s var(--ease), opacity .16s } .say_ b { position: relative; font-size: clamp(38px, calc(var(--tall) * .30), 47px); line-height: 1.08; font-weight: 800; letter-spacing: -.07em; margin-left: -.045em } .say_ small { position: relative; font-size: 13.5px; line-height: 1.38; font-weight: 550; letter-spacing: -.025em; margin-top: 3px } .say_ .tip { display: none; font-weight: 400; margin-top: 1px }
+.way[data-big] .say_ b { font-size: clamp(54px, calc(var(--tall) * .235), 84px) } .way[data-big] .say_ small { font-size: 15.5px } .way[data-big] .say_ .tip { display: block; font-size: 14.5px }
+.open_ { position: absolute; pointer-events: auto; touch-action: manipulation } .open_:focus-visible { outline: 3px solid var(--ink); outline-offset: -9px } .way[data-still] * { transition: none !important } .say_ b { transition: transform .46s var(--ease) } .say_ small { transition: opacity .14s } .s-way[data-open] .way:not([data-open]) :is(.say_, .glass), .s-way[data-open] .say_ small, .s-way[data-open] .say_::before { opacity: 0 } .s-way[data-over] .ways { visibility: hidden } /* 놀이가 걷힐 때 밑에는 깨끗한 종이만 있다 */ .s-way[data-open] .open_ { pointer-events: none }
+
+/* 지나가는 가로등이 글에 걸리지 않게 하늘 한쪽에 안개가 조금 낀다 */
+.way[data-way='road'] .say_::before { content: ''; position: absolute; inset: 0 30% -30px 0; background: linear-gradient(90deg, rgba(248, 248, 246, .92) 52%, rgba(248, 248, 246, 0)); -webkit-mask: linear-gradient(#000 calc(100% - 46px), transparent); mask: linear-gradient(#000 calc(100% - 46px), transparent) }
+
+/* ── 벽: 하루에 한 장씩 걸리는 포스터 ── */
+#bar[data-dark] { color: #fff }
+.sheet.s-wall { background: var(--ink); color: #fff }
+.s-wall::before { display: none }
+#paper[data-dark]::after { background: var(--ink) }
+.s-wall .in { padding-top: calc(var(--bar) + env(safe-area-inset-top, 0px) + 10px) }
+.s-wall h1 { font-size: 32px; line-height: 1.2; font-weight: 800; letter-spacing: -.045em }
+.s-wall h1 span { margin-left: 10px; font-weight: 300; color: #9a9a98; white-space: nowrap }
+.wall { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 18px; padding: 22px 0 60px }
+.wall button { display: grid; gap: 10px; text-align: left }
+.wall canvas { width: 100%; aspect-ratio: 4 / 5; display: block; transition: transform .3s var(--ease) }
+.wall button:active canvas { transform: scale(.97) }
+.wall span { font-size: 13.5px; color: #a4a4a2; line-height: 1.3 }
+#leaf[data-ink] { background: var(--ink); color: #fff }
+#leaf .big { position: relative; margin: 6px var(--side) 0; flex: 1; min-height: 0 }
+#leaf .page { position: absolute; inset: 0; margin: auto; aspect-ratio: 4 / 5; max-width: 100%; max-height: 100%; height: 100%; display: flex; flex-direction: column; padding: 9% 7.8% 6%; background: #f6f6f4 var(--grain) 0 0 / 256px 256px; color: var(--ink); text-align: left } #leaf .page .poster { width: 100%; margin: 0 } #leaf .page .imprint { margin: 10px 0 0; min-height: 0 }
+#leaf:focus { outline: none }
+#leaf .keep { display: block; margin: 0 auto; min-height: 56px; padding: 0 20px 6px; font-weight: 700; font-size: 15.5px }
+
+/* ── 가로로 눕힌 휴대폰 ── */
+#turn { position: fixed; inset: 0; z-index: 9; display: grid; grid-auto-flow: column; justify-content: center; align-content: center; align-items: center; gap: 18px; padding: 24px; background: var(--grain) 0 0 / 256px 256px #f6f6f4; font-size: 24px; line-height: 1.4; font-weight: 700; letter-spacing: -.035em }
+#turn .mk, #turn .mk svg { width: 52px; height: 52px } #turn .mk svg { stroke-width: 1.1; animation: stand .7s .35s var(--ease) both }
+@keyframes stand { from { transform: rotate(-90deg) } to { transform: none } }
+
+/* ── 펼친 종이 ── */
+#leaf { position: fixed; inset: auto 0 0; width: 100%; max-width: 720px; height: auto; max-height: 86%; margin: 0 auto; border: 0; background: var(--grain) 0 0 / 256px 256px #f6f6f4; color: var(--ink); overflow: hidden; user-select: text; -webkit-user-select: text }
+#leaf[data-full] { height: 86% }
+#leaf[open] { display: flex; flex-direction: column; animation: up .36s var(--ease) }
+#leaf::backdrop { background: rgba(10, 10, 10, .62) }
+@keyframes up { from { transform: translateY(100%) scale(var(--k)) } }
+.head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 4px var(--side) }
+.head h2 { font-size: 21px; font-weight: 800; letter-spacing: -.04em }
+#leaf[data-past] .head { box-shadow: 0 1px 0 rgba(10, 10, 10, .16) }
+#leaf .text { overflow-y: auto; padding: 6px var(--side) 40px; flex: 1 }
+.past { display: grid; gap: 12px } .past .was { font-size: 25px; line-height: 1.5; font-weight: 350; letter-spacing: -.035em } .past .was b { font-weight: 800 } .past .mean { font-size: 17px; font-weight: 650; letter-spacing: -.02em } .past .why { font-size: 16.5px }
+.past .hear { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; margin: 2px 0 -14px -4px; font-size: 15px; font-weight: 650 }
+
+/* ── 큰 화면: 검은 상 위에 종이가 두루마리로 내려오고 양옆은 잉크색 상이다 ── */
+@media (min-width: 900px) {
+  :root { --side: 84px; --bar: 72px }
+  #app { right: auto; bottom: auto; width: calc(100% / var(--k)); height: calc(100% / var(--k)); transform: scale(var(--k)); transform-origin: 0 0 }
+  #paper { width: min(1080px, calc(100% - 140px)) }
+  #bar { padding: 0 18px }
+  #bar { color: #fff } #bar .tool:active { background: rgba(255, 255, 255, .14) }
+  .brand { position: fixed; left: 8px; top: 28px } 
+  #bar .tool:first-child { position: fixed; left: 13px; top: 14px }
+  #bar .tool:last-child { position: fixed; right: 13px; top: 14px }
+  .in { padding-top: 64px }
+  .of { position: absolute; right: calc(50% - min(540px, 50% - 70px) + 34px); color: var(--soft) } .of b { color: var(--ink) }
+  #bar .word, #bar .langs, #bar .tool:not(:first-child):not(:last-child) { position: relative; right: calc(50% - min(540px, 50% - 70px) + 74px); color: var(--ink) }
+  .hit::after { opacity: 1 }
+  .s-ask .line { margin-top: clamp(20px, var(--vh) * 5, 56px) }
+  .why { font-size: 18px } .clue { font-size: 17px } .top { font-size: 16px } .row { font-size: 19px; min-height: 62px } .row i { font-size: 15px }
+  .s-rows .line { margin: 14px 0 24px }
+  .two .in { left: 47%; padding-left: 40px } .two .aside { display: block; position: absolute; left: 0; top: 0; width: 47%; height: var(--edge); overflow-y: auto; padding: 64px 40px 40px var(--side); border-right: 1px solid var(--hair); scrollbar-width: none } .aside h2 { font-size: 26px; font-weight: 800; letter-spacing: -.045em; margin-bottom: 14px } .aside .para { font-size: 16.5px; line-height: 1.8 }
+  .shot { left: 0; right: 53%; top: 0 } .shot img, .shot .plate { height: calc(var(--edge) - 44px) } .shot figcaption { padding: 10px 24px }
+  .lines { left: 47%; top: 52px; height: calc(var(--edge) - 52px); padding: 14px 72px 26px 34px } .say { font-size: 20px }
+  .s-hear.sided .in { left: 47%; padding-left: 40px } .s-hear .shot img { height: var(--edge) } .s-hear .title { font-size: 38px }
+  .title { font-size: 44px } .s-read .text, .s-read .words { max-width: 700px } .text .para { font-size: 20px } .s-write .para { font-size: 22.5px; line-height: 1.9 } .s-write .in { padding-right: calc(var(--side) + 40px) }
+  .opened { height: 104px; padding-top: 16px } .opened .was { font-size: 25px } .opened .mean { font-size: 17.5px } .opened[data-long] .was { font-size: 21px } .opened[data-long] .mean { font-size: 16px }
+  .form { padding-bottom: 20px } .form b { font-size: 50px } .form span { font-size: 20px } .s-talk[data-small] .shot img { height: calc(var(--edge) - 44px) } .means { font-size: 24px } .ex { font-size: 26px } .how, .fine { font-size: 16.5px }
+  .s-talk .shot img { height: calc(var(--edge) - 44px) } .s-talk .lines, .s-talk[data-brief] .lines { top: 52px; height: calc(var(--edge) - 52px - 96px) } .talktip { left: calc(47% + 34px); top: calc(var(--edge) - 92px); font-size: 16px } .s-talk .skip { left: calc(47% + 24px) }
+  .tapes .who { font-size: 15px } .script p { font-size: 18.5px } .voices { max-width: 760px } .s-hear .words { font-size: 20px }
+  .s-rows .about { margin: 6px 0 18px } .passage { padding-top: 0 } .passage .para { font-size: 18.5px; line-height: 1.8 } .passage.brief .para { font-size: 32px }
+  .s-essay .in { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 56px; align-items: start } .given { grid-row: 1 / 3; position: sticky; top: 0 } .given h2 { font-size: 20px } .need { padding-top: 0 } .page { margin-top: 16px; font-size: 21px; min-height: 8em } .facts li { font-size: 17px } .musts li { font-size: 15.5px }
+  .s-models .in { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; column-gap: 56px } .s-models .top { grid-column: 1 / -1 } .s-models section { border-bottom: 0 } .own { font-size: 20px }
+  .s-steps .in { padding-bottom: 34px } .s-steps .note { font-size: 18px; max-width: 44em } .s-steps:has(.stairs) .in { display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; grid-template-rows: 1fr auto auto auto 1fr } .s-steps:has(.stairs) .in > .top { align-self: end } .s-steps:has(.stairs) .in > * { grid-column: 1 } .s-steps:has(.stairs) .in > .title { grid-row: 2 } .s-steps:has(.stairs) .in > .note, .s-steps:has(.stairs) .in > .tell { grid-row: 3; margin: 0; padding-top: 14px; align-self: start } .s-steps:has(.stairs) .in > .stairs { grid-column: 2; grid-row: 1 / -1; align-self: center; margin: 0; padding: 0 } .s-steps .tell .asked[data-big] { font-size: 34px; line-height: 1.26 } .stairs { gap: 10px } .stairs li { height: clamp(58px, var(--vh) * 9.4, 82px); padding: 0 26px } .stairs .slot { left: 26px } .stairs .lv, .stairs .slot { font-size: clamp(28px, var(--vh) * 4.4, 44px) } .strip-row.loud { height: 150px } .s-steps .strip-row.loud + .note { max-width: none; font-size: 15.5px } .address { font-size: 18px; min-height: 120px; padding: 24px 28px } .address[data-done] { font-size: 34px }
+  .aside .item, .aside .turn, .passage .item, .passage .turn { font-size: 17px } .bill { font-size: 24px } #slip { font-size: 16.5px; padding-top: 19px; width: min(1080px, 100% - 140px); margin-left: calc(min(1080px, 100% - 140px) / -2) }
+  .huge { font-size: min(var(--vh) * 21, 190px, calc(905px / (2.6 + var(--n, 1)))) } .huge br { display: none } .huge .slot { margin: 0 0 0 .16em; font-size: 1em } .huge { display: flex; align-items: center }
+  .s-ticket .in { justify-content: center; padding-top: 30px } .s-fix .in { padding-top: 60px } .ticket { grid-template-columns: 1fr 1fr; column-gap: 60px } .cell { min-height: 128px; grid-template-columns: 96px 1fr } .cell dt { font-size: 17px } .cell dd { font-size: 58px } .tell { font-size: 19px } .tell .note { font-size: 18px } .three { max-width: 380px } .three small { font-size: 15px } .three .slot { font-size: 38px }
+  #paper[data-photo]::after { display: none } /* 사진은 종이의 맨 위까지 찍힌다 */
+  .pic .day small { font-size: 38px } .dated { font-size: 18px } .s-today .in { left: 47%; padding-left: 40px; padding-bottom: 40px } .s-today > .pic { position: absolute; left: 0; top: 0; width: 47%; height: var(--edge); max-height: none; margin: 0 } .pic .day { left: 40px; top: 48px }
+  .s-today .dated { border-bottom: 1px solid var(--hair); padding-bottom: 14px } .tale { margin-top: auto; gap: 6px; font-size: 18px } .tale b { font-size: 38px; line-height: 1.2 } .cells { padding-top: 26px } .cells li { font-size: 15px }
+  .morrow { height: clamp(110px, calc(var(--vh) * 17), 150px); margin: 28px calc(-1 * var(--side)) 0 -40px } .when, .morrow[data-way='song'] .when { left: 40px; right: 46%; top: 20px } .when b, .when b:not(:lang(ko)) { font-size: 25px; line-height: 1.26 } .when small { font-size: 16px }
+  .poster { margin-top: 6px } .s-poster .in > * { width: 100%; max-width: calc((var(--edge) - 162px) * 1.15); margin-left: auto; margin-right: auto } /* 넓은 종이에서도 포스터는 포스터의 꼴로 선다 */
+  #paper[data-full] { width: 100%; background: var(--ink) } #paper[data-full]::before, #paper[data-full]::after { left: calc(50% - min(540px, 50% - 70px)); right: calc(50% - min(540px, 50% - 70px)) } #paper[data-full]:not([data-feed])::after { opacity: 0 } #paper[data-full][data-feed]::after { transition: none } #paper[data-full] .sheet:not(.s-way) { left: calc(50% - min(540px, 50% - 70px)); right: calc(50% - min(540px, 50% - 70px)) } #bar[data-full] { color: var(--ink) } #bar[data-full] .tool:active { background: rgba(10, 10, 10, .08) } #bar .name { margin-left: 46px; font-size: 21px }
+  .say_ { padding: 26px 30px 0 } .say_ b, .way[data-big] .say_ b { font-size: 80px } .say_ small, .way[data-big] .say_ small { font-size: 16.5px; margin-top: 8px } .say_ .tip, .way[data-big] .say_ .tip { display: block; font-size: 16.5px; margin-top: 2px; opacity: 0; transition: opacity .25s; white-space: nowrap } .way[data-big]:not([data-open]) .say_ .tip { opacity: 1 }
+  .way[data-way='paper'] .say_::before { content: ''; position: absolute; inset: 0 0 auto; height: 250px; background: linear-gradient(#f5f5f3 62%, rgba(245, 245, 243, 0)) }
+  .bands { grid-template-columns: repeat(var(--n, 3), 1fr); grid-auto-rows: auto; column-gap: 64px; margin-top: 16px } .band + .band { border-top: 0 } .band + .band::before { content: ''; position: absolute; left: -32px; top: 24px; bottom: 12px; width: 1px; background: var(--hair) } .band > .poster { inset: 24px 0 12px }
+  .wall { grid-template-columns: repeat(4, 1fr); gap: 36px 28px } .s-wall h1 { font-size: 44px }
+  .pairs { grid-template-columns: 1fr 1fr; gap: 40px } .checks { columns: 2; column-gap: 40px } .checks li { break-inside: avoid; font-size: 16.5px } .pair .mine { font-size: 28px }
+  #leaf { max-height: calc(80% / var(--k)); height: fit-content; inset: 0; margin: auto; transform: scale(var(--k)) } #leaf[data-full] { height: calc(80% / var(--k)) } #leaf[data-ink] { height: calc(94% / var(--k)); max-height: none; max-width: 640px }
+}
+[data-snug] #bar .brand { position: relative; top: 0; left: calc(50% - min(540px, 50% - 70px) + var(--side) - 18px); padding-left: 0; color: var(--ink) } [data-snug] #bar[data-dark] .brand { color: #fff } [data-snug] .pic .day { top: 84px } /* 양옆이 좁으면 이름을 종이 위에 둔다 */
+/* 넘치면 줄여 앉히기: 1 빈틈, 2 글자, 3 더 작은 글자와 안내 */
+.s-join[data-tight] .form { padding-bottom: 8px; gap: 2px } .s-join[data-tight] .form b { font-size: 27px } .s-join[data-tight] .form span { font-size: 15px } .sheet[data-tight] .how { gap: 5px; font-size: 14.5px; line-height: 1.52; padding-top: 8px } .sheet[data-tight] .after { padding-top: 12px }
+.sheet[data-tight] .line { margin-top: 12px; line-height: 1.46 } .sheet[data-tight='3'] .line { margin-top: 6px } .sheet[data-tight] .in { padding-bottom: 14px } .sheet[data-tight] .clue { margin-top: 8px; line-height: 1.5 } .sheet[data-tight] .voices { margin-top: 6px } .s-steps[data-tight] .title { margin-top: 0; font-size: 25px } .s-steps[data-tight='2'] .title, .s-steps[data-tight='3'] .title { font-size: 22px } .s-steps[data-tight] .stairs { gap: 5px; padding: 8px 0 } .s-steps[data-tight='2'] .stairs li { height: 34px } .s-steps[data-tight='2'] .stairs .lv, .s-steps[data-tight='2'] .stairs .slot { font-size: 23px } .s-steps[data-tight='3'] .stairs { gap: 4px; padding: 3px 0 } .s-steps[data-tight='3'] .stairs li { height: 29px } .s-steps[data-tight='3'] .stairs .lv, .s-steps[data-tight='3'] .stairs .slot { font-size: 19px } .s-steps[data-tight='2'] .note, .s-steps[data-tight='3'] .note { font-size: 13.5px; line-height: 1.46 } .s-rows[data-tight] .line { margin-bottom: 10px } [data-sizing] .row { transition: none }
+.sheet[data-tight='2'] .line { font-size: calc(var(--fs) * .9) } .sheet[data-tight='3'] .line { font-size: calc(var(--fs) * .82) } .sheet[data-tight='3'] .top { display: none } .sheet[data-tight='3'] .clue { font-size: 14px }
+.sheet[data-tight] .voices { grid-template-columns: 58px 1fr; align-items: center; gap: 8px } .sheet[data-tight] .voices dt { padding-top: 0; line-height: 1.25 }
+.sheet[data-tight] .passage .para { font-size: 16px; line-height: 1.66 } .sheet[data-tight] .passage.brief .para { font-size: 21px; line-height: 1.5 } .sheet[data-tight] .row { min-height: 50px; padding-top: 7px; padding-bottom: 7px } .sheet[data-tight='2'] .row, .sheet[data-tight='3'] .row { min-height: 44px; font-size: 15.5px; padding-top: 5px; padding-bottom: 5px } .sheet[data-tight='3'] .passage .para { font-size: 15.5px; line-height: 1.58 } .s-rows[data-tight] .about { margin: 10px 0 } .s-rows[data-tight='2'] .about, .s-rows[data-tight='3'] .about { margin: 6px 0 8px; font-size: 16px; line-height: 1.4 } .s-rows[data-tight='2'] .strip-row, .s-rows[data-tight='3'] .strip-row { margin: 4px 0 0 } .s-rows[data-tight='3'] .strip-row ~ .rows .row { padding-top: 3px; padding-bottom: 3px; line-height: 1.34 } .s-ask.mid[data-tight] .after { min-height: 78px } .s-ask.mid[data-tight] .line { margin-top: auto } .s-ask.mid[data-tight='2'] .top { display: none } .s-ask.mid[data-tight='2'] .in, .s-ask.mid[data-tight='3'] .in { padding-top: calc(var(--bar) + 6px) }
+/* 휴대폰의 단체방은 사진을 걷고 말풍선에 자리를 다 준다 */
+@media (max-width: 899px) { .s-chat .shot .plate { display: none } .s-chat .shot figcaption { padding: 2px 0 10px; border-bottom: 1px solid var(--hair) } .s-chat .lines { top: calc(var(--bar) + env(safe-area-inset-top, 0px) + var(--cap, 34px)); height: calc(var(--edge) - var(--bar) - env(safe-area-inset-top, 0px) - var(--cap, 34px)) } }
+@media (min-width: 600px) and (max-width: 899px) { :root { --side: max(40px, calc(50vw - 310px)) } }
+@media (max-width: 379px) { .dated { font-size: 14px } }
+@media (max-width: 350px) { :root { --side: 18px } .cell { grid-template-columns: 66px 1fr } }
+@media (max-height: 700px) and (max-width: 899px) { .title { font-size: 25px } .s-steps .note { font-size: 14px; line-height: 1.5 } .stairs { gap: 5px; padding: 8px 0 } .stairs li { height: clamp(34px, var(--vh) * 6.2, 44px) } .stairs .lv, .stairs .slot { font-size: 22px } .strip-row.loud { height: 84px } :root { --bar: 50px } .in { padding-bottom: 16px } .opened { height: 86px; padding-top: 9px } .opened .was { font-size: 16.5px } .opened .mean { font-size: 14.5px } .opened[data-long] .was { font-size: 15px } .opened[data-long] .mean { font-size: 13.5px } .row { min-height: 50px; padding-top: 7px; padding-bottom: 7px; font-size: 15.5px } .say { font-size: 17px } .cell { min-height: 50px } .tell { padding-top: 10px; gap: 4px } .tell .note { font-size: 14px; line-height: 1.42 } .tell .asked { font-size: 15px; line-height: 1.42 } .tell .asked[data-big] { font-size: 19px } .three small { line-height: 1.1 } .three button { gap: 3px } .three .slot { font-size: 22px } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: 0s !important; transition-delay: 0s !important } }

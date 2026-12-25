@@ -54,7 +54,7 @@ function walk(units, unit, day, onlyUnit) {
 
 const wordOf = (q) => q.item ?? q.id;
 /** 같은 낱말의 물음 사이에 다른 물음을 둘 이상 끼운다. 나란히 서면 앞의 풀이가 뒤의 답을 알려 준다. 차례는 되도록 그대로 둔다 */
-function apart(list) {
+export function apart(list) {
   const rest = [...list], out = [];
   while (rest.length) {
     const near = out.slice(-2).map(wordOf), at = rest.findIndex((q) => !near.includes(wordOf(q)));
