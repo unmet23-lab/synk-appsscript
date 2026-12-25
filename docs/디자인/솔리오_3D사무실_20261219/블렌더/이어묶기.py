@@ -1,4 +1,4 @@
-"""두 벌의 굽기를 따라가며, 장 수가 다 찬 몸짓부터 영상으로 묶는다. 다시 돌리면 나갈 폴더에 없거나 장이 더 새것인 몸짓만 한다.
+"""두 벌의 굽기를 따라가며, 장 수가 다 찬 몸짓부터 영상으로 묶는다. 다시 돌리면 나갈 폴더에 없거나, 장이 더 새것이거나, 장을 지운 몸짓만 한다.
 
 python 이어묶기.py <구운 폴더(final)> <나갈 폴더> [동시에 돌릴 수]
 """
@@ -19,19 +19,21 @@ def full(d, n):
     return len(fs) == n and time.time() - max(map(os.path.getmtime, fs)) > 8
 
 
-def old(made, parts):
-    """나갈 그림이 하나라도 없거나, 묶은 뒤에 다시 구운 것이 있는가"""
+def old(made, parts, n):
+    """나갈 그림이 하나라도 없거나, 묶은 뒤에 다시 구운 장이 있거나, 다시 구우려고 지운 장이 있는가. n은 있어야 할 장 수"""
     if not all(map(os.path.exists, made)):
         return True
-    return min(map(os.path.getmtime, made)) < max([os.path.getmtime(f) for d in parts for f in glob.glob(d)] or [0])
+    at = [os.path.getmtime(f) for d in parts for f in glob.glob(d)]
+    return len(at) != n or min(map(os.path.getmtime, made)) < max(at)
 
 
 if __name__ == '__main__':
     src, out, n = sys.argv[1], sys.argv[2], int((sys.argv + ['2'])[3])
     os.makedirs(out, exist_ok=True)
     left = {(s, c, p) for s in SETS for c in FRIENDS for p in FRAMES
-            if old([f'{out}/{c}_{p}.{s}.{e}' for e in ('webm', 'webp')], [f'{src}/{s}/{c}/{p}/*.png'])}
-    rooms = {s for s in SETS if old([f'{out}/{k}_{s}.webp' for k in ('room', 'set')], [f'{src}/room_{s}.png'] + [f'{src}/{s}/{c}/work/*.png' for c in FRIENDS])}
+            if old([f'{out}/{c}_{p}.{s}.{e}' for e in ('webm', 'webp')], [f'{src}/{s}/{c}/{p}/*.png'], FRAMES[p])}
+    rooms = {s for s in SETS if old([f'{out}/{k}_{s}.webp' for k in ('room', 'set')], [f'{src}/room_{s}.png'] + [f'{src}/{s}/{c}/work/*.png' for c in FRIENDS],
+                                 1 + len(FRIENDS) * FRAMES['work'])}
     with ProcessPoolExecutor(n) as ex:
         going, tries, told = {}, {}, None
         while left or going or rooms:
