@@ -18,6 +18,8 @@
 //    agy가 몫 · 로그인 · 설정으로 멈춰도 다른 문서 읽기(content-gemini-* · info-gemini-*)는 그대로 돈다. 몫 멈춤은 풀리는 시각에 저절로 다시 돈다.
 //    거꾸로 문서 읽기의 쉬는 때(pauseWindows) · gws 멈춤(s.state stopped)은 문서 읽기에만 걸고 agy는 막지 않는다(agy는 구글 문서를 쓰지 않는다).
 //    agy 한 번(35분)이 도는 동안에도 같은 프로세스 안에서 문서를 10분마다 읽어(곁읽기 — s.state · job · slot은 건드리지 않는다) 문서 주기를 놓치지 않는다.
+//  - 목록.json의 list 칸이 있는 일(12-26 contest-read-gpt)은 코드가 밤마다 모음 사이트 목록에서 담아 둔 새 글(목록보기.mjs)을 요청문 끝에 붙여 읽는다.
+//    main인 일은 읽을 글이 없으면 AI를 부르지 않고 빈 회차로 적는다. 읽은 글의 번호는 회차 기록(read)에 남겨 다음 목록 보기가 뺀다.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -35,6 +37,7 @@ import * as agy from './부르기agy.mjs';
 import * as 문서 from './문서읽기.mjs';
 import * as 판정 from './판정.mjs';
 import * as 예비 from './예비판정.mjs';
+import { 읽을글, 붙일글, 다룬글 } from './목록보기.mjs';
 
 export const 원문꼴 = 'synk-collect-raw/v1';
 const 늦음한도 = 12 * 시간;
@@ -133,9 +136,11 @@ export function 이미수집줄들(known, { 주최말 = '주최' } = {}) {
 
 /** 요청문: 요청문/<일>.md에 카드 규칙을 붙이고 자리 글을 채운다.
  *  뿌리를 주면 마감 칸(contest · lecturer) 일에는 선별이 적어 둔 state/known-<칸>.json의 이미 수집한 공고(제목 · 주최 · 회차 · 공고번호 · 마감 · 공식 주소)를 끝에 붙인다
- *  (구글 문서 태스크 제외 — 서버가 직접 부르는 docs 줄의 agy 일에는 붙인다). */
-export function 요청문만들기(job, slot, { 뿌리 = null } = {}) {
+ *  (구글 문서 태스크 제외 — 서버가 직접 부르는 docs 줄의 agy 일에는 붙인다). 새글(목록보기.읽을글)이 있으면 맨 끝에 붙인다. */
+export function 요청문만들기(job, slot, { 뿌리 = null, 새글 = null } = {}) {
   let text = fs.readFileSync(path.join(코드자리, job.prompt), 'utf8');
+  // 새 글 읽기는 카드 적는 법을 낮의 GPT 조사와 함께 쓴다(같은 규칙을 두 곳에 두지 않는다).
+  text = text.replace('{{공모 카드}}', () => fs.readFileSync(path.join(코드자리, '요청문', 'contest-gpt.md'), 'utf8').split(/^(?=## 카드에 적는 것)/m)[1].trimEnd());
   const 서버가부름 = job.lane !== 'docs' || job.runner === 'agy';
   if (서버가부름) text += '\n\n' + fs.readFileSync(path.join(코드자리, '요청문', '_카드규칙.md'), 'utf8');
   text = text
@@ -167,8 +172,11 @@ export function 요청문만들기(job, slot, { 뿌리 = null } = {}) {
         + 줄들.join('\n') + '\n';
     }
   }
+  if (새글?.글들.length || 새글?.못본곳.length) text = text.replace(/\s*$/, '') + '\n\n' + 붙일글(새글);
   return text;
 }
+/** 새 글이 붙은 회차의 기록에 더할 칸: 답이 다룬 번호(read)와 빠뜨린 번호(missed). 답을 쓰지 못한 회차는 아무 글도 읽지 않은 것이다. */
+const 읽은칸 = (새글, 풀린) => (새글 && 풀린.status !== 'failed' ? 다룬글(새글.글들, 풀린) : {});
 /** 설정 gpt.protectedAccounts가 정의되어 있는데 형식이 어긋나면 true(오타를 말없이 버리지 않고 CONFIG_INVALID로 멈춘다). */
 export const gpt보호설정오류 = (설정) => {
   const raw = 설정?.gpt?.protectedAccounts;
@@ -333,6 +341,13 @@ async function gpt수집(ctx, s, { job, slot }) {
     상태쓰기(ctx.뿌리, ctx.줄, s);
     return { 한일: 'stopped', code: 'CONFIG_INVALID' };
   }
+  const 새글 = job.list ? 읽을글(ctx.뿌리, job.list, ctx.지금()) : null;
+  if (job.list?.main && !새글.글들.length && !새글.못본곳.length) {
+    const at = iso(ctx.지금());
+    기록(s, { job: job.id, slot: iso(slot), startedAt: at, finishedAt: at, result: 'empty', code: null, cards: 0 });
+    상태쓰기(ctx.뿌리, ctx.줄, s);
+    return { 한일: 'ran', job: job.id, result: 'empty', code: null };
+  }
   const 문턱값 = job.section === 'benchmark' ? gpt.문턱.benchmark : gpt.문턱.수집;
   const 고름 = await 계정찾기(ctx, s, 문턱값);
   let now = ctx.지금();
@@ -362,7 +377,7 @@ async function gpt수집(ctx, s, { job, slot }) {
   const 시작 = now;
   s.state = 'running'; s.job = job.id; s.slot = iso(slot); s.since = iso(시작); s.pid = process.pid;
   상태쓰기(ctx.뿌리, ctx.줄, s);
-  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리 });
+  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리, 새글 });
   const { 결과, 계정, 앞몫 } = await GPT돌리기(ctx, s, { 고름, 프롬프트: prompt, 스키마: 카드스키마파일, 시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분, 문턱값 });
   now = ctx.지금();
   // 이번에는 돌지 않음: 한 번도 부르지 못했다. 회차 기록(runs · history)을 건드리지 않아 회차가 그대로 때가 된 채로 남고,
@@ -378,7 +393,7 @@ async function gpt수집(ctx, s, { job, slot }) {
   const 풀린 = 결과.됨 ? 답풀기(결과.답, job) : { status: 'failed', code: 결과.code, text: null, cards: [] };
   const usage = { tokens: 결과.usage ?? null, account: 계정, quotaBefore: 앞몫?.weeklyUsedPct ?? null, quotaAfter: 뒤몫?.weeklyUsedPct ?? null, ms: 결과.걸린ms ?? null, limitMs: 결과.한도ms ?? null };
   원문쓰기(ctx, { job, slot, who: 'gpt', model: gpt.GPT모델, startedAt: iso(시작), finishedAt: iso(now), prompt, status: 풀린.status, code: 풀린.code, text: 풀린.text, cards: 풀린.cards, usage });
-  기록(s, { job: job.id, slot: iso(slot), startedAt: iso(시작), finishedAt: iso(now), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length, account: 계정, quotaBefore: usage.quotaBefore, quotaAfter: usage.quotaAfter });
+  기록(s, { job: job.id, slot: iso(slot), startedAt: iso(시작), finishedAt: iso(now), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length, account: 계정, quotaBefore: usage.quotaBefore, quotaAfter: usage.quotaAfter, ...읽은칸(새글, 풀린) });
   // 시간이 모자라 다음 계정을 부르지 않았으면 남은 계정이 있을 수 있으니 줄을 멈추지 않는다 — 멈춤 코드라 다음 깸이 새 시간으로 같은 회차를 다시 돈다.
   // 아래 계정 조회의 몫 읽기도 이번 깸 안에서만 한다(몫묻기). 시간이 없어 읽지 못한 계정이 남았으면 줄은 멈추지 않고 쉰다.
   if ((결과.code === 'QUOTA' || 결과.code === 'LOGIN_EXPIRED') && !결과.시간모자람) {
@@ -1193,7 +1208,8 @@ async function agy수집(ctx, s, { job, slot }, 값) {
     if (원래멈춤) { s.state = 'stopped'; s.stopReason = 원래멈춤.stopReason; s.resumeAt = 원래멈춤.resumeAt; s.since = 원래멈춤.since; s.job = null; s.slot = null; s.pid = null; s.paused = null; }
     else 쉬기(s, t);
   };
-  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리 });
+  const 새글 = job.list ? 읽을글(ctx.뿌리, job.list, 시작) : null;
+  const prompt = 요청문만들기(job, slot, { 뿌리: ctx.뿌리, 새글 });
   const { 결과, 계정, 모델막힘 } = await 곁읽으며(ctx, s, () => agy돌리기(ctx, s, { 고름, 프롬프트: prompt, 값, 시간ms: ctx.옵션.시간ms ?? job.timeoutMin * 분 }));
   now = ctx.지금();
   if (a.state === 'running') a.state = 'idle';
@@ -1206,7 +1222,7 @@ async function agy수집(ctx, s, { job, slot }, 값) {
   const 몫 = 계정 ? a.accounts[계정] : null;
   const usage = { runner: 'agy', account: 계정, tokens: 결과.토큰 ?? null, weeklyUsedPct: 몫?.weeklyUsedPct ?? null, ms: 결과.걸린ms ?? null, limitMs: 결과.한도ms ?? null };
   원문쓰기(ctx, { job, slot, who: 'gemini', model: 값.model, startedAt: iso(시작), finishedAt: iso(now), prompt, status: 풀린.status, code: 풀린.code, text: 풀린.text, cards: 풀린.cards, usage });
-  기록(s, { job: job.id, slot: iso(slot), startedAt: iso(시작), finishedAt: iso(now), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length, account: 계정 });
+  기록(s, { job: job.id, slot: iso(slot), startedAt: iso(시작), finishedAt: iso(now), result: 풀린.status, code: 풀린.code, cards: 풀린.cards.length, account: 계정, ...읽은칸(새글, 풀린) });
   if (agy계정막힘.has(결과.code) && !결과.시간모자람) {
     const 남은 = 결과.남은계정 || await agy계정찾기(ctx, s, 값);
     // 남은 계정이 모두 모델 막힘(modelBlocked)뿐이면 몫이 아니라 모델 탓이다

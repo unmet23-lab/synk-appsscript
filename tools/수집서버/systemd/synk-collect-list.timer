@@ -1,0 +1,12 @@
+# 밤 10시 반(한국 시각, 13:30 UTC)에 공모 목록을 연다. 서버가 꺼져 있었으면 켜진 뒤 한 번 돈다.
+[Unit]
+Description=SYNK collect contest lists at 22:30 KST
+
+[Timer]
+OnCalendar=*-*-* 13:30:00 UTC
+AccuracySec=30s
+Persistent=true
+Unit=synk-collect-list.service
+
+[Install]
+WantedBy=timers.target

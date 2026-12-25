@@ -5,6 +5,7 @@ import path from 'node:path';
 import { 줄들, 칸들, 너그럽게읽기, iso, 서울날, 서울때, 서울에서, 하루, 한줄, 받은기록, 대화받기창, 대화받기일, 받은회차폴더, 받은회차이름 } from './바탕.mjs';
 import { 회차들, 마감시각, 인수예약, 회차담당, 뮤즈만료 } from './목록.mjs';
 import { 상태읽기 } from './줄.mjs';
+import { 목록알림 } from './목록보기.mjs';
 
 export const 상태한도 = 64 * 1024;
 const 결과들 = new Set(['ok', 'empty', 'failed', 'skipped']);
@@ -124,6 +125,7 @@ export function 상태문서(뿌리, { 목록, now, 칸목록 = 칸들, 한도 =
     if (s.state === 'stopped' && s.stopReason) alerts.push({ code: 코드(s.stopReason), at: s.since || iso(now), detail: `${줄} 줄이 멈췄다${s.resumeAt ? `(${s.resumeAt}에 다시 돈다)` : '(사람이 다시 켜야 한다)'}` });
     for (const a of s.alerts || []) alerts.push({ code: 코드(a.code), at: a.at, detail: `${줄}: ${a.detail}` });
   }
+  for (const a of 목록알림(뿌리, now)) alerts.push({ ...a, code: 코드(a.code) });
   for (const a of 선별.alerts || []) alerts.push({ code: 코드(a.code), at: a.at, detail: a.detail });
   for (const 칸 of 칸목록) {
     const o = 너그럽게읽기(path.join(뿌리, 'state', `outbox-${칸}.json`), {});
