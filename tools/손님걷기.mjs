@@ -70,7 +70,8 @@ export async function 보내기막기(context, 가로챔, 답들 = []) {
   const 까닭들 = new Map(), 연곳 = new Set(), 막은곳 = new Set(), 새창양식 = new Set();
   const 해시빼고 = (주소) => 주소.split('#')[0];
   let 걷는쪽 = null;
-  await context.exposeBinding('__새창양식', (_, 주소) => { 새창양식.add(쪽이름(주소)); });
+  const 양식곳 = (주소) => 주소.split(/[?#]/)[0]; // 주소에 담아 보내는 양식은 갈 곳의 ? 뒤를 적은 값으로 갈아 끼우니 그 앞만 견준다
+  await context.exposeBinding('__새창양식', (_, 주소) => { 새창양식.add(양식곳(주소)); });
   /**
    * 주소에 담아 보내는 양식(GET)은 요청만 보면 링크와 같다. 그런 주소에는 늘 ?가 붙으니, ?가 붙은 쪽은 브라우저가 알려 주는 옮기는 까닭을 보고
    * 양식이 아닌 것만 연다. 까닭 없이 옮기는 것은 뒤로 가기와 새로 고침처럼 이미 연 쪽으로 갈 때뿐이고, 그 밖에 까닭을 모르는 것은 열지 않는다.
@@ -101,7 +102,8 @@ export async function 보내기막기(context, 가로챔, 답들 = []) {
     };
     // 구글 양식은 GET으로도 접수된다
     if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) && !/\/formResponse/.test(u.pathname)) {
-      if (새창) return 새창양식.delete(쪽이름(주소)) ? 받은쪽('GET', u) : 머물기();
+      const 알린양식 = q.isNavigationRequest() && 새창양식.delete(양식곳(주소));
+      if (새창) return 알린양식 ? 받은쪽('GET', u) : 머물기();
       if (q.isNavigationRequest() && 주소.includes('?') && (await 양식인가(주소))) { 막은곳.add(주소); return 받은쪽('GET', u); }
       const 떠남 = 화면째 && 틀.url().startsWith('http') && u.origin !== new URL(틀.url()).origin;
       return 떠남 ? 머물기() : route.continue(); // 바깥 쪽으로 떠나지 않는다. 살아 있는지는 링크 점검이 본다
