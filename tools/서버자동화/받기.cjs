@@ -6,7 +6,8 @@
  * 읽기 전용: GCE에서 자동화 노드 주소를 읽고(tools/자동화서버/노드.mjs의 clasp 토큰 · currentAddress를 직접 쓰고, 이 파일의 자동화노드 정본으로 이름 · 고정 id · 고정 IP를 대조), 고정 호스트 키로
  * 받기 전용 사용자 synk-ops-pull(열쇠 ~/.ssh/synk_ops_pull)에 붙는다(GA6). 원격 명령을 주지 않고 표준 입력으로 JSON 요청만 보내며, 서버 authorized_keys의
  * restrict,command="/usr/bin/python3 -I /opt/synk-ops/app/tools/서버자동화/bin/내보내기읽기.py"가 고정 뿌리의 정한 칸만 읽어 준다. 관리 열쇠(synk_auto)는 쓰지 않는다.
- * 서버에는 아무것도 쓰지 않는다. exports/는 synk-ops-export 그룹(synk-ops-pull만 든다)만 읽는다.
+ * 서버에 쓰는 것은 신청 장부 한 장뿐이다(12-25). 서버의 공모 알림이 이미 낸 공모를 알리지 않게, 장부가 바뀌었을 때만 inbox-pc/에 올려 둔다.
+ * exports/는 synk-ops-export 그룹(synk-ops-pull만 든다)만 읽는다.
  *
  *   node tools/서버자동화/받기.cjs                받기
  *   node tools/서버자동화/받기.cjs --미리보기      무엇을 어디에 둘지만 보인다(아무것도 쓰지 않는다)
@@ -19,6 +20,8 @@
  *   path/<날짜>/원문대조_*.json|md → <공용 작업본>/.tmp/path자료/<날짜>/   (없을 때만 둔다 — 링크로 걸어 그새 생긴 PC 파일도 덮지 않는다)
  *   contest/자격판정.json      → ~/Documents/SYNK-보관함/지원사업/자격판정.json   (by: 수동은 늘 PC 것, 그 밖은 checkedAt이 새것)
  *   contest/공모지도.html      → ~/Documents/SYNK-보관함/지원사업/공모지도.html   (서버 파일이 더 새로울 때만)
+ *   contest/멈춤감시.json      → ~/Documents/SYNK-보관함/지원사업/멈춤감시_서버.json   (서버가 알린 공모와 지금 쓰는 장부의 지문. 이 파일이 있으면 PC는
+ *                                급한 공고를 알리지 않고, 접수 마감은 이것이 세 시간 넘게 묵었을 때만 대신 알린다 — tools/공모멈춤감시.js)
  *   opensource/<날짜>/*        → ~/Documents/SYNK-보관함/오픈소스조사/<날짜>/    (없으면 두고, 같은 날 재수집으로 본문이 바뀌었으면 최신 보고로 바꾼다)
  *   demand-scan/<날짜>/*      → <공용 작업본>/.tmp/수요스캔/<날짜>/   (스캔 묶음은 날짜째로만 받아 한 번에 둔다. 서버에서 받은 그대로인 날만 바꾸고, PC가 모으거나 고친 날은 덮지 않는다 — 그 날 폴더의 .server-sync.json과 견준다. 원자료__x.json → 원자료/x.json, 댓글__브랜드__x.json → 댓글/브랜드/x.json)
  *   site-visits-ai/<날짜>/<서비스>__<질문>.txt
@@ -93,6 +96,7 @@ const 칸꼴 = [
   /^path\/\d{4}-\d{2}-\d{2}\/원문대조_\d{4}\.(json|md)$/,
   /^contest\/자격판정\.json$/,
   /^contest\/공모지도\.html$/,
+  /^contest\/멈춤감시\.json$/,
   /^opensource\/\d{4}-\d{2}-\d{2}\/(보고\.md|합침\.json|후보\.json)$/,
   /^post-perf\/(delta(?:-\d{3})?\.jsonl|게시성과\.md)$/,
   /^channel-followers\/(delta(?:-\d{3})?\.jsonl|채널성과\.md)$/,
@@ -103,10 +107,11 @@ const 받을칸인가 = (rel) => typeof rel === 'string' && 칸꼴.some((r) => r
 
 /**
  * 서버의 강제 명령(bin/내보내기읽기.py)에 보낼 JSON 글(순수, GA6). 코드도 뿌리 경로도 보내지 않는다 — 서버는 고정 뿌리
- * /srv/synk-ops/exports의 정한 칸만 읽는다. 원격 명령 문자열도 주지 않는다(authorized_keys의 command=가 정한다).
+ * /srv/synk-ops/exports의 정한 칸만 읽고, 신청 장부 한 장만 정한 자리에 받는다. 원격 명령 문자열도 주지 않는다(authorized_keys의 command=가 정한다).
  */
 function 원격요청(짐) {
   if (짐?.mode === 'list') return JSON.stringify({ mode: 'list' });
+  if (짐?.mode === 'ledger' && typeof 짐.body === 'string') return JSON.stringify({ mode: 'ledger', body: 짐.body });
   need(짐?.mode === 'read' && Array.isArray(짐.rels), 'BAD_REQUEST');
   return JSON.stringify({ mode: 'read', rels: 짐.rels, fileLimit: 짐.fileLimit, cap: 짐.cap, maxFiles: 짐.maxFiles });
 }
@@ -273,7 +278,8 @@ function 자격합치기(로컬, 서버) {
   const items = { ...base.items };
   let 바뀜 = 0;
   for (const [k, sv] of Object.entries(서버.items)) {
-    if (!sv || typeof sv !== 'object') continue;
+    // 사람이 넣는 판정은 PC가 원본이다. 서버에 남아 있던 것을 받으면 PC에서 지운 줄이 되살아난다(12-25 검수).
+    if (!sv || typeof sv !== 'object' || sv.by === '수동') continue;
     const lv = items[k];
     if (lv && lv.by === '수동') continue;
     // 서버의 카본 실패 기록(확인 필요 · retry)은 시각이 더 새것이어도 PC의 확정 판정(됨 · 안 됨)을 덮지 않는다(12-08 GA1).
@@ -300,6 +306,39 @@ function 로컬JSON(file) {
   const v = JSON풀기(b);
   if (!v || typeof v !== 'object' || Array.isArray(v)) { const e = new Error('LOCAL_JSON_CORRUPT'); e.code = 'LOCAL_JSON_CORRUPT'; throw e; }
   return v;
+}
+
+const 서버기록이름 = '멈춤감시_서버.json';
+
+/**
+ * 서버에 올려 둘 신청 장부 글 → { body, sha } | null(장부가 없음). PC에만 있는 두 가지도 함께 넘긴다. 접수 준비가 끝났거나 서버가 멈춘 동안 PC가
+ * 대신 알린 공모(멈춤감시.json의 접수 칸)는 서버가 다시 알리지 않고, 사람이 직접 넣은 자격 판정(by 수동)은 서버도 따른다.
+ * 같은 장부면 글자까지 같아야 하므로 지금 시각은 넣지 않는다.
+ */
+function 장부짐(c) {
+  const 장부 = 로컬JSON(path.join(c.자리.지원사업, '신청현황.json'));
+  if (!Array.isArray(장부?.items) || !장부.items.length) return null;
+  const 상태 = 로컬JSON(path.join(c.자리.지원사업, '멈춤감시.json'));
+  const 접수 = Object.fromEntries(Object.entries(상태?.sessions || {}).filter(([k, v]) => k.startsWith('접수:') && (v?.준비끝 || v?.알린단계))
+    .map(([k, { 준비끝, 알린단계, 알린단계마감, 알린때 }]) => [k.slice(3), { 준비끝, 알린단계, 알린단계마감, 알린때 }]));
+  const 수동 = Object.fromEntries(Object.entries(로컬JSON(path.join(c.자리.지원사업, '자격판정.json'))?.items || {}).filter(([, v]) => v?.by === '수동'));
+  const body = JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger: 장부, 접수, 수동 });
+  return { body, sha: sha256(Buffer.from(body)) };
+}
+
+/** 서버가 쓰는 장부와 PC 장부가 다르면 올려 둔다 → 잘 됐나. 서버가 지금 쓰는 장부의 지문은 방금 받은 알린 기록의 ledger에 있다. */
+function 장부올려두기(c, 주소, 요약, 알림) {
+  try {
+    const 짐 = 장부짐(c);
+    if (!짐 || 로컬JSON(path.join(c.자리.지원사업, 서버기록이름))?.ledger === 짐.sha) return true;
+    if (c.미리보기) { 요약.신청장부 = '올려 둘 것'; return true; }
+    need(원격(c, 주소, { mode: 'ledger', body: 짐.body }).sha256 === 짐.sha, 'LEDGER_MISMATCH');
+    요약.신청장부 = '올려 둠';
+    return true;
+  } catch (e) {
+    알림.push(`신청 장부를 서버에 올려 두지 못했습니다(${e?.code || String(e?.message || 'ERROR').split(/\s/)[0]}).`);
+    return false;
+  }
 }
 
 const 델타꼴 = /^post-perf\/delta(?:-\d{3})?\.jsonl$/;
@@ -467,6 +506,12 @@ function 계획(rel, f, c) {
     const 로컬때 = mtime(자리);
     return { 자리, 할일: 로컬때 === null || f.mtime > 로컬때 ? '바꿈' : '그대로', 글: buf, 때: f.mtime };
   }
+  if (rel === 'contest/멈춤감시.json') {
+    const v = JSON풀기(buf);
+    if (v?.schema !== 'synk-contest-alerted/v1' || !Number.isFinite(Date.parse(v.at)) || !v.sessions || typeof v.sessions !== 'object') return { 할일: '꼴틀림' };
+    const 자리 = path.join(z.지원사업, 서버기록이름);
+    return { 자리, 할일: 있으면(자리)?.equals(buf) ? '그대로' : '바꿈', 글: buf };
+  }
   // 스캔 묶음은 파일 하나씩 판단하지 않는다(스캔날쓰기).
   if (수요스캔묶음인가(rel)) return { 자리: null, 할일: '꼴틀림' };
   const 갱신칸 = 수요자리(rel, c) || ((m = /^opensource\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel)) ? path.join(z.오픈소스, m[1], m[2]) : null);
@@ -511,7 +556,7 @@ function 보관자리(rel, c) {
   return 수요자리(rel, c);
 }
 
-const 먼저 = [/^site-visits\//, /^sns-health\//, /^contest\/자격판정\.json$/, /^contest\/공모지도\.html$/, /^post-perf\//, /^channel-followers\//, /^reaction-report\//];
+const 먼저 = [/^site-visits\//, /^sns-health\//, /^contest\/자격판정\.json$/, /^contest\/멈춤감시\.json$/, /^contest\/공모지도\.html$/, /^post-perf\//, /^channel-followers\//, /^reaction-report\//];
 
 /**
  * 받을 순서와 고르기(GPT GB9): 요약 · 자격판정 · 공모지도 · 게시 성과 · 반응 리포트가 먼저, 그다음 path/ · opensource/를 최근 날짜부터.
@@ -930,6 +975,8 @@ async function 받기(옵션 = {}) {
   }
   try {
     const 받음 = await 받기본체(c, 요약, 알림);
+    // 알린 기록을 내보내는 서버만 장부를 받는다(그 앞 판에는 받는 갈래가 없다).
+    const 장부다함 = !받음.장부받는서버 || 장부올려두기(c, 받음.주소, 요약, 알림);
     // 서버에 붙지 못했거나 받을 것이 없어도, 앞 회차에 남은 요약 · 올리기는 이어서 한다(GPT GC10).
     if (c.미리보기) {
       if (대기읽기(c.자리.게시대기)) 요약.남은게시일 = '있음(미리 보기라 하지 않음)';
@@ -939,18 +986,18 @@ async function 받기(옵션 = {}) {
     const 다함 = await 남은일(c, 요약, 알림, 받음.장부더함);
     // 게시 성과 쪽이 실패해도 채널 쪽 남은 일은 따로 잇는다(서로 다른 장부).
     const 채널다함 = await 채널남은일(c, 요약, 알림, 받음.채널더함);
-    return 끝(Math.max(받음.코드, 다함 && 채널다함 ? 0 : 1));
+    return 끝(Math.max(받음.코드, 다함 && 채널다함 && 장부다함 ? 0 : 1));
   } finally {
     if (풀기) 풀기();
     if (대기포집.length) await 포집마무리();
   }
 }
 
-/** 받기의 본체: 목록 → 고르기 → 본문 → 자리마다 쓰기. → { 코드, 장부더함 } */
+/** 받기의 본체: 목록 → 고르기 → 본문 → 자리마다 쓰기. → { 코드, 장부더함, 채널더함, 주소, 장부받는서버 } */
 async function 받기본체(c, 요약, 알림) {
   let 채널더함 = 0;
-  const 끝 = (코드, 장부더함 = 0) => ({ 코드, 장부더함, 채널더함 });
-  let 주소 = null;
+  let 주소 = null, 장부받는서버 = false;
+  const 끝 = (코드, 장부더함 = 0) => ({ 코드, 장부더함, 채널더함, 주소, 장부받는서버 });
   if (!c.읽기) {
     try { 주소 = await c.주소(); need(/^\d{1,3}(\.\d{1,3}){3}$/.test(String(주소)), 'ADDRESS_INVALID', true); }
     catch (e) { 알림.push(`자동화 노드 주소를 읽지 못했습니다(${String(e.message || '').split(/\s/)[0]}).`); return 끝(2); }
@@ -962,6 +1009,7 @@ async function 받기본체(c, 요약, 알림) {
     return 끝(e.연결 ? 2 : 1);
   }
   if (!목록.present) { 요약.없음 = true; return 끝(0); }
+  장부받는서버 = (목록.entries || []).some((e) => e?.rel === 'contest/멈춤감시.json');
   const 고름 = 받을목록(목록.entries || [], c);
   요약.이미받음 = 고름.이미;
   요약.누락 = [...고름.누락];

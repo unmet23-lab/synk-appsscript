@@ -202,19 +202,15 @@ test('새 검수 기록에서는 고쳐서 풀린 흠만 세고, 소문자로 �
 });
 
 test('한 작업 여러 차례 검수는 한 번, 실제 반영과 다른 작업만 유형별로 묶는다', async t => {
-  const { 검수자지적넣기, 처리하기 } = await import('../tools/검수묶음.mjs');
   const dir = 임시(t), ids = ['261211-LIFE-a','261211-LIFE-b','261211-LIFE-a-etc'];
   const 추가 = (id, 끝, 처리, 시각 = 받은때) => {
     const 이름 = 'origin-' + id + '-' + 끝, 위치 = path.join(dir, 이름);
     fs.mkdirSync(위치);
     fs.writeFileSync(path.join(위치, '묶음.json'), JSON.stringify({ 이름, 도구: 'tools/검수묶음.mjs', 만든때: 시각 }));
-    const i = { 처리, 문제: '노출금지. 파일을 심볼릭 링크로 열면 대상이 다르다. 누락을 방지한다.', 등급: 'P2' };
-    const 결과표 = { 이름, 지적: [] }, 지적 = { grade: i.등급, location: 'a:1', quote: 'a', problem: i.문제, fix: '확인' };
-    검수자지적넣기(결과표, 'Claude', 'A', [지적]);
-    검수자지적넣기(결과표, '아르곤', 'A', [지적]);
-    const 값 = 처리 === '반영' ? '반영' : '재현안됨:다른 조건';
-    처리하기(결과표, ['CA1=' + 값, 'A1=' + 값]);
-    fs.writeFileSync(path.join(위치, '지적표.json'), JSON.stringify(결과표));
+    // 옛 검수 도구가 남긴 지적표의 꼴이다. 두 검수자가 같은 흠을 짚었다.
+    const 지적 = (번호, 출처) => ({ 번호, 출처, 묶음: 'A', 등급: 'P2', 위치: 'a:1', 인용: 'a', 문제: '노출금지. 파일을 심볼릭 링크로 열면 대상이 다르다. 누락을 방지한다.', 방향: '확인',
+      처리, 이유: 처리 === '반영' ? '' : '다른 조건', 재확인: null, 승인: null });
+    fs.writeFileSync(path.join(위치, '지적표.json'), JSON.stringify({ 이름, 지적: [지적('A1', '아르곤'), 지적('CA1', 'Claude')] }));
   };
   const 계산 = () => 반복확인(dir, ids, '2026-12-02', now);
   추가(ids[0], 'a', '반영'); 추가(ids[0], 'b2', '반영');

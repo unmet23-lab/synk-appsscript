@@ -3,7 +3,7 @@
 // 12-20 한 파일에 있던 시험을 글자 그대로 옮겼다. 나눈 까닭과 자리는 tests/lib/공개판.cjs 머리에 있다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { 원도구, 도구, 속, 글, 새공개본, 공개서버, 가짜gh, 실행 } = require('./lib/공개판.cjs');
+const { 도구, 속, 글, 새공개본, 공개서버, 가짜gh, 실행 } = require('./lib/공개판.cjs');
 
 test('배포 점검: 앞 회차가 끝나도 내 변경을 포함한 대기 회차의 결과까지 기다리며 지정한 짧은 기한은 지킨다', async t => {
   const 앞 = 'a'.repeat(40), 내 = 'b'.repeat(40), 뒤 = 'c'.repeat(40);
@@ -18,7 +18,7 @@ test('배포 점검: 앞 회차가 끝나도 내 변경을 포함한 대기 회�
       실행(1, 앞, n < 2 ? 'in_progress' : 'completed', n < 2 ? '' : 'success'),
     ];
   };
-  const 대기 = 원도구._시험.점검기다리기;
+  const 대기 = 도구._시험.점검기다리기;
   const 결과 = await 대기(git, 내, { gh: 가짜gh(목록), 간격ms: 1 });
   assert.deepEqual([결과.결과, 결과.실행, 결과.뒤커밋], ['통과', 3, true]);
   const 짧게 = await 대기(git, 내, { gh: 가짜gh(목록), 간격ms: 1, 기다림ms: 1000 });

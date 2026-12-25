@@ -2,6 +2,7 @@
 //   node 검수돌리기.mjs <시험 파일…>       파일마다 상태 한 줄
 //   node 검수돌리기.mjs --표본 <표본 파일>  { 이름: () => 답 } 표를 돌려 답을 JSON으로. 두 판의 답을 견주는 데 쓴다
 //   node 검수돌리기.mjs --꺼내기 <폴더…>    사본에 없는 폴더를 꺼낸다
+//   node 검수돌리기.mjs --대본 <대본> [인자…]  시험이 아닌 대본을 시험과 같은 막힌 환경에서 돌린다
 // 사본에 복사해 쓰므로 node에 든 것만 부른다. 이 파일은 node:test의 리포터이기도 하다.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -71,8 +72,14 @@ export function 시험환경(자리, env = process.env) {
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*',
     PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH || path.join(원앱, 'ms-playwright'),
     PYTHONUSERBASE: env.PYTHONUSERBASE || path.join(env.APPDATA || path.join(원집, '.local'), 'Python') });
+  // agy는 로그인이 없는 집에서 불리면 유호님 화면에 구글 로그인 창을 연다(12-25). 시험에서는 아예 찾지 못하게 한다
+  for (const k of Object.keys(새).filter((x) => /^path$/i.test(x))) 새[k] = 새[k].split(path.delimiter).filter((d) => !fs.existsSync(path.join(d, 'agy.exe'))).join(path.delimiter);
   return 새;
 }
+
+/** 검수자가 물려받을 환경. 로그인 때문에 집 폴더는 그대로 두고, 저절로 바깥 원장에 실려 가는 기록만 사본 안으로 돌린다(12-25에 검수자가 그냥 돌린 대본의 가짜 판정이 운영 원장에 들어갔다). */
+export const 검수자환경 = (자리, env = process.env) => ({ ...비밀빼기(env),
+  ...Object.fromEntries(['SYNK_LEARNING_SPOOL_DIR', 'SYNK_CORTEX_TELEMETRY_DIR'].map((k) => [k, path.join(자리, '검수자료', '집', k)])) });
 
 function 끄기(자식) {
   if (윈도) spawnSync('taskkill', ['/pid', String(자식.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
@@ -141,6 +148,8 @@ else if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.arg
     try { 답[이름] = inspect(await 부르기(), { depth: 6, sorted: true, breakLength: Infinity, maxArrayLength: 60, maxStringLength: 600 }); } catch (e) { 답[이름] = `오류: ${e?.message || e}`; }
   }
   process.stdout.write(`\n${JSON.stringify({ 표본: 답 })}`, () => process.exit(0));
+} else if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--대본') {
+  process.exitCode = spawnSync(process.execPath, process.argv.slice(3), { env: 시험환경(process.cwd()), stdio: 'inherit', windowsHide: true }).status ?? 1;
 } else if (process.argv[1] && path.resolve(process.argv[1]) === 나) {
   const 파일들 = process.argv.slice(2).map(슬래시);
   if (!파일들.length) { console.error('쓰는 법: node 검수자료/돌리기.mjs 재현/<시험 파일>…'); process.exit(2); }

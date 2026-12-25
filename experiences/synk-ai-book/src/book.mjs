@@ -677,8 +677,12 @@ function boot() {
 
   /* --- 시트 열고 닫기 --- */
   const focusables = () => $$('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])', sheet).filter((el) => !el.disabled && !el.closest('[hidden]') && el.offsetParent !== null);
+  let openedAt = 0;
+  /** 구매 단추를 두 번 누르면 두 번째 누름이 바탕이나 닫기, 결제 단추에 떨어진다. 연 뒤 0.6초는 넘긴다. */
+  const justOpened = () => Date.now() - openedAt < 600;
   function open() {
     if (html.dataset.sheet === '1') return;
+    openedAt = Date.now();
     lastFocus = document.activeElement;
     html.dataset.sheet = '1';
     sheet.inert = false;
@@ -694,7 +698,7 @@ function boot() {
     if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   }
   $$('[data-open-checkout]').forEach((b) => b.addEventListener('click', (e) => { e.preventDefault(); open(); }));
-  $$('[data-close-checkout]').forEach((b) => b.addEventListener('click', close));
+  $$('[data-close-checkout]').forEach((b) => b.addEventListener('click', () => { if (!justOpened()) close(); }));
   document.addEventListener('keydown', (e) => {
     if (html.dataset.sheet !== '1') return;
     if (e.key === 'Escape') { e.preventDefault(); close(); return; }
@@ -833,6 +837,7 @@ function boot() {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (busy || !catalogReady || locked) return;
+    if (justOpened()) return;
     state.email = emailIn.value; state.proofNo = proofIn.value; state.agree = agreeIn.checked;
     const errors = validate(state);
     showErrors(errors);

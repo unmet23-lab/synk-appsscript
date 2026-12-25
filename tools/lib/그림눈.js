@@ -14,7 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
-const { GPT검수, GPT아스트라검수, 아스트라모델인가, 아스트라계열인가, codex모델인자 } = require('./GPT검수모델.js');
+const { GPT검수, 아스트라모델인가, 아스트라계열인가, codex모델인자 } = require('./GPT검수모델.js');
 
 const 뿌리 = path.resolve(__dirname, '..', '..');
 const 도구머리 = 'Do not run any shell commands, do not open, create or edit any files and do not use any tools. Answer only from the text and images in this message.';
@@ -159,7 +159,7 @@ const 아스트라API막힘 = (검수설정) => 아스트라모델인가(검수�
 const 설정고정 = (검수설정) => Object.freeze({ 모델: String(검수설정?.모델 ?? GPT검수.모델), 추론: String(검수설정?.추론 ?? GPT검수.추론) });
 /** 옛 · 비정본 아스트라(gpt-6.2-astra 따위)는 구독 · API 어느 쪽도 부르지 않고 실행 전에 거절한다(GA1). */
 const 비정본아스트라인가 = (고정설정) => 아스트라계열인가(고정설정.모델) && !아스트라모델인가(고정설정.모델);
-const 비정본아스트라결과 = (고정설정) => ({ 결과: '막힘', 답: '', 꼴: '부르기 실패', 첫줄: `옛·비정본 아스트라 모델(${고정설정.모델})은 쓸 수 없다 — 정본 아스트라 모델은 ${GPT아스트라검수.모델}이다`, 초: 0, 코드: 2 });
+const 비정본아스트라결과 = (고정설정) => ({ 결과: '막힘', 답: '', 꼴: '부르기 실패', 첫줄: `옛·비정본 아스트라 모델(${고정설정.모델})은 쓸 수 없다 — 정본 아스트라 모델은 ${GPT검수.모델}이다`, 초: 0, 코드: 2 });
 const 아스트라API막힘결과 = (시작) => ({ 결과: '막힘', 답: '', 꼴: '계정 없음', 첫줄: '구독 모두 한도 · 아스트라 모델은 Pro 구독 전용이라 무료 API 크레딧을 쓰지 않는다', 초: Math.round((Date.now() - 시작) / 1000), 코드: 3 });
 
 /**

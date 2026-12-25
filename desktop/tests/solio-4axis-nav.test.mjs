@@ -11,6 +11,7 @@ import { createOrbFaceController, SWEEP_TIMING } from '../renderer/orb-face.mjs'
 import { officeState } from '../renderer/office-model.mjs';
 import { OFFICE_KEY } from '../renderer/solio-office-model.mjs';
 import { TODAY_SCHEDULE_KEY, normalizeSchedule, guardNextAt, guardSlotNextAt, timeWords } from '../renderer/solio-today-schedule.mjs';
+import { fakeStd, stdFace, stdItem } from './fixtures/std-fake.mjs';
 
 const ACCOUNT = '20000000-0000-4000-8000-000000000002';
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -96,7 +97,7 @@ test('오늘: 회원은 오늘에서 시작하고 머리 탭과 펼침은 세 �
   assert.deepEqual([r.seg, r.prog, r.todo.open, r.place], [null, 'oneclick', false, { place: 'oneclick', room: null }], '오늘이 첫 화면이다');
   assert.ok(r.today?.visible, '오늘 장면');
   assert.deepEqual(placesOf(r.places), PLACES('oneclick'));
-  assert.deepEqual(fineOf(h).map(([g, rows]) => [g, rows.map(x => x[0])]), [['pc', ['pc', 'update']], ['ai', ['ai', 'runtime']], ['work', ['todo']], ['biz', ['site', 'biz']]], '두 콕핏의 줄을 네 묶음으로 합친다');
+  assert.deepEqual(fineOf(h).map(([g, rows]) => [g, rows.map(x => x[0])]), [['pc', ['pc', 'update']], ['ai', ['ai', 'runtime']], ['work', ['todo']], ['biz', ['biz']]], '두 콕핏의 줄을 네 묶음으로 합친다');
   assert.equal(r.subnav, null, '오늘에는 머리 아래 줄이 없다');
   h.face.handle('open-switch');
   await settle();
@@ -603,7 +604,7 @@ test('한 번에 점검: the checkup runs in the 오늘 group order (PC와 파�
   assert.deepEqual(keys, ['pc', 'backup', 'update', 'ai', 'runtime']);
   assert.deepEqual([c.phase, c.percent, c.headline, c.foot], ['done', 100, '모든 영역을 최신으로 확인했습니다', '마지막 확인 방금']);
   const steps = [...new Set(h.view.scenes.slice(before).map(s => s.room?.today?.foot.progress?.label).filter(Boolean))];
-  assert.deepEqual(steps, Array.from({ length: 8 }, (_, i) => `점검 중 ${i + 1} / 8`), '아래 상태줄이 점검실 다섯과 사무실 셋을 한 차례로 센다');
+  assert.deepEqual(steps, Array.from({ length: 7 }, (_, i) => `점검 중 ${i + 1} / 7`), '아래 상태줄이 점검실 다섯과 사무실 둘을 한 차례로 센다');
   const d = h.room().today;
   assert.deepEqual([d.phase, d.run, rowTitles(h), labelOf(h, 'sweep')], ['idle', null, ['처음 안내 시작하기'], '다시 점검하고 백업하기'], '건강한 PC에서는 점검 줄이 서지 않고, 다시 누르면 백업도 다시 부탁한다고 말한다');
   assert.deepEqual(fineOf(h).slice(0, 2), [['pc', [['pc', '양호'], ['backup', '지키는 중'], ['update', '최신']]], ['ai', [['ai', '양호'], ['runtime', '정상']]]]);
@@ -688,9 +689,9 @@ test('한 번에 점검: steps keep at least 550ms apart when motion is on, and 
   await sweepDone(m);
   // 단계 사이 간격은 단계마다 하나, 모두 500ms 이상이다(GPT 검수 GC6: [1]을 넣어도 통과하던 것을 막는다)
   const gaps = waits.filter(ms => !STEP_TIMEOUTS.includes(ms));
-  // 오늘 회차의 단계마다 하나: 점검실 다섯과 사무실 셋(일감, 사이트, 조사). 이 다리 모음에서는 줄 수와 단계 수가 같다
+  // 오늘 회차의 단계마다 하나: 점검실 다섯과 사무실 둘(일감, 조사). 이 다리 모음에서는 줄 수와 단계 수가 같다
   const total = Math.max(...m.view.scenes.map(x => x.room?.today?.run?.total || 0));
-  assert.deepEqual([gaps.length, total], [8, 8], '움직임이 켜져 있으면 단계마다 간격을 둔다: ' + waits.join(','));
+  assert.deepEqual([gaps.length, total], [7, 7], '움직임이 켜져 있으면 단계마다 간격을 둔다: ' + waits.join(','));
   assert.ok(gaps.every(ms => ms >= 500 && ms <= SWEEP_TIMING.gap), '간격은 500ms 이상이다: ' + waits.join(','));
   const r = await enter(t, { ...sweepBridges().options, initialState: { status: 'restoring', reducedMotion: true } }, spy);
   waits.length = 0;
@@ -1380,16 +1381,9 @@ function rsiFake({ refresh } = {}) {
   const snap = () => ({ ok: true, available: true, summary: { version: 1, latest: { at: ISO(Date.now() - 3600e3), day: '2026-12-06' }, trend: [], runs: [] } });
   return { calls, api: { snapshot: async () => snap(), refresh: refresh || (async () => { calls.push('rsi.refresh'); return { ok: true, snapshot: snap() }; }) } };
 }
-function siteProbeFake(calls = []) {
-  const items = [{ id: 'ushop0001', url: 'https://shop.example.com/', label: '쇼핑몰' }];
-  let result = null, checkedAt = null;
-  return {
-    api: {
-      snapshot: async () => ({ ok: true, limit: 10, checkedAt, running: false, items: items.map(i => ({ ...i, result })) }),
-      run: async () => { calls.push('site.run'); checkedAt = Date.now(); result = { id: 'ushop0001', status: 'ok', http: 200, ms: 120, sslDaysLeft: 60, reason: null }; return { ok: true, checkedAt, items: [{ ...result, url: items[0].url, label: items[0].label }] }; },
-      add: async () => ({ ok: false, code: 'LIMIT' }), remove: async () => ({ ok: false, code: 'NOT_FOUND' }), onChanged: () => () => {},
-    },
-  };
+/* 방문자 숫자. 들어온 뒤 api.snapshot을 바꿔 다시 읽기를 붙잡거나 틀리게 답한다 */
+function visitsFake(calls = []) {
+  return { api: { snapshot: async () => { calls.push('visits.read'); return { ok: true, available: true, version: 3, summary: { 만든때: ISO(Date.now() - 3600e3) } }; } } };
 }
 /* 오늘 회차가 끝날 때까지 기다리고 사무실 콕핏 판을 돌려준다. 다시 누른 회차는 점검실 단계부터 돌므로,
    사무실 판의 phase만 보면 앞 회차의 done을 그대로 돌려준다 */
@@ -1441,24 +1435,23 @@ test('내 PC 진단: 괜찮은 것 판이나 찾기에서 연 곁방은 「‹ �
   assert.deepEqual(h.room().subnav, { back: { key: 'over', label: '오늘' }, here: '설정' });
 });
 
-test('방문자와 사이트: 사이트 생존 점검 다리가 있으면 방문자 분석을 볼 수 없는 회원도 열고, 오늘의 내 사이트 줄이 그 판을 말한다(설계 0절 P1-11)', async t => {
-  const calls = [];
-  const site = siteProbeFake(calls);
-  const h = await enter(t, { siteProbe: site.api });
+test('방문자와 사이트: 솔리오 표준의 다리가 있으면 방문자 분석을 볼 수 없는 회원도 열고, 괜찮은 것 판이 「내 사이트」를 말한다(설계 0절 P1-11)', async t => {
+  const std = fakeStd([stdFace({ need: { say: '내 사이트 주소', word: '주소 적기 전', do: { kind: 'edit', name: 'add' } } })]);
+  const h = await enter(t, { std });
   assert.ok(SUB_KEYS(h.room()).includes('status'), '찾기의 안쪽 방에 현황이 선다');
   // 12-10부터 방문자와 사이트는 「현황」 안의 칸이다. 예전 열쇠(visits)로 열어도 같은 방이 선다
   assert.deepEqual(h.room().officeSubnav.items.filter(i => i.cells).map(i => [i.label, i.cells]), [['현황', ['visits']]]);
   assert.equal(h.face.handle('subnav', 'visits'), true); await settle();
   let r = h.room();
   assert.deepEqual([r.prog, r.place, r.visits.visible], ['visits', { place: 'oneclick', room: 'visits' }, false], '방문자 분석은 숨고 방만 열린다');
-  assert.deepEqual(r.siteProbe, { account: ACCOUNT, visitsOn: false }, '화면이 그 계정의 생존 점검 패널을 세운다');
+  assert.deepEqual(r.std, { account: ACCOUNT }, '화면이 그 계정의 「내 사이트」 판을 세운다');
   assert.equal(h.face.handle('subnav', 'oneclick'), true, '「‹ 오늘」'); await settle();
   r = h.room();
   assert.equal(r.prog, 'oneclick');
-  const siteRow = r.officeCockpit.rows.find(x => x.key === 'site');
-  assert.deepEqual([siteRow.title, siteRow.tone, siteRow.word, siteRow.value], ['내 사이트와 공개 링크', 'idle', '확인 전', '0/1'], '등록만 하고 아직 확인하지 않은 주소는 확인 전이다');
-  assert.deepEqual(fineOf(h).find(g => g[0] === 'biz')[1][0], ['site', '점검 전'], '끝까지 돈 점검이 아직 없는 계정에서는 못 읽은 것이 아니라 아직 점검하지 않은 것이다');
-  assert.deepEqual(siteRow.open, { kind: 'room', key: 'visits' });
+  assert.equal(r.officeCockpit.rows.some(x => x.key === 'site'), false, '방문자 분석을 볼 수 없는 회원에게는 방문자 줄이 없다');
+  assert.deepEqual(fineOf(h).find(g => g[0] === 'biz')[1][0], ['site-watch', '주소 적기 전'], '못 읽은 것이 아니라 아직 시작하지 않은 것이다');
+  assert.equal(h.face.handle('today-list', { act: 'c', id: 'open:site-watch' }), true); await settle();
+  assert.deepEqual([h.room().prog, std.calls.filter(c => c[0] !== 'edit')], ['visits', []], '열기는 방을 열 뿐 점검을 돌리지 않는다');
   // 다리가 없으면 예전처럼 열리지 않는다
   const plain = await enter(t);
   assert.equal(plain.face.handle('room-go', 'visits'), false);
@@ -1470,12 +1463,12 @@ test('오늘 회차의 차례: 점검실 단계가 도는 동안 다시 누르�
   const audit = await b.options.pcAudit.snapshot();
   let release = null;
   b.options.pcAudit.run = () => new Promise(r => { release = () => r(audit); });
-  const site = siteProbeFake(b.calls);
-  const h = await enter(t, { ...b.options, siteProbe: site.api }, { setTimeout: slowTimeout(t) });
-  // 사이트 확인을 잠시 붙잡아 사무실 단계가 도는 동안을 만든다
-  const run = site.api.run;
+  const site = visitsFake(b.calls);
+  const h = await enter(t, { ...b.options, siteVisits: site.api }, { setTimeout: slowTimeout(t) });
+  // 방문자 다시 읽기를 잠시 붙잡아 사무실 단계가 도는 동안을 만든다
+  const read = site.api.snapshot;
   let let_go = null;
-  site.api.run = () => new Promise(r => { let_go = () => r(run()); });
+  site.api.snapshot = () => new Promise(r => { let_go = () => r(read()); });
   const before = h.view.scenes.length;
   assert.equal(h.face.handle('oneclick-sweep'), true);
   await settle();
@@ -1494,9 +1487,9 @@ test('오늘 회차의 차례: 점검실 단계가 도는 동안 다시 누르�
   for (const sc of h.view.scenes.slice(before)) { const k = sc.room?.officeCockpit; if (k && !seen.includes(k.percent)) seen.push(k.percent); }
   assert.deepEqual(seen, [0, 33, 67, 100]);
   const keys = [...new Set(h.view.scenes.slice(before).map(sc => sc.room?.officeCockpit?.stepKey).filter(Boolean))];
-  assert.deepEqual(keys, ['todo', 'site', 'biz'], '일반 회원의 사무실 단계는 일감, 사이트, 조사 세 줄이다');
-  assert.ok(b.calls.includes('site.run'), '내 사이트 줄은 등록 주소를 실제로 확인한다');
-  assert.deepEqual([c.rows[1].key, c.rows[1].tone, c.rows[1].word, c.rows[1].value], ['site', 'ok', '정상', '1/1']);
+  assert.deepEqual(keys, ['todo', 'site', 'biz'], '방문자 분석을 보는 회원의 사무실 단계는 일감, 방문자, 조사 세 줄이다');
+  assert.equal(b.calls.filter(x => x === 'visits.read').length, 2, '들어올 때 한 번, 최신화 단계에서 한 번 읽었다');
+  assert.deepEqual([c.rows[1].key, c.rows[1].tone, c.rows[1].word], ['site', 'ok', '최신']);
   await settle();
   assert.deepEqual([h.room().today.phase, labelOf(h, 'sweep')], ['idle', '다시 점검하고 백업하기']);
   assert.equal(h.room().cockpit.phase, 'done', '점검실 단계의 결과는 그대로 남는다');
@@ -1512,7 +1505,7 @@ test('사무실 최신화: SNS 진단과 시스템 건강이 끝 시간 안에 �
   t.after(() => finish?.());
   h.face.handle('seg', 'office'); await settle();
   let c = h.room().officeCockpit;
-  assert.deepEqual(c.rows.map(r => r.key), ['todo', 'sns', 'site', 'biz', 'rsi'], '열린 운영 계정은 다섯 줄이다');
+  assert.deepEqual(c.rows.map(r => r.key), ['todo', 'sns', 'biz', 'rsi'], 'SNS와 시스템 건강을 보는 운영 계정은 네 줄이다');
   h.face.handle('oneclick-sweep', 'office');
   c = await officeSweepDone(h);
   assert.ok(calls.includes('inspect.refresh:sns'), 'SNS 상태는 이 PC의 진단 도구로 새로 잰다');
@@ -1551,20 +1544,17 @@ test('사무실 최신화: 끝 시간을 넘긴 SNS 진단이 실패로 끝나�
   assert.notEqual(c.stage, '모두 최신');
 });
 
-test('사무실 최신화 03: 사이트 생존 점검이 정상이어도 방문자 분석 다시 읽기가 실패하면 확인 필요다(GPT 검수 GA5)', async t => {
-  const calls = [];
-  const site = siteProbeFake(calls);
+test('사무실 최신화 03: 방문자 분석 다시 읽기가 실패하면 확인 필요다(GPT 검수 GA5)', async t => {
   let reads = 0, failNow = false;
-  const visits = { snapshot: async () => { reads += 1; return failNow ? { ok: false, code: 'READ_FAILED' } : { ok: true, available: true, summary: { 만든때: ISO(Date.now() - 3600e3), 방: { rows: [] } } }; } };
-  const h = await enter(t, { siteProbe: site.api, siteVisits: visits });
+  const visits = { snapshot: async () => { reads += 1; return failNow ? { ok: false, available: true, code: 'UNREADABLE' } : { ok: true, available: true, summary: { 만든때: ISO(Date.now() - 3600e3), 방: { rows: [] } } }; } };
+  const h = await enter(t, { siteVisits: visits });
   await settle(20);
   h.face.handle('seg', 'office'); await settle(20);
-  assert.equal(h.room().officeCockpit.rows.find(r => r.key === 'site').title, '방문자와 내 사이트 생존', '방문자 분석을 보는 계정이다');
+  assert.equal(h.room().officeCockpit.rows.find(r => r.key === 'site').title, '사이트 방문자', '방문자 분석을 보는 계정이다');
   const before = reads;
   failNow = true;
   h.face.handle('oneclick-sweep', 'office');
   const c = await officeSweepDone(h);
-  assert.ok(calls.includes('site.run'), '생존 점검은 돌았다');
   assert.ok(reads > before, '방문자 분석도 다시 읽었다');
   assert.equal(c.rows.find(r => r.key === 'site').tone, 'warn', '방문자 분석을 읽지 못했으면 03을 완료로 세지 않는다');
 });
@@ -1588,13 +1578,12 @@ test('점검실 04와 AI 도구 연결 상태: 구독과 정산에 처음 들어
 });
 
 test('펼침의 오늘 설명은 숫자 하나: 목록에 선 줄의 수만 쓴다(한 목록 4-1)', async t => {
-  const site = siteProbeFake();
-  site.api.snapshot = async () => ({ ok: true, limit: 10, checkedAt: Date.now(), running: false, items: [{ id: 'udown0001', url: 'https://down.example.com/', label: '옛 페이지', result: { id: 'udown0001', status: 'error', reason: 'SSL_EXPIRED', reasonText: '인증서 만료' } }] });
-  const h = await enter(t, { siteProbe: site.api });
+  const std = fakeStd([stdFace({ at: Date.now(), left: 1, items: [stdItem({ say: { title: '옛 페이지의 보안 인증서가 끝났습니다', line: '손님 화면에 경고가 뜹니다', rows: [] } })] })]);
+  const h = await enter(t, { std });
   await settle(20);
   h.face.handle('open-switch'); await settle();
   const today = h.view.last().fan.rooms.find(r => r.key === 'oneclick');
-  assert.deepEqual(rowTitles(h), ['처음 안내 시작하기', '만료된 사이트 인증서 바꾸기']);
+  assert.deepEqual(rowTitles(h), ['처음 안내 시작하기', '옛 페이지의 보안 인증서가 끝났습니다']);
   assert.deepEqual([today.label, today.desc], ['오늘', '할 일 2건'], '목록의 수와 같다');
   assert.ok(h.view.last().fan.rooms.filter(r => r.key !== 'oneclick').every(r => !/건/.test(r.desc)), '숫자는 오늘에만 붙는다');
 });

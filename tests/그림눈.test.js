@@ -10,7 +10,7 @@ const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
 const 그림눈 = require('../tools/lib/그림눈.js');
-const { GPT검수 } = require('../tools/lib/GPT검수모델.js');
+const { GPT검수, 아스트라모델인가, 아스트라계열인가 } = require('../tools/lib/GPT검수모델.js');
 // 2단계 무료 API 크레딧 메커니즘은 비아스트라 모델로만 시험한다 — 아스트라(기본 GPT검수)는 Pro 구독 전용이라 2단계를 타지 않는다(GA1)
 const 루나 = Object.freeze({ 모델: 'gpt-6-luna', 추론: 'high' });
 
@@ -101,6 +101,12 @@ test('구독이 모두 한도면 무료 API 크레딧으로 그림 두 장을 �
   assert.deepEqual(그림, [조각, 조각]);
   assert.match(알림.join('\n'), /모두 한도/);
   assert.deepEqual(JSON.parse(fs.readFileSync(p.곳('돌림.json'), 'utf8')).키, []);
+});
+
+test('모델 이름 가르기: 지금 쓰는 아스트라만 정본이고, 옛 아스트라와 전각 글자로 쓴 이름은 계열로 잡아 막는다', () => {
+  for (const 모델 of ['gpt-6.3-astra', 'GPT-6.3-ASTRA', 'gpt-6.3-astra-xhigh', GPT검수.모델]) assert.deepEqual([아스트라모델인가(모델), 아스트라계열인가(모델)], [true, true], 모델);
+  for (const 모델 of ['gpt-6-astra', 'gpt-6.2-astra', 'gpt-6.2-astra-xhigh', 'gpt-6.2-astra（본 계정）', 'ｇｐｔ－６．２－ａｓｔｒａ', 'gpt-6.3-astra · gpt-6.2-sol']) assert.deepEqual([아스트라모델인가(모델), 아스트라계열인가(모델)], [false, true], 모델);
+  for (const 모델 of ['gpt-6.2-sol', 'gpt-6.2-sol-max · astra-pro', 'gpt-6.2-sol (gpt-6.2-astra)', 'astra-pro', '', null, undefined]) assert.deepEqual([아스트라모델인가(모델), 아스트라계열인가(모델)], [false, false], String(모델));
 });
 
 test('GA1 기본 GPT검수(아스트라)는 구독이 모두 한도여도 무료 API 크레딧을 0회 부르고 Pro 구독 전용 막힘(3)으로 끝낸다', async (t) => {

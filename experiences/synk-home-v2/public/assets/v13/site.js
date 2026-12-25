@@ -1,14 +1,16 @@
 // synk.im v13 공용 동작: 휴대폰 메뉴, 6단계 투어 단추, 주소 복사.
 (() => {
-  const en = (document.documentElement.lang || '').toLowerCase().startsWith('en');
-  const words = en ? { open: 'Menu', close: 'Close', copied: 'Copied', manual: 'Copy this: ' } : { open: '메뉴', close: '닫기', copied: '복사했습니다', manual: '직접 복사: ' };
+  const lang = (document.documentElement.lang || '').toLowerCase(), en = lang.startsWith('en');
+  const words = lang.startsWith('mn') ? { open: 'Цэс', close: 'Хаах', copied: 'Хууллаа', manual: 'Гараар хуулна уу: ' } : en ? { open: 'Menu', close: 'Close', copied: 'Copied', manual: 'Copy this: ' } : { open: '메뉴', close: '닫기', copied: '복사했습니다', manual: '직접 복사: ' };
 
   // 휴대폰 메뉴: 단추로 열고 닫고, ESC와 링크 누름, 넓은 화면으로 바뀌면 닫는다
   const top = document.querySelector('.top');
   const btn = top && top.querySelector('.menu');
   const nav = top && top.querySelector('nav');
   if (btn && nav) {
+    let openedAt = 0;
     const set = (open, focusBack) => {
+      if (open) openedAt = Date.now();
       top.classList.toggle('open', open);
       document.documentElement.classList.toggle('nav-open', open);
       btn.setAttribute('aria-expanded', String(open));
@@ -16,7 +18,11 @@
       if (open) { const first = nav.querySelector('a'); if (first) first.focus({ preventScroll: true }); }
       else if (focusBack) btn.focus({ preventScroll: true });
     };
-    btn.addEventListener('click', () => set(btn.getAttribute('aria-expanded') !== 'true'));
+    // 두 번 빠르게 누른 손님의 둘째 누름이 막 연 메뉴를 닫지 않게 한다
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      if (!(open && Date.now() - openedAt < 600)) set(!open);
+    });
     nav.addEventListener('click', (e) => { if (e.target.closest('a')) set(false); });
     document.addEventListener('keydown', (e) => {
       if (btn.getAttribute('aria-expanded') !== 'true') return;

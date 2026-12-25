@@ -4,7 +4,7 @@
    글을 칸으로 읽는 일은 가게 업무의 「새 견적」과 같은 solio-ask-read.mjs가 맡는다. 짐작한 값은 늘 고칠 수 있는 칸이나 읽은 내용으로 보여 드리고 확인을 받는다.
    예시는 읽기와 셈까지만 하고 장부에 적지 않는다. 손님께 보내는 일은 늘 사장님이 하고, 이 모듈은 「보냈어요」를 눌렀을 때만 보냈다고 적는다.
    화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
-import { ASK, apartWords, dayKo, josa, likeWords, num, numOf, orderName, plusWords, quoteMiss, quoteText, quoteTotal, readWork, won } from './solio-work-model.mjs';
+import { ASK, apartWords, countKo, dayKo, josa, likeWords, num, numOf, orderName, plusWords, quoteMiss, quoteText, quoteTotal, readWork, stepWords, unitKo, wayWords, won } from './solio-work-model.mjs';
 import { ASK_FIELDS, ASK_NAMES as LABEL, andWords, askRead, askTitle, dayPrice } from './solio-ask-read.mjs';
 import { clockKo } from './solio-today-work.mjs';
 
@@ -12,8 +12,8 @@ export const ASK_KEY = 'synk.solio.start.';     // 첫 문의를 넣어 봤는�
 export const ASK_TEXT_MAX = 12000;
 export const ASK_IMAGE_MAX = 6 * 1024 * 1024;
 const DAY_MS = 86400000, WEEK = '일월화수목금토';
-/* 하나만 찾는 문의에는 「가격」, 수량을 여쭙거나 여러 개면 「한 개 가격」이다 */
-const labelOf = (k, v, asks) => (k === 'price' && (asks.includes('count') || numOf(v.count) > 1) ? '한 개 가격' : LABEL[k]);
+/* 하나만 찾는 문의에는 「가격」, 수량을 여쭙거나 여러 개면 「한 개 가격」이다. 가격표에 세는 말(per)을 적은 상품이면 「한 벌 가격」이다 */
+const labelOf = (k, v, asks, per = '') => (k === 'price' && (asks.includes('count') || numOf(v.count) > 1) ? `한 ${unitKo(per)} 가격` : LABEL[k]);
 const FIELD = Object.freeze({
   item: { kind: 'text', max: 48, hint: '예: 딸기 케이크 1호' }, price: { kind: 'num', max: 13, unit: '원', hint: '예: 42,000' }, count: { kind: 'num', max: 3, unit: '개', hint: '' }, date: { kind: 'date' }, time: { kind: 'time' },
 });
@@ -33,18 +33,18 @@ export function askSample(today) {
 
 const whenWords = (v, today) => [v.date ? dayKo(v.date, today) : '', v.time ? clockKo(v.time) : ''].filter(Boolean).join(' ');
 /* 여쭙지 않은 칸은 읽은 내용으로 보인다 */
-export function askFacts(v, asks, today) {
+export function askFacts(v, asks, today, per = '') {
   const has = k => !asks.includes(k) && !!v[k], rows = [];
   if (has('item')) rows.push([LABEL.item, v.item]);
-  if (has('price')) rows.push([labelOf('price', v, asks), won(numOf(v.price) || 0)]);
+  if (has('price')) rows.push([labelOf('price', v, asks, per), won(numOf(v.price) || 0)]);
   const when = whenWords({ date: has('date') ? v.date : '', time: has('time') ? v.time : '' }, today);
   if (when) rows.push([has('date') ? LABEL.date : LABEL.time, when]);
-  if (has('count')) rows.push([LABEL.count, `${num(numOf(v.count))}개`]);
+  if (has('count')) rows.push([LABEL.count, countKo(numOf(v.count), { unit: unitKo(per) })]);
   return rows;
 }
 
 /* 짐작해 채운 칸은 이름을 짚어 함께 보시게 한다. 고친 칸은 더 짐작이 아니다. 예시는 읽은 것이 정해져 있어 말하지 않는다 */
-const guessSay = s => (s.sample ? '' : [s.guessed.length ? `${josa(andWords(s.guessed.map(k => LABEL[k])), '은/는')} 짐작한 것${s.blank ? '이니 맞는지 봐 주세요' : '입니다'}.` : '', likeWords(s.like), apartWords(s.apart) || plusWords(s.plus)].filter(Boolean).join(' '));
+const guessSay = s => (s.sample ? '' : [s.guessed.length ? `${josa(andWords(s.guessed.map(k => LABEL[k])), '은/는')} 짐작한 것${s.blank ? '이니 맞는지 봐 주세요' : '입니다'}.` : '', likeWords(s.like), apartWords(s.apart) || plusWords(s.plus) || stepWords(s.steps), wayWords(s.way, '사무실의 가게 업무에서 더해')].filter(Boolean).join(' '));
 
 const TEXT = Object.freeze({
   parse: '글을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
@@ -62,7 +62,7 @@ const TEXT = Object.freeze({
    run.made(견적): 새 견적이 생겼다. run.sent({ id, title, token }): 보냈다고 적었다(token은 되돌리기 표). run.later(): 나중에 하기로 했다 */
 export function createTodayAskCtl({ now = Date.now, store = null, render = () => {}, account = () => null, send = async () => ({ ok: false }), copy = async () => false, run = {} } = {}) {
   let key = 0, disposed = false;
-  const fresh = (more = {}) => ({ key: ++key, step: 'paste', text: '', shot: false, sample: null, busy: '', note: '', fail: false, want: '', values: { item: '', price: '', count: '', date: '', time: '' }, asks: [], guessed: [], like: '', apart: false, week: null, title: '', order: null, sure: '', tried: false, copied: false, shown: '', ...more });
+  const fresh = (more = {}) => ({ key: ++key, step: 'paste', text: '', shot: false, sample: null, busy: '', note: '', fail: false, want: '', values: { item: '', price: '', count: '', date: '', time: '' }, asks: [], guessed: [], like: '', apart: false, week: null, per: '', title: '', order: null, sure: '', tried: false, copied: false, shown: '', ...more });
   let st = { account: null, memo: undefined, s: fresh() };
   function sync() {
     const acct = account() || null;
@@ -94,7 +94,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     s.busy = '';
     if (r?.ok !== true || !isObj(r.response)) say(s, why(r, TEXT.parse), true);
     else if (r.response.stop) say(s, TEXT.stop, true);
-    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, like: got.like, apart: got.apart, plus: got.plus, week: got.week, title: got.title, blank: got.blank.length, order: null, sure: '', want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
+    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, like: got.like, apart: got.apart, plus: got.plus, steps: got.steps, way: r.response.way, week: got.week, per: got.per, title: got.title, blank: got.blank.length, order: null, sure: '', want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
     render();
   }
   async function readImage(s, image) {
@@ -187,8 +187,8 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     const quote = flat(s.text);
     if (s.step === 'fill') {
       const total = quoteTotal({ ...s.values, rush: false });
-      return { ...base, title: s.title, lead: '', tip: guessSay(s), quote: [quote], facts: askFacts(s.values, s.asks, t), more: s.asks.length < ASK_FIELDS.length,
-        fields: s.asks.map(k => ({ key: k, label: labelOf(k, s.values, s.asks), value: s.values[k], ...FIELD[k], ...(k === 'date' ? { min: t } : {}) })), total: total && numOf(s.values.count) > 1 ? `합계 ${won(total)}` : '',
+      return { ...base, title: s.title, lead: '', tip: guessSay(s), quote: [quote], facts: askFacts(s.values, s.asks, t, s.per), more: s.asks.length < ASK_FIELDS.length,
+        fields: s.asks.map(k => ({ key: k, label: labelOf(k, s.values, s.asks, s.per), value: s.values[k], ...FIELD[k], ...(k === 'date' ? { min: t } : k === 'count' ? { unit: unitKo(s.per) } : {}) })), total: total && numOf(s.values.count) > 1 ? `합계 ${won(total)}` : '',
         say: s.blank ? '다 읽었어! 이것만 알려 줘!' : '다 읽었어! 맞는지 봐 줘!',
         acts: [act('make', s.busy ? '만들고 있습니다' : '답장과 견적 만들기', { go: true, busy, disabled: busy }), act('back', '다른 문의 넣기', { disabled: busy })] };
     }
@@ -223,9 +223,10 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
       if (id.startsWith('field:')) {
         const k = id.slice(6);
         if (!ASK_FIELDS.includes(k) || s.step !== 'fill') return false;
-        s.values = { ...s.values, [k]: str(value).slice(0, 60) }; s.guessed = s.guessed.filter(x => x !== k); if (k === 'price') Object.assign(s, { like: '', apart: false, plus: false }); s.sure = '';
+        s.values = { ...s.values, [k]: str(value).slice(0, 60) }; s.guessed = s.guessed.filter(x => x !== k); if (k === 'price') Object.assign(s, { like: '', apart: false, plus: false, steps: false }); s.sure = '';
         // 받는 날을 고치면 요일마다 따로 적은 값도 그날의 것으로 바꾼다. 품목이나 가격을 손으로 고친 뒤에는 그대로 둔다
         if (k === 'item' || k === 'price') s.week = null;
+        if (k === 'item') s.per = '';
         const to = k === 'date' && s.values.date >= today() ? dayPrice(s.week, s.values.date) : null;
         if (to && (to.item !== s.values.item || to.price !== s.values.price)) {
           const values = { ...s.values, item: to.item, price: to.price }, asks = ASK_FIELDS.filter(x => s.asks.includes(x) || to.open.includes(x)), blank = asks.filter(x => !values[x]);

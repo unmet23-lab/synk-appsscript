@@ -1,16 +1,19 @@
 'use strict';
 /* 솔리오의 하루를 브라우저에서 눌러 보는 틀(2026-12-23). 제품은 이 파일을 싣지 않는다.
-   화면은 앱의 진짜 화면 파일(renderer/)이고, 가게 본체도 진짜(src/solio-ops-host.cjs)다. 가게와 손님, 금액은 모두 지어낸 것이다(공개 저장소).
+   화면은 앱의 진짜 화면 파일(renderer/)이고, 가게 본체(src/solio-ops-host.cjs)와 솔리오 표준의 한 길(src/standard/)도 진짜다. 가게와 손님, 금액, 사이트의 답은 모두 지어낸 것이다(공개 저장소).
    로그인, 구독, 점검 같은 나머지 다리는 흐름 시험의 합성 다리(tools/orb-face-fixture.cjs)를 그대로 쓴다. 바깥으로 나가는 요청은 없다.
      node desktop/tools/solio-day-preview.cjs [포트]      기본 5493
      http://127.0.0.1:5493/          보통 날 아침
      http://127.0.0.1:5493/busy      일이 많이 쌓인 날
      http://127.0.0.1:5493/first     가게를 처음 켠 날
      http://127.0.0.1:5493/quiet     할 일이 없는 날
+     http://127.0.0.1:5493/evening   저녁달: 그날 저녁 일곱 시 반. 한 말은 이 틀이 떠 있는 동안 남는다
+     http://127.0.0.1:5493/morning   저녁달: 다음 날 아침. /evening에서 맡긴 답장이 기다린다
    주소를 다시 열면 그 날의 처음부터 다시 선다. 심은 가게는 포트마다 따로 .tmp/solio-day에 접어 둔다 */
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), { createHash } = require('node:crypto');
 const { createNativeContent } = require('../src/native-content.cjs');
 const { FOLDER: TEST_FOLDER, CANON, shop, seed } = require('../tests/fixtures/solio-work-shop.cjs');
+const { createStdDesk } = require('./solio-std-desk.cjs');
 /* 시험의 거래처 이름을 사람이 부르는 이름으로 바꾼다. 모두 지어낸 이름이다 */
 const FOLDER = Object.fromEntries(Object.entries(TEST_FOLDER).map(([k, v]) => [k, v.replaceAll('회사 간식', '한빛 유치원').replaceAll('단골 02', '이지은')]));
 
@@ -60,14 +63,31 @@ async function usual(s) {
   await s.daily('routine', { op: 'add', industry: '공방', title: '크림과 과일 발주', steps: ['남은 재료 세기', '거래처에 수량 보내기'], every: 7, date: '2026-12-22' });
   s.to(22, 9);
 }
-/* 날마다 가게 하나. 주소를 다시 열면 새로 세운다 */
+/* 날마다 가게 하나. 주소를 다시 열면 새로 세운다. site는 그날의 사이트다(solio-std-desk.cjs) */
 const DAYS = {
-  usual: { title: '보통 날 아침', args: ['--orb-qa-work', '--orb-qa-bots'], firstrun: true, build: usual, mail: MAILS, notices: NOTICES, clean: true },
-  busy: { title: '일이 많이 쌓인 날', args: ['--orb-qa-work', '--orb-qa-bots'], firstrun: true, build: async s => { await seed(s); } },
-  first: { title: '가게를 처음 켠 날', args: ['--orb-qa-work'], firstrun: false, empty: true, build: async () => {} },
+  usual: { title: '보통 날 아침', args: ['--orb-qa-work', '--orb-qa-bots'], firstrun: true, build: usual, mail: MAILS, notices: NOTICES, clean: true, site: 'ok' },
+  busy: { title: '일이 많이 쌓인 날', args: ['--orb-qa-work', '--orb-qa-bots'], firstrun: true, site: 'busy', build: async s => { await seed(s); } },
+  first: { title: '가게를 처음 켠 날', args: ['--orb-qa-work'], firstrun: false, empty: true, site: 'none', build: async () => {} },
   // 폴더는 이어 두었고 끝난 주문만 있다. 챙길 일이 하나도 없는 낮이다
-  quiet: { title: '할 일이 없는 날', args: ['--orb-qa-work'], firstrun: true, clean: true, folder: { 주문: '주문번호,거래처,품목,수량,단위,상태\n03,꽃집,미니 케이크,4,개,완료\n' }, build: async s => { s.on('2026-12-21'); await s.run({ action: 'connect' }); await s.studio('open'); s.to(22, 9); } },
+  quiet: { title: '할 일이 없는 날', args: ['--orb-qa-work'], firstrun: true, clean: true, site: 'ok', folder: { 주문: '주문번호,거래처,품목,수량,단위,상태\n03,꽃집,미니 케이크,4,개,완료\n' }, build: async s => { s.on('2026-12-21'); await s.run({ action: 'connect' }); await s.studio('open'); s.to(22, 9); } },
 };
+/* 저녁달(2026-12-25). 하루 기록과 일정은 임시 폴더의 진짜 본체(solio-moon.cjs, solio-agenda.cjs)가 답하고, 지난 밤과 약속은 지어낸 것이다. 받아쓰기만 정해 둔 글을 돌려준다 */
+const SAID = '다온상점 사장님이 금요일 말고 다음 주 화요일에 보재. 단가는 좀 깎아 달라 하고. 오늘 진짜 힘들었다.';
+const NIGHTS = ['오늘 딸기가 달았다. 손님들이 먼저 알아봤다.', '비가 와서 조용했다. 대신 장부를 다 맞췄다.', '새 오븐이 들어왔다. 첫 판은 태웠고 둘째 판부터 됐다.', '이지은 님이 케이크 사진을 보내 주셨다. 기분이 좋았다.', '레몬 크림을 다시 만들어 봤다. 조금 덜 달게 하는 게 맞다.', '손님이 몰려서 점심을 못 먹었다. 내일은 도시락을 싸야겠다.', '한빛 유치원에 간식 마흔 개를 보냈다. 아이들이 좋아했다고 한다.'];
+let moonHome = null, moonAt = 0;
+async function moonHost(at) {
+  if (at) moonAt = at;
+  if (moonHome) return moonHome;
+  const { createMoon } = require('../src/solio-moon.cjs'), { createAgenda } = require('../src/solio-agenda.cjs'), { createAgendaStorage } = require('../src/solio-agenda-store.cjs'), userData = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'synk-moon-day-'));
+  process.once('exit', () => fs.rmSync(userData, { recursive: true, force: true }));
+  const zone = 'Asia/Seoul', seat = { userData, safeStorage: { isEncryptionAvailable: () => true, encryptString: v => Buffer.from(v), decryptString: v => v.toString() }, getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), zone, now: () => moonAt };
+  const days = {}; for (let n = 1; n <= 40; n++) if (n % 6 !== 4) { const d = new Date(moonAt - n * D); days[d.toLocaleDateString('sv-SE', { timeZone: zone })] = { say: NIGHTS[(n * 5) % NIGHTS.length], at: +d }; }
+  await createAgendaStorage(userData, seat.safeStorage).write(ACCOUNT, 'company', { v: 1, days }, () => true, 'moon');
+  const agenda = createAgenda({ ...seat, canNotify: () => false }), stt = { ready: async ({ onGet }) => { for (let p = 0; p <= 100; p += 25) { onGet(p); await new Promise(r => setTimeout(r, 60)); } return true; }, dictate: async () => SAID };
+  const put = async (title, days_, time) => { const l = await agenda.invoke({ action: 'list', compartment: 'company' }), day = new Date(moonAt + days_ * D).toLocaleDateString('sv-SE', { timeZone: zone }); await agenda.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title, start: Date.parse(`${day}T${time}:00+09:00`), minutes: 60, before: 0, after: 0, notes: '' }); };
+  await put('한빛 유치원 배달', 1, '10:30'); await put('다온상점 미팅', 3, '14:00'); await put('이지은 찾아가기', 4, '11:00'); await put('크림 발주', 7, '14:00');
+  return moonHome = { moon: createMoon({ ...seat, stt }), agenda };
+}
 const open = new Map(), KEEP = path.resolve(APP, '..', '.tmp', 'solio-day', String(PORT)), OPS = 'SolioOps';
 const SIG = createHash('sha256').update(fs.readFileSync(path.join(APP, 'tests', 'fixtures', 'solio-work-shop.cjs'))).update(JSON.stringify(FOLDER) + usual + DAYS.quiet.build + DAYS.quiet.folder.주문).digest('hex').slice(0, 16);
 const filesOf = dir => (fs.existsSync(dir) ? fs.readdirSync(dir).map(f => [f, fs.readFileSync(path.join(dir, f)).toString('base64')]) : []);
@@ -102,6 +122,17 @@ async function host(day, fresh = false) {
   return made;
 }
 
+/* 날마다 솔리오 표준 하나. 시각은 그날 가게의 시계를 따라가고, 바뀐 것은 열어 둔 화면에 바로 알린다 */
+const desks = new Map(), news = new Map();
+function desk(day, at = null) {
+  if (at !== null) {
+    const from = Date.now();
+    void desks.get(day)?.close();
+    desks.set(day, createStdDesk({ now: () => at + Date.now() - from, changed: value => { for (const res of news.get(day) || []) res.write(`data: ${JSON.stringify(value)}\n\n`); } }));
+  }
+  return desks.get(day);
+}
+
 const signedIn = { configured: true, status: 'signed-in', signedIn: true, sessionGeneration: 11, accountGeneration: GEN, account: { synk_user_id: ACCOUNT, display_name: '합성 회원' }, onboarding: { purpose: 'none' }, library: { status: 'ready', appIds: ['messenger'] } };
 function subs(now) {
   const row = (id, service, used, resetsAt) => ({ id, service, source: 'auto', label: service, kind: 'weekly', state: 'ok', plan: 'pro', email: 'member@example.com', live: { readAt: now - 3e5, weekly: { usedPercent: used, resetsAt } } });
@@ -118,24 +149,28 @@ function before(day, at) {
   if(sessionStorage.getItem(mark)!==day+'|'+performance.timeOrigin){localStorage.clear();sessionStorage.setItem(mark,day+'|'+performance.timeOrigin);}
   const keep=${JSON.stringify(keep)};for(const [k,v] of Object.entries(keep))localStorage.setItem(k,JSON.stringify(v));
   const ask=(what,input)=>fetch('/__day/ops',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({day,what,input})}).then(r=>r.json());
+  const std=(what,asked)=>fetch('/__day/std',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({day,what,asked})}).then(r=>r.json());
+  const heard=new Set();let wire=null;
+  const hear=(ch,fn)=>{if(ch!=='orb-qa-std-changed')return;heard.add(fn);wire??=Object.assign(new EventSource('/__day/std-news?day='+day),{onmessage:e=>{const value=JSON.parse(e.data);for(const f of heard)f({},value);}});};
   const passed=new Set(),bots=(what,p)=>{if(what!=='snapshot'){if(p&&p.type==='skip')passed.add(p.no);if(p&&p.type==='unskip')passed.delete(p.no);return {ok:true};}
     return {ok:true,key:'day-bots',open:true,on:true,consent:9,consentNow:9,known:true,want:2,top:3,place:{sido:'서울특별시',sigungu:''},ready:true,level:2,next:new Date(${at + 14 * 36e5}).toISOString(),running:false,later:'',failed:false,
       lastAt:new Date(${at - 10 * 36e5}).toISOString(),posted:2,rows:${JSON.stringify(D0.notices || [])}.filter(r=>!passed.has(r.no))};};
-  const invoke=async(ch,...a)=>{if(ch==='orb-qa-work')return ask(a[0],a[1]);if(ch==='orb-qa-bots')return bots(a[0],a[1]);return {ok:false};};
-  window.__dayArgv=${JSON.stringify(['--orb-qa-deck', ...D0.args])};
-  window.__dayRequire=name=>{if(name==='electron')return {contextBridge:{exposeInMainWorld:(k,v)=>{window[k]=v;}},ipcRenderer:{invoke,on(){},removeListener(){},send(){}}};throw Error(name);};
+  const invoke=async(ch,...a)=>{if(ch==='orb-qa-moon'){const {pcm,...v}=a[1]||{};return ask('moon',{to:a[0],v,pcm:pcm?.byteLength||0});}if(ch==='orb-qa-work')return ask(a[0],a[1]);if(ch==='orb-qa-bots')return bots(a[0],a[1]);if(ch==='orb-qa-std')return std('call',a);if(ch==='orb-qa-std-set')return std('set',a);return {ok:false};};
+  window.__dayArgv=${JSON.stringify(['--orb-qa-deck', '--orb-qa-moon', ...D0.args])};
+  window.__dayRequire=name=>{if(name==='electron')return {contextBridge:{exposeInMainWorld:(k,v)=>{window[k]=v;}},ipcRenderer:{invoke,on:hear,removeListener(_ch,fn){heard.delete(fn);},send(){}}};throw Error(name);};
 })();`;
 }
 /* 앱이 선 뒤 로그인까지 마친다 */
 const after = (day, at) => `(()=>{
   const f=window.__orbFixture,subs=${JSON.stringify(subs(at))};
   ${DAYS[day].firstrun ? '' : `for(const id of ['${ACCOUNT}'])localStorage.removeItem('synk.solio.firstrun.'+id);`}
-  f.configure({subs${DAYS[day].empty ? ',canonEmpty:true' : ''}${DAYS[day].clean ? ",inspect:'clean',site:'ok'" : ''}});
+  f.configure({subs${DAYS[day].empty ? ',canonEmpty:true' : ''}${DAYS[day].clean ? ",inspect:'clean'" : ''},site:'${DAYS[day].site}'});
   addEventListener('load',()=>setTimeout(()=>f.restore(${JSON.stringify(signedIn)}),60));
 })();`;
 
-async function page(day) {
-  const s = await host(day, true), at = Number(s.clock.at);
+async function page(day, hour = 0) {
+  const s = await host(day, true), at = Number(s.clock.at) + hour * 36e5;
+  desk(day, at); await moonHost(at);
   await s.api.snapshot();
   const html = fs.readFileSync(path.join(APP, 'renderer', 'index.html'), 'utf8');
   const fixture = `(function(require,process){${fs.readFileSync(path.join(__dirname, 'orb-face-fixture.cjs'), 'utf8')}\n})(window.__dayRequire,{argv:window.__dayArgv,platform:'win32',versions:{}});`;
@@ -151,12 +186,30 @@ http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
     if (req.method === 'POST' && u.pathname === '/__day/ops') {
       const { day, what, input } = JSON.parse(await body(req));
+      if (what === 'moon') { const h = await moonHost(); return send(200, 'application/json; charset=utf-8', JSON.stringify(await h[input.to === 'moon' ? 'moon' : 'agenda'].invoke({ ...input.v, ...(input.pcm ? { pcm: new ArrayBuffer(input.pcm) } : {}) }))); }
       if (!DAYS[day]) return send(404, 'application/json', '{"ok":false}');
       const s = await host(day);
       return send(200, 'application/json; charset=utf-8', JSON.stringify(await (what === 'run' ? s.api.run(input) : s.api.snapshot())));
     }
+    if (req.method === 'POST' && u.pathname === '/__day/std') {
+      const { day, what, asked } = JSON.parse(await body(req)), d = desk(day);
+      if (!d) return send(404, 'application/json', '{"ok":false}');
+      if (what === 'set') { d.reset(asked[0]); return send(200, 'application/json', '{"ok":true}'); }
+      return send(200, 'application/json; charset=utf-8', JSON.stringify(await d.call(...asked)));
+    }
+    if (u.pathname === '/__day/std-news') {
+      const day = u.searchParams.get('day'), all = news.get(day) || new Set();
+      if (!DAYS[day]) return send(404, 'text/plain', '');
+      news.set(day, all.add(res));
+      res.on('close', () => all.delete(res));
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'content-security-policy': FREE });
+      return res.write(':\n\n');
+    }
     if (u.pathname === '/favicon.ico') { res.writeHead(204); return res.end(); }
     const day = { '/': 'usual', '/index.html': 'usual', '/busy': 'busy', '/first': 'first', '/quiet': 'quiet' }[u.pathname];
+    // 가게의 시계는 화요일 아침 아홉 시에 서 있다. 저녁달은 그날 저녁과 다음 날 아침을 본다
+    const hour = { '/evening': 10.5, '/morning': 23.5 }[u.pathname];
+    if (hour) return send(200, 'text/html; charset=utf-8', await page('quiet', hour));
     if (day) return send(200, 'text/html; charset=utf-8', await page(day));
     const r = await content({ method: req.method, url: 'synk-desktop://platform' + u.pathname });
     const buf = Buffer.from(await r.arrayBuffer()), type = r.headers.get('content-type') || 'application/octet-stream';

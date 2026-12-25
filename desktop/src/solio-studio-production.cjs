@@ -20,12 +20,17 @@ const won=n=>n.toLocaleString('ko-KR')+'원';
 const ceil=(n,d)=>(n+d-1n)/d;
 const valid=s=>typeof s==='string'&&!!s.trim()&&s.length<100&&!/[\r\n]/.test(s);
 const scheduled=o=>validDay(o.date)&&typeof o.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(o.time)&&Number.isFinite(minute(o.date,o.time));
+// 재료표에서 이 품목의 줄. 적힌 이름 그대로가 먼저고, 없으면 「수제 쿠키 1개」와 「수제 쿠키」처럼 가격표에서 같은 상품인 이름을 본다
+function recipes(ctx){
+  const rows=ctx.tables.원가||[],call=require('./solio-studio-orders.cjs').calls(ctx),own=Map.groupBy(rows,r=>r.메뉴),kin=Map.groupBy(rows,r=>call(r.메뉴));
+  return item=>own.get(item)||kin.get(call(item))||[];
+}
 function production(ctx,confirmed,estimates,data){
   const day=new Date(Date.parse(ctx.today)+86400000).toISOString().slice(0,10);
   const items=confirmed.concat(Object.entries(ctx.state).filter(([key,v])=>key.startsWith('order_')&&
     ['reserved','paid','picked'].includes(v?.stage)).map(([,v])=>({...v,id:v.ref,leadMinutes:scheduled(v)&&Number.isSafeInteger(v.deadline)?minute(v.date,v.time)-v.deadline:null})));
   const grouped=Map.groupBy(items,o=>o.id);
-  const rows=[],jobs=[],needs=new Map(),stockRows=[],costs=Map.groupBy(ctx.tables.원가||[],r=>r.메뉴);
+  const rows=[],jobs=[],needs=new Map(),stockRows=[],recipeOf=recipes(ctx);
   const stock=Map.groupBy(ctx.tables.재고||[],r=>r.재료),labor=Map.groupBy(ctx.tables.작업비||[],r=>r.건번호);
   let incomplete=false;
   for(const o of items){
@@ -39,7 +44,7 @@ function production(ctx,confirmed,estimates,data){
     let total=0n,quantities=true,ok=true;
     const lines=goods(o),rest=goods(due),waiting=new Map(rest.map(l=>[l.item,l.count]));
     for(const line of lines){
-      const recipe=costs.get(line.item)||[];
+      const recipe=recipeOf(line.item);
       if(!recipe.length)quantities=ok=false;
       const materials=Map.groupBy(recipe,r=>r.재료);
       for(const r of recipe){
@@ -100,4 +105,4 @@ function production(ctx,confirmed,estimates,data){
     tomorrow:day+'\n'+(prep.join('\n')||'내일 전달할 확정 주문이 없습니다.'),
     profit:(rows.join('\n\n')||'확정 주문이 없습니다.')+'\n\n현재 원가표 기준이며 실제 입금과 다를 수 있습니다. 작업비 시트에는 건번호, 작업분, 수정분, 시간당비용, 기타비용을 적으세요.'};
 }
-module.exports={production,schemas,guide,quantity,measure,unit};
+module.exports={production,recipes,schemas,guide,quantity,measure,unit};

@@ -105,25 +105,54 @@ function 제목열쇠(t) {
 
 /**
  * 같은 공고가 그록 · Gemini · 옛 장부에서 다른 id로 들어온 것을 한 장으로 합친다(11-20, 지도에 같은 공고가 둘씩 나왔다).
- * 제목 열쇠가 한쪽이 다른 쪽을 품고(다섯 자 이상) 마감이 같거나 한쪽이 비었으면 같은 공고다. 주소가 query까지 같아도 같은 공고다.
- * 남기는 쪽: 공식 주소 → 그록 확인 → 자격 판정 → 마감이 있는 쪽. 합친 쪽 id는 같은공고에 남긴다.
+ * 제목 열쇠가 한쪽이 다른 쪽을 품고(다섯 자 이상) 마감이 이틀 안쪽으로 같거나 한쪽이 비었으면 같은 공고다(글마다 마감을 하루 이틀 다르게 적는다). 주소가 query까지 같아도 같은 공고다.
+ * 마감을 둘 다 알면 낱말 차례나 적는 법만 다른 이름도 같은 공고다. 주소는 이미 묶인 글의 것까지 견주되, 여러 대회를 늘어놓은 목록 쪽은 빼고 본다(12-26, 급한 공고 한 통에 같은 대회가 세 줄까지 실렸고, 모음 사이트 첫 쪽으로 적힌 서로 다른 대회들은 네 장에 묻혀 있었다).
+ * 남기는 쪽: 마감과 AI 허용을 모두 아는 쪽 → 공식 주소 → 그록 확인 → 자격 판정 → 마감이 있는 쪽. 합친 쪽 id는 같은공고에 남긴다.
+ * 둘 가운데 하나라도 모르는 글이 앞서면 급한 공고 알림이 그 장을 통째로 건너뛰어, 아는 글이 있는 공모도 끝내 알려지지 않았다(12-25).
+ * 점수가 같으면 마감이 이른 쪽을 남긴다. 주소가 같은 두 공모가 묶여도 앞엣것이 닫힌 뒤 뒤엣것이 나온다. 같은 날이면 마감글의 시각까지 보고, 그것도 같으면 자격 「됨」을 남긴다.
  */
+const 공모말 = /^(ai|contests?|competitions?|challenges?|hackathons?|공모전|공모|콘테스트|챌린지|대회|경진대회|해커톤|모집)$/;
+// 어느 대회 이름에나 붙어서 이것만 같아서는 같은 대회라고 볼 수 없는 낱말
+const 흔한말 = /^(the|of|for|and|in|on|by|with|to|at|films?|festivals?|fest|international|world|cinema|movies?|awards?|shorts?|videos?|creative|season|edition|annual|new|open|call|best|track|국제|영화제|영화|영상|숏폼|부문|생성형|단편|광고|아이디어|콘텐츠|대학생|뮤직비디오)$/;
+const 목록쪽 = /^(linkareer|contestkorea|wevity|thinkcontest|detizen|filmfreeway|festhome|aifilmcontests)\.com$|^(all-con\.co\.kr|aifc\.news|screenweaver\.ai)$|\/(festivals|contests|competitions|open-contests|hackathons|challenges)(\/[\d/]+)?$/i;
+const 출품쪽 = /^(filmfreeway|filmmakers\.festhome)\.com\/./i;
+/** 묶을 때 견줄 것. 출품 쪽은 대회마다 하나라 마감을 읽은 주소도 함께 본다. */
+function 묶을열쇠(x) {
+  const 이름 = String(x.전체이름 || '').normalize('NFKC').toLowerCase().replace(/20\d\d(\s*학?년도?)?|제\s?\d+\s?회|\d+(st|nd|rd|th)?/g, ' ')
+    .replace(/music\s*videos?/g, '뮤직비디오').replace(/글로벌|global/g, ' ');
+  const 낱말 = [...new Set(이름.split(/[^\p{L}]+/u))].filter((w) => w.length > 1 && !공모말.test(w));
+  const 쪽 = (u) => {
+    const k = String(u || '').trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/\/+$/, '');
+    return 목록쪽.test(k) ? '' : 출품쪽.test(k) ? k.toLowerCase() : k;
+  };
+  return { 이름: 제목열쇠(x.전체이름), 낱말, 고유: 낱말.filter((w) => !흔한말.test(w)), 주소: [쪽(x.주소), 쪽(x.마감주소)].filter((u, i) => u && (!i || 출품쪽.test(u))) };
+}
 function 중복합치기(나옴) {
+  const 마감차례 = (x) => { const m = /^(\S+) (\d\d:\d\d)/.exec(x.마감글 || ''); return x.마감 ? `${x.마감} ${m?.[1] === x.마감 ? m[2] : '23:59'}` : '9999'; };
   const 점수 = (x) => (x.주소 && !/linkareer|wevity|contestkorea|thinkcontest|allcon|all-con|detizen/i.test(x.주소) ? 4 : 0)
-    + (x.그록 !== undefined ? 2 : 0) + (x.자격 && x.자격 !== '확인 전' ? 1 : 0) + (x.마감 ? 1 : 0);
-  const 남김 = [];
-  for (const x of [...나옴].sort((a, b) => 점수(b) - 점수(a))) {
-    const k = 제목열쇠(x.전체이름);
+    + (x.그록 !== undefined ? 2 : 0) + (x.자격 && x.자격 !== '확인 전' ? 1 : 0) + (x.마감 ? 1 : 0)
+    + (x.마감 && 추천트랙.includes(x.값) ? (x.AI허용 === '확인 필요' ? 8 : 16) : 0);
+  const 주소같음 = (a, b) => a.주소.some((u) => b.주소.includes(u));
+  const 이름같음 = (a, b) => a.이름.length >= 5 && b.이름.length >= 5 && (a.이름.includes(b.이름) || b.이름.includes(a.이름));
+  const 낱말같음 = (a, b) => {
+    const [짧, 긴] = a.낱말.length <= b.낱말.length ? [a, b] : [b, a];
+    return 짧.낱말.length >= 2 && 짧.고유.join('').length >= 5 && 짧.낱말.every((w) => 긴.낱말.includes(w));
+  };
+  const 남김 = [], 열쇠 = new Map(나옴.map((x) => [x, 묶을열쇠(x)])), 묶인글 = new Map();
+  for (const x of [...나옴].sort((a, b) => 점수(b) - 점수(a) || 마감차례(a).localeCompare(마감차례(b)) || (b.자격 === '됨') - (a.자격 === '됨'))) {
+    const a = 열쇠.get(x);
     const 같음 = 남김.find((y) => {
-      if (x.주소 && y.주소 && x.주소 === y.주소) return true;
-      const j = 제목열쇠(y.전체이름);
-      if (k.length < 5 || j.length < 5 || !(k.includes(j) || j.includes(k))) return false;
-      return !x.마감 || !y.마감 || x.마감 === y.마감;
+      const b = 열쇠.get(y);
+      // 묶인 글과 주소만 같을 때는 앞세운 글과 고유한 낱말도 겹쳐야 한다. 이름이 두루뭉술한 글 하나를 징검다리로 다른 대회까지 묶이지 않게 한다
+      if (주소같음(a, b) || (a.고유.some((w) => b.고유.includes(w)) && 묶인글.get(y).some((z) => 주소같음(a, 열쇠.get(z))))) return true;
+      if (!x.마감 || !y.마감) return 이름같음(a, b);
+      return Math.abs(Date.parse(x.마감) - Date.parse(y.마감)) <= 2 * 864e5 && (이름같음(a, b) || 낱말같음(a, b));
     });
     if (같음) {
       (같음.같은공고 ||= []).push(x.id);
+      묶인글.get(같음).push(x);
       if (x.찾은곳?.length) 같음.찾은곳 = [...new Set([...(같음.찾은곳 || []), ...x.찾은곳])];
-    } else 남김.push(x);
+    } else { 남김.push(x); 묶인글.set(x, []); }
   }
   return 남김;
 }

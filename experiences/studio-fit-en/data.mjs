@@ -34,10 +34,10 @@ export const PLACES = [
 ];
 
 export const BUDGETS = [
-  { id: 'b99', label: 'KRW 99,000+', sub: 'Photos' },
-  { id: 'b29', label: 'KRW 290,000+', sub: '15s' },
-  { id: 'b59', label: 'KRW 590,000+', sub: '30s + edits' },
-  { id: 'b149', label: 'KRW 1,290,000+', sub: '60s, series' },
+  { id: 'b99', label: 'KRW 99,000', sub: 'Photos' },
+  { id: 'b29', label: 'KRW 290,000', sub: '15s' },
+  { id: 'b59', label: 'KRW 590,000', sub: '30s + edits' },
+  { id: 'b149', label: 'KRW 1,290,000', sub: '60s, series' },
   { id: 'b250', label: 'KRW 2,500,000+', sub: 'Corporate film' },
   { id: 'unknown', label: 'Not decided yet', sub: '' },
 ];
@@ -53,10 +53,10 @@ export const FEELS = [
 ];
 
 export const PRODUCTS = {
-  photo: { name: '5 Product Ad Photos', price: 'KRW 99,000+', note: 'Product ads only' },
-  s15: { name: '15s Vertical Ad', price: 'KRW 290,000+', note: '' },
-  d30: { name: '30s Ad with Edits', price: 'KRW 590,000+', note: '' },
-  p60: { name: '60s Brand Film or Three 30s Films', price: 'KRW 1,290,000+', note: '' },
+  photo: { name: '5 Product Ad Photos', price: 'KRW 99,000', note: 'Product ads only' },
+  s15: { name: '15s Vertical Ad', price: 'KRW 290,000', note: '' },
+  d30: { name: '30s Ad with Edits', price: 'KRW 590,000', note: '' },
+  p60: { name: '60s Brand Film or Three 30s Films', price: 'KRW 1,290,000', note: '' },
   corp: { name: 'Corporate Film (30s to 60s + Edits)', price: 'KRW 2,500,000+', note: '' },
 };
 
@@ -179,7 +179,7 @@ export const BUDGET_SHORT_TAILS = {
   },
 };
 
-export const PRICE_NOTE = 'Estimated starting list price. No payment is taken here. Final quote and schedule are confirmed after reviewing your brief.';
+export const PRICE_NOTE = 'Estimated list price. No payment is taken here. Final quote and schedule are confirmed after reviewing your brief.';
 
 /* ── 확정 문구에 없는 연결 문구: 여기서만 고친다 ── */
 
@@ -190,7 +190,7 @@ export const MEMO_LABELS = {
   channel: 'Primary channel',
   budget: 'Budget range',
   main: 'Recommended package',
-  price: 'Starting list price',
+  price: 'List price',
   alt: 'Alternative',
   direction: 'Suggested direction',
   materials: 'Prep checklist',
@@ -202,7 +202,7 @@ export const COPY = {
   koLink: '한국어',
   koHref: '/studio/fit/',
   h1: '60-Second Ad Quote Check',
-  lead: 'Select four answers without signing in to get a matched ad package, starting list price, prep checklist, and a one-page ad brief in 60 seconds.',
+  lead: 'Select four answers without signing in to get a matched ad package, list price, prep checklist, and a one-page ad brief in 60 seconds.',
   q: {
     cat: { title: 'What do you want to advertise?', short: 'Ad focus' },
     place: { title: 'Where will your ad run first?', short: 'Primary channel' },

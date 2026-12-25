@@ -9,8 +9,12 @@ const key=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
 const text=(s,n=48)=>typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<=n&&
   !/[<>\p{Cc}\p{Cf};:@]|(?:\d[ -]*){9}/u.test(s.normalize('NFKC'));
 const check=(ok,msg)=>{if(!ok)throw Error(msg||'품목, 날짜와 숫자를 확인하세요.');};
+// 「70만원」, 「1만 8천원」, 「2.5만원」, 「1,200만원」, 「3천원」
+const MAN='(?:(?:[1-9]\\d{0,3}|[1-9],\\d{3})만(?:\\s*[1-9]천)?|[1-9]\\d{0,3}\\.\\d만|[1-9]\\d?천)',ONLY_MAN=new RegExp('^'+MAN+'$'),END_MAN=new RegExp('^(.*?\\S)\\s+('+MAN+'\\s*원)$');
 function price(raw){
   const s=String(raw??'').trim().replace(/^[₩\\]\s*/,'').replace(/\s*원$/,'');
+  const man=/^(?:([\d,.]+)\s*만)?\s*(?:(\d+)천)?$/.exec(s);
+  if(man&&ONLY_MAN.test(s.replace(/(\d)\s+만/,'$1만')))return Math.round(Number((man[1]||'0').replace(',',''))*1e4)+Number(man[2]||0)*1e3;
   check(/^(?:[1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})$/.test(s));
   return Number(s.replaceAll(',',''));
 }
@@ -39,6 +43,10 @@ const identity=(k,r)=>key(k==='bookings'?r.id:k==='stock'?r.재료:r.item);
 const COUNTED=/(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?:(?:장|매|부|개|권|세트|박스|상자|팩|묶음|명|인분?|분|회|컷|벌|롤|구|판|병|송이|조각|피스|호|자|원권)입?|[cm]?m|ml|cc|k?g)(?![\p{L}\d])/giu;
 const AMOUNT=/^(.*[^\s,₩\\*×])(\s*(?:[₩\\]\s*)?)(?<![\d,])([1-9]\d{0,2}(?:,\d{3}){1,2})\s*원?$/;
 const lone=s=>!s.replace(COUNTED,'').replace(/\((?:(?!\d,\d)[^()])*\)/g,'').includes(',');
+// 띄어쓰기로 가를 때는 「원」까지 적은 것만 값이다. 「전단지 1만」은 만 장일 수도 있고, 「세트 2 만원」은 세트 2가 만원일 수도 있다
+const inMan=line=>END_MAN.exec(line.trim());
+// 「20 - 30만원」, 「20에서 30만원」, 「10,15만원」, 「천 200만원」의 앞쪽은 이름이 아니라 값이다
+const TORN=/\d\s*(?:에서|부터|[-–—,])\s*$|(?:^|\s)[일이삼사오육칠팔구십백천]*[십백천]$/;
 const inPrice=line=>{
   const m=AMOUNT.exec(line.trim());
   return m&&lone(m[1])?m:null;
@@ -56,16 +64,17 @@ const LIST=/^[\s\p{So}\p{Mn}\p{Sk}\u200D•‣·・∙▷*※‐-―−-]*(?:\(\
 // 쉼표로만 갈리는 줄(「쿠키 2,1500」)인가. 그런 줄이 섞인 글의 「쿠키 2,500」은 되묻는다
 const commaCut=line=>{
   const s=line.trim(),at=s.indexOf(',');
-  if(at<1||!isName(s.slice(0,at))||/[\t:]/.test(s)||/\s/.test(s[at+1]||' ')||GAPPED.test(s)||BROKEN.test(s)||inPrice(s))return false;
+  if(at<1||!isName(s.slice(0,at))||/[\t:]/.test(s)||/\s/.test(s[at+1]||' ')||GAPPED.test(s)||BROKEN.test(s)||inPrice(s)||inMan(s))return false;
   try{price(s.slice(at+1).replace(/^"([^"]+)"$/,'$1'));return true;}catch{return false;}
 };
 // 이름 안에 홀로 선 수(「커피 3000 라떼」, 「가족사진 25만 액자」, 「정가 35000원 판매가」, 「커피 3.000 라떼」, 「HOT 4.0 ICE」, 「남 커트 이만원 여 커트」). 세는 말이나 크기가 이어지는 「500 ml」, 「100~200장」, 「1200 x 800」은 아니다
-const SOLO=/(?<![A-Za-z\d.,-])(?:(?<man>\d+(?:\.\d+)?)\s*만(?:\s*(?<rest>\d)\s*천)?|(?<chun>\d+)\s*천|(?<dot>\d{1,3}(?:\.\d{3})+)|(?<dec>\d{1,2}\.\d)|(?<num>\d+)|(?<![가-힣])(?<said>[일이삼사오육칠팔구십백천]*[백천만][일이삼사오육칠팔구십백천만]*)(?=\s*원))(?<won>\s*(?:원|won|krw)(?:부터|까지)?)?(?![\d.,%\p{L}]|~\d|\s+(?:(?:장|매|부|개|명|인|분|회|컷|송이|가닥|피스|캡슐|자|원권|인치|리터|도|평)입?|[cm]?m|m[gl]|cc|k?g|px|iu|mah)(?![\p{L}\d])|\s*[x×*]\s*\d)/giu;
+const SOLO=/(?<![A-Za-z\d.,-])(?:(?<man>\d+(?:\.\d+)?)\s*만(?:\s*(?<rest>\d)\s*천)?|(?<chun>\d+)\s*천|(?<dot>\d{1,3}(?:\.\d{3})+)|(?<dec>\d{1,2}\.\d)|(?<num>\d+)|(?<![가-힣])(?<said>[일이삼사오육칠팔구십백천]*[백천만][일이삼사오육칠팔구십백천만]*)(?=\s*원))(?<won>\s*(?:원|won|krw)(?:부터|까지|에서)?)?(?![\d.,%\p{L}]|~\d|\s+(?:(?:장|매|부|개|명|인|분|회|컷|송이|가닥|피스|캡슐|자|원권|인치|리터|도|평)입?|[cm]?m|m[gl]|cc|k?g|px|iu|mah)(?![\p{L}\d])|\s*[x×*]\s*\d)/giu;
 const nameEnd=s=>s.replace(/(?:[\s·=|/₩\\→⇒–—]|(?<![A-Za-z])[-.])+$/,'');
 // 띄어쓰기로 가른 이름. 이름에 다른 값이 남으면 줄 끝의 금액이 누구 값인지 모르니 되묻는다
 const title=(raw,amount)=>{
   const s=nameEnd(raw),both=splits(amount),worth=price(amount);
-  check(isName(s)&&!/[~〜]\s*$/.test(raw)&&!/^(?:정가|정상가|판매가|할인가|공급가|가격|금액|단가|합계|총액|부가세|리뷰|후기|조회수?|구독자?|팔로워|방문자?|찜|좋아요)$/.test(s));
+  // 「커트 만 5천원」의 만은 이름이 아니라 끊긴 값이고, 「벽걸이 최저 8만원」은 「8만원부터」와 같은 말이다
+  check(isName(s)&&!/[~〜]\s*$/.test(raw)&&!/(?:^|\s)(?:(?:\d*[일이삼사오육칠팔구십백천]+)?만|최저|최소|최대|대략|약)$/.test(s)&&!/^(?:정가|정상가|판매가|할인가|공급가|가격|금액|단가|합계|총액|부가세|리뷰|후기|조회수?|구독자?|팔로워|방문자?|찜|좋아요)$/.test(s));
   // 「(개당 1500원)」처럼 괄호에 넣은 값은 덧붙인 말이다. 쉼표에서도 갈리는 줄은 그것까지 살핀다
   const bare=(both?s:s.replace(/\([^()]*\)/g,' ')).trimEnd(),face=/(?:정액|회원|이용|상품|금액)권|기프트|충전/.test(s);
   for(const m of bare.matchAll(SOLO)){
@@ -76,7 +85,8 @@ const title=(raw,amount)=>{
     // 끝에 선 「16.5」는 도수나 크기로 본다. 쉼표에서도 갈리는 줄이면 「아메리카노 3.0 3,500」일 수 있어 살핀다
     if(dec&&last&&!both||n===worth&&(last||m.index===0)||face&&n<=worth*2||n<10||!won&&(n<100||n%10))continue;
     // 금액에 견줘 아주 작으면 「명함 1000 양면 25,000원」처럼 수량이나 규격이다. 비슷하거나 크면 다른 값이거나(「커피 3000 라떼 4000」) 「3만 5,000원」처럼 끊긴 값이다. 쉼표에서도 갈리는 줄은 작아도 되묻는다
-    check(!won&&(last||!both)&&n*(tail?2:5)<worth);
+    // 이름 가운데의 「커트 1만 염색 8만원」은 수량이 아니라 다른 값이다
+    check(!won&&(last||!both&&!man&&!chun)&&n*(tail?2:5)<worth);
   }
   return s;
 };
@@ -102,17 +112,22 @@ function priceColumns(line,cut,twin){
     return [title(name,amount),amount];
   }
   check(!BROKEN.test(s)&&(cut||!GAPPED.test(s)));
+  const man=inMan(s);
+  // 「주방 공사 1,200만원」의 쉼표는 값의 것이다
+  if(man&&man[2].includes(',')&&lone(man[1])){check(!cut);const amount=String(price(man[2]));return [title(man[1],amount),amount];}
   const choices=[];
   const consider=(item,value,spaced)=>{
     let amount;
     try{amount=price(value);}catch{return;}
-    if(spaced||isName(item))choices.push([item.trim(),String(amount),spaced]);
+    const big=/[만천]/.test(value);
+    if((spaced||isName(item))&&!(big&&TORN.test(item+(spaced?'':','))))choices.push([item.trim(),String(amount),spaced||big]);
   };
   const comma=s.indexOf(',');
   if(comma>=0)consider(s.slice(0,comma),s.slice(comma+1).trim().replace(/^"([^"]+)"$/,'$1'),false);
   const plain=s.replace(/\s*원$/,'');
   const gap=plain.lastIndexOf(' ');
-  if(gap>0&&!plain.slice(0,gap).includes(','))consider(plain.slice(0,gap),plain.slice(gap+1),true);
+  if(man){if(lone(man[1]))consider(man[1],man[2],true);}
+  else if(gap>0&&!/[만천]$/.test(plain)&&!plain.slice(0,gap).includes(','))consider(plain.slice(0,gap),plain.slice(gap+1),true);
   check(choices.length===1);
   const [item,amount,spaced]=choices[0];
   return [spaced?title(item,amount):item,amount];

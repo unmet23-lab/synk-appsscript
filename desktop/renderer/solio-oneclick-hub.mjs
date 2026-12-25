@@ -1084,17 +1084,16 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
 }
 
 /* ── 사무실 원클릭 콕핏(2026-12-07 설계 2.2절) ──
-   점검실 원클릭과 같은 2열 콕핏이다. 오른쪽에는 그 계정이 볼 수 있는 영역만 3~5줄로 선다(SNS 상태와 시스템 건강은 열린 운영 계정에만).
+   점검실 원클릭과 같은 2열 콕핏이다. 오른쪽에는 그 계정이 볼 수 있는 영역만 2~5줄로 선다(SNS 상태, 사이트 방문자, 시스템 건강은 열린 운영 계정에만).
    AI 직원 대화방은 줄에 넣지 않고 사무실의 독립 하위 탭으로 둔다. 읽지 못했거나 아직 한 번도 하지 않은 일은 「확인 전」 · 「등록 전」 · 「조사 전」이고
    양호로 세지 않는다(설계 0절 P1-12). 화면 글에는 가운뎃점, 줄표, 「Claude Code」를 쓰지 않는다 */
 export const OFFICE_SWEEP_STEPS = Object.freeze(['todo', 'sns', 'site', 'biz', 'rsi']);
-export const OFFICE_COCKPIT_TITLE = Object.freeze({ todo: '오늘 처리할 일감과 고객 문의', sns: 'SNS 상태', site: '방문자와 내 사이트 생존', biz: '사업과 실무 조사 최신화', rsi: '시스템 건강' });
-export const OFFICE_SITE_TITLE_PLAIN = '내 사이트와 공개 링크';
-const OFFICE_STAGE_WORD = Object.freeze({ todo: '일감 확인', sns: 'SNS 최신화', site: '사이트 확인', biz: '조사 확인', rsi: '건강 재기' });
+export const OFFICE_COCKPIT_TITLE = Object.freeze({ todo: '오늘 처리할 일감과 고객 문의', sns: 'SNS 상태', site: '사이트 방문자', biz: '사업과 실무 조사 최신화', rsi: '시스템 건강' });
+const OFFICE_STAGE_WORD = Object.freeze({ todo: '일감 확인', sns: 'SNS 최신화', site: '방문자 확인', biz: '조사 확인', rsi: '건강 재기' });
 const OFFICE_DOING = Object.freeze({
   todo: '오늘 처리할 일감과 고객 문의를 다시 읽고 있습니다',
   sns: 'SNS 계정 상태를 이 PC에서 새로 진단하고 있습니다',
-  site: '내 사이트와 공개 링크가 살아 있는지 확인하고 있습니다',
+  site: '사이트 방문자 숫자를 다시 읽고 있습니다',
   biz: '사업계획서와 조사관 결과를 다시 읽고 있습니다',
   rsi: '시스템 건강 계기판을 다시 재고 있습니다',
 });
@@ -1150,11 +1149,11 @@ function researchCard(c, x) {
 
 /* 사무실 원클릭의 장면.
    todo: 일감 판({ queue: [{ key, src }], load: { office, backup, bizplan, subs, … } }, 컨트롤러 todoLive). autoReply: 자동 답장 판 목록(부서마다).
-   healthOn · health: SNS 상태 방을 볼 수 있고 그 장면(snsHealthView). siteProbe: 사이트 생존 점검 판(siteProbe.snapshot).
-   visitsOn · visits: 방문자 분석을 볼 수 있고 그 장면(siteVisitsView). bizplan: 사업계획서 판. research: 부서 조사관 판(officeResearch).
+   healthOn · health: SNS 상태 방을 볼 수 있고 그 장면(snsHealthView).
+   visitsOn · visits: 방문자 분석을 볼 수 있고 그 장면(siteVisitsView). 내 사이트가 열리는지는 솔리오 표준의 「내 사이트」가 따로 말한다. bizplan: 사업계획서 판. research: 부서 조사관 판(officeResearch).
    rsiOn · rsi · rsiRaw: 시스템 건강을 볼 수 있고 그 장면(rsiHealthView)과 본체 판. refreshing: { sns, rsi } 시간 안에 끝나지 않아 아직 최신화 중인 것.
    features: 부서가 열린 조사관의 부서 id({ competitors, contests, oss }). sweep: 사무실 최신화 회차 */
-export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = null, healthOn = false, health = null, siteProbe = null, visitsOn = false, visits = null,
+export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = null, healthOn = false, health = null, visitsOn = false, visits = null,
   bizplan = null, research = [], rsiOn = false, rsi = null, rsiRaw = null, refreshing = {}, features = {}, sweep = null, paletteOn = true, firstrunDue = false, otherRunning = null,
   canonEmpty = false, collect = null, now = Date.now() } = {}) {
   const sw = isObj(sweep) ? sweep : { phase: 'idle' };
@@ -1211,52 +1210,11 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
     if (busy.sns) { tone = 'run'; word = '최신화 중'; }
     rows.push({ key: 'sns', tone, word, value: judged.length ? String(judged.length) : '', unit: judged.length ? '개 계정' : '', line, bits, open: { kind: 'room', key: 'health' } });
   }
-  // 03 방문자와 내 사이트 생존(모든 회원)
-  {
-    const siteBroken = isObj(siteProbe) && (siteProbe.broken === true || siteProbe.code === 'BROKEN');
-    const p = isObj(siteProbe) && siteProbe.ok !== false && !siteBroken ? siteProbe : null;
-    const items = Array.isArray(p?.items) ? p.items.filter(isObj) : [];
-    const res = items.map(i => (isObj(i.result) ? i.result : null));
-    const err = res.filter(r => r?.status === 'error'), soon = res.filter(r => r?.status === 'warn'), unk = res.filter(r => r?.status === 'unknown'), good = res.filter(r => r?.status === 'ok');
-    const unchecked = res.filter(r => !r).length;
-    // SSL 오류 주소를 접속 오류와 인증서 문제에 함께 세지 않는다. 오류를 일반 접속, 비밀 포함 주소, 인증서 셋으로 가른다
-    const isSsl = r => typeof r.reason === 'string' && r.reason.startsWith('SSL_');
-    const sslErr = err.filter(isSsl), secretErr = err.filter(r => r.reason === 'SECRET_IN_URL');
-    const connErr = err.filter(r => !isSsl(r) && r.reason !== 'SECRET_IN_URL');
-    const tls = sslErr.length + soon.filter(isSsl).length;
-    const otherSoon = soon.filter(r => !isSsl(r)).length;
-    const times = good.map(r => r.ms).filter(ms => Number.isFinite(ms) && ms >= 0);
-    const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null;
-    const v = visitsOn === true && isObj(visits) && visits.visible ? visits : null;
-    const vBad = !!v && (!!v.problem || !!v.stale);
-    const bits = [], put = (text, bad = false) => bits.push({ text, bad });
-    if (siteBroken) put('저장한 주소 목록이 손상되어 불러오지 못했습니다', true);
-    if (items.length) put(`등록 주소 ${items.length}곳`);
-    if (connErr.length) put(`접속 오류 ${connErr.length}곳`, true);
-    if (secretErr.length) put(`비밀 포함 주소 ${secretErr.length}곳`, true);
-    if (tls) put(`인증서 문제 ${tls}곳`, true);
-    if (otherSoon) put(`확인할 곳 ${otherSoon}곳`, true);
-    if (unk.length) put(`확인 못함 ${unk.length}곳`);
-    if (avg !== null) put(`평균 응답 ${avg.toLocaleString('ko-KR')}ms`);
-    if (v) put(v.problem ? '방문자 숫자를 읽지 못했습니다' : v.stale ? '방문자 숫자를 새로 모으지 못했습니다' : '방문자 숫자 최신', vBad);
-    const checkedAgo = items.length && Number.isFinite(p?.checkedAt) ? agoWords(p.checkedAt, now) : '';
-    if (checkedAgo) put(`확인 ${checkedAgo}`);
-    let tone, word;
-    if (siteBroken) { tone = 'warn'; word = '목록 손상'; }
-    else if (p?.running) { tone = 'run'; word = '확인 중'; }
-    else if (!items.length && !v) { tone = 'idle'; word = '등록 전'; }
-    else if (err.length || soon.length || vBad) { tone = 'warn'; word = connErr.length ? '접속 오류' : secretErr.length ? '비밀 주소 확인' : sslErr.length ? (sslErr.some(r => r.reason === 'SSL_EXPIRED') ? '인증서 만료' : '인증서 오류') : tls ? '인증서 확인' : '확인 필요'; }
-    else if (unk.length) { tone = 'idle'; word = '일부 확인 못함'; }
-    else if (unchecked || !items.length) { tone = 'idle'; word = items.length ? '확인 전' : '사이트 등록 전'; }
-    else { tone = 'ok'; word = '정상'; }
-    const line = bits.length ? bits.map(b => b.text).join(', ') : '자주 확인할 내 사이트 주소를 등록하면 살아 있는지 늘 확인합니다';
-    // 처음 한 번 해 두면 되는 일(메뉴 정리 2단계 4-2절): 생존 점검 판을 읽었는데 등록한 주소가 없을 때. 읽지 못한 판은 처음 설정이라 하지 않는다
-    const setup = p && !p.running && !items.length
-      ? { word: '등록 전', title: '내 사이트 주소 등록하기', short: '잘 열리는지 점검할 때마다 봅니다', line: '주소를 적어 두면 사이트가 잘 열리는지 점검할 때마다 확인합니다', open: { kind: 'room', key: 'visits' }, label: '주소 등록하기' } : null;
-    rows.push({ key: 'site', title: v || visitsOn === true ? OFFICE_COCKPIT_TITLE.site : OFFICE_SITE_TITLE_PLAIN, tone, word,
-      value: items.length ? `${good.length}/${items.length}` : '', unit: items.length ? '곳 정상' : '', line, bits, unread: !siteBroken && (!p || (items.length > 0 && !Number.isFinite(p.checkedAt))), open: { kind: 'room', key: 'visits' },
-      // 응답 없는 주소가 있으면 그 자리에서 다시 확인할 수 있다(4-1절). 단추를 세울지는 생존 점검 다리가 있는 컨트롤러가 정한다
-      ...(setup ? { setup } : {}), ...(connErr.length && !p?.running ? { fixable: 'recheck' } : {}) });
+  // 03 사이트 방문자(방문자 분석을 볼 계정만)
+  if (visitsOn === true) {
+    const v = isObj(visits) && visits.visible ? visits : null, bad = !!v?.problem || !!v?.stale;
+    const line = !v ? '방문자 숫자를 아직 읽지 않았습니다' : v.problem ? '방문자 숫자를 읽지 못했습니다' : v.stale ? '방문자 숫자를 새로 모으지 못했습니다' : '방문자 숫자 최신';
+    rows.push({ key: 'site', tone: !v ? 'idle' : bad ? 'warn' : 'ok', word: !v ? '확인 전' : v.problem ? '읽지 못함' : v.stale ? '오래됨' : '최신', value: '', unit: '', line, bits: [{ text: line, bad }], unread: !v, open: { kind: 'room', key: 'visits' } });
   }
   // 04 사업과 실무 조사 최신화
   {
@@ -1377,7 +1335,7 @@ export function buildOfficeCockpit({ todo = null, autoReply = [], replyDept = nu
       : warns ? `확인이 필요한 영역이 ${warns}곳 있습니다`
         : allOk ? '모든 영역이 최신 상태입니다'
           : '오늘 AI 직원 일을 한 번에 최신화합니다';
-  const names = { todo: '일감과 고객 문의', sns: 'SNS 상태', site: rows.find(r => r.key === 'site')?.title === OFFICE_SITE_TITLE_PLAIN ? '내 사이트' : '방문자와 내 사이트', biz: '사업 조사', rsi: '시스템 건강' };
+  const names = { todo: '일감과 고객 문의', sns: 'SNS 상태', site: '사이트 방문자', biz: '사업 조사', rsi: '시스템 건강' };
   const lead = `${josa(rows.map(r => names[r.key]).join(', '), ['을', '를'])} 한 번에 다시 읽습니다.`;
   const stage = phase === 'running' ? (now0 ? `${now0.no} ${OFFICE_STAGE_WORD[now0.key]}` : '최신화 중') : stillRunning ? '최신화 중' : phase === 'done' ? (allOk && !warns ? SWEEP_STAGE.done : '최신화 완료') : '최신화 전';
   const last = agoWords(sw.lastRunAt, now);

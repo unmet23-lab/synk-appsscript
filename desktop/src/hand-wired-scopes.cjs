@@ -6,7 +6,7 @@ const {NO_COMPARTMENT} = require('./write-guard.cjs');
 
 const given = args => { for (const value of [args[0], args[0]?.compartment, args[0]?.compartmentId]) if (value === 'personal' || value === 'company') return value; return null; };
 const SCOPES = Object.freeze([
-  [/^synk:solio-chief-/, 'chief', given],
+  [/^synk:solio-(?:chief-|moon$)/, 'chief', given],
   [/^synk:solio-shortform-/, 'shortform', 'company'],
   [/^synk:solio-pick-/, 'pick', given],
   [/^synk:solio-motif-/, 'motif', given],
@@ -21,7 +21,6 @@ const SCOPES = Object.freeze([
   [/^synk:solio-workflow-/, 'workflow', NO_COMPARTMENT],
   [/^synk:solio-export-/, null, 'company'], // 사무실, 정본, 사업계획서를 함께 읽어 내보낸다
   [/^synk:solio-ops-/, 'ops', NO_COMPARTMENT],
-  [/^synk:site-probe-/, 'site-probe', NO_COMPARTMENT],
   [/^synk:office-idea-/, 'idea', 'company'],
   [/^synk:office-mail-/, 'mail', 'company'],
   [/^synk:office-handoff-/, 'handoff', 'company'],
