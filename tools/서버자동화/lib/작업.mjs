@@ -659,8 +659,9 @@ function 장부받기(c) {
   const 상태 = JSON읽기(상태자리, null) || { schema: 'synk-contest-stall-v1', sessions: {} };
   let 바뀜 = false;
   for (const [id, 때] of Object.entries(짐.ready && typeof 짐.ready === 'object' ? 짐.ready : {})) {
+    if (!Number.isFinite(Date.parse(때))) continue;
     const 칸 = (상태.sessions ||= {})[`접수:${id}`] ||= {};
-    if (!칸.준비끝 && Number.isFinite(Date.parse(때))) { 칸.준비끝 = 때; 바뀜 = true; }
+    if (!칸.준비끝) { 칸.준비끝 = 때; 바뀜 = true; }
   }
   if (바뀜) 원자JSON(상태자리, 상태, 0o640);
   return crypto.createHash('sha256').update(글).digest('hex');

@@ -21,6 +21,7 @@
  * - 12-12: Claude CLI /usage 파서 카나리(tools/lib/CLI파서카나리.js)가 형식 변경을 보거나 연속 2일 건너뛰면 맨 앞에 한 줄 싣는다.
  * - 12-24: 홈페이지와 전화의 새 AI 상담을 한국어 요약으로 싣는다(tools/lib/상담묶음.mjs, 새 상담이 없는 날은 싣지 않는다).
  * - 12-22: 페이스북 예약이 표지를 못 넣고 걸린 편을 빠질 때마다 한 번 싣는다(tools/lib/게시표지점검.js).
+ * - 12-25: GPT 앱(Codex) 예약이 사용량, 요금제, 로그인 때문에 빈손으로 끝나고 있으면 몇 개가 왜 멈췄는지 맨 앞에 싣는다(tools/클로드예약/회차조회.js).
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -382,6 +383,40 @@ function 앱예약이벤트(지금, 지금ms, 이관 = new Set()) {
     title: `Claude 앱 예약 작업 ${항목들.length}건이 멈췄거나 시작하지 못한 것 같아요(지난 하루)`,
     detail: `${보기}${항목들.length > 3 ? ` 말고도 ${항목들.length - 3}건` : ''}. ${안내}.`,
   };
+}
+
+/**
+ * GPT 앱 예약이 빈손으로 끝나고 있으면 몇 개가 왜 멈췄는지 한 줄로(12-25, tools/클로드예약/회차조회.js stalledTasks의 결과). null은 이 앱이 없는
+ * PC라 싣지 않고, 기록을 읽지 못했으면(failed, unread) 그것도 알린다. 알림이 많은 날은 설명이 60자로 줄어 까닭과 풀리는 때를 맨 앞에 둔다.
+ */
+function GPT앱예약이벤트(결과, 지금ms) {
+  if (!결과) return null;
+  const 이벤트 = (id, title, detail) => ({ id, kind: 'gpt_app_tasks', needs_attention: true, notify: true, title, detail });
+  const { tasks = [], unread = 0, failed } = 결과;
+  const 못찾음 = unread ? `${unread}개는 앱에 남은 기록을 찾지 못해 확인하지 못했어요.` : '';
+  if (failed || (unread && !tasks.length)) {
+    return 이벤트('gpt-app-task-watch', 'GPT 앱 예약이 멈췄는지 확인하지 못했어요',
+      failed ? '앱이 남긴 예약 기록을 열지 못했거나 기록의 형식이 바뀌었어요.' : 못찾음);
+  }
+  if (!tasks.length) return null;
+  // 앱은 풀리는 때를 이 PC의 시각으로 적는다. 예약마다 다르면 가장 늦은 때라야 모두 풀린다.
+  const 풀림 = new Date(Math.max(0, ...tasks.filter((x) => x.cause === 'usage').map((x) => x.resetsAt || 0)));
+  const 때 = `${풀림.getMonth() + 1}월 ${풀림.getDate()}일 ${풀림.getHours()}시${풀림.getMinutes() ? ` ${풀림.getMinutes()}분` : ''}`;
+  const 지남 = 풀림 <= 지금ms;
+  const 까닭말 = {
+    usage: !풀림.getTime() ? 'GPT 사용량이 다 찬 것이고 풀리는 때는 기록에 없어요'
+      : 지남 ? `GPT 사용량이 다 찼던 것이고 ${때}에 풀려 다음 차례부터 다시 돌아요` : `GPT 사용량이 다 찬 것이고 ${때}에 풀려요`,
+    plan: 'GPT 요금제가 예약과 맞지 않는 것이라 요금제를 올리거나 예약의 모델을 바꿔야 해요',
+    login: 'GPT 앱 로그인이 풀린 것이라 앱에 다시 로그인해야 해요',
+    error: '사용량이나 로그인과 상관없는 다른 오류예요',
+  };
+  const 까닭들 = Object.keys(까닭말).map((k) => [tasks.filter((x) => x.cause === k).length, 까닭말[k]]).filter(([수]) => 수);
+  const 까닭 = 까닭들.length === 1 ? `까닭은 ${까닭들[0][1]}.` : 까닭들.map(([수, 말]) => `${수}개는 ${말}.`).join(' ');
+  const 이름들 = tasks.map((x) => 자르기(x.name.split(' — ')[0].replace(/\s*[·—]\s*/g, ' '), 30));
+  const 설명 = (수) => [까닭, `멈춘 것: ${이름들.slice(0, 수).join(', ')}${tasks.length > 수 ? ` 말고도 ${tasks.length - 수}개` : ''}.`, 못찾음].filter(Boolean).join(' ');
+  let 보일수 = Math.min(3, tasks.length);
+  while (보일수 > 1 && 설명(보일수).length > 240) 보일수 -= 1;
+  return 이벤트('gpt-app-task-stalls', `GPT 앱 예약 ${tasks.length}개가 빈손으로 ${까닭들.length === 1 && 풀림.getTime() && 지남 ? '끝났어요' : '끝나고 있어요'}`, 설명(보일수));
 }
 
 /**
@@ -1264,6 +1299,17 @@ async function 실행(옵션 = {}) {
   // 만료 D-7과 Claude 85% 경보는 본문만들기의 8건 자르기 뒤로 밀리지 않게 맨 앞에 싣는다(2차 교차 검수 GB4).
   const 최우선이벤트 = [];
 
+  // 12-25 GPT 앱 예약이 빈손으로 끝나고 있는지(건강하면 0건). 다가올 만료와 달리 이미 멈춘 것이라 그보다 앞에 싣는다.
+  //   시험에서는 함수를 넘겼을 때만 본다(이 PC의 실제 앱 기록을 읽지 않게).
+  if (옵션.skipGptAppTaskCheck !== true && (옵션.gptAppTaskCheck || !process.env.NODE_TEST_CONTEXT)) {
+    let 이벤트;
+    try {
+      const 읽기 = 옵션.gptAppTaskCheck || (({ 지금 }) => require('./클로드예약/회차조회.js').stalledTasks({ now: 지금.getTime() }));
+      이벤트 = GPT앱예약이벤트(await 읽기({ 지금: now }), now.getTime());
+    } catch { 이벤트 = GPT앱예약이벤트({ failed: true }); } // 아침 점검은 막지 않되, 감시가 조용히 멈추지도 않게 한다
+    if (이벤트) 최우선이벤트.push(이벤트);
+  }
+
   // 계정·크레딧·구독 만료 D-7 (없으면 0건, 12-06). 시험에서는 함수나 감시 파일을 넘겼을 때만 본다(이 PC의 보안 폴더를 읽지 않게).
   if (옵션.skipExpiryCheck !== true && (옵션.expiryCheck || 옵션.expiryWatchFile || !process.env.NODE_TEST_CONTEXT)) {
     try {
@@ -1769,7 +1815,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, radarNotified, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 오푸스라우팅점검, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 클로드로그인갱신건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, 클로드예약목록읽기 };
+module.exports = { 실행, 오푸스라우팅점검, cs미응답점검, 본문만들기, 레이더요약, 레이더묶음, 이관된앱작업, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 클로드예약건강점검, 클로드로그인갱신건강점검, 티스토리세션건강점검, 인스타릴스로그아웃점검, 앱예약읽기, GPT앱예약이벤트, 클로드예약목록읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

@@ -760,6 +760,75 @@ test('앱 예약: 실제 예약멈춤.js --json을 띄워 읽고, 상한을 넘�
   assert.deepEqual(답({ status: 3, stdout: '', stderr: '' }), { 상태: '모름', 이유: '결과를 읽지 못함(종료 3)' });
 });
 
+// GPT 앱 예약(tools/클로드예약/회차조회.js stalledTasks의 결과 꼴). 이름은 지어낸 것이고, 풀리는 때는 앱처럼 이 PC의 시각으로 적는다.
+const GPT멈춤 = (이름들, cause = 'usage', resetsAt = cause === 'usage' ? new Date(2026, 11, 27, 11, 10).getTime() : null) => 이름들.map((name) => ({ name, cause, resetsAt }));
+
+test('GPT 앱 예약: 빈손으로 끝나고 있으면 몇 개가 왜 멈췄는지 맨 앞에 한 줄 싣고, 없으면 조용하며, 못 읽었으면 그것을 알린다(12-25)', async () => {
+  const 환경 = 임시장환경('2026-12-25T00:00:00.000Z');
+  const sent = [];
+  let 받은때 = null;
+  const 점검 = (결과, 더 = {}) => 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true,
+    gptAppTaskCheck: async ({ 지금 }) => { 받은때 = 지금.getTime(); return 결과; }, ...더 });
+  try {
+    const 열넷 = GPT멈춤(['새 문의 확인', '원문 확인과 갱신', '영상 제작', ...Array.from({ length: 11 }, (_, i) => `넷째부터 ${i}`)]);
+    const 멈춤 = await 점검({ unread: 0, tasks: 열넷 }, {
+      expiryCheck: () => [{ 글: 'acct1 무료 크레딧 D-7(2027-01-01)', 짧은글: 'acct1 D-7(01-01)', 별칭: 'acct1', 만료일: '2027-01-01', 표시: 'D-7' }] });
+    assert.deepEqual(멈춤.attentionIds, ['gpt-app-task-stalls', 'expiry-watch']);
+    assert.equal(받은때, 환경.now.getTime());
+    assert.ok(멈춤.text.startsWith('SYNK · 아침 점검\n- GPT 앱 예약 14개가 빈손으로 끝나고 있어요\n'
+      + '  까닭은 GPT 사용량이 다 찬 것이고 12월 27일 11시 10분에 풀려요. 멈춘 것: 새 문의 확인, 원문 확인과 갱신, 영상 제작 말고도 11개.\n'), 멈춤.text);
+
+    // 멈춘 것이 없는 날과 이 앱이 없는 PC(null)는 조용하다
+    for (const 결과 of [{ unread: 0, tasks: [] }, null]) assert.equal((await 점검(결과)).status, 'ok');
+
+    // 못 읽었으면 조용히 넘기지 않는다. 영어 오류는 옮기지 않는다
+    const 깨짐 = await 점검(null, { gptAppTaskCheck: () => { throw new Error('database is locked'); } });
+    assert.deepEqual(깨짐.attentionIds, ['gpt-app-task-watch']);
+    assert.match(깨짐.text, /- GPT 앱 예약이 멈췄는지 확인하지 못했어요\n {2}앱이 남긴 예약 기록을 열지 못했거나 기록의 형식이 바뀌었어요\./);
+    assert.doesNotMatch(깨짐.text, /database/);
+    const 못찾음 = await 점검({ unread: 2, tasks: [] });
+    assert.deepEqual(못찾음.attentionIds, ['gpt-app-task-watch']);
+    assert.match(못찾음.text, /2개는 앱에 남은 기록을 찾지 못해 확인하지 못했어요\./);
+
+    // 끄기 옵션과 주입이 없는 시험 실행에서는 이 PC의 앱 기록을 읽지 않는다
+    받은때 = null;
+    assert.equal((await 점검({ unread: 0, tasks: 열넷 }, { skipGptAppTaskCheck: true })).status, 'ok');
+    assert.equal(받은때, null);
+    assert.equal((await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true })).status, 'ok');
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('GPT 앱 예약: 까닭이 섞이거나 이미 풀렸어도 쉬운 말로 240자 안에 적고, 알림이 많은 날 남는 앞 60자에 까닭과 풀리는 때를 둔다(12-25)', () => {
+  const 지금 = new Date(2026, 11, 25, 9).getTime();
+  const 줄 = (tasks, unread = 0) => 아침점검.GPT앱예약이벤트({ unread, tasks }, 지금);
+  const 하나 = 줄(GPT멈춤(['새 문의 확인']));
+  assert.equal(하나.detail, '까닭은 GPT 사용량이 다 찬 것이고 12월 27일 11시 10분에 풀려요. 멈춘 것: 새 문의 확인.');
+  assert.ok(하나.detail.slice(0, 60).includes('12월 27일 11시 10분에 풀려요.'));
+
+  // 예약마다 풀리는 때가 다르면 늦은 때를, 이미 풀렸으면 지난 일로 적는다
+  assert.match(줄([...GPT멈춤(['가'], 'usage', new Date(2026, 11, 25, 15).getTime()), ...GPT멈춤(['나'])]).detail, /12월 27일 11시 10분에 풀려요/);
+  const 풀림 = 줄(GPT멈춤(['하루 한 번 도는 예약'], 'usage', new Date(2026, 11, 25, 8).getTime()));
+  assert.equal(풀림.title, 'GPT 앱 예약 1개가 빈손으로 끝났어요');
+  assert.match(풀림.detail, /^까닭은 GPT 사용량이 다 찼던 것이고 12월 25일 8시에 풀려 다음 차례부터 다시 돌아요\. /);
+  assert.match(줄(GPT멈춤(['가'], 'usage', null)).detail, /^까닭은 GPT 사용량이 다 찬 것이고 풀리는 때는 기록에 없어요\. /);
+  assert.match(줄(GPT멈춤(['가'], 'login')).detail, /^까닭은 GPT 앱 로그인이 풀린 것이라 앱에 다시 로그인해야 해요\. /);
+
+  const 섞임 = 줄([...GPT멈춤(['가', '나']), ...GPT멈춤(['다'], 'error')], 1);
+  assert.equal(섞임.title, 'GPT 앱 예약 3개가 빈손으로 끝나고 있어요');
+  assert.equal(섞임.detail, '2개는 GPT 사용량이 다 찬 것이고 12월 27일 11시 10분에 풀려요. 1개는 사용량이나 로그인과 상관없는 다른 오류예요. '
+    + '멈춘 것: 가, 나, 다. 1개는 앱에 남은 기록을 찾지 못해 확인하지 못했어요.');
+
+  // 이름이 길고 까닭이 셋이면 보일 이름을 줄여 문장이 잘리지 않게 하고, 이름 속 기호는 옮기지 않는다
+  const 긴이름 = '아주 긴 이름을 가진 예약 · 원문 대조와 갱신과 확인 — 덧붙인 설명';
+  const 길게 = 줄([...GPT멈춤([긴이름, 긴이름]), ...GPT멈춤([긴이름], 'plan'), ...GPT멈춤([긴이름], 'login')], 3);
+  assert.ok(길게.detail.length <= 240, String(길게.detail.length));
+  assert.match(길게.detail, /멈춘 것: 아주 긴 이름을 가진 예약 원문 대조와 갱신과 확인, 아주 긴 이름을 가진 예약 원문 대조와 갱신과 확인 말고도 2개\. 3개는 [^.]+\.$/);
+  for (const x of [하나, 풀림, 섞임, 길게]) assert.doesNotMatch(x.title + x.detail, /[·—]|덧붙인/);
+});
+
 async function 허깅페이스시험(파일들, 확인) {
   const 환경 = 임시장환경();
   try {
