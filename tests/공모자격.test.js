@@ -180,6 +180,31 @@ test('수동 제외는 제목 조각으로 맞고, 지도의 열린 공모에서
   assert.deepStrictEqual(열린.map(o => o.id), ['b']);
   assert.strictEqual(열린[0].자격, '확인 전');
   assert.throws(() => 자격.수동제외(dir, '제천', '짧음'), /네 글자/);
+  // 자동화 서버는 PC에서 뺀 것을 따로 받아 제 판정 위에 얹어 읽는다
+  const 서버 = 폴더(), 제목 = '응답하라, 제천';
+  fs.writeFileSync(path.join(서버, '자격판정.json'), JSON.stringify({ ...판정, items: { [자격.열쇠(제목)]: { title: 제목, status: '됨', by: '카본' } } }));
+  assert.strictEqual(자격.판정찾기(자격.판정읽기(서버), 제목).status, '됨');
+  fs.writeFileSync(path.join(서버, '자격판정_수동.json'), JSON.stringify(판정));
+  assert.deepStrictEqual(지도.열린영상(통합, { items: [] }, '2026-11-20', new Date('2026-11-20T03:00:00Z'), 자격.판정읽기(서버)).map(o => o.id), ['b']);
+});
+
+test('PC에서 거둔 수동 판정은 서버의 자격 확인이 그사이 돌았어도 서버에 남지 않고, 가려져 있던 자동 판정이 돌아온다', async () => {
+  const 서버 = 폴더(), 제목 = '전국 누구나 AI 영상 공모전', 둘째 = '자동 판정이 없던 공모전';
+  const 뺌 = (title) => ({ title, status: '안 됨', reason: '잘못 봄', by: '수동', checkedAt: '2026-11-20T00:00:00.000Z' });
+  const 둠 = (이름, items) => fs.writeFileSync(path.join(서버, 이름), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items }));
+  // 설치할 때 함께 넣어 판정파일에 남은 옛 수동 줄도 있다
+  둠('자격판정.json', { [자격.열쇠(제목)]: { title: 제목, status: '됨', by: '카본' }, 옛수동줄: 뺌('옛 수동 줄') });
+  둠('자격판정_수동.json', { [자격.열쇠(제목)]: 뺌(제목), [자격.열쇠(둘째)]: 뺌(둘째) });
+  const 본 = (t) => 자격.판정찾기(자격.판정읽기(서버), t)?.status ?? null;
+  assert.deepStrictEqual([제목, 둘째, '옛 수동 줄'].map(본), ['안 됨', '안 됨', null]);
+  await 자격.자격확인(서버, [{ 제목: '새로 찾은 다른 공모전', 주소: 'https://example.kr/n' }], { budgetMs: 600000, spoolDir: path.join(서버, 'spool'),
+    fetchPage: async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' }),
+    carbon: async ({ prompt }) => ({ selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: [...prompt.matchAll(/"id":"([^"]+)"/g)].map((m) => ({ id: m[1], quote: '응모자격: 전국 누구나', 누구나: true, 지역: [] })) }) }) });
+  const 남은 = JSON.parse(fs.readFileSync(path.join(서버, '자격판정.json'), 'utf8')).items;
+  assert.ok(남은[자격.열쇠('새로 찾은 다른 공모전')], '새 판정은 적힌다');
+  assert.deepStrictEqual(Object.values(남은).filter((v) => v.by === '수동'), [], '얹은 줄은 판정파일에 적지 않는다');
+  둠('자격판정_수동.json', {});
+  assert.deepStrictEqual([제목, 둘째].map(본), ['됨', null]);
 });
 
 test('다른 자격 확인이 돌고 있으면 건너뛰고, 한 시간 넘은 잠금은 덮는다', async () => {
@@ -392,6 +417,21 @@ test('카본 실패(retry) 공고의 확인 시각은 처음 실패 때 지금 -
   assert.strictEqual(v.status, '됨');
   assert.strictEqual(v.retry, undefined);
   assert.strictEqual(v.checkedAt, 지금2.toISOString());
+});
+
+test('보는 차례: 처음 보는 공고, 카본이 답하지 못한 공고, 마감 7일 안쪽, 다시 볼 「확인 필요」 순이다(12-25)', async () => {
+  const dir = 폴더();
+  const 지금 = new Date('2026-12-25T00:00:00Z');
+  const 옛 = (날) => new Date(+지금 - 날 * 864e5 - 1000).toISOString();
+  const 판정 = { 곧닫힘: { status: '됨', checkedAt: 옛(2), 공고: { 마감: '2026-12-28' } }, 답없음: { status: '확인 필요', retry: true, checkedAt: 옛(7) }, 다시볼것: { status: '확인 필요', checkedAt: 옛(9) } };
+  fs.writeFileSync(path.join(dir, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1',
+    items: Object.fromEntries(Object.entries(판정).map(([이름, v]) => [자격.열쇠(이름 + ' 공모'), { title: 이름 + ' 공모', reason: '앞 회차', by: '카본', ...v }])) }));
+  const 물은 = [];
+  await 자격.자격확인(dir, ['다시볼것', '곧닫힘', '답없음', '새로봄'].map((이름, i) => ({ 제목: 이름 + ' 공모', 주소: 'https://ex.kr/' + i, 마감: '2027-01-20' })), {
+    fetchPage: async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' }), budgetMs: 600000, 지금, batchSize: 1, concurrency: 1,
+    carbon: async (x) => { 물은.push(/"id":"([^"]+)"/.exec(x.prompt)[1]); return 됨답(x); },
+  });
+  assert.deepStrictEqual(물은, ['새로봄', '답없음', '곧닫힘', '다시볼것'].map((이름) => 자격.열쇠(이름 + ' 공모')));
 });
 
 test('앞서 정한 「안 됨」 · 「됨」은 카본 실패(retry)로 「확인 필요」가 되지 않고 확인 시각도 그대로다(12-08 GA1)', async () => {

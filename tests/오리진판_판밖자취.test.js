@@ -1,6 +1,6 @@
 'use strict';
 // 장 261211-ALL-origin-board-shows-ledger-gap: 보기 · 다음이 원장 어긋남과 검수 자취를 읽기만 해서 알린다.
-// 임시 판 · 임시 원장(--선점원장 · SYNK_ORIGIN_LEASE_DB) · 임시 검수 폴더(SYNK_REVIEW_DIR)만 쓴다. 실제 공유 원장은 건드리지 않는다.
+// 임시 판 · 임시 원장(--선점원장 · SYNK_ORIGIN_LEASE_DB) · 임시 검수 폴더(SYNK_REVIEW_HOME)만 쓴다. 실제 공유 원장은 건드리지 않는다.
 // 「고치기 전」은 이 장을 만들기 직전 커밋(022ecd6710)의 tools/오리진판.js를 임시 폴더에 꺼내 같은 판 · 원장으로 돌려 댄다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -59,7 +59,8 @@ function 장쓰기(폴더, id, { 상태 = '기획됨', 차례 = 5, 기록 } = {}
   fs.writeFileSync(path.join(폴더, `${id}.md`), 줄.join('\n'));
 }
 
-function 묶음(검수, 이름, 때) {
+/** 검수 기록 폴더 하나. 이름은 검수 도구가 받는 꼴(소문자)이다. */
+function 기록폴더(검수, 이름, 때) {
   const p = path.join(검수, 이름);
   fs.mkdirSync(p, { recursive: true });
   const s = 한국시각(때) / 1000;
@@ -79,10 +80,10 @@ function 판짓기(t) {
   장쓰기(폴더, '261203-ACADEMY-gap', { 상태: '설계중' }); // 원장 만드는중 · 만료 선점
   장쓰기(폴더, '261203-ACADEMY-live', { 상태: '설계중' }); // 원장 만드는중 · 살아 있는 선점(긴 한글 주인)
   장쓰기(폴더, '261203-MARKETING-same', { 차례: 2 }); // 원장도 기획됨: 알림 없음
-  장쓰기(폴더, '261203-ACADEMY-trace', { 차례: 3 }); // 기록보다 늦은 묶음: 자취
-  장쓰기(폴더, '261203-ACADEMY-trace-extra', { 차례: 7 }); // id가 trace-로 이어지는 다른 장: 그 장의 묶음은 trace의 자취가 아니다(검수 GA3)
-  장쓰기(폴더, '261203-ACADEMY-early', { 차례: 4 }); // 기록보다 이른 묶음: 없음
-  장쓰기(폴더, '261203-LIFE-norecord', { 차례: 6, 기록: [] }); // 기록 줄이 없는 장의 묶음: 자취
+  장쓰기(폴더, '261203-ACADEMY-trace', { 차례: 3 }); // 마지막 기록 줄보다 늦은 검수: 자취
+  장쓰기(폴더, '261203-ACADEMY-trace-extra', { 차례: 7 }); // id가 trace-로 이어지는 다른 장: 그 장의 검수는 trace의 자취가 아니다(검수 GA3)
+  장쓰기(폴더, '261203-ACADEMY-early', { 차례: 4 }); // 마지막 기록 줄보다 이른 검수: 없음
+  장쓰기(폴더, '261203-LIFE-norecord', { 차례: 6, 기록: [] }); // 기록 줄이 없는 장의 검수: 자취
   장쓰기(폴더, '261203-MARKETING-build', { 상태: '만드는중', 기록: ['- 2026-12-10 09:00 기획: 기획됨', '- 2026-12-11 11:00 구현: 만드는중'] });
   장쓰기(폴더, '261203-MARKETING-review', { 상태: '검수중', 기록: ['- 2026-12-10 09:00 기획: 기획됨', '- 2026-12-11 11:30 구현: 검수중'] });
   장쓰기(폴더, '261203-ARTIST-done', { 상태: '반영됨', 기록: ['- 2026-12-10 09:00 기획: 기획됨', '- 2026-12-10 10:00 검수: 반영됨'] });
@@ -92,16 +93,16 @@ function 판짓기(t) {
   선점.카드상태기록({ dbPath: 원장, cardId: '261203-MARKETING-same', status: '기획됨', owner: '기획', nowMs: 한국시각('2026-12-10T09:00:00') });
   선점.카드상태기록({ dbPath: 원장, cardId: '261203-MARKETING-build', status: '만드는중', owner: '구현', nowMs: 한국시각('2026-12-11T11:00:00') });
   선점.카드상태기록({ dbPath: 원장, cardId: '261203-ARTIST-done', status: '만드는중', owner: '옛 회차', nowMs: 한국시각('2026-12-10T09:30:00') });
-  묶음(검수, 'origin-261203-ACADEMY-trace-a', '2026-12-10T10:00:00');
-  묶음(검수, 'origin-261203-ACADEMY-trace-b', '2026-12-10T20:00:00');
-  묶음(검수, 'origin-261203-ACADEMY-early-a', '2026-12-10T08:00:00');
-  묶음(검수, 'origin-261203-LIFE-norecord-a', '2026-12-09T08:00:00');
-  묶음(검수, 'origin-261203-MARKETING-build-a', '2026-12-11T11:40:00');
-  묶음(검수, 'origin-261203-MARKETING-review-a', '2026-12-11T11:50:00');
-  묶음(검수, 'origin-261203-ACADEMY-trace-extra-a', '2026-12-10T22:00:00'); // trace-b보다 늦지만 trace-extra의 묶음
-  묶음(검수, 'origin-261203-ACADEMY-tracex-a', '2026-12-11T09:00:00'); // 이름이 같은 앞머리로 시작하지만 다른 장(origin-<id>- 꼴이 아님)
-  fs.writeFileSync(path.join(검수, 'origin-261203-MARKETING-same-a'), '폴더가 아닌 파일은 묶음이 아니다');
-  const env = (덮음 = {}) => ({ ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8', SYNK_ORIGIN_BOARD_NOW: String(지금), SYNK_ORIGIN_BOARD_DIR: 폴더, SYNK_ORIGIN_LEASE_DB: '', SYNK_REVIEW_DIR: 검수, SYNK_ORIGIN_BOARD_GIT: path.join(dir, '없는-저장소'), ...덮음 });
+  기록폴더(검수, 'origin-261203-academy-trace-a', '2026-12-10T10:00:00');
+  기록폴더(검수, 'origin-261203-academy-trace-b', '2026-12-10T20:00:00');
+  기록폴더(검수, 'origin-261203-academy-early-a', '2026-12-10T08:00:00');
+  기록폴더(검수, 'origin-261203-life-norecord-a', '2026-12-09T08:00:00');
+  기록폴더(검수, 'origin-261203-marketing-build-a', '2026-12-11T11:40:00');
+  기록폴더(검수, 'origin-261203-marketing-review-a', '2026-12-11T11:50:00');
+  기록폴더(검수, 'origin-261203-academy-trace-extra-a', '2026-12-10T22:00:00'); // trace-b보다 늦지만 trace-extra의 검수
+  기록폴더(검수, 'origin-261203-academy-tracex-a', '2026-12-11T09:00:00'); // 이름이 같은 앞머리로 시작하지만 다른 장(origin-<id>- 꼴이 아님)
+  fs.writeFileSync(path.join(검수, 'origin-261203-marketing-same-a'), '폴더가 아닌 파일은 검수 기록이 아니다');
+  const env = (덮음 = {}) => ({ ...process.env, NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT || 'child-v8', SYNK_ORIGIN_BOARD_NOW: String(지금), SYNK_ORIGIN_BOARD_DIR: 폴더, SYNK_ORIGIN_LEASE_DB: '', SYNK_REVIEW_HOME: 검수, SYNK_ORIGIN_BOARD_GIT: path.join(dir, '없는-저장소'), ...덮음 });
   const 실행 = (도구, args, 덮음) => spawnSync(process.execPath, [도구, ...args], { encoding: 'utf8', env: env(덮음) });
   return { dir, 폴더, 검수, 원장, 실행 };
 }
@@ -142,7 +143,7 @@ test('원장전부읽기: card_states · leases 모든 행(만료 포함)을 읽
   assert.throws(() => 선점.원장전부읽기({ dbPath: 깨짐 }));
 });
 
-test('[완료 1 · 2 · 5] 보기: 어긋난 장에만 원장 어긋남 줄(상태 · 주인 · 만료), 기록보다 늦은 묶음에만 검수 자취 줄, --json 두 칸', (t) => {
+test('[완료 1 · 2 · 5] 보기: 어긋난 장에만 원장 어긋남 줄(상태 · 주인 · 만료), 기록보다 늦은 검수에만 검수 자취 줄, --json 두 칸', (t) => {
   const p = 판짓기(t);
   const 앞 = 해시(p.원장);
   const r = p.실행(새도구, ['보기', '--선점원장', p.원장]);
@@ -151,11 +152,11 @@ test('[완료 1 · 2 · 5] 보기: 어긋난 장에만 원장 어긋남 줄(상�
   const 아래 = (id) => { const i = 줄.findIndex((x) => x.includes(`  ${id}  `)); assert.ok(i >= 0, id); const 끝 = 줄.findIndex((x, k) => k > i && !/^\s{6}\S/.test(x)); return 줄.slice(i + 1, 끝); };
   assert.deepEqual(아래('261203-ACADEMY-gap'), ['      원장 어긋남: 공유 원장은 만드는중(1판, 판밖 세션, 2026-12-10 18:20), 선점 만료 2026-12-10 21:20. master에 올리지 않은 사본이 쥐고 있을 수 있다. 이 장은 집거나 고치지 않고 작업 장부에 적는다']);
   assert.deepEqual(아래('261203-ACADEMY-live'), [`      원장 어긋남: 공유 원장은 만드는중(1판, ${긴주인}, 2026-12-11 11:00), 선점 살아 있음. master에 올리지 않은 사본이 쥐고 있을 수 있다. 이 장은 집거나 고치지 않고 작업 장부에 적는다`]);
-  assert.deepEqual(아래('261203-ACADEMY-trace'), ['      검수 자취: origin-261203-ACADEMY-trace-b(2026-12-10 20:00). 판에 적지 않고 만드는 손이 있을 수 있다'], '가장 늦은 묶음 하나만');
-  assert.deepEqual(아래('261203-LIFE-norecord'), ['      검수 자취: origin-261203-LIFE-norecord-a(2026-12-09 08:00). 판에 적지 않고 만드는 손이 있을 수 있다'], '기록 줄이 없는 장은 어느 묶음이든 늦다');
+  assert.deepEqual(아래('261203-ACADEMY-trace'), ['      검수 자취: origin-261203-academy-trace-b(2026-12-10 20:00). 판에 적지 않고 만드는 손이 있을 수 있다'], '가장 늦은 검수 하나만');
+  assert.deepEqual(아래('261203-LIFE-norecord'), ['      검수 자취: origin-261203-life-norecord-a(2026-12-09 08:00). 판에 적지 않고 만드는 손이 있을 수 있다'], '기록 줄이 없는 장은 어느 검수든 늦다');
   for (const id of ['261203-MARKETING-same', '261203-ACADEMY-early', '261203-MARKETING-build', '261203-MARKETING-review']) assert.deepEqual(아래(id), [], id);
   assert.equal(r.stdout.match(/원장 어긋남: /g).length, 2);
-  assert.deepEqual(아래('261203-ACADEMY-trace-extra'), ['      검수 자취: origin-261203-ACADEMY-trace-extra-a(2026-12-10 22:00). 판에 적지 않고 만드는 손이 있을 수 있다'], '더 긴 id의 묶음은 그 장의 것');
+  assert.deepEqual(아래('261203-ACADEMY-trace-extra'), ['      검수 자취: origin-261203-academy-trace-extra-a(2026-12-10 22:00). 판에 적지 않고 만드는 손이 있을 수 있다'], '더 긴 id의 검수는 그 장의 것');
   assert.equal(r.stdout.match(/검수 자취: /g).length, 3);
   assert.ok(!r.stdout.includes(못읽음글));
   // --json: 장마다 두 칸(없으면 null)
@@ -163,7 +164,7 @@ test('[완료 1 · 2 · 5] 보기: 어긋난 장에만 원장 어긋남 줄(상�
   for (const x of j.장) assert.ok('원장어긋남' in x && '검수자취' in x, x.id);
   const 칸 = Object.fromEntries(j.장.map((x) => [x.id, x]));
   assert.deepEqual([칸['261203-ACADEMY-gap'].원장어긋남.상태, 칸['261203-ACADEMY-gap'].원장어긋남.주인, 칸['261203-ACADEMY-gap'].원장어긋남.선점, 칸['261203-ACADEMY-gap'].원장어긋남.선점만료], ['만드는중', '판밖 세션', '만료', '2026-12-10 21:20']);
-  assert.equal(칸['261203-ACADEMY-trace'].검수자취.이름, 'origin-261203-ACADEMY-trace-b');
+  assert.equal(칸['261203-ACADEMY-trace'].검수자취.이름, 'origin-261203-academy-trace-b');
   assert.deepEqual([칸['261203-MARKETING-same'].원장어긋남, 칸['261203-MARKETING-same'].검수자취, 칸['261203-MARKETING-build'].검수자취], [null, null, null]);
   assert.equal(j.판밖자취못읽음, false);
   // 닫힌 장(반영됨)은 열린 장이 아니라 보지 않는다
@@ -194,8 +195,8 @@ test('[완료 1 · 2 · 4 · 5] 다음: 같은 판 · 원장으로 고치기 전
   const r = p.실행(새도구, ['다음', '--선점원장', p.원장, '--수', '20']);
   assert.match(r.stdout, /판 밖 자취가 보이는 장 \d+개\(집을 장과 차례는 그대로\)/);
   assert.match(r.stdout, /\n {2}261203-ACADEMY-gap\(설계중\)\n {4}원장 어긋남: 공유 원장은 만드는중\(1판, 판밖 세션, 2026-12-10 18:20\), 선점 만료 2026-12-10 21:20\. /);
-  assert.ok(r.stdout.includes('검수 자취: origin-261203-ACADEMY-trace-b(2026-12-10 20:00). 판에 적지 않고 만드는 손이 있을 수 있다'));
-  assert.ok(r.stdout.includes('검수 자취: origin-261203-ACADEMY-trace-extra-a(2026-12-10 22:00).'), 'trace-extra의 묶음은 trace-extra에');
+  assert.ok(r.stdout.includes('검수 자취: origin-261203-academy-trace-b(2026-12-10 20:00). 판에 적지 않고 만드는 손이 있을 수 있다'));
+  assert.ok(r.stdout.includes('검수 자취: origin-261203-academy-trace-extra-a(2026-12-10 22:00).'), 'trace-extra의 검수는 trace-extra에');
   for (const id of ['261203-MARKETING-same', '261203-ACADEMY-early', '261203-MARKETING-build', '261203-MARKETING-review']) {
     assert.doesNotMatch(r.stdout, new RegExp(`${id}\\(.+\\)\\n {4}(원장 어긋남|검수 자취)`), id);
   }
@@ -203,8 +204,8 @@ test('[완료 1 · 2 · 4 · 5] 다음: 같은 판 · 원장으로 고치기 전
   for (const x of [...j.장, ...j.뺀것]) assert.ok('원장어긋남' in x && '검수자취' in x, x.id);
   assert.deepEqual(j.판밖자취.map((x) => x.id).sort(), ['261203-ACADEMY-gap', '261203-ACADEMY-live', '261203-ACADEMY-trace', '261203-ACADEMY-trace-extra', '261203-LIFE-norecord']);
   const 칸 = Object.fromEntries(j.판밖자취.map((x) => [x.id, x]));
-  assert.equal(칸['261203-ACADEMY-trace'].검수자취.이름, 'origin-261203-ACADEMY-trace-b', '더 긴 id의 묶음을 앞머리가 같은 장에 붙이지 않는다');
-  assert.equal(칸['261203-ACADEMY-trace-extra'].검수자취.이름, 'origin-261203-ACADEMY-trace-extra-a');
+  assert.equal(칸['261203-ACADEMY-trace'].검수자취.이름, 'origin-261203-academy-trace-b', '더 긴 id의 검수를 앞머리가 같은 장에 붙이지 않는다');
+  assert.equal(칸['261203-ACADEMY-trace-extra'].검수자취.이름, 'origin-261203-academy-trace-extra-a');
 });
 
 test('[완료 3] 원장 파일 없음 · 깨진 원장 · 검수 폴더 없음 · 읽지 못하는 검수 폴더: 종료 코드와 집히는 장이 같고, 못 읽은 때만 맨 끝 한 줄', (t) => {
@@ -221,8 +222,8 @@ test('[완료 3] 원장 파일 없음 · 깨진 원장 · 검수 폴더 없음 �
     { 이름: '원장 없음', 원장: () => path.join(p.dir, `없음-${Math.random()}`, '원장.sqlite'), 보기못읽음: false, 다음못읽음: false },
     { 이름: '깨진 원장', 원장: () => 깨짐, 보기못읽음: true, 다음못읽음: null },
     { 이름: '빈 원장', 원장: () => 빈, 보기못읽음: false, 다음못읽음: false },
-    { 이름: '검수 폴더 없음', 원장: () => p.원장, 덮음: { SYNK_REVIEW_DIR: path.join(p.dir, '없는-검수') }, 보기못읽음: false, 다음못읽음: false },
-    { 이름: '검수 자리가 파일', 원장: () => p.원장, 덮음: { SYNK_REVIEW_DIR: 파일검수 }, 보기못읽음: true, 다음못읽음: true },
+    { 이름: '검수 폴더 없음', 원장: () => p.원장, 덮음: { SYNK_REVIEW_HOME: path.join(p.dir, '없는-검수') }, 보기못읽음: false, 다음못읽음: false },
+    { 이름: '검수 자리가 파일', 원장: () => p.원장, 덮음: { SYNK_REVIEW_HOME: 파일검수 }, 보기못읽음: true, 다음못읽음: true },
   ];
   for (const c of 경우) {
     // 보기

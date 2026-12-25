@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { 원도구, 검수증거, 도구, 속, 새공개본, 공개서버 } = require('./lib/공개판.cjs');
+const { 도구, 속, 새공개본, 공개서버 } = require('./lib/공개판.cjs');
 
 /**
  * 쪽 글의 표시(<!--치명:규칙:선택자--> · <!--오류:말-->)를 읽는 가짜 측정 — 공개 도구가 띄운 로컬 서버에서 받은 글로 잰다.
@@ -79,7 +79,7 @@ test('공개 전 점검: --공개전점검건너뜀 "<까닭>"이면 재지 않�
   const 올림 = await 도구.올리기(공.옵션({ 원본: 로컬, 항목: ['g/index.html'], _쪽재기: 측정, 공개전점검건너뜀: 까닭,
     실행: true, 계획: 넘김.계획, 메시지: 'g 쪽 listbox', 주소: 서버.주소, 기다림: 0.1, 간격: 0.2 }));
   assert.equal(올림.결과, '올림', JSON.stringify({ 이유: 올림.이유, 걸림: 올림.걸림 }));
-  assert.equal(공.og('log', '-1', '--format=%B', 'main').toString().trim(), `g 쪽 listbox\n\n공개 전 점검 건너뜀: ${까닭}`);
+  assert.equal(공.og('log', '-1', '--format=%B', 'main').toString().trim(), `g 쪽 listbox\n\n공개 전 점검 건너뜀: ${까닭}\n\n검수: 깨 보지 않고 나감`);
   // 크롬을 못 띄우는 PC: 막지 않고 「못 잼」을 알린다
   const 못 = await 도구.올리기(공.옵션({ 원본: 공.로컬('빌드2', { 'g/index.html': '<main>또<!--치명:button-name:#go--></main>\n' }), 항목: ['g/index.html'],
     _쪽재기: null, _브라우저열기: async () => { throw new Error('크롬을 못 찾았다 (SYNK_CHROME 으로 경로를 줄 수 있다)'); } }));
@@ -92,7 +92,7 @@ test('공개 전 점검: --공개전점검건너뜀 "<까닭>"이면 재지 않�
   assert.throws(() => 도구.인자읽기(['올리기', 'a=b', '--공개전점검건너뜀', '--실행']), /까닭을 적는다/);
   assert.throws(() => 도구.인자읽기(['올리기', 'a=b', '--공개전점검건너뜀', '  ']), /까닭을 적는다/);
   assert.equal(도구.인자읽기(['올리기', 'a=b', '--공개전점검건너뜀', '의도']).공개전점검건너뜀, '의도');
-  await assert.rejects(원도구.올리기(공.옵션({ 원본: 로컬, 항목: ['g/index.html'], 공개전점검건너뜀: ' ' })), /까닭을 적는다/);
+  await assert.rejects(도구.올리기(공.옵션({ 원본: 로컬, 항목: ['g/index.html'], 공개전점검건너뜀: ' ' })), /까닭을 적는다/);
 });
 
 test('공개 전 점검 읽개: 처음 읽을 때 git cat-file을 띄우고, 닫기는 그 git이 끝난 뒤에 돌아간다(사본 폴더를 쥔 채 동기 일로 넘어가지 않는다)', async (t) => {
@@ -115,16 +115,14 @@ test('공개 전 점검 읽개: 처음 읽을 때 git cat-file을 띄우고, 닫
 test('공개 전 점검: --실행도 push 전에 다시 잰다 — 미리 보기 뒤 걸리면 커밋 · push 없이 걸림', async (t) => {
   const 공 = 새공개본(t, { 'g/index.html': '<main>옛</main>\n' });
   const 로컬 = 공.로컬('빌드', { 'g/index.html': '<main>새</main>\n' });
-  const 후보 = 공.후보폴더();
-  const 입력 = 공.옵션({ 원본: 로컬, 항목: ['g/index.html'], 후보폴더: 후보 });
-  const 미리 = await 원도구.올리기(입력);
+  const 입력 = 공.옵션({ 원본: 로컬, 항목: ['g/index.html'] });
+  const 미리 = await 도구.올리기(입력);
   assert.equal(미리.결과, '미리 보기');
   assert.equal(미리.공개전점검.결과, '통과');
-  const 검수 = await 검수증거({ 저장소: 공.작업, 바탕: 공.바탕, 배포후보: 후보, 폴더: path.join(공.뿌리, 'review') });
   // 그사이 이 PC의 측정이 새 오류를 본다(예: 미리 보기 뒤에 바뀐 판정 · 가끔 나는 오류가 이번엔 남)
   const 막는측정 = async (일) => ({ 주소: 일.주소, 실림: true, 오류: 일.판 === '후보' ? [{ 말: 'TypeError: x', 곳: '', 열쇠: 'TypeError: x', 수: 1 }] : [], 콘솔: [],
     axe: { 좁은: { 어긴것: [] }, 넓은: { 어긴것: [] } }, 문제: null });
-  const r = await 원도구.올리기({ ...입력, 후보폴더: undefined, 실행: true, 계획: 미리.계획, 메시지: 'x', 검수, _쪽재기: 막는측정 });
+  const r = await 도구.올리기({ ...입력, 실행: true, 계획: 미리.계획, 메시지: 'x', _쪽재기: 막는측정 });
   assert.equal(r.결과, '걸림');
   assert.ok(r.걸림.some((x) => x.검사 === '공개 전 점검' && /TypeError: x/.test(x.이유)));
   assert.equal(공.머리(), 공.바탕, '걸리면 push하지 않는다');

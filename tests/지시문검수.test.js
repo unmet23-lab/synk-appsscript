@@ -818,17 +818,6 @@ globalThis.fetch = async (url, init) => {
   assert.match(바닥.말, /모든 Claude 구독 계정과 무료 API 크레딧이 바닥났다/);
 });
 
-test('한도 생략 증거 — GPT와 Claude의 생략 문장은 서로의 자리를 통과시키지 않는다', async () => {
-  const 증명 = await import('../tools/lib/검수증명.mjs');
-  const 증거 = (원문, 종류 = '한도') => ({ 종류, 원문 });
-  const G = 증거(`${증명.GPT한도생략문장} · ${증명.CLAUDE한도생략문장}`), C = 증거(`${증명.CLAUDE한도생략문장} — 구독 2개 한도`);
-  assert.deepEqual([증명.한도생략증거(G), 증명.CLAUDE한도생략증거(G)], [true, false]);
-  assert.deepEqual([증명.한도생략증거(C), 증명.CLAUDE한도생략증거(C)], [false, true]);
-  assert.equal(증명.CLAUDE한도생략증거(증거(C.원문, '로그인')), false);
-  assert.equal(증명.CLAUDE한도생략증거(증거('Claude 한도(quota) — hit your usage limit')), false);
-  // GA4: 가운데에 낀 생략 문장은 생략 증거가 아니다(접두어만)
-  assert.equal(증명.CLAUDE한도생략증거(증거(`Claude 한도(quota) — ${증명.CLAUDE한도생략문장}`)), false);
-});
 test('GB3 지시문검수판.py — 값을 받는 선택 뒤에 다른 선택이 오면 그 이름을 값으로 삼키지 않고 멈춘다', { skip: 건너뜀 }, () => {
   for (const 선택 of ['--출력', '--작성자', '--눈', '--판', '--꾸러미']) {
     const r = 판도구('검수', '없는편', 선택, '--API크레딧안씀');

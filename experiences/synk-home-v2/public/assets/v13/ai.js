@@ -1,0 +1,169 @@
+// /ai/, /en/ai/ 전용: 강의실의 슬라이드, 사무실의 하루, 여섯 역할, 긴 책상
+// 멈춤 단추와 전체 보기 창은 홈과 같은 home-daynight.js가 맡고, 여기서는 그 상태(html의 stopped, watching)를 따른다
+(() => {
+  const root = document.documentElement, $ = (s, el = document) => el.querySelector(s), all = (s, el = document) => [...el.querySelectorAll(s)];
+  const phone = matchMedia('(max-width:560px),(orientation:portrait)');
+  const calm = matchMedia('(prefers-reduced-motion:reduce)');
+  const halted = () => document.hidden || root.classList.contains('stopped') || root.classList.contains('watching');
+  // 멈춰 두었던 움직임을 다시 켜면(again) 손으로 고른 장면에서도 저절로 넘어가기가 이어진다
+  let was = root.classList.contains('stopped');
+  const follow = [], again = [], tell = () => { const now = root.classList.contains('stopped'); if (was && !now) again.forEach((f) => f()); was = now; follow.forEach((f) => f()); };
+  new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', tell);
+  const onStage = (el, fn, margin = '-38% 0px -38% 0px') => new IntersectionObserver(([e]) => fn(e.isIntersecting), { rootMargin: margin }).observe(el);
+  const two = (n) => String(n).padStart(2, '0');
+  // 서울은 한 해 내내 세계 표준시보다 아홉 시간 빠르다
+  const seoul = () => { const d = new Date(Date.now() + 324e5); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+  const jobs = all('.ticks i').map((i) => ({ at: +i.dataset.t, name: i.dataset.n }));
+  const turn = (m) => { let k = jobs.length - 1; for (let i = 0; i < jobs.length; i++) if (jobs[i].at <= m) k = i; return [jobs[k], jobs[(k + 1) % jobs.length]]; };
+
+  const hhmm = (m) => two(Math.floor(m / 60)) + ':' + two(Math.floor(m % 60));
+
+  /* ── 1. 강의실의 스크린에 슬라이드 세 장이 넘어간다. 검은 장이 뜨면 방도 어두워진다 ── */
+  const hall = $('.hall');
+  if (hall) {
+    const set = all('[data-go]', hall), clock = $('time', hall), job = $('[data-h]', hall), stay = [0, 5200, 6200, 5600];
+    let at = 1, timer = 0, here = false, auto = true, ready = document.readyState === 'complete';
+    const run = () => { clearTimeout(timer); if (auto && here && ready && !halted()) timer = setTimeout(() => show(at % 3 + 1), stay[at]); };
+    const show = (n) => { at = n; hall.dataset.at = n; set.forEach((b) => b.setAttribute('aria-pressed', +b.dataset.go === n)); run(); };
+    set.forEach((b) => b.addEventListener('click', () => { auto = false; show(+b.dataset.go); }));
+    const tick = () => { const m = seoul(); clock.textContent = hhmm(m); if (jobs.length) job.textContent = turn(m)[0].name; };
+    tick(); setInterval(tick, 5000);
+    onStage(hall, (on) => { here = on; if (!on) auto = true; run(); });
+    again.push(() => { auto = true; });
+    follow.push(run);
+    if (!ready) addEventListener('load', () => { ready = true; run(); });
+  }
+
+  /* ── 1-2. 사무실의 하루. 영상 한 장이 10분이고(24시간 144장, 초당 24장), 멈춘 자리에는 같은 순간의 큰 그림이 선다.
+        아래 여섯 칸을 누르면 그 시각의 책상으로 다가간다 ── */
+  const wall = $('.wall');
+  if (wall && jobs.length) {
+    const stage = $('.stage', wall), sky = $('.sky', wall), still = $('img.now', sky), film = $('video', sky), bar = $('input', wall), day = $('.day', wall), clock = $('.cap time', wall), name = $('.cap b', wall), back = $('.back', wall), zone = $('.cap .vh', wall);
+    const six = all('.six button', wall), near = all('.near', wall);
+    const DAY = 1440, SEC = 6, FRAMES = 144;
+    let here = false, toured = false, touring = false, held = null, from = 0, last = 0, wrapped = false, shown = -1, wait = 0, want = '';
+    const kind = () => (phone.matches ? 't' : 'w');
+    // 그림마다 폴더가 다르다: data-h에 가로 144장, 세로 144장의 폴더 이름이 열여섯 글자씩 이어져 있다
+    const file = (i) => { const k = kind(), h = sky.dataset.h; return sky.dataset.day + (h ? h.substr(((k === 't' ? 144 : 0) + i) * 16, 16) + '/' : '') + k + '-' + String(i).padStart(3, '0') + '.webp'; };
+    // 시각, 눈금, 지금 하는 일을 한꺼번에 맞춘다. 고른 책상이 있으면 그 이름을 쓴다
+    const paint = (m, pick) => {
+      const slot = Math.floor(m / 10), n = pick ? pick.dataset.n : turn(m)[0].name;
+      day.style.setProperty('--at', (m / DAY).toFixed(4));
+      clock.textContent = pick ? pick.dataset.c : hhmm(m);
+      zone.hidden = !!pick && !/^\d\d:\d\d$/.test(pick.dataset.c);      // 「30분마다」 앞에는 「서울 시각」을 붙여 읽지 않는다
+      if (name.textContent !== n) name.textContent = n;
+      if (slot !== shown) { shown = slot; bar.value = slot; bar.setAttribute('aria-valuetext', (document.documentElement.lang === 'en' ? String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0') + ', ' : Math.floor(m / 60) + '시 ' + Math.floor(m % 60) + '분, ') + n); }
+    };
+    const closer = (k) => { stage.dataset.k = k; near.forEach((p) => p.classList.toggle('on', +p.dataset.k === k)); six.forEach((b) => b.setAttribute('aria-pressed', +b.dataset.k === k)); };
+    const picture = (i, then) => {
+      const u = want = file(i);
+      if (still.getAttribute('src') === u) { if (then) then(); return; }
+      const im = new Image();
+      // 시각을 이어서 옮기면 앞에 부른 그림이 늦게 올 수 있다. 마지막에 고른 그림만 세운다
+      im.onload = () => { if (want !== u) return; still.src = u; if (then) then(); };
+      im.src = u;
+    };
+    const load = () => { const u = film.dataset[kind() === 't' ? 'dayT' : 'dayW']; if (film.dataset.now !== u || film.error) { film.dataset.now = u; film.classList.remove('on'); film.muted = true; film.preload = 'auto'; film.src = u; } };
+    const rest = () => { film.pause(); film.classList.remove('on'); };
+    const lit = (m) => six.forEach((b) => b.classList.toggle('lit', m !== null && Math.abs(+b.dataset.t - m) < 45));
+    // 지금 시각에서 출발해 하루를 한 바퀴 돌고 지금으로 돌아와 멈춘다
+    const step = (t) => {
+      if (!touring) return;
+      // 자리를 옮기는 사이의 장과, 지금 재생하는 자리에서 반 초 넘게 떨어진 앞 장은 버린다
+      if (film.seeking || Math.abs(film.currentTime - t) > 0.5) return;
+      if (t < last - 1) wrapped = true;
+      last = t;
+      if (wrapped && t >= from) { end(); return; }
+      const m = Math.min(DAY - 1, t / SEC * DAY);
+      paint(m); lit(m);
+    };
+    const end = () => { if (touring && !wrapped) toured = false; touring = false; lit(null); const m = seoul(); picture(Math.floor(m / 10), rest); paint(m); };
+    const tour = () => {
+      if (toured || held !== null || !here || halted()) return;
+      load();
+      const go = () => {
+        if (toured || held !== null || !here || halted()) return;
+        toured = touring = true; wrapped = false;
+        from = last = Math.min(SEC - 0.1, Math.max(0.05, (Math.floor(seoul() / 10) + 0.5) / FRAMES * SEC));
+        film.currentTime = from; film.playbackRate = 0.6;
+        film.play().then(() => film.classList.add('on')).catch(() => { touring = false; });
+      };
+      if (film.readyState > 3) go(); else film.addEventListener('canplaythrough', go, { once: true });
+    };
+    if (film.requestVideoFrameCallback) { const tick = (_, f) => { step(f.mediaTime); film.requestVideoFrameCallback(tick); }; film.requestVideoFrameCallback(tick); } else film.addEventListener('timeupdate', () => step(film.currentTime));
+    // 눈금을 밀면 그 시각으로 간다. 놓으면 큰 그림으로 바꾼다
+    const hold = (i) => { touring = false; toured = true; lit(null); held = i; back.hidden = false; film.pause(); };
+    const seek = () => {
+      hold(+bar.value); closer(0); load(); paint(held * 10);
+      const at = () => { film.currentTime = (held + 0.5) / FRAMES * SEC; };
+      if (film.readyState) at(); else film.addEventListener('loadedmetadata', at, { once: true });
+    };
+    // 그 시각의 큰 그림이 먼저 섰으면, 늦게 도착한 영상 장으로 덮지 않는다
+    film.addEventListener('seeked', () => { if (held !== null && stage.dataset.k === '0' && still.getAttribute('src') !== file(held)) film.classList.add('on'); });
+    bar.addEventListener('input', seek);
+    bar.addEventListener('change', () => { const i = held; if (i !== null) picture(i, () => { if (held === i) rest(); }); });
+    const leave = () => { held = null; back.hidden = true; closer(0); end(); };
+    six.forEach((b) => b.addEventListener('click', () => {
+      if (stage.dataset.k === b.dataset.k) { leave(); return; }      // 켜 둔 칸을 다시 누르면 사무실 전체로 돌아간다
+      const i = Math.floor(+b.dataset.t / 10);
+      hold(i); paint(+b.dataset.t, b); closer(+b.dataset.k); picture(i, () => { if (held === i) rest(); });
+      // 휴대폰처럼 무대가 화면 위로 지나가 있으면 다가간 책상이 보이는 자리로 올린다
+      const r = stage.getBoundingClientRect(), nav = $('.pnav'), top = nav ? nav.offsetHeight : 0;
+      if (Math.min(r.bottom, innerHeight) - Math.max(r.top, top) < Math.min(r.height, innerHeight - top) * 0.7) stage.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
+    }));
+    back.addEventListener('click', () => { bar.focus({ preventScroll: true }); leave(); });
+    setInterval(() => { if (held !== null || touring || document.hidden) return; const m = seoul(); paint(m); picture(Math.floor(m / 10)); }, 5000);
+    phone.addEventListener('change', () => { rest(); touring = false; lit(null); if (held === null) { const m = seoul(); picture(Math.floor(m / 10)); paint(m); } else picture(held); });
+    follow.push(() => { if (halted()) { if (touring) end(); } else tour(); });
+    onStage(wall, (on) => { here = on; clearTimeout(wait); if (on) wait = setTimeout(tour, 450); else if (touring) end(); });
+    paint(seoul());
+  }
+
+  /* ── 2. 한 편이 조사부터 회고까지 지나가는 여섯 단계 ── */
+  const crew = $('.crew');
+  if (crew) {
+    const set = all('[data-go]', crew), stay = [0, 4200, 4600, 5400, 8200, 6400, 4800], films = { 3: $('.try video', crew), 5: $('.post video', crew) };
+    let timer = 0, swap = 0, here = false, auto = true;
+    const load = (v) => { if (!v.src || v.error) { v.muted = true; v.preload = 'auto'; v.src = v.dataset.v; } };
+    Object.values(films).forEach((v) => v.addEventListener('playing', () => v.classList.add('on')));
+    const run = () => {
+      clearTimeout(timer);
+      const go = here && !halted(), n = +crew.dataset.at;
+      for (const k in films) { const v = films[k]; if (go && +k === n) { load(v); v.play().catch(() => {}); } else { if (go && +k === n + 1) load(v); v.pause(); } }
+      if (go && auto) timer = setTimeout(() => show(n % 6 + 1), stay[n]);
+    };
+    const show = (n) => {
+      if (films[n] && films[n].readyState) films[n].currentTime = 0;
+      crew.dataset.at = n;
+      set.forEach((b) => b.setAttribute('aria-pressed', +b.dataset.go === n));
+      // 움직임을 줄인 손님에게도 처음 그림과 지적한 자리를 먼저 보인 뒤에 고친 그림으로 바꾼다
+      clearTimeout(swap); crew.classList.toggle('old', calm.matches && n === 4);
+      if (calm.matches && n === 4) swap = setTimeout(() => crew.classList.remove('old'), 4600);
+      run();
+    };
+    set.forEach((b) => b.addEventListener('click', () => { auto = false; show(+b.dataset.go); }));
+    // 키보드로 이 구역에 들어온 손님이 읽는 동안에는 저절로 넘기지 않는다
+    crew.addEventListener('focusin', (e) => { if (auto && e.target.matches(':focus-visible')) { auto = false; run(); } });
+    onStage(crew, (on) => { here = on; if (on) crew.classList.add('seen'); else auto = true; run(); });
+    again.push(() => { auto = true; });
+    follow.push(run);
+  }
+
+  /* ── 3. 고른 수업의 자리로 책상이 미끄러진다 ── */
+  const study = $('.study');
+  if (study) {
+    const rows = all('.cur-row', study), spots = all('.long i', study);
+    // 책상의 자리는 여섯 수업의 차례(--k), 굵은 표시의 자리는 지금 보이는 이름의 차례(--c)다
+    const slide = () => {
+      const k = rows.findIndex((r) => r.getAttribute('aria-current') === 'true'), seen = rows.filter((r) => !r.parentNode.hidden);
+      if (k >= 0) { study.style.setProperty('--k', k); study.style.setProperty('--c', Math.max(0, seen.indexOf(rows[k]))); }
+      rows.forEach((r) => { const i = seen.indexOf(r); r.parentNode.classList.toggle('first', i === 0); r.parentNode.classList.toggle('edge', i >= 0 && i % 3 === 0); });
+    };
+    const eye = new MutationObserver(slide);
+    rows.forEach((r) => { eye.observe(r, { attributes: true, attributeFilter: ['aria-current'] }); eye.observe(r.parentNode, { attributes: true, attributeFilter: ['hidden'] }); });
+    slide();
+    // 책상 위의 물건을 눌러도 그 수업이 열린다. 지금 고른 대상에 없는 수업이면 전체로 넓힌 뒤에 연다
+    spots.forEach((s, k) => s.addEventListener('click', () => { if (!rows[k]) return; if (rows[k].parentNode.hidden) $('#cur-tab-all').click(); rows[k].click(); }));
+  }
+})();

@@ -16,12 +16,12 @@
 @font-face{font-family:'Inter Tight';src:url(/study-abroad/mn/assets/inter-tight-mn.woff2?v=60d43e653f5b) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0400-04FF}
 .apps-short .two{position:relative}
 .apps-short .two:has(a:first-child:hover){border-color:var(--mute)}
-.apps-short .two small{display:flex;flex-wrap:wrap;gap:4px 14px;color:inherit}
+.apps-short .two small{display:flex;flex-wrap:wrap;gap:8px 14px;color:inherit}
 .apps-short .two [lang]{font-family:var(--mix)}
 .apps-short .two a{display:inline;padding:0;border:0;color:var(--mute);transition:color .25s var(--ease)}
 .apps-short .two a::after{content:"";position:absolute;inset:0;border-radius:8px}
 .apps-short .two a+a{position:relative}
-.apps-short .two a+a::after{inset:-8px -10px;border-radius:4px}
+.apps-short .two a+a::after{inset:-4px -7px -8px;border-radius:4px}
 .apps-short .two a:hover,.apps-short .two a:focus-visible{color:inherit}
 .apps-short .two a:focus-visible{outline:0}
 .apps-short .two a:focus-visible::after{outline:2px solid;outline-offset:3px}

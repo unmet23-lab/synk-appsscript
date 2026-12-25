@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 계정낱말 = require('../../lib/댓글DM계정낱말.js');
+const { 계정대응 } = require('../../lib/메타페이지대응.js');
 
 // ───────── 정규화 ─────────
 
@@ -446,12 +447,13 @@ function 채널핸들열쇠(platform, handle) {
   const p = String(platform || '').trim().toLowerCase();
   const 앞 = String(handle || '').normalize('NFKC').trim().toLowerCase()
     // www. · m.은 플랫폼 주소 앞에서만 뗀다. 핸들 「m.synk.mn」의 점은 이름이다(12-18 아스트라 GA6).
-    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
+    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m|mobile)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
   // 슬러그 없는 페이스북 주소(profile.php?id=…)는 id가 이름이다. 쿼리를 지우면 서로 다른 페이지가 한 열쇠로 합쳐진다(12-18 카본 핵심 A2).
-  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞);
+  // 번호만 있는 경로(facebook.com/615…)와 people/이름/번호도 같은 페이지를 가리킨다.
+  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞) || (p === 'facebook' && /^(?:people\/[^/?#]+\/|@)?(\d{8,})\/*(?:[?#]|$)/.exec(앞));
   if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
   const h = 앞.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
-  return p && h && !h.includes('/') && h !== 'profile.php' ? `${p}:${h}` : null;
+  return p && h && !h.includes('/') && !['profile.php', ...(p === 'facebook' ? ['people', 'pages'] : [])].includes(h) ? `${p}:${h}` : null;
 }
 
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
@@ -533,17 +535,24 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   const 낱말 = 계정낱말.읽기(지정낱말 || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
   // 작업실 채널은 채널 열쇠로만 이어지므로, 이어지지 않는 켜진 계정은 조용히 넘기지 않고 회차 보고에 남긴다(12-18 카본 핵심 A1).
   const 못이음 = [];
-  if (낱말.ok) {
+  // 맨 위 칸만 틀린 파일이면 줄은 성하다. 메타 자동화는 그대로 걸려 있으므로 낱말을 계속 거르고, 까닭은 아래에서 남긴다.
+  const 낱말줄 = 낱말.ok ? 낱말.rows : 낱말.성한줄 || [];
+  if (낱말줄.length) {
     const 목록글 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'));
     const 계정목록 = 목록글 && typeof 목록글.accounts === 'object' && 목록글.accounts ? 목록글.accounts : {};
-    for (const r of 낱말.rows) {
-      for (const account of r.accountKeys) {
+    for (const r of 낱말줄) {
+      // 줄에서 빠졌어도 같은 페이지에 이어진 계정이면 자동화가 답한다.
+      for (const account of 계정낱말.페이지계정들(r.accountKeys)) {
         const ws = 계정낱말.계정낱말들([r], account);
         if (!ws.length) continue;
         넣기(account, ws);
         const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
-        const 채널열쇠 = 채널핸들열쇠(목록줄?.platform, 목록줄?.handle);
-        if (채널열쇠) 넣기(채널열쇠, ws); else 못이음.push(account);
+        // 핸들이 없는 페이스북 페이지는 목록에 handle: null과 번호가 든 publicUrl로 적혀 있다. 있는 것 모두로 잇는다.
+        // 작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있다.
+        const 번호들 = 목록줄?.platform === 'facebook' ? [목록줄.pageId, 목록줄.apiPageId, Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null] : [];
+        const 채널열쇠들 = new Set([목록줄?.handle, 목록줄?.publicUrl, ...번호들].map((x) => 채널핸들열쇠(목록줄?.platform, x)).filter(Boolean));
+        for (const k of 채널열쇠들) 넣기(k, ws);
+        if (!채널열쇠들.size) 못이음.push(account);
         const k = keywordsByAccount.get(account) || new Set();
         for (const w of ws) k.add(w);
         keywordsByAccount.set(account, k);
@@ -599,12 +608,13 @@ function dmKeywordsFor(row, dmIndex) {
   return [...out];
 }
 
-/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle }이다. */
+/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle, url }이다.
+ *  핸들이 비었거나 profile.php처럼 이름이 아닐 때만 채널 주소로 찾는다. 핸들이 맞는 채널에 옛 주소가 남아 있어도 남의 낱말을 얹지 않는다. */
 function accountWordsFor(dmIndex, account) {
   const out = new Set();
   const m = dmIndex?.accountWords;
   if (!m || !account) return out;
-  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle)];
+  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle) || 채널핸들열쇠(account.platform, account.url)];
   for (const k of 열쇠들) for (const w of (k && m.get(k)) || []) out.add(w);
   return out;
 }
@@ -681,7 +691,7 @@ function alreadyTriaged(row) {
  * 순서: 자기 댓글 → 이미 답함 → 이미 분류됨 → 강제 에스컬레이션(위험 댓글은 절대 지우지 않고 증거를 남긴다)
  *   → DM 소유(원댓글만 — 게시물이 요청한 키워드 「팔로워 늘리기」를 스팸으로 지우지 않는다, GB2) → 명백한 스팸 · 광고(대댓글 포함, delete_spam)
  *   → 일반 대댓글 → 빈 댓글 · 약한 스팸 신호 → 72시간 창.
- * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
+ * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle, url } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };

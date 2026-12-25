@@ -1,0 +1,47 @@
+/* 상세 쪽의 차례 띠: 첫 화면을 지나면 위에 붙어, 지금 어디인지와 다음 단추를 늘 보인다 */
+:root{--nav:52px}
+@media (max-height:500px){:root{--nav:44px}}
+html{scroll-padding-top:calc(var(--nav) - 1px)}
+.pnav{--f:#0a0a0a;--g:#fff;position:fixed;z-index:40;top:0;left:0;right:0;display:flex;align-items:stretch;height:var(--nav);padding-left:var(--pad);border-bottom:1px solid var(--f);background:var(--g);color:var(--f);font-size:15px;letter-spacing:-.025em;transform:translateY(-101%);visibility:hidden;transition:transform .3s,visibility 0s .3s,background .25s,color .25s,border-color .25s}
+.pnav.on{transform:none;visibility:visible;transition:transform .4s cubic-bezier(.2,.7,.2,1),background .25s,color .25s,border-color .25s}
+.pnav.dark{--f:#fff;--g:#0a0a0a}
+.pnav a{display:flex;align-items:center;white-space:nowrap}
+.pnav .n{font-size:17px;font-weight:800;letter-spacing:-.045em}
+.pnav nav{display:flex;gap:min(2.3vw,32px);margin:0 min(3vw,44px) 0 auto}
+.pnav nav a{position:relative;font-weight:500;padding:0 2px}
+.pnav nav a[aria-current]{font-weight:800}
+.pnav .c{gap:14px;padding:0 26px;background:var(--f);color:var(--g);font-size:16px;font-weight:700;letter-spacing:-.035em;transition:background .25s,color .25s}
+.pnav .c::after{content:'';flex:none;width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.pnav .c[href^="#"]::after{transform:rotate(135deg);margin-top:-5px}
+@media (hover:hover){.pnav nav a:hover{font-weight:800}.pnav .c:hover{background:var(--g);color:var(--f);box-shadow:inset 0 0 0 2px var(--f)}}
+.pnav a:focus-visible{outline-offset:-4px}
+html.watching .pnav{visibility:hidden}
+:lang(en) .pnav{letter-spacing:-.01em}
+:lang(en) :is(.pnav .n,.pnav .c){letter-spacing:-.02em;word-spacing:.06em}
+@media (max-width:1000px){.pnav nav{display:none}.pnav .c{margin-left:auto}}
+@media (max-width:560px){.pnav .c{padding:0 20px}}
+/* 접힌 칸 안의 실습: 두 줄이 되는 답에도 위아래 숨을 두고, 옮겨 가는 링크는 손가락에 맞는 높이로 둔다 */
+.fold .sf .sf-btn{padding-block:11px}
+.fold .sf .sf-link:not(.sf-btn){display:inline-flex;align-items:center;min-height:44px}
+/* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
+@media (max-width:560px),(orientation:portrait){
+  .nw{display:inline-block}
+  .big :is(.nw,.cta,.go),.big .line b,.big .end nav a,.big .hd h2{white-space:normal}
+  .big .top nav{gap:min(18px,4vw);font-size:calc(min(14px,3.7vw)*1.14/var(--tz))}
+  .big .top .logo{flex:none}
+  .big .end .big{font-size:calc(17.6vw*1.15/var(--tz))}
+  .big:lang(en) .end .big{font-size:calc(13.4vw*1.1/var(--tz))}
+  .big .end .mail{white-space:normal;overflow-wrap:anywhere}
+  .pnav .n{font-size:min(17px,18.4px/var(--tz,1))}
+  .pnav .c{font-size:min(16px,17.6px/var(--tz,1))}
+}
+@media (max-width:1000px) and (orientation:landscape){.big .end .big{font-size:calc(6.7vw/var(--tz))}.big .end .mail{font-size:calc(min(7.7vw,16vh)/var(--tz));font-size:calc(min(7.7vw,16svh)/var(--tz))}.big :is(.nw,.cta,.go),.big .line b,.big .end nav a,.big .hd h2{white-space:normal}.big .top nav{font-size:calc(14px*1.14/var(--tz))}.big .top .logo{flex:none}}
+/* 넓은 화면에서는 작은 글씨도 화면을 따라 자란다 */
+@media (min-width:1700px){
+  :root{--nav:clamp(52px,3.1vw,76px)}
+  .pnav{font-size:clamp(15px,.92vw,21px)}
+  .pnav .n,.pnav .c{font-size:clamp(17px,1.05vw,24px)}
+  .fact,.more,.hd,.faq-a,.end nav{font-size:clamp(17px,1.05vw,24px)}
+  .fine,.legal,.foot-bottom,.end .about{font-size:clamp(14px,.86vw,19px)}
+}
+@media print{.pnav{display:none}}

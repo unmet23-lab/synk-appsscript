@@ -5,8 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { 되살리기, 고르기, 막는까닭, 조회명령, 시작명령, 최근기록, 다시돌릴예약 } = require('../tools/크레딧작업/되살리기.js');
-const { 만들기 } = require('../tools/크레딧작업/알림해결.js');
+const { 되살리기, 고르기, 막는까닭, 조회명령, 시작명령, 다시돌릴예약 } = require('../tools/크레딧작업/되살리기.js');
 
 const 지금 = new Date('2026-11-22T20:55:00Z'); // 11-23 05:55 KST
 const 앞 = (분) => new Date(+지금 - 분 * 60000).toISOString(), 뒤 = (시간) => new Date(+지금 + 시간 * 3600000).toISOString();
@@ -229,32 +228,4 @@ test('예약 이름에 명령으로 읽힐 글자가 없다', () => {
   assert.match(글읽기(조회명령()), /\$ErrorActionPreference = 'Stop'/, '조회 오류는 명령 실패로 끝난다');
   assert.doesNotMatch(글읽기(조회명령()), /SilentlyContinue/);
   assert.doesNotMatch(글읽기(조회명령()), /Start-ScheduledTask|Stop-ScheduledTask|Register-|Set-ScheduledTask|Disable-|Enable-|Remove-/, '조회는 읽기만 한다');
-});
-
-test('알림해결은 되살리기를 먼저 하고, 그것이 막혀도 요청을 본다', async () => {
-  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-revive-home-')), 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-revive-room-'));
-  const 실행 = () => ({ code: 0, stdout: '' });
-  let 받은;
-  const 부름 = 만들기({ 집고정: 집, 지금고정: 지금, 되살리기: (x) => { 받은 = x; return { 예약: 'SYNK 매일 백업', 결과: '시작함' }; } });
-  assert.match((await 부름.사전확인({ 방, 실행 })).이유, /기다리는 요청 없음 · 되살리기: SYNK 매일 백업 시작함/);
-  assert.equal(받은.방, 방);
-  assert.equal(받은.실행, 실행);
-  assert.equal(+받은.지금, +지금);
-  const 막힘 = 만들기({ 집고정: 집, 지금고정: 지금, 되살리기: () => { throw new Error('x'); } });
-  assert.match((await 막힘.사전확인({ 방, 실행 })).이유, /기다리는 요청 없음 · 되살리기: 되살리기 오류/);
-  assert.equal((await 만들기({ 집고정: 집, 지금고정: 지금 }).사전확인({ 방, 실행 })).이유, '기다리는 요청 없음', '시험에서는 진짜 예약을 시작하지 않는다');
-});
-
-test('되살린 기록은 이틀 것만 지시문에 들어간다', async () => {
-  const f = 방만들기(고장());
-  되살리기({ ...f, 지금 });
-  fs.writeFileSync(path.join(f.방, '되살리기.json'), JSON.stringify({ 회차: [{ 예약: 'SYNK 미디어 원본 백업', 시각: 앞(50 * 60), 코드: [] }, ...f.장부()] }));
-  assert.deepEqual(최근기록(f.방, 지금).map((x) => x.예약), ['SYNK 매일 백업']);
-  assert.deepEqual(최근기록(path.join(f.방, '없음'), 지금), []);
-  const 작업 = 만들기({ 집고정: f.방 });
-  const 지시 = 작업.지시문({ 항목: [{ id: 'backup-server', 제목: 't' }], 풀린일: [], 만든때: 지금, 기다림끝: 지금, 되살린기록: 최근기록(f.방, 지금), 백업영수증: '영수증 줄', 운영기록: '기록 줄' });
-  assert.match(지시, /기계가 다시 시작하려 한 백업 예약/);
-  assert.match(지시, /11-23 05:55 KST · SYNK 매일 백업 · 결과 시작함 · 까닭 PROCESS_OR_HEARTBEAT_MISSING/);
-  assert.match(지시, /영수증 줄/);
-  assert.match(지시, /기록 줄/);
 });

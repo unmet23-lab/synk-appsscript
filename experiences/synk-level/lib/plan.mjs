@@ -35,9 +35,10 @@ export function fullDay(start, n) {
   for (;;) { if (new Date(t).getUTCDay() !== 0) { k += 1; if (k >= n) return new Date(t).toISOString().slice(0, 10); } t += DAY; }
 }
 
-/** 고를 시험 셋(시작한 날보다 뒤의 가까운 차례)과 저마다의 하루 분량. 권하는 것은 90분 안에 드는 첫 시험이다 */
-export function choicesOf({ now, opens, rounds, left = COURSE.blocks }) {
+/** 고를 시험 셋(시작한 날보다 뒤의 가까운 차례)과 저마다의 하루 분량. 권하는 것은 90분 안에 들고 한국 접수가 끝나지 않은 첫 시험이다. 접수가 끝난 시험도 이미 접수한 사람이 고를 수 있게 셋 안에 그대로 둔다.
+ *  공부는 사는 곳의 날짜(now)로 세지만 접수는 한국 날짜(korea)로 끝난다 */
+export function choicesOf({ now, opens, rounds, left = COURSE.blocks, korea = today() }) {
   const start = startDay(now, opens);
   const list = rounds.filter((r) => r.exam > start).slice(0, 3).map((r) => ({ round: r.round, exam: r.exam, registerStart: r.registerStart, registerEnd: r.registerEnd, ...planOf(start, r.exam, left) }));
-  return { start, list, pick: list.find((r) => r.fits)?.round ?? null };
+  return { start, list, pick: (list.find((r) => r.fits && r.registerEnd >= korea) ?? list.find((r) => r.fits))?.round ?? null };
 }

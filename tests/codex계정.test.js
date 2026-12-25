@@ -281,7 +281,8 @@ const fs = require('fs');
 const home = require('path').basename(process.env.CODEX_HOME || '');
 const 한도 = ${JSON.stringify(한도)};
 const args = process.argv.slice(2);
-const 적기 = (s) => fs.appendFileSync(process.env.FAKE_LOG, s + '\\n');
+const 샌키 = ['OPENAI_API_KEY', 'CODEX_API_KEY'].filter((k) => process.env[k] != null).map((k) => ' ' + k).join('');
+const 적기 = (s) => fs.appendFileSync(process.env.FAKE_LOG, s + 샌키 + '\\n');
 const 창 = ${창.toString()};
 const 장부파일 = require('path').join(process.env.CODEX_BAKE_DIR, '계정.json');
 const 장부고침 = (이름, 고침) => {
@@ -367,6 +368,12 @@ test('⑫ exec — 막히지 않은 보조 계정이 있으면 app-server를 부
   const 열린 = 장부().find((a) => a.이름 === 'open');
   assert.strictEqual(열린.막힘까지, null);
   assert.ok(열린.마지막사용 > 0);
+});
+
+test('⑫-0 구독으로 부르는 codex에는 API 키 변수가 넘어가지 않는다 — exec도 app-server도, 소문자로 적힌 이름도(12-02)', (t) => {
+  const 판 = 실시간판(t, [{ 이름: 'open', 메일: 'openacct@example.com', 막힘까지: 먼날, 막힌때: 1 }], { openai_api_key: 'sk-test-envleak', CODEX_API_KEY: 'sk-test-envleak2' });
+  assert.strictEqual(판.부르기().status, 0);
+  assert.deepStrictEqual(판.차례(), ['app-server open', 'exec open']);
 });
 
 test('⑫-1 exec — 요금제로 막은 계정은 실시간 한도가 열려 보여도 다시 보지 않고 예비로 간다 · 그 뒤 다른 까닭으로 새로 막혔으면 다시 본다(12-19)', (t) => {

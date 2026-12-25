@@ -377,7 +377,7 @@ test('private accounts, credentials and media directives are neutralized',()=>{
 });
 
 
-// 11-25 하루 한 번 모아 보내기: KST 09시 이후 첫 회차가 진단을 부탁하고, 진단이 오거나 120분이 지나면 그때 열린 일만 한 통으로 보낸다.
+// 11-25 하루 한 번 모아 보내기: KST 09시 이후 첫 회차가 그때 열린 일만 한 통으로 보낸다.
 // 알림 초안은 그 한 통이 실제로 나간 뒤에만 거둔다. 묶음 번호는 날짜에서 나오므로 하루에 한 통뿐이다.
 function digestFixture(prefix){
   const home=fs.mkdtempSync(path.join(os.tmpdir(),prefix));
@@ -392,16 +392,12 @@ function digestFixture(prefix){
     if(claim)for(const n of r.notifications){try{fs.writeFileSync(path.join(outbox,n.id+'.claim'),'sent',{flag:'wx'});}catch{continue;}sent.push({...n,day:kst(at(iso)).day});}
     return r;};
   const state=()=>JSON.parse(fs.readFileSync(path.join(folder,'state.json'),'utf8'));
-  const request=()=>{try{return JSON.parse(fs.readFileSync(path.join(folder,'diagnosis/request.json'),'utf8'));}catch{return null;}};
-  // What 「알림해결」 leaves behind: one line per requested item, with the incident it read.
-  const diagnose=(lines,note='')=>{const q=request();fs.writeFileSync(path.join(folder,'diagnosis',q.id+'.json'),JSON.stringify({id:q.id,note,
-    items:q.items.filter(x=>lines[x.id]).map(x=>({id:x.id,'사건':x.incident,...lines[x.id]}))}));};
   // Drafts still waiting for a message (a composed digest is not one).
   const waiting=()=>fs.readdirSync(outbox).filter(x=>/^event-[0-9a-f]{24}\.json$/.test(x)).filter(x=>!fs.existsSync(path.join(outbox,x.slice(0,-5)+'.claim')))
     .map(x=>JSON.parse(fs.readFileSync(path.join(outbox,x),'utf8'))).filter(x=>x.digest?.version!==2);
-  return {home,folder,outbox,ok,bad,box,run,sent,state,request,diagnose,waiting};
+  return {home,folder,outbox,ok,bad,box,run,sent,state,waiting};
 }
-test('one message a day: held until 09:00 KST, asks for a diagnosis, then tells what is still open',async()=>{
+test('one message a day: held until 09:00 KST, then tells what is still open',async()=>{
   const f=digestFixture('synk-digest-');
   f.box.rows=[f.ok('a'),f.ok('b'),f.ok('c'),f.ok('d')];
   await f.run('2026-11-24T15:00:00Z'); // 00:00 KST, baseline
@@ -411,47 +407,40 @@ test('one message a day: held until 09:00 KST, asks for a diagnosis, then tells 
   assert.equal((await f.run('2026-11-24T18:00:00Z')).notifications.length,0,'03:00 KST is held');
   f.box.rows=[f.bad('a','1'),f.bad('b','1'),f.ok('c'),f.bad('d','1')];
   assert.equal((await f.run('2026-11-24T23:55:00Z')).notifications.length,0,'08:55 KST is held');
-  assert.equal((await f.run('2026-11-25T00:05:00Z')).waiting,true,'09:05 KST asks for the diagnosis and waits');
-  assert.deepEqual(f.request().items.map(x=>x.id),['a','b','d'],'c healed before the digest');
-  assert.equal(f.request().id,digestId('2026-11-25'));
-  assert.equal((await f.run('2026-11-25T00:10:00Z')).notifications.length,0,'still waiting');
-  f.diagnose({a:{'원인':'예약 잠금이 남았다','해결':'잠금을 푼다','상태':'확인 필요'},b:{'원인':'계정 저장 공간이 찼다','해결':'Drive를 비운다','상태':'유호님 차례'},d:{'원인':'이미 풀린 일','해결':'-','상태':'확인 필요'}});
-  f.box.rows=[f.bad('a','1'),f.bad('b','1'),f.ok('c'),f.ok('d')]; // d healed while the message waited
-  const out=await f.run('2026-11-25T00:15:00Z');
-  assert.equal(out.notifications.length,1);assert.equal(out.notifications[0].id,digestId('2026-11-25'));
+  f.box.rows=[f.bad('a','1'),f.bad('b','1'),f.ok('c'),f.ok('d')]; // d healed just before the message
+  const out=await f.run('2026-11-25T00:05:00Z');
+  assert.equal(out.notifications.length,1,'09:05 KST sends at once');assert.equal(out.notifications[0].id,digestId('2026-11-25'));
   const text=out.notifications[0].text;
-  assert.match(text,/오늘 확인할 일/);assert.match(text,/a 멈춤[\s\S]*원인: 예약 잠금이 남았다\n  해결: 잠금을 푼다/);
-  assert.match(text,/b 멈춤[\s\S]*해결: Drive를 비운다\n  → 유호님 차례/);assert.doesNotMatch(text,/c 멈춤|d 멈춤|이미 풀린 일|고친 것/);
+  assert.match(text,/오늘 확인할 일\n- a 멈춤\n  확인 필요\n- b 멈춤\n  확인 필요\n\n이 알림의 번호는/);assert.doesNotMatch(text,/c 멈춤|d 멈춤|진단/);
   assert.match(text,new RegExp('/synk_attention '+digestId('2026-11-25').slice(6,14)));
   assert.equal(f.waiting().length,2,'the drafts stay until the message has gone out');
   f.box.rows=[f.bad('a','1'),f.bad('b','1'),f.bad('c','2'),f.ok('d')];
   assert.equal((await f.run('2026-11-25T06:00:00Z')).notifications.length,0,'15:00 KST waits for tomorrow');
   assert.deepEqual(f.waiting().map(x=>x.events.map(e=>e.id).join()),['c'],'the told drafts were withdrawn, the new one waits');
-  await f.run('2026-11-26T00:10:00Z');
-  const next=await f.run('2026-11-26T02:15:00Z'); // no diagnosis came: the hold ends after 120 minutes
-  assert.equal(next.notifications.length,1);assert.match(next.notifications[0].text,/c 멈춤/);assert.match(next.notifications[0].text,/원인 진단은 이번에 오지 않았어요/);
+  const next=await f.run('2026-11-26T00:10:00Z');
+  assert.equal(next.notifications.length,1);assert.match(next.notifications[0].text,/c 멈춤/);
   assert.doesNotMatch(next.notifications[0].text,/a 멈춤/,'yesterday’s items are not repeated');
   await f.run('2026-11-26T02:20:00Z');
   assert.deepEqual(f.waiting(),[],'every draft was told or withdrawn');
   assert.equal(f.sent.length,2,'two days, two messages');
 });
-test('a day with only good news does not wait for a diagnosis, and a day with nothing sends nothing',async()=>{
+test('a day with only good news sends one message, and a day with nothing sends nothing',async()=>{
   const f=digestFixture('synk-digest-good-');
   f.box.rows=[f.ok('a')];
   await f.run('2026-11-24T15:00:00Z');
   f.box.rows=[f.bad('a','1')];
   await f.run('2026-11-24T16:00:00Z');
-  await f.run('2026-11-25T00:05:00Z');f.diagnose({});
-  assert.equal((await f.run('2026-11-25T00:10:00Z')).notifications.length,1,'an empty diagnosis still releases the message');
+  assert.equal((await f.run('2026-11-25T00:05:00Z')).notifications.length,1);
   f.box.rows=[f.ok('a')];
   await f.run('2026-11-25T03:00:00Z');
   const good=await f.run('2026-11-26T00:05:00Z');
   assert.equal(good.notifications.length,1);assert.equal(good.notifications[0].kind,'recovery');assert.match(good.notifications[0].text,/풀린 일\n- a 정상/);
-  assert.equal((await f.run('2026-11-27T00:05:00Z')).digest,true);
+  const nothing=await f.run('2026-11-27T00:05:00Z');
+  assert.equal(nothing.digest,true);assert.equal(nothing.notifications.length,0);
   f.box.rows=[f.bad('a','2')];
-  assert.equal((await f.run('2026-11-27T05:00:00Z')).waiting,undefined,'the round of the 27th is over; this waits for the 28th');
-  assert.equal((await f.run('2026-11-28T00:05:00Z')).waiting,true);
-  assert.equal(f.sent.length,2);
+  assert.equal((await f.run('2026-11-27T05:00:00Z')).notifications.length,0,'the round of the 27th is over; this waits for the 28th');
+  assert.equal((await f.run('2026-11-28T00:05:00Z')).notifications.length,1);
+  assert.equal(f.sent.length,3);
 });
 test('without a digest hour the monitor still alerts at once',async()=>{
   const home=fs.mkdtempSync(path.join(os.tmpdir(),'synk-monitor-nodigest-'));
@@ -467,15 +456,12 @@ test('a message that never went out is composed again the next day from what is 
     await f.run('2026-11-24T15:00:00Z');
     f.box.rows=[f.bad('a','1'),f.ok('b'),f.ok('c')];await f.run('2026-11-24T16:00:00Z');
     f.box.rows=[f.bad('a','1'),f.ok('b'),f.bad('c','1')];await f.run('2026-11-24T17:00:00Z');
-    await f.run('2026-11-25T00:05:00Z'); // 25일 09:05 KST waits for the diagnosis
-    if(how==='killed')assert.equal((await f.run('2026-11-25T02:10:00Z',{claim:false})).notifications.length,1,'composed, but the sender died');
-    f.diagnose({a:{'원인':'어제의 원인','해결':'-','상태':'확인 필요'}});
+    if(how==='killed')assert.equal((await f.run('2026-11-25T00:05:00Z',{claim:false})).notifications.length,1,'composed, but the sender died');
     f.box.rows=[f.bad('a','1'),f.bad('b','1'),f.ok('c')]; // c healed overnight: only a (told by nobody yet) and b remain
     assert.equal((await f.run('2026-11-25T23:00:00Z')).notifications.length,0,'26일 08:00 KST');
     const out=await f.run('2026-11-26T00:05:00Z');
-    assert.equal(out.notifications.length,1,'after a day without its message the next one does not wait');
+    assert.equal(out.notifications.length,1);
     assert.deepEqual(out.notifications[0].digest.items.map(x=>x.id).sort(),['a','b']);
-    assert.doesNotMatch(out.notifications[0].text,/어제의 원인/,'yesterday’s diagnosis is not attached');
     await f.run('2026-11-26T08:00:00Z');
     assert.deepEqual(f.sent.map(x=>x.day),['2026-11-26'],how);assert.deepEqual(f.waiting(),[]);
   }
@@ -484,11 +470,10 @@ test('the same day composes again when the sender died, and never sends twice',a
   const f=digestFixture('synk-digest-again-');
   f.box.rows=[f.ok('a'),f.ok('b')];await f.run('2026-11-24T15:00:00Z');
   f.box.rows=[f.bad('a','1'),f.ok('b')];await f.run('2026-11-24T16:00:00Z');
-  await f.run('2026-11-25T00:05:00Z');
-  await f.run('2026-11-25T02:10:00Z',{claim:false});
+  assert.equal((await f.run('2026-11-25T00:05:00Z',{claim:false})).notifications.length,1);
   f.box.rows=[f.bad('a','1'),f.bad('b','1')];
-  assert.equal((await f.run('2026-11-25T02:15:00Z')).notifications.length,1);
-  assert.equal((await f.run('2026-11-25T02:20:00Z')).notifications.length,0);
+  assert.equal((await f.run('2026-11-25T00:10:00Z')).notifications.length,1);
+  assert.equal((await f.run('2026-11-25T00:15:00Z')).notifications.length,0);
   assert.equal(f.sent.length,1);assert.deepEqual(f.sent[0].digest.items.map(x=>x.id),['a','b']);
   assert.deepEqual(f.waiting(),[]);
 });
@@ -496,11 +481,10 @@ test('a state older than the sender’s claim does not repeat the message',async
   const f=digestFixture('synk-digest-oldstate-');
   f.box.rows=[f.ok('a')];await f.run('2026-11-24T15:00:00Z');
   f.box.rows=[f.bad('a','1')];await f.run('2026-11-24T16:00:00Z');
-  await f.run('2026-11-25T00:05:00Z');
   const before=fs.readFileSync(path.join(f.folder,'state.json'));
-  assert.equal((await f.run('2026-11-25T02:10:00Z')).notifications.length,1);
+  assert.equal((await f.run('2026-11-25T00:05:00Z')).notifications.length,1);
   fs.writeFileSync(path.join(f.folder,'state.json'),before);
-  assert.equal((await f.run('2026-11-25T02:15:00Z')).notifications.length,0);
+  assert.equal((await f.run('2026-11-25T00:10:00Z')).notifications.length,0);
   assert.deepEqual(f.waiting(),[]);assert.equal(f.state().digest.status,'done');
   await f.run('2026-11-26T00:05:00Z');assert.equal(f.sent.length,1);
 });
@@ -510,37 +494,40 @@ test('the digest reports every open item, also the 21st draft',async()=>{
   f.box.rows=ids.map(f.ok);
   await f.run('2026-11-24T15:00:00Z');
   for(let i=0;i<ids.length;i++){f.box.rows=ids.map((id,k)=>k<=i?f.bad(id,'1'):f.ok(id));await f.run(new Date(Date.parse('2026-11-24T15:05:00Z')+i*300000).toISOString());}
-  await f.run('2026-11-25T00:05:00Z');
-  const out=await f.run('2026-11-25T02:10:00Z');
+  const out=await f.run('2026-11-25T00:05:00Z');
   assert.equal(out.notifications[0].digest.items.length,25);assert.match(out.notifications[0].text,/그 밖에 19건/);
 });
-test('the alert number survives a full diagnosis within the 3400 characters that are sent',async()=>{
+test('the alert number survives the longest items and recoveries within the 3400 characters that are sent',async()=>{
   const f=digestFixture('synk-digest-long-');
-  const ids=['a','b','c','d','e','f'];const long=n=>'가'.repeat(n);
-  const bad=id=>({...f.bad(id,'1'),title:id+' '+long(58),detail:long(150)});
-  f.box.rows=ids.map(f.ok);
-  await f.run('2026-11-24T15:00:00Z');
-  f.box.rows=ids.map(bad);
+  const ids=['a','b','c','d','e','f'],healed=['u','v','w','x','y','z'];const long=n=>'가'.repeat(n);
+  const ok=id=>({...f.ok(id),title:id+' '+long(148)}),bad=id=>({...f.bad(id,'1'),title:id+' '+long(148),detail:long(240)});
+  f.box.rows=[...ids,...healed].map(ok);
+  await f.run('2026-11-23T15:00:00Z');
+  f.box.rows=[...ids.map(ok),...healed.map(bad)];
+  await f.run('2026-11-23T16:00:00Z');
+  assert.equal((await f.run('2026-11-24T00:05:00Z')).notifications.length,1,'the second group was told on the 24th');
+  f.box.rows=[...ids.map(bad),...healed.map(ok)];
   await f.run('2026-11-24T16:00:00Z');
-  await f.run('2026-11-25T00:05:00Z');
-  f.diagnose(Object.fromEntries(ids.map(x=>[x,{'원인':long(200),'해결':long(250),'상태':'유호님 차례'}])),long(200));
-  const text=(await f.run('2026-11-25T00:15:00Z')).notifications[0].text;
+  const out=(await f.run('2026-11-25T00:05:00Z')).notifications[0],text=out.text;
+  assert.equal(out.digest.recoveries.length,6);
   assert.ok(text.length<=3400,'길이 '+text.length);
   assert.match(text.slice(0,3400),new RegExp('/synk_attention '+digestId('2026-11-25').slice(6,14)));
-  for(const x of ids)assert.match(text,new RegExp('- '+x+' '),x+' 제목은 남는다');
+  for(const x of [...ids,...healed])assert.match(text,new RegExp('- '+x+' '),x+' 제목은 남는다');
+  const details=text.split('\n').filter(x=>x==='  '+long(240)).length;
+  assert.ok(details>0&&details<ids.length,'다 못 싣는 설명만 뺀다: '+details);
 });
 test('a recovery is told once, waits while its source is broken again, and only after its alert was told',async()=>{
   const f=digestFixture('synk-digest-recover-');
   f.box.rows=[f.ok('a'),f.ok('b'),f.ok('c')];await f.run('2026-11-10T15:00:00Z');
   f.box.rows=[f.bad('a','1'),f.bad('b','1'),f.ok('c')];
-  await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');await f.run('2026-11-12T02:10:00Z');
+  await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');
   assert.equal(f.sent.length,1,'a and b were told on the 12th');
   f.box.rows=[f.ok('a'),f.ok('b'),f.bad('c','1')];
   await f.run('2026-11-12T05:00:00Z'); // both healed in one round
   f.box.rows=[f.bad('a','2'),f.ok('b'),f.bad('c','1')]; // a broke again before the next message
-  await f.run('2026-11-12T22:00:00Z');await f.run('2026-11-13T00:05:00Z');
+  await f.run('2026-11-12T22:00:00Z');
   f.box.rows=[f.bad('a','2'),f.ok('b'),f.ok('c')]; // c healed before anyone heard about it
-  const out=(await f.run('2026-11-13T02:10:00Z')).notifications[0];
+  const out=(await f.run('2026-11-13T00:05:00Z')).notifications[0];
   assert.deepEqual(out.digest.items.map(x=>x.id),['a']);assert.deepEqual(out.digest.recoveries,['b 정상'],'b alone; a is broken again, c was never told');
   f.box.rows=[f.ok('a'),f.ok('b'),f.ok('c')];
   await f.run('2026-11-13T05:00:00Z');
@@ -552,7 +539,7 @@ test('a recovery is told once, waits while its source is broken again, and only 
 test('a source that healed, broke and healed again between two messages is still told as healed',async()=>{
   const f=digestFixture('synk-digest-flap-');
   f.box.rows=[f.ok('a')];await f.run('2026-11-10T15:00:00Z');
-  f.box.rows=[f.bad('a','1')];await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');await f.run('2026-11-12T02:10:00Z');
+  f.box.rows=[f.bad('a','1')];await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');
   f.box.rows=[f.ok('a')];await f.run('2026-11-12T05:00:00Z');
   f.box.rows=[f.bad('a','2')];await f.run('2026-11-12T08:00:00Z');
   f.box.rows=[f.ok('a')];await f.run('2026-11-12T11:00:00Z');
@@ -562,7 +549,7 @@ test('a source that healed, broke and healed again between two messages is still
 test('an alert that was read is closed with a recovery even when a newer untold alert replaced it',async()=>{
   const f=digestFixture('synk-digest-heard-');
   f.box.rows=[f.ok('a')];await f.run('2026-11-10T15:00:00Z');
-  f.box.rows=[f.bad('a','1')];await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');await f.run('2026-11-12T02:10:00Z');
+  f.box.rows=[f.bad('a','1')];await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');
   f.box.rows=[f.bad('a','2')];await f.run('2026-11-12T05:00:00Z'); // a new incident, not told yet
   f.box.rows=[f.ok('a')];await f.run('2026-11-12T08:00:00Z');
   const out=(await f.run('2026-11-13T00:05:00Z')).notifications;
@@ -575,32 +562,31 @@ test('a source missing from the round keeps its newest draft, and every told dra
   const b=f.state().attentionIncidents.b.id,old=f.state().attentionIncidents.a.id;
   f.box.rows=[f.bad('a','2')];await f.run('2026-11-24T20:00:00Z'); // b is not in the round, a fails differently: a second draft
   const a=f.state().attentionIncidents.a.id;assert.notEqual(a,old);assert.equal(f.waiting().length,2);
-  f.box.rows=[];await f.run('2026-11-25T00:05:00Z');
-  const out=(await f.run('2026-11-25T02:10:00Z')).notifications[0];
+  f.box.rows=[];
+  const out=(await f.run('2026-11-25T00:05:00Z')).notifications[0];
   assert.deepEqual(out.digest.items.map(x=>[x.id,x.incident]).sort(),[['a',a],['b',b]]);
-  f.box.rows=[f.bad('a','2'),f.bad('b','1')];await f.run('2026-11-25T05:00:00Z');await f.run('2026-11-26T00:05:00Z');await f.run('2026-11-26T02:10:00Z');
+  f.box.rows=[f.bad('a','2'),f.bad('b','1')];await f.run('2026-11-25T05:00:00Z');await f.run('2026-11-26T00:05:00Z');
   assert.equal(f.sent.length,1,'the same incidents are not told again');assert.deepEqual(f.waiting(),[]);
 });
 test('a source seen healthy leaves a shared draft at once, even while another of it is missing',async()=>{
   const f=digestFixture('synk-digest-shared-');
   f.box.rows=[f.ok('a'),f.ok('b')];await f.run('2026-11-24T15:00:00Z');
   f.box.rows=[f.bad('a','1'),f.bad('b','1')];await f.run('2026-11-24T16:00:00Z'); // one draft with both
-  f.box.rows=[f.ok('a')];assert.equal((await f.run('2026-11-25T00:05:00Z')).waiting,true);
-  assert.deepEqual(f.request().items.map(x=>x.id),['b'],'a is healthy, b is not in the round');
+  f.box.rows=[f.ok('a')];await f.run('2026-11-24T20:00:00Z');
+  assert.deepEqual(f.waiting().map(x=>x.events.map(e=>e.id).join()),['b'],'a is healthy, b is not in the round');
   f.box.rows=[f.bad('b','1')]; // now a is missing: it was already seen healthy
-  const out=(await f.run('2026-11-25T02:10:00Z')).notifications[0];
+  const out=(await f.run('2026-11-25T00:05:00Z')).notifications[0];
   assert.deepEqual(out.digest.items.map(x=>x.id),['b']);
-  await f.run('2026-11-25T02:15:00Z');assert.deepEqual(f.waiting(),[]);
+  await f.run('2026-11-25T00:10:00Z');assert.deepEqual(f.waiting(),[]);
 });
 test('a source is never told as open and as healed in one message',async()=>{
   const f=digestFixture('synk-digest-both-');
   f.box.rows=[f.ok('a'),f.ok('b')];await f.run('2026-11-10T15:00:00Z');
-  f.box.rows=[f.bad('a','1'),f.ok('b')];await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');await f.run('2026-11-12T02:10:00Z');
+  f.box.rows=[f.bad('a','1'),f.ok('b')];await f.run('2026-11-11T20:00:00Z');await f.run('2026-11-12T00:05:00Z');
   f.box.rows=[f.ok('a'),f.bad('b','1')];await f.run('2026-11-12T05:00:00Z');
-  await f.run('2026-11-13T00:05:00Z');
-  f.box.rows=[f.bad('a','2'),f.bad('b','1')];await f.run('2026-11-13T00:10:00Z'); // a broke again while the message waited
+  f.box.rows=[f.bad('a','2'),f.bad('b','1')];await f.run('2026-11-12T22:00:00Z'); // a broke again before the next message
   f.box.rows=[f.bad('b','1')]; // and is not in the sending round
-  const out=(await f.run('2026-11-13T02:10:00Z')).notifications[0];
+  const out=(await f.run('2026-11-13T00:05:00Z')).notifications[0];
   assert.deepEqual(out.digest.items.map(x=>x.id).sort(),['a','b']);assert.deepEqual(out.digest.recoveries,[]);
 });
 test('a draft whose narrowed id was already used still carries its alert',async()=>{
@@ -611,27 +597,16 @@ test('a draft whose narrowed id was already used still carries its alert',async(
   // What the first 11-25 version left behind: the narrowed id was withdrawn into a digest that never went out.
   const used=attentionNotification([{id:'a',attention_fingerprint:a.fingerprint,incident:a.incident,title:'a 멈춤'}]).id;
   fs.writeFileSync(path.join(f.outbox,used+'.claim'),JSON.stringify({status:'suppressed'}));
-  f.box.rows=[f.bad('a','1'),f.ok('b')];await f.run('2026-11-25T00:05:00Z');
-  const out=(await f.run('2026-11-25T02:10:00Z')).notifications[0];
+  f.box.rows=[f.bad('a','1'),f.ok('b')];
+  const out=(await f.run('2026-11-25T00:05:00Z')).notifications[0];
   assert.deepEqual(out.digest.items.map(x=>x.id),['a']);
-  await f.run('2026-11-25T02:15:00Z');assert.deepEqual(f.waiting(),[]);
-});
-test('a diagnosis belongs to the incident it read',async()=>{
-  const f=digestFixture('synk-digest-incident-');
-  f.box.rows=[f.ok('a')];await f.run('2026-11-24T15:00:00Z');
-  f.box.rows=[f.bad('a','1')];await f.run('2026-11-24T16:00:00Z');
-  await f.run('2026-11-25T00:05:00Z');
-  f.diagnose({a:{'원인':'앞 사건의 원인','해결':'-','상태':'확인 필요'}},'둘의 까닭은 하나예요.');
-  f.box.rows=[f.bad('a','2')]; // it failed anew, differently, before the message went out
-  const out=(await f.run('2026-11-25T00:15:00Z')).notifications[0];
-  assert.match(out.text,/a 멈춤/);assert.doesNotMatch(out.text,/앞 사건의 원인|둘의 까닭은 하나/,'neither its lines nor its note');
+  await f.run('2026-11-25T00:10:00Z');assert.deepEqual(f.waiting(),[]);
 });
 test('nothing is composed after 23:00 KST, so a message never crosses midnight',async()=>{
   const f=digestFixture('synk-digest-late-');
   f.box.rows=[f.ok('a')];await f.run('2026-11-24T15:00:00Z');
   f.box.rows=[f.bad('a','1')];
-  assert.equal((await f.run('2026-11-25T12:30:00Z')).waiting,true,'21:30 KST: the PC just woke, then sleeps again');
-  for(const iso of ['2026-11-25T14:30:01Z','2026-11-25T14:59:59Z'])assert.equal((await f.run(iso)).notifications.length,0,iso+': the hold is over, but it is past 23:00');
+  for(const iso of ['2026-11-25T14:00:00Z','2026-11-25T14:59:59Z'])assert.equal((await f.run(iso)).notifications.length,0,iso+': the PC just woke, but it is past 23:00');
   assert.equal((await f.run('2026-11-25T23:59:00Z')).notifications.length,0,'26일 08:59 KST');
   assert.equal((await f.run('2026-11-26T00:05:00Z')).notifications.length,1);
   assert.deepEqual(f.sent.map(x=>x.day),['2026-11-26']);
@@ -641,18 +616,9 @@ test('a state from the first 11-25 version keeps its finished day',async()=>{
   f.box.rows=[f.ok('a')];await f.run('2026-11-24T15:00:00Z');
   const state=f.state();delete state.digest;state.digestDay='2026-11-25';fs.writeFileSync(path.join(f.folder,'state.json'),JSON.stringify(state));
   f.box.rows=[f.bad('a','1')];
-  assert.equal((await f.run('2026-11-25T12:10:00Z')).waiting,undefined,'21:10 KST, after today’s round');
+  assert.equal((await f.run('2026-11-25T12:10:00Z')).notifications.length,0,'21:10 KST, after today’s round');
   assert.equal(f.state().digestDay,undefined);
-  assert.equal((await f.run('2026-11-26T00:05:00Z')).waiting,true);
-});
-test('an unreadable diagnosis file does not stop the collector; the message goes out without it',async()=>{
-  const f=digestFixture('synk-digest-broken-');
-  f.box.rows=[f.ok('a')];await f.run('2026-11-24T15:00:00Z');
-  f.box.rows=[f.bad('a','1')];await f.run('2026-11-24T16:00:00Z');await f.run('2026-11-25T00:05:00Z');
-  fs.writeFileSync(path.join(f.folder,'diagnosis',f.request().id+'.json'),'{ 끊긴 글');
-  assert.equal((await f.run('2026-11-25T00:15:00Z')).notifications.length,0);
-  const out=await f.run('2026-11-25T02:10:00Z');
-  assert.equal(out.notifications.length,1);assert.match(out.notifications[0].text,/원인 진단은 이번에 오지 않았어요/);
+  assert.equal((await f.run('2026-11-26T00:05:00Z')).notifications.length,1);
 });
 // Random days, a sleeping PC, a collector killed between any two writes and a sender that dies before its claim.
 test('random timelines with crashes: one message a day, nothing lost, nothing told twice',async()=>{
@@ -674,7 +640,6 @@ test('random timelines with crashes: one message a day, nothing lost, nothing to
       const r=await (async()=>{try{return await collect({home:f.home,root:f.home,now:new Date(now),readOverview:async()=>({events:f.box.rows}),digestHour:9});}
         catch(error){if(error.message!=='CRASH')throw error;return null;}finally{Object.assign(fs,real);}})();
       for(const n of claim&&r?r.notifications:[]){try{fs.writeFileSync(path.join(f.outbox,n.id+'.claim'),'sent',{flag:'wx'});}catch{continue;}f.sent.push({...n,day:kst(new Date(now)).day});}
-      if(rand()<0.3&&f.request()&&!fs.existsSync(path.join(f.folder,'diagnosis',f.request().id+'.json')))f.diagnose(Object.fromEntries(ids.map(id=>[id,{'원인':'x','해결':'y','상태':'확인 필요'}])));
     };
     await step();
     for(let i=0;i<60;i++){
@@ -703,55 +668,9 @@ test('random timelines with crashes: one message a day, nothing lost, nothing to
   }}finally{fs.fsyncSync=sync;}
 });
 
-// 11-26 알림 고침(무인): 고침 줄은 진단하지 않고, 기록에서 전후를 지어 사건 줄보다 앞에 한 번 싣는다. 고침 줄만 있으면 기다리지 않는다.
-test('an AI fix is told first from its record, is never diagnosed, alone does not wait, and is told once',async()=>{
-  const f=digestFixture('synk-digest-fix-');
-  const rid='202611260930-a1b2c3';
-  const fixRow=(show=true)=>({id:'fix-'+rid,kind:'fix',severity:'info',needs_attention:show,notify_recovery:false,title:'AI가 고쳐 올렸어요 · 팁 적용안 처리 · 실패',detail:'커밋 aaaaaaaa',fingerprint:'f'+show});
-  fs.mkdirSync(path.join(f.folder,'fixes',rid),{recursive:true});
-  fs.writeFileSync(path.join(f.folder,'fixes',rid,'기록.json'),JSON.stringify({version:1,'상태':'올림','제목':'팁 적용안 처리 · 실패','전':'팁 적용안이 빈 값에서 멈췄어요 https://example.com/x','후':'빈 값도 넘겨요',
-    '무엇':'빈 값을 거르는 줄을 더함','커밋':'a'.repeat(40),'전새':{'시험':2,'실패':2},'후시험':{'시험':32,'통과':32},'셈':{'파일':2,'더함':30,'뺌':4},'검수':{'셈':{P0:0,P1:0,P2:1,P3:0}},'바이트같음':true}));
-  f.box.rows=[f.ok('a')];
-  await f.run('2026-11-24T15:00:00Z');
-  f.box.rows=[f.ok('a'),fixRow()];
-  await f.run('2026-11-24T16:00:00Z');
-  const out=await f.run('2026-11-25T00:05:00Z');
-  assert.equal(f.request(),null,'nothing to diagnose');
-  assert.equal(out.notifications.length,1,'sent at once');
-  const text=out.notifications[0].text;
-  assert.match(text,/오늘 확인할 일\n- AI가 고쳐 올렸어요 · 팁 적용안 처리 · 실패\n  전에는: 팁 적용안이 빈 값에서 멈췄어요 → 이제는: 빈 값도 넘겨요 \(AI 설명\)/);
-  // AI가 쓴 말은 줄마다 「(AI 설명)」, 잰 줄에는 셈과 커밋만(GPT alert-fix-20261126 GA17)
-  assert.match(text,/\n  바꾼 것: 빈 값을 거르는 줄을 더함 \(AI 설명\)\n  잰 것: 새 시험 2개가 고치기 전 2개 실패, 고친 뒤 32\/32 통과 · GPT 검수 P0·P1 0건 · P2 1건 · 파일 2개\(\+30 −4\) · 커밋 aaaaaaaa\n/);
-  assert.match(text,/되돌리려면 Claude 세션에 「알림 고침 aaaaaaaa 되돌려」라고 말씀해 주세요/);
-  assert.doesNotMatch(text,/https?:|원인 진단은 이번에 오지 않았어요/,'no links from the model, no missing-diagnosis line');
-  // The next day another item opens: only it is diagnosed, and the fix is not told again.
-  f.box.rows=[f.bad('b','1'),fixRow()];
-  await f.run('2026-11-25T05:00:00Z');
-  assert.equal((await f.run('2026-11-26T00:05:00Z')).waiting,true);
-  assert.deepEqual(f.request().items.map(x=>x.id),['b']);
-  f.diagnose({b:{'원인':'x','해결':'y','상태':'확인 필요'}});
-  const next=await f.run('2026-11-26T00:10:00Z');
-  assert.match(next.notifications[0].text,/b 멈춤/);
-  assert.doesNotMatch(next.notifications[0].text,/AI가 고쳐 올렸어요/);
-  // Three days on the row turns quiet and tells no recovery.
-  f.box.rows=[f.bad('b','1'),fixRow(false)];
-  assert.equal((await f.run('2026-11-26T03:00:00Z')).notifications.length,0);
-  assert.equal(f.state().attentionObserved['fix-'+rid],undefined);
-});
-test('a fix that was tried but not pushed is one line with its reason',()=>{
-  const home=fs.mkdtempSync(path.join(os.tmpdir(),'synk-fix-text-'));
-  const rid='202611260930-b2c3d4';
-  fs.mkdirSync(path.join(home,'fixes',rid),{recursive:true});
-  fs.writeFileSync(path.join(home,'fixes',rid,'기록.json'),JSON.stringify({version:1,'상태':'못 고침','제목':'팁 적용안 처리 · 실패','까닭':'검수: GPT 검수 A 묶음을 받지 못했다(생략)'}));
-  const {digestText,fixReports}=require('../tools/hermes-synk/monitor.cjs');
-  const items=[{id:'fix-'+rid,title:'x',incident:'i'}];
-  const text=digestText({id:digestId('2026-11-26'),items},null,fixReports(home,items));
-  assert.match(text,/- AI가 고쳐 보았지만 올리지 않았어요 · 팁 적용안 처리 · 실패\n  까닭: 검수: GPT 검수 A 묶음을 받지 못했다\(생략\)/);
-  fs.rmSync(home,{recursive:true,force:true});
-});
 
-// 12-01 공간 지킴이가 오래된 git 유지 잠금을 치운 줄(notice-*)은 알리기만 한다: 진단을 묻지 않고, 혼자면 기다리지 않고, 한 번만 싣는다.
-test('a notice is told as its own line, is never diagnosed, alone does not wait, and is told once',async()=>{
+// 12-01 공간 지킴이가 오래된 git 유지 잠금을 치운 줄(notice-*)은 알리기만 한다: 한 번만 싣고, 풀림 알림은 없다.
+test('a notice is told as its own line, and is told once',async()=>{
   const f=digestFixture('synk-digest-notice-');
   const id='notice-git-lock-20261201050000';
   const notice=(show=true)=>({id,kind:'notice',severity:'info',needs_attention:show,notify_recovery:false,
@@ -761,40 +680,24 @@ test('a notice is told as its own line, is never diagnosed, alone does not wait,
   f.box.rows=[f.ok('a'),notice()];
   await f.run('2026-11-30T16:00:00Z');
   const out=await f.run('2026-12-01T00:05:00Z');
-  assert.equal(f.request(),null,'nothing to diagnose');
-  assert.equal(out.notifications.length,1,'sent at once');
+  assert.equal(out.notifications.length,1);
   assert.match(out.notifications[0].text,/오늘 확인할 일\n- 공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요\n  공용 작업본 \.git\/objects\/maintenance\.lock · 13시간 남아 있었음 · 도는 git 정리 없음\n/);
-  assert.doesNotMatch(out.notifications[0].text,/원인 진단은 이번에 오지 않았어요|그 밖에/);
-  // The next day another item opens: only it is diagnosed, and the notice is not told again.
+  assert.doesNotMatch(out.notifications[0].text,/그 밖에/);
+  // The next day another item opens: the notice is not told again.
   f.box.rows=[f.bad('b','1'),notice()];
   await f.run('2026-12-01T05:00:00Z');
-  assert.equal((await f.run('2026-12-02T00:05:00Z')).waiting,true);
-  assert.deepEqual(f.request().items.map(x=>x.id),['b']);
-  f.diagnose({b:{'원인':'x','해결':'y','상태':'확인 필요'}});
-  const next=await f.run('2026-12-02T00:10:00Z');
+  const next=await f.run('2026-12-02T00:05:00Z');
+  assert.deepEqual(next.notifications[0].digest.items.map(x=>x.id),['b']);
   assert.doesNotMatch(next.notifications[0].text,/git 유지 잠금/);
   // Three days on the row turns quiet and tells no recovery.
   f.box.rows=[f.bad('b','1'),notice(false)];
   assert.equal((await f.run('2026-12-04T06:00:00Z')).notifications.length,0);
   assert.equal(f.state().attentionObserved[id],undefined);
 });
-// A notice next to an open item: the notice is told first, and only the item asks for and gets its diagnosis.
-test('a notice next to an open item does not take the missing-diagnosis note',()=>{
-  const {digestText,fixReports}=require('../tools/hermes-synk/monitor.cjs');
-  const items=[{id:'notice-git-lock-20261201050000',title:'공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요',detail:'d',incident:'i'}];
-  const alone=digestText({id:digestId('2026-12-01'),items},null,fixReports(os.tmpdir(),items));
-  assert.doesNotMatch(alone,/원인 진단은 이번에 오지 않았어요/);
-  const both=[...items,{id:'b',title:'b 멈춤',incident:'j'}];
-  const text=digestText({id:digestId('2026-12-01'),items:both},null,fixReports(os.tmpdir(),both));
-  assert.match(text,/오늘 확인할 일\n- 공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요\n  d\n- b 멈춤/);
-  assert.match(text,/원인 진단은 이번에 오지 않았어요/);
-});
-
-// 11-26 GA16: 멈춤 줄만 있는 묶음은 진단을 묻지 않았으니 「원인 진단은 이번에 오지 않았어요」를 붙이지 않는다.
-test('a stopped AI fix alone is told as its own line without the missing-diagnosis note',()=>{
-  const {digestText,fixReports}=require('../tools/hermes-synk/monitor.cjs');
-  const items=[{id:'fix-stopped',title:'AI 알림 고침이 멈췄어요',detail:'올린 고침이 되돌려졌어요 · 새 고침을 하지 않아요',incident:'i'}];
-  const text=digestText({id:digestId('2026-11-26'),items},null,fixReports(os.tmpdir(),items));
-  assert.match(text,/오늘 확인할 일\n- AI 알림 고침이 멈췄어요\n  올린 고침이 되돌려졌어요 · 새 고침을 하지 않아요\n/);
-  assert.doesNotMatch(text,/원인 진단은 이번에 오지 않았어요|그 밖에/);
+test('a notice next to open items is told first, outside their six-line cap',()=>{
+  const {digestText}=require('../tools/hermes-synk/monitor.cjs');
+  const notice={id:'notice-git-lock-20261201050000',title:'공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요',detail:'d',incident:'i'};
+  const open=Array.from({length:7},(_,i)=>({id:'b'+i,title:'b'+i+' 멈춤',incident:'j'+i}));
+  const text=digestText({id:digestId('2026-12-01'),items:[...open,notice]});
+  assert.match(text,/오늘 확인할 일\n- 공간 지킴이가 오래 남은 git 유지 잠금을 치웠어요\n  d\n- b0 멈춤\n- b1 멈춤\n- b2 멈춤\n- b3 멈춤\n- b4 멈춤\n- b5 멈춤\n그 밖에 1건/);
 });
