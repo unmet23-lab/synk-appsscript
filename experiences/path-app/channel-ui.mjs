@@ -256,7 +256,7 @@ export function renderUpcoming(view) {
   const knownRow = () => {
     const d = { kind: 'day', start: known.day }, st = dateStatus(d, T.now);
     const left = leftText(st, T);
-    return `<li class="sx-dayrow"><div class="sx-dayrow-btn">${dayBox(d, st, T)}<span class="sx-day-main"><b>${esc(known.say)}</b><small>${esc(spanText(d, T))}</small></span><span class="sx-dleft${near(st) ? ' is-near' : ''}"><span aria-hidden="true">${esc(left.shown)}</span><span class="sr-only">${esc(left.said)}</span></span></div><span class="sx-changed"><button type="button" class="sx-link sm" data-action="meUndo" data-id="results">${esc(known.undo)}</button></span></li>`;
+    return `<li class="sx-dayrow"><div class="sx-dayrow-btn">${dayBox(d, st, T)}<span class="sx-day-main"><b>${esc(known.say)}</b><small>${esc(spanText(d, T))}</small></span><span class="sx-dleft${near(st) ? ' is-near' : ''}"><span aria-hidden="true">${esc(left.shown)}</span><span class="sr-only">${esc(left.said)}</span></span></div><span class="sx-changed"><button type="button" class="lk" data-action="meUndo" data-id="results">${esc(known.undo)}</button></span></li>`;
   };
   const rows = upcoming.map((r) => [dueDay(r.date), row(r)]);
   if (known) { const at = rows.findIndex(([day]) => day > known.day); rows.splice(at < 0 ? rows.length : at, 0, [known.day, knownRow()]); }

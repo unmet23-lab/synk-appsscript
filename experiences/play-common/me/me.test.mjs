@@ -83,6 +83,7 @@ test('유학 앱에서 온 것은 함께 쓰기를 끄시면 상자에서 사라
   const tab = { 'synk-path-study-v1': JSON.stringify({ v: 1, owner: 'guest', topik: 2, fundsWon: 9000000 }) }, at = phone({}, { tab }), raw = () => at().localStorage.getItem('synk.me.v1');
   const cost = start('cost', at()); assert.ok(!raw().includes('9000000')); assert.ok(!raw().includes('grade|path'));
   cost.share(true); assert.equal(cost.seat('한국어 급수').value, 2);
+  const own = phone(); start('path', own()).pick('grade', 4); assert.equal(own().localStorage.length, 0); start('path', own()).pick('lang', 'en'); assert.equal(start('cost', own()).lang(), 'en'); // 여쭙기 전에는 고르신 말만 적는다
   start('path', at()).pick('lang', 'en'); cost.share(false); assert.ok(!raw().includes('9000000') && !raw().includes('grade|path')); assert.equal(start('cost', at()).lang(), 'en');
 });
 

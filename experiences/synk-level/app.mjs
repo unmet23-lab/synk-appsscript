@@ -511,6 +511,7 @@ function plan() {
   if (!kept || (held && held.blocks !== kept.blocks)) choose(picked); // 처음 온 사람에게는 권하는 시험을 적어 두고, 고른 시험이 있으면 남은 날에 맞춰 분량만 고친다
   // 고른 시험이 지났으면(over) 지났다고 말하고 다음 시험을 가리켜 둔다. 사람이 고르거나 공부로 갈 때 적는다
   const last = kept && !held ? examOf(kept.round) : null, over = Boolean(kept) && !held && !(last >= now);
+  const begun = Boolean(done.length || store.get().now); // 처음 시작하실 때는 가리켜 둔 시험 날로 정하신 것이다. 그날을 다른 앱도 안다
   // 시험 날에는 아직 지난 것이 아니다. 오늘이 시험 날이라고 말하고, 다음 시험은 사람이 고를 때만 적는다
   const note = picked.tight ? T('plan_tight', { date: dayOf(picked.exam, ui.lang) }) : last && last <= now ? T(over ? 'plan_past' : 'plan_exam_day', { date: dayOf(last, ui.lang) }) : null;
   season(seasonOf(picked.exam));
@@ -531,7 +532,7 @@ function plan() {
   return {
     fill: () => { if (!kept) wonder({ '볼 시험': (v) => rows.some((r) => r.fits && r !== picked && r.exam === v) }, () => { store.set({ plan: null }); draw(); place(); }); },
     body: [top, note ? h('p', { class: 'fine tight' }, note) : null, exams, ui.mine?.round === picked.round ? because(ui.mine.hint, () => pickOne(best)) : null, h('button', { type: 'button', class: 'link', 'aria-haspopup': 'dialog', onclick: () => openBasis(picked, start) }, T('plan_info_h'), icon('next')), says],
-    dock: course.open ? [button(T(done.length || store.get().now ? 'plan_go' : 'plan_start'), () => { if (over) choose(picked); goTo('today'); }), quietLink(T('plan_mock'), PLACES.mock())]
+    dock: course.open ? [button(T(begun ? 'plan_go' : 'plan_start'), () => { if (over) choose(picked); if ((over || !begun) && ui.mine?.round !== picked.round) me?.pick('exam', picked.exam); goTo('today'); }), quietLink(T('plan_mock'), PLACES.mock())]
       : [go(T('plan_notify'), PLACES.reserve('level-plan', 'world')), quietLink(T('plan_mock'), PLACES.mock())],
   };
 }

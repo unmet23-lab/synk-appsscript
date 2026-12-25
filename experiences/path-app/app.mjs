@@ -505,7 +505,7 @@ function notices(quiet = false, noFlash = false) {
   storageError = accSt.error?.code === 'LOCAL_STORAGE_UNAVAILABLE';
   const guestStore = storageError && !accSt.signedIn;
   const plainGuest = !accSt.signedIn && !accSt.error;
-  let h = guestStore || (quiet && plainGuest) ? '' : (renderAccountNotice(accSt, state.lang) || '');
+  let h = guestStore || (quiet && plainGuest) ? '' : (renderAccountNotice({ ...accSt, shared: !!me?.sharing() }, state.lang) || '');
   if (hidesSavedStatus() && h.includes('data-state="saved"')) h = '';
   if (blocked) h += `<div class="notice error" role="alert"><p>${t('blocked')}</p><div class="actions"><button type="button" class="secondary" data-action="reset">${t('reset')}</button></div></div>`;
   h += `<div id="store-note" class="notice error" role="status"${storageError ? '' : ' hidden'}><span>${esc(VT('t.storeFail'))}</span>${guestStore ? ` <button type="button" class="text-button" data-action="accountRetry">${accL('다시 시도', 'Retry')}</button>` : ''}</div>`;
@@ -630,7 +630,7 @@ ${sec(t('tools'), t('offSub'), `<p class="meta">${t('toolsLead')}</p>${toolRows(
 function profile() {
   const g = goalById(state.primaryGoal);
   const accSt = session.status();
-  return head(t('profileTitle'), '', '', t('profileT2')) + renderAccountPanel(accSt, state.lang, { pendingBackup: !!pendingBackup && !!accSt.canConfirmBackup && pendingBackup.owner === ownerKey(), useRemote: !!pendingBackup?.useRemote }) + `<div class="settings">
+  return head(t('profileTitle'), '', '', t('profileT2')) + renderAccountPanel({ ...accSt, shared: !!me?.sharing() }, state.lang, { pendingBackup: !!pendingBackup && !!accSt.canConfirmBackup && pendingBackup.owner === ownerKey(), useRemote: !!pendingBackup?.useRemote }) + `<div class="settings">
 <section class="settings-group"><h2>${t('goal')}</h2><p>${g ? esc(pick(g.label)) : t('none')}</p><button type="button" class="btn-line" data-action="changeGoal">${t('changeGoal')}</button></section>
 <section class="settings-group"><h2 id="me-loc-h">${esc(VT('me.where'))}</h2><select id="me-loc" class="select" data-action="loc" aria-labelledby="me-loc-h">${['abroad', 'korea', 'unknown'].map((v) => `<option value="${v}"${(state.location || 'unknown') === v ? ' selected' : ''}>${esc(VT(`me.${v}`))}</option>`).join('')}</select></section>
 <section class="settings-group"><h2 id="me-lang-h">${t('lang')}</h2><div class="seg" role="group" aria-labelledby="me-lang-h">${[['ko', '한국어'], ['en', 'English']].map(([id, nm]) => `<button type="button" data-action="setLang" data-id="${id}" aria-pressed="${(state.lang === 'en') === (id === 'en')}" lang="${id}">${nm}</button>`).join('')}</div></section>

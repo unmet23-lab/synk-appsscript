@@ -32,14 +32,14 @@ function fakeForm(html){
 }
 
 // home.openPanel()은 지금 열린 판의 종류('' = 닫힘)를 돌려준다(brand-opening/home.mjs와 같다). prepare: 학습 호스트 준비(시험이 끼어들 자리).
-function setup({reading='reads',saved=null,position=worldPosition,prepare=async()=>{},speakingPractice=null}={}){
+function setup({reading='reads',saved=null,position=worldPosition,prepare=async()=>{},speakingPractice=null,synk=null}={}){
  const storage=memory(),panels=[],toasts=[],launched=[];let form=null,kind='';
  const progress=createLifeProgress({storage,now:()=>AT});
  if(reading)progress.setHangulReading(reading,{via:'question'});
  if(saved)progress.updateLearningProfile({consent:true,expectedRevision:progress.learningProfile().profile.revision,values:saved});
  const home={updateStudy(){},toast:message=>toasts.push(message),openPanel:()=>kind,closePanel(){kind='';if(form)form.isConnected=false;},
   showPanel(title,html,options){panels.push({title,html,options});kind=options?.type||'panel';if(form)form.isConnected=false;form=options?.type==='world-study'?fakeForm(html):null;}};
- const target={localStorage:storage,document:{querySelector:selector=>selector==='#world-study-form'?form:null},addEventListener(){},removeEventListener(){}};
+ const target={localStorage:storage,document:{querySelector:selector=>selector==='#world-study-form'?form:null},addEventListener(){},removeEventListener(){},...(synk?{__synkWorldMe:{me:synk}}:{})};
  const education=createWorldEducation({home,getProgress:()=>progress,engine:worldLearning,createPlan:createWorldLearningPlan,position,target,prepare,speakingPractice,
   launchGame:id=>launched.push(['game',id]),startLesson:id=>launched.push(['lesson',id]),startReview:id=>launched.push(['review',id])});
  return {education,progress,home,panels,toasts,launched,form:()=>form,goal:()=>panels.filter(p=>p.options?.type==='world-study').at(-1),plan:()=>panels.filter(p=>p.options?.eyebrow==='MY WEEK').at(-1)};
@@ -99,6 +99,20 @@ test('저장 스위치를 켜지 않고 누르면 저장하지 않고, 켜고 �
   assert.match(plan,/life-poster-sub">TOPIK II</,'계획 머리에 고른 시험');assert.match(plan,/data-plan-next/,'지금 할 것');
   assert.equal(form.isConnected,false,'목표 창은 닫혔다');assert.deepEqual(s.toasts,[],'계획이 열리면 저장 알림은 따로 띄우지 않는다');
  }finally{s.education.dispose();}
+});
+
+test('다른 SYNK 앱에서 정하신 시험 날은 골라만 두고 까닭을 보이며, 저장하셔야 적히고 그 앱도 안다',async()=>{
+ const told=[],synk={seat:slot=>slot==='시험일'?{value:'2026-11-15',why:()=>'LEVEL에서 정하신 시험 날이에요',undo(){}}:null,words:()=>({undo:'원래대로'}),pick:(what,value)=>told.push([what,value])};
+ const s=setup({synk});
+ try{
+  await s.education.examLink('topik2');const form=s.form();
+  assert.deepEqual([form.elements.examMonth.value,form.elements.examDay.value],['2026-11','15']);assert.match(s.goal().html,/data-study-known>LEVEL에서 정하신 시험 날이에요 <button[^>]*>원래대로</);
+  assert.equal(s.progress.learningProfile().profile.status,'new');assert.deepEqual(told,[],'열기만으로는 어디에도 적지 않는다');
+  form.elements.consent.checked=true;form.submit();await until(()=>s.plan(),'이번 주 계획');
+  assert.equal(s.progress.learningProfileValues().examDate,'2026-11-15');assert.deepEqual(told,[['aim','exam'],['exam','2026-11-15']]);
+ }finally{s.education.dispose();}
+ const set=setup({synk,saved:{reasons:['exam'],primaryReason:'exam',examType:'topik2',examDate:'2027-04-11'}});
+ try{set.education.open();assert.deepEqual([set.form().elements.examMonth.value,set.form().elements.examDay.value],['2027-04','11'],'여기서 정하신 날이 먼저다');assert.doesNotMatch(set.goal().html,/data-study-known/);}finally{set.education.dispose();}
 });
 
 test('이미 TOPIK II를 목표로 저장한 사람은 목표 창 없이 이번 주 계획이 열리고, 기록은 그대로다',async()=>{

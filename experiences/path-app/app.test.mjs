@@ -38,6 +38,7 @@ import * as viewData from './view-data.mjs';
 import { viewText } from './view-text.mjs';
 import { findEvidence } from './evidence.mjs';
 import { splitProgramName } from './home-feed.mjs';
+import { start as startMe } from '../play-common/me/me.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
 // provides only element parsing, selectors, live input values and event bubbling;
@@ -169,7 +170,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null, href = null } = {}) {
+async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, vrLocalStorage = null, href = null, synk = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -291,6 +292,7 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     navigator: { language: 'ko' },
     sessionStorage: storage,
     ...(vrLocalStorage ? { localStorage: vrLocalStorage } : {}),
+    ...(synk ? { SynkMe: synk } : {}),
     URL: TestURL, Blob,
     confirm: message => { confirmations.push(message); if (confirmHook) confirmHook(); return confirmation; },
     setTimeout: (callback, delay = 0) => { if (delay === 30) callback(); else timers.push({ callback, delay }); return timers.length; },
@@ -716,6 +718,26 @@ test('편집이 막힌 계정에서도 내 조건은 쓸 수 있고, 저장이 �
   assert.equal(blocked.record(STUDY_KEY), undefined);
   assert.match(blocked.root.querySelector('.sx-store').textContent, /저장할 수 없어서 지금 화면에서만 기억해요/);
   assert.equal(blocked.root.querySelector('#sx-grade').value, '75', '화면 안에서는 넣은 값을 기억한다');
+});
+
+test('함께 쓰기를 켜신 동안에만 급수를 다른 SYNK 앱에 알리고, 저장 글도 그때만 바뀌며, 끄시면 지운다', async t => {
+  const cells = new Map(), local = { get length() { return cells.size; }, key: i => [...cells.keys()][i] ?? null, getItem: k => cells.get(k) ?? null, setItem: (k, v) => { cells.set(k, String(v)); }, removeItem: k => { cells.delete(k); } };
+  const me = app => startMe(app, { localStorage: local, navigator: { languages: ['ko-KR'] } }), told = () => [...cells].filter(([k, v]) => k.startsWith('synk.me.') && v.includes('|path|')).length;
+  const cond = async () => { const app = await boot(t, { synk: { start: me } }); app.setStatusOverride({ ...app.session.status(), configured: true, error: null }); app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]'); return app; };
+  const pick = (app, v) => app.click('studySet', `[data-key="topik"][data-id="${v}"]`), store = app => app.root.querySelector('.sx-store').textContent;
+
+  const alone = await cond(); pick(alone, 4);
+  assert.equal(told(), 0, '여쭙기 전에는 이 탭 밖에 적지 않는다');
+  assert.match(store(alone), /이 탭에만 저장돼요/); assert.match(pageText(alone), /자료는 이 탭에만 저장되며/);
+
+  me('cost').share(true);
+  const shared = await cond(); pick(shared, 5);
+  assert.equal(me('cost').seat('한국어 급수').value, 5);
+  assert.match(store(shared), /이 기기의 다른 SYNK 앱에서도 쓰이고/); assert.match(pageText(shared), /다른 SYNK 앱과 함께 쓰는 것만 이 기기에 남고/); assert.doesNotMatch(pageText(shared), /이 탭에만 저장/);
+
+  shared.click('nav', '[data-page="profile"]'); shared.click('meShare');
+  assert.equal(told(), 0, '끄시면 이 앱이 알린 것을 지운다');
+  assert.match(pageText(shared), /자료는 이 탭에만 저장되며/);
 });
 
 test('실제 과정이 있으면 공개판에도 대학 탭이 나오고 예시는 어디에도 나오지 않는다', async t => {

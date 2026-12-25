@@ -568,7 +568,9 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const reason=values.primaryReason||values.reasons?.[0]||'';
   const scoped=progress.status().scoped,consentName=t(scoped?'goal.consent.account':'goal.consent.device');
   // 시험 칸: 지금 값과, 시험일이 지났으면 「시험은 어땠어요?」(다음 목표 묻기).
-  const now=Date.now(),examDate=typeof values.examDate==='string'?values.examDate:'',month=examDate.slice(0,7),day=examDate.length>7?String(Number(examDate.slice(8))):'';
+  // 시험일을 아직 정하지 않으셨으면 다른 SYNK 앱에서 정하신 날을 골라만 둔다(world-me.js). 저장을 누르셔야 적힌다.
+  const me=target.__synkWorldMe?.me??null,known=position?.exam&&!values.examDate?me?.seat('시험일')??null:null;
+  const now=Date.now(),examDate=typeof values.examDate==='string'?values.examDate:known?.value||'',month=examDate.slice(0,7),day=examDate.length>7?String(Number(examDate.slice(8))):'';
   const past=position?.exam&&examDate?position.exam.examPhase(examDate,now).phase==='past':false;
   const months=examMonths(now);if(month&&!months.some(([value])=>value===month))months.unshift([month,formatDate(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5))-1,15)-KST,{year:'numeric',month:'long'})]);
   const gradeOptions=[...EXAM_GRADES.topik1,...EXAM_GRADES.topik2].map(n=>[String(n),t('goal.exam.grade.n',{n})]);
@@ -579,7 +581,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
     <fieldset class="study-group"><legend>${t('goal.exam.type')}</legend><div class="study-pills study-wrap">${radios('examType',EXAM_TYPES.map(id=>[id,t(`goal.exam.type.${id}`)]),values.examType||'')}</div></fieldset>
     <fieldset class="study-group" data-study-grade${['topik1','topik2'].includes(values.examType)?'':' hidden'}><legend>${t('goal.exam.grade')}</legend><div class="study-pills study-wrap">${radios('targetGrade',[['',t('goal.exam.none')],...gradeOptions],values.targetGrade?String(values.targetGrade):'',id=>id&&gradeType(id)!==values.examType?` data-grade-type="${gradeType(id)}" hidden`:id?` data-grade-type="${gradeType(id)}"`:'')}</div></fieldset>
     ${speakingRow}
-    <fieldset class="study-group"><legend>${t('goal.exam.date')}</legend><div class="study-date"><select name="examMonth" aria-label="${escape(t('goal.exam.month'))}"><option value="">${t('goal.exam.none')}</option>${months.map(([value,label])=>`<option value="${value}"${value===month?' selected':''}>${escape(label)}</option>`).join('')}</select><select name="examDay" aria-label="${escape(t('goal.exam.day'))}"><option value="">${t('goal.exam.dayUnknown')}</option>${Array.from({length:31},(_,i)=>String(i+1)).map(n=>`<option value="${n}"${n===day?' selected':''}>${escape(t('goal.exam.day.n',{n}))}</option>`).join('')}</select></div><p class="study-exam-hint">${t('goal.exam.dateNote')}</p></fieldset>
+    <fieldset class="study-group"><legend>${t('goal.exam.date')}</legend><div class="study-date"><select name="examMonth" aria-label="${escape(t('goal.exam.month'))}"><option value="">${t('goal.exam.none')}</option>${months.map(([value,label])=>`<option value="${value}"${value===month?' selected':''}>${escape(label)}</option>`).join('')}</select><select name="examDay" aria-label="${escape(t('goal.exam.day'))}"><option value="">${t('goal.exam.dayUnknown')}</option>${Array.from({length:31},(_,i)=>String(i+1)).map(n=>`<option value="${n}"${n===day?' selected':''}>${escape(t('goal.exam.day.n',{n}))}</option>`).join('')}</select></div><p class="study-exam-hint">${t('goal.exam.dateNote')}</p>${known?`<p class="study-exam-hint" data-study-known>${escape(known.why(currentLang()))} <button type="button" class="quiet-button">${escape(me.words(currentLang()).undo)}</button></p>`:''}</fieldset>
     <fieldset class="study-group"><legend>${t('goal.exam.mode')}</legend><div class="study-pills study-wrap">${radios('examMode',EXAM_MODES.map(id=>[id,t(`goal.exam.mode.${id}`)]),values.examMode||'')}</div></fieldset>
     <fieldset class="study-group"><legend>${t('goal.exam.weekly')}</legend><div class="study-pills study-wrap">${radios('weeklyMinutes',[['',t('goal.exam.none')],...EXAM_WEEKLY.map(n=>[n,t(`goal.exam.weekly.${n}`)])],values.weeklyMinutes?String(values.weeklyMinutes):'')}</div></fieldset>
    </section>`:'';
@@ -617,7 +619,11 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
    if(grade){grade.hidden=!['topik1','topik2'].includes(type);
     for(const pill of grade.querySelectorAll('[data-grade-type]')){const show=pill.dataset.gradeType===type;pill.hidden=!show;const input=pill.querySelector('input');if(!show&&input?.checked){input.checked=false;grade.querySelector('input[value=""]').checked=true;}}}
   };
-  form.addEventListener('change',event=>{if(['reason','examType','examMonth'].includes(event.target?.name))sync();});sync();
+  form.addEventListener('change',event=>{if(['reason','examType','examMonth'].includes(event.target?.name))sync();if(['examMonth','examDay'].includes(event.target?.name))knownLine?.remove();});sync();
+  const knownLine=form.querySelector('[data-study-known]');
+  knownLine?.querySelector('button').addEventListener('click',()=>{known.undo();form.elements.examMonth.value=form.elements.examDay.value='';knownLine.remove();sync();form.elements.examMonth.focus();});
+  // 저장하신 이유와 시험일을 다른 SYNK 앱도 안다. 달만 정하신 시험일은 적지 않고, 지우신 날은 거기서도 비운다.
+  const tell=(reason,date)=>{if(reason!==(stored.primaryReason||stored.reasons?.[0]||''))me?.pick('aim',reason||null);if(date!==(stored.examDate??null)&&(!date||date.length===10))me?.pick('exam',date);};
   const valid=()=>{check();if(progress!==getProgress()||!form.isConnected)throw Error('설정을 다시 열어 주세요.');};
   // after: 저장한 뒤 갈 곳(주소로 연 창의 「저장하고 시작하기」만 넘긴다). 없으면 처음 실행은 다음 연습, 그 밖에는 저장 알림.
   const run=async(operation,after=null)=>{if(busy)return;busy=true;form.querySelectorAll('button').forEach(b=>b.disabled=true);try{valid();const afterWrite=operation();boardExam=null;revision=progress.learningProfile().profile.revision;let afterWriteFailure;try{if(typeof afterWrite==='function')afterWrite();}catch(error){afterWriteFailure={error};}await progress.flush();valid();if(progress.learningProfile().profile.status!=='skipped'){await prepare();valid();try{await target.SYNKLearningHost?.ready?.();}catch{/* the save still goes to this device */}valid();if(applyPreferences({explicit:true})===false)throw Error('도움 방식을 저장하지 못했어요. 잠시 뒤 다시 저장해 주세요.');}refresh();if(afterWriteFailure)throw afterWriteFailure.error;home.closePanel();if(after)await after();else if(continueAfter)await next();else home.toast(t('goal.saved'));}catch(error){if(form.isConnected)status.textContent=tMessage(error.message)||t('goal.retry');}finally{busy=false;if(form.isConnected)form.querySelectorAll('button').forEach(b=>b.disabled=false);}};
@@ -635,7 +641,8 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   // 저장 스위치가 둘(말하기 평가 · 기억하기)이라 이름으로 찾는다.
   form.addEventListener('submit',event=>{event.preventDefault();if(!form.elements.consent.checked){status.textContent=t('goal.needConsent',{name:consentName});form.elements.consent?.focus?.();return;}
    const reason=form.elements.reason.value,minutes=Number(form.elements.minutes.value);
-   void run(()=>{progress.updateLearningProfile({consent:true,expectedRevision:revision,values:{reasons:reason?[reason]:null,primaryReason:reason||null,goal:null,support:form.elements.support.value,explanation:form.elements.explanation.value,...examValues(reason)},today:{...(minutes?{minutes}:{}),audio:form.elements.audio.value}});return()=>saveSpeaking(reason);},
+   const chosen=examValues(reason);
+   void run(()=>{progress.updateLearningProfile({consent:true,expectedRevision:revision,values:{reasons:reason?[reason]:null,primaryReason:reason||null,goal:null,support:form.elements.support.value,explanation:form.elements.explanation.value,...chosen},today:{...(minutes?{minutes}:{}),audio:form.elements.audio.value}});tell(reason,chosen.examDate);return()=>saveSpeaking(reason);},
     // 주소로 연 창의 「저장하고 시작하기」: 시험을 고른 채 저장했으면 이번 주 계획, 학생이 이유를 시험 밖으로 바꿨으면 첫 실행처럼 다음 연습.
     // 계획을 띄우지 못하면(그사이 다른 판을 열었거나 계획이 없음) 저장 알림만, 그사이 계정이 바뀌어 이 화면이 닫혔으면 아무것도.
     preset?async()=>{if(!position.exam.examInfo(progress.learningProfileValues()))return next();
@@ -645,7 +652,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   // 처음 온 사람의 「건너뛰기」: 주소로 연 창도 단추가 「저장하고 시작하기」라 첫 실행 창처럼 건너뛴 뒤 다음 연습을 연다.
   form.querySelector('[data-study-skip]').addEventListener('click',()=>{if(profile.status==='new')void run(()=>progress.clearLearningProfile({mode:'skip',expectedRevision:revision}),preset?next:null);else home.closePanel();});
   // 목표를 지우면 이 기기의 말하기 선택도 끈다(끄기만 하면 다시 켤 때 그대로 둔다).
-  form.querySelectorAll('[data-study-clear]').forEach(button=>button.addEventListener('click',()=>void run(()=>{progress.clearLearningProfile({mode:button.dataset.studyClear,expectedRevision:revision});return()=>{if(button.dataset.studyClear==='delete'&&speakingChosen())speakingCall('choose',owner,false);};})));
+  form.querySelectorAll('[data-study-clear]').forEach(button=>button.addEventListener('click',()=>void run(()=>{progress.clearLearningProfile({mode:button.dataset.studyClear,expectedRevision:revision});if(button.dataset.studyClear==='delete')tell('',null);return()=>{if(button.dataset.studyClear==='delete'&&speakingChosen())speakingCall('choose',owner,false);};})));
  }
  // 주소의 ?exam=topik1|topik2(10-22, 메일·신청 페이지의 무료 연습 링크 — 앱 셸이 첫 실행을 마치고 들어온 뒤 한 번 부른다):
  // 그 시험을 이미 목표로 저장한 사람은 이번 주 계획(계획을 세우지 못하면 목표 창), 아니면 그 시험을 채워 둔 학습 목표 창. 묻지 않고 저장하지 않는다.

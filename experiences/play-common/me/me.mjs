@@ -24,7 +24,7 @@ import { rounds } from './values.mjs';
 const PLACE = 'synk.me.v1', NOW = `${PLACE}:now`, PAUSE = 30 * 60000;
 export const SESSION = 'sb-qiwxeddwwnzkwalpsuty-auth-token'; // SYNK ID가 로그인을 남기는 칸. 누구신지만 보고 다른 것은 읽지 않는다
 const FREE = tables.axes.filter((a) => a.cross === 'free').map((a) => a.id);
-// 유학 앱은 적으신 것이 그 탭에만 남는다고 약속한다. 함께 쓰기를 켜신 동안에만 상자에 적고(앱이 sharing()을 보고 적는다), 끄시면 상자에서 지운다
+// 유학 앱은 적으신 것이 그 탭에만 남는다고 약속한다. 함께 쓰기를 켜신 동안에만 상자에 적고, 끄시면 상자에서 지운다. 고르신 말처럼 어디서나 통하는 것만 늘 적는다
 const TAB = ['path'];
 const here = globalThis.document?.currentScript?.src; // 카드의 모양과 글꼴은 이 파일 옆에 있다
 
@@ -86,12 +86,13 @@ function begin(app, win) {
 
   let filled; const fill = () => { filled = fit(app, tables, desk.box(), now()); };
   fill(); // 채우는 것이 먼저, 여셨다고 적는 것이 나중이다. 거꾸로 하면 며칠 만에 오셨는지가 늘 0이 된다
-  const did = (e) => { desk.change((b) => note(b, tables, { at: now(), ...e, app })); };
-  const doc = win.document, fresh = !visits()[app];
+  const shut = () => TAB.includes(app) && desk.box().open?.v !== true;
+  const did = (e) => { if (!shut() || (e.act === 'pick' && FREE.includes(e.what))) desk.change((b) => note(b, tables, { at: now(), ...e, app })); };
+  const doc = win.document, fresh = !shut() && !visits()[app];
   if (fresh) { did({ act: 'open' }); keep({ ...visits(), [app]: { ms: 0, last: now() } }); }
   if (doc) {
     let since = doc.hidden ? null : now();
-    const stop = () => { if (since === null) return; const all = visits(), x = all[app] ?? { ms: 0 }; all[app] = { ms: x.ms + now() - since, last: now() }; since = null; keep(all); };
+    const stop = () => { if (since === null) return; const all = visits(), x = all[app] ?? { ms: 0 }; all[app] = { ms: x.ms + now() - since, last: now() }; since = null; if (!shut()) keep(all); };
     doc.addEventListener('visibilitychange', () => { if (doc.hidden) stop(); else since ??= now(); });
     win.addEventListener('pagehide', stop); win.addEventListener('pageshow', () => { if (!doc.hidden) since ??= now(); });
   }
