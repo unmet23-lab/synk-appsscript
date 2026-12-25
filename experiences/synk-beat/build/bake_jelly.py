@@ -1,19 +1,27 @@
 # 길을 따라오는 우윳빛 젤리를 굽는다. 젖은 잉크 바닥에 비친 모습까지 한 장에 담고, 다가오며 내려다보는 기울기가 달라지는 만큼 네 번 나눠 굽는다.
 #   node experiences/synk-games/bake.mjs experiences/synk-beat/build/bake_jelly.py -- <나갈 폴더> <이름,…|전부> [샘플=128] [배율=1]
-# 이름: <기울기>-<눌림>-<빛>  기울기 = 36, 31, 27, 23(도)  눌림 = 0, 1, 2  빛 = top(위와 앞의 무대빛), back(뒤에 걸린 종이의 빛), glow(누를 때 밑에서 켜지는 빛), mask(젤리가 가리는 자리)
-# 단위는 줄 하나의 너비다. 옆으로는 빛이 달라지지 않아 화면이 가운데를 늘려 넓은 젤리로 쓰고, 윗면을 깊이로 늘려 긴 젤리로 쓴다. 덩이의 뼈대는 synk-level/press/blender/bake_press.py에서 가져왔다.
-# 재질은 겉이 살짝 거친 유리 안에 우유처럼 뿌연 속을 채운 것이다. 겉에만 우윳빛을 칠하면 사기 단추로 보인다(2026-12-25에 넷을 구워 견줬다).
+# 이름: <너비>-<기울기>-<눌림>-<빛>  너비 = one(줄 하나), two(줄 둘. 두 줄 화면의 젤리와 후렴 첫 박의 큰 젤리)  기울기 = 36, 31, 27, 23(도)  눌림 = 0, 1, 2
+#       빛 = top(위와 앞의 무대빛), back(뒤에 걸린 종이의 빛), glow(누를 때 밑에서 켜지는 빛), mask(젤리가 가리는 자리)
+# 단위는 줄 하나의 너비다. 화면은 가운데를 늘려 더 넓은 젤리로 쓰고, 윗면을 깊이로 늘려 긴 젤리로 쓴다. 덩이의 뼈대는 synk-level/press/blender/bake_press.py에서 가져왔다.
+# 재질은 겉이 젖은 유리 안에 우유를 옅게 푼 속을 채운 것이다. 속이 진하면 비누나 알약으로 보이고, 옅으면 유리가 된다. 끝이 반원이어도 알약이 되니 모서리를 세우고, 윗면을 조금 일렁이게 해서 창의 윤기가 물결처럼 휘게 한다(2026-12-25에 열넷을 구워 견줬다).
 import bpy, bmesh, sys, math, os, time
 from mathutils import Vector
 
 ARG = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(ARG[0]); SPP = int(ARG[2]) if len(ARG) > 2 else 128; SCALE = float(ARG[3]) if len(ARG) > 3 else 1.0
 os.makedirs(OUT, exist_ok=True)
-A, B, H, C, R, PW, DOME = .455, .345, .40, .31, .235, 2.35, .045     # 반 너비, 반 깊이, 높이, 모서리 둥글기, 어깨 둥글기, 모서리의 각진 정도, 부른 배
-MILK = dict(density=9.0, forward=.35, rough=.07)        # 속의 진하기, 앞으로 흩는 정도, 겉의 거칠기
-FRAME = (-.70, .70, -.80, .70); UNIT = 300              # 화면에 담는 자리(바닥 한가운데가 0,0)와 한 단위의 점
+WIDE = {'one': .455, 'two': .955}                       # 반 너비
+B, H, C, R, PW, DOME, TAPER, WAVE = .345, .44, .23, .165, 2.6, .045, .07, .008      # 반 깊이, 높이, 모서리 둥글기, 어깨 둥글기, 모서리의 각진 정도, 부른 배, 위로 좁아지는 정도, 윗면의 일렁임
+MILK = dict(density=3.2, forward=.62, rough=.03)        # 속의 진하기, 앞으로 흩는 정도, 겉의 거칠기
+UNIT = 300                                              # 한 단위의 점. 화면에 담는 자리는 반 너비에 .245를 더한 데까지, 아래로 .80, 위로 .70(바닥 한가운데가 0,0)
+A = WIDE['one']; FRAME = (-.70, .70, -.80, .70)
+
+
+def size(name):
+    global A, FRAME
+    A = WIDE[name]; FRAME = (-A - .245, A + .245, -.80, .70)
 PRESS = {'0': 0.0, '1': .5, '2': 1.0}
-ALL = [f'{e}-0-{k}' for e in (36, 31, 27, 23) for k in ('top', 'back', 'mask')] + ['36-0-glow'] + [f'36-{p}-{k}' for p in (1, 2) for k in ('top', 'back', 'glow', 'mask')]
+ALL = [f'{w}-{n}' for w in WIDE for n in [f'{e}-0-{k}' for e in (36, 31, 27, 23) for k in ('top', 'back', 'mask')] + ['36-0-glow'] + [f'36-{p}-{k}' for p in (1, 2) for k in ('top', 'back', 'glow', 'mask')]]
 
 
 def lin(h):
@@ -52,14 +60,16 @@ def pad(press):
         belly = (.012 + .060 * press) * math.sin(math.pi * min(1, k * 1.04)) ** 1.2 + .030 * press       # 눌린 만큼 옆으로 밀려난다
         gx = max(abs(x) - (A - C), 0) / C; gy = max(abs(y) - (B - C), 0) / C; g = math.hypot(gx, gy) or 1; w = min(1.0, (gx ** PW + gy ** PW) ** (1 / PW)) ** 2
         q = max(0.0, 1 - z / .07); foot = 1 - .055 * q * q; ox, oy = max(0.0, 1 - (abs(x) / A) ** 2.4), max(0.0, 1 - (abs(y) / B) ** 2.4)      # 바닥에 닿는 데는 살짝 말려 들어가고 한가운데는 봉긋하다
-        v.co = ((x + math.copysign(belly * gx / g * w, x)) * foot, (y + math.copysign(belly * gy / g * w, y)) * foot, max(z + DOME * k * k * ox * oy * (1 - .9 * press), 0) + .0015)
+        X, Y = (x + math.copysign(belly * gx / g * w, x)) * foot, (y + math.copysign(belly * gy / g * w, y)) * foot; thin = TAPER * k ** 1.3 * (1 - .6 * press); X -= math.copysign(thin * min(1, abs(X) / .3) * .5, X); Y *= 1 - thin
+        roll = WAVE * k * k * (math.sin(X * 5.1 + 1.0) + .6 * math.sin(X * 9.7 + Y * 4 + 2.2) + .5 * math.sin(Y * 8.3 + .7)) * (1 - .5 * press)
+        v.co = (X, Y, max(z + DOME * k * k * ox * oy * (1 + .35 * press) + roll, 0) + .0015)          # 눌려도 배는 남는다. 판판해지면 창이 윗면을 통째로 덮어 흰 딱지가 된다
     for f in fine.polygons: f.use_smooth = True
     return o
 
 
 def scene(el, press, kind):
     bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; col = sc.collection
-    o = pad(press); m = bpy.data.materials.new('jelly'); m.use_nodes = True; nt = m.node_tree; b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); o.data.materials.append(m); out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
+    o = pad(press); only = bpy.data.collections.new('only'); only.objects.link(o); m = bpy.data.materials.new('jelly'); m.use_nodes = True; nt = m.node_tree; b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED'); o.data.materials.append(m); out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
     if kind == 'mask':
         e = nt.nodes.new('ShaderNodeEmission'); nt.links.new(e.outputs[0], out.inputs[0])
     else:
@@ -74,18 +84,13 @@ def scene(el, press, kind):
     wd = bpy.data.worlds.new('w'); sc.world = wd; wd.use_nodes = True; bg = next(n for n in wd.node_tree.nodes if n.type == 'BACKGROUND'); bg.inputs[1].default_value = 0
     if kind == 'top':                                            # 위에서 내려오는 넓은 빛과 앞에서 받치는 약한 빛. 어깨에 긴 창이 하나 비친다
         a = window(.6, 5.2, 2.6, 1700, (0, 0, .2)); c = window(-5.5, 2.6, 1.6, 420, (0, 0, .2)); a.visible_glossy = True; c.visible_glossy = False
-        for at, size, watt in (((-3.7, 2.3, 4.6), (2.6, 1.7), 520), ((3.6, 3.2, 3.0), (.6, 1.3), 60)):                  # 왼쪽 어깨에 창 하나가 또렷이 비친다. 겉에만 비치고 속은 밝히지 않는다. 화면이 늘이지 않는 왼쪽과 오른쪽 끝에만 앉는다
-            l = bpy.data.lights.new('g', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = size; l.energy = watt; w = bpy.data.objects.new('g', l); col.objects.link(w); w.location = at; w.rotation_euler = (Vector((0, 0, .2)) - w.location).to_track_quat('-Z', 'Y').to_euler(); w.visible_camera = w.visible_diffuse = w.visible_transmission = w.visible_volume_scatter = False
+        for at, wide, watt in (((-1.5, 4.6, 3.6), (4.6, 1.05), 640), ((3.1, 4.6, 3.6), (.62, 1.05), 90), ((-3.9, 1.2, 3.4), (.7, 1.5), 130), ((3.9, 2.2, 2.6), (.4, 1.2), 40)):      # 뒤쪽 어깨에 긴 창 하나와 짧은 창 하나가 또렷이 비친다. 겉에만 비치고 속은 밝히지 않으며 바닥에는 비치지 않는다
+            l = bpy.data.lights.new('g', 'AREA'); l.shape = 'RECTANGLE'; l.size, l.size_y = wide; l.energy = watt; w = bpy.data.objects.new('g', l); col.objects.link(w); w.location = at; w.rotation_euler = (Vector((0, 0, .2)) - w.location).to_track_quat('-Z', 'Y').to_euler(); w.visible_camera = w.visible_diffuse = w.visible_transmission = w.visible_volume_scatter = False; w.light_linking.receiver_collection = only
     elif kind == 'back':                                         # 뒤에 걸린 흰 종이 한 장
         window(8.0, 3.6, 6.4, 3000, (0, 0, .5))
     elif kind == 'glow':
-        put(fb, 'Emission Color', (1, 1, 1, 1)); tc = fm.node_tree.nodes.new('ShaderNodeTexCoord'); sp = fm.node_tree.nodes.new('ShaderNodeSeparateXYZ'); fm.node_tree.links.new(tc.outputs['Object'], sp.inputs[0])
-        mt = fm.node_tree.nodes.new('ShaderNodeMath'); mt.operation = 'ABSOLUTE'; fm.node_tree.links.new(sp.outputs['Y'], mt.inputs[0]); mr = fm.node_tree.nodes.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHSTEP'; fm.node_tree.links.new(mt.outputs[0], mr.inputs['Value'])
-        for k, x_ in {'From Min': B * .97, 'From Max': B * .60, 'To Min': 0, 'To Max': 1}.items(): mr.inputs[k].default_value = x_
-        mx = fm.node_tree.nodes.new('ShaderNodeMath'); mx.operation = 'ABSOLUTE'; fm.node_tree.links.new(sp.outputs['X'], mx.inputs[0]); mq = fm.node_tree.nodes.new('ShaderNodeMapRange'); mq.interpolation_type = 'SMOOTHSTEP'; fm.node_tree.links.new(mx.outputs[0], mq.inputs['Value'])
-        for k, x_ in {'From Min': A * .97, 'From Max': A * .70, 'To Min': 0, 'To Max': 1.9}.items(): mq.inputs[k].default_value = x_
-        mm_ = fm.node_tree.nodes.new('ShaderNodeMath'); mm_.operation = 'MULTIPLY'; fm.node_tree.links.new(mr.outputs[0], mm_.inputs[0]); fm.node_tree.links.new(mq.outputs[0], mm_.inputs[1])
-        fm.node_tree.links.new(mm_.outputs[0], fb.inputs['Emission Strength'])   # 젤리가 딛은 자리만 켜진다
+        me = bpy.data.meshes.new('lamp'); rim = [(x * .955, y * .955, .006) for x, y in outline(.012 - .034 * press)]; me.from_pydata(rim, [], [tuple(range(len(rim)))]); lo = bpy.data.objects.new('lamp', me); col.objects.link(lo)      # 젤리가 딛은 자리 그대로 켜진다. 가장자리까지 빛이 닿아야 갈색 테가 생기지 않는다
+        lm = bpy.data.materials.new('lamp'); lm.use_nodes = True; le = lm.node_tree.nodes.new('ShaderNodeEmission'); le.inputs[1].default_value = .85; lm.node_tree.links.new(le.outputs[0], next(n for n in lm.node_tree.nodes if n.type == 'OUTPUT_MATERIAL').inputs[0]); me.materials.append(lm)
     sc.render.engine = 'CYCLES'; pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'OPTIX'; pr.get_devices()
     for q in pr.devices: q.use = q.type == 'OPTIX'
     cy = sc.cycles; cy.device = 'GPU'; cy.samples = 32 if kind == 'mask' else SPP; cy.use_adaptive_sampling = True; cy.adaptive_threshold = .008; cy.use_denoising = kind != 'mask'; cy.denoiser = 'OPENIMAGEDENOISE'
@@ -98,4 +103,4 @@ def scene(el, press, kind):
 
 
 for n in (ALL if ARG[1] == '전부' else ARG[1].split(',')):
-    t = time.time(); el, p, kind = n.split('-'); sc = scene(float(el), PRESS[p], kind); sc.render.filepath = os.path.join(OUT, n + '.exr'); bpy.ops.render.render(write_still=True); print('구움', n, round(time.time() - t, 1), flush=True)
+    t = time.time(); w, el, p, kind = n.split('-'); size(w); sc = scene(float(el), PRESS[p], kind); sc.render.filepath = os.path.join(OUT, n + '.exr'); bpy.ops.render.render(write_still=True); print('구움', n, round(time.time() - t, 1), flush=True)

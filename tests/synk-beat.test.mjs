@@ -71,6 +71,30 @@ for (const { id, song, own } of songs) {
     const first = song.notes.find((n) => !song.lines[n[4]].talk && n[4] > said[0][1])[1]; for (const n of talk.filter((x) => x.t < first)) { run.advance(n.t - .01); run.press(n.lane, n.t); run.release?.(n.lane, n.t + .1); } const r = result(run, song, c, own, 20); assert.deepEqual(r.items, []); assert.equal(r.keep.full, 0);
   });
 
+  test(`${id}: 두 줄은 손을 따라 낱말, 두 글자, 한 글자로 촘촘해지고, 긴 젤리는 길게 부르는 글자에만 쓴다`, () => {
+    const [slow, normal, fast] = ['slow', 'normal', 'fast'].map((hand) => chart(song, { lanes: 2, hand }).notes.filter((n) => n.right !== false && n.part !== 'talk')); assert.ok(slow.length < normal.length && normal.length < fast.length, `${slow.length}, ${normal.length}, ${fast.length}`);
+    const two = average(normal.map((n) => n.at.length)); assert.ok(two > 1.3 && two < 2.3, `보통의 젤리 하나에 담긴 글자 ${two}`); assert.ok(average(fast.map((n) => n.at.length)) < 1.2);
+    for (const way of ways) {
+      const c = chart(song, way), name = JSON.stringify(way), long = c.notes.filter((n) => n.kind === 'hold'); assert.ok(long.length <= c.notes.length / 8, `${name} 긴 젤리 ${long.length} / ${c.notes.length}`);
+      const doors = [...c.notes.filter((n) => n.charge).map((n) => n.charge), ...c.tiles.map((s) => s.from)]; for (const h of long) for (const d of doors) if (h.t < d) assert.ok(h.end < d - .17, `${name} 「${h.text}」를 누르는 손이 ${d}초까지 비지 않는다`);
+    }
+  });
+
+  test(`${id}: 떼창은 낱말마다 한 번 고르고, 맞히면 남은 글자를 어느 줄로나 이어 치고, 틀리면 남은 글자도 불리지 않는다`, () => {
+    for (const way of ways.filter((w) => w.word > 0)) {
+      const c = chart(song, way), name = JSON.stringify(way), calls = c.notes.filter((n) => n.part === 'recall'); assert.ok(calls.length, name);
+      for (const s of c.tiles) { const said = s.text.filter(Boolean); assert.ok(said.length > 1 && new Set(said).size === said.length, `${name} 떼창 젤리 ${s.text}`); }
+      calls.forEach((n, i) => { if (i) assert.ok(n.t - calls[i - 1].t >= .42, `${name} ${calls[i - 1].text}와 ${n.text}를 고르는 사이가 짧다`); });
+      const lead = calls.find((n) => c.notes.some((m) => m.follow === n.k)); if (!lead) continue; const rest = c.notes.filter((m) => m.follow === lead.k);
+      const go = (letter) => { const run = createRun(c); run.advance(lead.t - .01); run.press(0, lead.t, letter); const got = rest.map((m) => run.press(way.lanes - 1, m.t).type); run.advance(rest.at(-1).t + 1); return [got, rest.flatMap((m) => m.at.map((i) => run.sung.get(i).ink > 0))]; };
+      const [hit, sung] = go(lead.text), [none, mute] = go('다른 말'); assert.ok(hit.every((x) => x === 'hit') && sung.every(Boolean), `${name} ${lead.text}: ${hit}`); assert.ok(none.every((x) => x === 'empty') && !mute.some(Boolean), `${name} ${lead.text}를 틀렸는데 남은 글자가 불린다`);
+    }
+  });
+
+  test(`${id}: 치는 때는 박과 목소리의 한가운데라 어느 쪽에 맞춰 쳐도 가장 좋은 판정에 든다`, () => {
+    const { notes } = read(`${id}/timing.json`), half = notes.map((n) => Math.abs(n.off) / 2); assert.ok(Math.max(...half) < WINDOWS.normal[0], `가장 먼 글자 ${Math.max(...half)}`); assert.ok(half.filter((x) => x <= .02).length > notes.length * .95, `20ms 안의 글자 ${half.filter((x) => x <= .02).length} / ${notes.length}`);
+  });
+
   test(`${id}: 손이 오래 노는 자리가 없다`, () => { song.notes.forEach((n, i) => { if (i) assert.ok(n[1] - song.notes[i - 1][1] < 9, `${song.notes[i - 1][1]}초부터 ${n[1]}초까지 칠 것이 없다`); }); assert.ok(song.notes[0][1] < 10, '첫 글자가 10초 안에 온다'); });
 }
 

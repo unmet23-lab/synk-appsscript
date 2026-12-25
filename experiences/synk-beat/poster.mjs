@@ -1,19 +1,26 @@
-// 끝나고 남는 노랫말 한 장. 내가 친 글자는 잉크로 찍히고, 놓친 글자는 눌린 자국만 남는다. 후렴은 크게, 나머지는 두 줄을 한 줄에 작게 짠다.
+// 끝나고 남는 노랫말 한 장. 내가 친 글자는 잉크로 찍히고, 놓친 글자는 눌린 자국만 남는다. 후렴은 크게, 나머지는 작게 짜고 행마다 너비를 채운다.
 // 노랑은 부른 만큼 아래에서 차오른다. 빈자리가 하나도 없어야 온통 노란 한 장이 된다.
-const FONT = '"SUIT","Pretendard",sans-serif', LATIN = '"Inter Tight","SUIT",sans-serif', ADV = .905, GAP = .30, W = 1080, H = 1920, PAD = 60;
+const FONT = '"SUIT","Pretendard",sans-serif', LATIN = '"Inter Tight","SUIT",sans-serif', ADV = .905, GAP = .30, BREAK = .62, W = 1080, H = 1920, PAD = 60;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** 줄을 앉힌다. 답: [{ i, ch, x, y, size }] (y는 글자 칸의 가운데) */
+/** 줄을 앉힌다. 한 구간의 짧은 줄은 이어 붙여 행마다 너비를 채우고, 그 가운데 온 곡이 종이에 가장 꽉 차는 묶음을 고른다. 답: [{ i, ch, x, y, size }] (y는 글자 칸의 가운데) */
 export function compose(song, box) {
-  const byLine = song.lines.map((_, li) => song.notes.map((n, i) => [n, i]).filter(([n]) => n[4] === li)), big = (li) => (song.sections.find((s) => s.id === song.lines[li].sec)?.light ?? 0) >= 1, rows = [];
-  for (let li = 0; li < song.lines.length; li += 1) {
-    if (song.lines[li].talk) continue;      // 말로 먼저 익힌 줄은 노랫말이 아니다
-    const pair = !big(li) && li + 1 < song.lines.length && song.lines[li + 1].sec === song.lines[li].sec && !big(li + 1); rows.push({ list: pair ? [...byLine[li], ...byLine[li + 1]] : byLine[li], sec: song.lines[li].sec, big: big(li) }); if (pair) li += 1;
-  }
-  for (const r of rows) { r.len = 0; r.list.forEach(([n], k) => { r.len += ADV + (k && (r.list[k - 1][0][5] !== n[5] || r.list[k - 1][0][4] !== n[4]) ? GAP : 0); }); r.size = Math.min(box.w / r.len, r.big || rows.filter((q) => q.sec === r.sec).length === 1 ? 112 : 60); }
-  const breaks = rows.map((r, j) => (j && rows[j - 1].sec !== r.sec ? 1 : 0)), text = rows.reduce((a, r) => a + r.size * 1.0, 0), nb = breaks.reduce((a, b) => a + b, 0); let k = 1, air = (box.h - text) / (rows.length + nb * 2.2); if (air < 3) { k = (box.h - 3 * (rows.length + nb * 2.2)) / text; air = 3; } air = Math.min(air, 16);
-  let y = box.y + Math.max(0, box.h - (text * k + air * (rows.length + nb * 2.2))) * .5; const out = [];
-  rows.forEach((r, j) => { y += breaks[j] * air * 2.2; const s = r.size * k, wide = Math.min(1.16, box.w / (r.len * s)); let x = box.x; r.list.forEach(([n, i], m) => { const p = m ? r.list[m - 1][0] : null; if (p && (p[5] !== n[5] || p[4] !== n[4])) x += GAP * s * wide; out.push({ i, ch: n[0], x: x + ADV * s * wide / 2, y: y + s / 2, size: s }); x += ADV * s * wide; }); y += s + air; });
+  const parts = []; song.lines.forEach((l, li) => {
+    if (l.talk) return;      // 말로 먼저 익힌 줄은 노랫말이 아니다
+    if (parts.at(-1)?.sec !== l.sec) parts.push({ sec: l.sec, big: (song.sections.find((s) => s.id === l.sec)?.light ?? 0) >= 1, lines: [] }); parts.at(-1).lines.push(song.notes.map((n, i) => [n, i]).filter(([n]) => n[4] === li));
+  });
+  const space = (a, b) => (!a ? 0 : a[4] !== b[4] ? BREAK : a[5] !== b[5] ? GAP : 0), long = (list) => list.reduce((sum, [n], k) => sum + ADV + space(list[k - 1]?.[0], n), 0);
+  const split = ({ sec, big, lines }, want) => {      // 한 구간을 바라는 너비에 가장 고르게 나눈다
+    const best = [{ cost: 0, rows: [] }];
+    for (let j = 1; j <= lines.length; j += 1) for (let i = 0; i < j; i += 1) { const list = lines.slice(i, j).flat(), len = long(list), cost = best[i].cost + Math.log(len / want) ** 2; if (!best[j] || cost < best[j].cost) best[j] = { cost, rows: [...best[i].rows, { list, len, sec, big, size: Math.min(box.w / len, big ? 124 : 80) }] }; }
+    return best.at(-1).rows;
+  };
+  const fit = (want) => {
+    const rows = parts.flatMap((p) => split(p, p.big ? want : want * 1.55)), slack = rows.length - 1 + (parts.length - 1) * 1.4, text = rows.reduce((sum, r) => sum + r.size, 0), least = text / rows.length * .07, k = Math.min(1, (box.h - least * slack) / text), air = Math.min((box.h - text * k) / slack, 20);
+    return { rows, k, air, full: rows.reduce((sum, r) => sum + r.len * r.size * k / box.w, 0) / rows.length * (text * k + air * slack) / box.h };
+  };
+  const { rows, k, air } = Array.from({ length: 80 }, (_, i) => fit(5 + i * .25)).reduce((a, b) => (b.full > a.full ? b : a)), out = []; let y = box.y;
+  rows.forEach((r, j) => { if (j) y += air * (rows[j - 1].sec !== r.sec ? 2.4 : 1); const s = r.size * k, wide = Math.min(1.10, box.w / (r.len * s)); let x = box.x; r.list.forEach(([n, i], m) => { x += space(r.list[m - 1]?.[0], n) * s * wide; out.push({ i, ch: n[0], x: x + ADV * s * wide / 2, y: y + s / 2, size: s }); x += ADV * s * wide; }); y += s; });
   return out;
 }
 
@@ -31,7 +38,7 @@ export async function paintPoster(canvas, { song, sung, score, grain }) {
   for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
     const o = (y * W + x) * 4, cover = src[o + 1] / 255, dent = src[o + 2] / 255, g = salt ? salt[((y % gh) * gw + (x % gw)) * 4] / 255 : .5; const wet = Math.min(1, Math.max(0, y - edge(x) + .5)); let v = 246 + (g - .5) * 9, ink = 0;
     if (dent > 0 || (x && y && src[o - W * 4 - 2] > 0)) v += ((x && y ? src[o - W * 4 - 2] / 255 : 0) - dent) * 26 - dent * 9;      // 눌린 자국: 왼쪽 위는 그늘, 오른쪽 아래는 빛
-    if (cover > 0) { const den = Math.min(1, src[o] / 255 / cover), q = smooth(-.12, .30, den * 1.22 - g * .62) * Math.min(1, den * 1.6); ink = cover * q; }
+    if (cover > 0) { const den = Math.min(1, src[o] / 255 / cover), thin = smooth(.74, .34, den), q = smooth(-.12, .30, den * 1.22 - g * .62) * Math.min(1, den * 1.6) * (1 - thin) + smooth(-.05, .05, den * 1.34 - g) * thin; ink = cover * q; }
     const dark = (11 + g * 8) * ink, k = v / 246, on = (a, b) => (a * (1 - wet) + b * k * wet) * (1 - ink) + dark; p[o] = on(v, 254); p[o + 1] = on(v - .5, 208); p[o + 2] = on(v - 2.5, 39); p[o + 3] = 255;
   }
   c.putImageData(im, 0, 0); return canvas;
