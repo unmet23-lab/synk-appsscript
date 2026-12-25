@@ -10,7 +10,7 @@ import { 원장읽기 } from '../tools/문의답장/원장.mjs';
 import 액션 from '../tools/lib/텔레그램액션.js';
 import 동기 from '../tools/lib/워크스페이스승인동기.js';
 import { opsApprovalItem } from '../docs/마케팅/온라인마케팅지도/engagement/company/ops-approvals.mjs';
-import { 결정회차, 초안회차 } from '../tools/문의답장/실행.mjs';
+import { 결정회차, 초안회차, 보낸행덧씌우기 } from '../tools/문의답장/실행.mjs';
 import { 초안지시문 } from '../tools/문의답장/초안.mjs';
 import { main } from '../tools/문의답장/cli.mjs';
 import { classifyWebsiteInquiry } from '../docs/마케팅/온라인마케팅지도/engagement/company/website-inquiry-service.mjs';
@@ -86,6 +86,29 @@ test('실제 승인 버스는 견적 지문과 결정 번호만 보내며 승인
       await 초안회차({...args,now:now+7200000});
       assert.equal(entries().length,1);
     }
+  }
+});
+
+test('승인함에서 답장 글을 고쳐 보낸 견적은 처음 초안을 그대로 두고 나간 글을 곁에 적으며, 다음 초안은 나간 글을 읽는다',async t=>{
+  const 고친='안녕하세요.\n\n일정은 다음 주로 잡아 두었어요.\n\nSYNK',명세='견적 명세';
+  for(const 나간글 of [고친,undefined,'']){
+    const opt=setup(t),dir=path.join(opt.folder,'ledger'),rows=[structuredClone(name)];
+    const 액션옵션={env:{SYNK_OPS_APPROVAL_CHANNEL:'workspace'},상태파일:path.join(opt.folder,'actions.json')};
+    const 몸=(나간글||draft.body)+'\n\n'+명세,부름=[];
+    const ws={async get(route){return route==='/api/website-inquiries'?{items:structuredClone(rows)}:{byId:{}};},
+      async post(route,data){부름.push(data);Object.assign(rows[0],{status:'replied',replyDraft:몸,revision:rows[0].revision+1});
+        return {ok:true,relayOff:false,sentAt:new Date(now).toISOString(),quoteMoved:[],quoteReplyBody:몸,...(나간글===undefined?{}:{quoteReplyText:나간글})};}};
+    const args={ws,dir,now,액션,액션옵션,견적설정:opt,실행:true,초안쓰기:async()=>({ok:true,draft})};
+    await 초안회차(args);
+    const [it]=액션.목록({...액션옵션,지금:now});
+    액션.외부결정적용({token:it.token,decision:'approve',fingerprint:it.fingerprint,decisionId:'00000000-1111-4444-bbbb-222222222222',decidedAt:new Date(now).toISOString()},액션옵션);
+    assert.equal((await 결정회차(args)).sent.length,1);
+    assert.equal(부름[0].body,draft.body,'PC는 처음 초안으로 보내기를 부른다');
+    const 원장=원장읽기(dir),c=원장.cards[it.fingerprint];
+    assert.deepEqual([c.state,c.draft.body,c.sentBody,c.sentQuoteBody],['sent',draft.body,나간글||undefined,몸],String(나간글));
+    // 서버의 문의가 아직 「새 문의」로 보여도(목록이 늦음) 나간 글로 답한 문의로 읽는다
+    const [끝난]=보낸행덧씌우기(rows,원장),[늦은]=보낸행덧씌우기([{...rows[0],status:'new',replyDraft:'옛 초안'}],원장);
+    assert.deepEqual([끝난.sentByUs.body,늦은.sentByUs.body,늦은.status,늦은.replyDraft],[나간글||draft.body,나간글||draft.body,'replied',나간글||draft.body]);
   }
 });
 

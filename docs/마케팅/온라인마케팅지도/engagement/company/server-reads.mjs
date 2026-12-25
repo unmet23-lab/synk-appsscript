@@ -321,6 +321,10 @@ export function createReads(runtime, channels, services, serveStatic) {
         if(demoRequest)throw httpError('고객 긴급 대기는 실제 작업실에서 확인해 주세요.');
         return send(res,200,crmHub.urgentQueue(user));
       }
+      if(path==='/api/crm/reply-card'){
+        if(demoRequest)throw httpError('답장 초안은 실제 작업실에서 확인해 주세요.');
+        return send(res,200,crmHub.replyCard(user,{id:url.searchParams.get('id')||'',fingerprint:url.searchParams.get('fingerprint')||''}));
+      }
       if(path==='/api/crm/reminders'){
         if(demoRequest)throw httpError('고객 리마인더는 실제 작업실에서 확인해 주세요.');
         return send(res,200,crmHub.listReminders(user,{includeDismissed:url.searchParams.get('all')==='1'}));

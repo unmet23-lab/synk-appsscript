@@ -9,14 +9,37 @@ const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).
 const range=(n,max,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const money=n=>range(n,999999999,1);
 export const quoteBodyEnd='(답장 본문 끝. 최종 승인한 견적 명세와 PDF를 함께 보냅니다.)';
-export function shownMailHash(detail,suffix=''){
+// 승인함의 초안을 사람이 직접 보냈다는 표시다. 서버가 그 카드를 이 말과 함께 닫으면, PC는 이 말을 보고 처음 초안 곁에 실제로 나간 글을 남긴다.
+export const sentByHand='직접 보냄';
+// 견적 카드에서 승인하는 분이 읽은 제목과 본문
+function shownMail(detail){
   const parts=String(detail).split('보낼 제목\n');
   if(parts.length!==2||!parts[1].includes(quoteBodyEnd))throw error();
   const [subject,body,...rest]=parts[1].split('\n'+quoteBodyEnd)[0].split('\n\n보낼 본문\n');
   if(!subject||!body||rest.length||subject.includes('\n'))throw error();
+  return {subject,body:body.trim()};
+}
+export function shownMailHash(detail,suffix=''){
+  const {subject,body}=shownMail(detail);
   checkBaseReply(subject,body);
-  if(suffix)checkQuoteText(subject,body.trim()+'\n\n'+suffix);
-  return quoteHash([subject.trim().replace(/\s+/gu,' '),body.trim()]);
+  if(suffix)checkQuoteText(subject,body+'\n\n'+suffix);
+  return quoteHash([subject.trim().replace(/\s+/gu,' '),body]);
+}
+// 고쳐 승인한 견적은 승인한 메일의 해시에 고친 글까지 묶는다. 고친 글을 모르는 앞 판으로 서버를 되돌리면 해시가 맞지 않아 멈추고, 처음 초안이 대신 나가지 않는다
+export const editedMailHash=(hash,reply)=>reply?quoteHash([hash,reply]):hash;
+// 견적 카드에서 고쳐 적은 답장 글. 제목과 견적 명세는 그대로이고 답장 글만 바뀐다. 처음 글과 같으면 고치지 않은 것(null)이다.
+export function editedReply(detail,raw,suffix=''){
+  if(raw===undefined)return null;
+  const wrong=message=>Object.assign(new Error(message),{status:400,code:'SYNK_QUOTE_REPLY'});
+  if(typeof raw!=='string')throw error();
+  const {subject,body}=shownMail(detail),text=raw.replace(/\r\n?/gu,'\n').replace(/\t/gu,' ').trim();
+  if(!text)throw wrong('보낼 답장 글을 적어 주세요.');
+  if(text===body)return null;
+  const priced=pricedText.exec(text.normalize('NFKC'));
+  if(priced)throw wrong(`답장 글에 금액이 적혀 있어요(「${priced[0].trim()}」). 금액은 견적 금액 칸에만 적어 주세요.`);
+  if(text.length+(suffix?suffix.length+2:0)>4000)throw wrong('답장 글이 길어요. 견적 명세까지 4,000자 안에 들어가게 줄여 주세요.');
+  checkQuoteText(subject,text);
+  return text;
 }
 export function quoteBinding(email,subject,body,rows,watch=rows.map(r=>r.id)){
   if(!rows.length||new Set(rows.map(r=>r.id)).size!==rows.length||
@@ -56,8 +79,14 @@ export function checkQuoteText(subject,body){
     !body.trim()||/[\x00-\x09\x0b-\x1f\x7f]/.test(body)||body.length>4000)throw error();
 }
 // 미리보기 전에 초안 자체에 남은 별도 가격 표현을 거른다. 숫자가 필요한 수량과 날짜는 그대로 둔다.
+// 「교육만 원하시면」, 「1:1 원어민」, 「8 won't」, 「3 рубрики」처럼 돈이 아닌 말은 지나간다.
+const won='원(?!하(?:시|는|신|실|나|면|고|던|기|지|여)|할(?!인)|한(?![도정])|해|했|어민|격|래|본|칙|고|군)';
+const pricedText=new RegExp('[₩$€£₽₮¥]|(?<![A-Za-z])(?:KRW|USD|EUR|GBP|JPY|CNY|MNT|RUB)(?![A-Za-z])|'+
+  '\\d(?:[\\d,.\\u00a0 ]*\\d)?[ \\t]*(?:[만천백억]?여?[ \\t]*(?:'+won+'|달러|유로|루블|투그릭|위안|엔(?![가-힣]))|'+
+  '(?:мянган|тысяч[аи]?|thousand|US)?[ \\t]*(?:вон|төг|руб(?!ри|еж)|тугрик|доллар|евро|won\\b(?![\'’]t)|dollars?\\b|euros?\\b|rou?bles?\\b|tugriks?\\b))|'+
+  '(?<![가-힣])[일이삼사오육칠팔구십백천만억]*[백천만억]\\s*'+won,'iu');
 export function checkBaseReply(subject,body){
   checkQuoteText(subject,body);
-  if(/(?:[₩$€₽₮¥]|\b(?:KRW|USD|EUR|MNT|RUB)\b|\d(?:[\d,.\u00a0 ]*\d)?[ \t]*(?:만|천|백)?[ \t]*(?:원|달러|유로|루블|투그릭|вон|төг|руб|тугрик|won\b|dollars?\b|euros?\b|rou?bles?\b|tugriks?\b)|[일이삼사오육칠팔구십백천만억]+[백천만억]\s*원)/iu.test((subject+'\n'+body).normalize('NFKC')))throw error();
+  if(pricedText.test((subject+'\n'+body).normalize('NFKC')))throw error();
 }
 

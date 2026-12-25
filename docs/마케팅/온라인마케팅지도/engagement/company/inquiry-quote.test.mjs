@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {Store} from './store.mjs';
 import {createCrmHubService} from './crm-hub.mjs';
 import {createOpsApprovalsService,opsApprovalItem} from './ops-approvals.mjs';
-import {quoteBodyEnd,quoteBinding,quoteFingerprint,quoteData,checkBaseReply,quoteGrants} from './inquiry-quote.mjs';
+import {quoteBodyEnd,quoteBinding,quoteFingerprint,quoteData,checkBaseReply,editedMailHash,quoteGrants} from './inquiry-quote.mjs';
 import {answerQuote,listQuoteAcceptances} from './inquiry-acceptance.mjs';
 import {customerCopy} from './inquiry-acceptance-copy.mjs';
 import {quoteHash} from './inquiry-quote.mjs';
@@ -107,6 +107,98 @@ test('수정한 두 상품과 원본 답장, 미리 본 PDF 한 부가 정확히
   assert.equal(f.rows[1].status,'replied');
   assert.equal(f.store.get('crmInquiryMeta','b').replySentAt,f.store.get('crmInquiryMeta','a').replySentAt);
   assert.deepEqual(results.find(x=>x.value?.ok).value.quoteMoved,[{id:'b',revision:5}]);
+});
+test('승인함에서 고친 답장 글은 미리 본 그대로 견적 명세 앞에 나가고, 처음 초안과 견적의 증명은 그대로이며, PC에는 승인만 알린다',async t=>{
+  const f=fixture(t),edited='안녕하세요.\n문의하신 두 상품의 견적과 일정을 함께 보내 드려요.';
+  const ask=replyBody=>f.board.quotePreview(f.user,{id:f.id,fingerprint:f.fingerprint,quoteAmounts:[4234,50001],...(replyBody===undefined?{}:{replyBody})});
+  const plain=await ask();
+  // 빈칸과 줄바꿈 꼴만 다르면 고치지 않은 글이다
+  for(const same of [body,'  '+body.replaceAll('\n','\r\n')+'\n']){const got=await ask(same);assert.deepEqual([got.appendix,'replyBody' in got,'replyProof' in got],[plain.appendix,false,false]);}
+  const out=await ask('\n'+edited.replaceAll('\n','\r\n')+'  ');
+  assert.equal(out.replyBody,edited);
+  assert.equal(out.appendix,plain.appendix,'견적 명세는 바뀌지 않는다');
+  const decide=over=>f.board.decide(f.user,{id:f.id,fingerprint:f.fingerprint,decision:'approve',quoteAmounts:out.quoteAmounts,quoteProof:out.quoteProof,...over});
+  for(const over of [{},{replyProof:'f'.repeat(64)}])assert.throws(()=>decide(over),{status:409},'미리 본 글과 다른 승인');
+  const {decision}=decide({replyProof:out.replyProof});
+  assert.equal(decision.quoteReply,edited);
+  const told=f.sync();
+  assert.equal(told.pendingDecisions[0].decisionId,decision.decisionId);
+  assert.doesNotMatch(JSON.stringify(told),/일정을 함께/,'고친 글은 PC로 보내는 결정에 싣지 않는다');
+  f.sync({ackIds:[decision.decisionId],pullDecisions:false});
+  const input=f.make(decision.decisionId);
+  assert.equal(input.body,body,'PC는 처음 초안으로 보내기를 부른다');
+  const sent=await f.send(input);
+  assert.equal(sent.quoteReplyText,edited);
+  assert.equal(sent.quoteReplyBody,edited+'\n\n'+out.appendix);
+  assert.equal(f.sent.length,1);
+  assert.ok(f.sent[0].body.startsWith(edited+'\n\n'));assert.ok(!f.sent[0].body.includes(body));
+  assert.deepEqual(f.rows.map(row=>[row.status,row.replyDraft]),[['replied',sent.quoteReplyBody],['replied',sent.quoteReplyBody]]);
+  // 고치지 않은 견적의 응답에는 고친 글 칸이 없다
+  const g=fixture(t),{input:usual}=await g.prepare([4234,50001]);
+  assert.equal('quoteReplyText' in await g.send(usual),false);
+});
+test('고친 답장 글에 금액이 있거나 말이 다르거나 비었거나 길면 까닭을 말하고 받지 않는다. 처음 글의 미리보기로 고친 글을 승인할 수 없다',async t=>{
+  const f=fixture(t),ask=(replyBody,actor=f.user)=>f.board.quotePreview(actor,{id:f.id,fingerprint:f.fingerprint,quoteAmounts:[4234,50001],replyBody});
+  for(const [text,why] of [['안녕하세요.\n모두 3만 원이에요.',/금액이 적혀 있어요/],['안녕하세요.\n모두 ₩30,000이에요.',/금액이 적혀 있어요/],[' \n ',/보낼 답장 글을 적어 주세요/],['가'.repeat(4000),/4,000자 안에/],
+    ['Hello, here is the quote you asked for. Please let me know if you need anything else.',/견적서와 같은 말로/]])
+    await assert.rejects(ask(text),error=>{assert.deepEqual([error.status,error.code],[400,'SYNK_QUOTE_REPLY'],text.slice(0,20));assert.match(error.message,why);return true;});
+  await assert.rejects(ask(30),{status:400});
+  await assert.rejects(ask('안녕하세요.\n고친 글이에요.',f.pc),{status:403});
+  const out=await f.preview([4234,50001]);
+  assert.throws(()=>f.board.decide(f.user,{id:f.id,fingerprint:f.fingerprint,decision:'approve',quoteAmounts:out.quoteAmounts,quoteProof:out.quoteProof,replyProof:'f'.repeat(64)}),{status:409});
+  assert.throws(()=>f.board.decide(f.user,{id:f.id,fingerprint:f.fingerprint,decision:'reject',replyProof:'f'.repeat(64)}),{status:400});
+  assert.equal(f.decide(out).quoteReply,undefined);
+  assert.equal(f.sent.length,0);
+});
+test('고쳐 승인한 견적은 고친 글이 빠지면 멈추고 처음 초안을 대신 보내지 않으며, 보낸 뒤와 보내지 못한 채 두 주가 지난 뒤에는 그 글을 지운다',async t=>{
+  const edited='안녕하세요.\n문의하신 두 상품의 견적과 일정을 함께 보내 드려요.',first=quoteHash([subject,body]);
+  const approved=async()=>{
+    const f=fixture(t),out=await f.board.quotePreview(f.user,{id:f.id,fingerprint:f.fingerprint,quoteAmounts:[4234,50001],replyBody:edited});
+    const {decisionId}=f.board.decide(f.user,{id:f.id,fingerprint:f.fingerprint,decision:'approve',quoteAmounts:out.quoteAmounts,quoteProof:out.quoteProof,replyProof:out.replyProof}).decision;
+    f.sync();f.sync({ackIds:[decisionId],pullDecisions:false});
+    return {f,input:f.make(decisionId),grant:()=>f.store.get(quoteGrants,decisionId),put:grant=>f.store.put(quoteGrants,decisionId,grant)};
+  };
+  const {f,input,grant,put}=await approved(),{reply,...lost}=grant();
+  assert.equal(reply,edited);
+  assert.equal(lost.mailHash,editedMailHash(first,edited));
+  assert.notEqual(lost.mailHash,first,'고친 글을 모르는 앞 판 서버도 처음 글의 해시와 달라 멈춘다');
+  put(lost);
+  await assert.rejects(f.send(input),{code:'SYNK_QUOTE_CHANGED'});
+  assert.equal(f.sent.length,0);
+  put({...lost,reply});
+  assert.equal((await f.send(input)).ok,true);
+  assert.equal(f.sent.length,1);
+  assert.equal('reply' in grant(),false,'나간 글은 문의의 답변 칸에만 남는다');
+  // PC가 받아 간 뒤 보내지 못한 승인
+  const late=await approved(),aged=days=>{late.put({...late.grant(),dispatchedAt:new Date(Date.now()-days*86400000).toISOString()});late.f.sync();return late.grant().reply;};
+  assert.equal(aged(13),edited);
+  assert.equal(aged(15),undefined);
+  await assert.rejects(late.f.send(late.input),{code:'SYNK_QUOTE_CHANGED'});
+  assert.equal(late.f.sent.length,0);
+});
+test('고친 견적 답장은 견적서와 같은 말이어야 하고, 어느 말인지 가리지 못하면 무엇을 고칠지 말해 준다',async t=>{
+  const other=/견적서와 같은 말로/,mixed=/다른 말이 섞였거나 짧아/;
+  for(const [lang,cases] of Object.entries({
+    ko:[['안녕하세요.\n수업은 Zoom으로 진행하고 링크는 메일로 보내 드릴게요.'],['네, 가능합니다.'],['Hello,\nWe can start next Monday. Please reply with your team size.',other],
+      ['안녕하세요.\n「How can I help you?」 같은 프런트 표현을 함께 연습합니다. 편하신 날짜를 알려 주세요.',mixed]],
+    en:[['Hello,\nThe poster will show the name 민지 in Hangul. Please confirm the spelling.'],['안녕하세요.\n다음 주 월요일에 시작할게요.',other]],
+    // 견적 명세까지 합쳐서만 재면 러시아어 답장이 몽골어 명세에 묻혀 지나간다
+    mn:[['Сайн байна уу.\nБид дараа долоо хоногт эхэлж болно. Хариугаа бичээрэй.'],['Здравствуйте.\nМы можем начать на следующей неделе. Подтвердите, пожалуйста, время.',other]],
+    ru:[['Здравствуйте.\nМы можем начать на следующей неделе. Подтвердите, пожалуйста, время.'],['Сайн байна уу.\nБид дараа долоо хоногт эхэлж болно. Хариугаа бичээрэй.',other]],
+  })){
+    const f=fixture(t,{lang,only:true});
+    for(const [replyBody,why] of cases){
+      const asked=f.board.quotePreview(f.user,{id:f.id,fingerprint:f.fingerprint,quoteAmounts:[4234],replyBody});
+      if(why)await assert.rejects(asked,error=>error.code==='SYNK_QUOTE_REPLY'&&why.test(error.message),lang+': '+replyBody);
+      else assert.equal((await asked).replyBody,replyBody,lang);
+    }
+  }
+});
+test('답장 글에서 돈을 적은 말만 막고, 돈이 아닌 「만」과 「원」, 숫자, 전화번호는 지나간다',()=>{
+  for(const money of ['1억 원','천 원만 더 내시면 됩니다','10만여 원','3만 원 할인해 드려요','오천 원','10,000엔','100위안','30 thousand won','100 US dollars','£100','50USD','KRW15000',
+    '30 000 вон','30 тысяч вон','100 долларов','30 мянган төгрөг'])assert.throws(()=>checkBaseReply(subject,body+'\n'+money),undefined,money);
+  for(const plain of ['교육만 원하시면 말씀해 주세요.','토요일만 원하셔도 괜찮아요.','1:1 원어민 수업이에요.','1:1 원격 수업이에요.','2명 원장님이 함께 들으세요.','10시 원래 시간에 시작해요.',
+    '010-1234-5678 원하시는 시간에 전화 주세요.',"The team of 8 won't need extra time.",'3 рубрики'])assert.doesNotThrow(()=>checkBaseReply(subject,body+'\n'+plain),plain);
 });
 test('기본값 그대로 승인한 영어 단일 견적과 중계 대기 후 재개',async t=>{
   let attempt=0;

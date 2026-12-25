@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { isWorkspaceOwner } from './workspace-owner.mjs';
-import { checkBaseReply, checkQuoteText, quoteBinding, quoteGrants, quoteClaims, quoteHash } from './inquiry-quote.mjs';
+import { checkBaseReply, checkQuoteText, editedMailHash, quoteBinding, quoteGrants, quoteClaims, quoteHash } from './inquiry-quote.mjs';
 import { openInvitation, confirmInvitation } from './inquiry-acceptance.mjs';
 import { quoteOutput } from './inquiry-quote-pdf.mjs';
+import { inquirySendIssue, mailOutcome } from './pulse-mail.mjs';
 import {
   CRM_KINDS, DAY_MS, CRM_ID_RE, fail, sha256, plain, kstDay, cleanText, oneLine, normalizeEmail,
   inquiryCustomerName,
@@ -10,7 +11,7 @@ import {
 
 export function createCrmActions({
   store, clientProjects, websiteInquiries, companyWork, pulseMail, pulseMarketing, postPerformance,
-  audit, nowIso, liveUser, resolveCustomerId, readInquiryMeta, addCustomerNote,
+  audit, nowIso, liveUser, resolveCustomerId, readInquiryMeta, addCustomerNote, replyCards = () => new Map(), opsApprovals = null, logFailure = () => {},
 }) {
   // 같은 받는 분께 가는 문의 메일 보내기는 한 줄로 세운다. 앞 보내기가 발송 기록과 상태를 남긴 뒤에 다음 보내기가 문의 번호와 발송 기록을 다시 본다.
   // 문의 답장 자동화가 승인한 답장을 보내는 순간 담당자가 같은 분의 다른 문의로 직접 답장해 두 통이 나가지 않게 한다(2026-12-14 문의 답장 GD2)
@@ -65,6 +66,25 @@ export function createCrmActions({
         throw fail('함께 답하는 문의 확인 값을 확인해 주세요.', 400, 'SYNK_INQUIRY_BAD_EXPECT_REVISIONS');
       }
     }
+    // card와 together: 사람이 창을 열 때 본 승인함 초안과, 그 초안이 함께 답하는 다른 문의들(번호와 그때의 revision). 보낸 뒤 이 목록만 답변 완료로 바꾼다
+    const short = (v) => typeof v === 'string' && v.length > 0 && v.length <= 300;
+    if ((input.card !== undefined && !(plain(input.card) && short(input.card.id) && short(input.card.fingerprint))) ||
+        (input.together !== undefined && (!Array.isArray(input.together) || input.together.length > 100 ||
+          input.together.some((r) => !plain(r) || typeof r.id !== 'string' || !okInquiryId(r.id) || !Number.isSafeInteger(r.revision) || r.revision < 0)))) {
+      throw fail('함께 답하는 문의를 확인하지 못했어요. 창을 닫고 다시 열어 주세요.', 400, 'SYNK_INQUIRY_BAD_TOGETHER');
+    }
+  }
+  // 사람이 화면에서 적은 제목과 글은 메일 중계가 받는 꼴로 맞춘다(pulse-mail-relay/relay.gs relayCheck_). 맞지 않는 글은 몇 번을 눌러도 나가지 않는다
+  function relaySubject(raw) {
+    const text = oneLine(cleanText(raw, 200, '메일 제목', true), 200);
+    const subject = /^(?:\[SYNK\] |\[SYNK PULSE\]|〔SYNK PULSE〕)/.test(text) ? text : '[SYNK] ' + text.replace(/^\[SYNK\]/, '');
+    if (subject.length > 150) throw fail('메일 제목은 150자 안으로 줄여 주세요.');
+    return subject;
+  }
+  function relayBody(raw) {
+    const body = cleanText(typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').replace(/\t/g, ' ') : raw, Infinity, '답변 내용', true);
+    if (body.length > 4000) throw fail('답장 글은 4,000자 안으로 줄여 주세요.');
+    return body;
   }
   // 꼴은 checkExpectShapes가 줄에 서기 전에 봤다
   function checkExpectSent(expectSent) {
@@ -130,9 +150,10 @@ export function createCrmActions({
     const grant=readGrant(a);
     const out=await quoteOutput(a.fingerprint,grant.quote,grant.amounts);
     if(out.quoteProof!==grant.proof)throw changedQuote();
-    const finalBody=body+'\n\n'+out.appendix;
+    // 승인함에서 답장 글을 고쳤으면 그 글이 나간다. 지문과 승인 증명은 PC가 보낸 처음 글(base)로 맞춘다
+    const finalBody=(grant.reply??body)+'\n\n'+out.appendix;
     checkQuoteText(subject,finalBody);
-    return {out,body:finalBody,base:body};
+    return {out,body:finalBody,base:body,reply:grant.reply};
   }
 
   // 마지막 비동기 작업(PDF 생성)을 마친 뒤 주소별 잠금 안에서 원문과 권한을 다시 읽고 발송을 기록한다.
@@ -140,7 +161,7 @@ export function createCrmActions({
     const a=input.quoteApproval;
     return store.transaction(()=>{
       const grant=readGrant(a);
-      if (grant.proof!==prepared.out.quoteProof||grant.mailHash!==quoteHash([subject,prepared.base]))throw changedQuote();
+      if (grant.proof!==prepared.out.quoteProof||grant.mailHash!==editedMailHash(quoteHash([subject,prepared.base]),prepared.reply))throw changedQuote();
       const rows=a.rowIds.map(id=>{
         const detail=websiteInquiries.get(user,id),r=detail?.item||detail;
         if (!r||r.id!==id||!['new','reviewing'].includes(r.status)||r.source==='solio-app'||r.classification?.isTest||
@@ -168,16 +189,78 @@ export function createCrmActions({
     });
   }
 
+  // 사람이 초안과 다른 답장을 따로 적어 둔 문의
+  const ownDraft = (row, draft) => Boolean(row.draftEdited && row.replyDraft?.trim() && row.replyDraft !== row.classification?.draft && row.replyDraft !== draft);
+  // 승인함의 답장 초안을 고쳐서 보낼 창에 넣을 것(2026-12-25). 카드에는 주소도 문의 번호도 없어 지문으로 이은 문의를 함께 돌려준다.
+  // 한 통으로 여러 건에 답하는 초안이면 PC 도구처럼 초안과 같은 말로 온 문의 가운데 따로 적어 둔 답장이 없는 가장 나중 것으로 보낸다.
+  // 말이 다른 문의(캐스팅북이 넣어 준 영어 기본 문장)로 보내면 중계에 닿기 전에 멈춘다. 창은 이 카드와 나머지 문의들을 들고 있다가 보낼 때 돌려준다
+  function replyCard(actor, { id = '', fingerprint = '' } = {}) {
+    const user = liveUser(actor);
+    if (user.role !== 'admin') throw fail('답장 초안은 회사 관리자만 열 수 있어요.', 403, 'FORBIDDEN');
+    const card = [...replyCards(user).values()].find((c) => c.id === id && c.fingerprint === fingerprint && !c.quote);
+    if (!card) throw fail('이 초안을 쓴 뒤 문의가 바뀌었거나 이미 답한 문의예요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_REPLY_CARD_CHANGED');
+    if (card.sending) throw fail('이미 보내기로 하신 답장이에요. 결정을 되돌린 뒤 고쳐 주세요.', 409, 'SYNK_REPLY_CARD_SENDING');
+    const rows = card.rows.map(({ id: rowId }) => { const got = websiteInquiries.get(user, rowId); return got?.item || got; });
+    rows.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id));
+    const fits = rows.filter((row) => !inquirySendIssue(store, { key: `inquiry-reply:${row.id}:`, to: row.email, body: card.body }));
+    const inquiry = fits.find((row) => !ownDraft(row, card.body)) || fits[0] || rows[0];
+    return { inquiry, subject: card.subject, body: card.body, checks: card.checks, card: { id: card.id, fingerprint: card.fingerprint },
+      together: rows.filter((row) => row !== inquiry).map(({ id: rowId, revision }) => ({ id: rowId, revision })) };
+  }
+  // 사람이 직접 답하는 문의에 승인함 초안이 올라와 있으면 그 카드. 찾지 못해도 답장은 보낸다
+  function openCardOf(user, inquiryId) {
+    try {
+      const card = replyCards(user).get(inquiryId);
+      return card && !card.quote ? card : null;
+    } catch (error) { logFailure('SYNK_CRM_REPLY_CARD_FAILED', error); return null; }
+  }
+
+  // 중계로 보낸 답장의 발송 기록. 나갔는지 몰라 남겨 둔 표시(replyUnsure)는 이때 지운다
+  function putReceipt(id, at, subject) {
+    const { replyUnsure, ...meta } = readInquiryMeta(id) || {};
+    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replySentAt: at, replyDelivery: 'relay', replySubject: subject.slice(0, 120), updatedAt: at });
+  }
+  // 중계의 답을 잃어 나갔는지 모르는 답장은 그 문의에 replyUnsure(열쇠, 때, 제목)로 남는다. 같은 글은 열쇠가 같아 다시 눌러도 한 통이지만, 다른 글이면 두 통이 될 수 있다
+  // (고친 글이 나갔는지 모르는 채 승인함의 처음 초안을 승인하는 때). 그래서 이 분께 다른 글을 보내기 전에 중계에 묻는다. 나갔으면 그 문의를 답한 것으로 적고 멈추고,
+  // 나가지 않았으면 표시를 지우고 보낸다. 아직 모르면 사람에게는 까닭을 알리고, PC가 보내는 답장은 중계가 꺼졌을 때처럼 나중에 다시 하게 한다(true)
+  async function settleUnsure(user, lineKey, key, byHand, context) {
+    for (const { id, replyUnsure: unsure } of store.all(CRM_KINDS.inquiryMeta)) {
+      if (!unsure || unsure.key === key) continue;
+      let row = null;
+      try { const got = websiteInquiries.get(user, id); row = got?.item || got; } catch { continue; /* 지운 문의 */ }
+      if (normalizeEmail(row?.email || '') !== lineKey) continue;
+      const state = await pulseMail.sentState?.(unsure.key);
+      if (state === 'sent') {
+        putReceipt(id, unsure.at, unsure.subject);
+        if (['new', 'reviewing'].includes(row.status)) {
+          try { websiteInquiries.update(user, id, { revision: row.revision, status: 'replied' }, context); } catch { /* 그사이 고쳐진 문의의 상태는 덮지 않는다 */ }
+        }
+        throw fail('앞서 누르신 답장이 이미 나갔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
+      }
+      // 보내다 끊긴 메일은 중계도 이레 동안 모른다고만 답한다. 담당자가 보낸 편지함을 보고 나면 다시 보낼 수 있게 한다
+      const checked = byHand && state === 'sending' && Date.parse(nowIso()) - Date.parse(unsure.at) > 10 * 60000;
+      if (state !== 'none' && !checked) {
+        if (!byHand) return true;
+        throw fail('앞서 누르신 답장이 나갔는지 아직 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
+      }
+      const { replyUnsure, ...meta } = readInquiryMeta(id) || {};
+      store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id });
+    }
+    return false;
+  }
+
   async function sendInquiryReply(actor, inquiryId, input = {}, context = {}) {
     const user = liveUser(actor, { write: true });
     if (user.role !== 'admin') throw fail('홈페이지 문의 메일 발송은 회사 관리자만 할 수 있어요.', 403, 'FORBIDDEN');
     if (!websiteInquiries) throw fail('문의 접수 서비스가 연결되어 있지 않아요.', 503);
     if (!plain(input) || input.confirmSend !== true) throw fail('실제 메일을 보내기 전에 발송 확인을 체크해 주세요.');
     if (/[\r\n]/.test(String(input.subject || ''))) throw fail('메일 제목에는 줄바꿈을 넣을 수 없어요.');
-    const subject = oneLine(cleanText(input.subject, 200, '메일 제목', true), 200);
-    const body = cleanText(input.body, 6000, '답변 내용', true);
-    checkExpectShapes(input);
     const quote=context.quoteReply===true;
+    // PC 도구의 보내기는 발송 기록 확인 값을 늘 함께 준다. 값이 없으면 사람이 화면에서 직접 보내는 답장이다
+    const byHand = !quote && input.expectSent === undefined;
+    const subject = byHand ? relaySubject(input.subject) : oneLine(cleanText(input.subject, 200, '메일 제목', true), 200);
+    const body = byHand ? relayBody(input.body) : cleanText(input.body, 6000, '답변 내용', true);
+    checkExpectShapes(input);
     if(quote!==Object.hasOwn(input,'quoteApproval')||(!quote&&['quotePdf','quoteAmounts','quoteProof'].some(k=>Object.hasOwn(input,k))))throw changedQuote();
     const first = websiteInquiries.get(user, inquiryId);
     const firstRow = first?.item || first;
@@ -188,15 +271,18 @@ export function createCrmActions({
     // 값이 없으면 본문만 보내는 일반 경로와 견적 전용 경로를 교차하지 않는다.
     const prepared=quote?await prepareQuote(inquiryId,input,subject,body):null;
     return inOneLine(lineKey, (line) => sendInquiryReplyInLine(user, inquiryId, input, context,
-      { subject, body:prepared?.body??body, lineKey, line, seenRevision, prepared }));
+      { subject, body:prepared?.body??body, lineKey, line, seenRevision, prepared, byHand }));
   }
 
   // 받는 분의 줄에 선 뒤의 보내기. 줄을 기다린 사이 앞 보내기가 이 문의나 그 분의 다른 문의를 바꿨을 수 있어 문의를 다시 읽고 번호와 발송 기록을 본다
-  async function sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision, prepared }) {
+  async function sendInquiryReplyInLine(user, inquiryId, input, context, { subject, body, lineKey, line, seenRevision, prepared, byHand }) {
     if(prepared){
       context.authorize?.();
       if(liveUser(user,{write:true}).role!=='admin')throw changedQuote();
     }
+    const replyKey = 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
+    // 중계에 묻는 동안 바뀐 것은 아래에서 다시 읽어 본다
+    if (pulseMail?.active?.() && await settleUnsure(user, lineKey, prepared ? '' : replyKey, byHand, context)) return { ok: false, relayOff: true };
     const detail = websiteInquiries.get(user, inquiryId);
     const row = detail?.item || detail;
     if (!row) throw fail('해당 문의를 찾지 못했어요.', 404);
@@ -225,8 +311,10 @@ export function createCrmActions({
         message: '메일 중계가 아직 켜져 있지 않아요. 초안을 복사하거나 기본 메일 앱으로 보내 주세요.',
       };
     }
+    // 사람이 직접 보내는 답장이면 이 문의에 지금 이어진 초안을 먼저 찾아 둔다. 보내고 나면 문의 상태가 바뀌어 카드와 이어지지 않는다. PC가 보낸 카드는 PC가 스스로 끝낸다
+    const linked = byHand ? openCardOf(user, inquiryId) : null;
     const invitation=prepared?startQuote(user,input,subject,recipientEmail,prepared):null;
-    const key = invitation?.key ?? 'inquiry-reply:' + inquiryId + ':' + sha256(subject + '\0' + body).slice(0, 12);
+    const key = invitation?.key ?? replyKey;
     let verdict;
     try {
       verdict = await pulseMail.sendDirect({ key, to: recipientEmail, subject, body:invitation?.wire??body, ...(prepared?{quotePdf:prepared.out.pdf}:{}) });
@@ -255,14 +343,21 @@ export function createCrmActions({
         message: '메일 중계가 꺼져 있어 직접 보내지 못했어요. 초안을 복사하거나 기본 메일 앱으로 보내 주세요.',
       };
     }
-    if (!['sent', 'duplicate'].includes(verdict?.kind)) {
-      throw fail('메일 중계 전송에 실패했어요. 잠시 후 다시 시도하거나 직접 메일 앱으로 보내 주세요.', 502, 'MAIL_SEND_FAILED');
+    // 답을 잃었으면 이미 나갔는지 중계에 한 번 묻는다. 그래도 모르면 표시를 남기고 같은 글로만 다시 보내게 한다
+    const unsure = !['sent', 'duplicate'].includes(verdict?.kind) && mailOutcome(verdict) === 'maybe';
+    if (unsure && await pulseMail.sentState?.(key) !== 'sent') {
+      const { replyUnsure: before, ...meta } = readInquiryMeta(inquiryId) || {};
+      store.put(CRM_KINDS.inquiryMeta, inquiryId, { ...meta, id: inquiryId, replyUnsure: { key, at: before?.key === key ? before.at : nowIso(), subject: subject.slice(0, 120) } });
+      throw fail(verdict?.kind === 'unknown' ? '메일을 보내던 중 끊겨 나갔는지 알 수 없어요. 회사 메일의 보낸 편지함을 확인해 주세요. 나가지 않았으면 10분 뒤에 글을 조금 고쳐 다시 보내 주세요.'
+        : '메일이 나갔는지 확인하지 못했어요. 글을 고치지 말고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.', 502, 'MAIL_SEND_UNCONFIRMED');
+    }
+    if (!unsure && !['sent', 'duplicate'].includes(verdict?.kind)) {
+      // 답장 글의 말이 문의하신 분의 말과 다르면 중계에 닿기 전에 멈춘다(pulse-mail.mjs inquirySendIssue). 다시 눌러도 같으니 고칠 것을 말해 준다
+      throw fail(verdict?.code === 'language-mismatch' ? '문의하신 분이 쓴 말과 답장 글의 말이 달라 보내지 않았어요. 같은 말로 고쳐 주세요.'
+        : '메일 중계 전송에 실패했어요. 잠시 후 다시 시도하거나 직접 메일 앱으로 보내 주세요.', 502, 'MAIL_SEND_FAILED');
     }
     const sentAt = nowIso();
-    const receipt = id => store.put(CRM_KINDS.inquiryMeta,id,{
-      ...(readInquiryMeta(id)||{id}),replySentAt:sentAt,replyDelivery:'relay',
-      replySubject:subject.slice(0,120),updatedAt:sentAt,
-    });
+    const receipt = id => putReceipt(id, sentAt, subject);
     if(prepared){
       // 한 통이 덮는 개별 문의에 모두 같은 발송 증거를 남긴다. 상태 수정과 달리 PC가 끊겨도 이 기록은 남는다.
       store.transaction(()=>{
@@ -283,28 +378,43 @@ export function createCrmActions({
       // 동시 수정 충돌(409)이나 갱신 오류 시 다른 담당자의 변경을 덮어쓰지 않고 발송 완료 사실만 안전하게 알린다
       statusSyncPending = true;
     }
-    const quoteMoved=[];
-    if(prepared)for(const id of input.quoteApproval.rowIds){
-      if(id===inquiryId)continue;
-      try{
-        const other=websiteInquiries.get(user,id),r=other?.item||other;
-        if(!r||input.expectRevisions[id]!==r.revision||normalizeEmail(r.email)!==recipientEmail)continue;
-        // 사용자가 이미 작성한 다른 초안은 기존 PC 절차가 보존하고 알린다.
-        if(r.draftEdited&&r.replyDraft?.trim()&&r.replyDraft!==r.classification?.draft&&r.replyDraft!==prepared.base)continue;
-        const moved=websiteInquiries.update(user,id,{revision:r.revision,status:'replied',replyDraft:body},context);
-        if(moved?.item?.status==='replied')quoteMoved.push({id,revision:moved.item.revision});
-      }catch{ /* 발송 이후 변경된 문의는 PC가 재조회해 대조한다. */ }
+    // 한 통으로 함께 답한 다른 문의도 답변 완료로 옮긴다. 그사이 바뀐 문의와, 사람이 초안과 다른 답장을 따로 적어 둔 문의는 그대로 둔다
+    const moveTogether = (rows, draft) => rows.flatMap(({ id, revision }) => {
+      if (id === inquiryId) return [];
+      try {
+        const other = websiteInquiries.get(user, id), r = other?.item || other;
+        if (!r || revision !== r.revision || normalizeEmail(r.email) !== recipientEmail) return [];
+        if (ownDraft(r, draft)) return [];
+        const moved = websiteInquiries.update(user, id, { revision, status: 'replied', replyDraft: body }, context);
+        return moved?.item?.status === 'replied' ? [{ id, revision: moved.item.revision }] : [];
+      } catch { return []; /* 발송 이후 변경된 문의는 PC가 재조회해 대조한다. */ }
+    });
+    const quoteMoved = prepared ? moveTogether(input.quoteApproval.rowIds.map((id) => ({ id, revision: input.expectRevisions[id] })), prepared.base) : [];
+    // 창을 열 때 본 문의들만 옮긴다. 그 뒤에 온 문의는 이 글이 답하지 않았으니 새 문의로 남아 다음 초안을 받는다
+    const shown = byHand ? input.card : undefined, sameCard = Boolean(shown && linked?.id === shown.id && linked.fingerprint === shown.fingerprint);
+    const others = byHand ? (input.together || []).filter((r) => r.id !== inquiryId) : [];
+    const moved = moveTogether(others, sameCard ? linked.body : undefined);
+    for (const { id } of moved) receipt(id);
+    // 직접 답한 초안은 승인함에서 닫는다. 창을 연 뒤 다시 올라온 초안은 그 안의 문의에 모두 답했을 때만 닫고, 답하지 않은 문의가 남았으면 PC가 다음 회차에 남은 문의로 새로 쓴다.
+    // 닫지 못해도 메일은 이미 나갔고, 남은 카드를 승인해도 PC가 보내기 전에 답변 완료인 문의를 보고 멈춘다
+    const answered = new Set([inquiryId, ...moved.map((r) => r.id)]);
+    for (const card of [shown, !sameCard && linked?.rows.every((r) => answered.has(r.id)) ? linked : null].filter(Boolean)) {
+      try { opsApprovals?.closeByHand?.(user, card); } catch (error) { logFailure('SYNK_CRM_REPLY_CARD_CLOSE_FAILED', error); }
     }
+    const left = shown && linked && !sameCard ? linked.rows.filter((r) => r.id !== inquiryId && !others.some((o) => o.id === r.id)).length : 0;
+    const togetherNote = (!others.length ? '' : moved.length === others.length ? ` 함께 답한 다른 문의 ${others.length}건도 답변 완료로 바꿨어요.`
+      : ` 함께 답한 다른 문의 ${others.length}건 가운데 ${others.length - moved.length}건은 그사이 바뀌었거나 따로 적어 둔 답장이 있어 그대로 두었어요.`) +
+      (left ? ` 이 분의 다른 문의 ${left}건은 답하지 않은 채 남아 있어요.` : '');
     return {
       ok: true,
       relayOff: false,
-      ...(prepared?{quoteMoved,quoteReplyBody:body}:{}),
+      ...(prepared?{quoteMoved,quoteReplyBody:body,...(prepared.reply?{quoteReplyText:prepared.reply}:{})}:{}),
       sentAt,
       ...(statusSyncPending ? { statusSyncPending: true } : {}),
       item: updated?.item || row,
       message: statusSyncPending
         ? '고객에게 답변 메일은 보냈지만 그사이 다른 담당자가 문의를 수정해 상태는 덮어쓰지 않았어요. 새로고침 후 확인해 주세요.'
-        : '고객에게 답변 메일을 보냈고 상태를 답변 완료로 바꿨어요.',
+        : '고객에게 답변 메일을 보냈고 상태를 답변 완료로 바꿨어요.' + togetherNote,
     };
   }
 
@@ -666,7 +776,7 @@ export function createCrmActions({
   }
 
   return {
-    sendInquiryReply, convertInquiry, performancePreview, sharePerformanceReport, clipMessengerMessage,
+    replyCard, sendInquiryReply, convertInquiry, performancePreview, sharePerformanceReport, clipMessengerMessage,
     assist,
   };
 }

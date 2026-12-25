@@ -33,6 +33,8 @@ const crmHubState = {
   remindersRequest: 0,
   reminderLangs: {},
   reminderDraftEdits: {},
+  inquirySendFirst: null,
+  inquirySendEdits: {},
   inquiryMeta: {},
   inquiryMetaLoaded: false,
   inquiryMetaLoading: false,
@@ -86,6 +88,8 @@ function crmHubReset() {
     remindersRequest: crmHubState.remindersRequest + 1,
     reminderLangs: {},
     reminderDraftEdits: {},
+    inquirySendFirst: null,
+    inquirySendEdits: {},
     inquiryMeta: {},
     inquiryMetaLoaded: false,
     inquiryMetaLoading: false,
@@ -741,19 +745,56 @@ function crmInquiryReplySubject(label) {
   return `[SYNK] ${String(label || '').trim() || '문의'} 답변드립니다`;
 }
 
+// 보내기 창에서 고치던 글과 꺼 둔 「함께 답변 완료」는 창을 실수로 닫아도 이 화면에 있는 동안 기억한다. 같은 답장을 다시 열면 이어서 쓰고, 처음 글이 그사이 바뀌었으면 새 글로 연다.
+// 다른 분이 같은 브라우저로 들어오면 앞사람이 고치던 글을 보이지 않는다
+function crmKeepInquirySendEdit(form) {
+  const first = crmHubState.inquirySendFirst, id = form.dataset.id;
+  if (!first || first.id !== id) return;
+  const subject = form.querySelector('[name="subject"]')?.value ?? '', body = form.querySelector('[name="body"]')?.value ?? '';
+  const alone = form.querySelector('[name="together"]')?.checked === false;
+  if (subject === first.subject && body === first.body && !alone) delete crmHubState.inquirySendEdits[id];
+  else crmHubState.inquirySendEdits[id] = { first, subject, body, alone };
+}
+
+function crmInquirySendEdit(first) {
+  const kept = crmHubState.inquirySendEdits[first.id];
+  return kept && ['who', 'subject', 'body'].every((key) => kept.first[key] === first[key]) ? kept : null;
+}
+
+function crmResetInquirySend(target) {
+  const form = target.closest('form'), first = crmHubState.inquirySendFirst;
+  if (!form || !first || first.id !== form.dataset.id) return;
+  const body = form.querySelector('[name="body"]');
+  form.querySelector('[name="subject"]').value = first.subject;
+  body.value = first.body;
+  crmKeepInquirySendEdit(form);
+  target.closest('.note-box')?.remove();
+  body.focus();
+}
+
 // 직접 메일 발송 2단계 확인 모달
-// 사무실 답장 칸에서 열 때는 방금 새로 읽은 문의(given.row)와 답장 칸에서 고쳐 쓴 본문(given.body)을 넘긴다. 확인 창과 보내기는 같다
+// 사무실 답장 칸과 운영 승인함의 「고쳐서 보내기」는 방금 새로 읽은 문의(given.row)와 본문(given.body)을 넘긴다. 확인 창과 보내기는 같다.
+// 승인함에 올라온 초안이면 초안을 쓸 때 찾아 둔 확인할 것(given.checks), 그 카드(given.card), 한 통으로 함께 답하는 다른 문의들(given.together)도 넘긴다.
+// 카드와 문의들은 보낼 때 서버에 그대로 돌려준다. 창을 열어 둔 사이 새 문의가 와도 여기 보인 문의만 답변 완료가 된다
 function crmOpenInquirySendModal(inquiryId, given = null) {
   const row = given?.row || (typeof websiteInquiryState !== 'undefined' ? websiteInquiryState.data?.items?.find(i => i.id === inquiryId) : null);
   if (!row) return;
   const draft = typeof given?.body === 'string' ? given.body : (websiteInquiryState.draft?.replyDraft || row.replyDraft || '');
   // 사무실 답장 칸에서 열면 그 칸 머리에 보인 제목을 그대로 쓴다
   const defaultSubject = String(given?.subject || '').trim() || crmInquiryReplySubject(row.classification?.label);
-  modal('고객에게 메일 직접 보내기', `${escape(row.email || '')} 주소로 발송해요.`, `<form class="form-stack" data-crm-form="send-inquiry-reply" data-id="${escape(row.id)}" data-revision="${escape(String(row.revision))}">
+  const checks = (Array.isArray(given?.checks) ? given.checks : []).filter((text) => typeof text === 'string' && text.trim());
+  const together = Array.isArray(given?.together) ? given.together : [];
+  const first = { id: String(row.id), who: crmIdentity(), subject: defaultSubject, body: draft }, kept = crmInquirySendEdit(first);
+  const edited = Boolean(kept) && (kept.subject !== first.subject || kept.body !== first.body);
+  crmHubState.inquirySendFirst = first;
+  modal('고객에게 메일 직접 보내기', `${escape(row.email || '')} 주소로 발송해요.`, `<form class="form-stack" data-crm-form="send-inquiry-reply" data-id="${escape(row.id)}" data-revision="${escape(String(row.revision))}" data-given="${escape(JSON.stringify({ card: given?.card, together }))}">
     <div class="form-error" role="alert"></div>
+    ${checks.length ? `<div class="note-box"><div><strong>보내기 전에 확인할 것</strong>${checks.map((text) => `<p>${escape(text)}</p>`).join('')}</div></div>` : ''}
     <label class="field">받는 이메일<input readonly value="${escape(row.email || '')}"></label>
-    <label class="field">메일 제목<input name="subject" required maxlength="200" value="${escape(defaultSubject)}"></label>
-    <label class="field">답변 본문<textarea name="body" required maxlength="6000" rows="9">${escape(draft)}</textarea></label>
+    ${edited ? `<div class="note-box crm-send-kept"><span>고치시던 글을 이어서 열었어요.</span><button type="button" class="btn quiet" data-crm-action="inquiry-send-first">처음 글로 되돌리기</button></div>` : ''}
+    <label class="field">메일 제목<input name="subject" required maxlength="150" value="${escape((kept || first).subject)}"></label>
+    <label class="field">답변 본문<textarea name="body" required maxlength="4000" rows="9">${escape((kept || first).body)}</textarea></label>
+    ${together.length ? `<label class="crm-check"><input type="checkbox" name="together"${kept?.alone ? '' : ' checked'}><span>이 답장으로 이 분의 다른 문의 ${together.length}건에도 답했어요. 함께 답변 완료로 바꿀게요</span></label>` : ''}
     <label class="crm-check"><input type="checkbox" name="confirmSend" required><span>받는 주소와 답변 내용을 확인했고, 실제 고객에게 메일을 보낼게요</span></label>
     <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">취소</button><button type="submit" class="btn primary">메일 보내기</button></div>
   </form>`, true);
@@ -1137,6 +1178,10 @@ document.addEventListener('click', async event => {
     crmOpenInquirySendModal(target.dataset.id);
     return;
   }
+  if (action === 'inquiry-send-first') {
+    crmResetInquirySend(target);
+    return;
+  }
   if (action === 'daily-wrapup') {
     void crmOpenDailyWrapupModal();
     return;
@@ -1161,7 +1206,10 @@ document.addEventListener('input', event => {
     const remId = event.target.dataset.remDraft;
     const lang = event.target.dataset.remLang || crmHubState.reminderLangs[remId] || 'ko';
     if (remId) crmHubState.reminderDraftEdits[`${remId}:${lang}`] = event.target.value;
+    return;
   }
+  const sendForm = ['subject', 'body', 'together'].includes(event.target.name) && event.target.closest?.('form[data-crm-form="send-inquiry-reply"]');
+  if (sendForm) crmKeepInquirySendEdit(sendForm);
 });
 
 document.addEventListener('change', event => {
@@ -1250,14 +1298,17 @@ document.addEventListener('submit', async event => {
       notify('브랜드 킷을 저장했어요.');
       if (crmHubState.identity === submitIdentity && crmHubState.selectedKey === key) await crmLoadCustomerDetail(key);
     } else if (kind === 'send-inquiry-reply') {
-      const id = form.dataset.id;
+      const id = form.dataset.id, { card, together } = JSON.parse(form.dataset.given || '{}');
       const res = await api(`/api/website-inquiries/${encodeURIComponent(id)}/send-reply`, {
         confirmSend: form.querySelector('[name="confirmSend"]')?.checked === true,
         subject: values.subject,
         body: values.body,
         revision: Number(form.dataset.revision),
+        ...(card ? { card } : {}),
+        ...(form.querySelector('[name="together"]')?.checked === true ? { together } : {}),
       });
       if (res.relayOff) {
+        if (!form.isConnected) throw new Error(res.message);
         const bodyEl = form.closest('.modal-body');
         if (bodyEl) {
           bodyEl.innerHTML = `<div class="note-box"><div><strong>메일 중계가 아직 켜져 있지 않아요</strong><p>${escape(res.message || '')}</p></div></div>
@@ -1269,9 +1320,12 @@ document.addEventListener('submit', async event => {
         }
         return;
       }
-      closeModal();
+      // 보내는 동안 창을 닫고 다른 분께 쓰고 있으면 그 창은 그대로 둔다
+      if (document.querySelector('form[data-crm-form="send-inquiry-reply"]')?.dataset.id === id) closeModal();
+      delete crmHubState.inquirySendEdits[id];
       crmHubState.inquiryMeta[id] = { ...(crmHubState.inquiryMeta[id] || { id }), replySentAt: res.sentAt };
       if (typeof wsOfficeReplySent === 'function') wsOfficeReplySent(id);
+      if (typeof opsApprovalsReplySent === 'function') opsApprovalsReplySent();
       crmInvalidateCache({ urgent: true, customers: true, reminders: true });
       notify(res.message || '답변 메일을 보냈어요.');
       if (typeof wiLoad === 'function') void wiLoad();
@@ -1292,8 +1346,10 @@ document.addEventListener('submit', async event => {
     }
   } catch (error) {
     if (error?.code === 'SESSION_CHANGED') return;
-    if (errBox) errBox.textContent = error.message || '저장하지 못했어요.';
-    else notify(error.message || '저장하지 못했어요.');
+    const why = error.message || '저장하지 못했어요.';
+    if (errBox?.isConnected) errBox.textContent = why;
+    // 보내는 동안 창을 닫았으면 오류 칸이 화면에 없다. 누구께 보내던 답장인지와 함께 알린다
+    else notify(kind === 'send-inquiry-reply' ? `${form.querySelector('input[readonly]')?.value || '고객'} 님께 보내던 답장이에요. ${why}` : why);
   } finally {
     if (submit?.isConnected) submit.disabled = false;
   }
