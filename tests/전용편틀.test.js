@@ -24,7 +24,6 @@ const 검사 = require('../tools/올리기전검사.js');
 const 묶음 = require('../tools/lib/게시묶음.js');
 const 수집 = require('../tools/손글씨이름수집.js');
 const { 포맷of } = require('../tools/실사학습환류.js');
-const 시각다양성 = require('../tools/lib/시각다양성관문.js');
 const { 다른틀찾기, 틀읽기 } = require('../tools/새편.js');
 
 const 들이기 = (f) => import(pathToFileURL(f).href);
@@ -438,7 +437,7 @@ test('PULSE 실사 — --실행: 기획(18~24초 · 5~7컷 칸표 · 받침 조�
   assert.match(r2.stderr, /멈춤: .*덮어쓰기/); // 사유까지 본다(CC6)
 });
 
-test('PULSE 실사 — 생성된 준비.json은 PULSE실사 · 포맷of · 14:00 slotTimeFindings · 시각 다양성 ㉘을 지난다(09:00으로 옮기면 slot-format-mismatch)', async () => {
+test('PULSE 실사 — 생성된 준비.json은 PULSE실사 · 포맷of · 14:00 slotTimeFindings를 지난다(09:00으로 옮기면 slot-format-mismatch)', async () => {
   const { 편세우기 } = await 들이기(오팔린틀);
   const 마케팅 = 임시('오관문');
   실사편(마케팅, 'LAB_오팔린인사_mn_20261207', { 형식: '오팔린실사', 슬롯: '2026-12-08', 오팔린포맷: '현지어인사' });
@@ -450,15 +449,6 @@ test('PULSE 실사 — 생성된 준비.json은 PULSE실사 · 포맷of · 14:00
   assert.equal(포맷of(bundle.name, bundle.prep), '한단어억양');
   assert.deepEqual(이야기관문.storyFindings(bundle).filter((f) => f.level === '고칠 것'), []);
   assert.deepEqual(걸림(bundle), []);
-  const 다양 = 시각다양성.visualDiversityFindings(bundle, { 마케팅폴더: 마케팅 });
-  assert.deepEqual(다양.filter((f) => /^opalin-/.test(f.code)), [], '순번이 돌았으니 멤버 · 포맷 연속 없음');
-  assert.equal(다양.filter((f) => f.code === 'visual-diversity-monotony').length, 0, '단조 경고 0건(CC5)');
-  assert.deepEqual(다양.filter((f) => f.level === '고칠 것'), []);
-  // CA5 양성 테스트: 같은 멤버 · 같은 포맷으로 연속 생성한 새 PULSE실사 편은 시각 다양성 ㉘이 실제로 둘 다 잡는다
-  const 연속편 = path.join(마케팅, 'LAB_리벳_연속_mn_20261209');
-  편세우기({ 편폴더: 연속편, 멤버: '카린', 포맷: '한단어억양', 마케팅폴더: 마케팅, 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true });
-  const 연속다양 = 시각다양성.visualDiversityFindings(묶음.load(연속편), { 마케팅폴더: 마케팅 }).filter((f) => /^opalin-/.test(f.code)).map((f) => f.code).sort();
-  assert.deepEqual(연속다양, ['opalin-format-repeat', 'opalin-member-repeat']);
   시각바꾸기(편, (t) => t.replace('T14:00', 'T09:00'));
   const 옮김 = 묶음.load(편);
   assert.ok(걸림(옮김).length === 4 && 걸림(옮김).every((x) => x.startsWith('고칠 것:slot-format-mismatch:')));

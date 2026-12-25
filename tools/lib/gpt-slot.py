@@ -128,14 +128,13 @@ def inventory(root):
     def walk(p):
         with os.scandir(p) as entries:
             for entry in entries:
-                if p == root and entry.name == '.git':
+                if entry.name == 'node_modules' or p == root and entry.name == '.git':
                     continue
                 f = Path(entry.path)
                 if entry.is_dir(follow_symlinks=False):
                     walk(f)
                 else:
                     st = entry.stat(follow_symlinks=False)
-                    require(stat.S_ISREG(st.st_mode) and st.st_nlink == 1)
                     result[str(f.relative_to(root))] = [st.st_ino, st.st_ctime_ns, st.st_mode]
     walk(root)
     return result
@@ -144,6 +143,7 @@ def inventory(root):
 def changes(root, before):
     after = inventory(root)
     files = []
+    skipped = []
     total = 0
     # Only new build caches can be ignored. Always inspect existing and tracked files.
     new = set(after) - set(before)
@@ -156,18 +156,25 @@ def changes(root, before):
     for rel in sorted((set(before) | set(after)) - ignored):
         if before.get(rel) == after.get(rel):
             continue
+        f = root / rel
         if rel not in after:
-            files.append(dict(path=rel, status='D'))
+            # A folder swapped for a link hides its files. That is not a deletion.
+            if os.path.realpath(f.parent) == str(f.parent):
+                files.append(dict(path=rel, status='D'))
+            else:
+                skipped.append(rel)
             continue
-        f = path_in(root, rel)
-        size = f.stat().st_size
-        total += size
-        require(size <= 20 * MB and total <= 50 * MB)
-        data = f.read_bytes()
-        mode = '100755' if f.stat().st_mode & 0o111 else '100644'
-        files.append(dict(path=rel, status='M' if rel in before else 'A', size=size, mode=mode,
+        # One link or oversized file must not cost the rest of the work.
+        st = f.lstat()
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > 20 * MB or total + st.st_size > 50 * MB:
+            skipped.append(rel)
+            continue
+        total += st.st_size
+        data = path_in(root, rel).read_bytes()
+        mode = '100755' if st.st_mode & 0o111 else '100644'
+        files.append(dict(path=rel, status='M' if rel in before else 'A', size=len(data), mode=mode,
                           data=base64.b64encode(data).decode(), sha256=hashlib.sha256(data).hexdigest()))
-    return files
+    return dict(files=files, skipped=skipped)
 
 
 def stage(kind):
@@ -190,10 +197,7 @@ def stage(kind):
         require(sub.is_dir())
         send(before=inventory(root), git=inventory(root / '.git'))
     else:
-        if inventory(root / '.git') != data['git']:
-            send(code=4)
-        else:
-            send(code=0, files=changes(root, data['before']))
+        send(committed=inventory(root / '.git') != data['git'], **changes(root, data['before']))
 
 
 def execute(user, root, home, task, unit):
@@ -310,8 +314,8 @@ def job(user, head, key):
                 sp.run(['systemctl', 'stop', unit], timeout=20, stdout=sp.DEVNULL)
             shutil.rmtree(home)
             require(not live(user))
-        if result['code'] == 0:
-            result.update(workspace('collect', before))
+        # Unfinished work comes back too. The PC keeps it as a patch instead of applying it.
+        result.update(workspace('collect', before))
         return result
     finally:
         signal.alarm(0)

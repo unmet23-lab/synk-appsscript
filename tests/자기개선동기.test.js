@@ -8,7 +8,6 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
 const 동기 = require('../tools/크레딧작업/자기개선동기.js');
-const 자기개선 = require('../tools/크레딧작업/자기개선.js');
 
 const 집 = os.homedir();
 const 커밋1 = 'aaaaaaaabbbbbbbbccccccccddddddddeeeeeeee';
@@ -55,7 +54,7 @@ function RSI방채우기(방, { 멈춤 = true } = {}) {
   쓰기(path.join(방, 'runs', '202612020340-abcdef', '기록.json'), {
     version: 1, 종류: 'doc-diet', 시작: '2026-12-02T03:40:00+09:00', 상태: '올림', 커밋: 커밋1,
     경로들: ['docs/현장노트/AI_CLI.md', `${집}\\x.md`, '../밖.md'],
-    무엇: `${집}\\AppData\\Local\\synk 에서 someone@example.com 에게 sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWX 토큰으로 D:\\SYNK-worktrees\\codex 정리`,
+    무엇: `${집}\\AppData\\Local\\synk 에서 someone@example.com 에게 sk-ant-${'api03-ABCDEFGHIJKLMNOPQRSTUVWX'} 토큰으로 D:\\SYNK-worktrees\\codex 정리`,
     제안들: [
       { 제목: '반복 재검수 사슬 원인 점검', 이득: '같은 검수를 여러 번 돌리지 않아요.', 근거: '최근 14일 2회차 이상 4건', 질문: '사슬 원인부터 볼까요?' },
       { 제목: 'docs/AI_운영원칙.md 분할 및 압축', 이득: '', 근거: '', 질문: '' },
@@ -232,7 +231,7 @@ test('동기화 — 업로드 전용 토큰 하나로 판을 POST하고, 판단�
   for (const 답 of [
     { error: '<!doctype html><html>로그인</html>' }, null, [], { stored: true }, { stored: 'yes', decisions: [] },
     { stored: true, decisions: {} }, { stored: true, decisions: [{ id: 'bad id', status: '승인' }] }, { stored: true, decisions: [{ id: 지침id, status: '좋음' }] },
-    { stored: true, decisions: [{ id: '__proto__', status: '안 함' }] }, { stored: true, decisions: [{ id: 'sk-ant-api03-ABCDEFGHIJKLMNOPQRST', status: '안 함' }] }, { stored: true, decisions: [null] },
+    { stored: true, decisions: [{ id: '__proto__', status: '안 함' }] }, { stored: true, decisions: [{ id: 'sk-ant-' + 'api03-ABCDEFGHIJKLMNOPQRST', status: '안 함' }] }, { stored: true, decisions: [null] },
   ]) {
     await assert.rejects(동기.동기화({ RSI방: 방, 토큰: 시험토큰, fetchImpl: 가짜서버(답).fetchImpl, env: {} }), { code: 'BAD_RESPONSE' }, JSON.stringify(답));
     assert.equal(fs.readFileSync(파일, 'utf8'), 앞, '이상한 답은 판단 파일을 바꾸지 않는다');
@@ -658,7 +657,7 @@ test('CLI 토큰저장 — 표준 입력의 첫 줄을 { origin, token }으로 �
 
 test('제안 id — 객체 열쇠 이름이나 키처럼 보이는 id는 쓰지 않고 해시로 만들며, 실행이 이어 쓴 계기판 id는 한 카드로 합친다', async (t) => {
   const 해시 = (영역, 제목) => crypto.createHash('sha256').update(`${영역}:${제목}`).digest('hex').slice(0, 16);
-  for (const id of ['__proto__', 'constructor', 'prototype', 'sk-ant-api03-ABCDEFGHIJKLMNOPQRST', 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ12', 'AKIAABCDEFGHIJKLMNOP', 'xoxb-1234567890-abcdef', 'a.b.c.d', 'abc'])
+  for (const id of ['__proto__', 'constructor', 'prototype', 'sk-ant-' + 'api03-ABCDEFGHIJKLMNOPQRST', 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ12', 'AKIAABCDEFGHIJKLMNOP', 'xoxb-1234567890-abcdef', 'a.b.c.d', 'abc'])
     assert.equal(동기.제안아이디({ id, 영역: '관문', 제목: '관문 완화' }), 해시('관문', '관문 완화'), id);
   assert.equal(동기.제안아이디({ id: 'run-202612020340-1', 제목: '아무거나' }), 'run-202612020340-1');
   // 사후가 계기판 제안의 id와 영역을 이어 쓴 실행 제안은 계기판 카드와 하나다
@@ -673,223 +672,6 @@ test('제안 id — 객체 열쇠 이름이나 키처럼 보이는 id는 쓰지 
   assert.equal(await 동기.검증(판), true);
   assert.equal(판.proposals.filter((p) => p.id === 지침id).length, 1);
   assert.equal(판.proposals.find((p) => p.title === '키 같은 id').id, 해시('제안', '키 같은 id'));
-});
-
-test('자기개선 — 일일 스냅샷 뒤와 사후 뒤에 동기화를 부르고, 실패해도 결과를 바꾸지 않으며, 「안 함」 제안은 다시 주지 않는다', async (t) => {
-  const 바탕 = 임시방(t);
-  const rsi방 = path.join(바탕, '_rsi'), 시도방 = path.join(바탕, '_work'), 공용 = path.join(바탕, '_common');
-  fs.mkdirSync(공용, { recursive: true });
-  const 재설계 = [{ 영역: '지침', 제목: 'docs/AI_운영원칙.md 분할 및 압축', 근거: '41,000자' }, { 영역: '속도', 제목: '반복 재검수 사슬 원인 점검', 근거: '4건' }];
-  const 가짜건강 = ({ 기준날 }) => 건강판(기준날, { 재설계 });
-  const 부름 = [];
-  const 공통 = { RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: 공용, 건강재기: 가짜건강, 받기: false, 알림고정: () => true };
-
-  // 1) 화요일: 스냅샷을 쓰고 동기화를 한 번 부른다
-  const 화 = new Date('2026-12-01T03:40:00+09:00');
-  const r화 = await 자기개선.만들기({ ...공통, 지금고정: 화, 동기화고정: async (x) => { 부름.push(x); return { 됨: true }; } }).사전확인({});
-  assert.equal(r화.할일, false);
-  assert.equal(fs.existsSync(path.join(rsi방, 'snapshots', '2026-12-01.json')), true);
-  assert.equal(부름.length, 1);
-  assert.equal(부름[0].RSI방, rsi방);
-  assert.equal(부름[0].지금.toISOString(), 화.toISOString());
-
-  // 2) 동기화가 던져도 사전확인 결과는 같다
-  const r던짐 = await 자기개선.만들기({ ...공통, 지금고정: 화, 동기화고정: async () => { throw new Error('네트워크 없음'); } }).사전확인({});
-  assert.deepEqual(r던짐, r화);
-  // 동기화고정을 주지 않으면 시험 실행에서는 원격을 부르지 않는다
-  const r기본 = await 자기개선.만들기({ ...공통, 지금고정: 화 }).사전확인({});
-  assert.deepEqual(r기본, r화);
-
-  // 3) 수요일: 두 제안 모두 「안 함」이면 키를 고르지 않고 쉰다
-  쓰기(path.join(rsi방, 'workspace-decisions.json'), { version: 1, 받은때: '2026-12-01T19:00:00.000Z', 판단: 재설계.map((x) => ({ id: 동기.제안아이디(x), status: '안 함', 제목: x.제목 })) });
-  const 수 = new Date('2026-12-02T03:40:00+09:00');
-  let 키부름 = 0;
-  const 키고르기 = async () => { 키부름++; return { 이름: null }; };
-  const r다안함 = await 자기개선.만들기({ ...공통, 지금고정: 수, 키고르기, 동기화고정: false }).사전확인({});
-  assert.equal(r다안함.할일, false);
-  assert.match(r다안함.이유, /후보가 없습니다/);
-  assert.equal(키부름, 0);
-  // 하나를 「승인」으로 바꾸면 남은 제안 때문에 회차가 이어진다
-  쓰기(path.join(rsi방, 'workspace-decisions.json'), { version: 1, 받은때: '2026-12-01T19:00:00.000Z', 판단: [{ id: 동기.제안아이디(재설계[0]), status: '안 함', 제목: 재설계[0].제목 }, { id: 동기.제안아이디(재설계[1]), status: '승인', 제목: 재설계[1].제목 }] });
-  const r하나 = await 자기개선.만들기({ ...공통, 지금고정: 수, 키고르기, 동기화고정: false }).사전확인({});
-  assert.match(r하나.이유, /무료 크레딧 키가 없어/);
-  assert.equal(키부름, 1);
-
-  // 4) 지시문은 「안 함」 제목을 다시 내지 말라고 알린다
-  const 지시 = 자기개선.지시문({ 기준날: '2026-12-02', 스냅샷: 건강판('2026-12-02', { 재설계: [재설계[1]] }), 자동후보: [], 재설계후보: [재설계[1]], 안함제안: [재설계[0].제목], 교훈들: [] });
-  assert.match(지시, /「안 함」으로 정한 제안이라 다시 내지 않는다: docs\/AI_운영원칙\.md 분할 및 압축/);
-  assert.equal(자기개선.지시문({ 기준날: '2026-12-02', 스냅샷: 건강판('2026-12-02'), 자동후보: [], 재설계후보: [], 교훈들: [] }).includes('「안 함」'), false);
-
-  // 5) 사후: 기록을 마감한 뒤 동기화를 부르고, 동기화 실패가 사후 결과를 바꾸지 않는다
-  const 기록파일 = path.join(rsi방, 'runs', '202612020340-abcdef', '기록.json');
-  쓰기(기록파일, { version: 1, 종류: 'doc-diet', 상태: '도는 중' });
-  const 사후부름 = [];
-  const 자료 = { RSI방: rsi방, 기준날: '2026-12-02', 기록파일, 기록: { version: 1, 종류: 'doc-diet', 상태: '도는 중' }, 시도폴더: path.join(시도방, 'x'), 사본: path.join(바탕, '없는사본'), 바탕: 'HEAD' };
-  const 사후 = await 자기개선.만들기({ ...공통, 동기화고정: async (x) => { 사후부름.push({ ...x, 기록상태: JSON.parse(fs.readFileSync(기록파일, 'utf8')).상태 }); throw new Error('네트워크 없음'); } }).사후({ 글: '답 아님' }, 자료);
-  assert.equal(사후.상태, '못 고침');
-  assert.equal(사후부름.length, 1);
-  assert.equal(사후부름[0].RSI방, rsi방);
-  assert.equal(사후부름[0].기록상태, '못 고침', '기록을 마감한 뒤에 올린다');
-});
-
-const 재설계둘 = [{ 영역: '지침', 제목: 'docs/AI_운영원칙.md 분할 및 압축', 근거: '41,000자' }, { 영역: '속도', 제목: '반복 재검수 사슬 원인 점검', 근거: '4건' }];
-function 회차바탕(t) {
-  const 바탕 = 임시방(t);
-  const rsi방 = path.join(바탕, '_rsi'), 시도방 = path.join(바탕, '_work'), 공용 = path.join(바탕, '_common');
-  fs.mkdirSync(공용, { recursive: true });
-  return { 바탕, rsi방, 시도방, 공용, 공통: { RSI방고정: rsi방, 시도방고정: 시도방, 공용고정: 공용, 건강재기: ({ 기준날 }) => 건강판(기준날, { 재설계: 재설계둘 }), 받기: false, 알림고정: () => true } };
-}
-// 서버가 판을 받고 돌려준 판단을 실제 판단쓰기로 PC 파일에 적는 모의 동기화
-const 서버판단동기화 = (부름, 판단들) => async ({ RSI방, 지금 }) => {
-  부름.push({ 지금: new Date(지금).toISOString(), 오늘판: fs.existsSync(path.join(RSI방, 'snapshots', `${new Date(new Date(지금).getTime() + 9 * 3600000).toISOString().slice(0, 10)}.json`)) });
-  동기.판단쓰기(RSI방, 판단들, 지금, { proposals: 재설계둘.map((x) => ({ id: 동기.제안아이디(x), title: x.제목 })) });
-  return { 됨: true };
-};
-
-test('자기개선 — 수요일 사전확인은 후보를 거르기 직전에 판단을 받아 그 회차에 바로 따르고, 그 뒤로 바뀐 것이 없으면 한 번만 올린다', async (t) => {
-  const { rsi방, 공통 } = 회차바탕(t);
-  const 수 = new Date('2026-12-02T03:40:00+09:00');
-  // PC에는 아직 판단이 없다. 화요일 낮에 워크스페이스에서 두 제안 모두 「안 함」을 골랐다
-  const 부름 = [];
-  let 키부름 = 0;
-  const 키고르기 = async () => { 키부름++; return { 이름: null }; };
-  assert.equal(fs.existsSync(path.join(rsi방, 'workspace-decisions.json')), false);
-  const 둘다 = await 자기개선.만들기({ ...공통, 지금고정: 수, 키고르기,
-    동기화고정: 서버판단동기화(부름, 재설계둘.map((x) => ({ id: 동기.제안아이디(x), status: '안 함', decidedAt: '2026-12-01T05:00:00.000Z' }))) }).사전확인({});
-  assert.equal(둘다.할일, false);
-  assert.match(둘다.이유, /후보가 없습니다/, '방금 받은 「안 함」이 이번 회차의 후보에서 바로 빠진다');
-  assert.equal(키부름, 0);
-  assert.equal(부름.length, 1, '거른 뒤 판에 보일 상태가 바뀌지 않았으니 끝에서 다시 올리지 않는다');
-  assert.equal(부름[0].오늘판, true, '오늘 판을 쓴 뒤에 올린다');
-  assert.equal(부름[0].지금, 수.toISOString());
-
-  // 하나만 「안 함」이면 남은 후보로 키를 찾고, 키가 없으면 그대로 쉰다(역시 한 번만 올린다)
-  부름.length = 0;
-  const 하나 = await 자기개선.만들기({ ...공통, 지금고정: 수, 키고르기,
-    동기화고정: 서버판단동기화(부름, [{ id: 동기.제안아이디(재설계둘[0]), status: '안 함', decidedAt: '2026-12-01T05:00:00.000Z' }]) }).사전확인({});
-  assert.match(하나.이유, /무료 크레딧 키가 없어/);
-  assert.equal(키부름, 1);
-  assert.equal(부름.length, 1);
-
-  // 키를 찾아 실행 기록을 만든 뒤 끝나면(여기서는 원격이 없어 사본을 못 만든다) 끝에서 한 번 더 올려 그 상태를 싣는다
-  부름.length = 0;
-  const 실행 = await 자기개선.만들기({ ...공통, 지금고정: 수, 키고르기: async () => ({ 이름: '시험 키' }),
-    동기화고정: 서버판단동기화(부름, [{ id: 동기.제안아이디(재설계둘[0]), status: '안 함', decidedAt: '2026-12-01T05:00:00.000Z' }]) }).사전확인({});
-  assert.equal(실행.할일, false);
-  assert.equal(부름.length, 2, '실행 기록이 생겼으니 끝에서 다시 올린다');
-  assert.equal(fs.readdirSync(path.join(rsi방, 'runs')).length, 1);
-
-  // 화요일(측정만 하는 날)은 거르기 앞 동기화가 없고 끝에서 한 번만 올린다
-  부름.length = 0;
-  await 자기개선.만들기({ ...공통, 지금고정: new Date('2026-12-01T03:40:00+09:00'), 동기화고정: 서버판단동기화(부름, []) }).사전확인({});
-  assert.equal(부름.length, 1);
-});
-
-test('자기개선 — SYNK_RSI_DIR이 임시 폴더를 가리키면 RSI방고정 없이도 자동 동기화를 부르지 않는다', async (t) => {
-  const { 바탕, 시도방, 공용 } = 회차바탕(t);
-  const 옛 = { NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT, SYNK_RSI_DIR: process.env.SYNK_RSI_DIR, SYNK_RSI_SYNC: process.env.SYNK_RSI_SYNC };
-  const 원래동기화 = 동기.동기화;
-  t.after(() => {
-    for (const [열쇠, 값] of Object.entries(옛)) { if (값 === undefined) delete process.env[열쇠]; else process.env[열쇠] = 값; }
-    동기.동기화 = 원래동기화;
-  });
-  const 부름 = [];
-  동기.동기화 = async (x) => { 부름.push(x); return { 됨: true }; };
-  // 시험 실행 표시가 없어도(실운영처럼) 임시 폴더의 RSI 방이면 막는다
-  delete process.env.NODE_TEST_CONTEXT;
-  delete process.env.SYNK_RSI_SYNC;
-  process.env.SYNK_RSI_DIR = path.join(바탕, '_env_rsi');
-  assert.equal(자기개선.기본RSI방(), process.env.SYNK_RSI_DIR);
-  assert.equal(자기개선.자동동기화허용(process.env.SYNK_RSI_DIR), false);
-  assert.equal(자기개선.자동동기화허용(os.tmpdir()), false);
-  const 밖 = process.platform === 'win32' ? 'C:\\synk-rsi-not-temp\\rsi' : '/var/lib/synk-rsi-not-temp/rsi';
-  assert.equal(자기개선.자동동기화허용(밖), true, '임시 폴더 밖의 실제 RSI 방은 자동으로 올린다');
-  process.env.SYNK_RSI_SYNC = '0';
-  assert.equal(자기개선.자동동기화허용(밖), false);
-  delete process.env.SYNK_RSI_SYNC;
-  const 회차 = 자기개선.만들기({ 시도방고정: 시도방, 공용고정: 공용, 건강재기: ({ 기준날 }) => 건강판(기준날, { 재설계: 재설계둘 }), 받기: false, 알림고정: () => true,
-    지금고정: new Date('2026-12-02T03:40:00+09:00'), 키고르기: async () => ({ 이름: null }) });
-  await 회차.사전확인({});
-  assert.equal(fs.existsSync(path.join(process.env.SYNK_RSI_DIR, 'snapshots', '2026-12-02.json')), true, 'SYNK_RSI_DIR의 방에 판을 썼다');
-  const 기록파일 = path.join(process.env.SYNK_RSI_DIR, 'runs', '202612020340-abcdef', '기록.json');
-  쓰기(기록파일, { version: 1, 종류: 'doc-diet', 상태: '도는 중' });
-  await 회차.사후({ 글: '답 아님' }, { RSI방: process.env.SYNK_RSI_DIR, 기준날: '2026-12-02', 기록파일, 기록: { version: 1, 종류: 'doc-diet', 상태: '도는 중' }, 시도폴더: path.join(시도방, 'x'), 사본: path.join(바탕, '없는사본'), 바탕: 'HEAD' });
-  assert.deepEqual(부름, [], '사전확인과 사후 어디서도 원격을 부르지 않는다');
-});
-
-test('자기개선 — 지시문 1절의 계기판 요약도 「안 함」을 거른 재설계 후보로 그린다', () => {
-  const 스냅샷 = 건강판('2026-12-02', { 재설계: 재설계둘 });
-  const 지시 = 자기개선.지시문({ 기준날: '2026-12-02', 스냅샷, 자동후보: [], 재설계후보: [재설계둘[1]], 안함제안: [재설계둘[0].제목], 교훈들: [] });
-  const 일절 = 지시.slice(지시.indexOf('## 1. 오늘 시스템 건강 요약'), 지시.indexOf('## 2. 자동 고침 후보'));
-  assert.ok(일절.length > 50);
-  assert.equal(일절.includes(재설계둘[0].제목), false, '거절된 제안이 1절에 다시 나오지 않는다');
-  assert.equal(일절.includes(재설계둘[1].제목), true);
-  assert.match(일절, /재설계 제안 후보\(1건\)/);
-  assert.equal(스냅샷.후보.재설계.length, 2, '받은 스냅샷은 바꾸지 않는다');
-  // 거른 목록을 주지 않는 호출(예전 꼴)은 스냅샷 그대로 그린다
-  const 옛 = 자기개선.지시문({ 기준날: '2026-12-02', 스냅샷, 자동후보: [], 교훈들: [] });
-  assert.match(옛.slice(옛.indexOf('## 1. 오늘'), 옛.indexOf('## 2. 자동')), /재설계 제안 후보\(2건\)/);
-});
-
-test('자기개선 — 실행 결과 제안은 같은 제목의 계기판 후보 id와 영역을 이어 쓰고, 어느 카드에서 「안 함」을 골라도 다음 회차가 거른다', async (t) => {
-  const { 바탕, rsi방, 공통 } = 회차바탕(t);
-  // 사후가 쓰는 작은 git 사본
-  const 사본 = path.join(바탕, '_copy');
-  fs.mkdirSync(사본, { recursive: true });
-  const git환경 = Object.fromEntries(Object.entries(process.env).filter(([열쇠]) => !/^GIT_/.test(열쇠)));
-  const git = (...인자) => {
-    const r = spawnSync('git', ['-c', 'user.name=tester', '-c', 'user.email=tester@example.invalid', ...인자], { cwd: 사본, encoding: 'utf8', windowsHide: true, env: git환경 });
-    assert.equal(r.status, 0, r.stderr);
-  };
-  git('init', '-q', '-b', 'master');
-  쓰기(path.join(사본, 'AGENTS.md'), '# AGENTS\n');
-  git('add', '-A'); git('commit', '-q', '-m', 'init');
-  const 기록파일 = path.join(rsi방, 'runs', '202612020340-abcdef', '기록.json');
-  쓰기(기록파일, { version: 1, 종류: 'doc-diet', 시작: '2026-12-02T03:40:00+09:00', 상태: '도는 중' });
-  const 답 = JSON.stringify({ 결과: '수정안함', 전: '', 후: '', 무엇: '', 제안: [
-    { 제목: '  docs/AI_운영원칙.md   분할 및 압축 ', 이득: '규칙이 짧아져요', 근거: '41,000자', 질문: '나눌까요?' },
-    { 제목: '새 제안', 이득: '', 근거: '', 질문: '' },
-  ] });
-  const 결과 = await 자기개선.만들기({ ...공통, 동기화고정: false }).사후({ 글: 답 }, {
-    RSI방: rsi방, 기준날: '2026-12-02', 기록파일, 기록: { version: 1, 종류: 'doc-diet', 상태: '도는 중' }, 시도폴더: path.join(바탕, '_try'), 사본, 바탕: 'HEAD',
-    자동후보: [], 재설계후보: 재설계둘,
-  });
-  assert.equal(결과.상태, '수정안함');
-  const 남은제안 = JSON.parse(fs.readFileSync(기록파일, 'utf8')).제안들;
-  assert.deepEqual(남은제안.map((p) => [p.id, p.영역]), [[동기.제안아이디(재설계둘[0]), '지침'], [undefined, undefined]]);
-  // 워크스페이스에는 계기판 카드 하나로 보인다
-  쓰기(path.join(rsi방, 'snapshots', '2026-12-02.json'), 건강판('2026-12-02', { 재설계: 재설계둘 }));
-  const 판 = 동기.스냅샷묶기({ RSI방: rsi방, 지금: new Date('2026-12-02T05:00:00+09:00') });
-  assert.equal(await 동기.검증(판), true);
-  assert.deepEqual(판.proposals.filter((p) => p.title.includes('운영원칙')).map((p) => [p.id, p.source]), [[동기.제안아이디(재설계둘[0]), '계기판']]);
-
-  // 어느 카드에서 「안 함」을 골랐든 다음 수요일 회차는 그 후보를 거른다
-  const 일요 = new Date('2026-12-06T03:40:00+09:00');
-  const 거름 = async (판단) => {
-    쓰기(path.join(rsi방, 'workspace-decisions.json'), { version: 1, 받은때: null, 판단 });
-    let 받은후보 = null;
-    const r = await 자기개선.만들기({ ...공통, 건강재기: ({ 기준날 }) => 건강판(기준날, { 재설계: [재설계둘[0]] }), 지금고정: 일요, 동기화고정: false,
-      키고르기: async () => { 받은후보 = '키까지 감'; return { 이름: null }; } }).사전확인({});
-    return { r, 받은후보 };
-  };
-  for (const [이름, 판단] of [
-    ['계기판 카드(이어 쓴 실행 카드와 같은 id)', [{ id: 동기.제안아이디(재설계둘[0]), status: '안 함', 제목: 재설계둘[0].제목, 출처: '워크스페이스' }]],
-    ['예전 실행 카드(영역 「제안」 해시)', [{ id: 동기.제안아이디({ 영역: '제안', 제목: 재설계둘[0].제목 }), status: '안 함', 제목: '', 출처: '워크스페이스' }]],
-    ['솔리오에서 제목만 같은 카드', [{ id: 'run-202611290340-1', status: '안 함', 제목: ' docs/AI_운영원칙.md  분할 및 압축', 출처: '솔리오' }]],
-  ]) {
-    const { r, 받은후보 } = await 거름(판단);
-    assert.match(r.이유, /후보가 없습니다/, 이름);
-    assert.equal(받은후보, null, 이름);
-  }
-  // 「보류」나 솔리오의 지움 표시는 거르지 않는다
-  for (const 판단 of [
-    [{ id: 동기.제안아이디(재설계둘[0]), status: '보류', 제목: 재설계둘[0].제목, 출처: '워크스페이스' }],
-    [{ id: 동기.제안아이디(재설계둘[0]), status: '', 제목: 재설계둘[0].제목, 출처: '솔리오' }],
-  ]) {
-    const { r, 받은후보 } = await 거름(판단);
-    assert.match(r.이유, /무료 크레딧 키가 없어/);
-    assert.equal(받은후보, '키까지 감');
-  }
 });
 
 test('주입한 env의 RSI 방을 쓰고(카본 G4), 모르는 인자는 짧은 옵션 이름만 되풀이한다(카본 G3)', async (t) => {

@@ -4,10 +4,10 @@
 
 | 실행 위치 | 등록 항목 | 실행 조건 |
 |---|---:|---|
-| GitHub Windows | 256 | Hermes Windows 경로·복구, OneDrive, ASAR, 대소문자, 가짜 자격 증명, 업무 백업의 실제 restic(0.5.0 · 1단계 갈래 · 회차 실행기 · 추천 자료 계획기), 임시 폴더 자동 정리의 실제 robocopy · 연결 폴더, Python 표준 모듈을 쓰는 PC 상태 기록, 업무 백업 옮겨 오기의 Windows 파일 시험(경로 · 연결점), 업무 백업 대량 삭제 · 변경 멈춤의 Windows 경로 시험, 업무 백업 창 워커 시작 · 담지 않는 폴더 · 첫 보호 범위, 검수 파일의 Windows 경로 시험, 솔리오 백업(Electron 본체 포함) · 원클릭 · 트레이의 Windows 전용 시험, 솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험, 가게 숏폼 제작의 Windows 잠금 · 내보내기 시험(고정 공식 LGPL FFmpeg), 워커 검수 루프의 Windows WAL 공유 모드 · 상속 DACL · 저무결성 격리 · 대소문자 무시 감시 시험, 코텍스 원장 예약 설치기 시험, 문의 답장 예약 설치기의 PowerShell 판정, 영업 원장 비공개 폴더 권한 검사의 System32 실행 파일 호출, 저장소 백업 예약의 실행 상태를 가리는 PowerShell 판정 |
+| GitHub Windows | 253 | Hermes Windows 경로·복구, OneDrive, ASAR, 대소문자, 가짜 자격 증명, 업무 백업의 실제 restic(0.5.0 · 1단계 갈래 · 회차 실행기 · 추천 자료 계획기), 임시 폴더 자동 정리의 실제 robocopy · 연결 폴더, Python 표준 모듈을 쓰는 PC 상태 기록, 업무 백업 옮겨 오기의 Windows 파일 시험(경로 · 연결점), 업무 백업 대량 삭제 · 변경 멈춤의 Windows 경로 시험, 업무 백업 창 워커 시작 · 담지 않는 폴더 · 첫 보호 범위, 검수 파일의 Windows 경로 시험, 솔리오 백업(Electron 본체 포함) · 원클릭 · 트레이의 Windows 전용 시험, 솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험, 가게 숏폼 제작의 Windows 잠금 · 내보내기 시험(고정 공식 LGPL FFmpeg), 워커 검수 루프의 Windows WAL 공유 모드 · 상속 DACL · 저무결성 격리 · 대소문자 무시 감시 시험, 코텍스 원장 예약 설치기 시험, 문의 답장 예약 설치기의 PowerShell 판정, 영업 원장 비공개 폴더 권한 검사의 System32 실행 파일 호출, 저장소 백업 예약의 실행 상태를 가리는 PowerShell 판정 |
 | GitHub Linux | 17 | 현재 Rust 원천을 WASM으로 빌드, ffmpeg 실제 실행, 공개된 WORLD 계정 묶음의 드라마 동기화, 컷 연속성 검사의 그림 · 영상(파이썬 그림 라이브러리), Git 속성 파일과 추적 디렉터리의 심볼릭 링크(S154·S155), 커밋 SHA의 LAB 판본 글·원고 전수 검사(S156) |
-| Windows 로컬 | 204 | 암호·Caddy·비공개/보관 자산·브라우저·Talk/WORLD·문서 SHA·Windows 글꼴과 OCR·Windows 예약 설치기 PowerShell, 노래 검수용 NumPy와 SciPy, Windows 도우미 v2, CORTEX와 미디어 검사, 회사 복구 도구 |
-| 합계 | 477 | `cases.json`의 S001~S113을 삭제할 수 없다. 예외는 2026-12-24에 접은 소개팅 실험의 배포 시험 S010 하나이고, `contract.cjs`의 `RETIRED_ORIGINALS`에 번호를 적었다. S114는 11-03에 더한 암호화 모듈 시험이다 S115는 11-04에 더한 드라마 공개본 검사다 S116은 11-09에 더한 [업무 백업 실제 restic](#solo-backup-restic) 시험이다. S117~S119는 같은 날 더한 [컷 연속성 검사의 그림 · 영상](#cut-continuity-images) 시험이다. S120~S122는 11-10 글자 검사의 실제 fontTools·HarfBuzz, Chrome, ffmpeg·Windows OCR 시험이다. S123~S127은 11-11에 더한 `tests/tmp자동정리.test.js`의 Windows 전용 시험 다섯(실제 robocopy로 정리 대기를 먼 자리에 내려놓기 · 끊긴 뒤 이어 옮기기 · 연결 폴더 끊고 다시 잇기 · 드라이브를 넘는 되돌리기)이다 — 11-10 `171259080`이 등록 없이 넣어 Linux에서 건너뛰었고 syntax-check가 31회 빨갰다. S128은 11-12에 등록한 [컷 연속성 검사의 얼굴 빛 값](#cut-continuity-images) 시험이다 — 11-11 `ce56e974c`가 등록 없이 넣어 syntax-check가 33회 빨갰다. S129~S135는 11-13에 등록한 [업무 백업 1단계 갈래와 추천 자료](#solo-backup-rust) 시험이다 — 11-10 `26d6e9e72`(S135)와 11-12~13 1단계 갈래(S129~S134)가 등록 없이 넣어 wide-tests(experiences)가 Linux에서 건너뛰고 빨갰다. S136은 같은 날 등록한 0.5.0의 Windows 경로 규칙 시험이다 — Linux에서 실패해 wide-tests(experiences)를 빨갛게 했다. S137은 같은 날 밤 갈래에 더한 8.3 짧은 이름 루트 시험이다 — `skip:`을 다음 줄에 써 아래 훑기가 못 보고 wide-tests(experiences)를 빨갛게 했다 |
+| Windows 로컬 | 188 | 암호·Caddy·비공개/보관 자산·브라우저·Talk/WORLD·문서 SHA·Windows 글꼴과 OCR·Windows 예약 설치기 PowerShell, 노래 검수용 NumPy와 SciPy, Windows 도우미 v2, CORTEX와 미디어 검사, 회사 복구 도구 |
+| 합계 | 458 | `cases.json`의 S001~S113을 삭제할 수 없다. 예외는 2026-12-24에 접은 소개팅 실험의 배포 시험 S010 하나이고, `contract.cjs`의 `RETIRED_ORIGINALS`에 번호를 적었다. S114는 11-03에 더한 암호화 모듈 시험이다 S115는 11-04에 더한 드라마 공개본 검사다 S116은 11-09에 더한 [업무 백업 실제 restic](#solo-backup-restic) 시험이다. S117~S119는 같은 날 더한 [컷 연속성 검사의 그림 · 영상](#cut-continuity-images) 시험이다. S120~S122는 11-10 글자 검사의 실제 fontTools·HarfBuzz, Chrome, ffmpeg·Windows OCR 시험이다. S123~S127은 11-11에 더한 `tests/tmp자동정리.test.js`의 Windows 전용 시험 다섯(실제 robocopy로 정리 대기를 먼 자리에 내려놓기 · 끊긴 뒤 이어 옮기기 · 연결 폴더 끊고 다시 잇기 · 드라이브를 넘는 되돌리기)이다 — 11-10 `171259080`이 등록 없이 넣어 Linux에서 건너뛰었고 syntax-check가 31회 빨갰다. S128은 11-12에 등록한 [컷 연속성 검사의 얼굴 빛 값](#cut-continuity-images) 시험이다 — 11-11 `ce56e974c`가 등록 없이 넣어 syntax-check가 33회 빨갰다. S129~S135는 11-13에 등록한 [업무 백업 1단계 갈래와 추천 자료](#solo-backup-rust) 시험이다 — 11-10 `26d6e9e72`(S135)와 11-12~13 1단계 갈래(S129~S134)가 등록 없이 넣어 wide-tests(experiences)가 Linux에서 건너뛰고 빨갰다. S136은 같은 날 등록한 0.5.0의 Windows 경로 규칙 시험이다 — Linux에서 실패해 wide-tests(experiences)를 빨갛게 했다. S137은 같은 날 밤 갈래에 더한 8.3 짧은 이름 루트 시험이다 — `skip:`을 다음 줄에 써 아래 훑기가 못 보고 wide-tests(experiences)를 빨갛게 했다 |
 
 코텍스 원장 시험 S410은 내부 기록을 전송할 때 허용한 원격 함수만 쓰고 중복 전송을 막는지 확인한다. 시험 이름을 바꿀 때는 같은 번호의 이름도 고친다. `node --test tests/conditional-qa.test.cjs`는 `tests/cortex-*.test.mjs`에서 `native`, `gateNative`, `radioNative` 옵션을 쓰는 시험의 파일과 이름을 로컬 등록 목록과 양방향으로 대조한다. 플랫폼 조건식을 거친 상수, 옵션을 펼친 경우와 중첩된 선언, WAL 복구처럼 고정된 문자열을 반복해 만드는 이름도 포함한다. OS 조건을 따로 쓰는 S365는 실제 실행에서 확인한다.
 
@@ -23,7 +23,7 @@
 
 고정한 두 파일을 바꾸거나 검사 도구를 이전 판으로 되돌릴 때는 현재 도구로 슬롯마다 5afd1c5ee8 이전 판의 입력을 먼저 준비해 기존 두 파일을 복원한다. 다음 고정판에 현재 해시를 출처와 함께 남겨도 된다. 디스크 오류로 둘 중 하나만 바뀌면 준비가 실패하고 작업자는 시험을 시작하지 않는다. 쓰기 문제를 해결한 뒤 같은 판을 다시 준비한다. 두 번째 교체에서 오류를 강제로 내고 양방향 재시도 후 403개 해시가 모두 일치하는지 확인했다.
 
-12월 17일 S461부터 S473까지는 Windows에서 고정된 네이티브 실행 파일로 원장 단건 처리의 중복 실행 방지, 입력 변경, 취소와 오류 복구를 확인한다. [누락 및 재검사 기록](../../docs/현장노트/시험_화면확인.md#wal-list-1217)
+원장 단건을 미리 띄운 프로그램으로 처리하던 시험 S461부터 S473까지는 12월 25일에 그 기능과 함께 지웠다. 쓰던 곳이 워커 검수 루프뿐이었다. 같은 날 루프만 쓰던 S357, S358, S360과 S402부터 S404까지도 뺐다.
 
 S458~S460은 `tests/공개검사_러스트가속.test.mjs`에서 설치된 `synk-cortex public-scan` Rust 스캐너와 `tools/공개검사.js` JS 구현의 줄·파일·커밋 메시지·미발표 공모작·이미 공개 정규화 키 동등성을 `off` 대 `require` 모드로 대조하는 3건이다. 바이너리가 없는 Linux CI에서는 건너뛰고 로컬 Windows에서 실제 봉인 바이너리로 통과한다.
 
@@ -41,11 +41,11 @@ S446~S450은 Windows에서 관련 시험 대기열 한 건과 솔리오 치프�
 
 S365는 `tests/cortex-wave3b-workspace-and-scan.test.mjs`에서 64비트 파일 ID, 없는 경로, 입력 순서와 정션 제외를 확인한다. GitHub Windows에는 [Windows 도우미](../windows-helper/README.md#설치)를 설치하는 단계가 없어 도우미가 설치된 로컬 Windows 계정에서 실행한다. 도우미가 없으면 `t.skip('helper not installed')`으로 끝나 검증에 실패한다.
 
-S368~S420과 S422~S445는 고정된 CORTEX 실행 파일로 패치 분류와 세션 원문 읽기, 소스 검사, WAL 복구, 워커 기억, 원장 전송, 백업 암호화를 확인하고 미디어 검사기와 회사 복구 도구를 실제로 구동하는 77건이다. WAL은 두 엔진이 서로의 기록을 복구하는 두 방향과 중단 지점 세 곳을 조합해 여섯 건으로 등록했다. 자동 모드에서 실행 파일이 없는 경우만 건너뛴다. 로컬 일꾼은 77건 모두 실행해 통과해야 하며 강제 모드에서는 미설치도 실패로 처리한다.
+S368~S401, S405~S420, S422~S445는 고정된 CORTEX 실행 파일로 패치 분류와 세션 원문 읽기, 소스 검사, WAL 복구, 워커 기억, 원장 전송, 백업 암호화를 확인하고 미디어 검사기와 회사 복구 도구를 실제로 구동하는 74건이다. WAL은 두 엔진이 서로의 기록을 복구하는 두 방향과 중단 지점 세 곳을 조합해 여섯 건으로 등록했다. 자동 모드에서 실행 파일이 없는 경우만 건너뛴다. 로컬 일꾼은 74건 모두 실행해 통과해야 하며 강제 모드에서는 미설치도 실패로 처리한다.
 
 S366~S367은 `tests/문의답장.test.mjs`의 문의 답장 예약 설치기(`tools/문의답장/예약설치.ps1`) 판정 시험 둘이다. 우리 작업으로 볼 실행 꼴을 가리는 판정 함수와 운영 사본 자리를 잡는 머리를 Windows PowerShell 5.1로 실제로 돌려 본다. 예약을 등록하지 않고 이 PC에만 있는 도구도 쓰지 않으므로 GitHub Windows에서 돌린다. Windows가 아니면 `t.skip`으로 끝난다.
 
-12-12에 등록한 S353~S360은 `tests/워커기억_검수루프.test.mjs`의 Windows 전용 시험 여덟 건이다(WAL 공유 모드 · 상속 DACL · 파일 ID · 브리지 캐시와 저무결성 격리 · PowerShell 7 메모리 컴파일 · 대소문자 무시 감시).
+12-12에 등록한 S353~S356과 S359는 `tests/워커기억_검수루프.test.mjs`의 Windows 전용 시험 다섯 건이다. WAL 공유 모드, 상속 DACL, 파일 ID, 브리지 캐시, PowerShell 7 메모리 컴파일을 본다.
 
 12-11에 등록한 S345~S352는 등록 없이 들어와 Linux에서 건너뛰던 루트 시험의 Windows 전용 여덟 건이다. `tests/GPT워커.test.js`의 CODEX_BIN 자격 · 샌드박스본자리 시험 셋(S345~S347), `tests/SHIFT_벤치마크.test.js`의 비밀 파일 격리 폴더 추적 검사와 ACL 시험 둘(S348 · S349), `tests/예약사본_남겨둔사본.test.js`의 대소문자 무시 파일시스템 시험 셋(S350~S352)이다.
 

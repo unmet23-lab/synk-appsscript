@@ -12,6 +12,7 @@ const 장부 = require('./lib/오푸스라우팅장부.js');
 const 해시 = b => crypto.createHash('sha256').update(b).digest('hex');
 const 오류 = detail => Object.assign(new Error(detail), { detail });
 const 점검명령 = 서버.GPT점검명령;
+const 로그인자리 = /(^|\/)(auth\.json|\.codex|\.claude|\.ssh)(\/|$)/i;
 
 function 원격대상(옵션, env, 시험 = false) {
   return !(옵션.로컬 || 시험 || env.CODEX_BIN || env.NODE_TEST_CONTEXT || 장부.가드꺼짐(env)
@@ -39,32 +40,84 @@ function 스냅샷(폴더, 옵션, api, 원래글 = '') {
   }
   for (const rel of [...snap.지울, ...snap.보낼.map(f => f.path)]) {
     공통.받을경로검사(rel);
-    if (/(^|\/)(auth\.json|\.codex|\.claude|\.ssh)(\/|$)/i.test(rel)) throw 오류('precheck_fail');
+    if (로그인자리.test(rel)) throw 오류('precheck_fail');
   }
   const payload = { sub: repo.앞길, deletes: snap.지울,
     writes: snap.보낼.map(f => ({ path: f.path, mode: f.mode, data: f.buf.toString('base64'), sha256: 해시(f.buf) })) };
   return { repo, snap, payload };
 }
 
-function 반입({ api, repo, snap, 기준, 옵션, result, 금지키들 = [] }) {
-  if (result?.clean !== true) return 1;
-  if (result.code !== 0) return [3, 4, 5].includes(result.code) ? result.code : 1;
-  if (!api.본git지문같음(기준, api.본git지문(repo.뿌리))) return 5;
+/**
+ * 서버가 돌려준 파일을 하나씩 이 PC의 같은 파일과 견줘 들인다. 맡긴 뒤로 달라진 파일과 허용 밖 파일, 맡길 때의 커밋 안 된 내용이 없어진 파일은
+ * 건드리지 않고 남긴다.
+ * 보낸 로그인 값이 섞였거나 묶음이 온전하지 않으면 아무것도 쓰지 않는다.
+ */
+function 반입({ api, repo, snap, 옵션, result, 금지키들 = [], 경로 = {} }) {
+  if (result?.clean !== true) { 경로.end = 'error'; return 1; }
+  const 허용밖 = (result.skipped || []).map(p => ({ 경로: p, 사유: '링크이거나 너무 커서 서버가 돌려주지 못했다' }));
   let files;
   try {
-    files = 공통.묶음검사(result, { 금지키들 });
-    const paths = files.map(f => f.path);
-    if (api.경로검사(paths, 옵션.허용경로).length ||
-        paths.some(p => /(^|\/)(auth\.json|\.codex|\.claude|\.ssh)(\/|$)/i.test(p))) return 4;
-    if (금지키들.some(k => k && String(result.message || '').includes(k))) return 4;
-  } catch { return 4; }
-  const { 충돌, 지금 } = 공통.충돌찾기(repo.뿌리, repo.머리, snap, files, repo.지문);
-  if (충돌.length) return 5;
-  if (!api.본git지문같음(기준, api.본git지문(repo.뿌리))) return 5;
-  if (files.length) 공통.반영하기(repo.뿌리, 'gpt-' + crypto.randomUUID(), files, 지금, { 기준지문: repo.지문 });
+    if (금지키들.some(k => k && [result.message, ...(result.files || []).map(f => f?.path)].some(x => String(x || '').includes(k)))) {
+      throw new Error('보낸 로그인 값이 섞여 있다');
+    }
+    // 이름이 위험한 파일은 어디에도 쓰지 않고 이름만 알린다. 나머지가 온전한지는 묶음째로 본다.
+    const 받을것 = (result.files || []).filter(f => {
+      try { return 공통.받을경로검사(f?.path); } catch (e) { 허용밖.push({ 경로: String(f?.path), 사유: e.message }); return false; }
+    });
+    files = 공통.묶음검사({ files: 받을것 }, { 금지키들 });
+  } catch (e) {
+    경로.end = 'rejected';
+    console.error('[GPT워커] 서버가 돌려준 묶음을 믿을 수 없어 아무것도 들이지 않았다: %s', e.message);
+    return 4;
+  }
   if (result.message) console.log(result.message);
-  console.error('[GPT워커] 원격 종료, 서버 정리 확인, SHA-256 대조 후 안전 반입 %d건', files.length);
-  return 0;
+  if (result.code === 4) console.error('[GPT워커] 서버의 옛 감독자가 만든 파일을 돌려주지 않았다. node tools/일꾼서버.js --GPT준비로 새 감독자를 깐다');
+
+  // 커밋되지 않은 채로 보낸 파일의 내용. 지워 둔 파일은 null이다.
+  const 보낸 = new Map([...snap.보낼.map(f => [f.path, f.buf]), ...snap.지울.map(p => [p, null])]);
+  const 세내용 = f => {
+    const 커밋본 = api.커밋내용(repo.뿌리, repo.머리, f.path);
+    return [커밋본, 보낸.has(f.path) ? 보낸.get(f.path) : 커밋본, f.buf];
+  };
+  const 남길것 = (f, 사유) => api.남길꼴(f.path, 사유, 세내용(f));
+  if (result.code !== 0) {
+    경로.end = { 3: 'limit', 4: 'old-supervisor' }[result.code] || (result.error === 'timeout' ? 'timeout' : 'exec');
+    api.남기기(repo.뿌리, { 미완성: files.map(f => 남길것(f)) }, 경로);
+    return [3, 4].includes(result.code) ? result.code : 1;
+  }
+
+  let 들일것 = [];
+  const 되돌림 = [];
+  for (const f of files) {
+    const 까닭 = api.경로검사([f.path], 옵션.허용경로)[0]?.사유 || (로그인자리.test(f.path) && '로그인 파일이 놓이는 자리다');
+    if (까닭) 허용밖.push(남길것(f, 까닭));
+    else if (보낸.has(f.path) && api.줄이사라졌나(...세내용(f))) 되돌림.push(남길것(f));
+    else 들일것.push(f);
+  }
+  const 겹침 = [];
+  const 빼기 = 까닭들 => {
+    겹침.push(...들일것.filter(f => 까닭들.has(f.path)).map(f => 남길것(f, 까닭들.get(f.path))));
+    들일것 = 들일것.filter(f => !까닭들.has(f.path));
+  };
+  for (let 실패 = 0; 들일것.length;) {
+    try {
+      const { 충돌, 지금 } = 공통.충돌찾기(repo.뿌리, repo.머리, snap, 들일것);
+      // '(HEAD)'는 그사이 누가 커밋했다는 뜻일 뿐이다. 파일마다 따로 견주므로 결과를 버릴 까닭이 아니다.
+      const 까닭들 = new Map(충돌.filter(c => c.path !== '(HEAD)').map(c => [c.path, c.까닭]));
+      // 하나를 빼면 이름 바꾸기처럼 짝을 이룬 파일의 판정이 달라지므로, 겹친 것이 없을 때까지 다시 견준다.
+      if (까닭들.size) { 빼기(까닭들); continue; }
+      공통.반영하기(repo.뿌리, 'gpt-' + crypto.randomUUID(), 들일것, 지금);
+      break;
+    } catch (e) {
+      // 쓰는 사이 누가 고치면 이번에 쓴 것을 모두 되돌린 채 멈춘다. 다시 견주면 그 파일만 빠진다.
+      if (++실패 === 3 || e.되돌림실패) 빼기(new Map(들일것.map(f => [f.path, e.message])));
+    }
+  }
+  if (result.committed) {
+    경로.committed = true;
+    console.error('[GPT워커] 일꾼이 서버 사본의 git을 건드렸다. 커밋은 가져오지 않고 파일만 들였다');
+  }
+  return api.마무리(repo.뿌리, 들일것.map(f => f.path), { 겹침, 되돌림, 허용밖 }, 경로);
 }
 
 function 자격읽기(home) {
@@ -89,12 +142,10 @@ function 전송전판정(e, 시작함, 강제) {
   return { detail, 대체: !시작함 && !강제 && detail !== 'account_invalid' };
 }
 
-async function 원격실행({ api, 옵션, 선택, 점검목록, 본뿌리, 앞HEAD, 확인, 프롬프트, 원지시문, 경로 }) {
+async function 원격실행({ api, 옵션, 선택, 점검목록, 확인, 프롬프트, 원지시문, 경로 }) {
   let 전송 = false, child, timer, lines;
   try {
-    const 기준 = api.본git지문(본뿌리);
     const { repo, snap, payload } = 스냅샷(옵션.작업폴더, 옵션, api, 원지시문);
-    if (repo.머리 !== 앞HEAD || 기준.head !== 앞HEAD) return 5;
     const until = Date.now() + 20000;
     const 주소 = await 서버.주소얻기({ 켜기: false, signal: AbortSignal.timeout(20000) });
     if (!주소) throw 오류('ssh_error');
@@ -127,7 +178,6 @@ async function 원격실행({ api, 옵션, 선택, 점검목록, 본뿌리, 앞H
     const prompt = await 프롬프트();
     if (require('./일꾼시험.js').본문비밀있나(Buffer.from(prompt)) ||
         snap.보낼.some(f => require('./일꾼시험.js').본문비밀있나(f.buf))) throw 오류('precheck_fail');
-    if (!api.본git지문같음(기준, api.본git지문(본뿌리))) return 5;
     전송 = true;
     경로.reasonCode = 'remote-prepare';
     console.error('[GPT워커] 원격 슬롯 %d, %s (%s)', start.slot, 옵션.모델, 옵션.수준);
@@ -142,17 +192,21 @@ async function 원격실행({ api, 옵션, 선택, 점검목록, 본뿌리, 앞H
     child.stdin.write(JSON.stringify({ prompt, auth: auth.bytes.toString('base64'), effort: 옵션.수준,
       wall: 옵션.제한분 * 60, idle: 옵션.무응답분 * 60 }) + '\n');
     const result = await receive();
-    if ((await closed)[0] !== 0) return 1;
+    // 결과가 온전한지는 반입이 파일마다 SHA-256으로 본다. 다 받은 뒤 ssh가 오류로 닫혀도 버리지 않는다.
+    await closed;
     if (result.error) {
       const reason = /^[a-z0-9 ]{1,24}$/.test(result.error) ? result.error : 'exec';
       console.error('[GPT워커] 원격 실행 실패, 코드 %d (%s, cli %d)', result.code, reason, result.rc);
     }
-    return 반입({ api, repo, snap, 기준, 옵션, result, 금지키들: auth.금지키들 });
+    return 반입({ api, repo, snap, 옵션, result, 금지키들: auth.금지키들, 경로 });
   } catch (e) {
     const { detail, 대체 } = 전송전판정(e, 전송, 옵션.원격);
     경로.fallbackDetail = detail;
-    console.error('[GPT워커] %s (%s)', 대체 ? '전송 전 로컬 대체' : '중단, 재실행 없음', detail);
-    if (!대체) return detail === 'account_invalid' ? 3 : 1;
+    console.error('[GPT워커] %s (%s)', 대체 ? '전송 전 로컬 대체' : '중단, 재실행 없음', e.detail || `${detail}: ${e.message}`);
+    if (!대체) {
+      경로.end = 'error';
+      return detail === 'account_invalid' ? 3 : 1;
+    }
     경로.resolvedTarget = 'local';
     경로.reasonCode = 'fallback';
     return null;

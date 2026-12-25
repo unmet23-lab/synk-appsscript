@@ -982,6 +982,24 @@ test('SYNK 예약 연속 실패(12-12): 연달아 실패한 예약만 알림 한
   }
 });
 
+test('결과 감시가 센 것은 알림 한 줄로 싣고, 없거나 점검이 던지면 조용하다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    let sent = [];
+    const 줄 = '어제(12월 24일) 나갔어야 할 8개 가운데 5개만 나간 것이 확인돼요';
+    let r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, outcomeCheck: async () => [줄] });
+    assert.deepEqual(r.attentionIds, ['outcome-watch']);
+    assert.match(sent[0].text, /실제로 나오지 않은 것 1건/);
+    assert.ok(sent[0].text.includes(줄), sent[0].text);
+    for (const outcomeCheck of [() => [], () => { throw new Error('x'); }]) {
+      r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, outcomeCheck });
+      assert.deepEqual(r.attentionIds, []);
+    }
+  } finally {
+    환경.지우기();
+  }
+});
+
 test('만료 임박 5건이면 다섯째 항목의 별칭과 만료일까지 아침 점검 글에서 잘리지 않는다(12-06 GA10)', async () => {
   const 환경 = 임시장환경('2026-12-20T00:00:00.000Z'); // KST 12-20 09:00
   try {
