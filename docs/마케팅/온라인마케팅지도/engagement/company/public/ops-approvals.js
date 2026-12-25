@@ -1062,7 +1062,7 @@ async function opsApprovalsDecide(item,decision,{choiceIndex,feedback}={}){
         if(error?.status===409)quoteDraft.notice=OPS_APPROVALS_QUOTE_COPY.stale;
         opsApprovals.focus=`quote-title:${item.id}`;
       }
-      notify(error?.message||'결정을 남기지 못했어요. 새로고침한 뒤 다시 해 주세요.');
+      notify(error?.status&&error.message||'결정을 남기지 못했어요. 인터넷 연결을 확인하고 새로고침한 뒤 다시 해 주세요.');
     }
   }finally{
     // 기다리는 사이 다른 사용자로 바뀌었으면 새 사용자의 화면 상태를 건드리지 않는다
@@ -1102,7 +1102,7 @@ async function opsApprovalsCancel(item){
     opsApprovals.focus=choices.length>1?`choose:${item.id}:${choices[0].index}`:`approve:${item.id}`;
     notify('결정을 되돌렸어요. 다시 고를 수 있어요.');
   }catch(error){
-    if(!userSwitched())notify(error?.message||'되돌리지 못했어요. 새로고침해 주세요.');
+    if(!userSwitched())notify(error?.status&&error.message||'되돌리지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');
   }finally{
     if(!switched){
       opsApprovals.busy='';opsApprovals.busyKey='';opsApprovalsPaint();

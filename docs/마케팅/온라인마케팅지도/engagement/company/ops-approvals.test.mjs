@@ -736,12 +736,17 @@ test('a preview candidate sends choose, and 다시 요청 opens a reason box tha
 });
 
 test('a refused decision shows the server message and reloads instead of pretending',async()=>{
-  const c=client({reply:async path=>{if(path==='/api/ops-approvals/decide')throw new Error('그 사이 내용이 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.');return served([item()]);}});
+  let refused=Object.assign(new Error('그 사이 내용이 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요.'),{status:409});
+  const c=client({reply:async path=>{if(path==='/api/ops-approvals/decide')throw refused;return served([item()]);}});
   await c.load();
   c.click({oaAction:'approve',oaId:item().id});await tick();await tick();await tick();
   assert.match(c.notices.at(-1),/그 사이 내용이 바뀌었어요/);
   assert.equal(c.calls.filter(call=>call[0]==='/api/ops-approvals').length,2);
   assert.match(c.run('opsApprovalsBody()'),/data-oa-action="approve"/);
+  // 인터넷이 끊기면 브라우저의 영어 오류 대신 할 일을 알린다
+  refused=new TypeError('Failed to fetch');
+  c.click({oaAction:'approve',oaId:item().id});await tick();await tick();await tick();
+  assert.equal(c.notices.at(-1),'결정을 남기지 못했어요. 인터넷 연결을 확인하고 새로고침한 뒤 다시 해 주세요.');
 });
 
 test('empty states read plainly before the first sync and when nothing waits',async()=>{
