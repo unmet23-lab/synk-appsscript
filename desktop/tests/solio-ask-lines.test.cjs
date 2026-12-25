@@ -616,6 +616,107 @@ test('배송비를 값에 넣어 둔 가게에서는 보내 달라는 말에 배
   assert.equal(won(`${goods}\n모든 상품은 배송비 포함입니다.\n제주는 택배비 추가`, ask, [[1, 1]]), null);
 });
 
+test('머리글이 두 층인 표, 비고 칸, 이어 적은 조건, 요일만 적은 값도 제 이름으로 읽는다', () => {
+  // 「일반지 | 코팅지」 아래에 「단면 | 양면」이 되풀이된다. 수량 칸의 「1,000」은 돈이 아니라 개수다
+  assert.deepEqual(lines('일반지\t코팅지\n수량\t단면\t양면\t단면\t양면\n300\t8,700원\t9,900원\t10,300원\t11,900원\n1,000\t21,300원\t24,700원\t26,900원\t31,100원').map(x => x.slice(0, 2)), [
+    ['300개 일반지 단면', 8700], ['300개 일반지 양면', 9900], ['300개 코팅지 단면', 10300], ['300개 코팅지 양면', 11900],
+    ['1,000개 일반지 단면', 21300], ['1,000개 일반지 양면', 24700], ['1,000개 코팅지 단면', 26900], ['1,000개 코팅지 양면', 31100]]);
+  // 비어 있는 비고 칸은 긁을 때 사라진다
+  assert.deepEqual(lines('구분\t기본\t고급\t비고\n거실 창\t31,300원\t47,900원\n안방 창\t23,900원\t37,100원'), [['거실 창 기본', 31300], ['거실 창 고급', 47900], ['안방 창 기본', 23900], ['안방 창 고급', 37100]]);
+  assert.deepEqual(rules('거실 창 31,300원', '부가세 별도 · 최소 출장 70,000원 · 오래된 집 +17,300원 · 큰 창 +9,700원/곳').map(x => x.slice(1, 3)), [['비율 더하기', 10], ['조건만', null], ['개수마다 더하기', 17300], ['개수마다 더하기', 9700]]);
+  assert.deepEqual(rules('거실 창 31,300원', '3대 이상 5% 할인 / 6대 이상 11% 할인').map(x => x.slice(0, 3)), [['3대 이상 5% 할인', '비율 깎기', 5], ['6대 이상 11% 할인', '비율 깎기', 11]]);
+  // 이어 적은 부가세를 놓치면 값이 10% 모자란다. 값에 바로 붙은 부가세는 그 값의 것이다
+  assert.deepEqual(rules('거실 창 31,300원', '부가세 별도, 주말 20% 할증').map(x => x.slice(1)), [['비율 더하기', 10, { always: true }], ['비율 더하기', 20]]);
+  assert.deepEqual(rules('거실 창 31,300원', '모든 금액은 부가세 별도이며, 출장비 9,100원').map(x => x.slice(1, 3)), [['비율 더하기', 10], ['한 번 더하기', 9100]]);
+  assert.deepEqual(rules('거실 창 31,300원', '부가세(10%) 별도이며 공휴일은 20% 할증됩니다').map(x => x.slice(1, 3)), [['비율 더하기', 10], ['비율 더하기', 20]]);
+  assert.deepEqual(rules('거실 창 31,300원', '부가세 포함, 주말 20% 할증').map(x => x.slice(1, 3)), [['비율 더하기', 20]]);
+  assert.deepEqual([lines('작은 간판 43,700원 / 부가세 별도'), rules('작은 간판 43,700원 / 부가세 별도')], [[['작은 간판', 43700, { taxed: true }]], []]);
+  // 「곳당 -7,300원」의 줄은 빼는 표인지 잇는 줄인지 갈려 값을 비운다
+  assert.deepEqual(lines('큰 창은 곳당 -7,300원')[0][1], null);
+  assert.deepEqual(lines('저녁반 19-21시\n월,화,수\n27,300원\n금,토\n39,700원').map(x => x.slice(0, 2)), [['저녁반 19-21시 월,화,수', 27300], ['저녁반 19-21시 금,토', 39700]]);
+  // 값 바로 위의 「30장 이상 주문시」, 「작은 인쇄 무료」는 이름이 아니라 조건이다
+  assert.deepEqual(lines('가벼운 앞치마\n30장 이상 주문시\n작은 인쇄 무료\n5,700원').map(x => x.slice(0, 2)), [['가벼운 앞치마', 5700]]);
+});
+
+test('이름과 돈이 두 줄로 나뉜 추가금은 이름 줄을 골라도 더하고, 돈이 없는 줄을 여러 번 고르면 여쭌다', () => {
+  const table = tableOf('손톱 기본 33,700원', '반짝이 · 구슬\n+1,700원\n모양은 상담 후 정합니다'), title = table.rules.find(r => r.words === '반짝이 · 구슬').n, say = '손톱 기본에 구슬 세 개 올려 주세요';
+  const ask = used => total(table, { lines: pick(table, ['손톱 기본']), rules: used, date: '', human: false }, say);
+  assert.equal(ask([{ n: title, times: 3 }]).won, 38800);
+  assert.equal(ask([{ n: title + 1, times: 3 }]).won, 38800);
+  assert.equal(ask([{ n: title, times: 1 }, { n: title + 1, times: 3 }]).won, 38800);
+  assert.equal(ask([{ n: table.rules.at(-1).n, times: 3 }]).human, true);
+  // 「떡케이크를 딸기 설기로 세 개」의 셋은 추가금만의 수가 아니다
+  const cake = tableOf('작은 떡케이크 21,700원', '딸기 설기 1,900원 추가'), swap = (count, times) => total(cake, { lines: pick(cake, ['작은 떡케이크', count]), rules: use(cake, ['딸기 설기', times]), date: '', human: false }, '작은 떡케이크를 딸기 설기로 세 개요. 얼마예요?');
+  assert.deepEqual([swap(1, 3).human, swap(3, 3).won], [true, 70800]);
+});
+
+test('준비에 며칠이 걸리는 상품을 그보다 이른 날에 달라고 하면 여쭌다', () => {
+  const table = tableOf('답례 떡 1상자 13,700원\n꽃다발 27,300원', '답례 떡은 5일 전까지 주문해 주세요\n취소는 9일 전까지 됩니다'), ask = (name, count, said, date) => total(table, { lines: pick(table, [name, count]), rules: [], date, human: false }, said, { today: '2027-03-02' });
+  const soon = ask('답례 떡 1상자', 2, '3월 5일에 쓸 답례 떡 2상자 얼마예요?', '2027-03-05');
+  assert.deepEqual([soon.human, soon.why], [true, '「답례 떡은 5일 전까지 주문해 주세요」에 맞는 날짜인지 확인해 주세요.']);
+  assert.equal(ask('답례 떡 1상자', 2, '3월 20일에 쓸 답례 떡 2상자 얼마예요?', '2027-03-20').won, 27400);
+  assert.equal(ask('꽃다발', 1, '3월 5일에 꽃다발 하나 얼마예요?', '2027-03-05').won, 27300);
+});
+
+test('인원으로 말한 케이크는 값표가 그 호수에 적어 둔 인원일 때만 셈한다', () => {
+  const sizes = '1호 2~3인용, 2호 5~6인용', two = tableOf('케이크 1호 21,700원\n케이크 2호 29,300원', sizes), one = tableOf('떡케이크 21,700원', `2호 +7,700원\n${sizes}`), six = '여섯 명이 먹을 케이크 하나 얼마예요?';
+  const ask = (table, name, used, said) => total(table, { lines: pick(table, [name]), rules: used, date: '', human: false }, said);
+  assert.equal(ask(two, '케이크 2호', [], six).won, 29300);
+  assert.equal(ask(two, '케이크 1호', [], six).human, true);
+  assert.equal(ask(one, '떡케이크', use(one, ['2호 +7,700원']), '여섯 명이 먹을 떡케이크 하나 얼마예요?').won, 29400);
+  assert.equal(ask(one, '떡케이크', use(one, ['2호 +7,700원']), '떡케이크 하나 얼마예요?').human, true);
+});
+
+test('받지 않는 배송료는 더하지 않고, 무료배송이어도 먼 지역 추가 배송비는 더한다', () => {
+  const table = tableOf('작은 화환 43,300원\n큰 화환 71,900원', '5만원 미만 주문 시 기본 배송료(3,700원)가 발생합니다\n5만원 이상 주문 시 기본 배송료(3,700원)가 면제됩니다\n먼 지역 추가 배송비\n보기동 2,300원\n예시동 4,100원');
+  const ask = (name, used, said) => total(table, { lines: pick(table, [name]), rules: use(table, ...used), date: '', human: false }, said), below = ['5만원 미만'], far = ['보기동'];
+  assert.equal(ask('큰 화환', [below, far], '큰 화환 하나 보기동으로 배달해 주시면 얼마예요?').won, 74200);
+  assert.equal(ask('작은 화환', [below, far], '작은 화환 하나 보기동으로 배달해 주시면 얼마예요?').won, 49300);
+  assert.equal(ask('큰 화환', [far, ['예시동']], '큰 화환 하나 보기동이랑 예시동으로 배달해 주시면 얼마예요?').human, true);
+  // 「퀵은 별도」는 손님이 퀵을 말했을 때만 여쭌다
+  const parcel = tableOf('수건 묶음 31,700원', '택배비 3,300원, 9만원 이상 무료배송\n퀵 비용은 고객님 부담입니다'), send = said => total(parcel, { lines: pick(parcel, ['수건 묶음', 3]), rules: [], date: '', human: false }, said);
+  assert.equal(send('수건 묶음 3개 택배로 보내 주시면 얼마예요?').won, 95100);
+  assert.equal(send('수건 묶음 3개 퀵으로 보내 주시면 얼마예요?').human, true);
+});
+
+test('적어 둔 최소 금액에 못 미치면 여쭙고, 같은 할인이 두 번 적혀 있으면 한 번만 셈한다', () => {
+  const visit = tableOf('창 하나 닦기 23,300원', '최소 출장 70,000원'), clean = count => total(visit, { lines: pick(visit, ['창 하나 닦기', count]), rules: [], date: '', human: false }, `창 닦기 ${count}개 얼마예요?`);
+  assert.deepEqual([clean(2).human, clean(4).won], [true, 93200]);
+  const pets = tableOf('강아지 호텔 1박(1마리당) 23,000원', '2마리 이상 총액에서 7% 할인\n이용 안내\n2마리 이상 이용 시 총액에서 7%를 할인합니다'), ask = used => total(pets, { lines: pick(pets, ['강아지 호텔 1박(1마리당)', 4]), rules: used, date: '', human: false }, '강아지 두 마리 두 밤 맡기면 얼마예요?');
+  assert.equal(ask(use(pets, ['2마리 이상 총액에서'])).won, 85560);
+  assert.equal(ask([]).human, true);
+  // 「출장비 (부가세 별도)」만 적은 가게에서는 부가세를 어디까지 더하는지 알 수 없다
+  const taxed = tableOf('창 하나 닦기 23,300원', '출장비 9,100원 (부가세 별도)'), go = used => total(taxed, { lines: pick(taxed, ['창 하나 닦기']), rules: used, date: '', human: false }, '창 하나 닦으러 출장 와 주세요. 얼마예요?');
+  assert.deepEqual([go(use(taxed, ['출장비'])).human, go(use(taxed, ['출장비'])).why], [true, '부가세를 어디까지 더하는지 값표에 적혀 있지 않습니다.']);
+});
+
+test('카드나 계산서일 때만 받는 부가세는 손님이 그렇게 낸다고 했을 때만 더하고, 아니면 따로 알려 준다', () => {
+  const words = '세금계산서 발행 시 부가세 별도', table = tableOf('창 하나 닦기 23,300원', words), ask = (used, said) => total(table, { lines: pick(table, ['창 하나 닦기']), rules: used, date: '', human: false }, said);
+  assert.deepEqual(rules('창 하나 닦기 23,300원', words), [[words, '비율 더하기', 10, { pay: true }]]);
+  const plain = ask([], '창 하나 닦아 주세요. 얼마예요?'), asked = '창 하나 닦아 주세요. 계산서도 끊어 주시면 얼마예요?';
+  assert.deepEqual([plain.won, plain.later], [23300, [{ text: words, won: 2330 }]]);
+  assert.deepEqual([ask(use(table, ['세금계산서']), asked).won, ask([], asked).human, ask(use(table, ['세금계산서']), '창 하나 닦아 주세요. 얼마예요?').human], [25630, true, true]);
+  // 「손글씨 카드」의 카드는 결제가 아니다
+  const gift = tableOf('축하 화분 23,300원', '손글씨 카드 1,900원 추가\n카드 결제는 부가세 10% 추가'), send = said => total(gift, { lines: pick(gift, ['축하 화분']), rules: use(gift, ['손글씨']), date: '', human: false }, said);
+  assert.deepEqual([send('축하 화분 하나에 손글씨 카드 넣어 주세요. 얼마예요?').won, send('축하 화분 하나에 손글씨 카드 넣어 주세요. 카드 결제 되나요? 얼마예요?').human], [25200, true]);
+  for (const say of ['부가세 별도(카드 결제 시)', '간판 43,700원 (현금영수증 발행 시 부가세 별도)', '카드결제시 부가세 별도입니다']) assert.deepEqual(rules('거실 창 31,300원', say).map(x => x.slice(1)), [['비율 더하기', 10, { pay: true }]], say);
+  // 「카드 결제 가능, 부가세 별도」의 부가세는 늘 붙는다
+  assert.deepEqual(rules('거실 창 31,300원', '카드 결제 가능, 부가세 별도')[0].slice(1), ['비율 더하기', 10, { always: true }]);
+});
+
+test('시각 둘로 말한 시간, 상품에 든 수, 돌려 부른 이름도 근거로 본다', () => {
+  const room = tableOf('연습실 1시간 8,300원'), rent = (count, said) => total(room, { lines: pick(room, ['연습실 1시간', count]), rules: [], date: '', human: false }, said);
+  assert.equal(rent(4, '연습실 오후 2시부터 6시까지 쓰면 얼마예요?').won, 33200);
+  assert.equal(rent(5, '연습실 밤 9시~새벽 2시 얼마예요?').won, 41500);
+  assert.equal(rent(3, '연습실 오후 2시부터 6시까지 쓰면 얼마예요?').human, true);
+  const logo = tableOf('로고 꾸러미 57,300원\n시안 3개, 수정 2회'), draw = said => total(logo, { lines: pick(logo, ['로고 꾸러미']), rules: [], date: '', human: false }, said);
+  assert.equal(draw('로고 꾸러미로 할게요. 시안은 세 개 받아 보는 거죠? 얼마예요?').won, 57300);
+  assert.equal(draw('로고 꾸러미로 할게요. 시안은 다섯 개 받고 싶어요. 얼마예요?').human, true);
+  const bath = tableOf('공용욕실 벽 53,900원\n부부욕실 벽 61,300원'), wall = name => total(bath, { lines: pick(bath, [name]), rules: [], date: '', human: false }, '거실 화장실 벽만 해 주세요. 얼마예요?');
+  assert.deepEqual([wall('공용욕실 벽').won, wall('부부욕실 벽').human], [53900, true]);
+  assert.deepEqual([numbersIn('명함 천장 맞추려고요').wants, numbersIn('천장 벽지 얼마예요').wants], [[1000], []]);
+});
+
 test('손님이 말한 예산을 넘으면 까닭과 함께 여쭌다', () => {
   const ask = said => { const got = total(tableOf('화분 23,000원'), { lines: [{ n: 1, count: 2 }], rules: [], date: '', human: false }, said); return [got.won, got.why]; };
   assert.deepEqual([ask('화분 두 개요. 예산은 4만원이에요'), ask('화분 두 개요. 예산은 5만원이에요')], [[null, '셈한 값이 손님이 말한 예산보다 큽니다.'], [46000, '']]);
