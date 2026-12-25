@@ -278,7 +278,7 @@ export const POSTS = Object.freeze([
       L('법무부는 2026년 12월 23일에, 누군가 비자포털(visa.go.kr)과 하이코리아에 무단으로 접근해 저장된 개인정보를 조회한 것을 확인했다고 알렸어요. 비자포털은 12월 14일, 하이코리아는 12월 14일과 19일이에요. 공지에는 몇 명이 해당하는지도, 내 정보가 유출됐는지 알아보는 방법도 적혀 있지 않아요.',
         'On December 23, 2026, the Ministry of Justice said stored personal data had been viewed without permission on the Korea Visa Portal (visa.go.kr) on December 14, and on HiKorea on December 14 and 19. The notices do not say how many people are affected or how to check if you are one of them.'),
       L('비자포털에서는 이름, 생년월일, 여권번호, 여권 사진 면, 본국 신분증 번호, 주소, 전화번호, 이메일 같은 정보가 조회됐어요. 초청자와 비상연락인의 이름과 연락처도 들어 있어요. 하이코리아에서는 여권번호, 국적, 생년월일, 체류자격, 체류기간 만료일이 조회됐어요.',
-        'Viewed on the Visa Portal: name, date of birth, passport number, passport photo page, national ID number, address, phone number, email and more, plus names and contact details of inviters and emergency contacts. On HiKorea: passport number, nationality, date of birth, stay status and stay expiry date.'),
+        'Viewed on the Visa Portal: name, date of birth, passport number, passport photo page, national ID number, address, phone, email and more, plus names and contact details of inviters and emergency contacts. On HiKorea: passport number, nationality, date of birth, stay status and stay expiry date.'),
       L('의심스러운 문자나 이메일에 든 링크와 첨부파일은 열지 마세요. 출입국기관이라며 개인정보, 금융정보, 비밀번호나 돈을 달라고 하면 응하지 마세요. 정말 그 기관인지는 공식 누리집에 적힌 연락처로 확인하세요.',
         'Do not open links or attachments in suspicious messages or emails. If someone claiming to be immigration asks for personal or financial details, a password or money, do not give it. Check whether it is really that office using the contact details on its official website.')
     ],
