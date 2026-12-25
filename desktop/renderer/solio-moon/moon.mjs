@@ -10,7 +10,7 @@ const lonOf = m => clamp((m / 60 - 14.5) / 8.5 * .85, -.95, .95), minOf = l => c
 const spring = (x, k, z = 1) => ({ x, to: x, v: 0, k, c: 2 * Math.sqrt(k) * z }), step = (s, dt) => { s.v += (s.k * (s.to - s.x) - s.c * s.v) * dt; s.x += s.v * dt; };
 const el = (tag, cls, more = {}) => Object.assign(document.createElement(tag), { className: cls, ...more });
 const FAILS = { MIC_OFF: ['마이크가 꺼져 있어요. ', ['글로 치시면 그대로 새겨져요.']], MIC_NONE: ['마이크를 찾지 못했어요. ', ['글로 치시면 그대로 새겨져요.']], VOICE_EMPTY: ['잘 듣지 못했어요. ', ['달을 톡 건드리고 한 번 더 말씀해 주세요.']],
-  VOICE_OFFLINE: ['받아쓰기를 준비하다가 인터넷이 끊겼어요. ', ['글로 치시면 그대로 새겨져요.']], VOICE_SPACE: ['이 PC에 빈자리가 모자라 받아 적지 못했어요. ', ['글로 치시면 새겨져요.']], VOICE_SETUP: ['이 PC에서는 아직 받아 적지 못해요. ', ['글로 치시면 그대로 새겨져요.']] };
+  VOICE_OFFLINE: ['받아쓰기를 준비하다가 인터넷이 끊겼어요. ', ['달을 톡 건드리면 이어서 해요.']], VOICE_SPACE: ['이 PC에 빈자리가 모자라 받아 적지 못했어요. ', ['글로 치시면 새겨져요.']], VOICE_SETUP: ['이 PC에서는 아직 받아 적지 못해요. ', ['글로 치시면 그대로 새겨져요.']] };
 
 export function createMoon({ host, port, sound = () => true, calm = false, onClose = () => {} }) {
   const stage = el('div', 'sm-stage'), sky = el('canvas', 'sm-sky'), moon = el('button', 'sm-moon', { type: 'button' }), tag = el('div', 'sm-tag'), spark = el('i', 'sm-spark'), say = el('div', 'sm-say'), when = el('span', 'sm-when'), line = el('span', 'sm-line'), act = el('span', 'sm-act'), pen = el('textarea', 'sm-pen', { rows: 1, autocomplete: 'off', spellcheck: false, maxLength: 1800 });
@@ -19,7 +19,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
   for (const x of [sky, tag, spark]) x.setAttribute('aria-hidden', 'true'); line.setAttribute('aria-live', 'polite'); pen.setAttribute('aria-label', '오늘을 글로 적기'); nav.setAttribute('aria-label', '저녁달');
   const ends = new AbortController(), on = (t, k, f, o = {}) => t.addEventListener(k, f, { ...o, signal: ends.signal }), still = calm ? 0 : 1;
   const M = { focus: spring(TODAY - 5, 46), size: spring(.15, 90, .72), hold: spring(0, 260, .6), lx: spring(0, 40), ly: spring(0, 40), push: spring(0, 150, .8), yaw: spring(0, 34), guide: spring(0, 50), on: spring(0, 60) };
-  const S = { mode: 'boot', run: 0, text: '', before: '', row: null, len: 0, prog: 0, src: '', look: null, hand: '', grab: null, events: [], diary: new Map(), pts: new Map(), tag: '', extra: '', pieces: [], did: [], missed: [], queue: [], kept: [], said: '', page: 0, today: new Date(), mic: false, undo: null };
+  const S = { mode: 'boot', run: 0, text: '', before: '', row: null, len: 0, prog: 0, src: '', look: null, hand: '', grab: null, events: [], diary: new Map(), pts: new Map(), tag: '', extra: '', pieces: [], did: [], missed: [], queue: [], kept: [], said: '', page: 0, today: new Date(), mic: false, undo: null, pcm: null };
   let gpu = null, W = 1, H = 1, R0 = 1, big = 40, ear = null, gone = false, raf = 0, hintId = 0, backId = 0, wheelId = 0, down = null, near = '', keep = null, told = 0, last = 0, nth = 0, slow = 0, fine = 1, enter = false;
   const dateOf = r => E.next(S.today, r - TODAY - PAGE * S.page), spanOf = d => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - S.today) / 864e5), rowOf = e => Math.min(EDGE, TODAY + spanOf(new Date(e.start))) + PAGE * S.page;
   const lonE = e => lonOf(E.minuteOf(new Date(e.start))), clockE = e => E.clock(E.minuteOf(new Date(e.start))), short = e => { const d = new Date(e.start); return `${spanOf(d) > 27 ? `${d.getMonth() + 1}월 ` : ''}${d.getDate()}일 ${E.dowOf(d)} ${clockE(e)}`; };
@@ -79,7 +79,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
   /* 어긋났을 때 까닭을 말하고, 읽으실 동안 그대로 둔다 */
   function oops(code) { S.run++; ear?.cancel(); ear = null; snd.scratch(0); snd.no(); S.text = ''; paint(); idle(true); clearInterval(hintId); tell({ words: FAILS[code] ?? FAILS.VOICE_SETUP }); if (/OFF|NONE|SETUP|SPACE/.test(code)) pen.focus({ preventScroll: true }); }
   function listen(src) {
-    const my = ++S.run; clearInterval(hintId); S.src = src; S.look = null; S.undo = null; if (S.page) { S.page = 0; paint(); } S.text = ''; S.did = []; S.missed = []; S.pieces = []; S.prog = S.before ? S.len : 0; S.row ??= null; P.spin = 0; P.off = 0; P.prog = S.prog; P.heat = 1; P.fall = 1.25; if (!S.before) { S.row = null; S.len = 0; }
+    const my = ++S.run; clearInterval(hintId); S.src = src; S.look = null; S.undo = null; if (S.page) { S.page = 0; paint(); } S.text = ''; S.did = []; S.missed = []; S.pieces = []; S.pcm = null; S.prog = S.before ? S.len : 0; S.row ??= null; P.spin = 0; P.off = 0; P.prog = S.prog; P.heat = 1; P.fall = 1.25; if (!S.before) { S.row = null; S.len = 0; }
     mode('listen'); M.focus.to = TODAY; M.size.to = 1.08; M.on.to = 0; M.guide.to = 0; S.tag = ''; snd.begin(); if (src === 'mic') void hear(my);
   }
   const alive = (my, m = 'listen') => !gone && my === S.run && S.mode === m;
@@ -95,15 +95,16 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
     }
   }
   /* 다 들었다. 받아 적는 동안 들은 결이 달에서 숨 쉰다. 처음 한 번은 받아쓰기를 준비하느라 오래 걸린다 */
-  async function write() {
-    const my = S.run, mine = ear; ear = null; mode('write'); snd.press(); snd.scratch(0); M.size.to = 1; tell({ words: [['받아 적고 있어요.']] }); let shown = ''; const poll = setInterval(async () => {
+  async function write(again) {
+    const my = S.run, mine = ear; ear = null; S.pcm = null; mode('write'); snd.press(); snd.scratch(0); M.size.to = 1; tell({ words: [['받아 적고 있어요.']] }); let shown = ''; const poll = setInterval(async () => {
       const s = await port.ear(); if (!alive(my, 'write') || s.state !== 'getting') return; const a = `${s.percent}%`; if (!shown) tell({ words: ['처음 한 번만 ', ['받아쓰기를 준비하고 있어요.']], act: a }); else act.textContent = a; shown = a;
     }, 700);
-    let r; try { r = await port.hear(await mine.stop()); } catch { r = { ok: false, code: 'VOICE_EMPTY' }; } clearInterval(poll); if (!alive(my, 'write')) return; if (!r.ok) { oops(r.code); return; }
+    let r, pcm = again; try { pcm ??= await mine.stop(); r = await port.hear(pcm); } catch { r = { ok: false, code: 'VOICE_EMPTY' }; } clearInterval(poll); if (!alive(my, 'write')) return;
+    if (r.code === 'VOICE_OFFLINE') { S.pcm = pcm; mode('retry'); P.heat = 0; snd.no(); tell({ words: FAILS.VOICE_OFFLINE, act: '한 말은 그대로 있어요.' }); return; } if (!r.ok) { oops(r.code); return; }
     mode('listen'); S.src = 'heard'; S.prog = S.before ? cut(syllables(S.before), NIB).len : 0; const ch = [...r.text], pace = clamp(1500 / ch.length, 9, 34); for (let i = 1; i <= ch.length; i++) { live(ch.slice(0, i).join('')); await nap(pace); if (!alive(my)) return; } await nap(380); if (alive(my)) finish();
   }
   async function finish() {
-    if (S.src === 'mic') { if (ear) void write(); else idle(S.run++); return; }
+    if (S.src === 'mic') { if (ear) void write(); else { S.run++; paint(); idle(); } return; }
     if (!S.text.trim()) { S.run++; paint(); idle(); return; }
     const my = S.run, go = () => !gone && my === S.run; S.said = S.text.trim(); live(S.said); mode('place'); line.querySelector('.sm-caret')?.remove(); pen.value = ''; snd.press(); act.textContent = '';
     const kept = remember(), from = S.prog, off = NIB + S.len / 2; M.size.to = 1;
@@ -123,7 +124,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
     if (gone) return r.ok; if (r.ok) { S.diary.set(E.iso(S.today), text); return true; }
     S.run++; mode('retry'); P.heat = 0; snd.scratch(0); snd.no(); if (r.code === 'VALUE') { S.src = 'pen'; tell({ words: ['비밀번호처럼 보이는 말은 적어 두지 않아요. ', ['달을 톡 건드려 고쳐 주세요.']] }); S.fixing = true; } else tell({ words: ['적어 두지 못했어요. ', ['달을 톡 건드려 주세요.']], act: '한 말은 그대로 있어요.' }); return false;
   }
-  function retry() { if (S.fixing) { S.fixing = false; rewrite(S.said); return; } const text = S.said; listen('pen'); live(text); finish(); }
+  function retry() { if (S.pcm) { S.run++; P.heat = 1; void write(S.pcm); return; } if (S.fixing) { S.fixing = false; rewrite(S.said); return; } const text = S.said; listen('pen'); live(text); finish(); }
   function rewrite(text) { listen('pen'); pen.value = text; live(text); pen.focus({ preventScroll: true }); pen.setSelectionRange(text.length, text.length); }
 
   /* 글자마다 어느 조각인지 적어 두고, 그 조각이 앉을 때 그 글자만 밝힌다 */
@@ -241,7 +242,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
   }
 
   /* ── 글로 적기. 칸이 따로 없고, 그냥 치면 달에 새겨진다 ── */
-  on(pen, 'input', () => { if (S.mode === 'idle' || (S.mode === 'listen' && S.src === 'mic')) { if (!pen.value.trim()) { pen.value = ''; return; } ear?.cancel(); ear = null; port.hush(); listen('pen'); } if (S.mode === 'listen' && S.src === 'pen') live(pen.value.replace(/\n/g, ' ')); else if (S.mode !== 'listen') pen.value = ''; });
+  on(pen, 'input', () => { if (S.mode === 'idle' || (S.mode === 'retry' && S.pcm) || (S.mode === 'listen' && S.src === 'mic')) { if (!pen.value.trim()) { pen.value = ''; return; } ear?.cancel(); ear = null; port.hush(); listen('pen'); } if (S.mode === 'listen' && S.src === 'pen') live(pen.value.replace(/\n/g, ' ')); else if (S.mode !== 'listen') pen.value = ''; });
   on(pen, 'compositionend', () => { if (enter) { enter = false; setTimeout(() => S.mode === 'listen' && S.src === 'pen' && finish()); } });
   on(stage, 'keydown', e => {
     e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); if (e.isComposing) return; if (S.look !== null) back(); else if (/^(?:listen|write)$/.test(S.mode)) { S.run++; ear?.cancel(); ear = null; port.hush(); snd.scratch(0); S.text = ''; paint(); idle(); } else shut(); return; }
@@ -271,14 +272,14 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
   function label(now) {
     const id = S.grab?.id || (/^(?:idle|done)$/.test(S.mode) && near) || S.tag, q = S.pts.get(id), e = S.events.find(x => x.id === id), v = q && at(q.row, q.lon); if (!q || !e || v[2] < .1 || P.day > .02 || S.page) { tag.classList.remove('on'); return; }
     const p = xy(v), bad = S.grab?.id === id && S.grab.bad, b = short(e), s = bad || (S.mode === 'done' && !S.grab && id === S.tag && now % 5600 > 2800 ? '밀면 다른 때로 옮겨져요' : S.extra && id === S.tag ? S.extra : e.title);
-    if (tag.firstChild.textContent !== b) tag.firstChild.textContent = b; if (tag.lastChild.textContent !== s) tag.lastChild.textContent = s; tag.classList.toggle('no', !!bad); tag.classList.add('on'); const w = tag.offsetWidth, flip = p[0] + 16 + w > W - 14; tag.style.transform = `translate(${flip ? p[0] - w - 16 : p[0] + 16}px,${p[1] - 19}px)`;
+    if (tag.firstChild.textContent !== b) tag.firstChild.textContent = b; if (tag.lastChild.textContent !== s) tag.lastChild.textContent = s; tag.classList.toggle('no', !!bad); tag.classList.add('on'); const w = tag.offsetWidth, flip = p[0] + 16 + w > W - 14; tag.style.transform = `translate(${flip ? p[0] - w - 16 : p[0] + 16}px,${p[1] + (q.row < TODAY + 2.5 ? 5 : -19)}px)`;    // 오늘 결과 겹치지 않게 내일과 모레의 이름표는 내려 앉힌다
   }
 
   /* ── 켜고 끄기 ── */
   async function open() {
     fresh(); host.append(stage); try { gpu = start(sky); } catch { gpu = null; } if (!gpu) stage.dataset.flat = ''; snd.open(sound); const room = new ResizeObserver(() => !gone && size()); room.observe(stage); on(ends.signal, 'abort', () => room.disconnect()); size(); P.prog = -1; mode('boot'); raf = requestAnimationFrame(frame);
     const [r] = await Promise.all([port.open(), document.fonts.ready, tween(700, t => { P.lit = t; })]); if (gone) return; if (!r.ok) { M.size.to = 1; tell({ words: ['달을 불러오지 못했어요. ', ['닫았다가 다시 열어 주세요.']] }); return; }
-    S.today = E.from(r.today); S.diary = new Map(r.days); S.events = r.events; S.mic = r.mic; S.queue = r.letters.map(q => ({ ...q })); S.kept = r.tonight; paint(); points(true); M.size.to = 1; pen.focus({ preventScroll: true }); if (S.queue.some(q => S.events.some(e => e.id === q.id))) { P.lit = .05; void morning(); return; }
+    S.today = E.from(r.today); S.diary = new Map(r.days); S.events = r.events; S.mic = r.mic; S.queue = r.letters.map(q => ({ ...q })); S.kept = r.tonight ?? []; paint(); points(true); M.size.to = 1; pen.focus({ preventScroll: true }); if (S.queue.some(q => S.events.some(e => e.id === q.id))) { P.lit = .05; void morning(); return; }
     for (const q of S.queue) void port.answered({ day: q.day, n: q.n }); S.queue = []; await nap(420); if (!gone && S.mode === 'boot') idle();
   }
   /* 치다 만 글이 있으면 그 글을 그날의 말로 담고 닫는다 */
