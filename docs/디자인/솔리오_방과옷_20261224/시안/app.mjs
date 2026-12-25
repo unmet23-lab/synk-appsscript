@@ -16,16 +16,17 @@ const drawn = img => Promise.race([img.decode().catch(() => {}), new Promise(don
 
 /* 친구 한 명. 일하다가 가끔 쉬고, 누르면 한 번 기뻐한다. 몸짓마다 자세가 달라, 새 몸짓을 위에 짧게 녹여 올린 뒤 옛 것을 거둔다. 스스로 바꿀 때는 한 바퀴가 끝나기를 기다린다 */
 function friend(who, wear, host) {
-  let pose = Q.get('pose') || 'work', now = null, want = null, count = 0, dead = false;
+  let pose = Q.get('pose') || 'work', now = null, want = null, count = 0, asked = 0, dead = false;
   const make = p => { const v = el('video'); Object.assign(v, { muted: true, loop: true, playsInline: true, preload: 'auto', poster: ART + friendFile(who, p, wear, true), src: ART + friendFile(who, p, wear) }); place(v, who); return v; };
   async function swap(p, atOnce = false) {
-    want = p; const v = make(p), old = now; if (old) v.classList.add('in'); host.append(v);
+    // 기다리는 사이에 다른 몸짓을 부르면 이쪽은 물러난다. 그대로 두면 한 친구가 두 몸짓으로 겹쳐 보인다
+    want = p; const mine = ++asked, off = () => dead || mine !== asked, v = make(p), old = now; if (old) v.classList.add('in'); host.append(v);
     const ok = await ready(v);
-    if (dead || want !== p) return v.remove();
+    if (off()) return v.remove();
     if (!ok) { want = null; return v.remove(); }
-    const cut = () => v.play().then(() => { v.classList.remove('in'); now = v; pose = p; count = 0; want = null; watch(v); if (old) { setTimeout(() => old.classList.add('in'), 170); setTimeout(() => old.remove(), 380); } }).catch(() => { want = null; v.remove(); });
+    const cut = () => v.play().then(() => { if (off()) return v.remove(); v.classList.remove('in'); now = v; pose = p; count = 0; want = null; watch(v); if (old) { setTimeout(() => old.classList.add('in'), 170); setTimeout(() => old.remove(), 380); } }).catch(() => { if (!off()) want = null; v.remove(); });
     if (!old || old.paused || atOnce) return cut();
-    const t = setInterval(() => { if (dead) return clearInterval(t); if (old.duration - old.currentTime < .09 || old.currentTime < .05) { clearInterval(t); cut(); } }, 16);
+    const t = setInterval(() => { if (off()) { clearInterval(t); return v.remove(); } if (old.duration - old.currentTime < .09 || old.currentTime < .05) { clearInterval(t); cut(); } }, 16);
   }
   function watch(v) { let last = 0; v.addEventListener('timeupdate', () => { if (v.currentTime < last) { count++; if (!want && !Q.get('pose')) { if (pose === 'work' && count >= 4) swap('idle'); else if (pose !== 'work' && count >= 1) swap('work'); } } last = v.currentTime; }); }
   /* 처음에는 첫 장 그림만 기다린다. 영상은 같은 장에서 시작하니 준비되는 대로 이어진다 */

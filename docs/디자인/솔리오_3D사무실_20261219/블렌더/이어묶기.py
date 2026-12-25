@@ -21,8 +21,9 @@ def full(d, n):
 
 def old(made, parts):
     """나갈 그림이 하나라도 없거나, 묶은 뒤에 다시 구운 것이 있는가"""
-    at = [os.path.getmtime(f) if os.path.exists(f) else 0 for f in made]
-    return min(at) < max([os.path.getmtime(f) for d in parts for f in glob.glob(d)] or [1])
+    if not all(map(os.path.exists, made)):
+        return True
+    return min(map(os.path.getmtime, made)) < max([os.path.getmtime(f) for d in parts for f in glob.glob(d)] or [0])
 
 
 if __name__ == '__main__':
