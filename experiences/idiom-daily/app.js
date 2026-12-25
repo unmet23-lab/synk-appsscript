@@ -207,7 +207,7 @@ function sayBlock(item) {
         icon('speaker'), '비교해 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both'))
       : h('button', { type: 'button', class: 'rec-go', onclick: compare }, icon('speaker'), '모두 다시 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both again'));
     slot.replaceChildren(
-      h('p', { class: 'rec-what' }, '원어민 발음 다음에 내 목소리가 이어서 재생됩니다', en('First the native speaker, then you.')),
+      h('p', { class: 'rec-what' }, '들려 드린 발음 다음에 내 목소리가 이어서 재생됩니다', en('Sample audio first, then yours.')),
       h('div', { class: `rec-again${blocked ? ' blocked' : ''}` },
         primaryBtn,
         blocked ? null : h('button', { type: 'button', class: 'slow', onclick: start }, icon('mic'), '다시 녹음', h('span', { class: 'en', lang: 'en' }, 'Record again'))),
@@ -470,6 +470,9 @@ function renderDone() {
     cardBtn,
     shareNote,
     h('p', { class: 'tomorrow' }, '내일 새로운 3문제가 열립니다', en('Three new ones tomorrow.')),
+    // 이어서 해 볼 토픽 공부. 말은 적지 않는다: 적으면 그 앱이 한국어로 굳고, 비우면 그분 기기의 말로 열린다
+    h('a', { class: 'secondary', href: '/level/?from=idiom-daily' },
+      '토픽 4급 공부 먼저 해 보기', h('span', { class: 'en', lang: 'en' }, 'Try TOPIK 4 prep')),
     store.ok ? null : h('p', { class: 'note' }, '이 브라우저는 기록 저장이 제한되어 있습니다. 문제는 그대로 풀 수 있습니다.', en('This browser can’t save your stamps.')),
     h('p', { class: 'note' }, '뜻과 예문은 표준국어대사전을 기준으로 작성했습니다. 기록은 이 기기에만 저장됩니다.'));
   app.replaceChildren(top(null, null), section);

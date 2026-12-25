@@ -179,7 +179,7 @@ export const EXISTING_TOOLS = [
   {
     id: 'vr-hub',
     title: { ko: '일터 실사 VR 로비와 표현 수첩', en: 'Live VR workplace lobby and phrasebook' },
-    summary: { ko: '일곱 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 열어요.', en: 'Open all seven live-action workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
+    summary: { ko: '일곱 실사 일터와 요양보호사 면접 연습, 체험 장면 음성 표현 수첩을 한곳에서 열어요.', en: 'Open all seven lifelike VR workplaces, care interview practice and the scene-voiced phrasebook in one lobby.' },
     url: 'https://synk.im/path/vr/'
   },
   {

@@ -150,6 +150,11 @@ test('쪽마다 몽골어, 방문 셈 태그, 60초 확인 단추 하나가 있�
     assert.equal((html.match(/data-mn-check/g) || []).length, 1, name);
     assert.ok(html.includes(`<a class="btn" href="${mn.CHECK_URL}" hreflang="mn" data-mn-check>${mn.TEXT.cta.mn}`), name);
     assert.ok(html.includes('Энэ нь их сургуулийн албан ёсны вэбсайт биш.'), name);
+    // 한국어와 영어 유학 안내는 몽골어 짝으로 이 목록 쪽을 가리킨다. 짝은 서로 가리켜야 하므로 목록 쪽에만 돌아가는 표시를 둔다(12-25).
+    const list = /study-abroad[\\/]mn[\\/]index\.html$/.test(f);
+    for (const [lang, url] of [['ko', '/study-abroad/'], ['en', '/en/study-abroad/'], ['x-default', '/study-abroad/']]) {
+      assert.equal(html.includes(`<link rel="alternate" hreflang="${lang}" href="https://synk.im${url}">`), list, `${name}: ${lang}`);
+    }
     assert.doesNotMatch(html, /href="\/reserve\/path|path-reserve|<img(?![^>]*synk-master)/, name);
     assert.doesNotMatch(mainOf(html), /албан ёсны(?! вэбсайт биш)|баталгаа/, name);
   }

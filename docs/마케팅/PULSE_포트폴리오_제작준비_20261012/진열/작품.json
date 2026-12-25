@@ -1,5 +1,5 @@
 {
-  "_": "PULSE 작품 진열 정본(2026-11-09, 11-17 메인 네 편 시안). 손님이 작품을 보는 세 자리(synk.im PULSE · 고객 앱 · PC 앱)가 같은 순서 · 같은 이름을 쓰도록 여기 한 곳에 적는다. works 차례가 진열 차례다(01~04 큰 줄 · 쇼릴, 05부터 더 많은 작품). 판정 근거와 자리별 순서는 같은 폴더 README.md. 경로는 %USERPROFILE%/Documents/synk-vendor/ 아래(git 밖 최종본). poster.t = 포스터로 쓸 초(raw 판에서), raw = 자막 · 글자 전 그림 판(쇼릴 · 포스터용). pano = 2000×550처럼 아주 넓은 작품(쇼릴 · 칸 · 그림에서 자르지 않고 띠로 놓는다). preview = 소리 없는 미리 보기를 굽는 판(raw면 자막 없는 판 — 서울로는 미리 보기 · 쇼릴이 무자막 판, 소리 있는 고객 앱 본편이 자막 판인 final이다). 12-15부터 진열은 수상작과 현역 아이돌의 최근 영상이다(결정 12-15, 유호님 「모든 영상관련작업은 수상작위주랑 우리 아이돌 최근 영상」): 「잠깐」 · 「다리가 기억하는 것」 · RIVET EP.01이고(12-16 두 팀의 옛 데뷔 필름은 공식 채널에서 내려 down으로 옮겼다), 오팔린 「시스루」는 새 뮤직비디오가 나올 때까지 뮤직비디오 칸으로 둔다(유호님 12-15 「다른 뮤비가 나오기전까지 그 칸은 오팔린 뮤비를 써야할것같아」). clip은 고객 앱 작품 칸에서 소리 없이 도는 장면(in초부터 dur초)이다.",
+  "_": "PULSE 작품 진열 정본(2026-11-09, 11-17 메인 네 편 시안). 손님이 작품을 보는 세 자리(synk.im PULSE · 고객 앱 · PC 앱)가 같은 순서 · 같은 이름을 쓰도록 여기 한 곳에 적는다. works 차례가 진열 차례다(01~04 큰 줄 · 쇼릴, 05부터 더 많은 작품). 판정 근거와 자리별 순서는 같은 폴더 README.md. 경로는 %USERPROFILE%/Documents/synk-vendor/ 아래(git 밖 최종본). poster.t = 포스터로 쓸 초(raw 판에서), raw = 자막 · 글자 전 그림 판(쇼릴 · 포스터용). pano = 2000×550처럼 아주 넓은 작품(쇼릴 · 칸 · 그림에서 자르지 않고 띠로 놓는다). preview = 소리 없는 미리 보기를 굽는 판(raw면 자막 없는 판 — 서울로는 미리 보기 · 쇼릴이 무자막 판, 소리 있는 고객 앱 본편이 자막 판인 final이다). 12-15부터 진열은 수상작과 현역 아이돌의 최근 영상이다(결정 12-15, 유호님 「모든 영상관련작업은 수상작위주랑 우리 아이돌 최근 영상」): 「잠깐」 · 「다리가 기억하는 것」 · RIVET EP.05 · NOCTIN EP.05이고(12-16 두 팀의 옛 데뷔 필름은 공식 채널에서 내려 down으로 옮겼고, 12-23 대표 편을 EP.01에서 EP.05로 바꿨다. EP.05의 포스터와 본편은 고객 앱 자산을 그대로 써서 poster.src가 keep이다), 오팔린 「시스루」는 새 뮤직비디오가 나올 때까지 뮤직비디오 칸으로 둔다(유호님 12-15 「다른 뮤비가 나오기전까지 그 칸은 오팔린 뮤비를 써야할것같아」). clip은 고객 앱 작품 칸에서 소리 없이 도는 장면(in초부터 dur초)이다.",
   "vendor": "Documents/synk-vendor",
   "works": [
     {
@@ -12,7 +12,22 @@
       "enText": "To a grown-up it is just a moment with the hazard lights on, but at a child's eye level that car is a wall that hides the road. In this 40-second vertical film a father waiting for his daughter crouches to her eye level and sees that his own car blocked the way. Every scene, character, narration and score was made without live actors. Grand Prize in the Shorts category of the 1st Youth UP! SDGs Contest, Korean Association for Sustainable Development.",
       "alt": "학교 앞 보도에서 아빠가 무릎을 꿇고 손을 내밀고, 노란 가방을 멘 딸이 달려오는 펠트 인형 장면. 「잠깐」의 한 장면",
       "enAlt": "A felt-doll father kneels on the sidewalk in front of a school and reaches out as his daughter with a yellow backpack runs to him. A scene from \"Just a Moment\"",
-      "tags": ["숏폼", "공모전 대상", "공익"]
+      "tags": ["숏폼", "공모전 대상", "공익"],
+      "sales": {
+        "industries": ["공공기관", "교육", "공익 홍보"],
+        "moods": ["따뜻한", "포근한", "친근한"],
+        "sentences": [
+          "학교 앞에 잠깐 세운 차가 아이 눈높이에서는 길을 가리는 벽이라는 이야기를 어린이 교통안전 공익 영상으로 만들었습니다.",
+          "아빠가 아이 눈높이로 앉아 보는 학교 앞 도로와 노란 모자를 쓴 아이들을 털실과 펠트 인형 마을처럼 표현했습니다."
+        ],
+        "award": {
+          "claim": "한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 공모전 숏츠 부문 대상 「잠깐」",
+          "basis": "2026-12-10 숏츠 부문 대상",
+          "sourceUrl": "https://synk.im/founder/#career",
+          "ledgerHeading": "1-6. 「잠깐」 — 한국지속가능발전학회 제1회 유스업(Youth UP!) SDGs 실천 아이디어·숏츠 공모전 — 숏츠 부문 대상 (2026-12-10 확정)",
+          "contest": "SDGs 실천 아이디어"
+        }
+      }
     },
     {
       "key": "seoullo", "appId": "seoullo-bridge", "pcId": "seoullo-bridge",
@@ -44,28 +59,44 @@
       }
     },
     {
-      "key": "rivet-ep01", "appId": "rivet-ep01", "pcId": "rivet-ep01",
-      "title": "RIVET EP.01", "en": "RIVET EP.01",
+      "key": "rivet-ep05", "appId": "rivet-ep05", "pcId": "rivet-ep05",
+      "title": "RIVET EP.05", "en": "RIVET EP.05",
       "kicker": "IDOL FILM", "length": "30초", "enLength": "30 s", "seconds": 30, "tall": true,
-      "final": "pulse-idols-20261216/rivet-ep01.mp4",
-      "poster": { "src": "final", "t": 16.2 }, "clip": { "in": 11.97, "dur": 7.76, "still": 16.2 },
-      "text": "한낮의 서울 현대 건축과 한강 다리를 손에 든 16mm 카메라 질감으로 담아낸 버추얼 걸그룹 RIVET의 첫 공식 필름입니다. 네 멤버가 빠르게 스치는 컷과 은빛 금속 로고로 끝납니다. 2026년 12월 16일 공식 채널에 공개했습니다.",
-      "enText": "A handheld 16mm look moves across sunlit modern Seoul architecture and a Han River bridge in the first official film for virtual girl group RIVET. It closes with rapid cuts of all four members and a silver metal logo. Released on official channels on December 16, 2026.",
-      "alt": "남산이 내려다보이는 옥상에서 남색 셔츠를 입은 RIVET 멤버가 바람에 머리를 날리며 카메라를 바라보는 장면",
-      "enAlt": "On a rooftop overlooking Namsan, a RIVET member in a navy shirt looks into the camera with her hair blowing in the wind",
-      "tags": ["버추얼 아이돌", "RIVET"]
+      "final": "../SYNK-appsscript/docs/마케팅/PULSE_RIVET_2028데이레이브_20261214/게시/15-ep05-azure-pulse-master/video.mp4",
+      "poster": { "src": "keep" },
+      "text": "정오 바다 앞 하얀 석회암 계단에서 옥상 수영장 아치 길로 이어지는 버추얼 걸그룹 RIVET의 다섯 번째 공식 필름입니다. 네 멤버의 합과 로고로 끝납니다. 2026년 12월 23일 공식 채널에 공개했습니다.",
+      "enText": "From sunlit white limestone steps to a rooftop sky-pool walkway framed by arches: the fifth official film for virtual girl group RIVET. It closes with all four members together and the group logo. Released on official channels on December 23, 2026.",
+      "alt": "하얀 아치와 옥상 수영장 앞에 파란색과 흰색 옷을 입은 RIVET 네 멤버가 나란히 선 모습",
+      "enAlt": "The four RIVET members standing side by side in front of white arches and a rooftop pool overlooking the sea",
+      "tags": ["버추얼 아이돌", "RIVET"],
+      "sales": {
+        "industries": ["음악", "의류", "화장품"],
+        "moods": ["시원한", "밝은", "산뜻한"],
+        "sentences": [
+          "가상 걸그룹과 노래를 직접 만들고 한낮 바다가 보이는 곳에서 네 멤버의 모습을 공식 세로 영상에 담았습니다.",
+          "하얀 돌계단 장면부터 아치와 옥상 수영장 사이 길을 나란히 걷는 모습과 얼굴을 가까이 비춘 화면을 차례로 만들었습니다."
+        ]
+      }
     },
     {
-      "key": "noctin-ep01", "appId": "noctin-ep01", "pcId": "noctin-ep01",
-      "title": "NOCTIN EP.01", "en": "NOCTIN EP.01",
+      "key": "noctin-ep05", "appId": "noctin-ep05", "pcId": "noctin-ep05",
+      "title": "NOCTIN EP.05", "en": "NOCTIN EP.05",
       "kicker": "IDOL FILM", "length": "30초", "enLength": "30 s", "seconds": 30, "tall": true,
-      "final": "pulse-idols-20261216/noctin-ep01.mp4",
-      "poster": { "src": "final", "t": 24.4 }, "clip": { "in": 4.3, "dur": 9.9, "still": 14.2 },
-      "text": "비 젖은 서울의 밤거리와 지하 콘크리트 공간을 35mm 필름 질감과 134 BPM 리듬으로 담아낸 버추얼 보이그룹 NOCTIN의 첫 공식 필름입니다. 네 멤버가 빗속에 서는 클라이맥스와 단조 티타늄 로고로 끝납니다. 2026년 12월 16일 공식 채널에 공개했습니다.",
-      "enText": "A 35mm night-film look moves across rain-drenched Seoul streets and concrete halls at 134 BPM in the first official film for virtual boy group NOCTIN. It closes with a rain-lit quartet climax and a brushed-titanium logo. Released on official channels on December 16, 2026.",
-      "alt": "빗속 콘크리트 회랑의 헤드라이트 역광 앞에 NOCTIN 네 멤버가 나란히 선 장면",
-      "enAlt": "The four NOCTIN members standing together before headlights in a rain-drenched concrete hall",
-      "tags": ["버추얼 아이돌", "NOCTIN"]
+      "final": "../SYNK-appsscript/docs/마케팅/PULSE_NOCTIN_2028테크노_20261214/게시/15-ep05-chrome-eclipse-master/video.mp4",
+      "poster": { "src": "keep" },
+      "text": "안개 낀 밤 다리에서 검은 돌기둥 홀과 서울 야경이 보이는 유리 전망대로 이어지는 버추얼 보이그룹 NOCTIN의 다섯 번째 공식 필름입니다. 네 멤버가 함께 서는 장면과 로고로 끝납니다. 2026년 12월 23일 공식 채널에 공개했습니다.",
+      "enText": "From a fog-bound bridge at night to a hall of black stone pillars and a glass deck above the Seoul skyline: the fifth official film for virtual boy group NOCTIN. It closes with the quartet together and the group logo. Released on official channels on December 23, 2026.",
+      "alt": "서울 야경이 내려다보이는 유리창 앞에서 NOCTIN 네 멤버가 카메라를 바라보는 모습",
+      "enAlt": "The four NOCTIN members facing the camera in front of a window overlooking the Seoul night skyline",
+      "tags": ["버추얼 아이돌", "NOCTIN"],
+      "sales": {
+        "industries": ["음악", "공연", "의류"],
+        "moods": ["차분한", "묵직한", "진지한"],
+        "sentences": [
+          "자체 제작한 가상 보이그룹과 노래를 바탕으로 밤의 도시 풍경 속에 선 네 멤버의 공식 세로 영상을 만들었습니다.",
+          "안개 낀 밤의 다리와 검은 돌기둥 사이로 흰 빛줄기가 선 공간에 이어 서울 야경이 보이는 유리창 앞 장면을 담았습니다."
+        ]
+      }
     },
     {
       "key": "opalin", "appId": "opalin-seethrough", "pcId": "opalin",
@@ -91,6 +122,32 @@
   ],
   "down_": "2026-11-26 내린 작품(유호님 11-25 「홈페이지든 어디든 포트폴리오 영상 전부 내리고 … 3개만 일단 남기자. 나머지는 퀄리티가 너무 후져」). 굽기.cjs는 works만 읽는다. 다시 올리려면 칸을 works로 옮긴다. 12-15 도담중공업 「이 아이를 보냅니다」를 내렸다(대표 자리는 수상작과 아이돌 최근 영상). 쇼릴(reel)은 아직 도담 컷을 써서 굽기.cjs reel이 down에서도 작품을 찾는다.",
   "down": [
+    {
+      "내림": "2026-12-23 대표 자리를 EP.05로 바꿈(고객 앱과 synk.im 광고 쪽). 공식 채널의 영상은 그대로 둔다.",
+      "key": "rivet-ep01", "appId": "rivet-ep01", "pcId": "rivet-ep01",
+      "title": "RIVET EP.01", "en": "RIVET EP.01",
+      "kicker": "IDOL FILM", "length": "30초", "enLength": "30 s", "seconds": 30, "tall": true,
+      "final": "pulse-idols-20261216/rivet-ep01.mp4",
+      "poster": { "src": "final", "t": 16.2 }, "clip": { "in": 11.97, "dur": 7.76, "still": 16.2 },
+      "text": "한낮의 서울 현대 건축과 한강 다리를 손에 든 16mm 카메라 질감으로 담아낸 버추얼 걸그룹 RIVET의 첫 공식 필름입니다. 네 멤버가 빠르게 스치는 컷과 은빛 금속 로고로 끝납니다. 2026년 12월 16일 공식 채널에 공개했습니다.",
+      "enText": "A handheld 16mm look moves across sunlit modern Seoul architecture and a Han River bridge in the first official film for virtual girl group RIVET. It closes with rapid cuts of all four members and a silver metal logo. Released on official channels on December 16, 2026.",
+      "alt": "남산이 내려다보이는 옥상에서 남색 셔츠를 입은 RIVET 멤버가 바람에 머리를 날리며 카메라를 바라보는 장면",
+      "enAlt": "On a rooftop overlooking Namsan, a RIVET member in a navy shirt looks into the camera with her hair blowing in the wind",
+      "tags": ["버추얼 아이돌", "RIVET"]
+    },
+    {
+      "내림": "2026-12-23 대표 자리를 EP.05로 바꿈(고객 앱과 synk.im 광고 쪽). 공식 채널의 영상은 그대로 둔다.",
+      "key": "noctin-ep01", "appId": "noctin-ep01", "pcId": "noctin-ep01",
+      "title": "NOCTIN EP.01", "en": "NOCTIN EP.01",
+      "kicker": "IDOL FILM", "length": "30초", "enLength": "30 s", "seconds": 30, "tall": true,
+      "final": "pulse-idols-20261216/noctin-ep01.mp4",
+      "poster": { "src": "final", "t": 24.4 }, "clip": { "in": 4.3, "dur": 9.9, "still": 14.2 },
+      "text": "비 젖은 서울의 밤거리와 지하 콘크리트 공간을 35mm 필름 질감과 134 BPM 리듬으로 담아낸 버추얼 보이그룹 NOCTIN의 첫 공식 필름입니다. 네 멤버가 빗속에 서는 클라이맥스와 단조 티타늄 로고로 끝납니다. 2026년 12월 16일 공식 채널에 공개했습니다.",
+      "enText": "A 35mm night-film look moves across rain-drenched Seoul streets and concrete halls at 134 BPM in the first official film for virtual boy group NOCTIN. It closes with a rain-lit quartet climax and a brushed-titanium logo. Released on official channels on December 16, 2026.",
+      "alt": "빗속 콘크리트 회랑의 헤드라이트 역광 앞에 NOCTIN 네 멤버가 나란히 선 장면",
+      "enAlt": "The four NOCTIN members standing together before headlights in a rain-drenched concrete hall",
+      "tags": ["버추얼 아이돌", "NOCTIN"]
+    },
     {
       "내림": "2026-12-16 공식 채널에서 내린 옛 데뷔 티저(유호님 12-16 「리벳은 지금 올려 · 그리고 전 버전은 전부 삭제해도 좋아」). 자리는 RIVET EP.01이 잇는다.",
       "key": "noctin2028", "appId": "noctin-debut", "pcId": "noctin-debut",

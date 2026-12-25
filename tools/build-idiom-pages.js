@@ -197,7 +197,7 @@ const TERM_SET = { '@type': 'DefinedTermSet', '@id': `${SITE}${LIST_ROUTE}#idiom
 
 function goBlock() {
   return `<div class="idiom-go">
-      <div><h2 id="go-t">Test yourself on Korean idioms</h2><p class="guide-direct">Three short questions a day with native audio, free and without signing up.</p></div>
+      <div><h2 id="go-t">Test yourself on Korean idioms</h2><p class="guide-direct">Three short questions a day with Korean audio, free and without signing up.</p></div>
       <div class="btns l"><a class="btn" href="${GAME}" hreflang="ko">Try today's 3 idiom questions <i aria-hidden="true">→</i></a></div>
     </div>`;
 }
@@ -208,7 +208,7 @@ function wordPage(e, entries, shell) {
   const i = entries.indexOf(e);
   const near = Array.from({ length: NEIGHBORS }, (_, k) => entries[(i + 1 + k) % entries.length]);
   const title = `${e.idiom} meaning in English: Korean idiom ${e.roman} | SYNK`;
-  const description = `What does ${e.idiom} (${e.roman}) mean? ${e.meaning} Literally: ${e.literal} With an example sentence, native audio and the Korean dictionary definition.`;
+  const description = `What does ${e.idiom} (${e.roman}) mean? ${e.meaning} Literally: ${e.literal} With an example sentence, Korean audio and the Korean dictionary definition.`;
   const graph = [
     shell.org,
     {
@@ -273,8 +273,8 @@ ${SCRIPT}
 }
 
 function listPage(entries, shell) {
-  const title = `${entries.length} Korean idioms with English meanings and native audio | SYNK`;
-  const description = `${entries.length} everyday Korean idioms, each with its English meaning, a literal translation, an example sentence with native audio and the Korean dictionary definition.`;
+  const title = `${entries.length} Korean idioms with English meanings and Korean audio | SYNK`;
+  const description = `${entries.length} everyday Korean idioms, each with its English meaning, a literal translation, an example sentence with Korean audio and the Korean dictionary definition.`;
   const graph = [
     shell.org,
     { ...TERM_SET, hasDefinedTerm: entries.map((e) => ({ '@id': `${SITE}${e.route}#term` })) },

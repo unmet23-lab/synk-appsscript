@@ -101,6 +101,23 @@ for (const [plan, price] of Object.entries({ STANDARD: 59000, DELUXE: 99000, PRE
   });
 }
 
+test('화면 공유 다섯 자리가 차면 보낸 결과의 사유에 알리고, 여섯째 구매자께는 다음 달 날짜를 여쭙는다', async t => {
+  for (const taken of [3, 4, 5]) {
+    const x = setup(t), file = join(dirname(x.root), 'share-seats.json');
+    Object.assign(x.sale, { plan: 'PREMIUM', price: 199000 });
+    fs.writeFileSync(file, '[]');
+    assert.deepEqual(await x.run(), { status: 'hold', reason: '화면 공유 자리 확인', ref: key.slice(0, 14) });
+    assert.deepEqual([x.lookup(orderId).status, x.posts], ['new', 0]);
+    const others = Object.fromEntries(Array.from({ length: taken }, (_, i) => ['kmong:' + hash('other' + i), '2027-04']));
+    fs.writeFileSync(file, JSON.stringify(others));
+    assert.deepEqual(await x.run(), { status: 'sent', ref: key.slice(0, 14),
+      reason: '전달 완료' + (taken < 4 ? '' : '. 이번 달 화면 공유 다섯 자리가 찼습니다. 다음 빈자리는 5월입니다.') });
+    assert.equal(x.proof.message.includes('5월 중에'), taken === 5);
+    assert.ok(!x.proof.message.includes('다음 빈자리'));
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ...others, [key.replace('-', ':')]: taken === 5 ? '2027-05' : '2027-04' });
+  }
+});
+
 test('불완전한 주문, 이력, 시각, 추가 속성과 접근자는 선점 전에 거절한다', async t => {
   const x = setup(t), sale = { ...x.sale }, chat = { ...x.chat };
   for (const patch of [{ seller: '타사' }, { productId: 899460 }, { price: 58000 }, { quantity: 2 }, { plan: 'standard' },

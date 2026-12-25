@@ -101,7 +101,7 @@ function renderLegacyRestoreScript(item) {
  * 2026-11-30에 삭제된 v10 옛 주소 13곳을 현재 공식 주소로 자동 연결하는 정적 리다이렉트 생성기.
  * (2026-12-08 유호님 승인: "웅 한거뻔에 살리는 작업 해줘")
  * - /mn/ 은 experiences/synk-mn-redirect/index.html 로 별도 반영 완료.
- * - /shift/lectures/ 는 2026-12-07 유호님 명시 삭제로 제외.
+ * - /shift/lectures/ 의 옛 화면은 2026-12-07 유호님 명시 삭제라 되살리지 않는다. 이미 공개된 글이 이 주소를 써서 2026-12-25부터 주소만 /ai/ 로 넘긴다.
  */
 const REDIRECTS = [
   {
@@ -242,6 +242,85 @@ const REDIRECTS = [
     refreshSeconds: 1,
     script: renderLegacyRestoreScript,
   },
+  // 2026-12-25 이름만 듣고 짐작해서 치는 주소 여섯 곳. 지금 열려 있는 화면으로 잇는다(/solio/community/ 는 따로 있는 화면이라 그대로다).
+  {
+    src: 'solio/index.html',
+    lang: 'ko',
+    dest: '/shift/solio/',
+    canonical: 'https://synk.im/shift/solio/',
+    title: 'SYNK 솔리오',
+    heading: 'SYNK 솔리오',
+    linkText: '솔리오 페이지로 이동 →',
+  },
+  {
+    src: 'book/index.html',
+    lang: 'ko',
+    dest: '/ai/book/',
+    canonical: 'https://synk.im/ai/book/',
+    title: 'SYNK 책',
+    heading: 'SYNK 책',
+    linkText: '책 페이지로 이동 →',
+  },
+  {
+    src: 'noctin/index.html',
+    lang: 'ko',
+    dest: '/entertainment/artist/',
+    defaultHash: '#noctin',
+    canonical: 'https://synk.im/entertainment/artist/#noctin',
+    title: 'NOCTIN | SYNK',
+    heading: 'NOCTIN',
+    linkText: '아티스트 페이지로 이동 →',
+  },
+  {
+    src: 'rivet/index.html',
+    lang: 'ko',
+    dest: '/entertainment/artist/',
+    defaultHash: '#rivet',
+    canonical: 'https://synk.im/entertainment/artist/#rivet',
+    title: 'RIVET | SYNK',
+    heading: 'RIVET',
+    linkText: '아티스트 페이지로 이동 →',
+  },
+  // HANGUL 365는 아직 따로 소개하는 쪽이 없고, 한국어 소개의 자주 묻는 질문에서만 설명한다.
+  {
+    src: 'hangul/index.html',
+    lang: 'ko',
+    dest: '/korean/',
+    defaultHash: '#hangul-365',
+    canonical: 'https://synk.im/korean/#hangul-365',
+    title: 'SYNK HANGUL 365',
+    heading: 'SYNK HANGUL 365',
+    linkText: '한국어 페이지로 이동 →',
+  },
+  {
+    src: 'topik/index.html',
+    lang: 'ko',
+    dest: '/level/',
+    canonical: 'https://synk.im/level/',
+    title: 'SYNK LEVEL',
+    heading: 'SYNK LEVEL',
+    linkText: 'SYNK LEVEL 페이지로 이동 →',
+  },
+  {
+    src: 'shift/lectures/index.html',
+    lang: 'ko',
+    dest: '/ai/',
+    canonical: 'https://synk.im/ai/',
+    title: 'AI 강의 | SYNK',
+    heading: 'SYNK AI 강의',
+    linkText: 'AI 강의 페이지로 이동 →',
+  },
+  // 2026-12-25 접은 울란바토르 등록 화면은 몽골어 유학 안내로 잇는다.
+  // /name/은 여기서 넘기지 않는다. 한국어와 영어 단추가 있는 이름 화면이고 영어 영상의 설명에도 걸려 있는데, 새 이름 카드(/korean/name/)는 몽골어뿐이다.
+  {
+    src: 'ub/index.html',
+    lang: 'mn',
+    dest: '/study-abroad/mn/',
+    canonical: 'https://synk.im/study-abroad/mn/',
+    title: 'Солонгост суралцах | SYNK',
+    heading: 'Солонгост суралцах',
+    linkText: 'Таван хөтөлбөрийн зардал ба элсэлтийн шаардлага →',
+  },
 ];
 
 function renderStandard(item) {
@@ -260,6 +339,7 @@ function renderStandard(item) {
 <link rel="canonical" href="${item.canonical}">
 <meta http-equiv="refresh" content="${item.refreshSeconds || 0}; url=${fallbackHref}">
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png">
+<link rel="icon" type="image/svg+xml" href="/assets/v13/img/favicon.svg">
 <script>
 ${item.script ? item.script(item) : `(function () {
   var hashMap = ${hashMapJson};
@@ -274,7 +354,7 @@ ${item.script ? item.script(item) : `(function () {
   location.replace(dest + search + hash);
 })();
 `}</script>
-<style>body{margin:0;padding:48px 24px;font:500 17px/1.6 system-ui,-apple-system,sans-serif;color:#1d1d1f;background:#ffffff}main{max-width:520px;margin:0 auto}h1{font-size:22px;margin:0 0 12px}a{color:#1d1d1f;font-weight:700}</style>
+<style>body{margin:0;padding:48px 24px;font:500 17px/1.6 system-ui,-apple-system,sans-serif;color:#0a0a0a;background:#ffffff}main{max-width:520px;margin:0 auto}h1{font-size:22px;margin:0 0 12px}a{color:#0a0a0a;font-weight:700}</style>
 </head>
 <body>
 <main>
