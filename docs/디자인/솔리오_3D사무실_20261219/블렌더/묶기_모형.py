@@ -128,6 +128,7 @@ def one(job):
     for i in range(n):
         e = [sum(k[j + 4] * E[(i + j) % n][s] for j in range(-4, 5)) for s in range(4)]
         fr.append(clean(np.dstack([raw[i][..., :3].astype(np.float32) / 255, A[i]]), membrane(*e)).astype(np.float32))
+    rim = max(float(np.abs(f[r, :, 3]).max()) for f in fr for r in (0, -1))      # 구운 칸의 끝에서 잰다. 칸을 넓힌 뒤에는 늘 0이다
     if c in BOX:
         X0, Y0, X1, Y1 = BOX[c]
         assert X0 <= x0 and Y0 <= y0 and X1 >= x1 and Y1 >= y1, (c, x0, y0, x1, y1)
@@ -150,7 +151,6 @@ def one(job):
     if p.wait():
         raise OSError(f'영상 묶기 실패 {name}')
     os.replace(name + '.webm.part', name + '.webm')           # 끝까지 묶은 것만 제 이름을 갖는다
-    rim = max(float(np.abs(f[r, :, 3]).max()) for f in fr for r in (0, -1))
     return f'{c}_{pose} {n}장 {W}x{H} {os.path.getsize(name + ".webm") // 1024}KB 끝의 알파 {rim * 255:.1f} {time.time() - t0:.0f}초'
 
 

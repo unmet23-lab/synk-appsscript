@@ -14,8 +14,8 @@ FRAMES = dict(work=72, idle=72, alert=48, joy=48, read=48, sleep=48)
 
 
 def full(d, n):
-    """장이 다 있고, 마지막 장을 쓴 지 8초가 지났는가"""
-    fs = glob.glob(d + '/*.png')
+    """그림이 다 있고, 마지막 그림을 쓴 지 8초가 지났는가. d는 장이 든 폴더나 방 그림 한 장"""
+    fs = glob.glob(d if d.endswith('.png') else d + '/*.png')
     return len(fs) == n and time.time() - max(map(os.path.getmtime, fs)) > 8
 
 
@@ -32,7 +32,7 @@ if __name__ == '__main__':
             if old([f'{out}/{c}_{p}.{s}.{e}' for e in ('webm', 'webp')], [f'{src}/{s}/{c}/{p}/*.png'])}
     rooms = {s for s in SETS if old([f'{out}/{k}_{s}.webp' for k in ('room', 'set')], [f'{src}/room_{s}.png'] + [f'{src}/{s}/{c}/work/*.png' for c in FRIENDS])}
     with ProcessPoolExecutor(n) as ex:
-        going, tries = {}, {}
+        going, tries, told = {}, {}, None
         while left or going or rooms:
             for k in sorted(left):
                 s, c, p = k
@@ -51,8 +51,11 @@ if __name__ == '__main__':
                     left.add(k)
                     continue
             for s in sorted(rooms):
-                if os.path.exists(f'{src}/room_{s}.png') and all(full(f'{src}/{s}/{c}/work', 72) for c in FRIENDS):
+                if full(f'{src}/room_{s}.png', 1) and all(full(f'{src}/{s}/{c}/work', FRAMES['work']) for c in FRIENDS):
                     subprocess.run([sys.executable, '-X', 'utf8', HERE + '/화면그림.py', out, s, f'{src}/room_{s}.png', f'{src}/{s}'], check=True)
                     rooms.discard(s)
+            if not going and (left or rooms) and told != (wait := (len(left), len(rooms))):       # 굽기가 실패해 장이 모자라면 여기서 끝없이 기다린다. 무엇을 기다리는지 보인다
+                told = wait
+                print('다 구워지기를 기다린다:', *['/'.join(k) for k in sorted(left)][:6], *[f'{s} 방 그림' for s in sorted(rooms)], f'(몸짓 {len(left)})', time.strftime('%H:%M:%S'), flush=True)
             time.sleep(2 if going else 10)
     print('두 벌 모두 묶었다', time.strftime('%H:%M:%S'), flush=True)

@@ -15,7 +15,9 @@ if [ "$1" = 한벌 ]; then
   c=$?; echo "$S $C $K 끝코드 $c $(date +%H:%M:%S)"
   exit $c
 fi
-R=${1:?나갈 폴더를 절대경로로 준다}; mkdir -p "$R/log"
+R=${1:?나갈 폴더를 절대경로로 준다}
+case $R in /*|?:*) ;; *) echo "나갈 폴더를 절대경로로 준다: $R"; exit 1;; esac
+mkdir -p "$R/log"
 DAY=work:72,idle:72,alert:48,joy:48,read:48
 {
   for S in walnut bakery; do
