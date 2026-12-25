@@ -4118,6 +4118,114 @@ test('12-25 페이스북 답글만 회차 4건 · 시간당 40건으로 묶고, 
   assert.equal((await 돌림('facebook', { 행수: 6, config: 페북한도(0) })).보낸수, 0, '0이면 멈춘다');
 });
 
+// ───────── 12-25 늦게라도 답하기로 한 묵은 이름 댓글 ─────────
+
+const 묵은글 = 'https://www.facebook.com/reel/2543720579469796/';
+const 묵은페북 = { id: 'ch-mn', name: 'SYNK', platform: 'facebook', url: 'https://www.facebook.com/synkworld' };
+const 묵은행 = (i, o = {}) => 몽골댓글행(i, ['Анужин', 'Тэмүүлэн', 'Хулан', 'Мишээл', 'Номин', 'Энхжин'][i % 6], { source: 'api:facebook', sourceAccountId: 'lab-facebook', remoteCreatedAt: 시간전(240 - i / 100), url: 묵은글, ...o });
+const 묵은기록 = (i, o = {}) => ({ key: `facebook:lab-facebook:c${i}`, inboxId: `meta:${i}`, channelId: 'ch-mn', status: 'failed', failures: 3, errorCode: 'HTTP_409', decidedAt: 시간전(216), ...o });
+const 묵은설정 = (o = {}) => ({ ...doc.defaults, lateNameReplies: { facebook: { approvedAt: 시간전(48), startAt: 시간전(1), before: 시간전(72), perRun: 2, posts: [묵은글], ...o } } });
+async function 묵은돌림(t, 행들, 기록들, { config = 묵은설정(), 원장더 = {}, d = 임시(t), now = NOW, 서버 = null, 서버옵션 = {}, mode = 'run' } = {}) {
+  if (기록들) 실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: Object.fromEntries(기록들.map((x) => [x.key, x])), channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {}, ...원장더 });
+  const s = 서버 || 목서버({ quick: true, rows: 행들, channels: [묵은페북], ...서버옵션 });
+  const 앞 = s.attempts.size;
+  const claude = 모의클로드(() => { throw Error('이름 답글은 모델을 부르지 않는다'); });
+  const { report } = await 돌리기(s, mode, { stateDir: d, claude, config, now });
+  assert.equal(claude.calls.length, 0, '모델을 부르지 않는다');
+  return { 서버: s, report, d, 보낸: [...s.attempts.values()].slice(앞).map((a) => Number(a.inboxId.split(':')[1])) };
+}
+const 여럿 = (n, 처음 = 1) => Array.from({ length: n }, (_, i) => i + 처음);
+
+test('12-25 묵은 이름 댓글: 정한 게시물의 실패한 댓글에만 시작 때부터 회차당 2건씩, 한글 이름과 카드 주소로 한 번 더 답한다', async (t) => {
+  const 번호 = 여럿(5), d = 임시(t);
+  const 첫 = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), 번호.map((i) => 묵은기록(i, i === 5 ? { status: 'unknown_unresolved', failures: 0 } : {})), { d });
+  assert.equal(첫.보낸.length, 2, JSON.stringify(첫.report.counts));
+  assert.equal(첫.report.counts.late_name_replied, 2);
+  for (const a of 첫.서버.attempts.values()) assert.deepEqual(검증.findUrls(a.text), ['https://synk.im/korean/name/']);
+  const 항목 = 원장(d).items[`facebook:lab-facebook:c${첫.보낸[0]}`];
+  assert.deepEqual([항목.status, 항목.source, Boolean(항목.lateNameReplyAt)], ['sent', 'mongolian_name_auto', true]);
+  const 이어 = [];
+  for (const k of [1, 2, 3]) 이어.push((await 묵은돌림(t, null, null, { d, 서버: 첫.서버, now: NOW + k * 300_000 })).보낸.length);
+  assert.deepEqual(이어, [2, 1, 0], '나머지를 이어 답하고, 다 답하면 멈춘다');
+  assert.equal(new Set([...첫.서버.attempts.values()].map((a) => a.inboxId)).size, 5, '한 댓글에 한 번만');
+});
+
+test('12-25 묵은 이름 댓글: 새 댓글을 먼저 다 답하고 남는 자리에만, 시간당 40건 안에서 답한다', async (t) => {
+  const 새행 = (i) => 묵은행(i, { remoteCreatedAt: 시간전(2 - i / 1000), url: 'https://www.facebook.com/reel/1/' });
+  const 묵은 = 여럿(5), 새 = 여럿(3, 101);
+  const 셋 = await 묵은돌림(t, [...묵은.map((i) => 묵은행(i)), ...새.map(새행)], 묵은.map((i) => 묵은기록(i)));
+  assert.deepEqual(셋.보낸.slice(0, 3), 새, '새 댓글이 먼저다');
+  assert.equal(셋.보낸.length, 4, '회차당 4건을 함께 쓴다');
+  const 넷 = await 묵은돌림(t, [...묵은.map((i) => 묵은행(i)), ...여럿(4, 101).map(새행)], 묵은.map((i) => 묵은기록(i)));
+  assert.deepEqual(넷.보낸, 여럿(4, 101), '새 댓글이 네 건이면 묵은 댓글은 다음 회차로 미룬다');
+  assert.equal(넷.report.items.filter((x) => x.action === 'defer').length, 1, '몫이 찬 회차에는 묵은 댓글을 하나만 보고 그친다');
+  for (const [앞서, 이번] of [[39, 1], [40, 0]]) {
+    const 원장더 = { channels: { 'ch-mn': { sentAt: Array(앞서).fill(new Date(NOW - 600_000).toISOString()), deletedAt: [], rateLimitHits: [] } } };
+    assert.equal((await 묵은돌림(t, 묵은.map((i) => 묵은행(i)), 묵은.map((i) => 묵은기록(i)), { 원장더 })).보낸.length, 이번, `한 시간에 ${앞서}건을 보냈으면 ${이번}건만`);
+  }
+});
+
+test('12-25 묵은 이름 댓글: 시작 전, 다른 게시물, 정한 날 뒤, 이미 끝난 상태, 이름이 아닌 댓글에는 답하지 않고 기록도 바꾸지 않는다', async (t) => {
+  const 하나 = async (행더, 기록더, 설정더, 옵션 = {}) => {
+    const r = await 묵은돌림(t, [묵은행(1, 행더)], [묵은기록(1, 기록더)], { config: 묵은설정(설정더), ...옵션 });
+    return { 수: r.보낸.length, 상태: 원장(r.d).items['facebook:lab-facebook:c1'], 부름: r.서버.calls.filter((c) => /\/(reply|moderation)\//.test(c.path)).length, 초안: r.서버.rows[0].replyDraft, 항목: r.report.items };
+  };
+  assert.equal((await 하나()).수, 1, '견줄 바탕: 조건이 맞으면 답한다');
+  assert.equal((await 하나({}, { status: 'unknown_unresolved', failures: 0 })).수, 1, '결과를 모르는 채 끝난 댓글도 한 번 더 답한다');
+  const 안함 = {
+    시작전: [{}, {}, { startAt: 시간전(-1) }], 다른게시물: [{ url: 'https://www.facebook.com/reel/2460553394752347/' }], 정한날뒤: [{}, {}, { before: 시간전(300) }],
+    이미한번: [{}, { lateNameReplyAt: 시간전(3) }], 이름아님: [{ text: 'Энэ бичлэг үнэхээр гоё байна аа' }], 위험: [{ text: 'энэ луйвар, цагдаад өгнө' }], 대댓글: [{ parentExternalId: 'c99' }],
+    날짜틀림: [{}, {}, { startAt: '언젠가' }], 몫없음: [{}, {}, { perRun: undefined }], 게시물꼴틀림: [{}, {}, { posts: 묵은글 }],
+    ...Object.fromEntries(['sent', 'escalated', 'hold', 'ignored', 'dm_owned', 'spam_deleted'].map((status) => [status, [{}, { status }]])),
+  };
+  for (const [이름, 값] of Object.entries(안함)) {
+    const r = await 하나(...값);
+    assert.deepEqual([r.수, r.부름, r.초안], [0, 0, ''], 이름);
+    assert.equal(r.상태.status, 값[1]?.status || 'failed', `${이름}: 끝난 상태 그대로`);
+  }
+  assert.equal((await 하나({}, {}, {}, { mode: 'draft' })).수, 0, '초안 모드에서는 열지 않는다');
+  const 살핌 = await 하나({}, {}, {}, { mode: 'dry' });
+  assert.deepEqual([살핌.수, 살핌.항목[0].action], [0, 'candidate'], '점검은 보내지 않고 대상만 보인다');
+});
+
+test('12-25 묵은 이름 댓글: 채널이 막히면 쉬는 때가 끝나도 다시 시작하지 않고, 다섯 번 잇따라 실패해도 멈춘다', async (t) => {
+  const 번호 = 여럿(9), d = 임시(t);
+  const 막힘 = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), 번호.map((i) => 묵은기록(i)), { d, 서버옵션: { sendOutcome: () => 'policy' } });
+  assert.equal(막힘.보낸.length, 1, '막히면 그 회차에서 바로 멈춘다');
+  assert.ok(원장(d).channels['ch-mn'].pausedUntil);
+  assert.equal(원장(d).channelPauses['ch-mn'].reason, '정책 차단');
+  const 다음날 = NOW + 25 * 3600_000;
+  const 새것 = 묵은행(201, { remoteCreatedAt: new Date(다음날 - 3600_000).toISOString() });
+  const 풀림 = await 묵은돌림(t, [...번호.map((i) => 묵은행(i)), 새것], null, { d, now: 다음날 });
+  assert.deepEqual(풀림.보낸, [201], '새 댓글에만 답하고 묵은 댓글은 다시 허락받을 때까지 둔다');
+  const 다시허락 = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), null, { d, now: 다음날 + 300_000, config: 묵은설정({ approvedAt: new Date(다음날).toISOString() }) });
+  assert.equal(다시허락.보낸.length, 2, '허락한 때를 새로 적으면 이어 답한다');
+
+  const 거절 = () => ({ httpStatus: 409, body: { error: '지금은 이 댓글에 답장할 수 없어요.' } });
+  const e = 임시(t), 보낸수 = [];
+  for (const k of 여럿(5, 0)) {
+    const r = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), k ? null : 번호.map((i) => 묵은기록(i)), { d: e, now: NOW + k * 300_000, 서버옵션: { sendOutcome: 거절 } });
+    보낸수.push(r.서버.보낸수());
+  }
+  assert.deepEqual(보낸수, [2, 2, 2, 0, 0], '다섯 번 넘게 잇따라 실패하면 나머지는 건드리지 않는다');
+  assert.equal(Object.values(원장(e).items).filter((it) => it.lateNameReplyAt).length, 6);
+});
+
+test('12-25 묵은 이름 댓글: 서버가 확인하는 사이 마감이 지나면 초안으로 끝내지 않고 다음 회차에 다시 하고, 실제 설정은 28일 9시부터 두 편에만 열린다', async (t) => {
+  let 시계 = NOW;
+  const d = 임시(t), 옵션 = { serverNow: () => 시계, quickVerify: async () => { 시계 = NOW + 11 * 60_000; } };
+  const 늦음 = await 묵은돌림(t, [묵은행(1)], [묵은기록(1)], { d, 서버옵션: 옵션 });
+  assert.equal(늦음.보낸.length, 0);
+  assert.deepEqual([원장(d).items['facebook:lab-facebook:c1'].status, 원장(d).items['facebook:lab-facebook:c1'].lateNameReplyAt], ['failed', undefined]);
+  assert.equal((await 묵은돌림(t, [묵은행(1)], null, { d, now: NOW + 300_000 })).보낸.length, 1);
+
+  const 값 = doc.defaults.lateNameReplies.facebook;
+  const 행들 = 값.posts.flatMap((url, k) => [1, 2, 3].map((i) => 묵은행(k * 10 + i, { url, remoteCreatedAt: '2026-12-17T02:41:00Z' })));
+  const 기록들 = 행들.map((r) => 묵은기록(Number(r.id.split(':')[1]), { decidedAt: '2026-12-17T04:00:00.000Z' }));
+  const 때 = async (iso) => (await 묵은돌림(t, 행들, 기록들, { config: doc.defaults, now: Date.parse(iso) })).보낸.length;
+  assert.deepEqual([await 때('2026-12-28T08:59:00+09:00'), await 때('2026-12-28T09:00:00+09:00')], [0, 2]);
+});
+
 // ───────── 12-10 몽골 이름 · 이모지 댓글 오탐 ─────────
 
 test('12-10 출력 검증: 글자 없는 이모지 댓글은 모델이 und · emoji · zxx · 빈 값을 돌려줘도 reply, 비문자열 언어 코드는 그대로 hold', async () => {
