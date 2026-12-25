@@ -4094,11 +4094,11 @@ test('12-25 페이스북 답글만 회차 4건 · 시간당 40건으로 묶고, 
   const 많은답 = [...서로다른답, '오늘 올린 편이 도움이 됐다니 다행이에요.', '천천히 따라 하시면 금방 익숙해질 거예요.', '질문 남겨 주셔서 다음 편 주제를 정했어요.', '저도 그 장면 만들 때 꽤 오래 걸렸어요.', '이 방법은 휴대폰에서도 똑같이 돼요.', '끝까지 봐 주셔서 힘이 나네요.', '저는 메모장에 먼저 적어 두고 시작해요.'];
   const 답하기 = () => 모의클로드(({ n }) => 답글(많은답[(n - 1) % 많은답.length]));
   const 앞서보낸 = (platform, 수, 분전) => ({ schema: 실행.STATE_SCHEMA, items: {}, channels: { [`ch-${platform}`]: { sentAt: Array(수).fill(new Date(NOW - 분전 * 60_000).toISOString()), deletedAt: [], rateLimitHits: [] } }, authors: {}, escalations: { day: null, count: 0 }, alerts: {} });
-  const 돌림 = async (platform, { 행수 = 12, 원장값 = null, now = NOW, channel = {} } = {}) => {
+  const 돌림 = async (platform, { 행수 = 12, 원장값 = null, now = NOW, channel = {}, config = doc.defaults } = {}) => {
     const d = 임시(t);
     if (원장값) 실행.원장쓰기(d, 원장값);
     const 서버 = 목서버({ rows: Array.from({ length: 행수 }, (_, i) => 행(platform, i + 1)), channels: [{ ...채널(platform), ...channel }] });
-    const { report } = await 돌리기(서버, 'run', { stateDir: d, claude: 답하기(), config: doc.defaults, now, sleepImpl: async () => {} });
+    const { report } = await 돌리기(서버, 'run', { stateDir: d, claude: 답하기(), config, now, sleepImpl: async () => {} });
     return { 보낸수: 서버.보낸수(), 까닭: (r) => report.items.filter((x) => x.action === 'defer' && x.reason === r).length };
   };
   const 한회차 = await 돌림('facebook');
@@ -4111,6 +4111,11 @@ test('12-25 페이스북 답글만 회차 4건 · 시간당 40건으로 묶고, 
   assert.equal((await 돌림('facebook', { 원장값: 앞서보낸('facebook', 40, 61) })).보낸수, 4, '한 시간이 지난 답글은 세지 않는다');
   assert.equal((await 돌림('instagram')).보낸수, 12, '인스타그램은 회차당 20건 그대로');
   assert.equal((await 돌림('instagram', { 원장값: 앞서보낸('instagram', 40, 10) })).보낸수, 12, '인스타그램은 시간당 150건 그대로');
+  // 따로 적은 값을 비우면 기본 한도로 돌아간다. 0으로 읽혀 답글이 모두 멈추면 안 된다(12-25 검수). 0은 적은 그대로 멈춤이다.
+  const 페북한도 = (값) => ({ ...doc.defaults, platformLimits: { facebook: { perRunPerChannel: 값, perChannelPerHour: 값 } } });
+  for (const 빈값 of [null, '', ' ', undefined, 'abc', false]) assert.equal((await 돌림('facebook', { 행수: 6, config: 페북한도(빈값) })).보낸수, 6, `${JSON.stringify(빈값)}이면 기본 한도`);
+  assert.equal((await 돌림('facebook', { 행수: 6, config: 페북한도('2') })).보낸수, 2, '숫자 글도 숫자로 읽는다');
+  assert.equal((await 돌림('facebook', { 행수: 6, config: 페북한도(0) })).보낸수, 0, '0이면 멈춘다');
 });
 
 // ───────── 12-10 몽골 이름 · 이모지 댓글 오탐 ─────────

@@ -131,9 +131,13 @@ function 원장쓰기(stateDir, state) {
   fs.renameSync(tmp, file);
 }
 
-/** 기본 한도와 플랫폼에 따로 적은 한도 가운데 낮은 쪽. 따로 적은 값이 없거나 숫자가 아니면 기본 한도를 쓴다. */
+/**
+ * 기본 한도와 플랫폼에 따로 적은 한도 가운데 낮은 쪽.
+ * 따로 적은 값이 없거나 비었거나(null, 빈 글) 숫자가 아니면 기본 한도를 쓴다. Number(null)과 Number('')이 0이라 그냥 바꾸면 답글이 모두 멈춘다.
+ */
 function 낮은한도(기본, 따로) {
-  return Number.isFinite(Number(따로)) ? Math.min(기본, Number(따로)) : 기본;
+  const 값 = typeof 따로 === 'string' && 따로.trim() ? Number(따로) : 따로;
+  return Number.isFinite(값) ? Math.min(기본, 값) : 기본;
 }
 
 function 다듬기(state, now) {
