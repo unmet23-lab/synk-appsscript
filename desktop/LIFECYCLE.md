@@ -1,6 +1,6 @@
 # SYNK 플랫폼의 앱 설치·실행 관리
 
-> 현재 릴리스·PC 반영 결과는 [플랫폼 계정·연결 원문](../docs/SYNK_플랫폼_계정과_연결_설계.md)과 [데스크톱 후속 기록](README.md)을 따른다. 아래 10-14의 0.4.11 공개와 0.4.10 PC 중단은 당시 이력이며 후속 10-15 공개·설치·실계정 재실행으로 갱신됐다. 이 문서의 설치·복구 계약은 유지하되, 이력 안의 ‘현재 PC’를 새 노트북의 재검증 결과로 읽지 않는다.
+> 현재 릴리스·PC 반영 결과는 [플랫폼 계정·연결 원문](../docs/SYNK_플랫폼_계정과_연결_설계.md)과 [데스크톱 후속 기록](이력.md)을 따른다. 아래 10-14의 0.4.11 공개와 0.4.10 PC 중단은 당시 이력이며 후속 10-15 공개·설치·실계정 재실행으로 갱신됐다. 이 문서의 설치·복구 계약은 유지하되, 이력 안의 ‘현재 PC’를 새 노트북의 재검증 결과로 읽지 않는다.
 
 <a id="platform-update-044"></a>
 <a id="platform-update-045"></a>
@@ -260,3 +260,34 @@ node tools/lifecycle-smoke.cjs
 ## 남은 운영 연결
 
 현재 구현은 개발판 설치 파일 준비와 승인 해시 기반 앱 실행을 담당한다. 공개 다운로드 호스팅, 배포 manifest 서명과 교체 정책, 중단된 다운로드 이어받기, 백그라운드 업데이트·롤백, Windows 서명·Mac 공증과 실기기 설치 검증은 별도 단계다. 모바일 앱의 스토어 설치는 PC 런처가 대신하지 않으며 공통 SYNK ID와 각 제품의 모바일 입구를 사용한다.
+
+## 맥 설치 파일만 다시 짓기
+
+**하는 일**
+
+- 작업 저장소의 `desktop-platform-unified.yml`에서 기본 장비 배정 실패로 취소된 경우만 `arm64-26`을 수동 선택한다.
+- 같은 pc-release 커밋, 같은 검사로 애플 칩 설치 파일 하나를 새 실행의 artifact로 만든다(12-18부터, 그 전에는 홈페이지 저장소의 초안 릴리스에 올렸다).
+
+**건너뛰기·끄기**
+
+- 평소에는 `all`을 쓴다.
+- 앞 실행 종료를 확인하고, 게시 PC는 애플 칩 파일만 새 실행에서 받아 나머지 둘과 합친다.
+- [재시도와 합치기](../docs/SHIFT/솔리오_첫영업_20261214/공개판과메일.md#mac-설치-파일을-만들-장비가-없을-때)
+
+## 설치본에서 확인하는 것
+
+**하는 일**
+
+- Windows·Mac 설치본 첫 화면(로그인·가입·초대코드)→솔리오 첫 화면·설정 진입과 Windows 1280·1024 폭·수동 업데이트를 확인한다.
+- Mac DMG는 로컬 합성 명세·영수증 차액 500원을 대조하고, Windows는 열린 카드 파일 저장 위치·재읽기와 함께 `verify-windows-startup-native.cjs`에서 `afterPack` 동봉 공식 BtbN LGPL+OpenH264 FFmpeg(`shortform-ffmpeg-pins.cjs` · `runtime.json` 봉인)의 SHA-256·배달 정합을 검사한다(12-09).
+
+## 설치 파일을 짓는 GitHub 흐름
+
+**하는 일**
+
+- 12-18부터 `desktop-platform-unified.yml`은 홈페이지 저장소(`synk-policy`)가 아니라 이 저장소에 있다.
+- pc-release 가지의 동결 커밋(`source`)을 받아 세 설치 파일과 빌드 보고서를 실행 artifact(`platform-unified-<대상>`, 14일)로만 남기고, 릴리스와 업데이트 피드는 게시 PC의 `publish-platform-release.cjs`가 홈페이지 저장소에 낸다.
+- 메일 발송 설정 비밀값이 없으면 시험 빌드(`test_only`, artifact 이름 `platform-unified-test-*`)가 아닌 한 처음에 멈추고, 저장소가 비공개면 저장소 변수 `SYNK_PC_BUILD=on`일 때만 돈다.
+- `shortform-ffmpeg-macos.yml`이 공식 macOS `darwin-arm64`·`darwin-x64` 정적 LGPL FFmpeg 8.1.4를 빌드해 릴리스(`shortform-ffmpeg-macos-8.1.4`)와 SHA-256 핀(`desktop/src/shortform-ffmpeg-pins.cjs`)을 생성한다.
+- `0.5.49`부터 `desktop-platform-unified.yml`은 `macos-15`(arm64)·`macos-15-intel`(x64) 실기에서 FFmpeg 8.1.4 동봉, `shortform-maclock.c` 컴파일(`clang`·`lipo`·`otool`·`codesign`), 실제 APFS `UF_IMMUTABLE` 스모크(`LOCK_BROKEN`·`ELOOP`·`ctime` 복구), DMG 마운트·`runtime.json`·서명 검증을 강제한다.
+- PC 0.6.8(12-18)부터 플랫폼 설치본은 하위 앱 설치 파일을 싣지 않아, 맥 실기 확인(pc-release 가지의 `qa/`)은 플랫폼 꾸러미 하나만 마운트하고 거둔 하위 앱이 판 목록과 `clients` 폴더에 남지 않았는지 본다.
