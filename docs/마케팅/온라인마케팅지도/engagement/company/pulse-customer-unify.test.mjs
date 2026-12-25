@@ -226,7 +226,7 @@ test('payCard includes 1-click bank guide copy button, shareCard and addonsCard 
   assert.match(addonsHtml, /월간 숏폼 훅 변형과 성과 점검/);
   assert.match(addonsHtml, /실물 굿즈와 패키지 마스터 키트/);
   assert.match(addonsHtml, /CS와 SNS 전용 브랜드 스티커 12종 팩/);
-  assert.match(addonsHtml, /2026 AI 기본법과 매체 심의 안심 키트/);
+  assert.match(addonsHtml, /가상인물 광고 표시 가이드/);
   assert.match(addonsHtml, /영, 일, 중 다국어 현지화 캠페인 팩/);
   assert.match(addonsHtml, /브랜드 모델 운영 룰북과 30일 튜닝 보장/);
   assert.equal((addonsHtml.match(/data-addon-card="/g) || []).length, 9);

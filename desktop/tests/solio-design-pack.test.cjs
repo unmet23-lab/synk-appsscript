@@ -468,7 +468,7 @@ test('gpt review regressions (GA1~GA3, GA7~GA8, GA10~GA12): honest auto hash, PI
   assert.equal(aiRes.pack.running, false, 'AI 완료 직후 응답에서 running은 false다');
 });
 
-/* ── 4. 브랜드 팩 10종 확장(12-08): 실물 굿즈, CS 스티커 12종, 광고 안심, 다국어 해외몰, 운영 룰북 ── */
+/* ── 4. 브랜드 팩 10종 확장(12-08): 실물 굿즈, CS 스티커 12종, 광고 표시, 다국어 해외몰, 운영 룰북 ── */
 const NEW_MODULES = ['goods', 'stickers', 'compliance', 'localization', 'rulebook'];
 const SVG_OK_TAGS = new Set(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon']);
 /* 그림 하나가 무해화를 그대로 지나는지: 허용 꼬리표만 쓰고, 글자(text)가 없고, 문서에 넣어 무해화해도 xmlns 말고는 한 글자도 바뀌지 않는다 */
@@ -485,7 +485,7 @@ const FRIENDLY_BADGES = ['주문 감사합니다', '오늘 출발해요', '곧 �
 const POLITE_BADGES = ['주문 감사합니다', '오늘 출발합니다', '곧 품절됩니다', '신상이 출시되었습니다', '소중한 리뷰 감사합니다', '바로 확인 중입니다', '특별 혜택이 시작되었습니다', '생일을 축하합니다',
   '빠르게 도와드리겠습니다', '재입고되었습니다', '첫 구매를 환영합니다', '항상 찾아 주셔서 감사합니다'];
 
-test('pack 10: canon and kit fill the five new modules with no AI (print kit SVGs, 12 CS stickers, ad safety kit, three languages, rulebook voucher)', async t => {
+test('pack 10: canon and kit fill the five new modules with no AI (print kit SVGs, 12 CS stickers, ad disclosure kit, three languages, rulebook voucher)', async t => {
   const root = await tmp(t);
   const pack = createDesignPack({root, now: NOW});
   const s = await pack.snapshot(WHO_A, {canonBrief: CANON, brandKit: KIT});
@@ -522,13 +522,13 @@ test('pack 10: canon and kit fill the five new modules with no AI (print kit SVG
   assert.equal(H.sanitizeHomepageHtml(st.html, {tidy: true}), st.html);
   assert.equal((st.html.match(/<li class="tile">/g) || []).length, 12);
   assert.equal((st.html.match(/<svg/g) || []).length, 12);
-  // 광고 안심: 엔딩 한 줄, 초미니멀 고지, 네 매체 세 항목씩
+  // 광고 표시: 화면 표시, 캡션 첫 줄, 모델 이미지 옆 문구, 네 매체 네 항목씩
   const c = s.compliance;
-  assert.equal(c.endingBadge, 'AI로 제작된 가상 모델이 출연했습니다 (달빛 공방)');
-  assert.equal(c.detailNotice, '이 콘텐츠에 등장하는 모델은 달빛 공방이 AI로 제작한 가상 인물입니다.');
-  assert.deepEqual(c.checklists.map(m => [m.label, m.items.length, m.inUse]), [['메타 인스타그램', 3, true], ['네이버 스마트스토어', 3, true], ['유튜브 쇼츠', 3, true], ['쿠팡 로켓', 3, true]]);
+  assert.deepEqual([c.screenBadge, c.captionNotice], ['AI 가상인물', 'AI를 기반으로 생성된 가상인물이 포함된 게시물입니다. 이 콘텐츠는 광고입니다.']);
+  assert.equal(c.detailNotice, '이 이미지는 AI로 만들었으며, 모델은 달빛 공방이 만든 가상인물입니다. 제품을 사용하는 모습은 연출된 장면입니다.');
+  assert.deepEqual(c.checklists.map(m => [m.label, m.items.length, m.inUse]), [['메타 인스타그램', 4, true], ['네이버 스마트스토어', 4, true], ['유튜브 쇼츠', 4, true], ['쿠팡 로켓', 4, true]]);
   assert.equal(H.sanitizeHomepageHtml(c.html, {tidy: true}), c.html);
-  assert.ok(c.html.includes('s-minimal') && c.html.includes(c.endingBadge) && c.html.includes('법률 자문을 대신하지 않습니다'));
+  assert.ok(c.html.includes('s-minimal') && c.html.includes('법률 자문을 대신하지 않습니다'));
   // 다국어: 세 언어 모두, 로마자 브랜드 표기, 품목 낱말, 근거 없는 최상급 없음
   const loc = s.localization;
   assert.deepEqual(loc.langs.map(x => [x.code, x.label, x.market]), [['en', '영어 Amazon', 'Amazon US'], ['ja', '일본어 Qoo10', 'Qoo10 Japan'], ['zh', '중국어 Xiaohongshu', 'Xiaohongshu']]);
@@ -585,8 +585,8 @@ test('pack 10: edits to shape, bleed, ink, speech, disclosure, health, language 
   assert.equal(c.ok, true);
   assert.ok(c.pack.compliance.detailNotice.startsWith('[AI 생성물 안내] 달빛 공방은 브랜드 전속 모델 이미지와 광고 영상 생성에 생성형 AI를 활용했습니다.'));
   assert.ok(c.pack.compliance.detailNotice.includes('사전 유사도 점검을 마쳤습니다'), '보증서 점검을 마친 경우에만 점검 사실을 적는다');
-  assert.deepEqual(c.pack.compliance.checklists.map(m => [m.items.length, m.inUse]), [[4, false], [4, false], [4, false], [4, true]]);
-  assert.ok(c.pack.compliance.html.includes('s-detailed') && c.pack.compliance.html.includes('실증 근거'));
+  assert.deepEqual(c.pack.compliance.checklists.map(m => [m.items.length, m.inUse]), [[6, false], [6, false], [6, false], [6, true]]);
+  assert.ok(c.pack.compliance.html.includes('s-detailed') && c.pack.compliance.html.includes('시험 성적서와 인증서 원본으로 확인'));
   assert.equal((await up('localization', {activeLang: 'ja', heroProduct: '오븐 접시'})).ok, true);
   const rb = await up('rulebook', {tuningIncluded: false, forbiddenLook: '보라색 조명'});
   assert.equal(rb.ok, true);
@@ -606,6 +606,32 @@ test('pack 10: edits to shape, bleed, ink, speech, disclosure, health, language 
   const re = await pack.generate(WHO_A, {module: 'goods', canonBrief: CANON, brandKit: KIT, isCurrent: () => true});
   assert.deepEqual([re.pack.inputs.goods.stickerShape, re.pack.inputs.goods.bleedMm, re.pack.inputs.stickers.speechStyle], ['diecut', 3, 'polite']);
   assert.ok(!BANNED.test(JSON.stringify(again)));
+});
+
+/* ── 광고 표시 키트(2026-12-25): 가상인물 표시는 인물이 나오는 동안 얼굴 가까이에 계속 띄운다 ── */
+test('pack 10: the ad disclosure kit keeps the on-screen label up while the person is on screen, names the current platform menus, and never falls back to an end-card notice', async t => {
+  const root = await tmp(t);
+  const pack = createDesignPack({root, now: NOW});
+  const seen = {};
+  for (const style of ['minimal', 'standard', 'detailed']) for (const health of [false, true]) {
+    const r = await pack.update(WHO_A, {module: 'compliance', patch: {disclosureStyle: style, hasHealthClaim: health}, canonBrief: CANON, brandKit: KIT, isCurrent: () => true});
+    assert.equal(r.ok, true, style);
+    const c = r.pack.compliance, all = `${c.html}\n${c.summary}`;
+    if (!health) seen[style] = [c.styleLabel, c.screenHint, c.detailNotice];
+    assert.equal(H.sanitizeHomepageHtml(c.html, {tidy: true}), c.html, style);
+    // 형식이 달라도 언제 어디에 띄우는지는 같고, 문서와 복사한 글 양쪽에 있다
+    assert.ok(c.screenPlace.includes('나오는 동안 얼굴 가까운 자리에 계속'), style);
+    assert.ok(c.html.includes(c.screenPlace) && c.summary.includes(c.screenPlace) && c.summary.includes(c.screenHint) && c.summary.includes(c.captionNotice) && c.summary.includes(c.detailNotice), style);
+    assert.equal(c.html.split('<p class="mark">AI 가상인물</p>').length - 1, 2, '세로 영상과 상세페이지 이미지 두 그림 모두에 표시가 있다');
+    // 확인한 지금의 메뉴 이름
+    for (const menu of ['「AI 레이블 추가」', '「속성」', '「AI 사용」', '「예」']) assert.ok(c.summary.includes(menu), menu);
+    // 낡은 안내로 되돌아가지 않는다
+    assert.ok(!/엔딩|마지막 \d초|상세페이지 (?:하단|끝)|변경되거나 합성된|AI 정보 표시|AI 기본법|안심|초미니멀|가상 인물|가상 모델/.test(all), style);
+    // 식품과 화장품 점검: 전문가 추천으로 오인하게 하는 연출은 네 매체 모두에서 막고, 끄면 나오지 않는다
+    assert.deepEqual(c.checklists.map(m => m.items.filter(x => x.includes('의사, 약사, 교수')).length), health ? [1, 1, 1, 1] : [0, 0, 0, 0], style);
+    assert.ok(!c.checklists.some(m => m.items.some(x => /체험 효과를 보여|개인에 따라 결과가/.test(x))), '써 본 적 없는 효과를 보여 주라고 권하지 않는다');
+  }
+  for (const i of [0, 1, 2]) assert.equal(new Set(Object.values(seen).map(x => x[i])).size, 3, '세 형식은 이름과 모습, 붙여 넣는 문구가 서로 다르다');
 });
 
 test('pack 10: bad values for the new modules are refused whole (bleed out of range, non-hex ink, unknown choices, non-boolean switches, extra keys) and secrets never land', async t => {
@@ -653,8 +679,8 @@ test('pack 10: exportArtifact sends all eighteen formats through saveText only, 
   assert.equal(Object.keys(names).length, 18);
   assert.deepEqual(Object.fromEntries(Object.entries(names).slice(7)), {
     'goods-html': '솔리오_굿즈키트_인쇄사양서.html', 'goods-diecut-svg': '솔리오_굿즈키트_칼선.svg', 'goods-stamp-svg': '솔리오_굿즈키트_1도스탬프.svg',
-    'stickers-html': '솔리오_CS스티커_12종.html', 'stickers-json': '솔리오_CS스티커_제작팩.json', 'compliance-html': '솔리오_광고안심키트.html',
-    'compliance-md': '솔리오_광고안심키트_고지문구.md', 'localization-md': '솔리오_다국어_캠페인.md', 'localization-json': '솔리오_다국어_캠페인.json',
+    'stickers-html': '솔리오_CS스티커_12종.html', 'stickers-json': '솔리오_CS스티커_제작팩.json', 'compliance-html': '솔리오_광고표시키트.html',
+    'compliance-md': '솔리오_광고표시키트_표시문구.md', 'localization-md': '솔리오_다국어_캠페인.md', 'localization-json': '솔리오_다국어_캠페인.json',
     'rulebook-html': '솔리오_브랜드모델_운영룰북.html', 'rulebook-md': '솔리오_브랜드모델_운영룰북.md'});
   assert.deepEqual(s.calls.map(c => c.filters[0].extensions[0]), ['json', 'md', 'md', 'html', 'md', 'html', 'svg', 'html', 'svg', 'svg', 'html', 'json', 'html', 'md', 'md', 'json', 'html', 'md']);
   const read = f => fs.readFileSync(path.join(out, names[f]), 'utf8');
@@ -668,7 +694,8 @@ test('pack 10: exportArtifact sends all eighteen formats through saveText only, 
   const md = read('localization-md');
   assert.ok(md.indexOf('## 중국어 Xiaohongshu') < md.indexOf('## 영어 Amazon'), '주력 시장을 맨 앞에 둔다');
   assert.ok(md.includes('주력 시장: 중국어 Xiaohongshu'));
-  assert.ok(read('compliance-md').includes('- [ ] '));
+  const kit = read('compliance-md');
+  assert.ok(kit.includes('- [ ] ') && kit.includes('인물이 나오는 동안') && kit.includes('## 캡션과 설명란 첫 줄') && kit.includes('법률 자문을 대신하지 않습니다'));
   assert.ok(read('rulebook-md').includes('보장권 번호: SYNK-TUNE-2026-'));
   for (const f of EXPORT_FORMATS) assert.ok(!BANNED.test(read(f)), f);
   assert.deepEqual(await pack.exportArtifact(WHO_A, {format: 'goods-png', saveFile: s.saveFile}), {ok: false, code: 'VALUE'});
@@ -768,7 +795,7 @@ test('pack 10 GPT review regressions (GA1~GA11): cert reset, brand match, diecut
   assert.equal(certSwap.pack.inputs.certificate.exclusiveLocked, false, 'GA1: 지문 변경 시 독점 보관 초기화');
   assert.ok(!certSwap.pack.certificate.html.includes('>통과<'), 'GA1: 새 지문 보증서에 통과 배지가 남지 않는다');
 
-  // GA2: 보증서(달빛 공방) 유사도 점검 완료 후 광고 안심 키트 브랜드를 다른 브랜드로 바꾸면 사전 유사도 점검 문구를 넣지 않는다
+  // GA2: 보증서(달빛 공방) 유사도 점검 완료 후 광고 표시 키트 브랜드를 다른 브랜드로 바꾸면 사전 유사도 점검 문구를 넣지 않는다
   assert.equal((await up('certificate', {similarityChecked: true})).ok, true);
   const compDiff = await up('compliance', {brandName: '별빛 아틀리에', disclosureStyle: 'detailed'});
   assert.equal(compDiff.ok, true);

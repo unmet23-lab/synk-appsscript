@@ -137,7 +137,7 @@ test('영어 프로젝트 추가 서비스 staffNote 번역 및 서버 API 엔�
   assert.equal(trEdit.status,200,'900자대 영어 추가 서비스 안내를 번역 편집으로 다시 저장할 수 있다(r2 GA4)');
 });
 
-test('신규 브랜드 운영 5종(굿즈 인쇄 · CS 스티커 · AI 기본법 안심 · 다국어 해외몰 · 운영 룰북) 요청 · 견적 · 카탈로그 일치',async()=>{
+test('신규 브랜드 운영 5종(굿즈 인쇄 · CS 스티커 · 광고 표시 가이드 · 다국어 해외몰 · 운영 룰북) 요청 · 견적 · 카탈로그 일치',async()=>{
   const NEW_IDS=['goods-print-kit','cs-sticker-pack','ai-compliance-kit','global-localization-pack','brand-rulebook-tuning'];
   const {ADDON_CATALOG:uiCatalog,ADDON_LIMITS:uiLimits}=await import('./public/pulse-app/room-view.mjs');
   const {ADDON_META}=await import('./public/pulse-app/staff-helpers.mjs');

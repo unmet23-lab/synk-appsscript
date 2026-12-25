@@ -1219,7 +1219,7 @@ test('copy table: 브랜드 팩 strings stand exactly as the fixed table, and ev
   assert.equal(PACK_TEXT.title, '전속 모델과 브랜드 운영 자산을 한곳에서 준비합니다.');
   assert.equal(PACK_TEXT.sub, '사업계획서 정본과 브랜드 키트를 바탕으로 촬영 프리셋, 광고 훅, 안전 보증서, 시그니처 사운드와 QR 앰배서더를 바로 만듭니다.');
   assert.deepEqual(PACK_TEXT.tabs.map(t => [t.key, t.label]), [['presets', '원클릭 프리셋'], ['hooks', '첫 3초 훅 팩'], ['certificate', '전속 IP 보증서'], ['sound', '시그니처 사운드'], ['ambassador', 'QR 앰배서더'],
-    ['goods', '실물 굿즈 키트'], ['stickers', 'CS 스티커 12종'], ['compliance', '광고 안심 키트'], ['localization', '다국어 해외몰'], ['rulebook', '운영 룰북']]);
+    ['goods', '실물 굿즈 키트'], ['stickers', 'CS 스티커 12종'], ['compliance', '광고 표시 키트'], ['localization', '다국어 해외몰'], ['rulebook', '운영 룰북']]);
   assert.deepEqual(PACK_TEXT.presets.cats.map(c => c.label), ['전체 30종', '상세페이지 10', '시즌 화보 10', 'SNS 썸네일 10']);
   assert.deepEqual(PACK_TEXT.hooks.aspects.map(a => [a.key, a.label]), [['9:16', '9:16 릴스 쇼츠'], ['1:1', '1:1 피드'], ['16:9', '16:9 유튜브 웹']]);
   assert.equal(PACK_TEXT.ambassador.urlBad, 'https:// 로 시작하는 공개 주소를 입력해 주세요.');
@@ -1289,7 +1289,7 @@ test('view 브랜드 팩: ten jelly tabs, one main button, sandboxed previews, e
   assert.deepEqual([text(m.q('.sdz-title')), text(m.q('.sdz-sub'))], [PACK_TEXT.title, PACK_TEXT.sub]);
   assert.ok(text(m.q('.sdz-band')).includes('내 가게 정보 적용 중'));
   assert.deepEqual(m.qa('[data-act="pack-tab"]').map(b => [text(b), b.getAttribute('aria-checked')]), [['원클릭 프리셋', 'true'], ['첫 3초 훅 팩', 'false'], ['전속 IP 보증서', 'false'], ['시그니처 사운드', 'false'], ['QR 앰배서더', 'false'],
-    ['실물 굿즈 키트', 'false'], ['CS 스티커 12종', 'false'], ['광고 안심 키트', 'false'], ['다국어 해외몰', 'false'], ['운영 룰북', 'false']]);
+    ['실물 굿즈 키트', 'false'], ['CS 스티커 12종', 'false'], ['광고 표시 키트', 'false'], ['다국어 해외몰', 'false'], ['운영 룰북', 'false']]);
   assert.equal(m.q('[data-act="pack-tab"]').closest('.sdz-seg').getAttribute('aria-label'), PACK_TEXT.ariaModule);
   assert.equal(m.qa('.sdz-main').length, 1);
   assert.deepEqual([text(m.q('.sdz-main')), m.q('.sdz-main').disabled], ['변경 내용 저장', true]);
@@ -1438,7 +1438,7 @@ test('view 브랜드 팩: an empty pack offers 정본으로 전체 채우기 as 
   assert.ok(read('../renderer/solio-design.css').includes('.sdz-pack-grid'));
 });
 
-/* ── 브랜드 팩 10종 확장(12-08): 실물 굿즈, CS 스티커 12종, 광고 안심, 다국어 해외몰, 운영 룰북 ── */
+/* ── 브랜드 팩 10종 확장(12-08): 실물 굿즈, CS 스티커 12종, 광고 표시, 다국어 해외몰, 운영 룰북 ── */
 function packFixtureFull(over = {}) {
   const base = packFixture();
   const stickerItems = Array.from({ length: 12 }, (_, i) => {
@@ -1460,7 +1460,7 @@ function packFixtureFull(over = {}) {
     },
     goods: { html: page('굿즈 사양서'), summary: 'SUMMARY 굿즈', stampSvg: '<svg></svg>', diecutSvg: '<svg></svg>' },
     stickers: { items: stickerItems, html: page('스티커 시트'), copyAll: 'ALL 응대' },
-    compliance: { endingBadge: 'AI로 제작된 가상 모델이 출연했습니다 (달빛 공방)', detailNotice: '고지 문구', html: page('광고 안심'), summary: 'SUMMARY 안심' },
+    compliance: { screenBadge: 'AI 가상인물', screenPlace: '나오는 동안 계속 띄웁니다', captionNotice: '첫 줄 문구', detailNotice: '모델 옆 문구', html: page('광고 표시'), summary: 'SUMMARY 표시' },
     localization: { langs: [lang('en', '영어 Amazon', 'Amazon US'), lang('ja', '일본어 Qoo10', 'Qoo10 Japan'), lang('zh', '중국어 Xiaohongshu', 'Xiaohongshu')], activeLang: 'en' },
     rulebook: { html: page('운영 룰북'), summary: 'SUMMARY 룰북', voucherCode: 'SYNK-TUNE-2026-ABC123' },
     ...over,
@@ -1484,12 +1484,12 @@ test('copy table 10종: the five new 브랜드 팩 modules stand exactly as the 
     previewTitle: '스티커 12종 시트 미리보기', exportHtml: '스티커 시트 HTML 저장', exportJson: '스티커 제작팩 JSON 저장', copyReply: '응대 문구 복사', copyAll: '전체 응대 복사',
   });
   assert.deepEqual(PACK_TEXT.compliance, {
-    heading: '2026 AI 기본법과 매체 심의 대응 광고 안심 키트',
-    desc: '광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 함께 준비합니다.',
+    heading: '가상인물 광고 표시와 매체별 점검표',
+    desc: '가상인물 광고에 바로 쓸 수 있게 화면에 띄우는 표시와 붙여 넣는 문구, 매체별 점검표를 한 번에 만듭니다.',
     brandLabel: '고객사 브랜드 이름', channelsLabel: '광고 집행 매체', scopeLabel: 'AI 활용 범위',
-    styles: [{ key: 'minimal', label: '초미니멀 엔딩' }, { key: 'standard', label: '표준 고지' }, { key: 'detailed', label: '상세페이지 풀 고지' }],
-    healthLabel: '기능성, 화장품, 건강식품 심의 항목 포함', healthDesc: '효능 과장 금지와 실증 근거 확인 기준을 매체별 점검표에 함께 넣습니다.',
-    previewTitle: '광고 안심 키트 미리보기', exportHtml: '안심 키트 HTML 저장', exportMd: '고지 문구와 점검표 저장', copySummary: '고지 문구 복사',
+    styles: [{ key: 'minimal', label: '작은 글자' }, { key: 'standard', label: '기본 이름표' }, { key: 'detailed', label: '큰 이름표' }],
+    healthLabel: '식품, 화장품, 건강기능식품 점검 항목 추가', healthDesc: '효능을 부풀린 표현을 빼고 근거를 확인하며, AI로 만든 의사나 약사가 추천하는 장면을 제외하는 항목을 매체별 점검표에 더합니다.',
+    previewTitle: '광고 표시 키트 미리보기', exportHtml: '인쇄용 문서 저장', exportMd: '문구와 점검표 글 파일 저장', copySummary: '표시 문구 모두 복사',
   });
   assert.deepEqual(PACK_TEXT.localization, {
     heading: '해외몰과 수출을 바로 여는 영, 일, 중 다국어 현지화 팩',
@@ -1549,12 +1549,12 @@ test('model 브랜드 팩 10종: choice tabs, switches, hex ink and bleed range 
   assert.deepEqual(up('stickers', { speechStyle: 'polite' }), { module: 'stickers', patch: { speechStyle: 'polite' } });
   const st = packScene(snap, { tab: 'stickers' });
   assert.deepEqual([st.part.items.length, st.part.items[0].replyText, st.part.copyAllLabel, st.preview], [12, '응대 01 문구', '전체 응대 복사', true]);
-  // 광고 안심: 표시 형식 탭과 건강 심의 스위치
+  // 광고 표시: 표시 형식 탭과 식품, 화장품 점검 스위치
   const c = packScene(snap, { tab: 'compliance', edits: { compliance: { hasHealthClaim: true, disclosureStyle: 'detailed' } } });
-  assert.deepEqual(c.switches.map(x => [x.key, x.label, x.on]), [['hasHealthClaim', '기능성, 화장품, 건강식품 심의 항목 포함', true]]);
+  assert.deepEqual(c.switches.map(x => [x.key, x.label, x.on]), [['hasHealthClaim', '식품, 화장품, 건강기능식품 점검 항목 추가', true]]);
   assert.equal(c.part.choice.items.find(i => i.on).key, 'detailed');
   assert.deepEqual(packUpdateRequest(snap, { tab: 'compliance', edits: { compliance: { hasHealthClaim: true, disclosureStyle: 'detailed' } } }), { module: 'compliance', patch: { disclosureStyle: 'detailed', hasHealthClaim: true } });
-  assert.deepEqual([c.part.endingLabel, c.part.endingBadge, c.part.noticeLabel], ['영상 엔딩 표시', 'AI로 제작된 가상 모델이 출연했습니다 (달빛 공방)', '상세페이지 고지']);
+  assert.deepEqual(c.part.lines.map(x => [x.label, x.text, x.note]), [['화면에 띄우는 표시', 'AI 가상인물', '나오는 동안 계속 띄웁니다'], ['캡션과 설명란 첫 줄', '첫 줄 문구', ''], ['상세페이지 모델 옆 문구', '모델 옆 문구', '']]);
   // 다국어: 미리보기 틀 없이 고른 언어의 여섯 줄, AI 다듬기 단추
   const l = packScene(snap, { tab: 'localization' });
   assert.deepEqual([l.preview, l.polish.label, l.polish.disabled, l.part.lang.code, l.part.lang.market], [false, 'AI로 문구 다듬기', false, 'en', 'Amazon US']);
@@ -1647,15 +1647,16 @@ test('view 브랜드 팩 10종: goods, stickers, compliance, localization and ru
   await settle();
   assert.deepEqual(lastCall('design.packUpdate'), { module: 'stickers', patch: { speechStyle: 'polite' }, sessionStamp: STAMP });
 
-  // 광고 안심 키트
+  // 광고 표시 키트
   m.click(m.q('[data-act="pack-tab"][data-arg="compliance"]'));
   await settle();
-  assert.deepEqual(m.qa('[data-act="pack-choice"]').map(text), ['초미니멀 엔딩', '표준 고지', '상세페이지 풀 고지']);
+  assert.deepEqual(m.qa('[data-act="pack-choice"]').map(text), ['작은 글자', '기본 이름표', '큰 이름표']);
   assert.deepEqual(m.qa('.sdz-switch').map(b => [b.dataset.arg, b.getAttribute('aria-checked')]), [['hasHealthClaim', 'false']]);
   assert.ok(text(m.host).includes(PACK_TEXT.compliance.healthLabel) && text(m.host).includes(PACK_TEXT.compliance.healthDesc));
-  assert.deepEqual(m.qa('.sdz-pack-lines dt').map(text), ['영상 엔딩 표시', '상세페이지 고지']);
-  assert.ok(text(m.q('.sdz-pack-lines')).includes('AI로 제작된 가상 모델이 출연했습니다 (달빛 공방)'));
-  assertFrame('광고 안심');
+  assert.deepEqual(m.qa('.sdz-pack-lines dt').map(text), ['화면에 띄우는 표시', '캡션과 설명란 첫 줄', '상세페이지 모델 옆 문구']);
+  assert.equal(m.qa('.sdz-pack-lines dd').length, 3);
+  assert.ok(text(m.q('.sdz-pack-lines dd')).includes('AI 가상인물') && text(m.q('.sdz-pack-lines dd .sdz-fine')) === '나오는 동안 계속 띄웁니다', '무엇을 띄우는지 바로 아래에 언제 띄우는지가 붙는다');
+  assertFrame('광고 표시');
   const frame1 = m.q('iframe');
   m.click(m.q('[data-act="pack-switch"][data-arg="hasHealthClaim"]'));
   await settle();
@@ -1668,8 +1669,8 @@ test('view 브랜드 팩 10종: goods, stickers, compliance, localization and ru
   assert.deepEqual(lastCall('design.packUpdate'), { module: 'compliance', patch: { hasHealthClaim: true, disclosureStyle: 'detailed' }, sessionStamp: STAMP });
   m.click(m.q('[data-act="pack-copy"][data-arg="compliance"]'));
   await settle();
-  assert.equal(m.copied.at(-1), 'SUMMARY 안심');
-  assert.deepEqual(exportsOf(), [['안심 키트 HTML 저장', 'compliance-html'], ['고지 문구와 점검표 저장', 'compliance-md']]);
+  assert.equal(m.copied.at(-1), 'SUMMARY 표시');
+  assert.deepEqual(exportsOf(), [['인쇄용 문서 저장', 'compliance-html'], ['문구와 점검표 글 파일 저장', 'compliance-md']]);
 
   // 다국어 해외몰: 틀 없이 고른 언어의 여섯 줄, 언어 탭은 바로 바뀌고 저장하면 주력 시장이 된다
   m.click(m.q('[data-act="pack-tab"][data-arg="localization"]'));

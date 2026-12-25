@@ -53,9 +53,9 @@ export const ADDON_CATALOG=Object.freeze([
   }),
   Object.freeze({
     id:'ai-compliance-kit',
-    name:'2026 AI 기본법과 매체 심의 안심 키트',
-    badge:'안심 심의',
-    summary:'광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 챙겨 드려요.',
+    name:'가상인물 광고 표시 가이드',
+    badge:'광고 표시',
+    summary:'인물 곁에 두는 「AI 가상인물」 표시 디자인, 바로 붙여 넣는 표시 문구, 메타와 유튜브, 네이버, 쿠팡 점검표를 함께 드려요.',
     priceHint:'협의 안내',
   }),
   Object.freeze({
