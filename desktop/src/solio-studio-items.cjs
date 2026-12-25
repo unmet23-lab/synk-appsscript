@@ -95,8 +95,8 @@ function choose(rows,said,{exact=[]}={}){
       words.some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w)+'|'+TWIN(regex(w)))))return {item:null,maybe:null,many:true};
     // 다른 상품의 낱말(「초코도 하나요」, 「2호는 얼마예요」)이 함께 있거나, 가격표에 없는 물건을 이어 말했거나, 낱말이 더 있을 뿐 똑같이 읽히는 상품(딸기 타르트 1호)이 있으면 확인을 받는다
     const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&heard(w)))||new RegExp(me+SOME+pad+MORE).test(text),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
-    // 모든 상품에 붙는 이름(「전단지」)을 빼고 부른 글에 모르는 말이 함께 있으면(「명함 4,000장 단면」, 「4,000장 단면 명함이요」) 다른 물건일 수 있어 확인을 받는다
-    const left=()=>mySpots.reduce((t,s)=>t.slice(0,s.at)+' '.repeat(s.end-s.at)+t.slice(s.end),text).replace(new RegExp(any,'g'),' '),stray=every.some(w=>w!=='케이크'&&!text.includes(w))&&unknown(left());
+    // 모든 상품에 붙는 이름(「전단지」)을 빼고 부른 글에 모르는 말이 함께 있으면(「명함 4,000장 단면」, 「4,000장 단면 명함이요」) 다른 물건일 수 있어 확인을 받는다. 앞 두 글자로 줄여 부른 것(「전단」)은 그 이름이다
+    const left=()=>mySpots.reduce((t,s)=>t.slice(0,s.at)+' '.repeat(s.end-s.at)+t.slice(s.end),text).replace(new RegExp(any,'g'),' '),stray=every.some(w=>w!=='케이크'&&!text.includes(w.slice(0,2)))&&unknown(left());
     const sure=!not.size&&!others&&!rival&&!stray&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
     return {item:sure?row:null,maybe:sure?null:row,many:false};
   }
