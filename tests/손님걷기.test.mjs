@@ -10,7 +10,11 @@ import { main, 걷는회차, 견주기, 기록폴더, 바뀐길들, 살아있나
 import { 브라우저열기 } from '../tools/체험스모크.mjs';
 
 const 글 = '손님이 읽는 안내 글입니다. 이 화면에서는 무엇을 얻는지 한눈에 보입니다. ';
-const 틀 = (몸, 머리 = '') => `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>시험</title><style>*{box-sizing:border-box}body{margin:0;padding:20px;font:16px/1.6 sans-serif;word-break:keep-all}button{padding:10px 16px}</style>${머리}<body><h1>시험 화면</h1><p>${글}</p>${몸}</body></html>`;
+// 글자 폭이 기계마다 다르면(GitHub 기계에는 한글 글꼴이 없다) 넘치고 끊기는 자리가 달라진다. 그래서 시험 화면이 저장소의 글꼴을 직접 싣는다
+const 글꼴 = [new URL('../desktop/installer/fonts/SUIT-Regular.otf', import.meta.url)].filter((u) => fs.existsSync(u)).map((u) => fs.readFileSync(u))[0];
+const 글꼴칸 = 글꼴 ? '@font-face{font-family:시험글꼴;src:url(/시험글꼴)}' : '';
+const 없어야 = (것들, 말 = '') => assert.ok(!것들.length, `${말}${것들.join(' | ')}`); // 무엇이 남았는지가 첫 줄에 보이게 한다
+const 틀 = (몸, 머리 = '') => `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>시험</title><style>${글꼴칸}*{box-sizing:border-box}body{margin:0;padding:20px;font:16px/1.6 시험글꼴,sans-serif;word-break:keep-all}button{padding:10px 16px}</style>${머리}<body><h1>시험 화면</h1><p>${글}</p>${몸}</body></html>`;
 const 단추 = (글, 할일) => `<button type="button" onclick="${할일}">${글}</button>`;
 const 바꾸는단추 = 단추('열기', "document.getElementById('나옴').textContent='열렸습니다 '+(window.n=(window.n||0)+1)") + '<p id="나옴">아직</p>';
 
@@ -110,6 +114,7 @@ before(async () => {
     if (길 === '/막힘409') { r.writeHead(409).end(); return; }
     if (길 === '/자주' && Date.now() < 서버.풀릴때) { r.writeHead(429).end(); return; }
     if (길 === '/늘막힘') { r.writeHead(429).end(); return; }
+    if (길 === '/시험글꼴') { r.writeHead(200, { 'content-type': 'font/otf' }).end(글꼴); return; }
     const 몸 = 서버.한번?.[길] || 쪽들.get(길 === '/잠깐503' ? '/다음' : 길);
     delete 서버.한번?.[길];
     r.writeHead(몸 ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' }).end(몸 || '없음');
@@ -134,14 +139,14 @@ test('12월에 새어 나간 흠 스물셋의 꼴을 그 폭에서 잡는다', {
     const 칸 = r.칸.find((x) => x.길 === 이름);
     for (const 종류 of 종류들) if (!칸?.흠.some((x) => x.종류 === 종류)) 못잡음.push(`#${번호} ${이름}: ${종류} (나온 것 ${칸?.흠.map((x) => `${x.종류} ${x.글}`).join(', ') || '없음'}${칸?.못걸음 ? `, ${칸.못걸음}` : ''})`);
   }
-  assert.deepEqual(못잡음, []);
+  없어야(못잡음);
 });
 
 test('멀쩡한 화면은 여섯 폭 어디에서도 흠이 없고, 보낸 것은 붙잡혀 서버에 닿지 않는다', { timeout: 280_000 }, async (t) => {
   if (브라우저없음) return t.skip(브라우저없음);
   const r = await 걷기(t, [길('멀쩡'), 길('걸친단추', { 폭: 390 }), 길('길어짐', { 폭: 390 }), 길('짧아짐', { 폭: 390 }), { 이름: '시작화면', 폭: 1366, 주소: { en: `${바탕}/${encodeURIComponent('시작화면')}` } }], [320, 390, 820, 1024, 1366, 1440]);
-  assert.deepEqual(r.칸.flatMap((x) => x.흠.map((v) => `${x.이름.split('|')[2]} ${v.종류} ${v.글}`)), []);
-  assert.deepEqual([...r.칸.filter((x) => x.못걸음).map((x) => x.못걸음), ...r.도구오류], []);
+  없어야(r.칸.flatMap((x) => x.흠.map((v) => `${x.이름.split('|')[2]} ${v.종류} ${v.글}`)));
+  없어야([...r.칸.filter((x) => x.못걸음).map((x) => x.못걸음), ...r.도구오류]);
   assert.ok(r.칸.every((x) => x.덜봄.length || x.누름 >= (x.길 === '멀쩡' ? 5 : 1)), '눌러 본 것이 너무 적다'); // 느린 기계에서 시간이 모자라 덜 본 칸은 빼고 센다
   assert.deepEqual(닿은것, []);
 });
