@@ -1,7 +1,7 @@
 'use strict';
 
 const {randomBytes}=require('node:crypto');
-const {validDay,minute,shopNote,savedRule,PRICED,priceLines,feeNames}=require('./solio-order-shop.cjs');
+const {validDay,minute,shopNote,savedRule,priceRows,feeNames}=require('./solio-order-shop.cjs');
 const {capacity}=require('./solio-order-desk.cjs');
 const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
 const {asks,spoken,unstamped}=require('./solio-studio-asks.cjs');
@@ -19,12 +19,10 @@ const won=n=>n.toLocaleString('ko-KR')+'원';
 const dateAt=ms=>new Date(ms).toISOString();
 function catalog(ctx){
   const prices=new Map();
-  for(const line of priceLines(ctx.canon)){
-    const m=PRICED.exec(line);
-    // 「가족사진 250,000원, 4인 기준, 웨딩」처럼 이름 안에 값이 또 이어지면 여러 상품이 뭉친 줄이다. 추정하지 않는다
-    if(!m||!clean(m[1],48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(m[1]))continue;
-    const item=m[1].trim(),key=same(item),price=Number(m[2].replaceAll(',',''));
-    if(key&&price)prices.set(key,prices.has(key)?null:{item,price});
+  for(const {item,price} of priceRows(ctx.canon)){
+    if(!item||!clean(item,48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(item))continue;
+    const key=same(item);
+    prices.set(key,prices.has(key)?null:{item,price});
   }
   return [...prices.values()].filter(Boolean).slice(0,80);
 }
