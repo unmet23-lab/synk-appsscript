@@ -115,6 +115,9 @@ test('승인함에 같은 손님의 초안이 올라오면 첫 화면 답장 칸
   // 승인해서 PC가 보내려는 동안에도 같은 글을 보이되, 곧 나갈 답장이라고 알린다(여기서 또 보내지 않게)
   await f.sync({ ...second.item, status: 'approved' });
   assert.deepEqual(await f.reply(bakery), { ...approval(second.item, again), draftSending: true });
+  // 앞 카드를 승인해 두었는데 다시 쓴 카드가 또 올라왔으면, 글은 나중 것을 보이되 곧 나간다는 말은 남는다
+  await f.sync({ ...item, status: 'approved' }, second.item);
+  assert.deepEqual(await f.reply(bakery), { ...approval(second.item, again), draftSending: true });
 });
 
 test('한 손님의 여러 문의를 한 통으로 답하는 초안은 그 문의 모두에 들어가고, 사전예약만 남긴 글과 나중에 온 문의에는 들어가지 않는다', async t => {
@@ -182,7 +185,11 @@ test('사람이 고쳐 저장한 답장이 있으면 승인함 초안보다 먼�
   await f.sync(item);
   assert.deepEqual(await f.reply(course), approval(item));
   save('안녕하세요. 전화로 말씀드린 대로 다음 주에 뵐게요.');
-  assert.deepEqual(await f.reply(course), { draftReply: '안녕하세요. 전화로 말씀드린 대로 다음 주에 뵐게요.', draftSource: 'saved', ...NONE });
+  const saved = { ...NONE, draftReply: '안녕하세요. 전화로 말씀드린 대로 다음 주에 뵐게요.', draftSource: 'saved' };
+  assert.deepEqual(await f.reply(course), saved);
+  // PC 도구는 저장해 둔 글이 있어도 승인한 카드를 보낸다. 저장한 글을 보이더라도 곧 나갈 답장이 있다고 알린다
+  await f.req('/api/ops-approvals/decide', { id: item.id, fingerprint: item.fingerprint, decision: 'approve' });
+  assert.deepEqual(await f.reply(course), { ...saved, draftAt: item.createdAt, draftSending: true });
 });
 
 test('견적 카드는 금액과 PDF를 승인함에서 확인해야 나가므로 본문을 옮기지 않고, 견적 답장이 승인함에 있다고 알린다', async t => {

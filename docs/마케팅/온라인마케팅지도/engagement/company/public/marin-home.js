@@ -972,11 +972,12 @@ const WS_DRAFT_NAMES={
   basic:{title:'기본 답장',short:'기본 답장',edited:'고친 답장',reset:'기본 답장으로 되돌리기'},
 };
 function wsDraftName(c){return WS_DRAFT_NAMES[c?.draftSource]||WS_DRAFT_NAMES.basic;}
-// 그 글이 어디서 왔는지 가운데 흐름에 적는 한 줄
+// 그 글이 어디서 왔는지 가운데 흐름에 적는 한 줄. 휴대폰은 기록 줄을 숨기지만, 보내기 전에 꼭 알아야 하는 말(keep)은 그대로 보인다
 function wsDraftNote(c){
-  if(c.draftSending)return wsV6Sys('make','승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.',c.draftAt||'');
-  if(c.draftSource==='approval')return wsV6Sys('make',`AI가 ${c.draftCount>1?`이 고객의 문의 ${Number(c.draftCount)}건에 함께 답하는 초안을`:'문의를 읽고 답장 초안을'} 써 운영 승인함에 올려 두었습니다.`,c.draftAt||'');
-  if(c.draftSource==='quote')return wsV6Sys('make','견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',c.draftAt||'');
+  const keep={keep:true};
+  if(c.draftSending)return wsV6Sys('make','승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.',c.draftAt||'',keep);
+  if(c.draftSource==='approval')return c.draftCount>1?wsV6Sys('make',`AI가 이 고객의 문의 ${Number(c.draftCount)}건에 함께 답하는 초안을 써 운영 승인함에 올려 두었습니다.`,c.draftAt||'',keep):wsV6Sys('make','AI가 문의를 읽고 답장 초안을 써 운영 승인함에 올려 두었습니다.',c.draftAt||'');
+  if(c.draftSource==='quote')return wsV6Sys('make','견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',c.draftAt||'',keep);
   if(c.draftSource==='saved')return wsV6Sys('make','고쳐 쓴 답장이 저장되어 있습니다.');
   return wsV6Sys('make',`${c.inquiryType?`<b>${escape(c.inquiryType)}</b> 문의로 나누고 `:''}기본 답장을 넣어 두었습니다.`,c.classifiedAt||'');
 }
@@ -1141,8 +1142,8 @@ function wsV6Size(bytes){const n=Number(bytes)||0;return !n?'':n<1024?`${n}B`:n<
 function wsV6Msg({name,sub='',at='',body='',tag='',tc='',att='',cls='',attrs='',more=false}){
   return `<article class="v6-msg${cls?' '+cls:''}"${attrs}><header class="v6-msg-h"><b>${escape(name||'보낸 사람')}</b>${tag?`<span class="v6-msg-tag">${escape(tag)}</span>`:''}${sub?`<span class="v6-msg-sub">${escape(sub)}</span>`:''}${at?`<time datetime="${escape(at)}">${escape(wsV6When(at))}</time>`:''}</header><div class="v6-msg-b">${wsV6Paras(body,tc?`<span class="v6-tc">${escape(tc)}</span>`:'')}</div>${more?'<button type="button" class="v6-more" data-v6-more aria-expanded="false">전문 보기</button>':''}${att}</article>`;
 }
-function wsV6Sys(glyph,html,at='',{now=false,late=false}={}){
-  return `<p class="v6-sys">${workspaceShellGlyph(glyph)}<span class="v6-sys-x">${html}${late?' <span class="v6-late">늦음</span>':''}</span>${now?'<span class="v6-sys-t">지금</span>':at?`<time class="v6-sys-t" datetime="${escape(at)}">${escape(wsV6When(at))}</time>`:''}</p>`;
+function wsV6Sys(glyph,html,at='',{now=false,late=false,keep=false}={}){
+  return `<p class="v6-sys${keep?' is-keep':''}">${workspaceShellGlyph(glyph)}<span class="v6-sys-x">${html}${late?' <span class="v6-late">늦음</span>':''}</span>${now?'<span class="v6-sys-t">지금</span>':at?`<time class="v6-sys-t" datetime="${escape(at)}">${escape(wsV6When(at))}</time>`:''}</p>`;
 }
 // 메신저 첨부 가운데 그림만 크게 보는 후보다. 두 장 이상이면 A, B, C로 부른다(「B안으로 답글 쓰기」)
 function wsV6Url(url){const text=String(url||'');return text.startsWith('/api/files/')?`/messenger${text}`:text;}

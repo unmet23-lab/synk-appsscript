@@ -236,34 +236,22 @@ const PRODUCT_NAMES=Object.freeze({lab:'한국어 교육','shift-lecture':'AI �
   pulse:'제작과 작품 이용',release:'출시 소식',artist:'캐릭터와 굿즈',contents:'콘텐츠',academy:'한국어와 AI 교육',marketing:'광고와 브랜딩',shift:'솔리오와 AI 도구'});
 // 홈페이지 화면이 첫 줄에 붙이는 이름. 손님이 대괄호로 적은 말을 옮기지 않으려고 정해 둔 줄만 본다.
 const FORM_NAMES=new Map([['[한글 이름 선물 견적]','한글 이름 선물 견적'],['[Hangul name gift quote]','한글 이름 선물 견적'],['[호텔 프런트 교육 견적]','호텔 프런트 교육 견적'],['[Hotel front desk training quote]','호텔 프런트 교육 견적'],
-  ['[솔리오 맞춤 설정 상담]','솔리오 맞춤 설정 상담'],['[수업 복습 문의]','수업 복습'],['[SYNK EXPERIENCE 팀 소통 XR 워크숍 가견적 문의]','팀 소통 XR 워크숍 견적'],['[SYNK EXPERIENCE 기억의 소풍 기관 방문 가견적 문의]','기억의 소풍 방문 견적'],['[오늘 세 가지]','오늘 세 가지 답장'],
+  ['[솔리오 맞춤 설정 상담]','솔리오 맞춤 설정 상담'],['[사장님1회 사전 신청]','사장님 실습 사전 신청'],['[사장님3회 사전 신청]','사장님 실습 사전 신청'],['[강사1기 사전 신청]','강사 1기 사전 신청'],['[사장님 무료 실습 신청]','사장님 무료 실습'],['[사장님 출강 신청]','사장님 출강'],
+  ['[수업 복습 문의]','수업 복습'],['[SYNK EXPERIENCE 팀 소통 XR 워크숍 가견적 문의]','팀 소통 XR 워크숍 견적'],['[SYNK EXPERIENCE 기억의 소풍 기관 방문 가견적 문의]','기억의 소풍 방문 견적'],['[오늘 세 가지]','오늘 세 가지 답장'],
   ['[기관 시범 수업과 안내 신청]','기관 시범 수업'],['[Байгууллагадаа туршилтын хичээл авах хүсэлт]','기관 시범 수업'],['[Trial class for an institution]','기관 시범 수업'],['[Trial class and info request for institutions]','기관 시범 수업']]);
-const formName=view=>FORM_NAMES.get(String(view.message||'').normalize('NFC').trim().split(/\r?\n/u)[0].trim())||'';
-// 고장은 앱이나 화면이 바로 이어지는 말로 안 된다고 할 때만이다(「버튼이 안 눌려요」, 「로그인이 안 됩니다」). 「사이트에 가격이 안 나와요」, 「토요일에는 안 되나요」,
-// 「강의 화면 공유는 되나요」, 「오류 없이 만드는 법」, 「쓰기 점수가 안 나와요」처럼 앱 이야기와 안 된다는 말이 한 글에 있기만 한 것은 고장이 아니다.
-const PART=String.raw`(?:솔리오|앱|어플|프로그램|사이트|홈페이지|페이지|링크|버튼|창|화면|영상|알림|로그인|접속|가입|첨부|설치|저장|다운로드|업데이트|업로드|재생|실행)(?:이|가|은|는|도|을|를|에|만)?\s*`;
-// 앱과 「안 켜져요」 사이에 낄 수 있는 말. 다른 주어나 값, 일정이 끼면(「사이트에 가격이」) 앱이 안 된다는 말이 아니다.
-const NOT_BETWEEN=String.raw`(?!\S*(?:이|[^다\s]가|은|는|을|를)\s|(?:가격|비용|금액|요금|일정|시간표|정보|안내|주소|후기))`,between=max=>String.raw`(?:${NOT_BETWEEN}\S{1,12}\s+){0,${max}}`;
-const FAILS=new RegExp([
-  String.raw`${PART}${between(4)}(?:안\s*(?:켜|열|눌|떠|뜨|뜹|넘어가|움직|울)|(?:켜|열리|눌리|뜨|작동하|실행되|넘어가|움직이)지\s*(?:가\s*)?않|멈(?:춰|췄|춥|춤|추(?!는\s*법|지))|꺼(?:져|졌|집|짐)|튕(?:겨|겼|깁|김|기)|이상(?:해|합|하네))`,
-  String.raw`${PART}(?:\S{1,12}(?:에서|에서는|으로|로|부터|는데|면|다가)\s+)?(?:(?:자꾸|계속|아예|전혀|잘|아직|지금|갑자기|오늘|또|왜|다시|여전히|제대로)\s*){0,3}(?:안\s*(?:돼|되|됩|됨|된)|되지\s*(?:가\s*)?않)`,
-  String.raw`(?:화면|영상|소리|음성|글자|자막|사진|이미지)(?:이|가|은|는|도|들이)?\s*${between(2)}(?:안\s*(?:나[오와온옵]|보[이여인입]|들[리려린립])|(?:보이|나오|들리)지\s*(?:가\s*)?않|깨(?:져|졌|지|집|짐))(?!\s*있)`,
-  String.raw`${PART}[^.!?\n]{0,30}아무(?:것도|\s*반응(?:이|도)?)\s*(?:안\s*(?:나|보|떠|뜨)|없)|인증\s*(?:번호|메일|문자)[^.!?\n]{0,12}(?:안\s*(?:와|왔|오|옵)|오지\s*않)|링크[^.!?\n]{0,8}잘못`,
-  // 화면이 하는 말을 옮긴 글: 「만료됐다고 나와요」, 「없는 방이라고 떠요」
-  String.raw`(?:만료|실패|없|잘못|거부|차단|초과|오류|에러)[^.!?\n]{0,12}(?:다고|라고)\s*(?:자꾸\s*|계속\s*)?(?:나[오와온옵]|떠|뜨|뜹|떴)|\b404\b`,
-  String.raw`(?:솔리오|앱|저장|파일|자료|기록|데이터)[^.!?\n]{0,50}(?:사라졌|날아갔|없어졌|지워졌)`,
-  String.raw`(?<!(?:문법|맞춤법|띄어쓰기|번역|발음|문장|표현)\s?)(?:오류|에러)(?:\s*(?:메시지|코드|창|화면|문구))?(?:가|이|만|도|는)?\s*(?:자꾸|계속|또)?\s*(?:나(?!은)|났|납|떠|뜨|뜹|떴|뜬|발생|생기|생겨|생겼|입니|예요|이에)`,
-  String.raw`${PART}(?:오류|에러)(?!\s*(?:없|를|을))|고장\s*(?:났|나서|나네|나요|난\s*(?:것|거|듯)|이\s*(?:났|나)|인\s*(?:것|거|듯|가)|입니|이에|예요|신고|문의)|먹통|버그(?:가|인|예요|네요|\s*(?:있|신고|제보|같|발견))|무한\s*로딩|(?:흰|하얀|검은|까만|빈)\s*화면`,
-  String.raw`\b(?:solio|app|(?:web)?site|link|log[\s-]?in|page|button|screen|video|audio|sound|download|install(?:er|ation)?|update)s?\b(?:\s+(?:is|are|just|still|also|now|always|page|button|link|on\s+my\s+\w+))*\s*(?:(?:isn|aren)['’]?t\s+(?:working|loading|opening|playing|responding)|\bnot\s+(?:working|loading|opening|playing|responding)|\b(?:(?:do|does|did)(?:n['’]?t|\s+not)|won['’]?t)\s+(?:work|open|load|start|play|respond|launch)|\bkeeps?\s+(?:buffer|stop|freez|crash|load|clos|logg|disconnect|restart)\w*|\b(?:crash|freez)(?:es|ed|ing|e)?\b|\b(?:broken|down|stuck|frozen|blank)\b)`,
-  String.raw`\b(?:i|we)\s+(?:can(?:['’]?t|not|\s+not)|couldn['’]?t|(?:am|are)\s+unable\s+to)\s+(?:log\s*in|sign\s*in|open|install|download|access|load|play|launch)\b|\bnone\s+of\b[^.!?\n]{0,60}\b(?:load|work|open|play)(?:s|ing)?\b`,
-  String.raw`\b(?:i|we|it|screen|page|site|app|solio|there)\b[^.!?\n]{0,20}(?:\b(?:get|got|getting|see|seeing|shows?|showing|says?|gives?|is|are)|['’]s)\s+(?:an?\s+|this\s+|the\s+)?(?:(?!grammar|spelling)\w+\s+)?errors?\b|\b(?:found|report(?:ing)?|there(?:['’]s|\s+(?:is|are)))\s+(?:an?\s+|some\s+)?bugs?\b`,
-  String.raw`(?:апп|сайт|програм|линк|холбоос|хуудас|товч|видео|solio)\p{L}*[^.!?\n]{0,30}(?:ажилла(?:хгүй|даггүй)|нээгд(?:эхгүй|дэггүй)|орохгүй|хаагд(?:аад|даг|аж)|гацаж|гацаад)(?!\s*(?:юу|бол))|алдаа\s*(?:гар|заа|өг)`,
-].join('|'),'giu');
-// 「맥에서 안 되나요?」, 「안 켜지면 어떻게 하나요?」, "if the app does not work"는 되는지 미리 묻는 말이고, 「보안 때문에 설치가 안 됩니다」는 사정이다. 까닭을 묻거나(왜) 자꾸 그렇다고 하면 고장이다.
-const isBroken=text=>[...text.matchAll(FAILS)].some(found=>{
-  const before=text.slice(0,found.index).split(/[.!?。！？\n]/u).at(-1),after=text.slice(found.index+found[0].length);
-  return /왜|자꾸|계속|갑자기/u.test(found[0])||!/\bif\b|때문에/iu.test(before)&&!/^[가-힣]{0,3}(?:나요|까요|가요|는지|은지|면|도(?![가-힣]))|^니까|^\s*(?:이\s*)?(?:나면|났을\s*때|시(?:에|\s|$))/u.test(after);
-});
+const firstLine=view=>String(view.message||'').normalize('NFC').trim().split(/\r?\n/u)[0].trim();
+const formName=view=>FORM_NAMES.get(firstLine(view))||'';
+// 「고장」은 우리 앱이나 화면이 안 된다고 잘라 말하고 거기서 맺은 문장이 있을 때만 붙인다(「버튼이 안 눌려요」, 「로그인이 안 됩니다」). 되는지 묻거나, 까닭으로 이어지거나, 사이에 다른 말이 끼거나, 손님 것을 말하면 붙이지 않는다.
+// 못 알아본 고장도 보통 문의로 똑같이 울리지만, 값을 묻는 손님을 고장이라고 부르면 물은 것이 줄에서 빠진다. 그래서 낯선 말투까지 맞히려고 넓히지 않는다.
+const FAULT='(?:오류|에러)(?:가|도)?\\s?(?:나요|났어요|납니다|났습니다|떠요|떴어요|뜹니다|떴습니다)';
+const BROKEN=new RegExp('(?:'+[
+  String.raw`(?<![가-힣A-Za-z])(?:솔리오|앱|어플|프로그램|사이트|홈페이지|페이지|링크|버튼|화면|영상|소리|로그인|접속|가입|설치|저장|다운로드|업데이트|재생|실행)(?:이|가|은|는|도|을|를)?\s?(?:(?:자꾸|계속|아예|전혀|잘|아직|지금|갑자기|또|다시|여전히|제대로)\s){0,2}`+
+    String.raw`(?:안\s?(?:돼요|됩니다|되네요|(?:켜져|열려|눌려|나와|보여|들려|넘어가|움직여)요|(?:켜집|열립|눌립|나옵|보입|들립|넘어갑|움직입)니다|떠요|뜹니다)|(?:되|켜지|열리|눌리|뜨|나오|보이|들리|작동하|실행되)지\s?않(?:아요|습니다)|(?:멈춰|멈췄어|꺼져|꺼졌어|튕겨|튕겼어|깨져)요|(?:멈춥|멈췄습|꺼집|꺼졌습|튕깁|튕겼습|깨집)니다|먹통(?:이에요|입니다)|${FAULT})`,
+  String.raw`솔리오\S*\s(?:\S+\s){0,3}${FAULT}`,
+  String.raw`(?:링크|버튼)\S*\s(?:누르|클릭하|열)면\s\S*(?:다고|라고)\s(?:나와요|나옵니다|떠요|뜹니다)`,
+].join('|')+String.raw`)[.!~…ㅠㅜ\s]*$`,'u');
+const NOT_OURS=/(?<![가-힣])(?:저희|우리|(?:제|내|제가|다른)\s)|만[든들드]|때문|(?<![에나])서\s|니까\s/u;
+const isBroken=text=>text.split(/(?<=[.!?。！？])\s+|\n+/u).some(line=>BROKEN.test(line)&&!NOT_OURS.test(line));
 // 앞에서부터 둘까지 싣는다.
 const TOPICS=[
   ['견적',/견적|\b(?:quote|quotation|estimate)\b|үнийн\s*санал/iu],
@@ -280,8 +268,8 @@ const TOPICS=[
 // 화면이 덧붙인 줄은 손님의 물음이 아니다(「함께 보낸 견적」은 손님이 체험에서 만든 자기 가게 상품의 값이다).
 const APPENDED=/^(?:들어온 곳|다시 등록|다시 신청|함께 보낸 견적)\s*[:：]|^\[SYNK SNS /u;
 const askedText=view=>authoredMessage(view).split('\n').filter(line=>!APPENDED.test(line)).join('\n').slice(0,4000);
-function askedTopics(text,product=''){
-  if(isBroken(text))return '고장';
+function askedTopics(text,product='',ownForm=false){
+  if(!ownForm&&isBroken(text))return '고장';
   const found=TOPICS.filter(([name,pattern])=>pattern.test(text)&&!product.includes(name)).map(([name])=>name);
   const [first,second]=found[0]==='견적'?found.filter(name=>name!=='비용'):found;
   return !first?'':!second?first:first+((first.charCodeAt(first.length-1)-0xac00)%28?'과 ':'와 ')+second;
@@ -303,41 +291,19 @@ function productFor(view,text){
   }
   return PRODUCT_NAMES[id]||'';
 }
-// 우리에게 무엇을 팔려는 글. 「도시락을 납품해 드려요」처럼 자기 장사를 파는 말로 소개한 뒤 맡기는 손님이 많아 말투만으로는 가를 수 없다. 거른 손님은 답을 못 받고, 잘못 울린 파는 글은
-// 소리 없는 한 줄일 뿐이라, 검색 노출이나 매출을 늘려 주겠다는 뻔한 말이 있고 우리에게 묻거나 부탁하는 말이 하나도 없을 때만 거른다. 나머지 파는 글은 울려도 그대로 둔다.
-const PITCHES=[
-  /\b(?:we|i|our\s+(?:team|agency|company|experts?))\b[^.!?\n]{0,80}\b(?:help|boost|improve|increase|grow|rank|generate|promote|redesign|optimi[sz]e|drive)\b(?:(?!\b(?:our|my)\b)[^.!?\n]){0,60}(?<!\b(?:with|through|from|by|via|using)\s)\byour\s+(?:web\s?site|site|business|company|brand|sales|traffic|rankings?|revenue|channel|store|online\s+presence)\b/iu,
-  /\b(?:seo|backlinks?|guest\s+posts?|link[\s-]building|lead\s+generation|web\s+design)\b[^.!?\n]{0,60}\b(?:services?|packages?|offers?|pricing|proposal|audit)\b/iu,
-  /(?:상위\s*노출|백링크|체험단|바이럴|검색\s*최적화|구독자|팔로워|방문자|매출|(?:마케팅|광고|홍보|제작)\s*대행|정책\s*자금)[^\n]{0,80}(?:도와|올려|늘려|높여|(?:제공|소개|진행|대행|제작|컨설팅|보장)(?:해|을|를)?|해)\s*드(?:립|리|려|릴|린)/iu,
-];
-const ASKS_US=new RegExp([
-  String.raw`견적(?:을|이|도|서를)?\s*(?:요청|문의|부탁|받(?!아\s*보세)|알|좀|주시|주세|필요|원)|(?:의뢰|신청|수강|구매|주문|예약)(?:을|를)?\s*(?:하고|하려|할|합니다|드리|드립|가능)|협업|제휴|협력|맡기|맡길|배우고|(?<!드리)고\s*싶(?:어|은|습|네|다)|궁금(?:합|해|한데|하고|하여)|필요(?:합|해|한데)|문의\s*(?:드|합)`,
-  String.raw`\b(?:how\s+much|quote\s+for|collaborat\w*|partnership|enrol+\w*|sign\s+up|interested\s+in\s+(?:your|learning|taking|joining)|do\s+you\s+(?:offer|teach|provide|have(?!\s+(?:\d|a\s+(?:few|quick|minute|moment|second)|(?:some\s+|any\s+)?time)))|your\s+(?:pric\w+|rates?|fees?)|(?:we|i)\s+need|(?:we|i|and|but)\s+want\s+(?!to\s+(?:help|offer|introduce|share|show))|(?:and|but)\s+need|(?:we|i)(?:['’]d|\s+would)\s+like\s+to\s+(?:know|learn|ask|buy|order|join|book|take|request|apply)|looking\s+for\s+(?:a|an|some|your|someone))\b`,
-  String.raw`\b(?:what|which)\b[^.!?\n]{0,40}\b(?:pric\w+|costs?|fees?|rates?)\b`,
-].join('|'),'iu');
-// 「병원 마케팅을 대행해 드리는 회사입니다. 로고 비용이 얼마인가요?」처럼 묻거나 부탁하는 문장이 하나라도 있으면 손님으로 본다.
-const ASKING=/[?？]|(?:나|까|가|래)요(?![가-힣])|(?:습|입)니까|얼마|싶(?:어|습|은|네|다|고)|부탁|주(?:세요|시면|실\s*수|십시오)|문의\s*(?:입|해요|예요|이에|남)|(?<!드리)(?:려고|고자)\s*(?:요|합|해|하)|(?:으)?면\s*(?:해요|합니다|좋겠)|찾고\s*있|알아보|모르겠|\blooking\s+for\b|\bplease\s+(?:send|tell|give|quote)\b/iu;
-// 파는 글도 묻고 재촉한다(「관심 있으신가요?」, 「통화 가능하실까요?」, "Would you like a free audit?"). 우리 사정을 떠보거나 답을 재촉하는 문장은 우리 상품을 묻는 말로 세지 않는다.
-const NUDGES=new RegExp([
-  String.raw`(?:관심|생각|고민|계획|의향|필요|어려움|불편|걱정|시간|여유)[^.!?\n]{0,12}(?:있으|계시|계신|이신|이세|하신|하세|하십|되시|되신|괜찮으)|(?:원하|찾고\s*계|궁금하|고민하|망설이|힘드|어려우|바쁘|부족하|답답하|부담되|막막하|않으|어떠)(?:시|신|세|십)|(?<!주)시죠`,
-  String.raw`(?:통화|전화|미팅|회신|답장|답변|연락|검토|확인|제안서|소개서|자료|방문|인사|관심)[^.!?\n]{0,14}(?:가능|될까|되실까|괜찮|부탁|주세|주시|주십|기다|드려도|드릴까|보내)`,
-  String.raw`\b(?:are\s+you\s+(?:interested|looking|struggling|tired|ready|open|happy|the)|would\s+you\s+(?:like|be\s+(?:interested|open))|(?:can|could|may|shall)\s+(?:we|i)\s+(?:schedule|talk|chat|connect|discuss|set\s+up|hop|call|send|share|show|have\s+a\s+(?:quick|short|brief))|do\s+you\s+(?:have\s+(?:\d+|a\s+(?:few|quick|minute|moment|second)|(?:some\s+|any\s+)?time)|need|want)|(?:need|want)\s+more|let\s+(?:me|us)\s+know|interested|how\s+about|why\s+not)\b`,
-].join('|'),'iu');
-const asksUs=text=>ASKS_US.test(text)||text.split(/(?<=[.!?。！？])\s+|\n+/u).some(line=>ASKING.test(line)&&!NUDGES.test(line));
-// 답을 기다리는 손님 글인가. 우리 시험 글, 사전예약만 남긴 글, 우리에게 파는 글은 아니다.
+// 답을 기다리는 손님 글인가. 우리 시험 글, 사전예약만 남긴 글, 우리가 보낸 제안 주소가 든 글은 아니다.
+// 우리에게 무엇을 팔려는 글은 가리지 않고 함께 울린다. 자기 장사를 파는 말로 소개한 뒤 맡기는 손님이 많아 말투로 거르면 손님을 놓치고, 파는 글이 섞여도 소리 없는 한 줄일 뿐이다.
 export function inquiryAwaitsReply(view){
-  const kind=inquiryKind(view);
-  if(['test','waitlist','registration-review'].includes(kind)||view.registration&&!registrationQuestion(view)||/utm_source=outreach\b/iu.test(view.message))return false;
-  // 우리 화면의 양식으로 온 글은 부탁이다. 가게가 자기 장사를 적은 줄을 우리에게 파는 말로 읽지 않는다.
-  if(formName(view))return true;
-  const text=askedText(view);
-  return !(kind==='vendor'||PITCHES.some(pattern=>pattern.test(text)))||asksUs(text);
+  if(['test','waitlist','registration-review'].includes(inquiryKind(view))||view.registration&&!registrationQuestion(view))return false;
+  return !/utm_source=outreach\b/iu.test(view.message);
 }
 const READ_FIRST=' 개인정보에 관한 말이 있으니 원문을 먼저 읽어 주세요.';
 export function formatInquiryAlert(view){
   const form=formName(view),text=askedText(view);
   const product=form||view.registration?.label||productFor(view,text);
-  return `[SYNK 문의] ${[product||'홈페이지에서',form?'':askedTopics(text,product),'문의가 왔어요.'].filter(Boolean).join(' ')}${inquiryKind(view)==='manual'?READ_FIRST:''}`;
+  // 이름표에 없는 양식이라도 첫 줄이 대괄호 제목이면 칸에 적힌 손님의 일을 고장으로 읽지 않는다.
+  const topics=form?'':askedTopics(text,product,!view.registration&&/^\[[^[\]]+\]$/u.test(firstLine(view)));
+  return `[SYNK 문의] ${[product||'홈페이지에서',topics,'문의가 왔어요.'].filter(Boolean).join(' ')}${inquiryKind(view)==='manual'?READ_FIRST:''}`;
 }
 // 솔리오 앱에서 손님이 고른 종류로 본다. 의견은 답을 기다리지 않지만, 환불이나 개인정보처럼 놓치면 안 되는 말이 있으면 함께 본다.
 // 「견적 요청 기능이 있으면 좋겠어요」는 기능을 바라는 말이지 의뢰가 아니라서, 의견에서는 유료 의뢰를 까닭으로 삼지 않는다.
@@ -541,8 +507,6 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
   function withNotice(next,prior,text,suppressed){
     const kept=prior?.notice||null;
     if(!noticeActive||kept?.sentAt||kept?.claimId)return next;
-    // 지금 규칙이 파는 글로 본 직접 문의에만 표시를 남긴다(noteQuietDirect가 본다). 이 알림이 생기기 전에 온 문의에는 표시가 없어 새 판을 켠 날 엉뚱한 확인이 뜨지 않는다.
-    if(!text&&!kept&&next.source==='website-inquiry'&&!next.quietAt)return {...next,quietAt:now()};
     const wants=!!text&&['faq','normal'].includes(next.tier)&&(!!kept||prior?.tier!=='urgent');
     // 하루가 지난 옛 글은 눌러 둔 표시만 남긴다. 나중에 원문을 고쳐 다시 물으면 그때 보낸다.
     const notice=!wants?null:suppressed?kept||{text,suppressedAt:now()}:{text,queuedAt:now()};
@@ -745,13 +709,6 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     return {unreadableCount,items:items.map(({id,source,meta,createdAt,dept})=>({id,source,tier:meta?.tier||'normal',dept:meta?.dept||dept||'ALL',urgentReasons:[...(meta?.urgentReasons||[])],createdAt,
       slaDueAt:meta?.slaDueAt||addHours(createdAt,24),escalationDueAt:meta?.escalationDueAt||addHours(createdAt,ESCALATION_HOURS)}))};
   }
-  // 회사 서버로 바로 온 문의 가운데 파는 글로 보여 텔레그램으로 알리지 않은 것. 규칙이 손님을 잘못 걸렀을 수 있어 두 시간 뒤 작업실에 한 번 알린다.
-  function noteQuietDirect({id,source,tier,createdAt},ms){
-    const age=(ms-Date.parse(createdAt))/HOUR,meta=metaFor(id);
-    if(!noticeActive||!meta?.quietAt||meta.notice||meta.quietNotedAt||tier==='urgent'||age<2||age>=24)return 0;
-    try{return ownerAlerts.record({actorId:null,action:'cs-follow-up',text:'홈페이지 문의 1건. 파는 글로 보여 바로 알리지 않았어요. 손님 글이 아닌지 한 번 봐 주세요.',href:crmInquiryHref('',id,source),
-      afterWrite:()=>store.put(META,id,{...store.get(META,id),quietNotedAt:now()})})?1:0;}catch{notifyFailures++;return 0;}
-  }
   // 24시간 미응답(escalationDueAt 지남)만 센다. 긴급 2시간 목표를 넘긴 것은 summary의 urgentSlaBreached로 따로 본다.
   // 기본은 읽기 전용이다. recordEscalation일 때만 처음 넘긴 시각을 남긴다.
   function notifyDue(ms=Date.parse(now())){
@@ -760,7 +717,7 @@ export function createCsTriageService({store,origin='',websiteInquiries=null,soc
     const open=pending();notifyFailures+=open.unreadableCount;
     for(const item of open.items){
       sendNotice(item.id,ms);
-      if(item.source==='website-inquiry'){recorded+=noteQuietDirect(item,ms);continue;}
+      if(item.source==='website-inquiry')continue;
       try{
       const row=store.get('websiteInquiries',item.id);
       if(!row?.payload)continue;

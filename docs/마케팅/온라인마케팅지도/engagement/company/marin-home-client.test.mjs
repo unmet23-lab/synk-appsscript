@@ -941,6 +941,11 @@ test('답장 칸은 운영 승인함에 올라온 글만 AI 초안이라 부르�
     note:'견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',at:draftAt};
   assert.deepEqual(names({draftSource:'quote',draftAt}),quote);
   assert.match(names({draftSource:'quote',draftAt,draftReply:''}).note,/^견적 답장은 운영 승인함에/,'기본 답장이 비어도 견적이 있는 자리는 알린다');
+  assert.equal(names({draftSource:'saved',draftSending:true,draftAt}).note,'승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.','저장한 글이 있어도 알린다');
+  // 휴대폰은 가운데 흐름의 기록 줄을 숨긴다. 보내기 전에 꼭 알아야 하는 셋(곧 나갈 답장, 여러 건에 함께 답하는 초안, 견적 자리)은 남긴다
+  const kept=patch=>/<p class="v6-sys is-keep">/.test(f.run(`wsDraftNote(${JSON.stringify({...crm,...patch})})`));
+  assert.deepEqual([{...card,draftSending:true},{...card,draftCount:2},{draftSource:'quote',draftAt},card,{draftSource:'saved'},{draftSource:'basic'}].map(kept),[true,true,true,false,false,false]);
+  assert.match(readFileSync(new URL('./public/workspace-client.css',import.meta.url),'utf8').replace(/\r\n/g,'\n'),/@media \(max-width:760px\)\{(?:(?!\n\}).)*\.v6-flow>\.v6-sys:not\(\.is-keep\)\{display:none\}/s);
   // 되돌리기는 단추 이름대로 칸에 그려 둔 글로 돌린다
   assert.match(homeSource,/field\.value=field\.defaultValue;wsOfficeSaveReply\(field\)/);
   // 보내기 확인 창도 답장 칸 머리에 보인 제목을 쓴다

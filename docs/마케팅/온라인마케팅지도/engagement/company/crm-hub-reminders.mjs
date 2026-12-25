@@ -10,10 +10,10 @@ import { DEPARTMENT_DRAFTS, FAQ_DRAFTS } from './cs-triage.mjs';
 const FIXED_DRAFTS = new Set([...Object.values(DEPARTMENT_DRAFTS), ...Object.values(FAQ_DRAFTS)]);
 function replyDraftOf(row, card) {
   const text = row.replyDraft || '';
-  if (row.draftEdited && text && text !== row.classification?.draft && !FIXED_DRAFTS.has(text)) return { draftReply: text, draftSource: 'saved' };
+  // 이미 승인해 곧 나갈 답장이면 어느 글을 넣든 그것도 알린다(첫 화면에서 또 보내면 손님이 두 통을 받는다)
+  const sending = card?.sending ? { draftSending: true } : {};
+  if (row.draftEdited && text && text !== row.classification?.draft && !FIXED_DRAFTS.has(text)) return { draftReply: text, draftSource: 'saved', ...(card?.sending ? { draftAt: card.at } : {}), ...sending };
   if (!card) return { draftReply: text, draftSource: 'basic' };
-  // 이미 승인해 곧 나갈 답장이면 그것도 알린다(첫 화면에서 또 보내면 손님이 두 통을 받는다)
-  const sending = card.sending ? { draftSending: true } : {};
   if (card.quote) return { draftReply: text, draftSource: 'quote', draftAt: card.at, ...sending };
   // 한 통으로 문의 여러 건에 답하는 초안이면 몇 건인지도 싣는다(첫 화면에서 보내면 연 문의 한 건만 끝난다)
   return { draftReply: card.body, draftSource: 'approval', draftSubject: card.subject, draftAt: card.at, ...(card.count > 1 ? { draftCount: card.count } : {}), ...sending };
@@ -50,7 +50,8 @@ function approvalDrafts(store, rows) {
       let n = 1;
       while (n <= CARD_TRIES && head.copy().update(n + '}').digest('hex').slice(0, 40) !== (plain || quoted)) n += 1;
       if (n > CARD_TRIES) continue;
-      for (const id of ids) out.set(id, { subject, body, at: item.createdAt, quote: Boolean(quoted), count: ids.length, sending });
+      // 앞 카드를 승인해 두었는데 다시 쓴 카드가 또 올라왔으면, 글은 나중 것을 넣되 곧 나간다는 표시는 남긴다
+      for (const id of ids) out.set(id, { subject, body, at: item.createdAt, quote: Boolean(quoted), count: ids.length, sending: sending || Boolean(out.get(id)?.sending) });
       break;
     }
   }

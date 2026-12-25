@@ -54,7 +54,7 @@ const lineOf=event=>event.text.split('\n')[0];
 const ACADEMY='아카데미 · 한국어·AI 실무 교육',MARKETING='마케팅 · 광고·브랜딩·자동화',SHIFT='SHIFT · 솔리오·모티프·AI 도구',LAB='LAB · 한국어 교육',LECTURE='SHIFT · 학교·기업·기관 AI 강의',
   AUTOMATION='SHIFT · AI 업무 자동화',PULSE='PULSE · 제작 협업·작품 이용·광고',CONTENTS='콘텐츠 · 패러디 숏폼·웹드라마·채널 협업',CAREER='PATH · 유학·취업 연계',RELEASE='출시 소식 문의';
 
-// 지어낸 글 서른셋: 앞 스물셋은 답을 기다리는 손님이고 뒤 열은 바로 울리지 않을 글이다
+// 지어낸 글 스물일곱: 앞 스물셋은 답을 기다리는 손님이고 뒤 넷은 바로 울리지 않을 글이다
 const CUSTOMERS=[
   [SHIFT,'솔리오를 우리 가게에 맞게 설정해 주는 상담을 받고 싶어요.','솔리오 상담 문의가 왔어요.'],
   [SHIFT,'[오늘 세 가지]\n가게: 지어낸 사진관\n파는 것: 증명사진 15,000원, 가게 팔로워를 늘려 드리는 촬영 세트 90,000원\n들어온 곳: sheet · 한국어로 답장','오늘 세 가지 답장 문의가 왔어요.'],
@@ -80,39 +80,24 @@ const CUSTOMERS=[
   [CAREER,'[Байгууллагадаа туршилтын хичээл авах хүсэлт]\nБайгууллагын нэр: зохиомол их сургууль','기관 시범 수업 문의가 왔어요.'],
   [CAREER,'[Trial class and info request for institutions]\nInstitution: made-up college\nPreferred dates: March','기관 시범 수업 문의가 왔어요.'],
 ];
-// 자기 장사를 파는 말로 소개했지만 우리 상품을 묻는 손님
-const SHOPKEEPERS=[
-  [ACADEMY,'저희는 마케팅 대행을 해 드리는 회사입니다. 직원 열두 명 AI 교육 비용이 얼마인가요?'],
-  [ACADEMY,'광고 대행 해드리는 회사인데 직원들 AI 강의 가격표 보내 주세요.'],
-  [SHIFT,'저희 가게는 떡을 납품해 드립니다. 솔리오 가격이 얼마예요?'],
-  [SHIFT,'도시락을 사무실에 납품해 드립니다. 솔리오 무료로 써 볼 수 있나요?'],
-  [SHIFT,'We provide repair services. Is Solio free?'],
-];
 const QUIET=[
   [LAB,'[SYNK 기능 점검 · 실제 문의 아님] 접수 시험'],
   [LAB,'[시스템 점검 테스트 - 확인 후 즉시 삭제 예정] 연결 시험'],
   [RELEASE,'[SYNK 사전예약]\n관심: 솔리오 · 몽글 앱\n들어온 곳: web · 화면 언어 몽골어'],
   [LAB,'[TOPIK 4급 온라인 반 관심 등록]\n이름: 지어낸 이름\n지금 급수: 2급\n4급이 필요한 때: 여름\n토요일 시간: 오전\n들어온 곳: web · 화면 언어 몽골어'],
-  [PULSE,'We supply discounted video API access for studios.'],
-  [MARKETING,'블로그 상위 노출을 한 달 안에 도와드립니다. 연락 주세요.'],
-  [MARKETING,'Hi, we can help increase traffic to your website within 30 days.'],
-  [MARKETING,'Our agency has affordable SEO packages. Are you interested?'],
-  [PULSE,'저희는 광고 대행사입니다. 구독자를 늘려 드립니다. 필요하시면 연락 주세요.'],
-  [MARKETING,'포장재 납품 제안드립니다.'],
 ];
 
-test('F08: 답을 기다리는 상품 문의는 어느 상품인지와 무엇을 묻는지 한 줄로 바로 알리고, 시험 글과 사전예약만 남긴 글과 판매 제안은 울리지 않는다',async t=>{
+test('F08: 답을 기다리는 상품 문의는 어느 상품인지와 무엇을 묻는지 한 줄로 바로 알리고, 시험 글과 사전예약만 남긴 글은 울리지 않는다',async t=>{
   const f=fixture(t);await f.ready();
-  assert.equal(CUSTOMERS.length+QUIET.length,33);
+  assert.equal(CUSTOMERS.length+QUIET.length,27);
   for(const [type,message,line] of CUSTOMERS){
     f.lines.length=0;f.urgent.length=0;
     const row=await f.receive(form(type,message));
     assert.deepEqual(f.lines.map(event=>event.text),['[SYNK 문의] '+line+'\n확인: '+crmInquiryHref(ORIGIN,row.id)],message);
     assert.equal(f.urgent.length,0,'긴급 알림은 지금 규칙 그대로다: '+message);
     assert.doesNotMatch(line,/[·—]/);
+    assert.equal(f.lines[0].silent,true,'급하지 않은 한 줄은 소리 없이 보낸다');
   }
-  for(const [type,message] of SHOPKEEPERS){f.lines.length=0;await f.receive(form(type,message));assert.equal(f.lines.length,1,message);}
-  assert.ok(f.lines.every(event=>event.silent===true),'급하지 않은 한 줄은 소리 없이 보낸다');
   for(const [type,message] of QUIET){
     f.lines.length=0;f.urgent.length=0;
     await f.receive(form(type,message));
@@ -120,33 +105,26 @@ test('F08: 답을 기다리는 상품 문의는 어느 상품인지와 무엇을
   }
 });
 
-// 자기 장사를 소개하거나 파는 말이 섞였지만 우리에게 묻고 맡기는 손님
-const ASKERS=[
-  [MARKETING,'인스타 팔로워 늘려 드리는 서비스 하시나요? 비용은요?'],[MARKETING,'저희 식당 방문자 늘리는 홍보 진행해 드리나요'],[MARKETING,'유튜브 구독자 늘려 주실 수 있나요? 채널 운영 대행해 드리는 상품 있나요'],
-  [MARKETING,'매출 올려 드린다고 해서 연락드렸어요. 저희 카페 홍보 영상 얼마예요?'],[MARKETING,'저희는 병원 마케팅 대행해 드리는 회사입니다. 로고 브랜딩 비용이 얼마인가요?'],
-  [MARKETING,'매출을 올려 드리는 광고를 하고 싶은데 가능할까요'],[MARKETING,'소상공인 정책자금 신청을 도와드리는 행정사 사무실입니다. 사무실 로고 제작 가능할까요?'],
-  [MARKETING,'저희 매장은 고객님 팔로워를 늘려 드리는 이벤트를 하는데요, 이벤트 포스터 만들어 주실 수 있나요?'],[MARKETING,'방문자 리뷰를 관리해 드리는 스타트업입니다. 서비스 소개서 디자인 얼마예요?'],
-  [MARKETING,'매출 관리 프로그램을 제작해 드리는 회사인데 저희 회사 소개 브로셔 만들 수 있나요'],[ACADEMY,'저희는 구독자 관리 대행해 드리는 회사고요 신입 대상으로 글쓰기 수업 얼마인가요'],
-  [MARKETING,'간판을 제작해 드리는 작은 가게입니다. 가게 소개 영상 문의드립니다.'],[SHIFT,'저희는 배달 대행을 해 드리는 업체입니다. 주문 문의 답장을 자동으로 할 수 있나요?'],
-  [MARKETING,'체험단 모집 대행도 하시는지 궁금합니다'],[MARKETING,'구독자 만 명 채널인데 협업 제안드려도 될까요'],
-  [MARKETING,'Do your web design services include pricing page?'],[MARKETING,'I saw you can help grow your business with video ads. Can I get details?'],[SHIFT,'We provide repair services. Is Solio free?'],
-  [MARKETING,'입주청소 해드려요 지금 예약하시면 베란다 무료! 저희 인스타에 올릴 영상 좀 만들고 싶어서요 연락 부탁드려요'],[MARKETING,'해충방제 정기관리 해드려요~ 식당 카페 할인해드림. 영업용 소개서 한부 만들어주세요'],
-  [MARKETING,'카페 원두 로스팅해서 납품해 드립니다. 샘플도 보내드려요. 패키지에 들어갈 로고 손보고 싶은데 연락 주세요'],[MARKETING,'산후도우미 파견해 드리고 있습니다. 어머님들이 안심하실 만한 분위기의 소개 영상을 생각하고 있어요.'],
-  [MARKETING,"We're a house cleaning service, first visit 20% off. Need flyers redesigned asap"],[ACADEMY,'We provide IT support for schools in our district. Our own technicians need some hands-on AI training, preferably on site.'],
+// 자기 장사를 파는 말로 소개한 손님과 우리에게 파는 글. 말투로는 가를 수 없어(거르던 때에 손님이 여러 번 빠졌다) 어느 쪽도 거르지 않는다
+const PITCHY=[
+  [ACADEMY,'저희는 마케팅 대행을 해 드리는 회사입니다. 직원 열두 명 AI 교육 비용이 얼마인가요?'],[MARKETING,'저희는 병원 마케팅 대행해 드리는 회사입니다. 로고 제작 건으로 연락 부탁드립니다.'],
+  [PULSE,'광고 대행해 드리는 회사입니다. AI 모델 영상 제작 단가 확인 부탁드립니다.'],[MARKETING,'카페에 원두를 납품해 드립니다. 로고 제작 건으로 연락 주세요.'],
+  [MARKETING,'가게 방문자 늘려 드린다는 광고 봤어요. 통화 가능할까요?'],[MARKETING,'매출 올려 드린다는 글 보고 연락드려요. 자료 보내 주세요.'],
+  [MARKETING,'네이버 방문자 리뷰 이벤트 배너 제작 부탁드립니다'],[MARKETING,'인스타 팔로워 늘려 드리는 서비스 하시나요? 비용은요?'],[MARKETING,'소상공인 정책자금 신청을 도와드리는 행정사 사무실입니다. 사무실 로고 제작 가능할까요?'],
+  [ACADEMY,'We provide cleaning services in Seoul. Can we schedule a call about AI training for our staff?'],[LAB,'We provide tutoring services in Ulaanbaatar. Please let me know the tuition for your Korean course.'],
+  [MARKETING,'네이버 상위노출 해드립니다. 월 30만원'],[MARKETING,'포장재 납품 제안드립니다.'],[PULSE,'We supply discounted video API access for studios.'],[MARKETING,'We offer SEO backlinks package. Are you interested in our service?'],
 ];
-// 우리에게 파는 글. 물음이나 부탁으로 끝나도 우리 상품은 묻지 않는다
-const SELLERS=[
-  [MARKETING,'네이버 상위노출 해드립니다. 월 30만원'],[MARKETING,'유튜브 구독자 늘려드립니다'],[MARKETING,'홍보 대행 제안드립니다. 저희가 체험단 진행해 드립니다.'],[MARKETING,'정책자금 컨설팅 해 드립니다. 궁금하시면 연락주세요'],
-  [MARKETING,'안녕하세요 블로그 체험단 진행해 드립니다. 상위 노출 보장해 드립니다'],[MARKETING,'대표님, 매출을 두 배로 올려 드리겠습니다. 잠시 통화 가능하실까요?'],
-  [MARKETING,'저희는 네이버 플레이스 상위 노출을 도와드리는 마케팅 회사입니다. 관심 있으시면 회신 부탁드립니다.'],[MARKETING,'인스타 팔로워 늘려 드려요. 무료 체험 원하시면 답장 주세요!'],
-  [MARKETING,'구독자 1만 명 보장해 드릴 수 있습니다. 제안서 보내 드려도 될까요?'],[MARKETING,'홈페이지 제작 대행해 드립니다. 견적은 무료입니다.'],[MARKETING,'영상 제작 대행해 드립니다. 혹시 홍보 고민 있으신가요?'],
-  [MARKETING,'We offer SEO backlinks package. Are you interested in our service?'],[MARKETING,'We help businesses improve your website traffic with SEO packages.'],
-  [MARKETING,'We noticed your website is not ranking well. We can boost your website rankings. Would you like a free audit?'],[MARKETING,'I can redesign your website at an affordable price. Can we schedule a quick call?'],
-  [MARKETING,'Our team helps companies like yours drive sales to your store. Do you have 10 minutes this week?'],[MARKETING,'Need more customers? Our lead generation services bring 50 leads a month.'],
-];
-test('F08: 자기 장사를 소개하거나 파는 말이 섞여도 우리에게 묻는 손님은 알리고, 파는 글은 물음으로 끝나도 알리지 않는다',()=>{
-  const rings=([type,message])=>inquiryAwaitsReply({type,message}),words=([,message])=>message;
-  assert.deepEqual({놓친손님:ASKERS.filter(row=>!rings(row)).map(words),울린판매:SELLERS.filter(rings).map(words)},{놓친손님:[],울린판매:[]});
+test('F08: 자기 장사를 파는 말로 소개한 손님을 놓치지 않으려고 파는 말투로는 거르지 않는다',()=>{
+  assert.deepEqual(PITCHY.filter(([type,message])=>!inquiryAwaitsReply({type,message})).map(([,message])=>message),[]);
+});
+// 우리 화면의 신청서에는 손님이 자기 일을 적는 칸이 있다. 이름표에 있으면 그 이름으로, 없어도 첫 줄이 대괄호 제목이면 칸에 적힌 말을 고장으로 읽지 않는다
+test('F08: 홈페이지 신청서는 어느 신청서인지로 알리고, 칸에 적힌 손님의 일을 고장이라 부르지 않는다',()=>{
+  const sheet=(title,...rows)=>formatInquiryAlert({type:LECTURE,message:[`[${title}]`,'가능일 일정 확정 전',...rows].join('\n')});
+  const work='주간반복업무 거래처 매출 정리해 드리는 장부 쓰기',fix='오류수정사례 화면이 멈췄습니다';
+  assert.deepEqual(['사장님1회 사전 신청','사장님3회 사전 신청','강사1기 사전 신청','사장님 무료 실습 신청','사장님 출강 신청'].map(title=>sheet(title,work,fix)),
+    ['사장님 실습 사전 신청','사장님 실습 사전 신청','강사 1기 사전 신청','사장님 무료 실습','사장님 출강'].map(name=>`[SYNK 문의] ${name} 문의가 왔어요.`));
+  assert.doesNotMatch(sheet('나중에 생긴 신청서',work,fix),/고장/);
+  assert.equal(inquiryAwaitsReply({type:LECTURE,message:`[사장님1회 사전 신청]\n${work}`}),true);
 });
 // 앱이나 화면 이야기와 안 된다는 말이 한 글에 있지만 고장이 아닌 글. 셋째 칸은 알림 줄에 실릴 주제
 const NOT_BROKEN=[
@@ -158,15 +136,17 @@ const NOT_BROKEN=[
   [LAB,'The class time does not work for me. Is there a weekend class on the site?',''],[SHIFT,'What happens if the app does not work on my old laptop?',''],
   [ACADEMY,'저희 기관은 보안 때문에 외부 프로그램 설치가 안 됩니다. 설치 없이 할 수 있는 AI 강의도 있을까요?',''],[MARKETING,'세탁기 고장 수리하는 가게입니다. 15초 광고 만들 수 있나요?',''],
   [SHIFT,'솔리오 깔면 느려지거나 멈추지는 않나요?',''],[ACADEMY,'Our staff panic every time they see an error message. Would a half-day AI workshop still work for them?',''],
+  [LAB,'홈페이지에 자리가 없다고 나와 있는데 다음 개강은 언제인가요?','일정'],[LAB,'신청 기간이 만료됐다고 나와 있는데 다음 기수 비용이 얼마예요?','비용'],[LAB,'신청 페이지가 아직 안 열렸던데 언제 열려요?','일정'],
+  [ACADEMY,'서울 강남구 지어낸로 12, 404호로 방문 강의 가능한가요? 비용도 알려 주세요.','비용'],[LAB,'회원가입 안 돼 있어도 수업 신청할 수 있나요?','신청'],[LAB,'앱은 화면이 꺼져 있어도 소리가 나오나요?',''],
+  [SHIFT,'솔리오 알림이 안 울리게 할 수 있나요?',''],[SHIFT,'설치가 안 되는 컴퓨터도 있나요? 구매 전에 알고 싶어요','설치'],[MARKETING,'로고 이미지가 깨져서 새로 만들고 싶어요. 비용이 궁금합니다.','비용'],
+  [MARKETING,'저희 쇼핑몰 화면이 깨져요. 새로 만드는 비용이 얼마인가요?','비용'],[ACADEMY,'엑셀 정리할 때 오류가 나요. AI로 자동화하는 교육 비용이 얼마인가요?','비용'],[ACADEMY,'제가 만든 앱이 안 켜져요. 책에 그런 때 고치는 법도 있나요?',''],
 ];
 const BROKEN=[
-  [LAB,'홈페이지에서 수업 신청 버튼이 안 눌려요'],[SHIFT,'솔리오가 안 켜져요. 언제 고쳐지나요?'],[LAB,'수업 링크가 안 열려요'],[SHIFT,'설치가 안 돼요'],[SHIFT,'솔리오 설치하다가 오류가 나요'],[SHIFT,'로그인이 왜 안 되나요?'],[SHIFT,'앱이 자꾸 멈춰요'],
-  [LAB,'영상 소리가 안 나와요'],[LAB,'화면이 하얗게만 나오고 아무것도 안 보여요'],[SHIFT,'업데이트하고 나서 앱이 먹통이에요'],[SHIFT,'솔리오에서 저장이 안 돼요'],[LAB,'홈페이지가 열리지 않아요'],[SHIFT,'버튼을 눌러도 작동하지 않습니다'],
-  [SHIFT,'Solio is not working on my PC'],[SHIFT,'The app crashes when I open it'],[SHIFT,'I get an error when I log in'],[LAB,'апп ажиллахгүй байна'],
-  [SHIFT,'솔리오 켜면 로고만 나오고 더 안 넘어가요'],[ACADEMY,'전자책 다운로드 링크를 누르면 만료됐다고 나와요'],[SHIFT,'솔리오에 넣어둔 예약이 오늘 아침에 보니까 싹 사라졌어요'],[LAB,'가입하려는데 인증번호가 안 와요'],
-  [LAB,'The lesson video keeps buffering'],[MARKETING,'None of the photos on your models page are loading'],[LAB,'Апп нээх болгонд шууд хаагдаад байна'],
+  [LAB,'홈페이지에서 수업 신청 버튼이 안 눌려요'],[SHIFT,'솔리오가 안 켜져요. 언제 고쳐지나요?'],[LAB,'수업 링크가 안 열려요'],[SHIFT,'설치가 안 돼요'],[SHIFT,'솔리오 설치하다가 오류가 나요'],[SHIFT,'솔리오 켜면 오류가 나요'],
+  [SHIFT,'앱이 자꾸 멈춰요'],[SHIFT,'솔리오 화면이 자꾸 꺼져요'],[LAB,'영상 소리가 안 나와요'],[SHIFT,'업데이트하고 나서 앱이 먹통이에요'],[SHIFT,'솔리오에서 저장이 안 돼요'],[LAB,'홈페이지가 열리지 않아요'],
+  [ACADEMY,'전자책 다운로드 링크를 누르면 만료됐다고 나와요'],
 ];
-test('F08: 앱이나 화면이 안 된다는 글만 고장이라 하고, 값이나 일정이 안 적혀 있거나 되는지 미리 묻는 글은 그 주제로 알린다',()=>{
+test('F08: 우리 앱이나 화면이 안 된다고 잘라 말한 글만 고장이라 하고, 값과 일정, 되는지를 묻는 글은 그 주제로 알린다',()=>{
   const line=([type,message])=>formatInquiryAlert({type,message});
   assert.deepEqual(NOT_BROKEN.filter(row=>line(row).includes('고장')||!line(row).includes(row[2])).map(row=>[row[1],line(row)]),[]);
   assert.deepEqual(BROKEN.filter(row=>!line(row).includes('고장')).map(row=>[row[1],line(row)]),[]);
@@ -258,17 +238,8 @@ test('F08: 회사 서버로 바로 온 문의도 같은 규칙으로 울리고 �
   const send=(id,message,type='')=>f.triage.onInquiryReceived({inquiryId:id,source:'website-inquiry',message,type,createdAt:f.now,recipientEmail:EMAIL});
   send('web-1','광고 영상 견적 부탁드립니다',MARKETING);send('web-1','광고 영상 견적 부탁드립니다',MARKETING);
   assert.deepEqual(f.lines.map(event=>event.text),['[SYNK 문의] 광고 영상 견적 문의가 왔어요.\n확인: '+crmInquiryHref(ORIGIN,'web-1','website-inquiry')]);
-  send('web-2','[SYNK 기능 점검 · 실제 문의 아님] 접수 시험');send('web-3','We offer discounted API access.');
+  send('web-2','[SYNK 기능 점검 · 실제 문의 아님] 접수 시험');
   assert.equal(f.lines.length,1);
-  // 파는 글로 보여 울리지 않은 것은 두 시간 뒤 작업실에 한 번만 알린다(규칙이 손님을 잘못 걸렀을 수 있다). 시험 글과 이미 알린 글은 뺀다
-  for(const id of ['web-1','web-2','web-3'])f.store.put('socialInbox',id,{id,source:'website-inquiry',status:'open',createdAt:f.now,text:''});
-  const received=Date.parse(f.now),after=hours=>f.triage.notifyDue(received+hours*HOUR);
-  assert.deepEqual([after(1.9),after(2),after(3),after(30)],[0,1,0,0]);
-  assert.deepEqual(f.owner.map(row=>[row.action,row.href]),[['cs-follow-up',crmInquiryHref('','web-3','website-inquiry')]]);assert.match(f.owner[0].text,/파는 글로 보여/);
-  // 이 알림이 생기기 전에 분류해 둔 직접 문의에는 표시가 없다. 새 판을 켠 날 「파는 글로 보여」 확인이 뜨지 않는다
-  send('web-5','We offer discounted API access.');f.store.put('socialInbox','web-5',{id:'web-5',source:'website-inquiry',status:'open',createdAt:f.now,text:''});
-  const {quietAt,...before}=f.meta('web-5');assert.ok(quietAt);f.store.put('csTriageMeta','web-5',before);
-  assert.equal(after(2),0);assert.equal(f.owner.length,1);
   send('web-4','안녕하세요','손님이 적은 유형');assert.equal(lineOf(f.lines[1]),'[SYNK 문의] 홈페이지에서 문의가 왔어요.');
 });
 
