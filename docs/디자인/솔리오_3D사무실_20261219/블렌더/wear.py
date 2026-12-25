@@ -7,6 +7,7 @@ import bpy
 from mathutils import Vector, Matrix, noise
 import lib3d as L
 import friends as FR
+import noya2 as NY
 from lib3d import FRONT
 
 tau = 2 * math.pi
@@ -482,7 +483,7 @@ def nap_ground(f):
     """웅크린 몸의 겉. down(x, y): 위에서 내려 쏜 자리, ring(점, 축, 각도): 축을 둘러싼 자리"""
     body, head = bpy.data.objects['noya_curlbody'], f.parts['skull']
     B1 = L.on_mesh(body).bvh
-    H = Vector((-0.235, -0.165, 0.222))                     # 자는 머리의 자리(office.py의 sleep과 같다)
+    H = Vector(NY.NAP['head'])                               # 자는 머리의 자리
 
     def down(x, y, tilt=0.0):
         d = Vector((0, tilt, -1)).normalized()               # tilt가 크면 앞쪽 옆구리를 본다
@@ -612,7 +613,7 @@ def wear(name, f):
             with Only(f, 'curl'):
                 nap_blanket(f, lin)
             with Only(f, 'sit'):
-              apron(f, around(bpy.data.objects['noya_torso'], (-0.030, -0.020)), 0.712, 0.560, 0.300, (52, 74, 70), 0.014, flare=0.030, fold=0.012, seed=4, corner=0.09, pocket=(0.36, 0.46, 0.78), neck=0.042, strap=0.014, front=math.radians(-22), hang=0.480)
+              apron(f, around(NY.torso(f), (-0.020, 0.012)), 0.600, 0.440, 0.185, (52, 66, 62), 0.014, flare=0.026, fold=0.012, seed=4, corner=0.09, pocket=(0.36, 0.46, 0.78), neck=0.050, strap=0.014, front=math.radians(4), hang=0.270)
         elif c == 'bito':
             kerchief(f, f.head, (0, 0, 0.258), (0.356, 0.318, 0.272), SAGE(), 0.53, -0.18)
         elif c == 'solio':
@@ -632,7 +633,7 @@ def wear(name, f):
             with Only(f, 'curl'):
                 nap_scarf(f, WINE(), L.wool('core_wine', '#743634', scale=9))
             with Only(f, 'sit'):
-              muffler(f, around(bpy.data.objects['noya_torso'], (0.006, 0.005)), 0.764, 0.046, 0.028, WINE(), L.wool('core_wine', '#743634', scale=9), off=0.002, dip=0.022, tail=(0.62, 0.27, 0.04), w=0.025)
+              muffler(f, around(NY.torso(f), (-0.022, 0.018)), 0.640, 0.046, 0.028, WINE(), L.wool('core_wine', '#743634', scale=9), off=-0.010, dip=0.014, tail=(0.62, 0.25, 0.04), w=0.025)
         elif c == 'bito':
             phones(f, f.head, (0, 0.010, 0.258), 0.356, 0.272, ST.wood('Z', ST.SET['walnut']['oak'], 'cup'), L.mat('leather', '#D9C6A4', rough=0.5, spec=0.4, coat=0.1), L.mat('brass', '#D2AC62', rough=0.28, metal=1.0))
         elif c == 'solio':
