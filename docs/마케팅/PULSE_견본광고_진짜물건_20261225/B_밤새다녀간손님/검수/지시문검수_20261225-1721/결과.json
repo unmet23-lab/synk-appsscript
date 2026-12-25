@@ -1,0 +1,194 @@
+{
+ "판본": 2,
+ "판해시": "3e536c621616fac8",
+ "때": "2026-12-25T17:25:02+09:00",
+ "편": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님",
+ "컷표": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\컷표.json",
+ "꾸러미": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.3-astra",
+  "모델들": [
+   "gpt-6.3-astra"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "C1": {
+   "컷들": [
+    "C1"
+   ],
+   "지문": "08bc94c270430616",
+   "판정": "그대로",
+   "흠": [],
+   "고칠것": [],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C1\t0\t시작그림\t0\t정지/C1.png": "3f20cc4b989de05462779928ee9a6454ec3baba3",
+    "C1\t0\t끝그림\t0\t정지/C1_끝.png": "f7c789843b13e431ba1530272e803999beeeff98"
+   }
+  },
+  "C2": {
+   "컷들": [
+    "C2"
+   ],
+   "지문": "af41906a0a5e9f98",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지20",
+    "지21"
+   ],
+   "고칠것": [
+    {
+     "무엇": "윤슬이 걸어오는 첫 박자와 고양이가 발을 떼는 박자 사이가 정확히 0.8초다. 첫 박자를 0.1초로 당겨 발을 다시 대는 동작과 고개를 돌리는 동작에 각각 0.9초를 준다. 컷표 C2 연기도 바꾼다",
+     "고칠문장": "ACTION: From about 0.1 s the young woman walks in from the left edge of the frame toward the cat, her blurred cream coat and grey scarf approaching behind it."
+    },
+    {
+     "무엇": "C3 첫 장에서는 윤슬이 이미 허리를 숙여 화면 왼쪽 유리에 손바닥을 대고 있다. 지금은 C2에서 허리를 숙이기만 하므로 다음 컷에 손이 갑자기 생긴다. 극접 구도 바깥에서 손을 짚는 동작까지 이어 주고 고양이는 C3의 옆얼굴과 발 높이에 닿게 한다. 컷표 C2 연기도 바꾼다",
+     "고칠문장": "ACTION: At about 1.9 s she bends down beside the cat and places her open right palm against the outer glass beyond the left edge of this close-up, with her hand and face remaining outside the frame.\nAROUND: At about 1.9 s the cat turns its muzzle toward the left edge of the frame into a near profile, looks up toward the woman and slides the same paw up the glass until the centre of its pads is level with its eyes, keeping that contact and gaze through the end."
+    },
+    {
+     "무엇": "3.6초 깜빡임은 쓰는 구간 끝 3.0초보다도 늦다. 극접에서 눈이 여러 번 감기거나 고개를 돌리는 박자에 감김이 겹치지 않도록 사용 구간의 깜빡임 수를 명시한다.",
+     "고칠문장": "AROUND: The cat keeps both eyes open throughout the four-second shot, with zero blinks, looking first toward the ledge and then up toward the woman."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C2\t0\t시작그림\t0\t정지/C2.png": "068fc814bea437e4068383c8779f19949e17355c"
+   }
+  },
+  "C3": {
+   "컷들": [
+    "C3"
+   ],
+   "지문": "49cc76e74dddbeb2",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지20",
+    "지21",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "C2에서 고양이가 화면 왼쪽 위를 올려다보며 발을 눈높이까지 올린다. C3 첫 장도 그 자세인데 지시문에는 입과 발의 접촉만 남아 있어 대사 도중 고개나 발이 내려갈 수 있다.",
+     "고칠문장": "ACTION: The cat at the right edge begins with its muzzle in near profile toward the left edge of the frame, looking up at the woman, the centre of its raised paw pads level with its eyes, and keeps looking at her through its short answer."
+    },
+    {
+     "무엇": "대사는 8음절을 1.3초에 말하므로 초당 약 6.15음절로 셈은 맞는다. 다만 실제 발화가 초당 3~4음절로 늘어나면 3.1~3.8초에 끝나는데, 2.6초에 고양이의 대답을 고정하면 말이 겹치거나 3.6초에 대답이 잘린다. 대답과 미소는 실제 마지막 음절에 묶고 받은 판에서 대답이 끝나는 지점을 재어 사용 구간을 정한다. 컷표 C3 연기·out·소리도 바꾼다",
+     "고칠문장": "ACTION: At about 1.1 s the young woman just left of centre turns her chin slightly toward the cat at screen right and says the Korean line in one breath at about 6.2 syllables per second, aiming to finish at 2.4 s. The cat keeps its mouth closed until her actual last syllable. Immediately after that syllable the cat opens and closes its mouth once for one short meow, while her lips close, her smile begins and her eyes return to the middle of the window ledge."
+    },
+    {
+     "무엇": "4.6초 깜빡임은 현재 쓰는 구간 밖이다. 대사가 늘어져 사용 구간을 뒤로 옮기면 대답과 미소가 나오는 자리에 깜빡임이 겹칠 수 있다.",
+     "고칠문장": "ACTION: She keeps her eyes open with zero blinks through her line, the cat's answer and the following smile."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C3\t0\t시작그림\t0\t정지/C3.png": "202bd5919d98722c4e3d67d39face3a1053b6f1d"
+   }
+  },
+  "C4": {
+   "컷들": [
+    "C4"
+   ],
+   "지문": "5f40df7dfc5dae31",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지12"
+   ],
+   "고칠것": [
+    {
+     "무엇": "0.2초, 1.0초, 1.8초의 간격이 모두 정확히 0.8초다. 고쳐 쥠과 멈칫함이 한 동작으로 뭉개지면 처음부터 닦기만 하는 손이 된다. 0.1초, 1.0초, 1.9초로 벌리면 마지막 박자도 사용 구간 끝보다 1초 앞선다. 컷표 C4 연기도 바꾼다",
+     "고칠문장": "ACTION: At about 0.1 s his fingertips gather a small fold of cloth into his palm. At about 1.0 s his hand shifts slightly toward the left edge of the frame and hesitates. At about 1.9 s his palm presses the cloth firmly against the glass and starts a short leftward stroke."
+    },
+    {
+     "무엇": "C5 첫 장의 천은 오른쪽 위에서 발자국 두 개의 바로 위에 있다. C4에서 손자국 쪽으로 먼저 옮긴 뒤 다시 손바닥 반 폭을 닦으면 그 자리보다 왼쪽으로 넘어갈 수 있다. 두 이동을 합친 거리와 마지막 천의 위치를 고정한다.",
+     "고칠문장": "ACTION: Across both leftward movements together his hand travels no more than half a palm's width, ending with the cloth pressed against the upper-right part of the pane, its lower fold immediately above the two paw prints and its fingers pointing diagonally toward the upper left of the frame."
+    },
+    {
+     "무엇": "C5에서는 안쪽 김을 닦아도 바깥 손자국이 남는다. C4에서는 자국이 유리 어느 면에 있는지 빠져 있어 짧게 닦는 순간 자국과 김이 함께 번질 수 있다.",
+     "고칠문장": "PHYSICS: The hand print and the paw prints are on the outer face of the pane, while the grey cloth touches only the condensation on the inner face. The cloth stays above the prints and covers the entire small patch it clears."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C4\t0\t시작그림\t0\t정지/C4.png": "60d27c713cc5a4e283f8c0977bd4f43fbabc313d"
+   },
+   "새흠": [
+    {
+     "무엇": "C4 시작 그림의 아래쪽 발자국은 길게 흘러내린 얼룩이고 C5 시작 그림에서는 발가락 네 개가 또렷한 별도 자국이다. 두 그림 모두 자국의 모양을 고정하므로 앵글 전환 때 자국이 새로 찍힌 것처럼 바뀐다. C5의 두 발자국을 기준으로 C4 시작 그림의 아래쪽 자국 형태를 맞춘다.",
+     "고칠문장": "PHYSICS: The two paw prints retain the same four toe marks and central pad shapes throughout, with the lower print slightly farther toward the right edge of the frame."
+    }
+   ]
+  },
+  "C5": {
+   "컷들": [
+    "C5"
+   ],
+   "지문": "4369c4d64d77076c",
+   "판정": "나눔",
+   "흠": [
+    "지3",
+    "지5",
+    "지9",
+    "지12",
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "한 판에 왼쪽 끝까지 닦기, 아래로 내려 되돌아 닦기, 팔 전체 퇴장, 손님 넷과 고양이 공개, 바깥 손자국 보존과 발자국 소실까지 묶였다. 특히 쓰는 구간은 2.0~2.9초라 첫 획이 잘리고 퇴장이 늦으면 C5b 첫 장에 팔이 한 장 만에 사라진다. 컷표에서 C5를 두 판으로 나눈다. 첫 판은 C5.png에서 출발해 천이 왼쪽 창틀에 닿고 윗부분만 닦인 중간 그림에서 끝낸다. 둘째 판은 그 그림에서 출발해 한 뼘 아래로 내려 오른쪽으로 닦고 손과 천과 소매가 모두 빠진 C5_중간.png에서 끝낸다. 두 판 모두 같은 고정 구도를 쓰고 첫 판의 마지막 자세를 둘째 판 첫 자세로 공유한다. 컷표 C5 판 구성·연기·둘레·in·out·소리도 바꾼다",
+     "고칠문장": "ACTION: At about 0.3 s the owner continues the leftward stroke from the upper right until the unfolded edge of the cloth reaches the left upright, ending with the hand still pressing the cloth against the glass.\nACTION: Starting at the left upright, at about 0.3 s the owner lowers the cloth by one handspan and wipes toward the right edge. At about 1.4 s he lifts the cloth from the inner face of the pane and withdraws his hand, cloth and entire sleeve together beyond the right edge, leaving the woman looking down with both hands lowered."
+    },
+    {
+     "무엇": "첫 장의 천 높이와 한 뼘 아래로 내리는 거리만으로는 끝 그림처럼 유리 중앙 대부분이 걷히는 경로가 분명하지 않다. 특히 첫 획이 오른쪽 창틀까지 닦고 아래쪽 김은 남기는 경계를 중간 그림에서 확정해야 한다.",
+     "고칠문장": "PHYSICS: The first stroke clears only the upper band down to the lower edge of the cloth. The return stroke overlaps that band and the unfolded lower edge of the cloth traces the lower boundary of the clear opening in the final frame. Condensation disappears only under the moving cloth, leaving the upper and lower strips intact."
+    },
+    {
+     "무엇": "맨 오른쪽 할머니가 가리키는 검지는 끝 그림에서 화면 왼쪽을 향해 옆으로 보인다. 손의 보이는 면을 정하지 않으면 손등을 정면으로 내밀거나 다른 손가락을 세우는 모습으로 바뀔 수 있다.",
+     "고칠문장": "AROUND: As the cloth reveals the older woman at the far right, she points toward the left side of the frame with her index finger seen in side view, her thumb visible beside the curled fingers, matching the pointing hand in the final frame."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C5\t0\t시작그림\t0\t정지/C5.png": "e13f9ec82c1eca3f4696887fc6d025cffcc17773",
+    "C5\t0\t끝그림\t0\t정지/C5_중간.png": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+   }
+  },
+  "C5b": {
+   "컷들": [
+    "C5b"
+   ],
+   "지문": "404dd63f0ac13e99",
+   "판정": "시험 먼저",
+   "흠": [
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "시작 그림의 옅은 손자국과 끝 그림의 오른손은 화면 왼쪽에 있고 엄지 방향도 맞는다. 다만 손을 들어 자국 중심에 정확히 포개는 동시에 눈을 들고 웃어야 한다. 손자국이 손으로 변하거나 손이 닿기 전에 녹아 없어지는지, 손바닥이 유리에서 미끄러지는지, 뒤의 세 손님과 고양이가 그대로 이어지는지 480p 한 판으로 먼저 본다. 특히 C5에서 팔이 빠진 직후와 C5b 사용 시작 1.1초의 손 높이를 대조해 손을 들어 올리는 과정이 잘리지 않는지도 확인한다.",
+     "고칠문장": ""
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C5b\t0\t시작그림\t0\t정지/C5_중간.png": "32c6521f2bbec4f86bbf3903b891c09f81db06a5",
+    "C5b\t0\t끝그림\t0\t정지/C5_끝.png": "7fb56217d0b4cac1409c315311d4104cb5f62abe"
+   }
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "그대로": 1,
+  "고침": 3,
+  "나눔": 1,
+  "시험 먼저": 1,
+  "새흠": 1
+ }
+}
