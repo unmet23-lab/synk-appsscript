@@ -9,13 +9,18 @@ import { libraryBox, closeBox, recordActs } from './solio-work-records.mjs';
 import { supplyBox, supplyActions } from './solio-work-supply.mjs';
 
 const SETS = Object.freeze({
-  prices: { name: '가격표', unit: '개', id: r => r.item, keys: '품목, 단가', hint: '딸기 케이크 1호 42,000원', lead: '적어 두면 문의를 읽을 때 품목과 가격을 저절로 채웁니다.', line: r => [r.item, won(r.price)] },
+  prices: { name: '가격표', unit: '개', id: r => r.item, keys: '품목, 단가', hint: '딸기 케이크 1호 42,000원', lead: '적어 두면 문의를 읽을 때 품목과 가격을 저절로 채웁니다.', mend: '한 줄에 상품 하나만 두고, 「쿠키: 2,500원」처럼 이름 뒤에 쌍점을 찍어 다시 읽어 주세요.', line: r => [r.item, won(r.price)] },
   bookings: { name: '예약', unit: '건', id: r => r.id, keys: '예약번호, 품목, 날짜, 시각, 수량, 금액', hint: 'R01, 딸기 케이크 1호, 2027-02-03, 15:00, 1, 42000', lead: '다른 곳에서 이미 받은 예약입니다. 넣어 두면 같은 시각에 겹쳐 받지 않습니다.', line: (r, t) => [`${orderName(r)}, ${whenKo(r, t)}`, r.amount == null ? '' : won(r.amount)] },
   stock: { name: '재고', unit: '가지', id: r => r.재료, keys: '재료, 현재고, 단위', hint: '크림, 500, g', lead: '내일 준비할 때 모자란 재료를 알려 드립니다.', line: r => [r.재료, `${r.현재고}${r.단위}`] },
 });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /* 이름이 같은 줄. 본체도 띄어쓰기와 대소문자를 빼고 견준다 */
 const plain = s => s.normalize('NFKC').toLowerCase().replace(/\s/g, '');
+/* 0.6.38까지는 「미니소반 ₩12,500」을 첫 쉼표에서 잘라 「미니소반 ₩12」 500원으로 저장했다. 옛 줄이 새로 읽은 값의 쉼표 자리에서 잘린 것인지 본다. 「케이크 1」 35,000원은 「케이크」 135,000원에서 잘린 것이 아니다 */
+const tornFrom = (r, old) => {
+  const [head, ...rest] = num(r.price).split(','), item = old.item.trim();
+  return rest.length > 0 && num(old.price) === rest.join(',') && item.endsWith(head) && plain(item.slice(0, -head.length).replace(/[\s·=|/₩\\→⇒–—.-]+$/, '')) === plain(r.item);
+};
 const cardOf = (c, key) => (c.data?.cards || []).find(x => `card:${x.id}` === key && !x.open);
 
 /* ── 목록 ── */
@@ -255,11 +260,12 @@ async function readSet(c, kind) {
     const { response } = await c.daily('setup', { op: 'preview', kind, text });
     const added = response.rows.filter(r => !f.rows.some(y => same(y.r, r))), name = r => plain(SETS[kind].id(r));
     // 재고처럼 날마다 고쳐 적는 것은 새로 읽은 줄이 앞의 줄을 대신한다. 둘 다 두면 이름이 겹쳐 저장되지 않는다
-    const rest = f.rows.filter(y => !added.some(r => name(r) === name(y.r))), swapped = f.rows.length - rest.length;
+    const miscut = y => kind === 'prices' && !response.rows.some(r => same(r, y.r)) && response.rows.some(r => tornFrom(r, y.r));
+    const rest = f.rows.filter(y => !miscut(y) && !added.some(r => name(r) === name(y.r))), swapped = f.rows.length - rest.length;
     f.rows = [...rest, ...added.map(r => ({ r, on: true }))];
     for (const y of f.rows) if (response.rows.some(r => same(r, y.r))) y.on = true;
     f.bad = response.errors.length > 0;
-    f.said = `${num(response.rows.length)}줄을 읽었습니다.${swapped ? ` 이미 있던 ${josa(`${num(swapped)}${SETS[kind].unit}`, '은/는')} 새로 읽은 값으로 바꿨습니다.` : ''}${f.bad ? ` ${response.errors.map(num).join(', ')}번째 줄은 읽지 못했습니다. 고쳐서 다시 읽어 주세요.` : ' 맞는지 보고 저장해 주세요.'}`;
+    f.said = `${num(response.rows.length)}줄을 읽었습니다.${swapped ? ` 이미 있던 ${josa(`${num(swapped)}${SETS[kind].unit}`, '은/는')} 새로 읽은 값으로 바꿨습니다.` : ''}${f.bad ? ` ${response.errors.map(num).join(', ')}번째 줄은 읽지 못했습니다. ${SETS[kind].mend || '고쳐서 다시 읽어 주세요.'}` : ' 맞는지 보고 저장해 주세요.'}`;
     // 읽는 동안 더 적은 글은 지우지 않고, 읽은 글 가운데 못 읽은 줄만 앞에 남긴다
     const left = f.bad ? text.normalize('NFKC').split(/\r?\n/).filter((_, i) => response.errors.includes(i + 1)).join('\n') : '';
     f.text = f.text === text ? left : [left, f.text.startsWith(text) ? f.text.slice(text.length).replace(/^\r?\n/, '') : f.text].filter(Boolean).join('\n');
