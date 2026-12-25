@@ -301,7 +301,8 @@ main{position:absolute;inset:var(--told,0px) 0 0;z-index:2;pointer-events:none}
 .app[data-low] .yes{margin-top:8px}
 .app[data-low] .yes a{padding:5px 0}
 .app[data-low] .act:not(.foot){margin-top:10px}
-.app[data-low] .v-sent{justify-content:space-between}
+.app[data-low] .v-sent{justify-content:space-between;padding-top:62px}
+.app[data-low] .row{min-height:56px}
 /* 이만큼 낮은 첫 화면에는 제목과 한 문장, 단추만 남긴다 */
 .app[data-low] .v-open :is(.picks,.made),.app[data-low][data-view=open] .stage{display:none}
 /* 가로로 누인 휴대폰 */
@@ -319,7 +320,8 @@ main{position:absolute;inset:var(--told,0px) 0 0;z-index:2;pointer-events:none}
   .start-row{height:54px}.start-row input{font-size:19px;padding:0 16px}.start .fact{margin-bottom:10px}
   .legs,.card>.note{display:none}
   .foot{height:68px}
-  .row{min-height:52px}.row span{display:none}.row b{width:auto;font-size:19px}.after .fact{font-size:14px;margin-bottom:10px}
+  .v-sent{gap:14px}.v-sent .big{font-size:30px}
+  .row{min-height:46px}.row span{display:none}.row b{width:auto;font-size:19px}.after .fact{font-size:14px;margin-bottom:10px}
   .lead{margin-top:6px;font-size:15px}.yes{margin-top:8px;font-size:15px}.yes label{min-height:44px}
   .made{bottom:8px;font-size:12px}
 }
