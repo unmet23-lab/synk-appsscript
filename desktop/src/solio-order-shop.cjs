@@ -106,30 +106,38 @@ function priceRows(canon){
     const core=name=>name.replace(/(?<=\d),(?=\d{3}(?!\d))/g,'').replace(/\s*\([^()]*\)/g,'').replace(/(?<=\d\s?호)(?:\s*(?:\d[\d.~-]*\s*(?:cm|센[치티](?:미터)?|인분|인용|인|명)|사이즈|크기|짜리))+$/i,'').trim();
     const tail=name=>SIZED.exec(' '+core(name))?.[0]||'',kind=name=>tail(name).replace(/[\s\d]/g,'').replace(/^[특대중소]형?$/,'중');
     const size=v=>!!v.item&&bare(core(v.item))&&!/^(?:미니|도시락)$/.test(flat(core(v.item))),aside=v=>RULE.test(v.line)||INCLUDED.test(v.line)||/추가금/.test(v.line),own=v=>!!v.item&&!size(v)&&!aside(v);
-    // 값이 없는 줄의 꾸밈(「★ 앙금 케이크 가격 ★」, 「딸기 케이크 (당일 제작)」)을 걷은 말이 파는 이름이거나 그 앞에 꾸미는 말을 더한 것(「수제 앙금 케이크」)이면 제목이다
+    // 「수제 케이크」나 「원하시는 케이크」는 어느 케이크나 가리키는 말이라 크기만 적은 것과 같다
+    const any=name=>/^(?:(?:수제|주문|제작|맞춤|커스텀|디자인|레터링|당일|생일|기념일|예약|홀|일반|기본|모든|전체|우리|저희|가게|매장|각종|인기|추천|대표|아래|해당)+|.*[는한된운던])?케이크$/.test(name);
+    const is=s=>{const name=flat(s);return goods.some(g=>name===g||name.endsWith(g)&&name.length-g.length<9&&!(g==='케이크'&&any(name)))||/^(?:\d단|[가-힣a-z]){1,14}케이크$/i.test(name)&&!any(name);};
+    // 값이 없는 줄의 꾸밈과 번호(「★ 앙금 케이크 가격 ★」, 「1) 딸기 케이크 (당일 제작)」)를 걷은 말이 파는 이름이거나 그 앞에 꾸미는 말을 더한 것(「수제 앙금 케이크」)이면 제목이다. 상품 칸에 없어도 케이크의 이름이면 제목으로 본다.
+    // 이름을 여럿 적은 제목(「앙금 케이크, 초코 케이크」, 「딸기, 초코 케이크」)은 저마다의 제목이다
     const titled=line=>{
-      const title=line.replace(/\([^()]*\)/g,' ').replace(/^[^가-힣a-z\d]+|[^가-힣a-z\d]+$/gi,'').replace(/(?:\s*(?:(?:사이즈|크기|호수)별|가격표?|안내|메뉴판?|종류))+$/,'').trim(),name=flat(title);
-      // 「수제 케이크」는 어느 케이크나 가리키는 말이라 크기만 적은 것과 같다
-      return goods.some(g=>name===g||name.endsWith(g)&&name.length-g.length<9&&!(g==='케이크'&&/^(?:수제|주문|제작|맞춤|커스텀|디자인|레터링|당일|생일|기념일|예약|홀|일반|기본|모든|전체)+$/.test(name.slice(0,-3))))?title:'';
+      const sold=s=>goods.includes(flat(s)),neat=s=>s.replace(/^[^가-힣a-z\d]+|[^가-힣a-z\d]+$/gi,'').replace(/(?:\s*(?:(?:사이즈|크기|호수)별|가격표?|안내|메뉴판?|종류))+$/,'').trim(),whole=neat(line.replace(/\([^()]*\)/g,' '));
+      const title=sold(whole)?whole:neat(whole.replace(/^(?:(?:\d{1,2}|[a-z]|[가나다라마바사])\s*[.):\]]\s*|\d{1,2}(?=[가-힣])(?!\d*(?:단|층|인|호|구|번|개|장|주|일|월|시)))/i,''));
+      const parts=sold(title)?[title]:title.split(/\s*[,/&+·•|]\s*|(?<=케이크)(?:이?랑|와|하고)\s+|\s+(?:및|와|과)\s+/).filter(Boolean),cake=/케이크$/.test(flat(parts.at(-1)||''));
+      if(parts.length<2)return is(title)?[title]:[];
+      const names=parts.map(s=>is(s)?s:cake&&is(s+' 케이크')?s+' 케이크':'');
+      return names.every(Boolean)?names:[];
     };
-    // 제목은 아니어도 한 상품만 짚은 줄(「앙금 케이크는 예약 필수」) 아래의 크기는 그 상품의 것일 수 있다
-    const about=line=>goods.filter(g=>g.length>1&&g!=='케이크'&&!bare(g)&&flat(line).includes(g)).length===1;
+    // 제목은 아니어도 한 상품만 짚은 줄(「앙금 케이크는 예약 필수」) 아래의 크기는 그 상품의 것일 수 있고, 빼라는 말(「앙금 케이크, 초코 케이크 제외」) 아래도 어느 것인지 모른다
+    const about=line=>{const n=new Set([...goods.filter(g=>g.length>1&&g!=='케이크'&&!bare(g)&&flat(line).includes(g)),...[...line.matchAll(/[가-힣a-z]{1,10}\s?케이크/gi)].map(m=>flat(m[0])).filter(name=>!any(name)&&!goods.some(g=>g!=='케이크'&&name.endsWith(g)))]).size;return n===1||n>1&&/제외|빼고|말고/.test(line);};
     // 값까지 적었는데 읽지 못한 줄(「앙금 케이크 1호 58,000원부터」)에서 이름 뒤에 적힌 크기의 단위
     const missed=v=>v.item||aside(v)?[]:[...v.line.matchAll(new RegExp('[가-힣a-z)]\\s*\\d{1,4}\\s*('+UNIT+')(?![가-힣a-z])','gi'))].map(m=>kind('이름 1'+m[1]));
     // 「딸기 케이크 42,000원」 아래의 「2호 52,000원」은 그 케이크다. 1호부터 적었으면 윗줄(「조각 케이크 7,000원」)과 따로 파는 것이다
     const next=(last,v)=>tail(last.item)?grows({name:core(last.item),price:last.price},{name:core(v.item),price:v.price}):/^(?:[2-9]|\d\d)호$/.test(flat(core(v.item)))&&v.price>last.price;
-    let base=listed.length===1&&!rows.some(own)?products[0].replace(/[\s,、/]+$/,''):'',last=null,runs=0,loose=false,vague=false;
-    const out=rows.map(v=>{
-      if(aside(v))return v;
+    let bases=listed.length===1&&!rows.some(own)?[products[0].replace(/[\s,、/]+$/,'')]:[],last=null,runs=0,loose=false,vague=false;
+    const out=rows.flatMap(v=>{
+      if(aside(v))return [v];
       if(!size(v)){
-        base=v.item?tail(v.item)||/케이크$/.test(flat(core(v.item)))?core(v.item).replace(SIZED,''):'':titled(v.line);last=v.item?v:null;loose=false;vague=!v.item&&!base&&about(v.line);return v;
+        const names=v.item?tail(v.item)||/케이크$/.test(flat(core(v.item)))?[core(v.item).replace(SIZED,'')]:[]:titled(v.line);
+        bases=names;last=v.item?v:null;loose=false;vague=!v.item&&!names.length&&about(v.line);return [v];
       }
-      if(base&&(!last||next(last,v))&&!other(base,flat(core(v.item)))){
-        const item=base+' '+v.item;
-        return last={line:item+' '+v.price.toLocaleString('ko-KR')+'원',item,price:v.price};
+      if(bases.length&&(!last||next(last,v))&&!bases.some(b=>other(b,flat(core(v.item))))){
+        const made=bases.map(b=>({line:b+' '+v.item+' '+v.price.toLocaleString('ko-KR')+'원',item:b+' '+v.item,price:v.price}));
+        last=made[0];return made;
       }
-      base='';if(vague)return {line:v.line};
-      runs+=!loose;loose=true;return v;
+      bases=[];if(vague)return [{line:v.line}];
+      runs+=!loose;loose=true;return [v];
     });
     const kinds=[...out.filter(own).map(v=>kind(v.item)),...out.flatMap(missed)];
     // 「10개 25,000원」은 다른 상품을 시킨 수에도 걸린다
@@ -175,9 +183,11 @@ const validDay=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&n
 const validTime=s=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 const minute=(date,time)=>Date.parse(date+'T'+time+':00Z')/60000;
 const oddQuantity=/(?:[-−–—~～∼〜‐―]\s*\d+|\d+[.,]\d+)\s*(?:개|판)|(?:개|판)\s*(?:반|에서|내지|또는|혹은|이?나\s*(?:\d|한|두|세|네|다섯))|(?:\d+|한|두|세|네|다섯)\s*(?:에서|내지|또는|혹은|이?나|[-−–—~～∼〜‐―])\s*(?:\d+|한|두|세|네|다섯)\s*(?:개|판)/;
-// 날짜 바로 앞이나 뒤에 함께 적은 요일(「12/30(수)」, 「토요일 1/2」)
+// 날짜 바로 뒤나 앞에 함께 적은 요일(「12/30(수)」, 「12월 30일, 수요일」, 「12/30 수 오후 3시」, 「토요일(1/2)」). 앞뒤에 다 있으면 뒤의 것이 그 날짜의 요일이다(「행사는 토요일, 12/30 수요일에 찾을게요」)
 function dayName(text,[,,m,d]){
-  const at='(?<!\\d)0?'+m+'\\s*(?:월|[./-])\\s*0?'+d+'(?!\\d)(?:\\s*일)?\\.?',found=new RegExp(at+'\\s*(?:\\(\\s*([월화수목금토일])(?:요일|욜)?\\s*\\)|([월화수목금토일])(?:요일|욜))|([월화수목금토일])(?:요일|욜)[\\s,]*'+at).exec(text);
+  const at='(?<!\\d)0?'+m+'\\s*(?:월|[./-])\\s*0?'+d+'(?!\\d)(?:\\s*일)?\\.?',day='([월화수목금토일])',gap='[ \\t,]*';
+  const found=new RegExp(at+'(?:[이은는]|이[고라])?'+gap+'(?:(?:이번|다음|오는|돌아오는)[ \\t]?주?[ \\t]*)?(?:\\([ \\t]*'+day+'(?:요일|욜)?[ \\t]*\\)|'+day+'(?:요일|욜)|(?<=[ \\t,])([월화수목금토])(?='+gap+'(?:오[전후]|아침|점심|낮|저녁|밤|\\d{1,2}[ \\t]*(?:시|:)|에(?![가-힣])|까지|$)))','m').exec(text)||
+    new RegExp('(?:\\([ \\t]*'+day+'(?:요일|욜)?[ \\t]*\\)|'+day+'(?:요일|욜))인?'+gap+'\\(?[ \\t]*'+at).exec(text);
   return found&&(found[1]||found[2]||found[3]);
 }
 function calendar(f,today,text=''){
@@ -191,7 +201,7 @@ function calendar(f,today,text=''){
   }
   const hour=t&&(t[1]?Number(t[2])%12+(/저녁|오후|낮/.test(t[1])?12:0):+t[2]);
   const doubtful=t&&t[1]&&(+t[2]<1||+t[2]>12||/낮|저녁/.test(t[1])&&+t[2]>=10&&+t[2]!==12||
-    /아침|저녁/.test(t[1])&&+t[2]===12);
+    /오전|아침|저녁/.test(t[1])&&+t[2]===12);
   return {date,clash,time:t&&!doubtful?pad(hour)+':'+pad(t[3]||0):''};
 }
 function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=canon.orderRules}={}){

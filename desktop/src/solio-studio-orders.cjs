@@ -4,7 +4,7 @@ const {randomBytes}=require('node:crypto');
 const {validDay,minute,shopNote,savedRule,priceRows,feeNames}=require('./solio-order-shop.cjs');
 const {weekOf,daysFor,variesOf,restDays,onDate,sells,dayOnly}=require('./solio-shop-days.cjs');
 const {capacity}=require('./solio-order-desk.cjs');
-const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
+const {cakeNote,stripUnitQuestions,BEFORE}=require('./solio-cake-inquiry.cjs');
 const {asks,spoken,unstamped}=require('./solio-studio-asks.cjs');
 const {askedCount,mark}=require('./solio-studio-counts.cjs');
 const {choose}=require('./solio-studio-items.cjs');
@@ -72,7 +72,7 @@ function parse(ctx,raw,previous,cycleDate){
   const [match,y,m,d]=text.match(/\b(20\d\d)[./-](\d\d?)[./-](\d\d?)(?!\d)/)||[];
   // 위에서 읽고 비워 둔 날짜와 「10:30 전에」 같은 시각을 여기서 되살리지 않는다
   const iso=match&&!info?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'',noted=validDay(info?.date)?coming(info,ctx.today):'';
-  const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\s*(?:이전|전)(?:에|까지|으?로|이?[요면나]|\s|$))/g)];
+  const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)].filter(m=>!BEFORE.test(text.slice(m.index+m[0].length).slice(0,24)));
   // 「3:30」은 새벽이 아니라 오후일 때가 많다. 여덟 시부터만 적힌 그대로 읽고, 그 앞은 비워 두어 확인을 받는다
   const time=times.length===1&&+times[0][1]>7&&!/오전|오후|\d\s*시(?!간)/.test(text)?times[0][0].padStart(5,'0'):'';
   if(previous&&!stop){
