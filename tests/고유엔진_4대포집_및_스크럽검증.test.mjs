@@ -15,7 +15,6 @@ import { 대조하기 } from '../tools/현지어대조.js';
 import { tier4Reader } from '../tools/lib/tier4-read.mjs';
 import { example, extractionSql, multiEngineExtractionSql, rehearseMultiEngine } from '../tools/결정론리허설.mjs';
 import { 적재 } from '../tools/SHIFT적재분류.js';
-import { main as autonomy } from '../tools/오리진자율엔진.mjs';
 import capture from '../tools/lib/고유학습포집.js';
 import { sovereignInput } from '../tools/lib/판단모델연결.js';
 import { 포집올리기전검사판정 } from '../tools/올리기전검사.js';
@@ -208,21 +207,6 @@ test('구형 사내 검수만 닫힌 항목으로 복원하고 새 판정과 특
   assert.match(multiEngineExtractionSql, /old_review and not has_human and not \(action \? 'verdict'\)/);
 });
 
-test('빈 발의도 한국 시각 오전과 오후가 서로 다른 원장 행으로 남는다', async t => {
-  const { dir, spoolDir, records } = fixture(t);
-  const env = { SYNK_ORIGIN_AUTONOMY_LEDGER: path.join(dir, 'ledger.json') };
-  for (const hour of ['06', '18']) {
-    assert.equal(await autonomy(['돌리기', '--json'], {
-      repo: dir, spoolDir, env, now: Date.parse(day + 'T' + hour + ':00:00+09:00'), log() {},
-    }), 0);
-  }
-  const rows = records();
-  assert.equal(rows.length, 2);
-  assert.deepEqual(rows.map(r => r.seed).sort(), ['am', 'pm'].map(slot => `motif:origin_autonomy:${day}:${slot}:${sha('[]')}`));
-  assert.ok(rows.every(r => r.chosenAction.route === 'idle_no_proposal'));
-  assert.equal(new Set(rows.map(r => recordToRpcCalls(r)[0].args.p_trace_id)).size, 2);
-});
-
 test('공모 판정과 수동 제외는 닫힌 범주와 결과만 남기고 제목에서 만든 시드도 감춘다', async t => {
   const { dir, spoolDir, records, read } = fixture(t);
   const { 자격확인, 수동제외, 열쇠, 판정읽기 } = createRequire(import.meta.url)('../tools/lib/contest-eligibility.cjs');
@@ -288,7 +272,7 @@ test('공모 판정과 수동 제외는 닫힌 범주와 결과만 남기고 제
   assert.equal(수동제외(dir, k, '새 사유').status, '안 됨');
 });
 
-test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 시그니처와 적격 건수', async t => {
+test('세 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 시그니처와 적격 건수', async t => {
   if (process.env.SYNK_CORTEX_NATIVE === 'require') {
     const pin = verifyPinnedBinary();
     assert.ok(pin.available, pin.reason);
@@ -309,21 +293,12 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
   const study = createSyntheticPhase0Study();
   study.participants[0].note = 'private-participant';
   score(dir, spoolDir, study);
-  const input = path.join(dir, 'cards.json');
-  fs.writeFileSync(input, JSON.stringify({ cards: [{ cycle: 'DEPT_UPGRADE', dept: 'SHIFT', size: '큼', title: '비공개 제안' }] }));
-  const env = { SYNK_ORIGIN_AUTONOMY_LEDGER: path.join(dir, 'ledger.json') };
-  const args = ['돌리기', '--입력', input, '--json'];
-  let cycle;
-  const opts = { spoolDir, repo: dir, env, now: Date.parse(day + 'T03:00:00Z'), log: s => { cycle = JSON.parse(s); } };
-  await autonomy([...args, '--드라이런'], opts);
-  await autonomy(args, { ...opts, env: { ...env, SYNK_ORIGIN_AUTONOMY_V3: 'off' } });
-  assert.equal(await autonomy(args, opts), 0);
   await capture.flushLearningCaptures();
   const rows = records();
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 3);
   const text = read();
   for (const raw of [line.id, line.원문, line.번역, '다른 문장', signal.제목, signal.작성자, signal.원천id, signal.url,
-    'AI 작업 책상', 'private-participant', study.participants[0].participant_id, '비공개 제안', dir]) assert.ok(!text.includes(raw));
+    'AI 작업 책상', 'private-participant', study.participants[0].participant_id, dir]) assert.ok(!text.includes(raw));
   const bySource = Object.fromEntries(rows.map(r => [r.source, r]));
   const local = bySource.locale_grammar_prefilter, triage = bySource.shift_signal_triage;
   assert.deepEqual(local.stateSnapshot, { lang: 'en', totalLines: 2, l0FailedCount: 1 });
@@ -336,9 +311,6 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
   assert.deepEqual(bySource.motif_phase0_eval.chosenAction, { verdict: 'pass_all_gates', failedGateCount: 0 });
   const inputSha256 = sha(fs.readFileSync(path.join(dir, 'study.json'), 'utf8'));
   assert.equal(bySource.motif_phase0_eval.seed, 'motif:phase0_eval:' + sha(JSON.stringify({ inputSha256, pass: true, failed: [] })));
-  assert.deepEqual(bySource.origin_autonomy_v3.chosenAction, { route: 'require_owner_approval', admittedCount: 0, approvalRequiredCount: 1 });
-  assert.equal(bySource.origin_autonomy_v3.seed, 'motif:origin_autonomy:' + day + ':pm:' + sha(JSON.stringify(
-    cycle.decisions.map(d => [d.cycle, d.status, d.ledger_key || '']))));
   function checkTrace(args, row) {
     assert.equal(args.p_task_signature, row.taskSignature);
     const payload = [
@@ -347,7 +319,7 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
     ].join(':');
     assert.equal(inspectCanonicalPayload(payload, 'TRACE'), 'SCRUBBED_VERIFIED', row.source);
   }
-  await t.test('네 포집기의 실제 스풀을 드레인 인수로 변환해 c20 TRACE로 조립하면 모두 통과한다', () => {
+  await t.test('세 포집기의 실제 스풀을 드레인 인수로 변환해 c20 TRACE로 조립하면 모두 통과한다', () => {
     for (const row of rows) {
       const calls = recordToRpcCalls(row, { salt: 'a'.repeat(64) });
       assert.deepEqual(calls.map(c => c.rpc), ['system_ingest_internal_trace']);
@@ -381,12 +353,12 @@ test('네 포집기의 원문 비노출, 드레인 변환, 네 엔진의 정식 
   }
   const scan = weekly.scanSpool(spoolDir);
   if (process.env.SYNK_CORTEX_NATIVE === 'require') assert.equal(scan.engine, 'rust');
-  assert.equal(scan.records.active, 7);
+  assert.equal(scan.records.active, 6);
   assert.equal(scan.unreadableLines, 0);
   for (const [engine, signatures] of Object.entries({
     'SYNK-Taste-1': ['taste.pairwise.vote', 'taste.goreusim.image'],
     'SYNK-Fluency-1': ['fluency.locale_prefilter.verdict'],
-    'SYNK-Motif-Policy-1': ['motif.shift_triage.verdict', 'motif.phase0_eval.verdict', 'motif.origin_autonomy.cycle'],
+    'SYNK-Motif-Policy-1': ['motif.shift_triage.verdict', 'motif.phase0_eval.verdict'],
     'SYNK-Guard-1': ['guard.review.p1_resolved'],
   })) {
     const e = scan.engines[engine];
@@ -878,7 +850,7 @@ test('SHIFT는 빈 입력, 같은 파일과 이미 적재한 신호의 재처리
   assert.deepEqual(records().map(r => r.chosenAction.route), ['admit_active']);
 });
 
-test('스풀이 막혀도 문법 판정, SHIFT 적재, 채점 출력, 오리진 결정 로그는 유지된다', async t => {
+test('스풀이 막혀도 문법 판정, SHIFT 적재, 채점 출력은 유지된다', async t => {
   const { dir, spoolDir } = fixture(t);
   fs.writeFileSync(spoolDir, 'occupied');
   const grammar = await L1문법선필터([''], { spoolDir });
@@ -886,12 +858,6 @@ test('스풀이 막혀도 문법 판정, SHIFT 적재, 채점 출력, 오리진 
   const result = await 적재([{ 종류: '신호', 제목: 'AI 작업 책상' }], { 상태폴더: path.join(dir, 'shift'), 날짜: day, spoolDir });
   assert.equal(result.요약.동결, 1);
   score(dir, spoolDir, {});
-  const code = await autonomy(['돌리기', '--json'], {
-    env: { SYNK_ORIGIN_AUTONOMY_LEDGER: path.join(dir, 'ledger.json') },
-    spoolDir, repo: dir, now: Date.parse(day + 'T03:00:00Z'), log: () => {},
-  });
-  assert.equal(code, 0);
-  assert.ok(fs.existsSync(path.join(dir, '.tmp', '오리진', '자율엔진', day + '.jsonl')));
   assert.equal(fs.readFileSync(spoolDir, 'utf8'), 'occupied');
 });
 

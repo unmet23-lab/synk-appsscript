@@ -1,9 +1,8 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { 가리기, 가린끝, 원자복사, 무거운잠금, git, 임시워크트리되돌리기, 대기패치있나, 작업대기패치있나, 대기패치정리 } from '../lib/공통.mjs';
-import { 링크없는폴더, 보통파일들, 링크오류 } from '../../lib/원장스풀공유.mjs';
+import { 가리기, 가린끝, 무거운잠금, git, 임시워크트리되돌리기, 대기패치있나, 작업대기패치있나, 대기패치정리 } from '../lib/공통.mjs';
+import { 링크없는폴더, 링크오류 } from '../../lib/원장스풀공유.mjs';
 import { PATCH_POLICIES } from '../lib/패치.mjs';
 
 const 분 = 60_000, 시간 = 3_600_000;
@@ -185,28 +184,9 @@ const 팁환경 = (c) => ({
 const 판환경 = (w) => ({ SYNK_ORIGIN_BOARD_DIR: path.join(w.dir, 'docs', '오리진', '판') });
 const 판도구 = (...이름들) => 이름들.map((n) => `Bash(node tools/오리진판.js ${n}:*)`);
 
-// ---------- 무비용 Node 단위 3종(트랙 5, 12-12) ----------
-// 셋 모두 AI · 유료 API 없이 리포의 결정론 도구만 자식 프로세스로 부른다(설치.mjs는 tools/자동화서버 · tools/lib 밖 정적 import를 막는다).
-// 고객 원문은 읽지 않는다: 자율 엔진은 집계 입력(data/autonomy/input.json)만, 기술 흡수 관문은 후보 JSON만, 드레인은 스풀 세그먼트만 본다.
+// ---------- 원장 드레인과 야간 QA ----------
 
 const 꺼짐값 = (v) => String(v || '').trim().toLowerCase() === 'off';
-
-/** 링크 아닌 폴더를 만든다(이미 있으면 링크가 아닌지 다시 본다). */
-function 링크없이만들기(뿌리, dir, mode = 0o750) {
-  fs.mkdirSync(dir, { recursive: true, mode });
-  링크없는폴더(뿌리, dir);
-  return dir;
-}
-
-/** 값을 PrivateTmp에 먼저 쓰고 dest로 원자 복사한다. */
-function 원자내보내기(dest, 값, 칸) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `synk-auto-${칸}-`));
-  try {
-    const tmp = path.join(dir, 'out.json');
-    fs.writeFileSync(tmp, JSON.stringify(값, null, 1) + '\n', { mode: 0o600 });
-    원자복사(tmp, dest, 0o640);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-}
 
 /** exports/<칸> 폴더를 링크 아닌 폴더로 만든다 → 폴더 경로 */
 function 내보낼방(c, 칸) {
@@ -216,80 +196,7 @@ function 내보낼방(c, 칸) {
   return dest;
 }
 
-/**
- * exports/<칸>/<날>.json을 링크를 따르지 않고 읽는다. 없으면 null.
- * 있는데 링크 · 폴더이거나 못 풀면 지우지 않고 <날>.json.broken-<시각>-<랜덤>으로 비켜 두고 null(앞 회차 원문을 덮어 잃지 않는다).
- */
-function 날판정읽기(c, 칸, 날) {
-  const dir = path.join(c.p.exports, 칸);
-  if (링크없는폴더(c.p.exports, dir) !== 'ok') return null;
-  const file = path.join(dir, `${날}.json`);
-  let st;
-  try { st = fs.lstatSync(file); } catch (e) { if (e?.code === 'ENOENT') return null; throw e; }
-  if (st.isFile()) {
-    try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); if (j && typeof j === 'object' && !Array.isArray(j)) return j; } catch { /* 아래에서 비켜 둔다 */ }
-  }
-  fs.renameSync(file, path.join(dir, `${날}.json.broken-${시각꼴(c.now())}-${crypto.randomBytes(4).toString('hex')}`));
-  return null;
-}
-
-const 시각꼴 = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-/** UTF-8 바이트 기준으로 글자를 깨지 않고 max 바이트 이하로 자른다. */
-export function 바이트자르기(s, max) {
-  const t = String(s);
-  if (Buffer.byteLength(t, 'utf8') <= max) return t;
-  let out = '', n = 0;
-  for (const ch of t) { const l = Buffer.byteLength(ch, 'utf8'); if (n + l > max) break; out += ch; n += l; }
-  return out;
-}
-export const 보관줄기최대 = 160;
-/**
- * 겹치지 않는 보관 · 선점 이름 <base>-<시각>-<랜덤 8hex>.json(r3 GA4 — 순번 한도가 없다).
- * r4 GA6: base를 UTF-8 160바이트 이하로 잘라 뒤 31바이트를 붙여도 191바이트 이하(255바이트 ENAMETOOLONG 원천 차단)다.
- */
-export const 보관이름 = (base, ms) => `${바이트자르기(base, 보관줄기최대) || 'candidate'}-${시각꼴(ms)}-${crypto.randomBytes(4).toString('hex')}.json`;
-/** 보관 · 선점 이름에서 원래 후보 이름을 되찾는다(<줄기>-<시각>-<8hex>.json → <줄기>.json). */
-const 원래이름 = (n) => String(n).replace(/-\d{8}T\d{6}Z-[0-9a-f]{8}\.json$/i, '.json');
-const 줄기 = (이름) => String(이름).replace(/\.json$/i, '');
-const 안전이름 = (이름) => 줄기(이름).replace(/[^\p{L}\p{N}._-]/gu, '_').slice(0, 120) || 'candidate';
-
-/** 덮어쓰지 않고 옮긴다: 하드 링크를 만들고 원본을 지운다(dest 자리에 이미 파일이 있으면 EEXIST로 실패한다). */
-function 덮지않고옮기기(src, dest) {
-  fs.linkSync(src, dest);
-  fs.unlinkSync(src);
-}
-
-/** 파일 하나를 같은 파일 시스템의 보관 폴더로 덮어쓰지 않고 옮긴다 → 옮긴 이름(<base>-<시각>-<랜덤>.json). 랜덤이 겹치면 새로 뽑는다(r3 GA4). */
-export function 보관하기(src, destDir, base, ms) {
-  for (;;) {
-    const n = 보관이름(base, ms);
-    try { 덮지않고옮기기(src, path.join(destDir, n)); return n; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
-  }
-}
-
-/** 미리 정한 이름으로 옮기되, 그 자리가 이미 차 있으면 새 보관 이름으로 옮긴다 → 실제 이름 */
-function 정한자리로(src, destDir, n, base, ms) {
-  try { 덮지않고옮기기(src, path.join(destDir, n)); return n; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
-  return 보관하기(src, destDir, base, ms);
-}
-
-/** 선점 뒤 링크로 바뀐 파일(링크 자체)을 failed/로 비켜 둔다. 링크 너머는 읽지도 옮기지도 않는다. */
-function 링크비켜두기(c, 칸, claimed, base) {
-  const 실패방 = 링크없이만들기(c.p.data, path.join(칸, 'failed'));
-  fs.renameSync(claimed, path.join(실패방, `${보관이름(base, c.now())}.symlink`));
-}
-
-/** 같은 runId 회차는 덧붙이지 않고 그 자리를 갱신한다(r4 GA3 · GA8). runId가 없는 구형 회차는 그대로 둔다. */
-function 회차넣기(runs, entry) {
-  const i = runs.findIndex((x) => x && x.runId && x.runId === entry.runId);
-  if (i < 0) return [...runs, entry];
-  const out = [...runs];
-  out[i] = entry;
-  return out;
-}
-
 export {
   분, 작업오류, 자격, 도구, 노드, 무겁게, 시한, 팁환경, JSON풀기, 알리기, 사본에서, 읽기도구, 모델, 대기중, 시간, 패치로, 작업대기중, 요약글, 관련시험,
-  링크오류, 링크없는폴더, 보통파일들, 시험, 판환경, 판도구, 가둔노드, 꺼짐값, 링크없이만들기, 원자내보내기, 내보낼방, 날판정읽기, 시각꼴, 덮지않고옮기기, 정한자리로,
-  링크비켜두기, 회차넣기, 원래이름, 줄기, 안전이름,
+  링크오류, 링크없는폴더, 시험, 판환경, 판도구, 가둔노드, 꺼짐값, 내보낼방,
 };
