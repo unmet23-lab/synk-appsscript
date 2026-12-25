@@ -5,12 +5,17 @@
  *
  * 왜: 거대한 현장 노트(docs/현장노트/*.md)를 AI가 매번 찾아 읽게 두면 주의력 분산과 문맥 압축 때문에
  *   실행 시점에 자주 스킵되고, 낡은 모델 기준과 코드로 이미 막은 항목이 뒤섞여 품질을 떨어뜨린다.
- *   docs/현장카드/*.json 원장에서 지금 실행하는 단계와 도구에 맞는 「활성」 카드만 최대 5장(1,500자 안쪽)
- *   자동으로 꽂아 주고, 스택 변경·유통기한 만료·미사용 카드를 자동으로 걸러낸다.
+ *   docs/현장카드/*.json 원장에서 지금 실행하는 단계와 도구에 맞는 「활성」 카드만 자동으로 꽂아 주고,
+ *   스택 변경·유통기한 만료·미사용 카드를 자동으로 걸러낸다.
+ *
+ * 훅은 두 순간에 돈다(2026-12-24). 한 세션에 가운데값 3만 6천 자가 들어가 정작 볼 것이 묻혀서 줄였다.
+ *   실행 직전(PreToolUse): 실제로 도는 명령이나 고치는 파일에 맞는 카드를 두 장까지, 합쳐 700자 안에서 넣는다.
+ *   실패 직후(PostToolUseFailure): 오류 글에 맞는 현장 노트 항목이나 「실패」 단계 카드 하나를 400자 안에서 넣는다. 확신이 없으면 넣지 않는다.
+ *   어느 쪽이든 같은 것은 대화가 압축되기 전까지 한 번만 넣고, 하위 에이전트는 따로 센다.
  *
  * 쓰는 법:
  *   node tools/현장주입.js 뽑기 [--단계 시댄스,영상지시문] [--도구 시드림그림.py] [--명령 "..."] [--파일 "..."] [--최대 5] [--최대글자 1500] [--json]
- *   node tools/현장주입.js 훅                                 Claude Code PreToolUse 훅(stdin JSON) — 끝 코드 늘 0
+ *   node tools/현장주입.js 훅                                 Claude Code 훅(stdin JSON) — 끝 코드 늘 0
  *   node tools/현장주입.js 점검 [--기준일 YYYY-MM-DD] [--노트제외] [--json]
  *   node tools/현장주입.js 훅설치 [--실행] [--설정 <경로>] [--운영사본 <경로>] [--json]
  *   node tools/현장주입.js 수확 [--시간 24] [--최대 30] [--기록폴더 <경로>] [--실행] [--json]
@@ -29,70 +34,75 @@ const os = require('node:os');
 const path = require('node:path');
 const { 공용작업본 } = require('./lib/공용작업본.js');
 const { 프로젝트폴더이름 } = require('./lib/세션기록.js');
+const { 도는명령, 읽기만하나 } = require('./lib/도는명령.js');
+const { 함정하나, 함정글 } = require('./lib/함정찾기.js');
 
 const MARK = '〔현장 지식 카드〕';
 const 기본최대 = 5;
 const 기본최대글자 = 1500;
+const 훅최대 = 2;
+const 훅최대글자 = 700;
+const 함정최대글자 = 400;
+const 다시읽기최대 = 8 * 1024 * 1024;
+const 실패단계 = '실패';   // 오류가 난 뒤에만 쓸모가 있는 카드. 실행 직전에는 꽂지 않는다.
 const 기본유통일 = 45;
 const 재주입간격MS = 30 * 60 * 1000;
 const 행동최대글자 = 280;
-const 꼬리바이트 = 2 * 1024 * 1024;
 const 허용상태 = new Set(['활성', '코드승격', '은퇴', '후보']);
 const 후보원장이름 = '후보.json';
 const 허용중요도 = new Set(['높음', '보통', '낮음']);
 
+// 식은 낱말째 나온 것만 맞는다. 대본 이름은 확장자까지 적어 이름이 더 긴 대본과 시험 파일에 걸리지 않게 하고, 경로는 /로 적는다.
 const 문맥규칙 = [
   // 영상 제작·편집·검수 (영상.json)
-  { 식: /시드림그림|seedream|이미지지시문|영역합성/i, 단계: ['시드림', '그림지시문'], 도구: ['시드림그림.py', 'seedream', '이미지지시문'] },
-  { 식: /꾸러미만들기|드리미나내기|크레딧내기|seedance|영상지시문/i, 단계: ['시댄스', '영상지시문'], 도구: ['꾸러미만들기.py', '드리미나내기.py', '영상지시문'] },
-  { 식: /플로우영상|영상칸[\\/]|omni[_\s-]?1\.2/i, 단계: ['플로우'], 도구: ['플로우영상.js', 'omni', '영상칸'] },
-  { 식: /\bffmpeg\b|\bffprobe\b|음량마감|나레이션굽기|대본정렬/i, 단계: ['편집', '소리'], 도구: ['ffmpeg', '음량마감.mjs', '나레이션굽기.mjs'] },
+  { 식: /시드림그림\.py|seedream|이미지지시문|영역합성\.py/i, 단계: ['시드림', '그림지시문'], 도구: ['시드림그림.py', 'seedream', '이미지지시문', '영역합성.py'] },
+  { 식: /꾸러미만들기\.py|드리미나내기\.py|크레딧내기\.py|seedance|영상지시문/i, 단계: ['시댄스', '영상지시문'], 도구: ['꾸러미만들기.py', '드리미나내기.py', '영상지시문'] },
+  { 식: /플로우영상\.js|영상칸\/|omni[_\s-]?1\.2/i, 단계: ['플로우'], 도구: ['플로우영상.js', 'omni', '영상칸'] },
+  { 식: /ffmpeg|ffprobe|음량마감\.mjs|나레이션굽기\.mjs|대본정렬\.py/i, 단계: ['편집', '소리'], 도구: ['ffmpeg', '음량마감.mjs', '나레이션굽기.mjs', '대본정렬.py'] },
   { 식: /remotion|Film\.tsx|Song\.tsx|화면글검사/i, 단계: ['편집', '자막'], 도구: ['remotion', 'Film.tsx', 'Song.tsx'] },
-  { 식: /영상관문판.*굽기전|굽기전검수/i, 단계: ['굽기전검수'], 도구: ['영상관문판.py'] },
-  { 식: /에펙_조립|마감레일|어도비점검|비트그리드|AfterFX|aerender/i, 단계: ['AE마감', '편집'], 도구: ['에펙_조립.mjs', '마감레일.mjs', '어도비점검.mjs', '비트그리드.mjs'] },
-  { 식: /영상관문판.*마감|마감작업|최종본검사|모션색연속성|영상직시청관문|영상관문대조|맞대결심사/i, 단계: ['마감검수'], 도구: ['최종본검사.py', '영상관문판.py', '모션색연속성.js', '영상직시청관문.mjs', '영상관문대조.js'] },
-  { 식: /영상관문판/i, 단계: ['굽기전검수', '마감검수'], 도구: ['영상관문판.py'] },
-  { 식: /받은뒤검사|첫컷검사/i, 단계: ['받은뒤검수'], 도구: ['받은뒤검사.py', '첫컷검사.py'] },
-  { 식: /낯선이시험/i, 단계: ['마감검수', '받은뒤검수'], 도구: ['낯선이시험.js'] },
-  { 식: /아르곤웹|미학맹검|카본판심사/i, 단계: ['카본검수'], 도구: ['아르곤웹.js', '미학맹검.js', '카본판심사.js'] },
-  { 식: /영상묻기/i, 단계: ['마감검수', '카본검수'], 도구: ['영상묻기.py'] },
+  { 식: /굽기전검수/i, 단계: ['굽기전검수'], 도구: ['영상관문판.py'] },
+  { 식: /에펙_조립\.mjs|마감레일\.mjs|어도비점검\.mjs|비트그리드\.mjs|AfterFX|aerender/i, 단계: ['AE마감', '편집'], 도구: ['에펙_조립.mjs', '마감레일.mjs', '어도비점검.mjs', '비트그리드.mjs'] },
+  { 식: /마감작업|최종본검사\.py|모션색연속성\.js|영상직시청관문\.mjs|영상관문대조\.js/i, 단계: ['마감검수'], 도구: ['최종본검사.py', '영상관문판.py', '모션색연속성.js', '영상직시청관문.mjs', '영상관문대조.js'] },
+  { 식: /영상관문판\.py/i, 단계: ['굽기전검수', '마감검수'], 도구: ['영상관문판.py'] },
+  { 식: /받은뒤검사\.py|첫컷검사\.py/i, 단계: ['받은뒤검수'], 도구: ['받은뒤검사.py', '첫컷검사.py'] },
+  { 식: /입모양검사\.py|컷연속성검사\.py|노래검수\.py/i, 단계: ['받은뒤검수'], 도구: ['입모양검사.py', '컷연속성검사.py', '노래검수.py'] },
+  { 식: /낯선이시험\.js/i, 단계: ['마감검수', '받은뒤검수'], 도구: ['낯선이시험.js'] },
+  { 식: /아르곤웹\.js|미학맹검\.js/i, 단계: ['카본검수'], 도구: ['아르곤웹.js', '미학맹검.js'] },
 
   // 브라우저·SNS 게시·메일·웹 AI (브라우저.json)
-  { 식: /ego-browser|\bego\s+(?:nodejs|run|open|tabs|eval)\b|taskSpace\s*\(/i, 단계: ['브라우저', 'ego'], 도구: ['ego-browser', 'ego', 'taskSpace'] },
-  { 식: /aside-chain|aside-steps|블로그붙여넣기|\baside\b/i, 단계: ['브라우저', 'SNS게시'], 도구: ['aside', 'aside-chain.cjs', '블로그붙여넣기.js'] },
-  { 식: /돌림표|게시장부/i, 단계: ['SNS게시'], 도구: ['돌림표.js', '게시장부.js'] },
-  { 식: /작업실예약|예약큐|th-post|준비\.json/i, 단계: ['SNS게시'], 도구: ['작업실예약.js', '예약큐.js', 'th-post.mjs'] },
-  { 식: /sns-발행|유튜브이어올리기/i, 단계: ['SNS게시'], 도구: ['sns-발행.js', '유튜브이어올리기.cjs'] },
-  { 식: /게시성과|채널성과/i, 단계: ['SNS게시', '성과판정'], 도구: ['게시성과.js', '채널성과.js'] },
-  { 식: /mail\.google\.com|\bgmail\b|창고\.py/i, 단계: ['브라우저', '메일'], 도구: ['gmail', '창고.py'] },
-  { 식: /카본조사|딥리서치|deep[\s_-]?research/i, 단계: ['브라우저', '딥리서치'], 도구: ['카본조사.js'] },
+  { 식: /ego-browser|ego\s+(?:nodejs|run|open|tabs|eval)|taskSpace\s*\(/i, 단계: ['브라우저', 'ego'], 도구: ['ego-browser', 'ego', 'taskSpace'] },
+  { 식: /블로그붙여넣기\.js|aside/i, 단계: ['브라우저', 'SNS게시'], 도구: ['aside', 'aside-chain.cjs', '블로그붙여넣기.js'] },
+  { 식: /돌림표\.js|게시장부\.js/i, 단계: ['SNS게시'], 도구: ['돌림표.js', '게시장부.js'] },
+  { 식: /작업실예약\.js|예약큐\.js|th-post|준비\.json/i, 단계: ['SNS게시'], 도구: ['작업실예약.js', '예약큐.js', 'th-post.mjs'] },
+  { 식: /sns-발행\.js|유튜브이어올리기\.cjs/i, 단계: ['SNS게시'], 도구: ['sns-발행.js', '유튜브이어올리기.cjs'] },
+  { 식: /게시성과\.js|채널성과\.js/i, 단계: ['SNS게시', '성과판정'], 도구: ['게시성과.js', '채널성과.js'] },
+  { 식: /mail\.google\.com|gmail|창고\.py/i, 단계: ['브라우저', '메일'], 도구: ['gmail', '창고.py'] },
+  { 식: /카본조사\.js|딥리서치|deep[\s_-]?research/i, 단계: ['브라우저', '딥리서치'], 도구: ['카본조사.js'] },
   { 식: /claude\.ai|gemini\.google\.com/i, 단계: ['브라우저', '카본검수'], 도구: ['아르곤웹.js', 'ego-browser'] },
   { 식: /dreamina-canvas|dreamina\.capcut/i, 단계: ['브라우저', '시댄스'], 도구: ['dreamina-canvas', '드리미나내기.py'] },
 
   // 배포·공개·Apps Script·회사 서버·PC 앱 (배포.json)
-  { 식: /tools[\\/](?:검수묶음\.mjs|lib[\\/]검수증명\.mjs|공개\.js)/i, 파일전용: true, 단계: ['검수', 'AI_CLI', '공개'], 도구: ['검수묶음.mjs', '검수증명.mjs', '공개.js'] },
-  { 식: /공개\.js|synk-policy|SYNK-website|site-visit-scope|account[\\/]dist[\\/]platform\.js/i, 단계: ['공개', '배포'], 도구: ['공개.js', 'synk-policy', 'SYNK-website', 'platform.js'] },
-  { 식: /deploy-security-check|\bclasp\b|(?:^|[\\/])(?:Code|엔진_synkbrief)\.js\b/i, 단계: ['배포', '앱스스크립트'], 도구: ['deploy-security-check.js', 'clasp', 'Code.js'] },
-  { 식: /company-release|(?:\b|[\\/])(?:train|operator|local-qa)\.cjs\b|workspace[\\/]server\.mjs|rearm-ops/i, 단계: ['배포', '회사서버'], 도구: ['company-release', 'train.cjs', 'operator.cjs', 'local-qa.cjs', 'server.mjs'] },
-  { 식: /publish-platform-release|watch-auto-update|native-smoke|native-verifier|desktop[\\/](?:src|installer|tools)|\belectron\b/i, 단계: ['배포', 'PC앱'], 도구: ['publish-platform-release.cjs', 'desktop/installer', 'desktop/src', 'desktop/tools', 'watch-auto-update.cjs', 'electron', 'native-smoke'] },
+  { 식: /공개\.js|synk-policy|SYNK-website|site-visit-scope|account\/dist\/platform\.js/i, 단계: ['공개', '배포'], 도구: ['공개.js', 'synk-policy', 'SYNK-website', 'platform.js'] },
+  { 식: /deploy-security-check|clasp|Code\.js|엔진_synkbrief\.js/i, 단계: ['배포', '앱스스크립트'], 도구: ['deploy-security-check.js', 'clasp', 'Code.js'] },
+  { 식: /company-release|(?:train|operator|local-qa)\.cjs|workspace\/server\.mjs|rearm-ops/i, 단계: ['배포', '회사서버'], 도구: ['company-release', 'train.cjs', 'operator.cjs', 'local-qa.cjs', 'server.mjs'] },
+  { 식: /(?:publish|build)-platform-release|run-macos-qa|watch-auto-update|native-smoke|native-verifier|desktop\/(?:src|installer|tools)|electron/i, 단계: ['배포', 'PC앱'], 도구: ['publish-platform-release.cjs', 'build-platform-release.cjs', 'run-macos-qa.cjs', 'desktop/installer', 'desktop/src', 'desktop/tools', 'watch-auto-update.cjs', 'electron', 'native-smoke'] },
 
   // Git·AI CLI·셸·자동 시험·화면 QA (운영_도구.json)
-  { 식: /바로올리기|내커밋/i, 단계: ['git', '올리기'], 도구: ['바로올리기.js'] },
-  { 식: /\bgit\s+(?:add|commit|push|checkout|merge|rebase|reset|branch|stash|pull)\b/i, 단계: ['git', '올리기'], 도구: ['git', '바로올리기.js'] },
-  { 식: /\bworktree\b|워크트리/i, 단계: ['git', '워크트리'], 도구: ['worktree', '바로올리기.js'] },
-  { 식: /검수묶음|검수증명/i, 단계: ['검수', 'AI_CLI'], 도구: ['검수묶음.mjs'] },
-  { 식: /codex계정|그림굽기|\bcodex(?:\.exe)?\b|CODEX_HOME/i, 단계: ['AI_CLI', '검수'], 도구: ['codex', 'codex계정.js', '그림굽기.js'] },
-  { 식: /\bagy(?:\.exe)?\b|제미나이구독호출/i, 단계: ['AI_CLI', '검수'], 도구: ['agy', '제미나이구독호출.js'] },
-  { 식: /그록호출|\bgrok(?:\.exe)?\b|크레딧실행|클로드키\.js/i, 단계: ['AI_CLI'], 도구: ['그록호출.js', 'grok', '크레딧실행.js'] },
-  { 식: /\bpwsh(?:\.exe)?\b|\bpowershell(?:\.exe)?\b|\btaskkill\b|\bnpx\b|MSYS_NO_PATHCONV/i, 단계: ['셸'], 도구: ['powershell', 'pwsh', 'taskkill', 'npx'] },
-  { 식: /\bnode\s+--test\b|관련시험|ci읽기대조|conditional-qa/i, 단계: ['시험'], 도구: ['node --test', '관련시험.js', 'ci읽기대조.cjs', 'conditional-qa'] },
-  { 식: /playwright|화면시험|화면배율/i, 단계: ['시험', '화면확인'], 도구: ['playwright', '화면시험.cjs', '화면배율.mjs'] },
+  { 식: /바로올리기\.js|내커밋\.js|문지기\.js/i, 단계: ['git', '올리기'], 도구: ['문지기.js', '바로올리기.js', '내커밋.js'] },
+  { 식: /git\s+(?:add|commit|push|checkout|merge|rebase|reset|branch|stash|pull)/i, 단계: ['git', '올리기'], 도구: ['git', '바로올리기.js'] },
+  { 식: /worktree|워크트리/i, 단계: ['git', '워크트리'], 도구: ['worktree', '바로올리기.js'] },
+  { 식: /codex계정\.js|그림굽기\.js|codex|CODEX_HOME/i, 단계: ['AI_CLI', '검수'], 도구: ['codex', 'codex계정.js', '그림굽기.js'] },
+  { 식: /agy|제미나이구독호출\.js/i, 단계: ['AI_CLI', '검수'], 도구: ['agy', '제미나이구독호출.js'] },
+  { 식: /그록호출\.js|grok|크레딧실행\.js|클로드키\.js/i, 단계: ['AI_CLI'], 도구: ['그록호출.js', 'grok', '크레딧실행.js', '클로드키.js'] },
+  { 식: /pwsh|powershell|taskkill|npx|MSYS_NO_PATHCONV/i, 단계: ['셸'], 도구: ['powershell', 'pwsh', 'taskkill', 'npx'] },
+  { 식: /node\s+--test|관련시험\.js|ci읽기대조\.cjs|conditional-qa/i, 단계: ['시험'], 도구: ['node --test', '관련시험.js', 'ci읽기대조.cjs', 'conditional-qa'] },
+  { 식: /playwright|화면시험\.cjs|화면배율\.mjs/i, 단계: ['시험', '화면확인'], 도구: ['playwright', '화면시험.cjs', '화면배율.mjs'] },
 
   // 수집·리서치·리뷰 크롤링 (수집.json)
-  { 식: /yt-dlp|수요수집|수요스캔[\\/]스캔|뜨는원본/i, 단계: ['수집', '유튜브'], 도구: ['yt-dlp', '수요수집.js', '스캔.js', '뜨는원본.js'] },
-  { 식: /수요스캔[\\/]릴스|릴스읽기/i, 단계: ['수집', '인스타'], 도구: ['릴스.js', '릴스읽기.mjs'] },
-  { 식: /수집[\\/](?:디자인참고|돌리기)|awwwards|recent\.design|cosmos\.so/i, 단계: ['수집', '디자인참고'], 도구: ['디자인참고.js', '돌리기.js'] },
-  { 식: /공모찾기|공개쪽읽기|공고첨부|datalab\.naver|sec\.gov/i, 단계: ['수집', '웹수집'], 도구: ['공모찾기.js', '공개쪽읽기.js', '공고첨부.cjs', 'sec-edgar'] },
+  { 식: /yt-dlp|수요수집\.js|수요스캔\/스캔\.js|뜨는원본\.js/i, 단계: ['수집', '유튜브'], 도구: ['yt-dlp', '수요수집.js', '스캔.js', '뜨는원본.js'] },
+  { 식: /수요스캔\/릴스\.js|릴스읽기\.mjs/i, 단계: ['수집', '인스타'], 도구: ['릴스.js', '릴스읽기.mjs'] },
+  { 식: /수집\/(?:디자인참고|돌리기)\.js|awwwards|recent\.design|cosmos\.so/i, 단계: ['수집', '디자인참고'], 도구: ['디자인참고.js', '돌리기.js'] },
+  { 식: /공모찾기\.js|공개쪽읽기\.js|공고첨부\.cjs|datalab\.naver|sec\.gov/i, 단계: ['수집', '웹수집'], 도구: ['공모찾기.js', '공개쪽읽기.js', '공고첨부.cjs', 'sec-edgar'] },
   { 식: /ajaxappreviews|itunes\.apple\.com|customerreviews/i, 단계: ['수집', '리뷰수집'], 도구: ['ajaxappreviews', 'itunes-rss'] },
 ];
 
@@ -125,15 +135,16 @@ function 상태폴더() {
   return process.env.SYNK_FIELD_CARDS_STATE || path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'synk', '현장주입');
 }
 
-function 저장소찾기(cwd) {
+/** docs 아래 그 폴더가 있는 저장소. 가벼운 사본에 없으면 공용 작업본에서 읽는다. */
+function 저장소찾기(cwd, 폴더 = '현장카드') {
   if (!cwd) return null;
   let dir = path.resolve(cwd);
   while (true) {
-    if (fs.existsSync(path.join(dir, 'docs', '현장카드'))) return dir;
+    if (fs.existsSync(path.join(dir, 'docs', 폴더))) return dir;
     if (fs.existsSync(path.join(dir, '.git'))) {
       try {
         const shared = 공용작업본(dir);
-        if (fs.existsSync(path.join(shared, 'docs', '현장카드'))) return shared;
+        if (fs.existsSync(path.join(shared, 'docs', 폴더))) return shared;
       } catch { /* ignore */ }
       return null;
     }
@@ -182,24 +193,42 @@ function 만료판정(카드, 원장, 기준일 = 오늘문자열()) {
   return { 만료: 경과 > 한도, 경과, 한도, 까닭: 경과 > 한도 ? `확인일 ${카드.확인일}로부터 ${경과}일 경과(한도 ${한도}일)` : '' };
 }
 
+/** 지금 꽂아도 되는 카드. 후보 원장은 대기실이라 읽지 않는다. */
+function 산카드들(뿌리, { 기준일 = 오늘문자열(), 만료포함 = false } = {}) {
+  return 원장읽기(뿌리, { 제외: [후보원장이름] }).flatMap(({ 내용 }) => (Array.isArray(내용.카드) ? 내용.카드 : [])
+    .filter((c) => c && c.상태 === '활성' && 스택판정(c, 내용).유효 && (만료포함 || !만료판정(c, 내용, 기준일).만료)));
+}
+
 function 목록정규화(v) {
   if (!v) return [];
   if (Array.isArray(v)) return v.flatMap((x) => String(x || '').split(',')).map((s) => s.trim()).filter(Boolean);
   return String(v).split(',').map((s) => s.trim()).filter(Boolean);
 }
 
+const 말글자 = /[A-Za-z0-9_가-힣]/;
+const 이어지나 = (글, i) => i > 0 && i < 글.length && 말글자.test(글[i - 1]) && 말글자.test(글[i]);
+
+/** 글의 이 토막이 낱말째인가. 링크드인공개.js를 고칠 때 공개.js가 나왔다고 보지 않는다. */
+const 낱말째 = (글, 처음, 끝) => !이어지나(글, 처음) && !이어지나(글, 끝);
+
+function 나왔나(글, 이름) {
+  for (let i = 글.indexOf(이름); i >= 0; i = 글.indexOf(이름, i + 1)) if (낱말째(글, i, i + 이름.length)) return true;
+  return false;
+}
+
+/** 이름을 견줄 글. Windows 경로의 역슬래시도 /로 맞춘다. */
+const 견줄글 = (명령, 파일) => [명령, 파일].filter(Boolean).join('\n').replaceAll('\\', '/').toLowerCase();
+
 function 문맥추론(명령 = '', 파일 = '') {
-  const 전체 = [명령, 파일].filter(Boolean).join('\n');
-  const 파일만 = String(파일 || '');
+  const 글 = 견줄글(명령, 파일);
   const 단계 = new Set();
   const 도구 = new Set();
-  if (!전체) return { 단계: [], 도구: [] };
   for (const r of 문맥규칙) {
-    const 대상 = r.파일전용 ? 파일만 : 전체;
-    if (대상 && r.식.test(대상)) {
-      for (const s of r.단계) 단계.add(s);
-      for (const t of r.도구) 도구.add(t);
-    }
+    if (![...글.matchAll(new RegExp(r.식, 'gi'))].some((m) => 낱말째(글, m.index, m.index + m[0].length))) continue;
+    for (const s of r.단계) 단계.add(s);
+    // 글에 나온 도구가 있으면 그것만 센다. npx를 돌릴 때 taskkill 카드가 같은 점수로 오지 않게 한다.
+    const 나온것 = r.도구.filter((t) => 나왔나(글, t.toLowerCase()));
+    for (const t of 나온것.length ? 나온것 : r.도구) 도구.add(t);
   }
   return { 단계: [...단계], 도구: [...도구] };
 }
@@ -208,57 +237,54 @@ function 한줄모양(카드) {
   return `- [${카드.id}] ${카드.제목} → ${카드.행동}`;
 }
 
-/** 현재 단계·도구·명령·파일에 맞는 살아있는 활성 카드 최대 N장을 점수로 뽑는다. */
-function 뽑기(옵션 = {}) {
+/** 현재 단계·도구·명령·파일에 맞는 살아있는 활성 카드를 점수가 높은 차례로 모두 고른다. 도구만이면 단계 이름만 같은 다른 도구의 카드를 뺀다. */
+function 맞는카드(옵션 = {}) {
   if (process.env.SYNK_FIELD_CARDS === 'off' && !옵션.강제) return [];
   const 뿌리 = 옵션.뿌리 || 기본뿌리();
-  const 기준일 = 옵션.기준일 || 오늘문자열();
-  const 최대 = Number.isInteger(옵션.최대) && 옵션.최대 > 0 ? 옵션.최대 : 기본최대;
-  const 최대글자 = Number.isInteger(옵션.최대글자) && 옵션.최대글자 > 0 ? 옵션.최대글자 : 기본최대글자;
 
   const 추론 = 문맥추론(옵션.명령 || '', 옵션.파일 || '');
   const 단계들 = new Set([...목록정규화(옵션.단계), ...추론.단계]);
   const 도구들 = new Set([...목록정규화(옵션.도구), ...추론.도구].map((x) => x.toLowerCase()));
-  const 원문글 = [옵션.명령 || '', 옵션.파일 || ''].join(' ').toLowerCase();
+  const 원문글 = 견줄글(옵션.명령, 옵션.파일);
 
   if (!단계들.size && !도구들.size) return [];
 
   const 후보 = [];
-  // 후보 원장(후보.json)은 대기실이라 읽지도 않는다. 활성 카드만, 그것도 영역 원장에 옮겨진 것만 꽂는다.
-  for (const { 이름, 내용 } of 원장읽기(뿌리, { 제외: [후보원장이름] })) {
-    const 카드들 = Array.isArray(내용.카드) ? 내용.카드 : [];
-    for (const c of 카드들) {
-      if (!c || c.상태 !== '활성') continue;
-      if (!스택판정(c, 내용).유효) continue;
-      if (!옵션.만료포함 && 만료판정(c, 내용, 기준일).만료) continue;
-
-      let 점수 = 0;
-      const 카드도구 = (Array.isArray(c.도구) ? c.도구 : []).map((x) => String(x).toLowerCase());
-      const 카드단계 = Array.isArray(c.단계) ? c.단계 : [];
-      for (const t of 카드도구) {
-        const 직접언급 = Boolean(원문글 && t.length >= 4 && 원문글.includes(t));
-        if (도구들.has(t)) 점수 += 직접언급 ? 14 : 10;
-        else if (직접언급) 점수 += 8;
-      }
-      for (const s of 카드단계) {
-        if (단계들.has(s)) 점수 += 5;
-      }
-      if (점수 <= 0) continue;
-      if (c.중요도 === '높음') 점수 += 2;
-      else if (c.중요도 === '보통') 점수 += 1;
-      후보.push({ 카드: c, 원장: 이름, 점수, 확인: 날파싱(c.확인일) || 0 });
+  for (const c of 산카드들(뿌리, { 기준일: 옵션.기준일 || undefined, 만료포함: 옵션.만료포함 })) {
+    let 점수 = 0;
+    const 카드도구 = (Array.isArray(c.도구) ? c.도구 : []).map((x) => String(x).toLowerCase());
+    const 카드단계 = Array.isArray(c.단계) ? c.단계 : [];
+    if (카드단계.includes(실패단계) && !단계들.has(실패단계)) continue;
+    for (const t of 카드도구) {
+      const 직접언급 = t.length >= 4 && 나왔나(원문글, t);
+      if (도구들.has(t)) 점수 += 직접언급 ? 14 : 10;
+      else if (직접언급) 점수 += 8;
     }
+    if (옵션.도구만 && !점수) continue;
+    for (const s of 카드단계) {
+      if (단계들.has(s)) 점수 += 5;
+    }
+    if (점수 <= 0) continue;
+    if (c.중요도 === '높음') 점수 += 2;
+    else if (c.중요도 === '보통') 점수 += 1;
+    후보.push({ 카드: c, 점수, 확인: 날파싱(c.확인일) || 0 });
   }
 
   후보.sort((a, b) => (b.점수 - a.점수) || (b.확인 - a.확인) || String(a.카드.id).localeCompare(String(b.카드.id)));
+  return 후보.map((h) => h.카드);
+}
 
+/** 맞는 카드를 최대 N장, 최대글자까지만 뽑는다. */
+function 뽑기(옵션 = {}) {
+  const 최대 = Number.isInteger(옵션.최대) && 옵션.최대 > 0 ? 옵션.최대 : 기본최대;
+  const 최대글자 = Number.isInteger(옵션.최대글자) && 옵션.최대글자 > 0 ? 옵션.최대글자 : 기본최대글자;
   const 결과 = [];
   let 글자 = 0;
-  for (const h of 후보) {
+  for (const c of 맞는카드(옵션)) {
     if (결과.length >= 최대) break;
-    const 줄길이 = 한줄모양(h.카드).length + 1;
+    const 줄길이 = 한줄모양(c).length + 1;
     if (결과.length > 0 && 글자 + 줄길이 > 최대글자) break;
-    결과.push(h.카드);
+    결과.push(c);
     글자 += 줄길이;
   }
   return 결과;
@@ -284,6 +310,7 @@ function 도구안내(옵션 = {}) {
       뿌리: 옵션.뿌리,
       단계: 옵션.단계,
       도구: 옵션.도구,
+      도구만: true,
       명령: 옵션.명령,
       파일: 옵션.파일,
       최대: 옵션.최대 || 3,
@@ -320,34 +347,22 @@ function 도구안내(옵션 = {}) {
   }
 }
 
-// ── Claude Code PreToolUse 훅 ────────────────────────────────────────────
+// ── Claude Code 훅 ───────────────────────────────────────────────────────
 
-function 마지막압축시각(transcriptPath) {
-  if (!transcriptPath || !fs.existsSync(transcriptPath)) return 0;
+/** 대화 기록에서 앞서 본 자리(부터) 뒤로 쌓인 줄만 읽는다(수백 MB짜리가 있다). 그사이 압축됐는지와 다음에 이어 읽을 자리를 돌려준다. */
+function 이어읽기(기록, 부터, 크기) {
+  let 압축 = false;
+  const fd = fs.openSync(기록, 'r');
   try {
-    const size = fs.statSync(transcriptPath).size;
-    const fd = fs.openSync(transcriptPath, 'r');
-    let text = '';
-    try {
-      const n = Math.min(size, 꼬리바이트);
-      const buf = Buffer.alloc(n);
-      fs.readSync(fd, buf, 0, n, size - n);
-      text = buf.toString('utf8');
-    } finally { fs.closeSync(fd); }
-    let 최근 = 0;
-    for (const raw of text.split('\n')) {
-      if (!raw || !raw.includes('compact_boundary')) continue;
+    const 끝 = require('./회고뽑기.js').줄훑기(fd, 부터, 크기, (줄) => {
+      if (압축 || !줄 || !줄.includes('compact_boundary')) return;
       try {
-        const o = JSON.parse(raw);
-        if (o.type === 'system' && o.subtype === 'compact_boundary') {
-          const t = Date.parse(o.timestamp || '');
-          if (Number.isFinite(t) && t > 최근) 최근 = t;
-          else if (최근 === 0) 최근 = 1;
-        }
-      } catch { /* 잘린 줄 */ }
-    }
-    return 최근;
-  } catch { return 0; }
+        const o = JSON.parse(줄);
+        압축 = o.type === 'system' && o.subtype === 'compact_boundary';   // 대화에 인용된 말은 압축이 아니다
+      } catch { /* 깨진 줄 */ }
+    });
+    return { 압축, 끝 };
+  } finally { fs.closeSync(fd); }
 }
 
 function 세션상태경로(sessionId, 폴더) {
@@ -356,7 +371,7 @@ function 세션상태경로(sessionId, 폴더) {
 }
 
 function 세션상태읽기(파일) {
-  try { return JSON.parse(fs.readFileSync(파일, 'utf8')); } catch { return { 압축시각: 0, 주입됨: {} }; }
+  try { return JSON.parse(fs.readFileSync(파일, 'utf8')); } catch { return { 주입됨: {} }; }
 }
 
 function 세션상태쓰기(파일, 상태) {
@@ -373,51 +388,117 @@ function 발동기록쓰기(폴더, 행) {
   } catch { /* 기록 실패로 훅을 깨지 않는다 */ }
 }
 
-/** PreToolUse 훅 입력 → { additionalContext, ids } 또는 null */
+/**
+ * 이 맥락의 대화 기록. 훅이 주는 transcript_path는 하위 에이전트 안에서도 본 세션의 것이라,
+ * 하위 에이전트가 압축된 것을 알려면 제 기록을 찾아야 한다.
+ */
+function 대화기록({ transcript_path: 본기록, agent_id: 아이디 }) {
+  if (!본기록 || !아이디) return 본기록;
+  const 폴더 = path.join(String(본기록).replace(/\.jsonl$/, ''), 'subagents');
+  let 묶음 = [];
+  try { 묶음 = fs.readdirSync(path.join(폴더, 'workflows')).map((d) => path.join('workflows', d)); } catch { /* 워크플로를 쓰지 않은 세션 */ }
+  return ['', ...묶음].map((d) => path.join(폴더, d, `agent-${아이디}.jsonl`)).find((p) => fs.existsSync(p)) || '';
+}
+
+/** 이 맥락에 넣은 것들. 그사이 압축됐으면 비운다. 하위 에이전트는 본 세션과 session_id가 같아 agent_id로 나눈다. 읽음은 이번에 읽은 바이트 수다. */
+function 맥락열기(입력, 폴더) {
+  const 상태파일 = 세션상태경로([입력.session_id, 입력.agent_id].filter(Boolean).join('_'), 폴더);
+  const 상태 = 세션상태읽기(상태파일);
+  const 기록 = 대화기록(입력) || '';
+  const 크기 = fs.statSync(기록, { throwIfNoEntry: false })?.size;
+  let 읽음 = 0;
+  if (크기 !== undefined) {
+    // 이어 읽을 자리가 없거나 기록이 줄었으면 그사이를 알 수 없어 압축된 것으로 본다.
+    const { 압축, 끝 } = 상태.읽은곳 <= 크기 ? 이어읽기(기록, 상태.읽은곳, 크기) : { 압축: true, 끝: 크기 };
+    if (압축) 상태.주입됨 = {};
+    읽음 = 끝 - 상태.읽은곳;
+    상태.읽은곳 = 끝;
+  } else 상태.읽은곳 ??= 0;   // 첫 명령이 기록보다 먼저 돌았다. 생기면 처음부터 읽어 압축됐는지 본다.
+  if (!상태.주입됨 || typeof 상태.주입됨 !== 'object') 상태.주입됨 = {};
+  return { 상태파일, 상태, 읽음 };
+}
+
+/** 저장소에서 잰 파일 경로. 저장소 밖이면 ''. 작업 사본의 이름에 든 「codex」 같은 낱말에 걸리지 않게 한다. */
+function 저장소안경로(파일, cwd) {
+  if (!파일) return '';
+  const 온 = path.resolve(cwd || '.', 파일);
+  for (let dir = path.dirname(온); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, '.git'))) return path.relative(dir, 온);
+    if (path.dirname(dir) === dir) return '';
+  }
+}
+
+/** 실행 직전: 실제로 도는 명령이나 고치는 파일에 맞는 카드들. */
+function 카드고르기(입력, 뿌리, 옵션) {
+  const { tool_name: 도구명, tool_input: ti } = 입력;
+  let 명령 = '';
+  let 파일 = '';
+  if (도구명 === 'Bash') 명령 = 도는명령(ti.command);
+  else if (도구명 === 'PowerShell') 명령 = `powershell\n${도는명령(ti.command, true)}`;
+  else 파일 = 저장소안경로(ti.file_path || ti.path, 입력.cwd);
+  if (/\.md$/i.test(파일)) return [];   // 문서에 도구 이름이 들었어도 그 도구를 돌리는 것이 아니다
+  return 맞는카드({ 뿌리, 명령, 파일, 도구만: true, 기준일: 옵션.기준일, 강제: 옵션.강제 });
+}
+
+const 훅글 = (카드들, 도구명) => 줄글(카드들, { 말머리: MARK, 머리말: `${도구명} 실행 직전 자동 주입` });
+
+/** 실패 직후: 오류 글에 맞는 함정 하나. 읽기만 하는 명령이 찍은 남의 오류 글은 이번 실패의 까닭이 아니다. 끝줄이 셸이 낸 말이면 이번 실패다. */
+function 함정고르기(입력, 뿌리, 옵션) {
+  const { tool_name: 도구명, tool_input: ti } = 입력;
+  const 파워셸 = 도구명 === 'PowerShell';
+  const 오류 = String(입력.error || '');
+  const 셸이낸말 = 오류.trim().split('\n').pop().split(' ')[0].endsWith('bash:');
+  if ((파워셸 || 도구명 === 'Bash') && !셸이낸말 && 읽기만하나(도는명령(ti.command, 파워셸))) return [];
+  const 하나 = 함정하나({
+    뿌리: 옵션.뿌리 || 저장소찾기(입력.cwd, '현장노트'),
+    카드들: 산카드들(뿌리, 옵션),
+    오류,
+  });
+  return 하나 ? [하나] : [];
+}
+
+const 훅도구 = ['Bash', 'PowerShell', 'Write', 'Edit', 'MultiEdit'];
+
+/** 훅 입력 → { additionalContext, ids } 또는 null */
 function 훅처리(입력, 옵션 = {}) {
   const 시작 = Date.now();
   if (process.env.SYNK_FIELD_CARDS === 'off' && !옵션.강제) return null;
   if (!입력 || typeof 입력 !== 'object') return null;
-
   const 도구명 = String(입력.tool_name || '');
-  const ti = 입력.tool_input && typeof 입력.tool_input === 'object' ? 입력.tool_input : {};
-  let 명령 = '';
-  let 파일 = '';
-  if (도구명 === 'Bash') 명령 = String(ti.command || '');
-  else if (도구명 === 'Write' || 도구명 === 'Edit' || 도구명 === 'MultiEdit') 파일 = String(ti.file_path || ti.path || '');
-  else return null;
-
+  const 실패 = 입력.hook_event_name === 'PostToolUseFailure';
+  if (실패 ? 입력.is_interrupt : !훅도구.includes(도구명)) return null;
   const 뿌리 = 옵션.뿌리 || 저장소찾기(입력.cwd);
   if (!뿌리) return null;
 
-  const 후보 = 뽑기({ 뿌리, 명령, 파일, 최대: 기본최대, 최대글자: 기본최대글자, 기준일: 옵션.기준일, 강제: 옵션.강제 });
-  if (!후보.length) return null;
+  const 풀이 = { ...입력, tool_name: 도구명, tool_input: 입력.tool_input || {} };
+  const 고른것 = (실패 ? 함정고르기 : 카드고르기)(풀이, 뿌리, 옵션);
+  if (!고른것.length) return null;
+
+  const 폴더 = 옵션.상태폴더 || 상태폴더();
+  const { 상태파일, 상태, 읽음 } = 맥락열기(입력, 폴더);
+  // 두 장을 넘는 나머지는 그 도구를 다시 쓸 때 들어간다.
+  const 새것 = 고른것.filter((h) => !상태.주입됨[h.id]).slice(0, 훅최대);
+  // 넣을 것이 없으면 적지 않는다. 많이 읽었을 때만 다음에 또 읽지 않게 자리를 옮겨 적는다.
+  if (!새것.length && !(읽음 > 다시읽기최대)) return null;
+  if (!실패 && 새것.length > 1 && 훅글(새것, 도구명).length > 훅최대글자) 새것.pop();
 
   const 지금 = typeof 옵션.현재ms === 'number' ? 옵션.현재ms : Date.now();
-  const 폴더 = 옵션.상태폴더 || 상태폴더();
-  const 상태파일 = 세션상태경로(입력.session_id, 폴더);
-  const 상태 = 세션상태읽기(상태파일);
-  const 압축 = 마지막압축시각(입력.transcript_path);
-  if (압축 > (상태.압축시각 || 0)) {
-    상태.압축시각 = 압축;
-    상태.주입됨 = {};
-  }
-  if (!상태.주입됨 || typeof 상태.주입됨 !== 'object') 상태.주입됨 = {};
-
-  const 새카드 = 후보.filter((c) => {
-    const 이전 = Number(상태.주입됨[c.id] || 0);
-    return !이전 || (지금 - 이전) >= 재주입간격MS;
-  });
-  if (!새카드.length) return null;
-
-  for (const c of 새카드) 상태.주입됨[c.id] = 지금;
+  for (const h of 새것) 상태.주입됨[h.id] = 지금;
   세션상태쓰기(상태파일, 상태);
+  if (!새것.length) return null;
 
-  const ids = 새카드.map((c) => c.id);
-  발동기록쓰기(폴더, { ts: new Date(지금).toISOString(), session: 입력.session_id || '', tool: 도구명, ids, ms: Date.now() - 시작 });
-
-  const 본문 = 줄글(새카드, { 말머리: MARK, 머리말: `${도구명} 실행 직전 자동 주입` });
-  return { additionalContext: 본문, ids };
+  const 글 = 실패 ? 함정글(새것[0], 함정최대글자) : 훅글(새것, 도구명);
+  const ids = 새것.map((h) => h.id);
+  발동기록쓰기(폴더, {
+    ts: new Date(지금).toISOString(),
+    session: String(입력.session_id || ''),
+    agent: 입력.agent_id ? String(입력.agent_id) : undefined,
+    tool: 도구명,
+    ids,
+    chars: 글.length,
+    ms: Date.now() - 시작,
+  });
+  return { additionalContext: 글, ids };
 }
 
 // ── 자동 최신화·유통기한·스택 충돌 점검 ──────────────────────────────────
@@ -500,6 +581,7 @@ function 점검(옵션 = {}) {
   let 후보수 = 0;
   const 본아이디 = new Set();
   const 활성카드들 = [];
+  const 규칙의도구 = new Set(문맥규칙.flatMap((r) => r.도구.map((x) => x.toLowerCase())));
 
   const 폴더 = path.join(뿌리, 'docs', '현장카드');
   if (!fs.existsSync(폴더)) {
@@ -549,6 +631,9 @@ function 점검(옵션 = {}) {
         continue;
       }
       if (c.상태 !== '활성') continue;
+      for (const t of c.단계?.includes(실패단계) ? [] : c.도구 || []) {
+        if (/\.(?:[cm]?js|py)$/.test(t) && !규칙의도구.has(t.toLowerCase())) 오류.push(`${id}: 문맥규칙이 ${t}를 몰라 그 대본을 돌려도 이 카드가 나오지 않는다`);
+      }
       활성수 += 1;
       활성카드들.push({ id, 제목: c.제목, 원장: 이름 });
 
@@ -1126,7 +1211,7 @@ function 수확(옵션 = {}) {
   };
 }
 
-// ── Claude Code PreToolUse 훅 안전 설치 ──────────────────────────────────
+// ── Claude Code 훅 안전 설치 ─────────────────────────────────────────────
 
 function 기본운영사본() {
   const base = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -1156,23 +1241,15 @@ function 훅등록여부(cfg) {
   return false;
 }
 
-/** ~/.claude/settings.json의 hooks.PreToolUse에 운영 사본 현장주입 훅을 멱등·백업 후 추가한다(autoMode 불간섭). */
+/** ~/.claude/settings.json의 실행 직전과 실패 직후 자리에 운영 사본의 현장주입 훅을 멱등·백업 후 추가한다(autoMode 불간섭). */
 function 훅설치(옵션 = {}) {
   const 설정경로 = path.resolve(옵션.설정 || path.join(os.homedir(), '.claude', 'settings.json'));
   const 운영사본경로 = path.resolve(옵션.운영사본 || 기본운영사본());
   const 스크립트경로 = path.join(운영사본경로, 'tools', '현장주입.js');
   const 노드경로 = String(옵션.노드 || process.execPath).replace(/\\/g, '/');
   const 스크립트슬래시 = 스크립트경로.replace(/\\/g, '/');
-  const 항목 = {
-    matcher: 'Bash|Write|Edit',
-    hooks: [
-      {
-        type: 'command',
-        command: `"${노드경로}" "${스크립트슬래시}" 훅`,
-        timeout: 10,
-      },
-    ],
-  };
+  const hooks = [{ type: 'command', command: `"${노드경로}" "${스크립트슬래시}" 훅`, timeout: 10 }];
+  const 항목 = { matcher: 'Bash|PowerShell|Write|Edit', hooks };
 
   if (!fs.existsSync(스크립트경로)) {
     return {
@@ -1239,8 +1316,10 @@ function 훅설치(옵션 = {}) {
   fs.copyFileSync(설정경로, 백업경로);
 
   if (!cfg.hooks || typeof cfg.hooks !== 'object' || Array.isArray(cfg.hooks)) cfg.hooks = {};
-  if (!Array.isArray(cfg.hooks.PreToolUse)) cfg.hooks.PreToolUse = [];
-  cfg.hooks.PreToolUse.push(항목);
+  for (const [사건, 새항목] of [['PreToolUse', 항목], ['PostToolUseFailure', { hooks }]]) {
+    if (!Array.isArray(cfg.hooks[사건])) cfg.hooks[사건] = [];
+    cfg.hooks[사건].push(새항목);
+  }
 
   const 줄끝 = raw.includes('\r\n') ? '\r\n' : '\n';
   const 결과글 = JSON.stringify(cfg, null, 2).replace(/\n/g, 줄끝) + 줄끝;
@@ -1260,7 +1339,7 @@ function 훅설치(옵션 = {}) {
     백업경로,
     스크립트경로,
     항목,
-    메시지: `PreToolUse 훅에 현장주입.js를 등록했습니다(백업: ${백업경로}).`,
+    메시지: `PreToolUse와 PostToolUseFailure 훅에 현장주입.js를 등록했습니다(백업: ${백업경로}).`,
   };
 }
 
@@ -1313,7 +1392,7 @@ function main(argv = process.argv.slice(2)) {
       const res = 훅처리(입력);
       if (res && res.additionalContext) {
         process.stdout.write(JSON.stringify({
-          hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: res.additionalContext },
+          hookSpecificOutput: { hookEventName: 입력.hook_event_name || 'PreToolUse', additionalContext: res.additionalContext },
         }));
       }
     } catch { /* 훅 오류는 조용히 넘긴다 */ }
@@ -1398,6 +1477,6 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exitCode = main();
 module.exports = {
-  뽑기, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK, 기본최대글자,
+  뽑기, 산카드들, 줄글, 도구안내, 훅처리, 점검, 훅설치, 수확, 문맥추론, 원장읽기, 스택판정, 만료판정, MARK, 기본최대글자,
   명령머리, 비밀지우기, 요약하기, 지적문장, 프로젝트폴더이름,
 };

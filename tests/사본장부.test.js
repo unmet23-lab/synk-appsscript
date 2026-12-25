@@ -41,6 +41,7 @@ test('갈래: 경로만 보고 자리를 나눈다', () => {
   assert.equal(본(뿌리, true), '공용 작업본');
   assert.equal(본(`${뿌리}/.claude/worktrees/happy-nash`), 'Claude 사본');
   assert.equal(본('D:/SYNK-worktrees/SYNK-appsscript/funny-meitner'), 'Claude 사본');
+  assert.equal(본('D:/SYNK-worktrees/SYNK-appsscript/_warm_pool/slot-1'), '그 밖', '예약이 빌리는 사본은 세션 것이 아니다');
   assert.equal(본(`${뿌리}/.codex/worktrees/atlas-core`), 'GPT 사본');
   assert.equal(본(`${집}/.codex/worktrees/path-live/SYNK-appsscript`), 'GPT 사본');
   assert.equal(본(`${집}/Documents/SYNK-worktrees/sns-agg`), 'GPT 사본');

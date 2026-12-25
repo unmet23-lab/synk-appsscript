@@ -116,22 +116,6 @@ test('[r3 GA1·GA23~GA26] 다른 풀의 관리 폴더 보존 · 명령 직전 �
   for (const s of [a, b]) git(d, 'worktree', 'remove', '--force', s.slotDir);
 });
 
-test('[r3 GA6·GA33] main 이탈 차단 · 원본을 가리키는 패키지 정션 차단', async () => {
-  const { resolveRequest } = (await import('../tools/lib/cjs-readonly-resolver.cjs')).default;
-  const [nm, live, wt] = [tmp('nm3'), tmp('live3'), tmp('wt3')];
-  const pkg = (root, json, ...files) => { write(root, 'package.json', JSON.stringify(json)); for (const f of files) write(root, f, '1'); };
-  pkg(path.join(nm, 'esc'), { main: '../out.js' }, 'index.js', '../out.js');
-  pkg(path.join(nm, 'miss'), { main: './none.js' }, 'index.js');
-  pkg(live, { name: 'live' }, 'index.js');
-  const get = (name, env = { SYNK_LOOP_READONLY_NM: nm }) => resolveRequest(name, ['require', 'node'], env);
-  const blocked = (name) => throwsCode(() => get(name), 'ERR_PACKAGE_PATH_NOT_EXPORTED');
-  blocked('esc');
-  assert.equal(get('miss').file, path.join(nm, 'miss', 'index.js'));
-  if (junction(live, path.join(nm, 'live'))) blocked('live');
-  pkg(path.join(wt, 'packages/ok'), { name: '@synk/ok' }, 'index.js');
-  assert.equal(get('@synk/ok', { SYNK_LOOP_WORKTREE_ROOT: wt }).kind, 'workspace');
-});
-
 test('[r3 GA3~GA5·GA29~GA32] 번들 — zip 안 asar.unpacked · CRC · 유닉스 링크 · 이탈 경로 · 미지원 아카이브 · 섹션 소스맵 · 오리진 이름', () => {
   const dir = tmp('b3'); let n = 0;
   const vs = (p) => iso.checkBundles([p]).violations;

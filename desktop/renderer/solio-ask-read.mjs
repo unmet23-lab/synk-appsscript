@@ -3,6 +3,7 @@
    비워 둔 날짜(「토요일」), 시각(「4시」), 품목만 여기서 짐작한다. 짐작은 늘 고칠 수 있는 칸이나 읽은 내용으로 보여 드리고 확인을 받는다.
    날이나 시각이 둘 이상이면 고르지 않고 비워 둔다. 화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
 import { josa } from './solio-work-model.mjs';
+import { dayPrice } from './solio-day-price.mjs';
 
 export const ASK_FIELDS = Object.freeze(['item', 'price', 'count', 'date', 'time']);
 export const ASK_NAMES = Object.freeze({ item: '품목', price: '가격', count: '수량', date: '받는 날', time: '시각' });
@@ -276,24 +277,29 @@ function around(text, item) {
   }
   return names;
 }
+export { dayPrice };
 export const andWords = names => (names.length === 2 ? `${josa(names[0], '과/와')} ${names[1]}` : names.join(', '));
-export function askRead(raw, note, today, sample = null, shot = false) {
+export const askTitle = blank => (blank.length ? `${andWords(blank.map(k => ASK_NAMES[k]))}만 알려 주세요` : '읽은 내용이 맞는지 봐 주세요');
+/* own은 사장님이 먼저 적어 둔 받는 날이다. 있으면 글의 날보다 앞선다 */
+export function askRead(raw, note, today, sample = null, shot = false, own = '') {
   // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
   const text = str(note?.said) || raw, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
   let f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {};
   const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(text, shot), ...around(text, listed)] : [], said = names.find(x => x && differs(listed, x, text)) || '', way = differs(listed, said, text) || (names.includes(null) ? 'pair' : '');
   if (way) { maybe = { ...maybe, item: said || listed, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
   const v = { item: str(f.item), price: f.price ? String(f.price) : '', count: f.count ? String(f.count) : told ? '' : '1', date: str(f.date) || dayGuess(text, today), time: str(f.time) };
-  const asks = ASK_FIELDS.filter(k => !v[k]);
+  let asks = ASK_FIELDS.filter(k => !v[k]);
   // 본체가 가격표에서 짐작한 상품이 먼저고, 여럿으로 읽혔으면(unread) 하나를 고르지 않고 비워 둔다
   if (!v.item) v.item = sample ? sample.item : str(maybe.item) || (list(note?.unread).includes('item') ? '' : itemGuess(text, shot));
   if (!v.price) v.price = sample ? sample.price : maybe.item && maybe.price ? String(maybe.price) : '';
   if (!v.count && maybe.count) v.count = String(maybe.count);
   if (!v.time) v.time = timeGuess(text);
-  const blank = asks.filter(k => !v[k]), guessed = ['item', 'count', 'date', 'time'].filter(k => v[k] && !f[k] && (k !== 'count' || !!maybe.count));
   // like는 가격을 빌려 온 가격표의 이름이다
-  const like = way === 'front' && v.price ? listed : '';
-  return { values: v, asks, like, title: blank.length ? `${andWords(blank.map(k => ASK_NAMES[k]))}만 알려 주세요` : '읽은 내용이 맞는지 봐 주세요', blank, guessed };
+  const base = { item: v.item, price: v.price, like: way === 'front' && v.price ? listed : '', open: asks.filter(k => k === 'item' || k === 'price') }, week = !sample && way !== 'other' && list(note?.days).length ? { days: note.days, off: list(note.off), base, way: !!way } : null, to = dayPrice(week, own || v.date, own ? '' : text) || base;
+  Object.assign(v, { item: to.item, price: to.price });
+  asks = ASK_FIELDS.filter(k => asks.includes(k) || to.open.includes(k));
+  const blank = asks.filter(k => !v[k]), guessed = ['item', 'count', 'date', 'time'].filter(k => v[k] && (k === 'item' ? asks.includes(k) : !f[k]) && (k !== 'count' || !!maybe.count));
+  return { values: v, asks, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, moved: to.price !== base.price, week, title: askTitle(blank), blank, guessed };
 }
 /* 되풀이 주문의 견적은 다음 달이나 그다음 달 회차(cycle)의 것일 수 있다. 「25일」은 그 회차의 달에서 세고, 어느 주인지 알 수 없는 「토요일」이나 「내일」은 비워 둔다 */
 function dayIn(text, today, cycle) {
@@ -305,12 +311,12 @@ function dayIn(text, today, cycle) {
 /* 「새 견적」의 칸에 넣을 답. 본체의 답(note)에서 빈 곳만 같은 짐작으로 채우고, 짐작한 칸의 이름(guessed)을 함께 낸다. 손으로 적어 둔 칸(keep)에는 짐작을 넣지 않는다.
    heard는 손으로 적어 둔 칸까지 넣은 글의 값이다. 적어 두신 값과 다르면 화면이 지켰다고 말한다.
    수량을 말하지 않은 글이면 1개로 두되 읽었다고 하지 않는다(plain). 지난 주문과 같은 조건으로 만들 때(again)는 품목과 수량이 이미 있으니 날짜와 시각만 본다 */
-export function askNote(raw, note, today, { again = false, shot = false, keep = [], cycle = '' } = {}) {
+export function askNote(raw, note, today, { again = false, shot = false, keep = [], cycle = '', day = '' } = {}) {
   if (!isObj(note) || note.stop) return note;
   const f = isObj(note.fields) ? note.fields : {}, unread = list(note.unread), text = str(note.said) || raw;
-  const r = again ? null : askRead(raw, note, today, null, shot), v = r ? r.values : { date: f.date ? '' : dayIn(text, today, cycle), time: f.time || !unread.includes('time') ? '' : timeGuess(text) };
+  const r = again ? null : askRead(raw, note, today, null, shot, day), v = r ? r.values : { date: f.date ? '' : dayIn(text, today, cycle), time: f.time || !unread.includes('time') ? '' : timeGuess(text) };
   const all = r ? r.guessed : ['date', 'time'].filter(k => v[k]), guessed = all.filter(k => !keep.includes(k)), plain = !!r && !f.count && !!v.count && !all.includes('count') && !keep.includes('count');
   // 짐작한 품목이면 가격도 그 품목의 것이다. 가격표에 없거나 덧붙는 값이 있으면 비운다
-  const put = names => ({ ...f, ...Object.fromEntries(names.map(k => [k, v[k]])), ...(names.includes('item') ? { price: Number(v.price) || null } : {}) });
-  return { ...note, like: guessed.includes('item') ? r?.like || '' : '', fields: put([...guessed, ...(plain ? ['count'] : [])]), heard: put(all), unread: unread.filter(k => !all.includes(k)), guessed, plain };
+  const put = names => ({ ...f, ...Object.fromEntries(names.map(k => [k, v[k]])), ...(names.includes('item') || r?.moved ? { price: Number(v.price) || null } : {}) });
+  return { ...note, like: guessed.includes('item') || r?.moved ? r?.like || '' : '', apart: !!r?.apart, week: r?.week || null, fields: put([...guessed, ...(plain ? ['count'] : [])]), heard: put(all), unread: unread.filter(k => !all.includes(k)), guessed, plain };
 }

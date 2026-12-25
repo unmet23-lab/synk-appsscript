@@ -62,13 +62,13 @@ test('㉙ 정상: 견본 자료.json + 멀쩡한 PDF(쪽 1개 이상, %%EOF)면 
   assert.equal(관문.쪽수(작은PDF({ 쪽: 2 })), 2);
 });
 
-test('㉙ ① 검사하기 오류는 고칠 것 resource-pdf-schema, 주의는 확인할 것 resource-pdf-warn, 깨진 JSON도 고칠 것', () => {
+test('㉙ ① 검사하기 오류는 고칠 것 resource-pdf-schema, 주의는 알리지 않는다, 깨진 JSON도 고칠 것', () => {
   const 자료 = 견본(); 자료.채널 = '엉뚱'; 자료.준비물 = ['아주 긴 준비물 이름 하나', '또 아주 긴 준비물 이름 둘', '셋째 준비물'];
   const x = 편만들기({ 자료, pdf: 작은PDF() });
   try {
     const r = 관문.resourcePdfFindings(x.bundle);
     assert.ok(r.some((f) => f.level === '고칠 것' && f.code === 'resource-pdf-schema' && /채널/.test(f.message)));
-    assert.ok(r.some((f) => f.level === '확인할 것' && f.code === 'resource-pdf-warn' && /준비물/.test(f.message)));
+    assert.deepEqual(r.filter((f) => f.level === '확인할 것'), []);
   } finally { 치우기(x); }
   const y = 편만들기({ 자료: '{ 깨짐', pdf: 작은PDF() });
   try { assert.deepEqual(codes(관문.resourcePdfFindings(y.bundle)), ['고칠 것:resource-pdf-schema']); } finally { 치우기(y); }
@@ -278,14 +278,14 @@ test('㉙ Fable #1 — 준비.json 「자료」가 PDF를 적었는데 자료.js
   } finally { 치우기(x); }
 });
 
-test('㉙ Fable #2 · CC15 — 멀쩡한 PDF가 있으면 글자 수 초과만 확인할 것으로 내리고, 필수 칸 · 그림 아닌 오류는 고칠 것 그대로', () => {
+test('㉙ Fable #2 · CC15 — 멀쩡한 PDF가 있으면 글자 수 초과와 그림 누락은 기록으로 내리고, 필수 칸 · 그림 아닌 오류는 고칠 것 그대로', () => {
   const 자료 = 견본(); 자료.시도 = { ...(자료.시도 || {}), 메모: '가'.repeat(90) };
   const x = 편만들기({ 자료, pdf: 작은PDF() });
   try {
     const r = 관문.resourcePdfFindings(x.bundle, { 검사하기: () => ({ 오류: ['시도.메모: 80자까지', '제목: 31자(30자까지, 표지에 두 줄)', '제목: 비었다', '전후.전.그림: 그림이 없다(a.png)', '단계 2.그림: 그림이 없다(b.png)', '그림이 없다(엉뚱한 위치)'], 주의: [] }) });
     const 등급 = Object.fromEntries(r.filter((f) => f.where === '게시/자료.json').map((f) => [f.message.split(' — ')[0], f.level]));
-    assert.equal(등급['시도.메모: 80자까지'], '확인할 것');
-    assert.equal(등급['제목: 31자(30자까지, 표지에 두 줄)'], '확인할 것');
+    assert.equal(등급['시도.메모: 80자까지'], '기록');
+    assert.equal(등급['제목: 31자(30자까지, 표지에 두 줄)'], '기록');
     assert.equal(등급['제목: 비었다'], '고칠 것');
     assert.equal(등급['전후.전.그림: 그림이 없다(a.png)'], '기록');
     assert.equal(등급['단계 2.그림: 그림이 없다(b.png)'], '기록');
@@ -324,7 +324,7 @@ test('㉙ 실제 예약 편 yuhobuilds_사진움직여_20261206 — 시도.메�
     fs.utimesSync(path.join(x.게시, '자료_사진움직여.pdf'), 지금, 지금);
     const r = 관문.resourcePdfFindings(x.bundle);
     assert.deepEqual(r.filter((f) => f.level === '고칠 것'), []);
-    assert.ok(r.some((f) => f.level === '확인할 것' && f.code === 'resource-pdf-warn' && /시도\.메모/.test(f.message)), JSON.stringify(codes(r)));
+    assert.ok(r.some((f) => f.level === '기록' && f.code === 'resource-pdf-schema' && /시도\.메모/.test(f.message)), JSON.stringify(codes(r)));
   } finally { 치우기(x); }
 });
 

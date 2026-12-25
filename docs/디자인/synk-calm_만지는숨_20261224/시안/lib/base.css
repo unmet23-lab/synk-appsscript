@@ -1,0 +1,20 @@
+@font-face{font-family:'SUIT Variable';src:url('../../../../../experiences/synk-calm/assets/fonts/SUIT-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Inter Tight Var';src:url('../../../../../experiences/synk-calm/assets/fonts/InterTight-Variable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);--ink:#0a0a0a;--paper:#fff}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--paper);font-family:'SUIT Variable',sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:8px}
+.num{font-family:'Inter Tight Var','SUIT Variable',sans-serif;font-variant-numeric:tabular-nums}
+.top.has-back{pointer-events:auto;cursor:pointer;margin:-12px 0 0 -10px;height:48px;padding-right:14px}.top .back{display:grid;place-items:center;width:28px;height:48px;margin-right:-3px}.top .back:focus-visible{outline-offset:-2px;outline-color:currentColor}[data-view=lead]:not(.awake) .top.has-back{pointer-events:none}
+/* 숨이 바뀔 때 갈리는 글은 제자리에서 빠르게 갈아 끼운다 */
+.say.quick{transform:none;transition-duration:.15s}.say.quick.on{transition-duration:.28s}
+/* 숨이 지나가는 글의 한 줄. 빛의 가장자리에 획이 잘리지 않게 여백을 둔다 */
+.wave .ln{display:block;width:max-content;margin:-.12em -.08em;padding:.12em .08em}
+/* 누르는 것은 모두 같은 꼴이다: 1px 선, 옅은 바탕, 모서리 8px. 누르면 바탕이 차오른다 */
+.mute,.run button,.go button:not(.solid){background:var(--pad);box-shadow:inset 0 0 0 1px var(--line);border-radius:8px;transition:background .25s,box-shadow .25s,opacity .8s,visibility .8s,transform .25s cubic-bezier(.2,1.4,.4,1)}
+:is(.mute,.run button,.go button:not(.solid)):is(:hover,:active){background:var(--press)}
+/* 촘촘한 화면에서는 선을 한 점 굵기로 그려 사진 위에 얹힌 상자처럼 보이지 않게 한다 */
+@media(min-resolution:1.5dppx){.mute,.run button,.go button:not(.solid){box-shadow:inset 0 0 0 .5px var(--line)}}
+.mute,.run button{position:fixed;height:38px;padding:0 12px;font-size:15px;font-weight:500;letter-spacing:-.03em}.run button{position:relative;padding:0 14px}
+:is(.mute,.run button)::after{content:'';position:absolute;inset:-5px 0}

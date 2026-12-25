@@ -212,30 +212,22 @@ test('돌리기 — 올릴판 줄: 작업본 대신 올릴 커밋의 글로 재�
   assert.match(공용.결과[0].주의, /섞였을 수 있어 막지 않았다/);
 });
 
-test('제작 절차 길이 줄 — 2,500자까지 통과하고 한 글자 넘으면 걸린다 · 브랜드마다 제 비율만 본다 · 한도도 받은 글에서 읽고, 못 읽으면 막는다', async (t) => {
-  const 자리 = 'docs/마케팅/기획장부/', 한도파일 = 'tools/lib/제작절차길이.json', 한도 = '{"장마다":2500,"정본비율":0.2}';
-  const [코어, LAB, 브리프, 정본] = ['절차_공통코어.md', '절차_LAB.md', '절차_synkbrief.md', '제작절차.md'].map((x) => 자리 + x);
+test('제작 절차 길이 줄 — 2,500자까지 통과하고 한 글자 넘으면 걸린다 · 고친 장만 잰다 · 한도도 받은 글에서 읽고, 못 읽으면 막는다', async (t) => {
+  const LAB = 'docs/마케팅/기획장부/절차_LAB.md', 한도파일 = 'tools/lib/제작절차길이.json';
   const { root } = 폴더(t, {}); // 작업본에는 장도 한도도 없다. 올릴 커밋의 글로만 잰다
-  const 재기 = async (바뀐, 글들) => {
-    const r = await 짝.돌리기({ root, 고름: 짝.고르기({ root, 바뀐: [바뀐] }), 공용: true, 더러운: [], 올릴판글: (p) => ({ [한도파일]: 한도, ...글들 })[p] ?? null });
-    return Object.fromEntries(r.결과.map((x) => [x.이름, x.막음 ? `${x.판정}: ${x.글}` : x.판정]));
+  const LAB길이 = async (글, 한도 = '{"장마다":2500}') => {
+    const r = await 짝.돌리기({ root, 고름: 짝.고르기({ root, 바뀐: [LAB] }), 공용: true, 더러운: [], 올릴판글: (p) => ({ [한도파일]: 한도, [LAB]: 글 })[p] ?? null });
+    assert.deepEqual(r.결과.map((x) => x.이름), ['절차_LAB.md 길이'], '남이 넘긴 다른 장은 재지 않는다');
+    return r.결과[0].막음 ? `${r.결과[0].판정}: ${r.결과[0].글}` : r.결과[0].판정;
   };
-  const 넉넉 = { [코어]: '가'.repeat(100), [정본]: '가'.repeat(30000) };
-  const LAB길이 = async (글, 덧) => (await 재기(LAB, { ...넉넉, [LAB]: 글, ...덧 }))['절차_LAB.md 길이'];
   assert.equal(await LAB길이('가'.repeat(2500)), '통과');
   assert.equal(await LAB길이('가'.repeat(2501)), '넘침: 절차_LAB.md 2,501자 > 2,500자');
   assert.equal(await LAB길이('🙂'.repeat(2500)), '통과', '그림 글자 하나도 한 자다');
   assert.equal(await LAB길이('가나다라\r\n'.repeat(500)), '통과', '작업본의 CRLF는 올라갈 글의 LF 하나로 센다');
-  assert.equal(await LAB길이('가'.repeat(2501), { [한도파일]: '{"장마다":2600,"정본비율":0.2}' }), '통과', '한도도 올릴 커밋의 것이다');
+  assert.equal(await LAB길이('가'.repeat(2501), '{"장마다":2600}'), '통과', '한도도 올릴 커밋의 것이다');
   assert.match(await LAB길이(null), /^오류: 일반 파일로 들어 있지 않다.*절차_LAB\.md$/);
-  for (const 깨진 of [null, '{', 'null', '[]', '{"장마다":2500}', '{"정본비율":0.2}', '{"장마다":"2500","정본비율":0.2}', '{"장마다":true,"정본비율":0.2}',
-    '{"장마다":0,"정본비율":0.2}', '{"장마다":2500,"정본비율":true}', '{"장마다":2500,"정본비율":"0.2"}', '{"장마다":2500,"정본비율":0}', '{"장마다":2500,"정본비율":20}'])
-    assert.match(await LAB길이('짧다', { [한도파일]: 깨진 }), /^오류: /, `한도를 못 읽으면 막는다: ${깨진}`);
-
-  // 정본 20,000자의 20%는 4,000자다. LAB이 한 글자 넘겼어도(4,001자) 꼭 20%인 synkbrief(4,000자)는 올라간다
-  const 장들 = { [코어]: '가'.repeat(2000), [LAB]: '가'.repeat(2001), [브리프]: '가'.repeat(2000), [정본]: '가'.repeat(20000) };
-  assert.deepEqual(await 재기(브리프, 장들), { '절차_synkbrief.md 길이': '통과', '공통 코어 + 절차_synkbrief.md 비율': '통과' });
-  assert.deepEqual(await 재기(LAB, 장들), { '절차_LAB.md 길이': '통과', '공통 코어 + 절차_LAB.md 비율': '넘침: 공통 코어 + 절차_LAB.md 4,001자 > 제작절차.md 20,000자의 20%' });
+  for (const 깨진 of [null, '{', 'null', '[]', '{}', '{"장마다":"2500"}', '{"장마다":true}', '{"장마다":0}', '{"장마다":2500.5}'])
+    assert.match(await LAB길이('짧다', 깨진), /^오류: /, `한도를 못 읽으면 막는다: ${깨진}`);
 });
 
 // ── 이 저장소의 표 ─────────────────────────────────────────────────────────────
@@ -289,12 +281,11 @@ test('기본표 — 10-20~10-22 master 빨강을 낸 push의 경로는 골리고
   for (const p of [`${회사}/public/pulse-app/my-models.mjs`, `${회사}/public/pulse-app/i18n/en.mjs`, `${회사}/public/pulse-app/sw.js`, `${회사}/public/pulse-app/index.html`, `${회사}/public/pulse-app/film.css`, 'tools/build-pulse-fonts.py'])
     assert.ok(이름([p]).includes('PULSE 글꼴 조각'), p);
   assert.ok(!이름([`${회사}/server.mjs`]).includes('PULSE 글꼴 조각') && !이름([`${회사}/public/pulse-app/app.css`]).includes('PULSE 글꼴 조각'), '서버 · 직원 화면 CSS는 화면 원문이 아니다');
-  // d47985981(12-20) — 문서만 올려 관련 시험을 생략한 push가 2,500자를 넘긴 절차_LAB.md를 그대로 올렸다. 장마다 제 길이와 제 비율만 본다
-  const 장부 = 'docs/마케팅/기획장부', 비율 = (장) => `공통 코어 + ${장} 비율`, 브랜드들 = ['절차_LAB.md', '절차_synkbrief.md', '절차_yuhobuilds.md'];
-  for (const 장 of 브랜드들) assert.deepEqual(이름([`${장부}/${장}`]), [`${장} 길이`, 비율(장)]);
-  assert.deepEqual(이름([`${장부}/절차_공통코어.md`]), ['절차_공통코어.md 길이', ...브랜드들.map(비율)]);
-  assert.deepEqual(이름([`${장부}/제작절차.md`]), 브랜드들.map(비율), '남이 2,500자를 넘긴 장 때문에 제작절차.md 올리기가 막히지 않는다');
-  assert.equal(이름(['tools/lib/제작절차길이.json']).length, 7, '한도를 바꾸면 모든 장을 다시 잰다');
+  // d47985981(12-20) — 문서만 올려 관련 시험을 생략한 push가 2,500자를 넘긴 절차_LAB.md를 그대로 올렸다. 고친 장의 길이만 본다
+  const 장부 = 'docs/마케팅/기획장부', 장들 = ['절차_공통코어.md', '절차_LAB.md', '절차_synkbrief.md', '절차_yuhobuilds.md'];
+  for (const 장 of 장들) assert.deepEqual(이름([`${장부}/${장}`]), [`${장} 길이`]);
+  assert.deepEqual(이름([`${장부}/제작절차.md`]), [], '제작절차.md는 길이로 막지 않는다');
+  assert.deepEqual(이름(['tools/lib/제작절차길이.json']), 장들.map((장) => `${장} 길이`), '한도를 바꾸면 모든 장을 다시 잰다');
   assert.deepEqual(이름(['docs/_ops/트랙.md', 'docs/_ops/결정.md', 'docs/현장노트/git_줄끝_잠금.md', 'README.md', 'AGENTS.md']), []);
   assert.deepEqual(이름(['docs/마케팅/제작양식/만족사례_장부.md', 'tools/바로올리기.js']), []);
 });

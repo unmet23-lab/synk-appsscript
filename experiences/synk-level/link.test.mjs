@@ -45,7 +45,7 @@ function make({ session, answers = [], tokens = [], config = CONFIG, tab = memor
 test('로그인하지 않았으면 아무 데도 묻지 않고 로그인이 필요하다고 답한다', async () => {
   const m = make();
   assert.equal(m.link.signedIn(), false);
-  assert.deepEqual(await m.link.post('world-teacher', { action: 'status' }), { status: 401, data: null });
+  assert.deepEqual(await m.link.post('world-teacher', { action: 'status' }), { status: 401, data: null, now: 0 });
   assert.equal(m.calls.length, 0);
   const t = createTeacher({ post: m.link.post, hash: { teacher: 'T', essay: 'E' } });
   assert.deepEqual(await t.open(), { fix: false, talk: false, essay: false });
@@ -55,7 +55,7 @@ test('로그인하지 않았으면 아무 데도 묻지 않고 로그인이 필�
 test('두 함수를 SYNK LEVEL의 이름표로 부르고, 토큰은 머리에만 싣는다. 모르는 곳으로는 보내지 않는다', async () => {
   const m = make({ session: live(), answers: [reply(200, { ok: true, open: {} }), reply(200, { ok: true })] });
   assert.equal(m.link.signedIn(), true);
-  assert.deepEqual(await m.link.post('world-teacher', { action: 'status' }), { status: 200, data: { ok: true, open: {} } });
+  assert.deepEqual(await m.link.post('world-teacher', { action: 'status' }), { status: 200, data: { ok: true, open: {} }, now: 1 });
   await m.link.post('world-writing', { action: 'status', bank_hash: 'E' });
   assert.deepEqual(m.sent().map((c) => c.url), ['https://auth.example.test/functions/v1/world-teacher', 'https://auth.example.test/functions/v1/world-writing/feedback']);
   const { options } = m.sent()[1];
@@ -144,12 +144,130 @@ test('새 토큰을 기다리는 사이 로그아웃하면 되살리지 않고, 
   assert.deepEqual([tab.getItem(LEVEL_SESSION), out.sent().length], [null, 0]);
   const other = memory(live({ expires_at: 5 })), mine = live({ access_token: 'other-1' });
   const changed = make({ tab: other, tokens: [() => { other.setItem(LEVEL_SESSION, JSON.stringify(mine)); return 'token-2'; }] });
-  await changed.link.post('world-teacher', {});
-  assert.deepEqual(kept(other), mine);
+  assert.equal((await changed.link.post('world-teacher', {})).status, 401);
+  assert.deepEqual([kept(other), changed.sent().length], [mine, 0], '앞사람이 쓴 글을 다음 사람의 이름으로 보내지 않는다');
   const refused = memory(live({ expires_at: 5 }));
   const late = make({ tab: refused, tokens: [() => { refused.setItem(LEVEL_SESSION, JSON.stringify(mine)); return reply(400, {}); }] });
   await late.link.post('world-teacher', {});
   assert.deepEqual(kept(refused), mine, '앞 로그인의 갱신이 거절돼도 새 로그인을 지우지 않는다');
+});
+
+test('답을 기다리는 사이 나갔거나 다른 사람이 로그인했으면 그 답을 넘기지 않는다. 새 토큰을 받은 것은 같은 로그인이다', async () => {
+  const answer = reply(200, { ok: true, status: 'ok', fixes: ['앞사람의 답'] }), out = { status: 401, data: null, now: 0 };
+  const left = memory(live()), gone = make({ tab: left, answers: [() => { left.removeItem(LEVEL_SESSION); return answer; }] });
+  assert.deepEqual(await gone.link.post('world-teacher', { action: 'fix' }), out);
+  const tab = memory(live()), mine = live({ access_token: 'other-1' });
+  const changed = make({ tab, answers: [() => { tab.setItem(LEVEL_SESSION, JSON.stringify(mine)); return answer; }, reply(200, { ok: true })] });
+  assert.deepEqual(await changed.link.post('world-teacher', { action: 'fix' }), { ...out, now: 2 }, '지금은 다른 로그인이 있다');
+  assert.deepEqual(kept(tab), mine);
+  assert.equal((await changed.link.post('world-teacher', { action: 'status' })).status, 200, '새 로그인은 그대로 쓴다');
+  // 먼저 보낸 글을 기다리는 사이 다른 요청이 새 토큰을 받는다
+  const again = [reply(401, {}), reply(200, { ok: true })], other = () => both.link.post('world-writing', { action: 'status' });
+  const same = memory(live()), both = make({ tab: same, tokens: ['token-2', 'token-3'], answers: [async () => { await other(); await other(); return answer; }, ...again, ...again] });
+  assert.equal((await both.link.post('world-teacher', { action: 'fix' })).status, 200);
+  assert.equal(kept(same).access_token, 'token-3', '두 번 새로 받아도 같은 로그인이다');
+});
+
+test('한 이야기의 글은 그 이야기를 처음 보낸 로그인으로만 나간다', async () => {
+  const m = make({ session: live({ expires_at: Date.now() + 20000 }), tokens: ['token-2', 'token-3'], answers: [undefined, reply(401, {})] });
+  const ask = async (story) => [(await m.link.post('world-teacher', { action: 'talk' }, { story })).status, m.sent().length], mine = {}, early = {}, login = (name) => m.tab.setItem(LEVEL_SESSION, JSON.stringify(live({ access_token: name })));
+  assert.deepEqual([await ask(mine), await ask(mine)], [[200, 1], [200, 3]], '새 토큰을 받은 것은 같은 로그인이다');
+  m.tab.removeItem(LEVEL_SESSION);
+  assert.deepEqual([await ask(mine), await ask(early)], [[401, 3], [401, 3]]);
+  login('B');
+  assert.deepEqual([await ask(mine), await ask(early), await ask({}), await ask()], [[401, 3], [401, 3], [200, 4], [200, 5]]);
+});
+
+test('이야기 가운데 다른 사람이 로그인하면, 앞사람이 쓴 말은 어느 순간에도 다음 사람의 이름으로 나가지 않는다', async () => {
+  const asks = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `q${n}`, say: '네?', easy: '네?' }));
+  // 답을 기다리는 사이, 그 요청이 끊긴 사이, 답을 받은 뒤, 받은 뒤 화면이 열렸는지 새로 물었을 때
+  const run = async (at, when) => {
+    const tab = memory(live({ access_token: 'A' })), names = [], swap = () => tab.setItem(LEVEL_SESSION, JSON.stringify(live({ access_token: 'B' })));
+    const fetcher = async (url, options) => {
+      if (String(url).endsWith('/account/config.json')) return reply(200, CONFIG);
+      const body = JSON.parse(options.body), accountId = options.headers.Authorization.slice(7);
+      if (body.action === 'status') return reply(200, { accountId, open: { talk: true }, left: { talk: 5 }, content_hash: 'T' });
+      names.push(accountId);
+      if (body.turn === at && when === 'wait') swap();
+      if (body.turn === at && when === 'cut') { swap(); throw new TypeError('끊김'); }
+      return reply(200, { accountId, status: 'ok', ask_id: asks[body.turn]?.id, say: '네.', say_easy: '네.', fixes: [] });
+    };
+    const t = createTeacher({ post: createLink({ tab: () => tab, fetcher, base: () => PAGE, go() {} }).post, hash: { teacher: 'T', essay: 'E' }, scenes: [{ id: 's', asks }] }), story = t.talk('s'), ways = [];
+    await t.open();
+    for (let turn = 1; turn <= 5; turn += 1) {
+      ways.push((await story.answer(`말 ${turn}`))?.why ?? 'ok');
+      if (turn === at && when === 'after') swap();
+      if (turn === at && when === 'asked') { swap(); await t.open({ fresh: true }); assert.equal(t.account(), 'B'); }
+    }
+    return [names.join(''), ways.join(' ')];
+  };
+  for (const at of [1, 2, 3, 4]) {
+    for (const when of ['wait', 'cut', 'after']) assert.deepEqual(await run(at, when), ['A'.repeat(at), 'ok ok ok ok ok'], `${at} ${when}`);
+    assert.deepEqual(await run(at, 'asked'), ['A'.repeat(at), [...Array(at).fill('ok'), 'account', ...Array(4 - at).fill('ok')].join(' ')]);
+  }
+  for (const when of ['wait', 'cut']) assert.deepEqual(await run(5, when), ['AAAAA', 'ok ok ok ok ok'], '다섯째 답을 다시 보내지 않는다');
+});
+
+/** 진짜 통로와 선생님을 잇고 서버만 대역으로 둔다. 토큰의 첫 글자가 계정이다. 붙잡은 요청은 놓아 줄 때까지 답이 오지 않는다 */
+function pair() {
+  const tab = memory(), held = [], sent = [], asks = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `q${n}`, say: '네?', easy: '네?' }));
+  let n = 0, hold = null, broken = 0;
+  const fetcher = async (url, options) => {
+    if (String(url).endsWith('/account/config.json')) return reply(200, CONFIG);
+    const body = JSON.parse(options.body), accountId = options.headers.Authorization.slice(7)[0];
+    sent.push(accountId + body.action);
+    if (broken) { broken -= 1; throw new TypeError('끊김'); }
+    if (body.action === hold) await new Promise((go) => { held.push(go); });
+    return reply(200, { accountId, open: { fix: true, talk: true }, left: { fix: 9, talk: 9 }, content_hash: 'T', enabled: true, bankHash: 'E', status: 'ok', covers: [], fixes: [], ask_id: `q${body.turn + 1}`, say: '네.', say_easy: '네.' });
+  };
+  const t = createTeacher({ post: createLink({ tab: () => tab, fetcher, base: () => PAGE, go() {} }).post, hash: { teacher: 'T', essay: 'E' }, scenes: [{ id: 's', asks }] });
+  return { t, sent, login: (who) => tab.setItem(LEVEL_SESSION, JSON.stringify(live({ access_token: `${who}${n += 1}` }))), logout: () => tab.removeItem(LEVEL_SESSION), fresh: () => t.open({ fresh: true }), cut: () => { broken += 1; },
+    /** 하나를 보내고 붙잡아 둔다 → 놓아 주고 답을 받는 함수 */
+    async slow(action, send) { hold = action; const answer = send(); while (!held.length) await new Promise(setImmediate); hold = null; return () => { held.shift()(); return answer; }; } };
+}
+test('account()는 지금 로그인한 계정이다. 앞 로그인의 일은 지우지 못하고, 이 로그인이 끝나면 null이다', async () => {
+  const fix = (w) => w.slow('fix', () => w.t.fixer('u13-3')(['글']));
+  for (const [name, want, run] of [
+    ['나갔다 다시 로그인한 뒤, 나가기 전에 보낸 글의 답이 온다', 'A', async (w) => { w.login('A'); await w.fresh(); const late = await fix(w); w.logout(); await w.fresh(); w.login('A'); await w.fresh(); await late(); }],
+    ['A, B, A로 바뀐 뒤 첫 A 때 보낸 글의 답이 온다', 'A', async (w) => { w.login('A'); await w.fresh(); const late = await fix(w); w.login('B'); await w.fresh(); w.login('A'); await w.fresh(); await late(); }],
+    ['A, B, A로 바뀐 뒤 첫 A 때의 이야기를 잇는다', 'A', async (w) => { w.login('A'); await w.fresh(); const talk = w.t.talk('s'); await talk.answer('하나'); w.login('B'); await w.fresh(); w.login('A'); await w.fresh(); await talk.answer('둘'); }],
+    ['A의 늦은 답은 B의 계정을 지우지 않는다', 'B', async (w) => { w.login('A'); await w.fresh(); const late = await fix(w); w.login('B'); await w.fresh(); await late(); }],
+    ['계정을 알기 전에 보낸 A의 늦은 답도 B의 계정을 지우지 않는다', 'B', async (w) => { w.login('A'); const late = await fix(w); w.login('B'); await w.fresh(); await late(); }],
+    ['계정을 알기 전에 보낸 글을 기다리는 사이 계정을 알았고, 그 뒤 나갔다', null, async (w) => { w.login('A'); const late = await fix(w); await w.fresh(); w.logout(); await late(); }],
+    ['묻지 않은 채 바뀐 것을 짧은 글의 답으로 알았다', 'B', async (w) => { w.login('A'); await w.fresh(); w.login('B'); assert.equal((await w.t.fixer('u13-3')(['글'])).why, 'account'); }],
+    ['같은 사람이 다시 로그인한 뒤 앞 로그인 때의 이야기를 잇는다', 'A', async (w) => { w.login('A'); const talk = w.t.talk('s'); await talk.answer('하나'); w.login('A'); await w.fresh(); await talk.answer('둘'); }],
+    ['첫 답이 끊긴 이야기를 다른 사람이 로그인한 뒤에 잇는다', 'B', async (w) => { w.login('A'); const talk = w.t.talk('s'); w.cut(); await talk.answer('하나'); w.login('B'); await w.fresh(); await talk.answer('둘'); }],
+    ['계정을 안 뒤 다른 사람이 로그인했다. 아직 아무것도 묻지 않았다', null, async (w) => { w.login('A'); await w.fresh(); w.login('B'); }],
+    ['다른 사람이 로그인한 뒤 새로 물었는데 연결이 끊겼다', null, async (w) => { w.login('A'); await w.fresh(); w.login('B'); w.cut(); w.cut(); await w.fresh(); }],
+    ['계정을 안 뒤 로그인이 없어졌다', null, async (w) => { w.login('A'); await w.fresh(); w.logout(); }],
+    ['묻지 않은 채 다른 사람이 로그인했으면 누구인지 모른다', null, async (w) => { w.login('A'); await w.fresh(); const late = await fix(w); w.login('B'); await late(); }],
+  ]) { const w = pair(); await run(w); assert.equal(w.t.account(), want, name); }
+});
+test('이야기: 계정이 바뀐 것을 알았으면 언제 알았든 그 자리에서 끝낸다', async () => {
+  const closed = { way: 'own', why: 'account' };
+  for (const at of [1, 2, 3, 4, 5]) {
+    // at째 답을 기다리는 사이에 바뀌고, 화면이 새로 물어 알았다
+    const w = pair(); w.login('A'); await w.fresh();
+    const talk = w.t.talk('s'); for (let i = 1; i < at; i += 1) await talk.answer(`말 ${i}`);
+    const late = await w.slow('talk', () => talk.answer(`말 ${at}`)); w.login('B'); await w.fresh();
+    assert.deepEqual(await late(), closed, `${at}`);
+    assert.equal(w.sent.filter((s) => s === 'Btalk').length, 0);
+  }
+  // 열렸는지 묻지 않고 시작한 이야기
+  const v = pair(); v.login('A'); const early = v.t.talk('s'); await early.answer('하나'); v.login('B'); await v.fresh();
+  assert.deepEqual([await early.answer('둘'), await early.answer('셋'), v.t.account()], [closed, null, 'B']);
+  // 짧은 글이나 53번 글의 답으로 바뀐 것을 알았을 때
+  for (const learn of [(t) => t.fixer('u13-3')(['글']), (t) => t.essay('w53-level-orders', '글')]) {
+    const x = pair(); x.login('A'); await x.fresh(); const talk = x.t.talk('s'); await talk.answer('하나'); x.login('B');
+    assert.deepEqual([await learn(x.t), await talk.answer('둘'), x.sent.filter((s) => s === 'Btalk').length], [closed, closed, 0]);
+  }
+  // 로그인이 끝나 원고로 잇던 이야기도, 다른 사람인 것을 알면 끝낸다. 같은 사람이면 원고로 마저 잇는다
+  for (const [who, want] of [['B', closed], ['A', { way: 'ok', by: 'own', ask: { id: 'q3', say: '네?', easy: '네?' } }]]) {
+    const u = pair(); u.login('A'); await u.fresh(); const talk = u.t.talk('s'); u.logout();
+    assert.equal((await talk.answer('하나')).by, 'own');
+    u.login(who); await u.fresh();
+    assert.deepEqual([await talk.answer('둘'), u.sent.filter((s) => s.endsWith('talk')).length], [want, 0]);
+  }
 });
 
 test('꼴이 다르거나 다른 서버에서 받은 세션은 없는 것으로 보고, 저장이 막힌 브라우저에서도 던지지 않는다', async () => {
@@ -177,8 +295,8 @@ test('설정을 못 읽으면 던지고, 다음에 부를 때 다시 읽는다',
 
 test('답이 200이 아니거나 글이 아니어도 상태를 그대로 전한다', async () => {
   const m = make({ session: live(), answers: [reply(503, { ok: false }), reply(200, undefined), new TypeError('끊김')] });
-  assert.deepEqual(await m.link.post('world-teacher', {}), { status: 503, data: { ok: false } });
-  assert.deepEqual(await m.link.post('world-teacher', {}), { status: 200, data: null });
+  assert.deepEqual(await m.link.post('world-teacher', {}), { status: 503, data: { ok: false }, now: 1 });
+  assert.deepEqual(await m.link.post('world-teacher', {}), { status: 200, data: null, now: 1 });
   await assert.rejects(m.link.post('world-teacher', {}), /끊김/);
 });
 

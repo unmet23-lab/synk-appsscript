@@ -15,6 +15,7 @@ import { REAL_CONDITION_CALENDAR } from '../experiences/path-travel/real-places.
 const require = createRequire(import.meta.url);
 const 뿌리 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const 재확인 = require('../tools/크레딧작업/서울하루재확인.js');
+const { 트랙들 } = require('../tools/lib/트랙파일.js');
 const 실행기 = require('../tools/크레딧실행.js');
 
 const 글들 = (확인일, 달력끝 = '2026-12-31', { 오랜 = 확인일 } = {}) => ({
@@ -233,6 +234,7 @@ console.log(JSON.stringify({type:'result',is_error:false,result:JSON.stringify({
     assert.ok(본.args.includes('--permission-mode') && 본.args.includes('auto'));
     assert.equal(본.bg, '0');
     assert.match(본.input, /SYNK 서울 하루 장소 자료 정기 재확인/);
+    for (const 장 of 트랙들) assert.ok(본.input.includes(장), `고칠 줄이 옮겨 가 있을 수 있는 장을 알린다: ${장}`);
     assert.match(t.알림.at(-1), /공개했어요\. 확인일 2026-11-28/);
     // 같은 확인일(11-07) 회차가 공개를 끝냈고, 새 확인일은 30일 남아 다시 돌지 않는다.
     const 다시 = await 실행기.작업돌리기('서울하루재확인', 옵션);

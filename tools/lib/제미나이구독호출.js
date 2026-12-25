@@ -192,6 +192,30 @@ function 연것확인(받음, 방, 이름들) {
   if (안연.length) throw new Error(`agy가 붙인 파일을 열지 않고 답했다(${안연.join(', ')}) — 보지 않고 낸 답이라 받지 않는다. 같은 명령으로 다시 부른다`);
 }
 
+/** 한 번에 실어 보내는 그림 · 영상의 합. 모델은 같은 영상을 구간마다 여러 번 열고, 열 때마다 파일 크기가 요청에 더해진다. 한 요청이 24MiB(글자로 바꾼 뒤라
+ *  날것 18.8MB, agy 1.6.2부터는 64MiB)를 넘으면 agy가 오래된 것부터 빼고 이름과 크기만 보낸다. 한 파일이 그보다 크면 처음 연 것부터 빠져 한 번도 못 보는데,
+ *  파일은 「열었다」로 남아 연것확인이 못 잡는다(12-25 실측: 영상 관문 회귀시험 스무 편 가운데 열아홉이 그렇게 「흠 없음」이었다). */
+const 한번에바이트 = 16_000_000;
+
+/** 새로 연 그림 · 영상이 정말 모델에 실렸나(기록파일 = 이 호출의 --log-file, 차례 = agy받기가 준 「모델 부름마다 그 앞에서 새로 연 수」). 안 실렸으면 던진다.
+ *  빠지는 것은 오래된 것부터라, 빠진 수가 그 전 차례까지 연 수를 넘지 않으면 새로 연 것은 모두 실린 것이다(12-25에 세 크기 스물두 부름에서 맞았다).
+ *  기록이 없는 부름(기본 계정 · 시험)은 보지 못한다. 부름 수가 서로 달라 맞춰 볼 수 없으면, 빠진 것이 있을 때 받지 않는다. */
+function 닿은것확인(기록파일, 차례 = []) {
+  let 글 = '';
+  try { 글 = 기록파일 ? fs.readFileSync(기록파일, 'utf8') : ''; } catch { return; }
+  const 빠짐 = [], 크기 = new Set();
+  let 지금 = 0, 앞서연 = 0;
+  for (const 줄 of 글.split('\n')) {
+    const m = /degrading over-budget media \([^)]*?mime="([^"]*)"[^)]*?size=(\d+)\)/.exec(줄);
+    if (m) { 지금 += 1; 크기.add(`${m[1]} ${(Number(m[2]) / 1e6).toFixed(1)}MB`); }
+    else if (/streamGenerateContent/.test(줄)) { 빠짐.push(지금); 지금 = 0; }
+  }
+  if (!크기.size) return;
+  const 맞춤 = 차례.length === 빠짐.length;
+  const 못봄 = !맞춤 || 빠짐.some((n, i) => { const 못실림 = 차례[i] > 0 && n > 앞서연; 앞서연 += 차례[i]; return 못실림; });
+  if (못봄) throw new Error(`agy가 파일이 커서 빼고 이름만 보냈다(${[...크기].join(', ')}${맞춤 ? '' : `, 부름 ${차례.length}번과 기록 ${빠짐.length}번이 달라 맞춰 보지 못함`}) — 모델이 보지 못한 답이라 받지 않는다. 합쳐서 ${한번에바이트 / 1e6}MB 아래로 나누거나 줄여 다시 부른다`);
+}
+
 /* 받은 init·result를 지금까지와 같은 기록 모양으로 만든다. 성공이 아니거나, 고른 모델이 요청과 다르거나,
  * 답이 비었으면 멈춘다. */
 function 기록만들기({ init, result }, { model, thinking, selectedModel }) {
@@ -236,7 +260,7 @@ const 끝남여유Ms = 5_000;
 /**
  * agy를 띄워 stdout을 줄마다 읽는다. 끝나기를 기다렸다 읽지 않는다 — 10-19 긴 검수에서 agy가 답(result 사건)을
  * 3분 만에 내고도 17분 넘게 끝나지 않아, 종료를 기다리던 spawnSync가 시간 제한에 걸려 받은 답까지 버렸다.
- * result가 오면 { init, result, 연것(열어 본 파일 경로들), 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
+ * result가 오면 { init, result, 연것(열어 본 파일 경로들), 차례(모델 부름마다 그 앞에서 새로 연 수), 닫기 }로 바로 풀린다. 닫기()는 스스로 끝날 틈(여유Ms)을 준 뒤 아직 살아 있으면
  * 묶음을 닫고, 닫았으면 true를 돌려준다. result 전에 끝나거나, 제한Ms가 지나거나, JSON이 아닌 줄이 오면
  * 묶음을 닫고 오류로 끝난다.
  */
@@ -259,7 +283,8 @@ function agy받기({ args, cwd, input, env, 제한Ms = 330_000, 여유Ms = 끝�
     let init = null;
     let 정해짐 = false;
     let 나감후 = null;
-    const 연것 = [];
+    const 연것 = [], 차례 = [];
+    let 새로연 = 0;
     const 제한 = setTimeout(() => 끝(new Error(`agy가 ${Math.round(제한Ms / 1000)}초 안에 결과를 내지 않았다(시간 제한)`)), 제한Ms);
     function 끝(e, 값) {
       if (정해짐) return;
@@ -274,8 +299,9 @@ function agy받기({ args, cwd, input, env, 제한Ms = 330_000, 여유Ms = 끝�
       try { 사건 = 사건읽기(줄, ++번호); } catch (e) { 끝(e); return; }
       if (사건 && 사건.event === 'init' && 사건.init) init = 사건.init;
       const 연 = 연파일(사건);
-      if (연) 연것.push(연);
-      if (사건 && 사건.event === 'result' && 사건.result) 끝(null, { init, result: 사건.result, 연것 });
+      if (연) { 연것.push(연); 새로연 += 1; }
+      if (사건?.step_update?.step_type === 'agent_response' && 사건.step_update.state === 'DONE') { 차례.push(새로연); 새로연 = 0; }
+      if (사건 && 사건.event === 'result' && 사건.result) 끝(null, { init, result: 사건.result, 연것, 차례 });
     }
     const 남은줄 = () => { const 줄 = 버퍼; 버퍼 = ''; 줄읽기(줄); };
     const 결과없음 = (code, signal) => {
@@ -382,6 +408,8 @@ function 그림확인(그림들) {
     try { fs.readSync(fd, 머리, 0, 12, 0); } finally { fs.closeSync(fd); }
     if (!그림머리인가(머리)) throw new Error(`그림이 아니거나 깨진 파일이다(png · jpg · webp 머리가 없다): ${g}`);
   }
+  const 합 = 목록.reduce((n, g) => n + fs.statSync(g).size, 0);
+  if (합 > 한번에바이트) throw new Error(`그림을 합쳐 ${(합 / 1e6).toFixed(1)}MB라 agy가 이름만 보낸다 — 한 번에 ${한번에바이트 / 1e6}MB 아래로 나누거나 jpg로 줄여 보낸다`);
   return 목록;
 }
 
@@ -647,6 +675,7 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
         if (!agy계정.계정맞음(계정, 실제)) throw new Error(`agy 계정 폴더 ${계정.이름}의 실제 로그인(${실제})이 이름표(${계정.메일})와 다르다 — 그 폴더에 다시 로그인하거나 이름표를 고친다`);
       } catch (e) { agy계정.기억지우기(계정); throw e; }
       연것확인(받음, 방, 그림이름);
+      닿은것확인(기록파일, 받음.차례);
       if (계정.집 || 계정.서버홈) 기록.account = 계정.이름; // 기본 계정의 기록 모양은 그대로 둔다
       const 절대출력 = path.resolve(out);
       fs.mkdirSync(path.dirname(절대출력), { recursive: true });
@@ -731,7 +760,7 @@ function agy자식부르기({ model, prompt, schema = null, thinking = 'high', t
 
 module.exports = {
   경로표, 카본올림, 하이드로젠올림, 구독모델, 결과읽기, 기록만들기, 비밀환경걷기, 설정파일, 구독설정확인, 임시방지우기, agy받기, 부르기, main, 계정고르기,
-  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 그림한도, 그림꼴, 그림확인, 그림이름들, 연파일, 연것확인, 웹으로갈까, 웹으로부르기, 스튜디오모델들, 스튜디오모델고르기, 스튜디오로갈까, 스튜디오로부르기,
+  넘길까닭, 넘기며부르기, 한번부르기, 넘김최대, 긴호출Ms, 그림한도, 그림꼴, 그림확인, 그림이름들, 연파일, 연것확인, 한번에바이트, 닿은것확인, 웹으로갈까, 웹으로부르기, 스튜디오모델들, 스튜디오모델고르기, 스튜디오로갈까, 스튜디오로부르기,
 };
 
 if (require.main === module) {

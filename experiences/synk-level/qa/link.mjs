@@ -45,8 +45,8 @@ async function serve({ page }, says) {
     const body = JSON.parse(request.postData()), token = request.headers().authorization.slice(7), ok = good.has(token);
     seen.teacher.push({ where: url.pathname, token, ok, ...body });
     if (!ok) return json(route, 401, { ok: false });
-    if (body.action === 'status') return json(route, 200, url.pathname.endsWith('/world-teacher') ? { ok: true, open: { fix: true, talk: false }, left: { fix: 2, talk: 0 }, content_hash: hash } : { ok: true, enabled: false });
-    return json(route, 200, { ok: true, status: 'ok', resend: false, covers: ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => ({ id, ok: true })), fixes: [{ at: 2, from: '줘요', to: '드려요', rule_id: null }] });
+    if (body.action === 'status') return json(route, 200, url.pathname.endsWith('/world-teacher') ? { ok: true, accountId: 'qa', open: { fix: true, talk: false }, left: { fix: 2, talk: 0 }, content_hash: hash } : { ok: true, accountId: 'qa', enabled: false });
+    return json(route, 200, { ok: true, accountId: 'qa', status: 'ok', resend: false, covers: ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => ({ id, ok: true })), fixes: [{ at: 2, from: '줘요', to: '드려요', rule_id: null }] });
   });
   return { seen, expire: () => good.clear() };
 }

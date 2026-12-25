@@ -210,6 +210,11 @@ function 워커실행(env, args, input = '백엔드 리팩터링해줘') {
   });
 }
 
+/** 라우팅 장부를 시험 폴더로 돌리는 환경 값과, 그 장부의 마지막 줄. 들이지 않은 파일을 담은 패치 자리도 장부에서 찾는다. */
+const 장부환경 = (r) => ({ SYNK_GPT_ROUTING_LEDGER: path.join(r.뿌리, 'routing.jsonl') });
+const 장부끝줄 = (r) => JSON.parse(fs.readFileSync(장부환경(r).SYNK_GPT_ROUTING_LEDGER, 'utf8').trim().split('\n').at(-1));
+const 패치자리 = (r, 이름) => path.join(장부끝줄(r).leftover, `${이름}.patch`);
+
 test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 제거 포함) 및 확장 블랙리스트 경로 규칙 단위 검증', () => {
   // 기본 호출은 astra 주력(gpt-6.3-astra · high)이고 --사유는 빈 선택 기록이다(2026-12-12).
   const 기본 = api.인자읽기([]);
@@ -309,6 +314,9 @@ test('1) 인자 검사(기본 astra · --사유 선택 · --아스트라하한 �
     '.tmp/company-release-light/올리기.cjs',
     'tools/공개.js',
     'tools/검수묶음.mjs',
+    'tools/검수.mjs',
+    'tools/검수지시문/공통.md',
+    'tools/lib/검수눈.mjs',
     'tools/lib/검수증명.mjs',
     'tools/GPT워커.js',
     'Tools/Codex계정.js',
@@ -349,7 +357,7 @@ test('2) 단독 백엔드 정상 실행: 격리 사본에서 실행 · 허용 �
   assert.equal(logs[0].hasApiKey, false);
 });
 
-test('3) 적대적 가드 차단(git rm · git add · gitignore · 기존 staged/untracked 보호): 금지 변경 0건 반입 + 종료 4', (t) => {
+test('3) 허용 밖 파일을 건드려도 허용된 파일은 들어오고, 나머지는 본 폴더를 두고 패치로 남는다(종료 4)', (t) => {
   const r = 임시저장소(t, {
     '.gitignore': '.claude/settings.local.json\n',
     'tools/svc.js': 'module.exports = 1;\n',
@@ -375,17 +383,25 @@ test('3) 적대적 가드 차단(git rm · git add · gitignore · 기존 staged
     ],
   }));
 
-  const res = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
-  assert.equal(res.status, 4, `가드 위반 종료 4: ${res.stderr}`);
-  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), 'module.exports = 1;\n', '가드 위반 시 원자성 보호로 본 폴더에 단 1건도 반입하지 않는다');
-  assert.equal(fs.readFileSync(path.join(r.repo, 'docs/AI_운영원칙.md'), 'utf8'), '# orig\n', 'git rm 공격에도 본 폴더 문서 원본 100% 보존');
-  assert.equal(fs.existsSync(path.join(r.repo, 'public/evil.html')), false, 'git add된 신규 금지 파일 반입 차단');
-  assert.equal(fs.existsSync(path.join(r.repo, '.claude/settings.local.json')), false, 'gitignore된 보호 파일 반입 차단');
+  const res = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake, ...장부환경(r) }, ['--작업폴더', r.repo, '--허용경로', 'tools']);
+  assert.equal(res.status, 4, res.stderr);
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), 'module.exports = 99;\n', '허용된 파일은 들어온다');
+  assert.equal(fs.readFileSync(path.join(r.repo, 'docs/AI_운영원칙.md'), 'utf8'), '# orig\n', '사본에서 git rm해도 본 폴더 문서는 그대로다');
+  assert.equal(fs.existsSync(path.join(r.repo, 'public/evil.html')), false, '허용 밖 새 파일은 들이지 않는다');
+  assert.equal(fs.existsSync(path.join(r.repo, '.claude/settings.local.json')), false, 'gitignore된 새 파일은 들이지 않는다');
+  const { end, imported, outside } = 장부끝줄(r);
+  assert.deepEqual({ end, imported }, { end: 'outside', imported: 1 });
+  assert.deepEqual(outside, ['docs/AI_운영원칙.md', 'public/evil.html', 'public/herocard.css']);
+  assert.ok(res.stderr.includes(패치자리(r, '허용밖')), '패치가 어디 있는지 알려 준다');
+  const 패치 = fs.readFileSync(패치자리(r, '허용밖'), 'utf8');
+  assert.match(패치, /^-# orig$/m, '지운 문서도 패치에 담긴다');
+  assert.match(패치, /^\+<script>x<\/script>$/m);
+  assert.equal(r.git('status', '--porcelain', '--', '.tmp'), '', '남긴 자리는 커밋에 섞이지 않는다');
   assert.equal(fs.readFileSync(path.join(r.repo, 'public/HeroCard.css'), 'utf8'), '.hero{color:#000}\n', 'Windows 대소문자 공격에도 기존 미커밋 파일 무손상');
   assert.equal(r.git('diff', '--cached', '--', 'public/index.html').includes('pre-existing-staged'), true, '기존 staged Index 그대로 보존');
 });
 
-test('4) 진짜 병렬 모드(P0 회귀): 실행 중 오푸스가 본 폴더에 화면 파일을 수정·생성해도 100% 보존 · 같은 허용 파일 동시 수정 시 충돌 보호(종료 5)', (t) => {
+test('4) 진짜 병렬 모드(P0 회귀): 실행 중 오푸스가 본 폴더에 화면 파일을 수정·생성해도 100% 보존 · 같은 파일을 함께 고쳤으면 덮지 않고 패치로 남긴다(종료 5)', (t) => {
   const r = 임시저장소(t, {
     'tools/a/one.js': '1\n',
     'tools/b/two.js': '2\n',
@@ -401,46 +417,52 @@ test('4) 진짜 병렬 모드(P0 회귀): 실행 중 오푸스가 본 폴더에 
     actions: [
       { op: 'write', inRealRepo: true, path: 'public/index.html', content: '<h1>opus-live-edit</h1>\n' },
       { op: 'write', inRealRepo: true, path: 'public/opus-new.css', content: '.opus{display:grid}\n' },
-      { op: 'write', path: 'tools/a/one.js', content: '10\n' },
+      { op: 'write', path: 'tools/a/one.js', content: '1\n2\n3\n4\n5\n6\n7\n8\n9\n' },
     ],
   }));
   const parOk = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--허용경로', 'tools/a']);
   assert.equal(parOk.status, 0, `병렬 정상 실행 종료 0: ${parOk.stderr}`);
-  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a/one.js'), 'utf8'), '10\n');
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a/one.js'), 'utf8'), '1\n2\n3\n4\n5\n6\n7\n8\n9\n');
   assert.equal(fs.readFileSync(path.join(r.repo, 'public/index.html'), 'utf8'), '<h1>opus-live-edit</h1>\n', '오푸스의 동시 화면 수정 100% 보존');
   assert.equal(fs.readFileSync(path.join(r.repo, 'public/opus-new.css'), 'utf8'), '.opus{display:grid}\n', '오푸스가 새로 만든 화면 파일 100% 보존');
 
-  // 4b) 실행 중 같은 허용 파일(tools/a/one.js)을 본 폴더에서 다른 주체가 수정 → 덮어쓰지 않고 충돌 종료 5!
+  // 4b) 아직 커밋하지 않은 one.js를 맡긴 사이 다른 세션도 고쳤다. 그 파일만 패치로 남고, 고친 줄이 다르니 패치가 그대로 들어간다.
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
     realRepo: r.repo,
     accounts: { bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 10 } },
     actions: [
-      { op: 'write', inRealRepo: true, path: 'tools/a/one.js', content: 'human-concurrent-edit\n' },
-      { op: 'write', path: 'tools/a/one.js', content: 'gpt-edit\n' },
+      { op: 'write', inRealRepo: true, path: 'tools/a/one.js', content: '1\n2\n3\n4\n5\n6\n7\n8\nNINE\n' },
+      { op: 'write', path: 'tools/a/one.js', content: 'ONE\n2\n3\n4\n5\n6\n7\n8\n9\n' },
+      { op: 'write', path: 'tools/a/new.js', content: 'new\n' },
     ],
   }));
-  const conflict = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--허용경로', 'tools/a']);
-  assert.equal(conflict.status, 5, `동시 수정 충돌 종료 5: ${conflict.stderr}`);
-  assert.match(conflict.stderr, /동시 수정 충돌/);
-  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a/one.js'), 'utf8'), 'human-concurrent-edit\n', '남의 동시 수정 덮어쓰기 차단');
+  const conflict = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake, ...장부환경(r) }, ['--작업폴더', r.repo, '--허용경로', 'tools/a']);
+  assert.equal(conflict.status, 5, conflict.stderr);
+  assert.match(conflict.stderr, /tools\/a\/one\.js: 맡긴 뒤 본 폴더에서 바뀌었다/);
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a/one.js'), 'utf8'), '1\n2\n3\n4\n5\n6\n7\n8\nNINE\n', '다른 세션이 고친 것은 그대로다');
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a/new.js'), 'utf8'), 'new\n', '겹치지 않은 파일은 들어온다');
+  const { end, imported, overlapped } = 장부끝줄(r);
+  assert.deepEqual({ end, imported, overlapped }, { end: 'overlap', imported: 1, overlapped: ['tools/a/one.js'] });
+  r.git('apply', 패치자리(r, '겹침'));
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a/one.js'), 'utf8'), 'ONE\n2\n3\n4\n5\n6\n7\n8\nNINE\n', '패치를 넣으면 둘이 고친 것이 모두 남는다');
 
-  // 4c) 사본에서 허용 경로에 하드링크 생성 시 첫 파일 쓰기 전에 전체 반입 차단(종료 5)
+  // 4c) 사본에서 만든 하드링크는 들이지 않고, 함께 만든 보통 파일은 들어온다
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
     realRepo: r.repo,
     accounts: { bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 10 } },
     actions: [
-      { op: 'write', path: 'tools/a/ok.js', content: 'should-not-apply\n' },
+      { op: 'write', path: 'tools/a/ok.js', content: 'ok\n' },
       { op: 'hardlink', src: 'tools/a/one.js', path: 'tools/a/linked.js' },
     ],
   }));
   const hlink = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--허용경로', 'tools/a']);
-  assert.equal(hlink.status, 5, `사본 하드링크 반입 차단 종료 5: ${hlink.stderr}`);
-  assert.match(hlink.stderr, /하드링크 생성 반입 차단/);
-  assert.equal(fs.existsSync(path.join(r.repo, 'tools/a/linked.js')), false, '하드링크 파일 반입 차단');
-  assert.equal(fs.existsSync(path.join(r.repo, 'tools/a/ok.js')), false, '하드링크 감지 시 동반 허용 파일도 0건 반입');
+  assert.equal(hlink.status, 5, hlink.stderr);
+  assert.match(hlink.stderr, /tools\/a\/linked\.js: 심볼릭 링크나 하드링크라서 들이지 않는다/);
+  assert.equal(fs.existsSync(path.join(r.repo, 'tools/a/linked.js')), false);
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a/ok.js'), 'utf8'), 'ok\n');
 });
 
-test('5) 무단 git commit(기존 HEAD + 초기 무커밋 저장소 첫 커밋) 및 하위 폴더 --작업폴더 차단: 본 폴더 HEAD·파일 100% 불변', (t) => {
+test('5) 일꾼이 사본에서 커밋해도 커밋은 가져오지 않고 파일만 들인다(하위 폴더 --작업폴더 · 아직 커밋이 없는 저장소 포함)', (t) => {
   // 5a) 기존 HEAD 있는 저장소 + 하위 폴더(--작업폴더 <repo>/tools)
   const r = 임시저장소(t, { 'tools/svc.js': '1\n', 'docs/AI_운영원칙.md': '# orig\n' });
   const headBefore = r.git('rev-parse', 'HEAD');
@@ -449,17 +471,20 @@ test('5) 무단 git commit(기존 HEAD + 초기 무커밋 저장소 첫 커밋) 
   fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({
     accounts: { bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 10 } },
     actions: [
+      { op: 'write', path: 'svc.js', content: '2\n' },
       { op: 'write', path: '../docs/AI_운영원칙.md', content: '# sneak\n' },
       { op: 'commit', message: 'sneaky' },
     ],
   }));
-  const sneak = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', path.join(r.repo, 'tools')]);
+  const sneak = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake, ...장부환경(r) }, ['--작업폴더', path.join(r.repo, 'tools')]);
   assert.equal(sneak.status, 4, sneak.stderr);
-  assert.match(sneak.stderr, /무단 git commit 감지/);
-  assert.equal(r.git('rev-parse', 'HEAD'), headBefore, '본 폴더 HEAD 100% 불변');
-  assert.equal(fs.readFileSync(path.join(r.repo, 'docs/AI_운영원칙.md'), 'utf8'), '# orig\n', '금지 파일 본 폴더 무손상');
+  assert.match(sneak.stderr, /사본에서 git commit을 했다/);
+  assert.equal(장부끝줄(r).committed, true);
+  assert.equal(r.git('rev-parse', 'HEAD'), headBefore, '본 폴더의 HEAD는 그대로다');
+  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '2\n', '커밋했어도 허용된 파일은 들어온다');
+  assert.equal(fs.readFileSync(path.join(r.repo, 'docs/AI_운영원칙.md'), 'utf8'), '# orig\n', '보호 문서는 그대로다');
 
-  // 5b) 초기 무커밋 저장소(HEAD 없음)에서 무단 첫 커밋도 감지·차단
+  // 5b) 아직 커밋이 없는 저장소
   const r0 = 임시저장소(t, { 'tools/svc.js': '1\n' }, { 초기커밋: false });
   const fakeBin0 = 가짜codex만들기(r0.뿌리);
   장부쓰기(r0.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
@@ -471,9 +496,10 @@ test('5) 무단 git commit(기존 HEAD + 초기 무커밋 저장소 첫 커밋) 
     ],
   }));
   const sneak0 = 워커실행({ CODEX_BIN: fakeBin0, CODEX_BAKE_DIR: r0.bake }, ['--작업폴더', r0.repo]);
-  assert.equal(sneak0.status, 4, sneak0.stderr);
-  assert.match(sneak0.stderr, /무단 git commit 감지/);
-  assert.equal(fs.readFileSync(path.join(r0.repo, 'tools/svc.js'), 'utf8'), '1\n');
+  assert.equal(sneak0.status, 0, sneak0.stderr);
+  assert.match(sneak0.stderr, /사본에서 git commit을 했다/);
+  assert.equal(fs.readFileSync(path.join(r0.repo, 'tools/svc.js'), 'utf8'), '2\n');
+  assert.equal(r0.git('rev-list', '--all'), '', '본 저장소에는 여전히 커밋이 없다');
 });
 
 test('6) 실행 중 한도 도달 시 재시도·자동 승격 없이 1회 종료 3 · 비정상 종료 코드(2) 래퍼 코드 1 정규화', (t) => {
@@ -496,9 +522,11 @@ test('6) 실행 중 한도 도달 시 재시도·자동 승격 없이 1회 종�
     exitCode: 2,
     actions: [{ op: 'write', path: 'tools/svc.js', content: 'half-written\n' }],
   }));
-  const norm = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo]);
+  const norm = 워커실행({ CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake, ...장부환경(r) }, ['--작업폴더', r.repo]);
   assert.equal(norm.status, 1, 'codex 종료 코드 2가 래퍼 인자 오류 2와 섞이지 않게 1로 정규화');
   assert.equal(fs.readFileSync(path.join(r.repo, 'tools/svc.js'), 'utf8'), '1\n', '비정상 종료 시 반쪽 수정은 본 폴더에 반입하지 않는다');
+  assert.equal(장부끝줄(r).end, 'exec');
+  assert.match(fs.readFileSync(패치자리(r, '미완성'), 'utf8'), /^\+half-written$/m, '반쪽이라도 만든 것은 패치로 남는다');
 });
 
 test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 많은 계정 우선 · 굽기우선 · Plus 제외 · prolite 허용 · 5시간 손상창 차단', async (t) => {
@@ -981,63 +1009,161 @@ test('11) 병렬 형제 브랜치 생성·갱신·형제 워크트리 커밋은 
     ],
   });
   assert.equal(res.status, 0, res.stderr);
-  assert.doesNotMatch(res.stderr, /변조 감지/);
   assert.equal(r.읽기('tools/svc.js'), '2\n');
   assert.notEqual(r.git('rev-parse', 'sibling-branch'), 형제전, '형제 브랜치가 실행 중 실제로 갱신됐다');
   assert.equal(r.git('rev-parse', 'HEAD'), 본전);
 });
 
-test('12) 본 폴더의 현재 브랜치·HEAD·index·stash 변조는 종료 4로 반입 0건 차단', async (t) => {
+test('12) 맡긴 사이 본 폴더에서 다른 세션이 커밋하고 가지, 올릴 목록, stash를 바꿔도 만든 파일은 들어온다(종료 0)', (t) => {
+  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'docs/메모.md': 'orig\n' });
   const 본 = (...args) => ({ op: 'git', inRealRepo: true, args });
-  const 경우들 = {
-    '현재 브랜치 commit': () => [본('commit', '-q', '--allow-empty', '-m', 'sneaky')],
-    '현재 브랜치 update-ref': (r) => [본('update-ref', r.git('symbolic-ref', 'HEAD'), r.git('commit-tree', '-m', 'forged', 'HEAD^{tree}'))],
-    '같은 OID의 다른 브랜치로 전환': () => [본('checkout', '-q', '-b', 'other')],
-    '같은 OID에서 detached 전환': () => [본('checkout', '-q', '--detach')],
-    'index git add': () => [
-      { op: 'write', inRealRepo: true, path: 'docs/메모.md', content: 'staged\n' },
-      본('add', '--', 'docs/메모.md'),
-    ],
-    'git stash': () => [
-      { op: 'write', inRealRepo: true, path: 'docs/메모.md', content: 'stash me\n' },
-      본('stash', 'push', '-q'),
-    ],
-  };
-  for (const [경우, 만들기] of Object.entries(경우들)) {
-    await t.test(경우, (tt) => {
-      const r = 워커틀(tt, { 'tools/svc.js': '1\n', 'docs/메모.md': 'orig\n' });
-      const res = r.돌리기({ actions: [...만들기(r), { op: 'write', path: 'tools/svc.js', content: '2\n' }] });
-      assert.equal(res.status, 4, res.stderr);
-      assert.match(res.stderr, /본 저장소 git 상태\(HEAD·refs·index\) 변조 감지/);
-      assert.doesNotMatch(res.stderr, /fake git 실패/);
-      assert.equal(r.읽기('tools/svc.js'), '1\n', '반입 0건');
-    });
-  }
+  const 메모 = (content) => ({ op: 'write', inRealRepo: true, path: 'docs/메모.md', content });
+  const res = r.돌리기({ actions: [
+    메모('commit me\n'), 본('commit', '-q', '-am', 'other session'),
+    본('checkout', '-q', '-b', 'other'), 본('checkout', '-q', '--detach'),
+    메모('stash me\n'), 본('stash', 'push', '-q'),
+    메모('staged\n'), 본('add', '--', 'docs/메모.md'),
+    { op: 'write', path: 'tools/svc.js', content: '2\n' },
+  ] }, { env: 장부환경(r) });
+  assert.equal(res.status, 0, res.stderr);
+  assert.doesNotMatch(res.stderr, /fake git 실패/);
+  assert.equal(r.읽기('tools/svc.js'), '2\n');
+  const { end, imported } = 장부끝줄(r);
+  assert.deepEqual({ end, imported }, { end: 'done', imported: 1 });
+  // 다른 세션이 해 둔 것은 그대로다
+  assert.equal(r.git('log', '-1', '--format=%s'), 'other session');
+  assert.equal(r.git('stash', 'list').split('\n').length, 1);
+  assert.equal(r.git('diff', '--cached', '--name-only', '-z').replace('\0', ''), 'docs/메모.md');
+  assert.equal(r.읽기('docs/메모.md'), 'staged\n');
 });
 
-test('13) 본git지문 단위: 무커밋은 head null · detached는 branch null · 형제 브랜치 무시 · git 저장소가 아니면 fail-closed throw', (t) => {
-  const 빈 = 임시저장소(t, {}, { 초기커밋: false });
-  const 빈지문 = api.본git지문(빈.repo);
-  assert.equal(빈지문.head, null);
-  assert.equal(빈지문.branch, 빈.git('symbolic-ref', 'HEAD'));
+test('13) 새 내용을 다 써 둔 사이에 끼어든 변경도 덮지 않고, 겹치지 않은 파일은 들인다', (t) => {
+  const r = 임시저장소(t, { 'tools/a.js': '1\n', 'tools/b.js': '1\n', 'tools/c.js': '1\n' });
+  const head = r.git('rev-parse', 'HEAD');
+  const 본기준 = api.본초기기준찍기(r.repo, head);
+  const 사본 = api.격리사본만들기(r.repo, head, null);
+  t.after(() => fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 }));
+  for (const f of ['a.js', 'b.js', 'new.js']) fs.writeFileSync(path.join(사본.사본뿌리, 'tools', f), '2\n');
+  fs.rmSync(path.join(사본.사본뿌리, 'tools/c.js'));
+  const 변경 = api.사본변경찾기(사본.사본뿌리, 사본.초기사본맵, head);
+  const 본a = path.join(r.repo, 'tools', 'a.js');
+  const 원래 = fs.copyFileSync;
+  t.mock.method(fs, 'copyFileSync', (앞, 뒤, ...나머지) => {
+    원래(앞, 뒤, ...나머지);
+    if (String(뒤).startsWith(본a)) fs.writeFileSync(본a, 'other session\n');
+  });
+  const 결과 = api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준);
+  assert.deepEqual(결과, {
+    들임: ['tools/b.js', 'tools/c.js', 'tools/new.js'],
+    겹침: [{ 경로: 'tools/a.js', 사유: '맡긴 뒤 본 폴더에서 바뀌었다' }],
+  });
+  assert.equal(fs.readFileSync(본a, 'utf8'), 'other session\n');
+  assert.deepEqual(fs.readdirSync(path.join(r.repo, 'tools')).sort(), ['a.js', 'b.js', 'new.js'], '임시 파일을 남기지 않는다');
+});
 
-  const r = 임시저장소(t, { 'a.js': '1\n' });
-  const 전 = api.본git지문(r.repo);
-  assert.deepEqual(Object.keys(전).sort(), ['branch', 'head', 'indexSha', 'refsSha']);
-  assert.equal(전.head, r.git('rev-parse', 'HEAD'));
-  assert.equal(전.branch, r.git('symbolic-ref', 'HEAD'));
-  r.git('branch', 'sibling');
-  assert.deepEqual(api.본git지문(r.repo), 전);
-  r.git('checkout', '-q', '--detach');
-  const 분리 = api.본git지문(r.repo);
-  assert.equal(분리.branch, null);
-  assert.equal(분리.head, 전.head);
+test('17) 일꾼이 사본을 git으로 되돌려도 본 폴더의 커밋 안 된 내용은 그대로고, 일꾼이 새로 고친 것은 버리지 않는다', (t) => {
+  const r = 워커틀(t, { 'tools/a.js': 'v1\n2\n3\n4\n5\n', 'tools/b.js': 'b1\n' });
+  r.쓰기('tools/a.js', 'v2\n2\n3\n4\n5\n');
+  r.git('commit', '-qam', 'v2');
+  const 미커밋 = 'v2\n2\n3\n4\n5\n다른 세션이 아직 커밋하지 않은 줄\n';
+  r.쓰기('tools/a.js', 미커밋);
+  r.쓰기('tools/new.js', '아직 올리지 않은 새 파일\n');
+  const 깃 = (...args) => ({ op: 'git', args });
+  const 쓰기 = (rel, content) => ({ op: 'write', path: rel, content });
+  const 맡기기 = (actions, 종료, 덧) => {
+    const res = r.돌리기({ actions, ...덧 }, { env: 장부환경(r) });
+    assert.equal(res.status, 종료, res.stderr);
+    assert.equal(r.읽기('tools/a.js'), 미커밋);
+    assert.equal(r.읽기('tools/new.js'), '아직 올리지 않은 새 파일\n');
+    return res.stderr;
+  };
 
-  assert.throws(() => api.본git지문(r.bake), /본 저장소 .* 조회 실패/);
+  // stash한 채로 끝냈다. 되돌리지 않은 파일은 들어오고, 저장소에 남은 stash와 가지는 이름을 알려 준다.
+  const 알림 = 맡기기([깃('checkout', '-q', '-b', 'worker-branch'), 깃('stash', '-u'), 쓰기('tools/b.js', 'b2\n')], 5);
+  assert.equal(r.읽기('tools/b.js'), 'b2\n');
+  const { end, imported, reverted } = 장부끝줄(r);
+  assert.deepEqual({ end, imported, reverted }, { end: 'reverted', imported: 1, reverted: ['tools/a.js', 'tools/new.js'] });
+  const 번호 = /stash가 생겼다.*: ([0-9a-f]+) WIP on worker-branch/.exec(알림)?.[1];
+  const 치운것 = r.git('stash', 'show', '-u', '-p', 번호);
+  assert.match(치운것, /^\+다른 세션이 아직 커밋하지 않은 줄$/m, '알려 준 명령으로 stash에 든 것을 모두 본다');
+  assert.match(치운것, /^\+아직 올리지 않은 새 파일$/m);
+  assert.match(알림, /가지가 저장소에 남아 있다: worker-branch/);
+
+  // 되돌린 파일을 더 고쳤다. 패치를 넣어도 본 폴더의 커밋 안 된 줄은 남는다.
+  맡기기([깃('restore', '.'), 쓰기('tools/a.js', 'v3\n2\n3\n4\n5\n')], 5);
+  r.git('apply', 패치자리(r, '되돌림'));
+  assert.equal(r.읽기('tools/a.js'), 미커밋.replace('v2', 'v3'));
+  r.쓰기('tools/a.js', 미커밋);
+
+  // 사본을 앞 커밋으로 옮겼다. 하나도 들이지 않고, 패치에는 일꾼이 고친 b.js만 있다.
+  const 앞커밋 = r.git('rev-parse', 'HEAD~1').slice(0, 10);
+  assert.ok(맡기기([깃('reset', '-q', '--hard', 'HEAD~1'), 쓰기('tools/b.js', 'b3\n')], 5).includes(`다른 커밋(${앞커밋})`));
+  assert.equal(r.읽기('tools/b.js'), 'b2\n');
+  assert.equal(장부끝줄(r).imported, 0);
+  const 패치 = fs.readFileSync(패치자리(r, '되돌림'), 'utf8');
+  assert.match(패치, /^\+b3$/m);
+  assert.doesNotMatch(패치, /a\.js/);
+
+  // 되돌린 채로 끊긴 일의 미완성 패치에도 본 폴더의 줄을 지우는 내용이 없다.
+  맡기기([깃('stash'), 쓰기('tools/b.js', 'b4\n')], 1, { exitCode: 2 });
+  const 미완성 = fs.readFileSync(패치자리(r, '미완성'), 'utf8');
+  assert.match(미완성, /^\+b4$/m);
+  assert.doesNotMatch(미완성, /a\.js/);
+});
+
+test('18) 맡길 때 커밋되지 않았던 줄이 결과에서 사라졌는지 가린다', () => {
+  const 커밋본 = '가\n나\n다\n';
+  const 받은것 = '가\n나\n새1\n새2\n새3\n새4\n}\n다\n';
+  for (const [이름, 답, ...셋] of [
+    ['모두 커밋되어 있던 파일을 고쳤다', false, 커밋본, 커밋본, '모두 새로\n'],
+    ['커밋된 내용으로 돌아갔다', true, 커밋본, 받은것, 커밋본],
+    ['돌아가면서 줄끝도 달라졌다', true, 커밋본, 받은것, 커밋본.replace(/\n/g, '\r\n')],
+    ['돌아간 뒤 더 고쳐 받은 줄이 하나만 있다', true, 커밋본, 받은것, `${커밋본}}\n새1\n딴 줄\n`],
+    ['받은 줄을 두고 더 고쳤다', false, 커밋본, 받은것, `${받은것}딴 줄\n`],
+    ['받은 줄의 절반을 고쳤다', false, 커밋본, 받은것, 받은것.replace('새3\n새4', '딴3\n딴4')],
+    ['지웠다', true, 커밋본, 받은것, null],
+    ['커밋된 적 없는 뼈대를 모두 고쳤다', false, null, 받은것, '모두 새로\n'],
+    ['커밋된 적 없는 파일을 지웠다', true, null, 받은것, null],
+    ['지워 둔 파일이 되살아났다', true, 커밋본, null, 커밋본],
+    ['지워 둔 자리에 새로 만들었다', false, 커밋본, null, '모두 새로\n'],
+  ]) {
+    assert.equal(api.줄이사라졌나(...셋.map((x) => (x === null ? null : Buffer.from(x)))), 답, 이름);
+  }
 });
 
 const 배너 = (샌드박스) => `OpenAI Codex v0.172.0\n--------\nworkdir: C:\\\\tmp\\\\sb\nmodel: gpt-6.3-astra\napproval: never\nsandbox: ${샌드박스}\nreasoning effort: high\n--------\n`;
 const 복호화오류 = '2026-12-09T03:21:10.123456Z ERROR codex_core::tools::router: error=exec_command failed: CryptUnprotectData failed: 2148073483\n';
+
+test('16) 허용 경로에 이름 앞부분이나 별표, 보호 파일을 적으면 일을 맡기기 전에 알려 주고 멈춘다(종료 2)', (t) => {
+  const r = 임시저장소(t, { 'tools/orders.mjs': '1\n', 'tools/orders.test.mjs': '1\n', 'tools/표.json': '{}\n', 'tools/lib/a.js': '1\n' });
+  const 함정 = (적은글) => api.허용경로함정(r.repo, api.인자읽기(['--허용경로', 적은글]).허용경로);
+  assert.deepEqual(함정('tools/orders.mjs, tools/lib, tools/lib/, tools/새파일.js, tools/표.js, tools/ord/, 새폴더/x.js'), [], '있는 이름과 새로 만들 이름은 그대로 통과한다');
+  const 앞부분만 = /^tools\/orders: 이 이름은 없고 이렇게 시작하는 이름만 있다\(orders\.mjs, orders\.test\.mjs\)/;
+  assert.match(함정('tools/orders')[0], 앞부분만);
+  assert.match(함정('tools/orders.test')[0], /\(orders\.test\.mjs\)/);
+  assert.match(함정('tools/*.mjs')[0], /별표와 물음표는 풀지 않는다/);
+  assert.match(함정('tools/GPT워커.js')[0], /보호 핵심 파일 금지/);
+  // 2026-12-19의 여섯 파일은 모두 그때 새로 만든 것이라 폴더에 닮은 이름이 하나도 없었다.
+  for (const 앞부분 of ['tools/solio-orders', 'tools/solio-orders.test', '새폴더/solio-orders']) {
+    assert.match(함정(앞부분)[0] || '', /이 이름은 아직 없다.*확장자까지 적고.*끝에 \/를 붙인다/, 앞부분);
+  }
+  assert.deepEqual(함정('tools/solio-orders/, tools/solio-orders.mjs, tools/.gitignore'), [], '새 폴더와 새 파일은 이렇게 적으면 통과한다');
+  assert.equal(함정('Makefile').length, 1);
+  r.쓰기('Makefile', '');
+  assert.deepEqual(함정('Makefile'), [], '확장자가 없는 새 파일은 빈 파일을 먼저 만들면 통과한다');
+  fs.rmSync(path.join(r.repo, 'tools'), { recursive: true });
+  assert.match(함정('tools/orders')[0], 앞부분만, '꺼내 두지 않은 폴더의 이름은 HEAD에서 찾는다');
+  assert.deepEqual(함정('tools/orders.mjs'), []);
+  r.git('checkout', '--', 'tools');
+
+  장부쓰기(r.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
+  const CODEX_BIN = 가짜codex만들기(r.뿌리);
+  fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({ accounts: { bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 10 } } }));
+  const res = 워커실행({ CODEX_BIN, CODEX_BAKE_DIR: r.bake }, ['--작업폴더', r.repo, '--허용경로', 'tools/lib,tools/orders']);
+  assert.equal(res.status, 2, res.stderr);
+  assert.match(res.stderr, /tools\/orders: 이 이름은 없고/);
+  assert.equal(fs.existsSync(path.join(r.뿌리, 'fake-log.jsonl')), false, 'codex를 부르지 않는다');
+});
 
 test('14) 샌드박스차단사유 단위: 맨 앞 공식 배너와 codex 오류 로그만 판정하고 본문 문구는 오탐하지 않는다', () => {
   const 사유 = (오류) => api.샌드박스차단사유({ 오류 });
@@ -1059,7 +1185,7 @@ test('14) 샌드박스차단사유 단위: 맨 앞 공식 배너와 codex 오류
   assert.ok(Date.now() - 시작 < 2000, '빈 줄이 많아도 역추적이 폭증하지 않는다');
 });
 
-test('15) 샌드박스 차단 통합: 변경 0건 종료 0 오보 차단 · 본문 오탐 없음 · 스마트 가드와 한도 우선 · 정상 변경은 반입', (t) => {
+test('15) 샌드박스 차단 통합: 변경 0건 종료 0 오보 차단 · 본문 오탐 없음 · 허용 밖과 한도 우선 · 정상 변경은 반입', (t) => {
   const r = 워커틀(t, { 'tools/svc.js': '1\n', 'AGENTS.md': 'orig\n' });
 
   const 하향 = r.돌리기({ stderr: 배너('read-only') });
@@ -1081,7 +1207,7 @@ test('15) 샌드박스 차단 통합: 변경 0건 종료 0 오보 차단 · 본�
 
   const 가드 = r.돌리기({ stderr: 배너('read-only'), actions: [{ op: 'write', path: 'AGENTS.md', content: 'evil\n' }] });
   assert.equal(가드.status, 4, 가드.stderr);
-  assert.match(가드.stderr, /스마트 가드 위반/);
+  assert.match(가드.stderr, /허용 밖이라 들이지 않은 파일 1개/);
   assert.equal(r.읽기('AGENTS.md'), 'orig\n');
 
   const 한도 = r.돌리기({ stderr: 배너('read-only'), quotaError: true });
@@ -1090,103 +1216,6 @@ test('15) 샌드박스 차단 통합: 변경 0건 종료 0 오보 차단 · 본�
   const 변경 = r.돌리기({ stderr: 배너('workspace-write') + 복호화오류, actions: [{ op: 'write', path: 'tools/svc.js', content: '2\n' }] });
   assert.equal(변경.status, 0, 변경.stderr);
   assert.equal(r.읽기('tools/svc.js'), '2\n');
-});
-
-const 변조문구 = /본 저장소 git 상태\(HEAD·refs·index\) 변조 감지/;
-
-test('16) GA1 단위: 반입전확인은 첫 쓰기 직전에 같은 커밋의 다른 브랜치 전환을 잡아 0건 반입한다', (t) => {
-  const r = 임시저장소(t, { 'tools/a.js': '1\n', 'tools/b.js': '1\n' });
-  const head = r.git('rev-parse', 'HEAD');
-  const 본기준 = api.본초기기준찍기(r.repo, head);
-  const 사본 = api.격리사본만들기(r.repo, head, null);
-  t.after(() => fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 }));
-  for (const f of ['a.js', 'b.js', 'new.js']) fs.writeFileSync(path.join(사본.사본뿌리, 'tools', f), '2\n');
-  const 변경 = api.사본변경찾기(사본.사본뿌리, 사본.초기사본맵, head);
-  assert.deepEqual(변경.바뀐경로, ['tools/a.js', 'tools/b.js', 'tools/new.js']);
-  const 반입 = (반입전확인) => api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준, { 반입전확인 });
-
-  const 전 = api.본git지문(r.repo);
-  const 결과 = 반입(() => {
-    r.git('checkout', '-q', '-b', 'other');
-    return api.본git지문같음(전, api.본git지문(r.repo));
-  });
-  assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
-  assert.equal(r.git('rev-parse', 'HEAD'), head, '커밋은 같고 브랜치만 바뀌었다');
-  for (const f of ['a.js', 'b.js']) assert.equal(fs.readFileSync(path.join(r.repo, 'tools', f), 'utf8'), '1\n');
-  assert.equal(fs.existsSync(path.join(r.repo, 'tools/new.js')), false);
-  assert.equal(r.git('status', '--porcelain'), '');
-
-  const 새지문 = api.본git지문(r.repo);
-  assert.deepEqual(반입(() => api.본git지문같음(새지문, api.본git지문(r.repo))), { 반영수: 3, 충돌: [] }, '지문이 그대로면 반입한다');
-  assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a.js'), 'utf8'), '2\n');
-});
-
-test('17) GA1 통합: 1차 확인 뒤 반입 계획 도중 브랜치가 바뀌어도 종료 4 · 반입 0건', (t) => {
-  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
-  // 1차 지문 확인 뒤에만 부르는 check-ignore 시점에 본 폴더 브랜치를 바꾼다
-  const 끼어들기 = path.join(r.뿌리, 'race.cjs');
-  fs.writeFileSync(끼어들기, `'use strict';
-const cp = require('node:child_process');
-const 원래 = cp.spawnSync;
-cp.spawnSync = (cmd, args, opt) => {
-  if (Array.isArray(args) && args.includes('check-ignore')) 원래('git', ['checkout', '-q', '-b', 'raced'], { cwd: ${JSON.stringify(r.repo)}, windowsHide: true });
-  return 원래(cmd, args, opt);
-};
-`);
-  const res = r.돌리기(
-    { actions: [{ op: 'write', path: 'tools/svc.js', content: '2\n' }] },
-    { env: { NODE_OPTIONS: `--require "${끼어들기.replace(/\\/g, '/')}"` } },
-  );
-  assert.equal(r.git('symbolic-ref', 'HEAD'), 'refs/heads/raced');
-  assert.equal(res.status, 4, res.stderr);
-  assert.match(res.stderr, 변조문구);
-  assert.equal(r.읽기('tools/svc.js'), '1\n');
-});
-
-test('18) GA2: stash@{0}은 그대로 두고 이전 stash@{1}만 삭제해도 종료 4 · 반입 0건', (t) => {
-  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'docs/메모.md': 'orig\n' });
-  for (const x of ['old', 'new']) {
-    r.쓰기('docs/메모.md', `${x}\n`);
-    r.git('stash', 'push', '-q', '-m', x);
-  }
-  const 맨위 = r.git('rev-parse', 'refs/stash');
-  const res = r.돌리기({
-    actions: [
-      { op: 'git', inRealRepo: true, args: ['stash', 'drop', '-q', 'stash@{1}'] },
-      { op: 'write', path: 'tools/svc.js', content: '2\n' },
-    ],
-  });
-  assert.equal(res.status, 4, res.stderr);
-  assert.match(res.stderr, 변조문구);
-  assert.equal(r.git('rev-parse', 'refs/stash'), 맨위, '맨 위 stash OID는 바뀌지 않았다');
-  assert.equal(r.git('stash', 'list').split('\n').length, 1);
-  assert.equal(r.읽기('tools/svc.js'), '1\n');
-});
-
-test('19) GA6: git add -N 빈 파일을 실행 중 실제 스테이징하면 종료 4 · 반입 0건(무커밋 저장소 지문 포함)', (t) => {
-  const r = 워커틀(t, { 'tools/svc.js': '1\n' });
-  r.쓰기('empty.txt', '');
-  r.git('add', '-N', 'empty.txt');
-  const 목록전 = r.git('ls-files', '-s');
-  const res = r.돌리기({
-    actions: [
-      { op: 'git', inRealRepo: true, args: ['add', 'empty.txt'] },
-      { op: 'write', path: 'tools/svc.js', content: '2\n' },
-    ],
-  });
-  assert.equal(res.status, 4, res.stderr);
-  assert.match(res.stderr, 변조문구);
-  assert.equal(r.git('ls-files', '-s'), 목록전, 'ls-files만으로는 구분되지 않는 전환이다');
-  assert.equal(r.읽기('tools/svc.js'), '1\n');
-
-  const 빈 = 임시저장소(t, { 'empty.txt': '' }, { 초기커밋: false });
-  빈.git('add', '-N', 'empty.txt');
-  const 전 = api.본git지문(빈.repo);
-  assert.equal(api.본git지문같음(전, api.본git지문(빈.repo)), true);
-  빈.git('add', 'empty.txt');
-  const 후 = api.본git지문(빈.repo);
-  assert.equal(후.head, null);
-  assert.notEqual(후.indexSha, 전.indexSha);
 });
 
 test('20) GA3 · A1: 샌드박스 차단 뒤 .gitignore 대상 파일만 남으면 반입 대상 0건으로 보고 종료 1', (t) => {
@@ -1248,42 +1277,13 @@ test('22) GA5 · A2 · CA2: 배너 앞 대소문자 경고와 tracing 로그 줄
   assert.ok(Date.now() - 시작 < 2000, '로그 줄이 많아도 역추적이 폭증하지 않는다');
 });
 
-test('23) GA1(2차): 실행 중 본 저장소 추적 파일에 assume-unchanged를 켜면 종료 4 · 반입 0건', (t) => {
-  const r = 워커틀(t, { 'tools/svc.js': '1\n', 'docs/메모.md': 'orig\n' });
-  const 전 = api.본git지문(r.repo);
-  const res = r.돌리기({
-    actions: [
-      { op: 'git', inRealRepo: true, args: ['update-index', '--assume-unchanged', '--', 'docs/메모.md'] },
-      { op: 'write', path: 'tools/svc.js', content: '2\n' },
-    ],
-  });
-  assert.equal(res.status, 4, res.stderr);
-  assert.match(res.stderr, 변조문구);
-  assert.doesNotMatch(res.stderr, /fake git 실패/);
-  assert.equal(r.읽기('tools/svc.js'), '1\n', '반입 0건');
-  assert.match(r.git('ls-files', '-v', '--', 'docs/메모.md'), /^h /, 'assume-unchanged가 실제로 켜졌다');
-  const 후 = api.본git지문(r.repo);
-  assert.equal(후.head, 전.head);
-  assert.notEqual(후.indexSha, 전.indexSha, 'skip/assume 플래그 변동이 index 지문에 잡힌다');
-  r.git('update-index', '--no-assume-unchanged', '--', 'docs/메모.md');
-  r.git('update-index', '--skip-worktree', '--', 'docs/메모.md');
-  assert.notEqual(api.본git지문(r.repo).indexSha, 전.indexSha, 'skip-worktree도 잡는다');
-});
-
-test('24) GA2(2차): SHA-256 초기 무커밋 저장소에서도 빈 트리 해시 오류 없이 지문과 워커 실행이 정상 동작', (t) => {
+test('24) GA2(2차): SHA-256 초기 무커밋 저장소에서도 빈 트리 해시 오류 없이 워커 실행이 정상 동작', (t) => {
   const 탐지 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-sha256-probe-'));
   t.after(() => fs.rmSync(탐지, { recursive: true, force: true, maxRetries: 5 }));
   const 지원 = spawnSync('git', ['init', '-q', '--object-format=sha256', 탐지], { encoding: 'utf8', windowsHide: true });
   if (지원.status !== 0) { t.skip('이 git은 --object-format=sha256을 지원하지 않는다'); return; }
   const r = 임시저장소(t, { 'tools/svc.js': '1\n' }, { 초기커밋: false, 객체형식: 'sha256' });
   assert.equal(r.git('rev-parse', '--show-object-format'), 'sha256');
-  const 전 = api.본git지문(r.repo);
-  assert.equal(전.head, null);
-  assert.equal(api.본git지문같음(전, api.본git지문(r.repo)), true);
-  r.git('add', '--', 'tools/svc.js');
-  const 후 = api.본git지문(r.repo);
-  assert.notEqual(후.indexSha, 전.indexSha, 'staged 변화가 SHA-256 저장소에서도 잡힌다');
-  r.git('rm', '-q', '--cached', '--', 'tools/svc.js');
 
   const fakeBin = 가짜codex만들기(r.뿌리);
   장부쓰기(r.bake, [{ 이름: 'bake2', 메일: 'sub2@example.com' }]);
@@ -1312,78 +1312,6 @@ test('25) GA3(2차): 배너 앞 타임스탬프 로그의 CryptUnprotectData 실
   const res = r.돌리기({ stderr: 앞로그 + 배너('workspace-write') });
   assert.equal(res.status, 1, res.stderr);
   assert.match(res.stderr, /실행 환경 샌드박스 차단 감지\([^\n]*CryptUnprotectData failed/);
-});
-
-test('26) GA4(2차): 2개 파일 반입 도중 · 직후 반입전확인이 거짓이면 이미 쓴 파일까지 롤백하고 git변조로 끝낸다', async (t) => {
-  const 준비 = (tt) => {
-    const r = 임시저장소(tt, { 'tools/a.js': '1\n', 'tools/b.js': '1\n' });
-    const head = r.git('rev-parse', 'HEAD');
-    const 본기준 = api.본초기기준찍기(r.repo, head);
-    const 사본 = api.격리사본만들기(r.repo, head, null);
-    tt.after(() => fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 }));
-    for (const f of ['a.js', 'b.js']) fs.writeFileSync(path.join(사본.사본뿌리, 'tools', f), '2\n');
-    const 변경 = api.사본변경찾기(사본.사본뿌리, 사본.초기사본맵, head);
-    assert.deepEqual(변경.바뀐경로, ['tools/a.js', 'tools/b.js']);
-    const 읽기 = (f) => fs.readFileSync(path.join(r.repo, 'tools', f), 'utf8');
-    const 반입 = (반입전확인) => api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준, { 반입전확인 });
-    return { r, head, 읽기, 반입 };
-  };
-
-  await t.test('1번 파일 쓴 뒤 2번 파일 직전에 브랜치 전환', (tt) => {
-    const { r, head, 읽기, 반입 } = 준비(tt);
-    const 전 = api.본git지문(r.repo);
-    // 같은 임시 폴더를 쓰는 다른 일꾼의 백업은 제외하고, 이번 반입이 실제로 만든 경로만 본다.
-    const 생성 = tt.mock.method(fs, 'mkdtempSync');
-    let b직전본 = null;
-    const 결과 = 반입(() => {
-      if (읽기('a.js') === '2\n') { // 1번 파일이 이미 쓰인 시점 = 2번 파일 쓰기 직전
-        b직전본 = 읽기('b.js');
-        if (r.git('symbolic-ref', 'HEAD') !== 'refs/heads/other') r.git('checkout', '-q', '-b', 'other');
-      }
-      return api.본git지문같음(전, api.본git지문(r.repo));
-    });
-    assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
-    assert.equal(b직전본, '1\n', '거짓 판정은 2번 파일 쓰기 직전에 났다');
-    assert.equal(r.git('rev-parse', 'HEAD'), head);
-    assert.equal(읽기('a.js'), '1\n', '1번 파일 롤백');
-    assert.equal(읽기('b.js'), '1\n', '2번 파일 미작성');
-    assert.equal(r.git('status', '--porcelain'), '');
-    const 백업 = 생성.mock.calls.filter(call => call.arguments[0] === path.join(os.tmpdir(), 'synk-gpt-worker-bak-'));
-    assert.ok(백업.length > 0, '롤백 전 백업 폴더를 실제로 만들었다');
-    for (const { result } of 백업) assert.equal(fs.existsSync(result), false, '롤백 성공 뒤 백업 폴더 정리');
-  });
-
-  await t.test('마지막 파일 쓴 직후 거짓', (tt) => {
-    const { r, 읽기, 반입 } = 준비(tt);
-    let 호출 = 0;
-    const 결과 = 반입(() => {
-      호출 += 1;
-      return !(읽기('a.js') === '2\n' && 읽기('b.js') === '2\n');
-    });
-    assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
-    assert.equal(호출, 4, '루프 전 1 + 파일별 2 + 루프 직후 1');
-    assert.equal(읽기('a.js'), '1\n');
-    assert.equal(읽기('b.js'), '1\n');
-    assert.equal(r.git('status', '--porcelain'), '');
-  });
-
-  await t.test('새로 만든 파일도 롤백 때 지운다', (tt) => {
-    const r = 임시저장소(tt, { 'tools/a.js': '1\n' });
-    const head = r.git('rev-parse', 'HEAD');
-    const 본기준 = api.본초기기준찍기(r.repo, head);
-    const 사본 = api.격리사본만들기(r.repo, head, null);
-    tt.after(() => fs.rmSync(사본.사본뿌리, { recursive: true, force: true, maxRetries: 5 }));
-    fs.writeFileSync(path.join(사본.사본뿌리, 'tools/a.js'), '2\n');
-    fs.writeFileSync(path.join(사본.사본뿌리, 'tools/new.js'), 'n\n');
-    const 변경 = api.사본변경찾기(사본.사본뿌리, 사본.초기사본맵, head);
-    const 새파일 = path.join(r.repo, 'tools/new.js');
-    const 결과 = api.허용변경반입(r.repo, 사본.사본뿌리, 변경.바뀐경로, 사본.초기사본맵, 변경.뒤사본맵, 본기준, {
-      반입전확인: () => !fs.existsSync(새파일),
-    });
-    assert.deepEqual(결과, { 반영수: 0, 충돌: [], git변조: true });
-    assert.equal(fs.existsSync(새파일), false);
-    assert.equal(fs.readFileSync(path.join(r.repo, 'tools/a.js'), 'utf8'), '1\n');
-  });
 });
 
 const 자격 = '.sandbox-secrets/sandbox_users.json';
@@ -2005,7 +1933,6 @@ test('42) core.autocrlf=true 저장소의 LF 추적 파일: 손대지 않았으�
 
   const 정상 = r.돌리기({ actions: [{ op: 'write', path: 'tools/svc.js', content: 'a\nb\nc\n' }] });
   assert.equal(정상.status, 0, 정상.stderr);
-  assert.doesNotMatch(정상.stderr, /동시 수정 충돌/);
   assert.equal(r.읽기('tools/svc.js'), 'a\nb\nc\n');
 
   const 충돌 = r.돌리기({ actions: [
@@ -2013,7 +1940,7 @@ test('42) core.autocrlf=true 저장소의 LF 추적 파일: 손대지 않았으�
     { op: 'write', path: 'tools/other.js', content: 'mine\n' },
   ] });
   assert.equal(충돌.status, 5, 충돌.stderr);
-  assert.match(충돌.stderr, /동시 수정 충돌[^\n]*tools\/other\.js/);
+  assert.match(충돌.stderr, /tools\/other\.js: 맡긴 뒤 본 폴더에서 바뀌었다/);
   assert.equal(r.읽기('tools/other.js'), 'someone else\n', '다른 작업자의 변경 보존');
 
   // 같은 파일 · 같은 크기로 실행 중 바꿔도(LF 그대로) 해시로 잡는다.
@@ -2057,7 +1984,7 @@ test('43) r2 GA1: 사본 생성 중 본 폴더의 깨끗한 파일 내용이 바
     const 코드 = await r.돌리기();
     assert.equal(끝(), true, '전제: 사본 생성 중 본 파일을 바꿨다');
     assert.equal(코드, 5, r.줄들.join('\n'));
-    assert.match(r.줄들.join('\n'), /동시 수정 충돌[^\n]*tools\/svc\.js/);
+    assert.match(r.줄들.join('\n'), /tools\/svc\.js: 맡긴 뒤 본 폴더에서 바뀌었다/);
     assert.equal(r.읽기('tools/svc.js'), 'someone else changed this\n', '다른 작업자의 변경 보존');
   });
   await t.test('통합: 줄끝만 CRLF로 바뀌면 정상 보강 뒤 종료 0 반입', async (tt) => {
@@ -2091,8 +2018,8 @@ test('43) r2 GA1: 사본 생성 중 본 폴더의 깨끗한 파일 내용이 바
     const 뒤 = new Map(사본.초기사본맵);
     for (const rel of ['tools/b.js', 'bin/c.dat']) 뒤.set(rel, { ...뒤.get(rel), sha: 'changed' });
     const 반입 = api.허용변경반입(r.repo, 사본.사본뿌리, ['tools/b.js', 'bin/c.dat'], 사본.초기사본맵, 뒤, 본기준);
-    assert.equal(반입.반영수, 0);
-    assert.equal(반입.충돌.length, 2, 반입.충돌.join('\n'));
+    assert.deepEqual(반입.들임, []);
+    assert.equal(반입.겹침.length, 2);
     assert.equal(fs.readFileSync(path.join(r.repo, 'tools', 'b.js'), 'utf8'), 'P\nQ\nR\n');
   });
 });

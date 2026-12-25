@@ -19,6 +19,7 @@ const 대표행동 = Object.freeze({
   '/study-abroad/topik-expiry/': 'topik_expiry_calendar',
   '/korean/name/': 'name_hangul_card_save',
   '/level/': 'level_seat',
+  '/reserve/': 'reserve_name_card_open', // 이름 카드 칸의 판정(14일 전환율)은 이 누름으로 한다. 등록 마침(reserve_signup_done)은 옆에 따로 센다
 });
 
 const 하루 = 24 * 60 * 60 * 1000;

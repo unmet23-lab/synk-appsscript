@@ -33,6 +33,38 @@ export const COLLECTING = Object.freeze([L('한국 생활', 'Life in Korea'), Ob
 const freezePost = (p) => Object.freeze({ ...p, points: Object.freeze([...p.points]), dates: Object.freeze((p.dates || []).map(Object.freeze)) });
 const KVAC_D2 = 'https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4';
 export const POSTS = Object.freeze([
+  // 2026-12-25 자료 회차: 몽골 시행처 topik.mn의 2027년 시험 일정 표에서 직접 읽었다. 시험일과 성적 발표일은 TOPIK 누리집의 국외 일정(2026-11-11)과도 같다.
+  {
+    id: 'topik-mn-2027', channel: 'topik', status: 'official',
+    title: L('2027년 몽골 TOPIK PBT(종이 시험), 첫 접수는 1월 18일부터 22일까지예요', '2027 paper-based TOPIK (PBT) in Mongolia: first registration is January 18–22'),
+    points: [
+      L('2027년 몽골에서는 TOPIK PBT(종이 시험)가 네 번 열려요. 접수 기간은 회차마다 닷새이고, 한국에서 보는 시험의 접수일과 달라요. 접수는 몽골 시행처인 topik.mn에서 해요.',
+        'In 2027 the paper-based TOPIK (PBT) is held four times in Mongolia. Each registration period lasts five days and differs from the dates for tests in Korea. You register through the local organizer, topik.mn.'),
+      L('제111회는 1월 18일부터 22일까지 접수해 4월 11일 일요일에 시험을 보고, 성적은 5월 31일에 나와요. 제112회는 2월 15일부터 19일까지 접수해 5월 16일 일요일에 시험을 보고, 성적은 6월 24일에 나와요.',
+        'Round 111: register January 18 to 22, test on Sunday, April 11, results on May 31. Round 112: register February 15 to 19, test on Sunday, May 16, results on June 24.'),
+      L('제114회는 6월 28일부터 7월 2일까지 접수해 10월 17일 일요일에 시험을 보고, 성적은 12월 9일에 나와요. 제115회는 8월 16일부터 20일까지 접수해 11월 14일 일요일에 시험을 보고, 성적은 12월 23일에 나와요.',
+        'Round 114: register June 28 to July 2, test on Sunday, October 17, results on December 9. Round 115: register August 16 to 20, test on Sunday, November 14, results on December 23.')
+    ],
+    note: L('불가피한 사정이 생기면 일정이 바뀔 수 있으니 접수하기 전에 topik.mn에서 다시 확인하세요. 제110회와 제113회는 몽골 일정에 없어요. 문의 전화는 +976 7755-0855이고 월요일부터 금요일까지 받아요(접수 기간에는 09:00~17:00, 다른 때는 11:00~17:00).',
+      'The schedule may change if something unavoidable happens, so check topik.mn again before you register. Rounds 110 and 113 are not on the Mongolia schedule. For questions, call +976 7755-0855, Monday to Friday (09:00–17:00 during registration, 11:00–17:00 at other times).'),
+    source: { title: L('몽골 TOPIK 시행처(topik.mn) 2027년 시험 일정', 'TOPIK organizer in Mongolia (topik.mn): 2027 test schedule'), url: 'https://topik.mn/Home/Content/3' },
+    checkedAt: '2026-12-25', postedAt: '2026-12-25',
+    dates: [
+      { id: 'topik-pbt111-apply-mn', kind: 'apply', start: '2027-01-18', end: '2027-01-22', label: L('PBT 제111회 접수(몽골)', 'PBT round 111 registration (Mongolia)') },
+      { id: 'topik-pbt112-apply-mn', kind: 'apply', start: '2027-02-15', end: '2027-02-19', label: L('PBT 제112회 접수(몽골)', 'PBT round 112 registration (Mongolia)') },
+      { id: 'topik-pbt111-exam-mn', kind: 'exam', start: '2027-04-11', label: L('PBT 제111회 시험(몽골)', 'PBT round 111 test (Mongolia)') },
+      { id: 'topik-pbt112-exam-mn', kind: 'exam', start: '2027-05-16', label: L('PBT 제112회 시험(몽골)', 'PBT round 112 test (Mongolia)') },
+      { id: 'topik-pbt111-result', kind: 'result', start: '2027-05-31', label: L('PBT 제111회 성적 발표', 'PBT round 111 results') },
+      { id: 'topik-pbt112-result', kind: 'result', start: '2027-06-24', label: L('PBT 제112회 성적 발표', 'PBT round 112 results') },
+      { id: 'topik-pbt114-apply-mn', kind: 'apply', start: '2027-06-28', end: '2027-07-02', label: L('PBT 제114회 접수(몽골)', 'PBT round 114 registration (Mongolia)') },
+      { id: 'topik-pbt115-apply-mn', kind: 'apply', start: '2027-08-16', end: '2027-08-20', label: L('PBT 제115회 접수(몽골)', 'PBT round 115 registration (Mongolia)') },
+      { id: 'topik-pbt114-exam-mn', kind: 'exam', start: '2027-10-17', label: L('PBT 제114회 시험(몽골)', 'PBT round 114 test (Mongolia)') },
+      { id: 'topik-pbt115-exam-mn', kind: 'exam', start: '2027-11-14', label: L('PBT 제115회 시험(몽골)', 'PBT round 115 test (Mongolia)') },
+      { id: 'topik-pbt114-result', kind: 'result', start: '2027-12-09', label: L('PBT 제114회 성적 발표', 'PBT round 114 results') },
+      { id: 'topik-pbt115-result', kind: 'result', start: '2027-12-23', label: L('PBT 제115회 성적 발표', 'PBT round 115 results') }
+    ],
+    forYou: 'topikExam', action: { label: L('몽골 TOPIK 접수처(topik.mn)', 'TOPIK registration in Mongolia (topik.mn)'), url: 'https://topik.mn/' }
+  },
   {
     id: 'topik-mn-2026-results', channel: 'topik', status: 'official',
     title: L('2026년 하반기 몽골 TOPIK 성적 발표 일정', 'TOPIK score release schedule for Mongolia, second half of 2026'),
@@ -56,7 +88,7 @@ export const POSTS = Object.freeze([
     title: L('2027년 TOPIK, 몽골과 한국의 접수일을 구분해 주세요', '2027 TOPIK registration dates differ in Mongolia and Korea'),
     points: [
       L('2027년에는 PBT가 제110회부터 제115회까지 여섯 번, IBT가 제17회부터 제22회까지 여섯 번 열려요(교육부 공고 제2026-419호).', 'In 2027 there are six PBT rounds (110–115) and six IBT rounds (17–22), under Ministry of Education notice 2026-419.'),
-      L('몽골 PBT는 현지 시행처인 topik.mn의 시험 일정과 접수 공지를 확인해 주세요.', 'For the Mongolia PBT, please check the exam schedule and registration notices from the local organizer at topik.mn.'),
+      L('몽골에서 보는 제111회 PBT는 2027년 1월 18일부터 22일까지 접수해요. 다른 회차의 날짜는 이 주제의 「2027년 몽골 TOPIK PBT(종이 시험)」 글에 있어요.', 'For PBT round 111 in Mongolia, registration runs from January 18 to 22, 2027. Dates for the other rounds are in the “2027 paper-based TOPIK (PBT) in Mongolia” post in this topic.'),
       L('제111회 PBT 한국 국내 접수는 2027년 1월 26일부터 2월 1일까지예요. 이 기간은 몽골 접수에 적용되지 않아요.', 'Registration for PBT round 111 in Korea runs from January 26 to February 1, 2027. These dates apply only to tests in Korea.')
     ],
     source: { title: L('TOPIK 누리집 「2027년 한국어능력시험 시행계획 공고」', 'TOPIK site: 2027 TOPIK administration plan'), url: 'https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003' },
@@ -112,6 +144,24 @@ export const POSTS = Object.freeze([
     checkedAt: '2026-12-24', postedAt: '2026-11-21', dates: [],
     forYou: null, action: { label: L('KVAC 유학 비자 서류 목록', 'KVAC student visa document list'), url: KVAC_D2 }
   },
+  // 2026-12-25 자료 회차: KVAC 「주요 공지사항」의 영어, 한국어, 몽골어 쪽과 온라인 예약 안내 쪽에서 직접 읽었다.
+  {
+    id: 'visa-kvac-jan-2027', channel: 'visa', status: 'official',
+    title: L('2027년 1월 4일부터 KVAC 온라인 예약이 열리고, 비자 결과는 이메일로 알려 줘요', 'From January 4, 2027, KVAC opens online booking and emails visa result notices'),
+    points: [
+      L('2027년 1월 4일부터 한국비자신청센터(KVAC) 방문 예약을 온라인으로 할 수 있어요. 2027년에 KVAC에 낸 신청은 비자 심사 결과가 나오면 온라인 예약 때 적은 이메일로 알려 줘요. 자주 확인하는 이메일을 정확하게 적으세요.',
+        'From January 4, 2027 you can book your visit to the Korea Visa Application Center (KVAC) online. For applications filed at KVAC in 2027, KVAC emails you when the visa result is out, using the address you gave when booking online. Enter an address you check often, and type it correctly.'),
+      L('결과는 온라인에서 직접 조회할 수도 있어요. 1월 4일부터는 KVAC에 직접 가서 낸 신청에 결과를 인쇄한 종이를 더 주지 않아요. 종이가 필요하면 KVAC의 출력 서비스를 이용하세요.',
+        'You can also check the result online yourself. From January 4, KVAC no longer gives a printed result for applications filed in person. If you need a paper copy, use KVAC’s printing service.'),
+      L('한국 비자는 2027년 1월 1일부터 모두 KVAC에서 접수해요. 다른 사람에게 맡기려면 KVAC나 대사관에 등록한 업체인지 먼저 확인하세요. F 계열 비자와 사증발급인정서로 신청하는 비자는 업체에 맡길 수 없고, 1월 4일부터 반드시 KVAC에 내야 해요.',
+        'From January 1, 2027, Korean visas are filed only at KVAC. Before hiring anyone, check that it is an agency registered with KVAC or the embassy. F-series visas and visas applied for with a visa issuance certificate cannot go through an agency: from January 4 you must file them at KVAC.')
+    ],
+    note: L('직접 낼 때 서비스 수수료는 창구에서 서류를 내면서 KVAC 공식 계좌로 이체해요. 미리 보내지 않아도 돼요. 영수증을 받지 못했으면 달라고 하고, KVAC를 나가기 전에 금액과 적힌 내용이 맞는지 확인하세요. KVAC는 2026년 12월 15일에 비자포털(visa.go.kr)이 점검 중이라 온라인으로 진행 상황을 볼 수 없다고 알렸어요. 조회가 안 되면 KVAC 전화 7766-8888이나 이메일 kvacmninfo@iom.int로 물어보세요.',
+      'When you file in person, you pay the service fee by transfer to KVAC’s official account as you hand in your documents at the counter. There is no need to pay in advance. Ask for a receipt if you do not get one, and check the amount and details before you leave KVAC. On December 15, 2026 KVAC said the Korea Visa Portal (visa.go.kr) was under maintenance, so application status could not be checked online. If you cannot look it up, call KVAC at 7766-8888 or email kvacmninfo@iom.int.'),
+    source: { title: L('KVAC 몽골 「주요 공지사항」', 'KVAC Mongolia: Important Notices'), url: 'https://www.visaforkorea.mn/important-notices' },
+    checkedAt: '2026-12-25', postedAt: '2026-12-25', dates: [],
+    forYou: null, action: { label: L('KVAC 공식 누리집', 'KVAC official site'), url: 'https://www.visaforkorea.mn/' }
+  },
   // 2026-11-30 자료 회차: 대사관 공지 본문과 첨부 공고문(hwp)에서 직접 읽었다.
   {
     id: 'visa-kvac-only-2027', channel: 'visa', status: 'official',
@@ -146,13 +196,13 @@ export const POSTS = Object.freeze([
     title: L('2027 GKS 학부 대학 전형 2차 결과가 나왔어요', 'The 2027 GKS Undergraduate University Track Round 2 results are out'),
     points: [
       L('한국 시간 2026년 12월 24일 게시된 Study in Korea 공지의 첫 번째 첨부 명단에서 본인 이름을 찾아 2차 합격 여부를 확인해 주세요. 합격자는 두 번째 첨부 안내문도 꼭 읽어야 해요.', 'Please check whether you passed Round 2 by finding your name in the first attached list of the Study in Korea notice posted on December 24, 2026 Korea time. Successful applicants must also read the second attached guide.'),
-      L('지원한 뒤에 TOPIK 5급이나 6급을 새로 취득했거나 기존 해당 성적을 아직 알리지 않았다면 두 번째 첨부 안내문에서 제출 기한과 방법을 바로 확인해 주세요. 이미 제출한 급수에 변동이 없다면 다시 내지 않아도 돼요.', 'If you newly earned TOPIK Level 5 or Level 6 after applying or have not yet reported an existing score at those levels, please check the submission deadline and method right away in the second attached guide. If the level you already submitted has not changed, you do not need to submit it again.'),
-      L('졸업예정증명서나 임시 졸업증명서로 지원했다면 한국 시간 2026년 12월 31일까지 정식 졸업증명서 또는 졸업장과 최종 성적증명서를 국립국제교육원에 제출해야 해요. 인증과 번역 요건은 첨부 자료에서 확인해 주세요.', 'If you applied with an expected graduation certificate or a temporary graduation certificate, you must submit an official graduation certificate or diploma and your final transcript to NIIED by December 31, 2026 Korea time. Please check the attachment for authentication and translation requirements.')
+      L('지원한 뒤에 TOPIK 5급이나 6급을 땄거나, 유효한 5급이나 6급이 있는데 아직 알리지 않았다면 한국 시간 2026년 12월 29일까지 성적증명서를 PDF로 만들어 이메일(gksselection@korea.kr)로 내세요. 유효한 5급이나 6급이면 한국어연수 1년을 면제받아요. 이미 낸 급수가 그대로면 다시 내지 않아도 돼요.', 'If you earned TOPIK level 5 or 6 after applying, or hold a valid one you have not reported, email the certificate as a PDF to gksselection@korea.kr by December 29, 2026 (KST). Level 5 or 6 exempts you from the one-year Korean program. If your reported level is unchanged, do not resend it.'),
+      L('졸업예정증명서나 임시 졸업증명서로 지원했다면 한국 시간 2026년 12월 31일까지 정식 졸업증명서(또는 졸업장)와 최종 성적증명서를 국립국제교육원에 내야 해요. 서류는 아포스티유나 영사 확인을 받아야 하고, 한국어나 영어가 아니면 인증 번역문을 붙여요.', 'If you applied with an expected or provisional graduation certificate, send your official graduation certificate or diploma and final transcript to NIIED by December 31, 2026 (KST). They must be apostilled or consular-confirmed, with a certified translation if not in Korean or English.')
     ],
-    note: L('2차 합격은 최종 선발 전 단계이며 최종 결과는 한국 시간 2027년 1월 초에 발표될 예정이에요.', 'Passing Round 2 is a step before final selection, and the final results are scheduled to be announced in early January 2027 Korea time.'),
+    note: L('2차 합격은 최종 선발 전 단계예요. 최종 결과는 2027년 1월 7일에 Study in Korea 누리집에서 발표할 예정이에요.', 'Passing Round 2 is a step before final selection. Final results are planned for January 7, 2027 on the Study in Korea website.'),
     source: { title: L('국립국제교육원 Study in Korea 2027 GKS 학부 대학 전형 2차 결과 공지', 'NIIED Study in Korea 2027 GKS Undergraduate University Track Round 2 Results Notice'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4552&bbsId=BBSMSTR_000000000461&boardSort=3' },
     checkedAt: '2026-12-24', postedAt: '2026-12-24',
-    dates: [{ id: 'gks-2027-u-university-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 대학 전형 졸업 서류 제출 마감', 'GKS Undergraduate University Track Graduation Document Submission Deadline') }],
+    dates: [{ id: 'gks-2027-u-university-topik', kind: 'deadline', start: '2026-12-29', label: L('GKS 학부 대학 전형 TOPIK 5급, 6급 증명서 제출 마감', 'GKS undergraduate university track: TOPIK level 5 or 6 certificate due') }, { id: 'gks-2027-u-university-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 대학 전형 졸업 서류 제출 마감', 'GKS Undergraduate University Track Graduation Document Submission Deadline') }],
     forYou: null, action: { label: L('결과 공지 보기', 'View Results Notice'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4552&bbsId=BBSMSTR_000000000461&boardSort=3' }
   },
   // 2026-12-02 자료 회차: Study in Korea 장학금 공지 본문과 첨부 안내문(PDF, 2026-12-02 자)에서 직접 읽었다.
@@ -166,8 +216,8 @@ export const POSTS = Object.freeze([
       L('3차에 붙으면 12월 29일 18시(한국 시간)까지 마이페이지에서 갈 대학 한 곳을 골라야 해요. 한 곳에만 붙었어도 꼭 골라야 하고, 한 번 확정하면 바꿀 수 없어요. 고른 뒤 상태가 「Selection Completed」로 바뀌었는지 확인하세요. 최종 합격 발표는 2027년 1월 7일 예정이에요.',
         'If you pass round 3, choose one university on My Page by 18:00 KST on Dec 29, even if only one accepted you. The choice cannot be changed once confirmed; check that the status shows "Selection Completed". Final results are planned for Jan 7, 2027.')
     ],
-    note: L('졸업예정 증명서나 임시 졸업증명서로 지원했다면 정식 졸업증명서(또는 졸업장)와 최종 성적증명서를 12월 31일까지 국립국제교육원에 내야 해요. 서류는 아포스티유나 영사 확인을 받아야 하고, 한국어나 영어가 아니면 인증 번역문을 붙여요. 기한까지 내지 않으면 탈락하거나 장학금이 취소될 수 있어요. 지원한 뒤 TOPIK 5급이나 6급을 땄거나, 유효한 5 · 6급이 이미 있는데 알리지 않았다면 12월 24일까지 성적증명서를 이메일로 내세요. 유효한 5 · 6급이면 한국어연수 1년을 면제받고 2027년 3월에 바로 학위 과정을 시작해요. 제109회 PBT와 제16회 IBT 성적까지 인정돼요. 졸업 서류를 보낼 우편 주소와 성적증명서를 보낼 이메일 주소는 공지에 첨부된 안내문에 있어요.',
-      'If you applied with an expected or provisional graduation certificate, send your official graduation certificate (or diploma) and final transcript to NIIED by Dec 31, apostilled or consular-confirmed, with a certified translation if not in Korean or English. Missing the deadline may lead to disqualification or cancellation. If you have a valid TOPIK level 5 or 6 not yet reported, email the certificate by Dec 24 to skip the one-year Korean program and start your degree in March 2027. Scores up to PBT round 109 and IBT round 16 count. The mailing and email addresses are in the attached notice.'),
+    note: L('졸업예정 증명서나 임시 졸업증명서로 지원했다면 정식 졸업증명서(또는 졸업장)와 최종 성적증명서를 12월 31일까지 국립국제교육원에 내야 해요. 서류는 아포스티유나 영사 확인을 받아야 하고, 한국어나 영어가 아니면 인증 번역문을 붙여요. 기한까지 내지 않으면 탈락하거나 장학금이 취소될 수 있어요. 지원한 뒤 TOPIK 5급이나 6급을 땄거나, 유효한 5 · 6급이 이미 있는데 알리지 않았다면 12월 24일까지 성적증명서를 이메일로 내야 했어요. 유효한 5 · 6급이면 한국어연수 1년을 면제받고 2027년 3월에 바로 학위 과정을 시작해요. 제109회 PBT와 제16회 IBT 성적까지 인정돼요. 졸업 서류를 보낼 우편 주소와 성적증명서를 보낼 이메일 주소는 공지에 첨부된 안내문에 있어요.',
+      'If you applied with an expected or provisional graduation certificate, send your official graduation certificate (or diploma) and final transcript to NIIED by Dec 31, apostilled or consular-confirmed, with a certified translation if not in Korean or English. Missing the deadline may lead to disqualification or cancellation. Unreported valid TOPIK level 5 or 6 scores had to be emailed by Dec 24; they let you skip the one-year Korean program and start your degree in March 2027. Scores up to PBT round 109 and IBT round 16 count. The mailing and email addresses are in the attached notice.'),
     source: { title: L('Study in Korea 장학금 공지 「[Embassy Track-2nd Round Result] 2027 GKS Undergraduate Degree Program」(2026-12-02)', 'Study in Korea scholarship notice: [Embassy Track-2nd Round Result] 2027 GKS Undergraduate Degree Program (2026-12-02)'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4546&bbsId=BBSMSTR_000000000461&boardSort=3' },
     checkedAt: '2026-12-24', postedAt: '2026-12-02',
     dates: [
@@ -190,11 +240,24 @@ export const POSTS = Object.freeze([
     checkedAt: '2026-12-22', postedAt: '2026-11-21', dates: [], forYou: null, action: null
   },
   {
+    id: 'scam-studyinkorea-leak-2026', channel: 'scam', status: 'official',
+    title: L('Study in Korea 회원이면 내 정보가 유출됐는지 확인하세요', 'If you have a Study in Korea account, check whether your data was leaked'),
+    points: [
+      L('국립국제교육원은 2026년 12월 18일에 Study in Korea(한국유학종합시스템)가 외부 공격을 받아 일부 회원의 개인정보가 유출된 것을 확인했어요. 모든 회원이 해당되지는 않아요. 유출이 확인된 회원에게는 12월 21일에 가입할 때 적은 이메일로 알렸어요.', 'On December 18, 2026, NIIED confirmed that an outside attack on Study in Korea had leaked the personal data of some members. Not every member is affected. On December 21, NIIED emailed the members whose data was leaked, at the address they signed up with.'),
+      L('메일을 못 받았으면 해당되지 않을 가능성이 높지만, 스팸함에 들어갔을 수도 있어요. 아래 공식 조회 쪽에 Study in Korea에서 쓰는 이메일을 넣고 그 메일로 온 확인 번호를 적으면, 내 정보 가운데 무엇이 유출됐는지 볼 수 있어요. 조회 쪽 위의 Language에서 몽골어를 고르면 자동 번역으로 읽을 수 있어요.', 'If you got no email, you are probably not affected, but it may be in your spam folder. On the official check page below, enter the email you use for Study in Korea and the code sent to it to see which of your details were leaked. For a machine translation, pick Mongolian under Language.'),
+      L('Study in Korea와 같은 비밀번호를 쓰는 다른 누리집이 있으면 그 비밀번호를 바꾸세요. 출입국외국인사무소, 대학, 은행, 자기 나라 대사관, 국립국제교육원이라고 속이는 전화도 조심하세요. 의심스러운 전화나 문자를 받으면 그 기관 공식 누리집에 적힌 연락처로 맞는지 물어보세요.', 'If you use your Study in Korea password on other websites, change it there. Beware of callers pretending to be an immigration office, a university, a bank, your embassy or NIIED. If you get a suspicious call or message, check it using the contact details on that organization’s official website.')
+    ],
+    note: L('유출이 확인된 회원은 Study in Korea 비밀번호가 초기화돼요. 임시 비밀번호와 바꾸는 방법은 국립국제교육원이 따로 메일로 보내 줘요. 궁금한 것은 국립국제교육원 한국유학지원팀에 물어보세요. 이메일 studyinkorea@korea.kr, 전화 +82-2-3668-1490이나 1491이에요.', 'If your data was leaked, NIIED will reset your Study in Korea password and send a temporary password with instructions in a separate email. For questions, contact the Study in Korea Team at NIIED: studyinkorea@korea.kr, +82-2-3668-1490 or 1491.'),
+    source: { title: L('Study in Korea 「개인정보 유출 안내 및 사과문」(2026-12-22)', 'Study in Korea: Notice and Apology Regarding a Personal Information Breach (2026-12-22)'), url: 'https://www.studyinkorea.go.kr/ko/notice/newsRead.do?nttId=4550&bbsId=BBSMSTR_000000000431&boardSort=1' },
+    checkedAt: '2026-12-25', postedAt: '2026-12-25', dates: [],
+    forYou: null, action: { label: L('Study in Korea 유출 조회', 'Study in Korea data check'), url: 'https://www.studyinkorea.go.kr/leaks/check.do' }
+  },
+  {
     id: 'scam-visa-guarantee', channel: 'scam', status: 'official',
     title: L('「비자를 받아 준다」는 말은 믿지 마세요', 'Do not trust anyone who promises you a visa'),
     points: [
       L('비자는 대사관이 심사해서 내줘요. KVAC는 어떤 개인이나 제3자도 비자 발급을 보장할 수 없다고 공지했어요(2026-01-23).', 'Visas are reviewed and issued by the embassy. KVAC has announced that no individual or third party can guarantee a visa (2026-01-23).'),
-      L('KVAC 예약은 무료이고 이메일과 전화로만 받아요. 비자 수수료와 서비스 수수료는 신청할 때 KVAC에서 내요.', 'KVAC appointments are free and taken only by email and phone. Visa and service fees are paid at KVAC when you apply.'),
+      L('KVAC 예약은 무료예요. 이메일과 전화로 받고, 2027년 1월 4일부터는 온라인 예약도 열려요. 비자 수수료와 서비스 수수료는 신청할 때 KVAC에서 내요.', 'KVAC appointments are free. They are taken by email and phone, and online booking opens on January 4, 2027. Visa and service fees are paid at KVAC when you apply.'),
       L('대사관은 정해진 수수료보다 많은 돈을 요구하면 사기라고 경고했어요(2026-02-06 취업비자 안내). 의심스러우면 대사관이나 KVAC에 알리세요.', 'The embassy has warned that asking for more than the set fee is a scam (2026-02-06, work visa notice). If something seems wrong, tell the embassy or KVAC.')
     ],
     source: { title: L('KVAC 몽골 「Important Notices」', 'KVAC Mongolia: Important Notices'), url: 'https://www.visaforkorea.mn/important-notices' },
@@ -224,7 +287,7 @@ export const POSTS = Object.freeze([
     source: { title: L('법무부 2026-10-07 보도자료', 'Ministry of Justice press release, 2026-10-07'), url: 'https://www.moj.go.kr/bbs/moj/182/611170/artclView.do' },
     checkedAt: '2026-12-19', postedAt: '2026-11-21', dates: [], forYou: null, action: null
   },
-  // 취업 채널 첫 글(2026-11-27, 자료갱신 설계): 하이코리아 체류민원 자격별 안내 매뉴얼(2026-11-16 판) · Study in Korea 시간제 취업 안내에서 직접 읽었다.
+  // 취업 채널 첫 글(2026-11-27, 자료갱신 설계): 하이코리아 체류민원 자격별 안내 매뉴얼(2026-11-16 판, 2026-12-25에 2026-12-04 판과 다시 대조) · Study in Korea 시간제 취업 안내에서 직접 읽었다.
   // 개별 채용 공고는 싣지 않는다(결정 11-10 BM v1.16 ⑤).
   {
     id: 'jobs-parttime-d2-d4', channel: 'jobs', status: 'official',
@@ -237,12 +300,12 @@ export const POSTS = Object.freeze([
       L('어학연수생은 자격을 받은 날(비자로 들어왔으면 입국일)부터 6개월이 지나야 신청할 수 있어요. TOPIK 2급 등 기준을 채우면 주 20시간, 못 채우면 10시간이에요. 일을 구하기 전에 학교 유학생 담당자와 하이코리아(1345)에 본인 조건을 확인하세요.',
         'Language trainees can apply 6 months after getting their status (or after entry, if they came on a visa). With TOPIK 2 or equivalent they can work 20 hours a week; otherwise 10. Before looking for work, check your case with your school’s international office and HiKorea (1345).')
     ],
-    note: L('하이코리아 체류 매뉴얼(2026-11-16 판)에는 더 자세한 기준이 있어요. 허가 없이 일하다 두 번째로 걸리면 강제퇴거돼요. 건설업 · 배달업 · 유흥업에서 걸리면 횟수와 상관없이 원칙적으로 강제퇴거나 출국명령을 받아요. 배달 라이더 · 택배 기사 · 대리기사 일은 허가되지 않고, 제조업은 한국어 4급 이상일 때만 돼요. 일하는 곳이 바뀌면 미리 새로 허가를 받아야 해요. 한국어 기준을 채운 인증대학 재학생과 성적 · 한국어 우수자는 주중 5시간을 더 받아요. 법무부가 2026-10-07에 발표한 허가 기준 변경 계획은 이 매뉴얼에 아직 들어 있지 않아요.',
-      'The HiKorea stay manual (Nov 16, 2026) has more detail. A second catch for working without a permit means deportation. A catch in construction, delivery or adult entertainment means deportation or an order to leave in principle, even the first time. Delivery rider, courier and designated driver jobs are not allowed; factory work needs Korean level 4. If you change workplaces, get a new permit first. Certified-university students and top performers who meet the Korean requirement get 5 more weekday hours. The Ministry of Justice’s plan announced on 2026-10-07 is not in the manual yet.'),
+    note: L('하이코리아 체류 매뉴얼(2026-12-04 판)에는 더 자세한 기준이 있어요. 허가 없이 일하다 두 번째로 걸리면 강제퇴거돼요. 건설업 · 배달업 · 유흥업에서 걸리면 횟수와 상관없이 원칙적으로 강제퇴거나 출국명령을 받아요. 배달 라이더 · 택배 기사 · 대리기사 일은 허가되지 않고, 제조업은 한국어 4급 이상일 때만 돼요. 일하는 곳이 바뀌면 미리 새로 허가를 받아야 해요. 한국어 기준을 채운 인증대학 재학생과 성적 · 한국어 우수자는 주중 5시간을 더 받아요. 법무부가 2026-10-07에 발표한 허가 기준 변경 계획은 이 매뉴얼에 아직 들어 있지 않아요.',
+      'The HiKorea stay manual (Dec 4, 2026) has more detail. A second catch for working without a permit means deportation. A catch in construction, delivery or adult entertainment means deportation or an order to leave in principle, even the first time. Delivery rider, courier and designated driver jobs are not allowed; factory work needs Korean level 4. If you change workplaces, get a new permit first. Certified-university students and top performers who meet the Korean requirement get 5 more weekday hours. The Ministry of Justice’s plan announced on 2026-10-07 is not in the manual yet.'),
     source: { title: L('Study in Korea 「거주 자격 및 체류 기간」 시간제 취업 안내', 'Study in Korea: Residence status and period of stay (part-time work)'), url: 'https://www.studyinkorea.go.kr/ko/life/residenceAndStayInfo.do' },
     checkedAt: '2026-12-19', postedAt: '2026-11-27', dates: [],
     // 설명 칸은 하이코리아 매뉴얼에서 왔다. 단추로 그 공지에 가게 한다(2026-11-29 최종 검수 F4).
-    forYou: null, action: { label: L('하이코리아 체류 매뉴얼 공지(2026-11-16 판)', 'HiKorea stay manual notice (Nov 16, 2026 edition)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' }
+    forYou: null, action: { label: L('하이코리아 체류 매뉴얼 공지(2026-12-04 판)', 'HiKorea stay manual notice (Dec 4, 2026 edition)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' }
   },
   {
     id: 'jobs-jobseeker-d10', channel: 'jobs', status: 'official',
@@ -257,7 +320,7 @@ export const POSTS = Object.freeze([
     ],
     note: L('졸업 3년 안이고 TOPIK 4급 이상이나 사회통합프로그램 4단계 이상을 이수했으며 전문 취업 자격(E-1~E-7)으로 머문 적이 없다면 시간제 취업 허가를 받아 아르바이트를 할 수 있어요. 주중 25시간(사회통합프로그램 5단계 이상은 30시간)까지 일할 수 있고, 주말 · 공휴일에는 시간 제한이 없어요. 제조업은 사회통합프로그램 4단계 이상만 돼요. 허가 수수료는 12만 원이에요. 허가 전에 일하면 구직자와 고용주 모두 처벌될 수 있어요. 점수제로 연장하면 점수에 따라 상한이 1년 또는 3년이에요. Study in Korea 안내에는 옛 기준(한 번에 6개월씩 최대 2년, 한 회사 인턴 6개월)이 남아 있어요. 본인 상황은 하이코리아(1345)나 출입국 · 외국인청에 확인하세요.',
       'Within 3 years of graduating, with TOPIK 4 or KIIP level 4 and no past stay on E-1 to E-7 work status, you can get a part-time work permit. You may work up to 25 weekday hours (30 with KIIP level 5), with no limit on weekends and public holidays. Factory work needs KIIP level 4. The permit fee is ₩120,000. Working before the permit can get you and the employer punished. Under the points test, the cap is 1 or 3 years by score. Study in Korea still lists old limits (6 months at a time, 2 years max, 6-month internships per company). Check your case with HiKorea (1345) or your immigration office.'),
-    source: { title: L('하이코리아 「체류자격별 통합 안내 매뉴얼」(2026-11-16 체류민원 매뉴얼)', 'HiKorea: Stay manual by status (Nov 16, 2026 edition)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' },
+    source: { title: L('하이코리아 「체류자격별 통합 안내 매뉴얼」(2026-12-04 체류민원 매뉴얼)', 'HiKorea: Stay manual by status (Dec 4, 2026 edition)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=1062&page=1' },
     checkedAt: '2026-12-19', postedAt: '2026-11-27', dates: [],
     forYou: null, action: { label: L('하이코리아 전자민원 안내', 'HiKorea e-applications'), url: 'https://www.hikorea.go.kr/cvlappl/CvlapplInfoPageR.pt' }
   },
@@ -273,7 +336,7 @@ export const POSTS = Object.freeze([
       L('법무부는 2026년 12월 17일, 12월 21일부터 2027년 2월 26일까지 경찰청, 국토교통부 등과 함께 외국인 불법 배달을 집중 합동 단속한다고 밝혔어요. 배달 일을 하다 적발된 유학생은 적발 횟수와 관계없이 원칙적으로 강제퇴거 등 출국 조치를 받아요.',
         'On Dec 17, 2026 the Ministry of Justice announced joint checks on illegal delivery work by foreigners with the police and other agencies, from Dec 21, 2026 to Feb 26, 2027. Students caught doing delivery work will in principle be made to leave Korea, even if it is the first time.')
     ],
-    note: L('유학생과 어학연수생은 시간제 취업 허가를 받아도 배달 라이더 일은 할 수 없어요(하이코리아 체류 매뉴얼 2026-11-16 판). 집중 단속 기간과 처분은 법무부 2026-12-17 보도자료 「외국인 불법 배달라이더 관계기관 집중 단속·점검 실시」에 있어요. 할 수 있는 아르바이트와 허가 받는 법은 이 주제의 「아르바이트는 허가부터」 글에 있어요.', 'Students and language trainees may not work as delivery riders even with a part-time work permit (HiKorea stay manual, Nov 16, 2026 edition). The crackdown dates and penalties are in the Ministry of Justice press release of Dec 17, 2026 on joint checks against illegal delivery riders. For the part-time work they may do and how to get a permit, see “Part-time work starts with a permit” in this topic.'),
+    note: L('유학생과 어학연수생은 시간제 취업 허가를 받아도 배달 라이더 일은 할 수 없어요(하이코리아 체류 매뉴얼 2026-12-04 판). 집중 단속 기간과 처분은 법무부 2026-12-17 보도자료 「외국인 불법 배달라이더 관계기관 집중 단속·점검 실시」에 있어요. 할 수 있는 아르바이트와 허가 받는 법은 이 주제의 「아르바이트는 허가부터」 글에 있어요.', 'Students and language trainees may not work as delivery riders even with a part-time work permit (HiKorea stay manual, Dec 4, 2026 edition). The crackdown dates and penalties are in the Ministry of Justice press release of Dec 17, 2026 on joint checks against illegal delivery riders. For the part-time work they may do and how to get a permit, see “Part-time work starts with a permit” in this topic.'),
     source: { title: L('법무부 2026-11-30 보도자료 「외국인 불법 배달라이더 근절을 위해 배달 플랫폼 업체와 간담회 개최」', 'Ministry of Justice press release, 2026-11-30: meeting with delivery platforms to stop illegal delivery work by foreigners'), url: 'https://www.moj.go.kr/bbs/moj/182/612783/artclView.do' },
     checkedAt: '2026-12-19', postedAt: '2026-11-30', dates: [], forYou: null, action: null
   }

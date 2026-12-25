@@ -217,11 +217,6 @@ export function fallbackStatus(evidence, now) {
   });
 }
 
-export function walDependency() {
-  return ['워커검수루프.js','worker-loop/runner.cjs','worker-loop/cli.cjs']
-    .some(file => fs.readFileSync(new URL(file, import.meta.url), 'utf8').includes('win32-wal-legacy.'));
-}
-
 export function exitFor(report) { return report.decision === 'REVIEW' ? 0 : 1; }
 
 function fallbackBlockers(fallbacks, evidence, now) {
@@ -241,7 +236,7 @@ function fallbackBlockers(fallbacks, evidence, now) {
   });
 }
 
-export async function retirement({ query, logs }, evidence = [], isImported = walDependency, archivedWindows = [], { clock = Date.now } = {}) {
+export async function retirement({ query, logs }, evidence = [], archivedWindows = [], { clock = Date.now } = {}) {
   if (!Array.isArray(evidence)) ({ evidence, logWindows: archivedWindows } = parseEvidence(evidence));
   const wallStart = clock();
   const [{ status } = {}] = await query(statusSql);
@@ -280,10 +275,9 @@ export async function retirement({ query, logs }, evidence = [], isImported = wa
   const dropEligibleTables = tables.filter(x => x.ok).map(x => x.table);
   const retainActiveTables = tables.filter(x => x.retainedActive).map(x => x.table);
   const usageClear = fallbacks.every(x => x.complete && x.uses === 0);
-  const walStillImported = isImported() !== false;
   const report = { checkedAt: status.checked_at, reviewOnly: true, database, retiredDatabase, dropEligibleTables,
-    retainActiveTables, tables, log, fallbacks, usageClear, walStillImported,
-    decision: (database || retiredDatabase) && usageClear && !walStillImported ? 'REVIEW' : 'HOLD' };
+    retainActiveTables, tables, log, fallbacks, usageClear,
+    decision: (database || retiredDatabase) && usageClear ? 'REVIEW' : 'HOLD' };
   report.diagnostics = {
     retiredNonZeroReads: tables.filter(x => retiredTargets.includes(x.table) && x.reads > 0)
       .map(({ table, reads, writes, seqScanDelta, idxScanDelta, readPattern }) =>
@@ -326,7 +320,7 @@ if (import.meta.main) {
     const args = process.argv.slice(2);
     if (args.length && (args.length !== 2 || args[0] !== '--관측')) throw Error('TIER4_BAD_ARGS');
     const { evidence, logWindows } = readEvidence(args[1], !args.length);
-    const report = await retirement(tier4Reader(), evidence, walDependency, logWindows);
+    const report = await retirement(tier4Reader(), evidence, logWindows);
     console.log(JSON.stringify(report, null, 2));
     process.exitCode = exitFor(report);
   } catch (e) { failRead(e); }

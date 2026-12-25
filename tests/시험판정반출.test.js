@@ -27,19 +27,20 @@ const 키릴수 = (s) => (String(s).match(/[Ѐ-ӿ]/g) || []).length;
 /* 픽스처 — promptfoo 결과의 «모양»만 흉내 낸 최소 벌. 몽골어를 일부러 넣는다:
  * 판정에 그게 안 묻어 나오는 것이 이 시험의 과녁이기 때문이다. */
 const 몽골어문장 = 'Та солонгос хэл сурч байна уу?';
+const 답 = (말) => JSON.stringify({ 지적: [{ 칸: '철자', 문제: 몽골어문장, 고칠말: 몽골어문장, 까닭: `${몽골어문장} ${말}` }] });
 const 픽스처 = {
   results: {
     results: [
       {
         provider: { id: 'google:gemini-3.8-flash', label: '3.8 지금쓰는것' },
-        testCase: { description: '㉠1 결함이 든 판', vars: { 기대: '어색', 몽골어: 몽골어문장, 근거: '㉠1' } },
-        response: { output: JSON.stringify({ 판정: '어색', 이유: `${몽골어문장} 가 어색하다` }) },
+        testCase: { description: '㉠1 결함이 든 판', vars: { 기대: '비정상', 몽골어: 몽골어문장, 근거: '㉠1' } },
+        response: { output: 답('가 어색하다') },
         gradingResult: { componentResults: [] },
       },
       {
         provider: { id: 'google:gemini-3.8-flash', label: '3.8 지금쓰는것' },
         testCase: { description: '㉡1 고친 판', vars: { 기대: '정상', 몽골어: 몽골어문장, 근거: '㉡1' } },
-        response: { output: JSON.stringify({ 판정: '어색', 이유: `${몽골어문장} 헛경보` }) },
+        response: { output: 답('헛경보') },
         gradingResult: { componentResults: [] },
       },
     ],
