@@ -5,7 +5,7 @@ python -X utf8 build/audio.py <곡 폴더> --목소리 <wav> --반주 <wav> [--�
 song.src.json에서 둘을 읽는다. 둘 다 소리 파일에 구워 두므로 게임은 따로 할 일이 없다.
   skip  [[앞, 뒤], …] 앞 박에서 뒤 박으로 건너뛴다(손이 오래 노는 간주를 줄인다). 앞뒤 울림이 닮은 박을 고르고, 마디 수로 떨어지게 한다
   talk  말로 먼저 들려주고 노래로 받아 부르는 자리. 말은 반주에(늘 들린다) 얹고, 이어서 가수가 그 대목을 부르는 목소리를 후렴에서 옮겨 온다(친 만큼만 들린다).
-        bar와 sing.bar는 건너뛴 뒤의 마디 번호, bed는 그동안 반주를 낮추는 만큼(dB)이다. 자리는 talk.json에 적는다
+        bar와 sing.bar는 건너뛴 뒤의 마디 번호(한 박은 .25), bed는 그동안 반주를 낮추는 만큼(dB)이다. 자리는 talk.json에 적는다
 말소리는 라디오에서 나오는 결로 만들고 그동안 반주에 뚜껑을 덮는다. 마른 말소리를 그냥 얹으면 안내 방송으로 들린다(이름을 가린 듣기에서 4점, 이 짜임은 8점, 2026-12-25).
 """
 import argparse, json, os, subprocess, tempfile, wave
@@ -57,19 +57,19 @@ def bed(back, sr, a, b, gain, ramp=.35):
 def add(track, x, sr, at): i = int(round(at * sr)); j = max(0, -i); n = min(len(x), len(track) - i); track[i + j:i + n] += x[j:n]
 
 
-def lift(voice, sr, notes, beats, line, text, bar):
+def lift(voice, sr, notes, beats, lead, line, text, bar):
     """후렴에서 그 대목을 부르는 목소리를 떼어 bar 마디로 옮긴다. 마디 안의 자리는 후렴 그대로다. 반 박 먼저 들어오는 대목은 다음 마디의 것으로 친다"""
     own = [n for n in notes if n['line'] == line]; ko = ''.join(n['ko'] for n in own); assert text in ko, f'{line}번 줄에 「{text}」가 없다'; run = own[ko.index(text):][:len(text)]; after = next((n['t'] for n in notes if n['t'] > run[-1]['t']), 1e9)
     a, z = run[0]['t'] - .055, min(run[-1]['t'] + run[-1]['dur'] + .10, after - .045); x = voice[int(a * sr):int(z * sr)].copy(); u, d = int(.018 * sr), int(.085 * sr); x[:u] *= np.linspace(0, 1, u); x[-d:] *= np.cos(np.linspace(0, np.pi / 2, d)) ** 2
-    move = beats[bar] - beats[4 * int(np.interp(run[0]['t'], beats, np.arange(len(beats))) / 4 + .2)]; return x, a + move, [[round(n['t'] - n['off'] / 2 + move, 4), n['dur'], n['midi']] for n in run]
+    move = beats[bar] - beats[lead + 4 * int((np.interp(run[0]['t'], beats, np.arange(len(beats))) - lead) / 4 + .2)]; return x, a + move, [[round(n['t'] - n['off'] / 2 + move, 4), n['dur'], n['midi']] for n in run]
 
 
 def talk(voice, back, sr, src, notes, beats, lead, folder):
     """말하고, 그 끝말이 박마다 멀어지며 메아리치는 사이에 가수가 들어온다"""
     out, song = [], voice[:, 0].copy()
     for q in src:
-        x, _ = load(os.path.join(folder, q['say'] + '.wav'), sr); said = json.load(open(os.path.join(folder, q['say'] + '.json'), encoding='utf-8'))['words']; i = lead + 4 * q['bar']; beat = (beats[i + 8] - beats[i]) / 8; start = beats[i] + q.get('late', 0) * beat - onset(x, sr); end = start + said[-1]['end']; low = q.get('bed', 0)
-        y, at, sung = lift(song, sr, notes, beats, q['sing']['line'], ''.join(q['words']).replace(' ', ''), lead + 4 * q['sing']['bar']); assert at > end - .1, f"{q['say']}: 말이 끝나기 전에 노래가 들어온다"; add(voice, y[:, None] * db(-2 - low / 2), sr, at)
+        x, _ = load(os.path.join(folder, q['say'] + '.wav'), sr); said = json.load(open(os.path.join(folder, q['say'] + '.json'), encoding='utf-8'))['words']; i = lead + int(4 * q['bar']); beat = (beats[i + 8] - beats[i]) / 8; start = beats[i] + q.get('late', 0) * beat - onset(x, sr); end = start + said[-1]['end']; low = q.get('bed', 0)
+        y, at, sung = lift(song, sr, notes, beats, lead, q['sing']['line'], ''.join(q['words']).replace(' ', ''), lead + int(4 * q['sing']['bar'])); assert at > end - .1, f"{q['say']}: 말이 끝나기 전에 노래가 들어온다"; add(voice, y[:, None] * db(-2 - low / 2), sr, at)
         if low: bed(back, sr, start, at + len(y) / sr, low)
         around = back[int(start * sr):int(end * sr)]; loud = np.sqrt((around ** 2).mean()) * db(-1.8 - low / 3); s = press(filt(x, sr, 240, 4600), sr); s = np.tanh(s / level(s) * .55); s *= loud / level(s); under(back, sr, start + .10, end - .05, 1500); add(back, hall(s, sr, .20, .28), sr, start)
         w = s[int((said[-1]['start'] - .01) * sr):int((end - start + .06) * sr)].copy(); w[:200] *= np.linspace(0, 1, 200); w[-1500:] *= np.linspace(1, 0, 1500); w = filt(w, sr, 420, 2400)

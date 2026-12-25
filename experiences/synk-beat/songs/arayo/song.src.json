@@ -4,10 +4,10 @@
  "app": "hangul",
  "grade": 1,
  "about": "HANGUL 365 첫 주의 낱말만으로 쓴 노래. 가사는 직접 쓰고 Suno v6.1로 불렀다(2026-12-25)",
- "end": 0,
+ "end": 121.4,
  "sections": [
-  {"id": "intro", "light": 0.3},
   {"id": "talk", "light": 0.3},
+  {"id": "intro", "light": 0.3},
   {"id": "verse1", "light": 0.35},
   {"id": "pre1", "light": 0.5},
   {"id": "chorus1", "light": 1, "gate": true},
@@ -20,7 +20,7 @@
   {"id": "outro", "light": 1}
  ],
  "talk": [
-  {"say": "arayo-1", "before": "verse1", "bar": 2, "words": ["한강", "남산타워", "알아요"], "sing": {"line": 10, "bar": 3}, "en": "The Han River, Namsan Tower, I know them", "mn": "Хан мөрөн, Намсан цамхаг, мэднэ"}
+  {"say": "arayo-1", "before": "intro", "bar": 0, "words": ["한강", "남산타워", "알아요"], "sing": {"line": 10, "bar": 1}, "en": "The Han River, Namsan Tower, I know them", "mn": "Хан мөрөн, Намсан цамхаг, мэднэ"}
  ],
  "lines": [
   {"en": "Do you know Seoul?", "mn": "Сөүлийг мэдэх үү?"},
@@ -65,9 +65,6 @@
   {"en": "Ramyeon, gimbap, tteokbokki, I know them", "mn": "Рамён, кимбап, токпокки, мэднэ"},
   {"en": "Do you know Seoul? Yes, I do", "mn": "Сөүлийг мэдэх үү? Тийм, мэднэ"},
   {"en": "Hello, hello, hello", "mn": "Сайн уу, сайн уу, сайн уу"},
-  {"en": "I know", "mn": "Мэднэ", "easy": true},
-  {"en": "I know", "mn": "Мэднэ", "easy": true},
-  {"en": "I know", "mn": "Мэднэ", "easy": true},
   {"en": "I know", "mn": "Мэднэ", "easy": true}
  ],
  "words": [
@@ -91,9 +88,31 @@
   {"id": "w1.w61", "kind": "word", "ko": "네", "mean": {"mn": "тийм, за", "en": "yes"}}
  ],
  "asks": [
-
+  {"line": 18, "find": "손", "ko": "손", "wrong": "산", "word": "w1.w19", "level": 1, "how": "read"},
+  {"line": 19, "find": "치즈김밥", "ko": "밥", "wrong": "밤", "word": "w1.w70", "level": 1, "how": "read"},
+  {"line": 20, "find": "어깨", "ko": "깨", "wrong": "개", "word": "w1.w100", "level": 2, "how": "read"},
+  {"line": 21, "find": "버스", "ko": "버", "wrong": "보", "word": "w1.w20", "level": 1, "how": "read"},
+  {"line": 22, "find": "라면", "ko": "면", "wrong": "명", "word": "w1.w84", "level": 2, "how": "read"},
+  {"line": 23, "find": "김밥", "ko": "김", "wrong": "긴", "word": "w1.w67", "level": 2, "how": "read"},
+  {"line": 24, "find": "떡볶이", "ko": "떡", "wrong": "덕", "word": "w1.w129", "level": 1, "how": "read"},
+  {"line": 25, "find": "서울", "ko": "울", "wrong": "올", "word": "w1.w16", "level": 1, "how": "read"},
+  {"line": 27, "find": "한강", "ko": "강", "wrong": "간", "word": "w1.w47", "level": 1, "how": "hear"},
+  {"line": 27, "find": "남산타워", "ko": "워", "wrong": "와", "word": "w1.w121", "level": 2, "how": "hear"},
+  {"line": 28, "find": "알아요", "ko": "요", "wrong": "유", "word": "w1.w130", "level": 2, "how": "hear"},
+  {"line": 29, "find": "라면", "ko": "면", "wrong": "멘", "word": "w1.w84", "level": 1, "how": "hear"},
+  {"line": 29, "find": "떡볶이", "ko": "볶", "wrong": "북", "word": "w1.w129", "level": 2, "how": "hear"},
+  {"line": 30, "find": "서울", "ko": "서", "wrong": "소", "word": "w1.w16", "level": 1, "how": "hear"},
+  {"line": 31, "find": "안녕", "ko": "녕", "wrong": "년", "word": "w1.w73", "level": 1, "how": "hear"}
  ],
  "recall": [
-
+  {"line": 36, "find": "알아요", "word": "w1.w130"},
+  {"line": 37, "find": "한강", "word": "w1.w47"},
+  {"line": 37, "find": "남산타워", "word": "w1.w121"},
+  {"line": 38, "find": "알아요", "word": "w1.w130"},
+  {"line": 39, "find": "라면", "word": "w1.w84"},
+  {"line": 39, "find": "김밥", "word": "w1.w67"},
+  {"line": 39, "find": "떡볶이", "word": "w1.w129"},
+  {"line": 40, "find": "서울", "word": "w1.w16"},
+  {"line": 41, "find": "안녕", "word": "w1.w73"}
  ]
 }

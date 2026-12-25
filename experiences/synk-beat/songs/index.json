@@ -1,3 +1,4 @@
 [
- { "id": "green", "decks": [], "title": { "ko": "초록", "en": "Green", "mn": "Ногоон" } }
+ { "id": "green", "decks": [], "title": { "ko": "초록", "en": "Green", "mn": "Ногоон" } },
+ { "id": "arayo", "decks": [], "title": { "ko": "알아요", "en": "I Know", "mn": "Мэднэ" } }
 ]

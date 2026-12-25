@@ -18,10 +18,10 @@
   { "id": "chorus3", "light": 1, "recall": 1 }
  ],
  "talk": [
-  { "say": "green-1", "before": "verse1", "bar": 4, "words": ["파란", "신호가", "켜지면"], "sing": { "line": 7, "bar": 5 }, "en": "When the light turns green", "mn": "Ногоон гэрэл асахаар" },
-  { "say": "green-2", "before": "verse1", "bar": 6, "words": ["네 옆이면", "어디든", "좋아"], "sing": { "line": 10, "bar": 7 }, "en": "Anywhere is good next to you", "mn": "Чиний хажууд хаана ч сайхан" },
-  { "say": "green-3h", "before": "bridge", "sec": "call", "bar": 59, "bed": -4, "words": ["창문을", "열어"], "sing": { "line": 11, "bar": 60 }, "en": "Open the window", "mn": "Цонхоо онгойлго" },
-  { "say": "green-4h", "before": "bridge", "sec": "call", "bar": 61, "late": 0.6, "bed": -4, "words": ["여름이", "들어와"], "sing": { "line": 11, "bar": 62 }, "en": "Summer comes in", "mn": "Зун орж ирнэ" }
+  { "say": "green-1", "before": "verse1", "bar": 3.75, "words": ["파란", "신호가", "켜지면"], "sing": { "line": 7, "bar": 4 }, "en": "When the light turns green", "mn": "Ногоон гэрэл асахаар" },
+  { "say": "green-2", "before": "verse1", "bar": 5.75, "words": ["네 옆이면", "어디든", "좋아"], "sing": { "line": 10, "bar": 7 }, "en": "Anywhere is good next to you", "mn": "Чиний хажууд хаана ч сайхан" },
+  { "say": "green-3h", "before": "bridge", "sec": "call", "bar": 58.75, "bed": -4, "words": ["창문을", "열어"], "sing": { "line": 11, "bar": 59 }, "en": "Open the window", "mn": "Цонхоо онгойлго" },
+  { "say": "green-4h", "before": "bridge", "sec": "call", "bar": 60.75, "late": 0.6, "bed": -4, "words": ["여름이", "들어와"], "sing": { "line": 11, "bar": 62 }, "en": "Summer comes in", "mn": "Зун орж ирнэ" }
  ],
  "lines": [
   { "en": "Open the window. Good morning.", "mn": "Цонхоо онгойлгоё, сайхан өглөө байна" },

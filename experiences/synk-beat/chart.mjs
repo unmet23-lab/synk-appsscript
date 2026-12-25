@@ -28,6 +28,8 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall') asks.set(a.at[0], a); }
 
   // ── 글자를 젤리로 묶는다 ──
+  // 보통 손에서 16분이 셋 넘게 잇달으면 한 낱말의 두 글자를 한 젤리에 담는다(라면|라면|치즈). 빠른 손은 하나씩 다 친다
+  const burst = syl.map(() => false); for (let i = 0, j; i < syl.length; i = j) { j = i + 1; while (j < syl.length && syl[j].line === syl[i].line && syl[j].t - syl[j - 1].t < .165) j += 1; if (j - i > 2 && hand === 'normal') burst.fill(true, i, j); }
   const pads = [];
   for (let i = 0; i < syl.length;) {
     const s = syl[i], ask = asks.get(i), prev = pads.at(-1);
@@ -40,7 +42,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
       i = j; continue;
     }
     if (ask) { pads.push({ t: s.t, at: [...ask.at], line: s.line, ask }); i += ask.at.length; continue; }
-    const last = prev && syl[prev.at.at(-1)], joins = prev && !prev.ask && prev.line === s.line && s.t - prev.t < H.gap - .004 && prev.at.length < H.most && !(last.w !== s.w && hand !== 'slow');
+    const last = prev && syl[prev.at.at(-1)], joins = prev && !prev.ask && prev.line === s.line && (burst[i] ? last.w === s.w && prev.at.length < 2 : s.t - prev.t < H.gap - .004 && prev.at.length < H.most && !(last.w !== s.w && hand !== 'slow'));
     if (joins) prev.at.push(i); else pads.push({ t: s.t, at: [i], line: s.line });
     i += 1;
   }
