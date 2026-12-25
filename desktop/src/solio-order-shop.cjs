@@ -5,18 +5,19 @@
 const pad=n=>String(n).padStart(2,'0');
 const lines=s=>String(s||'').normalize('NFKC').split(/[;\n]/).map(v=>v.trim()).filter(Boolean);
 // 가격 칸은 사장님이 편한 대로 적는다: 「가족사진 25만 원」, 「1호 4만3천원」, 「가족사진 ₩250,000」, 「가족사진(250,000원)」.
-// 상품 칸에 적힌 이름(과 크기)에 값이 하나로 붙었을 때만 「가족사진 250,000원」으로 맞춰 읽는다. 이름과 조건의 뜻은 짐작하지 않는다.
-// 그 밖의 줄은 적힌 그대로 둔다. 그중 「이름 숫자원」으로 또박또박 적은 줄은 전부터 읽던 대로 그 이름과 값이다
+// 가격 칸의 모든 줄이 상품 칸에 적힌 이름(과 크기)에 값 하나씩일 때만 「가족사진 250,000원」으로 맞춰 읽는다. 이름과 조건의 뜻은 짐작하지 않는다.
+// 한 줄이라도 모르는 말이 있으면 새로 맞춰 읽지 않는다. 「주말 가족사진 30만원」을 못 읽고 「가족사진 25만원」만 읽으면 주말 손님에게 25만 원을 말한다.
+// 그때는 전부터 읽던 대로, 「이름 숫자원」으로 또박또박 적은 줄만 그 이름과 값이다
 const PRICED=/^(.{1,48}?)(?:\s*:\s*|\s+)(\d{1,9}|\d{1,3}(?:,\d{3}){1,2})\s*원$/;
 // 상품 이름 뒤에 붙는 크기: 1호, 4인, 200매, 10개, 2시간, 5m, 소, 미니
-const UNIT='(?:호|인분?|장|매|부|구|개입?|판|세트|박스|상자|팩|병|송이|조각|시간|분|회|[cm]?m|ml|k?g)',SIZE=new RegExp('^(?:\\d{1,4}'+UNIT+'|[특대중소]형?|미니|도시락|한개|(?:1|한)?[개장]당)?$','i'),SIZED=new RegExp('(?:\\s*\\d{1,4}\\s*'+UNIT+'|\\s+(?:[특대중소]형?|미니))$','i');
+const UNIT='(?:호|인분?|장|매|부|구|개입?|판|세트|박스|상자|팩|병|송이|조각|시간|분|회|[cm]?m|ml|k?g)',SIZE=new RegExp('^(?:\\d{1,4}'+UNIT+'|[특대중소]형?|미니|도시락)?$','i'),SIZED=new RegExp('(?:\\s*\\d{1,4}\\s*'+UNIT+'|\\s+(?:[특대중소]형?|미니))$','i');
+// 숫자로 적은 줄을 쉼표에서 나눌 때 전부터 쓰던 크기
+const PLAIN=/^(?:\d{1,3}(?:호|인|인분|장|구|cm|ml|g|kg)|[특대중소]형?|미니|도시락)?$/i;
 // 값에 이미 든 것을 알리는 덧말(「보정 포함」, 「배송비와 부가세 포함」)만 걷는다. 모르는 말이 섞이거나(「주말 한정, 부가세 포함」) 추가금을 따로 셈하는 레터링이면 여쭌다
 const INCLUDED=/^(?:(?:부가(?:가치)?세|vat|세금|(?:배송|택배|배달|출장|포장|재료|교재|설치|시공|디자인|인쇄|제작|촬영|대여|자재)비?|보정본?|원본|파일|인화|액자|앨범|의상|소품|헤어|메이크업|시안|수정|상자|박스|케이스|쇼핑백|봉투|리본|음료|커피|케어|제거|코팅|로고|각인|자수|프린트|용지|편집|자막|음악|공기밥|주차|장비|도구|상담|픽업)(?:[\s,·/&]|와|과|및)*){1,5}포함$/i;
 const RULE=/^(?:영업시간|휴무일|최소 준비시간|시간당 제작 한도|하루 제작 한도|별칭)\s*:/;
 // 이름 안에서 값 뒤에 빗금이나 쉼표가 이어지면(「6구 12,000원 / 보냉백 2,000원」) 여러 상품이 뭉친 줄이다
 const MIXED=/\d\s*(?:[만천]\s*원?|원)\s*[,~/|•·▪ᆞ・]/;
-// 「마카롱 1개 2,500원」과 「마카롱 개당 2,500원」의 뒷말. 마카롱 하나의 값이라는 말이다
-const EACH=/\s*(?:(?<!\d)(?:1|한)\s*개|(?:(?<!\d)(?:1|한)\s*)?[개장]\s*당)$/;
 // 글 끝의 값: 250,000 · 25만 · 4만 3천 · 4만 3,000 · 4.3만 · 3천 · 3천500
 const WON=/^(.*?)(₩ ?)?(?:(\d{1,3}(?:,\d{3}){1,2}|\d{1,9})|(\d{1,4}|\d{1,2},\d{3}) ?만(?: ?(\d) ?천(?: ?(\d{3}))?| ?(\d{3,4}|\d,\d{3}))?|(\d{1,3})\.(\d) ?만|(\d{1,3}) ?천(?: ?(\d{3}))?)( ?원)?$/;
 const num=s=>Number((s||'0').replace(/,/g,''));
@@ -54,24 +55,29 @@ const COMMA='(?<!\\d),|,(?!\\d{3}(?!\\d))',CUTS=['(?!)',COMMA,COMMA+'|[/|•·�
 function priceRows(canon){
   // 가게 업무에 이름과 단가를 나눠 등록한 품목은 글로 합쳐 다시 풀지 않는다. 가격 칸이 한 줄인지도 사장님이 적은 글로만 센다
   const given=canon.priceList,typed=lines(given?given.typed:canon.pricing);
-  const products=lines(canon.products),goods=[...new Set(products.flatMap(v=>[...v.split(/[,、]/),...v.split(/[,、/]/)]).map(flat).filter(Boolean))];
+  // 상품 칸의 「딸기 케이크 1호, 2호」에서 떨어져 나온 2호는 상품 이름이 아니다. 「딸기 케이크, 도시락」의 도시락은 상품이다
+  const named=list=>list.filter((v,i)=>!SIZE.test(flat(v))||/^(?:미니|도시락)$/.test(flat(v))&&!SIZED.test(list[i-1]||''));
+  const products=lines(canon.products),pick=f=>[...new Set(products.flatMap(v=>[/[,、]/,/[,、/]/].flatMap(cut=>f(v.split(cut)))).map(flat).filter(Boolean))],listed=pick(v=>v),goods=pick(named);
   // 파는 것도 가격 칸도 하나뿐인 가게는 값만 적거나(「25만 원」) 크기만 적는다(「1호 4만원, 2호 5만원」). 가격이 여러 줄이면 어느 것의 크기인지 모른다
-  const one=products.length===1&&goods.length===1&&goods[0].length<=40&&!RULE.test(products[0])&&typed.filter(v=>!RULE.test(v)&&!/^\S+ ?추가금/.test(v)).length===1;
+  const one=listed.length===1&&listed[0].length<=40&&!RULE.test(products[0])&&typed.filter(v=>!RULE.test(v)&&!/^\S+ ?추가금/.test(v)).length===1;
   const only=one?products[0].replace(/[\s,、/]+$/,''):'';
   // 이름 없이 값만 있거나 크기만 있는가. 상품 칸에 적힌 말(도시락)이면 크기가 아니라 상품이다
   const bare=name=>SIZE.test(flat(name))&&!goods.includes(flat(name));
   // 「딸기 케이크 1호 4만원, 도시락 1만5천원」의 도시락이 따로 파는 도시락 케이크일 수 있으면 앞 상품의 크기로 잇지 않는다
   const other=(base,name)=>name.length>1&&goods.some(g=>g!==flat(base)+name&&(g.startsWith(name)||!/\d/.test(name)&&g.includes(name)));
   // 상품 칸의 이름이거나, 거기에 크기만 더한 이름인가. 추가금은 레터링이거나 상품 칸에도 적힌 것(토퍼)만 안다. 주말이나 급행 추가금은 모르는 조건이다
-  const fits=(name,first)=>name.endsWith('추가금')?!first&&['레터링',...goods].some(g=>name===g||name===g+'추가금'):
+  const fee=(name,goods)=>['레터링',...goods].some(g=>name===g||name===g+'추가금');
+  const fits=(name,first)=>name.endsWith('추가금')?!first&&fee(name,goods):
     goods.some(g=>name.startsWith(g)&&SIZE.test(name.slice(g.length).replace(/^(?:세트|박스|상자|묶음|패키지|코스)/,'').replace(/^\((.{1,8})\)$/,'$1')));
   // 이미 「이름 숫자원」이면 적힌 그대로 둔다. 주문 창구는 추가금을 「레터링 추가금:」으로 찾으므로 붙여 쓴 것은 띄우고 쌍점은 남긴다
   const write=(said,v,raw)=>{
     const name=said.replace(/(\S)추가금$/,'$1 추가금'),neat=name+(v.colon?': ':' ')+v.price.toLocaleString('ko-KR')+'원',m=PRICED.exec(raw);
     return m&&name===said&&flat(m[1])===flat(name)||!PRICED.test(neat)?raw:neat;
   };
+  // 한 줄을 맞춰 읽은 줄들. 못 알아들었으면 null이다
   const read=line=>{
-    if(!RULE.test(line))for(const cut of CUTS){
+    if(RULE.test(line)||INCLUDED.test(line))return [line];
+    for(const cut of CUTS){
       const parts=line.split(cut).map(v=>v.trim()).filter(v=>v&&!INCLUDED.test(v)),got=parts.map(v=>priced(v,goods));
       if(!parts.length||!got.every(Boolean))continue;
       const alone=!!only&&got.every(v=>bare(v.name)||v.name.endsWith('추가금'));
@@ -85,16 +91,16 @@ function priceRows(canon){
       // 한 이름이 다른 이름을 품으면(가족사진, 가족사진 주말) 어느 값인지 갈리므로 나누지 않는다
       if(keys.every((name,i)=>name&&fits(name,parts.length>1&&!i)&&!keys.some((k,j)=>j!==i&&name.includes(k))))return got.map((v,i)=>write(names[i],v,parts[i]));
     }
-    return [line];
+    return null;
   };
-  const rows=typed.flatMap(read).map(line=>{
+  // 모르는 줄이 있을 때 전부터 하던 대로 나누기: 쉼표로 이은 숫자 값이 모두 상품 칸의 이름(과 크기)이나 추가금일 때만
+  const plain=line=>{
+    const parts=line.split(CUTS[1]).map(v=>v.trim()),names=parts.map(v=>flat(PRICED.exec(v)?.[1]||''));
+    return parts.length>1&&names.every((name,i)=>name&&(name.endsWith('추가금')?i&&fee(name,listed):listed.some(g=>name.startsWith(g)&&PLAIN.test(name.slice(g.length))))&&!names.some((k,j)=>j!==i&&name.includes(k)))?parts:[line];
+  };
+  const got=typed.map(read),rows=(got.every(Boolean)?got.flat():typed.flatMap(plain)).map(line=>{
     const m=PRICED.exec(line),item=m&&!MIXED.test(m[1])?m[1].trim():'',price=m?num(m[2]):0;
     return item&&price?{line,item,price}:{line};
-  }),each=rows.map(v=>v.item?flat(v.item.replace(EACH,'')):'');
-  // 마카롱 하나의 값은 마카롱의 값이다. 묶음의 낱개 값(「명함 100장 장당」, 「세트 개당」)이거나 같은 상품의 값이 따로 있으면(「젤네일 40,000원」과 「젤네일 1개 5,000원」) 적힌 이름 그대로 둔다
-  rows.forEach((v,i)=>{
-    const name=v.item?.replace(EACH,'');
-    if(name&&goods.includes(each[i])&&!goods.includes(flat(v.item))&&!/\d|(?:세트|박스|상자|묶음|패키지)$/.test(name)&&each.filter(w=>w===each[i]).length===1)v.item=name;
   });
   return [...rows,...(given?.rows||[]).map(({item,price})=>({line:lines(item+' '+price+'원').join(' '),item:item.normalize('NFKC').trim(),price}))];
 }
