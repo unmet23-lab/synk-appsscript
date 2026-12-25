@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 계정낱말 = require('../../lib/댓글DM계정낱말.js');
+const { 계정대응 } = require('../../lib/메타페이지대응.js');
 
 // ───────── 정규화 ─────────
 
@@ -452,7 +453,7 @@ function 채널핸들열쇠(platform, handle) {
   const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞) || (p === 'facebook' && /^(?:people\/[^/?#]+\/|@)?(\d{8,})\/*(?:[?#]|$)/.exec(앞));
   if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
   const h = 앞.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
-  return p && h && !h.includes('/') && h !== 'profile.php' ? `${p}:${h}` : null;
+  return p && h && !h.includes('/') && !['profile.php', ...(p === 'facebook' ? ['people', 'pages'] : [])].includes(h) ? `${p}:${h}` : null;
 }
 
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
@@ -547,8 +548,8 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
         넣기(account, ws);
         const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
         // 핸들이 없는 페이스북 페이지는 목록에 handle: null과 번호가 든 publicUrl로 적혀 있다. 있는 것 모두로 잇는다.
-        // 작업실이 메타 페이지 번호(apiPageId)로 주소를 저장한 페이지도 있다.
-        const 번호들 = 목록줄?.platform === 'facebook' ? [목록줄.pageId, 목록줄.apiPageId] : [];
+        // 작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있다.
+        const 번호들 = 목록줄?.platform === 'facebook' ? [목록줄.pageId, 목록줄.apiPageId, Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null] : [];
         const 채널열쇠들 = new Set([목록줄?.handle, 목록줄?.publicUrl, ...번호들].map((x) => 채널핸들열쇠(목록줄?.platform, x)).filter(Boolean));
         for (const k of 채널열쇠들) 넣기(k, ws);
         if (!채널열쇠들.size) 못이음.push(account);
@@ -608,12 +609,12 @@ function dmKeywordsFor(row, dmIndex) {
 }
 
 /** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle, url }이다.
- *  핸들이 비었거나 profile.php처럼 이름이 아닌 채널은 채널 주소의 페이지 번호로 찾는다. */
+ *  핸들이 비었거나 profile.php처럼 이름이 아닐 때만 채널 주소로 찾는다. 핸들이 맞는 채널에 옛 주소가 남아 있어도 남의 낱말을 얹지 않는다. */
 function accountWordsFor(dmIndex, account) {
   const out = new Set();
   const m = dmIndex?.accountWords;
   if (!m || !account) return out;
-  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle), 채널핸들열쇠(account.platform, account.url)];
+  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle) || 채널핸들열쇠(account.platform, account.url)];
   for (const k of 열쇠들) for (const w of (k && m.get(k)) || []) out.add(w);
   return out;
 }

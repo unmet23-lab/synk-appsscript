@@ -6564,6 +6564,10 @@ test('12-25 계정 낱말: 핸들이 없는 페이스북 페이지는 채널 주
     for (const url of [주소, 'https://www.facebook.com/61500000000123/', 'https://www.facebook.com/people/SYNK-LAB/61500000000123/?locale=mn_MN', 주소.replace('www', 'mobile')]) assert.deepEqual(찾기(url), ['ТЕСТ'], `${JSON.stringify(칸)} ${url}`);
     assert.deepEqual(찾기(주소.replace('123', '124')), []);
     assert.deepEqual([...검증.accountWordsFor(idx, { platform: 'facebook', handle: '@61500000000123' })], ['ТЕСТ']);
+    // 자동화 도구의 대응표에 적힌 페이지 번호로 저장된 채널도 같은 페이지다.
+    assert.deepEqual(찾기('https://www.facebook.com/1140051542527584'), ['ТЕСТ']);
+    // 핸들이 다른 계정이면 주소 칸에 옛 주소가 남아 있어도 가리지 않는다.
+    assert.deepEqual([...검증.accountWordsFor(idx, { platform: 'facebook', handle: '@synklab.np', url: 주소 })], []);
   }
 });
 
