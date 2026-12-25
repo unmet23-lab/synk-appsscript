@@ -52,7 +52,7 @@ function frame(now) {
   if (!city.w) return; if (S.scene === 'day') return fitDay(now); const { w, h } = city;
   /* 사진이 서 있는 동안 모형은 왼쪽 위로, 휴대폰에서는 위로 비켜선다 */
   if (S.scene === 'ask' && S.q !== 'area') { const pts = S.draft?.to; if (!pts?.length) return wide() ? city.look(15.2, 10.4, panel() / 18.8, [panel() / 2 / w, (76 + h - 350) / 2 / h], now) : city.look(15.15, 10.4, w / 19.2, [.5, (54 + h - say() - TALL.ask(h)) / 2 / h], now); return wide() ? city.fit(pts, [128, w - panel() + 64, 392, 64], 58, now) : city.fit(pts, [92, 64, say() + TALL.ask(h) + 34, 64], 44, now); }
-  if (wide()) { const left = panel() + 34, room = w - left, k = Math.min((room - 10) / 25.8, h * .9 / 18.9); city.look(Math.min(14.33, room / 2 / k), 11.9, k, [(left + room / 2) / w, S.scene === 'time' ? .47 : .5], now); } else { const k = w / 19.2; city.look(15.15, 10.9, k, [.5, S.scene === 'time' ? clamp(.3, .37, (h - 300) / 2 / h + .04) : .39], now); }
+  if (wide()) { const left = panel() + 34, room = w - left, k = Math.min((room - 10) / 25.8, h * .9 / 18.9); city.look(Math.min(14.33, room / 2 / k), 11.9, k, [(left + room / 2) / w, S.scene === 'time' ? .47 : .5], now); } else { const time = S.scene === 'time', k = time ? Math.min(w / 19.2, (h - 340) / 18.9) : w / 19.2; city.look(w / k > 27 ? 14.33 : 15.15, 10.9, k, [.5, time ? clamp(.3, .37, (h - 300) / 2 / h + .04) : .39], now); }
 }
 function fitDay(now) { if (!S.pts.length) return; const low = say() + TALL[S.versus ? 'many' : 'day'](city.h), room = city.h - low, big = wide(); city.fit(S.pts, big ? [clamp(96, 168, room * .34), 120, low + clamp(30, 70, room * .14), panel() + 96] : [clamp(64, 112, room * .38), 56, low + clamp(18, 48, room * .16), 56], big ? 150 : 104, now); }
 
@@ -236,6 +236,11 @@ function differ(r) {
   return put.length === b.length ? `${W.count(b.length)} 곳이 모두 바뀝니다.` : put.length && out.length ? `${names(put)} 들어오고 ${names(out)} 빠집니다.` : put.length ? `${names(put)} 들어옵니다.` : out.length ? `${names(out)} 빠집니다.` : '가는 곳은 같고 순서와 시각이 달라집니다.';
 }
 const acts = i => [{ kind: wide() ? 'side' : 'main', text: '다른 곳 보기', run: () => SCENE.day.swap(1) }, S.stops.length > 2 && { text: '빼기', run: () => SCENE.day.drop() }, stepper(S.stops[i])].filter(Boolean);
+/* 휴대폰의 열린 칸에는 세 줄까지만 적는다. 넘치면 덜 중요한 말부터 뺀다 */
+function brief(note, why, no, go) {
+  const probe = make('p', 'sub'), html = list => W.bits(`<em>${note}.</em>`, ...list.filter(Boolean).map(x => `${x}.`)); probe.style.cssText = 'position:absolute;visibility:hidden;left:20px;right:20px'; side.append(probe);
+  const fits = list => { probe.innerHTML = html(list); return probe.offsetHeight < parseFloat(getComputedStyle(probe).lineHeight) * 3.4; }, pick = [[why[0], no || why[1], go], no ? [why[0], no] : [why[0], go], [no || why[0]]].find(fits) || []; probe.remove(); return html(pick);
+}
 /* 왼쪽 아래에 지금 있는 곳을 적는다. 칸을 눌러 열면 고치는 단추가 붙는다 */
 function card() {
   const box = $('#here'), i = S.sel >= 0 ? S.sel : S.row; box.hidden = !wide() || S.scene !== 'day' || (!S.versus && i < 0); if (box.hidden) return;
@@ -245,7 +250,7 @@ function card() {
 }
 SCENE.day = {
   word(quick) {
-    const st = S.stops, i = S.sel; if (i >= 0 && !wide()) { const s = st[i], p = PLACE[s.id], why = W.because(s, S.t, sun(S.t.date)), go = s.go && !why.some(x => x.startsWith('앞 장소')) ? `앞 장소에서 ${W.GO[s.go.how]} ${s.go.min}분입니다` : ''; return tell(p.name, `${num(W.clock(s.arrive))}부터 ${W.span(s.stay)}`, W.bits(`<em>${p.note}.</em>`, ...[why[0], W.but(s, S.t) || why[1], go].filter(Boolean).map(x => `${x}.`)), acts(i), quick); }
+    const st = S.stops, i = S.sel; if (i >= 0 && !wide()) { const s = st[i], p = PLACE[s.id], why = W.because(s, S.t, sun(S.t.date)), go = s.go && !why.some(x => x.startsWith('앞 장소')) ? `앞 장소에서 ${W.GO[s.go.how]} ${s.go.min}분입니다` : ''; return tell(p.name, `${num(W.clock(s.arrive))}부터 ${W.span(s.stay)}`, brief(p.note, why, W.but(s, S.t), go), acts(i), quick); }
     const [a, b] = W.title(S.t, st);
     tell(`${a} `, b, `${W.bits(`${num(W.clock(st[0].arrive))}부터 ${num(W.clock(st.at(-1).leave))}까지 ${W.count(st.length)} 곳입니다.`, legs(st))}${wide() ? '' : `<br>${W.bits('사진을 누르면 다른 곳으로 바꿀 수 있습니다.')}`}`, [{ kind: 'main', text: '이대로 출발', run: trip }, { text: '답 하나만 바꾸면', run: () => SCENE.versus.enter() }], quick);
   },
