@@ -3,7 +3,7 @@
    npm test는 tests/solio-standard.test.cjs가 이 파일을 불러 하나씩 돌리고, 손으로는
    node desktop/tests/standard/돌리기.cjs [보내기|이어짐|장부|점검|지킴|저장|기록|사이트] [상황 이름의 한 토막] */
 const fs = require('node:fs');
-const {need, A, B, MIN, HOUR, DAY, T0, at, home, sweep, wait, until, gate, day, oops, world, mortal, fileOf, twinOf, brokenOf, cut, readJson, put, ko, lastLog, marks, on, stateOf, office, writer} = require('./세상.cjs');
+const {need, A, B, MIN, HOUR, DAY, T0, at, home, sweep, wait, until, gate, day, oops, world, mortal, fileOf, twinOf, brokenOf, cut, readJson, over, put, ko, lastLog, marks, on, stateOf, office, writer} = require('./세상.cjs');
 const {plainCard, replyCard, book, dues, slips, watchCard, CK} = require('./본보기카드.cjs');
 const {STORE} = require('./저장.cjs'), {TRAIL} = require('./기록.cjs'), {SITES} = require('./사이트.cjs');
 const {cardProblem, lastDue, nextDue, isDue} = need('standard/solio-card.cjs'), {why} = need('standard/solio-why.cjs'), {hash} = need('standard/solio-keep.cjs');
@@ -457,7 +457,7 @@ const BOOK = {
       const s = await opened(u, w, {slipMore: {edits: {memo: (d, v) => ({...d, memo: v})}}, cards: [plainCard('slip-count', {uses: [SL], when: ['daily 23:00'], prepare: async ({sees}) => sees[SL].map(i => ({key: i.key, value: i.state}))})], wire: {io: {...w.io, open: async (...a) => { if (jam && String(a[0]).includes(`.${BK}.`)) throw oops('EBUSY'); return w.io.open(...a); }}, level: async () => { if (jam && kind === '때까지 잠김') throw oops('EBUSY'); return w.lv; }}});
       await s.edit(SL, 'memo', '적어 둔 말'); const seen = marks(await s.turn(SL)); await s.press(SL, {seen: seen[0]}); await s.idle(); const files = [fileOf(u, BK), twinOf(u, BK)], saved = files.map(p => fs.readFileSync(p));
       if (kind === '새 판') files.forEach(p => { const r = readJson(p); r._std.s = 99; put(p, r); }); else if (kind === '깨짐') files.forEach(cut); else { jam = true; files.forEach(p => fs.appendFileSync(p, ' ')); }
-      const f = await s.look(SL), all = (await s.look('*')).faces.find(x => x.id === SL), x = await s.press(SL, {seen: seen[1]}), y = await s.turn(SL), n = await s.turn('slip-count'); jam = false; files.forEach((p, i) => fs.writeFileSync(p, saved[i])); w.t += 5 * MIN; await s.tick(); const g = await s.look(SL);
+      const f = await s.look(SL), all = (await s.look('*')).faces.find(x => x.id === SL), x = await s.press(SL, {seen: seen[1]}), y = await s.turn(SL), n = await s.turn('slip-count'); jam = false; files.forEach((p, i) => over(p, saved[i])); w.t += 5 * MIN; await s.tick(); const g = await s.look(SL);
       got.push([[f, x, y].map(z => [z.why?.key, z.items.map(i => i.key + i.button).join('+'), z.mine?.memo].join()).join(' '), all.items.length, all.mine, n.items.map(i => i.value).join('+'), g.items.map(i => i.state).join('+'), (await s.look(BK)).mine.spends.length].join(' | '));
     }
     const want = key => Array(3).fill(key + ',r1null+r2null+r3null,적어 둔 말').join(' ') + ' | 3 |  | ready+ready+ready | done+ready+ready | 1';

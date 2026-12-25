@@ -104,7 +104,7 @@ const STORE = {
   async '짝을 맞추는 바로 그 순간 짝이 바뀜'() {
     const got = [];
     for (const at of ['쓰기 전에', '쓰는 사이에']) { // 되살리신 짝은 더 새 판의 솔리오가 적은 것이다
-      const w = world(), u = home('t7d'); await filled(u, w); const raw = readJson(twinOf(u, ID)); raw._std.v = 7; const good = JSON.stringify(raw); put(twinOf(u, ID), {version: 1, list: ['하나']}); let once = true; const swap = () => { if (once) { once = false; fs.writeFileSync(twinOf(u, ID), good); } }, io = at === '쓰기 전에' ? {...w.io, mkdir: async (...a) => { swap(); return w.io.mkdir(...a); }} : spy(w.io, twin => { if (twin) swap(); }), s = open(u, w, {}, {io}), f = await s.look(ID), kept = bytes(twinOf(u, ID)) === good, g = await s.look(ID);
+      const w = world(), u = home('t7d'); await filled(u, w); const raw = readJson(twinOf(u, ID)); raw._std.v = 7; const good = JSON.stringify(raw); put(twinOf(u, ID), {version: 1, list: ['하나']}); let once = true; const swap = () => { if (once) { once = false; put(twinOf(u, ID), good); } }, io = at === '쓰기 전에' ? {...w.io, mkdir: async (...a) => { swap(); return w.io.mkdir(...a); }} : spy(w.io, twin => { if (twin) swap(); }), s = open(u, w, {}, {io}), f = await s.look(ID), kept = bytes(twinOf(u, ID)) === good, g = await s.look(ID);
       got.push([!once, list(f), list(g), kept, bytes(twinOf(u, ID)) === good, w.log.some(l => l.raw === 'NO_TWIN' || l.why === 'OURS'), (await s.edit(ID, 'add', '셋')).ok].join(' '));
     }
     return ['새로 온 것을 덮지 않고 바로 다시 봄. 솔리오 쪽 문제로 적지 않음', got.every(x => x === 'true 하나,둘 하나,둘 true true false true')];
@@ -126,13 +126,13 @@ const STORE = {
   async '켜 둔 채 짝만 바뀜'() {
     const got = [];
     for (const late of [false, true, '고치는 사이']) { // 적으시기 전에, 적는 바로 그 순간에, 읽은 뒤 적기 앞에
-      const w = world(), u = home('t13c'); await filled(u, w); const raw = readJson(twinOf(u, ID)); raw._std.v = 7; const newer = JSON.stringify(raw); let once = !!late; const swap = () => { if (once) { once = false; fs.writeFileSync(twinOf(u, ID), newer); } }, s = open(u, w, late && late !== true ? {edits: {add: (d, v) => { swap(); return {...d, list: [...d.list, v]}; }}} : {}, {io: spy(w.io, twin => { if (twin && late === true) swap(); })}); await s.look(ID); if (!late) fs.writeFileSync(twinOf(u, ID), newer);
+      const w = world(), u = home('t13c'); await filled(u, w); const raw = readJson(twinOf(u, ID)); raw._std.v = 7; const newer = JSON.stringify(raw); let once = !!late; const swap = () => { if (once) { once = false; put(twinOf(u, ID), newer); } }, s = open(u, w, late && late !== true ? {edits: {add: (d, v) => { swap(); return {...d, list: [...d.list, v]}; }}} : {}, {io: spy(w.io, twin => { if (twin && late === true) swap(); })}); await s.look(ID); if (!late) put(twinOf(u, ID), newer);
       const x = await s.edit(ID, 'add', '셋'), kept = brokenOf(u, ID).map(n => bytes(path.join(u, 'SolioBots', n))); got.push(`${ko(x)} ${list(x)} ${kept.length === 1 && kept[0] === newer} ${readJson(twinOf(u, ID)).list.length}`);
     }
     return [`${got.join(' / ')}. 보지 못한 짝을 모르고 덮지 않음`, got.every(x => x.endsWith('하나,둘,셋 true 3'))];
   },
   async '켜 둔 채 백업을 되살리심'() {
-    const w = world(), u = home('t8'), s = await filled(u, w), old = bytes(fileOf(u, ID)); await s.edit(ID, 'add', '셋'); w.finds = {a: 1}; await s.turn(ID); const f = await s.look(ID); fs.writeFileSync(fileOf(u, ID), old); // 되살린 파일은 셋을 적기 전의 것이다
+    const w = world(), u = home('t8'), s = await filled(u, w), old = bytes(fileOf(u, ID)); await s.edit(ID, 'add', '셋'); w.finds = {a: 1}; await s.turn(ID); const f = await s.look(ID); put(fileOf(u, ID), old); // 되살린 파일은 셋을 적기 전의 것이다
     const x = await s.raw.edit(ID, 'add', '넷', {seen: f.rev}), g = await s.look(ID), y = await s.edit(ID, 'add', '넷'), twin = readJson(twinOf(u, ID)).list.join();
     return [`${ko(x)} 되살리신 것을 덮지 않음`, list(f) === '하나,둘,셋' && x.why?.key === 'CHANGED' && list(g) === '하나,둘' && g.note === null && y.ok && list(y) === '하나,둘,넷' && twin === '하나,둘,넷'];
   },
@@ -144,14 +144,14 @@ const STORE = {
     return [`새 PC에 짝만 옮기셔도 그것이 자료임: ${got.join(' / ')}`, got.join('/') === 'true ok 하나,둘,셋 3,3/true CHANGED 하나,둘,셋 3,3'];
   },
   async '적는 바로 그 순간에 백업을 되살리심'() {
-    const w = world(), u = home('t9'), s0 = await filled(u, w), old = bytes(fileOf(u, ID)); await s0.edit(ID, 'add', '셋'); let once = true; const io = spy(w.io, twin => { if (!twin && once) { once = false; fs.writeFileSync(fileOf(u, ID), old); } }), s = open(u, w, {}, {io}), f = await s.look(ID), x = await s.raw.edit(ID, 'add', '넷', {seen: f.rev}), g = await s.look(ID);
+    const w = world(), u = home('t9'), s0 = await filled(u, w), old = bytes(fileOf(u, ID)); await s0.edit(ID, 'add', '셋'); let once = true; const io = spy(w.io, twin => { if (!twin && once) { once = false; put(fileOf(u, ID), old); } }), s = open(u, w, {}, {io}), f = await s.look(ID), x = await s.raw.edit(ID, 'add', '넷', {seen: f.rev}), g = await s.look(ID);
     once = true; w.finds = {a: 1}; const h = await s.turn(ID); // 저절로 도는 일은 새로 읽어 이어서 한다
-    await s.edit(ID, 'add', '셋'); let first = true; const s3 = open(u, w, {}, {io: spy(w.io, twin => { if (twin && first) { first = false; fs.writeFileSync(fileOf(u, ID), old); } })}), f3 = await s3.look(ID), y = await s3.raw.edit(ID, 'add', '다섯', {seen: f3.rev}), g3 = await s3.look(ID); // 짝을 쓰는 사이에 되살리셨다
+    await s.edit(ID, 'add', '셋'); let first = true; const s3 = open(u, w, {}, {io: spy(w.io, twin => { if (twin && first) { first = false; put(fileOf(u, ID), old); } })}), f3 = await s3.look(ID), y = await s3.raw.edit(ID, 'add', '다섯', {seen: f3.rev}), g3 = await s3.look(ID); // 짝을 쓰는 사이에 되살리셨다
     return [`${ko(x)} 저절로 도는 점검은 새로 읽어 그대로 끝냄`, list(f3) === '하나,둘,셋' && y.why?.key === 'CHANGED' && list(g3) === '하나,둘' && x.why?.key === 'CHANGED' && list(g) === '하나,둘' && h.ok && h.left === 1 && list(h) === '하나,둘'];
   },
   async '백업이 반쯤 적힌 순간에 읽음'() {
-    const w = world(), u = home('t10'); await filled(u, w); const whole = bytes(fileOf(u, ID)); await open(u, w).edit(ID, 'add', '셋'); fs.writeFileSync(fileOf(u, ID), whole.slice(0, 40)); let half = true;
-    const f = await open(u, w, {}, {io: {...w.io, open: async (...a) => { const h = await w.io.open(...a); if (half && path.basename(String(a[0])) === path.basename(fileOf(u, ID))) { half = false; const close = h.close.bind(h); h.close = async () => { await close(); fs.writeFileSync(fileOf(u, ID), whole); }; } return h; }}}).look(ID); // 처음 읽고 난 바로 뒤에 나머지가 적힌다
+    const w = world(), u = home('t10'); await filled(u, w); const whole = bytes(fileOf(u, ID)); await open(u, w).edit(ID, 'add', '셋'); put(fileOf(u, ID), whole.slice(0, 40)); let half = true;
+    const f = await open(u, w, {}, {io: {...w.io, open: async (...a) => { const h = await w.io.open(...a); if (half && path.basename(String(a[0])) === path.basename(fileOf(u, ID))) { half = false; const close = h.close.bind(h); h.close = async () => { await close(); put(fileOf(u, ID), whole); }; } return h; }}}).look(ID); // 처음 읽고 난 바로 뒤에 나머지가 적힌다
     return ['깨진 것으로 보지 않고 잠깐 뒤 다시 읽어, 되살리신 것을 그대로 엶', !half && f.ok && f.note === null && list(f) === '하나,둘' && !brokenOf(u, ID).length];
   },
   async '방금 바뀐 것이 아닌 깨진 파일'() {
@@ -207,7 +207,7 @@ const STORE = {
     return [`나간 답장 ${w.sent.map(x => x.key).join()}, 장부의 지출 ${g.mine.spends.map(x => x.slip).join()}. 두 번 나가거나 두 번 들어가지 않음`, w.sent.map(x => x.key).join() === 'm1,m2' && g.mine.spends.map(x => x.slip).sort().join() === 'r1,r2'];
   },
   async '짝에서 보탠 뒤 방금 적은 것 되돌리기를 누름'() {
-    const w = world(), u = home('t14j'), loose = {keeps: {...bookCard(w).keeps, good: d => ({data: d})}}; let s = open(u, w, loose); await s.edit(ID, 'add', '하나'); await s.edit(ID, 'add', 7); const old = bytes(fileOf(u, ID)); await s.edit(ID, 'add', '둘'); await s.edit(ID, 'add', '셋'); fs.writeFileSync(fileOf(u, ID), old);
+    const w = world(), u = home('t14j'), loose = {keeps: {...bookCard(w).keeps, good: d => ({data: d})}}; let s = open(u, w, loose); await s.edit(ID, 'add', '하나'); await s.edit(ID, 'add', 7); const old = bytes(fileOf(u, ID)); await s.edit(ID, 'add', '둘'); await s.edit(ID, 'add', '셋'); put(fileOf(u, ID), old);
     s = open(u, w); const f = await s.look(ID), x = await s.undo(ID, {seen: f.rev}), g = await s.look(ID);
     return [`${ko(x)} 보탠 줄까지 지우지 않음`, list(f) === '하나,둘,셋' && f.back === null && x.why?.key === 'GONE' && list(g) === '하나,둘,셋'];
   },
@@ -283,11 +283,11 @@ const STORE = {
   },
   async '켜 둔 채 바깥에서 바뀐 파일을 화면에 알림'() {
     const w = world(), u = home('t23'), seen = [], n = () => { const k = seen.length; seen.length = 0; return k; }, s = open(u, w, {}, {onChanged: id => seen.push(id)}); await s.edit(ID, 'add', '하나'); const old = bytes(fileOf(u, ID)); await s.edit(ID, 'add', '둘'); n(); await s.look(ID); const quiet = n();
-    fs.writeFileSync(fileOf(u, ID), old); await s.look(ID); const back = n(); await s.look(ID); const once = n(); cut(fileOf(u, ID)); await s.look(ID); const torn = n();
+    put(fileOf(u, ID), old); await s.look(ID); const back = n(); await s.look(ID); const once = n(); cut(fileOf(u, ID)); await s.look(ID); const torn = n();
     return ['백업을 되살리시거나 깨진 것을 되살리면 알리고, 그대로면 알리지 않음', !quiet && back === 1 && !once && torn >= 1];
   },
   async '파일 속 글자 하나만 바뀜'() {
-    const w = world(), u = home('t24'); await filled(u, w); fs.writeFileSync(fileOf(u, ID), bytes(fileOf(u, ID)).replace('하나', '하니')); const f = await open(u, w).look(ID);
+    const w = world(), u = home('t24'); await filled(u, w); put(fileOf(u, ID), bytes(fileOf(u, ID)).replace('하나', '하니')); const f = await open(u, w).look(ID);
     return ['읽히는 글이라도 적어 둔 것과 다르면 깨진 것으로 보고 되살림', list(f) === '하나,둘' && /되살렸/.test(f.note)];
   },
   async '회사 자료에서 나온 것은 따로 둠'() {

@@ -56,7 +56,9 @@ const fileOf = (u, id, who = A) => memberFile(path.join(u, 'SolioBots'), who, `.
 const brokenOf = (u, id, folder = 'SolioBots') => (fs.existsSync(path.join(u, folder)) ? fs.readdirSync(path.join(u, folder)).filter(f => f.includes(`.${id ? id + '.' : ''}broken-`)) : []);
 const cut = f => { const t = fs.readFileSync(f); fs.writeFileSync(f, t.subarray(0, Math.floor(t.length / 2))); };
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
-const put = (f, v) => { fs.mkdirSync(path.dirname(f), {recursive: true}); fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v)); };
+/* 다른 프로그램이 파일을 덮어쓴다. 같은 크기의 글을 같은 순간에 덮으면 파일 시각이 성긴 곳(리눅스)에서는 바뀐 줄 알 수 없으므로 때를 1초 뒤로 둔다 */
+const over = (f, text) => { fs.writeFileSync(f, text); const t = fs.statSync(f).mtimeMs / 1000 + 1; fs.utimesSync(f, t, t); };
+const put = (f, v) => { fs.mkdirSync(path.dirname(f), {recursive: true}); over(f, typeof v === 'string' ? v : JSON.stringify(v)); };
 
 /* 읽는 말 */
 const ko = f => (f.why ? `${f.why.say}${f.why.button ? ` [${f.why.button}]` : ''}` : `${f.state}${f.note ? ', ' + f.note : ''}`);
@@ -78,4 +80,4 @@ const office = (w, once, alive = () => true) => async (v, ctx, key) => {
 /* AI 흉내: 부를 때마다 글이 조금씩 다르다 */
 const writer = (w, priceOf) => async (ctx, m, d) => { w.calls = (w.calls ?? 0) + 1; if (w.draft) return w.draft(ctx, m, d); if (w.hold) await w.hold.wait; const price = priceOf(ctx, d); return {to: m + '@example.com', body: `안녕하세요. 문의 주신 값은 ${price}원입니다. (${++w.ai})`, price}; };
 
-module.exports = {SRC, need, A, B, MIN, HOUR, DAY, T0, at, home, sweep, wait, until, gate, day, oops, allLogs, world, mortal, fileOf, twinOf, brokenOf, cut, readJson, put, ko, lastLog, marks, on, stateOf, office, writer, memberFile};
+module.exports = {SRC, need, A, B, MIN, HOUR, DAY, T0, at, home, sweep, wait, until, gate, day, oops, allLogs, world, mortal, fileOf, twinOf, brokenOf, cut, readJson, over, put, ko, lastLog, marks, on, stateOf, office, writer, memberFile};
