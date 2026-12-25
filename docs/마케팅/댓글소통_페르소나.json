@@ -51,18 +51,6 @@
         "perChannelPerHour": 40
       }
     },
-    "lateNameReplies": {
-      "facebook": {
-        "approvedAt": "2026-12-25T18:43:00+09:00",
-        "startAt": "2026-12-28T09:00:00+09:00",
-        "before": "2026-12-22T18:43:00+09:00",
-        "perRun": 2,
-        "posts": [
-          "https://www.facebook.com/reel/2543720579469796/",
-          "https://www.facebook.com/reel/2284908225787851/"
-        ]
-      }
-    },
     "perChannelDeletePerHour": 30,
     "replyDelayMs": 1000,
     "perAuthorPer24h": 2,

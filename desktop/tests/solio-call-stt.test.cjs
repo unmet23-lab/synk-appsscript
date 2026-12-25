@@ -267,3 +267,13 @@ test('준비 확인: 지원하지 않는 PC와 동봉한 FFmpeg가 다르면 받
   assert.equal(asked, 0);
   assert.deepEqual(await maker({prepare}).t.ready(), {why: 'offline'});
 });
+test('저녁달에 대고 한 말: 통화의 길이와 물음 가리기를 거치지 않고 글을 그대로 주며, 소리는 표준 입력으로만 넘긴다', async () => {
+  const {seen, t} = maker({run: {out: '오늘 딸기가 달았다.\n내일 세 시에 병원 가야 해.\n'}});
+  assert.equal(await t.dictate(wav(3)), '오늘 딸기가 달았다. 내일 세 시에 병원 가야 해.');
+  assert.equal(seen.length, 1, 'FFmpeg를 거치지 않는다');
+  assert.ok(seen[0].bin.endsWith('whisper-cli.exe'));
+  assert.equal(seen[0].args.at(-1), '-');
+  assert.equal(seen[0].proc.input.length, wav(3).length);
+  await assert.rejects(maker({run: {code: 1}}).t.dictate(wav(3)), {code: 'STT_FAILED'});
+  await assert.rejects(maker({run: {hang: true}}).t.dictate(wav(3), {alive: () => false}), {code: 'STT_CANCELLED'});
+});

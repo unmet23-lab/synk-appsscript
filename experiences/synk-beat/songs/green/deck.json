@@ -1,0 +1,93 @@
+{
+ "id": "green",
+ "app": "level",
+ "grade": 2,
+ "title": {
+  "ko": "초록",
+  "en": "Green",
+  "mn": "Ногоон"
+ },
+ "items": [
+  {
+   "id": "green.reul",
+   "kind": "form",
+   "ko": "을/를",
+   "mean": {
+    "en": "marks the object",
+    "mn": "үйлдлийн тусагдахууныг заана"
+   }
+  },
+  {
+   "id": "green.neun",
+   "kind": "form",
+   "ko": "없는, 있는, 보는",
+   "mean": {
+    "en": "that is, that isn't, that we see",
+    "mn": "байгаа, байхгүй, харж буй"
+   }
+  },
+  {
+   "id": "green.reo",
+   "kind": "form",
+   "ko": "-(으)러",
+   "mean": {
+    "en": "in order to, going to do",
+    "mn": "хийхээр явах"
+   }
+  },
+  {
+   "id": "green.jang",
+   "kind": "word",
+   "ko": "한 장",
+   "mean": {
+    "en": "one sheet, one photo",
+    "mn": "нэг ширхэг (цаас, зураг)"
+   }
+  },
+  {
+   "id": "green.myeon",
+   "kind": "form",
+   "ko": "-(으)면",
+   "mean": {
+    "en": "if, when",
+    "mn": "бол, вэл"
+   }
+  },
+  {
+   "id": "green.ado",
+   "kind": "form",
+   "ko": "-아도 좋다",
+   "mean": {
+    "en": "it's fine even if",
+    "mn": "хийсэн ч зүгээр"
+   }
+  },
+  {
+   "id": "green.iyu",
+   "kind": "form",
+   "ko": "-(으)ㄹ 이유가 없다",
+   "mean": {
+    "en": "there is no reason to",
+    "mn": "хийх шалтгаан алга"
+   }
+  },
+  {
+   "id": "green.deun",
+   "kind": "form",
+   "ko": "어디든",
+   "mean": {
+    "en": "anywhere",
+    "mn": "хаана ч"
+   }
+  },
+  {
+   "id": "green.i",
+   "kind": "form",
+   "ko": "이/가",
+   "mean": {
+    "en": "marks the subject",
+    "mn": "өгүүлэгдэхүүнийг заана"
+   }
+  }
+ ]
+}

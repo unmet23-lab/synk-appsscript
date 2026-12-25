@@ -550,24 +550,26 @@ test('영문 60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_en_co
   assert.deepEqual(s.행동.버림까닭, { '행동 이름': 2 });
 });
 
-test('한글 이름 카드는 저장, 견적과 예약 이동을 구분하고 이름이 섞인 행과 다른 쪽의 행동은 버린다', async t => {
-  const 쪽 = '/korean/name/', 저장 = 'name_hangul_card_save', 예약 = 'name_hangul_to_reserve', 견적 = 'name_hangul_gift_quote';
-  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[쪽], [저장, 예약, 견적]);
+test('한글 이름 카드는 저장, 견적 열기·보냄과 예약 이동을 구분하고 이름이 섞인 행과 다른 쪽의 행동은 버린다', async t => {
+  const 쪽 = '/korean/name/', 저장 = 'name_hangul_card_save', 예약 = 'name_hangul_to_reserve', 견적 = 'name_hangul_gift_quote', 견적보냄 = 'name_hangul_gift_sent';
+  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[쪽], [저장, 예약, 견적, 견적보냄]);
   const 공개본 = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../experiences/synk-home-v2/public/site-visit-scope.json'),'utf8'));
   assert.ok(공개본.measured.includes(쪽));
-  const 예 = 'sample-name', 행동행 = (행동, 덧 = {}) => 줄({ 판:'action-v1', 쪽, 행동, ...덧 });
+  const 예 = 'sample-name', 이메일예 = 'buyer@example.com', 행동행 = (행동, 덧 = {}) => 줄({ 판:'action-v1', 쪽, 행동, ...덧 });
   const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
-  const s = await 모으기(폴더, [줄({ ...방문, 쪽 }), 행동행(저장), 행동행(예약), 행동행(견적), 행동행(견적, {name:예}),
+  const s = await 모으기(폴더, [줄({ ...방문, 쪽 }), 행동행(저장), 행동행(예약), 행동행(견적), 행동행(견적보냄),
+    행동행(견적, {name:예}), 행동행(견적보냄, {email:이메일예}),
     행동행(저장, {name:예}), 행동행(예약, {쪽:쪽+'?name='+예}), 행동행('boss_diagnosis_copy'), 행동행(예약, {쪽:관용구})],
     { 범위: { version:1, measured:['/',쪽,관용구], excluded:[] } });
   요약쓰기(s, 자리);
   const cli = 조회(자리, '--경로', 쪽);
   assert.equal(cli.status, 0);
-  // 견적과 사전예약 이동은 보조 값이다. 전환율의 분자는 카드 저장만 센다.
+  // 견적 열기·보냄과 사전예약 이동은 보조 값이다. 전환율의 분자는 카드 저장만 센다.
   assert.match(cli.stdout, /방문 1회, 핵심 행동 1건 .*전환율 100%/);
-  for (const 이름 of [저장, 예약, 견적]) assert.ok(cli.stdout.includes(이름 + ' 1건'));
-  assert.deepEqual(s.행동.버림까닭, { '행동 이름':2, '추가 필드':2, '화면 경로':1 });
+  for (const 이름 of [저장, 예약, 견적, 견적보냄]) assert.ok(cli.stdout.includes(이름 + ' 1건'));
+  assert.deepEqual(s.행동.버림까닭, { '행동 이름':2, '추가 필드':3, '화면 경로':1 });
   assert.ok(!JSON.stringify([s,숫자줄(s),cli.stdout]).includes(예));
+  assert.ok(!JSON.stringify([s,숫자줄(s),cli.stdout]).includes(이메일예));
 });
 
 test('사전예약은 이름 카드 열기로 전환율을 내고 등록을 마친 수를 따로 세며, 추가 필드와 주소 꼬리는 버린다', async t => {

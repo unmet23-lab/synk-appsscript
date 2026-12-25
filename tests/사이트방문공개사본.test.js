@@ -1360,9 +1360,15 @@ test('만료일 확인 송신은 행동마다 처음 한 번만, 정한 세 칸�
   assert.deepEqual(몸들, 차례.map(행동 => ({ 판: 'action-v1', 쪽: 만료확인, 행동 })));
 });
 
-test('한글 카드 사본은 저장, 견적과 사전예약에만 이름 없이 한 번씩 송신 코드를 넣는다', async t => {
+const 한글이름견적주소 = 'https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse';
+
+test('한글 카드 사본은 저장, 견적 열기와 보냄, 사전예약에만 이름 없이 한 번씩 송신 코드를 넣는다', async t => {
   const { 공개사본, 화면규칙, 화면앱 } = await 공개도구;
   const { build } = await import('../experiences/name-hangul-mn/build.mjs');
+  assert.ok(화면규칙.get(한글이름).필수파일.includes('gift-form.mjs'));
+  assert.deepEqual(화면규칙.get(한글이름).허용API, {
+    GIFT_FORM_URL: { 모듈: 'gift-form.mjs', 주소: 한글이름견적주소 },
+  });
   const { 폴더, 기준, 출력 } = 시험자리(t);
   const 원본 = build(path.join(폴더, 'dist'));
   공개사본({ 원본, 기준, 출력, 경로: 한글이름 });
@@ -1371,11 +1377,22 @@ test('한글 카드 사본은 저장, 견적과 사전예약에만 이름 없이
   assert.equal(문서.split('<script type="module" src="./core-action.mjs"></script>').length,2);
   assert.ok(문서.indexOf('src="./core-action.mjs"')<문서.indexOf('src="app.mjs"'));
   assert.deepEqual(파일목록(화면), [...화면규칙.get(한글이름).필수파일, 'core-action.mjs'].sort());
+  큰견줌(fs.readFileSync(path.join(화면, 'gift-form.mjs')), fs.readFileSync(path.join(원본, 'gift-form.mjs')), 'gift-form.mjs');
+  const 송신모듈 = fs.readFileSync(path.join(화면, 'core-action.mjs'), 'utf8');
+  for (const 행동 of ['name_hangul_card_save', 'name_hangul_to_reserve', 'name_hangul_gift_quote', 'name_hangul_gift_sent']) {
+    assert.ok(송신모듈.includes(JSON.stringify(행동)), 행동);
+  }
   const 앱 = fs.readFileSync(path.join(원본, 'app.mjs'), 'utf8');
   let 기대 = 앱;
-  for (const [표시, 행동] of [['markSave', 'name_hangul_card_save'], ['markReserve', 'name_hangul_to_reserve'], ['markGift', 'name_hangul_gift_quote']]) {
+  for (const [표시, 행동] of [
+    ['markSave', 'name_hangul_card_save'],
+    ['markReserve', 'name_hangul_to_reserve'],
+    ['markGift', 'name_hangul_gift_quote'],
+    ['markGiftSent', 'name_hangul_gift_sent'],
+  ]) {
     기대 = 기대.replace(new RegExp('function ' + 표시 + '\\(\\)\\s*\\{'), 머리 => 머리 + 만료송신(행동));
     assert.throws(() => 화면앱(한글이름, 앱.replace(표시 + '();', 표시 + '(name);')), /부르는 자리/);
+    assert.throws(() => 화면앱(한글이름, 앱.replace(표시 + '();', 'if (true) ' + 표시 + '();')), /부르는 자리/);
     assert.throws(() => 화면앱(한글이름, 앱 + '\n' + 표시 + '();'), /부르는 자리/);
   }
   assert.equal(fs.readFileSync(path.join(화면, 'app.mjs'), 'utf8'), 기대);
@@ -1383,12 +1400,49 @@ test('한글 카드 사본은 저장, 견적과 사전예약에만 이름 없이
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 한글이름]);
 });
 
-test('몽골어 이름 체험의 핵심 행동은 카드 저장이고 사전예약과 견적 이동은 따로 센다', () => {
+test('한글 카드 사본은 gift-form.mjs의 GIFT_FORM_URL을 다른 주소나 선언으로 바꾸면 생성을 거절한다', async t => {
+  const { 공개사본 } = await 공개도구;
+  const { build } = await import('../experiences/name-hangul-mn/build.mjs');
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = build(path.join(폴더, 'dist'));
+  const 양식모듈 = path.join(원본, 'gift-form.mjs'), 앱모듈 = path.join(원본, 'app.mjs');
+  const 양식원문 = fs.readFileSync(양식모듈, 'utf8'), 앱원문 = fs.readFileSync(앱모듈, 'utf8');
+  assert.ok(양식원문.includes(한글이름견적주소), 'gift-form.mjs에 정한 양식 주소가 있어야 한다');
+  let 차례 = 0;
+  const 거부 = (파일, 원문, 바꿈, 이유, 무엇) => {
+    assert.notEqual(바꿈, 원문, 무엇);
+    const 자리 = `${출력}-${차례++}`;
+    fs.writeFileSync(파일, 바꿈);
+    try {
+      assert.throws(() => 공개사본({ 원본, 기준, 출력: 자리, 경로: 한글이름 }), 이유, 무엇);
+      assert.equal(fs.existsSync(자리), false, 무엇);
+    } finally {
+      fs.writeFileSync(파일, 원문);
+    }
+  };
+  거부(양식모듈, 양식원문, 양식원문.replace(한글이름견적주소, 'https://evil.example/formResponse'), /GIFT_FORM_URL/, '다른 도메인 주소');
+  거부(양식모듈, 양식원문, 양식원문.replace(한글이름견적주소, 'https://docs.google.com/forms/d/e/1FAIpQLSotherFormId/formResponse'), /GIFT_FORM_URL/, '다른 설문 주소');
+  거부(양식모듈, 양식원문, 양식원문.replace(/export\s+const\s+GIFT_FORM_URL\b/, 'export let GIFT_FORM_URL'), /GIFT_FORM_URL/, 'const가 아닌 선언');
+  거부(양식모듈, 양식원문, 양식원문 + '\nexport const own = () => fetch(GIFT_FORM_URL);\n', /gift-form\.mjs의 import 또는 fetch 주소를 확정할 수 없습니다/, '모듈 안에서 자기 상수로 fetch');
+  거부(앱모듈, 앱원문, 앱원문 + "\nexport const other = () => fetch('https://docs.google.com/forms/d/e/1FAIpQLSotherFormId/formResponse');\n", /공개 사본에 없습니다/, '앱에서 다른 양식 주소 직접 fetch');
+  거부(앱모듈, 앱원문, 앱원문 + "\nexport const changed = () => fetch(GIFT_FORM_URL + '?x=1');\n", /주소를 확정할 수 없습니다/, 'GIFT_FORM_URL을 식으로 변형');
+  fs.rmSync(양식모듈);
+  assert.throws(() => 공개사본({ 원본, 기준, 출력: `${출력}-missing`, 경로: 한글이름 }), /gift-form\.mjs/);
+  fs.writeFileSync(양식모듈, 양식원문);
+  assert.equal(공개사본({ 원본, 기준, 출력, 경로: 한글이름 }), 출력);
+});
+
+test('몽골어 이름 체험의 핵심 행동은 카드 저장이고 사전예약과 견적 열기 · 보냄은 따로 센다', () => {
   const { 화면별행동 } = require('../tools/사이트방문/방문셈.js');
   const 시각 = Date.parse('2026-12-20T12:00:00+09:00');
   const 범위 = { measured: [한글이름], retiredMeasured: [] };
-  const 행동줄들 = ['name_hangul_card_save', 'name_hangul_to_reserve', 'name_hangul_gift_quote'].map(행동 => ({ 시각, 쪽: 한글이름, 행동 }));
+  const 행동줄들 = ['name_hangul_card_save', 'name_hangul_to_reserve', 'name_hangul_gift_quote', 'name_hangul_gift_sent'].map(행동 => ({ 시각, 쪽: 한글이름, 행동 }));
   const [화면] = 화면별행동({ 줄들: [], 행동줄들, 한도초과: new Map() }, 범위, [], 시각, new Map(), {});
   assert.equal(화면.날마다.at(-1).핵심행동, 1);
-  assert.deepEqual(화면.날마다.at(-1).행동별, { name_hangul_card_save: 1, name_hangul_to_reserve: 1, name_hangul_gift_quote: 1 });
+  assert.deepEqual(화면.날마다.at(-1).행동별, {
+    name_hangul_card_save: 1,
+    name_hangul_to_reserve: 1,
+    name_hangul_gift_quote: 1,
+    name_hangul_gift_sent: 1,
+  });
 });

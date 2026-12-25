@@ -23,7 +23,7 @@ export function build(out = DIST) {
   const copy = (source, target) => fs.copyFileSync(path.resolve(here, source), path.join(fresh, target));
   try {
     fs.mkdirSync(path.join(fresh, 'fonts'), { recursive: true });
-    for (const file of ['index.html', 'style.css', 'app.mjs', 'ink.mjs', 'gift.webp']) copy(file, file);
+    for (const file of ['index.html', 'style.css', 'app.mjs', 'gift-form.mjs', 'ink.mjs', 'gift.webp']) copy(file, file);
     for (const file of ['hangul-strokes.mjs', 'name-ink.mjs']) copy('../seoul-arrival/' + file, file);
     for (const [font, license, expected] of fonts) {
       const folder = '../../docs/브랜드_폰트/' + font + '/';

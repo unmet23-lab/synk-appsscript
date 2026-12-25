@@ -127,7 +127,7 @@ for (const f of textFiles) {
 const STAGE = new Set(['/entertainment/', '/en/entertainment/', '/shift/', '/en/shift/', '/shift/solio/', '/studio/', '/en/studio/', '/ai/', '/en/ai/']);
 // 전용 짜임 가운데 광고와 강의 쪽은 값과 일정을 묻는 첫 답을 펼쳐 둔다
 const FIRST_OPEN = new Set(['/studio/', '/en/studio/', '/ai/', '/en/ai/']);
-const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css', 'studio.css', 'ai.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
+const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css', 'studio.css', 'ai.css', 'solio-story.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
 for (const [name, css] of SHEETS) for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
   const p = u.replace(/['"]/g, '');
   if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`${name}: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
@@ -231,7 +231,7 @@ for (const [r, pre] of [['/', ''], ['/en/', '/en']]) {
   chk(halves.map((m) => m[1] + href(m[0])).join() === `night${pre}/studio/#work-noctin,day${pre}/studio/#work-rivet`, '첫 화면 두 그룹의 링크');
   chk(count(s, /<h1\b/g) === 1 && /<h1 class="say">/.test(s), '첫 화면 철학 문구 h1');
   const loops = [...s.matchAll(/<video data-src="([^"]+)"(?: data-src-m="([^"]+)")?/g)].flatMap((m) => m.slice(1).filter(Boolean));
-  chk(loops.length === 9 && loops.every((u) => /^https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/home-[a-z-]+-\d{8}\.mp4$/.test(u)), `되풀이 영상 주소 ${loops.length}개(PC 다섯, 휴대폰 넷)`);
+  chk(loops.length === 9 && loops.every((u) => /^https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/home-[a-z-]+-\d{8}[a-z]?\.mp4$/.test(u)), `되풀이 영상 주소 ${loops.length}개(PC 다섯, 휴대폰 넷)`);
   // 글자 색이 바뀌는 때는 0초에서 시작해 차례대로 놓인다
   for (const [, raw] of s.matchAll(/data-cues='([^']+)'/g)) { const at = JSON.parse(raw).map((c) => c[0]); chk(at[0] === 0 && at.every((t, i) => !i || t > at[i - 1]), `글자 색 바뀌는 때 ${raw}`); }
   const end = (s.match(/<footer class="end">[\s\S]*?<\/footer>/) || [''])[0];
@@ -863,6 +863,25 @@ try {
       // 유료 맞춤 설정 상담은 2027년 1월 4일부터 받는다. 받기 시작한 뒤의 화면에서 상담 칸까지 이어지는지 본다(그 전의 안내는 solio-consult.test.mjs가 본다)
       await page.clock.setFixedTime(new Date('2027-01-05T10:00:00+09:00'));
       await page.reload({ waitUntil: 'load' });
+      // 여섯 친구의 하루: 문을 누르면 그 친구의 장면으로 가고, 답장이 펼쳐지고, 받은 돈과 부가세가 함께 세어지고, 색과 글꼴이 바뀐다
+      const doors = await page.$$eval('.team .door', (xs) => xs.map((x) => x.getAttribute('href')));
+      same(doors.length === 6 && (await page.evaluate((l) => l.every((d) => document.querySelector(d)), doors)), true, '친구 여섯의 링크');
+      await page.click('#mongle .txt [data-letters]');
+      same(await page.$eval('.mailbox', (x) => x.open), true, '답장 펼쳐 보기');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.mailbox').open, null, { timeout: 4000 }).catch(() => bad.push('편지 창이 닫히지 않음'));
+      const money = async () => `${await text('.purse .won')} ${await text('.purse [data-vat]')}`;
+      same(await money(), '138,000원 12,545원', '처음 받은 돈과 부가세');
+      await page.locator('.get1').nth(0).click(); same(await money(), '160,000원 14,545원', '22,000원을 받은 뒤');
+      await page.locator('.get1').nth(1).click(); same(await money(), '198,000원 18,000원', '38,000원까지 받은 뒤');
+      for (const [sel, want] of [['[data-c="red"]', 'red-serif'], ['[data-f="pen"]', 'red-pen'], ['[data-c="sage"]', 'sage-pen']]) {
+        await page.click('.paints ' + sel);
+        await page.waitForFunction((w) => { const x = document.querySelectorAll('.tint.on'); return x.length === 1 && x[0].dataset.k === w && x[0].naturalWidth; }, want, { timeout: 8000 }).catch(() => bad.push('모루의 그림이 바뀌지 않음 ' + want));
+      }
+      for (const k of ['bakery', 'base', 'walnut']) {
+        await page.click(`#next .doors3 button[data-r="${k}"]`);
+        await page.waitForFunction((w) => [...document.querySelectorAll('.rooms picture.on')].map((x) => x.dataset.r).join() === w, k, { timeout: 8000 }).catch(() => bad.push('준비하고 있는 방이 바뀌지 않음 ' + k));
+      }
       // 앱 화면: 세 낱말이 오늘, 사무실, 내 가게를 연다. 60초 진단도 이 단추들을 누른다
       for (const [id, view] of [['st-tab-2', 'office'], ['st-tab-3', 'shop'], ['st-tab-1', 'today']]) {
         await page.click('#' + id);
@@ -949,7 +968,7 @@ try {
     page.on('pageerror', (e) => bad.push('페이지 ' + e.message.slice(0, 200)));
     if (phone) await page.addInitScript(() => {
       const M = HTMLMediaElement.prototype, src = Object.getOwnPropertyDescriptor(M, 'src'), play = M.play;
-      Object.defineProperty(M, 'src', { configurable: true, get() { return this.wait || src.get.call(this); }, set(u) { if (/\.webm$/.test(u) && !this.asked) this.wait = u; else src.set.call(this, u); } });
+      Object.defineProperty(M, 'src', { configurable: true, get() { return this.wait || src.get.call(this); }, set(u) { if (/\.webm(\?|$)/.test(u) && !this.asked) this.wait = u; else src.set.call(this, u); } });
       M.play = function () { if (this.wait) { const u = this.wait; this.asked = true; this.wait = ''; src.set.call(this, u); } return play.call(this); };
       const C = CanvasRenderingContext2D.prototype;
       C.drawImage = function (s) { (this.drew ||= []).push(s.tagName); };
@@ -998,7 +1017,7 @@ try {
         await page.evaluate((k) => {
           const el = document.querySelector(`.lv-who[data-c=${k}]`), log = window.__gone = { ms: 0, early: 0, swaps: 0, fade: 0, back: [] }; let was = performance.now();
           new MutationObserver((list) => { for (const m of list) for (const v of m.removedNodes) if (v.tagName === 'VIDEO') { log.swaps++; if (!v.hasAttribute('src')) log.early++; } }).observe(el, { childList: true });
-          new MutationObserver((list) => { for (const m of list) if (m.target.classList.contains('out') && !m.target.src.endsWith('_work.webm')) { const v = el.querySelector('video:not(.out)'); if (v?.src.endsWith('_work.webm')) log.back.push(v.currentTime); } }).observe(el, { subtree: true, attributes: true, attributeFilter: ['class'] });
+          new MutationObserver((list) => { for (const m of list) if (m.target.classList.contains('out') && !/_work\.webm/.test(m.target.src)) { const v = el.querySelector('video:not(.out)'); if (/_work\.webm/.test(v?.src)) log.back.push(v.currentTime); } }).observe(el, { subtree: true, attributes: true, attributeFilter: ['class'] });
           el.addEventListener('transitionend', (e) => { if (e.target.tagName === 'VIDEO') log.fade = Math.max(log.fade, e.elapsedTime); });
           const look = () => {
             if (window.__gone !== log) return;
@@ -1019,7 +1038,7 @@ try {
       }
       const far = () => page.locator('.lv-names .far').last().click({ timeout: 4000 }).catch(() => bad.push('다가간 채가 아니어서 「전체 보기」를 누를 수 없음')), shut = () => page.waitForFunction(() => !document.querySelector('.live.on'), null, { timeout: 15000 }).catch(() => bad.push('물러난 뒤 방이 닫히지 않음'));
       const left = async () => { if (await page.$$eval('.lv-who', (all) => all.some((x) => x.classList.contains('film') || x.querySelector('video')))) bad.push('방을 닫은 뒤에도 몸짓을 하다 만 친구가 남아 있음'); };
-      const rolls = () => page.waitForFunction(() => [...document.querySelectorAll('.lv-who[data-c=solio] video:not(.in)')].some((v) => v.src.endsWith('solio_work.webm') && v.currentTime > .4 && v.currentTime < 1.2), null, { timeout: 20000, polling: 30 }).catch(() => bad.push('솔리오가 구르지 않음'));
+      const rolls = () => page.waitForFunction(() => [...document.querySelectorAll('.lv-who[data-c=solio] video:not(.in)')].some((v) => /solio_work\.webm/.test(v.src) && v.currentTime > .4 && v.currentTime < 1.2), null, { timeout: 20000, polling: 30 }).catch(() => bad.push('솔리오가 구르지 않음'));
       if (w < 560) {
         // 휴대폰은 물러나면 방을 닫고 모두를 처음 모습으로 돌려놓는다. 구르다 만 솔리오가 남으면, 다시 누를 때 깔아 둔 그림과 영상이 둘로 겹친다
         await page.locator('.lv-names button[data-w="솔리오"]').click();
@@ -1040,22 +1059,22 @@ try {
         if (two.ms > 60) bad.push(`솔리오를 다시 누를 때 그림과 영상이 ${Math.round(two.ms)}밀리초 동안 둘로 겹침`);
         // 구르던 솔리오를 두고 이름 줄로 다른 친구에게 넘어가면, 솔리오는 바퀴를 마치고 제자리에 선 뒤에 바뀐다. 도중에 바꾸면 공이 툭 튄다
         await rolls();
-        await page.evaluate(() => new MutationObserver((list) => { for (const m of list) for (const v of m.removedNodes) if (v.tagName === 'VIDEO' && v.src.endsWith('solio_work.webm')) window.__home = { at: v.currentTime, end: v.ended }; }).observe(document.querySelector('.lv-who[data-c=solio]'), { childList: true }));
+        await page.evaluate(() => new MutationObserver((list) => { for (const m of list) for (const v of m.removedNodes) if (v.tagName === 'VIDEO' && /solio_work\.webm/.test(v.src)) window.__home = { at: v.currentTime, end: v.ended }; }).observe(document.querySelector('.lv-who[data-c=solio]'), { childList: true }));
         await page.locator('.lv-names button[data-w="모루"]').click();
         const home = await page.waitForFunction(() => window.__home, null, { timeout: 9000 }).then((x) => x.jsonValue(), () => null);
         if (!home) bad.push('구르던 솔리오를 두고 넘어간 뒤 솔리오가 구르다 만 채 남아 있음'); else if (!home.end) bad.push(`구르던 솔리오가 제자리에 오기 전에 바뀜(${home.at.toFixed(2)}초)`);
       } else {
         // 새 몸짓을 받지 못한 친구는 멈춰 서지 않고 제 할 일로 돌아간다
-        await page.route('**/noya_work.webm', (r) => r.abort());
+        await page.route('**/noya_work.webm*', (r) => r.abort());
         await far(); await page.locator('.lv-hits button[aria-label^="노야"]').click(); await page.waitForTimeout(6500);
         if (await page.$eval('.lv-who[data-c=noya]', (x) => { const v = x.querySelector('video:not(.in)'); return !v || v.paused || v.ended; })) bad.push('새 몸짓을 받지 못한 노야가 멈춰 서 있음');
-        await page.unroute('**/noya_work.webm');
+        await page.unroute('**/noya_work.webm*');
         // 구르던 솔리오를 멈춤으로 세우고 다른 친구에게 가거나 물러나도, 방은 그대로 서 있고 솔리오는 선 자리에서 튀지 않는다. 멈춤을 풀면 마저 구르고 제자리에서 바뀐다
         const hold = () => page.$eval('.dawn .pause', (x) => x.click()), ball = () => page.$$eval('.live.on .lv-who.film[data-c=solio] video:not(.in)', (all) => all.map((v) => [/solio_(\w+)\./.exec(v.src)[1], v.currentTime.toFixed(2), v.paused ? '멈춤' : '돎'].join(' '))[0] || '방이 닫힘');
         await far(); await page.locator('.lv-hits button[aria-label^="솔리오"]').click(); await rolls(); await hold();
         const at = await ball(); if (!/^work .* 멈춤$/.test(at)) bad.push(`멈춤을 눌러도 구르던 솔리오가 서지 않음(${at})`);
         for (const [what, go] of [['다른 친구에게 가면', () => page.locator('.lv-names button[data-w="모루"]').click()], ['물러나면', far]]) { await go(); await page.waitForTimeout(1500); const now = await ball(); if (now !== at) { bad.push(`멈춤을 누른 채 ${what} 구르다 선 솔리오가 튐(${at} → ${now})`); break; } }
-        await hold(); if (!(await page.waitForFunction(() => { const v = document.querySelector('.lv-who[data-c=solio] video:not(.in)'); return v && v.src.endsWith('solio_idle.webm') && !v.paused; }, null, { timeout: 9000 }).then(() => true, () => false))) bad.push('멈춤을 푼 뒤 솔리오가 제 할 일로 돌아오지 않음');
+        await hold(); if (!(await page.waitForFunction(() => { const v = document.querySelector('.lv-who[data-c=solio] video:not(.in)'); return v && /solio_idle\.webm/.test(v.src) && !v.paused; }, null, { timeout: 9000 }).then(() => true, () => false))) bad.push('멈춤을 푼 뒤 솔리오가 제 할 일로 돌아오지 않음');
         // 차례가 와서 한 번만 도는 몸짓을 하던 친구가 있을 때 멈춤을 누르고, 한 친구를 보고 물러난 뒤 멈춤을 푼다. 여섯이 모두 움직이고, 한 바퀴를 돈 뒤에도 멈추지 않는다
         const moves = () => [...document.querySelectorAll('.live.on .lv-who')].filter((x) => { const v = x.querySelectorAll('video'); return x.classList.contains('film') && v.length && [...v].some((y) => !y.paused && !y.ended); }).length;
         await page.waitForFunction(() => [...document.querySelectorAll('.lv-who video:not(.in)')].some((v) => !v.loop && !v.paused && v.currentTime > .2 && /(mongle|bito|yuzu|moru)_work/.test(v.src)), null, { timeout: 40000, polling: 50 }).catch(() => {});
@@ -1080,7 +1099,7 @@ try {
   for (const [w, h] of pick('/shift/solio/', [[390, 844]])) {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 }), page = await ctx.newPage(), tag = `/shift/solio/ ${w} 첫 장 신호가 없는 브라우저`;
     await page.addInitScript(() => { delete HTMLVideoElement.prototype.requestVideoFrameCallback; });
-    await page.route('**/solio_idle.webm', (r) => r.abort());
+    await page.route('**/solio_idle.webm*', (r) => r.abort());
     await page.route('**/office3d/plate.webp*', async (r) => { await new Promise((go) => setTimeout(go, 1500)); await r.continue().catch(() => {}); });      // 느린 통신
     await page.goto(base + '/shift/solio/', { waitUntil: 'load' });
     if (!(await page.evaluate(() => fetch(document.querySelector('.dawn').dataset.office + 'solio_joy.webm', { method: 'HEAD' }).then((x) => x.ok, () => false)))) { warn(`${tag}: 건너뜀(친구 영상은 git에 넣지 않음)`); await ctx.close(); continue; }
@@ -1094,7 +1113,7 @@ try {
     const first = await page.waitForFunction(() => window.__first >= 0, null, { timeout: 9000 }).then(() => page.evaluate(() => window.__first), () => null);
     if (first === null) fail(`${tag}: 솔리오를 눌러도 몸짓이 보이지 않음`); else if (first > .2) fail(`${tag}: 솔리오의 몸짓이 첫 장이 아니라 ${first.toFixed(2)}초 자리에서 나타남`); else ok(`${tag}: 솔리오의 몸짓이 첫 장부터 보임`);
     // 구르던 솔리오를 두고 다른 친구들에게 갔는데 「쉬기」 영상을 받지 못해도, 솔리오는 구르다 만 채 서지 않고 바퀴를 마치고 제자리에 선다
-    await page.waitForFunction(() => { const v = document.querySelector('.lv-who[data-c=solio] video:not(.in)'); return v && v.src.endsWith('solio_work.webm') && v.currentTime > .4 && v.currentTime < 1.2; }, null, { timeout: 20000, polling: 30 }).catch(() => {});
+    await page.waitForFunction(() => { const v = document.querySelector('.lv-who[data-c=solio] video:not(.in)'); return v && /solio_work\.webm/.test(v.src) && v.currentTime > .4 && v.currentTime < 1.2; }, null, { timeout: 20000, polling: 30 }).catch(() => {});
     for (const [n, ms] of [['모루', 600], ['몽글', 3600]]) { await page.locator(`.lv-names button[data-w="${n}"]`).click(); await page.waitForTimeout(ms); }
     const rest = await page.$$eval('.lv-who[data-c=solio] video:not(.in)', (all) => all.map((v) => [/solio_(\w+)\./.exec(v.src)[1], v.currentTime, v.ended])[0]);
     if (!rest || rest[0] !== 'work') warn(`${tag}: 「쉬기」를 막지 못해 못 받을 때를 보지 못함(${rest})`); else if (!rest[2]) fail(`${tag}: 「쉬기」를 받지 못한 솔리오가 구르다 만 채 ${rest[1].toFixed(2)}초 자리에 서 있음`); else ok(`${tag}: 「쉬기」를 받지 못해도 솔리오가 제자리에 섬`);
