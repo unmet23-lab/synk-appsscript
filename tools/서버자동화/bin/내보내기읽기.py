@@ -180,7 +180,7 @@ def put_ledger(body):
         raise RuntimeError('LEDGER_TOO_LARGE')
     ledger = v.get('ledger') if isinstance(v, dict) and v.get('schema') == 'synk-contest-ledger/v1' else None
     items = ledger.get('items') if isinstance(ledger, dict) else None
-    if not isinstance(items, list) or not items or not all(isinstance(x, dict) and isinstance(x.get('id'), str) for x in items):
+    if not isinstance(items, list) or not items or not all(isinstance(x, dict) for x in items):
         raise RuntimeError('LEDGER_INVALID')
     try:
         box = open_dir(LEDGER_DIR)

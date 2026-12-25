@@ -292,7 +292,7 @@ export function 판정받기(뿌리, ans, stores, aliases, now, 기록들={}) {
         // 같은 공고라 거르라는 답은 남길 카드가 정말 화면에 있을 때만 따른다(같은공고.mjs). 다른 까닭이 함께 적힌 답은 그 까닭으로 거른다.
         if (!통과 && !r.dupOf && 겹침까닭인가(이유)) {
           통과 = true; 이유 = '같은 공고가 있다는 답에 어느 카드인지 적혀 있지 않아 이 카드를 남겼어요.';
-        } else if (!통과 && r.dupOf && (출처.has(r.id) || 겹침까닭인가(이유))) {
+        } else if (!통과 && r.dupOf && (출처.has(r.id) || 겹침까닭인가(이유, true))) {
           const 겹침 = 겹침처리(cards, aliases, card, r.dupOf, now);
           if (겹침.거름) { card.dupOf = 겹침.dupOf; 이유 = 겹침.이유 || 이유; }
           else { 통과 = true; 이유 = '같은 공고로 본 카드가 화면에 남아 있지 않아 이 카드를 남겼어요.'; 덧 = ''; }
@@ -374,21 +374,22 @@ export function 이미수집공모쓰기(뿌리, cards, now, 칸 = 'contest') {
 }
 
 /**
- * 판정에 함께 보일 견줄 카드: 살아 있는 카드와 사람이 「안 씀」으로 고른 카드(같은 공고가 제목만 달리 다시 들어와도 판정이 잇게) 최근 150장과
+ * 판정에 함께 보일 견줄 카드: 살아 있는 카드와 사람이 「안 씀」으로 고른 카드(같은 공고가 제목만 달리 다시 들어와도 판정이 잇게) 최근 150장,
  * 그 밖에서 이번 카드와 제목이 닮은 것, 그리고 같은 안내 주소를 함께 쓰는 카드(related)는 걸러졌어도 싣는다.
  */
-function 견줄카드(cards, aliases, 이번) {
+function 견줄카드(cards, aliases, 이번, now) {
+  const 오늘 = 서울날(now);
   const 이번id = new Set(이번.map((c) => c.id));
   const 산것 = Object.values(cards).filter((c) => !이번id.has(c.id) && (c.decision?.status === '안 씀' || !['filtered', 'expired'].includes(c.screen?.status)))
     .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
-  const 견줄 = new Set([...산것.slice(0, 150), ...닮은카드(이번, 산것)]);
+  const 최근 = 산것.slice(0, 150), 견줄 = new Set([...최근, ...닮은카드(이번, 산것, 최근)]);
   for (const id of new Set(이번.flatMap((c) => c.related || []))) {
     if (이번id.has(id) || !cards[id]) continue;
     // 이번 카드와 같다며 빠진 카드는 보이지 않는다. 보이면 이번 카드가 거꾸로 그 카드와 같다는 답을 받는다.
-    if (이번id.has(대표찾기(cards, aliases, id).카드?.id)) continue;
+    if (이번id.has(대표찾기(cards, aliases, id, 오늘).카드?.id)) continue;
     견줄.add(cards[id]);
   }
-  return [...견줄].map((c) => 견줄줄(cards, aliases, c));
+  return [...견줄].map((c) => 견줄줄(cards, aliases, c, 오늘));
 }
 
 /**
@@ -577,7 +578,7 @@ export async function 선별돌리기(옵션 = {}) {
     }
     for (let i = 0; i < 보낼.length && 남은묶음자리 > 0; i += 판정.묶음크기, 남은묶음자리 -= 1) {
       const 이번 = 보낼.slice(i, i + 판정.묶음크기);
-      const live = 견줄카드(cards, aliases, 이번);
+      const live = 견줄카드(cards, aliases, 이번, now);
       if(기준경로)기준기록(칸,이번,now,i===0?기회:null);
       if(기준경로&&칸==='content'&&옵션.공개분류.일반소재비교===true){
         for(const c of 이번)if(c.triage?.at===iso(now))c.triage.contentVersion=비교판(기준);
@@ -604,7 +605,7 @@ export async function 선별돌리기(옵션 = {}) {
     while (감.length && 보냄 < 설정값.perDay && 기다림.size + 만든묶음.length < 재심사기다림) {
       const 이번 = 감.splice(0, Math.min(판정.묶음크기, 설정값.perDay - 보냄));
       const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 조건표(칸), cases: 잘못거른예(뿌리, 칸),
-        live: 견줄카드(stores[칸], aliases, 이번), now, rubric: 설정값.판 });
+        live: 견줄카드(stores[칸], aliases, 이번, now), now, rubric: 설정값.판 });
       for (const c of 이번) { c.batch = batchId; c.batchAt = iso(now); }
       만든묶음.push(batchId);
       보냄 += 이번.length;

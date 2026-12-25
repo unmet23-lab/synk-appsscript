@@ -149,7 +149,7 @@ test('빈손으로 끝난 예약을 까닭과 풀리는 때로 가르고 자주 
 
 test('마지막 회차가 잘 끝났거나 끝이 애매하거나 꺼 둔 예약은 세지 않고, 도는 회차는 앞 회차로 본다', t => {
   const { cron, read } = app(t);
-  const empty = [5, [failed(ago(5))]];
+  const empty = [5, [failed(ago(5), busy)]];
   cron('도는 중인데 앞이 빈손', [empty, [0.1, [working(ago(0.1))], 'IN_PROGRESS']]);
   cron('도는 중이고 앞이 정상', [[5, [done(ago(5))], 'ARCHIVED'], [0.1, [working(ago(0.1))], 'IN_PROGRESS']]);
   cron('그 뒤 잘 끝남', [empty, [1, [working(ago(1)), done(ago(1))], 'ARCHIVED']]);
@@ -158,8 +158,21 @@ test('마지막 회차가 잘 끝났거나 끝이 애매하거나 꺼 둔 예약
   cron('빈손이었다가 이어서 마침', [[1, [failed(ago(1)), done(ago(0.5))]]]);
   cron('꺼 둠', [[1, [failed(ago(1))]]], 'PAUSED');
   cron('26시간보다 앞', [[27, [failed(ago(27))]]]);
-  assert.deepEqual(read(), { unread: 0, tasks: [{ name: '도는 중인데 앞이 빈손', cause: 'usage', resetsAt }] });
+  assert.deepEqual(read(), { unread: 0, tasks: [{ name: '도는 중인데 앞이 빈손', cause: 'error', resetsAt: null }] });
   assert.deepEqual(read(now - 6 * hour).tasks.map(x => x.name), ['26시간보다 앞']); // 그때는 26시간 안이었다
+});
+
+test('막힌 뒤에 다른 예약이 잘 끝났으면 계정은 풀린 것으로 보고, 그 뒤에 다시 막힌 것과 그 예약만의 까닭은 그대로 말한다', t => {
+  const { cron, read } = app(t);
+  cron('어제 로그인으로 빈손', [[20, [failed(ago(20), ['unauthorized', 'Your access token could not be refreshed. Please log out and sign in again.'])]]]);
+  cron('어제 사용량으로 빈손', [[10, [failed(ago(10))]]]);
+  cron('못 쓰는 모델', [[9, [failed(ago(9), ['model_not_found', "The 'sample' model is not supported when using Codex with a ChatGPT account."])]]]);
+  const names = () => read().tasks.map(x => x.name);
+  assert.deepEqual(names(), ['어제 로그인으로 빈손', '어제 사용량으로 빈손', '못 쓰는 모델']);
+  cron('그 뒤 잘 끝남', [[2, [done(ago(2))]]]);
+  assert.deepEqual(names(), ['못 쓰는 모델']);
+  cron('다시 막힘', [[1, [failed(ago(1))]]]);
+  assert.deepEqual(names(), ['못 쓰는 모델', '다시 막힘']);
 });
 
 test('한 대화에 이어 도는 예약은 대화가 열리지도 않은 회차를 바로 앞 예약의 까닭으로 센다', t => {
@@ -168,7 +181,7 @@ test('한 대화에 이어 도는 예약은 대화가 열리지도 않은 회차
   beat('막혀서 대화가 안 열림', 2, [done(ago(12))]);
   beat('턴이 돌다 막힘', 2, [done(ago(12)), working(ago(2)), failed(ago(2))]);
   beat('기록이 압축돼 안 보임', 1, null);
-  beat('잘 끝남', 2, [failed(ago(12)), working(ago(2)), done(ago(2))]);
+  beat('잘 끝남', 7, [failed(ago(12)), working(ago(7)), done(ago(7))]);
   beat('지금 도는 중', 0.1, [done(ago(12)), working(ago(0.1))]);
   beat('막히기 전이라 까닭을 모름', 5, [done(ago(12))]);
   const result = read();

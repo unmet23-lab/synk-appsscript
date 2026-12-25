@@ -40,11 +40,15 @@ test('대표찾기: 남길 카드를 끝까지 따라가 화면에 있는지, �
     카드('안쓴것', { screen: 거름(), decision: { status: '안 씀' } }), 카드('다', { screen: 거름(), rejectedLike: '안쓴것' }), 카드('라', { screen: 거름(), dupOf: '다' }),
     카드('닫힘', { screen: 거름('접수가 끝났어요') }), 카드('마', { screen: 거름(), dupOf: '닫힘' }),
     카드('지난것', { screen: { status: 'expired', reason: '', by: '코드', at: iso(지금) } }), 카드('바', { screen: 거름(), dupOf: '지난것' }),
+    // 「지남」으로 옮겨지지 않았어도 마감이 지났으면 지난 것이다. 다른 까닭으로 걸러진 카드는 그 까닭이 남는다
+    카드('안옮긴것', { deadline: '2026-12-24' }), 카드('마감거름', { deadline: '2026-12-10', screen: 거름('마감이 지났어요(2026-12-10)') }), 카드('입찰', { deadline: '2026-12-10', screen: 거름('국내 입찰 공고예요.') }),
+    카드('오늘까지', { deadline: '2026-12-25' }),
     카드('돌1', { screen: 거름(), dupOf: '돌2' }), 카드('돌2', { screen: 거름(), dupOf: '돌3' }), 카드('돌3', { screen: 거름(), dupOf: '돌1' }), 카드('꼬리', { screen: 거름(), dupOf: '돌2' }),
     카드('사', { screen: 거름(), dupOf: '없는것' }), 카드('아', { screen: 거름(), dupOf: '옛이름' }),
     카드('고른것', { screen: 거름(), decision: { status: '써 볼 것' } }), 카드('자', { screen: 거름(), dupOf: '고른것' }),
   );
-  const 끝 = (id) => { const r = 대표찾기(cards, { 옛이름: '산것' }, id); return [r.끝, r.카드?.id ?? null]; };
+  const 끝 = (id) => { const r = 대표찾기(cards, { 옛이름: '산것' }, id, '2026-12-25'); return [r.끝, r.카드?.id ?? null]; };
+  assert.deepEqual(['안옮긴것', '마감거름', '입찰', '오늘까지'].map((id) => 끝(id)[0]), ['지남', '지남', '까닭', '산']);
   assert.deepEqual(끝('나'), ['산', '산것'], '두 걸음을 건너 남은 카드에 닿는다');
   assert.deepEqual(끝('아'), ['산', '산것'], '합쳐져 이름이 바뀐 카드도 따라간다');
   assert.deepEqual(끝('라'), ['안 씀', '안쓴것']);
@@ -53,14 +57,17 @@ test('대표찾기: 남길 카드를 끝까지 따라가 화면에 있는지, �
   assert.deepEqual(끝('바'), ['지남', '지난것']);
   assert.deepEqual(끝('사'), ['없음', null]);
   for (const id of ['돌1', '돌2', '돌3', '꼬리']) assert.deepEqual(끝(id), ['되돌이', null], id);
-  assert.equal(new Set(['돌1', '돌2', '돌3', '꼬리'].map((id) => 대표찾기(cards, {}, id).표)).size, 1, '한 고리와 거기 매달린 카드는 같은 묶음으로 센다');
+  assert.equal(new Set(['돌1', '돌2', '돌3', '꼬리'].map((id) => 대표찾기(cards, {}, id, '2026-12-25').표)).size, 1, '한 고리와 거기 매달린 카드는 같은 묶음으로 센다');
 });
 
 test('겹침까닭인가: 「같은 공고」라는 까닭만 겹침으로 보고, 다른 까닭에 짝을 함께 적은 답은 그 까닭으로 거르게 둔다', async () => {
   const { 겹침까닭인가 } = await 부르기('lib/같은공고.mjs');
   for (const 글 of ['같은 공고가 이미 있어요', '[우선:상 · 부서:ARTIST] 같은 공고가 이미 있어요', '동일한 공고', '동일 공고가 있어요', '같은 소식이 이미 있어요', '중복된 카드예요']) assert.equal(겹침까닭인가(글), true, 글);
   for (const 글 of ['접수가 끝났어요', '학생만 낼 수 있어요. 같은 공고도 있어요', '', null, '같은데 다르다',
-    '같은 국내 대학의 학부·석사 과정 학생 3인 팀만 신청할 수 있어요.', '같은 프롬프트와 설정으로 만든 비교 영상은 있지만 근거가 없어요.']) assert.equal(겹침까닭인가(글), false, String(글));
+    '같은 국내 대학의 학부·석사 과정 학생 3인 팀만 신청할 수 있어요.', '같은 프롬프트와 설정으로 만든 비교 영상은 있지만 근거가 없어요.', '같은 소재로 만든 영상이 많아 새롭지 않아요', '같은 글로벌 캠페인이라 배울 점이 없어요']) assert.equal(겹침까닭인가(글), false, String(글));
+  // 짝을 함께 적은 답은 말투가 달라도 겹침이다. 놓치면 서로를 가리킨 두 장이 함께 사라진다
+  for (const 글 of ['이미 같은 공고가 있어요', '이미 있는 카드와 같은 공고예요', '같은 지원사업이 이미 있어요. 유료 결제 필수', '주최와 마감이 같아요', '중복 등록이에요']) assert.equal(겹침까닭인가(글, true), true, 글);
+  for (const 글 of ['정원이 차서 신규 참가 신청이 12월 1일에 조기 마감됐어요. (같은 공고로 보이는 카드: 봄 공모)', '접수가 끝났어요 (같은 공고로 보이는 카드: 봄 공모)', '학생만 낼 수 있어요. 같은 공고도 있어요']) assert.equal(겹침까닭인가(글, true), false, 글);
 });
 
 test('묶음살리기: 서로 가리키다 함께 빠진 공고는 확인된 사실이 가장 많은 열린 카드 한 장만 되살리고, 다시 돌려도 또 살리지 않는다', async () => {
@@ -77,17 +84,19 @@ test('묶음살리기: 서로 가리키다 함께 빠진 공고는 확인된 사
     카드('마1', { screen: 거름(), dupOf: '마2', deadline: null }), 카드('마2', { screen: 거름(), dupOf: '마1', deadline: null }, 2),
     // 남길 카드가 마감을 지났는데 이 카드의 마감은 남았으면(연장 공고) 이 카드를 살린다
     카드('바1', { screen: { status: 'expired', reason: '', by: '코드', at: iso(지금) }, deadline: '2026-12-01' }), 카드('바2', { screen: 거름(), dupOf: '바1' }),
+    // 통과로 남은 카드라도 마감을 지났으면 마찬가지다
+    카드('차1', { deadline: '2026-12-10' }), 카드('차2', { screen: 거름(), dupOf: '차1' }),
     // 화면에 남은 카드가 있거나 진짜 까닭이 있거나 사람이 안 쓴다고 한 공고, 사람이 고른 카드는 건드리지 않는다
     카드('산것'), 카드('사', { screen: 거름(), dupOf: '산것' }), 카드('닫힘', { screen: 거름('접수가 끝났어요') }), 카드('아', { screen: 거름(), dupOf: '닫힘' }),
     카드('안쓴것', { decision: { status: '안 씀' } }), 카드('자', { screen: 거름(), rejectedLike: '안쓴것' }),
   );
   const 앞 = structuredClone(cards);
   const 살린 = 묶음살리기(cards, {}, 지금);
-  assert.deepEqual(살린.map((c) => c.id).sort(), ['가3', '나2', '마2', '바2'].sort());
+  assert.deepEqual(살린.map((c) => c.id).sort(), ['가3', '나2', '마2', '바2', '차2'].sort());
   for (const c of 살린) assert.deepEqual([c.screen.status, c.judgedSha, c.dupOf], ['pending', null, undefined], `${c.id}: 판정을 다시 받게 판단 전으로 되돌린다`);
   assert.deepEqual([cards.가1.dupOf, cards.가2.dupOf, cards.나1.dupOf], ['가3', '가3', '나2'], '나머지는 되살린 카드를 가리킨다');
   for (const id of ['다1', '다2', '라1', '라2', '사', '아', '자', '산것', '안쓴것', '닫힘']) assert.deepEqual(cards[id], 앞[id], `${id}는 그대로`);
-  assert.equal(대표찾기(cards, {}, '가1').끝, '산');
+  assert.equal(대표찾기(cards, {}, '가1', '2026-12-25').끝, '산');
   assert.deepEqual(묶음살리기(cards, {}, 지금), [], '두 번째에는 살릴 것이 없다');
 
   // 소식과 소재 칸은 요즘 다시 본 것만 살린다
@@ -104,11 +113,13 @@ test('앞겹침잇기: 짝을 글로만 적어 둔 옛 카드를 제목으로 �
     카드('다', { title: '긴 공고', screen: 거름(`같은 공고가 이미 있어요 (같은 공고로 보이는 카드: ${긴.slice(0, 30)}`) }), 카드('라', { title: 긴 }),
     카드('마', { title: '같은 이름', screen: 거름() }), 카드('바', { title: '같은 이름' }), 카드('사', { title: '짝', screen: 거름('같은 공고가 이미 있어요 (같은 공고로 보이는 카드: 같은 이름)') }),
     카드('아', { title: '다른 까닭', screen: 거름('학생만 내요 (같은 공고로 보이는 카드: 봄 공모)') }),
+    // 짝이 다른 카드에 합쳐지거나 지워져 그 제목이 이제 없다
+    카드('자', { title: '짝 잃은 공고', screen: 거름('같은 공고가 이미 있어요 (같은 공고로 보이는 카드: 사라진 이름)') }), 카드('차', { title: '같은 짝을 잃은 공고', screen: 거름('이미 같은 공고가 있어요 (같은 공고로 보이는 카드: 사라진 이름)') }, 1),
   );
-  assert.equal(앞겹침잇기(cards), 4);
+  assert.equal(앞겹침잇기(cards), 6);
   assert.deepEqual([cards.가.dupOf, cards.나.dupOf, cards.다.dupOf, cards.사.dupOf, cards.아.dupOf, cards.마.dupOf], ['나', '가', '라', '바', undefined, undefined],
     '이름이 같은 카드가 둘이면 화면에 남은 쪽을 가리킨다');
-  assert.deepEqual(묶음살리기(cards, {}, 지금).map((c) => c.id), ['나']);
+  assert.deepEqual(묶음살리기(cards, {}, 지금).map((c) => c.id), ['나', '차'], '사라진 짝을 함께 가리키던 카드들은 한 묶음이다');
   assert.equal(앞겹침잇기(cards), 0);
 });
 
@@ -116,8 +127,8 @@ test('견줄줄: 화면에서 이미 빠진 카드에는 그 까닭을 붙여 �
   const { 견줄줄 } = await 부르기('lib/같은공고.mjs');
   const cards = 묶기(카드('산것'), 카드('가', { screen: 거름(), dupOf: '산것' }), 카드('닫힘', { screen: 거름('접수가 끝났어요') }), 카드('나', { screen: 거름(), dupOf: '닫힘' }),
     카드('지난것', { screen: { status: 'expired', reason: '', by: '코드', at: iso(지금) } }), 카드('안쓴것', { screen: 거름('조건에 맞지 않아요'), decision: { status: '안 씀' } }));
-  const 빠짐 = (id) => 견줄줄(cards, {}, cards[id]).filteredOut;
-  assert.deepEqual(견줄줄(cards, {}, cards.산것), { id: '산것', title: '공고 산것', organizer: '가상재단', deadline: '2027-01-20' });
+  const 빠짐 = (id) => 견줄줄(cards, {}, cards[id], '2026-12-25').filteredOut;
+  assert.deepEqual(견줄줄(cards, {}, cards.산것, '2026-12-25'), { id: '산것', title: '공고 산것', organizer: '가상재단', deadline: '2027-01-20' });
   assert.deepEqual(['가', '안쓴것'].map(빠짐), [undefined, undefined]);
   assert.deepEqual(['닫힘', '나', '지난것'].map(빠짐), ['접수가 끝났어요', '접수가 끝났어요', '마감이 지났어요']);
 });
@@ -150,6 +161,8 @@ test('닮은카드: 흔한 낱말만 같은 공고가 아니라 그 공고에만
   assert.deepEqual(이름들('2026–27 스토리리그 AI 영상 예고편 공모전', [...흔한것, '2026–27 STORY LEAGUE Season 0 — AI 영상 예고편 공모전']), ['2026–27 STORY LEAGUE Season 0 — AI 영상 예고편 공모전']);
   assert.deepEqual(이름들('2027 AI 영상 공모전', 흔한것), [], '두루 나오는 낱말만 같으면 닮은 것이 아니다');
   assert.deepEqual(이름들('', [...흔한것, '']), []);
+  const 부문들 = ['학생부', '일반부', '해외부', '시민 부문'].map((이름) => ({ title: `전주 단편영화제 ${이름}` }));
+  assert.deepEqual(닮은카드([{ title: '전주 단편영화제 시민부' }], 부문들, 부문들.slice(0, 3)).map((c) => c.title), ['전주 단편영화제 시민 부문'], '이미 보이는 카드가 자리를 차지하지 않는다');
 
   // 최근에 본 통과 카드 160장이 앞을 채워도, 한 달 전에 본 같은 공고가 판정에 함께 간다.
   const { 내용해시 } = await 부르기('lib/맞추기.mjs');
@@ -186,7 +199,7 @@ test('판정이 서로를 같은 공고라고 답해도 한 장은 꼭 화면에
   assert.equal(남은.length, 1, '셋 가운데 꼭 한 장이 남는다');
   assert.equal(c[남은[0]].screen.reason, '같은 공고로 본 카드가 화면에 남아 있지 않아 이 카드를 남겼어요.');
   for (const id of ['ca-1', 'ca-2', 'ca-3'].filter((x) => x !== 남은[0])) {
-    const 대표 = 대표찾기(c, {}, id);
+    const 대표 = 대표찾기(c, {}, id, '2026-12-25');
     assert.deepEqual([c[id].screen.status, 대표.끝, 대표.카드?.id], ['filtered', '산', 남은[0]], '나머지는 남은 카드로 이어진다');
   }
 
@@ -325,11 +338,15 @@ test('신청할 수 없다고 확인한 공고는 화면에서 걸러짐으로 �
     카드('5', { title: '전국 대학생 AI 영상 공모', decision: { status: '써 볼 것', note: '', decidedAt: at } }), 카드('6', { title: '근거 없는 공고' }), 카드('7', { title: '2026 다시 살린 공모' }), 카드('8', { title: '전국 대학생 AI 영상 공모', section: 'info' })];
   const 앞 = structuredClone(cards);
   const 판 = Object.fromEntries(판만들기(cards, { now: 지금, 못냄 }).rows.map((r) => [r.id, r.screen]));
-  assert.deepEqual(판['1'], { status: 'filtered', reason: '신청할 수 없는 공고예요. 공고 글: 「국내 대학 재학생만」', by: '자격 확인', at });
+  assert.deepEqual(판['1'], { status: 'filtered', reason: '신청할 수 없는 공고예요. 공고 글: 「국내 대학 재학생만」', by: '자격 확인', at: iso(지금 - 864e5) });
   assert.deepEqual([판['2'].status, 판['3'].status, 판['4'].status, 판['4'].reason], ['filtered', 'pass', 'filtered', '직접 확인해서 뺀 공고예요.'], '앞 40자가 같아도 부문이 다르면 숨기지 않는다');
   assert.deepEqual(['5', '6', '7', '8'].map((id) => 판[id].status), ['pass', 'pass', 'pass', 'pass']);
   assert.deepEqual(cards, 앞, '카드에 적힌 판정은 바꾸지 않아 자격 답이 바뀌면 저절로 돌아온다');
   assert.equal(판만들기(cards, { now: 지금 }).rows.every((r) => r.screen.status === 'pass'), true);
+  // 한 달 전에 확인한 공고가 오늘 다시 들어와도 까닭과 함께 보인다. 걸러짐을 보이는 이레는 카드의 판정이 나온 때부터 센다
+  const 한달전 = { 제목: new Map([[견줄제목('다시 온 공모'), { reason: '신청할 수 없는 공고예요.', at: iso(지금 - 30 * 864e5) }]]), 조각: [] };
+  const 다시온 = (날전) => 판만들기([카드('9', { title: '다시 온 공모', firstSeenAt: iso(지금 - 40 * 864e5), screen: { ...통과(), at: iso(지금 - 날전 * 864e5) } })], { now: 지금, 못냄: 한달전 }).rows.map((r) => [r.screen.status, r.screen.at]);
+  assert.deepEqual([다시온(1), 다시온(8)], [[['filtered', iso(지금 - 864e5)]], []]);
 
   // 두 도구가 제목을 똑같이 견주는지
   for (const title of ['Ａi 영상 (2026)', '봄·여름 「공모」 #1', 앞말, 'Embarko Student Challenge', '']) assert.equal(견줄제목(title).slice(0, 40), 자격.열쇠(title), title);

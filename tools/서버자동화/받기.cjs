@@ -20,8 +20,8 @@
  *   path/<날짜>/원문대조_*.json|md → <공용 작업본>/.tmp/path자료/<날짜>/   (없을 때만 둔다 — 링크로 걸어 그새 생긴 PC 파일도 덮지 않는다)
  *   contest/자격판정.json      → ~/Documents/SYNK-보관함/지원사업/자격판정.json   (by: 수동은 늘 PC 것, 그 밖은 checkedAt이 새것)
  *   contest/공모지도.html      → ~/Documents/SYNK-보관함/지원사업/공모지도.html   (서버 파일이 더 새로울 때만)
- *   contest/멈춤감시.json      → ~/Documents/SYNK-보관함/지원사업/멈춤감시_서버.json   (서버가 알린 공모와 지금 쓰는 장부의 지문. 이것이 세 시간 안의 것이면
- *                                PC는 같은 공모를 알리지 않는다 — tools/공모멈춤감시.js)
+ *   contest/멈춤감시.json      → ~/Documents/SYNK-보관함/지원사업/멈춤감시_서버.json   (서버가 알린 공모와 지금 쓰는 장부의 지문. 이 파일이 있으면 PC는
+ *                                급한 공고를 알리지 않고, 접수 마감은 이것이 세 시간 넘게 묵었을 때만 대신 알린다 — tools/공모멈춤감시.js)
  *   opensource/<날짜>/*        → ~/Documents/SYNK-보관함/오픈소스조사/<날짜>/    (없으면 두고, 같은 날 재수집으로 본문이 바뀌었으면 최신 보고로 바꾼다)
  *   demand-scan/<날짜>/*      → <공용 작업본>/.tmp/수요스캔/<날짜>/   (스캔 묶음은 날짜째로만 받아 한 번에 둔다. 서버에서 받은 그대로인 날만 바꾸고, PC가 모으거나 고친 날은 덮지 않는다 — 그 날 폴더의 .server-sync.json과 견준다. 원자료__x.json → 원자료/x.json, 댓글__브랜드__x.json → 댓글/브랜드/x.json)
  *   site-visits-ai/<날짜>/<서비스>__<질문>.txt
@@ -310,15 +310,18 @@ function 로컬JSON(file) {
 const 서버기록이름 = '멈춤감시_서버.json';
 
 /**
- * 서버에 올려 둘 신청 장부 글 → { body, sha } | null(장부가 없음). 접수 준비가 끝났다고 적은 공모(멈춤감시.json의 준비끝)도 함께 넘겨
- * 서버가 그 공모의 마감 알림을 보내지 않게 한다. 같은 장부면 글자까지 같아야 하므로 시각은 넣지 않는다.
+ * 서버에 올려 둘 신청 장부 글 → { body, sha } | null(장부가 없음). PC에만 있는 두 가지도 함께 넘긴다. 접수 준비가 끝났거나 서버가 멈춘 동안 PC가
+ * 대신 알린 공모(멈춤감시.json의 접수 칸)는 서버가 다시 알리지 않고, 사람이 직접 넣은 자격 판정(by 수동)은 서버도 따른다.
+ * 같은 장부면 글자까지 같아야 하므로 지금 시각은 넣지 않는다.
  */
 function 장부짐(c) {
   const 장부 = 로컬JSON(path.join(c.자리.지원사업, '신청현황.json'));
   if (!Array.isArray(장부?.items) || !장부.items.length) return null;
   const 상태 = 로컬JSON(path.join(c.자리.지원사업, '멈춤감시.json'));
-  const ready = Object.fromEntries(Object.entries(상태?.sessions || {}).filter(([k, v]) => k.startsWith('접수:') && v?.준비끝).map(([k, v]) => [k.slice(3), v.준비끝]));
-  const body = JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger: 장부, ready });
+  const 접수 = Object.fromEntries(Object.entries(상태?.sessions || {}).filter(([k, v]) => k.startsWith('접수:') && (v?.준비끝 || v?.알린단계))
+    .map(([k, { 준비끝, 알린단계, 알린때 }]) => [k.slice(3), { 준비끝, 알린단계, 알린때 }]));
+  const 수동 = Object.fromEntries(Object.entries(로컬JSON(path.join(c.자리.지원사업, '자격판정.json'))?.items || {}).filter(([, v]) => v?.by === '수동'));
+  const body = JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger: 장부, 접수, 수동 });
   return { body, sha: sha256(Buffer.from(body)) };
 }
 

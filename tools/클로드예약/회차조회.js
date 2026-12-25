@@ -64,7 +64,7 @@ function snapshot(id, {
   };
 }
 
-/** 끝난 턴에 붙은 오류를 까닭과 풀리는 때로만 줄인다. 문구는 돌려주지 않는다. */
+/** 끝난 턴에 붙은 오류를 까닭, 풀리는 때, 계정 전체에 걸리는 막힘인지로만 줄인다. 문구는 돌려주지 않는다. */
 function failure({ message, codex_error_info: info }, at) {
   // 시작 자료만 읽는 회차와 오류가 없는 날에는 계정 도구를 불러오지 않는다.
   const { 한도문구, 로그인문구, 요금제문구, 풀리는시각 } = require('../codex계정.js');
@@ -73,7 +73,7 @@ function failure({ message, codex_error_info: info }, at) {
   if (요금제문구.test(message) || info === 'model_not_found') cause = 'plan';
   else if (info === 'usage_limit_exceeded' || 한도문구.test(message)) cause = 'usage';
   else if (info === 'unauthorized' || 로그인문구.test(message)) cause = 'login';
-  return { cause, resetsAt: 풀리는시각(message, new Date(at)) };
+  return { cause, resetsAt: 풀리는시각(message, new Date(at)), at, account: cause !== 'error' && info !== 'model_not_found' };
 }
 
 /**
@@ -102,7 +102,7 @@ function ending(file, since) {
     if (at < since) break;
     const { error } = event.payload;
     // 앱은 일을 마친 회차를 보관하면서 턴을 끊기도 한다(turn_aborted). 오류가 붙지 않은 끝은 빈손으로 보지 않는다.
-    if (!error) return { ...end, ok: true, error: null };
+    if (!error) return { ...end, ok: true, error: null, at };
     end.error ||= failure(error, at);
   }
   return end;
@@ -157,14 +157,17 @@ function stalledTasks({ home = codexHome(), now = Date.now() } = {}) {
   const blocked = at => {
     const before = runs.find(run => run.at <= at);
     const error = before && read(before)?.error;
-    return error && error.cause !== 'error' && !(error.resetsAt && error.resetsAt < at) ? error : null;
+    return error && error.cause !== 'error' && !(error.resetsAt && error.resetsAt < at) ? { ...error, at } : null;
   };
+  // 사용량, 요금제, 로그인으로 막힌 뒤에 잘 끝난 회차가 하나라도 있으면 그 막힘은 이미 풀린 일이다. 하루 한 번 도는 예약은 어제 막힌 것이 마지막
+  // 회차로 남아 있어, 그대로 세면 다시 로그인한 뒤에도 다음 날 아침에 로그인하라고 말한다(12-25 검수).
+  const freed = [...runs, ...beats].sort((a, b) => b.at - a.at).map(read).find(end => end?.ok)?.at ?? 0;
   const found = [];
   let unread = 0, known = 0;
   for (const run of [...latest.values(), ...beats]) {
     const end = read(run);
     const error = end?.error || (run.beat && !(end?.last >= run.at) ? blocked(run.at) : null);
-    if (error) found.push({ ...run, ...error });
+    if (error && !(error.account && error.at < freed)) found.push({ ...error, ...run });
     else if (!end) unread += 1;
     if (error || end?.ok) known += 1;
   }

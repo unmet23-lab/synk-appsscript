@@ -180,6 +180,12 @@ test('수동 제외는 제목 조각으로 맞고, 지도의 열린 공모에서
   assert.deepStrictEqual(열린.map(o => o.id), ['b']);
   assert.strictEqual(열린[0].자격, '확인 전');
   assert.throws(() => 자격.수동제외(dir, '제천', '짧음'), /네 글자/);
+  // 자동화 서버는 PC에서 뺀 것을 따로 받아 제 판정 위에 얹어 읽는다
+  const 서버 = 폴더(), 제목 = '응답하라, 제천';
+  fs.writeFileSync(path.join(서버, '자격판정.json'), JSON.stringify({ ...판정, items: { [자격.열쇠(제목)]: { title: 제목, status: '됨', by: '카본' } } }));
+  assert.strictEqual(자격.판정찾기(자격.판정읽기(서버), 제목).status, '됨');
+  fs.writeFileSync(path.join(서버, '자격판정_수동.json'), JSON.stringify(판정));
+  assert.deepStrictEqual(지도.열린영상(통합, { items: [] }, '2026-11-20', new Date('2026-11-20T03:00:00Z'), 자격.판정읽기(서버)).map(o => o.id), ['b']);
 });
 
 test('다른 자격 확인이 돌고 있으면 건너뛰고, 한 시간 넘은 잠금은 덮는다', async () => {

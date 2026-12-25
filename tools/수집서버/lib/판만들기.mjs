@@ -180,14 +180,16 @@ const 줄id인가 = (v) => typeof v === 'string' && v.length <= 200 && Boolean(v
 
 /**
  * 칸의 카드들 → { rows, contentHash }. 못냄(못냄읽기)에 든 공모는 화면에만 걸러짐으로 보인다. 카드에 적힌 판정은 바꾸지 않아
- * 자격 확인이 답을 바꾸면 저절로 돌아오고, 사람이 고른 카드는 그대로 둔다.
+ * 자격 확인이 답을 바꾸면 저절로 돌아오고, 사람이 고른 카드는 그대로 둔다. 걸러진 때는 자격 확인과 판정 가운데 늦은 쪽으로 적는다.
+ * 자격 확인 때만 적으면 한 달 전에 뺀 공고가 오늘 다시 들어왔을 때 걸러짐을 보이는 이레를 넘겨, 까닭도 없이 사라진다.
  */
 export function 판만들기(cards, { now, 못냄 = null }) {
   const 오늘 = 서울날(now);
   const 판단전 = [], 판단함 = [], 걸러짐 = [], 지남 = [];
   for (const 원본 of cards) {
     const 막힘 = 못냄 && 원본.section === 'contest' && !원본.decision && !['filtered', 'expired'].includes(원본.screen?.status) ? 못냄찾기(못냄, 원본.title) : null;
-    const c = 막힘 ? { ...원본, screen: { status: 'filtered', reason: 막힘.reason, by: '자격 확인', at: 막힘.at } } : 원본;
+    const c = 막힘 ? { ...원본, screen: { status: 'filtered', reason: 막힘.reason, by: '자격 확인',
+      at: new Date(Math.max(...[막힘.at, 원본.screen?.at, 원본.firstSeenAt].map(시각))).toISOString() } } : 원본;
     const st = c.screen?.status || 'pending';
     if (c.decision) 판단함.push(c);
     else if (st === 'filtered') { if (now - 시각(c.screen.at) <= 판한도.filteredDays * 하루) 걸러짐.push(c); }

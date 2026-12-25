@@ -24,6 +24,7 @@ const { atomicJson } = require('./backup-primitives.cjs');
 const { 주소, 사이트, 모음사이트, 본문 } = require('./grok-contests.cjs');
 
 const 판정파일 = '자격판정.json';
+const 수동파일 = '자격판정_수동.json'; // 자동화 서버에만 있다. PC에서 사람이 넣은 판정을 장부와 함께 받아 둔다(서버자동화/lib/작업.mjs 장부받기)
 const 조건파일 = '신청자조건.json';
 const 다시확인일 = 7;
 const model = 'gemini-4-carbon';
@@ -46,13 +47,16 @@ function 조건읽기(folder) {
 }
 
 function 판정읽기(folder) {
-  const file = path.join(folder, 판정파일);
-  if (!fs.existsSync(file)) return { schema: 'synk-contest-eligibility-v1', items: {} };
-  const value = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
-  if (value.schema !== 'synk-contest-eligibility-v1' || typeof value.items !== 'object' || !value.items) {
-    throw Error('자격판정.json의 형식이 맞지 않습니다.');
-  }
-  return value;
+  const 읽기 = (이름) => {
+    const file = path.join(folder, 이름);
+    if (!fs.existsSync(file)) return { schema: 'synk-contest-eligibility-v1', items: {} };
+    const value = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    if (value.schema !== 'synk-contest-eligibility-v1' || typeof value.items !== 'object' || !value.items) throw Error(`${이름}의 형식이 맞지 않습니다.`);
+    return value;
+  };
+  const 판정 = 읽기(판정파일);
+  Object.assign(판정.items, 읽기(수동파일).items);
+  return 판정;
 }
 
 function 판정저장(folder, 판정) { atomicJson(path.join(folder, 판정파일), 판정); }

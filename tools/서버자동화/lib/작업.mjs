@@ -632,14 +632,18 @@ export function 못냄목록(판정) {
 }
 
 function 못냄내보내기(c) {
-  const 판정 = JSON읽기(path.join(c.p.contest, '자격판정.json'), null);
+  const [판정, 수동] = ['자격판정.json', 수동판정파일].map((n) => JSON읽기(path.join(c.p.contest, n), null));
   if (!판정) return;
-  원자JSON(path.join(c.p.contestShare, '자격안됨.json'), { schema: 'synk-contest-ineligible/v1', generatedAt: new Date(c.now()).toISOString(), items: 못냄목록(판정) }, 0o640);
+  원자JSON(path.join(c.p.contestShare, '자격안됨.json'), { schema: 'synk-contest-ineligible/v1', generatedAt: new Date(c.now()).toISOString(), items: 못냄목록({ items: { ...판정.items, ...수동?.items } }) }, 0o640);
 }
+
+const 수동판정파일 = '자격판정_수동.json'; // 읽을 때 자격판정.json 위에 얹는다(tools/lib/contest-eligibility.cjs 판정읽기)
+const 접수순위 = (단계) => ['24시간', '6시간', '2시간'].indexOf(단계);
 
 /**
  * PC가 올려 둔 신청 장부(inbox-pc/신청현황.json)를 contest/로 옮긴다 → 지금 쓰는 장부의 지문 | null(받은 것이 없거나 꼴이 틀림).
- * 설치할 때 넣은 장부는 그날에 멈춰, 이미 낸 공모까지 급하다고 알렸다(2026-12-25). 접수 준비가 끝났다는 PC의 기록(ready)도 함께 온다.
+ * 설치할 때 넣은 장부는 그날에 멈춰, 이미 낸 공모까지 급하다고 알렸다(2026-12-25). PC에만 있는 두 가지도 함께 온다. 접수(준비가 끝났다는 기록과
+ * 서버가 멈춘 동안 PC가 대신 알린 단계), 그리고 사람이 직접 넣은 자격 판정(수동)이다.
  */
 function 장부받기(c) {
   let 글;
@@ -658,20 +662,32 @@ function 장부받기(c) {
   const 상태자리 = path.join(c.p.contest, '멈춤감시.json');
   const 상태 = JSON읽기(상태자리, null) || { schema: 'synk-contest-stall-v1', sessions: {} };
   let 바뀜 = false;
-  for (const [id, 때] of Object.entries(짐.ready && typeof 짐.ready === 'object' ? 짐.ready : {})) {
-    if (!Number.isFinite(Date.parse(때))) continue;
-    const 칸 = (상태.sessions ||= {})[`접수:${id}`] ||= {};
-    if (!칸.준비끝) { 칸.준비끝 = 때; 바뀜 = true; }
+  for (const [id, 온것] of Object.entries(짐.접수 || {})) {
+    const 앞 = 상태.sessions?.[`접수:${id}`] || {};
+    const 더할 = {
+      ...(!앞.준비끝 && Number.isFinite(Date.parse(온것?.준비끝)) && { 준비끝: 온것.준비끝 }),
+      ...(접수순위(온것?.알린단계) > 접수순위(앞.알린단계) && { 알린단계: 온것.알린단계, 알린때: 온것.알린때 }),
+    };
+    if (Object.keys(더할).length) { (상태.sessions ||= {})[`접수:${id}`] = { ...앞, ...더할 }; 바뀜 = true; }
   }
   if (바뀜) 원자JSON(상태자리, 상태, 0o640);
+  const 수동자리 = path.join(c.p.contest, 수동판정파일);
+  const 수동 = 짐.수동 && typeof 짐.수동 === 'object' ? 짐.수동 : {};
+  if (JSON.stringify(JSON읽기(수동자리, null)?.items || {}) !== JSON.stringify(수동)) 원자JSON(수동자리, { schema: 'synk-contest-eligibility-v1', items: 수동 }, 0o640);
   return crypto.createHash('sha256').update(글).digest('hex');
 }
 
-/** 서버가 알린 단계와 지금 쓰는 장부의 지문을 PC에 넘긴다. 이 기록이 세 시간 넘게 묵으면 PC가 대신 알린다(tools/공모멈춤감시.js 서버기록). */
-function 알린기록내보내기(c, ledger) {
+/**
+ * 서버가 알린 단계와 지금 쓰는 장부의 지문을 PC에 넘긴다. 이 기록의 시각(at)이 세 시간 넘게 묵으면 접수 마감은 PC가 대신 알린다(tools/공모멈춤감시.js
+ * 서버기록). 그래서 다 보내지 못한 회차는 시각을 새로 적지 않는다. 다만 일부는 나갔을 수 있어, 알린 단계는 그때도 넘긴다.
+ */
+function 알린기록내보내기(c, ledger, 다보냄) {
+  const 자리 = path.join(c.p.exports, 'contest', '멈춤감시.json');
+  const at = 다보냄 ? new Date(c.now()).toISOString() : JSON읽기(자리, null)?.at;
+  if (!at) return;
   const 상태 = JSON읽기(path.join(c.p.contest, '멈춤감시.json'), null);
   const sessions = Object.fromEntries(Object.entries(상태?.sessions || {}).filter(([k]) => /^(급한공고|접수):|^급한공고통$/.test(k)));
-  원자JSON(path.join(c.p.exports, 'contest', '멈춤감시.json'), { schema: 'synk-contest-alerted/v1', at: new Date(c.now()).toISOString(), ledger, sessions }, 0o640);
+  원자JSON(자리, { schema: 'synk-contest-alerted/v1', at, ledger, sessions }, 0o640);
 }
 
 async function contestAlert(c) {
@@ -683,8 +699,7 @@ async function contestAlert(c) {
     env: { SYNK_TELEGRAM_ENV: 자격(c, 'telegram.env'), SYNK_HERMES_HOME: 헤르메스없음(c) }, timeoutMs: 8 * 60_000,
   });
   const exported = 자격내보내기(c);
-  // 보내지 못한 회차는 기록의 시각을 새로 적지 않는다. 그런 회차가 세 시간 이어지면 PC가 맡는다.
-  if (r.code === 0) 알린기록내보내기(c, 장부);
+  알린기록내보내기(c, 장부, r.code === 0);
   if (r.code === 0 && 장부오류) return 실패로(r, `신청 장부를 맞추지 못했다: ${장부오류}`, { reports: m });
   return 결과로(r, { reports: m, exported, ledger: 장부 ? 장부.slice(0, 12) : null });
 }
