@@ -477,6 +477,11 @@ test('답장 보내기 창은 넘겨받은 확인할 것과 함께 답하는 다
   assert.match(full, /<input type="checkbox" name="together" checked><span>이 답장으로 이 분의 다른 문의 2건에도 답했어요\. 함께 답변 완료로 바꿀게요<\/span>/);
   assert.match(full, /<input type="checkbox" name="confirmSend" required>/, '실제로 보낸다는 확인은 늘 직접 고른다');
   for (const given of [{}, { checks: [], together: [] }, { checks: '글', together: 2 }]) assert.doesNotMatch(open(given), /확인할 것|name="together"/, JSON.stringify(given));
+  // 글을 고치는 사이 답이 먼저 나갔으면 한 통이 더 나간다고 알리고, 보낸다는 확인도 그렇게 적는다
+  const answered = open({ row: { ...row, status: 'replied' } });
+  assert.match(answered, /<strong>이미 답한 문의예요<\/strong><p>지금 보내면 이 분께 메일이 한 통 더 나가요\.<\/p>/);assert.match(answered, /메일을 한 통 더 보낼게요/);
+  assert.match(open({ row: { ...row, status: 'closed' } }), /이미 종결한 문의예요/);
+  for (const status of ['new', 'reviewing', undefined]) assert.doesNotMatch(open({ row: { ...row, status } }), /이미|한 통 더/);
   // 창을 열 때 받은 카드와 문의 목록을 폼에 적어 두었다가 보낼 때 그대로 돌려준다
   const given = / data-given="([^"]*)"/.exec(full)[1].replaceAll('&quot;', '"');
   const send = async (together, more = {}) => {
@@ -524,7 +529,24 @@ test('답장 보내기 창은 넘겨받은 확인할 것과 함께 답하는 다
   const again = open({ checks: ['80만원'] });
   assert.match(again, KEPT);assert.equal(textOf(again), '고친 &lt;글&gt;');assert.match(again, /name="subject"[^>]*value="\[SYNK\] 고친 제목"/);assert.match(again, /확인할 것/);
   // 처음 글이 바뀌었거나 다른 문의면 새 글로 연다. 다른 분이 들어와도 앞사람의 글을 보이지 않는다
-  assert.equal(textOf(open({ body: '다시 쓴 초안' })), '다시 쓴 초안');
+  const olderOf = html => [...html.matchAll(/<div class="crm-send-older-text">([^<]*)<\/div>/g)].map(m => m[1]);
+  const renewed = open({ body: '다시 쓴 초안' });
+  assert.equal(textOf(renewed), '다시 쓴 초안');
+  // 앞서 고치던 글은 새 글을 고쳐도 덮이지 않고 창 안에 따로 남는다. 같은 분의 다른 문의와 묶인 새 초안에도 보인다
+  assert.deepEqual(olderOf(renewed), ['고친 &lt;글&gt;']);
+  type('body', '새 글도 고침');
+  const both = open({ body: '다시 쓴 초안' });
+  assert.deepEqual([textOf(both), olderOf(both)], ['새 글도 고침', ['고친 &lt;글&gt;']]);
+  assert.deepEqual(olderOf(open({ row: { ...row, id: 'inq-10' }, body: '묶은 초안', together: [{ id: 'inq-7', revision: 4 }] })).length, 2);
+  // 이어 쓰면 두 글이 자리만 바꾸고, 지우면 그 글만 사라진다
+  open({ body: '다시 쓴 초안' });fields.body.value = '새 글도 고침';
+  const older = async (crmAction, text) => { const box = { remove() {}, querySelector: () => ({ textContent: text }) }, press = { hasAttribute: () => false, dataset: { crmAction }, closest: selector => selector === 'form' ? editing : selector === '.crm-send-older' ? box : press };
+    for (const fn of listeners.click || []) await fn({ target: press, preventDefault() {} }); return modals.at(-1).body; };
+  const swapped = await older('inquiry-send-older-use', '고친 <글>');
+  assert.deepEqual([textOf(swapped), olderOf(swapped)], ['고친 &lt;글&gt;', ['새 글도 고침']]);assert.match(swapped, KEPT);
+  await older('inquiry-send-older-drop', '새 글도 고침');
+  assert.deepEqual(olderOf(open({ body: '다시 쓴 초안' })), []);
+  type('body', '다시 쓴 초안');open({});type('body', '고친 <글>');type('subject', '[SYNK] 고친 제목');
   assert.doesNotMatch(open({ row: { ...row, id: 'inq-8' } }), KEPT);
   const me = context.state.user;context.state.user = { ...me, id: 'someone-else' };
   assert.doesNotMatch(open({}), KEPT);

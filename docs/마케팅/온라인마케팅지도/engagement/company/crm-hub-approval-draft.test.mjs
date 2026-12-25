@@ -383,6 +383,17 @@ test('보내기 창을 열어 둔 사이 함께 답할 문의 하나가 끝났�
   assert.equal((await f.shown(item)).sentByHand, true);
 });
 
+test('보내기 창을 열어 둔 사이 함께 답할 문의에 자동 답장이 나갔으면 같은 손님께 한 통을 더 보내지 않는다', async t => {
+  const f = await fixture(t, { relay: true });
+  await f.receive(...TWO);
+  const { item } = await f.card();
+  await f.sync(item);
+  const opened = (await f.open(item)).data, other = await f.row(opened.together[0].id);
+  assert.equal((await f.send(other, { body: DRAFT.body, expectSent: { [other.id]: null, [opened.inquiry.id]: null } })).status, 200, '시험 전제: PC가 다른 문의에 먼저 답했다');
+  const { status, data } = await f.answer(opened);
+  assert.deepEqual([status, data.code, f.mails.length], [409, 'SYNK_INQUIRY_SENT_MEANWHILE', 1]);
+});
+
 test('창이 돌려주는 카드와 문의 목록의 꼴이 틀리면 보내지 않고, 제목과 글은 메일 중계가 받는 꼴로 맞춰 보낸다', async t => {
   const f = await fixture(t, { relay: true });
   await f.receive(TWO[0]);
@@ -395,7 +406,7 @@ test('창이 돌려주는 카드와 문의 목록의 꼴이 틀리면 보내지 
   assert.deepEqual([long.status, long.data.error || long.data.message], [400, '답장 글은 4,000자 안으로 줄여 주세요.']);
   assert.deepEqual([title.status, title.data.error || title.data.message], [400, '메일 제목은 150자 안으로 줄여 주세요.']);
   assert.equal(f.mails.length, 0);
-  assert.equal((await f.send(row, { subject: '직원 교육 비용 안내드려요', body: '안녕하세요.\r\n\r\n인원\t열 명\r\n값\t75만원\r\n\r\nSYNK 드림' })).status, 200);
+  assert.equal((await f.send(row, { subject: '직원 교육 비용 안내드려요', body: '안녕하세요.\r\n\r\n인원\t열 명\v값\t75만원\u2029\u2028SYNK 드림' })).status, 200);
   assert.deepEqual([f.mails[0].subject, f.mails[0].body], ['[SYNK] 직원 교육 비용 안내드려요', '안녕하세요.\n\n인원 열 명\n값 75만원\n\nSYNK 드림']);
 });
 
@@ -461,6 +472,19 @@ test('메일은 나갔는데 중계의 답을 잃으면 나갔는지 물어 마�
     f.ms += 11 * 60000;
     assert.notEqual((await probe()).data.code, 'SYNK_INQUIRY_SENT_UNREADABLE', '보낸 편지함을 보고 온 담당자는 다시 보낼 수 있다');
   }
+});
+
+test('메일은 나가고 브라우저의 답만 끊겨 그대로 한 번 더 누르면 이미 나갔다고 알린다. 글을 고쳐 누른 것은 보내지 않고 새로 열게 한다', async t => {
+  const f = await fixture(t, { relay: true });
+  await f.receive(...TWO);
+  const { item } = await f.card();
+  await f.sync(item);
+  const opened = (await f.open(item)).data;
+  assert.equal((await f.answer(opened)).status, 200);
+  const { status, data } = await f.answer(opened);
+  assert.deepEqual([status, data.ok, data.message, f.mails.length], [200, true, '앞서 누르신 답장이 이미 나갔어요. 한 통 더 보내지 않았어요.', 1]);
+  const other = await f.answer(opened, { body: EDITED + ' 고맙습니다.' });
+  assert.deepEqual([other.status, f.mails.length], [409, 1]);
 });
 
 test('승인해 둔 초안도 PC가 받아 가기 전에 직접 보냈으면 다시 나가지 않게 바꾸고, PC가 받아 간 결정과 PC가 보낸 답장, 중계가 꺼진 때에는 카드를 건드리지 않는다', async t => {

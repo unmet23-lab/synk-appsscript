@@ -1703,6 +1703,16 @@ test('손으로 쓴 초안도 정해 둔 값과 견주어 미리보기에 찾은
   assert.equal(r.code, 0, r.글);
   const [카드] = 항목들(p);
   assert.match(카드.displayText, /보내기 전에 확인할 것\n- [^\n]*99만[^\n]*\n\n보낼 제목\n/);
+  // 직접 보내신 메일의 값을 되짚은 초안은 미리보기도 발송 기록을 읽어 올린 카드처럼 짚지 않고, 기록을 못 읽으면 기록 없이 견준 미리보기를 보인다
+  ws.행들.set('k0', 행('k0', { ...ws.행들.get('k1'), id: 'k0', status: 'replied', createdAt: new Date(지금 - 72 * 3_600_000).toISOString(), replyDraft: '안녕하세요.\n\n말씀하신 구성은 73만 원에 해 드리겠습니다.\n\nSYNK', draftEdited: true }));
+  ws.발송적기('k0', '[SYNK] 답변');
+  const 되짚은 = '안녕하세요.\n\n앞서 안내해 드린 73만 원으로 진행하겠습니다.\n\nSYNK';
+  assert.deepEqual(JSON.parse((await 올리기(되짚은, '--json')).글).found, []);
+  const 읽기 = ws.get;
+  ws.get = async (길, ...더) => { if (길 === '/api/crm/inquiry-meta') throw new Error('끊김'); return 읽기(길, ...더); };
+  const 못읽음 = await 올리기(되짚은, '--json');
+  assert.equal(못읽음.code, 0, 못읽음.글);
+  assert.match(JSON.parse(못읽음.글).found[0], /73만 원/);
 });
 
 test('승인함 대기 카드: 문의 글이 바뀌면 같은 묶음이라도 새로 쓰고, 버스에서 끝난 대기 카드는 나간 메일 없이 닫고 다시 쓴다', async (t) => {

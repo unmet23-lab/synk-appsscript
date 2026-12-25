@@ -390,7 +390,7 @@ const OPS_APPROVALS_QUOTE_COPY={header:'고객용 견적서',recommend:'추천 �
   replyOpen:'답장 글 고치기',reply:'답장 글',replyReset:'처음 글로 되돌리기',
   replyHelp:'금액은 위 칸에만 적어 주세요. 견적 명세는 이 글 뒤에 저절로 붙어요.',
   replyReview:'고친 답장 글이 아래처럼 나가요. 견적 명세는 바로 뒤에 이어져요.',replyDecided:'고친 답장 글로 보내요.',
-  lost:'고치시던 답장 글',lostNote:'고치시는 동안 이 견적의 초안이 새로 바뀌었어요. 쓰시던 글은 보내지 않고 여기에 남겨 두었어요.',lostCopy:'글 복사',lostClose:'지우기',
+  lost:'고치시던 답장 글',lostNote:'고치시는 동안 이 견적이 바뀌었어요. 쓰시던 글은 보내지 않고 여기에 남겨 두었어요.',lostCopy:'글 복사',lostClose:'지우기',
   recallNotice:'회수는 PC가 받기 전까지만 가능해요.',recallSuccess:'승인을 회수했어요. 금액과 내용을 다시 수정할 수 있어요.',recallUnavailable:'PC가 이미 받아 가 회수할 수 없어요.'};
 const OPS_APPROVALS_QUOTE_MAX=999999999;
 const OPS_APPROVALS_QUOTE_FILE='SYNK-Quote.pdf';
@@ -442,19 +442,34 @@ function oaQuoteDraft(item,amounts,reply){
   opsApprovals.quotes.set(item.id,draft);
   return draft;
 }
+const oaSameText=(a,b)=>[a,b].map(text=>String(text??'').normalize('NFC').replace(/\s+/gu,' ').trim()).every((text,index,all)=>text===all[0]);
 function oaQuotePrune(){
-  for(const id of [...opsApprovals.quotes.keys()]){
+  for(const [id,draft] of [...opsApprovals.quotes]){
+    const item=oaFindItem(id),pending=oaObj(item?.pendingDecision);
+    if(item&&oaGroup(item)==='pending')oaQuoteDraft(item);
+    // 결정은 서버에 남았는데 그 답만 끊긴 카드다. 고친 글은 그 승인에 실렸고, 보내지 않기였으면 되돌릴 때 이어 쓰게 둔다
+    else if(pending.decisionId&&oaQuoteKey(item)===draft.key&&(pending.decision==='reject'||oaSameText(pending.quoteReply||draft.base,draft.reply))){
+      opsApprovals.quotes.delete(id);
+      if(pending.decision==='reject')opsApprovals.quoteKept.set(id,draft);
+    }
+    else oaQuoteDrop(id);
+  }
+  // 보내지 않기를 누른 뒤 되돌리기 전에 새 초안이 오면 그 카드에서는 이어 쓸 수 없다. 고친 글은 새 초안이 온 때와 똑같이 남긴다
+  for(const [id,kept] of [...opsApprovals.quoteKept]){
     const item=oaFindItem(id);
-    if(item&&oaGroup(item)==='pending')oaQuoteDraft(item);else oaQuoteDrop(id);
+    if(item&&oaQuoteKey(item)!==kept?.key){opsApprovals.quoteKept.delete(id);oaQuoteLose(kept);}
   }
 }
 // 카드가 새 초안으로 바뀌거나 사라져도 고쳐 쓰던 답장 글은 목록 위에 남겨 복사해 갈 수 있게 한다. 답할 문의나 금액이 달라졌을 수 있어 새 카드에 저절로 옮기지는 않는다
 function oaQuoteDrop(id){
   const draft=opsApprovals.quotes.get(id);
   opsApprovals.quotes.delete(id);
+  oaQuoteLose(draft);
+}
+function oaQuoteLose(draft){
   if(!draft?.base||!draft.reply.trim()||draft.reply===draft.base||opsApprovals.quoteLost.includes(draft.reply))return;
   opsApprovals.quoteLost.push(draft.reply);
-  notify('견적의 초안이 새로 바뀌었어요. 고치시던 답장 글은 승인함 맨 위에 남겨 두었어요.');
+  notify('고치시던 견적이 그사이 바뀌었어요. 고치시던 답장 글은 승인함 맨 위에 남겨 두었어요.');
 }
 function oaQuoteLostHtml(){
   const copy=OPS_APPROVALS_QUOTE_COPY;
@@ -1091,7 +1106,9 @@ async function opsApprovalsCancel(item){
       // 되돌리면 정했던 금액과 고친 답장 글에서 이어서 고친다. 미리보기는 새로 받아야 한다.
       const last=recalled?null:opsApprovals.quoteKept.get(item.id),kept=last?.key===oaQuoteKey(item)?last:null;
       opsApprovals.quoteKept.delete(item.id);
-      const draft=oaQuoteDraft(item,recalled||kept?.values.map(oaQuoteParse),recalled?pending.quoteReply:kept?.reply);
+      const draft=oaQuoteDraft(item,recalled,recalled?pending.quoteReply:kept?.reply);
+      // 비워 둔 칸이 있어도 적던 글자 그대로 되살린다. 한 칸을 읽지 못한다고 다른 칸까지 추천 금액으로 돌아가지 않게 한다
+      if(draft&&kept){draft.values=kept.values.slice();draft.edited=kept.edited;}
       // 화면을 새로 연 뒤에 보내지 않기를 되돌리면 적던 금액을 몰라 추천 금액으로 시작하므로 그 카드 안에서 알린다
       if(draft&&!recalled&&!kept&&pending.decision==='reject')draft.notice=OPS_APPROVALS_QUOTE_COPY.reverted;
       opsApprovals.focus=draft?`quote-input:${item.id}:0`:`reject:${item.id}`;

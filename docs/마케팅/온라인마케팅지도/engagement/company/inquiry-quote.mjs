@@ -32,7 +32,7 @@ export function editedReply(detail,raw,suffix=''){
   if(raw===undefined)return null;
   const wrong=message=>Object.assign(new Error(message),{status:400,code:'SYNK_QUOTE_REPLY'});
   if(typeof raw!=='string')throw error();
-  const {subject,body}=shownMail(detail),text=raw.replace(/\r\n?/gu,'\n').replace(/\t/gu,' ').trim();
+  const {subject,body}=shownMail(detail),text=raw.replace(/\r\n?|[\v\f\u0085\u2028\u2029]/gu,'\n').replace(/\t/gu,' ').trim();
   if(!text)throw wrong('보낼 답장 글을 적어 주세요.');
   if(text===body)return null;
   const priced=pricedText.exec(text.normalize('NFKC'));
@@ -79,12 +79,14 @@ export function checkQuoteText(subject,body){
     !body.trim()||/[\x00-\x09\x0b-\x1f\x7f]/.test(body)||body.length>4000)throw error();
 }
 // 미리보기 전에 초안 자체에 남은 별도 가격 표현을 거른다. 숫자가 필요한 수량과 날짜는 그대로 둔다.
-// 「교육만 원하시면」, 「1:1 원어민」, 「8 won't」, 「3 рубрики」처럼 돈이 아닌 말은 지나간다.
-const won='원(?!하(?:시|는|신|실|나|면|고|던|기|지|여)|할(?!인)|한(?![도정])|해|했|어민|격|래|본|칙|고|군)';
+// 만이나 천에 이은 「원」과 수에 붙여 적은 「원」은 값이다. 띄어 적은 「원」은 「원하시면」, 「원어민」, 「원장님」, 「원서」의 첫 글자일 수 있어 그런 말이면 지나간다.
+// 「교육만 원하시면」, 「1:1만 원하시면」, 「8 won't」, 「3 рубрики」도 돈이 아니다.
+const spaced='[ \\t]+원(?!하|할(?!인|부)|한(?![도정])|해|했|어민|격|래|본|칙|고|군|서|장|데이)';
 const pricedText=new RegExp('[₩$€£₽₮¥]|(?<![A-Za-z])(?:KRW|USD|EUR|GBP|JPY|CNY|MNT|RUB)(?![A-Za-z])|'+
-  '\\d(?:[\\d,.\\u00a0 ]*\\d)?[ \\t]*(?:[만천백억]?여?[ \\t]*(?:'+won+'|달러|유로|루블|투그릭|위안|엔(?![가-힣]))|'+
-  '(?:мянган|тысяч[аи]?|thousand|US)?[ \\t]*(?:вон|төг|руб(?!ри|еж)|тугрик|доллар|евро|won\\b(?![\'’]t)|dollars?\\b|euros?\\b|rou?bles?\\b|tugriks?\\b))|'+
-  '(?<![가-힣])[일이삼사오육칠팔구십백천만억]*[백천만억]\\s*'+won,'iu');
+  '(?<!\\d:\\d*)\\d(?:[\\d,.\\u00a0 ]*\\d)?(?:[ \\t]*[십백천만억]+여?[ \\t]*원|여?원(?!어민|장|데이)|여?'+spaced+'|'+
+  '[ \\t]*[만천백억]?여?[ \\t]*(?:달러|유로|루블|투그릭|위안|엔(?![가-힣]))|'+
+  '[ \\t]*(?:мянган|тысяч[аи]?|thousand|US)?[ \\t]*(?:вон|төг|руб(?!ри|еж)|тугрик|доллар|евро|won\\b(?![\'’]t)|dollars?\\b|euros?\\b|rou?bles?\\b|tugriks?\\b))|'+
+  '(?<![가-힣])(?:일금|[몇수총약])?[일이삼사오육칠팔구십백천만억]*[백천만억](?:원(?!어민|장)|'+spaced+')','iu');
 export function checkBaseReply(subject,body){
   checkQuoteText(subject,body);
   if(pricedText.test((subject+'\n'+body).normalize('NFKC')))throw error();

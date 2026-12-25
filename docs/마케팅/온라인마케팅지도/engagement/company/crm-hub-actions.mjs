@@ -82,7 +82,7 @@ export function createCrmActions({
     return subject;
   }
   function relayBody(raw) {
-    const body = cleanText(typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').replace(/\t/g, ' ') : raw, Infinity, '답변 내용', true);
+    const body = cleanText(typeof raw === 'string' ? raw.replace(/\r\n?|[\v\f\u0085\u2028\u2029]/g, '\n').replace(/\t/g, ' ') : raw, Infinity, '답변 내용', true);
     if (body.length > 4000) throw fail('답장 글은 4,000자 안으로 줄여 주세요.');
     return body;
   }
@@ -216,23 +216,32 @@ export function createCrmActions({
   }
 
   // 중계로 보낸 답장의 발송 기록. 나갔는지 몰라 남겨 둔 표시(replyUnsure)는 이때 지운다
-  function putReceipt(id, at, subject) {
+  function putReceipt(id, at, subject, key) {
     const { replyUnsure, ...meta } = readInquiryMeta(id) || {};
-    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replySentAt: at, replyDelivery: 'relay', replySubject: subject.slice(0, 120), updatedAt: at });
+    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replySentAt: at, replyDelivery: 'relay', replySubject: subject.slice(0, 120), replyKey: key, updatedAt: at });
+  }
+  function putUnsure(id, key, subject) {
+    const { replyUnsure: before, ...meta } = readInquiryMeta(id) || {};
+    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: before?.key === key ? before.at : nowIso(), subject: subject.slice(0, 120) } });
   }
   // 중계의 답을 잃어 나갔는지 모르는 답장은 그 문의에 replyUnsure(열쇠, 때, 제목)로 남는다. 같은 글은 열쇠가 같아 다시 눌러도 한 통이지만, 다른 글이면 두 통이 될 수 있다
   // (고친 글이 나갔는지 모르는 채 승인함의 처음 초안을 승인하는 때). 그래서 이 분께 다른 글을 보내기 전에 중계에 묻는다. 나갔으면 그 문의를 답한 것으로 적고 멈추고,
   // 나가지 않았으면 표시를 지우고 보낸다. 아직 모르면 사람에게는 까닭을 알리고, PC가 보내는 답장은 중계가 꺼졌을 때처럼 나중에 다시 하게 한다(true)
   async function settleUnsure(user, lineKey, key, byHand, context) {
+    const marks = new Map();
     for (const { id, replyUnsure: unsure } of store.all(CRM_KINDS.inquiryMeta)) {
       if (!unsure || unsure.key === key) continue;
       let row = null;
       try { const got = websiteInquiries.get(user, id); row = got?.item || got; } catch { continue; /* 지운 문의 */ }
-      if (normalizeEmail(row?.email || '') !== lineKey) continue;
-      const state = await pulseMail.sentState?.(unsure.key);
+      if (normalizeEmail(row?.email || '') === lineKey) marks.set(unsure.key, [...(marks.get(unsure.key) || []), { id, row, unsure }]);
+    }
+    // 한 통으로 여러 건에 답한 견적은 그 문의마다 같은 열쇠가 남아 있다
+    for (const rows of marks.values()) {
+      const { unsure } = rows[0], state = await pulseMail.sentState?.(unsure.key);
       if (state === 'sent') {
-        putReceipt(id, unsure.at, unsure.subject);
-        if (['new', 'reviewing'].includes(row.status)) {
+        for (const { id, row } of rows) {
+          putReceipt(id, unsure.at, unsure.subject, unsure.key);
+          if (!['new', 'reviewing'].includes(row.status)) continue;
           try { websiteInquiries.update(user, id, { revision: row.revision, status: 'replied' }, context); } catch { /* 그사이 고쳐진 문의의 상태는 덮지 않는다 */ }
         }
         throw fail('앞서 누르신 답장이 이미 나갔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
@@ -243,8 +252,10 @@ export function createCrmActions({
         if (!byHand) return true;
         throw fail('앞서 누르신 답장이 나갔는지 아직 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
       }
-      const { replyUnsure, ...meta } = readInquiryMeta(id) || {};
-      store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id });
+      for (const { id } of rows) {
+        const { replyUnsure, ...meta } = readInquiryMeta(id) || {};
+        store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id });
+      }
     }
     return false;
   }
@@ -288,13 +299,26 @@ export function createCrmActions({
     if (!row) throw fail('해당 문의를 찾지 못했어요.', 404);
     const recipientEmail = normalizeEmail(row.email || '');
     // 줄을 기다린 사이 주소가 바뀌거나 지워진 문의와 번호가 바뀐 문의는 「보낼 주소 없음」(400)보다 먼저 「바뀜」(409)으로 돌려보내 보내는 쪽이 새로 읽게 한다(11회차 GPT)
-    if ((recipientEmail || 'inquiry:' + inquiryId) !== lineKey || seenRevision !== row.revision) {
+    const sameAddress = (recipientEmail || 'inquiry:' + inquiryId) === lineKey;
+    // 담당자가 답이 끊겨 그대로 한 번 더 누른 것이면 앞의 답장이 이미 나갔고, 문의 번호는 그 발송이 바꾼 것이다. 바뀐 문의라고 하면 새로 열어 또 쓰게 된다
+    const before = byHand && sameAddress && seenRevision !== row.revision ? readInquiryMeta(inquiryId) : null;
+    if (before?.replyKey === replyKey) {
+      return { ok: true, relayOff: false, sentAt: before.replySentAt, item: row, message: '앞서 누르신 답장이 이미 나갔어요. 한 통 더 보내지 않았어요.' };
+    }
+    if (!sameAddress || seenRevision !== row.revision) {
       throw fail('그사이 다른 창에서 문의 내용이 바뀌었어요. 새로 불러온 뒤 다시 보내 주세요.', 409, 'CONFLICT');
     }
     if (row.source === 'solio-app' || !recipientEmail) {
       throw fail('이 문의에는 회신할 이메일 주소가 없어 메일로 보낼 수 없어요.', 400, 'NO_EMAIL');
     }
-    if (line.relayedWhileWaiting()) {
+    // 창을 연 뒤 함께 답하는 다른 문의에 답장 메일이 나갔으면(자동 답장) 한 통을 더 보내지 않는다. 상태만 손으로 바꾼 문의는 그대로 두고 보낸다
+    const sentMeanwhile = ({ id, revision }) => {
+      try {
+        const got = websiteInquiries.get(user, id), other = got?.item || got;
+        return other?.status === 'replied' && other.revision !== revision && replySentMs(id) !== null;
+      } catch { return false; /* 지운 문의 */ }
+    };
+    if (line.relayedWhileWaiting() || (byHand && (input.together || []).some(sentMeanwhile))) {
       throw fail('그사이 이 분께 다른 답장 메일을 보냈거나 보내는 중이었어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
     }
     checkExpectSent(input.expectSent);
@@ -330,7 +354,11 @@ export function createCrmActions({
         });
         return {ok:false,relayOff:true};
       }
-      if(prepared&&(verdict?.kind!=='sent'||verdict.code==='duplicate'))throw fail('발송 여부를 확인하기 전에는 다시 보내지 않습니다.',502,'SYNK_QUOTE_UNCONFIRMED');
+      if(prepared&&(verdict?.kind!=='sent'||verdict.code==='duplicate')){
+        // PC는 나갔는지 모르는 견적을 다시 보내지 않는다. 담당자가 이 문의에 직접 답할 때 중계에 먼저 물어 두 통이 되지 않게 표시를 남긴다
+        for(const id of input.quoteApproval.rowIds)putUnsure(id,key,subject);
+        throw fail('발송 여부를 확인하기 전에는 다시 보내지 않습니다.',502,'SYNK_QUOTE_UNCONFIRMED');
+      }
     } finally {
       // 중계가 꺼져 있던 경우만 빼고 중계에 닿았을 수 있는 보내기는 모두 센다. 이 줄에서 기다리던 다음 보내기가 이것을 보고 보내지 않는다
       if (verdict?.kind !== 'off') line.markRelayed();
@@ -346,8 +374,7 @@ export function createCrmActions({
     // 답을 잃었으면 이미 나갔는지 중계에 한 번 묻는다. 그래도 모르면 표시를 남기고 같은 글로만 다시 보내게 한다
     const unsure = !['sent', 'duplicate'].includes(verdict?.kind) && mailOutcome(verdict) === 'maybe';
     if (unsure && await pulseMail.sentState?.(key) !== 'sent') {
-      const { replyUnsure: before, ...meta } = readInquiryMeta(inquiryId) || {};
-      store.put(CRM_KINDS.inquiryMeta, inquiryId, { ...meta, id: inquiryId, replyUnsure: { key, at: before?.key === key ? before.at : nowIso(), subject: subject.slice(0, 120) } });
+      putUnsure(inquiryId, key, subject);
       throw fail(verdict?.kind === 'unknown' ? '메일을 보내던 중 끊겨 나갔는지 알 수 없어요. 회사 메일의 보낸 편지함을 확인해 주세요. 나가지 않았으면 10분 뒤에 글을 조금 고쳐 다시 보내 주세요.'
         : '메일이 나갔는지 확인하지 못했어요. 글을 고치지 말고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.', 502, 'MAIL_SEND_UNCONFIRMED');
     }
@@ -357,7 +384,7 @@ export function createCrmActions({
         : '메일 중계 전송에 실패했어요. 잠시 후 다시 시도하거나 직접 메일 앱으로 보내 주세요.', 502, 'MAIL_SEND_FAILED');
     }
     const sentAt = nowIso();
-    const receipt = id => putReceipt(id, sentAt, subject);
+    const receipt = id => putReceipt(id, sentAt, subject, key);
     if(prepared){
       // 한 통이 덮는 개별 문의에 모두 같은 발송 증거를 남긴다. 상태 수정과 달리 PC가 끊겨도 이 기록은 남는다.
       store.transaction(()=>{

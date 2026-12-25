@@ -15,7 +15,7 @@ import {quoteOutput} from './inquiry-quote-pdf.mjs';
 const subject='[SYNK] 요청하신 견적',body='안녕하세요.\n문의하신 내용을 확인했습니다.',email='inquiry@example.test';
 const lines=[{kind:'name',qty:2,minutes:0,people:0,amount:1234},{kind:'hotel',qty:0,minutes:75,people:8,amount:56780}];
 const base='iq3:'+'e'.repeat(40);
-function fixture(t,{lang='ko',onSend,only=false,existing=null}={}){
+function fixture(t,{lang='ko',onSend,only=false,existing=null,sentState}={}){
   const folder=existing?null:mkdtempSync(join(tmpdir(),'synk-quote-approval-'));
   const store=existing||new Store(folder);
   if(!existing)t.after(()=>{store.close();rmSync(folder,{recursive:true,force:true});});
@@ -40,7 +40,7 @@ function fixture(t,{lang='ko',onSend,only=false,existing=null}={}){
   scope.websiteInquiries=inquiries;
   const crm=createCrmHubService({store,websiteInquiries:inquiries,pulseMail:{active:()=>true,sendDirect:async mail=>{
     sent.push(mail);return onSend?onSend(mail):{kind:'sent'};
-  }}});
+  },...(sentState?{sentState}:{})}});
   const make=decisionId=>({subject,body,revision:1,confirmSend:true,
     expectRevisions:Object.fromEntries(rows.map(r=>[r.id,r.revision])),expectSent:Object.fromEntries(rows.map(r=>[r.id,null])),
     quoteApproval:{decisionId,fingerprint,rowIds:rows.map(r=>r.id)}});
@@ -51,7 +51,7 @@ function fixture(t,{lang='ko',onSend,only=false,existing=null}={}){
     sync({ackIds:[decisionId],pullDecisions:false});
     return {out,input:make(decisionId)};
   };
-  return {scope,tick:ms=>{offset+=ms;},board,store,user,pc,rows,q,item,id,fingerprint,preview,decide,sync,sent,make,send,prepare};
+  return {scope,crm,tick:ms=>{offset+=ms;},board,store,user,pc,rows,q,item,id,fingerprint,preview,decide,sync,sent,make,send,prepare};
 }
 
 test('승인액은 소유자가 미리 본 명세와 같은 경우에만 저장한다. 취소와 거절에는 발송 권한이 없다',async t=>{
@@ -196,8 +196,8 @@ test('고친 견적 답장은 견적서와 같은 말이어야 하고, 어느 �
 });
 test('답장 글에서 돈을 적은 말만 막고, 돈이 아닌 「만」과 「원」, 숫자, 전화번호는 지나간다',()=>{
   for(const money of ['1억 원','천 원만 더 내시면 됩니다','10만여 원','3만 원 할인해 드려요','오천 원','10,000엔','100위안','30 thousand won','100 US dollars','£100','50USD','KRW15000',
-    '30 000 вон','30 тысяч вон','100 долларов','30 мянган төгрөг'])assert.throws(()=>checkBaseReply(subject,body+'\n'+money),undefined,money);
-  for(const plain of ['교육만 원하시면 말씀해 주세요.','토요일만 원하셔도 괜찮아요.','1:1 원어민 수업이에요.','1:1 원격 수업이에요.','2명 원장님이 함께 들으세요.','10시 원래 시간에 시작해요.',
+    '30 000 вон','30 тысяч вон','100 долларов','30 мянган төгрөг','10만원하고 5만원','8만원하는 상품','30만원할부','80만원고정','수십만 원','몇십만 원','일금오십만원정','10만 원하고 5만 원','1:1 수업은 80만 원','금액:80만 원','500원하는'])assert.throws(()=>checkBaseReply(subject,body+'\n'+money),undefined,money);
+  for(const plain of ['교육만 원하시면 말씀해 주세요.','토요일만 원하셔도 괜찮아요.','1:1 원어민 수업이에요.','1:1 원격 수업이에요.','2명 원장님이 함께 들으세요.','10시 원래 시간에 시작해요.','이천 원장님께 전해 주세요.','1:1 원장님 면담이에요.','1:1 원데이 수업이에요.','2027 원서 접수예요.','1:1만 원하시면 말씀해 주세요.','오후 3:30만 원하시면 말씀해 주세요.',
     '010-1234-5678 원하시는 시간에 전화 주세요.',"The team of 8 won't need extra time.",'3 рубрики'])assert.doesNotThrow(()=>checkBaseReply(subject,body+'\n'+plain),plain);
 });
 test('기본값 그대로 승인한 영어 단일 견적과 중계 대기 후 재개',async t=>{
@@ -243,6 +243,15 @@ test('전송 결과 불명은 재실행하지 않는다',async t=>{
   await assert.rejects(f.send(input));
   await assert.rejects(f.send(input));
   assert.equal(f.sent.length,1);
+});
+test('견적이 나갔는지 모르는 문의에 직접 답하면 중계에 먼저 묻고, 이미 나갔으면 그 견적이 답한 문의를 모두 답변 완료로 적는다',async t=>{
+  for(const [state,mails,statuses] of [['sent',1,['replied','replied']],['sending',1,['new','reviewing']],['',1,['new','reviewing']],['none',2,['replied','reviewing']]]){
+    const asked=[],f=fixture(t,{onSend:mail=>({kind:mail.quotePdf?'unknown':'sent'}),sentState:async key=>{asked.push(key);return state;}}),{input}=await f.prepare([1,2]);
+    await assert.rejects(f.send(input),{code:'SYNK_QUOTE_UNCONFIRMED'});
+    const direct=f.crm.sendInquiryReply(f.user,'a',{subject:'[SYNK] 문의 답변드립니다',body:'안녕하세요. 이름 선물은 이번 주에 준비해 드릴게요.',revision:f.rows[0].revision,confirmSend:true});
+    if(state==='none')assert.equal((await direct).ok,true);else await assert.rejects(direct,{status:409});
+    assert.deepEqual([f.sent.length,asked.length,...f.rows.map(r=>r.status)],[mails,1,...statuses],state||'묻지 못한 때');
+  }
 });
 test('확정 미발송 외에는 겹친 시도가 새 전송을 시작할 수 없다',async t=>{
   for(const [v,retry] of [[{kind:'failed'},true],[{kind:'off'},true],[{kind:'duplicate'},false],[{kind:'sent',code:'duplicate'},false],[null,false]]){
