@@ -4,7 +4,8 @@ Windows와 Mac에 까는 SYNK 플랫폼 앱의 Electron 코드다. 솔리오도 
 
 | 알고 싶은 것 | 원문 |
 |---|---|
-| 앱과 계정이 이어지는 방식, 지금 나간 판 | [플랫폼 계정·연결 설계](../docs/SYNK_플랫폼_계정과_연결_설계.md) |
+| 앱과 계정이 이어지는 방식 | [플랫폼 계정·연결 설계](../docs/SYNK_플랫폼_계정과_연결_설계.md) |
+| 지금 손님에게 나간 판 | `https://synk.im/desktop/releases/preview.json`의 `version` |
 | 설치와 자동 업데이트, 같은 판을 다시 만드는 법 | [LIFECYCLE](LIFECYCLE.md#platform-release-reproduction) |
 | 판을 내는 `pc-release` 가지와 빌드 흐름 | [현장 노트](../docs/현장노트/배포_공개.md#pc-release-branch-20261218) |
 | 로그인과 인증 브리지 | [AUTH](AUTH.md) |

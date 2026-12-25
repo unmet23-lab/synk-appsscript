@@ -1407,6 +1407,8 @@ function createDesktopSolioDesign({userData, getAuthState, getByokApp = () => nu
   }
   const api = {
     snapshot,
+    // 시안, 브랜드, 묶음 문구를 만드는 동안 앱을 저절로 끄지 않게 본체가 묻는다(main.cjs officeAtWork)
+    isBusy: () => busy.size > 0 || !!brand.isBusy?.() || !!pack.isBusy?.(),
     generate: (input = {}) => asMember(async (who, isCurrent) => {
       const {format, brief = '', useCanon = true, useBrand = true, useRefs = true, slopCheck = true, includeImages = false, provider = null} = input;
       if (!E.FORMATS.includes(format) || typeof brief !== 'string' || brief.length > 2000 || ![useCanon, useBrand, useRefs, slopCheck, includeImages].every(isBool)

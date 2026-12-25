@@ -38,12 +38,15 @@
 
 ```js
 // experiences/synk-beat/game.mjs
-export async function mount(el, { deck, skin, lang, calm, mute, best, onEnd, onLeave }) { return { pause(), resume(), leave() }; }
+export async function mount(el, { deck, skin, lang, calm, mute, best, onward, onEnd, onLeave }) { return { pause(), resume(), leave() }; }
 ```
 
-- `deck` 말 묶음. 꼴은 [`deck.mjs`](deck.mjs)의 `check`가 지킨다. 본보기는 [`decks/`](decks/)에 있고 두 앱의 실제 원고와 녹음에서 뽑았다(`node experiences/synk-games/make.mjs`).
+- `deck` 말 묶음. 꼴은 [`deck.mjs`](deck.mjs)의 `check`가 지킨다. 본보기는 [`decks/`](decks/)에 있고 두 앱의 실제 원고와 녹음에서 뽑았다(`node experiences/synk-games/make.mjs`). 앱은 배운 말과 그 게임이 묻는 말을 함께 담아 건넨다. 게임은 묶음에 있는 말이면 배운 말이든 처음 만나는 말이든 모두 결과에 적는다.
 - `skin` `'hangul'`이나 `'level'`. `lang` `'mn'`, `'en'`, `'ko'`. 화면의 도움말은 몽골어와 영어가 먼저고 한국어도 갖춘다.
 - `calm` 움직임 줄이기, `mute` 소리 끔. `best` 지난번에 남긴 것(아래 `keep`).
+- `onward` 하루 공부 가운데 게임을 앉혔을 때 앱이 건네는 말이다(`'계속'`, `'Keep going'`, `'Үргэлжлүүлэх'`). 있으면 끝 화면의 큰 단추가 이 말을 달고, 누르면 `leave()`로 나가 다음 공부로 이어진다. 다시 하기는 그 곁의 작은 글 단추로 내려간다. 없으면(놀러 왔을 때) 지금처럼 다시 하기가 크다.
+- `mount`는 첫 그림이 다 그려진 뒤에 끝난다. 앱은 고른 그림을 노랗게 채우며 기다리다가 끝나는 순간 게임을 보인다. 그래서 까만 화면이나 불러오는 표시를 따로 두지 않고, 첫 그림에 없어도 되는 것(뒤에 올 손님, 뒤에 날 소리)은 `mount`가 끝난 뒤에 마저 받는다. 휴대폰(20Mbps, 4배 느리게)에서 4초 안에 서는 것이 바닥선이다.
+- `leave()`는 소리와 그림판과 듣개를 모두 놓아준다. 앱은 같은 자리에서 게임을 몇 번이고 다시 앉힌다.
 - 혼자 열 때의 주소는 `index.html?deck=level-u13&skin=level&lang=mn`.
 
 끝나면 `onEnd(result)`를 한 번 부른다.
@@ -58,7 +61,9 @@ export async function mount(el, { deck, skin, lang, calm, mute, best, onEnd, onL
 
 - **`items`에는 말을 몰랐다면 할 수 없었던 순간만 적는다.** 박자만 맞춘 노트, 손으로 피한 장애물은 적지 않는다. 이 기록이 앱의 되살리기에 그대로 들어가서, 게임 한 판이 복습 한 덩이의 몫을 한다. 놀이가 덤이 아니라 공부의 한 자리가 되는 까닭이다.
 - `first`는 처음 답이었는지다. 다시 들었거나 뜻을 본 뒤면 `false`다.
+- 앱은 결과를 말마다 셋으로 읽는다. 처음 답에서 스스로 알아들었으면(`right`와 `first`가 모두 `true`) 익은 말, `right: false`가 있으면 놓친 말(다음 되살리기에 다시 나온다), `right: true, first: false`뿐이면 도움을 받아 알아들은 말이다. 도움을 받은 말은 놓친 말로 세지 않는다.
 - 앱은 약한 말부터 `deck.weak`에 담아 준다. 게임은 그 말을 먼저, 더 자주 낸다.
+- `deck.known`은 앱에서 이미 배운 말의 id들이다. 이 말은 게임에서 처음 나와도 뜻부터 보여 주지 않는다. 먼저 듣고 해 보게 하고, 머뭇거리거나 놓치면 그때 돕는다. 여기에 없는 말만 뜻을 바로 알려 준다. 첫 판에서 하는 법(어디로 미는지, 언제 누르는지)을 가르치는 것은 도움으로 치지 않는다.
 
 ## 놀이의 기준
 

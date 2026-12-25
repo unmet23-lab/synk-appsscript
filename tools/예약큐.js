@@ -1161,7 +1161,7 @@ function accountTable(accounts) {
   };
   const rows = Object.entries(accounts).map(([key, a]) => {
     const routeKey = a.postRoute ? ROUTE_OF[a.postRoute] : null;
-    // 원장에 예약 경로(postRoute)가 적힌 계정은 그 길을 보인다 — lab-instagram은 작업실 여섯 계정에 들지만 실제로는 Business Suite로 건다(11-10 조사)
+    // 원장에 예약 경로(postRoute)가 적힌 계정은 그 길을 보인다
     const [route, ahead] = (routeKey && ROUTE[routeKey]) || (WORKSPACE_PUBLISH.has(key) ? ROUTE.workspace : (ROUTE[a.platform] || ['—', '—']));
     const handle = String(a.handle || a.expectedHandle || '').replace(/\|/g, '/');
     if (a.dailyLine) return { key, order: 0, cells: [key, handle, what(key, a), route, ahead, readiness(a)] };

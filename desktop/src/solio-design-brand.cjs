@@ -350,7 +350,7 @@ function createDesignBrand({root, llm, userData, now = Date.now} = {}) {
     const kit = (await readList(who)).activeKit;
     return kit ? {...kit, fonts: kit.typography || kit.fonts || null} : null;
   }
-  return {snapshot, generate, confirm, importOffice, activeKit};
+  return {snapshot, generate, confirm, importOffice, activeKit, isBusy: () => runningMembers.size > 0};
 }
 
 module.exports = {createDesignBrand, aboutFromCanon, applyCustom, reviveKit, scrubAbout, overridesOf, MAX_KITS};

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { 글만, 코드뺌, 자리들, 절 } = require('../tools/lib/문서자리.js');
 
 const 뿌리 = path.join(__dirname, '..');
 const git = (인자, input) => execFileSync('git', 인자, { cwd: 뿌리, input, maxBuffer: 1 << 28, windowsHide: true });
@@ -32,26 +33,6 @@ function 읽기(파일) {
     글.set(파일, fs.existsSync(디스크) ? fs.readFileSync(디스크, 'utf8') : git(['show', ':' + 파일]).toString('utf8'));
   }
   return 글.get(파일);
-}
-
-const 빈칸으로 = m => m.replace(/[^\n]/g, ' ');
-/** 줄 수를 지킨 채 코드 울타리와 주석을 지운다. 울타리는 인용문과 목록 안에서도 열린다. 목록 안쪽은 네 칸을 들여 써도 글이라, 들여 쓴 코드로 보지 않는다. */
-const 글만 = 본문 => 본문.replace(/\r\n/g, '\n').replace(/^(?:[ >]|[-*+] |\d+[.)] )*(`{3,}|~{3,}).*\n(?:.*\n)*?[ >]*\1[`~]* *$/gm, 빈칸으로).replace(/<!--[\s\S]*?-->/g, 빈칸으로);
-const 코드뺌 = 글 => 글.replace(/(`+)([^\n]*?)\1/g, 빈칸으로);
-
-/** GitHub가 만드는 자리 이름들. 제목은 소문자로 바꿔 기호를 빼고 빈칸을 -로 잇는다. 같은 제목이 또 나오면 -1, -2가 붙는다. */
-function 자리들(본문) {
-  const 자리 = new Set([...코드뺌(글만(본문)).matchAll(/\b(?:id|name)="([^"]+)"/g)].map(m => m[1]));
-  const 센 = new Map();
-  for (const 줄 of 글만(본문).split('\n')) {
-    if (!/^ {0,3}#{1,6}\s/.test(줄)) continue;
-    const 이름 = 줄.replace(/^ *#+\s+/, '').replace(/\s*#*\s*$/, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`[^`]*`|<[^>]+>/g, m => m[0] === '`' ? m : '')
-      .trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '').replace(/\s/g, '-');
-    const 몇째 = 센.get(이름) || 0;
-    센.set(이름, 몇째 + 1);
-    자리.add(몇째 ? `${이름}-${몇째}` : 이름);
-  }
-  return 자리;
 }
 
 const 링크꼴 = /\]\((?:<([^>\n]+)>|([^)\s<>]+))(?:\s+(?:"[^"]*"|'[^']*'))?\)|^ {0,3}\[(?!\^)[^\]\n]+\]:\s*(?:<([^>\n]+)>|(\S+))/g;
@@ -105,7 +86,7 @@ test('끊긴 파일과 앵커를 잡고, 코드와 바깥 주소는 넘긴다', 
   assert.deepEqual(표.map(([글]) => [글, 끊긴곳('docs/표본.md', 글).length > 0]), 표);
 });
 
-test('문서 지도는 한 줄에 문서 하나이고, 같은 찾는 말이 두 줄에 없으며, 찾기 도구가 여는 자리만 가리킨다', () => {
+test('문서 지도는 한 줄에 문서 하나이고, 같은 찾는 말이 두 줄에 없으며, 한 절 보기(--원문)가 여는 자리만 가리킨다', () => {
   const 지도 = 'docs/문서_지도.md';
   const 행들 = 읽기(지도).split('\n').filter(줄 => /^\| (?!하려는 일)/.test(줄));
   const 말들 = 행들.flatMap(행 => 행.split('|')[1].split(',').map(말 => 말.toLowerCase().replace(/\s/g, '')));
@@ -115,8 +96,6 @@ test('문서 지도는 한 줄에 문서 하나이고, 같은 찾는 말이 두 
     assert.equal(링크.length, 1, 행);
     const [길, 자리] = 링크[0];
     if (!자리) continue;
-    // tools/기록찾기.js는 혼자 한 줄을 쓰는 앵커와 제목만 연다. 글과 한 줄에 있는 앵커를 적으면 그 낱말을 찾다가 멈춘다.
-    const 본문 = 읽기(path.posix.join('docs', 길)).replace(/^(?=.*<a\s)(?!\s*<a\s[^>]*>\s*<\/a>\s*$).*$/gm, '');
-    assert.ok(자리들(본문).has(자리), `${행}\n앵커 앞뒤에 글이 있다. 그 절의 제목이나 혼자 선 앵커를 적는다.`);
+    assert.ok(절(읽기(path.posix.join('docs', 길)), 자리)?.글.trim(), `${행}\n`+'`node tools/기록찾기.js --원문`으로 열리지 않는 자리다.');
   }
 });

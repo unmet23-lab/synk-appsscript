@@ -190,12 +190,13 @@ function calendar(first, h) {
   return days;
 }
 
-function alternatives(days, now, target, x, limit) {
+// 닫는 시각에는 받지 못한다. 가게 업무(solio-shop-hours.cjs의 shuts)와 메일 주문도 같다
+function alternatives(days, now, target, x, limit, ready) {
   const choices = [];
   for (const d of days) {
     if (d.closed || d.invalid || d.running || d.used > limit - x.count) continue;
-    const from = Math.max(target + 1, Math.max(now, d.open) + x.minutes);
-    const last = Math.min(d.close, target + 7 * DAY);
+    const from = Math.max(target + 1, ready, Math.max(now, d.open) + x.minutes);
+    const last = Math.min(d.close - 1, target + 7 * DAY);
     let i = 0;
     for (let end = Math.ceil(from / 15) * 15; end <= last; end += 15) {
       const start = end - x.minutes;
@@ -208,7 +209,8 @@ function alternatives(days, now, target, x, limit) {
   return choices;
 }
 
-function slot(view, x) {
+// lead는 가게의 최소 준비시간(분)이다. 실제 제작 시간(x.minutes)과 따로 본다
+function slot(view, x, lead = 0) {
   const {hours: h} = planningOf(view);
   check(timeOK(view.now) && (h === null || hoursOK(h)), 'STORE');
   check(dayOK(x?.day) && timeOK(x.time) && integer(x.count, 1, 999) &&
@@ -218,6 +220,7 @@ function slot(view, x) {
   const first = midnight(x.day);
   const target = first + minutes(x.time);
   const start = target - x.minutes;
+  const ready = lead > 0 ? now + lead + 1 : now;
   const days = calendar(first, h);
   const clashes = [], overdue = [];
 
@@ -258,8 +261,9 @@ function slot(view, x) {
   const reasons = [];
   const limit = h?.limit ?? 0;
   if (d.closed) reasons.push('closed');
-  if (h && (start < d.open || target > d.close)) reasons.push('hours');
+  if (h && (start < d.open || target >= d.close)) reasons.push('hours');
   if (start < now) reasons.push('past');
+  if (lead > 0 && target < ready) reasons.push('lead');
   if (h && d.used > limit - x.count) reasons.push('limit');
   if (clashes.length) reasons.push('busy');
   if (overdue.length) reasons.push('overdue');
@@ -268,7 +272,7 @@ function slot(view, x) {
 
   const ok = reasons.length === 0;
   const choices = !ok && h && !overdue.length
-    ? alternatives(days, now, target, x, limit) : [];
+    ? alternatives(days, now, target, x, limit, ready) : [];
   return {
     ok, reasons, clashes: clashes.sort(byNumber), choices,
     used: d.used, limit, overdue: overdue.sort(byNumber)

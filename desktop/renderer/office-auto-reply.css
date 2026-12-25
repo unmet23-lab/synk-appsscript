@@ -45,6 +45,8 @@
 #portal-entry .ar .ar-intext{margin:0;font:400 14px/1.6 var(--orb-sans);color:rgba(243,241,236,.68);white-space:pre-wrap;overflow-wrap:anywhere}
 #portal-entry .ar .ar-warn{margin:12px 0 0;padding:2px 0 2px 12px;border-left:2px solid var(--block);font:400 13.5px/1.55 var(--orb-sans);color:var(--block);max-width:46em;word-break:keep-all}
 #portal-entry .ar .ar-warn[hidden]{display:none}
+/* 보내기를 막지 않는 안내. 고칠 것이 아니라 한 번 볼 것이라 붉게 쓰지 않는다 */
+#portal-entry .ar .ar-soft{border-left-color:rgba(243,241,236,.36);color:rgba(243,241,236,.82)}
 #portal-entry .ar .ar-labrow{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin:14px 0 8px}
 #portal-entry .ar .ar-lab{font:500 14px/1.3 var(--orb-sans)}
 #portal-entry .ar .ar-reply{display:block;height:148px;min-height:148px;border-color:rgba(243,241,236,.36);background:#0d0d0c;caret-color:var(--gold);line-height:1.6;transition:border-color .2s ease,box-shadow .2s ease}

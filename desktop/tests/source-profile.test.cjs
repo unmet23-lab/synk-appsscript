@@ -119,7 +119,7 @@ test('catalog keeps every installed identity and only an explicit source run get
 test('installed apps keep their exact name, profile folder, lock, taskbar ID, partition, vault and Suite folder',async()=>{
   for(const clientId of Object.keys(CLIENTS))for(const mode of ['development','release']){
     const scope='im.synk.'+clientId+(mode==='development'?'.preview':''),name=INSTALLED[clientId][1]+(mode==='development'?' Preview':''),label=clientId+' '+mode,r=await runMain({packaged:true,clientId,mode});
-    assert.deepEqual(r.names,[name],label);assert.deepEqual(r.titles,[name],label);assert.deepEqual(r.trays,clientId==='platform'?[name]:[],label);
+    assert.deepEqual(r.names,[name],label);assert.deepEqual(r.titles,[name],label);assert.deepEqual(r.trays,clientId==='platform'?['솔리오']:[],label);
     assert.equal(r.userData,profile(scope),label);assert.equal(r.sessionData,path.join(profile(scope),'Session'),label);
     assert.deepEqual(r.locks,[profile(scope)],label);assert.deepEqual(r.appUserModelIds,[scope],label);
     assert.deepEqual(r.partitions,['persist:'+scope],label);assert.equal(r.sessionScope,scope,label);
@@ -139,7 +139,7 @@ test('source runs of the three apps keep name, folder, lock, taskbar ID, vault a
     const installed='im.synk.'+clientId+'.preview',scope=installed+'.source',r=await runMain({packaged:false,clientId});
     // 트레이 툴팁·창 제목이 설치 앱과 달라야 둘이 같이 켜졌을 때 늘 켜 둘 설치 앱을 잘못 끄지 않는다.
     const name=INSTALLED[clientId][1]+' Preview (소스 실행)';
-    assert.deepEqual(r.names,[name],clientId);assert.deepEqual(r.titles,[name],clientId);assert.deepEqual(r.trays,clientId==='platform'?[name]:[],clientId);
+    assert.deepEqual(r.names,[name],clientId);assert.deepEqual(r.titles,[name],clientId);assert.deepEqual(r.trays,clientId==='platform'?['솔리오 (소스 실행)']:[],clientId);
     assert.equal(r.userData,profile(scope),clientId);assert.equal(r.sessionData,path.join(profile(scope),'Session'),clientId);
     assert.deepEqual(r.locks,[profile(scope)],clientId);assert.deepEqual(r.appUserModelIds,[scope],clientId);
     assert.deepEqual(r.partitions,['persist:'+scope],clientId);assert.equal(r.sessionScope,scope,clientId);

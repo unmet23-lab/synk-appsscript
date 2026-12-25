@@ -212,45 +212,44 @@ test('점검: 회차가 도는 동안 확인 전으로 바뀐 줄은 마지막�
   assert.deepEqual([after.items.length, after.rows[0].kind], [0, 'unsure']);
 });
 
-/* 어젯밤 회차가 읽은 세 줄과, 앱을 다시 켜 본체가 잊은 세 줄 */
+/* 어젯밤 회차가 읽은 두 줄과, 앱을 다시 켜 본체가 잊은 두 줄 */
 const NIGHT = () => ({
-  checkup: checkup(row('pc', 'warn', { bits: [{ text: '보안 항목 1건 확인 필요', bad: true }, { text: '시작 앱 정상', bad: false }] }), row('runtime', 'ok', { word: '정상', bits: [{ text: 'Claude, Codex 정상', bad: false }] }), row('backup', 'ok')),
-  office: office(row('site', 'warn', { word: '접속 오류', value: '1/2', bits: [{ text: '등록 주소 2곳', bad: false }, { text: '접속 오류 1곳', bad: true }, { text: '확인 3분 전', bad: false }] })),
+  checkup: checkup(row('pc', 'warn', { bits: [{ text: '보안 항목 1건 확인 필요', bad: true }, { text: '시작 앱 정상', bad: false }] }), row('runtime', 'warn', { word: '설치 필요', bits: [{ text: 'Codex 미설치', bad: true }, { text: 'Claude 정상', bad: false }, { text: '확인 3분 전', bad: false }] }), row('backup', 'ok')),
 });
 const MORNING = () => ({
   checkup: checkup(row('pc', 'idle', { word: '점검 전', value: '120', unread: true }), row('runtime', 'idle', { word: '점검 전', unread: true })),
-  office: office(row('site', 'idle', { value: '0/2', unread: true, bits: [{ text: '등록 주소 2곳', bad: false }] })),
 });
 test('점검: 앱을 다시 켜 본체가 잊은 줄은 저장해 둔 판정으로 서고, 지금 몫의 회차가 읽은 줄만 믿는다', () => {
-  const night = NIGHT(), kept = JSON.parse(JSON.stringify(keptVerdicts(rememberCheck(null, night.checkup, night.office))));
+  const night = NIGHT(), kept = JSON.parse(JSON.stringify(keptVerdicts(rememberCheck(null, night.checkup, null))));
   assert.deepEqual(Object.keys(kept), [...KEPT_ROWS], '본체가 잊는 줄만 남긴다');
-  assert.deepEqual(kept.site, { tone: 'warn', word: '접속 오류', line: '등록 주소 2곳, 접속 오류 1곳', bits: [{ text: '등록 주소 2곳', bad: false }, { text: '접속 오류 1곳', bad: true }], value: '1/2' }, '때가 지나면 틀리는 「확인 3분 전」은 남기지 않는다');
+  assert.deepEqual(kept.runtime, { tone: 'warn', word: '설치 필요', line: 'Codex 미설치, Claude 정상', bits: [{ text: 'Codex 미설치', bad: true }, { text: 'Claude 정상', bad: false }] }, '때가 지나면 틀리는 「확인 3분 전」은 남기지 않는다');
   const back = fromCheck({ ...MORNING(), memory: kept, officeTrust: true }), before = fromCheck({ ...night, officeTrust: true });
-  assert.deepEqual(back.items.map(i => [i.id, i.title, i.line]), [['check:pc', '내 PC 보안 확인하기', '보안 항목 1건 확인 필요'], ['check:site', '열리지 않는 내 사이트 확인하기', '접속 오류 1곳']]);
+  assert.deepEqual(back.items.map(i => [i.id, i.title, i.line]), [['check:pc', '내 PC 보안 확인하기', '보안 항목 1건 확인 필요'], ['check:runtime', 'AI 도구 설치하기', 'Codex 미설치']]);
   assert.deepEqual(back.items.map(i => i.fp), before.items.map(i => i.fp), '어젯밤에 남긴 표시가 다시 켠 뒤에도 맞는다');
-  assert.deepEqual(back.items.map(i => i.detail.table), [[['남은 공간', '120GB 여유']], [['열리는 주소', '2곳 가운데 1곳']]], '남은 공간은 지금 값, 열리는 주소는 어젯밤 값이다');
-  assert.deepEqual(back.rows.map(r => r.kind), ['item', 'ok', 'item']);
+  assert.deepEqual(back.items[0].detail.table, [['남은 공간', '120GB 여유']], '남은 공간은 지금 값이다');
+  assert.deepEqual(back.rows.map(r => r.kind), ['item', 'item']);
   const late = fromCheck({ ...MORNING(), memory: kept, officeTrust: false });
-  assert.deepEqual([late.items.length, late.rows.map(r => r.kind)], [0, ['unsure', 'unsure', 'unsure']], '다음 점검 시각이 지났으면 옛 판정을 쓰지 않는다');
+  assert.deepEqual([late.items.length, late.rows.map(r => r.kind)], [0, ['unsure', 'unsure']], '다음 점검 시각이 지났으면 옛 판정을 쓰지 않는다');
   const missed = fromCheck({ ...MORNING(), memory: kept, officeTrust: true, unread: ['pc'] });
-  assert.deepEqual([ids(missed.items), missed.rows[0].kind], [['check:site'], 'unsure'], '그 회차가 읽지 못한 줄의 판정은 더 옛것이다');
+  assert.deepEqual([ids(missed.items), missed.rows[0].kind], [['check:runtime'], 'unsure'], '그 회차가 읽지 못한 줄의 판정은 더 옛것이다');
   // 다시 켠 뒤 회차가 도는 동안에도 같은 판정으로 선다
-  assert.deepEqual(ids(fromCheck({ ...MORNING(), memory: kept, running: true, officeTrust: true }).items), ['check:pc', 'check:site']);
+  assert.deepEqual(ids(fromCheck({ ...MORNING(), memory: kept, running: true, officeTrust: true }).items), ['check:pc', 'check:runtime']);
   assert.deepEqual(ids(fromCheck({ ...MORNING(), memory: kept, running: true, officeTrust: false }).items), []);
-  assert.deepEqual(keptVerdicts({ pc: { tone: 'idle', word: '점검 전' }, site: 'x', runtime: { tone: 'warn', word: '' } }), {}, '꼴이 틀린 칸은 읽지 않는다');
+  assert.deepEqual(keptVerdicts({ pc: { tone: 'idle', word: '점검 전' }, runtime: { tone: 'warn', word: '' } }), {}, '꼴이 틀린 칸은 읽지 않는다');
+  // 옛 판이 남긴 사이트의 판정은 버린다. 이제 솔리오 표준의 「내 사이트」가 스스로 기억한다
+  assert.deepEqual(keptVerdicts({ pc: 'x', site: { tone: 'warn', word: '접속 오류', line: '', bits: [] } }), {});
 });
 
-test('점검: 일부만 읽은 판은 기억을 덮지 않고, 새 경고는 감추지 않으며, 사이트 주소가 바뀌면 옛 판정을 잊는다', () => {
+test('점검: 일부만 읽은 판은 기억을 덮지 않고, 새 경고는 감추지 않는다', () => {
   const kept = { runtime: { tone: 'warn', word: '설치 필요', line: 'Codex 미설치', bits: [{ text: 'Codex 미설치', bad: true }] } };
   const part = row('runtime', 'warn', { unread: true, bits: [{ text: '구독을 연결하지 않은 단계 1곳', bad: true }] });
   assert.equal(rememberCheck(kept, checkup(part), null).runtime, kept.runtime);
   const title = memory => fromCheck({ checkup: checkup(part), memory, officeTrust: true }).items.map(i => i.title);
   assert.deepEqual(title(kept), ['AI 도구 설치하기']);
   assert.deepEqual(title({ runtime: { tone: 'ok', word: '정상', line: '', bits: [] } }), ['AI 도구 확인하기'], '앞의 판정이 괜찮음이면 새 경고가 맞다');
-  const site = { site: { tone: 'ok', word: '정상', line: '', bits: [], value: '2/2' } };
-  const kind = more => fromCheck({ office: office(row('site', 'idle', { unread: true, ...more })), memory: site, officeTrust: true }).rows[0].kind;
-  assert.deepEqual([kind({ value: '0/2' }), kind({ value: '0/3' }), kind({})], ['ok', 'unsure', 'ok'], '주소의 수가 달라졌으면 쓰지 않고, 목록을 아직 읽지 못했으면 앞의 판정을 지킨다');
-  assert.deepEqual(rememberCheck(site, null, office(row('site', 'idle', { value: '1/2' }))), {}, '확인한 뒤 주소를 바꾸면 앞의 판정을 잊는다');
+  const held = { pc: { tone: 'ok', word: '정상', line: '', bits: [] } }, idle = more => row('pc', 'idle', { word: '점검 전', ...more });
+  assert.equal(fromCheck({ checkup: checkup(idle({ unread: true })), memory: held, officeTrust: true }).rows[0].kind, 'ok', '아직 읽지 못했으면 앞의 판정을 지킨다');
+  assert.deepEqual(rememberCheck(held, checkup(idle({})), null), {}, '다 읽고도 판정이 없으면 앞의 판정을 잊는다');
   // 비밀키를 점검할 폴더만 없는 PC는 괜찮은 것이다
   assert.equal(fromCheck({ checkup: checkup(row('pc', 'idle', { word: '폴더 없음' })) }).rows[0].kind, 'ok');
 });
@@ -331,6 +330,10 @@ test('일감: 실제 일감 모듈이 낸 카드의 단추는 목록에서 하�
   const s = buildTodayModel({ queue: { ...cards, state: 'ready' }, now: NOW, ui: { sel: 'queue:replies' } }).scene;
   assert.deepEqual([s.detail.asks[0].who, s.detail.asks[0].said], ['한가람님 견적 문의', '「12월 행사 촬영 견적」']);
   assert.equal(s.detail.note, 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.');
+  // 초안에 배달이나 쉬는 날 영업을 한다는 말이 있으면 초안 바로 위에 한 줄로 알린다. 지문은 그대로라 이미 보냈다고 표시한 답장이 다시 서지 않는다
+  const quoteCard = cards.queue.find(c => c.key === 'quote:q1'), noted = { ...quoteCard, caution: '가게 사정과 맞는지 보고 보내 주세요.' };
+  const lead = card => buildTodayModel({ queue: { ...cards, queue: [card], state: 'ready' }, now: NOW, ui: { sel: 'queue:replies' } }).scene.detail.asks[0].lead;
+  assert.deepEqual([lead(quoteCard), lead(noted), queueFp(noted)], ['', '가게 사정과 맞는지 보고 보내 주세요.', queueFp(quoteCard)]);
   // 누를 것이 없는 카드는 무엇을 하면 빠지는지를 쪽글로 말한다
   const admin = fromQueue(solioQueue(solioTodoItems({ backup: { ...backup, acts: [] }, backupRaw: { install: { phase: 'admin' } } }, NOW), NOW))[0];
   assert.deepEqual([admin.detail.acts.length, admin.detail.note], [0, '「예」를 누르면 이 일은 목록에서 빠집니다.']);
@@ -467,13 +470,13 @@ test('모은 자료: 본체가 짓는 꼴의 번호와 https 주소가 있는 �
 const SETUPS = [
   { key: 'biz', setup: { title: '내 가게 정보 채우기', line: '네 칸을 채우면 맞는 자료를 모읍니다', open: { kind: 'nav', target: 'design' } } },
   { key: 'biz', setup: { title: '맞는 자료 모으기 켜기', line: '공모전과 경쟁사 소식을 매일 모읍니다', fixable: 'collect-on', open: { kind: 'office-feature', feature: 'contests' }, label: '모으기 설정 보기' } },
-  { key: 'site', setup: { title: '내 사이트 주소 등록', line: '주소를 적으면 매일 열리는지 봅니다', open: { kind: 'room', key: 'visits' } } },
+  { key: 'pc', setup: { title: '점검할 폴더 고르기', line: '폴더를 고르면 매일 살펴봅니다', open: { kind: 'aside', key: 'pc' } } },
 ];
-test('처음 할 일: 정본 폼, 모으기 켜기, 사이트, 업무 폴더, 처음 안내가 서고 모두 「나중에 하기」를 든다', () => {
+test('처음 할 일: 정본 폼, 모으기 켜기, 점검 줄의 처음 설정, 업무 폴더, 처음 안내가 서고 모두 「나중에 하기」를 든다', () => {
   const out = fromSetup({ setups: SETUPS, fixes: { biz: { id: 'collect-on', label: '모으기 켜기', consent: collectConsent(['oneLiner', 'industry']) } },
     canon: { ok: true, canon: {} }, opsNoFolder: true, firstrunDue: true });
-  assert.deepEqual(ids(out), ['setup:canon', 'setup:collect', 'setup:' + safeKey('site-내 사이트 주소 등록'), 'setup:ops-folder', 'setup:firstrun']);
-  assert.deepEqual(out.map(i => i.rank), [100, 130, 140, 120, 160]);
+  assert.deepEqual(ids(out), ['setup:canon', 'setup:collect', 'setup:' + safeKey('pc-점검할 폴더 고르기'), 'setup:ops-folder', 'setup:firstrun']);
+  assert.deepEqual(out.map(i => i.rank), [100, 130, 141, 120, 160]);
   const by = Object.fromEntries(out.map(i => [i.id, i]));
   assert.equal(by['setup:canon'].detail.kind, 'form');
   assert.deepEqual(by['setup:canon'].detail.fields.map(f => f.key), CANON_FIELDS.map(f => f.key));
@@ -682,7 +685,7 @@ test('AI 계정 묶음: 점검 줄로만 된 묶음은 일감이 아니다. 괜�
 
 test('묶음과 차례와 셈: 처음 할 일, 직접 하실 일, 접힌 이번 주 안에 할 일', () => {
   const s = buildTodayList(world());
-  assert.deepEqual(s.bands.setup.rows.map(r => r.id), ['setup:' + safeKey('site-내 사이트 주소 등록')]);
+  assert.deepEqual(s.bands.setup.rows.map(r => r.id), ['setup:' + safeKey('site-점검할 폴더 고르기')]);
   // 백업 일감이 대기열에 있어 점검의 백업 줄은 서지 않는다(조건 단위 겹침)
   assert.deepEqual(s.bands.now.rows.map(r => r.id), ['queue:replies', 'ops:b1', 'queue:backup:x']);
   assert.equal(s.bands.week.n, 2);
@@ -761,19 +764,19 @@ test('괜찮은 것 판: 아직 시작하지 않은 것은 제 낱말로 서고,
   assert.deepEqual(say({ checkup: checkup(row('pc', 'ok'), row('ai', 'idle', { word: '연결 전' }), row('backup', 'idle', { word: '첫 백업 전' })), office: office(row('rsi', 'idle', { word: '잰 적 없음' }), row('biz', 'idle', { word: '조사 전' })) }),
     [{ pc: 'ok:양호', backup: 'unset:첫 백업 전', ai: 'unset:연결 전', rsi: 'unset:잰 적 없음', biz: 'unset:조사 전' }, '괜찮은 것 1가지']);
   // 같은 낱말이라도 아직 읽지 못한 줄이면 확인하지 못한 것이다
-  assert.deepEqual(say({ office: office(row('site', 'idle', { word: '등록 전', unread: true })) }), [{ site: 'unsure:확인하지 못함' }, '괜찮은 것 0가지, 확인하지 못한 것 1가지']);
+  assert.deepEqual(say({ office: office(row('sns', 'idle', { word: '진단 전', unread: true })) }), [{ sns: 'unsure:확인하지 못함' }, '괜찮은 것 0가지, 확인하지 못한 것 1가지']);
   // 처음 할 일에서 넘긴 줄도 같은 낱말로 선다
-  const site = { ...SETUPS[2], setup: SETUPS[2].setup }, id = 'setup:' + safeKey('site-내 사이트 주소 등록');
-  const check = { office: office(row('site', 'idle', { word: '등록 전', setup: site.setup })) };
+  const id = 'setup:' + safeKey('sns-점검할 폴더 고르기');
+  const check = { office: office(row('sns', 'idle', { word: '진단 전', setup: SETUPS[2].setup })) };
   const open = buildTodayModel({ check, sched: SCHED, now: NOW, ui: {} });
   const fp = open.resolve(open.scene.controls.find(c => c.act === 'later')?.id || `act:${id}:later`)?.fp;
   assert.ok(fp, '넘기는 동작의 지문');
   const skipped = buildTodayList({ check, sched: SCHED, now: NOW, ledger: ledgerMark(null, id, fp, 'skip', NOW), ui: { sel: 'fine' } });
-  assert.deepEqual(skipped.detail.groups.flatMap(g => g.rows).map(r => [r.key, r.state, r.say]), [['site', 'unset', '등록 전']]);
+  assert.deepEqual(skipped.detail.groups.flatMap(g => g.rows).map(r => [r.key, r.state, r.say]), [['sns', 'unset', '진단 전']]);
 });
 
 test('처음 할 일 넘기기와 되돌리기: 넘긴 지문이 같으면 숨고, 장부에서 빼면 다시 선다', () => {
-  const m = buildTodayModel(world({ ui: { sel: 'setup:' + safeKey('site-내 사이트 주소 등록') } }));
+  const m = buildTodayModel(world({ ui: { sel: 'setup:' + safeKey('site-점검할 폴더 고르기') } }));
   const later = m.resolve('act:' + m.scene.sel + ':later');
   assert.deepEqual([later.slot, later.step, later.act.kind, later.act.run], ['act', 'press', 'skip', { ledger: 'skip' }]);
   const fp = fromSetup({ setups: [{ key: 'site', setup: SETUPS[2].setup }] })[0].fp;

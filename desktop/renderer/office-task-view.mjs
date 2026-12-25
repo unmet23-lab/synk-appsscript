@@ -200,7 +200,7 @@ function describeTask(task, deptMap, hasMail = false) {
       : formatMessage(reason);
   let noteText = '';
   if (isCompleted) {
-    noteText = '';
+    noteText = isQuoteChild && typeof task.quoteNote === 'string' ? task.quoteNote : '';
   } else if (codexState.memberResult) {
     noteText = hasActualAnswer ? '' : '보관된 답변 원문이 없습니다.';
   } else if (codexState.manualResult && rawStatus === 'terminal') {

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { askNote, askRead, dayPrice } from '../renderer/solio-ask-read.mjs';
 import { applyParse, blankQuote, offList, ownPrice } from '../renderer/solio-work-model.mjs';
-const need = createRequire(import.meta.url), { daysIn, restDays, weekOf } = need('../src/solio-shop-days.cjs'), orders = need('../src/solio-studio-orders.cjs');
+const need = createRequire(import.meta.url), { daysIn } = need('../src/solio-day-words.cjs'), { restDays, weekOf } = need('../src/solio-shop-days.cjs'), orders = need('../src/solio-studio-orders.cjs');
 
 const TODAY = '2026-12-24';   // 목요일. 26일이 토요일, 28일이 월요일이다
 const ctx = pricing => ({ today: TODAY, nowHHmm: '10:00', canon: { products: '', pricing, oneLiner: '' }, state: {}, tables: {}, facts: new Map() });

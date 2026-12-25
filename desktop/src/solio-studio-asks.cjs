@@ -7,6 +7,7 @@
 // 값이 든 문장을 모두 알아들었을 때만 또렷하다고 한다. 모르는 말이 하나라도 있으면 넣은 값도 받은 글과 견주어 보게 하고(unsure),
 // 글에는 있는데 넣지 못한 칸은 이름을 알린다(unread). 조용히 틀리는 것보다 한 번 더 보게 하는 쪽이 낫다
 const {validDay}=require('./solio-order-shop.cjs');
+const {unlisted}=require('./solio-studio-counts.cjs');
 
 const NATIVE=['한','두','세','네','다섯','여섯','일곱','여덟','아홉','열'],LONE=['하나','둘','셋','넷'];
 const UNIT='(?:개(?!월)|건|판|세트)',PEOPLE='(?:명|장|인분|인(?!용)|사람|잔|병|송이|다발|박스|상자|팩|권|벌|조각|묶음|그릇|통|줄)';
@@ -93,8 +94,8 @@ const soon=clock=>{const [h,m]=clock.split(':').map(Number),t=h*60+m+10;return t
 const spoken=(text,today,clock='24:00')=>text.replace(HEAD,(line,dash,y,m,d,next)=>dash||next&&dayText(y,m,d)<=today?'':line)
   .replace(/^[ \t]*\[[^\]\n]{1,40}\][ \t]*\[(?:오전|오후)\s*\d{1,2}:\d{2}\][ \t]*/gm,'')
   .replace(SENT,(line,y,m,d,half,h,min)=>dayText(y,m,d)+' '+two(h%12+(half==='오후'?12:0))+':'+min<=today+' '+soon(clock)?'':line);
-// 문자나 톡톡은 시각만 적힌 줄이 따라온다. 하루가 지나면 「어제 오후 9:12」로 바뀐다. 손님이 적은 시각일 수도 있어, 바꿔 달라는 글에서는 넣지 않고 읽지 못했다고 알린다
-const STAMP=/^[ \t]*(?:(?:어제|그제|그저께)\s*)?(?:오전|오후)\s*\d{1,2}:\d{2}[ \t]*$/gm,unstamped=text=>text.replace(STAMP,'').trim()?text.replace(STAMP,''):text;
+// 문자나 톡톡은 시각만 적힌 줄이 따라온다. 하루가 지나면 「어제 오후 9:12」로 바뀐다. 손님이 적은 시각일 수도 있어, 바꿔 달라는 글에서는 넣지 않고 읽지 못했다고 알린다. 양식에 답하며 붙인 번호도 여기서 뗀다
+const STAMP=/^[ \t]*(?:(?:어제|그제|그저께)\s*)?(?:오전|오후)\s*\d{1,2}:\d{2}[ \t]*$/gm,unstamped=text=>unlisted(text.replace(STAMP,'').trim()?text.replace(STAMP,''):text);
 
 // 품목 이름은 띄어쓰기와 상관없이 찾는다. 이름 뒤에 다른 말이 붙어 있으면(편집본) 그 품목이 아니다
 function named(kind,name,extra){

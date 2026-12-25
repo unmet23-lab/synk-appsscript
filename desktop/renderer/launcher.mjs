@@ -8,6 +8,7 @@ import {createAccountLifecycle} from './account-lifecycle.mjs';
 import {mountDesktopPortalHost} from './portal-host.mjs';
 import {mountOrbFace,ORB_LOOK} from './orb-face.mjs';
 import {readTheme,applyTheme,validTheme} from './solio-theme.mjs';
+import {createTypedDrafts} from './typed-drafts.mjs';
 
 // PC 앱의 화면 호스트. 검정 구 얼굴(orb-face)과 계정 논리(portal-host)를 붙이고, 얼굴이 쓰는 다리와 옛 내 계정 화면 하나만 든다.
 // 옛 런처의 보기 일곱(내 홈, 라이브러리, 솔리오, 회원 혜택, 맞춤 정보, 설치·업데이트, 설정)과 그 그림은 PC 0.5.0에서 거뒀다(PC 0.5.0 설계 4절).
@@ -45,6 +46,8 @@ accountLifecycle.register('account',{render:()=>renderAuth()});
 accountLifecycle.register('orb-rooms',{onAccountChange:()=>orbRooms?.accountChanged?.()});
 // 사무실 사업계획서의 쓰던 장은 창이 가려지거나 닫힐 때 남긴다. 묻는 창(hasUnsavedDrafts)은 아직 두지 않는다 — 닫기를 조용히 막지 않게
 accountLifecycle.register('office-write',{flushDraft:()=>orbRooms?.flushDrafts?.()});
+// 쓰다 만 글 지킴이. 창 닫기와 로그아웃은 막지 않게 생명주기에 등록하지 않고, 앱을 끄고 바꾸는 두 곳(조용한 업데이트의 물음, 「앱 끄고 설치」)만 묻는다
+const typedDrafts=createTypedDrafts({doc:document});
 // 화면 테마(day 라이트 · night 다크 · system). 솔리오 로비와 옛 내 계정 화면이 같이 따른다(솔리오_로비리디자인_20261206 설계 1절).
 // 시작할 때는 이 PC의 저장소 값을 먼저 칠하고, PC 앱 설정 파일(solio-theme.json)에 고른 값이 있을 때만 그 값으로 맞춘다. 파일이 없는 업그레이드 첫 시작에는 theme이 오지 않아 저장소의 다크 선택을 덮지 않는다(GPT 검수 GC4)
 document.documentElement.dataset.theme=readTheme({doc:null,storage:localStorage});
@@ -92,15 +95,15 @@ function subscribeDesktopAction(callback){
   return ()=>{desktopActions.delete(callback);try{if(typeof off==='function')off();}catch{}};
 }
 function hasUnsavedDrafts(){return accountLifecycle.hasUnsavedDrafts();}
-// 쓰던 글 확인의 틀. 지금 얼굴에는 지킬 글이 없어 묻지 않고 넘어간다. 글을 쓰는 방이 생기면 그 방이 생명주기에 등록한다
-function confirmDraftExit(message){
-  if(!hasUnsavedDrafts())return Promise.resolve(true);
+// 쓰던 글 확인의 틀. 생명주기에 등록한 초안이 없으면 묻지 않고 넘어간다. 지금 등록한 방은 없어 「앱 끄고 설치」만 지킴이의 답으로 묻는다
+function confirmDraftExit(message,unsaved=hasUnsavedDrafts()){
+  if(!unsaved)return Promise.resolve(true);
   if(leaveDecision)return Promise.resolve(false);
   $('leave-description').textContent=message;
   $('leave-dialog').returnValue='keep';
   return new Promise(resolve=>{leaveDecision=resolve;$('leave-dialog').showModal();});
 }
-async function confirmUpdateInstall(){const epoch=ownerEpoch;return await confirmDraftExit('돌아가서 저장하거나, 메모를 버리고 업데이트할 수 있습니다.')&&epoch===ownerEpoch&&!hasUnsavedDrafts();}
+async function confirmUpdateInstall(){const epoch=ownerEpoch;return await confirmDraftExit('저장하지 않은 글은 설치하면 사라집니다. 돌아가서 저장하거나, 저장 없이 설치할 수 있습니다.',hasUnsavedDrafts()||typedDrafts.pending())&&epoch===ownerEpoch&&!hasUnsavedDrafts();}
 async function windowAction(action){if(!bridge?.windowAction)return;const epoch=ownerEpoch;if(action==='close'&&environment?.closeToTray!==true&&(!await confirmDraftExit('돌아가서 저장하거나, 메모를 버리고 창을 닫을 수 있습니다.')||epoch!==ownerEpoch))return;try{await bridge.windowAction(action);}catch{toast('창을 바꾸지 못했습니다.');}}
 // A longer notice stays longer (about the time to read it), and one said while the window was behind another (a sign-in
 // that timed out in the browser) starts counting only once the window is back in front.
@@ -268,14 +271,14 @@ try{
     root:$('portal-entry'),
     mountFace:mountOrbFace,
     // PC 쪽 옵션(설계 4절). 검사 실행 길은 본체가 열어 준 때만 열린다(설계 11절). embed는 창 안의 PULSE 뷰다(3단계 구현 설계 4절)
-    faceOptions:{orbBoot:typeof bridge?.orbBoot==='function'?()=>bridge.orbBoot():null,onFirstFrame:typeof bridge?.orbFirstFrame==='function'?()=>bridge.orbFirstFrame():null,onOpenEstimate:typeof bridge?.openEstimate==='function'?()=>bridge.openEstimate():null,onOpenCalm:typeof bridge?.openCalm==='function'?()=>bridge.openCalm():null,onOpenPath:typeof bridge?.openPublicApp==='function'?()=>bridge.openPublicApp('path'):null,authKeyRead:typeof bridge?.authKey==='function'?()=>bridge.authKey():null,productBridges:bridge||null,onOpenLegacy:openOrbLegacy,onCloseLegacy:()=>hideAccount(),onSignOut:()=>signOut(),subscriptions:bridge?.subscriptions||null,billingAssistant:bridge?.billingAssistant||null,solioBackup:bridge?.solioBackup||null,solioBizplan:bridge?.solioBizplan||null,solioCanon:bridge?.solioCanon||null,solioBots:bridge?.solioBots||null,solioCalls:bridge?.solioCalls||null,solioTax:bridge?.solioTax||null,solioPlan:bridge?.solioPlan||null,solioHand:bridge?.solioHand||null,solioFeedback:bridge?.solioFeedback||null,solioBooks:bridge?.solioBooks||null,solioCommunity:bridge?.solioCommunity||null,rooms:orbRoomOptions(),siteVisits:bridge?.siteVisits||null,snsHealth:bridge?.snsHealth||null,workflowBoard:bridge?.workflowBoard||null,rsiHealth:bridge?.rsiHealth||null,office:bridge?.office||null,solioExport:bridge?.solioExport||null,solioMotif:bridge?.solioMotif||null,solioChief:bridge?.solioChief||null,solioShortform:bridge?.solioShortform||null,pcAudit:bridge?.pcAudit||null,oneclickInspect:bridge?.oneclickInspect||null,siteProbe:bridge?.siteProbe||null,cardReconciliation:bridge?.cardReconciliation||null,solioPrefs:bridge?.solioPrefs||null,solioWorkflow:bridge?.solioWorkflow||null,officeRules:bridge?.officeRules||null,embed:bridge?.pulseView||null,workspaceEmbed:bridge?.workspaceView||null,onDesktopAction:bridge?subscribeDesktopAction:null,allowGuestEntry:()=>environment?.qaGuestEntry===true,look:ORB_LOOK},
+    faceOptions:{orbBoot:typeof bridge?.orbBoot==='function'?()=>bridge.orbBoot():null,onFirstFrame:typeof bridge?.orbFirstFrame==='function'?()=>bridge.orbFirstFrame():null,onOpenEstimate:typeof bridge?.openEstimate==='function'?()=>bridge.openEstimate():null,onOpenCalm:typeof bridge?.openCalm==='function'?()=>bridge.openCalm():null,onOpenPath:typeof bridge?.openPublicApp==='function'?()=>bridge.openPublicApp('path'):null,authKeyRead:typeof bridge?.authKey==='function'?()=>bridge.authKey():null,productBridges:bridge||null,onOpenLegacy:openOrbLegacy,onCloseLegacy:()=>hideAccount(),onSignOut:()=>signOut(),subscriptions:bridge?.subscriptions||null,billingAssistant:bridge?.billingAssistant||null,solioBackup:bridge?.solioBackup||null,solioBizplan:bridge?.solioBizplan||null,solioCanon:bridge?.solioCanon||null,solioBots:bridge?.solioBots||null,solioCalls:bridge?.solioCalls||null,solioTax:bridge?.solioTax||null,solioPlan:bridge?.solioPlan||null,solioHand:bridge?.solioHand||null,solioFeedback:bridge?.solioFeedback||null,solioBooks:bridge?.solioBooks||null,solioCommunity:bridge?.solioCommunity||null,rooms:orbRoomOptions(),siteVisits:bridge?.siteVisits||null,snsHealth:bridge?.snsHealth||null,workflowBoard:bridge?.workflowBoard||null,rsiHealth:bridge?.rsiHealth||null,office:bridge?.office||null,solioExport:bridge?.solioExport||null,solioMotif:bridge?.solioMotif||null,solioChief:bridge?.solioChief||null,solioShortform:bridge?.solioShortform||null,pcAudit:bridge?.pcAudit||null,oneclickInspect:bridge?.oneclickInspect||null,cardReconciliation:bridge?.cardReconciliation||null,solioPrefs:bridge?.solioPrefs||null,solioWorkflow:bridge?.solioWorkflow||null,officeRules:bridge?.officeRules||null,embed:bridge?.pulseView||null,workspaceEmbed:bridge?.workspaceView||null,onDesktopAction:bridge?subscribeDesktopAction:null,allowGuestEntry:()=>environment?.qaGuestEntry===true,look:ORB_LOOK},
     hostElements:[document.querySelector('.launcher')].filter(Boolean),
     bridge,
     getAuth:()=>auth,
     getReducedMotion:()=>document.documentElement.dataset.motion==='reduced'||Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches),
     onActiveChange:active=>{portalWindowChrome?.sync(active);if(!active)focusCurrentViewHeading();},
     onStartSignIn:async()=>{
-      if(!bridge||typeof bridge.authSignIn!=='function')return {ok:false,code:'AUTH_UNAVAILABLE',message:'로그인은 SYNK Platform PC 앱에서 할 수 있습니다.'};
+      if(!bridge||typeof bridge.authSignIn!=='function')return {ok:false,code:'AUTH_UNAVAILABLE',message:'로그인은 솔리오 PC 앱에서 할 수 있습니다.'};
       if(!auth.configured)return {ok:false,code:'AUTH_NOT_CONFIGURED',message:errorText({code:'AUTH_NOT_CONFIGURED'})};
       if(signUpPending||auth.status==='signing-out')return {ok:false,code:'AUTH_BUSY',message:'이전 계정 작업을 마무리하고 있습니다. 잠시 뒤 다시 눌러 주세요.'};
       try{
@@ -292,7 +295,7 @@ try{
       }
     },
     onStartSignUp:async()=>{
-      if(typeof bridge?.authSignUp!=='function')return {ok:false,code:'AUTH_SIGNUP_UNAVAILABLE',message:'회원가입은 SYNK Platform PC 앱에서 할 수 있습니다.'};
+      if(typeof bridge?.authSignUp!=='function')return {ok:false,code:'AUTH_SIGNUP_UNAVAILABLE',message:'회원가입은 솔리오 PC 앱에서 할 수 있습니다.'};
       if(signUpPending||['restoring','signing-in','signing-out'].includes(auth.status))return {ok:false,code:'AUTH_SIGNUP_BUSY',message:'계정 상태를 확인하고 있습니다. 잠시 뒤 다시 눌러 주세요.'};
       signUpPending=true;
       try{
@@ -345,7 +348,7 @@ async function init(){
     let clientEvents=0;const revision=authRevision;
     bridge.onAuthChanged?.(setAuth);
     // 조용한 업데이트는 쓰다 만 글이 없을 때만 한다(1-가 구현 설계 2절)
-    bridge.answerDraftCheck?.(()=>hasUnsavedDrafts());
+    bridge.answerDraftCheck?.(()=>hasUnsavedDrafts()||typedDrafts.pending());
     const receiveClients=snapshot=>{clientEvents++;setClients(snapshot);};bridge.onClientsChanged?.(receiveClients);
     const results=await Promise.allSettled([loadEnvironment(),bridge.getClients(),bridge.authStatus()]);
     if(results[1].status==='fulfilled'&&clientEvents===0)setClients(results[1].value);

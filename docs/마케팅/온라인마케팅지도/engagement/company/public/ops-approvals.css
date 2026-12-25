@@ -545,6 +545,10 @@
   overflow-wrap: anywhere;
 }
 
+.ops-approvals .oa-detail-check {
+  font-weight: 700;
+}
+
 .ops-approvals .oa-detail-text.is-folded {
   display: -webkit-box;
   overflow: hidden;
@@ -1079,6 +1083,38 @@
   min-height: 44px;
 }
 
+/* 견적 카드의 답장 글 고치기 */
+.ops-approvals .oa-quote-reply-open {
+  align-self: flex-start;
+  min-height: 44px;
+}
+
+.ops-approvals .oa-quote-reply textarea {
+  min-height: 220px;
+}
+
+.ops-approvals .oa-quote-lost {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.ops-approvals .oa-quote-lost > h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.ops-approvals .oa-quote-lost > p {
+  margin: 0;
+}
+
+.ops-approvals .oa-quote-decided .oa-quote-guide,
+.ops-approvals .oa-quote-decided .oa-quote-appendix {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
 .ops-approvals .oa-actions.is-single {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1570,7 +1606,9 @@
   .ops-approvals .oa-preview-zoom { min-height: 44px; }
   .ops-approvals .oa-quote-field { align-items: stretch; flex-direction: column; gap: 6px; }
   .ops-approvals .oa-quote-input { flex: 0 0 auto; width: 100%; }
-  .ops-approvals .oa-quote-download { align-self: stretch; }
+  .ops-approvals .oa-quote-download,
+  .ops-approvals .oa-quote-reply-open { align-self: stretch; }
+  .ops-approvals .oa-quote-reply textarea { font-size: 16px; }
   .ops-approvals .oa-quote-final { grid-template-columns: minmax(0, 1fr); }
   .ops-approvals .oa-accepts { padding: 14px 12px; }
   .ops-approvals .oa-accept-badge { margin-left: 0; }

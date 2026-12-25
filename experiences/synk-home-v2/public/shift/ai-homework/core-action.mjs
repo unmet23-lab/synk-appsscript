@@ -31,12 +31,12 @@ const groupOf = (action) => GROUPS.find((g) => g.includes(action)) || [action];
 
 const onSite = (href) => { try { return /(^|\.)synk\.im$/.test(new URL(href).hostname); } catch { return false; } };
 
-/** 행동 하나를 보내 본다. 'sent' 보냄, 'skip' 세지 않는 자리(모르는 행동, synk.im 밖, 다른 쪽, 미리 그리기, 허락 없음), 'retry' 연결이 없어 못 보냄 */
+/** 행동 하나를 보내 본다. 'sent' 보냄, 'skip' 세지 않는 자리(모르는 행동, synk.im 밖, 다른 쪽, 허락 없음), 'prerender' 브라우저가 미리 그리는 중, 'retry' 연결이 없어 못 보냄 */
 export async function tryHomeworkAction(action, { load = () => import(VISIT_ASSET), fetch: post = globalThis.fetch, win = globalThis.window, doc = globalThis.document, href = globalThis.location?.href } = {}) {
   if (!HOMEWORK_ACTIONS.includes(action) || !onSite(href)) return 'skip';
   let visit;
   try {
-    if (doc?.prerendering) return 'skip';
+    if (doc?.prerendering) return 'prerender';
     visit = await load();
   } catch { return 'retry'; }
   let counted = false;
@@ -72,14 +72,20 @@ function writeList(store, key, list) {
 /**
  * 브라우저당 한 번 보내는 손잡이를 만든다. 쪽을 열 때 하나 만들어 쓴다.
  * once(action)은 이번에 보냈으면 true, 이미 보냈거나(같은 묶음 포함) 모르는 이름이면 false다. 보내다 실패해도 화면 쪽으로 던지지 않는다.
+ * 브라우저가 미리 그리는 중('prerender')이면 보낸 것으로 치지 않는다. 손님이 정말 열었을 때 화면이 once를 다시 부른다.
+ * 탭 둘이 한꺼번에 열려도 한 번만 나가도록, 보낸 표시는 탭 사이 잠금(Web Locks) 안에서 확인하고 적는다. 잠금이 없는 브라우저에서는 바로 확인하고 적는다.
  * 연결이 없어 못 보낸('retry') 행동은 적어 두었다가 once.later()가 다음에 쪽을 열 때 한 번 더 보낸다(그때도 끊기면 그대로 둔다).
  */
-export function makeOnce({ send = tryHomeworkAction, store = storeOf() } = {}) {
+export function makeOnce({ send = tryHomeworkAction, store = storeOf(), locks = globalThis.navigator?.locks } = {}) {
   const seen = new Set(readList(store, SENT_KEY));
   const remember = (action) => writeList(store, LATER_KEY, [...new Set([...readList(store, LATER_KEY), action])]);
-  const fire = (action) => {
+  const forget = (action) => {
+    seen.delete(action);
+    writeList(store, SENT_KEY, readList(store, SENT_KEY).filter((a) => a !== action));
+  };
+  const fire = (action, unopened) => {
     try {
-      void Promise.resolve(send(action)).then((r) => { if (r === 'retry') remember(action); }, () => remember(action));
+      void Promise.resolve(send(action)).then((r) => { if (r === 'retry') remember(action); else if (r === 'prerender') unopened(action); }, () => remember(action));
     } catch { remember(action); }
   };
   function once(action) {
@@ -87,15 +93,21 @@ export function makeOnce({ send = tryHomeworkAction, store = storeOf() } = {}) {
     for (const a of readList(store, SENT_KEY)) seen.add(a);
     if (groupOf(action).some((a) => seen.has(a))) return false;
     seen.add(action);
-    writeList(store, SENT_KEY, [...seen]);
-    fire(action);
+    const claim = () => {
+      const sent = readList(store, SENT_KEY);
+      if (groupOf(action).some((a) => sent.includes(a))) return;
+      writeList(store, SENT_KEY, [...sent, action]);
+      fire(action, forget);
+    };
+    if (locks?.request) locks.request(SENT_KEY, claim).catch(claim);
+    else claim();
     return true;
   }
   once.later = () => {
     const list = readList(store, LATER_KEY);
     if (!list.length) return false;
     writeList(store, LATER_KEY, []);
-    for (const action of list) fire(action);
+    for (const action of list) fire(action, remember);
     return true;
   };
   return once;
