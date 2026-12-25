@@ -98,9 +98,16 @@ test('괜찮은 것 판: 얼굴마다 한 줄이 서고, 시작하지 않은 것
   const before = door => listOf(face({ at: null, need: { say: '한 줄 소개', word: '소개 적기 전', do: null, door } })).fine[0].open; assert.deepEqual([before('settings'), before(null)], [{ kind: 'aside', key: 'settings' }, { kind: 'room', key: 'visits' }], '적으실 자리로 연다');
   assert.deepEqual([said({ rest: true })[1], said({ at: null, next: null })[1], said({ state: 'working', at: null })[1], said({ next: NOW - HOUR })[1]], ['쉬는 중', '점검 전', '확인하는 중', '다시 볼 차례']);
   assert.deepEqual(said({ why: why('OFFLINE', { until: NOW + MIN }) }), ['unsure', '', '인터넷이 끊겨 있습니다. 이어지면 저절로 다시 합니다.']);
-  const lost = item({ key: 'u2', state: 'stopped' });
-  assert.deepEqual(said({ items: [item(), lost] }), ['unsure', '', '1가지를 보지 못했습니다. 잠시 뒤 저절로 다시 봅니다.']); assert.equal(said({ items: [lost] })[2], '잠시 뒤 저절로 다시 봅니다.');
-  assert.equal(said({ items: [{ ...lost, why: why('SLOW', { until: NOW + MIN }) }] })[2], '잠시 뒤 저절로 다시 봅니다.'); assert.equal(said({ items: [{ ...lost, why: why('SLOW', { tap: true }) }] })[2], '다시 점검하시면 그때 봅니다.', '누르실 때만 도는 기능');
+  const lost = item({ key: 'u2', state: 'stopped' }), soon = { next: NOW + 5 * MIN };
+  assert.deepEqual(said({ ...soon, items: [item(), lost] }), ['unsure', '', '1가지를 보지 못했습니다. 잠시 뒤 저절로 다시 봅니다.']); assert.equal(said({ ...soon, items: [lost] })[2], '잠시 뒤 저절로 다시 봅니다.');
+  assert.deepEqual([said({ next: NOW + 3 * HOUR, items: [lost] })[2], said({ next: null, items: [lost] })[2]], ['오늘 오후 6시에 저절로 다시 봅니다.', '다시 점검하시면 그때 봅니다.'], '한참 뒤면 그 때를 말하고, 누르실 때만 도는 기능이면 기다리시라고 하지 않는다');
+  // 쉬는 중에 손수 누르셨다가 보지 못한 것도 말한다. 저절로 다시 보지는 않는다
+  const resting = over => said({ rest: true, next: null, ...over });
+  assert.deepEqual([resting({ items: [item(), lost] }), resting({ items: [lost] }), resting({ items: [item()], why: why('OFFLINE', { tap: true }) }), resting({ items: [item()] })],
+    [['unset', '쉬는 중', '1가지를 보지 못했습니다. 다시 점검하시면 그때 봅니다.'], ['unset', '쉬는 중', '이번에는 보지 못했습니다. 다시 점검하시면 그때 봅니다.'], ['unset', '쉬는 중', '인터넷이 끊겨 아직 하지 않았습니다. 이어지면 다시 눌러 주세요.'], ['unset', '쉬는 중', '']]);
+  // 저장 파일의 소식은 방을 여시지 않아도 여기에 선다. 멈춘 기능의 소식은 오늘 목록의 줄이 한다
+  const news = '읽지 못한 1건은 지우지 않고 따로 두었습니다.', broken = { why: why('BROKEN'), note: news };
+  assert.deepEqual([said({ items: [item()], note: news }), said({ items: [item(), item({ key: 'u2', state: 'blind' })], note: news })[2]], [['ok', '', news], '1가지는 점검으로 볼 수 없습니다. ' + news]); assert.deepEqual([said(broken)[2], listOf(face(broken)).items[0].detail.note], ['', news]);
   assert.deepEqual(listOf(face({ place: 'hidden' })), { fine: [], well: [], items: [] }); assert.deepEqual(listOf(face({ place: 'office' })).fine, []);
   for (const snap of [null, undefined, {}, { ok: false, code: 'SIGN_IN_REQUIRED' }, { faces: [null, 7, {}, { ok: false }] }]) assert.deepEqual(readStandard(snap), { rows: [], fine: [], well: [] });
 });
@@ -125,10 +132,13 @@ test('오늘 장면: 표준의 줄은 목록의 넘기기를 달지 않고, 괜�
 test('누르신 뒤의 말: 된 일만 됐다고 하고, 넘기신 것은 되돌릴 수 있으며, 열 자리와 끝난 일을 가른다', () => {
   const p = (d, more = {}) => ({ do: d, id: 'site-watch', seen: M1, ...more }), skip = p('answer', { what: 'skip' });
   assert.deepEqual(stdReply(skip, face({ items: [item({ state: 'skip', undo: true })] })), { ok: true, say: '넘겼습니다. 다시 생기거나 더 나빠지면 그때 알려 드립니다.', pass: true, undo: { do: 'undo', id: 'site-watch', seen: M1 } });
-  assert.deepEqual(stdReply(p('press'), face({ items: [down()] })), { ok: true, note: '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.' });
+  const opened = { open: { to: null } }; // 솔리오 밖(브라우저, 이 PC의 설정)을 이미 열어 드렸다
+  assert.deepEqual(stdReply(p('press'), face({ ...opened, items: [down()] })), { ok: true, note: '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.' });
+  assert.deepEqual(stdReply(p('press'), face({ items: [down()] })), { ok: true, note: '' }, '연 것이 없는데 아직 서 있으면, 열었다고도 끝났다고도 하지 않는다');
   assert.deepEqual(stdReply(p('press'), face({ items: [item({ state: 'done' })] })), { ok: true, gone: true, say: '끝냈습니다.' });
+  for (const items of [[down()], [down({ mark: M2 })], []]) assert.deepEqual(stdReply(p('press'), face({ cut: true, items })), { ok: true, note: '' }, '기다리시다 그만두셨으면, 그사이 건이 바뀌었거나 사라졌어도 끝냈다고 하지 않는다');
   const note = '저장 파일 하나가 깨져 있어 짝 파일로 되살렸습니다.'; // 저장 파일의 소식은 누르신 일의 답이 아니다
-  assert.deepEqual([stdReply(p('press'), face({ note, items: [down()] })).note, stdReply(p('press'), face({ note, items: [item({ state: 'done' })] })).say, stdReply(p('edit'), face({ note })).note], ['열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.', '끝냈습니다.', '']);
+  assert.deepEqual([stdReply(p('press'), face({ ...opened, note, items: [down()] })).note, stdReply(p('press'), face({ note, items: [item({ state: 'done' })] })).say, stdReply(p('edit'), face({ note })).note], ['열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.', '끝냈습니다.', '']);
   assert.deepEqual(stdReply(p('press'), face({ items: [down()], open: { to: 'visits', at: 'u1' } })), { ok: true, open: { kind: 'room', key: 'visits' }, at: 'u1' });
   assert.deepEqual(stdReply(p('press'), face({ why: why('OFFLINE', { tap: true }), items: [down()] })), { ok: false, note: '인터넷이 끊겨 아직 하지 않았습니다. 이어지면 다시 눌러 주세요.' });
   const other = face({ why: why('UNSURE'), items: [down({ key: 'u2', mark: M2, state: 'unsure', button: null }), item({ state: 'done' })] });
@@ -149,7 +159,7 @@ test('방의 판: 큰 말 하나와 그 아래의 말이 때마다 맞고, 다�
   assert.equal(head({ state: 'working', progress: { done: 1, of: 3 }, items: three }).say, '3곳 가운데 1곳을 확인했습니다.'); assert.equal(head({ state: 'working', items: three }).say, '지금 확인하고 있습니다.');
   assert.equal(head({ items: [item(), item({ key: 'u2', state: 'skip' })] }).say, '넘겨 두신 1곳 말고는 모두 괜찮습니다.'); assert.equal(head({ items: [item({ state: 'skip' })] }).say, '넘겨 두신 것만 있습니다.');
   // 이미 찾은 문제가 서 있거나 쉬는 중이어도, 이번에 보지 못한 까닭은 아래 말이 한다. 누르셨는데 아무 말도 없는 때가 없다
-  assert.deepEqual(head({ items: [down()], why: why('OFFLINE', { until: NOW + MIN }) }), { mood: 'call', say: '내 가게가 열리지 않습니다.', then: '인터넷이 끊겨 있습니다. 이어지면 저절로 다시 합니다. 오늘 오후 2:55에 확인했습니다. 다음은 오늘 오후 6시입니다.' });
+  assert.deepEqual(head({ items: [down()], why: why('OFFLINE', { until: NOW + MIN }) }), { mood: 'call', say: '내 가게가 열리지 않습니다.', then: '인터넷이 끊겨 있습니다. 이어지면 저절로 다시 합니다. 오늘 오후 2:55에 마지막으로 확인했습니다. 다음은 오늘 오후 6시입니다.' });
   assert.match(head({ rest: true, why: why('OFFLINE', { tap: true }) }, { empty: '' }).then, /^인터넷이 끊겨 아직 하지 않았습니다\. 이어지면 다시 눌러 주세요\./);
   const broken = head({ why: why('BROKEN') }); assert.equal(broken.say, '저장해 둔 파일이 깨졌고 되살릴 짝도 없습니다.'); assert.match(broken.then, /^깨진 파일은 지우지 않고 따로 두었습니다\./);
   for (const key of Object.keys(WHY)) for (const until of [null, NOW + MIN]) head({ why: why(key, { until }), next: until });
@@ -163,6 +173,17 @@ test('방의 판: 큰 말 하나와 그 아래의 말이 때마다 맞고, 다�
   const full = '내 가게가 열리지 않습니다. 서버가 오류로 답합니다.', saysOf = over => stdLines(face(over), NOW).filter(l => l.acts.length).map(l => l.say); // 큰 말이 제목이 아닐 때는 줄이 제목까지 말한다
   assert.deepEqual([saysOf({ items: [down(), down({ key: 'u2' })] }), saysOf({ items: [down()], state: 'working' }), saysOf({ items: [down()], why: why('BROKEN') }), saysOf({ items: [down()], why: why('OFFLINE', { until: NOW + MIN }) })], [[full, full], [full], [full], ['서버가 오류로 답합니다.']]);
   assert.deepEqual([unseen.word, unseen.note], ['확인하지 못함', '내 사이트의 답이 늦습니다. 잠시 뒤 저절로 다시 합니다.']);
+});
+
+test('본 때는 정말 본 건의 때로 말한다. 하나도 보지 못했으면 마지막으로 본 때이고, 한 번도 본 적이 없으면 말하지 않는다', () => {
+  const OLD = NOW - 2 * HOUR, SLOW = why('SLOW', { until: NOW + MIN }), lost = (at, over) => item({ key: 'u2', state: 'stopped', why: SLOW, at, ...over }), then = (items, over = {}) => stdHead(face({ items, next: null, at: NOW, ...over }), { now: NOW, unit: '곳' }).then; // 회차는 방금 3시에 끝났다
+  for (const [say, items, over] of [
+    ['오늘 오후 1:00에 확인했습니다.', [item(), item({ key: 'u2', at: OLD })]], // 한 곳만 다시 보았으면 가장 이른 때다
+    ['', [lost(null)]], ['오늘 오후 1:00에 마지막으로 확인했습니다.', [lost(OLD)]], ['나머지는 오늘 오후 2:55에 확인했습니다.', [item(), lost(OLD)]],
+    ['오늘 오후 2:55에 확인했습니다.', [down(), item({ key: 'u2', at: OLD })]], ['오늘 오후 1:00에 마지막으로 확인했습니다.', [down({ at: OLD, why: SLOW }), item({ key: 'u2' })]], // 보실 것이 서 있으면 그것을 본 때다
+    ['', [item({ state: 'blind' })]], ['오늘 오후 3:00에 확인했습니다.', []], ['오늘 오후 2:55에 마지막으로 확인했습니다.', [item()], { state: 'working' }],
+    ['오늘 오후 2:55에 확인했습니다. 1곳은 확인하지 못했습니다.', [item(), lost(OLD)], { rest: true }], ['오늘 오후 1:00에 마지막으로 확인했습니다. 이번에는 확인하지 못했습니다.', [lost(OLD)], { rest: true }], ['이번에는 확인하지 못했습니다.', [lost(null)], { rest: true }], ['인터넷이 끊겨 아직 하지 않았습니다. 이어지면 다시 눌러 주세요.', [lost(null)], { rest: true, why: why('OFFLINE', { tap: true }) }]]) assert.equal(then(items, over), say, JSON.stringify([say, over])); // 까닭을 말했으면 같은 말을 되풀이하지 않는다
+  const old = [down({ at: OLD, why: SLOW })]; assert.deepEqual(listOf(face({ items: old, at: NOW })).items[0].detail.facts, [then(old)], '방과 오늘 목록이 같은 때를 말한다');
 });
 
 test('점검으로 볼 수 없는 것은 어디에서도 괜찮다고 세지 않는다', () => {
@@ -191,7 +212,9 @@ test('현황의 칸: 낱말 하나로 말하고, 읽지 못했으면 아무 말�
   assert.deepEqual(mark({ items: [item()] }), { tone: 'ok', word: '괜찮음' });
   for (const items of [[item({ state: 'skip', undo: true })], [item(), item({ key: 'u2', state: 'skip', undo: true })]]) assert.deepEqual(mark({ items }), { tone: 'idle', word: '넘겨 두심' }, '문제를 알고 넘기신 것이지 괜찮은 것이 아니다');
   assert.deepEqual(mark({ at: null, need }), { tone: 'idle', word: '주소 적기 전' });
-  for (const over of [{ at: null, next: null }, { why: why('OFFLINE', { until: NOW + MIN }) }, { next: NOW - HOUR }, { rest: true }]) assert.deepEqual(mark(over), { tone: 'idle', word: '확인 전' }, '이번에 보지 못한 것을 괜찮다고 하지 않는다');
+  for (const [word, over] of [['확인 전', { at: null, next: null }], ['확인하는 중', { state: 'working', at: null }], ['확인하지 못함', { why: why('OFFLINE', { until: NOW + MIN }) }], ['확인하지 못함', { items: [item(), item({ key: 'u2', state: 'stopped' })] }], ['다시 볼 차례', { next: NOW - HOUR }], ['쉬는 중', { rest: true }], ['쉬는 중', { rest: true, items: [item()] }]]) {
+    assert.deepEqual(mark(over), { tone: 'idle', word }, '이번에 보지 못한 것을 괜찮다고 하지 않는다'); const { say } = readStandard({ faces: [face(over)] }, { now: NOW }).fine[0]; if (say && word !== '확인 전') assert.equal(say, word, '「괜찮은 것」 판과 같은 낱말이다');
+  }
   assert.deepEqual([stdMark(null, 'site-watch', NOW), stdMark({ faces: [] }, 'site-watch', NOW), stdMark({ faces: [face({ place: 'hidden' })] }, 'site-watch', NOW)], [null, null, null]);
 });
 
@@ -217,6 +240,8 @@ test('다리: 열쇠가 오기 전과 로그아웃한 뒤에는 부르지 않고
   await std.press('site-watch', M1); assert.deepEqual(f.calls.at(-1), ['a', 'press', 'site-watch', M1]);
   f.hears[0]({ ids: ['site-watch'] }); assert.deepEqual(heard.at(-1), ['site-watch']);
   std.setKey(key('a', 2)); await wait(1); assert.deepEqual([f.binds.length, f.hears.length, heard.length], [2, 1, 3], '토큰을 새로 받아 세대가 바뀌어도 알림은 한 번만 건다');
+  // 토큰을 새로 받는 동안 거절된 것이 있으면, 같은 열쇠가 다시 왔을 때 한 번 다시 읽게 한다. 거절된 것이 없으면 조용하다
+  f.answer = () => ({ ok: false, code: 'SIGN_IN_REQUIRED' }); await std.turn('site-watch'); f.answer = () => ({ ok: true }); std.setKey(key('a', 2)); await wait(1); assert.deepEqual([f.binds.length, heard.length, heard.at(-1)], [2, 4, []]); std.setKey(key('a', 2)); await wait(1); assert.equal(heard.length, 4);
   // 읽는 사이 열쇠가 바뀌면 앞 열쇠의 판은 쓰지 않는다. 누르신 일의 답은 그대로 온다
   let open; f.answer = () => new Promise(r => { open = r; }); const late = std.look('*'); await wait(1); std.setKey(key('b')); open({ ok: true, faces: [] }); assert.deepEqual(await late, { ok: false, code: 'AUTH_CHANGED' });
   const did = std.answer('site-watch', 'skip', M1); await wait(1); std.setKey(key('b', 9)); open({ ok: true, items: [] }); assert.deepEqual(await did, { ok: true, items: [] });

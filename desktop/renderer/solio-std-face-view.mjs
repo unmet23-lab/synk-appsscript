@@ -10,9 +10,10 @@ export function siteAddress(raw) {
   if (!v || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(v) || /^[a-z]:[\\/]/i.test(v) || v.startsWith('\\') || v.startsWith('/')) return v;
   return /^[^\s:/?#\\]+\.[^\s:/?#\\]{2,}(?:[:/?#].*)?$/u.test(v) ? 'https://' + v : v;
 }
-/* 내 사이트. list는 적어 두신 것마다의 줄, add와 remove는 카드의 적기 이름과 그 말이다. fix는 이 방을 열어 달라는 답이 왔을 때 여기서 하실 일이다 */
+/* 내 사이트. list는 적어 두신 것마다의 줄, add와 remove는 카드의 적기 이름과 그 말이다. fix는 이 방을 열어 달라는 답이 왔을 때 여기서 하실 일이고, fixFull은 자리가 다 차 있을 때의 말이다 */
 export const SITE_FACE = Object.freeze({
   id: 'site-watch', name: '내 사이트', unit: '곳', empty: '홈페이지나 쇼핑몰, 공개 링크를 적어 두시면 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 봐 드립니다.', fix: '새 주소를 적어 더하신 뒤 지금 주소는 지워 주세요.',
+  fixFull: '자리가 다 차 있어 지금 주소를 먼저 지우셔야 새 주소를 적으실 수 있습니다. 지우시기 전에 주소를 따로 적어 두시면 편합니다.',
   list: mine => mine.items.map(i => ({ key: i.id, name: i.label, sub: i.url })), limit: mine => mine.limit,
   add: Object.freeze({
     name: 'add', label: '주소 추가', aria: '확인할 주소 더하기', said: '주소를 더했습니다. 바로 확인해 드립니다.', same: '이미 적어 두신 주소입니다.', none: '확인할 주소를 적어 주세요.',
@@ -24,11 +25,11 @@ export const SITE_FACE = Object.freeze({
 const LOADING = '불러오는 중입니다.', LOST = '지금은 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.';
 
 /* bridge는 solio-std-bridge.mjs의 다리, onOpen은 다른 자리를 여는 일이다. show(회원, 열림)이 그 회원의 판을 세우고, 회원이 null이면 비운다. name은 본체의 답이 오기 전에 세울 이름이다 */
-export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '', list: entries = null, limit = null, add = null, remove = null, doc = host?.ownerDocument, now = () => Date.now(), onOpen = () => {} } = {}) {
+export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '', fixFull = fix, list: entries = null, limit = null, add = null, remove = null, doc = host?.ownerDocument, now = () => Date.now(), onOpen = () => {} } = {}) {
   if (!host || !bridge) return { show() { return Promise.resolve(); }, dispose() {} };
   const el = (tag, cls, text = '') => { const n = doc.createElement(tag); n.className = cls; n.textContent = text; return n; };
   const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
-  let owner = null, shown = false, gen = 0, seq = 0, reading = null, off = null, f = null, lost = '', busy = false, asking = false, drawn = '', told = '';
+  let owner = null, shown = false, gen = 0, seq = 0, reading = null, off = null, f = null, lost = '', busy = false, asking = false, drawn = '', told = '', heard = false, stood = null;
 
   /* 하는 동안에는 단추를 끄지 않고 받지 않는다. 껐다 켜면 키보드의 초점이 사라진다 */
   function button(cls, label, does) {
@@ -131,10 +132,17 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     if (at) { const all = [...list.querySelectorAll('[data-k]')], row = at.slice(0, at.lastIndexOf(':') + 1); (all.find(b => b.dataset.k === at) || all.find(b => b.dataset.k.startsWith(row) && !b.classList.contains('sfv-del')) || [startBtn, cureBtn].find(b => !b.hidden) || inputs[0])?.focus({ preventScroll: true }); }
   }
 
-  /* 한 번 알릴 말(되살렸습니다). 보여 드렸으면 본체에 보셨다고 알리고, 이 방을 보고 계신 동안에는 그대로 세워 둔다. 알리지 않으면 며칠 뒤에 여셔도 방금 되살린 것처럼 나온다 */
+  /* 누르신 뒤의 한 줄. 된 일의 말(done)은 그 뒤에 본 것이 달라지면 지나간 말이라 내린다. 「괜찮습니다」 아래에 「고치고 돌아오시면 바로 다시 확인합니다」가 남지 않는다.
+     안 된 일의 말은 누르신 것이 되지 않았다는 뜻이라 다음에 누르실 때까지 둔다 */
+  const shape = () => JSON.stringify([f?.why?.key, f?.next, f?.items?.map(i => [i.key, i.mark, i.state, i.at])]);
+  function speak(text, done = false) { put(live, text); stood = text && done ? shape() : null; }
+  const settle = () => { if (stood && stood !== shape()) speak(''); };
+  /* 한 번 알릴 말(되살렸습니다). 보여 드렸으면 본체에 보셨다고 알리고, 이 방을 보고 계신 동안에는 그대로 세워 둔다. 알리지 않으면 며칠 뒤에 여셔도 방금 되살린 것처럼 나온다.
+     본체가 그 말을 내린 뒤에 같은 말이 또 오면 새로 난 일이다. 그때도 보셨다고 알린다 */
   function noted(note) {
-    if (!shown || !note || told.includes(note)) return;
-    told = note;
+    if (!note) { heard = false; return; }
+    if (!shown || (heard && told.includes(note))) return;
+    told = note; heard = true;
     void bridge.answer(id, 'seen');
   }
   /* 겹쳐 부른 읽기는 가장 나중 것이 답이다. 먼저 부른 쪽도 그 답까지 기다린다. 그래야 됐는지를 옛 판으로 말하지 않는다 */
@@ -146,31 +154,33 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     const r = await bridge.look(id);
     if (g !== gen) return undefined;
     if (n !== seq) return reading;
-    if (Array.isArray(r?.items)) { f = r; lost = ''; if (!r.why) asking = false; noted(r.note); } else if (!f) lost = r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED' ? '' : LOST; // 열쇠가 오면 다리가 다시 읽으라고 알린다
+    if (Array.isArray(r?.items)) { f = r; lost = ''; if (!r.why) asking = false; noted(r.note); settle(); } else if (!f) lost = r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED' ? '' : LOST; // 열쇠가 오면 다리가 다시 읽으라고 알린다
     return paint();
   }
   /* 시키신 일 하나. p는 stdReply가 읽는 꼴이고 said는 잘됐을 때의 말이다. 됐으면 true. 그사이 회원이 바뀌었으면 답을 버린다 */
   async function act(p, call, said = '') {
     const g = gen;
-    busy = true; put(live, '');
+    busy = true; speak('');
     const r = stdReply(p, await call());
     if (g !== gen) return false;
     await load();
     if (g !== gen) return false;
     busy = false;
-    put(live, r.note && r.note === f?.why?.say ? '' : r.note || r.say || (r.ok ? said : '')); // 판의 머리가 하는 말을 되풀이하지 않는다
-    if (!shown) return r.ok; // 그사이 다른 자리로 가셨다. 거기서 화면을 갑자기 바꾸지 않는다
-    if (r.open && JSON.stringify(r.open) === JSON.stringify(stdDoor(f?.door))) { put(live, fix); inputs[0]?.focus(); } else if (r.open) onOpen(r.open);
+    if (!shown) return r.ok; // 그사이 다른 자리로 가셨다. 거기서 화면을 갑자기 바꾸지 않고, 감춰진 방에 적어 두지도 않는다. 며칠 뒤에 여시면 방금 일처럼 선다
+    speak(r.note && r.note === f?.why?.say ? '' : r.note || r.say || (r.ok ? said : ''), r.ok); // 판의 머리가 하는 말을 되풀이하지 않는다
+    if (r.open && JSON.stringify(r.open) === JSON.stringify(stdDoor(f?.door))) { speak(addBtn.disabled ? fixFull : fix); if (!addBtn.disabled) inputs[0]?.focus(); } else if (r.open) onOpen(r.open); // 적는 칸이 꺼져 있으면 초점은 누르신 단추에 둔다. 지우기로 옮기면 Enter를 또 누르실 때 지워진다
     return r.ok;
   }
   async function turn() {
-    const g = gen;
-    f = { ...f, state: 'working', start: null, progress: null };
-    put(live, ''); paint();
+    const g = gen, was = f, guess = { ...f, state: 'working', start: null, progress: null };
+    f = guess;
+    speak(''); paint();
     const r = stdReply({ do: 'turn' }, await bridge.turn(id));
     if (g !== gen) return;
     await load();
-    if (g === gen && !r.ok && !f?.why) put(live, r.note); // 멈춘 까닭은 판의 머리가 한다
+    if (g !== gen) return;
+    if (f === guess) { f = was; paint(); } // 받지 않았고 새 판도 오지 않았다(로그인을 다시 확인하는 동안). 하지도 않는 일을 하는 중이라고 하지 않고, 단추도 다시 누르실 수 있게 둔다
+    if (shown && !r.ok && !f?.why) speak(r.note); // 멈춘 까닭은 판의 머리가 한다
   }
   function cure() {
     const { run } = cureOf() || {};
@@ -183,9 +193,9 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   async function send() {
     if (busy || addBtn.disabled) return;
     const input = Object.fromEntries(add.fields.map((x, n) => [x.key, x.clean(inputs[n].value)]).filter(([, v]) => v)), was = mineOf().length;
-    if (!input[add.fields[0].key]) { put(live, add.none); inputs[0].focus(); return; }
+    if (!input[add.fields[0].key]) { speak(add.none); inputs[0].focus(); return; }
     if (!(await act({ do: 'edit' }, () => bridge.edit(id, add.name, input, f.rev), add.said))) { if (owner) inputs[0].focus(); return; }
-    if (mineOf().length === was) put(live, add.same);
+    if (shown && mineOf().length === was) speak(add.same);
     for (const i of inputs) i.value = '';
   }
   /* 지운 뒤 초점은 같은 자리의 다음 줄로, 없으면 앞 줄로, 다 지우셨으면 적는 칸으로 간다 */
@@ -197,9 +207,9 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   const onSubmit = e => { e.preventDefault(); void send(); };
   form.addEventListener('submit', onSubmit);
   function clear() {
-    gen++; owner = null; shown = false; f = null; lost = ''; busy = false; asking = false; drawn = ''; told = '';
+    gen++; owner = null; shown = false; f = null; lost = ''; busy = false; asking = false; drawn = ''; told = ''; heard = false;
     off?.(); off = null;
-    list.replaceChildren(); put(live, '');
+    list.replaceChildren(); speak('');
     for (const i of inputs) i.value = '';
     host.hidden = true;
   }
@@ -211,7 +221,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
       const was = shown;
       shown = !!owner && open;
       host.hidden = !shown;
-      if (was || !shown) { if (shown) paint(); else if (was) { asking = false; told = ''; put(live, ''); } return Promise.resolve(); }
+      if (was || !shown) { if (shown) paint(); else if (was) { asking = false; told = ''; heard = false; speak(''); } return Promise.resolve(); }
       off ??= bridge.onChanged(news => { if (shown && (!news?.ids?.length || news.ids.includes(id))) void load(); });
       paint();
       return load();

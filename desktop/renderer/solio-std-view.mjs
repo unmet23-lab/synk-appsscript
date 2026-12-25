@@ -9,6 +9,7 @@ import { josa } from './solio-today.mjs';
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const facesOf = snap => (Array.isArray(snap?.faces) ? snap.faces : []).filter(f => isObj(f) && f.name && f.place !== 'hidden' && Array.isArray(f.items));
 const LATE = 2 * 60_000; // 본체의 시계는 1분마다 돈다. 이만큼 지나도록 돌지 않았을 때만 「다시 볼 차례」다
+const HOUR = 60 * 60_000;
 
 /* 여는 자리. 카드의 door와, 누르신 답의 to가 이 이름을 쓴다. 표에 없는 이름은 열지 않는다 */
 const DOORS = Object.freeze({
@@ -87,15 +88,21 @@ function rowsOf(f, now, ask) {
 }
 /* 「괜찮은 것」 판의 줄 하나. say는 오른쪽의 짧은 말, more는 이름 아래의 한 문장이다. say가 비면 판의 고정 말(괜찮음, 확인하지 못함, 오늘 목록에 있습니다)이 선다.
    오늘 목록에 선 것과 아직 시작하지 않은 것(unset)은 괜찮은 것의 수에 세지 않는다 */
-/* 못 본 것이 저절로 다시 보일지. 누르실 때만 도는 기능에서는 기다리셔도 다시 보지 않는다 */
-const againOf = f => (f.items.some(i => i.state === 'stopped' && i.why?.turn === 'wait' && !i.why.waits) ? '다시 점검하시면 그때 봅니다.' : '잠시 뒤 저절로 다시 봅니다.');
+/* 못 본 것을 언제 다시 보나. 쉬는 중이거나 누르실 때만 도는 기능이면 기다리셔도 저절로 보지 않는다(본체가 다음 때를 주지 않는다). 한참 뒤면 그 때를 말한다 */
+const againOf = (f, now) => (!f.next ? '다시 점검하시면 그때 봅니다.' : f.next - now > HOUR ? `${clockAhead(f.next, now)}에 저절로 다시 봅니다.` : '잠시 뒤 저절로 다시 봅니다.');
+const lostOf = f => (f.items.length > 1 ? `${f.missed}가지를 보지 못했습니다.` : '이번에는 보지 못했습니다.');
 const FINE = Object.freeze({
   stop: () => ({ state: 'listed' }), call: () => ({ state: 'listed' }),
-  work: () => ({ state: 'unset', say: '확인하는 중' }), rest: () => ({ state: 'unset', say: '쉬는 중' }), need: f => ({ state: 'unset', say: f.need.word }), never: () => ({ state: 'unset', say: '점검 전' }), due: () => ({ state: 'unset', say: '다시 볼 차례' }),
-  wait: f => ({ state: 'unsure', more: f.why.say }), miss: f => ({ state: 'unsure', more: `${f.items.length > 1 ? `${f.missed}가지를 보지 못했습니다. ` : ''}${againOf(f)}` }),
+  work: () => ({ state: 'unset', say: '확인하는 중' }), rest: (f, now) => ({ state: 'unset', say: '쉬는 중', more: f.why ? f.why.say : f.missed ? `${lostOf(f)} ${againOf(f, now)}` : '' }), // 쉬는 중에 손수 누르셨다가 보지 못한 것
+  need: f => ({ state: 'unset', say: f.need.word }), never: () => ({ state: 'unset', say: '점검 전' }), due: () => ({ state: 'unset', say: '다시 볼 차례' }),
+  wait: f => ({ state: 'unsure', more: f.why.say }), miss: (f, now) => ({ state: 'unsure', more: `${f.items.length > 1 ? `${lostOf(f)} ` : ''}${againOf(f, now)}` }),
   pass: f => ({ state: 'listed', say: `넘겨 두신 것 ${f.passed}` }), blind: () => ({ state: 'unset', say: '볼 수 없음' }), ok: f => ({ state: 'ok', more: f.blind ? `${f.blind}가지는 점검으로 볼 수 없습니다.` : '' }),
 });
-const fineOf = (f, now) => { const mood = stdMood(f, now); return { key: f.id, name: f.name, bot: f.bot, say: '', more: '', ...FINE[mood](f), open: stdDoor((mood === 'need' && f.need.door) || f.door) }; };
+/* 저장 파일의 소식(되살렸습니다, 읽지 못한 것을 따로 두었습니다)도 이름 아래에 함께 선다. 방을 여시지 않으면 모르고 지나가신다. 멈춘 기능의 소식은 오늘 목록의 줄이 한다 */
+const fineOf = (f, now) => {
+  const mood = stdMood(f, now), x = FINE[mood](f, now);
+  return { key: f.id, name: f.name, bot: f.bot, say: '', ...x, more: [x.more, mood === 'stop' ? '' : f.note].filter(Boolean).join(' '), open: stdDoor((mood === 'need' && f.need.door) || f.door) };
+};
 /* 본체의 답({ok, faces}) → 오늘 목록의 줄(rows)과 「괜찮은 것」 판의 줄(fine). 줄의 꼴은 solio-today-list.mjs의 fromStandard가 계약에 맞춘다.
    ask는 새로 시작할지 여쭙고 있는 기능이다. well은 이제 괜찮은 것([기능, 건])이고, 한 장씩 보기가 정말 끝내신 것인지를 이것으로 안다 */
 export function readStandard(snap, { now = Date.now(), ask = null } = {}) {
@@ -103,10 +110,11 @@ export function readStandard(snap, { now = Date.now(), ask = null } = {}) {
   return { rows: faces.flatMap(f => rowsOf(f, now, ask)), fine: faces.filter(f => f.place === 'today').map(f => fineOf(f, now)),
     well: faces.flatMap(f => [...f.items.filter(i => i.state === 'fine').map(i => [f.id, i.key]), ...(f.at && !f.why ? [[f.id, 'stop']] : [])]) };
 }
-/* 기능 하나를 낱말 하나로(「현황」의 칸). 읽지 못했으면 null */
+/* 기능 하나를 낱말 하나로(「현황」의 칸). 읽지 못했으면 null. 여기에 없는 때의 낱말은 「괜찮은 것」 판과 같다(쉬는 중, 다시 볼 차례). 같은 때를 두 자리가 다르게 말하지 않는다 */
+const MARK = Object.freeze({ stop: '확인 필요', call: '확인 필요', ok: '괜찮음', pass: '넘겨 두심', wait: '확인하지 못함', miss: '확인하지 못함', never: '확인 전' });
 export function stdMark(snap, id, now = Date.now()) {
   const f = facesOf(snap).find(x => x.id === id), mood = f && stdMood(f, now);
-  return !f ? null : ['stop', 'call'].includes(mood) ? { tone: 'warn', word: '확인 필요' } : mood === 'ok' ? { tone: 'ok', word: '괜찮음' } : { tone: 'idle', word: mood === 'need' ? f.need.word : mood === 'blind' ? '볼 수 없음' : mood === 'pass' ? '넘겨 두심' : '확인 전' };
+  return f ? { tone: ['stop', 'call'].includes(mood) ? 'warn' : mood === 'ok' ? 'ok' : 'idle', word: MARK[mood] || FINE[mood](f, now).say } : null;
 }
 /* 현황의 한 칸에 옛 줄(row)과 표준의 기능(mark)이 함께 설 때. 더 나쁜 쪽을 말하고, 같으면 기능의 말이다. 아직 읽지 않은 것을 괜찮다고 하지 않는다 */
 const TONES = ['ok', 'idle', 'warn'];
@@ -128,17 +136,27 @@ export const stdDone = (f, seen = null) => f?.ok === true || (f?.why?.key === 'U
    얼굴의 note(되살렸습니다)는 누르신 일의 답이 아니라 저장 파일의 소식이라 여기서 말하지 않는다. 방의 판이 한 번 보여 드린다 */
 export function stdReply(p, f) {
   if (!isObj(f) || !Array.isArray(f.items)) return { ok: false, note: REFUSED[f?.code] || CANT };
+  if (f.cut) return { ok: true, note: '' }; // 하시다 그만두셨다. 하지 않은 일을 했다고도, 하지 못했다고도 하지 않는다
   if (!stdDone(f, p.seen)) return { ok: false, note: f.why?.say || CANT };
   if (p.do === 'answer') return { ok: true, say: SAID[p.what] || '', ...(p.what === 'skip' ? { pass: true, undo: { do: 'undo', id: p.id, seen: p.seen } } : {}) };
   if (p.do !== 'press') return { ok: true, note: '' };
+  // 열어 드린 건은 고치고 돌아오실 때까지 목록에 서 있다. 화면이 열 자리면 open으로, 솔리오 밖을 이미 열었으면 말로 답한다
   const open = isObj(f.open) ? stdDoor(f.open.to, f.open.at) : null;
   if (open) return { ok: true, open, at: f.open.at ?? null };
-  // 열어 드린 건은 고치고 돌아오실 때까지 목록에 서 있고, 해 드린 건은 여기서 끝난다
-  return f.items.some(i => i.mark === p.seen && i.needs) ? { ok: true, note: '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.' } : { ok: true, gone: true, say: '끝냈습니다.' };
+  if (isObj(f.open)) return { ok: true, note: '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.' };
+  // 해 드린 건은 여기서 끝난다. 아직 서 있으면 끝났다고 하지 않는다
+  return f.items.some(i => i.mark === p.seen && i.needs) ? { ok: true, note: '' } : { ok: true, gone: true, say: '끝냈습니다.' };
 }
 
 /* ── 방의 판 ── */
 const moodOf = (f, now) => (f.state === 'working' ? 'work' : stdMood(f, now));
+/* 큰 말이 가리키는 것을 본 때. 보실 것이 서 있으면 그 건들이고, 아니면 점검으로 볼 수 없는 것 말고 모두다. 회차가 끝난 때(f.at)가 아니라 건마다의 때로 말한다. 하나도 보지 못한 회차도 끝나기는 한다.
+   이번에 본 것이 있으면 그 가운데 가장 이른 때, 하나도 보지 못했으면 마지막으로 본 때이고, 한 번도 본 적이 없으면 말하지 않는다. 지금 멈춰 있거나 도는 중이면 앞서 본 때다 */
+function sawOf(f, mood, now) {
+  const about = f.items.filter(i => i.at && (mood === 'call' ? i.needs : i.state !== 'blind')), seen = about.filter(i => !i.why).map(i => i.at);
+  const at = seen.length ? Math.min(...seen) : about.length ? Math.max(...about.map(i => i.at)) : f.items.length ? 0 : f.at, last = !!f.why || mood === 'work' || (!seen.length && about.length > 0);
+  return at ? `${mood === 'miss' && seen.length ? '나머지는 ' : ''}${clockWords(at, now)}에 ${last ? '마지막으로 ' : ''}확인했습니다.` : '';
+}
 /* 판의 큰 말(say)과 그 아래의 말(then). unit은 세는 말(곳, 가지), empty는 적으신 것이 없을 때만 주는 말로, 이 기능이 해 드리는 일이다. can은 판에 시작 단추가 서 있는가이다 */
 export function stdHead(f, { now = Date.now(), unit = '가지', empty = '', can = true } = {}) {
   const all = f.items.length, well = wellOf(f), n = (k, pair) => (pair ? josa(k + unit, pair) : k + unit), EUL = ['을', '를'], EUN = ['은', '는'];
@@ -159,8 +177,8 @@ export function stdHead(f, { now = Date.now(), unit = '가지', empty = '', can 
   const then = [...(['need', 'never', 'rest'].includes(mood) && empty ? [empty] : [
     // 멈춤의 큰 말은 까닭의 첫 문장이다. 이미 찾은 문제가 서 있거나 쉬는 중이면 이번에 보지 못한 까닭을 여기서 다 말한다
     ...(['stop', 'wait'].includes(mood) ? why.slice(1) : why),
-    f.at ? `${clockWords(f.at, now)}에 확인했습니다.` : '',
-    f.missed && mood === 'call' ? `${n(f.missed, EUN)} 확인하지 못했습니다.` : '',
+    sawOf(f, mood, now),
+    !f.missed || !['call', 'rest'].includes(mood) ? '' : f.missed < all ? `${n(f.missed, EUN)} 확인하지 못했습니다.` : f.why ? '' : '이번에는 확인하지 못했습니다.', // 까닭이 서 있으면 같은 말이다
     f.blind && mood !== 'blind' && (well || mood !== 'pass') ? `${n(f.blind, EUN)} 점검으로 볼 수 없습니다.` : '',
     f.next && f.next > now && !['stop', 'work'].includes(mood) ? `다음은 ${clockAhead(f.next, now)}입니다.` : '',
   ]), f.note].filter(Boolean).join(' ');
