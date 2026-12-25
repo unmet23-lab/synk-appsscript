@@ -116,9 +116,12 @@ function slotBox(c, f) {
 function askBox(c, f) {
   const a = f.ask, slot = a.options[0], [one, two] = a.off, draft = slotText(a.options, a.draft, { today: c.w.today, first: !formOf(c).startsWith('q:edit:') });
   // 가격표의 값이 함께 있는 줄은 표와 물음으로 보인다. 나머지 말(「받는 날에는 붙지 않는 비용입니다」)도 빠뜨리지 않고 그 아래에 둔다
-  const rest = one ? a.warning.split('\n').filter(s => !/(?:등록 단가 [\d,]+원과 다릅니다|받는 날의 가격은 「.*」 [\d,]+원입니다)\.$/.test(s)).join(' ') : '';
-  if (!a.reason) return h('section', { key: 'sure', cls: 'warn', 'data-pan': 'ask' }, one && !two ? para(one.from ? `받는 날의 ${f.extras.length ? `「${one.item}」 ` : ''}가격은 가격표의 「${one.from}」 ${won(one.listed)}입니다. 지금 적힌 ${won(one.price)}이 맞나요?` : `가격표에는 ${f.extras.length ? `${josa(one.item, '이/가')} ` : ''}${won(one.listed)}으로 적혀 있습니다. 이 금액이 맞나요?`) : !one ? para(`${a.warning.replaceAll('\n', ' ')} 이대로 만들까요?`) : [para('가격표와 다른 가격이 있습니다. 이 금액이 맞나요?'), rowTable(a.off.map(x => [x.item, `${x.from ? `받는 날의 가격 「${x.from}」` : '가격표'} ${won(x.listed)}, 적은 값 ${won(x.price)}`]))],
-    para(rest), acts(btn('이 금액으로 만들기', { do: 'makeSure' }, { go: true, key: 'go:sure' }), one ? btn('가격표대로 고치기', { do: 'listPrice' }) : null));
+  const rest = one ? a.warning.split('\n').filter(s => !/(?:등록 단가 [\d,]+원과 다릅니다|받는 날의 (?:가격은 「.*」 [\d,]+원|상품은 「.*」)입니다)\.$/.test(s)).join(' ') : '';
+  // 가격을 가격표대로 고친 뒤에는, 앞의 가격에서 깎아 드리기로 한 값도 그대로 둘지 여쭌다
+  const per = unitKo(catalogOf(c.w, f.item)?.per), name = !!one && a.off.every(x => x.price === x.listed);
+  if (a.cut) return h('section', { key: 'cut', cls: 'warn', 'data-pan': 'ask' }, para(`한 ${per} 가격을 ${won(numOf(f.price))}으로 고쳤습니다. ${num(f.cutMin)}${per}부터 깎아 드리는 가격은 ${won(numOf(f.cutPrice))} 그대로입니다. 이대로 만들까요?`), acts(btn('이대로 만들기', { do: 'makeSure' }, { go: true, key: 'go:cut' }), btn('깎은 가격 고치기', { do: 'fixCut' }, { key: 'b:cut' })));
+  if (!a.reason) return h('section', { key: 'sure', cls: 'warn', 'data-pan': 'ask' }, one && !two ? para(name ? `받는 날의 상품은 가격표의 「${one.from}」입니다. 지금 적힌 「${one.item}」 그대로 만들까요?` : one.from ? `받는 날의 ${f.extras.length ? `「${one.item}」 ` : ''}가격은 가격표의 「${one.from}」 ${won(one.listed)}입니다. 지금 적힌 ${won(one.price)}이 맞나요?` : `가격표에는 ${f.extras.length ? `${josa(one.item, '이/가')} ` : ''}${won(one.listed)}으로 적혀 있습니다. 이 금액이 맞나요?`) : !one ? para(`${a.warning.replaceAll('\n', ' ')} 이대로 만들까요?`) : [para(name ? '받는 날의 상품과 이름이 다른 품목이 있습니다. 이대로 만들까요?' : '가격표와 다른 가격이 있습니다. 이 금액이 맞나요?'), rowTable(a.off.map(x => [x.item, x.price === x.listed ? `받는 날의 상품 「${x.from}」` : `${x.from ? `받는 날의 가격 「${x.from}」` : '가격표'} ${won(x.listed)}, 적은 값 ${won(x.price)}`]))],
+    para(rest), acts(btn(name ? '이대로 만들기' : '이 금액으로 만들기', { do: 'makeSure' }, { go: true, key: 'go:sure' }), one ? btn('가격표대로 고치기', { do: 'listPrice' }) : null));
   return h('section', { key: 'slot', cls: 'warn', 'data-pan': 'ask' }, para(a.reason),
     a.agree.length ? [para('이미 약속하셨거나 맞출 수 있으면 이대로 만드셔도 됩니다.'), acts(btn('이대로 만들기', { do: 'makeAnyway' }, { key: 'b:anyway' }))] : null,
     a.options.length ? [h('h3', { cls: 'sec' }, '이때는 됩니다'), acts(a.options.map((o, i) => btn(`${dayKo(o.date, c.w.today)} ${o.time}`, { do: 'useSlot', date: o.date, time: o.time }, { go: !i, key: `s:${o.date}${o.time}` })))] : null,
@@ -321,7 +324,15 @@ export const quoteActs = {
   makeQuote: c => make(c),
   makeSure: c => { const a = c.forms[formOf(c)]?.ask; return make(c, a?.warning ?? '', a?.agreed); },
   makeAnyway: c => { const a = c.forms[formOf(c)]?.ask; return make(c, null, [...(a?.agreed || []), ...(a?.agree || [])]); },
-  listPrice: c => { const f = c.forms[formOf(c)], a = f.ask; for (const x of a?.off || []) { const v = { price: String(x.listed), ...(x.dated ? { item: x.from } : {}) }; if (x.at === 'price') fields(c, v); else Object.assign(f.extras[x.at[1]], v); } f.ask = null; return make(c, null, a?.agreed); },
+  listPrice: c => {
+    const f = c.forms[formOf(c)], a = f.ask, was = f.price;
+    for (const x of a?.off || []) { const v = { price: String(x.listed), ...(x.dated ? { item: x.from } : {}) }; if (x.at === 'price') fields(c, v); else Object.assign(f.extras[x.at[1]], v); }
+    // 깎아 드리는 가격은 앞의 가격에서 정하신 것이라, 바뀐 가격과 함께 보여 드리고 만든다
+    if (f.cut && f.price !== was && numOf(f.cutPrice) < numOf(f.price)) { f.ask = { ...a, cut: true, warning: '', off: [] }; c.draw(); return c.focusPanel('ask'); }
+    f.ask = null;
+    return make(c, null, a?.agreed);
+  },
+  fixCut: c => { c.forms[formOf(c)].ask = null; c.draw(); c.focusField(`${formOf(c)}|cutPrice`); },
   // 그날의 값이 따로 있어 가격이 바뀌었으면 바로 만들지 않고 먼저 보시게 한다
   useSlot: (c, a) => {
     const form = formOf(c), was = c.forms[form]?.price;

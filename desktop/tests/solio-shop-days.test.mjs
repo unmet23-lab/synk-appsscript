@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { askNote, askRead, dayPrice } from '../renderer/solio-ask-read.mjs';
 import { applyParse, blankLine, blankQuote, nameLine, offList, ownPrice, quoteInput } from '../renderer/solio-work-model.mjs';
-const need = createRequire(import.meta.url), { daysIn } = need('../src/solio-day-words.cjs'), { restDays, weekOf } = need('../src/solio-shop-days.cjs'), orders = need('../src/solio-studio-orders.cjs');
+const need = createRequire(import.meta.url), { daysIn } = need('../src/solio-day-words.cjs'), { restDays, weekOf } = need('../src/solio-shop-days.cjs'), orders = need('../src/solio-studio-orders.cjs'), { shop: open } = need('./fixtures/solio-work-shop.cjs');
 
 const TODAY = '2026-12-24';   // 목요일. 26일이 토요일, 28일이 월요일이다
 const ctx = pricing => ({ today: TODAY, nowHHmm: '10:00', canon: { products: '', pricing, oneLiner: '' }, state: {}, tables: {}, facts: new Map() });
@@ -112,6 +112,17 @@ test('견적을 만들 때 받는 날의 값과 한 번 더 견준다. 그날의
   assert.deepEqual(go(stay, { item: '숙박 금토', price: 150000, date: '2026-12-27' })[0], '');
   assert.deepEqual(go(stay, { item: '숙박 평일(월~목)', price: 120000, date: '2027-03-01' })[0], '가격표에 받는 날의 가격이 없습니다.', '월요일이라도 공휴일이면 평일 값인지 모른다');
   assert.deepEqual(go(shop, { item: '가족사진', price: 280000, date: '2026-12-28' }), ['등록 단가 250,000원과 다릅니다.', null]);
+  // 요일이 셋으로 갈린 가게의 평일 공휴일에는, 적지 않은 요일의 평소 값이 아니라 주말 값이다
+  const three = '가족사진 250,000원;주말 가족사진 300,000원;화요일 가족사진 200,000원';
+  for (const date of ['2026-12-25', '2027-01-01', '2027-03-01']) assert.deepEqual([go(three, { item: '주말 가족사진', price: 300000, date })[0], go(three, { item: '화요일 가족사진', price: 200000, date })[0]], ['', '받는 날의 가격은 「주말 가족사진」 300,000원입니다.'], date);
+  // 금액이 같아도 다른 요일의 상품이면 알린다. 그대로 두면 견적 글에 「월요일에 숙박 금토」가 나간다
+  assert.deepEqual(go(stay, { item: '숙박 금토', price: 120000, date: '2026-12-28' }), ['받는 날의 상품은 「숙박 평일(월~목)」입니다.', { '숙박 금토': { item: '숙박 평일(월~목)', price: 120000, dated: true } }]);
+  assert.equal(go('평일 대관 100,000원;주말 대관 100,000원', { item: '평일 대관', price: 100000, date: day })[0], '받는 날의 상품은 「주말 대관」입니다.');
+  // 그날의 줄이 가격표에 있는데 하나로 정하지 못하면, 없다고 말하지 않는다
+  for (const line of ['성수기 주말 숙박 250,000원', '토요일 연박 10% 할인', '주말 추가금 20,000원']) assert.equal(go(`평일 숙박 120,000원;주말 숙박 180,000원;${line}`, { item: '평일 숙박', price: 120000, date: day })[0], '받는 날은 요일 때문에 가격이 다를 수 있습니다.', line);
+  // 이틀을 묵는 견적처럼 다른 날의 상품을 함께 적었으면, 하나라도 받는 날의 것일 때 묻지 않는다. 하나도 아니면 첫 줄에서만 알린다
+  const two = date => go(stay, { item: '숙박 평일(월~목)', price: 120000, date, extras: [{ item: '숙박 금토', price: 180000, count: 1, fee: false }] })[0];
+  assert.deepEqual([two('2026-12-31'), two('2027-01-02'), two('2026-12-27')], ['', '', '숙박 평일(월~목): 가격표에 받는 날의 가격이 없습니다.']);
   assert.deepEqual(go(shop, { item: '가족사진', price: 300000, date: day, extras: [{ item: '액자', price: 30000, count: 1, fee: false }] })[0], '액자: 받는 날의 가격은 「주말 액자」 35,000원입니다.');
   // 얼마인지 모르는 날에는 평소 값 그대로일 때만 여쭙는다
   const fee = '가족사진 250,000원;주말 추가금 50,000원';
@@ -160,11 +171,33 @@ test('더하는 돈도 받는 날의 값이 가격표에 따로 있으면 여쭌
     const r = orders.preview(lift, { orders: [], rules: [], daily: {} }, { ...quoteInput({ ...blankQuote(), item: '가족사진', price: String(regular), count: '3', date, time: '14:00', leadMinutes: '60', extras: extra ? [nameLine(lw, blankLine(true), extra)] : [] }), price: regular - 20000, tier: { min: 3, regular, sale: regular - 20000 } });
     return [r.asks, r.priceWarning.split('\n').at(-1).startsWith('3개 이상')];
   };
-  assert.deepEqual([deal('2026-12-28', 250000), deal('2026-12-28', 240000), deal(day, 250000, '주말할증'), deal('2026-12-28', 250000, '주말할증')], [['', true], ['등록 단가 250,000원과 다릅니다.', true], ['250,000원은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.', true], ['주말할증: 받는 날에는 붙지 않는 비용입니다.', true]]);
+  assert.deepEqual([deal('2026-12-28', 250000), deal('2026-12-28', 240000), deal(day, 250000, '주말할증'), deal('2026-12-28', 250000, '주말할증')], [['', true], ['등록 단가 250,000원과 다릅니다.', true], ['가족사진: 250,000원은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.', true], ['주말할증: 받는 날에는 붙지 않는 비용입니다.', true]]);
   // 「인원 추가」와 「인원 추가 1인」은 가격표의 한 줄이다
   const both = names => orders.preview(c, { orders: [], rules: [], daily: {} }, quoteInput({ ...blankQuote(), item: '가족사진', price: '250000', count: '1', date: '2026-12-28', time: '14:00', leadMinutes: '60', extras: names.map((name, i) => nameLine(w, blankLine(i === 1), name)) }));
   assert.throws(() => both(['인원 추가', '인원 추가 1인']), /가격표의 같은 비용이 두 줄입니다\(「인원 추가」, 「인원 추가 1인」\)\. 한 줄만 남겨 주세요\./);
   assert.equal(both(['인원 추가', '출장비']).order.amount, 300000);
+});
+
+test('단가를 올린 뒤에 앞 견적을 값이 없는 날로 옮기면 앞 견적의 값 그대로인 것을 여쭙고, 새로 정한 값은 묻지 않는다', async () => {
+  const menu = n => `숙박 평일(월~목) ${n.toLocaleString('ko-KR')}원;숙박 금토 180,000원;영업시간: 09:00~18:00;최소 준비시간: 1시간`, canon = { identity: { industry: '펜션' }, essence: { products: '숙박', pricing: menu(120000) } }, s = open('old-price', {}, canon);
+  try {
+    const v = { item: '숙박 평일(월~목)', price: 120000, count: 1, date: '2026-12-30', time: '15:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: 60, source: '직접 접수' }, say = async more => (await s.studio('preview', { ...v, ...more })).response.asks;
+    const { id, version } = (await s.studio('issue', { ...v, approved: true, checkedDifference: '' })).model.orders[0], none = '가격표에 받는 날의 가격이 없습니다.';
+    canon.essence.pricing = menu(130000);
+    await s.studio('open');
+    assert.deepEqual([await say({ id, version, date: '2027-01-03' }), await say({ id, version, date: '2027-01-03', price: 150000 }), await say({ date: '2027-01-03', repeat: { id, version, month: '' } })], [none, '', none]);
+  } finally { s.done(); }
+});
+
+test('요일을 적은 상품도 화면이 고르는 그날의 상품과 본체가 알려 주는 상품이 한 해 어느 날이나 같다', () => {
+  for (const [shop, name] of [['가족사진 250,000원;주말 가족사진 300,000원;화요일 가족사진 200,000원', '주말 가족사진'], ['가족사진 250,000원;토요일 가족사진 300,000원;화요일 가족사진 200,000원', '화요일 가족사진'], ['숙박 평일(월~목) 120,000원;숙박 금토 180,000원', '숙박 금토'], ['숙박 평일(월~목) 120,000원;숙박 주말 180,000원', '숙박 주말'], ['토요일 가족사진 300,000원;일요일 가족사진 320,000원;화요일 가족사진 200,000원', '토요일 가족사진']]) {
+    const c = card(shop, `${name} 예약할게요`), n = ctx(shop), { price } = orders.offers(n).find(x => x.item === name), wrong = [];
+    for (let i = 1; i <= 400; i++) {
+      const date = plus(TODAY, i), to = dayPrice(c.week, date), day = orders.preview(n, { orders: [], rules: [] }, { item: name, price, count: 1, date, time: '14:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: 60 }).day?.[name], want = day ? [day.price ? day.item : '', day.price] : [name, price], got = [to.price ? to.item : '', Number(to.price) || null];
+      if (String(got) !== String(want)) wrong.push(`${date} 화면 ${got}, 본체 ${want}`);
+    }
+    assert.deepEqual(wrong.slice(0, 5), [], shop);
+  }
 });
 
 test('화면이 고른 그날의 값과 본체가 견주는 값은 한 해 어느 날이나 같다', () => {

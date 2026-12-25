@@ -2470,6 +2470,43 @@ test('평일 숙박 견적을 토요일로 옮기면 금토 가격을 여쭙고,
   await v.click('가격표대로 고치기');
   const n = await order();
   assert.deepEqual([n.item, n.amount, n.date], ['숙박 금토', 180000, '2027-01-02']);
+  // 월요일로 다시 옮기며 금액을 먼저 고쳐 적었어도, 이름이 금토 그대로면 여쭌다
+  await more(v, '조건 바꾸기');
+  await v.type(ed('date'), '2027-01-04');
+  await v.type(ed('price'), '120000');
+  await v.click('바뀐 견적 만들기');
+  assert.match(v.text(), /받는 날의 상품은 가격표의 「숙박 평일\(월~목\)」입니다\. 지금 적힌 「숙박 금토」 그대로 만들까요\?/);
+  assert.ok(v.btn('이대로 만들기'), '금액은 맞으니 「이 금액으로 만들기」라고 하지 않는다');
+  await v.click('가격표대로 고치기');
+  assert.deepEqual([(await order()).item, (await order()).amount], ['숙박 평일(월~목)', 120000]);
+});
+
+test('목요일에 들어와 이틀을 묵는 견적은 묻지 않고 만든다. 깎아 드리던 평일 숙박을 토요일로 옮기면 깎은 가격도 그대로 둘지 여쭌다', async t => {
+  const s = shop('nights', {}, WEEK('숙박 평일(월~목) 120,000원;숙박 금토 180,000원;바비큐 30,000원')), v = await mount(t, s), order = async () => (await s.studio('open')).model.orders[0];
+  await fillNew(v, { item: '숙박 평일(월~목)', date: '2026-12-24', time: '15:00' });
+  await v.click('품목 더하기');
+  await v.type('q:new|x0.item', '숙박 금토');
+  await v.click('견적 만들기');
+  assert.equal((await order()).amount, 300000);
+  await v.click('새 견적');
+  await fillNew(v, { item: '숙박 평일(월~목)', count: '2', date: '2026-12-29', time: '15:00' });
+  await v.click('할인, 조건, 시안 더 적기');
+  for (const [k, x] of [['cut', true], ['cutMin', '2'], ['cutPrice', '100000']]) await v.type(`q:new|${k}`, x);
+  await v.click('견적 만들기');
+  const o = (await s.studio('open')).model.orders.find(x => x.tier), now = async () => (await s.studio('open')).model.orders.find(x => x.id === o.id);
+  assert.equal(o.amount, 200000);
+  await more(v, '조건 바꾸기');
+  await v.type(`q:edit:${o.id}|date`, '2027-01-02');
+  await v.click('바뀐 견적 만들기');
+  await v.click('가격표대로 고치기');
+  assert.match(v.text(), /한 개 가격을 180,000원으로 고쳤습니다\. 2개부터 깎아 드리는 가격은 100,000원 그대로입니다\. 이대로 만들까요\?/);
+  assert.equal((await now()).version, o.version, '여쭙기 전에는 만들지 않는다');
+  await v.click('깎은 가격 고치기');
+  assert.equal(v.document.activeElement.dataset.f, `q:edit:${o.id}|cutPrice`);
+  await v.type(`q:edit:${o.id}|cutPrice`, '160000');
+  await v.click('바뀐 견적 만들기');
+  const n = await now();
+  assert.deepEqual([n.item, n.amount, n.date, n.tier.regular], ['숙박 금토', 320000, '2027-01-02', 180000]);
 });
 
 test('견적을 보낸 사이에 그날이 찼으면 확정하기 전에 까닭을 보이고, 그래도 받기로 하시면 한 번 더 눌러 확정한다', async t => {

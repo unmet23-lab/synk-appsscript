@@ -10,13 +10,13 @@ const FEAST = new RegExp(`(?:공휴일|연휴|명절|빨간\\s?날|(?<![공연])
 /* 「지난 토요일에 전화드렸어요」와 「주말은 안 되고요」의 요일은 받는 날이 아니다 */
 const PAST = /(?:지지난|지난|저번)\s*(?:주|번)?\s*(?:주말|[월화수목금토일](?:요일|욜))/g, NOT = /(?:주말|평일|주중|공?휴일|연휴|명절|[월화수목금토일](?:요일|욜))\s*(?:은|는|엔|에는|이|에)?\s*(?:말고|빼고|제외|안\s?[되돼]|힘들|어렵|어려)/g;
 
-/* 그날의 값. 날을 읽지 못했으면 글에 적은 요일로 본다. 공휴일 값을 따로 적지 않았으면 그 요일의 값(「금,토」)이고, 없거나 평일 값이면 일요일과 같게 본다. 글에는 쉬는 날이라고 적혔는데 달력에 없는 날(임시공휴일)이면 두 값을 견준다.
+/* 그날의 값. 날을 읽지 못했으면 글에 적은 요일로 본다. 공휴일 값을 따로 적지 않았으면 그 요일의 값(「금,토」)이고, 없거나 평일 값이거나 가격표에 적지 않은 요일(rest)이면 일요일과 같게 본다. 글에는 쉬는 날이라고 적혔는데 달력에 없는 날(임시공휴일)이면 두 값을 견준다.
    그날의 값을 모르거나 글에 적힌 날들의 값이 서로 다르면 price가 비고, 평소 값 그대로면 null이다 */
 function dayRow({ days, off }, date, text) {
   // 「평일 10만원, 금요일 12만원」의 금요일은 12만원이다
   const narrow = rows => rows.filter(r => !rows.some(o => o.on.length < r.on.length && [...o.on].every(d => r.on.includes(d))));
   const on = d => narrow(days.filter(r => str(r?.on).includes(d))), isOff = d => list(off).includes(d), now = text.replace(PAST, ' ').replace(NOT, ' ');
-  const feast = (day = '0') => [on('h'), on(day).filter(r => ![...'1234'].every(k => r.on.includes(k))), on('0')].find(rows => rows.length) || [];
+  const feast = (day = '0') => [on('h'), on(day).filter(r => !r.rest && ![...'1234'].every(k => r.on.includes(k))), on('0')].find(rows => rows.length) || [];
   const of = (d, day = String(new Date(d).getUTCDay())) => (isOff(d) && (on('h').length || !'06'.includes(day)) ? feast(day) : isOff(next(d)) && on('e').length ? on('e') : on(day));
   const each = date ? [of(date), ...(!isOff(date) && REST.test(now) ? [feast(String(new Date(date).getUTCDay()))] : [])]
     : [...[...now.matchAll(/주말|평일|주중|([월화수목금토일])(?:요일|욜)/g)].flatMap(([w, one]) => [...(one ? String(WEEK.indexOf(one)) : NAMED[w])].map(on)), ...(FEAST.test(now) ? [feast()] : [])];

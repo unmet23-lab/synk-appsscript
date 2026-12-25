@@ -49,8 +49,8 @@ function spread(week,name){
   // 날마다 같은 값이지만 공휴일은 뺀다고 적은 상품의 공휴일 값은 모른다
   return days.some(r=>/x/.test(r.on)&&/0/.test(r.on))&&!days.some(r=>r.on.includes('h'))?[...days,{on:'h',item:'',price:null}]:days;
 }
-// 적지 않은 요일. 평소 값(base)이 있으면 그것이고, 「평일 가족사진」과 「토요일 가족사진」뿐이면 일요일 값은 모른다
-const left=(days,base)=>{const on=[...'0123456'].filter(d=>!days.some(r=>r.on.includes(d))).join('');return on?[{on,item:base?base.row.item:'',price:base?base.row.price:null}]:[];};
+// 적지 않은 요일(rest). 평소 값(base)이 있으면 그것이고, 「평일 가족사진」과 「토요일 가족사진」뿐이면 일요일 값은 모른다
+const left=(days,base)=>{const on=[...'0123456'].filter(d=>!days.some(r=>r.on.includes(d))).join('');return on?[{on,item:base?base.row.item:'',price:base?base.row.price:null,rest:true}]:[];};
 // 가격표의 상품(row)이 날마다 어느 값인지. 평소 값 그대로인 날은 넣지 않는다
 function daysOf(week,row){
   const g=goodOf(week,row),days=g?spread(week,g.name):[],base=week.plain.find(p=>p.name===g?.name);
@@ -79,12 +79,17 @@ function rowsOn(days,date){
   const on=d=>narrow(days.filter(r=>r.on.includes(d))),d=String(weekday(date)),own=()=>on(d).filter(r=>![...'1234'].every(k=>r.on.includes(k)));
   return isOff(date)&&(on('h').length||d%6)?on('h').length?on('h'):own().length?own():on('0'):isOff(shift(date,1))&&on('e').length?on('e'):on(d);
 }
-/* 받는 날에 이 상품(row)의 값이 가격표에 따로 있으면 {item, price}, 얼마인지 모르면 price가 null이고, 평소 값 그대로면 null이다.
-   요일을 적은 상품(「주말 가족사진」)은 받는 날이 그날이면 고른 대로 두고, 아니면 받는 날의 값을 낸다. 목요일의 「숙박 평일」을 토요일로 옮기면 평일 값이 맞지 않는다. 그때는 이름도 함께 바뀌어야 해서 dated를 단다 */
-function onDate(week,row,date){
-  const g=week&&goodOf(week,row),rows=g?rowsOn(daysOf(week,row),date):[],dated=g?.on?{dated:true}:{};
-  if(!rows.length||g.on&&rows.some(r=>r.item===row.item))return null;
-  return rows.length>1||!rows[0].price?{item:'',price:null,...dated}:rows[0].price===row.price?null:{item:rows[0].item,price:rows[0].price,...dated};
+/* 받는 날에 이 상품(row)의 값이 가격표에 따로 있으면 {item, price}, 얼마인지 모르면 price가 null이고, 평소 값 그대로면 null이다. 그날의 값이 가격표에 아예 없으면 none을 단다.
+   요일을 적은 상품(「주말 가족사진」)은 받는 날이 그날이면 고른 대로 두고, 아니면 그날의 상품을 낸다. 목요일의 「숙박 평일」을 토요일로 옮기면 이름도 함께 바뀌어야 해서, 값이 같아도 dated를 달아 낸다.
+   beside는 한 견적에 든 상품들이다. 목요일에 들어와 이틀을 묵는 견적에는 「숙박 평일」과 「숙박 금토」가 함께 선다. 하나라도 받는 날의 것이면 나머지는 다른 날의 것이라 그대로 두고, 하나도 아니면 어느 줄이 어느 날인지 몰라 고칠 값 없이 첫 줄에서만 알린다 */
+function onDate(week,row,date,beside=[]){
+  const g=week&&goodOf(week,row);
+  if(!g)return null;
+  const rows=rowsOn(spread(week,g.name),date),fits=x=>x.on?rows.some(r=>r.item===x.row.item):!rows.length,kin=beside.map(o=>goodOf(week,o)).filter(x=>x?.name===g.name);
+  if(fits(g)||kin.length>1&&(kin.some(fits)||kin[0]!==g))return null;
+  const base=week.plain.find(p=>p.name===g.name),to=rows[0]||base?.row||{none:true},dated=g.on?{dated:true}:{};
+  if(rows.length>1||kin.length>1||!to.price)return {item:'',price:null,...dated,...(to.none?{none:true}:{})};
+  return !g.on&&to.price===row.price?null:{item:to.item,price:to.price,...dated};
 }
 // 요일을 적은 줄(「주말할증」)인데 받는 날이 그날이 아닌가. 토요일 견적을 월요일로 옮기면 주말할증은 빠져야 한다
 function astray(week,row,date){
@@ -92,9 +97,5 @@ function astray(week,row,date){
   return !!g?.on&&!rowsOn([{on:g.on,item:row.item,price:row.price}],date).length;
 }
 // 그날 그 값으로 권해도 되는 상품인가
-function sells(week,row,date){
-  const g=week&&goodOf(week,row);
-  if(!g)return true;
-  return g.on?rowsOn(daysOf(week,row),date).every(r=>r.item===row.item):!onDate(week,row,date);
-}
+const sells=(week,row,date)=>!onDate(week,row,date);
 module.exports={weekOf,daysFor,variesOf,restDays,onDate,astray,sells};
