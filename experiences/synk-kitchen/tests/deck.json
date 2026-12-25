@@ -1,0 +1,194 @@
+{
+ "id": "kitchen-test",
+ "app": "hangul",
+ "title": "부엌 시험",
+ "items": [
+  {
+   "id": "w8.w10",
+   "kind": "word",
+   "day": 23,
+   "ko": "계란",
+   "mean": {
+    "mn": "өндөг",
+    "en": "eggs"
+   }
+  },
+  {
+   "id": "w8.w44",
+   "kind": "word",
+   "day": 29,
+   "ko": "어묵",
+   "mean": {
+    "mn": "омүг, загасан зууш",
+    "en": "fish cake"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/131w10z9.mp3"
+   }
+  },
+  {
+   "id": "w8.w48",
+   "kind": "word",
+   "day": 29,
+   "ko": "맛있어요",
+   "mean": {
+    "mn": "амттай байна",
+    "en": "it’s delicious"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10pn13ew131w1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w49",
+   "kind": "word",
+   "day": 29,
+   "ko": "매워요",
+   "mean": {
+    "mn": "халуун ногоотой байна",
+    "en": "it’s spicy"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10pw139o1384.mp3"
+   }
+  },
+  {
+   "id": "w8.w51",
+   "kind": "word",
+   "day": 30,
+   "ko": "만두",
+   "mean": {
+    "mn": "бууз, банш",
+    "en": "dumplings"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/10p8zm8.mp3"
+   }
+  },
+  {
+   "id": "w8.w78",
+   "kind": "word",
+   "day": 33,
+   "ko": "더",
+   "mean": {
+    "mn": "нэмж",
+    "en": "more"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/zf8.mp3"
+   }
+  },
+  {
+   "id": "w8.w141",
+   "kind": "word",
+   "day": 45,
+   "ko": "다섯",
+   "mean": {
+    "mn": "тав",
+    "en": "five"
+   }
+  },
+  {
+   "id": "w8.w142",
+   "kind": "word",
+   "day": 45,
+   "ko": "여섯",
+   "mean": {
+    "mn": "зургаа",
+    "en": "six"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/133g125r.mp3"
+   }
+  },
+  {
+   "id": "w8.w175",
+   "kind": "word",
+   "day": 50,
+   "ko": "너무",
+   "mean": {
+    "mn": "хэтэрхий",
+    "en": "too"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/yyw10z8.mp3"
+   }
+  },
+  {
+   "id": "w8.w176",
+   "kind": "word",
+   "day": 50,
+   "ko": "많이",
+   "mean": {
+    "mn": "их, олон",
+    "en": "a lot"
+   }
+  },
+  {
+   "id": "w8.w183",
+   "kind": "word",
+   "day": 51,
+   "ko": "안 매워요",
+   "mean": {
+    "mn": "халуун ногоотой биш",
+    "en": "it’s not spicy"
+   }
+  },
+  {
+   "id": "w8.w184",
+   "kind": "word",
+   "day": 51,
+   "ko": "조금",
+   "mean": {
+    "mn": "бага зэрэг",
+    "en": "a little"
+   }
+  },
+  {
+   "id": "w3.w3",
+   "kind": "word",
+   "day": 8,
+   "ko": "주세요",
+   "mean": {
+    "mn": "өгнө үү",
+    "en": "please give me"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/13p812601384.mp3"
+   }
+  },
+  {
+   "id": "w3.w12",
+   "kind": "word",
+   "day": 10,
+   "ko": "하나",
+   "mean": {
+    "mn": "нэг",
+    "en": "one"
+   },
+   "sound": {
+    "url": "../mongle-app/assets/voice/1654yvs.mp3"
+   }
+  },
+  {
+   "id": "w3.w19",
+   "kind": "word",
+   "day": 10,
+   "ko": "두 개",
+   "mean": {
+    "mn": "хоёр ширхэг",
+    "en": "two (pieces)"
+   }
+  },
+  {
+   "id": "w3.w20",
+   "kind": "word",
+   "day": 10,
+   "ko": "세 개",
+   "mean": {
+    "mn": "гурван ширхэг",
+    "en": "three (pieces)"
+   }
+  }
+ ]
+}
