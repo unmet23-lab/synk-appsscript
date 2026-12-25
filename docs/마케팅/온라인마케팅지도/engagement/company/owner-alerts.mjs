@@ -45,7 +45,7 @@ export function createOwnerAlertsService({store,clock=()=>new Date().toISOString
       ...owned.filter(row=>isInternal(row.action)).sort(byNewest).slice(0,KEEP),
     ].sort(byNewest);
     return rows
-      .map(row=>({id:PREFIX+row.id,kind:'admin_grant',title:row.action==='cs-follow-up'?'홈페이지 문의 답장 확인':row.action==='cs-urgent'?'긴급 고객 문의':row.action==='community-overdue'?'커뮤니티 신고 72시간 넘음':row.action==='solio-ask'?'솔리오 맡기기 새 의뢰':row.action==='solio-trouble'?'솔리오 맡기기 문제 신고':'관리자 화면 기록',text:row.text,body:row.text,createdAt:row.createdAt,readAt:row.readAt||null,unread:!row.readAt,href:isInternal(row.action)?solioLink(row):safeHref(row.href)||(row.action==='cs-urgent'?'/?tab=crm&section=inquiries':HREF),...(isInternal(row.action)&&!linked(row)?{pushEligible:false}:{}),message:null}));
+      .map(row=>({id:PREFIX+row.id,kind:'admin_grant',title:row.action==='cs-follow-up'?(row.text.startsWith('솔리오')?'솔리오 앱 글 확인':'홈페이지 문의 답장 확인'):row.action==='cs-urgent'?'긴급 고객 문의':row.action==='community-overdue'?'커뮤니티 신고 72시간 넘음':row.action==='solio-ask'?'솔리오 맡기기 새 의뢰':row.action==='solio-trouble'?'솔리오 맡기기 문제 신고':'관리자 화면 기록',text:row.text,body:row.text,createdAt:row.createdAt,readAt:row.readAt||null,unread:!row.readAt,href:isInternal(row.action)?solioLink(row):safeHref(row.href)||(row.action==='cs-urgent'?'/?tab=crm&section=inquiries':HREF),...(isInternal(row.action)&&!linked(row)?{pushEligible:false}:{}),message:null}));
   }
   // 링크에는 알림 번호만 둔다. 대표가 바뀌면 이전 알림으로 주문을 열 수 없다.
   function orderForNotice(userId,notice){

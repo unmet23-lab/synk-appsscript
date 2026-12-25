@@ -511,6 +511,7 @@ export function createCompanyServices(runtime, channels, features) {
     // 수정(isUpdate)으로 일반 → 긴급이 된 응답은 최근성을 수정 시각(row.updatedAt, 곧 지금)으로 본다(옛 응답의 수정이라도 긴급 경보를 막지 않는다).
     onImported:event=>csTriage&&buildWebsiteTriageEvent?csTriage.onInquiryReceived(buildWebsiteTriageEvent({...event,now:clock})):undefined,
     onErased:id=>csTriage?.onInquiryErased(id),
+    onSolioReceived:id=>csTriage?.onSolioReceived(id),
     tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),
     create:(u,input)=>messenger.createTaskForCompanyUser(u.id,input),
@@ -552,7 +553,7 @@ export function createCompanyServices(runtime, channels, features) {
     const csReceiptMail=options.sendCsReceiptMail??defaultCsReceiptMail(pulseMail,{store,clock});
     const csUrgentAlert=options.onCsUrgentAlert??defaultCsUrgentAlert(options.csTelegramFetch);
     csTriage=createCsTriageService({store,origin,websiteInquiries,socialInquiries,ownerAlerts,clock,handoff:customerHandoff,
-      onUrgentAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
+      onUrgentAlert:csUrgentAlert,onInquiryAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
       deliveryHealth:()=>({receiptMail:options.sendCsReceiptMail?{mode:'custom',ready:true,reason:null}:csReceiptMail.state(),urgentTelegram:{configured:typeof csUrgentAlert==='function'}})});
     csHandoffRoutes=createCsHandoffRoutes({handoff:customerHandoff,csTriage,tracking:socialTracking,body,send,origin,clientAddress,session,customerIdentity,
       overdueToken:()=>options.csOverdueToken??process.env.SYNK_CS_OVERDUE_TOKEN??'',isStopped:()=>lifecycle.stopRequested,audit:(user,action,subject)=>audit(user,action,subject),

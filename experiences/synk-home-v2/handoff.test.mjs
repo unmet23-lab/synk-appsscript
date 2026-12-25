@@ -238,9 +238,9 @@ test('recommendAcademy: 업종 4 × 병목 4 = 16조합 전수 결정적 매핑,
 test('recommendSolio: 16조합 전수 결정적 매핑(기능 단추, 첫 자동화 대상 3개, 3분 체험 주소), 단추는 /shift/solio/에 있다', () => {
   const html = fs.readFileSync(path.join(PUBLIC, 'shift/solio/index.html'), 'utf8');
   const TARGETS = {
-    store: ['예약과 문의 답장 초안', '오늘의 메뉴나 공지 글', '가게 마스코트 15초 숏폼'],
-    brand: ['상세페이지 문구 초안', '고객 후기 정리와 답글', '제품 소개 숏폼 대본과 장면'],
-    solo: ['제안서와 견적서 초안', '상담 기록 정리', '서비스 소개 숏폼'],
+    store: ['예약과 문의 답장 초안', '오늘의 메뉴나 공지 글', '주문과 받은 돈 정리'],
+    brand: ['상세페이지 문구 초안', '고객 후기 정리와 답글', '주문 견적과 날짜 안내 글'],
+    solo: ['제안서와 견적서 초안', '상담 기록 정리', '받은 돈과 남은 돈 정리'],
     org: ['회의록과 할 일 정리', '자료 조사 요약 보고', '사내 공지와 교육 안내 글'],
   };
   const TAB = { ad: 'st-tab-2', skill: 'st-tab-3', workflow: 'st-tab-1', growth: 'st-tab-1' };

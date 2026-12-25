@@ -1,7 +1,7 @@
 import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
 import {websiteInquiryRegistration,summarizeWebsiteRegistrations,launchPlan} from './website-inquiry-registration.mjs';
-import {eraseSolioFeedbackShots,pruneSolioFeedbackSends,readSolioFeedbackShot,receiveSolioFeedback,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
+import {eraseSolioFeedbackShots,pruneSolioFeedbackSends,readSolioFeedbackShot,receiveSolioFeedback,solioFeedbackRowId,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
 import {DEPARTMENT_DRAFTS,FAQ_DRAFTS,websiteReceiptStatus} from './cs-triage.mjs';
 import {directInquiryCandidate,directRetentionPeriod,eligibleFact,formInquiryCandidate,formInquiryChannel,funnelPeriod,funnelSummary,mergeSalesCounts,salesContribution,normalizeSalesOutcome,salesOutcomeView} from './website-inquiry-funnel.mjs';
 
@@ -56,17 +56,20 @@ function rightsHint(message){
   const direct=/^(?:(?:이제|그리고|부디)\s+)?(?:(?:제|내|저의|본인의)\s*)?(?:개인\s*정보(?:\s*(?:수집|이용)(?:[·ㆍ\s]*(?:및|이용|수집))*\s*동의)?|정보|연락처|이메일(?:\s*주소)?|전화번호|이름|(?:마케팅|광고)\s*(?:수신\s*)?동의|동의)(?:를|을|는|은)?\s*(?:좀\s*)?(?:(?:삭제|철회|파기|열람|중단)(?:를|을)?\s*(?:해\s*(?:주세요|주십시오|줘요|줘)|요청(?:합니다|드려요|드립니다)?|부탁(?:합니다|드립니다|해요)|합니다|하고\s*(?:싶어요|싶습니다))|지워\s*(?:주세요|주십시오|줘요|줘))$/u;
   return {direct:direct.test(entire),review:hasSubject&&hasAction};
 }
-import {internalCheck,inquiryKind,inquiryLanguage,textLanguage} from './inquiry-routing.mjs';
+import {internalCheck,inquiryKind,inquiryLanguage,isShopSheet,sheetRightsRequest,textLanguage} from './inquiry-routing.mjs';
 
 export function classifyWebsiteInquiry(input,{confirmedPrivacy=false}={}){
   const category=CATEGORIES.find(row=>row.selected===input.type||row.aliases?.includes(input.type));
   // Preserve the inbox's existing reply classification. Marketing eligibility has its own human review.
-  const hint=rightsHint(input.message);
+  // 가게 한 장(synk.im/ai/owners/sheet/)에는 「가게 이름」과 「당일 취소」가 늘 함께 있다. 보낸 분이 자기 정보를 두고 하는 말만 확인 대기로 둔다.
+  const sheet=isShopSheet(input.message);
+  const hint=sheet?{direct:false,review:sheetRightsRequest(input.message)}:rightsHint(input.message);
   const privacy=confirmedPrivacy||hint.direct;
   const test=internalCheck(input);
   if(test)return {category:'test',label:'합성 기능 점검',reason:'문의 내용에 기능 점검 표식이 있어요.',nextAction:'기능 점검 응답이라 고객 문의와 실적에서 빠져요.',draft:'',isTest:true};
   if(privacy)return {category:'privacy',label:'개인정보 요청',reason:confirmedPrivacy?CONFIRMED_RIGHTS_REASON:'문의 내용에 개인정보 삭제 · 열람이나 동의 철회 표현이 있어요. 원문을 직접 읽어 봐야 해요.',nextAction:'원문에서 요청 범위와 본인 확인 방법을 보고 답을 정해요. 자동으로 지우거나 답하지 않아요.',draft:'개인정보 관련 요청을 보내 주셔서 감사합니다. 요청 범위와 필요한 확인 절차를 검토한 뒤 안내드리겠습니다.',isTest:false};
   if(hint.review)return {category:'other',reviewNeeded:true,label:'문의 내용 확인',reason:'개인정보나 연락 처리에 관한 내용이 있어요. 담당자가 원문을 확인해요.',nextAction:'기능 문의인지 권리 요청인지 원문을 읽고 답변을 정해요.',draft:'문의해 주셔서 감사합니다. 말씀해 주신 내용을 확인한 뒤 안내드리겠습니다.',isTest:false};
+  if(sheet)return {category:category?.id||'other',label:'오늘 세 가지',reason:'가게 이야기를 적어 보내고 문의 답장 셋, 15초 광고 대본, 소개 한 줄을 부탁했어요.',nextAction:'승인함에 올라온 초안을 읽고, 가게가 적지 않은 약속이 섞이지 않았으면 보내요.',draft:'',isTest:false};
   if(!category)return {category:'other',label:'분류 확인',reason:'등록된 문의 유형과 맞지 않아요. 직접 읽고 분류해야 해요.',nextAction:'원문과 고른 유형을 읽고 초안을 써요.',draft:'문의해 주셔서 감사합니다. 보내 주신 내용을 확인한 뒤 안내드리겠습니다.',isTest:false};
   const registration=websiteInquiryRegistration(input);
   if(registration)return {category:category.id,label:registration.label+' 관심 등록',reason:'관심 등록 페이지의 표식과 문의 유형이 맞아요.',nextAction:registration.waitlistOnly?'대기 명단에 모아 두어요. 확인 메일은 따로 보내지 않아요.':registration.resubmitted?'다시 등록한 응답이에요. 앞 등록과 같은 분인지 원문을 확인해요. 자동으로 합치거나 지우지 않아요.':'등록에 적힌 내용이나 질문을 읽고 필요한 답장만 검토해요.',draft:'',isTest:false};
@@ -82,7 +85,7 @@ export function websiteInquiryClassificationView(classification){
 const sourceHref=id=>'/?tab=workroom&section=tools&tool=inquiries&inquiryId='+encodeURIComponent(id);
 const taskHref=(room,id)=>'/?tab=messenger&panel=tasks&channelId='+encodeURIComponent(room)+'&messageId='+encodeURIComponent(id);
 
-export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),directReady=()=>false,onChange=()=>{},onImported=null,onErased=null,walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
+export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),directReady=()=>false,onChange=()=>{},onImported=null,onErased=null,onSolioReceived=null,walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
   if(!store||!reader||!tasks||['options','create','find','get','remove'].some(key=>typeof tasks[key]!=='function'))throw new TypeError('store, reader and synchronous task adapter are required');
   const sourceOrigin=origin?new URL(origin).origin:'';
   const confirmKey=createHmac('sha256',store.key).update('website-inquiry-erase-confirm\0v1').digest();
@@ -521,11 +524,13 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     });
   }
   // 솔리오 앱에서 온 글 한 건. 관리자 화면의 동작이 아니라 로그인한 회원의 접수라 current()를 거치지 않는다(누구인지는 solio-feedback.mjs가 Bearer로 확인했다).
-  // 확인과 저장은 한 거래 안이다. 할 일도 알림도 만들지 않는다.
+  // 확인과 저장은 한 거래 안이다. 할 일은 만들지 않고, 새로 받은 글만 고객응대관(cs-triage.mjs onSolioReceived)에 알린다. 알리지 못해도 접수는 그대로다.
   function receiveSolio(input){
     if(stopped)throw fail('INQUIRY_STOPPED','문의 수집을 멈추는 중이에요. 잠시 뒤 다시 해 주세요.',503);
-    return secure(()=>store.transaction(()=>receiveSolioFeedback({store,rows:ROWS,erased:ERASED,at:now(),write:(id,row)=>store.put(ROWS,id,row),
+    const result=secure(()=>store.transaction(()=>receiveSolioFeedback({store,rows:ROWS,erased:ERASED,at:now(),write:(id,row)=>store.put(ROWS,id,row),
       rights:message=>{const hint=rightsHint(message);return hint.direct||hint.review;}},input)));
+    if(!result.duplicate&&typeof onSolioReceived==='function')try{onSolioReceived(solioFeedbackRowId(input.account,input.requestId));}catch{/* 두 시간 뒤 미응답 확인이 받친다 */}
+    return result;
   }
   function linkTask(row,user){
     if(row.classification.isTest)return;

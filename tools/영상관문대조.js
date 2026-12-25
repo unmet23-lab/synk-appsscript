@@ -25,7 +25,7 @@
  *   --적기 · --직시청확인은 결과.json.lock.sqlite OS 잠금 안에서 함께 검증한 뒤 한 번에 원자적으로 쓴다(GC6 · GC8).
  *   판정이 없는 P0 · P1은 기본(관찰 모드)에서 [직시청 관찰 경고]로 크게 찍기만 하고, --직시청차단(또는 SYNK_직시청차단=1)이면 끝 코드 2다.
  *   두 파일 모두 없고 결과.json에 「직시청확인」도 없으면 출력과 끝 코드는 예전 그대로다.
- *   마감_20261217-0000부터 같은 납품본의 천장 비교(맞대결 또는 최상급)와 AE 마감 매니페스트를 대조한다.
+ *   마감_20261217-0000부터 같은 납품본의 천장 비교(견줌 또는 최상급. 2026-12-24까지 만든 맞대결 기록도 받는다)와 AE 마감 매니페스트를 대조한다.
  *   구판도 --천장차단(SYNK_천장차단=1), --vfx차단(SYNK_VFX차단=1)으로 각 검사를 강제한다.
  *   --고단가관문건너뜀 또는 SYNK_고단가마감관문=끔은 새 두 검사만 끈다.
  *
@@ -808,6 +808,14 @@ function 마감누락(사유, 안내) {
   return 마감판정('누락', { 안내 });
 }
 
+/** 견줌(tools/미학맹검.js --견줌만 --편)의 기록. 어느 자리에 섰는지는 알리기만 하고, 지금 납품본을 실제로 견줬는지로 판정한다 */
+function 견줌판정(폴더, 기준) {
+  const 시안들 = JSON읽기(path.join(폴더, '견줌.json'))?.시안;
+  if (!Array.isArray(시안들) || !시안들.length || 시안들.some(s => !소문자해시(s?.해시) || !['위', '사이', '아래'].includes(s.자리))) return 마감판정('깨짐');
+  const 이번 = 기준.해시 && 시안들.find(s => 소문자해시(s.해시) === 기준.해시);
+  return 이번 ? 마감판정('확인', { 자리: 이번.자리 }) : 마감판정('해시불일치');
+}
+
 function 맞대결판정(폴더, 기준) {
   const 집계 = JSON읽기(path.join(폴더, '집계.json'));
   const 열쇠 = JSON읽기(path.join(폴더, '정답열쇠.json'));
@@ -898,17 +906,20 @@ function 최상급판정(폴더, 기준) {
   return 마감판정(회차통과(기록, 이름, 폴더) ? '확인' : '미통과');
 }
 
+const 천장방식 = { 견줌_: 견줌판정, 맞대결: 맞대결판정, 최상급_: 최상급판정 };
+
 function 천장비교덧(검수, 기준, 누락) {
   const 날짜 = n => n.match(/\d{8}-\d{4}/)?.[0] || '';
+  const 방식of = n => Object.keys(천장방식).find(k => n.normalize('NFC').startsWith(k));
+  // 눈이 막힌 견줌은 견줌.json을 남기지 않는다. 그 회차는 없던 것으로 본다
   const 회차들 = fs.readdirSync(검수, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)
-    .filter(n => /^(맞대결|최상급_)/.test(n.normalize('NFC')))
+    .filter(n => 방식of(n) && (방식of(n) !== '견줌_' || fs.existsSync(path.join(검수, n, '견줌.json'))))
     .sort((a, b) => 날짜(b).localeCompare(날짜(a)) || b.localeCompare(a));
   let 최근;
   for (const 회차 of 회차들) {
     const 폴더 = path.join(검수, 회차);
-    const 쌍 = 회차.normalize('NFC').startsWith('맞대결');
-    const 판정 = 쌍 ? 맞대결판정(폴더, 기준()) : 최상급판정(폴더, 기준());
-    const 결과 = { ...판정, 방식: 쌍 ? '맞대결' : '최상급', 회차 };
+    const 방식 = 방식of(회차);
+    const 결과 = { ...천장방식[방식](폴더, 기준()), 방식: 방식.replace('_', ''), 회차 };
     if (결과.상태 !== '해시불일치') return 결과;
     최근 ??= 결과;
   }
@@ -955,7 +966,7 @@ function 고단가마감(자리, r, 표, 천장차단, vfx차단, 기준) {
   const 영상 = 빈글아님(r.최종) ? 상대(path.resolve(자리.폴더, r.최종.trim())) : path.join(경로, '최종.mp4');
   const 천장비교 = 천장차단 && 천장비교덧(path.dirname(자리.폴더), 기준, () =>
     마감누락(편?.천장비교제외,
-      `node tools/맞대결심사.mjs 준비 --편 "${경로}" --우리 "${영상}" --바로심사`));
+      `node tools/미학맹검.js --견줌만 "${영상}" --편 "${경로}"`));
   const vfx마감 = vfx차단 && vfx마감덧(자리.편, 편?.vfx마감폴더, 기준, () =>
     마감누락(편?.vfx제외,
       `node tools/vfx/마감레일.mjs --계획초안 "${경로}" --밖 "${path.join(경로, 'vfx_계획.json')}"`));
@@ -1090,10 +1101,9 @@ function 덧붙임글(덧) {
   if (덧.고단가관문건너뜀) 줄.push('[주의] 고단가 마감 관문(천장 비교 · AE 마감)을 건너뛰었다(--고단가관문건너뜀 / SYNK_고단가마감관문=끔)');
   for (const [이름, 결과] of [['천장 비교', 덧.천장비교], ['VFX AE 마감', 덧.vfx마감]]) {
     if (!결과) continue;
-    const 내용 = [결과.회차, 결과.폴더, 결과.mode, 결과.profile, 결과.사유].filter(Boolean);
+    const 내용 = [결과.회차, 결과.자리 && `고르신 판과 견준 자리: ${결과.자리}`, 결과.폴더, 결과.mode, 결과.profile, 결과.사유].filter(Boolean);
     줄.push('', [이름, 결과.상태, ...내용].join(' '));
     if (결과.안내) 줄.push('  ' + 결과.안내);
-    if (결과 === 덧.천장비교 && 결과.상태 === '누락') 줄.push('  컷표에 최상급 영상이 없으면 --비교 또는 --레퍼런스로 MP4를 지정하세요.');
   }
   return 줄;
 }

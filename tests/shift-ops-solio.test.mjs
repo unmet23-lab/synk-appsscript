@@ -32,6 +32,16 @@ test('구축과 구독이 서로 딸려오지 않으며 무료와 미선택을 �
   assert.doesNotMatch(run('--plan', 'ultra').markdown, /구축 범위/);
 });
 
+// 손님이 보는 https://synk.im/shift/solio/ 의 「유료 맞춤 설정」 네 가지와 같은 말이다. 화면이 바뀌면 여기와 상담표를 함께 고친다.
+test('49만 원은 소개 화면의 네 가지를 그대로 약속하고 사업계획서나 공고 대조를 드린다고 하지 않는다', () => {
+  const brief = run('--setup', 'starter').markdown;
+  for (const promise of ['담당자와 Windows PC 1대에서 주문 업무 하나를', '가격표, 재료와 원가, 가게 기준을 함께 입력', '첫 연습 주문으로 답장 초안과 견적, 일정을 확인',
+    '둘째 연습 주문은 사장님이 직접 실행', 'Windows PC 1대 설정과 한 장 안내', '세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로']) assert.ok(brief.includes(promise), promise);
+  const row = run().markdown.split('\n').find((line) => line.includes('| 490,000원 |'));
+  assert.match(row, /^\| 주문 업무 맞춤 설정 \|/);
+  for (const text of [brief, row]) assert.doesNotMatch(text, /사업계획서|공고|AI 업무 환경 세팅/);
+});
+
 test('첫 달의 두 금액, 하한, 협의형을 12가지 조합에서 구분한다', () => {
   const monthly = { free: 0, basic: 19900, ultra: 99000, enterprise: null };
   for (const [plan, price] of Object.entries(monthly)) {

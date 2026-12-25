@@ -169,21 +169,43 @@ function 더한줄읽기(받기) {
   };
 }
 
+/** 바뀐 파일의 내용 이름 → [{ 커밋, 경로, 뒤, 앞: [부모마다 있던 것] }]. 합침 커밋은 어느 부모와도 다른 파일만 나온다. 한쪽과 같은 파일은 그쪽 커밋에서 보거나 이미 공개된 것이다. */
+function 바뀐내용(root, 인자, 커밋 = null) {
+  const 나옴 = [], 칸들 = git(root, [...인자, '--raw', '-z', '--no-abbrev', '--no-renames']).split('\0');
+  for (let i = 0; i < 칸들.length; i++) {
+    const 글 = 칸들[i].replace(/^\n/, '');
+    if (글[0] === '\x01') 커밋 = 글.slice(1);
+    if (글[0] !== ':') continue;
+    // 콜론이 부모 수만큼 있고, 부모들과 결과의 꼴, 부모들과 결과의 내용 이름이 차례로 이어진다. 파일(10)과 링크(12)만 내용이 있다
+    const 부모 = /^:+/.exec(글)[0].length, 칸 = 글.slice(부모).split(' ');
+    const 내용 = 칸.slice(부모 + 1, 2 * 부모 + 2).map((x, j) => (/^1[02]/.test(칸[j]) ? x : null));
+    나옴.push({ 커밋, 경로: 칸들[++i], 뒤: 내용.pop(), 앞: 내용.filter(Boolean) });
+  }
+  return 나옴;
+}
+
+/** 확인 대의 사본에는 파일 내용이 없다. 그냥 두면 git이 파일마다 GitHub에 다녀오니 볼 것을 한 번에 받아 둔다(12-25, 19초에서 3초). 못 받은 것은 볼 때 git이 다시 받으므로 여기서는 멈추지 않는다. */
+function 내용먼저받기(root, 이름들) {
+  if (!이름들.length || git(root, ['config', '--type=bool', '--get', 'remote.origin.promisor'], { 허용: [0, 1] }) !== 'true') return;
+  돌리기('git', ['-c', 'fetch.negotiationAlgorithm=noop', 'fetch', '-q', '--no-tags', '--no-write-fetch-head', '--filter=blob:none', '--stdin', 'origin'], { cwd: root, input: `${이름들.join('\n')}\n`, 허용: null });
+}
+
 // ── 안전 ────────────────────────────────────────────────────────────────────
 
+// 길이가 정해진 열쇠는 바로 뒤에 글자가 더 있으면 다른 값의 한 토막이다. 다만 그 글자가 뒤에 이어 적힌 UTF-16 글의 첫 바이트면(그다음에 빈 바이트나 한글의 나머지 바이트가 온다) 열쇠는 거기서 끝났다
 const 열쇠꼴 = Object.freeze([
-  ['AWS 열쇠', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
-  ['Google API 열쇠', /\bAIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])/],
+  ['AWS 열쇠', /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?!\w(?![^\x01-\x7f]))/],
+  ['Google API 열쇠', /\bAIza[0-9A-Za-z_-]{35}(?![\w-](?![^\x01-\x7f]))/],
   ['Google 로그인 비밀', /\bGOCSPX-[0-9A-Za-z_-]{20,}/],
   ['Google 접근 표', /\bya29\.[0-9A-Za-z_-]{30,}/],
   ['GitHub 표', /\bgh[pousr]_[0-9A-Za-z]{36,}|\bgithub_pat_[0-9A-Za-z_]{50,}/],
   ['Slack 표', /\bxox[abprs]-[0-9A-Za-z-]{20,}/],
   ['Anthropic 열쇠', /\bsk-ant-[0-9A-Za-z_-]{30,}/],
   ['OpenAI 열쇠', /\bsk-(?:proj|svcacct|admin)-[0-9A-Za-z_-]{30,}/],
-  ['Supabase 열쇠', /\bsb_secret_[0-9A-Za-z_-]{20,}|\bsbp_[0-9a-f]{40}\b/],
+  ['Supabase 열쇠', /\bsb_secret_[0-9A-Za-z_-]{20,}|\bsbp_[0-9a-f]{40}(?!\w(?![^\x01-\x7f]))/],
   ['Hugging Face 표', /\bhf_[0-9A-Za-z]{30,}/],
-  ['텔레그램 봇 표', /\b\d{8,10}:AA[0-9A-Za-z_-]{33}(?![0-9A-Za-z_-])/],
-  ['npm 표', /\bnpm_[0-9A-Za-z]{36}\b/],
+  ['텔레그램 봇 표', /(?<=\b|bot)\d{8,10}(?::|%3[Aa])AA[0-9A-Za-z_-]{33}(?![\w-](?![^\x01-\x7f]))/], // 거의 늘 주소에 bot을 붙여 적고(api.telegram.org/bot…), 쌍점이 %3A로 바뀌기도 한다
+  ['npm 표', /\bnpm_[0-9A-Za-z]{36}(?!\w(?![^\x01-\x7f]))/],
   ['결제 열쇠', /\b(?:[rs]k_live_|live_g?sk_)[0-9A-Za-z]{20,}/],
   ['Meta 표', /\bEAA[0-9A-Za-z]{80,}/],
   ['서버용 JWT', /\beyJ[0-9A-Za-z_-]{10,}\.eyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{20,}/],
@@ -191,56 +213,78 @@ const 열쇠꼴 = Object.freeze([
 
 // 비공개 열쇠는 머리 줄 뒤로 몸이 여러 줄 이어진다. 코드나 주석에 적혀 \n, 따옴표, 더하기, #, //로 나뉘어 있어도 잇는다
 const 열쇠덩이 = /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----((?:(?:\\[nrt]|[\s"'`,;+\\#*>|/])*(?:(?:Proc-Type|DEK-Info):[^\n\\]*|[A-Za-z0-9+/]{16,}={0,2}))+)/g;
-const 열쇠같은줄 = /PRIVATE KEY-----|^[\s"'`,;+\\#*>|/]*[A-Za-z0-9+/]{40,}/;
 
 /** 시험과 설명에 쓰는 견본 열쇠인가. 무작위로 만든 진짜 열쇠에 우연히 나올 수 없을 만큼 긴 글만 본다(여섯 글자면 천만에 한 번이 안 된다).
  *  이어진 대문자 A만으로는 견본이라 하지 않는다. 빈 바이트가 그렇게 적혀서, OpenSSH 비공개 열쇠의 첫 줄에는 늘 있다. */
 function 견본열쇠(값) {
-  const 몸 = 값.replace(/^-----[^-]+-----|^[A-Za-z]+(?:[-_][a-z]+)*[-_:.]|^AIza|^A[KS]IA/, '');
+  const 몸 = 값.replace(/^-----[^-]+-----|^AIza|^A[KS]IA|^[A-Za-z]+(?:[-_][a-z]+)*[-_:.]/, '');
   return /example|sample|dummy-|placeholder|redacted|fixture|abcdefg|1234567/i.test(몸) || /0{8}|[xX]{8}|a{8}/.test(몸) || /[-_](?:fake|test|dummy)(?=[-_]|$)/i.test(값) || new Set(몸.toLowerCase()).size < 7;
 }
 
-/** 글에 든 비공개 열쇠 → [{ 이름, 값, 자리 }]. 값은 몸 전체다. 첫 줄만으로는 가를 수 없다. 암호를 걸지 않은 ssh 열쇠는 첫 줄이 모두 같다. */
+/** 글에 든 비공개 열쇠 → [{ 이름, 값, 원문, 자리 }]. 값은 몸 전체다. 첫 줄만으로는 가를 수 없다. 암호를 걸지 않은 ssh 열쇠는 첫 줄이 모두 같다. */
 function 비공개열쇠(글) {
   return [...글.matchAll(열쇠덩이)].map((m) => ({
     이름: '비공개 열쇠 파일', 값: m[1].replace(/(?:Proc-Type|DEK-Info):[^\n\\]*/g, '').replace(/\\[nrt]|[^A-Za-z0-9+/=]/g, ''),
-    자리: m.index + m[0].length - m[1].length + m[1].search(/[A-Za-z0-9+/]{16}/),
+    원문: m[0], 자리: m.index + m[0].length - m[1].length + m[1].search(/[A-Za-z0-9+/]{16}/),
   })).filter((x) => x.값.length >= 40 && !견본열쇠(x.값));
 }
 
 /** 한 줄에서 찾은 비밀키 → [{ 이름, 값 }]. 웹 화면에 실려도 되는 JWT(anon 열쇠)는 뺀다. */
 function 열쇠찾기(글) {
-  const 나옴 = [];
-  if (글.length < 20) return 나옴;
-  for (const [이름, 꼴] of 열쇠꼴) {
-    for (const [값] of 글.matchAll(new RegExp(꼴.source, 'g'))) {
+  const 나옴 = new Map();
+  if (글.length < 20) return [];
+  // JSON, 주소, 터미널 기록은 줄바꿈과 따옴표와 색과 줄 지움을 \n, \u0027, %3D, ESC[32m, ESC[K처럼 글자로 적는다. 그 끝 글자가 열쇠 앞에 붙으면 놓치므로, 그것을 뺀 글도 본다(봇 표 가운데의 %3A는 남긴다)
+  const 뺀글 = 글.replace(/(?:\x1b|\\(?:u001b|x1b|033|e))\[[\d;?]*[a-z]|\\(?:[bfnrt]|u[\da-f]{4}|x[\da-f]{2})|%(?!3aaa)[\da-f]{2}/gi, ' ');
+  for (const 읽을 of new Set([글, 뺀글])) for (const [이름, 꼴] of 열쇠꼴) {
+    for (const [값] of 읽을.matchAll(new RegExp(꼴.source, 'g'))) {
       if (이름 === '서버용 JWT') {
         let 몫 = null;
         try { 몫 = JSON.parse(Buffer.from(값.split('.')[1], 'base64url').toString('utf8')); } catch { continue; }
         if (몫?.role !== 'service_role') continue;
       } else if (견본열쇠(값)) continue;
-      나옴.push({ 이름, 값 });
+      나옴.set(값, { 이름, 값 });
     }
   }
-  return 나옴;
+  return [...나옴.values()];
+}
+/** 파일 내용을 읽은 글들 → [{ 글, 몇째줄(글의 자리) }]. 빈 바이트가 있으면 UTF-16으로도 읽는다. 윈도 PowerShell 5의 >가 그렇게 적고, >>는 UTF-8로 적던 파일 뒤에도 그렇게 이어 적어 글자 자리가 한 바이트 밀리기도 한다.
+ *  박아 넣은 글꼴과 그림은 가린다. 글자가 아무렇게나 이어져 EAA로 시작하는 Meta 표로 보인다(12-25에 재니 저장소에서 Meta 표로 걸린 82곳이 모두 그것이었다). 그 안의 +와 /는 JSON에서 \u002B와 \/로, 주소에서 %2B와 %2F로도 적힌다. */
+function 글들(b) {
+  const 빈 = b.indexOf(0), 여덟 = String(b), 꼴들 = 빈 < 0 ? [] : [['utf-16le', 0], ['utf-16le', 1], ['utf-16be', 0]];
+  if (b[0] === 0xfe) 꼴들.reverse(); // 앞머리 표시가 UTF-16BE면 그렇게 먼저 읽는다
+  const 가린 = (글) => 글.replace(/(?:;|%3b)base64(?:,|%2c)(?:[a-z0-9+/=]+|\\+(?:\/|u00(?:2b|2f|3d))|%(?:2b|2f|3d))+/gi, (x) => ' '.repeat(x.length)), 줄수 = (앞) => 앞.split('\n').length;
+  return [{ 글: 가린(여덟), 몇째줄: (자리) => 줄수(여덟.slice(0, 자리)) }, ...꼴들.map(([꼴, 부터]) => {
+    // 앞머리 표시가 없으면, 빈 바이트가 처음 나온 글자의 앞은 UTF-8로 적힌 줄로 보고 바이트에서 줄바꿈을 센다
+    const 글 = new TextDecoder(꼴, { ignoreBOM: true }).decode(b.subarray(부터)), 처음 = 글[0] === '\uFEFF' ? 0 : Math.max(0, (빈 - 부터) >> 1);
+    return { 글: 가린(글), 몇째줄: (자리) => 줄수(b.toString('latin1', 0, 부터 + 2 * 처음) + 글.slice(처음, 자리)) };
+  })];
 }
 const 가림 = (값) => `${값.trim().slice(0, 6)}…(${값.length}자)`;
 
 /** 안전 확인 → { 막음: [글], 알림: [글], 줄: [글] } */
 async function 안전검사({ root, 바탕, 머리 }) {
-  const 막음 = [], 알림 = [], 열쇠들 = new Map(), 표시 = new Map(), 통째로 = new Set();
-  let 줄수 = 0;
+  const 막음 = [], 알림 = [], 열쇠들 = new Map(), 표시 = new Map();
   const 넣기 = (k, 어디) => { const 열쇠 = `${k.값}\0${어디.경로}`; if (!열쇠들.has(열쇠)) 열쇠들.set(열쇠, { ...k, ...어디 }); };
-  // 저장소가 공개라 뒤 커밋이 지운 줄도 기록에 남는다. 그래서 끝 모습이 아니라 커밋마다 더한 줄을 본다(합친 커밋은 손으로 고친 자리만)
-  await 줄마다(root, ['log', '-p', '--remerge-diff', '--format=%x01%H', ...차이꼴, `${바탕}..${머리}`], 더한줄읽기(({ 경로, 줄, 글, 커밋 }) => {
-    줄수++;
-    for (const k of 열쇠찾기(글)) 넣기(k, { 경로, 줄, 커밋 });
-    if (열쇠같은줄.test(글)) 통째로.add(`${커밋}:${경로}`);
-  }));
-  // 비공개 열쇠는 여러 줄에 걸치니 그 커밋의 파일을 통째로 본다. 더한 줄만 보면, 머리 줄은 그대로 두고 견본이던 몸만 진짜로 바꾼 것을 놓친다
-  for (const [곳, b] of 내용들(root, [...통째로])) {
-    const 글 = String(b ?? '');
-    for (const k of 비공개열쇠(글)) 넣기(k, { 경로: 곳.slice(곳.indexOf(':') + 1), 줄: 글.slice(0, k.자리).split('\n').length, 커밋: 곳.split(':')[0] });
+  // 저장소가 공개라 뒤 커밋이 지운 것도 기록에 남는다. 그래서 커밋마다 부모에 없던 줄을 본다. 끝 모습도 함께 봐서, master가 지운 것을 합치며 되살린 것까지 찾는다.
+  // git이 적어 주는 차이 글은 읽지 않고 내용끼리 견준다. 합침 커밋의 차이 글은 확인 대의 사본에서 멈추거나(--remerge-diff), 부모 하나가 UTF-16이거나 부모가 64개 이상이면 줄을 빼먹는다(-c, 12-25)
+  const 커밋마다 = 바뀐내용(root, ['log', '--reverse', '-c', '--format=%x01%H', `${바탕}..${머리}`]);
+  const 볼것 = [...커밋마다, ...바뀐내용(root, ['diff', 바탕, 머리], 머리)].filter((x) => x.뒤 && !x.앞.includes(x.뒤));
+  const 이름들 = (것들) => [...new Set(것들.flatMap((x) => [x.뒤, ...x.앞]))];
+  내용먼저받기(root, 이름들(볼것));
+  for (let i = 0; i < 볼것.length; i += 50) {
+    const 몫 = 볼것.slice(i, i + 50), 내용 = 내용들(root, 이름들(몫));
+    const 읽기 = (이름) => {
+      if (!내용.get(이름)) throw new 멈춤(`파일 내용을 읽지 못해 비밀키를 확인하지 못했다: ${이름}`);
+      return 글들(내용.get(이름));
+    };
+    for (const { 커밋, 경로, 뒤, 앞 } of 몫) {
+      const 앞글 = 앞.flatMap(읽기).map((x) => x.글), 있던줄 = new Set(앞글.flatMap((x) => x.split(/\r?\n/))), 있던열쇠 = new Set(앞글.flatMap((x) => 비공개열쇠(x).map((k) => k.원문)));
+      for (const { 글, 몇째줄 } of 읽기(뒤)) {
+        for (const 줄 of 글.split(/\r?\n/)) if (!있던줄.has(줄)) for (const k of 열쇠찾기(줄)) 넣기(k, { 경로, 줄: 몇째줄(글.indexOf(k.값)), 커밋 });
+        // 비공개 열쇠는 여러 줄에 걸치니 파일을 통째로 본다. 새 줄만 보면, 머리 줄은 그대로 두고 견본이던 몸만 진짜로 바꾼 것을 놓친다
+        for (const k of 비공개열쇠(글)) if (!있던열쇠.has(k.원문)) 넣기(k, { 경로, 줄: 몇째줄(k.자리), 커밋 });
+      }
+    }
   }
   // 커밋 메시지도 함께 올라가 누구나 본다
   for (const 글 of git(root, ['log', '-z', '--format=%H %B', `${바탕}..${머리}`]).split('\0')) for (const k of [...열쇠찾기(글), ...비공개열쇠(글)]) 넣기(k, { 경로: null, 커밋: 글.split(' ')[0] });
@@ -251,9 +295,8 @@ async function 안전검사({ root, 바탕, 머리 }) {
   }));
   for (const x of 열쇠들.values()) {
     // 이미 공개된 값은 막아도 되돌릴 수 없어 알리기만 한다(진짜면 새로 발급받을 일이다). 시험 폴더라고 봐주지 않는다. 공개 저장소에서는 어디에 두든 똑같이 보인다
-    const 있던 = Boolean(x.경로) && (x.이름 === '비공개 열쇠 파일'
-      ? 비공개열쇠(String([...내용들(root, [`${바탕}:${x.경로}`]).values()][0] ?? '')).some((k) => k.값 === x.값)
-      : 돌리기('git', ['grep', '-q', '-F', '-e', x.값, 바탕, '--', x.경로], { cwd: root, 허용: [0, 1] }).status === 0);
+    const 바탕것 = x.경로 && [...내용들(root, [`${바탕}:${x.경로}`]).values()][0];
+    const 있던 = Boolean(바탕것) && 글들(바탕것).some(({ 글 }) => (x.이름 === '비공개 열쇠 파일' ? 비공개열쇠(글).some((k) => k.값 === x.값) : 글.includes(x.값)));
     const 글 = `${x.이름}: ${x.경로 ? `${x.경로}:${x.줄}` : '커밋 메시지'} ${가림(x.값)} (커밋 ${짧게(x.커밋)})`;
     if (있던) 알림.push(`전부터 들어 있던 ${글}`);
     else 막음.push(`${글} — 진짜 열쇠면 그 커밋부터 빼고 다시 쌓는다(뒤에서 지워도 기록에 남는다). 견본이면 값에 EXAMPLE을 넣는다`);
@@ -265,8 +308,8 @@ async function 안전검사({ root, 바탕, 머리 }) {
   for (const x of 공개.걸림 || []) 막음.push(`${x.규칙}: ${x.경로}${x.줄 ? `:${x.줄}` : ''} ${x.값 || ''}`.trim());
 
   const 용량 = 돌리기(process.execPath, [path.join(__dirname, 'git-storage-check.cjs'), '--base', 바탕, '--head', 머리, '--allow-lazy-fetch'], { cwd: root, 허용: null, timeout: 600000 }); // 세션 수십 개가 도는 PC에서는 큰 변경 하나에 3분 가까이 걸린다(12-25)
-  if (용량.status !== 0) 막음.push(`저장 용량 검사: ${`${용량.stdout}\n${용량.stderr}`.trim().split('\n').slice(0, 6).join(' / ').slice(0, 600)}`);
-  return { 막음, 알림, 줄: [`더한 줄 ${줄수}개와 커밋 메시지에서 비밀키, 개인정보, 충돌 표시, 큰 파일을 봤다`] };
+  if (용량.status !== 0) 막음.push(`저장 용량 검사: ${`${용량.stdout}\n${용량.stderr}`.trim().split('\n').slice(0, 6).join(' / ').slice(0, 600) || `아무 글 없이 끝났다(${용량.status ?? 용량.signal})`}`);
+  return { 막음, 알림, 줄: [`커밋마다 바꾼 파일 ${커밋마다.length}개와 커밋 메시지에서 비밀키, 개인정보, 충돌 표시, 큰 파일을 봤다`] };
 }
 
 // ── 코드: 문법 ──────────────────────────────────────────────────────────────
@@ -391,7 +434,7 @@ function 도구쓰나(root, 시험) {
   let 찾기 = null;
   try { 찾기 = require('./관련시험.js').불러오는파일찾기(root); } catch { /* 시험 파일만 본다 */ }
   const 본 = new Set();
-  for (const t of 시험) {
+  for (const t of 시험.filter((p) => !p.startsWith('packages/atlas/'))) { // Atlas의 시험은 제 꾸러미에 깔린 것만 쓴다
     let 이어진 = [];
     try { 이어진 = (찾기 && 찾기(t)) || []; } catch { return true; }
     for (const p of [t, ...이어진]) {
@@ -403,6 +446,18 @@ function 도구쓰나(root, 시험) {
   return false;
 }
 
+/** 이 변경이 깰 수 있는 Atlas 꾸러미의 시험. syntax-check.yml이 꾸러미의 실행기(npm run check)로 돌아서 관련시험의 후보에 없다.
+ *  build 묶음은 게임과 문항 은행과 학습 지도를 읽고(은행은 tools/lib의 파일도 부른다) 다른 묶음에도 게임을 읽는 시험이 있어, 그쪽을 고친 변경에도 돈다.
+ *  이것을 안 돌던 12월 15일, 20일, 25일에 build를 깬 변경이 그대로 들어와 master의 검사가 29번 빨갰다. 맨 위 atlas/는 옛 엔진이고, 모든 묶음이 새 엔진과 맞대 본다.
+ *  unit은 tests/atlas-package.test.js가 돌고, properties는 합친 뒤 master의 검사가 본다. learners와 변형 시험은 CI에 없어, 두뇌를 고쳤으면 packages/atlas에서 npm run gate를 손으로 돌린다. */
+function 아틀라스시험(root, 경로들) {
+  const 볼 = 경로들.filter((p) => /\.(?:[cm]?js|json|html)$/.test(p)), 엔진 = 볼.some((p) => /^(?:packages\/)?atlas\//.test(p));
+  if (!엔진 && !볼.some((p) => /^(?:experiences|strata|tools\/lib)\//.test(p))) return [];
+  const 무늬 = (...묶음) => ['--', ...묶음.map((m) => `packages/atlas/test/${m}/*.test.mjs`)];
+  const 나머지 = 무늬('record', 'coach', 'flow'), 고른 = 엔진 ? ['ls-files', ...나머지] : ['grep', '--cached', '-l', 'experiences', ...나머지]; // grep은 없으면 1로 끝난다
+  return [['ls-files', ...무늬('build')], 고른].flatMap((인자) => git(root, 인자, { 허용: [0, 1] }).split('\n').filter(Boolean));
+}
+
 /** 이번 변경에 돌 시험과 갖출 꾸러미를 정한다. */
 function 시험계획({ root, 머리, 바뀐, 몫 = 혼자 }) { // → { 전체: 이어진 시험 모두, 시험: 그 가운데 이 대의 몫, … }
   const 경로들 = 바뀐.map((x) => x.경로);
@@ -412,7 +467,7 @@ function 시험계획({ root, 머리, 바뀐, 몫 = 혼자 }) { // → { 전체:
   if (고름.code === 'PARSE_ERROR') return { 전체: [], 시험: [], 간접: [], 짝, 설치: ['.'], 몫, 못고름: (고름.errors || []).slice(0, 3).map(String).join(' / ') || '까닭 모름' };
   const 간접 = new Set(고름.간접 || []);
   const 모두 = 경로들.some(관문인가); // 올리기 · 시험 · 배포 관문을 바꾸면 PC에서처럼 몇 다리 건너 이어진 시험까지 돈다
-  const 전체 = 모두 ? 고름.시험 : 고름.시험.filter((t) => !간접.has(t));
+  const 전체 = [...(모두 ? 고름.시험 : 고름.시험.filter((t) => !간접.has(t))), ...아틀라스시험(root, 경로들)];
   // 깔 것은 제 몫이 아니라 전체에 맞춘다. 합친 판에서는 어느 대든 양쪽에 다 이어진 시험을 모두 다시 본다
   const 설치 = new Set(['.']);
   if (전체.length) for (const p of require('./일꾼시험.js').격리설치폴더(root, 머리, 전체, process.env)) 설치.add(p);
@@ -430,8 +485,8 @@ function 몫읽기(글) {
 }
 /** 여러 대 가운데 이 대가 볼 시험. 파일 이름으로 갈라서, 대마다 본 목록이 조금 달라도 한 파일은 늘 같은 대의 몫이다. */
 const 내몫 = (시험, 몫) => 시험.filter((p) => parseInt(crypto.createHash('sha1').update(p).digest('hex').slice(0, 8), 16) % 몫.수 === 몫.차례 - 1);
-/** wide-tests.yml이 도는 시험인가. syntax-check.yml은 tests/*.test.js만 돈다. */
-const 넓은시험인가 = (p) => !/^tests\/[^/]+\.test\.js$/.test(p);
+/** wide-tests.yml이 도는 시험인가. syntax-check.yml은 tests/*.test.js와 Atlas 꾸러미의 시험을 돈다. */
+const 넓은시험인가 = (p) => !/^(?:tests\/[^/]+\.test\.js$|packages\/atlas\/)/.test(p);
 
 /** 시간이 다 돼 멈춘 판에서 먼저 볼 파일. node는 결과를 파일 이름 차례로 적으니, 마지막에 적힌 파일이나 바로 다음 파일이 붙잡고 있던 것이다. */
 function 멈춘자리(tap, root, 파일들) {
@@ -525,8 +580,8 @@ function 합친판(root, 바탕, 머리) {
 function 함께볼시험(root, 내것, 사이, 고르기 = require('./관련시험.js').고르기) {
   const 내 = 고르기({ root, 바뀐: 내것 }), 남 = 고르기({ root, 바뀐: 사이 });
   if ([내, 남].some((x) => x.code === 'PARSE_ERROR')) throw new 멈춤('합친 판에서 이어진 시험을 고르지 못했다. 최신을 받아 다시 보낸다');
-  const 간접 = new Set(내.간접 || []), 남것 = new Set(남.시험);
-  return 내.시험.filter((t) => !간접.has(t) && 남것.has(t));
+  const 간접 = new Set(내.간접 || []), 남것 = new Set([...남.시험, ...아틀라스시험(root, 사이)]);
+  return [...내.시험.filter((t) => !간접.has(t)), ...아틀라스시험(root, 내것)].filter((t) => 남것.has(t));
 }
 
 /** 시험을 돌리고, 깨진 것은 다시 돌린 뒤 바탕과 견줘 이번 변경이 깨뜨린 것만 막음에 남긴다 → 시험돌리기의 결과 + { 막음, 흔들림, 전부터 } */
@@ -1040,7 +1095,7 @@ async function main(argv = process.argv.slice(2)) {
   return 끝;
 }
 
-module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
+module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 도구쓰나, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
   합치기한번, 합치기, 마저합치기, 실행찾기, 결과까지, 부를검사, 작업기록, 커밋확인, 파이썬목록, 인자읽기, main, 멈춤, 자리앞, 본가지, git, gh, 받기, 저장소이름, 짧게 };
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e instanceof 멈춤 ? e.message : e.stack || e.message); process.exitCode = e.코드 || 1; });

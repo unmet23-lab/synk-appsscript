@@ -1376,3 +1376,4 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   .hub-card:hover .card-media img { transform: none; }
 }
 :lang(zh-Hans) { word-break: normal; line-break: strict; }
+:lang(zh-Hans) [lang="ko"] { word-break: keep-all; line-break: auto; }

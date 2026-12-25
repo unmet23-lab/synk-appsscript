@@ -11,7 +11,9 @@
 #   night <폴더> [--frames 48]                  여섯이 함께 잠든 방 전체를 되풀이 한 벌로(--eve와 함께). 저녁에는 아무도 움직이지 않으니 친구마다 오리지 않는다
 #         한두 친구만 바뀌었으면 --cutpx 왼쪽,위,오른쪽,아래(점)로 그 둘레만 굽고 옛 장면에 얹는다
 #   meta  <json>                                이름표, 누를 칸, 자른 칸 좌표
-#   layer <폴더> [--bare] [--noshade]           방, 그림자, 친구를 떼어 굽는다. 방이나 옷이 늘어도 어울려 얹힌다
+#   loop  <폴더> --char c --list work:72,idle:72   친구와 제 소품만, 그림자까지 투명한 그림으로. 방이나 옷이 늘어도 그대로 얹힌다
+#   ground <png>                                모형이 흰 화면에 떨구는 그림자만
+# --mini는 멀리서 보는 작은 모형 사무실(12-25)로 짓는다. 시점과 빛처럼 함께 쓰는 값은 굽기.sh에 있다
 # --eve를 붙이면 저녁 빛으로 굽는다. 오늘 할 일을 다 끝낸 뒤의 방이다(night, edge, keep)
 # --set walnut|bakery는 방을(sets.py), --wear walnut|bakery는 친구의 옷을(wear.py) 갈아입힌다. 없으면 기본 방과 평소 모습이다
 import sys, os, math, time, json
@@ -26,6 +28,8 @@ import friends as FR
 import shelf as SH
 import sets as ST
 import wear as WR
+import noya2 as NY
+NY.COATED = 'far' if '--mini' in sys.argv else 'near'
 FR.HAIR = float(os.environ.get('HAIR', '1'))     # 구도와 빛을 볼 때만 털을 줄인다
 
 A = sys.argv[sys.argv.index('--') + 1:]
@@ -42,7 +46,7 @@ EDGE, LAP = 800, 160
 EVE = '--eve' in A
 ROOM, WEAR = opt('--set'), opt('--wear')       # 갈아입을 방과 옷
 if ROOM:
-    ST.install(ROOM)
+    ST.install(ROOM, '--mini' in A)
 T0 = time.time()
 Z0 = 0.24          # 뒤 단의 높이
 tau = 2 * math.pi
@@ -56,14 +60,15 @@ SPOT = {
     'bito': (-1.62, -1.46, 0.0, -7),
     'solio': (1.74, -1.52, 0.0, 3),
 }
-SIZE = dict(bito=1.10, solio=0.90)
+SIZE = dict(noya=1.08, bito=1.10, solio=0.90)
+TURN = dict(zip(('mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio'), (float(v) for v in opt('--turn', '0,0,0,0,0,0').split(','))))      # 시점이 돌아간 만큼 친구도 돌아본다
 UP = 9      # 카메라가 위에 있으니 다들 조금 올려다본다
 WALL = 2.42        # 뒷벽 앞면의 y
 STEP = -0.36       # 뒤 단의 앞 모서리 y
 # 자리마다 잘라 구울 공간(친구, 소품, 그림자). 친구 자리에서 잰다: x0, x1, y0, y1, z0, z1
 BOX_ = {
     'mongle': (-0.86, 1.46, -0.62, 0.95, 0.0, 1.30),
-    'yuzu': (-0.82, 1.06, -0.95, 0.85, -0.16, 1.42),
+    'yuzu': (-0.82, 2.16 if '--mini' in A else 1.06, -0.95, 0.85, -0.16, 1.42),      # 모형에서는 긴 그림자까지 한 장에 담는다
     'moru': (-0.95, 2.06, -1.10, 0.78, 0.0, 1.64),
     'noya': (-0.84, 1.56, -0.62, 1.40, 0.0, 1.48),
     'bito': (-0.90, 1.81, -1.04, 0.66, 0.0, 1.40),
@@ -190,7 +195,7 @@ def rug():
     band = ST.rug_band(m, n, ROOM) if ROOM else None
     n.to('Base Color', n.mix(band, col, '#B07A58') if band is not None else col)
     n.to('Normal', n.bump(n.noise(v, 70, 5, 0.75), 0.7, 0.02))
-    R, H = (3.05, 1.20), 0.045
+    R, H = tuple(float(v) for v in opt('--rugsize', '3.05,1.20').split(',')), 0.045
     V, F, N = [], [], 220
     P = [(0.0, H), (0.90, H), (0.965, H), (0.992, H * 0.72), (1.0, H * 0.30), (0.996, 0.0)]
     for r, z in P[1:]:
@@ -202,7 +207,7 @@ def rug():
             a, b = k * N + i, k * N + (i + 1) % N
             F.append((a, a + N, b + N, b))
     F.append(tuple(range(N)))
-    ob = L.mesh('rug', V, F, m, None, (0.08, -1.86, 0.0))
+    ob = L.mesh('rug', V, F, m, None, (*(float(v) for v in opt('--rugat', '0.08,-1.86').split(',')), 0.0))
     L.fur(ob, int(420000 * FR.HAIR), 0.030, 0.0011, m, lift=0.55, curl=0.9, flow=lambda p, n: np.tile(np.array([[0.7, -0.5, 0.0]]), (len(p), 1)), seed=91, keep=lambda p: p[:, 2] > 0.004, name='loop')
 
 
@@ -319,6 +324,12 @@ def lights():
 
 
 AZ, EL, LENS, DIST, AIM = math.radians(8), math.radians(25), 58.4, 14.6, (0.04, 0.30, 0.66)
+# 시점 시험: 값을 주면 그 카메라로 굽는다
+if opt('--az'): AZ = math.radians(float(opt('--az')))
+if opt('--el'): EL = math.radians(float(opt('--el')))
+if opt('--lens'): LENS = float(opt('--lens'))
+if opt('--dist'): DIST = float(opt('--dist'))
+if opt('--aim'): AIM = tuple(float(v) for v in opt('--aim').split(','))
 
 
 LENS0 = 58      # 카드 그림을 당겨 굽는 렌즈의 바탕
@@ -326,10 +337,112 @@ LENS0 = 58      # 카드 그림을 당겨 굽는 렌즈의 바탕
 
 def make_camera():
     d = Vector((math.sin(AZ) * math.cos(EL), -math.cos(AZ) * math.cos(EL), math.sin(EL)))
-    cam = L.camera(Vector(AIM) + d * DIST, AIM, LENS, fstop=0.95, focus=(0.1, -0.30, 0.55))
+    cam = L.camera(Vector(AIM) + d * DIST, AIM, LENS, fstop=float(opt('--fstop', '0.95')), focus=(0.1, -0.30, 0.55))
     cam.data.shift_y = 0.0006      # 위로는 제목이 얹힐 벽, 아래로는 이름표가 놓일 바닥을 남긴다
     return cam
 
+
+
+# ───────────── 작은 사무실 모형: 창을 꽉 채우는 방 대신, 조용한 바탕 위에 놓인 한 덩어리
+MX0, MX1, MY0 = -4.62, 5.10, -3.02         # 왼쪽 창 벽의 안쪽, 오른쪽 끝, 앞쪽 끝
+MH = 2.86                                    # 벽의 높이(바닥에서)
+MT = 0.20                                    # 벽의 두께
+BASE = -0.34                                 # 받침 밑면
+
+
+def build_mini():
+    wall = L.plaster('wall', opt('--wall', '#CFC7BA'), var=0.035, scale=0.55, rough=0.86, spec=0.22, pores=False)
+    if opt('--wood'):
+        tones = tuple(opt('--wood').split(','))
+        floor = ST.planks('planks', tones, wide=0.30, long=2.6, rough=0.42)
+        stone = floor
+    else:
+        floor = L.plaster('floor', opt('--floor', '#C9C1B4'), var=0.045, scale=0.8, rough=0.52, spec=0.42)
+        stone = L.plaster('stone', opt('--stone', '#DDD6CB'), scale=1.4)
+    paint = L.mat('frame', '#F1EAE0', rough=0.5, spec=0.4)
+    cutm = L.mat('cutface', opt('--cutface', '#F4EFE7'), rough=0.62, spec=0.35)        # 잘린 면과 받침
+    X0, X1, Y0, Y1 = MX0 - MT, MX1, MY0, WALL + MT
+    cx, cy = (X0 + X1) / 2, (Y0 + Y1) / 2
+    L.rbox('base', (X1 - X0, Y1 - Y0, -BASE - 0.02), 0.07, cutm, None, (cx, cy, (BASE - 0.02) / 2), segments=8)
+    L.rbox('floor', (MX1 - MX0 - 0.05, WALL - Y0 - 0.05, 0.04), 0.012, floor, None, ((MX0 + MX1 - 0.05) / 2, (Y0 + 0.05 + WALL) / 2, -0.02))
+    depth = WALL - STEP + 0.02
+    L.rbox('step', (MX1 - MX0 - 0.05, depth, Z0 + 0.1), 0.022, stone, None, ((MX0 + MX1 - 0.05) / 2, STEP + depth / 2, (Z0 - 0.1) / 2))
+    back = L.rbox('back', (X1 - X0, MT, MH + 0.2), 0.02, wall, None, (cx, WALL + MT / 2, (MH - 0.2) / 2))
+    back.modifiers.clear()
+    nx, nw, nz, nh = -1.52, 1.50, Z0 + 0.92, 0.54       # 벽감. 벽이 얇으니 뒤에 얕은 상자를 덧댄다
+    cut = L.rbox('cut', (nw, 0.90, nh), 0.03, None, None, (nx, WALL, nz))
+    cut.hide_render = True
+    bo = back.modifiers.new('n', 'BOOLEAN')
+    bo.object, bo.operation, bo.solver = cut, 'DIFFERENCE', 'EXACT'
+    bv = back.modifiers.new('b', 'BEVEL')
+    bv.width, bv.segments, bv.limit_method = 0.026, 5, 'ANGLE'
+    for nme, size, loc in (('nb', (nw + 0.2, 0.05, nh + 0.2), (nx, WALL + 0.42, nz)), ('nt', (nw + 0.2, 0.44, 0.05), (nx, WALL + 0.22, nz + nh / 2 + 0.028)),
+                           ('nu', (nw + 0.2, 0.44, 0.05), (nx, WALL + 0.22, nz - nh / 2 - 0.028)), ('nl', (0.05, 0.44, nh + 0.1), (nx - nw / 2 - 0.028, WALL + 0.22, nz)),
+                           ('nr', (0.05, 0.44, nh + 0.1), (nx + nw / 2 + 0.028, WALL + 0.22, nz))):
+        L.rbox(nme, size, 0.004, wall, None, loc)
+    # 벽 윗면의 잘린 자리: 밝은 테 한 줄
+    L.rbox('cap_b', (X1 - X0, MT + 0.004, 0.035), 0.012, cutm, None, (cx, WALL + MT / 2, MH + 0.012))
+    L.rbox('cap_l', (MT + 0.004, Y1 - Y0 + 0.004, 0.035), 0.012, cutm, None, (MX0 - MT / 2, cy, MH + 0.012))
+    # 왼쪽 창 벽: 낮은 턱과 창살. 앞쪽 끝까지 이어지고 끝에는 기둥이 선다
+    wy0, wy1 = Y0, WALL
+    X = MX0 - MT / 2
+    post = 0.20
+    L.rbox('sillw', (MT, wy1 - wy0, 0.62), 0.012, wall, None, (X, (wy0 + wy1) / 2, 0.31))
+    L.rbox('sill_t', (MT + 0.13, wy1 - wy0 - post - 0.02, 0.05), 0.012, paint, None, (X + 0.065, (wy0 + post + wy1) / 2, 0.645))
+    L.rbox('lint', (MT, wy1 - wy0, 0.20), 0.012, wall, None, (X, (wy0 + wy1) / 2, MH - 0.10))
+    n = 6
+    for k in range(n + 1):
+        y = wy0 + 0.10 + (wy1 - wy0 - 0.20) * k / n
+        w = 0.20 if k in (0, n) else 0.13 if k % 2 == 0 else 0.055
+        if k in (0, n):
+            L.rbox(f'mul{k}', (MT + 0.001, post + 0.001, MH + 0.001), 0.012, wall, None, (X, wy0 + post / 2 if k == 0 else wy1 - post / 2, MH / 2))
+        else:
+            L.rbox(f'mul{k}', (0.11, w, MH - 0.62), 0.012, paint, None, (X, y, (0.62 + MH) / 2 - 0.02))
+    for k, z in enumerate((1.36, 2.02)):
+        L.rbox(f'tran{k}', (0.075, wy1 - wy0, 0.050), 0.010, paint, None, (X, (wy0 + wy1) / 2, z))
+    SH.board(WALL)
+    cream = L.mat('cream', '#EFE7DA', rough=0.42, spec=0.45, coat=0.18, coat_rough=0.25)
+    sage = L.mat('sage', '#93A287', rough=0.5, spec=0.4, coat=0.12)
+    clay = L.mat('clay', '#B5714F', rough=0.72, spec=0.3)
+    by_, bz = WALL + 0.20, nz - nh / 2
+    sp = FR.smooth_prof
+    V1 = [(0.052, 0.44), (0.044, 0.40), (0.040, 0.34), (0.072, 0.27), (0.118, 0.18), (0.122, 0.09), (0.086, 0.01), (0.07, 0.0)]
+    V2 = [(0.085, 0.215), (0.078, 0.205), (0.112, 0.16), (0.135, 0.10), (0.118, 0.03), (0.075, 0.0)]
+    V3 = [(0.032, 0.30), (0.026, 0.27), (0.026, 0.20), (0.056, 0.14), (0.070, 0.07), (0.050, 0.0)]
+    L.lathe('vase1', sp(V1, 30), cream, None, (nx - 0.50, by_, bz), seg=72).scale = (1.15,) * 3
+    L.lathe('vase2', sp(V2, 24), clay, None, (nx - 0.13, by_ + 0.03, bz), seg=72).scale = (1.15,) * 3
+    L.lathe('vase3', sp(V3, 24), sage, None, (nx + 0.18, by_ - 0.02, bz), seg=72).scale = (1.15,) * 3
+    books('nbook', (nx + 0.54, by_, bz), ((0.32, '#D9CDB9', 3), (0.29, '#6E7F6C', -5), (0.27, '#C08457', 2)))
+    cx, cy, cw, ch = 4.38, WALL - 0.30, 1.16, 0.80
+    L.rbox('cab', (cw, 0.52, ch), 0.016, L.oak('X'), None, (cx, cy, Z0 + ch / 2 + 0.06))
+    for k in range(3):
+        L.rbox(f'cab_d{k}', (cw - 0.08, 0.02, ch / 3 - 0.035), 0.008, L.oak('X'), None, (cx, cy - 0.262, Z0 + 0.06 + ch / 3 * (k + 0.5)))
+        L.ball(f'cab_k{k}', 0.020, L.mat('brass', '#D2AC62', rough=0.28, metal=1.0), None, (cx, cy - 0.285, Z0 + 0.06 + ch / 3 * (k + 0.5)))
+    top = Z0 + 0.06 + ch
+    for i, (w, h, c) in enumerate(((0.050, 0.31, '#7C8B78'), (0.062, 0.34, '#E6DAC6'), (0.044, 0.29, '#B5714F'), (0.056, 0.33, '#D9B25A'), (0.050, 0.30, '#44506B'))):
+        L.rbox(f'sbook{i}', (w, 0.21, h), 0.006, L.mat('sbook' + c, c, rough=0.75), None, (cx + 0.06 + 0.062 * i, cy, top + h / 2))
+    L.lathe('spot', sp([(0.118, 0.20), (0.108, 0.196), (0.116, 0.15), (0.104, 0.05), (0.088, 0.0)], 20), clay, None, (cx - 0.36, cy - 0.06, top), seg=72)
+    trailing((cx - 0.36, cy - 0.07, top + 0.18))
+    rug()
+    L.lathe('pot', sp([(0.300, 0.52), (0.284, 0.512), (0.306, 0.43), (0.300, 0.22), (0.246, 0.03), (0.220, 0.0)], 28), cream, None, (-3.98, 1.86, Z0), seg=96)
+    L.cyl('soil', 0.28, 0.02, L.mat('soil', '#4A3A2E', rough=1), None, (-3.98, 1.86, Z0 + 0.47))
+    tree((-3.98, 1.86, Z0 + 0.47), 1.30)
+    # 그림자만 받는 바탕
+    g = L.mesh('ground', [(-40, -40, BASE - 0.03), (40, -40, BASE - 0.03), (40, 40, BASE - 0.03), (-40, 40, BASE - 0.03)], [(0, 1, 2, 3)], L.mat('ground', '#FFFFFF', rough=0.9), None, smooth=False)
+    g.is_shadow_catcher = True
+    g.hide_render = '--noground' in A
+
+
+def lights_mini():
+    w = bpy.data.worlds.new('W')
+    L.scene().world = w
+    w.use_nodes = True
+    bg = w.node_tree.nodes['Background']
+    bg.inputs[0].default_value = L.lin(opt('--sky', '#DDE3EA'))
+    bg.inputs[1].default_value = float(opt('--fill', '0.62'))
+    L.lamp('sun', 'SUN', float(opt('--sun', '4.6')), (1.0, 0.86, 0.68), aim=(0.72, 0.30, -0.66), angle=math.radians(float(opt('--sunsoft', '2.4'))))
+    L.lamp('win', 'AREA', float(opt('--win', '300')), (0.90, 0.95, 1.0), loc=(-8.2, -3.4, 4.6), aim=(0.3, 0.2, 0.4), size=6.5, size_y=4.5).visible_glossy = False
+    L.lamp('soft', 'AREA', float(opt('--soft', '420')), (1.0, 0.95, 0.88), loc=(5.4, -9.6, 7.4), aim=(0, 0, 0.5), size=6.0).visible_glossy = False
 
 # ───────────── 가구
 def legs(name, w, d, h, r, m, c, z):
@@ -529,7 +642,7 @@ def props(which):
     return P
 
 
-TR = (0.10, -2.00)
+TR = tuple(float(v) for v in opt('--trayat', '0.10,-2.00').split(','))
 
 
 def tray(n):
@@ -559,6 +672,103 @@ def done_card(g, i, col=None):
     for k, (w, y) in enumerate(((0.30, 0.105), (0.20, 0.065), (0.46, -0.03), (0.38, -0.085))):
         L.rbox(f'dct{i}{k}', (w, 0.018, 0.003), 0.001, L.mat('cardline', '#D3C7B3' if k > 1 else '#A99C87', rough=0.9) if k > 1 else L.mat('cardline1', '#A99C87', rough=0.9), g,
                ((-0.12 + w / 2) if k < 2 else (-0.235 + w / 2), y, 0.0078))
+
+
+
+# ───────────── 가게 책(사업계획서): 여섯 친구가 함께 읽는다
+BK = tuple(float(v) for v in opt('--bookat', '0.06,-1.36').split(','))
+BOOK_H = 0.27
+
+
+def shop_book(full=6):
+    """full: 채워진 장의 수(0~6). 채워진 장만 색 꼬리표가 나온다"""
+    x, y = BK
+    oak = L.oak('X')
+    k = float(opt('--bookbig', '1.42'))
+    turn, tilt = math.radians(float(opt('--bookturn', '18'))), math.radians(float(opt('--booktilt', '17')))
+    st = L.empty('bookstand', (x, y, 0), None, rot=(0, 0, turn))
+    L.cyl('bk_top', 0.60, 0.044, oak, st, (0, 0, BOOK_H - 0.022), bevel=0.015, seg=160)
+    L.cyl('bk_leg', 0.105, BOOK_H - 0.044, L.oak('Z'), st, (0, 0, (BOOK_H - 0.044) / 2), bevel=0.004, seg=64, r2=0.085)
+    L.cyl('bk_foot', 0.310, 0.024, L.oak('X'), st, (0, 0, 0.012), bevel=0.009, seg=96)
+    # 독서대: 뒤가 들린 얇은 판과 앞턱
+    rise = 0.33 * k * math.sin(tilt)
+    sl = L.empty('bookslope', (0, 0, BOOK_H + 0.012 + rise * 0.72), st, rot=(tilt, 0, 0))
+    L.rbox('bk_rest', (0.62 * k, 0.40 * k, 0.018), 0.006, oak, sl, (0, 0, -0.010))
+    L.rbox('bk_lip', (0.62 * k, 0.020, 0.034), 0.006, oak, sl, (0, -0.262 * k, 0.004))
+    L.rbox('bk_prop', (0.30 * k, 0.018, rise * 1.25), 0.005, oak, st, (0, 0.150 * k, BOOK_H + rise * 0.55), rot=(math.radians(-10), 0, 0))
+    g = L.empty('shopbook', (0, 0.004, 0.0), sl)
+    g.scale = (k, k, k)
+    L.rbox('bk_cover', (0.700, 0.470, 0.016), 0.006, L.mat('bkcover', '#1B1B1E', rough=0.55, spec=0.4), g, (0, 0, 0.008))
+    page = L.mat('bkpage', '#FBF7EE', rough=0.86, spec=0.22)
+    edge = L.mat('bkedge', '#E9E1D2', rough=0.9)
+    lines = L.mat('bkline', '#BDB3A2', rough=0.9)
+    head = L.mat('bkhead', '#3A3833', rough=0.85)
+    prof = lambda u: 0.018 + 0.052 * math.sin(math.pi * min(1, u * 0.98 + 0.03)) ** 0.75 * (1 - 0.42 * u)
+    for s in (-1, 1):
+        N = 21
+        V, F = [], []
+        for i in range(N):
+            u = i / (N - 1)
+            for yy in (-0.212, 0.212):
+                V.append((s * 0.328 * u, yy, prof(u)))
+        for i in range(N - 1):
+            a = 2 * i
+            F.append((a, a + 2, a + 3, a + 1) if s < 0 else (a, a + 1, a + 3, a + 2))
+        pg = L.mesh(f'bk_page{s}', V, F, page, g, subsurf=1)
+        so = pg.modifiers.new('s', 'SOLIDIFY')
+        so.thickness, so.offset = 0.034, -1
+        for k, (w1, m, hh) in enumerate((((0.52, head, 0.0062), (0.86, lines, 0.0026), (0.80, lines, 0.0026), (0.88, lines, 0.0026), (0.62, lines, 0.0026), (0.84, lines, 0.0026), (0.70, lines, 0.0026)) if s < 0 else
+                                         ((0.90, lines, 0.0026), (0.84, lines, 0.0026), (0.66, lines, 0.0026), (0.0, lines, 0.0026), (0.0, lines, 0.0026), (0.88, lines, 0.0026), (0.58, lines, 0.0026)))):
+            if not w1:
+                continue
+            yy = 0.150 - 0.048 * k
+            a, b = (0.14, w1) if s > 0 else (1.04 - w1, 0.90)
+            us = np.linspace(a, b, 14)
+            VV = [(s * 0.328 * u, yy + e, prof(u) + 0.0016) for u in us for e in (-hh, hh)]
+            L.mesh(f'bk_rule{s}{k}', VV, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) if s < 0 else (2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(13)], m, g)
+        if s > 0:        # 오른쪽 쪽의 작은 그림 하나: 가게
+            us = lambda x_: x_ / 0.328
+            quad = lambda nme, x0, x1, y0, y1, m: L.mesh(nme, [(x0, y0, prof(us(x0)) + 0.0018), (x1, y0, prof(us(x1)) + 0.0018), (x1, y1, prof(us(x1)) + 0.0018), (x0, y1, prof(us(x0)) + 0.0018)], [(0, 1, 2, 3)], m, g, smooth=False)
+            quad('bk_shop', 0.085, 0.215, -0.052, 0.012, L.mat('bkshop', '#F0C24A', rough=0.7))
+            quad('bk_roof', 0.075, 0.225, 0.012, 0.032, L.mat('bkroof', '#DD6B58', rough=0.7))
+            quad('bk_door', 0.137, 0.163, -0.052, -0.010, L.mat('bkdoor', '#3A3833', rough=0.7))
+    # 색 꼬리표 여섯: 오른쪽 가장자리에 차례로
+    for i, c in enumerate(('mongle', 'yuzu', 'noya', 'moru', 'bito', 'solio')):
+        if i >= full:
+            break
+        L.rbox(f'bk_tab{i}', (0.078, 0.056, 0.0050), 0.002, L.mat('tint' + TINT[c], TINT[c], rough=0.6), g, (0.352, 0.172 - 0.069 * i, 0.024 + 0.0012 * (5 - i)))
+    # 읽던 자리 끈
+    L.tube('bk_ribbon', [(0.004, 0.215, 0.052), (0.006, 0.10, 0.046), (0.010, -0.10, 0.044), (0.016, -0.225, 0.040), (0.026, -0.262, 0.010), (0.034, -0.300, 0.004)], 0.0052, L.mat('bkribbon', '#FED027', rough=0.6), g, res=4)
+
+
+# ───────────── 건네는 바구니: 사장님이 무엇이든 놓으면 맡을 친구가 가져간다
+IN = tuple(float(v) for v in opt('--inat', '3.55,-1.92').split(','))
+
+
+def in_basket():
+    """얇은 펠트로 접은 낮은 상자. 안에 종이 두 장과 사진 한 장이 비스듬히 놓인다"""
+    g = L.empty('inbox', (*IN, 0), None, rot=(0, 0, math.radians(float(opt('--inturn', '20')))))
+    felt = L.wool('infelt', '#C9C5BE', light='#D9D5CE', dark='#B3AEA6', scale=26)
+    w, d, h, t = 0.98, 0.72, 0.17, 0.030
+    L.rbox('in_b', (w, d, 0.026), 0.010, felt, g, (0, 0, 0.013))
+    for s in (-1, 1):
+        L.rbox(f'in_x{s}', (w, t, h), 0.012, felt, g, (0, s * (d - t) / 2, h / 2), rot=(math.radians(-s * 5), 0, 0))
+        L.rbox(f'in_y{s}', (t, d, h), 0.012, felt, g, (s * (w - t) / 2, 0, h / 2), rot=(0, math.radians(s * 5), 0))
+        strap = L.mat('instrap', '#1B1B1E', rough=0.55, spec=0.4)
+        L.rbox(f'in_h{s}', (0.012, 0.20, 0.034), 0.005, strap, g, (s * (w / 2 + 0.008), 0, h * 0.70), rot=(0, math.radians(s * 5), 0))
+    if '--inempty' not in A:
+        paper = L.mat('inpaper', '#F6F3EC', rough=0.85, spec=0.2)
+        ink = L.mat('inink', '#B9B4AA', rough=0.9)
+        tone = L.mat('inphoto', '#DD8F6E', rough=0.55, spec=0.4)
+        for i, (px_, py_, pz, yaw, tip) in enumerate(((-0.10, 0.04, 0.060, 10, 13), (0.06, -0.02, 0.095, -8, 17))):
+            e = L.empty(f'inp{i}', (px_, py_, pz), g, rot=(math.radians(tip), 0, math.radians(yaw)))
+            L.rbox(f'inp_b{i}', (0.46, 0.60, 0.006), 0.002, paper, e, (0, 0, 0))
+            for k, ww in enumerate((0.20, 0.30, 0.26)):
+                L.rbox(f'inp_l{i}{k}', (ww, 0.014, 0.0015), 0.0005, ink, e, (-0.17 + ww / 2, 0.20 - 0.055 * k, 0.0042))
+        e = L.empty('inph', (0.19, -0.05, 0.125), g, rot=(math.radians(19), 0, math.radians(14)))
+        L.rbox('inph_b', (0.30, 0.34, 0.007), 0.002, L.mat('inph_w', '#FFFFFF', rough=0.5), e, (0, 0, 0))
+        L.rbox('inph_i', (0.25, 0.23, 0.0020), 0.0005, tone, e, (0, 0.030, 0.0046))
+    return g
 
 
 # ───────────── 움직임
@@ -608,63 +818,14 @@ def strength(m, v):
             L.sock(n, 'Emission Strength').default_value = v
 
 
-class Tail:
-    """노야 꼬리: 몸을 감은 고리를 따라 끝으로 갈수록 크게 휜다(털도 함께). 좌우를 뒤집어 끝이 오른쪽에 오고, 끝에 작은 홍보 팻말을 쥔다."""
-    GRIP = np.array([[-0.418, 0.012, 0.150]], np.float32)
-
-    def __init__(self, f):
-        self.items = []
-        for ob in f.parts['tail'] + f.parts['tip']:
-            d = ob.data
-            if ob.type == 'MESH':
-                co = np.empty(len(d.vertices) * 3, np.float32)
-                d.vertices.foreach_get('co', co)
-                d.flip_normals()
-                self.items.append((d, co.reshape(-1, 3).copy(), 'M'))
-            else:
-                co = np.empty(len(d.points) * 3, np.float32)
-                d.position_data.foreach_get('vector', co)
-                self.items.append((d, co.reshape(-1, 3).copy(), 'H'))
-        g = self.sign = L.empty('sign', (0, 0, 0), f.body)
-        cream = L.mat('cardcream', '#FBF6EC', rough=0.85)
-        L.cyl('sign_stick', 0.0115, 0.50, L.oak('Z'), g, (0, 0, 0.185), bevel=0.003, seg=24)
-        L.rbox('sign_card', (0.300, 0.020, 0.230), 0.012, L.mat('signcoral', '#E58B74', rough=0.7, spec=0.3), g, (0, -0.014, 0.500))
-        face = lambda x, z_: (Vector((x, -0.0245, z_)), Vector((0, -1, 0)))
-        L.patch('sign_dot', L.shift(L.oval(0.104, 0.104), -0.062, 0.512), face, cream, g, lift=0.001)
-        for k, (w, z) in enumerate(((0.098, 0.538), (0.098, 0.506), (0.062, 0.474))):
-            L.rbox(f'sign_l{k}', (w, 0.002, 0.015), 0.001, cream, g, (0.022 + w / 2, -0.0248, z))
-
-    @staticmethod
-    def bend(r, swing, lift):
-        a = np.degrees(np.arctan2(r[:, 1], r[:, 0]))
-        a = np.where(a > 140, a - 360, a)
-        w = np.clip((-75 - a) / 95, 0, 1)
-        w = w * w * (3 - 2 * w)
-        th = np.radians(swing) * w
-        q = r.copy()
-        q[:, 0] = -(r[:, 0] * np.cos(th) - r[:, 1] * np.sin(th))
-        q[:, 1] = r[:, 0] * np.sin(th) + r[:, 1] * np.cos(th)
-        q[:, 2] = r[:, 2] + lift * w
-        return q.astype(np.float32)
-
-    def set(self, swing, lift, roll=0.0, sign=True):
-        """swing: 꼬리 끝이 앞뒤로 도는 각, lift: 들리는 높이, roll: 팻말이 좌우로 기우는 각"""
-        for o in self.sign.children_recursive:
-            o.hide_render = not sign
-        self.sign.location = self.bend(self.GRIP, swing, lift)[0]
-        self.sign.rotation_euler = (math.radians(-4), math.radians(3 + roll), math.radians(4))
-        for d, r, kind in self.items:
-            q = self.bend(r, swing, lift)
-            if kind == 'M':
-                d.vertices.foreach_set('co', q.ravel())
-                d.update()
-            else:
-                d.position_data.foreach_set('vector', q.ravel())
-                d.update_tag()
+READ_TURN = dict(mongle=26, yuzu=-10, moru=-34, noya=-6, bito=46, solio=-58)      # 저마다의 자리에서 가운데 책이 있는 쪽
 
 
 def pose(f, P, name, t):
     c = f.id
+    READ = name == 'read'
+    if READ:
+        name = 'idle'
     yaw = SPOT[c][3]
     br = math.sin(tau * t)
     if c == 'mongle':
@@ -859,49 +1020,50 @@ def pose(f, P, name, t):
     elif c == 'noya':
         eye = dict(work='chic', alert='alert', idle='chic', joy='chic', sleep='sleep')[name]
         hx, hy, hz = f.head_rest
-        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 5), hy + math.radians(roll), math.radians(turn)))
+        # 몸은 옆을 보고 앉고 얼굴만 우리를 돌아본다(9도 더)
+        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 8), hy + math.radians(roll), math.radians(turn + 10)))
         T = P['tail']
         curl = name == 'sleep'
         for ob in f.parts['sit']:
-            ob.hide_render = curl
+            FR.hide(ob, curl)
         for ob in f.parts['curl']:
-            ob.hide_render = not curl
+            FR.hide(ob, not curl)
         f.head.location = f.head_loc
         for pin, r in P['cards']:
             pin.rotation_euler = (0, r, 0)
         if name == 'work':        # 고개는 그대로 두고 꼬리로 팻말만 건성으로 흔든다. 뒤 알림판의 카드가 살랑인다
             yaw = -6
-            T.set(3 * math.sin(tau * t), 0.035 + 0.020 * math.sin(tau * 2 * t), 11 * math.sin(tau * 2 * t))
+            T.set(3 * math.sin(tau * t), 0.030 + 0.018 * math.sin(tau * 2 * t), 9 * math.sin(tau * 2 * t))
             head(0.6 * math.sin(tau * t), 1.0, -3)
-            set_body(f, 0, 1 + 0.006 * br)
+            set_body(f, 0, 1 + 0.004 * br)
             if 0.40 < t < 0.47:
                 eye = 'sleep'
             for i, (pin, r) in enumerate(P['cards']):
                 k = (t - i * 0.25) % 1.0
                 pin.rotation_euler = (math.radians(-7) * bell(k, 0, 0.30), r + math.radians(7) * math.sin(tau * 3 * k) * max(0, 1 - k * 2.2), 0)
         elif name == 'alert':
-            yaw = 4
-            T.set(3 * math.sin(tau * 2 * t), 0.085 + 0.02 * math.sin(tau * 2 * t), 13 * math.sin(tau * 3 * t))
-            z, sq = hop(t, 0, 0.5, 0.03)
-            head(-5, 8 - 4 * math.sin(tau * t), 4)
+            yaw = -2
+            T.set(3 * math.sin(tau * 2 * t), 0.075 + 0.02 * math.sin(tau * 2 * t), 11 * math.sin(tau * 3 * t))
+            z, sq = hop(t, 0, 0.5, 0.022)
+            head(-5, 5 - 4 * math.sin(tau * t), 2)
             set_body(f, z, sq)
-        elif name == 'joy':
-            yaw = 2
-            T.set(4 * math.sin(tau * 2 * t), 0.11 + 0.04 * math.sin(tau * 2 * t + 1), 15 * math.sin(tau * 2 * t))
-            z, sq = hop(t, 0.02, 0.5, 0.07)
-            head(-7 + 3 * math.sin(tau * 2 * t), 7 * math.sin(tau * t), 5)
+        elif name == 'joy':       # 껑충 뛰지 않는다. 턱을 들고 목을 늘이며 꼬리로만 크게 흔든다
+            yaw = -4
+            T.set(5 * math.sin(tau * 2 * t), 0.095 + 0.035 * math.sin(tau * 2 * t + 1), 14 * math.sin(tau * 2 * t))
+            z, sq = hop(t, 0.02, 0.5, 0.035)
+            head(-7 + 3 * math.sin(tau * 2 * t), 6 * math.sin(tau * t), 2)
             set_body(f, z, sq)
         elif name == 'sleep':
             yaw = 2
             T.set(0, 0.0, 0, False)
-            f.head.location = (-0.235, -0.165, 0.222 + 0.004 * br)
-            head(-5 + 0.8 * br, -9, -2)
+            f.head.location = (NY.NAP_HEAD[0], NY.NAP_HEAD[1], NY.NAP_HEAD[2] + 0.004 * br)
+            f.head.rotation_euler = [math.radians(v) for v in (NY.NAP_TURN[0] + 0.8 * br, NY.NAP_TURN[1], NY.NAP_TURN[2])]
             set_body(f, 0, 1.0)
             f.parts['curl_g'].scale = (1 + 0.004 * br, 1 + 0.004 * br, 1 + 0.020 * br)
         else:
             T.set(2 * math.sin(tau * t), 0.010 + 0.010 * math.sin(tau * t + 1), 4 * math.sin(tau * t))
             head(0, 2.5 * math.sin(tau * t), 4 * math.sin(tau * t - 0.8))
-            set_body(f, 0, 1 + 0.008 * br)
+            set_body(f, 0, 1 + 0.006 * br)
     elif c == 'bito':
         eye = dict(work='focus', alert='alert', idle='ready', joy='wink' if t < 0.5 else 'alert', sleep='sleep')[name]      # 기쁠 때는 윙크했다가 눈이 커진다
         hx, hy, hz = f.head_rest
@@ -986,11 +1148,20 @@ def pose(f, P, name, t):
             b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
             off, on = L.lin('#CFC6B6'), L.lin('#F07A10')
             L.sock(b, 'Base Color').default_value = tuple(p + (q - p) * k for p, q in zip(off, on))
+    if READ:
+        at = seg(t, 0.06, 0.26) * (1 - seg(t, 0.78, 0.97))
+        yaw += READ_TURN.get(c, 0) * at
+        nod = bell(t, 0.30, 0.52) + bell(t, 0.52, 0.76)
+        if c == 'noya':          # 고양이는 몸을 두고 고개만 돌려 내려다본다
+            r = f.head.rotation_euler
+            f.head.rotation_euler = (r[0] + math.radians(12 * at + 5 * nod), r[1], r[2] - math.radians(16 * at))
+        else:
+            f.body.rotation_euler[0] += math.radians(4.5 * nod)
     # 깜빡임: 빛나는 눈과 고양이 눈만, 고리마다 한 번
     if name in ('idle', 'alert') and c in ('noya', 'bito', 'solio') and 0.56 < t < 0.605:
         eye = 'sleep'
     f.show(eye)
-    f.root.rotation_euler = (0, 0, math.radians(yaw))
+    f.root.rotation_euler = (0, 0, math.radians(yaw + TURN.get(c, 0)))
 
 
 class Melt:
@@ -1057,7 +1228,7 @@ def make(c, P):
     if WEAR:
         WR.wear(WEAR, f)
     if c == 'noya':
-        P['tail'] = Tail(f)
+        P['tail'] = NY.Tail(f)
     if c == 'mongle':
         P['melt'] = Melt(f)
     return f
@@ -1121,6 +1292,15 @@ def crop(cam, c):
     return [math.floor(a[0] * W / 8) * 8, math.floor(a[1] * H / 8) * 8, min(W, math.ceil(a[2] * W / 8) * 8), min(H, math.ceil(a[3] * H / 8) * 8)]
 
 
+def posed(f, P, name, t):
+    """자세를 잡는다. 이어 굽기는 여럿을 한꺼번에 숨기면 가끔 하나를 놓쳐 앞 자세의 목도리가 허공에 남는다. 숨김이 바뀐 장은 껐다 켜서 새로 올린다"""
+    n0, r = FR.FLIPS[0], L.scene().render
+    pose(f, P, name, t)
+    if FR.FLIPS[0] != n0:
+        r.use_persistent_data = False
+        r.use_persistent_data = True
+
+
 def set_border(box):
     r = L.scene().render
     W, H = RES
@@ -1135,8 +1315,11 @@ def render(path):
 
 
 ALL = ['mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio']
-HEAD = dict(mongle=1.03, yuzu=1.30, moru=1.52, noya=1.48, bito=1.17, solio=1.38)
+HEAD = dict(mongle=1.03, yuzu=1.30, moru=1.52, noya=1.46, bito=1.17, solio=1.38)
 
+if '--low' in A:                                    # 오래 구울 때는 다른 일에 자리를 내준다
+    import ctypes
+    ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
 L.reset()
 L.setup_render(RES, SAMPLES, look='AgX - ' + opt('--look', 'Medium High Contrast'), exposure=float(opt('--ev', '0.28')))
 if opt('--view'):
@@ -1156,13 +1339,33 @@ if DO == 'cards':
     print('DONE cards', round(time.time() - T0, 1))
     sys.exit(0)
 
-build_room()
-if ROOM:
-    ST.room(ROOM)
-lights()
+MINI = '--mini' in A
+if MINI:
+    L.scene().render.film_transparent = True
+    L.scene().render.image_settings.color_mode = 'RGBA'
+    build_mini()
+    if ROOM:
+        ST.room(ROOM, True)
+    lights_mini()
+else:
+    build_room()
+    if ROOM:
+        ST.room(ROOM)
+    lights()
 cam = make_camera()
+if opt('--cam'):
+    v = [float(q) for q in opt('--cam').split(',')]
+    az, el, aim = math.radians(v[0]), math.radians(v[1]), Vector(v[4:7])
+    d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
+    cam.location = aim + d * v[3]
+    cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.lens, cam.data.shift_y, cam.data.dof.use_dof = v[2], 0, False
 P = props(ALL)
 tray(int(opt('--tray', '0')))
+if '--book' in A:
+    shop_book(int(opt('--book')))
+if '--inbox' in A:
+    in_basket()
 bpy.context.view_layer.update()
 
 if DO == 'meta':
@@ -1278,7 +1481,26 @@ elif DO == 'still':
         set_border([round(z_[0] * W), round(z_[1] * H), round(z_[2] * W), round(z_[3] * H)])
     if opt('--crop'):
         set_border(crop(cam, opt('--crop')))
-    render(OUT)
+    if opt('--cams'):                        # 이름:방위,높이,렌즈,거리,x,y,z[,흐림] 을 ;로 이어 한 번에 여러 시점
+        for one in opt('--cams').split(';'):
+            nme, _, v = one.partition(':')
+            v = [float(q) for q in v.split(',')]
+            az, el = math.radians(v[0]), math.radians(v[1])
+            aim = Vector(v[4:7])
+            d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
+            cam.location = aim + d * v[3]
+            cam.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+            cam.data.lens = v[2]
+            cam.data.shift_y = 0
+            cam.data.dof.use_dof = len(v) > 7 and v[7] > 0
+            if cam.data.dof.use_dof:
+                cam.data.dof.aperture_fstop = v[7]
+                cam.data.dof.focus_distance = v[3]
+            bpy.context.view_layer.update()
+            render(os.path.join(OUT, nme + '.png'))
+            print('CAM', nme, {c: [round(q, 3) for q in px(cam, (SPOT[c][0], SPOT[c][1], SPOT[c][2] + HEAD[c]))] for c in ALL}, flush=True)
+    else:
+        render(OUT)
 elif DO == 'layer':
     # 방에서 떼어 굽는다: bare(친구 없는 방), shade(친구는 안 보이고 그림자만 드리운 방), rgba(친구만, 투명). 그림자는 shade / bare의 비율로 뽑는다
     want = {c: 'work@0.3' for c in ALL}
@@ -1328,9 +1550,59 @@ elif DO == 'night':
         if os.path.exists(p):
             continue
         for f, k in who:
-            pose(f, P, 'sleep', (i / N + k) % 1)
+            posed(f, P, 'sleep', (i / N + k) % 1)
         render(p)
         print('FRAME', i, round(time.time() - T0, 1), flush=True)
+elif DO == 'ground':
+    # ground <나갈 그림>   모형이 바탕(흰 화면) 위에 떨구는 그림자만. 모형은 보이지 않고 빛만 가린다
+    rest_props(P)
+    for o in bpy.data.objects:
+        if o.type not in ('EMPTY', 'LIGHT', 'CAMERA') and o.name != 'ground':
+            o.visible_camera = False
+    bpy.data.objects['ground'].hide_render = False
+    sun = bpy.data.objects['sun']                        # 바탕의 그림자는 짧고 부드럽게: 해를 높이 올리고 넓게 편다
+    sun.data.angle = math.radians(float(opt('--gsoft', '46')))
+    sun.rotation_euler = Vector((0.34, 0.10, -0.93)).to_track_quat('-Z', 'Y').to_euler()
+    r = L.scene().render
+    r.film_transparent, r.image_settings.color_mode = True, 'RGBA'
+    render(OUT)
+elif DO == 'loop':
+    # loop <폴더> --char c --list work:72,idle:72 [--cam ...]   친구와 제 소품만, 바닥에 진 그림자까지 투명 그림 한 장으로
+    c = opt('--char')
+    rest_props(P)
+    base = os.path.join(OUT, c)
+    os.makedirs(base, exist_ok=True)
+    f = make(c, P)
+    extra = own_props(c, P)
+    mine = set(f.root.children_recursive) | set(extra)
+    if c == 'bito':
+        mine |= {o for e in P['bars'] for o in [e, *e.children_recursive]} | {o for o in bpy.data.objects if o.name.startswith('grid')}
+    if c == 'moru':
+        mine |= {o for e in P['dabs'] for o in [e, *e.children_recursive]}
+    if c == 'solio':
+        mine |= {o for o in bpy.data.objects if o.name.startswith('tileled')}
+    mine = {o for o in mine if o.type not in ('EMPTY', 'LIGHT', 'CAMERA')}
+    for o in bpy.data.objects:
+        if o.type not in ('EMPTY', 'LIGHT', 'CAMERA') and o not in mine:
+            o.is_shadow_catcher = True
+    r = L.scene().render
+    r.film_transparent, r.image_settings.color_mode = True, 'RGBA'
+    b = [int(v) for v in opt('--box').split(',')] if opt('--box') else crop(cam, c)      # --box: 다른 옷과 똑같은 칸으로 굽는다
+    set_border(b)
+    json.dump(dict(size=RES, crop=b), open(base + '/crop.json', 'w'))
+    print('BUILT', round(time.time() - T0, 1), flush=True)
+    for item in opt('--list').split(','):
+        nme, N = item.split(':')
+        N = int(N)
+        d = os.path.join(base, nme)
+        os.makedirs(d, exist_ok=True)
+        for i in (range(0, N, int(opt('--step', '1'))) if not opt('--at') else [int(float(x) * N) for x in opt('--at').split('+')]):
+            p = os.path.join(d, f'{i:03d}.png')
+            if os.path.exists(p):
+                continue
+            posed(f, P, nme, i / N)
+            render(p)
+        print('POSE', c, nme, round(time.time() - T0, 1), flush=True)
 elif DO == 'clip':
     # --list work:72,alert:48 …  첫 칸 none은 친구 없는 대조본(가림막을 뽑는 데 쓴다)
     c, only = opt('--char'), opt('--at')
@@ -1354,7 +1626,7 @@ elif DO == 'clip':
             p, a = os.path.join(d, f'{i:03d}.png'), os.path.join(d + '_a', f'{i:03d}.png')
             if os.path.exists(p) and (not cut or os.path.exists(a)):
                 continue
-            pose(f, P, nme, i / N)
+            posed(f, P, nme, i / N)
             if not os.path.exists(p):
                 render(p)
             if cut and not os.path.exists(a):

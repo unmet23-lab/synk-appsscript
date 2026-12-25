@@ -37,7 +37,7 @@ async function ledgerDrain(c) {
       if (owner && (!process.getuid || owner.uid === process.getuid())) candidates.push(box);
       if (링크없는폴더(c.p.data, inbox) === 'ok') candidates.push(inbox);
     }
-    // origin-autonomy는 GA1 격리로 기본 스풀에 쓸 수 없다. 명시된 서비스 홈만 확인한다.
+    // 기본 스풀 자리를 받지 못한 단위는 서비스 홈에 남긴다. 명시된 서비스 홈만 확인한다.
     const homeRoot = String(c.p.home || c.env.HOME || '').trim();
     const home = homeRoot ? fs.lstatSync(homeRoot, { throwIfNoEntry: false }) : null;
     if (home?.isSymbolicLink()) throw new 링크오류('.');

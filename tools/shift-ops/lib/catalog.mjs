@@ -79,7 +79,7 @@ export const INSTRUCTOR_CARD = Object.freeze({
   fitsWell: Object.freeze([
     '듣기만 하는 특강이 아니라 끝날 때 실제 업무 결과물 하나를 들고 가고 싶은 조직',
     '우리 회사 문서와 반복 업무에 맞춰 실습 예시를 조율하고 싶은 팀',
-    '수업 뒤 30일 질의응답과 2주 뒤 현업 적용도 1쪽 보고서가 필요한 교육 담당자',
+    '수업 뒤 2주간 질의응답과 2주 뒤 현업 적용도 1쪽 보고서가 필요한 교육 담당자',
   ]),
   fitsPoorly: Object.freeze([
     '개발자 대상 모델 파인튜닝과 엔지니어링 심화 과정',
@@ -112,8 +112,8 @@ export const PRICING_GUIDE = Object.freeze({
 export const TIER_IDS = Object.freeze(Object.keys(PRICING_GUIDE));
 
 export const AFTERCARE_POLICY = Object.freeze({
-  qnaDays: 30,
-  qna: '수업 뒤 30일 동안 메일로 질문을 받습니다(수업 내용 범위 안에서 답합니다).',
+  qnaDays: 14,
+  qna: '수업 뒤 2주 동안 메일로 질문을 받습니다(수업 내용 범위 안에서 답합니다).',
   qnaSchool: '학교 수업 뒤 질문은 담당 교사를 통해서만 받습니다.',
   reportDay: 14,
   report: '수업 2주 뒤(D+14) 현업 적용도 1페이지 보고서를 드립니다(응답을 모은 만큼만 집계합니다).',

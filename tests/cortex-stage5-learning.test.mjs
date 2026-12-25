@@ -18,7 +18,6 @@ import { inspectCanonicalPayload } from '../tools/원장스크럽검증.mjs';
 import { wilsonLowerBound, rehearseMultiEngine, publishableRules, publishSovereignArtifacts,
   multiEngineExtractionSql, INTERNAL_DELAYED_REWARD_PROVIDERS } from '../tools/결정론리허설.mjs';
 import * as refresh from '../tools/자동화서버/jobs/sovereign-refresh.mjs';
-import * as origin from '../tools/오리진자율엔진.mjs';
 import { FIX } from '../tools/lib/게시글규칙.js';
 import publishing from '../tools/lib/게시묶음.js';
 import locale from '../tools/올리기전검사.js';
@@ -27,7 +26,6 @@ import generator from '../tools/sns댓글소통/lib/생성.js';
 import tips from '../tools/크레딧작업/팁적용안.js';
 
 const { sovereignRefresh, graduated } = refresh;
-const { main: autonomy, kstCycleSlot } = origin;
 const task = 'marketing.post_perf.ad_watch_72h';
 const choices = ['poor', 'fair', 'good'];
 const pair = { platform: 'youtube', format: 'youtube-shorts' };
@@ -449,20 +447,6 @@ test('본문 공백을 한 칸으로 접은 뒤 40자와 160자에서 팁 길이
     const id = capture.deterministicUuid('trace:tip_card_outcome:' + sha256Hex(n + '.md'));
     assert.equal(traces.find(r => r.trace_id === id).stateSnapshot.bucket, bucket);
   }
-});
-
-test('발의 없는 회차도 한국 시각 06시와 18시가 분리되고 같은 슬롯의 재실행은 멱등이다', async t => {
-  const { root, spoolDir, records } = fixture(t);
-  const env = { SYNK_ORIGIN_AUTONOMY_LEDGER: path.join(root, 'autonomy.json') };
-  for (const hour of ['06', '07', '18']) {
-    const now = Date.parse('2026-12-17T' + hour + ':00:00+09:00');
-    assert.equal(kstCycleSlot(now), hour === '18' ? 'pm' : 'am');
-    assert.equal(await autonomy(['돌리기', '--json'], { repo: root, env, log() {}, spoolDir, now }), 0);
-  }
-  const rows = records();
-  assert.ok(rows.every(r => r.provider === 'origin-v3-kernel' && r.chosenAction.route === 'idle_no_proposal'));
-  assert.equal(rows[0].trace_id, rows[1].trace_id);
-  assert.notEqual(rows[0].trace_id, rows[2].trace_id);
 });
 
 test('게시 묶음의 유튜브 공통 언어만 계정 설정과 코호트에 양보하고 명시한 원고 언어는 유지한다', t => {

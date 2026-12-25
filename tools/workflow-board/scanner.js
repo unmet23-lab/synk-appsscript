@@ -635,13 +635,11 @@ function scanRsiSnapshot(repoRoot, rsiDir) {
   const latestFile = files[files.length - 1] || null;
   const data = latestFile ? safeReadJson(path.join(snapDir, latestFile)) : null;
   const hasHealthTool = fs.existsSync(path.join(repoRoot, 'tools', '시스템건강.js'));
-  const hasSelfImproveJob = fs.existsSync(path.join(repoRoot, 'tools', '크레딧작업', '자기개선.js'));
 
   if (!data) {
     return {
       connected: false,
       hasHealthTool,
-      hasSelfImproveJob,
       snapshotDate: null,
       snapshotCount: files.length,
       summaryText: '다른 세션이 만들고 있는 RSI 시스템 계기판이 첫 스냅샷을 저장하면 여기에 자동 연결됩니다.',
@@ -652,7 +650,6 @@ function scanRsiSnapshot(repoRoot, rsiDir) {
   return {
     connected: true,
     hasHealthTool,
-    hasSelfImproveJob,
     snapshotDate: data.기준날 || latestFile.replace('.json', ''),
     snapshotCount: files.length,
     summaryText: `기준일 ${data.기준날 || latestFile.replace('.json', '')} 기준 마감, 완성도, 속도 지표를 연동해 표시 중입니다.`,
@@ -977,19 +974,6 @@ function scanWorkflows(opts) {
     codePath: 'tools/시스템건강.js',
     description: '지침 문서 비만도, 낡은 규칙, 슬롭 재발률, 수집 연결 상태, 관문 가성비를 숫자로 재어 RSI 기준선을 지킵니다.',
     sourceTag: 'RSI 계기판',
-  }, homeDir));
-  items.push(makeWorkflowItem({
-    id: 'rsi:self-improve',
-    name: 'SYNK 주 2회 무인 자기 개선 및 7일 자동 롤백',
-    actor: 'rsi',
-    stage: 'rsi',
-    status: fs.existsSync(path.join(repoRoot, 'tools', '크레딧작업', '자기개선.js')) ? 'active' : 'attention',
-    statusLabel: fs.existsSync(path.join(repoRoot, 'tools', '크레딧작업', '자기개선.js')) ? '가동 중' : '다른 세션 구현 중',
-    schedule: '매일 03:40 검증, 수요일/일요일 무인 개선',
-    model: 'Claude API 무료 크레딧 + GPT/카본 검수',
-    codePath: 'tools/크레딧작업/자기개선.js',
-    description: '불변 기준선을 잠근 채 저위험 문서 다이어트와 도구 개선을 자동 수행하고, 7일 뒤 지표가 나빠지면 자동 되돌립니다.',
-    sourceTag: 'RSI 무인 개선',
   }, homeDir));
 
   return items;

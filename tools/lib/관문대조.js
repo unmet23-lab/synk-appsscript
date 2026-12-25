@@ -21,7 +21,7 @@ const path = require('node:path');
 const 브랜드장부 = { LAB: 'LAB.md', synkbrief: 'synkbrief.md', yuhobuilds: 'yuhobuilds.md' };
 // 반응을 세는 판의 플랫폼 — 서버 체크포인트로 재는 넷(게시성과판정 API_PLATFORMS와 같다)
 const 서버판 = new Set(['youtube', 'instagram', 'facebook', 'tiktok']);
-// 「튐」 = 평소의 3배 이상(게시성과 요약 「튄 편」과 같은 셈), 「위」 = 1.5배 이상(검증된 틀 문턱 — 제작 절차 「근거 · 틀 · 화면」)
+// 「튐」 = 평소의 3배 이상(게시성과 요약 「튄 편」과 같은 셈), 「위」 = 1.5배 이상(검증된 틀 문턱 — 제작 절차 1단계)
 const 튐 = 3;
 const 위 = 1.5;
 // 못 넘은 까닭 낱말 → 자리 이름(장부 상태 칸 · 기획.md 첫 줄의 괄호 글에서 센다)

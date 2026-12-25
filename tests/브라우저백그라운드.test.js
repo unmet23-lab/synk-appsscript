@@ -2,11 +2,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { startBrowser, asideRunning, prepareEgo, startEgoService } = require('../tools/lib/브라우저시작.cjs');
 const { 작업탭그리기 } = require('../tools/lib/작업탭.cjs');
-const { ensureAsideReady } = require('../tools/네이버클립/lib/설정.js');
+const { isAsideOpen, ensureAsideReady, isAsideProfileConnected, waitAsideProfile } = require('../tools/네이버클립/lib/설정.js');
 
 test('일반 작업은 공용 창 복원, 앞세우기, 다른 탭 활성화를 요청하지 않는다', () => {
   for (const relative of ['아르곤웹.mjs', '아르곤스튜디오.mjs', '수요스캔/카본조사/보내기.mjs',
@@ -36,6 +37,8 @@ test('Windows에서 실행 경로와 프로필을 개별 인수로 전달하고 
   assert.equal(name, 'python');
   assert.deepEqual(argv.slice(-2), [exe, '--profile-directory=Default']);
   assert.match(argv[3], /si\.wShowWindow = 7/);
+  // 켜 주는 세션과 예약은 낮은 차례로 돈다. 켜기 전에 CPU, 디스크, 메모리를 모두 보통으로 올려야 브라우저가 그 차례를 물려받지 않는다.
+  assert.match(argv[3], /SetPriorityClass\(me, 0x20\)[^]*NtSetInformationProcess\(me, 33, [^\n]*c_ulong\(2\)[^]*SetProcessInformation\(me, 0, [^\n]*c_ulong\(5\)[^]*except Exception: pass\n[^]*sp\.Popen\(/);
   assert.equal(options.windowsHide, true);
   assert.ok(!options.shell);
 });
@@ -78,7 +81,7 @@ function fakeAside(responses, isOpen) {
   const calls = [];
   const options = {
     lock: () => ({ 풀기() {} }),
-    exePath: process.execPath, alive: async () => responses.shift(), pause: async () => calls.push('wait'),
+    exePath: process.execPath, open: () => true, alive: async () => responses.shift(), pause: async () => calls.push('wait'),
     running: async () => { calls.push('inspect'); return isOpen; },
     prepare: () => { calls.push('prepare'); return { changed: false }; },
     start: async (...args) => { calls.push(args); },
@@ -100,16 +103,72 @@ test('열린 Aside의 데몬이 늦으면 프로필과 창을 그대로 두고 �
   assert.deepEqual(stalled.calls, ['inspect']);
 });
 
-test('꺼진 Aside만 기존 프로필로 한 번 시작한다', async () => {
+const asideArgs = ['--profile-directory=Default', '--disable-renderer-backgrounding'];
+test('꺼진 Aside만 기존 프로필로 한 번 시작하고, 뒤에 있는 탭의 차례를 낮추지 않게 한다', async () => {
   const { calls, options } = fakeAside([false, true], false);
   assert.deepEqual(await ensureAsideReady(options), { alreadyRunning: false, started: true });
-  assert.deepEqual(calls, ['inspect', 'prepare', [process.execPath, ['--profile-directory=Default']], 'wait']);
+  assert.deepEqual(calls, ['inspect', 'prepare', [process.execPath, asideArgs], 'wait']);
+});
+
+test('본체는 꺼지고 데몬만 남아 답하면 켜진 것으로 보지 않고 켠다', async () => {
+  const { calls, options } = fakeAside([true], false);
+  assert.deepEqual(await ensureAsideReady({ ...options, open: () => false }), { alreadyRunning: false, started: true });
+  assert.deepEqual(calls, ['inspect', 'prepare', [process.execPath, asideArgs], 'wait']);
+  // 표시를 못 찾아도 본체 프로세스가 있으면 두 번 켜지 않는다
+  const kept = fakeAside([true], true);
+  assert.deepEqual(await ensureAsideReady({ ...kept.options, open: () => false }), { alreadyRunning: true });
+  assert.deepEqual(kept.calls, ['inspect', 'wait']);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-aside-open-'));
+  const at = { platform: 'win32', statePath: path.join(dir, 'Local State') };
+  try {
+    assert.equal(isAsideOpen(at), false);
+    fs.writeFileSync(path.join(dir, 'lockfile'), '');
+    assert.equal(isAsideOpen(at), true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(isAsideOpen({ ...at, platform: 'linux' }), true, '다른 운영체제에서는 데몬의 답만 본다');
+});
+
+test('데몬이 답해도 그 프로필이 붙을 때까지 기다리고, 끝내 안 붙으면 까닭을 밝혀 그만둔다', async () => {
+  let clock = 0;
+  const calls = [];
+  const options = (answers) => ({
+    waitMs: 20000, now: () => clock, pause: async (ms) => { calls.push(ms); clock += ms; },
+    ensure: async ({ waitMs, prepare }) => { assert.equal(prepare, null); calls.push(['준비', waitMs]); },
+    connected: async (account) => { assert.equal(account, 'u0:me'); return answers.length > 1 ? answers.shift() : answers[0]; },
+  });
+  await waitAsideProfile('u0:me', options([false, false, true]));
+  assert.deepEqual(calls, [['준비', 20000], 5000, 5000]);
+  calls.length = 0;
+  await assert.rejects(waitAsideProfile('u0:me', options([false])), { code: 'ASIDE_PROFILE_OFFLINE' });
+  assert.deepEqual(calls, [['준비', 20000], 5000, 5000, 5000, 5000]);
+  // 물을 수 없을 때(조회 실패, 답 꼴이 바뀜)는 기다려 보되 막지는 않는다
+  calls.length = 0;
+  await waitAsideProfile('u0:me', options([null]));
+  assert.deepEqual(calls, [['준비', 20000], 5000, 5000, 5000, 5000]);
+  // 데몬부터 안 뜨면 프로필을 묻지 않고 그 까닭을 그대로 넘긴다
+  await assert.rejects(waitAsideProfile('u0:me', { ...options([true]), connected: assert.fail,
+    ensure: async () => { throw new Error('답하지 않았습니다'); } }), /답하지 않았습니다/);
+});
+
+test('프로필이 붙었는지는 계정에 적힌 그 프로필로만 본다', async () => {
+  const profiles = [{ profileId: 'other', connected: true }, { profileId: 'me', connected: false }];
+  const asked = [];
+  const execute = async (...args) => { asked.push(args); return { stdout: JSON.stringify({ host: 'local', profiles }) }; };
+  assert.equal(await isAsideProfileConnected('u0:me', { execute }), false);
+  assert.deepEqual(asked[0].slice(0, 2), ['aside', ['host', 'profiles', '--account', 'u0:me', '--json']]);
+  profiles[1].connected = true;
+  assert.equal(await isAsideProfileConnected('u0:me', { execute }), true);
+  assert.equal(await isAsideProfileConnected('u0:none', { execute }), null);
+  assert.equal(await isAsideProfileConnected('u0:me', { execute: async () => { throw new Error('시간 초과'); } }), null);
+  for (const stdout of ['깨진 글', '{}', '{"profiles":[{"profileId":"me","status":"connected"}]}']) {
+    assert.equal(await isAsideProfileConnected('u0:me', { execute: async () => ({ stdout }) }), null, stdout);
+  }
 });
 
 test('일반 브라우저 준비는 네이버 전용 프로필 정리를 하지 않는다', async () => {
   const { calls, options } = fakeAside([false, true], false);
   await ensureAsideReady({ ...options, prepare: null });
-  assert.deepEqual(calls, ['inspect', [process.execPath, ['--profile-directory=Default']], 'wait']);
+  assert.deepEqual(calls, ['inspect', [process.execPath, asideArgs], 'wait']);
 });
 
 test('다른 작업이 먼저 시작한 Aside와 Ego는 그 연결을 기다리고 두 번째 창을 열지 않는다', async () => {
@@ -185,10 +244,10 @@ test('예약과 수집 도구가 이미 열린 Ego를 쓰면 준비 프로세스
 test('통계를 읽을 때 Aside가 응답 중이거나 대상이 원격이면 이 PC의 창을 열지 않는다', async () => {
   const { prepareAsideForAccount } = require('../tools/브라우저준비.cjs');
   const launches = [], probes = [];
-  let running = true, host = 'local';
+  let running = true, open = true, host = 'local';
   const opts = {
     platform: 'win32', test: false,
-    browser: { isAsideAlive: async () => running, ensureAsideReady: async arg => launches.push(arg) },
+    browser: { isAsideOpen: () => open, isAsideAlive: async () => running, ensureAsideReady: async arg => launches.push(arg) },
     execute: async (cmd, args, options) => {
       probes.push([cmd, args, options.windowsHide]);
       return { stdout: JSON.stringify({ host: { spec: host } }) };
@@ -207,6 +266,10 @@ test('통계를 읽을 때 Aside가 응답 중이거나 대상이 원격이면 �
   await prepareAsideForAccount('u0:sample', undefined, opts);
   assert.deepEqual(probes[1], ['aside', ['host', 'status', '--account', 'u0:sample', '--json'], true]);
   assert.deepEqual(launches, [{ prepare: null }]);
+  running = true;
+  open = false;
+  await prepareAsideForAccount('u0:sample', undefined, opts);
+  assert.equal(launches.length, 2, '데몬만 남았으면 본체를 켠다');
 });
 
 test('계정 통계, 수집, 예약 게시에서 기본 브라우저의 첫 실행을 준비한다', () => {
