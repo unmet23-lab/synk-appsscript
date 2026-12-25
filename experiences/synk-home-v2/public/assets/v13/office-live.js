@@ -15,7 +15,7 @@
   const ALL = {
     mongle: { n: '몽글', crop: [360, 312, 1288, 960], body: [559, 524, 922, 841], hit: [530, 490, 1240, 930], base: 'idle', say: (k) => `오늘 목록에 ${k}가지 올려 뒀어! 같이 보자!` },
     yuzu: { n: '유주', crop: [1104, 264, 1864, 1048], body: [1312, 417, 1621, 830], hit: [1200, 361, 1674, 1001], base: 'work', say: (k) => `오늘 목록에 ${k}가지 올려 두었어요. 천천히 같이 봐요.` },
-    noya: { n: '노야', crop: [2288, 288, 3200, 1072], body: [2432, 465, 2771, 943], hit: [2400, 453, 2842, 1011], base: 'idle', say: (k) => `후후, 오늘 목록에 ${k}가지 올려 뒀어.` },
+    noya: { n: '노야', crop: [2288, 288, 3200, 1072], body: [2434, 500, 2727, 943], hit: [2374, 466, 2944, 1018], base: 'idle', say: (k) => `후후, 오늘 목록에 ${k}가지 올려 뒀어.` },
     moru: { n: '모루', crop: [1584, 224, 2720, 1024], body: [1735, 369, 2174, 837], hit: [1718, 327, 2310, 992], base: 'work', say: (k) => `저기… ${k}가지 골라서 올려 뒀어요.` },
     bito: { n: '비토', crop: [344, 720, 1600, 1600], body: [714, 932, 1017, 1337], hit: [499, 903, 1104, 1520], base: 'work', say: (k) => `삐빅! ${k}가지 발견! 오늘 목록에 올려 뒀어!` },
     solio: { n: '솔리오', crop: [1752, 744, 3000, 1672], body: [1976, 949, 2381, 1443], hit: [1862, 946, 2502, 1584], base: 'idle', say: (k) => `오늘 목록에 ${k}가지 올려 두었습니다.` },
@@ -37,8 +37,8 @@
     h.type = b.type = 'button'; h.setAttribute('aria-label', `${ALL[c].n} 가까이 보기`); b.dataset.w = ALL[c].n; b.setAttribute('aria-pressed', 'false');
     names.append(b);
   }
-  // 겹친 자리에서는 앞에 선 친구가 먼저 눌린다
-  for (const c of ['mongle', 'moru', 'yuzu', 'noya', 'bito', 'solio']) hits.append(HIT[c]);
+  // 겹친 자리에서는 앞에 선 친구가 먼저 눌린다. 노야의 꼬리는 솔리오의 자리와 조금 겹쳐 맨 나중에 올린다
+  for (const c of ['mongle', 'moru', 'yuzu', 'bito', 'solio', 'noya']) hits.append(HIT[c]);
   const list = mk('a', 'far down', '오늘 목록'), far = mk('button', 'far', '전체 보기'); list.href = '#features'; far.type = 'button'; names.append(list, far);
   // 친구가 올려 둔 것은 바로 아래 앱 화면의 「오늘」에 있다
   list.addEventListener('click', () => document.querySelector('.app .pick [data-go=today]')?.click());
