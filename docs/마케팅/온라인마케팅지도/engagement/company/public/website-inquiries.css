@@ -110,3 +110,5 @@ dialog.wi-shot-viewer .wi-shot-pic img{display:block;max-width:100%;max-height:c
   :root .synk-workspace .mt .wi-shot{width:calc((100% - 12px) / 2)}
   :root .synk-workspace .mt .wi-shot img{width:100%;height:auto;aspect-ratio:16/10}
 }
+/* 알림 링크로 열면 이 자리로 내린다. 위에 붙어 있는 화면 머리에 제목이 가리지 않게 띄운다 */
+[data-wi-detail]{scroll-margin-top:72px}

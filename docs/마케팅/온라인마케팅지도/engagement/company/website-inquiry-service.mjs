@@ -1,7 +1,7 @@
 import {createHash,createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
 import {WEBSITE_INQUIRY_FORM_ID} from './website-inquiry-google.mjs';
 import {websiteInquiryRegistration,summarizeWebsiteRegistrations,launchPlan} from './website-inquiry-registration.mjs';
-import {eraseSolioFeedbackShots,pruneSolioFeedbackSends,readSolioFeedbackShot,receiveSolioFeedback,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
+import {eraseSolioFeedbackShots,pruneSolioFeedbackSends,readSolioFeedbackShot,receiveSolioFeedback,solioFeedbackRowId,SOLIO_FEEDBACK_SOURCE} from './solio-feedback.mjs';
 import {DEPARTMENT_DRAFTS,FAQ_DRAFTS,websiteReceiptStatus} from './cs-triage.mjs';
 import {directInquiryCandidate,directRetentionPeriod,eligibleFact,formInquiryCandidate,formInquiryChannel,funnelPeriod,funnelSummary,mergeSalesCounts,salesContribution,normalizeSalesOutcome,salesOutcomeView} from './website-inquiry-funnel.mjs';
 
@@ -85,7 +85,7 @@ export function websiteInquiryClassificationView(classification){
 const sourceHref=id=>'/?tab=workroom&section=tools&tool=inquiries&inquiryId='+encodeURIComponent(id);
 const taskHref=(room,id)=>'/?tab=messenger&panel=tasks&channelId='+encodeURIComponent(room)+'&messageId='+encodeURIComponent(id);
 
-export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),directReady=()=>false,onChange=()=>{},onImported=null,onErased=null,walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
+export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=()=>new Date().toISOString(),directReady=()=>false,onChange=()=>{},onImported=null,onErased=null,onSolioReceived=null,walRetryMs=[5000,30000,120000,600000,1800000,3600000]}={}){
   if(!store||!reader||!tasks||['options','create','find','get','remove'].some(key=>typeof tasks[key]!=='function'))throw new TypeError('store, reader and synchronous task adapter are required');
   const sourceOrigin=origin?new URL(origin).origin:'';
   const confirmKey=createHmac('sha256',store.key).update('website-inquiry-erase-confirm\0v1').digest();
@@ -524,11 +524,13 @@ export function createWebsiteInquiryService({store,reader,tasks,origin='',clock=
     });
   }
   // 솔리오 앱에서 온 글 한 건. 관리자 화면의 동작이 아니라 로그인한 회원의 접수라 current()를 거치지 않는다(누구인지는 solio-feedback.mjs가 Bearer로 확인했다).
-  // 확인과 저장은 한 거래 안이다. 할 일도 알림도 만들지 않는다.
+  // 확인과 저장은 한 거래 안이다. 할 일은 만들지 않고, 새로 받은 글만 고객응대관(cs-triage.mjs onSolioReceived)에 알린다. 알리지 못해도 접수는 그대로다.
   function receiveSolio(input){
     if(stopped)throw fail('INQUIRY_STOPPED','문의 수집을 멈추는 중이에요. 잠시 뒤 다시 해 주세요.',503);
-    return secure(()=>store.transaction(()=>receiveSolioFeedback({store,rows:ROWS,erased:ERASED,at:now(),write:(id,row)=>store.put(ROWS,id,row),
+    const result=secure(()=>store.transaction(()=>receiveSolioFeedback({store,rows:ROWS,erased:ERASED,at:now(),write:(id,row)=>store.put(ROWS,id,row),
       rights:message=>{const hint=rightsHint(message);return hint.direct||hint.review;}},input)));
+    if(!result.duplicate&&typeof onSolioReceived==='function')try{onSolioReceived(solioFeedbackRowId(input.account,input.requestId));}catch{/* 두 시간 뒤 미응답 확인이 받친다 */}
+    return result;
   }
   function linkTask(row,user){
     if(row.classification.isTest)return;
