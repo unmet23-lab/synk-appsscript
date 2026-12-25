@@ -14,7 +14,7 @@ function seat(t,{stt=null}={}){
   const run=(action,v={})=>moon.invoke({action,compartment:'company',...v});
   return {moon,run,userData,to:(d,h)=>{time=at(d,h);},as:id=>{who=id;moon.accountChanged();}};
 }
-const letter={id:ID,who:'다온상점',note:'단가는 깎아 달라 하고',asked:null,moved:true};
+const letter={id:ID,who:'다온상점',note:'단가는 깎아 달라 하고',asked:null,moved:true,guess:false};
 test('저녁에 한 말과 답장이 남고, 다음 날 아침에 한 번만 나온다',async t=>{
   const f=seat(t);
   assert.deepEqual((await f.run('open')).days,[]);
@@ -35,7 +35,8 @@ test('나흘이 지난 답장은 다시 꺼내지 않는다',async t=>{
 test('지난 날은 고쳐 쓰지 못하고, 틀린 값은 받지 않는다',async t=>{
   const f=seat(t);
   assert.equal((await f.run('write',{day:'2026-12-21',say:'어제'})).code,'STALE');
-  for(const v of [{day:'2026-12-22',say:7},{day:'2026-12-22',say:'말',letters:'x'},{day:'2026-12-22',say:'말',letters:[{...letter,id:'../x'}]},{day:'2026-12-22',say:'말',letters:[{...letter,asked:9999}]},{day:'2026-12-22',say:'가'.repeat(2001)}])assert.equal((await f.run('write',v)).code,'VALUE');
+  for(const v of [{day:'2026-12-22',say:7},{day:'2026-12-22',say:'말',letters:'x'},{day:'2026-12-22',say:'말',letters:[{...letter,id:'../x'}]},{day:'2026-12-22',say:'말',letters:[{...letter,asked:9999}]},{day:'2026-12-22',say:'말',letters:Array(21).fill(letter)}])assert.equal((await f.run('write',v)).code,'VALUE');
+  assert.equal((await f.run('write',{day:'2026-12-22',say:'가'.repeat(12001)})).code,'LONG','긴 글은 비밀번호와 다른 까닭으로 물린다');
   assert.equal((await f.run('constructor')).code,'VALUE');assert.equal((await f.moon.invoke(null)).code,'VALUE');
   assert.deepEqual((await f.run('open')).days,[]);
   await f.run('write',{day:'2026-12-22',say:'말'});assert.deepEqual((await f.run('write',{day:'2026-12-22',say:''})).days,[],'빈 글은 그날을 비운다');

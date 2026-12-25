@@ -4,8 +4,8 @@ import { openMic } from './mic.mjs';
 import { atOf, freeOn, minuteOf } from './read.mjs';
 
 export function createMoonPort({ moon, chief, copy, changed = () => {}, mic = openMic, now = Date.now }) {
-  let snap = null; const no = code => ({ ok: false, code });
-  const call = (f, ...a) => Promise.resolve().then(() => f(...a)).then(r => r ?? no('FAIL'), () => no('FAIL'));
+  let snap = null, over = false; const no = code => ({ ok: false, code });
+  const call = (f, ...a) => (over ? Promise.resolve(no('AUTH_CHANGED')) : Promise.resolve().then(() => f(...a))).then(r => r ?? no('FAIL'), () => no('FAIL'));
   const ask = (action, v = {}) => call(chief.agenda, { action, compartment: 'company', ...(action === 'list' ? {} : { session: snap?.session, revision: snap?.revision }), ...v }).then(r => { if (r.ok) snap = r; return r; });
   /* 다른 화면이 그새 일정을 고쳤으면 한 번 새로 읽고 다시 한다 */
   const act = async (action, v) => { if (!snap) { const r = await ask('list'); if (!r.ok) return r; } const r = await ask(action, v); if (r.ok || r.code !== 'STALE') return r; const l = await ask('list'); return l.ok ? ask(action, v) : l; };
@@ -16,17 +16,19 @@ export function createMoonPort({ moon, chief, copy, changed = () => {}, mic = op
       const [day, list] = await Promise.all([call(moon.open), ask('list')]); if (!day.ok) return day;
       return { ok: true, today: day.today, days: day.days, letters: day.letters, tonight: day.tonight, mic: day.mic === true, events: events(), agenda: list.ok };
     },
-    events,
+    events, list: () => ask('list'),
+    /* 계정이 바뀌어 닫힐 때. 적다 만 것이 다음 분의 일정에 들어가지 않게 창구를 닫는다 */
+    stop() { over = true; },
     write: v => call(moon.write, v),
     answered: v => call(moon.answered, v),
-    /* 약속을 적는다. 그 시각이 비어 있지 않으면 같은 날의 가까운 빈 시각에 앉히고, 무엇에 걸렸는지(hit) 알려 준다. exact면 그 시각에만 앉힌다 */
+    /* 약속을 적는다. 그 시각이 비어 있지 않으면 같은 날의 가까운 빈 시각에 앉히고, 무엇에 걸렸는지(hit) 알려 준다. 개인 일정이나 구글 일정에 걸렸으면 이름을 모르므로 「다른 일정」이다. exact면 그 시각에만 앉힌다 */
     async put({ id, title, start, minutes = 60, before = 0, after = 0, notes = '' }, { exact = false } = {}) {
-      const d = new Date(start), want = minuteOf(d), base = { id, title, minutes, before, after, notes }; if (start <= now() && exact) return no('PAST');
+      const d = new Date(start), want = minuteOf(d), base = { id, title, minutes, before, after, notes }; if (start <= now()) return no('PAST');
       const hit = events().find(e => e.id !== id && start < e.start + (e.minutes + e.after) * 6e4 && e.start - e.before * 6e4 < start + minutes * 6e4) ?? null;
-      const tries = [want, ...(exact ? [] : freeOn(events(), d, want, minutes, id))].filter(m => atOf(d, m) > now()).slice(0, exact ? 1 : 5); if (!tries.length) return no('PAST');
+      const tries = [want, ...(exact ? [] : freeOn(events(), d, want, minutes, id))].filter(m => atOf(d, m) > now()).slice(0, exact ? 1 : 25);
       for (const m of tries) {
         const at = atOf(d, m), see = await act('preview', { ...base, start: at }); if (!see.ok) return see; if (see.preview.conflict) continue;
-        const r = await act('save', { ...base, start: at }); if (r.code === 'CONFLICT') continue; if (!r.ok) return r; changed(); return { ok: true, event: slim(r.events.find(e => e.id === r.id)), hit: m === want ? null : hit };
+        const r = await act('save', { ...base, start: at }); if (r.code === 'CONFLICT') continue; if (!r.ok) return r; changed(); return { ok: true, event: slim(r.events.find(e => e.id === r.id)), hit: m === want ? null : hit ?? { title: '다른 일정' } };
       }
       return { ...no('CONFLICT'), hit };
     },

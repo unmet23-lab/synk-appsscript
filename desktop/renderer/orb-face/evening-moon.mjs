@@ -17,8 +17,8 @@ export function installEveningMoon(core) {
 
 
   async function look() {
-    const mine = ++asked, who = account(); seen = now(); let r = null; try { r = await moon.open(); } catch { /* 다음에 다시 본다 */ }
-    if (mine !== asked || core.disposed || who !== account()) return; status = r?.ok === true ? { today: r.today, done: r.days.some(([k]) => k === r.today), letters: r.letters.length } : null; paint();
+    const mine = ++asked, who = account(); seen = now(); let r = null, book = null; try { [r, book] = await Promise.all([moon.open(), chief.agenda({ action: 'list', compartment: 'company' })]); } catch { /* 다음에 다시 본다 */ }
+    if (mine !== asked || core.disposed || who !== account()) return; status = r?.ok === true ? { today: r.today, done: r.days.some(([k]) => k === r.today), letters: r.letters.filter(l => book?.ok !== true || book.events.some(e => e.id === l.id && !e.cancelled && e.start > now())).length } : null; paint();    // 지웠거나 지난 약속의 답장은 세지 않는다
   }
   /* 저녁이 되었는데 아직 오늘을 말하지 않으셨으면 달이 말을 건다. 아침에는 기다리는 답장을 알려 준다 */
   function paint() {

@@ -9,8 +9,8 @@ const {createAgendaStorage}=require('./solio-agenda-store.cjs');
 const {dayKey}=require('./solio-agenda-clock.cjs');
 const {plain}=require('./solio-agenda-model.cjs');
 const guard=require('./write-guard.cjs');
-const HOUR=3600000,ROLL=4*HOUR,KEEP=4000,SAY=2000,ARM_MS=15000,RATE=16000,MIN_PCM=RATE*2*.4,MAX_PCM=RATE*2*125;
-const COMP='company',KIND='moon',CODES=/^(?:STORAGE|FULL|VALUE|STALE|AUTH_CHANGED|DATA_DELETING|VOICE_[A-Z]+)$/;
+const HOUR=3600000,ROLL=4*HOUR,KEEP=4000,SAY=12000,HEARD=1800,LETTERS=20,ARM_MS=15000,RATE=16000,MIN_PCM=RATE*2*.4,MAX_PCM=RATE*2*125;
+const COMP='company',KIND='moon',CODES=/^(?:STORAGE|FULL|VALUE|LONG|STALE|AUTH_CHANGED|DATA_DELETING|VOICE_[A-Z]+)$/;
 const need=(v,code='VALUE')=>{if(!v)throw fail(code);};
 /* 받아쓰기에 넘길 머리말. 16kHz, 한 줄, 16비트 */
 function wavOf(pcm){
@@ -21,10 +21,10 @@ function wavOf(pcm){
 }
 /* 아침에 보낼 답장. 글은 담지 않고 누구에게 어느 약속으로 보낼지만 담는다. 글은 아침에 살아 있는 약속을 보고 화면이 짓는다 */
 function letters(list){
-  need(Array.isArray(list)&&list.length<=8);
+  need(Array.isArray(list)&&list.length<=LETTERS);
   return list.map(r=>{
     need(typeof r?.id==='string'&&/^[0-9a-f-]{36}$/.test(r.id)&&(r.asked==null||Number.isSafeInteger(r.asked)&&r.asked>=0&&r.asked<1440));
-    return {id:r.id,who:plain(r.who??'',60,true),note:plain(r.note??'',300),asked:r.asked??null,moved:r.moved===true,done:r.done===true};
+    return {id:r.id,who:plain(r.who??'',60,true),note:plain(r.note??'',300),asked:r.asked??null,moved:r.moved===true,guess:r.guess===true,done:r.done===true};
   });
 }
 
@@ -55,7 +55,7 @@ function createMoon({userData,getAuthState,safeStorage,stt=null,now=Date.now,zon
     open:async at=>answer(await load(at)),
     /* 그날의 말 전체를 바꿔 적는다. 빈 글이면 그날을 비운다 */
     async write(at,{day,say,letters:list=[]}){
-      need(day===today(),'STALE');const text=plain(say,SAY),rows=letters(list),d=await load(at);
+      need(day===today(),'STALE');need(typeof say!=='string'||say.length<=SAY,'LONG');const text=plain(say,SAY),rows=letters(list),d=await load(at);
       if(text)d.days[day]={say:text,at:now(),...(rows.length?{letters:rows}:{})};else delete d.days[day];
       await keep(at,d);return answer(d);
     },
@@ -76,7 +76,7 @@ function createMoon({userData,getAuthState,safeStorage,stt=null,now=Date.now,zon
       me.state='writing';
       const text=(await stt.dictate(wavOf(raw),{alive})).replace(/\s+/g,' ').trim();
       need(alive(),'VOICE_CANCELLED');need(/[가-힣A-Za-z0-9]/.test(text),'VOICE_EMPTY');
-      return {ok:true,text:text.slice(0,SAY)};
+      return {ok:true,text:text.slice(0,HEARD)};
     }catch(e){throw CODES.test(e?.code)?e:fail(e?.code==='STT_CANCELLED'?'VOICE_CANCELLED':'VOICE_SETUP');}
     finally{if(ear===me)ear=null;}
   }
