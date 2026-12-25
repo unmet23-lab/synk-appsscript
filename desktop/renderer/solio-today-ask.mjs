@@ -4,7 +4,7 @@
    글을 칸으로 읽는 일은 가게 업무의 「새 견적」과 같은 solio-ask-read.mjs가 맡는다. 짐작한 값은 늘 고칠 수 있는 칸이나 읽은 내용으로 보여 드리고 확인을 받는다.
    예시는 읽기와 셈까지만 하고 장부에 적지 않는다. 손님께 보내는 일은 늘 사장님이 하고, 이 모듈은 「보냈어요」를 눌렀을 때만 보냈다고 적는다.
    화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
-import { ASK, apartWords, dayKo, josa, likeWords, num, numOf, orderName, quoteMiss, quoteText, quoteTotal, readWork, won } from './solio-work-model.mjs';
+import { ASK, apartWords, dayKo, josa, likeWords, num, numOf, orderName, plusWords, quoteMiss, quoteText, quoteTotal, readWork, won } from './solio-work-model.mjs';
 import { ASK_FIELDS, ASK_NAMES as LABEL, andWords, askRead, askTitle, dayPrice } from './solio-ask-read.mjs';
 import { clockKo } from './solio-today-work.mjs';
 
@@ -44,7 +44,7 @@ export function askFacts(v, asks, today) {
 }
 
 /* 짐작해 채운 칸은 이름을 짚어 함께 보시게 한다. 고친 칸은 더 짐작이 아니다. 예시는 읽은 것이 정해져 있어 말하지 않는다 */
-const guessSay = s => (s.sample ? '' : [s.guessed.length ? `${josa(andWords(s.guessed.map(k => LABEL[k])), '은/는')} 짐작한 것${s.blank ? '이니 맞는지 봐 주세요' : '입니다'}.` : '', likeWords(s.like), apartWords(s.apart)].filter(Boolean).join(' '));
+const guessSay = s => (s.sample ? '' : [s.guessed.length ? `${josa(andWords(s.guessed.map(k => LABEL[k])), '은/는')} 짐작한 것${s.blank ? '이니 맞는지 봐 주세요' : '입니다'}.` : '', likeWords(s.like), apartWords(s.apart) || plusWords(s.plus)].filter(Boolean).join(' '));
 
 const TEXT = Object.freeze({
   parse: '글을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
@@ -94,7 +94,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     s.busy = '';
     if (r?.ok !== true || !isObj(r.response)) say(s, why(r, TEXT.parse), true);
     else if (r.response.stop) say(s, TEXT.stop, true);
-    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, like: got.like, apart: got.apart, week: got.week, title: got.title, blank: got.blank.length, order: null, sure: '', want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
+    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, like: got.like, apart: got.apart, plus: got.plus, week: got.week, title: got.title, blank: got.blank.length, order: null, sure: '', want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
     render();
   }
   async function readImage(s, image) {
@@ -121,7 +121,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     if (p?.ok !== true || !isObj(o)) { stop(why(p, TEXT.make)); return; }
     // 받을 수 없는 때이면 날과 시각을, 가격표와 다르면 금액을 다시 여쭌다
     if (o.reason) { s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'date' || k === 'time'); stop(`${o.reason} 받는 날이나 시각을 바꿔 주세요.`, 'time'); return; }
-    if (o.priceWarning && s.sure !== o.priceWarning) { s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'price'); s.sure = o.priceWarning; stop(`가격표와 다른 금액입니다. ${o.priceWarning} 이 금액이 맞으면 한 번 더 눌러 주세요.`, 'price'); return; }
+    if (o.priceWarning && s.sure !== o.priceWarning) { s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'price'); s.sure = o.priceWarning; stop(`${/평소 가격|받는 날의 가격/.test(o.priceWarning) ? '' : '가격표와 다른 금액입니다. '}${o.priceWarning} 지금 적힌 ${won(input.price)}으로 만들려면 한 번 더 눌러 주세요.`, 'price'); return; }
     if (s.sample) { Object.assign(s, { busy: '', step: 'made', order: { ...o.order, sample: true } }); render(); return; }
     const seen = await send('open', {});
     if (!alive(s)) return;
@@ -223,7 +223,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
       if (id.startsWith('field:')) {
         const k = id.slice(6);
         if (!ASK_FIELDS.includes(k) || s.step !== 'fill') return false;
-        s.values = { ...s.values, [k]: str(value).slice(0, 60) }; s.guessed = s.guessed.filter(x => x !== k); if (k === 'price') Object.assign(s, { like: '', apart: false }); s.sure = '';
+        s.values = { ...s.values, [k]: str(value).slice(0, 60) }; s.guessed = s.guessed.filter(x => x !== k); if (k === 'price') Object.assign(s, { like: '', apart: false, plus: false }); s.sure = '';
         // 받는 날을 고치면 요일마다 따로 적은 값도 그날의 것으로 바꾼다. 품목이나 가격을 손으로 고친 뒤에는 그대로 둔다
         if (k === 'item' || k === 'price') s.week = null;
         const to = k === 'date' && s.values.date >= today() ? dayPrice(s.week, s.values.date) : null;
