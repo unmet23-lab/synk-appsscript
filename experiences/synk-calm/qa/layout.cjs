@@ -1,173 +1,138 @@
-// 여러 크기 × 네 장면 × 세 화면에서 글, 단추, 젤리, 구슬이 서로 겹치거나 화면 밖으로 나가는지 잰다(그림은 찍지 않는다)
-const PART = {
-  a: [[1440, 900], [1280, 720], [1024, 768], [1280, 600], [1024, 600], [960, 540], [900, 500], [739, 256], [915, 308], [592, 280]], // 끝의 셋은 눕힌 안드로이드에서 크롬의 막대를 뺀 창
-  b: [[861, 700], [800, 600], [700, 520], [600, 520], [844, 390], [932, 430], [740, 360], [844, 300], [667, 320], [568, 300], [568, 260]],
-  c: [[390, 844], [430, 932], [360, 640], [375, 667], [375, 549], [320, 568], [320, 460], [412, 915], [540, 720], [768, 1024], [820, 1180]],
-  d: [[1024, 1366], [1920, 1080], [2560, 1300], [1366, 768], [1536, 864], [280, 653], [600, 960], [344, 882]],
-};
-module.exports = { parts: Object.keys(PART), run: async (part, { open, flaw }) => {
-  const sizes = PART[part];
-  const pg = await open('?mode=reset&from=platform', sizes[0][0], sizes[0][1], 1);
-  await pg.waitForTimeout(1300);
-  await pg.addStyleTag({ content: '.calm, .calm * { transition: none !important }' }); // 다 바뀐 뒤의 자리를 잰다
-  for (const [w, h] of sizes) {
-    await pg.setViewportSize({ width: w, height: h });
-    await pg.waitForFunction(([W, H]) => { const at = window.__synkCalmDebug.stage.size; return innerWidth === W && innerHeight === H && Math.abs(at.w - W) < 1 && Math.abs(at.h - H) < 1; }, [w, h], { timeout: 8000 }); // 바쁜 PC에서는 무대가 늦게 따라온다
-    await pg.waitForTimeout(120);
-    const out = await pg.evaluate(async () => {
-      const { app, stage, session } = window.__synkCalmDebug;
-      const nap = (ms) => new Promise((r) => { setTimeout(r, ms); });
-      const W = innerWidth; const H = innerHeight;
-      const found = [];
-      const box = (sel, { text = true } = {}) => {
-        const e = document.querySelector(sel);
-        if (!e || e.hidden || !e.offsetParent && getComputedStyle(e).position !== 'fixed') return null;
-        const cs = getComputedStyle(e);
-        if (cs.display === 'none' || cs.visibility === 'hidden') return null;
-        let op = 1; for (let p = e; p && !p.classList.contains('view'); p = p.parentElement) op *= Number(getComputedStyle(p).opacity);
-        if (op < 0.05) return null;
-        let r;
-        if (text) { const g = document.createRange(); g.selectNodeContents(e); r = g.getBoundingClientRect(); } else r = e.getBoundingClientRect();
-        if (!r.width || !r.height) return null;
-        return { sel, l: r.left, t: r.top, r: r.right, b: r.bottom };
-      };
-      /** 여러 줄 제목은 줄마다 글자가 있는 만큼만 잰다. 칸 너비로 재면 빈 오른쪽까지 겹친 것으로 센다 */
-      const rowsOf = (sel, k) => { const e = document.querySelector(sel); const out = []; const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); while (walk.nextNode()) { const g = document.createRange(); g.selectNodeContents(walk.currentNode); const r = g.getBoundingClientRect(); if (r.width && r.height) out.push(trim({ sel: `${sel} 「${walk.currentNode.data.trim().slice(0, 6)}」`, l: r.left, t: r.top, r: r.right, b: r.bottom }, k)); } return out; };
-      const hit = (a, b, gap = 0) => a && b && a.l < b.r + gap && b.l < a.r + gap && a.t < b.b + gap && b.t < a.b + gap;
-      const say = (what, a, b) => found.push(`${what}: ${a?.sel || ''}[${a ? [a.l, a.t, a.r, a.b].map(Math.round).join(',') : ''}]${b ? ` ↔ ${b.sel || ''}[${[b.l, b.t, b.r, b.b].map(Math.round).join(',')}]` : ''}`);
-      const inside = (what, list) => list.forEach((a) => { if (a && (a.l < -0.5 || a.r > W + 0.5 || a.t < -0.5 || a.b > H + 0.5)) say(`${what} 화면 밖`, a); });
-      const apart = (what, list, gap = 0) => { for (let i = 0; i < list.length; i += 1) for (let j = i + 1; j < list.length; j += 1) if (hit(list[i], list[j], gap)) say(`${what} 겹침`, list[i], list[j]); };
-      // 글줄은 줄 높이에 빈틈이 있으므로 위아래로 조금 줄여서 본다
-      const trim = (a, k = 0.16) => { if (!a) return a; const cut = (a.b - a.t) * k; return { ...a, t: a.t + cut, b: a.b - cut }; };
-      /** 젤리 위나 곁에 선 글은 윤곽에도 구슬에도 닿지 않는다. 넓은 화면에서는 젤리의 왼쪽 끝에서도 떨어져 있다 */
-      const above = (what, a, room = 2) => { if (!a) return; let min = 1e9; for (let x = Math.max(0, a.l); x <= Math.min(W, a.r + (stage.spot.wide ? 10 : 0)); x += 2) { const y = stage.surfaceY(x); if (y < stage.spot.y0 - 1) min = Math.min(min, y); } if (a.b + room > min) say(`${what} 젤리에 닿음(${Math.round(min - a.b)}px)`, a); const { x, y, r } = stage.bead; const dx = Math.max(a.l - x, 0, x - a.r); const dy = Math.max(a.t - y, 0, y - a.b); if (Math.hypot(dx, dy) < r + 1) say(`${what} 구슬에 닿음(${Math.round(Math.hypot(dx, dy) - r)}px)`, a); };
-      /** 젤리 아래에 놓인 글은 바닥선 아래에 있다 */
-      const below = (what, a, room = 2) => { if (a && a.t < stage.spot.floor + room) say(`${what} 젤리 바닥에 닿음(${Math.round(a.t - stage.spot.floor)}px)`, a); };
-      /** 윗부분을 잘라 내는 칸(clip-path, overflow) 안에 선 글은 그 칸을 넘으면 반쯤 잘려 보인다 */
-      const uncut = (what, sel) => { const a = trim(box(sel), 0.08); if (!a) return; for (let p = document.querySelector(sel).parentElement; p; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.clipPath === 'none' && cs.overflowY === 'visible') continue; const r = p.getBoundingClientRect(); if (a.b > r.bottom + 0.5 || a.t < r.top - 0.5) say(`${what} 글이 잘림(${Math.round(Math.max(a.b - r.bottom, r.top - a.t))}px)`, a); } };
-      const names = ['reset', 'focus', 'recover', 'sleep'];
+// 여러 크기에서 글과 단추가 서로 겹치거나 화면 밖으로 나가거나 잘리는지 잰다(그림은 찍지 않는다). 방마다 고르기, 이끄는 중, 끝을 차례로 세워 본다
+const SIZES = [
+  [390, 844], [430, 932], [412, 915], [360, 640], [375, 667], [375, 549], [320, 568], [320, 460], [280, 653], [344, 882], [540, 720], // 휴대폰. 375×549는 사파리의 막대를 뺀 창
+  [600, 960], [768, 1024], [820, 1180], [1024, 1366], // 세워 든 태블릿
+  [844, 390], [932, 430], [740, 360], [844, 300], [667, 320], [568, 300], [568, 260], [915, 308], [592, 280], [739, 256], // 눕힌 휴대폰. 끝의 셋은 크롬의 막대를 뺀 창
+  [600, 520], [700, 520], [800, 600], [861, 700], [900, 500], [960, 540], [1024, 600], [1280, 600],
+  [1024, 768], [1280, 720], [1366, 768], [1440, 900], [1536, 864], [1920, 1080], [2560, 1300],
+];
 
-      for (let i = 0; i < 4; i += 1) {
-        // ---- 첫 화면
-        app.focusScene(i, { silent: true, immediate: true });
-        stage.settle?.();
-        await nap(60);
-        const top = ['.home .brand', '.quiet-link svg', '.quiet-link span', '#previewToggle', '#homeMoreBtn'].map((s) => box(s, { text: false }));
-        const title = rowsOf('#sceneNameText', 0.1);
-        const feel = trim(box('#sceneFeel'));
-        const dims = Array.from(document.querySelectorAll('.dims .dim')).map((n, k) => { n.dataset.k = k; return trim(box(`.dims .dim[data-k="${k}"]`), 0.06); });
-        const row = box('#sceneRow', { text: false });
-        const go = box('#playBtn', { text: false });
-        const tag = `첫화면 ${names[i]}`;
-        inside(tag, [...top, ...title, feel, ...dims, row, go]);
-        apart(tag, [...top, ...title, feel, ...dims, row, go]);
-        for (const a of title) apart(`${tag} 로고와 제목`, [top[0], a], 7);
-        for (const a of [...title, feel]) above(tag, a);
-        for (const d of dims) below(tag, d);
-        const inBall = ['.ball-label', '.ball-min'].map((s) => box(s));
-        // 글자는 줄 높이보다 위아래로 2px쯤 작다. 구슬 가장자리와의 옆 틈이 2px은 남아야 걸려 보이지 않는다
-        for (const n of inBall) { if (!n) continue; const { x, y, r } = stage.bead; const dy = Math.max(Math.abs(n.t + 2 - y), Math.abs(n.b - 2 - y)); const room = Math.sqrt(Math.max(0, r * r - dy * dy)) - Math.max(x - n.l, n.r - x); if (room < 2) say(`${tag} 글이 구슬 가장자리에 걸림(${room.toFixed(1)}px)`, n); }
-        if (stage.surfaceY(W - 1) < stage.spot.y0 - 1 || stage.surfaceY(1) < stage.spot.y0 - 1) say(`${tag} 젤리가 화면 밖으로 나감`, { sel: '젤리', l: stage.spot.from, t: 0, r: W, b: H });
-        const labels = Array.from(document.querySelectorAll('.scenes .jelly-btn > span')).map((n, k) => { n.id = `lab${k}`; return box(`#lab${k}`); });
-        apart(`${tag} 탭`, labels, 5);
-        document.querySelectorAll('.scenes .jelly-btn').forEach((b, k) => { const r = b.getBoundingClientRect(); if (labels[k] && (labels[k].l < r.left - 0.5 || labels[k].r > r.right + 0.5)) say(`${tag} 탭 글이 칸을 넘음`, labels[k]); });
-
-        // ---- 세션
-        app.enterSession(app.protocol().id, { immediate: true });
-        await nap(90);
-        const g = document.querySelector('#guideLine');
-        const longest = '배가 부드럽게 부풀었다 가라앉는 움직임만 느낍니다';
-        /** 화면에 선 줄마다의 글 */
-        const rows = (node) => {
-          const text = node.firstChild; const r = document.createRange(); const out = []; let top = null;
-          for (let k = 0; text && k < text.length; k += 1) {
-            r.setStart(text, k); r.setEnd(text, k + 1);
-            const at = r.getBoundingClientRect();
-            if (at.width && (top === null || Math.abs(at.top - top) > 4)) { out.push(''); top = at.top; }
-            if (out.length) out[out.length - 1] += text.data[k];
-          }
-          return out.map((line) => line.trim());
-        };
-        g.textContent = longest;
-        document.querySelector('#guideBlock').classList.add('is-on');
-        if (app.root.dataset.count !== 'clock') document.querySelector('#kPhase').textContent = '한 번 더 깊이 들이마십니다';
-        const spot = stage.spot;
-        const bar = ['#backToHomeBtn', '#soundBtn', '#moreBtn'].map((s) => box(s, { text: false }));
-        const back = box('#backToHomeBtn svg', { text: false });
-        const num = trim(box('#kNum'), 0.2);
-        const phase = trim(box('#kPhase'));
-        const guide = trim(box('#guideLine'));
-        const lines = guide ? Math.round((guide.b - guide.t) / 0.68 / parseFloat(getComputedStyle(g).lineHeight || 22)) : 1;
-        const clock = box('#timerReadout'); const act = box('#primaryLabel');
-        const tagS = `세션 ${names[i]}`;
-        inside(tagS, [...bar, num, phase, guide, clock, act]);
-        apart(tagS, [back, bar[1], bar[2], num, phase, guide, clock, act].filter(Boolean));
-        if (lines > (W < 1100 ? 2 : 1)) say(`${tagS} 안내가 ${lines}줄`, guide);
-        for (const a of [num, phase, guide, clock, act]) below(tagS, a);
-        const bead = { sel: '숨이 다 찼을 때의 구슬', l: spot.nowX - spot.ball * spot.ppu, r: spot.nowX + spot.ball * spot.ppu, t: spot.crest - spot.ball * spot.ppu * 1.75, b: spot.crest };
-        for (const a of bar) if (hit(a, bead, 0)) say(`${tagS} 구슬에 닿음`, a, bead);
-        // 직접 호흡 맞추기를 켜면 8초 동안 안내가 뜬다. 안내는 멈춤 단추와 떨어져 있고, 뜨고 사라져도 숨 방향은 제자리다
-        const touch = document.querySelector('#touchBreathSwitch');
-        g.textContent = '';
-        touch.click();
-        await nap(280);
-        const tagT = `${tagS} 직접 호흡`;
-        const hint = trim(box('#guideLine')); const word = trim(box('#kPhase')); const digits = trim(box('#kNum'), 0.2); const pause = box('#primaryLabel');
-        if (!hint) say(`${tagT} 안내가 안 뜸`, null);
-        const said = rows(g);
-        if (said.length > 2) say(`${tagT} 안내가 ${said.length}줄`, hint);
-        if (said.length === 2 && !said[0].endsWith(',')) say(`${tagT} 안내가 말 가운데에서 끊김(${said.join(' / ')})`, hint);
-        inside(tagT, [...bar, digits, word, hint, box('#timerReadout'), pause]);
-        apart(tagT, [back, bar[1], bar[2], digits, word, hint, box('#timerReadout'), pause].filter(Boolean));
-        apart(`${tagT} 안내와 단추`, [hint, pause].filter(Boolean), 6);
-        for (const a of [digits, word, hint]) below(tagT, a);
-        if (app.root.dataset.count === 'clock' && word && pause && !stage.spot.wide && Math.abs(word.t + word.b - pause.t - pause.b) / 2 > 4) say(`${tagT} 숨 방향이 멈춤 단추의 줄에서 벗어남`, word, pause);
-        touch.click();
-        await nap(20);
-        session.togglePause();
-        app.render();
-        await nap(40);
-        const stop = box('#stopBtn', { text: false }); const res = box('#primaryActionBtn', { text: false }); const rest = box('#timerReadout');
-        inside(`${tagS} 멈춤`, [rest, stop, res]);
-        apart(`${tagS} 멈춤`, [rest, box('#stopBtn'), res, trim(box('#kNum'), 0.2), box('#kPhase'), box('#guideLine')]);
-
-        // ---- 끝 화면
-        session.stop();
-        await nap(60);
-        if (app.view !== 'done') { found.push(`${tagS}: 끝 화면으로 넘어가지 않음(${app.view})`); app.goHome(); continue; }
-        const tagD = `끝 ${names[i]}`;
-        app.done.place({ immediate: true });
-        stage.settle?.();
-        await nap(60);
-        const meta = trim(box('#doneMeta')); const head = rowsOf('#doneHeading', 0.1); const ask = trim(box('#doneQuestion'));
-        const again = box('#doneRestartBtn'); const home = box('#doneHomeBtn', { text: false });
-        const dtop = [box('.done .brand', { text: false }), box('#doneRecordsBtn')];
-        const low = trim(box('.lift-end.is-low')); const high = trim(box('.lift-end.is-high'));
-        inside(tagD, [...dtop, meta, ...head, ask, again, home, low, high]);
-        apart(tagD, [...dtop, meta, ...head, ask, again, home, low, high]);
-        for (const a of head) apart(`${tagD} 로고와 제목`, [dtop[0], a], 7);
-        for (const end of ['.is-low', '.is-high']) uncut(tagD, `.lift-end${end}`);
-        for (const a of [meta, ...head, ask]) above(tagD, a);
-        for (const a of [low, high]) below(tagD, a);
-        const slider = document.querySelector('#liftSlider');
-        for (const key of ['1', '2', '3', '4', '5']) {
-          slider.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-          stage.settle?.();
-          await nap(50);
-          const now = trim(box('#liftNow'), 0.05);
-          inside(`${tagD} ${key}점`, [now]);
-          uncut(`${tagD} ${key}점`, '#liftNow');
-          apart(`${tagD} ${key}점`, [now, again, home]);
-          apart(`${tagD} ${key}점 눈금`, [now, trim(box('.lift-end.is-low')), trim(box('.lift-end.is-high'))], 6);
-          below(`${tagD} ${key}점`, now);
-          for (const a of [meta, ...head, ask]) above(`${tagD} ${key}점`, a);
-        }
-        app.goHome();
-        await nap(30);
-      }
-      return found;
-    });
-    for (const line of out) flaw(`흠   ${w}×${h}  ${line}`);
-    if (!out.length) console.log(`좋음 ${w}×${h}`);
+/** 화면에 선 글과 단추의 자리를 잰다. 쪽 안에서 돈다 */
+function look({ list, tag }) {
+  const [W, H] = [innerWidth, innerHeight];
+  const found = [];
+  const seen = (e) => {
+    if (!e || e.hidden) return false;
+    for (let p = e; p && p !== document.body; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) return false; }
+    return true;
+  };
+  /** 칸이 있는 단추는 칸으로, 글은 줄마다 글자가 놓인 만큼으로 잰다. 줄 높이의 빈틈과 읽어 주는 기기만 읽는 글은 뺀다 */
+  const boxes = (sel) => [...document.querySelectorAll(sel)].filter(seen).flatMap((e, i) => {
+    const name = `${sel}${i || ''}`;
+    if (e.matches('button:not(.back), input')) { const r = e.getBoundingClientRect(); return [{ name, solid: true, e, l: r.left, t: r.top, r: r.right, b: r.bottom }]; }
+    const rows = [];
+    const rects = [...e.querySelectorAll('img')].filter(seen).map((n) => n.getBoundingClientRect());
+    const texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('.whole') || !seen(n.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
+    for (let n = texts.nextNode(); n; n = texts.nextNode()) { const g = document.createRange(); g.selectNodeContents(n); rects.push(...g.getClientRects()); }
+    for (const r of rects) {
+      if (!r.width || !r.height) continue;
+      const cut = r.height * 0.14;
+      const row = rows.find((o) => Math.abs(o.t - r.top - cut) < r.height * 0.5);
+      if (row) { row.l = Math.min(row.l, r.left); row.r = Math.max(row.r, r.right); } else rows.push({ name, e, l: r.left, t: r.top + cut, r: r.right, b: r.bottom - cut });
+    }
+    return rows;
+  });
+  const all = list.flatMap(boxes);
+  const at = (a) => `${a.name}[${[a.l, a.t, a.r, a.b].map(Math.round).join()}]「${(a.e.textContent || '').trim().slice(0, 10)}」`;
+  for (const a of all) {
+    if (a.l < -0.5 || a.r > W + 0.5 || a.t < -0.5 || a.b > H + 0.5) found.push(`${tag} 화면 밖 ${at(a)}`);
+    if (a.solid && a.e.matches('button') && (a.b - a.t < 34 || a.r - a.l < 30)) found.push(`${tag} 누르기 작음 ${at(a)} ${Math.round(a.r - a.l)}×${Math.round(a.b - a.t)}`);
+    if (a.solid && a.e.scrollWidth > a.e.clientWidth + 1 && getComputedStyle(a.e).overflow !== 'visible') found.push(`${tag} 글이 잘림 ${at(a)}`);
   }
-} };
+  for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) {
+    const [a, b] = [all[i], all[j]];
+    if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+    if (a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5) found.push(`${tag} 겹침 ${at(a)} ↔ ${at(b)}`);
+  }
+  if (document.documentElement.scrollWidth > W + 1) found.push(`${tag} 옆으로 넘침 ${document.documentElement.scrollWidth}`);
+  return found;
+}
+const HOME = ['.home .mark', '#recordsBtn', '.home h1 span', '.way strong', '.way em'];
+const TOP = ['#backBtn', '#moreBtn', '#mute', '#say strong', '#say > span'];
+const PICK = [...TOP, '#name', '#when', '#len button', '#scenes button'];
+const LEAD = [...TOP, '#left', '#pause', '#stop'];
+const END = [...TOP, '#chart > span', '#ask label', '#answerSay', '#ask i', '#answer', '#cool', '#again', '#homeBtn'];
+
+async function resize(pg, w, h) {
+  await pg.setViewportSize({ width: w, height: h });
+  await pg.waitForFunction(([W, H]) => innerWidth === W && innerHeight === H, [w, h], { timeout: 8000 });
+}
+const calm = (pg) => pg.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation-duration: 0.001s !important; animation-delay: 0s !important; }' }); // 다 바뀐 뒤의 자리를 잰다
+
+/** 방 하나를 연 채로 창만 바꾼다 */
+async function room(id, scenes, { open, flaw }) {
+  const pg = await open(`?room=${id}&from=platform`, ...SIZES[0]);
+  await calm(pg);
+  for (const [w, h] of SIZES) {
+    await resize(pg, w, h);
+    await pg.waitForFunction(([W, H]) => { const v = window.__synkCalmDebug.shell.view; return v.w === W && v.h === H; }, [w, h], { timeout: 12000 });
+    const out = [];
+    const nap = (ms) => pg.waitForTimeout(ms);
+    for (const scene of scenes) {
+      await pg.evaluate((s) => { const { shell } = window.__synkCalmDebug; if (shell.S.step !== 'pick') shell.back(); shell.choose(s); }, scene);
+      await nap(340);
+      out.push(...await pg.evaluate(look, { list: PICK, tag: `고르기 ${scene}` }));
+    }
+    // 이끄는 중: 가장 긴 글을 세워 놓고 본다
+    await pg.evaluate(() => { const { shell } = window.__synkCalmDebug; document.querySelector('#begin').click(); shell.S.awake = Infinity; });
+    await nap(120);
+    for (const [head, tail] of [['들이쉬며|지그시 눌러요', '소리를 켜면 눈을 감고도 따라올 수 있어요'], ['이제 눈을 감아도 됩니다', '올라가면 들이쉬고 내려오면 내쉽니다'], ['', '배가 부드럽게 부풀었다 가라앉는 움직임만 느낍니다'], ['잠시 멈췄어요', '이어서 하기를 누르면 쉬던 숨부터 이어집니다']]) {
+      await pg.evaluate(([a, b]) => { const { shell } = window.__synkCalmDebug; shell.S.hold = 1e9; shell.S.hush = 0; shell.words.say(a, b, true); shell.S.awake = Infinity; }, [head, tail]);
+      await nap(190);
+      out.push(...await pg.evaluate(look, { list: LEAD, tag: `이끄는 중 「${(head || tail).slice(0, 8)}」` }));
+    }
+    await pg.evaluate(() => { const { shell, app } = window.__synkCalmDebug; shell.sample(); app.root.querySelector('#answerSay').textContent = '맑고 가벼움'; });
+    await nap(360);
+    await pg.evaluate(() => { document.querySelector('#answerSay').textContent = '맑고 가벼움'; });
+    out.push(...await pg.evaluate(look, { list: END, tag: '끝' }));
+    for (const line of new Set(out)) flaw(`흠   ${w}×${h} ${id} ${line}`);
+    if (!out.length) console.log(`좋음 ${w}×${h} ${id}`);
+  }
+}
+
+const parts = {
+  async home({ open, flaw }) {
+    const pg = await open('?from=platform', ...SIZES[0]);
+    await calm(pg);
+    for (const [w, h] of SIZES) {
+      await resize(pg, w, h);
+      await pg.waitForFunction(() => document.querySelector('.calm').classList.contains('is-lit'), null, { timeout: 9000 });
+      await pg.waitForTimeout(120);
+      const out = await pg.evaluate(look, { list: HOME, tag: '첫 화면' });
+      for (const line of out) flaw(`흠   ${w}×${h} ${line}`);
+      if (!out.length) console.log(`좋음 ${w}×${h} 첫 화면`);
+    }
+  },
+  curtain: (ctx) => room('curtain', ['reset', 'recover'], ctx),
+  strings: (ctx) => room('strings', ['focus', 'sleep'], ctx),
+  noya: (ctx) => room('noya', ['recover', 'sleep'], ctx),
+  /** 메뉴와 시트: 옆으로 넘치거나 글이 겹치지 않고, 닫는 단추가 늘 보인다 */
+  async sheets({ open, flaw }) {
+    const pg = await open('?room=noya&mode=recover', ...SIZES[0], { init: () => {
+      const at = (n) => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+      const daily = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((n) => [at(n), { seconds: 5400 - n * 700, sessions: 2 }]));
+      localStorage.setItem('synk.calm.v1', JSON.stringify({ version: 3, daily, streak: { count: 7, lastDate: at(0) }, history: [0, 1, 2].map((n) => ({ protocolId: ['reset', 'recover', 'focus'][n], room: ['curtain', 'noya', 'strings'][n], date: at(n), completedSec: 1503, rating: 5 - n, first: 4.4, last: 11.9 })), presets: [{ id: 'a', name: '아주 긴 이름을 붙인 저장한 소리 하나', protocolId: 'recover', layers: { rain: 0.4 } }], prefs: {} }));
+    } });
+    await calm(pg);
+    for (const [w, h] of SIZES) {
+      await resize(pg, w, h);
+      const out = [];
+      for (const [name, box, list] of [['menu', '#moreMenu', ['#moreMenu .menu-item']], ['sound', '#soundDrawer', ['#soundDrawer .sheet-title', '#soundDrawer .sheet-close']], ['records', '#recordsDrawer', ['#recordsDrawer .sheet-title', '#recordsDrawer .sheet-close']], ['science', '#scienceModal', ['#scienceModal .sheet-title', '#scienceModal .sheet-close']]]) {
+        await pg.evaluate((n) => { const { app } = window.__synkCalmDebug; app.menus.hide(); app.sheets.close({ restoreFocus: false }); if (n === 'menu') app.menus.show('room'); else app.sheets.show(n); }, name);
+        await pg.waitForFunction((sel) => { const e = document.querySelector(sel); const r = e.getBoundingClientRect(); return !e.hidden && r.width && r.top < innerHeight - 40 && r.bottom <= innerHeight + 1; }, box, { timeout: 4000 }).catch(() => {});
+        await pg.waitForTimeout(140);
+        out.push(...(await pg.evaluate(look, { list, tag: name })).filter((line) => name !== 'menu' || !line.includes('화면 밖'))); // 낮은 화면의 메뉴는 칸 안에서 밀어 본다. 칸이 화면을 벗어나는지는 아래에서 본다
+        out.push(...await pg.evaluate(([n, sel]) => {
+          const wide = [...document.querySelectorAll(`${sel} *`)].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && !e.matches('input, .preset-name'));
+          const box = document.querySelector(sel).getBoundingClientRect();
+          const off = box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1;
+          return [...wide.map((e) => `${n} 안에서 넘침 ${e.className} ${e.scrollWidth}/${e.clientWidth}`), ...(off ? [`${n} 화면 밖 ${[box.left, box.top, box.right, box.bottom].map(Math.round).join()}`] : [])];
+        }, [name, box]));
+      }
+      for (const line of new Set(out)) flaw(`흠   ${w}×${h} ${line}`);
+      if (!out.length) console.log(`좋음 ${w}×${h} 메뉴와 시트`);
+    }
+  },
+};
+const LISTS = { home: HOME, room: PICK, session: LEAD, done: END };
+module.exports = { look, LISTS, parts: Object.keys(parts), run: (part, ctx) => parts[part](ctx) };

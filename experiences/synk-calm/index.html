@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0a0a0a" />
+  <meta name="theme-color" content="#000000" />
   <meta name="color-scheme" content="dark" />
-  <meta name="description" content="숨 곡선으로 들숨과 날숨을 안내하고 소리를 섞어 들려주는 SYNK Calm은 가입과 설치 없이 무료로 쓰는 숨 고르기 웹 앱입니다." />
+  <meta name="description" content="커튼을 누르고, 가야금을 쓸고, 자는 고양이를 쓰다듬는 손에서 지금 숨을 읽어 조금씩 길어지게 이끄는 SYNK Calm은 가입과 설치 없이 무료로 쓰는 숨 고르기 웹 앱입니다." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,41 +16,49 @@
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon-180.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="./styles/base.css" />
-  <link rel="stylesheet" href="./styles/views.css" />
+  <link rel="stylesheet" href="./styles/home.css" />
+  <link rel="stylesheet" href="./styles/room.css" />
   <link rel="stylesheet" href="./styles/sheets.css" />
   <!-- 부르는 파일을 한꺼번에 받아 첫 화면이 빨리 선다. 실제로 부르는 파일과 같은지는 qa/verify-calm.mjs가 본다 -->
   <link rel="modulepreload" href="./calm.mjs" />
-  <link rel="modulepreload" href="./core/breath-math.mjs" />
   <link rel="modulepreload" href="./core/index.mjs" />
-  <link rel="modulepreload" href="./core/platform-bridge.mjs" />
   <link rel="modulepreload" href="./core/protocols.mjs" />
-  <link rel="modulepreload" href="./core/session-engine.mjs" />
+  <link rel="modulepreload" href="./core/course.mjs" />
   <link rel="modulepreload" href="./core/sound-engine.mjs" />
   <link rel="modulepreload" href="./core/storage.mjs" />
-  <link rel="modulepreload" href="./sheets/records-sheet.mjs" />
-  <link rel="modulepreload" href="./sheets/science-sheet.mjs" />
+  <link rel="modulepreload" href="./core/session-engine.mjs" />
+  <link rel="modulepreload" href="./core/platform-bridge.mjs" />
+  <link rel="modulepreload" href="./home/home.mjs" />
+  <link rel="modulepreload" href="./ui/dom.mjs" />
+  <link rel="modulepreload" href="./room/markup.mjs" />
+  <link rel="modulepreload" href="./room/shell.mjs" />
+  <link rel="modulepreload" href="./rooms/curtain.mjs" />
+  <link rel="modulepreload" href="./room/math.mjs" />
+  <link rel="modulepreload" href="./sound/wind.mjs" />
+  <link rel="modulepreload" href="./sound/parts.mjs" />
+  <link rel="modulepreload" href="./sound/take.mjs" />
+  <link rel="modulepreload" href="./rooms/cloth.mjs" />
+  <link rel="modulepreload" href="./rooms/gl.mjs" />
+  <link rel="modulepreload" href="./rooms/strings.mjs" />
+  <link rel="modulepreload" href="./sound/gayageum.mjs" />
+  <link rel="modulepreload" href="./sound/pluck.mjs" />
+  <link rel="modulepreload" href="./sound/phrase.mjs" />
+  <link rel="modulepreload" href="./rooms/strings-gl.mjs" />
+  <link rel="modulepreload" href="./rooms/noya.mjs" />
+  <link rel="modulepreload" href="./sound/purr.mjs" />
+  <link rel="modulepreload" href="./rooms/noya-gl.mjs" />
+  <link rel="modulepreload" href="./room/words.mjs" />
+  <link rel="modulepreload" href="./room/ear.mjs" />
+  <link rel="modulepreload" href="./room/pace.mjs" />
+  <link rel="modulepreload" href="./room/end.mjs" />
+  <link rel="modulepreload" href="./room/hills.mjs" />
   <link rel="modulepreload" href="./sheets/sheets.mjs" />
   <link rel="modulepreload" href="./sheets/sound-sheet.mjs" />
-  <link rel="modulepreload" href="./stage/art.mjs" />
-  <link rel="modulepreload" href="./stage/breath.mjs" />
-  <link rel="modulepreload" href="./stage/draw-size.mjs" />
-  <link rel="modulepreload" href="./stage/flat.mjs" />
-  <link rel="modulepreload" href="./stage/painter.mjs" />
-  <link rel="modulepreload" href="./stage/shader.mjs" />
-  <link rel="modulepreload" href="./stage/shape.mjs" />
-  <link rel="modulepreload" href="./stage/small.mjs" />
-  <link rel="modulepreload" href="./stage/springs.mjs" />
-  <link rel="modulepreload" href="./stage/stage.mjs" />
-  <link rel="modulepreload" href="./ui/back.mjs" />
-  <link rel="modulepreload" href="./ui/dom.mjs" />
-  <link rel="modulepreload" href="./ui/handset.mjs" />
-  <link rel="modulepreload" href="./ui/jelly.mjs" />
+  <link rel="modulepreload" href="./sheets/records-sheet.mjs" />
+  <link rel="modulepreload" href="./sheets/science-sheet.mjs" />
   <link rel="modulepreload" href="./ui/menu.mjs" />
-  <link rel="modulepreload" href="./ui/soft-motion.mjs" />
-  <link rel="modulepreload" href="./ui/touch.mjs" />
-  <link rel="modulepreload" href="./views/done-view.mjs" />
-  <link rel="modulepreload" href="./views/home-view.mjs" />
-  <link rel="modulepreload" href="./views/session-view.mjs" />
+  <link rel="modulepreload" href="./ui/back.mjs" />
+  <link rel="modulepreload" href="./ui/handset.mjs" />
 </head>
 <body>
   <div id="app"></div>
