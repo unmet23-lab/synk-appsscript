@@ -3,9 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
 const { gzipSync, gunzipSync } = require('node:zlib');
+const { 트랙들: 트랙장들 } = require('./트랙파일.js');
 
 const 문서경로 = (판, 종류) => `${판}:docs/_ops/${종류}.md`;
+/** 열린 일을 적는 세 장도 문서 이름 하나씩이다(「트랙」, 「보관/트랙_기다림」, 「보관/트랙_후속」). */
+const 트랙종류 = 트랙장들.map((p) => p.slice('docs/_ops/'.length, -'.md'.length));
 const 해시꼴 = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+const 없음 = '없음';
 
 // 곳이 없는 훅은 이 파일들을 열지 않는다. 파싱·저장 원천이 바뀐 뒤에는 같은 blob도 새로 푼다.
 let 해석기해시;
@@ -13,7 +17,7 @@ function 해석기판() {
   if (해석기해시 !== undefined) return 해석기해시;
   try {
     const 해시 = createHash('sha256');
-    for (const 파일 of [path.join(__dirname, '..', '지금상태.js'), path.join(__dirname, '표.js'), __filename]) {
+    for (const 파일 of [path.join(__dirname, '..', '지금상태.js'), path.join(__dirname, '표.js'), path.join(__dirname, '트랙파일.js'), __filename]) {
       해시.update(fs.readFileSync(파일)).update('\0');
     }
     해석기해시 = 해시.digest('hex').slice(0, 24);
@@ -66,7 +70,7 @@ function 판문서읽기({ git, 판, 기준, 밖기준 = 기준, 상태폴더, g
   const 요청 = new Map(), 행들 = new Map(), 블롭행 = new Map();
   const 버전 = 상태폴더 && 해석기판();
   if (!버전) 상태폴더 = null;
-  const 캐시이름 = (종류, 해시, 확장자) => `.판문서-v1-${버전}-${종류}-${해시}.${확장자}`;
+  const 캐시이름 = (종류, 해시, 확장자) => `.판문서-v1-${버전}-${종류.replace('/', '_')}-${해시}.${확장자}`;
   const 불변 = 상태폴더 && 판이불변인가(git폴더);
   const 저장된행 = (이름) => {
     if (!블롭행.has(이름)) {
@@ -83,6 +87,7 @@ function 판문서읽기({ git, 판, 기준, 밖기준 = 기준, 상태폴더, g
     const 지도 = 불변 && 해시꼴.test(rev) ? 캐시이름(종류, rev, 'ref') : null;
     if (지도) {
       const blob = 캐시읽기(상태폴더, 지도);
+      if (blob === 없음) return;
       if (typeof blob === 'string' && 해시꼴.test(blob)) {
         const 행 = 저장된행(캐시이름(종류, blob, 'gz'));
         if (행) { 행들.set(경로, 행); return; }
@@ -92,7 +97,7 @@ function 판문서읽기({ git, 판, 기준, 밖기준 = 기준, 상태폴더, g
   };
   for (const rev of [판, 기준]) {
     더하기(rev, '결정');
-    더하기(rev, '트랙');
+    for (const 종류 of 트랙종류) 더하기(rev, 종류);
   }
   더하기(밖기준, '결정');
   const 시각파일 = 불변 && 해시꼴.test(판) ? 캐시이름('시각', 판, 'ref') : null;
@@ -109,7 +114,10 @@ function 판문서읽기({ git, 판, 기준, 밖기준 = 기준, 상태폴더, g
       if (끝 < 0) throw new Error('지금상태 git 문서 머리가 잘렸다');
       const 머리 = 출력.subarray(위치, 끝).toString('utf8');
       위치 = 끝 + 1;
-      if (머리 === `${경로} missing`) continue;
+      if (머리 === `${경로} missing`) {
+        if (지도) 캐시쓰기(상태폴더, 지도, 없음);   // 바뀌지 않는 판에 없는 문서는 늘 없다
+        continue;
+      }
       const m = /^([a-f0-9]{40}(?:[a-f0-9]{24})?) (\w+) (\d+)$/.exec(머리);
       if (!m) throw new Error('지금상태 git 문서 머리를 읽지 못했다');
       const 본문끝 = 위치 + Number(m[3]);
@@ -123,8 +131,7 @@ function 판문서읽기({ git, 판, 기준, 밖기준 = 기준, 상태폴더, g
         const blob = 불변 ? m[1] : createHash(m[1].length === 40 ? 'sha1' : 'sha256').update(`blob ${본문.length}\0`).update(본문).digest('hex');
         const 이름 = 캐시이름(종류, blob, 'gz');
         if (!저장된행(이름)) {
-          const 풀기 = 종류 === '결정' ? 결정들 : 트랙들;
-          const 행 = 풀기(본문.toString('utf8'));
+          const 행 = 종류 === '결정' ? 결정들(본문.toString('utf8')) : 트랙들(본문.toString('utf8'), `docs/_ops/${종류}.md`);
           블롭행.set(이름, 행);
           캐시쓰기(상태폴더, 이름, 행);
         }
@@ -136,9 +143,10 @@ function 판문서읽기({ git, 판, 기준, 밖기준 = 기준, 상태폴더, g
     if (위치 !== 출력.length) throw new Error('지금상태 git 문서 수가 맞지 않는다');
   }
   const 행 = (rev, 종류) => 행들.get(문서경로(rev, 종류)) || [];
+  const 트랙행 = (rev) => 트랙종류.flatMap((종류) => 행(rev, 종류));
   return {
     판시각,
-    결정지금: 행(판, '결정'), 트랙지금: 행(판, '트랙'), 결정기준: 행(기준, '결정'), 트랙기준: 행(기준, '트랙'),
+    결정지금: 행(판, '결정'), 트랙지금: 트랙행(판), 결정기준: 행(기준, '결정'), 트랙기준: 트랙행(기준),
     결정기준밖: 밖기준 === 기준 ? undefined : 행(밖기준, '결정'),
   };
 }

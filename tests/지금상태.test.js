@@ -273,6 +273,24 @@ test('docs 아래 곳(편 폴더)도 트랙의 ../마케팅/… 링크로 잇는
   assert.match(결과.글, /로고는 그린다/);
 });
 
+test('기다림 장과 후속 장의 줄도 제 파일 이름과 함께 보이고, 같은 무게면 지금 장의 줄이 먼저다', (t) => {
+  const r = 저장소(t);
+  r.쓰기('experiences/a/R.md', '# 앱\n');
+  r.쓰기('docs/_ops/결정.md', 결정머리);
+  r.쓰기('docs/_ops/트랙.md', 트랙머리);
+  r.올림('2026-12-24T08:00:00Z', '처음');
+  const 줄 = (이름, 링크) => `- **${이름}(12-24):** [앱](${링크}experiences/a/R.md). 남은 일: 확인.\n`;
+  r.쓰기('docs/_ops/트랙.md', 트랙머리 + 줄('지금 줄', '../../'));
+  r.쓰기('docs/_ops/보관/트랙_기다림.md', `# 트랙 기다림\n\n## 1. 유호님 차례\n\n${줄('답을 기다리는 줄', '../../../')}`);
+  r.쓰기('docs/_ops/보관/트랙_후속.md', `# 트랙 후속\n\n\n\n\n\n\n\n${줄('나중 줄', '../../../')}`);
+  r.올림('2026-12-24T09:00:00Z', '나눔');
+  const 기록 = z.기록풀기(줄들([부름('Edit', { file_path: 'experiences/a/R.md' }, '2026-12-24T08:40:00Z')]));
+  const 글 = z.한번({ 사건: 'SessionStart', source: 'compact', 기록, 시작때: '2026-12-24T08:30:00Z', 지금: Date.parse('2026-12-24T10:00:00Z'), 판: r.git(['rev-parse', 'HEAD']).trim(), git: r.git }).글;
+  assert.match(글, /이 곳으로 적힌 것은 이 1줄이다:\n· 보관\/트랙_기다림\.md:5 답을 기다리는 줄/);
+  assert.match(글, /트랙의 지금 줄:\n· 트랙\.md:\d+ 지금 줄[^\n]*\n· 보관\/트랙_후속\.md:9 나중 줄/);
+  assert.match(글, /--줄 docs\/_ops\/보관\/트랙_기다림\.md:5/);
+});
+
 test('곳이 없는 세션(대화만 · 다른 저장소 · 읽기만)에는 아무것도 넣지 않는다', (t) => {
   const r = 오늘판(t);
   const 기록 = z.기록풀기(줄들([부름('Read', { file_path: 'C:/Users/q1212/Documents/SYNK-talk/docs/a.md' }), 부름('Bash', { command: 'git status' }), ...Array.from({ length: 5 }, () => 부름('Read', { file_path: 'experiences/solo-backup-rust/ROADMAP.md' }))]));
@@ -383,6 +401,12 @@ test('여러 일이 함께 쓰는 큰 폴더는 세션이 만진 아래 폴더�
   const [w] = z.곳찾기(엔진);
   assert.equal(w.곳, 'experiences/solo-backup-rust');
   assert.equal(z.곳좁히기(w.곳, w.길점수, 제품줄, w.길고침), 'experiences/solo-backup-rust', '좁히면 트랙 줄을 모두 잃는다');
+});
+
+test('뒤 결정이 앞 행에 붙인 표시는 태그와 열쇠로 읽지 않아 옛 행이 새 결정으로 보이지 않는다', () => {
+  const 앞 = 행('2026-12-20', '[책값은 두 가지 · 유호님 말씀](../SHIFT/도서.md) 한국어판만 판다');
+  const [옛, 새] = [앞, 앞.replace('[책값', '[2026-12-22 결정으로 바뀜] [책값')].map((줄) => z.결정들(줄)[0]);
+  assert.deepEqual([새.태그, 새.이름, 새.열쇠, 새.바뀜], [옛.태그, 옛.이름, 옛.열쇠, true]);
 });
 
 test('오리진·검수 정지 결정은 공통 규칙으로 잡히고, 세션 도중 바뀐 AGENTS·운영원칙 핵심 줄을 직접 넣는다(12-02 재발 방지)', (t) => {

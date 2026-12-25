@@ -117,6 +117,7 @@ test('현행 트랙의 굵은 제목과 다음 할 일을 읽고 예제 코드�
 test('작업 재개는 해당 대상의 미적용 카드와 현재 원문만 연결하고 카드 요청문을 실행하지 않는다', async t => {
   const {root, put} = fixture(t);
   put('docs/_ops/트랙.md', '# 이어갈 작업\n## 1. 유호님 차례\n- **WORLD 확인:** 실기기 확인 대기\n## 콘텐츠\n- **영상 인계:** 소리 확인\n');
+  put('docs/_ops/보관/트랙_기다림.md', '# 트랙, 기다리는 일\n## 3. 앱·계정(WORLD)\n- **WORLD 심사:** 스토어 회신 대기\n');
   put('experiences/synk-world-app/README.md', '# WORLD\n현재 원문입니다.');
   const card = (title, target, status) => `---\n제목: ${title}\n대상: ${target}\n상태: ${status}\n언제: 그 작업 때\n공유일: 2026-10-17\n한줄: 이번에 참고할 경험\n---\n## 적용 요청문\n첫째 줄\n\n> 둘째 줄도 보존\n## 근거\n별도 근거\n`;
   put('docs/참고카드/카드/새카드.md', card('현재 카드', 'WORLD 앱 · 싱크타운', '새로'));
@@ -129,8 +130,7 @@ test('작업 재개는 해당 대상의 미적용 카드와 현재 원문만 연
   assert.match(r.body.cards[0].request, /첫째 줄/);
   assert.match(r.body.cards[0].request, /둘째 줄도 보존/);
   assert.doesNotMatch(r.body.cards[0].request, /별도 근거/);
-  assert.equal(r.body.pending.length, 1);
-  assert.equal(r.body.pending[0].owner, '유호');
+  assert.deepEqual(r.body.pending.map(p => [p.owner, p.file, p.line]), [['유호', 'docs/_ops/트랙.md', 3], ['작업', 'docs/_ops/보관/트랙_기다림.md', 3]]);
   const document = await request(port, '/api/document?id='+r.body.cards[0].id);
   assert.equal(document.status, 200);
   assert.equal(document.body.title, '현재 카드');

@@ -7,7 +7,7 @@
  * - AI 호출 없음. overview.cjs의 검증 함수들과 되살리기.js를 재사용한다.
  * - 문제가 0건이면 아무것도 보내지 않는다.
  * - 문제가 1건 이상 있으면 tools/lib/텔레그램보내기.js로 무음(silent: true) 1통만 보낸다(하루 1통 중복 방지).
- * - 12-02: 45일 지난 미참조 현장 노트 절이 10개 이상 모이면 tools/현장노트닫기.js로 지난기록에 옮겨 올린다(성공·건너뜀은 알리지 않음).
+ * - 12-02: 30일 지난 미참조 현장 노트 절이 하나라도 있으면 tools/현장노트닫기.js로 지난기록에 옮겨 올린다(성공·건너뜀은 알리지 않음).
  *   14일 넘게 손대지 않은 C 드라이브 작업 사본이 있으면 1줄로 알린다(지우지 않는다).
  * - 12-02: 워크플로우 계기판 스냅샷을 워크스페이스에 하루 한 번 올린다(tools/워크플로우계기판.js syncToWorkspace).
  *   결과는 반환 요약의 workflowBoardSync에만 남기고, 실패해도 점검과 알림을 막지 않는다.
@@ -38,6 +38,7 @@ const 현장주입 = require('./현장주입.js');
 const 기록닫기 = require('./기록닫기.js');
 const 현장노트닫기 = require('./현장노트닫기.js');
 const { 공용작업본 } = require('./lib/공용작업본.js');
+const { 트랙들 } = require('./lib/트랙파일.js');
 const { 기본점검방 } = require('./lib/아침점검경로.js');
 const 만료계정점검 = require('./lib/만료계정점검.js');
 const cli파서카나리 = require('./lib/CLI파서카나리.js');
@@ -118,11 +119,10 @@ function 문서건강점검({ 뿌리 = path.join(__dirname, '..'), 오늘 } = {}
     } catch { /* ignore */ }
   }
 
-  const 트랙길 = path.join(뿌리, 'docs', '_ops', '트랙.md');
-  if (fs.existsSync(트랙길)) {
+  for (const 장 of 트랙들) {
     try {
-      const r = 기록닫기.트랙닫기(fs.readFileSync(트랙길, 'utf8'), null, { 오늘 });
-      if ((r?.남김?.length || 0) > 10) 문제.push(`트랙.md 닫힘 형식 어긋난 줄 ${r.남김.length}건`);
+      const r = 기록닫기.트랙닫기(fs.readFileSync(path.join(뿌리, 장), 'utf8'), null, { 오늘 });
+      if ((r?.남김?.length || 0) > 10) 문제.push(`${path.basename(장)} 닫힘 형식 어긋난 줄 ${r.남김.length}건`);
     } catch { /* ignore */ }
   }
 
@@ -894,11 +894,11 @@ async function 실행(옵션 = {}) {
     } catch { /* 임시 폴더 정리 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
-  // 1-c. 45일 지난 미참조 현장 노트 절을 지난기록으로 (마른실행 제외) — 10절 이상 모였을 때만 커밋·올림, 성공·건너뜀은 알리지 않는다
+  // 1-c. 30일 지난 미참조 현장 노트 절을 지난기록으로 (마른실행 제외) — 한 절이라도 있으면 커밋·올림, 성공·건너뜀은 알리지 않는다
   let 노트이관 = null;
   let archivedNotes = 0;
   if (!dryRun && 옵션.skipFieldNoteArchive !== true) {
-    const 이관인자 = { 실행: true, 오늘: kst날짜(now), 최소: 10 };
+    const 이관인자 = { 실행: true, 오늘: kst날짜(now), 최소: 1 };
     try {
       노트이관 = 옵션.fieldNoteArchiveFn ? await 옵션.fieldNoteArchiveFn(이관인자) : await 현장노트닫기.올려닫기(이관인자);
       if (노트이관?.올림?.결과 === '올림') archivedNotes = Number(노트이관.옮긴총수) || 0;
