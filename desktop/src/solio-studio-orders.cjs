@@ -26,6 +26,50 @@ function catalog(ctx){
   }
   return [...prices.values()].filter(Boolean).slice(0,80);
 }
+// 이름이나 줄에 적힌 요일. 0은 일요일, 6은 토요일이고 h는 공휴일이다. 「금~일」과 「토,일」도 읽는다
+const WEEK='일월화수목금토',NAMED={주말:'06',평일:'12345',주중:'12345'},ONE='[월화수목금토일]',END='(?=$|[^가-힣]|[은는에엔만])';
+const DAYS=new RegExp(`(?<![가-힣\\d])(?:금토일|금토|토일|${ONE}(?:\\s*[,·/~∼–-]\\s*${ONE}(?:요일)?)+)${END}|주말|평일|주중|공?휴일|${ONE}요일(?:\\s*[~∼–-]\\s*${ONE}(?:요일)?${END})?|(?<=\\()${ONE}(?=\\))`,'g');
+function daysIn(s){
+  const on=new Set();
+  for(const [m] of s.normalize('NFKC').matchAll(DAYS)){
+    if(m.endsWith('휴일')){on.add('h');continue;}
+    if(NAMED[m]){for(const d of NAMED[m])on.add(d);continue;}
+    let last=0,span=false;
+    for(const c of m.replace(/요일/g,'')){
+      const d=WEEK.indexOf(c);
+      if(d<0){span=span||/[~∼–-]/.test(c);continue;}
+      for(let i=span?last:d;;i=(i+1)%7){on.add(String(i));if(i===d)break;}
+      last=d;span=false;
+    }
+  }
+  return [...on].join('');
+}
+const dayless=s=>same(s.normalize('NFKC').replace(new RegExp(`(?:${DAYS.source})(?:반(?![가-힣]))?(?:\\s*(?:및|[,·/]))?`,'g'),' ')).replace(/[()[\]]/g,'');
+// 그날의 값이 다르다는 줄인가. 출장비나 영업시간처럼 다른 이야기를 하는 줄은 빼고 본다
+const COSTS=/\d\s*(?:원|만|천|%|퍼센트|프로)|할증|별도|할인|인상|추가\s*(?:금|요금|비용)|(?:가격|요금|금액|비용|단가|값|견적)[^;]*(?:문의|다르|다릅|달라|상이)/,ASIDE=/출장|야간|심야|새벽|당일|급행|긴급|배달|배송|퀵|연장|초과|주차|예약금|보증금|환불|취소|휴무|(?:영업|운영|상담)\s*시간/;
+const NAMELESS=/^(?:기본|요금|가격|금액|단가|비용|촬영|예약|작업|방문)*$/;
+// 요일마다 값을 따로 적은 상품(「가족사진」과 「주말 가족사진」). 손님은 「토요일에 가족사진이요」라고만 하므로 그 상품의 요일 값을 함께 내고, 어느 날인지는 화면(solio-ask-read.mjs)이 읽어 고른다.
+// 값이 다른 것은 알지만 얼마인지 모르는 날(「주말 추가금 5만원」, 「주말 별도 문의」, 이름 없이 적은 「주말 30만원」)은 price를 비운다. 평소 값을 주말 값이라고 하지 않는다
+function byDay(canon,menu,row,text){
+  const said=same(text),dated=menu.filter(r=>daysIn(r.item)),plain=menu.filter(r=>!dated.includes(r)).map(r=>dayless(r.item)),names=[...plain,...dated.map(r=>dayless(r.item))];
+  // 손님이 「주말 가족사진」이라고 그대로 적었으면 그 상품이다
+  if(row&&dated.includes(row)&&said.includes(same(row.item)))return [];
+  // 평일과 주말로만 나눠 적은 상품은 앞에서 하나로 고르지 못한다. 요일을 뺀 이름이 글에 그대로 있으면 그 상품이다
+  const all=row?[dayless(row.item)]:[...new Set(names.slice(plain.length))].filter(n=>n.length>1&&said.includes(n)),found=all.filter(n=>!all.some(m=>m!==n&&m.includes(n))),[name]=found;
+  if(found.length!==1||!name)return [];
+  // 다른 상품의 이름이 적힌 줄은 그 상품의 것이고, 어느 상품인지 적지 않은 줄은 이 상품의 것이기도 하다. 「주말 사진 30만원」처럼 한 번만 나온 말은 상품 이름이 아닐 수 있다
+  const others=names.filter((n,i)=>n.length>1&&!NAMELESS.test(n)&&(i<plain.length||names.indexOf(n)<i)),unsure=priceRows(canon).filter(v=>{
+    if(!daysIn(v.line)||!COSTS.test(v.line))return false;
+    const listed=menu.some(r=>r.item===v.item),about=dayless(listed?v.item:v.line);
+    if(listed?about===name:ASIDE.test(v.line))return false;
+    const hit=others.filter(n=>about.includes(n)),longest=Math.max(0,...hit.map(n=>n.length));
+    return hit.length?hit.includes(name)&&name.length===longest:!listed||NAMELESS.test(about)||name.includes(about);
+  });
+  const days=[...dated.filter(r=>dayless(r.item)===name).map(r=>({on:daysIn(r.item),item:r.item,price:r.price})),...unsure.map(v=>({on:daysIn(v.line),item:'',price:null}))];
+  // 평소 값이 따로 없는 상품(「평일 가족사진」과 「토요일 가족사진」)의 일요일 값은 모른다
+  const rest=days.length&&!plain.includes(name)?[...'0123456'].filter(d=>!days.some(r=>r.on.includes(d))).join(''):'';
+  return rest?[...days,{on:rest,item:'',price:null}]:days;
+}
 // 12월에 받은 「1월 5일」은 다음 달이다. 연도를 적었거나 반년이 넘게 남는 날은 적힌 그대로 두고 사장님이 고친다
 function coming(info,today){
   const day=info.date,next=(+day.slice(0,4)+1)+day.slice(4);
@@ -63,6 +107,7 @@ function parse(ctx,raw,previous,cycleDate){
   // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다
   const lettering=info?.fields.lettering,plus=feeNames(ctx.canon).some(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name)));
   const stop=/취\s*소|쥐\s*소|환불|철회|하지\s*마|거절|안\s*할|(?<![가-힣])그만/.test(text);
+  const days=stop||!(good||near)&&items.length?[]:byDay(ctx.canon,menu,good||near,text).map(v=>plus?{...v,price:null}:v);
   const warning=stop?'취소나 거절 가능성이 있습니다. 새 견적을 만들지 말고 고객과 확인하세요.':
     change?'변경 요청입니다. 기존 주문을 골라 변경 전후를 대조하세요.':
     note?.review||goods.many||counts.length>1||plus?'모호한 조건이나 가격 질문이 있습니다. 고객이 적은 가격은 쓰지 않았습니다.':'잘린 문장과 고객의 마지막 요청을 원본에서 확인하세요.';
@@ -96,7 +141,7 @@ function parse(ctx,raw,previous,cycleDate){
   // 수를 말했는데 정하지 못한 수량은 unread로, 확인을 받고 쓸 수량은 maybe로 알린다. 아무 말이 없으면 둘 다 없다.
   // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다
   return {said:text,warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:stop?[]:[...(goods.many?['item']:[]),...(!packing&&(asked.unclear||asked.maybe)?['count']:[])],
-    maybe:stop?{}:{...(packing||!asked.maybe?{}:{count:asked.maybe}),...(near?{item:near.item,price:plus?null:near.price}:{})},fields:stop?{}:{
+    maybe:stop?{}:{...(packing||!asked.maybe?{}:{count:asked.maybe}),...(near?{item:near.item,price:plus?null:near.price}:{})},...(days.length?{days}:{}),fields:stop?{}:{
     item:good?good.item:'',price:good&&!plus?good.price:null,
     count:packing?packing.total:asked.count,
     date:noted||(validDay(iso)?iso:''),

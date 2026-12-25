@@ -601,6 +601,13 @@ export const quoteFrom = (o, [main, ...rest] = linesOf(o).filter(l => !l.automat
   manualRate: !!o.rush, leadMinutes: o.leadMinutes == null ? '' : String(o.leadMinutes), terms: str(o.terms), image: str(o.image), ...(o.tier ? { cut: true, cutMin: String(o.tier.min), cutPrice: String(o.tier.sale) } : {}), more: !!(o.rush || o.terms || o.image || o.tier) });
 const same = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
 export const catalogOf = (w, item) => w.catalog.find(c => same(c.item) === same(item)) || null;
+/* 손으로 적은 품목이 글(note)의 품목과 다르면 글에서 읽은 가격은 그 품목의 것이 아니다. 가격표에 있는 품목이면 그 가격을 내고, 요일마다 값이 다른 품목이면 어느 값인지 몰라 비운다('').
+   글의 가격을 그대로 써도 되면 null이다 */
+export function ownPrice(w, item, note) {
+  const x = catalogOf(w, item), said = [note?.fields?.item, note?.heard?.item, note?.week?.base.item];
+  if (!x || said.some(n => str(n).trim() && same(n) === same(item))) return null;
+  return w.catalog.some(y => y !== x && same(y.item).replace(/주말|평일|주중|공?휴일|[월화수목금토일]요일|[월화수목금토일](?:[^가-힣]?[월화수목금토일])+|[()[\]]/g, '') === same(item)) ? '' : String(x.price);
+}
 /* 승인한 급행료. 새 견적에서 급행을 고르고 비율을 직접 적지 않았을 때만 저절로 넣는다 */
 export function rushOf(w, v, editing) {
   if (!v.rush) return { rate: '', note: '' };
@@ -672,6 +679,8 @@ export function applyParse(v, note, was = null) {
 const UNREAD = { item: '품목', count: '수량', date: '날짜', time: '시각', price: '가격' };
 /* 가격표에 꼭 같은 이름이 없어 비슷한 상품의 가격을 채웠으면 그 이름을 말한다. 새 견적과 오늘 카드가 함께 쓴다 */
 export const likeWords = name => (name ? `가격은 가격표의 「${name}」 것을 넣었습니다.` : '');
+/* 요일마다 값이 다른 가게에서 그날의 값을 모를 때, 평소 가격이 있는데도 비워 둔 까닭을 말한다 */
+export const apartWords = on => (on ? '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.' : '');
 export function readWords(note, today, { change = false, lines = false, stay = [] } = {}) {
   const f = Object.fromEntries(Object.entries(note?.fields || {}).filter(([k]) => !stay.includes(k) && !(k === 'count' && note.plain))), counts = list(note?.counts), many = !f.count && !stay.includes('count') && counts.length > 1;
   const got = [f.item, f.count ? `${num(f.count)}개` : '', change && f.price ? `한 개 ${won(f.price)}` : '', f.date ? dayKo(f.date, today) : '', f.time].filter(Boolean);
@@ -680,7 +689,7 @@ export function readWords(note, today, { change = false, lines = false, stay = [
   const some = note?.packing ? note.warning : note?.part === 'first' ? '일부를 먼저 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적고, 건넨 날 「일부만 건넸어요」로 적으면 됩니다.' : note?.part === 'pack' ? '몇 개씩 나누어 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적어 주세요.' : '';
   // 짐작해 채운 칸(guessed)은 이름을 짚어 확인을 청한다. 새 문의에서 몇 개인지 정하지 못했으면 비워 두었다고 말한다
   const guessed = list(note?.guessed).map(k => UNREAD[k]).filter(Boolean), sure = guessed.length ? `${josa(guessed.length === 2 ? `${josa(guessed[0], '과/와')} ${guessed[1]}` : guessed.join(', '), '은/는')} 짐작한 것이니 맞는지 봐 주세요.` : '';
-  const like = f.price && !stay.includes('price') ? likeWords(note?.like) : '';
+  const like = stay.includes('price') ? '' : f.price ? likeWords(note?.like) : apartWords(note?.apart);
   // 새로 읽은 것이 하나도 없어도, 지킨 칸을 글이 말했으면 못 찾았다고 하지 않는다
   const both = !change && left.includes(UNREAD.item), found = got.length > 0 || both || stay.some(k => heardOf(note, k) || list(note?.unread).includes(k));
   const items = both ? '품목이 여럿으로 읽혀 비워 두었습니다. 여럿이면 「품목 더하기」로 나누어 적어 주세요.' : '';

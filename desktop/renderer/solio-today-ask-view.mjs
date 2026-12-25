@@ -66,7 +66,7 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
       if (s.step === 'fill') {
         now.facts = mk('dl', 'd-tab');
         if (s.facts.length) out.push(now.facts);
-        if (s.fields.length) { const form = mk('div', 'd-form tk-form'); form.append(...s.fields.map(fieldOf)); out.push(form); }
+        if (s.fields.length) { now.form = mk('div', 'd-form tk-form'); now.form.append(...s.fields.map(fieldOf)); out.push(now.form); }
         now.total = mk('p', 'tk-total'); out.push(now.total);
       } else {
         const d = mk('div', 'd-draft'); d.tabIndex = 0; d.setAttribute('aria-label', s.draft.label);
@@ -80,6 +80,15 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     now.bar.append(now.go, now.rest);
     box.append(...out, now.tip, now.note, now.bar);
     return box;
+  }
+  /* 받는 날을 고치자 여쭐 칸이 늘었으면(요일마다 값이 다른 가게) 카드를 다시 짓지 않고 그 칸만 제자리에 더한다. 적던 칸에서 커서가 떠나지 않는다 */
+  function widen(s, was) {
+    const on = doc.activeElement, keys = s.fields.map(f => f.key), had = was.split('|').at(-1).split(',');
+    if (!now?.form?.contains(on) || s.want || was !== `${s.key}|${s.step}|${had.join()}` || !had.every(k => keys.includes(k))) return false;
+    let next = now.form.firstChild;
+    for (const f of s.fields) if (had.includes(f.key)) next = next.nextSibling; else now.form.insertBefore(fieldOf(f), next);
+    if (!s.facts.length) now.facts.remove();
+    return true;
   }
   function patch(s) {
     setText(now.h, s.title);
@@ -115,16 +124,20 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     if (!sc || !wrap) return;
     const to = (sc.want && wrap.querySelector(`[data-af="${sc.want}"]`)) || (sc.step === 'paste' ? now.area : now.go.disabled ? now.h : now.go);
     to?.focus?.({ preventScroll: true });
-    if (to?.dataset?.af) see(to);
+    // 짐작해 채운 칸만 있으면 초점은 큰 단추에 두고, 누르기 전에 볼 그 칸들을 보인다
+    if (to?.dataset?.af) see(to); else if (to === now.go && now.form) see(now.form.firstChild);
   }
-  /* 낮은 창에서는 칸과 까닭이 아래 단추 뒤에 있을 수 있어 카드 안에서 굴려 보인다 */
-  const see = n => reveal(el, top, now?.bar, n?.closest?.('label') || n);
+  /* 낮은 창에서는 칸과 까닭이 아래 단추 뒤에 있을 수 있어 카드 안에서 굴려 보인다. 짐작했거나 비워 둔 까닭은 칸 아래에 있으니 먼저 데려오고, 다 들어가지 않으면 칸이 먼저다 */
+  const see = n => { for (const x of [now?.tip?.hidden ? null : now?.tip, n?.closest?.('label') || n]) if (x) reveal(el, top, now?.bar, x); };
+  const tipNow = () => (now?.tip && !now.tip.hidden ? now.tip.textContent : '');
   function render(s, { enter = false } = {}) {
     sc = s;
     el.hidden = !s;
     if (!s) { if (wrap) { wrap.remove(); wrap = null; at = ''; now = null; main = ''; } return; }
     if (el.parentNode !== body) { el.append(top, file); body.append(el); }
     const k = `${s.key}|${s.step}|${s.fields.map(f => f.key).join()}`, had = at, was = had && el.contains(doc.activeElement);
+    const more = !!at && at !== k && widen(s, at);
+    if (more) at = k;
     if (at !== k) {
       const next = build(s);
       if (wrap) wrap.replaceWith(next); else el.append(next);
@@ -132,6 +145,7 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
       el.scrollTop = 0;
       if (reduced()) next.classList.remove('enter');
     }
+    const told = more || at !== had ? null : tipNow();
     const wanted = s.want && s.fail ? wrap.querySelector(`[data-af="${s.want}"]`) : null, miss = s.fail ? `${k}|${s.want || ''}|${s.note}` : '', stuck = !!miss && miss !== missed;
     patch(s);
     // 못 적은 칸이 있어 막 멈췄으면 그 칸으로 간다. 다른 칸에서 Enter를 눌렀어도 같다
@@ -139,7 +153,7 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     // 까닭을 읽기 전에 두 번 누른 손이 「한 번 더 눌러 주세요」까지 지나가지 않게 한다
     if (stuck) { turned = clock(); see(now.note); if (wanted) see(wanted); }
     missed = miss;
-    if (enter || (had !== k && (was || !had))) focus();
+    if (more || (told !== null && told !== tipNow() && now.form?.contains(doc.activeElement))) see(doc.activeElement); else if (enter || (had !== k && (was || !had))) focus();
   }
 
   /* 그림 고르기, 붙여 넣기. 본체가 이 PC의 글자 읽기로 읽는다 */
