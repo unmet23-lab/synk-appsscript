@@ -4,12 +4,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
   BOT_ORDER, BOTS, PAL, FACE_WORD, SOLIO_FACE, faceSrc, friendOf, fullName, checkBot, bizBots, queueBot, opsBot, setupBot, collectBot, inboxBot,
   botState, faceOf, sayOf, stateWord, levelOf, guardWhen, officeLedgerRead, officeLedgerAdd, OFFICE_MAX, OFFICE_KEEP_MS, journalOf, officeScene, allOfficeStrings, SAY_MS, JUST_MS, OFFICE_TEXT,
 } from '../renderer/solio-office-model.mjs';
-import { buildTodayModel, fromCheck, fromQueue, fromOps, fromSetup, fromBots, degradeItem } from '../renderer/solio-today-list.mjs';
+import { buildTodayModel, fromCheck, fromQueue, fromOps, fromSetup, fromBots, degradeItem, ledgerMark } from '../renderer/solio-today-list.mjs';
 import { TODAY_GROUPS, TODAY_CHECKUP_STEPS } from '../renderer/solio-today-oneclick.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -50,7 +51,9 @@ test('친구 얼굴 그림: 봇마다 표정 다섯과 전신이 앱 안에 있�
 
 /* ── 줄마다의 봇(5절) ── */
 test('점검 줄 열쇠는 모두 봇이 있다: 점검 묶음의 모든 줄과 매일 점검의 점검실 단계', () => {
-  for (const key of [...TODAY_GROUPS.flatMap(g => g.rows), ...TODAY_CHECKUP_STEPS]) assert.notEqual(checkBot(key), undefined, key);
+  // 솔리오 표준의 기능은 카드가 제 봇을 말하고, 그 봇이 본체의 답에 실려 온다. 여기 표에 또 적지 않는다
+  const cards = createRequire(import.meta.url)('../src/cards/index.cjs').IDS;
+  for (const key of [...TODAY_GROUPS.flatMap(g => g.rows), ...TODAY_CHECKUP_STEPS]) assert.equal(checkBot(key) === undefined, cards.includes(key), key);
   assert.deepEqual(['pc', 'backup', 'update', 'ai', 'runtime', 'rsi', 'site'].map(checkBot), Array(7).fill('guard'));
   assert.deepEqual([checkBot('todo'), checkBot('sns'), checkBot('biz')], ['guest', 'mkt', 'grant']);
   assert.equal(checkBot('새 줄'), undefined, '표에 없는 새 줄은 시험이 알 수 있게 undefined다');
@@ -158,6 +161,16 @@ test('첫날 아직 점검하지 않은 줄은 읽지 못한 것으로 세지 �
   assert.equal(first.tally.bots.guard.miss, 0);
   const failed = buildTodayModel({ ops: { state: 'failed' }, now: NOW });
   assert.deepEqual(failed.tally.failedSrc, ['ops']);
+});
+
+test('오늘은 넘기신 줄이 있으면 봇이 모두 괜찮다고 하지 않는다. 다음 날 줄이 다시 서면 그 줄을 말한다', () => {
+  const check = { checkup: { visible: true, actions: {}, rows: [row('pc', 'warn'), row('backup', 'ok')] } }, open = buildTodayModel({ check, sched: { ranOnce: true }, now: NOW });
+  const { id } = open.scene.bands.now.rows[0], press = buildTodayModel({ check, sched: { ranOnce: true }, ui: { sel: id }, now: NOW }).resolve(`act:${id}:skip`), ledger = ledgerMark(null, press.owner, press.fp, 'today', NOW);
+  const said = (at, l) => { const m = buildTodayModel({ check, sched: { ranOnce: true }, ledger: l, now: at }), g = m.tally.bots.guard; return [[g.m, g.k, g.held], sayOf('guard', botState('guard', { tally: m.tally, guard: { ...GUARD, last: at - HOUR, next: at + HOUR }, now: at }))]; };
+  assert.deepEqual(said(NOW, null), [[1, 1, 0], '오늘 목록에 1가지 올려 두었습니다.']);
+  assert.deepEqual(said(NOW, ledger), [[0, 1, 1], '확인했습니다. 지금은 올릴 것이 없습니다.']);
+  assert.deepEqual(said(NOW + 864e5, ledger)[0], [1, 1, 0]);
+  assert.equal(sayOf('guard', botState('guard', { tally: T('guard', { k: 5 }), guard: GUARD, now: NOW })), '확인했습니다. 모두 괜찮습니다.');
 });
 
 /* ── 상태와 표정(4-3) ── */

@@ -24,7 +24,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const core = { root, options, look, onAction, getMode, getReducedMotion };
   Object.assign(core, createViewElements(core));
   const {
-    doc, win, billingView, auditViews, runtimeBars, siteProbeView, stageEl, syncRtHeight, rtSubsWatch, heading, layers, ask, sw, app,
+    doc, win, billingView, auditViews, runtimeBars, siteView, stageEl, syncRtHeight, rtSubsWatch, heading, layers, ask, sw, app,
     asideBoxes, readBoxes,
   } = core;
   const inits = [
@@ -55,7 +55,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     app.asides.pc?.room.classList.toggle('tour-on', !!pcTour);
     core.placeWfTabs();
     auditViews.pc.show(asideOn('pc') && !pcTour ? s.billingOwner : null);
-    // AI 도구 연결 상태 줄: 구독과 정산 방(billingRoomOpen과 같은 조건)과 협업 흐름 방. 내 사이트 생존 점검: 방문자와 사이트 방
+    // AI 도구 연결 상태 줄: 구독과 정산 방(billingRoomOpen과 같은 조건)과 협업 흐름 방. 「내 사이트」 판: 방문자와 사이트 방
     const roomOpen = name => s.mode === 'app' && s.layer === 'app' && s.space === 'solio' && s.room?.prog === name && !s.aside && !s.room.todo?.open;
     const rtOwner = s.room?.runtimeBar ? s.billingOwner : null;
     // 구독과 정산의 줄은 하위 탭 줄 바로 아래 빈자리에 서고, 그동안 방은 그 줄 아래에서 시작한다(solio-workflow-map.css data-rtbar)
@@ -67,7 +67,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     // 협업 흐름의 줄은 지도 탭의 탭 줄 아래에만 선다. 계기판 탭과 계기판만 있는 계정에서는 계기판 자리를 밀지 않게 서지 않는다
     const wf = s.room?.workflows;
     runtimeBars.workflows.show(roomOpen('workflows') && rtOwner && wf?.map && wf.tab === 'map' ? rtOwner : null);
-    siteProbeView.show(roomOpen('visits') && s.room?.siteProbe ? s.billingOwner : null);
+    // 회원은 로그인을 새로 고치는 잠깐에도, 다른 공간에 가 계신 동안에도 그대로인 것으로 본다. 그 사이에 적으시던 주소가 지워지지 않는다
+    siteView.show(s.member, roomOpen('visits') && !!s.room?.std);
     core.renderExportTour(s.mode === 'app' ? s.featureTours?.export || null : null);
     // 옛 화면으로 바뀌는 그리기에서 지금 초점의 자리를 적어 둔다. 옛 런처가 제 제목으로 초점을 옮기기 전이다
     if (s.mode === 'legacy' && core.lastModeSeen !== 'legacy') { const a = doc.activeElement; core.legacyReturn = a && a !== doc.body && root.contains(a) ? a : null; }
@@ -264,7 +265,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       core.revenueView.dispose();
       for (const v of Object.values(auditViews)) v.dispose();
       for (const v of Object.values(runtimeBars)) v.dispose();
-      siteProbeView.dispose();
+      siteView.dispose();
       core.disposed = true;
       core.panelWin?.removeEventListener?.('resize', core.onPanelResize);
       clearTimeout(core.settleTimer);

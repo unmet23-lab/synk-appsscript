@@ -50,8 +50,8 @@ export function installNavigation(core) {
     if (['settings', 'account', 'community', 'motif', 'export', 'books', 'chief', 'shortform'].includes(key) || core.productRooms.has(key)) return roomGoHere(key, opts);
     return outsideCustom(() => roomGoHere(key, opts));
   }
-  /* 「현황」의 세 칸 가운데 이 계정에 열린 것. 열림 조건은 예전 세 방 그대로다(방문자와 사이트는 생존 점검 다리가 있으면 모든 회원) */
-  function statusCells(state, programs = core.programsFor(state, core.readScenes(state))) { return STATUS_CELLS.filter(k => programs.some(p => p.key === k) || (k === 'visits' && !!core.siteProbeApi)); }
+  /* 「현황」의 세 칸 가운데 이 계정에 열린 것. 열림 조건은 예전 세 방 그대로다(방문자와 사이트는 솔리오 표준의 다리가 있으면 모든 회원) */
+  function statusCells(state, programs = core.programsFor(state, core.readScenes(state))) { return STATUS_CELLS.filter(k => programs.some(p => p.key === k) || (k === 'visits' && !!core.std)); }
   /* 현황 안에서 칸을 바꾼다. 커스텀에서 연 현황이면 커스텀 안에 남는다 */
   function statusGo(key) {
     if (!STATUS_CELLS.includes(key)) return false;
@@ -167,7 +167,7 @@ export function installNavigation(core) {
       core.prog = 'oneclick';
       core.refreshAgendaToday();
       for (const k of ['office', 'backup', 'bizplan', 'health', 'rsi', 'visits']) if (readApi[k]) void Promise.resolve(core.syncRead(k, { again: true })).then(() => { if (k === 'office') void core.deskRead(); });
-      for (const k of ['inspect', 'card', 'billing', 'site', 'canon', 'collect', 'money', 'bots', 'calls']) void core.extraRead(k);
+      for (const k of ['inspect', 'std', 'card', 'billing', 'canon', 'collect', 'money', 'bots', 'calls']) void core.extraRead(k);
       if (!keepFocus) core.focus('oneclick');
       core.render();
       return true;
@@ -193,8 +193,8 @@ export function installNavigation(core) {
       if (strict) return false;
       const first = OFFICE_ROOM_PROGS.find(k => progs.some(p => p.key === k)); return first ? roomGo(first, { keepFocus }) : roomGoHere('oneclick', { keepFocus });
     }
-    // 방문자와 사이트: 사이트 생존 점검 다리가 있으면 방문자 분석을 볼 수 없는 회원에게도 열린다(설계 0절 P1-11)
-    const siteOnly = key === 'visits' && !!core.siteProbeApi;
+    // 방문자와 사이트: 「내 사이트」(솔리오 표준)는 방문자 분석을 볼 수 없는 회원에게도 열린다(설계 0절 P1-11)
+    const siteOnly = key === 'visits' && !!core.std;
     if (key !== 'subs' && !siteOnly && !progs.some(p => p.key === key)) return false;
     core.inboxShut();
     if (core.switchOpen) { core.switchOpen = false; core.fanPin = false; core.feedback.switch = ''; }
@@ -207,7 +207,7 @@ export function installNavigation(core) {
     if (key === 'workflows') core.wfMap.reloadIfFailed?.();
     // 구독과 정산 · 협업 흐름 맨 위의 AI 도구 연결 상태 줄(설계 0절 P1-11). 처음 들어올 때 한 번 확인한다
     if (key === 'subs' || key === 'workflows') core.inspectRuntimeOnce();
-    if (key === 'visits') void core.extraRead('site');
+    if (key === 'visits') void core.extraRead('std');
     if (!keepFocus) core.focus(key === 'office' ? 'office-head' : 'here');
     core.render();
     return true;

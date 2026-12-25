@@ -1,7 +1,7 @@
 'use strict';
 // Read only user-selected exports and the active Solio account's existing snapshots.
 const {createHash}=require('node:crypto');
-const {checkUrl}=require('./site-probe.cjs');
+const {checkUrl}=require('./site-check.cjs');
 const {createPageFetcher}=require('./office-page-fetch.cjs');
 const {readMail}=require('./billing-assistant-mime.cjs');
 const {inbox,mailProof,refused}=require('./solio-order-mail.cjs');

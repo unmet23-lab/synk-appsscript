@@ -74,7 +74,7 @@ export function installOfficeSweep(core) {
     core.render();
   }
   /* ── 사무실 원클릭 「한 번에 최신화」(2026-12-07 설계 2.2절, 0절 P1-10) ──
-     01 일감과 고객 문의를 다시 읽고, 02 SNS 상태는 이 PC의 진단 도구로 새로 재고(볼 계정만), 03 내 사이트 생존을 확인하고,
+     01 일감과 고객 문의를 다시 읽고, 02 SNS 상태는 이 PC의 진단 도구로 새로 재고(볼 계정만), 03 사이트 방문자 숫자를 다시 읽고(볼 계정만),
      04 사업계획서와 조사관 판을 다시 읽고, 05 시스템 건강을 다시 잰다(볼 계정만). SNS와 시스템 건강이 끝 시간 안에 끝나지 않으면
      그 칸을 「최신화 중」으로 남기고, 실제로 끝나면 판을 다시 읽어 경고를 걷는다 */
   function officeRefreshSettle() {
@@ -96,7 +96,7 @@ export function installOfficeSweep(core) {
     });
   }
   /* 이 단계에서 읽지 못한 쪽을 적어 둔다. 그쪽이 새로 정상이 되어야 경고를 걷는다(점검실 01의 warnWhy와 같다).
-     main은 그 칸의 주 판(사무실, 사업계획서, 사이트), desk는 부서 판, visits는 방문자 분석이다 */
+     main은 그 칸의 주 판(사무실, 사업계획서, 방문자 분석), desk는 부서 판이다 */
   function warnWhy(key, why) { core.sweeps.office.warnWhy = { ...(core.sweeps.office.warnWhy || {}), [key]: why }; }
   async function officeSweepStep(key, account, my) {
     const alive = () => core.sweepAlive(my, account, 'office');
@@ -161,24 +161,14 @@ export function installOfficeSweep(core) {
       return !h.visible || h.problem || h.stale ? 'warn' : 'done';
     }
     if (key === 'site') {
-      // 생존 점검(po)과 방문자 분석(vo)을 따로 받아 둘 다 본다(GPT 검수 GA5)
-      const probeOn = !!core.siteProbeApi && typeof core.siteProbeApi.run === 'function';
-      const visitsOn = !!readApi.visits && core.programsFor(state, core.readScenes(state)).some(p => p.key === 'visits');
-      if (!probeOn && !visitsOn) return 'skip';
-      const [po, vo] = await Promise.all([
-        probeOn ? core.sweepWait(() => core.siteProbeApi.run(), SWEEP_TIMING.site) : Promise.resolve(null),
-        visitsOn ? core.sweepWait(() => core.syncRead('visits', { again: true, force: true }), SWEEP_TIMING.site) : Promise.resolve(null),
-      ]);
+      // 방문자 분석. 내 사이트가 열리는지는 솔리오 표준의 「내 사이트」가 저마다의 때에 따로 본다
+      if (!readApi.visits || !core.programsFor(state, core.readScenes(state)).some(p => p.key === 'visits')) return 'skip';
+      const vo = await core.sweepWait(() => core.syncRead('visits', { again: true, force: true }), SWEEP_TIMING.site);
       if (!alive()) return 'skip';
-      // 판 다시 읽기에도 끝 시간을 건다(GPT 검수 GA11)
-      const so = await core.sweepWait(() => core.extraRead('site'), SWEEP_TIMING.site);
-      if (!alive()) return 'skip';
-      const bad = o => !!o && (o.timeout || o.error || o.value?.ok === false);
-      // 방문자 분석이 답 없이 끝났으면 앞에 받은 정상 판이 남아 있어도 이번에 확인한 것이 아니다
-      const visitsBad = visitsOn && (bad(vo) || !vo.value || (core.reads.visits.account === account && core.reads.visits.result?.ok === false));
-      warnWhy('site', { main: (probeOn && bad(po)) || !!(so.timeout || so.error), visits: visitsBad, visitsRef: core.reads.visits.result });
-      if (probeOn && bad(po)) { core.sweepMiss('error'); return 'warn'; }
-      if (visitsBad) { core.sweepMiss(bad(vo) || vo.value ? 'error' : 'none'); return 'warn'; }
+      // 답 없이 끝났으면 앞에 받은 정상 판이 남아 있어도 이번에 확인한 것이 아니다
+      const bad = !!(vo.timeout || vo.error) || vo.value?.ok === false, lost = bad || !vo.value || (core.reads.visits.account === account && core.reads.visits.result?.ok === false);
+      warnWhy('site', { main: lost });
+      if (lost) { core.sweepMiss(bad || vo.value ? 'error' : 'none'); return 'warn'; }
       return 'done';
     }
     if (key === 'biz') {
@@ -264,7 +254,7 @@ export function installOfficeSweep(core) {
   }
   /* 사무실 단계가 끝난 때와 그때의 판. 점검 뒤에 그 칸의 판이 새로 왔는지 견준다 */
   function officeSweepMark(key) {
-    const ref = key === 'sns' ? core.reads.health.result : key === 'rsi' ? core.reads.rsi.result : key === 'site' ? core.extra.site.snap : key === 'todo' ? core.reads.office.result : key === 'biz' ? core.reads.bizplan.result : null;
+    const ref = key === 'sns' ? core.reads.health.result : key === 'rsi' ? core.reads.rsi.result : key === 'site' ? core.reads.visits.result : key === 'todo' ? core.reads.office.result : key === 'biz' ? core.reads.bizplan.result : null;
     const stamp = key === 'sns' ? healthStamp(core.reads.health.result) : key === 'rsi' ? rsiStamp(core.reads.rsi.result) : null;
     return { at: now(), ref, stamp, why: core.sweeps.office.warnWhy?.[key] || null };
   }
@@ -314,13 +304,8 @@ export function installOfficeSweep(core) {
     // 아래 세 칸은 주 판과 곁 판이 모두 정상이어야 걷는다. 읽지 못했던 쪽은 그 뒤에 새로 온 판이어야 한다
     const why = mark.why, mainFresh = !why || !!why.main;
     if (key === 'site') {
-      const s = core.extraOf('site', state), probeOn = !!core.siteProbeApi && typeof core.siteProbeApi.run === 'function';
-      if (mainFresh ? !(s && s !== mark.ref && s.ok !== false && Number.isFinite(s.checkedAt) && s.checkedAt > mark.at) : probeOn && s?.ok === false) return false;
-      // 읽기에 실패한 방문자 분석은 방 목록에서 빠질 수 있으므로 까닭으로도 본다
-      const visitsOn = !!readApi.visits && core.programsFor(state, core.readScenes(state)).some(p => p.key === 'visits');
-      if (!why?.visits && !visitsOn) return true;
       const v = core.reads.visits.account === account ? core.reads.visits.result : null;
-      return !!v && v.ok !== false && !(why?.visits && v === why.visitsRef);
+      return !!v && v.ok !== false && !(mainFresh && v === mark.ref);
     }
     if (key === 'todo') {
       const r = core.reads.office.account === account ? core.reads.office.result : null;
