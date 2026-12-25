@@ -1,0 +1,11 @@
+[
+ {"sec": ["intro"], "from": 0.6, "to": 9.2},
+ {"sec": ["verse1"], "from": 18.8, "to": 36.4},
+ {"sec": ["pre1"], "from": 36.5, "to": 46.8},
+ {"sec": ["chorus1"], "from": 46.8, "to": 71.8},
+ {"sec": ["verse2"], "from": 73.4, "to": 90.8},
+ {"sec": ["pre2"], "from": 90.8, "to": 101.0},
+ {"sec": ["chorus2"], "from": 100.8, "to": 125.8},
+ {"sec": ["bridge"], "from": 144.6, "to": 161.0},
+ {"sec": ["chorus3"], "from": 161.0, "to": 185.6}
+]

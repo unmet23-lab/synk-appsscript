@@ -127,7 +127,7 @@ for (const f of textFiles) {
 const STAGE = new Set(['/entertainment/', '/en/entertainment/', '/shift/', '/en/shift/', '/shift/solio/', '/studio/', '/en/studio/', '/ai/', '/en/ai/']);
 // 전용 짜임 가운데 광고와 강의 쪽은 값과 일정을 묻는 첫 답을 펼쳐 둔다
 const FIRST_OPEN = new Set(['/studio/', '/en/studio/', '/ai/', '/en/ai/']);
-const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css', 'studio.css', 'ai.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
+const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css', 'studio.css', 'ai.css', 'solio-story.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
 for (const [name, css] of SHEETS) for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
   const p = u.replace(/['"]/g, '');
   if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`${name}: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
@@ -231,7 +231,7 @@ for (const [r, pre] of [['/', ''], ['/en/', '/en']]) {
   chk(halves.map((m) => m[1] + href(m[0])).join() === `night${pre}/studio/#work-noctin,day${pre}/studio/#work-rivet`, '첫 화면 두 그룹의 링크');
   chk(count(s, /<h1\b/g) === 1 && /<h1 class="say">/.test(s), '첫 화면 철학 문구 h1');
   const loops = [...s.matchAll(/<video data-src="([^"]+)"(?: data-src-m="([^"]+)")?/g)].flatMap((m) => m.slice(1).filter(Boolean));
-  chk(loops.length === 9 && loops.every((u) => /^https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/home-[a-z-]+-\d{8}\.mp4$/.test(u)), `되풀이 영상 주소 ${loops.length}개(PC 다섯, 휴대폰 넷)`);
+  chk(loops.length === 9 && loops.every((u) => /^https:\/\/cdn\.synk\.im\/site\/v1\/home\/[0-9a-f]{16}\/home-[a-z-]+-\d{8}[a-z]?\.mp4$/.test(u)), `되풀이 영상 주소 ${loops.length}개(PC 다섯, 휴대폰 넷)`);
   // 글자 색이 바뀌는 때는 0초에서 시작해 차례대로 놓인다
   for (const [, raw] of s.matchAll(/data-cues='([^']+)'/g)) { const at = JSON.parse(raw).map((c) => c[0]); chk(at[0] === 0 && at.every((t, i) => !i || t > at[i - 1]), `글자 색 바뀌는 때 ${raw}`); }
   const end = (s.match(/<footer class="end">[\s\S]*?<\/footer>/) || [''])[0];
@@ -863,6 +863,25 @@ try {
       // 유료 맞춤 설정 상담은 2027년 1월 4일부터 받는다. 받기 시작한 뒤의 화면에서 상담 칸까지 이어지는지 본다(그 전의 안내는 solio-consult.test.mjs가 본다)
       await page.clock.setFixedTime(new Date('2027-01-05T10:00:00+09:00'));
       await page.reload({ waitUntil: 'load' });
+      // 여섯 친구의 하루: 문을 누르면 그 친구의 장면으로 가고, 답장이 펼쳐지고, 받은 돈과 부가세가 함께 세어지고, 색과 글꼴이 바뀐다
+      const doors = await page.$$eval('.team .door', (xs) => xs.map((x) => x.getAttribute('href')));
+      same(doors.length === 6 && (await page.evaluate((l) => l.every((d) => document.querySelector(d)), doors)), true, '친구 여섯의 링크');
+      await page.click('#mongle .txt [data-letters]');
+      same(await page.$eval('.mailbox', (x) => x.open), true, '답장 펼쳐 보기');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.mailbox').open, null, { timeout: 4000 }).catch(() => bad.push('편지 창이 닫히지 않음'));
+      const money = async () => `${await text('.purse .won')} ${await text('.purse [data-vat]')}`;
+      same(await money(), '138,000원 12,545원', '처음 받은 돈과 부가세');
+      await page.locator('.get1').nth(0).click(); same(await money(), '160,000원 14,545원', '22,000원을 받은 뒤');
+      await page.locator('.get1').nth(1).click(); same(await money(), '198,000원 18,000원', '38,000원까지 받은 뒤');
+      for (const [sel, want] of [['[data-c="red"]', 'red-serif'], ['[data-f="pen"]', 'red-pen'], ['[data-c="sage"]', 'sage-pen']]) {
+        await page.click('.paints ' + sel);
+        await page.waitForFunction((w) => { const x = document.querySelectorAll('.tint.on'); return x.length === 1 && x[0].dataset.k === w && x[0].naturalWidth; }, want, { timeout: 8000 }).catch(() => bad.push('모루의 그림이 바뀌지 않음 ' + want));
+      }
+      for (const k of ['bakery', 'base', 'walnut']) {
+        await page.click(`#next .doors3 button[data-r="${k}"]`);
+        await page.waitForFunction((w) => [...document.querySelectorAll('.rooms picture.on')].map((x) => x.dataset.r).join() === w, k, { timeout: 8000 }).catch(() => bad.push('준비하고 있는 방이 바뀌지 않음 ' + k));
+      }
       // 앱 화면: 세 낱말이 오늘, 사무실, 내 가게를 연다. 60초 진단도 이 단추들을 누른다
       for (const [id, view] of [['st-tab-2', 'office'], ['st-tab-3', 'shop'], ['st-tab-1', 'today']]) {
         await page.click('#' + id);

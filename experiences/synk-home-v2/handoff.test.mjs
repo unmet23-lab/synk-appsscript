@@ -280,7 +280,7 @@ test('쪽 연결: /ai/ 와 /shift/solio/ 가 배너 자리와 받는 경로, 해
   }
   // 솔리오 쪽은 2026-12-23부터, 강의 쪽은 2026-12-25부터 전용 모양 파일을 쓴다
   for (const f of ['pages.css', 'pagenav.css', 'ai.css']) assert.ok(shas(f).some((h) => ai.includes(`/assets/v13/${f}?v=${h}`)), f);
-  for (const f of ['pages.css', 'solio.css']) assert.ok(shas(f).some((h) => solio.includes(`/assets/v13/${f}?v=${h}`)), f);
+  for (const f of ['pages.css', 'pagenav.css', 'solio.css', 'solio-story.css']) assert.ok(shas(f).some((h) => solio.includes(`/assets/v13/${f}?v=${h}`)), f);
   assert.ok(ai.indexOf('ai-courses.js?v=') < ai.indexOf('diag-handoff.js?v='), 'ai-courses.js 뒤에 싣는다');
   assert.ok(shas('ai-courses.js').some((h) => ai.includes(`/assets/v13/ai-courses.js?v=${h}`)));
   assert.ok(solio.indexOf('site.js?v=') < solio.indexOf('diag-handoff.js?v='), 'site.js 뒤에 싣는다');
@@ -670,7 +670,7 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
 test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜디오에 걸린 그 작품의 전체 영상이 열린다', async () => {
   const { createHash } = await import('node:crypto');
   const file = (src) => path.join(PUBLIC, src.replace(/\?.*$/, ''));
-  const VIDEO = (name) => new RegExp('^https://cdn\\.synk\\.im/site/v1/home/[0-9a-f]{16}/home-' + name + '-\\d{8}\\.mp4$');
+  const VIDEO = (name) => new RegExp('^https://cdn\\.synk\\.im/site/v1/home/[0-9a-f]{16}/home-' + name + '-\\d{8}[a-z]?\\.mp4$');
   const attr = (tag, name) => tag.match(new RegExp('\\s' + name + '="([^"]*)"'))?.[1];
   for (const base of ['/', '/en/']) {
     const home = page(base), studio = page(base + 'studio/'), office = base === '/' ? 'office' : 'office-en';
@@ -690,7 +690,7 @@ test('한영 홈의 되풀이 영상은 소리 없이 돌고, 누르면 스튜�
       }
     }
     const videos = [...home.matchAll(/<video\b[^>]*data-src=[^>]*>/g)].map((m) => m[0]);
-    assert.deepEqual(videos.map((v) => attr(v, 'data-src').match(/home-(.+)-\d{8}\.mp4$/)?.[1]), ['night', 'day', office, 'bridge-band', 'jamkkan-band']);
+    assert.deepEqual(videos.map((v) => attr(v, 'data-src').match(/home-(.+)-\d{8}[a-z]?\.mp4$/)?.[1]), ['night', 'day', office, 'bridge-band', 'jamkkan-band']);
     for (const v of videos) {
       for (const key of ['muted', 'loop', 'playsinline']) assert.match(v, new RegExp('\\s' + key + '(?:\\s|>)'), v);
       assert.match(v, /\spreload="none"/);
@@ -802,9 +802,9 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
   assert.match(cinema, /\.dp-marketing \.d-reel video\.wide:fullscreen\{object-fit:contain\}/);
 });
 
-test('새로 지은 광고와 강의 쪽은 스타일과 동작이 같은 조건에서 세로 배치로 바뀐다', () => {
+test('새로 지은 광고, 강의, 솔리오 쪽은 스타일과 동작이 같은 조건에서 세로 배치로 바뀐다', () => {
   // 한쪽만 폭 1100px까지로 두면 세로로 세운 모니터에서 글이 화면 밖으로 밀려난다(2026-12-25)
-  for (const name of ['ai.css', 'ai.js', 'studio.css', 'studio.js', 'pagenav.css']) {
+  for (const name of ['ai.css', 'ai.js', 'studio.css', 'studio.js', 'pagenav.css', 'solio-story.css', 'solio-story.js']) {
     const text = fs.readFileSync(new URL(`./public/assets/v13/${name}`, import.meta.url), 'utf8');
     assert.match(text, /\(max-width:560px\),\(orientation:portrait\)/, name);
     assert.doesNotMatch(text, /max-width:1100px\) and \(orientation:portrait/, name);

@@ -1,0 +1,5 @@
+[
+ { "id": "green", "decks": [], "title": { "ko": "초록", "en": "Green", "mn": "Ногоон" } },
+ { "id": "arayo", "decks": ["hangul-w1"], "title": { "ko": "알아요", "en": "I Know", "mn": "Мэднэ" } },
+ { "id": "meeting", "decks": ["level-u13"], "title": { "ko": "긴급회의", "en": "Emergency Meeting", "mn": "Яаралтай хурал" } }
+]

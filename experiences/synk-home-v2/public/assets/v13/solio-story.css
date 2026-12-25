@@ -1,0 +1,451 @@
+/* 솔리오 쪽의 이야기 구역: 여섯 친구의 부서를 한 장면씩, 그리고 준비하고 있는 방과 기능.
+   바탕은 pages.css, 차례 띠는 pagenav.css, 첫 화면과 앱 화면은 solio.css */
+@font-face{font-family:SolioPen;src:url(/assets/v13/fonts/pen-20261225.woff2) format('woff2');font-display:swap}
+@font-face{font-family:SolioSerif;src:url(/assets/v13/fonts/serif-20261225.woff2) format('woff2');font-display:swap}
+.tale{--room:calc(100vh - var(--nav));--room:calc(100svh - var(--nav));overflow:hidden}
+.ttl{font-weight:800;font-size:min(5.3vw,10.4vh);font-size:min(5.3vw,10.4svh);letter-spacing:-.06em;line-height:1.08;margin-left:-.04em;white-space:nowrap}
+.ttl span{display:block;font-weight:300}
+.tale .lead{font-size:20px;font-weight:500;letter-spacing:-.03em;line-height:1.6;text-wrap:pretty}
+
+/* 누르는 것: 검은 네모 단추와 선 단추 */
+.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.cta{display:inline-flex;align-items:center;justify-content:space-between;gap:18px;min-height:64px;padding:0 28px;background:#0a0a0a;color:#fff;font-size:22px;letter-spacing:-.045em;white-space:nowrap;box-shadow:inset 0 0 0 2px #0a0a0a;transition:background .25s,color .25s}
+.cta b{font-weight:700}
+.cta::after{content:'';flex:none;width:10px;height:10px;border:solid currentColor;border-width:2.5px 2.5px 0 0;transform:rotate(45deg)}
+.cta[href^="#"]::after{transform:rotate(135deg);margin-top:-6px}
+.cta[data-letters]::after{width:16px;height:16px;border:0;transform:none;background:linear-gradient(currentColor,currentColor) 50% 50%/100% 2.5px no-repeat,linear-gradient(currentColor,currentColor) 50% 50%/2.5px 100% no-repeat}
+.cta.two{background:#fff;color:#0a0a0a}
+@media (hover:hover){.cta:hover{background:#fff;color:#0a0a0a}.cta.two:hover{background:#0a0a0a;color:#fff}}
+.cta:focus-visible{outline-color:#0a0a0a}
+
+/* 친구가 하는 말. 장면 속 편지, 장부와 같은 손글씨 쪽지이고 그림자는 창에서 드는 햇빛을 따라 오른쪽 아래로 진다.
+   --tx, --ty는 꼬리 끝의 자리(그림에 대한 비율), --o는 꼬리가 말풍선의 어디에 달리는지 */
+.talk{--o:.5;--p1:#fffaf0;--p2:#f2e9d8;position:absolute;z-index:4;left:var(--tx);top:var(--ty);translate:calc(var(--o)*-100%) calc(-100% - 13px);transform-origin:calc(var(--o)*100%) calc(100% + 13px);rotate:-1.6deg;padding:13px 22px 12px;background:linear-gradient(100deg,var(--p1),var(--p2));color:#1d2547;font-family:SolioPen,SUIT,sans-serif;font-size:32px;font-weight:400;letter-spacing:-.01em;line-height:1.05;-webkit-text-stroke:.02em currentColor;white-space:nowrap;pointer-events:none;filter:drop-shadow(0 1px .6px rgba(62,44,26,.4)) drop-shadow(11px 15px 9px rgba(72,52,32,.27))}
+.talk::after{content:'';position:absolute;left:calc(var(--o)*100% - 11px);top:calc(100% - 1px);width:22px;height:14px;background:#f8f2e4;background:color-mix(in srgb,var(--p2) calc(var(--o)*100%),var(--p1));clip-path:polygon(0 0,100% 0,50% 100%)}
+.talk .l{display:inline-block}
+.js-talk .talk{scale:.55;opacity:0;transition:scale .18s,opacity .14s}
+.js-talk .talk.say-it{scale:1;opacity:1;transition:scale .46s cubic-bezier(.2,1.75,.4,1),opacity .12s}
+
+/* 움직이는 자리만 얹는 영상. --e*는 가장자리를 푸는 폭이고, 그림 끝에 닿는 쪽은 0이다 */
+.tale .loop{--el:3%;--er:3%;--et:3%;--eb:3%;position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);opacity:0;max-width:none;object-fit:fill;pointer-events:none;-webkit-mask:linear-gradient(90deg,transparent,#000 var(--el),#000 calc(100% - var(--er)),transparent),linear-gradient(transparent,#000 var(--et),#000 calc(100% - var(--eb)),transparent);-webkit-mask-composite:source-in;mask:linear-gradient(90deg,transparent,#000 var(--el),#000 calc(100% - var(--er)),transparent),linear-gradient(transparent,#000 var(--et),#000 calc(100% - var(--eb)),transparent);mask-composite:intersect}
+.tale .loop.on{opacity:1}
+.tale .loop[data-once]{transition:opacity .16s}
+.tale .set img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tale .pause{position:absolute;z-index:5;right:calc(var(--pad) - 15px);bottom:18px}
+.tale .pause.held .p{display:block}
+.tale .pause.held .s{display:none}
+.eg{position:absolute;z-index:3;right:calc(var(--pad) + 36px);bottom:28px;font-size:15px;font-weight:600;letter-spacing:-.02em;line-height:1.6}
+
+/* 1. 여섯 친구가 한 무대에 선다. 벽에 이 구역의 제목이 걸리고, 친구를 누르면 그 친구의 장면으로 간다 */
+.team{--H:max(min(var(--room),100vw/1.6),330px);position:relative;height:var(--H);overflow:hidden;overflow:clip;background:#c3baad;color:#0a0a0a}
+.team .set{position:absolute;left:-1.8%;right:-1.8%;bottom:-3.4%;aspect-ratio:1.6}
+.team .say{position:relative;z-index:2;display:flex;justify-content:space-between;gap:20px 40px;padding:min(7vh,60px) var(--pad) 0;pointer-events:none}
+.team .say a{pointer-events:auto}
+.team .ttl{font-size:min(6.9vw,12.6vh,(var(--H) - 29.2vw - 120px)/2.2);font-size:min(6.9vw,12.6svh,(var(--H) - 29.2vw - 120px)/2.2)}
+.team .say>div{width:min(33vw,460px);padding-top:min(1.1vw,18px)}
+.team .acts{margin-top:22px}
+.door{position:absolute;z-index:3;left:var(--x);top:var(--y);width:var(--w);height:var(--h)}
+.door:focus-visible{outline-color:#0a0a0a;outline-width:3px}
+.team .talk{padding:10px 18px 9px;font-size:28px}
+
+/* 2. 한 장면이 화면 하나를 채운다. --R은 그림의 비율, --V는 보이는 높이, --L은 그림 왼쪽 끝의 자리. 글은 그림 속 빈 벽에 선다 */
+.sc{--R:2.1;--k:.5;--V:max(var(--room),560px);--H:max(var(--V),100vw/var(--R));--W:calc(var(--H)*var(--R));--L:calc((100% - var(--W))*.5);position:relative;height:var(--V);overflow:hidden;overflow:clip;background:#bdb4a7;color:#0a0a0a}
+.sc .set{position:absolute;top:calc((var(--V) - var(--H))*var(--k));left:var(--L);width:var(--W);height:var(--H)}
+.sc .txt{position:absolute;z-index:2;top:0;bottom:14%;display:flex;align-items:center;container-type:inline-size}
+.sc .txt>div{width:100%}
+.sc h2,.purse h2{font-weight:800;letter-spacing:-.06em;line-height:1.14;margin-left:-.03em;white-space:nowrap}
+.sc h2 span,.purse h2 span{display:block;font-weight:300}
+.sc .txt h2{font-size:min(11.6cqw,9vh);font-size:min(11.6cqw,9svh)}
+.sc .txt .lead{max-width:25em;margin-top:22px}
+#mongle{--L:max(100% - var(--W),var(--W)*-.075)}
+#mongle .txt{left:calc(var(--L) + var(--W)*.548);right:var(--pad)}
+#mongle .talk{--tx:21%;--ty:35.8%;--o:.6}
+#mongle .hot{position:absolute;left:29.2%;top:34.6%;width:13.4%;height:34%;cursor:zoom-in}
+#moru{--L:min(0px,max(100% - var(--W),100% - 26px - var(--W)*.966))}
+#moru .txt{left:var(--pad);right:calc(100% - var(--L) - var(--W)*.452)}
+#moru .talk{--tx:57.6%;--ty:30.4%}
+#bito{--L:max(100% - var(--W),var(--W)*-.07);background:#a97f5f}
+#bito .txt{left:calc(var(--L) + var(--W)*.462);right:var(--pad);bottom:26%}
+#bito .txt h2{font-size:min(10.4cqw,9vh);font-size:min(10.4cqw,9svh)}
+#bito .txt .lead{max-width:24em}
+#bito .talk{--tx:28.6%;--ty:39%;rotate:1.3deg}
+.tale .lead .l{display:block}
+
+/* 물감 네 색: 고르면 간판과 상자, 종이 가방의 색이 함께 바뀐다 */
+.sc .tint{inset:auto!important;left:var(--x)!important;top:var(--y)!important;width:var(--w)!important;height:var(--h)!important;opacity:0;transition:opacity .45s}
+.sc .tint.on{opacity:1}
+.jar{position:absolute;z-index:3;top:75%;width:4%;height:10%}
+.paints{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:520px;margin-top:28px}
+.paints button{display:flex;align-items:center;justify-content:center;gap:10px;min-height:60px;background:#fff;color:#0a0a0a;font-size:19px;font-weight:700;letter-spacing:-.04em;white-space:nowrap;transition:background .2s,color .2s}
+.paints i{flex:none;width:24px;height:24px;background:var(--c);box-shadow:0 0 0 1px rgba(255,255,255,.95)}
+.paints [aria-pressed=true]{background:#0a0a0a;color:#fff}
+@media (hover:hover){.paints button:not([aria-pressed=true]):hover{box-shadow:inset 0 0 0 2px #0a0a0a}}
+.paints+.faces{grid-template-columns:repeat(3,1fr);margin-top:8px}
+.faces button{padding:0 6px}
+.faces .serif{font-family:SolioSerif,serif;font-weight:800;font-size:21px}
+.faces .sans{font-weight:800;font-size:20px}
+.faces .pen{font-family:SolioPen,cursive;font-weight:400;font-size:30px;letter-spacing:-.01em;-webkit-text-stroke:.02em currentColor}
+
+/* 그림 아래의 띠에 글이 앉는 장면 */
+.sc.below{--R:2.4;--T:clamp(168px,21.6vh,216px);--V:min(max(var(--room) - var(--T),400px,100vw/2.62),100vw/2.2);height:auto;padding-top:var(--V);background:#fff}
+.sc.below .txt{position:relative;inset:auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:20px min(5vw,80px);min-height:max(var(--T),var(--room) - var(--V));padding:22px var(--pad) 24px;background:#fff;container-type:normal}
+.sc.below .txt>div{display:flex;align-items:center;justify-content:space-between;gap:20px 40px;width:auto}
+.sc.below .txt h2{font-size:min(4.3vw,8.2vh);font-size:min(4.3vw,8.2svh)}
+.sc.below .txt .lead{max-width:27em;margin:0}
+.sc.below .acts{flex:none;margin:0}
+.sc.below>.pause{bottom:auto;top:calc(var(--V) - 58px)}
+#noya .talk{--tx:18.6%;--ty:25%;--o:.55}
+.sc.night{--k:0;--T:232px;--V:min(max(var(--room) - var(--T),400px,100vw/2.44),100vw/2.2);background:#0a0a0a;color:#fff}
+.sc.night .txt{background:#0a0a0a}
+.sc.night .txt>div{display:block}
+.sc.night .txt .lead{max-width:none}
+#solio-night .talk{--p1:#ddd0b8;--p2:#c0b299;--tx:64%;--ty:42.6%;--o:.13;color:#20222e;filter:drop-shadow(0 1px .6px rgba(0,0,0,.5)) drop-shadow(9px 13px 10px rgba(0,0,0,.42))}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:18px min(2.2vw,40px);margin:18px 0 0}
+.four>div{border-top:1px solid #fff;padding-top:12px}
+.four dt{display:grid;font-size:min(1.95vw,32px);letter-spacing:-.055em;line-height:1.25;font-weight:800;transition:font-weight .3s}
+.four dt::after{content:attr(data-w);height:0;overflow:hidden;visibility:hidden;font-weight:800}
+.checking .four dt{font-weight:300}
+.checking .four .lit dt{font-weight:800}
+.four dd{margin:4px 0 0;font-size:17px;letter-spacing:-.02em;line-height:1.5}
+
+/* 회계: 왼쪽은 장부의 큰 숫자, 오른쪽은 유주의 책상. 받은 돈을 누르면 숫자가 오르고 동전이 한 닢 떨어진다 */
+.purse{display:grid;grid-template-columns:1fr 1fr;height:max(var(--room),600px);background:#fff;color:#0a0a0a}
+.purse .book{display:flex;flex-direction:column;justify-content:space-between;gap:26px;min-width:0;padding:min(7.4vh,64px) var(--pad) 40px}
+.purse h2{font-size:min(4.6vw,8.8vh);font-size:min(4.6vw,8.8svh)}
+.purse .lead{max-width:25em;margin-top:18px}
+.cap{font-size:20px;font-weight:500;letter-spacing:-.03em;line-height:1.5}
+.won{font-size:min(10.2vw,19vh);font-size:min(10.2vw,19svh);font-weight:800;letter-spacing:-.07em;line-height:1.1;margin:0 0 6px -.055em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cap .ex{margin-left:.5em;font-weight:700}
+.purse .note{margin-top:14px;font-size:16px;font-weight:500;letter-spacing:-.03em;line-height:1.5}
+.tax{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:22px;padding-top:12px;border-top:1px solid #0a0a0a}
+.tax b{font-size:min(4vw,7.6vh);font-size:min(4vw,7.6svh);font-weight:300;letter-spacing:-.06em;line-height:1.15;white-space:nowrap}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.due button{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;min-height:68px;padding:0 20px;background:#fff;color:#0a0a0a;font-size:22px;letter-spacing:-.045em;white-space:nowrap;box-shadow:inset 0 0 0 2px #0a0a0a;transition:background .25s,color .25s}
+.due button b{font-weight:300}
+.due button span{font-weight:800}
+.due button[aria-pressed=true]{background:#0a0a0a;color:#fff}
+@media (hover:hover){.due button:not([aria-pressed=true]):hover{background:#0a0a0a;color:#fff}}
+.purse .set{position:relative;overflow:hidden;container-type:size;background:#b7aea1}
+.purse .set .in{--W:max(100cqw,calc(100cqh*.9278));position:absolute;left:calc((100cqw - var(--W))*.5);top:calc((100cqh - var(--W)/.9278)*.3);width:var(--W);height:calc(var(--W)/.9278)}
+.purse .set .coin{inset:auto;left:var(--x);top:var(--y);width:var(--w);height:var(--h);opacity:0;-webkit-mask:radial-gradient(closest-side,#000 82%,transparent);mask:radial-gradient(closest-side,#000 82%,transparent)}
+.purse[data-n="1"] .c1,.purse[data-n="2"] .c2{opacity:1}
+#yuzu .talk{--tx:31%;--ty:25.5%;--o:.84;rotate:-2.2deg}
+#yuzu .talk .l{display:block}
+
+/* 편지 두 통을 크게 펼친다. 첫 편지는 책상 위의 자리에서 날아온다 */
+.mailbox{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;color:#fff;overflow:auto;overscroll-behavior:contain}
+.mailbox::backdrop{background:rgba(10,10,10,.92)}
+.mailbox[open]{animation:mb .3s}
+.mailbox::backdrop{animation:mb .3s}
+@keyframes mb{from{opacity:0}}
+.mailbox .in{display:grid;grid-template:auto auto auto/repeat(2,minmax(0,1fr));grid-auto-flow:column;gap:0 48px;align-content:center;max-width:1180px;min-height:100%;margin:0 auto;padding:84px var(--pad) 40px}
+.mailbox .came{align-self:end;padding-bottom:22px;font-size:20px;letter-spacing:-.03em;line-height:1.55;text-wrap:pretty}
+.mailbox .came b{display:block;font-weight:800}
+.mailbox article{display:flex;flex-direction:column;min-height:min(62vh,560px);padding:40px 42px 34px;background:#fff;color:#0a0a0a;transform-origin:0 0}
+.mailbox article h3{font-size:34px;font-weight:300;letter-spacing:-.055em;line-height:1.25}
+.mailbox article h3 b{font-weight:800}
+.mailbox article p{margin-top:20px;font-size:21px;letter-spacing:-.035em;line-height:1.65;text-wrap:pretty}
+.mailbox article .amt{margin-top:14px;font-size:min(5.4vw,76px);font-weight:800;letter-spacing:-.065em;line-height:1.15}
+.mailbox article .amt+p{margin-top:12px}
+.mailbox .sig{display:flex;align-items:center;gap:10px;margin-top:auto!important;padding-top:26px;font-weight:700}
+.mailbox .sig svg{width:22px;height:22px}
+.mailbox .note{grid-area:3/1/auto/-1;padding-top:22px;font-size:17px;letter-spacing:-.02em;line-height:1.6}
+.mailbox .x{position:fixed;z-index:2;top:18px;right:calc(var(--pad) - 14px);width:52px;height:52px;background:#0a0a0a;color:#fff}
+.mailbox .x::before,.mailbox .x::after{content:'';position:absolute;left:13px;right:13px;top:25px;height:2px;background:currentColor;transform:rotate(45deg)}
+.mailbox .x::after{transform:rotate(-45deg)}
+
+/* 3. 준비하고 있는 것: 작은 방 사진을 누르면 같은 자리에서 방과 옷이 갈아입혀지고, 아래 선반에는 새 기능 다섯이 놓인다 */
+.next{background:#fff;color:#0a0a0a}
+.next .say{display:flex;justify-content:space-between;align-items:flex-end;gap:20px 48px;padding:min(5vh,44px) var(--pad) 24px}
+.next .ttl{font-size:min(4.7vw,9.2vh);font-size:min(4.7vw,9.2svh)}
+.next .ttl span{display:inline}
+.next .own{align-items:center;padding:26px var(--pad)}
+.next .own h3{font-size:min(3vw,6svh);font-weight:800;letter-spacing:-.06em;line-height:1.2;word-break:keep-all}
+.doors3{display:flex;flex:none;gap:12px}
+.doors3 button{position:relative;width:176px;height:140px;overflow:hidden;color:#0a0a0a}
+.doors3 img{position:absolute;inset:0 0 34px;width:100%;height:calc(100% - 34px);object-fit:cover}
+.doors3 span{position:absolute;left:0;right:0;bottom:0;height:34px;display:grid;place-items:center;background:#fff;font-size:15px;font-weight:700;letter-spacing:-.035em}
+.doors3 button::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 1px #0a0a0a}
+.doors3 [aria-pressed=true]::after{box-shadow:inset 0 0 0 3px #0a0a0a}
+.doors3 [aria-pressed=true] span{background:#0a0a0a;color:#fff}
+@media (hover:hover){.doors3 button:hover::after{box-shadow:inset 0 0 0 3px #0a0a0a}}
+.rooms{position:relative;height:min(100vw/1.86,max(var(--room) - 192px,100vw/2.4));overflow:hidden;background:#b7aea1}
+.rooms picture{position:absolute;inset:0;opacity:0;transition:opacity .6s}
+.rooms picture.on{opacity:1;z-index:1}
+.rooms img{width:100%;height:100%;object-fit:cover;object-position:50% 86%}
+.shelf{position:relative;background:#a89a89;color:#0a0a0a}
+.plank{display:block;width:100%;height:auto}
+.soon{list-style:none;margin:0;padding:0}
+.soon li{position:absolute;left:var(--x);top:68.5%;width:15.6%}
+.soon li>img{display:none}
+.soon h3{font-size:clamp(17px,1.74vw,34px);font-weight:800;letter-spacing:-.05em;line-height:1.3}
+.soon p{margin-top:.35em;font-size:clamp(14px,1.18vw,23px);font-weight:500;letter-spacing:-.025em;line-height:1.5;word-break:keep-all;text-wrap:balance}
+
+/* 차례 띠가 붙은 뒤의 높이: 이 쪽의 다른 구역도 띠를 뺀 화면에 맞춘다 */
+.show{height:calc(100vh - var(--bar) - var(--nav));height:calc(100svh - var(--bar) - var(--nav))}
+.mine,.care{min-height:max(100vh - var(--nav),640px);min-height:max(100svh - var(--nav),640px)}
+
+/* 가로로 넓고 낮은 화면 */
+@media (max-height:780px) and (min-width:1001px) and (orientation:landscape){
+  .mailbox .in{padding:56px var(--pad) 24px}
+  .mailbox .came{padding-bottom:16px;font-size:18px}
+  .mailbox article{min-height:0;padding:26px 34px 24px}
+  .mailbox article p{margin-top:14px;font-size:19px}
+  .mailbox article .amt{font-size:min(5vw,9.6svh)}
+  .mailbox .sig{padding-top:18px}
+  .mailbox .note{padding-top:14px;font-size:16px}
+  /* 말풍선이 설 자리를 비운다: 글과 단추를 위로 모은다 */
+  .team .say{padding-top:min(5.4vh,40px)}
+  .team .say>div{width:min(38vw,540px);padding-top:8px}
+  .team .lead{font-size:clamp(16px,1.35vw,19px);line-height:1.5}
+  .team .acts{margin-top:14px}
+  .team .cta{min-height:54px;font-size:20px}
+  .team .talk{font-size:25px;padding:8px 15px 7px}
+  .purse .book{gap:14px;padding:min(5vh,40px) var(--pad) 26px}
+  .purse .lead{margin-top:12px}
+  .won{font-size:min(9.6vw,16.4svh);margin-bottom:4px}
+  .tax{margin-bottom:12px;padding-top:8px}
+  .due{margin-top:6px}
+  .due button{min-height:58px}
+  .sc.night{--T:192px}
+  .sc.night .txt{padding-top:14px;padding-bottom:16px}
+  .sc.night .txt h2{font-size:min(4vw,7.6svh)}
+  .four{margin-top:12px}
+  .four>div{padding-top:8px}
+}
+
+/* 옆으로 긴 화면: 친구들 위에 남는 벽이 얇으니 제목을 한 줄로 세우고 단추는 그 오른쪽 끝, 안내는 바로 아래에 둔다 */
+@media (min-aspect-ratio:19/10) and (min-width:1181px){
+  .team{--H:max(min(var(--room),100vw/1.6),100vw/2.4)}
+  .team .say{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 32px;padding-top:min(5.4vh,44px)}
+  .team .say>div{display:contents}
+  .team .ttl{font-size:min(5vw,(var(--H)*1.034 - 31.5vw - 124px)/1.08)}
+  .team .ttl span{display:inline}
+  .team .lead{grid-area:2/1;font-size:clamp(16px,1.2vw,22px);line-height:1.5}
+  .team .acts{margin:0}
+}
+
+/* 눕힌 태블릿과 작은 화면 */
+@media (max-width:1240px) and (orientation:landscape){
+  .tale .lead,.cap{font-size:17px}
+  .cta{min-height:54px;padding:0 22px;gap:14px;font-size:19px}
+  .acts{margin-top:20px;gap:10px}
+  .talk{padding:10px 17px 9px;font-size:27px}
+  .team .talk{font-size:24px}
+  .eg{font-size:14px;bottom:24px}
+  .sc .txt .lead{margin-top:14px}
+  .paints{margin-top:20px}
+  .paints button{min-height:52px;font-size:17px;gap:8px}
+  .paints i{width:20px;height:20px}
+  .faces .serif{font-size:18px}
+  .faces .sans{font-size:17px}
+  .faces .pen{font-size:25px}
+  .due button{min-height:56px;padding:0 14px;font-size:18px;gap:8px}
+  .four{margin-top:14px}
+  .four dd{font-size:15px}
+  .doors3 button{width:128px;height:108px}
+}
+@media (max-width:1000px) and (orientation:landscape),(max-width:1180px) and (min-aspect-ratio:19/10){
+  /* 납작한 화면에서는 단체 사진 위에 글이 설 벽이 없다. 빈 벽을 잘라 내고, 글은 사진 아래의 흰 띠에 둔다 */
+  .team{height:auto;background:#fff}
+  .team .say{padding:26px var(--pad) 18px;background:#fff}
+  .team .set{position:relative;left:0;right:0;bottom:0;margin-top:-24vw}
+  .team .ttl{font-size:min(6.2vw,52px)}
+  .team .say>div{width:44vw}
+}
+@media (max-width:1000px) and (orientation:landscape){
+  .tale .lead,.cap{font-size:15px}
+  .cta{min-height:46px;padding:0 18px;font-size:17px}
+  .acts{margin-top:14px}
+  .talk,.team .talk{padding:7px 13px 6px;font-size:22px}
+  .eg{font-size:12px;bottom:22px}
+  .sc{--V:max(var(--room),100vw/2.3)}
+  .sc .txt{bottom:6%}
+  #bito .txt{bottom:10%}
+  .sc .txt h2,#bito .txt h2{font-size:min(9.6cqw,40px)}
+  .sc .txt .lead{margin-top:8px}
+  .paints{margin-top:12px;gap:6px}
+  .paints button{min-height:42px;font-size:15px}
+  .paints+.faces{margin-top:6px}
+  .faces .serif,.faces .sans{font-size:15px}
+  .faces .pen{font-size:21px}
+  .sc.below{--V:calc(100vw/2.5)}
+  .sc.below .txt h2{font-size:min(4.3vw,36px)}
+  .sc.night{--V:calc(100vw/2.44)}
+  .four{grid-template-columns:1fr 1fr;gap:12px 20px}
+  .four>div{padding-top:8px}
+  .four dt{font-size:19px}
+  .purse{height:max(var(--room),346px)}
+  .purse{height:auto;min-height:max(var(--room),346px)}
+  .purse .book{padding:14px var(--pad) 14px;gap:6px}
+  .purse h2{font-size:min(4.2vw,8svh)}
+  .purse .lead{margin-top:4px;font-size:14px;line-height:1.5}
+  .purse .cap{font-size:14px;line-height:1.4}
+  .won{font-size:min(7.6vw,14.4svh);line-height:1.06;margin-bottom:0}
+  .tax{margin-bottom:2px;padding-top:2px}
+  .tax b{font-size:min(3.2vw,6.4svh)}
+  .due{margin-top:4px}
+  .due button{min-height:44px;font-size:16px;padding:0 10px}
+  .next .say{padding:26px var(--pad) 18px}
+  .purse .note{margin-top:6px;font-size:14px}
+  .doors3 button{width:96px;height:84px}
+  .doors3 img{inset:0 0 28px;height:calc(100% - 28px)}
+  .doors3 span{height:28px;font-size:13px}
+  .rooms{height:calc(100vw/2.2)}
+  .shelf{overflow:hidden}
+  .plank{aspect-ratio:3840/930;object-fit:cover;object-position:50% 8%}
+  .soon{display:grid;grid-template-columns:repeat(5,1fr);gap:0 14px;padding:14px var(--pad) 24px;background:#fff}
+  .soon li{position:static;width:auto}
+  .soon h3{font-size:16px}
+}
+
+/* 네모에 가까운 눕힌 화면(태블릿): 옆에 글이 설 자리가 좁으니, 그림을 위에 두고 글을 아래 띠에 앉힌다 */
+@media (orientation:landscape) and (max-aspect-ratio:3/2){
+  #mongle,#moru,#bito{--T:clamp(196px,25vh,250px);--V:min(max(var(--room) - var(--T),400px),100vw/1.9);--L:0px;height:auto;padding-top:var(--V);background:#fff}
+  #moru{--L:calc(100% - var(--W))}
+  #mongle .txt,#moru .txt,#bito .txt{position:relative;left:auto;right:auto;bottom:auto;min-height:max(var(--T),var(--room) - var(--V));padding:24px var(--pad) 28px;background:#fff;container-type:normal}
+  #mongle .txt>div,#moru .txt>div,#bito .txt>div{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:min(5vw,72px)}
+  #mongle h2,#moru h2,#bito .txt h2{grid-row:1/3;font-size:min(4.3vw,60px)}
+  #moru h2{grid-row:1/4}
+  #moru .txt>div>*:not(h2){grid-column:2}
+  #moru .paints{margin-top:12px}
+  #moru .paints+.faces{margin-top:6px}
+  #moru .paints button{min-height:46px}
+  #mongle .eg,#bito .eg{bottom:auto;top:calc(var(--V) - 46px)}
+  #mongle .lead,#moru .lead,#bito .lead{align-self:end;max-width:30em;margin:0}
+  #mongle .acts,#moru .paints,#bito .acts{align-self:start;margin-top:16px}
+  #mongle>.pause,#moru>.pause,#bito>.pause{bottom:auto;top:calc(var(--V) - 58px)}
+  #yuzu .talk{--o:.78}
+  .paints button{box-shadow:inset 0 0 0 1px #0a0a0a}
+}
+
+/* 휴대폰과 세로로 세운 태블릿: 그림 한 장, 그 아래 글 */
+@media (max-width:560px),(orientation:portrait){
+  .ttl,.team .ttl{font-size:min(11.2vw,92px)}
+  .tale .lead,.cap{font-size:clamp(17px,2.4vw,25px)}
+  .talk,.team .talk{padding:9px 15px 7px;font-size:clamp(23px,4.2vw,38px)}
+  .eg{right:calc(var(--pad) + 34px);bottom:auto;top:calc(var(--V) - 37px);font-size:clamp(13px,1.9vw,17px)}
+  .acts,.team .acts,.sc.below .acts{margin-top:22px;gap:8px}
+  .cta{min-height:clamp(58px,8vw,72px);padding:0 clamp(20px,3vw,28px);font-size:clamp(19px,2.5vw,24px);gap:14px}
+  /* 글이 먼저, 그 아래에 셋씩 두 줄로 선 단체 사진 */
+  .team{display:flex;flex-direction:column-reverse;height:auto;background:#fff}
+  .team .say{display:block;padding:48px var(--pad) 34px}
+  .team .say>div{width:auto;padding-top:18px}
+  .team .set{position:relative;left:0;right:0;bottom:0;aspect-ratio:.75}
+  .door{left:var(--mx);top:var(--my);width:var(--mw);height:var(--mh)}
+  .sc,.sc.below,.sc.night{--R:1;--V:100vw;--H:100vw;--L:0px!important;height:auto;padding-top:var(--V);background:#fff}
+  .sc.below{--R:.8;--V:125vw;--H:125vw}
+  .sc .txt,.sc.below .txt,#mongle .txt,#moru .txt,#bito .txt{position:relative;inset:auto;display:block;min-height:0;padding:24px var(--pad) 48px;container-type:normal}
+  .sc .txt h2,#bito .txt h2,.sc.below .txt h2,.purse h2{font-size:min(9.6vw,80px)}
+  .sc .txt .lead,.sc.below .txt .lead,.purse .lead{margin-top:14px;max-width:30em}
+  .sc.below .txt>div{display:block}
+  .sc>.pause,.sc.below>.pause{top:calc(var(--V) - 50px);bottom:auto;right:calc(var(--pad) - 14px)}
+  .team>.pause{bottom:8px}
+  .sc.night,.sc.night .txt{background:#0a0a0a}
+  #bito{background:#fff}
+  .sc .tint{left:var(--mx)!important;top:var(--my)!important;width:var(--mw)!important;height:var(--mh)!important}
+  .tale .loop{left:var(--mx,var(--x));top:var(--my,var(--y));width:var(--mw,var(--w));height:var(--mh,var(--h))}
+  .purse .set .coin{left:var(--mx);width:var(--mw)}
+  .jar{display:none}
+  #mongle .hot{left:49%;top:34.6%;width:28%;height:34%}
+  #mongle .talk{--tx:34%;--ty:35.4%;--o:.52}
+  #moru .talk{--tx:25.6%;--ty:31.6%;--o:.44}
+  #bito .talk{--tx:52%;--ty:38.8%}
+  #noya .talk{--tx:37.5%;--ty:58.4%;translate:13px -50%;transform-origin:-13px 50%}
+  #noya .talk::after{left:-13px;top:calc(50% - 10px);width:14px;height:20px;clip-path:polygon(0 50%,100% 0,100% 100%)}
+  #solio-night .talk{--tx:60%;--ty:46.6%;--o:.4}
+  #yuzu .talk{--tx:30%;--ty:23%;--o:.6}
+  .paints{max-width:none;margin-top:20px}
+  .paints button{min-height:58px;font-size:17px;gap:8px;box-shadow:inset 0 0 0 1px #0a0a0a}
+  .faces .serif,.faces .sans{font-size:clamp(17px,2.6vw,24px)}
+  .faces .pen{font-size:clamp(25px,3.8vw,34px)}
+  .tale .lead .l{display:inline}
+  .four{grid-template-columns:1fr 1fr;gap:26px 22px;margin-top:28px}
+  .four>div{padding-top:12px}
+  .four dt{font-size:min(6vw,46px)}
+  .four dd{font-size:15px}
+  .purse{display:flex;flex-direction:column-reverse;height:auto}
+  .purse .set{height:125vw}
+  .purse .set .in{left:0;top:0;width:100%;height:100%}
+  .purse .book{gap:30px;padding:24px var(--pad) 48px}
+  .won{font-size:16.2vw;margin-bottom:8px}
+  .tax{margin-bottom:22px}
+  .tax b{font-size:9.6vw}
+  .due{gap:8px}
+  .due button{min-height:60px;padding:0 13px;font-size:18px;gap:6px}
+  .mailbox .in{display:block;padding:70px var(--pad) 40px}
+  .mailbox .came{font-size:17px;padding-bottom:16px}
+  .mailbox .in>article:nth-of-type(1){margin-bottom:44px}
+  .mailbox article{min-height:0;padding:26px 24px 24px}
+  .mailbox article h3{font-size:27px}
+  .mailbox article p{font-size:18px;margin-top:14px}
+  .mailbox article .amt{font-size:15vw}
+  .mailbox .note{font-size:15px}
+  .next .say{display:block;padding:52px var(--pad) 24px}
+  .next .ttl{font-size:min(11.2vw,92px)}
+  .next .ttl span{display:block}
+  .next .lead{margin-top:16px}
+  .next .own{padding:8px var(--pad) 24px}
+  .next .own h3{font-size:min(7.6vw,62px)}
+  .doors3{gap:8px;margin-top:22px}
+  .doors3 button{flex:1;width:auto;height:min(30vw,190px)}
+  .doors3 span{font-size:clamp(14px,2.4vw,19px)}
+  .rooms{height:auto;aspect-ratio:1.1}
+  .rooms img{object-position:44% 100%}
+  .shelf{background:none}
+  .plank{display:none}
+  .soon{padding:0 var(--pad) 40px}
+  .soon li{position:static;width:auto;display:grid;grid-template-columns:min(38vw,250px) 1fr;gap:18px;align-items:center;padding:12px 0;border-top:1px solid #0a0a0a}
+  .soon li>img{display:block;width:100%;height:auto}
+  .soon h3{font-size:min(5.4vw,40px)}
+  .soon p{font-size:clamp(15px,2.3vw,20px)}
+}
+@media (max-width:374px){.paints button{gap:6px;font-size:15px}.paints i{width:18px;height:18px}.due button{font-size:16px;padding:0 10px}.cta{font-size:17px;padding:0 16px}}
+/* 가장 좁은 휴대폰에서도 말풍선이 화면 안에 다 들어온다 */
+@media (max-width:340px){.talk,.team .talk{padding:8px 12px 6px;font-size:19px}}
+/* 화면 낭독기용 금액은 손으로 글을 골라 복사할 때 딸려 가지 않는다 */
+.q-vh[data-won]{-webkit-user-select:none;user-select:none}
+@media (prefers-reduced-motion:reduce){.js-talk .talk,.js-talk .talk.say-it{transition:none}.rooms picture,.sc .tint{transition:none}}
+
+/* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
+@media (max-width:560px),(orientation:portrait){
+  .big .ttl,.big .txt h2,.big .txt h2 span,.big .purse h2,.big .purse h2 span{white-space:normal}
+  .big .due{grid-template-columns:1fr}
+  .big #solio-trial .sum{font-size:calc(min(17.4vw,150px)*1.2/var(--tz))}
+  .big .q-what .q-sum{font-size:calc(min(24vw,190px)*1.15/var(--tz))}
+  .big .get .os{font-size:calc(17.8vw*1.15/var(--tz))}
+  .big .q-kinds{flex-wrap:wrap;justify-content:flex-start;gap:0 20px;height:auto;padding-top:8px;padding-bottom:8px}
+  .big .q-kinds .q-w8{min-height:46px}
+  .big .won{font-size:calc(16.2vw/var(--tz))}
+  .big .tax b{font-size:calc(9.6vw/var(--tz))}
+  .big .talk,.big .team .talk{font-size:calc(clamp(23px,4.2vw,38px)/var(--tz))}
+  .paints+.faces{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .big .faces button{white-space:normal;line-height:1.1}
+  #solio-trial .sum{font-size:min(17.4vw,150px)}
+  .q-what .q-sum{font-size:min(24vw,190px)}
+  .big .q-act{white-space:normal;line-height:1.25}
+  .get .os{font-size:17.8vw}
+  #solio-practice .sp-hero .sp-hero-val:not([data-tone="error"]){font-size:calc(min(14vw,100px,(100vw - 2*var(--pad))/var(--n,1)/.54)/var(--tz,1))}
+}
+/* 넓은 화면에서는 작은 글씨도 화면을 따라 자란다 */
+@media (min-width:1700px){
+  .four dd,.mailbox .note{font-size:clamp(17px,1.05vw,24px)}
+  .eg,.doors3 span{font-size:clamp(15px,.92vw,21px)}
+}
+/* 글자를 키워 둔 눕힌 휴대폰 */
+@media (max-width:1000px) and (orientation:landscape){
+  .big .cta{white-space:normal}
+  .big .tale .cta{font-size:calc(17px*1.1/var(--tz))}
+  .big .team .say{flex-wrap:wrap}
+  .big .team .say>div{width:min(100%,44vw)}
+  .big .sc.below .txt{grid-template-columns:minmax(0,1fr)}
+  .big .sc.below .txt>div{flex-wrap:wrap}
+  /* 그림 속 벽에 앉던 세 장면의 글도 그림 아래로 내려, 늘어난 만큼 길어지게 한다 */
+  .big #mongle,.big #moru,.big #bito{--V:calc(100vw/2.3);--L:0px;height:auto;padding-top:var(--V);background:#fff}
+  .big :is(#mongle,#moru,#bito) .txt{position:relative;left:auto;right:auto;bottom:auto;display:block;padding:20px var(--pad) 26px;background:#fff;container-type:normal}
+  .big :is(#mongle,#moru,#bito) .txt h2{font-size:calc(min(5.4vw,44px)*1.06/var(--tz))}
+  .big :is(#mongle,#moru,#bito) .txt .lead{max-width:none}
+  .big :is(#mongle,#bito) .eg{bottom:auto;top:calc(var(--V) - 38px)}
+  .big :is(#mongle,#moru,#bito)>.pause{bottom:auto;top:calc(var(--V) - 54px)}
+  .big #moru .paints button{box-shadow:inset 0 0 0 1px #0a0a0a}
+}
