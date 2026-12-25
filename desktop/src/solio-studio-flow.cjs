@@ -47,10 +47,11 @@ function installments(o,r){
     return {label:PARTS[length][i],rate,date,amount,left:amount-settled,...(kept==null?{}:{closed:true})};
   });
 }
-// 주문 금액을 바꾸기 바로 앞에 부른다. 이미 다 받은 회차를 그 돈으로 닫아, 금액이 올라도 끝난 계약금을 더 받으라고 하지 않는다. 마지막 회차는 달라진 돈을 받아야 하므로 닫지 않는다
+// 주문 금액을 바꾸기 바로 앞에 부른다. 이미 다 받은 회차를 그 돈으로 닫아, 금액이 올라도 끝난 계약금을 더 받으라고 하지 않는다. 마지막 회차는 달라진 돈을 받아야 하므로 닫지 않는다.
+// 금액을 많이 내려 받을 것이 없어진 회차(0원)도 닫지 않는다. 금액을 다시 올렸을 때 받지도 않은 중도금이 받은 것으로 서지 않는다
 function closed(o,r){
   const list=installments(o,r);
-  return r.plan?.map((p,i)=>i<list.length-1&&!list[i].left?{...p,amount:list[i].amount}:p);
+  return r.plan?.map((p,i)=>i<list.length-1&&list[i].amount&&!list[i].left?{...p,amount:list[i].amount}:p);
 }
 // 돈을 받기로 한 다음 날. 나눠 받기로 했으면 아직 다 받지 못한 첫 회차의 날이다
 function dueOf(o,r){

@@ -128,7 +128,7 @@ function target(today,rows,goal){
   const delivered=rows.filter(r=>r.done?.startsWith(month));
   const missing=delivered.filter(r=>r.cost==null).length;
   // 앞선 달에 건넨 것을 이달에 돌려드렸으면 이달의 이익에서 뺀다. 한 건에 남는 돈(avg)은 이달에 건넨 주문만으로 본다
-  const own=missing?null:sum(delivered,r=>r.amount-r.cost),back=sum(rows.filter(r=>!delivered.includes(r)),r=>sum(r.sold.filter(x=>x.date.startsWith(month)),x=>-x.amount));
+  const own=missing?null:sum(delivered,r=>r.amount-r.cost),back=sum(rows.filter(r=>!delivered.includes(r)),r=>sum(r.sold.filter(x=>x.date?.startsWith(month)),x=>-x.amount));
   const profit=missing?null:own-back-goal.fixed;
   const gap=profit===null?null:Math.max(0,goal.net-profit);
   const avg=delivered.length&&!missing?Math.floor(own/delivered.length):null;

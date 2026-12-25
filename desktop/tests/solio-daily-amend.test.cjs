@@ -200,6 +200,9 @@ test('돈을 돌려드리거나 주문 금액이 바뀌어도 다 받은 계약�
   assert.deepEqual(flow.installments({...o,amount:1200000},{...r,plan:shut}).map(p=>[p.amount,p.left]),[[300000,0],[360000,260000],[540000,540000]]);
   // 받은 돈보다 적은 금액으로 바뀌면 남은 회차는 0원이다. 어떤 때에도 회차의 합은 주문 금액이다
   assert.deepEqual(flow.installments({...o,amount:200000},{paid:200000,plan:shut}).map(p=>[p.amount,p.left]),[[200000,0],[0,0],[0,0]]);
+  // 그 금액을 다시 올리면 0원이던 중도금은 받은 것으로 닫히지 않고 새 금액의 30%로 다시 선다
+  const low={...o,amount:200000},again=flow.closed(low,{paid:200000,plan:shut});
+  assert.deepEqual(flow.installments({...o,amount:1200000},{paid:200000,plan:again}).map(p=>[p.amount,p.left]),[[200000,0],[360000,360000],[640000,640000]]);
   assert.equal(flow.closed(o,{paid:0}),undefined,'나눠 받지 않는 주문에는 아무것도 적지 않는다');
 });
 
