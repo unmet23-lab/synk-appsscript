@@ -336,4 +336,21 @@ function askedCount(raw,full=raw){
   return {count:null,maybe:one,counts:again?[first.n]:sure.map(h=>h.n),unclear:true};
 }
 
-module.exports={askedCount,mark,THING,SOME};
+// 양식에 답하며 붙인 번호(「1. 초코 케이크 2호 / 2. 12/30 / 3. 오후 3시」)를 뗀다. 그대로 두면 「2. 12/30」이 2월 12일이 되고, 번호까지 수로 센다.
+// 둘 넘게 차례로 이어진 번호이거나, 줄 앞의 번호 하나 뒤에 그 자체로 온전한 날짜나 시각, 수가 올 때만 번호로 본다. 「12. 30일」, 「12. 30. 3시」, 「1.5에」는 날짜라 그대로 둔다
+const DATED='(?:0?[1-9]|1[0-2])[./-](?:3[01]|[12]\\d|0?[1-9])(?![\\d./-]|\\s*(?:시|'+ANY+'))|(?:0?[1-9]|1[0-2]) ?월 ?\\d',FULL=DATED+'|\\d{1,4} ?(?:시|분|호|'+ANY+')';
+const ANSWER='(?=[^\\s\\d.,:;)~-]|'+FULL+'|\\d\\d? ?월(?!요일)|20\\d\\d|01\\d|\\d\\d?:\\d\\d|\\d{1,4}[ \\t]*(?:\\n|$))',NUMBERED=re('(?<=^|\\s)(\\d{1,2}) ?([.):-])[ \\t]*'+ANSWER),ALONE=re('^[ \\t]*(?:'+DATED+')|^[ \\t]+\\d{1,4}(?:시|호|명(?!절)|'+units([...THING,...SOME])+')','');
+function unlisted(text){
+  const all=[...text.matchAll(NUMBERED)].slice(0,80),off=new Set();
+  all.forEach((m,i)=>{
+    const run=[m],before=text.slice(0,m.index).trimEnd(),head=!before||/\n[ \t]*$/.test(text.slice(0,m.index));
+    // 「딸기 1. 초코 2. 부탁드려요」의 1과 2는 번호가 아니라 수다
+    if(!head&&!/[요다죠까][.!?~]*$|[:.!?~)]$/.test(before))return;
+    for(const next of all.slice(i+1))if(+next[1]===+run.at(-1)[1]+1&&next[2]===m[2])run.push(next);
+    if(run.length>1)run.forEach(x=>off.add(x));
+    else if(head&&ALONE.test(text.slice(m.index+m[1].length,m.index+60).replace(/^ ?[.):-]/,'')))off.add(m);
+  });
+  return [...off].sort((a,b)=>b.index-a.index).reduce((t,m)=>t.slice(0,m.index)+t.slice(m.index+m[0].length),text);
+}
+
+module.exports={askedCount,mark,THING,SOME,unlisted};
