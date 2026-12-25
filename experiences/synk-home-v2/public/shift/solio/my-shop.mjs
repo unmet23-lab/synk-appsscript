@@ -4,7 +4,7 @@
 import { ask, check, fromKey, snsFrom } from './ask.mjs?v=14dc8defa62c';
 
 const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)');
+const still = matchMedia('(prefers-reduced-motion:reduce)'), touch = matchMedia('(hover:none)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)');
 const fmt = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ','), won = (n) => `${fmt(n)}원`;
 
 // 업종마다 처음 들어 있는 값과 답장의 마지막 물음. 상품과 값은 지금 공개된 견적 계산기와 같다
@@ -20,7 +20,8 @@ const MONEY = 9999999, COUNT = 999, CODE = 'SOLIO-QUOTE-1 ';
 const kept = {};   // 업종을 바꿨다가 돌아오면 넣던 값이 그대로 있다
 const mine = $('.mine'), care = $('.care'), form = $('.q-vals', mine), box = (n) => form.elements[n];
 const S = { kind: 'cake', ...KINDS.cake };
-let touched = false, chose = false, demo = false, auto = [], shown = 43000, tick = 0, speak = 0, last = '', read = '';
+const edited = {}, byHand = (n, kind = S.kind) => (edited[kind] ||= new Set()).add(n);   // 손님이 이 구역에서 손댄 칸. 업종마다 따로 적는다
+let touched = false, chose = false, demo = false, quiet = false, first = null, auto = [], shown = 43000, tick = 0, speak = 0, last = '', read = '';
 const SEND = $('[data-sent]', mine).textContent;
 const total = () => (S.price + (S.option ? S.extra : 0)) * S.quantity;
 // 보이지 않는 글자와 짝을 잃은 글자는 받는 쪽이 거절한다. 싣기 전에 뺀다
@@ -33,6 +34,7 @@ const code = () => lineOf(plain(S.product), plain(S.option));
 const pen = document.createElement('canvas').getContext('2d');
 const wide = (text, el, weight) => { const c = getComputedStyle(el); pen.font = `${weight || c.fontWeight} 100px ${c.fontFamily}`; const g = parseFloat(c.letterSpacing) / parseFloat(c.fontSize) || 0; return pen.measureText(text).width + [...text].length * g * 100; };
 const fitRow = (input) => {
+  if (!input.closest('.q-v').clientWidth) return;   // 숨어 있는 동안에는 폭이 0이라 잴 수 없다
   const row = input.closest('.q-v'), tag = $('.q-fact', row), c = getComputedStyle(row), lines = input.tagName === 'TEXTAREA';
   row.style.setProperty('--s', 1);
   const size = parseFloat(getComputedStyle(input).fontSize), room = row.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) - (tag ? tag.offsetWidth : 0) - parseFloat(c.columnGap || 0) - 6;
@@ -44,11 +46,24 @@ const fitRow = (input) => {
   if (input.scrollHeight > input.clientHeight * 1.5) { row.classList.add('long'); input.style.height = `${input.scrollHeight}px`; }
 };
 const sum = $('[data-sum]', mine);
-const fitSum = (text) => {
-  sum.style.fontSize = '';
+const fitSum = (text, rolls) => {
+  // 새 금액을 잠깐 넣어 재고 보이던 글로 되돌린다. 숫자가 오르내리는 동안 무엇이 지나가도 넘치지 않게 가장 넓은 숫자로 바꿔 잰다
+  const was = sum.textContent, seenAt = () => parseFloat(getComputedStyle(sum).fontSize), now = seenAt();
+  const fat = [...'0123456789'].reduce((a, d) => (wide(d, sum) > wide(a, sum) ? d : a));
+  text = text.replace(/\d/g, fat);
+  sum.style.transition = 'none'; sum.textContent = text; sum.style.fontSize = '';
   const cap = parseFloat(getComputedStyle(sum).fontSize) * (phone.matches ? 1.25 : 1.6), c = getComputedStyle(sum);
   const room = sum.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight);
   sum.style.fontSize = `${Math.min(cap, innerHeight * (phone.matches ? 1 : 0.25), room / (wide(text, sum) / 100) * 0.985).toFixed(1)}px`;
+  // 기기에서 글자를 키워 두면 위의 셈보다 넓게 그려진다. 실제로 그려진 폭을 재서 넘친 만큼 줄인다
+  const seen = document.createRange(); seen.selectNodeContents(sum); const drawn = seen.getBoundingClientRect().width;
+  if (drawn > room) sum.style.fontSize = `${(parseFloat(sum.style.fontSize) * room / drawn * 0.985).toFixed(1)}px`;
+  const size = sum.style.fontSize, next = seenAt();
+  sum.textContent = was;
+  // 작아질 때는 바로 줄인다. 천천히 줄이면 자릿수가 늘어난 숫자가 앞 크기로 지나가며 넘친다. 커질 때는 숫자가 다 바뀐 뒤에 키운다
+  if (!rolls || next <= now) return;
+  sum.style.fontSize = `${(parseFloat(size) * now / next).toFixed(1)}px`; void sum.offsetWidth;   // 글자를 키워 둔 기기는 준 크기보다 크게 그리니 비율로 되돌린다
+  sum.style.transition = 'font-size .3s .43s'; sum.style.fontSize = size;
 };
 
 // 적는 칸의 폭이 글자를 따라간다. 그래야 「원」과 단위가 숫자 바로 뒤에 붙는다
@@ -56,8 +71,8 @@ const mirror = (el) => { el.parentNode.dataset.v = el.value || (el.inputMode ===
 
 /* 답장: 금액 앞뒤가 각각 온전한 문장이라, 복사하면 그대로 보낼 수 있는 글이 된다 */
 const own = (n) => S[n] !== KINDS[S.kind][n];
-// 상품이나 가격을 고쳤나. 예시로 넣어 둔 상품과 값은 손님 가게의 것이 아니라 앱에도 상담에도 싣지 않는다
-const theirs = () => own('product') || own('price');
+// 손님이 고친 값이 있나. 예시로 넣어 둔 상품과 값, 위 체험에서 이어진 수량만으로는 앱에도 상담에도 싣지 않는다
+const theirs = () => own('product') || own('price') || [...(edited[S.kind] || [])].some(own);
 // 답장에서 굵은 글은 지금 적는 칸과 손님이 고친 칸이다. 왼쪽의 뒤집힌 줄이 답장의 어디로 들어가는지 보인다
 let here = 'product';
 const word = (t, n) => { if (!own(n) && here !== n) return t; const e = document.createElement('b'); e.textContent = t; return e; };
@@ -69,7 +84,7 @@ const say = $('[data-say]', mine);
    iPad도 Mac이라고 답하지만 여러 손가락을 받는다. 그 화면에는 주소를 복사하는 단추가 보인다 */
 const mac = /^Mac/.test(navigator.platform) && !(navigator.maxTouchPoints > 1);
 if (mac) { const go = $('[data-app]', mine); go.href = '#platform'; go.textContent = 'Mac 앱 받기'; $('p.q-app', mine).textContent = '고친 값은 Windows 앱으로만 넘어가고 Mac에선 직접 적습니다.'; }
-/* PC 앱으로 넘기는 주소. 상품이나 가격을 고친 손님은 견적 한 건을, 업종만 고른 손님은 업종만 싣는다.
+/* PC 앱으로 넘기는 주소. 값을 하나라도 고친 손님은 견적 한 건을, 업종만 고른 손님은 업종만 싣는다.
    읽는 쪽은 desktop/src/solio-launch.cjs의 solioQuote다. 칸의 차례와 꼴이 어긋나면 앱은 창만 연다 */
 const link = () => {
   if (mac) return;
@@ -80,6 +95,7 @@ const paint = (from) => {
   const to = total();
   $('[data-a]', mine).replaceChildren(row('안녕하세요.'), ' ', ...(S.option ? [row(word(S.product, 'product'), ' ', word(count(), 'quantity'), ','), ' ', row(word(S.option, 'option'), ' 포함 금액입니다.')] : [row(word(S.product, 'product'), ' ', word(count(), 'quantity'), ' 금액입니다.')]));
   $('[data-b]', mine).textContent = S.ask;
+  $('[data-won]', mine).textContent = won(to);
   for (const n of ['price', 'quantity', 'extra']) if (from !== n) box(n).value = n === 'extra' && !S.option ? '0' : fmt(S[n]);
   for (const n of ['product', 'option']) if (from !== n) box(n).value = S[n];
   for (const n of ['product', 'price', 'quantity', 'extra']) mirror(box(n));
@@ -96,7 +112,7 @@ const paint = (from) => {
   $('[data-with-what]', care).textContent = `${S.product} ${count()}`;
   $('[data-with-won]', care).textContent = `${S.option ? `${S.option} 포함 ` : ''}${won(to)}`;
   $('.q-with', care).hidden = !theirs();
-  fitSum(won(to));
+  fitSum(won(to), !still.matches && shown !== to);
   const at = shown, t0 = performance.now();
   cancelAnimationFrame(tick);
   if (still.matches || at === to) { shown = to; sum.textContent = won(to); return; }
@@ -107,15 +123,16 @@ const stop = () => { touched = true; auto.forEach(clearTimeout); if (demo) { dem
 const use = () => { stop(); if (!mine.classList.contains('used')) { mine.classList.add('used'); here = ''; } };
 const pick = (kind) => { if (touched) kept[S.kind] = { ...S }; Object.assign(S, KINDS[kind], kept[kind], { kind }); paint(); };
 for (const t of ['pointerdown', 'focusin']) form.addEventListener(t, use, { once: true, passive: true });
-form.addEventListener('pointermove', stop, { once: true, passive: true });
+// 마우스가 들어오기만 했을 때는 보이던 시연을 거두고 처음 값으로 되돌린다. 아직 손댄 것은 아니다
+form.addEventListener('pointermove', () => { quiet = true; auto.forEach(clearTimeout); if (!demo) return; demo = false; Object.assign(S, first); paint(); }, { once: true, passive: true });
 for (const t of ['pointerdown', 'focusin']) $('.q-acts', mine).addEventListener(t, stop, { once: true, passive: true });
 
 $('.q-rows', mine).addEventListener('focusin', (e) => { const f = $('input', e.target.closest('.q-v')); here = f.name; paint(e.target === f ? f.name : undefined); });
 $('.q-rows', mine).addEventListener('focusout', (e) => { if (!e.currentTarget.contains(e.relatedTarget)) { here = ''; paint(); } });
 $$('.q-kinds .q-w8', mine).forEach((x) => x.addEventListener('click', () => { use(); chose = true; pick(x.dataset.kind); }));
-$$('.q-step button', mine).forEach((x) => x.addEventListener('click', () => { use(); S.quantity = Math.min(COUNT, Math.max(1, S.quantity + Number(x.dataset.d))); paint(); }));
+$$('.q-step button', mine).forEach((x) => x.addEventListener('click', () => { use(); byHand('quantity'); S.quantity = Math.min(COUNT, Math.max(1, S.quantity + Number(x.dataset.d))); paint(); }));
 for (const n of ['product', 'option']) {
-  box(n).addEventListener('input', () => { use(); const v = box(n).value.replace(/\s+/g, ' ').trim(); if (v || n === 'option') { S[n] = v; paint(n); } else { mirror(box(n)); fitRow(box(n)); } });
+  box(n).addEventListener('input', () => { use(); byHand(n); const v = box(n).value.replace(/\s+/g, ' ').trim(); if (v || n === 'option') { S[n] = v; paint(n); } else { mirror(box(n)); fitRow(box(n)); } });
   box(n).addEventListener('blur', () => paint());
 }
 for (const n of ['price', 'quantity', 'extra']) {
@@ -125,7 +142,7 @@ for (const n of ['price', 'quantity', 'extra']) {
   el.addEventListener('focus', () => { fresh = true; el.select(); });
   el.addEventListener('click', () => { if (fresh && el.selectionStart === el.selectionEnd) el.select(); fresh = false; });
   el.addEventListener('input', () => {
-    use();
+    use(); byHand(n);
     const right = el.value.length - el.selectionStart, digits = el.value.replace(/\D/g, '');
     const v = Math.min(max, Number(digits || 0));
     el.value = digits ? fmt(v) : '';
@@ -134,7 +151,7 @@ for (const n of ['price', 'quantity', 'extra']) {
   });
   el.addEventListener('blur', () => paint());
 }
-form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } });
+form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (touch.matches) e.target.blur(); else paint(); } });   // 휴대폰은 자판을 내리고, 키보드 손님은 그 칸에 머문다
 form.addEventListener('submit', (e) => e.preventDefault());
 
 $('.q-copy', mine).addEventListener('click', async (e) => {
@@ -168,7 +185,7 @@ const back = () => {
   try {
     const d = JSON.parse(decodeURIComponent(m[1]).replace(CODE, '')), k = Object.hasOwn(KINDS, d.industry) && KINDS[d.industry];
     if (!k) return false;
-    use(); chose = true;
+    use(); chose = true; for (const n of ['quantity', 'option', 'extra']) byHand(n, d.industry);
     const option = String(d.option || '').slice(0, 60);
     Object.assign(S, { kind: d.industry }, k, { product: String(d.product || k.product).slice(0, 60), option, price: num(d.price, 0, MONEY, k.price), extra: option ? num(d.extra, 0, MONEY, k.extra) : k.extra, quantity: num(d.quantity, 1, COUNT, 1) });
     paint();
@@ -190,8 +207,8 @@ if (order) new MutationObserver(() => {
 new IntersectionObserver(([e], io) => {
   if (!e.isIntersecting) return;
   io.disconnect();
-  if (still.matches || touched) return;
-  const first = { ...S };
+  if (still.matches || touched || quiet) return;
+  first = { ...S };
   [['flower', 1500], ['photo', 3000], [null, 4500]].forEach(([k, t]) => auto.push(setTimeout(() => { if (touched) return; demo = !!k; if (k) pick(k); else { Object.assign(S, first); paint(); } }, t)));
 }, { threshold: 0.6 }).observe(mine);
 
@@ -239,7 +256,7 @@ send.addEventListener('submit', async (e) => {
   care.dispatchEvent(new CustomEvent('solio:asked', { bubbles: true }));
 });
 // 고쳐서 다시 보낸다. 동의는 그때 다시 받는다
-$('.q-again', got).addEventListener('click', () => { again = true; agree.checked = false; got.hidden = true; send.style.display = ''; mail.focus({ preventScroll: true }); });
+$('.q-again', got).addEventListener('click', () => { again = true; agree.checked = false; got.hidden = true; send.style.display = ''; for (const el of [mail, memo]) fitRow(el); mail.focus({ preventScroll: true }); });
 
 const settle = () => { paint(); for (const el of [mail, memo]) fitRow(el); };
 settle();
