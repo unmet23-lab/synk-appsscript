@@ -1083,10 +1083,13 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
       assert.ok(box && cta && box.x >= 0 && cta.x + cta.width <= 390 && box.x + box.width <= cta.x, u + ' 전환 링크와 섭외 문의가 화면 안에 나란히');
       assert.ok(box.height >= 38 && box.width >= 38, u + ' 전환 링크 누르기 크기');
       if (u === enUrl) await page.screenshot({ path: path.join(run.out, 'en-roster-mobile.png') });
-      await page.setViewportSize({ width: 360, height: 780 }); // 갤럭시 너비. 시험의 네모 로고는 좁으므로 진짜 로고 비율(1031×144)로 잰다
+      // 시험의 네모 로고는 좁으므로 진짜 로고 비율(1031×144)로 잰다
       await page.locator('.hd-logo img').evaluate(img => new Promise(done => { img.onload = img.onerror = done; img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1031" height="144"/>'); }));
-      assert.equal(await overflow(page), 0, u + ' 360px 가로 넘침');
-      assert.ok(await page.locator('.hd-cta').evaluate(e => e.getBoundingClientRect().right <= 360), u + ' 360px 섭외 문의가 화면 안에');
+      for (const [width, margin] of [[360, 0], [412, 12]]) { // 갤럭시와 픽셀에 흔한 너비
+        await page.setViewportSize({ width, height: 780 });
+        assert.equal(await overflow(page), 0, `${u} ${width}px 가로 넘침`);
+        assert.ok(await page.locator('.hd-cta').evaluate((e, w) => w - e.getBoundingClientRect().right, width) >= margin, `${u} ${width}px 섭외 문의 오른쪽 여백`);
+      }
       await page.setViewportSize(phone.viewport);
       for (const hash of ['#m-F08', '#pkg', '#all']) {
         await page.goto(u + '?m' + hash);
