@@ -1,0 +1,4 @@
+// 녹음 한 토막을 받아 끝과 처음이 이어지는 되풀이로 만든다. 크기는 고르게 맞춘다
+export async function take(url, level = .16) {
+  const ac = new (globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)(2, 48000, 48000), b = await ac.decodeAudioData(await (await fetch(url)).arrayBuffer()); const sr = b.sampleRate, cut = Math.round(sr * .06), over = Math.round(sr * 1.2), n = b.length - cut * 2 - over, out = ac.createBuffer(2, n, sr); let sum = 0; const ch = [0, 1].map((c) => { const x = b.getChannelData(Math.min(c, b.numberOfChannels - 1)), o = out.getChannelData(c); for (let i = 0; i < n; i += 1) { const k = i / over; o[i] = i < over ? x[cut + i] * Math.sin(k * Math.PI / 2) + x[cut + n + i] * Math.cos(k * Math.PI / 2) : x[cut + i]; sum += o[i] * o[i]; } return o; }); const g = level / Math.sqrt(sum / n / 2); for (const o of ch) for (let i = 0; i < n; i += 1) o[i] *= g; return out;
+}
