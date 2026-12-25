@@ -52,6 +52,13 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  let session=null,rawSession=null,owner=null,currentSessionId=null,currentAccount=null,epoch=0,closed=false,refreshing=null,pendingExchange=null,townBinding=null,townStateRevision=-1,townVerifiedAt=-Infinity,verifiedAt=-Infinity,verifiedClient=null,gameHost=null,gameLaunch=0,lifeHost=null,lifeLaunch=0,verification=0;
  let nativeIdentity=null,nativeAccountId=null,nativeGeneration=-1,signedOutGeneration=-1,nativeEvents=0,nativeReady=null,unsubscribe=null,nativeClassroom=false,nativeHomework=false,nativeTownCheck=false,nativeTownPulse=false,nativeTrail=false,hangulHost=null,hangulLaunch=0;
  const controllers=new Set();
+ // 마감이 제때보다 1초 넘게 늦게 울렸으면 창이 멈췄던 것이다(3D 장면을 준비하느라 15초까지 멈춘다, 12-26). 그사이 와 있던 답보다 마감이 먼저 울려서,
+ // 연결이 멀쩡한데도 동네에 들어간 직후의 명령이 「연결이 늦어지고 있어요」로 끝났다. 그때만 바로 끊지 않고 제때에서 12초(patience)까지 더 기다린다.
+ // 더 오래 멈췄던 창(자다 깬 기기)은 바로 끝내고, 멈추지 않은 창에서는 제때 그대로다.
+ function deadline(controller,ms,patience=12000){
+  const due=now()+ms;let timer=setTimeout(()=>{const left=due+patience-now();if(now()-due>1000&&left>0)timer=setTimeout(()=>controller.abort(),left);else controller.abort();},ms);
+  return ()=>clearTimeout(timer);
+ }
  const guard=expected=>{if(closed||expected!==epoch)throw changed();if(!native&&session&&storage.getItem(key)!==rawSession){clear();throw changed();}};
  const forgetSession=()=>{if(!native)storage.removeItem(key);};
  const clientFor=(expected,timeoutMs=null)=>native?createDesktopAccountClient({bridge,product:'world',guard:()=>guard(expected),trail:nativeTrail}):accountFactory({url:config.accountApiUrl,anonKey:config.supabasePublishableKey,product:'world',getAccessToken:()=>session?.access_token,refresh:()=>renew(expected),guard:()=>guard(expected),fetch:fetcher,...(timeoutMs?{timeoutMs}:{})});
@@ -302,7 +309,8 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
   // clear()가 끊은 것이면 guard가 계정이 바뀌었다고 답한다.
   const askTwice=(options.method||'GET')==='GET'&&(path==='bootstrap'||path.startsWith('town/'));
   for(let lateReads=0;;lateReads++){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),path==='writing'||path==='speaking'?95000:path==='me2'?30000:12000);controllers.add(controller);
+  // 한 번 더 물을 읽기의 첫 번째는 늦게 울려도 바로 다시 묻는다.
+  const controller=new AbortController(),stop=deadline(controller,path==='writing'||path==='speaking'?95000:path==='me2'?30000:12000,askTwice&&lateReads===0?0:12000);controllers.add(controller);
   try{
    if(session.expires_at<=now()+30000)await renew(expected);guard(expected);
    for(let attempt=0;attempt<2;attempt++){
@@ -317,7 +325,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    guard(expected);
    if(askTwice&&lateReads===0)continue;
    throw Object.assign(Error('연결이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.'),{code:'NETWORK_TIMEOUT'});
-  }finally{clearTimeout(timer);controllers.delete(controller);}
+  }finally{stop();controllers.delete(controller);}
   }
  }
  // 「우리 반 수업」: 학생 앱과 같은 classroom 함수다. 계정 응답이 아니라 accountId가 없고, 함수의 401(명부 없음)은 로그아웃이 아니다(classroom-client.mjs).
@@ -326,12 +334,12 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
   if(native&&!nativeClassroom)throw Object.assign(Error('PC 앱에서는 아직 수업 목록을 열 수 없어요.'),{code:'CLASSROOM_UNSUPPORTED'});
   const expected=epoch;guard(expected);if(!owner||!session)throw Object.assign(Error('SYNK ID로 로그인해 주세요.'),{code:'AUTH_REQUIRED',status:401});
   if(native){const data=await bridge.accountRequest('worldRequest',{route:'classroom'});guard(expected);return classroomReply(data);}
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);controllers.add(controller);
+  const controller=new AbortController(),stop=deadline(controller,12000);controllers.add(controller);
   try{
    if(session.expires_at<=now()+30000){await renew(expected);guard(expected);}
    return await requestClassrooms({url:classroomEndpoint(config.accountApiUrl),publishableKey:config.supabasePublishableKey,token:()=>session.access_token,
     renew:()=>renew(expected),fetch:(url,init)=>fetcher(url,{...init,signal:controller.signal}),guard:()=>guard(expected)});
-  }finally{clearTimeout(timer);controllers.delete(controller);}
+  }finally{stop();controllers.delete(controller);}
  }
  // 「이번 주 과제」: 반 연결과 같은 synk-classroom 경로(웹은 이 탭의 SYNK ID 토큰, PC 앱은 본체). 과제 경로가 아직 없는 서버나 꺼진 반 기능이면
  // 빈 목록으로 보아 칸을 숨긴다(homework-client.mjs). 응답은 다른 계정 요청처럼 accountId가 이 계정과 같아야 쓴다.
@@ -387,7 +395,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  async function pushRequest(action,body={},{keepalive=false,leaving=false,onWait=null,onSent=null}={}){
   if(native)throw Object.assign(Error('PUSH_UNSUPPORTED'),{code:'PUSH_UNSUPPORTED'});
   const expected=epoch;guard(expected);if(!owner||!session)throw Object.assign(Error('SYNK ID로 로그인해 주세요.'),{code:'AUTH_REQUIRED',status:401});
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);controllers.add(controller);
+  const controller=new AbortController(),stop=deadline(controller,12000);controllers.add(controller);
   try{
    if(session.expires_at<=now()+(keepalive?leaving?0:5000:30000)){onWait?.();await renew(expected);guard(expected);onSent?.();}
    for(let attempt=0;attempt<2;attempt++){
@@ -401,18 +409,18 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
     return data;
    }
    throw Object.assign(Error('AUTH_REQUIRED'),{code:'AUTH_REQUIRED',status:401});
-  }finally{clearTimeout(timer);controllers.delete(controller);}
+  }finally{stop();controllers.delete(controller);}
  }
  async function pushAnonymous(action,body={},{keepalive=false}={}){
   if(native||!['opened','unsubscribe'].includes(action))throw Object.assign(Error('PUSH_UNSUPPORTED'),{code:'PUSH_UNSUPPORTED'});
   // 로그인 없는 길도 12초에서 끊는다 — 멈춘 연결에 로그아웃·켜기가 묶이지 않게(10-23 화면 검수). 떠날 때(keepalive)는 끊지 않는다.
-  const controller=new AbortController(),timer=keepalive?null:setTimeout(()=>controller.abort(),12000);
+  const controller=new AbortController(),stop=keepalive?()=>{}:deadline(controller,12000);
   try{
    const response=await fetcher(pushUrl(),{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',keepalive,signal:keepalive?undefined:controller.signal,headers:pushHeaders(config.supabasePublishableKey),body:JSON.stringify({action,...body})});
    const data=await response.json();
    if(!response.ok||data?.ok!==true)throw Object.assign(Error(data?.error?.code||'PUSH_UNAVAILABLE'),{code:data?.error?.code||'PUSH_UNAVAILABLE',status:response.status});
    return data;
-  }finally{clearTimeout(timer);}
+  }finally{stop();}
  }
  async function submitHomework(input){
   if(native&&!nativeHomework)throw Object.assign(Error('PC 앱에서는 아직 과제를 낼 수 없어요.'),{code:'HOMEWORK_UNSUPPORTED'});
@@ -424,12 +432,12 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
   const captured=session,id=currentSessionId;clear();entry.cancel();storage.removeItem(key);rawSession=null;
   if(!captured)return {serverRevoked:true};
   let serverRevoked=false;
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  const controller=new AbortController(),stop=deadline(controller,12000);
   try{
    const revokeFetch=(url,options)=>fetcher(url,{...options,signal:controller.signal});
    if(id){const client=accountFactory({url:config.accountApiUrl,anonKey:config.supabasePublishableKey,product:'world',getAccessToken:()=>captured.access_token,guard:()=>{},fetch:revokeFetch});const result=await client.revokeSession(id);serverRevoked=result.refreshRevoked===true;}
    const response=await revokeFetch(new URL('/auth/v1/logout?scope=local',config.supabaseUrl).href,{method:'POST',credentials:'omit',cache:'no-store',headers:{apikey:config.supabasePublishableKey,Authorization:`Bearer ${captured.access_token}`}});serverRevoked=response.ok&&serverRevoked;
-  }catch{}finally{clearTimeout(timer);}return {serverRevoked};
+  }catch{}finally{stop();}return {serverRevoked};
  }
  return Object.freeze({mode:'account',restore,signIn,request,logout,prepareGame,prepareLifeProgress,prepareHangulProgress,prepareCafeRecord,prepareAtlasTrail,topicAnswers,readClassrooms,readHomework,submitHomework,readHomeworkKey,courseRequest,writingRequest,speakingRequest,me2Request,pushRequest,pushAnonymous,get supportsMe2(){return !native;},get supportsPush(){return !native;},get supportsWriting(){return !native;},get supportsSpeaking(){return !native;},get supportsClassroom(){return !native||nativeClassroom;},get supportsHomework(){return !native||nativeHomework;},get supportsTownCheck(){return !native||nativeTownCheck;},get supportsTownPulse(){return !native||nativeTownPulse;},identity:()=>({accountId:owner,generation:epoch}),assertActive(){guard(epoch);if(!owner)throw changed();},
   preferences(){const learning=currentAccount?.learning;return learning&&typeof learning.enabled==='boolean'&&Number.isSafeInteger(learning.revision)?{enabled:learning.enabled,revision:learning.revision}:null;},
