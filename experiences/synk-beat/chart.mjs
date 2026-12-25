@@ -19,6 +19,9 @@ export function carry(a, b) {
   return { jamo: go, left: String.fromCharCode(0xAC00 + A - (A % 28) + FINALS.indexOf(stay)), said: String.fromCharCode(0xAC00 + FIRSTS.indexOf(go) * 588 + (B % 588)) };
 }
 
+/** 네 글자가 넘는 낱말은 젤리에 두 줄로 앉힌다. 띄어쓰기가 있으면 거기서, 없으면 가운데에서 나눈다 */
+export const stack = (s) => { if (s.replace(/\s/g, '').length < 4) return s; if (s.includes(' ')) { const i = s.indexOf(' '); return `${s.slice(0, i)}\n${s.slice(i + 1)}`; } const m = Math.ceil(s.length / 2); return `${s.slice(0, m)}\n${s.slice(m)}`; };
+
 export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = [] } = {}) {
   const rand = seeded(seed), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], words = lanes === 2;
   const syl = song.notes.map(([ko, t, dur, midi, line, w], i) => ({ i, ko, t, dur, midi, line, w }));
@@ -26,10 +29,17 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   // 갈리는 자리. 약한 말이 든 자리는 한 단계 먼저 나온다
   const weakSet = new Set(weak), asks = new Map();
   for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall') asks.set(a.at[0], a); }
+  // 고를 글자에 같은 낱말의 글자가 0.18초 안으로 붙어 있으면 함께 담는다(정을|상을, 부른|부르). 고르자마자 다음 글자까지 치기는 어렵다. 두 줄은 이미 낱말을 통째로 담고, 빠른 손은 하나씩 다 친다
+  if (!words && hand !== 'fast') for (const [head, a] of [...asks]) {
+    const at = [...a.at], wrong = [...a.wrong], taken = new Set([...asks.values()].filter((x) => x !== a).flatMap((x) => x.at)), near = (i, j) => syl[i] && syl[j] && syl[i].line === syl[j].line && syl[i].w === syl[j].w && syl[j].t - syl[i].t < .18;
+    if (near(at[0] - 1, at[0]) && !taken.has(at[0] - 1)) { at.unshift(at[0] - 1); wrong.unshift(syl[at[0]].ko); } if (at.length < 3 && near(at.at(-1), at.at(-1) + 1) && !taken.has(at.at(-1) + 1)) { at.push(at.at(-1) + 1); wrong.push(syl[at.at(-1)].ko); }
+    if (at.length > a.at.length) { asks.delete(head); asks.set(at[0], { ...a, at, wrong: wrong.join('') }); }
+  }
 
   // ── 글자를 젤리로 묶는다 ──
-  // 보통 손에서 16분이 셋 넘게 잇달으면 한 낱말의 두 글자를 한 젤리에 담는다(라면|라면|치즈). 빠른 손은 하나씩 다 친다
+  // 보통 손에서 16분이 셋 넘게 잇달거나, 말하듯 0.1초보다 바짝 붙은 데가 있는 줄은 한 낱말의 두 글자를 한 젤리에 담는다(라면|라면|치즈, 반대|있습|니까). 빠른 손은 하나씩 다 친다
   const burst = syl.map(() => false); for (let i = 0, j; i < syl.length; i = j) { j = i + 1; while (j < syl.length && syl[j].line === syl[i].line && syl[j].t - syl[j - 1].t < .165) j += 1; if (j - i > 2 && hand === 'normal') burst.fill(true, i, j); }
+  if (hand === 'normal') for (let i = 1; i < syl.length; i += 1) if (syl[i].line === syl[i - 1].line && syl[i].t - syl[i - 1].t < .10) for (const s of syl) if (s.line === syl[i].line) burst[s.i] = true;
   const pads = [];
   for (let i = 0; i < syl.length;) {
     const s = syl[i], ask = asks.get(i), prev = pads.at(-1);
@@ -99,21 +109,31 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
       groups.push({ notes: [right, wrong] }); notes.push(right, wrong);
     });
   }
-  // ── 떼창: 때는 온 너비의 빈 젤리가 알려 주고, 글자는 손 밑의 젤리에 섞여 있다 ──
+  // ── 떼창: 때는 온 너비의 빈 젤리가 알려 주고, 말은 손 밑의 젤리에 섞여 있다. 낱말의 첫 박에서 말을 떠올려 고르면, 그 말의 남은 글자가 살아나 이어 치며 부른다 ──
+  // 글자마다 고르게 하면 0.2초 만에 다른 젤리를 찾아야 해서 사람 손으로는 못 친다(2026-12-25)
   const slots = lanes === 7 ? [1, 2, 4, 5] : Array.from({ length: lanes }, (_, l) => l);
-  for (const [line, list] of byLine) {
-    if (partOf[line] !== 'recall') continue;
-    const calls = []; for (const p of list) { const prev = calls.at(-1); if (prev && p.t - prev.t < .26 && prev.at.length + p.at.length <= 3) prev.at = [...prev.at, ...p.at]; else calls.push({ t: p.t, at: [...p.at] }); }
+  const called = [...byLine].filter(([line]) => partOf[line] === 'recall').map(([line, list]) => {
+    const calls = []; for (const p of list) {
+      const prev = calls.at(-1); if (!prev || (syl[p.at[0]].w !== prev.w && p.t - prev.t >= .42)) { calls.push({ t: p.t, at: [...p.at], w: syl[p.at.at(-1)].w, rest: [] }); continue; }
+      const near = prev.rest.at(-1) ?? prev; prev.w = syl[p.at.at(-1)].w; if (p.t - near.t < .2) near.at.push(...p.at); else prev.rest.push({ t: p.t, at: [...p.at] });
+    }
+    for (const c of calls) { c.all = [...c.at, ...c.rest.flatMap((r) => r.at)]; c.text = c.all.map((k, j) => (j && syl[k].w !== syl[k - 1].w ? ' ' : '') + syl[k].ko).join(''); } return [line, calls];
+  });
+  const others = [...new Set(called.flatMap(([, calls]) => calls.map((c) => c.text)))];
+  for (const [line, calls] of called) {
     for (let i = 0; i < calls.length; i += slots.length) {
-      let set = calls.slice(i, i + slots.length); const text = set.map((c) => textOf(c.at)), spare = calls.filter((c) => !set.includes(c)).map((c) => textOf(c.at)).filter((x) => !text.includes(x));
-      while (text.length < slots.length) text.push(spare.length ? spare.splice(Math.floor(rand() * spare.length), 1)[0] : '');
+      // 되풀이되는 말은 젤리 하나로 두고, 남는 자리는 그 줄의 다른 말, 다음은 다른 줄의 말로 채운다. 네 젤리가 모두 「알아요」면 아무거나 쳐도 맞는다
+      const set = calls.slice(i, i + slots.length), text = [...new Set(set.map((c) => c.text))], near = [...new Set(calls.map((c) => c.text))].filter((x) => !text.includes(x)), far = others.filter((x) => !text.includes(x) && !near.includes(x)), pick = (list) => list.splice(Math.floor(rand() * list.length), 1)[0];
+      while (text.length < slots.length) text.push(near.length ? pick(near) : far.length ? pick(far) : '');
       const order = text.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); if (order.length > 1 && order.join('|') === text.join('|')) order.reverse();
       tiles.push({ from: i ? calls[i - 1].t + .10 : calls[0].t - 1.5, to: set.at(-1).t, text: order, lanes: slots });
-      const w = (song.words ?? []).findIndex((x) => set.some((c) => c.at.some((k) => x.at?.includes(k)))), word_ = w < 0 ? null : w;
-      for (const c of set) notes.push({ t: c.t, end: c.t, lane: 0, span: lanes, text: textOf(c.at), at: c.at, line, kind: 'call', part: 'recall', shown: c.t - ahead, how: 'make', word: song.words?.findIndex((x) => c.at.some((k) => x.at?.includes(k))) ?? word_, set: tiles.length - 1 });
+      for (const c of set) {
+        const lead = { t: c.t, end: c.t, lane: 0, span: lanes, text: c.text, at: c.at, line, kind: 'call', part: 'recall', shown: c.t - ahead, how: 'make', word: (song.words ?? []).findIndex((x) => c.all.some((k) => x.at?.includes(k))), set: tiles.length - 1 }; notes.push(lead);
+        for (const r of c.rest) notes.push({ t: r.t, end: r.t, lane: 0, span: lanes, text: textOf(r.at), at: r.at, line, kind: 'tap', part: 'all', shown: r.t - ahead, how: null, word: null, lead });
+      }
     }
   }
-  notes.sort((a, b) => a.t - b.t || (a.right === false) - (b.right === false)); notes.forEach((n, k) => { n.k = k; if (n.word === -1) n.word = null; });
+  notes.sort((a, b) => a.t - b.t || (a.right === false) - (b.right === false)); notes.forEach((n, k) => { n.k = k; if (n.word === -1) n.word = null; }); for (const n of notes) if (n.lead) { n.follow = n.lead.k; delete n.lead; }
   for (const p of pads) if (p.link && p.note && p.link.pad.note) { p.note.from = p.link.pad.note.k; p.note.jamo = p.link.jamo; p.note.said = p.link.said + p.note.text.slice(1); p.link.pad.note.next = p.note.k; }
   // 문을 여는 첫 글자 앞이 비면, 그 앞 마디부터 온 길을 「꾹」 누르고 있다가 첫 글자에 터뜨린다
   for (const n of notes) if (n.kind === 'gate') { const s = syl[n.at[0] - 1], free = s ? s.t + Math.min(s.dur, .3) + .1 : 0, b = song.beats.map((t, i) => [t, i]).filter(([t]) => t > free && t < n.t - .95 && t > n.t - 2.5), bar = b.find(([, i]) => (i - song.lead) % 4 === 0) ?? b[0]; if (bar) n.charge = bar[0]; for (const h of notes) if (h.kind === 'hold' && h.t < n.t && h.end > n.charge - .18) { h.end = n.charge - .18; if (h.end - h.t < beat) { h.kind = 'tap'; h.end = h.t; } } }      // 문을 누르기 전에 손이 비어야 한다

@@ -117,13 +117,14 @@ def picture(path, x, sr, a, b, notes, beat, rough=None):
 
 
 def read_hand(path, lines):
-    """손으로 읽은 자리. 한 줄이 「<노랫말 줄 번호> <글자><마디>.<칸> …」이고, 적지 않은 줄은 기계가 고른다"""
+    """손으로 읽은 자리. 한 줄이 「<노랫말 줄 번호> <글자><마디>.<칸> …」이고, 적지 않은 줄은 기계가 고른다.
+    노래가 아니라 말로 하는 대사는 박에 맞지 않는다. 그런 글자는 반 칸(대51.9.5)으로 적거나 뒤에 ~를 붙이면(반51.8~) 격자로 당기지 않고 목소리가 솟는 때를 그대로 쓴다"""
     out = {}
     for row in open(path, encoding='utf-8') if os.path.exists(path) else []:
         row = row.split('#')[0].split()
         if not row: continue
-        li = int(row[0]); at = [re.fullmatch(r'(\D)(\d+)\.(\d+)', w) for w in row[1:]]; assert all(at) and ''.join(m[1] for m in at) == lines[li][1].replace(' ', ''), f'손으로 적은 {li}번째 줄이 노랫말과 다르다'
-        out[li] = [int(m[2]) * 16 + int(m[3]) for m in at]; assert all(b > a for a, b in zip(out[li], out[li][1:])), f'{li}번째 줄의 자리가 거꾸로 간다'
+        li = int(row[0]); at = [re.fullmatch(r'(\D)(\d+)\.(\d+(?:\.5)?)(~?)', w) for w in row[1:]]; assert all(at) and ''.join(m[1] for m in at) == lines[li][1].replace(' ', ''), f'손으로 적은 {li}번째 줄이 노랫말과 다르다'
+        out[li] = [(int(m[2]) * 16 + float(m[3]), '.' in m[3] or m[4] == '~') for m in at]; assert all(b[0] > a[0] for a, b in zip(out[li], out[li][1:])), f'{li}번째 줄의 자리가 거꾸로 간다'
     return out
 
 
@@ -131,6 +132,16 @@ def settle(t, q, g):
     """16분 자리 g의 앞뒤 55ms에서 소리가 솟는 때와 그 세기. 또렷이 솟는 데가 없으면(앞 글자에서 이어지는 홀소리) 격자 그대로 둔다"""
     a, b = np.searchsorted(t, [g - .055, g + .055]); w = q[a - 1:b + 1]; pk = np.flatnonzero((w[1:-1] > w[:-2]) & (w[1:-1] >= w[2:])) + a
     s, h = max(((float(t[j]), float(q[j])) for j in pk), key=lambda o: o[1] - .9 * ((o[0] - g) / .035) ** 2, default=(g, 0)); return (s, h) if h > .5 else (g, 0.0)
+
+
+def listen(t, v, fix, ph):
+    """앞 글자에서 이어지는 홀소리라 제 닿소리의 솟음이 없던 글자는, 여러 띠가 함께 커지는 곡선에서 60ms 안의 봉우리를 한 번 더 찾는다. 터지거나 스치는 닿소리의 앞쪽 봉우리는 홀소리가 아니라 터지는 소리라 쓰지 않는다"""
+    pk = peaks(v, .4); at = {k: s for k, (s, _) in fix.items()}
+    for k, (g, h) in fix.items():
+        if h > 0: continue
+        own = [(float(v[j]) - .5 * ((t[j] - g) / .06) ** 2, float(t[j]), float(v[j])) for j in pk if abs(t[j] - g) < .06 and (t[j] > g - .01 or KIND.get(ph[k][0], 'soft') == 'soft') and all(abs(t[j] - at[n]) > .045 for n in (k - 1, k + 1) if n in at)]
+        if own and max(own)[0] > .25: fix[k] = max(own)[1:]
+    return fix
 
 
 def learn(q, chars, lines, segs, at, ph, heads, beat, nears, tc, cue, r_, fix, quiet):
@@ -168,8 +179,8 @@ def main():
         if l.startswith('#'): continue
         if l.startswith('['): sec = l[1:-1]
         elif l: lines.append((sec, l))
-    chars = [(si, li, wi, c) for li, (si, l) in enumerate(lines) for wi, w in enumerate(l.split()) for c in w]; hand = read_hand(os.path.join(q.곡, 'hand.txt'), lines)
-    if len(hand) == len(lines): rough = [(c, float(grid_t[hand[li][sum(1 for m_ in range(k_) if chars[m_][1] == li)] + lead * 4])) for k_, (_, li, _, c) in enumerate(chars)]
+    chars = [(si, li, wi, c) for li, (si, l) in enumerate(lines) for wi, w in enumerate(l.split()) for c in w]; hand = read_hand(os.path.join(q.곡, 'hand.txt'), lines); own = [k_ - next(j for j in range(k_ + 1) if chars[j][1] == li) for k_, (_, li, _, _) in enumerate(chars)]; place = lambda g_: float(np.interp(g_ + lead * 4, np.arange(len(grid_t)), grid_t))
+    if len(hand) == len(lines): rough = [(c, place(hand[li][own[k_]][0])) for k_, (_, li, _, c) in enumerate(chars)]
     else: rough = [(w['글'], w['시작']) for w in json.load(open(q.거친, encoding='utf-8'))]
     assert [c for *_, c in chars] == [c for c, _ in rough], '정렬 결과의 글자가 노랫말과 다르다'
     t, v, loud = voice_rise(vx, sr); at = [r for _, r in rough]; cuts = json.load(open(os.path.join(q.곡, 'cuts.json'), encoding='utf-8')); segs = []; heads = set(); ph = []; k = 0
@@ -179,12 +190,14 @@ def main():
     f_, tc, z_ = spectrum(vx, sr, .012); cue = cues(tc, z_, f_, t, v); r_ = lambda s_: np.interp(s_, t, v); quiet = lambda *_: None
     fix = {}
     for k_, (_, li, _, c_) in enumerate(chars):                 # 손으로 읽은 16분 자리 둘레에서 소리가 솟는 때를 고른다
-        if li in hand: spot = hand[li][sum(1 for m_ in range(k_) if chars[m_][1] == li)]; g_ = float(grid_t[spot + lead * 4]); fix[k_] = settle(tc, cue['stop' if k_ in heads else KIND.get(ph[k_][0], 'soft')], g_)
+        if li in hand: g_ = place(hand[li][own[k_]][0]); fix[k_] = settle(tc, cue['stop' if k_ in heads else KIND.get(ph[k_][0], 'soft')], g_)
+    fix = listen(t, v, fix, ph)
     if len(fix) == len(chars): got = [fix[k_] for k_ in range(len(chars))]
     else: got = learn(q, chars, lines, segs, at, ph, heads, beat, nears, tc, cue, r_, {k_: s_ for k_, (s_, _) in fix.items()}, quiet)
     pt, pm = pitch(vx, sr); notes = []
     for k, ((s, li, wi, c), (tm, h)) in enumerate(zip(chars, got)):
-        gt, g = near(tm); notes.append({'i': k, 'ko': c, 'sec': s, 'line': li, 'word': wi, 't': round(float(tm), 4), 'grid': g - lead * 4, 'off': round(float(tm - gt), 4), 'rise': round(float(h), 2)})
+        gt, g = near(tm); free = li in hand and hand[li][own[k]][1]; gt = tm if free else gt    # 말로 하는 대사는 목소리 그대로 친다
+        notes.append({'i': k, 'ko': c, 'sec': s, 'line': li, 'word': wi, 't': round(float(tm), 4), 'grid': g - lead * 4, 'off': round(float(tm - gt), 4), 'rise': round(float(h), 2)})
     for k, n in enumerate(notes):
         nxt = notes[k + 1]['t'] if k + 1 < len(notes) else n['t'] + 2; a, b = np.searchsorted(t, [n['t'] + .04, nxt]); peak = loud[a:max(a + 8, min(b, a + 60))].max(); quiet = np.flatnonzero(loud[a:b] < peak - 22); end = t[a + quiet[0]] if len(quiet) else nxt
         n['dur'] = round(float(min(end, nxt) - n['t']), 3); w = pm[(pt > n['t'] + .02) & (pt < n['t'] + min(n['dur'], .4))]; w = w[~np.isnan(w)]; n['midi'] = round(float(np.median(w)), 1) if len(w) > 2 else None

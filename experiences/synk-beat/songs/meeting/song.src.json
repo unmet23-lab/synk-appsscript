@@ -4,7 +4,7 @@
  "app": "level",
  "grade": 4,
  "about": "SYNK LEVEL U13의 문형 넷이 후렴에 든 노래. 가사는 직접 쓰고 Suno v6.1로 불렀다(2026-12-25)",
- "end": 0,
+ "end": 150.6,
  "sections": [
   {"id": "intro", "light": 0.3},
   {"id": "talk", "light": 0.3},
@@ -19,10 +19,11 @@
   {"id": "outro", "light": 0.4}
  ],
  "talk": [
-  {"say": "meeting-1", "before": "verse1", "bar": 2, "words": ["너를", "만나고자", "한다"], "sing": {"line": 12, "bar": 3}, "en": "I mean to meet you", "mn": "Чамтай уулзах гэж байна"}
+  {"say": "meeting-3", "before": "verse1", "bar": 4.25, "words": ["조금", "떨며", "웃으며"], "sing": {"line": 15, "bar": 5.25}, "en": "Trembling a little and smiling", "mn": "Бага зэрэг чичирч, инээмсэглэн"}
  ],
  "lines": [
   {"en": "Attention, please", "mn": "Мэдэгдэл байна"},
+  {"en": "Emergency meeting, emergency meeting", "mn": "Яаралтай хурал, яаралтай хурал"},
   {"en": "Emergency meeting, emergency meeting", "mn": "Яаралтай хурал, яаралтай хурал"},
   {"en": "At midnight, inside my heart", "mn": "Шөнийн арван хоёр цагт миний сэтгэлд"},
   {"en": "an emergency meeting opens", "mn": "яаралтай хурал эхэлнэ"},
@@ -89,9 +90,24 @@
   {"id": "u13.g04", "kind": "form", "ko": "-는다", "mean": {"mn": "бичвэрт өгүүлбэр төгсгөх энгийн хэлбэр", "en": "plain sentence ending used in writing"}}
  ],
  "asks": [
-
+  {"line": 19, "find": "일정을", "ko": "정", "wrong": "상", "word": "u13.w07", "level": 1, "how": "read"},
+  {"line": 20, "find": "담당은", "ko": "당", "wrong": "임", "word": "u13.w10", "level": 2, "how": "read"},
+  {"line": 21, "find": "제안한다", "ko": "안", "wrong": "한", "word": "u13.w05", "level": 1, "how": "read"},
+  {"line": 22, "find": "좋아한다고", "ko": "한", "wrong": "하", "word": "u13.g04", "level": 2, "how": "read"},
+  {"line": 23, "find": "찬성한다", "ko": "한", "wrong": "하", "word": "u13.g04", "level": 1, "how": "read"},
+  {"line": 24, "find": "회의실에", "ko": "실", "wrong": "록", "word": "u13.w13", "level": 1, "how": "read"},
+  {"line": 25, "find": "밝아진다", "ko": "진", "wrong": "지", "word": "u13.g04", "level": 2, "how": "read"},
+  {"line": 29, "find": "만나고자", "ko": "자", "wrong": "서", "word": "u13.g01", "level": 1, "how": "hear"},
+  {"line": 30, "find": "대로", "ko": "로", "wrong": "신", "word": "u13.g02", "level": 1, "how": "hear"},
+  {"line": 31, "find": "웃으며", "ko": "며", "wrong": "면", "word": "u13.g03", "level": 1, "how": "hear"},
+  {"line": 32, "find": "부른다", "ko": "른", "wrong": "르", "word": "u13.g04", "level": 1, "how": "hear"},
+  {"line": 33, "find": "결정했다", "ko": "정", "wrong": "심", "word": "u13.w06", "level": 2, "how": "hear"}
  ],
  "recall": [
-
+  {"line": 41, "find": "만나고자", "word": "u13.g01"},
+  {"line": 42, "find": "대로", "word": "u13.g02"},
+  {"line": 43, "find": "웃으며", "word": "u13.g03"},
+  {"line": 44, "find": "부른다", "word": "u13.g04"},
+  {"line": 45, "find": "결정했다", "word": "u13.w06"}
  ]
 }

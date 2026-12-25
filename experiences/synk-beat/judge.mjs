@@ -9,6 +9,8 @@ export function createRun(chart, { width = 'normal' } = {}) {
   let head = 0, streak = 0, best = 0;
   const reach = win[2], covers = (n, lane) => lane >= n.lane && lane < n.lane + n.span;
   const settle = (k, what) => { done[k] = what; const g = notes[k].group; if (g !== undefined) for (const j of chart.groups[g].notes) done[j] ??= { type: 'gone' }; };
+  /** 떼창에서 말을 못 고르면 그 말의 남은 글자도 불리지 않는다 */
+  const lost = (n) => n.follow !== undefined && done[n.follow]?.type !== 'hit';
   /** 글자마다 잉크를 남긴다. 잘못 고른 글자는 그 글자가 옅게 찍힌다 */
   const print = (n, ink, wrong = null) => { n.at.forEach((i, j) => sung.set(i, { ink, wrong: wrong ? wrong[j] ?? null : null })); };
   const answer = (n, right, t) => { if (n.part === 'choose' || n.part === 'recall') asked.push({ word: n.word, at: n.at, right, how: n.how, ms: Math.max(0, Math.round((t - n.shown) * 1000)) }); };
@@ -17,18 +19,19 @@ export function createRun(chart, { width = 'normal' } = {}) {
   function press(lane, t, letter = null) {
     let pick = -1;
     for (let k = head; k < notes.length && notes[k].t <= t + reach; k += 1) {
-      const n = notes[k]; if (done[k] || t > n.t + reach || !covers(n, lane)) continue;
+      const n = notes[k]; if (done[k] || t > n.t + reach || !covers(n, lane) || (n.follow !== undefined && !done[n.follow])) continue;
       if (pick < 0) { pick = k; continue; }
       if (Math.abs(t - notes[pick].t) > win[1] && Math.abs(t - n.t) < Math.abs(t - notes[pick].t)) pick = k;
     }
     if (pick < 0) return { type: 'empty', lane };
+    if (lost(notes[pick])) { settle(pick, { type: 'gone' }); print(notes[pick], 0); return { type: 'empty', lane }; }
     const n = notes[pick], late = t - n.t, off = Math.abs(late), grade = off <= win[0] ? 0 : off <= win[1] ? 1 : 2;
     const right = n.part === 'recall' ? letter === n.text : n.right !== false;
     if (!right) {
       const wrong = n.part === 'recall' ? letter : n.text; settle(pick, { type: 'wrong' }); print(n, INK[2] * .7, wrong); answer(n, false, t); streak = 0;
       return { type: 'wrong', k: pick, lane, late, text: wrong };
     }
-    settle(pick, { type: 'hit', grade, late }); print(n, INK[grade]); answer(n, true, t); streak += 1; best = Math.max(best, streak);
+    settle(pick, { type: 'hit', grade, late, lane }); print(n, INK[grade]); answer(n, true, t); streak += 1; best = Math.max(best, streak);
     if (n.kind === 'hold') held.set(lane, pick);
     return { type: 'hit', k: pick, lane, grade, late, streak };
   }
@@ -44,6 +47,7 @@ export function createRun(chart, { width = 'normal' } = {}) {
     for (let k = head; k < notes.length && notes[k].t < t - reach; k += 1) {
       if (done[k]) continue;
       const n = notes[k], g = n.group; if (n.right === false && g !== undefined) { const mate = chart.groups[g].notes.find((j) => notes[j].right !== false); if (!done[mate]) continue; }
+      if (lost(n)) { settle(k, { type: 'gone' }); print(n, 0); continue; }
       settle(k, { type: 'miss' }); print(n, 0); answer(n, false, t); streak = 0; out.push({ type: 'miss', k, lane: n.lane });
     }
     while (head < notes.length && done[head]) head += 1;
