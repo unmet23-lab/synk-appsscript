@@ -1,7 +1,7 @@
 {
  "tool": "prompts",
  "path": "/prompts/",
- "builtAt": "2026-12-24T06:42:09.892Z",
+ "builtAt": "2026-12-25T13:45:02.301Z",
  "items": [
   "clerk-lip-check",
   "spring-title-timing",
@@ -90,8 +90,8 @@
    "sha256": "efb78cd8a1102f943919cfcc112de1d9dde6b785ba62a652f17c515bd392c041"
   },
   "assets/SUIT-subset.woff2": {
-   "bytes": 182648,
-   "sha256": "2a0b414faba1184f7540726ce31b5ad9b4417ab8a6d0878bed5ba0f051c22de8"
+   "bytes": 183084,
+   "sha256": "2f0d6bc465cd70e18e87cfc14f96e9968d66051776126526a61c572c048e6a37"
   },
   "assets/synk-master-dark.svg": {
    "bytes": 39762,
@@ -102,8 +102,8 @@
    "sha256": "93fda4452fe066e2c6f5860a762ebbca53f1cddb883eb954a7b8422ed8490c22"
   },
   "index.html": {
-   "bytes": 283511,
-   "sha256": "4412dfae516ac2335ce3d8a675d24168ea962b5388a884b69ae3e35ff667707a"
+   "bytes": 284212,
+   "sha256": "dd4838ca5f5b8a1d66a3026bb3a2c4faad5458e50b8d74f9ed8bfbc909ed9fd7"
   },
   "og.png": {
    "bytes": 79549,

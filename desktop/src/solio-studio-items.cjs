@@ -47,9 +47,15 @@ const ASIDE=/["'“”‘’「」『』][^"'“”‘’「」『』\n]{0,60}["
 const ENDS='세|어|아|해|[이니]에|예|네|까|데|고|거|구|게|께|죠|지|나|래|려|줘|돼|되|와|워';
 const BARE=new RegExp(`(?:^|\\d|(?:니|었|았|했|겠)다|(?:${ENDS})요|[죠까]|[인는은던건]데|말고|(?:이|거)라|려고|[장생]님|(?:(?:\\d\\s?|요|생|내|당|평|휴)일|(?:\\d|혹|다|[한두세네섯섭덟홉열])\\s?시|\\d\\s?분|시\\s?반|날|모레|오늘|주말|아침|점심|저녁|오전|오후|이번(?:\\s?주)?|다음\\s?주)에?|(?:저|저희|이번에|크기|사이즈|호수)(?:는|은)|(?:^|[^가-힣])(?:네|넵|저|저희|그냥|그럼|일단|우선|기본|(?:제일|가장)\\s?(?:작은|큰)|(?:걸|거|것으)로|${WORD}(?:으?로|에서?|이?라서?|인데|이?여서|용으로|까지|부터|은|는)))$`);
 
-function choose(rows,said,{exact=[]}={}){
+// 모든 상품에 붙는 이름을 손님이 적었으면(「꽃다발 소 사이즈로요」, 「갈비탕(특) 하나요」) 그 이름까지 함께 맞춰 본다. 그렇게 또렷이 찾지 못하면 그 이름은 있어도 없어도 되는 말로 본다
+function choose(rows,said,opts){
+  const text=plain(said),names=rows.map(row=>plain(row.item)),every=names.length>1?(names[0].match(/[가-힣]{2,}/g)||[]).filter(w=>names.every(n=>n.includes(w))):[],called=every.filter(w=>w!=='케이크'&&text.includes(w));
+  const whole=called.length?pick(rows,said,every.filter(w=>!called.includes(w)),opts):null,part=whole?.item?null:pick(rows,said,every,opts);
+  return !part||(whole?.maybe&&!part.item&&!part.maybe&&!part.many)?whole:part;
+}
+function pick(rows,said,every,{exact=[]}={}){
   const text=plain(said),names=rows.map(row=>plain(row.item));
-  const every=names.length>1?(names[0].match(/[가-힣]{2,}/g)||[]).filter(w=>names.every(n=>n.includes(w))):[],extra=[...new Set([...(names.some(n=>/케이크|\d\s*호/.test(n))?['케이크']:[]),...every])],any=extra.join('|')||'케이크(?!.)';
+  const extra=[...new Set([...(names.some(n=>/케이크|\d\s*호/.test(n))?['케이크']:[]),...every])],any=extra.join('|')||'케이크(?!.)';
   const cut=w=>extra.includes(w)?'':w.replace(/케이크$/,'');
   const regex=w=>/^\d/.test(w)?'(?<!\\d|\\d[.,:/])'+w.replace(/[.*]/g,'\\$&').replace(/(\d)(?=[^\d\\.x×*])/,'$1\\s*')+(/[a-z]$/.test(w)?'(?![a-z\\d])':'(?!\\d)'):
     /^[a-z]/.test(w)?`(?<![a-z\\d])${w}(?![a-z\\d])`:`(?<![가-힣a-z])${w.replace(/^([대중소])형$/,'$1')}${GRADE.test(w)?SOLO:`(?=$|[^가-힣a-z]|${any}|${TAIL})`}`;
@@ -109,7 +115,7 @@ function choose(rows,said,{exact=[]}={}){
       // 잇는 말 없이 수를 붙여 이어 말하거나(「1호 하나 2호 하나요」) 크기 둘을 나란히 적은(「1호 2호 얼마예요」) 글도 둘이다
       words.some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w)+'|'+TWIN(regex(w)))))return {item:null,maybe:null,many:true};
     // 다른 상품의 낱말(「초코도 하나요」, 「2호는 얼마예요」)이 함께 있거나, 가격표에 없는 물건을 이어 말했거나, 낱말이 더 있을 뿐 똑같이 읽히는 상품(딸기 타르트 1호)이 있으면 확인을 받는다
-    const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&heard(w)))||new RegExp(me+SOME+pad+MORE).test(text),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
+    const others=goods.some(g=>g.row!==row&&g.need.some(w=>(w.length>1||GRADE.test(w)||/^[sml]$/.test(w))&&heard(w)))||new RegExp(me+SOME+pad+MORE).test(text),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
     // 모든 상품에 붙는 이름(「전단지」)을 규격에 바로 이어 부르지 않은 글에 모르는 말이 있으면 다른 물건일 수 있어 확인을 받는다(「명함 4,000장 단면」, 「지난번 전단지 잘 받았어요. 이번엔 명함 4,000장 단면이요」, 「전단지 가게죠? 명함 4,000장 단면이요」).
     // 떨어져 있는 이름이 왜 나왔는지는 가리지 않는다. 앞 두 글자로 줄여 부른 것(「전단」)은 그 이름이다
     const called=w=>{const name=w.slice(0,2);return mySpots.some(s=>text.slice(s.at,s.end).includes(name)||new RegExp(name+'[가-힣]{0,2}\\s*$').test(text.slice(0,s.at))||new RegExp('^\\s*'+name).test(text.slice(s.end)));};

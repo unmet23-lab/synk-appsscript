@@ -25,10 +25,10 @@ function secretSpans(value) {
   return spans;
 }
 // 가릴 자리들 — 열쇠 · 토큰 · 메일을 모두 원문에서 찾는다. 한 꼴을 먼저 바꾸면 그 자리가 다른 꼴의 일부를 잘라 나머지가 남는다
-// (메일 끝의 password: 따위, r12 GA1). 알림 고침의 다듬기도 이 자리에 경로 자리를 더해 쓴다.
+// (메일 끝의 password: 따위, r12 GA1). 시스템 건강의 다듬기(tools/시스템건강.js)도 이 함수를 쓴다.
 // 메일은 끝 경계 없이 가장 길게 잡는다 — 바로 뒤에 글자(api_key= 따위)가 붙어도 놓치지 않는다(r13 GA1). 시작은 이어진 글자의 맨 앞에서만 본다 —
 // 긴 값에서도 글 길이에 비례한다(r13 GA2).
-const MASK_RANK = {'[인증값]': 4, '[계정]': 3, '<집>': 2, '<이름>': 1};
+const MASK_RANK = {'[인증값]': 2, '[계정]': 1};
 function privateSpans(value) {
   const text = String(value || ''), spans = secretSpans(text).map(([from, to]) => [from, to, '[인증값]']);
   for (const m of text.matchAll(/\b(?:sk-|ghp_|gho_|xoxb-)[A-Za-z0-9_-]+/g)) spans.push([m.index, m.index + m[0].length, '[인증값]']);
@@ -36,7 +36,7 @@ function privateSpans(value) {
   return spans;
 }
 // 찾은 자리를 ~로 지운 글에서 다시 찾기를 새 자리가 없을 때까지 되풀이한다 — 맞닿은 꼴이 단어 경계를 가려 못 찾던 꼴도 찾는다(r13 GA1).
-// ~는 단어 글자가 아니고(경계가 생긴다) UNC 앞 글자로도 치지 않는다. 여덟 번을 넘기면 글 전체를 가린다.
+// ~는 단어 글자가 아니라서 경계가 생긴다. 여덟 번을 넘기면 글 전체를 가린다.
 function collectSpans(value, finders) {
   const text = String(value || ''), spans = [], seen = new Set();
   let view = text;
@@ -58,7 +58,7 @@ function collectSpans(value, finders) {
   }
   return text ? [[0, text.length, '[인증값]']] : [];
 }
-// 겹친 자리를 하나로 합쳐 가장 센 표(열쇠 > 메일 > 집 > 이름)로 바꾼다
+// 겹친 자리를 하나로 합쳐 더 센 표(열쇠 > 메일)로 바꾼다
 function maskSpans(value, spans) {
   const text = String(value || ''), sorted = spans.filter(([from, to]) => to > from).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   let out = '', end = 0;
@@ -217,83 +217,31 @@ function suppressDraft(outbox, item, now) {
     reason:'notification_policy_attention_only_v1',suppressedAt:now.toISOString(),sendAttempted:false});
 }
 // 11-25 유호님 「너무 알림이 잦아서 10/1토막 내던지 특정 시간에 한번만 몰아서 보고해줘」: drafts wait in the outbox and one message a
-// day tells what is still open. The hour, the hold and the diagnosis are Claude's choices, not yet confirmed (README 「하루 한 번 무음 묶음」).
+// day, from the first round at or after DIGEST_HOUR_KST, tells what is still open (README 「하루 한 번 무음 묶음」).
 // One message per KST day by construction: the digest id is made from the day, and the sender's claim file lets an id out once.
 // The drafts stay in the outbox until that claim exists. A crash, a sleeping PC or a changed set of events only means that a later
 // round composes the message again from the drafts still waiting; nothing is carried over from a digest that was not sent.
-// The first round at or after DIGEST_HOUR_KST leaves diagnosis/request.json for the credit job 「알림해결」 (tools/크레딧작업/알림해결.js)
-// and waits up to DIGEST_HOLD_MS for diagnosis/<digest id>.json. Nothing is composed after DIGEST_LAST_HOUR_KST, so a round
-// cannot cross midnight between composing and sending.
+// Nothing is composed after DIGEST_LAST_HOUR_KST, so a round cannot cross midnight between composing and sending.
 const DIGEST_HOUR_KST = 9;
 const DIGEST_LAST_HOUR_KST = 23;
-const DIGEST_HOLD_MS = 120 * 60_000;
 const DIGEST_HEADING = 'SYNK · 오늘 확인할 일';
 const digestId = day => 'event-' + hash([POLICY, 'digest', day]).slice(0, 24);
-const DIAGNOSIS_STATES = new Set(['유호님 차례', '확인 필요']);
-function readDiagnosis(folder, id) {
-  let value;
-  // An unreadable diagnosis must not stop the collector; the digest then goes out without it.
-  try { value = readJSON(path.join(folder, 'diagnosis', id + '.json'), null); } catch { return null; }
-  if (!value || value.id !== id || !Array.isArray(value.items)) return null;
-  return {items: value.items.slice(0, 20).filter(x => x && typeof x.id === 'string').map(x => ({id: clean(x.id, 180), incident: clean(x['사건'], 60),
-    cause: clean(x['원인'], 200), fix: clean(x['해결'], 260), state: DIAGNOSIS_STATES.has(x['상태']) ? x['상태'] : '확인 필요'})),
-    note: clean(value.note, 240)};
-}
 // automation.py sends the first 3400 characters. The alert number at the end is reserved first; then whole items are added while
-// they fit, shortened to their title when the diagnosis does not fit, and counted as 「그 밖에」 when even the title does not.
+// they fit, shortened to their title when the detail does not fit, and counted as 「그 밖에」 when even the title does not.
 const DIGEST_LIMIT = 3300;
-// An AI fix (tools/크레딧작업/알림고침.js) is told before the items, outside their six-line cap, from its record: what the AI says about
-// before and after, kept apart from what the machine measured.
 // A notice (notice-*, 12-01: the space guard removed a stale git maintenance lock) only tells what an automation already did.
-// Like the fix rows it is told as its own line and never asked about (TOLD_ONLY).
-const TOLD_ONLY = /^(?:fix|notice)-/;
-function fixReports(folder, items) {
-  const out = new Map();
-  for (const x of items) {
-    // The stop row has no record: it is told as its own line, never as an item waiting for a diagnosis.
-    if (x.id === 'fix-stopped' || String(x.id).startsWith('notice-')) { out.set(x.id, x.title + (x.detail ? '\n  ' + x.detail : '')); continue; }
-    const rid = String(x.id).startsWith('fix-') ? String(x.id).slice(4) : '';
-    if (!/^\d{12}-[0-9a-f]{6}$/.test(rid)) continue;
-    let r = null;
-    try { r = readJSON(path.join(folder, 'fixes', rid, '기록.json'), null); } catch { r = null; }
-    if (!r || r.version !== 1) continue;
-    const n = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
-    // What the AI wrote goes out as one line without links, even if the record was written by hand.
-    const said = (v, max) => clean(String(v || '').replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim(), max);
-    if (r.상태 === '올림') {
-      const short = /^[0-9a-f]{40}$/.test(r.커밋 || '') ? r.커밋.slice(0, 8) : '';
-      const 전새 = r.전새 || {}, 후 = r.후시험 || {}, 셈 = r.셈 || {}, 검 = r.검수?.셈 || {};
-      const p01 = n(검.P0) !== null && n(검.P1) !== null ? n(검.P0) + n(검.P1) : '?';
-      // The AI's words carry 「(AI 설명)」 on their own lines; the measured line holds only counts and the commit.
-      out.set(x.id, ['AI가 고쳐 올렸어요 · ' + said(r.제목, 120),
-        '  전에는: ' + said(r.전, 160) + ' → 이제는: ' + said(r.후, 160) + ' (AI 설명)',
-        '  바꾼 것: ' + said(r.무엇, 160) + ' (AI 설명)',
-        '  잰 것: 새 시험 ' + (n(전새.시험) ?? '?') + '개가 고치기 전 ' + (n(전새.실패) ?? '?') + '개 실패, 고친 뒤 ' + (n(후.통과) ?? '?') + '/' + (n(후.시험) ?? '?') + ' 통과 · GPT 검수 P0·P1 ' + p01 + '건'
-          + (n(검.P2) ? ' · P2 ' + n(검.P2) + '건' : '') + ' · 파일 ' + (n(셈.파일) ?? '?') + '개(+' + (n(셈.더함) ?? '?') + ' −' + (n(셈.뺌) ?? '?') + ')' + (short ? ' · 커밋 ' + short : ''),
-        ...(r.바이트같음 === false ? ['  올라간 판이 검수한 판과 달라요 — 그사이 다른 커밋과 합쳐져서 알림 고침을 멈췄어요'] : []),
-        short ? '  되돌리려면 Claude 세션에 「알림 고침 ' + short + ' 되돌려」라고 말씀해 주세요.' : ''].filter(Boolean).join('\n'));
-    } else out.set(x.id, 'AI가 고쳐 보았지만 올리지 않았어요 · ' + said(r.제목, 120) + '\n  까닭: ' + said(r.까닭 || (r.상태 === '끊김' ? '도중에 끊겼어요' : '미기록'), 200));
-  }
-  return out;
-}
-function digestText({id, items, recoveries = []}, diagnosis, fixes = new Map()) {
-  // A diagnosis belongs to one incident; the same source failing anew since then is told without it.
-  const found = x => (diagnosis?.items || []).find(y => y.id === x.id && y.incident === x.incident);
-  const full = x => {
-    const y = found(x);
-    return '\n- ' + x.title + (x.detail ? '\n  ' + x.detail : '')
-      + (y ? (y.cause ? '\n  원인: ' + y.cause : '') + (y.fix ? '\n  해결: ' + y.fix : '') + (y.state === '유호님 차례' ? '\n  → 유호님 차례' : '') : '');
-  };
+// It is told before the open items, outside their six-line cap.
+const isNotice = x => /^notice-/.test(String(x.id));
+function digestText({id, items, recoveries = []}) {
+  const full = x => '\n- ' + x.title + (x.detail ? '\n  ' + x.detail : '');
   const code = id.slice(6, 14);
-  const told = items.filter(x => fixes.has(x.id)), rest = items.filter(x => !fixes.has(x.id));
+  const told = items.filter(isNotice), rest = items.filter(x => !isNotice(x));
   const tail = (recoveries.length ? '\n\n풀린 일\n' + recoveries.slice(0, 6).map(x => '- ' + x).join('\n')
       + (recoveries.length > 6 ? '\n그 밖에 ' + (recoveries.length - 6) + '건' : '') : '')
-    // The note speaks about the diagnosed items; without any of them here it would explain something else.
-    + (diagnosis ? (diagnosis.note && (!diagnosis.items.length || rest.some(found)) ? '\n\n' + diagnosis.note : '') : rest.length ? '\n\n원인 진단은 이번에 오지 않았어요.' : '')
     + '\n\n이 알림의 번호는 ' + code + '입니다. 자세한 내용은 /synk_attention ' + code + ' 로 볼 수 있습니다.\n이 알림에 「자세히」라고 답장해도 됩니다.';
   const room = DIGEST_LIMIT - tail.length - 60; // 60: the 「그 밖에 N건」 line
   let body = DIGEST_HEADING, shown = 0;
-  for (const x of told) body += '\n- ' + fixes.get(x.id);
+  for (const x of told) body += full(x);
   for (const x of rest.slice(0, 6)) {
     const line = [full(x), '\n- ' + x.title].find(text => body.length + text.length <= room);
     if (!line) break;
@@ -330,7 +278,7 @@ function settleDigest(state, outbox, now, today) {
   // The state can be older than the sender's claim (a killed collector). The claim decides.
   if (!(state.digest?.day === today && state.digest.status === 'done') && delivered(outbox, digestId(today))) settle({day: today, id: digestId(today)});
 }
-async function collect({home, root, now = new Date(), readOverview, initial = false, digestHour = null, holdMs = DIGEST_HOLD_MS}) {
+async function collect({home, root, now = new Date(), readOverview, initial = false, digestHour = null}) {
   const folder = path.join(home, 'runtime/synk-automation');
   const release = acquire(folder); if(!release) return {busy:true,notifications:[]};
   try {
@@ -411,29 +359,16 @@ async function collect({home, root, now = new Date(), readOverview, initial = fa
     const done = extra => ({first:result.first,checkedAt:now.toISOString(),policy:POLICY,coverage:overview.coverage,...extra});
     if (!bundling) return done({notifications});
     const id = digestId(today), hour = kst(now).hour, last = result.state.digest;
-    const stage = last?.day === today ? last.status : 'none';
     const hold = extra => done({notifications:[],held:notifications.length,...extra});
-    if (hour < digestHour || hour >= DIGEST_LAST_HOUR_KST || stage === 'done') return hold();
+    if (hour < digestHour || hour >= DIGEST_LAST_HOUR_KST || last?.day === today && last.status === 'done') return hold();
     const {active, healed, absorbed} = composeDigest(notifications, overview, result.state);
-    const save = (status, extra) => { result.state.digest = {day:today,id,status,...extra}; writeJSON(stateFile,result.state); };
+    const save = status => { result.state.digest = {day:today,id,status}; writeJSON(stateFile,result.state); };
     // Nothing to tell: today's round is over, and whatever comes later waits for tomorrow.
     if (!active.length && !healed.length) { save('done'); return hold({digest:true}); }
-    // AI fix reports (fix-*) and notices (notice-*) are told, never diagnosed: with only those there is nothing to wait for.
-    const asked = active.filter(x => !TOLD_ONLY.test(String(x.id)));
-    const diagnosis = asked.length ? readDiagnosis(folder, id) : null;
-    // Ask for a diagnosis once a day. After a day that ended without its message, do not wait again.
-    if (asked.length && stage === 'none' && !(last && last.status !== 'done')) {
-      const holdUntil = new Date(now.getTime() + holdMs).toISOString();
-      writeJSON(path.join(folder,'diagnosis','request.json'),{version:1,id,day:today,createdAt:now.toISOString(),holdUntil,
-        items:asked.map(x=>({id:x.id,incident:x.incident,title:x.title,detail:x.detail})),recoveries:healed.map(x=>x.title)});
-      save('waiting',{holdUntil});
-      return hold({waiting:true});
-    }
-    if (asked.length && stage === 'waiting' && !diagnosis && now.getTime() < Date.parse(last.holdUntil)) return hold({waiting:true});
     const digest = {version:2,day:today,items:active.map(x=>({id:x.id,incident:x.incident,title:x.title,detail:x.detail})),recoveries:healed.map(x=>x.title),
       healed:healed.map(x=>({id:x.id,incident:x.incident})),absorbed};
     const item = {...(active.length ? attentionNotification(active, DIGEST_HEADING) : recoveryNotification(healed)), id, digest};
-    if (active.length) item.text = digestText({id,...digest}, diagnosis, fixReports(folder, active));
+    if (active.length) item.text = digestText({id,...digest});
     // The recovery bookkeeping points at the message that actually goes out.
     for (const event of active) {
       const value = result.state.attentionAlerted[event.id];
@@ -444,7 +379,7 @@ async function collect({home, root, now = new Date(), readOverview, initial = fa
     return done({notifications:[item],digest:true});
   } finally {release();}
 }
-module.exports={secretSpans,privateSpans,maskSpans,collectSpans,STALE_LOCK_MS,DIGEST_HOUR_KST,DIGEST_LAST_HOUR_KST,DIGEST_HOLD_MS,digestId,digestText,fixReports,readDiagnosis,plan,collect,kst,clean,writeJSON,readJSON,attentionDraft,recoveryDraft,suppressDraft,attentionNotification,recoveryNotification,awakeSince,AWAKE_GAP_MS,POLICY};
+module.exports={privateSpans,maskSpans,collectSpans,STALE_LOCK_MS,DIGEST_HOUR_KST,DIGEST_LAST_HOUR_KST,digestId,digestText,plan,collect,kst,clean,writeJSON,readJSON,attentionDraft,recoveryDraft,suppressDraft,attentionNotification,recoveryNotification,awakeSince,AWAKE_GAP_MS,POLICY};
 if(require.main===module) {
   const home=process.env.HERMES_HOME || path.join(process.env.LOCALAPPDATA,'hermes');
   const {readOverview}=require('./overview.cjs');

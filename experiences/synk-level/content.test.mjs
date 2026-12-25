@@ -122,12 +122,27 @@ test('정말로 연 주만 열렸다고 하고, 여는 날이 지나면 날짜�
   for (const change of [{ week: 2 }, { state: 'soon' }, { opens: '2027-02-30' }, { opens: undefined }, { unit: 'x' }]) assert.throws(() => readWeeks(broken(change)), /weeks\.json/, JSON.stringify(change));
   assert.throws(() => readWeeks({ ...weeksRaw, weeks: weeksRaw.weeks.slice(1) }), /열두 주/);
 });
-test('시험 달력에서 고를 시험 셋이 나오고 모든 회차에 접수 날이 있다', () => {
-  const calendar = readTopikCalendar(calendarRaw), on = (now) => { const { list, pick } = choicesOf({ now, opens: courseOf(readWeeks(weeksRaw), now).from, rounds: calendar.pbt }); return { list, says: [pick, list.map((r) => [r.round, r.exam, r.fits ? r.minutes : null])] }; };
+test('시험 달력에서 고를 시험 셋이 나오고 모든 회차에 접수 날이 있다', (ctx) => {
+  const calendar = readTopikCalendar(calendarRaw), on = (now, korea = now) => { const { list, pick } = choicesOf({ now, korea, opens: courseOf(readWeeks(weeksRaw), now).from, rounds: calendar.pbt }); return { list, says: [pick, list.map((r) => [r.round, r.exam, r.fits ? r.minutes : null])] }; };
   assert.deepEqual(on('2026-12-24').says, [111, [[110, '2027-01-10', null], [111, '2027-04-11', 60], [112, '2027-05-16', 45]]], '여는 날. 1월 시험은 너무 가까워 고를 수 없다');
   const { list, says } = on('2027-01-18');
   assert.deepEqual(says, [111, [[111, '2027-04-11', 60], [112, '2027-05-16', 45], [113, '2027-07-04', 30]]]);
   for (const r of list) assert.ok(r.registerStart < r.registerEnd && r.registerEnd < r.exam, `${r.round}회`);
+  // 접수 마지막 날까지는 그 시험을 권하고, 다음 날부터는 접수할 수 있는 다음 시험을 권한다. 이미 접수한 사람은 그대로 고를 수 있다
+  assert.deepEqual(on('2027-02-01').says[0], 111);
+  assert.deepEqual(on('2027-02-02').says, [112, [[111, '2027-04-11', 75], [112, '2027-05-16', 60], [113, '2027-07-04', 45]]]);
+  for (let t = Date.UTC(2026, 11, 24); t < Date.UTC(2027, 8, 7); t += 86400000) {
+    const now = new Date(t).toISOString().slice(0, 10), { list: three, says: [pick] } = on(now), r = three.find((x) => x.round === pick);
+    assert.ok(r?.fits && r.registerEnd >= now, `${now}에 ${pick}회`);
+  }
+  // 접수는 한국 날짜로 끝난다. 시드니의 2월 2일은 한국이 아직 1일일 수 있고, 울란바토르의 2월 1일은 한국이 이미 2일일 수 있다
+  assert.deepEqual([on('2027-02-02', '2027-02-01').says[0], on('2027-02-01', '2027-02-02').says[0]], [111, 112]);
+  // 화면은 한국 날짜를 따로 주지 않는다. 그러면 지금 시각으로 센다
+  ctx.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-02-01T23:30:00+09:00') });
+  const alone = () => choicesOf({ now: '2027-02-01', opens: '2026-12-24', rounds: calendar.pbt }).pick;
+  assert.equal(alone(), 111);
+  ctx.mock.timers.setTime(Date.parse('2027-02-02T00:30:00+09:00'));
+  assert.equal(alone(), 112);
 });
 
 /** 소리 요소 흉내 */

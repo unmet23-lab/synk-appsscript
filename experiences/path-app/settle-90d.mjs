@@ -4,7 +4,8 @@ import { GUEST_OWNER, ARRIVAL_ORIGIN, isDay, addDays, daysLeft, ownerOf, cleanTe
 
 export const ARRIVAL_KEY = 'synk-path-arrival-v1';
 export const ARRIVAL_VERSION = 1;
-export const ARRIVAL_CHECKED = '2026-12-09';
+/** 열한 항목을 함께 확인한 날. 2026-12-25에 출입국관리법 제31조와 제36조, 하이코리아 공지(2026-12-24)와 체류 안내매뉴얼(2026-12-04), Study in Korea 생활 안내(건강보험, 은행), topik.go.kr(성적 유효기간)에 대 보았다. */
+export const ARRIVAL_CHECKED = '2026-12-25';
 /** 도착 첫 72시간(1~3일)에 볼 네 가지. 화면 맨 앞 묶음이고 한 번에 내 날짜에 넣을 수 있다. */
 export const FIRST72_IDS = Object.freeze(['arr-airport-sim', 'arr-emergency-stay', 'arr-school-checkin', 'arr-hikorea-book']);
 /** 표시 기준(규칙이 아니다): 이 날 수 안으로 다가오면 「곧」으로 보인다. */
@@ -14,12 +15,14 @@ export const ARRIVAL_PAST_DAYS = 365 * 2;
 export const ARRIVAL_FUTURE_DAYS = 365;
 
 const HIKOREA = { ko: '하이코리아', en: 'HiKorea', url: 'https://www.hikorea.go.kr/' };
+// 방문예약이 멈추거나 다시 열리면 이 목록에 공지가 올라온다.
+const HIKOREA_NOTICES = { ko: '하이코리아 공지사항', en: 'HiKorea notices', url: 'https://www.hikorea.go.kr/board/BoardNtcListR.pt' };
 const STUDY = { ko: 'Study in Korea', en: 'Study in Korea', url: 'https://www.studyinkorea.go.kr/' };
 const NHIS = { ko: '국민건강보험공단', en: 'National Health Insurance Service', url: 'https://www.nhis.or.kr/' };
 const TOPIK = { ko: '한국어능력시험(TOPIK)', en: 'TOPIK (Test of Proficiency in Korean)', url: 'https://www.topik.go.kr/' };
 
 // kind: legal = 법에 기한이 있는 절차, advice = 앱이 권하는 때, check = 본인 상황을 확인할 일, event = 일이 생긴 날부터 세는 의무. offset: 입국일에서 며칠 뒤(null이면 입국일로 세지 않는다).
-// 도착 첫 72시간(2026-12-09 확인). 모두 권장(advice)이고 법정 기한이 아니다.
+// 도착 첫 72시간. 모두 권장(advice)이고 법정 기한이 아니다.
 const FIRST72 = [
   { id: 'arr-airport-sim', kind: 'advice', offset: 1, title: { ko: '공항 유심(eSIM) 개통과 교통카드 준비하기', en: 'Get an airport SIM (eSIM) and transit card' },
     prep: { ko: '여권, 소액 현금이나 해외 결제 카드', en: 'Passport and cash or an international card' },
@@ -30,10 +33,10 @@ const FIRST72 = [
   { id: 'arr-school-checkin', kind: 'advice', offset: 3, title: { ko: '학교 국제처 방문과 재학증명서 발급일 확인하기', en: 'Check in with your international office' },
     prep: { ko: '여권, 표준입학허가서', en: 'Passport and Certificate of Admission' },
     note: { ko: '재학증명서는 은행 계좌와 외국인등록 신청에 필요하므로 오리엔테이션과 발급 가능 날짜를 먼저 확인하세요.', en: 'You will need an enrollment certificate for banking and residence registration, so confirm orientation and issue dates early.' }, source: STUDY },
-  { id: 'arr-hikorea-book', kind: 'advice', offset: 3, title: { ko: '하이코리아 방문예약 빈자리 먼저 확인하기', en: 'Check HiKorea visit reservation slots early' },
+  { id: 'arr-hikorea-book', kind: 'advice', offset: 3, title: { ko: '하이코리아에서 외국인등록 방문 방법 확인하기', en: 'Check HiKorea for your residence card visit' },
     prep: { ko: '여권, 체류지 주소', en: 'Passport and Korean address' },
-    note: { ko: '학기 초에는 출입국 방문예약 자리가 빨리 차요. 90일 넘게 머물 계획이라면 첫 72시간 안에 예약 가능한 날짜를 먼저 보세요.', en: 'Immigration visit slots fill quickly at the start of term. If you plan to stay over 90 days, check available dates within your first 72 hours.' }, source: HIKOREA }
-].map((m) => ({ ...m, checkedAt: '2026-12-09' }));
+    note: { ko: '2026년 12월 24일부터 아직 외국인등록을 하지 않은 사람의 하이코리아 방문예약이 잠시 멈췄어요. 가기 전에 하이코리아에서 예약이 다시 열렸는지 공지를 보고, 아직 멈춰 있으면 관할 출입국관서를 찾아 예약 없이 가서 신청하세요. 90일 넘게 머물 계획이라면 입국한 날부터 90일 안에 외국인등록을 신청해야 해요.', en: 'On December 24, 2026, HiKorea paused visit booking for people who do not have a residence card yet. Before you go, check HiKorea notices to see if booking is open again, and if it is still paused, find your local immigration office and apply without a booking. If you plan to stay for more than 90 days, you must apply for a residence card within 90 days of arrival.' }, source: HIKOREA_NOTICES }
+].map((m) => ({ ...m, checkedAt: ARRIVAL_CHECKED }));
 const deepFreeze = (v) => { if (v && typeof v === 'object') { Object.values(v).forEach(deepFreeze); Object.freeze(v); } return v; };
 export const ARRIVAL_MILESTONES = deepFreeze([...FIRST72, ...[
   { id: 'sim-bank-prep', kind: 'advice', offset: 7, title: { ko: '유심 개통과 사는 곳 서류 챙기기', en: 'Get a SIM and proof of address' },
@@ -47,7 +50,7 @@ export const ARRIVAL_MILESTONES = deepFreeze([...FIRST72, ...[
     note: { ko: '처음에는 이체 한도가 낮을 수 있어요. 외국인등록증이 나오면 은행에 한도 해제 조건을 물어보세요.', en: 'Your transfer limit may be low at first. Once you have your residence card, ask the bank how to raise it.' }, source: STUDY },
   { id: 'arc-apply', kind: 'legal', offset: 90, title: { ko: '외국인등록증 신청하기 (90일 넘게 머물 때)', en: 'Apply for a residence card (stays over 90 days)' },
     prep: { ko: '여권, 사진, 신청서, 재학증명서, 사는 곳 서류', en: 'Passport, photo, application form, enrollment certificate and proof of address' },
-    note: { ko: '90일을 넘게 머문다면 입국일부터 90일 안에 신청해야 해요(출입국관리법 제31조). 다만 입국 뒤 체류자격 변경·부여 허가를 받아 90일을 넘겨 머무는 경우는 허가를 받는 때 등록해요. 90일 이하로 머물면 대상이 아니에요. 방문예약 자리가 늦게 날 수 있으니 하이코리아에서 먼저 예약하세요.', en: 'If you stay over 90 days, apply within 90 days of entry (Immigration Act Art. 31). If you receive permission to change or be granted a stay status over 90 days after entry, register when that permission is granted. Stays of 90 days or less do not require it. Visit slots can fill up, so book early on HiKorea.' }, source: HIKOREA },
+    note: { ko: '90일을 넘게 머문다면 입국일부터 90일 안에 신청해야 해요(출입국관리법 제31조). 다만 입국 뒤 체류자격 변경·부여 허가를 받아 90일을 넘겨 머무는 경우는 허가를 받는 때 등록해요. 90일 이하로 머물면 대상이 아니에요. 2026년 12월 24일부터 아직 외국인등록을 하지 않은 사람의 하이코리아 방문예약이 잠시 멈췄어요. 가기 전에 하이코리아 공지에서 예약이 다시 열렸는지 확인하고, 아직 멈춰 있으면 예약 없이 관할 출입국관서에 가서 신청하세요.', en: 'If you stay over 90 days, apply within 90 days of entry (Immigration Act Art. 31). If you receive permission to change or be granted a stay status over 90 days after entry, register when that permission is granted. Stays of 90 days or less do not require it. On December 24, 2026, HiKorea paused visit booking for people who do not have a residence card yet. Check HiKorea notices before you go, and if booking is still paused, go to your local immigration office without a booking to apply.' }, source: HIKOREA_NOTICES },
   { id: 'nhis-check', kind: 'check', offset: null, refMonths: 6, title: { ko: '국민건강보험 가입 확인하기', en: 'Check your health insurance enrollment' },
     prep: { ko: '외국인등록증, 공단에서 온 안내문', en: 'Residence card and any notice from the NHIS' },
     note: { ko: '처음 입국한 유학(D-2)과 초·중·고 유학(D-4-3)은 외국인등록일부터 따로 신청하지 않아도 자동으로 가입돼요. 어학연수(D-4) 등 그 밖의 장기체류는 입국 뒤 6개월이 지나면 가입돼요. 내 경우는 공단에서 확인하세요.', en: 'On first entry, degree students (D-2) and school students (D-4-3) are enrolled automatically from their residence card registration date, with no separate application. Language study (D-4) and other long stays are enrolled after six months. Confirm your own case with the NHIS.' }, source: NHIS },
@@ -57,7 +60,7 @@ export const ARRIVAL_MILESTONES = deepFreeze([...FIRST72, ...[
   { id: 'topik-validity', kind: 'check', offset: null, title: { ko: '한국어능력시험(TOPIK) 성적 유효기간 확인하기', en: 'Check your TOPIK (Korean test) score validity' },
     prep: { ko: '성적증명서의 발표일과 유효기간', en: 'Result date and validity on your score report' },
     note: { ko: '성적은 발표일부터 2년 동안 유효해요. 졸업과 비자에 쓸 때까지 남는지 보세요.', en: 'Scores are valid for two years from the result date. Check that yours lasts until graduation or your visa application.' }, source: TOPIK }
-].map((m) => ({ ...m, checkedAt: '2026-12-04' }))]);
+].map((m) => ({ ...m, checkedAt: ARRIVAL_CHECKED }))]);
 const IDS = ARRIVAL_MILESTONES.map((m) => m.id);
 
 /** 화면의 묶음 넷(보이는 순서). */

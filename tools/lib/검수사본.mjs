@@ -69,20 +69,24 @@ const 표식 = (자리) => path.join(자리, '.git', 'synk-review.json'), 버림
 const 원본들 = (자리) => { try { return JSON.parse(fs.readFileSync(표식(자리), 'utf8')).뿌리들; } catch { return null; } };
 export const 우리사본인가 = (자리) => 버림꼴.test(자리) || Boolean(원본들(자리));
 
-/** 그 파일이 든 앱의 뿌리. package.json이 있는 가장 가까운 폴더이고, 없으면 저장소의 큰 갈래다. */
+/** 그 파일이 든 앱의 뿌리. package.json이 있는 가장 가까운 폴더이고, 없으면 저장소의 큰 갈래다.
+ * 문서 더미는 통째로 펴면 4GB가 넘으므로, 얕은 자리의 글은 그 폴더 바로 아래 파일만 꺼낸다(끝에 별표). */
 export function 앱뿌리(뿌리들, 파일) {
   for (let d = path.posix.dirname(파일); d !== '.'; d = path.posix.dirname(d)) if (뿌리들.some((r) => fs.existsSync(path.join(r, d, 'package.json')))) return d;
   const 토막 = 파일.split('/').slice(0, -1);
+  if (토막[0] === 'docs' && 토막.length < 3 && /\.(?:md|txt|csv|jsonl?)$/i.test(파일)) return `${토막.join('/')}/*`;
   return 토막.slice(0, 토막[0] === 'docs' ? 3 : 토막[0] === 'experiences' ? 2 : 1).join('/');
 }
 
 const 꺼냄파일 = (자리) => path.join(자리, '.git', 'info', 'sparse-checkout');
-const 무늬 = (폴더) => `/${폴더.replace(/[[\]*?!\\#]/g, '\\$&')}/`;
+const 바로아래만 = (폴더) => 폴더.endsWith('/*');
+const 무늬 = (폴더) => { const 글 = 폴더.replace(/\/\*$/, '').replace(/[[\]*?!\\#]/g, '\\$&'); return 바로아래만(폴더) ? `/${글}/*\n!/${글}/*/` : `/${글}/`; };
 /** 사본에 꺼내 둔 폴더. 검수자가 더 꺼낸 것까지 들어 있어, 나중에 사본을 다시 열 때 그대로 쓴다. */
-export const 꺼낸폴더 = (자리) => fs.readFileSync(꺼냄파일(자리), 'utf8').split('\n').filter((l) => /^\/.+\/$/.test(l) && l !== '/*/').map((l) => l.slice(1, -1).replace(/\\(.)/g, '$1'));
+export const 꺼낸폴더 = (자리) => fs.readFileSync(꺼냄파일(자리), 'utf8').split('\n').filter((l) => /^\/.+\/\*?$/.test(l) && l !== '/*/').map((l) => l.slice(1).replace(/\/$/, '').replace(/\\(.)/g, '$1'));
 function 꺼내기(자리, 폴더들) {
   fs.mkdirSync(path.dirname(꺼냄파일(자리)), { recursive: true });
-  fs.writeFileSync(꺼냄파일(자리), `${['/*', '!/*/', ...폴더들.map(무늬)].join('\n')}\n`);
+  const 차례 = [...폴더들].sort((a, b) => 바로아래만(b) - 바로아래만(a) || a.length - b.length); // 뒤에 적은 것이 이긴다. 안쪽을 빼는 줄이 먼저, 얕은 것부터
+  fs.writeFileSync(꺼냄파일(자리), `${['/*', '!/*/', ...차례.map(무늬)].join('\n')}\n`);
 }
 /** 아직 안 꺼낸 폴더만 지금 판으로 들인다. */
 function 들이기(자리, 폴더들) {

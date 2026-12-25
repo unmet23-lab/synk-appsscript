@@ -7,12 +7,20 @@ import { sentencesOf } from './lib/write.mjs';
 const { scenes } = JSON.parse(fs.readFileSync(new URL('./content/teacher/asks.json', import.meta.url), 'utf8'));
 const hash = { teacher: 'T', essay: 'E' }, scene = scenes[0];
 const ok = (data) => ({ status: 200, data: { ok: true, accountId: 'A', ...data } });
-/** 답을 차례로 준다. 함수면 불러서, Error면 던진다 */
+/** 답을 차례로 준다. 함수면 불러서, Error면 던진다. 401이면 로그인도 끝난다. login()은 새 로그인이다 */
 function make(replies, more = {}) {
   const sent = [];
-  let n = 0;
-  const post = async (where, body, { signal }) => { sent.push({ where, ...body }); const r = replies.shift(); if (r instanceof Error) throw r; return typeof r === 'function' ? r(body, signal) : r; };
-  return { sent, t: createTeacher({ post, hash, scenes, uuid: () => `id${++n}`, ...more }) };
+  let n = 0, count = 1, seat = 1;
+  const post = async (where, body, { signal }) => {
+    sent.push({ where, ...body });
+    const mine = seat, next = replies.shift();
+    if (next instanceof Error) throw next;
+    const r = await (typeof next === 'function' ? next(body, signal) : next);
+    if (r?.status === 401 && seat === mine) seat = 0;
+    return r;
+  };
+  post.seat = () => seat;
+  return { sent, login: () => { seat = count += 1; }, t: createTeacher({ post, hash, scenes, uuid: () => `id${++n}`, ...more }) };
 }
 const next = (id) => ok({ status: 'ok', ask_id: id, say: `그렇군요. ${id}`, say_easy: id, fixes: [] });
 
@@ -27,6 +35,8 @@ test('열렸는지: 지문이 같고 남은 횟수가 있어야 열린 것이고
   assert.deepEqual(await m.t.open(), { fix: true, talk: false, essay: false });
   await m.t.open();
   assert.equal(m.sent.length, 4);
+  const half = make([new Error('끊김'), w(true), st(all, { fix: 1, talk: 5 }), w(true)]);
+  assert.deepEqual([await half.t.open(), await half.t.open()], [{ fix: false, talk: false, essay: true }, { fix: true, talk: true, essay: true }], '한 곳만 못 물었으면 다시 묻는다');
   assert.deepEqual(await createTeacher({ hash, scenes }).open(), { fix: false, talk: false, essay: false });
 });
 
@@ -110,54 +120,67 @@ test('서버가 보여 주지 못한 고침의 수를 그대로 넘긴다. 고�
   assert.deepEqual(end, { way: 'ok', end: true, say: '고마워요.', fixes: [], more: 1 });
 });
 
-test('지금 로그인한 계정의 답만 보여 준다. 계정이 없거나 다른 답은 버리고, 열렸는지 다시 묻는다', async () => {
+test('누구의 답인지 모르면 버리고, 열려 있는지부터 다시 묻는다', async () => {
   const st = (accountId, w = accountId) => [ok({ accountId, open: { fix: true, talk: true }, left: { fix: 2, talk: 5 }, content_hash: 'T' }), ok({ accountId: w, enabled: true, bankHash: 'E' })];
-  const fixed = (accountId) => ok({ accountId, status: 'ok', covers: [], fixes: [] }), closed = { way: 'own', why: 'account' }, none = { fix: false, talk: false, essay: false };
+  const fixed = (accountId) => ok({ accountId, status: 'ok', covers: [], fixes: [] }), closed = { way: 'own', why: 'account' }, all = { fix: true, talk: true, essay: true }, none = { fix: false, talk: false, essay: false };
   for (const accountId of [undefined, null, '', 7]) { const { t } = make([fixed(accountId)]); assert.deepEqual([await t.fixer('u13-3')(['글']), t.account()], [closed, null]); }
-  // 앞사람이 보낸 글의 답이 다음 사람이 로그인한 뒤에 온다
-  let late; const m = make([...st('A'), () => new Promise((yes) => { late = yes; }), ...st('B')]), send = m.t.fixer('u13-3');
-  await m.t.open();
-  const before = send(['앞사람 글']);
-  await m.t.open({ fresh: true });
-  late(fixed('A'));
-  assert.deepEqual(await before, closed);
-  // 화면이 새로 묻기 전에 계정이 바뀐 답이 오면 그 답도 버리고, 다음에 다시 물어 새 계정으로 잇는다
-  const n = make([...st('A'), fixed('B'), ...st('B'), fixed('B'), ok({ accountId: 'A', status: 'ok', feedback: { kind: 'essay' } })]);
+  // 한 로그인의 답인데 서버가 앞과 다른 계정이라고 한다
+  const n = make([...st('A'), fixed('B'), fixed(undefined), fixed('B'), ...st('A'), fixed('A')]);
   await n.t.open();
-  assert.deepEqual(await n.t.fixer('u13-3')(['글']), closed);
-  assert.equal(n.t.account(), 'B');
-  assert.deepEqual(await n.t.open(), { fix: true, talk: true, essay: true });
-  assert.equal((await n.t.fixer('u13-3')(['글'])).way, 'ok');
-  assert.deepEqual(await n.t.essay('w53-level-orders', '글'), closed);
-  // 두 함수가 서로 다른 계정이라고 하면 묻는 사이에 바뀐 것이라 열지 않는다
-  assert.deepEqual(await make(st('A', 'B')).t.open(), none);
+  for (let i = 0; i < 3; i += 1) assert.deepEqual([await n.t.fixer('u13-3')(['글']), n.t.account()], [closed, 'A'], '한 로그인의 계정은 처음 안 계정이다');
+  assert.deepEqual([await n.t.open(), n.t.account(), (await n.t.fixer('u13-3')(['글'])).way], [all, 'A', 'ok']);
+  assert.deepEqual(await make(st('A', 'B')).t.open(), none, '두 함수가 서로 다른 계정이라고 한다');
 });
 
-test('로그인이 끝난 것을 알면 계정을 잊는다. 앞 로그인의 늦은 답은 새 계정을 지우거나 되돌리지 않는다', async () => {
+test('로그인이 끝나거나 바뀌면 계정을 잊고, 앞 로그인으로 보낸 것의 답은 언제 와도 쓰지 않는다', async () => {
   const gone = { status: 401, data: null }, none = { fix: false, talk: false, essay: false }, later = () => { let come; const wait = new Promise((yes) => { come = yes; }); return [() => wait, come]; };
   const st = (accountId) => [ok({ accountId, open: { fix: true, talk: true }, left: { fix: 2, talk: 5 }, content_hash: 'T' }), ok({ accountId, enabled: true, bankHash: 'E' })];
-  const fixed = (accountId) => ok({ accountId, status: 'ok', covers: [], fixes: [] });
-  const m = make([...st('A'), gone, gone, gone, fixed('B'), st('B')[0], gone]), send = (t) => t.fixer('u13-3')(['글']);
+  const fixed = (accountId) => ok({ accountId, status: 'ok', covers: [], fixes: [] }), login = { way: 'own', why: 'login', login: true };
+  const m = make([...st('A'), gone, gone, fixed('B'), st('B')[0], gone]), send = (t) => t.fixer('u13-3')(['글']);
   await m.t.open();
   assert.deepEqual([await m.t.open({ fresh: true }), m.t.account()], [none, null]);
-  assert.deepEqual([await send(m.t), m.t.account()], [{ way: 'own', why: 'login', login: true }, null]);
+  assert.deepEqual([await send(m.t), m.t.account(), m.sent.length], [login, null, 4], '로그인이 없으면 보내지 않는다');
+  m.login();
   assert.deepEqual([(await send(m.t)).way, m.t.account()], ['ok', 'B'], '다음 사람의 첫 답을 버리지 않는다');
   assert.deepEqual([await m.t.open({ fresh: true }), m.t.account()], [none, null], '묻는 사이에 로그인이 끝났다');
-  // 앞사람이 보낸 글이, 다음 사람이 로그인한 뒤에 로그인이 끝났다는 답을 받는다
-  const [slow, come] = later(), n = make([...st('A'), slow, ...st('B')]);
-  await n.t.open();
-  const before = send(n.t);
-  await n.t.open({ fresh: true });
-  come(gone);
-  assert.equal((await before).why, 'login');
-  assert.deepEqual([await n.t.open(), n.t.account(), n.sent.length], [{ fix: true, talk: true, essay: true }, 'B', 5]);
-  // 앞사람 때 물은 것의 답이 다음 사람의 답보다 늦게 온다
-  for (const last of [st('A')[1], { ...gone, now: 2 }]) {
-    const [wait, now] = later(), o = make([st('A')[0], wait, ...st('B').map((r) => ({ ...r, now: 2 }))]), first = o.t.open();
-    await o.t.open({ fresh: true });
-    now(last);
-    await first;
-    assert.equal(o.t.account(), 'B');
+  // 앞사람이 보낸 글의 답이 다음 사람이 로그인한 뒤에 온다
+  for (const last of [fixed('A'), gone]) {
+    const [slow, come] = later(), n = make([...st('A'), slow, ...st('B')]);
+    await n.t.open();
+    const before = send(n.t);
+    n.login();
+    await n.t.open();
+    come(last);
+    assert.deepEqual(await before, login);
+    assert.deepEqual([await n.t.open(), n.t.account(), n.sent.length], [{ fix: true, talk: true, essay: true }, 'B', 5]);
+  }
+});
+
+test('로그인 번호를 모르는 통로도 받는다. 계정이 달라진 답은 버리고 다음부터 새 계정으로 안다', async () => {
+  let who = 'A';
+  const t = createTeacher({ post: async () => (who ? ok({ status: 'ok', covers: [], fixes: [], accountId: who }) : { status: 401, data: {} }), hash, scenes });
+  assert.equal((await t.fixer('u13-3')(['글'])).way, 'ok');
+  assert.equal(t.account(), 'A');
+  who = 'B';
+  assert.deepEqual(await t.fixer('u13-3')(['글']), { way: 'own', why: 'account' });
+  assert.equal((await t.fixer('u13-3')(['글'])).way, 'ok');
+  assert.equal(t.account(), 'B');
+  who = null;
+  assert.deepEqual(await t.fixer('u13-3')(['글']), { way: 'own', why: 'login', login: true });
+  assert.equal(t.account(), null);
+  // 거절되었거나 계정이 달라진 것을 안 뒤에는 앞사람의 이야기를 보내지 않는다
+  for (const [how, by] of [['거절', 'own'], ['다른 계정', 'account']]) {
+    let id = 'A', refuse = false;
+    const told = [], post = async (_, body) => {
+      if (body.action === 'talk') told.push(id);
+      return refuse ? { status: 401, data: {} } : ok({ status: 'ok', covers: [], fixes: [], accountId: id, ask_id: scene.asks[body.turn]?.id, say: '네.', say_easy: '네.' });
+    };
+    const u = createTeacher({ post, hash, scenes }), k = u.talk(scene.id);
+    await k.answer('하나');
+    if (how === '거절') { refuse = true; await u.fixer('u13-3')(['글']); refuse = false; id = 'B'; }
+    else { id = 'B'; await u.fixer('u13-3')(['글']); await u.fixer('u13-3')(['글']); }
+    const r = await k.answer('둘');
+    assert.deepEqual([r.why ?? r.by, told], [by, ['A']], how);
   }
 });
 
@@ -175,8 +198,32 @@ test('이야기 가운데 계정이 바뀌면 그 자리에서 끝낸다', async
   const n = make([...st('A'), next('a03'), ...st('B')]), old = n.t.talk(scene.id);
   await n.t.open();
   await old.answer('앞사람의 말');
-  await n.t.open({ fresh: true });
+  n.login();
+  await n.t.open();
   assert.deepEqual([await old.answer('다음 말'), await old.answer('또'), n.sent.length], [closed, null, 5]);
+});
+
+test('이야기의 주인은 그 로그인으로 나중에 안 계정이기도 하다. 첫 답이 끊겼어도 다른 사람에게 이어지지 않는다', async () => {
+  let release;
+  const st = (accountId) => [ok({ accountId, open: { talk: true }, left: { talk: 5 }, content_hash: 'T' }), ok({ accountId, enabled: true, bankHash: 'E' })];
+  for (const [who, end] of [['B', 'account'], ['A', 'own']]) {
+    const m = make([() => new Promise((_, no) => { release = no; }), ...st('A'), ...st(who)]), k = m.t.talk(scene.id), first = k.answer('하나');
+    await m.t.open(); release(new Error('끊김'));
+    assert.equal((await first).by, 'own');
+    m.login(); await m.t.open();
+    const r = await k.answer('둘');
+    assert.deepEqual([r.why ?? r.by, m.sent.filter((x) => x.action === 'talk').length], [end, 1], who);
+  }
+});
+
+test('randomUUID가 없는 브라우저에서도 같은 꼴의 요청 번호로 보낸다', async (ctx) => {
+  Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+  ctx.after(() => { delete crypto.randomUUID; });
+  const ids = [], post = async (_, body) => { ids.push(body.request_id); return ok({ status: 'ok', covers: [], fixes: [] }); };
+  const t = createTeacher({ post, hash, scenes });
+  for (let i = 0; i < 2; i += 1) assert.equal((await t.fixer('u13-3')(['글'])).way, 'ok');
+  assert.equal(new Set(ids).size, 2);
+  for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });
 
 test('53번 글은 쓰기 첨삭으로 가고, 보내기 전에 글 길이를 본다', async () => {

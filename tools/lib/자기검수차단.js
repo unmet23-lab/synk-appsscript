@@ -22,7 +22,7 @@ const 읽기 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8').repla
 const 배열 = (x) => (Array.isArray(x) ? x : []);
 // 복합 문자열("네온 + 제미나이", "네온과 제미나이", "카본 + 오푸스 5.6")은 구분자로 쪼개 조각마다 분류해,
 // 명시 모델이 함께 적힌 모델 미상 표기를 가리지 않게 한다.
-// 주의: 코드 검수(검수묶음.mjs)의 --작성자 Gemini는 Antigravity 네온 메인을 뜻하지만, 영상 관문의 모델 미상 'gemini'는 안전하게 카본 간주(차단)한다.
+// 주의: 어느 모델인지 적지 않은 'gemini'는 카본으로 보고 막는다.
 const 영문토큰들 = (s) => {
   const out = new Set();
   for (const m of s.matchAll(/[a-z]+[0-9]*/g)) {
