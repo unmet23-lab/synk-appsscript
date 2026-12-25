@@ -145,6 +145,8 @@
 #portal-entry .room-work :is(fieldset.wk-fs,.wk-hd+.wk-fs){margin-top:24px}
 #portal-entry .room-work :is(.wk-sec,.wk-tip)+.wk-fs{margin-top:16px}
 #portal-entry .room-work .wk-fs:disabled{opacity:.4}
+/* 견적을 저장하는 잠깐 동안 잠긴 칸은 흐려지지 않는다. 눌렀을 때 화면이 한 번 깜빡여 보인다 */
+#portal-entry .room-work .wk[aria-busy] .wk-fs:disabled{opacity:1}
 #portal-entry .room-work .wk-from{margin-top:22px}
 #portal-entry .room-work .wk-mo{display:flex;flex-wrap:wrap;gap:0 14px;margin-top:6px}
 #portal-entry .room-work .wk-fs+.wk-pan{margin-top:16px}

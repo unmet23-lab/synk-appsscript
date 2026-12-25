@@ -3,7 +3,7 @@
 const {randomBytes}=require('node:crypto');
 const {validDay,minute,shopNote,savedRule,priceRows,eachOf,alike,feeNames,stepped}=require('./solio-order-shop.cjs');
 const {weekOf,daysFor,variesOf,restDays,onDate,sells}=require('./solio-shop-days.cjs');
-const {dayOnly,apart}=require('./solio-day-words.cjs');
+const {dayOnly,apart,found,strict}=require('./solio-day-words.cjs');
 const {loads}=require('./solio-order-desk.cjs');
 const {cakeNote,stripUnitQuestions,BEFORE}=require('./solio-cake-inquiry.cjs');
 const {asks,spoken,unstamped}=require('./solio-studio-asks.cjs');
@@ -79,17 +79,25 @@ const paid=text=>{
   }));
   return Math.max(0,...won.map(([,man='',chun='',rest=''])=>man.replace(/,/g,'')*1e4+chun*1e3+rest.replace(/,/g,'')*1));
 };
-// 가격표의 줄 가운데 받는 방법의 값. 「현수막 설치비」는 현수막을 파는 가게에서만 그렇고, 그런 줄만 파는 가게(퀵 회사)는 모두 파는 물건이다.
-// 「택배 수수료」처럼 적은 가게도 있다. 상품 목록(sold)은 수수료 줄을 빼므로 가격표의 줄(rows)에서 찾아 더한다
+// 가격표의 줄 가운데 받는 방법의 값. 「현수막 설치비」는 현수막을 파는 가게에서만 그렇고, 그런 줄만 파는 가게(퀵 회사)는 모두 파는 물건이다. 거기에 「야간 추가」 같은 더하는 돈만 함께 적었어도 그렇다.
+// 상품 목록(sold)에는 「택배 수수료」와 한 이름에 값이 둘인 「배송비」가 없다. 그런 줄은 가격표의 줄(rows)에서 찾아 더하고, 값이 둘이면 비운다(null)
 function waysOf(sold,rows){
-  const wares=sold.filter(row=>!by(row.item)),fits=row=>{const way=wayFor(row.item);return way&&(!way.of.length||way.of.some(w=>wares.some(x=>same(x.item).includes(same(w)))));};
-  const ways=sold.filter(fits),dues=rows.filter(({item})=>item&&/수수료/.test(item)&&clean(item,48)&&!/추가금|\d\s*원\s*[,~]/.test(item)&&!BACK.test(item)).filter((row,i,all)=>all.every((o,j)=>same(o.item)!==same(row.item)||j>=i&&o.price===row.price));
-  return ways.length<sold.length?[...ways,...dues.filter(fits)]:[];
+  const wares=sold.filter(row=>!by(row.item)),fits=row=>{const way=!backs(row.item)&&wayFor(row.item);return way&&(!way.of.length||way.of.some(w=>wares.some(x=>same(x.item).includes(same(w)))));};
+  if(sold.every(row=>fits(row)||isPlus(row.item)))return [];
+  const lost=new Map();
+  for(const {item,price} of rows){
+    if(!item||!clean(item,48)||/추가금|\d\s*원\s*[,~]/.test(item)||!fits({item})||sold.some(row=>isOffer(row,item)))continue;
+    const was=lost.get(same(item));
+    lost.set(same(item),{item,price:was&&was.price!==price?null:price});
+  }
+  return [...sold.filter(fits),...lost.values()];
 }
-// 가격표에 적힌 더하는 돈: 받는 방법의 값(「배송비 3,500원」, 「택배 3,500원」)과 추가(「토퍼 추가금 3,000원」, 「인원 추가 20,000원」). 만들 물건이 아니라 견적의 비용 줄에 들어가고, 제작 수량으로 세지 않는다.
-// 추가의 뒤에 붙은 말(「토퍼 추가 시」, 「레터링 추가 (10자 이내)」, 「인원 추가 2인」, 「시간 추가 30분당」)은 걷고 본다. 깎아 주는 돈과 미리 받거나 돌려주는 돈(BACK), 「설탕 무추가」는 더하는 돈이 아니다
-const PLUS=/^추가 ?[가-힣\d]|(?<!무)추가 ?(?:금액?|비용?|요금|료)? ?(?:시|할 ?(?:때|경우))? ?(?:\d[\d.,]* ?[가-힣a-z]{1,3}|[가-힣]{1,2}당)?$/i,BACK=/할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약|한도/;
-const isPlus=name=>{const text=name.normalize('NFKC').replace(/\([^()]*\)/g,' ').replace(/\s+/g,' ').trim();return PLUS.test(text)&&!BACK.test(text);};
+// 가격표에 적힌 더하는 돈: 받는 방법의 값(「배송비 3,500원」, 「택배 3,500원」)과 추가(「토퍼 추가금 3,000원」, 「인원 추가 20,000원」), 할증(「야간 할증 30,000원」). 만들 물건이 아니라 견적의 비용 줄에 들어가고, 제작 수량으로 세지 않는다.
+// 추가의 앞에 붙은 요일과 때(「주말 추가 보정」, 「야간 추가 인원」), 뒤에 붙은 말(「토퍼 추가 시」, 「레터링 추가 (10자 이내)」, 「인원 추가 2인」, 「시간 추가 30분당」)은 걷고 본다. 「설탕 무추가」는 아니다.
+// 깎아 주는 돈과 미리 받거나 돌려주는 돈(BACK)도 더하는 돈이 아니다. 괄호에 적은 것은 그 말로 끝날 때만(KIND) 그렇다: 「인원 추가 (예약금)」은 아니고, 「인원 추가 (할인 불가)」는 더하는 돈이다
+const PLUS=/^(?:(?:야간|심야|새벽|아침|저녁|오전|오후|당일|급행|긴급|명절|연휴|준?성수기|비수기) ?)*추가 ?[가-힣\d]|(?:(?<!무)추가|할증) ?(?:금액?|비용?|요금|료)? ?(?:시|할 ?(?:때|경우))? ?(?:\d[\d.,]* ?[가-힣a-z]{1,3}|[가-힣]{1,2}당)?$/i,BACK=/할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약|한도/,KIND=/(?:할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약)(?:금액?|액|가)? ?(?:\d[\d.,]* ?[만천]? ?(?:원|%|퍼센트|프로)?)?$/;
+const bareOf=name=>name.normalize('NFKC').replace(/\([^()]*\)/g,' '),backs=name=>BACK.test(bareOf(name))||[...name.normalize('NFKC').matchAll(/\(([^()]*)\)/g)].some(([,note])=>KIND.test(note.trim()));
+const isPlus=name=>{const text=bareOf(name);return !backs(name)&&PLUS.test(strict(found(text)).reduceRight((s,t)=>s.slice(0,t.at)+' '+s.slice(t.cut),text).replace(/\s+/g,' ').trim());};
 // 「인원 추가 1인」은 세는 말을 떼어 이름으로 삼고, 가격표에 적힌 이름은 raw에 둔다. 떼면 이름이 같아지는데 값이 다르면(「인원 추가 1인 20,000원」과 「인원 추가 30,000원」) 적힌 이름 그대로 따로 둔다.
 // 이름까지 같은데 값이 다르면 어느 것인지 몰라 값을 비운다(null). 그래도 더하는 돈인 것은 안다
 function charges(ctx,sold=offers(ctx)){
@@ -104,7 +112,7 @@ function charges(ctx,sold=offers(ctx)){
     const name=split.has(same(item))?raw:item,key=same(name),was=out.get(key);
     out.set(key,was&&was.price!==price?{item:was.item,price:null}:was||{item:name,price,...(name===raw?{}:{raw})});
   }
-  return [...out.values()].slice(0,40);
+  return [...out.values()];
 }
 // 그 상품을 세는 말. 「1벌 35,000원」으로 적었으면 벌이고, 사람은 명으로 센다. 적지 않은 상품은 개다
 const counter=ctx=>{const menu=offers(ctx);return item=>{const per=menu.find(row=>isOffer(row,item))?.per||'';return per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';};},unitOf=(ctx,item)=>counter(ctx)(item);
@@ -165,7 +173,7 @@ function parse(ctx,raw,previous,cycleDate){
   const whole=raw.normalize('NFKC').replace(/다름(?:이|도)?[ \t]*아니(?:라|고|오라)(?:요|,)?/g,' '),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
   const info=shopNote(note||cakeNote(text,'케이크 주문'),text,ctx);
-  const sold=offers(ctx),ways=waysOf(sold,priceRows(ctx.canon)),things=sold.filter(row=>!ways.includes(row));
+  const sold=offers(ctx),ways=waysOf(sold,priceRows(ctx.canon)).filter(row=>row.price),things=sold.filter(row=>!ways.includes(row));
   // 「택배로 2개 보내 주세요」의 2개는 보낼 물건의 수다. 이름에 바로 붙은 수만 그것을 시킨 수로 센다
   const numbered=row=>{const at=text.replace(new RegExp(spot(row.item).source+'(?!으?로)','gi'),mark(0));return at!==text&&countFor(at,text,row).count!==null;};
   const alone=row=>{const word=by(row.item);return new RegExp(/출장|설치|포장/.test(word)?word+'(?!으?로)'+NO_WAY:'(?:'+spot(row.item).source+'|'+wayCall(word)+')'+COST,'i').test(text);};
@@ -318,9 +326,9 @@ function availability(ctx,orders,order,suggest=true,begun=false){
     if(limit&&!alone.length)list.push(['limit',limit]);
     return list;
   }
-  // 한도는 넘기기로 한 때(agreed.load)보다 더 찼으면 다시 여쭌다. load가 없으면 이미 확정해 잡아 둔 자리거나 방금 누르신 것이다
-  const room=loads(booked,order.date,order.time),seat=order.agreed?.at===order.date+' '+order.time?order.agreed:null;
-  const known=(seat?.of||[]).filter(kind=>kind!=='limit'||!seat.load||caps.every(c=>room[c.key]+order.count<=rules[c.rule]||room[c.key]<=seat.load[c.key]));
+  // 한도는 넘기기로 한 때(agreed.load)보다 더 찼거나, 그때는 넘지 않던 한도까지 넘으면(그사이 하루 한도를 낮추셨으면) 다시 여쭌다. load가 없으면 이미 확정해 잡아 둔 자리거나 방금 누르신 것이다
+  const has=loads(booked,order.date,order.time),room=Object.fromEntries(caps.filter(c=>has[c.key]+order.count>rules[c.rule]).map(c=>[c.key,has[c.key]])),seat=order.agreed?.at===order.date+' '+order.time?order.agreed:null;
+  const known=(seat?.of||[]).filter(kind=>kind!=='limit'||!seat.load||Object.keys(room).every(key=>room[key]<=seat.load[key]));
   const all=blocks(order.date,order.time),left=all.filter(([kind])=>!kind||!known.includes(kind)),kinds=left.map(([kind])=>kind),reason=left.map(([,text])=>text).join(' '),options=[];
   // 이 주문만으로 한도를 넘으면 다른 시각도 마찬가지라 찾지 않는다
   if(suggest&&reason&&!alone.length&&(rules.hours||windows.length)&&(order.leadMinutes!=null||rules.leadMinutes!=null)){
@@ -335,7 +343,7 @@ function availability(ctx,orders,order,suggest=true,begun=false){
     ...(kinds.includes('limit')&&alone.length?{split:`${alone.map(c=>`${c.span} ${rules[c.rule]}${unit}`).join(', ')}까지 준비할 수 있습니다. 나누어 받으실 수 있을까요?`}:{})};
 }
 // 이 견적에서 넘기고 갈 종류(of). 사장님이 화면에서 누른 것(told)에, 같은 날과 시각으로 이미 한 약속을 더한다. 확정한 주문은 그때 건네기로 했고, 앞 견적은 넘긴 것이 적혀 있다.
-// 한도는 개수가 늘면 다시 여쭙는다. 앞 견적에서 넘긴 한도에는 그때 이미 잡혀 있던 수(load)가 따라온다
+// 한도는 개수가 늘면 다시 여쭙는다. 앞 견적에서 넘긴 한도에는 그때 이미 잡혀 있던 수(load. 넘은 한도의 것만)가 따라온다
 function agreedOf(previous,told,at,count){
   const of=new Set((Array.isArray(told)?told:[]).filter(kind=>KINDS.includes(kind)));
   let load;
@@ -389,17 +397,26 @@ function preview(ctx,store,v){
       price===entry.price?won(price)+'은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.':'';
   };
   // 더하는 돈도 받는 날의 값이 따로 있을 수 있다(「주말 출장비 50,000원」). 상품 목록에 없는 줄(「토퍼 추가금」)까지 이름이 있는 줄로 놓고 보아야, 「주말 토퍼 추가금」을 다른 줄의 주말 값으로 읽지 않는다.
-  // 「품목 더하기」에서 고른 것(auto)은 품목처럼 견준다. 「비용 더하기」로 적은 것은 손으로 정한 값일 때가 많아, 평소 값 그대로인데 그날의 값이 따로 적혀 있을 때만 여쭌다
-  const dues=extras.some(x=>x?.fee)?charges(ctx,menu).filter(e=>e.price):[],more=dues.map(e=>({item:e.raw||e.item,price:e.price})).filter(e=>!menu.some(row=>isOffer(row,e.item)));
-  const wide=[...menu,...more],days=more.length?weekOf(ctx.canon,wide):week;
+  // 「품목 더하기」에서 고른 것(auto)은 품목처럼 견준다. 「비용 더하기」로 적은 것은 손으로 정한 값일 때가 많아, 가격표에 적힌 값(평소 값이나 다른 날의 값) 그대로인데 받는 날의 값이 다를 때만 여쭌다.
+  // 토요일 견적에 넣은 「주말 출장비」의 값은 월요일로 옮기면 맞지 않는다
+  let own;
+  const plus=()=>own??=charges(ctx,menu),dues=extras.some(x=>x?.fee)?plus().filter(e=>e.price):[],more=dues.map(e=>({item:e.raw||e.item,price:e.price})).filter(e=>!menu.some(row=>isOffer(row,e.item)));
+  const every=[...menu,...more],days=more.length?weekOf(ctx.canon,every):week;
   const feeOff=x=>{
-    const due=dues.find(e=>isOffer(e,x.item)),row=due&&wide.find(e=>isOffer(e,due.raw||due.item));
-    return !row||x.auto!==true&&(x.price!==row.price||!onDate(days,row,date)?.price)?'':differs(row,x.price,x.count,due.item,wide,days);
+    const due=dues.find(e=>isOffer(e,x.item)),row=due&&every.find(e=>isOffer(e,due.raw||due.item));
+    if(!row||x.auto===true)return row?differs(row,x.price,x.count,due.item,every,days):'';
+    const to=onDate(days,row,date),right=to?to.price:row.price,other=days?variesOf(days).find(v=>v.item===row.item)?.days||[]:[];
+    if(!right||x.price===right||![row,...other].some(v=>v.price===x.price))return '';
+    day[due.item]={item:to?to.item:row.item,price:right};
+    return '받는 날의 가격은 「'+day[due.item].item+'」 '+won(right)+'입니다.';
   };
+  // 「인원 추가」와 「인원 추가 1인」은 가격표의 한 줄이다
+  const called=name=>{const due=dues.length?plus().find(e=>isOffer(e,name)):null;return same(due?due.item:call(name));};
   for(const x of extras){
     if(!clean(x?.item,48)||!x.item.trim()||!number(x.count,999,1)||!number(x.price,1e9,1)||typeof x.fee!=='boolean')
       fail('추가 품목과 비용의 이름, 수량, 단가를 확인하세요.');
-    if(lines.some(l=>same(call(l.item))===same(call(x.item))))fail('같은 품목은 한 줄에 수량을 합쳐 주세요.');
+    const twin=lines.find(l=>called(l.item)===called(x.item));
+    if(twin)fail(same(twin.item)===same(x.item)||!x.fee?'같은 품목은 한 줄에 수량을 합쳐 주세요.':'가격표의 같은 비용이 두 줄입니다(「'+twin.item+'」, 「'+x.item.trim()+'」). 한 줄만 남겨 주세요.');
     const entry=menu.find(e=>isOffer(e,x.item)),name=entry?kept(x.item.trim(),entry):x.item.trim();
     const off=x.fee?feeOff(x):entry?differs(entry,x.price,x.count):'';
     if(off)warnings.push((x.fee?name:entry.item)+(off.startsWith('등록')?' ':': ')+off);
@@ -431,7 +448,7 @@ function preview(ctx,store,v){
   if(check.passed.length)order.agreed=passOf(order.agreed,check,v.agreed);else delete order.agreed;
   const options=month?check.options.filter(t=>t.date.slice(0,7)===month):check.options, original=menu.find(p=>isOffer(p,order.item));
   if(original)order.item=lines[0].item=kept(order.item,original);
-  const plus=options.length?charges(ctx,menu):[],others=options.length?menu.filter(p=>p!==original&&!plus.some(x=>isOffer(x,p.item))&&sells(week,p,options[0].date)).slice(0,3):[];
+  const others=options.length?menu.filter(p=>p!==original&&!plus().some(x=>isOffer(x,p.item))&&sells(week,p,options[0].date)).slice(0,3):[];
   const risk=require('./solio-daily-fulfillment.cjs').risk(v.risk,amount);
   const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
   // agree는 화면이 「이대로 만들기」에 실어 보낼 종류다. 지난 시각이 섞이면 비운다

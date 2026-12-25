@@ -2379,6 +2379,27 @@ test('견적 만들기의 답을 기다리는 사이에 칸을 고치면, 앞의
   }
 });
 
+test('견적을 저장하는 동안에는 칸을 잠그고, 저장하지 못하면 적으신 것을 그대로 돌려준다', async t => {
+  const s = shop('sending', {}, RULED()), held = []; let hold = true;
+  const v = await mount(t, s, { wrap: api => ({ ...api, run: async a => { if (hold && /"cmd":"issue"/.test(a.payload || '') && !await new Promise(go => held.push(go))) return { ok: false, code: 'DISK', message: '저장하지 못했습니다. 다시 눌러 주세요.' }; return api.run(a); } }) });
+  const shut = () => [v.at('q:new|text').disabled, ...['count', 'x0.price', 'date'].map(k => !!v.at(`q:new|${k}`).closest('fieldset').disabled)], orders = async () => (await s.studio('open')).model.orders.map(o => [o.count, o.amount]);
+  await fillNew(v, { item: '딸기 케이크 1호', count: '2', date: '2026-12-26', time: '14:00' });
+  await v.click('비용 더하기');
+  await v.type('q:new|x0.item', '숫자 초');
+  await v.type('q:new|x0.price', '1000');
+  assert.deepEqual(shut(), [false, false, false, false]);
+  for (const ok of [false, true]) {
+    v.btn('견적 만들기').click();
+    await v.until(() => held.length === 1);
+    assert.deepEqual(shut(), [true, true, true, true]);
+    held.pop()(ok);
+    if (!ok) { await v.until(() => /저장하지 못했습니다\. 다시 눌러 주세요\./.test(v.say())); assert.deepEqual([shut(), v.at('q:new|count').value, await orders()], [[false, false, false, false], '2', []]); }
+  }
+  hold = false;
+  await v.until(() => v.kick() === '아직 안 보낸 견적');
+  assert.deepEqual(await orders(), [[2, 85000]]);
+});
+
 test('받는 날의 값이 따로 있는 출장비를 고르면 만들기 전에 여쭙고, 가격표대로 고쳐 만든다', async t => {
   const s = shop('daily-fee', {}, WEEK('가족사진 250,000원;주말 가족사진 300,000원;출장비 30,000원;주말 출장비 50,000원'));
   const v = await mount(t, s);

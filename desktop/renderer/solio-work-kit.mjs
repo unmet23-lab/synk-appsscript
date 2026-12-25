@@ -94,7 +94,7 @@ export const para = (text, cls = 'p') => (text ? h('p', { cls }, T(text)) : null
 export const lines = (text, cls = 'p') => String(text || '').split('\n').filter(s => s.trim()).map((s, i) => h('p', { key: `l${i}`, cls }, T(s.trim())));
 /* 적는 칸. at은 「폼 이름|칸 이름」이고, 방이 그 자리에 값을 쥔다. 숫자는 천 단위 쉼표가 들어갈 자리만큼 더 적을 수 있다 */
 export function field(at, label, value, o = {}) {
-  const common = { 'data-f': at, 'data-n': o.num ? '1' : undefined, value, placeholder: o.hint, maxlength: o.max && o.num ? o.max + Math.floor((o.max - 1) / 3) : o.max, 'aria-invalid': o.bad ? 'true' : undefined, 'aria-describedby': o.note ? `n-${at}` : undefined, list: o.list || undefined, autocomplete: 'off', spellcheck: 'false' };
+  const common = { 'data-f': at, 'data-n': o.num ? '1' : undefined, value, placeholder: o.hint, maxlength: o.max && o.num ? o.max + Math.floor((o.max - 1) / 3) : o.max, 'aria-invalid': o.bad ? 'true' : undefined, 'aria-describedby': o.note ? `n-${at}` : undefined, list: o.list || undefined, disabled: !!o.off, autocomplete: 'off', spellcheck: 'false' };
   const box = o.options ? h('select', { 'data-f': at, value, 'aria-describedby': common['aria-describedby'] }, o.options.map(([v, t]) => h('option', { key: v, value: v }, t)))
     : o.rows ? h('textarea', { ...common, rows: o.rows })
       : h('input', { ...common, type: o.type || 'text', inputmode: o.num || o.digits ? 'numeric' : undefined, min: o.min, max: o.type === 'date' ? o.until : undefined, cls: o.num || o.digits ? 'num' : undefined });

@@ -115,7 +115,7 @@ test('견적을 만들 때 받는 날의 값과 한 번 더 견준다. 그날의
   assert.deepEqual(rest.others.map(x => x.item).sort(), ['가족사진', '액자']);
 });
 
-test('더하는 돈도 받는 날의 값이 가격표에 따로 있으면 여쭌다. 비용 더하기에 손으로 적은 금액은 묻지 않는다', () => {
+test('더하는 돈도 받는 날의 값이 가격표에 따로 있으면 여쭌다. 비용 더하기에 손으로 적은 금액은 가격표에 없는 값이면 묻지 않는다', () => {
   const shop = '가족사진 250,000원;주말 가족사진 300,000원;출장비 30,000원;주말 출장비 50,000원;인원 추가 1인 20,000원;주말 인원 추가 1인 30,000원;앨범 추가금 40,000원;주말 앨범 추가금 45,000원;택배 수수료 3,500원';
   const c = ctx(shop), w = { catalog: orders.offers(c), fees: orders.charges(c) }, day = '2026-12-26';
   /* 「품목 더하기」(auto)나 「비용 더하기」로 이름을 고르고, 금액을 적었으면 그 금액으로. 본체의 말과 화면이 고쳐 줄 값을 함께 본다 */
@@ -128,10 +128,17 @@ test('더하는 돈도 받는 날의 값이 가격표에 따로 있으면 여쭌
     assert.deepEqual(go(name, day, fee), [`${called}: 받는 날의 가격은 「${on}」 ${more.toLocaleString('ko-KR')}원입니다.`, [['x0.price', more, on]]], `${name} ${fee}`);
     assert.deepEqual(go(name, day, fee, more), ['', []], '그날의 값으로 고치면 지나간다');
     assert.deepEqual(go(name, '2026-12-28', fee), ['', []], '평소 날에는 평소 값이다');
-    const typed = go(name, '2026-12-28', fee, price + 5000);
+    const typed = go(name, '2026-12-28', fee, price + 7000);
     assert.deepEqual(typed, fee ? ['', []] : [`${called} 등록 단가 ${price.toLocaleString('ko-KR')}원과 다릅니다.`, [['x0.price', price, undefined]]], '품목 더하기에서 고른 것은 품목처럼 견준다');
   }
   assert.deepEqual(go('택배 수수료', day, true, 9000), ['', []]);
+  // 토요일 견적에 넣은 주말 출장비를 평일로 옮기면, 손으로 적은 줄이라도 가격표의 다른 날 값이라 여쭌다
+  assert.deepEqual(go('출장비', '2026-12-28', true, 50000), ['출장비: 받는 날의 가격은 「출장비」 30,000원입니다.', [['x0.price', 30000, '출장비']]]);
+  assert.deepEqual(go('출장비', '2026-12-28', true, 40000), ['', []], '가격표에 없는 값은 정하신 값이다');
+  // 「인원 추가」와 「인원 추가 1인」은 가격표의 한 줄이다
+  const both = names => orders.preview(c, { orders: [], rules: [], daily: {} }, quoteInput({ ...blankQuote(), item: '가족사진', price: '250000', count: '1', date: '2026-12-28', time: '14:00', leadMinutes: '60', extras: names.map((name, i) => nameLine(w, blankLine(i === 1), name)) }));
+  assert.throws(() => both(['인원 추가', '인원 추가 1인']), /가격표의 같은 비용이 두 줄입니다\(「인원 추가」, 「인원 추가 1인」\)\. 한 줄만 남겨 주세요\./);
+  assert.equal(both(['인원 추가', '출장비']).order.amount, 300000);
 });
 
 test('화면이 고른 그날의 값과 본체가 견주는 값은 한 해 어느 날이나 같다', () => {
