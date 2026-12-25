@@ -18,4 +18,5 @@ sheet = np.zeros((H * len(rows), W * 4), np.float32)
 for r, (e, p) in enumerate(rows):
     for c, k in enumerate(('top', 'back', 'mask', 'glow')): sheet[r * H:(r + 1) * H, c * W:(c + 1) * W] = np.clip(raw[e, p, k], 0, 1) if k == 'mask' else np.sqrt(np.clip(raw[e, p, k] / peak[k], 0, 1))
 os.makedirs(OUT, exist_ok=True); f = os.path.join(OUT, 'jelly.webp'); Image.fromarray((sheet * 255 + .5).astype(np.uint8)).convert('RGB').save(f, quality=90, method=6)
-path = os.path.join(OUT, 'stage.json'); info = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}; info['jelly'] = {'w': W, 'h': H, 'rows': len(rows), 'peak': [round(peak[k], 4) for k in ('top', 'back', 'glow')]}; json.dump(info, open(path, 'w', encoding='utf-8'), indent=1); print(info['jelly'], os.path.getsize(f))
+path = os.path.join(OUT, 'stage.json'); info = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}; mid = [round((.445 * (1 - .52 * q) - .040 * q) * float(np.cos(np.radians(int(e)))), 4) for (e, _), q in zip(rows, (0, 0, 0, 0, .5, 1))]   # 윗면 한가운데의 높이. 긴 젤리는 여기를 늘인다
+info['jelly'] = {'w': W, 'h': H, 'rows': len(rows), 'peak': [round(peak[k], 4) for k in ('top', 'back', 'glow')], 'mid': mid}; json.dump(info, open(path, 'w', encoding='utf-8'), indent=1); print(info['jelly'], os.path.getsize(f))

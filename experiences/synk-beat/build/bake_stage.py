@@ -83,9 +83,9 @@ def build(kind):
     elif kind == 'box':
         o = lamp('AREA', (0, L + 3.4, 3.4), (0, L, 3.0), 760 if tall else 1050, shape='RECTANGLE', size=PW * 1.02, size_y=7.0); o.visible_glossy = False
     elif kind.startswith('sky'):                                 # 천장에서 내리꽂는 가는 기둥. 둘이 박자마다 번갈아 선다
-        far = PW / 2; sets = {'sky1': [(far + 1.0, L + 1.2, far * .55 + .6, L - 3.6), (far * .2 + 3.4, L - 2.5, ROAD / 2 + .55, 1.6)], 'sky2': [(far + 2.6, L - .4, far + .4, L - 5.4), (far * .45 + 1.2, L + 1.9, far * .30 + 1.5, L - 1.9)]}[kind]
+        far = PW / 2; sets = {'sky1': [(far + 1.0, L + 1.2, far * .55 + .6, L - 3.6), (far * .2 + 3.4, L - 2.5, ROAD / 2 + .55, 1.6)], 'sky2': [(far + 2.6, L - .4, far + .4, L - 5.4), (far * .45 + 1.2, L + 1.9, far * .30 + 1.5, L - 1.9) if not tall else (far + 1.5, L - .8, far * .62 + .7, L - 2.0)]}[kind]  # 세로의 종이는 높아서, 뒤에서 넘어오는 기둥이 종이에 부딪혀 흰 얼룩이 된다
         for x, y, tx, ty in sets:
-            for m_ in (-1, 1): lamp('SPOT', (x * m_, y, 13.5), (tx * m_, ty, 0), 420000, spot_size=math.radians(6.5), spot_blend=.5, shadow_soft_size=.02)
+            for m_ in (-1, 1): lamp('SPOT', (x * m_, y, 13.5), (tx * m_, ty, 0), 420000, spot_size=math.radians(7.6), spot_blend=1.0, shadow_soft_size=.02).visible_glossy = False    # 가장자리를 끝까지 풀어야 바닥에 닿은 자리가 동그란 원판으로 보이지 않는다. 등이 바닥에 비치면 흰 얼룩이 된다
     return sc, col
 
 

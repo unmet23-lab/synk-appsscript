@@ -21,6 +21,7 @@ export function sit(game, { know = 1, sd = .016, late = .004, miss = 0, seed = 1
   const g = game.inside, r = seeded(seed), bell = () => (r() + r() + r() + r() + r() + r() - 3) / .7071, done = new Set();
   const tick = () => {
     if (g.state === 'end') return; setTimeout(tick, 40); if (g.state !== 'play') return; const now = performance.now(), t = g.audio.at(now), { chart } = g;
+    for (const n of chart.notes) if (n.charge !== undefined && !done.has(n.k) && n.charge > t - .1 && n.charge < t + .12) { done.add(n.k); if (r() < miss || skip.some(([a, b]) => n.t >= a && n.t <= b)) continue; setTimeout(() => { g.strike(n.lane, performance.now()); setTimeout(() => g.lift(n.lane, performance.now()), (n.t - n.charge + .06) * 1000); }, Math.max(0, (n.charge + bell() * sd - t) * 1000)); }
     for (const n of chart.notes) {
       if (n.t < t - .02 || done.has(n.k)) continue; if (n.t > t + .12 || n.t > until) break; done.add(n.k); if (n.right === false) continue;
       let lane = n.lane, text = n.text; if (n.part === 'choose' && r() > know) { const w = chart.notes[chart.groups[n.group].notes[r() < .5 ? 0 : 1]]; lane = w.lane; }
