@@ -53,6 +53,12 @@ function 실효사용률(row, now) {
 }
 
 /**
+ * 「끝남」으로 적힌 계정을 워커가 불러 봤지만 쓰지 못한 때를 남기는 파일(계정 폴더 안). 워커는 계정 폴더의 사본에서 돌고 사본을 지우므로
+ * CLI가 새로 받은 정보가 원래 폴더에 남지 않는다. 정보가 새로 적히기만 기다리면 끝난 계정을 회차마다 부른다(12-25 실측).
+ */
+const 확인표 = '.synk-ended-check';
+
+/**
  * .claude.json들 가운데 가장 새로 적힌 구독 정보 — { 종류, 때 } 또는 null. Claude CLI가 토큰을 새로 받을 때(8시간마다) 정보가 하루를 넘겼으면 oauthAccount에
  * billingType(구독 중 'stripe_subscription', 끝남 'none')과 profileFetchedAt을 적는다. `claude auth status`의 요금제 값은 끝난 뒤에도 그대로라 쓰지 못한다(12-19).
  * 신원({ email, orgId }, 소문자)을 주면 다른 계정이 적힌 파일은 건너뛴다(기본 로그인은 파일이 둘이라 옛 계정의 정보가 섞일 수 있다).
@@ -67,12 +73,12 @@ function 구독정보(파일들, 신원 = null) {
     const 정보 = { 종류: o.billingType, 때: new Date(o.profileFetchedAt).getTime() || 0 };
     if (!새것 || 정보.때 > 새것.때) 새것 = 정보;
   }
+  // 끝난 계정은 워커가 그 뒤에 불러 보고도 쓰지 못한 때까지를 「끝난 것을 안 때」로 친다
+  if (새것?.종류 === 'none') 새것.때 = Math.max(새것.때, ...파일들.map(f => { try { return fs.statSync(path.join(path.dirname(f), 확인표)).mtimeMs; } catch { return 0; } }));
   return 새것;
 }
 /** 「끝남」은 적힌 지 이틀 안일 때만 믿는다(앞선 때는 잘못 적힌 것이라 시계 차이 1분까지만) — 더 낡았으면 그사이 다시 구독했을 수 있으니 한 번 부르게 두고, 그 부름에서 CLI가 정보를 새로 적는다. */
 const 끝남믿는ms = 2 * 24 * 3600e3;
-/** 오푸스 워커가 믿는 시간 — 하루에 토큰 수명 8시간을 더한 값. 이만큼 낡았으면 토큰도 끝나 있어 한 번만 불러도 정보가 새로 적힌다. 하루로 두면 다음 토큰 갱신까지 회차마다 끝난 계정을 부른다(12-25 실측). */
-const 워커끝남믿는ms = 32 * 3600e3;
 const 끝난정보인가 = (정보, now = Date.now(), 믿는ms = 끝남믿는ms) => 정보?.종류 === 'none' && now - 정보.때 < 믿는ms && now - 정보.때 > -60e3;
 
 /**
@@ -82,6 +88,13 @@ const 끝난정보인가 = (정보, now = Date.now(), 믿는ms = 끝남믿는ms)
 function 구독끝났나(configDir, { 홈 = process.env.NODE_TEST_CONTEXT ? null : os.homedir(), now = Date.now(), 믿는ms } = {}) {
   const 자리들 = configDir ? [configDir] : 홈 ? [홈, path.join(홈, '.claude')] : [];
   return 끝난정보인가(구독정보(자리들.map(d => path.join(d, '.claude.json'))), now, 믿는ms);
+}
+
+/** 지시문을 보내기 전에 막힌 계정이 「끝남」으로 적혀 있으면 불러 본 때를 남긴다. 못 적으면 다음 회차가 한 번 더 부를 뿐이다. */
+function 끝남확인적기(configDir, { 홈 = process.env.NODE_TEST_CONTEXT ? null : os.homedir(), now = Date.now() } = {}) {
+  const 자리 = configDir || (홈 && path.join(홈, '.claude'));
+  if (!자리 || !구독끝났나(configDir, { 홈, now, 믿는ms: Infinity })) return;
+  try { fs.writeFileSync(path.join(자리, 확인표), new Date().toISOString()); } catch { /* 다음 회차가 다시 부른다 */ }
 }
 
 /** 보드 파일을 읽는다 — { 줄들, 됨 }. 파일이 없거나 깨졌으면 됨: false(계정 전체를 확인했다고 말하지 않는다). */
@@ -99,8 +112,8 @@ function 보드읽기(subsDir) {
  * 전체확인됨은 돌림을 끄지 않았고(SYNK_CLAUDE_NO_ROTATE≠1) 구독 폴더의 board.json과 accounts/를 실제로 읽었을 때만 참이다.
  * 거짓이면 다른 계정에 몫이 남았는지 모르는 것이라, 부르는 쪽은 무료 API 크레딧으로 넘기거나 한도 생략을 적지 않는다.
  * 구독이 끝난 계정(구독끝났나)은 기본 로그인이라도 뺀다 — 보드에 남은 옛 사용률이 초기화 시각을 지나 0%로 읽혀 검수가 맨 앞에서 멈추는 것을 막는다(12-19).
- * 다시 구독하면 늦어도 이틀 안에 저절로 돌아온다(끝남믿는ms). 오푸스 워커는 32시간만 믿는다(워커끝남믿는ms) — 그보다 낡은 계정만
- * 0토큰 점검으로 한 번 불러 새로 적게 한다(12-25). 0을 주면 끝난 계정도 모두 돌려준다. 뺀 계정 이름은 끝난들에 담는다.
+ * 다시 구독하면 늦어도 이틀 안에 저절로 돌아온다(끝남믿는ms). 오푸스 워커는 하루만 믿는다 — 하루가 지난 계정은
+ * 0토큰 점검으로 한 번 불러 보고, 여전히 못 쓰면 그때를 남긴다(끝남확인적기 · 12-25). 0을 주면 끝난 계정도 모두 돌려준다. 뺀 계정 이름은 끝난들에 담는다.
  */
 function 클로드구독계정조회({ subsDir, env = process.env, now = Date.now(), 끝남믿는, 홈 } = {}) {
   const 폴더 = subsDir === undefined ? 기본구독폴더(env) : subsDir;
@@ -285,7 +298,7 @@ async function 클로드무료API검수({ prompt, schema = null, images = [], mo
     수준: 'API 기본', 추론미지정: true, 요청추론: 추론 ?? null };
 }
 
-module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더, 구독정보, 끝난정보인가, 구독끝났나, 워커끝남믿는ms, 보드사용률찾기, 보드줄찾기 };
+module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더, 구독정보, 끝난정보인가, 구독끝났나, 끝남확인적기, 보드사용률찾기, 보드줄찾기 };
 
 if (require.main === module) {
   const 명령 = process.argv[2];
