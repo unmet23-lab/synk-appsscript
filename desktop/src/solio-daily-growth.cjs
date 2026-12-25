@@ -5,7 +5,7 @@ const orders=require('./solio-studio-orders.cjs');
 const {record,capture,keep}=require('./solio-daily-ledger.cjs');
 const flow=require('./solio-studio-flow.cjs');
 const {sold}=require('./solio-daily-fulfillment.cjs');
-const {measure}=require('./solio-studio-production.cjs');
+const {measure,recipes}=require('./solio-studio-production.cjs');
 const {localDay}=require('./solio-ops-sources.cjs');
 const check=(ok,msg='입력값과 주문 상태를 확인하세요.')=>{if(!ok)throw Error(msg);};
 const DAY=86400000;
@@ -87,11 +87,12 @@ function rates(sent,label){
 }
 const band=r=>r.amount<100000?'10만 원 미만':r.amount<500000?'10만 원 이상 50만 원 미만':'50만 원 이상';
 function tasks(ctx,rows){
+  const recipeOf=recipes(ctx);
   return rows.filter(r=>r.confirmed&&(!r.done||r.balance!==0)).map(r=>{
     const start=r.leadMinutes==null?null:new Date((minute(r.date,r.time)-r.leadMinutes)*60000).toISOString().slice(0,16).replace('T',' ');
     // 일부를 먼저 건넨 주문은 남은 수량만 준비한다
     const parts=r.left?r.goods.filter(g=>g.left).map(g=>({item:g.item,count:g.left})):flow.goods(r);
-    const recipe=parts.flatMap(p=>(ctx.tables.원가||[]).filter(x=>x.메뉴===p.item).map(x=>({...x,units:p.count})));
+    const recipe=parts.flatMap(p=>recipeOf(p.item).map(x=>({...x,units:p.count})));
     const sound=recipe.filter(x=>x.재료&&x.단위&&Number(x.사용수량)>0&&Number.isFinite(Number(x.사용수량)));
     // 여러 품목에 같은 재료가 들면 한 번에 합쳐 말한다. 적은 단위가 서로 다르면 살 재료와 같이 작은 단위로 말한다
     const materials=[...Map.groupBy(sound,x=>x.재료+' '+measure(x.단위)[0]).values()].map(all=>{
@@ -100,7 +101,7 @@ function tasks(ctx,rows){
     });
     const due=!r.claim?'':'안녕하세요. '+r.item+' 주문의 '+r.claim.label+' '+won(r.claim.amount)+(r.claim.date>ctx.today?'을 '+say(r.claim.date)+'까지 보내 주시면 됩니다. 감사합니다.':
       '이 아직 확인되지 않아 연락드립니다. 보내 주시면 바로 확인하겠습니다. 감사합니다.');
-    return {id:r.id,item:r.item,count:r.left??r.count,date:r.date,time:r.time,start,materials,missing:parts.some(p=>!recipe.some(x=>x.메뉴===p.item))||sound.length!==recipe.length,
+    return {id:r.id,item:r.item,count:r.left??r.count,date:r.date,time:r.time,start,materials,missing:parts.some(p=>!recipeOf(p.item).length)||sound.length!==recipe.length,
       checked:r.steps||[],done:r.done,due:r.due,balance:r.balance,draft:due};
   }).sort((a,b)=>(a.start||a.date).localeCompare(b.start||b.date));
 }

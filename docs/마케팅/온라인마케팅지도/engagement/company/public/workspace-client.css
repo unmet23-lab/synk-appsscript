@@ -1387,6 +1387,9 @@ html.v6 .synk-workspace .v6-msg+.v6-sys{margin-top:18px}
 html.v6 .synk-workspace .v6-sys+.v6-sys{margin-top:2px}
 html.v6 .synk-workspace .v6-sys b{color:var(--v6-mute);font-weight:700}
 html.v6 .synk-workspace .v6-sys-x{min-width:0}
+/* 여러 줄인 알림은 그림을 첫 줄에 맞춘다 */
+html.v6 .synk-workspace .v6-sys:has(>.v6-sys-x>br){align-items:flex-start;padding:6px 0}
+html.v6 .synk-workspace .v6-sys:has(>.v6-sys-x>br)>.ws-glyph{margin-top:2px}
 html.v6 .synk-workspace .v6-sys-t{flex:none;margin-left:auto;font-family:var(--v6-num);font-variant-numeric:tabular-nums}
 html.v6 .synk-workspace .v6-late{color:var(--cl-red);font-weight:700}
 /* 첨부: 제 비율 그대로 한 줄, 아래에 글자 이름 */

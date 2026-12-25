@@ -7,6 +7,7 @@
 // 조각은 먼저 함수와 빈 상태를 core에 싣고(install), 다 실린 뒤 다리를 잇는 문장(init)을 원래 차례로 돌린다. 조각은 이 파일을 import하지 않는다.
 import { SETUP_WINDOWS, LEDGER } from './solio-places.mjs';
 import { createOrbFaceView } from './orb-face-view.mjs';
+import { createStdBridge } from './solio-std-bridge.mjs';
 import { CHECKUP_AXIS_PROGS, OFFICE_AXIS_PROGS, DESIGN_AXIS_PROGS, axisRoomOf } from './solio-oneclick-hub.mjs';
 import { ORB_LOOK, PULSE_BAND, faceSentence } from './orb-face/constants.mjs';
 import { installState } from './orb-face/state.mjs';
@@ -469,6 +470,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       core.tour.dispose(); core.wfMap.dispose();
       try { core.pcAuditState.off?.(); } catch { /* 무시 */ }
       for (const k of Object.keys(core.extraOffs)) { try { core.extraOffs[k]?.(); } catch { /* 무시 */ } delete core.extraOffs[k]; }
+      core.std?.dispose();
       core.pcAuditState.off = null;
       if (hadBusyInvite) options.onCancelInvite?.();
       // 얼굴이 없어지면 PULSE 뷰를 숨긴다(본체도 화면 문서가 바뀌면 숨긴다). 뷰와 쓰던 글은 본체에 그대로 산다
@@ -490,8 +492,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
 export function mountOrbFace(root, options = {}) {
   if (!root) throw new Error('검정 구 얼굴을 붙일 뿌리 요소가 필요합니다.');
   let controller = null;
+  // 솔리오 표준의 다리 하나를 화면과 컨트롤러가 함께 쓴다. 계정 열쇠는 컨트롤러가 넣어 준다(orb-face/scenes.mjs의 hearAuthKey)
+  const given = { ...options, std: createStdBridge(options.productBridges?.solioStd) };
   const view = createOrbFaceView(root, {
-    options,
+    options: given,
     look: { ...ORB_LOOK, ...(options.look && typeof options.look === 'object' ? options.look : {}) },
     onAction: (action, payload) => controller?.handle(action, payload) ?? false,
     getMode: () => controller?.clientMode() ?? 'portal',
@@ -499,6 +503,6 @@ export function mountOrbFace(root, options = {}) {
   });
   let storage = null;
   try { storage = root.ownerDocument?.defaultView?.localStorage ?? null; } catch { storage = null; }
-  controller = createOrbFaceController({ view, options, env: { storage } });
+  controller = createOrbFaceController({ view, options: given, env: { storage } });
   return controller;
 }

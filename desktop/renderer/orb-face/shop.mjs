@@ -5,6 +5,7 @@ import { buildShop } from '../solio-shop-view.mjs';
 import { botFailSay, placeOf as botPlaceOf, BOT_CONSENT, BOT_TEXT } from '../solio-bots-model.mjs';
 import { callsFailSay, callsJournalRow, CALLS_CONSENT } from '../solio-calls-model.mjs';
 import { COLLECT_FEATURES } from '../solio-collect-model.mjs';
+import { stdReply } from '../solio-std-view.mjs';
 
 export function installShop(core) {
   const { view, options, now, readApi } = core;
@@ -20,6 +21,19 @@ export function installShop(core) {
       if (r?.ok !== true) return { ok: false, note: botFailSay(r?.code) };
       return { ok: true, note: p.type === 'source' ? BOT_TEXT.opened : '', say: p.type === 'on' ? BOT_TEXT.onSaid : '' };
     });
+  }
+  /* 솔리오 표준의 기능에 시키신 일. 본체는 던지지 않고 늘 얼굴로 답한다(solio-std-view.mjs의 stdReply가 말로 옮긴다).
+     되돌릴 수 없는 것(새로 시작)은 누르시기 전에 그 자리에서 한 번 여쭙는다. 여쭙고 있는 기능은 stdAsk가 쥔다 */
+  async function stdAct(p, still) {
+    const account = core.extraAccount();
+    if (p.ask === true && p.step !== 'confirm') { core.stdAsk = account && p.step !== 'cancel' ? { account, id: p.id } : null; return { ok: true }; }
+    core.stdAsk = null;
+    const f = core.std ? await core.std[p.do](p.id, ...(p.do === 'answer' ? [p.what] : []), p.seen) : null;
+    if (still()) await core.extraRead('std');
+    if (!still()) return { stale: true };
+    const r = stdReply(p, f);
+    if (r.open) core.oneclickRun(r.open);
+    return r;
   }
   /* 「내 가게」의 그 구역. 펼치고 접는 것과 하는 중, 결과 한 줄만 쥔다. 적는 글은 화면이 쥐고 있다가 누를 때 함께 온다 */
   const freshShopBot = (account = null, open = false) => ({ account, open, busy: false, note: '', fail: false });
@@ -86,7 +100,7 @@ export function installShop(core) {
     core.todoReload();
     core.refreshOps();
     core.refreshAgendaToday();
-    for (const k of ['canon', 'collect', 'money', 'bots', 'calls']) void core.extraRead(k);
+    for (const k of ['std', 'canon', 'collect', 'money', 'bots', 'calls']) void core.extraRead(k);
     void core.deskRead({ again: true });
     return true;
   }
@@ -269,7 +283,7 @@ export function installShop(core) {
 
   // 다른 조각이 부르는 이름
   Object.assign(core, {
-    botAct, freshShopBot, callsJournal, canonSaveAct, listReread, shopReset, shopFeedRead, shopRead, handCanon, shopScene, shopAct,
+    botAct, stdAct, freshShopBot, callsJournal, canonSaveAct, listReread, shopReset, shopFeedRead, shopRead, handCanon, shopScene, shopAct,
     todayRunAct, moreAct, moreTarget, openChiefFeature, communityOpenOffice,
   });
 
@@ -277,5 +291,6 @@ export function installShop(core) {
   return function init() {
     core.shopBot = freshShopBot();
     core.shopCalls = freshShopCalls();
+    core.stdAsk = null;
   };
 }

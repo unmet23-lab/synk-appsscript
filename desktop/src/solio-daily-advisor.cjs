@@ -1,9 +1,9 @@
 'use strict';
 // 주문에서 저절로 나오는 도움말: 살 재료, 늦어질 때의 다른 시각, 한 달 거래 명세, 시간당 수익, 다음 달 가격.
 // 저장하거나 보내지 않는다. 자료가 모자라면 셈하지 않고 무엇이 없는지 말한다
-const {quantity,measure,unit}=require('./solio-studio-production.cjs');
+const {quantity,measure,unit,recipes}=require('./solio-studio-production.cjs');
 const {minute,validDay}=require('./solio-order-shop.cjs');
-const {availability,settings,catalog}=require('./solio-studio-orders.cjs');
+const {availability,settings,offers,unitOf,calls}=require('./solio-studio-orders.cjs');
 const {goods,record,schedule,title,worth}=require('./solio-studio-flow.cjs');
 const {made,remaining,supplies}=require('./solio-daily-fulfillment.cjs');
 const {localDay}=require('./solio-ops-sources.cjs');
@@ -13,13 +13,13 @@ const say=day=>Number(day.slice(5,7))+'월 '+Number(day.slice(8,10))+'일';
 const active=(data,o)=>o.confirmed&&!o.cancelled&&!record(data,o).delivered;
 // 확정하고 아직 건네지 않은 주문에 드는 재료. 무게와 부피는 준비표와 같이 작은 단위로 바꿔 셈한다
 function purchase(ctx,data){
-  const recipes=Map.groupBy(ctx.tables.원가||[],r=>r.메뉴),inventory=Map.groupBy(ctx.tables.재고||[],r=>r.재료);
+  const recipeOf=recipes(ctx),inventory=Map.groupBy(ctx.tables.재고||[],r=>r.재료);
   const missing=new Set(),needs=new Map(),items=[],request=[],allocations=[],risks=[];
   // 일부를 먼저 건넨 주문은 아직 남은 수량만 센다
   const booked=data.orders.filter(o=>active(data,o)).map(o=>remaining(o,record(data,o)));
   for(const [k,o] of Object.entries(ctx.state))if(k.startsWith('order_')&&['reserved','paid'].includes(o?.stage))booked.push(o);
   for(const o of booked)for(const line of goods(o)){
-    const rows=recipes.get(line.item)||[];
+    const rows=recipeOf(line.item);
     if(!rows.length||!Number.isSafeInteger(line.count)||line.count<1){missing.add(line.item+'에 드는 재료가 재료표에 없습니다.');continue;}
     for(const [name,group] of Map.groupBy(rows,r=>r.재료)){
       const r=group[0],used=quantity(r.사용수량),[small,times]=measure(r.단위),size=(quantity(r.매입수량)??0n)*times;
@@ -132,7 +132,7 @@ function delay(ctx,data,v){
       (options.length?options.map(told).join(' 또는 ')+' 중에 괜찮으신 시간이 있을까요?':'가능한 시간을 확인해 바로 다시 연락드리겠습니다.')};
 }
 // 손님 한 분의 한 달 거래 명세. 건넨 날로 달을 가르고, 메모와 원가, 다른 손님의 것은 넣지 않는다
-function statement(data,v){
+function statement(data,v,ctx){
   if(!data.daily.customers?.some(c=>c.code===v.code)||typeof v.month!=='string'||!/^\d{4}-\d{2}$/.test(v.month)||!validDay(v.month+'-01'))
     throw Error('손님과 달을 골라 주세요.');
   const rows=data.orders.map(o=>({o,r:record(data,o)})).filter(({o,r})=>o.confirmed&&!o.cancelled&&r.delivered&&r.code===v.code&&r.done?.startsWith(v.month+'-'))
@@ -151,7 +151,7 @@ function statement(data,v){
     const gone=(r.returns||[]).reduce((n,x)=>n+x.amount,0),gap=net+gone-fair;
     const why=[net===o.amount?'':'처음 금액 '+won(o.amount),!r.closed?'':!gap?'건넨 만큼만 정산':'건넨 만큼의 값 '+won(fair)+(gap>0?'에 '+won(gap)+'을 더해':'에서 '+won(-gap)+'을 빼고')+' 정함',
       gone?'돌려드린 돈 '+won(gone)+'을 뺌':''].filter(Boolean).join(', ');
-    const detail=parts.map(l=>l.item+' '+l.count+'개'+(Number.isSafeInteger(l.price)?' ('+won(l.price)+'씩)':'')).join(', ');
+    const detail=parts.map(l=>l.item+' '+l.count+(ctx?unitOf(ctx,l.item):'개')+(Number.isSafeInteger(l.price)?' ('+won(l.price)+'씩)':'')).join(', ');
     lines.push(say(r.done)+'  '+detail+(o.rate?', 급행료 '+o.rate+'%':''),'합계 '+won(net)+(why?' ('+why+')':'')+
       ', 받은 돈 '+(r.paid==null?'확인 중':won(r.paid)),'');
   }
@@ -166,9 +166,9 @@ function hourly(amount,e){
 function pricing(ctx,data){
   const start=new Date(Date.parse(ctx.today)-89*86400000).toISOString().slice(0,10);
   const within=d=>d>=start&&d<=ctx.today;
-  const groups=Map.groupBy(data.orders.filter(o=>!o.lines&&!o.rush&&!o.rate),o=>o.item);
+  const call=calls(ctx),groups=Map.groupBy(data.orders.filter(o=>!o.lines&&!o.rush&&!o.rate),o=>call(o.item));
   const items=[];
-  for(const entry of catalog(ctx)){
+  for(const entry of offers(ctx)){
     const list=groups.get(entry.item)||[];
     const delivered=list.filter(o=>o.confirmed&&within(record(data,o).done));
     const known=delivered.filter(o=>record(data,o).expense);

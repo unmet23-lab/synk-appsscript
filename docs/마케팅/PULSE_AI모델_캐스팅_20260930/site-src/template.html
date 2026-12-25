@@ -564,7 +564,7 @@
           <div class="blk-head">
             <p class="blk-k">BEYOND IMAGE DELIVERY</p>
             <h3 class="blk-h" id="bx-h">다른 곳에서는 못 받는 10가지 실전 자산, 여기서 직접 체험해 보세요</h3>
-            <p class="blk-sub">파일만 넘기고 끝내는 외주가 아닙니다. 사내 촬영, 광고 효율, 법무 결재, 실물 인쇄, 매일 쓰는 CS 스티커, AI 기본법 대응, 해외몰 진출과 외주 운영 룰북까지 한 번에 설계합니다.</p>
+            <p class="blk-sub">파일만 넘기고 끝내는 외주가 아닙니다. 사내 촬영, 광고 효율, 법무 결재, 실물 인쇄, 매일 쓰는 CS 스티커, 가상인물 광고 표시, 해외몰 진출과 외주 운영 룰북까지 한 번에 설계합니다.</p>
           </div>
           <div class="bx-tabs" role="tablist" aria-labelledby="bx-h">
             <button type="button" role="tab" id="bxt-preset" data-extra="preset" aria-controls="bxp-preset" aria-selected="true"><span class="num">01</span> 원클릭 촬영 프리셋 팩</button>
@@ -574,7 +574,7 @@
             <button type="button" role="tab" id="bxt-ambassador" data-extra="ambassador" aria-controls="bxp-ambassador" aria-selected="false" tabindex="-1"><span class="num">05</span> 팝업, 자사몰 QR 앰배서더</button>
             <button type="button" role="tab" id="bxt-goods" data-extra="goods" aria-controls="bxp-goods" aria-selected="false" tabindex="-1"><span class="num">06</span> 실물 굿즈와 패키지 키트</button>
             <button type="button" role="tab" id="bxt-stickers" data-extra="stickers" aria-controls="bxp-stickers" aria-selected="false" tabindex="-1"><span class="num">07</span> CS, SNS 브랜드 스티커 12종</button>
-            <button type="button" role="tab" id="bxt-compliance" data-extra="compliance" aria-controls="bxp-compliance" aria-selected="false" tabindex="-1"><span class="num">08</span> AI 기본법 안심 컴플라이언스</button>
+            <button type="button" role="tab" id="bxt-compliance" data-extra="compliance" aria-controls="bxp-compliance" aria-selected="false" tabindex="-1"><span class="num">08</span> 가상인물 광고 표시 가이드</button>
             <button type="button" role="tab" id="bxt-global" data-extra="global" aria-controls="bxp-global" aria-selected="false" tabindex="-1"><span class="num">09</span> 영, 일, 중 다국어 해외몰 팩</button>
             <button type="button" role="tab" id="bxt-rulebook" data-extra="rulebook" aria-controls="bxp-rulebook" aria-selected="false" tabindex="-1"><span class="num">10</span> 운영 룰북과 30일 튜닝 보장</button>
           </div>
@@ -870,10 +870,10 @@
             </div>
           </div>
 
-          <!-- Extra 08: AI 기본법과 매체 심의 안심 컴플라이언스 -->
+          <!-- Extra 08: 가상인물 표시와 매체별 점검 -->
           <div class="bx-panel" id="bxp-compliance" role="tabpanel" aria-labelledby="bxt-compliance" hidden>
             <div class="bx-ev">
-              <p class="bx-note" id="bx-cp-k">광고를 올릴 매체를 골라 보세요. 표시 배지 위치와 등록 전 점검표가 그 매체 기준으로 바뀝니다.</p>
+              <p class="bx-note" id="bx-cp-k">매체를 고르면 견본과 점검 목록, 문구가 바뀝니다. 견본에 보이는 자리는 권장 위치입니다.</p>
               <div class="bx-presets" role="group" aria-labelledby="bx-cp-k">
                 <button type="button" class="bx-preset" data-media="meta" aria-pressed="true">메타 인스타그램</button>
                 <button type="button" class="bx-preset" data-media="naver" aria-pressed="false">네이버 쇼핑</button>
@@ -882,29 +882,29 @@
               </div>
               <div class="bx-end" id="bx-end" data-pos="tr">
                 <img src="img/bespoke/brand-1.webp" alt="" width="896" height="1200" loading="lazy">
-                <span class="bx-ratio num" id="bx-end-ratio">ENDING 9:16</span>
+                <span class="bx-ratio num" id="bx-end-ratio">REELS 9:16</span>
                 <p class="bx-end-copy"><b>오늘의 피부를 위한 한 방울</b><span class="lat">YOUR BRAND</span></p>
-                <span class="bx-ai-badge" id="bx-ai-badge"><i aria-hidden="true"></i>AI 생성 모델 출연</span>
+                <span class="bx-ai-badge" id="bx-ai-badge"><i aria-hidden="true"></i>AI 가상인물</span>
               </div>
               <div class="bx-check">
                 <p class="bx-check-k" id="bx-cp-name">메타 인스타그램 등록 전 3단계 점검</p>
                 <ol class="bx-check-l" id="bx-cp-list" aria-live="polite"></ol>
                 <div class="bx-notice">
-                  <p class="bx-notice-k">상세페이지 하단 고지 문구</p>
+                  <p class="bx-notice-k" id="bx-cp-where">캡션 첫 줄에 넣는 문구</p>
                   <p class="bx-notice-t" id="bx-cp-notice"></p>
                   <button type="button" class="v-btn" id="bx-cp-copy" data-label="복사">복사</button>
                 </div>
               </div>
             </div>
             <div class="bx-desc">
-              <p class="bx-tag">EXTRA 08 / AI LAW &amp; AD COMPLIANCE</p>
-              <h4 class="bx-t">2026 AI 기본법과 매체 심의 불안까지 한 번에 덜어 주는 광고 안심 키트</h4>
-              <p class="bx-p">AI 모델을 쓰고 싶어도 AI 기본법 표시 의무 위반이나 메타, 네이버, 쿠팡 광고 심사 반려가 걱정되어 도입을 망설이는 브랜드가 많습니다. 광고 감도를 해치지 않는 미니멀 엔딩 표기와 상세페이지 고지 문구, 매체별 사전 점검표를 함께 챙겨 드립니다.</p>
+              <p class="bx-tag">EXTRA 08 / VIRTUAL MODEL DISCLOSURE</p>
+              <h4 class="bx-t">가상인물 표시 위치와 매체별 등록 전 점검표를 한눈에 확인합니다</h4>
+              <p class="bx-p">가상인물이 상품을 추천하거나 보증하는 광고는 가상인물임을 알아보기 쉽게 밝혀야 합니다. 끝 장면에 한 줄만 넣으면 놓치기 쉬우니, 공정위 심사지침의 예시처럼 인물이 나오는 동안 가까운 자리에 표시하는 것이 좋습니다. 표시 디자인과 문구, 매체별 점검표를 함께 받아 광고 등록을 바로 준비할 수 있습니다.</p>
               <p class="bx-list-k">포함 구성</p>
               <ul class="bx-list">
-                <li><span class="num">01</span><span>광고 몰입을 깨지 않는 초미니멀 AI 표시 엔딩 템플릿 (9:16, 1:1, 16:9)</span></li>
-                <li><span class="num">02</span><span>자사몰, 스마트스토어, 쿠팡 상세페이지 하단 전용 법적 고지 문구</span></li>
-                <li><span class="num">03</span><span>메타, 네이버, 유튜브, 쿠팡 등록 전 반려 방지 4대 매체 체크리스트</span></li>
+                <li><span class="num">01</span><span>배경과 구분되게 인물 곁에 계속 띄우는 「AI&nbsp;가상인물」 표시 디자인 (9:16, 1:1, 16:9)</span></li>
+                <li><span class="num">02</span><span>이미지 안이나 바로 옆, 게시물 첫머리에 그대로 넣는 가상인물 표시 문구</span></li>
+                <li><span class="num">03</span><span>메타, 유튜브, 네이버, 쿠팡에 올리기 전 확인하는 매체별 점검표</span></li>
               </ul>
             </div>
           </div>

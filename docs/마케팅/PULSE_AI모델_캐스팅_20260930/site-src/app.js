@@ -1460,13 +1460,15 @@
 
     // 복사 버튼은 잠깐 '복사 완료'로 바뀌었다가 원래 이름으로 돌아온다
     const copyBtn = (btn, getText, done) => {
-      if (!btn) return;
+      if (!btn) return () => {};
       let t = 0;
+      const back = () => { clearTimeout(t); btn.textContent = btn.dataset.label; btn.classList.remove('is-done'); };
       btn.addEventListener('click', () => {
         copy(getText(), done);
         btn.textContent = tx('copiedBtn', '복사 완료'); btn.classList.add('is-done');
-        clearTimeout(t); t = setTimeout(() => { btn.textContent = btn.dataset.label; btn.classList.remove('is-done'); }, 1800);
+        clearTimeout(t); t = setTimeout(back, 1800);
       });
+      return back;
     };
 
     // 07 스티커 12종: 누르면 상담 창 말풍선이 그 상황의 추천 응대 문구로 바뀐다
@@ -1479,12 +1481,12 @@
     }));
     copyBtn($('#bx-chat-copy'), () => $('#bx-chat-say').textContent, tx('toastStickerCopied', '응대 문구를 복사했습니다.'));
 
-    // 08 컴플라이언스: 매체를 고르면 AI 표시 배지 위치, 점검표, 고지 문구가 함께 바뀐다
+    // 08 가상인물 표시: 매체를 고르면 견본의 표시 자리, 점검표, 넣을 문구와 그 자리가 함께 바뀐다
     const MEDIA = EN && I18N.media ? I18N.media : {
-      meta: { name: '메타 인스타그램', pos: 'tr', ratio: 'ENDING 9:16', list: ['릴스와 스토리 하단 캡션 영역을 피해 우측 상단 안전 여백에 AI 표시 배지 배치', '광고 관리자 업로드 시 AI 생성 콘텐츠 라벨 항목 체크', '전후 비교와 과장 효능 문구를 빼고 사용 경험 위주 자막으로 정리'], notice: '본 광고와 상세 이미지에 등장하는 모델은 AI 기술로 생성된 가상 인물이며, 실제 사용 후기와 효능은 개인에 따라 다를 수 있습니다.' },
-      naver: { name: '네이버 쇼핑', pos: 'br', ratio: 'ENDING 1:1', list: ['쇼핑 검색 썸네일 텍스트 비율 기준에 맞춰 배지를 우측 하단 최소 크기로 배치', '스마트스토어 상세페이지 하단에 AI 생성 모델 고지 문구 삽입', '최고, 최초, 유일처럼 근거 없는 최상급 표현을 상세 타이틀에서 제외'], notice: '이 상세페이지의 모델 이미지는 AI 기술로 제작된 가상 인물입니다. 제품 색상과 질감은 모니터 환경에 따라 실제와 조금 다를 수 있습니다.' },
-      youtube: { name: '유튜브 쇼츠', pos: 'tl', ratio: 'ENDING 9:16', list: ['하단 구독 버튼과 설명 영역을 피해 좌측 상단에 배지 배치', '업로드 시 변경되거나 합성된 콘텐츠 공개 항목을 예로 체크', '첫 3초 훅 자막을 화면 중앙 안전 영역 안에 두어 화면 가림 방지'], notice: '이 영상에 출연하는 모델은 AI 기술로 생성된 가상 인물이며, 브랜드의 승인을 받아 제작된 광고 콘텐츠입니다.' },
-      coupang: { name: '쿠팡 로켓', pos: 'tr', ratio: 'ENDING 1:1', list: ['대표 이미지는 흰 배경 제품 단독 컷으로 두고, 모델 컷은 추가 이미지로 등록', '상세페이지 하단 고지 영역에 AI 생성 모델 문구와 제작 일자 표기', '의약품 오인 표현과 치료, 개선 같은 효능 단어를 상세 카피에서 제외'], notice: '상세 이미지 속 모델은 AI 기술로 생성된 가상 인물입니다. 표시된 사용 장면은 연출된 이미지이며 실제 효과는 개인에 따라 다를 수 있습니다.' },
+      meta: { name: '메타 인스타그램', pos: 'tr', ratio: 'REELS 9:16', list: ['프로필과 단추, 캡션을 피해 인물이 나오는 동안 가까운 자리에 배경과 구분되는 색으로 「AI\u00a0가상인물」 표시하기', '일반 게시물과 릴스는 인스타그램 앱에서 「AI\u00a0레이블\u00a0추가」\u2060를 켜고, 광고는 광고 관리자에 AI 사용 항목이 나오면 체크하기', '가상인물이 직접 써 본 듯한 대사와 자막 대신 확인된 제품 사실로 소개하기'], where: '캡션 첫 줄에 넣는 문구', notice: 'AI를 기반으로 생성된 가상인물이 포함된 게시물입니다. 이 콘텐츠는 광고입니다.' },
+      naver: { name: '네이버 쇼핑', pos: 'br', ratio: 'DETAIL PAGE 1:1', list: ['AI로 만든 대표 이미지 안에 AI 활용 문구나 아이콘은 넣고, 가격, 배송, 홍보 문구는 빼기', '상세페이지 맨 아래가 아니라 모델 이미지나 영상 안, 또는 바로 옆에 「AI\u00a0가상인물」 표시 넣기', '의료기기, 건강기능식품, 유아식품, 신선식품, 의약외품은 AI 이미지를 쓸 수 있는지 먼저 확인하기'], where: '상세페이지 모델 이미지 바로 옆에 넣는 문구', notice: '이 이미지는 AI로 제작했으며 모델은 가상인물입니다. 제품 사용 모습은 연출된 장면입니다.' },
+      youtube: { name: '유튜브 쇼츠', pos: 'tl', ratio: 'SHORTS 9:16', list: ['아래쪽 제목과 오른쪽 단추를 피해 인물이 나오는 동안 가까운 자리에 배경과 구분되는 색으로 「AI\u00a0가상인물」 표시하기', '유튜브 스튜디오에서 영상을 올릴 때 「속성」\u2060의 「AI\u00a0사용」\u2060에서 「예」 고르기', '식품과 화장품 광고에서 의사, 약사, 교수 같은 전문가가 추천하는 것으로 오인하게 하는 차림이나 대사 빼기'], where: '설명란 첫 줄에 넣는 문구', notice: 'AI를 기반으로 생성된 가상인물이 포함된 광고 영상입니다.' },
+      coupang: { name: '쿠팡 로켓', pos: 'br', ratio: 'DETAIL PAGE 1:1', list: ['대표 이미지는 글자와 로고를 얹지 않은 흰 배경 상품 사진으로 두고, 의류처럼 모델 착용이 되는 카테고리는 따로 확인하기', '추가 이미지와 상세페이지의 모델 컷 안이나 바로 옆에 「AI\u00a0가상인물」 표시 넣기', '질병 치료처럼 의약품으로 오인될 효능 표현과 가상인물이 직접 써 본 것처럼 쓴 문장은 상세 문구에서 빼기'], where: '상세페이지 모델 이미지 바로 옆에 넣는 문구', notice: '이 이미지 속 모델은 AI로 만든 가상인물입니다. 제품 사용 모습은 연출된 장면입니다.' },
     };
     const mediaBtns = $$('[data-media]', box);
     const setMedia = (b) => {
@@ -1495,11 +1497,13 @@
       $('#bx-cp-name').textContent = EN ? `${m.name}${tx('checkSuffix', '')}` : `${m.name} 등록 전 3단계 점검`;
       const list = $('#bx-cp-list'); list.textContent = '';
       m.list.forEach((s) => { const li = document.createElement('li'); li.textContent = s; list.append(li); });
+      $('#bx-cp-where').textContent = m.where;
       $('#bx-cp-notice').textContent = m.notice;
     };
-    mediaBtns.forEach((b) => b.addEventListener('click', () => setMedia(b)));
     if (mediaBtns[0]) setMedia(mediaBtns[0]);
-    copyBtn($('#bx-cp-copy'), () => $('#bx-cp-notice').textContent, tx('toastNoticeCopied', '고지 문구를 복사했습니다.'));
+    const copyBack = copyBtn($('#bx-cp-copy'), () => $('#bx-cp-notice').textContent, tx('toastNoticeCopied', '고지 문구를 복사했습니다.'));
+    // 매체를 바꾸면 앞 매체의 「복사 완료」를 지운다
+    mediaBtns.forEach((b) => b.addEventListener('click', () => { setMedia(b); copyBack(); }));
 
     // 09 다국어 해외몰: 언어를 고르면 카드가 바뀌고, 영어와 일본어는 실제 음성 샘플을 들려준다
     const GLB = EN && I18N.glb ? I18N.glb : {

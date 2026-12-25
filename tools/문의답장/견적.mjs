@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { 답할행인가, 권리행인가, 견적상품, 손님글 } from './핵심.mjs';
+import { 답할행인가, 권리행인가, 견적상품, 손님글, 권리줄인가 } from './핵심.mjs';
 
 export const 견적폴더 = path.join(os.homedir(), 'Documents', 'SYNK-보관함', '사업개발', '신사업_20261214', '견적검토');
 const 서식 = fileURLToPath(new URL('../신사업/견적서.py', import.meta.url));
@@ -145,7 +145,7 @@ export function 견적보관(q) {
   }
 }
 
-export const 권리경고 = draft => draft?.check?.some(x=>/^\s*개인정보\s*요청/.test(x));
+export const 권리경고 = draft => draft?.check?.some(권리줄인가);
 export function 견적붙이기(draft, q, saved = false) {
   if (!q || 권리경고(draft)) return draft;
   let note;

@@ -10,13 +10,15 @@ import { DEPARTMENT_DRAFTS, FAQ_DRAFTS } from './cs-triage.mjs';
 const FIXED_DRAFTS = new Set([...Object.values(DEPARTMENT_DRAFTS), ...Object.values(FAQ_DRAFTS)]);
 function replyDraftOf(row, card) {
   const text = row.replyDraft || '';
-  // 이미 승인해 곧 나갈 답장이면 어느 글을 넣든 그것도 알린다(첫 화면에서 또 보내면 손님이 두 통을 받는다)
+  // 이미 승인해 곧 나갈 답장이면 어느 글을 넣든 그것도 알린다(고칠 것이 없으면 여기서 또 쓸 까닭이 없다)
   const sending = card?.sending ? { draftSending: true } : {};
   if (row.draftEdited && text && text !== row.classification?.draft && !FIXED_DRAFTS.has(text)) return { draftReply: text, draftSource: 'saved', ...(card?.sending ? { draftAt: card.at } : {}), ...sending };
   if (!card) return { draftReply: text, draftSource: 'basic' };
   if (card.quote) return { draftReply: text, draftSource: 'quote', draftAt: card.at, ...sending };
-  // 한 통으로 문의 여러 건에 답하는 초안이면 몇 건인지도 싣는다(첫 화면에서 보내면 연 문의 한 건만 끝난다)
-  return { draftReply: card.body, draftSource: 'approval', draftSubject: card.subject, draftAt: card.at, ...(card.count > 1 ? { draftCount: card.count } : {}), ...sending };
+  // 초안을 쓸 때 찾아 둔 「보내기 전에 확인할 것」과, 한 통으로 함께 답하는 이 분의 다른 문의도 싣는다. 화면은 보낼 때 이 카드와 문의들을 그대로 돌려준다
+  const others = card.rows.filter((r) => r.id !== row.id);
+  return { draftReply: card.body, draftSource: 'approval', draftSubject: card.subject, draftAt: card.at, draftCard: { id: card.id, fingerprint: card.fingerprint },
+    ...(card.checks.length ? { draftChecks: card.checks } : {}), ...(others.length ? { draftRows: others } : {}), ...sending };
 }
 
 // 승인함의 답장 카드를 손님 문의와 잇는다. 카드에는 주소도 문의 번호도 없으므로, PC 도구가 카드를 올릴 때 잰 지문(tools/문의답장/핵심.mjs의 카드지문: 주소, 문의 번호들,
@@ -24,6 +26,9 @@ function replyDraftOf(row, card) {
 const CARD_OPEN = ['pending', 'approved', 'executing'], CARD_TRIES = 20;
 const CARD_PRINT = /^iq(?:3:([0-9a-f]{40})|4:([0-9a-f]{40}):[0-9a-f]{64})$/;
 const CARD_MAIL = /(?:^|\n)보낼 제목\n([^\n]+)\n\n보낼 본문\n([\s\S]+?)\n\((?:본문 끝: 승인하면 여기까지 손님께 나가요|답장 본문 끝\. 최종 승인한 견적 명세와 PDF를 함께 보냅니다\.)\)(?:\n|$)/;
+// 「보내기 전에 확인할 것」은 보낼 제목 바로 위에 한 줄에 하나씩, 줄마다 「- 」로 시작한다
+const CARD_CHECK = /(?:^|\n)보내기 전에 확인할 것\n([\s\S]+?)\n\n보낼 제목\n/;
+const checksOf = detail => (CARD_CHECK.exec(detail)?.[1] || '').split(/\n(?=- )/).map(line => line.replace(/^- /, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
 const sha256 = text => createHash('sha256').update(text);
 function approvalDrafts(store, rows) {
   const out = new Map(), byEmail = new Map();
@@ -51,7 +56,8 @@ function approvalDrafts(store, rows) {
       while (n <= CARD_TRIES && head.copy().update(n + '}').digest('hex').slice(0, 40) !== (plain || quoted)) n += 1;
       if (n > CARD_TRIES) continue;
       // 앞 카드를 승인해 두었는데 다시 쓴 카드가 또 올라왔으면, 글은 나중 것을 넣되 곧 나간다는 표시는 남긴다
-      for (const id of ids) out.set(id, { subject, body, at: item.createdAt, quote: Boolean(quoted), count: ids.length, sending: sending || Boolean(out.get(id)?.sending) });
+      const card = { id: item.id, fingerprint: item.fingerprint, subject, body, checks: checksOf(item.detail), rows: seen.map(({ id, revision }) => ({ id, revision })), at: item.createdAt, quote: Boolean(quoted) };
+      for (const id of ids) out.set(id, { ...card, sending: sending || Boolean(out.get(id)?.sending) });
       break;
     }
   }
@@ -60,6 +66,9 @@ function approvalDrafts(store, rows) {
 
 export function createCrmReminders({ store, audit, access, buildCustomerRecords }) {
   const { sourceReader, nowIso, waitlistOnlyInquiry, requireCrm, logFailure, liveUser, canAccessCrm } = access;
+  const openInquiriesOf = src => src.inquiries().filter(row => ['new', 'reviewing'].includes(row.status) && !waitlistOnlyInquiry(row));
+  // 승인함에 올라온 답장 초안(문의 번호 → 카드). 첫 화면의 답장 칸과 고쳐서 보내기(crm-hub-actions.mjs)가 같은 것을 본다
+  const replyCards = (user, rows = openInquiriesOf(sourceReader(user))) => approvalDrafts(store, rows);
 
   function buildReminders(user, { includeDismissed = false, src = sourceReader(user) } = {}) {
     const now = nowIso(), nowMs = Date.parse(now), today = kstDay(now);
@@ -272,7 +281,7 @@ export function createCrmReminders({ store, audit, access, buildCustomerRecords 
     // 분류 기록을 못 읽으면 시각은 비우고 운영 기록에는 요청마다 한 번만 남긴다
     let triageLogged = false;
     const triageError = error => { if (triageLogged) return; triageLogged = true; logFailure('SYNK_CRM_URGENT_TRIAGE_META_FAILED', error); };
-    const openInquiries = src.inquiries().filter(row => ['new', 'reviewing'].includes(row.status) && !waitlistOnlyInquiry(row));
+    const openInquiries = openInquiriesOf(src);
     // 고객 기록은 문의 줄이 있을 때만 한 번 계산해 문의 줄들이 나눠 쓴다
     const customers = inquiryDetail && openInquiries.length
       ? inquiryCustomerSummaries(user, src, new Set(openInquiries.map(row => row.id)), now)
@@ -280,7 +289,7 @@ export function createCrmReminders({ store, audit, access, buildCustomerRecords 
     // 승인함(관리자만 연다)에 올라온 답장 초안. 읽지 못하면 운영 기록에 남기고 기본 답장으로 연다
     let cards = new Map();
     if (inquiryDetail && openInquiries.length) {
-      try { cards = approvalDrafts(store, openInquiries); } catch (error) { logFailure('SYNK_CRM_URGENT_APPROVAL_DRAFT_FAILED', error); }
+      try { cards = replyCards(user, openInquiries); } catch (error) { logFailure('SYNK_CRM_URGENT_APPROVAL_DRAFT_FAILED', error); }
     }
 
     // 1) 홈페이지 신규·검토중 문의 / 솔리오 앱 피드백 (관리자)
@@ -363,5 +372,5 @@ export function createCrmReminders({ store, audit, access, buildCustomerRecords 
     return { items, total: items.length, generatedAt: now };
   }
 
-  return { listReminders, dismissReminder, urgentQueue };
+  return { listReminders, dismissReminder, urgentQueue, replyCards };
 }

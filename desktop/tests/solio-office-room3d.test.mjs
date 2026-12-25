@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';
 import { createOfficeView } from '../renderer/solio-office-view.mjs';
-import { createOfficeRoom, botOf, poseOf, gestureOf, lowRoom, roomHeight, CLIPS, CHARS, TRAY_MAX, ROOM } from '../renderer/solio-office-room3d.mjs';
+import { createOfficeRoom, botOf, poseOf, gestureOf, lowRoom, roomHeight, roomLeft, CLIPS, CHARS, TRAY_MAX, ROOM } from '../renderer/solio-office-room3d.mjs';
 import { officeScene, roomSrc, roomFace, viewOf, BOT_ORDER, PAL, OFFICE_TEXT as T } from '../renderer/solio-office-model.mjs';
 
 const NOW = Date.parse('2026-12-19T14:00:00+09:00'), HOUR = 36e5, MARK = '비밀목록';
@@ -41,6 +41,9 @@ test('친구 하나가 봇 하나를 맡는다. 방에 선 여섯 친구와 봇 
   assert.deepEqual(CHARS.map(botOf).sort(), [...BOT_ORDER].sort());
   assert.deepEqual(CHARS.map(c => PAL[botOf(c)].c), [...CHARS]);
   assert.deepEqual(ROOM.hit.map(([c]) => c).sort(), [...CHARS].sort(), '친구마다 누르는 자리가 있다');
+  // 구운 장에서 고른 점: 잠든 노야의 턱 아래와 왼쪽 꼬리, 뛸 때의 귀, 흔드는 팻말 끝, 솔리오의 오른쪽 위
+  const whose = (x, y) => ROOM.hit.find(([, [x0, y0, x1, y1]]) => x / ROOM.size[0] > x0 && x / ROOM.size[0] < x1 && y / ROOM.size[1] > y0 && y / ROOM.size[1] < y1)?.[0];
+  assert.deepEqual([[2470, 965], [2405, 916], [2622, 493], [2930, 790], [2380, 1040]].map(q => whose(...q)), ['noya', 'noya', 'noya', 'noya', 'solio']);
 });
 
 test('방이 부르는 그림과 영상은 모두 앱에 있고, 쓰지 않는 파일은 싣지 않는다', () => {
@@ -445,6 +448,15 @@ test('낮은 창에서는 제목이 한 줄로 서고, 뒷줄 친구의 머리�
     assert.ok(H >= h, `${w}x${h} 방이 자리를 채운다`);
     for (const c of CHARS) assert.ok(h - H + ROOM.friends[c].top[1] * H > 64, `${w}x${h} ${c}`);
   }
+});
+
+test('세로로 긴 창에서도 몽글의 이름표부터 노야의 팻말까지 함께 보이고, 평소 창의 방은 움직이지 않는다', () => {
+  const [pw, ph] = ROOM.size, see = (w, h) => { const W = roomHeight(w, h) * pw / ph, x = roomLeft(w, W); return { W, x, from: -x / W, to: (w - x) / W }; };
+  for (const [w, h] of [[1920, 922], [1440, 821], [1440, 800], [1280, 689], [2560, 900]]) { const v = see(w, h); assert.equal(v.x, Math.min(0, (w - v.W) * 0.55), `${w}x${h}`); }
+  // 팻말은 놀랄 때 0.912까지, 이름표는 0.147부터 선다
+  for (const [w, h] of [[1440, 996], [1200, 800], [1500, 1020], [1600, 1100]]) { const v = see(w, h); assert.ok(v.from <= 0.147 && v.to >= 0.912, `${w}x${h} ${v.from.toFixed(3)}~${v.to.toFixed(3)}`); }
+  // 다 담지 못하는 창에서는 양쪽을 고르게 접는다
+  const v = see(1280, 980); assert.ok(Math.abs((v.from - 0.142) - (0.921 - v.to)) < 1e-9);
 });
 
 test('저녁의 방: 낮 영상은 다 어두워진 뒤에 멈추고, 사무실에서는 잠든 친구를 깨우지 않는다. 오늘 화면에서는 부르면 대답한다', t => {

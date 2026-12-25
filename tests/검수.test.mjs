@@ -12,7 +12,7 @@ const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 짚�
 const { 눈띄우기, 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
 const { 눈고르기 } = await 불러오기('검수.mjs');
 const { 나가기전, 본판과같은가, 열린흠글, 차례로 } = await 불러오기('lib/검수기록.mjs');
-const { 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
+const { 검수자환경, 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
 
 test('바뀐 것의 성질로 깊이를 가른다', () => {
   const 갈래 = (...경로) => { const g = 갈래정하기(경로.map((p) => ({ 경로: p, 더함: 10, 뺌: 0 }))); return `${g.갈래}${g.화면 ? '+화면' : ''}`; };
@@ -123,6 +123,20 @@ test('실행기는 왜 빨간지까지 읽고, 안 끝나는 시험을 끊는다
   assert.deepEqual([답['더하기 1 2'], 답.죽기], ['-1', '오류: 제품이 죽음']);
   assert.deepEqual(달라진답(답, { ...답, '더하기 1 2': '3', 새것: '1' }), [{ 이름: '더하기 1 2', 전: '-1', 뒤: '3' }]);
   assert.equal(표본답(자리, '재현/없다.mjs'), null);
+});
+
+test('검수자가 돌리는 것은 이 컴퓨터의 실제 기록에 남지 않는다', (t) => {
+  const 자리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-review-env-'));
+  t.after(() => fs.rmSync(자리, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const env = 검수자환경(자리, { USERPROFILE: '집', SYNK_LEARNING_SPOOL_DIR: '실제스풀', SYNK_X_TOKEN: '비밀' });
+  assert.equal(env.USERPROFILE, '집', '로그인은 집 폴더에 있어 그대로 둔다');
+  assert.equal(env.SYNK_X_TOKEN, undefined);
+  for (const k of ['SYNK_LEARNING_SPOOL_DIR', 'SYNK_CORTEX_TELEMETRY_DIR']) assert.ok(env[k].startsWith(path.join(자리, '검수자료')), k);
+
+  짓기(자리, { '재현/본보기.mjs': "import os from 'node:os';console.log(os.homedir());process.exitCode=process.argv[2]==='셋'?3:1;" });
+  const r = spawnSync(process.execPath, [path.join(뿌리, 'tools/lib/검수돌리기.mjs'), '--대본', '재현/본보기.mjs', '셋'], { cwd: 자리, encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 3, r.stderr);
+  assert.equal(path.basename(r.stdout.trim()), '집', '시험이 아닌 대본도 사본 안의 집에서 돈다');
 });
 
 test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아니면 어떤 검수를 거쳤는지 한 줄로 받는다', (t) => {

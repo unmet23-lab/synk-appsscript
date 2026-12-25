@@ -41,7 +41,7 @@
 export async function mount(el, { deck, skin, lang, calm, mute, best, onward, onEnd, onLeave }) { return { pause(), resume(), leave() }; }
 ```
 
-- `deck` 말 묶음. 꼴은 [`deck.mjs`](deck.mjs)의 `check`가 지킨다. 본보기는 [`decks/`](decks/)에 있고 두 앱의 실제 원고와 녹음에서 뽑았다(`node experiences/synk-games/make.mjs`).
+- `deck` 말 묶음. 꼴은 [`deck.mjs`](deck.mjs)의 `check`가 지킨다. 본보기는 [`decks/`](decks/)에 있고 두 앱의 실제 원고와 녹음에서 뽑았다(`node experiences/synk-games/make.mjs`). 앱은 배운 말과 그 게임이 묻는 말을 함께 담아 건넨다. 게임은 묶음에 있는 말이면 배운 말이든 처음 만나는 말이든 모두 결과에 적는다.
 - `skin` `'hangul'`이나 `'level'`. `lang` `'mn'`, `'en'`, `'ko'`. 화면의 도움말은 몽골어와 영어가 먼저고 한국어도 갖춘다.
 - `calm` 움직임 줄이기, `mute` 소리 끔. `best` 지난번에 남긴 것(아래 `keep`).
 - `onward` 하루 공부 가운데 게임을 앉혔을 때 앱이 건네는 말이다(`'계속'`, `'Keep going'`, `'Үргэлжлүүлэх'`). 있으면 끝 화면의 큰 단추가 이 말을 달고, 누르면 `leave()`로 나가 다음 공부로 이어진다. 다시 하기는 그 곁의 작은 글 단추로 내려간다. 없으면(놀러 왔을 때) 지금처럼 다시 하기가 크다.
