@@ -154,7 +154,7 @@ export function createHands(opts) {
   // ── 층 ──
   // 찾기와 단축키 표는 모달이다: 열린 동안 앱(#app)을 inert로 두어 누르기와 초점이 배경으로 새지 않게 한다.
   let openedAt = 0;
-  const modal = (on) => { if (root) root.inert = on; if (on) openedAt = Date.now(); };
+  const modal = (on) => { if (on && !root?.inert) openedAt = Date.now(); if (root) root.inert = on; };
   function closeAll(back = true) {
     const l = layer();
     if (!l || !open) return false;

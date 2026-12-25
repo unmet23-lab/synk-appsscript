@@ -2498,7 +2498,7 @@ test('뒤로 가기: 보던 서류의 점검과 번역은 글을 비운 채 다�
   for (const [action, to] of [['dcOpen', 'doccheck'], ['trOpen', 'translate']]) {
     app.click(action, '[data-id="wku-ug-grad"]');
     assert.equal(page(), to);
-    assert.equal(JSON.stringify(app.views.at(-1)), JSON.stringify({ pathView: { page: to, docId: 'wku-ug-grad' } }), '기록에는 서류 이름표만 적는다');
+    assert.equal(JSON.stringify(app.views.at(-1)), JSON.stringify({ pathView: { page: to, docId: 'wku-ug-grad', prog: 'wku-ug' } }), '기록에는 서류 이름표만 적는다');
     app.click('nav', '[data-page="path"]');
     app.views.pop(); app.fireWindow('popstate', { state: app.views.at(-1) });
     assert.equal(page(), to);

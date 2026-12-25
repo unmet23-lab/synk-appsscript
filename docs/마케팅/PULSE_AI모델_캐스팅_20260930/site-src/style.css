@@ -1118,22 +1118,29 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
   .hd-lang{padding:0 6px}
   .hd-cta{padding:0 10px}
 }
-/* 320 폭: 「섭외 문의」가 화면 밖으로 잘리지 않게 로고와 칸을 줄인다 */
-@media (max-width:350px){
+/* 휴대폰 폭: 「섭외 문의」와 「Inquire」가 화면 밖으로 잘리거나 두 줄로 갈리지 않게 로고와 칸을 줄인다 */
+@media (max-width:480px){
+  .hd{gap:6px;padding:0 14px}
+  .hd-logo img{height:16px}
+  .hd-util{gap:5px}
+  .hd-sl{gap:5px;white-space:nowrap}
+  .hd-cta{padding:0 8px;white-space:nowrap}
+}
+@media (max-width:374px){
   .hd{gap:4px;padding:0 12px}
   .hd-logo img{height:13px}
   .hd-util{gap:4px}
-  .hd-sl{gap:4px;white-space:nowrap;font-size:12.5px}
+  .hd-sl{gap:4px;font-size:12.5px}
   .hd-lang{min-width:30px;padding:0 4px}
-  .hd-cta{padding:0 6px;font-size:12.5px;white-space:nowrap}
+  .hd-cta{padding:0 6px;font-size:12.5px}
 }
-/* 영어 「Inquire」는 390보다 좁으면 잘려 흔한 휴대폰 폭에서도 로고와 칸을 조금 줄인다 */
-@media (min-width:351px) and (max-width:389px){
-  html[lang=en] .hd{gap:6px;padding:0 14px}
-  html[lang=en] .hd-logo img{height:16px}
-  html[lang=en] .hd-util{gap:5px}
-  html[lang=en] .hd-sl{gap:5px;white-space:nowrap}
-  html[lang=en] .hd-cta{padding:0 8px;white-space:nowrap}
+@media (max-width:350px){
+  html[lang=en] .hd-logo img{height:12px}
+  html[lang=en] .hd-util{gap:2px}
+  html[lang=en] .hd-sl{gap:2px;font-size:11.5px}
+  html[lang=en] .hd-lang{min-width:26px;padding:0 2px}
+  html[lang=en] .hd-cta{font-size:12px}
+  html[lang=en] .cap-btn{padding:0 7px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;scroll-behavior:auto!important}

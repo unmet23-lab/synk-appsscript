@@ -629,8 +629,13 @@ const cond = () => renderCond(condView());
 const studyConsent = () => renderStudyConsent({ lang: state.lang, minor: S.consentMinor, guardian: S.consentGuardian, busy: S.consentBusy, error: S.consentError, renew: S.consentRenew });
 // 서류 번역 초안(번역초안_설계.md). 원문과 초안은 이 메모리(S.tr)에만 둔다. 탭 저장 · 계정 문서 · 서버 어디에도 남기지 않는다.
 // 다른 쪽으로 가면(초안이 있으면 확인받고) 지우고, 계정이 바뀌거나 로그아웃하면 지우며 그동안 온 응답은 버린다.
+// 뒤로 가서 다시 연 서류(prog)는 그 서류를 보던 과정에서 찾는다. 지금 준비하는 과정은 바꾸지 않는다.
+const docTarget = (x) => {
+  const v = pathView();
+  return pathTarget(x.prog && x.prog !== v.profile?.target ? { ...v, profile: { ...v.profile, target: x.prog }, admission: {} } : v);
+};
 const trDoc = () => {
-  const t = S.tr && pathTarget(pathView());
+  const t = S.tr && docTarget(S.tr);
   const d = t ? t.set.all.find((x) => x.id === S.tr.docId) : null;
   if (d) return { doc: d, rules: d.stage === 'visa' ? (t.set.visa.rules || []) : [...(t.set.program.rules || []), ...(t.set.program.unclear || [])] };
   // 로그인 복귀에는 서류 ID만 남는다. 번역할 서류는 복원하되 앞사람의 비자 조건은 이어받지 않는다.
@@ -689,7 +694,7 @@ async function trSend() {
 }
 // 서류 점검(서류점검_모의면접_설계.md 1절). 붙여 넣은 글 · 찾은 줄 · 누른 표시는 이 메모리(S.dc)에만 둔다. 지우는 때는 번역 초안과 같다.
 const dcDoc = () => {
-  const t = S.dc && pathTarget(pathView());
+  const t = S.dc && docTarget(S.dc);
   const doc = t ? t.set.all.find((x) => x.id === S.dc.docId && x.stage !== 'visa') : null;
   return doc ? { doc, src: t.set.program, program: t.program } : null;
 };
@@ -951,8 +956,8 @@ function render(focus = true) {
 // 휴대폰과 브라우저의 뒤로 가기: 화면을 옮길 때마다 주소는 그대로 두고 기록만 한 칸 쌓아, 뒤로 가면 앱을 떠나지 않고 앞 화면이 열린다.
 const VIEW_IDS = { univDetail: 'univId', post: 'postId', channels: 'channelId', detail: 'oppId', editor: 'taskId' };
 // 번역 초안과 서류 점검은 어느 서류였는지만 적는다. 붙여 넣은 글과 결과는 기록에 남기지 않아, 뒤로 가면 같은 서류의 빈 화면이 열린다.
-const docOf = (page) => (page === 'translate' ? S.tr?.docId : page === 'doccheck' ? S.dc?.docId : null);
-const viewNow = () => { const k = VIEW_IDS[S.page], docId = docOf(S.page); return { pathView: { page: S.page, ...(k ? { [k]: S[k] } : {}), ...(docId ? { docId } : {}) } }; };
+const docOf = (page) => (page === 'translate' ? S.tr : page === 'doccheck' ? S.dc : null);
+const viewNow = () => { const k = VIEW_IDS[S.page], d = docOf(S.page); return { pathView: { page: S.page, ...(k ? { [k]: S[k] } : {}), ...(d ? { docId: d.docId, prog: d.prog || studyProfile().target } : {}) } }; };
 let notedView = '', moving = false; // moving: go()로 옮기는 중. 계정 확인처럼 저절로 바뀐 화면은 쌓지 않고 지금 칸만 고친다.
 let inPlace = false; // 해시 링크처럼 브라우저가 이미 한 칸을 쌓은 이동은 그 칸을 고쳐 쓴다.
 function noteView() {
@@ -1162,11 +1167,11 @@ try {
     const v = e.state?.pathView;
     if (!v) return;
     // 쓰던 초안이 있어 머물기로 하면, 방금 빠진 칸을 다시 쌓아 지금 화면에 남는다.
-    const newDoc = v.docId && (v.page !== S.page || v.docId !== docOf(S.page));
+    const newDoc = v.docId && (v.page !== S.page || v.docId !== docOf(S.page)?.docId);
     if (!leaveCheck(newDoc && v.page === S.page ? '' : v.page)) { try { history.pushState(viewNow(), ''); } catch { /* 위와 같다 */ } return; }
     const k = VIEW_IDS[v.page]; if (k) S[k] = v[k] ?? null;
-    if (newDoc && v.page === 'translate') S.tr = newTr(v.docId);
-    if (newDoc && v.page === 'doccheck') S.dc = newDc(v.docId);
+    if (newDoc && v.page === 'translate') S.tr = { ...newTr(v.docId), prog: v.prog };
+    if (newDoc && v.page === 'doccheck') S.dc = { ...newDc(v.docId), prog: v.prog };
     returning = true;
     try { go(v.page); } finally { returning = false; }
   });
@@ -1534,7 +1539,7 @@ const ACT = {
     S.docGroup = i; render(false); showDocGroup(i);
   },
   more() {
-    S.more = !S.more; render(false);
+    S.more = !S.more; moreAt = Date.now(); render(false);
     (S.more ? root.querySelector('#more-sheet')?.querySelector('nav')?.querySelector('button') : root.querySelector('nav.tabbar')?.querySelector('[data-action="more"]'))?.focus();
   },
   find() { hands?.find(); },
@@ -2101,11 +2106,14 @@ Object.assign(ACT, {
     render(false);
   },
 });
+let moreAt = 0;
 root.addEventListener('click', (e) => {
   // 본문으로 건너뛰기: 주소와 방문 기록은 그대로 두고 초점만 본문 제목으로 옮긴다.
   if (e.target.closest?.('a.skip')) { e.preventDefault?.(); root.querySelector('#pane h1, h1')?.focus(); return; }
   const el = e.target.closest('button[data-action]');
   if (!el) return;
+  // 「더 보기」를 두 번 누른 손님의 둘째 누름이 막 열린 메뉴의 줄에 닿지 않게 한다(키보드로 누른 것은 detail이 0이다).
+  if (S.more && e.detail > 0 && Date.now() - moreAt < 600) return;
   run(el.dataset.action, el);
 });
 function feeEvent(event) {
