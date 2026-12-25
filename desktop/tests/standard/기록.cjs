@@ -36,6 +36,10 @@ const TRAIL = {
     const t = createTrail({dir}); t.log(bad()); const all = await t.read();
     return [fs.readdirSync(dir).sort().join(', '), all.length === 3 && fs.readdirSync(dir).sort().join() === '2026-10.jsonl,2026-11.jsonl,2026-12.jsonl,메모.txt'];
   },
+  async '아무도 읽지 않아도 묵은 파일은 지움'() {
+    const dir = path.join(home('g4b'), 'trail'); fs.mkdirSync(dir); for (const m of ['2026-08', '2026-09', '2026-10', '2026-11']) fs.writeFileSync(path.join(dir, m + '.jsonl'), ''); const t = createTrail({dir}); await t.flush(); const before = fs.readdirSync(dir).length; t.log(bad()); await t.flush(); const after = fs.readdirSync(dir).sort().join(); fs.writeFileSync(path.join(dir, '2026-01.jsonl'), ''); t.log(bad({id: 'links'})); await t.flush();
+    return [`앱을 켜고 처음 적을 때 한 번: ${after}`, before === 4 && after === '2026-10.jsonl,2026-11.jsonl,2026-12.jsonl' && fs.readdirSync(dir).length === 4];
+  },
   async '어느 기능이 왜 어디서 멈췄는지 많이 난 차례로'() {
     const ok = {at: T, id: 'pc-check', step: '적기', ok: true, why: null}, table = trailTable([bad({times: 5}), bad(), bad({id: 'links', why: 'OURS', raw: 'TypeError', file: 'links.cjs:12', at: T + 1}), ok, {...ok, step: '읽기', raw: 'RESTORED'}, {...ok, step: '남기기', why: 'DISK', raw: 'NO_TWIN', at: T - 1}]);
     return [table.map(r => `${r.id} ${r.step} ${r.why} ${r.times}번 ${r.file ?? ''}`.trim()).join(' / '), table.length === 4 && table[0].times === 6 && table[1].file === 'links.cjs:12' && table[2].why === '되살림' && table[3].raw === 'NO_TWIN' && table[3].why === 'DISK'];

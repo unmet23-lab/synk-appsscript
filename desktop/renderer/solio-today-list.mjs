@@ -892,8 +892,9 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const queueListed = checked.some(i => i.src === 'queue' && i.band === 'now' && i.checkOnly !== true && !i.id.startsWith('queue:agenda-'));
   // 미룸에 있거나, 문의와 할 일을 오늘은 모두 넘겼다
   const queueLater = (Array.isArray(queue?.later) && queue.later.some(x => isObj(x) && typeof x.key === 'string')) || [...q, ...o.asks].some(i => off.has(i.id) && !i.id.startsWith('queue:agenda-'));
-  // 끝까지 돈 점검이 아직 없는 첫날에는 못 읽은 것이 아니라 아직 점검하지 않은 것이다. 고장처럼 읽히지 않게 「점검 전」이라고 말한다
-  const notYet = sched?.ranOnce === false && !halted;
+  // 끝까지 돈 점검이 아직 없는 첫날에는 못 읽은 것이 아니라 아직 점검하지 않은 것이다. 고장처럼 읽히지 않게 「점검 전」이라고 말한다.
+  // 솔리오 표준의 기능(bot이 있는 줄)은 매일 점검을 기다리지 않고 스스로 본다. 첫날에도 못 본 것은 못 본 것이다
+  const notYet = sched?.ranOnce === false && !halted, early = r => r.state === 'unsure' && notYet && !r.bot;
   const checkFine = c.rows.map(r => {
     const held = off.has(`check:${r.key}`) ? 'later' : r.kind === 'covered' && (r.held === 'later' || r.held === 'seen') ? r.held : r.kind === 'todo' && !queueListed && queueLater ? 'later' : '';
     const rest = r.unset === true ? 'unset' : 'unsure';
@@ -904,7 +905,8 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const fineRows = [...checkFine, ...z.fine.map(r => ({ ...r, say: r.say || VERDICT[r.state] }))];
   const okN = fineRows.filter(r => r.state === 'ok').length, unsureN = fineRows.filter(r => r.state === 'unsure').length;
   const fineOn = fineRows.length > 0;
-  const vals = { w, ok: okN, unsure: unsureN ? `, ${notYet ? '점검 전' : '확인하지 못한 것'} ${unsureN}가지` : '', cta: '' };
+  const earlyN = fineRows.filter(early).length;
+  const vals = { w, ok: okN, unsure: [['확인하지 못한 것', unsureN - earlyN], ['점검 전', earlyN]].map(([say, c]) => (c ? `, ${say} ${c}가지` : '')).join(''), cta: '' };
   const fineLabel = fineOn ? fill(LIST_FIXED.find(f => f.id === 'fine').text, vals) : '';
   // 묶음 표에 아직 적지 않은 표준의 기능은 맡은 봇의 묶음 끝에 선다. 새 기능이 말없이 빠지지 않는다
   const known = new Set(TODAY_GROUPS.flatMap(g => g.rows)), groupOf = r => ({ guard: 'pc', grant: 'biz' }[r.bot] || 'work');
@@ -1021,12 +1023,14 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   const goDetail = controls.some(x => x.slot === 'act' && x.go) || detail?.blocks?.some(b => b.t === 'picks') === true;
   for (const x of controls) if (x.slot === 'fixed') x.go = x.id === 'sweep' && !goDetail && !x.off;
 
-  // 사무실의 수(사무실 4-2): 봇마다 오늘 목록에 올린 줄(m)과 괜찮다고 본 점검 줄(k), 읽지 못한 점검 줄(miss), 원천이 실패를 알린 줄(failed).
+  // 사무실의 수(사무실 4-2): 봇마다 오늘 목록에 올린 줄(m)과 괜찮다고 본 점검 줄(k), 읽지 못한 점검 줄(miss), 원천이 실패를 알린 줄(failed), 오늘은 넘기신 줄(held).
   // 두 봇에 드는 줄은 봇마다 센다. 다음 때를 알리는 줄과 실패를 알리는 줄은 올린 일이 아니다. 첫날 아직 점검하지 않은 줄은 읽지 못한 것이 아니다
-  const per = Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, ids: [] }]));
+  const per = Object.fromEntries(BOT_ORDER.map(b => [b, { m: 0, k: 0, miss: 0, failed: 0, held: 0, ids: [] }]));
+  const botsOf = i => (Array.isArray(i.bots) && i.bots.length ? i.bots : [i.bot]).filter(b => typeof b === 'string' && Object.hasOwn(per, b));
   let fineN = 0;
+  for (const i of all) if (off.has(i.id)) for (const b of botsOf(i)) per[b].held++;
   for (const i of [...bands.setup, ...bands.now, ...bands.week]) {
-    const bs = (Array.isArray(i.bots) && i.bots.length ? i.bots : [i.bot]).filter(b => typeof b === 'string' && Object.hasOwn(per, b));
+    const bs = botsOf(i);
     if (!bs.length || i.later === true) continue;
     if (i.failed === true) { for (const b of bs) per[b].failed++; continue; }
     for (const b of bs) { per[b].m++; per[b].ids.push({ id: i.id, title: i.title }); }
@@ -1034,7 +1038,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
   for (const r of fineRows) {
     const b = r.bot ?? checkBot(r.key);
     if (!b || !per[b]) continue;
-    if (r.state === 'ok') { per[b].k++; fineN++; } else if (r.state === 'unsure' && !notYet) per[b].miss++;
+    if (r.state === 'ok') { per[b].k++; fineN++; } else if (r.state === 'unsure' && !early(r)) per[b].miss++;
   }
   const nowStep = runInfo ? runInfo.steps.find(x => x.state === 'now') || null : null;
   // now와 week는 오늘 화면의 머리가 말하는 수 그대로다. 사무실도 이 수를 말한다(두 화면이 다른 수를 말하지 않게)

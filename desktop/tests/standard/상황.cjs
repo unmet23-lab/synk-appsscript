@@ -58,6 +58,19 @@ const SENDS = {
     const [s, f] = await ready(home('s7c'), w, MAILS), a = await s.answer(ID, 'skip', {seen: f.items[2].mark}); w.t += 6 * HOUR; await s.tick(); const did = await s.tick(), g = await s.look(ID), b = await s.undo(ID, {seen: g.items[2].mark});
     return ['바로 내려가고, 뒤에서 다시 짓지 않고, 되돌리면 다시 섬', f.items[2].state === 'stopped' && a.items[2].state === 'skip' && a.items[2].why === null && bad === 1 && !did.length && g.items.length === 5 && g.items[2].undo && b.items[2].state === 'stopped'];
   },
+  async '보낸 지 한 해가 넘은 문의가 목록에 그대로 있음'() {
+    const w = world(), u = home('s14'), [s, f] = await ready(u, w, ['m1', 'm9']); for (const seen of marks(f)) await s.press(ID, {seen}); w.t += 401 * DAY; await s.edit(ID, 'inbox', ['m1', 'm2']); const g = await s.turn(ID); await s.press(ID, {seen: marks(g)[0]}); w.t += 5 * MIN; await s.edit(ID, 'inbox', ['m1', 'm2', 'm3']); const h = await s.turn(ID), kept = readJson(fileOf(u, ID))._std.acts.map(a => a.key).join(), names = f => f.items.map(i => i.key).join();
+    return [`새로 온 문의만 서고(${names(g)}, ${names(h)}), 목록에서 사라진 것만 잊음(${kept})`, names(g) === 'm2' && names(h) === 'm3' && kept === 'm1,m2' && w.sent.map(m => m.key).join() === 'm1,m9,m2'];
+  },
+  async '보낸 지 한 해가 넘은 문의를 두고 새 메일만 봄'() {
+    const w = world(), make = m => ({key: m, value: {to: m + '@example.com', body: '안녕하세요. 문의 주셔서 고맙습니다.', price: 30000}}), more = {prepare: async (ctx, d) => d.inbox.filter(m => ctx.cause !== 'mail' || ctx.old.has(m) || m === 'm3').map(make)}; // 소식에는 서 있던 것과 새로 온 것만 돌려주는 카드
+    const [s, f] = await ready(home('s14b'), w, ['m1', 'm2'], {more}); await s.press(ID, {seen: on(f, 'm1').mark}); await s.turn(ID); w.t += 401 * DAY; await s.edit(ID, 'inbox', ['m1', 'm2', 'm3']); await s.tick('mail'); const names = f => f.items.map(i => i.key).join(), a = names(await s.look(ID)), b = names(await s.turn(ID));
+    return [`이미 보낸 분은 다시 서지 않음: 소식 뒤 ${a}, 모두 본 뒤 ${b}`, a === 'm2,m3' && b === 'm2,m3' && w.sent.length === 1];
+  },
+  async '「안 나갔음」을 두 번 누름'() {
+    const w = world(), [s, f] = await ready(home('s15'), w), seen = marks(f)[0]; w.mode = 'reset'; const x = await s.press(ID, {seen}); w.mode = 'ok'; w.sent = []; const a = await s.answer(ID, 'not-went', {seen}), b = await s.answer(ID, 'not-went', {seen}); await s.press(ID, {seen}); const c = await s.answer(ID, 'not-went', {seen});
+    return [`둘째도 된 것으로 답함. 다시 보내신 뒤에 옛 화면에서 누르신 것은: ${ko(c)}`, x.why?.key === 'UNSURE' && a.ok && b.ok && b.items[0].button === '보내기' && w.sent.length === 1 && c.why?.key === 'CHANGED'];
+  },
   async 'AI가 모두 엉뚱하게 지음'() { const w = world(); w.draft = () => ({body: '네'}); const [, f] = await ready(home('s7b'), w); return [`화면에 올리지 않음. ${lastLog(w)}`, f.why?.key === 'OURS' && !f.items.length]; },
   async '같은 문의로 다시 돌 때'() { const w = world(), [s] = await ready(home('s8'), w, MAILS); const first = w.ai; w.t += 10 * MIN; await s.tick(); const same = w.ai; await s.edit(ID, 'inbox', [...MAILS, 'm6']); await s.tick('edit'); return [`AI를 ${first}번 부른 뒤, 그대로면 ${same - first}번, 한 건 늘면 ${w.ai - same}번`, first === 5 && same === 5 && w.ai === 6]; },
   async '기능 코드에 버그가 있음'() { const w = world(); w.draft = (_, m, d) => d.없는칸.길이; const [, f] = await ready(home('s9'), w); return [`${ko(f)} 기록: ${lastLog(w)}`, f.why?.key === 'OURS' && /상황\.cjs:\d+/.test(lastLog(w))]; },
@@ -296,6 +309,13 @@ const BOOK = {
     const w = world(); w.slips = [{id: 'r1', amount: 5000}]; const s = await opened(home('b13'), w); let f = await s.turn(SL); const seen = markOf(f, 'r1'); f = await s.press(SL, {seen}); const can = f.items[0].undo, a = await s.undo(SL, {seen}), n1 = (await s.look(BK)).mine.spends.length; await s.press(SL, {seen});
     const b = await s.look(BK), c = await s.undo(BK, {seen: b.rev}), d = await s.look(SL); await s.press(SL, {seen}); await s.edit(BK, 'pay', {id: 'o1', amount: 1000}); const g = await s.look(SL), x = await s.undo(SL, {seen}), sp = (await s.look(BK)).mine;
     return ['되돌리면 영수증이 다시 서고 또 넣을 수 있음. 그 뒤 다른 것을 적었으면 영수증 쪽 단추는 사라짐', can && a.items[0].state === 'ready' && n1 === 0 && c.ok && d.items[0].state === 'ready' && g.items[0].state === 'done' && !g.items[0].undo && x.why?.key === 'GONE' && sp.spends.length === 1 && sp.orders[0].pays.join() === '1000'];
+  },
+  async '넣은 지 한 해가 넘은 영수증이 목록에 그대로 있음'() {
+    const {hash} = need('standard/solio-keep.cjs'), w = world(), u = home('b13b'), old = T0 - 500 * DAY, data = {version: 1, orders: [], spends: [{slip: 'r1', amount: 5000}]}; w.slips = [{id: 'r1', amount: 5000}];
+    const took = [{from: 'bank-lines', key: 'b0', at: old}, {from: SL, key: 'r1', at: old}, ...Array.from({length: 5002}, (_, i) => ({from: SL, key: 'z' + i, at: old + i}))], std = {s: 1, v: 1, n: 1, at: old, ran: old, made: null, acts: [], took};
+    put(fileOf(u, BK), {...data, _std: {...std, sum: hash([data, {...std, sum: undefined}])}}); const s = shop(u, w), go = async () => { for (const i of (await s.turn(SL)).items) if (i.state === 'ready') await s.press(SL, {seen: i.mark}); await s.idle(); };
+    await go(); w.slips.push({id: 'r2', amount: 7000}); await go(); await go(); const book = readJson(fileOf(u, BK)), left = book._std.took, has = key => left.some(x => x.key === key), spends = book.spends.map(x => x.slip).join();
+    return [`장부에는 ${spends} 한 줄씩. 목록에서 사라진 것 가운데 가장 오래된 둘만 잊고, 다른 기능이 넣은 것은 그대로`, spends === 'r1,r2' && has('r1') && has('r2') && has('b0') && !has('z0') && !has('z1') && has('z2') && left.length === 5003];
   },
   async '장부에 넣는 중에 앱이 꺼지고, 켜서 또 누름'() {
     const got = [];
@@ -743,6 +763,24 @@ const RULES = {
     const w = world(), s = checks(home('r18'), w); w.finds = {a: 1}; const f = await s.turn(CK), x = await s.edit(CK, 'item', {seen: marks(f)[0], value: {call: 0}}), g = await s.look(CK);
     return [ko(x), !x.ok && stateOf(g, 'a') === 'ready' && !on(g, 'a').yours];
   },
+  async '아무것도 바꾸지 않은 적기'() {
+    const w = world(), s = shop(home('r44'), w, {cards: [plainCard('memo', {edits: {add: (d, v) => ({...d, [v]: 1}), wipe: (d, _, {forget}) => { forget(); return d; }}})]}); await s.edit(BK, 'note', '메모'); await s.edit(BK, 'spend', {slip: 'r1', amount: 1000}); const f = await s.look(BK), g = await s.edit(BK, 'note', '메모'), h = await s.undo(BK, {seen: g.rev});
+    await s.edit('memo', 'add', '가'); const a = await s.edit('memo', 'add', '가'), b = await s.edit('memo', 'wipe');
+    return ['방금 적은 것을 되돌릴 자리가 그대로 남음. 옛 모습을 비우는 적기는 달라진 것이 없어도 비움', g.ok && g.rev === f.rev && g.back?.name === 'spend' && h.mine.spends.length === 0 && h.mine.note === '메모' && a.back?.name === 'add' && b.ok && b.back === null];
+  },
+  async '같은 화면에서 또 누르신 되돌리기와 고치기'() {
+    const got = [], say = f => (f.ok ? '됨' : f.why.key), w = world(), s = checks(home('r45'), w), one = w.wire(home('r45b'), [plainCard('one', {goes: 'save', button: {say: '저장'}, prepare: async () => [{key: 'k', value: 1}], press: async () => ({}), undo: async () => {}})]); w.finds = {a: 2, b: 1};
+    const f = await s.turn(CK), seen = on(f, 'a').mark, never = await s.undo(CK, {seen: on(f, 'b').mark}); await s.answer(CK, 'skip', {seen}); got.push(await s.undo(CK, {seen}), await s.undo(CK, {seen})); // 넘긴 것
+    const m = marks(await one.turn('one'))[0]; await one.press('one', {seen: m}); got.push(await one.undo('one', {seen: m}), await one.undo('one', {seen: m})); // 저장한 것
+    const [p, g] = await ready(home('r45c'), w), i = g.items[0], mine = body => ({seen: i.mark, value: {...i.value, body}}), text = '손수 고친 답장입니다. 고맙습니다.'; got.push(await p.edit(ID, 'item', mine(text)), await p.edit(ID, 'item', mine(text))); // 고친 초안
+    const other = await p.edit(ID, 'item', mine('옛 화면에서 다르게 고친 답장입니다.')), empty = await p.edit(ID, 'item', {seen: i.mark}), now = (await p.look(ID)).items[0];
+    return [`${got.map(say).join(' ')}. 한 적 없는 일이나 다르게 고치신 것은 ${[never, other, empty].map(say).join(' ')}`, got.length === 6 && got.every(x => x.ok) && never.why?.key === 'GONE' && other.why?.key === 'CHANGED' && empty.why?.key === 'CHANGED' && now.value.body === text];
+  },
+  async '까닭의 이름과 조사를 잘못 읽기 쉬운 것'() {
+    const {toWhy, josa} = need('standard/solio-why.cjs'), names = {SESSION_EXPIRED: 'SIGN_IN', CERT_HAS_EXPIRED: 'REFUSED', LINK_EXPIRED: 'CHANGED', EXPIRED: 'CHANGED', NOT_BROKEN: 'OURS', DATA_BROKEN: 'BROKEN', NOT_EMPTY: 'OURS', MAIL_REQUIRED: 'NEED'}, bad = Object.entries(names).filter(([c, key]) => toWhy(oops(c)).key !== key).map(([c]) => c);
+    const words = ['Club이', 'GitHub가', 'Pub이', 'Street가', 'Week가', 'Boat가', 'Market이', 'Book이', 'Shop이', 'KakaoTalk이', 'Google이', 'YouTube가', '할인율 10%가', '10% 할인이', '카페 24가', 'shop.com이', '내 가게(본점)가'].filter(x => josa(x.slice(0, -1), '이') !== x);
+    return [[...bad, ...words].join(', ') || '모두 맞음', !bad.length && !words.length];
+  },
   async '비밀값이 든 것을 지우시면 옛 모습에도 남지 않음'() {
     const w = world(), u = home('r19'), s = checks(u, w, {keeps: {v: 1, past: 5, empty: () => ({version: 1, list: []}), good: d => ({data: d})}, edits: {add: (d, v) => ({...d, list: [...d.list, v]}), drop: (d, v, {forget}) => { if (v.startsWith('비밀')) forget(); return {...d, list: d.list.filter(x => x !== v)}; }}}); await s.edit(CK, 'add', '비밀 주소'); await s.edit(CK, 'add', '보통 주소'); const f = await s.edit(CK, 'drop', '비밀 주소'), raw = [fileOf(u, CK), twinOf(u, CK)].map(p => JSON.stringify(readJson(p))).join(''); await s.edit(CK, 'drop', '보통 주소'); const g = await s.look(CK);
     return ['두 벌 어디에도 없고, 그 뒤의 되돌리기는 다시 됨', f.back === null && !raw.includes('비밀') && raw.includes('보통') && g.back?.name === 'drop'];
@@ -784,9 +822,10 @@ const RULES = {
     return [`${ko(x)} 준비는 그대로 됨`, x.why?.key === 'LIMIT' && g.ok && y.ok && w.sent.length === 1];
   },
   async '카드의 칸을 잘못 적음'() {
-    const w = world(), c = watchCard(w, {}), p = more => cardProblem({...c, ...more}), got = {우체국: p({outsid: '메일'}), 자리: p({keeps: {...c.keeps, root: 'SolioX'}}), 단계: p({stage: 'vip'}), 때: p({when: ['every 5']}), 사건: p({when: ['on hand']}), 급한때: cardProblem(plainCard('x', {when: ['bad 15m']})), 쉴때: p({when: {off: 'open', low: [], mid: [], high: []}}), 안쪽: p({inner: ['laid']}), 물려받기: p({keeps: {...c.keeps, legacy: {root: '../x'}}}), 이름: p({id: 'PC_CHECK'}), 읽는목록: p({uses: 'canon'})};
+    const w = world(), c = watchCard(w, {}), p = more => cardProblem({...c, ...more}), got = {우체국: p({outsid: '메일'}), 자리: p({keeps: {...c.keeps, root: 'SolioX'}}), 단계: p({stage: 'vip'}), 때: p({when: ['every 5']}), 사건: p({when: ['on hand']}), 급한때: cardProblem(plainCard('x', {when: ['bad 15m']})), 쉴때: p({when: {off: 'open', low: [], mid: [], high: []}}), 안쪽: p({inner: ['laid']}), 물려받기: p({keeps: {...c.keeps, legacy: {root: '../x'}}}), 이름: p({id: 'PC_CHECK'}), 읽는목록: p({uses: 'canon'}),
+      바탕: p({from: 'key'}), 기한: p({until: '2027-01-01'}), 건이름: p({key: 'id'}), 여럿: p({many: 'yes'}), 무거움: p({heavy: 1}), 말: p({says: '제목'}), 끝남: p({over: true}), 단추칸: p({button: {say: '열기', wen: () => true}}), 나감: p({went: true}), 한번: p({once: 'yes'}), 시간: p({limitMs: '20초'}), 음수: p({limitMs: -1}), 끝없음: p({limitMs: Infinity}), 남길칸: p({keeps: {...c.keeps, pasts: 3}}), 판: p({keeps: {...c.keeps, vOf: 1}})};
     const read = (r, uses = ['canon']) => cardProblem({...c, uses, reads: [{say: '소개', ...r}]}, {canon() {}}), bad = {없음: read({}), 묶음만: read({at: ['identity']}), 빈목록: read({at: []}), 글: read({at: 'identity.name'}), 좋은칸만: read({nice: ['taste.words']}), 모르는칸: read({at: ['identity.name'], wher: 'shop'}), 정본없이: read({at: ['identity.name']}, []), 자리: read({at: ['identity.name'], door: 3})};
-    return [[...Object.entries(got), ...Object.entries(bad)].map(([k, v]) => k + ' ' + parseInt(v)).join(', '), Object.values(got).map(v => parseInt(v)).join() === '1,8,1,2,2,2,2,3,8,1,3' && cardProblem(c) === null && Object.values(bad).every(v => v === '3 읽는 것') && read({at: ['identity.name'], nice: ['taste.words'], door: 'shop'}) === null && read({has: () => true, nice: ['taste.words']}) === null];
+    return [[...Object.entries(got), ...Object.entries(bad)].map(([k, v]) => k + ' ' + parseInt(v)).join(', '), Object.values(got).map(v => parseInt(v)).join() === '1,8,1,2,2,2,2,3,8,1,3,3,4,4,4,4,5,5,6,7,7,7,7,7,8,8' && cardProblem(c) === null && Object.values(bad).every(v => v === '3 읽는 것') && read({at: ['identity.name'], nice: ['taste.words'], door: 'shop'}) === null && read({has: () => true, nice: ['taste.words']}) === null];
   },
   async '함께 읽는 기능에 탈이 난 날 여는 단추를 누름'() {
     const w = world(); let bad = null; const links = plainCard('links-book', {outside: '사이트', limitMs: 4000, stops: ['LIMIT', 'REFUSED'], when: ['daily 23:00'], prepare: async (_, d) => { if (bad === 'HANG') await new Promise(() => {}); if (bad) throw oops(bad); return [{key: 'a', value: d.n ?? 0}]; }, edits: {set: (d, n) => ({...d, n})}});

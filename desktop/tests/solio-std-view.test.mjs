@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { STD_RESTART, stdDoor, stdMood, stdCure, readStandard, stdMark, stdWorse, stdSources, stdReply, stdDone, stdHead, stdLines } from '../renderer/solio-std-view.mjs';
 import { createStdBridge } from '../renderer/solio-std-bridge.mjs';
 import { buildTodayModel, fromStandard, validateItem, FINE_STATES } from '../renderer/solio-today-list.mjs';
+import { officeScene } from '../renderer/solio-office-model.mjs';
 
 const require = createRequire(import.meta.url);
 const { A, MIN, HOUR, T0, home, sweep, world, cut, wait } = require('./standard/세상.cjs');
@@ -220,8 +221,34 @@ test('현황의 칸: 낱말 하나로 말하고, 읽지 못했으면 아무 말�
 
 test('사무실: 그 봇이 맡은 기능의 때만 주고, 쉬는 것과 시작하지 않은 것은 뺀다', () => {
   const snap = { faces: [face(), face({ id: 'x', state: 'working' }), face({ id: 'y', rest: true }), face({ id: 'z', need: { say: '주소' } }), face({ id: 'm', bot: 'money' }), face({ id: 'h', place: 'hidden' })] };
-  assert.deepEqual(stdSources(snap, 'guard'), [{ kind: 'std', next: NOW + 3 * HOUR, last: NOW - 5 * MIN, run: false, fail: false }, { kind: 'std', next: NOW + 3 * HOUR, last: NOW - 5 * MIN, run: true, fail: false }]);
-  assert.deepEqual([stdSources(snap, 'money').length, stdSources(null, 'guard').length], [1, 0]);
+  assert.deepEqual(stdSources(snap, 'guard', NOW), [{ kind: 'std', next: NOW + 3 * HOUR, last: NOW - 5 * MIN, run: false, fail: false, well: true }, { kind: 'std', next: NOW + 3 * HOUR, last: NOW - 5 * MIN, run: true, fail: false, well: true }]);
+  assert.deepEqual([stdSources(snap, 'money', NOW).length, stdSources(null, 'guard', NOW).length], [1, 0]);
+});
+
+test('사무실의 점검 봇은 「괜찮은 것」 판과 같은 말을 한다: 못 본 것이 있으면 첫날에도 확인하지 못했다고, 넘겨 두신 것이나 볼 수 없는 것이 있으면 모두 괜찮다고 하지 않는다', () => {
+  const fine = (key = 'u1') => item({ key, state: 'fine', call: 0, needs: false, button: null }), lost = (key = 'u1', at = NOW - 90 * MIN) => ({ ...fine(key), state: 'stopped', at, why: why('SLOW', { until: NOW + 5 * MIN }) });
+  const skip = key => item({ key, state: 'skip', needs: false }), blind = key => ({ ...fine(key), state: 'blind' });
+  /* [이름, 얼굴, 봇의 때, 모두 괜찮다고 하는가] */
+  const table = [
+    ['모두 열림', { items: [fine('u1'), fine('u2')] }, 'done', true], ['아직 적으신 것이 없음', { need: { say: '내 사이트 주소', word: '주소 적기 전' } }, 'done', true],
+    ['답이 늦음', { items: [lost()] }, 'miss', false], ['처음 보다가 답이 늦음', { items: [lost('u1', null)] }, 'miss', false], ['셋 가운데 하나를 못 봄', { items: [fine('u1'), fine('u2'), lost('u3')] }, 'miss', false],
+    ['인터넷이 끊김', { items: [fine()], why: why('OFFLINE', { until: NOW + MIN }) }, 'miss', false],
+    ['넘겨 두심', { items: [skip('u1')] }, 'done', false], ['둘 가운데 하나를 넘겨 두심', { items: [fine('u1'), skip('u2')] }, 'done', false], ['볼 수 없는 곳뿐', { items: [blind('u1')] }, 'done', false],
+    ['하나는 볼 수 없음', { items: [fine('u1'), blind('u2')] }, 'done', false], ['넘겨 두신 곳과 볼 수 없는 곳', { items: [skip('u1'), blind('u2')] }, 'done', false], ['다시 볼 차례가 지남', { items: [fine()], next: NOW - HOUR }, 'done', false],
+  ];
+  for (const ranOnce of [true, false]) {
+    const got = table.map(([name, over]) => {
+      const snap = { ok: true, faces: [face(over)] }, { tally, scene } = buildTodayModel({ std: { snap, state: 'ready' }, sched: { ranOnce }, ui: { sel: 'fine' }, now: NOW });
+      const bot = officeScene({ tally, guard: { on: true, time: '23:00', lv: 0, next: NOW + 9 * HOUR, last: NOW - 10 * HOUR }, std: b => stdSources(snap, b, NOW), now: NOW }).rows.find(r => r.bot === 'guard');
+      plainWords(bot.say, name); assert.doesNotMatch(scene.fine.label, /점검 전/, `${name}: 표준의 기능은 매일 점검을 기다리지 않는다`); assert.equal(scene.fine.label.includes('확인하지 못한 것 1가지'), bot.state === 'miss', name);
+      return [name, bot.state, /모두 괜찮/.test(bot.say)];
+    });
+    assert.deepEqual(got, table.map(([name, , state, well]) => [name, state, well]), ranOnce ? '점검이 한 번 돈 뒤' : '첫날');
+  }
+  // 첫날의 매일 점검 줄은 아직 점검 전이고, 그 옆에서 못 본 표준의 기능은 못 본 것이다. 두 수를 따로 말한다
+  const pc = { key: 'pc', tone: 'idle', word: '확인 전', value: '', unit: '', line: '', title: '내 PC', open: { kind: 'room', key: 'pc' }, checked: false, result: null, why: [], unread: true };
+  const both = buildTodayModel({ check: { checkup: { visible: true, actions: {}, rows: [pc] } }, std: { snap: { ok: true, faces: [face({ items: [lost()] })] }, state: 'ready' }, sched: { ranOnce: false }, now: NOW });
+  assert.deepEqual([both.scene.fine.label, both.scene.fine.unsure, both.tally.bots.guard.miss], ['괜찮은 것 0가지, 확인하지 못한 것 1가지, 점검 전 1가지', 2, 1]);
 });
 
 /* 본체의 다리처럼 군다. 회원이 있는 열쇠로만 묶이고, 알림은 창에 한 번 걸린다 */

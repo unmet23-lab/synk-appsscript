@@ -24,7 +24,14 @@ function createTrail({dir, io = fsp, keepMonths = 3}) {
   const counts = new Map(), down = new Map(); // counts 오늘 이미 적은 줄마다 그 뒤로 몇 번 더 났나, down 멈춰 있는 기능
   let chain = Promise.resolve();
   const month = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
-  const append = l => { chain = chain.then(async () => { await io.mkdir(dir, {recursive: true}); await io.appendFile(path.join(dir, month(l.at) + '.jsonl'), JSON.stringify(clean(l)) + '\n'); }).catch(() => {}); }; // 기록이 막혀도 일은 막히지 않는다
+  let pruned = false;
+  /* 석 달보다 오래된 파일은 앱을 켜고 처음 적을 때 지운다. 남은 파일의 이름을 준다 */
+  async function keepNew() {
+    const files = (await io.readdir(dir).catch(() => [])).filter(f => /^\d{4}-\d\d\.jsonl$/.test(f)).sort(); pruned = true;
+    for (const f of files.slice(0, -keepMonths)) await io.rm(path.join(dir, f), {force: true}).catch(() => {});
+    return files.slice(-keepMonths);
+  }
+  const append = l => { chain = chain.then(async () => { await io.mkdir(dir, {recursive: true}); await io.appendFile(path.join(dir, month(l.at) + '.jsonl'), JSON.stringify(clean(l)) + '\n'); if (!pruned) await keepNew(); }).catch(() => {}); }; // 기록이 막혀도 일은 막히지 않는다
   const spill = (key, was) => { counts.delete(key); if (was.more) append({...was.line, at: was.at, times: was.more}); };
   function log(line) {
     const l = clean(line); // 세는 이름표에도 정한 꼴만 넣는다. 버릴 글이 매번 달라 같은 줄이 되풀이되지 않게 한다
@@ -42,10 +49,8 @@ function createTrail({dir, io = fsp, keepMonths = 3}) {
   async function flush() { for (const [key, was] of [...counts]) if (was.more) { append({...was.line, at: was.at, times: was.more}); was.more = 0; counts.set(key, was); } await chain; }
   async function read() {
     await flush();
-    const files = (await io.readdir(dir).catch(() => [])).filter(f => /^\d{4}-\d\d\.jsonl$/.test(f)).sort();
-    for (const f of files.slice(0, -keepMonths)) await io.rm(path.join(dir, f), {force: true}).catch(() => {});
     const out = [];
-    for (const f of files.slice(-keepMonths)) for (const s of (await io.readFile(path.join(dir, f), 'utf8')).split('\n')) { try { if (s) out.push(JSON.parse(s)); } catch { /* 반쯤 적힌 마지막 줄 */ } }
+    for (const f of await keepNew()) for (const s of (await io.readFile(path.join(dir, f), 'utf8')).split('\n')) { try { if (s) out.push(JSON.parse(s)); } catch { /* 반쯤 적힌 마지막 줄 */ } }
     return out;
   }
   return {log, read, flush};

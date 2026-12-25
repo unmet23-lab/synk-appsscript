@@ -11,9 +11,9 @@ module.exports = {
   worlds: {
     '하나가 멈춤': {see: {one: ok, two: bad('HTTP_STATUS', 503, day), blog: shut}, want: {[id(1)]: [0, 'ok', null], [id(2)]: [2, 'down', OPEN], [id(3)]: [null, 'shut', null], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
     '모두 잘 열림': {see: all(ok), want: {[id(1)]: [0, 'ok', null], [id(2)]: [0, 'ok', null], [id(3)]: [0, 'ok', null], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
-    '주소와 접속': {see: {one: bad('DNS'), two: bad('REFUSED'), blog: bad('TOO_MANY_REDIRECTS', 302)}, want: {[id(1)]: [2, 'down', OPEN], [id(2)]: [2, 'down', OPEN], [id(3)]: [2, 'down', OPEN], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
-    '없는 페이지와 인증서': {see: {one: bad('HTTP_STATUS', 404, day), two: bad('SSL_EXPIRED'), blog: bad('SSL_MISMATCH')}, want: {[id(1)]: [2, 'down', OPEN], [id(2)]: [2, 'tls', OPEN], [id(3)]: [2, 'tls', OPEN], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
-    '인증서가 곧 끝남': {see: {one: warn('SSL_EXPIRING', '2027-01-04'), two: warn('SSL_ENDING', '2026-12-25'), blog: bad('SSL_UNTRUSTED')}, want: {[id(1)]: [1, 'SSL_EXPIRING', OPEN], [id(2)]: [1, 'SSL_ENDING', OPEN], [id(3)]: [2, 'tls', OPEN], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
+    '주소와 접속': {see: {one: bad('DNS'), two: bad('REFUSED'), blog: bad('TOO_MANY_REDIRECTS', 302)}, want: {[id(1)]: [2, 'dns', OPEN], [id(2)]: [2, 'down', OPEN], [id(3)]: [2, 'down', OPEN], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
+    '없는 페이지와 인증서': {see: {one: bad('HTTP_STATUS', 404, day), two: bad('SSL_EXPIRED'), blog: bad('SSL_MISMATCH')}, want: {[id(1)]: [2, 'gone', OPEN], [id(2)]: [2, 'tls', OPEN], [id(3)]: [2, 'tls', OPEN], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
+    '인증서가 곧 끝남': {see: {one: warn('SSL_EXPIRING', '2027-01-04'), two: warn('SSL_ENDING', '2026-12-25'), blog: bad('SSL_UNTRUSTED')}, want: {[id(1)]: [1, 'SSL_EXPIRING', OPEN], [id(2)]: [2, 'SSL_ENDING', OPEN], [id(3)]: [2, 'tls', OPEN], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
     '한 곳만 답이 늦음': {see: {one: ok, two: {...lost, reason: 'TIMEOUT'}, blog: {status: 'guarded', reason: 'BLOCKED', http: 302, certUntil: day}}, want: {[id(1)]: [0, 'ok', null], [id(2)]: 'SLOW', [id(3)]: [null, 'shut', null], [id(4)]: [1, 'SECRET_IN_URL', FIX]}},
   },
   lost: all(lost),

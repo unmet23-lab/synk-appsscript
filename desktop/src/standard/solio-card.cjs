@@ -35,6 +35,9 @@ const partsOf = when => WHEN.exec(when)?.groups ?? {};
 const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const text = v => typeof v === 'string' && v.trim().length > 0;
 const fn = v => typeof v === 'function';
+const may = (c, names, ok) => names.every(n => c[n] === undefined || ok(c[n])); // 적지 않아도 되는 칸이지만, 적었으면 정한 꼴이라야 한다
+const only = (o, names) => Object.keys(o).every(k => names.includes(k));
+const flag = v => typeof v === 'boolean';
 /* 읽는 것 하나의 꼴. at은 꼭 있어야 하는 가게 정보의 칸(「묶음.칸」), nice는 있으면 더 나아지는 칸이다. door는 적으시는 자리가 카드의 자리와 다를 때만 적는다 */
 const FIELD = /^[a-z][A-Za-z]{0,39}\.[a-z][A-Za-z]{0,39}$/, fields = v => v === undefined || (Array.isArray(v) && v.length > 0 && v.every(f => FIELD.test(f)));
 const readOk = (r, c) => plain(r) && Object.keys(r).every(k => READS.has(k)) && text(r.say) && (r.has === undefined ? !!r.at : fn(r.has)) && [r.do, r.word, r.door].every(v => v === undefined || text(v))
@@ -73,18 +76,18 @@ function cardProblem(c, shared = {}, ids = new Set()) {
   if (!(jots && c.reads === undefined) && (!Array.isArray(c.reads) || c.reads.some(r => !readOk(r, c)))) return '3 읽는 것';
   if ((c.uses ?? []).some(u => !fn(shared[u]) && !ids.has(u)) || (c.edits !== undefined && (!plain(c.edits) || Object.values(c.edits).some(f => !fn(f))))) return '3 읽는 것';
   if (c.inner !== undefined && (!Array.isArray(c.inner) || c.inner.some(n => !Object.hasOwn(c.edits ?? {}, n)))) return '3 읽는 것'; // inner: 본체만 부를 수 있는 적기
-  if (c.door !== undefined && !text(c.door)) return '3 읽는 것'; // door: 사장님이 적으시는 자리의 이름
-  if (!jots && (!text(c.makes) || !fn(c.good) || !fn(c.prepare))) return '4 준비해 두는 것';
-  if (!PLACES.includes(c.place) || (c.calls !== undefined && (!fn(c.calls) || !fn(c.kind))) || (!c.calls && (c.kind !== undefined || c.over !== undefined)) || (c.over !== undefined && !fn(c.over)) || (c.place !== 'hidden' && !jots && !fn(c.says)) || (c.show !== undefined && !fn(c.show))) return '5 보이는 자리와 말'; // kind: 문제의 종류. 빠뜨리면 넘기신 것이 다른 문제까지 가린다. over: 볼 수 없게 된 값(calls가 null)이지만 앞의 문제는 끝난 것인가(고장 났던 서버가 다시 답하는데 점검은 막는다). 그런 값에만 묻는다
-  if (!jots && c.button !== null && (!plain(c.button) || !(text(c.button.say) || fn(c.button.say)) || !(c.button.when === undefined || fn(c.button.when)))) return '6 누르는 단추 하나';
-  if (!GOES.includes(c.goes) || (c.button ? !fn(c.press) : c.goes !== 'none')) return '7 누르면 일어나는 일';
+  if (!may(c, ['door'], text) || !may(c, ['from'], fn)) return '3 읽는 것'; // door: 사장님이 적으시는 자리의 이름. from을 글로 적으면 모든 건의 바탕을 묻다 던져 아무것도 눌리지 않는다
+  if ((!jots && (!text(c.makes) || !fn(c.good) || !fn(c.prepare))) || !may(c, ['key', 'until'], fn) || !may(c, ['many', 'heavy'], flag)) return '4 준비해 두는 것';
+  if (!PLACES.includes(c.place) || (c.calls !== undefined && (!fn(c.calls) || !fn(c.kind))) || (!c.calls && (c.kind !== undefined || c.over !== undefined)) || !may(c, ['over', 'says', 'show'], fn) || (c.place !== 'hidden' && !jots && !fn(c.says))) return '5 보이는 자리와 말'; // kind: 문제의 종류. 빠뜨리면 넘기신 것이 다른 문제까지 가린다. over: 볼 수 없게 된 값(calls가 null)이지만 앞의 문제는 끝난 것인가(고장 났던 서버가 다시 답하는데 점검은 막는다). 그런 값에만 묻는다
+  if (!jots && c.button !== null && (!plain(c.button) || !only(c.button, ['say', 'when']) || !(text(c.button.say) || fn(c.button.say)) || !may(c.button, ['when'], fn))) return '6 누르는 단추 하나';
+  if (!GOES.includes(c.goes) || (c.button ? !fn(c.press) : c.goes !== 'none') || !may(c, ['went'], fn) || !may(c, ['once'], flag) || !may(c, ['limitMs'], v => Number.isFinite(v) && v > 0)) return '7 누르면 일어나는 일'; // went를 참으로만 적으면 나갔는지 물을 길이 없고, limitMs가 글이면 바로 「답이 늦습니다」가 된다
   if (c.outside !== undefined && !text(c.outside) && !(plain(c.outside) && Object.entries(c.outside).every(([k, v]) => ['make', 'press'].includes(k) && text(v)))) return '7 누르면 일어나는 일';
   if (c.calls && (c.goes === 'send' || c.into)) return '7 누르면 일어나는 일'; // 점검하는 카드는 보기만 한다
   if (c.calls && c.goes === 'open' && (c.edits || c.uses) && !fn(c.from)) return '7 누르면 일어나는 일'; // 적거나 함께 읽는 것이 있으면, 건마다 무엇이 그대로여야 열어도 되는지(from) 적는다. 적지 않으면 다른 것을 적으셔도 모든 단추가 잠깐씩 멈춘다
   if (c.goes === 'send' && (!text(outOf(c, 'press')) || (!c.many && !fn(c.key)))) return '7 누르면 일어나는 일'; // 보내는 기능은 무엇을 「한 번」으로 볼지(건의 이름) 정한다
   if (c.into !== undefined && (c.goes !== 'save' || !Array.isArray(c.into) || c.into.length !== 2 || !c.into.every(text) || !ids.has(c.into[0]))) return '7 누르면 일어나는 일'; // into: 누르면 적을 장부와 적기 이름. press가 돌려준 것을 그 장부에 적는다
   const k = c.keeps; // 어디에 남길지는 한 길이 정한다. legacy: 옛 기능의 파일을 그대로 물려받을 때만 그 폴더 이름
-  if (!plain(k) || k.root !== undefined || !(Number.isInteger(k.v) && k.v > 0) || !fn(k.empty) || !fn(k.good) || ![undefined, 'company'].includes(k.of) || !(k.legacy === undefined || (plain(k.legacy) && /^[A-Z][A-Za-z]{2,40}$/.test(k.legacy.root || '')))) return '8 남기는 자리';
+  if (!plain(k) || !only(k, ['v', 'empty', 'good', 'of', 'legacy', 'past', 'up', 'vOf']) || !(Number.isInteger(k.v) && k.v > 0) || !fn(k.empty) || !fn(k.good) || !may(k, ['vOf'], fn) || ![undefined, 'company'].includes(k.of) || !(k.legacy === undefined || (plain(k.legacy) && /^[A-Z][A-Za-z]{2,40}$/.test(k.legacy.root || '')))) return '8 남기는 자리';
   if (!(k.past === undefined || (Number.isInteger(k.past) && k.past > 0 && k.past <= 20))) return '8 남기는 자리'; // past: 방금 적은 것을 몇 걸음까지 되돌리나(없으면 한 걸음)
   for (let v = 1; v < k.v; v++) if (!fn(k.up?.[v])) return '8 남기는 자리'; // 옛 판의 자료를 여는 법(up)이 판마다 있어야 한다
   if (!Array.isArray(c.stops) || c.stops.some(s => !Object.hasOwn(WHY, s)) || ![undefined, 1, 2, 3].includes(c.plan)) return '9 막히는 까닭';

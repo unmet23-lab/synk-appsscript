@@ -15,7 +15,7 @@ const { UA } = require('./oss-collect.cjs');
 const { privateText } = require('./office-page-privacy.cjs');
 const { dayOf } = require('./standard/solio-card.cjs');
 
-const LIMITS = Object.freeze({ urls: 10, urlLength: 512, hopLength: 30000, label: 60, redirects: 20, urlMs: 7000, allMs: 18000, addressMs: 2500, againMs: 2000, headBytes: 256 * 1024, issuers: 4, issuerBytes: 64 * 1024, warnDays: 14, lastDays: 3 }); // allMs: 이름 풀이와 한 번 더 보기까지 모두. 카드의 limitMs보다 짧아야 한다. addressMs: 주소가 여럿인 곳에서 하나를 기다려 주는 시간. 기본값(0.25초)은 먼 나라의 서버에 짧다. issuers, issuerBytes: 빠진 인증서를 받으러 몇 걸음까지 가고, 한 장에 얼마까지 받는가
+const LIMITS = Object.freeze({ urls: 10, urlLength: 2048, hopLength: 30000, label: 60, redirects: 20, urlMs: 7000, allMs: 18000, addressMs: 2500, againMs: 2000, headBytes: 256 * 1024, issuers: 4, issuerBytes: 64 * 1024, warnDays: 14, lastDays: 3 }); // allMs: 이름 풀이와 한 번 더 보기까지 모두. 카드의 limitMs보다 짧아야 한다. addressMs: 주소가 여럿인 곳에서 하나를 기다려 주는 시간. 기본값(0.25초)은 먼 나라의 서버에 짧다. issuers, issuerBytes: 빠진 인증서를 받으러 몇 걸음까지 가고, 한 장에 얼마까지 받는가
 const DAY = 864e5;
 const REDIRECT = new Set([301, 302, 303, 307, 308]), SHUT = new Set([401, 403, 406, 418, 429]);
 /* 서버는 살아 있는데 이 점검에는 열어 주지 않는다는 답. 이름이 없는 번호(430, 490, 999)는 자동 점검을 막는 곳들이 지어 쓴다. 오백 번대는 이름이 없어도 서버의 고장이다 */
@@ -72,11 +72,18 @@ function safeDecode(value) {
   }
   return cur;
 }
-/* 저장하거나 따라갈 주소 하나를 검사해 URL로 돌려준다. 틀리면 VALUE · BLOCKED · SECRET_IN_URL을 던진다.
+/* 적으신 글을 주소로 읽는다. 방식이 없으면 브라우저처럼 https를 붙이고, 우리가 붙였다고 알린다(guess). 보안 연결이 없는 가게도 그렇게 적으시면 브라우저에서는 열리기 때문이다(src/cards/site-watch.cjs가 http로도 열어 본다).
+   이 PC의 경로와 다른 방식은 그대로 두어 checkUrl이 거절하게 한다. 한글 도메인(내사이트.com)도 받는다. 「example.com:8080」의 앞부분은 방식이 아니라 주소다 */
+function typedUrl(raw) {
+  const v = typeof raw === 'string' ? raw.trim() : raw, bare = typeof v === 'string' && !/^(?:[a-z][a-z0-9+.-]*:(?!\d)|[a-z]:[\\/]|[\\/])/i.test(v) && /^[^\s:/?#\\]+\.[^\s:/?#\\]{2,}(?:[:/?#].*)?$/u.test(v);
+  return { value: bare ? 'https://' + v : v, guess: bare };
+}
+/* 저장하거나 따라갈 주소 하나를 검사해 URL로 돌려준다. 틀리면 VALUE · TOO_LONG · BLOCKED · SECRET_IN_URL을 던진다.
    forStorage: true는 새로 저장할 주소(add)라 비밀값 규칙까지 본다. false는 이미 저장된 주소 읽기(load · probe)와 리다이렉트 따라가기로
    구문, 방식, 기본 포트, 사설 주소만 본다. 규칙이 늘었다고 예전 주소를 읽지 못하면 사용자가 지울 수도 없다 */
 function checkUrl(value, { forStorage = true } = {}) {
-  if (typeof value !== 'string' || !value || value.length > (forStorage ? LIMITS.urlLength : LIMITS.hopLength)) throw problem('VALUE');
+  if (typeof value !== 'string' || !value) throw problem('VALUE');
+  if (value.length > (forStorage ? LIMITS.urlLength : LIMITS.hopLength)) throw problem(forStorage ? 'TOO_LONG' : 'VALUE');
   if (forStorage && hasSecret(value)) throw problem('SECRET_IN_URL');
   // 포트는 그 방식의 기본 포트(빈 포트)만 받는다. 다른 포트는 내부 서비스로 가는 길이라 형식 오류가 아니라 차단이다
   // (validatePageUrl은 http에 443처럼 다른 방식의 기본 포트도 받는다)
@@ -95,7 +102,7 @@ function checkUrl(value, { forStorage = true } = {}) {
   if (!net.isIP(host) && (host === 'localhost' || host.endsWith('.localhost') || !host.includes('.'))) throw problem('BLOCKED');
   if (forStorage) {
     if (hasUrlSecret(whole, value)) throw problem('SECRET_IN_URL');
-    if (url.href.length > LIMITS.urlLength) throw problem('VALUE');
+    if (url.href.length > LIMITS.urlLength) throw problem('TOO_LONG');
   }
   return url;
 }
@@ -351,4 +358,4 @@ function createChecker({ lookup = (host, options) => dns.lookup(host, options), 
   };
 }
 
-module.exports = { createChecker, checkUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS, SAFE_ID };
+module.exports = { createChecker, checkUrl, typedUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS, SAFE_ID };

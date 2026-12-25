@@ -10,7 +10,7 @@ import {
   BOT_ORDER, BOTS, PAL, FACE_WORD, SOLIO_FACE, faceSrc, friendOf, fullName, checkBot, bizBots, queueBot, opsBot, setupBot, collectBot, inboxBot,
   botState, faceOf, sayOf, stateWord, levelOf, guardWhen, officeLedgerRead, officeLedgerAdd, OFFICE_MAX, OFFICE_KEEP_MS, journalOf, officeScene, allOfficeStrings, SAY_MS, JUST_MS, OFFICE_TEXT,
 } from '../renderer/solio-office-model.mjs';
-import { buildTodayModel, fromCheck, fromQueue, fromOps, fromSetup, fromBots, degradeItem } from '../renderer/solio-today-list.mjs';
+import { buildTodayModel, fromCheck, fromQueue, fromOps, fromSetup, fromBots, degradeItem, ledgerMark } from '../renderer/solio-today-list.mjs';
 import { TODAY_GROUPS, TODAY_CHECKUP_STEPS } from '../renderer/solio-today-oneclick.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -161,6 +161,16 @@ test('첫날 아직 점검하지 않은 줄은 읽지 못한 것으로 세지 �
   assert.equal(first.tally.bots.guard.miss, 0);
   const failed = buildTodayModel({ ops: { state: 'failed' }, now: NOW });
   assert.deepEqual(failed.tally.failedSrc, ['ops']);
+});
+
+test('오늘은 넘기신 줄이 있으면 봇이 모두 괜찮다고 하지 않는다. 다음 날 줄이 다시 서면 그 줄을 말한다', () => {
+  const check = { checkup: { visible: true, actions: {}, rows: [row('pc', 'warn'), row('backup', 'ok')] } }, open = buildTodayModel({ check, sched: { ranOnce: true }, now: NOW });
+  const { id } = open.scene.bands.now.rows[0], press = buildTodayModel({ check, sched: { ranOnce: true }, ui: { sel: id }, now: NOW }).resolve(`act:${id}:skip`), ledger = ledgerMark(null, press.owner, press.fp, 'today', NOW);
+  const said = (at, l) => { const m = buildTodayModel({ check, sched: { ranOnce: true }, ledger: l, now: at }), g = m.tally.bots.guard; return [[g.m, g.k, g.held], sayOf('guard', botState('guard', { tally: m.tally, guard: { ...GUARD, last: at - HOUR, next: at + HOUR }, now: at }))]; };
+  assert.deepEqual(said(NOW, null), [[1, 1, 0], '오늘 목록에 1가지 올려 두었습니다.']);
+  assert.deepEqual(said(NOW, ledger), [[0, 1, 1], '확인했습니다. 지금은 올릴 것이 없습니다.']);
+  assert.deepEqual(said(NOW + 864e5, ledger)[0], [1, 1, 0]);
+  assert.equal(sayOf('guard', botState('guard', { tally: T('guard', { k: 5 }), guard: GUARD, now: NOW })), '확인했습니다. 모두 괜찮습니다.');
 });
 
 /* ── 상태와 표정(4-3) ── */

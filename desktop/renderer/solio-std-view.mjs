@@ -119,8 +119,10 @@ export function stdMark(snap, id, now = Date.now()) {
 /* 현황의 한 칸에 옛 줄(row)과 표준의 기능(mark)이 함께 설 때. 더 나쁜 쪽을 말하고, 같으면 기능의 말이다. 아직 읽지 않은 것을 괜찮다고 하지 않는다 */
 const TONES = ['ok', 'idle', 'warn'];
 export const stdWorse = (row, mark) => (row && mark ? (TONES.indexOf(mark.tone) < TONES.indexOf(row.tone) ? row : mark) : mark || row || null);
-/* 사무실: 그 봇이 맡은 기능의 마지막으로 본 때, 다음 때, 지금 도는가. 쉬는 것과 아직 시작하지 않은 것은 뺀다 */
-export const stdSources = (snap, bot) => facesOf(snap).filter(f => f.bot === bot && !f.rest && !f.need).map(f => ({ kind: 'std', next: f.next, last: f.at, run: f.state === 'working', fail: false }));
+/* 사무실: 그 봇이 맡은 기능의 마지막으로 본 때, 다음 때, 지금 도는가. 쉬는 것과 아직 시작하지 않은 것은 뺀다.
+   well은 본 것이 모두 괜찮았는가이다. 넘겨 두신 것, 점검으로 볼 수 없는 것, 다시 볼 차례인 것이 있으면 봇도 모두 괜찮다고 하지 않는다 */
+export const stdSources = (snap, bot, now = Date.now()) => facesOf(snap).filter(f => f.bot === bot && !f.rest && !f.need)
+  .map(f => ({ kind: 'std', next: f.next, last: f.at, run: f.state === 'working', fail: false, well: stdMood(f, now) === 'ok' && !f.blind }));
 
 /* ── 누르신 뒤의 말 ── */
 const RECHECK = '로그인을 확인하는 중이라 아직 하지 않았습니다. 잠시 뒤 다시 눌러 주세요.';

@@ -95,7 +95,7 @@ const SITES = {
   async '인증서가 끝나 가는 곳이 막히면 두 가지를 함께 말함'() {
     const [w, s] = await one('w8e'), shut = days => { w.site[SHOP] = {status: 403, days}; }; w.site[SHOP] = {days: 10.5}; const a = await s.turn(); await s.skip(first(a).mark); // 저절로 연장된다고 아시고 넘기심
     shut(10.5); await s.turn(); const b = await s.turn(), i = first(b); await s.skip(i.mark); const quiet = await s.turn(); shut(3.2); const c = await s.turn(); w.lv = 0; w.t += 5 * DAY; const late = first(await s.look()).say.line; w.lv = 2; w.site[SHOP] = {}; const d = await s.turn();
-    return [`${i.say.title}. ${i.say.line} / ${late}`, b.left === 1 && /갑자기 접속을 막습니다/.test(i.say.title) && /보안 인증서도 (?:10|11)일 뒤 끝나니/.test(i.say.line) && quiet.left === 0 && c.left === 1 && first(c).value.ending === 'SSL_ENDING' && /에 끝나기로 되어 있었으니/.test(late) && d.state === 'done'];
+    return [`${i.say.title}. ${i.say.line} / ${late}`, b.left === 1 && /갑자기 접속을 막습니다/.test(i.say.title) && /보안 인증서도 (?:10|11)일 뒤 끝나니/.test(i.say.line) && quiet.left === 0 && i.call === WARN && c.left === 1 && first(c).call === URGENT && first(c).value.ending === 'SSL_ENDING' && /에 끝나기로 되어 있었으니/.test(late) && d.state === 'done'];
   },
   async '이 PC의 인터넷이 몇 초 끊긴 탓을 사이트 탓으로 돌리지 않음'() {
     const [w, s] = await one('w8f'), got = [], ask = async list => { w.site[SHOP] = list; w.asks.length = 0; const f = await s.turn(); got.push(`${first(f).state} ${w.asks.length}`); return f; };
@@ -130,7 +130,7 @@ const SITES = {
   },
   async '보안 인증서가 끝나 감. 넘기셔도 사흘 앞에서는 한 번 더'() {
     const [w, s] = await one('w10'), say = []; w.site[SHOP] = {days: 14.5}; const a = await s.turn(); await s.skip(first(a).mark); w.site[SHOP] = {days: 13}; w.t += DAY; const b = await s.turn(); w.site[SHOP] = {days: 3.2}; w.t += 10 * DAY; const c = await s.turn(); say.push(first(c).say.line); w.site[SHOP] = {days: 0.2}; say.push(first(await s.turn()).say.line); w.site[SHOP] = {days: 90}; const d = await s.turn();
-    return [`${first(a).say.title} / ${say.join(' / ')}`, first(a).call === WARN && b.state === 'done' && b.passed === 1 && c.state === 'ready' && /^3일 뒤/.test(say[0]) && /^(?:오늘|내일)/.test(say[1]) && d.state === 'done' && !d.passed];
+    return [`${first(a).say.title} / ${say.join(' / ')}`, first(a).call === WARN && b.state === 'done' && b.passed === 1 && c.state === 'ready' && first(c).call === URGENT && /^3일 뒤/.test(say[0]) && /^(?:오늘|내일)/.test(say[1]) && d.state === 'done' && !d.passed];
   },
   async '쉬게 하신 사이 인증서 날짜가 지남'() {
     const [w, s] = await one('w10b'); w.site[SHOP] = {days: 5}; await s.turn(); w.lv = 0; const say = []; for (const n of [5, 1, 7]) { w.t += n * DAY; const i = first(await s.look()); say.push(i.say.title + ' ' + i.say.line); }
@@ -151,6 +151,35 @@ const SITES = {
     for (const net of ['off', 'portal']) { w.net = net; w.t += 10 * MIN; const f = await s.turn(); seen.push([f.why?.key, f.why?.waits, first(f).value.status, f.at === good.at, f.missed].join()); }
     w.net = 'ok'; w.t += 2 * MIN; const did = await s.tick(), g = await s.look();
     return [`사이트가 문제라고 하지 않음. ${seen.join(' / ')}`, seen.every(x => x === 'OFFLINE,true,ok,true,0') && did.includes(ID) && g.state === 'done'];
+  },
+  async '방식 없이 적으신, 보안 연결이 없는 가게'() {
+    const SAFE = 'https://oldshop.example.com/', PLAIN = 'http://oldshop.example.com/', got = [], open = async (typed, more) => { const w = world(), s = site(home('w28'), w); Object.assign(w.site, more); await s.add(typed, '옛 가게'); return [w, s, first(await s.turn())]; };
+    for (const error of ['ECONNREFUSED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'ERR_SSL_WRONG_VERSION_NUMBER', 'ETIMEDOUT']) { const [, s, i] = await open('oldshop.example.com', {[SAFE]: {error}}); got.push(`${i.state} ${i.say.rows.map(r => r[1]).join()} ${sitesOf(await s.raw.peek(ID)).items[0].url}`); }
+    const [w, s, i] = await open('oldshop.example.com', {[SAFE]: {error: 'ECONNREFUSED'}, [PLAIN]: {status: 500}}); await s.press(i.mark); // http로 여는 가게가 고장 났으면 http로 열어 드린다
+    const [, , both] = await open('oldshop.example.com', {[SAFE]: {error: 'ERR_TLS_CERT_ALTNAME_INVALID'}, [PLAIN]: {error: 'ECONNREFUSED'}}), [w2, , mine] = await open(SAFE, {[SAFE]: {error: 'ECONNREFUSED'}}), [w3, , gone] = await open('oldshop.example.com', {[SAFE]: {error: 'ENOTFOUND'}}), [, , old] = await open('oldshop.example.com', {[SAFE]: {error: 'CERT_HAS_EXPIRED'}});
+    return [`${[...new Set(got)].join(' / ')}. 두 길이 모두 막혔으면 ${both.value.reason}, https라고 적으셨으면 ${mine.value.reason}, 없는 이름이면 ${gone.value.reason}, 기간이 끝났으면 ${old.value.reason}`, got.length === 5 && got.every(x => x === `fine oldshop.example.com,200,없음 ${PLAIN}`) && i.call === URGENT && i.value.http === 500 && w.opened.join() === PLAIN && both.call === URGENT && both.value.reason === 'SSL_MISMATCH' && mine.call === URGENT && !w2.asks.includes(PLAIN) && gone.value.reason === 'DNS' && !w3.asks.includes(PLAIN) && old.value.reason === 'SSL_EXPIRED'];
+  },
+  async '방식 없이 적으신 곳이 보안 연결로 열리다가 깨짐'() {
+    const w = world(), s = site(home('w28b'), w), got = []; await s.add('shop.example.com', '내 가게'); const a = first(await s.turn()); for (const error of ['ERR_TLS_CERT_ALTNAME_INVALID', 'ECONNREFUSED']) { w.site[SHOP] = {error}; got.push(first(await s.turn())); } await s.press(got[1].mark);
+    return [`${got[0].say.title}. 손님은 https로 들어오고 계셨으니 http로 열린다고 괜찮다 하지 않음`, a.state === 'fine' && a.value.secure === true && got.every(i => i.call === URGENT) && got.map(i => i.value.reason).join() === 'SSL_MISMATCH,REFUSED' && !w.asks.some(u => u.startsWith('http:')) && w.opened.join() === SHOP && sitesOf(await s.raw.peek(ID)).items[0].url === SHOP];
+  },
+  async '방식 없이 적으신 주소를 카페 와이파이에서 봄'() {
+    const w = world(), s = site(home('w28c'), w); await s.add('shop.example.com', '내 가게'); w.net = 'portal'; w.cafe = {}; const f = await s.turn(); w.net = 'ok'; w.t += 2 * MIN; await s.tick(); const g = first(await s.look());
+    return [`로그인 화면이 http로 대신 한 답을 사이트의 답으로 치지 않음: ${f.why?.key}, 이어지면 ${g.state}`, f.why?.key === 'OFFLINE' && !f.items.some(i => i.value?.http) && g.state === 'fine' && g.value.secure === true];
+  },
+  async '방식만 다른 같은 주소를 또 더함'() {
+    const PLAIN = 'http://shop.example.com/', run = async list => { const w = world(), s = site(home('w29'), w); let f; for (const url of list) f = await s.add(url, ''); return f.mine.items; };
+    const a = await run(['shop.example.com', SHOP, PLAIN]), b = await run([SHOP, PLAIN, 'shop.example.com']), c = await run(['shop.example.com/menu?id=3', '한글가게.한국']), d = await run([PLAIN]);
+    return [`${[a, b, c, d].map(x => x.map(i => i.url).join(' ')).join(' / ')}`, a.length === 1 && a[0].url === 'shop.example.com' && a[0].label === 'shop.example.com' && b.map(i => i.url).join() === `${SHOP},${PLAIN}` && c.map(i => i.url).join() === 'shop.example.com/menu?id=3,한글가게.한국' && d[0].url === PLAIN];
+  },
+  async '넘기신 문제가 다른 문제로 바뀜'() {
+    const got = [], DEAD = {error: 'ENOTFOUND'}, ways = [[{status: 503}, DEAD], [{status: 404}, DEAD], [{error: 'ECONNREFUSED'}, DEAD], [{status: 503}, {status: 404}], [{status: 503}, {error: 'CERT_HAS_EXPIRED'}], [{status: 503}, {status: 500}], [{status: 503}, {error: 'ECONNREFUSED'}], [{status: 404}, {status: 410}]];
+    for (const [a, b] of ways) { const [w, s] = await one('w30'); w.site[SHOP] = a; await s.skip(first(await s.turn()).mark); w.site[SHOP] = b; w.t += HOUR; got.push(first(await s.turn()).state); }
+    return [`도메인이 끝나거나 페이지가 없어지거나 인증서가 끝나면 다시 서고, 고장의 모양만 바뀌면 조용함: ${got}`, got.join() === 'ready,ready,ready,ready,ready,skip,skip,skip'];
+  },
+  async '아주 긴 주소'() {
+    const w = world(), s = site(home('w31'), w), base = 'https://kimshop.example.com/entry/', long = base + encodeURIComponent('가'.repeat(200)), a = await s.add(long, '긴 글'), kept = (await s.raw.peek(ID)).data.items.map(i => i.url), bad = [await s.add(base + 'a'.repeat(LIMITS.urlLength)), await s.add(base + '가'.repeat(300))];
+    return [`${long.length}자는 잘리지 않고 그대로 남고, 더 길면 「${bad[0].why?.say}」`, a.ok && kept.join() === long && bad.every(f => f.why?.key === 'BAD_VALUE' && /^너무 긴 주소를/.test(f.why.say)) && (await s.look()).mine.items.length === 1];
   },
   async '카페 와이파이의 로그인 화면이 http 사이트를 대신 답함'() {
     const PLAIN = 'http://shop.example.com/', seen = [];

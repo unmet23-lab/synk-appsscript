@@ -2,7 +2,7 @@
 /* 카드: 내 사이트(점검 솔리오). 적어 두신 주소가 손님께도 잘 열리는지, 보안 인증서가 언제 끝나는지 본다.
    어떻게 여는지는 ../site-check.cjs가 하고, 여기서는 본 것을 어떻게 알릴지만 정한다 */
 const crypto = require('node:crypto');
-const {checkUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS, SAFE_ID} = require('../site-check.cjs');
+const {checkUrl, typedUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS, SAFE_ID} = require('../site-check.cjs');
 const {why, josa} = require('../standard/solio-why.cjs');
 
 const AT_ONCE = 4, DAY = 864e5;
@@ -40,8 +40,15 @@ function item(it) {
 /* 옛 판에서 비밀값이 든 채 저장된 주소. 열어 보지 않고, 도메인만 보인다. 그 값이 도메인 자체에 들어 있으면 도메인도 가린다 */
 function secret(it) { try { checkUrl(it.url); return false; } catch { return true; } }
 function host(it, hidden = '가린 주소') { const h = hostOf(new URL(it.url)); return secret(it) && labelHasSecret(h) ? hidden : h; }
-/* 화면에 보이는 주소. 사람이 읽는 꼴이고, 비밀값이 든 옛 주소는 도메인까지만 보인다 */
-function shown(it) { const u = new URL(it.url), h = host(it); return !secret(it) ? readable(u) : h === hostOf(u) ? `${u.protocol}//${h}` : h; }
+/* 화면에 보이는 주소. 사람이 읽는 꼴이고, 방식을 적지 않으셨으면 적으신 대로 방식 없이 보인다. 비밀값이 든 옛 주소는 도메인까지만 보인다 */
+function shown(it) {
+  const u = new URL(it.url), h = host(it);
+  if (secret(it)) return h === hostOf(u) ? `${u.protocol}//${h}` : h;
+  return it.guess ? readable(u).replace(/^https:\/\//, '').replace(/^([^/?#]*)\/$/, '$1') : readable(u);
+}
+const bareOf = url => url.replace(/^https:/, 'http:'), gone = v => v.http === 404 || v.http === 410;
+/* 이 주소를 여는 길. 방식을 적지 않으신 곳(guess)은 보안 연결로 열린 것을 본 적이 없으면(secure) http로 연다. 보안 연결이 있는 곳은 http로 열어도 제가 옮겨 준다 */
+const wayOf = (it, v) => (it.guess && v && !v.secure ? bareOf(it.url) : it.url);
 const nameOf = it => (secret(it) || labelHasSecret(it.label) ? host(it, '가려 둔 곳') : it.label), short = s => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s);
 const daysTo = (day, now) => Math.round((new Date(day + 'T00:00:00') - new Date(now).setHours(0, 0, 0, 0)) / DAY);
 
@@ -53,20 +60,27 @@ module.exports = io => ({
   good: v => typeof v?.status === 'string' && Object.hasOwn(REASONS, v.status) && REASONS[v.status].includes(v.reason) && (v.http === null || Number.isInteger(v.http)) && (v.certUntil === null ? !SOON.includes(v.reason) && !v.ending : /^\d{4}-\d\d-\d\d$/.test(v.certUntil)) && (v.ending === undefined || SOON.includes(v.ending)),
   /* 이름 풀이나 거절처럼 한 번에 아는 것은 바로 말하되, 이 PC의 인터넷이 잠깐 끊긴 탓이 아닌지 보고 한 번 더 본 것으로 말한다.
      늦은 답은 세 번, 잘 열리던 곳이 갑자기 막는 것은 두 번, 까닭이 이리저리 바뀌면 다섯 번 이어질 때까지 「못 봄」으로 두고 앞서 본 것을 지킨다.
-     opened는 이 점검으로 정말 열어 본 적이 있는 곳이라는 표시다. 처음부터 막아 둔 곳이 잠깐 고장 났다 돌아와도 「갑자기 막습니다」라고 하지 않는다. ending은 막힌 곳의 인증서까지 끝나 갈 때 함께 적는다 */
+     opened는 이 점검으로 정말 열어 본 적이 있는 곳이라는 표시다. 처음부터 막아 둔 곳이 잠깐 고장 났다 돌아와도 「갑자기 막습니다」라고 하지 않는다. ending은 막힌 곳의 인증서까지 끝나 갈 때 함께 적는다.
+     방식을 적지 않으신 주소는 브라우저처럼 보안 연결부터 해 보고, 맺어지지 않으면 http로도 열어 본다. 한 번이라도 보안 연결로 열린 곳(secure)이 깨진 것과 기간이 끝난 인증서는 손님께 경고가 뜨는 일이라 그대로 말한다 */
   async prepare({signal, only, old, online, progress}, {items}) {
     const list = items.filter(i => !only || only.includes(i.id)), out = new Array(list.length); let next = 0, done = 0;
     const one = async it => {
       const was = old.get(it.id), last = was?.value ?? null, long = (was?.row ?? 0) >= 4, again = stop => (was?.stop === stop ? was.times : 0), miss = missed => ({key: it.id, missed, name: short(nameOf(it)), where: short(nameOf(it))});
       if (secret(it)) return {key: it.id, value: {status: 'error', reason: 'SECRET_IN_URL', http: null, certUntil: null}};
-      let r = await io.probe(it.url, signal);
+      const ask = async () => {
+        const r = await io.probe(it.url, signal);
+        if (!it.guess || last?.secure || r.http !== null || !['error', 'unknown'].includes(r.status) || ['DNS', 'SSL_EXPIRED'].includes(r.reason)) return r;
+        progress(done, list.length); const bare = await io.probe(bareOf(it.url), signal);
+        return bare.http === null ? r : bare;
+      };
+      let r = await ask();
       if (r.http === null && ['error', 'warn'].includes(r.status) && r.reason !== last?.reason) {
         progress(done, list.length);
         if (!(await online())) throw why('OFFLINE');
-        progress(done, list.length); r = await io.probe(it.url, signal);
+        progress(done, list.length); r = await ask();
       }
       const {status, reason, http, certUntil, shut} = r, opened = status === 'ok' || (status === 'warn' && http !== null && !shut) || last?.opened === true || last?.status === 'ok';
-      const v = {status, reason, http, certUntil, ...(opened ? {opened} : {})}; // 정해 둔 칸만 담는다
+      const secure = !!it.guess && (last?.secure === true || (http !== null && certUntil !== null)), v = {status, reason, http, certUntil, ...(opened ? {opened} : {}), ...(secure ? {secure} : {})}; // 정해 둔 칸만 담는다
       if (status === 'unknown') return last?.reason === 'NO_ANSWER' || again('SLOW') >= 2 || long ? {key: it.id, value: {...v, status: 'error', reason: 'NO_ANSWER', http: null, certUntil: null}} : miss('SLOW');
       if (!opened || reason === 'ODD' || (status !== 'guarded' && !shut)) return {key: it.id, value: v};
       return last?.turned || again('REFUSED') || long ? {key: it.id, value: {...v, turned: true, ...(shut ? {status: 'guarded', reason: 'SHUT', ending: reason} : {})}} : miss('REFUSED');
@@ -76,13 +90,13 @@ module.exports = io => ({
     return out;
   },
   place: 'today',
-  calls: v => (v.status === 'guarded' ? (v.turned ? 1 : null) : v.status === 'ok' ? 0 : v.status === 'warn' || v.reason === 'SECRET_IN_URL' ? 1 : 2),
-  kind: v => (Object.hasOwn(DOWN, v.reason) ? 'down' : Object.hasOwn(TLS, v.reason) ? 'tls' : v.status === 'guarded' ? 'shut' + (v.ending ? ' ' + v.ending : '') : v.reason ?? 'ok'), // 인증서가 사흘 안으로 다가오면(SSL_ENDING) 넘기셨어도 한 번 더 말씀드린다
+  calls: v => (v.status === 'guarded' && !v.turned ? null : v.status === 'ok' ? 0 : v.reason === 'SSL_ENDING' || v.ending === 'SSL_ENDING' ? 2 : v.status !== 'error' || v.reason === 'SECRET_IN_URL' ? 1 : 2), // 사흘 안에 끝나는 인증서(SSL_ENDING)는 미루시면 손님께 경고가 뜬다
+  kind: v => (v.reason === 'DNS' ? 'dns' : gone(v) ? 'gone' : Object.hasOwn(DOWN, v.reason) ? 'down' : Object.hasOwn(TLS, v.reason) ? 'tls' : v.status === 'guarded' ? 'shut' + (v.ending ? ' ' + v.ending : '') : v.reason ?? 'ok'), // 인증서가 사흘 안으로 다가오면(SSL_ENDING) 넘기셨어도 한 번 더 말씀드린다. 잠깐의 서버 오류를 넘기신 뒤 도메인이 끝나거나(dns) 페이지가 없어진 것(gone)도 다른 문제다
   over: v => (v.status === 'guarded' && !v.turned ? true : undefined), // 서버가 다시 답하니 앞의 고장은 끝난 것이다
   says(v, {key, data, now}) {
     const it = data.items.find(i => i.id === key);
     if (!it) return null; // 방금 지우신 주소다
-    const name = short(nameOf(it)), rows = [['주소', host(it)], ...(v?.http ? [['서버의 답', String(v.http)]] : []), ...(v?.certUntil ? [['보안 인증서', `${v.certUntil}까지`]] : [])], tell = (title, line = null) => ({title, line, rows});
+    const name = short(nameOf(it)), rows = [['주소', host(it)], ...(v?.http ? [['서버의 답', String(v.http)]] : []), ...(v?.certUntil ? [['보안 인증서', `${v.certUntil}까지`]] : v?.http && /^http:/.test(wayOf(it, v)) ? [['보안 연결', '없음']] : [])], tell = (title, line = null) => ({title, line, rows});
     if (!v) return tell(`${josa(name, '을')} 아직 확인하지 못했습니다`);
     if (v.reason === 'SECRET_IN_URL') return tell(`${name} 주소를 바꿔 주세요`, '주소에 비밀번호나 열쇠처럼 보이는 값이 들어 있어 열어 보지 않았습니다. 그 값을 뺀 주소로 다시 적어 주세요.');
     const n = v.certUntil ? daysTo(v.certUntil, now) : null, [, month, day] = (v.certUntil ?? '').split('-').map(Number), soon = n > 1 ? `${n}일 뒤` : n === 1 ? '내일' : '오늘';
@@ -92,7 +106,7 @@ module.exports = io => ({
     if (v.status === 'guarded') return v.turned ? tell(`${josa(name, '이')} 갑자기 접속을 막습니다`, `전에는 볼 수 있던 곳인데 이제는 열어 주지 않습니다. 손님께도 막혀 있는지 사이트를 열어 확인해 주세요.${!v.ending ? '' : n < 0 ? ` 보안 인증서도 ${month}월 ${day}일에 끝나기로 되어 있었으니 함께 확인해 주세요.` : ` 보안 인증서도 ${soon} 끝나니 함께 확인해 주세요.`}`)
       : tell(`${josa(name, '은')} 점검으로는 볼 수 없는 곳입니다`, BLIND[v.reason]);
     if (Object.hasOwn(TLS, v.reason)) return tell(`${josa(name, '을')} 열면 위험 경고가 뜹니다`, TLS[v.reason]);
-    if (v.status === 'error') return tell(`${josa(name, '이')} 열리지 않습니다`, v.http === 404 || v.http === 410 ? `없는 페이지라고 답합니다. 주소가 바뀌었거나 페이지가 지워졌는지 확인해 주세요.` : DOWN[v.reason]);
+    if (v.status === 'error') return tell(`${josa(name, '이')} 열리지 않습니다`, gone(v) ? '없는 페이지라고 답합니다. 주소가 바뀌었거나 페이지가 지워졌는지 확인해 주세요.' : DOWN[v.reason]);
     return tell(`${josa(name, '이')} 잘 열립니다`);
   },
   /* 옛 비밀값은 화면에도 다른 기능에도 내보내지 않는다 */
@@ -103,7 +117,7 @@ module.exports = io => ({
     const it = mine.items.find(i => i.id === key);
     if (!it) throw why('GONE');
     if (secret(it)) return {open: {to: 'visits', at: key}};
-    await io.open(checkUrl(it.url).href);
+    await io.open(checkUrl(wayOf(it, v)).href);
   },
   outside: {make: '내 사이트'}, limitMs: 20000, // 한 걸음이 끝날 때마다 다시 센다. 한 곳을 보는 데 길어야 18초다(../site-check.cjs의 allMs)
   keeps: {
@@ -117,12 +131,12 @@ module.exports = io => ({
   },
   edits: {
     add(d, input, {now}) {
-      let url, label;
-      try { url = checkUrl(input?.url); label = cleanLabel(input.label, url); if (labelHasSecret(label)) throw Object.assign(new Error('이름'), {code: 'SECRET_IN_URL'}); }
-      catch (e) { throw why('BAD_VALUE', {what: url ? (e.code === 'SECRET_IN_URL' ? '비밀값이 든 이름' : '사이트 이름') : {SECRET_IN_URL: '비밀번호나 열쇠가 든 주소', BLOCKED: '공개되지 않은 주소'}[e.code] ?? '주소'}, e); }
-      if (d.items.some(it => it.url === url.href)) return d; // 이미 있는 주소를 또 넣은 것은 잘못이 아니다
+      const {value, guess} = typedUrl(input?.url); let url, label;
+      try { url = checkUrl(value); label = cleanLabel(input.label, url); if (labelHasSecret(label)) throw Object.assign(new Error('이름'), {code: 'SECRET_IN_URL'}); }
+      catch (e) { throw why('BAD_VALUE', {what: url ? (e.code === 'SECRET_IN_URL' ? '비밀값이 든 이름' : '사이트 이름') : {SECRET_IN_URL: '비밀번호나 열쇠가 든 주소', BLOCKED: '공개되지 않은 주소', TOO_LONG: '너무 긴 주소'}[e.code] ?? '주소'}, e); }
+      if (d.items.some(it => it.url === url.href || ((guess || it.guess) && bareOf(it.url) === bareOf(url.href)))) return d; // 이미 있는 주소를 또 넣은 것은 잘못이 아니다. 방식을 적지 않으신 것은 어느 방식과도 같은 곳이다
       if (d.items.length >= LIMITS.urls) throw why('FULL');
-      return {...d, items: [...d.items, {id: 'u' + crypto.randomBytes(8).toString('hex'), url: url.href, label, addedAt: now}]};
+      return {...d, items: [...d.items, {id: 'u' + crypto.randomBytes(8).toString('hex'), url: url.href, label, ...(guess ? {guess} : {}), addedAt: now}]};
     },
     remove(d, input, {forget}) {
       const it = d.items.find(i => i.id === input?.id);
@@ -136,5 +150,5 @@ module.exports = io => ({
 /* 가게 업무 봇이 읽는 꼴(solio-ops-sources.cjs의 fromApp). 이번에 보지 못한 곳은 앞의 값을 말하지 않고 모른다고 한다. seen은 이 카드를 peek한 것 */
 module.exports.sitesOf = seen => ({ok: !!seen, items: (seen?.data.items ?? []).map(it => {
   const r = seen.items.find(i => i.key === it.id), hide = secret(it);
-  return {url: hide ? shown(it) : it.url, label: nameOf(it), secretMasked: hide, defaultSeed: it.defaultSeed === true, result: {status: r?.value && !r.stop ? r.value.status : 'unknown'}};
+  return {url: hide ? shown(it) : wayOf(it, r?.value), label: nameOf(it), secretMasked: hide, defaultSeed: it.defaultSeed === true, result: {status: r?.value && !r.stop ? r.value.status : 'unknown'}};
 })});

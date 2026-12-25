@@ -14,7 +14,8 @@ const A = '40000000-0000-4000-8000-000000000071', B = '40000000-0000-4000-8000-0
 const MIN = 60e3, D = 864e5, OLD = 'check:site-watch:u-old00002', HOURS = 'synk.solio.std.hours.';
 const at = (h, m = 0) => new Date(2026, 11, 24, h, m).getTime();
 const tick = () => new Promise(resolve => setTimeout(resolve, 2));
-async function until(check, what, ms = 8000) { for (const end = Date.now() + ms; Date.now() < end; await tick()) { const got = await check(); if (got) return got; } assert.fail(typeof what === 'function' ? what() : what); }
+/* 바쁜 PC에서는 한 걸음이 몇 초씩 걸린다. 되면 바로 지나가고, 안 되는 것만 오래 기다린다 */
+async function until(check, what, ms = 40000) { for (const end = Date.now() + ms; Date.now() < end; await tick()) { const got = await check(); if (got) return got; } assert.fail(typeof what === 'function' ? what() : what); }
 const still = async (n = 60) => { for (let i = 0; i < n; i++) await tick(); };
 
 function memoryStorage(seed = {}) { const m = new Map(Object.entries(seed)); return { map: m, getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; }
@@ -131,6 +132,12 @@ test('오늘 목록에서 열고, 넘기고, 되돌린다. 고쳐진 사이트�
   assert.deepEqual([w.today().toast.text, w.today().toast.undo], ['넘겼습니다. 다시 생기거나 더 나빠지면 그때 알려 드립니다.', true]);
   assert.equal(w.tap('undo'), true); await until(() => w.rows().includes(OLD), '되돌린 줄이 돌아오지 않았습니다');
   w.desk.see({ 'old.example.com': OK }); w.clock.t += MIN; w.tap('sweep'); await until(() => w.count('turn', '*') === 1 && !w.rows().includes(OLD), () => '고쳐진 사이트의 줄이 남아 있습니다: ' + JSON.stringify([w.calls.filter(c => c[0] === 'turn'), w.rows()]));
+});
+
+test('한 장씩 보기는 점검의 첫 답이 온 뒤에 인사한다. 모르는 채로 다 괜찮다고 하지 않는다', async t => {
+  const w = shop(t), first = Promise.withResolvers(), deck = () => w.scenes.at(-1)?.room?.deck; w.refuse = (door, input) => (door === 'look' && input.id === '*' ? first.promise.then(() => w.desk.call({ generation: 1, member: A }, 'look', input)) : null);
+  await w.enter(); await still(20); assert.deepEqual([deck()?.phase, w.rows().includes(OLD)], ['loading', false]);
+  w.refuse = null; first.resolve(); await until(() => deck()?.phase === 'hello', () => '인사가 서지 않았습니다: ' + deck()?.phase); assert.ok(w.rows().includes(OLD)); assert.match(deck().head.l2, /준비해 뒀습니다/);
 });
 
 test('로그인을 갈아 끼우는 사이에는 보던 판이 그대로 서 있고, 누르신 것은 한 문장으로 말씀드린다', async t => {

@@ -48,7 +48,8 @@
 #portal-entry .sfv-ask .sfv-text{margin:0}
 #portal-entry .sfv-acts{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 #portal-entry [data-std-face] button[aria-disabled="true"]{opacity:.45;cursor:default}
-#portal-entry [data-std-face] button:focus-visible{outline:1px solid var(--sf-ink);outline-offset:3px}
+#portal-entry [data-std-face] button:focus-visible,#portal-entry .sfv-row:focus-visible{outline:1px solid var(--sf-ink);outline-offset:3px}
+#portal-entry .sfv-row:focus:not(:focus-visible){outline:none}
 /* 방문자 분석을 볼 수 없는 회원: 방문자 글자리는 접고 이 판이 주인공으로 선다 */
 #portal-entry .room[data-room="solio-visits"].vis-off > .say,#portal-entry .room[data-room="solio-visits"].vis-off > .rows,#portal-entry .room[data-room="solio-visits"].vis-off > .read{display:none}
 #portal-entry .room[data-room="solio-visits"].vis-off [data-std-face]{margin-bottom:0}

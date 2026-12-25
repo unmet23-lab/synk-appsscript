@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const net = require('node:net'), http = require('node:http'), tls = require('node:tls'), crypto = require('node:crypto');
 const {EventEmitter} = require('node:events');
-const {createChecker, checkUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS} = require('../src/site-check.cjs');
+const {createChecker, checkUrl, typedUrl, cleanLabel, labelHasSecret, hostOf, readable, LIMITS} = require('../src/site-check.cjs');
 const pageFetch = require('../src/office-page-fetch.cjs');
 
 const codeOf = value => { try { checkUrl(value); return 'OK'; } catch (e) { return e.code; } };
@@ -18,7 +18,7 @@ test('checkUrl blocks private, loopback, metadata, IPv6 and mapped literals, oth
     'https://example.com:8443/', 'http://example.com:443/', 'https://example.com:80/', 'http://example.com:8080/', 'http://localhost/', 'http://app.localhost/', 'http://intranet/']) {
     assert.equal(codeOf(bad), 'BLOCKED', bad);
   }
-  for (const bad of ['ftp://example.com/', 'C:\\Users\\yuho\\site.html', 'file:///etc/passwd', 'https://user:pw@example.com/', 'javascript:alert(1)', '', 'https://example.com/' + 'a'.repeat(520), 'https://exa mple.com/', 42, null]) {
+  for (const bad of ['ftp://example.com/', 'C:\\Users\\yuho\\site.html', 'file:///etc/passwd', 'https://user:pw@example.com/', 'javascript:alert(1)', '', 'https://exa mple.com/', 42, null]) {
     assert.equal(codeOf(bad), 'VALUE', String(bad).slice(0, 40));
   }
   for (const secret of ['https://example.com/?token=abc', 'https://example.com/?api_key=1', 'https://example.com/?Access_Token=1', 'https://example.com/?apikey=1', 'https://example.com/?sig=1',
@@ -29,7 +29,15 @@ test('checkUrl blocks private, loopback, metadata, IPv6 and mapped literals, oth
   assert.equal(checkUrl('https://example.com/a?page=2#section').href, 'https://example.com/a?page=2', 'the #hash is dropped');
   assert.equal(checkUrl('HTTPS://Example.COM:443/').href, 'https://example.com/', 'the default port is fine');
   assert.equal(checkUrl('https://[2606:4700:4700::1111]/').hostname, '[2606:4700:4700::1111]', 'a public IPv6 literal is allowed');
-  assert.deepEqual([LIMITS.urls, LIMITS.urlLength, LIMITS.label, LIMITS.redirects, LIMITS.urlMs, LIMITS.warnDays, LIMITS.lastDays], [10, 512, 60, 20, 7000, 14, 3]);
+  assert.deepEqual([LIMITS.urls, LIMITS.urlLength, LIMITS.label, LIMITS.redirects, LIMITS.urlMs, LIMITS.warnDays, LIMITS.lastDays], [10, 2048, 60, 20, 7000, 14, 3]);
+  const post = 'https://kimshop.example.com/entry/' + encodeURIComponent('가'.repeat(200)); // 한글 제목이 든 글의 주소는 천 자를 쉽게 넘는다
+  assert.equal(checkUrl(post).href, post); for (const long of ['https://example.com/' + 'a'.repeat(2048), 'https://example.com/' + '가'.repeat(300)]) assert.equal(codeOf(long), 'TOO_LONG', '잘라서 받지 않는다');
+});
+
+test('typedUrl: 방식이 없으면 https를 붙이고 그랬다고 알린다. 이 PC의 경로와 다른 방식은 그대로 두어 checkUrl이 거절하게 한다', () => {
+  for (const [raw, value] of [['  synk.im  ', 'https://synk.im'], ['shop.example.com/path?q=1', 'https://shop.example.com/path?q=1'], ['내사이트.com', 'https://내사이트.com'], ['가게.한국/메뉴', 'https://가게.한국/메뉴'], ['example.com:8443/a', 'https://example.com:8443/a']]) assert.deepEqual(typedUrl(raw), {value, guess: true}, raw);
+  for (const raw of ['http://old.example.com', 'HTTPS://old.example.com', 'ftp://old.example.com', 'C:\\Users\\me\\site', 'c:/site', '/etc/hosts', '\\\\server\\share', 'localhost', '', 'mailto:kim@example.com']) assert.deepEqual(typedUrl(raw), {value: raw, guess: false}, raw);
+  for (const raw of [null, undefined, 42, {}]) { assert.equal(typedUrl(raw).guess, false); assert.equal(codeOf(typedUrl(raw).value), 'VALUE'); }
 });
 
 test('checkUrl: percent-encoded secrets in the path, query names or values are refused too', () => {

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { createMiniWindow, MiniEvent } from './fixtures/mini-dom.mjs';
+import { createMiniWindow, MiniEvent, MiniMouseEvent } from './fixtures/mini-dom.mjs';
 import { mountStdFace, siteAddress, SITE_FACE } from '../renderer/solio-std-face-view.mjs';
 
 const require = createRequire(import.meta.url);
@@ -16,26 +16,26 @@ const OK = { status: 'ok', reason: null, http: 200, certUntil: '2027-03-24' }, D
 const SHOP = 'https://shop.example.com/', BLOG = 'https://blog.example.com/', BANNED = /[·—–]|undefined|null|NaN/;
 
 /* 방 하나. 본체의 다리처럼 부르는 꼴을 맞추고, 바뀌었다는 알림도 그대로 온다 */
-async function room(t, { sites = {}, urls = [] } = {}) {
+async function room(t, { sites = {}, urls = [], calm = 0 } = {}) {
   const w = world(), u = home('face'), hears = new Set(), opens = [], said = [], hold = {};
   const raw = w.wire(u, loadCards({ probe: async url => { await hold.gate?.wait; return sites[url] ?? OK; }, open: async url => { w.opened.push(url); } }), { onChanged: id => { for (const hear of [...hears]) hear({ ids: [id] }); } }).raw;
   let going = 0;
   const refuse = {}, door = (verb, call) => async (...a) => { going++; try { return refuse[verb] || refuse.all || await call(...a); } finally { going--; } };
   const bridge = {
     look: door('look', async id => { const f = await raw.look(id); if (hold.slow) await wait(hold.slow); return f; }), turn: door('turn', id => raw.turn(id)), press: door('press', (id, seen) => raw.press(id, { seen })), undo: door('undo', (id, seen) => raw.undo(id, { seen })),
-    edit: door('edit', async (id, name, input, seen) => { const f = await raw.edit(id, name, input, { seen }); hold.after?.(); return f; }), answer: door('answer', (id, what, seen) => { said.push(what); return raw.answer(id, what, { seen }); }),
+    edit: door('edit', async (id, name, input, seen) => { await hold.edit?.wait; const f = await raw.edit(id, name, input, { seen }); hold.after?.(); return f; }), answer: door('answer', (id, what, seen) => { said.push(what); return raw.answer(id, what, { seen }); }),
     onChanged: hear => { hears.add(hear); return () => hears.delete(hear); },
   };
   for (const [n, url] of urls.entries()) await raw.edit('site-watch', 'add', { url, label: ['내 가게', '블로그', '예약'][n] }, { seen: (await raw.look('site-watch')).rev });
   const { document, window } = createMiniWindow(), host = document.createElement('section');
   document.body.append(host);
-  const panel = mountStdFace(host, bridge, { ...SITE_FACE, doc: document, now: w.now, onOpen: run => opens.push(run) });
+  const panel = mountStdFace(host, bridge, { ...SITE_FACE, calm, doc: document, now: w.now, onOpen: run => opens.push(run) });
   t.after(async () => { panel.dispose(); hold.gate?.open(); await raw.idle(); assert.deepEqual(window.__errors || [], []); assert.equal(hears.size, 0, '닫으면 알림도 놓는다'); });
   const $ = s => host.querySelector(s), all = s => [...host.querySelectorAll(s)], text = s => $(s).textContent;
   const seen = n => !n.hidden, press = async label => { const b = all('button').find(x => x.textContent === label && seen(x) && !x.closest('[hidden]')); assert.ok(b, `「${label}」 단추`); b.focus(); b.click(); await still(); return b; };
   // 시키신 일이 다 끝나고 화면까지 따라올 때까지
   const still = async () => { for (let quiet = 0; quiet < 3; quiet = going ? 0 : quiet + 1) { await wait(3); if (!hold.gate) await raw.idle(); } };
-  const field = key => $(`[data-field="${key}"] input`), focused = () => document.activeElement.closest('[data-field]')?.dataset.field || document.activeElement.getAttribute('aria-label') || document.activeElement.textContent;
+  const field = key => $(`[data-field="${key}"] input`), focused = () => document.activeElement.closest('[data-field]')?.dataset.field || (document.activeElement.classList.contains('sfv-row') ? '줄: ' + document.activeElement.querySelector('.sfv-name').textContent : '') || document.activeElement.getAttribute('aria-label') || document.activeElement.textContent;
   const send = async (url, label = '') => { field('url').value = url; field('label').value = label; $('.sfv-add').dispatchEvent(new MiniEvent('submit', { bubbles: true, cancelable: true })); await still(); };
   const buttons = () => all('button').filter(b => seen(b) && !b.closest('[hidden]')).map(b => b.textContent), full = () => all('.oss-pill').filter(b => seen(b) && !b.closest('[hidden]')).map(b => b.textContent);
   const rows = () => all('.sfv-row').map(r => ({ tone: r.dataset.tone, name: r.querySelector('.sfv-name').textContent, sub: r.querySelector('.sfv-sub')?.textContent, word: r.querySelector('.sfv-word').textContent, facts: [...r.querySelectorAll('.sfv-fact')].map(n => n.textContent), text: [...r.querySelectorAll('.sfv-text')].map(n => n.textContent), acts: [...r.querySelectorAll('.sfv-acts button')].map(n => n.textContent) }));
@@ -43,9 +43,8 @@ async function room(t, { sites = {}, urls = [] } = {}) {
   return { w, raw, u, sites, hold, refuse, hears, opens, said, document, host, panel, $, all, text, press, still, field, focused, send, buttons, full, rows, file };
 }
 
-test('적으신 주소 다듬기: 방식이 없으면 https를 붙이고, 이 PC의 경로와 다른 방식은 그대로 넘겨 본체가 거절하게 한다', () => {
-  for (const [raw, want] of [['  synk.im  ', 'https://synk.im'], ['shop.example.com/path?q=1', 'https://shop.example.com/path?q=1'], ['내사이트.com', 'https://내사이트.com'], ['가게.한국/메뉴', 'https://가게.한국/메뉴'], ['example.com:8443/a', 'https://example.com:8443/a'],
-    ['http://old.example.com', 'http://old.example.com'], ['ftp://old.example.com', 'ftp://old.example.com'], ['C:\\Users\\me\\site', 'C:\\Users\\me\\site'], ['/etc/hosts', '/etc/hosts'], ['\\\\server\\share', '\\\\server\\share'], ['localhost', 'localhost'], ['', ''], [null, '']]) assert.equal(siteAddress(raw), want, String(raw));
+test('적으신 주소는 앞뒤 빈칸만 지워 보낸다. 방식을 붙일지는 본체가 정한다', () => {
+  for (const [raw, want] of [['  synk.im  ', 'synk.im'], ['http://old.example.com', 'http://old.example.com'], ['', ''], [null, '']]) assert.equal(siteAddress(raw), want, String(raw));
 });
 
 test('처음 여시면 적는 칸이 주인공이고, 더하시면 바로 그 줄이 서며, 확인한 뒤에는 말과 사실이 함께 선다', async t => {
@@ -53,14 +52,14 @@ test('처음 여시면 적는 칸이 주인공이고, 더하시면 바로 그 �
   assert.equal(r.host.hidden, false); assert.deepEqual([r.text('.sfv-title'), r.$('.sfv-bar').hidden, r.full()], ['내 사이트', true, ['주소 추가']], '아직 점검하지 않았고 적으신 것도 없다');
   await r.raw.turn('site-watch'); await r.still(); assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-then')], ['아직 내 사이트 주소가 없습니다.', SITE_FACE.empty]);
   await r.send('shop.example.com', '내 가게');
-  assert.deepEqual(r.rows(), [{ tone: 'idle', name: '내 가게', sub: SHOP, word: '확인 전', facts: [], text: [], acts: [] }]);
+  assert.deepEqual(r.rows(), [{ tone: 'idle', name: '내 가게', sub: 'shop.example.com', word: '확인 전', facts: [], text: [], acts: [] }], '적으신 대로 보인다');
   assert.deepEqual([r.text('.sfv-live'), r.field('url').value, r.field('label').value, r.text('.sfv-count')], ['주소를 더했습니다. 바로 확인해 드립니다.', '', '', '등록 1/10']);
   assert.deepEqual(r.full(), ['지금 모두 점검'], '적으신 것이 있으면 점검이 주 단추다');
   await r.raw.tick('edit'); await r.raw.idle(); await r.still();
-  assert.deepEqual(r.rows(), [{ tone: 'ok', name: '내 가게', sub: SHOP, word: '괜찮음', facts: ['서버의 답 200', '보안 인증서 2027-03-24까지'], text: [], acts: [] }]);
+  assert.deepEqual(r.rows(), [{ tone: 'ok', name: '내 가게', sub: 'shop.example.com', word: '괜찮음', facts: ['서버의 답 200', '보안 인증서 2027-03-24까지'], text: [], acts: [] }]);
   assert.equal(r.text('.sfv-say'), '괜찮습니다.'); assert.match(r.text('.sfv-then'), /^오늘 오후 3:00에 확인했습니다\. 다음은 .+입니다\.$/);
   // 이름을 적지 않으시면 도메인이 이름이다. 이미 있는 주소는 잘못이 아니지만 더했다고 하지도 않는다
-  await r.send('blog.example.com'); assert.equal(r.rows()[1].name, 'blog.example.com');
+  await r.send('blog.example.com'); assert.deepEqual([r.rows()[1].name, r.rows()[1].sub], ['blog.example.com', undefined], '이름과 같은 주소를 두 번 적지 않는다');
   await r.send('https://shop.example.com/'); assert.deepEqual([r.rows().length, r.text('.sfv-live')], [2, '이미 적어 두신 주소입니다.']);
   assert.doesNotMatch(r.host.textContent, BANNED);
 });
@@ -76,6 +75,33 @@ test('받지 않는 주소: 까닭을 말하고, 적으시던 글과 초점은 �
   const late = r.raw.edit('site-watch', 'add', { url: BLOG, label: '블로그' }, { seen: (await r.raw.look('site-watch')).rev }); r.hears.clear(); await late;
   await r.send('c.example.com'); assert.match(r.text('.sfv-live'), /바뀌/); assert.equal(r.field('url').value, 'c.example.com'); await r.send('c.example.com'); assert.equal(r.rows().length, 3);
   for (let n = 3; n < 10; n++) await r.send(`s${n}.example.com`); assert.deepEqual([r.text('.sfv-count'), r.field('url').disabled, r.$('.sfv-go').disabled], ['등록 10/10. 하나를 지우시면 새로 더하실 수 있습니다.', true, true], '열 곳이 차면 더 받지 않고, 적는 칸이 흐려진 까닭을 말한다');
+});
+
+test('열 번째 주소를 더하시면 적는 칸이 흐려지고, 초점은 시작 단추로 간다', async t => {
+  const r = await room(t, { urls: [SHOP] }); await r.panel.show('a'); await r.still(); for (let n = 1; n < 9; n++) await r.send(`s${n}.example.com`);
+  r.field('url').focus(); await r.send('last.example.com'); assert.deepEqual([r.rows().length, r.field('url').disabled, r.focused()], [10, true, '지금 모두 점검']);
+});
+
+test('긴 주소를 붙여 넣으셔도 말없이 자르지 않는다. 온전히 받거나, 너무 길면 까닭을 말한다', async t => {
+  const r = await room(t, { urls: [SHOP] }), post = 'https://kimshop.example.com/entry/' + encodeURIComponent('가'.repeat(200)), stored = async () => (await r.raw.peek('site-watch')).data.items.map(i => i.url); await r.panel.show('a'); await r.still();
+  const paste = url => r.send(url.slice(0, Number(r.field('url').maxLength))); await paste(post); assert.deepEqual(await stored(), [SHOP, post]);
+  await paste('https://shop.example.com/' + 'a'.repeat(3000)); assert.match(r.text('.sfv-live'), /너무 긴 주소/); assert.equal((await stored()).length, 2);
+});
+
+test('더하는 사이 이어서 적으신 다음 주소도 더하고, 같은 것을 두 번 누르신 것은 한 번으로 친다', async t => {
+  const r = await room(t, { urls: [SHOP] }); await r.panel.show('a'); await r.still(); const enter = () => r.$('.sfv-add').dispatchEvent(new MiniEvent('submit', { bubbles: true, cancelable: true })), type = (url, label) => { r.field('url').value = url; r.field('label').value = label; };
+  r.hold.edit = gate(); type('one.example.com', '하나'); enter(); type('two.example.com', '둘'); enter(); assert.equal(r.rows().length, 1); r.hold.edit.open(); await until(() => r.rows().length === 3); await r.still();
+  assert.deepEqual([r.rows().map(x => x.name), r.field('url').value, r.field('label').value], [['내 가게', '하나', '둘'], '', '']);
+  // 같은 주소를 잇달아 두 번 누르셨다. 적으실 것이 없다고 나무라지 않는다
+  type('three.example.com', '셋'); enter(); enter(); await until(() => r.rows().length === 4); await r.still(); await wait(10); assert.deepEqual([r.rows().length, r.text('.sfv-live')], [4, '주소를 더했습니다. 바로 확인해 드립니다.']);
+  // 이어서 적기만 하시고 누르지 않으셨으면 칸에 그대로 둔다. 앞의 것이 안 됐으면 이어서 하지 않고 까닭을 보인다
+  type('four.example.com', '넷'); enter(); r.field('url').value = 'five.example.com'; await until(() => r.rows().length === 5); await r.still(); assert.deepEqual([r.field('url').value, r.field('label').value], ['five.example.com', '']);
+  type('localhost', ''); enter(); type('six.example.com', ''); enter(); await until(() => /다시 확인해 주세요/.test(r.text('.sfv-live'))); await r.still(); await wait(10); assert.deepEqual([r.rows().length, r.field('url').value], [5, 'six.example.com']); assert.match(r.text('.sfv-live'), /다시 확인해 주세요/);
+});
+
+test('주소에 응답 번호와 같은 숫자가 들어 있어도 서버의 답은 그 줄에 선다. 보안 연결이 없는 가게는 없다고 말한다', async t => {
+  const urls = ['https://shop.example.com/products/10200567', 'https://studio200.example.com/', 'http://plain200.example.com/'], r = await room(t, { urls, sites: { [urls[2]]: { ...OK, certUntil: null } } }); await r.panel.show('a'); await r.still(); await r.press('지금 모두 점검'); await r.raw.idle(); await r.still();
+  assert.deepEqual(r.rows().map(x => x.facts), [['서버의 답 200', '보안 인증서 2027-03-24까지'], ['서버의 답 200', '보안 인증서 2027-03-24까지'], ['서버의 답 200', '보안 연결 없음']]);
 });
 
 test('문제가 난 곳: 무엇이 문제인지와 누르실 것이 그 줄에 서고, 열기와 넘기기와 다시 알리기가 된다', async t => {
@@ -105,11 +131,19 @@ test('도는 동안: 시작 단추만 쉬고, 적으시던 글은 그대로이�
 test('지우기와 되돌리기: 초점이 다음 줄로 가고, 지운 것은 언제든 되돌리며, 다 지우셔도 되돌릴 단추가 선다', async t => {
   const r = await room(t, { urls: [SHOP, BLOG, 'https://book.example.com/'] }); await r.panel.show('a'); await r.still();
   const del = n => r.all('.sfv-del')[n], names = () => r.rows().map(x => x.name);
-  del(0).focus(); del(0).click(); await r.still(); assert.deepEqual([names(), r.focused(), r.text('.sfv-live')], [['블로그', '예약'], '블로그 지우기', '주소를 지웠습니다.']);
-  assert.ok(r.buttons().includes('지운 주소 되돌리기')); await r.press('지운 주소 되돌리기'); assert.deepEqual([names(), r.text('.sfv-live'), r.buttons().includes('지운 주소 되돌리기')], [['내 가게', '블로그', '예약'], '지운 주소를 되돌렸습니다.', false]);
-  del(2).focus(); del(2).click(); await r.still(); assert.equal(r.focused(), '블로그 지우기', '끝 줄을 지우셨으면 앞 줄이다');
+  del(0).focus(); del(0).click(); await r.still(); assert.deepEqual([names(), r.focused(), r.text('.sfv-live')], [['블로그', '예약'], '줄: 블로그', '주소를 지웠습니다.'], '초점은 다음 줄에 두되 지우기 단추에는 두지 않는다. Enter를 또 누르시면 그 주소까지 지워진다');
+  assert.ok(r.buttons().includes('지운 주소 되돌리기')); await r.press('지운 주소 되돌리기'); assert.deepEqual([names(), r.text('.sfv-live'), r.buttons().includes('지운 주소 되돌리기')], [['내 가게', '블로그', '예약'], '지운 주소를 되돌렸습니다.', false]); assert.equal(r.focused(), '지금 모두 점검', '누르신 단추가 사라져도 초점을 잃지 않는다');
+  del(2).focus(); del(2).click(); await r.still(); assert.equal(r.focused(), '줄: 블로그', '끝 줄을 지우셨으면 앞 줄이다');
   del(0).click(); await r.still(); del(0).click(); await r.still(); assert.deepEqual([names(), r.focused(), r.full(), r.buttons()], [[], 'url', ['주소 추가'], ['주소 추가', '지운 주소 되돌리기']]);
   await r.press('지운 주소 되돌리기'); assert.deepEqual(names(), ['블로그']);
+});
+
+test('「지우기」를 두 번 누르셔도 그 주소 하나만 지워진다', async t => {
+  const r = await room(t, { urls: [SHOP, BLOG, 'https://book.example.com/'], calm: 60 }); await r.panel.show('a'); await r.still(); await wait(80);
+  const hit = (n, detail) => r.all('.sfv-del')[n].dispatchEvent(new MiniMouseEvent('click', { bubbles: true, cancelable: true, detail })), names = () => r.rows().map(x => x.name);
+  hit(0, 1); await until(() => names().length === 2); hit(0, 1); await r.still(); assert.deepEqual(names(), ['블로그', '예약'], '다음 줄이 손 밑으로 올라온 직후의 누름은 받지 않는다');
+  await wait(80); hit(0, 2); await r.still(); assert.deepEqual(names(), ['블로그', '예약'], '같은 자리를 이어 누르신 것이다'); hit(0, 1); await r.still(); assert.deepEqual(names(), ['예약'], '새로 누르신 것은 받는다');
+  hit(0, 0); await r.still(); assert.deepEqual(names(), [], '키보드로 누르신 것은 기다리게 하지 않는다');
 });
 
 test('저장 파일이 두 벌 다 깨졌을 때: 빈 목록이라 하지 않고, 새로 시작은 한 번 여쭌 뒤에 한다', async t => {
@@ -131,7 +165,7 @@ test('더하신 뒤에 본체의 알림이 겹쳐 와도, 다 읽은 뒤에 됐�
   r.hold.slow = 25; r.hold.after = () => setTimeout(() => { for (const hear of r.hears) hear({ ids: ['site-watch'] }); }, 8);
   await r.send('blog.example.com'); await until(() => r.text('.sfv-live')); await wait(60);
   assert.deepEqual([r.rows().length, r.text('.sfv-live')], [2, '주소를 더했습니다. 바로 확인해 드립니다.']);
-  r.all('.sfv-del')[0].focus(); r.all('.sfv-del')[0].click(); await until(() => r.rows().length === 1); await wait(80); assert.equal(r.focused(), 'blog.example.com 지우기', '지운 줄이 아니라 남은 줄로 간다');
+  r.all('.sfv-del')[0].focus(); r.all('.sfv-del')[0].click(); await until(() => r.rows().length === 1); await wait(80); assert.equal(r.focused(), '줄: blog.example.com', '지운 줄이 아니라 남은 줄로 간다'); await r.raw.turn('site-watch'); await r.still(); assert.equal(r.focused(), '줄: blog.example.com', '줄이 새로 서도 그대로다');
 });
 
 test('다른 자리를 잠깐 다녀오셔도 적으시던 글은 그대로이고, 그사이 바뀐 것은 돌아오실 때 읽는다', async t => {

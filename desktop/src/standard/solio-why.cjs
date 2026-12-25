@@ -41,7 +41,7 @@ const CANCEL = /(?:^|_)CANCEL(?:L?ED)?$/;
    이름만으로 뜻이 갈리는 것(INVALID_…, …_LIMIT, …_FAILED, …_UNAVAILABLE)은 일부러 넣지 않았다. 기능을 옮기는 사람이 카드에서 정하고, 정하지 않으면 OURS로 모인다 */
 const OLD = Object.freeze({
   SWITCHED: /^(?:(?:[A-Z]+_)*(?:AUTH|ACCOUNT|SESSION|MEMBER)_CHANGED|ACCOUNT_SWITCHING|(?:[A-Z]+_)*ACCOUNT_MISMATCH)$/,
-  SIGN_IN: /^(?:SIGN_IN_REQUIRED|LOGIN|AUTH|ACCOUNT|NO_ACCOUNT|SIGNED_OUT|NO_LOGIN|LOGIN_REQUIRED|NOT_SIGNED_IN|UNAUTHORIZED|(?:[A-Z]+_)*AUTH_REQUIRED)$/,
+  SIGN_IN: /^(?:SIGN_IN_REQUIRED|LOGIN|AUTH|ACCOUNT|NO_ACCOUNT|SIGNED_OUT|NO_LOGIN|LOGIN_REQUIRED|NOT_SIGNED_IN|UNAUTHORIZED|(?:[A-Z]+_)*(?:AUTH_REQUIRED|SESSION_EXPIRED))$/,
   RECONNECT: /^(?:RECONNECT|TOKEN_EXPIRED|INVALID_GRANT|CONSENT_REVOKED|NOT_CONNECTED|DISCONNECTED|(?:MAIL|CAL|CHATGPT|GOOGLE|NAVER)_(?:AUTH|TOKEN|SIGN_IN|RECONNECT))$/,
   OFFLINE: /^(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH|OFFLINE|ERR_INTERNET_DISCONNECTED)$/,
   LOCKED: /^(?:EPERM|EBUSY|EACCES|LOCKED|(?:[A-Z]+_)*FILE_(?:BUSY|LOCKED))$/, // FILE_BUSY가 아래의 BUSY에 먼저 걸리지 않게 앞에 둔다
@@ -50,15 +50,15 @@ const OLD = Object.freeze({
   DISK: /^(?:ENOSPC|EDQUOT|DISK_FULL)$/,
   FULL: /^(?:(?:[A-Z]+_)*(?:STORAGE|STORE|QUEUE|HIDDEN)_FULL|FULL|TOO_MANY)$/,
   CLOSING: /^(?:DATA_DELETING|CLOSING|QUITTING|SHUTDOWN|SUPERSEDED|DISPOSED)$/,
-  CHANGED: /(?:^|_)(?:STALE|CONFLICT|REVISION|OUTDATED|CHANGED|CHANGING|EXPIRED)$/,
+  CHANGED: /^(?!CERT_)(?:.*_)?(?:STALE|CONFLICT|REVISION|OUTDATED|CHANGED|CHANGING|EXPIRED)$/, // 저쪽 서버의 인증서가 끝난 것(CERT_HAS_EXPIRED)은 아래의 REFUSED다
   GONE: /(?:^|_)(?:NOT_FOUND|GONE|MISSING)$|^(?:ENOENT|NOT_THERE|UNKNOWN_ROW)$/,
-  BROKEN: /(?:^|_)(?:BROKEN|CORRUPT|CORRUPTED|DAMAGED)$/,
+  BROKEN: /(?:^|_)(?<!NOT_)(?:BROKEN|CORRUPT|CORRUPTED|DAMAGED)$/,
   NEWER: /^(?:NEWER|NEWER_VERSION|VERSION_NEWER|STATE_VERSION|UNSUPPORTED_VERSION)$/,
   PLAN: /^(?:PLAN|PLAN_REQUIRED|UPGRADE_REQUIRED|NOT_ALLOWED|NOT_ENTITLED|PAYMENT_REQUIRED)$/,
   BAD_FILE: /^(?:BAD_FILE|INVALID_FILE|(?:[A-Z]+_)*(?:FILE|PDF|SHOT|IMAGE|DOCX|XLSX|HWP)_(?:TYPE|TOO_LARGE|BIG|SHAPE|FORMAT|UNSUPPORTED|ENCRYPTED|PASSWORD)|TOO_LARGE|TOO_BIG|FILE_TYPE|ENCRYPTED|FORMAT|IMAGE|OCR)$/,
-  NEED: /^(?:EMPTY|(?:[A-Z]+_)*(?:REQUIRED|EMPTY)|NO_PRICE|CONSENT|NO_CLI|NO_FOLDER|NOT_READY)$/,
+  NEED: /^(?:EMPTY|(?:[A-Z]+_)*(?<!NOT_)(?:REQUIRED|EMPTY)|NO_PRICE|CONSENT|NO_CLI|NO_FOLDER|NOT_READY)$/,
   BAD_VALUE: /^(?:VALUE|INVALID|INVALID_INPUT|BAD_INPUT|BAD_VALUE|TOO_LONG|DUPLICATE|OVERLAP|(?:[A-Z]+_)*INPUT)$/,
-  REFUSED: /^(?:ECONNREFUSED|ECONNRESET|EPIPE|REFUSED|SERVER|SERVER_ERROR|HTTP_STATUS|UNAVAILABLE|TEMPORARY_UNAVAILABLE|(?:[A-Z]+_)*(?:NETWORK|TLS)|(?:[A-Z]+_)*SERVER_UNAVAILABLE)$/,
+  REFUSED: /^(?:ECONNREFUSED|ECONNRESET|EPIPE|REFUSED|SERVER|SERVER_ERROR|HTTP_STATUS|UNAVAILABLE|TEMPORARY_UNAVAILABLE|(?:[A-Z]+_)*(?:NETWORK|TLS)|(?:[A-Z]+_)*SERVER_UNAVAILABLE|CERT_HAS_EXPIRED)$/,
 });
 
 /* 표준 까닭 하나를 만든다. words는 문장의 빈자리({name}, {need}, {do}, {where}, {what})를 채운다 */
@@ -85,16 +85,17 @@ function toWhy(e) {
   return {key: 'OURS', words: {}, raw, at: /^(?:BAD_|NO_)/.test(raw) ? null : mainFrame(e), until: null};
 }
 
-/* 끝소리에 받침이 있나. 한글은 글자로, 숫자는 읽는 소리로, 영문은 대문자 줄임말과 두 글자 도메인이면 글자 이름으로, 그 밖에는 낱말의 끝소리로 고른다.
-   괄호 안의 덧붙임과 따옴표는 건너뛴다. 「내 가게(본점)이」가 아니라 「내 가게(본점)가」 */
+/* 끝소리에 받침이 있나. 한글은 글자로, 숫자는 읽는 소리로, 영문은 대문자 줄임말과 두 글자 도메인이면 글자 이름으로, 그 밖에는 낱말의 끝소리로 고른다(Club 클럽이, Street 스트리트가, GitHub 깃허브가).
+   괄호 안의 덧붙임과 따옴표는 건너뛴다. 「내 가게(본점)이」가 아니라 「내 가게(본점)가」. %는 퍼센트라고 읽는다 */
 function closed(word) {
+  if (/%[^\p{L}\p{N}]*$/u.test(word)) return false;
   const bare = String(word).replace(/\s*[([{〔「『][^)\]}〕」』]*[)\]}〕」』]\s*$/u, '').replace(/[^\p{L}\p{N}]+$/u, '') || String(word).replace(/[^\p{L}\p{N}]+$/u, '');
   const c = bare.at(-1) ?? '', n = c.charCodeAt(0);
   if (n >= 0xac00 && n <= 0xd7a3) return (n - 0xac00) % 28 > 0;
   if (/\d/.test(c)) return '013678'.includes(c);
   const last = /[A-Za-z]+$/.exec(bare)?.[0] ?? '';
   if (/^[A-Z]+$/.test(last) || (last.length <= 2 && bare.endsWith('.' + last))) return /[lmnr]$/i.test(last);
-  return /(?:[lmn]e?|ng|[aeiou][ckpt]|ck|pp|tt)$/i.test(last);
+  return /(?:[lmn]e?|ng|(?<!e[ea]|[ao][ai])(?<=[aeiou])[kt]|[aeiou][cp]|(?<=[aeiou])(?<!hu)b|ck|pp|tt|talk)$/i.test(last);
 }
 /* 받침에 맞는 조사. 「주소가」, 「가격이」 */
 function josa(word, pair) {

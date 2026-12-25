@@ -29,7 +29,7 @@ const {createKeep, hash} = require('./solio-keep.cjs');
 const ALONE = Object.freeze(['OURS', 'REFUSED', 'SLOW', 'GONE', 'BAD_FILE', 'BAD_VALUE', 'NEED', 'CHANGED']); // 여러 건 가운데 그 한 건만의 일일 수 있는 까닭
 const ANSWERS = Object.freeze(['stop', 'skip', 'retry', 'went', 'not-went', 'restart', 'seen']);
 const MIN = 6e4, HOUR = 36e5, DAY = 864e5;
-const KEEP_ACTS = 3000, KEEP_TOOK = 5000, KEEP_MS = 400 * DAY; // 한 일의 기록을 얼마나 두나
+const KEEP_ACTS = 3000, KEEP_TOOK = 5000, KEEP_MS = 400 * DAY; // 목록에서 이미 사라진 건에 한 일을 얼마나 더 기억하나
 const AT_ONCE = 3, SURE_MS = 2 * MIN; // 한꺼번에 도는 수, 「안 나감」을 믿기까지
 const TWICE_MS = 700; // 이 안에 같은 것을 또 여시면 두 번 누르신 것으로 본다
 const BRIEF_MS = 1500, ASK_MS = 1e4; // 여는 단추가 함께 읽는 것을 기다려 주는 동안, 한 기능에 지금 할 일이 있는지 묻는 동안
@@ -73,6 +73,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   const running = new Map(), going = new Map(), stops = new Map(), unread = new Map(), owed = new Map(), following = new Set(), opened = new Map();
   const lanes = {out: laneOf(AT_ONCE), heavy: laneOf(1), here: laneOf(AT_ONCE)}; // 바깥을 부르는 것, 무거운 것, 이 PC 안의 셈. 답장을 짓는 긴 일이 장부의 셈을 막지 않는다
   let tapped = null; // 방금 열어 드린 것 하나 {slot, at, got}
+  const undone = new Set(); // 되돌려 드린 건들. 같은 화면에서 또 누르시면 이미 한 일로 답한다
   let closing = false, epoch = 0; // epoch: 계정이 바뀌거나 자료를 지울 때마다 오른다. 그 전에 시작한 읽기와 쓰기는 아무것도 남기지 못한다
 
   const login = () => { const held = auth.login(); return held && {...held, epoch}; };
@@ -193,11 +194,15 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
     if (!call || call > a.call || !inside(kind, a.kind)) return [];
     return [call < a.call || kind !== a.kind ? {...a, call, kind} : a];
   }));
-  /* 한 일의 기록. 하는 중인 것과 지금 목록에 있는 건은 절대 버리지 않는다 */
-  function keepActs(acts, made) {
-    const here = new Set((made?.items ?? []).map(i => i.key)), old = now() - KEEP_MS;
-    const must = acts.filter(a => a.state === 'doing' || here.has(a.key)), rest = acts.filter(a => !must.includes(a) && a.at > old).slice(-KEEP_ACTS);
-    return [...rest, ...must];
+  /* 한 일의 기록에서 묵은 것을 덜어 낸다. 앱의 소식으로 가볍게 돈 회차(light)는 목록을 다 보지 않았을 수 있어 하지 않는다. 하는 중인 것과 이번에 목록에서 본 건(here)은 아무리 오래됐어도 버리지 않는다. 버리면 이미 답한 손님께 또 보내시라고 한다 */
+  function keepActs(acts, here) {
+    const must = a => a.state === 'doing' || here.has(a.key), old = now() - KEEP_MS;
+    return [...acts.filter(a => !must(a) && a.at > old).slice(-KEEP_ACTS), ...acts.filter(must)];
+  }
+  /* 어느 건을 장부에 넣었는지의 기록에 하나를 보탠다. 넣은 기능마다 따로 세고, 그 기능의 목록에 아직 있는 건(near)은 아무리 오래됐어도 버리지 않는다. 같은 영수증이 두 번 적히지 않는다 */
+  function keepTook(took, one, near) {
+    const gone = new Set(took.filter(x => x.from === one.from && !near.has(x.key)).slice(0, -KEEP_TOOK));
+    return [...took.filter(x => !gone.has(x)), one];
   }
   /* 적기와 되돌리기는 화면이 본 판에만 한다. 옛 화면에서 누른 것은 하지 않고, 같은 화면에서 똑같은 것을 또 누른 것은 이미 한 일로 답한다. 그래서 같은 입금이 두 번 적히지 않는다 */
   function repeated(std, seen, sum) {
@@ -373,7 +378,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   }
   /* 여러 건을 하나씩 짓는다(카드가 ctx.each로 부른다). 바탕이 같은 건은 다시 짓지 않고, 한 건이 될 때마다 남긴다. 그래서 도중에 꺼져도 지은 것은 남고 AI를 두 번 부르지 않는다.
      한 건만 잘못되면 그 건에만 까닭을 붙여 보이고 나머지를 잇는다. 준비하는 카드에서 된 것 없이 처음 잘못된 건이 나오면 모두의 장애일 수 있어 기능 전체를 멈춘다. 그렇게 멈췄다가 다시 해 보아도 그 하나만 안 되면 그 한 건의 일이다 */
-  const eachOf = (e, t, run, {kept, sees, made, only, began}) => async (entries, nameOf, make) => {
+  const eachOf = (e, t, run, {kept, sees, made, only, began, near}) => async (entries, nameOf, make) => {
     const {card} = e, watch = !!card.calls, before = new Map((kept.std.made?.items ?? []).map(i => [i.key, i])), out = new Array(entries.length).fill(null), sorry = [];
     let done = 0, row = 0;
     const saveOne = item => t.inLine(async () => {
@@ -386,6 +391,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
     for (const [n, entry] of entries.entries()) {
       if (run.halted) throw code('CANCELLED', '이미 그만둔 일'); // 화면은 벌써 앞으로 갔다. 뒤에서 AI를 더 부르지 않는다
       const key = String(nameOf(entry)), src = srcOf(card, key, kept, sees), was = before.get(key), act = actOf(card, kept.std, was ? {...was, src} : {key, src, value: null, stop: null});
+      near.add(key);
       if (only && !only.has(key)) continue;
       if (once(card) && act?.state === 'done') out[n] = card.into && was ? was : null; // 이미 한 건은 다시 짓지 않는다. 장부에 넣은 건은 되돌리실 수 있게 목록에 둔다
       else if (act?.state === 'skip' && !watch) out[n] = was?.src === src ? was : null; // 치우신 건은 다시 짓지 않되, 되돌리실 수 있게 목록에 둔다
@@ -428,7 +434,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       const kept = t.keep(await t.inLine(() => load(e, t.held))), was = kept.std.made; run.n = kept.std.n; // 함께 읽는 것을 읽지 못해 멈춰도 무엇까지 보았는지는 남긴다
       const sees = await seesOf(card, t.held); run.rev = sees.rev;
       const only = watch && run.ask.only && was && was.at !== null ? new Set(run.ask.only) : null; // 앞서 본 것이 없으면 모두 본다
-      const began = now(), day = dayOf(began), had = new Map((was?.items ?? []).map(i => [i.key, i])), made = new WeakSet(), base = {kept, sees, made, only, began, had};
+      const began = now(), day = dayOf(began), had = new Map((was?.items ?? []).map(i => [i.key, i])), made = new WeakSet(), near = new Set(), base = {kept, sees, made, only, began, had, near}; // near 이번에 목록에서 본 이름들. 이미 보낸 건은 화면에 세우지 않지만 여기에는 든다
       const short = card.reads.find(r => r.must && !hasRead(r, kept.data, sees.value));
       if (short && !watch) throw why('NEED', {need: short.say, do: short.do, door: short.door});
       let items = [], need = short ? needOf({...short, do: short.do ?? short.say + ' 적기'}) : null; // 점검할 것이 아직 없는 것은 멈춤이 아니라 「시작 전」이다
@@ -466,14 +472,14 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       const done = await t.inLine(async () => {
         const cur = await load(e, t.held);
         if ((cur.std.n !== kept.std.n || rev !== sees.rev) && round < 2) return null; // 하는 사이 바뀌었다. 세 번째에는 그대로 두고 다음 차례에 맡긴다(바뀐 건은 어차피 눌리지 않는다)
-        return settleOn(e, t, cur, {items, need, only, began, day, n: kept.std.n, rev: sees.rev, light: run.light});
+        return settleOn(e, t, cur, {items, need, only, began, day, n: kept.std.n, rev: sees.rev, light: run.light, near});
       });
       if (done) return done;
     }
   }
   /* 본 것을 남긴다. only로 돈 회차는 그 건과 함께 본 건만 제자리에서 바꾸고, 처음 보는 건은 뒤에 잇는다. 달라고 한 건을 돌려주지 않았으면 풀린 것이다.
      점검할 것이 아예 없어졌으면(need) 한 건만 보던 회차라도 모두에 대한 답이다. 사건으로 가볍게 돈 회차(light)는 이미 읽어 둔 것만 보았을 수 있다. 달라진 건만 이번에 본 것이고, 그대로인 건은 앞서 본 때와 다시 볼 때를 지킨다. 정해 둔 때와 모두 본 때도 미루지 않고, 새로 적으신 것까지 보았다고도 하지 않는다 */
-  function settleOn(e, t, cur, {items, need, only, began, day, n, rev, light}) {
+  function settleOn(e, t, cur, {items, need, only, began, day, n, rev, light, near}) {
     const {card} = e, was = cur.std.made, had = new Map((was?.items ?? []).map(i => [i.key, i]));
     // 볼 수 없게 된 건에는 그 문제를 정말로 마지막으로 본 때(known)를 함께 남긴다
     const sure = (i, h) => (card.calls && h && !other(card, h, i.src) && veiled(card, i) ? {...i, known: h.known ?? h.seen ?? began} : i);
@@ -488,7 +494,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       && was.items.length === list.length && list.every((i, x) => ['mark', 'src', 'stop', 'tried', 'name', 'where'].every(k => i[k] === was.items[x][k])) && acts.length === cur.std.acts.length && acts.every((a, x) => a === cur.std.acts[x]);
     if (same) return keep.hush(e, t.held, {data: cur.data, std: {...cur.std, made: next, ran}});
     const must = cur.std.at === null || acts.length !== cur.std.acts.length || acts.some((a, x) => a !== cur.std.acts[x]), found = !!card.calls && uneasy(card, list, need) !== uneasy(card, was?.items ?? [], was?.need);
-    return put(e, t.held, cur.data, {...cur.std, made: next, ran, at: began, acts: keepActs(acts, next)}, cur.setAside > 0 || ((must || found || dayOf(cur.std.at) !== day) && 'found')); // 저절로 도는 준비는 우리가 모르는 짝(더 새 판이 적은 것)을 덮지 않는다. 달라진 것이 없어도 짝에 하루에 한 번은 적는다. 본 때가 이레 넘게 묵은 짝으로 되살리면 넘기신 것을 잊는다
+    return put(e, t.held, cur.data, {...cur.std, made: next, ran, at: began, acts: light ? acts : keepActs(acts, new Set([...near, ...items.map(i => i.key), ...list.map(i => i.key)]))}, cur.setAside > 0 || ((must || found || dayOf(cur.std.at) !== day) && 'found')); // 저절로 도는 준비는 우리가 모르는 짝(더 새 판이 적은 것)을 덮지 않는다. 달라진 것이 없어도 짝에 하루에 한 번은 적는다. 본 때가 이레 넘게 묵은 짝으로 되살리면 넘기신 것을 잊는다
   }
   /* 괜찮지 않은 것(부르는 것, 볼 수 없는 것, 보지 못한 것, 시작 전이라는 말)들의 모습. 새로 생기거나, 풀리거나, 다른 문제나 까닭으로 바뀌면 달라지고, 그때는 짝에도 적는다. 그 뒤에 원본이 깨져도 찾은 문제를 잃지 않고 풀린 문제가 되살아나지 않는다 */
   const uneasy = (card, items, need) => hash([need ?? null, ...items.flatMap(i => { let call = null; try { call = judge(card, i); } catch { /* 옛 판이 남긴 값이다 */ } return call === 0 && !i.stop ? [] : [[i.key, i.mark, call, i.stop ?? null]]; })]);
@@ -639,7 +645,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   /* 그 건에 한 일을 바꿔 적는 법. was를 주면 기록이 아직 그대로일 때만 고친다. 밖을 보는 몇 초 사이에 사장님이 먼저 답하셨거나 다시 보내셨을 수 있다 */
   function actFix(item, state, was = null) {
     const same = a => a.key === item.key && a.mark === item.mark, act = state && {key: item.key, mark: item.mark, at: now(), ...state};
-    return ({data, std}) => (was && !std.acts.some(a => same(a) && a.state === was.state && a.at === was.at) ? null : {data, std: {...std, acts: keepActs([...std.acts.filter(a => !same(a)), ...(act ? [act] : [])], std.made)}});
+    return ({data, std}) => (was && !std.acts.some(a => same(a) && a.state === was.state && a.at === was.at) ? null : {data, std: {...std, acts: [...std.acts.filter(a => !same(a)), ...(act ? [act] : [])]}});
   }
   const record = (e, t, item, state, was) => t.inLine(() => mend(e, t, item.mark, actFix(item, state, was)));
   /* 하다 끊긴 보내기가 있으면 밖을 보고 스스로 마무리한다. 모르겠으면 그대로 두고 사장님께 여쭌다. 물음은 한꺼번에 보낸다. 보낸 편지함이 답하지 않는 날에도 건마다 차례로 기다리지 않는다. pick은 마무리할 것을 고른다 */
@@ -766,7 +772,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       }
       let settled; const hold = {stop() {}};
       going.set(slot, {wait: new Promise(r => { settled = r; }), stop: error => hold.stop(error)});
-      return {item, settled, hold, sees, mine: kept.data, since: now()};
+      return {item, settled, hold, sees, mine: kept.data, near: new Set(made.items.map(i => i.key)), since: now()};
     });
     let begin;
     for (let n = 0; ; n++) { // 여러 건을 잇달아 보내는 사이 적으신 것도 뒤의 건에 닿는다
@@ -786,7 +792,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       if (card.into) {
         const {n, made} = (await readOf(book, t.held)).std, own = more.ours.get(book), from = own?.to === n ? own.from : !made || made.n === n ? n : null; // 아직 한 번도 돌지 않은 장부(첫날)도 넣기 전의 판이 맞는 판이다
         t.guard(); // 이 앞에서 기다리는 사이 계정이 바뀌었으면 넣지 않는다. 다음 분의 장부에 적힌다
-        const f = await jot(book, card.into[1], out, {from: {from: card.id, key: item.key}});
+        const f = await jot(book, card.into[1], out, {from: {from: card.id, key: item.key}, near: begin.near});
         if (!f.ok && f.why.key !== 'UNSURE') throw why(f.why.key, f.words); // 장부에 「나갔는지 모르는 건」이 서 있어도 넣은 것은 넣은 것이다
         if (f.rev === n + 1 && from !== null) more.ours.set(book, {from, to: f.rev}); else if (f.rev !== n) more.ours.delete(book);
         const last = t.last(); if (last) t.keep({...last, std: {...last.std, acts: [...last.std.acts, {key: item.key, state: 'done', at: now()}]}});
@@ -826,7 +832,8 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       if (!text(seen)) throw why('CHANGED');
       if (going.has(slot)) return {wait: going.get(slot).wait}; // 두 번 누르면 처음 누른 것의 답을 함께 받는다
       const item = made?.items.find(i => i.mark === seen), act = kept.std.acts.findLast(a => a.mark === seen) ?? (item && actOf(card, kept.std, item));
-      if (act?.state === 'skip') return t.face(t.keep(await put(e, t.held, kept.data, {...kept.std, acts: kept.std.acts.filter(a => a !== act)}, true)));
+      if (!act && undone.has(slot)) return t.face(kept); // 방금 되돌려 드렸다. 해 놓고 「찾을 수 없습니다」라고 하지 않는다
+      if (act?.state === 'skip') { const f = t.face(t.keep(await put(e, t.held, kept.data, {...kept.std, acts: kept.std.acts.filter(a => a !== act)}, true))); undone.add(slot); return f; }
       if (act?.back === undefined && !(act?.state === 'done' && typeof card.undo === 'function')) throw why('GONE');
       let settled; const hold = {stop() {}};
       going.set(slot, {wait: new Promise(r => { settled = r; }), stop: error => hold.stop(error)});
@@ -849,7 +856,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
             return std.acts.some(same) ? {data: use ? good.data : cur, std: {...std, ...(use ? {n: std.n + 1, past: []} : {}), acts: std.acts.filter(a => !same(a))}} : null;
           }));
         }
-        f.settled({});
+        undone.add(slot); f.settled({});
       } catch (error) { f.settled({error}); throw error; }
       finally { going.delete(slot); changed(id); }
     }
@@ -859,17 +866,18 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   /* 5 손님이 적거나 고르기. 카드의 edits가 새 자료를 돌려준다. seen은 화면이 본 판(rev)이다. name이 item이면 준비된 초안 한 건을 손수 고친 것이고, 이때는 input.seen에 건의 표를 준다. 고친 뒤 앱이 tick을 부르면 저절로 다시 준비한다.
      적기 함수가 forget()을 부르면 이 걸음과 앞의 옛 모습을 되돌리기에 남기지 않는다. 비밀값이 든 자료를 지우실 때 쓴다 */
   const edit = (id, name, input, {seen} = {}) => jot(id, name, input, {seen, screen: true});
-  /* from은 다른 기능의 단추가 이 장부에 적을 때의 건 이름이다. 화면이 본 판 대신 이 이름으로 한 번만 적는다 */
-  const jot = (id, name, input, {seen, from, screen = false} = {}) => enter(id, '적기', async (e, t) => {
+  /* from은 다른 기능의 단추가 이 장부에 적을 때의 건 이름이고 near는 그 기능의 목록에 지금 있는 이름들이다. 화면이 본 판 대신 이 이름으로 한 번만 적는다 */
+  const jot = (id, name, input, {seen, from, near, screen = false} = {}) => enter(id, '적기', async (e, t) => {
     const {card} = e, fn = text(name) && Object.hasOwn(card.edits || {}, name) && !(screen && card.inner?.includes(name)) ? card.edits[name] : null;
     if (!fn && (name !== 'item' || card.calls || !card.prepare)) throw code('NO_EDIT', '없는 적기'); // 점검한 결과는 화면이 고쳐 쓰지 못한다
     const f = await t.inLine(async () => {
       const kept = t.keep(await load(e, t.held)), {made} = kept.std;
       if (!fn) {
         const old = made?.items.find(i => i.mark === input?.seen);
+        if (!old && text(input?.seen) && made?.items.some(i => i.was === input.seen && hash(i.value) === hash(input.value ?? null))) return t.face(kept); // 같은 화면에서 똑같이 고치신 것을 또 누르셨다. 이미 고쳐 두었다
         if (!old || actOf(card, kept.std, old) || going.has(t.key + old.mark)) throw why('CHANGED');
         if (card.good(input.value) !== true) throw why('BAD_VALUE', {what: '고치신 내용'});
-        const items = made.items.map(i => (i === old ? itemOf(card, i.key, structuredClone(input.value), i.src, {by: 'you'}) : i));
+        const items = made.items.map(i => (i === old ? itemOf(card, i.key, structuredClone(input.value), i.src, {by: 'you', was: old.mark}) : i)); // was 고치시기 앞의 표
         return t.face(t.keep(await put(e, t.held, kept.data, {...kept.std, made: {...made, items}}, true)));
       }
       const sum = hash([name, input ?? null]), {took} = kept.std;
@@ -877,9 +885,10 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       let clear = false;
       const good = card.keeps.good(fn(structuredClone(kept.data), input, {now: now(), forget() { clear = true; }}));
       if (!good) throw code('BAD_EDIT', '고친 자료가 정한 꼴이 아님');
+      if (!from && !clear && hash(good.data) === hash(kept.data)) return t.face(kept); // 달라진 것이 없으면(이미 있는 주소를 또 넣으심) 적은 것도 없다. 방금 지우신 것을 되돌릴 자리를 빼앗지 않는다
       stops.delete(t.key);
       const past = clear ? [] : [...(kept.std.past ?? []), {name, at: now(), data: kept.data, ...(from ? {from} : {})}].slice(-(card.keeps.past ?? 1));
-      return t.face(t.keep(await put(e, t.held, good.data, {...kept.std, n: kept.std.n + 1, past, ...(from ? {took: [...took, {...from, at: now()}].filter(x => x.at > now() - KEEP_MS).slice(-KEEP_TOOK)} : {last: {seen, sum}})}, true)));
+      return t.face(t.keep(await put(e, t.held, good.data, {...kept.std, n: kept.std.n + 1, past, ...(from ? {took: keepTook(took, {...from, at: now()}, near)} : {last: {seen, sum}})}, true)));
     });
     cascade(id); return f;
   });
@@ -916,7 +925,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       const kept = t.keep(await load(e, t.held)), {acts, made} = kept.std, item = made?.items.find(i => i.mark === seen), did = item && actOf(card, kept.std, item)?.state;
       const act = acts.findLast(a => a.state === 'doing' && (a.mark === seen || a.key === item?.key) && !going.has(t.key + a.mark)), sent = acts.some(a => a.state === 'done' && a.mark === seen);
       // 화면이 본 그 건이 이제 없거나, 그사이 이미 정해진 일이다. 하지 않은 것을 했다고 답하지 않는다
-      if ({skip: !item || !callOf(card, item) || ['doing', 'done'].includes(did), retry: seen && !item, went: !act && !sent, 'not-went': !act}[what]) throw why('CHANGED');
+      if ({skip: !item || !callOf(card, item) || ['doing', 'done'].includes(did), retry: seen && !item, went: !act && !sent, 'not-went': !act && (!item || !!did)}[what]) throw why('CHANGED'); // 이미 「안 나감」으로 풀린 건에 또 답하신 것은 된 일이다
       let std = what === 'seen' && kept.std.news?.length ? {...kept.std, news: []} : null;
       if (what === 'skip' && did !== 'skip') std = {...kept.std, acts: [...acts.filter(a => !(card.calls && a.state === 'skip' && a.key === item.key)), {key: item.key, mark: item.mark, src: item.src, ...(card.calls ? {call: callOf(card, item), kind: kindOf(card, item)} : {}), state: 'skip', at: now()}]};
       if (what === 'retry' && item && card.calls) only = [item.key]; // 점검은 그 건만 다시 본다. 앞서 본 값과 그때는 남는다
@@ -930,7 +939,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
 
   /* 하던 일을 모두 놓는다. 누르신 일에도 멈춤 신호가 간다 */
   const letGo = key => { for (const run of [...running.values()]) run.stop(why(key)); for (const g of [...going.values()]) g.stop(why(key)); };
-  const reset = key => { epoch++; letGo(key); running.clear(); going.clear(); stops.clear(); unread.clear(); owed.clear(); opened.clear(); tapped = null; keep.clear(); for (const id of table.keys()) changed(id); };
+  const reset = key => { epoch++; letGo(key); running.clear(); going.clear(); stops.clear(); unread.clear(); owed.clear(); opened.clear(); undone.clear(); tapped = null; keep.clear(); for (const id of table.keys()) changed(id); };
   return {
     look, turn, press, undo, edit, answer, note, tick,
     cards: () => [...table.values()].map(e => e.card), rejected: () => rejected.slice(),

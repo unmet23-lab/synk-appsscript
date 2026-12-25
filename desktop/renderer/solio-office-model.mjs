@@ -183,6 +183,8 @@ const SAY = Object.freeze({
   miss: { guest: '어? 이번엔 다 못 봤어. 다음에 다시 볼게!', money: '이번엔 다 확인하지 못했어요. 다음에 다시 볼게요.', mkt: '음… 이번엔 다 못 봤어. 다시 볼게.', design: '앗… 이번엔 다 못 봤어요. 다시 볼게요.', grant: '삐빅… 연결 실패! 다음에 재접속!', guard: '이번에는 다 확인하지 못했습니다. 다음 회차에 다시 보겠습니다.' },
   off: { guest: '지금은 쉬는 중이야. 일이 생기면 바로 올릴게!', money: '지금은 쉬어요. 일이 생기면 올려 둘게요.', mkt: '음… 지금은 볼 게 없네.', design: '저… 아직 맡은 일이 없어서 그림 연습하고 있어요.', grant: '절전 모드… 켜 주면 바로 출동!', guard: '매일 점검이 꺼져 있습니다. 켜시면 다시 살피겠습니다.' },
   done: { guest: '다 봤어! 지금은 올릴 게 없어!', money: '다 맞춰 봤어요. 지금은 괜찮아요.', mkt: '후후, 다 봤어. 지금은 조용해.', design: '다, 다 봤어요! 지금은 손볼 게 없어요.', grant: '스캔 완료! 지금은 새 소식 없음!', guard: '확인했습니다. 모두 괜찮습니다.' },
+  // 끝냈지만 넘겨 두신 것이나 볼 수 없는 것이 있다. 올린 일이 없다고만 하고 모두 괜찮다고 하지 않는다
+  plain: { guest: '다 봤어! 지금은 올릴 게 없어!', money: '다 맞춰 봤어요. 지금은 올릴 것이 없어요.', mkt: '후후, 다 봤어. 지금은 올릴 게 없어.', design: '다, 다 봤어요! 지금은 올릴 게 없어요.', grant: '스캔 완료! 지금은 올릴 소식 없음!', guard: '확인했습니다. 지금은 올릴 것이 없습니다.' },
 });
 function stateSay(b, st) {
   const n = st.n;
@@ -195,7 +197,7 @@ function stateSay(b, st) {
     return { guest: w ? `${w}에 다시 볼게!` : '조금 쉬었다 볼게!', money: w ? `${w}에 다시 맞춰 볼게요.` : '조금 쉬었다 볼게요.', mkt: w ? `${w}에 다시 둘러볼게.` : '조금 쉬었다 볼게.',
       design: w ? `${w}에 다시 볼게요.` : '조금만 쉬었다 볼게요.', grant: w ? `충전 중… ${w}에 재접속!` : '충전 중… 곧 재접속!', guard: w ? `${w}에 다시 살피겠습니다.` : '곧 다시 살피겠습니다.' }[b];
   }
-  return SAY[st.state]?.[b] || SAY.done[b];
+  return SAY[st.state === 'done' && st.plain ? 'plain' : st.state]?.[b] || SAY.done[b];
 }
 
 /* ── 상태(4-3). 위에서부터 먼저 맞는 것: 일하는 중, 확인하지 못함, 확인할 것, 꺼짐, 쉬는 중, 끝냄 ── */
@@ -240,7 +242,7 @@ export function botState(b, { tally = null, guard = null, grant = null, collect 
   if (t.m > 0) return { ...base, state: 'check' };
   if (!srcs.length) return { ...base, state: 'off' };
   if (next != null && (last == null || srcs.some(s => s.held === true))) return { ...base, state: 'rest' };
-  if (last != null) return { ...base, state: 'done', just: now - last < JUST_MS };
+  if (last != null) return { ...base, state: 'done', just: now - last < JUST_MS, plain: t.held > 0 || srcs.some(s => s.well === false) };
   return { ...base, state: 'rest' };
 }
 /* 앞으로 올 때: 「오늘 밤 11시」, 「내일 아침 7시」, 「12월 22일 오전 7시」 */
@@ -373,7 +375,7 @@ export function levelOf(b, { guard = null, grant = null, busy = false, tz = new 
 }
 
 /* ── 사무실 장면(4-1) ──
-   tally: 오늘 목록이 낸 봇마다의 수({ bots: { [봇]: { m, k, miss, failed, ids } }, total: { now, week, fine }, failedSrc }).
+   tally: 오늘 목록이 낸 봇마다의 수({ bots: { [봇]: { m, k, miss, failed, held, ids } }, total: { now, week, fine }, failedSrc }).
    guard: 매일 점검({ on, time, lv, next, last, extraLast }). grant: 지원사업 찾기 판. collect: 자료 모으기 판. run: 지금 도는 단계({ bot, extra, label }).
    ledger: 사무실 일지 장부. inbox: 알림 장면의 줄. dev: 개발판에서 본체가 넘긴 기능 목록(출시판과 「출시판으로 보기」에서는 쓰지 않는다).
    ui: { sel, narrow, open, say, toast, menu, release, bump, view } */
