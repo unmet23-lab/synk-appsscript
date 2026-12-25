@@ -58,7 +58,7 @@ export function createShell(app) {
     step: 'pick', scene: PROTOCOLS[0].id, t: 0, since: 0, rise: 0, dawn: 0, dusk: 0,
     breath: 0.1, rising: true, flow: 0.3, k: 0, round: 0,
     b: null, u: 0, far: 0, phase: -1, turn: 0, sung: 0, left: -1,
-    going: 0, hold: 0, awake: 0, hush: 0, touched: 0, deaf: 0, paused: false, flat: false,
+    going: 0, hold: 0, eyes: 0, awake: 0, hush: 0, touched: 0, deaf: 0, paused: false, flat: false,
   });
   Object.assign(S, fresh());
 
@@ -135,6 +135,7 @@ export function createShell(app) {
   function learn() {
     if (!ready || S.step !== 'pick') return;
     go('learn');
+    stock(S.scene);
     S.going = S.t + kind.patience;
     sound.engage(true);
     room.begin();
@@ -147,7 +148,8 @@ export function createShell(app) {
     natural = read.n ? read : null;
     const lull = room.wait();
     go('lead');
-    Object.assign(S, { b: null, u: -lull, far: 0, phase: -1, turn: 0, sung: 0, hold: S.t + 4.6, awake: S.t + 6.5 });
+    Object.assign(S, { b: null, u: -lull, far: 0, phase: -1, turn: 0, sung: 0, hold: S.t + 4.6, eyes: 0, awake: S.t + 6.5 });
+    if (silent()) S.deaf ||= 1; // 손길 없이 시작한 숨에도 소리를 켜는 길을 알린다
     room.lead?.();
     live = session.start({ first: natural, wait: lull, room: kind.id });
     if (!natural) say(...kind.words.follow, 4.6);
@@ -162,6 +164,7 @@ export function createShell(app) {
 
   function close(state) {
     const { lastResult: r, protocol } = state;
+    sound.room?.flush(); // 잠금 화면에서 그만해도 미리 적어 둔 안내음이 끝 음에 섞이지 않는다
     go('end');
     S.b = null;
     const [x, y] = [r.first, r.last];
@@ -186,14 +189,18 @@ export function createShell(app) {
     if (on) {
       sound.room?.flush();
       S.awake = Infinity;
-      say('잠시 멈췄어요', '이어서 하기를 누르면 쉬던 숨부터 이어집니다');
+      if (sound.blocked) say('지금은 소리를 낼 수 없어요', '소리가 돌아오면 쉬던 숨부터 이어집니다');
+      else say('잠시 멈췄어요', '이어서 하기를 누르면 쉬던 숨부터 이어집니다');
       return;
     }
     // 미리 적어 둔 소리는 거뒀으니 멈춘 자리부터 다시 적는다
-    const { clockSec, course } = session.getState();
+    const state = session.getState();
+    const { clockSec, course } = state;
     for (S.turn = 0; S.turn < turns(course) && turnAt(course, S.turn).at < clockSec; S.turn += 1);
+    room.resume?.(clockSec, S.turn < turns(course) ? turnAt(course, S.turn).at : course.total);
     S.sung = clockSec;
-    S.hold = 0;
+    if (document.hidden) sing(state, AHEAD_SEC);
+    S.hold = S.eyes = 0;
     S.awake = S.t + 3;
     prompt();
   }
@@ -279,7 +286,7 @@ export function createShell(app) {
     app.remember({ scene: { [kind.id]: id } });
     room.ring();
   }
-  /** 그 장면의 소리를 미리 받아 둔다. 못 받아도 누를 때 다시 해 본다 */
+  /** 그 장면의 소리를 미리 받아 둔다. 못 받았으면 손을 댈 때 다시 해 본다 */
   const stock = (id) => { Promise.resolve(kind.prepare(id)).catch(() => {}); };
 
   /** 장면을 바꾼다. 그림의 빛은 다음 장부터 천천히 따라온다 */
@@ -367,7 +374,7 @@ export function createShell(app) {
       if (finger.down) app.device.buzz(b.rising ? 16 : [9, 70, 9]);
       if (phase === 6 && audible()) {
         say('이제 눈을 감아도 됩니다', kind.words.eyes, 6);
-        S.hold = S.t + 6;
+        S.hold = S.eyes = S.t + 6;
       } else prompt();
     }
     return [clockSec < 0 ? S.breath * 0.97 : b.amount, clockSec < 0.8 ? kind.chase[0] : kind.chase[1]];
@@ -389,6 +396,9 @@ export function createShell(app) {
       if (S.step === 'learn' && S.t - S.since > 24) lead(); // 숨으로 읽히지 않는 손길이 오래 이어지면 먼저 이끈다
     } else [want, tau] = idle();
     S.breath = mix(S.breath, want, near(dt, tau));
+    if (S.eyes && !audible()) { S.eyes = S.hold = 0; prompt(); } // 눈을 감아도 된다고 알리는 사이에 소리를 껐다
+    if (S.t > S.eyes) S.eyes = 0;
+    room.swell?.(dt); // 소리의 크기는 그림을 못 그리는 기기에서도 숨을 따라간다
     if (!S.flat) room.step(dt);
     if (S.hush && S.t > S.hush) { S.hush = 0; if (S.step === 'lead' && S.t >= S.hold) prompt(); else words.say(); }
   }
@@ -600,13 +610,14 @@ export function createShell(app) {
     while (frames < 5 && mine === visit) await new Promise((done) => { requestAnimationFrame(done); });
     if (mine !== visit) return false;
     if (!S.flat && (drawn !== art() || hung !== `${view.w} ${view.h}`)) fit(); // 여는 사이에 창이 바뀌었다
-    setTimeout(() => { if (mine === visit) stock(S.scene); }, 600);
+    setTimeout(() => { if (mine === visit) { app.paint(); stock(S.scene); } }, 600);
     return true;
   }
 
   /** 방을 나선다. 소리는 물러나며 닫히고 그림판은 첫 화면이 다시 덮은 뒤 놓는다 */
   function leave() {
     visit += 1; // 아직 열리던 방은 여기서 멈춘다
+    finger.down = false;
     session.reset();
     sound.leave();
     S.step = 'pick';
@@ -723,7 +734,9 @@ export function createShell(app) {
       if (!finger.down) press({ pointerId: 'key', clientX: view.w * 0.6, clientY: view.h * 0.5, timeStamp: e.timeStamp });
     } else if (S.step === 'pick') begin(); else if (S.step === 'lead') session.togglePause();
   }
-  window.addEventListener('keyup', (e) => { if (e.key === ' ') lift({ pointerId: 'key', type: 'keyup', timeStamp: e.timeStamp }); });
+  const raise = (e) => lift({ pointerId: 'key', type: 'keyup', timeStamp: e.timeStamp });
+  window.addEventListener('keyup', (e) => { if (e.key === ' ') raise(e); });
+  window.addEventListener('blur', raise); // 누른 채 다른 창으로 가면 떼는 소식이 오지 않는다
 
   return {
     S, finger, view, end, words,

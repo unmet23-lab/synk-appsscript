@@ -55,10 +55,7 @@ export class PurrSound extends Parts {
       v.connect(bus);
       return { lp, v, source: null };
     });
-    this.ready = prepare().then((b) => {
-      if (this.over) return;
-      this.purrs.forEach((p, i) => { p.source = this.loop(b, p.lp, { rate: i ? 0.97 : 1.04, at: 2.4 + i * 9.3 }); });
-    });
+    this.ready = prepare().then(() => this.fill());
 
     // 노야의 숨결: 코끝에서 나는 작은 바람
     const air = airOf(ac);
@@ -105,6 +102,17 @@ export class PurrSound extends Parts {
     this.led.push(...this.purrs.flatMap((p) => [p.v.gain, p.lp.frequency]), this.air.gain, ...this.airF.params, this.pad.gain, this.lp.frequency);
   }
 
+  /** 받아 둔 고르릉을 방에 잇는다. 방이 열릴 때 받지 못했어도 숨이 흐르는 사이에 받아지면 그때 이어진다 */
+  fill() {
+    const b = prepare.got;
+    if (this.full || this.over || !b) return;
+    this.full = true;
+    this.purrs.forEach((p, i) => {
+      p.source = this.loop(b, p.lp, { rate: i ? 0.97 : 1.04, at: 2.4 + i * 9.3 });
+      this.led.push(p.source.playbackRate);
+    });
+  }
+
   setChord(chord) {
     const first = !this.chord;
     this.chord = chord;
@@ -132,6 +140,7 @@ export class PurrSound extends Parts {
    * 들숨은 차오르며 밝아지고 날숨은 내려앉으며 어두워진다. 눈을 감아도 지금이 어디쯤인지 들린다
    */
   breath({ rising, amount, flow, level = 1, near = 0, pad = 1 }, when = 0) {
+    this.fill();
     const t = this.now + when;
     const [a, b] = this.purrs;
     const loud = 1.3 * level * (0.05 + 0.95 * flow) * (0.88 + 0.24 * near);

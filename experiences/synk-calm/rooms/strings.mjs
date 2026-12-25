@@ -30,6 +30,7 @@ function make(host) {
   let calm = 0;
   let dim = 0.2;
   let queue = []; // 아직 뜯지 않은 음
+  let sheet = []; // 요즘 짠 음 모두. 잠금 화면에서는 몇 초 앞까지 미리 뜯어 두니, 멈추며 거둔 음을 여기서 되찾는다
   let top = LAST;
   let loud = 0.2;
   let turned = '';
@@ -46,7 +47,8 @@ function make(host) {
     const s = w / wide * grow * (low ? 0.83 : 1); // 이보다 작으면 뒤집어 이은 나무에서 안족 하나가 오른쪽 끝에 비친다
     const middle = phone ? 1080 : 601;
     const head = phone ? (step === 'end' ? (short ? 214 : 282) : slate ? 214 : short ? 118 : 158) : (low ? 134 : 214);
-    const foot = phone ? (short ? 112 : 134) + (step === 'end' ? 60 : 0) + sb : (low ? 74 : 116);
+    const small = !phone && !low && w < 640; // 작은 창에서는 아래의 글과 단추가 두 줄이다
+    const foot = phone ? (short ? 112 : 134) + (step === 'end' ? 60 : 0) + sb : low ? (w < 560 ? 92 : 74) : 116 + (small ? (step === 'end' ? 84 : 36) : 0);
     const under = (h < 800 ? 245 : 294) + (middle - engine.y(0, wide * 0.1)) * s; // 넓은 화면에서는 맨 위 줄이 글 아래에 놓인다
     const y = play ? (phone ? h * (slate ? 0.58 : 0.565) : low ? h * 0.6 : Math.max(h * 0.55, under)) : (head + h - foot) / 2;
     return [(w - wide * s) * (phone ? 0.5 : low ? 0 : 0.62), y - middle * s, s];
@@ -64,7 +66,7 @@ function make(host) {
   /** 음 n을 울린다. level은 0~1, x는 뜯은 자리(그림 픽셀), when은 몇 초 뒤인지 */
   function ring(n, level, { x = null, when = 0, sway = 0, slide = false } = {}) {
     let at = 0.6;
-    if (engine) {
+    if (engine?.d) { // 그림을 못 받은 기기에서는 소리만 낸다
       const i = LAST - n;
       const L = line[i];
       const px = x ?? engine.d.bridge[i] + (engine.size[0] - engine.d.bridge[i]) * 0.42;
@@ -145,6 +147,7 @@ function make(host) {
   function deal(rising, n, start, length) {
     if (rising) top = topOf(n);
     queue = phrase(rising, n, top).map((p) => ({ ...p, t: start + Math.acos(1 - 2 * clamp(p.at)) / Math.PI * length }));
+    sheet = sheet.filter((p) => p.t > start - 3).concat(queue);
     const now = new Set(queue.map((p) => p.k));
     if (rising) now.add(top);
     line.forEach((L, i) => { L.use = S.step !== 'lead' || now.has(LAST - i); });
@@ -184,6 +187,7 @@ function make(host) {
     },
     read: () => meter.read(),
     wait: () => (S.rising ? 0.3 : 1),
+    lead() { queue = sheet = []; },
     learn() {
       let want = S.breath * 0.6;
       let tau = 1;
@@ -229,6 +233,8 @@ function make(host) {
       deal(b.rising, Math.round(mix(12, 4, smooth((far - 0.06) / 0.8))), b.at, b.length);
     },
     play,
+    /** 멈췄다 이어 간다. clock부터 다음에 숨이 갈리는 end까지 남은 음을 되찾는다 */
+    resume(clock, end) { queue = sheet.filter((p) => p.t > clock && p.t < end); },
     hum({ amount }, when) { host.voice?.breath({ amount, pad: pad() }, when); },
     ring() { [0, 3, 5, 8].forEach((k, j) => ring(k, 0.22, { when: j * 0.16 })); },
     bell() { ring(0, 0.34, { sway: 40 }); },
@@ -306,7 +312,7 @@ export const strings = {
   picking: '조율과 길이 고르기',
   begin: '줄을 뜯지 않고 숨 시작하기',
   words: {
-    pick: ['줄을 하나 튕겨 보세요', '열두 줄이 숨을 기다립니다'],
+    pick: ['줄을 하나 튕겨 보세요', '튕기면 숨 고르기가 시작됩니다'],
     inn: '들이쉬며|쓸어 올려요',
     out: '내쉬며|쓸어 내려요',
     follow: ['빛을 따라 쉬어 보세요', '소리 사이가 조금씩 넓어집니다'],

@@ -9,6 +9,7 @@ const FALL_STEPS = 36;
 const FOLDS = [[0, 0.05], [0.12, 1], [0.29, 0.08], [0.42, 0.12], [0.55, 1], [0.68, 0.08], [0.78, 1], [0.86, 0.1], [0.93, 0.95], [1, 0.15]];
 const LIT_WAIT_MS = 2500; // 그림 셋이 다 오기를 기다리는 가장 긴 시간
 
+const LIGHT = '#c2cad8'; // 첫 화면 맨 위의 커튼 빛깔
 const WAYS = [
   { id: 'curtain', clip: 'cloth', sense: '눈으로', what: '커튼에 바람을 불러와요', ground: '#dfe4ec' },
   { id: 'strings', clip: 'wood', sense: '귀로', what: '가야금 열두 줄을 쓸어요', ground: '#000' },
@@ -184,6 +185,8 @@ export function mountHome(app) {
 
   return {
     node, dress, open, stillOf,
+    /** 화면 맨 위의 빛깔. 빛이 들기 전과 가로로 넓은 화면에서는 검다 */
+    get light() { return tall.matches && root.classList.contains('is-lit') ? LIGHT : '#000000'; },
     /** 방으로 자랄 그림 셋을 미리 받아 둔다. 누른 뒤에 받으면 빈 바탕부터 자란다 */
     stock() { for (const { id } of WAYS) new Image().src = stillOf(id); },
     /** 첫 화면으로 돌아왔다 */

@@ -168,6 +168,9 @@ export function padVoices(chordHz) {
   return { triangleHz, sineHz };
 }
 
+/** 다시 켠 소리가 이만큼 지나도 나지 않으면 남이 소리를 잡고 있는 것이다(통화) */
+const STUCK_MS = 1200;
+
 /** 소리 장치가 서 있는 상태. 아이폰은 전화, 알람, 화면 잠금, 다른 앱 뒤에 interrupted로 남는다 */
 const HALTED = Object.freeze(['suspended', 'interrupted']);
 
@@ -212,6 +215,9 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
   let before = ''; // 소리 장치의 앞 상태
   let halting = false; // 장치를 앱이 스스로 재우는 중
   let cut = false; // 소리가 앱 밖에서 멎어 숨도 함께 멈춘 채
+  let blocked = false; // 다시 켜 봐도 나지 않아 돌아오기를 기다리는 중
+  let watch = null;
+  let rang = false; // 이끄는 동안 소리가 한 번이라도 났는지. 주소로 바로 들어와 소리가 열리기 전에는 눈으로만 쉰다
 
   const now = () => ctx?.currentTime ?? 0;
   const presetOf = () => protocol?.audioPreset || {};
@@ -425,8 +431,9 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     const was = before;
     before = ctx.state;
     if (before === 'running') {
-      halting = false;
-      if (cut) { cut = false; onCut?.(false); }
+      halting = blocked = false;
+      rang ||= running;
+      if (cut || needed()) { cut = false; onCut?.(false); }
       if (!needed()) doze(TAIL_MS); // 전화를 받는 사이에 끝냈거나 멈춘 숨. 장치만 다시 켜졌으니 도로 재운다
     } else if (was === 'running' && HALTED.includes(before)) {
       if (halting) { halting = false; if (needed()) resumeContext(); } // 멈추자마자 이어 한 손님
@@ -434,8 +441,15 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     }
   }
 
+  /** 장치를 다시 켠다. 들리던 숨인데 끝내 켜지지 않으면 숨만 소리 없이 흐르지 않게 도로 멈춰 두고, 소리가 돌아오면 함께 잇는다 */
   function resumeContext() {
     if (!ctx || !HALTED.includes(ctx.state)) return Promise.resolve();
+    clearTimeout(watch);
+    watch = later(() => {
+      if (!running || !rang || !needed() || !loud() || ctx?.state === 'running') return;
+      cut = blocked = true;
+      onCut?.(true);
+    }, STUCK_MS);
     try { return Promise.resolve(ctx.resume()).catch(() => undefined); } catch (_) { return Promise.resolve(); }
   }
 
@@ -461,7 +475,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       clearNap();
       protocol = p;
       mix = sanitizeMix(override, mix);
-      engaged = running = paused = resting = cut = false;
+      engaged = running = paused = resting = cut = blocked = false;
       fade = 1;
       breathAt = null;
       const out = gain(0);
@@ -479,7 +493,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       if (!room) return;
       const gone = room;
       room = null;
-      engaged = running = paused = resting = cut = false;
+      engaged = running = paused = resting = cut = blocked = false;
       setParam(gone.out.gain, 0, 0.12);
       for (const key of BED_KEYS) setBed(key, 0, 0.12);
       setEars(false, 0.12);
@@ -502,7 +516,8 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       protocol = p;
       mix = sanitizeMix(override, mix);
       running = engaged = true;
-      paused = resting = cut = false;
+      paused = resting = cut = blocked = false;
+      rang = ctx?.state === 'running';
       fade = 1;
       breathAt = null;
       if (!room) return Promise.resolve();
@@ -523,8 +538,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
 
     resume() {
       if (!running || !paused) return Promise.resolve();
-      paused = false;
-      cut = false;
+      paused = cut = blocked = false;
       if (!graph) return Promise.resolve();
       clearNap();
       const waking = resumeContext();
@@ -535,8 +549,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     /** 숨이 끝났다. 끝 음과 방의 울림이 이어지게 방의 소리는 그대로 둔다 */
     stop() {
       const silent = paused;
-      running = paused = false;
-      cut = false;
+      running = paused = cut = blocked = false;
       breathAt = null;
       if (!silent || !room) return; // 멈춘 채 그만두면 재워 둔 장치를 다시 켜서 끝 음을 낸다
       clearNap();
@@ -562,6 +575,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       if (!room || paused) return Promise.resolve();
       if (resting) {
         resting = false;
+        if (!running) fade = 1; // 밤의 전환을 마친 뒤 다시 손을 댄 손님은 깨어 있다
         holdSpeaker();
         applyLevels(0.3);
       }
@@ -606,6 +620,10 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     getMix: () => ({ ...mix, layers: { ...mix.layers } }),
     /** 방의 소리가 지금 나고 있는지 */
     get on() { return ctx?.state === 'running'; },
+    /** 손님이 듣고 있는 숨의 소리. at은 소리 장치가 지나온 초, on은 지금 나고 있는지. 들을 소리가 없거나 아직 한 번도 나지 않았으면 null */
+    get heard() { return ctx && rang && loud() ? { on: ctx.state === 'running', at: ctx.currentTime } : null; },
+    /** 다시 켜 봐도 소리가 나지 않아 기다리는 중인지 */
+    get blocked() { return blocked; },
     get muted() { return muted; },
     get resting() { return resting; },
     get room() { return room?.sound ?? null; },
@@ -634,6 +652,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       api.leave();
       clearNap();
       claimSpeaker(false);
+      ctx?.removeEventListener?.('statechange', heed); // 닫은 뒤에 오는 알림은 받지 않는다
       Promise.resolve(ctx?.close?.()).catch(() => undefined);
       ctx = null;
       graph = null;

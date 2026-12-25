@@ -28,11 +28,13 @@ export async function take(url, level = 0.16) {
   return out;
 }
 
-/** 한 번 받은 녹음은 다시 받지 않는다. 받지 못했으면 다음에 다시 받는다 */
+/** 한 번 받은 녹음은 다시 받지 않는다. 받지 못했으면 다음에 다시 받는다. 받아 둔 녹음은 got에 있다 */
 export function once(url) {
-  let kept = null;
-  return () => {
-    kept ||= take(url).catch((e) => { kept = null; throw e; });
-    return kept;
+  let asked = null;
+  const get = () => {
+    asked ||= take(url).then((b) => { get.got = b; return b; }, (e) => { asked = null; throw e; });
+    return asked;
   };
+  get.got = null;
+  return get;
 }

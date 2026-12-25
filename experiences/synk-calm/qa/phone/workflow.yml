@@ -19,12 +19,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: curtain18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'home curtain lock' }
+          - { name: curtain18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'home bars curtain lock' }
           - { name: strings18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'strings away back sheet' }
           - { name: noya18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'noya wide direct:noya direct:curtain' }
-          - { name: rooms26, on: macos-26, ios: '26', device: 'iPhone 17', xcode: '', plan: 'home bars curtain strings noya wide' }
-          - { name: outside26, on: macos-26, ios: '26', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'home lock away back sheet direct:strings' }
-          - { name: rooms27, on: xcode-27, ios: '27', device: 'iPhone 17', xcode: '/Applications/Xcode_27.2.app', plan: 'home bars curtain strings noya lock back direct:noya' }
+          - { name: rooms26, on: macos-26, ios: '26', device: 'iPhone 17', xcode: '', plan: 'home bars curtain strings noya' }
+          - { name: outside26, on: macos-26, ios: '26', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'home lock away back sheet wide direct:strings' }
+          - { name: rooms27, on: xcode-27, ios: '27', device: 'iPhone 17', xcode: '/Applications/Xcode_27.2.app', plan: 'home bars curtain strings noya' }
+          - { name: outside27, on: xcode-27, ios: '27', device: 'iPhone 17', xcode: '/Applications/Xcode_27.2.app', plan: 'lock away back direct:noya' }
           - { name: duo27, on: xcode-27, ios: '27', device: 'iPhone Duo', xcode: '/Applications/Xcode_27.2.app', plan: 'home curtain strings noya wide' }
     env:
       IOS: ${{ matrix.ios }}

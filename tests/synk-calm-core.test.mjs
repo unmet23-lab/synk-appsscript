@@ -8,6 +8,9 @@ import * as core from '../experiences/synk-calm/core/index.mjs';
 import { Meter, STEP, SHORTEST, FIRST, at, fadeAt, plan, readBreaths, turnAt, turns, wholeBreaths } from '../experiences/synk-calm/core/course.mjs';
 import { hill } from '../experiences/synk-calm/room/hills.mjs';
 import { Pace } from '../experiences/synk-calm/room/pace.mjs';
+import { curtain } from '../experiences/synk-calm/rooms/curtain.mjs';
+import { noya } from '../experiences/synk-calm/rooms/noya.mjs';
+import { strings as zither } from '../experiences/synk-calm/rooms/strings.mjs';
 import { phrase, topOf } from '../experiences/synk-calm/sound/phrase.mjs';
 import { pluckWave } from '../experiences/synk-calm/sound/pluck.mjs';
 
@@ -215,6 +218,14 @@ test('대거나 돌아선 채 쉬던 동안은 다음 숨에 넣지 않고, 드�
     assert.equal(read.n, 2, name);
     assert.ok(close(read.period, want, 0.2), `${name}: ${read.period.toFixed(2)}초`);
   }
+  // 1초에 서너 번만 알리는 기기에서 천천히 쓸어도 읽는다. 높이(px), 1초에 알리는 횟수, 한쪽으로 가는 초
+  for (const [tall, hz, half] of [[80, 2, 4], [100, 4, 3], [120, 3, 4], [200, 4, 3], [110, 60, 3]]) {
+    const meter = new Meter();
+    for (let i = 0; i <= 5 * half * hz; i += 1) meter.move(560 - tall * (1 - Math.abs((i % (2 * half * hz)) / (half * hz) - 1)), 20 + i / hz);
+    const read = meter.read();
+    assert.equal(read.n, 2, `${tall}px를 1초에 ${hz}번`);
+    assert.ok(close(read.period, half * 2, 1 / hz + 0.01), `${read.period.toFixed(2)}초`);
+  }
 });
 
 test('손에서 읽은 숨은 사람의 숨 같은 것만 쓴다', () => {
@@ -308,6 +319,7 @@ test('뜯은 소리는 뜯는 순간 가장 크고 끝에서 다 사그라든다
 class MockParam {
   constructor(v = 0) { this.value = v; this.events = []; }
   setTargetAtTime(v, t, tc) { this.events.push({ v, t, tc }); this.value = v; }
+  cancelScheduledValues(t) { this.events = this.events.filter((e) => e.t < t); }
 }
 class MockNode {
   constructor(ctx, kind) { this.kind = kind; this.outputs = []; ctx.created.push(this); }
@@ -322,15 +334,17 @@ function makeMockCtx() {
       MockAudioContext.instances.push(this);
     }
     addEventListener(_name, fn) { this.tell = fn; }
+    removeEventListener(_name, fn) { if (this.tell === fn) this.tell = null; }
     go(state) { this.state = state; this.tell?.(); } // 상태가 바뀌면 알린다
     resume() { this.resumeCalls += 1; if (this.state !== 'running') this.go('running'); return Promise.resolve(); }
     suspend() { this.suspendCalls += 1; if (this.state === 'running') this.go('suspended'); return Promise.resolve(); }
     close() { this.state = 'closed'; return Promise.resolve(); }
     #source(kind, more) { const n = Object.assign(new MockNode(this, kind), more); n.start = () => { n.started = true; }; n.stop = () => { n.stopped = true; }; return n; }
     createGain() { return Object.assign(new MockNode(this, 'gain'), { gain: new MockParam(1) }); }
-    createBiquadFilter() { return Object.assign(new MockNode(this, 'biquad'), { type: 'lowpass', frequency: new MockParam(350), Q: new MockParam(1) }); }
-    createOscillator() { return this.#source('osc', { type: 'sine', frequency: new MockParam(440) }); }
-    createBufferSource() { return this.#source('bufsrc', { buffer: null, loop: false }); }
+    createBiquadFilter() { return Object.assign(new MockNode(this, 'biquad'), { type: 'lowpass', frequency: new MockParam(350), Q: new MockParam(1), gain: new MockParam(0) }); }
+    createOscillator() { return this.#source('osc', { type: 'sine', frequency: new MockParam(440), detune: new MockParam(0) }); }
+    createBufferSource() { return this.#source('bufsrc', { buffer: null, loop: false, playbackRate: new MockParam(1) }); }
+    createConvolver() { return new MockNode(this, 'convolver'); }
     createWaveShaper() { return Object.assign(new MockNode(this, 'waveshaper'), { curve: null, oversample: 'none' }); }
     createChannelMerger() { return new MockNode(this, 'merger'); }
     createAnalyser() { return Object.assign(new MockNode(this, 'analyser'), { fftSize: 2048, getFloatTimeDomainData(a) { a.fill(0.1); } }); }
@@ -513,6 +527,87 @@ test('소리가 앱 밖에서 멎으면 숨도 함께 멈추고, 다시 나면 �
   sound.destroy();
 });
 
+test('쪽이 얼어 소리가 서 있던 동안은 숨에 넣지 않는다', () => {
+  let session = null;
+  let wall = 0;
+  const { engine: sound, ctx } = inRoom(undefined, { onCut: (cut) => { if (cut) session.pause(); else session.resume(); } });
+  session = createSessionEngine({ soundEngine: sound, storage: createCalmStorage(memStore()), now: () => wall, byEar: true });
+  const flow = (sec, played = sec) => { wall += sec * 1000; ctx.currentTime += played; };
+  const at = () => session.getState().elapsedSec;
+  session.start();
+  for (let i = 0; i < 20; i += 1) { flow(1); session.tick(); }
+  assert.ok(close(at(), 20, 1e-6), `${at()}초`);
+  // 잠금 화면에서 멈췄다가 다시 눌렀는데 곧바로 쪽이 얼었다. 세 분 뒤 돌아오니 소리 장치는 멎어 있다
+  ctx.go('suspended');
+  flow(12, 0);
+  ctx.go('running');
+  flow(0.4);
+  assert.ok(close(at(), 20.4, 1e-6), `${at()}초`);
+  flow(180, 0);
+  ctx.go('suspended');
+  assert.equal(session.getState().status, 'paused');
+  assert.ok(close(at(), 20.4, 1e-6), `${at()}초`);
+  // 멈춘 자리에서 그대로 이어진다
+  flow(30, 0);
+  session.resume();
+  flow(5);
+  assert.ok(close(at(), 25.4, 1e-6), `${at()}초`);
+  // 소리를 끄고 눈으로 쉬는 숨은 벽시계대로 흐른다
+  sound.mute(true);
+  session.tick();
+  flow(60, 0);
+  assert.ok(close(at(), 85.4, 1e-6), `${at()}초`);
+  session.destroy();
+  sound.destroy();
+});
+
+test('통화가 소리를 막고 있을 때 이어 하면, 소리가 돌아올 때까지 숨도 기다린다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let session = null;
+  let wall = 0;
+  const { engine: sound, ctx } = inRoom(undefined, { onCut: (cut) => { if (cut) session.pause(); else session.resume(); } });
+  session = createSessionEngine({ soundEngine: sound, storage: createCalmStorage(memStore()), now: () => wall });
+  const now = () => { const { status, elapsedSec } = session.getState(); return [status, sound.blocked, Math.round(elapsedSec * 10) / 10]; };
+  session.start();
+  wall = 12000;
+  ctx.go('interrupted');
+  assert.deepEqual(now(), ['paused', false, 12]);
+  ctx.resume = () => new Promise(() => {}); // 아직 통화 중이다
+  session.resume();
+  wall += 1000;
+  assert.deepEqual(now(), ['running', false, 12], '소리가 없는 동안에는 숨도 서 있다');
+  t.mock.timers.tick(1300);
+  assert.deepEqual(now(), ['paused', true, 12], '끝내 켜지지 않으면 도로 멈춰 둔다');
+  wall += 35000;
+  ctx.go('running'); // 통화가 끝났다
+  assert.deepEqual(now(), ['running', false, 12]);
+  wall += 2000;
+  assert.deepEqual(now(), ['running', false, 14]);
+  // 소리를 끄면 통화 중에도 눈으로 이어 간다
+  ctx.go('interrupted');
+  session.resume();
+  sound.mute(true);
+  t.mock.timers.tick(1300);
+  wall += 5000;
+  assert.deepEqual(now(), ['running', false, 19]);
+  session.destroy();
+  sound.destroy();
+  assert.doesNotThrow(() => ctx.go('closed'), '닫은 장치의 알림은 받지 않는다');
+});
+
+test('밤의 전환을 마치고 다시 손을 대면 소리가 돌아온다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { engine } = inRoom(undefined, { id: 'sleep' });
+  engine.start(P('sleep'));
+  engine.updateBreath({ amount: 0, progress: 1, fade: 0 });
+  engine.stop();
+  engine.rest(0);
+  assert.equal(engine.getTelemetry().fade, 0, '잠든 손님에게는 잦아든 채로 끝난다');
+  engine.wake();
+  assert.ok(engine.getTelemetry().masterGain > 0.5);
+  engine.destroy();
+});
+
 test('들리는 숨을 쉬는 동안만 스피커를 잡아, 고르는 동안과 소리를 끈 손님의 음악은 막지 않는다', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const had = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -587,6 +682,83 @@ test('소리를 낼 수 없는 기기에서도 숨은 이어진다', () => {
     if (saved[0]) globalThis.AudioContext = saved[0];
     if (saved[1]) globalThis.webkitAudioContext = saved[1];
   }
+});
+
+test('바람과 고르릉은 방에 든 뒤에야 받아져도 열린 방에 이어지고, 멈추면 미리 적은 값을 모두 거둔다', async () => {
+  const had = [globalThis.fetch, globalThis.OfflineAudioContext];
+  const Ctx = makeMockCtx();
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; if (calls % 2) throw new TypeError('끊겼다'); return { ok: true, arrayBuffer: async () => new ArrayBuffer(8) }; };
+  globalThis.OfflineAudioContext = class extends Ctx { async decodeAudioData() { return { sampleRate: 8000, length: 40000, numberOfChannels: 1, getChannelData: () => new Float32Array(40000).fill(0.2) }; } };
+  try {
+    for (const [name, loops] of [['wind', 4], ['purr', 2]]) {
+      const { prepare, WindSound, PurrSound } = await import(`../experiences/synk-calm/sound/${name}.mjs?late`);
+      const ac = new Ctx();
+      const voice = new (WindSound || PurrSound)(ac, ac.createGain());
+      const playing = () => ac.created.filter((n) => n.started && n.buffer && n.buffer === prepare.got);
+      const breathe = (when = 0) => voice.breath({ rising: true, amount: 0.5, flow: 1 }, when);
+      await assert.rejects(voice.ready);
+      breathe();
+      assert.equal(playing().length, 0, name);
+      await prepare();
+      breathe();
+      breathe(2);
+      assert.equal(playing().length, loops, `${name}: 한 번만 잇는다`);
+      const later = () => ac.created.flatMap((n) => [n.gain, n.frequency, n.playbackRate]).filter((p) => p?.events.some((e) => e.t > ac.currentTime + 0.001)).length;
+      assert.ok(later() > 0, name);
+      voice.flush();
+      assert.equal(later(), 0, `${name}: 크기와 빠르기를 모두 거둔다`);
+      voice.stop();
+    }
+  } finally { [globalThis.fetch, globalThis.OfflineAudioContext] = had; }
+});
+
+test('그림을 못 그리는 기기에서도 바람과 고르릉이 숨을 따라 커진다', () => {
+  for (const kind of [curtain, noya]) {
+    let loud = 0;
+    const room = kind.make({ S: { step: 'lead', t: 1, since: 0 }, finger: { seen: 0 }, view: {}, paused: false, scene: 'reset', voice: { breath: ({ level }) => { loud = level; } } });
+    for (let i = 0; i < 30; i += 1) room.swell(0.1);
+    room.hum({ rising: true, amount: 0.5, flow: 1 }, 0);
+    assert.ok(loud > 0.95, `${kind.id} ${loud}`);
+  }
+});
+
+test('가야금: 잠금 화면에서 미리 뜯어 둔 음은 멈췄다 이으면 남은 만큼 다시 난다', () => {
+  let notes = [];
+  let clock = 0;
+  const room = zither.make({ S: { step: 'lead', t: 0 }, finger: {}, view: {}, voice: { pluck: (k, _level, { when }) => notes.push([k, clock + when]) } });
+  const book = (at, until) => { notes = []; clock = at; room.play(at, until); return notes.map(([k, t]) => `${k} ${t.toFixed(3)}`); };
+  room.lead();
+  room.turn({ rising: true, at: 0, length: 4 }, 0, 0);
+  const inhale = book(0, 4);
+  assert.ok(inhale.length > 8, `${inhale.length}음`);
+  room.turn({ rising: false, at: 4, length: 5 }, 2, 0);
+  book(2, 4.5); // 다음 날숨의 첫머리까지 미리 뜯어 두었다
+  room.resume(1.5, 4);
+  assert.deepEqual(book(1.5, 4), inhale.filter((n) => Number(n.split(' ')[1]) > 1.5));
+});
+
+test('가야금 음을 짓는 일꾼은 지금 조율의 것만 짓고, 다 지으면 물러난다', async () => {
+  const had = [globalThis.Worker, globalThis.AudioBuffer];
+  const workers = [];
+  globalThis.Worker = class { constructor() { this.jobs = []; workers.push(this); } postMessage(job) { this.jobs.push(job); } terminate() { this.gone = true; } };
+  globalThis.AudioBuffer = class { copyToChannel() {} };
+  try {
+    const { prepare } = await import('../experiences/synk-calm/sound/gayageum.mjs?worker');
+    const tuning = (k) => Array.from({ length: 12 }, (_, i) => 100 * k + i);
+    const finish = (w) => { for (const { key } of w.jobs) w.onmessage({ data: { key, wave: new Float32Array(8) } }); };
+    prepare(tuning(1));
+    prepare(tuning(1));
+    assert.equal(workers.length, 1, '이미 짓고 있는 것을 또 맡기지 않는다');
+    finish(workers[0]);
+    prepare(tuning(1));
+    assert.deepEqual([workers.length, workers[0].gone], [1, true], '다 지으면 물러나고, 지어 둔 조율에는 다시 부르지 않는다');
+    prepare(tuning(2));
+    prepare(tuning(3));
+    assert.deepEqual([workers[1].gone, workers[2].jobs.length], [true, 24], '짓는 사이에 또 바꾼 조율은 그만둔다');
+    finish(workers[2]);
+    assert.equal(workers.filter((w) => !w.gone).length, 0);
+  } finally { [globalThis.Worker, globalThis.AudioBuffer] = had; }
 });
 
 // ---------------------------------------------------------------- 6. 기록
@@ -701,21 +873,48 @@ test('기록: 저장한 소리는 다섯까지, 같은 이름은 바꿔 넣는�
 test('기록: 답의 평균이 가장 높은 장면과 방을 꼽는다', () => {
   const s = createCalmStorage(memStore(), { now: () => new Date(2026, 11, 8, 12) });
   for (const [protocolId, room, rating] of [['reset', 'curtain', 3], ['reset', 'curtain', 4], ['sleep', 'noya', 5], ['focus', 'strings', null]]) {
-    s.recordSession({ protocolId, room, completedSec: 60 });
-    if (rating) s.updateLastSessionRating(rating);
+    const { id } = s.recordSession({ protocolId, room, completedSec: 60 });
+    if (rating) s.rateSession(id, rating);
   }
   const a = s.getAnalytics();
   assert.deepEqual([a.ratedCount, a.avgRating, a.weeklyMinutes, a.recent.length], [3, 4, 4, 4]);
   assert.deepEqual(a.bestCombo, { protocolId: 'sleep', room: 'noya', count: 1, avgRating: 5 });
   assert.deepEqual([a.last7Days.length, a.last7Days[6].label, a.last7Days[6].minutes], [7, '오늘', 4]);
-  assert.equal(s.updateLastSessionRating(9), null);
+  assert.equal(s.rateSession(s.getHistory()[0].id, 9), null);
+  // 보이는 숫자는 둘 다 4.3점이어도 13/3이 30/7보다 높다
+  const near = createCalmStorage(memStore());
+  for (const [room, list] of [['curtain', [4, 4, 5]], ['noya', [4, 4, 4, 4, 4, 5, 5]]]) {
+    for (const rating of list) near.rateSession(near.recordSession({ protocolId: 'recover', room, completedSec: 60 }).id, rating);
+  }
+  assert.deepEqual(near.getAnalytics().bestCombo, { protocolId: 'recover', room: 'curtain', count: 3, avgRating: 4.3 });
+});
+
+test('기록: 열어 둔 끝 화면의 답은 다른 탭에서 쉰 숨이 아니라 그 숨에 붙고, 저장하지 못한 숨에는 여쭙지 않는다', () => {
+  const ls = memStore();
+  const rest = (store = ls) => {
+    let t = 0;
+    const engine = createSessionEngine({ storage: createCalmStorage(store), now: () => t });
+    engine.start();
+    t = 45000;
+    engine.stop();
+    return engine;
+  };
+  const ratings = () => createCalmStorage(ls).getHistory().map((h) => h.rating);
+  const [one, two] = [rest(), rest()];
+  two.rateLastSession(1);
+  one.rateLastSession(5);
+  assert.deepEqual(ratings(), [5, 1]);
+  const full = rest({ getItem: ls.getItem, setItem() { throw new Error('quota'); } });
+  assert.equal(full.getState().lastResult.recorded, false);
+  full.rateLastSession(3);
+  assert.deepEqual(ratings(), [5, 1]);
 });
 
 // ---------------------------------------------------------------- 7. 이끄는 숨
 function makeHarness() {
   let t = 0;
   const calls = [];
-  const sound = new Proxy({}, { get: (_, name) => (...args) => { calls.push([name, ...args]); } });
+  const sound = new Proxy({}, { get: (_, name) => (name === 'heard' ? null : (...args) => { calls.push([name, ...args]); }) });
   const storage = createCalmStorage(memStore(), { now: () => new Date(2026, 11, 8, 12) });
   const engine = createSessionEngine({ soundEngine: sound, storage, now: () => t });
   return { engine, calls, storage, names: () => calls.map((c) => c[0]), run: (sec) => { for (let i = 0; i < Math.round(sec * 20); i += 1) { t += 50; engine.tick(); } }, jump: (sec) => { t += sec * 1000; engine.tick(); } };

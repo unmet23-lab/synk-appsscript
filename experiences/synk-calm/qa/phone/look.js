@@ -3,6 +3,7 @@
   if (window.__look) return;
   const err = [];
   const ev = [];
+  let stops = 0; // 소리 장치가 멎은 횟수
   const put = (...a) => ev.push([Math.round(performance.now()), ...a].join(' '));
   addEventListener('error', (e) => err.push(e.target && e.target !== window ? `못 받음 ${e.target.currentSrc || e.target.src || e.target.href || e.target.tagName}` : `${e.message} ${(e.filename || '').split('/').pop()}:${e.lineno}`), true);
   addEventListener('unhandledrejection', (e) => err.push(`약속 ${e.reason?.message || e.reason}`));
@@ -10,10 +11,11 @@
   console.error = (...a) => { err.push(a.map(String).join(' ').slice(0, 300)); error.apply(console, a); };
   document.addEventListener('visibilitychange', () => put(document.visibilityState), true);
   for (const n of ['pagehide', 'pageshow', 'contextmenu']) addEventListener(n, () => put(n), true);
+  addEventListener('click', (e) => put('누름 받음', e.target.closest('button,a,input')?.id || e.target.closest('[data-room]')?.dataset.room || e.target.id || e.target.tagName), true); // 시험 도구의 손길이 쪽까지 왔는지
 
   const Ctx = window.AudioContext;
   if (Ctx) window.AudioContext = class extends Ctx {
-    constructor(...a) { super(...a); window.__ac = this; put('소리 장치 만듦', this.state); this.addEventListener('statechange', () => put('소리 장치', this.state)); }
+    constructor(...a) { super(...a); window.__ac = this; put('소리 장치 만듦', this.state); this.addEventListener('statechange', () => { put('소리 장치', this.state); if (this.state !== 'running') stops += 1; }); }
     resume() { put('깨우기', this.state, navigator.userActivation?.isActive ? '누름 안' : '누름 밖'); return super.resume(); }
     suspend() { put('재우기', this.state); return super.suspend(); }
   };
@@ -24,7 +26,16 @@
     try { lock.request = async (kind) => { try { const l = await ask(kind); awake = 1; put('화면 켜 둠'); l.addEventListener('release', () => { awake = 0; put('화면 켜 둠 풀림'); }); return l; } catch (e) { put('화면 켜 두기 막힘', e.name); throw e; } }; } catch (_) { /* 못 바꾸는 브라우저 */ }
   }
 
-  const mid = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r && r.width > 2 && r.height > 2 ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2), Math.round(r.width), Math.round(r.height)] : null; };
+  /** 그 자리를 누르면 정말 그 단추가 눌릴 때만 자리를 준다. 메뉴와 시트는 다 펼쳐지기 전에도 자리는 재지지만 아직 손길을 받지 않는다 */
+  const KEY = 'button,a,input,[role]';
+  const mid = (sel) => {
+    const el = document.querySelector(sel);
+    const r = el?.getBoundingClientRect();
+    if (!r || r.width <= 2 || r.height <= 2) return null;
+    const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+    const hit = document.elementFromPoint(x, y);
+    return hit && (hit.closest(KEY) || hit) === (el.closest(KEY) || el) ? [x, y, r.width, r.height].map(Math.round) : null;
+  };
   const SPOTS = {
     curtain: '.way.curtain strong', strings: '.way.strings strong', noya: '.way.noya strong', records: '#recordsBtn',
     back: '#backBtn', more: '#moreBtn', mute: '#mute', begin: '#begin', pause: '#pause', stop: '#stop', again: '#again', homeBtn: '#homeBtn', answer: '#answer',
@@ -40,7 +51,7 @@
   }
   /** 이끄는 동안 숨이 갈릴 때마다 적힌 소리의 몫. 화면이 꺼진 사이에도 늘어야 한다 */
   window.__look = () => {
-    const o = { wall: Date.now(), ready: 0, size: [innerWidth, innerHeight], path: location.pathname + location.search, hidden: document.hidden ? 1 : 0, awakeLock: awake, err: err.slice(0, 6), ev: ev.splice(0) };
+    const o = { wall: Date.now(), ready: 0, size: [innerWidth, innerHeight], path: location.pathname + location.search, hidden: document.hidden ? 1 : 0, stops, awakeLock: awake, err: err.slice(0, 6), ev: ev.splice(0) };
     const d = window.__synkCalmDebug;
     if (!d) return o;
     try {

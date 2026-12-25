@@ -66,7 +66,7 @@ const LEVERS = () => {
     if (!context) for (const fn of [LEVERS, ...[init].flat()]) await cx.addInitScript(fn);
     const pg = await cx.newPage();
     pg.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/AudioContext was not allowed|GPU stall due to ReadPixels/.test(m.text()) && !(net && /Failed to load resource/.test(m.text())) && !quiet?.test(m.text())) flaw(`흠   [${m.type()}] ${m.text().slice(0, 400)}`); });
-    pg.on('pageerror', (e) => flaw(`흠   [오류] ${String(e.stack || e).slice(0, 800)}`));
+    pg.on('pageerror', (e) => { if (!quiet?.test(String(e))) flaw(`흠   [오류] ${String(e.stack || e).slice(0, 800)}`); });
     if (net) await pg.route(...net);
     await pg.goto(`${base}index.html${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
     const direct = /[?&](?:room|mode|view)=/.test(query);

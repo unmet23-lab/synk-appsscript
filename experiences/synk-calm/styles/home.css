@@ -6,6 +6,8 @@
   --hem: 40svh;
   --foot: calc(112px + var(--safe-b));
   --cat: 64vw;
+  --name-r: 208px; /* 가야금의 이름과 화살표가 끝나는 자리. 왼쪽 끝에서 잰 것과 커튼 자락에서 잰 것 */
+  --name-b: 86px;
   --plate: rgba(255, 255, 255, 0.3);
   --hair: rgba(11, 12, 14, 0.36);
   --press: rgba(255, 255, 255, 0.72);
@@ -53,12 +55,13 @@ a.mark { height: 48px; padding-right: 10px; }
 .way.curtain > span { bottom: 52px; }
 .way.strings { inset: var(--hem) 0 96px; }
 .way.strings > span { top: 20px; }
-.way.noya { inset: auto 0 0; height: calc(94px + var(--safe-b) + 69vw); clip-path: polygon(38% 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - var(--foot)), 38% calc(100% - var(--foot))); }
+/* 낮은 화면에서는 고양이의 문이 가야금의 이름 옆까지 올라온다. 이름과 화살표가 놓인 자리는 비켜 간다 */
+.way.noya { --by: max(0px, calc(100% + var(--hem) + var(--name-b) - 100svh)); inset: auto 0 0; height: calc(94px + var(--safe-b) + 69vw); clip-path: polygon(var(--name-r) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - var(--foot)), 38% calc(100% - var(--foot)), 38% var(--by), var(--name-r) var(--by)); }
 .way.noya > span { bottom: calc(24px + var(--safe-b)); }
 
 @media (max-aspect-ratio: 4/5) { .home :is(.bar, h1, .way.curtain) { color: #0b0c0e; } }
 @media (max-aspect-ratio: 4/5) and (max-height: 700px) {
-  .home { --foot: calc(92px + var(--safe-b)); --cat: 52vw; }
+  .home { --foot: calc(92px + var(--safe-b)); --cat: 52vw; --name-b: 74px; }
   .bar { top: calc(4px + var(--safe-t)); }
   .home h1 { top: calc(46px + var(--safe-t)); font-size: min(8.9vw, 34px); }
   .way strong { font-size: 27px; }
@@ -72,7 +75,7 @@ a.mark { height: 48px; padding-right: 10px; }
   .fade { background: linear-gradient(#000 calc(var(--hem) - 12px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 10px), transparent calc(var(--hem) + 50px)), radial-gradient(90% 66px at 20% calc(var(--hem) + 58px), rgba(0, 0, 0, 0.72) 34%, transparent), linear-gradient(transparent calc(100% - 210px), #000 calc(100% - 84px)); }
 }
 @media (max-aspect-ratio: 4/5) and (min-width: 700px) {
-  .home { --foot: calc(172px + var(--safe-b)); --cat: 52vw; }
+  .home { --foot: calc(172px + var(--safe-b)); --cat: 52vw; --name-r: 284px; --name-b: 130px; }
   .bar { left: 48px; right: 48px; top: calc(24px + var(--safe-t)); }
   .mark { font-size: 18px; }
   .mark img { height: 15px; }
@@ -125,7 +128,7 @@ a.mark { height: 48px; padding-right: 10px; }
   .way.curtain > span { left: var(--side); }
   .way.strings { inset: 0 0 0 var(--edge); }
   .way.strings > span { left: calc(var(--mid) - var(--edge)); }
-  .way.noya { inset: 0; height: auto; clip-path: polygon(70% 0, 100% 0, 100% 100%, calc(100% - min(41vw, 70vh)) 100%, calc(100% - min(41vw, 70vh)) 56%, 70% 56%); }
+  .way.noya { inset: 0; height: auto; clip-path: polygon(var(--noya, 70%) 0, 100% 0, 100% 100%, calc(100% - min(41vw, 70vh)) 100%, calc(100% - min(41vw, 70vh)) 56%, var(--noya, 70%) 56%); }
   .way.noya > span { left: var(--end); }
 }
 @media (min-aspect-ratio: 4/5) and (hover: hover) {
@@ -133,6 +136,14 @@ a.mark { height: 48px; padding-right: 10px; }
   .home:has(.way.curtain:hover) :is(.wood, .cat), .home:has(.way.strings:hover) :is(.cloth, .cat), .home:has(.way.noya:hover) :is(.cloth, .wood) { filter: brightness(0.62); }
 }
 @media (min-aspect-ratio: 4/5) and (max-height: 799px) { .way em { margin-top: 5px; } .bar { top: 20px; } }
+/* 작은 PC 창: 세 이름이 나란히 들어가게 줄이고, 문의 경계도 이름을 따라간다 */
+@media (min-aspect-ratio: 4/5) and (max-width: 649px) {
+  .home { --edge: min(61.3vh, 36vw); --edge: min(61.3svh, 36vw); --side: 28px; --mid: calc(var(--edge) + 14px); --end: 69vw; --noya: 68.5%; }
+  .bar { left: 28px; right: 16px; }
+  .way strong { font-size: min(4vw, 23px); }
+  .way em { gap: 5px; font-size: min(2.7vw, 15px); }
+  .way svg { width: 17px; height: 17px; }
+}
 @media (min-aspect-ratio: 4/5) and (max-height: 560px) {
   .home { --side: 28px; }
   .bar { left: 28px; right: 16px; top: 4px; }
@@ -145,6 +156,8 @@ a.mark { height: 48px; padding-right: 10px; }
   .way em { gap: 5px; margin-top: 1px; font-size: 13.5px; }
   .way svg { width: 17px; height: 17px; }
 }
+@media (min-aspect-ratio: 4/5) and (max-height: 279px) { .way svg { display: none; } } /* 커튼이 좁아 화살표가 천 밖으로 나간다 */
+@media (min-aspect-ratio: 4/5) and (max-width: 499px) { .way em { display: none; } .home .mark { font-size: 0; } } /* 화면을 둘로 나눈 휴대폰 */
 
 /* 들어가기: 고른 자리의 그림이 화면을 채운다. 커튼은 자락과 그 끝의 단이 함께 내려온다 */
 .cover { position: absolute; inset: 0; z-index: 4; overflow: hidden; transition: opacity 0.7s; }

@@ -202,6 +202,13 @@
   [data-room="strings"] .now { display: none; }
   [data-room="strings"] .pick { grid-template-columns: 1fr auto; }
 }
+/* 작은 PC 창에서는 가야금의 장면과 길이, 물음과 단추를 두 줄로 놓는다(줄이 물러서는 만큼은 rooms/strings.mjs place) */
+@media (min-aspect-ratio: 4/5) and (max-width: 639px) and (min-height: 560px) {
+  [data-room="strings"] .pick { grid-template-columns: 1fr; bottom: 14px; }
+  [data-room="strings"] .len { justify-self: start; margin-left: -9px; }
+  [data-room="strings"] .ask { left: calc(var(--safe-l) + 48px); width: auto; bottom: 104px; }
+  [data-room="strings"] .go { bottom: 28px; }
+}
 @media (min-aspect-ratio: 4/5) and (max-height: 799px) {
   .wave { font-size: 56px; }
   .chart { bottom: 226px; }
@@ -249,6 +256,22 @@
 @media (min-aspect-ratio: 4/5) and (max-height: 316px) {
   .calm:not([data-room="strings"]) .chart { display: none; }
   [data-room="strings"] .chart svg { height: 48px; }
+}
+@media (min-aspect-ratio: 4/5) and (max-width: 639px) and (max-height: 559px) {
+  [data-room="strings"] .go .key { padding: 0 14px; font-size: 14px; }
+}
+/* 화면을 둘로 나눈 휴대폰 */
+@media (min-aspect-ratio: 4/5) and (max-width: 559px) and (max-height: 559px) {
+  [data-room="strings"] .say { top: 48px; }
+  [data-room="strings"] .pick { grid-template-columns: 1fr; }
+  [data-room="strings"] .scenes { gap: 6px; }
+  [data-room="strings"] :is(.scenes, .len) button { height: 36px; font-size: 14.5px; }
+  [data-room="strings"] .len { justify-self: start; margin-left: -9px; }
+  [data-room="strings"] .ask { display: none; }
+}
+@media (min-aspect-ratio: 4/5) and (max-width: 559px) and (max-height: 372px) {
+  .chart { display: none; }
+  .ask { width: min(340px, calc(100vw - 56px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .calm[data-step="end"] .chart path { animation-duration: 0.01s; animation-delay: 0s; }

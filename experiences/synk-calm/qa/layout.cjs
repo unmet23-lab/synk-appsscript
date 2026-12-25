@@ -3,9 +3,11 @@ const SIZES = [
   [390, 844], [430, 932], [412, 915], [360, 640], [375, 667], [375, 549], [320, 568], [320, 460], [280, 653], [344, 882], [540, 720], // 휴대폰. 375×549는 사파리의 막대를 뺀 창
   [600, 960], [768, 1024], [820, 1180], [1024, 1366], // 세워 든 태블릿
   [844, 390], [932, 430], [740, 360], [844, 300], [667, 320], [568, 300], [568, 260], [915, 308], [592, 280], [739, 256], // 눕힌 휴대폰. 끝의 셋은 크롬의 막대를 뺀 창
+  [500, 600], [560, 640], [640, 700], [690, 720], [690, 829], // 작은 PC 창과 펼친 접이폰
+  [360, 330], [360, 440], [412, 400], [500, 520], // 화면을 둘로 나눈 휴대폰
   [600, 520], [700, 520], [800, 600], [861, 700], [900, 500], [960, 540], [1024, 600], [1280, 600],
   [1024, 768], [1280, 720], [1366, 768], [1440, 900], [1536, 864], [1920, 1080], [2560, 1300],
-];
+].filter((size) => !process.env.SIZE || process.env.SIZE.split(' ').includes(size.join('x'))); // 몇 크기만 보려면 SIZE="360x330 500x520"
 
 /** 화면에 선 글과 단추의 자리를 잰다. 쪽 안에서 돈다 */
 function look({ list, tag }) {
@@ -47,6 +49,15 @@ function look({ list, tag }) {
   if (document.documentElement.scrollWidth > W + 1) found.push(`${tag} 옆으로 넘침 ${document.documentElement.scrollWidth}`);
   return found;
 }
+/** 첫 화면에서 방의 이름과 화살표를 누르면 그 방이 열리는지. 세 방의 문은 서로 겹쳐 놓여 있다 */
+function doors() {
+  return [...document.querySelectorAll('.way')].flatMap((way) => [...way.querySelectorAll('strong, em, svg')].flatMap((e) => {
+    const r = e.getBoundingClientRect();
+    if (!r.width) return [];
+    const lost = [r.left + 2, (r.left + r.right) / 2, r.right - 2].map((x) => document.elementFromPoint(x, (r.top + r.bottom) / 2)?.closest('.way')?.dataset.room ?? '없음').filter((id) => id !== way.dataset.room);
+    return lost.length ? [`${way.dataset.room}의 ${e.tagName}[${[r.left, r.top, r.right, r.bottom].map(Math.round).join()}]을 누르면 ${lost.join()}`] : [];
+  }));
+}
 const HOME = ['.home .mark', '#recordsBtn', '.home h1 span', '.way strong', '.way em'];
 const TOP = ['#backBtn', '#moreBtn', '#mute', '#say strong', '#say > span'];
 const PICK = [...TOP, '#name', '#when', '#len button', '#scenes button'];
@@ -81,10 +92,13 @@ async function room(id, scenes, { open, flaw }) {
       await nap(190);
       out.push(...await pg.evaluate(look, { list: LEAD, tag: `이끄는 중 「${(head || tail).slice(0, 8)}」` }));
     }
-    await pg.evaluate(() => { const { shell, app } = window.__synkCalmDebug; shell.sample(); app.root.querySelector('#answerSay').textContent = '맑고 가벼움'; });
-    await nap(360);
-    await pg.evaluate(() => { document.querySelector('#answerSay').textContent = '맑고 가벼움'; });
-    out.push(...await pg.evaluate(look, { list: END, tag: '끝' }));
+    // 끝: 초점 모으기를 다 마치면 커튼으로 가는 긴 단추가 함께 나온다
+    for (const scene of [null, 'focus']) {
+      await pg.evaluate((s) => { const { shell } = window.__synkCalmDebug; if (s) { shell.back(); shell.choose(s); } shell.sample(); }, scene);
+      await nap(360);
+      await pg.evaluate(() => { document.querySelector('#answerSay').textContent = '맑고 가벼움'; });
+      out.push(...await pg.evaluate(look, { list: END, tag: `끝 ${scene || ''}` }));
+    }
     for (const line of new Set(out)) flaw(`흠   ${w}×${h} ${id} ${line}`);
     if (!out.length) console.log(`좋음 ${w}×${h} ${id}`);
   }
@@ -98,7 +112,7 @@ const parts = {
       await resize(pg, w, h);
       await pg.waitForFunction(() => document.querySelector('.calm').classList.contains('is-lit'), null, { timeout: 9000 });
       await pg.waitForTimeout(120);
-      const out = await pg.evaluate(look, { list: HOME, tag: '첫 화면' });
+      const out = [...await pg.evaluate(look, { list: HOME, tag: '첫 화면' }), ...await pg.evaluate(doors)];
       for (const line of out) flaw(`흠   ${w}×${h} ${line}`);
       if (!out.length) console.log(`좋음 ${w}×${h} 첫 화면`);
     }
@@ -111,7 +125,7 @@ const parts = {
     const pg = await open('?room=noya&mode=recover', ...SIZES[0], { init: () => {
       const at = (n) => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
       const daily = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((n) => [at(n), { seconds: 5400 - n * 700, sessions: 2 }]));
-      localStorage.setItem('synk.calm.v1', JSON.stringify({ version: 3, daily, streak: { count: 7, lastDate: at(0) }, history: [0, 1, 2].map((n) => ({ protocolId: ['reset', 'recover', 'focus'][n], room: ['curtain', 'noya', 'strings'][n], date: at(n), completedSec: 1503, rating: 5 - n, first: 4.4, last: 11.9 })), presets: [{ id: 'a', name: '아주 긴 이름을 붙인 저장한 소리 하나', protocolId: 'recover', layers: { rain: 0.4 } }], prefs: {} }));
+      localStorage.setItem('synk.calm.v1', JSON.stringify({ version: 3, daily, streak: { count: 7, lastDate: at(0) }, history: [0, 1, 2].map((n) => ({ protocolId: ['reset', 'recover', 'focus'][n], room: ['curtain', 'noya', 'strings'][n], date: at(n), completedSec: 1503, rating: 5 - n, first: 4.4, last: 11.9 })), presets: ['아주 긴 이름을 붙인 저장한 소리 하나', 'W'.repeat(24)].map((name, i) => ({ id: `p${i}`, name, protocolId: 'recover', layers: { rain: 0.4 } })), prefs: {} }));
     } });
     await calm(pg);
     for (const [w, h] of SIZES) {
@@ -126,7 +140,8 @@ const parts = {
           const wide = [...document.querySelectorAll(`${sel} *`)].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible' && !e.matches('input, .preset-name'));
           const box = document.querySelector(sel).getBoundingClientRect();
           const off = box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1;
-          return [...wide.map((e) => `${n} 안에서 넘침 ${e.className} ${e.scrollWidth}/${e.clientWidth}`), ...(off ? [`${n} 화면 밖 ${[box.left, box.top, box.right, box.bottom].map(Math.round).join()}`] : [])];
+          const lost = [...document.querySelectorAll(`${sel} .preset-del`)].map((e) => e.getBoundingClientRect()).filter((r) => r.width < 40 || r.right > box.right + 1);
+          return [...lost.map((r) => `${n} 지우는 단추가 밀려남 ${[r.left, r.right].map(Math.round).join()}`), ...wide.map((e) => `${n} 안에서 넘침 ${e.className} ${e.scrollWidth}/${e.clientWidth}`), ...(off ? [`${n} 화면 밖 ${[box.left, box.top, box.right, box.bottom].map(Math.round).join()}`] : [])];
         }, [name, box]));
       }
       for (const line of new Set(out)) flaw(`흠   ${w}×${h} ${line}`);

@@ -78,8 +78,10 @@ export class Meter {
   /** 돌아선 곳(far)을 떠난 때(ft)가 숨이 갈린 때다. 대거나 돌아선 채 가만히 있던 동안은 다음 숨으로 치지 않는다 */
   move(y, t) {
     if (this.y === null) { this.y = this.far = y; this.ft = this.last = t; return 0; }
-    if (t - this.last > 0.2) { // 손끝이 쉬는 동안에는 기기가 아무것도 알리지 않는다
-      if (!this.dir) this.far = this.y;
+    const gap = t - this.last;
+    if (gap > 0.2) { // 손끝이 쉬는 동안에는 기기가 아무것도 알리지 않는다
+      // 알림이 드문 기기는 손이 가는 동안에도 이만큼 빈다. 그사이 거의 가지 않았을 때만 거기서 쉰 것으로 본다
+      if (!this.dir && Math.abs(y - this.y) < 14 * gap) this.far = this.y;
       if (Math.abs(this.y - this.far) <= 3) this.ft = Math.max(this.last, t - 0.12);
     }
     this.y = y;

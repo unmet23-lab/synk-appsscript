@@ -104,12 +104,11 @@ function make(host) {
     ring() { bell(false, 0.055, 0); },
     bell() { bell(false, 0.09, 0); bell(true, 0.07, 1.1); },
 
-    step(dt) {
-      const since = S.t - S.since;
-      const want = { pick: 0.5, end: Math.max(0.12, 0.7 - since / 12) }[S.step] ?? (host.paused ? 0 : 1);
+    swell(dt) {
+      const want = { pick: 0.5, end: Math.max(0.12, 0.7 - (S.t - S.since) / 12) }[S.step] ?? (host.paused ? 0 : 1);
       level = mix(level, want, near(dt, 0.6));
-      press = mix(press, finger.down ? 1 : 0, near(dt, finger.down ? 0.06 : 0.1));
     },
+    step(dt) { press = mix(press, finger.down ? 1 : 0, near(dt, finger.down ? 0.06 : 0.1)); },
 
     draw(time, dt) {
       const L = engine.look;

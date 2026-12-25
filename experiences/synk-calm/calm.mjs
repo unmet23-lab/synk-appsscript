@@ -30,7 +30,7 @@ export function mountCalm(root) {
   // 잠금 화면이나 이어폰에서 멈추거나 전화가 오면 숨도 함께 멈추고, 소리가 다시 나면 함께 이어진다
   const sound = createSoundEngine({ onCut: (cut) => { if (cut) session.pause(); else session.resume(); } });
   const storage = createCalmStorage(localStore());
-  const session = createSessionEngine({ soundEngine: sound, storage, now });
+  const session = createSessionEngine({ soundEngine: sound, storage, now, byEar: globalThis.__synkCalmClock === undefined });
   const platform = detectPlatformContext(window);
   const prefs = storage.getPrefs();
 
@@ -53,14 +53,29 @@ export function mountCalm(root) {
     stillOf: (id, phone) => app.home.stillOf(id, phone),
   };
 
-  // ---------------------------------------------------------------- 화면의 바탕빛: 주소창과 상태 줄이 방의 빛을 따른다
-  // 사파리는 판마다 보는 곳이 다르다. iOS 18까지는 theme-color를, 26부터는 html 위에 덮인 body의 바탕색을 본다
+  // ---------------------------------------------------------------- 화면 바깥의 빛: 상태 줄과 주소창이 화면의 위아래 끝을 따른다
+  // 안드로이드와 iOS 18까지는 theme-color를 본다. iOS 26부터는 화면 끝에 붙박인 요소의 바탕색을 보는데, 그런 요소가 새로 생길 때만 다시 읽는다. 그래서 빛이 바뀔 때마다 갈아 끼운다
   const bar = document.querySelector('meta[name="theme-color"]');
+  const BLACK = '#000000';
+  const SHEET = '#111112';
+  const shade = (hex) => `#${[1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.48 + 2).toString(16).padStart(2, '0')).join('')}`; // 시트 뒤에 깔리는 그늘(styles/sheets.css .scrim)
+  let rims = [];
   app.paint = (color = app.tint) => {
     app.tint = color;
-    const shown = app.view === 'home' || app.sheets?.open ? '#000000' : color;
-    if (bar && bar.content !== shown) bar.content = shown;
-    document.documentElement.style.background = document.body.style.background = shown;
+    const dark = root.classList.contains('is-direct') && root.dataset.ready !== 'true'; // 주소로 바로 들어온 방은 검은 데서 빛이 든다
+    let ends = app.view === 'home' ? [app.home.light, BLACK] : Array(2).fill(dark ? BLACK : color);
+    if (app.sheets?.open) ends = [app.sheets.low ? shade(ends[0]) : SHEET, SHEET];
+    if (rims.length && rims.every((rim, i) => rim.dataset.color === ends[i])) return;
+    if (bar) [bar.content] = ends;
+    document.documentElement.style.background = document.body.style.background = ends[1];
+    rims.forEach((rim) => rim.remove());
+    rims = ends.map((end, i) => {
+      const rim = document.createElement('i');
+      rim.className = `rim ${i ? 'foot' : 'head'}`;
+      rim.dataset.color = rim.style.backgroundColor = end;
+      return rim;
+    });
+    root.append(...rims);
   };
 
   // ---------------------------------------------------------------- 마지막 손길
@@ -183,11 +198,25 @@ export function mountCalm(root) {
     };
     priming = setTimeout(() => (window.requestIdleCallback || setTimeout)(next), ms);
   }
-  app.lit = () => prime(2600);
+  app.lit = () => { app.paint(); prime(2600); };
   // 전화나 다른 앱이 세운 소리는 손님이 손을 떼면 다시 켠다. 휴대폰은 누르는 순간이 아니라 떼는 순간에 소리를 허락한다
   const revive = () => { if (!document.hidden && app.view !== 'home') shell.stir(); };
   for (const name of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(name, revive, { capture: true, passive: true });
   window.addEventListener('pageshow', revive);
+
+  // ---------------------------------------------------------------- 두 번 톡톡
+  // 첫 손길에 화면이 바뀌면, 버릇처럼 곧바로 뒤따른 둘째 손길은 같은 자리에 새로 놓인 것을 누른다. 그 손길은 흘려보낸다
+  const place = () => [app.view, shell.S.step, app.sheets.open, app.menus.open].join();
+  let was = '';
+  let first = null; // 화면을 바꾼 손길
+  let twice = false;
+  const drop = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  window.addEventListener('pointerdown', (e) => {
+    twice = Boolean(first) && e.timeStamp - first.timeStamp < 450 && Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) < 40;
+    if (twice) drop(e);
+  }, { capture: true });
+  window.addEventListener('click', (e) => { if (twice && e.detail) drop(e); else was = place(); }, { capture: true });
+  window.addEventListener('click', (e) => { if (e.detail && place() !== was) first = e; });
   // 화면이 꺼지거나 다른 앱에 가 있어도 시작한 숨은 소리로 이어진다. 그림이 멈춰 숨을 세는 이가 없으니 1초에 한 번 맞추고, 시간이 다 되면 그때 끝낸다
   let unseen = 0;
   document.addEventListener('visibilitychange', () => {
@@ -209,7 +238,7 @@ export function mountCalm(root) {
   // ---------------------------------------------------------------- 처음 화면
   $('room').setAttribute('inert', '');
   $('room').setAttribute('aria-hidden', 'true');
-  app.paint('#000000');
+  app.paint(BLACK);
   app.home.dress();
   const direct = way ? app.enter(way, { scene, bare: true, start: wanted === 'session' }).then((ok) => { if (ok && wanted === 'done') shell.sample(); }) : null;
   if (query.get('drawer')) Promise.resolve(direct).then(() => app.sheets.show(query.get('drawer')));

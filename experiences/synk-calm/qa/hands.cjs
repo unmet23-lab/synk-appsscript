@@ -163,7 +163,7 @@ async function visit({ open, out }, room, words, size = [1440, 900]) {
 }
 
 const CURTAIN = { pick: '커튼이 숨을 쉬고 있어요 / 들이쉬며 천을 지그시 누르고, 내쉬며 손을 떼세요', grow: '바람과 함께 조금씩 늘려 볼게요', inn: '들이쉬며 지그시 눌러요', out: '내쉬며 손을 떼요', eyes: '맑은 소리가 나면 천천히 내쉬세요', half: '여기까지 쉬었습니다' };
-const STRINGS = { pick: '줄을 하나 튕겨 보세요 / 열두 줄이 숨을 기다립니다', grow: '음을 하나씩 덜어 내며 늘려 볼게요', inn: '들이쉬며 쓸어 올려요', out: '내쉬며 쓸어 내려요', eyes: '올라가면 들이쉬고 내려오면 내쉽니다', half: '여기까지 쉬었습니다' };
+const STRINGS = { pick: '줄을 하나 튕겨 보세요 / 튕기면 숨 고르기가 시작됩니다', grow: '음을 하나씩 덜어 내며 늘려 볼게요', inn: '들이쉬며 쓸어 올려요', out: '내쉬며 쓸어 내려요', eyes: '올라가면 들이쉬고 내려오면 내쉽니다', half: '여기까지 쉬었습니다' };
 const NOYA = { pick: '노야가 자고 있어요 / 등을 천천히 쓸어 보세요', grow: '노야와 함께 조금씩 늘려 볼게요', inn: '들이쉬며 쓸어 올려요', out: '내쉬며 쓸어 내려요', eyes: '고르릉 소리가 숨을 알려 드려요', half: '노야는 계속 자고 있어요' };
 
 const parts = {
@@ -467,10 +467,15 @@ const parts = {
   async back({ open }) {
     const pg = await open('', 390, 844, { phone: true, scale: 2 });
     const back = async () => { await pg.goBack().catch(() => {}); await nap(pg, 900); };
-    // 주소창과 상태 줄의 색. iOS 18까지는 theme-color를, 26부터는 body의 바탕색을 보므로 둘이 같아야 한다
+    // 상태 줄과 주소창의 색. 안드로이드와 iOS 18까지는 theme-color를, 26부터는 화면 끝에 붙박인 띠의 바탕색을 띠가 새로 생길 때만 본다
     const bar = () => S(pg, () => {
-      const [meta, body] = [document.querySelector('meta[name="theme-color"]').content, getComputedStyle(document.body).backgroundColor];
-      return body === `rgb(${[1, 3, 5].map((i) => parseInt(meta.slice(i, i + 2), 16)).join(', ')})` ? meta : `${meta} ≠ ${body}`;
+      const hex = (v) => `#${v.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+      const rims = [...document.querySelectorAll('.rim')];
+      const ends = rims.map((n) => hex(n.style.backgroundColor));
+      const told = [document.querySelector('meta[name="theme-color"]').content, hex(getComputedStyle(document.body).backgroundColor)];
+      const old = rims.some((n) => window.__rims?.includes(n));
+      window.__rims = rims;
+      return `${ends.join(' ')}${ends.join() === told.join() ? '' : ` ≠ ${told.join(' ')}`}${old ? ' 옛 띠' : ''}`;
     });
     const bars = [await bar()];
     await pg.tap('#recordsBtn');
@@ -500,7 +505,9 @@ const parts = {
     await back();
     ok('한 번 더 뒤로 가면 첫 화면이다', (await where(pg)) === 'home pick - - idle 0', await where(pg));
     bars.push(await bar());
-    ok('주소창과 상태 줄은 방에서만 천의 색이고 첫 화면과 시트에서는 검다', ['#b0c5dd', '#cdd5e2', '#c3b1ae', '#1a1f2a'].includes(bars[2]) && [0, 1, 3].every((i) => bars[i] === '#000000'), bars.join(' '));
+    const [cloth] = bars[2].split(' ');
+    const shaded = `#${[1, 3, 5].map((i) => Math.round(parseInt(cloth.slice(i, i + 2), 16) * 0.48 + 2).toString(16).padStart(2, '0')).join('')}`;
+    ok('상태 줄과 주소창이 화면의 위아래 끝을 따른다', ['#b0c5dd', '#cdd5e2', '#c3b1ae', '#1a1f2a'].includes(cloth) && bars.join() === ['#c2cad8 #000000', `${shaded} #111112`, `${cloth} ${cloth}`, '#c2cad8 #000000'].join(), bars.join(' | '));
     // 자라는 동안 뒤로 가기
     await pg.tap('.way.noya strong');
     await nap(pg, 350);
@@ -533,6 +540,75 @@ const parts = {
     await nap(pg, 600);
     ok('첫 화면에서 뒤로 가면 앱을 나간다', !pg.url().includes('index.html'), pg.url());
     await pg.context().close();
+  },
+
+  // 버릇과 실수: 두 번 톡톡, 누른 채 다른 창으로, 눈을 감으라는 글 도중에 끈 소리, 열어 둔 기록
+  async habits({ open }) {
+    const pg = await open('?room=curtain&mode=reset', 390, 844, { phone: true, scale: 2 });
+    const twice = async (sel) => {
+      const r = await pg.locator(sel).boundingBox();
+      for (let i = 0; i < 2; i += 1) { await pg.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); await nap(pg, 110); }
+      await nap(pg, 1700);
+      const s = await state(pg);
+      return `${await where(pg)} ${s.scene} ${s.chosen}`;
+    };
+    await begin(pg);
+    await nap(pg, 700);
+    const from = (await state(pg)).chosen;
+    const halt = await twice('#stop');
+    ok('그만하기를 두 번 눌러도 고르는 화면에서 다른 것이 눌리지 않는다', halt === `room pick - - idle 1 reset ${from}`, halt);
+    await begin(pg);
+    await speed(pg, 30);
+    await pg.waitForFunction(() => window.__synkCalmDebug.getState().elapsedSec > 40);
+    await speed(pg, 1);
+    await S(pg, () => window.__synkCalmDebug.session.stop());
+    await nap(pg, 1600);
+    const out = await twice('#homeBtn');
+    ok('처음으로를 두 번 눌러도 방으로 되돌아가지 않는다', out.startsWith('home pick - - idle 0'), out);
+    const into = await twice('.way.curtain strong');
+    await settled(pg, 'curtain');
+    ok('방의 이름을 두 번 눌러도 숨이 먼저 시작되지 않는다', into.startsWith('room pick - - idle 1'), into);
+    const back = await twice('#backBtn');
+    ok('뒤로를 두 번 눌러도 첫 화면에 머문다', back.startsWith('home pick - - idle 0'), back);
+
+    // 눈을 감아도 된다고 알리는 사이에 소리를 끈 손님
+    await enter(pg, 'strings');
+    await begin(pg);
+    await speed(pg, 5);
+    await pg.waitForFunction(() => window.__synkCalmDebug.shell.S.phase === 6, null, { timeout: 25000 });
+    await speed(pg, 1);
+    await nap(pg, 500);
+    const eyes = await said(pg);
+    await S(pg, () => window.__synkCalmDebug.app.mute(true));
+    await pg.waitForFunction(() => window.__synkCalmDebug.shell.S.phase === 7, null, { timeout: 12000 });
+    await nap(pg, 500);
+    ok('그 사이에 소리를 끄면 글이 이어서 이끈다', eyes.startsWith('이제 눈을 감아도 됩니다') && (await said(pg)).startsWith('내쉬며'), `${eyes} → ${await said(pg)}`);
+    // 기록을 열어 둔 채 숨이 끝난다
+    await S(pg, () => window.__synkCalmDebug.app.sheets.show('records'));
+    const rows = () => S(pg, () => document.querySelectorAll('#recordsDrawerBody .log').length);
+    const had = await rows();
+    await speed(pg, 60);
+    await step(pg, 'end', 30000);
+    await speed(pg, 1);
+    await nap(pg, 700);
+    ok('열어 둔 기록에 방금 마친 숨이 바로 더해진다', (await where(pg)).startsWith('done end records') && (await rows()) === had + 1, `${had} → ${await rows()}, ${await where(pg)}`);
+    await pg.context().close();
+
+    const pc = await open('?room=curtain');
+    const held = () => S(pc, () => window.__synkCalmDebug.shell.finger.down);
+    await pc.keyboard.down('Space');
+    await nap(pc, 400);
+    const keyed = await held();
+    await S(pc, () => window.dispatchEvent(new Event('blur')));
+    const gone = await held();
+    await pc.keyboard.up('Space');
+    await pc.mouse.move(900, 450);
+    await pc.mouse.down();
+    await nap(pc, 200);
+    const again = await held();
+    await pc.mouse.up();
+    ok('스페이스를 누른 채 다른 창에 다녀와도 천이 손을 다시 받는다', keyed && !gone && again && !(await held()), [keyed, gone, again, await held()].join());
+    await pc.context().close();
   },
 
   // 전화, 잠금 화면, 다른 앱, 꺼진 화면
@@ -625,6 +701,22 @@ const parts = {
       ok(`아이폰 ${name}: 소리를 끄면 듣던 음악을 놓아준다`, (await type()) === 'auto', await type());
       await pg.context().close();
     }
+    // 주소로 바로 이끌기 시작하면 아이폰은 손님이 톡 누를 때까지 소리를 열지 않는다
+    const bare = await open('?room=curtain&view=session&mode=reset', 390, 844, { phone: true, scale: 2, init: [APPLE, () => {
+      let tapped = false;
+      window.addEventListener('pointerup', () => { tapped = true; }, { capture: true });
+      const Base = window.AudioContext;
+      window.AudioContext = class extends Base {
+        constructor() { super(); this.suspend(); }
+        resume() { return tapped ? super.resume() : new Promise(() => {}); }
+      };
+    }] });
+    const asked = await bare.waitForFunction(() => { const e = document.querySelector('#say'); return e.classList.contains('on') && e.innerText.includes('화면을 톡 건드리면 소리가 켜집니다'); }, null, { timeout: 14000 }).then(() => true, () => false);
+    const mute = (await sound(bare)).contextState;
+    await tap(bare);
+    await nap(bare, 900);
+    ok('주소로 바로 시작한 숨은 톡 건드리면 소리가 켜진다고 알린다', asked && mute === 'suspended' && (await sound(bare)).contextState === 'running', `${asked}, ${mute} → ${(await sound(bare)).contextState}`);
+    await bare.context().close();
   },
 
   // 그림을 그리지 못하는 기기, 도중에 끊긴 그림 장치
@@ -638,7 +730,13 @@ const parts = {
     await pg.screenshot({ path: out('flat-pick.png') });
     await tap(pg);
     await step(pg, 'lead', 5000);
-    await nap(pg, 1200);
+    const purr = await S(pg, async () => { // 고르릉이 들숨을 따라 커졌다 작아지는지
+      const v = window.__synkCalmDebug.sound.room;
+      let top = 0;
+      for (let i = 0; i < 40; i += 1) { await new Promise((r) => { setTimeout(r, 60); }); top = Math.max(top, ...v.purrs.map((p) => p.v.gain.value)); }
+      return top;
+    });
+    ok('그림이 없어도 숨의 소리가 난다', purr > 0, purr.toFixed(3));
     const t = await sound(pg);
     ok('화면을 누르면 소리와 글로 이끈다', (await said(pg)) === '빛을 따라 쉬어 보세요 / 노야의 숨이 조금씩 길어집니다' || (await said(pg)).includes('들이쉬며'), `${await said(pg)}, ${t.contextState}`);
     await speed(pg, 30);
@@ -692,6 +790,12 @@ const parts = {
     await nap(torn, 400);
     ok('방의 그림이 안 오면 멈춘 그림으로 연다', await S(torn, () => document.querySelector('#stage').classList.contains('is-flat')), await said(torn));
     await torn.context().close();
+
+    // 새 판을 올린 직후 옛 조각이 하나 섞여 왔다
+    let old = 1;
+    const mixed = await open('', 1440, 900, { quiet: /does not provide an export/, net: ['**/core/index.mjs', async (route) => { if (old > 0) { old -= 1; await route.fulfill({ contentType: 'text/javascript', body: 'export const OLD = 1;' }); } else await route.continue(); }] });
+    ok('옛 조각과 섞이면 새로 받아 한 번 다시 연다', old === 0 && (await where(mixed)).startsWith('home') && Boolean(await S(mixed, () => sessionStorage.getItem('synk.calm.renewed'))), await where(mixed));
+    await mixed.context().close();
 
     // 방을 여는 사이에 마음을 바꾼 손님
     const slow = await open('', 1440, 900, { net: ['**/assets/noya/*.webp', async (route) => { await new Promise((r) => { setTimeout(r, 2500); }); await route.continue().catch(() => {}); }] });

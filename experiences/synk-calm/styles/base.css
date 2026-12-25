@@ -17,6 +17,16 @@
 html, body { margin: 0; height: 100%; background: #000; overscroll-behavior: none; }
 body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
+/* 아이폰의 상태 줄과 주소창은 이 요소의 바탕색을 따르고, 그림은 그 빛으로 스며든다(calm.mjs paint). 사파리는 높이가 10px를 넘는 것만 본다 */
+.rim { display: none; }
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 559px), (max-height: 559px) {
+    .rim { position: fixed; z-index: 8; left: 0; right: 0; height: 24px; display: block; pointer-events: none; }
+    .rim.head { top: 0; -webkit-mask-image: linear-gradient(#000, transparent); }
+    .rim.foot { bottom: 0; -webkit-mask-image: linear-gradient(transparent, #000); }
+  }
+}
+
 .calm {
   --ink: #fff;
   --ink-2: rgba(255, 255, 255, 0.72);

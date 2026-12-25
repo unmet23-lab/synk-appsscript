@@ -94,6 +94,8 @@ export function normalizeState(raw) {
   return state;
 }
 
+const freshId = (kind) => `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
 function createMemoryStorage() {
   const map = new Map();
   return {
@@ -206,11 +208,8 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
         cur.count += 1;
         combos.set(key, cur);
       }
-      let bestCombo = null;
-      for (const { sum, ...item } of combos.values()) {
-        const avgOf = Math.round((sum / item.count) * 10) / 10;
-        if (!bestCombo || avgOf > bestCombo.avgRating || (avgOf === bestCombo.avgRating && item.count > bestCombo.count)) bestCombo = { ...item, avgRating: avgOf };
-      }
+      const [best] = [...combos.values()].sort((a, b) => b.sum / b.count - a.sum / a.count || b.count - a.count);
+      const bestCombo = best ? { protocolId: best.protocolId, room: best.room, count: best.count, avgRating: Math.round((best.sum / best.count) * 10) / 10 } : null;
 
       return {
         weeklyMinutes: Math.round(weeklySeconds / 60),
@@ -222,7 +221,7 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       };
     },
 
-    /** 세션 결과 기록. 30초 미만은 기록하지 않는다. */
+    /** 세션 결과 기록. 30초 미만은 기록하지 않는다. 저장하지 못했으면 null */
     recordSession({ protocolId, room = null, durationSec, completedSec, completed = false, endedAt, rating = null, first = null, last = null, dominantLayer = null } = {}) {
       const sec = isNum(completedSec) ? Math.max(0, completedSec) : 0;
       if (sec < MIN_RECORD_SEC) return null;
@@ -242,6 +241,7 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
 
       const cleanRating = isNum(rating) && rating >= 1 && rating <= 5 ? Math.round(rating) : null;
       const entry = {
+        id: freshId('s'),
         protocolId: typeof protocolId === 'string' ? protocolId : null,
         room: ROOM_IDS.includes(room) ? room : null,
         durationSec: isNum(durationSec) ? durationSec : null,
@@ -257,19 +257,17 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       state.history.push(entry);
       if (state.history.length > HISTORY_LIMIT) state.history = state.history.slice(-HISTORY_LIMIT);
       pruneDaily(state, key);
-      write(state);
-      return entry;
+      return write(state) ? entry : null;
     },
 
-    /** 방금 기록한 숨에 끝 화면의 답(1~5)을 붙인다 */
-    updateLastSessionRating(rating) {
-      if (!isNum(rating) || rating < 1 || rating > 5) return null;
+    /** 끝 화면의 답(1~5)을 그 숨의 기록에 붙인다. 그사이 다른 탭에서 쉰 숨이 뒤에 쌓였을 수 있어 마지막 줄이 아니라 이름표로 찾는다 */
+    rateSession(id, rating) {
+      if (!id || !isNum(rating) || rating < 1 || rating > 5) return null;
       const state = read();
-      const last = state.history.at(-1);
-      if (!last) return null;
-      last.rating = Math.round(rating);
-      write(state);
-      return { ...last };
+      const entry = state.history.find((h) => h.id === id);
+      if (!entry) return null;
+      entry.rating = Math.round(rating);
+      return write(state) ? { ...entry } : null;
     },
 
     getPresets() {
@@ -281,7 +279,7 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       if (!cleanName) return null;
       const state = read();
       const item = {
-        id: `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        id: freshId('p'),
         name: cleanName,
         protocolId: typeof protocolId === 'string' ? protocolId : 'reset',
         layers: sanitizeLayers(layers),

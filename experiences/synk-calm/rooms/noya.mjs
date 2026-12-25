@@ -222,6 +222,10 @@ function make(host) {
     },
     ring() { note(2, 0.05); },
     bell() { [0, 0.7, 1.5].forEach((d, i) => note(3 - i, 0.1 - i * 0.02, d)); },
+    swell(dt) {
+      const level = { pick: live() && hand.body ? 0.5 : 0, learn: 0.85, lead: host.paused ? 0 : 1, end: Math.max(0.16, 1 - (S.t - S.since) / 7) }[S.step];
+      purr = mix(purr, level * (1 - 0.8 * startle), near(dt, 0.5));
+    },
 
     step(dt) {
       const { t } = S;
@@ -242,8 +246,6 @@ function make(host) {
         if (S.step !== 'end') host.say('조금 더 천천히', '', 2);
       }
       startle = Math.max(0, startle - dt / 2.2);
-      const level = { pick: on ? 0.5 : 0, learn: 0.85, lead: host.paused ? 0 : 1, end: Math.max(0.16, 1 - since / 7) }[S.step];
-      purr = mix(purr, level * (1 - 0.8 * startle), near(dt, 0.5));
       follow = mix(follow, S.breath, near(dt, 0.36));
       if (S.step === 'lead') {
         const go = Math.abs(finger.vy) > 22 && on;

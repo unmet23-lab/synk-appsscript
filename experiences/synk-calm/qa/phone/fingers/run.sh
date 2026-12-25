@@ -21,12 +21,12 @@ for i in $(seq 1 16); do sleep 15; L=$(sysctl -n vm.loadavg | awk '{print int($2
 xcrun simctl terminate "$UDID" com.apple.mobilesafari 2>/dev/null || true; sleep 2; rm -f "$SHARE/state.json"
 xcrun simctl openurl "$UDID" "http://127.0.0.1:8123/ok?next=/calm/" || true; sleep 10
 # 느린 기계에서는 화면 시험 도구가 켜지다 말거나(AX loaded notification) 아예 굳는다. 6분 안에 손가락이 움직이지 않으면 끊고 다시 한다.
-# 움직이기 시작한 뒤로는 30분에서 끊는다. 그래야 그때까지의 그림과 기록이라도 남는다
+# 처음부터 47분이 되면 손가락을 거둔다. 그래야 그때까지의 그림과 기록이라도 남는다
 for try in 1 2 3; do
   TEST_RUNNER_SHARE="$SHARE" TEST_RUNNER_PLAN="$PLAN" xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$UDID" -derivedDataPath dd > ../out/test.txt 2>&1 & TEST=$!
   for i in $(seq 1 36); do sleep 10; [ -s "$SHARE/hand.log" ] && break; kill -0 $TEST 2>/dev/null || break; done
   [ -s "$SHARE/hand.log" ] || kill $TEST 2>/dev/null
-  (sleep 1800; kill $TEST 2>/dev/null) & DOG=$!; wait $TEST; echo "${try}번째 끝 코드 $? $(uptime)"; kill $DOG 2>/dev/null; [ -s "$SHARE/hand.log" ] && break; sleep 20
+  (sleep $((2820 - SECONDS > 300 ? 2820 - SECONDS : 300)); kill $TEST 2>/dev/null) & DOG=$!; wait $TEST; echo "${try}번째 끝 코드 $? $(uptime)"; kill $DOG 2>/dev/null; [ -s "$SHARE/hand.log" ] && break; sleep 20
 done
 cat "$SHARE/hand.log" 2>/dev/null || tail -40 ../out/test.txt
 cp "$SHARE"/* ../out/ 2>/dev/null || true

@@ -143,7 +143,7 @@ async function press(name, done, ms = 9000) {
     if (b) await phone.path([b.slice(0, 2)], 60); else log('보이는 단추가 없음', name);
     const s = await until(done, ms);
     if (s.ok || n === 3) return s;
-    log('다시 누름', name);
+    log('다시 누름', name, JSON.stringify({ 화면: `${s.view} ${s.step}`, 시트: s.sheet, 메뉴: s.menu, 깊이: s.deep }));
   }
 }
 /** 만지지 않고 시작하기. 글쇠에만 보이는 단추라, 진짜로 톡 건드려 소리부터 연 뒤 그 단추가 하는 일을 시킨다 */
@@ -158,7 +158,19 @@ const tap = async () => { const { size: [w, h] } = await look(); await phone.pat
 /** 나와 있는 조작이 물러나기를 기다렸다가 톡 건드려 다시 부른다 */
 const peek = async () => { if ((await look()).shown) await until((s) => !s.shown, 12000); await tap(); return until((s) => s.shown, 6000); };
 const fits = (s, what) => check(!s.fit?.length, `${what}: 밖으로 나가거나 겹치거나 잘린 것이 없다`, s.fit?.length ? s.fit : s.size);
-const visible = async (name, what) => { await phone.shot(name); const [mean, spread] = light(name); check(mean > 6 && spread > 4, `${what}: 그림이 화면에 실제로 보인다`, { 밝기: mean, 고르지않음: spread }); };
+/** 가상 기기는 쪽이 다 그린 뒤에도 화면에 늦게 올린다. 보일 때까지 기다리고 얼마나 늦었는지 적는다 */
+const visible = async (name, what) => {
+  const from = Date.now();
+  for (;;) {
+    await phone.shot(name);
+    const [mean, spread] = light(name);
+    const ok = mean > 6 && spread > 4;
+    const late = Date.now() - from;
+    if (!ok && late < 25000) { await sleep(1500); continue; }
+    check(ok, `${what}: 그림이 화면에 실제로 보인다`, { 밝기: mean, 고르지않음: spread, 늦은초: +(late / 1000).toFixed(1) });
+    return;
+  }
+};
 
 /** 찍힌 그림 가운데의 밝기와 고르지 않은 정도. 앱이 「그렸다」고 해도 가상 기기의 화면은 검을 수 있다 */
 function light(name) {

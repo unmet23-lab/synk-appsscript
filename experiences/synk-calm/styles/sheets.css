@@ -77,8 +77,8 @@
 .preset-list { margin-top: 14px; }
 .preset { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--rule); }
 .preset:first-child { border-top: 0; }
-.preset-go { flex: 1; padding: 13px 0; display: grid; gap: 2px; text-align: left; }
-.preset-name { font: 600 16px/1.4 var(--kr); }
+.preset-go { flex: 1; min-width: 0; padding: 13px 0; display: grid; gap: 2px; text-align: left; }
+.preset-name { font: 600 16px/1.4 var(--kr); overflow-wrap: anywhere; }
 :where(.calm:not(.by-hand)) .preset-go:focus-visible .preset-name { font-weight: 800; }
 .preset-del { margin-right: -13px; color: var(--ink-2); }
 .preset-del svg { width: 20px; height: 20px; }

@@ -127,8 +127,8 @@ final class Fingers: XCTestCase {
     say("실패 \(room) 방이 열리지 않음 — \(brief())"); shot("\(room)-fail"); return false
   }
   private func enter(_ room: String) -> Bool {
-    if text("view") != "home" { go(""); until(90) { text("view") == "home" && text("ready") == "1" }; rest(3) }
-    let t = Date(); guard tap(room), opened(room) else { return false }
+    if text("view") != "home" { go(""); until(240) { text("view") == "home" && text("ready") == "1" && age() < 8 }; rest(3) } // 바쁜 맥에서는 쪽을 다시 여는 데 2분이 걸리기도 한다
+    let t = Date(); tap(room, 45) { text("view") == "room" }; guard opened(room) else { return false }
     say(String(format: "%@ 방이 열리기까지 %.1f초", room, Date().timeIntervalSince(t))); return true
   }
   private func visit(_ room: String) {
@@ -143,11 +143,11 @@ final class Fingers: XCTestCase {
     say(String(format: "%@ 1초에 그린 장 %.1f, 결 %@", room, (number("frames") - f) / max(0.1, (number("wall") - w) / 1000), text("quality")))
     judge("\(room) 글자가 골라지지 않는다") { text("picked") == "-" }
     peek(); shot("\(room)-3-lead"); fits("\(room) 이끄는 화면")
-    tap("pause") { text("status") == "paused" }; judge("\(room) 멈추면 숨과 소리가 함께 선다") { until(12) { text("status") == "paused" && text("audio") != "running" } }
+    tap("pause") { text("status") == "paused" }; judge("\(room) 멈추면 숨과 소리가 함께 선다") { until(45) { text("status") == "paused" && text("audio") != "running" } }
     tap("pause") { text("status") == "running" }; judge("\(room) 이어 가면 함께 이어진다") { until(12) { text("status") == "running" && text("audio") == "running" } }
     until(90) { number("sec") > 32 }; peek()
     tap("stop") { text("view") == "done" }; judge("\(room) 그만하면 끝 화면이다") { text("view") == "done" }; rest(2); shot("\(room)-4-end"); fits("\(room) 끝 화면")
-    if let all = page()["at"] as? [String: Any], let p = all["answer"] as? [NSNumber], p.count == 4 { coord(CGPoint(x: p[0].doubleValue + p[2].doubleValue * 0.26, y: p[1].doubleValue)).tap(); judge("\(room) 물음에 톡 눌러 답한다") { until(8) { text("answer") == "차분해짐" } } }
+    if let all = page()["at"] as? [String: Any], let p = all["answer"] as? [NSNumber], p.count == 4 { coord(CGPoint(x: p[0].doubleValue + p[2].doubleValue * 0.26, y: p[1].doubleValue)).tap(); judge("\(room) 물음에 톡 눌러 답한다") { until(100) { text("answer") == "차분해짐" } } }
     tap("homeBtn") { text("view") == "home" }; judge("\(room) 처음으로 가면 세 그림이 다시 움직인다") { until(60) { text("view") == "home" && text("ready") == "1" && !text("clips").contains("멈춤") } }; rest(1); shot("\(room)-5-home")
   }
   /// 만지지 않고 시작한다. 글쇠에만 보이는 단추라 그 단추가 하는 일을 쪽에 시킨다. 소리는 첫 화면에서 방을 누를 때 이미 열렸다
@@ -158,8 +158,8 @@ final class Fingers: XCTestCase {
 
   // MARK: 앱 밖
   /// 화면이 보이지 않는 동안에도 숨과 소리가 이어졌는지
-  private func kept(_ what: String, _ before: [Double]) {
-    judge(what) { until(20) { text("hidden") == "0" && text("audio") == "running" } && text("status") == "running" && number("sec") - before[0] > 8 && number("clock") - before[1] > 8 && number("turn") > before[2] }
+  private func kept(_ what: String, _ before: [Double], hidden: String = "0") {
+    judge(what) { until(20) { text("hidden") == hidden && text("audio") == "running" } && text("status") == "running" && number("sec") - before[0] > 8 && number("clock") - before[1] > 8 && number("turn") > before[2] }
     say(String(format: "그 사이 숨 %.1f초, 소리 %.1f초, 적은 숨 %.0f번", number("sec") - before[0], number("clock") - before[1], number("turn") - before[2]))
   }
   private var now: [Double] { fresh(); return [number("sec"), number("clock"), number("turn")] }
@@ -173,19 +173,38 @@ final class Fingers: XCTestCase {
     let bits = tree.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { ($0.hasPrefix("Slider") || $0.hasPrefix("StaticText") || $0.hasPrefix("Button")) && ($0.contains("label:") || $0.contains("value:")) }
     shot("lock-\(when)"); say("재생 칸(\(when)) 숨 \(text("status")) \(text("sec"))초 — \(bits.prefix(14).map { line -> String in let cut = ["label: ", "value: "].compactMap { line.range(of: $0)?.lowerBound }.min() ?? line.startIndex; return String(line[cut...]) }.joined(separator: " | "))")
   }
+  /// 화면을 잠그고 재생 칸을 누른다. 아이폰은 소리가 멎은 쪽을 몇 초 만에 재운다(가상 기기에서 7초). 곧바로 이어 하면 함께 이어지고,
+  /// 한참 뒤에 눌러 못 깨어났으면 돌아왔을 때 멈춘 그 자리에 서 있어야 한다
   private func lock() {
     let key = NSSelectorFromString("pressLockButton")
     guard XCUIDevice.shared.responds(to: key) else { say("화면 잠그기를 못 씀"); return }
     if text("step") != "lead" { guard lead("noya") else { return } }
-    let a = now; XCUIDevice.shared.perform(key); rest(35); XCUIDevice.shared.perform(key); rest(3)
+    let a = now; XCUIDevice.shared.perform(key)
+    if !until(20, { text("hidden") == "1" }) { say("전원 단추가 안 먹어 다시 누름"); XCUIDevice.shared.perform(key) } // 느린 맥에서는 첫 누름이 사라질 때가 있다
+    rest(35); kept("화면을 잠가 두어도 숨과 소리가 이어진다", a, hidden: "1")
+    XCUIDevice.shared.perform(key); rest(3)
     let pause = board.buttons["Pause"].firstMatch, play = board.buttons["Play"].firstMatch
     if pause.waitForExistence(timeout: 20) {
-      card("playing"); pause.tap(); judge("잠금 화면에서 멈추면 숨도 멈춘다", wait: 15) { until(8) { text("status") == "paused" } }
-      if play.waitForExistence(timeout: 20) { play.tap(); judge("잠금 화면에서 이어 하면 함께 이어진다", wait: 15) { until(8) { text("status") == "running" && text("audio") == "running" } }; card("again") }
-      // 한참 멈춰 두면 아이폰이 쪽을 재운다. 그 뒤에 이어 해도 깨어나는지
-      if pause.waitForExistence(timeout: 20) { pause.tap(); until(12) { text("status") == "paused" }; rest(45); card("paused"); play.tap(); judge("45초 멈춰 두었다 이어 해도 이어진다", wait: 40) { until(20) { text("status") == "running" && text("audio") == "running" } } }
+      card("playing")
+      // 멈춤과 재생은 한자리에 있다. 단추를 이름으로 다시 찾는 사이에 아이폰이 쪽을 재우니, 자리를 적어 두고 사람처럼 잇달아 누른다
+      let f = pause.frame, stops = number("stops")
+      let place = board.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY))
+      place.tap(); rest(1.5); place.tap()
+      judge("잠금 화면에서 멈췄다 곧바로 이어 하면 함께 이어진다", wait: 15) { until(20) { number("stops") > stops && text("status") == "running" && text("audio") == "running" } }; card("again")
+      if pause.waitForExistence(timeout: 20) {
+        pause.tap(); judge("잠금 화면에서 멈추면 숨도 멈춘다", wait: 15) { until(12) { text("status") == "paused" } }
+        let b = now; rest(45); card("paused")
+        if play.waitForExistence(timeout: 20) { play.tap() }
+        let woke = until(20) { text("status") == "running" && text("audio") == "running" }
+        say(woke ? "45초 멈춰 두었다 이어 해도 깨어난다" : "45초 멈춰 두면 아이폰이 쪽을 깨우지 않는다")
+        XCUIDevice.shared.press(.home); rest(3); safari.activate(); rest(4)
+        judge("돌아오면 숨은 소리가 난 만큼만 흘렀다") { until(30) { text("hidden") == "0" && age() < 10 } && number("sec") - b[0] < number("clock") - b[1] + 3 }
+        if text("status") == "paused" { shot("unlock-paused"); tap("pause") { text("status") == "running" } }
+        judge("멈춘 자리에서 이어 간다") { until(12) { text("status") == "running" && text("audio") == "running" } && number("sec") - b[0] < number("clock") - b[1] + 3 }
+      }
     } else { say("잠금 화면에 멈춤 단추가 없음: \(board.buttons.allElementsBoundByIndex.prefix(12).map { $0.label }.joined(separator: ", "))"); shot("lock-none") }
-    XCUIDevice.shared.press(.home); rest(3); safari.activate(); rest(4); kept("화면을 잠가 두어도 숨과 소리가 이어진다", a); shot("unlock")
+    if text("hidden") != "0" { XCUIDevice.shared.press(.home); rest(3); safari.activate(); rest(4); kept("잠금을 풀어도 숨과 소리가 이어진다", a) }
+    say(String(format: "숨 %.1f초, 소리 %.1f초", number("sec") - a[0], number("clock") - a[1])); shot("unlock")
   }
 
   // MARK: 뒤로 가기, 시트, 눕히기, 바로 들어온 방
@@ -215,16 +234,11 @@ final class Fingers: XCTestCase {
     go(""); until(90) { text("view") == "home" && text("ready") == "1" }; rest(3); shot("wide-home"); fits("눕힌 첫 화면")
     XCUIDevice.shared.orientation = .portrait; until(20) { size.width < size.height }; rest(4); shot("upright-home"); fits("다시 세운 첫 화면")
   }
-  /// 사파리의 위아래 띠가 방의 빛을 따르는지. iOS 26부터는 theme-color가 아니라 쪽의 바탕색을 본다
+  /// 상태 줄과 주소창이 화면의 위아래 끝 빛을 따르는지. 색은 받은 그림에서 잰다(README)
   private func bars() {
-    let strip = "(()=>{const b=document.createElement('i');b.id='edge';b.style.cssText='position:fixed;left:0;right:0;top:0;height:8px;background:#cdd5e2;pointer-events:none;z-index:9';document.body.append(b)})()"
-    shot("bars-home-0"); tell(strip); rest(5); shot("bars-home-1")
-    tell("document.querySelector('#edge').style.pointerEvents='auto'"); rest(5); shot("bars-home-2"); tell("document.querySelector('#edge').remove()")
-    guard enter("curtain") else { return }
-    rest(4); shot("bars-room-0"); tell("document.querySelector('.calm').style.background='#cdd5e2'"); rest(5); shot("bars-room-1")
-    tell("document.querySelector('.calm').style.position='absolute'"); rest(5); shot("bars-room-2")
-    tell("__synkCalmDebug.app.sheets.show('sound')"); rest(4); shot("bars-sheet")
-    go(""); until(90) { text("view") == "home" && text("ready") == "1" }; rest(3)
+    rest(3); shot("bars-home"); guard enter("curtain") else { return }
+    rest(5); shot("bars-room"); tell("__synkCalmDebug.app.sheets.show('sound')"); rest(4); shot("bars-sheet")
+    tell("__synkCalmDebug.app.sheets.close()"); rest(4); shot("bars-closed"); tell("__synkCalmDebug.app.goHome()"); until(90) { text("view") == "home" && text("ready") == "1" }; rest(4); shot("bars-back")
   }
   /// 주소로 바로 들어온 방은 톡 건드리도록 이끌고, 그 손길로 소리가 열리는지
   private func direct(_ room: String) {

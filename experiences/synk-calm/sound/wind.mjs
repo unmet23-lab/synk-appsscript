@@ -56,14 +56,20 @@ export class WindSound extends Parts {
     this.rubV.connect(this.rubP);
     this.rubP.connect(this.out);
 
-    this.ready = prepare().then((b) => {
-      if (this.over) return;
-      this.loop(b, this.lowF, { rate: 0.74, at: 3.1 });
-      this.loop(b, this.airF, { rate: 0.96, at: 8.6 });
-      this.loop(b, bright, { rate: 1.12, at: 13.2 });
-      this.loop(b, this.rubF.input, { rate: 1.3, at: 5.5 });
-      this.wind.gain.setTargetAtTime(0.52, this.now, 0.3);
-    });
+    this.bright = bright;
+    this.ready = prepare().then(() => this.fill());
+  }
+
+  /** 받아 둔 녹음을 방에 잇는다. 방이 열릴 때 받지 못했어도 숨이 흐르는 사이에 받아지면 그때 이어진다 */
+  fill() {
+    const b = prepare.got;
+    if (this.full || this.over || !b) return;
+    this.full = true;
+    this.loop(b, this.lowF, { rate: 0.74, at: 3.1 });
+    this.loop(b, this.airF, { rate: 0.96, at: 8.6 });
+    this.loop(b, this.bright, { rate: 1.12, at: 13.2 });
+    this.loop(b, this.rubF.input, { rate: 1.3, at: 5.5 });
+    this.wind.gain.setTargetAtTime(0.52, this.now, 0.3);
   }
 
   /**
@@ -71,6 +77,7 @@ export class WindSound extends Parts {
    * 들숨은 바람이 다가오며 밝아지고, 날숨은 멀어지며 잎을 쓸고 간다
    */
   breath({ rising, amount, flow, level = 1 }, when = 0) {
+    this.fill();
     const t = this.now + when;
     this.low.gain.setTargetAtTime(level * (0.1 + flow * (rising ? 0.7 : 0.52)), t, 0.28);
     this.air.gain.setTargetAtTime(level * (0.05 + flow * (rising ? 0.62 : 0.5)), t, 0.28);

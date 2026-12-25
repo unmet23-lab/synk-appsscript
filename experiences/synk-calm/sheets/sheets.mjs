@@ -40,9 +40,12 @@ export function mountSheets(app) {
 
   const api = {
     get open() { return open; },
+    get low() { return low.matches; },
     show, close,
-    refreshRecords() { if (open === 'records') records.render(); },
-    sync(state) { if (open === 'sound') sound.sync(state); },
+    sync(state) {
+      if (open === 'sound') sound.sync(state);
+      if (open === 'records' && state.lastResult) records.render(); // 기록을 펴 둔 사이에 숨이 끝났다
+    },
     syncExpanded() {
       for (const btn of root.querySelectorAll('[data-open-sheet][aria-expanded]')) btn.setAttribute('aria-expanded', String(btn.dataset.openSheet === open));
     },

@@ -4,42 +4,60 @@ import { pluckWave } from './pluck.mjs';
 
 const RATE = 32000;
 const KEEP = 48; // 조율 두 벌. 넷을 다 쥐고 있으면 휴대폰의 자리를 많이 먹는다
-const kept = new Map();
-const asked = new Set();
+const kept = new Map(); // 지어 둔 음. 뒤에 있는 것이 요즘 쓴 것이다
 
 // 같은 줄도 뜯는 자리가 조금만 달라지면 소리가 달라진다. 줄마다 둘씩 지어 번갈아 쓴다
 const keyOf = (f, turn) => f.toFixed(2) + turn;
 const recipe = (f, i, turn) => [RATE, f, { secs: 5.2 - i * 0.16, seed: 11 + i * 7 + turn * 101, kind: { spot: turn ? 0.142 : 0.108 } }];
 
-function keep(key, wave) {
-  const b = new AudioBuffer({ length: wave.length, sampleRate: RATE });
-  b.copyToChannel(wave, 0);
+function put(key, b) {
   kept.delete(key);
   kept.set(key, b);
   while (kept.size > KEEP) kept.delete(kept.keys().next().value);
   return b;
 }
-
-// 음 하나를 짓는 데 몇십 분의 1초가 걸린다. 화면이 멈칫하지 않게 다른 일꾼에게 맡기고, 못 맡기는 기기에서는 틈틈이 짓는다
-let helper;
-function builder() {
-  if (helper !== undefined) return helper;
-  try {
-    helper = new Worker(new URL('./pluck-worker.mjs', import.meta.url), { type: 'module' });
-    helper.onmessage = ({ data: { key, wave } }) => { asked.delete(key); if (!kept.has(key)) keep(key, wave); };
-    helper.onerror = () => { helper = null; asked.clear(); };
-  } catch (_) { helper = null; }
-  return helper;
+function keep(key, wave) {
+  const b = new AudioBuffer({ length: wave.length, sampleRate: RATE });
+  b.copyToChannel(wave, 0);
+  return put(key, b);
 }
 
+// 음 하나를 짓는 데 몇십 분의 1초가 걸린다. 화면이 멈칫하지 않게 다른 일꾼에게 맡기고, 못 맡기는 기기에서는 틈틈이 짓는다
+let asked = new Map(); // 짓고 있는 음
+let helper = null;
+let alone = false; // 일꾼을 부를 수 없는 기기
+const done = (key, wave) => { asked.delete(key); if (!kept.has(key)) keep(key, wave); };
+function dismiss() {
+  helper?.terminate();
+  helper = null;
+}
+function build() {
+  const jobs = [...asked];
+  if (!alone) {
+    try {
+      helper = new Worker(new URL('./pluck-worker.mjs', import.meta.url), { type: 'module' });
+      helper.onmessage = ({ data: { key, wave } }) => { done(key, wave); if (!asked.size) dismiss(); };
+      helper.onerror = () => { alone = true; dismiss(); build(); };
+      for (const [key, job] of jobs) helper.postMessage({ key, job });
+      return;
+    } catch (_) { alone = true; }
+  }
+  jobs.forEach(([key, job], n) => setTimeout(() => { if (asked.get(key) === job) done(key, pluckWave(...job)); }, 30 + n * 70));
+}
+
+/** 조율 하나의 음을 미리 짓는다. 다른 조율로 넘어갔으면 앞에 짓던 것은 그만둔다 */
 export function prepare(notes) {
-  const jobs = [0, 1].flatMap((turn) => notes.map((f, i) => ({ key: keyOf(f, turn), job: recipe(f, i, turn) }))).filter(({ key }) => !kept.has(key) && !asked.has(key));
-  const worker = builder();
-  jobs.forEach(({ key, job }, n) => {
-    asked.add(key);
-    if (worker) worker.postMessage({ key, job });
-    else setTimeout(() => { asked.delete(key); if (!kept.has(key)) keep(key, pluckWave(...job)); }, 30 + n * 70);
-  });
+  const jobs = new Map();
+  for (const turn of [0, 1]) {
+    notes.forEach((f, i) => {
+      const key = keyOf(f, turn);
+      if (kept.has(key)) put(key, kept.get(key)); else jobs.set(key, asked.get(key) ?? recipe(f, i, turn));
+    });
+  }
+  if ([...jobs.keys()].every((key) => asked.has(key))) return; // 다 지었거나 이미 짓고 있다
+  dismiss();
+  asked = jobs;
+  build();
 }
 
 /** 마루가 있는 조용한 방 */

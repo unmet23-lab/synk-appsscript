@@ -14,6 +14,7 @@ export const SESSION_STATUS = Object.freeze({
 
 export const MIN_DURATION_SEC = 60;
 export const MAX_DURATION_SEC = 7200;
+const FROZEN_MS = 2000; // 소리의 시계가 한 번에 이만큼 넘게 뒤처졌으면 쪽이 얼어 있던 것이다
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -23,6 +24,7 @@ export function createSessionEngine({
   soundEngine = null,
   storage = null,
   now = () => globalThis.performance?.now?.() ?? Date.now(),
+  byEar = false, // 소리의 시계와 견줘 쪽이 얼어 있던 시간을 가려낸다. 시계를 손으로 돌리는 시험에서는 끈다
   initialProtocolId = DEFAULT_PROTOCOL_ID,
 } = {}) {
   let protocol = getProtocol(initialProtocolId) || PROTOCOLS[0];
@@ -45,7 +47,25 @@ export function createSessionEngine({
 
   let mix = sanitizeMix(call(storage, 'getMix'));
 
-  const clock = () => base + (status === SESSION_STATUS.RUNNING ? (now() - since) / 1000 : 0);
+  /**
+   * 들리는 숨은 소리가 난 만큼만 흐른다. 소리를 끄고 눈으로 쉬는 숨은 벽시계대로 흐른다.
+   * 휴대폰은 소리가 멎은 쪽을 통째로 얼린다. 잠금 화면에서 멈춘 지 몇 초 만에 얼고, 그 뒤에 누른 재생은 숨만 다시 흐르게 한 채 함께 언다.
+   * 얼어 있던 동안에도 벽시계는 흘러, 그대로 세면 돌아왔을 때 숨이 몇 분 앞으로 뛴다. 통화가 소리를 막고 있을 때 이어 해도 마찬가지다
+   */
+  let last = null; // 지난번에 본 벽시계와 소리
+  let lost = 0; // 소리가 서 있던 시간을 모두 더한 것
+  const time = () => {
+    const wall = now();
+    const ear = soundEngine?.heard ?? null;
+    if (last && ear) {
+      const gone = wall - last.wall;
+      const behind = byEar ? gone - (ear.at - last.at) * 1000 : 0;
+      if (!last.on) lost += gone; else if (behind > FROZEN_MS) lost += behind;
+    }
+    last = ear && { ...ear, wall };
+    return wall - lost;
+  };
+  const clock = () => base + (status === SESSION_STATUS.RUNNING ? (time() - since) / 1000 : 0);
   /** 이끄는 숨은 마지막 날숨이 끝나는 때에 닫는다. 고른 길이와 몇 초 다르다 */
   const total = () => course?.total ?? durationSec;
 
@@ -101,9 +121,11 @@ export function createSessionEngine({
       last: span(to),
       dominantLayer: dominantLayerOf(mix.layers),
     };
+    const entry = call(storage, 'recordSession', result);
     lastResult = {
       ...result,
-      recorded: Boolean(call(storage, 'recordSession', result)),
+      id: entry?.id ?? null,
+      recorded: Boolean(entry),
       rating: null,
       firstBreath: { inn: from.inn, out: from.out },
       lastBreath: { inn: to.inn, out: to.out },
@@ -148,9 +170,9 @@ export function createSessionEngine({
       room = where;
       lastResult = null;
       base = -Math.max(0, wait);
-      since = now();
       status = SESSION_STATUS.RUNNING;
       call(soundEngine, 'start', protocol, mix);
+      since = time();
       return emit();
     },
 
@@ -164,9 +186,9 @@ export function createSessionEngine({
 
     resume() {
       if (status !== SESSION_STATUS.PAUSED) return snapshot();
-      since = now();
       status = SESSION_STATUS.RUNNING;
       call(soundEngine, 'resume');
+      since = time();
       return emit();
     },
 
@@ -211,7 +233,7 @@ export function createSessionEngine({
     /** 끝 화면에서 고른 답. 기록된 숨에만 붙는다 */
     rateLastSession(rating) {
       if (!lastResult?.recorded || !isNum(rating) || rating < 1 || rating > 5) return snapshot();
-      call(storage, 'updateLastSessionRating', rating);
+      call(storage, 'rateSession', lastResult.id, rating);
       lastResult = { ...lastResult, rating: Math.round(rating) };
       return emit();
     },
