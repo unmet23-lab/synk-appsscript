@@ -38,12 +38,12 @@ export const POSTS = Object.freeze([
     id: 'topik-mn-2027', channel: 'topik', status: 'official',
     title: L('2027년 몽골 TOPIK PBT(종이 시험), 첫 접수는 1월 18일부터 22일까지예요', '2027 paper-based TOPIK (PBT) in Mongolia: first registration is January 18–22'),
     points: [
-      L('2027년 몽골에서 보는 TOPIK PBT(종이 시험) 일정이에요. 모두 네 번 열려요. 접수 기간은 회차마다 닷새이고, 한국에서 보는 시험의 접수일과 달라요. 접수는 몽골 시행처인 topik.mn에서 해요.',
-        'In 2027 the paper-based TOPIK (PBT) is held four times in Mongolia. Each registration period lasts five days and differs from the dates for tests in Korea. You register through the local organizer, topik.mn.'),
-      L('제111회는 1월 18일부터 22일까지 접수해 4월 11일 일요일에 시험을 보고, 성적은 5월 31일에 발표돼요. 제112회는 2월 15일부터 19일까지 접수해 5월 16일 일요일에 시험을 보고, 성적은 6월 24일에 발표돼요.',
-        'Round 111: register January 18 to 22, test on Sunday, April 11, results on May 31. Round 112: register February 15 to 19, test on Sunday, May 16, results on June 24.'),
-      L('제114회는 6월 28일부터 7월 2일까지 접수해 10월 17일 일요일에 시험을 보고, 성적은 12월 9일에 발표돼요. 제115회는 8월 16일부터 20일까지 접수해 11월 14일 일요일에 시험을 보고, 성적은 12월 23일에 발표돼요.',
-        'Round 114: register June 28 to July 2, test on Sunday, October 17, results on December 9. Round 115: register August 16 to 20, test on Sunday, November 14, results on December 23.')
+      L('2027년 몽골에서 보는 TOPIK PBT(종이 시험) 일정이에요. 모두 네 번 열려요. 접수 기간은 회차마다 닷새이고, 한국에서 보는 시험의 접수일과 달라요. 어디서 접수하는지도 나라마다 달라서, 몽골에서는 시행처인 topik.mn에서 해요.',
+        'In 2027 the paper-based TOPIK (PBT) is held four times in Mongolia. Each registration period lasts five days and differs from the dates for tests in Korea. Where you register also depends on the country: in Mongolia, it is the local organizer, topik.mn.'),
+      L('TOPIK 제111회는 1월 18일부터 22일까지 접수하고 4월 11일에 시험을 봐요. 제112회는 2월 15일부터 19일까지 접수하고 5월 16일에 봐요. 제114회는 6월 28일부터 7월 2일까지 접수하고 10월 17일에 봐요. 제115회는 8월 16일부터 20일까지 접수하고 11월 14일에 봐요. 시험 날짜는 모두 일요일이에요.',
+        'TOPIK round 111: register January 18 to 22, test on April 11. Round 112: register February 15 to 19, test on May 16. Round 114: register June 28 to July 2, test on October 17. Round 115: register August 16 to 20, test on November 14. All test days are Sundays.'),
+      L('TOPIK 성적 발표일도 정해졌어요. 1월에 접수하는 제111회는 5월 31일, 2월에 접수하는 제112회는 6월 24일, 6월에 접수하는 제114회는 12월 9일, 8월에 접수하는 제115회는 12월 23일에 시험 결과가 나와요. 원서에 쓸 성적이면 원서 마감까지 결과가 나오는 회차를 고르세요.',
+        'TOPIK results come out on May 31 for round 111 (register in January), June 24 for round 112 (February), December 9 for round 114 (June) and December 23 for round 115 (August). If you need the score for an application, choose a round whose results come out before the application deadline.')
     ],
     note: L('불가피한 사정이 생기면 일정이 바뀔 수 있으니 접수하기 전에 topik.mn에서 다시 확인하세요. 제110회와 제113회는 몽골 일정에 없어요. 문의 전화는 +976 7755-0855이고 월요일부터 금요일까지 받아요(접수 기간에는 09:00~17:00, 다른 때는 11:00~17:00).',
       'The schedule may change if something unavoidable happens, so check topik.mn again before you register. Rounds 110 and 113 are not on the Mongolia schedule. For questions, call +976 7755-0855, Monday to Friday (09:00–17:00 during registration, 11:00–17:00 at other times).'),
@@ -150,14 +150,14 @@ export const POSTS = Object.freeze([
     title: L('2027년 1월 4일부터 비자센터(KVAC) 온라인 예약이 열리고, 비자 결과는 이메일로 알려 줘요', 'From January 4, 2027, the visa center (KVAC) opens online booking and emails visa result notices'),
     points: [
       L('2027년 1월 4일부터 한국비자신청센터(KVAC) 방문 예약을 온라인으로 할 수 있어요. 2027년에 KVAC에 낸 신청은 비자 심사 결과가 나오면 온라인 예약 때 적은 이메일로 알려 줘요. 자주 확인하는 이메일을 정확하게 적으세요.',
-        'From January 4, 2027 you can book an appointment at the Korea Visa Application Center (KVAC) online. For applications filed at KVAC in 2027, KVAC emails you when the visa result is out, using the address you gave when booking online. Enter an address you check often, and type it correctly.'),
-      L('결과는 비자포털(visa.go.kr)에서 직접 조회할 수도 있지만, 이제 회원가입을 해야 해요. 1월 4일부터는 KVAC에 직접 가서 낸 신청에 결과를 인쇄한 종이를 더 주지 않아요. 종이가 필요하면 KVAC의 출력 서비스를 이용하세요.',
-        'You can also check the result yourself on the Korea Visa Portal (visa.go.kr), but you now need an account. From January 4, KVAC no longer gives a printed result for applications filed in person. If you need a paper copy, use KVAC’s printing service.'),
-      L('한국 비자는 2027년 1월 1일부터 모두 KVAC에서 접수해요. 다른 사람에게 맡기려면 KVAC나 대사관에 등록한 업체인지 먼저 확인하세요. F 계열 비자와 사증발급인정서로 신청하는 비자는 업체에 맡길 수 없고, 1월 4일부터 반드시 KVAC에 내야 해요.',
-        'From January 1, 2027, Korean visas are filed only at KVAC. Before hiring anyone, check that it is an agency registered with KVAC or the embassy. F-series visas and visas applied for with a visa issuance certificate cannot go through an agency: from January 4 you must file them at KVAC.')
+        'From January 4, 2027 you can book an appointment to visit the Korea Visa Application Center (KVAC) online. For applications filed at KVAC in 2027, KVAC emails you when the visa result is out, using the address you gave when booking online. Enter an address you check often, and type it correctly.'),
+      L('KVAC 안내로는 유학(D-2)과 어학연수(D-4-1) 비자의 심사 기간이 20일이고, 심사가 끝나면 결과가 나와요. 결과는 비자포털(visa.go.kr)에서 직접 조회할 수도 있지만, 이제 회원가입을 해야 해요. 1월 4일부터는 KVAC에 직접 가서 낸 신청에 결과를 인쇄한 종이를 더 주지 않아요. 종이가 필요하면 KVAC의 출력 서비스를 이용하세요.',
+        'KVAC lists a 20-day processing period for D-2 and D-4-1 visas. You can also check the result yourself on the Korea Visa Portal (visa.go.kr), but you now need an account. From January 4, KVAC no longer gives a printed result for applications filed in person; use its printing service if you need one.'),
+      L('한국 비자를 어디서 어떤 방법으로 신청하는지도 달라져요. 2027년 1월 1일부터 모두 KVAC에서 접수해요. 다른 사람에게 맡기려면 KVAC나 대사관에 등록한 업체인지 먼저 확인하세요. F 계열 비자와 사증발급인정서로 신청하는 비자는 업체에 맡길 수 없고, 1월 4일부터 반드시 KVAC에 내야 해요.',
+        'From January 1, 2027, you apply for a Korean visa only at KVAC. Before hiring anyone, check that it is an agency registered with KVAC or the embassy. F-series visas and visas applied for with a visa issuance certificate cannot go through an agency: from January 4 you must file them at KVAC.')
     ],
-    note: L('직접 낼 때 서비스 수수료는 창구에서 서류를 내면서 KVAC 공식 계좌로 이체해요. 미리 보내지 않아도 돼요. 영수증을 받지 못했으면 달라고 하고, KVAC를 나가기 전에 금액과 적힌 내용이 맞는지 확인하세요. 비자포털은 2026년 12월 22일에, 개인회원은 12월 말쯤부터 가입할 수 있을 예정이라고 알렸어요. 그전에 진행 상황이나 비자 발급확인서가 필요하면 KVAC 전화 7766-8888이나 이메일 kvacmninfo@iom.int로 물어보세요.',
-      'When you file in person, you pay the service fee by transfer to KVAC’s official account as you hand in your documents at the counter. There is no need to pay in advance. Ask for a receipt if you do not get one, and check the amount and details before you leave KVAC. On December 22, 2026 the Korea Visa Portal said individuals should be able to sign up from around the end of December. If you need your application status or visa grant notice before then, call KVAC at 7766-8888 or email kvacmninfo@iom.int.'),
+    note: L('직접 낼 때 서비스 수수료는 창구에서 서류를 내면서 KVAC 공식 계좌로 이체해요. 미리 보내지 않아도 돼요. 영수증을 받지 못했으면 달라고 하고, KVAC를 나가기 전에 금액과 적힌 내용이 맞는지 확인하세요. 비자포털은 2026년 12월 22일에, 개인회원은 12월 말쯤부터 가입할 수 있을 예정이라고 알렸어요. 그전에 진행 상황이나 비자 발급확인서가 필요하면 비자센터(KVAC)에 물어보세요. 전화번호는 7766-8888, 이메일은 kvacmninfo@iom.int예요.',
+      'When you file in person, you pay the service fee by transfer to KVAC’s official account as you hand in your documents at the counter. There is no need to pay in advance. Ask for a receipt if you do not get one, and check the amount and details before you leave KVAC. On December 22, 2026 the Korea Visa Portal said individuals should be able to sign up from around the end of December. If you need your application status or visa grant notice before then, contact KVAC: phone number 7766-8888, email kvacmninfo@iom.int.'),
     source: { title: L('KVAC 몽골 「주요 공지사항」', 'KVAC Mongolia: Important Notices'), url: 'https://www.visaforkorea.mn/important-notices' },
     checkedAt: '2026-12-25', postedAt: '2026-12-25', dates: [],
     forYou: null, action: { label: L('KVAC 공식 누리집', 'KVAC official site'), url: 'https://www.visaforkorea.mn/' }
@@ -167,15 +167,15 @@ export const POSTS = Object.freeze([
     id: 'visa-hikorea-visit-2026', channel: 'visa', status: 'official',
     title: L('외국인등록을 아직 안 했다면, 지금은 하이코리아 예약 없이 출입국관서에 가면 돼요', 'Not registered as a foreign resident yet? For now, go to the immigration office without a HiKorea booking'),
     points: [
-      L('하이코리아는 2026년 12월 24일에, 외국인등록을 하지 않은 외국인의 방문예약을 잠시 멈춘다고 알렸어요. 한국에 막 도착해 외국인등록을 해야 하는 유학생도 여기에 들어가요. 이렇게 예약이 막힌 사람은 예약 없이 내가 사는 곳을 맡는 출입국관서(흔히 출입국관리사무소라고 해요)에 가서 신청하면 돼요. 다시 여는 날은 하이코리아가 따로 알릴 예정이에요.',
-        'On December 24, 2026, HiKorea said visit bookings are paused for foreign nationals who have not completed residence registration, including newly arrived students. If this applies to you, go to the immigration office for your area without a booking. HiKorea will announce when bookings reopen.'),
-      L('이미 해 둔 예약은 그대로 유효하니 예약한 날에 가면 돼요. 외국인등록을 마친 사람은 하이코리아에 회원가입을 해야 방문예약을 할 수 있어요. 가입하지 않고 해 둔 예약을 확인하거나 취소하려면, 회원가입을 한 뒤 하이코리아 질의응답(Q&A) 게시판에 신청하세요.',
-        'A booking you already have is still valid, so go on the booked day. If you have completed residence registration, sign up as a HiKorea member before booking a visit. To check or cancel a booking you made without signing up, sign up first and then post a request on HiKorea’s Q&A board.'),
-      L('체류만료일 조회, 외국인등록증 유효확인, 전자민원 허가서 발급확인 같은 일부 조회는 2026년 12월 31일까지 점검으로 쓸 수 없어요. 급하게 확인할 일이 있으면 외국인종합안내센터 1345에 물어보세요. 몽골어 상담은 평일 오전 9시부터 오후 6시까지예요. 공휴일은 쉬고, 통화료가 들어요.',
+      L('하이코리아는 2026년 12월 24일에, 외국인등록을 하지 않은 외국인의 방문예약을 잠시 멈춘다고 알렸어요. 한국에 막 도착해 외국인등록증을 신청해야 하는 유학생도 여기에 들어가요. 이렇게 예약이 막힌 사람은 예약 없이 내가 사는 곳을 맡는 출입국관서(흔히 출입국관리사무소라고 해요)에 가서 신청하면 돼요. 다시 여는 날은 하이코리아가 따로 알릴 예정이에요.',
+        'On December 24, 2026, HiKorea said visit bookings (appointments, reservations) are paused for anyone who has not registered for a residence card, including new students. If this is you, apply at the immigration office for your area without an appointment. HiKorea will say when bookings reopen.'),
+      L('외국인등록증 신청 기한은 입국한 날부터 90일까지예요. 한국에 90일 넘게 머물 유학생은 꼭 그 안에 해야 해요. 이미 해 둔 예약은 그대로 유효하니 예약한 날에 가면 돼요. 외국인등록을 마친 사람은 하이코리아에 회원가입을 해야 방문예약을 할 수 있어요.',
+        'If you will stay more than 90 days, the deadline to complete residence registration and apply for your residence card is 90 days from arrival. A booking you already have is still valid, so go on the booked day. If you have already registered, sign up as a HiKorea member before booking a visit.'),
+      L('체류기간이 끝나는 날(체류만료일) 조회, 외국인등록증 유효확인, 전자민원 허가서 발급확인 같은 일부 조회는 2026년 12월 31일까지 점검으로 쓸 수 없어요. 급하게 확인할 일이 있으면 외국인종합안내센터 1345에 물어보세요. 몽골어 상담은 평일 오전 9시부터 오후 6시까지예요. 공휴일은 쉬고, 통화료가 들어요.',
         'Some look-ups are down until December 31, 2026, such as your stay expiry date, residence card validity and permits issued online. If it is urgent, call the Immigration Contact Center at 1345. Mongolian support runs 9:00 to 18:00 on weekdays, except public holidays. Call charges apply.')
     ],
-    note: L('내가 사는 곳을 맡는 출입국관서는 아래 단추를 눌러 찾을 수 있어요. 한국에 90일 넘게 머물 유학생은 입국한 날부터 90일 안에 외국인등록을 해야 해요(출입국관리법 제31조).',
-      'Use the button below to find the immigration office for your area. Students staying in Korea for more than 90 days must register within 90 days of arrival (Immigration Act, Article 31).'),
+    note: L('외국인등록증을 어디서 신청하는지 모르면, 아래 단추를 눌러 내가 사는 곳을 맡는 출입국관서를 찾으세요. 90일 기한은 출입국관리법 제31조에 있어요. 회원가입을 하지 않고 해 둔 예약을 확인하거나 취소하려면, 가입한 뒤 하이코리아 질의응답(Q&A) 게시판에 신청하세요.',
+      'If you do not know where to apply for your residence card (also called the alien registration card, ARC), use the button below to find the immigration office for your area. The 90-day deadline is in the Immigration Act, Article 31. To check or cancel a booking you made without signing up, sign up first and then post a request on HiKorea’s Q&A board.'),
     source: { title: L('하이코리아 「단기체류자 방문예약 서비스 이용 제한 안내」(2026-12-24)', 'HiKorea: Limits on visit bookings for short-term visitors (2026-12-24)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=2048&page=1' },
     checkedAt: '2026-12-25', postedAt: '2026-12-25', dates: [],
     forYou: null, action: { label: L('관할 출입국관서 찾기', 'Find your immigration office'), url: 'https://www.hikorea.go.kr/gvrnsrch/GvrnSrchPageR.pt' }
@@ -214,13 +214,13 @@ export const POSTS = Object.freeze([
     title: L('2027 GKS 학부 대학 전형 2차 결과가 나왔어요', 'The 2027 GKS Undergraduate University Track Round 2 results are out'),
     points: [
       L('한국 시간 2026년 12월 24일 게시된 Study in Korea 공지의 첫 번째 첨부 명단에서 본인 이름을 찾아 2차 합격 여부를 확인해 주세요. 합격자는 두 번째 첨부 안내문도 꼭 읽어야 해요.', 'Please check whether you passed Round 2 by finding your name in the first attached list of the Study in Korea notice posted on December 24, 2026 Korea time. Successful applicants must also read the second attached guide.'),
-      L('지원한 뒤에 TOPIK 5급이나 6급을 땄거나, 유효한 5급이나 6급이 있는데 아직 알리지 않았다면 한국 시간 2026년 12월 29일까지 성적증명서를 PDF로 만들어 이메일(gksselection@korea.kr)로 내세요. 유효한 5급이나 6급이면 한국어연수 1년을 면제받아요. 이미 낸 급수가 그대로면 다시 내지 않아도 돼요.', 'If you earned TOPIK level 5 or 6 after applying, or hold a valid one you have not reported, email the certificate as a PDF to gksselection@korea.kr by December 29, 2026 (KST). Level 5 or 6 exempts you from the one-year Korean program. If your reported level is unchanged, do not resend it.'),
-      L('졸업예정증명서나 임시 졸업증명서로 지원했다면 한국 시간 2026년 12월 31일까지 정식 졸업증명서(또는 졸업장)와 최종 성적증명서를 국립국제교육원에 내야 해요. 서류는 아포스티유나 영사 확인을 받아야 하고, 한국어나 영어가 아니면 인증 번역문을 붙여요.', 'If you applied with an expected or provisional graduation certificate, send your official graduation certificate or diploma and final transcript to NIIED by December 31, 2026 (KST). They must be apostilled or consular-confirmed, with a certified translation if not in Korean or English.')
+      L('2차 합격자 가운데 지원한 뒤에 TOPIK 5급이나 6급을 땄거나, 유효한 5급이나 6급이 있는데 아직 알리지 않은 사람은 한국 시간 2026년 12월 29일까지 성적증명서를 PDF로 만들어 이메일(gksselection@korea.kr)로 내세요. 유효한 5급이나 6급이면 한국어연수 1년을 면제받아요. 이미 낸 급수가 그대로면 다시 내지 않아도 돼요.', 'If you passed Round 2 and earned TOPIK level 5 or 6 after applying, or hold a valid one you have not reported, email the PDF certificate to gksselection@korea.kr by December 29, 2026 (KST). It exempts you from the one-year Korean program. If your reported level is unchanged, do not resend it.'),
+      L('2차 합격자 가운데 졸업예정증명서나 임시 졸업증명서로 지원한 사람은 한국 시간 2026년 12월 31일까지 정식 졸업증명서(또는 졸업장)와 최종 성적증명서를 국립국제교육원에 내야 해요. 서류는 아포스티유나 영사 확인을 받아야 하고, 한국어나 영어가 아니면 인증 번역문을 붙여요.', 'If you passed Round 2 with an expected or provisional graduation certificate, send the official certificate or diploma and final transcript to NIIED by December 31, 2026 (KST), apostilled or consular-confirmed, with a certified translation if not in Korean or English.')
     ],
     note: L('2차 합격은 최종 선발 전 단계예요. 최종 결과는 2027년 1월 7일에 Study in Korea 누리집에서 발표할 예정이에요.', 'Passing Round 2 is a step before final selection. Final results are planned for January 7, 2027 on the Study in Korea website.'),
     source: { title: L('국립국제교육원 Study in Korea 2027 GKS 학부 대학 전형 2차 결과 공지', 'NIIED Study in Korea 2027 GKS Undergraduate University Track Round 2 Results Notice'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4552&bbsId=BBSMSTR_000000000461&boardSort=3' },
     checkedAt: '2026-12-25', postedAt: '2026-12-24',
-    dates: [{ id: 'gks-2027-u-university-topik', kind: 'deadline', start: '2026-12-29', label: L('GKS 학부 대학 전형 TOPIK 5급, 6급 증명서 제출 마감', 'GKS undergraduate university track: TOPIK level 5 or 6 certificate due') }, { id: 'gks-2027-u-university-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 대학 전형 졸업 서류 제출 마감', 'GKS Undergraduate University Track Graduation Document Submission Deadline') }],
+    dates: [{ id: 'gks-2027-u-university-topik', kind: 'deadline', start: '2026-12-29', label: L('GKS 학부 대학 전형 TOPIK 5급, 6급 성적증명서 제출 마감', 'GKS undergraduate university track: TOPIK level 5 or 6 certificate due') }, { id: 'gks-2027-u-university-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 대학 전형 졸업 서류 제출 마감', 'GKS undergraduate university track: graduation documents due') }],
     forYou: null, action: { label: L('결과 공지 보기', 'View Results Notice'), url: 'https://www.studyinkorea.go.kr/ko/notice/scholarshipsRead.do?nttId=4552&bbsId=BBSMSTR_000000000461&boardSort=3' }
   },
   // 2026-12-02 자료 회차: Study in Korea 장학금 공지 본문과 첨부 안내문(PDF, 2026-12-02 자)에서 직접 읽었다.
@@ -240,9 +240,9 @@ export const POSTS = Object.freeze([
     checkedAt: '2026-12-25', postedAt: '2026-12-02',
     dates: [
       { id: 'gks-2027-u-round3-result', kind: 'result', start: '2026-12-24', label: L('GKS 학부 대사관 전형 3차 결과 확인', 'GKS Undergraduate Embassy Track Round 3 Result Check') },
-      { id: 'gks-2027-u-topik-cert', kind: 'deadline', start: '2026-12-24', label: L('GKS 학부 TOPIK 5 · 6급 성적증명서 제출 마감', 'GKS undergraduate TOPIK level 5–6 certificate deadline') },
-      { id: 'gks-2027-u-univ-choice', kind: 'deadline', start: '2026-12-29', label: L('GKS 학부 최종 대학 고르기 마감', 'GKS undergraduate final university choice deadline') },
-      { id: 'gks-2027-u-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 정식 졸업증명서 제출 마감', 'GKS undergraduate official graduation certificate deadline') }
+      { id: 'gks-2027-u-topik-cert', kind: 'deadline', start: '2026-12-24', label: L('GKS 학부 대사관 전형 TOPIK 5급, 6급 성적증명서 제출 마감', 'GKS undergraduate embassy track: TOPIK level 5 or 6 certificate due') },
+      { id: 'gks-2027-u-univ-choice', kind: 'deadline', start: '2026-12-29', label: L('GKS 학부 대사관 전형 최종 대학 고르기 마감', 'GKS undergraduate embassy track: final university choice due') },
+      { id: 'gks-2027-u-grad-cert', kind: 'deadline', start: '2026-12-31', label: L('GKS 학부 대사관 전형 정식 졸업증명서 제출 마감', 'GKS undergraduate embassy track: official graduation certificate due') }
     ],
     forYou: null, action: { label: L('Study in Korea 열기', 'Open Study in Korea'), url: 'https://www.studyinkorea.go.kr/' }
   },
@@ -261,7 +261,7 @@ export const POSTS = Object.freeze([
     id: 'scam-studyinkorea-leak-2026', channel: 'scam', status: 'official',
     title: L('Study in Korea 회원이면 내 정보가 유출됐는지 확인하세요', 'If you have a Study in Korea account, check whether your data was leaked'),
     points: [
-      L('국립국제교육원은 2026년 12월 18일에 Study in Korea(한국유학종합시스템)가 외부 공격을 받아 일부 회원의 개인정보가 유출된 것을 확인했어요. 모든 회원이 해당되지는 않아요. 유출이 확인된 회원에게는 12월 21일에 가입할 때 적은 이메일로 알렸어요.', 'On December 18, 2026, NIIED confirmed that an outside attack on Study in Korea had leaked the personal data of some members. Not every member is affected. On December 21, NIIED emailed the members whose data was leaked, at the address they signed up with.'),
+      L('국립국제교육원은 2026년 12월 18일에 Study in Korea(한국유학종합시스템)가 외부 공격(해킹)을 받아 일부 회원의 개인정보가 유출된 것을 확인했어요. 모든 회원이 해당되지는 않아요. 유출이 확인된 회원에게는 12월 21일에 가입할 때 적은 이메일로 알렸어요.', 'On December 18, 2026, NIIED confirmed that Study in Korea was hacked and the personal data of some members was leaked. Not every member is affected. On December 21, NIIED emailed the members whose data was leaked, at the address they signed up with.'),
       L('메일을 못 받았으면 해당되지 않을 가능성이 높지만, 스팸함에 들어갔을 수도 있어요. 아래 공식 조회 쪽에 Study in Korea에서 쓰는 이메일을 넣고 그 메일로 온 확인 번호를 적으면, 내 정보 가운데 무엇이 유출됐는지 볼 수 있어요. 조회 쪽 위의 Language에서 몽골어를 고르면 자동 번역으로 읽을 수 있어요.', 'If you got no email, you are probably not affected, but it may be in your spam folder. On the official check page below, enter the email you use for Study in Korea and the code sent to it to see which of your details were leaked. For a machine translation, pick Mongolian under Language.'),
       L('Study in Korea와 같은 비밀번호를 쓰는 다른 누리집이 있으면 그 비밀번호를 바꾸세요. 출입국외국인사무소, 대학, 은행, 자기 나라 대사관, 국립국제교육원이라고 속이는 전화도 조심하세요. 의심스러운 전화나 문자를 받으면 그 기관 공식 누리집에 적힌 연락처로 맞는지 물어보세요.', 'If you use your Study in Korea password on other websites, change it there. Beware of callers pretending to be an immigration office, a university, a bank, your embassy or NIIED. If you get a suspicious call or message, check it using the contact details on that organization’s official website.')
     ],
@@ -275,15 +275,15 @@ export const POSTS = Object.freeze([
     id: 'scam-visa-portal-leak-2026', channel: 'scam', status: 'official',
     title: L('비자포털과 하이코리아에서 개인정보가 유출됐어요. 출입국기관인 척하는 연락을 조심하세요', 'Personal data was leaked from the Korea Visa Portal and HiKorea. Beware of calls and messages posing as immigration authorities'),
     points: [
-      L('법무부는 2026년 12월 23일에, 누군가 비자포털(visa.go.kr)과 하이코리아에 무단으로 접근해 저장된 개인정보를 조회한 것을 확인했다고 알렸어요. 비자포털은 12월 14일, 하이코리아는 12월 14일과 19일이에요. 공지에는 몇 명이 해당하는지도, 내 정보가 유출됐는지 알아보는 방법도 적혀 있지 않아요.',
+      L('법무부는 2026년 12월 23일에, 누군가 비자포털(visa.go.kr)과 하이코리아에 무단으로 접근해 저장된 개인정보를 조회한 것을 확인했다고 알렸어요. 비자포털은 12월 14일, 하이코리아는 12월 14일과 19일이에요. 공지에는 몇 명이 해당하는지도, 내 정보가 유출됐는지 어떻게 알아보는지도 적혀 있지 않아요.',
         'On December 23, 2026, the Ministry of Justice said stored personal data had been viewed without permission on the Korea Visa Portal (visa.go.kr) on December 14, and on HiKorea on December 14 and 19. The notices do not say how many people are affected or how to check if you are one of them.'),
-      L('비자포털에서는 이름, 생년월일, 여권번호, 여권 사진 면, 본국 신분증 번호, 주소, 전화번호, 이메일 같은 정보가 조회됐어요. 초청자와 비상연락인의 이름과 연락처도 들어 있어요. 하이코리아에서는 여권번호, 국적, 생년월일, 체류자격, 체류기간 만료일이 조회됐어요.',
-        'Viewed on the Visa Portal: name, date of birth, passport number, passport photo page, national ID number, address, phone, email and more, plus names and contact details of inviters and emergency contacts. On HiKorea: passport number, nationality, date of birth, stay status and stay expiry date.'),
+      L('비자포털에서는 이름, 생년월일, 여권번호, 여권 인적면(얼굴과 이름이 나온 면), 본국 신분증 번호, 주소, 전화번호, 이메일 같은 정보가 조회됐어요. 초청자와 비상연락인의 이름과 연락처도 들어 있어요. 하이코리아에서는 여권번호, 국적, 생년월일, 체류자격, 체류기간 만료일이 조회됐어요.',
+        'Viewed on the Visa Portal: name, date of birth, passport number, passport ID page, national ID number, address, phone, email and more, plus names and contact details of inviters and emergency contacts. On HiKorea: passport number, nationality, date of birth, stay status and stay expiry date.'),
       L('의심스러운 문자나 이메일에 든 링크와 첨부파일은 열지 마세요. 출입국기관이라며 개인정보, 금융정보, 비밀번호나 돈을 달라고 하면 응하지 마세요. 정말 그 기관인지는 공식 누리집에 적힌 연락처로 확인하세요.',
         'Do not open links or attachments in suspicious messages or emails. If someone claiming to be immigration asks for personal or financial details, a password or money, do not give it. Check whether it is really that office using the contact details on its official website.')
     ],
-    note: L('내 정보가 해킹됐거나 유출됐다는 연락이 와도 링크부터 누르지 말고, 외국인종합안내센터 1345(해외에서는 +82-2-1345)에 맞는지 물어보세요. 몽골어 상담은 한국 시간으로 평일 오전 9시부터 오후 6시까지예요. 개인정보 침해 신고와 상담은 한국에서 국번 없이 118이에요. 비자포털의 공지는 아래 단추를 누르면 나오는 목록에 있어요.',
-      'If someone contacts you to say your data was leaked, do not tap any link first. Call the Immigration Contact Center at 1345 (from abroad, +82-2-1345) and ask whether it is genuine. Mongolian support is available on weekdays from 9:00 to 18:00 Korea time, except public holidays. In Korea, call 118 to report a personal data violation or get advice. The Visa Portal’s notices are in the list that opens with the button below.'),
+    note: L('내 정보가 해킹됐거나 유출됐다는 연락이 와도 링크부터 누르지 말고, 외국인종합안내센터 1345(해외에서는 +82-2-1345)에 맞는지 물어보세요. 몽골어 상담은 한국 시간으로 평일 오전 9시부터 오후 6시까지이고, 공휴일은 쉬어요. 개인정보 침해 신고와 상담은 한국에서 국번 없이 118이에요. 비자포털의 공지는 아래 단추를 누르면 나오는 목록에 있어요.',
+      'If someone contacts you to say the Visa Portal or HiKorea was hacked, or that your data was leaked, do not tap any link first. Call the Immigration Contact Center at 1345 (from abroad, +82-2-1345) and ask whether it is genuine. Mongolian support is available on weekdays from 9:00 to 18:00 Korea time, except public holidays. In Korea, call 118 to report a personal data violation or get advice. The Visa Portal’s notices are in the list that opens with the button below.'),
     source: { title: L('하이코리아 「개인정보 유출등 추가 안내」(2026-12-23)', 'HiKorea: Further notice on the personal data leak (2026-12-23)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=2047&page=1' },
     checkedAt: '2026-12-25', postedAt: '2026-12-25', dates: [],
     forYou: null, action: { label: L('비자포털 공지사항', 'Korea Visa Portal notices'), url: 'https://www.visa.go.kr/openPage.do?MENU_ID=10501' }

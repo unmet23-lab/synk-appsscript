@@ -662,6 +662,8 @@
     "12 . 11. (금 )",
     "12 . 25. (금 )",
     "2027. 3. 2.(화)~5. 12.(수)",
+    "2027. 3. 1.(월)~3. 26.(금)",
+    "2027. 6. 2.(화)~8. 10.(화)",
     "1년에 봄, 여름, 가을, 겨울 4학기로 운영되며",
     "전북대학교 한국어학당 한국어 연수과정 등록금 및 전형료 인상 안내",
     "1,400,000원",
@@ -963,7 +965,9 @@
     "https://www.visaforkorea.mn/important-notices",
     "https://www.visaforkorea.mn/online-appointment-booking-will-be-available-starting-january-4-2027",
     "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567",
-    "https://www.visa.go.kr/openPage.do?MENU_ID=10501"
+    "https://www.visa.go.kr/openPage.do?MENU_ID=10501",
+    "https://www.visaforkorea.mn/ko/study-visa-d-2-1d-2-4",
+    "https://www.visaforkorea.mn/ko/korean-language-trainee-d-4-1"
    ],
    "닻": [
     "Visa Result Notifications and Printing Services Effective January 4, 2027",
@@ -981,7 +985,9 @@
     "Effective January 1, 2027, all visa applications must be submitted through the Korea Visa Application Center (KVAC)",
     "Ask KVAC staff for a receipt if you do not receive one.",
     "사증 대리신청 업체 등록 공고",
-    "비자포털 회원가입 및 서비스 이용 안내"
+    "비자포털 회원가입 및 서비스 이용 안내",
+    "심사 기간 :\n20 일",
+    "심사 기간:\n20 일"
    ]
   },
   "visa-kvac-only-2027": {
@@ -1029,5 +1035,11 @@
    ]
   }
  },
- "감시": {}
+ "감시": {
+  "https://www.hikorea.go.kr/board/BoardNtcListR.pt": {
+   "막는항목": [
+    "visa-hikorea-visit-2026"
+   ]
+  }
+ }
 }

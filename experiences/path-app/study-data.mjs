@@ -200,8 +200,8 @@ export const PROGRAMS = Object.freeze([
     costsNote: L('등록금은 인문 · 사회과학 · 경상대학 기준이에요(한 학기 2,016,000원). 공과대학은 한 학기 2,704,000원, 예술대학은 2,779,000원이에요. 기숙사는 2027년 1학기 참빛관 3인실, 평일 세 끼 포함 한 학기 1,377,240원 기준이에요(관리비 661,200원, 식비 716,040원). 남학생은 식사 없는 대동관 2인실(한 학기 595,000원)도 신청할 수 있어요. 이 금액은 전북대 생활관 누리집(likehome.jbnu.ac.kr) 공지에 있고 학사일정에 따라 조금 바뀔 수 있어요. 등록금은 2026학년도 2학기 금액이라 2027년에는 달라질 수 있어요.',
       'Tuition is for humanities, social sciences and commerce (₩2,016,000 per semester). Engineering is ₩2,704,000 and arts ₩2,779,000 per semester. The dormitory figure is Chambit Hall for spring 2027, triple room with three weekday meals, ₩1,377,240 per semester (room ₩661,200, meals ₩716,040). Male students can also apply for a double room in Daedong Hall without meals (₩595,000 per semester). These fees are posted on the dormitory site (likehome.jbnu.ac.kr) and may shift slightly. Tuition is for the second semester of 2026 and may change in 2027.'),
     scholarship: [{ topik: 5, won: 820500 }, { topik: 6, won: 2016000 }],
-    scholarshipNote: L('신입생 장학금은 첫 학기에만 줘요. TOPIK 5급은 수업료2의 50%(인문 계열 820,500원), 6급은 첫 학기 등록금 전액이에요. 그 밖의 급수는 예산 범위 안에서 수업료1(375,000원)을 면제받을 수 있어요. 3월 입학은 2026-12-23까지 성적표를 낸 학생만 받아요.',
-      'Freshman scholarships apply to the first semester only. TOPIK level 5 waives 50% of Tuition 2 (₩820,500 for humanities); level 6 waives the full first-semester tuition. Other levels may have Tuition 1 (₩375,000) waived within the budget. For March entry, only students who submitted a score report by 2026-12-23 receive it.'),
+    scholarshipNote: L('신입생 장학금은 첫 학기에만 줘요. TOPIK 5급은 수업료2의 50%(인문 계열 820,500원), 6급은 첫 학기 등록금 전액이에요. 그 밖의 급수는 예산 범위 안에서 수업료1(375,000원)을 면제받을 수 있어요. 3월 입학은 2026-12-23까지 성적표를 낸 학생만 받을 수 있고, 이 기한은 지났어요.',
+      'Freshman scholarships apply to the first semester only. TOPIK level 5 waives 50% of Tuition 2 (₩820,500 for humanities); level 6 waives the full first-semester tuition. Other levels may have Tuition 1 (₩375,000) waived within the budget. For March entry, only students who submitted a score report by 2026-12-23 can receive it, and that deadline has passed.'),
     applyOpens: null, applyRounds: [['2026-09-21', '2026-10-02'], ['2026-11-09', '2026-11-20']],
     applyNote: L('2027년 3월 입학 접수는 2026-11-20에 끝났어요. 9월 입학 요강은 아직 나오지 않았어요.', 'Applications for March 2027 closed on 2026-11-20. The guide for September entry has not been published yet.'),
     afterApply: after('2027-03-02', [
@@ -231,7 +231,7 @@ export const PROGRAMS = Object.freeze([
       'Tuition is ₩1,400,000 per term, four terms a year (raised from spring 2027). The application fee is ₩70,000. The institute only says the dormitory is “about ₩1,000,000 per term” for a triple room with three weekday meals, so the yearly cost is unknown and not included in the total.'),
     scholarship: [],
     applyOpens: null, applyRounds: [['2026-11-30', '2026-12-11'], ['2026-12-12', '2026-12-25']],
-    applyNote: L('봄학기 접수는 2026-11-30부터예요. 1차 마감은 12-11, 2차 마감은 12-25예요. 수업은 2027-03-02에 시작해요. 일정은 바뀔 수 있어요.', 'Spring term applications open on 2026-11-30. The first deadline is 12-11 and the second is 12-25. Classes start on 2027-03-02. Dates may change.'),
+    applyNote: L('봄학기 접수는 2026-11-30부터 12-25까지예요. 수업은 2027-03-02에 시작해요. 이번 접수를 놓치면 여름학기(2027-06-02 개강) 접수가 2027-03-01부터 03-26까지예요. 일정은 바뀔 수 있어요.', 'Spring term applications are accepted from 2026-11-30 to 12-25. Classes start on 2027-03-02. If you miss it, the summer term (classes from 2027-06-02) takes applications from 2027-03-01 to 03-26. Dates may change.'),
     afterApply: after('2027-03-02', [
       ['2026-11-30', null, '2026-12-23', ['2026-12-23', '2026-12-30']],
       ['2026-12-12', null, '2027-01-06', ['2027-01-06', '2027-01-13']]

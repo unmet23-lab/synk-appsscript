@@ -315,7 +315,10 @@ test('2027년 1월 4일 KVAC 변경: 온라인 예약, 이메일 알림, 출력�
   // 비자포털은 2026-12-22부터 회원가입을 해야 쓴다. 가입이 열리기 전에는 비자센터에 묻는다.
   assert.match(text, /비자포털\(visa\.go\.kr\)에서 직접 조회할 수도 있지만, 이제 회원가입을 해야 해요/);
   assert.match(text, /12월 말쯤부터 가입할 수 있을 예정/);
-  assert.match(text, /KVAC 전화 7766-8888이나 이메일 kvacmninfo@iom\.int로 물어보세요/);
+  assert.match(text, /비자센터\(KVAC\)에 물어보세요\. 전화번호는 7766-8888, 이메일은 kvacmninfo@iom\.int예요/);
+  // 심사 기간은 KVAC의 유학, 어학연수 쪽에 적힌 값이고, 비자 서류 글과 같아야 한다.
+  assert.match(text, /유학\(D-2\)과 어학연수\(D-4-1\) 비자의 심사 기간이 20일/);
+  assert.ok(POSTS.some((p) => p.id !== post.id && p.points.some((x) => /심사는 20일 걸리고/.test(x.ko))), '비자 서류 글도 20일이라고 적는다');
   const scam = POSTS.find((p) => p.id === 'scam-visa-guarantee').points[1];
   assert.match(scam.ko, /예약은 무료예요/);
   assert.match(scam.ko, /2027년 1월 4일부터는 온라인 예약도/);
@@ -340,13 +343,18 @@ test('하이코리아 방문예약 글은 등록 전과 등록 뒤를 나누고,
   const post = POSTS.find((p) => p.id === 'visa-hikorea-visit-2026'), [before, after, down] = post.points;
   assert.match(before.ko, /외국인등록을 하지 않은 외국인의 방문예약을 잠시 멈춘다고/);
   assert.match(before.ko, /예약 없이 내가 사는 곳을 맡는 출입국관서\(흔히 출입국관리사무소라고 해요\)에 가서 신청하면 돼요/);
-  assert.match(before.en, /without a booking/);
+  assert.match(before.en, /without an appointment/);
   assert.match(after.ko, /이미 해 둔 예약은 그대로 유효/);
   assert.match(after.ko, /외국인등록을 마친 사람은 하이코리아에 회원가입을 해야 방문예약을 할 수 있어요/);
   assert.match(down.ko, /2026년 12월 31일까지/);
-  assert.match(post.note.ko, /입국한 날부터 90일 안에 외국인등록/);
-  // 몽골어 상담은 저녁 6시까지다. 밤 10시까지라고만 적으면 저녁에 전화한 학생이 몽골어로 묻지 못한다.
-  for (const text of [down.ko, POSTS.find((p) => p.id === 'scam-visa-portal-leak-2026').note.ko]) assert.match(text, /몽골어 상담은 (한국 시간으로 )?평일 오전 9시부터 오후 6시까지예요/);
+  // 90일 기한은 점검이 끝나는 12월 31일보다 앞줄에 둔다. 뒤에 두면 「외국인등록 언제까지」에 12월 31일이 먼저 나온다.
+  assert.match(after.ko, /외국인등록증 신청 기한은 입국한 날부터 90일까지/);
+  assert.match(after.en, /90 days from arrival/);
+  // 몽골어 상담은 저녁 6시까지이고 공휴일에는 쉰다. 빠뜨리면 저녁이나 공휴일에 전화한 학생이 몽골어로 묻지 못한다.
+  for (const text of [down, POSTS.find((p) => p.id === 'scam-visa-portal-leak-2026').note]) {
+    assert.match(text.ko, /몽골어 상담은 (한국 시간으로 )?평일 오전 9시부터 오후 6시까지[^]*공휴일은 쉬/);
+    assert.match(text.en, /9:00 to 18:00[^]*except public holidays/);
+  }
   for (const url of [post.source.url, post.action.url]) assert.equal(new URL(url).host, 'www.hikorea.go.kr');
 });
 
@@ -356,7 +364,7 @@ test('비자포털과 하이코리아 유출 글은 두 곳의 날짜와 항목�
   assert.match(ko, /비자포털은 12월 14일, 하이코리아는 12월 14일과 19일이에요/);
   assert.match(en, /Korea Visa Portal \(visa\.go\.kr\) on December 14, and on HiKorea on December 14 and 19/);
   assert.match(ko, /초청자와 비상연락인의 이름과 연락처도/);
-  assert.match(ko, /공지에는 몇 명이 해당하는지도, 내 정보가 유출됐는지 알아보는 방법도 적혀 있지 않아요/);
+  assert.match(ko, /공지에는 몇 명이 해당하는지도, 내 정보가 유출됐는지 어떻게 알아보는지도 적혀 있지 않아요/);
   assert.match(ko, /링크와 첨부파일은 열지 마세요/);
   assert.match(post.note.ko, /1345\(해외에서는 \+82-2-1345\)/);
   assert.equal(new URL(post.action.url).host, 'www.visa.go.kr');
@@ -369,7 +377,12 @@ test('학생이 흔히 쓰는 말로 물어도 새 소식이 첫 답으로 나�
   const asks = [
     ['visa-kvac-jan-2027', 'ko', '비자센터 예약은 언제부터예요?'], ['visa-kvac-jan-2027', 'ko', '비자센터 예약 어떻게 해요?'], ['visa-kvac-jan-2027', 'ko', '비자센터 수수료는 어디서 내요?'],
     ['visa-kvac-jan-2027', 'en', 'visa center appointment'], ['visa-hikorea-visit-2026', 'ko', '출입국관리사무소 예약해야 해요?'], ['visa-hikorea-visit-2026', 'ko', '하이코리아 예약이 안 돼요'],
-    ['scam-visa-portal-leak-2026', 'ko', '비자포털 해킹됐어요?'], ['topik-mn-2027', 'ko', '몽골에서 토픽 접수는 어디서 해요?']
+    ['scam-visa-portal-leak-2026', 'ko', '비자포털 해킹됐어요?'], ['topik-mn-2027', 'ko', '몽골에서 토픽 접수는 어디서 해요?'],
+    ['topik-mn-2027', 'ko', '토픽 성적 언제 나와요?'], ['topik-mn-2027', 'ko', '토픽 결과 언제 나와요?'], ['topik-mn-2027', 'en', 'When do TOPIK results come out?'],
+    ['visa-kvac-jan-2027', 'ko', '비자 결과 언제 나와요?'], ['visa-kvac-jan-2027', 'ko', '비자센터 전화번호'], ['visa-kvac-jan-2027', 'en', 'book a visit to KVAC'],
+    ['visa-hikorea-visit-2026', 'ko', '외국인등록 언제까지 해야 해요?'], ['visa-hikorea-visit-2026', 'ko', '외국인등록증 만들려면 어디로 가요?'], ['visa-hikorea-visit-2026', 'en', 'How do I get a residence card?'],
+    ['visa-hikorea-visit-2026', 'en', 'residence card deadline'], ['visa-hikorea-visit-2026', 'en', 'HiKorea appointment'],
+    ['scam-visa-portal-leak-2026', 'en', 'Was the visa portal hacked?'], ['scam-visa-portal-leak-2026', 'en', 'Was HiKorea hacked?'], ['scam-studyinkorea-leak-2026', 'en', 'Was Study in Korea hacked?']
   ];
   const bad = [];
   for (const [id, lang, q] of asks) {
