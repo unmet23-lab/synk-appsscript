@@ -271,6 +271,8 @@
   #portal-entry .room-list .tl[data-look="deck"] .tl-detail,#portal-entry .room-list .tl[data-look="deck"][data-open] .tl-detail{--dk-x:var(--td-pad);position:relative;inset:auto;z-index:1;flex:1 1 0;width:auto;height:auto;max-height:none;min-height:0;margin:0;padding:0 var(--dk-x);border-radius:0;box-shadow:none}
   #portal-entry .room-list .tl[data-look="deck"] .d-wrap{min-height:calc(100% - 60px)}
   #portal-entry .room-list .tl[data-look="deck"] :is(.dk-bar,.d-consent){margin-top:auto;border-radius:0}
+  /* 문의 카드의 까닭 글이 단추 위의 번짐에 흐려지지 않게 띄운다 */
+  #portal-entry .room-list .tl[data-look="deck"] .tk .d-note{margin-bottom:20px}
   #portal-entry .room-list .tl[data-look="deck"] .tl-detail.ghost{display:none}
   #portal-entry .room-list .tl[data-look="deck"] .tl-toast,#portal-entry .room-list .tl:is([data-deck="hello"],[data-deck="night"],[data-deck="day"]) .tl-toast{left:16px;right:16px;top:auto;bottom:16px;width:max-content;max-width:calc(100% - 32px);margin-inline:auto;translate:none}
   /* 알림이 카드의 글이나 아래에 누를 줄을 가리지 않게 방의 띠 아래쪽에 얹는다(날짜 줄 58px 아래의 띠, 알림 높이 46px과 여백 12px). 끝낸 순간에는 아래가 비어 있으니 그대로 둔다 */

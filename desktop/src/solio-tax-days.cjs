@@ -62,4 +62,4 @@ const run = steps => { let s; do s = steps.next(); while (!s.done); return s.val
 async function soon(steps, live = () => true) {
   for (let t = performance.now(), s; live();) { if ((s = steps.next()).done) return s.value; if (performance.now() - t > 20) { await new Promise(r => setImmediate(r)); t = performance.now(); } }
 }
-module.exports = {gap, shift, monthShift, monthEnd, nextOpen, kindAt, periodOf, periods, between, sum, index, run, soon};
+module.exports = {gap, shift, monthShift, monthEnd, offDays, nextOpen, kindAt, periodOf, periods, between, sum, index, run, soon};
