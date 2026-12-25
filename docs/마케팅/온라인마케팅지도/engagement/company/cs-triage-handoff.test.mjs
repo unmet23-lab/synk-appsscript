@@ -762,6 +762,9 @@ test('C9 [P1 #12]: 기본 텔레그램 발송은 HTTP 상태와 본문 ok를 확
   assert.equal(defaultCsUrgentAlert(reply(200,{ok:true}),{SYNK_TELEGRAM_BOT_TOKEN:'x'}),null,'받을 방이 없으면 끈다');
   assert.deepEqual(await defaultCsUrgentAlert(reply(200,{ok:true}),env)({text:'a'}),{ok:true});
   assert.deepEqual(await defaultCsUrgentAlert(reply(200,{ok:false}),env)({text:'a'}),{ok:false,status:200});
+  // 급하지 않은 줄(silent)만 소리 없이 보낸다
+  const quiet=[],spy=async(_url,init)=>{quiet.push(JSON.parse(init.body).disable_notification);return {ok:true,status:200,json:async()=>({ok:true})};};
+  await defaultCsUrgentAlert(spy,env)({text:'a'});await defaultCsUrgentAlert(spy,env)({text:'a',silent:true});assert.deepEqual(quiet,[undefined,true]);
   for(const status of [401,429,500,502])assert.deepEqual(await defaultCsUrgentAlert(reply(status,{ok:false}),env)({text:'a'}),{ok:false,status});
   assert.deepEqual(await defaultCsUrgentAlert(async()=>{throw new Error('offline');},env)({text:'a'}),{ok:false,status:0});
 });

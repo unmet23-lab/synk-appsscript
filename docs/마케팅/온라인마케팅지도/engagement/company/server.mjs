@@ -65,16 +65,17 @@ const solioMotifPhase3Modules=await loadOptionalFeature('solioMotifPhase3Modules
 ]);
 const STAFF_STORY_CSP="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
+// 급하지 않은 문의(silent)는 소리 없이 보낸다. 긴급 경보는 지금처럼 소리가 난다.
 // 긴급 CS 경보 기본 발송: 봇 값과 받을 방이 모두 있을 때만 텔레그램으로 한 줄 보낸다. 시험 실행에서는 보내지 않는다(fetchImpl을 넘긴 시험은 그대로 본다).
 // HTTP 상태(401 · 429 · 5xx)와 텔레그램 본문의 ok를 확인해 성공만 {ok:true}로 돌려준다 — 실패한 갈래는 cs-triage.mjs가 다음에 다시 보낸다.
 export function defaultCsUrgentAlert(fetchImpl,env=process.env){
   const tokenValue=env.SYNK_TELEGRAM_BOT_TOKEN,chatId=env.SYNK_CS_TELEGRAM_CHAT_ID;
   if(!tokenValue||!chatId||(env.NODE_TEST_CONTEXT&&!fetchImpl))return null;
   const request=fetchImpl||globalThis.fetch;
-  return async({text})=>{
+  return async({text,silent=false})=>{
     try{
       const res=await request(`https://api.telegram.org/bot${tokenValue}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({chat_id:chatId,text,disable_web_page_preview:true}),signal:AbortSignal.timeout(5000)});
+        body:JSON.stringify({chat_id:chatId,text,disable_web_page_preview:true,...(silent?{disable_notification:true}:{})}),signal:AbortSignal.timeout(5000)});
       if(!res?.ok)return {ok:false,status:Number(res?.status)||0};
       let body=null;try{body=await res.json();}catch{body=null;}
       return body?.ok===true?{ok:true}:{ok:false,status:Number(res.status)||200};
