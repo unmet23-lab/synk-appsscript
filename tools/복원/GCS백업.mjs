@@ -28,6 +28,7 @@
  *   D:/SYNK_복원대기 · %LOCALAPPDATA%/Temp/SYNK_복원대기 · G:/내 드라이브/SYNK_복원  → 객체 <접두사>/SYNK_복원/<묶음>/<조각>
  *   ~/Documents/SYNK_원본창고/상태                                                 → 객체 <접두사>/원본창고상태/...
  *   G:가 붙어 있으면 임시 자리는 보지 않는다. 조각은 G:에 먼저 복사된 뒤 회차 도중에도 임시 자리에서 치워지고, 거기에는 77yuhbs에만 가는 묶음도 섞여 있다.
+ *   G:가 없으면 임시 자리를 본다. 거기서는 목적지마다 올라간 조각만 치워지므로(암호묶음.py) 회차 도중에 없어진 것은 실패로 적지 않는다(자리째 없어졌으면 실패다).
  *   두 원본에 같은 조각이 함께 있으면 같은 객체 이름이 되어 한 번만 올린다(크기와 머리 keyId · iv까지 같아야 같은 조각으로 친다).
  */
 import fs from 'node:fs';
@@ -616,9 +617,15 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
   const 원격 = await gcs.목록(접두사);
   const 캐시 = md5캐시({ 파일: 캐시파일 });
   const 모음 = 수집({ 원본들, 접두사, 최대바이트: 최대파일MB * 1024 * 1024, 원격, 캐시 });
+  const 치워졌나 = (p) => {
+    const 답 = !fs.existsSync(p) && 원본들.some((x) => x.임시 && p.startsWith(path.join(x.경로, path.sep)) && fs.existsSync(x.경로));
+    if (답) 기록(`  임시 자리에서 치워져 건너뜀: ${p}`);
+    return 답;
+  };
+  const 거절 = 모음.거절.filter((x) => !치워졌나(x.경로));
   const 영수증 = { schema: 스키마, ranAt: 시작시각, startedAt: 시작시각, bucket: BUCKET, prefix: 접두사, ok: true, uploaded: 0, skipped: 0, failed: 0,
-    rejected: 모음.거절.length, tooLarge: 모음.큰것.length, maxFileMB: 최대파일MB, duplicates: 모음.중복, totalBytes: 0, errors: [] };
-  for (const x of 모음.거절) { 영수증.failed++; 영수증.errors.push(`거절 ${x.경로}: ${x.까닭}`); }
+    rejected: 거절.length, tooLarge: 모음.큰것.length, maxFileMB: 최대파일MB, duplicates: 모음.중복, totalBytes: 0, errors: [] };
+  for (const x of 거절) { 영수증.failed++; 영수증.errors.push(`거절 ${x.경로}: ${x.까닭}`); }
   for (const x of 모음.큰것) {
     기록(`  크기 초과로 건너뜀(${(x.크기 / 1048576).toFixed(0)}MB > ${최대파일MB}MB): ${x.경로}`);
     영수증.errors.push(`크기 초과 ${x.경로}: ${(x.크기 / 1048576).toFixed(0)}MB > ${최대파일MB}MB`);
@@ -631,7 +638,7 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
       const 있음 = 원격.get(h.객체);
       if (있음 && 있음.md5Hash === md5) { 영수증.skipped++; continue; }
       계획.push({ ...h, md5 });
-    } catch (e) { 영수증.failed++; 영수증.errors.push(`읽기 ${h.경로}: ${e.message}`); }
+    } catch (e) { if (치워졌나(h.경로)) continue; 영수증.failed++; 영수증.errors.push(`읽기 ${h.경로}: ${e.message}`); }
   }
   캐시.저장();
   if (미리보기) {
@@ -652,7 +659,7 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
       영수증.uploaded++;
       영수증.totalBytes += p.크기;
       기록(`  올림: ${p.객체}`);
-    } catch (e) { 영수증.failed++; 영수증.errors.push(`올리기 ${p.객체}: ${e.message}`); }
+    } catch (e) { if (치워졌나(p.경로)) continue; 영수증.failed++; 영수증.errors.push(`올리기 ${p.객체}: ${e.message}`); }
   }
   영수증.ok = 영수증.failed === 0 && 영수증.tooLarge === 0;
   영수증.errors = 영수증.errors.slice(0, 50);
