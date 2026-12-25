@@ -11,7 +11,7 @@ export function createRun(chart, { width = 'normal' } = {}) {
   const settle = (k, what) => { done[k] = what; const g = notes[k].group; if (g !== undefined) for (const j of chart.groups[g].notes) done[j] ??= { type: 'gone' }; };
   /** 글자마다 잉크를 남긴다. 잘못 고른 글자는 그 글자가 옅게 찍힌다 */
   const print = (n, ink, wrong = null) => { n.at.forEach((i, j) => sung.set(i, { ink, wrong: wrong ? wrong[j] ?? null : null })); };
-  const answer = (n, right, t) => { if (n.part !== 'all') asked.push({ word: n.word, at: n.at, right, how: n.how, ms: Math.max(0, Math.round((t - n.shown) * 1000)) }); };
+  const answer = (n, right, t) => { if (n.part === 'choose' || n.part === 'recall') asked.push({ word: n.word, at: n.at, right, how: n.how, ms: Math.max(0, Math.round((t - n.shown) * 1000)) }); };
 
   /** 줄을 눌렀다. 답: { type: 'hit'|'wrong'|'empty', k, grade, late(초, 빠르면 음수) } */
   function press(lane, t, letter = null) {
@@ -50,15 +50,15 @@ export function createRun(chart, { width = 'normal' } = {}) {
     for (const [lane, k] of held) if (t >= notes[k].end) { held.delete(lane); out.push({ type: 'held', k, lane, full: true }); }
     return out;
   }
-  /** 부른 만큼. 모두 치는 자리는 손의 몫이고, 고르고 떠올린 자리는 말의 몫이다. 아무거나 누른 몫은 빼서 남지 않게 한다 */
+  /** 부른 만큼. 모두 치는 자리는 손의 몫이고, 고르고 떠올린 자리는 말의 몫이다. 아무거나 누른 몫은 빼서 남지 않게 한다. 말로 먼저 익히는 줄은 세지 않는다 */
   function score() {
-    let hand = 0, handAll = 0, word = 0, wordAll = 0;
+    let hand = 0, handAll = 0, word = 0, wordAll = 0, letters = 0;
     for (const n of notes) {
-      if (n.right === false) continue;
-      for (const i of n.at) { const s = sung.get(i), ink = !s ? 0 : s.wrong ? -chart.guess(n) : s.ink; if (n.part === 'all') { hand += Math.max(0, ink); handAll += 1; } else { word += ink; wordAll += 1; } }
+      if (n.right === false || n.part === 'talk') continue;
+      for (const i of n.at) { const s = sung.get(i), ink = !s ? 0 : s.wrong ? -chart.guess(n) : s.ink; if (ink > 0) letters += 1; if (n.part === 'all') { hand += Math.max(0, ink); handAll += 1; } else { word += ink; wordAll += 1; } }
     }
     const share = wordAll ? chart.wordShare : 0, h = handAll ? hand / handAll : 1, w = wordAll ? Math.max(0, word / wordAll) : 0;
-    return { full: h * (1 - share) + w * share, hand: h, word: wordAll ? w : null, letters: [...sung.values()].filter((s) => s.ink > 0 && !s.wrong).length, all: handAll + wordAll, best };
+    return { full: h * (1 - share) + w * share, hand: h, word: wordAll ? w : null, letters, all: handAll + wordAll, best };
   }
   return { press, release, advance, score, done, sung, asked, held, get streak() { return streak; }, get head() { return head; }, get over() { return head >= notes.length; } };
 }

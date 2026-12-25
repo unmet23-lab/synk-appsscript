@@ -3,8 +3,10 @@
  "title": { "ko": "초록", "en": "Green", "mn": "Ногоон" },
  "about": "SYNK 음악 창고의 곡(docs/음악자산_장부.md). 새 노래가 나오기 전까지 손맛을 만드는 데 쓴다",
  "end": 186.4,
+ "skip": [[127.4229, 142.4945]],
  "sections": [
   { "id": "intro", "light": 0.25 },
+  { "id": "talk", "light": 0.3 },
   { "id": "verse1", "light": 0.35 },
   { "id": "pre1", "light": 0.5 },
   { "id": "chorus1", "light": 1, "gate": true },
@@ -13,6 +15,10 @@
   { "id": "chorus2", "light": 1, "gate": true },
   { "id": "bridge", "light": 0.3 },
   { "id": "chorus3", "light": 1, "recall": 1 }
+ ],
+ "talk": [
+  { "say": "green-1", "before": "verse1", "bar": 4, "words": ["파란", "신호가", "켜지면"], "en": "When the light turns green", "mn": "Ногоон гэрэл асахаар" },
+  { "say": "green-2", "before": "verse1", "bar": 6, "words": ["네 옆이면", "어디든", "좋아"], "beats": [0, 2, 3], "en": "Anywhere is good next to you", "mn": "Чиний хажууд хаана ч сайхан" }
  ],
  "lines": [
   { "en": "Open the window. Good morning.", "mn": "Цонхоо онгойлгоё, сайхан өглөө байна" },
@@ -69,5 +75,11 @@
   { "line": 21, "find": "어디든", "ko": "든", "wrong": "를", "word": "green.deun", "level": 1, "how": "hear" },
   { "line": 22, "find": "창문을", "ko": "을", "wrong": "를", "word": "green.reul", "level": 2, "how": "hear" },
   { "line": 22, "find": "여름이", "ko": "이", "wrong": "가", "word": "green.i", "level": 1, "how": "hear" }
+ ],
+ "recall": [
+  { "line": 25, "find": "켜지면", "word": "green.myeon" },
+  { "line": 28, "find": "있는", "word": "green.neun" },
+  { "line": 29, "find": "창문을", "word": "green.reul" },
+  { "line": 29, "find": "여름이", "word": "green.i" }
  ]
 }

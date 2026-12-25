@@ -6,8 +6,8 @@ precision highp sampler2DArray;
 vec3 srgb(vec3 c) { c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 vec3 tone(vec3 x) { return mix(x, 1. - exp(-(x - .55) / .45) * .45, step(.55, x)); }
 // 누른 자리의 노랑(#fed027). 빛으로 더하면 빨강이 먼저 차 주황으로 새므로 화면 값에서 섞는다
-// y 얼마나 켜졌나, k 속빛의 두께(얇은 가장자리는 짙은 호박색), h 겉에 앉은 흰 윤기
-vec3 gold(vec3 c, float y, float k, float h) { return mix(c, mix(vec3(.87, .56, .03), vec3(1., .826, .165), k) + vec3(0., .13, .50) * h, y); }
+// y 얼마나 켜졌나, k 속빛의 두께(얇은 가장자리는 조금 짙은 노랑. 더 어둡게 하면 갈색 테두리가 된다), h 겉에 앉은 흰 윤기
+vec3 gold(vec3 c, float y, float k, float h) { return mix(c, mix(vec3(.975, .705, .035), vec3(1., .826, .165), k) + vec3(0., .13, .50) * h, y); }
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 `;
 
@@ -159,9 +159,9 @@ void main() {
   // 속에 든 글자는 겉의 윤기 아래에 있다
   vec2 q = uFace.y > 0. ? vec2(vTop.x, vTop.y - uFace.x) / uFace.yz : (vOn.xy - vec2(0., uWordAt.x)) / uWordAt.yz; float word = 0., run = uFace.y > 0. ? exp(-pow((vTop.y - uFace.w) * .85, 2.)) * cover : 0.;
   if (abs(q.x) < 1. && abs(q.y) < 1. && uWordAt.w > 0.) { vec2 uv = mix(uWord.xy, uWord.zw, vec2(q.x, -q.y) * .5 + .5); word = smoothstep(.22, .78, texture(uLabel, uv).r) * cover * uWordAt.w; }
-  float shine = smoothstep(1.02, 1.5, col.r); col = mix(col, col * .028 + .004, word * (1. - shine * .5));
+  float shine = smoothstep(1.02, 1.5, col.r); col = mix(col, col * .028 + .004, word * (1. - shine * .16));
   // 누르면 속에서 노랑이 켜진다. 색이 하얗게 뜨지 않게 밝기만 먼저 눌러 잡는다
-  float thick = 1. - exp(-e.z * on.z * mix(low * 1.6, 1., cover) * 1.7), lamp = smoothstep(.0, .55, thick) * mix(1., .20, word), wet = (smoothstep(.795, .87, t.r) * .75 + smoothstep(.50, .95, t.g) * .30) * cover; col *= mix(vec3(1.), vec3(1.30, 1.02, .34), lamp);
+  float thick = 1. - exp(-e.z * on.z * mix(low * 1.6, 1., cover) * 1.7), lamp = smoothstep(.0, .55, thick) * mix(1., .05, word), wet = (smoothstep(.795, .87, t.r) * .75 + smoothstep(.50, .95, t.g) * .30) * cover; col *= mix(vec3(1.), vec3(1.30, 1.02, .34), lamp);
   float flip = smoothstep(.05, .95, textureLod(uJelly, vec3(place(vec2(vAt.x, -.40 - vAt.y)), uPick.x), 4.2).b) * step(vAt.y, -.12) * (1. - down) * (1. - down);
   float alpha = max(cover, flip * .46);
   if (uPick.w > .5) { vec2 css = vec2(gl_FragCoord.x / uScreen.z, uScreen.y - gl_FragCoord.y / uScreen.z), puv = ((css - uFit.xy) / uFit.z - uFrame.xy) / uFrame.zw; float hide = 1. - texture(uPlateC, puv).b; col *= hide; alpha *= hide; }

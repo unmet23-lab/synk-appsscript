@@ -6,6 +6,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 export function compose(song, box) {
   const byLine = song.lines.map((_, li) => song.notes.map((n, i) => [n, i]).filter(([n]) => n[4] === li)), big = (li) => (song.sections.find((s) => s.id === song.lines[li].sec)?.light ?? 0) >= 1, rows = [];
   for (let li = 0; li < song.lines.length; li += 1) {
+    if (song.lines[li].talk) continue;      // 말로 먼저 익힌 줄은 노랫말이 아니다
     const pair = !big(li) && li + 1 < song.lines.length && song.lines[li + 1].sec === song.lines[li].sec && !big(li + 1); rows.push({ list: pair ? [...byLine[li], ...byLine[li + 1]] : byLine[li], sec: song.lines[li].sec, big: big(li) }); if (pair) li += 1;
   }
   for (const r of rows) { r.len = 0; r.list.forEach(([n], k) => { r.len += ADV + (k && (r.list[k - 1][0][5] !== n[5] || r.list[k - 1][0][4] !== n[4]) ? GAP : 0); }); r.size = Math.min(box.w / r.len, r.big || rows.filter((q) => q.sec === r.sec).length === 1 ? 112 : 60); }

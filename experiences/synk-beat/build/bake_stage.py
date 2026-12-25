@@ -1,6 +1,6 @@
 # 공연장을 굽는다. 젖은 잉크 바닥 위에 큰 종이 한 장이 걸려 있고, 조명마다 따로 구워 화면에서 더한다.
 #   node experiences/synk-games/bake.mjs experiences/synk-beat/build/bake_stage.py -- <나갈 폴더> <tall|wide> <조명,…|전부> [샘플=160] [배율=1]
-# 조명: amb(객석의 어둠), key(왼쪽 위에서 종이를 비추는 빛), slit(종이 밑 틈으로 새는 빛), up1~up4(줄마다 종이를 훑어 올리는 빛), box(종이 뒤에서 통째로 켜지는 빛), sky1·sky2(위에서 번갈아 내리꽂는 빛기둥)
+# 조명: amb(객석의 어둠), key(왼쪽 위에서 종이를 비추는 빛), slit(종이 밑 틈으로 새는 빛), up1~up4(줄마다 종이를 훑어 올리는 빛), box(종이 뒤에서 통째로 켜지는 빛), sky1·sky2(후렴에 종이 밑 틈에서 앞으로 부채처럼 퍼지는 빛줄기, 두 벌이 번갈아 선다)
 # mask: 종이가 화면을 가리는 자리. 자리는 camera.mjs와 같은 숫자다.
 import bpy, sys, math, os, time
 from mathutils import Vector, noise
@@ -61,7 +61,7 @@ def build(kind):
     w = nt.nodes.new('ShaderNodeTexNoise'); w.inputs['Scale'].default_value = .62; w.inputs['Detail'].default_value = 1.0; nt.links.new(co.outputs['Object'], w.inputs['Vector']); bu = nt.nodes.new('ShaderNodeBump'); bu.inputs['Strength'].default_value = .07; bu.inputs['Distance'].default_value = .05; nt.links.new(w.outputs[0], bu.inputs['Height']); nt.links.new(bu.outputs[0], b.inputs['Normal'])
     # 옅은 연무
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 6, 7.9)); hz = bpy.context.object; hz.scale = (46, 52, 15.6)
-    m, nt, out = mat('haze'); hz.data.materials.append(m); v = nt.nodes.new('ShaderNodeVolumeScatter'); v.inputs['Density'].default_value = {'amb': .003, 'key': .0035, 'slit': .012, 'box': .009, 'sky1': .030, 'sky2': .030}.get(kind, .016); v.inputs['Anisotropy'].default_value = .35; nt.links.new(v.outputs[0], out.inputs['Volume'])
+    m, nt, out = mat('haze'); hz.data.materials.append(m); v = nt.nodes.new('ShaderNodeVolumeScatter'); v.inputs['Density'].default_value = {'amb': .003, 'key': .0035, 'slit': .012, 'box': .009, 'sky1': .05, 'sky2': .05}.get(kind, .016); v.inputs['Anisotropy'].default_value = .5 if kind.startswith('sky') else .35; nt.links.new(v.outputs[0], out.inputs['Volume'])
 
     def lamp(kind_, at, to, watt, **k):
         l = bpy.data.lights.new('l', kind_); l.energy = watt
@@ -82,10 +82,12 @@ def build(kind):
         lamp('SPOT', (x * .985, L - 1.35, -1.55), (x * 1.03, L + .16, 4.4), 1500 if tall else 850, spot_size=math.radians(33 if tall else 56), spot_blend=.9, shadow_soft_size=.05)
     elif kind == 'box':
         o = lamp('AREA', (0, L + 3.4, 3.4), (0, L, 3.0), 760 if tall else 1050, shape='RECTANGLE', size=PW * 1.02, size_y=7.0); o.visible_glossy = False
-    elif kind.startswith('sky'):                                 # 천장에서 내리꽂는 가는 기둥. 둘이 박자마다 번갈아 선다
-        far = PW / 2; sets = {'sky1': [(far + 1.0, L + 1.2, far * .55 + .6, L - 3.6), (far * .2 + 3.4, L - 2.5, ROAD / 2 + .55, 1.6)], 'sky2': [(far + 2.6, L - .4, far + .4, L - 5.4), (far * .45 + 1.2, L + 1.9, far * .30 + 1.5, L - 1.9) if not tall else (far + 1.5, L - .8, far * .62 + .7, L - 2.0)]}[kind]  # 세로의 종이는 높아서, 뒤에서 넘어오는 기둥이 종이에 부딪혀 흰 얼룩이 된다
-        for x, y, tx, ty in sets:
-            for m_ in (-1, 1): lamp('SPOT', (x * m_, y, 13.5), (tx * m_, ty, 0), 420000, spot_size=math.radians(7.6), spot_blend=1.0, shadow_soft_size=.02).visible_glossy = False    # 가장자리를 끝까지 풀어야 바닥에 닿은 자리가 동그란 원판으로 보이지 않는다. 등이 바닥에 비치면 흰 얼룩이 된다
+    elif kind.startswith('sky'):                                 # 종이 뒤 바닥에서 밑 틈으로 새어 나와 앞으로 퍼지는 줄기. 길(±2) 위는 비워 글자가 읽히게 하고, 굵기와 세기를 섞어 자로 그은 줄로 보이지 않게 한다
+        rays = {'tall': {'sky1': [(2.7, 3.3, 1), (3.6, 1.7, .7), (5.0, 3.0, 1), (6.9, 2.1, .8)], 'sky2': [(3.1, 2.0, .75), (4.2, 3.4, 1), (5.9, 2.3, .85)]},
+                'wide': {'sky1': [(2.7, 3.2, 1), (3.6, 1.7, .7), (5.2, 3.5, 1), (7.4, 2.1, .8), (10.4, 3.8, 1)], 'sky2': [(3.1, 1.9, .75), (4.4, 3.4, 1), (6.2, 2.0, .8), (8.8, 3.8, 1), (11.6, 2.4, .8)]}}[VIEW][kind]
+        for m_ in (-1, 1):
+            for x, deg, w_ in rays:
+                o = lamp('SPOT', (m_ * (x * .22 + .2), L + 2.4, .34), (m_ * x, 0 if tall else 1.0, .10), 27000 * w_ * (deg / 3.4) ** 2, spot_size=math.radians(deg), spot_blend=.45, shadow_soft_size=.02); o.visible_glossy = o.visible_diffuse = False
     return sc, col
 
 

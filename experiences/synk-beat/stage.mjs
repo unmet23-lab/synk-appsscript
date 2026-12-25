@@ -52,10 +52,10 @@ export async function createStage(canvas, { art, info, calm = false }) {
   function write(texts) {
     let fresh = false;
     for (const s of new Set(texts)) {
-      if (!s || labels.has(s)) continue; const n = [...s].length, w = Math.ceil(EM * .905 * n + CELL - EM * .905); if (px + w > PAGE[0]) { px = 0; py += CELL; } if (py + CELL > PAGE[1]) { console.warn('글자판이 찼다', s); break; }
+      if (!s || labels.has(s)) continue; const adv = [...s].map((ch) => (ch === ' ' ? .30 : .905)), long = adv.reduce((a, b) => a + b, 0), w = Math.ceil(EM * long + CELL - EM * .905); if (px + w > PAGE[0]) { px = 0; py += CELL; } if (py + CELL > PAGE[1]) { console.warn('글자판이 찼다', s); break; }
       pen.fillStyle = '#fff'; pen.font = `800 ${EM}px ${FONT}`; pen.textAlign = 'center'; pen.textBaseline = 'alphabetic'; const m = pen.measureText('한'), mid = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-      [...s].forEach((ch, i) => pen.fillText(ch, px + w / 2 + (i - (n - 1) / 2) * EM * .905, py + CELL / 2 + mid));
-      labels.set(s, { uv: [px / PAGE[0], py / PAGE[1], (px + w) / PAGE[0], (py + CELL) / PAGE[1]], w: w / EM, n }); px += w; fresh = true;
+      let x = px + (w - EM * long) / 2; [...s].forEach((ch, i) => { pen.fillText(ch, x + EM * adv[i] / 2, py + CELL / 2 + mid); x += EM * adv[i]; });
+      labels.set(s, { uv: [px / PAGE[0], py / PAGE[1], (px + w) / PAGE[0], (py + CELL) / PAGE[1]], w: w / EM, long }); px += w; fresh = true;
     }
     if (fresh) { gl.bindTexture(gl.TEXTURE_2D, labelTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RED, gl.UNSIGNED_BYTE, page); gl.generateMipmap(gl.TEXTURE_2D); }
   }
@@ -123,7 +123,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
   function pad(p) {
     const C = frame.c, q = project(C, p.x, p.y), k = q[2] * frame.s, X = frame.cx + q[0] * frame.s, Y = frame.cy + q[1] * frame.s, z = p.thin ?? 1, down = C.h, el = Math.atan2(down, p.y + C.back) * 180 / Math.PI; let a = 0, b = 0, f = 0;
     if (p.press > .001) { const s = clamp(p.press) * 2; a = s < 1 ? 0 : 4; b = s < 1 ? 4 : 5; f = s < 1 ? s : s - 1; } else { const i = ANGLES.findIndex((v) => el >= v); if (i === 0) a = b = 0; else if (i < 0) a = b = 3; else { a = i - 1; b = i; f = (ANGLES[a] - el) / (ANGLES[a] - ANGLES[b]); } }
-    const wide = p.wide / z, l = labels.get(p.text), n = l?.n ?? 0, room = wide - .20, em = n ? Math.min(.60 * (p.big ?? 1), room / (n * .905)) : 0; if (X < -k * wide || X > size[0] + k * wide) return;
+    const wide = p.wide / z, l = labels.get(p.text), room = wide - .20, em = l ? Math.min(.60 * (p.big ?? 1), room / l.long) : 0; if (X < -k * wide || X > size[0] + k * wide) return;
     const long = p.to !== undefined && p.to > p.y + .02; uni('pad', 'uAt', X, Y, k, p.lift ?? 0); uni('pad', 'uBody', wide, z, p.sx ?? 1, long ? -1 : p.sy ?? 1); uni('pad', 'uPick', a, b, f, (long ? p.to : p.y) > C.far - .30 ? 1 : 0); uni('pad', 'uBack', ...(p.far ?? [p.top, p.back, p.glow ?? 0])); if (long) { const m = J.mid; uni('pad', 'uLong', p.x, p.y, p.to, m[a] + (m[b] - m[a]) * f); } uni('pad', 'uLight', p.top, p.back, p.glow ?? 0, p.show ?? 1); uni('pad', 'uPeak', J.peak[0], J.peak[1], J.peak[2], p.lit ?? 0);
     if (p.face && l) uni('pad', 'uFace', p.face.at, l.w * p.face.size * .5, CELL / EM * p.face.size * p.face.deep * .5, p.face.run ?? -9); else uni('pad', 'uFace', 0, 0, 0, 0);
     if (l) { uni('pad', 'uWord', ...l.uv); uni('pad', 'uWordAt', .165 - .055 * p.press, l.w * em * .5, CELL / EM * em * .5 * (1 - .26 * p.press), p.ink ?? 1); } else uni('pad', 'uWordAt', 0, 1, 1, 0);

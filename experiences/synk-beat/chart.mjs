@@ -22,7 +22,7 @@ export function carry(a, b) {
 export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = [] } = {}) {
   const rand = seeded(seed), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], words = lanes === 2;
   const syl = song.notes.map(([ko, t, dur, midi, line, w], i) => ({ i, ko, t, dur, midi, line, w }));
-  const partOf = song.lines.map((l) => { const s = song.sections.find((x) => x.id === l.sec); return s.recall !== undefined && word >= s.recall && !l.easy ? 'recall' : 'all'; });
+  const partOf = song.lines.map((l) => { if (l.talk) return 'talk'; const s = song.sections.find((x) => x.id === l.sec); return s.recall !== undefined && word >= s.recall && !l.easy ? 'recall' : 'all'; });
   // 갈리는 자리. 약한 말이 든 자리는 한 단계 먼저 나온다
   const weakSet = new Set(weak), asks = new Map();
   for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall') asks.set(a.at[0], a); }
@@ -31,6 +31,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   const pads = [];
   for (let i = 0; i < syl.length;) {
     const s = syl[i], ask = asks.get(i), prev = pads.at(-1);
+    if (partOf[s.line] === 'talk') { if (prev?.line === s.line && s.t - prev.t < .3) prev.at.push(i); else pads.push({ t: s.t, at: [i], line: s.line }); i += 1; continue; }   // 말로 먼저 익히는 줄은 낱말 하나가 한 박이다
     if (words && !ask) {                                                  // 두 줄은 낱말 하나가 젤리 하나
       let j = i + 1; while (j < syl.length && syl[j].line === s.line && syl[j].w === s.w && j - i < 5) j += 1;
       const near = prev && prev.line === s.line && s.t - prev.t < .42 && prev.at.length + (j - i) <= 5 && !prev.ask, at = Array.from({ length: j - i }, (_, k) => i + k);
@@ -69,6 +70,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   };
   const byLine = new Map(); for (const p of pads) { if (!byLine.has(p.line)) byLine.set(p.line, []); byLine.get(p.line).push(p); }
   for (const [line, list] of byLine) {
+    if (partOf[line] === 'talk') continue;
     list.forEach((p, i) => {
       const prev = list[i - 1]; p.kind = p.ask ? 'ask' : gates.has(p) ? 'gate' : sung(p, list[i + 1]) - p.t >= H.hold * beat ? 'hold' : 'tap'; if (words || !prev || partOf[line] === 'recall' || p.kind === 'ask' || prev.kind !== 'tap' || p.t - prev.t > .62) return;
       const a = syl[prev.at.at(-1)], b = syl[p.at[0]], over = a.w === b.w ? carry(a.ko, b.ko) : null; if (over) p.link = { ...over, pad: prev };
@@ -83,6 +85,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   const notes = [], groups = [], tiles = [], textOf = (at) => at.map((i) => syl[i].ko).join('');
   for (const [line, list] of byLine) {
     if (partOf[line] === 'recall') continue;
+    if (partOf[line] === 'talk') { const span = Math.floor(lanes / 2); list.forEach((p, i) => { notes.push({ t: p.t, end: p.t, lane: i % 2 ? lanes - span : 0, span, text: textOf(p.at), label: p.at.map((k, j) => (j && syl[k].w !== syl[k - 1].w ? ' ' : '') + syl[k].ko).join(''), at: p.at, line, kind: 'tap', part: 'talk', shown: p.t - ahead, how: null, word: null }); }); continue; }
     list.forEach((p, i) => {
       const next = list[i + 1], end = sung(p, next), base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
       if (!p.ask) { p.note = { ...base, kind: p.kind, ...(p.kind === 'gate' ? { lane: 0, span: lanes } : p.kind === 'hold' ? { end } : {}) }; notes.push(p.note); return; }
