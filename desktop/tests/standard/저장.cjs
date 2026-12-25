@@ -155,8 +155,8 @@ const STORE = {
     return ['깨진 것으로 보지 않고 잠깐 뒤 다시 읽어, 되살리신 것을 그대로 엶', !half && f.ok && f.note === null && list(f) === '하나,둘' && !brokenOf(u, ID).length];
   },
   async '방금 바뀐 것이 아닌 깨진 파일'() {
-    const w = world(), u = home('t11'); await filled(u, w); cut(fileOf(u, ID)); const long = new Date(Date.now() - 6e4); fs.utimesSync(fileOf(u, ID), long, long); const t0 = Date.now(), f = await open(u, w, {}, {settleMs: 1500}).look(ID), ms = Date.now() - t0;
-    return [`기다리지 않고 바로 되살림(${ms}ms)`, list(f) === '하나,둘' && ms < 1500];
+    const w = world(), u = home('t11'); await filled(u, w); cut(fileOf(u, ID)); const long = new Date(Date.now() - 6e4); fs.utimesSync(fileOf(u, ID), long, long); const f = await Promise.race([open(u, w, {}, {settleMs: 20000}).look(ID), wait(8000)]); // 기다린다면 20초가 지나야 답이 온다. PC가 바빠도 8초면 읽는다
+    return ['기다리지 않고 바로 되살림', !!f && list(f) === '하나,둘'];
   },
   async '옛 판의 앱이 파일을 고침'() {
     const w = world(), u = home('t12'), more = {keeps: {...bookCard(w).keeps, legacy: {root: 'SolioOldBook'}}}, F = memberFile(path.join(u, 'SolioOldBook'), A), s = await filled(u, w, more); w.finds = {a: 1}; const f = await s.turn(ID); await s.answer(ID, 'skip', {seen: on(f, 'a').mark}); const {_std, ...rest} = readJson(F); fs.writeFileSync(F, JSON.stringify({...rest, list: ['하나', '옛 앱에서 적음']})); // 옛 앱은 _std를 모른다

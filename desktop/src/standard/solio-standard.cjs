@@ -49,7 +49,7 @@ const yours = stop => !!stop && WHY[stop].turn === 'you'; // 사장님이 풀어
 /* 정한 동안만 기다린다. 그 안에 끝나지 않으면 null이고, 하던 일은 뒤에서 이어진다 */
 const soon = (p, ms) => { let timer; return Promise.race([p, new Promise(r => { timer = setTimeout(r, ms, null); })]).finally(() => clearTimeout(timer)); };
 /* 종류(kind)는 빈칸으로 나눈 문제들의 묶음이다(「shut SSL_EXPIRING」). 이번 것이 모두 앞의 것 안에 있나. 「more:5」처럼 끝이 수인 것은 그 수까지 안에 든다 */
-const countOf = k => /^(.*\D):(\d+)$/.exec(k);
+const countOf = k => /^(.+):(\d+)$/.exec(k);
 const inside = (kind, was) => { const had = String(was).split(' '); return kind.split(' ').every(k => had.includes(k) || had.some(h => { const [a, b] = [countOf(k), countOf(h)]; return !!a && !!b && a[1] === b[1] && +a[2] <= +b[2]; })); };
 
 /* 줄. size개씩만 한꺼번에 하고, front는 맨 앞에 선다 */
@@ -178,10 +178,12 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   const skipped = (card, std, item) => actOf(card, std, item)?.state === 'skip';
   /* 넘기신 급한 것을 다시 부를 때를 세는 자리. 마지막으로 본 때부터이고, 이레가 지난 뒤에 넘기셨거나 PC 시계가 앞서 있을 때 본 것이면 넘기신 때부터다 */
   const weekFrom = (seen, skipped, began) => (skipped - seen > WEEK_MS || seen > began + 5 * MIN ? skipped : seen);
+  /* 준비하는 카드에서 치우신 건은 바탕이 바뀌면 다시 선다. 그때 치움도 잊는다. 남겨 두면 바탕이 처음으로 돌아온 날(고치신 가격을 되돌리심) 옛 치움이 되살아나, 다시 선 뒤에 손수 고치신 글까지 함께 내려간다 */
+  const restood = (acts, items) => acts.filter(a => a.state !== 'skip' || !items.some(i => i.key === a.key && i.src !== a.src));
   /* 점검하는 카드를 새로 보고 나면(began) 앞서 한 일을 잊는다. 고치신 것은 새로 본 것이 답이고, 넘기신 것은 그 문제가 풀렸거나, 더 나빠졌거나, 다른 문제로 바뀌었을 때 잊는다. 그래서 다시 선 것은 풀리거나 또 넘기실 때까지 서 있다.
      보지 못했거나 볼 수 없는 건은 풀린 것이 아니다(카드가 over로 끝났다고 하면 풀린 것이다). 다만 고치신 뒤 세 번 이어서 보지 못했으면(고치시기 전에 못 본 횟수 a.row는 빼고 센다. PC를 재우셔서 횟수를 처음부터 다시 세면 뺄 것도 없다) 문제와 못 본 까닭을 다시 보이고, 넘기신 급한 것을 이레 넘게 보지 못했으면(볼 수 없던 동안도 못 본 것이다) 그동안 풀렸다 다시 생겼는지 알 수 없어 다시 부른다.
      몇 가지 문제 가운데 일부만 남았으면 넘김을 지키고, 적어 둔 정도와 종류를 남은 것으로 줄인다. 그래야 풀렸던 것이 다시 생기면 새 문제로 선다. had는 앞서 본 건들이다 */
-  const forget = (card, acts, items, began, had, only) => (!card.calls ? acts : acts.flatMap(old => {
+  const forget = (card, acts, items, began, had, only) => (!card.calls ? restood(acts, items) : acts.flatMap(old => {
     const a = old.at > began + 5 * MIN ? {...old, at: began} : old; // PC 시계가 앞서 있을 때 하신 일이다. 그대로 두면 그날이 올 때까지 잊지 못한다
     if (only && !only.has(a.key)) return [a];
     const item = items.find(i => i.key === a.key), row = item?.stop ? item.row ?? item.times : 0;
@@ -271,7 +273,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   const nowhere = (id, key) => ({id: String(id).slice(0, 64), name: null, bot: null, place: null, ok: false, state: 'stopped', why: sayOf({key}), note: null, need: null, door: null, reads: [], progress: null, start: null, mine: null, rev: null, back: null, items: [], left: 0, missed: 0, passed: 0, blind: 0, at: null, day: null, next: null, rest: false, open: null});
 
   /* ── 여섯 문이 모두 지나는 한 문. 로그인을 보고, 던져진 것을 까닭 하나로 바꾸고, 기록 한 줄을 남긴다 ── */
-  async function enter(id, first, work, held = login()) {
+  async function enter(id, first, work, held = login(), mine = true) {
     const e = table.get(id), t0 = now();
     if (!e) { log({id: String(id).slice(0, 64), step: first, ok: false, why: 'OURS', raw: 'NO_CARD'}); return nowhere(id, 'OURS'); }
     const {card} = e;
@@ -281,14 +283,15 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       inLine: fn => line(held.id + ':' + id, async () => { // 읽은 뒤 파일이 바뀌었으면(백업을 되살리심) 새로 읽어 한 번 더 한다
         for (let n = 0; ; n++) { t.guard(); try { return await fn(); } catch (error) { if (error.code !== 'MOVED') throw error; if (n) throw why('CHANGED', {}, error); } }
       }),
-      face: (k, more) => face(card, held, k, {lv: t.lv, own: t.own, ...more})};
+      face: (k, more) => face(card, held, k, {lv: t.lv, own: t.own, mine, ...more})};
     // odd: 카드가 적어 두지 않은 까닭으로 멈춤. 우리가 가장 먼저 볼 줄이다
     const say = (ok, w) => log({id, step, ok, why: w?.key ?? null, ...(w?.raw ? {raw: w.raw} : {}), ...(w?.at ? {file: w.at} : {}), ...(w?.key && !EVERY.includes(w.key) && !card.stops.includes(w.key) ? {odd: true} : {}), ms: now() - t0});
     try {
       if (!held) throw why('SIGN_IN');
       t.guard();
       if (!(await openTo())(card)) return nowhere(id, 'GONE');
-      if (card.prepare) [t.lv, t.own] = [await level(card.bot, held), await clock(card.bot, held)]; // 적기만 하는 카드에는 때가 없다
+      try { if (card.prepare) [t.lv, t.own] = [await level(card.bot, held), await clock(card.bot, held)]; } // 적기만 하는 카드에는 때가 없다
+      catch (error) { await t.inLine(async () => { kept = await load(e, held); }).catch(() => {}); throw error; } // 봇이 일하는 때를 읽지 못한 것이지 이 기능의 자료를 잃은 것이 아니다. 앞서 본 것을 그 까닭과 함께 보인다
       const out = await work(e, t);
       t.guard();
       if (!quiet) { say(true, null); changed(id); }
@@ -335,8 +338,8 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   }
   const lookOne = (id, mine) => enter(id, '보기', async (e, t) => {
     const kept = t.keep(await t.inLine(() => load(e, t.held)));
-    return t.face(kept, {mine, stop: running.has(t.key) ? null : shown(e.card, t.lv, stops.get(t.key))});
-  });
+    return t.face(kept, {stop: running.has(t.key) ? null : shown(e.card, t.lv, stops.get(t.key))});
+  }, login(), mine);
 
   /* ── 2 준비하기 ── */
   /* 앞에서 못 본 것이 이번과 이어지나. 어제 못 본 것과 오늘 못 본 것을 「이어서 두 번」으로 세지 않는다. 쉬는 시간이 그보다 길어진 건은 이어서 센다 */
@@ -385,7 +388,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       if (run.halted) return;
       const cur = await load(e, t.held), was = cur.std.made ?? {at: null, day: null, n: -1, rev: null, items: []}, old = was.items.find(i => i.key === item.key);
       if (old?.by === 'you') return;
-      t.keep(await put(e, t.held, cur.data, {...cur.std, made: {...was, items: old ? was.items.map(i => (i === old ? item : i)) : [...was.items, item]}}, false));
+      t.keep(await put(e, t.held, cur.data, {...cur.std, acts: restood(cur.std.acts, [item]), made: {...was, items: old ? was.items.map(i => (i === old ? item : i)) : [...was.items, item]}}, false));
     });
     run.done = 0; run.of = entries.length;
     for (const [n, entry] of entries.entries()) {
@@ -394,7 +397,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       near.add(key);
       if (only && !only.has(key)) continue;
       if (once(card) && act?.state === 'done') out[n] = card.into && was ? was : null; // 이미 한 건은 다시 짓지 않는다. 장부에 넣은 건은 되돌리실 수 있게 목록에 둔다
-      else if (act?.state === 'skip' && !watch) out[n] = was?.src === src ? was : null; // 치우신 건은 다시 짓지 않되, 되돌리실 수 있게 목록에 둔다
+      else if (act?.state === 'skip' && !watch && (!was || was.src === src)) out[n] = was ?? null; // 치우신 건은 다시 짓지 않되, 되돌리실 수 있게 목록에 둔다
       else if (was?.by === 'you') out[n] = was.src === src ? was : itemOf(card, key, was.value, src, {by: 'you', warn: true}); // 손수 고치신 글은 덮지 않는다
       else if (was?.src === src && !was.stop && !watch) out[n] = was; // 점검은 바탕이 그대로여도 볼 때마다 새로 본다
       else if (was?.src === src && was.stop && !only && run.ask.cause !== 'hand' && !rested(was, now(), run.ask.cause)) { out[n] = was; run.passed = true; } // 누르셨거나 그 건을 볼 차례면 쉬는 시간을 보지 않는다
@@ -723,7 +726,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
     await t.inLine(async () => {
       const kept = await load(e, t.held), {made} = kept.std, sees = await seesOf(e.card, t.held);
       const items = made.items.map(i => { let src; try { src = srcOf(e.card, i.key, kept, sees); } catch { return i; } return i.stop || i.src === src ? i : /* 방금 지우신 주문은 바탕을 물으면 던지는 카드가 있다. 그 건 때문에 나머지가 막히지 않는다 */ itemOf(e.card, i.key, i.value, src, {...(i.by ? {by: i.by} : {}), warn: true}); });
-      t.keep(await put(e, t.held, kept.data, {...kept.std, made: {...made, items}}, false));
+      t.keep(await put(e, t.held, kept.data, {...kept.std, acts: restood(kept.std.acts, items), made: {...made, items}}, false));
     });
   }
   /* 한 건. more는 이번 누름 전체가 함께 쓴다. excused 연결을 기다리는 줄 이미 안 기능, ours 앞의 건이 넣은 장부 {from 그 전에 맞던 판, to 넣은 뒤의 판}, sure 처음 견줄 때 바탕이 그대로였던 건들(marks)과 그때의 장부 판(n)과 나머지 바탕(rest), mute 보낸 편지함이 답하지 않음, had 누르신 그때 마지막으로 열어 드린 것 */

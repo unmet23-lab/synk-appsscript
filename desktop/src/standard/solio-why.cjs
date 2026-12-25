@@ -43,7 +43,7 @@ const OLD = Object.freeze({
   SWITCHED: /^(?:(?:[A-Z]+_)*(?:AUTH|ACCOUNT|SESSION|MEMBER)_CHANGED|ACCOUNT_SWITCHING|(?:[A-Z]+_)*ACCOUNT_MISMATCH)$/,
   SIGN_IN: /^(?:SIGN_IN_REQUIRED|LOGIN|AUTH|ACCOUNT|NO_ACCOUNT|SIGNED_OUT|NO_LOGIN|LOGIN_REQUIRED|NOT_SIGNED_IN|UNAUTHORIZED|(?:[A-Z]+_)*(?:AUTH_REQUIRED|SESSION_EXPIRED))$/,
   RECONNECT: /^(?:RECONNECT|TOKEN_EXPIRED|INVALID_GRANT|CONSENT_REVOKED|NOT_CONNECTED|DISCONNECTED|(?:MAIL|CAL|CHATGPT|GOOGLE|NAVER)_(?:AUTH|TOKEN|SIGN_IN|RECONNECT))$/,
-  OFFLINE: /^(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH|OFFLINE|ERR_INTERNET_DISCONNECTED)$/,
+  OFFLINE: /^(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH|OFFLINE|ERR_(?:INTERNET_DISCONNECTED|NETWORK_CHANGED|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE))$/,
   LOCKED: /^(?:EPERM|EBUSY|EACCES|LOCKED|(?:[A-Z]+_)*FILE_(?:BUSY|LOCKED))$/, // FILE_BUSY가 아래의 BUSY에 먼저 걸리지 않게 앞에 둔다
   SLOW: /(?:^|_)(?:TIMEOUT|TIMED_OUT|ETIMEDOUT|DEADLINE|BUSY|IN_PROGRESS|ALREADY_RUNNING)$|^(?:TimeoutError|AbortError|ABORT_ERR|TEMPORARY)$/,
   LIMIT: /(?:^|_)(?:QUOTA|RATE|RATE_LIMITED|RATE_LIMIT|DAILY_LIMIT|USAGE_LIMIT|EXTRA_USAGE)$|^(?:LIMIT|LIMIT_EXCEEDED)$/,
@@ -58,7 +58,7 @@ const OLD = Object.freeze({
   BAD_FILE: /^(?:BAD_FILE|INVALID_FILE|(?:[A-Z]+_)*(?:FILE|PDF|SHOT|IMAGE|DOCX|XLSX|HWP)_(?:TYPE|TOO_LARGE|BIG|SHAPE|FORMAT|UNSUPPORTED|ENCRYPTED|PASSWORD)|TOO_LARGE|TOO_BIG|FILE_TYPE|ENCRYPTED|FORMAT|IMAGE|OCR)$/,
   NEED: /^(?:EMPTY|(?:[A-Z]+_)*(?<!NOT_)(?:REQUIRED|EMPTY)|NO_PRICE|CONSENT|NO_CLI|NO_FOLDER|NOT_READY)$/,
   BAD_VALUE: /^(?:VALUE|INVALID|INVALID_INPUT|BAD_INPUT|BAD_VALUE|TOO_LONG|DUPLICATE|OVERLAP|(?:[A-Z]+_)*INPUT)$/,
-  REFUSED: /^(?:ECONNREFUSED|ECONNRESET|EPIPE|REFUSED|SERVER|SERVER_ERROR|HTTP_STATUS|UNAVAILABLE|TEMPORARY_UNAVAILABLE|(?:[A-Z]+_)*(?:NETWORK|TLS)|(?:[A-Z]+_)*SERVER_UNAVAILABLE|CERT_HAS_EXPIRED)$/,
+  REFUSED: /^(?:ECONNREFUSED|ECONNRESET|EPIPE|REFUSED|SERVER|SERVER_ERROR|HTTP_STATUS|UNAVAILABLE|TEMPORARY_UNAVAILABLE|(?:[A-Z]+_)*(?:NETWORK|TLS)|(?:[A-Z]+_)*SERVER_UNAVAILABLE|UND_ERR_SOCKET|ERR_(?:CONNECTION|SSL)_[A-Z_]+|ERR_EMPTY_RESPONSE|(?:[A-Z]+_)*CERT(?:_[A-Z]+)*|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/, // CERT: 저쪽 서버의 인증서를 믿을 수 없다(끝남, 스스로 만듦, 이름이 다름)
 });
 
 /* 표준 까닭 하나를 만든다. words는 문장의 빈자리({name}, {need}, {do}, {where}, {what})를 채운다 */
@@ -77,9 +77,11 @@ function mainFrame(e) {
   return null;
 }
 /* 던져진 것 무엇이든 스물한 가지 가운데 하나로. {key, words, raw(원래 이름), at(터진 자리), until(서버가 알려 준 다시 할 때)}. 손님이 그만둔 것은 key가 null이다 */
+/* 오류의 이름. 노드의 fetch는 진짜 까닭을 cause에 넣어 주고, 시간 초과와 그만둠은 code가 이름이 아니라 수이고, 일렉트론의 접속은 글에만 「net::ERR_…」라고 적는다 */
+const nameOf = e => [e?.code, e?.cause?.code, /\bnet::(ERR_[A-Z_]+)/.exec(e?.message)?.[1], e?.name === 'Error' ? null : e?.name].find(x => typeof x === 'string' && x) ?? 'UNKNOWN';
 function toWhy(e) {
-  if (e?.why && Object.hasOwn(WHY, e.why)) return {key: e.why, words: e.words || {}, raw: e.cause ? String(e.cause.code || e.cause.name || '') || null : null, at: null, until: e.until ?? null};
-  const raw = String(e?.code || (e?.name && e.name !== 'Error' ? e.name : '') || 'UNKNOWN');
+  if (e?.why && Object.hasOwn(WHY, e.why)) return {key: e.why, words: e.words || {}, raw: e.cause ? nameOf(e.cause) : null, at: null, until: e.until ?? null};
+  const raw = nameOf(e);
   if (CANCEL.test(raw)) return {key: null, words: {}, raw, at: null, until: null};
   for (const [key, rule] of Object.entries(OLD)) if (rule.test(raw)) return {key, words: {}, raw, at: null, until: Date.parse(e?.later) || null};
   return {key: 'OURS', words: {}, raw, at: /^(?:BAD_|NO_)/.test(raw) ? null : mainFrame(e), until: null};

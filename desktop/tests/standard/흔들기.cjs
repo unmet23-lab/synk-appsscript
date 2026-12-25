@@ -12,7 +12,7 @@ const paths = {}, sound = f => { try { JSON.parse(fs.readFileSync(f, 'utf8')); r
 async function shake(seed, steps) {
   const r = rng(seed), pick = a => a[Math.floor(r() * a.length)], w = world(), u = home('f' + seed), trail = paths[seed] = [], F = fileOf(u, ID), TWIN = twinOf(u, ID);
   let screen = null; const paint = async e => { const f = await e.look(ID); if (e === s) screen = f; }; // 화면: 알림이 올 때만 새로 읽는다
-  const model = {prices: 30000, inbox: [], hand: new Set(), old: []}; let s, life, next = 1;
+  const model = {prices: 30000, inbox: [], hand: new Map(), old: []}; let s, life, next = 1;
   const boot = () => { // 앱을 켠다. 앞의 앱은 그 순간 숨이 끊긴다
     life?.kill(); const me = life = mortal(w);
     let e; s = e = w.wire(u, [{...replyCard({went: async (_, key) => (w.net === 'off' || w.blind ? null : w.sent.some(x => x.key === key)), draft: writer(w, (_, d) => d.prices[0]), send: office(w, false, () => !me.dead)}), limitMs: 250}], {io: me.io, onChanged: () => { if (!me.dead) void paint(e); }}); void paint(e);
@@ -26,19 +26,21 @@ async function shake(seed, steps) {
   };
   const push = w.sent.push.bind(w.sent); w.sent.push = x => push({...x, now: model.prices, hand: /^손수/.test(x.body)});
   boot();
-  const mine = async what => { const f = check(await s.look(ID), what); if (f.mine) { const got = JSON.stringify([f.mine.prices[0] ?? 30000, f.mine.inbox]), want = JSON.stringify([model.prices, model.inbox]); assert.ok(got === want || model.maybe === got, what + ': 적으신 것이 사라짐 ' + got + ' / ' + want + ' ' + trail.slice(-12).join(' > ')); if (got !== want) [model.prices, model.inbox] = JSON.parse(got); model.maybe = null; } return f; };
+  const mine = async what => { const f = check(await s.look(ID), what); if (f.mine) { const got = JSON.stringify([f.mine.prices[0] ?? 30000, f.mine.inbox]), want = JSON.stringify([model.prices, model.inbox]); assert.ok(got === want || model.maybe === got, what + ': 적으신 것이 사라짐 ' + got + ' / ' + want + ' ' + trail.slice(-12).join(' > ')); if (got !== want) [model.prices, model.inbox] = JSON.parse(got); model.maybe = null; for (const [k, body] of model.hand) if (f.mine.inbox.includes(k) && !w.sent.some(x => x.key === k)) assert.equal(on(f, k)?.value?.body, body, what + ': 손수 고치신 글이 사라짐 ' + trail.slice(-12).join(' > ')); } return f; };
   const set = async (name, v) => { const f = check(await s.edit(ID, name, v), '적기'); if (f.ok || f.why.key === 'UNSURE') { if (name === 'prices') model.prices = v[0]; else model.inbox = v; } return f; };
   await set('prices', [30000]);
   const ops = {
     async 메일() { await set('inbox', [...model.inbox, 'm' + next++]); },
     async 가격() { await set('prices', [10000 + Math.floor(r() * 90) * 1000]); },
     async 시계() { w.t += Math.floor(r() * 9 + 1) * MIN; await s.tick(); },
-    async 준비() { check(await s.turn(ID), '준비'); },
+    async 준비() { const f = check(await s.turn(ID), '준비'); if (f.ok && f.state !== 'working') assert.ok(f.mine.inbox.every(m => on(f, m) || w.sent.some(x => x.key === m)), '준비했는데 목록에 없는 문의가 있음 ' + trail.slice(-12).join(' > ')); },
+    async 적기되돌림() { const f = await s.look(ID); if (!f.back) return; const g = check(await s.undo(ID, {seen: f.rev}), '적기되돌림'); if (g.ok || g.why.key === 'UNSURE') [model.prices, model.inbox] = [g.mine.prices[0] ?? 30000, g.mine.inbox]; },
     async 누름() { const f = await s.look(ID); if (f.items.length) check(await s.press(ID, {seen: r() < 0.3 ? marks(f) : pick(f.items).mark}), '누름'); },
     async 두번누름() { const f = await s.look(ID); if (f.items.length) { const seen = pick(f.items).mark; (await Promise.all([s.press(ID, {seen}), s.press(ID, {seen}), s.turn(ID)])).forEach(x => check(x, '두번누름')); } },
     async 옛것누름() { if (model.old.length) check(await s.press(ID, {seen: pick(model.old)}), '옛것누름'); },
-    async 손수고침() { const f = await s.look(ID), i = f.items.find(x => x.state === 'ready'); if (i) check(await s.edit(ID, 'item', {seen: i.mark, value: {...i.value, body: '손수 고친 글입니다. 고맙습니다. ' + next++}}), '손수고침'); },
+    async 손수고침() { const f = await s.look(ID), i = f.items.find(x => x.state === 'ready'); if (!i) return; const body = '손수 고친 글입니다. 고맙습니다. ' + next++, g = check(await s.edit(ID, 'item', {seen: i.mark, value: {...i.value, body}}), '손수고침'); if (g.ok || g.why.key === 'UNSURE') model.hand.set(i.key, body); },
     async 치우기() { const f = await s.look(ID); if (f.items.length) check(await s.answer(ID, 'skip', {seen: pick(f.items).mark}), '치우기'); },
+    async 치우고오감() { const f = await s.look(ID), i = f.items.find(x => x.state === 'ready'); if (!i) return; check(await s.answer(ID, 'skip', {seen: i.mark}), '치우기'); await ops.가격(); await ops.준비(); if (r() < 0.5) await ops.손수고침(); await ops.적기되돌림(); await ops.준비(); }, // 치우신 뒤 가격을 고치셨다가 되돌리신다
     async 되돌리기() { const f = await s.look(ID), i = f.items.find(x => x.undo); if (i) check(await s.undo(ID, {seen: i.mark}), '되돌리기'); },
     async 그만두기() { void s.turn(ID); await wait(r() * 6); check(await s.answer(ID, 'stop'), '그만두기'); },
     async 누르다꺼짐() { const f = await s.look(ID); if (f.items.length) void s.press(ID, {seen: pick(f.items).mark}); await wait(r() * 12); boot(); },
@@ -60,7 +62,7 @@ async function shake(seed, steps) {
     for (let k = 0; k < 100 && screen?.state !== f.state; k++) { await wait(3); f = await s.look(ID); } assert.equal(screen?.state, f.state, op + ': 화면이 옛 얼굴에 멈춤 ' + trail.slice(-6).join(' > ')); model.old.push(...marks(f)); if (model.old.length > 60) model.old.splice(0, 30);
   }
   // 마지막에는 모두 정상으로 돌려놓고, 사장님이 하나도 답하지 않아도 스스로 제자리로 오는지 본다
-  w.net = 'ok'; w.mode = 'ok'; w.blind = false; w.draft = null; boot();
+  w.net = 'ok'; w.mode = 'ok'; w.blind = false; w.draft = null; boot(); if (!(await s.look(ID)).mine.prices.length) await set('prices', [30000]); // 처음 적으신 가격까지 되돌리셨으면 적으시기 전이라 멈춰 있는 것이 맞다
   for (let i = 0; i < 4; i++) { w.t += 25 * HOUR; await s.tick('open'); await s.idle(); }
   let f = await mine('끝'); check(await s.press(ID, {seen: marks(f)}), '끝'); w.t += 10 * MIN; await s.tick('open'); f = await mine('끝');
   assert.ok(f.ok && f.items.every(i => ['done', 'skip'].includes(i.state)), `끝에 제자리로 오지 못함: ${JSON.stringify([f.why, f.items.map(i => i.state)])} ${trail.slice(-15).join(' > ')}`);

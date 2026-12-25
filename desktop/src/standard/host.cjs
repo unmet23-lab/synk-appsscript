@@ -24,9 +24,9 @@ function create(ctx, {probe = createChecker(), cards = loadCards, now = Date.now
   function onChanged(id) {
     const key = writeGuard.current()?.key;
     if (!key?.member) return;
-    const at = key.generation + ':' + key.member;
-    if (waiting.has(at)) { waiting.get(at).add(id); return; }
-    waiting.set(at, new Set([id]));
+    const at = key.generation + ':' + key.member, all = id === HOURS ? [id, ...std.cards().filter(c => c.prepare).map(c => c.id)] : [id]; // 쉬게 하시거나 강도를 바꾸시면 기능마다 다음에 볼 때도 달라진다
+    if (waiting.has(at)) { for (const x of all) waiting.get(at).add(x); return; }
+    waiting.set(at, new Set(all));
     setTimeout(() => { const ids = [...waiting.get(at)]; waiting.delete(at); ctx.notify('changed', {ids}); }, gatherMs).unref();
   }
 

@@ -50,7 +50,7 @@ test('봇이 일하는 때가 적히기 전과 쉬게 하신 동안에는 저절
   const pass = async () => { for (let i = 0; i < 30; i++) { app.t += HOUR; await app.round(); } await app.round('open'); return app.probes.splice(0).length; };
   assert.equal(await pass(), 0, '줄이 없으면'); assert.equal((await app.look()).rest, true);
   await app.hours(true, 2); assert.ok(await pass() >= 24, '상이면 한 시간마다'); assert.equal((await app.look()).rest, false);
-  await app.hours(false, 2); assert.equal(await pass(), 0, '쉬게 하시면');
+  await app.std().idle(); await wait(60); app.heard.length = 0; await app.hours(false, 2); await until(() => app.told().includes('bot-hours')); assert.ok(app.told().includes('site-watch'), '강도에 매인 기능도 새로 읽으라고 알린다'); assert.equal((await app.look()).rest, true, '쉬게 하신 것이 그 기능에도 바로 보인다'); assert.equal(await pass(), 0, '쉬게 하시면');
 });
 
 test('봇이 일하는 때의 파일이 두 벌 모두 깨져도 다른 기능까지 멈추지 않고, 화면이 다시 적을 수 있다', async () => {
