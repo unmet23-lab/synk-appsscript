@@ -21,8 +21,10 @@ function fakeForm(html){
  const elements={},handlers=new Map(),status={textContent:''},section=hidden=>({hidden,querySelectorAll:()=>[],querySelector:()=>null});
  for(const [,name,value,checked] of html.matchAll(/<input type="radio" name="([^"]+)" value="([^"]*)" (checked)?>/g)){elements[name]||={value:''};if(checked)elements[name].value=value;}
  for(const [,name,checked] of html.matchAll(/<input type="checkbox" name="([^"]+)" (checked)?>/g))elements[name]={checked:!!checked};
- for(const [,name,body] of html.matchAll(/<select name="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g))elements[name]={value:/<option value="([^"]*)" selected>/.exec(body)?.[1]||'',options:[]};
- const sections={'[data-study-exam]':/data-study-exam[ >]/.test(html)?section(/data-study-exam hidden/.test(html)):null,'[data-study-grade]':/data-study-grade[ >]/.test(html)?section(/data-study-grade hidden/.test(html)):null};
+ for(const [,name,body] of html.matchAll(/<select name="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g))elements[name]={value:/<option value="([^"]*)" selected>/.exec(body)?.[1]||'',options:[],insertAdjacentHTML(){}};
+ const known=/data-study-known( hidden)?>([\s\S]*?)<\/p>/.exec(html);
+ const sections={'[data-study-exam]':/data-study-exam[ >]/.test(html)?section(/data-study-exam hidden/.test(html)):null,'[data-study-grade]':/data-study-grade[ >]/.test(html)?section(/data-study-grade hidden/.test(html)):null,
+  '[data-study-known]':known?{hidden:!!known[1],innerHTML:known[2],addEventListener(type,fn){this[type]=fn;}}:null};
  const skip={dataset:{},disabled:false,addEventListener(type,fn){this[type]=fn;}};
  return {isConnected:true,elements,status,sections,
   addEventListener:(type,fn)=>handlers.set(type,fn),
@@ -112,7 +114,26 @@ test('다른 SYNK 앱에서 정하신 시험 날은 골라만 두고 까닭을 �
   assert.equal(s.progress.learningProfileValues().examDate,'2026-11-15');assert.deepEqual(told,[['aim','exam'],['exam','2026-11-15']]);
  }finally{s.education.dispose();}
  const set=setup({synk,saved:{reasons:['exam'],primaryReason:'exam',examType:'topik2',examDate:'2027-04-11'}});
- try{set.education.open();assert.deepEqual([set.form().elements.examMonth.value,set.form().elements.examDay.value],['2027-04','11'],'여기서 정하신 날이 먼저다');assert.doesNotMatch(set.goal().html,/data-study-known/);}finally{set.education.dispose();}
+ try{set.education.open();assert.deepEqual([set.form().elements.examMonth.value,set.form().elements.examDay.value],['2027-04','11'],'여기서 정하신 날이 먼저다');assert.doesNotMatch(set.goal().html,/data-study-known>/);}finally{set.education.dispose();}
+});
+
+test('골라 둔 시험 날을 비우고 저장하시면 다시 골라 두지 않고, 답하신 적이 없으면 시험을 목표로 고르신 자리에서 여기서도 쓸지 한 번 여쭙는다',async()=>{
+ const told=[],asked=[];let share=true;
+ const synk={seat:slot=>share&&slot==='시험일'?{value:'2026-11-15',why:()=>'LEVEL에서 정하신 시험 날이에요',undo(){}}:null,words:()=>({undo:'원래대로'}),pick:(what,value)=>told.push([what,value]),invite:card=>{if(!share)asked.push(card);}};
+ const s=setup({synk});
+ try{
+  await s.education.examLink('topik2');const form=s.form();
+  form.elements.examMonth.value=form.elements.examDay.value='';form.elements.consent.checked=true;form.submit();await until(()=>s.plan(),'이번 주 계획');
+  assert.deepEqual(told,[['aim','exam'],['exam',null]]);
+ }finally{s.education.dispose();}
+ share=false;const first=setup({synk});
+ try{
+  await first.education.examLink('topik2');const form=first.form(),line=form.querySelector('[data-study-known]'),[card]=asked;
+  assert.deepEqual([asked.length,card.foot,card.slots['시험일'](),line.hidden],[1,'set',true,true]);
+  share=true;card.done(true);
+  assert.deepEqual([form.elements.examMonth.value,form.elements.examDay.value,line.hidden],['2026-11','15',false]);assert.match(line.innerHTML,/LEVEL에서 정하신 시험 날이에요/);
+  assert.equal(card.slots['시험일'](),false,'날이 찼으면 더 묻지 않는다');
+ }finally{first.education.dispose();}
 });
 
 test('이미 TOPIK II를 목표로 저장한 사람은 목표 창 없이 이번 주 계획이 열리고, 기록은 그대로다',async()=>{

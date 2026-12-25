@@ -15,17 +15,17 @@ export const WHAT = {
 export const SAY = {
   ko: {
     ask: '여기서도 쓸까요?', yes: '네, 함께 쓸게요', no: '아니요, 따로 쓸게요', too: '적어 주신 이름도 함께 가져와요. ',
-    why: { page: '알려 주신 것은 SYNK 앱끼리만 쓰고, 이 화면 맨 아래에서 언제든 끄실 수 있어요.', menu: '알려 주신 것은 SYNK 앱끼리만 쓰고, 메뉴에서 언제든 끄실 수 있어요.', mine: '알려 주신 것은 SYNK 앱끼리만 쓰고, 내 정보에서 언제든 끄실 수 있어요.' }, // mine은 유학 앱의 자리다. 그 앱에는 몽골어가 없다
+    why: { page: '알려 주신 것은 SYNK 앱끼리만 쓰고, 이 화면 맨 아래에서 언제든 끄실 수 있어요.', menu: '알려 주신 것은 SYNK 앱끼리만 쓰고, 메뉴에서 언제든 끄실 수 있어요.', set: '알려 주신 것은 SYNK 앱끼리만 쓰고, 설정에서 언제든 끄실 수 있어요.', mine: '알려 주신 것은 SYNK 앱끼리만 쓰고, 내 정보에서 언제든 끄실 수 있어요.' }, // set은 학교, mine은 유학 앱의 자리다. 유학 앱에는 몽골어가 없다
     name: 'SYNK 앱끼리 함께 쓰기', on: '다른 SYNK 앱에서 알려 주신 것도 함께 쓰고 있어요', off: '이 앱에서 알려 주신 것만 쓰고 있어요', stop: '따로 쓰기', join: '함께 쓰기', undo: '원래대로',
   },
   en: {
     ask: 'Use it here too?', yes: 'Yes, use it here', no: 'No, keep it separate', too: 'We’ll bring your name along too. ',
-    why: { page: 'Only SYNK apps use what you tell us. You can turn this off anytime at the bottom of this page.', menu: 'Only SYNK apps use what you tell us. You can turn this off anytime in the menu.', mine: 'Only SYNK apps use what you tell us. You can turn this off anytime in Profile.' },
+    why: { page: 'Only SYNK apps use what you tell us. You can turn this off anytime at the bottom of this page.', menu: 'Only SYNK apps use what you tell us. You can turn this off anytime in the menu.', set: 'Only SYNK apps use what you tell us. You can turn this off anytime in Settings.', mine: 'Only SYNK apps use what you tell us. You can turn this off anytime in Profile.' },
     name: 'Share across SYNK apps', on: 'Also using what you told other SYNK apps', off: 'Using only what you told this app', stop: 'Turn off', join: 'Turn on', undo: 'Undo',
   },
   mn: {
     ask: 'Энд бас ашиглах уу?', yes: 'Тийм, энд ч ашиглая', no: 'Үгүй, тусад нь байг', too: 'Бичсэн нэрийг тань ч хамт авчирна. ',
-    why: { page: 'Таны хэлснийг зөвхөн SYNK-ийн аппууд ашиглана. Хүссэн үедээ энэ хуудасны хамгийн доороос унтрааж болно.', menu: 'Таны хэлснийг зөвхөн SYNK-ийн аппууд ашиглана. Хүссэн үедээ цэснээс унтрааж болно.' },
+    why: { page: 'Таны хэлснийг зөвхөн SYNK-ийн аппууд ашиглана. Хүссэн үедээ энэ хуудасны хамгийн доороос унтрааж болно.', menu: 'Таны хэлснийг зөвхөн SYNK-ийн аппууд ашиглана. Хүссэн үедээ цэснээс унтрааж болно.', set: 'Таны хэлснийг зөвхөн SYNK-ийн аппууд ашиглана. Хүссэн үедээ тохиргооноос унтрааж болно.' },
     name: 'SYNK-ийн аппуудад хамт ашиглах', on: 'SYNK-ийн бусад аппад хэлснийг тань ч ашиглаж байна', off: 'Зөвхөн энэ аппад хэлснийг тань ашиглаж байна', stop: 'Унтраах', join: 'Асаах', undo: 'Буцаах',
   },
 };
@@ -61,21 +61,36 @@ export function texts(lang, { axis, from, foot = 'page', named = false }) {
 }
 
 const FACES = [['me-ko.woff2', 'U+1100-11FF, U+3130-318F, U+AC00-D7AF'], ['me-la.woff2', 'U+0000-04FF, U+2000-206F']];
-export function card(win, script, t, done) {
-  const doc = win.document, host = doc.createElement('div'), near = (name) => new URL(name, script).href; if (!host.attachShadow) return false;
+const cards = new WeakMap(); // 창마다 한 장
+/** 다른 창에서 이미 답하셨다. 떠 있는 카드를 거두고 앱에도 그 답을 알린다 */
+export const answered = (win, v) => cards.get(win)?.shut?.(v);
+/** ask()는 지금 여쭐 글(texts)을 준다. 여쭐 것이 없으면 null이다. 부를 때 한 번, 모양을 다 받아 띄우기 직전에 한 번 더 부른다. 카드를 내기로 했으면 참 */
+export function card(win, script, ask, done) {
+  const doc = win.document, old = cards.get(win), host = doc.createElement('div'), near = (name) => new URL(name, script).href;
   const el = (tag, cls, ...kids) => { const x = doc.createElement(tag); if (cls) x.className = cls; x.append(...kids); return x; };
-  const head = el('h2', '', el('b', '', t.lead), el('span', '', t.ask)), yes = el('button', 'yes', t.yes), no = el('button', 'no', t.no), box = el('dialog', '', head, el('p', '', t.why), yes, no);
-  if (!box.showModal) return false; // iOS 15.3까지는 이 창을 모른다. 여쭙지 않고 지금처럼 따로 쓴다
-  head.id = 'lead'; head.tabIndex = -1; box.setAttribute('aria-labelledby', 'lead'); host.lang = t.lang;
-  const sheet = el('link'); sheet.rel = 'stylesheet'; sheet.href = near('me.css');
-  let born = Infinity;
-  const shut = (v) => { if (win.performance.now() - born < 400) return; box.close(); host.remove(); done(v); }; // 앞 화면을 누르시던 손이 답이 되지 않게 잠깐 기다린다
-  yes.type = no.type = 'button'; yes.onclick = () => shut(true); no.onclick = () => shut(false);
-  box.addEventListener('cancel', (e) => { e.preventDefault(); shut(false); }); // Esc나 뒤로는 따로 쓰시겠다는 답이다. 다시 여쭙지 않는다
-  box.addEventListener('keydown', (e) => e.stopPropagation()); // 앱의 단축키가 카드 뒤에서 눌리지 않게 한다
-  for (const [file, unicodeRange] of FACES) try { doc.fonts.add(new win.FontFace('SYNK Me', `url(${near(file)}) format("woff2")`, { weight: '100 900', unicodeRange, display: 'swap' })); } catch { /* 글꼴이 없어도 기기 글꼴로 읽힌다 */ }
-  sheet.onload = () => { if (!host.isConnected) return; box.showModal(); born = win.performance.now(); head.focus({ preventScroll: true }); };
-  sheet.onerror = () => host.remove(); // 모양을 못 받았으면 다음에 여쭙는다
-  host.attachShadow({ mode: 'open' }).append(sheet, box); doc.body.append(host);
+  if (old?.shut || !host.attachShadow || !el('dialog').showModal || !ask()) return false; // iOS 15.3까지는 이 창을 모른다. 여쭙지 않고 지금처럼 따로 쓴다
+  old?.drop(); // 아직 뜨지 않은 것은 나중에 부른 것으로 바꾼다
+  const root = host.attachShadow({ mode: 'open' }), mine = { drop() { host.remove(); if (cards.get(win) === mine) cards.delete(win); } }, sheet = el('link');
+  cards.set(win, mine); sheet.rel = 'stylesheet'; sheet.href = near('me.css');
+  sheet.onerror = mine.drop; // 모양을 못 받았으면 다음에 여쭙는다
+  sheet.onload = () => {
+    const t = host.isConnected ? ask() : null; if (!t) { mine.drop(); return; }
+    const head = el('h2', '', el('b', '', t.lead), el('span', '', t.ask)), yes = el('button', 'yes', t.yes), no = el('button', 'no', t.no), box = el('dialog', t.calm ? 'calm' : '', head, el('p', '', t.why), yes, no);
+    head.id = 'lead'; head.tabIndex = -1; box.setAttribute('aria-labelledby', 'lead'); host.lang = t.lang; yes.type = no.type = 'button';
+    for (const [file, unicodeRange] of FACES) try { doc.fonts.add(new win.FontFace('SYNK Me', `url(${near(file)}) format("woff2")`, { weight: '100 900', unicodeRange, display: 'swap' })); } catch { /* 글꼴이 없어도 기기 글꼴로 읽힌다 */ }
+    root.append(box); box.showModal(); head.focus({ preventScroll: true });
+    const born = win.performance.now(); let over = false;
+    mine.shut = (v) => {
+      if (over) return; over = true;
+      box.close(); box.remove(); root.append(el('div', 'veil')); win.setTimeout(mine.drop, 350); // 두 번 누르신 손가락이 카드 뒤의 단추를 누르지 않게 잠깐 덮어 둔다
+      done(v);
+    };
+    const tap = (v) => { if (win.performance.now() - born >= 400) mine.shut(v); }; // 앞 화면을 누르시던 손이 답이 되지 않게 잠깐 기다린다
+    yes.onclick = () => tap(true); no.onclick = () => tap(false);
+    box.addEventListener('cancel', (e) => { e.preventDefault(); tap(false); }); // Esc나 뒤로는 따로 쓰시겠다는 답이다. 다시 여쭙지 않는다
+    box.addEventListener('close', () => mine.shut(false)); // Esc를 거듭 누르시면 브라우저가 묻지 않고 닫는다
+    box.addEventListener('keydown', (e) => e.stopPropagation()); // 앱의 단축키가 카드 뒤에서 눌리지 않게 한다
+  };
+  root.append(sheet); doc.body.append(host);
   return true;
 }

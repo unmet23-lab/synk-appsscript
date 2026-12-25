@@ -4,12 +4,14 @@
 (function () {
   var me = window.SynkMe && window.SynkMe.start('world');
   if (!me) return;
-  var told = null; // 학교가 아직 모르던 말. 계정에 전에 고르신 말이 남아 있어도 이번 한 번은 이 말이 먼저다(app-shell.mjs languageChoice)
+  var lang = me.lang(), preview = false;
   try {
-    var lang = me.lang(), preview = new URLSearchParams(location.search).get('lang'); // 주소의 ?lang=은 이번 화면에서만 쓰는 미리 보기다
-    if (lang && !preview && lang !== localStorage.getItem('synk.world.lang')) { localStorage.setItem('synk.world.lang', lang); told = lang; }
+    preview = !!new URLSearchParams(location.search).get('lang'); // 주소의 ?lang=은 이번 화면에서만 쓰는 미리 보기다
+    if (lang && !preview && lang !== localStorage.getItem('synk.world.lang')) localStorage.setItem('synk.world.lang', lang);
     if (me.quiet()) localStorage.setItem('synk.world.sound', 'false');
     if (me.calm()) localStorage.setItem('synk.world.maru.reduced', 'true');
   } catch (error) { /* 저장이 막힌 브라우저에는 옮길 칸도 없다 */ }
-  window.__synkWorldMe = { me: me, told: told };
+  // told: 다른 앱에서 고르셨고 아직 학교 계정이 받지 못한 말. 계정에 전에 고르신 말이 남아 있어도 이 말이 먼저다.
+  // 계정이 받으면 학교에서 고르신 것으로도 적혀(app-shell.mjs tellLanguage) 여기는 비고, 그다음부터는 계정의 말을 따른다
+  window.__synkWorldMe = { me: me, preview: preview, told: function () { var seat = me.seat('화면 말'); return seat && seat.from.length ? seat.value : null; } };
 })();

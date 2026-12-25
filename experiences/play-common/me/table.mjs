@@ -21,7 +21,6 @@ const ME = Object.keys(kind).filter((id) => !['stage', 'cafe', 'order', 'slice',
 export const axes = [
   { id: 'lang', how: 'latest', cross: 'free', from: [said('lang', ['level', 'world', 'mock', 'expiry', 'h365', 'path', 'cost', 'reserve', 'desk6', 'cafe', 'me'])] },
   { id: 'sound', how: 'latest', cross: 'free', from: [said('sound', ['world', 'arrival', 'cafe', 'order', 'rally', 'slice'])] },
-  { id: 'text', how: 'latest', cross: 'free', from: [said('text', ['world'])] },
   { id: 'motion', how: 'latest', cross: 'free', from: [said('motion', ['world', 'h365'])] },
 
   { id: 'name', how: 'latest', cross: 'open', local: true, from: [said('name', ['name', 'arrival', 'h365'])] },
@@ -61,7 +60,7 @@ const ahead = (v, me, now) => (past(v, now) ? undefined : v); // 이미 보신 �
 export const needs = [
   ...['level', 'world', 'mock', 'expiry', 'path', 'cost', 'reserve'].map((app) => need(app, '화면 말', 'lang', '기기 언어', 'soft')),
   ...['level', 'world'].map((app) => need(app, '소리', 'sound', true, 'soft')),
-  need('world', '움직임', 'motion', 'full', 'soft'),
+  ...['level', 'world', 'mock', 'expiry', 'idiom', 'name', 'path', 'cost', 'reserve'].map((app) => need(app, '움직임', 'motion', 'full', 'soft')),
 
   need('level', '시작 자리', 'grade', '세 갈래로 묻는다', 'ask', { use: (v) => ({ 1: 2, 2: 3, 3: 4 })[v], glad: 2 }),
   need('level', '한글부터 묻기', 'script', '묻는다', 'skip'),

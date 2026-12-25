@@ -143,10 +143,10 @@
 
   /** 솔리오 추천: TOPIK 3급부터는 SYNK LEVEL(4급 따기), 그 아래는 SYNK HANGUL 365(한글 첫 글자부터 2급까지) — 결정 12-22. */
   function guidePick(level) { return level === 't3' || level === 't4' ? 'world' : 'mongle'; }
-  /** 추천 까닭 글(copy.js GUIDE.<언어>.why)의 열쇠. SYNK LEVEL은 3급이면 다음 급, 4급 이상이면 지내는 곳(한국 · 곧 한국 · 한국 밖), SYNK HANGUL 365는 수준.
+  /** 추천 까닭 글(copy.js GUIDE.<언어>.why)의 열쇠. SYNK LEVEL은 3급이면 다음 급, 4급 이상이면 지내는 곳(한국 · 곧 한국 · 한국 밖, 여쭙지 않았으면 world-t4), SYNK HANGUL 365는 수준.
    *  까닭 글은 앱 칸의 설명을 되풀이하지 않고 대답한 사람의 처지에 맞춘 한마디다(12-07 맹검: 솔리오 칸과 앱 칸이 같은 소개를 두 번 했다). */
   function guideWhyKey(pick, level, place) {
-    if (pick === 'world') return level === 't3' ? 'world-t3' : place === 'soon' ? 'world-soon' : place === 'out' ? 'world-out' : 'world-kr';
+    if (pick === 'world') return level === 't3' ? 'world-t3' : ['kr', 'soon', 'out'].includes(place) ? `world-${place}` : 'world-t4';
     return `mongle-${level === 't1' ? 't1' : 't0'}`;
   }
   /** 솔리오 안내를 켤지: 사전예약 첫 쪽에서만. 앱을 고르고 온 사람에게는 다시 묻지 않는다. 주소의 ?guide=0이면 끄고 ?guide=1이면 켠다(두 판을 견줄 때). 그 밖에는 copy.js GUIDE.on. */
@@ -263,7 +263,7 @@
   const params = new URLSearchParams(location.search);
   const PAGE = pageOf(document.documentElement.dataset.page);
   const me = globalThis.SynkMe?.start('reserve'); // 상자를 못 받았으면 지금처럼 기기 언어로 열고 처음부터 묻는다
-  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotion = (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) || me?.calm() === true;
   const state = {
     lang: pageLang((!C.LANGS.includes(params.get('lang')) && me?.lang()) || pickLang(location.search, navigator.languages || [navigator.language]), PAGE),
     from: fromKey(location.search),
@@ -899,6 +899,7 @@
     // 하나라도 접수한 뒤에는 추천이 폼의 고름을 건드리지 않는다(새 접수 폼은 enter가 정한다).
     if (!state.userPicked && !state.done && !state.sending && !state.resubmit && !Object.keys(state.submitted).length) {
       const r = $(`input[name="app"][value="${G.pick}"]`);
+      if (G.known) G.was = $('input[name="app"]:checked')?.value ?? '';
       if (r) { r.checked = true; if (state.errors.app) { state.errors = validate(values()); showErrors(); } markPicked(false); }
     }
     const show = () => {
@@ -930,7 +931,13 @@
   }
 
   function guideAgain() {
-    if (G.known) { G.known.undo(); G.known = null; }
+    if (G.known) {
+      G.known.undo();
+      G.known = null;
+      // 묻지 않고 골라 둔 앱은 고르기 전으로 되돌린다. 직접 고르신 앱은 둔다.
+      const now = $('input[name="app"]:checked'), was = $(`input[name="app"][value="${G.was}"]`);
+      if (!state.userPicked && now?.value === G.pick) { now.checked = false; if (was) was.checked = true; markPicked(false); }
+    }
     G.level = G.place = G.pick = '';
     G.round++;
     G.focusNext = true;

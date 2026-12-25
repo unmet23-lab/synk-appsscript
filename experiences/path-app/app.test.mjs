@@ -720,9 +720,63 @@ test('편집이 막힌 계정에서도 내 조건은 쓸 수 있고, 저장이 �
   assert.equal(blocked.root.querySelector('#sx-grade').value, '75', '화면 안에서는 넣은 값을 기억한다');
 });
 
-test('함께 쓰기를 켜신 동안에만 급수를 다른 SYNK 앱에 알리고, 저장 글도 그때만 바뀌며, 끄시면 지운다', async t => {
+/** 한 브라우저. 앱을 열 때마다 새 창이고, 함께 쓰는 상자는 이 기기에 남는다. */
+function device(lang = 'ko-KR') {
   const cells = new Map(), local = { get length() { return cells.size; }, key: i => [...cells.keys()][i] ?? null, getItem: k => cells.get(k) ?? null, setItem: (k, v) => { cells.set(k, String(v)); }, removeItem: k => { cells.delete(k); } };
-  const me = app => startMe(app, { localStorage: local, navigator: { languages: ['ko-KR'] } }), told = () => [...cells].filter(([k, v]) => k.startsWith('synk.me.') && v.includes('|path|')).length;
+  return { cells, me: app => startMe(app, { localStorage: local, navigator: { languages: [lang] } }) };
+}
+const openShared = async (t, me, options = {}) => { const app = await boot(t, { synk: { start: me }, ...options }); if (!options.signedIn) app.setStatusOverride({ ...app.session.status(), configured: true, error: null }); return app; };
+const again = (t, me, app) => { const seed = Object.fromEntries(app.keys().map(k => [k, app.record(k)])); return openShared(t, me, { raw: seed[GUEST_KEY], seed }); };
+const toCond = app => { app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]'); };
+const levelBtn = v => `[data-key="topik"][data-id="${v}"]`, chosenLevel = app => [0, 1, 2, 3, 4, 5, 6].filter(v => app.root.querySelector(`[data-action="studySet"]${levelBtn(v)}`)?.getAttribute('aria-pressed') === 'true').join();
+
+test('이 탭에 다른 말로 남은 문서가 있어도, 방금 다른 앱에서 고르신 말로 열리고 단추가 모두 눌린다', async t => {
+  const { me } = device(); me('level').pick('lang', 'en');
+  const app = await openShared(t, me); assert.equal(JSON.parse(app.initial).state.lang, 'ko'); assert.equal(app.session.document().state.lang, 'en');
+  app.click('nav', '[data-page="univ"]'); assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'univ');
+});
+
+test('지우신 조건과 입국일은 어디서도 되살아나지 않고, 다른 앱에서 정하신 날은 완료 표시로 지워지지 않는다', async t => {
+  const { cells, me } = device(), cost = me('cost'); cost.share(true);
+  const app = await openShared(t, me); toCond(app); app.click('studySet', levelBtn(4));
+  const funds = app.root.querySelector('#sx-funds'); funds.value = '900'; app.event('input', funds); app.event('change', funds);
+  const fund = () => Object.entries(JSON.parse(cells.get('synk.me.v1')).rows).find(([k]) => k.startsWith('fund|path|'))?.[1].said.v; assert.deepEqual([cost.seat('한국어 급수').value, fund()], [4, 9000000]);
+  funds.value = '20001'; app.event('input', funds); app.event('change', funds); assert.equal(fund(), 9000000, '읽지 못한 금액은 알리지 않는다');
+  app.click('studyClear'); assert.deepEqual([cost.seat('한국어 급수'), fund()], [null, null]);
+  const back = await again(t, me, app); toCond(back); assert.deepEqual([chosenLevel(back), back.root.querySelector('#sx-funds').value], ['', '']);
+
+  const day = new Date(Date.now() + 20 * 864e5).toISOString().slice(0, 10), travel = me('travel'); travel.pick('trip', day);
+  const arrive = await openShared(t, me, { raw: JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(fixture(), { onboarded: true, primaryGoal: 'student' }) }) });
+  const offered = () => { arrive.click('nav', '[data-page="today"]'); return arrive.root.querySelector('[data-action="arrivalKnown"]')?.getAttribute('data-value') ?? null; };
+  assert.equal(offered(), day); arrive.click('arrivalOpen'); arrive.click('arrivalToggle'); assert.equal(offered(), day);
+  arrive.click('arrivalKnown'); arrive.click('arrivalOpen'); arrive.click('arrivalClear'); assert.equal(offered(), null, '방금 지우신 날을 다시 권하지 않는다');
+});
+
+test('로그아웃하시면 그 계정에서 알린 급수가 다음 분께 보이지 않는다', async t => {
+  const { me } = device(); me('cost').share(true);
+  const app = await openShared(t, me, { signedIn: true }); toCond(app); app.click('studySet', levelBtn(4)); assert.equal(me('cost').seat('한국어 급수').value, 4);
+  app.setStatusOverride({ configured: true, mode: 'guest', accountId: null, accountStatus: 'signed-out', syncStatus: 'local', error: null, canEdit: true }); app.notifyStatus();
+  assert.equal(me('cost').seat('한국어 급수'), null);
+  toCond(app); assert.equal(chosenLevel(app), '');
+});
+
+test('추천받은 급수를 바꿨다가 되돌리시면 온 곳까지 그대로 돌아오고, 다른 창에서 끄시면 추천이 사라진다', async t => {
+  const { me } = device(); me('level').pick('grade', 3); me('level').share(true);
+  const app = await openShared(t, me); toCond(app); assert.equal(chosenLevel(app), '3');
+  app.click('studySet', levelBtn(5)); assert.equal(me('cost').seat('한국어 급수').value, 5);
+  app.layerClick('[data-action="undo"]'); assert.equal(chosenLevel(app), '3'); assert.deepEqual(me('cost').seat('한국어 급수').from, ['level']);
+  me('cost').share(false); app.notifyStatus(); assert.equal(chosenLevel(app), '');
+});
+
+test('먼저 적어 두신 급수도 함께 쓰기를 켜신 뒤 다시 여시면 알리고, 사다리에서 손수 푸신 급수는 다시 채우지 않는다', async t => {
+  const { me } = device(), app = await openShared(t, me); toCond(app); app.click('studySet', levelBtn(4)); me('cost').share(true);
+  const back = await again(t, me, app); assert.equal(me('cost').seat('한국어 급수').value, 4);
+  back.click('ladderOpen'); const rung = v => `[data-key="topik"][data-value="${v}"]`, on = v => back.root.querySelector(`[data-action="ladderSet"]${rung(v)}`).getAttribute('aria-pressed');
+  assert.equal(on(4), 'true'); back.click('ladderSet', rung(5)); back.click('ladderSet', rung(5)); assert.deepEqual([on(4), on(5)], ['false', 'false']);
+});
+
+test('함께 쓰기를 켜신 동안에만 급수를 다른 SYNK 앱에 알리고, 저장 글도 그때만 바뀌며, 끄시면 지운다', async t => {
+  const { cells, me } = device(), told = () => [...cells].filter(([k, v]) => k.startsWith('synk.me.') && v.includes('|path|')).length;
   const cond = async () => { const app = await boot(t, { synk: { start: me } }); app.setStatusOverride({ ...app.session.status(), configured: true, error: null }); app.click('nav', '[data-page="univ"]'); app.click('nav', '[data-page="cond"]'); return app; };
   const pick = (app, v) => app.click('studySet', `[data-key="topik"][data-id="${v}"]`), store = app => app.root.querySelector('.sx-store').textContent;
 

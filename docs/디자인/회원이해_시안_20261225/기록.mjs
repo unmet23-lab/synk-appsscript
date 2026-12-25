@@ -1,7 +1,7 @@
 // 이미 쌓인 기록 하나하나가 갈 곳. 표.mjs의 「아는 것」 가운데 무엇이 되는지, 아니면 어디에 남는지 적는다.
 //
 //   way   first 처음 여는 날 이 기기에서 한 번 읽는다      sign 로그인하면 계정에서 읽는다
-//         tab   창을 닫으면 사라진다. 같은 창에서 옮겨 가실 때만 읽고, 그 뒤로는 고르시는 순간 상자에 적는다
+//         tell  창을 닫으면 사라지고 누구의 것인지 가릴 수 없는 칸이다. 다른 앱이 읽지 않고, 고르시는 순간 그 앱이 상자에 적는다
 //         own   원본이라 그 앱에 둔다                      stay 건너가지 않는다      none 쓰지 않는다
 //   read  옛 칸의 글을 「한 일」 줄로 바꾼다. 언제 고르셨는지 없는 것은 at을 비운다(엔진의 seed가 칸끼리 맞을 때만 쓴다)
 //
@@ -11,7 +11,7 @@
 import { gradeOf, json, olds, pick, weakOf } from '../../../experiences/play-common/me/old.mjs';
 
 export { gradeOf, weakOf };
-export const WAYS = { first: '첫날 이 기기에서 읽는다', tab: '같은 창에서만 읽는다', sign: '로그인하면 계정에서 읽는다', own: '그 앱에 그대로 둔다', stay: '건너가지 않는다', none: '쓰지 않는다' };
+export const WAYS = { first: '첫날 이 기기에서 읽는다', tell: '그 앱이 스스로 알린다', sign: '로그인하면 계정에서 읽는다', own: '그 앱에 그대로 둔다', stay: '건너가지 않는다', none: '쓰지 않는다' };
 
 // 7일 숙제는 고른 일을 이름으로 남긴다(ai-homework/core.mjs의 TASK_TITLES)
 const TITLES = { '보고서 첫 초안': 'report', '회의 메모를 회의록으로': 'minutes', '보낼 메일 다듬기': 'email', '흩어진 메모를 표로': 'table', '자주 오는 문의 답장': 'reply', '가게 홍보 글': 'promo', '받은 광고 영상의 업로드 문구': 'adCopy', '가정통신문': 'notice', '내 메모로 발표 대본': 'script' };
@@ -25,7 +25,7 @@ export const stores = [
   device('synk.level.lang', 'level', '고른 말', 'first', ['lang'], 'synk-level/copy.mjs:8'),
   device('synk.topikMock.v1.lang', 'mock', '고른 말', 'first', ['lang'], 'topik-mock/src/app.mjs:28'),
   device('synk.world.lang', 'world', '고른 말', 'first', ['lang'], 'brand-opening/world-lang.mjs:14'),
-  device('synk.account.lang', 'me', '고른 말', 'first', ['lang'], 'synk-account/src/english-overlay.mjs:5'),
+  device('synk.account.lang', 'me', '화면의 말. 영어 쪽에서 넘어오시기만 해도 적힌다', 'own', [], 'synk-account/src/english-overlay.mjs:5'),
   ...['airport', 'medical', 'kbeauty', 'cafe', 'startup'].map((desk) => device(`synk-path-${desk}-hint-lang`, 'desk6', '도움말로 고른 말', 'first', ['lang'], 'path-vr-shared/workplace_app.mjs:16')),
   device('synk.campusCafe.ui', 'cafe', '고른 말과 소리', 'first', ['lang', 'sound'], 'campus-cafe/ui/cafe-app.mjs:14'),
   device('synk.world.sound', 'world', '소리 끔', 'first', ['sound'], 'brand-opening/world-sound.mjs:11'),
@@ -40,15 +40,15 @@ export const stores = [
   device('synk.idiomDaily.v1', 'idiom', '틀린 관용구와 날', 'first', ['words'], 'idiom-daily/core.mjs:5'),
   device('synk.drama.lines.v1:', 'drama', '대사마다 말해 본 결과', 'first', ['words', 'snag'], 'synk-world-app/drama-lines.mjs:119'),
   device('synk.world.arrival.v1:guest', 'arrival', '이름, 어디서 왔는지, 만난 장면', 'first', ['name'], 'synk-world-app/seoul-entry.mjs:15'),
-  device('synk.life-korean.progress.v1:guest', 'world', '고른 말, 읽을 줄 아는지, 배우는 까닭, 시험과 목표 급, 도움 방식, 설명 길이, 글자 크기, 움직임', 'first', ['lang', 'script', 'aim', 'exam', 'course', 'help', 'dive', 'text', 'motion'], 'synk-world-app/device-records.mjs:13'),
+  device('synk.life-korean.progress.v1:guest', 'world', '고른 말, 읽을 줄 아는지, 배우는 까닭, 시험과 목표 급, 도움 방식, 설명 길이, 글자 크기, 움직임', 'first', ['lang', 'script', 'aim', 'exam', 'course', 'help', 'dive', 'motion'], 'synk-world-app/device-records.mjs:13'),
   device('synk-path-travel-planner-v4', 'travel', '여행 날짜, 짜 둔 하루, 확인한 여행 취향, 다녀온 곳', 'first', ['trip', 'taste', 'food', 'topics', 'spots'], 'path-travel/planner-storage.mjs:7'),
   device('synk.calm.v1', 'calm', '한 번에 쉰 시간과 때, 고른 장면, 마친 뒤의 느낌', 'first', ['span', 'hour', 'gone', 'mood'], 'synk-calm/core/storage.mjs:5'),
-  device('synk-path-guest-document-v1', 'path', '첫 목표, 지금 있는 곳', 'tab', ['aim', 'place'], 'path-app/account.mjs:60'),
-  device('synk-path-study-v1', 'path', '급수, 준비한 돈, 학력', 'tab', ['grade', 'fund'], 'path-app/study-profile.mjs:5'),
-  device('synk-path-arrival-v1', 'path', '한국에 들어가는 날', 'tab', ['trip'], 'path-app/settle-90d.mjs:5'),
-  device('synk.studyCostCheck.v1', 'cost', '고른 말, 과정, 급수, 준비한 돈', 'tab', ['lang', 'grade', 'aim', 'fund'], 'study-cost-check/core.mjs:10'),
+  device('synk-path-guest-document-v1', 'path', '첫 목표, 지금 있는 곳', 'tell', ['aim', 'place'], 'path-app/account.mjs:60'),
+  device('synk-path-study-v1', 'path', '급수, 준비한 돈, 학력', 'tell', ['grade', 'fund'], 'path-app/study-profile.mjs:5'),
+  device('synk-path-arrival-v1', 'path', '한국에 들어가는 날', 'tell', ['trip'], 'path-app/settle-90d.mjs:5'),
+  device('synk.studyCostCheck.v1', 'cost', '고른 말, 과정, 급수, 준비한 돈', 'tell', ['grade', 'aim', 'fund'], 'study-cost-check/core.mjs:10'),
   device('synk.bossDiagnosis.v1', 'check', '하는 일, 힘든 일, 예산', 'first', ['job', 'chore', 'budget'], 'boss-diagnosis/data.mjs:4', (raw) => { const p = json(raw).pick ?? {}; return [...pick('job', p.role), ...pick('chore', p.bottleneck), ...(p.budget === 'undecided' ? [] : pick('budget', p.budget))]; }),
-  device('synk.studioFit.v1', 'quote', '하는 일, 영상의 결, 예산', 'tab', ['job', 'look', 'budget'], 'studio-fit/data.mjs:3', (raw) => { const p = json(raw).pick ?? {}; return [...pick('job', p.cat), ...pick('look', p.feel), ...pick('budget', p.budget)]; }), // 「아직」과 「추천」은 모두의 값에 짝이 없어 읽히지 않는다
+  device('synk.studioFit.v1', 'quote', '하는 일, 영상의 결, 예산', 'tell', ['job', 'look', 'budget'], 'studio-fit/data.mjs:3'),
   device('synk.aiOneTask.v1', 'task', '하는 일, 가게와 사실, 말투', 'first', ['job', 'chore'], 'ai-one-task/core.mjs:6', (raw) => { const v = json(raw); return [...pick('job', v.last?.role), ...(v.runs ?? []).filter((r) => r?.task).map((r) => ({ act: 'save', topic: r.task, at: Date.parse(`${r.date}T12:00:00`) || undefined }))]; }),
   device('synk_owners_desk_v1', 'office', '가게, 업종, 시간, 파는 것과 값, 말투, 지역', 'first', ['shop', 'clients'], 'synk-home-v2/public/ai/owners/desk/app.js:6', (raw) => { const p = json(raw).profile ?? {}; return p.shop ? pick('shop', p) : []; }),
   device('synk-ai-homework-v1', 'homework', '줄이고 싶은 일, 걸린 시간', 'first', ['chore'], 'synk-home-v2/public/shift/ai-homework/core.mjs:7', (raw) => { const id = TITLES[json(raw).task]; return id ? [{ act: 'save', topic: id }] : []; }), // 손수 적으신 일은 그대로 두고, 골라 오신 일만 읽는다

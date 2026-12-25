@@ -7,7 +7,7 @@ import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=1';
 const app = document.getElementById('app');
 // SYNK 앱들이 함께 쓰는 상자(play-common/me). 푼 말과 맞았는지만 적는다. 못 받았으면 지금처럼 이 앱의 기록만 쓴다
 const me = globalThis.SynkMe?.start('idiom');
-const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches || me?.calm() === true;
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 const ASK = {
   meaning: ['알맞은 뜻을 선택하세요', 'What does it mean?'],

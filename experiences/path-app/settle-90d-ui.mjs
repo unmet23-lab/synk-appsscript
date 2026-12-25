@@ -128,7 +128,8 @@ export function createArrivalController(d) {
   function write(next) {
     if (waiting()) return false;
     if (mismatch()) { store.clear(); if (ownerNow() !== GUEST_OWNER) store.setOwner(ownerNow()); }
-    store.set(next); d.told?.(next.arrivalDate);
+    const was = mine().arrivalDate;
+    store.set(next); if (next.arrivalDate !== was) d.told?.(next.arrivalDate); // 완료 표시만 누르신 것으로는 날을 알리지 않는다
     return true;
   }
   const view = () => ({ lang: d.lang(), now: d.now(), arrival: mine(), tasks: d.tasks(), persisted: store.persisted(), shared: !!d.shared?.(), waiting: waiting(), workPost: d.workPost || null, ui });
@@ -180,7 +181,8 @@ export function createArrivalController(d) {
     },
     arrivalClear() {
       if (waiting() || !d.confirm(L('입국일과 완료 표시를 지울까요?', 'Remove your arrival date and checks?'))) return;
-      store.clear(); sync(); ui = {}; d.render(false); focus('sd-arr-date'); d.say(L('지웠어요.', 'Removed.'));
+      const was = mine().arrivalDate;
+      store.clear(); sync(); ui = {}; if (was) d.told?.(null); d.render(false); focus('sd-arr-date'); d.say(L('지웠어요.', 'Removed.'));
     }
   };
   return {

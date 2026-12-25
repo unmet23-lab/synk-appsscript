@@ -705,6 +705,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
    if(value?.goal)me.pick('aim',GOAL_REASONS[value.goal]);if(Object.hasOwn(value??{},'examDate'))me.pick('exam',value.examDate||null);
    return saved;
   },
+  skipDay(){window.__synkWorldMe?.me.seat('시험일')?.undo();return {ok:true};}, // 다른 앱에서 정하신 날을 여기서는 쓰지 않으신다
   saveReminder,
   // 발표일은 이제 내 4급 칸에 적는다(계정은 keep4Room, 손님은 새 열쇠와 옛 열쇠의 날짜). 지우면 null 또는 ''.
   saveAnnounced(date,options={}){

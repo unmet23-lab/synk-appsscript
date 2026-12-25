@@ -37,7 +37,7 @@ const inMemory = { getItem: k => memory.get(k) ?? null, setItem: (k, v) => { mem
 // 앱 안 모드에서 저장소가 막히면 메모리에 적는 척하지 않는다. 기기 사본을 적지 못하면 새 회를 열지 않는다(storageFailed).
 const refusing = { getItem: () => null, setItem: () => { throw new Error('저장소가 막혀 있다'); }, removeItem: () => {} };
 let storage = EMBED ? refusing : store || inMemory;
-const reduced = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const reduced = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) || me?.calm() === true;
 const phone = () => Boolean(window.matchMedia?.('(max-width: 760px)').matches);
 // SYNK 앱들이 함께 쓰는 상자(play-common/me). 못 받았으면 지금처럼 이 앱의 기록만 쓴다. 앱 안 모드는 부모가 말과 기록을 준다.
 const me = EMBED ? null : globalThis.SynkMe?.start('mock');
@@ -740,35 +740,42 @@ function topBar() {
 }
 
 // ── 다른 SYNK 앱에서 알려 주신 것 ──
-// 볼 시험이나 먼저 볼 영역 하나를 골라만 두고, 까닭과 되돌리기를 그 곁에 둔다. 풀던 기록이 있으면 그것이 먼저라 건드리지 않는다.
-let hint = null;
+// 볼 시험이나 먼저 볼 영역 하나를 골라만 두고, 까닭과 되돌리기를 그 곁에 둔다. 직접 누르신 것은 바꾸지 않고, 풀던 기록이 있으면 그것이 먼저라 건드리지 않는다.
+const hint = { exam: null, scope: null }, mine = { exam: false, scope: false };
+const unstarted = () => !EXAMS.some(exam => ['real', 'practice'].some(mode => book.peek(exam, mode) === 'open'));
 function suggest() {
-  hint = null;
-  if (!me || EXAMS.some(exam => ['real', 'practice'].some(mode => book.peek(exam, mode) === 'open'))) return;
-  const exam = me.seat('볼 시험'), weak = me.seat('먼저 볼 영역');
-  if (exam) { ui.pick = { exam: 'topik-i', scope: 'all' }; hint = { at: 'exam', seat: exam }; }
-  else if (weak && SECTION_ORDER[ui.pick.exam].includes(weak.value)) { ui.pick.scope = weak.value; hint = { at: 'scope', seat: weak }; }
+  if (!me) return;
+  const seat = slot => (unstarted() ? me.seat(slot) : null);
+  if (!mine.exam) { hint.exam = seat('볼 시험'); ui.pick.exam = hint.exam ? 'topik-i' : 'topik-ii'; }
+  if (!mine.scope) {
+    const weak = hint.exam ? null : seat('먼저 볼 영역');
+    hint.scope = weak && SECTION_ORDER[ui.pick.exam].includes(weak.value) ? weak : null;
+    ui.pick.scope = hint.scope?.value ?? 'all';
+  }
 }
 function hintView(at) {
-  if (hint?.at !== at) return null;
-  const back = () => { hint.seat.undo(); hint = null; ui.pick = { exam: 'topik-ii', scope: 'all' }; render(); };
-  return h('p', { class: 'because' }, h('span', {}, hint.seat.why(ui.lang)), h('button', { type: 'button', 'data-key': 'hint-undo', onclick: back }, me.words(ui.lang).undo));
+  const seat = hint[at];
+  if (!seat) return null;
+  const back = () => { seat.undo(); hint[at] = null; ui.pick[at] = at === 'exam' ? 'topik-ii' : 'all'; render(); };
+  return h('p', { class: 'because' }, h('span', {}, seat.why(ui.lang)), h('button', { type: 'button', 'data-key': 'hint-undo', onclick: back }, me.words(ui.lang).undo));
 }
 // 함께 쓰기를 켜고 끄는 줄. 여쭈어 답하신 뒤에만 보인다.
 function sharingView() {
   const on = me?.sharing() ?? null;
   if (on === null) return null;
   const words = me.words(ui.lang);
-  const turn = () => { me.share(!on); if (hint) ui.pick = { exam: 'topik-ii', scope: 'all' }; suggest(); render(); };
+  const turn = () => { me.share(!on); suggest(); render(); };
   return h('p', { class: 'because' }, h('span', {}, on ? words.on : words.off), h('button', { type: 'button', 'data-key': 'sharing', onclick: turn }, on ? words.stop : words.join));
 }
 // 알려 주신 것으로 첫 화면이 달라질 때만, 화면이 다 선 뒤에 한 번 여쭙는다.
 function inviteSoon() {
   if (!me || me.sharing() !== null) return;
+  const here = () => ui.view === 'entry' && !ui.dialog && unstarted(); // 카드가 늦게 떠도 그새 시험을 여셨으면 내지 않는다
   window.setTimeout(() => {
-    if (ui.view !== 'entry' || ui.dialog) return;
-    const free = !EXAMS.some(exam => ['real', 'practice'].some(mode => book.peek(exam, mode) === 'open'));
-    me.invite({ slots: { '볼 시험': () => free, '먼저 볼 영역': v => free && SECTION_ORDER[ui.pick.exam].includes(v) }, lang: ui.lang, foot: 'page', done: yes => { if (yes) suggest(); render(); } });
+    me.invite({
+      slots: { '볼 시험': () => here() && !mine.exam, '먼저 볼 영역': v => here() && !mine.scope && SECTION_ORDER[ui.pick.exam].includes(v) },
+      lang: () => ui.lang, foot: 'page', done: yes => { if (ui.view !== 'entry') return; if (yes) suggest(); render(); },
+    });
   }, 700);
 }
 // 끝까지 푸신 것과 가장 아쉬웠던 영역을 상자에 남긴다. 듣기와 읽기를 다 채점했고 한쪽이 뚜렷이 낮을 때만 영역을 말한다.
@@ -785,8 +792,9 @@ const EXAMS = ['topik-i', 'topik-ii'];
 function entryView() {
   const exam = ui.pick.exam;
   const sections = SECTION_ORDER[exam];
-  if (ui.pick.scope !== 'all' && !sections.includes(ui.pick.scope)) ui.pick.scope = 'all';
-  const pickExam = value => { hint = null; ui.pick.exam = value; ui.loadError = false; render(); };
+  if (ui.pick.scope !== 'all' && !sections.includes(ui.pick.scope)) { ui.pick.scope = 'all'; hint.scope = null; }
+  const pickExam = value => { hint.exam = null; mine.exam = true; ui.pick.exam = value; ui.loadError = false; render(); };
+  const pickScope = value => { hint.scope = null; mine.scope = true; mine.exam ||= !hint.exam; ui.pick.scope = value; render(); }; // 영역까지 고르셨으면 펴 두신 시험도 고르신 것이다. 골라 둔 시험은 까닭과 되돌리기를 남긴다
   return h('main', { class: 'entry' },
     h('section', { class: 'hero' }, topBar(),
       h('div', { class: 'hero-in' },
@@ -815,7 +823,7 @@ function entryView() {
         h('div', {},
           h('div', { class: 'scope-row' },
             h('span', {}, T('entry.scope')),
-            picker(T('entry.scope'), [{ value: 'all', label: T('scope.all') }, ...sections.map(id => ({ value: id, label: T(`section.${id}`) }))], ui.pick.scope, value => { hint = null; ui.pick.scope = value; render(); }, { compact: true }),
+            picker(T('entry.scope'), [{ value: 'all', label: T('scope.all') }, ...sections.map(id => ({ value: id, label: T(`section.${id}`) }))], ui.pick.scope, pickScope, { compact: true }),
             hintView('scope')),
           h('div', { class: 'starts' },
             h('div', { class: 'mode' },

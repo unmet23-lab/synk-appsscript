@@ -7,7 +7,7 @@ const KEYS = ['stage', 'topik', 'kiip', 'degree', 'degreePlace', 'trackId'];
 const TEXT_KEYS = RECORD_FIELDS.filter((f) => f.max).map((f) => f.key);
 const fresh = () => ({ input: normalizeLadder({}), text: {}, target: null, keys: [...DEFAULT_RECORD_KEYS], note: null, dirty: false });
 
-/** @param d { known?(): 다른 앱에서 알려 주신 급수({ value, why }) 또는 null, root, session, signedOut(), render, go, say, lang, today(), copy(text): Promise, print(), from?() } from(): 사다리를 연 탭('today' · 'explore' · 'prepare'). */
+/** @param d { known?(): 다른 앱에서 알려 주신 급수({ value, why }) 또는 null, touched?(): 급수를 손수 누르셨다. 그 뒤로는 비우셔도 다시 골라 두지 않는다, root, session, signedOut(), render, go, say, lang, today(), copy(text): Promise, print(), from?() } from(): 사다리를 연 탭('today' · 'explore' · 'prepare'). */
 export function createLadderController(d) {
   let st = fresh(), owner = d.session.status().accountId || null;
   const now = () => d.session.status().accountId || null;
@@ -27,6 +27,7 @@ export function createLadderController(d) {
     const raw = { ...st.input, [key]: value };
     if (key === 'degree' && (value === null || value === 'high')) raw.degreePlace = null;
     st.input = normalizeLadder(raw); st.note = null; st.dirty = true;
+    if (key === 'topik') d.touched?.();
     redraw(id);
     const s = diagnoseCareerLadder(st.input).selected;
     if (isLadderEmpty(st.input)) { d.say(trackName(s.id, d.lang())); return; }

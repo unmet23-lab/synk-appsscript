@@ -155,6 +155,9 @@ test('이 기기의 기록은 어긋난 칸만 비우고 끝낸 공부는 줄지
   const c = clean({ done: ['u13-01', 'u13-25', 'x', 'u13-01', 3], plan: { round: 111, start: '2027-01-18', blocks: 9, at: T }, seat: { at: 4, from: 'score', when: T }, scores: { exam: 2, listening: 58, writing: 101, reading: 52 }, missed: { u13: ['a', 'a'], bad: ['b'] }, sent: ['level_seat'] });
   assert.deepEqual(c, { v: 1, done: ['u13-01'], plan: null, seat: { at: 4, from: 'score', when: T }, scores: { exam: 2, listening: 58, writing: null, reading: 52 }, check: null, missed: { u13: ['a'] }, day: null, now: null, moved: null, going: false, sent: ['level_seat'] });
   for (const junk of [null, 3, 'x', [], undefined]) assert.equal(clean(junk).done.length, 0);
+  // 다른 앱에서 정하신 시험 날에 맞춰 골라만 둔 계획은 그렇게 표시해 둔다
+  const plan = { round: 111, start: '2027-01-18', blocks: 4, at: T };
+  assert.deepEqual([clean({ plan: { ...plan, given: true } }).plan, clean({ plan: { ...plan, given: 'x' } }).plan], [{ ...plan, given: true }, plan]);
   const b = box();
   const a1 = openStore(b), a2 = openStore(b);
   a1.set({ done: ['u13-01'] });

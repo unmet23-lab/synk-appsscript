@@ -251,6 +251,8 @@ test('저장된 값은 믿지 않고 꼴을 다시 짓는다', () => {
   assert.deepEqual(s, core.DEFAULT_STATE);
   assert.equal(normalizeState({ ...ready(), screen: 'result' }).screen, 'result');
   assert.equal(normalizeState({ track: 'language', screen: 'result' }).screen, 'input');
+  // 다른 앱에서 온 값으로 골라만 둔 칸은, 값이 있는 과정과 급수에만 표시가 남는다
+  assert.deepEqual(['track', ['track', 'topik', 'x'], null].map((given) => normalizeState({ track: 'language', given }).given), [[], ['track'], []]);
   assert.equal(parseAmount('1,600', { max: 20000 }), 1600);
   assert.equal(parseAmount('20001', { max: 20000 }), null);
   assert.equal(parseAmount('12.5', { max: 20000 }), null);

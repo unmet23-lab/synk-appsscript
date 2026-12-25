@@ -202,20 +202,31 @@ function topikSeg() {
 }
 
 // 다른 SYNK 앱이나 지난번에 알려 주신 것을 아직 고르지 않으신 칸에 골라만 둔다. 까닭과 되돌리기는 그 칸 아래에 두고, 직접 누르시면 걷는다.
+// 골라 둔 칸은 state.given에 적어, 새로 고치거나 함께 쓰기를 끄신 뒤에도 직접 고르신 것과 섞이지 않게 한다.
 const SLOTS = { track: '어떤 과정', topik: '한국어 급수' };
 const hints = {};
+const notGiven = (...keys) => state.given.filter((k) => !keys.includes(k));
 function suggest() {
+  if (!me) return;
+  const next = { ...state, given: [] };
   for (const [key, slot] of Object.entries(SLOTS)) {
-    const seat = state.screen === 'result' ? null : me?.seat(slot) ?? null;
-    const empty = state[key] === null;
-    if (seat && empty) state = normalizeState({ ...state, [key]: seat.value });
-    hints[key] = seat && state[key] === seat.value && (empty || seat.from.length) ? seat : null;
+    const open = state[key] === null || state.given.includes(key);
+    hints[key] = open ? me.seat(slot) : null;
+    if (open) next[key] = hints[key]?.value ?? null;
+    if (hints[key]) next.given.push(key);
   }
+  state = normalizeState(next);
 }
 const because = (text, label, key, onClick) => el('p', { class: 'because' }, el('span', { text }), el('button', { type: 'button', 'data-key': key, text: label, onclick: onClick }));
 function hintLine(key) {
   const seat = hints[key];
-  return seat ? because(seat.why(state.lang), me.words(state.lang).undo, 'undo:' + key, () => { seat.undo(); hints[key] = null; setState({ [key]: null }); }) : null;
+  return seat ? because(seat.why(state.lang), me.words(state.lang).undo, 'undo:' + key, () => {
+    seat.undo();
+    hints[key] = null;
+    resetCopy();
+    setState({ [key]: null, given: notGiven(key) });
+    root.querySelector(`[data-key^="${key}:"]`)?.focus(); // 결과에서 되돌리시면 그 칸만 빈 첫 화면으로 돌아온다
+  }) : null;
 }
 /** 함께 쓰기를 켜고 끄는 줄. 여쭈어 답하신 뒤에만 보인다. */
 function sharingLine() {
@@ -224,15 +235,16 @@ function sharingLine() {
   const words = me.words(state.lang);
   return because(on ? words.on : words.off, on ? words.stop : words.join, 'sharing', () => {
     me.share(!on);
-    for (const key of Object.keys(SLOTS)) if (hints[key]?.from.length) state = { ...state, [key]: null };
+    resetCopy();
     suggest();
     setState({});
   });
 }
 
 /** 과정이나 급수를 골랐을 때. 자금 칩을 먼저 눌러 기다리던 중이면 다 갖춰진 순간 결과를 연다. */
-function picked(patch) {
-  for (const key of Object.keys(patch)) hints[key] = null;
+function picked(choice) {
+  for (const key of Object.keys(choice)) hints[key] = null;
+  const patch = { ...choice, given: notGiven(...Object.keys(choice)) };
   resetCopy();
   const next = normalizeState({ ...state, ...patch });
   if (pendingOpen && state.screen !== 'result' && isReady(next)) {
@@ -326,7 +338,11 @@ function fundsBlock(live) {
     chooseFunds(v);
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
-  if (live) input.addEventListener('change', () => { if (state.fundsManwon !== null) me?.pick('fund', state.fundsManwon * 10000); });
+  // 결과에서 고치신 금액과, 어느 화면에서든 비우신 것을 알린다. 첫 화면에 적으신 금액은 결과를 여실 때 알린다(chooseFunds).
+  input.addEventListener('change', () => {
+    if (input.value.trim() === '') me?.pick('fund', null);
+    else if (live && state.fundsManwon !== null) me?.pick('fund', state.fundsManwon * 10000);
+  });
   input.addEventListener('input', () => {
     const raw = input.value.trim();
     const v = raw === '' ? null : parseAmount(raw, { max: MAX_FUNDS_MANWON });
@@ -779,9 +795,9 @@ function resultScreen() {
       el('span', { class: 'mine-edit' }, el('span', { text: L('mineEdit') }), icon('down'))),
     el('section', { class: 'mine-in', 'aria-labelledby': 'mine-h' },
       el('h2', { class: 'q', id: 'mine-h', text: L('mineTitle') }),
-      el('div', {}, el('p', { class: 'label', text: L('q1') }), trackSeg()),
+      el('div', {}, el('p', { class: 'label', text: L('q1') }), trackSeg(), hintLine('track')),
       // 질문과 시험 이름을 두 줄로 나눈다(몽골어에서 「(TOPIK))」만 다음 줄로 떨어지지 않게).
-      el('div', {}, el('p', { class: 'label' }, L('q2'), el('small', { class: 'label-sub', text: L('q2Hint') })), topikSeg()),
+      el('div', {}, el('p', { class: 'label' }, L('q2'), el('small', { class: 'label-sub', text: L('q2Hint') })), topikSeg(), hintLine('topik')),
       el('div', {}, el('p', { class: 'label', text: L('q3') }), fundsBlock(true)),
       extrasBlock()));
   mine.addEventListener('toggle', () => {
@@ -967,6 +983,9 @@ function refreshIfDateChanged() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshIfDateChanged(); });
 window.addEventListener('focus', refreshIfDateChanged);
 
+// 이 탭에 적어 두신 것 가운데 상자가 아직 모르는 것을 알리고, 빈칸을 채운다.
+const mine = (key) => (state.given.includes(key) ? null : state[key]);
+me?.tell({ aim: mine('track'), grade: mine('topik'), fund: state.fundsManwon === null ? null : state.fundsManwon * 10000 });
 suggest();
 save();
 render();
@@ -974,7 +993,7 @@ render();
 if (me && me.sharing() === null) setTimeout(() => {
   if (state.screen === 'result') return;
   me.invite({
-    slots: Object.fromEntries(Object.entries(SLOTS).map(([key, slot]) => [slot, () => state[key] === null])), lang: state.lang, foot: 'page',
+    slots: Object.fromEntries(Object.entries(SLOTS).map(([key, slot]) => [slot, () => state.screen !== 'result' && state[key] === null])), lang: () => state.lang, foot: 'page',
     done: (yes) => { if (yes) suggest(); setState({}); }
   });
 }, 700);

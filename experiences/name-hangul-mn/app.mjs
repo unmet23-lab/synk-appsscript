@@ -408,7 +408,9 @@ function fillKnownName() {
     known.undo();
     line.remove();
     nameInput.value = '';
-    handleNameInput();
+    resetPracticeAndResult();
+    choicesEl?.replaceChildren();
+    setError('');
     nameInput.focus();
   });
   line.append(why, undo);
@@ -419,6 +421,8 @@ function fillKnownName() {
 if (nameInput) {
   fillKnownName();
   nameInput.addEventListener('input', handleNameInput);
+  // 이름을 지우고 마치셨으면 다음에 다시 채우지 않는다.
+  nameInput.addEventListener('change', () => { if (!nameInput.value.trim()) me?.pick('name', null); });
   if (nameInput.value.length > 0) {
     handleNameInput();
   }

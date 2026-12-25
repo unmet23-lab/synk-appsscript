@@ -1,6 +1,6 @@
 // 이 기기의 기록 하나(synk.level.v1). 바깥으로 보내지 않는다.
 //   done   끝낸 15분 공부의 모음('u13-01' ~ 'u13-24'). 늘기만 한다
-//   plan   고른 시험, 시작한 날, 하루 몇 개, 바꾼 때
+//   plan   고른 시험, 시작한 날, 하루 몇 개, 바꾼 때. given은 다른 SYNK 앱에서 정하신 날에 맞춰 골라만 둔 것이라, 직접 고르시거나 시작하시기 전에는 열 때마다 다시 본다
 //   seat   시작할 자리(0 한글, 1 첫 말, 2 2급, 3 3급, 4 4급, 5 모의시험), 어디서 나왔는지, 정한 때
 //   scores 넣은 점수. 이어 하기 주소에 싣지 않는다
 //   check  하던 10분 확인. 이어 하기 주소에 싣지 않는다
@@ -22,7 +22,7 @@ const point = (v) => (Number.isInteger(v) && v >= 0 && v <= 100 ? v : null);
 export function cleanPlan(v) {
   const p = obj(v);
   return p && Number.isInteger(p.round) && p.round > 0 && p.round < 1000 && YMD.test(p.start ?? '') && Number.isInteger(p.blocks) && p.blocks >= 2 && p.blocks <= 6 && time(p.at)
-    ? { round: p.round, start: p.start, blocks: p.blocks, at: p.at } : null;
+    ? { round: p.round, start: p.start, blocks: p.blocks, at: p.at, ...(p.given === true ? { given: true } : {}) } : null;
 }
 export function cleanSeat(v) {
   const s = obj(v);

@@ -6,7 +6,10 @@
 //   me.lang()               어느 앱에서든 고르신 말. 고르신 적이 없거나 이 앱에 없는 말이면 null
 //   me.quiet()              소리를 꺼 두셨나
 //   me.calm()               움직임을 줄여 두셨나
-//   me.pick('grade', 3)     고르셨다. 직접 누르거나 적으신 것만 적는다. 주소에 붙어 온 말이나 저절로 정해진 값은 적지 않는다. 비우셨으면 null
+//   me.pick('grade', 3)     고르셨다. 직접 누르거나 적으신 것만 적는다. 주소에 붙어 온 말이나 저절로 정해진 값은 적지 않는다
+//   me.pick('grade', null)  비우셨다. 이 앱에서 하신 말씀이었으면 어디서나 빈칸이 되고, 다른 앱에서 온 것을 골라 둔 것이었으면 이 앱에서만 거둔다
+//   me.unpick('grade')      방금 고르신 것을 이 앱의 되돌리기로 물리셨다. 고르시기 전으로 돌아가, 다른 앱에서 알려 주신 것이 다시 보인다
+//   me.tell({ grade: 3 })   이 앱에 이미 적어 두신 것. 상자가 아직 모르는 것만 적고, 다른 앱에서 하신 말씀과 여기서 비우신 것은 그대로 둔다
 //   me.did({ act: 'answer', thing, result })   하신 일 한 줄. 무엇을 적나는 표의 from에 있다
 //   me.seat('한국어 급수')   이 앱의 자리에 넣을 값(value), 그 까닭 한 줄(why(말)), 되돌리기(undo()). 넣을 것이 없으면 null
 //   me.invite({ … })        다른 앱에서 알려 주신 것으로 지금 이 화면이 달라질 때, 여기서도 쓸지 한 번 여쭙는다
@@ -14,9 +17,11 @@
 //   me.share(true)          함께 쓰기를 켜고 끈다
 //   me.words('ko')          켜고 끄는 줄과 되돌리기 단추의 글. 어느 앱에서나 같은 말로 보인다
 //   me.forget()             이 앱에서 온 것을 지운다. 앱이 「기록 지우기」를 할 때 함께 부른다
-//   me.meet()               로그인이나 로그아웃을 하신 뒤에 부른다. 상자의 주인이 바뀌었으면 참
-import { answer, fit, forget, note, shelf } from './engine.mjs';
-import { SAY, because, card, texts } from './ask.mjs';
+//   me.meet()               지난번에 부른 뒤로 상자의 주인이 바뀌었으면 참. 로그인이나 로그아웃을 하신 뒤에 부른다
+//
+// 다른 창에서 끄시거나 지우시거나 로그아웃하셨을 수 있어, 어느 것을 부르든 상자가 달라졌는지부터 본다.
+import { answer, fit, forget, note, ours, shelf, unsay } from './engine.mjs';
+import { SAY, answered, because, card, texts } from './ask.mjs';
 import { olds } from './old.mjs';
 import { tables } from './table.mjs';
 import { rounds } from './values.mjs';
@@ -26,7 +31,7 @@ export const SESSION = 'sb-qiwxeddwwnzkwalpsuty-auth-token'; // SYNK ID가 로�
 const FREE = tables.axes.filter((a) => a.cross === 'free').map((a) => a.id);
 // 유학 앱은 적으신 것이 그 탭에만 남는다고 약속한다. 함께 쓰기를 켜신 동안에만 상자에 적고, 끄시면 상자에서 지운다. 고르신 말처럼 어디서나 통하는 것만 늘 적는다
 const TAB = ['path'];
-const here = globalThis.document?.currentScript?.src; // 카드의 모양과 글꼴은 이 파일 옆에 있다
+const here = globalThis.document?.currentScript?.src; // 카드의 모양과 글꼴, 움직임을 멈추는 calm.css는 이 파일 옆에 있다
 
 const open = (win, name) => { try { const s = win[name]; s.getItem(PLACE); return s; } catch { return null; } };
 const SHUT = { getItem: () => null, setItem: () => { throw new Error('저장이 막혀 있다'); }, removeItem: () => {} };
@@ -34,11 +39,15 @@ const keys = (store) => Array.from({ length: store?.length ?? 0 }, (_, i) => sto
 /** 고르지 않으셨을 때 저절로 열리는 말 */
 export const native = (nav) => [...(nav?.languages ?? []), nav?.language].map((l) => String(l ?? '').slice(0, 2).toLowerCase()).find((l) => ['ko', 'en', 'mn'].includes(l)) ?? 'en';
 /** 지금 로그인하신 분. 로그인하지 않으셨으면 null이고, 칸은 있는데 읽지 못하면 undefined라 상자를 그대로 둔다 */
-function whoIs(local) {
-  if (!local) return undefined;
-  const raw = local.getItem(SESSION); if (raw === null) return null;
-  try { return JSON.parse(raw).user.id || undefined; } catch { return undefined; }
-}
+const asker = (local) => {
+  let last = null, who = null;
+  return () => {
+    if (!local) return undefined;
+    const raw = local.getItem(SESSION); if (raw === last) return who;
+    last = raw; try { who = raw === null ? null : JSON.parse(raw).user.id || undefined; } catch { who = undefined; }
+    return who;
+  };
+};
 
 // 여기서 무엇이 잘못되든 앱은 멈추지 않는다. 까닭은 콘솔에 남기고, 앱에는 아는 것이 없을 때와 같은 답을 준다
 const calmly = (f) => (...a) => { try { return f(...a); } catch (e) { console.error(e); return null; } };
@@ -49,20 +58,23 @@ export const start = calmly((app, win = globalThis) => {
 });
 
 function begin(app, win) {
-  const now = () => Date.now(), local = open(win, 'localStorage'), tab = open(win, 'sessionStorage');
-  const desk = shelf(local ?? SHUT, tables, {
-    now, stores: olds, old: (k) => local?.getItem(k) ?? (desk.box().open?.v ? tab?.getItem(k) : null) ?? null, // 창을 닫으면 사라지는 칸은 함께 쓰기를 켜신 뒤, 같은 창에서 옮겨 가실 때만 읽는다
-    ways: { device: native(win.navigator), round: (n) => rounds[n]?.[0] },
-  });
+  const now = () => Date.now(), local = open(win, 'localStorage'), whoIs = asker(local), doc = win.document;
+  const desk = shelf(local ?? SHUT, tables, { now, stores: olds, old: (k) => local?.getItem(k) ?? null, ways: { device: native(win.navigator), round: (n) => rounds[n]?.[0] } });
 
-  // 말, 소리, 글자 크기, 움직임은 사람보다 기기를 따라간다. 로그아웃이나 기록 지우기를 하셨다고 화면의 말이 바뀌지 않게, 지금 쓰이는 말씀을 남긴다
-  const settings = () => FREE.map((id) => Object.entries(desk.box().rows).filter(([k, r]) => r.said && k.startsWith(`${id}|`)).sort(([, x], [, y]) => y.said.at - x.said.at)[0]).filter(Boolean);
+  // 말, 소리, 움직임은 사람보다 기기를 따라간다. 로그인이나 로그아웃, 기록 지우기를 하셨다고 화면의 말이 바뀌지 않게, 지금 쓰이는 말씀을 옮겨 둔다
+  const last = (id, from) => Object.entries(desk.box().rows).filter(([k, r]) => r.said && k.startsWith(from ? `${id}|${from}|` : `${id}|`)).sort(([, x], [, y]) => y.said.at - x.said.at)[0]; // 가장 나중에 하신 말씀. from을 주면 그 앱에서 하신 것만
+  const settings = () => FREE.map((id) => last(id)).filter(Boolean);
   const put = (kept, at = 0) => kept.length && desk.change((b) => {
     for (const [k, r] of kept) {
       const id = [...k.split('|').slice(0, 2), b.dev].join('|'), had = b.rows[id], when = Math.max(at, r.said.at);
       if (!(had?.said?.at >= when)) b.rows[id] = { ...(had ?? { at: when, since: when, n: 0, sums: {} }), said: { ...r.said, at: when } };
     }
   });
+
+  const shut = () => TAB.includes(app) && desk.box().open?.v !== true;
+  let seen; const raw = () => local?.getItem(PLACE) ?? null, write = (fn) => { desk.change(fn); seen = raw(); }; // seen은 마지막으로 읽었거나 적은 상자
+  const did = (e) => { if (!shut() || (e.act === 'pick' && FREE.includes(e.what))) write((b) => note(b, tables, { at: now(), ...e, app })); };
+  const before = {}; // 이 창에서 마지막으로 고르시기 전에 이 앱에서 하셨던 말씀. 되돌리시면 여기로 돌아간다
 
   // 한 번 쓰신 시간은 보이는 동안만 센다. 휴대폰은 닫는 순간을 알려 주지 않을 때가 있어, 가려질 때마다 적어 두고 다음에 어느 앱이든 여실 때 한 줄로 마감한다
   const visits = () => { try { return JSON.parse(local.getItem(NOW)) ?? {}; } catch { return {}; } };
@@ -74,63 +86,92 @@ function begin(app, win) {
     desk.change((b) => { for (const [id, x] of old) if (x.ms > 0) note(b, tables, { app: id, act: 'close', at: x.last, ms: x.ms }); });
   };
 
-  const meet = () => {
-    const who = whoIs(local), had = desk.box().who; if (who === undefined || (who ?? undefined) === had) return false;
-    settle(true); // 앞에 쓰시던 분의 시간은 그분의 상자에 적고 바꾼다
-    if (had) { const kept = settings(); desk.leave(); put(kept); }
+  let since = null; // 재기 시작한 때. 가려진 동안과, 유학 앱에서 함께 쓰기를 켜지 않으신 동안은 비어 있다
+  const run = () => { if (!doc || doc.hidden || shut()) since = null; else since ??= now(); };
+  const stop = () => { const from = since; since = null; if (from === null || shut()) return; const all = visits(); keep({ ...all, [app]: { ms: (all[app]?.ms ?? 0) + now() - from, last: now() } }); };
+  const visit = () => { if (shut() || visits()[app]) return; did({ act: 'open' }); keep({ ...visits(), [app]: { ms: 0, last: now() } }); };
+
+  let filled, still = null;
+  const value = (slot) => { const f = filled.find((x) => x.slot === slot); return f?.used ? f.value : null; }, calm = () => value('움직임') === 'reduced';
+  const fill = () => {
+    filled = fit(app, tables, desk.box(), now()); seen = raw(); run();
+    // 앱의 모양에서 움직이는 것은 여기서 한꺼번에 멈춘다. 스크립트로 움직이는 것은 앱이 me.calm()을 보고 멈춘다
+    if (!calm()) { still?.remove(); still = null; } else if (!still && doc && here) { still = doc.createElement('link'); still.rel = 'stylesheet'; still.href = new URL('calm.css', here).href; doc.head.append(still); }
+  };
+  /** 상자의 주인을 지금 로그인하신 분으로 맞춘다. 바뀌었으면 참 */
+  const swap = () => {
+    const who = whoIs(), had = desk.box().who; if (who === undefined || (who ?? undefined) === had) return false;
+    stop(); settle(true); // 앞에 쓰시던 분의 시간은 그분의 상자에 적고 바꾼다
+    const kept = settings(); if (had) desk.leave();
     // 다른 분이 로그인하신 적이 있는 기기라면 로그인하시기 전의 것을 합치지 않는다. 그 상자는 로그아웃하실 때 제자리로 돌아온다
     if (who) desk.enter(who, !keys(local).some((k) => k.startsWith(`${PLACE}:@`) && k !== `${PLACE}:@${who}`));
+    put(kept); desk.catchUp();
     return true;
   };
-  meet(); desk.catchUp(); settle();
-
-  let filled; const fill = () => { filled = fit(app, tables, desk.box(), now()); };
-  fill(); // 채우는 것이 먼저, 여셨다고 적는 것이 나중이다. 거꾸로 하면 며칠 만에 오셨는지가 늘 0이 된다
-  const shut = () => TAB.includes(app) && desk.box().open?.v !== true;
-  const did = (e) => { if (!shut() || (e.act === 'pick' && FREE.includes(e.what))) desk.change((b) => note(b, tables, { at: now(), ...e, app })); };
-  const doc = win.document, fresh = !shut() && !visits()[app];
-  if (fresh) { did({ act: 'open' }); keep({ ...visits(), [app]: { ms: 0, last: now() } }); }
+  // 채우는 것이 먼저, 여셨다고 적는 것이 나중이다. 거꾸로 하면 며칠 만에 오셨는지가 늘 0이 된다
+  const look = () => { if (swap()) { fill(); visit(); } else if (raw() !== seen) fill(); };
+  swap(); desk.catchUp(); settle(); fill(); visit();
+  let met = desk.box().who; // 앱이 알고 있는 주인
   if (doc) {
-    let since = doc.hidden ? null : now();
-    const stop = () => { if (since === null) return; const all = visits(), x = all[app] ?? { ms: 0 }; all[app] = { ms: x.ms + now() - since, last: now() }; since = null; if (!shut()) keep(all); };
-    doc.addEventListener('visibilitychange', () => { if (doc.hidden) stop(); else since ??= now(); });
-    win.addEventListener('pagehide', stop); win.addEventListener('pageshow', () => { if (!doc.hidden) since ??= now(); });
+    doc.addEventListener('visibilitychange', () => { if (doc.hidden) stop(); else run(); });
+    win.addEventListener('pagehide', stop); win.addEventListener('pageshow', run);
+    win.addEventListener('storage', calmly((e) => { if (e.key !== PLACE) return; look(); const v = sharing(); if (v !== null) answered(win, v); })); // 다른 창에서 답하셨으면 이 창의 카드도 거둔다
   }
 
-  const value = (slot) => { const f = filled.find((x) => x.slot === slot); return f?.used ? f.value : null; };
   const drop = (id) => { const kept = settings().filter(([k]) => k.split('|')[1] === id); desk.change((b) => forget(b, id, now())); put(kept, now() + 1); };
+  const sharing = () => { const v = desk.box().open?.v; return v === true || v === false ? v : null; };
   const share = (v) => {
+    look();
     desk.change((b) => {
       // 되돌려 닫아 두신 자리는 껐다가 다시 켜실 때 함께 열린다
       if (v && b.open?.v === false) for (const k of Object.keys(b.off)) if (b.off[k].v) b.off[k] = { v: false, at: now() };
       b.open = { v, at: now() };
     });
-    if (v) desk.catchUp(); else TAB.forEach(drop);
-    fill();
+    if (!v) { TAB.forEach(drop); keep(Object.fromEntries(Object.entries(visits()).filter(([id]) => !TAB.includes(id)))); }
+    fill(); visit();
   };
   return {
-    lang: () => value('화면 말'),
-    quiet: () => value('소리') === false,
-    calm: () => value('움직임') === 'reduced',
-    pick(what, v) { did({ act: 'pick', what, pick: v, by: 'said' }); fill(); },
-    did,
-    seat(slot) {
-      const f = filled.find((x) => x.slot === slot);
-      return f?.used && f.changed ? { value: f.value, from: f.from, why: (lang) => because(lang, f), undo() { desk.change((b) => { answer(b, [f], 'undid', now()); }); fill(); } } : null;
+    lang: () => { look(); return value('화면 말'); },
+    quiet: () => { look(); return value('소리') === false; },
+    calm: () => { look(); return calm(); },
+    pick(what, v) {
+      look(); before[what] = last(what, app)?.[1].said;
+      if (v !== null || last(what)?.[0].split('|')[1] === app) did({ act: 'pick', what, pick: v, by: 'said' });
+      else write((b) => { unsay(b, what, app); answer(b, filled.filter((f) => f.axis === what && f.changed), 'undid', now()); });
+      fill();
     },
-    sharing: () => desk.box().open?.v ?? null,
+    unpick(what) { look(); write((b) => unsay(b, what, app, before[what])); fill(); },
+    tell(values) {
+      look();
+      for (const [what, v] of Object.entries(values)) {
+        const [key, row] = last(what) ?? [], known = key && (key.split('|')[1] !== app || row.said.v === null || row.said.v === ours(tables, what, app, v));
+        if (v !== null && v !== undefined && !known) did({ act: 'pick', what, pick: v, by: 'said' });
+      }
+      fill();
+    },
+    did(e) { look(); did(e); },
+    seat(slot) {
+      look(); const f = filled.find((x) => x.slot === slot);
+      return f?.used && f.changed ? { value: f.value, from: f.from, why: (lang) => because(lang, f), undo() { look(); desk.change((b) => { answer(b, [f], 'undid', now()); }); fill(); } } : null;
+    },
+    sharing: () => { look(); return sharing(); },
     share,
     words: (lang) => { const { name, on, off, stop, join, undo } = SAY[lang] ?? SAY.en; return { name, on, off, stop, join, undo }; },
     /** slots는 이 화면에서 아직 비어 있는 자리와, 그 값이 들어오면 화면이 정말 달라지는지를 보는 함수. 다른 앱에서 온 값으로 달라질 때만 카드를 내고 참을 준다. 이미 답하셨으면 거짓.
-     *  lang은 이 앱의 지금 말, foot은 끄는 줄을 어디에 두었나(page 화면 맨 아래, menu 메뉴), done은 답하신 뒤에 부를 것 */
+     *  카드의 모양을 받는 사이 손수 고르시거나 다른 화면으로 가셨을 수 있어, 띄우기 직전에 slots를 한 번 더 부른다. 그때의 화면을 보고 답하게 적는다.
+     *  lang은 이 앱의 지금 말이나 그것을 주는 함수, foot은 끄는 줄을 어디에 두었나(page 화면 맨 아래, menu 메뉴, set 설정, mine 내 정보), done은 답하신 뒤에 부를 것 */
     invite({ slots, lang = 'ko', foot = 'page', done = () => {} }) {
-      const b = desk.box(); if (b.open || !doc || !here) return false;
-      const would = fit(app, tables, { ...b, open: { v: true, at: 0 } }, now()).filter((f) => f.used && f.changed && f.from.length && slots[f.slot]?.(f.value));
-      const f = would.sort((x, y) => (y.need.glad ?? 1) * y.trust - (x.need.glad ?? 1) * x.trust)[0]; if (!f) return false;
-      const named = f.axis !== 'name' && Object.keys(b.rows).some((k) => k.startsWith('name|') && b.rows[k].said);
-      return card(win, here, texts(lang, { axis: f.axis, from: f.from.length === 1 ? f.from[0] : null, foot, named }), (yes) => { share(yes); done(yes); });
+      if (!doc || !here) return false;
+      const ask = () => {
+        look(); if (sharing() !== null) return null;
+        const b = desk.box(), would = fit(app, tables, { ...b, open: { v: true, at: 0 } }, now()).filter((f) => f.used && f.changed && f.from.length && slots[f.slot]?.(f.value));
+        const f = would.sort((x, y) => (y.need.glad ?? 1) * y.trust - (x.need.glad ?? 1) * x.trust)[0]; if (!f) return null;
+        const named = f.axis !== 'name' && Object.keys(b.rows).some((k) => k.startsWith('name|') && b.rows[k].said);
+        return { ...texts(typeof lang === 'function' ? lang() : lang, { axis: f.axis, from: f.from.length === 1 ? f.from[0] : null, foot, named }), calm: calm() };
+      };
+      return card(win, here, ask, (yes) => { look(); if (sharing() === null) share(yes); done(yes); });
     },
-    forget() { drop(app); fill(); },
-    meet() { const moved = meet(); if (moved) { desk.catchUp(); fill(); } return moved; },
+    forget() { look(); drop(app); fill(); },
+    meet() { look(); const { who } = desk.box(), moved = who !== met; met = who; return moved; },
   };
 }

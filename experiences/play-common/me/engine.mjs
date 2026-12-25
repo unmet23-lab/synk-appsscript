@@ -211,10 +211,10 @@ export function read(box, { axes }, now, ok = () => true) {
     const told = rows.filter((r) => r.said).sort((x, y) => y.said.at - x.said.at), said = told[0];
     if (axis.how === 'liked' && (said || fix)) {
       // 앱마다 고르신 것을 모은다. 내 정보 화면에서 고치셨으면 그 목록에, 그 뒤에 새로 고르신 것만 앞에 더한다
-      const at = {}, by = {}, base = told.reduce((o, r) => ({ ...o, [r.app]: most(o[r.app], r.said.base) }), {}); // 한 앱에서 목록째 바꾸시면 다른 기기에 남은 그 앱의 옛 목록도 물러난다
-      for (const r of told) for (const [k, t] of Object.entries(r.said.v)) if (t >= base[r.app] && (!fix || t > fix.at)) { at[k] = Math.max(at[k] ?? 0, t); by[r.app] = 1; }
+      const at = {}, by = {}, whose = {}, base = told.reduce((o, r) => ({ ...o, [r.app]: most(o[r.app], r.said.base) }), {}); // 한 앱에서 목록째 바꾸시면 다른 기기에 남은 그 앱의 옛 목록도 물러난다
+      for (const r of told) for (const [k, t] of Object.entries(r.said.v)) if (t >= base[r.app] && (!fix || t > fix.at)) { if (!(at[k] >= t)) { at[k] = t; whose[k] = r.app; } by[r.app] = 1; }
       const list = [...new Set([...recent(at).map(untag), ...(fix?.v ?? [])])];
-      if (list.length) me[axis.id] = sure1(list, Math.max(...Object.values(at), fix?.at ?? 0), fix?.v?.length ? { ...by, 본인: 1 } : by);
+      if (list.length) me[axis.id] = { ...sure1(list, Math.max(...Object.values(at), fix?.at ?? 0), fix?.v?.length ? { ...by, 본인: 1 } : by), whose: list.map((v) => whose[tag(v)] ?? '본인') }; // whose는 목록의 하나하나를 마지막으로 고르신 앱
       continue;
     }
     // 가장 나중 말씀 하나만 본다. 내 정보 화면에서 고치신 것도 말씀이다. 지우셨거나 그날이 지났으면 새로 말씀하시기 전까지 비워 둔다. 바꾸시기 전의 말씀으로 돌아가지 않는다
@@ -306,8 +306,8 @@ export function fit(app, tables, box, now) {
     if (word === undefined) return { ...base, trust, from, why: 'word' };
     const value = need.use ? need.use(word, me, now) : word;
     if (value === undefined || trust < need.floor) return { ...base, trust, from, why: 'unsure' };
-    // 말은 뽑힌 말이 온 곳만 센다. 공부에서 다 맞히고 게임에서 놓치신 말을 「공부에서 놓치신 말」이라고 하지 않는다
-    const rows = axis.how === 'words' ? cell.value.filter((w) => [value].flat().includes(w.thing)) : [], by = rows.length ? byApp(rows) : cell.by;
+    // 여럿 가운데 뽑아 넣은 것은 그것이 온 곳만 센다. 공부에서 다 맞히고 게임에서 놓치신 말을 「공부에서 놓치신 말」이라고 하지 않고, 모의시험에서 나온 약한 영역을 LEVEL에서 나온 것이라고 하지 않는다
+    const put = [value].flat(), rows = axis.how === 'words' ? cell.value.filter((w) => put.includes(w.thing)) : (cell.whose ?? []).filter((_, i) => put.includes(theirs(tables, need.axis, app, cell.value[i], need.slot))).map((from) => ({ app: from })), by = rows.length ? byApp(rows) : cell.by;
     return { ...base, value, trust, from: Object.keys(by).filter((f) => f !== app), used: true, changed: !same(value, need.plain), why: 'fit', cell: { ...cell, by } };
   });
 }
@@ -358,6 +358,12 @@ export function answer(box, filled, reaction, now) {
     if (!f.cell?.said) for (const from of f.from) votes.push({ axis: f.axis, from, to: f.app, side, vote });
   }
   return votes;
+}
+// 방금 하신 말씀을 그 앱의 「되돌리기」로 물리신다. 그 앱에서 하신 말씀만 빠지고, 다른 앱에서 하신 말씀이 다시 보인다. 그 전에 그 앱에서 하신 말씀(back)이 있었으면 그때의 것으로 돌아간다
+export function unsay(box, axis, app, back) {
+  for (const [k, r] of Object.entries(box.rows)) if (k.startsWith(`${axis}|${app}|`)) { delete r.said; if (!r.n) delete box.rows[k]; }
+  if (back) (box.rows[`${axis}|${app}|${box.dev}`] ??= { at: back.at, since: back.at, n: 0, sums: {} }).said = back;
+  return box;
 }
 // 되돌리신 자리를 「내 SYNK」에서 다시 켜신다. 나중에 하신 쪽이 이긴다
 export const again = (box, app, slot, now) => { box.off[`${app}|${slot}`] = { v: false, at: now }; return box; };
@@ -411,12 +417,13 @@ export function seed(box, tables, stores, get, now, ways = {}) {
 // 지금 쓰시는 분의 상자는 늘 PLACE에 있고, 로그인하신 분의 것에는 이름표(who)가 달린다. 로그아웃하시면 옆에 치우고, 같은 분이 돌아오시면 그대로 연다.
 // 계정에 사본이 생기기 전에는 비우면 되찾을 길이 없기 때문이다
 const PLACE = 'synk.me.v1', GUEST = `${PLACE}:guest`, READ = `${PLACE}:read`, named = (who) => `${PLACE}:@${who}`;
+const aside = ({ who, ...b }) => b; // 옆에 치울 때는 이름표를 뺀다. 칸 이름에 이미 있고, 그래야 꽉 찬 기기에서도 제자리를 비운 만큼 안에 들어간다
 export function shelf(store, tables, { now = Date.now, id = () => Math.random().toString(36).slice(2, 10), stores = [], old = () => null, ways = {} } = {}) {
   // here는 저장하지 못한 것이다. 저장이 막혔거나 꽉 찼을 때, 그 자리에 새 판의 상자가 있어 덮으면 안 될 때 이 창에만 든다. 다른 창이 고친 것을 덮지 않도록 평소에는 비어 있다
   const here = {}, seen = {};
   const disk = (k) => { try { const v = JSON.parse(store.getItem(k)); return v && typeof v === 'object' ? v : null; } catch { return null; } };
   const newer = (k) => /^\{"v":(?!1[,}])/.test(store.getItem(k) ?? ''); // 새 판의 상자. 상자에는 v를 늘 맨 앞에 적는다
-  const take = (k) => { if (k in here) return here[k]; const v = disk(k); return k === READ || v?.v === 1 ? v : null; };
+  const take = (k) => { if (k in here) return here[k]; const v = disk(k); return k === READ ? v : v?.v === 1 ? { ...empty(v.dev), ...v } : null; }; // 빠진 칸은 빈 것으로 채워, 깨진 상자가 앱마다 다시 멈추게 하지 않는다
   const keep = (k, v) => { try { if (newer(k)) return false; if (v) store.setItem(k, JSON.stringify(v)); else store.removeItem(k); return true; } catch { return false; } }; // 막혔거나 꽉 찼으면 false
   const put = (k, v) => { const ok = keep(k, v); if (ok) delete here[k]; else here[k] = v; return ok; };
   const move = (from, to) => { const v = take(from); put(from, null); return put(to, v); }; // 먼저 비우고 옮긴다. 꽉 찬 기기에서도 들어가고, 앞사람의 것이 남지 않는다
@@ -444,8 +451,8 @@ export function shelf(store, tables, { now = Date.now, id = () => Math.random().
   // 로그아웃. 이분이 쓰시는 동안 앱이 제 칸에 적은 것까지 이분의 상자에 담아 옆에 치운다. 다음 분의 상자로는 읽지 않는다. 옮겨 두지 못했으면 false
   const leave = () => {
     const b = catchUp(); if (!b.who) return true;
-    const was = disk(PLACE); put(PLACE, null); const kept = put(named(b.who), b);
-    if (!kept && was?.v === 1 && was.who === b.who) keep(named(b.who), was); // 새로 더하신 것까지 적을 자리가 없으면 적혀 있던 것이라도 남긴다
+    const was = disk(PLACE); put(PLACE, null); const kept = put(named(b.who), aside(b));
+    if (!kept && was?.v === 1 && was.who === b.who) keep(named(b.who), aside(was)); // 새로 더하신 것까지 적을 자리가 없으면 적혀 있던 것이라도 남긴다
     move(GUEST, PLACE); tick(filled()); return kept;
   };
   // 로그인. 화면을 열 때마다 불러도 된다. mine은 로그인 전에 이 기기에서 하신 것도 본인 것인지다. 아니면 그 상자는 로그아웃하실 때 제자리로 돌아간다
