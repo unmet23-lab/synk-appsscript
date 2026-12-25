@@ -447,6 +447,9 @@ select.field {
 .wallet-row { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .wallet-row-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+@media (max-width: 360px) {
+  .sort-tab { padding: 0 9px; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
