@@ -984,7 +984,6 @@ async function 실행(옵션 = {}) {
     ops,
     tipWorker: null,
     tipIntake: null,
-    fixes: { available: false, items: [] },
     gitLock,
   });
   const 수집이벤트 = 전체이벤트.filter((e) => e.kind !== 'notice');
