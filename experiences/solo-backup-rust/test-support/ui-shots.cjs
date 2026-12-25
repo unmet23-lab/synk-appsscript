@@ -253,9 +253,6 @@ const CATALOG = {
       const file = `${name}_${w}x${hgt}.png`;
       await pg.screenshot({ path: path.join(out, file) });
       fs.writeFileSync(path.join(out, file.replace(/\.png$/, '.txt')), text);
-      // 검수 묶음(tools/검수묶음.mjs --캡처)이 읽는 꼴로도 둔다: 후/<창 폭>/<화면>.png · .txt
-      const rv = path.join(out, '검수', '후', String(w)); fs.mkdirSync(rv, { recursive: true });
-      fs.copyFileSync(path.join(out, file), path.join(rv, `${name}.png`)); fs.writeFileSync(path.join(rv, `${name}.txt`), text);
       const issues = [];
       if (m.scrollW > m.vw) issues.push(`가로 넘침 ${m.scrollW}`);
       if (m.over.length) issues.push(`창 밖 요소 ${m.over.join(' · ')}`);

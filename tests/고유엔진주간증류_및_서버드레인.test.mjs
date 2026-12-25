@@ -287,7 +287,6 @@ test('주간증류 GA1 · GA4: 정본 목록은 포집기의 실제 시그니처
   const { 단계들 } = req(path.join(REPO, 'tools', '고르심장부.js'));
   const { DEFECTS } = req(path.join(REPO, 'tools', '탈락컷보관.js'));
   const horizons = /const REWARD_HORIZONS = new Set\(\[([^\]]+)\]\)/.exec(읽(path.join(REPO, 'tools', '원장드레인.mjs')))[1].match(/'([A-Z0-9_]+)'/g).map((x) => x.slice(1, -1));
-  assert.ok(읽(path.join(REPO, 'tools', '검수묶음.mjs')).includes("'guard.review.p0_resolved' : 'guard.review.p1_resolved'"));
   const captures = { 'lib/현지어선검사.js': 'fluency.locale_prefilter.verdict', 'SHIFT적재분류.js': 'motif.shift_triage.verdict',
     '크레딧작업/팁적용안.js': 'motif.tip_triage.verdict', 'lib/contest-eligibility.cjs': 'motif.contest_elig.verdict',
     '수집서버/lib/판정.mjs': 'motif.collect_judge.verdict', '자동화서버/bin/메일훑기.mjs': 'motif.mail_triage.verdict',
@@ -300,7 +299,7 @@ test('주간증류 GA1 · GA4: 정본 목록은 포집기의 실제 시그니처
     const source = 읽(path.join(REPO, 'tools', file));
     for (const sig of [signatures].flat()) assert.ok(source.includes(sig), `${file}에 ${sig} 누락`);
   }
-  // motif.origin_autonomy.cycle은 지운 자율 엔진이 원장에 남긴 지난 줄을 읽으려고 둔다.
+  // motif.origin_autonomy.cycle은 지운 자율 엔진이, guard.review.*는 12-25에 지운 옛 검수 도구가 원장에 남긴 지난 줄을 읽으려고 둔다.
   const expected = new Set([...Object.values(captures).flat(), 'motif.origin_autonomy.cycle', signatureSlug('taste.pairwise.vote'), 'guard.review.p0_resolved', 'guard.review.p1_resolved',
     ...단계들.map((x) => signatureSlug(`taste.goreusim.${x}`)), ...DEFECTS.map((x) => signatureSlug(`taste.rejected_cut.${x}`)),
     ...horizons.map((h) => `marketing.post_perf.${h.toLowerCase()}`), 'ops.weekly_refinery']);

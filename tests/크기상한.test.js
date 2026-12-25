@@ -27,7 +27,6 @@ const 자리 = {
   '카본 지시문': ['tools/아르곤웹.js', /^const 지시문한도 = (\d+);/m, 자],
   '카본 첨부': ['tools/아르곤웹.js', /^const 첨부한도 = (\d+);/m, n => `${n}개`],
   '미학맹검 지시문': ['tools/미학맹검.js', /^const 지시문한도 = (\d+);/m, 자],
-  '검수 묶음': ['tools/검수묶음.mjs', /^export const 기본크기 = ([\d_]+);/m, n => `${천(n)}바이트`],
   '영상 관문 그림': ['.claude/workflows/video-gate.js', /^const 그림한도 = (\d+)/m, n => `${n}장`],
   '영상 관문 지적': ['.claude/workflows/video-gate.js', /^const 지적한도 = (\d+)/m, n => `${n}개`],
   '헤르메스 요청': ['tools/hermes-synk/plugin/__init__.py', /^MAX_REQUEST_CHARS = (\d+)/m, 자],

@@ -231,6 +231,21 @@ test('한 번에 못 싣는 큰 영상은 눌러서 보내고, 계정은 누른 
   assert.throws(() => 영상줄이기(진짜, 50_000), /너무 길다/);
 });
 
+test('carbonWatchFiles: 웹 통로가 답하면 agy를 부르지 않고, 웹이 막히면 agy로 넘긴다', async () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-watch-web-'));
+  const 영상 = path.join(방, 'v.mp4');
+  fs.writeFileSync(영상, Buffer.alloc(32, 7));
+  const request = { prompt: '본문', responseSchema: { type: 'object' } };
+  const files = [{ videoPath: 영상, name: 'target.mp4' }];
+  let 웹받은 = null;
+  const 답 = await carbonWatchFiles({ request, files, runWeb: async (a) => { 웹받은 = a; return '{"findings":[]}'; } });
+  assert.equal(답, '{"findings":[]}');
+  assert.equal(웹받은.files[0].name, 'target.mp4');
+  await assert.rejects(carbonWatchFiles({ request, files, runWeb: async () => { throw new Error('웹 막힘'); } }), /웹 막힘/,
+    '시험에서 agy를 주입하지 않았으면 웹 실패를 그대로 던진다(실제 agy를 부르지 않는다)');
+  await assert.rejects(carbonWatchFiles({ request, files: [{ ...files[0], videoSha256: '0'.repeat(64) }], runWeb: async () => '{}' }), /바뀌었다/);
+});
+
 test('기본 시청자는 빈 임시방에 target.mp4 · schema.json을 두고 sandbox agy로 직시청한 뒤 방을 지운다', async () => {
   const seen = [];
   const request = {

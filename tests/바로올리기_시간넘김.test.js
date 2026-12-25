@@ -411,7 +411,7 @@ test('12-01 워크플로우 다이어트: 문서·내부 도구만 바뀐 push�
   assert.equal(핵심.일꾼생략대상(['docs/_ops/트랙.md', 'tools/음악층.js', 'tests/음악층.test.js']), true);
   assert.equal(핵심.일꾼생략대상(['Code.js']), false);
   assert.equal(핵심.일꾼생략대상(['experiences/synk-account/src/a.js']), false);
-  assert.equal(핵심.일꾼생략대상(['tools/검수묶음.mjs']), false);
+  assert.equal(핵심.일꾼생략대상(['tools/검수.mjs']), false);
   assert.equal(핵심.일꾼생략대상(['tools/검수지시문/공통.md']), false);
   assert.equal(핵심.일꾼생략대상(['docs/마케팅/온라인마케팅지도/engagement/company/server.mjs']), false);
   assert.equal(핵심.일꾼생략대상(['tools/backup-command.py']), false);

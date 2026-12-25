@@ -127,7 +127,8 @@ const { 가드꺼짐 } = 라우팅장부;
 const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도|reached your .*limit|weekly limit|5-hour limit|Fable limit)/im;
 // 서비스 쪽 일시 제한은 계정 한도가 아니다 — 다른 계정으로 돌려도 똑같이 막히므로 한도로 세지 않는다.
 const 서비스제한문구 = /(?:not your usage limit|temporarily limiting requests)/i;
-const 로그인문구 = /(?:not logged in|failed to authenticate|\/login\b|login required|please run.*login|OAuth.*expired|invalid (?:oauth|access|refresh) token)/i;
+// 「OAuth authentication is currently not allowed for this organization」은 구독이 끝났거나 조직이 그 로그인을 막은 계정의 문장이다. 그 계정만의 일이라 다음 계정으로 넘긴다(12-19).
+const 로그인문구 = /(?:not logged in|failed to authenticate|\/login\b|login required|please run.*login|OAuth.*expired|OAuth authentication is (?:currently )?not allowed|invalid (?:oauth|access|refresh) token)/i;
 // 같은 계정을 쓰는 다른 회차가 토큰을 갱신하면 서버가 앞 토큰을 곧바로 취소한다(revoked). 로그인이 풀린 것이 아니라 새 토큰으로 이어 가면 되는 때다(12-25).
 const 인증만료 = /(?:http(?:\s+status)?|status|error|api\s+error)[^0-9\n]{0,16}401\b|\b401\s+(?:unauthorized|authentication_error)\b|authentication_error|(?:oauth|access)\s+token\s+(?:has\s+)?expired|token\s+(?:has\s+)?(?:expired|(?:been\s+)?revoked)|invalid\s+(?:oauth|access)\s+token|구독\s*토큰\s*만료|needs-login/i;
 const 토큰만료인가 = r => (r.is_error || r.code !== 0 || r.막힘 === '인증')
@@ -137,7 +138,7 @@ const 로컬재발급상한 = 2;
 const 이어하기머리말 = '앞 워커가 계정 한도로 중간에 멈췄다. 먼저 `git status`와 `git diff`로 이미 바뀐 것을 확인하고, 아래 원래 지시를 끝까지 이어서 완료하라. 이미 한 일을 되돌리거나 처음부터 다시 하지 마라.';
 const 앞글최대 = 4000;
 
-// 구독 로그인을 덮거나 API · 클라우드 청구로 새는 환경변수 — tools/검수묶음.mjs의 CLAUDE비울환경과 같은 목록에 몇 개를 더했다.
+// 구독 로그인을 덮거나 API · 클라우드 청구로 새는 환경변수.
 const 비울환경 = new Set([
   'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
   'ANTHROPIC_PROFILE', 'ANTHROPIC_CUSTOM_HEADERS',
@@ -342,7 +343,7 @@ function 미커밋용량초과(뿌리, 원격, { 파일최대 = 10 * MiB, 전체
   return { 초과: false, 까닭: null };
 }
 
-/** claude 실행 — { command, argv, verbatim }. tools/검수묶음.mjs의 claude명령과 같이 desktop 구독 모듈로 실제 파일을 찾는다. */
+/** claude 실행 — { command, argv, verbatim }. desktop 구독 모듈로 실제 파일을 찾는다. */
 function claude명령(args, env, { platform = process.platform, home = os.homedir() } = {}) {
   const 시험 = env.SYNK_CLAUDE_BIN;
   if (시험 && /\.[cm]?js$/i.test(시험)) return { command: process.execPath, argv: [시험, ...args], verbatim: false };
@@ -2003,7 +2004,7 @@ function 로컬임대준비(db, env = process.env) {
   };
 }
 
-module.exports = { 제어대기ms, 인증대기ms, 실행, 실행로컬, 한번돌리기, 사용량으로갱신, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 꺼짐읽기, 꺼짐적기, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
+module.exports = { 제어대기ms, 인증대기ms, 서비스제한문구, 실행, 실행로컬, 한번돌리기, 사용량으로갱신, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 꺼짐읽기, 꺼짐적기, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
 
 module.exports.토큰만료인가 = 토큰만료인가;
 module.exports.확정인증실패 = 확정인증실패;

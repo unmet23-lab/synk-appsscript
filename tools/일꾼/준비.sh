@@ -12,8 +12,8 @@ mkdir -p ~/slot
 exec 6>>~/slot/.maintenance.lock
 flock -s 6
 
-# 0) git — 바로올리기와 그 시험은 merge-file --object-id(2.43+), 검수증명은 cat-file --batch의 %(objectmode)를 쓴다.
-#    Debian 13의 git 2.47에는 %(objectmode)가 없어 소스로 지어 /usr/local에 둔다(유호님 11-26 「응, 깔아줘」). 2.56은 기본이 Rust 빌드라 NO_RUST=1.
+# 0) git — 바로올리기와 그 시험은 merge-file --object-id(2.43+)를 쓴다. cat-file --batch의 %(objectmode)를 쓰던 옛 검수 도구는 12-25에 걷었다.
+#    Debian 13의 git 2.47에는 %(objectmode)가 없어 소스로 지어 /usr/local에 두었다(유호님 11-26 「응, 깔아줘」). 2.56은 기본이 Rust 빌드라 NO_RUST=1.
 git_ok() {
   local t m
   t=$(mktemp -d)
