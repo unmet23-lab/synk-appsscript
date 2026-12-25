@@ -243,9 +243,10 @@ test('소식 화면: 맨 위 글은 가장 가까운 날, 주제마다 「내 �
   assert.match(one, /사기 주의/);
   assert.match(one, /「비자를 받아 준다」는 말은 믿지 마세요/);
   assert.match(one, /계획 발표 해외 유학원 등록제는 아직 계획이에요/);
-  assert.equal(isNewPost(POSTS[0], NOW), true);
-  assert.equal(isNewPost(POSTS[0], new Date('2026-12-06T12:00:00+09:00')), false);
-  assert.deepEqual(latestPosts(ALL, CHANNELS.map((c) => c.id).filter((id) => id !== 'scam'), 5).map((p) => p.channel), ['scam', 'scam', 'scam']);
+  const first = POSTS.find((p) => p.id === 'topik-mn-2026-results');
+  assert.equal(isNewPost(first, NOW), true);
+  assert.equal(isNewPost(first, new Date('2026-12-06T12:00:00+09:00')), false);
+  assert.deepEqual(latestPosts(ALL, CHANNELS.map((c) => c.id).filter((id) => id !== 'scam'), 5).map((p) => p.channel), POSTS.filter((p) => p.channel === 'scam').map(() => 'scam'));
   assert.match(textOf(renderNews(view(createProfile()))), /새 소식/);
   assert.match(renderNews(view(createProfile())), /<h2 class="sx-h" id="sx-news-h">새 소식<\/h2><button/, '제목 안에 단추를 넣지 않는다(구역 이름이 「새 소식」으로만 읽힌다)');
   assert.equal(renderNews(view({ ...createProfile(), channelsOff: CHANNELS.map((c) => c.id) })), '');
@@ -272,6 +273,63 @@ test('남은 날 글과 날짜 글', () => {
   assert.deepEqual(leftText({ state: 'soon', days: 3 }, T).said, '3일 남음');
   assert.equal(monthDay('2027-01-13', false, 2026), '2027년 1월 13일');
   assert.equal(monthDay('2026-12-11', true, 2026), 'Dec 11');
+});
+
+test('2027년 몽골 TOPIK: 네 회차의 접수 · 시험 · 성적 발표일이 topik.mn 표와 같고, 한국 접수일과 섞이지 않는다', () => {
+  // topik.mn 「Шалгалтын тов」 2027년 표를 2026-12-25에 직접 읽어 옮긴 기대값(자료 파일과 따로 적는다). 제113회는 그 표에 없다.
+  const table = {
+    111: [['2027-01-18', '2027-01-22'], '2027-04-11', '2027-05-31'],
+    112: [['2027-02-15', '2027-02-19'], '2027-05-16', '2027-06-24'],
+    114: [['2027-06-28', '2027-07-02'], '2027-10-17', '2027-12-09'],
+    115: [['2027-08-16', '2027-08-20'], '2027-11-14', '2027-12-23']
+  };
+  const post = POSTS.find((p) => p.id === 'topik-mn-2027');
+  assert.equal(post.source.url, 'https://topik.mn/Home/Content/3');
+  assert.equal(post.dates.length, 12);
+  for (const [round, [apply, exam, result]] of Object.entries(table)) {
+    const of = (kind) => post.dates.filter((d) => d.kind === kind && d.label.ko.includes(`제${round}회`) && d.label.en.includes(`round ${round} `));
+    assert.deepEqual(of('apply').map((d) => [d.start, d.end]), [apply], `제${round}회 접수`);
+    assert.deepEqual(of('exam').map((d) => d.start), [exam], `제${round}회 시험`);
+    assert.deepEqual(of('result').map((d) => d.start), [result], `제${round}회 발표`);
+    // 요점 글에 적은 날도 표와 같다.
+    const body = post.points.map((x) => x.ko).join(' '), en = post.points.map((x) => x.en).join(' ');
+    for (const day of [apply[0], exam, result]) {
+      const [, m, d] = day.split('-').map(Number);
+      assert.ok(body.includes(`${m}월 ${d}일`), `한국어 요점에 ${day}`);
+      assert.ok(en.includes(`${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${d}`), `영어 요점에 ${day}`);
+    }
+  }
+  assert.match(post.note.ko, /제110회와 제113회는 몽골 일정에 없어요/);
+  assert.deepEqual(post.dates.map((d) => d.start), post.dates.map((d) => d.start).sort(), '날은 이른 차례로 보인다');
+  const plan = POSTS.find((p) => p.id === 'topik-2027-plan');
+  assert.match(plan.points[1].ko, /몽골에서 보는 제111회 PBT는 2027년 1월 18일부터 22일까지/);
+  assert.match(plan.points[2].ko, /한국 국내 접수는 2027년 1월 26일부터 2월 1일까지/);
+  const shown = textOf(renderPost(view(createProfile(), { postId: post.id, now: new Date('2026-12-25T12:00:00+09:00') })));
+  assert.match(shown, /PBT 제111회 접수\(몽골\)/);
+  assert.match(shown, /지금 목록에는 이 성적 발표 뒤에 마감하는 접수가 없어요/);
+});
+
+test('2027년 1월 4일 KVAC 변경: 온라인 예약, 이메일 알림, 출력물, F 계열과 사증발급인정서, 창구 수수료를 모두 알린다', () => {
+  const post = POSTS.find((p) => p.id === 'visa-kvac-jan-2027'), text = [...post.points, post.note].map((x) => x.ko).join(' ');
+  for (const re of [/2027년 1월 4일부터 한국비자신청센터\(KVAC\) 방문 예약을 온라인으로/, /온라인 예약 때 적은 이메일로 알려/, /인쇄한 종이를 더 주지 않아요/, /출력 서비스/, /2027년 1월 1일부터 모두 KVAC에서 접수/, /F 계열 비자와 사증발급인정서로 신청하는 비자는 업체에 맡길 수 없고, 1월 4일부터 반드시 KVAC/, /미리 보내지 않아도 돼요/]) assert.match(text, re);
+  const scam = POSTS.find((p) => p.id === 'scam-visa-guarantee').points[1];
+  assert.match(scam.ko, /예약은 무료예요/);
+  assert.match(scam.ko, /2027년 1월 4일부터는 온라인 예약도/);
+  assert.doesNotMatch(scam.ko + scam.en, /이메일과 전화로만|only by email and phone/, '온라인 예약이 열리므로 이메일과 전화뿐이라고 적지 않는다');
+  assert.deepEqual(latestPosts(ALL, [], 2).map((p) => p.id), ['topik-mn-2027', 'visa-kvac-jan-2027'], '오늘 화면의 새 소식 두 자리에 먼저 뜬다');
+});
+
+test('유학 누리집 정보 유출 글은 해당되지 않는 회원도 있다고 적고 공식 조회 쪽으로 보낸다', () => {
+  const post = POSTS.find((p) => p.id === 'scam-studyinkorea-leak-2026');
+  const ko = post.points.map((x) => x.ko).join(' '), en = post.points.map((x) => x.en).join(' ');
+  assert.match(ko, /모든 회원이 해당되지는 않아요/);
+  assert.match(en, /Not every member is affected/);
+  assert.match(ko, /12월 21일에 가입할 때 적은 이메일로 알렸어요/);
+  assert.match(en, /December 21/);
+  for (const url of [post.source.url, post.action.url]) assert.equal(new URL(url).host, 'www.studyinkorea.go.kr');
+  assert.match(renderPost(view(createProfile(), { postId: post.id })), /href="https:\/\/www\.studyinkorea\.go\.kr\/leaks\/check\.do"/);
+  // 급한 두 소식(몽골 토픽 접수, 비자센터 변경)이 홈의 두 자리를 지킨다
+  assert.deepEqual(latestPosts(POSTS, [], 2).map((p) => p.id), ['topik-mn-2027', 'visa-kvac-jan-2027']);
 });
 
 test('비자 대리 신청: 주몽골 대사관 2026-11-23 공고 원문대로 「KVAC나 대사관에 등록한 업체」라고만 적는다', async () => {
