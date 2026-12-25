@@ -1,4 +1,4 @@
-"""두 벌의 굽기를 따라가며, 장 수가 다 찬 몸짓부터 영상으로 묶는다. 다시 돌리면 남은 것만 한다.
+"""두 벌의 굽기를 따라가며, 장 수가 다 찬 몸짓부터 영상으로 묶는다. 다시 돌리면 나갈 폴더에 없거나 장이 더 새것인 몸짓만 한다.
 
 python 이어묶기.py <구운 폴더(final)> <나갈 폴더> [동시에 돌릴 수]
 """
@@ -19,12 +19,18 @@ def full(d, n):
     return len(fs) == n and time.time() - max(map(os.path.getmtime, fs)) > 8
 
 
+def old(made, parts):
+    """나갈 그림이 하나라도 없거나, 묶은 뒤에 다시 구운 것이 있는가"""
+    at = [os.path.getmtime(f) if os.path.exists(f) else 0 for f in made]
+    return min(at) < max([os.path.getmtime(f) for d in parts for f in glob.glob(d)] or [1])
+
+
 if __name__ == '__main__':
     src, out, n = sys.argv[1], sys.argv[2], int((sys.argv + ['2'])[3])
     os.makedirs(out, exist_ok=True)
-    mark = lambda s, c, p: f'{src}/log/묶음_{s}.{c}.{p}'            # 끝까지 묶은 표시. 도중에 끊긴 영상을 다 된 것으로 보지 않는다
-    left = {(s, c, p) for s in SETS for c in FRIENDS for p in FRAMES if not os.path.exists(mark(s, c, p))}
-    rooms = {s for s in SETS if not os.path.exists(f'{out}/set_{s}.webp')}
+    left = {(s, c, p) for s in SETS for c in FRIENDS for p in FRAMES
+            if old([f'{out}/{c}_{p}.{s}.{e}' for e in ('webm', 'webp')], [f'{src}/{s}/{c}/{p}/*.png'])}
+    rooms = {s for s in SETS if old([f'{out}/{k}_{s}.webp' for k in ('room', 'set')], [f'{src}/room_{s}.png'] + [f'{src}/{s}/{c}/work/*.png' for c in FRIENDS])}
     with ProcessPoolExecutor(n) as ex:
         going, tries = {}, {}
         while left or going or rooms:
@@ -44,7 +50,6 @@ if __name__ == '__main__':
                         raise
                     left.add(k)
                     continue
-                open(mark(*k), 'w').close()
             for s in sorted(rooms):
                 if os.path.exists(f'{src}/room_{s}.png') and all(full(f'{src}/{s}/{c}/work', 72) for c in FRIENDS):
                     subprocess.run([sys.executable, '-X', 'utf8', HERE + '/화면그림.py', out, s, f'{src}/room_{s}.png', f'{src}/{s}'], check=True)

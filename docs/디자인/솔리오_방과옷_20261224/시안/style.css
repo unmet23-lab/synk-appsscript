@@ -14,7 +14,8 @@ main{height:100%;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
 .set.on{opacity:1}
 .spot{position:absolute;background:none;border:0;padding:0;cursor:pointer;border-radius:12px}
 .spot:focus-visible,.sets button:focus-visible,.part button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.dock{padding:0 24px 22px;display:grid;justify-items:center;gap:12px}
+/* 그림의 네모는 보이는 모형보다 넓어 아래 단추 줄까지 내려온다. 단추 줄을 위에 둔다 */
+.dock{position:relative;z-index:1;padding:0 24px 22px;display:grid;justify-items:center;gap:12px}
 .part{display:flex;gap:22px}
 .part button{all:unset;cursor:pointer;color:var(--ink2);padding:2px 0;border-radius:4px}
 .part button[aria-checked=true]{color:var(--ink);font-weight:700}

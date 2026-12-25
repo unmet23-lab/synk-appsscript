@@ -5,6 +5,7 @@ import numpy as np
 import bpy
 from mathutils import Vector, Matrix
 import lib3d as L
+import friends as FR
 from sculpt import Form, spline
 
 YAW = 48.0          # 몸이 왼쪽으로 돌아앉은 각
@@ -446,16 +447,6 @@ def noya(parent=None, loc=(0, 0, 0), scale=1.0, fine=1.0, only=None, tail=None, 
     return f
 
 
-def sleep(f, on=True):
-    """앉은 몸과 웅크린 몸을 바꿔 보인다(머리는 하나를 함께 쓴다)."""
-    for ob in f.parts['sit']:
-        ob.hide_render = on
-    for ob in f.parts['curl']:
-        ob.hide_render = not on
-    f.head.location = NAP_HEAD if on else f.head_loc
-    f.head.rotation_euler = [math.radians(v) for v in NAP_TURN] if on else f.head_rest
-
-
 def bubble(w, h, r, n=10):
     """SNS의 좋아요 알림처럼 모서리가 둥글고 아래로 작은 꼭지가 난 말풍선의 테두리."""
     out = []
@@ -522,7 +513,7 @@ class Tail:
     def set(self, swing, lift, roll=0.0, sign=True):
         """swing: 꼬리 끝이 앞뒤로 도는 각, lift: 들리는 높이, roll: 팻말이 좌우로 기우는 각"""
         for o in self.sign.children_recursive:
-            o.hide_render = not sign
+            FR.hide(o, not sign)
         self.sign.location = self.move(np.array([STICK], np.float32), np.ones(1), swing, lift)[0]
         self.sign.rotation_euler = (math.radians(-4), math.radians(-3 + roll), math.radians(4))
         for d, p, w, mesh in self.items:

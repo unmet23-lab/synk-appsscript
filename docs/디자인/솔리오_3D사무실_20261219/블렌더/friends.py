@@ -24,7 +24,7 @@ def smooth_prof(pts, n):
     return out
 
 
-FLIPS = [0]          # 숨김이 바뀐 횟수. 바뀐 장은 장면을 새로 올려 굽는다(office.py의 loop)
+FLIPS = [0]          # 숨김이 바뀐 횟수. 바뀐 장은 장면을 새로 올려 굽는다(office.py의 posed)
 
 
 def hide(ob, off, view=False):

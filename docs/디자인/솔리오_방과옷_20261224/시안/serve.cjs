@@ -9,7 +9,9 @@ const USER = path.join(os.tmpdir(), 'solio-room-sets-preview');
 const { createSolioUserPrefs } = require(path.join(APP, 'src/solio-user-prefs.cjs'));
 const make = (id, owned) => createSolioUserPrefs({ userData: USER, getAuthState: () => ({ signedIn: true, sessionGeneration: 1, account: { synk_user_id: id } }), ownedSets: () => owned });
 fs.mkdirSync(USER, { recursive: true });
-const PREFS = { owner: make('preview-owner-123456', ['bakery']), guest: make('preview-guest-123456', []) };
+// 빵집 그림은 저장소에 없다. 그림이 있는 곳에서만 가진 사람으로 본다. 없는데 고르면 빈 사무실이 된다
+const SOLD = ART.some(dir => fs.existsSync(path.join(dir, 'room_bakery.webp'))) ? ['bakery'] : [];
+const PREFS = { owner: make('preview-owner-123456', SOLD), guest: make('preview-guest-123456', []) };
 const TYPE = { '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.webm': 'video/webm', '.woff2': 'font/woff2' };
 const ROOTS = [['/renderer/', path.join(APP, 'renderer')], ['/assets/launcher/', path.join(APP, 'assets/launcher')], ['/', __dirname]];
 const json = (res, v) => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(v)); };

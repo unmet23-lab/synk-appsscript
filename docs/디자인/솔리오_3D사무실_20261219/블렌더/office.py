@@ -1292,6 +1292,15 @@ def crop(cam, c):
     return [math.floor(a[0] * W / 8) * 8, math.floor(a[1] * H / 8) * 8, min(W, math.ceil(a[2] * W / 8) * 8), min(H, math.ceil(a[3] * H / 8) * 8)]
 
 
+def posed(f, P, name, t):
+    """자세를 잡는다. 이어 굽기는 여럿을 한꺼번에 숨기면 가끔 하나를 놓쳐 앞 자세의 목도리가 허공에 남는다. 숨김이 바뀐 장은 껐다 켜서 새로 올린다"""
+    n0, r = FR.FLIPS[0], L.scene().render
+    pose(f, P, name, t)
+    if FR.FLIPS[0] != n0:
+        r.use_persistent_data = False
+        r.use_persistent_data = True
+
+
 def set_border(box):
     r = L.scene().render
     W, H = RES
@@ -1541,7 +1550,7 @@ elif DO == 'night':
         if os.path.exists(p):
             continue
         for f, k in who:
-            pose(f, P, 'sleep', (i / N + k) % 1)
+            posed(f, P, 'sleep', (i / N + k) % 1)
         render(p)
         print('FRAME', i, round(time.time() - T0, 1), flush=True)
 elif DO == 'ground':
@@ -1591,11 +1600,7 @@ elif DO == 'loop':
             p = os.path.join(d, f'{i:03d}.png')
             if os.path.exists(p):
                 continue
-            n0 = FR.FLIPS[0]
-            pose(f, P, nme, i / N)
-            if FR.FLIPS[0] != n0:                # 이어 굽기는 여럿을 한꺼번에 숨기면 가끔 하나를 놓쳐 앞 자세의 목도리가 허공에 남는다. 껐다 켜면 새로 올린다
-                r.use_persistent_data = False
-                r.use_persistent_data = True
+            posed(f, P, nme, i / N)
             render(p)
         print('POSE', c, nme, round(time.time() - T0, 1), flush=True)
 elif DO == 'clip':
@@ -1621,7 +1626,7 @@ elif DO == 'clip':
             p, a = os.path.join(d, f'{i:03d}.png'), os.path.join(d + '_a', f'{i:03d}.png')
             if os.path.exists(p) and (not cut or os.path.exists(a)):
                 continue
-            pose(f, P, nme, i / N)
+            posed(f, P, nme, i / N)
             if not os.path.exists(p):
                 render(p)
             if cut and not os.path.exists(a):

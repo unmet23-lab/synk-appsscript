@@ -214,10 +214,16 @@ test('그림 이름: 기본 옷에는 이름을 붙이지 않고, 이상한 이�
 
 test('그림: 무료인 벌은 방과 여섯 친구의 모든 몸짓이 앱에 있고, 파는 벌의 그림은 저장소에 없다', () => {
   // CI는 그림과 영상을 받지 않으므로 git이 아는 목록도 함께 본다. 설치 파일은 assets를 통째로 담으므로 파는 그림은 여기에 두지 않는다
-  const dir = fileURLToPath(new URL('../assets/office-mini/', import.meta.url)), known = spawnSync('git', ['ls-files', '--', 'assets/office-mini'], { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', windowsHide: true });
-  const tracked = String(known.stdout || '').split(/\r?\n/).filter(Boolean).map(f => f.split('/').pop()), have = new Set([...(fs.existsSync(dir) ? fs.readdirSync(dir) : []), ...tracked]);
+  const git = (...args) => String(spawnSync('git', args, { cwd: fileURLToPath(new URL('..', import.meta.url)), encoding: 'utf8', windowsHide: true }).stdout || '').split(/\r?\n/).filter(Boolean).map(f => f.split('/').pop());
+  const dir = fileURLToPath(new URL('../assets/office-mini/', import.meta.url)), tracked = git('ls-files', '--', 'assets/office-mini'), have = new Set([...(fs.existsSync(dir) ? fs.readdirSync(dir) : []), ...tracked]);
   for (const { id, free } of ROOM_SETS.filter(s => s.id !== BASE_SET)) {
-    if (!free) { assert.deepEqual(tracked.filter(f => f.includes(id)), [], id); continue; }
+    if (!free) {
+      assert.deepEqual(tracked.filter(f => f.includes(id)), [], id);
+      // 입혀 보려고 앱 폴더에 잠깐 가져다 둔 것도 git add에 딸려 가지 않는다
+      const mine = [roomFile(id), `set_${id}.webp`, friendFile('noya', 'work', id), friendFile('noya', 'work', id, true)];
+      assert.deepEqual(git('check-ignore', '--no-index', ...mine.map(f => 'assets/office-mini/' + f)), mine, id);
+      continue;
+    }
     const need = [roomFile(id), `set_${id}.webp`, ...['mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio'].flatMap(c => ['work', 'idle', 'alert', 'joy', 'sleep', 'read'].flatMap(p => [friendFile(c, p, id), friendFile(c, p, id, true)]))];
     assert.deepEqual(need.filter(f => !have.has(f)), [], id);
   }

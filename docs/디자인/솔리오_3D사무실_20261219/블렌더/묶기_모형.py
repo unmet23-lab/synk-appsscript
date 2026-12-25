@@ -138,7 +138,7 @@ def one(job):
     p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                           '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuva420p', '-c:v', 'libvpx-vp9', '-crf', val_crf(), '-b:v', '0', '-g', '240',
                           '-auto-alt-ref', '0', '-row-mt', '1', '-threads', '4', '-deadline', 'good', '-cpu-used', '1',
-                          '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', name + '.webm'], stdin=subprocess.PIPE)
+                          '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-f', 'webm', name + '.webm.part'], stdin=subprocess.PIPE)
     for i in range(n):
         im = Image.fromarray((bleed(calm(fr, i)) * 255).round().clip(0, 255).astype(np.uint8), 'RGBA')
         if (W, H) != im.size:
@@ -147,7 +147,9 @@ def one(job):
         if i == 0:
             im.save(name + '.webp', quality=90, method=6)
     p.stdin.close()
-    assert p.wait() == 0, name
+    if p.wait():
+        raise OSError(f'영상 묶기 실패 {name}')
+    os.replace(name + '.webm.part', name + '.webm')           # 끝까지 묶은 것만 제 이름을 갖는다
     rim = max(float(np.abs(f[r, :, 3]).max()) for f in fr for r in (0, -1))
     return f'{c}_{pose} {n}장 {W}x{H} {os.path.getsize(name + ".webm") // 1024}KB 끝의 알파 {rim * 255:.1f} {time.time() - t0:.0f}초'
 
