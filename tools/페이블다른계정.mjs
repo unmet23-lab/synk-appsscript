@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { 막힘종류 } = require('./오푸스워커.js'); // 한도와 로그인을 가르는 자리는 오푸스 워커 하나다
+const { 막힘종류, 서비스제한문구 } = require('./오푸스워커.js'); // 한도와 로그인을 가르는 자리는 오푸스 워커 하나다
 const 저장소 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const 모델 = 'claude-fable-5-2';
 export const 대체모델 = 'claude-opus-5-6';
@@ -69,9 +69,14 @@ export function 답꼴맞나(글) {
   return false;
 }
 
-const 막힘 = (...글들) => 막힘종류({ is_error: true, 결과: 글들.join('\n') });
+// 예약 회차가 첫 계정에서 끝나지 않게, 워커가 모르는 로그인 오류 글과 서비스 쪽 잠깐 제한에도 다음 계정과 Opus까지 이어 본다.
+const 로그인더 = /authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|session) token)/i;
+const 막힘 = (...글들) => {
+  const 글 = 글들.join('\n');
+  return 막힘종류({ is_error: true, 결과: 글 }) || (로그인더.test(글) ? '로그인' : 서비스제한문구.test(글) ? '잠깐막힘' : null);
+};
 
-/** claude -p 결과 읽기 — { 종류: '답' | '한도' | '로그인' | '오류', 글, 모델들, 까닭 } */
+/** claude -p 결과 읽기 — { 종류: '답' | '한도' | '로그인' | '잠깐막힘' | '오류', 글, 모델들, 까닭 } */
 export function 결과읽기(표준출력, 표준오류 = '', { 받을모델 = 모델 } = {}) {
   let j = null;
   try { j = JSON.parse(String(표준출력 || '').trim()); } catch { /* 글 그대로 */ }
@@ -128,7 +133,7 @@ export async function 차례로맡기기({ 부탁md, 계정들, 돌리기 = 한�
       const r = await 돌리기({ configDir: 계정.configDir, 입력, 분, 쓸모델 });
       const 결과 = 결과읽기(r.표준출력, r.표준오류, { 받을모델: 쓸모델 }), 분수 = ((Date.now() - 시작) / 60000).toFixed(1);
       지나온.push({ 계정: 계정.이름, 모델: 쓸모델, 종류: 결과.종류, 까닭: 결과.까닭, 분: Number(분수) });
-      if (결과.종류 === '한도' || 결과.종류 === '로그인') { 알리기(`  ${결과.종류}로 막혔다(${분수}분) — 다음 계정으로 넘어간다`); continue; }
+      if (['한도', '로그인', '잠깐막힘'].includes(결과.종류)) { 알리기(`  ${결과.종류 === '잠깐막힘' ? '서비스 쪽 제한으로 잠깐' : `${결과.종류}로`} 막혔다(${분수}분) — 다음 계정으로 넘어간다`); continue; }
       const 이름 = 파일이름(계정.이름);
       fs.writeFileSync(path.join(폴더, `페이블-원문-${꼬리}${이름}.json`), r.표준출력, 'utf8');
       if (결과.종류 !== '답') throw Object.assign(new Error(`${계정.이름} 계정의 답을 받지 않았다: ${결과.까닭}`), { 지나온 });
@@ -141,7 +146,7 @@ export async function 차례로맡기기({ 부탁md, 계정들, 돌리기 = 한�
   const 받음 = await 돌기(모델, '');
   if (받음) return { ...받음, 대체: false };
   // 로그인만 풀린 것은 한도가 아니다. 로그인을 고치면 Fable로 받을 수 있으므로 넘기지 않는다.
-  if (!대체 || !지나온.some(x => x.종류 === '한도')) {
+  if (!대체 || 지나온.every(x => x.종류 === '로그인')) {
     throw Object.assign(new Error(`모든 계정의 ${모델}가 한도나 로그인으로 막혔다 — 운영 원칙 「한도」의 Opus 대체로 간다${대체 ? '(한도로 막힌 계정이 없다. 로그인부터 고친다)' : ''}`), { 지나온 });
   }
   const 근거파일 = path.join(폴더, '페이블-한도근거.txt');

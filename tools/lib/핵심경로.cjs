@@ -4,7 +4,7 @@
 const 핵심승격경로들 = Object.freeze([
   /^atlas\//i,
   /^tools\/(?:공개\.js|검수\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/,
-  /^tools\/lib\/(?:검수(?:기록|눈|돌리기|사본|채점|판정)\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/,
+  /^tools\/lib\/(?:검수(?:기록|눈|돌리기|사본|채점|캡처|판정)\.mjs|핵심경로\.cjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/,
   /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/,
   /^docs\/_ops\/돈장부\.json$/,
   /(?:^|[\/._-])(?:auth|oauth|session|token|login|password|credential|permission|privacy|secret|backup|migration|migrations|supabase|security|payment|payments|billing|webhook|crypto|encrypt|rls|clasp|atlas-engine)(?:[._/-]|$)/i,

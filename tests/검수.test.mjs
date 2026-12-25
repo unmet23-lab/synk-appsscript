@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 const 뿌리 = path.join(import.meta.dirname, '..');
+const 가져오기 = createRequire(import.meta.url);
 const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 짚은파일, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
 const { 눈띄우기, 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
@@ -193,6 +195,8 @@ test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아�
   fs.rmSync(path.join(기록, 'shop-pay--2'), { recursive: true });
   적기({ 이름: 'shop-pay', 만든때: '2020-01-01T00:00:00Z', 회차: [{ 때: '2020-01-01T00:00:00Z', 끝: git('rev-parse', 'HEAD'), 눈들: [] }] });
   assert.equal(나감('experiences/shop/dist/index.html').줄, '깨 보지 않고 나감', '두 주가 지난 기록은 보지 않는다');
+  짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 2;\n' });
+  assert.match(확인('shop-pay').막힘, /두 번 결제된다/, '이름으로 짚은 검수는 두 주가 지났어도 열린 흠을 본다');
 });
 
 /** 임시 저장소와 그 작업 사본. 기록과 검수 사본도 임시 자리에 둔다. */
@@ -452,6 +456,16 @@ test('다른 구독이 모두 막혀도 이 세션의 하위 에이전트가 같
   assert.equal(끝남, false, '결과를 쓰는 중에는 거두지 않고 끝 표식을 기다린다');
   fs.writeFileSync(path.join(재현, '끝'), '');
   assert.equal((await 부름).됨, true);
+});
+
+test('검수 도구와 핵심 경로 목록은 워커와 무인 회차가 고칠 수 없고, 고치면 일꾼 시험을 거르지 않는다', async () => {
+  const { 금지경로사유 } = 가져오기('../tools/GPT워커.js'), { 일꾼생략대상 } = 가져오기('../tools/lib/git-publish-core.cjs'), { 핵심승격경로인가 } = 가져오기('../tools/lib/핵심경로.cjs');
+  const { isSanctuaryPath } = await import(new URL('../packages/origin-kernel/src/board-bridge.mjs', import.meta.url));
+  const 부품 = fs.readdirSync(path.join(뿌리, 'tools/lib')).filter((x) => /^검수.*\.mjs$|^핵심경로\.cjs$/.test(x)).map((x) => `tools/lib/${x}`);
+  assert.ok(부품.length >= 8, 부품.join(', '));
+  for (const p of ['tools/검수.mjs', ...부품]) {
+    assert.deepEqual([!!금지경로사유(p), isSanctuaryPath(p), 핵심승격경로인가(p), 일꾼생략대상([p])], [true, true, true, false], p);
+  }
 });
 
 test('검수 도구는 비밀값이나 바깥 서비스를 스스로 부르지 않는다', () => {

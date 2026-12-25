@@ -51,12 +51,12 @@ test('결과 읽기: 한도, 로그인, 다른 모델, 꼴 없는 답, 맞는 �
     assert.equal(결과읽기(실패(글)).종류, '한도', 글);
   }
   // 마지막 문장은 구독이 끝났거나 조직이 그 로그인을 막은 계정이 낸다. 그 계정만의 일이라 다음 계정으로 넘어간다(12-19)
-  for (const 글 of ['Not logged in · Please run /login', 'Invalid API key · Please run /login', 'API Error: 403 OAuth authentication is currently not allowed for this organization.']) {
+  for (const 글 of ['Not logged in · Please run /login', 'Invalid API key · Fix external API key', 'Authentication required', 'unauthenticated: no credentials', 'Invalid session token', 'API Error: 403 OAuth authentication is currently not allowed for this organization.']) {
     assert.equal(결과읽기(글).종류, '로그인', 글);
     assert.equal(결과읽기(실패(글)).종류, '로그인', 글);
   }
-  // 서비스 쪽 일시 제한은 어느 계정으로 돌려도 같으므로 계정 한도로 적지 않는다
-  assert.equal(결과읽기(실패('This is not your usage limit · temporarily limiting requests')).종류, '오류');
+  // 서비스 쪽 일시 제한은 계정 한도로 적지 않되, 첫 계정에서 끝내지 않고 다음 계정으로 넘어간다
+  assert.equal(결과읽기(실패('API Error: Server is temporarily limiting requests (not your usage limit) · Rate limited')).종류, '잠깐막힘');
   const 오푸스 = 결과읽기(성공(답글(), ['claude-opus-5-6']));
   assert.equal(오푸스.종류, '오류');
   assert.match(오푸스.까닭, /claude-fable-5-2가 없다/);

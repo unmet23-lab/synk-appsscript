@@ -274,7 +274,7 @@ test('검수를 묻는 장은 이름으로 이 장의 검수인지를 보고, �
   장쓰기(폴더, id, { 검수행: '백엔드', 기록: ['- 2026-12-09 09:00 개발 세션: 보류 — 글: 판 밖에서 만든다: ledger-sum-1209 뒤를 잇는다'] });
   검수('origin-261208-academy-ledger-sum');
   assert.equal(누구것(id, 'origin-261208-ACADEMY-ledger-sum-a'), null);
-  assert.match(누구것(id, 'ledger-sum-1209', { 대조까닭: 까닭 }), /이 장의 검수인지 알 수 없다/);
+  for (const 이름 of ['ledger-sum-1209', 'origin-261208-academy-ledger-sum-old']) assert.match(누구것(id, 이름, { 대조까닭: 까닭 }), /이 장의 검수인지 알 수 없다/, 이름);
   // 이름이 이 장의 이름으로 시작하는 다른 장이 판에 있으면 그 장의 검수는 받지 않는다. 그런 장이 없으면 이 장의 검수 이름이다.
   const 짧은장 = '261208-ACADEMY-ledger';
   장쓰기(폴더, 짧은장, { 검수행: '백엔드' });

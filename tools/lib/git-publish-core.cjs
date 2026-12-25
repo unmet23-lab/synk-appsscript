@@ -2649,7 +2649,7 @@ const 일꾼생략제외경로 = [
   /^docs\/마케팅\/온라인마케팅지도\/engagement\/company\//,
   /^docs\/_ops\/돈장부\.json$/,
   /^tools\/(?:검수\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|관련시험\.js|ci넓은시험\.js|ci빨간불\.js|ci읽기대조\.cjs)$/,
-  /^tools\/lib\/(?:검수[^/]*\.mjs|GPT검수모델\.js|제미나이구독호출\.js|git-publish-core\.cjs|git-commit-core\.cjs|관련시험몰이\.cjs)$/,
+  /^tools\/lib\/(?:검수[^/]*\.mjs|핵심경로\.cjs|GPT검수모델\.js|제미나이구독호출\.js|git-publish-core\.cjs|git-commit-core\.cjs|관련시험몰이\.cjs)$/,
   /^tools\/(?:company-messenger|company-release|conditional-qa|검수지시문)\//,
   /^tests\/.*(?:conditional-qa|바로올리기|내커밋|배포판|git-publish|company-release|company-messenger|검수|공개|운영사본|관련시험|ci넓은시험|ci빨간불|ci읽기대조|deploy|clasp)/i,
   /^\.claude\/hooks\//,

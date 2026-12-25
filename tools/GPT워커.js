@@ -82,7 +82,7 @@ const 보호금지규칙 = [
   { 이름: '저장소 규칙 문서(AGENTS/CLAUDE/GEMINI/DESIGN.md)', 식: /^(?:.+\/)?(?:AGENTS|CLAUDE|GEMINI)\.md$|^DESIGN\.md$/i },
   { 이름: '운영·계정·관문·결정 정본 문서', 식: /^docs\/(?:AI_운영원칙\.md|AI_계정과_크레딧\.md|_ops\/(?:관문_자동화\.md|결정\.md|돈장부\.json))$/i },
   { 이름: '검수·공개·올리기·워커 핵심 도구', 식: /^tools\/(?:공개\.js|검수\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i },
-  { 이름: '검수·올리기·인증·키 핵심 라이브러리', 식: /^tools\/검수지시문\/|^tools\/lib\/(?:검수(?:기록|눈|돌리기|사본|채점|캡처|판정)\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i },
+  { 이름: '검수·올리기·인증·키 핵심 라이브러리', 식: /^tools\/검수지시문\/|^tools\/lib\/(?:검수(?:기록|눈|돌리기|사본|채점|캡처|판정)\.mjs|핵심경로\.cjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i },
   { 이름: '수집 서버 보호·설치 핵심', 식: /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/i },
   { 이름: '공용 구독 조회 모듈(desktop/src/ai-subscriptions.cjs)', 식: /^desktop\/src\/ai-subscriptions\.cjs$/i },
   { 이름: '워커·정책 관문 시험', 식: /^tests\/(?:GPT워커\.test\.js|검수\.test\.mjs)$/i },
