@@ -12,7 +12,7 @@
  * 누적: tools/수요스캔/누적/수요_<브랜드>.json(채널·편 ID·숫자·날짜만 — 회차 기획과 같은 커밋으로 올린다)
  */
 const fs = require('node:fs');
-const os = require('node:os');
+const { 공용임시 } = require('../lib/공용임시.js');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const 판정 = require('./수요판정.js');
@@ -120,7 +120,7 @@ const 잠금오래됨ms = 12 * 3600_000;
 
 function 잠금경로(누적폴더) {
   const 열쇠 = crypto.createHash('sha1').update(path.resolve(누적폴더).toLowerCase()).digest('hex').slice(0, 16);
-  return path.join(os.tmpdir(), `synk-수요스캔-${열쇠}.lock`);
+  return path.join(공용임시(), `synk-수요스캔-${열쇠}.lock`);
 }
 
 function 살아있나(pid) {

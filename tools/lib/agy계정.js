@@ -28,6 +28,7 @@
 
 const fs = require('fs');
 const os = require('os');
+const { 공용임시 } = require('./공용임시.js');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
@@ -337,7 +338,7 @@ const 단일계정 = () => ({ 이름: '기본', 집: null, 몫: null, 까닭: '�
 /* 이 PC에서 지금 그 계정으로 부르고 있는 수(12-07). 부르는 프로세스가 표시 파일을 두고(부르기시작) 끝나면 지운다.
  * 죽은 프로세스의 표시와 2시간 넘은 표시는 세지 않고 지운다(강제 종료 · 정전에도 수가 쌓이지 않게). 시각은 늘 실제 시각으로 잰다. */
 const 표시수명Ms = 2 * 60 * 60_000;
-const 동시폴더 = () => process.env.SYNK_AGY_INFLIGHT_DIR || path.join(os.tmpdir(), 'synk-agy-inflight');
+const 동시폴더 = () => process.env.SYNK_AGY_INFLIGHT_DIR || path.join(공용임시(), 'synk-agy-inflight');
 const 칸머리 = (계정) => `${crypto.createHash('sha1').update(칸이름(계정)).digest('hex').slice(0, 12)}-`;
 function 살았나(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }

@@ -371,6 +371,11 @@ const 늦은답 = 문지기.gh(['-e', 'setTimeout(() => {}, 60000)'], { 명령: 
 test('GitHub 답이 늦으면 예외 대신 늦음으로 돌려주고, 다른 까닭이면 전처럼 멈춘다', () => {
   assert.deepEqual([늦은답.ok, 늦은답.늦음, 늦은답.out], [false, true, '']);
   assert.throws(() => 문지기.gh([], { 명령: 'no-such-command-1225' }), /ENOENT/);
+  // 앞의 글은 12-25에 확인을 부르다 받은 것 그대로다. 뒤의 셋은 GitHub나 gh가 답한 것이라 다시 불러도 같다.
+  const 끝난답 = (글) => 문지기.gh(['-e', `console.error(${JSON.stringify(글)}); process.exit(1)`], { 명령: process.execPath });
+  const 못닿음 = 'Post "https://api.github.com/repos/o/r/actions/workflows/gate.yml/dispatches": net/http: TLS handshake timeout';
+  assert.deepEqual([끝난답(못닿음).ok, 끝난답(못닿음).늦음, 끝난답(못닿음).오류], [false, true, 못닿음]);
+  for (const 글 of ['gh: Not Found (HTTP 404)', 'To get started with GitHub CLI, please run:  gh auth login', 'unknown flag: --allow-escape-sequences']) assert.equal(끝난답(글).늦음, undefined, 글);
 });
 
 test('보내기: 답이 늦으면 떠 있는지 찾아보고, 없을 때만 같은 표로 다시 부른다', async (t) => {

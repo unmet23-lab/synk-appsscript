@@ -1,6 +1,7 @@
 // 검수 기록(.tmp/깨보기/<이름>/기록.json)을 읽고 쓴다. 검수 도구, 공개 도구, Apps Script 배포, 오리진 판이 함께 쓴다.
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { 남은막음, 짚은파일 } from './검수판정.mjs';
@@ -25,6 +26,25 @@ export function 기록쓰기(뿌리, g) {
 }
 const 이름들 = (뿌리) => { try { return fs.readdirSync(기록뿌리(뿌리)).filter((n) => 이름꼴.test(n)); } catch { return []; } };
 export const 모든기록 = (뿌리) => 이름들(뿌리).map((n) => { try { return 기록읽기(뿌리, n); } catch { return null; } }).filter(Boolean);
+
+/** 이 PC에서 한꺼번에 도는 수를 묶는다. 차례를 기다리는 동안에도 함께 도는 다른 눈은 멈추지 않는다. 40분을 기다려도 비지 않으면 그냥 간다. */
+export async function 차례로(폴더, 수, 할일, 간격ms = 3000) {
+  const { 자리잡기 } = createRequire(import.meta.url)('../관련시험.js'), 시작 = Date.now();
+  let 쥔 = 자리잡기(폴더, { 수, 기다림ms: 0 });
+  if (쥔.번호 === null) console.log(`앞선 검수가 많아 차례를 기다린다(한꺼번에 ${수}개까지).`);
+  while (쥔.번호 === null && Date.now() - 시작 < 40 * 60_000) {
+    await new Promise((r) => setTimeout(r, 간격ms));
+    쥔 = 자리잡기(폴더, { 수, 기다림ms: 0 });
+  }
+  try { return await 할일(); } finally { 쥔.놓기(); }
+}
+
+/** 계정이 하나도 없다는 답은 반 시간 동안 함께 쓴다. 검수마다 사본을 차린 뒤에야 알아채면 눈 하나에 몇 분씩 버린다. */
+const 쉬는눈파일 = (뿌리, 누가) => path.join(기록뿌리(뿌리), `쉬는눈_${누가}.txt`);
+export function 쉬는까닭(뿌리, 누가) {
+  try { return Date.now() - fs.statSync(쉬는눈파일(뿌리, 누가)).mtimeMs < 30 * 60_000 ? fs.readFileSync(쉬는눈파일(뿌리, 누가), 'utf8') : ''; } catch { return ''; }
+}
+export const 쉬게하기 = (뿌리, 누가, 까닭) => fs.writeFileSync(쉬는눈파일(뿌리, 누가), 까닭);
 
 const 밑이름 = (이름) => 이름.replace(/--\d+$/, ''), 몇째 = (이름) => Number(이름.match(/--(\d+)$/)?.[1] || 1);
 export const 다음이름 = (이름) => `${밑이름(이름)}--${몇째(이름) + 1}`;

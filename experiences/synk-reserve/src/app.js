@@ -155,7 +155,103 @@
     return q === '0' ? false : q === '1' ? true : Boolean(C.GUIDE && C.GUIDE.on);
   }
 
-  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor, visibleInterests, doneText, wantedApp, guidePick, guideWhyKey, guideOn };
+  /** ig-* 링크로 온 몽골어 손님에게만 사전예약 첫 쪽 머리말에 이름 카드 칸을 낸다. */
+  function showNameCardPanel(lang, from, page) {
+    return page === 'main' && lang === 'mn' && typeof from === 'string' && from.startsWith('ig-');
+  }
+
+  /** 그 밖의 몽골어 손님(이름 카드에서 온 경우 제외)에게는 기존 띠를 낸다. 칸과 띠는 동시에 서지 않는다. */
+  function showNameCardRibbon(lang, from, page) {
+    return page === 'main' && lang === 'mn' && from !== 'name-hangul' && !showNameCardPanel(lang, from, page);
+  }
+
+  /** 이름 카드 칸 누름(reserve_name_card_open) 보내기. 칸이 보일 때 방문 자산을 미리 받아 두고, 누름에서는 기다림 없이 바로 보낸다. */
+  function createNameCardTracker(opts = {}) {
+    const doc = 'doc' in opts ? opts.doc : (typeof document !== 'undefined' ? document : undefined);
+    const win = 'win' in opts ? opts.win : (typeof window !== 'undefined' ? window : undefined);
+    const visitAsset = opts.visitAsset
+      || doc?.querySelector?.('script[type="module"][src*="/assets/v10/visit-count.js"]')?.getAttribute?.('src')
+      || '/assets/v10/visit-count.js?v=37cff7e301e4';
+    const load = 'load' in opts ? opts.load : (u => import(u));
+    const post = 'fetch' in opts ? opts.fetch : 'post' in opts ? opts.post : (typeof fetch === 'function' ? fetch : undefined);
+    const getHref = typeof opts.getHref === 'function'
+      ? opts.getHref
+      : () => (opts.href !== undefined ? opts.href : (win?.location?.href ?? globalThis.location?.href ?? ''));
+    const getStorage = () => {
+      if ('storage' in opts) return opts.storage;
+      if ('sessionStorage' in opts) return opts.sessionStorage;
+      try { return (win || globalThis).sessionStorage; } catch { return null; }
+    };
+    const SENT_KEY = 'synk.reserve.name_card_open.sent';
+    const onSite = href => {
+      try { return /(^|\.)synk\.im$/.test(new URL(href).hostname); } catch { return false; }
+    };
+    let warmed = false;
+    let warming = null;
+    let visitMod = null;
+    let sent = false;
+
+    function warm() {
+      if (warmed || !onSite(getHref())) return warming;
+      warmed = true;
+      try {
+        const res = load(visitAsset);
+        if (res && typeof res.then === 'function') {
+          warming = res.then(mod => { visitMod = mod || null; }, () => {});
+        } else {
+          visitMod = res || null;
+          warming = Promise.resolve();
+        }
+      } catch {
+        warming = Promise.resolve();
+      }
+      return warming;
+    }
+
+    function send() {
+      const href = getHref();
+      if (!onSite(href)) return 'skip';
+      const stored = (() => {
+        try {
+          const storage = getStorage();
+          return storage ? storage.getItem(SENT_KEY) : null;
+        } catch {
+          return null;
+        }
+      })();
+      if (sent || stored) return 'skip';
+      if (doc?.prerendering || !visitMod) return 'skip';
+      try {
+        if (visitMod.pageOf(href) !== '/reserve/' || !visitMod.counting(win, doc)) return 'skip';
+      } catch {
+        return 'skip';
+      }
+      if (typeof post !== 'function' || !visitMod.FORM || !visitMod.FORM.action || !visitMod.FORM.record) return 'skip';
+      sent = true;
+      try {
+        const storage = getStorage();
+        if (storage) storage.setItem(SENT_KEY, '1');
+      } catch {}
+      try {
+        const p = post(visitMod.FORM.action, {
+          method: 'POST',
+          mode: 'no-cors',
+          keepalive: true,
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          body: new URLSearchParams({
+            [visitMod.FORM.record]: JSON.stringify({ 판: 'action-v1', 쪽: '/reserve/', 행동: 'reserve_name_card_open' }),
+          }),
+        });
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {}
+      return 'sent';
+    }
+
+    return { warm, send };
+  }
+
+  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor, visibleInterests, doneText, wantedApp, guidePick, guideWhyKey, guideOn, showNameCardPanel, showNameCardRibbon, createNameCardTracker };
   if (typeof document === 'undefined') return api;
 
   /* ───────── 화면 ───────── */
@@ -185,19 +281,31 @@
   const T = () => copyFor(state.lang, PAGE);
   const live = msg => { const el = $('#live'); if (el) { el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 40); } };
   const FIELDS = ['app', 'email', 'consent'];
+  const nameCardTracker = createNameCardTracker();
 
   function render() {
     const t = T();
     document.documentElement.lang = t.htmlLang;
     {
       const tri = document.querySelector('main .tri');
+      const panel = document.getElementById('rs-name-card-panel');
       let nameCard = document.getElementById('rs-name-card');
 
       if (!tri) {
         if (nameCard) {
           nameCard.remove();
         }
+        if (panel) {
+          panel.hidden = true;
+        }
       } else {
+        const hasState = typeof state === 'object' && state !== null;
+        const panelOn = hasState && showNameCardPanel(state.lang, state.from, PAGE);
+        const ribbonOn = hasState && showNameCardRibbon(state.lang, state.from, PAGE);
+        if (panel) {
+          panel.hidden = !panelOn;
+          if (panelOn) nameCardTracker.warm();
+        }
         if (!nameCard) {
           nameCard = document.createElement('a');
           nameCard.id = 'rs-name-card';
@@ -208,13 +316,7 @@
         if (refNode && refNode.parentNode && nameCard.nextElementSibling !== refNode) {
           refNode.parentNode.insertBefore(nameCard, refNode);
         }
-        const shouldShow = Boolean(
-          typeof state === 'object' &&
-          state !== null &&
-          state.lang === 'mn' &&
-          state.from !== 'name-hangul'
-        );
-        nameCard.hidden = !shouldShow;
+        nameCard.hidden = !ribbonOn;
       }
     }
     document.title = t.title;
@@ -1256,6 +1358,8 @@
 
   function start() {
     render();
+    const nameCardPanel = $('#rs-name-card-panel');
+    if (nameCardPanel) nameCardPanel.addEventListener('click', () => { nameCardTracker.send(); });
     $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
     $('#form').addEventListener('submit', submit);
     $('#form').addEventListener('input', formInput);

@@ -106,6 +106,18 @@ test('1단계: FAQ 5종은 확정 답변 초안만 만들고(외부 발송 없�
   assert.deepEqual(classifyCsTriage({message:'결제 환불',isTest:true}),{tier:'ignored',dept:'ALL',urgentReasons:[],faqId:null,slaHours:null,slaDueAt:null,shouldNotifyTelegram:false,draft:''});
 });
 
+test('1단계: 가게 한 장에 적힌 환불 규정, 견적 받는 법, 가격은 그 가게의 이야기라 긴급이나 FAQ로 읽지 않는다',()=>{
+  const sheet=lines=>'[오늘 세 가지]\n가게 이름: 시험 가게\n'+lines+'\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장',form={type:'SHIFT · AI 업무 자동화',category:'shift-automation'};
+  for(const lines of ['운영 조건: 이틀 전 저녁 6시 마감, 사흘 전까지 환불','손님의 걱정: 접속이 안 될까 봐, 결제 오류','값: 얼마인지는 견적 요청 뒤 알려 드림\n파는 것: 영상 제작, 사진 촬영','운영 조건: 예약 때 받은 연락처는 한 달 뒤 삭제합니다','파는 것: 한국 유학 상담, TOPIK 수업, 유학 비용 안내']){
+    const triage=classifyCsTriage({message:sheet(lines),...form});
+    assert.equal(triage.tier,'normal',lines);assert.deepEqual(triage.urgentReasons,[],lines);assert.equal(triage.faqId,null,lines);assert.equal(triage.shouldNotifyTelegram,false,lines);assert.equal(triage.dept,'SHIFT',lines);
+    // 표시가 없으면 지금까지처럼 읽는다
+    if(/환불|결제|견적/.test(lines))assert.equal(classifyCsTriage({message:lines,...form}).tier,'urgent',lines);
+  }
+  assert.deepEqual(classifyCsTriage({message:sheet('운영 조건: 답장을 보낸 뒤 제 이메일은 지워 주세요'),...form}).urgentReasons,['privacy_rights']);
+  assert.deepEqual(classifyCsTriage({message:sheet('파는 것: 케이크'),...form,confirmedPrivacy:true}).urgentReasons,['privacy_rights']);
+});
+
 test('1단계: 6부서 매핑은 분류 칸의 영문 키와 원문 낱말을 따른다',()=>{
   const cases=[
     [{category:'artist'},'ARTIST'],[{message:'버추얼 아이돌 협업'},'ARTIST'],[{message:'몽글 굿즈 문의'},'ARTIST'],

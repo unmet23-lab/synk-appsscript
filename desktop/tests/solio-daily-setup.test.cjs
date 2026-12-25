@@ -83,3 +83,15 @@ test('사업계획서에 같은 값으로 적힌 품목은 말없이 그쪽 하�
   const later=pricing=>view({canon:{pricing},tables:{},state:{}},data).notices.some(n=>/중복/.test(n));
   assert.deepEqual([later('쿠키 2500원'),later('쿠키 3000원')],[false,true]);
 });
+
+test('등록한 단가는 적은 이름과 값 그대로 쓰고, 가격 칸에서 읽던 값도 지우지 않는다',()=>{
+  // 이름과 값이 이미 나뉘어 있다. 글로 이어 다시 읽으면 「게임 코인 1만」 9,000원이 「게임 코인」 19,000원이 된다
+  const rows=[['마카롱 1개',2500],['스티커 장당',500],['게임 코인 1만',9000],['1. 기본 세트',30000]].map(([item,price])=>({item,price}));
+  const ctx={canon:{products:'가족사진',pricing:'25만 원'},tables:{},state:{}},data={daily:{},orders:[]};
+  modify(ctx,data,{op:'apply',industry:'공방',prices:rows,stock:[],bookings:[],approved:true});
+  assert.deepEqual(data.daily.setup.prices,rows);
+  // 「25만 원」은 가격 칸이 한 줄뿐일 때만 그 가게 상품의 값이다. 등록한 단가는 그 줄 수에 들지 않는다
+  for(let i=0;i<2;i++){enrich(ctx,data);assert.deepEqual(catalog(ctx),[{item:'가족사진',price:250000},...rows]);}
+  const tables={가격표:rows.map(r=>({품목:r.item,단가:String(r.price)}))};
+  assert.deepEqual(view({canon:{},tables,state:{}},{daily:{}}).notices,[]);
+});

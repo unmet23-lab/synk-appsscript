@@ -4,8 +4,8 @@
     "sha256": "e72d25cac55ee70a60641c1d764c950651fc0b193f4862b2b7dd8ce1d583b629"
   },
   "reserve/app.js": {
-    "bytes": 77688,
-    "sha256": "485fc0559c5bc25726610adebad585312170c0ff8c3772e5e02ffc9d1f516c5b"
+    "bytes": 82182,
+    "sha256": "88b34e0ffea1c360cf4cc507364e9ea69d37bccbe9a157b6fac1054e3e536080"
   },
   "reserve/assets/reserve-inter-500.woff2": {
     "bytes": 29560,
@@ -175,6 +175,10 @@
     "bytes": 153874,
     "sha256": "8cc17ca90b63b4954d40485e5f8aabed26bac6baa1c6622c2b9dd78a73940ce7"
   },
+  "reserve/img/name-card-mn.webp": {
+    "bytes": 4446,
+    "sha256": "4cb75758ee3c3ab015f1da95813695666ef6841a59cfa28a1d7e5242d1e83f95"
+  },
   "reserve/img/solio-hero.webp": {
     "bytes": 10946,
     "sha256": "010ef808336318ff8c02459d4cc5849b421a760ce53d78b3085dc97184edcb85"
@@ -188,8 +192,8 @@
     "sha256": "13448600a1b78772de7cece165497aeec1463fee9cb71aa7f427b318c579af36"
   },
   "reserve/index.html": {
-    "bytes": 24380,
-    "sha256": "a84bdd35ff37b02b03631ef299876fe7b6d9c7803872494a65de21690bd7d301"
+    "bytes": 24843,
+    "sha256": "27b15bd59c57a03d50509dc2668c28b598e4879d0890e40c5111f85646e95b5e"
   },
   "reserve/og.jpg": {
     "bytes": 136173,
@@ -208,12 +212,12 @@
     "sha256": "1a5c668a9ff9d1a27b1c0070fe76d583798733892f4091e90ec76c6acf8fe2cf"
   },
   "reserve/reserve.css": {
-    "bytes": 65553,
-    "sha256": "f868eac92938d4c4abf6384f1eafbd85469b00d54f1538cc55dc2c919631b89b"
+    "bytes": 66867,
+    "sha256": "19f28fff2202883c0dde3618faa424110ed548e48485e7441000c3c289d2b5a6"
   },
   "reserve/solio/index.html": {
     "bytes": 6343,
-    "sha256": "a38dc7eb452dcf3c8885de170b4490ab8a259852ace08e9444ba43aefcebe8a2"
+    "sha256": "4346b0b99a5f63af55b0d708356fb0b09686a7d8cb06ea02546231a85c3921aa"
   },
   "reserve/solio/og.jpg": {
     "bytes": 47136,

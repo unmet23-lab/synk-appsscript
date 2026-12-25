@@ -612,7 +612,7 @@ test('이어올리기: 워커 종료 뒤에만 POST_PUSH_MS까지 쓰고 남은 
   const 한도들 = [];
   const run = (cmd, args, timeout) => {
     if (cmd === 'git') {
-      const stdout = { 'symbolic-ref': wt.branch, 'rev-parse': args.at(-1) === 'HEAD' ? head : 'common', status: '', log: '1000' };
+      const stdout = { 'symbolic-ref': wt.branch, 'rev-parse': args.at(-1) === 'HEAD' ? head : 'common', status: '', log: '1000', diff: '기록.md' };
       return { status: 0, stdout: stdout[args[2]] };
     }
     assert.equal(args[1], '이어올리기');
@@ -2757,23 +2757,22 @@ test('[r4 병합 P1-5] 워크트리 생성 잠금을 기다리는 사이 공용 
 
 // ───────────────────────── 12-08 계정 임대 대기를 작업 예산에 맞춘다 ─────────────────────────
 
-test('leaseWaitSecForBudget: 예산의 1/4(300~900초), 10분 미만은 1/3', () => {
+test('leaseWaitSecForBudget: 계정 자리는 작업 예산의 절반까지 기다린다(12-25)', () => {
   const { leaseWaitSecForBudget } = require('../tools/클로드예약/실행.js');
-  assert.equal(leaseWaitSecForBudget(5400_000), 900);
-  assert.equal(leaseWaitSecForBudget(1800_000), 450);
-  assert.equal(leaseWaitSecForBudget(900_000), 300);
-  assert.equal(leaseWaitSecForBudget(300_000), 100);
+  assert.equal(leaseWaitSecForBudget(5400_000), 2700);
+  // 12-25 06:40 회차: 예산 44분에서 11분 만에 그만뒀고 자리는 15분째에 났다.
+  assert.equal(leaseWaitSecForBudget(44 * 60_000), 22 * 60);
+  assert.equal(leaseWaitSecForBudget(300_000), 150);
   assert.equal(leaseWaitSecForBudget(0), 0);
-  assert.equal(leaseWaitSecForBudget(-5), 0);
-  assert.equal(leaseWaitSecForBudget(599_999), 199);
-  assert.equal(leaseWaitSecForBudget(600_000), 300);
+  assert.equal(leaseWaitSecForBudget(-5000), 0);
+  assert.equal(leaseWaitSecForBudget(undefined), 0);
 });
 
 test('workerEnvWithLeaseWait: 호출자가 정한 SYNK_OPUS_LEASE_WAIT_SEC · 시험 안(NODE_TEST_CONTEXT)은 덮지 않는다', () => {
   const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
   const 원래 = { KEEP: '1' };
   const 새 = workerEnvWithLeaseWait(원래, 5400_000);
-  assert.equal(새.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(새.SYNK_OPUS_LEASE_WAIT_SEC, '2700');
   assert.equal(새.KEEP, '1');
   assert.equal(원래.SYNK_OPUS_LEASE_WAIT_SEC, undefined, '받은 env를 바꾸지 않는다');
   assert.equal(workerEnvWithLeaseWait({ SYNK_OPUS_LEASE_WAIT_SEC: '60' }, 5400_000).SYNK_OPUS_LEASE_WAIT_SEC, '60');
@@ -2792,14 +2791,14 @@ test('실행: 워커 env에 예산에 맞춘 SYNK_OPUS_LEASE_WAIT_SEC를 싣고,
     assert.equal(r.status, 'ok');
     r = await f.run('session-retro', { workDir: f.ext, spawnImpl, timeoutMs: 1800_000, env: { NODE_TEST_CONTEXT: '', SYNK_OPUS_LEASE_WAIT_SEC: '42' } });
     assert.equal(r.status, 'ok');
-    assert.deepEqual(본, ['450', '42']);
+    assert.deepEqual(본, ['900', '42']);
   } finally { f.cleanup(); }
 });
 
 test('GA3 workerEnvWithLeaseWait: Windows는 대소문자 무시로 기존 값 · NODE_TEST_CONTEXT를 보존하고, 빈 소문자 키는 대문자 단일 키로 바꾼다', () => {
   const { workerEnvWithLeaseWait } = require('../tools/클로드예약/실행.js');
   const 대기키들 = (e) => Object.keys(e).filter((k) => k.toUpperCase() === 'SYNK_OPUS_LEASE_WAIT_SEC');
-  // 소문자 '0'이 있으면 그대로(대문자 900을 덧붙여 덮지 않는다)
+  // 소문자 '0'이 있으면 그대로(대문자 2700을 덧붙여 덮지 않는다)
   const 원래 = { synk_opus_lease_wait_sec: '0', PATH: 'x' };
   const 보존 = workerEnvWithLeaseWait(원래, 5400_000, { platform: 'win32' });
   assert.equal(보존, 원래);
@@ -2811,12 +2810,12 @@ test('GA3 workerEnvWithLeaseWait: Windows는 대소문자 무시로 기존 값 �
   const 빈것 = { synk_opus_lease_wait_sec: '', PATH: 'x' };
   const 바뀜 = workerEnvWithLeaseWait(빈것, 5400_000, { platform: 'win32' });
   assert.deepEqual(대기키들(바뀜), ['SYNK_OPUS_LEASE_WAIT_SEC']);
-  assert.equal(바뀜.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(바뀜.SYNK_OPUS_LEASE_WAIT_SEC, '2700');
   assert.equal(바뀜.PATH, 'x');
   assert.equal(빈것.synk_opus_lease_wait_sec, '', '원래 env는 건드리지 않는다');
   // POSIX는 예전처럼 대소문자를 가린다
   const posix = workerEnvWithLeaseWait({ synk_opus_lease_wait_sec: '0' }, 5400_000, { platform: 'linux' });
-  assert.equal(posix.SYNK_OPUS_LEASE_WAIT_SEC, '900');
+  assert.equal(posix.SYNK_OPUS_LEASE_WAIT_SEC, '2700');
   assert.equal(posix.synk_opus_lease_wait_sec, '0');
 });
 

@@ -99,6 +99,7 @@
 // 시험: node --test tests/관문본보기.test.js(임시 폴더 창고만 쓴다. 뽑기 · 영상 · 소리 시험은 ffmpeg가 있어야 돈다)
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('./lib/공용임시.js');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
@@ -418,7 +419,7 @@ const 문지기이름 = (파일, 토큰) => `${파일}.${crypto.createHash('sha2
 function 자물쇠구역(자물쇠, 일) {
   const 절대 = path.resolve(자물쇠);
   const 열쇠 = process.platform === 'win32' ? 절대.toLowerCase() : 절대;
-  const 파일 = path.join(os.tmpdir(), 'synk-gate-locks', `${crypto.createHash('sha256').update(열쇠).digest('hex').slice(0, 24)}.sqlite`);
+  const 파일 = path.join(공용임시(), 'synk-gate-locks', `${crypto.createHash('sha256').update(열쇠).digest('hex').slice(0, 24)}.sqlite`);
   const 잠금 = OS잠금(파일, { 기다림ms: 5000 });
   if (잠금.busy) throw new 사용오류(`자물쇠(${자물쇠})의 잠금 문을 5초 안에 잡지 못했다 — 다른 일이 자물쇠를 고치는 중이다. 잠시 뒤 다시 돌린다`);
   try { return 일(); } finally { 잠금.풀기(); }

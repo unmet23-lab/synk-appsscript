@@ -19,6 +19,7 @@ const { 조각만들기, 고름읽기, 조각얹기, 줄끝맞추기, 줄나누�
 const { 쌓기, 올릴판검사, 세판합치기, 검사멈춤이유 } = require('./git-commit-plan.cjs');
 const { replaceFile } = require('./backup-primitives.cjs');
 const 올림장부도구 = require('./올림장부.cjs');
+const 문서상한 = require('./문서상한.js');
 const 비코드도구 = 있으면('./비코드푸시.cjs'); // 비코드·영상 편 푸시는 로컬 관련 시험을 생략한다(12-20) — 공개 검사·짝 검사는 그대로
 const {
   git도구, 저장소찾기, 경로맞추기, 잠깐, 별도인덱스, 날차이읽기, 블롭, 블롭읽기, 블롭쓰기, 글아닌경로, 조상인가, git버전확인,
@@ -1869,26 +1870,20 @@ function CI경고(c) {
 }
 
 // ── 늘 읽는 문서 크기 알림(2026-10-24 경량화 2차, 막지 않음) ─────────────────────────
-// 늘 읽는 두 장이 상한을 넘겨 커지거나 결정·트랙에 2KB 넘는 줄이 새로 들어오면 결과에 알림만 붙인다(이 push가 바꾼 경로만 본다).
-// 상한은 10-24 정리 뒤 크기(AGENTS 9.5KB · 운영 원칙 31.8KB)에 여유를 둔 값이다. 바꾸면 docs/_ops/관문_자동화.md push 표도 고친다.
-// 운영 원칙 상한은 11-14 유호님 「38KB로 올려」로 35 → 38KB(권한 경계 절과 평문으로 늘어난 2KB는 일부러 넣은 것 — 다음 불어남은 여전히 잡는다).
-// AGENTS 상한은 11-14 유호님 「고칠것들 고치고」로 11 → 12KB(119바이트만 남아 다음 한 문장에 알림이 뜰 참이었다).
-// 크기 상한의 값과 까닭은 docs/_ops/크기_상한.md 한 장에 있고, tests/크기상한.test.js가 그 표와 여기 숫자를 대조한다.
-// AI 계정과 크레딧 상한은 12-02 경량화(127.0KB → 40.6KB) 뒤 15%+ 여유를 두어 48KB로 정했다.
-const 늘읽는상한 = { 'AGENTS.md': 12 * 1024, 'docs/AI_운영원칙.md': 38 * 1024, 'docs/AI_계정과_크레딧.md': 48 * 1024 };
-const 긴줄상한 = { 'docs/_ops/결정.md': 2048, 'docs/_ops/트랙.md': 2048 };
+// 늘 읽는 문서가 상한을 넘겨 커지거나 결정·트랙에 2KB 넘는 줄이 새로 들어오면 결과에 알림만 붙인다(이 push가 바꾼 경로만 본다).
+// 숫자는 문서상한.js 한 곳에, 까닭은 docs/_ops/크기_상한.md에 있다.
 const KB = (n) => `${(n / 1024).toFixed(1)}KB`;
 
 function 크기알림(git, O, 머리, 바뀐) {
   const 알림 = [];
   const 크기 = (rev, p) => { try { return Number(git.글(['cat-file', '-s', `${rev}:${p}`])); } catch { return null; } };
-  for (const [p, 상한] of Object.entries(늘읽는상한)) {
+  for (const [p, 상한] of Object.entries(문서상한.바이트)) {
     if (!바뀐.has(p)) continue;
     const 앞 = 크기(O, p), 뒤 = 크기(머리, p);
     // 이미 넘은 문서를 줄이는 push는 조용하다 — 커질 때만 알린다.
     if (뒤 != null && 뒤 > 상한 && (앞 == null || 뒤 > 앞)) 알림.push(`${p} ${KB(뒤)} — 상한 ${KB(상한)}을 넘겨 커졌다(전 ${앞 == null ? '없음' : KB(앞)})`);
   }
-  for (const [p, 상한] of Object.entries(긴줄상한)) {
+  for (const [p, 상한] of Object.entries(문서상한.새줄바이트)) {
     if (!바뀐.has(p)) continue;
     let 글;
     try { 글 = git(['diff', '--no-color', '--no-ext-diff', '--no-renames', '-U0', O, 머리, '--', p]).toString('utf8'); } catch { continue; }

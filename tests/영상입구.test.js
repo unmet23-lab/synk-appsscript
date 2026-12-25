@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const 문서상한 = require('../tools/lib/문서상한.js');
 
 const 뿌리 = path.join(__dirname, '..');
 // 글은 git에 들어가는 모습(LF)으로 읽는다. Windows 작업본은 줄끝마다 CR이 붙어 한 장이 51~53자 더 세졌고, CI는 지나가는 판이 로컬에서만 6,000자에 걸렸다(2026-11-14).
@@ -22,8 +23,8 @@ const 점검표 = 'docs/마케팅/제작양식/광고영상_슬롭점검표.md';
 const 굽기폴더 = 'docs/마케팅/PULSE_포트폴리오_제작준비_20261012/시댄스무제한';
 
 test('한 장은 한 번에 읽히는 크기다 — 스킬 6,000자 · 지시문 틀 6,000자', () => {
-  assert.ok(읽기(스킬).length <= 6000, `synk-video 스킬이 ${읽기(스킬).length}자다 — 줄을 더하지 말고 원칙 문장을 고치거나 합친다`);
-  assert.ok(읽기(틀).length <= 6000, `지시문 틀이 ${읽기(틀).length}자다 — 까닭 · 실측은 슬롭 점검표 줄로 내린다`);
+  assert.ok(읽기(스킬).length <= 문서상한.글자[스킬], `synk-video 스킬이 ${읽기(스킬).length}자다 — 줄을 더하지 말고 원칙 문장을 고치거나 합친다`);
+  assert.ok(읽기(틀).length <= 문서상한.글자[틀], `지시문 틀이 ${읽기(틀).length}자다 — 까닭 · 실측은 슬롭 점검표 줄로 내린다`);
 });
 
 test('스킬 머리말이 영상 작업 · 지적 · 압축 뒤에 부르게 적혀 있다', () => {

@@ -52,7 +52,7 @@ test('목록을 잃어도 정확한 예약의 직속 사본만 고른다. 오래
       if(cmd!=='git'){calls.push({ms,cwd});return {status:4};}
       const p=args[1];
       const stdout=args[2]==='symbolic-ref'?items.find(x=>x.dir===p).branch:args[2]==='rev-parse'?(args[3]==='HEAD'?'a'.repeat(40):root)
-        :args[2]==='log'?String(Math.floor(now/1000)-(p.endsWith('warm')?260000:p.endsWith('456')?200:10)):' M work\0';
+        :args[2]==='log'?String(Math.floor(now/1000)-(p.endsWith('warm')?260000:p.endsWith('456')?200:10)):args[2]==='diff'?'기록.md\0':' M work\0';
       return {status:0,stdout};
     }});
   const {left,first}=r.find();
@@ -113,6 +113,72 @@ test('두 커밋을 원격 최신 위에 올리고 메시지와 미완성 파일
   assert.equal((await push()).결과,'올릴 것 없음');
   assert.equal(w('rev-parse','HEAD'),m('rev-parse','origin/master'));
   assert.equal(fs.readFileSync(path.join(wt,'a.txt'),'utf8'),'working\n');
+});
+test('올리지 못한 까닭으로 깨진 시험이나 올리기의 글을 기록과 다음 지시문에 남긴다(12-25)',()=>{
+  const wt={dir:'copy',branch:'wsched/lab-warm'}, said=[];
+  let out;
+  const r=R.resumeTools({mainRepo:'main',repoRoot:'repo',nodeBin:'node',now:Date.now,say:s=>said.push(s),run(cmd,args){
+    if (cmd!=='git') return out;
+    return {status:0,stdout:{'symbolic-ref':wt.branch,'rev-parse':args.at(-1)==='HEAD'?'a'.repeat(40):'common',status:'',log:'1000',diff:'기록.md\0'}[args[2]]};
+  }});
+  const info={...r.inspect(wt),stale:false};
+  const push=(status,j)=>{ out={status,stdout:typeof j==='string'?j:JSON.stringify(j)}; return r.push(wt,info,3600000); };
+  const broken=push(5,{결과:'멈춤',이유:'관련 시험이 깨졌다(2/60)',관련시험:{결과:{실패:[{파일:'tests/a.test.js'},{파일:'tests/a.test.js'},{파일:'tests/b.test.mjs'}]}}});
+  assert.equal(broken.reason,'check');
+  assert.equal(broken.detail,'깨진 시험 tests/a.test.js, tests/b.test.mjs');
+  assert.match(said.at(-1),/1개 check · 깨진 시험 tests\/a\.test\.js, tests\/b\.test\.mjs$/);
+  assert.match(R.handoff({before:broken,left:[]}),/까닭 check\(깨진 시험 tests\/a\.test\.js, tests\/b\.test\.mjs\)/);
+  assert.equal(push(5,{결과:'멈춤',이유:'결정 표의 칸이\n하나 빠졌다'}).detail,'결정 표의 칸이 하나 빠졌다');
+  // 글이 없거나 깨져도 예전처럼 까닭의 갈래만으로 돈다.
+  assert.equal('detail' in push(124,''),false);
+  assert.equal(push(0,'{').reason,'invalid');
+  // 두 번 이어 막혀 멈춘 사본에도 까닭이 따라간다.
+  const state={};
+  R.update(state,{before:broken,left:[broken]});R.update(state,{before:broken,left:[broken]});
+  assert.equal(state.blockedPushes[0].detail,broken.detail);
+});
+// 이 PC에서 시험하던 때는 12-21 뒤로 세 번 가운데 세 번이 검사에서 막혔다. 결과 글은 12-25에 걸린 문지기 실행의 것을 줄였다.
+test('코드가 든 커밋은 문지기로 보내 GitHub가 시험하고, 글만 고쳤거나 문지기를 못 부를 때만 이 PC에서 올린다(12-25)',()=>{
+  const wt={dir:'copy',branch:'wsched/lab-warm'}, calls=[];
+  let files, gate, left='1000', clock=1_000_000;
+  const r=R.resumeTools({mainRepo:'main',repoRoot:'repo',nodeBin:'node',now:()=>clock,run(cmd,args,ms,cwd){
+    if (cmd==='git') {
+      if (args[2]==='diff') return files===null?{status:128,stdout:''}:{status:0,stdout:files.join('\0')+'\0'};
+      return {status:0,stdout:{'symbolic-ref':wt.branch,'rev-parse':args.at(-1)==='HEAD'?'a'.repeat(40):'common',status:'?? 임시.png\0',log:left}[args[2]]};
+    }
+    calls.push({tool:path.basename(args[0]),args:args.slice(1),ms,cwd});
+    if (calls.at(-1).tool!=='문지기.js') return {status:0,stdout:JSON.stringify({결과:'올림',원격확인:true})};
+    clock+=60_000;
+    if (/^합쳐졌다/m.test(gate.stdout)) left='';
+    return gate;
+  }});
+  const info={...r.inspect(wt),stale:false};
+  const push=(list,answer,o,ms=7200000)=>{ files=list; gate=answer; left='1000'; calls.length=0; return r.push(wt,info,ms,o); };
+  const 코드=['docs/기록.md','tools/a.js'];
+  assert.equal(push(코드,{status:0,stdout:'합쳐졌다: master 0123456789'},{afterWorker:true}).ok,true);
+  assert.deepEqual(calls,[{tool:'문지기.js',args:['올리기','--기다림','--남기고'],ms:R.POST_PUSH_MS,cwd:'copy'}]);
+  const broken=push(코드,{status:1,stdout:['보냈다: 가 · 파일 2개 · 0123456789 · 통과하면 저절로 합쳐진다','  ✓ 핵심 화면 열기 24초','  ✗ 코드와 이어진 시험 1/3 854초',
+    '    알림: 여기서는 master에서도 깨져 있다: tests/b.test.cjs','    ✗ 시험이 깨졌다: tests/a.test.mjs › 폭을 잡는다 — 기대: []','통과하지 못해 합치지 않았다: https://github.com/x'].join('\n')});
+  assert.equal(broken.reason,'check');
+  assert.equal(broken.detail,'시험이 깨졌다: tests/a.test.mjs › 폭을 잡는다 — 기대: []');
+  assert.equal(calls[0].ms,R.PUSH_MS);
+  assert.equal(push(코드,{status:3,stdout:'master와 겹친 곳이 있어 보내지 않았다: a.js'}).reason,'conflict');
+  assert.equal(push(코드,{status:1,stdout:'보내지 않았다. 먼저 고칠 것 1개\n  ✗ 저장 용량 검사: 큰 파일'}).detail,'저장 용량 검사: 큰 파일');
+  assert.equal(push(코드,{status:1,stdout:'보냈다: 가 · 파일 2개\n  실행을 못 찾아 기다리지 못했다'}).detail,'실행을 못 찾아 기다리지 못했다');
+  // 기다리다 끊겨도 보낸 뒤라면 GitHub가 마저 합친다. 다음 회차가 그것을 알고 시작한다.
+  const 끊김=stdout=>push(코드,{status:null,stdout,error:{code:'ETIMEDOUT'}});
+  assert.match(끊김('보냈다: 가 · 파일 2개').detail,/저절로 합친다/);
+  assert.equal(끊김('').reason,'timeout');assert.equal('detail' in 끊김(''),false);
+  assert.ok(calls.every(c=>c.tool==='문지기.js'),'걸린 커밋을 이 PC에서 다시 올렸다');
+  // 바뀐 파일을 못 읽었으면 시험이 필요한 것으로 본다.
+  push(null,{status:0,stdout:'합쳐졌다: master 0123456789'});assert.deepEqual(calls.map(c=>c.tool),['문지기.js']);
+  assert.equal(push(['docs/기록.md','지시문.txt'],null).ok,true);assert.deepEqual(calls.map(c=>c.tool),['바로올리기.js']);
+  // 보내지도 못한 것은 막힌 것이 아니다. 그 사이 쓴 시간을 빼고 이 PC에서 올린다. 같은 내용이 먼저 올라가 있던 사본도 이쪽이 master에 맞춘다.
+  for (const 못보냄 of [{status:2,stdout:'',stderr:'이 자리에서는 문지기를 부를 수 없다'},{status:1,stdout:'',stderr:'git을 못 돌렸다: ETIMEDOUT'},{status:0,stdout:'master와 내용이 같다. 올릴 것이 없다'}]) {
+    assert.equal(push(코드,못보냄).ok,true);
+    assert.deepEqual(calls.map(c=>[c.tool,c.ms]),[['문지기.js',R.PUSH_MS],['바로올리기.js',R.PUSH_MS-60_000]]);
+  }
+  assert.equal(push(코드,{status:2,stdout:''},{},60_500).reason,'budget');assert.equal(calls.length,1);
 });
 test('미완성 파일만 있는 사본도 새것부터 세 개만 인계한다',t=>{
   const now=Date.now(), root=temp(t);

@@ -22,6 +22,7 @@ const 흠장부 = require('./흠장부.js');
 const 고르심 = require('./고르심장부.js');
 const 관문cli = require('./관문대조.js');
 const 관문계산 = require('./lib/관문대조.js');
+const 문서상한 = require('./lib/문서상한.js');
 
 const 바깥스킬 = /^(?:last30days|remotion-[^/]+|higgsfield-[^/]+)$/;
 const 고정핵심문서 = [
@@ -33,10 +34,6 @@ const 고정핵심문서 = [
   'docs/마케팅/기획장부/제작절차.md',
   'docs/마케팅/제작양식/광고영상_슬롭점검표.md',
 ];
-const 문서상한바이트 = Object.freeze({
-  'AGENTS.md': 12 * 1024,
-  'docs/AI_운영원칙.md': 38 * 1024,
-});
 const 비만글자문턱 = 40_000;
 
 const 정규식글 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -122,7 +119,7 @@ function 문서재기(저장소, rel) {
   const 바이트 = Buffer.byteLength(원문, 'utf8');
   const 글자 = 원문.length;
   const 줄 = 원문 ? 원문.split('\n').length : 0;
-  const 상한 = 문서상한바이트[rel] || null;
+  const 상한 = 문서상한.바이트[rel] || null;
   const 상한비율 = 상한 ? Math.round((바이트 / 상한) * 100) : null;
   const 비만 = (상한 && 바이트 >= 상한 * 0.85) || 글자 >= 비만글자문턱;
   return { 경로: rel, 바이트, 글자, 줄, 상한, 상한비율, 비만 };
@@ -289,10 +286,8 @@ function 지침측정(저장소, 기준날) {
   if (파일목록) {
     try {
       트리 = { 트리집합: new Set(파일목록), 트리폴더집합: 자기관문.트리폴더집합만들기(파일목록) };
-      const 지도글 = fs.existsSync(path.join(저장소, 'docs', '문서_지도.md'))
-        ? fs.readFileSync(path.join(저장소, 'docs', '문서_지도.md'), 'utf8')
-        : '';
-      const 읽는목록 = 낡은곳.읽히는문서들(파일목록, 지도글);
+      const 읽기 = (p) => (fs.existsSync(path.join(저장소, p)) ? fs.readFileSync(path.join(저장소, p), 'utf8') : '');
+      const 읽는목록 = 낡은곳.읽히는문서들(파일목록, 읽기);
       const 읽는집합 = new Set(읽는목록);
       읽히는해시 = 짧은해시(읽는목록.join('\n'));
       대상읽힘 = Object.fromEntries(허용대상들.map((p) => [p, 읽는집합.has(p)]));
