@@ -1587,6 +1587,134 @@ test('거절 서명: 분류만 바뀐 문의는 다시 묻지 않고, 글이 바
   }
 });
 
+// 회사 서버가 한 일: 메일을 보내고, 그 문의를 답장함으로 옮기며 답 칸을 나간 글로 바꾸고, 승인함의 카드를 거절과 까닭으로 닫는다
+const 직접닫기 = (p, 카드, 때) => {
+  const r = 액션.외부결정적용({ token: 카드.token, decision: 'reject', feedback: '직접 보냄', fingerprint: 카드.fingerprint, decisionId: `직접-${카드.token}`, decidedAt: new Date(때).toISOString() }, { env: p.액션환경, 상태파일: p.액션상태파일 });
+  assert.equal(r.ok, true, JSON.stringify(r));
+};
+const 직접보냄 = (p, ws, 카드, id, 글, 때) => {
+  ws.지금 = 때;
+  ws.보낸행적기(id, 글);
+  직접닫기(p, 카드, 때);
+};
+
+test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안은 보내지 않고, 나간 글을 처음 초안 곁에 이름과 연락처를 가려 적으며, 남은 문의에는 새 초안을 쓴다', async (t) => {
+  const 고친 = { subject: '[SYNK] Зөвлөгөөний хариу', body: `${몽골초안.body}\n\n볼드, 010-9999-8888, hidden@example.org` };
+  {
+    const p = 판(t), ws = 가짜작업실(고정행들()), 쓴 = [];
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기(쓴) });
+    const 학생카드 = 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('a2'));
+    직접보냄(p, ws, 학생카드, 'a2', 고친, 지금 + 30 * 60_000);
+    const r = await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
+    assert.equal(r.code, 0, r.글);
+    assert.match(r.글, /직접 보내신 답장 1건의 초안을 닫았어요\. 나간 글을 처음 초안 곁에 적었어요\./);
+    assert.equal(ws.기록.sends.length, 0, '이 도구는 아무것도 보내지 않는다');
+    const c = 원장읽기(p.dir).cards[학생카드.fingerprint];
+    assert.deepEqual([c.state, c.draft.body, c.draft.subject], ['rejected', 몽골초안.body, 몽골초안.subject], '처음 초안은 덮지 않는다');
+    assert.deepEqual([c.sentByHand.at, c.sentByHand.subject], [new Date(지금 + 30 * 60_000).toISOString(), 고친.subject]);
+    assert.ok(c.sentByHand.body.startsWith(몽골초안.body.split('\n')[0]), c.sentByHand.body);
+    assert.doesNotMatch(c.sentByHand.body, /9999|hidden@|볼드/, '이 PC의 답장 기록에는 이름과 연락처를 남기지 않는다');
+    const 끝난 = 항목들(p).find((x) => x.token === 학생카드.token);
+    assert.equal(끝난.status, 'done_rejected');
+    assert.match(동기.액션항목(끝난).meta.resultSummary, /직접 보내신 답장이에요/);
+    // 함께 답하지 않은 문의가 남았으면 새 초안을 쓰고, 그 초안은 실제로 나간 글을 지난 답으로 읽는다
+    const 앞 = 쓴.length;
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기(쓴), now: 지금 + 50 * 60_000 });
+    assert.equal(쓴.length, 앞 + 1);
+    assert.ok(JSON.stringify(쓴.at(-1)).includes('Бүртгэлийг тань'), '나간 답장이 맥락에 있다');
+  }
+  // 문의 목록이나 발송 기록을 읽지 못해도, 발송 기록이 아직 없어도 카드는 닫고 적지만 않는다
+  for (const 막힘 of ['목록', '기록', '빈기록']) {
+    const p = 판(t), ws = 가짜작업실(고정행들());
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기() });
+    const [업체카드] = 항목들(p);
+    직접보냄(p, ws, 업체카드, 'b1', { subject: '[SYNK] Reply', body: 'Hello,\n\nWe will write again.\n\nSYNK' }, 지금 + 60_000);
+    if (막힘 === '빈기록') ws.메타.delete('b1');
+    const 읽기 = ws.get;
+    ws.get = async (주소) => { if (주소 === (막힘 === '목록' ? '/api/website-inquiries' : 막힘 === '기록' ? '/api/crm/inquiry-meta' : '')) throw new Error('끊김'); return 읽기.call(ws, 주소); };
+    const r = await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 2 * 60_000 });
+    assert.match(r.글, /직접 보내신 답장 1건의 초안을 닫았어요\. 나간 글을 읽지 못해 처음 초안 곁에 적지 못했어요\./, 막힘);
+    const c = 원장읽기(p.dir).cards[업체카드.fingerprint];
+    assert.deepEqual([c.state, c.sentByHand], ['rejected', undefined], 막힘);
+    assert.equal(항목들(p).find((x) => x.token === 업체카드.token).status, 'done_rejected', 막힘);
+  }
+  // 그냥 보내지 않기로 하신 카드에는 적지 않는다. 그 뒤에 온 다른 메일을 그 초안을 고친 글로 잘못 잇지 않게 한다
+  {
+    const p = 판(t), ws = 가짜작업실(고정행들());
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기() });
+    const [업체카드] = 항목들(p);
+    결정(p, 업체카드, 'reject');
+    ws.지금 = 지금 + 60_000; ws.보낸행적기('b1', { subject: '[SYNK] Reply', body: 'Hello,\n\nLater.\n\nSYNK' });
+    const r = await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 2 * 60_000 });
+    assert.doesNotMatch(r.글, /직접 보내신 답장/);
+    assert.equal(원장읽기(p.dir).cards[업체카드.fingerprint].sentByHand, undefined);
+    assert.match(동기.액션항목(항목들(p).find((x) => x.token === 업체카드.token)).meta.resultSummary, /보내지 않았어요/);
+  }
+});
+
+test('직접 보내신 답장은 거절로 기억하지 않아 다시 연 문의에 새 초안을 쓰고, 그 초안을 고친 글인지 모르는 메일은 곁에 적지 않으며, 지난 문의에만 남은 이름도 가린다', async (t) => {
+  const 답 = { subject: '[SYNK] Reply', body: 'Hello,\n\nThank you. 사란게렐\n\nSYNK' }, 때 = 지금 + 60_000;
+  const 준비 = async (더 = []) => { const p = 판(t), ws = 가짜작업실([...고정행들(), ...더]), 쓴 = []; await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기(쓴) }); return { p, ws, 쓴, 카드: 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('b1')) }; };
+  const 적힌 = async ({ p, ws, 카드 }) => { await 실행(p, ['결정처리', '--실행'], { ws, now: 때 + 60_000 }); const c = 원장읽기(p.dir).cards[카드.fingerprint]; assert.equal(c.state, 'rejected'); return c.sentByHand; };
+  {
+    // 이름은 그 분이 남긴 다른 문의에서도 찾는다. 답한 문의를 담당자가 다시 열면 새 초안이 올라온다
+    const 판1 = await 준비([행('b0', { email: 업체, status: 'replied', createdAt: 전(400), message: '이름: 사란게렐\n예전 문의' })]);
+    직접보냄(판1.p, 판1.ws, 판1.카드, 'b1', 답, 때);
+    const { body } = await 적힌(판1);
+    assert.match(body, /^Hello,/); assert.doesNotMatch(body, /사란게렐/);
+    const 앞 = 판1.쓴.length; const r = 판1.ws.행들.get('b1');
+    Object.assign(r, { status: 'new', revision: r.revision + 1 });
+    await 실행(판1.p, ['동기화', '--실행'], { ws: 판1.ws, 초안쓰기: 가짜초안쓰기(판1.쓴), now: 때 + 10 * 60_000 });
+    assert.equal(판1.쓴.length, 앞 + 1, '보내지 말라는 뜻이 아니었다');
+  }
+  {
+    // 카드를 닫은 뒤에 나간 메일은 이 초안을 고친 글이 아니다
+    const 판2 = await 준비();
+    직접닫기(판2.p, 판2.카드, 때);
+    판2.ws.지금 = 때 + 30_000; 판2.ws.보낸행적기('b1', 답);
+    assert.equal(await 적힌(판2), undefined);
+  }
+  {
+    // 메일은 나갔는데 문의를 답변 완료로 바꾸지 못했으면 답 칸의 글은 다른 담당자가 적던 것일 수 있다
+    const 판3 = await 준비();
+    판3.ws.지금 = 때; 판3.ws.발송적기('b1', 답.subject);
+    Object.assign(판3.ws.행들.get('b1'), { replyDraft: '다른 분이 적던 글', revision: 5 });
+    직접닫기(판3.p, 판3.카드, 때);
+    assert.equal(await 적힌(판3), undefined);
+  }
+});
+
+test('손으로 쓴 초안도 정해 둔 값과 견주어 미리보기에 찾은 줄을 보이고, 올린 카드의 확인할 것 맨 앞에 싣는다', async (t) => {
+  const p = 판(t);
+  const ws = 가짜작업실([행('k1', { email: 'korean@example.org', type: 'PULSE · 제작 협업·작품 이용·광고', message: '광고 영상을 맡기고 싶습니다. 비용이 궁금해요.', classification: { category: 'pulse', label: 'PULSE', isTest: false } })]);
+  const 올리기 = async (본문, ...더) => {
+    const 파일 = path.join(p.폴더, '본문.txt');
+    fs.writeFileSync(파일, 본문);
+    return 실행(p, ['초안올리기', '--문의', 'k1', '--말', 'ko', '--제목', '[SYNK] 광고 영상 문의 답변드립니다', '--본문파일', 파일, ...더], { ws, 말검사: async () => null });
+  };
+  const 틀린 = '안녕하세요.\n\n15초 광고 영상은 99만 원에 만들어 드립니다.\n\nSYNK';
+  const 미리 = await 올리기(틀린);
+  assert.equal(미리.code, 0, 미리.글);
+  assert.match(미리.글, /확인할 것 1줄\n- [^\n]*99만/);
+  assert.equal(항목들(p).length, 0, '미리보기는 올리지 않는다');
+  const 깨끗 = await 올리기('안녕하세요.\n\n어떤 제품인지 알려 주시면 맞는 구성과 값을 안내해 드리겠습니다.\n\nSYNK', '--json');
+  assert.deepEqual([JSON.parse(깨끗.글).check, JSON.parse(깨끗.글).found], [0, []]);
+  const r = await 올리기(틀린, '--실행');
+  assert.equal(r.code, 0, r.글);
+  const [카드] = 항목들(p);
+  assert.match(카드.displayText, /보내기 전에 확인할 것\n- [^\n]*99만[^\n]*\n\n보낼 제목\n/);
+  // 직접 보내신 메일의 값을 되짚은 초안은 미리보기도 발송 기록을 읽어 올린 카드처럼 짚지 않고, 기록을 못 읽으면 기록 없이 견준 미리보기를 보인다
+  ws.행들.set('k0', 행('k0', { ...ws.행들.get('k1'), id: 'k0', status: 'replied', createdAt: new Date(지금 - 72 * 3_600_000).toISOString(), replyDraft: '안녕하세요.\n\n말씀하신 구성은 73만 원에 해 드리겠습니다.\n\nSYNK', draftEdited: true }));
+  ws.발송적기('k0', '[SYNK] 답변');
+  const 되짚은 = '안녕하세요.\n\n앞서 안내해 드린 73만 원으로 진행하겠습니다.\n\nSYNK';
+  assert.deepEqual(JSON.parse((await 올리기(되짚은, '--json')).글).found, []);
+  const 읽기 = ws.get;
+  ws.get = async (길, ...더) => { if (길 === '/api/crm/inquiry-meta') throw new Error('끊김'); return 읽기(길, ...더); };
+  const 못읽음 = await 올리기(되짚은, '--json');
+  assert.equal(못읽음.code, 0, 못읽음.글);
+  assert.match(JSON.parse(못읽음.글).found[0], /73만 원/);
+});
+
 test('승인함 대기 카드: 문의 글이 바뀌면 같은 묶음이라도 새로 쓰고, 버스에서 끝난 대기 카드는 나간 메일 없이 닫고 다시 쓴다', async (t) => {
   // ① 대기 중에 글이 바뀌었다(카본 B2)
   {
@@ -5577,7 +5705,8 @@ test('오늘 세 가지: 표시가 있는 문의만 새 길을 타고, 승인하
   const 쓰기 = (맥락, 설정) => { 받은.push({ 맥락, 더검사: 설정.더검사 }); return 맥락.세가지안내 ? 진짜초안쓰기(맥락, { ...설정, 부르기: async (o) => { 한도.push(o.timeoutMs); return { text: JSON.stringify(세가지초안()) }; } }) : 가짜초안쓰기()(맥락); };
   let r = await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 쓰기 });
   assert.equal(r.code, 0, r.글);
-  assert.deepEqual(받은.map((x) => [Boolean(x.맥락.세가지안내), typeof x.더검사]), [[true, 'function'], [false, 'undefined']]);
+  // 가게의 한 장은 그 한 장과, 다른 문의는 우리가 정해 둔 것과 견준다
+  assert.deepEqual(받은.map((x) => [Boolean(x.맥락.세가지안내), typeof x.더검사]), [[true, 'function'], [false, 'function']]);
   // 세 가지를 한 번에 쓰느라 오래 걸려 모델 한 번을 12분까지 기다린다(다른 답장은 6분)
   assert.deepEqual(한도, [12 * 60_000]);
   const 카드 = 항목들(p).find((x) => x.displayText.includes('연두지붕'));
