@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * 예약 보존 사본 정리 — 예약 회차가 끝난 뒤 따뜻한 사본 풀이 남긴 보존 사본(.tmp/오리진/_warm_pool-preserved/slot-N-<시각>-<uuid>) 가운데
+ * 예약 보존 사본 정리 — 예약 회차가 끝난 뒤 따뜻한 사본 풀이 남긴 보존 사본(<풀 자리>-preserved/slot-N-<시각>-<uuid>, 자리는 따뜻한사본풀의 poolDirs) 가운데
  * 올리지 않은 커밋이 없는 것을, 결과물(과 다음 회차가 대조한 미커밋 변경)만 챙기고 치운다(2026-12-18 유호님 「공간확보 부탁해」 → 「고쳐 줘」).
  *
  * 왜: 회차가 git이 무시하는 결과물(렌더 · 그림 · 소리)을 남기면 실행기는 사본을 통째(12GB 안팎)로 보존 자리에 옮긴다. 이어올리기는 커밋이나
@@ -310,18 +310,21 @@ function 표시읽기(메인) {
 }
 
 /** 지우다 끊긴 사본 — 보존 자리에 .git 없이 남은 폴더와, 표시만 남은 것(폴더나 git 장부를 다 못 치움). .git이 있으면 보통 사본으로 다룬다. */
-function 끊긴사본들(보존뿌리, 표시들) {
-  let 폴더들 = [];
-  try { 폴더들 = fs.readdirSync(보존뿌리).filter((n) => 보존이름.test(n)); } catch { /* 없음 */ }
-  return [...new Set([...폴더들, ...표시들.keys()])].filter((n) => !있나(path.join(보존뿌리, n, '.git')))
-    .map((이름) => ({ 이름, dir: path.join(보존뿌리, 이름), 표시: 표시들.get(이름) || null }));
+function 끊긴사본들(보존자리들, 표시들) {
+  const 자리 = new Map([...표시들.keys()].map((n) => [n, path.join(보존자리들[0], n)]));
+  for (const 뿌리 of 보존자리들) {
+    let 폴더들 = [];
+    try { 폴더들 = fs.readdirSync(뿌리).filter((n) => 보존이름.test(n)); } catch { /* 없음 */ }
+    for (const n of 폴더들) 자리.set(n, path.join(뿌리, n));
+  }
+  return [...자리].filter(([, dir]) => !있나(path.join(dir, '.git'))).map(([이름, dir]) => ({ 이름, dir, 표시: 표시들.get(이름) || null }));
 }
 
 /**
  * 끊긴 사본 하나를 마저 치운다. 답은 { 남김: 까닭, 오류? } · { 줄 }(치움 · 미리 보기) · {}(이미 다 치워져 표시만 거둠).
  * 표시는 앞선 회차가 결과물 · 미커밋 변경을 챙기고 다시 확인한 뒤에만 쓰므로, 표시와 어긋나는 것이 하나라도 있으면 남긴다.
  */
-function 마저치우기({ 이름, dir, 표시 }, { 메인, 보존뿌리, run, 실행 }) {
+function 마저치우기({ 이름, dir, 표시 }, { 메인, 보존자리들, run, 실행 }) {
   const 폴더 = 있나(dir);
   if (!표시) {
     if (폴더) return { 남김: '지우다 끊긴 사본인데 챙겼다는 표시가 없음 — 손으로 확인한다' };
@@ -332,16 +335,17 @@ function 마저치우기({ 이름, dir, 표시 }, { 메인, 보존뿌리, run, �
   if (목록.status !== 0) return { 남김: '끊긴 사본의 git 장부를 읽지 못함' };
   const 장부 = resume.parseWorktreeList(목록.stdout).find((w) => path.basename(w.path || '') === 이름);
   if (장부) {
-    // 누가 다른 자리로 옮겨 되살렸거나 잠가 둔 사본이면 손대지 않는다.
-    let 제자리 = dir;
-    try { 제자리 = path.join(fs.realpathSync.native(보존뿌리), 이름); } catch { /* 보존 자리가 없음 */ }
-    if (![dir, 제자리].some((p) => path.resolve(p).toLowerCase() === path.resolve(장부.path).toLowerCase())) return { 남김: '끊긴 사본이 git 장부에는 다른 자리로 적혀 있음' };
+    // 누가 다른 자리로 옮겨 되살렸거나 잠가 둔 사본이면 손대지 않는다. 폴더까지 지워졌으면 어느 보존 자리에 있었는지는 장부만 안다.
+    const 제자리 = (폴더 ? [path.dirname(dir)] : 보존자리들).flatMap((뿌리) => {
+      try { return [뿌리, fs.realpathSync.native(뿌리)]; } catch { return [뿌리]; /* 보존 자리가 없음 */ }
+    });
+    if (!제자리.some((뿌리) => path.resolve(뿌리, 이름).toLowerCase() === path.resolve(장부.path).toLowerCase())) return { 남김: '끊긴 사본이 git 장부에는 다른 자리로 적혀 있음' };
     if (장부.locked) return { 남김: '끊긴 사본이 git에서 잠겨 있음' };
     if (장부.branch !== `refs/heads/${표시.가지}` || 장부.head !== 표시.head) return { 남김: '끊긴 사본의 가지나 커밋이 표시와 다름' };
   }
   let 잰것 = { 바이트: 0, 연결: [] };
   if (폴더) {
-    if (!resume.preservedPathOk({ pool: 'preserved', preservedRoot: 보존뿌리, dir })) return { 남김: '끊긴 사본의 자리가 보존 자리가 아님' };
+    if (!resume.preservedPathOk({ pool: 'preserved', preservedRoot: path.dirname(dir), dir })) return { 남김: '끊긴 사본의 자리가 보존 자리가 아님' };
     잰것 = 걷기(dir, 표시.때);
     if (잰것.못읽음) return { 남김: `끊긴 사본에서 읽지 못한 자리 ${잰것.못읽음}곳` };
     if (잰것.새것.length) return { 남김: `지우다 끊긴 뒤에 새로 쓰인 파일 ${잰것.새것.length}개 — 손으로 확인한다` };
@@ -385,11 +389,11 @@ function 정리(옵션 = {}, 주입 = {}) {
   const 남김 = (사본, 까닭, 덧 = {}) => 답.남김.push({ 사본: path.basename(사본), 까닭, ...덧 });
   const 늦음 = () => now() - 시작 > 제한ms;
 
-  const poolDir = path.join(메인, '.tmp', '오리진', '_warm_pool'), 보존뿌리 = `${poolDir}-preserved`;
-  const 찾음 = resume.poolCopies({ mainRepo: 메인, poolDir, run });
+  const 보존자리들 = resume.poolDirs(메인).map((p) => `${p}-preserved`);
+  const 찾음 = resume.poolCopies({ mainRepo: 메인, run });
   if (!찾음.ok) return { ...답, 멈춤: 'git worktree list를 읽지 못했다' };
   const 보존들 = 찾음.found.filter((x) => x.pool === 'preserved');
-  const 끊긴것 = 끊긴사본들(보존뿌리, 표시읽기(메인));
+  const 끊긴것 = 끊긴사본들(보존자리들, 표시읽기(메인));
   if (!보존들.length && !끊긴것.length) return 답;
   const 읽기 = 주입.명령줄들 || 기본명령줄들;
   const 명령줄 = 읽기();
@@ -402,7 +406,7 @@ function 정리(옵션 = {}, 주입 = {}) {
   for (const x of 끊긴것) {
     if (늦음()) { 남김(x.dir, '시간 제한 — 다음 회차로 넘김'); continue; }
     if (쓰는중(명령줄, x.dir)) { 남김(x.dir, '실행 중인 명령줄에 보임'); continue; }
-    const r = 마저치우기(x, { 메인, 보존뿌리, run, 실행: Boolean(옵션.실행) });
+    const r = 마저치우기(x, { 메인, 보존자리들, run, 실행: Boolean(옵션.실행) });
     if (r.남김) 남김(x.dir, r.남김, r.오류 ? { 오류: r.오류 } : {});
     else if (r.줄) {
       답.치움.push(r.줄);

@@ -224,12 +224,12 @@ function poolFixture(t) {
   const pool = path.join(main,'.tmp','오리진','_warm_pool'), kept = pool + '-preserved';
   fs.mkdirSync(pool,{recursive:true}); fs.mkdirSync(kept,{recursive:true});
   // 실행기처럼 slot-N에서 wsched/<id>-<24자리>로 돌고, 남으면 따뜻한사본풀처럼 worktree move로 보존 자리에 옮긴다.
-  const copy = (id, slot, { commit = true, dirty = 0, move = true, token = crypto.randomBytes(12).toString('hex') } = {}) => {
-    let d = path.join(pool,'slot-'+slot);
+  const copy = (id, slot, { commit = true, dirty = 0, move = true, token = crypto.randomBytes(12).toString('hex'), at = pool } = {}) => {
+    let d = path.join(at,'slot-'+slot);
     m('worktree','add','-b','wsched/'+id+'-'+token,d,'origin/master');
     if (commit) { fs.writeFileSync(path.join(d,id+'-'+token+'.txt'),'work\n'); run(d,'add','.'); run(d,'commit','-m','work '+id); }
     for (let i = 0; i < dirty; i++) fs.writeFileSync(path.join(d,'dirty'+i+'.txt'),'x\n');
-    if (move) { const to = path.join(kept,'slot-'+slot+'-'+Date.now()+'-'+crypto.randomUUID()); m('worktree','move',d,to); d = to; }
+    if (move) { const to = path.join(at+'-preserved','slot-'+slot+'-'+Date.now()+'-'+crypto.randomUUID()); m('worktree','move',d,to); d = to; }
     return { dir: d, branch: 'wsched/'+id+'-'+token, head: run(d,'rev-parse','HEAD') };
   };
   const lock = (slot, body) => fs.writeFileSync(path.join(pool,'slot-'+slot+'.slot.lock.json'), body);
@@ -373,6 +373,32 @@ test('미커밋만 남은 보존 사본은 자리와 파일 수가 다음 워커
   assert.deepEqual(left.map(x => [x.wt.dir, x.info.commits, x.info.changes]), [[retro.dir, 0, 5]]);
   const head = R.handoff({ left: left.map(x => x.info) });
   assert.ok(head.startsWith('남은 사본 ' + retro.dir + '에서 미완성 파일 5개'), head);
+});
+
+test('풀을 다른 드라이브로 옮긴 뒤에도 저장소 안의 옛 자리에 남은 사본까지 찾고, 번호가 같은 자리의 잠금을 섞지 않는다', t => {
+  const f = poolFixture(t);
+  const copies = path.join(f.dir,'copies'), pool = path.join(copies,'_warm_pool');
+  for (const d of [pool, pool+'-preserved', path.join(f.main,'node_modules')]) fs.mkdirSync(d,{recursive:true});
+  fs.symlinkSync(path.join(f.main,'node_modules'), path.join(copies,'node_modules'), 'junction');
+  const before = process.env.SYNK_CLAUDE_SCHED_WT_ROOT;
+  t.after(() => { if (before === undefined) delete process.env.SYNK_CLAUDE_SCHED_WT_ROOT; else process.env.SYNK_CLAUDE_SCHED_WT_ROOT = before; });
+  process.env.SYNK_CLAUDE_SCHED_WT_ROOT = copies;
+  const old = f.copy('lab', 1); tick();
+  const oldSlot = f.copy('lab', 2, { move: false }); tick();
+  const now = f.copy('lab', 1, { at: pool }); tick();
+  const held = f.copy('lab', 2, { at: pool, move: false });
+  fs.writeFileSync(path.join(pool,'slot-2.slot.lock.json'),
+    JSON.stringify({ holderId: 'wsched/lab', pid: process.pid, host: os.hostname(), token: 'x', acquiredAt: Date.now(), expiresAt: Date.now() + 3600_000 }));
+  const { left, first } = f.tools('lab').find({});
+  assert.deepEqual(left.map(x => x.wt.dir).sort(), [old.dir, oldSlot.dir, now.dir].sort());
+  assert.ok(f.said.some(s => s.includes(held.dir) && s.includes('쓰는 중')), f.said.join('\n'));
+  assert.deepEqual([old, now].map(c => left.find(x => x.wt.dir === c.dir).wt.preservedRoot), [f.kept, pool+'-preserved']);
+  assert.ok(left.filter(x => x.wt.pool === 'preserved').every(x => R.preservedPathOk(x.wt)));
+  assert.equal(first.wt.pool, 'preserved');
+  const logs = [];
+  assert.equal(R.findOnly(['--찾기만', '--저장소', f.main], { log: s => logs.push(s) }), 0);
+  const j = JSON.parse(logs[0]);
+  assert.deepEqual([j.보존자리_폴더수, j.보존자리_찾은수, j.대여자리_찾은수, j.같음], [2, 2, 1, true]);
 });
 
 test('git worktree list --porcelain -z 꼴: Windows 경로 · 잠김 · 사라진 자리 · 분리 HEAD · 빈 출력', () => {
