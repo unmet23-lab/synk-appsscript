@@ -72,6 +72,14 @@ test('켜면 가린 글과 번호 줄만 떠나고, 총액은 PC에서 표의 �
   for (const word of ['화분', '꽃집', '23,000', '"count"', '"lines"']) assert.ok(!(s.dump() + JSON.stringify(s.logs)).includes(word), word);
 });
 
+test('주민등록번호나 여권번호가 든 글은 켜져 있어도 서버에 묻지 않는다', async () => {
+  for (const id of ['900101-1000000', '여권번호 M00000000']) {
+    const s = wire({ live: true }), note = { ...NOTE, said: `${SAID} ${id}` };
+    assert.ok(await s.read(note) === note);
+    assert.deepEqual([s.app, s.model], [[], []]);
+  }
+});
+
 test('AI가 넘기거나 엉뚱한 번호를 내거나 서버가 막히면 틀린 값 대신 지금처럼 움직인다', async () => {
   const passed = await wire({ live: true, reply: { ...PICKED, human: true } }).read();
   assert.deepEqual([passed.read.human, passed.read.won, passed.fields.price, passed.fields.date], [true, null, null, '2027-01-09']);

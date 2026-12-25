@@ -16,11 +16,12 @@ const flat = s => s.replace(/\s/g, '').toLowerCase(), esc = s => s.replace(/[.*+
 const cut = s => (s.length > LIMITS.row - 30 ? s.slice(0, LIMITS.row - 31) + '…' : s), comma = n => Math.abs(n).toLocaleString('en-US'), number = s => Number(s.replaceAll(',', ''));
 
 /* ── 돈 읽기 ── 「12,300원」, 「1만 2천원」, 「1.2만 원」, 「7만」, 「₩1,200」, 「12300」. 「7,000장」처럼 세는 말이 붙은 수와 모델 번호는 돈이 아니다 */
-const COUNTED = /^(?:대|\s?(?:장|매|개|건|부|권|벌|세트|박스|상자|팩|묶음|명|인분?|분|시간|일|주|개월|월|년|번|회|호|구|판|도|폭|평|층|곳|군데|자|쪽|페이지|단|줄|수|컷|다발|송이|병|통|롤|그램|키로|cm|mm|km|m|kg|g|ml|l|px?|%|×|x|\*|헤베|㎡|인치))(?=$|[^가-힣A-Za-z]|이상|이하|이내|이나|미만|초과|까지|부터|기준|당|씩|짜리|정도|[이은는을를의에로만])/i;
+const COUNTED = /^(?:대|\s?(?:장|매|개|건|부|권|벌|세트|박스|상자|팩|묶음|명|인분?|분|시간|일|주|개월|월|년|번|회|호|구|판|도|폭|평|층|곳|군데|자|쪽|페이지|단|줄|수|컷|다발|송이|병|통|롤|잔|캔|켤레|마리|봉지|그릇|접시|자루|채|알|그램|키로|cm|mm|km|m|kg|g|ml|l|px?|%|×|x|\*|헤베|㎡|인치))(?=$|[^가-힣A-Za-z]|이상|이하|이내|이나|미만|초과|까지|부터|기준|당|씩|짜리|정도|[이은는을를의에로만])/i;
 const NUM = String.raw`\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?`;
 const MONEY = new RegExp(String.raw`(?<![\d.,A-Za-z×]|\d-)(?:₩\s*)?(?:(${NUM})\s*만(?:\s*(\d)\s*천)?(?:\s*(\d{3,4})(?![\d,]))?|(\d+(?:\.\d+)?)\s*천(?:\s*(\d{3})(?![\d,]))?|(${NUM}))(?!\d|-\d)(\s*원(?![형두단피목]))?`, 'g');
-function moneys(text) {
-  const out = [];
+function moneys(source) {
+  // 「15.000원」의 마침표는 천 단위를 끊은 것이다
+  const out = [], text = source.replace(/(?<![\d.,])(\d{1,3})\.(\d{3})(?=\s*원)/g, '$1,$2');
   for (const m of text.matchAll(MONEY)) {
     const [all, man, manChun, manRest, chun, chunRest, plain, unit] = m, before = text.slice(0, m.index), after = text.slice(m.index + all.length), signed = /[+＋]\s*$|[(\s]-$/.test(before) || all.startsWith('₩');
     const won = Math.round(man ? number(man) * 10000 + Number(manChun || 0) * 1000 + Number(manRest || 0) : chun ? Number(chun) * 1000 + Number(chunRest || 0) : number(plain));
@@ -74,11 +75,13 @@ const VAT = /(?:부가세|부가가치세|vat)(?:\s*\((?:부가세|부가가치�
 /* 「가까운 곳은 추가비 없음」은 더할 돈이 없다는 말이다. 「배송 기간 3일」은 돈 이야기가 아니다 */
 const NONE = /(?:추가|비용|요금|할증)(?:비|금|료)?[이은는가도]?\s*(?:없|안\s*받|무료)/, NOT_FEE = /(?:배송|택배|배달|발송)\s*(?:기간|소요|일정|일자|시간|방법|업체|조회)/g;
 const FREE = /무료|(?<!금액\s?)없음|없어|없다|면제|안\s*받|서비스/;
-/* 주문하는 수를 세는 말. 「몇 인용」, 「몇 구」, 「몇 호」, 「몇 kg」은 물건의 크기라 수량으로 보지 않는다 */
-const LOT = '(?:장|매|벌|세트|박스|상자|부|권|개|대|팩|묶음|판)';
-const RANGES = new RegExp([`(\\d[\\d,]*)\\s*${LOT}?\\s*[~–-]\\s*(\\d[\\d,]*)\\s*${LOT}(?!입)`, `(\\d[\\d,]*)\\s*${LOT}\\s*(?:이상|부터|~(?!\\s*\\d))`, `최소\\s*(?:주문\\s*)?(?:수량\\s*)?(\\d[\\d,]*)\\s*${LOT}`,
+/* 주문하는 수를 세는 말. 「몇 인용」, 「몇 구」, 「몇 호」, 「몇 kg」은 물건의 크기라 수량으로 보지 않는다. 「10잔 이상」, 「5인분 이상」처럼 문턱으로 적은 것(EVEN)은 더 넓게 읽는다 */
+const LOT = '(?:장|매|벌|세트|박스|상자|부|권|개|대|팩|묶음|판)', EVEN = `(?:${LOT}|잔|캔|병|송이|다발|마리|켤레|봉지|그릇|접시|자루|채|줄|명|인분?)`;
+const RANGES = new RegExp([`(\\d[\\d,]*)\\s*${LOT}?\\s*[~–-]\\s*(\\d[\\d,]*)\\s*${LOT}(?!입)`, `(\\d[\\d,]*)\\s*(?:${EVEN}\\s*(?:이상|부터)|${LOT}\\s*~(?!\\s*\\d))`, `최소\\s*(?:주문\\s*)?(?:수량\\s*)?(\\d[\\d,]*)\\s*${EVEN}`,
   `(\\d[\\d,]*)\\s*${LOT}\\s*(미만|이하|까지|이내)`, `(\\d[\\d,]*)\\s*${LOT}\\s*(?:을|를)?\\s*(?:초과|넘)`, `(\\d[\\d,]*)\\s*${LOT}\\s+(?=(?:장|매|개|벌|세트)당)`].join('|'), 'g');
-function range(text) {
+/* 「3호 (9인 이상)」의 아홉은 케이크의 크기라 사야 하는 수가 아니다 */
+const range = text => rangeOf(/\d\s*호(?!선|기|실)|cm|센[치티]|인치|지름/.test(text) ? text.replace(/\d+\s*(?:명|인분?)\s*(?:이상|부터)/g, ' ') : text);
+function rangeOf(text) {
   const all = [...text.matchAll(RANGES)].map(([, a, b, least, min, most, how, over, lot]) => (a ? { min: number(a), max: number(b) } : least || min || lot ? { min: number(least || min || lot) } : over ? { min: number(over) + 1 } : { max: number(most) - (how === '미만' ? 1 : 0) }));
   return all.length === 1 ? all[0] : {};
 }
@@ -121,14 +124,33 @@ function nowOnly(text) {
   const all = moneys(text), cuts = all.filter((m, i) => all[i + 1] && all[i + 1].won < m.won && /^\s*(?:→|⇒|➜|➡|->|=>)\s*$/.test(text.slice(m.end, all[i + 1].start)));
   return cuts.reduceRight((t, m) => t.slice(0, m.start) + t.slice(all[all.indexOf(m) + 1].start), text);
 }
+/* 값 옆에 덧붙인 조건. 「스티커 5,000원 (10장 이상 20% 할인)」의 할인과 「꽃다발 30,000원 / 배송비 별도」의 배송비는 이름에 묻히지 않게 규칙 줄로 뗀다. 「할인가 8,000원 (20% 할인)」처럼 조건이 없는 것은 이미 깎은 값이라 그대로 둔다 */
+const EXTRA = '(?:배송|택배|배달|퀵|출장|설치|시공|포장|운송|운임|재료)\\s?(?:비용|비|료)?', APART_FEE = new RegExp(`(?:${EXTRA}\\s*[,/·및와과]\\s*)*${EXTRA}\\s*(?:[은는이가]\\s*)?(?:별도|따로|미포함|불포함|제외)(?!\\s*[:：]?\\s*₩?\\s*\\d)`);
+const RATED = /\d\s*(?:%|퍼센트|프로(?![가-힣]))/, WHENEVER = /이상|부터|시(?![가-힣])|면(?![가-힣])|때|경우|고객|회원|결제|주문|구매/;
+function riders(text) {
+  const [first] = moneys(text), out = [], from = first?.end ?? text.length;
+  const rest = text.slice(from).replace(/\(\s*([^()]*)\)|(?<=[,/])\s*([^(),/]*)/g, (all, inner, part) => {
+    const said = inner ?? part;
+    if (!RATED.test(said) || moneys(said).length || !WHENEVER.test(said) || !(OFF.test(said) || ADD.test(said))) return all;
+    out.push({ words: tidy(said), rate: true });
+    return ' ';
+  }).replace(APART_FEE, said => { out.push({ words: tidy(said) }); return ' '; });
+  return { text: out.length ? (text.slice(0, from) + rest).replace(/\(\s*[,/]?\s*\)/g, ' ').replace(/[\s,/]+$/, '') : text, out };
+}
 function readLine(source, under = '') {
   const lines = [], rules = [], typed = source.replaceAll('￦', '₩'), now = nowOnly(typed), settled = now !== typed, paid = FEE.test(under);
-  const raw = now.replace(/(?<=원|\d)\s*\/\s*(?:1\s*)?(인|명|개|장|매|벌|시간|회|건|평|일|박)(?=$|[\s,/.)])/g, ' (1$1당)').replace(/(?<=^|[\s:(])만(?=\s*(?:\d\s*천\s*)?원)/g, '1만'), say = tidy(raw);
+  // 「20,000원 / 1인」은 한 사람 값이고, 「80,000원 / 1인 추가 20,000원」의 1인은 다음 값의 이름이다
+  const raw = now.replace(/(?<=원|\d)\s*\/\s*(?:1\s*)?(인|명|개|장|매|벌|시간|회|건|평|일|박)(?=$|[\s,/.)])(?!\s*(?:추가|더|초과|이상|부터|[^,/()]*\d[\d,]*\s*(?:원|만|천)))/g, ' (1$1당)').replace(/(?<=^|[\s:(])만(?=\s*(?:\d\s*천\s*)?원)/g, '1만'), say = tidy(raw);
   const rule = (words, effect, won, more = {}) => rules.push({ words: cut(tidy(words)), effect, amount: won, ...more }), vat = VAT.exec(raw), apart = !!vat && vat[1] !== '포함';
   let text = raw;
   if (vat) {
     text = raw.replace(vat[0], ' ').replace(/\(\s*[,/]?\s*\)/g, ' ');
     if (!moneys(text).length) { rule(say, apart ? PLUS : NOTE, apart ? 10 : null, apart ? { always: true } : {}); return { lines, rules }; }
+  }
+  const ride = settled ? { out: [] } : riders(text);
+  if (ride.out.length) {
+    const read = readLine(ride.text, under);
+    if (read.lines.length) return { lines: read.lines.map(x => (apart ? { ...x, taxed: true } : x)), rules: [...read.rules, ...ride.out.flatMap(x => readLine(x.words).rules.map(r => ({ ...r, ride: true })))] };
   }
   const all = values(text), won = all.filter(v => !v.gate), gates = {}, left = all.reduceRight((t, v) => t.slice(0, v.start) + ' '.repeat(v.end - v.start) + t.slice(v.end), text);
   // 돈인지 알 수 없는 「4천」이 남았으면 어느 이름의 값인지 갈린다. 줄을 통째로 두고 셈하지 않는다
@@ -177,7 +199,7 @@ function readLine(source, under = '') {
     const outer = i && p.nested ? names.at(-1) : '', name = outer ? tidy(`${outer} ${p.own}`) : i && !title ? (fare && !FEE.test(p.own) && !kind(p.own) ? tidy(`${fare} ${p.own}`) : named(names, p.own)) : p.own, near = ` ${p.own} ${p.won}원${p.after}`, off = p.sign < 0 || (!p.sign && !ADD_AFTER.test(p.after) && (OFF_AFTER.test(p.after) || (every && OFF_AFTER.test(last.after))));
     if (i && !p.nested) names.push(name);
     // 돌려주거나 미리 받는 돈은 값이 아니다. 「할인」이 이름에만 있으면 깎는 돈인지 깎은 값인지 갈려 셈하지 않는다
-    if (CASH.test(bare(p.own)) || CASH.test(title) || BACK.test(p.after)) { rule(parts.length === 1 ? say : `${name} ${comma(p.won)}원 ${p.tail}`, NOTE, null); continue; }
+    if (CASH.test(bare(p.own)) || CASH.test(title) || BACK.test(p.after) || /^최소\s*(?:주문|결제|구매)?\s*금액[은는]?$/.test(p.own)) { rule(parts.length === 1 ? say : `${name} ${comma(p.won)}원 ${p.tail}`, NOTE, null); continue; }
     const doubt = !settled && !off && !p.sign && !ADD_AFTER.test(p.after) && (OFF.test(bare(p.own)) || OFF.test(title)) && !/%/.test(p.own), price = p.won > LIMITS.won ? null : p.won;
     ruled = !!(paid || p.sign || off || doubt || every || ((p.nested || shared) && ruled) || ADD_AFTER.test(p.after) || adding(p.nested ? p.own : name) || adding(title) || all.length > won.length);
     if (!ruled) {
@@ -357,12 +379,12 @@ const HID = '[가림]', HOME = '[주소]', PHONE = '[전화]', DIGIT = '[0-9공�
 const LINK = /(?:https?:\/\/|www\.)\S+|(?<![\w@.-])(?:[a-z0-9-]+\.)+(?:com|net|kr|me|io|im|gl|ly|be|app|page|link|shop|store|co)(?:\/\S*)?(?![\w.])/gi;
 const SPELLED = new RegExp(`[0공영]\\s*[1일]\\s*[016-9공영일육칠팔구][\\s-]*(?:${DIGIT}[\\s-]*){6,7}${DIGIT}`, 'g');
 const HANDLE = /(?<!\S)@[A-Za-z0-9._]{3,}|(?<=(?:카톡|카카오톡|인스타|아이디|ID)\s*(?:아이디|ID)?\s*[:은는]?\s*)[A-Za-z][A-Za-z0-9._-]{3,}/gi;
-const HOUSE = '(?:아파트|오피스텔|빌라|빌딩|타워|맨션|자이|푸르지오|래미안|힐스테이트|아이파크|더샵|롯데캐슬)', DOOR = String.raw`(?:(?:지하\s*|[A-Za-z]-?)?\d+\s*(?:층|호|동)|[A-Za-z가-하]\s?동)(?![가-힣]*\s*케)`, UNIT = String.raw`(?:\s*,?\s*${DOOR})*`;
+const HOUSE = '(?:아파트|오피스텔|빌라|빌딩|타워|맨션|자이|푸르지오|래미안|힐스테이트|아이파크|더샵|롯데캐슬)', DOOR = String.raw`(?:(?:지하\s*|[A-Za-z]-?)?\d+\s*(?:층|호|동)|[A-Za-z가-하]\s?동)(?![가-힣]*\s*케)`, ROOM_END = String.raw`(?=\s*(?:으?로(?![가-힣])|에(?![가-힣])|이에요|예요|입니다|이요|요(?![가-힣])|[,.\n]|$))`, UNIT = String.raw`(?:\s*,?\s*${DOOR})*(?:(?<=동)\s*\d{3,4}${ROOM_END})?`;
 /* 도로 번호와 층, 호 사이에 적은 건물과 동네 이름. 「235, 해오름스퀘어 나동 7층」, 「152 (보기동) 12층」. 뒤에 층이나 호가 이어질 때만 함께 가린다 */
 const BUILDING = String.raw`(?:\s*,?\s*(?:\([가-힣0-9·,\s]{2,20}\)|(?![가-힣]*케[이익])[가-힣A-Za-z0-9·]{2,20}(?=\s*(?:지하\s*)?(?:[A-Za-z]?\d{1,3}\s*층(?!\s*(?:짜리|케))|[A-Za-z]?-?\d{3,4}\s*호|(?:[A-Za-z가-하]|\d{2,4})\s?동\s*\d)))){0,2}`;
 const REGION = '(?:(?!혹시|다시|역시|잠시|즉시|동시|임시|친구|가구|도구|입구|출구|문구|누구|하면|되면|이면|으면|라면|화면|단면|양면|측면|앞면|뒷면|자동|활동|이동|운동)[가-힣]{1,6}(?:시|군|구|읍|면|동)\\s+)', NOT_LOT = String.raw`(?!\d|\s*(?:개|장(?!소)|매|벌|명(?!동)|인(?!천|근)|세트|박스|상자|판(?!교)|권|번|색|도(?!착|로)|원|만(?!나)|천(?!안)|시(?!청|장|내|외)|일(?!요일)|월(?!요일)|분(?!당)|센[치티]|cm|m))`;
 /* 지역 없이 적은 길 이름. 「그대로 2」, 「시안대로 3」, 「별도로 10」은 길이 아니다 */
-const ROAD = String.raw`(?<![가-힣])(?!(?:그|이|저|제|맘|마음|멋|뜻|시안|사진|도안|견본|원래|평소|순서|차례|예정|계획|말씀|[가-힣]*[는던한])대로)[가-힣]{2,10}\d{0,3}(?:대로|(?<![가세으별도새바따서])로|길)\s*\d{1,4}(?:-\d{1,4})?(?:\s*번?[가나다라]?길\s*\d+(?:-\d+)?)?(?:번지)?`;
+const ROAD = String.raw`(?<![가-힣])(?!(?:그|이|저|제|맘|마음|멋|뜻|시안|사진|도안|견본|원래|평소|순서|차례|예정|계획|말씀|[가-힣]*[는던한])대로|[가-힣]*(?:비닐|한글|영어|영문|한자|종이|용지|칼라|컬러|무지|고무|나무|목재|원목|유리|실크|사이즈|박스|세트|낱개|단체|번호|숫자|글자|크기|높이|단위|최대|최소|택배|스티커|포스터|배너|봉투|재질|케이크)로)[가-힣]{2,10}\d{0,3}(?:대로|(?<![가세으별도새바따서])로|길)\s*\d{1,4}(?:-\d{1,4})?(?:\s*번?[가나다라]?길\s*\d+(?:-\d+)?)?(?:번지)?`;
 const ADDRESS = [
   [new RegExp(String.raw`(${REGION}+)[가-힣A-Za-z0-9·]{1,20}(?:(?<![가세으])로|길)\s*(?:\d+(?:-\d+)?(?:번?길|번가길|가길)\s*)?\d+(?:-\d+)?(?:번지)?${NOT_LOT}${BUILDING}${UNIT}`, 'g'), `$1${HOME}`],
   [new RegExp(String.raw`(?<![가-힣])[가-힣0-9]{2,12}(?:(?<![가세으])로|길)\s*\d+(?:-\d+)?\s+(?:\d+\s*동\s*)?(?:지하\s*)?(?:\d{1,2}\s*층|\d{3,4}\s*호)(?:\s*\d{2,4}\s*호)?`, 'g'), HOME],
@@ -370,11 +392,23 @@ const ADDRESS = [
   [new RegExp(String.raw`([가-힣]{1,6}\d?(?:동|읍|면|리)\s*)(?:\d{1,4}-\d{1,4}(?:번지)?|\d{1,4}번지)${NOT_LOT}${BUILDING}${UNIT}`, 'g'), `$1${HOME}`],
   // 「보기읍 들말리 1234」, 「보기동 123입니다」. 「단면 700」, 「자리 10」은 주소가 아니다
   [new RegExp(String.raw`((?:[가-힣]{1,5}[읍면]\s+[가-힣]{1,5}리|(?<![가-힣])(?!자동|수동|활동|운동|이동|행동|전동|공동|변동|아동|합동)[가-힣]{1,4}\d?동)\s*)\d{2,4}(?=\s*(?:으?로(?![가-힣])|에(?![가-힣])|이에요|예요|입니다|이요|[,.\n]|$))${BUILDING}${UNIT}`, 'g'), `$1${HOME}`],
-  [new RegExp(String.raw`(?:[가-힣A-Za-z0-9]*${HOUSE}\s*)?\d{2,4}\s*동\s*\d{2,4}\s*호`, 'g'), HOME],
+  [new RegExp(String.raw`(?:[가-힣A-Za-z0-9]*${HOUSE}\s*)?\d{2,4}\s*동\s*(?:\d{2,4}\s*호|\d{3,4}${ROOM_END})`, 'g'), HOME],
+  // 「보기마을 5단지 505-1203」, 「보기아파트 101-1202호」
+  [new RegExp(String.raw`(?<![가-힣])[가-힣A-Za-z0-9]*(?:${HOUSE}|마을|주공|단지)\s*(?:\d{1,2}\s*(?:단지|차)\s*)?\d{2,4}\s*-\s*\d{2,4}(?:\s*호)?(?!\d)`, 'g'), HOME],
   [new RegExp(String.raw`[가-힣A-Za-z0-9]*${HOUSE}(?:\s*[A-Za-z]?-?\d+\s*(?:층|호|동))+|\d{1,2}\s*층\s*\d{2,4}\s*호`, 'g'), HOME],
 ];
 const FAMILY = '[김이박최정강조윤장임한오서신권황안송류전홍고문양손배백허유남심노하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반왕금옥육인맹제모탁국어은편용]', AFTER_NAME = '(?=\\s*(?:이고|이구|이에요|예요|이요|입니다|이며|님|씨|\\d|[,./\\n]|$|\\[))';
 const NOT_NAME = /^(?:안[들넣쓰써되돼보]|인원|정보|전[부체]|이[거걸것]|이니셜|한글|영[문어]|한자|문구|정확|현재|변경|추후|이따|미정|조부모|주인장|주인공|배우자|임산부|이모부|고모부|전문가|안주인|장인어|이벤트|이번주|이정도|이거는|여기는|지금은|오늘은|선생|원장|신랑신|신혼부|구매자|주문.|유치원|어머니|공방장|이용자|문의자|유튜브|인스타|연락처|전화[는은번]|주소[는지]|배송지|이메일|문의는|금요일|오[전후]중|오[전후]엔|주말|현수막|전단지|강아지|고양이|기본형|양면|원룸|하나만|한(?:개|장|번|벌|통|팩|박스|세트|마리|송이|시간)[만도]?$|[이오육백천]{1,2}[십백천만][장개매부권벌원]$|(?:강[남동북서]|구로|금천|노원|도봉|마포|서초|성[동북]|송파|양천|용산|은평|연수|남동|유성|수영|연제)구)/;
+/* 주민등록번호와 외국인등록번호, 여권번호. 이것이 든 글은 가려서도 보내지 않는다 */
+const RESIDENT = String.raw`(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\s?[-–~]?\s?[1-8](?:\d{6}(?!\d)|\d{0,5}[*●•xX]{1,6})`;
+const SECRET = new RegExp(`${RESIDENT}|(?<![A-Za-z0-9])[A-Za-z](?:\\d{8}|\\d{3}[A-Za-z]\\d{4})(?![A-Za-z0-9])|(?:여권|passport)[^\\n]{0,12}?(?<![A-Za-z])[A-Za-z]{1,2}\\s?\\d{6,8}(?!\\d)`, 'i');
+/* 태어난 날. 「1월 9일이 생일이라」는 받을 날이라 두고, 해까지 적은 것만 가린다 */
+const REST = String.raw`\s*[-./년]?\s*\d{1,2}\s*[-./월]?\s*\d{1,2}(?:\s*일)?(?!\d)`, BORN = new RegExp(String.raw`(?<=생년월일\s*(?:[은는이]|[:：])?\s*)(?:19|20)?\d{2}${REST}|(?<=생일\s*(?:[은는이]|[:：])?\s*)(?:19\d{2}|[3-9]\d)${REST}|(?<!\d)(?:19|20)?\d{2}\s*[-./년]\s*\d{1,2}\s*[-./월]\s*\d{1,2}(?:\s*일)?\s?(?=생(?![일신각]))`, 'g');
+/* 몽골 전화번호 여덟 자리. 「8000-9000장」 같은 수량과 폭, 여덟 자리 날짜는 그대로 둔다 */
+const UNCOUNTED = '(?!\\d|[.,/-]\\d|\\s?(?:원|만|천|장|개|매|부(?![가-힣])|벌|권|명|건|병|세트|박스|상자|팩|[mck]m|kg))', REACH = /(?:연락|전화|번호|폰|문자|카톡|\+?976)[^\d\n]{0,10}$/, called = (whole, at) => REACH.test(whole.slice(Math.max(0, at - 18), at));
+const MOBILE = new RegExp(`(?<![\\d.,/-])(\\+?976[\\s-]?)?([5-9]\\d{3})([\\s.-]?)(\\d{4})${UNCOUNTED}`, 'g'), mobile = (all, land, a, gap, b, at, whole) => (!land && !called(whole, at) && (gap ? /0$/.test(a) && /0$/.test(b) : /0000$/.test(b)) ? all : PHONE);
+/* 「88 00 00 00」처럼 둘씩 띄어 적은 번호. 「80 85 90 95 한 장씩」처럼 차례로 커지는 것은 크기다 */
+const PAIRED = new RegExp(`(?<![\\d.,/-])[89]\\d(?:[\\s.-]\\d\\d){3}${UNCOUNTED}`, 'g'), paired = (all, at, whole) => { const n = all.split(/\D/).map(Number), steps = way => n.every((x, i) => !i || (x - n[i - 1]) * way > 0); return !called(whole, at) && (steps(1) || steps(-1)) ? all : PHONE; };
 /* 이름을 적는 자리. 「주문자 홍길동」, 「수령인: 홍 길동 (010-…)」, 「입금자명 홍길동으로」는 넉넉하게 가린다. 「이름」 뒤에는 「이름 전사는 얼마」처럼 새기거나 찍는 말이 오기 쉬워 이름으로 끝난 것만 가린다 */
 const CALL = '(?:이름|성함|성명)', ROLE = `(?:예금주|고객명|담당자|수취인|(?:입금|주문|신청|예약|수령|구매|의뢰|발송)(?:자|인(?!원|용|분))(?:명|\\s?${CALL})?|(?:받|보내|찾)(?:는|으실|시는|으시는)\\s*(?:분|사람|이(?=[\\s:：]))(?:\\s?${CALL})?)`;
 const NAME_END = '(?=(?:님|씨)?(?:이고|이구|이에요|예요|이요|입니다|이며|이라고|라고|으?로|한테|에게|께서?|이?랑|하고|[은는이가을를의])?(?![가-힣]))';
@@ -383,42 +417,57 @@ const NAMES = [
   new RegExp(`(?<=${CALL}\\s*)${FAMILY}[가-힣]{2}${AFTER_NAME}`, 'g'),
   new RegExp(`(?<=${ROLE}\\s*(?:[은는이]|[:：=])?\\s*)${FAMILY}[가-힣]{2}${NAME_END}`, 'g'),
   new RegExp(`(?<=(?:${CALL}\\s*(?:[은는]|[:：=])|${ROLE}\\s*(?:[은는이]|[:：=])?)\\s*)[김박최정강조윤임오권황송류홍허유심노곽민엄함변염추맹탁]\\s[가-힣]\\s?[가-힣]${NAME_END}|(?<=(?:${CALL}|${ROLE})\\s*[:：]\\s*)[이서장배남양손문백]\\s[가-힣]\\s?[가-힣](?![가-힣])`, 'g'),
-  new RegExp(`(?<![가-힣])${FAMILY}[가-힣]{2}(?=\\s?(?:님|씨)(?![가-힣]))`, 'g'),
-  new RegExp(`(?<=(?:^|[\\s,.!?~])(?:저는|저|전)\\s)${FAMILY}[가-힣]{2}(?=이고|이구|이라고|라고|입니다|이에요|예요|인데|이요)`, 'g'),
+  new RegExp(`(?<![가-힣])${FAMILY}[가-힣]{2}(?=\\s?(?:님|씨)(?:[은는이가을를의도]|께서?|한테|에게|으?로|이?랑|하고|이고|이구|이에요|예요|입니다|이요)?(?![가-힣]))`, 'g'),
+  new RegExp(`(?<=(?:^|[\\s,.!?~])(?:저는|저|전)\\s|안녕하(?:세[요여용]|십니까|심까)[\\s,.!?~^]*)${FAMILY}[가-힣]{2}(?=이고|이구|고요|구요|이라고|라고|입니다|이에요|예요|인데|이요)`, 'g'),
   new RegExp(`(?<![가-힣])${FAMILY}[가-힣]{2}(?=이?라고\\s*(?:합니다|해요|하는데|하고))`, 'g'),
   // 전화번호 바로 앞의 세 글자. 「두 송이요 010-」, 「오후쯤 010-」처럼 말끝이 붙었거나 세는 말 뒤에 온 것과 「서면역」 같은 자리 이름은 사람 이름이 아니다
   new RegExp(`(?<![가-힣]|(?:[한두세]|다섯|여섯|일곱|여덟|아홉|열|\\d|이번|다음|주)\\s)${FAMILY}[가-힣](?![시군역요에쯤는를까죠께])[가-힣](?=\\s?[,/:]?\\s?(?:\\[전화\\]|01[016-9]|0[2-6]\\d?-))`, 'g'),
 ], NAME_AFTER = new RegExp(`(?<=\\[가림\\]\\s?[,/]?\\s?)${FAMILY}[가-힣](?![요만로는도를면다까에])[가-힣](?=입니다|이에요|예요|이요|이고|이구|\\s*(?:$|[,.!\\n]))`, 'g');
+/* 「200-300-500장」, 「300-200-100mm」, 「100 200 300 장」은 계좌 번호가 아니라 수량과 크기다. 사이의 글자를 잠시 바꿔 지켜 둔다 */
+const LISTING = /(?<![\d-]|\d\s)([1-9]\d{1,3})([- ])(\d{2,4})\2(\d{2,4})(?=\s?(?:장(?![미소갑화식비롱])|매(?![장일번주])|개(?![업월인])|부(?![가-힣])|벌|권|mm|cm|센[치티]|미터|사이즈|싸이즈|크기|규격|폭))/g, KEEP = { '-': '\ue000', ' ': '\ue001' };
 function maskSaid(raw) {
   const hide = name => (NOT_NAME.test(name) ? name : HID);
-  let text = str(raw).replace(/[ㄱ-ㅎㅏ-ㅣ]+/g, ' ').replace(/(?<!\d)\d{6}\s*-\s*[1-4]\d{6}(?!\d)/g, HID).replace(LINK, HID).replace(SPELLED, PHONE).replace(HANDLE, HID);
-  for (const [re, to] of ADDRESS) text = text.replace(re, to);
+  let text = str(raw).replace(/[\ue000\ue001]/g, ' ').replace(/[ㄱ-ㅎㅏ-ㅣ]+/g, ' ').replace(LISTING, (_, a, gap, b, c) => a + KEEP[gap] + b + KEEP[gap] + c).replace(new RegExp(RESIDENT, 'g'), HID).replace(BORN, HID).replace(LINK, HID).replace(SPELLED, PHONE).replace(MOBILE, mobile).replace(PAIRED, paired).replace(HANDLE, HID);
+  // 단지 이름 없이 「아파트 5층」이라고만 한 것은 주소가 아니다. 층에 붙는 돈을 AI가 알아보게 남긴다
+  for (const [re, to] of ADDRESS) text = text.replace(re, (all, ...found) => (/^(?:아파트|빌라|오피스텔|빌딩)\s*\d{1,2}\s*층$/.test(all) ? all : to.replace('$1', () => found[0])));
   for (const re of NAMES) text = text.replace(re, hide);
-  return maskSensitive(text).replaceAll(PHONE, HID).replace(NAME_AFTER, hide).replace(/[ \t]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim();
+  return maskSensitive(text).replaceAll(KEEP['-'], '-').replaceAll(KEEP[' '], ' ').replaceAll(PHONE, HID).replace(NAME_AFTER, hide).replace(/[ \t]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim();
 }
 
 /* ── 손님 글에 나온 수 ── 「두 개」, 「이백장」, 「6천 장」처럼 말로 적은 수를 먼저 숫자로 바꾼 글(「2 개」, 「200장」, 「6000 장」)에서 읽는다. AI가 고른 줄과 개수의 근거로만 쓴다 */
 const TENS = { 열: 10, 스물: 20, 스무: 20, 서른: 30, 마흔: 40, 쉰: 50, 예순: 60, 일흔: 70, 여든: 80, 아흔: 90 }, BRIEF = { 한: 1, 두: 2, 세: 3, 석: 3, 네: 4, 넉: 4 }, ONES = { 하나: 1, 둘: 2, 셋: 3, 넷: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, ...BRIEF };
 const ROUGH = { 한두: '1~2', 두세: '2~3', 두서너: '2~4', 서너: '3~4', 네다섯: '4~5', 네댓: '4~5', 대여섯: '5~6', 예닐곱: '6~7', 일고여덟: '7~8', 여덟아홉: '8~9', 엳아홉: '8~9', 열두어: '10~12' }, LOAN = { 원: 1, 투: 2, 쓰리: 3, 포: 4 }, SINO = ' 일이삼사오육칠팔구', BIG = { 만: 10000, 천: 1000, 백: 100 }, any = o => Object.keys(o).join('|');
 const PIECE = '(?:개(?!월|업|봉)|장(?!소|면|식|미|갑)|매(?!장|일|번|주|달|년)|벌(?!써)|세트|박스|상자|판(?!매|넬|촉)|부(?=$|[\\s.,!?~)요만씩로를]|이[요고])|권|팩|묶음|병(?!원)|송이|다발|대(?!여|형|량|표|학|회|신|략|충|부분))';
-const COUNTER = `(?:${PIECE}|명|분|인|사람|가지|색|곳|군데|알|구|줄|시|번|쌍|쪽|페이지|글자|자|마리|통|조|팀|층|호|폭|도|면|방향|컷|종|건|회|말|롤|미터|센치|센티|키로|킬로|평|꺼|커플|가족|단|칸|방|집|달|주|박|봉지|켤레|짝|잔|그릇)`;
+const COUNTER = `(?:${PIECE}|명|분|인|사람|가지|색|곳|군데|알|구|줄|시|번|쌍|쪽|페이지|글자|자루|자|마리|통|조|팀|층|호|폭|도|면|방향|컷|종|건|회|말|롤|미터|센치|센티|키로|킬로|평|꺼|커플|가족|단|칸|방|집|달|주|박|봉지|켤레|짝|잔|그릇|접시|캔(?!버스|들)|채(?![소널용식팅]))`;
 const NATIVE = new RegExp(`(?<![가-힣])(?:(${any(TENS)})\\s?(${any(ONES)})?|(${any(ONES)}))(?=\\s?${COUNTER}|이?[요서]|에서|이나|[은는을를이도에만씩로랑와과]|하고|[\\s.,!?~)]|$)`, 'g'), COUNTS_ON = new RegExp(`^\\s?${COUNTER}|^에서|^이나|^~`);
-const HANJA = /(?:([일이삼사오육칠팔구])?천)?\s?(?:([일이삼사오육칠팔구])?백)?\s?(?:([일이삼사오육칠팔구])?십)?([일이삼사오육칠팔구])?(?=\s?(?:장|매|개|벌|명|부|권|세트|박스|상자|팩|병|인분|인용|페이지|쪽|층|호(?!수)))/g;
+const HANJA = /(?:([일이삼사오육칠팔구])?천)?\s?(?:([일이삼사오육칠팔구])?백)?\s?(?:([일이삼사오육칠팔구])?십)?([일이삼사오육칠팔구])?(?=\s?(?:장|매|개|벌|명|부|권|세트|박스|상자|팩|병|인분|인용|페이지|쪽|층|단(?=\s?케|짜리|으로|[\s,])|호(?!수)|분(?!들|께|이서|[을은]\s)))/g;
 const hanja = (all, chun, baek, ten, one, at, text) => {
   const digit = (c, has) => (c ? SINO.indexOf(c) : has ? 1 : 0), before = text.slice(0, at), after = text.slice(at + all.length), big = /[천백십]/.test(all), glued = /^\S/.test(all) && /[가-힣]$/.test(before);
-  // 「사장님」, 「구매」, 「이 매장」은 수가 아니다. 한 글자는 「삼호」, 「오인분」처럼 한자말로 세는 것만 읽는다. 「천장에 거는」, 「동백 세트」, 「몇십 장」도 뺀다
-  if (!all.trim() || (big ? /[수몇]$/.test(before) || (glued && /^[천백십]/.test(all)) || (/^\s*천$/.test(all) && !/^장\s*(?:이?요|이에|이고|이구|이면|정도|쯤|씩|만|으로|하면|주문|인쇄|제작|뽑|부탁|[.,!?~\d]|$)/.test(after)) : glued || !/^(?:인분|인용|페이지|층|호)/.test(after))) return all;
+  // 「사장님」, 「구매」, 「이 매장」은 수가 아니다. 한 글자는 「삼호」, 「오인분」처럼 한자말로 세는 것만 읽는다. 「천장에 거는」, 「천장 조명」, 「동백 세트」, 「몇십 장」도 뺀다. 「사십분짜리」의 분은 십이 넘을 때만 시간이다
+  if (/^\s*[이삼사오]$/.test(all) && /^\s?단(?:\s?케|짜리|으로|[\s,])/.test(after) && !glued) return `${SINO.indexOf(all.trim())}`;
+  if (/^\s?분/.test(after) && (!/십/.test(all) || glued)) return all;
+  // 「책갈피백장이요」처럼 붙여 쓴 「백장」은 읽고, 「동백」, 「흑백」, 「여백」은 두고 간다
+  const stuck = glued && /^[천백십]/.test(all) && !(/^백/.test(all) && !/[동여고명공흑담독결자순창]$/.test(before) && /^(?:장|매|부|개)(?:이?[요랑고]|정도|씩|만|으로|짜리|[\s.,!?~]|$)/.test(after));
+  if (!all.trim() || (big ? /[수몇]$/.test(before) || stuck || (/^\s*천$/.test(all) && !/^(?:매(?!장)|권|개(?!벽)|벌(?!\s?받)|부(?=[\s.,!?~]|짜리|이?요|씩|만|정도))|^장\s*(?:짜리|이?요|이에|이고|이구|이면|정도|쯤|씩|만|으로|하면|주문|인쇄|제작|뽑|부탁|[.,!?~]|\d(?!\s?(?:way|웨이|구|대|형|방향|도어))|$)/i.test(after)) : glued || !/^(?:인분|인용|페이지|층|호)/.test(after))) return all;
   return /^\s*/.exec(all)[0] + (digit(chun, /천/.test(all)) * 1000 + digit(baek, /백/.test(all)) * 100 + digit(ten, /십/.test(all)) * 10 + digit(one));
 };
+const DAYS = { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 엿새: 6 };
 const digits = said => str(said).replace(/(\d),(?=\d{3})/g, '$1')
+  // 「이틀 빌릴게요」의 이틀은 날짜가 아니라 기간이다
+  .replace(new RegExp(`(?<![가-힣])(${any(DAYS)})(?!\\s*(?:뒤|후|전|안|만에|걸|이내|남|종일))`, 'g'), (_, w) => `${DAYS[w]}일간`)
   // 「세 분」은 사람이고 「30분」은 시간이다
   .replace(new RegExp(`(?<![가-힣])((?:${any(TENS)})?\\s?(?:${any(ONES)})|${any(TENS)})\\s?분(?![가-힣]{0,2}\\s*(?:전|후|뒤))`, 'g'), '$1 명')
-  .replace(new RegExp(`(?<=[가-힣])(?=(?:${any(TENS)})?(?:${any(ONES)}|${any(TENS)})(?:개|장|벌|매|박스|세트|상자|다발|송이|병|권)(?:[요만씩로랑]|이[요랑]|하고|[\\s.,!?~]|$))`, 'g'), ' ')
+  // 「비누열두개얼마예요」, 「잔치떡마흔개될까요」처럼 붙여 쓴 수. 「진열장」의 열은 수가 아니다. 「냥이둘」, 「이렇게넷이고」는 앞말이 뚜렷할 때만 읽는다
+  .replace(new RegExp(`(?<=[가-힣])(?<!진)(?=(?:${any(TENS)})?(?:${any(ONES)}|${any(TENS)})(?:개(?!월)|장|벌|매|박스|세트|상자|다발|송이|병|권|캔|잔|팩|묶음|마리|켤레|명)(?:[요만씩로랑은는을를에]|이[요랑고구에]|하고|다(?![가-힣])|가능|얼마|뽑|주문|부탁|정도|필요|예약|할(?![인머아])|해(?!서)|[\\s.,!?~]|$))`, 'g'), ' ')
+  .replace(new RegExp(`(?<=냥이|야옹이|멍멍이|댕댕이|강아지|고양이|아이|아기|식구|가족|이렇게|저희|우리|친구|커플|모두)(?=(?:둘|셋|넷|다섯|여섯)(?:[\\s,.!?~]|이?[요고서]|이에|이랑|이구|$))`, 'g'), ' ')
+  .replace(/에이\s?포(?![가-힣]*(?:트|스))/g, 'A4')
   .replace(/(?<![가-힣])(원|투|쓰리|포)\s?(?=웨이|도어|버너|인원)/g, (_, w) => LOAN[w])
   .replace(/(\d+(?:\.\d+)?)\s*([만천백])(?:\s*(\d)\s*([천백]))?/g, (_, n, unit, more, small) => Math.round(Number(n) * BIG[unit] + (more ? Number(more) * BIG[small] : 0)))
   .replace(HANJA, hanja).replace(new RegExp(`(?<![가-힣])(${any(ROUGH)})(?=\\s?${COUNTER})`, 'g'), (_, w) => ROUGH[w])
   // 「네, 맞아요」의 네와 「문 열 때」의 열은 세는 말 앞이 아니라 수로 보지 않는다. 「한쪽만 칠해」의 한쪽도 쪽수가 아니다
-  .replace(NATIVE, (all, ten, one, only, at, text) => { const after = text.slice(at + all.length), last = one || only || ''; return ((last in BRIEF || all === '열') && !COUNTS_ON.test(after)) || (all === '한' && /^\s?쪽/.test(after)) ? all : (TENS[ten] || 0) + (ONES[last] || 0); });
+  .replace(NATIVE, (all, ten, one, only, at, text) => { const after = text.slice(at + all.length), last = one || only || '', n = (TENS[ten] || 0) + (ONES[last] || 0);
+    // 「저희 다 스물넷이고」, 「올해 여든셋이신데」처럼 세는 말 없이 스물이 넘는 수는 나이다
+    return ((last in BRIEF || all === '열' || n >= 20) && !COUNTS_ON.test(after)) || (all === '한' && /^\s?쪽/.test(after)) ? all : n; });
 /* 날짜, 시각, 전화번호, 층은 개수의 근거가 아니다. 「3일 대여」는 남긴다 */
 const WHEN = /20\d\d\s*[-.년]|\d{1,2}\s*월(?:\s*\d{1,2}(?:\s*일)?(?!\d|\s*(?:개|장|매|벌|명)))?|\d{1,2}\s*일(?!\s*(?:동안|간|대여|치|권|짜리))|\d{1,2}\s*시(?!간)(?:\s*\d{1,2}\s*분|\s*반)?|(?<!\d)\d{1,2}\s*\/\s*\d{1,2}(?!\d)|\d{2,4}-\d{3,4}-\d{4}|\d+\s*층/g;
 /* 시간으로 붙는 돈의 한 번이 몇 분인지. 「30분당」은 30, 「1시간마다」와 「시간당」은 60이다. minutesIn은 글에 적힌 시간들을 분으로 읽는다 */
@@ -429,14 +478,17 @@ const minutesIn = s => [...s.matchAll(TIMES)].map(m => ({ at: m.index, end: m.in
 /* 물건의 크기를 말하는 수. 「24쪽짜리」, 「여섯 구」, 「15키로」, 「세 시간」. 앞 둘(쪽과 구)은 표의 수와 꼭 같아야 하고, 나머지는 「20kg까지」처럼 폭으로 적힐 수 있어 표에 그 말이 있는지만 본다 */
 const MEASURES = [['쪽|페이지|p(?![a-z])'], ['구(?![가-힣])|폭'], ['(?:kg|키로|킬로)(?!\\s*(?:[을를이가나]|정도|쯤)?\\s*(?:뺐|빠|찌|쪘|늘|감량))', /kg|키로|킬로/i], ['평(?!일)', /평(?!일)|㎡/], ['시간(?!\\s*(?:쯤|정도)?\\s*(?:뒤|후|안|내|전|걸))', /시간|\d\s*분/], ['센치|센티|cm|mm|인치|미터|m(?![a-z])', /센치|센티|cm|mm|인치|미터|\dm|헤베|㎡|\d\s*[x×*]\s*\d/i]];
 /* 산 개수의 근거. 세어 말한 수(「두 개」, 「30명」, 「화분 2」)와, 단위가 같은 것끼리 더한 수, 단위가 다른 것끼리 곱한 수(「세 개씩 두 곳」)만 믿는다.
-   「가로 5미터」, 「A4」, 「30수」, 「9평」, 「두 시간」은 물건을 센 수가 아니다. 「평당」, 「시간당」처럼 그 단위로 파는 줄에서만 근거가 되고, 넓이로 파는 줄은 가로와 세로를 곱한 수만 본다 */
+   「가로 9미터」, 「A4」, 「30수」, 「9평」, 「두 시간」은 물건을 센 수가 아니다. 「평당」, 「시간당」처럼 그 단위로 파는 줄에서만 근거가 되고, 넓이로 파는 줄은 가로와 세로를 곱한 수만 본다 */
 const SPANS = [['평', '평'], ['시간', '시간'], ['분(?!홍|위|리|할)', '\\d\\s*분'], ['쪽|페이지|p(?![a-z])', '쪽|페이지|p'], ['kg|키로|킬로|g(?![a-z])|그램', 'kg|키로|킬로|그램|g'], ['센치|센티|cm|mm|m(?![a-z])|미터|인치', 'cm|센치|센티|m|미터'], ['박(?!스)', '박'], ['일(?!반|단)|월(?!요)|주(?!년|세요|시|문|면)', '일|월|주'], ['도(?![가-힣])', '도'], ['헤베|㎡|제곱', '헤베|㎡']];
 /* 「종류가 두 개던데」, 「둘 다」, 「5에서 7명」, 「포웨이」의 수도 산 개수가 아니다 */
-const NOT_COUNT = new RegExp(`^\\s?(?:${SPANS.map(u => u[0]).join('|')}|층|(?:개|가지|종류)\\s?(?:던데|더라|중에)|다(?![가-힣])|에서\\s?\\d|웨이|도어|버너|way|호(?!텔|실)|구(?![가-힣])|폭|수(?!건|량)|ml|리터|[x×*%.:/-]|프로|퍼센|원(?!형|목|룸|단|피)|시(?!스|안|루|트|계|작)|살|세(?!트)|학년|반|동|번지|년|주년|짜리)`, 'i');
-const SIZED_BY = /(?:가로|세로|높이|폭|너비|길이|지름|사이즈|크기|두께|[A-Za-z]|[x×*]|\d\s*[.:/-])\s*$/, UNIT_AFTER = new RegExp(`^\\s?(${COUNTER}|이(?=서|\\s))`), PERSON = /^(?:명|분|인|사람|이)$/;
+const NOT_COUNT = new RegExp(`^\\s?(?:${SPANS.map(u => u[0]).join('|')}|층|(?:개|가지|종류)\\s?(?:던데|더라|중에)|다(?![가-힣])|에서\\s?\\d|에\\s?\\d|웨이|도어|버너|way|호(?!텔|실)|구(?![가-힣])|폭|수(?!건|량)|ml|리터|[x×*%.:/-]|프로|퍼센|원(?!형|목|룸|단|피)|시(?!스|안|루|트|계|작)|살|세(?!트)|학년|반|동|번지|년|주년|짜리)`, 'i');
+const SIZED_BY = /(?:가로|세로|높이|폭|너비|길이|지름|사이즈|크기|두께|(?<![A-Za-z])[A-Za-z]|[x×*]|\d\s*[.:/-])\s*$/, TOGETHER = '(?:총|모두|합쳐서?|합해서?|전부|다\\s?해서|통틀어|이렇게)', UNIT_AFTER = new RegExp(`^\\s?(${COUNTER}|이(?=서|\\s))`), PERSON = /^(?:명|분|인|사람|이)$/;
 /* 사람 수는 「1인당」으로 파는 줄이거나 「두 명 것」, 「각각」, 「하나씩」이라고 말했을 때만 물건의 수가 된다 */
 const EACH_OF = /각각|각자|씩|(?:명|분|사람)\s?(?:꺼|것|거|치|몫|분(?![가-힣]))/, BY_HEAD = /인당|명당|1\s?인|인분|사람/, BY_AREA = /㎡|헤베|평방|1\s*m\s*[x×*]\s*1\s*m(?!\s*(?:이하|미만|이내|까지))/i;
-const SOLD_BY = new RegExp(`^(?:${PIECE}|잔|그릇|접시|켤레|봉지|캔|마리)$`);
+const DISHES = '잔(?!디|여|금)|그릇|접시|켤레|봉지|캔(?!버스|들)|마리|자루|채(?![소널용식팅])';
+const SOLD_BY = new RegExp(`^(?:${PIECE}|${DISHES})$`), PER_HEAD = /인당|명당|(?<!\d|[~-]\s?)1\s?(?:인(?!용)|명)/;
+/* 수업과 체험, 입장권은 사람마다 산다. 「2인 수업」, 「가족 체험」처럼 몇 사람 값인지 적힌 것은 아니다 */
+const LESSON = /수업|클래스|체험|레슨|강습|강좌|입장|관람|class|lesson/i, lesson = t => LESSON.test(t) && !/(?<!\d)(?:[2-9]|\d\d)\s?(?:인|명)|단체|가족|커플|팀/.test(t);
 function mix(list) {
   const out = new Set(list.map(x => x.n)), all = new Map();
   list.forEach((a, i) => list.slice(i + 1).forEach(b => { const same = a.unit === b.unit; if (same || !a.unit || !b.unit) out.add(a.n + b.n); if (!same || !a.unit) out.add(a.n * b.n); }));
@@ -448,48 +500,91 @@ function evidence(text, floors) {
     const before = text.slice(0, m.index), after = text.slice(m.index + m[0].length), unit = (UNIT_AFTER.exec(after)?.[1] || '').replace('매', '장');
     return { n: Number(m[0]), at: m.index, before, after, unit };
   }).filter(x => x.n).slice(0, 40);
-  const things = at.filter(x => !NOT_COUNT.test(x.after) && !SIZED_BY.test(x.before)), sides = at.filter(x => /^\s?(?:m(?![a-z])|미터|cm|센치|센티)|^\s*[x×*]\s*\d/i.test(x.after) || /(?:가로|세로|[x×*])\s*$/.test(x.before)).map(x => x.n);
+  // 「미니 사이즈 3개」의 셋은 크기가 아니라 산 개수다
+  const things = at.filter(x => !NOT_COUNT.test(x.after) && (!SIZED_BY.test(x.before) || (/(?:사이즈|크기)\s*$/.test(x.before) && SOLD_BY.test(x.unit)))), sides = at.filter(x => /^\s?(?:m(?![a-z])|미터|cm|센치|센티)|^\s*[x×*]\s*\d/i.test(x.after) || /(?:가로|세로|[x×*])\s*$/.test(x.before)).map(x => x.n);
   const area = new Set([...sides.flatMap((a, i) => sides.slice(i + 1).flatMap(b => [a * b, a * b / 10000])), ...[...text.matchAll(/가로\s?세로\s*(\d+(?:\.\d+)?)/g)].map(m => Number(m[1]) ** 2)]);
   // 「이름표 300장 = 13,000원」 두 개는 600장을 말했거나, 장이 아닌 것(「두 명 것」)을 둘 센 것이다. lots는 그 줄 한 개에 든 수다
   const bought = (n, words, lots = []) => {
     if (BY_AREA.test(words) && area.size) return area.has(n);
     if (/층\s*(?:당|마다|씩)/.test(words)) return floors.has(n);
-    const counted = things.filter(x => !PERSON.test(x.unit) || BY_HEAD.test(words) || EACH_OF.test(text)), units = SPANS.filter(u => new RegExp(`(?:${u[1]})\\s*(?:당|마다|씩)`, 'i').test(words)).map(u => new RegExp(`^\\s?(?:${u[0]})`, 'i'));
+    const counted = things.filter(x => !PERSON.test(x.unit) || BY_HEAD.test(words) || lesson(words) || EACH_OF.test(text)), units = SPANS.filter(u => new RegExp(`(?:${u[1]})\\s*(?:당|마다|씩)`, 'i').test(words)).map(u => new RegExp(`^\\s?(?:${u[0]})`, 'i'));
     const own = at.filter(x => units.some(u => u.test(x.after))).map(x => x.n);
     if (own.length) return own.includes(n) || own.reduce((a, b) => a + b, 0) === n || own.some(k => counted.some(x => k * x.n === n));
     const told = mix(counted);
-    return lots.length ? lots.some(k => told.has(n * k)) || counted.some(x => x.n === n && !/^[장부개]$/.test(x.unit)) : told.has(n);
+    // 줄에 적힌 단위 그대로(「양말 5켤레 10,000원」의 다섯 켤레)는 한 묶음에 든 수지 묶음의 수가 아니다
+    const packed = lots.length ? new Set(['장', '부', '개', ...[...digits(words).matchAll(LOTS)].filter(m => number(m[1]) > 1).map(m => m[2].replace('매', '장'))]) : null;
+    return packed ? lots.some(k => told.has(n * k)) || counted.some(x => x.n === n && !packed.has(x.unit)) : told.has(n);
   };
   return { bought, things, area: n => area.has(n) || at.some(x => x.n === n && /^\s?(?:헤베|㎡|제곱|평방)/.test(x.after)) };
 }
 /* 손님이 물린 수는 지우고 읽는다. 「쉰 개 할까 하다가 서른 개로」, 「세 잔 말고 다섯 잔」, 「10명 예약하려다가 8명」의 앞 수다. 「쉰 장이냐 백 장이냐 하다가 백 장으로 정했어요」는 정한 수만 남긴다 */
-const BACKED = new RegExp(`(\\d+)(?=\\s?${COUNTER}[가-힣]{0,3}\\s*(?:(?:정도|쯤)\\s*)?(?:(?:[가-힣]{1,4}\\s?)?(?:[가-힣]{0,3}까\\s?(?:하다|했|고민하다|생각했|싶었)|[가-힣]{0,3}려다|[가-힣]{0,3}려고\\s?했)|생각했(?:는데|다가|지만)|하다가|말고(?!도)|아니고|아니라|에서\\s*\\d+\\s?${COUNTER}[가-힣]{0,2}으?로\\s*(?:늘|줄|바꾸|바꿔|변경)))`, 'g');
+const BACKED = new RegExp(`(\\d+)(?=\\s?${COUNTER}[가-힣]{0,3}\\s*(?:(?:정도|쯤)\\s*)?(?:(?:[가-힣]{1,4}\\s?)?(?:[가-힣]{0,3}까\\s?(?:하다|했|고민하다|생각했|싶었)|[가-힣]{0,3}려다|[가-힣]{0,3}려(?:고|구)?\\s?했|할라(?:고|구)?\\s?(?:했|다가))|생각(?:했|하고\\s?있었)(?:는데|다가|지만)|하다가|말고(?!도)|아니고|아니라|에서\\s*\\d+\\s?${COUNTER}[가-힣]{0,2}으?로\\s*(?:늘|줄|바꾸|바꿔|변경)))`, 'g');
 const SETTLED = new RegExp(`(\\d+)\\s?${COUNTER}[가-힣]?으?로\\s*(?:정|결정|하기로|할게|갈게|부탁|주문|해\\s?주)`), WAVER = new RegExp(`(\\d+)(?=\\s?${COUNTER}이?냐)`, 'g'), TORN = new RegExp(`(\\d+)\\s?${COUNTER}\\S{0,3}\\s*할까요?\\s*(?:아니면\\s*)?(\\d+)\\s?${COUNTER}\\S{0,3}\\s*할까`);
-function kept(text) {
-  const blank = n => ' '.repeat(n.length), fixed = SETTLED.exec(text)?.[1];
-  return text.replace(BACKED, blank).replace(WAVER, n => (fixed && n !== fixed ? blank(n) : n));
+const SWAP = new RegExp(`(\\d+)\\s?(${COUNTER})[가-힣]{0,2}\\s*말고\\s*(?:그냥\\s*)?\\d+\\s?${COUNTER}`);
+function kept(text, table) {
+  const blank = n => ' '.repeat(n.length), fixed = SETTLED.exec(text)?.[1], swap = SWAP.exec(text);
+  // 「두 개 얼마예요 … 두 개 말고 세 개요」는 앞에서 말한 두 개도 물린 것이다
+  const first = swap ? erase(text, earlier(text, swap.index, table).filter(m => m[1] === swap[1] && sameUnit(m[2]) === sameUnit(swap[2]))) : text;
+  return changed(first.replace(BACKED, blank).replace(WAVER, n => (fixed && n !== fixed ? blank(n) : n)), table);
 }
-function numbersIn(said) {
-  const text = kept(digits(said)), torn = TORN.exec(text), minutes = minutesIn(text.replace(WHEN, w => ' '.repeat(w.length))), nums = s => [...s.matchAll(/\d+(?:\.\d+)?/g)].map(m => Number(m[0])), counted = unit => [...text.matchAll(new RegExp(`(\\d+)\\s?${unit}(?!\\s*(?:들|짜리|입|던데|더라|중에))`, 'g'))].map(m => Number(m[1]));
+const sameUnit = u => (u === '매' ? '장' : u), erase = (text, found) => found.reduceRight((t, m) => t.slice(0, m.index) + ' '.repeat(m[1].length) + t.slice(m.index + m[1].length), text);
+/* at에서 말한 물건을 그 앞에서 센 수들. 수 앞에서 가장 가까운 이름이 서로 다른 물건의 것이면 뺀다 */
+function earlier(text, at, table) {
+  const low = text.toLowerCase(), names = table ? [...new Set(table.lines.flatMap(x => nameWords(x.text)))].map(w => [w, table.lines.filter(x => nameWords(x.text).includes(w)).map(x => x.n)]) : [];
+  const owner = spot => { let end = -1, of = null; for (const [w, ns] of names) { const i = low.lastIndexOf(w, spot - w.length); if (i >= 0 && spot - i - w.length <= 30 && i + w.length > end) { end = i + w.length; of = ns; } } return of; };
+  const mine = owner(at);
+  return [...text.slice(0, at).matchAll(new RegExp(`(\\d+)\\s?(${COUNTER})(?!\\s?(?:씩\\s?)?(?:짜리|든|들어|담))`, 'g'))].filter(m => { const of = owner(m.index); return !mine || !of || of.some(n => mine.includes(n)); });
+}
+/* 「네 대 청소하려구요 … 아 잠깐만요 … 3개만 해 주세요」, 「스무 개요 … 25개로 바꿀게요」. 고쳐 말한 수가 있으면 그 앞에서 같은 것을 센 수는 물린 것이다.
+   앞의 수가 여럿이라 어느 것을 고쳤는지 모르거나(「네 명 … 한 명이 빠져서 세 명」처럼 셈이 맞는 것은 안다) 다른 물건의 수면 그대로 두어 사장님께 넘어가게 한다 */
+const FIXED = new RegExp(`(\\d+)\\s?(${COUNTER})(?:으?로\\s*(?:다시\\s*)?(바꿀|바꾸|바꿔|변경|수정|늘[리려릴]|줄[이여일])|(?:으?로|만)\\s*(?:(?:각자|따로|같이|다시|그냥|일단|우선)\\s*)?(?:[가-힣\\d]{1,8}?으?로\\s*)?(?:할|하려|해|추가|주문|부탁|주세|갈|예약|정|결정))`, 'g');
+const TURN = /아\s?(?:잠깐|잠시|아니)|잠(?:깐|시)만|아니다|생각해\s?(?:보|봤)|생각하니|다시\s(?:생각|세|얘기|이야기|확인|보니)|려(?:고|구)?\s?했|할라\s?했|빠진대|못\s?(?:온|간)|더\s?온/;
+function changed(text, table) {
+  const last = [...text.matchAll(FIXED)].filter(m => m[3] || TURN.test(text.slice(0, m.index))).at(-1);
+  if (!last) return text;
+  const now = Number(last[1]), piece = u => new RegExp(`^${PIECE}$`).test(u), before = earlier(text, last.index, table), close = before.filter(m => sameUnit(m[2]) === sameUnit(last[2]));
+  const old = close.length ? close : piece(last[2]) ? before.filter(m => piece(m[2])) : [], ns = [...new Set(old.map(m => Number(m[1])))].filter(n => n !== now);
+  return ns.length === 1 || (ns.length === 2 && (Math.abs(ns[0] - ns[1]) === now || ns[0] + ns[1] === now)) ? erase(text, old.filter(m => ns.includes(Number(m[1])))) : text;
+}
+/* 「20대부터 50대까지 있어요」는 나이다 */
+const AGES = /(?<!\d)[1-9]0대(?=\s?(?:부터|까지|초반|중반|후반|여성|남성|여자|남자|분들|부모|엄마|아빠|어머니|아버지|[~-]\s?[1-9]0대))|(?<=[1-9]0대\s?[~-]\s?)[1-9]0대/g;
+function numbersIn(said, table) {
+  const text = kept(digits(str(said).replace(AGES, ' ')), table), torn = TORN.exec(text), minutes = minutesIn(text.replace(WHEN, w => ' '.repeat(w.length))), nums = s => [...s.matchAll(/\d+(?:\.\d+)?/g)].map(m => Number(m[0])), counted = unit => [...text.matchAll(new RegExp(`(\\d+)\\s?${unit}(?!\\s*(?:들|짜리|입|던데|더라|중에))`, 'g'))].map(m => Number(m[1]));
   const found = [...nums(text.replace(WHEN, ' ')), ...(/커플|부부|둘이|쌍으로/.test(str(said)) ? [2] : [])].filter(Boolean).slice(0, 60), all = [...new Set(found)], out = new Set(all), floors = new Set();
   // 「한 시간」은 60분, 「한 시간 반」과 「1시간 30분」은 90분이다
   for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*시간(?:\s*(반)|\s*(\d+)\s*분)?/g)) out.add(Number(m[1]) * 60 + (m[2] ? 30 : Number(m[3] || 0)));
   // 「걸어서 세 층」, 「3개 층」은 층의 수다. 「3층」은 사는 층이라 수의 근거로 보지 않는다
   for (const m of str(said).matchAll(new RegExp(`(?<![가-힣])(?:(${any(ONES)})\\s?(?:개\\s?)?|(\\d+)\\s?개\\s?)층(?!짜리)`, 'g'))) { floors.add(ONES[m[1]] || Number(m[2])); out.add(ONES[m[1]] || Number(m[2])); }
-  // 세어 말한 개수(「두 개」, 「200장」). 「200장짜리」, 「12개입」은 물건의 크기라 세지 않는다. 「두세 개」, 「10~15장」은 개수가 정해지지 않은 것이다
-  const wants = counted(`(?:${PIECE}|잔(?!디|여|금)|그릇|접시|켤레|봉지|캔|마리)`).filter(n => n > 1), rough = [...text.matchAll(new RegExp(`(\\d+)\\s*[~-]\\s*(\\d+)\\s?${PIECE}`, 'g')), ...(torn && torn[1] !== torn[2] ? [torn] : [])].map(m => `${m[1]}~${m[2]}`), ho = new Set([...text.matchAll(/(\d+)\s*호(?!수)/g)].map(m => Number(m[1])));
+  // 세어 말한 개수(「두 개」, 「200장」). 「300장짜리」, 「12개입」은 물건의 크기라 세지 않는다. 「두세 개」, 「10~15장」은 개수가 정해지지 않은 것이다
+  const wants = counted(`(?:${PIECE}|${DISHES})`).filter(n => n > 1), rough = [...text.matchAll(new RegExp(`(\\d+)\\s*[~-]\\s*(\\d+)\\s?${PIECE}`, 'g')), ...(torn && torn[1] !== torn[2] ? [torn] : [])].map(m => `${m[1]}~${m[2]}`), ho = sizesOf(text);
   const sizes = [...text.matchAll(/(\d+(?:\.\d+)?)(?:\s*(?:[~-]|에서|이나)\s*(\d+(?:\.\d+)?))?\s*(?:센치|센티|cm|인치|인분|인용|명\s*(?:이서|이|정도|쯤)?\s*(?:먹|드실|나눠))/gi)].map(m => [Number(m[1]), Number(m[2] || m[1])]);
   const marks = MEASURES.flatMap(([unit, near], i) => [...text.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)\\s?(?:${unit})`, 'gi'))].map(m => ({ n: Number(m[1]), word: flat(m[0]), near, long: i === 5 })));
   // 「30분 더」, 「연장 1시간」처럼 넘는 시간을 바로 말한 것
   const longer = minutes.filter(m => /^\s*(?:만|정도|쯤)?\s*(?:더(?![가-힣])|추가|연장)/.test(text.slice(m.end)) || /(?:추가|연장|더)(?:로|[는은을])?\s*$/.test(text.slice(0, m.at)));
-  return { text, ...evidence(text, floors), minutes: minutes.map(m => m.n), longer: longer.map(m => m.n), has: n => out.has(n), counted, all, wants, rough, marks, ho, sizes, most: Math.max(0, ...counted(PIECE), ...counted('명')) };
+  // 「한 개랑 두 개」처럼 세어 말한 것을 모두 더한 수와, 「모두 4개」라고 모아 말한 수
+  const whole = counted(`(?:${PIECE}|${DISHES})`).reduce((a, b) => a + b, 0), summed = [...text.matchAll(new RegExp(`${TOGETHER}\\s?(\\d+)\\s?${COUNTER}`, 'g'))].map(m => Number(m[1]));
+  return { text, whole, summed, ...evidence(text, floors), minutes: minutes.map(m => m.n), longer: longer.map(m => m.n), has: n => out.has(n), counted, all, wants, rough, marks, ho, sizes, most: Math.max(0, ...counted(PIECE), ...wants, ...counted('(?:명|줄|인분?(?![용치쇄형테스사]))')) };
+}
+
+/* 손님이 사려는 호수. 「4호 말고 5호로」의 4, 「7호는 됐어요」의 7, 「2호는 남을 것 같아서 1호로 바꿀게요」의 2는 물린 것이다 */
+function sizesOf(text) {
+  const all = [...text.matchAll(/(\d+)\s*호(?!수)/g)].map(m => ({ n: Number(m[1]), at: m.index })), next = [...text.matchAll(/(\d+)\s*호\s*(?:\d+\s?개)?\s*으?로\s*(?:바꿀|바꾸|바꿔|변경)/g)].at(-1);
+  const gone = new Set(all.filter(x => /^\d+\s*호[가-힣]{0,3}\s*(?:말고(?!도)|빼\s?(?:고|주|줘)|아니고)/.test(text.slice(x.at))).map(x => x.n)), before = next ? new Set(all.filter(x => x.at < next.index && x.n !== Number(next[1])).map(x => x.n)) : new Set();
+  if (before.size === 1) gone.add([...before][0]);
+  return new Set(all.map(x => x.n).filter(n => !gone.has(n)));
 }
 
 /* ── AI의 답으로 셈하기 ── answer는 {lines:[{n,count}], rules:[{n,times}], date, human}이다. 넘길 때는 까닭(why)을 사장님이 읽을 말로 낸다 */
 const day = v => (/^20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(str(v)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v ? v : '');
 const whole = (n, max = LIMITS.count) => Number.isSafeInteger(n) && n >= 1 && n <= max, short = s => (s.length > 32 ? s.slice(0, 31) + '…' : s);
-const HO = /(\d+)\s*호(?!선|기|점|수|봉)/, SIZE = /(\d+(?:\.\d+)?)(?:\s*[~-]\s*(\d+(?:\.\d+)?))?\s*(?:cm|센치|센티|인치|인|명)/gi, LOTS = new RegExp(`(\\d[\\d,]*)\\s*${LOT}(?![가-힣]*당)`, 'g');
-const outside = t => bare(t).replace(RANGES, ' '), numbers = t => [...t.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map(m => number(m[0])), shape = t => outside(t).replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim();
+const HO = /(\d+)\s*호(?!선|기|점|수|봉)/, SIZE = /(\d+(?:\.\d+)?)(?:\s*[~-]\s*(\d+(?:\.\d+)?))?\s*(?:cm|센치|센티|인치|인|명)/gi, LOTS = new RegExp(`(?<![\\d,.~–-]|[~–-]\\s)(\\d[\\d,]*)\\s*(${LOT}|잔|캔|병|송이|다발|마리|켤레|봉지|그릇|접시|자루|채|알|줄)(?![가-힣]*당|\\s*(?:기준|까지|이하|미만|이내|포함))`, 'g');
+/* 표의 줄도 「비누 세 개 10,000원」처럼 말로 적힌 수를 숫자로 바꿔 견준다 */
+const typed = new Map(), inDigits = t => { if (!typed.has(t)) { if (typed.size > 2000) typed.clear(); typed.set(t, digits(t)); } return typed.get(t); };
+/* 「90mm×60mm」와 「가로 9센치」처럼 단위를 달리 적은 길이. [적힌 수, 밀리미터] */
+const MM = { mm: 1, cm: 10, 센치: 10, 센티: 10, 폭: 10, m: 1000, 미터: 1000 }, lengths = t => [...t.matchAll(/(\d+(?:\.\d+)?)\s?(mm|cm|센치|센티|미터|폭|m(?![a-z²]))/gi)].map(m => [Number(m[1]), Number(m[1]) * MM[m[2].toLowerCase()]]);
+const nakedOf = t => flat(inDigits(t).replace(RANGES, ' ').replace(LOTS, ' ').replace(/(?:구매|주문|구입)\s?(?:시|하면)|묶음|에(?=\s|$)|[()]/g, ' '));
+/* 「3. 바지 밑단을 줄여 주세요」의 3은 줄의 차례지 수가 아니다 */
+const ORDINAL = /(?<=^|\s)\d{1,2}\s?[.)]\s+(?=[가-힣A-Za-z])/g, outside = t => bare(inDigits(t)).replace(ORDINAL, '').replace(RANGES, ' '), numbers = t => [...t.matchAll(/\d[\d,]*(?:\.\d+)?/g)].map(m => number(m[0])), shape = t => outside(t).replace(/\d[\d,.]*/g, '#').replace(/\s+/g, ' ').trim();
 /* 형제 줄과 이 말로만 갈리면(「거치대 단면」과 「거치대 양면」) 손님이 그것을 말했어야 한다. 뒤는 말한 것으로 볼 말이다. 「기본」은 말하지 않아도 되는 값이라 넣지 않는다 */
 const CHOICES = [
   ['단면|양면', /(?:한|양|두)\s?(?:쪽|면)|앞|뒤/],
@@ -508,32 +603,88 @@ const CHOICES = [
 ].map(([words, heard]) => [new RegExp(words, 'gi'), heard]), ANY_CHOICE = new RegExp(CHOICES.map(([words]) => words.source).join('|'), 'gi'), frame = s => flat(s.replace(ANY_CHOICE, '@'));
 /* 「자당」으로 받는 값은 손님이 글자 수를 말했을 때만 셈한다. 「7번, 10번, 23번」의 글자 수를 AI가 센 것은 믿지 않는다 */
 const LETTER = /글자\s*(?:1개)?(?:마다|당|씩)|(?<![가-힣])자\s*(?:마다|당|씩)/, letters = (words, count, said) => !LETTER.test(words) || said.counted('(?:글자|자(?![가-힣]))').some(k => count === k || (count % k === 0 && said.has(count / k)));
+const SAME_UNIT = [['번', '회'], ['장', '매'], ['쪽', '페이지'], ['명', '인', '사람'], ['마리', '견', '묘'], ['way', '웨이', '방향']];
 /* 그 줄 위에서 가장 가까운 제목이나 설명 */
 function head(table, n) { while (--n > 0) if (!table.lines.some(x => x.n === n) && !table.rules.some(r => r.n === n && ADDS.includes(r.effect))) return table.rows[n - 1]; return ''; }
-/* 줄을 알아보는 낱말과 손님이 그 낱말을 말한 자리. 등급은 손님이 한글로 적기 쉬워 한쪽으로 맞춘다. 「고급형 말고」처럼 물린 말은 뺀다 */
-const GRADES = [[/베이[직식]/g, 'basic'], [/스탠[다더]드/g, 'standard'], [/디럭스/g, 'deluxe'], [/프리미엄/g, 'premium'], [/세미(?!나)/g, 'semi']], plainly = s => GRADES.reduce((t, [a, b]) => t.replace(a, b), s.toLowerCase());
-const COMMON = /^(?:추가|기본|이상|이하|미만|이내|초과|포함|기준|가능|선택|별도|전체|합계|최소|최대|가격|요금|비용|금액|세트|박스|상자|묶음|장당|개당|벌당|인당|명당|대당|건당|시간|cm|mm|ml|kg)$/;
-const nameWords = t => [...new Set(plainly(t).replace(/\d[\d,.]*\s?(?:[가-힣]{1,2}(?![가-힣])|[a-z㎡%]+)?/g, ' ').split(/[^가-힣a-z]+/).filter(w => w.length > 1 && !COMMON.test(w)))];
+/* 줄을 알아보는 낱말. 등급과 「케익」, 「투인원」은 적는 꼴이 여럿이라 한쪽으로 맞추고, 값의 딱지와 조사, 「BEST」는 뺀다. 「3단케이크」는 케이크로 읽는다 */
+const SPELLED_AS = [['oneday', '원\\s?데이|one[\\s-]?day|일일(?=\\s?(?:체험|수업|클래스|강좌|과정))'], ['data', '데이터'], ['package', '패키지'], ['album', '앨범'], ['film', '필름'], ['snap', '스냅'], ['class', '클래스'], ['mini', '미니'], ['basic', '베이[직식]'], ['standard', '스탠[다더]드'], ['deluxe', '디럭스'], ['premium', '프리미엄'], ['semi', '세미(?!나)'], ['케이크', '케[익잌]'], ['twoinone', '투\\s?인\\s?원|2\\s?in\\s?1|2\\s?인원']], plainly = s => SPELLED_AS.reduce((t, [a, b]) => t.replace(new RegExp(b, 'g'), a), s.toLowerCase());
+const COMMON = /^(?:추가|기본|이상|이하|미만|이내|초과|포함|기준|가능|선택|별도|전체|합계|최소|최대|가격|요금|비용|금액|세트|박스|상자|묶음|장당|개당|벌당|인당|명당|대당|건당|회당|시간|지름|약|경우|하나|모든|모양|색깔|색상|종류|사이즈|크기|주문|예약|문의|상담|제작|방문|best|hot|new|인기|추천|베스트|cm|mm|ml|kg|.*(?:어요|아요|해요|니다|세요))$/;
+const nameWords = t => [...new Set(plainly(unlabel(t.replace(ORDINAL, '')).replace(RANGES, ' ')).replace(/(\d(?:단|호|구|층))(?=[가-힣]{2})/g, '$1 ').replace(/\d[\d,.]*\s?(?:[가-힣]{1,2}(?![가-힣])|[a-z㎡%]+)?/g, ' ').split(/[^가-힣a-z]+/).map(w => w.replace(/(?<=..)(?:으로|에서|하고|이나|[은는이가을를의에와과로])$/, '')).filter(w => w.length > 1 && !COMMON.test(w)))];
+/* 뜻이 통하는 장사 말. 「각인」을 「이름 새겨 주세요」라고, 「제거」를 「떼 주세요」라고 하는 손님이 많다 */
+const ALIKE = [
+  /각인|이니셜|문구|레터링|글씨|글자|글귀|이름|새[기겨길긴김]|적어|써\s?주/, /카드|편지|메시지|메모|엽서/, /제거|탈거|철거|떼[어는고내려기]|뗄|뗀|없애|빼[는고주]/, /포장|선물|싸\s?주|쇼핑백|보자기/, /함께|같이|한꺼번에|동시/,
+  /교체|교환|변경|바꾸|바꿔|바꿀|갈아/, /반소매|반팔/, /긴소매|긴팔/, /소매|팔/, /줄[이여임일]|좁[혀히힐]|자르|잘라|짧게/, /늘[리려림릴]|길게/, /길이|기장/, /세척|세탁|빨래|빨아|청소|닦/, /후기|리뷰|별점/, /재방문|단골|저번|지난번|지난\s?달|또\s/,
+  /첫|처음|신규/, /네모|사각/, /동그|원형|둥근/, /현금|계좌|이체|입금|송금/, /용돈|돈\s?(?:뽑|나오|봉투)/, /학생|고등|중학|초등|대학|청소년/, /강아지|반려견|애견|댕댕/, /고양이|반려묘|냥/, /거치대|받침|스탠드|지지대/, /컬러|칼라|색/, /곰팡이|찌든|오염|얼룩/, /시안|디자인|도안/, /설치|달아|시공/, /무늬|패턴|그림/, /패드|뽕/, /봉제|미싱|박음질|재봉|박아|꿰매/, /트임|트인|갈라/, /보정|수정/,
+];
+/* 이름 뒤에 이어 물린 말. 「리본은 빼 주세요」, 「작은 걸로 할까 하다가」, 「연장 말고」 */
+const DROPPED = /^[가-힣]{0,3}\s?(?:말고(?!도)|아니고|아니라|빼고|빼\s?(?:주|줘|도|서|면)|없이|없어도|없는|없게|대신|보다는|(?:은|는)?\s?그대로\s?(?:두|놔|유지)|(?:은|는)?\s?(?:아닙|아니(?:에|예|구|라))|안\s?(?:해|하|넣|달|붙|할|쓰|써)|필요\s?(?:는\s?)?없|됐|제외|생략|(?:[살갈맬]|할|시킬)까\s?(?:하다|했|고민하다|생각)|(?:[가-힣]{0,2}려(?:고|구)?\s?(?:다가?|했))|할라\s?(?:다|했)|생각(?:했|하고\s?있었))/;
+/* 「리본이랑 카드는 빼 주세요」의 앞말도 물린 것이다. 「세척하고 덮개는 빼 주세요」의 세척은 하는 일이라 청한 것이고, 「세척하고 덮개는 안 해도 되죠?」는 둘로 읽혀 청한 것으로 보지 않는다 */
+const BOTH = /^(?:(?:[가-힣]{0,2}?(?:이?나|이?랑|[과와])|,)\s\S{1,8}?[은는도]?\s?(?:아닙|아니|말고|빼|없|그대로\s?(?:두|놔|유지)|안\s?[해하넣달붙]|필요\s?(?:는\s?)?없)|하고\s\S{1,8}?[은는도]?\s?(?:안\s?[해하]|필요\s?(?:는\s?)?없))/, AND = /^하고\s\S{1,8}?[은는도]?\s?(?:아닙|아니|말고|빼|없|안\s?[넣달붙])/;
+/* 「세척하고 덮개는 안 해도 되죠?」는 세척만 한다는 말로도, 둘 다 안 한다는 말로도 읽힌다 */
+const MURKY = /(?<![\d개장벌명권병]\s?)하고\s\S{1,8}?(?:\s\S{1,8}?)?[은는도]?\s?안\s?(?:해|하셔|넣어|넣으셔|달아|붙여)도\s?(?:되|돼|괜)/;
+const DOING = /(?:세척|청소|조율|설치|포장|인쇄|제거|수리|수선|교체|촬영|보정|시공|제작|산책|관리|코팅|각인|세탁|철거|운반|이사|돌봄|출장)$/, dropped = (rest, word) => DROPPED.test(rest) || BOTH.test(rest) || (AND.test(rest) && !DOING.test(word));
 function hearing(table, said) {
-  const text = plainly(said.text), spots = new Map();
+  const text = said.text.toLowerCase(), spots = new Map(), apart = w => [...w].map(esc).join('\\s?');
+  // 「채움」은 「채우면」으로도 찾는다
+  const stem = w => { const code = w.charCodeAt(w.length - 1) - 0xac00; return code >= 0 && code < 11172 && code % 28 === 16 ? `${w.slice(0, -1)}${String.fromCharCode(0xac00 + code - 16)}` : ''; };
   const find = w => {
-    if (!spots.has(w)) spots.set(w, [...text.matchAll(new RegExp([...w].map(esc).join('\\s?'), 'g'))].map(m => ({ at: m.index, end: m.index + m[0].length })).filter(s => !/^[가-힣]{0,2}\s?(?:말고(?!도)|아니고|빼고|없이|안\s?(?:해|하|넣))/.test(text.slice(s.end))));
-    return spots.get(w);
+    if (!spots.has(w)) {
+      const like = SPELLED_AS.find(([a]) => w.includes(a)), re = like ? w.split(like[0]).map(apart).join(`(?:${apart(like[0])}|${like[1]})`) : stem(w) ? `(?:${apart(w)}|${apart(stem(w))})` : apart(w);
+      spots.set(w, [...text.matchAll(new RegExp(re, 'g'))].map(m => ({ at: m.index, end: m.index + m[0].length, lost: dropped(text.slice(m.index + m[0].length), w) })));
+    }
+    return spots.get(w).filter(s => !s.lost);
   };
+  // 마지막에 물린 이름은 사려는 것이 아니다
+  const told = w => find(w).length > 0 && !spots.get(w).at(-1).lost, gone = w => { find(w); return !!spots.get(w).at(-1)?.lost; };
+  const like = w => told(w) || (w.length > 3 && told(w.slice(0, 2))) || ALIKE.some(re => re.test(w) && [...text.matchAll(new RegExp(re.source, 'g'))].some(m => !dropped(text.slice(m.index + m[0].length), m[0]))) || CHOICES.some(([words, heard]) => new RegExp(words.source, 'i').test(w) && heard.test(text));
   const names = new Map(table.lines.map(x => [x.n, nameWords(x.text).filter(w => find(w).length)]));
   // 수마다 바로 앞에서 가장 가까운 이름을 가진 줄들. 「걸개 두 개랑 이름표 300장」의 300은 이름표의 수다
-  const owners = said.things.map(x => {
-    const near = table.lines.flatMap(l => names.get(l.n).flatMap(w => find(w).filter(s => s.end <= x.at && x.at - s.end <= 30).map(s => ({ n: l.n, end: s.end })))), end = Math.max(0, ...near.map(s => s.end));
-    return { ...x, of: new Set(near.filter(s => s.end === end).map(s => s.n)) };
+  const joined = new RegExp(`${TOGETHER}\\s*$`), owners = said.things.map(x => {
+    // 「거실 하나, 안방 하나 이렇게 두 개」의 둘은 모아 말한 수라 어느 이름의 것도 아니다
+    const near = joined.test(x.before) ? [] : table.lines.flatMap(l => names.get(l.n).flatMap(w => find(w).filter(s => s.end <= x.at && x.at - s.end <= 30).map(s => ({ n: l.n, end: s.end })))), end = Math.max(0, ...near.map(s => s.end));
+    return { ...x, gap: text.slice(end, x.at), of: new Set(near.filter(s => s.end === end).map(s => s.n)) };
   });
-  return { counts: n => owners.filter(x => x.of.has(n)) };
+  // 낱말 바로 뒤에서 그것을 센 수. 「다락 두 군데」의 2. 「유리 화분 두 개」의 둘은 유리가 아니라 화분을 센 것이다
+  const after = w => find(w).flatMap(s => said.things.filter(x => x.at >= s.end && /^[가-힣]{0,2}\s*$/.test(text.slice(s.end, x.at))).slice(0, 1).map(x => x.n));
+  return { counts: n => owners.filter(x => x.of.has(n)), strays: n => owners.some(x => x.of.size && !x.of.has(n)), told, gone, like, after };
 }
+/* 이름에 적힌 수를 그 단위째로 말했는지. 「1호」, 「2단」, 「4way」, 「70평 이상 평당」의 평 */
+const NUMBERED = /(\d+(?:\.\d+)?)\s?([가-힣]{1,2}|[a-z]+|%)/gi;
+function numbered(line, x, count, said) {
+  const units = t => [...digits(outside(t)).toLowerCase().matchAll(NUMBERED)].map(m => [m[1], (SAME_UNIT.find(u => u.includes(m[2])) || [m[2]]).map(esc).join('|')]), theirs = units(x.text).map(String), text = said.text.toLowerCase();
+  const own = units(line.text).filter(u => !theirs.includes(String(u))), per = /([가-힣]{1,2})\s?(?:당|마다)(?![가-힣])/.exec(line.text)?.[1];
+  return own.some(([n, unit]) => new RegExp(`(?<![\\d.])${esc(n)}\\s?(?:${unit})`).test(text)) || (theirs.some(u => !units(line.text).map(String).includes(u)) && !units(x.text).every(([n, unit]) => new RegExp(`(?<![\\d.])${esc(n)}\\s?(?:${unit})`).test(text))) || (count > 1 && !!per && new RegExp(`(?<![\\d.])${count}\\s?${per}`).test(text));
+}
+/* 손님이 말한 이름이 다른 줄을 가리키는지. 「라떼 두 잔」인데 아메리카노를 고르면 값이 다른 라떼 줄에만 있는 말을 손님이 한 것이다. 「디카페인 아메리카노」와 「아메리카노」처럼 한쪽이 다른 쪽을 품은 이름은 거꾸로도 본다.
+   함께 고른 줄과 규칙, 위의 제목에 있는 말은 빼고 본다 */
+function mistaken(line, count, { table, lines, picked, said, heard }) {
+  // 「떡케이크」는 「케이크」보다 또렷한 이름이다
+  const has = (words, w) => words.some(m => m.includes(w)), mine = nameWords(line.text), used = plainly(flat([head(table, line.n), ...table.lines.filter(x => x.n !== line.n && lines.has(x.n)).map(x => x.text), ...picked.map(r => r.words)].join(' ')));
+  return table.lines.some(x => {
+    if (lines.has(x.n) || x.won === line.won) return false;
+    // 「꿀 유자차 두 잔」인데 「유자차」를 고르면, 손님이 한 말은 처음부터 끝까지 긴 이름의 것이다
+    const whole = flat(bare(x.text)), part = flat(bare(line.text)), left = part.length > 1 && whole !== part && whole.includes(part) ? flat(said.text).split(whole) : [];
+    if (left.length > 1 && !left.some(s => s.includes(part))) return true;
+    const theirs = nameWords(x.text), other = theirs.filter(w => !has(mine, w)), own = mine.filter(w => !has(theirs, w));
+    if (own.some(heard.like) || numbered(line, x, count, said)) return false;
+    return other.some(w => heard.told(w) && !used.includes(w)) || (own.length > 0 && !other.length && theirs.length > 0 && theirs.every(heard.told));
+  });
+}
+const STAY = /(?<![\d.~-])1\s?(박|일(?!반|단|체|시)|개월|달|주(?!년|문|차)|회|번|평(?!일)|곡|컷|시간)(?![가-힣]*(?:이상|이하|이내|까지))/;
+/* 손님이 그 단위로 말한 수. 「3일」은 「3일 동안」, 「3일 빌릴게요」라고 했을 때만 기간이다. 「두 번째」, 「세 시간 뒤」는 아니다 */
+const staysIn = (text, unit) => {
+  const like = { 일: '일(?=\\s?(?:간|동안|대여|빌|렌탈|쓸|사용|치|정도))', 회: '(?:회|번(?![째호지]))', 번: '(?:회|번(?![째호지]))', 달: '(?:달|개월)', 개월: '(?:달|개월)', 주: '주(?=\\s?(?:간|동안|정도|치|만))', 평: '평(?!일)', 박: '박(?!스)' }[unit] || unit;
+  return unit === '시간' ? minutesIn(text).map(m => m.n / 60).filter(n => Number.isInteger(n)) : [...text.matchAll(new RegExp(`(?<![\\d./월-]|월\\s)(\\d+)\\s?${like}`, 'g'))].map(m => Number(m[1]));
+};
+/* 물건이 아니라 일에 붙는 돈을 값 줄로 적은 것. 손님이 그 말을 했을 때만 함께 고른다 */
+const SERVICE = /출장|배송|택배|배달|퀵|운송|수거|폐기|보증금|예약금|계약금|수수료|대관|주차|(?:디자인|시안|편집|설치|철거)\s?비/;
 /* 고른 줄을 다른 줄과 가르는 수(1호와 2호, 200장과 400장, 2구와 3구)는 손님 글에도 있어야 한다. 없으면 AI가 짐작한 것이다 */
-function unsure(line, count, { table, lines, rows, said, heard, picked: rules, text }) {
+function unsure(line, count, all) {
+  const { table, lines, rows, said, heard, picked: rules, text } = all;
   if (line.won == null) return `「${short(line.text)}」은 값표에 값이 하나로 적혀 있지 않습니다.`;
   if (line.from) return `「${short(line.text)}」은 「부터」로 적힌 값이라 사장님이 정해 주셔야 합니다.`;
   const others = table.lines.filter(x => x.n !== line.n), me = flat(line.text), inner = s => [...s.matchAll(/\(([^()]*)\)/g)].map(m => flat(m[1])), ho = Number(HO.exec(bare(line.text))?.[1] || 0), small = /미니|도시락/.exec(line.text)?.[0] || '';
-  if (others.some(x => Number(HO.exec(bare(x.text))?.[1] || ho) !== ho) && (ho ? !said.ho.has(ho) : small && said.sizes.length)) {
+  if (others.some(x => Number(HO.exec(bare(x.text))?.[1] || ho) !== ho) && (ho ? !said.ho.has(ho) : small && said.sizes.length && !heard.told(small))) {
     // 「1호(7인치)」처럼 표의 어느 줄이든 그 크기를 함께 적어 두었으면 센치나 인원으로 찾아도 된다
     const same = ho ? new RegExp(`(?<!\\d)${ho}\\s*호`) : new RegExp(small), rows = [...table.lines.map(x => x.text), ...table.rules.map(x => x.words)].filter(t => same.test(t));
     if (!rows.some(t => said.sizes.some(([a, b]) => [...t.matchAll(SIZE)].some(m => Number(m[1]) <= b && Number(m[2] || m[1]) >= a)))) return '손님이 말한 크기가 값표의 어느 크기인지 적혀 있지 않습니다.';
@@ -541,6 +692,10 @@ function unsure(line, count, { table, lines, rows, said, heard, picked: rules, t
   // 「큰 방 23,000원」과 「넓은 자리(큰 방) 21,000원」처럼 같은 이름의 값이 둘이면 어느 쪽인지 정할 수 없다
   if (others.some(x => x.won !== line.won && (flat(x.text) === me || inner(x.text).includes(me) || inner(line.text).includes(flat(x.text))))) return `「${short(line.text)}」의 값이 값표에 두 가지로 적혀 있습니다.`;
   if (!letters(line.text, count, said)) return `「${short(line.text)}」은 손님이 글자 수를 말하지 않아 몇 글자인지 확인이 필요합니다.`;
+  if (mistaken(line, count, all)) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
+  // 「유리 세척하고 덮개 세척은 빼 주세요」의 세척은 두 줄에 다 있는 말이라 덮개를 청한 근거가 아니다
+  const words = nameWords(line.text), core = nameWords(bare(line.text)), alone = core.filter(w => !rows.some(x => x.text !== line.text && nameWords(x.text).includes(w))), names = alone.length ? alone : core;
+  if ((names.length > 0 && names.filter(heard.gone).length * 2 >= names.length && !(alone.length ? alone : words).some(heard.told)) || (lines.size > 1 && SERVICE.test(line.text) && !words.some(heard.like))) return `손님이 「${short(line.text)}」을 청했는지 손님 글에서 확인하지 못했습니다.`;
   for (const x of others) if (x.won !== line.won && frame(x.text) === frame(line.text)) {
     // 갈리는 말마다 손님이 이 줄을 말했는지(1), 저 줄을 말했는지(-1), 아무 말이 없는지(0) 본다
     const heardAs = CHOICES.flatMap(([words, heard]) => {
@@ -550,31 +705,59 @@ function unsure(line, count, { table, lines, rows, said, heard, picked: rules, t
     });
     if (heardAs.length && (heardAs.includes(-1) || !heardAs.includes(1))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
   }
-  if (line.min || line.max) {
+  // 「이름표 (최소 200매) 17,000원」은 200매 한 묶음의 값이다. 손님이 그 수나 그 몇 배를 말했어야 한다
+  const bundle = line.min > 1 && count < line.min && /최소/.test(line.text) && !PER.test(line.text);
+  if (bundle && !said.has(line.min) && !said.has(line.min * count)) return `「${short(line.text)}」 값은 손님이 말한 수량에 맞지 않습니다.`;
+  if (!bundle && (line.min || line.max)) {
     const most = count > 1 ? count : said.most || count;
     if (most < (line.min || 0) || most > (line.max || Infinity)) return `「${short(line.text)}」 값은 손님이 말한 수량에 맞지 않습니다.`;
   }
   const mine = numbers(outside(line.text)), twins = others.filter(x => !x.min && !x.max && shape(x.text) === shape(line.text)).map(x => numbers(outside(x.text)));
-  const apart = ho ? [] : mine.filter((n, i) => twins.some(t => t[i] !== n)), lots = [...outside(table.rows[line.n - 1].split(' = ')[0]).matchAll(LOTS)].map(m => number(m[1])).filter(n => n > 1);
-  for (const n of new Set([...apart, ...lots])) if (!said.has(n) && !rules.some(r => said.has(n + r.times * (r.step || 1)))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
+  // 「40장 (장당)」의 40은 그만큼 살 때의 한 장 값이라 묶음에 든 수가 아니고, 「100장당」은 100장이 한 묶음이다
+  const typedRow = inDigits(table.rows[line.n - 1].split(' = ')[0]), per = sameUnit(/(?<!\d\s?)([가-힣]{1,2})\s?당(?![가-힣])/.exec(typedRow)?.[1]), apart = ho ? [] : mine.filter((n, i) => twins.some(t => t[i] !== n));
+  const least = [...outside(typedRow).matchAll(LOTS)].filter(m => sameUnit(m[2]) === per).map(m => number(m[1]));
+  if (least.length && count < Math.min(...least)) return `「${short(line.text)}」 값은 손님이 말한 수량에 맞지 않습니다.`;
+  const lots = [...[...outside(typedRow).matchAll(LOTS)].filter(m => sameUnit(m[2]) !== per), ...typedRow.matchAll(new RegExp(`(\\d[\\d,]*)\\s?${LOT}\\s?당(?!일)`, 'g'))].map(m => number(m[1])).filter(n => n > 1);
+  // 「1500매」 줄을 둘 고르고 손님이 「삼천 장」이라고 했거나, 「90mm」를 「9센치」라고 했으면 말한 것이다
+  const long = new Set(lengths(said.text).map(([, mm]) => mm)), spoken = n => said.has(n) || (lots.includes(n) && said.has(n * count)) || lengths(line.text).some(([k, mm]) => k === n && long.has(mm)) || rules.some(r => [1, count].some(k => said.has(n + r.times * (r.step || 1) / k)));
+  for (const n of new Set([...apart, ...lots])) if (!spoken(n)) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
   // 「이름표 (최소 300매)」, 「1세트(9개)」, 「(70벌 이내 묶음)」처럼 괄호에 적힌 것도 한 개에 든 수다. 「(1~40장)」은 장당 값의 구간이라 아니다
-  const packs = [...lots, ...inner(table.rows[line.n - 1]).flatMap(s => [...(/묶음|일괄/.test(s) ? s : s.replace(RANGES, ' ')).matchAll(LOTS)].map(m => number(m[1]))).filter(n => n > 1)];
+  const packs = [...lots, ...inner(inDigits(table.rows[line.n - 1])).flatMap(s => [...(/묶음|일괄/.test(s) ? s : s.replace(RANGES, ' ')).matchAll(LOTS)].map(m => number(m[1]))).filter(n => n > 1)];
+  // 「도장 15,000원 (2개 28,000원)」에서 도장 둘은 묶음 값이다
+  if (!EACH_OF.test(said.text) && others.some(x => x.won !== line.won * count && nakedOf(x.text) === nakedOf(line.text) && [...inDigits(x.text).matchAll(LOTS)].some(m => number(m[1]) === count * (lots[0] || 1)) && !(x.min && count < x.min))) return `「${short(line.text)}」을 ${count}개 묶은 값이 따로 있는지 확인해 주세요.`;
+  // 「펜션 1박」, 「하루」, 「1회」처럼 한 번의 길이로 파는 줄은 손님이 그 단위로 말한 수가 곧 개수다. 넘는 만큼을 따로 받는 돈을 골랐으면 그 돈으로 셈한다
+  const stay = STAY.exec(inDigits(line.text)), stays = stay && !rules.some(r => r.past || MORE_ONE.test(r.words) || lap(r.words)) ? staysIn(said.text, stay[1]) : [];
+  if (stays.length) {
+    const right = stays.includes(count) || stays.reduce((a, b) => a + b, 0) === count || stays.some(k => said.things.some(x => x.n * k === count));
+    if (!right) return '손님 글에서 개수를 확인하지 못했습니다.';
+    if (count > 1) return '';
+  }
   // 「연습실 1시간」을 세 시간 쓰면 세 번 산 것이다. 시간을 늘리는 돈이 따로 적혀 있으면 그 돈으로 셈한다
   const span = count > 1 ? minutesIn(line.text) : [];
   if (span.length === 1 && !table.rules.some(r => ADDS.includes(r.effect) && lap(r.words)) && said.minutes.some(m => m === span[0].n * count)) return '';
   if (lap(line.text)) return overtime(line.text, count, { table, rows: rows.filter(x => x.text !== line.text), said }) ? '' : `「${short(line.text)}」을 몇 번 더하는지 손님 글에서 확인하지 못했습니다.`;
   // 이름 바로 뒤에 말한 수가 있으면 그 수만 근거다. 옷과 인쇄처럼 같은 수로 함께 사는 것과 「세미 2」처럼 이름에 든 수는 보지 않는다
-  const named = x => new RegExp(`(?<![\\d.,])${x.n}\\s?${x.unit}`).test(digits(line.text).replace(/매(?!장)/g, '장')), own = heard.counts(line.n).filter(x => !named(x) && (!PERSON.test(x.unit) || BY_HEAD.test(line.text)));
+  const named = x => new RegExp(`(?<![\\d.,])${x.n}\\s?${x.unit}`).test(digits(line.text).replace(/매(?!장)/g, '장')), own = heard.counts(line.n).filter(x => !named(x) && !SIZED_AS.test(x.after) && (!PERSON.test(x.unit) || BY_HEAD.test(line.text) || lesson(line.text)));
   // 「라떼 세 잔」인데 라떼를 하나만 골랐는지도 본다. 「케이크 두 개요, 1호랑 2호로」의 둘은 두 줄이 함께 가진 수라 보지 않는다
-  const only = own.length > 0 && !packs.length && !rules.some(r => r.past || MORE_ONE.test(r.words)) && own.every(x => x.n > 1 && SOLD_BY.test(x.unit) && ![...lines.keys()].some(n => n !== line.n && x.of.has(n)));
+  // 「라떼 둘이요」, 「김밥 세 줄」처럼 세는 말이 없거나 드문 것은 이름 바로 뒤에 온 것만 본다
+  const next = x => /^[은는을를이가도만로]?\s*$/.test(x.gap), heads1 = PER_HEAD.test(line.text) || lesson(line.text), sold = x => SOLD_BY.test(x.unit) || (PERSON.test(x.unit) && heads1) || (next(x) && (/^(?:줄|알|구|단|쌍|통|롤|짝)$/.test(x.unit) || (!x.unit && /^(?:이?[요고]|이에|입니다|이랑|랑|하고|[\s,.!?~]|$)/.test(x.after))));
+  const only = own.length > 0 && !packs.length && !rules.some(r => r.past || MORE_ONE.test(r.words)) && own.every(x => x.n > 1 && sold(x) && ![...lines.keys()].some(n => n !== line.n && x.of.has(n)));
   // 「네 명이요. 화분 하나씩」처럼 말했으면 사람 수도 함께 본다
   const heads = EACH_OF.test(said.text) ? said.things.filter(x => PERSON.test(x.unit) && !own.includes(x)) : [];
-  if (count > 1 ? own.length && !BY_AREA.test(line.text) && !rows.some(x => x.count === count && x.text !== line.text) && !mix([...own, ...heads]).has(count) : only) return '손님 글에서 개수를 확인하지 못했습니다.';
+  // 「작은 그림 2개, 큰 그림 2개, 모두 4개」의 넷은 모아 말한 수다. 다른 줄의 이름 뒤에 센 수가 섞여 있으면 그 줄의 것일 수 있어 믿지 않는다
+  // 「3500매」 줄을 둘 고르고 「엽서 7천 장」이라고 했으면 말한 것이다
+  const sum = mix([...own, ...heads]), told = sum.has(count) || packs.some(k => sum.has(count * k));
+  if (count > 1 ? own.length && !BY_AREA.test(line.text) && !rows.some(x => x.count === count && x.text !== line.text) && !told && !(said.summed.includes(count) && !heard.strays(line.n)) : only) return '손님 글에서 개수를 확인하지 못했습니다.';
   // 「이름표 (최소 300매) 19,000원」은 한 장 값인지 300장 값인지 적혀 있지 않다. 한 장 값이면 가장 적게 사도 큰돈이 되는 줄만 여쭌다
-  if (count > 1 && line.min > 1 && /최소/.test(line.text) && !PER.test(line.text) && line.won * line.min >= 500000) return `「${short(line.text)}」이 하나 값인지 묶음 값인지 값표에 적혀 있지 않습니다.`;
+  if (count > 1 && count >= line.min && line.min > 1 && /최소/.test(line.text) && !PER.test(line.text) && line.won * line.min >= 500000) return `「${short(line.text)}」이 하나 값인지 묶음 값인지 값표에 적혀 있지 않습니다.`;
   // 「넘는 넓이 ㎡당」처럼 넘은 만큼을 세는 줄은 넘은 수를 바로 말했거나, 가로와 세로를 곱한 넓이에서 1을 뺀 만큼이어야 한다
-  return (/(?:넘는|초과).{0,8}(?:당|마다)/.test(line.text) ? said.area(count) || said.area(count + 1) : count === 1 || said.bought(count, `${line.text} ${head(table, line.n)}`, packs)) ? '' : '손님 글에서 개수를 확인하지 못했습니다.';
+  // 현수막 두 장이면 넘는 넓이도 두 번이고, 두 가지 옷에 모두 찍는 인쇄는 두 옷의 수를 더한 만큼이다
+  const rest = rows.filter(x => x.text !== line.text).map(x => x.count), joint = rest.length > 1 && rest.reduce((a, b) => a + b, 0) === count;
+  const past = n => said.area(n) || said.area(n + 1), over = past(count) || rest.some(c => c > 1 && count % c === 0 && past(count / c));
+  return (/(?:넘는|초과).{0,8}(?:당|마다)/.test(line.text) ? over : count === 1 || joint || said.bought(count, `${line.text} ${head(table, line.n)}`, packs)) ? '' : '손님 글에서 개수를 확인하지 못했습니다.';
 }
+/* 「300장짜리」, 「두 개씩 든 것」의 수는 한 개에 든 수다 */
+const SIZED_AS = new RegExp(`^\\s?${COUNTER}\\s?(?:씩\\s?)?(?:짜리|든|들어|들은|담긴|담은|묶음|입(?![니금]))`);
 /* 「2호는 금색 리본으로」, 「한 개만 카드」, 「그 화분만」, 「카드 하나」처럼 여럿 가운데 하나를 짚어 청했는지. 그러면 한 번인지 개수마다인지 적혀 있지 않은 추가금도 값이 하나다 */
 function onlyOne(rule, rows, said) {
   if (/도\s?요|똑같|마찬가지|동일/.test(said.text)) return false;
@@ -582,7 +765,7 @@ function onlyOne(rule, rows, said) {
   const point = new RegExp([`(?<!\\d)1(?:\\s?${COUNTER})?${ends}`, '(?<![가-힣])[그이]\\s?[가-힣]{1,5}만\\s', ...names.map(w => `${esc(w)}[가-힣]{0,4}${ends}`)].join('|'));
   return gist(rule).map(w => w.replace(/(?<=..)이?면$/, '')).some(w => [...said.text.matchAll(new RegExp(esc(w), 'g'))].some(m => point.test(said.text.slice(Math.max(0, m.index - 30), m.index).split(/[\n.!?]/).at(-1)) || /^[가-힣]{0,3}\s?1(?!\d)/.test(said.text.slice(m.index + w.length))));
 }
-const SAME_UNIT = [['번', '회'], ['장', '매'], ['쪽', '페이지'], ['명', '인', '사람'], ['마리', '견', '묘']];
+
 /* 「1마리 추가 3,000원」은 기준을 넘는 마리마다다. 기준은 규칙(「2인 기준」)이나 고른 줄(「2마리 기준」, 「4인」)에 적힌 수고, 없으면 고른 물건의 수다 */
 const MORE_ONE = /(?<!\d)1\s?([가-힣]{1,2})\s*추가/;
 function bases(r, rows, units) {
@@ -599,26 +782,61 @@ function overtime(words, times, { table, rows, said }) {
   const more = /추가|연장|초과|이후|넘|더/.test(unmoney(words).replace(/더함\s*$/, '')), from = base.length ? base : more ? table.rows.flatMap(x => minutesIn(x)).map(m => m.n) : [0];
   return said.minutes.some(m => from.some(b => m > b && Math.ceil((m - b) / each) === times)) || said.longer.some(m => m === each * times);
 }
+/* 손님이 청한 적이 없는 돈인지. 「리본은 빼 주세요」처럼 물린 것도 청하지 않은 것이다. 배송비, 문턱, 넘는 시간과 인원, 층은 다른 자리에서 본다.
+   날과 때에 붙는 돈은 손님이 그날이나 때를 말했는지 본다. 「공휴일」은 해마다 날이 달라 말로 한 것만 믿는다 */
+const HOLIDAY = '공휴일|휴일|명절|연휴|설날?|추석|신정|구정|삼일절|어린이날|석가|현충일|광복절|개천절|한글날|크리스마스|성탄', WEEKEND = '주말|토욜|일욜|토요|일요|[(（][토일][)）]';
+const DAY_PAID = [
+  [/주말/, new RegExp(WEEKEND)], [/공휴일|명절|연휴/, new RegExp(HOLIDAY)], [/휴일/, new RegExp(`${HOLIDAY}|${WEEKEND}`)], [/당일|급행|긴급|급하/, /당일|오늘|급|빨리|빠르|빠른|바로|지금|내일|낼|얼른|서둘|최대한/],
+  [/야간|심야|새벽|이른\s*아침/, /야간|심야|밤|새벽|저녁|아침|자정|\d\s*시(?!간)/], [/성수기/, /성수기|\d\s*[월\/]|휴가|방학|여름|겨울|이번|다음/],
+];
+const PLAIN_ADD = /^(?:더|할인|할증|추가|적용|경우|바꾸면|하면|옵션|고객|원하|필요|마다|결제|구매|주문|이용)/;
+function unasked(r, { rows, said, heard, text, date }) {
+  if (r.fee || r.min || r.max || 'under' in r || 'over' in r || r.past || lap(r.words) || SHIP.test(r.words) || MORE_ONE.test(r.words) || /층|계단|사다리|엘리베이터|엘베|승강기|주차/.test(r.words)) return false;
+  const when = DAY_PAID.find(([day]) => day.test(r.words));
+  if (when) return !(when[1].test(text) || (/주말|(?<!공)휴일/.test(r.words) && date && [0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay())));
+  // 「9시 30분 전에 찾으면」은 시각을, 「6m보다 길면」은 길이를, 「수정본 장당」은 「두 장 더」를 말했으면 청한 것이다. 「중간 크기 +1,000」은 크기를 말했으면 된다
+  const plain = unmoney(r.words), per = PER.exec(plain)?.[0].replace(/\s*(?:마다|당|씩).*$/, '').replace(/^\d+\s?/, ''), unit = per && (SAME_UNIT.find(u => u.includes(per)) || [per]).map(esc).join('|');
+  if (/\d\s*:\s*\d\d|\d\s*시(?!간)/.test(plain) && /\d\s*(?:시(?!간)|:\s*\d\d)/.test(said.text)) return false;
+  if (MEASURES.some(([u, near]) => near?.test(plain) && new RegExp(`\\d\\s?(?:${u})|(?:가로|세로)[가-힣]{0,2}\\s?\\d`, 'i').test(said.text))) return false;
+  if (unit && new RegExp(`\\d\\s?(?:${unit})[가-힣]{0,2}\\s?(?:더(?![가-힣])|추가)|(?:더|추가)[가-힣]{0,2}\\s?\\d+\\s?(?:${unit})`).test(said.text)) return false;
+  if (CHOICES.some(([words, spoken]) => new RegExp(words.source, 'i').test(plain) && spoken.test(text))) return false;
+  const mine = rows.flatMap(x => nameWords(x.text)), words = nameWords(plain.replace(PER, ' ').replace(/\d+(?:\.\d+)?\s*(?:%|퍼센트|프로)/g, ' ')).filter(w => !PLAIN_ADD.test(w)), fresh = words.filter(w => !mine.some(m => m.includes(w)));
+  // 「샷 추가」, 「띠 추가」처럼 한 글자로만 적은 것도 그 말이 있어야 한다
+  // 「이름 자수 없이요」는 이름이라는 말이 있어도 자수를 물린 것이다. 「띠/리본」처럼 여럿을 묶어 적은 돈은 하나만 물렸을 수 있다
+  if (fresh.length && fresh.filter(heard.gone).length * 2 >= fresh.length && !/[/,·]|또는|이나/.test(plain)) return true;
+  const tiny = fresh.length ? [] : plain.replace(PER, ' ').split(/[^가-힣]+/).filter(w => w.length === 1 && !/[더시장개원]/.test(w));
+  return fresh.length > 0 ? !fresh.some(w => heard.like(w) || (w.length > 3 && heard.told(w.slice(-2)))) : tiny.length > 0 && !tiny.some(heard.told);
+}
+/* 물건 하나하나를 바꾸는 말. 뒤는 물건이 아니라 물건에 더하는 줄을 가르는 말이다 */
+const ALTERS = /맛|모양|시트|크림|필링|설기|토핑|샷|사이즈|크기|원단|재질|용지|종이|코팅|상자|박스/, ADDON = /맛|모양|시트|필링|토핑|추가|옵션|변경/;
 /* 고른 규칙을 그 횟수만큼 더해도 되는지. 막을 까닭이 없으면 빈 글이다 */
-function unsureRule(r, { table, rows, counts, units, sums, said }) {
-  const name = `「${short(r.words)}」`, step = r.step || 1, lost = `${name}을 몇 번 더하는지 손님 글에서 확인하지 못했습니다.`;
+function unsureRule(r, all) {
+  const { table, rows, counts, units, sums, said, heard } = all, name = `「${short(r.words)}」`, step = r.step || 1, lost = `${name}을 몇 번 더하는지 손님 글에서 확인하지 못했습니다.`;
   if (!ADDS.includes(r.effect)) return r.effect === TIER && r.min && units < r.min && said.most < r.min ? `${name}에 맞지 않는 수량입니다.` : '';
   if (r.amount == null) return `${name}은 값표에 금액이 하나로 적혀 있지 않습니다.`;
+  if (unasked(r, all)) return `손님이 ${name}을 청했는지 손님 글에서 확인하지 못했습니다.`;
   // 「20장 이상 장당 1,000원 할인」은 그만큼 살 때만 깎는다
   if ((r.min || r.max) && !fits(r, [units, ...counts, said.most])) return `${name}에 맞지 않는 수량입니다.`;
   if (r.effect === PLUS || r.effect === MINUS) return '';
-  if (r.effect === ONCE ? r.times !== 1 : r.loose && (r.times > 1 || (units > 1 && !onlyOne(r, rows, said)))) return `${name}을 몇 번 더하는지 값표에 적혀 있지 않습니다.`;
+  // 「카드 세 장」, 「다락 두 군데」처럼 붙이는 것을 바로 세어 말했으면 그만큼이다. 「(작은 판 1개)」처럼 적힌 돈은 판을 센다. 맛이나 모양처럼 물건 하나하나를 바꾸는 돈은 산 것마다 더한다
+  const single = /([가-힣]{1,6})\s?1\s?(?:개|장|색|도|판)\s*\)/.exec(r.words)?.[1], counted = [...gist(r).filter(w => !PLAIN_ADD.test(w) && !rows.some(x => x.text.includes(w))), ...(single ? [single] : [])].flatMap(heard.after).includes(r.times) || new RegExp(`추가[가-힣]{0,2}\\s?${r.times}\\s?(?:번|회)`).test(said.text);
+  // 「케이크 하나 + 딸기 맛 하나」에서 물건은 케이크 하나다
+  const real = rows.filter(x => !ADDON.test(x.text)), things = (real.length ? real : rows).reduce((a, x) => a + x.count, 0), alter = r.times === things && ALTERS.test(r.words);
+  if (r.effect === ONCE ? r.times !== 1 : r.loose && !counted && !alter && (r.times > 1 || (things > 1 && !onlyOne(r, rows, said)))) return `${name}을 몇 번 더하는지 값표에 적혀 있지 않습니다.`;
   // 「트임 +4,000원」처럼 무엇마다인지 적지 않은 돈은 고른 물건의 수보다 여러 번 더할 수 없다. 「1마리 추가 +3,000원」은 넘는 마리마다다
-  if (r.effect === EACH && r.times > units && !PER.test(r.words) && !MORE_ONE.test(r.words)) return `${name}을 몇 번 더하는지 값표에 적혀 있지 않습니다.`;
+  if (r.effect === EACH && r.times > units && !counted && !PER.test(r.words) && !MORE_ONE.test(r.words)) return `${name}을 몇 번 더하는지 값표에 적혀 있지 않습니다.`;
   if (lap(r.words)) return overtime(r.words, r.times, { table, rows, said }) ? '' : lost;
   // 「2번을 넘으면 1번마다」는 손님이 말한 수에서 기준을 뺀 만큼이거나, 「두 번 더」처럼 넘는 만큼을 바로 말한 것이어야 한다
   const over = r.past || /^(?:인|명|마리|견|묘|시간|박|평|층)$/.test(MORE_ONE.exec(r.words)?.[1] || '') ? bases(r, rows, units) : [], more = new RegExp(`(?<!\\d)${r.times * step}\\s?[가-힣]{0,3}\\s*(?:더|추가|초과)|(?:더|추가)[가-힣]{0,2}\\s*${r.times * step}(?!\\d)`);
   if (over.length) return said.all.some(n => over.some(b => n > b && Math.ceil((n - b) / step) === r.times)) || more.test(said.text) ? '' : lost;
+  // 「1~4개당 6,000원」은 세 개면 한 번, 다섯 개면 두 번이다
+  const band = new RegExp(`\\d+\\s*[~-]\\s*(\\d+)\\s?${LOT}\\s?(?:당|마다)`).exec(r.words);
+  if (band) return [...said.all, units].some(n => Math.ceil(n / Number(band[1])) === r.times) ? '' : lost;
   // 「카드 1개당」인데 화분 세 개에 한 번만 더했으면 하나에만 청했다는 말이 있어야 한다
-  if (r.effect === EACH && r.times === 1 && Math.max(...counts) > 1 && !NOT_PIECE.test(r.words) && !onlyOne(r, rows, said)) return `${name}을 몇 개에 더하는지 손님 글에서 확인하지 못했습니다.`;
+  if (r.effect === EACH && r.times === 1 && Math.max(...counts) > 1 && !counted && !NOT_PIECE.test(r.words) && !onlyOne(r, rows, said)) return `${name}을 몇 개에 더하는지 손님 글에서 확인하지 못했습니다.`;
   if (!letters(r.words, r.times, said)) return lost;
-  // 「2쪽마다」 4번은 손님이 8쪽을 더하거나, 24쪽짜리를 32쪽으로 말한 것이다
-  const grown = rows.some(x => numbers(x.text).some(b => said.has(b + r.times * step)));
+  // 「2쪽마다」 4번은 손님이 8쪽을 더하거나, 24쪽짜리를 32쪽으로 말한 것이다. 둘을 사면 넘는 만큼도 두 번이다. 「소개 한 분마다」는 소개한 사람의 수다
+  const grown = rows.some(x => numbers(x.text).some(b => said.has(b + r.times * step) || said.has(b + r.times * step / x.count))) || counted || (/소개|추천/.test(r.words) && said.counted('(?:명|분|사람)').includes(r.times));
   return grown || (step > 1 ? said.has(r.times * step) : r.times === 1 || sums.has(r.times) || said.bought(r.times, r.words)) ? '' : lost;
 }
 /* 「커튼+이불」, 「창틀+유리」처럼 묶어 적은 값. 묶음과 그 속의 것을 함께 고르면 두 번 셈하고, 묶음 값이 있는데 속의 것을 따로따로 고르면 다른 값을 낸다. 제목에 적힌 묶음은 그 아래 값에 든다 */
@@ -643,8 +861,12 @@ function leftOut({ table, rules, rows, picked, units, sums, said }) {
   const packed = new Set([0]);
   for (const r of rows) { const k = Number(/(\d)\s?in\s?1/i.exec(r.text)?.[1]) || Math.max(1, ...sets(r.text).map(s => s.length)); for (const s of [...packed]) if (packed.size < 2000) { packed.add(s + r.count); packed.add(s + r.count * k); } }
   // 세어 말한 개수. 「모두 5개」는 고른 개수의 합으로, 「2개, 3개 더」는 말한 개수의 합으로 본다
-  const uses = new Set([...parts.flatMap(([t, c]) => [c, ...numbers(t).flatMap(n => [n, n * c])]), ...picked.flatMap(r => bases(r, rows, units).map(b => b + r.times * (r.step || 1)))]), left = said.wants.filter(n => !sums.has(n) && !uses.has(n) && !packed.has(n));
-  if (left.length && !sums.has(all(left)) && all(said.wants) !== units) return '손님이 말한 개수 가운데 셈에 넣지 못한 것이 있습니다.';
+  // 「1~3개마다」인 돈을 한 번 더했으면 두 개라고 말한 것도 셈에 든 것이다. 「한 개랑 두 개」는 셋을 고른 줄이 있으면 된다
+  const spans = picked.flatMap(r => [...r.words.matchAll(new RegExp(`(\\d+)\\s*[~-]\\s*(\\d+)\\s?${LOT}\\s?(?:당|마다)`, 'g'))].filter(m => Number(m[2]) <= 50).flatMap(m => Array.from({ length: Number(m[2]) - Number(m[1]) + 1 }, (_, i) => (Number(m[1]) + i) * r.times)));
+  const uses = new Set([...spans, ...parts.flatMap(([t, c]) => [c, ...numbers(inDigits(t)).flatMap(n => [n, n * c])]), ...picked.flatMap(r => bases(r, rows, units).map(b => b + r.times * (r.step || 1)))]);
+  // 사람 수로 파는 줄(「1인당」, 「하루 체험」)을 골랐으면 말한 사람 수도 셈에 들어야 한다
+  const wants = [...said.wants, ...(rows.some(r => PER_HEAD.test(r.text) || lesson(r.text)) ? said.counted('(?:명(?!함)|사람)(?!\\s?[이은는]?\\s?(?:정도\\s?)?(?:못|안|빠|취소|불참))').filter(n => n > 1) : [])], left = wants.filter(n => !sums.has(n) && !uses.has(n) && !packed.has(n));
+  if (left.length && !sums.has(all(left)) && all(wants) !== units && all(said.wants) !== units && !rows.some(r => r.count === said.whole)) return '손님이 말한 개수 가운데 셈에 넣지 못한 것이 있습니다.';
   // 표에 있는 호수를 말했는데 고른 줄에 없으면 빠뜨린 것이다
   const hos = xs => xs.flatMap(x => [...x.text.matchAll(/(\d+)\s*호(?!수)/g)].map(m => Number(m[1]))), dropped = hos(table.lines).find(n => said.ho.has(n) && !hos(rows).includes(n));
   if (dropped) return `손님이 말한 ${dropped}호가 셈에 들어 있지 않습니다.`;
@@ -659,13 +881,16 @@ function leftOut({ table, rules, rows, picked, units, sums, said }) {
 }
 /* 택배로 받겠다는 말과 직접 찾아간다는 말. 주소만 적어 준 것도 보내 달라는 말로 본다 */
 const PLACE = /제주|도서|산간|섬|울릉|수도권|지방|시외|서울|경기|인천|강원|충[청남북]|전[라남북]|경[상남북]|부산|대구|대전|광주|울산|세종/g;
-const SEND = /택배|배송|배달|퀵|발송|부쳐|보내\s?주/, SELF = /찾으러|가지러|찾아\s?[가갈]|픽업|방문|직접|들러|들고|수령|안\s?(?:해|하)|필요\s?없|말고|빼고|없이|착불/;
+const SEND = /택배|배송|배달|퀵|발송|부쳐|보내\s?주/, PICKUP = /찾으러|가지러|찾아\s?[가갈]|픽업|방문|직접|들러|들고|수령|착불/, SELF = new RegExp(`${PICKUP.source}|안\\s?(?:해|하)|필요\\s?없|말고|빼고|없이`);
 /* 다른 가게의 값을 이야기한 금액은 이 가게 값과 견주지 않는다. 그 값에 맞춰 달라는 말이면 견준다 */
 const ELSEWHERE = /(?:다른|딴)\s?(?:데|곳|집|가게|업체)|옆\s?(?:집|가게)|타\s?업체|(?:맡긴|맡겼던|했던|하던|샀던)\s?(?:데|곳|집)/, HAGGLE = /맞춰|깎|할인|가능|되나|될까|되죠|비슷|그\s?(?:값|가격)/;
+/* 「예산은 8만원 안쪽」은 서로 다르게 아는 값이 아니라 쓸 수 있는 돈이다. 셈한 값이 그 안이면 그대로 둔다. 「예산에 맞춰 주세요」, 「5만원으로 뭐가 좋을까요」는 값을 깎거나 골라 달라는 말이라 사장님이 정한다 */
+const PER_BUDGET = /(?:인당|1\s?인|한\s?(?:명|사람|개|분)|개당|하나)[^\d\n.!?]{0,8}$/, CHOOSE = /추천|골라|알아서|맞춰|맞추|깎|네고|할인\s?(?:해|되|가능)|뭐가\s?(?:좋|있|될)|(?:어떤|어느)\s?(?:게|거|걸|것|크기|사이즈|종류)|몇\s?(?:개|장)(?:까지|정도)?\s?(?:가능|되|할|살)/;
+const budget = (text, m) => /예산[^\d\n.!?]{0,14}(?:1\s?[인명개][^\d\n.!?]{0,3})?$/.test(text.slice(Math.max(0, m.start - 20), m.start)) || /^\s*(?:정도|쯤|안쪽|이내|안|선|내외|까지)?[가-힣\s]{0,4}예산/.test(text.slice(m.end, m.end + 16));
 function total(table, answer, raw) {
-  const text = str(raw), date = day(answer?.date), rows = [], pass = why => ({ human: true, why, won: null, rows, item: rows[0]?.text || '', date }), broken = 'AI의 답을 읽지 못했습니다.';
+  const text = str(raw), date = day(answer?.date), rows = [], pass = why => ({ human: true, why, won: null, rows, later: [], item: rows[0]?.text || '', date }), broken = 'AI의 답을 읽지 못했습니다.';
   // 개수의 근거는 AI가 본 글, 곧 연락처와 주소를 가린 글에서만 찾는다
-  const lines = new Map(), rules = new Map(), from = new Map(), seen = maskSaid(text), said = numbersIn(seen);
+  const lines = new Map(), rules = new Map(), from = new Map(), seen = maskSaid(text), said = numbersIn(seen, table);
   if (!isObj(answer)) return pass(broken);
   const line = n => table.lines.find(x => x.n === n), rule = n => table.rules.find(x => x.n === n);
   // 번호가 줄마다 하나라 값 줄과 규칙 줄을 바꿔 담아 와도 제자리로 돌린다. 설명 줄은 규칙으로 골라도 더할 돈이 없고, 물건으로 고르면 무엇인지 알 수 없다.
@@ -682,9 +907,9 @@ function total(table, answer, raw) {
   // 셈하기 전에 AI가 고른 것마다 손님 글과 값표에서 근거를 찾는다. sums는 고른 개수로 만들 수 있는 합이다
   const picked = [...rules].map(([n, times]) => ({ ...rule(n), times })).filter(r => !r.always), counts = [...lines.values()], units = counts.reduce((a, b) => a + b, 0), sums = new Set([0]);
   for (const c of counts) for (const s of [...sums]) if (sums.size < 2000) sums.add(s + c);
-  const all = { table, lines, rules, rows, picked, counts, units, sums, said, heard: hearing(table, said), text };
+  const all = { table, lines, rules, rows, picked, counts, units, sums, said, heard: hearing(table, said), text, date };
   for (const [n, count] of lines) { const why = unsure(line(n), count, all); if (why) return pass(why); }
-  const lost = doubled(all) || leftOut(all);
+  const lost = doubled(all) || leftOut(all) || (MURKY.test(said.text) ? '손님이 무엇을 빼 달라고 했는지 둘로 읽혀 확인이 필요합니다.' : '');
   if (lost) return pass(lost);
   const adds = [], rates = [];
   for (const r of picked) {
@@ -706,7 +931,10 @@ function total(table, answer, raw) {
   const missed = table.rules.find(r => ADDS.includes(r.effect) && !rules.has(r.n) && !r.always && !SHIP.test(r.words) && (gated(r) ? !idle(r) : (r.min || r.max) && fits(r, [units, said.most])));
   if (missed) return pass(`「${short(missed.words)}」에 드는지 확인해 주세요.`);
   if (picked.some((r, i) => r.fee && picked.slice(i + 1).some(x => x.fee === r.fee))) return pass('배송비나 출장비를 두 번 더하는지 확인해 주세요.');
-  const far = table.rules.find(r => r.fee && !rules.has(r.n) && (r.fee === 'trip' || (sent && !SELF.test(text))) && r.words.match(PLACE)?.some(p => text.includes(p)));
+  // 「인천은 5만원 (송도는 없음)」인데 송도면 더하지 않는 것이 맞다
+  const spared = r => (/\(((?:[가-힣]{2,6}[,\s·/]*)+?)[은는]?\s*(?:없음|제외|무료)\)/.exec(r.words.replace(/\([^()]*(?:구매|주문|이상|결제)[^()]*\)/g, ''))?.[1] || '').split(/[,\s·/]+/).some(p => p.length > 1 && text.includes(p));
+  if (picked.some(r => r.fee && spared(r))) return pass('배송비나 출장비를 더하는지 확인해 주세요.');
+  const far = table.rules.find(r => r.fee && !rules.has(r.n) && !spared(r) && (r.fee === 'trip' || (sent && !SELF.test(text))) && r.words.match(PLACE)?.some(p => text.includes(p)));
   if (far) return pass(`「${short(far.words)}」에 드는지 확인해 주세요.`);
   for (const r of adds) {
     if (idle(r)) continue;
@@ -725,23 +953,29 @@ function total(table, answer, raw) {
   // 손님이 「5만원이죠?」처럼 금액을 말했는데 고른 값에도 총액에도 없으면 서로 달리 알고 있거나 예산을 말한 것이다
   const won = sum(), known = new Set([won, goods, ...rows.flatMap(r => [Math.abs(r.won), Math.abs(r.sum)]), ...table.rules.flatMap(r => [r.under, r.over])]);
   const aside = m => ELSEWHERE.test(text.slice(Math.max(0, m.start - 30), m.start)) && !HAGGLE.test(text.slice(m.end, m.end + 40));
-  if (moneys(text).some(m => /[만원]/.test(text.slice(m.start, m.end)) && !known.has(m.won) && !aside(m))) return pass('손님이 말한 금액과 셈한 값이 다릅니다.');
+  const told = moneys(text).filter(m => /[만원]/.test(text.slice(m.start, m.end)) && !known.has(m.won) && !aside(m)), spare = told.filter(m => budget(text, m));
+  if (told.length > spare.length) return pass('손님이 말한 금액과 셈한 값이 다릅니다.');
+  // 예산을 말한 손님에게 이름을 듣지 못한 물건을 고른 것이면 예산에 맞춰 짐작한 것이다
+  if (spare.length && (CHOOSE.test(text) || [...lines.keys()].some(n => { const words = nameWords(line(n).text); return words.length && !words.some(all.heard.like) && !numbers(outside(line(n).text)).some(said.has); }))) return pass('손님이 말한 예산에 맞춰 무엇을 권할지 정해 주세요.');
+  if (spare.some(m => won > m.won * (PER_BUDGET.test(text.slice(Math.max(0, m.start - 16), m.start)) ? Math.max(...counts) : 1))) return pass('셈한 값이 손님이 말한 예산보다 큽니다.');
   const even = counts.every(c => c === counts[0]) && counts[0] <= 999 && won % counts[0] === 0;
-  return whole(won, LIMITS.won) ? { human: false, why: '', won, rows, item: rows[0].text, count: even ? counts[0] : 1, date } : pass('셈한 값이 맞지 않습니다.');
+  // 받는 방법을 말하지 않은 손님에게는 배송비를 넣지 않고, 택배로 보낼 때 더 받을 돈을 따로 알려 준다
+  const later = sent || gift || PICKUP.test(text) ? [] : ships.filter(r => !rules.has(r.n) && r.amount != null && !/착불/.test(r.words)).map(r => ({ text: r.words, won: r.amount }));
+  return whole(won, LIMITS.won) ? { human: false, why: '', won, rows, later, item: rows[0].text, count: even ? counts[0] : 1, date } : pass('셈한 값이 맞지 않습니다.');
 }
 
 /* ── 지금 화면이 받는 꼴 ── note는 문의 읽기(solio-studio-orders의 parse)가 낸 것이다. 단가에 수량을 곱하면 늘 총액이 된다.
-   날짜는 지금 규칙이 읽은 것이 먼저고 AI는 빈칸만 채운다. 시각은 규칙이 읽은 그대로 둔다. 무엇을 더했는지는 read.rows에 한 줄씩 있다 */
+   날짜는 지금 규칙이 읽은 것이 먼저고 AI는 빈칸만 채운다. 시각은 규칙이 읽은 그대로 둔다. 무엇을 더했는지는 read.rows에, 받는 방법을 말하지 않아 넣지 않은 배송비는 read.later에 한 줄씩 있다 */
 function noteWith(note, read) {
   const f = isObj(note.fields) ? note.fields : {}, more = read.rows.filter(r => !r.fee).length - 1, name = baseOf(read.item) || read.item, tail = more > 0 ? ` 외 ${more}가지` : '';
   const item = name ? name.slice(0, 48 - tail.length).trim() + tail : '', date = f.date || read.date;
   const fields = read.human ? { ...f, item: f.item || item, price: null, date } : { ...f, item, count: read.count, price: read.won / read.count, date };
-  return { ...note, fields, unread: list(note.unread).filter(k => (k !== 'count' || read.human) && (k !== 'date' || !date)), read: { human: read.human, why: read.why, won: read.won, rows: read.rows } };
+  return { ...note, fields, unread: list(note.unread).filter(k => (k !== 'count' || read.human) && (k !== 'date' || !date)), read: { human: read.human, why: read.why, won: read.won, rows: read.rows, later: read.later } };
 }
 /* 문의 하나를 읽는다. send는 본체의 회사 서버 부르기(solio-work-server의 now)다. 꺼져 있거나 몫이 다했거나 답이 오지 않으면 받은 note를 그대로 돌려주어 지금과 똑같이 움직인다 */
 async function readAsk(note, canon, { send, signal } = {}) {
   if (!isObj(note) || note.stop || note.change || !str(note.said).trim() || typeof send !== 'function') return note;
-  const said = str(note.said), table = said.length > LIMITS.said ? { lines: [] } : tableOf(canon?.pricing, canon?.products);
+  const said = str(note.said), table = said.length > LIMITS.said || SECRET.test(said) ? { lines: [] } : tableOf(canon?.pricing, canon?.products);
   if (!table.lines.length || table.rows.length > LIMITS.rows) return note;
   // 글이 잘린 채 가면 빠뜨린 물건이 있어도 모른다. 가린 글이 길어졌으면 보내지 않는다
   const doc = maskSaid(said);
