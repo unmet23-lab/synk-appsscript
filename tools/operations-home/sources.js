@@ -12,5 +12,6 @@ const panels = [
   { id:'workflow',title:'워크플로우',subtitle:'누가 만들고 누가 확인하는지',group:'사업과 실행',match:'AI|스택|모델|검수|크레딧|워크플로|원본',sources:[doc('operations','작업 역할과 공통 기준','docs/AI_운영원칙.md')] },
   { id:'mascots',title:'마스코트',subtitle:'몽글, 솔리오, 노야, 유주, 비토, 모루',group:'기준과 자산',match:'마스코트|캐릭터|몽글|솔리오|노야|유주|비토|모루|의상',sources:[doc('mascots','여섯 친구','docs/캐릭터/여섯친구_20261219/README.md'),doc('dimensions','치수와 비율','docs/캐릭터/마스코트_치수_정본_v1.md'),doc('clothes','의상 제작','docs/캐릭터/의상제작_정본.md'),doc('expression','표정과 생명감','docs/캐릭터/캐릭터_생명감_설계.md')] },
 ];
-const extra = [doc('track','남은 일 원문','docs/_ops/트랙.md')];
+const { 지금, 기다림, 후속 } = require('../lib/트랙파일.js');
+const extra = [doc('track','지금 손댈 일 원문',지금),doc('track-waiting','기다리는 일 원문',기다림),doc('track-later','나중에 할 일 원문',후속)];
 module.exports = { panels, documents: [...new Map([...panels.flatMap(p=>p.sources),...extra].map(d=>[d.id,d])).values()] };

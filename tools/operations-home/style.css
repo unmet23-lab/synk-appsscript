@@ -270,6 +270,7 @@ a.frow:hover{background:var(--hover)}
 .frow .num.z{color:var(--dim)}
 .frow.fh .num{font:700 12px var(--sans);color:var(--faint)}
 .fgrp{padding:14px 0 6px;border-top:1px solid var(--line);font-size:11.5px;font-weight:700;color:var(--faint)}
+.stable>.fgrp:first-child,.sec-h+.fgrp,.rbars+.fgrp{border-top:0}
 
 /* 운영 상태: 2열 네 칸, 칸 사이 1px 선. 칸 이름을 누르면 그 자세히로 간다 */
 .maintenance .sec-h{margin-bottom:0}

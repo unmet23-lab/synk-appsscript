@@ -49,6 +49,7 @@ test('꼬리말 상담 단추', async t => {
       if (url.origin !== origin) return route.abort();
       if (route.request().isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
       if (url.pathname === '/assets/v12/concierge-widget.js') return route.fulfill({ contentType: 'text/javascript', body: source('assets/v12/concierge-widget.js') });
+      if (url.pathname === '/assets/v13/home-daynight.css') return route.fulfill({ contentType: 'text/css', body: source('assets/v13/home-daynight.css') });
       return route.abort();
     });
     await page.goto(origin + start, { waitUntil: 'domcontentloaded' });
@@ -125,5 +126,9 @@ test('꼬리말 상담 단추', async t => {
     await page.locator('elevenlabs-convai').waitFor({ state: 'attached' });
     assert.equal(await page.locator('elevenlabs-convai').getAttribute('default-expanded'), null, '옮겨 간 쪽에서는 저절로 펼치지 않는다');
     assert.equal(await page.locator('[data-synk-ask], #synk-ai-concierge-root').count(), 0);
+    await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await page.locator('elevenlabs-convai').waitFor({ state: 'attached' });
+    // 홈에서는 첫 화면의 멈춤 단추를 가리지 않게 숨긴다
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('elevenlabs-convai')).display === 'none');
   });
 });

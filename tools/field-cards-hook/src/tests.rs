@@ -1,7 +1,8 @@
-use crate::{cards, hook, js, repo, rules, state};
+use crate::{cards, hook, js, pitfalls, repo, rules, state};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -27,45 +28,33 @@ fn all_rules_compile() {
     for r in rules::RULES {
         rules::compile(r);
     }
-    assert_eq!(rules::RULES.len(), 43);
 }
 
 #[test]
-fn word_boundary_is_ascii_like_js() {
-    // 한글은 JS \w가 아니므로 경계가 생긴다.
-    assert!(stages("영상ffmpeg처리", "").contains(&"편집"));
-    assert!(stages("x ffprobe_y", "").is_empty());
-    assert!(stages("xffmpeg", "").is_empty());
+fn names_match_as_whole_words() {
+    assert!(stages("영상 ffmpeg 처리", "").contains(&"편집"));
+    for text in ["영상ffmpeg처리", "x ffprobe_y", "xffmpeg", "깃git push"] {
+        assert!(stages(text, "").is_empty(), "{text}");
+    }
     assert!(stages("깃 git push", "").contains(&"git"));
-    assert!(stages("깃git push", "").contains(&"git"));
 }
 
 #[test]
-fn ignore_case_is_ascii_only() {
-    assert!(stages("SEEDREAM 돌리기", "").contains(&"시드림"));
-    // JS 비유니코드 /i는 ſ(U+017F)를 s로, K(U+212A)를 k로 접지 않는다.
-    assert!(stages("ſeedream", "").is_empty());
-    assert!(stages("taskkill", "").contains(&"셸"));
-    assert!(stages("tas\u{212A}kill", "").is_empty());
+fn names_ignore_case_like_js() {
+    assert!(stages("TaskKill /PID 1", "").contains(&"셸"));
+    // JS toLowerCase와 같이 ſ(U+017F)는 s로 접지 않고 K(U+212A)는 k로 접는다.
+    assert!(stages("ta\u{17F}kkill", "").is_empty());
+    assert!(stages("tas\u{212A}kill", "").contains(&"셸"));
 }
 
 #[test]
-fn file_only_rule_and_separators() {
-    let f = rules::infer("", "C:\\repo\\tools\\검수묶음.mjs");
-    assert!(f.stages.contains(&"공개"));
-    let c = rules::infer("node tools/검수묶음.mjs", "");
-    assert!(!c.stages.contains(&"공개"));
-    assert!(c.stages.contains(&"검수"));
-    assert!(stages("", "tools/lib/검수증명.mjs").contains(&"공개"));
+fn file_path_separators() {
+    assert!(stages("", "C:\\repo\\tools\\codex계정.js").contains(&"검수"));
     assert!(stages("", "a/영상칸\\x").contains(&"플로우"));
 }
 
 #[test]
-fn dot_and_whitespace_follow_js() {
-    let joined = rules::infer("영상관문판 x 마감", "");
-    assert!(joined.tools.contains(&"최종본검사.py"));
-    let cr = rules::infer("영상관문판\r마감", "");
-    assert!(!cr.tools.contains(&"최종본검사.py"));
+fn whitespace_follows_js() {
     assert!(stages("git\u{FEFF}push", "").contains(&"git"));
     assert!(stages("git\u{85}push", "").is_empty());
     assert!(stages("omni 1.2", "").contains(&"플로우"));
@@ -82,36 +71,6 @@ fn ymd_and_iso_dates() {
     assert_eq!(js::to_iso_string(1_700_000_000_000.0), "2023-11-14T22:13:20.000Z");
     assert_eq!(js::kst_date(1_700_000_000_000.0), "2023-11-15");
     assert_eq!(js::to_iso_string(-62_167_219_200_000.0), "0000-01-01T00:00:00.000Z");
-}
-
-#[test]
-fn date_parse_matches_v8_iso_forms() {
-    let cases: &[(&str, Option<f64>)] = &[
-        ("2026-12-01T10:10:00Z", Some(1796119800000.0)),
-        ("2026-12-01T10:10:00.1234Z", Some(1796119800123.0)),
-        ("2026-12-01T10:10Z", Some(1796119800000.0)),
-        ("2026-12-01T10:10:00+09:00", Some(1796087400000.0)),
-        ("2026-12-01T10:10:00+0900", Some(1796087400000.0)),
-        ("2026-12-01", Some(1796083200000.0)),
-        ("2026-12", Some(1796083200000.0)),
-        ("2026", Some(1767225600000.0)),
-        ("+002026-12-01T00:00:00Z", Some(1796083200000.0)),
-        ("-000000-01-01T00:00:00Z", None),
-        ("2026-02-30T00:00:00Z", Some(1772409600000.0)),
-        ("2026-12-01T24:00:00Z", Some(1796169600000.0)),
-        ("2026-12-01T24:00:01Z", None),
-        ("2026-12-01t10:10:00z", Some(1796119800000.0)),
-        ("2026-12-01T10:10:60Z", None),
-        ("2026-13-01", None),
-        ("2026-12-01T10Z", None),
-        ("2026-12-01 10:10:00Z", Some(1796119800000.0)),
-        (" 2026-12-01T10:10:00Z", None),
-        ("2026-12-00", None),
-        ("2026-12-01T10:10:00.5+09:30", Some(1796085600500.0)),
-    ];
-    for (s, want) in cases {
-        assert_eq!(js::date_parse(s), *want, "{}", s);
-    }
 }
 
 #[test]
@@ -142,10 +101,10 @@ fn js_string_and_number_conversions() {
     assert_eq!(js::to_js_string(Some(&json!([1, null, "a"]))), "1,,a");
     assert_eq!(js::to_js_string(None), "undefined");
     assert_eq!(js::to_js_string(Some(&json!({}))), "[object Object]");
-    assert!(js::to_number(Some(&json!("abc"))).is_nan());
-    assert_eq!(js::to_number(Some(&json!(" 12 "))), 12.0);
-    assert_eq!(js::to_number(Some(&json!("0x10"))), 16.0);
-    assert!(js::to_number(Some(&json!("inf"))).is_nan());
+    assert!(js::string_to_number("abc").is_nan());
+    assert_eq!(js::string_to_number(" 12 "), 12.0);
+    assert_eq!(js::string_to_number("0x10"), 16.0);
+    assert!(js::string_to_number("inf").is_nan());
     assert_eq!(js::js_trim("\u{FEFF} a \u{3000}"), "a");
     assert_eq!(js::js_trim("\u{85}a"), "\u{85}a");
 }
@@ -173,23 +132,29 @@ fn pick_filters_scores_sorts_and_limits() {
         ]
     });
     let inf = rules::infer("ffmpeg -i a.mp4", "");
-    let got = cards::pick_from(std::slice::from_ref(&ledger), &inf.stages, &inf.tools, "ffmpeg -i a.mp4", "", "2026-12-01").unwrap();
-    let ids: Vec<&str> = got.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    let pick = |ledger: &Value, command: &str, max: usize| {
+        cards::pick_with_limit([ledger], &inf.stages, &inf.tools, command, "", "2026-12-01", max)
+    };
+    let ids = |got: Vec<Value>| got.iter().map(|c| c["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     // 14+5+1 = 20: C-1(최근 확인) → A-1, B-1(id 순) → SND(5+1)
-    assert_eq!(ids, ["C-1", "A-1", "B-1", "SND"]);
+    assert_eq!(ids(pick(&ledger, "ffmpeg -i a.mp4", cards::MAX_CARDS).unwrap()), ["C-1", "A-1", "B-1", "SND"]);
+    assert_eq!(pick(&ledger, "ffmpeg -i a.mp4", 2).unwrap().len(), 2);
+    // 훅은 도구가 맞는 카드만 본다. SND는 단계만 같다.
+    let tool_only = cards::matching([&ledger], &inf.stages, &inf.tools, "ffmpeg -i a.mp4", "", "2026-12-01", true).unwrap();
+    assert_eq!(ids(tool_only), ["C-1", "A-1", "B-1"]);
 
     // 1,500자(UTF-16) 상한: 첫 장은 넘어도 넣고 둘째 장부터 끊는다.
     let mut big = ledger.clone();
     big["카드"][0]["행동"] = json!("가".repeat(1600));
-    let got = cards::pick_from(&[big], &inf.stages, &inf.tools, "ffmpeg", "", "2026-12-01").unwrap();
+    let got = pick(&big, "ffmpeg", cards::MAX_CARDS).unwrap();
     assert_eq!(got.len(), 2);
     let mut huge = ledger;
     huge["카드"][2]["행동"] = json!("가".repeat(1600));
-    let got = cards::pick_from(&[huge], &inf.stages, &inf.tools, "ffmpeg", "", "2026-12-01").unwrap();
+    let got = pick(&huge, "ffmpeg", cards::MAX_CARDS).unwrap();
     assert_eq!(got.len(), 1);
     assert_eq!(got[0]["id"], "C-1");
 
-    assert!(cards::pick_from(&[Value::Null], &inf.stages, &inf.tools, "ffmpeg", "", "2026-12-01").is_err());
+    assert!(pick(&Value::Null, "ffmpeg", cards::MAX_CARDS).is_err());
 }
 
 #[test]
@@ -209,18 +174,28 @@ fn ledgers_skip_candidates_bom_and_broken() {
 }
 
 #[test]
-fn compact_boundary_tail_scan() {
+fn compaction_is_looked_for_only_in_lines_added_since_last_time() {
     let root = temp_dir("tr");
-    let f = root.join("t.jsonl");
-    fs::write(
-        &f,
-        "{\"type\":\"user\"}\n{\"type\":\"system\",\"subtype\":\"compact_boundary\",\"timestamp\":\"2026-12-01T10:10:00Z\"}\n{\"type\":\"system\",\"subtype\":\"compact_boundary\",\"timestamp\":\"2026-12-01T09:00:00Z\"}\r\n{broken compact_boundary\n",
-    )
-    .unwrap();
-    assert_eq!(state::last_compact_ms(f.to_str().unwrap()), 1796119800000.0);
-    fs::write(&f, "{\"type\":\"system\",\"subtype\":\"compact_boundary\"}\n").unwrap();
-    assert_eq!(state::last_compact_ms(f.to_str().unwrap()), 1.0);
-    assert_eq!(state::last_compact_ms(root.join("없음").to_str().unwrap()), 0.0);
+    let log = root.join("t.jsonl");
+    let mut st = state::State::Object(Default::default());
+    // 한 줄을 더 쓴 뒤, 앞서 넣은 카드가 비워지는가.
+    let mut cleared_by = |line: &str| {
+        fs::File::options().create(true).append(true).open(&log).unwrap().write_all(line.as_bytes()).unwrap();
+        st.follow(log.to_str().unwrap()).unwrap();
+        let cleared = st.injected_at("A").is_none();
+        st.set_injected("A", json!(1));
+        cleared
+    };
+    let boundary = "{\"type\":\"system\",\"subtype\":\"compact_boundary\"}\r\n";
+    assert!(cleared_by(boundary), "처음 보는 기록");
+    assert!(!cleared_by("{\"type\":\"user\"}\n"), "이미 본 압축은 다시 세지 않는다");
+    assert!(!cleared_by("{\"type\":\"user\",\"text\":\"\\\"subtype\\\":\\\"compact_boundary\\\"\"}\n{compact_boundary\n"), "인용한 말과 깨진 줄");
+    assert!(cleared_by(&format!("{boundary}{}\n", "x".repeat(3 << 20))), "압축 뒤로 많이 쌓여도 찾는다");
+    let (half, rest) = boundary.split_at(20);
+    assert!(!cleared_by(half), "아직 쓰는 중인 줄");
+    assert!(cleared_by(rest), "다 쓴 뒤에 처음부터 읽는다");
+    fs::write(&log, "").unwrap();
+    assert!(cleared_by(""), "기록이 줄었다");
     fs::remove_dir_all(&root).ok();
 }
 
@@ -235,17 +210,40 @@ fn worktree_pointer_finds_shared_repo() {
     let wt = root.join("w1");
     fs::create_dir_all(wt.join("sub")).unwrap();
     fs::write(wt.join(".git"), format!("gitdir: {}\r\n", gitdir.display())).unwrap();
-    let found = repo::find_repo(wt.join("sub").to_str().unwrap()).unwrap();
+    let found = repo::find_repo(wt.join("sub").to_str().unwrap(), "현장카드").unwrap();
     assert_eq!(found, repo::resolve(&shared).unwrap());
     // .git 폴더(공용 작업본 그 자체)에서 원장이 없으면 못 찾는다.
     let plain = root.join("plain");
     fs::create_dir_all(plain.join(".git")).unwrap();
-    assert!(repo::find_repo(plain.to_str().unwrap()).is_none());
+    assert!(repo::find_repo(plain.to_str().unwrap(), "현장카드").is_none());
+    // 파일은 저장소에서 잰 경로로 본다. 사본 이름에 든 낱말과 저장소 밖 파일은 걸리지 않는다.
+    let file = wt.join("sub").join("codex.js");
+    assert_eq!(PathBuf::from(repo::path_in_repo(file.to_str().unwrap(), "")), PathBuf::from("sub").join("codex.js"));
+    assert_eq!(PathBuf::from(repo::path_in_repo("codex.js", wt.join("sub").to_str().unwrap())), PathBuf::from("sub").join("codex.js"));
+    assert_eq!(repo::path_in_repo(root.join("codex.js").to_str().unwrap(), ""), "");
+    assert_eq!(repo::path_in_repo("", plain.to_str().unwrap()), "");
     fs::remove_dir_all(&root).ok();
 }
 
 #[test]
-fn hook_end_to_end_with_30min_window() {
+fn agent_transcript_is_found_next_to_the_main_one() {
+    let root = temp_dir("agent");
+    let main = root.join("s1.jsonl");
+    let subs = root.join("s1").join("subagents");
+    let flow = subs.join("workflows").join("wf_1");
+    fs::create_dir_all(&flow).unwrap();
+    fs::write(subs.join("agent-a.jsonl"), "").unwrap();
+    fs::write(flow.join("agent-b.jsonl"), "").unwrap();
+    let main = main.to_str().unwrap();
+    assert_eq!(state::transcript_of(main, ""), main);
+    assert_eq!(PathBuf::from(state::transcript_of(main, "a")), subs.join("agent-a.jsonl"));
+    assert_eq!(PathBuf::from(state::transcript_of(main, "b")), flow.join("agent-b.jsonl"));
+    assert_eq!(state::transcript_of(main, "없음"), "");
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn hook_injects_a_card_once_until_compaction() {
     let _g = ENV_LOCK.lock().unwrap();
     let root = temp_dir("hook");
     let dir = root.join("docs").join("현장카드");
@@ -257,7 +255,9 @@ fn hook_end_to_end_with_30min_window() {
     std::env::remove_var("SYNK_FIELD_CARDS_ROOT");
     std::env::remove_var("SYNK_FIELD_CARDS");
     std::env::set_var("SYNK_FIELD_CARDS_TODAY", "2026-12-01");
-    let input = json!({ "session_id": "s/1", "cwd": root, "tool_name": "Bash", "tool_input": { "command": "ffmpeg -i x" } }).to_string();
+    let transcript = root.join("t.jsonl");
+    fs::write(&transcript, "{}\n").unwrap();
+    let input = json!({ "session_id": "s/1", "cwd": root, "transcript_path": transcript, "tool_name": "Bash", "tool_input": { "command": "ffmpeg -i x" } }).to_string();
 
     std::env::set_var("SYNK_FIELD_CARDS_NOW_MS", "1700000000000");
     let out = hook(&input).expect("첫 주입");
@@ -265,19 +265,26 @@ fn hook_end_to_end_with_30min_window() {
     let ctx = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
     assert!(ctx.starts_with("〔현장 지식 카드〕 Bash 실행 직전 자동 주입 (1건)\n- [V-1]"));
     let saved: Value = serde_json::from_str(&fs::read_to_string(st.join("s_1.json")).unwrap()).unwrap();
-    assert_eq!(saved, json!({ "압축시각": 0, "주입됨": { "V-1": 1700000000000i64 } }));
+    assert_eq!(saved, json!({ "읽은곳": 3, "주입됨": { "V-1": 1700000000000i64 } }));
 
-    std::env::set_var("SYNK_FIELD_CARDS_NOW_MS", "1700001799999");
+    // 하루가 지나도 압축 전이면 다시 넣지 않는다. 같은 세션의 하위 에이전트는 따로 센다.
+    std::env::set_var("SYNK_FIELD_CARDS_NOW_MS", "1700086400000");
     assert!(hook(&input).is_none());
-    std::env::set_var("SYNK_FIELD_CARDS_NOW_MS", "1700001800000");
+    let agent = input.replacen('{', "{\"agent_id\":\"a1\",", 1);
+    assert!(hook(&agent).is_some());
+    assert!(hook(&agent).is_none());
+    fs::write(&transcript, "{}\n{\"type\":\"system\",\"subtype\":\"compact_boundary\"}\n").unwrap();
+    assert!(hook(&agent).is_none());
     assert!(hook(&input).is_some());
 
     let log = fs::read_to_string(st.join("기록.jsonl")).unwrap();
     let lines: Vec<Value> = log.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    assert_eq!(lines.len(), 2);
+    assert_eq!(lines.len(), 3);
     assert_eq!(lines[0]["ts"], "2023-11-14T22:13:20.000Z");
     assert_eq!(lines[0]["ids"], json!(["V-1"]));
     assert_eq!(lines[0]["session"], "s/1");
+    assert_eq!(lines[0]["chars"], js::utf16_len(ctx));
+    assert_eq!((&lines[0]["agent"], &lines[1]["agent"]), (&Value::Null, &json!("a1")));
 
     // 무매칭 · 지원 외 도구 · 깨진 입력 · 꺼짐
     assert!(hook(&json!({ "cwd": root, "tool_name": "Bash", "tool_input": { "command": "echo hi" } }).to_string()).is_none());
@@ -289,6 +296,42 @@ fn hook_end_to_end_with_30min_window() {
     for k in ["SYNK_FIELD_CARDS", "SYNK_FIELD_CARDS_NOW_MS", "SYNK_FIELD_CARDS_TODAY", "SYNK_FIELD_CARDS_STATE"] {
         std::env::remove_var(k);
     }
+    fs::remove_dir_all(&root).ok();
+}
+
+#[test]
+fn pitfall_needs_a_quoted_error_long_enough_to_be_sure() {
+    let root = temp_dir("pitfall");
+    let dir = root.join("docs").join("현장노트");
+    fs::create_dir_all(dir.join("지난기록")).unwrap();
+    let item = |title: &str, symptom: &str| format!("### {title}\r\n- 증상: {symptom}\r\n- 고침: {title}의 고침.\r\n");
+    let note = [
+        item("하나", "「원격 판과 N곳이 겹친다 — 코드 파일은 손으로 합친다고 하며 멈춘다」가 떴다"),
+        item("둘", "`Permission denied`만 떴다"),
+        item("셋", "`could not lock config file .git/config: File exists`"),
+    ];
+    fs::write(dir.join("깃.md"), format!("# 깃\r\n## 절\r\n{}", note.concat())).unwrap();
+    fs::write(dir.join("지난기록").join("깃.md"), item("셋의 옛 판", "`could not lock config file .git/config: File exists`")).unwrap();
+    fs::write(dir.join("README.md"), item("안내", "`Unable to negotiate with host port 22: no matching key`")).unwrap();
+    let find = |error: &str| pitfalls::find(Some(&root), &[], error);
+
+    // 숫자는 「N」으로 적은 것과 같다고 본다.
+    let hit = find("Exit code 1\n원격 판과 3곳이  겹친다 — 코드 파일은 손으로 합친다고 하며 멈춘다").unwrap();
+    assert_eq!(hit.place, "docs/현장노트/깃.md:3");
+    assert_eq!(pitfalls::render(&hit, 400), "〔현장 노트〕 하나 (docs/현장노트/깃.md:3)\n고침: 하나의 고침.");
+    // 점수가 같으면 지금 노트가 먼저다.
+    assert_eq!(find("error: could not lock config file .git/config: File exists").unwrap().title, "셋");
+    // 짧은 인용, 안내 파일, 끝에서 먼 줄은 확신하지 않는다.
+    assert!(find("ls: Permission denied").is_none());
+    assert!(find("Unable to negotiate with host port 22: no matching key").is_none());
+    assert!(find(&format!("could not lock config file .git/config: File exists{}", "\n줄".repeat(30))).is_none());
+
+    // 「실패」 단계 카드가 노트보다 먼저고, 자리는 원문이 가리키는 항목의 줄이다.
+    let mut failure = card("F-1", "s", "2026-12-01", json!(["git"]), json!(["실패"]));
+    failure["제목"] = json!("설정이 잠겨 「could not lock config file」로 멈춘다");
+    failure["원문"] = json!("docs/현장노트/깃.md#셋");
+    let hit = pitfalls::find(Some(&root), &[failure], "could not lock config file .git/config: File exists").unwrap();
+    assert_eq!((hit.id.as_str(), hit.place.as_str()), ("F-1", "docs/현장노트/깃.md:9"));
     fs::remove_dir_all(&root).ok();
 }
 
@@ -338,7 +381,7 @@ fn read_state_separates_not_found_from_other_io_errors() {
     };
     assert_eq!(
         empty(state::read_state_with(p, |_| Err(Error::from(ErrorKind::NotFound)))).as_deref(),
-        Some(r#"{"압축시각":0,"주입됨":{}}"#)
+        Some(r#"{"주입됨":{}}"#)
     );
     // 공유 위반 · 접근 거부가 끝내 풀리지 않으면 빈 상태로 덮어쓰지 않고 멈춘다(처음 + 4번 재시도).
     let mut calls = 0;
@@ -352,11 +395,11 @@ fn read_state_separates_not_found_from_other_io_errors() {
     let mut calls = 0;
     let r = state::read_state_with(p, |_| {
         calls += 1;
-        if calls < 3 { Err(Error::from(ErrorKind::PermissionDenied)) } else { Ok(r#"{"압축시각":0,"주입됨":{"A":1}}"#.as_bytes().to_vec()) }
+        if calls < 3 { Err(Error::from(ErrorKind::PermissionDenied)) } else { Ok(r#"{"읽은곳":7,"주입됨":{"A":1}}"#.as_bytes().to_vec()) }
     });
-    assert_eq!(empty(r).as_deref(), Some(r#"{"압축시각":0,"주입됨":{"A":1}}"#));
+    assert_eq!(empty(r).as_deref(), Some(r#"{"읽은곳":7,"주입됨":{"A":1}}"#));
     // 깨진 JSON은 Node처럼 빈 상태로 되살린다.
-    assert_eq!(empty(state::read_state_with(p, |_| Ok(b"{broken".to_vec()))).as_deref(), Some(r#"{"압축시각":0,"주입됨":{}}"#));
+    assert_eq!(empty(state::read_state_with(p, |_| Ok(b"{broken".to_vec()))).as_deref(), Some(r#"{"주입됨":{}}"#));
 }
 
 #[test]
@@ -450,12 +493,12 @@ fn hook_fails_open_without_overwrite_or_log_when_state_unreadable_or_unwritable(
     assert!(st.join("dirstate.json").is_dir());
     // 저장이 실패하면(읽기 전용 상태 파일) 카드와 기록을 내지 않는다.
     let ro = st.join("ro.json");
-    fs::write(&ro, r#"{"압축시각":0,"주입됨":{"X":1}}"#).unwrap();
+    fs::write(&ro, r#"{"주입됨":{"X":1}}"#).unwrap();
     let mut perm = fs::metadata(&ro).unwrap().permissions();
     perm.set_readonly(true);
     fs::set_permissions(&ro, perm.clone()).unwrap();
     let out = hook(&input("ro"));
-    let unchanged = fs::read_to_string(&ro).unwrap() == r#"{"압축시각":0,"주입됨":{"X":1}}"#;
+    let unchanged = fs::read_to_string(&ro).unwrap() == r#"{"주입됨":{"X":1}}"#;
     #[allow(clippy::permissions_set_readonly_false)]
     perm.set_readonly(false);
     fs::set_permissions(&ro, perm).unwrap();
