@@ -238,11 +238,19 @@ function fixAsideLocalState(localStatePath = defaultLocalStatePath()) {
   return { changed: true, before, after: ['Default'] };
 }
 
-/** 데몬이 느려도 열린 Aside를 재실행하거나 실행 중인 프로필 설정을 덮지 않는다. */
+/** Aside 본체가 켜져 있는가. 크로미움은 켜져 있는 동안만 프로필 폴더에 lockfile을 두고, 본체가 죽어도 Windows가 치운다. */
+function isAsideOpen({ platform = process.platform, statePath = defaultLocalStatePath() } = {}) {
+  return platform !== 'win32' || fs.existsSync(path.join(path.dirname(statePath), 'lockfile'));
+}
+
+/**
+ * 데몬이 느려도 열린 Aside를 재실행하거나 실행 중인 프로필 설정을 덮지 않는다.
+ * 데몬은 본체가 꺼져도 혼자 남아 답하므로, 본체까지 켜져 있을 때만 이미 준비된 것으로 본다(12-25).
+ */
 async function ensureAsideReady({ exePath = ASIDE_EXE, port = ASIDE_PORT, waitMs = 25000, log = console.log,
-  alive = isAsideAlive, running = asideRunning, start = startBrowser, prepare = fixAsideLocalState,
+  open = isAsideOpen, alive = isAsideAlive, running = asideRunning, start = startBrowser, prepare = fixAsideLocalState,
   pause = sleep, lock = () => startLock('aside') } = {}) {
-  if (await alive(port)) return { alreadyRunning: true };
+  if (open() && await alive(port)) return { alreadyRunning: true };
   const hold = lock();
   let started = false;
   try {
@@ -640,6 +648,7 @@ module.exports = {
   isAsideAlive,
   defaultLocalStatePath,
   fixAsideLocalState,
+  isAsideOpen,
   ensureAsideReady,
   isAsideProfileConnected,
   waitAsideProfile,
