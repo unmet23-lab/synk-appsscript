@@ -51,7 +51,7 @@ test('결과 읽기: 한도, 로그인, 다른 모델, 꼴 없는 답, 맞는 �
     assert.equal(결과읽기(실패(글)).종류, '한도', 글);
   }
   // 마지막 문장은 구독이 끝났거나 조직이 그 로그인을 막은 계정이 낸다. 그 계정만의 일이라 다음 계정으로 넘어간다(12-19)
-  for (const 글 of ['Not logged in · Please run /login', 'Invalid API key · Fix external API key', 'Authentication required', 'unauthenticated: no credentials', 'Invalid session token', 'API Error: 403 OAuth authentication is currently not allowed for this organization.']) {
+  for (const 글 of ['Not logged in · Please run /login', 'Invalid API key · Fix external API key', 'Authentication required', 'unauthenticated: no credentials', 'Invalid session token', '구독 로그인이 필요해요', 'API Error: 403 OAuth authentication is currently not allowed for this organization.']) {
     assert.equal(결과읽기(글).종류, '로그인', 글);
     assert.equal(결과읽기(실패(글)).종류, '로그인', 글);
   }

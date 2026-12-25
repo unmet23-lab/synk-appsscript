@@ -70,7 +70,7 @@ export function 답꼴맞나(글) {
 }
 
 // 예약 회차가 첫 계정에서 끝나지 않게, 워커가 모르는 로그인 오류 글과 서비스 쪽 잠깐 제한에도 다음 계정과 Opus까지 이어 본다.
-const 로그인더 = /authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|session) token)/i;
+const 로그인더 = /authentication (?:failed|required)|unauthenticated|invalid (?:credential|api key|(?:auth|session) token)|login 필요|로그인이 필요/i;
 const 막힘 = (...글들) => {
   const 글 = 글들.join('\n');
   return 막힘종류({ is_error: true, 결과: 글 }) || (로그인더.test(글) ? '로그인' : 서비스제한문구.test(글) ? '잠깐막힘' : null);

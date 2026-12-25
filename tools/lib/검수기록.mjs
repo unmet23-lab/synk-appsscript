@@ -102,11 +102,10 @@ export function 나가기전(집, 나갈것, 짚은이름 = '') {
     const { 직접, 지은 } = 나가는표(나갈것), 열림 = [], 거친 = [];
     const 나가나 = (p) => 직접.has(맞춤(p)) || 지은.has(제품(맞춤(p)));
     const 지금글 = (p) => 직접.get(맞춤(p))?.map((글) => 글()) || [...지은.get(제품(맞춤(p))).values()].map((자리들) => 자리들.map((d) => 읽기(path.join(d, p))).find(Boolean) || null);
-    const 짚은 = new Set(짚은이름 ? 이어진기록(집, 짚은이름).map((g) => g.이름) : []);
     for (const g of 모든기록(집)) {
       try {
         const 때 = Date.parse(g.닫음?.때 || g.회차.at(-1)?.때 || g.만든때), 판 = g.닫음?.나무 || g.시험한판 || g.회차.at(-1)?.끝, 나감 = g.파일들.filter(나가나);
-        if (!나감.length || !판 || !(Date.now() - 때 < 두주 || 짚은.has(g.이름))) continue;
+        if (!나감.length || !판 || !(Date.now() - 때 < 두주 || (짚은이름 && 밑이름(g.이름) === 밑이름(짚은이름)))) continue;
         const 번호 = 판블롭(집, 판, 나감), 그대로 = (목록) => 목록.every((p) => 지금글(p).some((글) => 같은글(글, 번호[나감.indexOf(p)])));
         거친.push({ 때, 글: `${g.이름} ${!g.닫음 ? '닫지 않고 나감' : 그대로(나감) ? '닫힘' : '닫힌 뒤 또 바뀜'}` });
         for (const f of g.닫음 ? [] : 남은막음(g).filter((x) => x.판정 !== '읽어서찾음')) {

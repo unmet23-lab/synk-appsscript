@@ -197,6 +197,9 @@ test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아�
   assert.equal(나감('experiences/shop/dist/index.html').줄, '깨 보지 않고 나감', '두 주가 지난 기록은 보지 않는다');
   짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 2;\n' });
   assert.match(확인('shop-pay').막힘, /두 번 결제된다/, '이름으로 짚은 검수는 두 주가 지났어도 열린 흠을 본다');
+  짓기(기록, { 'shop-pay/기록.json': '{"이름":' });
+  적기({ 이름: 'shop-pay--2' });
+  assert.match(확인('shop-pay--2').막힘, /두 번 결제된다/, '앞 회차의 기록이 깨져 있어도 짚은 기록의 흠은 본다');
 });
 
 /** 임시 저장소와 그 작업 사본. 기록과 검수 사본도 임시 자리에 둔다. */
