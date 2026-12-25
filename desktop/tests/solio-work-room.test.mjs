@@ -81,6 +81,131 @@ test('빈 가게에서 문의를 붙여 넣어 견적을 만들고, 보내고, �
   assert.ok(v.said.every(a => a.act === 'data') && new Set(v.said.map(a => a.data.revision)).size === v.said.length, '바뀐 판만 한 번씩 밖에 알린다');
 });
 
+test('요일마다 값이 다른 가게의 새 견적: 받는 날을 고치면 그날의 값으로 바뀌고, 손으로 적은 가격은 그대로 둔다', async t => {
+  const s = shop('week', {}, { identity: { industry: '사진관' }, essence: { products: '가족사진, 프로필', pricing: '가족사진 250,000원;주말 가족사진 300,000원;프로필 100,000원;영업시간: 09:00~18:00;최소 준비시간: 4시간' } }), v = await mount(t, s), see = () => ['item', 'price'].map(k => v.at(`q:new|${k}`).value);
+  await v.type('q:new|text', '가족사진 예약할게요', true);
+  await v.until(() => v.at('q:new|price').value === '250,000', '가격표에서 가격을 넣는다');
+  await v.type('q:new|date', '2026-12-26');
+  assert.deepEqual(see(), ['주말 가족사진', '300,000']);
+  assert.match(v.text(), /가격은 가격표의 「주말 가족사진」 것을 넣었습니다\./);
+  await v.type('q:new|date', '2026-12-28');
+  assert.deepEqual([see(), /가격은 가격표의/.test(v.text())], [['가족사진', '250,000'], false]);
+  await v.type('q:new|price', '280,000');
+  await v.type('q:new|date', '2026-12-26');
+  assert.deepEqual(see(), ['가족사진', '280,000'], '손으로 적은 가격은 날을 바꿔도 그대로다');
+});
+
+test('품목을 손으로 적어 두고 다른 상품이나 품목 없는 글을 붙여도, 가격은 적어 두신 품목의 것이다', async t => {
+  const s = shop('own', {}, WEEK()), v = await mount(t, s), see = () => ['item', 'price', 'date'].map(k => v.at(`q:new|${k}`).value), read = async (item, text, date) => { await v.click('모두 비우기'); await v.type('q:new|item', item); await v.type('q:new|text', text, true); await v.until(() => v.at('q:new|date').value === date, text); return see(); };
+  await v.type('q:new|text', '.', true);
+  assert.deepEqual(await read('프로필', '30일에 가족사진 예약할게요', '2026-12-30'), ['프로필', '100,000', '2026-12-30']);
+  assert.match(v.text(), /품목은 직접 적으신 값을 그대로 두었습니다/);
+  assert.deepEqual(await read('프로필', '토요일에 가족사진 예약할게요', '2026-12-26'), ['프로필', '100,000', '2026-12-26']);
+  assert.doesNotMatch(v.text(), /주말 가족사진」 것을/);
+  assert.deepEqual(await read('프로필', '30일 오후 2시에 예약할게요', '2026-12-30'), ['프로필', '100,000', '2026-12-30']);
+  // 받는 날을 고쳐도 앞 글의 요일 값을 끌어오지 않는다
+  await v.type('q:new|date', '2026-12-26');
+  assert.deepEqual(see(), ['프로필', '100,000', '2026-12-26']);
+  // 요일마다 값이 다른 품목이면 글이 품목을 말하지 않았어도 그날의 값을 넣고, 받는 날을 옮기면 적으신 이름은 두고 가격만 따라 바꾼다. 까닭은 가격 칸 바로 아래에 적는다
+  const why = () => v.root.querySelector('[id="n-q:new|price"]')?.textContent || '';
+  assert.deepEqual([await read('가족사진', '토요일 오후 2시에 예약할게요', '2026-12-26'), why()], [['가족사진', '300,000', '2026-12-26'], '가격은 가격표의 「주말 가족사진」 것을 넣었습니다.']);
+  await v.type('q:new|date', '2026-12-28');
+  assert.deepEqual([see(), why()], [['가족사진', '250,000', '2026-12-28'], '']);
+  await v.type('q:new|date', '2026-12-26');
+  await v.type('q:new|item', '프로필');
+  assert.deepEqual([see(), why()], [['프로필', '100,000', '2026-12-26'], '']);
+  await v.type('q:new|item', '가족사진');
+  assert.deepEqual([see(), why()], [['가족사진', '300,000', '2026-12-26'], '가격은 가격표의 「주말 가족사진」 것을 넣었습니다.'], '품목을 나중에 고쳐 적어도 그날의 값이다');
+  // 같은 품목을 말한 글이면 그날의 값이다
+  assert.deepEqual(await read('가족사진', '토요일에 가족사진 예약할게요', '2026-12-26'), ['가족사진', '300,000', '2026-12-26']);
+  // 가격표에 없는 이름으로 적어 두었으면 글에서 찾은 가격을 넣는다
+  assert.deepEqual(await read('프로필 촬영', '30일에 프로필 예약할게요', '2026-12-30'), ['프로필 촬영', '100,000', '2026-12-30']);
+});
+
+/* 일요일에 쉬는 사진관. 26일이 토요일, 28일이 월요일이다 */
+const WEEK = (pricing = '가족사진 250,000원;주말 가족사진 300,000원') => ({ identity: { industry: '사진관' }, essence: { products: '가족사진, 프로필', pricing: `${pricing};프로필 100,000원;영업시간: 09:00~18:00;최소 준비시간: 4시간;휴무일: 일요일` } });
+test('요일마다 값이 다른 가게: 받을 수 없는 날이라 다른 시각을 고르면, 가격이 바뀐 때만 멈춰 보시게 하고 그대로면 바로 만든다', async t => {
+  const s = shop('slot', {}, WEEK()), v = await mount(t, s), see = () => ['item', 'price', 'date'].map(k => v.at(`q:new|${k}`)?.value), slot = day => v.all('button').find(b => b.textContent.startsWith(day)), count = async () => (await s.studio('open')).model.orders.length;
+  await v.type('q:new|text', '27일 일요일 오후 2시에 가족사진 예약할게요', true);
+  await v.until(() => v.at('q:new|price').value === '300,000', '주말 값을 넣는다');
+  await v.click('견적 만들기');
+  assert.match(v.text(), /이때는 됩니다/);
+  const mon = slot('12월 28일');
+  assert.ok(mon, v.all('button').map(b => b.textContent).join(' / '));
+  await v.click(mon);
+  assert.deepEqual([see(), await count(), v.at('q:new|price') === v.document.activeElement], [['가족사진', '250,000', '2026-12-28'], 0, true], '바뀐 가격을 먼저 보신다');
+  assert.match(v.say(), /고르신 날의 가격으로 바꿔 넣었습니다\. 맞으면 「견적 만들기」를 눌러 주세요\./);
+  await v.click('견적 만들기');
+  assert.equal(await count(), 1);
+});
+
+test('요일마다 값이 다른 가게: 받는 날을 먼저 적고 글을 붙여 넣어도 그날의 값을 넣고, 가게를 바꾸면 앞 가게의 요일 값을 쓰지 않는다', async t => {
+  const s = shop('early', {}, WEEK()), v = await mount(t, s), see = () => ['item', 'price', 'date'].map(k => v.at(`q:new|${k}`).value);
+  await v.type('q:new|date', '2026-12-26');
+  await v.type('q:new|text', '가족사진 예약할게요', true);
+  await v.until(() => v.at('q:new|item').value === '주말 가족사진', '적어 둔 날의 값을 넣는다');
+  assert.deepEqual(see(), ['주말 가족사진', '300,000', '2026-12-26']);
+  assert.match(v.text(), /가격은 가격표의 「주말 가족사진」 것을 넣었습니다\./);
+});
+
+test('요일마다 값이 다른 가게: 받는 날을 고쳐 가격이 바뀌면 그 가격 칸 바로 아래에 까닭을 적고, 값을 모르는 날이면 비운 까닭을 적는다', async t => {
+  const why = v => v.root.querySelector('[id="n-q:new|price"]')?.textContent || '';
+  const s = shop('why', {}, WEEK()), v = await mount(t, s);
+  await v.type('q:new|text', '30일 오후 2시에 가족사진 예약할게요', true);
+  await v.until(() => v.at('q:new|price').value === '250,000', '평일 값을 넣는다');
+  await v.type('q:new|date', '2026-12-26');
+  assert.deepEqual([v.at('q:new|item').value, v.at('q:new|price').value, why(v)], ['주말 가족사진', '300,000', '가격은 가격표의 「주말 가족사진」 것을 넣었습니다.']);
+  assert.doesNotMatch(v.text(), /30일 수요일/, '앞에서 읽은 날을 그대로 두지 않는다');
+  await v.type('q:new|price', '280,000');
+  assert.equal(why(v), '가격표에는 300,000원', '손으로 고친 가격에는 앞 까닭이 남지 않는다');
+  const s2 = shop('fee', {}, WEEK('가족사진 250,000원;주말 추가금 50,000원')), v2 = await mount(t, s2);
+  await v2.type('q:new|text', '30일 오후 2시에 가족사진 예약할게요', true);
+  await v2.until(() => v2.at('q:new|price').value === '250,000', '평일 값을 넣는다');
+  await v2.type('q:new|date', '2026-12-26');
+  assert.deepEqual([v2.at('q:new|item').value, v2.at('q:new|price').value, why(v2)], ['가족사진', '', '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.']);
+  await v2.type('q:new|date', '2026-12-28');
+  assert.deepEqual([v2.at('q:new|price').value, why(v2)], ['250,000', '']);
+});
+
+test('품목을 먼저 적고 글을 붙여도, 추가금이 붙는 주문이거나 그날의 값을 모르면 평소 값을 넣지 않고 까닭을 말한다', async t => {
+  const cake = '딸기 케이크 1호 42,000원;토퍼 추가금 5,000원', photo = '가족사진 250,000원;주말 추가금 50,000원', plus = /추가금이 붙는 주문이라 가격은 비워 두었습니다\./, apart = /요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다\./;
+  for (const [i, [pricing, item, text, say]] of [[cake, '딸기 케이크 1호', '26일 오후 3시에 딸기 케이크 1호 토퍼 올려 주세요', plus], [cake, '딸기 케이크 1호', '26일 오후 3시에 토퍼도 올려 주세요', plus], [photo, '가족사진', '26일 토요일 오후 3시에 가족사진 될까요?', apart], [photo, '가족사진', '26일 토요일 오후 3시에 될까요?', apart]].entries()) {
+    const v = await mount(t, shop(`held${i}`, {}, { identity: {}, essence: { products: '', pricing } }));
+    await v.type('q:new|item', item);
+    await v.type('q:new|text', text, true);
+    await v.until(() => v.at('q:new|time').value === '15:00', '글을 읽는다');
+    assert.deepEqual([v.at('q:new|item').value, v.at('q:new|price').value], [item, ''], text);
+    assert.match(v.text(), say, text);
+    // 품목을 적어 두지 않았을 때도 같은 말을 한다
+    await v.click('모두 비우기');
+    await v.type('q:new|text', text, true);
+    await v.until(() => v.at('q:new|time').value === '15:00', '글을 다시 읽는다');
+    assert.equal(v.at('q:new|price').value, '', text);
+    if (text.includes(item)) assert.match(v.text(), say, text);
+  }
+});
+
+test('손으로만 적은 견적도 만들기 전에 받는 날의 값과 견주어 여쭙고, 누르면 그날의 값으로 고친다', async t => {
+  const fill = async (v, price) => { await v.type('q:new|item', '가족사진'); await v.type('q:new|date', '2026-12-26'); await v.type('q:new|time', '14:00'); if (price) await v.type('q:new|price', price); await v.click('견적 만들기'); }, orders = async s => (await s.studio('open')).model.orders.map(o => [o.item, o.price]);
+  const s = shop('net', {}, WEEK()), v = await mount(t, s);
+  await fill(v);
+  assert.match(v.text(), /받는 날의 가격은 가격표의 「주말 가족사진」 300,000원입니다\. 지금 적힌 250,000원이 맞나요\?/);
+  assert.deepEqual(await orders(s), []);
+  await v.click('가격표대로 고치기');
+  assert.deepEqual(await orders(s), [['가족사진', 300000]]);
+  // 그날의 값을 손으로 적어 두셨으면 다시 여쭙지 않는다
+  const s2 = shop('net2', {}, WEEK()), v2 = await mount(t, s2);
+  await fill(v2, '300,000');
+  assert.deepEqual(await orders(s2), [['가족사진', 300000]]);
+  // 얼마인지 모르는 날이면 평소 가격이라고만 말하고 고를 값을 지어내지 않는다
+  const s3 = shop('net3', {}, WEEK('가족사진 250,000원;주말 추가금 50,000원')), v3 = await mount(t, s3);
+  await fill(v3);
+  assert.match(v3.text(), /250,000원은 평소 가격입니다\. 받는 날은 요일 때문에 가격이 다를 수 있습니다\. 이대로 만들까요\?/);
+  assert.equal(v3.btn('가격표대로 고치기'), undefined);
+  await v3.click('이 금액으로 만들기');
+  assert.deepEqual(await orders(s3), [['가족사진', 250000]]);
+});
+
 test('손님 메모를 적다가 다른 단추를 눌러도 적던 글이 그대로 있고, 쓸 데가 없어진 칸만 닫힌다', async t => {
   const s = shop('half'), a = await booked(s), b = await booked(s, { date: '2026-12-26' }), v = await mount(t, s, { target: { tab: 'orders', id: a.id, seq: 1 } }), n = k => `memo:${a.id}|${k}`, row = async o => (await rowsOf(s)).find(r => r.id === o.id);
   await more(v, '손님 적어 두기');
@@ -996,7 +1121,8 @@ test('그림을 읽는 동안 손으로 적은 글은 그림의 글과 함께 �
   await next('parse');
   assert.equal(off(), true, '먼저 시작한 읽기가 끝나도 마지막 읽기를 기다린다');
   await next('parse');
-  assert.deepEqual([off(), ...['item', 'count', 'date', 'time'].map(k => v.at(`q:new|${k}`).value)], [false, '딸기 케이크 1호', '2', '2026-12-24', '15:00']);
+  await v.until(() => !off(), '마지막 읽기가 끝난다');
+  assert.deepEqual(['item', 'count', 'date', 'time'].map(k => v.at(`q:new|${k}`).value), ['딸기 케이크 1호', '2', '2026-12-24', '15:00']);
   // 그림에서 읽은 글만 있을 때 새 그림을 넣으면 그 글은 새 글로 바뀐다
   await v.click('모두 비우기');
   for (let i = 0; i < 2; i++) { drop(); await next('capture'); await next('parse'); assert.equal(text(), '12월 24일 오후 3시'); }
