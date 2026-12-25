@@ -87,23 +87,34 @@ const wholly=words=>{
   return s=>{word.lastIndex=0;while(word.lastIndex<s.length)if(!word.test(s))return false;return true;};
 };
 // 값과 무관한 이야기(「일요일 문 닫습니다」, 「주말 예약 가능」, 「토요일은 3시까지」)를 이루는 말
-const CALM=/휴무|쉬[는어]|쉽|쉼|닫|영업|운영|오픈|가능|불가|안 ?(?:함|합|해|돼|됨|됩|받)|예약|마감/,SOFT=/진행|열[어고]|엽니다|합니다|해요|됩니다|돼요|되어요|받[아는습]|\d\s*시(?!\s?간)|\d:\d\d/,SHUT=/휴무|쉬|쉽|쉼|닫|불가|안(?:함|합|해|돼|됨|됩|받)/;
+const CALM=/휴무|쉬[는어]|쉽|쉼|닫|영업|운영|오픈|가능|불가|안 ?(?:함|합|해|돼|됨|됩|받)|예약|마감/,SOFT=/진행|열[어고]|엽니다|합니다|해요|됩니다|돼요|되어요|받[아는습]|\d\s*시(?!\s?간)|\d:\d\d|오[전후]\s?(?:에?만|까지|부터)/,SHUT=/휴무|쉬|쉽|쉼|닫|불가|안(?:함|합|해|돼|됨|됩|받)/;
 const calmly=wholly(DAYS+'|\\d+|시|시간|분|팀|명|건|타임|번째|은|는|이|가|을|를|에|에는|엔|에도|도|만|로|으로|의|과|와|및|부터|까지|이후|이전|전|후|사이|동안|첫|첫째|둘째|셋째|넷째|다섯째|마지막|주|매주|매달|매월|격주|정기|연중무휴|무휴|오전|오후|아침|점심|저녁|낮|밤'
   +'|휴무|휴무일|휴업|쉽니다|쉬어요|쉬는|날|쉼|문|닫습니다|닫아요|닫음|영업|영업일|운영|오픈|마감|종료|시작|매장|가게|스튜디오|예약|예약제|촬영|상담|방문|픽업|수령|배송|배달|발송|출고|택배|작업|수업|시술|대관|대여|이용|주문|접수|제작|진행|정상영업|정상운영|정상진행|정상촬영'
   +'|가능|불가|불가능|어렵습니다|어려워요|안|못|합니다|해요|함|됩니다|돼요|됨|받아요|받습니다|받음|열어요|엽니다|열고|하고|있습니다|있어요|입니다|이에요|예요|이며|이고|사전|당일|필수|모두|항상|일찍|늦게|빨리|빠릅니다|빨라요|단축|연장|조기');
 // 앞에 적은 값이 어느 날의 것인지 알리는 말(「위 가격은 평일 기준입니다」, 「평일 정상가」, 「평일만 촬영 가능」)을 이루는 말
 const basely=wholly(DAYS+'|위|상기|모든|모두|전체|전부|이|본|해당|표시|기재|표기|된|의|은|는|들은|에|에만|만|으로|로|가격|가격표|요금|요금표|금액|단가|비용|값|가|정가|기본가|정상가|정상가격|정상요금|적용|적용가|가능|진행|촬영|이용|예약|운영|영업|판매|작업|대관|대여|방문|수업|상품|메뉴|주문|픽업|기준|한정|전용|제외|빼고|말고|안내|입니다|이에요|예요|임|합니다|해요|하며|됩니다|돼요|받아요|받습니다|이며|이고|이고요|드립니다|드려요');
-const TIED=new RegExp(DAYS+'에?(?:기준|한정|전용|적용)'),ONLY=new RegExp(DAYS+'(?:에|에는)?만'),LIMIT=new RegExp(ONLY.source+'|'+DAYS+'에?적용|기준|한정|전용|정상가|정가|기본가'),TOPIC=new RegExp(DAYS+'(?:은|는|엔|에는|도|에도)'),LIMITS=/(?:기준|한정|전용)(?:가격|요금|금액|단가|가|적용|으로|안내|입니다|이에요|예요|임|드립니다|드려요|이며|이고)*$/,WHOLE=/^(?:위|상기|이|본|해당|표시|기재|표기|모든|모두|전체|전부)/;
+const TIED=new RegExp(DAYS+'에?(?:기준|한정|전용|적용)'),ONLY=new RegExp(DAYS+'(?:에|에는)?만'),LIMIT=new RegExp(ONLY.source+'|'+DAYS+'에?적용|기준|한정|전용|정상가|정가|기본가'),TOPIC=new RegExp(DAYS+'(?:은|는|엔|에는|도|에도)'),LIMITS=/(?:기준|한정|전용)(?:가격|요금|금액|단가|가|적용|으로|안내|입니다|이에요|예요|임|드립니다|드려요|이며|이고)*$/,WHOLE=/^(?:위|상기|이|본|해당|표시|기재|표기|모든|모두|전체|전부)/,CALLED=new RegExp('^'+DAYS+'(?:의)?(?:가격|요금|금액|단가|가)(?:입니다|이에요|예요|임)?$');
+// 「평일 할인가」와 「주중 특가」는 깎아 준다는 말이 아니라 적은 값의 이름이다. 금액이나 비율을 함께 적지 않았으면 「평일 가격」으로 읽는다
+const DEAL=/(?:(?:할인|특별|행사|이벤트|프로모션|우대|세일)\s*(?:적용\s*)?(?:된\s*)?(?:가격|요금|금액|단가|가)|특가)(?=$|[^가-힣]|입니다|이에요|예요|임)/g;
+// 「평일 예약 시」와 「주말 이용하실 경우」는 적은 값이 그날의 것이라는 조건이다. 「10시」와 「상시」의 시는 아니다
+const WHEN=/(?:(?<![\d상수즉매택])시|(?<!물)건|경우|때)(?:에|에만|에는|만|한정|기준)?$/;
+/* 값이 아니라 다른 일의 때를 적은 마디: 문의를 받는 때(「문의는 평일 10시~18시」, 「고객센터 평일 10시~17시」, 「상담은 평일만 가능」)와 만드는 데 걸리는 날(「제작 기간 평일 기준 3일」, 「작업은 평일 기준 3~5일」).
+   그 일의 이름이 요일보다 먼저 온다. 「주말은 전화 문의만 가능」은 주말 값을 물으라는 말이다 */
+const DESK=new RegExp('^[가-힣a-z]{0,8}?(?:문의|상담|고객센터|연락|전화|톡|채널|디엠|dm|응대|답변|답장|회신)(?:전화|가능|운영|업무|예약|접수)?(?:시간|요일)?(?:은|는|이|가|도)?'+DAYS),
+  TERM=new RegExp('(?:제작|작업|보정|완성|인화|인쇄|시안|편집|배송|발송|출고|납기|납품|준비|소요|수정|시공|발행|기간)[가-힣]{0,6}'+DAYS+'(?:기준|제외|빼고|말고)?(?:으로|으로는)?(?:약|최소|최대|보통|평균)?\\d+(?:일|주)|'+DAYS+'(?:기준|제외|빼고)(?:으로)?(?:약|최소|최대|보통|평균)?\\d+(?:일|주)(?:정도|가량|이내|안)?(?:가|이|에|로)?(?:소요|걸|뒤|후|이내|발송|출고|배송|완성|제작)');
+const errand=text=>{const s=text.normalize('NFKC'),[t]=spans(s),said=t?tokens(s):'';return !!t&&(DESK.test(said)?!COSTS.test(s.slice(t.end))&&!PRICES.test(s.slice(t.end)):TERM.test(said)&&!COSTS.test(s)&&!PRICES.test(s));};
 // 값을 사람에게 물으라는 말(「주말은 전화 주세요」). 「주말 상담 가능」은 아니다
 const ASKS=/전화|연락|상담|안내|문자|톡|디엠|dm|채널/i,asking=s=>ASKS.test(s.replace(/(?:전화|방문)?\s*상담(?:도|은|이)?\s*(?:가능|됩니다|돼요|합니다|해요|받습니다|받아요)/g,'')),EVERY='0123456h';
 const others=on=>[...EVERY].filter(d=>!on.includes(d)&&!(d==='h'&&/0/.test(on)&&!/x/.test(on))).join('');
 // 뺀다고 적은 날(「주말 제외」, 「주말 적용 불가」). 「일요일 휴무」는 아니다
 const barred=(s,list)=>{const on=list.every(t=>t.no)&&new RegExp(BARS).test(s)&&!/휴무|쉬|쉽|쉼/.test(s)?[...new Set(list.flatMap(t=>[...t.on]))].join(''):'';return on+(/0/.test(on)&&!/h/.test(on)?'h':'');};
 /* as는 same(값이 같다), base(적은 값이 붙는 날이 따로 있다. on은 값을 모르는 나머지 날), cost(on의 값이 다르다), calm(값과 무관하다), odd(모든 날을 여쭌다)이고, 요일이 있지만 모르는 말이면 비어 있다.
-   lead는 상품보다 먼저 적은 말이다. 「주말 할인 요금, 가족사진 20만 원」의 앞말은 머리말일 수 있어 어느 날의 값인지 모른다 */
-function sense(text,lead=false){
-  const s=text.normalize('NFKC'),list=strict(found(s)),said=tokens(s),costs=COSTS.test(s)||asking(s)&&!basely(said),odd={as:'odd',on:EVERY},calm={as:'calm',on:''};
+   lead는 상품보다 먼저 적은 말이다. 「주말 할인 요금, 가족사진 20만 원」의 앞말은 머리말일 수 있어 어느 날의 값인지 모른다.
+   own은 값에 바로 붙은 말(「25만 원 (평일 10시~17시)」)이다. 떨어져 적었으면 영업시간일 말도 여기서는 그 값의 조건이라, 쉬는 날(「일요일 휴무」)과 그날도 된다는 말(「주말 예약 가능」, 「토요일은 3시까지」)만 값과 무관하다 */
+function sense(text,lead=false,own=false){
+  const raw=text.normalize('NFKC'),s=SOME.test(raw)?raw:raw.replace(DEAL,'가격'),list=strict(found(s)),said=tokens(s),costs=COSTS.test(s)||asking(s)&&!basely(said),odd={as:'odd',on:EVERY},calm={as:'calm',on:''};
   if(!list.length)return even(s)?{as:'same',on:''}:costs||FEAST.test(s)&&PRICES.test(s)?{as:'cost',on:''}:calm;
+  if(errand(s))return calm;
   const on=onOf(s,list,true),base={as:'base',on:others(on)},tied=LIMIT.test(said),money=PRICES.test(s)||/정상가|정가|기본가/.test(said),cheap=/할인/.test(s);
   if(even(s))return tied?odd:{as:'same',on:''};
   if(!on){
@@ -115,24 +126,29 @@ function sense(text,lead=false){
   if(costs){
     // 「평일 한정 20% 할인」과 「주말만 5만원 추가」는 그날 값이 다르다는 말이다. 「평일 요금 별도」는 어느 날의 값이 적혀 있는지 갈린다
     const clear=cheap&&!/기준|적용/.test(said)||ONLY.test(said)&&!/[1-5]/.test(on);
+    // 값에 바로 붙은 「(평일 할인)」은 적은 값이 깎은 값인지 깎기 전 값인지 갈린다
+    if(own&&cheap&&!SOME.test(s)&&!/있|가능|됩|돼|되[며어]|드[려립]|해[요줘]|받/.test(said))return odd;
     return tied&&!clear||money&&work&&!cheap||lead&&!TOPIC.test(said)&&!SOME.test(s)?odd:{as:'cost',on};
   }
+  if(WHEN.test(said)&&!SHUT.test(said))return base;
   // 요일에 붙었거나 마디를 맺는 「기준」은 사이에 무슨 말이 끼어도(「평일 2시간 기준」) 적은 값이 붙는 날이다
   if(TIED.test(said)||LIMITS.test(said)&&!TOPIC.test(said))return base;
   if(ONLY.test(said))return SHUT.test(said)&&calmly(said)?calm:basely(said)?base:odd;
   // 「평일 가격」과 「평일 촬영」은 그날의 값이라는 말이지만, 「주말 요금」은 더 받는 날의 이름이기도 하다
   if(basely(said)&&!rest)return base;
   if(work&&/만/.test(said))return odd;
-  if(money)return !rest||lead||basely(said)||WHOLE.test(said)?odd:{as:'cost',on};
-  return (CALM.test(s)||SOFT.test(s))&&calmly(said)?calm:{as:'',on:''};
+  // 값 뒤의 「(주말 가격)」은 그 값의 이름이고, 「(주말 요금 적용)」과 「(주말 특별 요금)」은 주말에 따로 받는다는 말일 수 있다
+  if(money)return own&&basely(said)&&(!rest||CALLED.test(tokens(raw)))?base:!rest||lead||basely(said)||WHOLE.test(said)?odd:{as:'cost',on};
+  if(!CALM.test(s)&&!SOFT.test(s)||!calmly(said))return {as:'',on:''};
+  return own&&!SHUT.test(said)&&(/[1-4]/.test(on)||!TOPIC.test(said)&&!/가능|받[아습]/.test(said))?base:calm;
 }
-const basis=text=>{const m=sense(text);return m.as==='base'?m.on:'';},calm=s=>['same','calm'].includes(sense(s).as);
+const calm=(s,own=false)=>['same','calm'].includes(sense(s,false,own).as);
 // 적은 값이 붙는 날을 말하는 마디인가. 다 알아듣지 못했어도(「평일 기준 부가세 별도」) 그렇다
-const limits=text=>['base','odd'].includes(sense(text).as);
+const limits=(text,own=false)=>['base','odd'].includes(sense(text,false,own).as);
 /* 한 마디 때문에 값을 모르는 날. days는 그 마디에 적힌 요일이고, 요일 없이 이어진 마디(「주말 촬영 가능 (추가금 있음)」)는 앞 마디의 요일(past)이다.
    「금요일은 주말과 동일」과 「금요일은 주말 기준」은 금요일의 이야기다. 무슨 말인지 모르면(ask) 모든 날을 여쭌다 */
-function unsure(s,days,past,ask,lead){
-  const [a,...more]=spans(s),{as,on}=sense(s,lead),topic=more.length&&/^\s*(?:은|는|도|엔|에는|에도)(?![가-힣])/.test(s.slice(a.end)),first=topic?daysIn(s.slice(0,a.end)):'';
+function unsure(s,days,past,ask,lead,own){
+  const [a,...more]=spans(s),{as,on}=sense(s,lead,own),topic=more.length&&/^\s*(?:은|는|도|엔|에는|에도)(?![가-힣])/.test(s.slice(a.end)),first=topic?daysIn(s.slice(0,a.end)):'';
   if(as==='same')return !topic||/[1-4]/.test(daysIn(s.slice(more.at(-1).at,more.at(-1).end)))||!/[^he]/.test(first)?'':first;
   if(as==='calm'||!as)return as||!ask?'':EVERY;
   if(topic)return first;
@@ -141,7 +157,7 @@ function unsure(s,days,past,ask,lead){
   return on||days||past;
 }
 // 이름 뒤 괄호에 적은 이야기(「가족사진(주말은 전화 주세요)」)의 요일은 그 값이 붙는 날이 아니다. 「(주말만)」과 「(평일 가능)」, 「(주말 가격)」은 그 값이 붙는 날이다
-const tale=note=>!!daysIn(note)&&!basis(note)&&(even(note)||COSTS.test(note)||!/\d/.test(note)&&(calm(note)||asking(note)));
+const tale=note=>!!daysIn(note)&&sense(note,false,true).as!=='base'&&(even(note)||COSTS.test(note)||!/\d/.test(note)&&(calm(note,true)||asking(note)));
 // 출장비나 영업시간처럼 상품의 값이 아닌 이야기. 「야간/주말 할증」은 주말 이야기이기도 하다
 const ASIDE=/출장|야간|심야|새벽|당일|급행|긴급|배달|배송|퀵|연장|초과|주차|예약금|보증금|환불|취소|노쇼|위약|(?:영업|운영|상담)\s*시간/,NIGHT='(?:야간|심야|새벽)',ALSO='\\s*(?:[,·/&]|및|과|와|이나|또는)\\s*';
 const both=s=>s.replace(new RegExp(`${NIGHT}${ALSO}(?=주말|공?휴일|[토일]요일)`,'g'),'').replace(new RegExp(`(주말|휴일|[토일]요일)${ALSO}${NIGHT}`,'g'),'$1');
@@ -192,14 +208,15 @@ const PAID=/(?:원|\d ?[만천]|\d{3}|%|추가|할증)\s*$/,HIDE=',/|·ᆞ・•
 const hide=s=>[...s].map(c=>HIDE.includes(c)?String.fromCharCode(0xE210+HIDE.indexOf(c)):c).join('');
 // 요일을 이어 적은 자리(「주말·공휴일」)는 두고 쉼표와 빗금에서 나눈다
 const pieces=text=>{let s='',p=0;for(const t of spans(text)){s+=text.slice(p,t.at)+hide(text.slice(t.at,t.end));p=t.end;}return (s+text.slice(p)).split(/[,/|·ᆞ・•、]/).map(v=>unmark(v).text).filter(Boolean);};
-const bareDays=text=>{let s='',p=0;for(const t of spans(text)){s+=text.slice(p,t.at);p=t.end;}return !/[^\s,·ᆞ・•/&+()~–-]/.test(s+text.slice(p));};
+// 요일만 적은 말. 「(주말 가격)」도 「(주말)」과 같다
+const bareDays=text=>{let s='',p=0;for(const t of spans(text)){s+=text.slice(p,t.at);p=t.end;}return !/[^\s,·ᆞ・•/&+()~–-]/.test(s+text.slice(p))||CALLED.test(tokens(text))&&!/[1-5]/.test(daysIn(text));};
 function mark(line){
   let s=line.replace(/\[([^[\]]*)\]/g,'($1)').replace(/\s*\(([^()]*)\)/g,(all,note,at,src)=>{
     const paid=PAID.test(src.slice(0,at)),bits=pieces(note);
     // 「(평일 기준, 부가세 포함)」은 두 이야기다
-    if(paid&&bits.length>1&&bits.some(limits))return bits.map(v=>'\uE1FF\uE1FE'+hide(v)+'\uE1FF').join('');
+    if(paid&&bits.length>1&&bits.some(v=>limits(v,true)))return bits.map(v=>'\uE1FF\uE1FE'+hide(v)+'\uE1FF').join('');
     // 요일만 적은 「25만원(평일), 30만원(주말)」의 괄호는 그 값이 붙는 날이다
-    const story=tale(note)&&!VALUE.test(note)||paid&&limits(note)&&!bareDays(note);
+    const story=tale(note)&&!VALUE.test(note)||paid&&limits(note,true)&&!bareDays(note);
     if(!spans(note).length||!VALUE.test(note)&&!story)return hide(all);
     return story||paid?'\uE1FF\uE1FE'+note+'\uE1FF':' '+note+'\uE1FF';
   }),out='',p=0,shut=0;
@@ -224,7 +241,7 @@ function after(text){
    한 줄에 다른 이야기가 섞이면 마디마다 보고, 출장비나 예약금 이야기인 마디는 뺀다. 「출장비 평일 3만원, 주말 5만원」의 뒤 마디도 출장비다.
    parts는 남은 마디이고 core는 요일과 값이 함께 적힌 마디의 자리다(「주말 가족사진, 프로필 촬영 시 3만원 추가」처럼 나뉘어 적혔으면 -1) */
 const LIFT=/추가|할증|가산|인상|할인|요금|가격|웃돈|촬영[료비]/,ENDED=/[가-힣](?:고|며|지만|데|요|다|음|함|임|됨)\s*$/;
-function change(line,ask=false,early=false){
+function change(line,ask=false,early=false,own=false){
   const text=both(line.normalize('NFKC')),dayOf=s=>onOf(s,strict(found(s)),true)+(FEAST.test(s)?'h':'');
   let hidden='',p=0;
   for(const t of spans(text)){
@@ -237,7 +254,7 @@ function change(line,ask=false,early=false){
   const parts=all.filter(s=>!ASIDE.test(s)&&(!head||LIFT.test(s))),got=new Set();
   let core=-1,past='';
   for(const [i,s] of parts.entries()){
-    const days=dayOf(s),off=unsure(s,days,past,ask,early);
+    const days=dayOf(s),off=unsure(s,days,past,ask,early,own);
     if(off&&days&&core<0)core=i;
     for(const d of off)got.add(d);
     past=days||past;
@@ -263,4 +280,4 @@ function shifts(line,date){
   const on=change(line)?.on;
   return !!on&&(!date||on.includes(String(weekday(date)))||isOff(date)&&/[0h]/.test(on)||isOff(shift(date,1))&&on.includes('e'));
 }
-module.exports={same,found,strict,onOf,without,daysIn,dayOnly,NAMELESS,LEVY,FEAST,FEASTS,SOME,TIMES,basis,limits,tale,both,change,namesIn,narrow,shift,weekday,isOff,restDays,spans,apart,dated,mark,unmark,hide,after,shifts};
+module.exports={same,found,strict,onOf,without,daysIn,dayOnly,NAMELESS,LEVY,FEAST,FEASTS,SOME,TIMES,limits,errand,tale,both,change,namesIn,narrow,shift,weekday,isOff,restDays,spans,apart,dated,mark,unmark,hide,after,shifts};

@@ -1,7 +1,7 @@
 /* 「가게 업무」에서 견적과 달라진 뒤의 셈과 글(2026-12-24). DOM이 없다.
    일부만 건네기, 남은 것 하지 않기, 환불, 더 받은 돈 돌려드리기, 한 번에 받은 돈 나눠 적기, 얼마 남는지 보기가 여기 있다.
    적기 전에 무엇이 어떻게 되는지 먼저 말하고, 본체 solio-daily-fulfillment.cjs가 받을 값(value)을 만든다. 막히는 까닭은 본체보다 먼저 말한다 */
-import { addDay, billMonths, catalogOf, dayKo, dayShort, josa, num, numOf, onDay, orderOf, won } from './solio-work-model.mjs';
+import { addDay, billMonths, catalogOf, countKo, dayKo, dayShort, josa, num, numOf, onDay, orderOf, totalKo, won } from './solio-work-model.mjs';
 
 const str = v => (typeof v === 'string' ? v : ''), list = v => (Array.isArray(v) ? v : []), sum = a => a.reduce((n, x) => n + x, 0);
 /* 적기 전에 보일 말. soft는 아직 적는 중이라 틀렸다고 하지 않는 것이다 */
@@ -28,12 +28,12 @@ export function partStart(r, today) {
 export function partOf(r, f, today, whole = '') {
   const qty = r.goods.map((g, i) => (g.left && str(f[`q${i}`]).trim() ? numOf(f[`q${i}`]) : 0)), over = r.goods.find((g, i) => qty[i] > g.left), all = sum(r.goods.map(g => g.left)), n = sum(qty), last = lastGiven(r);
   if (qty.some(x => x === null || x < 0)) return no('건넨 수량은 숫자로만 적어 주세요.');
-  if (over) return no(`${r.goods.length > 1 ? `${josa(`「${over.item}」`, '은/는')} ` : ''}${num(over.left)}개까지 적을 수 있습니다.`);
+  if (over) return no(`${r.goods.length > 1 ? `${josa(`「${over.item}」`, '은/는')} ` : ''}${countKo(over.left, over)}까지 적을 수 있습니다.`);
   if (!n) return no('이번에 건넨 수량을 적으면 남은 수량을 셈해 드립니다.', true);
   if (n === all) return no(`남은 것을 모두 건네셨으면 ${whole ? `이 칸을 닫고 ${whole} 눌러` : '일부가 아니라 모두 건넨 것으로 적어'} 주세요.`);
   if (!f.on || f.on > today || f.on < last) return no(f.on && f.on < last ? `앞서 ${onDay(last, today)} 일부를 건넸습니다. 그날부터 오늘 사이로 적어 주세요.` : '건넨 날은 오늘까지로 적어 주세요.');
   if (!f.next || !f.time || f.next < today) return no('남은 것을 건넬 날과 시각을 오늘이나 그 뒤로 적어 주세요.');
-  return { ok: true, n, left: all - n, next: f.next, text: `${num(n)}개를 건네고 ${num(all - n)}개가 남습니다. ${onDay(f.next, today)} 다시 알려 드립니다.`, value: { date: f.on, qty, nextDate: f.next, nextTime: f.time } };
+  return { ok: true, n, left: all - n, next: f.next, text: `${josa(totalKo(n, r), '을/를')} 건네고 ${josa(totalKo(all - n, r), '이/가')} 남습니다. ${onDay(f.next, today)} 다시 알려 드립니다.`, value: { date: f.on, qty, nextDate: f.next, nextTime: f.time } };
 }
 
 /* ── 남은 것 하지 않기 ── 건넨 만큼의 값을 먼저 채워 둔다. 더 받은 돈이 있으면 돌려드렸는지 묻는다 */
@@ -60,7 +60,7 @@ export function refundPart(r, line, today, rate = 0) {
   for (const x of list(r.parts)) { const a = sent + 1; sent += x.qty[i] || 0; if (x.qty[i] && a <= last && sent >= first) days.push(x.date); }
   if (sent < last && r.done) days.push(r.done);
   const on = [...new Set(days)].map(d => dayShort(d, today)), unit = line.unitPrice ?? r.goods[i]?.price ?? 0;
-  return { unit: won(unit), price: `한 개 ${won(unit)}${rate ? `(급행료 ${rate}% 별도)` : ''}`, past, where: `${on.length ? `${on.join(', ')} 건넨 ` : ''}${first === last ? `${num(first)}번째` : `${num(first)}~${num(last)}번째`}` };
+  return { unit: won(unit), price: `한 ${r.goods[i]?.unit || '개'} ${won(unit)}${rate ? `(급행료 ${rate}% 별도)` : ''}`, past, where: `${on.length ? `${on.join(', ')} 건넨 ` : ''}${first === last ? `${num(first)}번째` : `${num(first)}~${num(last)}번째`}` };
 }
 export const backStart = (r, today) => ({ item: refundKey(r.returnable[0]), qty: '1', amount: '', own: false, on: today, why: '손님과 이야기함' });
 export function backPlan(r, o, f, today, base = '') {
@@ -73,7 +73,7 @@ export function backPlan(r, o, f, today, base = '') {
   const count = (line.from ?? 0) + sum(past.filter(x => x.item === line.item && x.from === line.from).map(x => x.qty)) + (qty > 0 ? qty : 1);
   let sent = 0;
   const since = latest([list(r.parts).find(x => (sent += x.qty[i]) >= count)?.date || r.done || lastGiven(r), base, lastPaid(r, today)]), p = { amount, cap, most: line.qty, item: line.item, choice: refundKey(line), since };
-  if (!(qty > 0 && qty <= line.qty)) return { ...no(line.qty > 1 ? `1개에서 ${num(line.qty)}개 사이로 적어 주세요.` : '한 개까지 적을 수 있습니다.'), ...p };
+  if (!(qty > 0 && qty <= line.qty)) return { ...no(line.qty > 1 ? `${countKo(1, r.goods[i])}에서 ${countKo(line.qty, r.goods[i])} 사이로 적어 주세요.` : `한 ${r.goods[i].unit || '개'}까지 적을 수 있습니다.`), ...p };
   if (!(v > 0 && v <= cap)) return { ...no(cap ? `돌려드린 돈은 1원에서 ${won(cap)} 사이로 적어 주세요.` : `${josa(`「${line.item}」`, '은/는')} 돌려드릴 돈이 없습니다.`), ...p };
   if (!f.on || f.on > today || f.on < since) return { ...no(since === today ? '돌려드린 날은 오늘로 적어 주세요.' : `돌려드린 날은 ${dayKo(since, today)}부터 오늘 사이로 적어 주세요.`), ...p };
   if (!str(f.why).trim()) return { ...no('까닭을 적어 주세요.'), ...p };

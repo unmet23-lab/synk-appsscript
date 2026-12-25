@@ -3,7 +3,7 @@
    확정한 주문의 조건을 바꿀 때는 지금 약속을 그대로 둔 채 바꾼 견적을 만들고, 손님이 답하면 그때 바뀐다.
    이 값으로 받으면 얼마가 남는지는 누를 때만 셈해 보이고, 견적과 장부에는 적지 않는다(2026-12-24) */
 import { h, T, btn, field, tick, para, linkRow, rowTable, headOf, draftBox, acts } from './solio-work-kit.mjs';
-import { NO_CUT, apartWords, applyParse, billedOf, blankLine, blankQuote, catalogOf, changeTable, dayKo, draftOf, editable, josa, likeWords, LINES, missOf, num, numOf, offList, orderLine, orderName, orderOf, owned, ownDay, plusWords, quoteFrom, quoteInput, quoteTotal, readWords, rowOf, rushOf, slotText, stayOf, toldBy, unitKo, unitsOf, whenKo, won, QUOTE_FIELDS } from './solio-work-model.mjs';
+import { NO_CUT, apartWords, applyParse, billedOf, blankLine, blankQuote, catalogOf, changeTable, dayKo, draftOf, editable, josa, likeWords, LINES, missOf, num, numOf, offList, orderLine, orderName, orderOf, owned, ownDay, plusWords, quoteFrom, quoteInput, quoteTotal, readWords, rowOf, rushOf, slotText, stayOf, stepWords, toldBy, unitKo, unitsOf, whenKo, won, QUOTE_FIELDS } from './solio-work-model.mjs';
 import { keepPlan, pastCost } from './solio-work-sums.mjs';
 import { askNote, dayPrice } from './solio-ask-read.mjs';
 import { hoursFields, saveHours } from './solio-work-hours.mjs';
@@ -210,7 +210,7 @@ export async function quoteImage(c, form, file) {
   }
 }
 /* 저절로 고른 가격을 넣는다. 그 까닭은 가격 바로 아래에 적고, 위의 읽은 내용에 남은 앞 가격 이야기는 걷는다. 품목까지 바뀌면 읽은 내용을 통째로 걷는다 */
-const whyOf = x => likeWords(x?.like) || apartWords(x?.apart) || plusWords(x?.plus);
+const whyOf = x => likeWords(x?.like) || apartWords(x?.apart) || plusWords(x?.plus) || stepWords(x?.steps);
 const reprice = (f, to, item = f.item) => Object.assign(f, { said: item === f.item ? (f.said || '').replace(whyOf(f.note), '').trim() : '', item, price: to.price, why: { price: to.price, text: whyOf(to) } });
 /* 받는 날을 고치면 요일마다 따로 적은 값도 그날의 것으로 바꾼다. 가격을 손으로 고친 뒤에는 그대로 두고, 품목을 손으로 적으셨으면 이름은 두고 가격만 바꾼다 */
 function onDay(c, f) {

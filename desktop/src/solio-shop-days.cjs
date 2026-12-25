@@ -20,11 +20,11 @@ function weekOf(canon,menu){
     const good=read.find(g=>(g.row.raw||g.row.item)===v.item);
     // 「출장비 별도, 주말 촬영료 50,000원」은 이름과 값 꼴이어도 상품이 아니라 요금 이야기다
     if(!good||good.on&&unmark(mark(good.row.item)).raw.includes(',')&&!read.some(g=>g!==good&&g.name===good.name)){
-      const got=change(v.line,v.ask,v.lead);
+      const got=change(v.line,v.ask,v.lead,v.own);
       // of는 「가족사진 25만 원 (평일 기준)」의 괄호가 붙은 상품이다. 그 괄호는 그 상품만의 이야기다
       return got?[{...got,about:v.of?same(v.of):got.parts.map(s=>without(s,strict(found(s)))).join('\u0002')}]:[];
     }
-    if(good.tales.length)return good.tales.flatMap(note=>{const got=change(note);return got?[{...got,parts:[''],core:0,about:good.name}]:[];});
+    if(good.tales.length)return good.tales.flatMap(note=>{const got=change(note,false,false,true);return got?[{...got,parts:[''],core:0,about:good.name}]:[];});
     const src=both(good.row.item),list=strict(found(src)),own=src===good.row.item?good:{on:onOf(src,list),name:without(src,list)},feast=FEAST.test(both(v.line)),on=feast&&!own.on.includes('h')?own.on+'h':own.on;
     return on?[{on,listed:true,parts:[''],core:0,about:feast?own.name.replace(FEASTS,''):own.name}]:[];
   });

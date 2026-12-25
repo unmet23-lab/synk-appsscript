@@ -154,3 +154,17 @@ test('답장과 견적, 화면은 그 상품을 파는 말로 수를 적는다(�
   const plain = [order('머그컵', 2, 9000)];
   assert.equal(readWork({ catalog: [{ item: '머그컵', price: 9000 }], orders: plain }).orders[0], plain[0]);
 });
+
+test('나눠 건네고 남은 수량의 일정을 손님께 여쭙는 글도 그 상품을 세는 말로 센다', async () => {
+  const { readWork, rowOf } = await import('../renderer/solio-work-model.mjs'), { afterBox } = await import('../renderer/solio-work-after.mjs');
+  // 다섯 가운데 둘을 먼저 건넨 주문에서 「남은 약속 바꾸기」에 날과 시각을 적었을 때 서는 글
+  const letter = (item, pricing, price) => {
+    const row = { id: 'a1', key: 'a1', own: true, confirmed: true, version: 1, item, count: 5, left: 3, kinds: 1, price, amount: price * 5, paid: 0, date: '2026-12-26', time: '14:00', step: 'booked', goods: [{ item, count: 5, left: 3, price }], parts: [{ date: '2026-12-24', qty: [2] }], returns: [], remakes: [], residualChanges: [], creditHistory: [], partEdits: [], ackHistory: [] };
+    const w = readWork({ catalog: orders.offers({ canon: { products: item, pricing, oneLiner: '' } }), orders: [{ ...row }], daily: { ledger: { today: '2026-12-24', rows: [row] } } }), r = rowOf(w, 'a1');
+    const c = { w, panel: 'care', s: { care: { key: r.key, op: 'visit' } }, forms: { [`care:${r.key}:visit`]: { base: '', index: '0', date: '2026-12-28', time: '15:00', reason: '', sure: false } }, now: () => Date.parse('2026-12-24T10:00:00'), typed: () => false, open() {}, drop() {}, form: () => ({}) };
+    const seen = new Set(), texts = [], walk = v => { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); Object.values(v).forEach(walk); } };
+    walk(afterBox(c, r));
+    return /^안녕하세요\. 남은 (\S+) /.exec(texts.find(t => t.startsWith('안녕하세요. 남은')) || '')?.[1];
+  };
+  assert.deepEqual([['기모 후드', '기모 후드 1벌 35,000원', 35000], ['원데이 클래스', '원데이 클래스 1인 45,000원', 45000], ['단체 티셔츠', '단체 티셔츠 12,000원/장', 12000], ['방문 강의', '방문 강의 1회 300,000원', 300000], ['머그컵', '머그컵 9,000원', 9000]].map(v => letter(...v)), ['3벌은', '3명은', '3장은', '3회는', '3개는']);
+});
