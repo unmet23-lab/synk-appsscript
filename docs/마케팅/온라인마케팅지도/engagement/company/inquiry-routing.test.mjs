@@ -136,6 +136,50 @@ test('inside a shop sheet only the sender speaking about their own data is a rig
     운영 조건: 수신 거부 처리 부탁드립니다
     운영 조건: 마케팅 활용 동의 철회 부탁드려요
     운영 조건: 소식 메일은 이제 안 받을게요
+    운영 조건: 월요일 휴무, 예약은 전화로, 메일 수신을 거부합니다
+    운영 조건: 메일 수신 거부 부탁드려요, 답은 전화로 주세요
+    운영 조건: 전화도 메일도 수신 거부합니다
+    운영 조건: 확인하시면 이 글은 지워 주세요
+    운영 조건: 이 글에서 이름 나온 부분은 지워 주세요
+    운영 조건: 손님 주차 2대, 쓰고 나면 정보 지워 주세요
+    손님의 걱정: 쓰고 나면 정보 지워 주세요
+    운영 조건: 메일은 정말 받고 싶지 않아요
+    운영 조건: 광고 메일은 당분간 안 받을게요
+    운영 조건: 메일 발송을 중단해 주세요
+    운영 조건: 홍보 메일은 안 보내 주셨으면 해요
+    운영 조건: 화~토 12~19시, 매장 수령, 메일 수신 거부
+    운영 조건: 안내 메일 명단에서 빼 주세요
+    운영 조건: 확인 후 삭제 부탁드립니다
+    운영 조건: 제 이메일은 이번 한 번만 써 주세요. 끝나면 지워 주세요
+    운영 조건: 제 이메일은 답장 보내신 다음 / 지워 주세요
+    운영 조건: 제 이름, 번호 포함 / 모두 지워 주세요
+    운영 조건: 광고 메일은 / 사절합니다
+    운영 조건: 개인정보는 / 보관하지 말아 주세요
+    운영 조건: 대표 이름은 답장에만 쓰고 지워 주세요
+    운영 조건: 이 문의는 보시고 지워 주세요
+    운영 조건: 이 글은 보시고 없애 주세요
+    운영 조건: 개인정보는 남기지 말아 주세요
+    운영 조건: 이메일은 답장 후 삭제해 주셔야 합니다
+    운영 조건: 개인정보는 답장 뒤 삭제하시면 됩니다
+    운영 조건: 개인정보 삭제 희망
+    운영 조건: 개인정보 삭제 가능한가요
+    운영 조건: 개인정보 제공 동의를 취소합니다
+    운영 조건: 제 개인정보는 2027. 1. 31. 이후 파기해 주세요
+    운영 조건: 제 정보는... 지워 주세요
+    운영 조건: 이 글은 naver.me/abc 보시고 지워 주세요
+  `),direct=lines(`
+    운영 조건: 답장을 보낸 뒤 제 이메일은 지워 주세요
+    운영 조건: 화~토, 당일 취소 안 됨 / 제 이메일 owner@example.com 은 일이 끝나면 지워 주세요
+    운영 조건: 보낸 한 장은 확인 후 삭제해 주세요
+    운영 조건: 저희 정보 삭제 바랍니다
+    운영 조건: 제 정보는 1.31까지만 쓰고 지워 주세요
+    운영 조건: 제 정보는 답장을 / 보내신 뒤 / 지워 주세요
+    운영 조건: 신청한 내용 전부 삭제 부탁해요
+    운영 조건: 이메일 수신을 거부합니다
+    운영 조건: 메일은 이제 그만 보내 주세요
+    운영 조건: 앞으로는 저에게 연락하지 말아 주세요
+    운영 조건: 마케팅 활용 동의 철회 부탁드려요
+    운영 조건: Please stop sending me emails
   `),house=lines(`
     운영 조건: 예약 때 받은 이름과 연락처는 한 달 뒤 삭제합니다
     운영 조건: 당일 취소 안 됨, 문구 수정 2회
@@ -186,6 +230,20 @@ test('inside a shop sheet only the sender speaking about their own data is a rig
     운영 조건: 잘못 적은 글은 다시 써 드려요
     하는 일: 졸업 앨범에서 원하지 않는 이름을 지워 주는 일
     운영 조건: 네이버 예약에 남긴 연락처로만 연락드립니다
+    운영 조건: 예약 때 남긴 연락처는 한 달 뒤 삭제
+    운영 조건: 저희 매장 기록은 1년 뒤 폐기
+    손님의 걱정: 상담 때 적은 제 정보가 삭제 안 될까 봐
+    운영 조건: 남긴 글을 삭제하면 이벤트 당첨 취소
+    운영 조건: 개인정보 삭제 요청이 있으면 바로 지워 드려요
+    운영 조건: 마케팅 동의 철회 요청이 오면 바로 처리합니다
+    운영 조건: 수신 거부해 주시면 바로 빼 드려요
+    운영 조건: 맡기실 휴대폰의 개인정보는 미리 지워 주세요
+    운영 조건: 영수증의 연락처는 지워 주세요
+    운영 조건: 예약하신 이메일 주소가 틀리면 정정 부탁드립니다
+    운영 조건: 원하지 않는 분들은 수신 거부 부탁드려요
+    운영 조건: 받기 싫을 때는 수신 거부해 주세요
+    운영 조건: 저에게 따로 연락하지 마시고 네이버로 예약해 주세요
+    운영 조건: 견적 메일은 보내지 마시고 매장으로 오세요
   `),unsure=lines(`
     운영 조건: 쓰고 나면 정보 지워 주세요
     운영 조건: 이 글은 보시고 지워 주세요
@@ -199,13 +257,29 @@ test('inside a shop sheet only the sender speaking about their own data is a rig
     운영 조건: 메일은 밤에 보내지 말아 주세요
     운영 조건: 개인정보는 보관하지 말아 주세요
   `);
-  assert.deepEqual(ours.filter(line=>!sheetRightsRequest(sheet(line))),[],'놓친 부탁');
-  assert.deepEqual(house.filter(line=>sheetRightsRequest(sheet(line))),[],'부탁으로 잘못 읽은 가게의 규정');
-  // 말만으로 가를 수 없는 문장은 긴급으로 올리지 않고 그대로 돌려준다. 이미 부탁으로 읽은 한 장과 보통 문의에서는 돌려주지 않는다
-  assert.deepEqual(unsure.map(line=>[sheetRightsRequest(sheet(line)),...sheetRightsDoubt(sheet(line))]),unsure.map(line=>[false,line]));
-  assert.ok(house.flatMap(line=>sheetRightsDoubt(sheet(line))).length<=4,'누가 봐도 가게의 규정인 문장은 카드에 옮기지 않는다');
-  assert.deepEqual(sheetRightsDoubt(sheet(ours[0]+' / 쓰고 나면 정보 지워 주세요')),[]);
+  // 우리에게 하는 말은 두 그물 가운데 하나에 반드시 걸려 사람이 본다. 제 것이라고 밝히고 부탁한 말은 긴급으로 올라간다
+  assert.deepEqual([...ours,...direct].filter(line=>!sheetRightsRequest(sheet(line))&&!sheetRightsDoubt(sheet(line)).length),[],'아무도 모르게 지나간 부탁');
+  assert.deepEqual(direct.filter(line=>!sheetRightsRequest(sheet(line))),[],'긴급으로 올라가지 않은 부탁');
+  // 가게의 규정이 긴급이 되면 대표의 휴대폰이 울리고 답장 초안이 멈춘다
+  assert.deepEqual([...house,...unsure].filter(line=>sheetRightsRequest(sheet(line))),[],'부탁으로 잘못 읽은 가게의 규정');
+  assert.deepEqual(unsure.map(line=>sheetRightsDoubt(sheet(line))),unsure.map(line=>[line.replace('운영 조건: ','')]));
+  // 가게가 하는 일과 스스로 지운다는 규정은 카드에도 옮기지 않는다
+  for(const line of ['하는 일: 얼룩을 지워 주는 세탁소','파는 것: 문신 제거, 점 삭제','하는 일: 개인정보 파기 대행, 문서 폐기','운영 조건: 개인정보는 예약이 끝나면 지웁니다','운영 조건: 예약 때 받은 이름과 연락처는 한 달 뒤 삭제합니다',
+    '말투: 보내 주신 사진은 작업 뒤 지워 드릴게요','운영 조건: 늦은 밤 연락은 사절','운영 조건: 당일 취소 안 됨, 전화 예약 안 받아요','피할 것: 수신 거부감이 드는 문구'])assert.deepEqual(sheetRightsDoubt(sheet(line)),[],line);
+  assert.deepEqual(sheetRightsDoubt(sheet(direct[0]+' / 쓰고 나면 정보 지워 주세요')),[]);
   assert.deepEqual(sheetRightsDoubt('쓰고 나면 정보 지워 주세요'),[]);
+});
+test('a doubtful line is shown around the words themselves, short enough to read on the card',()=>{
+  const sheet=lines=>'[오늘 세 가지]\n가게 이름: 연두지붕 케이크 공방\n'+lines+'\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장';
+  assert.deepEqual(sheetRightsDoubt(sheet('운영 조건: 화요일부터 토요일 12시에서 19시, 이틀 전 저녁 6시 마감, 매장 수령, 사흘 전까지 환불, 쓰고 나면 정보 지워 주세요')),['쓰고 나면 정보 지워 주세요']);
+  assert.deepEqual(sheetRightsDoubt(sheet('운영 조건: 시안 수정 2회, 다 보시면, 지워 주세요, 주차 두 대')),['다 보시면, 지워 주세요']);
+  assert.deepEqual(sheetRightsDoubt(sheet('운영 조건: 광고 메일은 사절합니다, 당일 취소 안 됨 / 이 글은 보시고 / 지워 주세요')),['광고 메일은 사절합니다','이 글은 보시고 지워 주세요']);
+  const long=sheetRightsDoubt(sheet('운영 조건: '+'아주 길게 이어 쓰는 말 '.repeat(20)+'이 글은 다 보시고 나면 꼭 지워 주세요'));
+  assert.equal(long.length,1);assert.ok(long[0].length<=60&&long[0].startsWith('…')&&long[0].endsWith('지워 주세요'),long[0]);
+  // 되풀이되는 긴 글에서도 접수와 답장 도구가 멈추지 않는다
+  const from=performance.now();
+  for(const piece of ['하면 수신 거부 ','글삭제 ','제 정보는, ','a',' / 제 정보는','메일 '])for(const read of [sheetRightsRequest,sheetRightsDoubt])read(sheet('운영 조건: '+piece.repeat(4000).slice(0,16000)));
+  assert.ok(performance.now()-from<4000);
 });
 test('a shop sheet is recognised by its first line only, and the shop\'s own trade is not a message to us',()=>{
   const sheet=lines=>'[오늘 세 가지]\n가게 이름: 연두지붕 케이크 공방\n'+lines+'\n들어온 곳: sheet · 화면 언어 한국어 · 한국어로 답장';
