@@ -340,7 +340,8 @@ scenes.늦게온때 = async () => {
   const s = await open({ now: '2027-03-20T10:00:00+09:00' }), { page } = s;
   await page.locator('.pick').nth(0).click(); await fill(page); await main(page).click();
   assert.equal(await page.locator('.exam').nth(0).isDisabled(), true, '하루 90분을 넘으면 고를 수 없다');
-  assert.match(await page.locator('.exam[aria-checked=true]').getAttribute('aria-label'), /2027년 제112회/);
+  assert.equal(await page.locator('.exam').nth(1).isDisabled(), false, '112회는 접수가 끝났지만 이미 접수한 사람이 고를 수 있다');
+  assert.match(await page.locator('.exam[aria-checked=true]').getAttribute('aria-label'), /2027년 제113회/, '접수할 수 있는 첫 시험을 권한다');
   return { s, bad: await shot(s, '늦게온때') };
 };
 scenes.시험없음 = async () => {
