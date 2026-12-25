@@ -305,36 +305,47 @@ test('a refused retry stops before overwriting a target that another process wro
   mocked.mock.restore();
   assert.equal(calls, 1); assert.equal(asked, 1); assert.equal(fs.readFileSync(file, 'utf8'), 'editor'); assert.equal(fs.readFileSync(temp, 'utf8'), 'new', 'the caller decides what to do with the staged bytes');
 });
-test('GitHub에 한 번 못 닿은 부름은 조금 뒤 다시 하고, 계속 못 닿거나 시간을 다 썼거나 이 PC 안의 일이면 그대로 실패한다 (2026-12-25)', t => {
+test('GitHub에 못 닿은 부름은 몇 분에 걸쳐 다시 하되 한 회차에 모두 합쳐 6분까지만 쓰고, 이 PC 안의 일은 다시 하지 않는다 (2026-12-25)', t => {
   const f = fixture(t), child = require('node:child_process'), file = require.resolve('../tools/GitHub백업.cjs');
   const sha = f.commit('source.js', 'module.exports = 7;\n'), real = child.execFileSync;
-  let waits = [], tried = {}, broken = () => null;
-  t.mock.method(Atomics, 'wait', (_cell, _index, _value, ms) => { waits.push(ms); return 'timed-out'; });
+  let waits = [], tried = {}, broken = () => null, clock = 0, fresh;
+  t.mock.method(Date, 'now', () => clock);
+  t.mock.method(Atomics, 'wait', (_cell, _index, _value, ms) => { waits.push(ms); clock += ms; return 'timed-out'; });
   t.mock.method(child, 'execFileSync', (name, args, options) => {
     const kind = name === 'gh' ? 'gh' : ['ls-remote', 'push', 'for-each-ref'].find(word => args.includes(word)) || 'other';
     tried[kind] = (tried[kind] || 0) + 1;
     const answer = name === 'gh' ? Buffer.from(JSON.stringify(f.info))
       : args.includes('get-url') ? Buffer.from('https://github.com/unmet23-lab/fixture.git\n') : real(name, args, options);
     const error = broken(kind, tried[kind]);             // 일은 됐는데 답만 못 받은 경우까지 함께 본다
-    if (error) throw error;
+    if (error) { clock += error.took; throw error; }
     return answer;
   });
-  delete require.cache[file]; t.after(() => { delete require.cache[file]; });
-  const fresh = require(file);
-  const once = (kinds, code) => { waits = []; tried = {}; broken = kinds; try { return fresh.inspectRepository(f.repo, { apply: true }).status; }
+  const round = () => { delete require.cache[file]; fresh = require(file); };       // 예약 회차마다 새 프로세스다
+  t.after(() => { delete require.cache[file]; });
+  const once = kinds => { waits = []; tried = {}; broken = kinds; try { return fresh.inspectRepository(f.repo, { apply: true }).status; }
     catch (error) { return error.message; } };
-  const lost = Object.assign(new Error('TLS handshake timeout'), { status: 1 }), late = Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' });
+  const lost = Object.assign(new Error('TLS handshake timeout'), { status: 1, took: 11000 });
+  const late = Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT', took: 300000 });
 
   // 저장소 물음, 원격 목록, 올리기와 그 확인이 저마다 처음 한 번 못 닿는다.
+  round();
   assert.equal(once((kind, n) => ['gh', 'push'].includes(kind) && n === 1 || kind === 'ls-remote' && [1, 3].includes(n) ? lost : null), 'success');
   assert.deepEqual([tried.gh, tried.push, tried['ls-remote'], waits], [2, 2, 4, [5000, 5000, 5000, 5000]]);
   assert.match(f.g(['ls-remote', '--refs', 'origin', PREFIX + sha]).toString(), new RegExp('^' + sha));
-  // 계속 못 닿으면 세 번째에서 멈춘다.
-  assert.equal(once(kind => kind === 'gh' ? lost : null), 'GITHUB_API_FAILED');
-  assert.deepEqual([tried.gh, waits], [3, [5000, 20000]]);
-  // 시간을 다 쓴 부름과 이 PC 안의 git은 다시 하지 않는다.
+  // 네 번 잇따라 못 닿아도 그 몇 분 뒤에 닿으면 성공이다.
+  round();
+  assert.equal(once((kind, n) => kind === 'gh' && n < 5 ? lost : null), 'success');
+  assert.deepEqual([tried.gh, waits], [5, [5000, 20000, 60000, 120000]]);
+  // GitHub가 통째로 막힌 회차: 저장소를 거듭해도 다시 묻는 시간은 모두 합쳐 6분에서 멈추고, 그 뒤로는 한 번씩만 묻는다.
+  round();
+  const down = [1, 2, 3].map(() => [once(kind => kind === 'gh' ? lost : null), tried.gh, waits]);
+  assert.deepEqual(down, [['GITHUB_API_FAILED', 5, [5000, 20000, 60000, 120000]], ['GITHUB_API_FAILED', 3, [5000, 20000]], ['GITHUB_API_FAILED', 1, []]]);
+  // 5분 한도를 다 쓴 부름도 그 6분 안에서만 다시 한다.
+  round();
   assert.equal(once(kind => kind === 'ls-remote' ? late : null), 'GIT_COMMAND_FAILED');
-  assert.deepEqual([tried['ls-remote'], waits], [1, []]);
+  assert.deepEqual([tried['ls-remote'], waits], [2, [5000]]);
+  // 이 PC 안의 git은 다시 하지 않는다.
+  round();
   assert.equal(once(kind => kind === 'for-each-ref' ? lost : null), 'GIT_COMMAND_FAILED');
   assert.deepEqual([tried['for-each-ref'], waits], [1, []]);
 });
