@@ -47,7 +47,12 @@
     down();
     if (still.matches || !document.startViewTransition) { put(on); setTimeout(up, 160); return; }
     turning = true;
-    const t = document.startViewTransition(() => put(on));
+    const t = document.startViewTransition(() => {
+      // 앞 제목이 새 화면에 흐리게 남지 않게 제목만 바로 바꾼다
+      root.classList.add('snap'); put(on);
+      document.querySelectorAll('.ttl,.word').forEach((x) => getComputedStyle(x).opacity);
+      root.classList.remove('snap');
+    });
     const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
     t.ready.then(() => {
       root.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] }, { duration: 620, easing: 'cubic-bezier(.45,0,.1,1)', pseudoElement: '::view-transition-new(root)' });

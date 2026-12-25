@@ -1118,6 +1118,15 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
   .hd-lang{padding:0 6px}
   .hd-cta{padding:0 10px}
 }
+/* 320 폭: 「섭외 문의」가 화면 밖으로 잘리지 않게 로고와 칸을 줄인다 */
+@media (max-width:350px){
+  .hd{gap:4px;padding:0 12px}
+  .hd-logo img{height:13px}
+  .hd-util{gap:4px}
+  .hd-sl{gap:4px;white-space:nowrap;font-size:12.5px}
+  .hd-lang{min-width:30px;padding:0 4px}
+  .hd-cta{padding:0 6px;font-size:12.5px;white-space:nowrap}
+}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;scroll-behavior:auto!important}
   .char-vid,.char-motion-tag{transition:none}

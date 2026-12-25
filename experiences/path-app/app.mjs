@@ -946,6 +946,17 @@ function render(focus = true) {
   const h1Text = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';
   document.title = `${h1Text} · PATH`;
   if (focus && h1) { try { h1.focus({ preventScroll: true }); } catch { h1.focus(); } say(h1Text); }
+  noteView();
+}
+// 휴대폰과 브라우저의 뒤로 가기: 화면을 옮길 때마다 주소는 그대로 두고 기록만 한 칸 쌓아, 뒤로 가면 앱을 떠나지 않고 앞 화면이 열린다.
+const VIEW_IDS = { univDetail: 'univId', post: 'postId', channels: 'channelId', detail: 'oppId', editor: 'taskId' };
+const viewNow = () => { const k = VIEW_IDS[S.page]; return { pathView: { page: S.page, ...(k ? { [k]: S[k] } : {}) } }; };
+let notedView = '', moving = false; // moving: go()로 옮기는 중. 계정 확인처럼 저절로 바뀐 화면은 쌓지 않고 지금 칸만 고친다.
+function noteView() {
+  const v = viewNow(), key = JSON.stringify(v);
+  if (key === notedView) return;
+  try { history[moving && notedView ? 'pushState' : 'replaceState'](v, ''); } catch { /* 기록을 못 쓰는 환경에서도 화면은 연다 */ }
+  notedView = key;
 }
 // 화면을 옮기면 맨 위에서 시작한다(앞 화면에서 내려 둔 자리에 머물러 뒤로 · 출처 줄이 머리 막대 밑에 숨지 않게).
 const toTop = () => { try { if (typeof scrollTo === 'function') scrollTo(0, 0); } catch { /* 시험 환경 */ } };
@@ -969,7 +980,11 @@ function go(page) {
   hands?.closeAll(false);
   S.prepStep = null; S.more = false;
   if (S.page === 'studyConsent' && page !== 'studyConsent') S.consentRenew = false; // 다시 묻는 화면의 상태는 그 화면을 떠나면 내린다.
-  S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {}; render(); toTop(); }
+  S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {};
+  moving = !returning;
+  try { render(); } finally { moving = false; }
+  toTop(); }
+let returning = false; // 뒤로 가기로 앞 화면을 여는 중
 
 function ensureTask(oppId) {
   const o = oppById(oppId);
@@ -1094,7 +1109,7 @@ function consumeArrivalHash() {
   let hash = '';
   try { hash = String(location.hash || ''); } catch { return null; }
   if (!ARRIVAL_HASHES.includes(hash)) return null;
-  try { history.replaceState(null, '', location.pathname + location.search); } catch { /* 주소를 못 고쳐도 화면은 연다 */ }
+  try { history.replaceState(viewNow(), '', location.pathname + location.search); } catch { /* 주소를 못 고쳐도 화면은 연다 */ }
   return hash;
 }
 function applyArrivalHash() {
@@ -1136,6 +1151,17 @@ try {
     if (!hash) return;
     go('arrival');
     if (hash === '#arrival72' && S.page === 'arrival') focusFirst72();
+  });
+} catch { /* 시험 환경 */ }
+try {
+  globalThis.addEventListener?.('popstate', (e) => {
+    const v = e.state?.pathView;
+    if (!v) return;
+    // 쓰던 초안이 있어 머물기로 하면, 방금 빠진 칸을 다시 쌓아 지금 화면에 남는다.
+    if (!leaveCheck(v.page)) { try { history.pushState(viewNow(), ''); } catch { /* 위와 같다 */ } return; }
+    const k = VIEW_IDS[v.page]; if (k) S[k] = v[k] ?? null;
+    returning = true;
+    try { go(v.page); } finally { returning = false; }
   });
 } catch { /* 시험 환경 */ }
 // 탭으로 돌아왔을 때 서울 날짜가 바뀌었으면 남은 날을 다시 센다(뒤로 가기로 되살아난 화면도 같다).

@@ -1,7 +1,7 @@
 // synk.im v13 공용 동작: 휴대폰 메뉴, 6단계 투어 단추, 주소 복사.
 (() => {
-  const en = (document.documentElement.lang || '').toLowerCase().startsWith('en');
-  const words = en ? { open: 'Menu', close: 'Close', copied: 'Copied', manual: 'Copy this: ' } : { open: '메뉴', close: '닫기', copied: '복사했습니다', manual: '직접 복사: ' };
+  const lang = (document.documentElement.lang || '').toLowerCase(), en = lang.startsWith('en');
+  const words = lang.startsWith('mn') ? { open: 'Цэс', close: 'Хаах', copied: 'Хууллаа', manual: 'Гараар хуулна уу: ' } : en ? { open: 'Menu', close: 'Close', copied: 'Copied', manual: 'Copy this: ' } : { open: '메뉴', close: '닫기', copied: '복사했습니다', manual: '직접 복사: ' };
 
   // 휴대폰 메뉴: 단추로 열고 닫고, ESC와 링크 누름, 넓은 화면으로 바뀌면 닫는다
   const top = document.querySelector('.top');
