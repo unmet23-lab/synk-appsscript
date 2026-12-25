@@ -41,12 +41,15 @@ const 안나감 = '예약했지만 안 나감';
 /** 작업실 서버의 실제 게시 기록과 맞춘 판들. 서버가 실패로 본 판은 장부에 「예약됨」이어도 「실패」로 나온다(tools/예약큐.js). */
 async function 걸어둔판(지금, 덧인자 = []) {
   const 판 = JSON.parse(await 돌리기('node', ['tools/예약큐.js', '--json', '--오늘', 한국날(지금 - 2 * 하루), '--일수', '3', '--지금', new Date(지금).toISOString(), ...덧인자]));
+  const 받은때 = Date.parse(판.server?.checkedAt ?? '');
   const 모음 = new Map();
   for (const 줄 of Object.values(판.brands)) for (const 칸 of [줄.byDay, 줄.plateDays]) for (const 편 of Object.values(칸).flat()) {
     for (const p of 편.plates) {
       // 작업실 서버가 직접 올리는 판인데 시각이 두 시간 지나도 「예약됨」이면 서버가 멈춘 것이다. 예약큐는 이것을 알리지 않는다
-      const 멈춤 = p.method === '작업실' && p.state === '예약됨' && Date.parse(p.time) < 지금 - 2 * 시간;
-      모음.set([p.account, p.time, 편.folder].join('|'), { 계정: p.account, 때: p.time, 상태: p.unseen || 멈춤 ? 안나감 : p.state, 편: 편.folder });
+      const 멈춤 = p.method === '작업실' && p.state === '예약됨';
+      // 서버 기록은 이 PC가 받아 둔 것이다. 그 시각이 두 시간 지난 뒤에 받은 것이 아니면 나갔는지 알 수 없어 「예약됨」으로 둔다
+      const 뒤에받음 = 받은때 > Date.parse(p.time) + 2 * 시간;
+      모음.set([p.account, p.time, 편.folder].join('|'), { 계정: p.account, 때: p.time, 상태: 뒤에받음 && (p.unseen || 멈춤) ? 안나감 : p.state, 편: 편.folder });
     }
   }
   if (!모음.size) throw new Error('docs/마케팅에서 사흘 동안의 편을 하나도 찾지 못함');
@@ -69,17 +72,20 @@ export const 그날판 = (판들, 날) => 판들.filter((p) => p.상태 !== '보
 /**
  * 순수: 그날 몇 개가 나갔나. 예약을 아예 걸지 않은 판은 예약큐가 두 시간 뒤에 텔레그램으로 알리므로, 걸었다고 믿은 판이 안 나갔거나
  * 하나도 안 나간 날만 아침에 말한다. 아직 「예약됨」인 판은 로그인해야 볼 수 있는 채널이라 나갔는지 모른다고만 센다.
+ * 「확인 필요」는 올리다 끊겨 작업실 서버도 결과를 모르는 판이다. 이미 나갔을 수 있으니 안 나갔다고 하지 않고, 다시 올리기 전에 채널부터 보라고 한다.
  */
 export function 게시셈(판들, 날) {
   const 어제 = `어제(${날말(Date.parse(날))})`;
-  const 모름 = 판들.filter((p) => p.상태 === '예약됨').length;
-  const 빠짐 = 판들.filter((p) => !['게시됨', '예약됨'].includes(p.상태)).sort((a, b) => !a.상태 - !b.상태);
-  const 보일것 = 빠짐.slice(0, 4).map((p) => `${p.계정} 「${p.편.replace(/_\d{8}$/, '').replaceAll('_', ' ')}」(${p.상태 || '예약도 안 걸림'})`).join(', ');
+  const 안알려짐 = 판들.filter((p) => p.상태 === '확인 필요');
+  const 모름 = 판들.filter((p) => p.상태 === '예약됨').length + 안알려짐.length;
+  const 빠짐 = 판들.filter((p) => !['게시됨', '예약됨', '확인 필요'].includes(p.상태)).sort((a, b) => !a.상태 - !b.상태);
+  const 부르기 = (들, 덧 = () => '') => 들.slice(0, 4).map((p) => `${p.계정} 「${p.편.replace(/_\d{8}$/, '').replaceAll('_', ' ')}」${덧(p)}`).join(', ') + (들.length > 4 ? ` 외 ${들.length - 4}개` : '');
   return {
     이름: `어제 나간 편 ${판들.length - 모름 - 빠짐.length}/${판들.length}${모름 ? `(확인할 길 없음 ${모름})` : ''}`,
     문제: !판들.length ? `${어제}는 나가기로 한 편이 하나도 없었어요`
-      : 빠짐.length ? `${어제} 나갔어야 할 ${판들.length}개 가운데 ${빠짐.length}개가 안 나갔어요: ${보일것}${빠짐.length > 4 ? ` 외 ${빠짐.length - 4}개` : ''}` : null,
-    이미알림: 빠짐.length && 빠짐.length < 판들.length && 빠짐.every((p) => !p.상태) ? '예약큐 텔레그램' : null,
+      : [빠짐.length && `${어제} 나갔어야 할 ${판들.length}개 가운데 ${빠짐.length}개가 안 나갔어요: ${부르기(빠짐, (p) => `(${p.상태 || '예약도 안 걸림'})`)}`,
+        안알려짐.length && `${어제} 올리다 끊겨 나갔는지 모르는 편이 ${안알려짐.length}개 있어요. 다시 올리기 전에 채널에서 확인해 주세요: ${부르기(안알려짐)}`].filter(Boolean).join(' ') || null,
+    이미알림: !안알려짐.length && 빠짐.length && 빠짐.length < 판들.length && 빠짐.every((p) => !p.상태) ? '예약큐 텔레그램' : null,
   };
 }
 

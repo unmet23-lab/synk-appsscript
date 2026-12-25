@@ -68,18 +68,20 @@ export async function 보내기막기(context, 가로챔, 답들 = []) {
     const q = route.request();
     const u = new URL(q.url());
     if (측정곳.test(u.hostname)) return route.fulfill({ status: 204, body: '' });
+    let 틀 = null;
+    try { 틀 = q.frame(); } catch { /* 새 창의 첫 요청에는 아직 틀이 없다 */ }
+    const 화면째 = q.isNavigationRequest() && (!틀 || 틀 === 틀.page().mainFrame());
+    const 머물기 = () => route.fulfill({ status: 204, body: '' }); // 204를 받은 브라우저는 있던 화면에 머문다
+    // 화면째 보내는 양식은 머물게 해야 재는 사이에 화면이 바뀌지 않는다. 숨은 틀로 보내는 양식은 답 쪽이 열려야 끝 화면을 띄운다
     const 받은쪽 = (방법, { origin, pathname }) => {
       가로챔.push(`${방법} ${origin}${pathname}`);
-      return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>접수</title><p>시험으로 붙잡은 요청입니다. 밖으로 보내지 않았습니다.' });
+      return 화면째 ? 머물기() : route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: '<!doctype html><title>접수</title><p>시험으로 붙잡은 요청입니다. 밖으로 보내지 않았습니다.' });
     };
     if (u.pathname === '/__walk-form') return 받은쪽('GET', new URL(u.search.slice(1))); // 손님눈이 돌려보낸 GET 양식
     // 구글 양식은 GET으로도 접수된다
     if (['GET', 'HEAD', 'OPTIONS'].includes(q.method()) && !/\/formResponse/.test(u.pathname)) {
-      if (!q.isNavigationRequest()) return route.continue();
-      let 틀 = null;
-      try { 틀 = q.frame(); } catch { /* 새 창의 첫 요청에는 아직 틀이 없다 */ }
-      const 떠남 = !틀 || (틀 === 틀.page().mainFrame() && 틀.url().startsWith('http') && u.origin !== new URL(틀.url()).origin);
-      return 떠남 ? route.fulfill({ status: 204, body: '' }) : route.continue(); // 바깥 쪽이나 새 창으로 떠나지 않는다. 살아 있는지는 링크 점검이 본다
+      const 떠남 = 화면째 && (!틀 || (틀.url().startsWith('http') && u.origin !== new URL(틀.url()).origin));
+      return 떠남 ? 머물기() : route.continue(); // 바깥 쪽이나 새 창으로 떠나지 않는다. 살아 있는지는 링크 점검이 본다
     }
     if (q.resourceType() === 'document') return 받은쪽(q.method(), u);
     가로챔.push(`${q.method()} ${u.origin}${u.pathname}`);
@@ -88,6 +90,19 @@ export async function 보내기막기(context, 가로챔, 답들 = []) {
     return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(답) });
   };
   await context.route('**/*', (route) => 답하기(route).catch(() => {})); // 그사이 쪽이 닫혔으면 답할 곳이 없다. 답하지 못한 요청은 붙잡힌 채 밖으로 나가지 않는다
+}
+
+/**
+ * 창이 닫히거나 옮겨 갈 때 보내는 저장이나 기록(sendBeacon, keepalive)은 쪽에 건 보내기막기를 지나쳐 실제 서버에 닿는다.
+ * 브라우저 바로 앞에서 읽기가 아닌 요청을 한 번 더 막는다.
+ */
+export async function 그물치기(browser) {
+  const 그물 = await browser.newBrowserCDPSession();
+  그물.on('Fetch.requestPaused', ({ requestId, request }) => {
+    const 읽기 = /^(GET|HEAD|OPTIONS)$/.test(request.method);
+    그물.send(읽기 ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId, ...(!읽기 && { errorReason: 'BlockedByClient' }) }).catch(() => {});
+  });
+  await 그물.send('Fetch.enable', { patterns: ['Ping', 'Fetch', 'XHR', 'Document', 'Other'].map((resourceType) => ({ resourceType })) });
 }
 
 /* ── 한 칸 걷기 ── */
@@ -116,6 +131,7 @@ class 걸음 {
   남음() { return Date.now() < this.끝; }
 
   async 흠({ 종류, 글, 칸, 자리, 꼴 }) {
+    if (/그림|영상/.test(종류) && this.결과.서버.some((x) => new URL(x.주소).pathname === 글)) return; // 서버가 멈춰 못 받은 그림은 서버 사정으로만 적는다
     const 열쇠 = [쪽이름(this.칸.주소), this.칸.언어, 종류, (꼴 || 글).replace(/\d+/g, '#')].join('|');
     if (this.결과.흠.some((x) => x.열쇠 === 열쇠)) return;
     const 줄 = { 열쇠, 종류, 글, 폭: this.칸.폭, 구간: this.구간 };
@@ -305,23 +321,22 @@ class 걸음 {
 
   /** 두 번 연달아 눌렀더니 다른 것이 눌려 처음으로 되돌아가나. 것들은 누르면 그 자리에 다른 것이 오는 단추다. */
   async 두번누르기(것들) {
-    /** 새로 연 화면에서 누르고 [누르기 전 글, 누른 뒤 글]을 낸다 */
+    /** 새로 연 화면에서 누르고, 누르기 전과 글이 몇 줄 달라졌는지 낸다 */
     let 점 = null;
     const 눌러보니 = async (것, 번) => {
       if (!this.남음() || !(await this.처음으로()).열림) return null;
       점 = await this.눈('누르기전', 것.자리).catch(() => null);
       if (!점) return null;
-      const 앞 = await this.눈('글지문');
       await this.눈('재기시작', 것.자리);
       await this.누르기(점, 번, 200); // 창이 늦게 열리는 기계에서도 두 번째 누름이 열린 창에 닿게
       await 쉼(1200);
-      return [앞, await this.눈('글지문').catch(() => '옮겨 감')];
+      return this.눈('달라진줄수').catch(() => Infinity); // 다른 쪽으로 옮겨 갔다
     };
     for (const 것 of 것들.slice(0, 8)) {
+      // 저절로 넘어가는 장면이나 늦게 채워지는 글이 몇 줄 있어도, 한 번 누른 뒤보다 훨씬 덜 달라졌으면 되돌아간 것이다
       const 두번 = await 눌러보니(것, 2);
-      if (!두번 || 두번[0] !== 두번[1] || (await this.눈('같은것이받음', 것.자리))) continue;
-      const 한번 = await 눌러보니(것, 1);
-      if (한번 && 한번[0] !== 한번[1]) await this.흠({ 종류: '두 번 누르면 되돌아감', 글: `「${것.글}」`, 칸: 둘레(점), 꼴: 것.꼴 });
+      if (두번 === null || 두번 > 8 || (await this.눈('같은것이받음', 것.자리))) continue;
+      if ((await 눌러보니(것, 1)) > 두번 + Math.max(2, 두번)) await this.흠({ 종류: '두 번 누르면 되돌아감', 글: `「${것.글}」`, 칸: 둘레(점), 꼴: 것.꼴 });
     }
   }
 
@@ -353,7 +368,7 @@ class 걸음 {
   async 짚기(자리, 두번) {
     const 곳 = this.page.locator(자리).locator('visible=true').first();
     await 곳.waitFor(); await 곳.scrollIntoViewIfNeeded(); await 쉼(200);
-    const 손대기 = () => (this.규격.손 ? 곳.tap() : 곳.click());
+    const 손대기 = () => (this.규격.손 ? 곳.tap() : 곳.click({ noWaitAfter: true })); // 붙잡아 머물게 한 이동을 기다리다 멈추지 않게
     const 켜짐 = () => 곳.evaluate((el) => { const c = el.control || el; return /^(checkbox|radio)$/.test(c.type) ? c.checked : null; });
     if ((await 켜짐()) !== null) {
       for (let i = 0; i < 2 && !(await 켜짐()); i += 1) { await 손대기(); await 쉼(250); }
@@ -395,12 +410,11 @@ class 걸음 {
       }
       if (나온것) await 나온것.waitFor();
       await 쉼(s.보냄 ? 1200 : 500);
-      await this.page.waitForLoadState('load'); // 접수 쪽으로 넘어가는 양식도 있다
+      await this.page.waitForLoadState('load'); // 다음 쪽으로 넘어가는 걸음도 있다
       const 보낸수 = this.결과.가로챔.length - 붙잡은수;
       if (s.보냄 && !보낸수) throw new Error('보낸 요청이 없다');
       if (!두번) {
         if (s.보냄) this.보낸수.set(s.이름, 보낸수);
-        if (new URL(this.page.url()).origin !== new URL(this.칸.주소).origin) return; // 바깥 접수 쪽으로 넘어갔다. 거기는 우리가 붙잡아 준 답이다
         if ((await this.눈('새글몫')) > 0.3) { await this.훑기(); await this.올려보기(); } else await this.창보기();
       } else if (s.보냄 && 보낸수 > this.보낸수.get(s.이름)) await this.흠({ 종류: '두 번 보내짐', 글: `「${s.이름}」에서 두 번 누르면 같은 것이 두 번 간다` });
     });
@@ -422,6 +436,7 @@ class 걸음 {
     const { 폭, 길 } = this.칸;
     this.구간 = '훑기';
     if (this.만?.has('두 번 누르기')) this.만.add('눌러 보기'); // 무엇을 두 번 누를지는 눌러 보아야 안다
+    if (this.만?.has('두 번씩 걷기')) this.만.add('걸음'); // 한 번 누르면 몇 번 가는지는 한 번씩 걸어 보아야 안다
     try {
       await this.새쪽();
       const 답 = await this.처음으로();
@@ -504,22 +519,29 @@ async function 나눠서(들, 몇, 할일) {
  * 순수: 앞 기록과 이번에 본 것을 견준다. 흠은 열쇠로 같고 다름을 가르고 폭은 합친다.
  * 새것 가운데 처음 걸어 본 쪽에서 나온 것에는 처음봄을 붙인다. 언제 깨졌는지 모르니 「새로 깨짐」이 아니다.
  * 풀림은 그 흠이 있던 칸을 이번에 모두 다시 걸었는데 안 보일 때만이다.
- * 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 구간, 폭들, 처음, 캡처 } } }
+ * 죽은 링크는 그 링크가 있던 쪽(쪽들)을 다시 걸어 더는 없을 때도 풀린 것이다. 쪽링크 = { '쪽|언어': [이번에 그 쪽에 있던 링크 주소] }
+ * 상태 = { 시작: ISO, 걸은때: { 칸이름: ISO }, 흠: { 열쇠: { 종류, 글, 구간, 폭들, 쪽들, 처음, 캡처 } } }
  */
-export function 견주기(상태, { 흠들, 걸은칸들, 때 }) {
+export function 견주기(상태, { 흠들, 걸은칸들, 때, 쪽링크 = {} }) {
   const 흠 = { ...상태.흠 }, 걸은때 = { ...상태.걸은때 }, 이번 = new Map();
   for (const x of 흠들) {
-    const v = 이번.get(x.열쇠) || { 종류: x.종류, 글: x.글, 구간: x.구간, 폭들: [], 캡처: x.캡처 };
+    const v = 이번.get(x.열쇠) || { 종류: x.종류, 글: x.글, 구간: x.구간, 폭들: [], 쪽들: x.쪽들, 캡처: x.캡처 };
     if (x.폭 && !v.폭들.includes(x.폭)) v.폭들.push(x.폭);
     이번.set(x.열쇠, v);
   }
+  const 남은쪽들 = (k, v) => (v?.쪽들 || []).filter((쪽) => !쪽링크[쪽] || 쪽링크[쪽].includes(k));
   const 있던칸 = (k, v) => { const 앞 = k.split('|').slice(0, 2).join('|'); return v.폭들.length ? v.폭들.map((폭) => `${앞}|${폭}`) : [앞]; };
   const 새것 = [], 풀린것 = [];
   for (const [k, v] of 이번) {
     if (!흠[k]) 새것.push({ 열쇠: k, ...v, 처음봄: !있던칸(k, v).some((c) => 상태.걸은때[c]) });
-    흠[k] = { ...v, 폭들: [...new Set([...(흠[k]?.폭들 || []), ...v.폭들])].sort((a, b) => a - b), 처음: 흠[k]?.처음 || 때, 캡처: v.캡처 || 흠[k]?.캡처 };
+    const 쪽들 = v.쪽들 && [...new Set([...남은쪽들(k, 흠[k]), ...v.쪽들])];
+    흠[k] = { ...v, 폭들: [...new Set([...(흠[k]?.폭들 || []), ...v.폭들])].sort((a, b) => a - b), 쪽들, 처음: 흠[k]?.처음 || 때, 캡처: v.캡처 || 흠[k]?.캡처 };
   }
-  for (const [k, v] of Object.entries(상태.흠)) if (!이번.has(k) && 있던칸(k, v).every((c) => 걸은칸들.includes(c))) { 풀린것.push({ 열쇠: k, ...v }); delete 흠[k]; }
+  for (const [k, v] of Object.entries(상태.흠)) {
+    if (이번.has(k)) continue;
+    if (v.쪽들) 흠[k] = { ...v, 쪽들: 남은쪽들(k, v) };
+    if (v.쪽들 && !흠[k].쪽들.length || 있던칸(k, v).every((c) => 걸은칸들.includes(c))) { 풀린것.push({ 열쇠: k, ...v }); delete 흠[k]; }
+  }
   for (const k of 걸은칸들) 걸은때[k] = 때;
   return { 상태: { 시작: 상태.시작 || 때, 걸은때, 흠 }, 새것, 풀린것 };
 }
@@ -557,6 +579,7 @@ export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 =
   const 앞상태 = 남기기 ? 상태읽기(폴더) : { 걸은때: {}, 흠: {} };
   const { chromium } = await import('playwright').catch(() => require('playwright')); // 서버는 NODE_PATH에만 있다
   const { browser } = await 브라우저열기(chromium);
+  await 그물치기(browser);
   const 도구오류 = [];
   const 도구오류적기 = (e) => { 도구오류.push(한줄(e)); 알리기(`도구 오류: ${한줄(e)}`); }; // 화면의 뜻밖의 일 하나로 한 회차를 통째로 잃지 않는다
   process.on('unhandledRejection', 도구오류적기);
@@ -589,15 +612,23 @@ export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 =
     });
 
     // 링크는 쪽을 다 걸은 뒤 한 번씩만 본다
-    const 링크 = new Map(볼주소들.map((주소) => [주소, { 쪽: '손님길.json', 글: '늘 살아 있어야 하는 주소' }]));
-    for (const r of 결과들) for (const x of r.링크) if (/^https?:/.test(x.주소)) { const u = new URL(x.주소); u.hash = ''; u.searchParams.delete('nocount'); if (!링크.has(u.href)) 링크.set(u.href, { 쪽: r.이름.split('|')[0], 글: x.글 }); }
+    const 링크 = new Map(), 쪽링크 = {}, 다걸음 = (r) => !r.못걸음 && !r.덜봄.length && !r.못엶;
+    const 링크열쇠 = (주소) => `${주소.replaceAll('|', '%7C')}|링크`;
+    const 링크적기 = (쪽, 주소, 글) => { if (!링크.has(주소)) 링크.set(주소, { 글, 쪽들: new Set() }); 링크.get(주소).쪽들.add(쪽); 쪽링크[쪽]?.push(`${링크열쇠(주소)}|죽은 링크`); };
+    if (볼주소들.length) 쪽링크['손님길.json'] = [];
+    for (const 주소 of 볼주소들) 링크적기('손님길.json', 주소, '늘 살아 있어야 하는 주소');
+    for (const r of 결과들) {
+      const 쪽 = r.이름.split('|').slice(0, 2).join('|');
+      if (다걸음(r)) 쪽링크[쪽] ??= [];
+      for (const x of r.링크) if (/^https?:/.test(x.주소)) { const u = new URL(x.주소); u.hash = ''; u.searchParams.delete('nocount'); 링크적기(쪽, u.href, x.글); }
+    }
     const 링크흠 = [], 본링크 = [], 서버 = new Map();
-    await 나눠서([...링크], 8, async ([주소, { 쪽, 글 }]) => {
+    await 나눠서([...링크], 8, async ([주소, { 쪽들, 글 }]) => {
       if (Date.now() > 끝 - 8000) return;
       const v = await 살아있나(주소);
-      const 열쇠 = `${주소.replaceAll('|', '%7C')}|링크`;
+      const 열쇠 = 링크열쇠(주소);
       본링크.push(열쇠);
-      if (v.상태 === '없다') 링크흠.push({ 열쇠: `${열쇠}|죽은 링크`, 종류: '죽은 링크', 글: `${쪽}의 「${글}」 → ${v.까닭}` });
+      if (v.상태 === '없다') 링크흠.push({ 열쇠: `${열쇠}|죽은 링크`, 종류: '죽은 링크', 글: `${[...쪽들][0].split('|')[0]}의 「${글}」 → ${v.까닭}`, 쪽들: [...쪽들] });
       if (v.상태 === '서버') 서버.set(주소, v.까닭);
     });
     // 걷는 동안 503이나 끊김이던 것은 다 걸은 뒤 다시 보아 아직도 그런 것만 남긴다
@@ -605,8 +636,8 @@ export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 =
     await 나눠서([...걸린곳], 8, async ([주소, 까닭]) => { if (Date.now() > 끝 - 3000 || (await 살아있나(주소)).상태 === '서버') 서버.set(주소, 까닭); });
 
     const 흠들 = [...결과들.flatMap((r) => r.흠.map((x) => ({ ...x, 캡처: x.캡처 && path.join(방, x.캡처) }))), ...링크흠];
-    const 걸은칸들 = [...결과들.filter((r) => !r.못걸음 && !r.덜봄.length && !r.못엶).map((r) => r.이름), ...본링크];
-    const 이번 = { 흠들, 걸은칸들, 때 };
+    const 걸은칸들 = [...결과들.filter(다걸음).map((r) => r.이름), ...본링크];
+    const 이번 = { 흠들, 걸은칸들, 때, 쪽링크 };
     const 견줌 = 견주기(앞상태, 이번);
     if (남기기) 원자쓰기(path.join(폴더, '상태.json'), 견주기(상태읽기(폴더), 이번).상태); // 걷는 동안 다른 세션이 적은 것을 덮지 않게 다시 읽어 그 위에 쓴다
     const 이틀전 = new Date(시작 - 48 * 3600e3).toISOString();
@@ -688,7 +719,7 @@ export async function main(argv) {
   for (const s of 서버들) await s.닫기();
 
   for (const 줄 of [...흠줄(r.새것, '새로 깨짐'), ...흠줄(r.풀린것, '풀림')]) console.log(줄);
-  for (const s of r.서버) console.log(`서버 사정(흠이 아님): ${s}`);
+  for (const 들 of Object.values(Object.groupBy(r.서버, (s) => new URL(s).host))) console.log(`서버 사정(흠이 아님): ${들[0]}${들.length > 1 ? ` 외 같은 서버 ${들.length - 1}곳` : ''}`);
   const 사는쪽 = new Set(모든길.filter((g) => g.사는길).flatMap((g) => Object.values(g.주소).map((v) => 쪽이름([v].flat()[0]))));
   if (r.새것.some((x) => !x.처음봄 && 사는쪽.has(x.열쇠.split('|')[0]) && /안 열림|빈 화면|화면이 막힘|걸음이 끊김|눌러도 그대로|단추가 가림/.test(x.종류))) console.log('첫 화면이나 사는 길이 깨졌어요. 방금 내보낸 것 때문이면 node tools/되돌리기.js로 앞 판부터 되돌려 주세요.');
   const 목록밖 = 길들.filter((g) => g.목록밖).map((g) => g.이름);

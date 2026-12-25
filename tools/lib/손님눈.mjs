@@ -32,6 +32,18 @@ export function 심기() {
     e.preventDefault();
     location.assign(`/__walk-form?${e.destination.url}`);
   });
+  // 이름 붙인 틀이나 새 창으로 보내는 양식은 그 창이 옮겨 가는 것이라 위의 사건이 여기서 나지 않는다. 보내는 자리에서 돌린다
+  const 딴창양식 = (양식, 단추) => {
+    const 값 = (이름) => 단추?.getAttribute(`form${이름}`) || 양식.getAttribute(이름) || '';
+    if (/^(|_self)$/i.test(값('target')) || /^(post|dialog)$/i.test(값('method'))) return false;
+    const 갈곳 = new URL(값('action'), document.baseURI);
+    갈곳.search = new URLSearchParams(new FormData(양식, 단추));
+    새창열기.call(window, `/__walk-form?${갈곳}`, 값('target'));
+    return true;
+  };
+  addEventListener('submit', (e) => { if (!e.defaultPrevented && 딴창양식(e.target, e.submitter)) e.preventDefault(); });
+  const 바로보내기 = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function submit() { if (!딴창양식(this)) 바로보내기.call(this); };
 
   function 선택자(el) {
     const 조각 = [];
@@ -308,7 +320,7 @@ export function 심기() {
     const 지금 = performance.now();
     const 소란 = new Set([...바뀐때].filter(([, 때]) => 때.끝 - 때.처음 > 500 && 지금 - 때.끝 < 700).map(([n]) => n));
     const el = document.querySelector(자리);
-    앞 = { 때: 지금, 소란, 주소: location.href, 길이: history.length, 초점: document.activeElement, 밖: 밖.length, 자리, 누른것: el?.outerHTML, 구름: el ? 구르는칸들(el) : [], 켜짐: el?.checked, 글: 글지문() };
+    앞 = { 때: 지금, 소란, 주소: location.href, 길이: history.length, 초점: document.activeElement, 밖: 밖.length, 자리, 누른것: el?.outerHTML, 구름: el ? 구르는칸들(el) : [], 켜짐: el?.checked, 글: 글지문(), 줄: 글줄들(document.body) };
     신호 = []; 둘째누름 = null;
   }
   /** 누르기 직전에 부르면, 누른 뒤 0.35초 사이에만 겹쳐 비치는 글을 모은다. 창보기는 멈춘 화면을 보아 이것을 못 본다. */
@@ -367,6 +379,8 @@ export function 심기() {
     for (const x of 새줄) 본글.add(x);
     return 줄들.length ? 새줄.length / 줄들.length : 1;
   }
+  /** 누르기 전과 글이 몇 줄 다른가(없어진 줄과 새로 나온 줄) */
+  const 달라진줄수 = () => { const 지금 = 글줄들(document.body), 없는 = (a, b) => a.filter((x) => !b.includes(x)).length; return 없는(앞.줄, 지금) + 없는(지금, 앞.줄); };
   /** 누른 점에 아직 그 단추가 있나. 그대로 있으면 두 번째 누름도 그 단추가 받는다. */
   const 아직그자리 = (자리, { x, y }) => Boolean(document.querySelector(자리)?.contains(document.elementFromPoint(x, y)));
   /** 두 번째 누름도 그 단추가 받았나. 누를 때마다 다시 그리는 목록이 있어 자리로 견준다. */
@@ -431,7 +445,9 @@ export function 심기() {
     const 넓은 = [...document.body.querySelectorAll('*')].filter((el) => 보이나(el) && el.getBoundingClientRect().right + scrollX > 폭 + 1 && !넘기는띠(el.parentElement, null)).at(-1);
     return [넓은 ? { 종류: '옆으로 넘침', 글: 이름(넓은), 자리: 선택자(넓은) } : { 종류: '옆으로 넘침', 글: '문서', 칸: { x: 0, y: 0, w: 폭, h: 40 } }];
   }
-  const 여는중 = () => 글마디들().find((x) => /(불러오|여|준비하|읽)는\s*중|잠시만 기다|^loading|^ачаалж/i.test(x.글))?.글 || null;
+  /** 여는 중이라는 알림. 「유학을 준비하는 중이신가요」처럼 뒤에 말이 이어지는 안내 문장은 알림이 아니다. */
+  const 여는말 = /(불러오|여|준비하|읽)는\s*중(입니다|이에요)?[\s.…]*$|잠시만 기다[려리]\S*(\s+주(세요|십시오))?[\s.…]*$|^loading([.…]*|(\s+\S+){1,3})$|ачаалж байна[\s.…]*$|түр хүлээнэ үү[\s.…]*$/i;
+  const 여는중 = () => 글마디들().find((x) => 여는말.test(x.글))?.글 || null;
   const 비었나 = () => 다듬기(document.body?.innerText).length < 20 && ![...document.querySelectorAll('img,video,canvas,svg')].some((el) => el.getBoundingClientRect().width > innerWidth / 3);
 
   /** 실제로 구르는 바탕(문서이거나, 화면을 거의 채운 안쪽 칸) */
@@ -453,7 +469,7 @@ export function 심기() {
   /** 이 쪽에서 갈 수 있는 곳 */
   const 링크들 = () => [...[...document.querySelectorAll('a[href]')].map((a) => ({ 주소: a.href, 글: 이름(a) })), ...[...document.querySelectorAll('iframe[src]')].map((f) => ({ 주소: f.src, 글: f.title || '끼운 화면' }))];
 
-  window.__손님눈 = { 둘러보기, 겉, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
+  window.__손님눈 = { 둘러보기, 겉, 요소글줄, 눌릴것보기, 가린것들, 누를것들, 누르기전, 스침재기, 스친겹침, 재기시작, 새문서, 바뀐것, 뒤탈, 글지문, 달라진줄수, 새글몫, 아직그자리, 같은것이받음, 안나타난것들, 안나오는영상들, 넘침, 여는중, 비었나, 자리, 굴리기, 옮겨보기, 링크들 };
 }
 
 /** 그려진 그림에서 글줄마다, 글자색과 바탕이 거의 같은 조각의 몫을 잰다. 도우미 쪽(빈 화면)에서 돈다. */
