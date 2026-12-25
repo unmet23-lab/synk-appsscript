@@ -643,6 +643,24 @@ test('pack 10: the ad disclosure kit keeps the on-screen label up while the pers
   assert.ok(!/1인칭/.test(reels.pack.localization.langs.find(x => x.code === 'zh').culturalNote), '샤오홍슈 도움말도 써 본 사람인 척 쓰라고 권하지 않는다');
 });
 
+test('pack 10: media the shop says it will skip are not marked as planned, and only long copy prints one size smaller', async t => {
+  const root = await tmp(t);
+  const pack = createDesignPack({root, now: NOW});
+  const make = async patch => (await pack.update(WHO_A, {module: 'compliance', patch, canonBrief: CANON, brandKit: KIT, isCurrent: () => true})).pack.compliance;
+  // 빼는 말에 바로 이어진 이름만 뺀다. 같은 매체의 다른 자리를 쓰면 그 매체는 남고, 「제한 없이」나 「빼빼로데이」는 빼는 말이 아니다
+  for (const [adChannels, want] of [['릴스 없이 쇼츠만', 'youtube'], ['쿠팡만, 릴스는 집행 안 함', 'coupang'], ['YouTube Shorts only (no Reels)', 'youtube'], ['네이버 제외 쿠팡', 'coupang'], ['네이버와 쿠팡은 보류, 유튜브', 'youtube'],
+    ['유튜브 (제외: 릴스, 쿠팡)', 'youtube'], ['인스타 피드만, 릴스 제외', 'meta'], ['네이버와 쿠팡, 예산 제한 없이', 'naver coupang'], ['네이버, 쿠팡 제외 없이 전부', 'naver coupang'], ['쿠팡 빼빼로데이 기획전', 'coupang']]) {
+    const c = await make({adChannels}), planned = c.checklists.filter(m => m.inUse).map(m => m.key).join(' ');
+    assert.equal(planned, want, adChannels);
+    assert.equal(c.summary.split('] 집행 예정').length - 1, want.split(' ').length, adChannels);
+  }
+  // 흔한 길이는 그대로 인쇄하고, 상호와 매체, 활용 범위를 길게 적었을 때만 두 쪽에 담기게 줄인다
+  for (const disclosureStyle of ['minimal', 'standard', 'detailed']) {
+    assert.ok((await make({disclosureStyle, brandName: '달빛 공방', adChannels: '인스타그램, 쿠팡', aiUsageScope: '모델 이미지'})).html.includes('<main class="doc">'), disclosureStyle);
+    assert.ok((await make({disclosureStyle, brandName: '달'.repeat(80), adChannels: '빛'.repeat(160), aiUsageScope: '공'.repeat(160)})).html.includes('<main class="doc long">'), disclosureStyle);
+  }
+});
+
 test('pack 10: bad values for the new modules are refused whole (bleed out of range, non-hex ink, unknown choices, non-boolean switches, extra keys) and secrets never land', async t => {
   const root = await tmp(t);
   const pack = createDesignPack({root, now: NOW});

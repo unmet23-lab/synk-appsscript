@@ -851,7 +851,7 @@ const COMPLIANCE_MEDIA = Object.freeze([
     '가상인물이 직접 써 본 듯한 대사와 자막 대신 확인된 제품 사실로 소개합니다.',
     '사용 전후 비교나 신체 특정 부위를 강조한 컷은 외모와 건강 관련 광고 정책에 걸리기 쉬우니 피합니다.'],
   health: '치료, 완치, 즉시 효과처럼 효능을 단정하는 말은 쓰지 않고, 기능성 표현은 인정받은 범위 안에서만 씁니다.'},
-  {key: 'naver', label: '네이버 스마트스토어', match: /네이버|스마트스토어|naver/i, items: [
+  {key: 'naver', label: '네이버 스마트스토어', match: /네이버|스마트\s?스토어|naver/i, items: [
     'AI로 만든 대표 이미지 안에 AI 활용 문구나 아이콘은 넣고, 가격, 배송, 홍보 문구는 뺍니다.',
     '상세페이지 맨 아래가 아니라 모델 이미지나 영상 안, 또는 바로 옆에 「AI 가상인물」 표시를 넣습니다.',
     '의료기기, 건강기능식품, 유아식품, 신선식품, 의약외품은 AI 이미지를 쓸 수 있는지 먼저 확인합니다.',
@@ -871,6 +871,14 @@ const COMPLIANCE_MEDIA = Object.freeze([
     '상세 설명의 효능, 수치, 인증 표기는 실제 시험 성적서와 인증서 내용에 똑같이 맞춥니다.'],
   health: '질병 치료처럼 의약품으로 오인될 효능 표현은 빼고, 효능과 함량, 인증 표기는 시험 성적서와 인증서 원본으로 확인한 뒤 올립니다.'},
 ]);
+/* 「릴스 없이 쇼츠만」, 「네이버, 쿠팡은 제외」, 「no Reels」처럼 빼겠다고 적은 매체는 집행할 매체로 세지 않는다.
+ * 빼는 말에 바로 이어진 이름만 걷어 내므로 「인스타 피드만, 릴스 제외」에서는 메타가 남는다 */
+const MEDIA_NAME = '(?:메타|인스타(?:그램)?|페이스북|릴스|네이버|스마트\\s?스토어|유튜브|쇼츠|쿠팡|로켓(?:배송|그로스|프레시)?|meta|instagram|facebook|reels|naver|youtube|shorts|coupang)';
+const MEDIA_CHAIN = `${MEDIA_NAME}(?:\\s*(?:${MEDIA_NAME}|피드|스토리|쇼핑|라이브|광고|영상|상품|상세(?:페이지)?|배너|채널|와|과|랑|및|하고|or|and|&))*`;
+const MEDIA_DROP = '(?:없(?:이|음|고|는)|제외(?!\\s*없)|미집행|미진행|보류|중단(?!\\s*배너)|취소|말고|빼(?:고|기|는|요)|뺀|뺌|안\\s?(?:함|해|하|씀|써|쓰|올)|(?:하|쓰|올리)지\\s?않)';
+const DROPPED_MEDIA = new RegExp(`${MEDIA_CHAIN}(?:은|는|이|가|을|를|도|만|에는|에)?\\s*(?:(?:집행|진행|게시|운영|계획|예정)(?:은|는|을|를|이|도)?\\s*)?${MEDIA_DROP}`
+  + `|\\b(?:no|not|without|except(?:\\s+for)?|excluding)\\s+${MEDIA_CHAIN}|제외[^,/():]{0,6}:[^/()]*`, 'gi');
+const plannedMedia = text => String(text || '').replace(DROPPED_MEDIA, ' ');
 /* 표시 위치 그림의 사람과 앱 단추, 상품. 꾸밈 도형이라 화면 읽기에서는 뺀다 */
 const SHOT_PERSON = '<path fill="#17181B" d="M58 184C52 150 55 98 90 98C125 98 128 150 122 184C122 192 104 196 90 196C76 196 58 192 58 184Z"/><path fill="#FFFFFF" fill-opacity=".3" d="M14 320C14 238 42 202 77 193C82 201 98 201 103 193C138 202 166 238 166 320Z"/>'
   + '<path fill="#CDB6A4" d="M80 150H100V184C100 196 80 196 80 184Z"/><path fill="#E6D2C2" d="M70 132C70 116 78 109 90 109C102 109 110 116 110 132C110 149 101 163 90 163C79 163 70 149 70 132Z"/>'
@@ -883,6 +891,8 @@ const SHOT_DETAIL = accent => '<svg viewBox="0 0 320 320" aria-hidden="true"><g 
   + '<path fill="#000000" fill-opacity=".2" d="M0 292H320V320H0Z"/><g stroke="#FFFFFF" stroke-opacity=".45" stroke-width="1.5"><path fill="' + accent + '" d="M240 214H284V286C284 290 281 292 277 292H247C243 292 240 290 240 286Z"/><path fill="' + accent + '" d="M249 199H275V211H249Z"/></g><path fill="#FFFFFF" fill-opacity=".9" d="M248 236H276V262H248Z"/></svg>';
 /* 「 」로 묶은 메뉴 이름과 바로 붙는 조사가 두 줄로 갈라지지 않게 묶는다 */
 const keepNames = s => esc(s).replace(/「[^」]{1,24}」[가-힣]{0,3}/g, m => `<span class="k">${m}</span>`);
+/* 인쇄 글자를 줄이기 시작하는 글 길이(상호는 두 배로 센다). 첫 쪽이 다 차기 세 줄쯤 앞이고, 큰 이름표는 상호와 활용 범위가 문구에도 들어가 먼저 찬다 */
+const LONG_COPY = Object.freeze({minimal: 240, standard: 160, detailed: 80});
 function buildCompliance(inp, mat) {
   const c = inp.compliance;
   const dp = docPalette(mat.palette);
@@ -898,7 +908,10 @@ function buildCompliance(inp, mat) {
       : [`[AI 생성물 안내] ${josa(brand, '은', '는')} ${c.aiUsageScope}에 생성형 AI를 활용했습니다.`,
         `등장하는 모델은 실존 인물이 아닌 가상인물입니다.${simChecked ? ' 특정 실존 인물과 혼동되지 않도록 사전 유사도 점검을 마쳤습니다.' : ''} ` + '제품을 사용하는 모습은 연출된 장면이며, 상품의 색상과 질감은 화면 설정에 따라 실제와 조금 다를 수 있습니다. 상품 구성과 사용법은 상세 설명과 표시 사항을 기준으로 합니다. 궁금한 점은 고객센터로 문의해 주세요.'];
   const detailNotice = `${noticeLead} ${noticeRest}`;
-  const checklists = COMPLIANCE_MEDIA.map(m => ({key: m.key, label: m.label, inUse: m.match.test(c.adChannels), items: [...m.items, ...(c.hasHealthClaim ? [m.health, EXPERT_RULE] : [])]}));
+  const planned = plannedMedia(c.adChannels);
+  /* 글이 길어 첫 쪽을 넘을 때만 인쇄 글자와 그림을 한 단계 줄인다 */
+  const long = brand.length * 2 + c.adChannels.length + c.aiUsageScope.length > LONG_COPY[style];
+  const checklists = COMPLIANCE_MEDIA.map(m => ({key: m.key, label: m.label, inUse: m.match.test(planned), items: [...m.items, ...(c.hasHealthClaim ? [m.health, EXPERT_RULE] : [])]}));
   const raw = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(brand)} 광고 표시 키트</title><style>
 *{box-sizing:border-box}
 body{margin:0;background:${dp.surface};color:${dp.ink};${PAGE_FONT(mat)};line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
@@ -946,9 +959,10 @@ h2{font-size:15px;margin:30px 0 8px;color:${dp.primary}}
 .foot{margin-top:24px;font-size:12px;color:${dp.secondary}}
 @media (max-width:640px){.media,.shots{grid-template-columns:1fr}.shot .v{max-width:282px}.lines div{grid-template-columns:1fr;gap:2px}.doc{padding:28px 22px}.top{display:block}.no{margin-top:12px;text-align:left}}
 @media (max-width:360px){.s-detailed .d .mark{font-size:15px}}
-@media print{body{background:#FFFFFF;line-height:1.45}.doc{margin:0;border:0;max-width:none;padding:0}.m,.shots{break-inside:avoid}.frame,.tag,.mark,.zone{print-color-adjust:exact;-webkit-print-color-adjust:exact}.shots{width:70%;margin-top:12px}.s-detailed .d .mark{font-size:16px}.check{break-inside:avoid}h2{margin-top:18px;break-after:avoid}.lines div{padding:7px 0}.m{padding:11px 14px}.m li{padding:4px 0 4px 21px;font-size:11.5px}.m li::before{top:6px}.foot{margin-top:14px;break-before:avoid}}
+@media print{body{background:#FFFFFF;line-height:1.45}.doc{margin:0;border:0;max-width:none;padding:0}.m,.shots{break-inside:avoid}.frame,.tag,.mark,.zone{print-color-adjust:exact;-webkit-print-color-adjust:exact}.shots{width:70%;margin-top:12px}.s-detailed .d .mark{font-size:16px}.check{break-inside:avoid}h2{margin-top:18px;break-after:avoid}.lines div{padding:7px 0}.m{padding:11px 14px}.m li{padding:4px 0 4px 21px;font-size:11.5px}.m li::before{top:6px}.foot{margin-top:14px;break-before:avoid}
+.long h1{font-size:19px}.long .sub{margin-top:4px;font-size:11px;line-height:1.4}.long .no{font-size:11.5px}.long .no b{font-size:13px}.long .shots{width:62%}.long .d .mark{font-size:14px}.long .shot figcaption{margin-top:7px;font-size:11.5px}.long .lead{padding:8px 11px;font-size:10.5px;line-height:1.4}.long .lines dd{font-size:12px}}
 @page{size:A4;margin:16mm}
-</style></head><body><main class="doc">
+</style></head><body><main class="doc${long ? ' long' : ''}">
 <header class="top"><div><p class="kicker">VIRTUAL MODEL DISCLOSURE</p><h1>${esc(brand)} 광고 표시 키트</h1><p class="sub">집행 매체: ${esc(c.adChannels)}</p><p class="sub">AI 활용 범위: ${esc(c.aiUsageScope)}</p></div><p class="no">표시 형식<b>${esc(styleLabel)}</b></p></header>
 <h2>화면 표시 위치 안내</h2>
 <p class="hint">${keepNames(SCREEN_HINT[style])}</p>
