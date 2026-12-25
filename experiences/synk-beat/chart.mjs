@@ -31,7 +31,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   const pads = [];
   for (let i = 0; i < syl.length;) {
     const s = syl[i], ask = asks.get(i), prev = pads.at(-1);
-    if (partOf[s.line] === 'talk') { if (prev?.line === s.line && s.t - prev.t < .3) prev.at.push(i); else pads.push({ t: s.t, at: [i], line: s.line }); i += 1; continue; }   // 말로 먼저 익히는 줄은 낱말 하나가 한 박이다
+    if (partOf[s.line] === 'talk') { for (const n of song.lines[s.line].talk.pads) { pads.push({ t: syl[i].t, at: Array.from({ length: n }, (_, k) => i + k), line: s.line }); i += n; } continue; }   // 말로 먼저 익히는 줄은 낱말 하나가 한 박이다
     if (words && !ask) {                                                  // 두 줄은 낱말 하나가 젤리 하나
       let j = i + 1; while (j < syl.length && syl[j].line === s.line && syl[j].w === s.w && j - i < 5) j += 1;
       const near = prev && prev.line === s.line && s.t - prev.t < .42 && prev.at.length + (j - i) <= 5 && !prev.ask, at = Array.from({ length: j - i }, (_, k) => i + k);

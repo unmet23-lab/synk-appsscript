@@ -10,8 +10,7 @@
 
 /* 노래가 얼마나 지났는지 */
 .b-run { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #fff; transform: scaleX(0); transform-origin: 0 50%; opacity: .8; pointer-events: none; mix-blend-mode: difference }
-.b-pause { position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 48px; height: 48px; opacity: 0; pointer-events: none; transition: opacity .3s }
-.beat[data-tall='true'] .b-pause { --bar: var(--ink) }
+.b-pause { position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 48px; height: 48px; opacity: 0; pointer-events: none; transition: opacity .3s; mix-blend-mode: difference }   /* 흰 종이 위에서는 검게, 까만 글자 위에서는 희게 보인다 */
 .beat[data-state='play'] .b-pause { opacity: .72; pointer-events: auto }
 .b-pause:hover { opacity: 1 !important }
 .b-pause i, .b-pause i::after { position: absolute; top: 16px; width: 4px; height: 16px; background: var(--bar, #fff) }

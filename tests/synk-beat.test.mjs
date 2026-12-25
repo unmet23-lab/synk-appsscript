@@ -59,6 +59,21 @@ for (const { id, song, own } of songs) {
   });
 }
 
+for (const { id, song, own } of songs) {
+  test(`${id}: 후렴의 말은 노래보다 먼저 말로 들리고, 점수와 결과와 노랫말 한 장에는 세지 않는다`, () => {
+    const said = song.lines.map((l, i) => [l, i]).filter(([l]) => l.talk), bare = (s) => s.replace(/\s/g, ''); assert.ok(said.length, '말로 먼저 들려주는 줄이 없다');
+    for (const [l, i] of said) {
+      const own_ = song.notes.filter((n) => n[4] === i), later = song.lines.findIndex((x, k) => k > i && !x.talk && bare(x.ko).includes(bare(l.ko)));
+      assert.ok(later > 0, `「${l.ko}」가 뒤에 노래로 나오지 않는다`); assert.equal(own_.map((n) => n[0]).join(''), bare(l.ko)); assert.equal(l.talk.heard.length, own_.length);
+      assert.ok(l.talk.at < l.talk.end && l.talk.end < own_[0][1] + .35, `「${l.ko}」를 다 듣기 전에 친다`);
+    }
+    const c = chart(song, { lanes: 4 }), talk = c.notes.filter((n) => n.part === 'talk'), run = createRun(c); assert.ok(talk.length >= said.length * 2 && talk.length <= said.length * 4, `따라 치는 젤리 ${talk.length}`);
+    const first = song.notes.find((n) => !song.lines[n[4]].talk && n[4] > said[0][1])[1]; for (const n of talk.filter((x) => x.t < first)) { run.advance(n.t - .01); run.press(n.lane, n.t); run.release?.(n.lane, n.t + .1); } const r = result(run, song, c, own, 20); assert.deepEqual(r.items, []); assert.equal(r.keep.full, 0);
+  });
+
+  test(`${id}: 손이 오래 노는 자리가 없다`, () => { song.notes.forEach((n, i) => { if (i) assert.ok(n[1] - song.notes[i - 1][1] < 9, `${song.notes[i - 1][1]}초부터 ${n[1]}초까지 칠 것이 없다`); }); assert.ok(song.notes[0][1] < 10, '첫 글자가 10초 안에 온다'); });
+}
+
 test('놓친 글자는 빈자리로, 잘못 고른 글자는 그 글자로 남는다', () => {
   const { song } = songs[0], c = chart(song, { lanes: 4 }), run = createRun(c), pick = c.notes.find((n) => n.right), wrong = c.notes[c.groups[pick.group].notes.find((k) => k !== pick.k)];
   run.advance(pick.t - .01); assert.equal(run.sung.get(0).ink, 0); const e = run.press(wrong.lane, wrong.t); assert.equal(e.type, 'wrong'); assert.equal(run.sung.get(pick.at[0]).wrong, wrong.text[0]);

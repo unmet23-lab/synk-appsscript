@@ -8,16 +8,24 @@ if (src.lines.length !== time.lines.length) bad.push(`줄 수가 다르다: 뜻 
 /** 건너뛴 간주만큼 뒤의 때를 당긴다. 간주 속이면 null */
 const cuts = src.skip ?? [], when = (t) => { let back = 0; for (const [a, b] of cuts) { if (t >= b - .02) back += b - a; else if (t >= a - .02) return null; } return round(t - back); };
 
-// ── 줄: 노래의 줄 사이에 말로 먼저 들려주는 줄을 끼운다 ──
+// ── 줄: 노래의 줄 사이에 말로 먼저 들려주는 줄을 끼운다. talk.json의 때는 이미 건너뛴 뒤의 것이다 ──
 const lines = [], notes = [], from = [], put = (t) => {
-  const line = lines.length, spec = src.talk.find((x) => x.say === t.say); lines.push({ sec: 'talk', ko: t.words.join(' '), en: spec.en, mn: spec.mn, talk: { at: when(t.at), end: when(t.end), heard: t.heard.map(when) } });
-  let word = 0; t.words.forEach((w, i) => { let k = 0; for (const part of w.split(' ')) { for (const ch of part) notes.push([ch, round(when(t.taps[i]) + .045 * k++), .2, null, line, word]); word += 1; } });
+  const line = lines.length, spec = src.talk.find((x) => x.say === t.say); lines.push({ sec: spec.sec ?? 'talk', ko: t.words.join(' '), en: spec.en, mn: spec.mn, talk: { at: t.at, end: t.end, heard: t.heard, pads: t.words.map((w) => w.replaceAll(' ', '').length) } });
+  let word = 0, k = 0; for (const w of t.words) for (const part of w.split(' ')) { for (const ch of part) { notes.push([ch, ...t.notes[k++], line, word]); } word += 1; }
 };
 time.lines.forEach((l, i) => {
   if (!i || time.lines[i - 1].sec !== l.sec) for (const t of talk) if (src.talk.find((x) => x.say === t.say).before === l.sec) put(t);
   const line = lines.length, s = src.lines[i] ?? {}; lines.push({ sec: l.sec, ko: l.ko, en: s.en, mn: s.mn, ...(s.easy ? { easy: true } : {}) });
   // 치는 때는 16분 격자와 목소리가 솟는 때의 한가운데다. 어느 쪽에 맞춰 쳐도 20ms 안에 든다
   time.notes.forEach((n, k) => { if (n.line !== i) return; const t = when(n.t - n.off / 2); if (t === null) bad.push(`건너뛰는 간주에 글자가 있다: ${n.ko} ${n.t}`); from[k] = notes.length; notes.push([n.ko, t, n.dur, n.midi, line, n.word]); });
+});
+
+// ── 치는 소리가 따라갈 음 ──
+// 잰 음은 옥타브를 헷갈리거나 반음 사이에 걸린다. 가장 많이 담는 조를 고르고, 옆 글자들과 한 옥타브 안으로 접어 그 조의 음에 앉힌다
+const heard = notes.map((n) => n[3]), scaleOf = (k) => [0, 2, 4, 5, 7, 9, 11].map((x) => (x + k) % 12), weigh = (k) => notes.reduce((a, n) => a + (n[3] !== null && Math.abs(n[3] - Math.round(n[3])) < .28 && scaleOf(k).includes(((Math.round(n[3]) % 12) + 12) % 12) ? n[2] : 0), 0), key = scaleOf([...Array(12).keys()].sort((a, b) => weigh(b) - weigh(a))[0]).sort((a, b) => a - b);
+const order = notes.map((n, i) => [n[1], i]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); order.forEach((i, at) => {
+  let m = heard[i]; if (m === null || m === undefined) return; const near = order.slice(Math.max(0, at - 4), at + 5).map((j) => heard[j]).filter((x) => x !== null && x !== undefined).sort((a, b) => a - b), mid = near[near.length >> 1];
+  while (m - mid > 8) m -= 12; while (mid - m > 8) m += 12; const r = Math.round(m); notes[i][3] = Math.abs(m - r) <= .28 ? r : [Math.floor(m), Math.ceil(m)].sort((a, b) => Math.abs(a - m) - Math.abs(b - m)).find((x) => key.includes(((x % 12) + 12) % 12)) ?? r;
 });
 
 // ── 갈리는 자리와 떠올릴 말 ──
@@ -30,6 +38,6 @@ const words = src.words.map(({ id, ko }) => ({ id, ko, at: [] })), asks = src.as
 for (const r of src.recall ?? []) { const word = src.words.findIndex((w) => w.id === r.word); if (word < 0) bad.push(`${r.word}: 낱말 목록에 없다`); else words[word].at.push(...at(r.line, r.find, r.find)); }
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 
-const beats = time.beats.map(when).filter((t) => t !== null), song = { id: src.id, title: src.title, bpm: time.bpm, offset: beats[time.lead], beats, lead: time.lead, seconds: when(time.seconds), end: when(src.end ?? time.seconds - .5), audio, sections: src.sections, lines, notes, words, asks };
+const beats = time.beats.map(when).filter((t) => t !== null), song = { id: src.id, title: src.title, bpm: time.bpm, key, offset: beats[time.lead], beats, lead: time.lead, seconds: when(time.seconds), end: when(src.end ?? time.seconds - .5), audio, sections: src.sections, lines, notes, words, asks };
 fs.writeFileSync(path.join(dir, 'song.json'), JSON.stringify(song)); console.log(song.id, '글자', notes.length, '줄', lines.length, '갈리는 자리', asks.length, '끝', song.end, fs.statSync(path.join(dir, 'song.json')).size);
 fs.writeFileSync(path.join(dir, 'deck.json'), JSON.stringify({ id: src.id, app: src.app ?? 'level', grade: src.grade ?? 2, title: src.title, items: src.words }, null, 1));

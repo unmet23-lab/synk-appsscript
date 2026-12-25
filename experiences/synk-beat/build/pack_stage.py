@@ -6,7 +6,7 @@ import json, os, struct, subprocess, sys
 import numpy as np
 from PIL import Image
 
-NAMES = ['amb', 'key', 'slit', 'up1', 'up2', 'up3', 'up4', 'box', 'sky1', 'sky2']
+NAMES = ['amb', 'key', 'slit', 'up1', 'up2', 'up3', 'up4', 'box', 'sky1', 'sky2', 'fog1', 'fog2']
 
 
 def read(path):
@@ -31,7 +31,8 @@ def main():
     for v in views:
         info[v] = {}
         for n in NAMES:
-            g = read(os.path.join(src, f'{v}-{n}.exr')); peak = float(np.percentile(g, 99.97)); e = np.sqrt(np.clip(g / peak, 0, 1)); f = os.path.join(dst, f'{v}-{n}.webp')
+            g = read(os.path.join(src, f'{v}-{n}.exr')); g = np.maximum(g - np.percentile(g, 6), 0) if n.startswith('fog') else g; peak = float(np.percentile(g, 99.97));   # 안개는 허공에 고르게 뜬 빛을 빼야 무대 뒤가 검게 남는다
+            e = np.sqrt(np.clip(g / peak, 0, 1)); f = os.path.join(dst, f'{v}-{n}.webp')
             Image.fromarray((e * 255 + .5).astype(np.uint8)).convert('RGB').save(f, quality=86, method=6); info[v][n] = round(peak, 5); print(v, n, g.shape, 'peak', round(peak, 4), os.path.getsize(f))
         m = read(os.path.join(src, f'{v}-mask.exr')); f = os.path.join(dst, f'{v}-mask.webp'); Image.fromarray((np.clip(m, 0, 1) * 255 + .5).astype(np.uint8)).convert('RGB').save(f, quality=90, method=6); print(v, 'mask', os.path.getsize(f))
     json.dump(info, open(path, 'w', encoding='utf-8'), indent=1)

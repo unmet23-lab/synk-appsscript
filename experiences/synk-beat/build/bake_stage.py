@@ -1,13 +1,14 @@
 # 공연장을 굽는다. 젖은 잉크 바닥 위에 큰 종이 한 장이 걸려 있고, 조명마다 따로 구워 화면에서 더한다.
 #   node experiences/synk-games/bake.mjs experiences/synk-beat/build/bake_stage.py -- <나갈 폴더> <tall|wide> <조명,…|전부> [샘플=160] [배율=1]
 # 조명: amb(객석의 어둠), key(왼쪽 위에서 종이를 비추는 빛), slit(종이 밑 틈으로 새는 빛), up1~up4(줄마다 종이를 훑어 올리는 빛), box(종이 뒤에서 통째로 켜지는 빛), sky1·sky2(후렴에 종이 밑 틈에서 앞으로 부채처럼 퍼지는 빛줄기, 두 벌이 번갈아 선다)
+#       fog1·fog2(바닥에 낮게 깔린 안개. 종이 밑 틈의 빛과 양옆의 낮은 등이 비춘다. 같은 안개가 조금 흘러간 두 때라 화면이 번갈아 섞는다)
 # mask: 종이가 화면을 가리는 자리. 자리는 camera.mjs와 같은 숫자다.
 import bpy, sys, math, os, time
 from mathutils import Vector, noise
 
 ARG = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(ARG[0]); VIEW = ARG[1]; SPP = int(ARG[3]) if len(ARG) > 3 else 160; SCALE = float(ARG[4]) if len(ARG) > 4 else 1.0
-ALL = ['amb', 'key', 'slit', 'up1', 'up2', 'up3', 'up4', 'box', 'sky1', 'sky2', 'mask']; WANT = ALL if ARG[2] == '전부' else ARG[2].split(',')
+ALL = ['amb', 'key', 'slit', 'up1', 'up2', 'up3', 'up4', 'box', 'sky1', 'sky2', 'fog1', 'fog2', 'mask']; WANT = ALL if ARG[2] == '전부' else ARG[2].split(',')
 os.makedirs(OUT, exist_ok=True)
 CAM = {'tall': dict(h=10, near=36, pitch=26.1, f=1537, far=10.14, paper=(5.9, 7.2), frame=(-300, 300, -470, 440), size=(1080, 1638)),
        'wide': dict(h=9.2, near=33, pitch=25.47, f=2345, far=6.26, paper=(11.6, 5.2), frame=(-930, 930, -460, 450), size=(1860, 910))}[VIEW]
@@ -47,7 +48,7 @@ def build(kind):
     if kind == 'mask':
         e = nt.nodes.new('ShaderNodeEmission'); nt.links.new(e.outputs[0], out.inputs[0])
     else:
-        d = nt.nodes.new('ShaderNodeBsdfDiffuse'); t = nt.nodes.new('ShaderNodeBsdfTranslucent'); x = nt.nodes.new('ShaderNodeMixShader'); d.inputs[0].default_value = t.inputs[0].default_value = (.86, .86, .855, 1); x.inputs[0].default_value = .30
+        d = nt.nodes.new('ShaderNodeBsdfDiffuse'); t = nt.nodes.new('ShaderNodeBsdfTranslucent'); x = nt.nodes.new('ShaderNodeMixShader'); d.inputs[0].default_value = t.inputs[0].default_value = (0, 0, 0, 1) if kind.startswith('fog') else (.86, .86, .855, 1); x.inputs[0].default_value = .30
         co = nt.nodes.new('ShaderNodeTexCoord'); n1 = nt.nodes.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 26; n1.inputs['Detail'].default_value = 8; n1.inputs['Roughness'].default_value = .62
         b = nt.nodes.new('ShaderNodeBump'); b.inputs['Strength'].default_value = .16; b.inputs['Distance'].default_value = .02; nt.links.new(co.outputs['Object'], n1.inputs['Vector']); nt.links.new(n1.outputs[0], b.inputs['Height']); nt.links.new(b.outputs[0], d.inputs['Normal'])
         nt.links.new(d.outputs[0], x.inputs[1]); nt.links.new(t.outputs[0], x.inputs[2]); nt.links.new(x.outputs[0], out.inputs[0])
@@ -61,7 +62,7 @@ def build(kind):
     w = nt.nodes.new('ShaderNodeTexNoise'); w.inputs['Scale'].default_value = .62; w.inputs['Detail'].default_value = 1.0; nt.links.new(co.outputs['Object'], w.inputs['Vector']); bu = nt.nodes.new('ShaderNodeBump'); bu.inputs['Strength'].default_value = .07; bu.inputs['Distance'].default_value = .05; nt.links.new(w.outputs[0], bu.inputs['Height']); nt.links.new(bu.outputs[0], b.inputs['Normal'])
     # 옅은 연무
     bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 6, 7.9)); hz = bpy.context.object; hz.scale = (46, 52, 15.6)
-    m, nt, out = mat('haze'); hz.data.materials.append(m); v = nt.nodes.new('ShaderNodeVolumeScatter'); v.inputs['Density'].default_value = {'amb': .003, 'key': .0035, 'slit': .012, 'box': .009, 'sky1': .05, 'sky2': .05}.get(kind, .016); v.inputs['Anisotropy'].default_value = .5 if kind.startswith('sky') else .35; nt.links.new(v.outputs[0], out.inputs['Volume'])
+    m, nt, out = mat('haze'); hz.data.materials.append(m); v = nt.nodes.new('ShaderNodeVolumeScatter'); v.inputs['Density'].default_value = {'amb': .003, 'key': .0035, 'slit': .012, 'box': .009, 'sky1': .05, 'sky2': .05, 'fog1': .002, 'fog2': .002}.get(kind, .016); v.inputs['Anisotropy'].default_value = .5 if kind.startswith('sky') else .35; nt.links.new(v.outputs[0], out.inputs['Volume'])
 
     def lamp(kind_, at, to, watt, **k):
         l = bpy.data.lights.new('l', kind_); l.energy = watt
@@ -88,6 +89,15 @@ def build(kind):
         for m_ in (-1, 1):
             for x, deg, w_ in rays:
                 o = lamp('SPOT', (m_ * (x * .22 + .2), L + 2.4, .34), (m_ * x, 0 if tall else 1.0, .10), 27000 * w_ * (deg / 3.4) ** 2, spot_size=math.radians(deg), spot_blend=.45, shadow_soft_size=.02); o.visible_glossy = o.visible_diffuse = False
+    elif kind.startswith('fog'):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, L / 2 - 3, 1.5)); fg = bpy.context.object; fg.scale = (44, L + 22, 2.98); m, nt, out = mat('fog'); fg.data.materials.append(m)
+        ge = nt.nodes.new('ShaderNodeNewGeometry'); mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (.46, .80, 1.1); nt.links.new(ge.outputs['Position'], mp.inputs[0]); n = nt.nodes.new('ShaderNodeTexNoise'); n.noise_dimensions = '4D'; n.inputs['W'].default_value = 2.0 + .42 * (kind == 'fog2'); n.inputs['Scale'].default_value = 1; n.inputs['Detail'].default_value = 7; n.inputs['Roughness'].default_value = .56; n.inputs['Distortion'].default_value = .5; nt.links.new(mp.outputs[0], n.inputs['Vector'])
+        r = nt.nodes.new('ShaderNodeMapRange'); r.interpolation_type = 'SMOOTHSTEP'; r.inputs['From Min'].default_value = .43; r.inputs['From Max'].default_value = .72; r.inputs['To Min'].default_value = .03; nt.links.new(n.outputs[0], r.inputs['Value'])
+        z = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(ge.outputs['Position'], z.inputs[0]); a = nt.nodes.new('ShaderNodeMath'); a.operation = 'MULTIPLY'; a.inputs[1].default_value = -1 / .62; nt.links.new(z.outputs[2], a.inputs[0]); e = nt.nodes.new('ShaderNodeMath'); e.operation = 'EXPONENT'; nt.links.new(a.outputs[0], e.inputs[0])
+        q = nt.nodes.new('ShaderNodeMath'); q.operation = 'MULTIPLY'; nt.links.new(r.outputs[0], q.inputs[0]); nt.links.new(e.outputs[0], q.inputs[1]); d = nt.nodes.new('ShaderNodeMath'); d.operation = 'MULTIPLY'; d.inputs[1].default_value = .60; nt.links.new(q.outputs[0], d.inputs[0])
+        v = nt.nodes.new('ShaderNodeVolumeScatter'); v.inputs['Anisotropy'].default_value = .45; nt.links.new(d.outputs[0], v.inputs['Density']); nt.links.new(v.outputs[0], out.inputs['Volume'])
+        o = lamp('AREA', (0, L + 1.7, .30), (0, L - 6, .22), 170 if tall else 230, shape='RECTANGLE', size=PW * .96, size_y=.42, spread=math.radians(110)); o.visible_glossy = False
+        for m_ in (-1, 1): o = lamp('AREA', (m_ * (9.5 if tall else 13), L * .42, .55), (0, L * .30, .35), 330 if tall else 620, shape='RECTANGLE', size=.5, size_y=.5, spread=math.radians(80)); o.visible_glossy = False
     return sc, col
 
 

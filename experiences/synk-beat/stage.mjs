@@ -2,7 +2,7 @@
 import { fit, project, ROAD } from './camera.mjs';
 import { FULL_VERT, PACK_FRAG, STAGE_FRAG, PAD_VERT, PAD_FRAG, FLY_VERT, FLY_FRAG } from './shader.mjs';
 
-const PLATES = ['amb', 'key', 'slit', 'up1', 'up2', 'up3', 'up4', 'box', 'sky1', 'sky2', 'mask'], FONT = '"SUIT","Pretendard",sans-serif', EM = 108, CELL = 136, PAGE = [4096, 3264];
+const PLATES = ['amb', 'key', 'slit', 'up1', 'up2', 'up3', 'up4', 'box', 'sky1', 'sky2', 'fog1', 'fog2', 'mask'], FONT = '"SUIT","Pretendard",sans-serif', EM = 108, CELL = 136, PAGE = [4096, 3264];
 const ANGLES = [36, 31, 27, 23], clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
 /** 줄 한 줄을 종이에 앉힌다. 줄마다 너비를 꽉 채워 활자 포스터처럼 짠다. rows: [[글자 번호, …], …] */
@@ -32,11 +32,11 @@ export async function createStage(canvas, { art, info, calm = false }) {
   const views = {}; let view = null, frame = null, size = [0, 0], dpr = 1, plain = 1;
   async function loadView(name) {
     if (views[name]) return views[name];
-    const bmps = await Promise.all(PLATES.map((n) => picture(`${name}-${n}.webp`))), w = bmps[0].width, h = bmps[0].height, src = bmps.map((b) => { const t = gray(b); b.close(); return t; }), fbo = gl.createFramebuffer(), blank = src[10], packs = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 10]].map((set) => {
+    const bmps = await Promise.all(PLATES.map((n) => picture(`${name}-${n}.webp`))), w = bmps[0].width, h = bmps[0].height, src = bmps.map((b) => { const t = gray(b); b.close(); return t; }), fbo = gl.createFramebuffer(), blank = src[12], packs = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 12, 10], [11, 11, 11, 11]].map((set) => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); sampler(gl.TEXTURE_2D, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(parts.pack); set.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, src[s] ?? blank); gl.uniform1i(at.pack[`u${i}`], i); }); gl.uniform2f(at.pack.uSize, w, h); gl.bindVertexArray(quad); draw(); return t;
     });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fbo); src.forEach((t) => gl.deleteTexture(t)); views[name] = { packs, peak: PLATES.slice(0, 10).map((n) => info[name][n]) }; return views[name];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fbo); src.forEach((t) => gl.deleteTexture(t)); views[name] = { packs, peak: PLATES.slice(0, 12).map((n) => info[name][n]) }; return views[name];
   }
   const jellyBmp = await picture('jelly.webp'), J = info.jelly, jelly = gl.createTexture(); {
     // 회색으로 줄지어 담은 네 갈래(위의 빛, 뒤의 빛, 가림, 밑빛)를 한 장의 네 색으로 모은다
@@ -82,6 +82,8 @@ export async function createStage(canvas, { art, info, calm = false }) {
   const roll = { a: 0, b: 1, up: 0 };
   /** 종이 위 글자의 화면 자리(css px)와 크기 */
   function spot(slot, i) { const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return null; const g = s.set[k], [W, H] = sheetSize, C = frame.c, u = (g.x + g.w / 2) / W, v = 1 - (g.y + g.h / 2) / H, V = hv(), p = project(C, (u - .5) * C.paper[0], C.far, .52 + v * V); return { x: frame.cx + p[0] * frame.s, y: frame.cy + p[1] * frame.s, size: g.size / W * C.paper[0] * p[2] * frame.s }; }
+  /** 글자가 종이의 어디에 앉았는지. u, v는 종이에서 0에서 1, half는 반 너비(단위) */
+  const seat = (slot, i) => { const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return null; const g = s.set[k], [W, H] = sheetSize; return { u: (g.x + g.w / 2) / W, v: 1 - (g.y + g.h / 2) / H, half: g.w / 2 / W * frame.c.paper[0] }; };
   /** 틀리게 고른 글자로 바꿔 찍는다. 종이의 그 칸만 다시 그린다 */
   function swap(slot, i, ch) {
     const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return; const g = s.set[k], x = Math.round(g.x), y = Math.round(g.y), w = Math.round(g.x + g.w) - x, h = Math.round(g.y + g.h) - y, c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d');
@@ -108,14 +110,14 @@ export async function createStage(canvas, { art, info, calm = false }) {
   const S = {}; // 이번 장에 그릴 것
   const uni = (k, n, ...v) => { const l = at[k][n]; if (l) gl[`uniform${v.length}f`](l, ...v); }, bind = (k, n, i, target, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(target, t); const l = at[k][n]; if (l) gl.uniform1i(l, i); };
   const common = (k) => { const f = frame.c.frame; uni(k, 'uScreen', size[0], size[1], canvas.width / size[0], S.t ?? 0); uni(k, 'uFit', frame.cx, frame.cy, frame.s, calm ? 1 : 0); uni(k, 'uFrame', f[0], f[2], f[1] - f[0], f[3] - f[2]); };
-  /** 한 장을 그린다. s: { t, light:[10], lanes, flash:[7], line, strings:[[x, 깊이, 초, 온 줄]], combo:[글, 밝기, 튄 정도], bars:[], dim, pads:[], flies:[] } */
+  /** 한 장을 그린다. s: { t, light:[12], drift:[안개 두 장이 흘러간 만큼], spot:[x, y, 반지름, 세기], lanes, flash:[7], line, strings:[[x, 깊이, 초, 온 줄]], combo:[글, 밝기, 튄 정도, 크기], bars:[], dim, pads:[], flies:[] } */
   function paint(s) {
     if (!view || gl.isContextLost()) return; Object.assign(S, s); const C = frame.c, peak = view.peak, g = s.light.map((x, i) => x * peak[i]); count(s.combo?.[0] ?? '');
     gl.bindTexture(gl.TEXTURE_2D, glyphTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GLYPHS, SHEETS, gl.RGBA, gl.FLOAT, glyph);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.disable(gl.BLEND); gl.bindVertexArray(quad); gl.useProgram(parts.stage); common('stage');
-    uni('stage', 'uCam', C.h, C.back, C.sin, C.cos); uni('stage', 'uCam2', C.f, C.far, C.paper[0], hv()); uni('stage', 'uGainA', g[0], g[1], g[2], g[3]); uni('stage', 'uGainB', g[4], g[5], g[6], g[7]); uni('stage', 'uGainC', g[8], g[9]); uni('stage', 'uDim', s.dim ?? 1, s.under ?? -1.6); { const c = frame.tall ? [0, -2.05, 1.55, 1.30] : [-3.15, -1.0, 1.75, 1.60], z = 1 + .16 * (s.combo?.[2] ?? 0); uni('stage', 'uCount', c[0], c[1] - c[3] * (z - 1) / 2, c[2] * z, c[3] * z); }
+    uni('stage', 'uCam', C.h, C.back, C.sin, C.cos); uni('stage', 'uCam2', C.f, C.far, C.paper[0], hv()); uni('stage', 'uGainA', g[0], g[1], g[2], g[3]); uni('stage', 'uGainB', g[4], g[5], g[6], g[7]); uni('stage', 'uGainC', g[8], g[9], g[10], g[11]); uni('stage', 'uDrift', ...(s.drift ?? [0, 0])); uni('stage', 'uSpot', ...(s.spot ?? [.5, .5, 1, 0])); uni('stage', 'uDim', s.dim ?? 1, s.under ?? -1.6); { const c = frame.tall ? [0, -2.05, 1.55, 1.30] : [-3.15, -1.0, 1.75, 1.60], z = (s.combo?.[3] ?? 1) * (1 + .16 * (s.combo?.[2] ?? 0)); uni('stage', 'uCount', c[0], c[1] - c[3] * (z - 1) / 2, c[2] * z, c[3] * z); }
     uni('stage', 'uRoll', roll.a, roll.b, roll.up, s.sway ?? 0); uni('stage', 'uRoad', s.lanes, ROAD / 2, s.line ?? 1, s.combo?.[1] ?? 0); gl.uniform1fv(at.stage.uLane, s.flash); const str = new Float32Array(16); (s.strings ?? []).slice(-4).forEach((q, i) => str.set(q, i * 4)); gl.uniform4fv(at.stage.uString, str); const shot = new Float32Array(14).fill(0); (s.shots ?? []).forEach((q, i) => { shot[i * 2] = q[0]; shot[i * 2 + 1] = q[1]; }); gl.uniform2fv(at.stage.uShot, shot); const tail = new Float32Array(32), burn = new Float32Array(32); (s.ribbons ?? []).slice(0, 8).forEach((r, i) => { tail.set([r.x, r.half, r.from, r.to], i * 4); burn.set([r.white, r.burn, r.x1 ?? r.x, r.cut ?? -99], i * 4); }); gl.uniform4fv(at.stage.uTail, tail); gl.uniform4fv(at.stage.uBurn, burn); const bars = new Float32Array(6).fill(-99); (s.bars ?? []).slice(0, 6).forEach((b, i) => { bars[i] = b; }); gl.uniform1fv(at.stage.uBars, bars);
-    bind('stage', 'uPlateA', 0, gl.TEXTURE_2D, view.packs[0]); bind('stage', 'uPlateB', 1, gl.TEXTURE_2D, view.packs[1]); bind('stage', 'uPlateC', 2, gl.TEXTURE_2D, view.packs[2]); bind('stage', 'uGrain', 3, gl.TEXTURE_2D, grain); bind('stage', 'uCombo', 4, gl.TEXTURE_2D, comboTex); bind('stage', 'uSheet', 5, gl.TEXTURE_2D_ARRAY, sheetTex); bind('stage', 'uGlyph', 6, gl.TEXTURE_2D, glyphTex); draw();
+    bind('stage', 'uPlateA', 0, gl.TEXTURE_2D, view.packs[0]); bind('stage', 'uPlateB', 1, gl.TEXTURE_2D, view.packs[1]); bind('stage', 'uPlateC', 2, gl.TEXTURE_2D, view.packs[2]); bind('stage', 'uPlateD', 7, gl.TEXTURE_2D, view.packs[3]); bind('stage', 'uGrain', 3, gl.TEXTURE_2D, grain); bind('stage', 'uCombo', 4, gl.TEXTURE_2D, comboTex); bind('stage', 'uSheet', 5, gl.TEXTURE_2D_ARRAY, sheetTex); bind('stage', 'uGlyph', 6, gl.TEXTURE_2D, glyphTex); draw();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(parts.pad); common('pad'); bind('pad', 'uJelly', 0, gl.TEXTURE_2D_ARRAY, jelly); bind('pad', 'uLabel', 1, gl.TEXTURE_2D, labelTex); bind('pad', 'uPlateC', 2, gl.TEXTURE_2D, view.packs[2]); uni('pad', 'uCam', C.h, C.back, C.sin, C.cos); uni('pad', 'uFocal', C.f); for (const p of s.pads) pad(p);
     if (s.flies.length) { gl.useProgram(parts.fly); common('fly'); bind('fly', 'uLabel', 0, gl.TEXTURE_2D, labelTex); for (const f of s.flies) { const l = labels.get(f.text); if (!l) continue; uni('fly', 'uAt', f.x, f.y, l.w * f.size * .5, CELL / EM * f.size * .5); uni('fly', 'uTilt', Math.cos(f.turn ?? 0), Math.sin(f.turn ?? 0), f.long ?? 1, 0); uni('fly', 'uWord', ...l.uv); uni('fly', 'uTint', ...f.tint); uni('fly', 'uBlur', f.blur ?? 0); draw(); } }
   }
@@ -124,14 +126,14 @@ export async function createStage(canvas, { art, info, calm = false }) {
     const C = frame.c, q = project(C, p.x, p.y), k = q[2] * frame.s, X = frame.cx + q[0] * frame.s, Y = frame.cy + q[1] * frame.s, z = p.thin ?? 1, down = C.h, el = Math.atan2(down, p.y + C.back) * 180 / Math.PI; let a = 0, b = 0, f = 0;
     if (p.press > .001) { const s = clamp(p.press) * 2; a = s < 1 ? 0 : 4; b = s < 1 ? 4 : 5; f = s < 1 ? s : s - 1; } else { const i = ANGLES.findIndex((v) => el >= v); if (i === 0) a = b = 0; else if (i < 0) a = b = 3; else { a = i - 1; b = i; f = (ANGLES[a] - el) / (ANGLES[a] - ANGLES[b]); } }
     const wide = p.wide / z, l = labels.get(p.text), room = wide - .20, em = l ? Math.min(.60 * (p.big ?? 1), room / l.long) : 0; if (X < -k * wide || X > size[0] + k * wide) return;
-    const long = p.to !== undefined && p.to > p.y + .02; uni('pad', 'uAt', X, Y, k, p.lift ?? 0); uni('pad', 'uBody', wide, z, p.sx ?? 1, long ? -1 : p.sy ?? 1); uni('pad', 'uPick', a, b, f, (long ? p.to : p.y) > C.far - .30 ? 1 : 0); uni('pad', 'uBack', ...(p.far ?? [p.top, p.back, p.glow ?? 0])); if (long) { const m = J.mid; uni('pad', 'uLong', p.x, p.y, p.to, m[a] + (m[b] - m[a]) * f); } uni('pad', 'uLight', p.top, p.back, p.glow ?? 0, p.show ?? 1); uni('pad', 'uPeak', J.peak[0], J.peak[1], J.peak[2], p.lit ?? 0);
+    const long = p.to !== undefined && p.to > p.y + .02; uni('pad', 'uAt', X, Y, k, p.lift ?? 0); uni('pad', 'uBody', wide, z, p.sx ?? 1, long ? -1 : p.sy ?? 1); uni('pad', 'uLean', long ? 0 : p.lean ?? 0); uni('pad', 'uPick', a, b, f, (long ? p.to : p.y) > C.far - .30 ? 1 : 0); uni('pad', 'uBack', ...(p.far ?? [p.top, p.back, p.glow ?? 0])); if (long) { const m = J.mid; uni('pad', 'uLong', p.x, p.y, p.to, m[a] + (m[b] - m[a]) * f); } uni('pad', 'uLight', p.top, p.back, p.glow ?? 0, p.show ?? 1); uni('pad', 'uPeak', J.peak[0], J.peak[1], J.peak[2], p.lit ?? 0);
     if (p.face && l) uni('pad', 'uFace', p.face.at, l.w * p.face.size * .5, CELL / EM * p.face.size * p.face.deep * .5, p.face.run ?? -9); else uni('pad', 'uFace', 0, 0, 0, 0);
     if (l) { uni('pad', 'uWord', ...l.uv); uni('pad', 'uWordAt', .165 - .055 * p.press, l.w * em * .5, CELL / EM * em * .5 * (1 - .26 * p.press), p.ink ?? 1); } else uni('pad', 'uWordAt', 0, 1, 1, 0);
     if (long) { gl.bindVertexArray(strip); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 32); gl.bindVertexArray(quad); } else draw();
   }
   const screen = (x, y, z = 0) => { const p = project(frame.c, x, y, z); return [frame.cx + p[0] * frame.s, frame.cy + p[1] * frame.s, p[2] * frame.s]; };
   return {
-    gl, resize, write, setPage, roll, spot, above, mark, tell, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); roll.a = 0; roll.b = 1; roll.up = 0; },
+    gl, resize, write, setPage, roll, spot, seat, above, mark, tell, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); roll.a = 0; roll.b = 1; roll.up = 0; },
     close() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

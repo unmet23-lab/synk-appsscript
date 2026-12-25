@@ -3,7 +3,7 @@
  "title": { "ko": "초록", "en": "Green", "mn": "Ногоон" },
  "about": "SYNK 음악 창고의 곡(docs/음악자산_장부.md). 새 노래가 나오기 전까지 손맛을 만드는 데 쓴다",
  "end": 186.4,
- "skip": [[127.4229, 142.4945]],
+ "skip": [[132.806, 139.265]],
  "sections": [
   { "id": "intro", "light": 0.25 },
   { "id": "talk", "light": 0.3 },
@@ -13,12 +13,15 @@
   { "id": "verse2", "light": 0.42 },
   { "id": "pre2", "light": 0.55 },
   { "id": "chorus2", "light": 1, "gate": true },
+  { "id": "call", "light": 0.6 },
   { "id": "bridge", "light": 0.3 },
   { "id": "chorus3", "light": 1, "recall": 1 }
  ],
  "talk": [
-  { "say": "green-1", "before": "verse1", "bar": 4, "words": ["파란", "신호가", "켜지면"], "en": "When the light turns green", "mn": "Ногоон гэрэл асахаар" },
-  { "say": "green-2", "before": "verse1", "bar": 6, "words": ["네 옆이면", "어디든", "좋아"], "beats": [0, 2, 3], "en": "Anywhere is good next to you", "mn": "Чиний хажууд хаана ч сайхан" }
+  { "say": "green-1", "before": "verse1", "bar": 4, "words": ["파란", "신호가", "켜지면"], "sing": { "line": 7, "bar": 5 }, "en": "When the light turns green", "mn": "Ногоон гэрэл асахаар" },
+  { "say": "green-2", "before": "verse1", "bar": 6, "words": ["네 옆이면", "어디든", "좋아"], "sing": { "line": 10, "bar": 7 }, "en": "Anywhere is good next to you", "mn": "Чиний хажууд хаана ч сайхан" },
+  { "say": "green-3h", "before": "bridge", "sec": "call", "bar": 59, "bed": -4, "words": ["창문을", "열어"], "sing": { "line": 11, "bar": 60 }, "en": "Open the window", "mn": "Цонхоо онгойлго" },
+  { "say": "green-4h", "before": "bridge", "sec": "call", "bar": 61, "late": 0.6, "bed": -4, "words": ["여름이", "들어와"], "sing": { "line": 11, "bar": 62 }, "en": "Summer comes in", "mn": "Зун орж ирнэ" }
  ],
  "lines": [
   { "en": "Open the window. Good morning.", "mn": "Цонхоо онгойлгоё, сайхан өглөө байна" },
