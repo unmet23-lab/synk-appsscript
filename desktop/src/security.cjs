@@ -47,6 +47,10 @@ function worldNotificationAllowed({clientId,permission,url,entry,isMainFrame=tru
   // 알림은 /world/ 첫 화면에만 있다(계정 페이지·옛 로컬 입구는 청하지 않는다).
   try{return /^\/world\/(?:(?:index|mobile|desktop)\.html)?$/.test(new URL(url).pathname);}catch{return false;}
 }
+// 마이크는 솔리오의 저녁달만 쓴다. 사장님이 달을 건드린 직후(armed) 앱의 첫 화면이 소리만 청할 때 열어 준다. 카메라는 열지 않는다.
+function moonMicAllowed({clientId,permission,url,isMainFrame=true,media=[],armed=false}={}) {
+  return clientId==='platform'&&permission==='media'&&armed===true&&isMainFrame!==false&&isNativeEntry(url)&&media.length>0&&media.every(kind=>kind==='audio');
+}
 function assertSender(event,window,entry,clientId) {
   if(!window||window.isDestroyed()||event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame||!trustedEntry(event.senderFrame?.url,entry,clientId))throw new Error('UNTRUSTED_SENDER');
 }
@@ -95,4 +99,4 @@ function downloadSpec({url,mime,filename,size,sourceUrl,entry,clientId}) {
 function allowedDownload(request){return !!downloadSpec(request);}
 function inside(root,target,pathApi=path) {const relative=pathApi.relative(root,target);return relative!==''&&!relative.startsWith('..'+pathApi.sep)&&relative!=='..'&&!pathApi.isAbsolute(relative);}
 function preferences(preload,partition) {return {preload,partition,sandbox:true,contextIsolation:true,nodeIntegration:false,nodeIntegrationInWorker:false,nodeIntegrationInSubFrames:false,webviewTag:false,webSecurity:true,allowRunningInsecureContent:false,experimentalFeatures:false,devTools:false};}
-module.exports={allowedUrl,safeEntry,assertSender,trustedEntry,worldNotificationAllowed,inside,preferences,allowedNavigation,externalDestination,allowedDownload,downloadSpec,contentSecurityPolicy,nativeContentSecurityPolicy,isNativeEntry};
+module.exports={allowedUrl,safeEntry,assertSender,trustedEntry,worldNotificationAllowed,moonMicAllowed,inside,preferences,allowedNavigation,externalDestination,allowedDownload,downloadSpec,contentSecurityPolicy,nativeContentSecurityPolicy,isNativeEntry};
