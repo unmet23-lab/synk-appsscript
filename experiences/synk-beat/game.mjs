@@ -57,7 +57,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   // ── 고른 것 ──
   const stack = (s) => (set.lanes === 2 ? s : pile(s));          // 두 줄의 젤리는 넓어서 긴 낱말도 한 줄로 앉는다
   const touch = matchMedia('(pointer: coarse)').matches, set = { lanes: options.lanes ?? store.get(touch ? 'lanes.touch' : 'lanes.key', touch ? 2 : 4), hand: options.hand ?? store.get('hand', 'normal'), word: options.word ?? store.get('word', 1), keep: store.get('keep', false), width: options.width ?? store.get('width', touch ? 'slow' : 'normal') };
-  let chart, run, gateAt = new Map(), asked = new Map(), called_ = new Set(), state = 'load', t = -9, last = 0, W = 0, H = 0, began = 0, playedFrom = 0, tapped = [], counting = null, ended = false, pausedAt = 0, charge = null, dropAt = new Map(), lates = [], verdict = null, flood = null, filled = 0, broke = null, throbbed = 0, gaps = [], alone = false /* 떼창이라 가수가 물러나 있다 */, restAt = 0, waking = false;
+  let chart, run, gateAt = new Map(), asked = new Map(), called_ = new Set(), state = 'load', t = -9, last = 0, W = 0, H = 0, began = 0, playedFrom = 0, tapped = [], counting = null, ended = false, pausedAt = 0, charge = null, dropAt = new Map(), lates = [], verdict = null, flood = null, filled = 0, broke = null, throbbed = 0, gaps = [], alone = false /* 떼창이라 가수가 물러나 있다 */, restAt = 0, waking = false, waiting = null, sizing = null, laid = [] /* 떼창의 젤리마다 적힌 말과 떠오른 때 */;
   const flash = new Float32Array(7), lamp = [0, 0, 0, 0], hold = new Map(), light = { v: .5, s: .25, box: 0, call: 0, rest: 0, hush: 0, dim: .8 /* 첫 장부터 무대가 서 있다 */, sky: 0, sway: 0, swing: 0, push: 0, full: 0, tint: 0, arm: 0 }, spot = { u: .5, v: .5, r: 2, on: 0 }, flies = [], hits = [], stamps = [], shots = [], hops = [], plucks = [], quakes = [], pointers = new Map(), idle = { press: 0, want: 0, v: 0, glow: 0 };
   const PICKS = { lanes: (touch ? [2, 4] : [2, 4, 7]).map((n) => [n, T.lanes(n)]), word: [[0, T.word0], [1, T.word1], [2, T.word2]], hand: [['slow', T.hand0], ['normal', T.hand1], ['fast', T.hand2]] };
   const laneX = (lane, span = 1) => ((lane + span / 2) / chart.lanes - .5) * ROAD, speed = () => (stage.far + .75) / AHEAD[set.hand];
@@ -199,7 +199,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     const slot = stage.slotOf('count'); COUNT.forEach((w, i) => (w < tapped.length ? stage.mark(slot, i, 1, 1, .4) : stage.mark(slot, i, 0, 0, 1)));
   };
   function tap(stamp) {
-    const n = tapped.length, mine = counting; if (n >= 8 || !mine?.start) return; const heard = audio.ctx.currentTime - (performance.now() - (Math.abs(stamp - performance.now()) > 1000 ? performance.now() : stamp)) / 1000 - audio.lag; tapped.push(heard - mine.start); lamp[n % 4] = 1; idle.want = 1; idle.glow = 1; later(() => { idle.want = 0; }, 90); audio.touch('hit', { gain: .8 });
+    const n = tapped.length, mine = counting; if (n >= 8 || !mine?.start) return; const heard = audio.ctx.currentTime - (performance.now() - (Math.abs(stamp - performance.now()) > 1000 ? performance.now() : stamp)) / 1000 - audio.lag; if (n && heard - mine.start - tapped[n - 1] < mine.beat * .6) return; /* 두 엄지로 함께 치거나 손이 튄 것은 한 박이다 */ tapped.push(heard - mine.start); lamp[n % 4] = 1; idle.want = 1; idle.glow = 1; later(() => { idle.want = 0; }, 90); audio.touch('hit', { gain: .8 });
     const slot = stage.slotOf('count'), now = performance.now(), [x, y, k] = stage.screen(0, 0, .25); COUNT.forEach((w, i) => { if (w === n) flies.push({ ch: '하나둘셋넷다섯여섯일곱여덟'[i], i, slot, ink: 1, x, y, size: k * .56, from: now, long: 130 }); }); if (n === 7) later(() => { if (counting === mine) finishCount(); }, 420);
   }
   function finishCount() {
@@ -211,21 +211,21 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   // ── 판의 흐름 ──
   const unheard = () => { root.dataset.trouble = ''; $('.b-hint').textContent = live.textContent = T.noSound; };
   async function begin() {
-    if (state !== 'title' || busy) return; delete root.dataset.trouble; audio.untaste(); state = root.dataset.state = 'wait'; idle.want = 1; idle.glow = 1; audio.wake(); audio.touch('squish', { gain: .8 }); audio.touch('hit', { gain: 1, rate: .8 }); const from = performance.now();
-    try { await audio.ready; } catch { if (gone) return; state = root.dataset.state = 'title'; idle.want = 0; unheard(); return; }      // 소리가 덜 왔으면 젤리가 눌린 채 기다린다. 끝내 못 받았으면 다시 누를 때 다시 받는다
-    if (gone) return; if (document.hidden) { title(); return; }      // 기다리는 사이 다른 앱으로 갔으면 제목에서 다시 맞는다. 보지 않는 동안 노래가 흘러가지 않게 한다
-    later(() => { idle.want = 0; }, Math.max(0, 130 - performance.now() + from)); audio.wake(); $('.b-front').hidden = $('.b-songs').hidden = $('.b-hint').hidden = true; later(() => start(options.from ?? 0), 240);
+    if (state !== 'title' || busy) return; delete root.dataset.trouble; audio.untaste(); state = root.dataset.state = 'wait'; const mine = waiting = {}; idle.want = 1; idle.glow = 1; audio.wake(); audio.touch('squish', { gain: .8 }); audio.touch('hit', { gain: 1, rate: .8 }); const from = performance.now();
+    try { await audio.ready; } catch { if (gone || waiting !== mine) return; state = root.dataset.state = 'title'; idle.want = 0; unheard(); return; }      // 소리가 덜 왔으면 젤리가 눌린 채 기다린다. 끝내 못 받았으면 다시 누를 때 다시 받는다
+    if (gone || waiting !== mine) return;      // 기다리는 사이 앱이 멈췄거나 다른 앱으로 갔으면 이미 제목으로 돌아가 있다. 보지 않는 동안 노래가 흘러가지 않게 한다
+    later(() => { idle.want = 0; }, Math.max(0, 130 - performance.now() + from)); audio.wake(); $('.b-front').hidden = $('.b-songs').hidden = $('.b-hint').hidden = true; later(() => { if (waiting === mine) start(options.from ?? 0); }, 240);
   }
   function go(from) {
     state = root.dataset.state = 'play'; ended = false; lates.length = 0; meant = [0, 0, 0]; alone = false; build(); for (const n of chart.notes) if (n.t < from) { run.done[n.k] = { type: 'gone' }; } audio.keep = set.keep; audio.unfade(); audio.play(Math.max(-.2, from - (from ? 2.2 : 1.1)), .10); t = from - 3; began = performance.now(); playedFrom = from; page = -1; const li = Math.max(0, lineAt.findIndex((l) => l.to > from)); toLine(li); if (lost || document.hidden) pause();
   }
-  /** 앱이나 가려진 화면이 부른다. 제목의 맛보기와 끝의 이어지는 연주는 그 자리에서 그친다 */
-  function pause() { if (state === 'title') audio.untaste(); if (state === 'end') audio.stop(); if (state !== 'play') return; drop(); for (const lane of [...run.held.keys()]) run.release(lane, t); hold.clear(); /* 누르던 긴 음은 멈춘 데까지만 불린 것이다 */ state = root.dataset.state = 'pause'; pausedAt = t; restAt = performance.now(); audio.pause(); const b = $('.b-back'); b.hidden = false; b.innerHTML = `<div class="b-menu"><button type="button" class="b-jelly" data-do="resume" data-word="쭉">${T.resume}</button><button type="button" data-do="again">${T.again}</button><button type="button" data-do="keep" aria-pressed="${set.keep}">${T.keep}</button><button type="button" data-do="tune">${T.tune}</button><button type="button" data-do="leave">${T.leave}</button></div>`; b.tabIndex = -1; b.focus({ preventScroll: true }); }
+  /** 앱이나 가려진 화면이 부른다. 제목의 맛보기와 끝의 이어지는 연주는 그 자리에서 그치고, 노래를 기다리거나 여덟 박을 세던 중이면 제목으로 돌아간다 */
+  function pause() { if (state === 'title') audio.untaste(); if (state === 'end') audio.stop(); if (state === 'wait' || state === 'count') { title(); return; } if (state !== 'play') return; drop(); for (const lane of [...run.held.keys()]) run.release(lane, t); hold.clear(); /* 누르던 긴 음은 멈춘 데까지만 불린 것이다 */ state = root.dataset.state = 'pause'; pausedAt = t; restAt = performance.now(); audio.pause(); const b = $('.b-back'); b.hidden = false; b.innerHTML = `<div class="b-menu"><button type="button" class="b-jelly" data-do="resume" data-word="쭉">${T.resume}</button><button type="button" data-do="again">${T.again}</button><button type="button" data-do="keep" aria-pressed="${set.keep}">${T.keep}</button><button type="button" data-do="tune">${T.tune}</button><button type="button" data-do="leave">${T.leave}</button></div>`; b.tabIndex = -1; b.focus({ preventScroll: true }); }
   /** 멈춘 데서 두 박쯤 뒤로 가 다시 잇는다. 이미 지난 노트는 그대로 둔다 */
   async function resume() {
     if (state !== 'pause' || lost || waking) return; waking = true; $('.b-back').hidden = true; await audio.resume(); waking = false; if (gone || state !== 'pause') return;
     if (document.hidden) { audio.pause(); $('.b-back').hidden = false; return; }
-    state = root.dataset.state = 'play'; began += performance.now() - restAt; alone = false; for (const s of chart.tiles) s.rise = null; audio.play(Math.max(-.2, pausedAt - 1.7), .06); audio.voice('half');
+    state = root.dataset.state = 'play'; began += performance.now() - restAt; alone = false; laid = []; audio.play(Math.max(-.2, pausedAt - 1.7), .06); audio.voice('half');
   }
   function finish() {
     if (ended) return; ended = true; state = root.dataset.state = 'end'; audio.rest(); const seconds = (performance.now() - began) / 1000, r = makeResult(run, song, chart, deck, seconds), s = run.score(), more = refill(best, r.keep); best = r.keep; light.ending = performance.now();
@@ -246,7 +246,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   }
   /** 제목. roll이면 앞 노래의 종이를 밀어 올리며 들어온다 */
   function title(roll = false) {
-    uncount(); state = root.dataset.state = 'title'; delete root.dataset.trouble; light.tint = 0; idle.want = 0; titleSheet(roll);
+    uncount(); waiting = null; state = root.dataset.state = 'title'; delete root.dataset.trouble; light.tint = 0; idle.want = 0; titleSheet(roll);
     const f = $('.b-front'), hint = $('.b-hint'); hint.hidden = f.hidden = false; hint.textContent = T.start; f.innerHTML = Object.entries(PICKS).map(([k, items]) => `<button type="button" data-set="${k}">${(items.find(([v]) => v === set[k]) ?? items[0])[1]}</button>`).join('');
     const names = $('.b-songs'); names.hidden = songs.length < 2; if (!names.firstChild) names.innerHTML = songs.map((x) => `<button type="button" data-song="${x.id}">${x.title.ko}</button>`).join(''); for (const b of names.children) b.setAttribute('aria-pressed', b.dataset.song === song.id);
   }
@@ -268,7 +268,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     const least = Math.max(.42, .75 / Math.min(devicePixelRatio || 1, 2.25)); if (stage.quality <= least || document.hidden) return; if (pace.wait > 0) { pace.wait -= gap; return; }
     pace.gaps.push(gap); pace.sum += gap; if (pace.gaps.length < 40 && (pace.sum < 900 || pace.gaps.length < 5)) return; const mid = pace.gaps.sort((a, b) => a - b)[pace.gaps.length >> 1]; pace.gaps = []; pace.sum = 0;
     if (mid < 22) { pace.wait = 6000; return; } const cost = Math.min(stage.cost(), stage.cost(), stage.cost()); if (cost < 13) { pace.wait = 15000; return; }
-    stage.quality = Math.max(least, stage.quality * clamp(Math.sqrt(12 / cost), .6, .85)); stage.resize(W, H); pace.wait = 250;
+    stage.quality = Math.max(least, stage.quality * clamp(Math.sqrt(12 / cost), .6, .85)); if (!sizing) stage.resize(W, H); /* 화면을 돌리는 중이면 그쪽이 새 촘촘함으로 맞춘다 */ pace.wait = 250;
   }
 
   // ── 그림판을 잃었을 때 ──
@@ -276,8 +276,8 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
   let lostTimer = 0;
   const losing = (e) => { e.preventDefault(); if (gone) return; lost = true; root.dataset.lost = ''; if (state === 'play') pause(); clearTimeout(lostTimer); lostTimer = later(() => { const c = canvas.cloneNode(); canvas.replaceWith(c); canvas = c; watch(); revive(); }, 8000); };
   async function revive() {
-    clearTimeout(lostTimer); if (gone) return; const { quality } = stage; let next = null; try { next = await raise(); } catch { /* 그림을 다시 받지 못했다 */ } if (gone) { next?.close(); return; } if (!next) { lostTimer = later(revive, 3000); return; }
-    stage = next; stage.quality = quality; await stage.resize(W, H); if (gone) return; letters(); layout(); rehang();
+    clearTimeout(lostTimer); if (gone) return; const { quality } = stage; let next = null, w = 0, h = 0; try { next = await raise(); if (next) { next.quality = quality; while (!gone && (w !== W || h !== H)) { [w, h] = [W, H]; await next.resize(w, h); } } } catch { next = null; /* 그림을 다시 받지 못했다 */ } if (gone) { next?.close(); return; } if (!next) { lostTimer = later(revive, 3000); return; }
+    stage = next; letters(); layout(); rehang();
     lost = false; delete root.dataset.lost; Object.assign(pace, { wait: 600, sum: 0, gaps: [] });
   }
   const watch = () => { canvas.addEventListener('webglcontextlost', losing); canvas.addEventListener('webglcontextrestored', revive); };
@@ -357,8 +357,8 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
       for (const n of hold.values()) if (n.end > t) pads.push({ x: laneX(n.spot), y: 0, to: Math.max(0, Math.min(stage.far + .6, (n.end - t) * v - .345)), wide: wideOf(1) * 1.03, thin, press: .94 - (still ? 0 : .34) * Math.exp(-(now - (n.bump ?? -9e9)) / 100), glow: 3.2, run: still ? -9 : (now - (n.bump ?? now - 999)) / 1000 * 26, far: [top * .24, back * .3, 2.0], top: top * .30, back: back * .2, text: '', show: 1, ink: 0, sy: 1 });
       // 넘어가는 받침: 누른 젤리에서 떨어져 나온 작은 젤리가 다리를 건너 다음 젤리에 합쳐지고, 그 젤리의 글자가 불리는 소리로 바뀐다
       for (let i = hops.length - 1; i >= 0; i -= 1) { const h = hops[i], u = still ? 1 : (now - h.from) / Math.min(190, (h.b.t - h.a.t) * 640); if (u >= 1 || run.done[h.b.k]) { h.b.over = now; hops.splice(i, 1); continue; } const q = smooth(clamp(u)); pads.push({ x: lerp(laneX(h.a.lane), laneX(h.b.lane), smooth(q)), y: Math.max(.05, (h.b.t - t) * v) * q, z: Math.max(.05, (h.b.t - t) * v) + .02 /* 다음 젤리의 뒤로 들어간다. 앞에 그리면 두 글자가 겹쳐 뭉개진다 */, wide: .54 * thin, thin: .56 * thin, press: 0, glow: 3.2, top: top * .5, back: back * .3, lit: 0, text: h.b.jamo, big: 1.46, show: 1, lift: .55 * Math.sin(Math.PI * q), sy: 1 + .22 * Math.sin(Math.PI * q) }); }
-      // 떼창의 젤리: 고른 말의 남은 글자가 그 자리로 오는 동안에는 비켜서고, 다 부르면 다시 떠오른다
-      if (tile) { const busy = new Set(); for (let i = run.head; i < chart.notes.length && chart.notes[i].t < t + AHEAD[set.hand]; i += 1) { const n = chart.notes[i], d = n.follow !== undefined && !run.done[i] ? run.done[n.follow] : null; if (d?.type === 'hit') busy.add(d.lane); } tile.rise ??= tile.lanes.map(() => t); tile.text.forEach((x, i) => { const l = tile.lanes[i]; if (busy.has(l) || hits.some((h) => h.lane === l && now - h.from < 240)) { tile.rise[i] = t; return; } const u = still ? 1 : clamp((t - tile.rise[i]) / .13); if (x) pads.push({ x: laneX(l), y: 0, wide: wideOf(1) * lerp(.86, 1, ease(u)), thin, press: 0, glow: 0, top: top * (1.02 + .34 * near_), back: back * .5, lit: .22 + .60 * near_, text: stack(x), big: x.length < 2 ? .74 : 1, show: u, sy: lerp(.55, 1.12, ease(u)) }); }); }
+      // 떼창의 젤리: 답이 나온 젤리만 새 말로 떠오르고 나머지는 그대로 있다. 고른 말의 남은 글자가 그 자리로 오는 동안에는 비켜섰다가 다시 떠오른다
+      if (!tile) laid = []; else { const busy = new Set([...hold.values()].map((n) => n.spot)); for (let i = run.head; i < chart.notes.length && chart.notes[i].t < t + AHEAD[set.hand]; i += 1) { const n = chart.notes[i], d = n.follow !== undefined && !run.done[i] ? run.done[n.follow] : null; if (d?.type === 'hit') busy.add(d.lane); } tile.text.forEach((x, i) => { const l = tile.lanes[i]; if (laid[i]?.text !== x) laid[i] = { text: x, at: t }; if (busy.has(l) || hits.some((h) => h.lane === l && now - h.from < 120)) { laid[i].at = t; return; } const u = still ? 1 : clamp((t - laid[i].at) / .11); if (x) pads.push({ x: laneX(l), y: 0, wide: wideOf(1) * lerp(.86, 1, ease(u)), thin, press: 0, glow: 0, top: top * (1.02 + .34 * near_), back: back * .5, lit: .22 + .60 * near_, text: stack(x), big: x.length < 2 ? .74 : 1, show: u, sy: lerp(.55, 1.12, ease(u)) }); }); }
     }
     // 누르는 젤리는 어디서나 하나다. 제목의 「꾹」, 여덟 박의 숫자, 멈춤의 「쭉」, 끝의 「또」. 멈춤과 끝에서는 화면 글이 자리를 잡고 그림은 여기서 그린다
     const seat = state === 'pause' ? $('.b-back .b-jelly') : state === 'end' ? $('.b-end[data-on] .b-jelly') : null, idles = state === 'title' || state === 'wait' || state === 'count'; if (!seat) idle.since = 0; else idle.since ||= now + (state === 'end' && !still ? 620 : 40);
@@ -400,7 +400,10 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     const d = b.dataset.do; if (d === 'resume') resume(); else if (d === 'again') { $('.b-back').hidden = true; $('.b-end').hidden = true; delete $('.b-end').dataset.on; delete $('.b-end').dataset.ready; sweep(); audio.resume(); start(0); } else if (d === 'keep') { audio.keep = set.keep = !set.keep; store.set('keep', set.keep); b.setAttribute('aria-pressed', set.keep); } else if (d === 'tune') { $('.b-back').hidden = true; sweep(); audio.resume(); audio.stop(); count(); } else if (d === 'save') save(); else if (d === 'leave') leave();
   };
   function save() { $('.b-poster').toBlob((blob) => { const f = new File([blob], `${song.title.ko}.png`, { type: 'image/png' }); if (navigator.canShare?.({ files: [f] }) && touch) navigator.share({ files: [f] }).catch(() => {}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); } }, 'image/png'); }
-  const hide = () => { if (!document.hidden) return; if (state === 'count') title(); else pause(); }, sized = async () => { let { width: w, height: h } = root.getBoundingClientRect(); if (!w && !W) [w, h] = [innerWidth, innerHeight]; /* 앱이 감춘 채 앉히면 창의 크기로 먼저 짓는다 */ if (!w || (Math.abs(w - W) < 1 && Math.abs(h - H) < 1)) return; const was = stage.frame?.tall; W = w; H = h; await stage.resize(W, H); root.dataset.tall = stage.frame.tall; layout(); if (was !== undefined && was !== stage.frame.tall) rehang(); };
+  const hide = () => { if (document.hidden) pause(); }, sized = async () => { let { width: w, height: h } = root.getBoundingClientRect(); if (!w && !W) [w, h] = [innerWidth, innerHeight]; /* 앱이 감춘 채 앉히면 창의 크기로 먼저 짓는다 */ if (!w || (Math.abs(w - W) < 1 && Math.abs(h - H) < 1)) return; const was = stage.frame?.tall, mine = sizing = {}; W = w; H = h;
+    // 처음 돌리는 쪽의 그림은 이제 받는다. 오래 걸리면 치던 판을 멈춰 두고, 못 받으면 보던 화면을 둔 채 조금씩 늦춰 가며 다시 받는다
+    const slow = later(() => { if (state === 'play') pause(); }, 160); for (let rest = 400; ; rest = Math.min(4000, rest * 2)) { try { await stage.resize(W, H); break; } catch (e) { if (was === undefined) throw e; await new Promise((done) => later(done, rest)); if (sizing !== mine) break; } } clearTimeout(slow); if (gone || sizing !== mine) return; sizing = null;
+    root.dataset.tall = stage.frame.tall; layout(); if (was !== undefined && was !== stage.frame.tall) rehang(); };
   const box = new ResizeObserver(sized); root.addEventListener('pointerdown', down, { passive: false }); root.addEventListener('pointermove', move); root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('click', click); root.addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('keydown', key); addEventListener('keyup', keyUp); document.addEventListener('visibilitychange', hide);
   bin.push(() => { box.disconnect(); removeEventListener('keydown', key); removeEventListener('keyup', keyUp); document.removeEventListener('visibilitychange', hide); });
 

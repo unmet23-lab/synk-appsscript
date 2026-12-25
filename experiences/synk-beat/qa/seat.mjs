@@ -49,6 +49,16 @@ async function end() {
     say(name, onward ? text === onward && after.left === 1 && after.state === null : text !== '' && after.left === 0 && after.state !== 'end', `「${text}」 곁에 ${small.join(', ')} ${JSON.stringify(after)}`); say('  큰 단추가 가운데에 선다', first); if (a.errors.length) say('  오류 없음', false, a.errors.join(' ')); await a.context.close();
   }
 }
+/** 손님이 겪을 만한 거친 순간: 노래를 받는 중의 멈춤, 두 엄지로 세는 박, 화면을 돌리다 놓친 그림, 아직 보이지 않는 단추 */
+async function rough() {
+  const a = await app(); let gate = null, open = null, cuts = 0; await a.page.route('**/meeting/back.mp3', async (r) => { if (gate) await gate; await r.continue(); }); await a.page.route('**/wide-amb.webp', (r) => ((cuts += 1) === 1 ? r.fulfill({ status: 503, body: '' }) : r.continue())); await a.open();
+  gate = new Promise((r) => { open = r; }); await a.page.evaluate(`(async () => { const deck = await ${deck}; await sit({ deck, song: 'meeting', options: { log: [] } }); now.api.inside.begin(); await new Promise((r) => { setTimeout(r, 200); }); now.api.pause(); })()`); open(); gate = null;
+  const wait = await a.page.evaluate(async () => { const { inside } = now.api; await inside.audio.ready; await new Promise((r) => { setTimeout(r, 700); }); return [inside.state, inside.audio.state]; }); say('노래를 받는 중에 앱이 멈추면, 늦게 온 노래가 저절로 시작하지 않는다', wait[0] === 'title' && wait[1] !== 'playing', wait.join(' '));
+  await a.page.setViewportSize({ width: 844, height: 390 }); await a.page.waitForTimeout(2600); const turned = await a.page.evaluate(() => ({ tall: document.querySelector('.beat').dataset.tall, title: now.api.inside.stage.slotOf('title.meeting') >= 0 })); say('화면을 돌리다 그림 한 장을 못 받으면 다시 받아 돌린다', cuts > 1 && turned.tall === 'false' && turned.title && !a.errors.length, `${JSON.stringify(turned)} 받은 횟수 ${cuts} ${a.errors.join(' ')}`); await a.page.setViewportSize({ width: 390, height: 844 }); await a.page.waitForTimeout(300);
+  const beat = await a.page.evaluate(async () => { const { inside } = now.api, { audio } = inside, sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }); audio.log.length = 0; inside.begin(); while (inside.state !== 'count') await sleep(20); let wood = []; while (wood.length < 8) { await sleep(20); wood = audio.log.filter((x) => x.act === 'touch' && x.gain >= 1.2 && x.rate).map((x) => x.t); } for (const at of wood.slice(0, 4)) { await sleep(Math.max(0, (at + audio.lag - audio.ctx.currentTime) * 1000)); inside.strike(0, performance.now()); inside.strike(1, performance.now()); } await sleep(600); const s = inside.state; now.api.leave(); return s; }); say('여덟 박을 두 엄지로 함께 쳐도 네 박 만에 넘어가지 않는다', beat === 'count', beat);
+  await a.page.evaluate(`(async () => { document.getElementById('seat')?.remove(); const deck = await ${deck}; await sit({ deck, song: 'meeting', onward: 'Үргэлжлүүлэх', options: { skipCount: true, from: 140 } }); const { inside } = now.api; inside.begin(); while (inside.state !== 'play') await new Promise((r) => { setTimeout(r, 50); }); await new Promise((r) => { setTimeout(r, 300); }); inside.finish(); })()`);
+  await a.page.keyboard.press('Tab'); await a.page.keyboard.press('Enter'); await a.page.waitForTimeout(200); const early = await a.page.evaluate(() => [now.left, document.querySelector('.b-end').hasAttribute('data-ready')]); say('포스터가 뜨기 전에는 보이지 않는 단추가 눌리지 않는다', early[0] === 0, early.join(' ')); await a.context.close();
+}
 /** 20Mbps, 넉넉히 네 배 느린 손. 세 번 재어 가운데 값을 본다 */
 async function slow() {
   const took = []; for (let k = 0; k < 3; k += 1) {
@@ -57,5 +67,5 @@ async function slow() {
   }
   say('느린 휴대폰에서 첫 그림이 4초 안에 선다', took.sort((x, y) => x - y)[1] < 4000, `${took.join(', ')}ms`);
 }
-try { await Promise.all([again(), away()]); await Promise.all([broken(), end()]); await slow(); } finally { await browser.close(); }
+try { await Promise.all([again(), away()]); await Promise.all([broken(), end()]); await rough(); await slow(); } finally { await browser.close(); }
 console.log(wrong.length ? `틀린 것 ${wrong.length}: ${wrong.join(' / ')}` : '모두 맞음'); process.exitCode = wrong.length ? 1 : 0;

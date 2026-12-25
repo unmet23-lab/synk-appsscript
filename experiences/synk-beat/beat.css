@@ -5,7 +5,7 @@
 .beat button { font: inherit; letter-spacing: inherit; text-align: center; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation }
 .beat button:focus-visible { outline: 2px solid #fff; outline-offset: 4px }
 .beat [hidden] { display: none !important }
-.b-stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block }
+.b-stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain }      /* 화면을 돌려 새 그림을 기다리는 동안 보던 장이 찌그러지지 않는다 */
 .b-stage { transition: opacity .7s var(--ease) }      /* 그림판을 잃었다가 돌아올 때만 쓴다. 처음에는 다 선 장을 앱이 보인다 */
 /* 그림판을 되찾는 동안에는 무대와 멈춤 화면을 함께 감췄다가 같이 켠다 */
 .beat[data-lost] .b-stage, .beat[data-lost] .b-back, .beat[data-lost] .b-keys, .beat[data-lost] .b-songs { opacity: 0; pointer-events: none }
@@ -85,7 +85,7 @@
 .b-end[data-on] .b-poster { transform: none }
 .b-side { display: grid; justify-items: center; gap: 6px; text-align: center; opacity: 0; transition: opacity .5s .55s }
 .b-end[data-on] .b-side { opacity: 1 }
-.b-end:not([data-ready]) .b-side { pointer-events: none }
+.b-end:not([data-ready]) .b-side { visibility: hidden }      /* 아직 보이지 않는 단추는 손으로도 Tab으로도 닿지 않는다 */
 .b-sum { font-size: 19px; font-weight: 750; letter-spacing: -.01em }
 .b-sub { font-size: 15px; color: var(--dim); font-weight: 500; text-wrap: balance }
 .b-acts { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; justify-items: center; margin-top: 10px; width: min(100vw - 40px, 420px) }

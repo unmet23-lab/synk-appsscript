@@ -29,9 +29,8 @@ export async function createStage(canvas, { art, info, calm = false }) {
   const gray = (bmp, mip = false, wrap) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, bmp); if (mip) gl.generateMipmap(gl.TEXTURE_2D); sampler(gl.TEXTURE_2D, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR, wrap); return t; };
 
   // ── 구운 그림 ──
-  const views = {}; let view = null, frame = null, size = [0, 0], dpr = 1, plain = 1;
+  const views = {}, coming = {}; let view = null, sizing = 0, frame = null, size = [0, 0], dpr = 1, plain = 1;
   async function loadView(name) {
-    if (views[name]) return views[name];
     const bmps = await Promise.all(PLATES.map((n) => picture(`${name}-${n}.webp`))), w = bmps[0].width, h = bmps[0].height, src = bmps.map((b) => { const t = gray(b); b.close(); return t; }), fbo = gl.createFramebuffer(), blank = src[12], packs = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 12, 10], [11, 11, 11, 11]].map((set) => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); sampler(gl.TEXTURE_2D, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
       gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(parts.pack); set.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, src[s] ?? blank); gl.uniform1i(at.pack[`u${i}`], i); }); gl.uniform2f(at.pack.uSize, w, h); gl.bindVertexArray(quad); draw(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); sampler(gl.TEXTURE_2D, gl.LINEAR_MIPMAP_LINEAR); return t;
@@ -116,8 +115,10 @@ export async function createStage(canvas, { art, info, calm = false }) {
 
   // ── 화면 크기 ──
   let quality = 1;
+  /** 새 크기로 맞춘다. 가로와 세로가 바뀌면 그쪽 그림이 다 온 뒤에 한꺼번에 갈아 끼운다. 그림을 못 받으면 보던 화면을 그대로 둔 채 던진다 */
   async function resize(w, h, ratio = globalThis.devicePixelRatio || 1) {
-    frame = fit(w, h); plain = frame.s; dpr = Math.min(ratio, 2.25) * quality; const cap = Math.sqrt(3.4e6 / (w * h)); dpr = Math.min(dpr, Math.max(1, cap)); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); size = [w, h]; const name = frame.tall ? 'tall' : 'wide'; paperSize(name); view = await loadView(name); return frame;
+    const next = fit(w, h), name = next.tall ? 'tall' : 'wide', mine = sizing += 1, got = views[name] ?? await (coming[name] ??= loadView(name).finally(() => { delete coming[name]; })); if (mine !== sizing) return frame;
+    frame = next; plain = frame.s; dpr = Math.min(ratio, 2.25) * quality; const cap = Math.sqrt(3.4e6 / (w * h)); dpr = Math.min(dpr, Math.max(1, cap)); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); size = [w, h]; paperSize(name); view = got; return frame;
   }
   const S = {}; // 이번 장에 그릴 것
   const uni = (k, n, ...v) => { const l = at[k][n]; if (l) gl[`uniform${v.length}f`](l, ...v); }, bind = (k, n, i, target, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(target, t); const l = at[k][n]; if (l) gl.uniform1i(l, i); };

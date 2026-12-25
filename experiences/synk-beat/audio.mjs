@@ -28,7 +28,7 @@ export function wire(ctx, level = .92) {
   lid.type = 'lowpass'; lid.frequency.value = OPEN; lid.Q.value = .7; lid.connect(backOut); far.type = 'lowpass'; far.frequency.value = 850; far.Q.value = .4; far.connect(farOut); wet.normalize = true; wet.buffer = room(ctx); far.connect(wet); wet.connect(wetOut); 
   // 치는 소리도 노래와 한 방에서 난다. 마른 소리를 그대로 얹으면 노래 위에 따로 떠 있고, 이보다 넓히면 빠른 글자에서 번진다
   air.normalize = true; air.buffer = room(ctx, .6); hands.connect(air); air.connect(g(.30, out));
-  return { ctx, out, front, far, farOut, wetOut, bed, backOut, lid, hands, solo };
+  return { ctx, out, front, far, farOut, wetOut, bed, backOut, lid, hands, solo, sung: new Set() };
 }
 /** 목소리의 자리. near 앞, half 숨 고르는 자리, far 멀리, gone 떼창(가수가 아주 물러난다. 희미하게라도 들리면 답을 불러 주는 셈이다). 값: 앞, 멀리, 울림, 옮겨 가는 시간 */
 const PLACES = { near: [1, 0, 0, .006], half: [.62, .10, .10, .05], far: [0, .17, .34, .035], gone: [0, 0, 0, .12] };
@@ -40,16 +40,18 @@ const acts = {
   /** 치는 순간 반주가 살짝 비켜선다. 치는 소리를 더 키우지 않아도 손이 앞에 선다 */
   duck(m, buf, marks, t, { by = .7, hold = .05 }) { const g = m.bed.gain; g.cancelScheduledValues(t); g.setTargetAtTime(by, t, .003); g.setTargetAtTime(1, t + hold, .045); },
   /** 떼창에서 글자 하나를 불러낸다 */
-  sing(m, buf, marks, t, { a, b, gain }) { const s = m.ctx.createBufferSource(), g = m.ctx.createGain(), long = Math.max(.09, b - a); s.buffer = buf.voice; s.connect(g); g.connect(m.solo); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .006); g.gain.setValueAtTime(gain, t + long - .02); g.gain.linearRampToValueAtTime(0, t + long + .05); s.start(t, marks.voice + a - .012, long + .08); m.last = g; },
+  sing(m, buf, marks, t, { a, b, gain }) { const s = m.ctx.createBufferSource(), g = m.ctx.createGain(), long = Math.max(.09, b - a); s.buffer = buf.voice; s.connect(g); g.connect(m.solo); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .006); g.gain.setValueAtTime(gain, t + long - .02); g.gain.linearRampToValueAtTime(0, t + long + .05); s.start(t, marks.voice + a - .012, long + .08); m.last = g; const mine = { s, g }; m.sung.add(mine); s.onended = () => m.sung.delete(mine); },
   /** 불러낸 긴 글자를 손을 뗀 데서 거둔다 */
   hush(m, buf, marks, t) { const g = m.last?.gain; if (!g) return; m.last = null; g.cancelScheduledValues(t); g.setTargetAtTime(0, t, .03); },
+  /** 노래를 멈추거나 다른 데로 옮길 때, 아직 불리고 있는 말을 모두 거둔다. 그대로 두면 새 판에 앞 판의 노랫소리가 겹친다 */
+  cut(m, buf, marks, t) { for (const { s, g } of m.sung) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, .008); try { s.stop(t + .06); } catch { /* 이미 끝났다 */ } } m.sung.clear(); m.last = null; },
   touch(m, buf, marks, t, { at, rate, gain }) { const s = m.ctx.createBufferSource(), g = m.ctx.createGain(); s.buffer = buf.bits; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g); g.connect(m.hands); s.start(t, at[0], at[1]); return s; },
   level(m, buf, marks, t, { to, k }) { m.out.gain.cancelScheduledValues(t); m.out.gain.setTargetAtTime(to, t, k); },
 };
 /** 적어 둔 일을 같은 길로 다시 섞는다. log: [{ t, act, ... }], from: 어느 때부터, 답: AudioBuffer */
 export async function remix(log, buf, marks, from, seconds, rate = 44100) {
   const ctx = new OFF(2, Math.ceil(seconds * rate), rate), m = wire(ctx); let live = null;
-  for (const e of log) { const t = e.t - from; if (e.act === 'stop') { if (live) for (const s of Object.values(live)) s.stop(Math.max(0, t)); live = null; continue; } if (e.act === 'play') { const late = Math.max(0, -t); live = acts.play(m, buf, marks, Math.max(0, t), { where: e.where + late }); continue; } if (t < 0) { if (e.act === 'voice') acts.voice(m, buf, marks, 0, { ...e, ramp: 0 }); continue; } acts[e.act](m, buf, marks, t, e); }
+  for (const e of log) { const t = e.t - from; if (e.act === 'stop') { if (live) for (const s of Object.values(live)) s.stop(Math.max(0, t)); live = null; acts.cut(m, buf, marks, Math.max(0, t)); continue; } if (e.act === 'play') { const late = Math.max(0, -t); live = acts.play(m, buf, marks, Math.max(0, t), { where: e.where + late }); continue; } if (t < 0) { if (e.act === 'voice') acts.voice(m, buf, marks, 0, { ...e, ramp: 0 }); continue; } acts[e.act](m, buf, marks, t, e); }
   return ctx.startRendering();
 }
 
@@ -84,7 +86,7 @@ export function createAudio({ song, base, foley, mute = false, keep = false, lat
   /** 들려주는 대목이 지금 노래의 어디인지(초). 그쳤으면 null */
   function tasting() { if (!soft || ctx?.state !== 'running') return null; const x = ctx.currentTime - heard() - soft.t + soft.a; if (x > soft.b - .5) { if (x > soft.b + .3) soft = null; return null; } return x < soft.a ? null : x; }
   function play(where = 0, wait = .12) { stop(); wake(); untaste(.03); from = where; startAt = ctx.currentTime + wait; drift = ctx.currentTime - performance.now() / 1000; seen = ctx.currentTime; live = run('play', startAt, { where }); state = 'playing'; near = ''; voice('half', 0); }
-  function stop() { if (live) { log?.push({ t: ctx.currentTime, act: 'stop' }); for (const s of Object.values(live)) { try { s.stop(); } catch { /* 이미 끝났다 */ } s.disconnect(); } } live = null; if (state === 'playing') state = 'idle'; }
+  function stop() { if (live) { log?.push({ t: ctx.currentTime, act: 'stop' }); for (const s of Object.values(live)) { try { s.stop(); } catch { /* 이미 끝났다 */ } s.disconnect(); } } live = null; if (mix) acts.cut(mix, buf, marks, ctx.currentTime); if (state === 'playing') state = 'idle'; }
   function voice(where, ramp = null) { if (!mix || near === where) return; near = where; run('voice', ctx.currentTime, { where: always && where !== 'gone' ? 'near' : where, ramp }); }
   /** 지금 소리의 길로 들어가고 있는 노래의 자리(초). 귀에 들리는 자리(at)보다 소리 늦음만큼 앞서 있다 */
   const fed = () => (ctx ? ctx.currentTime - startAt + from : -9);

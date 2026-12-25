@@ -18,6 +18,8 @@ const ways = [2, 4, 7].flatMap((lanes) => Object.keys(HANDS).flatMap((hand) => [
 /** 곡 폴더의 재료. build/song.mjs가 이것으로 song.json과 deck.json을 짓는다 */
 const stuff = (id) => ({ src: read(`${id}/song.src.json`), time: read(`${id}/timing.json`), talk: read(`${id}/talk.json`), audio: read(`${id}/audio.json`), lyrics: text(`${id}/lyrics.txt`) });
 const average = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+/** 곡과 고름마다 악보 하나. 시험들이 돌려 쓴다 */
+const charts = new Map(), once = (song, way) => { const key = song.id + JSON.stringify(way); if (!charts.has(key)) charts.set(key, chart(song, way)); return charts.get(key); };
 
 test('받침은 뒤에 오는 홀소리로 넘어가고, 넘어가지 않는 것은 그대로다', () => {
   const said = (w) => carry(w[0], w[1])?.said ?? null;
@@ -79,7 +81,7 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 어떤 고름에서도 모든 글자가 한 번씩만 불리고 손이 엉키지 않는다`, () => {
     for (const way of ways) {
-      const c = chart(song, way), name = JSON.stringify(way), sung = c.notes.filter((n) => n.right !== false).flatMap((n) => n.at).sort((a, b) => a - b);
+      const c = once(song, way), name = JSON.stringify(way), sung = c.notes.filter((n) => n.right !== false).flatMap((n) => n.at).sort((a, b) => a - b);
       assert.deepEqual(sung, song.notes.map((_, i) => i), name);
       const last = new Array(way.lanes).fill(null);
       for (const n of c.notes) {
@@ -99,25 +101,45 @@ for (const { id, song, own, decks } of songs) {
     }
   });
 
-  test(`${id}: 말을 읽지 않고 한쪽만 누르거나 번갈아 누르는 손도 아는 로봇의 절반을 넘지 못한다`, () => {
-    // 고르는 짝에서는 왼쪽(0)과 오른쪽(1), 떼창에서는 젤리의 차례로 고른다. k는 몇째 물음인지, j는 그 젤리 묶음에서 몇째 말인지
-    const hands = { 왼쪽만: () => 0, 오른쪽만: () => 1, 번갈아: (k) => k % 2, '번갈아(오른쪽부터)': (k) => 1 - k % 2, '묶음마다 왼쪽부터': (k, j) => j, '묶음마다 오른쪽부터': (k, j, n) => n - 1 - j };
-    for (const way of ways.filter((w) => w.word > 0)) for (const [who, pick] of Object.entries(hands)) {
-      const got = average(deals(way).map((c) => {
-        const run = createRun(c); let k = 0, j = 0, set = null;
-        for (const n of c.notes) {
-          if (n.right === false) continue; run.advance(n.t); let { lane } = n; if (n.right) { const two = c.groups[n.group].notes.map((x) => c.notes[x].lane).sort((a, b) => a - b); lane = two[pick(k, k % 2, 2) % 2]; k += 1; }
-          else if (n.part === 'recall') { j = n.set === set ? j + 1 : 0; set = n.set; const at = c.tiles[n.set].lanes; lane = at[pick(k, j, at.length) % at.length]; k += 1; }
-          run.press(lane, n.t); if (n.kind === 'hold') run.release(lane, n.end);
+  test(`${id}: 말을 읽지 않고 자리만 보거나 글자를 그림으로만 보고 치는 손도 아는 로봇의 절반을 넘지 못한다`, () => {
+    // 고르는 짝과 떼창을 따로 기억한다. S 자리의 수, k 몇째 물음, last 앞의 답 자리들, mine 앞에 내가 친 자리들, hit 바로 앞에 맞았는지, row 지금 놓인 말들, was 바로 앞에 놓였던 말들, seen 답이었던 말들
+    const times = (h, list) => Array.from({ length: h.S }, (_, l) => list.filter((x) => x === l).length), least = (n) => n.indexOf(Math.min(...n)), most = (n) => n.indexOf(Math.max(...n)), last = (h) => h.last.at(-1) ?? 0, where = (h, ok) => { const i = h.row.findIndex(ok); return i < 0 ? last(h) : i; };
+    const hands = { '첫 자리만': () => 0, '끝 자리만': (h) => h.S - 1, 차례로: (h) => h.k % h.S, '거꾸로 차례로': (h) => h.S - 1 - (h.k % h.S), '방금 답 자리': last, '방금 답의 옆': (h) => (last(h) + 1) % h.S, '두 번 앞의 자리': (h) => h.last.at(-2) ?? 0, '덜 나온 자리': (h) => least(times(h, h.last)), '더 나온 자리': (h) => most(times(h, h.last)), '넷마다 덜 나온 자리': (h) => least(times(h, h.last.slice(h.k - (h.k % 4)))),
+      '맞으면 그대로, 틀리면 옆': (h) => ((h.mine.at(-1) ?? 0) + (h.hit ? 0 : 1)) % h.S, '맞으면 옆, 틀리면 그대로': (h) => ((h.mine.at(-1) ?? 0) + (h.hit ? 1 : 0)) % h.S, '갓 뜬 말': (h) => where(h, (x, l) => h.was && x !== h.was[l]), '그대로 있던 말': (h) => where(h, (x, l) => h.was && x === h.was[l]), '긴 말': (h) => most(h.row.map((x) => x.length)), '짧은 말': (h) => least(h.row.map((x) => x.length)), '아까 답이던 말': (h) => where(h, (x) => h.seen.has(x)), '처음 보는 말': (h) => where(h, (x) => !h.seen.has(x)) };
+    for (const way of ways.filter((w) => w.word === 1 && w.lanes < 7 && w.hand !== 'fast')) {
+      const got = {}; for (let seed = 1; seed <= 24; seed += 1) {
+        const c = chart(song, { ...way, seed }), asks = new Map(c.notes.filter((n) => n.right || n.part === 'recall').map((n) => { const pair = n.right && c.groups[n.group].notes.map((k) => c.notes[k]).sort((x, y) => x.lane - y.lane), row = pair ? pair.map((x) => x.text) : c.tiles[n.set].text; return [n.k, { row, at: pair ? pair.map((x) => x.lane) : c.tiles[n.set].lanes, truth: row.indexOf(n.text) }]; }));
+        for (const [who, pick] of Object.entries(hands)) {
+          const run = createRun(c), fresh = () => ({ k: 0, last: [], mine: [], hit: true, was: null, seen: new Set() }), minds = { choose: fresh(), recall: fresh() };
+          for (const n of c.notes) { if (n.right === false) continue; run.advance(n.t); let { lane } = n; const ask = asks.get(n.k); if (ask) { const h = minds[n.part], i = pick({ ...h, S: ask.row.length, row: ask.row }); lane = ask.at[i]; h.k += 1; h.last.push(ask.truth); h.mine.push(i); h.hit = i === ask.truth; h.was = ask.row; h.seen.add(n.text); } run.press(lane, n.t); if (n.kind === 'hold') run.release(lane, n.end); }
+          run.advance(1e4); (got[who] ??= []).push(run.score().full);
         }
-        run.advance(1e4); return run.score().full;
-      })); assert.ok(got <= .5, `${JSON.stringify(way)} ${who} ${got.toFixed(3)}`);
+      }
+      for (const [who, list] of Object.entries(got)) assert.ok(average(list) <= .5, `${JSON.stringify(way)} ${who} ${average(list).toFixed(3)}`);
+    }
+  });
+
+  test(`${id}: 떼창에서는 답이 나온 젤리만 새 말로 바뀌고, 남은 글자는 새 말을 읽을 틈을 남기고 끝난다`, () => {
+    for (const way of ways.filter((w) => w.word > 0)) for (const c of deals(way).slice(0, 4)) {
+      const calls = c.notes.filter((n) => n.part === 'recall'), name = JSON.stringify(way); assert.equal(c.tiles.length, calls.length, name);
+      calls.forEach((n, i) => {
+        const { text } = c.tiles[n.set], next = calls[i + 1]; assert.equal(text.filter((x) => x === n.text).length, 1, `${name} 「${n.text}」 ${text}`); if (!next) return;
+        text.forEach((x, l) => { if (x !== n.text) assert.equal(c.tiles[next.set].text[l], x, `${name} 「${n.text}」 다음에 답이 아니던 「${x}」가 바뀐다`); });
+        for (const m of c.notes) if (m.follow === n.k) assert.ok(next.t - m.end >= .359, `${name} 「${n.text}」의 「${m.text}」에서 「${next.text}」까지 ${(next.t - m.end).toFixed(2)}초`);
+      });
+    }
+  });
+
+  test(`${id}: 떼창에서 한 말을 틀리거나 놓쳐도, 사라진 남은 글자가 다음 말을 맞힌 손을 가로채지 않는다`, () => {
+    for (const way of ways.filter((w) => w.word > 0)) {
+      const c = once(song, way), calls = c.notes.filter((n) => n.part === 'recall'), laneOf = (n, ok) => { const s = c.tiles[n.set]; return s.lanes[s.text.findIndex(ok)]; };
+      calls.slice(1).forEach((n, i) => { const was = calls[i]; for (const miss of [true, false]) for (const off of [-.1, 0, .1]) { const run = createRun(c, { width: 'slow' }); run.advance(was.t); if (!miss) run.press(laneOf(was, (x) => x !== was.text), was.t); run.advance(n.t + off); const got = run.press(laneOf(n, (x) => x === n.text), n.t + off); assert.ok(got.type === 'hit' && got.k === n.k, `${JSON.stringify(way)} 「${was.text}」를 ${miss ? '놓친' : '틀린'} 뒤의 「${n.text}」: ${got.type}`); } });
     }
   });
 
   test(`${id}: 끝나면 약속한 꼴의 결과를 돌려준다`, () => {
     for (const way of ways) {
-      const c = chart(song, way), run = createRun(c), name = JSON.stringify(way); simulate(c, run, { know: .5, seed: 3 }); const r = result(run, song, c, own, 168.4);
+      const c = once(song, way), run = createRun(c), name = JSON.stringify(way); simulate(c, run, { know: .5, seed: 3 }); const r = result(run, song, c, own, 168.4);
       assert.deepEqual(checkResult(r, own), [], name); assert.equal(r.seconds, 168); assert.equal(r.items.length > 0, way.word > 0, name); assert.ok(r.items.every((x) => Number.isInteger(x.ms) && x.ms >= 0), name); const first = r.items.filter((x) => x.first).map((x) => x.id); assert.equal(new Set(first).size, first.length);
       const heard = new Set(c.notes.filter((n) => n.right).map((n) => song.words[n.word].id)); for (const w of heard) assert.ok(r.items.some((x) => x.id === w), `${name} ${w}가 결과에 없다`);
     }
@@ -163,14 +185,14 @@ for (const { id, song, own, decks } of songs) {
     const [slow, normal, fast] = ['slow', 'normal', 'fast'].map((hand) => chart(song, { lanes: 2, hand }).notes.filter((n) => n.right !== false && n.part !== 'talk')); assert.ok(slow.length < normal.length && normal.length < fast.length, `${slow.length}, ${normal.length}, ${fast.length}`);
     const two = average(normal.map((n) => n.at.length)); assert.ok(two > 1.3 && two < 2.3, `보통의 젤리 하나에 담긴 글자 ${two}`); assert.ok(average(fast.map((n) => n.at.length)) < 1.2);
     for (const way of ways) {
-      const c = chart(song, way), name = JSON.stringify(way), long = c.notes.filter((n) => n.kind === 'hold'); assert.ok(long.length <= c.notes.length / 8, `${name} 긴 젤리 ${long.length} / ${c.notes.length}`);
+      const c = once(song, way), name = JSON.stringify(way), long = c.notes.filter((n) => n.kind === 'hold'); assert.ok(long.length <= c.notes.length / 8, `${name} 긴 젤리 ${long.length} / ${c.notes.length}`);
       const doors = [...c.notes.filter((n) => n.charge).map((n) => n.charge), ...c.tiles.map((s) => s.from)]; for (const h of long) for (const d of doors) if (h.t < d) assert.ok(h.end < d - .17, `${name} 「${h.text}」를 누르는 손이 ${d}초까지 비지 않는다`);
     }
   });
 
   test(`${id}: 떼창은 낱말마다 한 번 고르고, 맞히면 남은 글자를 어느 줄로나 이어 치고, 틀리면 남은 글자도 불리지 않는다`, () => {
     for (const way of ways.filter((w) => w.word > 0)) {
-      const c = chart(song, way), name = JSON.stringify(way), calls = c.notes.filter((n) => n.part === 'recall'); assert.ok(calls.length, name);
+      const c = once(song, way), name = JSON.stringify(way), calls = c.notes.filter((n) => n.part === 'recall'); assert.ok(calls.length, name);
       for (const s of c.tiles) { const said = s.text.filter(Boolean); assert.ok(said.length > 1 && new Set(said).size === said.length, `${name} 떼창 젤리 ${s.text}`); }
       calls.forEach((n, i) => { if (i) assert.ok(n.t - calls[i - 1].t >= .42, `${name} ${calls[i - 1].text}와 ${n.text}를 고르는 사이가 짧다`); });
       const lead = calls.find((n) => c.notes.some((m) => m.follow === n.k)); if (!lead) continue; const rest = c.notes.filter((m) => m.follow === lead.k);
@@ -181,7 +203,7 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 떼창에서 이어 치는 젤리는 낱말 사이를 넘어 담지 않는다`, () => {
     const word = []; song.lines.forEach((l, li) => { const ids = song.notes.flatMap((n, i) => (n[4] === li ? [i] : [])); let k = 0; l.ko.split(' ').forEach((w, j) => { for (const ch of w) if (/[가-힣]/.test(ch)) { word[ids[k]] = `${li}.${j}`; k += 1; } }); });
-    for (const way of ways) for (const n of chart(song, way).notes) { const cross = new Set(n.at.map((i) => word[i])).size > 1; assert.ok(!cross || (n.follow === undefined && (n.label ?? n.text).includes(' ')), `${JSON.stringify(way)} 「${n.label ?? n.text}」는 없는 말이다`); }
+    for (const way of ways) for (const n of once(song, way).notes) { const cross = new Set(n.at.map((i) => word[i])).size > 1; assert.ok(!cross || (n.follow === undefined && (n.label ?? n.text).includes(' ')), `${JSON.stringify(way)} 「${n.label ?? n.text}」는 없는 말이다`); }
   });
 
   test(`${id}: 치는 때는 박과 목소리의 한가운데라 어느 쪽에 맞춰 쳐도 가장 좋은 판정에 든다`, () => {
@@ -199,7 +221,7 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 미뤄 둔 뜻은 마지막 물음에 답한 뒤에만 저절로 드러나고, 드러나면 읽을 틈이 남는다`, () => {
     for (const way of ways) {
-      const { notes } = chart(song, way), at = paging(song, notes), name = JSON.stringify(way);
+      const { notes } = once(song, way), at = paging(song, notes), name = JSON.stringify(way);
       song.lines.forEach((l, li) => {
         if (l.talk) return; const tell = tellAt(notes, at, li), turn = at.turnAt[li + 1] ?? at.lineAt[li].last + 1, first = at.lineAt[li].first, asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t), last = Math.max(...asks);
         if (tell === Infinity) { assert.ok(asks.length && turn - last < 1.03, `${name} 「${l.ko}」는 읽을 틈이 있는데도 뜻이 드러나지 않는다`); return; }
@@ -221,7 +243,7 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 떼창에서 틀린 말은 한 글자도 부른 것으로 세지 않고, 말이 놓이지 않은 줄은 눌러도 아무 일이 없다`, () => {
     for (const way of ways.filter((w) => w.word > 0)) {
-      const c = chart(song, way), name = JSON.stringify(way);
+      const c = once(song, way), name = JSON.stringify(way);
       for (const n of c.notes.filter((x) => x.part === 'recall')) for (let lane = 0; lane < way.lanes; lane += 1) {
         const tile = c.tiles[n.set], there = tile.text[tile.lanes.indexOf(lane)], run = createRun(c), e = run.press(lane, n.t); if (there === n.text) { assert.equal(e.type, 'hit', name); continue; } if (!there) { assert.equal(e.type, 'empty', name); assert.equal(run.done[n.k], null); continue; }
         run.advance(n.t + 3); const { letters } = run.score(); assert.equal(e.type, 'wrong'); assert.equal(e.text, there); assert.equal(letters, 0, `${name} 「${n.text}」에 「${there}」를 골랐는데 ${letters}글자가 불렸다`); assert.match(inkOf(run, song), /^0+$/);
@@ -231,7 +253,7 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 떼창의 말은 판정 폭 안에서 이르거나 늦어도 그 말을 묻던 젤리로 판정하고, 답하면 곧바로 다음 말이 뜬다`, () => {
     for (const way of ways.filter((w) => w.word > 0)) for (const width of ['normal', 'slow']) for (const late of [-.9, -.5, 0, .5, .9]) {
-      const c = chart(song, way), run = createRun(c, { width }), calls = c.notes.filter((n) => n.part === 'recall'), off = WINDOWS[width][1] * late;
+      const c = once(song, way), run = createRun(c, { width }), calls = c.notes.filter((n) => n.part === 'recall'), off = WINDOWS[width][1] * late;
       for (const n of c.notes) {
         if (n.right === false) continue; const t = n.t + off; run.advance(t); if (n.part !== 'recall') { run.press(n.lane, t); if (n.kind === 'hold') run.release(n.lane, n.end); continue; }
         const tile = c.tiles[n.set], name = `${JSON.stringify(way)} ${width} 「${n.text}」를 ${(off * 1000).toFixed(0)}ms에`; assert.equal(run.calling(t), n, `${name} 칠 때 다른 말이 떠 있다`); assert.equal(run.press(tile.lanes[tile.text.indexOf(n.text)], t).type, 'hit', name); assert.equal(run.calling(t), calls[calls.indexOf(n) + 1] ?? null, `${name} 친 뒤에도 그 말이 남는다`);
@@ -241,14 +263,14 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 가수는 떼창에서만 물러나고, 모두 치는 글자가 오기 전에 돌아온다`, () => {
     for (const way of ways) {
-      const c = chart(song, way), out = solos(song, c.notes), inside = (t) => out.some((s) => t >= s.from && t < s.to), name = JSON.stringify(way); assert.equal(out.length > 0, c.notes.some((n) => n.part === 'recall'), name);
+      const c = once(song, way), out = solos(song, c.notes), inside = (t) => out.some((s) => t >= s.from && t < s.to), name = JSON.stringify(way); assert.equal(out.length > 0, c.notes.some((n) => n.part === 'recall'), name);
       for (const n of c.notes) if (n.right !== false && n.part !== 'talk') assert.equal(inside(n.t), n.part === 'recall' || n.follow !== undefined, `${name} ${n.t.toFixed(2)}초의 「${n.text}」`); for (const s of out) assert.ok(s.ramp > .02 && s.ramp <= .12 && s.to > s.from);
     }
   });
 
   test(`${id}: 넓은 젤리를 두 엄지로 함께 눌러도 다음 글자를 미리 친 것이 되지 않는다`, () => {
     for (const way of ways) {
-      const c = chart(song, way), run = createRun(c, { width: 'slow' }); for (const n of c.notes) {
+      const c = once(song, way), run = createRun(c, { width: 'slow' }); for (const n of c.notes) {
         if (n.right === false) continue; run.advance(n.t); const lane = n.part === 'recall' ? c.tiles[n.set].lanes[c.tiles[n.set].text.indexOf(n.text)] : n.lane, name = `${JSON.stringify(way)} 「${n.text}」`; assert.equal(run.press(lane, n.t).type, 'hit', name);
         if (n.span > 1) { const both = run.press(lane > n.lane ? lane - 1 : lane + 1, n.t + .03); assert.equal(both.type, 'empty', name); assert.ok(both.double, name); } if (n.kind === 'hold') run.release(lane, n.end);
       }
@@ -256,11 +278,11 @@ for (const { id, song, own, decks } of songs) {
   });
 
   test(`${id}: 긴 젤리를 누르고 있는 동안에는 종이가 넘어가지 않고, 다음 줄의 첫 글자보다 먼저 넘어간다`, () => {
-    for (const way of ways) { const { notes } = chart(song, way), { lineAt, turnAt } = paging(song, notes); for (const n of notes) if (n.kind === 'hold' && lineAt[n.line + 1]) assert.ok(turnAt[n.line + 1] >= Math.min(n.end, lineAt[n.line + 1].from - .27), `${JSON.stringify(way)} ${n.text}: ${n.end.toFixed(2)}까지 누르는데 ${turnAt[n.line + 1].toFixed(2)}에 넘어간다`); for (let i = 1; i < turnAt.length; i += 1) assert.ok(turnAt[i] > lineAt[i - 1].last && turnAt[i] < lineAt[i].first, `${song.lines[i].ko}의 종이`); }
+    for (const way of ways) { const { notes } = once(song, way), { lineAt, turnAt } = paging(song, notes); for (const n of notes) if (n.kind === 'hold' && lineAt[n.line + 1]) assert.ok(turnAt[n.line + 1] >= Math.min(n.end, lineAt[n.line + 1].from - .27), `${JSON.stringify(way)} ${n.text}: ${n.end.toFixed(2)}까지 누르는데 ${turnAt[n.line + 1].toFixed(2)}에 넘어간다`); for (let i = 1; i < turnAt.length; i += 1) assert.ok(turnAt[i] > lineAt[i - 1].last && turnAt[i] < lineAt[i].first, `${song.lines[i].ko}의 종이`); }
   });
 
   test(`${id}: 후렴의 센박은 넓은 젤리라 어느 손으로나 칠 수 있고, 긴 젤리나 고르는 자리와 겹치지 않는다`, () => {
-    for (const way of ways) { const { notes } = chart(song, way), big = notes.filter((n) => n.big && !n.finale), name = JSON.stringify(way); assert.ok(big.length >= 4, `${name} ${big.length}`); for (const n of big) { assert.equal(n.span, 2); assert.equal((song.sections.find((s) => s.id === song.lines[n.line].sec).light ?? 0) >= 1, true); for (const m of notes) if (m !== n && Math.abs(m.t - n.t) < 6) assert.ok(!(m.kind === 'hold' && m.t < n.t && m.end > n.t - .05) && Math.abs(m.t - n.t) > .05, `${name} ${n.text}와 ${m.text}`); } }
+    for (const way of ways) { const { notes } = once(song, way), big = notes.filter((n) => n.big && !n.finale), name = JSON.stringify(way); assert.ok(big.length >= 4, `${name} ${big.length}`); for (const n of big) { assert.equal(n.span, 2); assert.equal((song.sections.find((s) => s.id === song.lines[n.line].sec).light ?? 0) >= 1, true); for (const m of notes) if (m !== n && Math.abs(m.t - n.t) < 6) assert.ok(!(m.kind === 'hold' && m.t < n.t && m.end > n.t - .05) && Math.abs(m.t - n.t) > .05, `${name} ${n.text}와 ${m.text}`); } }
   });
 
   test(`${id}: 긴 음은 누른 만큼만 차오르고, 일찍 떼어도 부른 글자로 센다`, () => {
@@ -270,16 +292,16 @@ for (const { id, song, own, decks } of songs) {
 
   test(`${id}: 손이 오래 노는 자리가 없다`, () => {
     // 치거나, 누르고 있거나, 내가 부른 말이 아직 불리고 있거나, 말로 먼저 듣고 있는 때를 뺀 나머지가 4.5초를 넘지 않는다. 첫 글자도 그 안에 오고, 마지막 글자 뒤도 그 안에 끝난다
-    for (const way of ways) { const { notes } = chart(song, way), busy = [...notes.map((n) => { const s = song.notes[n.at.at(-1)]; return [n.charge ?? n.t, Math.max(n.end, s[1] + s[2])]; }), ...song.lines.filter((l) => l.talk).map((l) => [l.talk.at, l.talk.end])].sort((a, b) => a[0] - b[0]); let free = 0; for (const [from, to] of busy) { assert.ok(from - free < 4.5, `${JSON.stringify(way)} ${free.toFixed(2)}초부터 ${from.toFixed(2)}초까지 할 일이 없다`); free = Math.max(free, to); } assert.ok(song.end - free < 4.5, `${JSON.stringify(way)} ${free.toFixed(2)}초부터 끝(${song.end}초)까지 할 일이 없다`); }
+    for (const way of ways) { const { notes } = once(song, way), busy = [...notes.map((n) => { const s = song.notes[n.at.at(-1)]; return [n.charge ?? n.t, Math.max(n.end, s[1] + s[2])]; }), ...song.lines.filter((l) => l.talk).map((l) => [l.talk.at, l.talk.end])].sort((a, b) => a[0] - b[0]); let free = 0; for (const [from, to] of busy) { assert.ok(from - free < 4.5, `${JSON.stringify(way)} ${free.toFixed(2)}초부터 ${from.toFixed(2)}초까지 할 일이 없다`); free = Math.max(free, to); } assert.ok(song.end - free < 4.5, `${JSON.stringify(way)} ${free.toFixed(2)}초부터 끝(${song.end}초)까지 할 일이 없다`); }
   });
 
   test(`${id}: 긴 젤리는 같은 자리의 다음 글자가 오기 전에 손을 뗀다`, () => {
-    for (const way of ways) { const { notes } = chart(song, way); for (const h of notes) { if (h.kind !== 'hold') continue; const next = notes.find((n) => n.t > h.t && n.lane < h.lane + h.span && h.lane < n.lane + n.span), name = `${JSON.stringify(way)} 「${h.text}」`; assert.ok(!next || next.t - h.end > .09, `${name}를 ${h.end.toFixed(2)}초까지 누르는데 ${next?.t.toFixed(2)}초에 같은 자리로 「${next?.text}」가 온다`); assert.ok(h.tail >= h.t && h.tail < h.end, name); } }
+    for (const way of ways) { const { notes } = once(song, way); for (const h of notes) { if (h.kind !== 'hold') continue; const next = notes.find((n) => n.t > h.t && n.lane < h.lane + h.span && h.lane < n.lane + n.span), name = `${JSON.stringify(way)} 「${h.text}」`; assert.ok(!next || next.t - h.end > .09, `${name}를 ${h.end.toFixed(2)}초까지 누르는데 ${next?.t.toFixed(2)}초에 같은 자리로 「${next?.text}」가 온다`); assert.ok(h.tail >= h.t && h.tail < h.end, name); } }
   });
 
   test(`${id}: 「꾹」 문은 누르고 있을 틈이 있고, 그 사이에 다른 것을 치지 않으며, 줄 가운데의 문은 앞말을 다 부른 뒤에 불을 끈다`, () => {
     for (const way of ways) {
-      const { notes, tiles } = chart(song, way), name = JSON.stringify(way), doors = notes.filter((n) => n.kind === 'gate'); assert.equal(doors.length, song.sections.filter((s) => s.gate).length + (song.gates?.length ?? 0), name);
+      const { notes, tiles } = once(song, way), name = JSON.stringify(way), doors = notes.filter((n) => n.kind === 'gate'); assert.equal(doors.length, song.sections.filter((s) => s.gate).length + (song.gates?.length ?? 0), name);
       for (const g of doors) {
         assert.equal(g.span, way.lanes); if (!g.charge) { const last = notes.filter((n) => n.t < g.t).at(-1); assert.ok(last.kind === 'hold' && g.t - last.end < .25, `${name} 「${g.text}」 문을 누를 틈이 없는데 앞말 「${last.text}」를 누르던 손도 아니다`); continue; }      // 앞말이 문턱까지 이어지면 그 말을 누르던 손이 그대로 터뜨린다
         assert.ok(g.t - g.charge >= .95, `${name} 「${g.text}」 문을 누를 틈 ${(g.t - g.charge).toFixed(2)}초`);
@@ -293,13 +315,13 @@ for (const { id, song, own, decks } of songs) {
   if (song.lines.some((l) => l.talk?.clap)) test(`${id}: 박수는 온 너비로 치고, 점수와 결과와 노랫말 한 장에는 세지 않는다`, () => {
     const sung = song.notes.filter((n) => !song.lines[n[4]].talk).length;
     for (const way of ways) {
-      const c = chart(song, way), claps = c.notes.filter((n) => n.clap), name = JSON.stringify(way); assert.ok(claps.length >= 5, name); for (const n of claps) { assert.equal(n.span, way.lanes); assert.equal(n.text, '짝'); assert.ok(song.beats.some((b, i) => Math.abs(n.t - b) < .02 || Math.abs(n.t - (b + (song.beats[i + 1] ?? b)) / 2) < .02), `${name} ${n.t}초의 박수가 박에서 벗어났다`); }
+      const c = once(song, way), claps = c.notes.filter((n) => n.clap), name = JSON.stringify(way); assert.ok(claps.length >= 5, name); for (const n of claps) { assert.equal(n.span, way.lanes); assert.equal(n.text, '짝'); assert.ok(song.beats.some((b, i) => Math.abs(n.t - b) < .02 || Math.abs(n.t - (b + (song.beats[i + 1] ?? b)) / 2) < .02), `${name} ${n.t}초의 박수가 박에서 벗어났다`); }
       const go = (hit) => { const run = createRun(c); for (const n of claps) { run.advance(n.t - .01); if (hit) assert.equal(run.press(0, n.t).type, 'hit'); } return run.score(); }, on = go(true), off = go(false); assert.equal(on.letters, 0); assert.equal(on.full, off.full); assert.equal(on.all, sung);
     }
   });
 
   if (song.finale !== undefined) test(`${id}: 마지막 글자는 밴드가 내려치는 자리에서 온 너비로 따로 친다`, () => {
-    assert.equal(song.finale, song.notes.length - 1); for (const way of ways) { const { notes } = chart(song, way), n = notes.at(-1); assert.ok(n.finale && n.big, JSON.stringify(way)); assert.equal(n.span, way.lanes); assert.deepEqual(n.at, [song.finale]); assert.equal(n.t, notes.reduce((a, b) => Math.max(a, b.t), 0)); }
+    assert.equal(song.finale, song.notes.length - 1); for (const way of ways) { const { notes } = once(song, way), n = notes.at(-1); assert.ok(n.finale && n.big, JSON.stringify(way)); assert.equal(n.span, way.lanes); assert.deepEqual(n.at, [song.finale]); assert.equal(n.t, notes.reduce((a, b) => Math.max(a, b.t), 0)); }
   });
 }
 
@@ -316,13 +338,24 @@ test('잘못 고른 글자는 x로 남고, 다음 판에서 채울 빈자리로 
 test('SYNK LEVEL이 「긴급회의」로 묻는다고 적어 둔 아홉 말을 골라 치기와 외워 치기의 어떤 고름에서도 모두 묻는다', () => {
   // 앱의 lib/game.mjs가 이 아홉을 두고 하루 공부에 노래를 넣는다. 노래나 갈리는 자리를 바꿔 하나라도 빠지면 앱의 셈이 어긋난다
   const { song } = songs.find((s) => s.id === 'meeting'), need = ['w05', 'w06', 'w07', 'w10', 'w13', 'g01', 'g02', 'g03', 'g04'].map((x) => `u13.${x}`);
-  for (const way of ways.filter((w) => w.word > 0)) { const heard = new Set(chart(song, way).notes.filter((n) => n.word !== null && ((n.part === 'choose' && n.right) || n.part === 'recall')).map((n) => song.words[n.word]?.id)); assert.deepEqual(need.filter((x) => !heard.has(x)), [], JSON.stringify(way)); }
+  for (const way of ways.filter((w) => w.word > 0)) { const heard = new Set(once(song, way).notes.filter((n) => n.word !== null && ((n.part === 'choose' && n.right) || n.part === 'recall')).map((n) => song.words[n.word]?.id)); assert.deepEqual(need.filter((x) => !heard.has(x)), [], JSON.stringify(way)); }
 });
 
 test('판정의 폭은 보통이 42, 83, 125밀리초고 처음은 두 배다', () => {
   assert.deepEqual(WINDOWS.normal, [.042, .083, .125]); assert.deepEqual(WINDOWS.slow, [.084, .166, .25]);
   const { song } = songs[0], grade = (late) => { const c = chart(song, { lanes: 4 }), run = createRun(c), n = c.notes.find((x) => x.kind === 'tap' && x.k > 3); run.advance(n.t - .126); return run.press(n.lane, n.t + late); };
   assert.deepEqual([0, .06, -.06, .11].map((x) => grade(x).grade), [0, 1, 1, 2]); assert.ok(grade(-.06).late < 0);
+});
+
+test('노래를 멈추거나 처음부터 다시 틀면 떼창에서 불러낸 말도 함께 그친다', async () => {
+  // 소리판 흉내. 소리마다 나기 시작한 때와 그칠 때만 적는다
+  const made = [], knob = () => new Proxy({ value: 0 }, { get: (o, k) => o[k] ?? (() => {}) }), node = (more) => ({ connect() {}, disconnect() {}, gain: knob(), frequency: knob(), Q: knob(), threshold: knob(), ratio: knob(), attack: knob(), release: knob(), playbackRate: knob(), ...more }), sheet = (n = 8000) => ({ duration: 99, sampleRate: 8000, getChannelData: () => new Float32Array(n) });
+  const ctx = { currentTime: 10, sampleRate: 8000, state: 'running', destination: {}, createGain: node, createDynamicsCompressor: node, createBiquadFilter: node, createConvolver: node, createBuffer: (_, n) => sheet(n), createBufferSource: () => { const s = node({ start: (at) => { s.from = at; }, stop: (at = ctx.currentTime) => { s.to = at; } }); made.push(s); return s; } };
+  const was = { OfflineAudioContext: globalThis.OfflineAudioContext, fetch: globalThis.fetch }; globalThis.OfflineAudioContext = class { decodeAudioData(_, done) { done(sheet()); } }; globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+  try {
+    const { createAudio } = await import('../experiences/synk-beat/audio.mjs?흉내'), audio = createAudio({ song: songs[0].song, base: 'http://127.0.0.1/', ctx }); await audio.ready;
+    for (const how of ['stop', 'play']) { audio.play(0); ctx.currentTime += 1; const from = made.length; audio.sing(1, 4); const [voice] = made.slice(from); assert.equal(voice.from, ctx.currentTime); assert.equal(voice.to, undefined); ctx.currentTime += .5; audio[how](0); assert.ok(voice.to <= ctx.currentTime + .1, `${how} 뒤에도 앞 판의 목소리가 ${voice.to}초까지 남는다`); audio.stop(); ctx.currentTime += 1; }
+  } finally { Object.assign(globalThis, was); }
 });
 
 test('화면 글은 세 말에 모두 있다', () => {
