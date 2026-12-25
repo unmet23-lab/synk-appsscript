@@ -236,8 +236,11 @@ export function validateWatcherOutput(raw, { durationSec = null, focusWindows = 
  * 그 경계를 지키면서 직시청 방임을 알아보게 「synk-agy-review-watch-」로 만든다. */
 export const WATCH_ROOM_PREFIX = 'synk-agy-review-watch-';
 export const WATCH_TARGET = 'target.mp4';
-export const WATCH_LEAD = '현재 작업 폴더의 target.mp4 파일을 read_file 도구로 직접 열어 영상과 소리를 처음부터 끝까지 본 뒤 JSON으로만 답하라. 다른 파일이나 도구는 쓰지 마라.';
-export const WATCH_LEAD_FOCUS = '현재 작업 폴더의 target.mp4 파일을 read_file 도구로 직접 열어 영상과 소리를 재생하며 아래 의심 구간만 집중해 본 뒤 JSON으로만 답하라. 다른 파일이나 도구는 쓰지 마라.';
+/** 한 편을 기다리는 때. 12-25에 재니 스무 초 남짓한 편도 3분에서 9분이 걸려, 전에 쓰던 3분에는 답이 오기 전에 끊겼다. */
+export const 시청한도Ms = 15 * 60_000;
+const 한구간씩 = '구간을 나눠 볼 때는 한 차례에 한 구간씩 연다. 한꺼번에 여럿을 열면 앞의 것이 보이지 않는다.';
+export const WATCH_LEAD = `현재 작업 폴더의 target.mp4 파일을 read_file 도구로 직접 열어 영상과 소리를 처음부터 끝까지 본 뒤 JSON으로만 답하라. ${한구간씩} 다른 파일이나 도구는 쓰지 마라.`;
+export const WATCH_LEAD_FOCUS = `현재 작업 폴더의 target.mp4 파일을 read_file 도구로 직접 열어 영상과 소리를 재생하며 아래 의심 구간만 집중해 본 뒤 JSON으로만 답하라. ${한구간씩} 다른 파일이나 도구는 쓰지 마라.`;
 
 /**
  * Google AI 구독 통로(agy) 직시청 — tools/lib/오디오청취관문.js의 청취준비 · 한판듣기와 같은 꼴.
@@ -247,11 +250,28 @@ export const WATCH_LEAD_FOCUS = '현재 작업 폴더의 target.mp4 파일을 re
  * 막히면 던진다(runNativeWatch가 실행 실패로 알린다). 방은 늘 지운다.
  * node --test 안에서 runAgy 주입 없이 실제 agy를 부르지 않는다(fail-closed).
  */
-export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = null, 고르기 = null, timeoutMs = 180_000, videoSha256 = null } = {}) {
+export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = null, 고르기 = null, timeoutMs = 시청한도Ms, videoSha256 = null } = {}) {
   const 머리 = request?.focusOnly ? WATCH_LEAD_FOCUS : WATCH_LEAD;
   const 본문 = typeof request?.prompt === 'string' && maskString(request.prompt.split(path.basename(String(videoPath))).join(WATCH_TARGET));
   return carbonWatchFiles({ request: { ...request, prompt: 본문 && `${머리}\n\n${본문}` },
     files: [{ videoPath, name: WATCH_TARGET, videoSha256 }], runAgy, 계정, 고르기, timeoutMs });
+}
+
+/** 영상을 몫(바이트) 아래로 다시 눌러 제자리에 둔다. 프레임 수와 길이와 소리는 그대로 두고 화질만 낮추며, 초당 몫이 모자라면 짧은 변을 720으로 줄인다. */
+export function 영상줄이기(파일, 몫) {
+  const { ffmpeg돌리기, 영상정보 } = require('./lib/그림눈.js');
+  const { 길이, 너비, 높이 } = 영상정보(파일);
+  if (!(길이 > 0)) throw new Error('영상 길이를 못 재 줄일 수 없다');
+  const 줄인 = `${파일}.줄임.mp4`;
+  for (const 덜 of [0.9, 0.7]) {
+    const 초당 = Math.floor((몫 * 8 * 덜) / 길이 / 1000) - 128;
+    if (초당 < 300) throw new Error(`${Math.round(길이)}초 영상은 한 번에 보내기에 너무 길다 — 나눠서 본다`);
+    const 작게 = 초당 < 3000 && Math.min(너비, 높이) > 720 ? ['-vf', 너비 < 높이 ? 'scale=720:-2' : 'scale=-2:720'] : [];
+    ffmpeg돌리기(['-i', 파일, ...작게, '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-b:v', `${초당}k`, '-maxrate', `${초당}k`, '-bufsize', `${초당}k`, '-fps_mode', 'passthrough', '-c:a', 'aac', '-b:a', '128k', 줄인]);
+    if (fs.statSync(줄인).size <= 몫) { fs.renameSync(줄인, 파일); return; }
+  }
+  fs.rmSync(줄인, { force: true });
+  throw new Error('영상을 한 번에 보낼 크기로 줄이지 못했다');
 }
 
 // 직시청과 소리 설계(sfx_네온설계.mjs)는 같은 계정 확인, 샌드박스, 정리 절차를 쓴다.
@@ -261,7 +281,7 @@ export async function defaultWatchImpl({ request, videoPath, runAgy, 계정 = nu
 // 웹이 막히거나 소리를 못 들었으면 그때만 아래 agy로 간다. SYNK_CARBON_ROUTE=agy면 처음부터 agy다. runAgy를 주입한 부름(시험 · 손으로 고른 agy)은 웹을 건너뛴다.
 // 2027-01-03까지는 통로고르기가 영상 검수도 처음부터 agy로 준다(12-24 유호님 「웹으로 하지말고 1월 3일까지는 agy검수 필요할때는 전부 cli 나 터미널로」).
 // 업계 최상급 레퍼런스도 같은 길이다(12-16 「래퍼런스 분석만하는거니까 이것도 카본으로 보내」).
-export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정, 고르기, timeoutMs = 180_000 }) {
+export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정, 고르기, timeoutMs = 시청한도Ms, 줄이기 = 영상줄이기 }) {
   if (typeof runAgy !== 'function' && typeof runWeb !== 'function' && process.env.NODE_TEST_CONTEXT) {
     throw new Error('시험(node --test) 안에서는 실제 agy를 부르지 않는다 — runAgy를 주입하거나 watchImpl을 쓴다');
   }
@@ -286,8 +306,6 @@ export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정,
 
   const 구독 = require(path.join(HERE, 'lib', '제미나이구독호출.js'));
   const agy계정 = require(path.join(HERE, 'lib', 'agy계정.js'));
-  const 고른 = 계정 || 구독.계정고르기(typeof 고르기 === 'function' ? 고르기 : undefined);
-  구독.구독설정확인(고른.집 ? agy계정.설정파일(고른) : 구독.설정파일());
   const model = request.model || DEFAULT_MODEL;
   const thinking = request.thinking || 'high';
   const selectedModel = 구독.구독모델(model, thinking);
@@ -300,6 +318,14 @@ export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정,
       fs.copyFileSync(videoPath, path.join(방, name));
       if (videoSha256 && sha256File(path.join(방, name)) !== videoSha256) throw new Error(VIDEO_CHANGED);
     }
+    // 큰 영상은 agy가 빼고 이름만 보낸다(구독.한번에바이트의 설명). 여럿이면 몫을 똑같이 나눠, 넘는 것만 눌러 보낸다
+    const 몫 = Math.floor(구독.한번에바이트 / files.length);
+    if (files.reduce((n, { name }) => n + fs.statSync(path.join(방, name)).size, 0) > 구독.한번에바이트) {
+      for (const { name } of files) if (fs.statSync(path.join(방, name)).size > 몫) 줄이기(path.join(방, name), 몫);
+    }
+    // 계정은 누르기가 끝난 뒤에 고른다. 누르는 몇 분 사이에 로그인 표가 새로 나오면 고를 때 본 로그인과 달라져 보내지 못한다(12-25에 세 번 그랬다)
+    const 고른 = 계정 || 구독.계정고르기(typeof 고르기 === 'function' ? 고르기 : undefined);
+    구독.구독설정확인(고른.집 ? agy계정.설정파일(고른) : 구독.설정파일());
     const sf = path.join(방, 'schema.json');
     fs.writeFileSync(sf, JSON.stringify(request.responseSchema || RESPONSE_SCHEMA), 'utf8');
     const args = [
@@ -334,6 +360,7 @@ export async function carbonWatchFiles({ request, files, runAgy, runWeb, 계정,
       if (!agy계정.계정맞음(고른, 실제)) throw new Error(`agy 계정 폴더 ${고른.이름}의 실제 로그인(${실제})이 이름표(${고른.메일})와 다르다`);
       // 영상을 열지 않고 낸 답은 직시청이 아니다(12-25) — 진짜 agy는 연 파일을 늘 알려 주고, 바꿔 끼운 runAgy는 연것을 줄 때만 본다
       if (typeof runAgy !== 'function' || 받음.연것) 구독.연것확인(받음, 방, files.map((f) => f.name));
+      구독.닿은것확인(기록파일, 받음.차례);
     } catch (e) {
       agy계정.기억지우기(고른);
       throw new Error(maskString(String(e?.message || e)).slice(0, 300));

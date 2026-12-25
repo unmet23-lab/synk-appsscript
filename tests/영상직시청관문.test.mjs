@@ -9,9 +9,10 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { watch } from './fixtures/astra-codex.cjs';
 import { 아스트라영상묻기 } from '../tools/lib/아스트라영상눈.js';
+import 구독 from '../tools/lib/제미나이구독호출.js';
 import {
   runNativeWatch, runRegressionBenchmark, buildWatchPrompt, validateWatcherOutput, parseArgs, main, CATEGORIES,
-  defaultWatchImpl, RESPONSE_SCHEMA, WATCH_TARGET, readCutTableCuts, sha256File,
+  carbonWatchFiles, defaultWatchImpl, RESPONSE_SCHEMA, WATCH_TARGET, readCutTableCuts, sha256File, 영상줄이기,
 } from '../tools/영상직시청관문.mjs';
 
 const CLI = fileURLToPath(new URL('../tools/영상직시청관문.mjs', import.meta.url));
@@ -189,6 +190,45 @@ test('agy가 영상을 열지 않고 낸 답은 직시청으로 받지 않는다
   const request = { model: 'gemini-4-carbon', thinking: 'high', responseSchema: RESPONSE_SCHEMA, prompt: 'p' };
   await assert.rejects(defaultWatchImpl({ request, videoPath: colorCut, 계정: 기본계정, timeoutMs: 60_000, runAgy: fakeAgy({ findings: [] }, seen, []) }), /열지 않고 답했다\(target\.mp4\)/);
   assert.equal(fs.existsSync(seen[0].cwd), false, '방은 지운다');
+});
+
+test('한 번에 못 싣는 큰 영상은 눌러서 보내고, 계정은 누른 뒤에 고른다(12-25)', async (t) => {
+  const 큰것 = path.join(dir, '큰영상.mp4'), 작은것 = path.join(dir, '작은영상.mp4');
+  fs.writeFileSync(큰것, Buffer.alloc(구독.한번에바이트 + 1, 1));
+  fs.writeFileSync(작은것, Buffer.alloc(구독.한번에바이트 / 2, 1));
+  const request = { model: 'gemini-4-carbon', thinking: 'high', responseSchema: RESPONSE_SCHEMA, prompt: 'p' };
+  const 보내기 = async (files) => {
+    const 줄임 = [], 간것 = {};
+    await carbonWatchFiles({ request, files, 계정: 기본계정, 줄이기: (f, 몫) => { 줄임.push([path.basename(f), 몫]); fs.writeFileSync(f, '줄인 판'); },
+      runAgy: async ({ cwd, args }) => {
+        for (const { name } of files) 간것[name] = fs.statSync(path.join(cwd, name)).size;
+        return { init: { model: args[args.indexOf('--model') + 1] }, result: { status: 'SUCCESS', response: '{"findings":[]}' }, 연것: files.map((f) => f.name), async 닫기() { return false; } };
+      } });
+    return { 줄임, 간것 };
+  };
+  const 반 = 구독.한번에바이트 / 2, 줄인크기 = Buffer.byteLength('줄인 판');
+  assert.deepEqual(await 보내기([{ videoPath: 큰것, name: 'target.mp4' }]), { 줄임: [['target.mp4', 구독.한번에바이트]], 간것: { 'target.mp4': 줄인크기 } });
+  assert.deepEqual(await 보내기([{ videoPath: 작은것, name: '안A.mp4' }, { videoPath: 작은것, name: '안B.mp4' }]), { 줄임: [], 간것: { '안A.mp4': 반, '안B.mp4': 반 } }, '합쳐서 한도 안이면 그대로 보낸다');
+  assert.deepEqual((await 보내기([{ videoPath: 작은것, name: '안A.mp4' }, { videoPath: 큰것, name: '안B.mp4' }])).줄임, [['안B.mp4', 반]], '넘으면 제 몫보다 큰 것만 누른다');
+  assert.equal(fs.statSync(큰것).size, 구독.한번에바이트 + 1, '원본은 그대로다');
+
+  // 누르는 몇 분 사이에 로그인 표가 새로 나오면, 먼저 고른 계정은 「확인한 뒤 바뀌었다」로 보내지 못한다
+  const 한일 = [], 단일 = process.env.SYNK_AGY_SINGLE_ACCOUNT;
+  delete process.env.SYNK_AGY_SINGLE_ACCOUNT; // 서버처럼 계정 하나만 쓰는 값이 있으면 고르기를 부르지 않는다
+  t.after(() => { process.env.SYNK_AGY_SINGLE_ACCOUNT = 단일; });
+  await carbonWatchFiles({ request, files: [{ videoPath: 큰것, name: 'target.mp4' }], 줄이기: (f) => { 한일.push('누르기'); fs.writeFileSync(f, '줄인 판'); }, 고르기: () => { 한일.push('계정'); return 기본계정; },
+    runAgy: async ({ args }) => { 한일.push('부르기'); return { init: { model: args[args.indexOf('--model') + 1] }, result: { status: 'SUCCESS', response: '{"findings":[]}' }, 연것: ['target.mp4'], async 닫기() { return false; } }; } });
+  assert.deepEqual(한일, ['누르기', '계정', '부르기']);
+
+  const 진짜 = path.join(dir, '화소많은영상.mp4');
+  execFileSync('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=gray:s=640x360:r=30:d=2,noise=alls=80:allf=t', '-f', 'lavfi', '-i', 'sine=d=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-qp', '8', '-c:a', 'aac', '-shortest', 진짜], { windowsHide: true });
+  const 셈 = () => spawnSync('ffprobe', ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_type,nb_read_packets', '-of', 'csv=p=0', 진짜], { encoding: 'utf8', windowsHide: true }).stdout.split(/\r?\n/).filter((l) => l.startsWith('video')).join();
+  const 전 = 셈(), 몫 = 1_000_000;
+  assert.ok(fs.statSync(진짜).size > 몫, '시험 영상이 몫보다 커야 한다');
+  영상줄이기(진짜, 몫);
+  assert.ok(fs.statSync(진짜).size <= 몫);
+  assert.equal(셈(), 전, '프레임 수는 그대로다');
+  assert.throws(() => 영상줄이기(진짜, 50_000), /너무 길다/);
 });
 
 test('기본 시청자는 빈 임시방에 target.mp4 · schema.json을 두고 sandbox agy로 직시청한 뒤 방을 지운다', async () => {
