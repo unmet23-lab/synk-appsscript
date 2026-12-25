@@ -55,7 +55,7 @@ const backOf = (c, old, amount) => { const paid = old?.confirmed ? rowOf(c.w, ol
 export function quoteView(c) {
   const per = item => unitKo(catalogOf(c.w, item)?.per);
   const id = formOf(c), old = oldOf(c), again = againOf(c), f = c.form(id, start(old, again)), rush = rushOf(c.w, f, !!old), v = { ...f, rate: rush.rate }, billed = billedOf(old && rowOf(c.w, old.id)), total = quoteTotal(v, billed.amount), shut = f.lock === 'stop' || f.lock === 'change';
-  const miss = missOf(v), diff = old && !miss.text ? changeTable(old, draftOf(v, billed), c.w.today) : [], back = miss.text ? 0 : backOf(c, old, total), same = !!old?.confirmed && !old.pending && !miss.text && !diff.length, off = new Map(offList(c.w, v).map(x => [x.at, `가격표에는 ${won(x.listed)}`])), fees = c.w.fees, goods = c.w.catalog.filter(x => !feeOf(c.w, x.item)), both = [...goods, ...fees], dict = goods.length ? 'wk-items' : '';
+  const miss = missOf(v), diff = old && !miss.text ? changeTable(old, draftOf(v, billed), c.w.today) : [], back = miss.text ? 0 : backOf(c, old, total), same = !!old?.confirmed && !old.pending && !miss.text && !diff.length, off = new Map(offList(c.w, v).map(x => [x.at, `가격표에는 ${won(x.listed)}`])), fees = c.w.fees.filter(x => x.price), goods = c.w.catalog.filter(x => !feeOf(c.w, x.item)), both = [...goods, ...fees], dict = goods.length ? 'wk-items' : '';
   const [kicker, title, lead] = old ? ['조건 바꾸기', orderName(old), !old.confirmed ? '새 견적을 만들면 앞서 보낸 주소로는 더 답할 수 없습니다. 바뀐 견적을 다시 보내 주세요.' : `손님이 답하기 전까지 지금 약속은 그대로입니다. ${old.pending ? '답을 기다리던 조건에서 이어 고칩니다. 새로 만들면 앞서 보낸 주소로는 더 답할 수 없습니다.' : '바꿀 것만 고치면 보낼 글을 만들어 드립니다.'}`]
     : f.past ? ['새 견적', '지난 주문 조건으로 새 견적', '품목과 단가, 조건만 옮겨 적었습니다. 지난 입금과 손님 답은 옮기지 않았습니다.']
     : again && monthOf(id) ? [Number(monthOf(id).slice(-2)) + '월 정기 견적', orderName(again), '받는 날과 조건을 확인해 주세요. 견적을 만들면 이 회차의 준비가 끝나고, 손님이 확인하면 예약됩니다.']
@@ -275,12 +275,15 @@ async function make(c, sure = null, agreed = []) {
     f.miss = '정기 견적은 해당 달 안에서 날짜를 골라 주세요. 다른 달의 주문은 「같은 조건으로 새 견적」에서 만들 수 있습니다.';
     c.draw(); c.focusField(`${form}|date`); return;
   }
-  const input = quoteInput(v, old);
+  const input = quoteInput(v, old), sent = JSON.stringify(input);
   if (again) input.repeat = { id: again.id, version: again.version, month: monthOf(form) };
   if (agreed.length) input.agreed = agreed;
   await c.run(async () => {
     const { response: o } = await c.studio('preview', input);
+    if (c.forms[form] !== f) return;
     f.ask = null;
+    // 답을 기다리는 사이에 칸을 고치거나 새 글을 붙이셨으면 앞의 값으로 여쭙거나 만들지 않는다. 3개로 여쭌 것에 8개가 넘어가거나, 고치기 전의 견적이 나간다
+    if (f.lock || JSON.stringify(quoteInput({ ...f, rate: rushOf(c.w, f, !!old).rate }, old)) !== sent) { c.say('그사이 고치신 칸이 있어 만들지 않았습니다. 확인하고 다시 눌러 주세요.', 'bad'); return; }
     // 본체는 깎아 드리는 조건만 있어도 확인을 청한다. 방금 사장님이 정한 것이라 가격표와 다른 값이 없으면 다시 여쭙지 않는다
     const off = offList(c.w, v, o.day), own = !off.length && !Object.values(o.day || {}).some(x => x.price === null) && (v.cut || !!(old?.pending || old)?.tier);
     if (o.reason || (o.priceWarning && !own && sure !== o.priceWarning)) { f.ask = { reason: o.reason, agree: o.agree || [], agreed, options: o.options || [], others: o.others || [], draft: o.draft, warning: o.priceWarning, off }; return; }

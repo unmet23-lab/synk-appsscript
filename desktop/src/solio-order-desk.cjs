@@ -25,20 +25,17 @@ const SHUT='견적을 보낸 뒤 그날이 쉬는 날이 되었거나 받을 수
 const label={quoted:'견적 전달',reserved:'예약 확인',paid:'전액 입금 확인',picked:'픽업 완료'};
 const same=(rows,ref)=>(rows||[]).filter(r=>r.건번호===ref);
 
+// 그날(day)과 새로 받을 때의 한 시간(hour)에 이미 잡혀 있는 수. 한 시간은 그때가 든 60분 가운데 가장 많이 잡힌 때다. 정각을 넘겨 걸치는 것도 센다
+function loads(booked,date,time){
+  const rows=booked.filter(([,v])=>v.date===date).map(([,v])=>v),at=minute(date,time);
+  const near=rows.map(v=>({at:minute(date,v.time),count:v.count})).filter(v=>Math.abs(v.at-at)<60),sum=list=>list.reduce((n,v)=>n+v.count,0);
+  return {day:sum(rows),hour:Math.max(...[at,...near.filter(v=>v.at<at).map(v=>v.at)].map(start=>sum(near.filter(v=>v.at>=start&&v.at<start+60))))};
+}
 function capacity(booked,key,{date,time,count,limit,dayLimit}){
-  if(!date||!time||!count)return '';
-  const day=booked.filter(([k,v])=>k!==key&&v.date===date).map(([,v])=>v);
-  const total=day.reduce((n,v)=>n+v.count,0);
-  if(dayLimit&&total+count>dayLimit)return '같은 날 '+total+'개가 잡혀 있습니다. 하루 '+dayLimit+'개 한도를 넘습니다.';
-  if(!limit)return '';
-  const at=minute(date,time);
-  const near=day.map(v=>({at:minute(date,v.time),count:v.count})).filter(v=>Math.abs(v.at-at)<60);
-  // Check every 60-minute window containing the new pickup, including across the hour boundary.
-  for(const start of [at,...near.filter(v=>v.at<at).map(v=>v.at)]){
-    const busy=near.reduce((n,v)=>n+(v.at>=start&&v.at<start+60?v.count:0),0);
-    if(busy+count>limit)return '같은 시간에 '+busy+'개가 잡혀 있습니다. 시간당 '+limit+'개 한도를 넘습니다.';
-  }
-  return '';
+  if(!date||!time||!count||!limit&&!dayLimit)return '';
+  const {day,hour}=loads(booked.filter(([k])=>k!==key),date,time);
+  if(dayLimit&&day+count>dayLimit)return '같은 날 '+day+'개가 잡혀 있습니다. 하루 '+dayLimit+'개 한도를 넘습니다.';
+  return limit&&hour+count>limit?'같은 시간에 '+hour+'개가 잡혀 있습니다. 시간당 '+limit+'개 한도를 넘습니다.':'';
 }
 // Enrich an existing hold only. Never change the offer, expose an action or
 // treat a suggested pickup as a reservation. Reuse the shop's exact checks.
@@ -311,4 +308,4 @@ function desk(ctx,cards,notices){
   if(cakeShop(ctx.canon))cards.unshift({id:'order-day',kind:'work',title:'오늘 먼저 확인할 주문과 연락',detail:detail.join('\n'),blocked:true});
   else notices.unshift(detail.slice(3).join(' / '));
 }
-module.exports={desk,capacity};
+module.exports={desk,capacity,loads};

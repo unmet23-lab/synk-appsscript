@@ -215,7 +215,8 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
       ensure(order&&!order.cancelled&&!order.confirmed&&!order.change&&order.expires>now,'최신 조건으로 링크를 다시 발급하세요.');
       const check=orders.availability(ctx,flow.schedule(data),order);
       ensure(!check.reason,check.reason);
-      ensure((check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
+      // 준비시간이 모자란 것을 알고 만든 견적은 가게의 준비시간이 더 늘어도 그대로다
+      ensure(check.passed.includes('lead')||(check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
       return {link:makeLink(order)};
     }else if(['issue','rule','check','accept','remove'].includes(cmd)){
       const old=value.id&&data.orders.find(o=>o.id===value.id),{source}=old||{},booked=old?.confirmed?old.confirmedAt||old.issuedAt:now;

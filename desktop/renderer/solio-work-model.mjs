@@ -625,7 +625,7 @@ export const NO_CUT = Object.freeze({ cut: false, cutMin: '', cutPrice: '' });
 export const blankLine = fee => ({ item: '', price: '', count: '1', fee, many: false, own: false, auto: false });
 export const LINES = 7;
 /* 추가 수정비처럼 본체가 저절로 붙인 줄은 옮기지 않는다. 다시 만들 때 본체가 새로 셈한다 */
-export const quoteFrom = (o, [main, ...rest] = linesOf(o).filter(l => !l.automatic)) => ({ ...blankQuote(), source: str(o.source) || '직접 접수', item: str(main.item), price: String(o.tier?.regular ?? main.price ?? ''), count: String(main.count ?? ''), extras: rest.map(l => ({ ...blankLine(!!l.fee), item: str(l.item), price: String(l.price), count: String(l.count), many: l.count > 1, own: true })), date: str(o.date), time: str(o.time), rush: !!o.rush, rate: o.rush ? String(o.rate || '') : '',
+export const quoteFrom = (o, [main, ...rest] = linesOf(o).filter(l => !l.automatic)) => ({ ...blankQuote(), source: str(o.source) || '직접 접수', item: str(main.item), price: String(o.tier?.regular ?? main.price ?? ''), count: String(main.count ?? ''), extras: rest.map(l => ({ ...blankLine(!!l.fee), item: str(l.item), price: String(l.price), count: String(l.count), many: l.count > 1 || !!l.auto, own: true, auto: !!(l.fee && l.auto) })), date: str(o.date), time: str(o.time), rush: !!o.rush, rate: o.rush ? String(o.rate || '') : '',
   manualRate: !!o.rush, leadMinutes: o.leadMinutes == null ? '' : String(o.leadMinutes), terms: str(o.terms), image: str(o.image), ...(o.tier ? { cut: true, cutMin: String(o.tier.min), cutPrice: String(o.tier.sale) } : {}), more: !!(o.rush || o.terms || o.image || o.tier) });
 const same = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
 /* 가격표에서 그 이름의 줄 찾기. raw는 가격표에 적힌 이름이다(「티셔츠 1장」) */
@@ -633,10 +633,11 @@ const listed = (rows, item) => rows.find(c => same(c.item) === same(item)) || ro
 export const catalogOf = (w, item) => listed(w.catalog, item);
 /* 가격표의 더하는 돈(「토퍼 추가금」, 「배송비」). 만들 물건이 아니라서 비용 줄에 넣는다. 품목으로 넣으면 만드는 수량으로 세어 하루 제작 한도에 걸린다 */
 export const feeOf = (w, item) => listed(w.fees, item);
-/* 더한 줄의 이름을 적거나 고를 때. 「품목 더하기」에서 더하는 돈을 골랐으면 비용 줄로 바꾸고, 이름을 다시 바꾸면 품목으로 돌린다. 「비용 더하기」로 연 줄은 그대로 비용이다. 손으로 적은 금액은 지킨다 */
+/* 더한 줄의 이름을 적거나 고를 때. 「품목 더하기」에서 더하는 돈을 골랐으면 비용 줄로 바꾸고, 이름을 다시 바꾸면 품목으로 돌린다. 「비용 더하기」로 연 줄은 그대로 비용이다.
+   손으로 적은 금액은 지킨다. 저절로 넣은 비용의 금액은 그 이름의 것이라, 가격표에 없는 이름으로 고치면 비운다 */
 export function nameLine(w, x, item) {
   const fee = feeOf(w, item), auto = !!fee && (x.auto || !x.fee), hit = fee || (x.fee && !x.auto ? null : catalogOf(w, item));
-  return { ...x, item, ...(x.auto || !x.fee ? { fee: auto, auto, many: auto } : {}), ...(hit && !x.own ? { price: String(hit.price) } : {}) };
+  return { ...x, item, ...(x.auto || !x.fee ? { fee: auto, auto, many: auto } : {}), ...(x.own || !(hit || x.fee) ? {} : { price: String(hit?.price ?? '') }) };
 }
 /* 손으로 적은 품목의 가격. 가격표에 없는 이름이면 null이다. 글(note)이 추가금이 붙는 것을 부탁했으면 비우고(plus), 요일마다 값이 다른 품목이면 받는 날(date)의 값을 고르되 얼마인지 모르면 비운다(apart).
    week를 함께 내어, 받는 날을 고칠 때도 적으신 이름은 두고 그날의 가격으로 바꾸게 한다 */
@@ -661,7 +662,7 @@ export const cutOf = v => (v.cut ? { min: numOf(v.cutMin), regular: numOf(v.pric
 const unitOf = v => { const t = cutOf(v); return t && t.min > 0 && t.sale > 0 && t.regular > 0 && numOf(v.count) >= t.min ? t.sale : numOf(v.price); };
 /* 본체에 보낼 값. 빈 숫자는 null로 두어 본체가 확인하게 한다. 할인은 새로 정한 것이나 푼 것(null)만 보낸다 */
 export const quoteInput = (v, old) => ({ ...(old ? { id: old.id, version: old.version } : {}), ...(v.cut ? { tier: cutOf(v) } : (old?.pending || old)?.tier || old?.tier ? { tier: null } : {}), source: v.source, item: v.item.trim(), price: unitOf(v), count: numOf(v.count), date: v.date, time: v.time,
-  leadMinutes: v.leadMinutes === '' ? null : numOf(v.leadMinutes), rate: v.rush ? numOf(v.rate) : 0, rush: v.rush, terms: v.terms, image: v.image.trim(), ...(list(v.extras).length ? { extras: v.extras.map(x => ({ item: x.item.trim(), price: numOf(x.price), count: numOf(x.count), fee: x.fee })) } : {}) });
+  leadMinutes: v.leadMinutes === '' ? null : numOf(v.leadMinutes), rate: v.rush ? numOf(v.rate) : 0, rush: v.rush, terms: v.terms, image: v.image.trim(), ...(list(v.extras).length ? { extras: v.extras.map(x => ({ item: x.item.trim(), price: numOf(x.price), count: numOf(x.count), fee: x.fee, ...(x.auto ? { auto: true } : {}) })) } : {}) });
 const priced = v => [{ item: v.item, price: unitOf(v), count: v.count, fee: false }, ...list(v.extras)].map(x => ({ item: str(x.item).trim(), price: numOf(x.price), count: numOf(x.count), fee: !!x.fee }));
 /* 급행료는 상품에만 붙고, 비용과 추가 수정비(added)는 그대로 더한다. 본체와 한 원도 다르지 않아야 한다 */
 export function quoteTotal(v, added = 0) {
@@ -694,8 +695,12 @@ export function missOf(v) {
   return v.rush && !(numOf(v.rate) > 0 && numOf(v.rate) <= 100) ? { at: 'rate', text: '급행료를 1에서 100 사이로 적어 주세요.' } : { at: '', text: '' };
 }
 export const quoteMiss = v => missOf(v).text;
-/* 가격표와 다른 가격. 칸의 자리와 가격표의 값을 낸다. 깎아 주기로 한 가격은 방금 정한 것이라 원래 가격만 견준다. day는 받는 날의 값이 평소와 다른 품목의 {그날의 이름, 그날의 값}이다(본체가 견적을 만들 때 알려 준다. 얼마인지 모르면 값이 null이다). 그 이름을 from에 싣는다 */
-export const offList = (w, v, day = {}) => priced({ ...v, cut: false }).map((x, i) => { const at = x.fee ? null : catalogOf(w, x.item), to = at && Object.hasOwn(day, at.item) ? day[at.item] : null; return { at: i ? `x${i - 1}.price` : 'price', item: x.item, price: x.price, listed: (to || at)?.price ?? null, ...(to ? { from: to.item } : {}) }; }).filter(x => x.listed !== null && x.price !== null && x.price !== x.listed);
+/* 가격표와 다른 가격. 칸의 자리와 가격표의 값을 낸다. 깎아 주기로 한 가격은 방금 정한 것이라 원래 가격만 견준다. day는 받는 날의 값이 평소와 다른 품목의 {그날의 이름, 그날의 값}이다(본체가 견적을 만들 때 알려 준다. 얼마인지 모르면 값이 null이다). 그 이름을 from에 싣는다.
+   「품목 더하기」에서 고른 더하는 돈(auto)은 품목처럼 견주고, 「비용 더하기」로 적은 것은 손으로 정한 값일 때가 많아 평소 값 그대로일 때만 그날의 값과 견준다 */
+export const offList = (w, v, day = {}) => priced({ ...v, cut: false }).map((x, i) => {
+  const at = x.fee ? feeOf(w, x.item) : catalogOf(w, x.item), to = at && Object.hasOwn(day, at.item) ? day[at.item] : null, mine = x.fee && !v.extras[i - 1].auto && x.price !== at?.price;
+  return { at: i ? `x${i - 1}.price` : 'price', item: x.item, price: x.price, listed: mine ? null : (to || at)?.price ?? null, ...(to ? { from: to.item } : {}) };
+}).filter(x => x.listed !== null && x.price !== null && x.price !== x.listed);
 /* 문의를 읽은 답을 칸에 넣는다. 손으로 적은 칸(touched)은 그대로 둔다. 새 문의에서 읽지 못한 칸은 비워 두고,
    조건을 바꾸는 글(was가 있음)에서 말하지 않은 칸은 지금 조건 그대로 둔다 */
 /* 글이 말한 칸과, 손으로 적어 두어 다시 읽어도 그대로 두는 칸. 비운 칸은 적은 것으로 치지 않는다 */

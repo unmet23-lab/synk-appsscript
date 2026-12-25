@@ -2330,6 +2330,66 @@ test('품목 더하기에서 가격표의 더하는 돈을 고르면 비용 줄�
   await v.click('견적 만들기');
   const [o] = (await s.studio('open')).model.orders;
   assert.deepEqual([o.count, o.amount, o.lines.map(l => [l.item, l.price, l.count, l.fee])], [2, 91000, [['딸기 케이크 1호', 42000, 2, false], ['토퍼 추가금', 3000, 1, true], ['배송비', 4000, 1, true]]], '하루 한도 2개인 가게에서도 막히지 않는다');
+  // 만들어 둔 견적을 다시 열어 고쳐도 같다. 토퍼 대신 케이크를 하나 더 하시면 만드는 수량이라 한도를 여쭌다. 「비용 더하기」로 적은 줄은 이름을 고쳐도 비용이다
+  await more(v, '조건 바꾸기');
+  const ed = f => `q:edit:${o.id}|${f}`, line = async () => (await s.studio('open')).model.orders[0].lines.map(l => [l.item, l.price, l.fee]);
+  await v.type(ed('x0.item'), '치즈 케이크 1호');
+  assert.match(v.text(), /가격표에는 39,000원/, '앞의 금액이 남았다고 알린다');
+  await v.type(ed('x0.price'), '39000');
+  await v.type(ed('x1.item'), '치즈 상자');
+  assert.equal(v.at(ed('x1.count')), null);
+  await v.click('바뀐 견적 만들기');
+  assert.match(v.text(), /3개는 하루 제작 한도 2개를 넘습니다\./);
+  assert.deepEqual(await line(), o.lines.map(l => [l.item, l.price, l.fee]), '여쭙는 동안에는 앞의 견적 그대로다');
+  await v.click('이대로 만들기');
+  assert.deepEqual(await line(), [['딸기 케이크 1호', 42000, false], ['치즈 케이크 1호', 39000, false], ['치즈 상자', 4000, true]]);
+});
+
+test('저절로 넣은 비용의 금액은 그 이름의 것이라, 가격표에 없는 이름으로 고치면 비운다. 값이 둘인 이름은 비용으로 알아보되 금액은 비워 둔다', async t => {
+  const s = shop('charge2', {}, RULED('배송비 3,500원;레터링 추가금 3,000원;레터링 추가금 5,000원;')), v = await mount(t, s), at = f => v.at(`q:new|${f}`), options = id => [...v.root.querySelectorAll(`#${id} option`)].map(o => o.value);
+  assert.deepEqual([options('wk-fees'), options('wk-lines')], [['배송비'], ['딸기 케이크 1호', '치즈 케이크 1호', '배송비']]);
+  await v.click('비용 더하기');
+  await v.type('q:new|x0.item', '배송비');
+  assert.equal(at('x0.price').value, '3,500');
+  await v.type('q:new|x0.item', '주차비');
+  assert.equal(at('x0.price').value, '');
+  await v.type('q:new|x0.price', '2000');
+  await v.type('q:new|x0.item', '주차비(종일)');
+  assert.equal(at('x0.price').value, '2,000', '손으로 적은 금액은 지킨다');
+  await v.click('품목 더하기');
+  await v.type('q:new|x1.item', '레터링 추가금');
+  assert.deepEqual([at('x1.price').value, /더하는 돈이라 만드는 수량에는 세지 않습니다/.test(v.text())], ['', true]);
+});
+
+test('견적 만들기의 답을 기다리는 사이에 칸을 고치면, 앞의 수량으로 여쭙거나 앞의 값으로 만들지 않는다', async t => {
+  for (const [i, [first, then]] of [['3', '8'], ['1', '2']].entries()) {
+    const s = shop(`wait${i}`, {}, RULED()), held = []; let hold = true;
+    const v = await mount(t, s, { wrap: api => ({ ...api, run: async a => { if (hold && /"cmd":"preview"/.test(a.payload || '')) await new Promise(go => held.push(go)); return api.run(a); } }) }), orders = async () => (await s.studio('open')).model.orders.map(o => [o.count, o.agreed?.of]);
+    await fillNew(v, { item: '딸기 케이크 1호', count: first, date: '2026-12-26', time: '14:00' });
+    v.btn('견적 만들기').click();
+    await v.until(() => held.length === 1);
+    await v.type('q:new|count', then);
+    hold = false;
+    held[0]();
+    await v.until(() => /그사이 고치신 칸이 있어 만들지 않았습니다\. 확인하고 다시 눌러 주세요\./.test(v.text() + v.say()));
+    assert.deepEqual([v.btn('이대로 만들기'), await orders(), v.at('q:new|count').value], [undefined, [], then], `${first} ${then}`);
+    await v.click('견적 만들기');
+    if (then === '8') { assert.match(v.text(), /8개는 하루 제작 한도 2개를 넘습니다/); await v.click('이대로 만들기'); }
+    assert.deepEqual(await orders(), [then === '8' ? [8, ['limit']] : [2, undefined]]);
+  }
+});
+
+test('받는 날의 값이 따로 있는 출장비를 고르면 만들기 전에 여쭙고, 가격표대로 고쳐 만든다', async t => {
+  const s = shop('daily-fee', {}, WEEK('가족사진 250,000원;주말 가족사진 300,000원;출장비 30,000원;주말 출장비 50,000원'));
+  const v = await mount(t, s);
+  await fillNew(v, { item: '가족사진', price: '300000', date: '2026-12-26', time: '14:00' });
+  await v.click('품목 더하기');
+  await v.type('q:new|x0.item', '출장비');
+  await v.click('견적 만들기');
+  assert.match(v.text(), /받는 날의 「출장비」 가격은 가격표의 「주말 출장비」 50,000원입니다\. 지금 적힌 30,000원이 맞나요\?/);
+  await v.click('가격표대로 고치기');
+  const [o] = (await s.studio('open')).model.orders;
+  assert.deepEqual([o.amount, o.count, o.lines.map(l => [l.item, l.price, l.fee])], [350000, 1, [['가족사진', 300000, false], ['출장비', 50000, true]]]);
 });
 
 test('견적을 보낸 사이에 그날이 찼으면 확정하기 전에 까닭을 보이고, 그래도 받기로 하시면 한 번 더 눌러 확정한다', async t => {

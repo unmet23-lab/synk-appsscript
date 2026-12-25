@@ -515,8 +515,49 @@ test('견적을 보낸 사이에 그날이 찼으면 확정하지 않고 되묻�
   assert.deepEqual([ask.agree, /^같은 날 2개가 잡혀 있습니다\. 하루 3개 한도를 넘습니다\.$/.test(ask.reason), JSON.stringify(await of(b.id))], [['limit'], true, before], '되묻기만 하고 적지 않는다');
   await accept(b, { agreed: ask.agree });
   const done = await of(b.id);
-  assert.deepEqual([done.confirmed, done.agreed], [true, { at: '2026-12-26 15:00', of: ['limit'] }]);
+  assert.deepEqual([done.confirmed, done.agreed], [true, { at: '2026-12-26 15:00', of: ['limit'], load: { day: 2, hour: 0 } }], '넘길 때 이미 잡혀 있던 수를 함께 적는다');
   const { model } = await s.studio('open');
   await s.daily('ledger', { op: 'undo', token: model.daily.ledger.undo.token, approved: true });
   assert.equal(JSON.stringify(await of(b.id)), before);
+});
+
+test('한도를 알고 넘긴 견적도 보낸 사이에 그날이 더 차면 확정하기 전에 다시 묻는다. 확정한 뒤에 다른 조건만 바꿀 때는 묻지 않는다', async t => {
+  const { make, accept, of, see } = known(t, 'agree-more'), day = { date: '2026-12-26' };
+  const big = await make({ ...day, count: 4, agreed: ['limit'] }), small = await make({ ...day, time: '16:00', count: 3 });
+  assert.deepEqual(big.agreed, { at: '2026-12-26 14:00', of: ['limit'], load: { day: 0, hour: 0 } });
+  await accept(small);
+  const { ask } = await accept(big, { agreed: [] });
+  assert.deepEqual(ask, { reason: '4개는 하루 제작 한도 3개를 넘습니다. 같은 날 이미 3개가 잡혀 있습니다. 나누어 받을 수 있는지 손님께 여쭤 보세요.', agree: ['limit'] });
+  assert.equal((await of(big.id)).confirmed, undefined);
+  await accept(big, { agreed: ask.agree });
+  assert.deepEqual((await of(big.id)).agreed.load, { day: 3, hour: 0 });
+  const other = await make({ ...day, time: '10:00', agreed: ['limit'] });
+  await accept(other);
+  assert.deepEqual(await see({ ...day, id: big.id, version: big.version, count: 4, terms: '초 두 개' }), ['', []], '이미 잡아 둔 자리다');
+  // 그사이 더 차지 않았으면 만들 때 한 번 여쭌 것으로 끝난다
+  const late = await make({ date: '2026-12-29', count: 5, agreed: ['limit'] });
+  assert.equal((await accept(late, { agreed: [] })).ask, undefined);
+});
+
+test('시간당 한도와 하루 한도를 함께 넘으면 둘 다 말한다', () => {
+  const { availability } = require('../src/solio-studio-orders.cjs'), pricing = '쿠키 3,000원;시간당 제작 한도: 2개;하루 제작 한도: 3개';
+  const ctx = { today: '2026-12-22', nowHHmm: '09:00', canon: { products: '쿠키', pricing }, state: {}, tables: {}, facts: new Map() }, order = { date: '2026-12-24', time: '14:00', item: '쿠키', count: 1 };
+  const go = (count, ...booked) => { const { reason, kinds, split } = availability(ctx, booked.map(([n, time], i) => ({ ...order, id: `b${i}`, confirmed: true, count: n, time })), { ...order, count }); return [reason, kinds, split]; };
+  const ask = '나누어 받을 수 있는지 손님께 여쭤 보세요.', two = '한 시간에 2개, 하루에 3개까지 준비할 수 있습니다. 나누어 받으실 수 있을까요?', one = '한 시간에 2개까지 준비할 수 있습니다. 나누어 받으실 수 있을까요?';
+  assert.deepEqual(go(2), ['', [], undefined]);
+  assert.deepEqual(go(4), [`4개는 시간당 제작 한도 2개와 하루 제작 한도 3개를 넘습니다. ${ask}`, ['limit'], two]);
+  assert.deepEqual(go(3), [`3개는 시간당 제작 한도 2개를 넘습니다. ${ask}`, ['limit'], one]);
+  assert.deepEqual(go(3, [1, '14:30']), [`3개는 시간당 제작 한도 2개를 넘습니다. 같은 날 1개가 잡혀 있습니다. 하루 3개 한도를 넘습니다. ${ask}`, ['limit'], one]);
+  assert.deepEqual(go(2, [2, '13:30']), ['같은 시간에 2개가 잡혀 있습니다. 시간당 2개 한도를 넘습니다. 같은 날 2개가 잡혀 있습니다. 하루 3개 한도를 넘습니다.', ['limit'], undefined]);
+  assert.deepEqual(go(2, [2, '10:00']), ['같은 날 2개가 잡혀 있습니다. 하루 3개 한도를 넘습니다.', ['limit'], undefined]);
+  // 앞뒤로 걸치는 한 시간 가운데 가장 붐비는 때로 센다
+  assert.deepEqual(go(1, [1, '13:05'], [1, '14:10']), ['', [], undefined]);
+  assert.deepEqual(go(1, [1, '13:40'], [1, '14:30']), ['같은 시간에 2개가 잡혀 있습니다. 시간당 2개 한도를 넘습니다.', ['limit'], undefined]);
+});
+
+test('준비시간이 모자란 것을 알고 만든 견적은 그사이 가게의 준비시간이 더 늘어도 확인 주소를 다시 만들 수 있다', async t => {
+  const { s, make } = known(t, 'agree-link'), o = await make({ agreed: ['lead'] }), free = await make({ date: '2026-12-26' }), link = async ({ id, version }) => (await s.studio('link', { id, version })).response.link;
+  await s.studio('hours', { ...MINE, leadHours: 72, approved: true });
+  assert.match(await link(o), /^https:/);
+  await assert.rejects(link(free), /준비시간이 늘었습니다/, '알고 넘긴 것이 아니면 전처럼 새 견적으로 다시 확인한다');
 });
