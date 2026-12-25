@@ -114,6 +114,29 @@ test('두 커밋을 원격 최신 위에 올리고 메시지와 미완성 파일
   assert.equal(w('rev-parse','HEAD'),m('rev-parse','origin/master'));
   assert.equal(fs.readFileSync(path.join(wt,'a.txt'),'utf8'),'working\n');
 });
+test('올리지 못한 까닭으로 깨진 시험이나 올리기의 글을 기록과 다음 지시문에 남긴다(12-25)',()=>{
+  const wt={dir:'copy',branch:'wsched/lab-warm'}, said=[];
+  let out;
+  const r=R.resumeTools({mainRepo:'main',repoRoot:'repo',nodeBin:'node',now:Date.now,say:s=>said.push(s),run(cmd,args){
+    if (cmd!=='git') return out;
+    return {status:0,stdout:{'symbolic-ref':wt.branch,'rev-parse':args.at(-1)==='HEAD'?'a'.repeat(40):'common',status:'',log:'1000'}[args[2]]};
+  }});
+  const info={...r.inspect(wt),stale:false};
+  const push=(status,j)=>{ out={status,stdout:typeof j==='string'?j:JSON.stringify(j)}; return r.push(wt,info,3600000); };
+  const broken=push(5,{결과:'멈춤',이유:'관련 시험이 깨졌다(2/60)',관련시험:{결과:{실패:[{파일:'tests/a.test.js'},{파일:'tests/a.test.js'},{파일:'tests/b.test.mjs'}]}}});
+  assert.equal(broken.reason,'check');
+  assert.equal(broken.detail,'깨진 시험 tests/a.test.js, tests/b.test.mjs');
+  assert.match(said.at(-1),/1개 check · 깨진 시험 tests\/a\.test\.js, tests\/b\.test\.mjs$/);
+  assert.match(R.handoff({before:broken,left:[]}),/까닭 check\(깨진 시험 tests\/a\.test\.js, tests\/b\.test\.mjs\)/);
+  assert.equal(push(5,{결과:'멈춤',이유:'결정 표의 칸이\n하나 빠졌다'}).detail,'결정 표의 칸이 하나 빠졌다');
+  // 글이 없거나 깨져도 예전처럼 까닭의 갈래만으로 돈다.
+  assert.equal('detail' in push(124,''),false);
+  assert.equal(push(0,'{').reason,'invalid');
+  // 두 번 이어 막혀 멈춘 사본에도 까닭이 따라간다.
+  const state={};
+  R.update(state,{before:broken,left:[broken]});R.update(state,{before:broken,left:[broken]});
+  assert.equal(state.blockedPushes[0].detail,broken.detail);
+});
 test('미완성 파일만 있는 사본도 새것부터 세 개만 인계한다',t=>{
   const now=Date.now(), root=temp(t);
   const dir=path.join(root,'wsched-lab-warm');

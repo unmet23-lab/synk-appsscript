@@ -192,7 +192,7 @@ function got(m) {
     const row = JSON.parse(l);
     return row.who === who && row.prompt;
   }).length;
-  const bad = attempts <= plan.expiredAttempts ? 'API Error: 401 authentication_error OAuth token expired' : plan.limit ? "You've hit your weekly limit" : plan.rateNotUsage ? 'API Error: 429 rate_limit_error\\nThis is not your usage limit.' : plan.rate ? 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}' : plan.error ? 'something broke' : null;
+  const bad = attempts <= plan.expiredAttempts ? plan.expiredText || 'API Error: 401 authentication_error OAuth token expired' : plan.limit ? "You've hit your weekly limit" : plan.rateNotUsage ? 'API Error: 429 rate_limit_error\\nThis is not your usage limit.' : plan.rate ? 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}' : plan.error ? 'something broke' : null;
   out({ type: 'result', subtype: 'success', is_error: Boolean(bad), result: (bad || 'done:' + who) + (plan.say ? ' ' + plan.say : '') });
   process.exitCode = bad ? 4 : 0;
   process.stdin.destroy();
