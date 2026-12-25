@@ -33,6 +33,12 @@
 .b-front b { font-weight: 700; font-size: 15px }
 .b-front button:active b { transform: translateY(1px) }
 
+/* 제목 종이의 오른쪽 아래에 적힌 노래 이름들. 누르면 종이가 그 노래로 넘어간다 */
+.b-songs { position: absolute; left: 0; top: 0; transform: translate(var(--foot-x), var(--foot-y)) translate(-100%, -50%); display: flex; color: var(--ink); font-size: var(--foot-size); line-height: 1; white-space: nowrap; transition: opacity .2s }
+.beat[data-state='wait'] .b-songs { opacity: 0 }
+.b-songs button { min-height: 48px; padding: 0 0 0 .95em; font-weight: 550; opacity: .74 }
+.b-songs button[aria-pressed='true'] { font-weight: 800; opacity: 1 }
+
 /* 멈춤 */
 .b-back { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 15vh; outline: 0 }
 .b-menu { display: grid; justify-items: center; gap: 6px; font-size: 17px; animation: b-in .28s var(--ease) both }

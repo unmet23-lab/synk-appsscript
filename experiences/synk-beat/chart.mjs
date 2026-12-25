@@ -108,7 +108,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
     if (partOf[line] === 'talk') { const span = Math.floor(lanes / 2); list.forEach((p, i) => { notes.push({ t: p.t, end: p.t, lane: i % 2 ? lanes - span : 0, span, text: textOf(p.at), label: spaced(p.at), at: p.at, line, kind: 'tap', part: 'talk', shown: p.t - ahead, how: null, word: null }); }); continue; }
     list.forEach((p, i) => {
       const next = list[i + 1], end = sung(p, next), base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), ...(syl[p.at[0]].w !== syl[p.at.at(-1)].w ? { label: spaced(p.at) } : {}), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
-      if (!p.ask) { p.note = { ...base, kind: p.kind, ...(p.kind === 'gate' ? { lane: 0, span: lanes } : p.kind === 'hold' ? { end } : lanes > 2 && p.kind === 'tap' && !p.link && !(next?.link) && loud(p) && pair(p.lane) !== null ? { lane: pair(p.lane), span: 2, big: true } : {}) }; notes.push(p.note); return; }
+      if (!p.ask) { p.note = { ...base, kind: p.kind, ...(p.kind === 'gate' ? { lane: 0, span: lanes } : p.kind === 'hold' ? { end, tail: Math.min(syl[p.at.at(-1)].t, end - .1) } : lanes > 2 && p.kind === 'tap' && !p.link && !(next?.link) && loud(p) && pair(p.lane) !== null ? { lane: pair(p.lane), span: 2, big: true } : {}) }; notes.push(p.note); return; }
       const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, other = away(p, list[i - 1], next), swap = rand() < .5;
       const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: swap ? other : p.lane }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: swap ? p.lane : other };
       groups.push({ notes: [right, wrong] }); notes.push(right, wrong);
@@ -154,3 +154,12 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
     tileAt: (t) => tiles.find((s) => t >= s.from && t <= s.to + .13) ?? null,
   };
 }
+
+/** 종이가 넘어가는 셈. lineAt: 줄마다 처음과 끝, turnAt: 그 줄의 종이로 넘어가는 때, again: 노래에서 이미 부른 줄인지 */
+export function paging(song) {
+  const lineAt = song.lines.map((l, li) => { const ids = song.notes.flatMap((n, i) => (n[4] === li ? [i] : [])), own = ids.map((i) => song.notes[i]); return { from: l.talk?.at ?? own[0][1], to: own.at(-1)[1] + own.at(-1)[2], last: own.at(-1)[1], first: own[0][1], ids }; });
+  const turnAt = lineAt.map((l, i) => (i ? Math.min(lineAt[i - 1].last + .42, Math.max(lineAt[i - 1].last + .17, l.from - .26)) : -9)), again = song.lines.map((l, li) => !l.talk && song.lines.slice(0, li).some((x) => x.ko === l.ko && !x.talk));
+  return { lineAt, turnAt, again };
+}
+/** 다시 만난 줄의 뜻이 드러나는 때. 고를 글자를 고르고 줄의 반이 지난 뒤지만, 종이가 넘어가기 1초 전보다 늦지 않는다 */
+export const tellAt = (notes, { lineAt, turnAt }, li) => { const l = lineAt[li]; return Math.max(l.first, Math.min((turnAt[li + 1] ?? l.last + 1) - 1, Math.max((l.first + l.last) / 2, ...notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t + .12)))); };

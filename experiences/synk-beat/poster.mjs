@@ -30,7 +30,11 @@ export async function paintPoster(canvas, { song, sung, score, grain }) {
   const at = (ch, x, y, size, weight = 800) => { c.font = `${weight} ${size}px ${FONT}`; const m = c.measureText('한'); c.fillText(ch, x, y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); };
   const title = [...song.title.ko], ts = Math.min(250, (W - PAD * 2) * .62 / (title.length * ADV)); c.fillStyle = 'rgb(255,255,0)'; title.forEach((ch, i) => at(ch, PAD + ts * ADV * (i + .5) - ts * .03, PAD + ts * .5, ts, 850));
   c.textAlign = 'right'; c.font = `700 ${ts * .30}px ${LATIN}`; c.fillText(String(score.letters), W - PAD, PAD + ts * .27); c.font = `500 ${ts * .30}px ${LATIN}`; c.fillStyle = 'rgb(150,255,0)'; c.fillText(String(score.all), W - PAD, PAD + ts * .60); c.textAlign = 'center';
-  for (const g of compose(song, { x: PAD, y: PAD + ts + 26, w: W - PAD * 2, h: H - PAD * 2 - ts - 26 - 46 })) { const s = sung.get(g.i), ink = s?.ink ?? 0; c.fillStyle = ink > 0 ? `rgb(${Math.round(ink * 255)},255,0)` : 'rgb(0,0,255)'; at(s?.wrong ?? g.ch, g.x, g.y, g.size); }
+  for (const g of compose(song, { x: PAD, y: PAD + ts + 26, w: W - PAD * 2, h: H - PAD * 2 - ts - 26 - 46 })) { 
+    const s = sung.get(g.i), ink = s?.ink ?? 0, tone = `rgb(${Math.round(ink * 255)},255,0)`; c.fillStyle = ink > 0 && !(s.held < 1) ? tone : 'rgb(0,0,255)'; at(s?.wrong ?? g.ch, g.x, g.y, g.size);
+    // 길게 부르다 일찍 뗀 글자는 누른 만큼만 아래에서 차 있다
+    if (ink > 0 && s.held < 1) { c.save(); c.beginPath(); c.rect(g.x - g.size, g.y + g.size * (.47 - .92 * (.10 + .90 * s.held)), g.size * 2, g.size); c.clip(); c.fillStyle = tone; at(g.ch, g.x, g.y, g.size); c.restore(); }
+  }
   c.fillStyle = 'rgb(255,255,0)'; c.textAlign = 'left'; c.font = `800 26px ${LATIN}`; c.fillText('SYNK', PAD, H - PAD); c.textAlign = 'right'; c.font = `500 26px ${LATIN}`; const d = new Date(); c.fillText(`${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`, W - PAD, H - PAD);
   let salt = null, gw = 1, gh = 1; try { const b = await createImageBitmap(await (await fetch(grain)).blob()), g = document.createElement('canvas'); gw = g.width = b.width; gh = g.height = b.height; const x = g.getContext('2d', { willReadFrequently: true }); x.drawImage(b, 0, 0); salt = x.getImageData(0, 0, gw, gh).data; } catch { /* 결이 없으면 민종이 */ }
   const full = score.all ? score.letters / score.all : 0, edge = (x) => (full > .9995 ? -99 : full < .02 ? H + 99 : H * (1 - full) + 15 * Math.sin(x * .0093 + 1.1) + 9 * Math.sin(x * .0231 + 2.6) + 4 * Math.sin(x * .061 + .4) + 2 * Math.sin(x * .149));

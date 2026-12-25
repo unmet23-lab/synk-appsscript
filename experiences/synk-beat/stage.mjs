@@ -76,7 +76,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
     // 글자마다 제 칸을 칠해 둔다. 넉넉한 칸을 먼저 깔고 제 칸을 나중에 덮어, 옆 글자나 윗줄의 획이 묻어나지 않게 한다
     ink.globalCompositeOperation = 'source-over'; for (const m of [1, 0]) set.slice(0, GLYPHS - 1).forEach((g, k) => { const x = Math.round(g.x - g.size * .03 * m), y = Math.round(g.y - g.size * .05 * m); ink.fillStyle = `rgb(0,${k + 1},0)`; ink.fillRect(x, y, Math.round(g.x + g.w + g.size * .03 * m) - x, Math.round(g.y + g.h + g.size * .05 * m) - y); marks.set(g.i, k); });
     ink.globalCompositeOperation = 'lighter'; ink.fillStyle = '#f00'; set.slice(0, GLYPHS - 1).forEach((g) => { ink.font = `${p.weight ?? 800} ${g.size}px ${FONT}`; const m = ink.measureText('한'), mid = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2; ink.fillText(g.ch, g.x + g.w / 2, g.y + g.h / 2 + mid); });
-    if (p.small) { const k = GLYPHS - 1, s = Math.round(H * (p.smallSize ?? .046)); ink.font = `600 ${s}px ${meanFont || '"Inter Tight"'},${FONT}`; ink.textAlign = 'left'; let text = p.small, w = ink.measureText(text).width, z = s; const max = W * .9; if (w > max) { z = s * max / w; ink.font = `600 ${z}px ${meanFont || '"Inter Tight"'},${FONT}`; } ink.globalCompositeOperation = 'source-over'; ink.fillStyle = `rgb(0,${k + 1},0)`; const y0 = Math.floor(H * (1 - foot) - s * .1); ink.fillRect(0, y0, W, H - y0); ink.globalCompositeOperation = 'lighter'; ink.fillStyle = '#f00'; ink.fillText(text, W * .05, H * (1 - foot * .52) + z * .1); glyph.set([p.late ? 0 : .82, 1, 0, 0], (free * GLYPHS + k) * 4); }
+    if (p.small) { const k = GLYPHS - 1, s = Math.round(H * (p.smallSize ?? .054)); ink.font = `600 ${s}px ${meanFont || '"Inter Tight"'},${FONT}`; ink.textAlign = 'left'; let text = p.small, w = ink.measureText(text).width, z = s; const max = W * .9; if (w > max) { z = s * max / w; ink.font = `600 ${z}px ${meanFont || '"Inter Tight"'},${FONT}`; } ink.globalCompositeOperation = 'source-over'; ink.fillStyle = `rgb(0,${k + 1},0)`; const y0 = Math.floor(H * (1 - foot) - s * .1); ink.fillRect(0, y0, W, H - y0); ink.globalCompositeOperation = 'lighter'; ink.fillStyle = '#f00'; ink.fillText(text, W * .05, H * (1 - foot * .52) + z * .1); glyph.set([p.late ? 0 : .82, 1, 0, 0], (free * GLYPHS + k) * 4); }
     for (let k = 0; k < set.length; k += 1) glyph.set([0, 0, 1, 0], (free * GLYPHS + k) * 4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetTex); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, free, W, H, 1, gl.RG, gl.UNSIGNED_BYTE, type); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); slots[free] = { key: p.key, set, marks }; tones[free] = p.tone ?? 0; return free;
   }
@@ -96,9 +96,16 @@ export async function createStage(canvas, { art, info, calm = false }) {
   const hv = () => frame.c.paper[0] * sheetSize[1] / sheetSize[0];
   /** 화면 위에서 px만큼 내려온 자리가 종이의 위에서 몇 할 자리인지. 그 위는 화면 밖이라 비워 둔다 */
   function above(px) { const C = frame.c, V = hv(), y = (v) => frame.cy + project(C, 0, C.far, .52 + v * V)[1] * frame.s; if (y(1) >= px) return 0; let lo = 0, hi = 1; for (let i = 0; i < 24; i += 1) { const m = (lo + hi) / 2; if (y(m) > px) lo = m; else hi = m; } return 1 - lo; }
+  /** 뜻을 적는 자리(css px): 오른쪽 끝, 글의 가운데 높이, 글자 크기 */
+  const foot = () => { const C = frame.c, V = hv(), p = project(C, .45 * C.paper[0], C.far, .52 + .06 * V); return { r: frame.cx + p[0] * frame.s, y: frame.cy + p[1] * frame.s, size: .054 * V * p[2] * frame.s }; };
+  /** 노래가 바뀌면 젤리 속 글자판을 비운다. 세 노래의 낱말을 한 판에 다 담지는 못한다 */
+  function wipe() { labels.clear(); px = py = 0; pen.fillStyle = '#000'; pen.fillRect(0, 0, ...PAGE); }
   /** 아래에 적은 뜻을 드러내거나 감춘다(0에서 1) */
   const tell = (slot, v) => { if (slot >= 0) glyph[(slot * GLYPHS + GLYPHS - 1) * 4] = .82 * v; };
   const mark = (slot, i, density, wet, dent, wrong = 0) => { const k = slots[slot]?.marks.get(i); if (k !== undefined) glyph.set([density, wet, dent, wrong], (slot * GLYPHS + k) * 4); };
+
+  /** 길게 부르는 글자에 잉크를 아래에서 level(0에서 1)만큼 채운다 */
+  const pour = (slot, i, level, dent) => { const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return; const g = s.set[k]; glyph.set([(g.y + g.h * (1.0 - .98 * level)) / sheetSize[1], 1, dent, 3], (slot * GLYPHS + k) * 4); };
 
   // ── 바닥에 눕혀 적는 이어치기 숫자 ──
   const combo = document.createElement('canvas'), cp = combo.getContext('2d'), comboTex = gl.createTexture(); combo.width = 384; combo.height = 256; let comboText = null;
@@ -122,7 +129,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
     uni('stage', 'uRoll', roll.a, roll.b, roll.up, s.sway ?? 0); uni('stage', 'uRoad', s.lanes, ROAD / 2, s.line ?? 1, s.combo?.[1] ?? 0); gl.uniform1fv(at.stage.uLane, s.flash); const str = new Float32Array(16); (s.strings ?? []).slice(-4).forEach((q, i) => str.set(q, i * 4)); gl.uniform4fv(at.stage.uString, str); const shot = new Float32Array(14).fill(0); (s.shots ?? []).forEach((q, i) => { shot[i * 2] = q[0]; shot[i * 2 + 1] = q[1]; }); gl.uniform2fv(at.stage.uShot, shot); const tail = new Float32Array(32), burn = new Float32Array(32); (s.ribbons ?? []).slice(0, 8).forEach((r, i) => { tail.set([r.x, r.half, r.from, r.to], i * 4); burn.set([r.white, r.burn, r.x1 ?? r.x, r.cut ?? -99], i * 4); }); gl.uniform4fv(at.stage.uTail, tail); gl.uniform4fv(at.stage.uBurn, burn); const bars = new Float32Array(6).fill(-99); (s.bars ?? []).slice(0, 6).forEach((b, i) => { bars[i] = b; }); gl.uniform1fv(at.stage.uBars, bars);
     bind('stage', 'uPlateA', 0, gl.TEXTURE_2D, view.packs[0]); bind('stage', 'uPlateB', 1, gl.TEXTURE_2D, view.packs[1]); bind('stage', 'uPlateC', 2, gl.TEXTURE_2D, view.packs[2]); bind('stage', 'uPlateD', 7, gl.TEXTURE_2D, view.packs[3]); bind('stage', 'uGrain', 3, gl.TEXTURE_2D, grain); bind('stage', 'uCombo', 4, gl.TEXTURE_2D, comboTex); bind('stage', 'uSheet', 5, gl.TEXTURE_2D_ARRAY, sheetTex); bind('stage', 'uGlyph', 6, gl.TEXTURE_2D, glyphTex); draw();
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);      // 종이로 날아가는 글자는 젤리 뒤로 지나간다. 앞에 그리면 다음에 칠 글자를 가린다
-    if (s.flies.length) { gl.useProgram(parts.fly); common('fly'); bind('fly', 'uLabel', 0, gl.TEXTURE_2D, labelTex); for (const f of s.flies) { const l = labels.get(f.text); if (!l) continue; uni('fly', 'uAt', f.x, f.y, l.w * f.size * .5, CELL / EM * f.size * .5); uni('fly', 'uTilt', Math.cos(f.turn ?? 0), Math.sin(f.turn ?? 0), f.long ?? 1, 0); uni('fly', 'uWord', ...l.uv); uni('fly', 'uTint', ...f.tint); uni('fly', 'uBlur', f.blur ?? 0); draw(); } }
+    if (s.flies.length) { gl.useProgram(parts.fly); common('fly'); bind('fly', 'uLabel', 0, gl.TEXTURE_2D, labelTex); for (const f of s.flies) { const l = labels.get(f.text); if (!l) continue; uni('fly', 'uAt', f.x, f.y, l.w * f.size * .5, CELL / EM * f.size * .5); uni('fly', 'uTilt', Math.cos(f.turn ?? 0), Math.sin(f.turn ?? 0), f.long ?? 1, 0); uni('fly', 'uWord', ...l.uv); uni('fly', 'uTint', ...f.tint); uni('fly', 'uBlur', f.blur ?? 0); uni('fly', 'uHollow', f.hollow ?? 0); draw(); } }
     gl.useProgram(parts.pad); common('pad'); bind('pad', 'uJelly', 0, gl.TEXTURE_2D_ARRAY, jelly); bind('pad', 'uLabel', 1, gl.TEXTURE_2D, labelTex); bind('pad', 'uPlateC', 2, gl.TEXTURE_2D, view.packs[2]); uni('pad', 'uCam', C.h, C.back, C.sin, C.cos); uni('pad', 'uFocal', C.f); for (const p of s.pads) pad(p);
   }
   /** 젤리 하나. p: { x, y(무대), wide(단위), press 0..1, glow, top, back, text, ink, show, lift, thin(줄인 정도), to(긴 젤리의 뒤 끝), far: [뒤 끝의 위, 뒤, 노란 빛] } */
@@ -137,7 +144,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
   }
   const screen = (x, y, z = 0) => { const p = project(frame.c, x, y, z); return [frame.cx + p[0] * frame.s, frame.cy + p[1] * frame.s, p[2] * frame.s]; };
   return {
-    gl, resize, write, setPage, roll, spot, seat, above, mark, tell, dye, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); tones.fill(0); roll.a = 0; roll.b = 1; roll.up = 0; },
+    gl, resize, write, wipe, foot, setPage, roll, spot, seat, above, mark, pour, tell, dye, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); tones.fill(0); roll.a = 0; roll.b = 1; roll.up = 0; },
     close() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

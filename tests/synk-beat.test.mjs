@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { carry, chart, HANDS } from '../experiences/synk-beat/chart.mjs';
+import { carry, chart, HANDS, paging, tellAt } from '../experiences/synk-beat/chart.mjs';
+import { breakRows } from '../experiences/synk-beat/game.mjs';
 import { createRun, result, WINDOWS } from '../experiences/synk-beat/judge.mjs';
 import { simulate } from '../experiences/synk-beat/qa/robot.mjs';
 import { say } from '../experiences/synk-beat/words.mjs';
@@ -20,7 +21,7 @@ test('받침은 뒤에 오는 홀소리로 넘어가고, 넘어가지 않는 것
   assert.equal(carry('읽', '어').left, '일');
 });
 
-for (const { id, song, own } of songs) {
+for (const { id, song, own, decks } of songs) {
   test(`${id}: 노래의 글자와 박이 차례대로고 묶음이 약속한 꼴이다`, () => {
     assert.deepEqual(check(own), []);
     song.notes.forEach((n, i) => { assert.match(n[0], /^[가-힣]$/, `${i}번째 글자`); assert.ok(n[2] > 0, `${i}번째 글자의 길이`); if (i) { assert.ok(n[1] > song.notes[i - 1][1], `${i}번째 글자 ${n[0]}의 때가 앞 글자보다 이르다`); assert.ok(n[4] >= song.notes[i - 1][4], `${i}번째 글자의 줄`); } });
@@ -59,7 +60,7 @@ for (const { id, song, own } of songs) {
   });
 }
 
-for (const { id, song, own } of songs) {
+for (const { id, song, own, decks } of songs) {
   test(`${id}: 후렴의 말은 노래보다 먼저 말로 들리고, 점수와 결과와 노랫말 한 장에는 세지 않는다`, () => {
     const said = song.lines.map((l, i) => [l, i]).filter(([l]) => l.talk), bare = (s) => s.replace(/\s/g, ''); assert.ok(said.length, '말로 먼저 들려주는 줄이 없다');
     for (const [l, i] of said) {
@@ -93,6 +94,24 @@ for (const { id, song, own } of songs) {
 
   test(`${id}: 치는 때는 박과 목소리의 한가운데라 어느 쪽에 맞춰 쳐도 가장 좋은 판정에 든다`, () => {
     const { notes } = read(`${id}/timing.json`), half = notes.map((n) => Math.abs(n.off) / 2); assert.ok(Math.max(...half) < WINDOWS.normal[0], `가장 먼 글자 ${Math.max(...half)}`); assert.ok(half.filter((x) => x <= .02).length > notes.length * .95, `20ms 안의 글자 ${half.filter((x) => x <= .02).length} / ${notes.length}`);
+  });
+
+  test(`${id}: 이 노래를 트는 묶음에는 노래의 배울 말이 모두 들어 있다`, () => {
+    for (const d of decks) { const deck = JSON.parse(readFileSync(new URL(`../experiences/synk-games/decks/${d}.json`, import.meta.url), 'utf8')), ids = new Set(deck.items.map((x) => x.id)); assert.equal(deck.id, d); for (const w of song.words) assert.ok(ids.has(w.id), `${d}에 ${w.id}가 없다`); }
+  });
+
+  test(`${id}: 종이는 뜻마디에서만 줄을 나눈다`, () => {
+    // 세로 종이(뜻을 적을 때, 적지 않을 때)와 가로 종이의 글 놓을 자리
+    for (const l of song.lines) { const words = l.ko.split(' ').map((w) => [...w]); if (l.cut) for (const [i, k] of l.cut.entries()) assert.ok(k > (l.cut[i - 1] ?? 0) && k < words.length, `${l.ko}의 마디 ${l.cut}`); for (const [W, H] of [[1037, 773], [1037, 884], [2166, 514]]) { const rows = breakRows(words, W, H, l.cut); let k = 0; for (const r of rows.slice(0, -1)) { let n = r.length; while (n > 0) { n -= words[k].length; k += 1; } assert.equal(n, 0); if (l.cut) assert.ok(l.cut.includes(k), `「${l.ko}」를 ${k}째 낱말 앞에서 나눴다`); } } }
+  });
+
+  test(`${id}: 다시 만난 줄의 뜻은 고른 뒤에 드러나고, 읽을 틈이 남는다`, () => {
+    const at = paging(song); for (const way of ways) { const { notes } = chart(song, way); at.again.forEach((yes, li) => { if (!yes) return; const tell = tellAt(notes, at, li), turn = at.turnAt[li + 1] ?? song.end, first = at.lineAt[li].first; assert.ok(turn - tell >= Math.min(.999, turn - first - .001), `${song.lines[li].ko}: ${(turn - tell).toFixed(2)}초`); assert.ok(tell >= first); }); }
+  });
+
+  test(`${id}: 긴 음은 누른 만큼만 차오르고, 일찍 떼어도 부른 글자로 센다`, () => {
+    const c = chart(song, { lanes: 4 }), n = c.notes.find((x) => x.kind === 'hold' && x.part === 'all'), go = (off) => { const run = createRun(c); run.advance(n.t - .01); run.press(n.lane, n.t); if (off !== null) run.release(n.lane, off); run.advance(n.end + .01); return run; };
+    const i = n.at.at(-1), half = go((n.tail + n.end) / 2), all = go(null); assert.ok(Math.abs(half.sung.get(i).held - .5) < .01); assert.equal(all.sung.get(i).held, 1); assert.equal(go(n.end - .02).sung.get(i).held, 1); assert.equal(half.score().letters, all.score().letters); assert.equal(half.score().full, all.score().full);
   });
 
   test(`${id}: 손이 오래 노는 자리가 없다`, () => { song.notes.forEach((n, i) => { if (i) assert.ok(n[1] - song.notes[i - 1][1] < 9, `${song.notes[i - 1][1]}초부터 ${n[1]}초까지 칠 것이 없다`); }); assert.ok(song.notes[0][1] < 10, '첫 글자가 10초 안에 온다'); });

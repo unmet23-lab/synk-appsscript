@@ -4,6 +4,9 @@
 export const WINDOWS = { slow: [.084, .166, .25], normal: [.042, .083, .125], fast: [.021, .042, .083] };
 export const INK = [1, .8, .55];
 
+/** 길게 부르는 글자가 지금 어디까지 찼는지. 젤리에 글자가 둘이면 마지막 글자가 불릴 때부터 센다 */
+export const poured = (n, t) => Math.min(1, Math.max(0, (t - n.tail) / (n.end - n.tail)));
+
 export function createRun(chart, { width = 'normal' } = {}) {
   const win = WINDOWS[width], { notes } = chart, done = new Array(notes.length).fill(null), held = new Map(), sung = new Map(), asked = [];
   let head = 0, streak = 0, best = 0;
@@ -32,14 +35,14 @@ export function createRun(chart, { width = 'normal' } = {}) {
       return { type: 'wrong', k: pick, lane, late, text: wrong };
     }
     settle(pick, { type: 'hit', grade, late, lane }); print(n, INK[grade]); answer(n, true, t); streak += 1; best = Math.max(best, streak);
-    if (n.kind === 'hold') held.set(lane, pick);
+    if (n.kind === 'hold') { held.set(lane, pick); sung.get(n.at.at(-1)).held = 0; }                 // held: 길게 부르는 마지막 글자를 어디까지 눌렀는지(0에서 1). 종이의 글자가 그만큼 차오른다. 점수에는 넣지 않는다
     return { type: 'hit', k: pick, lane, grade, late, streak };
   }
-  /** 손을 뗐다. 긴 음을 일찍 놓으면 거기까지만 불린다 */
+  /** 손을 뗐다. 긴 음을 일찍 놓으면 거기까지만 불리고, 글자도 거기까지만 찬다 */
   function release(lane, t) {
     if (!held.has(lane)) return null;
-    const k = held.get(lane), n = notes[k]; held.delete(lane);
-    return { type: t >= n.end - reach * 1.2 ? 'held' : 'dropped', k, lane };
+    const k = held.get(lane), n = notes[k], whole = t >= n.end - reach * 1.2; held.delete(lane); sung.get(n.at.at(-1)).held = whole ? 1 : poured(n, t);
+    return { type: whole ? 'held' : 'dropped', k, lane };
   }
   /** 때가 지나간 노트를 정리한다 */
   function advance(t) {
@@ -51,7 +54,7 @@ export function createRun(chart, { width = 'normal' } = {}) {
       settle(k, { type: 'miss' }); print(n, 0); answer(n, false, t); streak = 0; out.push({ type: 'miss', k, lane: n.lane });
     }
     while (head < notes.length && done[head]) head += 1;
-    for (const [lane, k] of held) if (t >= notes[k].end) { held.delete(lane); out.push({ type: 'held', k, lane, full: true }); }
+    for (const [lane, k] of held) if (t >= notes[k].end) { held.delete(lane); sung.get(notes[k].at.at(-1)).held = 1; out.push({ type: 'held', k, lane, full: true }); }
     return out;
   }
   /** 부른 만큼. 모두 치는 자리는 손의 몫이고, 고르고 떠올린 자리는 말의 몫이다. 아무거나 누른 몫은 빼서 남지 않게 한다. 말로 먼저 익히는 줄은 세지 않는다 */

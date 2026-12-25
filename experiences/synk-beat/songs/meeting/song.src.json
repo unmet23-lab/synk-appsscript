@@ -43,7 +43,7 @@
   {"say": "meeting-3", "before": "verse1", "bar": 4.25, "words": ["조금", "떨며", "웃으며"], "sing": {"line": 15, "bar": 5.25}, "en": "Trembling a little and smiling", "mn": "Бага зэрэг чичирч, инээмсэглэн"}
  ],
  "lines": [
-  {"en": "Attention, please", "mn": "Мэдэгдэл хүргэж байна"},
+  {"en": "Attention, please", "mn": "Та бүхэнд мэдэгдье"},
   {"en": "Emergency meeting, emergency meeting", "mn": "Яаралтай хурал, яаралтай хурал"},
   {"en": "Emergency meeting, emergency meeting", "mn": "Яаралтай хурал, яаралтай хурал"},
   {"en": "At midnight, inside my heart", "mn": "Шөнийн арван хоёр цагт миний сэтгэлд"},
@@ -61,7 +61,7 @@
   {"en": "Trembling a little and smiling", "mn": "Бага зэрэг чичирч, инээмсэглэн"},
   {"en": "I call your name", "mn": "Чиний нэрийг дуудна"},
   {"en": "It is decided, it is decided", "mn": "Шийдлээ, шийдлээ"},
-  {"en": "Unanimous. It is you", "mn": "Санал нэгтэй. Чи л"},
+  {"en": "Unanimous. It is you", "mn": "Бүгд санал нэгтэй: чи"},
   {"en": "I clear my schedule for tomorrow", "mn": "Маргаашийн цагаа чөлөөлнө"},
   {"en": "In charge: my trembling lips", "mn": "Хариуцах эзэн: чичирсэн уруул"},
   {"en": "My heart makes the first proposal", "mn": "Зүрх түрүүлж санал гаргана"},
@@ -77,7 +77,7 @@
   {"en": "Trembling a little and smiling", "mn": "Бага зэрэг чичирч, инээмсэглэн"},
   {"en": "I call your name", "mn": "Чиний нэрийг дуудна"},
   {"en": "It is decided, it is decided", "mn": "Шийдлээ, шийдлээ"},
-  {"en": "Unanimous. It is you", "mn": "Санал нэгтэй. Чи л"},
+  {"en": "Unanimous. It is you", "mn": "Бүгд санал нэгтэй: чи"},
   {"en": "Let me confirm", "mn": "Нягталъя"},
   {"en": "Any objections?", "mn": "Эсрэг санал байна уу?"},
   {"en": "None!", "mn": "Байхгүй!"},
@@ -89,7 +89,7 @@
   {"en": "Trembling a little and smiling", "mn": "Бага зэрэг чичирч, инээмсэглэн"},
   {"en": "I call your name", "mn": "Чиний нэрийг дуудна"},
   {"en": "It is decided, it is decided", "mn": "Шийдлээ, шийдлээ"},
-  {"en": "Unanimous. It is you", "mn": "Санал нэгтэй. Чи л"},
+  {"en": "Unanimous. It is you", "mn": "Бүгд санал нэгтэй: чи"},
   {"en": "This meeting is over", "mn": "Хурал өндөрлөлөө"}
  ],
  "words": [
