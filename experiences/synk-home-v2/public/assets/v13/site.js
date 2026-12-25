@@ -8,7 +8,9 @@
   const btn = top && top.querySelector('.menu');
   const nav = top && top.querySelector('nav');
   if (btn && nav) {
+    let openedAt = 0;
     const set = (open, focusBack) => {
+      if (open) openedAt = Date.now();
       top.classList.toggle('open', open);
       document.documentElement.classList.toggle('nav-open', open);
       btn.setAttribute('aria-expanded', String(open));
@@ -16,7 +18,11 @@
       if (open) { const first = nav.querySelector('a'); if (first) first.focus({ preventScroll: true }); }
       else if (focusBack) btn.focus({ preventScroll: true });
     };
-    btn.addEventListener('click', () => set(btn.getAttribute('aria-expanded') !== 'true'));
+    // 두 번 빠르게 누른 손님의 둘째 누름이 막 연 메뉴를 닫지 않게 한다
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      if (!(open && Date.now() - openedAt < 600)) set(!open);
+    });
     nav.addEventListener('click', (e) => { if (e.target.closest('a')) set(false); });
     document.addEventListener('keydown', (e) => {
       if (btn.getAttribute('aria-expanded') !== 'true') return;

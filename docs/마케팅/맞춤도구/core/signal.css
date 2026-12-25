@@ -667,7 +667,7 @@ p.doneline span{color:var(--ink-2)}
   .specs{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* 두 칸으로 선 첫 화면이 좁을 때 「ChatGPT·제미나이」 같은 긴 낱말이 옆 칸을 덮지 않게 네 칸을 두 줄로 */
-@media(min-width:761px) and (max-width:960px){
+@media(min-width:761px) and (max-width:1100px){
   .intro .meta{grid-template-columns:repeat(2,minmax(0,1fr))}
   .intro .meta li:nth-child(3){padding-left:0;border-left:0}
   .intro .meta li:nth-child(n+3){border-top:1px solid var(--line)}

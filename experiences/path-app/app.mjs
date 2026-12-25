@@ -950,12 +950,15 @@ function render(focus = true) {
 }
 // 휴대폰과 브라우저의 뒤로 가기: 화면을 옮길 때마다 주소는 그대로 두고 기록만 한 칸 쌓아, 뒤로 가면 앱을 떠나지 않고 앞 화면이 열린다.
 const VIEW_IDS = { univDetail: 'univId', post: 'postId', channels: 'channelId', detail: 'oppId', editor: 'taskId' };
-const viewNow = () => { const k = VIEW_IDS[S.page]; return { pathView: { page: S.page, ...(k ? { [k]: S[k] } : {}) } }; };
+// 번역 초안과 서류 점검은 어느 서류였는지만 적는다. 붙여 넣은 글과 결과는 기록에 남기지 않아, 뒤로 가면 같은 서류의 빈 화면이 열린다.
+const docOf = (page) => (page === 'translate' ? S.tr?.docId : page === 'doccheck' ? S.dc?.docId : null);
+const viewNow = () => { const k = VIEW_IDS[S.page], docId = docOf(S.page); return { pathView: { page: S.page, ...(k ? { [k]: S[k] } : {}), ...(docId ? { docId } : {}) } }; };
 let notedView = '', moving = false; // moving: go()로 옮기는 중. 계정 확인처럼 저절로 바뀐 화면은 쌓지 않고 지금 칸만 고친다.
+let inPlace = false; // 해시 링크처럼 브라우저가 이미 한 칸을 쌓은 이동은 그 칸을 고쳐 쓴다.
 function noteView() {
   const v = viewNow(), key = JSON.stringify(v);
   if (key === notedView) return;
-  try { history[moving && notedView ? 'pushState' : 'replaceState'](v, ''); } catch { /* 기록을 못 쓰는 환경에서도 화면은 연다 */ }
+  try { history[moving && notedView && !inPlace ? 'pushState' : 'replaceState'](v, ''); } catch { /* 기록을 못 쓰는 환경에서도 화면은 연다 */ }
   notedView = key;
 }
 // 화면을 옮기면 맨 위에서 시작한다(앞 화면에서 내려 둔 자리에 머물러 뒤로 · 출처 줄이 머리 막대 밑에 숨지 않게).
@@ -1149,7 +1152,8 @@ try {
     if (!st.loaded || st.canImportGuest || (st.signedIn && !session.document()?.state)) { arrivalHashPending = consumeArrivalHash(); return; }
     const hash = applyArrivalHash();
     if (!hash) return;
-    go('arrival');
+    inPlace = true;
+    try { go('arrival'); } finally { inPlace = false; }
     if (hash === '#arrival72' && S.page === 'arrival') focusFirst72();
   });
 } catch { /* 시험 환경 */ }
@@ -1158,8 +1162,11 @@ try {
     const v = e.state?.pathView;
     if (!v) return;
     // 쓰던 초안이 있어 머물기로 하면, 방금 빠진 칸을 다시 쌓아 지금 화면에 남는다.
-    if (!leaveCheck(v.page)) { try { history.pushState(viewNow(), ''); } catch { /* 위와 같다 */ } return; }
+    const newDoc = v.docId && (v.page !== S.page || v.docId !== docOf(S.page));
+    if (!leaveCheck(newDoc && v.page === S.page ? '' : v.page)) { try { history.pushState(viewNow(), ''); } catch { /* 위와 같다 */ } return; }
     const k = VIEW_IDS[v.page]; if (k) S[k] = v[k] ?? null;
+    if (newDoc && v.page === 'translate') S.tr = newTr(v.docId);
+    if (newDoc && v.page === 'doccheck') S.dc = newDc(v.docId);
     returning = true;
     try { go(v.page); } finally { returning = false; }
   });
@@ -2095,6 +2102,8 @@ Object.assign(ACT, {
   },
 });
 root.addEventListener('click', (e) => {
+  // 본문으로 건너뛰기: 주소와 방문 기록은 그대로 두고 초점만 본문 제목으로 옮긴다.
+  if (e.target.closest?.('a.skip')) { e.preventDefault?.(); root.querySelector('#pane h1, h1')?.focus(); return; }
   const el = e.target.closest('button[data-action]');
   if (!el) return;
   run(el.dataset.action, el);

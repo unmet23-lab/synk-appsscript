@@ -990,6 +990,11 @@ document.addEventListener('change',event=>{
 $('#trip-form').addEventListener('input',event=>{if(['adults','children'].includes(event.target.id))updateCompanionCount();updateCompanionLabel(event.target);clearRecovery();formDirty=true;pending=null;$('#plan-change').hidden=true;$('#form-error').hidden=true;});
 $('#place-search').addEventListener('input',renderExplore);
 for(const id of ['memory-open','save-open','review-open'])$('#'+id).addEventListener('click',showMemory);
+// 내 여행 창은 바탕을 눌러도 닫힌다. 막 연 때의 둘째 누름은 닫기 단추처럼 넘긴다.
+$('#memory-dialog').addEventListener('click',event=>{
+ const box=event.currentTarget;if(event.target!==box||Date.now()-memoryOpenedAt<600)return;
+ const r=box.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)box.close();
+});
 $('#map-zoom-in').addEventListener('click',()=>animateZoom(Math.min(3,mapZoom*1.3)));
 $('#map-zoom-out').addEventListener('click',()=>animateZoom(Math.max(.7,mapZoom/1.3)));
 window.addEventListener('storage',event=>{if(event.key===TRAVEL_STORAGE_KEY||event.key===null){if(accountSession?.active){accountSession.invalidateGuestConsent();return;}memory.consent=false;toast('다른 탭에서 저장본이 변경되었습니다. 현재 작업은 유지하고 자동 저장을 멈췄습니다.');if($('#memory-dialog').open)renderMemory();}});

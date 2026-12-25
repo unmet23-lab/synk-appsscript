@@ -1127,6 +1127,14 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
   .hd-lang{min-width:30px;padding:0 4px}
   .hd-cta{padding:0 6px;font-size:12.5px;white-space:nowrap}
 }
+/* 영어 「Inquire」는 390보다 좁으면 잘려 흔한 휴대폰 폭에서도 로고와 칸을 조금 줄인다 */
+@media (min-width:351px) and (max-width:389px){
+  html[lang=en] .hd{gap:6px;padding:0 14px}
+  html[lang=en] .hd-logo img{height:16px}
+  html[lang=en] .hd-util{gap:5px}
+  html[lang=en] .hd-sl{gap:5px;white-space:nowrap}
+  html[lang=en] .hd-cta{padding:0 8px;white-space:nowrap}
+}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;scroll-behavior:auto!important}
   .char-vid,.char-motion-tag{transition:none}

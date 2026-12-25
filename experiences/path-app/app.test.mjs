@@ -2491,6 +2491,24 @@ test('뒤로 가기: 화면을 옮길 때마다 기록이 한 칸 쌓이고, 뒤
   app.fireWindow('popstate', { state: null });
   assert.equal(page(), first, '우리가 쌓지 않은 칸은 건드리지 않는다');
 });
+test('뒤로 가기: 보던 서류의 점검과 번역은 글을 비운 채 다시 열리고, 입국 해시 링크는 브라우저가 쌓은 한 칸을 고쳐 쓴다', async t => {
+  const app = await openTranslate(t, { href: 'https://synk.im/path/app/' });
+  const page = () => app.root.querySelector('.app-shell').getAttribute('data-page');
+  app.click('nav', '[data-page="path"]');
+  for (const [action, to] of [['dcOpen', 'doccheck'], ['trOpen', 'translate']]) {
+    app.click(action, '[data-id="wku-ug-grad"]');
+    assert.equal(page(), to);
+    assert.equal(JSON.stringify(app.views.at(-1)), JSON.stringify({ pathView: { page: to, docId: 'wku-ug-grad' } }), '기록에는 서류 이름표만 적는다');
+    app.click('nav', '[data-page="path"]');
+    app.views.pop(); app.fireWindow('popstate', { state: app.views.at(-1) });
+    assert.equal(page(), to);
+    app.click('nav', '[data-page="path"]');
+  }
+  const before = app.views.length;
+  app.location.hash = '#arrival72'; app.fireWindow('hashchange');
+  assert.equal(page(), 'arrival');
+  assert.equal(app.views.length, before, '해시로 생긴 칸 위에 또 쌓지 않는다');
+});
 test('입국 첫 72시간 딥링크: hashchange로 들어와도 이미 고른 목표는 그대로 두고 입국 화면을 열며, #arrival은 화면만 연다', async t => {
   const jobDoc = JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: 'job' }, '2026-11-21T00:00:00.000Z') });
   const studyRaw = JSON.stringify({ v: 1, owner: 'guest', marker: 'keep-me' });
