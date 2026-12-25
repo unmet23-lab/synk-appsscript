@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { FORM } from './public/shift/solio/ask.mjs';
 
 const read = (name) => readFileSync(new URL(`./public/${name}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -46,9 +47,32 @@ test('상담 신청은 문의 폼의 칸 이름과 동의 글을 그대로 쓰�
   for (const id of ['ask-email', 'ask-agree']) assert.match(care, new RegExp(`id="${id}"[^>]*\\brequired\\b`), id);
   assert.doesNotMatch(care, /novalidate/);
   const shown = care.slice(0, care.indexOf('type="submit"'));
-  for (const said of ['49만 원', '1회 비용입니다', 'Windows PC 1대', '세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정합니다', '지금은 결제 없이 상담만 받습니다']) assert.ok(shown.includes(said), said);
+  for (const said of ['49만 원', '1회 비용입니다', 'Windows PC 1대', '세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정합니다', '상담을 신청할 때는 결제하지 않습니다']) assert.ok(shown.includes(said), said);
   assert.ok(shown.includes('href="/privacy/#website-contact"'));
   assert.doesNotMatch(html, /href="[^"]*checkout\//, '결제로 바로 가는 길은 없다');
+});
+
+test('상담 신청은 2027년 1월 4일 0시부터 받고, 그날이 되면 시작일 안내가 저절로 걷힌다', () => {
+  const day = '2027-01-04T00:00:00+09:00', en = read('en/shift/index.html');
+  // 쪽에 든 짧은 스크립트만 시계를 바꿔 돌려 본다
+  const run = (page, at) => {
+    const form = { hidden: false }, notes = [...page.matchAll(/<(\w+) (?:class="([^"]*)" )?data-until="([^"]+)"/g)].map(([, , kind, until]) => ({ kind, until, gone: false, remove() { this.gone = true; } }));
+    const document = { querySelector: (s) => (s === '.q-ask-in' ? form : notes.find((n) => n.kind === s.slice(1))), querySelectorAll: (s) => (s === '[data-until]' ? notes : []) };
+    class Clock extends Date { static now() { return Date.parse(at); } }
+    for (const [, code] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) if (code.includes('2027-01-04')) runInNewContext(code, { document, Date: Clock });
+    return { closed: form.hidden, left: notes.filter((n) => !n.gone).length, days: [...new Set(notes.map((n) => n.until))] };
+  };
+  assert.deepEqual(run(html, '2027-01-03T23:59:59+09:00'), { closed: true, left: 2, days: [day] });
+  assert.deepEqual(run(html, day), { closed: false, left: 0, days: [day] });
+  assert.deepEqual(run(en, '2027-01-03T23:59:59+09:00'), { closed: false, left: 1, days: [day] });
+  assert.deepEqual(run(en, day), { closed: false, left: 0, days: [day] });
+  // 시작일은 걷히는 자리에만 적는다
+  assert.match(area('solio-consult'), /<div class="q-soon" data-until="[^"]+">[\s\S]*상담 신청은 2027년[\s\S]*1월 4일 월요일부터[\s\S]*href="#solio-trial"/);
+  assert.match(ask('other-work'), /<span data-until="[^"]+">[^<]*1월 4일 월요일부터[^<]*<\/span>/);
+  assert.equal(count(html, '1월 4일'), 2);
+  assert.match(en, /<p class="soon" data-until="[^"]+"[^>]*>.*January 4, 2027.*<\/p>/);
+  assert.equal(count(en, 'January 4'), 1);
+  for (const page of [html, en]) assert.doesNotMatch(page, /현재는 상담만|지금은 결제 없이|currently take inquiries/);
 });
 
 test('주문 업무가 아닌 세 업무는 자주 묻는 질문에서 메일이나 문의 양식으로 이어진다', () => {
@@ -70,7 +94,7 @@ test('주문 업무가 아닌 세 업무는 자주 묻는 질문에서 메일이
     for (const term of ['개인정보', '원본', '계정']) assert.ok(body.includes(term), term);
   }
   assert.match(work, /class="sc-alt"[\s\S]*?href="https:\/\/docs\.google\.com\/forms\/d\/e\/[^"]+\/viewform"/);
-  assert.match(work, /일회성 구축은 월 구독과 별개입니다[\s\S]*현재는 상담만 받습니다/);
+  assert.match(work, /일회성 구축은 월 구독과 별개입니다[\s\S]*이 메일 상담도 2027년 1월 4일 월요일부터 시작합니다/);
   assert.doesNotMatch(work, /<(?:form|script|iframe|input)\b/i);
 });
 

@@ -13,6 +13,7 @@ if (!PAGE || !OUT) { console.error('쓰기: node solio-my-shop-check.cjs <지은
 fs.mkdirSync(OUT, { recursive: true });
 const SITE = path.join(__dirname, 'public'), DRAFT = path.join(__dirname, '../../docs/디자인/synk.im_세페이지_20261222/시안'), VISIT = process.env.SYNK_VISIT_ASSET;
 const ORIGIN = 'https://synk.im', HOME = '/shift/solio/', RECORD = 'entry.1246660192', BODY = 'entry.1372278933';
+const BEFORE = '2027-01-03T23:50:00+09:00', AFTER = '2027-01-05T10:00:00+09:00'; // 상담 신청은 2027-01-04 0시부터 받는다
 const TYPE = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
 const good = [], bad = [];
 const ok = (name, yes, seen) => { (yes ? good : bad).push(name); if (!yes) console.log('깨짐', name, typeof seen === 'string' ? seen : JSON.stringify(seen)); };
@@ -22,13 +23,14 @@ const file = (p) => {
 };
 
 let browser;
-const open = async (width, height, { url = HOME, fail = false, clip = true, touch = width < 600, count = false, plain = false, mac = false } = {}) => {
+const open = async (width, height, { url = HOME, fail = false, clip = true, touch = width < 600, count = false, plain = false, mac = false, at = AFTER } = {}) => {
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, reducedMotion: 'reduce', serviceWorkers: 'block', ...(count ? { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36' } : {}) });
   await ctx.addInitScript(([works, counted, apple]) => {
     if (apple) { Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }); Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 }); }
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => (works ? Promise.resolve() : Promise.reject(new Error('막힘'))) } });
     if (counted) Object.defineProperty(navigator, 'webdriver', { get: () => false });
   }, [clip, count, mac]);
+  await ctx.addInitScript((gap) => { const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + gap); } static now() { return D.now() + gap; } }; }, Date.parse(at) - Date.now());
   const p = await ctx.newPage(); Object.assign(p, { errs: [], sent: [], acts: [], fail });
   p.on('pageerror', (e) => p.errs.push(String(e).slice(0, 200)));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) p.errs.push(m.text().slice(0, 200)); });
@@ -76,6 +78,19 @@ const walks = [async () => {
   ok('가장 긴 글도 앱의 한도 안에서 읽힌다', !!(await read(p)) && h.length <= 2048, h.length);
   await fill(p, 'option', ''); q = await read(p); ok('옵션을 지우면 추가금 없이 싣는다', q?.option === '' && q.extra === 0, q);
   await p.end('견적');
+}, async () => {
+  // 상담을 받기 전: 폼 대신 시작일이 보이고, 체험과 앱으로 이어진다
+  const p = await open(1440, 900, { at: BEFORE });
+  await p.click('#my-shop a[href="#solio-consult"] >> visible=true'); await p.waitForTimeout(400);
+  const seen = await p.evaluate(() => { const s = document.getElementById('solio-consult'); return { top: Math.round(s.getBoundingClientRect().top), form: !!document.querySelector('.q-ask-in').getClientRects().length, text: document.querySelector('.q-soon').innerText.replace(/\s+/g, ' ') }; });
+  ok('1월 4일 전에는 상담 칸이 시작일을 보인다', Math.abs(seen.top) < 3 && !seen.form && seen.text.includes('상담 신청은 2027년 1월 4일 월요일부터 받습니다.'), seen);
+  await p.click('.q-soon a[href="#solio-trial"]'); await p.waitForTimeout(400);
+  const to = await p.evaluate(() => Math.round(document.getElementById('solio-trial').getBoundingClientRect().top)); ok('무료 웹 체험으로 바로 간다', Math.abs(to) < 90, to);
+  await p.click('#other-work > summary'); ok('메일 상담의 시작일도 보인다', await p.isVisible('#other-work [data-until]'));
+  await p.end('상담을 받기 전');
+  const q2 = await open(1440, 900, { at: '2027-01-04T00:00:00+09:00' });
+  const now = await q2.evaluate(() => ({ form: !!document.querySelector('.q-ask-in').getClientRects().length, left: document.querySelectorAll('[data-until]').length, said: document.body.innerText.includes('1월 4일') }));
+  ok('그날 0시부터는 폼이 열리고 안내가 걷힌다', now.form && !now.left && !now.said, now); await q2.end('상담을 받는 날');
 }, async () => {
   const p = await open(1440, 900, { url: `${HOME}?from=book#solio-quote` });
   const top = await p.evaluate(() => Math.round(document.getElementById('my-shop').getBoundingClientRect().top));
@@ -190,12 +205,12 @@ const measure = (id) => {
   box.forEach(([E, A], i) => box.slice(i + 1).forEach(([F, B]) => { if (!E.contains(F) && !F.contains(E) && Math.min(A.right, B.right) - Math.max(A.left, B.left) > 2 && Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top) > 4) hit.push(`${E.textContent.trim().slice(0, 12)}×${F.textContent.trim().slice(0, 12)}`); }));
   return { wide: document.documentElement.scrollWidth - W, over, hit };
 };
-const sizes = [[1920, 1080], [1440, 900], [1024, 768], [1180, 820, true], [820, 1180, true], [844, 390, true], [390, 844, true], [360, 640, true], [320, 568, true]].map(([w, h, touch]) => async () => {
-  const p = await open(w, h, { touch: !!touch });
+const sizes = [[1920, 1080], [1440, 900], [1024, 768], [1180, 820, true], [820, 1180, true], [844, 390, true], [390, 844, true], [360, 640, true], [320, 568, true]].flatMap((x) => [[...x.slice(0, 2), !!x[2], AFTER, ''], [...x.slice(0, 2), !!x[2], BEFORE, '_시작전']]).map(([w, h, touch, at, tag]) => async () => {
+  const p = await open(w, h, { touch, at });
   for (const [id, name] of [['my-shop', '값'], ['solio-consult', '맡기기']]) {
     await p.evaluate((i) => { document.querySelector('.q-with').hidden = false; document.getElementById(i).scrollIntoView(); }, id); await p.waitForTimeout(400);
-    const m = await p.evaluate(measure, id); await p.locator(`#${id}`).screenshot({ path: `${OUT}/${name}_${w}x${h}.png` });
-    ok(`${name} ${w}×${h}: 넘침과 겹침 없음`, m.wide <= 0 && !m.over.length && !m.hit.length, m);
+    const m = await p.evaluate(measure, id); await p.locator(`#${id}`).screenshot({ path: `${OUT}/${name}_${w}x${h}${tag}.png` });
+    ok(`${name} ${w}×${h}${tag}: 넘침과 겹침 없음`, m.wide <= 0 && !m.over.length && !m.hit.length, m);
   }
   await p.end(`${w}×${h}`);
 });
