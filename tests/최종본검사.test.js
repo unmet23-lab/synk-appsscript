@@ -2650,7 +2650,7 @@ test('올리기 전 검사에서 실제 말넘김이 확인할 것으로 보이�
   if (VAD있음) {
     assert.equal(history.결과, '확인');
     assert.deepEqual(hits.map((h) => h.등급), ['확인']);
-    assert.ok(report.확인할것.some((s) => s.includes('점검표 10') && s.includes('컷 경계')), JSON.stringify(report));
+    assert.ok(report.확인할것.some((s) => s.includes('보고 들을 자리') && s.includes('말이 끝나기 전에 컷이 넘어감(')), JSON.stringify(report));
     const cache = path.join(dir, '게시', '최종본검사.json');
     const modified = fs.statSync(cache).mtimeMs;
     const measured = () => JSON.parse(fs.readFileSync(cache, 'utf8'))['speech.mp4'].잰때;
@@ -2674,7 +2674,7 @@ test('올리기 전 검사에서 실제 말넘김이 확인할 것으로 보이�
   assert.equal(mocked.결과, '확인', JSON.stringify(mocked));
   assert.deepEqual(mockedHits.map((h) => h.등급), ['확인']);
   const shown = JSON.parse(fs.readFileSync(path.join(dir, '게시', '준비.json'), 'utf8')).검사;
-  assert.ok(shown.확인할것.some((s) => s.includes('점검표 10') && s.includes('1.00초 컷 경계')), JSON.stringify(shown));
+  assert.ok(shown.확인할것.some((s) => s.includes('보고 들을 자리') && s.includes('말이 끝나기 전에 컷이 넘어감(1.00초)')), JSON.stringify(shown));
   const observation = '말입력-' + createHash('sha256').update(JSON.stringify(path.resolve(video))).digest('hex') + '.json';
   assert.equal(fs.existsSync(path.join(__dirname, '..', '.tmp', '최종본검사캐시', observation)), false, '이 시험은 저장소 .tmp/최종본검사캐시에 관측 파일을 남기지 않는다');
 });

@@ -1,0 +1,1425 @@
+{
+ "판본": 2,
+ "편": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님",
+ "컷표": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\컷표.json",
+ "꾸러미": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미",
+ "컨셉": "감동",
+ "편날짜": "20261225",
+ "컷표작성원천": [
+  "claude"
+ ],
+ "명시작성자있음": true,
+ "때": "2026-12-25T17:21:07+09:00",
+ "작성자": "claude",
+ "작성자들": [
+  "claude"
+ ],
+ "흠표": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\제작양식\\영상양식\\지시문_흠표.md",
+ "흠": {
+  "지1": "사람이 굳거나 카메라만 움직인다(26)",
+  "지2": "둘레 무리가 굳는다(26)",
+  "지3": "주문한 동작을 안 하거나 늦게 한다",
+  "지4": "컷 사이에 자세 · 손 · 시선이 순간이동한다(41)",
+  "지5": "끝 그림과 영상 끝이 안 맞아 손 · 물건이 한 장 만에 사라진다",
+  "지6": "화면 밖이어야 할 얼굴 · 몸이 들어오거나 카메라가 정한 틀을 벗어난다",
+  "지7": "새 사람이 생기거나 배경 사람의 생김새 · 가는 쪽이 바뀐다",
+  "지8": "소품의 생김새 · 색 · 차림이 바뀐다(41)",
+  "지9": "손짓 · 몸짓이 다른 뜻으로 읽힌다(29)",
+  "지10": "좌우가 반대로 되거나 팔이 늘어난다(43)",
+  "지11": "빛 · 시간대 · 장소가 바뀐다(51 · 12)",
+  "지12": "물리가 가짜다(17 · 35 · 37 · 38)",
+  "지13": "글자가 생긴다(G01)",
+  "지14": "모델이 해내기 어려운 판",
+  "지15": "두 사람이 말하는 판에서 말하지 않는 사람의 입이 움직이거나 대사 주인이 바뀐다(11-25 검수에서)",
+  "지16": "한 지시문 안에서 줄끼리 부딪친다(11-25 검수에서)",
+  "지17": "컷표에 적은 카메라 기법이 판에서 나오지 않는다 — 다른 움직임, 순서가 뒤바뀐 두 샷, 사람의 동작을 카메라 움직임으로 쓴 문장(11-25 카메라 기법)",
+  "지18": "시작 그림을 다시 구운 뒤 CAMERA의 구도 묘사가 그림과 다르다 — 글은 뒤에서 본 구도를 말하고 그림은 옆이다(11-25 검수에서)",
+  "지19": "여럿이 나오는 판에서 한 사람의 묘사가 다른 사람에게 옮겨 간다(11-26 검수에서)",
+  "지20": "컷 사이에 얼굴 방향 · 들고 있는 물건의 자리가 뒤집혀 보인다(11-26 관문에서)",
+  "지21": "얼굴 클로즈업에서 짧은 사이에 여러 번 깜빡인다 — 카메라가 움직이는 판은 편집으로 장을 빼면 배경이 튄다(11-27 관문에서)",
+  "지22": "「slow motion」 같은 느린 화면 낱말이 사람을 굳힌다(11-25 시험에서)",
+  "지23": "카메라가 도는 판에서 뒤에 앉은 사람이 다시 나타나거나 흐린 자국이 남는다(11-26 관문에서)",
+  "지24": "대사가 적은 초보다 늦게 끝나 다음 박자나 그 끝에 묶인 일(답 받기, 컷 자리)을 먹는다(12-05 검수에서)",
+  "지25": "대안 판(C2b)이 일부러 컷 줄과 다른 박자를 쓰는데, 검수가 읽는 컷 줄에는 그 차이가 없다(12-05 검수에서)",
+  "지26": "적은 깜빡임이 0.4~1초 감은 눈으로 늘어난다. 처음에는 한 인물에게서만 봤는데, 그 박자를 옮겨 받은 다른 두 인물의 깜빡임도 똑같이 늘었다. 같은 그림과 같은 화질이면 저절로 깜빡이는 때가 판마다 같아서, 적은 깜빡임이 그 앞뒤의 저절로 하는 깜빡임과 이어진다(12-06 받은 판 실측)"
+ },
+ "판": [
+  {
+   "id": "C1",
+   "컷들": [
+    "C1"
+   ],
+   "지시문파일": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미\\001_C1\\지시문.txt",
+   "지문": "08bc94c270430616",
+   "지시문": "@이미지 1 is the exact first frame of this video. @이미지 2 is the exact last frame.\nONE SINGLE CONTINUOUS SHOT, 4 seconds, from inside a closed shop, looking out through its window.\nWHAT: the ginger-and-white cat outside the glass, the bare wooden window ledge, the dark wooden window frame and the small brass lamp, exactly as in the first frame. The cat of the first frame and the cat of the last frame are one and the same cat.\nACTION: In the first frame the cat is low behind the lower window frame at the right side of the picture: only its ears, forehead and eyes show above the wood, and they stay at that height until about 1.4 s. At about 0.4 s both ears prick forward and its eyes go to the bare middle of the window ledge. At about 1.4 s it gets up in one continuous movement on its hind legs outside the glass, head, shoulders and one white front paw rising together, and at about 2.3 s the pink pads meet the outer side of the pane, just to the left of its muzzle in the frame, the tips of the toes level with its pink nose and below both eyes. The pads stay on the glass to the last frame while the cat breathes softly and looks slightly down at the bare middle of the window ledge.\nCAMERA: Locked-off camera inside the shop, a little above the window ledge, in a symmetrical frontal composition: the two dark wooden uprights frame the pane equally on either side of the vertical centreline, the ledge crosses the lower third and the brass lamp hangs at the upper left, all in the same places from the first frame to the last. The camera stays locked and never pulls back or tilts. No zoom, no push in, no pan.\nLOOK: Night. The ceiling lights of the shop are off and only the one small brass lamp at the upper left of the frame, inside the shop, stays lit: it throws a warm amber pool on the window ledge and on whoever comes close to the glass; the rest of the interior is dark and the alley outside is deep blue. Keep the cinematic film grade of the first frame: deep blacks, smooth contrast, restrained colour, subtle grain. The light and colour stay exactly like this to the last frame. No new people, no new text.\nPHYSICS: The pane of glass is solid: the cat is outside it the whole time, and only its pads touch the outer side. The window frame, the window ledge and the brass lamp stay exactly where they are. The ledge is bare from the first frame to the last: nothing stands on it. Indoors: the air is clear, nothing falls or drifts anywhere, in the shop or out in the alley.\nSOUND: No sound.\n",
+   "그림지문": {
+    "C1\t0\t시작그림\t0\t정지/C1.png": "3f20cc4b989de05462779928ee9a6454ec3baba3",
+    "C1\t0\t끝그림\t0\t정지/C1_끝.png": "f7c789843b13e431ba1530272e803999beeeff98"
+   },
+   "길이": 4,
+   "소리": "끔",
+   "인물": [],
+   "인물표": {},
+   "장면표": {
+    "창가밤": {
+     "장소": "Inside a tiny closed neighbourhood shop, looking out through its front window: a narrow oiled-wood window ledge runs across the bottom of the frame, a plain dark wooden window frame stands at both edges; outside the clean glass is a quiet narrow alley with a thin layer of snow on the ground and one street lamp far away in soft blur.",
+     "빛": "Night. The ceiling lights of the shop are off and only the one small brass lamp at the upper left of the frame, inside the shop, stays lit: it throws a warm amber pool on the window ledge and on whoever comes close to the glass; the rest of the interior is dark and the alley outside is deep blue.",
+     "빛이름": [
+      "Practical light",
+      "Low key"
+     ],
+     "시간대": "밤",
+     "실내": true,
+     "기준그림": "정지/C1.png",
+     "빛메모": "C1의 첫 1.5초만 가게 천장 불까지 켜져 창틀과 창턱이 더 밝다. 이 밝기는 편집에서 얹고, 굽는 영상은 처음부터 천장 불이 꺼진 상태로 굽는다"
+    }
+   },
+   "소품표": {
+    "물건": {
+     "종류": "소품",
+     "낱말": [
+      "window ledge"
+     ],
+     "색": "oiled wood",
+     "생김새": "The window ledge is completely bare: nothing stands on it.",
+     "기준그림": "ref/물건_정면.png",
+     "메모": "물건은 사진을 받은 뒤 편집에서 얹는다. 그래서 그림 지시문에는 물건 대신 창턱이 비었다는 문장이 들어간다. 크기, 빛 방향, 창턱에 닿는 그림자를 컷마다 같게 맞춘다"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "C1",
+     "in": 0.9,
+     "out": 3.4,
+     "장면": "창가밤",
+     "인물": [],
+     "실내": true,
+     "구도": "물건 한가운데 화면 높이의 절반 · 유리 너머 화면 오른쪽 아래에 고양이 눈",
+     "앵글": {
+      "크기": "클로즈",
+      "높이": "눈높이",
+      "방향": "정면",
+      "렌즈": 50,
+      "기법": [
+       "대칭 정면",
+       "고정"
+      ],
+      "까닭": "물건이 맨 앞에 있어 라벨이 끝까지 읽힌다"
+     },
+     "카메라": "굽는 영상은 고정이다. 편집에서 0~2.5s 5% 다가간다",
+     "소품": {
+      "물건": "제자리에 서 있음",
+      "잔": "화면밖"
+     },
+     "소리": "0초 사장님 혼잣말, 1.5초 스위치 「딸깍」, 1.7초 오른쪽에서 문 종 「딸랑」과 문 닫히는 소리, 밤 골목의 고요",
+     "line": "(사장님) 오늘 장사 끝",
+     "시작그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C1.png",
+      "있음": true,
+      "지문": "3f20cc4b989de05462779928ee9a6454ec3baba3"
+     },
+     "끝그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C1_끝.png",
+      "있음": true,
+      "지문": "f7c789843b13e431ba1530272e803999beeeff98"
+     }
+    }
+   ],
+   "앞컷": null,
+   "뒤컷": {
+    "cut": "C2",
+    "in": 1.3,
+    "out": 3.0,
+    "장면": "창가밤",
+    "인물": [
+     "윤슬"
+    ],
+    "실내": true,
+    "구도": "유리에 눌린 발바닥과 그 위의 눈 · 화면 왼쪽 끝에 물건 옆선",
+    "앵글": {
+     "크기": "극접",
+     "높이": "눈높이",
+     "방향": "옆",
+     "렌즈": 85,
+     "기법": [
+      "매크로",
+      "고정"
+     ],
+     "까닭": "갖고 싶은 마음을 눈 하나로 보인다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~1.7s 5% 물러난다",
+    "연기": [
+     {
+      "t": 0.2,
+      "무엇": "유리 밖 화면 왼쪽에서 윤슬이 고양이 곁으로 걸어온다. 흐린 크림색 코트 앞섶과 회색 목도리 끝만 보이고 얼굴은 화면 위로 잘려 나오지 않는다"
+     },
+     {
+      "t": 1.9,
+      "무엇": "고양이 바로 뒤에서 허리를 숙이기 시작해 코트 앞섶이 유리 쪽으로 더 가까워진다. 고양이가 그쪽으로 주둥이를 돌려 올려다본다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "둘레": [
+     {
+      "t": 1.0,
+      "누가": "맨 앞 고양이",
+      "무엇": "앞발을 손가락 두 마디쯤 뗐다가 유리에 「톡」 다시 댄다"
+     },
+     {
+      "t": 1.9,
+      "누가": "맨 앞 고양이",
+      "무엇": "주둥이를 화면 왼쪽으로 돌려 올려다보고, 대고 있던 발이 유리를 타고 눈높이까지 조금 미끄러져 오른다"
+     }
+    ],
+    "넘어옴": "솟아오르던 앞발이 유리에 닿고, 그 발바닥으로 바짝 다가간다. 전구 빛이 그 발과 눈에 그대로 든다",
+    "소리": "컷 0초 유리에 「톡」, 컷 0.5초 「톡」, 컷 0.8초부터 눈 밟는 발소리가 다가온다",
+    "line": "유리에 톡 닿는 발바닥",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C2.png",
+     "있음": true,
+     "지문": "068fc814bea437e4068383c8779f19949e17355c"
+    },
+    "끝그림": null
+   },
+   "기계": []
+  },
+  {
+   "id": "C2",
+   "컷들": [
+    "C2"
+   ],
+   "지시문파일": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미\\002_C2\\지시문.txt",
+   "지문": "af41906a0a5e9f98",
+   "지시문": "@이미지 1 is the exact first frame of this video.\nONE SINGLE CONTINUOUS SHOT, 4 seconds, a macro close-up from inside a closed shop, looking out through its window.\nWHAT: the ginger-and-white cat behind the glass with one front paw already pressed flat on the pane, the dark wooden window frame and the small brass lamp, exactly as in the first frame.\nWHO: a young woman in a wide-collared cream wool coat and a soft grey scarf, outside in the dark alley. Only the blurred front of her coat and the hanging end of her scarf are ever seen; the top edge of the frame cuts her off below the collar and her face never enters the frame.\nACTION: In the first frame the tips of the raised toes are level with the cat's pink nose and the pink pads are below it, already pressed flat against the glass. From about 0.2 s the young woman walks up outside from the left edge of the frame toward the cat, a soft cream shape far out of focus, until she is right behind the cat at the left. At about 1.0 s the cat draws the paw two centimetres off the glass and taps it straight back once, the pads flattening against the pane, and the paw stays on the glass. At about 1.9 s the young woman bends toward the glass, the blurred cream coat and the end of the grey scarf coming lower and closer while her face stays above the top edge of the frame; at the same moment the cat turns its muzzle toward her, toward the left edge of the frame, and looks up at her, and the same paw slides up the pane until the centre of the pads is near the height of its eyes. The cat's eyes stay open until about 3.6 s, when it blinks once, quickly.\nCAMERA: Locked-off macro close-up inside the shop, from a slight side angle at the height of the cat's eyes: both eyes are visible, the paw is at the lower left and the pink nose right of the centre, all sharp. The window frame at the left edge and at the bottom and the brass lamp at the upper left keep their places in the picture from the first frame to the last. The camera stays locked at this angle and never pulls back or tilts. No zoom, no pan, no change of focus.\nLOOK: Night. The ceiling lights of the shop are off and only the one small brass lamp at the upper left of the frame, inside the shop, stays lit: it throws a warm amber pool on the window ledge and on whoever comes close to the glass; the rest of the interior is dark and the alley outside is deep blue. Keep the cinematic film grade of the first frame: deep blacks, smooth contrast, restrained colour, subtle grain. The light and colour stay exactly like this to the last frame. No new people beyond the young woman in the cream coat, no new text.\nPHYSICS: The pane of glass is solid: the cat and the young woman are outside it, and within the frame only the cat's pads touch its outer side. The small misty mark on the glass above the paw is a mark on the pane: it stays where it is and never drifts. The window frame and the brass lamp stay exactly where they are, and the strip of window ledge at the bottom is bare from the first frame to the last. Indoors: the air is clear, nothing falls or drifts anywhere, in the shop or out in the alley.\nSOUND: No sound.\n",
+   "그림지문": {
+    "C2\t0\t시작그림\t0\t정지/C2.png": "068fc814bea437e4068383c8779f19949e17355c"
+   },
+   "길이": 4,
+   "소리": "끔",
+   "인물": [
+    "윤슬"
+   ],
+   "인물표": {
+    "윤슬": {
+     "묘사": "She is 22 years old - a mature adult Korean woman, not a teenager. Chin-length straight jet-black bob with wispy see-through bangs; narrow long eyes; clear fair skin with real texture: visible pores, fine vellus hair, unretouched.",
+     "옷": "A cream wool coat with a wide collar and a soft grey wool scarf wrapped once around her neck, no headphones.",
+     "점": "Moles: only those visible in Image 1, exactly as in Image 1.",
+     "기준그림": "ref/인물_윤슬.jpg",
+     "설정": {
+      "믿음": "퇴근길에는 아무것도 안 사기로 했다",
+      "버릇": "마음에 드는 것 앞에서 숨을 참는다",
+      "바라는것": "저게 뭔지 가까이서 보는 것",
+      "두려운것": "이미 문을 닫은 것",
+      "이편에서": "어젯밤 창밖에서 구경만 하고 갔다가 아침에 맨 먼저 다시 온 손님",
+      "반복장치": "유리에 대는 발과 손(C1, C2 고양이, C3 윤슬) → 아침 창에 남은 손자국 하나와 발자국들(C4) → 창을 닦자 다시 온 그 손님이 손을 들어 어젯밤 손자국에 맞춘다(C5b) → 그 손이 가게 안에서 김 오르는 잔을 쥔다(C6)"
+     }
+    }
+   },
+   "장면표": {
+    "창가밤": {
+     "장소": "Inside a tiny closed neighbourhood shop, looking out through its front window: a narrow oiled-wood window ledge runs across the bottom of the frame, a plain dark wooden window frame stands at both edges; outside the clean glass is a quiet narrow alley with a thin layer of snow on the ground and one street lamp far away in soft blur.",
+     "빛": "Night. The ceiling lights of the shop are off and only the one small brass lamp at the upper left of the frame, inside the shop, stays lit: it throws a warm amber pool on the window ledge and on whoever comes close to the glass; the rest of the interior is dark and the alley outside is deep blue.",
+     "빛이름": [
+      "Practical light",
+      "Low key"
+     ],
+     "시간대": "밤",
+     "실내": true,
+     "기준그림": "정지/C1.png",
+     "빛메모": "C1의 첫 1.5초만 가게 천장 불까지 켜져 창틀과 창턱이 더 밝다. 이 밝기는 편집에서 얹고, 굽는 영상은 처음부터 천장 불이 꺼진 상태로 굽는다"
+    }
+   },
+   "소품표": {
+    "물건": {
+     "종류": "소품",
+     "낱말": [
+      "window ledge"
+     ],
+     "색": "oiled wood",
+     "생김새": "The window ledge is completely bare: nothing stands on it.",
+     "기준그림": "ref/물건_정면.png",
+     "메모": "물건은 사진을 받은 뒤 편집에서 얹는다. 그래서 그림 지시문에는 물건 대신 창턱이 비었다는 문장이 들어간다. 크기, 빛 방향, 창턱에 닿는 그림자를 컷마다 같게 맞춘다"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "C2",
+     "in": 1.3,
+     "out": 3.0,
+     "장면": "창가밤",
+     "인물": [
+      "윤슬"
+     ],
+     "실내": true,
+     "구도": "유리에 눌린 발바닥과 그 위의 눈 · 화면 왼쪽 끝에 물건 옆선",
+     "앵글": {
+      "크기": "극접",
+      "높이": "눈높이",
+      "방향": "옆",
+      "렌즈": 85,
+      "기법": [
+       "매크로",
+       "고정"
+      ],
+      "까닭": "갖고 싶은 마음을 눈 하나로 보인다"
+     },
+     "카메라": "굽는 영상은 고정이다. 편집에서 0~1.7s 5% 물러난다",
+     "연기": [
+      {
+       "t": 0.2,
+       "무엇": "유리 밖 화면 왼쪽에서 윤슬이 고양이 곁으로 걸어온다. 흐린 크림색 코트 앞섶과 회색 목도리 끝만 보이고 얼굴은 화면 위로 잘려 나오지 않는다"
+      },
+      {
+       "t": 1.9,
+       "무엇": "고양이 바로 뒤에서 허리를 숙이기 시작해 코트 앞섶이 유리 쪽으로 더 가까워진다. 고양이가 그쪽으로 주둥이를 돌려 올려다본다"
+      }
+     ],
+     "소품": {
+      "물건": "제자리에 서 있음",
+      "잔": "화면밖"
+     },
+     "둘레": [
+      {
+       "t": 1.0,
+       "누가": "맨 앞 고양이",
+       "무엇": "앞발을 손가락 두 마디쯤 뗐다가 유리에 「톡」 다시 댄다"
+      },
+      {
+       "t": 1.9,
+       "누가": "맨 앞 고양이",
+       "무엇": "주둥이를 화면 왼쪽으로 돌려 올려다보고, 대고 있던 발이 유리를 타고 눈높이까지 조금 미끄러져 오른다"
+      }
+     ],
+     "넘어옴": "솟아오르던 앞발이 유리에 닿고, 그 발바닥으로 바짝 다가간다. 전구 빛이 그 발과 눈에 그대로 든다",
+     "소리": "컷 0초 유리에 「톡」, 컷 0.5초 「톡」, 컷 0.8초부터 눈 밟는 발소리가 다가온다",
+     "line": "유리에 톡 닿는 발바닥",
+     "시작그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C2.png",
+      "있음": true,
+      "지문": "068fc814bea437e4068383c8779f19949e17355c"
+     },
+     "끝그림": null
+    }
+   ],
+   "앞컷": {
+    "cut": "C1",
+    "in": 0.9,
+    "out": 3.4,
+    "장면": "창가밤",
+    "인물": [],
+    "실내": true,
+    "구도": "물건 한가운데 화면 높이의 절반 · 유리 너머 화면 오른쪽 아래에 고양이 눈",
+    "앵글": {
+     "크기": "클로즈",
+     "높이": "눈높이",
+     "방향": "정면",
+     "렌즈": 50,
+     "기법": [
+      "대칭 정면",
+      "고정"
+     ],
+     "까닭": "물건이 맨 앞에 있어 라벨이 끝까지 읽힌다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~2.5s 5% 다가간다",
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "소리": "0초 사장님 혼잣말, 1.5초 스위치 「딸깍」, 1.7초 오른쪽에서 문 종 「딸랑」과 문 닫히는 소리, 밤 골목의 고요",
+    "line": "(사장님) 오늘 장사 끝",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C1.png",
+     "있음": true,
+     "지문": "3f20cc4b989de05462779928ee9a6454ec3baba3"
+    },
+    "끝그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C1_끝.png",
+     "있음": true,
+     "지문": "f7c789843b13e431ba1530272e803999beeeff98"
+    }
+   },
+   "뒤컷": {
+    "cut": "C3",
+    "in": 1.1,
+    "out": 3.6,
+    "장면": "창가밤",
+    "인물": [
+     "윤슬"
+    ],
+    "실내": true,
+    "구도": "물건 어깨 너머로 창에 바짝 다가온 윤슬의 얼굴이 화면 폭의 5분의 2, 그 오른쪽에 고양이. 유리에 짚은 손은 화면 왼쪽",
+    "앵글": {
+     "크기": "클로즈",
+     "높이": "로우",
+     "방향": "물건 너머",
+     "렌즈": 50,
+     "기법": [
+      "틀 안의 틀",
+      "고정"
+     ],
+     "까닭": "물건이 올려다본 손님의 얼굴이다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~2.5s 5% 다가간다",
+    "연기": [
+     {
+      "t": 0.2,
+      "무엇": "이미 허리를 숙이고 손바닥을 유리에 댄 채, 물건을 보던 눈이 조금 커진다"
+     },
+     {
+      "t": 1.1,
+      "무엇": "턱을 조금 돌려 고양이를 곁눈으로 보며 「너도 이거 보러 왔어?」라고 작게 한숨에 말한다. 말하는 동안 고양이는 입을 다물고 듣는다"
+     },
+     {
+      "t": 2.6,
+      "무엇": "끝 모습. 말이 끝나자마자 고양이가 입을 한 번 벌려 짧게 대답하고, 윤슬의 입꼬리가 오르며 눈이 다시 물건으로 돌아온다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "넘어옴": "골목에서 다가오던 크림색 코트의 주인이 고양이 곁에 멈춰 같은 물건을 들여다본다",
+    "감정자리": "윤슬 — 저게 뭘까 하는 반가움",
+    "소리": "컷 0초에 발소리가 멈추고 코트 스치는 소리, 컷 0.4초 대사(유리 너머라 조금 먹먹하다), 말이 끝나자마자 고양이가 「야옹」 하고 대답한다",
+    "line": "너도 이거 보러 왔어?",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C3.png",
+     "있음": true,
+     "지문": "202bd5919d98722c4e3d67d39face3a1053b6f1d"
+    },
+    "끝그림": null
+   },
+   "기계": [
+    [
+     "걸림",
+     "(둘레) 둘레에 무리가 있는 컷인데 지시문에 AROUND 줄이 없다(26 · T31) — 컷표 「둘레」 박자 표를 옮겨 「AROUND: the … keep moving from the first frame to the last, never in unison: at about 0.3 s the front row …; at about 0.8 s the back row …」처럼 무리마다 다른 몸짓과 초를 적는다(지시문 틀 4)"
+    ]
+   ]
+  },
+  {
+   "id": "C3",
+   "컷들": [
+    "C3"
+   ],
+   "지시문파일": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미\\003_C3\\지시문.txt",
+   "지문": "49cc76e74dddbeb2",
+   "지시문": "@이미지 1 is the exact first frame of this video.\nONE SINGLE CONTINUOUS SHOT, 5 seconds, from inside a closed shop, looking out through its window.\nWHO: the young woman, outside the glass, a little left of the centre of the frame, with the same face, hair, cream coat and grey scarf as in the first frame; the ginger-and-white cat, outside the glass at the right edge of the frame, exactly as in the first frame.\nACTION: She is already bent down close to the glass, her open palm flat on the pane at the left of the frame, breathing softly. At about 0.2 s her eyes, on the bare middle of the window ledge, open a little wider. At about 1.1 s she turns her chin a little toward the cat, toward the right edge of the frame, looks at it out of the corner of her eyes and says the one Korean line below to it, quietly, in one breath, about 6 syllables per second, finished by about 2.4 s, with small natural lip movement. The cat keeps its mouth closed and listens through her whole line. Right after her last syllable, at about 2.6 s, the cat opens and closes its mouth once for one short answer, and as it answers she closes her lips, the corners of her mouth lift, and her eyes return to the bare middle of the window ledge. She keeps the soft closed-mouth smile to the last frame while she breathes. She blinks only once, quickly, at about 4.6 s.\nDIALOGUE: \"너도 이거 보러 왔어?\" (1.1-2.4s)\nCAMERA: Locked-off camera inside the shop, low, just above the window ledge, looking slightly up at her, in a frame-within-a-frame composition: the dark wooden uprights and the lower rail make the inner frame around her and the cat, and her whole face stays inside it. The ledge across the lower third and the brass lamp at the upper left keep their places in the picture from the first frame to the last. The camera stays locked at this low angle and never pulls back or tilts. No zoom, no push in, no pan.\nLOOK: Night. The ceiling lights of the shop are off and only the one small brass lamp at the upper left of the frame, inside the shop, stays lit: it throws a warm amber pool on the window ledge and on whoever comes close to the glass; the rest of the interior is dark and the alley outside is deep blue. Keep the cinematic film grade of the first frame: deep blacks, smooth contrast, restrained colour, subtle grain. The light and colour stay exactly like this to the last frame. No new people, no new text.\nPHYSICS: The small brass lamp hangs inside the shop, between the camera and the glass, so it is always in front of her hair and her hair never covers it. The pane of glass is solid: her palm and the cat's paw rest on its outer side the whole time. The window frame, the window ledge and the brass lamp stay exactly where they are. The ledge is bare from the first frame to the last: nothing stands on it. Indoors: the air is clear, nothing falls or drifts anywhere, in the shop or out in the alley.\nSOUND: only her natural speaking voice saying this one Korean line, over quiet room tone, followed by one small short meow from the cat right after her last syllable. No music, no other voices, no other sound effects.\nVOICE: a 22-year-old Korean woman, soft and low in volume, warm and a little curious, natural everyday Korean.\n",
+   "그림지문": {
+    "C3\t0\t시작그림\t0\t정지/C3.png": "202bd5919d98722c4e3d67d39face3a1053b6f1d"
+   },
+   "길이": 5,
+   "소리": "켬",
+   "인물": [
+    "윤슬"
+   ],
+   "인물표": {
+    "윤슬": {
+     "묘사": "She is 22 years old - a mature adult Korean woman, not a teenager. Chin-length straight jet-black bob with wispy see-through bangs; narrow long eyes; clear fair skin with real texture: visible pores, fine vellus hair, unretouched.",
+     "옷": "A cream wool coat with a wide collar and a soft grey wool scarf wrapped once around her neck, no headphones.",
+     "점": "Moles: only those visible in Image 1, exactly as in Image 1.",
+     "기준그림": "ref/인물_윤슬.jpg",
+     "설정": {
+      "믿음": "퇴근길에는 아무것도 안 사기로 했다",
+      "버릇": "마음에 드는 것 앞에서 숨을 참는다",
+      "바라는것": "저게 뭔지 가까이서 보는 것",
+      "두려운것": "이미 문을 닫은 것",
+      "이편에서": "어젯밤 창밖에서 구경만 하고 갔다가 아침에 맨 먼저 다시 온 손님",
+      "반복장치": "유리에 대는 발과 손(C1, C2 고양이, C3 윤슬) → 아침 창에 남은 손자국 하나와 발자국들(C4) → 창을 닦자 다시 온 그 손님이 손을 들어 어젯밤 손자국에 맞춘다(C5b) → 그 손이 가게 안에서 김 오르는 잔을 쥔다(C6)"
+     }
+    }
+   },
+   "장면표": {
+    "창가밤": {
+     "장소": "Inside a tiny closed neighbourhood shop, looking out through its front window: a narrow oiled-wood window ledge runs across the bottom of the frame, a plain dark wooden window frame stands at both edges; outside the clean glass is a quiet narrow alley with a thin layer of snow on the ground and one street lamp far away in soft blur.",
+     "빛": "Night. The ceiling lights of the shop are off and only the one small brass lamp at the upper left of the frame, inside the shop, stays lit: it throws a warm amber pool on the window ledge and on whoever comes close to the glass; the rest of the interior is dark and the alley outside is deep blue.",
+     "빛이름": [
+      "Practical light",
+      "Low key"
+     ],
+     "시간대": "밤",
+     "실내": true,
+     "기준그림": "정지/C1.png",
+     "빛메모": "C1의 첫 1.5초만 가게 천장 불까지 켜져 창틀과 창턱이 더 밝다. 이 밝기는 편집에서 얹고, 굽는 영상은 처음부터 천장 불이 꺼진 상태로 굽는다"
+    }
+   },
+   "소품표": {
+    "물건": {
+     "종류": "소품",
+     "낱말": [
+      "window ledge"
+     ],
+     "색": "oiled wood",
+     "생김새": "The window ledge is completely bare: nothing stands on it.",
+     "기준그림": "ref/물건_정면.png",
+     "메모": "물건은 사진을 받은 뒤 편집에서 얹는다. 그래서 그림 지시문에는 물건 대신 창턱이 비었다는 문장이 들어간다. 크기, 빛 방향, 창턱에 닿는 그림자를 컷마다 같게 맞춘다"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "C3",
+     "in": 1.1,
+     "out": 3.6,
+     "장면": "창가밤",
+     "인물": [
+      "윤슬"
+     ],
+     "실내": true,
+     "구도": "물건 어깨 너머로 창에 바짝 다가온 윤슬의 얼굴이 화면 폭의 5분의 2, 그 오른쪽에 고양이. 유리에 짚은 손은 화면 왼쪽",
+     "앵글": {
+      "크기": "클로즈",
+      "높이": "로우",
+      "방향": "물건 너머",
+      "렌즈": 50,
+      "기법": [
+       "틀 안의 틀",
+       "고정"
+      ],
+      "까닭": "물건이 올려다본 손님의 얼굴이다"
+     },
+     "카메라": "굽는 영상은 고정이다. 편집에서 0~2.5s 5% 다가간다",
+     "연기": [
+      {
+       "t": 0.2,
+       "무엇": "이미 허리를 숙이고 손바닥을 유리에 댄 채, 물건을 보던 눈이 조금 커진다"
+      },
+      {
+       "t": 1.1,
+       "무엇": "턱을 조금 돌려 고양이를 곁눈으로 보며 「너도 이거 보러 왔어?」라고 작게 한숨에 말한다. 말하는 동안 고양이는 입을 다물고 듣는다"
+      },
+      {
+       "t": 2.6,
+       "무엇": "끝 모습. 말이 끝나자마자 고양이가 입을 한 번 벌려 짧게 대답하고, 윤슬의 입꼬리가 오르며 눈이 다시 물건으로 돌아온다"
+      }
+     ],
+     "소품": {
+      "물건": "제자리에 서 있음",
+      "잔": "화면밖"
+     },
+     "넘어옴": "골목에서 다가오던 크림색 코트의 주인이 고양이 곁에 멈춰 같은 물건을 들여다본다",
+     "감정자리": "윤슬 — 저게 뭘까 하는 반가움",
+     "소리": "컷 0초에 발소리가 멈추고 코트 스치는 소리, 컷 0.4초 대사(유리 너머라 조금 먹먹하다), 말이 끝나자마자 고양이가 「야옹」 하고 대답한다",
+     "line": "너도 이거 보러 왔어?",
+     "시작그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C3.png",
+      "있음": true,
+      "지문": "202bd5919d98722c4e3d67d39face3a1053b6f1d"
+     },
+     "끝그림": null
+    }
+   ],
+   "앞컷": {
+    "cut": "C2",
+    "in": 1.3,
+    "out": 3.0,
+    "장면": "창가밤",
+    "인물": [
+     "윤슬"
+    ],
+    "실내": true,
+    "구도": "유리에 눌린 발바닥과 그 위의 눈 · 화면 왼쪽 끝에 물건 옆선",
+    "앵글": {
+     "크기": "극접",
+     "높이": "눈높이",
+     "방향": "옆",
+     "렌즈": 85,
+     "기법": [
+      "매크로",
+      "고정"
+     ],
+     "까닭": "갖고 싶은 마음을 눈 하나로 보인다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~1.7s 5% 물러난다",
+    "연기": [
+     {
+      "t": 0.2,
+      "무엇": "유리 밖 화면 왼쪽에서 윤슬이 고양이 곁으로 걸어온다. 흐린 크림색 코트 앞섶과 회색 목도리 끝만 보이고 얼굴은 화면 위로 잘려 나오지 않는다"
+     },
+     {
+      "t": 1.9,
+      "무엇": "고양이 바로 뒤에서 허리를 숙이기 시작해 코트 앞섶이 유리 쪽으로 더 가까워진다. 고양이가 그쪽으로 주둥이를 돌려 올려다본다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "둘레": [
+     {
+      "t": 1.0,
+      "누가": "맨 앞 고양이",
+      "무엇": "앞발을 손가락 두 마디쯤 뗐다가 유리에 「톡」 다시 댄다"
+     },
+     {
+      "t": 1.9,
+      "누가": "맨 앞 고양이",
+      "무엇": "주둥이를 화면 왼쪽으로 돌려 올려다보고, 대고 있던 발이 유리를 타고 눈높이까지 조금 미끄러져 오른다"
+     }
+    ],
+    "넘어옴": "솟아오르던 앞발이 유리에 닿고, 그 발바닥으로 바짝 다가간다. 전구 빛이 그 발과 눈에 그대로 든다",
+    "소리": "컷 0초 유리에 「톡」, 컷 0.5초 「톡」, 컷 0.8초부터 눈 밟는 발소리가 다가온다",
+    "line": "유리에 톡 닿는 발바닥",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C2.png",
+     "있음": true,
+     "지문": "068fc814bea437e4068383c8779f19949e17355c"
+    },
+    "끝그림": null
+   },
+   "뒤컷": {
+    "cut": "C4",
+    "in": 1.1,
+    "out": 2.9,
+    "장면": "창가아침",
+    "인물": [
+     "사장님"
+    ],
+    "실내": true,
+    "구도": "뿌연 창 화면 왼쪽 가운데에 손자국 하나, 그 오른쪽 천 바로 아래에 고양이 발자국 두엇이 얼룩지며 비친다. 화면 오른쪽 끝에서 들어온 남색 소매의 손이 회색 천을 화면 오른쪽 위 유리에 가볍게 대고 있다 · 물건은 화면 왼쪽 아래",
+    "앵글": {
+     "크기": "허리 위",
+     "높이": "하이",
+     "방향": "비스듬히",
+     "렌즈": 35,
+     "기법": [
+      "얕은 심도",
+      "고정"
+     ],
+     "까닭": "어젯밤 그 손과 그 앞발의 자국이고, 사장님이 가게 안에서 닦는다는 것이 한눈에 읽혀야 한다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~2.0s 5% 다가간다",
+    "연기": [
+     {
+      "t": 0.2,
+      "무엇": "가게 안에서 들어온 사장님 손이 유리에 가볍게 댄 천을 한 번 고쳐 쥔다. 손가락이 천을 손바닥 쪽으로 더 모아 쥔다"
+     },
+     {
+      "t": 1.0,
+      "무엇": "손이 화면 왼쪽 손자국 쪽으로 조금 다가갔다가 멈칫한다. 이때 혼잣말한다"
+     },
+     {
+      "t": 1.8,
+      "무엇": "끝 모습. 손바닥으로 천을 유리에 꾹 누르고 화면 왼쪽으로 짧게 닦기 시작한다. 닦인 자리는 아직 천 아래에 가려져 있다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "넘어옴": "윤슬이 짚었던 자리와 고양이 앞발이 닿았던 자리가 아침 창에 그대로 비치고, 밤새 켜 둔 전구가 아직 켜져 있다",
+    "감정자리": "사장님 — 놀람과 반가움",
+    "소리": "새소리와 작은 음악, 컷 0초 가게 안 나무 바닥 발소리가 멈추고, 컷 0.1초 가게 안에서 사장님 혼잣말, 컷 1.3초 천이 유리에 눌리는 소리",
+    "line": "(사장님) 밤새 누가 다녀갔네?",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C4.png",
+     "있음": true,
+     "지문": "60d27c713cc5a4e283f8c0977bd4f43fbabc313d"
+    },
+    "끝그림": null
+   },
+   "기계": []
+  },
+  {
+   "id": "C4",
+   "컷들": [
+    "C4"
+   ],
+   "지시문파일": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미\\004_C4\\지시문.txt",
+   "지문": "5f40df7dfc5dae31",
+   "지시문": "@이미지 1 is the exact first frame of this video.\nONE SINGLE CONTINUOUS SHOT, 4 seconds, inside the shop, close to its misted window.\nWHO: the shop owner, inside the shop at the right edge of the frame, is only one forearm and one hand, with the dark navy sleeve, the cream cuff and the grey cloth exactly as in the first frame; his face, his body and his other hand never enter the frame.\nACTION: The grey cloth already rests lightly against the inner side of the glass at the upper right, under his spread fingers. At about 0.2 s the fingers gather a small fold of the cloth into the palm. At about 1.0 s the hand shifts a little toward the hand print, toward the left edge of the frame, then stops short and hesitates there, the fingertips tightening on the cloth. At about 1.8 s the palm presses the cloth firmly against the glass and begins one short stroke of about half a palm's width toward the left edge of the frame. It ends with the cloth still pressed on the pane in the upper right area, above the paw prints, ready to go on in the same direction.\nCAMERA: Locked-off camera inside the shop, an oblique high-angle view with shallow depth of field: the cloth, the hand print and the paw prints are sharp against the softly blurred alley. The hand print at the left, the paw prints below the cloth, the window frame and the ledge keep their places in the picture from the first frame to the last. The camera stays locked at this angle and never pulls back or tilts. No zoom, no push in, no pan, no change of focus.\nLOOK: Bright clear winter morning. Sun through the window from the upper right of the frame lights the glass and the window ledge; the small brass lamp at the upper left is still lit from last night, weak against the daylight. Keep the cinematic film grade of the first frame: deep blacks, smooth contrast, restrained colour, subtle grain. The light and colour stay exactly like this to the last frame. No new people, no new text.\nPHYSICS: The hand print near the left upright and the paw prints to its right, just below the cloth, are marks on the misted glass: they keep the same place, size and shape to the last frame, and the small water drops under them do not run. The short stroke clears only a narrow patch underneath the folded cloth, and the cloth still covers that patch at the end of the shot; all the mist that can be seen stays as white as in the first frame. Through the dense mist only indistinct soft patches of light and colour can be made out, with no readable face, body outline or animal. The window frame, the window ledge and the brass lamp stay exactly where they are. The ledge is bare from the first frame to the last: nothing stands on it. Indoors: the air is clear, nothing falls or drifts anywhere, in the shop or out in the alley.\nSOUND: No sound.\n",
+   "그림지문": {
+    "C4\t0\t시작그림\t0\t정지/C4.png": "60d27c713cc5a4e283f8c0977bd4f43fbabc313d"
+   },
+   "길이": 4,
+   "소리": "끔",
+   "인물": [
+    "사장님"
+   ],
+   "인물표": {
+    "사장님": {
+     "묘사": "The shop owner. He is 52 years old - a mature adult Korean man. He stands inside the shop just outside the right edge of the frame: only his forearm and his strong hand are ever seen, coming in from the right edge; his face is never shown. The hand has real skin texture: visible pores, fine vellus hair, unretouched.",
+     "옷": "A dark navy cable-knit sweater with a cream shirt cuff at the wrist.",
+     "기준그림": "정지/C4.png",
+     "설정": "단역. 가게 안 화면 오른쪽에서 들어오는 팔과 손, 목소리로만 나온다. 보는 사장님이 자기를 넣어 볼 수 있게 얼굴은 보이지 않는다",
+     "점": "Moles: none on the hand."
+    }
+   },
+   "장면표": {
+    "창가아침": {
+     "장소": "Inside the same tiny shop, looking out through the same front window: the same oiled-wood window ledge across the bottom of the frame, the same dark wooden window frame at both edges; a thin pale morning mist clouds the window glass until it is wiped away, and behind it lies the same narrow alley with a thin layer of snow.",
+     "빛": "Bright clear winter morning. Sun through the window from the upper right of the frame lights the glass and the window ledge; the small brass lamp at the upper left is still lit from last night, weak against the daylight.",
+     "빛이름": [
+      "Window light"
+     ],
+     "시간대": "아침",
+     "실내": true,
+     "기준그림": "정지/C4.png",
+     "빛메모": "해는 창밖에서 들어 라벨 앞면은 그늘이다. C6 1.1초에 사장님이 천장 불을 켜서 라벨과 나무판이 가게 안쪽에서 밝아진다. C1에서 꺼졌던 그 불이고, 밝기는 편집에서 얹는다"
+    }
+   },
+   "소품표": {
+    "물건": {
+     "종류": "소품",
+     "낱말": [
+      "window ledge"
+     ],
+     "색": "oiled wood",
+     "생김새": "The window ledge is completely bare: nothing stands on it.",
+     "기준그림": "ref/물건_정면.png",
+     "메모": "물건은 사진을 받은 뒤 편집에서 얹는다. 그래서 그림 지시문에는 물건 대신 창턱이 비었다는 문장이 들어간다. 크기, 빛 방향, 창턱에 닿는 그림자를 컷마다 같게 맞춘다"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "C4",
+     "in": 1.1,
+     "out": 2.9,
+     "장면": "창가아침",
+     "인물": [
+      "사장님"
+     ],
+     "실내": true,
+     "구도": "뿌연 창 화면 왼쪽 가운데에 손자국 하나, 그 오른쪽 천 바로 아래에 고양이 발자국 두엇이 얼룩지며 비친다. 화면 오른쪽 끝에서 들어온 남색 소매의 손이 회색 천을 화면 오른쪽 위 유리에 가볍게 대고 있다 · 물건은 화면 왼쪽 아래",
+     "앵글": {
+      "크기": "허리 위",
+      "높이": "하이",
+      "방향": "비스듬히",
+      "렌즈": 35,
+      "기법": [
+       "얕은 심도",
+       "고정"
+      ],
+      "까닭": "어젯밤 그 손과 그 앞발의 자국이고, 사장님이 가게 안에서 닦는다는 것이 한눈에 읽혀야 한다"
+     },
+     "카메라": "굽는 영상은 고정이다. 편집에서 0~2.0s 5% 다가간다",
+     "연기": [
+      {
+       "t": 0.2,
+       "무엇": "가게 안에서 들어온 사장님 손이 유리에 가볍게 댄 천을 한 번 고쳐 쥔다. 손가락이 천을 손바닥 쪽으로 더 모아 쥔다"
+      },
+      {
+       "t": 1.0,
+       "무엇": "손이 화면 왼쪽 손자국 쪽으로 조금 다가갔다가 멈칫한다. 이때 혼잣말한다"
+      },
+      {
+       "t": 1.8,
+       "무엇": "끝 모습. 손바닥으로 천을 유리에 꾹 누르고 화면 왼쪽으로 짧게 닦기 시작한다. 닦인 자리는 아직 천 아래에 가려져 있다"
+      }
+     ],
+     "소품": {
+      "물건": "제자리에 서 있음",
+      "잔": "화면밖"
+     },
+     "넘어옴": "윤슬이 짚었던 자리와 고양이 앞발이 닿았던 자리가 아침 창에 그대로 비치고, 밤새 켜 둔 전구가 아직 켜져 있다",
+     "감정자리": "사장님 — 놀람과 반가움",
+     "소리": "새소리와 작은 음악, 컷 0초 가게 안 나무 바닥 발소리가 멈추고, 컷 0.1초 가게 안에서 사장님 혼잣말, 컷 1.3초 천이 유리에 눌리는 소리",
+     "line": "(사장님) 밤새 누가 다녀갔네?",
+     "시작그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C4.png",
+      "있음": true,
+      "지문": "60d27c713cc5a4e283f8c0977bd4f43fbabc313d"
+     },
+     "끝그림": null
+    }
+   ],
+   "앞컷": {
+    "cut": "C3",
+    "in": 1.1,
+    "out": 3.6,
+    "장면": "창가밤",
+    "인물": [
+     "윤슬"
+    ],
+    "실내": true,
+    "구도": "물건 어깨 너머로 창에 바짝 다가온 윤슬의 얼굴이 화면 폭의 5분의 2, 그 오른쪽에 고양이. 유리에 짚은 손은 화면 왼쪽",
+    "앵글": {
+     "크기": "클로즈",
+     "높이": "로우",
+     "방향": "물건 너머",
+     "렌즈": 50,
+     "기법": [
+      "틀 안의 틀",
+      "고정"
+     ],
+     "까닭": "물건이 올려다본 손님의 얼굴이다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~2.5s 5% 다가간다",
+    "연기": [
+     {
+      "t": 0.2,
+      "무엇": "이미 허리를 숙이고 손바닥을 유리에 댄 채, 물건을 보던 눈이 조금 커진다"
+     },
+     {
+      "t": 1.1,
+      "무엇": "턱을 조금 돌려 고양이를 곁눈으로 보며 「너도 이거 보러 왔어?」라고 작게 한숨에 말한다. 말하는 동안 고양이는 입을 다물고 듣는다"
+     },
+     {
+      "t": 2.6,
+      "무엇": "끝 모습. 말이 끝나자마자 고양이가 입을 한 번 벌려 짧게 대답하고, 윤슬의 입꼬리가 오르며 눈이 다시 물건으로 돌아온다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "넘어옴": "골목에서 다가오던 크림색 코트의 주인이 고양이 곁에 멈춰 같은 물건을 들여다본다",
+    "감정자리": "윤슬 — 저게 뭘까 하는 반가움",
+    "소리": "컷 0초에 발소리가 멈추고 코트 스치는 소리, 컷 0.4초 대사(유리 너머라 조금 먹먹하다), 말이 끝나자마자 고양이가 「야옹」 하고 대답한다",
+    "line": "너도 이거 보러 왔어?",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C3.png",
+     "있음": true,
+     "지문": "202bd5919d98722c4e3d67d39face3a1053b6f1d"
+    },
+    "끝그림": null
+   },
+   "뒤컷": {
+    "cut": "C5",
+    "in": 2.0,
+    "out": 2.9,
+    "장면": "창가아침",
+    "인물": [
+     "사장님",
+     "윤슬",
+     "손님들"
+    ],
+    "실내": true,
+    "구도": "물건이 화면 아래쪽 한가운데. 사장님 팔이 화면 오른쪽 가게 안에서 들어와 물건 뒤의 유리를 닦는다. 닦인 자리에 두 손을 내린 윤슬과 고양이, 그 뒤로 손님 셋. 화면 왼쪽 바깥 유리에 어젯밤 손자국이 옅게 남는다. 창 위쪽과 아래쪽에는 김이 남아 있다",
+    "앵글": {
+     "크기": "클로즈",
+     "높이": "눈높이",
+     "방향": "정면",
+     "렌즈": 50,
+     "기법": [
+      "앞 물체로 닦기",
+      "고정"
+     ],
+     "까닭": "밤 장면과 같은 자리에 같은 손과 고양이가 있어야 다시 왔다는 것이 바로 읽힌다"
+    },
+    "카메라": "굽는 영상과 편집 모두 고정이다",
+    "연기": [
+     {
+      "t": 0.3,
+      "무엇": "사장님이 첫 장의 천 자리에서 그대로 이어 화면 왼쪽으로 크게 한 번 닦는다. 팔꿈치가 굽은 채 뻗고, 펼쳐진 천 자락이 왼쪽 창틀에 닿는다"
+     },
+     {
+      "t": 1.1,
+      "무엇": "한 뼘 아래로 내려 오른쪽으로 되돌아오며 닦는다. 닦인 자리에 물건을 내려다보는 윤슬이 드러난다"
+     },
+     {
+      "t": 1.9,
+      "무엇": "손과 천과 소매가 화면 오른쪽으로 다 빠진다. 윤슬은 두 손을 내린 채 눈을 뜨고 숨을 쉬며 창턱을 내려다본다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "둘레": [
+     {
+      "t": 0.2,
+      "누가": "맨 왼쪽 남자",
+      "무엇": "김 너머 흐린 모습으로 몸을 앞으로 기울인다"
+     },
+     {
+      "t": 0.4,
+      "누가": "고양이 뒤의 남자",
+      "무엇": "턱을 조금 든다"
+     },
+     {
+      "t": 0.6,
+      "누가": "맨 오른쪽 할머니",
+      "무엇": "손을 들어 손가락으로 화면 왼쪽 물건 쪽을 가리킨다"
+     },
+     {
+      "t": 0.8,
+      "누가": "맨 앞 고양이",
+      "무엇": "고개를 갸웃한다"
+     }
+    ],
+    "넘어옴": "유리에 닿은 손이 그대로 다음 장면의 유리를 닦는다. 안쪽 김만 걷히고 바깥에 묻은 손자국은 남는다",
+    "타당성": "손님들은 문 열기를 기다리며 유리 밖에 서고, 사장님은 가게 안 창 옆에서 팔을 뻗어 안쪽 유리의 김을 닦는다. 유리 한 장을 사이에 둔 거리라 서로 부딪히지 않고, 사장님은 닦고 나서야 손님을 본다. 바로 옆 문을 열면 맞이할 수 있다",
+    "소리": "컷 0초 천으로 유리를 닦는 「쓱쓱」, 컷 0.6초 팔이 화면 밖으로 빠지며 천 소리가 멎고 음악이 부풀기 시작한다",
+    "line": "뿌연 창이 걷히며 드러나는 손님들",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5.png",
+     "있음": true,
+     "지문": "e13f9ec82c1eca3f4696887fc6d025cffcc17773"
+    },
+    "끝그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5_중간.png",
+     "있음": true,
+     "지문": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+    }
+   },
+   "기계": []
+  },
+  {
+   "id": "C5",
+   "컷들": [
+    "C5"
+   ],
+   "지시문파일": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미\\005_C5\\지시문.txt",
+   "지문": "4369c4d64d77076c",
+   "지시문": "@이미지 1 is the exact first frame of this video. @이미지 2 is the exact last frame.\nONE SINGLE CONTINUOUS SHOT, 4 seconds, from inside the shop, looking out through its misted window: a hand wipes the glass and uncovers the people who have been waiting outside all along.\nWHO: the shop owner, inside the shop at the right edge of the frame, is only one arm in the dark navy sleeve and one hand with the grey cloth, exactly as in the first frame, and his face and body never enter the frame; the young woman in the cream coat, outside the glass, left of the centre; the ginger-and-white cat, outside the glass at the lower right; and exactly three softly blurred customers in plain winter coats behind them: the man in a dark brown coat at the far left, the man in a dark navy coat behind the cat, and the older woman in a muted brown coat at the far right. The people and the cat outside are the same ones, in the same places, as in the last frame.\nACTION: Four people and one cat are outside the glass from the first frame to the last; until the cloth uncovers them they are only soft pale blurred shapes behind the white mist. The cloth is already on the glass at the upper right, exactly where it is in the first frame. At about 0.3 s the owner continues the leftward stroke from there, reaching across with a naturally bent arm until the outer edge of the unfolded cloth brushes the left upright. At about 1.1 s he lowers his hand by one handspan and wipes back toward the right edge. At about 1.9 s the hand, the grey cloth and the entire navy sleeve slide out together beyond the right edge and are gone. As the cloth uncovers her, the young woman has both arms hanging down and keeps her eyes open on the bare middle of the window ledge, breathing softly through the last frame.\nAROUND: the others outside are alive from the first second, each at a different time and in a different way, never in unison. At about 0.2 s the man in the dark brown coat at the far left shifts his weight forward. At about 0.4 s the man in the dark navy coat behind the cat lifts his chin a little. At about 0.6 s the older woman at the far right raises one hand and points with her index finger, the other fingers folded, toward the left edge of the frame, at the bare window ledge, and goes on pointing as in the last frame. At about 0.8 s the cat tilts its head. They all stay outside in the same places, facing the window, and they never turn back; no one leaves and no one joins them.\nCAMERA: Locked-off camera inside the shop, a little above the window ledge, facing the window straight on. The arm and the cloth make a foreground wipe across the picture and uncover what is behind the glass. The window frame at both edges, the ledge across the lower third and the brass lamp at the upper left keep exactly the same places in the picture, with the same focal length and the same focus, from the first frame to the last. The camera stays locked at this frontal position and never pulls back or tilts. No zoom, no push in, no pan, no cut.\nLOOK: Bright clear winter morning. Sun through the window from the upper right of the frame lights the glass and the window ledge; the small brass lamp at the upper left is still lit from last night, weak against the daylight. Keep the cinematic film grade of the first frame: deep blacks, smooth contrast, restrained colour, subtle grain. The light and colour stay exactly like this to the last frame. No new people, no new text.\nPHYSICS: The mist lies on the inner side of the glass and goes only where the cloth passes. As the palm presses down, the loose folds of the grey cloth spread out up to the right upright, and its trailing lower fold opens downward on the return stroke, so the two overlapping wiped bands make exactly the one clear opening of the last frame. The glass the cloth has not reached stays as white as in the first frame, and the narrow strips of mist along the top and the bottom of the pane are never wiped and stay white to the last frame. The hand print is on the outer side of the glass, so the cloth does not take it away: it stays as a faint mark on the clear glass at the left, as in the last frame. The small paw prints can no longer be seen once the mist around them is gone. His wrist, elbow and sleeve move together at their natural length; the arm passes below the brass lamp and at least a hand's width above the window ledge and touches neither of them. The window frame, the window ledge and the brass lamp stay exactly where they are. The ledge is bare from the first frame to the last: nothing stands on it. Indoors: the air is clear, nothing falls or drifts anywhere, in the shop or out in the alley.\nSOUND: No sound.\n",
+   "그림지문": {
+    "C5\t0\t시작그림\t0\t정지/C5.png": "e13f9ec82c1eca3f4696887fc6d025cffcc17773",
+    "C5\t0\t끝그림\t0\t정지/C5_중간.png": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+   },
+   "길이": 4,
+   "소리": "끔",
+   "인물": [
+    "사장님",
+    "윤슬",
+    "손님들"
+   ],
+   "인물표": {
+    "사장님": {
+     "묘사": "The shop owner. He is 52 years old - a mature adult Korean man. He stands inside the shop just outside the right edge of the frame: only his forearm and his strong hand are ever seen, coming in from the right edge; his face is never shown. The hand has real skin texture: visible pores, fine vellus hair, unretouched.",
+     "옷": "A dark navy cable-knit sweater with a cream shirt cuff at the wrist.",
+     "기준그림": "정지/C4.png",
+     "설정": "단역. 가게 안 화면 오른쪽에서 들어오는 팔과 손, 목소리로만 나온다. 보는 사장님이 자기를 넣어 볼 수 있게 얼굴은 보이지 않는다",
+     "점": "Moles: none on the hand."
+    },
+    "윤슬": {
+     "묘사": "She is 22 years old - a mature adult Korean woman, not a teenager. Chin-length straight jet-black bob with wispy see-through bangs; narrow long eyes; clear fair skin with real texture: visible pores, fine vellus hair, unretouched.",
+     "옷": "A cream wool coat with a wide collar and a soft grey wool scarf wrapped once around her neck, no headphones.",
+     "점": "Moles: only those visible in Image 1, exactly as in Image 1.",
+     "기준그림": "ref/인물_윤슬.jpg",
+     "설정": {
+      "믿음": "퇴근길에는 아무것도 안 사기로 했다",
+      "버릇": "마음에 드는 것 앞에서 숨을 참는다",
+      "바라는것": "저게 뭔지 가까이서 보는 것",
+      "두려운것": "이미 문을 닫은 것",
+      "이편에서": "어젯밤 창밖에서 구경만 하고 갔다가 아침에 맨 먼저 다시 온 손님",
+      "반복장치": "유리에 대는 발과 손(C1, C2 고양이, C3 윤슬) → 아침 창에 남은 손자국 하나와 발자국들(C4) → 창을 닦자 다시 온 그 손님이 손을 들어 어젯밤 손자국에 맞춘다(C5b) → 그 손이 가게 안에서 김 오르는 잔을 쥔다(C6)"
+     }
+    },
+    "손님들": {
+     "묘사": "Two men and one older woman in winter coats, softly out of focus outside the glass.",
+     "옷": "Plain winter coats without logos.",
+     "기준그림": "정지/C5_끝.png",
+     "설정": "단역. 유리 밖에 흐리게 선다. 윤슬이 들여다보는 물건을 함께 보려고 목을 뺀다"
+    }
+   },
+   "장면표": {
+    "창가아침": {
+     "장소": "Inside the same tiny shop, looking out through the same front window: the same oiled-wood window ledge across the bottom of the frame, the same dark wooden window frame at both edges; a thin pale morning mist clouds the window glass until it is wiped away, and behind it lies the same narrow alley with a thin layer of snow.",
+     "빛": "Bright clear winter morning. Sun through the window from the upper right of the frame lights the glass and the window ledge; the small brass lamp at the upper left is still lit from last night, weak against the daylight.",
+     "빛이름": [
+      "Window light"
+     ],
+     "시간대": "아침",
+     "실내": true,
+     "기준그림": "정지/C4.png",
+     "빛메모": "해는 창밖에서 들어 라벨 앞면은 그늘이다. C6 1.1초에 사장님이 천장 불을 켜서 라벨과 나무판이 가게 안쪽에서 밝아진다. C1에서 꺼졌던 그 불이고, 밝기는 편집에서 얹는다"
+    }
+   },
+   "소품표": {
+    "물건": {
+     "종류": "소품",
+     "낱말": [
+      "window ledge"
+     ],
+     "색": "oiled wood",
+     "생김새": "The window ledge is completely bare: nothing stands on it.",
+     "기준그림": "ref/물건_정면.png",
+     "메모": "물건은 사진을 받은 뒤 편집에서 얹는다. 그래서 그림 지시문에는 물건 대신 창턱이 비었다는 문장이 들어간다. 크기, 빛 방향, 창턱에 닿는 그림자를 컷마다 같게 맞춘다"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "C5",
+     "in": 2.0,
+     "out": 2.9,
+     "장면": "창가아침",
+     "인물": [
+      "사장님",
+      "윤슬",
+      "손님들"
+     ],
+     "실내": true,
+     "구도": "물건이 화면 아래쪽 한가운데. 사장님 팔이 화면 오른쪽 가게 안에서 들어와 물건 뒤의 유리를 닦는다. 닦인 자리에 두 손을 내린 윤슬과 고양이, 그 뒤로 손님 셋. 화면 왼쪽 바깥 유리에 어젯밤 손자국이 옅게 남는다. 창 위쪽과 아래쪽에는 김이 남아 있다",
+     "앵글": {
+      "크기": "클로즈",
+      "높이": "눈높이",
+      "방향": "정면",
+      "렌즈": 50,
+      "기법": [
+       "앞 물체로 닦기",
+       "고정"
+      ],
+      "까닭": "밤 장면과 같은 자리에 같은 손과 고양이가 있어야 다시 왔다는 것이 바로 읽힌다"
+     },
+     "카메라": "굽는 영상과 편집 모두 고정이다",
+     "연기": [
+      {
+       "t": 0.3,
+       "무엇": "사장님이 첫 장의 천 자리에서 그대로 이어 화면 왼쪽으로 크게 한 번 닦는다. 팔꿈치가 굽은 채 뻗고, 펼쳐진 천 자락이 왼쪽 창틀에 닿는다"
+      },
+      {
+       "t": 1.1,
+       "무엇": "한 뼘 아래로 내려 오른쪽으로 되돌아오며 닦는다. 닦인 자리에 물건을 내려다보는 윤슬이 드러난다"
+      },
+      {
+       "t": 1.9,
+       "무엇": "손과 천과 소매가 화면 오른쪽으로 다 빠진다. 윤슬은 두 손을 내린 채 눈을 뜨고 숨을 쉬며 창턱을 내려다본다"
+      }
+     ],
+     "소품": {
+      "물건": "제자리에 서 있음",
+      "잔": "화면밖"
+     },
+     "둘레": [
+      {
+       "t": 0.2,
+       "누가": "맨 왼쪽 남자",
+       "무엇": "김 너머 흐린 모습으로 몸을 앞으로 기울인다"
+      },
+      {
+       "t": 0.4,
+       "누가": "고양이 뒤의 남자",
+       "무엇": "턱을 조금 든다"
+      },
+      {
+       "t": 0.6,
+       "누가": "맨 오른쪽 할머니",
+       "무엇": "손을 들어 손가락으로 화면 왼쪽 물건 쪽을 가리킨다"
+      },
+      {
+       "t": 0.8,
+       "누가": "맨 앞 고양이",
+       "무엇": "고개를 갸웃한다"
+      }
+     ],
+     "넘어옴": "유리에 닿은 손이 그대로 다음 장면의 유리를 닦는다. 안쪽 김만 걷히고 바깥에 묻은 손자국은 남는다",
+     "타당성": "손님들은 문 열기를 기다리며 유리 밖에 서고, 사장님은 가게 안 창 옆에서 팔을 뻗어 안쪽 유리의 김을 닦는다. 유리 한 장을 사이에 둔 거리라 서로 부딪히지 않고, 사장님은 닦고 나서야 손님을 본다. 바로 옆 문을 열면 맞이할 수 있다",
+     "소리": "컷 0초 천으로 유리를 닦는 「쓱쓱」, 컷 0.6초 팔이 화면 밖으로 빠지며 천 소리가 멎고 음악이 부풀기 시작한다",
+     "line": "뿌연 창이 걷히며 드러나는 손님들",
+     "시작그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5.png",
+      "있음": true,
+      "지문": "e13f9ec82c1eca3f4696887fc6d025cffcc17773"
+     },
+     "끝그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5_중간.png",
+      "있음": true,
+      "지문": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+     }
+    }
+   ],
+   "앞컷": {
+    "cut": "C4",
+    "in": 1.1,
+    "out": 2.9,
+    "장면": "창가아침",
+    "인물": [
+     "사장님"
+    ],
+    "실내": true,
+    "구도": "뿌연 창 화면 왼쪽 가운데에 손자국 하나, 그 오른쪽 천 바로 아래에 고양이 발자국 두엇이 얼룩지며 비친다. 화면 오른쪽 끝에서 들어온 남색 소매의 손이 회색 천을 화면 오른쪽 위 유리에 가볍게 대고 있다 · 물건은 화면 왼쪽 아래",
+    "앵글": {
+     "크기": "허리 위",
+     "높이": "하이",
+     "방향": "비스듬히",
+     "렌즈": 35,
+     "기법": [
+      "얕은 심도",
+      "고정"
+     ],
+     "까닭": "어젯밤 그 손과 그 앞발의 자국이고, 사장님이 가게 안에서 닦는다는 것이 한눈에 읽혀야 한다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~2.0s 5% 다가간다",
+    "연기": [
+     {
+      "t": 0.2,
+      "무엇": "가게 안에서 들어온 사장님 손이 유리에 가볍게 댄 천을 한 번 고쳐 쥔다. 손가락이 천을 손바닥 쪽으로 더 모아 쥔다"
+     },
+     {
+      "t": 1.0,
+      "무엇": "손이 화면 왼쪽 손자국 쪽으로 조금 다가갔다가 멈칫한다. 이때 혼잣말한다"
+     },
+     {
+      "t": 1.8,
+      "무엇": "끝 모습. 손바닥으로 천을 유리에 꾹 누르고 화면 왼쪽으로 짧게 닦기 시작한다. 닦인 자리는 아직 천 아래에 가려져 있다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "넘어옴": "윤슬이 짚었던 자리와 고양이 앞발이 닿았던 자리가 아침 창에 그대로 비치고, 밤새 켜 둔 전구가 아직 켜져 있다",
+    "감정자리": "사장님 — 놀람과 반가움",
+    "소리": "새소리와 작은 음악, 컷 0초 가게 안 나무 바닥 발소리가 멈추고, 컷 0.1초 가게 안에서 사장님 혼잣말, 컷 1.3초 천이 유리에 눌리는 소리",
+    "line": "(사장님) 밤새 누가 다녀갔네?",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C4.png",
+     "있음": true,
+     "지문": "60d27c713cc5a4e283f8c0977bd4f43fbabc313d"
+    },
+    "끝그림": null
+   },
+   "뒤컷": {
+    "cut": "C5b",
+    "in": 1.1,
+    "out": 3.2,
+    "장면": "창가아침",
+    "인물": [
+     "윤슬",
+     "손님들"
+    ],
+    "실내": true,
+    "구도": "C5와 같은 자리. 다 닦인 창 너머 윤슬과 고양이, 그 뒤로 손님 셋. 바깥 유리에 남은 어젯밤 손자국에 윤슬의 손바닥이 맞춰진다",
+    "앵글": {
+     "크기": "클로즈",
+     "높이": "눈높이",
+     "방향": "정면",
+     "렌즈": 50,
+     "기법": [
+      "얕은 심도",
+      "고정"
+     ],
+     "까닭": "C5와 한 컷으로 이어진다. 밤 장면과 같은 자리에 같은 손과 고양이가 있어야 다시 왔다는 것이 바로 읽힌다"
+    },
+    "카메라": "굽는 영상과 편집 모두 고정이다",
+    "연기": [
+     {
+      "t": 0.3,
+      "무엇": "물건을 내려다보던 윤슬이 화면 왼쪽의 손을 들어 올린다"
+     },
+     {
+      "t": 1.2,
+      "무엇": "바깥 유리에 남은 어젯밤 손자국 한가운데에 손바닥을 「톡」 맞추며, 눈을 들어 가게 안에 선 사장님을 보고 환하게 웃는다"
+     },
+     {
+      "t": 2.1,
+      "무엇": "끝 모습. 웃음이 눈가까지 번진 채 숨을 쉬며 어깨가 살짝 오르내린다. 손바닥은 유리에 댄 채다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "둘레": [
+     {
+      "t": 0.2,
+      "누가": "맨 왼쪽 남자",
+      "무엇": "물건을 보려고 몸을 앞으로 조금 기울인다"
+     },
+     {
+      "t": 0.4,
+      "누가": "맨 앞 고양이",
+      "무엇": "귀 한쪽을 한 번 까딱인다"
+     },
+     {
+      "t": 0.6,
+      "누가": "맨 오른쪽 할머니",
+      "무엇": "가리키던 손가락을 한 번 까딱이며 옆 남자에게 고개를 기울인다"
+     },
+     {
+      "t": 0.9,
+      "누가": "고양이 뒤의 남자",
+      "무엇": "창턱 쪽으로 턱을 숙인다"
+     }
+    ],
+    "넘어옴": "사장님 팔이 빠진 바로 그 순간부터 이어진다. 카메라도 빛도 그대로이고, 닦인 창 너머에서 윤슬이 손을 든다",
+    "타당성": "손님들은 문 열기를 기다리며 유리 밖에 서고, 사장님은 가게 안 창 옆에서 팔을 뻗어 안쪽 유리의 김을 닦는다. 유리 한 장을 사이에 둔 거리라 서로 부딪히지 않고, 사장님은 닦고 나서야 손님을 본다. 바로 옆 문을 열면 맞이할 수 있다",
+    "소리": "컷 0.6초 손바닥이 유리에 닿는 「톡」, 컷 0.8초 가게 안에서 사장님 목소리, 음악이 부푼다",
+    "line": "(사장님) 이거 보러 오셨죠?",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5_중간.png",
+     "있음": true,
+     "지문": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+    },
+    "끝그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5_끝.png",
+     "있음": true,
+     "지문": "7fb56217d0b4cac1409c315311d4104cb5f62abe"
+    }
+   },
+   "기계": []
+  },
+  {
+   "id": "C5b",
+   "컷들": [
+    "C5b"
+   ],
+   "지시문파일": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미\\006_C5b\\지시문.txt",
+   "지문": "404dd63f0ac13e99",
+   "지시문": "@이미지 1 is the exact first frame of this video. @이미지 2 is the exact last frame.\nONE SINGLE CONTINUOUS SHOT, 4 seconds, from inside the shop, looking out through its freshly wiped window.\nWHO: the young woman in the cream coat, outside the glass, left of the centre, with the same face, hair, coat and grey scarf as in the first frame; the ginger-and-white cat, outside the glass at the lower right; and the same three softly blurred customers in their plain winter coats: the man in dark brown at the far left, the man in dark navy behind the cat, and the older woman in muted brown at the far right. They are all in the same places as in the first frame.\nACTION: In the first frame her arms hang down and her eyes are on the bare middle of the window ledge. At about 0.3 s she begins lifting her right hand, the one at the left side of the frame, in one easy movement. At about 1.2 s the centre of her open palm meets the centre of the faint hand print near the left edge of the pane, palm toward the camera, four fingers pointing up, the thumb on the right side of the palm, and at the same moment she raises her eyes to the shop owner, who stands inside the shop just to the right of the camera, and breaks into a broad bright smile, her upper teeth showing. From about 2.1 s to the last frame the smile stays and reaches her eyes, her shoulders lifting a little as she breathes, her palm on the glass and her open eyes on him.\nAROUND: the others outside are alive from the first second, each at a different time and in a different way, never in unison. At about 0.2 s the man at the far left leans slightly forward. At about 0.4 s the cat flicks one ear once. At about 0.6 s the older woman at the far right, still pointing toward the left edge of the frame, bobs her index finger once and inclines her head slightly toward the man beside her. At about 0.9 s the man behind the cat dips his chin toward the window ledge. Then they go on breathing and shifting their weight in small ways and end in the places shown in the last frame. They all stay outside, facing the window, and they never turn back; no one leaves and no one joins them.\nCAMERA: Locked-off camera inside the shop, a little above the window ledge, facing the window straight on, with shallow depth of field: the young woman and the cat are sharp and the three at the back stay softly blurred. The window frame at both edges, the ledge across the lower third and the brass lamp at the upper left keep exactly the same places in the picture, with the same focal length and the same focus, from the first frame to the last. The camera stays locked at this frontal position and never pulls back or tilts. No zoom, no push in, no pan, no cut.\nLOOK: Bright clear winter morning. Sun through the window from the upper right of the frame lights the glass and the window ledge; the small brass lamp at the upper left is still lit from last night, weak against the daylight. Keep the cinematic film grade of the first frame: deep blacks, smooth contrast, restrained colour, subtle grain. The light and colour stay exactly like this to the last frame. No new people, no new text.\nPHYSICS: The clear opening in the mist keeps exactly the same outline from the first frame to the last, and the strips of mist along the top and the bottom of the pane stay white. The faint hand print stays fixed on the outer side of the glass while her hand rises from below; only from the moment of contact does her palm rest flat against the outer side of the pane, covering the print without sliding and without passing through the glass. No arm and no cloth from inside the shop enters the picture. The window frame, the window ledge and the brass lamp stay exactly where they are. The ledge is bare from the first frame to the last: nothing stands on it. Indoors: the air is clear, nothing falls or drifts anywhere, in the shop or out in the alley.\nSOUND: No sound.\n",
+   "그림지문": {
+    "C5b\t0\t시작그림\t0\t정지/C5_중간.png": "32c6521f2bbec4f86bbf3903b891c09f81db06a5",
+    "C5b\t0\t끝그림\t0\t정지/C5_끝.png": "7fb56217d0b4cac1409c315311d4104cb5f62abe"
+   },
+   "길이": 4,
+   "소리": "끔",
+   "인물": [
+    "윤슬",
+    "손님들"
+   ],
+   "인물표": {
+    "윤슬": {
+     "묘사": "She is 22 years old - a mature adult Korean woman, not a teenager. Chin-length straight jet-black bob with wispy see-through bangs; narrow long eyes; clear fair skin with real texture: visible pores, fine vellus hair, unretouched.",
+     "옷": "A cream wool coat with a wide collar and a soft grey wool scarf wrapped once around her neck, no headphones.",
+     "점": "Moles: only those visible in Image 1, exactly as in Image 1.",
+     "기준그림": "ref/인물_윤슬.jpg",
+     "설정": {
+      "믿음": "퇴근길에는 아무것도 안 사기로 했다",
+      "버릇": "마음에 드는 것 앞에서 숨을 참는다",
+      "바라는것": "저게 뭔지 가까이서 보는 것",
+      "두려운것": "이미 문을 닫은 것",
+      "이편에서": "어젯밤 창밖에서 구경만 하고 갔다가 아침에 맨 먼저 다시 온 손님",
+      "반복장치": "유리에 대는 발과 손(C1, C2 고양이, C3 윤슬) → 아침 창에 남은 손자국 하나와 발자국들(C4) → 창을 닦자 다시 온 그 손님이 손을 들어 어젯밤 손자국에 맞춘다(C5b) → 그 손이 가게 안에서 김 오르는 잔을 쥔다(C6)"
+     }
+    },
+    "손님들": {
+     "묘사": "Two men and one older woman in winter coats, softly out of focus outside the glass.",
+     "옷": "Plain winter coats without logos.",
+     "기준그림": "정지/C5_끝.png",
+     "설정": "단역. 유리 밖에 흐리게 선다. 윤슬이 들여다보는 물건을 함께 보려고 목을 뺀다"
+    }
+   },
+   "장면표": {
+    "창가아침": {
+     "장소": "Inside the same tiny shop, looking out through the same front window: the same oiled-wood window ledge across the bottom of the frame, the same dark wooden window frame at both edges; a thin pale morning mist clouds the window glass until it is wiped away, and behind it lies the same narrow alley with a thin layer of snow.",
+     "빛": "Bright clear winter morning. Sun through the window from the upper right of the frame lights the glass and the window ledge; the small brass lamp at the upper left is still lit from last night, weak against the daylight.",
+     "빛이름": [
+      "Window light"
+     ],
+     "시간대": "아침",
+     "실내": true,
+     "기준그림": "정지/C4.png",
+     "빛메모": "해는 창밖에서 들어 라벨 앞면은 그늘이다. C6 1.1초에 사장님이 천장 불을 켜서 라벨과 나무판이 가게 안쪽에서 밝아진다. C1에서 꺼졌던 그 불이고, 밝기는 편집에서 얹는다"
+    }
+   },
+   "소품표": {
+    "물건": {
+     "종류": "소품",
+     "낱말": [
+      "window ledge"
+     ],
+     "색": "oiled wood",
+     "생김새": "The window ledge is completely bare: nothing stands on it.",
+     "기준그림": "ref/물건_정면.png",
+     "메모": "물건은 사진을 받은 뒤 편집에서 얹는다. 그래서 그림 지시문에는 물건 대신 창턱이 비었다는 문장이 들어간다. 크기, 빛 방향, 창턱에 닿는 그림자를 컷마다 같게 맞춘다"
+    }
+   },
+   "컷표": [
+    {
+     "cut": "C5b",
+     "in": 1.1,
+     "out": 3.2,
+     "장면": "창가아침",
+     "인물": [
+      "윤슬",
+      "손님들"
+     ],
+     "실내": true,
+     "구도": "C5와 같은 자리. 다 닦인 창 너머 윤슬과 고양이, 그 뒤로 손님 셋. 바깥 유리에 남은 어젯밤 손자국에 윤슬의 손바닥이 맞춰진다",
+     "앵글": {
+      "크기": "클로즈",
+      "높이": "눈높이",
+      "방향": "정면",
+      "렌즈": 50,
+      "기법": [
+       "얕은 심도",
+       "고정"
+      ],
+      "까닭": "C5와 한 컷으로 이어진다. 밤 장면과 같은 자리에 같은 손과 고양이가 있어야 다시 왔다는 것이 바로 읽힌다"
+     },
+     "카메라": "굽는 영상과 편집 모두 고정이다",
+     "연기": [
+      {
+       "t": 0.3,
+       "무엇": "물건을 내려다보던 윤슬이 화면 왼쪽의 손을 들어 올린다"
+      },
+      {
+       "t": 1.2,
+       "무엇": "바깥 유리에 남은 어젯밤 손자국 한가운데에 손바닥을 「톡」 맞추며, 눈을 들어 가게 안에 선 사장님을 보고 환하게 웃는다"
+      },
+      {
+       "t": 2.1,
+       "무엇": "끝 모습. 웃음이 눈가까지 번진 채 숨을 쉬며 어깨가 살짝 오르내린다. 손바닥은 유리에 댄 채다"
+      }
+     ],
+     "소품": {
+      "물건": "제자리에 서 있음",
+      "잔": "화면밖"
+     },
+     "둘레": [
+      {
+       "t": 0.2,
+       "누가": "맨 왼쪽 남자",
+       "무엇": "물건을 보려고 몸을 앞으로 조금 기울인다"
+      },
+      {
+       "t": 0.4,
+       "누가": "맨 앞 고양이",
+       "무엇": "귀 한쪽을 한 번 까딱인다"
+      },
+      {
+       "t": 0.6,
+       "누가": "맨 오른쪽 할머니",
+       "무엇": "가리키던 손가락을 한 번 까딱이며 옆 남자에게 고개를 기울인다"
+      },
+      {
+       "t": 0.9,
+       "누가": "고양이 뒤의 남자",
+       "무엇": "창턱 쪽으로 턱을 숙인다"
+      }
+     ],
+     "넘어옴": "사장님 팔이 빠진 바로 그 순간부터 이어진다. 카메라도 빛도 그대로이고, 닦인 창 너머에서 윤슬이 손을 든다",
+     "타당성": "손님들은 문 열기를 기다리며 유리 밖에 서고, 사장님은 가게 안 창 옆에서 팔을 뻗어 안쪽 유리의 김을 닦는다. 유리 한 장을 사이에 둔 거리라 서로 부딪히지 않고, 사장님은 닦고 나서야 손님을 본다. 바로 옆 문을 열면 맞이할 수 있다",
+     "소리": "컷 0.6초 손바닥이 유리에 닿는 「톡」, 컷 0.8초 가게 안에서 사장님 목소리, 음악이 부푼다",
+     "line": "(사장님) 이거 보러 오셨죠?",
+     "시작그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5_중간.png",
+      "있음": true,
+      "지문": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+     },
+     "끝그림": {
+      "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5_끝.png",
+      "있음": true,
+      "지문": "7fb56217d0b4cac1409c315311d4104cb5f62abe"
+     }
+    }
+   ],
+   "앞컷": {
+    "cut": "C5",
+    "in": 2.0,
+    "out": 2.9,
+    "장면": "창가아침",
+    "인물": [
+     "사장님",
+     "윤슬",
+     "손님들"
+    ],
+    "실내": true,
+    "구도": "물건이 화면 아래쪽 한가운데. 사장님 팔이 화면 오른쪽 가게 안에서 들어와 물건 뒤의 유리를 닦는다. 닦인 자리에 두 손을 내린 윤슬과 고양이, 그 뒤로 손님 셋. 화면 왼쪽 바깥 유리에 어젯밤 손자국이 옅게 남는다. 창 위쪽과 아래쪽에는 김이 남아 있다",
+    "앵글": {
+     "크기": "클로즈",
+     "높이": "눈높이",
+     "방향": "정면",
+     "렌즈": 50,
+     "기법": [
+      "앞 물체로 닦기",
+      "고정"
+     ],
+     "까닭": "밤 장면과 같은 자리에 같은 손과 고양이가 있어야 다시 왔다는 것이 바로 읽힌다"
+    },
+    "카메라": "굽는 영상과 편집 모두 고정이다",
+    "연기": [
+     {
+      "t": 0.3,
+      "무엇": "사장님이 첫 장의 천 자리에서 그대로 이어 화면 왼쪽으로 크게 한 번 닦는다. 팔꿈치가 굽은 채 뻗고, 펼쳐진 천 자락이 왼쪽 창틀에 닿는다"
+     },
+     {
+      "t": 1.1,
+      "무엇": "한 뼘 아래로 내려 오른쪽으로 되돌아오며 닦는다. 닦인 자리에 물건을 내려다보는 윤슬이 드러난다"
+     },
+     {
+      "t": 1.9,
+      "무엇": "손과 천과 소매가 화면 오른쪽으로 다 빠진다. 윤슬은 두 손을 내린 채 눈을 뜨고 숨을 쉬며 창턱을 내려다본다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "화면밖"
+    },
+    "둘레": [
+     {
+      "t": 0.2,
+      "누가": "맨 왼쪽 남자",
+      "무엇": "김 너머 흐린 모습으로 몸을 앞으로 기울인다"
+     },
+     {
+      "t": 0.4,
+      "누가": "고양이 뒤의 남자",
+      "무엇": "턱을 조금 든다"
+     },
+     {
+      "t": 0.6,
+      "누가": "맨 오른쪽 할머니",
+      "무엇": "손을 들어 손가락으로 화면 왼쪽 물건 쪽을 가리킨다"
+     },
+     {
+      "t": 0.8,
+      "누가": "맨 앞 고양이",
+      "무엇": "고개를 갸웃한다"
+     }
+    ],
+    "넘어옴": "유리에 닿은 손이 그대로 다음 장면의 유리를 닦는다. 안쪽 김만 걷히고 바깥에 묻은 손자국은 남는다",
+    "타당성": "손님들은 문 열기를 기다리며 유리 밖에 서고, 사장님은 가게 안 창 옆에서 팔을 뻗어 안쪽 유리의 김을 닦는다. 유리 한 장을 사이에 둔 거리라 서로 부딪히지 않고, 사장님은 닦고 나서야 손님을 본다. 바로 옆 문을 열면 맞이할 수 있다",
+    "소리": "컷 0초 천으로 유리를 닦는 「쓱쓱」, 컷 0.6초 팔이 화면 밖으로 빠지며 천 소리가 멎고 음악이 부풀기 시작한다",
+    "line": "뿌연 창이 걷히며 드러나는 손님들",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5.png",
+     "있음": true,
+     "지문": "e13f9ec82c1eca3f4696887fc6d025cffcc17773"
+    },
+    "끝그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C5_중간.png",
+     "있음": true,
+     "지문": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+    }
+   },
+   "뒤컷": {
+    "cut": "C6",
+    "in": 0.6,
+    "out": 4.1,
+    "장면": "창가아침",
+    "인물": [
+     "윤슬"
+    ],
+    "실내": true,
+    "구도": "물건이 화면 한가운데 높이의 43%. 그 오른쪽 창턱에 크림색 소매의 윤슬 손이 김이 오르는 잔을 쥐고 있다. 뒤에는 닦인 창 너머 고양이가 흐리게. 아래 어두운 나무 자리에 가게 이름",
+    "앵글": {
+     "크기": "극접",
+     "높이": "눈높이",
+     "방향": "정면",
+     "렌즈": 85,
+     "기법": [
+      "얕은 심도",
+      "고정"
+     ],
+     "까닭": "끝에 남는 것은 손님이 아니라 물건과 가게 이름이어야 한다"
+    },
+    "카메라": "굽는 영상은 고정이다. 편집에서 0~3.5s 5% 다가가다 멈춘다",
+    "연기": [
+     {
+      "t": 0.6,
+      "무엇": "크림색 소매의 윤슬 손이 김이 오르는 잔을 손잡이로 쥐고 화면 오른쪽에서 들어온다"
+     },
+     {
+      "t": 1.0,
+      "무엇": "잔 바닥이 물건 오른쪽 창턱에 닿는다. 손가락은 손잡이를 쥔 채 남는다"
+     },
+     {
+      "t": 1.9,
+      "무엇": "손이 잔을 손가락 한 마디만큼 들어 올려 향을 맡고, 그대로 든 채 숨 쉬듯 살짝 움직인다"
+     }
+    ],
+    "소품": {
+     "물건": "제자리에 서 있음",
+     "잔": "창턱에 놓인다"
+    },
+    "소품행동": {
+     "잔": "윤슬 손이 들고 들어와 물건 오른쪽 창턱에 내려놓는다"
+    },
+    "넘어옴": "시간이 조금 흘러 창 위아래에 남은 김까지 다 걷혔다. 문 종이 울리고, 창밖에 섰던 그 손님이 가게 안에 들어와 사장님이 타 준 잔을 들고 물건 곁에 선다. 창밖 이웃들도 문 쪽으로 빠져나간다",
+    "소리": "0초 문 종 「딸랑」과 들어오는 손님들의 작은 말소리, 0.5초 잔 바닥이 나무에 닿는 「달그락」, 1.0초 음악의 센 박과 스위치 「딸깍」, 1.4초 화면 밖에서 윤슬이 작게 「어, 향 좋다」",
+    "line": "가게 이름",
+    "시작그림": {
+     "경로": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\정지\\C6.png",
+     "있음": true,
+     "지문": "ac85effd1f8a2daa6dd89cdbef9b164793a0ca4b"
+    },
+    "끝그림": null
+   },
+   "기계": []
+  }
+ ],
+ "건너뜀": []
+}

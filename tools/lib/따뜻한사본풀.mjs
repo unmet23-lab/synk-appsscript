@@ -1,7 +1,7 @@
 // 따뜻한 사본 풀(Warm Worktree Pool, 2026-12-10) — 마스터 설계 2-3절 4번 · 7-2절 「빠름」 · 7-3절 1번.
 //
 // 왜: 예약 회차마다 7만 9천 파일 워크트리를 새로 풀어 18~65분을 쓰고 exit 124(워크트리 타임아웃)로 죽었다.
-//   <repoRoot>/.tmp/오리진/_warm_pool/slot-1..4에 상시 데워 둔 분리(detached) 워크트리 넷을 두고, 회차는 그 가운데 빈 슬롯 하나를
+//   풀 자리(poolDirs)의 slot-1..4에 상시 데워 둔 분리(detached) 워크트리 넷을 두고, 회차는 그 가운데 빈 슬롯 하나를
 //   원자 잠금으로 빌려 바뀐 파일만 맞춘다(fetch → checkout --detach --force → reset --hard → sparse 동기화 → clean -ffdx, 보통 5초 안).
 //
 // 계약:
@@ -89,9 +89,21 @@ function prepareCleanup(dir) {
 // GC1: 호출 환경의 저장소 지정 변수가 -C 슬롯경로를 덮어 라이브 작업본을 정리하지 않게 지운다
 const GIT_SCRUB_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR'];
 
-export function defaultPoolDir(repoRoot) {
-  return path.join(path.resolve(repoRoot), '.tmp', '오리진', '_warm_pool');
+/**
+ * 풀을 둘 수 있는 자리. 앞의 것이 지금 쓰는 자리다. 이 PC의 C 드라이브는 작은 파일 하나를 여는 데 D 드라이브의 열 배가 걸려 사본을 맞추는 데만
+ * 36분을 쓴 회차가 있었다. 그래서 예약의 일회성 사본이 이미 쓰는 D 드라이브 폴더 아래에 둔다(2026-12-25 유호님 「옮겨 줘」).
+ * 그 폴더의 node_modules 연결이 이 저장소의 것일 때만 쓴다. 사본은 의존성을 위로 걸어 찾고, 시험용 저장소는 진짜 자리를 건드리면 안 된다.
+ * 저장소 안의 자리에는 옮기기 전이나 D 드라이브가 없던 때의 사본이 남을 수 있어, 남은 일을 찾거나 치우는 도구는 두 자리를 모두 본다.
+ */
+export function poolDirs(repoRoot) {
+  const inRepo = path.join(path.resolve(repoRoot), '.tmp', '오리진', '_warm_pool');
+  const copies = path.resolve(process.env.SYNK_CLAUDE_SCHED_WT_ROOT || 'D:/SYNK-worktrees/SYNK-appsscript');
+  let owner = null;
+  try { owner = path.dirname(path.resolve(copies, fs.readlinkSync(path.join(copies, 'node_modules')))); } catch { /* 그 폴더나 연결이 없다 */ }
+  return owner && samePath(owner, repoRoot) ? [path.join(copies, '_warm_pool'), inRepo] : [inRepo];
 }
+
+export function defaultPoolDir(repoRoot) { return poolDirs(repoRoot)[0]; }
 
 export function slotPaths({ repoRoot, poolDir, slotCount = DEFAULT_SLOT_COUNT }) {
   const root = path.resolve(poolDir || defaultPoolDir(repoRoot));

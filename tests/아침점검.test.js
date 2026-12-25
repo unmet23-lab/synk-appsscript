@@ -277,6 +277,21 @@ test('문서건강점검은 핵심 문서 상한 초과와 결정 표 깨진 행
   }
 });
 
+test('문서건강점검은 트랙 세 장 가운데 어느 장이든 닫힘 형식이 어긋난 줄이 열을 넘으면 그 장의 이름으로 알린다', () => {
+  const { 트랙들 } = require('../tools/lib/트랙파일.js');
+  const 어긋난 = Array.from({ length: 12 }, (_, i) => `- **일 ${i}** 남은 일: 없음 그런데 더 본다`).join('\n');
+  for (const 장 of 트랙들) {
+    const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-sheets-'));
+    try {
+      for (const p of [트랙들[0], 장]) {
+        fs.mkdirSync(path.dirname(path.join(방, p)), { recursive: true });
+        fs.writeFileSync(path.join(방, p), p === 장 ? `# 장\n\n${어긋난}\n` : '# 이어갈 작업\n');
+      }
+      assert.deepEqual(아침점검.문서건강점검({ 뿌리: 방, 오늘: '2026-12-25' }), [`${path.basename(장)} 닫힘 형식 어긋난 줄 12건`]);
+    } finally { fs.rmSync(방, { recursive: true, force: true }); }
+  }
+});
+
 const { spawnSync } = require('node:child_process');
 const git = (인자) => {
   const r = spawnSync('git', ['-c', 'user.name=시험', '-c', 'user.email=t@example.invalid', ...인자], { encoding: 'utf8', windowsHide: true });
@@ -380,7 +395,7 @@ test('오래된사본점검은 14일 넘은 C 사본만 잡고 주 저장소·�
   }
 });
 
-test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린 절 수를 archivedNotes에 남기고, 성공·10절 미만 건너뜀은 알리지 않으며 멈춤만 1줄로 알린다', async () => {
+test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린 절 수를 archivedNotes에 남기고, 성공과 옮길 것이 없어 건너뜀은 알리지 않으며 멈춤만 1줄로 알린다', async () => {
   const 환경 = 임시장환경();
   try {
     const sent = [];
@@ -403,7 +418,7 @@ test('현장 노트 자동 이관은 마른실행이 아닐 때만 불러 올린
     };
 
     const 올림 = await 아침점검.실행({ ...공통, fieldNoteArchiveFn: async (o) => { 받은.push(o); return { 옮긴총수: 12, 올림: { 결과: '올림', 커밋: 'abc123456' } }; } });
-    assert.deepEqual(받은, [{ 실행: true, 오늘: '2026-12-01', 최소: 10 }]);
+    assert.deepEqual(받은, [{ 실행: true, 오늘: '2026-12-01', 최소: 1 }]);
     assert.equal(올림.archivedNotes, 12);
     assert.equal(올림.status, 'ok');
     assert.equal(sent.length, 0);
@@ -977,6 +992,24 @@ test('SYNK 예약 연속 실패(12-12): 연달아 실패한 예약만 알림 한
     r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, schedTaskCheck: () => [줄], skipSchedTaskCheck: true });
     assert.deepEqual(r.attentionIds, [], '끄기 옵션');
     assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('결과 감시가 센 것은 알림 한 줄로 싣고, 없거나 점검이 던지면 조용하다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    let sent = [];
+    const 줄 = '어제(12월 24일) 나갔어야 할 8개 가운데 5개만 나간 것이 확인돼요';
+    let r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, outcomeCheck: async () => [줄] });
+    assert.deepEqual(r.attentionIds, ['outcome-watch']);
+    assert.match(sent[0].text, /실제로 나오지 않은 것 1건/);
+    assert.ok(sent[0].text.includes(줄), sent[0].text);
+    for (const outcomeCheck of [() => [], () => { throw new Error('x'); }]) {
+      r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, dryRun: true, outcomeCheck });
+      assert.deepEqual(r.attentionIds, []);
+    }
   } finally {
     환경.지우기();
   }

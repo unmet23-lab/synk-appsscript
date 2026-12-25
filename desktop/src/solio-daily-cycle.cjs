@@ -44,6 +44,7 @@ function reply(ctx,data,o,r,v,now){
     r.nextVisit={date,time};
     f.verifyVisit(ctx,data,o,r);
     (r.residualChanges??=[]).push({...details,item,price,date,time,count,at:now});
+    if(r.plan)r.plan=flow.closed(o,r);
     r.net=p.total;
     if(r.paid===p.total)r.due='';
   }

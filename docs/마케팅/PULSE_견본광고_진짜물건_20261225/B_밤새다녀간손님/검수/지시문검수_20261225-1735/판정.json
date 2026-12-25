@@ -1,0 +1,104 @@
+{
+ "검수자": {
+  "모델": "gpt-6.3-astra",
+  "모델들": [
+   "gpt-6.3-astra"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "C2": {
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지16",
+    "지20"
+   ],
+   "고칠것": [
+    {
+     "무엇": "시작 그림에서는 고양이의 두 눈이 보이지만 C3 시작 그림에서는 화면 왼쪽을 향한 옆얼굴로 한쪽 눈만 보인다. CAMERA의 두 눈이 보인다는 조건이 ACTION의 고개 돌리기와 충돌한다.",
+     "고칠문장": "CAMERA: In the first frame both eyes are visible, the raised paw is at the lower left and the pink nose is right of centre. By the last frame only the nearer eye is visible in near profile toward the left edge of the frame, with the centre of the raised paw pads at eye level."
+    },
+    {
+     "무엇": "윤슬이 고양이 바로 뒤에서 허리를 숙이면 얼굴이 화면 위로 잘린다는 조건을 지키기 어렵다. C3에서 윤슬의 얼굴은 고양이보다 화면 왼쪽 위에 있다. 숙이는 방향과 얼굴이 빠지는 경계를 함께 지정해야 한다.",
+     "고칠문장": "ACTION: At about 1.9 s she bends toward the glass on the screen-left side of the cat, keeping her head beyond the upper-left boundary of the close-up and placing her open right palm on the outer glass beyond the left edge of the frame. Only the blurred cream coat and the hanging end of the grey scarf come closer behind the cat, and her face and hand never enter the frame."
+    }
+   ],
+   "모델": "gpt-6.3-astra"
+  },
+  "C3": {
+   "판정": "시험 먼저",
+   "흠": [
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "대사 8음절을 초당 6.2음절로 말하면 약 1.29초여서 1.1~2.4초의 셈은 맞는다. 다만 윤슬의 실제 마지막 음절에 맞춰 고양이가 입을 한 번만 벌려 울고 윤슬은 입을 닫으며 웃어야 한다. 480p 한 판으로 대사 중 고양이 입이 닫혀 있는지, 마지막 음절 직후 울음과 입 움직임이 맞는지, 3.9초 전에 윤슬의 미소와 시선 복귀까지 담기는지 먼저 본다.",
+     "고칠문장": ""
+    }
+   ],
+   "모델": "gpt-6.3-astra"
+  },
+  "C4": {
+   "판정": "고침",
+   "흠": [
+    "지4",
+    "지12",
+    "지16",
+    "지20"
+   ],
+   "고칠것": [
+    {
+     "무엇": "C4는 천이 화면 오른쪽 위에서 손바닥 반 폭만 움직이고 끝나지만 C5 시작 그림은 천이 왼쪽 창틀까지 건너가 위쪽 띠가 닦인 상태다. 같은 획으로 이어 붙이면 손과 소매가 순간이동하고 창의 김도 한 장 만에 걷힌다. C4의 마지막 획이 왼쪽 창틀까지 이어지게 하고 그 획이 끝나는 지점을 실제 편집점으로 잡는다. 컷표 C4 연기·out도 바꾼다",
+     "고칠문장": "ACTION: At about 1.9 s his palm presses the cloth firmly against the glass and begins one continuous horizontal stroke toward the left edge of the frame, finishing beside the left upright with the cloth at the upper left and the navy sleeve extending diagonally from the right edge."
+    },
+    {
+     "무엇": "마지막 획을 C5에 연결하려면 닦인 곳이 끝까지 천 아래에 가려지고 모든 김이 그대로 남는다는 물리 조건도 함께 바꿔야 한다. 위쪽 띠에서만 C5의 두 이웃과 윤슬의 머리 위쪽이 드러나야 한다.",
+     "고칠문장": "PHYSICS: The moving cloth clears only the condensation directly beneath it, leaving a narrow transparent horizontal band across the upper part of the pane. Through that band the two neighbours at the right and the top of the young woman's dark hair gradually become visible, while the glass above and below the band remains misted."
+    },
+    {
+     "무엇": "손자국과 두 발자국을 한 주어로 묶어 모두 네 개의 발가락과 가운데 패드를 유지하라고 썼다. 시작 그림의 사람 손자국까지 고양이 발바닥 모양으로 변할 수 있다.",
+     "고칠문장": "PHYSICS: The single human hand print retains its five distinct finger impressions and palm outline, with the thumb impression toward the right edge of the frame. Each of the two cat paw prints retains four toe marks and one central pad, with the lower print slightly farther toward the right edge."
+    }
+   ],
+   "모델": "gpt-6.3-astra"
+  },
+  "C5": {
+   "판정": "고침",
+   "흠": [
+    "지2",
+    "지4",
+    "지5",
+    "지12",
+    "지16",
+    "지18"
+   ],
+   "고칠것": [
+    {
+     "무엇": "AROUND가 컷표와 다르다. 왼쪽 남자와 고양이 뒤 남자의 순서가 바뀌었고 할머니가 손을 드는 동작 대신 다음 컷의 고개 기울이기가 들어갔다. 고양이 박자도 0.8초에서 0.9초로 밀렸다. 시작 그림에서 왼쪽 남자는 천과 팔에 가려져 있으므로 가려진 상태에서 움직이기 시작하게 한다.",
+     "고칠문장": "AROUND: At about 0.2 s the man in the dark brown coat at the far left leans forward slightly behind the passing cloth and sleeve. At about 0.4 s the man in the dark navy coat behind the cat lifts his chin a little. At about 0.6 s the older woman at the far right raises her hand and points toward the left edge of the frame with her index finger in side view, her thumb visible beside the curled fingers. At about 0.8 s the cat tilts its head slightly into the position shown in the last frame."
+    },
+    {
+     "무엇": "시작 그림에서 위쪽 띠에 얼굴이 보이는 이웃은 오른쪽 두 명뿐이다. 현재 문장은 이웃 전체 얼굴이 처음부터 보이는 것으로 읽힐 수 있다. 윤슬의 얼굴 일부는 김과 사장님 소매 양쪽에 가려져 있다.",
+     "고칠문장": "ACTION: In the first frame only the two neighbours on the right and the top of the young woman's dark hair are visible through the clear upper band. The owner's hand and sleeve obscure the man at the far left and much of the young woman's face, while the lower pane remains misted."
+    },
+    {
+     "무엇": "끝 그림의 투명한 부분은 시작 그림보다 아래로 약 500픽셀 넓어지는데 시작 그림의 접힌 천 높이는 약 420픽셀이다. 한 뼘만 내린 천이 기존 띠에 겹치면서 끝 그림의 아래 경계까지 한 번에 닦으려면 천이 실제로 펼쳐지는 동작이 필요하다. 현재는 PHYSICS에서 이미 펼쳐진 천을 전제한다.",
+     "고칠문장": "ACTION: At about 0.3 s he lowers his hand and lets the folded lower half of the grey cloth open downward against the glass, then sweeps it in one broad continuous stroke toward the right edge, overlapping the previously cleared band with its upper edge and tracing the lower edge of the clear opening shown in the last frame with its extended lower edge."
+    },
+    {
+     "무엇": "C4에서 바깥 유리에 남긴 고양이 발자국 두 개는 C5 시작 그림에서 소매에 가려지고 끝 그림에서는 식별되지 않는다. 안쪽 천이 바깥 발자국을 지워 버리거나 새 발자국이 생기지 않도록 김이 걷힐 때 대비가 사라지는 이유를 지정한다.",
+     "고칠문장": "PHYSICS: The two faint outer paw marks are initially hidden behind the navy sleeve and become indistinguishable against the bright detailed background as the inner condensation clears, while the larger outer human hand print remains faintly visible at the left exactly as in the last frame."
+    },
+    {
+     "무엇": "끝 그림은 4초에 고정되지만 실제 사용은 2.2초에 끝난다. 1.2초에 천을 떼기 시작하면 모델의 지연으로 손이나 소매가 사용 구간 끝에 남아 C5b에서 갑자기 사라질 수 있다. 손이 완전히 빠진 장을 기준으로 C5b에 연결한다. 컷표 C5 out도 바꾼다",
+     "고칠문장": "ACTION: At about 1.2 s he lifts the cloth cleanly off the glass and immediately retracts his hand, the entire cloth and the full visible length of the navy sleeve together beyond the right edge. Once the sleeve clears the frame, the unobstructed view matches the last frame and continues through the end, with the young woman's arms down and her eyes open on the middle of the window ledge."
+    }
+   ],
+   "모델": "gpt-6.3-astra"
+  }
+ }
+}

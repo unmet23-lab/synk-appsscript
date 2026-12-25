@@ -104,6 +104,34 @@ test('--맹검 결과.json에서 눈 · 고름 · 순위를 읽는다 — 쌍이
   assert.match(r.stderr, /맹검 결과의 화면 1장과 후보 2개의 수가 다르다/);
 });
 
+test('--맹검에 견줌.json을 주면 가장 많이 이긴 시안을 고르고, 모두 돌려보내신 판보다 아래면 「없음」이다', () => {
+  const 장부 = 임시장부();
+  const 견줌 = (이름, 시안) => { const p = path.join(path.dirname(장부), `${이름}.json`); fs.writeFileSync(p, JSON.stringify({ 눈: 'opus', 갈래: '화면', 시안 })); return p; };
+  const 적기 = (묶음, 파일) => 돌리기(장부, '예측', '--묶음', 묶음, '--편', '홈', '--단계', '화면', ...후보셋, '--맹검', 파일);
+  assert.match(적기('k1', 견줌('k1', [{ 자리: '아래', 이긴수: 0 }, { 자리: '위', 이긴수: 4 }, { 자리: '사이', 이긴수: 2 }])).stdout, /k1 · opus → B/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(장부, 'utf8').trim()).순위, ['B', 'C', 'A']);
+  assert.match(적기('k2', 견줌('k2', [{ 자리: '아래', 이긴수: 0 }, { 자리: '아래', 이긴수: 1 }, { 자리: '아래', 이긴수: 0 }])).stdout, /k2 · opus → 없음/);
+  assert.match(적기('k3', 견줌('k3', [{ 자리: '위', 이긴수: 3 }])).stderr, /시안 1장과 후보 3개의 수가 다르다/);
+});
+
+test('고르심에 --그림을 주면 다음 견줌의 본보기로 담기고, 못 담아도 고르심은 남는다', (t) => {
+  const 장부 = 임시장부(), 뿌리 = path.dirname(장부), 창고 = path.join(뿌리, '창고');
+  // CI에는 ffmpeg가 없어 그림 뜨기를 베끼기로 흉내 낸다
+  t.mock.method(require('../tools/lib/그림눈.js'), 'ffmpeg돌리기', (args) => fs.copyFileSync(args[args.indexOf('-i') + 1], args.at(-1)));
+  process.env.SYNK_고르심그림 = 창고; t.after(() => { delete process.env.SYNK_고르심그림; });
+  const { 고르심, 본보기담기 } = require(도구);
+  const 그림 = ['A', 'B'].map((n) => { const f = path.join(뿌리, `${n}.png`); fs.writeFileSync(f, n); return `${n}=${f}`; });
+  예측(장부, 'p1', 'opus', 'A'); 고르심({ 묶음: 'p1', 고름: 'B', 말씀: 'B가 낫다' }, 장부);
+  assert.match(본보기담기({ 묶음: 'p1', 그림 }, 장부), /본보기로 담았다\. 컷 갈래에 2장/);
+  assert.deepEqual(fs.readdirSync(path.join(창고, '컷', 'p1')).map((f) => f.normalize('NFC')).sort(), ['고름_B.jpg', '보냄_A.jpg']);
+  assert.match(본보기담기({ 묶음: 'p1', 그림: ['Z=없는.png'] }, 장부), /담지 못했다\. 후보에 없는 이름: Z/);
+  예측(장부, 'p2', 'opus', 'A'); 고르심({ 묶음: 'p2', 고름: '없음', 말씀: '다 별로' }, 장부);
+  assert.match(본보기담기({ 묶음: 'p2', 그림 }, 장부), /담지 않았다\. 고르신 판이 없는 묶음/);
+  const r = 돌리기(장부, '고르심', '--묶음', 'p1', '--고름', 'A', '--말씀', '다시 보니 A', '--그림', `A=${path.join(뿌리, '없음.png')}`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /고르심 적음 — p1 → A[\s\S]*본보기로 담지 못했다/);
+});
+
 test('닫기: 고르심 없이 지나간 묶음은 목록과 집계에서 빠지고, 고르심이 있는 묶음과 까닭 없는 닫기는 받지 않는다', () => {
   const 장부 = 임시장부();
   assert.equal(예측(장부, 'old', '아르곤', 'A', ['--때', '2026-11-11T01:00:00.000Z']).status, 0);

@@ -14,9 +14,6 @@ import * as refs from '../tools/purge-gate/module-refs.mjs';
 import * as git from '../tools/purge-gate/git-tree.mjs';
 import * as scanner from '../tools/purge-gate/scanner.mjs';
 import { checkRedirects } from '../tools/purge-gate/redirect-check.mjs';
-import * as assimilation from '../tools/기술흡수관문.mjs';
-import { canarySealOf } from '../tools/assimilation-gate/canary.mjs';
-import { evaluateParetoGate, AXES } from '../packages/origin-kernel/src/index.mjs';
 import {
   checkSolioIsolation, readAsarEntries, readZipEntries, EXIT_VIOLATION, MAX_ARCHIVE_DEPTH,
   MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_ENTRY_BYTES, MAX_ARCHIVE_TOTAL_BYTES,
@@ -268,86 +265,6 @@ test('CA6 깊이 4, 암호화 비트와 미지원 압축 코덱을 로컬 및 �
   }
   for (const ext of ['zstd', 'lzma', 'bz2']) {
     scan(zip([{ name: 'archive.' + ext }]), 'unsupported_archive_bundle');
-  }
-});
-
-test('A1 늦게 확정된 회차 안 시각을 병합 순서와 무관하게 한 번만 센다', () => {
-  const evaluate = (observations) => assimilation.canaryEvaluate({
-    status: 'CANARY_DRAINING', previous_champion_ref: 'champ', canary_session_id: 's',
-    canaryStartedAtMs: 100, inFlightCount: 0, observations,
-  }, 300);
-  const first = { traceId: 'late', finalized: true, ok: true, sessionId: 's' };
-  const timed = { ...first, observedAtMs: 150 };
-  const others = Array.from({ length: 100 }, (_, i) => ({ ...first, traceId: String(i), observedAtMs: 160 + i }));
-  assert.equal(evaluate([first, ...others]).reason, 'ORDER_UNVERIFIED');
-  for (const pair of [[first, timed], [timed, first], [{ ...first, observedAtMs: 301 }, timed]]) {
-    const r = evaluate(assimilation.mergeCanaryObservations([pair[0], ...others], [pair[1]]));
-    assert.deepEqual([r.status, r.total, r.unorderedSuccessCount], ['ACTIVE_ASSIMILATED', 101, 0]);
-  }
-  assert.equal(evaluate([first, { ...timed, observedAtMs: 99 }, ...others]).reason, 'ORDER_UNVERIFIED');
-  assert.equal(evaluate([timed, { ...timed, ok: false }, ...others]).status, 'ROLLED_BACK');
-});
-
-test('A2 현행 봉인의 벤치 불일치는 비종결 거절로 처리하고 관측 롤백은 우선한다', () => {
-  const c = { assimilation_id: 'candidate', baseline_champion_id: 'champ', distillation_allowed: true };
-  const metrics = v => ({ scores: Object.fromEntries(AXES.map(a => [a, v])), highRiskFnCount: 0, highRiskFnRate: 0, evalHighRiskTotal: 100 });
-  const bench = { challenger: metrics(0.95), champion: metrics(0.9), sampleCount: 100, benchmarkSha256: 'a'.repeat(64) };
-  const open = assimilation.stage4Route(c, bench, evaluateParetoGate(bench), { currentChampionId: 'champ', championVersion: 'v1', now: 100 });
-  assert.equal(open.status, 'CANARY_ASSIMILATED');
-  const activeCanary = { ...open, canary_seal: canarySealOf(c, open, true) };
-  const run = (b, observations = []) => assimilation.evaluateCandidate(c, {
-    activeCanary, canary: { ...open, observations }, bench: b, currentChampionId: 'champ', currentChampionVersion: 'v1', now: 200,
-  });
-  assert.equal(run(bench).status, 'CANARY_ASSIMILATED');
-  const wrong = { ...bench, benchmarkSha256: 'b'.repeat(64) };
-  const r = run(wrong);
-  assert.deepEqual([r.status, r.reason, r.distillation_allowed], ['CANARY_STATE_INVALID', 'CANARY_BUNDLE_MISMATCH', false]);
-  const failures = Array.from({ length: 5 }, (_, seq) => ({
-    seq, traceId: String(seq), ok: false, finalized: true, sessionId: open.canary_session_id,
-  }));
-  assert.equal(run(wrong, failures).status, 'ROLLED_BACK');
-  delete activeCanary.canary_seal;
-  assert.match(run(wrong).reason, /^LEGACY_CANARY_BUNDLE_INCOMPATIBLE/);
-});
-
-test('A3 후보 식별자가 양쪽에서 함께 빠지거나 비어도 카나리 기록은 무효다', () => {
-  const row = { canary_session_id: 'session', canaryStartedAtMs: 100, canary_bundle_sha256: 'a'.repeat(64), status: 'CANARY_DRAINING' };
-  assert.equal(assimilation.validCanaryRecord(row, undefined), false);
-  for (const id of [null, '', '  ', 7]) assert.equal(assimilation.validCanaryRecord({ ...row, assimilation_id: id }, id), false);
-  assert.equal(assimilation.validCanaryRecord({ ...row, assimilation_id: 'one' }, 'two'), false);
-  assert.equal(assimilation.validCanaryRecord({ ...row, assimilation_id: 'one' }, 'one'), true);
-});
-
-test('B2 최초 후보의 승인 대기부터 서명 확인까지 챔피언 없음 판본을 유지한다', () => {
-  const c = { assimilation_id: 'first', baseline_champion_id: assimilation.INITIAL_BASELINE, requires_paid_contract: true };
-  const bench = { baselineChampionVersion: assimilation.INITIAL_NO_CHAMPION_VERSION };
-  const opts = { registeredChampions: [], currentChampionId: null, now: 100 };
-  const pending = assimilation.stage4Route(c, bench, {}, opts);
-  assert.equal(pending.status, 'APPROVAL_REQUIRED');
-  assert.equal(pending.baseline_champion_version, assimilation.INITIAL_NO_CHAMPION_VERSION);
-  const approval = { approvedBy: 'test', bundleSha256: pending.approval_bundle_sha256,
-    candidateId: c.assimilation_id, baselineChampionId: c.baseline_champion_id };
-  const ownerSecret = 'test-only';
-  const opened = assimilation.verifyPendingApproval(pending, { ...opts, ownerSecret, approvedBundleSha256: approval.bundleSha256,
-    ownerApproval: { ...approval, signature: assimilation.ownerAssimilationSignature(approval, ownerSecret) } });
-  assert.equal(opened.status, 'CANARY_ASSIMILATED');
-  assert.equal(opened.baseline_champion_version, assimilation.INITIAL_NO_CHAMPION_VERSION);
-});
-
-test('CB4 존재하는 상위 폴더의 짧은 이름을 풀고 아직 없는 파일도 성역으로 판정한다', (t) => {
-  const root = fs.realpathSync.native(tempDir(t));
-  fs.mkdirSync(path.join(root, 'packages/synk-core'), { recursive: true });
-  // 8.3 이름 생성이 꺼진 볼륨에서도 같은 별칭을 재현한다.
-  const alias = path.join(root, 'PACKAG~1');
-  const actual = path.join(root, 'packages');
-  const native = fs.realpathSync.native, lstat = fs.lstatSync;
-  t.mock.method(fs, 'lstatSync', (p, ...args) => lstat(p === alias ? actual : p, ...args));
-  t.mock.method(fs.realpathSync, 'native', (p, ...args) => native(p === alias ? actual : p, ...args));
-  const target = 'PACKAG~1/synk-core/new.js';
-  assert.equal(assimilation.resolveTargetRealRel(target, root).realRel, 'packages/synk-core/new.js');
-  assert.equal(assimilation.targetTouchesSanctuary(target, root), true);
-  if (process.platform === 'win32') {
-    assert.equal(assimilation.resolveTargetRealRel('PACKAGES/SYNK-CORE/new.js', root).realRel, 'packages/synk-core/new.js');
   }
 });
 

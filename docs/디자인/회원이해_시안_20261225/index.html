@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>한 번 알려 주시면 | SYNK</title>
+<meta name="claude:search" content="SYNK 앱 여섯 개가 한 사람을 함께 알아보는 모습을 눌러 보는 시안이다. 이름과 말과 시험 날을 한 번 고르고 한국어 문제를 풀면, 틀린 말로 부엌 손님이 주문하고, 부은 모습을 닮은 친구가 내 SYNK에 와 있고, 시험 전날과 성적이 나오는 날과 서울에 가는 날 아침에 맨 위의 앱이 저절로 바뀐다. 검은 바탕에 큰 휴대폰과 흑백 휴대폰이 나란히 있고, 흑백 쪽은 앱마다 따로 쓸 때의 화면이다.">
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="data:,">
+<link rel="preload" href="글꼴/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="화면.css">
+</head>
+<body>
+<main class="stage">
+  <aside class="tell">
+    <a class="logo" href="https://synk.im/" aria-label="SYNK 홈으로"><img src="그림/로고.svg" alt="SYNK"></a>
+    <div class="say" aria-live="polite"><h1 id="bold"></h1><p id="light"></p></div>
+    <button class="start" id="start" type="button">직접 해 보기</button>
+    <button class="hold" id="hold" type="button" aria-pressed="false">비교하기</button>
+    <dl class="came" id="came" aria-label="지금 화면에 보이는 것이 온 앱"></dl>
+    <div class="tools"><button type="button" id="again">처음부터</button><button type="button" id="ear">소리 끄기</button><details><summary>사진 출처</summary><p>북촌 Basile Morin, 경복궁 Frank Schulenburg, CC BY-SA 4.0<br>현대미술관 서울연구원, CC BY 4.0<br>창경궁 Matt Kieffer, CC BY-SA 2.0<br>자동차 경주의 길은 이 사진들을 고쳐 그렸습니다<br>인물은 PULSE의 AI 모델</p></details></div>
+  </aside>
+  <figure class="mine"><div class="phone" id="me"></div><figcaption id="cap">앱끼리 함께 쓰면</figcaption></figure>
+  <figure class="other"><div class="phone" id="now" inert aria-hidden="true"></div><figcaption>지금처럼 따로 쓰면</figcaption></figure>
+</main>
+<script type="module" src="무대.mjs"></script>
+</body>
+</html>

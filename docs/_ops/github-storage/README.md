@@ -152,3 +152,11 @@ git fetch <복원.bundle의-절대경로> refs/heads/<원래-가지>:refs/heads/
 공개 저장소의 미게시 이력 보관본은 공개 원격에 이미 있는 커밋을 선행 커밋으로 둔다(`selfContained: false`, `prerequisites`의 각 행은 `public: true`와 그 커밋에 닿는 공개 ref). 복원은 공개 저장소를 별도 폴더에 clone한 뒤 그 안에서 bundle을 검증하고 원하는 ref를 가져온다. 공개 원격에 ref가 하나도 없을 때만 `selfContained: true`, `prerequisites: []`라 새 `git init` 저장소에서 복원한다. 10-19 SYNK-appsscript를 당분간 공개로 바꾸기 전에 이렇게 고쳤다 — 예전처럼 완전 bundle을 만들면 실행마다 약 6.9GB(master 전체 이력)였고, 증분은 약 145MB다. 공개 원격 쓰기 0회, 공개 clone에서 가지·stash·detached 원문 복원(빈 저장소에서는 검증 실패), 원격에서 닿지 않는 선행 커밋 거절, 원격 검증 전 대기와 검증 후 완료 전환을 가상 저장소로 시험했다. 10-18 현재 공개 3개 저장소는 미게시 이력이 없어 불필요한 bundle을 생성하지 않았다.
 
 `protected-sources`의 개별 `.source.enc`는 Git bundle이 아닌 원래 텍스트 바이트다. 해당 manifest의 `source.scope/root/path`로 복원할 위치를 확인하고, `node 암호.js 풀기 <파일.source.enc> <별도-복원-출력>`으로 푼 뒤 `source.sha256`·`source.bytes`와 비교한다. 원래 경로의 현재 작업 파일은 확인 없이 덮어쓰지 않는다. manifest와 상태에는 경로·지문·보관 증거만 기록하며 민감값은 넣지 않는다.
+
+## 올릴 때 막는 파일
+
+**하는 일**
+
+- 새 Git 객체 크기와 공개 경로를 검사한다.
+- 바탕 커밋에 있는 기존 객체는 빼고, 새 blob이 한도를 넘을 때만 바탕 이력을 훑는다(Windows는 진짜 `git.exe` 직접 호출).
+- 12-03부터 `docs/마케팅/` 편 폴더(`LAB_`, `synkbrief_`, `yuhobuilds_`, `PULSE_`, `PATH_`, `프로필점검_`)의 새 그림과 소리(png, jpg, jpeg, webp, avif, wav, mp3, m4a, flac)는 `git add -f`로 넣어도 크기와 상관없이 막는다(`marketing-media`, 허용 두 자리와 `exceptions`만 통과).

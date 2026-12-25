@@ -2,7 +2,7 @@
 'use strict';
 /**
  * 새편 — SNS 편의 Remotion 틀을 원천 한 벌(tools/편틀)에서 찍고, 부품 폴더(node_modules)를 저장소 밖 한 곳에 잇는다 (2026-11-11).
- * 설계 · 재기 · 검토: docs/_ops/qa/작업방식정리_20261110/3단계_편틀_설계.md. 예약 회차가 읽는 절차: docs/_ops/예약작업_작업자리.md 「시작」 5.
+ * 설계 · 재기 · 검토: docs/_ops/qa/작업방식정리_20261110/3단계_편틀_설계.md. 예약 회차가 읽는 절차: docs/_ops/예약작업_작업자리.md 「새 편 세우기」.
  *
  * 왜: 새 편마다 앞 편의 remotion/ 폴더를 통째로 복사해 틀이 갈라졌고(11월 35편에 fonts.ts 세 판 · tsconfig 두 판 · .gitignore 세 판),
  *   부품 폴더는 「가장 최근 같은 브랜드 편」으로 손 연결해 편에서 편으로 사슬이 됐다(78곳이 옛 편 하나의 실폴더에 매달림, synkbrief 줄은 아홉 고리 —
@@ -24,7 +24,7 @@
  *   node_modules   없으면 부품 자리로 연결(junction). 다른 곳을 가리키는 연결이면 연결만 풀고 다시 건다(대상은 건드리지 않는다).
  *                  실폴더면 손대지 않는다. 편의 package.json이 원천과 다르면(옛 판 틀) 잇지 않는다.
  *   편 고유 파일(src/Root.tsx · 장면 · public/img · vo · sfx · scripts)은 만들지도 건드리지도 않는다.
- *   새 편과 재개 모두 tools/영상기준.js로 현재 기준과 최근 지적을 먼저 보인다. 읽을 수 없으면 편을 쓰기 전에 멈춘다.
+ *   새 편과 재개 모두 tools/영상기준.js의 그림 단계 기준과 흠 장부의 시작 줄을 먼저 보인다. 기준을 읽을 수 없으면 편을 쓰기 전에 멈춘다.
  *
  * 부품 자리: %LOCALAPPDATA%\synk\remotion-parts\<열쇠>\node_modules (Windows 밖은 ~/.cache/synk/remotion-parts, 환경변수 SYNK_REMOTION_PARTS_DIR로 바꾼다).
  *   열쇠 = remotion-<remotion 판>-<잠금 파일 지문 12자>-<OS>-<CPU>. 잠금이 바뀌면 새 자리에 깔리고 옛 자리는 그대로 남는다(옛 편의 연결이 산다).
@@ -589,7 +589,7 @@ function 부품글(r) {
   return 줄.join('\n');
 }
 
-// 흠 시작 줄만 묻는 기존 호출: 장부가 꺼졌거나 읽지 못하면 빈 글을 돌려준다.
+// 최근 편들이 최종 확인에서 걸린 흠. 장부가 꺼졌거나 읽지 못하면 빈 글을 돌려준다.
 function 흠시작글(편) {
   try {
     if (String(process.env.SYNK_FLAW_LEDGER || '').trim().toLowerCase() === 'off') return '';
@@ -608,10 +608,10 @@ function 기준확인(편) {
   const 공용명령 = path.join(공용, 'tools', '영상기준.js');
   const 명령 = fs.existsSync(공용명령) ? 공용명령 : path.join(__dirname, '영상기준.js');
   const 제한 = Number(process.env.SYNK_FLAW_LEDGER_TIMEOUT_MS) > 0 ? Number(process.env.SYNK_FLAW_LEDGER_TIMEOUT_MS) : 240000;
-  const r = spawnSync(process.execPath, [명령, path.resolve(편)], {
+  const r = spawnSync(process.execPath, [명령, path.resolve(편), '--단계', '그림'], {
     encoding: 'utf8', windowsHide: true, timeout: 제한, maxBuffer: 2 << 20,
   });
-  if (r.error || r.status !== 0 || !r.stdout.startsWith('[영상 기준] ')) {
+  if (r.error || r.status !== 0 || !r.stdout.startsWith('[영상 기준 ')) {
     const 까닭 = r.error?.message || r.stderr?.trim() || '기준판이 출력되지 않았습니다.';
     throw Error(`영상 기준 확인 실패. ${까닭} 같은 새편 명령으로 다시 실행하세요.`);
   }
@@ -635,7 +635,7 @@ function main(argv) {
     console.log(json ? JSON.stringify(r, null, 1) : 부품글(r));
     return 0;
   }
-  try { console.error(기준확인(자리값[0])); }
+  try { console.error([기준확인(자리값[0]), 흠시작글(자리값[0])].filter(Boolean).join('\n\n')); }
   catch (e) { console.error(e.message); return 1; }
   const r = 편찍기(자리값[0], { 실행, 갱신, 알림 });
   console.log(json ? JSON.stringify(r, null, 1) : 편글(r));

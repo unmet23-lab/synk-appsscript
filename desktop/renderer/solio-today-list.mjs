@@ -422,7 +422,7 @@ export function fromQueue(queue, now = Date.now()) {
     out.push({ id: 'queue:' + safeKey(card.key), src: 'queue', band: setup ? 'setup' : 'now', rank: (setup ? 150 : TIER_RANK[card.tier] || 710) + i / 1000,
       title, line: firstSay(line), meta: '', fp: queueFp(card), group: reply ? 'reply' : null, row: null, bot: queueBot(card.key), ...(ACCOUNT_CARD.test(card.key) ? { acct: true } : {}),
       // 문의 묶음 안에서 쓸 이름과 손님 글. 일감의 문의는 메일 제목만 안다
-      ...(reply ? { ask: { who: cutTitle(card.who || title), said: flat(card.subject) ? `「${flat(card.subject)}」` : flat(card.then) } } : {}),
+      ...(reply ? { ask: { who: cutTitle(card.who || title), said: flat(card.subject) ? `「${flat(card.subject)}」` : flat(card.then), lead: flat(card.caution) } } : {}),
       // 쪽글은 나가는 것 한 줄이다. 누를 것이 없는 카드(Windows 확인 기다림)는 무엇을 하면 빠지는지를 대신 말한다
       detail: { kind: 'card', head: title, lead: line, table: [], draft: draft ? { text: draft } : null, note: flat(card.out) || (acts.length ? '' : flat(card.wait)), acts } });
   });
@@ -832,7 +832,7 @@ export function buildTodayModel({ check = null, queue = null, ops = null, collec
 
   const all = [...c.items, ...q, ...m.items, ...m.rows, ...k, ...fromBots(bots, now), ...fromCalls(calls), ...(Array.isArray(plan) ? plan : []), ...s];
   // 문의 묶음(3-3): 일감의 답장 초안과 견적 비서 문의를 한 줄로. 같은 원천 안에서는 열쇠로 겹침을 지운다
-  const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
+  const replyAsks = [...all.filter(i => i.group === 'reply').map(i => ({ id: i.id, key: i.id, who: i.ask?.who || i.title, when: '', said: i.ask?.said || i.line, lead: i.ask?.lead || '', draft: i.detail.draft?.text || '', note: i.detail.note, fp: i.fp, acts: i.detail.acts })), ...o.asks]
     .filter((a, i, arr) => arr.findIndex(b => b.id === a.id) === i)
     .filter(a => !hides(a.id, a.fp)).map(a => ({ ...a, acts: canPass(a.acts) }));
   const checked = [], put = i => { const it = validateItem(i).length ? degradeItem(i) : i; checked.push(it.band === 'week' ? it : { ...it, detail: it.detail.kind === 'reply' ? { ...it.detail, asks: it.detail.asks.map(a => ({ ...a, acts: canPass(a.acts) })) } : { ...it.detail, acts: canPass(it.detail.acts) } }); };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {inquiryLanguage,replyProblem,inquiryKind,isShopSheet,sheetRightsDoubt,sheetRightsRequest} from './inquiry-routing.mjs';
+import {authoredMessage,inquiryLanguage,replyProblem,inquiryKind,isShopSheet,sheetRightsDoubt,sheetRightsRequest} from './inquiry-routing.mjs';
 import {buildWebsiteTriageEvent,createCsTriageService,websiteReceiptStatus} from './cs-triage.mjs';
 import {inquirySendIssue} from './pulse-mail.mjs';
 import {launchPlan,websiteInquiryRegistration} from './website-inquiry-registration.mjs';
@@ -293,6 +293,17 @@ test('a shop sheet is recognised by its first line only, and the shop\'s own tra
   const received=event(row(sheet('운영 조건: 사흘 전까지 환불'),{type:'SHIFT · AI 업무 자동화'}));
   assert.equal(received.locale,'ko');assert.equal(received.recipientEmail,'demo@example.test');assert.equal(received.isTest,false);
 });
+test('the account mark the homepage adds for SNS visitors never decides the language',()=>{
+  const mark='[SYNK SNS synkbrief-threads-20261225]';
+  for(const [body,language] of [['Үнэ хэд вэ?','mn'],['Бүртгүүлэх үү?','mn'],['얼마예요?','ko'],['견적 문의','ko'],['いくらですか','ja'],['How much is it?','en']])
+    for(const message of [`${mark}\n${body}`,`${body}\n${mark}`,`${mark} ${body}`,`[솔리오 맞춤 설정 상담]\n${mark}\n${body}`].slice(0,language==='ko'?4:3)){
+      const row={message,registration:{language:'ko'}};
+      assert.equal(inquiryLanguage(row).language,language,message);assert.equal(authoredMessage(row).includes('SYNK SNS'),false,message);
+    }
+  assert.equal(authoredMessage({message:mark}),'');
+  assert.equal(inquiryLanguage({message:`[SYNK 사전예약]\n관심: PATH\n${mark}`,registration:{language:'mn'}}).reason,'screen');
+});
+
 test('direct text outranks screen, unsupported templates never send Korean by default',()=>{
   for(const [s,lang] of [[mn,'mn'],[en,'en'],[ko,'ko'],['Sain baina uu','mn'],['Xin chào','vi'],
     ['Здравствуйте!','ru'],['こんにちは','ja'],['请问价格是多少','zh'],['Hola, gracias','es']]){

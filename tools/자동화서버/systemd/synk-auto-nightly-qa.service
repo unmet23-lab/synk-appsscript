@@ -1,4 +1,4 @@
-# 클라우드 야간 공개 화면 QA. KST 매일 03:30. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
+# 클라우드 야간 공개 화면 QA. KST 매일 01:20. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
 [Unit]
 Description=SYNK auto nightly-qa
 Wants=network-online.target
@@ -24,9 +24,9 @@ UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_AP
 UMask=0007
 ExecStart=/opt/synk-auto/bin/node /opt/synk-auto/app/tools/자동화서버/bin/실행.mjs nightly-qa
 ExecStopPost=-/opt/synk-auto/bin/node /opt/synk-auto/app/tools/자동화서버/bin/실행.mjs nightly-qa --정리
-TimeoutStartSec=15min
+TimeoutStartSec=120min
 TimeoutStopSec=60s
-MemoryMax=2G
+MemoryMax=4G
 KillMode=control-group
 Restart=no
 Slice=synk-auto.slice

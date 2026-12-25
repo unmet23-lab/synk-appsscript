@@ -649,13 +649,13 @@ test('[2차 P1-5] 확인일이 90일을 넘은 과정은 장학금을 합계에�
   const wku = r.programs.find((x) => x.id === 'wku-ug');
   assert.equal(wku.stale, true);
   assert.ok(!wku.costs.lines.some((l) => l.key === 'scholarship'));
-  assert.equal(wku.costs.total, 6379000 + 1618000 + 100000);
+  assert.equal(wku.costs.total, 6379000 + 1666000 + 100000);
   assert.equal(wku.costs.total, fresh.costs.total + 1624000);
   assert.deepEqual(wku.costs.scholarshipPending, { level: 3, won: 1624000 });
   assert.equal(scholarshipPendingText(wku.costs, 'ko'), 'TOPIK 3급 장학금 1,624,000원: 확인 필요(90일 경과), 합계에서 빼지 않았습니다');
   const text = buildSummary(r, 'ko');
   assert.doesNotMatch(text, /−1,624,000원/);
-  assert.ok(text.includes('대학이 공개한 첫 해 비용: ' + (6379000 + 1618000 + 100000).toLocaleString('en-US') + '원'));
+  assert.ok(text.includes('대학이 공개한 첫 해 비용: ' + (6379000 + 1666000 + 100000).toLocaleString('en-US') + '원'));
   assert.ok(text.includes(scholarshipPendingText(wku.costs, 'ko')));
   for (const lang of ['en', 'mn']) assert.ok(buildSummary(r, lang).includes(scholarshipPendingText(wku.costs, lang)), lang);
   // 90일 안이면 그대로 뺀다.
@@ -837,10 +837,12 @@ test('[ui2 P1] 탭 복귀 자정 갱신, 조건부 장학금·TOPIK 대체 조�
   assert.equal(hasNextPublishedSchedule(wkuLang), true);
   assert.equal(hasNextPublishedSchedule(jbnu), false);
   for (const p of data.PROGRAMS.filter((x) => !x.example)) {
-    assert.equal(hasNextPublishedSchedule(p), p.id === 'wku-lang', p.id);
+    assert.equal(hasNextPublishedSchedule(p), ['wku-lang', 'jbnu-lang'].includes(p.id), p.id);
   }
   const jbnuLangClosed = evaluate({ track: 'language', topik: 0, fundsManwon: 800, region: 'local' }, { now: new Date('2026-12-26T00:00:00Z') }).programs.find((x) => x.id === 'jbnu-lang');
-  assert.match(windowText(jbnuLangClosed, 'ko'), /다음 학기 요강 대기/);
+  assert.match(windowText(jbnuLangClosed, 'ko'), /접수 상세 참고/, '학교가 여름학기 접수일을 이미 올렸다');
+  const jbnuUgClosed = evaluate({ track: 'undergraduate', topik: 0, fundsManwon: 1600, region: 'local' }, { now: new Date('2026-12-26T00:00:00Z') }).programs.find((x) => x.id === 'jbnu-ug');
+  assert.match(windowText(jbnuUgClosed, 'ko'), /다음 학기 요강 대기/);
   const rUg = evaluate({ track: 'undergraduate', topik: 0, fundsManwon: 1600, region: 'local' }, { now: new Date('2026-12-07T00:00:00Z') });
   const jjItem = rUg.programs.find((x) => x.id === 'jj-ug');
   assert.match(conditionTexts(jjItem, 'ko')[0].text, /대체 조건/);

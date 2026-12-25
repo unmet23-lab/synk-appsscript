@@ -8,68 +8,63 @@ use regex::Regex;
 
 pub struct Rule {
     pub source: &'static str,
-    pub file_only: bool,
     pub stages: &'static [&'static str],
     pub tools: &'static [&'static str],
 }
 
 macro_rules! rule {
     ($src:expr, [$($s:expr),*], [$($t:expr),*]) => {
-        Rule { source: $src, file_only: false, stages: &[$($s),*], tools: &[$($t),*] }
-    };
-    (file $src:expr, [$($s:expr),*], [$($t:expr),*]) => {
-        Rule { source: $src, file_only: true, stages: &[$($s),*], tools: &[$($t),*] }
+        Rule { source: $src, stages: &[$($s),*], tools: &[$($t),*] }
     };
 }
 
+// 식은 낱말째 나온 것만 맞는다. 대본 이름은 확장자까지 적고 경로는 /로 적는다.
 pub static RULES: &[Rule] = &[
     // 영상 제작·편집·검수 (영상.json)
-    rule!(r#"시드림그림|seedream|이미지지시문|영역합성"#, ["시드림", "그림지시문"], ["시드림그림.py", "seedream", "이미지지시문"]),
-    rule!(r#"꾸러미만들기|드리미나내기|크레딧내기|seedance|영상지시문"#, ["시댄스", "영상지시문"], ["꾸러미만들기.py", "드리미나내기.py", "영상지시문"]),
-    rule!(r#"플로우영상|영상칸[\\/]|omni[_\s-]?1\.2"#, ["플로우"], ["플로우영상.js", "omni", "영상칸"]),
-    rule!(r#"\bffmpeg\b|\bffprobe\b|음량마감|나레이션굽기|대본정렬"#, ["편집", "소리"], ["ffmpeg", "음량마감.mjs", "나레이션굽기.mjs"]),
+    rule!(r#"시드림그림\.py|seedream|이미지지시문|영역합성\.py"#, ["시드림", "그림지시문"], ["시드림그림.py", "seedream", "이미지지시문", "영역합성.py"]),
+    rule!(r#"꾸러미만들기\.py|드리미나내기\.py|크레딧내기\.py|seedance|영상지시문"#, ["시댄스", "영상지시문"], ["꾸러미만들기.py", "드리미나내기.py", "영상지시문"]),
+    rule!(r#"플로우영상\.js|영상칸\/|omni[_\s-]?1\.2"#, ["플로우"], ["플로우영상.js", "omni", "영상칸"]),
+    rule!(r#"ffmpeg|ffprobe|음량마감\.mjs|나레이션굽기\.mjs|대본정렬\.py"#, ["편집", "소리"], ["ffmpeg", "음량마감.mjs", "나레이션굽기.mjs", "대본정렬.py"]),
     rule!(r#"remotion|Film\.tsx|Song\.tsx|화면글검사"#, ["편집", "자막"], ["remotion", "Film.tsx", "Song.tsx"]),
-    rule!(r#"영상관문판.*굽기전|굽기전검수"#, ["굽기전검수"], ["영상관문판.py"]),
-    rule!(r#"에펙_조립|마감레일|어도비점검|비트그리드|AfterFX|aerender"#, ["AE마감", "편집"], ["에펙_조립.mjs", "마감레일.mjs", "어도비점검.mjs", "비트그리드.mjs"]),
-    rule!(r#"영상관문판.*마감|마감작업|최종본검사|모션색연속성|영상직시청관문|영상관문대조|맞대결심사"#, ["마감검수"], ["최종본검사.py", "영상관문판.py", "모션색연속성.js", "영상직시청관문.mjs", "영상관문대조.js"]),
-    rule!(r#"영상관문판"#, ["굽기전검수", "마감검수"], ["영상관문판.py"]),
-    rule!(r#"받은뒤검사|첫컷검사"#, ["받은뒤검수"], ["받은뒤검사.py", "첫컷검사.py"]),
-    rule!(r#"낯선이시험"#, ["마감검수", "받은뒤검수"], ["낯선이시험.js"]),
-    rule!(r#"아르곤웹|미학맹검|카본판심사"#, ["카본검수"], ["아르곤웹.js", "미학맹검.js", "카본판심사.js"]),
-    rule!(r#"영상묻기"#, ["마감검수", "카본검수"], ["영상묻기.py"]),
+    rule!(r#"굽기전검수"#, ["굽기전검수"], ["영상관문판.py"]),
+    rule!(r#"에펙_조립\.mjs|마감레일\.mjs|어도비점검\.mjs|비트그리드\.mjs|AfterFX|aerender"#, ["AE마감", "편집"], ["에펙_조립.mjs", "마감레일.mjs", "어도비점검.mjs", "비트그리드.mjs"]),
+    rule!(r#"마감작업|최종본검사\.py|모션색연속성\.js|영상직시청관문\.mjs|영상관문대조\.js"#, ["마감검수"], ["최종본검사.py", "영상관문판.py", "모션색연속성.js", "영상직시청관문.mjs", "영상관문대조.js"]),
+    rule!(r#"영상관문판\.py"#, ["굽기전검수", "마감검수"], ["영상관문판.py"]),
+    rule!(r#"받은뒤검사\.py|첫컷검사\.py"#, ["받은뒤검수"], ["받은뒤검사.py", "첫컷검사.py"]),
+    rule!(r#"입모양검사\.py|컷연속성검사\.py|노래검수\.py"#, ["받은뒤검수"], ["입모양검사.py", "컷연속성검사.py", "노래검수.py"]),
+    rule!(r#"낯선이시험\.js"#, ["마감검수", "받은뒤검수"], ["낯선이시험.js"]),
+    rule!(r#"아르곤웹\.js|미학맹검\.js"#, ["카본검수"], ["아르곤웹.js", "미학맹검.js"]),
     // 브라우저·SNS 게시·메일·웹 AI (브라우저.json)
-    rule!(r#"ego-browser|\bego\s+(?:nodejs|run|open|tabs|eval)\b|taskSpace\s*\("#, ["브라우저", "ego"], ["ego-browser", "ego", "taskSpace"]),
-    rule!(r#"aside-chain|aside-steps|블로그붙여넣기|\baside\b"#, ["브라우저", "SNS게시"], ["aside", "aside-chain.cjs", "블로그붙여넣기.js"]),
-    rule!(r#"돌림표|게시장부"#, ["SNS게시"], ["돌림표.js", "게시장부.js"]),
-    rule!(r#"작업실예약|예약큐|th-post|준비\.json"#, ["SNS게시"], ["작업실예약.js", "예약큐.js", "th-post.mjs"]),
-    rule!(r#"sns-발행|유튜브이어올리기"#, ["SNS게시"], ["sns-발행.js", "유튜브이어올리기.cjs"]),
-    rule!(r#"게시성과|채널성과"#, ["SNS게시", "성과판정"], ["게시성과.js", "채널성과.js"]),
-    rule!(r#"mail\.google\.com|\bgmail\b|창고\.py"#, ["브라우저", "메일"], ["gmail", "창고.py"]),
-    rule!(r#"카본조사|딥리서치|deep[\s_-]?research"#, ["브라우저", "딥리서치"], ["카본조사.js"]),
+    rule!(r#"ego-browser|ego\s+(?:nodejs|run|open|tabs|eval)|taskSpace\s*\("#, ["브라우저", "ego"], ["ego-browser", "ego", "taskSpace"]),
+    rule!(r#"블로그붙여넣기\.js|aside"#, ["브라우저", "SNS게시"], ["aside", "aside-chain.cjs", "블로그붙여넣기.js"]),
+    rule!(r#"돌림표\.js|게시장부\.js"#, ["SNS게시"], ["돌림표.js", "게시장부.js"]),
+    rule!(r#"작업실예약\.js|예약큐\.js|th-post|준비\.json"#, ["SNS게시"], ["작업실예약.js", "예약큐.js", "th-post.mjs"]),
+    rule!(r#"sns-발행\.js|유튜브이어올리기\.cjs"#, ["SNS게시"], ["sns-발행.js", "유튜브이어올리기.cjs"]),
+    rule!(r#"게시성과\.js|채널성과\.js"#, ["SNS게시", "성과판정"], ["게시성과.js", "채널성과.js"]),
+    rule!(r#"mail\.google\.com|gmail|창고\.py"#, ["브라우저", "메일"], ["gmail", "창고.py"]),
+    rule!(r#"카본조사\.js|딥리서치|deep[\s_-]?research"#, ["브라우저", "딥리서치"], ["카본조사.js"]),
     rule!(r#"claude\.ai|gemini\.google\.com"#, ["브라우저", "카본검수"], ["아르곤웹.js", "ego-browser"]),
     rule!(r#"dreamina-canvas|dreamina\.capcut"#, ["브라우저", "시댄스"], ["dreamina-canvas", "드리미나내기.py"]),
     // 배포·공개·Apps Script·회사 서버·PC 앱 (배포.json)
-    rule!(file r#"tools[\\/](?:검수묶음\.mjs|lib[\\/]검수증명\.mjs|공개\.js)"#, ["검수", "AI_CLI", "공개"], ["검수묶음.mjs", "검수증명.mjs", "공개.js"]),
-    rule!(r#"공개\.js|synk-policy|SYNK-website|site-visit-scope|account[\\/]dist[\\/]platform\.js"#, ["공개", "배포"], ["공개.js", "synk-policy", "SYNK-website", "platform.js"]),
-    rule!(r#"deploy-security-check|\bclasp\b|(?:^|[\\/])(?:Code|엔진_synkbrief)\.js\b"#, ["배포", "앱스스크립트"], ["deploy-security-check.js", "clasp", "Code.js"]),
-    rule!(r#"company-release|(?:\b|[\\/])(?:train|operator|local-qa)\.cjs\b|workspace[\\/]server\.mjs|rearm-ops"#, ["배포", "회사서버"], ["company-release", "train.cjs", "operator.cjs", "local-qa.cjs", "server.mjs"]),
-    rule!(r#"publish-platform-release|watch-auto-update|native-smoke|native-verifier|desktop[\\/](?:src|installer|tools)|\belectron\b"#, ["배포", "PC앱"], ["publish-platform-release.cjs", "desktop/installer", "desktop/src", "desktop/tools", "watch-auto-update.cjs", "electron", "native-smoke"]),
+    rule!(r#"공개\.js|synk-policy|SYNK-website|site-visit-scope|account\/dist\/platform\.js"#, ["공개", "배포"], ["공개.js", "synk-policy", "SYNK-website", "platform.js"]),
+    rule!(r#"deploy-security-check|clasp|Code\.js|엔진_synkbrief\.js"#, ["배포", "앱스스크립트"], ["deploy-security-check.js", "clasp", "Code.js"]),
+    rule!(r#"company-release|(?:train|operator|local-qa)\.cjs|workspace\/server\.mjs|rearm-ops"#, ["배포", "회사서버"], ["company-release", "train.cjs", "operator.cjs", "local-qa.cjs", "server.mjs"]),
+    rule!(r#"(?:publish|build)-platform-release|run-macos-qa|watch-auto-update|native-smoke|native-verifier|desktop\/(?:src|installer|tools)|electron"#, ["배포", "PC앱"], ["publish-platform-release.cjs", "build-platform-release.cjs", "run-macos-qa.cjs", "desktop/installer", "desktop/src", "desktop/tools", "watch-auto-update.cjs", "electron", "native-smoke"]),
     // Git·AI CLI·셸·자동 시험·화면 QA (운영_도구.json)
-    rule!(r#"바로올리기|내커밋"#, ["git", "올리기"], ["바로올리기.js"]),
-    rule!(r#"\bgit\s+(?:add|commit|push|checkout|merge|rebase|reset|branch|stash|pull)\b"#, ["git", "올리기"], ["git", "바로올리기.js"]),
-    rule!(r#"\bworktree\b|워크트리"#, ["git", "워크트리"], ["worktree", "바로올리기.js"]),
-    rule!(r#"검수묶음|검수증명"#, ["검수", "AI_CLI"], ["검수묶음.mjs"]),
-    rule!(r#"codex계정|그림굽기|\bcodex(?:\.exe)?\b|CODEX_HOME"#, ["AI_CLI", "검수"], ["codex", "codex계정.js", "그림굽기.js"]),
-    rule!(r#"\bagy(?:\.exe)?\b|제미나이구독호출"#, ["AI_CLI", "검수"], ["agy", "제미나이구독호출.js"]),
-    rule!(r#"그록호출|\bgrok(?:\.exe)?\b|크레딧실행|클로드키\.js"#, ["AI_CLI"], ["그록호출.js", "grok", "크레딧실행.js"]),
-    rule!(r#"\bpwsh(?:\.exe)?\b|\bpowershell(?:\.exe)?\b|\btaskkill\b|\bnpx\b|MSYS_NO_PATHCONV"#, ["셸"], ["powershell", "pwsh", "taskkill", "npx"]),
-    rule!(r#"\bnode\s+--test\b|관련시험|ci읽기대조|conditional-qa"#, ["시험"], ["node --test", "관련시험.js", "ci읽기대조.cjs", "conditional-qa"]),
-    rule!(r#"playwright|화면시험|화면배율"#, ["시험", "화면확인"], ["playwright", "화면시험.cjs", "화면배율.mjs"]),
+    rule!(r#"바로올리기\.js|내커밋\.js|문지기\.js"#, ["git", "올리기"], ["문지기.js", "바로올리기.js", "내커밋.js"]),
+    rule!(r#"git\s+(?:add|commit|push|checkout|merge|rebase|reset|branch|stash|pull)"#, ["git", "올리기"], ["git", "바로올리기.js"]),
+    rule!(r#"worktree|워크트리"#, ["git", "워크트리"], ["worktree", "바로올리기.js"]),
+    rule!(r#"codex계정\.js|그림굽기\.js|codex|CODEX_HOME"#, ["AI_CLI", "검수"], ["codex", "codex계정.js", "그림굽기.js"]),
+    rule!(r#"agy|제미나이구독호출\.js"#, ["AI_CLI", "검수"], ["agy", "제미나이구독호출.js"]),
+    rule!(r#"그록호출\.js|grok|크레딧실행\.js|클로드키\.js"#, ["AI_CLI"], ["그록호출.js", "grok", "크레딧실행.js", "클로드키.js"]),
+    rule!(r#"pwsh|powershell|taskkill|npx|MSYS_NO_PATHCONV"#, ["셸"], ["powershell", "pwsh", "taskkill", "npx"]),
+    rule!(r#"node\s+--test|관련시험\.js|ci읽기대조\.cjs|conditional-qa"#, ["시험"], ["node --test", "관련시험.js", "ci읽기대조.cjs", "conditional-qa"]),
+    rule!(r#"playwright|화면시험\.cjs|화면배율\.mjs"#, ["시험", "화면확인"], ["playwright", "화면시험.cjs", "화면배율.mjs"]),
     // 수집·리서치·리뷰 크롤링 (수집.json)
-    rule!(r#"yt-dlp|수요수집|수요스캔[\\/]스캔|뜨는원본"#, ["수집", "유튜브"], ["yt-dlp", "수요수집.js", "스캔.js", "뜨는원본.js"]),
-    rule!(r#"수요스캔[\\/]릴스|릴스읽기"#, ["수집", "인스타"], ["릴스.js", "릴스읽기.mjs"]),
-    rule!(r#"수집[\\/](?:디자인참고|돌리기)|awwwards|recent\.design|cosmos\.so"#, ["수집", "디자인참고"], ["디자인참고.js", "돌리기.js"]),
-    rule!(r#"공모찾기|공개쪽읽기|공고첨부|datalab\.naver|sec\.gov"#, ["수집", "웹수집"], ["공모찾기.js", "공개쪽읽기.js", "공고첨부.cjs", "sec-edgar"]),
+    rule!(r#"yt-dlp|수요수집\.js|수요스캔\/스캔\.js|뜨는원본\.js"#, ["수집", "유튜브"], ["yt-dlp", "수요수집.js", "스캔.js", "뜨는원본.js"]),
+    rule!(r#"수요스캔\/릴스\.js|릴스읽기\.mjs"#, ["수집", "인스타"], ["릴스.js", "릴스읽기.mjs"]),
+    rule!(r#"수집\/(?:디자인참고|돌리기)\.js|awwwards|recent\.design|cosmos\.so"#, ["수집", "디자인참고"], ["디자인참고.js", "돌리기.js"]),
+    rule!(r#"공모찾기\.js|공개쪽읽기\.js|공고첨부\.cjs|datalab\.naver|sec\.gov"#, ["수집", "웹수집"], ["공모찾기.js", "공개쪽읽기.js", "공고첨부.cjs", "sec-edgar"]),
     rule!(r#"ajaxappreviews|itunes\.apple\.com|customerreviews"#, ["수집", "리뷰수집"], ["ajaxappreviews", "itunes-rss"]),
 ];
 
@@ -143,7 +138,7 @@ pub fn translate(js: &str, lower_literals: bool) -> String {
     out
 }
 
-/// 규칙 하나(ASCII 소문자로 바꾼 대상 글에 쓴다).
+/// 규칙 하나(소문자로 바꾼 대상 글에 쓴다).
 pub fn compile(rule: &Rule) -> Regex {
     Regex::new(&translate(rule.source, true)).expect("문맥규칙 컴파일")
 }
@@ -268,27 +263,15 @@ pub fn infer(command: &str, file: &str) -> Inferred {
 }
 
 pub fn infer_from<'a>(command: &str, file: &str, rules: impl IntoIterator<Item = &'a Rule>) -> Inferred {
-    let whole = match (command.is_empty(), file.is_empty()) {
-        (true, true) => return Inferred::default(),
-        (false, true) => command.to_string(),
-        (true, false) => file.to_string(),
-        (false, false) => format!("{}\n{}", command, file),
-    };
-    // 비유니코드 /i: ASCII 글자만 접는다(식 쪽은 translate가 소문자로 둔다).
-    let whole = whole.to_ascii_lowercase();
-    let file = file.to_ascii_lowercase();
+    let text = comparable(command, file);
     let mut out = Inferred::default();
     for rule in rules {
-        let target = if rule.file_only { file.as_str() } else { whole.as_str() };
-        if target.is_empty() {
-            continue;
-        }
         if let Some(lits) = anchors(rule.source) {
-            if !lits.iter().any(|l| target.contains(l.as_str())) {
+            if !lits.iter().any(|l| text.contains(l.as_str())) {
                 continue;
             }
         }
-        if !compile(rule).is_match(target) {
+        if !compile(rule).find_iter(&text).any(|m| whole_word(&text, m.start(), m.end())) {
             continue;
         }
         for s in rule.stages {
@@ -296,11 +279,40 @@ pub fn infer_from<'a>(command: &str, file: &str, rules: impl IntoIterator<Item =
                 out.stages.push(s);
             }
         }
-        for t in rule.tools {
+        // 글에 나온 도구가 있으면 그것만 센다. npx를 돌릴 때 taskkill 카드가 같은 점수로 오지 않게 한다.
+        let shown = |t: &&&'static str| named(&text, &t.to_lowercase());
+        let any_shown = rule.tools.iter().any(|t| shown(&t));
+        for t in rule.tools.iter().filter(|t| !any_shown || shown(t)) {
             if !out.tools.contains(t) {
                 out.tools.push(t);
             }
         }
     }
     out
+}
+
+/// `견줄글(명령, 파일)`: 이름을 견줄 글. Windows 경로의 역슬래시도 /로 맞춘다.
+pub fn comparable(command: &str, file: &str) -> String {
+    let parts: Vec<&str> = [command, file].into_iter().filter(|s| !s.is_empty()).collect();
+    parts.join("\n").replace('\\', "/").to_lowercase()
+}
+
+/// `낱말째(글, 처음, 끝)`: 글의 이 토막이 낱말째인가. 링크드인공개.js를 고칠 때 공개.js가 나왔다고 보지 않는다.
+fn whole_word(text: &str, start: usize, end: usize) -> bool {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || ('가'..='힣').contains(&c));
+    let runs_on = |at: usize| word(text[..at].chars().next_back()) && word(text[at..].chars().next());
+    !runs_on(start) && !runs_on(end)
+}
+
+/// `나왔나(글, 이름)`
+pub fn named(text: &str, name: &str) -> bool {
+    let step = name.chars().next().map_or(1, char::len_utf8);
+    let mut from = 0;
+    while let Some(at) = text[from..].find(name).map(|i| from + i) {
+        if whole_word(text, at, at + name.len()) {
+            return true;
+        }
+        from = at + step;
+    }
+    false
 }

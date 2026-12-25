@@ -100,7 +100,7 @@ function keepaliveEnv() {
   const sent = [];
   let now = Date.parse('2026-12-06T00:15:00Z');
   let next = { alive: true, stdout: '' };
-  const calls = { run: 0, ensure: 0 };
+  const calls = { run: 0, ensure: 0, wait: 0 };
   const opts = (extra = {}) => ({
     account: ACC,
     blogHost: 'yuhobuilds.tistory.com',
@@ -114,11 +114,17 @@ function keepaliveEnv() {
     asideImpl: {
       isAsideAlive: async () => next.alive,
       ensureAsideReady: async () => { calls.ensure += 1; if (!next.canStart) throw new Error('못 띄움'); },
+      waitAsideProfile: async (accountId, { ensure }) => {
+        calls.wait += 1;
+        assert.equal(accountId, ACC);
+        if (next.ensureAgain) await ensure({});
+        if (next.offline) throw Object.assign(new Error('연결이 돌아오지 않았습니다'), { code: 'ASIDE_PROFILE_OFFLINE' });
+      },
       runAsideScript: async ({ accountId, scriptText }) => {
         calls.run += 1;
         assert.equal(accountId, ACC);
         assert.match(scriptText, /SYNK_TISTORY_KEEPALIVE/);
-        return { code: 0, stdout: next.stdout, stderr: '', timedOut: false };
+        return next.runs ? next.runs.shift() : { code: 0, stdout: next.stdout, stderr: '', timedOut: false };
       },
     },
     ...extra,
@@ -317,7 +323,7 @@ test('세션 유지: Aside를 먼저 준비한 뒤에만 aside host profiles를 
     const isAlive = o.asideImpl.isAsideAlive;
     const ensure = o.asideImpl.ensureAsideReady;
     o.asideImpl.isAsideAlive = async () => { order.push('alive'); return isAlive(); };
-    o.asideImpl.ensureAsideReady = async (x) => { order.push('ensure'); assert.equal(x.waitMs, 25_000); return ensure(x); };
+    o.asideImpl.ensureAsideReady = async (x) => { order.push('ensure'); assert.equal(x.waitMs, 240_000); return ensure(x); };
     const r = await T.runTistoryKeepalive(o);
     assert.equal(r.status, 'already');
     assert.deepEqual(order, ['alive', 'ensure', 'cli']);
@@ -356,7 +362,7 @@ test('세션 유지: --드라이런은 계정 없음 · 잘못된 호스트 · �
     assert.equal(fs.existsSync(path.join(e.t.dir, 'state')), false, '상태 폴더조차 만들지 않는다');
     assert.equal(e.sent.length, 0);
     assert.equal(cliCalls, 0);
-    assert.deepEqual(e.calls, { run: 0, ensure: 0 });
+    assert.deepEqual(e.calls, { run: 0, ensure: 0, wait: 0 });
   } finally { e.t.cleanup(); }
 });
 
@@ -839,7 +845,7 @@ test('세션 유지: byHost가 배열이면 Aside를 띄우기 전에 STATE_CORR
       await assert.rejects(() => T.runTistoryKeepalive(e.opts()), (err) => err.code === 'STATE_CORRUPT');
       assert.equal(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'), bad);
     }
-    assert.deepEqual(e.calls, { run: 0, ensure: 0 }, 'Aside를 띄우지도 누르지도 않는다');
+    assert.deepEqual(e.calls, { run: 0, ensure: 0, wait: 0 }, 'Aside를 띄우지도 누르지도 않는다');
   } finally { e.t.cleanup(); }
 });
 
@@ -1244,4 +1250,83 @@ test('r2 GA2 resolveCliAsideAccountAsync: 조회 15초 + 쉼 2.5초 + 조회 7�
   assert.equal(답, null);
   assert.equal(물음, 1, '쉰 뒤 27.5초 — 한도를 넘겼으니 2차 조회를 하지 않는다');
   assert.deepEqual(쉼, [2_500]);
+});
+
+// ───────────────────────── 프로필 연결(12-25) ─────────────────────────
+const 회차 = (stdout, stderr = '', timedOut = false) => ({ code: stdout ? 0 : 1, stdout, stderr, timedOut });
+const 안붙음 = `Error: Aside Browser profile for account u0 — a***@example.com ("Profile 0") is not connected to the daemon. ${ACC}`;
+const 결과줄 = (result, step) => `SYNK_TISTORY_KEEPALIVE ${JSON.stringify({ result, step, ms: 45_000 })}\n`;
+
+test('세션 유지: 프로필이 붙은 뒤에 돌리고, 누르기 전에 끊긴 회차는 다시 해서 마친다', async () => {
+  const e = keepaliveEnv();
+  try {
+    e.set({ alive: true, runs: [회차('', 안붙음), 회차(결과줄('stopped_error', 'navigate')), 회차(e.result('already'))] });
+    const r = await T.runTistoryKeepalive(e.opts());
+    assert.deepEqual([r.status, r.exitCode], ['already', 0]);
+    assert.deepEqual([e.calls.wait, e.calls.run], [3, 3], '시도마다 연결부터 다시 본다');
+    const h = e.state().byHost['yuhobuilds.tistory.com'];
+    assert.equal(h.consecutiveFailures, 0);
+    assert.deepEqual(h.recent.map((x) => [x.status, x.step]), [['already', 'x']]);
+  } finally { e.t.cleanup(); }
+});
+
+test('세션 유지: 세 번 모두 끊기면 실패 한 번으로 적고, Aside가 낸 까닭을 계정과 이메일 없이 남긴다', async () => {
+  const e = keepaliveEnv();
+  try {
+    e.set({ alive: true, runs: [회차('', '', true), 회차('', 'Error: Could not connect to Aside at http://127.0.0.1:21420'), 회차('', 안붙음)] });
+    const r = await T.runTistoryKeepalive(e.opts());
+    assert.deepEqual([r.status, r.step, r.exitCode, r.consecutiveFailures], ['error', 'profile_offline', 1, 1]);
+    assert.equal(e.calls.run, 3);
+    const [last] = e.state().byHost['yuhobuilds.tistory.com'].recent;
+    assert.match(last.detail, /not connected to the daemon/);
+    assert.doesNotMatch(last.detail, /@|[0-9a-f]{8}-/);
+    for (const [run, step] of [[회차('', '', true), 'timeout'], [회차('', 'Error: Timed out after 120000ms'), 'timeout'],
+      [회차('', 'Error: Could not connect to Aside'), 'daemon_offline'], [회차(''), 'no_result']]) {
+      e.set({ alive: true, runs: [run, run, run] });
+      assert.equal((await T.runTistoryKeepalive(e.opts({ noNotify: true }))).step, step);
+    }
+    for (let i = 0; i < 12; i += 1) { e.set({ alive: true, stdout: e.result('already') }); await T.runTistoryKeepalive(e.opts()); }
+    assert.equal(e.state().byHost['yuhobuilds.tistory.com'].recent.length, 12, '최근 열두 회차만 남긴다');
+  } finally { e.t.cleanup(); }
+});
+
+test('세션 유지: 화면을 본 회차는 결과가 나쁘더라도 다시 하지 않는다', async () => {
+  const e = keepaliveEnv();
+  try {
+    for (const [result, step] of [['need_password', 'relogin_password'], ['stopped_rows', 'account_row'], ['stopped_error', 'landing']]) {
+      e.calls.run = 0;
+      e.set({ alive: true, runs: [회차(결과줄(result, step)), 회차(e.result('already'))] });
+      const r = await T.runTistoryKeepalive(e.opts({ noNotify: true }));
+      assert.deepEqual([r.status, r.step, e.calls.run], [result, step, 1]);
+    }
+  } finally { e.t.cleanup(); }
+});
+
+test('세션 유지: 프로필이 끝내 안 붙으면 돌리지 않고, 알림은 껐다 켜라고 알려 준다', async () => {
+  const e = keepaliveEnv();
+  try {
+    e.set({ alive: true, offline: true });
+    for (let i = 1; i <= 3; i += 1) {
+      const r = await T.runTistoryKeepalive(e.opts());
+      assert.deepEqual([r.status, r.step, r.consecutiveFailures], ['error', 'profile_offline', i]);
+    }
+    assert.equal(e.calls.run, 0);
+    assert.equal(e.sent.length, 1);
+    assert.match(e.sent[0].text, /껐다 켜면 풀려요/);
+    // 스스로 켜지 말라고 하면 연결을 기다릴 때도 켜지 않는다
+    e.set({ alive: true, ensureAgain: true, stdout: e.result('already') });
+    assert.equal((await T.runTistoryKeepalive(e.opts({ noAutoStart: true }))).status, 'already');
+    assert.equal(e.calls.ensure, 0);
+    e.set({ alive: true, ensureAgain: true, canStart: false });
+    assert.equal((await T.runTistoryKeepalive(e.opts())).step, 'daemon_offline');
+    assert.equal(e.calls.ensure, 1);
+  } finally { e.t.cleanup(); }
+});
+
+test('세션 유지: 바깥 한도는 안에서 다시 해 보는 시간보다 길다', () => {
+  const ps1 = fs.readFileSync(path.join(__dirname, '..', 'tools', '티스토리세션예약설치.ps1'), 'utf8');
+  const 바깥 = Number(/--한도 (\d+) /.exec(ps1)[1]);
+  const 예약 = Number(/-ExecutionTimeLimit \(New-TimeSpan -Minutes (\d+)\)/.exec(ps1)[1]);
+  assert.ok(바깥 * 1000 >= T.RUN_BUDGET_MS + T.SCRIPT_TIMEOUT_MS + 60_000, `${바깥}초`);
+  assert.ok(예약 * 60 > 바깥, `${예약}분`);
 });

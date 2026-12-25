@@ -19,6 +19,7 @@ export function check(deck) {
     if (it.sound?.cues?.some(([a, b]) => !(a >= 0 && b > a))) say(id, '소리의 시작과 끝이 어긋난다');
   }
   for (const id of deck.weak ?? []) if (!seen.has(id)) say(id, 'weak에 있는데 묶음에 없다');
+  for (const id of deck.known ?? []) if (!seen.has(id)) say(id, 'known에 있는데 묶음에 없다');
   return wrong;
 }
 
