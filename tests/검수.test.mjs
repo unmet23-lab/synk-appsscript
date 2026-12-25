@@ -221,6 +221,14 @@ function 무대(t) {
   return { 집, 저장소, 작업, g, 말, 기록 };
 }
 
+test('시험은 로그인 창을 여는 명령줄 도구를 찾지 못한다', async (t) => {
+  const { 시험환경 } = await 불러오기('lib/검수돌리기.mjs'), 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-path-'));
+  t.after(() => fs.rmSync(집, { recursive: true, force: true }));
+  짓기(집, { '구글/agy.exe': '', '다른 것/a.exe': '' });
+  const 길 = (...이름) => 이름.map((d) => path.join(집, d)).join(path.delimiter);
+  assert.equal(시험환경(집, { PATH: 길('다른 것', '구글', '없는 것') }).PATH, 길('다른 것', '없는 것'));
+});
+
 test('문서는 바뀐 글이 든 폴더의 바로 아래만 펴고, 안쪽 그림과 영상은 펴지 않는다', async (t) => {
   const { 저장소, g } = 무대(t), { 사본닫기, 사본열기, 앱뿌리 } = await 불러오기('lib/검수사본.mjs');
   assert.deepEqual(['docs/안내.md', 'docs/시안.html'].map((p) => 앱뿌리([저장소], p)), ['docs/*', 'docs'], '얕은 자리라도 화면이면 곁의 그림까지 편다');
