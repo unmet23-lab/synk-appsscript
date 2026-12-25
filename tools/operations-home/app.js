@@ -82,7 +82,7 @@ let folded=new Set(store.get('folded',[]));
 const current={listKey:'',detailKey:'',list:null,spec:null};
 async function json(url){const r=await fetch(url,{cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'연결 확인이 필요합니다');return d;}
 function getDoc(id,full=false){const key=id+(full?':full':'');if(!documentCache.has(key))documentCache.set(key,json('/api/document?id='+encodeURIComponent(id)+(full?'&full=1':'')).catch(e=>{documentCache.delete(key);throw e;}));return documentCache.get(key);}
-function reindex(){work=new Map((data.operations?.items||[]).map(w=>[w.source.line,w]));}
+function reindex(){work=new Map((data.operations?.items||[]).map(w=>[w.source.ref,w]));}
 const panelById=id=>data.panels.find(p=>p.id===id);
 const panelsUsing=id=>data.panels.filter(p=>p.sources.some(s=>s.id===id));
 const docMeta=id=>data.documents.find(d=>d.id===id)||data.panels.flatMap(p=>p.sources).find(s=>s.id===id);
@@ -117,6 +117,7 @@ function feedWords(feed){
 const DATE_TAIL=/\s*[(（]\s*\d{1,2}월\s?\d{1,2}일\s*[)）]\s*$/;
 const itemTitle=item=>clip(plain(item.title||String(item.heading||'').replace(/^\S+\.\s*/,''))||'제목 없는 기록',200).replace(DATE_TAIL,'')||'제목 없는 기록';
 function itemDate(item){
+  const head=/^(?:20\d\d-)?(\d\d)-(\d\d)(?=[\s~])/.exec(String(item.text||''));if(head)return (+head[1])+'월 '+(+head[2])+'일';
   const s=plain(String(item.title||'')+' '+String(item.text||'').slice(0,400));
   let m=/(\d{1,2})월\s?(\d{1,2})일/.exec(s);if(m)return m[1]+'월 '+m[2]+'일';
   m=/[(（]\s*(\d{1,2})-(\d{1,2})(?=[\s,)~·])/.exec(s);
@@ -131,15 +132,15 @@ function noneNote(s){
 }
 const realText=s=>s&&noneNote(s)===null&&!/^트랙 원문에서 요청한/.test(String(s).trim())?plain(s):'';
 const realNext=w=>realText(w?.nextAction);
-// 원문 첫머리의 굵은 제목을 떼고 본문 첫 부분을 쓴다.
-const bodyLead=item=>plain(String(item.text||'').replace(/^\s*[-*]?\s*\*\*[\s\S]*?\*\*\s*:?\s*/,''));
-const itemNext=item=>realNext(work.get(item.line))||clip(bodyLead(item),160)||plain(item.heading||'');
+// 원문 첫머리의 날짜와 제목(굵은 글씨나 링크)을 떼고 본문 첫 부분을 쓴다.
+const bodyLead=item=>plain(String(item.text||'').replace(/^\s*(?:(?:20\d\d-)?\d\d-\d\d(?:~[\d-]+)?\s+|\d{1,2}월\s*\d{1,2}일\s+)?(?:\*\*[\s\S]*?\*\*\s*:?|\[[^\]]+\]\([^)]*\))\s*/,''));
+const itemNext=item=>realNext(work.get(item.ref))||clip(bodyLead(item),160)||plain(item.heading||'');
 // 단계는 네 갈래다. 이 순서가 막대와 목록 묶음의 순서이고, 한 갈래는 막대와 목록 표시에서 늘 같은 색이다.
 const STAGES=[{key:'mine',word:'확인 대기',cls:'is-mine'},{key:'work',word:'후속 작업',cls:'is-work'},{key:'unknown',word:'단계 미확인',cls:'is-unknown'},{key:'done',word:'남은 일 없음',cls:'is-idle'}];
 const STAGE=Object.fromEntries(STAGES.map(s=>[s.key,s]));
 const STAGE_NOTE={mine:'확인이나 선택을 기다리는 기록입니다. 검토할 결정에서 하나씩 봅니다.',work:'다음 일이 적혀 있고 아직 끝나지 않은 기록입니다.',unknown:'원문에 지금 단계가 적혀 있지 않은 기록입니다. 단계를 적으면 맞는 묶음으로 옮겨 갑니다.',done:'남은 일이 없다고 적힌 기록입니다. 트랙 원문에서 정리하면 목록에서 빠집니다.'};
 function stageOf(item){
-  const w=work.get(item.line),s=w?.stage||'';
+  const w=work.get(item.ref),s=w?.stage||'';
   if(isMine(item))return STAGE.mine;
   if(w&&noneNote(w.nextAction)!==null)return STAGE.done;
   if(s==='후속 작업 기록')return STAGE.work;
@@ -167,7 +168,7 @@ function overall(){
   if(an.length)return {word:'확인할 것 '+an.length,cls:'',sentence:`확인할 것이 ${an.length}건 있습니다.`+(mine?` 그중 ${mine}건은 확인을 기다립니다.`:'')};
   return {word:'이상 없음',cls:'',sentence:'원문과 감시 기록에서 이상을 찾지 못했습니다.'};
 }
-const recentDocs=k=>[...new Map(data.documents.filter(d=>d.available&&d.id!=='track').map(d=>[d.file,d])).values()].sort((a,b)=>String(b.modifiedAt).localeCompare(String(a.modifiedAt))).slice(0,k);
+const recentDocs=k=>[...new Map(data.documents.filter(d=>d.available&&!d.id.startsWith('track')).map(d=>[d.file,d])).values()].sort((a,b)=>String(b.modifiedAt).localeCompare(String(a.modifiedAt))).slice(0,k);
 
 // ── 4. 원문 그리기(허용한 태그만 남기고 저장소 안 링크는 이 화면의 원문으로 잇는다) ──
 function markup(text,source){
@@ -220,7 +221,7 @@ function crumbsFor(view){
 // ── 6. 목록 ──
 function rowHtml(o){
   const at=[`class="row${o.cls?' '+o.cls:''}"`,`href="${o.href}"`,`data-k="${o.k}"`,`data-title="${esc(o.title)}"`];
-  if(o.id)at.push(`data-id="${esc(o.id)}"`);if(o.path)at.push(`data-path="${esc(o.path)}"`);if(o.line)at.push(`data-line="${o.line}"`);if(o.key)at.push(`data-key="${esc(o.key)}"`);
+  if(o.id)at.push(`data-id="${esc(o.id)}"`);if(o.path)at.push(`data-path="${esc(o.path)}"`);if(o.ref)at.push(`data-ref="${o.ref}"`);if(o.key)at.push(`data-key="${esc(o.key)}"`);
   // 둘째 줄은 왼쪽에 설명, 오른쪽 열에 단계 이름(tag)을 둔다. 굵은 글자는 줄마다 제목 하나만 남긴다.
   const sub=o.sub!==undefined?`<span class="rs${o.subCls?' '+o.subCls:''}${o.tag?' ht':''}">${o.subLead?`<b${o.subLeadCls?` class="${o.subLeadCls}"`:''}>${o.subMark?`<i class="mark ${o.subMark}"></i>`:''}${esc(o.subLead)}</b>`:''}${esc(o.sub)}</span>${o.tag?`<span class="rtag${o.tagCls?' '+o.tagCls:''}">${esc(o.tag)}</span>`:''}`:'';
   return `<a ${at.join(' ')}>${o.lead===null?'':`<span class="lead${o.leadCls?' '+o.leadCls:''}">${o.lead||''}</span>`}<span class="rm"><span class="rt">${esc(o.title)}</span>${o.time!==undefined?`<span class="rtime${o.timeCls?' '+o.timeCls:''}">${esc(o.time)}</span>`:''}${sub}</span></a>`;
@@ -228,7 +229,7 @@ function rowHtml(o){
 // 단계로 묶은 목록에서는 줄마다 단계 이름을 되풀이하지 않는다(tag:false). 표시 색은 그대로 둔다.
 function itemRow(view,item,{tag=true}={}){
   const st=stageOf(item),t=itemTitle(item),date=itemDate(item),next=itemNext(item);
-  return {html:rowHtml({href:`#${view}/${item.line}`,k:'item',line:item.line,title:t,cls:'pending-row',lead:`<i class="mark ${st.cls}"></i>`,time:date||item.line+'행',subCls:'work-meta',tag:tag?st.word:'',tagCls:st.cls==='is-mine'?'mine':'',sub:clip(next,160)}),q:(t+' '+next+' '+plain(item.heading||'')+' '+st.word).toLowerCase()};
+  return {html:rowHtml({href:`#${view}/${item.ref}`,k:'item',ref:item.ref,title:t,cls:'pending-row',lead:`<i class="mark ${st.cls}"></i>`,time:date||item.line+'행',subCls:'work-meta',tag:tag?st.word:'',tagCls:st.cls==='is-mine'?'mine':'',sub:clip(next,160)}),q:(t+' '+next+' '+plain(item.heading||'')+' '+st.word).toLowerCase()};
 }
 function docRow(href,d){
   const m=docMeta(d.id)||d,bad=!m.available,sub=m.file+(m.section?' 「'+m.section+'」':'');
@@ -336,17 +337,25 @@ function fieldTable(){
   }
   return `<section class="d-sec"><div class="sec-h"><h2>분야</h2>${legendLine()}</div><div class="ftable"><div class="frow fh"><span>분야</span><span>남은 일, 단계별</span><span class="num">확인 대기</span><span class="num fs">원문</span><span class="num fw">최근 수정</span></div>${body}</div></section>`;
 }
-const trackHref=h=>h?'#doc/track/'+encodeURIComponent(anchorKey(h)):'#doc/track';
-// 트랙 원문의 절마다 쌓은 막대를 하나씩 둔다. 많은 절부터.
+// 절 이름은 트랙 세 장에 되풀이되므로 장마다 묶고, 그 안에서는 많은 절부터 둔다.
+function byHeading(items){
+  const docs=new Map();
+  for(const i of items){
+    if(!docs.has(i.doc))docs.set(i.doc,new Map());
+    const rows=docs.get(i.doc),h=plain(i.heading||'');
+    if(!rows.has(h))rows.set(h,{name:h||'절 없이 적힌 기록',href:'#doc/'+i.doc+(h?'/'+encodeURIComponent(anchorKey(h)):''),list:[]});
+    rows.get(h).list.push(i);
+  }
+  return [...docs].map(([id,rows])=>({title:docMeta(id).title,rows:[...rows.values()].sort((a,b)=>b.list.length-a.list.length)}));
+}
+// 트랙 원문의 절마다 쌓은 막대를 하나씩 둔다.
 function headTable(items){
-  const by=new Map();for(const i of items){const h=plain(i.heading||'');if(!by.has(h))by.set(h,[]);by.get(h).push(i);}
-  const rows=[...by].map(([h,list])=>({h,list,c:stageCounts(list)})).sort((a,b)=>b.list.length-a.list.length),max=Math.max(1,...rows.map(r=>r.list.length));
-  return `<section class="d-sec"><div class="sec-h"><h2>트랙 절별</h2>${legendLine()}</div><div class="stable">${rows.map(({h,list,c})=>{const name=h||'절 없이 적힌 기록';return `<a class="srow" href="${trackHref(h)}" aria-label="${esc(`${name}, ${nf.format(list.length)}건, ${stageWords(c)}`)}"><span class="sr-l" title="${esc(name)}">${esc(name)}</span>${stackBar(c,list.length,max,name+', ')}</a>`;}).join('')}</div></section>`;
+  const docs=byHeading(items),max=Math.max(1,...docs.flatMap(d=>d.rows.map(r=>r.list.length)));
+  return `<section class="d-sec"><div class="sec-h"><h2>트랙 절별</h2>${legendLine()}</div><div class="stable">${docs.map(d=>`<div class="fgrp">${esc(d.title)}</div>`+d.rows.map(({name,href,list})=>{const c=stageCounts(list);return `<a class="srow" href="${href}" aria-label="${esc(`${name}, ${nf.format(list.length)}건, ${stageWords(c)}`)}"><span class="sr-l" title="${esc(name)}">${esc(name)}</span>${stackBar(c,list.length,max,name+', ')}</a>`;}).join('')).join('')}</div></section>`;
 }
 // 한 단계 안의 몫: 한 가지 색의 가로 막대를 많은 순서로 둔다.
-function rankBars(entries,cls){
+function rankBars(entries,cls,max=Math.max(1,...entries.map(e=>e.n))){
   if(!entries.length)return '<p class="empty-inline">해당하는 기록이 없습니다.</p>';
-  const max=Math.max(1,...entries.map(e=>e.n));
   return `<div class="rbars">${entries.map(e=>`<a class="rb" href="${e.href}"><span class="rb-l" title="${esc(e.label)}">${esc(e.label)}</span><span class="rb-t"><span class="rb-bar seg ${cls}" data-ratio="${(e.n/max).toFixed(4)}"></span></span><span class="rb-n">${nf.format(e.n)}</span></a>`).join('')}</div>`;
 }
 function panelStages(p){
@@ -368,24 +377,24 @@ function trail(ev,runs){
   const items=[...ev.map(li),...runs.map(r=>`<li class="run"><span class="tr-x"><b>${esc(r.owner)}</b> ${esc(calm(r.stage))}${r.evidence?.length?`<span class="tr-sub">${r.evidence.map(e=>`${esc(e.label)} <em>${esc(EV[e.state]||e.state)}</em>`).join(', ')}</span>`:''}</span><time class="tr-t">${esc(fmt(r.at))}</time></li>`)];
   return items.length?`<ol class="trail">${items.join('')}</ol>`:'<p class="empty-inline">연결된 완료 근거가 없습니다.</p>';
 }
-function itemSpec(view,line){
-  const item=data.pending.find(i=>i.line===line);
+function itemSpec(view,ref){
+  const item=data.pending.find(i=>i.ref===ref);
   if(!item)return notFoundSpec('이 기록을 찾지 못했습니다. 트랙 원문이 바뀌어 줄 번호가 옮겨졌을 수 있습니다.');
-  const w=work.get(line),st=stageOf(item),t=itemTitle(item),date=itemDate(item),next=realNext(w);
+  const w=work.get(ref),where=docMeta(item.doc).title,st=stageOf(item),t=itemTitle(item),date=itemDate(item),next=realNext(w);
   const decision=realText(w?.decision)&&plain(w.decision)!==next?plain(w.decision):'',note=w?noneNote(w.nextAction):null;
   const ev=w?.evidence||[],runs=w?.runs||[],count=ev.length+runs.reduce((k,r)=>k+(r.evidence?.length||0),0);
   const ps=data.panels.filter(p=>(item.panelIds||[]).includes(p.id));
-  const meta=`<span class="st"><i class="mark ${st.cls}"></i>${esc(st.word)}</span>${date?`<span>${esc(date)}</span>`:''}<span>트랙 <span class="num">${line}</span>행</span>${item.heading?`<span>${esc(plain(item.heading))}</span>`:''}`;
+  const meta=`<span class="st"><i class="mark ${st.cls}"></i>${esc(st.word)}</span>${date?`<span>${esc(date)}</span>`:''}<span>${esc(where)} <span class="num">${item.line}</span>행</span>${item.heading?`<span>${esc(plain(item.heading))}</span>`:''}`;
   const html=head(t,{meta})
     +(next?`<section class="d-sec"><h2>다음 일</h2><p class="d-next">${esc(next)}</p></section>`:'')
     +(note?`<section class="d-sec"><h2>남은 일 없음, 참고</h2><p class="d-next">${esc(note)}</p></section>`:'')
     +(decision?`<section class="d-sec"><h2>남은 결정</h2><p class="d-next">${esc(decision)}</p></section>`:'')
-    +`<section class="d-sec"><h2>원문</h2><div class="md">${markup(item.text,{file:'docs/_ops/트랙.md'})}</div></section>`
+    +`<section class="d-sec"><h2>원문</h2><div class="md">${markup(item.text,item)}</div></section>`
     +`<section class="d-sec"><div class="sec-h"><h2>완료 근거와 실행 기록</h2><span class="sec-note">${count}개</span></div><p class="note">${esc(calm(w?.note||'링크가 있다는 것과 실제 작업 완료는 다릅니다.'))}</p>${trail(ev,runs)}</section>`;
-  const aside=group('기록',[['담당',item.owner],['단계',st.word],...(date?[['날짜',date]]:[]),['트랙 위치',line+'행'],['원문 수정',fmt(w?.source?.modifiedAt||data.trackModifiedAt)],['근거',ev.length+'개'],['실행 기록',runs.length+'개']])
-    +(ps.length?group('분야',ps.map(p=>[p.group,`<a href="#${p.id}/${line}">${esc(p.title)}</a>`,true])):'');
-  return {key:'item:'+view+':'+line,title:t,html,read:true,selection:true,crumbs:crumbsFor(view),icon:'list',
-    actions:actBtn('book','트랙 원문 열기',{href:'#doc/track'})+actBtn('copy','트랙 위치 복사',{act:'copy',arg:'docs/_ops/트랙.md:'+line,msg:'트랙 위치를 복사했습니다'}),aside:{label:'기록',html:aside}};
+  const aside=group('기록',[['담당',item.owner],['단계',st.word],...(date?[['날짜',date]]:[]),['원문',where],['위치',item.line+'행'],['원문 수정',fmt(item.modifiedAt)],['근거',ev.length+'개'],['실행 기록',runs.length+'개']])
+    +(ps.length?group('분야',ps.map(p=>[p.group,`<a href="#${p.id}/${ref}">${esc(p.title)}</a>`,true])):'');
+  return {key:'item:'+view+':'+ref,title:t,html,read:true,selection:true,crumbs:crumbsFor(view),icon:'list',
+    actions:actBtn('book','트랙 원문 열기',{href:'#doc/'+item.doc})+actBtn('copy','트랙 위치 복사',{act:'copy',arg:item.file+':'+item.line,msg:'트랙 위치를 복사했습니다'}),aside:{label:'기록',html:aside}};
 }
 function taskSpec(view,key){
   const e=taskEntries().find(x=>x.key===key);
@@ -412,7 +421,7 @@ function maintSpec(kind){
     selection:true,crumbs:crumbsFor('home'),icon:'db',aside:{label:'감시 기록',html:group('감시 기록',[['상태',calm(s.label||'확인 기록 없음')],['확인',fmt(s.checkedAt)],['최근 성공',fmt(s.lastSuccessAt)]])+(counts.length?group('수',counts.slice(0,14).map(([k,v])=>[k,nf.format(v)])):'')}};
 }
 function listSummarySpec(view){
-  if(view==='pending')return stageSpec('mine',{view:'pending',title:'확인을 기다리는 기록',lede:'남은 일 원문에 적힌 요청입니다. 새 승인 요구를 만든 목록은 아닙니다.'});
+  if(view==='pending')return stageSpec('mine',{view:'pending',title:'확인을 기다리는 기록',lede:'트랙 원문에 적힌 요청입니다. 새 승인 요구를 만든 목록은 아닙니다.'});
   const html=head('단계별로 본 기록',{lede:'끝나지 않은 기록마다 지금 단계와 다음 일, 완료 근거를 모았습니다. 단계를 누르면 그 단계만 모아 봅니다.'})
     +`<section class="d-sec stages">${stageBlock(data.pending)}</section>`+headTable(data.pending)
     +`<p class="hint">왼쪽 목록에서 기록을 고르면 원문과 근거를 이 자리에서 봅니다. <kbd>J</kbd><kbd>K</kbd>로 오르내리고, 목록 위 칸에 낱말을 적으면 거릅니다.</p>`;
@@ -423,13 +432,12 @@ function stageSpec(key,{view='activity',title='',lede=''}={}){
   const s=STAGE[key];if(!s)return notFoundSpec('이런 단계는 없습니다.');
   const all=data.pending.length,items=data.pending.filter(i=>stageOf(i).key===key);
   const byPanel=data.panels.map(p=>({label:p.title,n:p.pending.filter(i=>stageOf(i).key===key).length,href:'#'+p.id})).filter(e=>e.n).sort((a,b)=>b.n-a.n);
-  const hc=new Map();for(const i of items){const h=plain(i.heading||'');hc.set(h,(hc.get(h)||0)+1);}
-  const byHead=[...hc].map(([h,n])=>({label:h||'절 없이 적힌 기록',n,href:trackHref(h)})).sort((a,b)=>b.n-a.n);
+  const heads=byHeading(items),headRows=heads.flatMap(d=>d.rows),headMax=Math.max(1,...headRows.map(r=>r.list.length));
   const html=head(title||s.word,{lede:lede||STAGE_NOTE[key]})
     +`<div class="st-hero"><span class="st-n">${nf.format(items.length)}</span><span class="st-l">트랙에 남은 기록 ${nf.format(all)}건 가운데 ${pct(items.length,all)}%</span></div>`
     +(key==='mine'&&view==='activity'?`<p class="d-more"><a class="btn" href="#pending">${ic('inbox')}검토할 결정에서 하나씩 보기</a></p>`:'')
     +`<section class="d-sec"><div class="sec-h"><h2>분야별</h2><span class="sec-note">한 기록이 여러 분야에 걸리면 분야마다 셉니다</span></div>${rankBars(byPanel,s.cls)}</section>`
-    +(byHead.length===1?`<section class="d-sec"><div class="sec-h"><h2>트랙 절</h2></div><p class="one-src">모두 <a href="${byHead[0].href}">${esc(byHead[0].label)}</a> 절에 적혀 있습니다.</p></section>`:`<section class="d-sec"><div class="sec-h"><h2>트랙 절별</h2><span class="sec-note">많은 순서</span></div>${rankBars(byHead,s.cls)}</section>`)
+    +(headRows.length===1?`<section class="d-sec"><div class="sec-h"><h2>트랙 절</h2></div><p class="one-src">모두 ${esc(heads[0].title)}의 <a href="${headRows[0].href}">${esc(headRows[0].name)}</a> 절에 적혀 있습니다.</p></section>`:`<section class="d-sec"><div class="sec-h"><h2>트랙 절별</h2><span class="sec-note">장마다 많은 순서</span></div>${heads.map(d=>`<div class="fgrp">${esc(d.title)}</div>`+rankBars(d.rows.map(r=>({label:r.name,n:r.list.length,href:r.href})),s.cls,headMax)).join('')||rankBars([],s.cls)}</section>`)
     +`<p class="hint">${view==='activity'?`왼쪽 목록의 「${esc(s.word)}」 묶음에서`:'왼쪽 목록에서'} 기록을 고르면 원문과 근거를 이 자리에서 봅니다. <kbd>J</kbd><kbd>K</kbd>로 오르내립니다.</p>`;
   return {key:'stage:'+view+':'+key,title:title||s.word,html,wide:true,selection:view==='activity',crumbs:view==='activity'?crumbsFor('activity'):[],icon:view==='pending'?'inbox':'list'};
 }
@@ -501,19 +509,21 @@ async function resumeSpec(sel,{force=false}={}){
   const qa=r.qa.map(q=>`<article class="qa"><p class="cr-h"><b>${esc(q.label)}</b><small>${esc(fmt(q.finishedAt||q.startedAt))}</small></p><p>${esc(result[q.status]||q.status)}, ${esc(qastate[q.freshness?.state]||'대조 미확인')}</p><small>${q.syntheticAccount?'합성 계정':'계정 종류는 해당 기록 확인'}, ${q.liveProviderCalls===false?'실제 공급자 호출 없음':'외부 호출 범위는 해당 기록 확인'}</small><details><summary>검증 근거 위치</summary><code class="evidence-path">${esc(q.manifest)}</code></details></article>`).join('')||'<p class="empty-inline">이 작업의 새 형식 검증 기록이 없습니다. 기존 QA 문서의 기록은 원문에서 확인하세요.</p>';
   const html=head(target.label,{lede:calm(r.coverage),meta:`<span>확인 ${esc(fmt(r.checkedAt))}</span><span>1분 안에는 같은 결과를 다시 쓰고, 새로 확인하면 바로 다시 읽습니다</span>`})
     +`<div class="resume-grid"><section class="d-sec"><div class="sec-h"><h2>이번 작업의 원문</h2><span class="sec-note">${r.documents.length}개</span></div><div class="rows-inline">${docs}</div></section><section class="d-sec"><div class="sec-h"><h2>아직 적용하지 않은 참고카드</h2><span class="sec-note">${r.cards.length}개</span></div>${cards}</section></div>`
-    +`<section class="d-sec"><div class="sec-h"><h2>원문에 남은 일</h2><span class="sec-note">${r.pending.length}개, 원문 순서</span><a class="go" href="#doc/track">트랙 원문</a></div><div class="rows-inline">${first||'<p class="empty-inline">이 대상의 남은 일 기록이 없습니다.</p>'}</div>${rest?`<details class="more-rows"><summary>나머지 ${pend.length-24}개 보기</summary><div class="rows-inline">${rest}</div></details>`:''}</section>`
+    +`<section class="d-sec"><div class="sec-h"><h2>원문에 남은 일</h2><span class="sec-note">${r.pending.length}개, 원문 순서</span></div><div class="rows-inline">${first||'<p class="empty-inline">이 대상의 남은 일 기록이 없습니다.</p>'}</div>${rest?`<details class="more-rows"><summary>나머지 ${pend.length-24}개 보기</summary><div class="rows-inline">${rest}</div></details>`:''}</section>`
     +`<div class="resume-grid"><section class="d-sec"><h2>현재 작업본의 변경</h2><p class="note">${esc(calm(g.scope||''))}</p>${git}</section><section class="d-sec"><h2>최근 검증과 현재성</h2><p class="note">시험 통과와 현재 소스의 일치는 따로 확인합니다.</p>${qa}</section></div>`;
   const aside=group('이어가기',[['대상',target.label],['확인',fmt(r.checkedAt)],['원문',r.documents.length+'개'],['참고카드',r.cards.length+'개'],['남은 일',nf.format(r.pending.length)+'건'],...(g.available?[['변경 파일',g.changeCount+'개'],['가지',g.branch]]:[])]);
   return {key:'resume:'+sel,title:target.label,html,selection:true,crumbs:crumbsFor('resume'),icon:'folder',aside:{label:'이어가기',html:aside}};
 }
+// 줄 번호만 든 주소는 트랙이 한 장이던 때의 것이다. 그 기록을 찾지 못했다고 알린다.
+const isItem=s=>/^(?:track[\w-]*:)?\d+$/.test(s);
 async function buildDetail(r,{force=false}={}){
   const v=r.view,s=r.sel;
-  if(v==='home'){if(!s)return boardSpec();if(/^\d+$/.test(s))return itemSpec('home',+s);if(s.startsWith('task:'))return taskSpec('home',s);if(s.startsWith('feed:'))return feedSpec(+s.slice(5));if(s==='backup'||s==='preservation')return maintSpec(s);if(s.startsWith('doc:'))return docSpec(s.slice(4),{ctx:'home'});return notFoundSpec();}
-  if(v==='pending'||v==='activity'){if(!s)return listSummarySpec(v);if(/^\d+$/.test(s))return itemSpec(v,+s);if(v==='activity'&&s.startsWith('stage:'))return stageSpec(s.slice(6));return notFoundSpec();}
+  if(v==='home'){if(!s)return boardSpec();if(isItem(s))return itemSpec('home',s);if(s.startsWith('task:'))return taskSpec('home',s);if(s.startsWith('feed:'))return feedSpec(+s.slice(5));if(s==='backup'||s==='preservation')return maintSpec(s);if(s.startsWith('doc:'))return docSpec(s.slice(4),{ctx:'home'});return notFoundSpec();}
+  if(v==='pending'||v==='activity'){if(!s)return listSummarySpec(v);if(isItem(s))return itemSpec(v,s);if(v==='activity'&&s.startsWith('stage:'))return stageSpec(s.slice(6));return notFoundSpec();}
   if(v==='resume')return resumeSpec(s,{force});
   if(v==='doc'){const [id,...a]=s.split('/');return id?docSpec(id,{full:true,anchor:a.join('/')}):notFoundSpec();}
   const p=panelById(v);
-  if(p){if(!s)return overviewSpec(p);if(/^\d+$/.test(s))return itemSpec(p.id,+s);if(s.startsWith('task:'))return taskSpec(p.id,s);return docSpec(s,{ctx:p.id});}
+  if(p){if(!s)return overviewSpec(p);if(isItem(s))return itemSpec(p.id,s);if(s.startsWith('task:'))return taskSpec(p.id,s);return docSpec(s,{ctx:p.id});}
   return notFoundSpec();
 }
 
@@ -726,13 +736,13 @@ $('#p-list').addEventListener('click',e=>{const it=e.target.closest('.p-item');i
 // 오른쪽 클릭(휴대폰은 길게 누르기) 메뉴
 let menuFor=null;
 function menuItems(el){
-  const k=el.dataset.k,href=el.getAttribute('href'),title=el.dataset.title||el.textContent.trim(),id=el.dataset.id,line=el.dataset.line;
+  const k=el.dataset.k,href=el.getAttribute('href'),title=el.dataset.title||el.textContent.trim(),id=el.dataset.id;
   const go=h=>()=>{if(safeDecode(h)===hereHref()){mobileList=false;render();}else location.hash=h;};
   const items=[{label:'열기',icon:'fwd',run:go(href)}];
   if(href?.startsWith('#'))items.push({label:'새 창에서 열기',icon:'open',run:()=>window.open(location.pathname+href,'_blank','noopener')});
   if(k==='doc')items.push({label:'원문 전체 읽기',icon:'book',run:go('#doc/'+encodeURIComponent(id))},{sep:true},{label:'경로 복사',icon:'copy',run:()=>copyText(el.dataset.path,'경로를 복사했습니다.')},{label:pinned('doc',id)?'고정 풀기':'사이드바에 고정',icon:'pin',run:()=>togglePin('doc',id,title)});
   if(k==='panel')items.push({sep:true},{label:pinned('panel',id)?'고정 풀기':'사이드바에 고정',icon:'pin',run:()=>togglePin('panel',id,title)});
-  if(k==='item')items.push({label:'트랙 원문 열기',icon:'book',run:go('#doc/track')},{sep:true},{label:'트랙 위치 복사',icon:'copy',run:()=>copyText('docs/_ops/트랙.md:'+line,'트랙 위치를 복사했습니다.')},{label:'제목 복사',icon:'copy',run:()=>copyText(title,'제목을 복사했습니다.')});
+  if(k==='item'){const item=data.pending.find(i=>i.ref===el.dataset.ref);items.push({label:'트랙 원문 열기',icon:'book',run:go('#doc/'+item.doc)},{sep:true},{label:'트랙 위치 복사',icon:'copy',run:()=>copyText(item.file+':'+item.line,'트랙 위치를 복사했습니다.')},{label:'제목 복사',icon:'copy',run:()=>copyText(title,'제목을 복사했습니다.')});}
   if(k==='task'||k==='toc')items.push({sep:true},{label:'제목 복사',icon:'copy',run:()=>copyText(title,'제목을 복사했습니다.')});
   return items;
 }
@@ -856,7 +866,7 @@ function closeKeys(){if($('#keys').hidden)return;$('#keys').hidden=true;if(!docu
 
 // ── 11. 갱신 ──
 // 서버가 원문 전체를 읽는 데 몇 초가 걸린다. 마지막으로 읽은 내용을 이 PC의 브라우저 저장소에 두었다가 화면을 열자마자 보이고, 새 내용이 오면 바꾼다.
-const SNAP='ops-home-state-v1';let stale=false,snapRevision='',snapAt=0;
+const SNAP='ops-home-state-v2';let stale=false,snapRevision='',snapAt=0;
 async function loadSnapshot(){try{if(!('caches' in window))return null;const r=await (await caches.open(SNAP)).match('/api/state');return r?await r.json():null;}catch{return null;}}
 async function saveSnapshot(text,revision){try{if(!('caches' in window)||(revision===snapRevision&&Date.now()-snapAt<300_000))return;await (await caches.open(SNAP)).put('/api/state',new Response(text,{headers:{'content-type':'application/json; charset=utf-8'}}));snapRevision=revision;snapAt=Date.now();}catch{}}
 let busy=0;

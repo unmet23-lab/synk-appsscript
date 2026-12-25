@@ -23,7 +23,12 @@ use std::{
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
-const TRACK: &str = "docs/_ops/트랙.md";
+// Open work lives on three sheets: now, waiting and later. tools/lib/트랙파일.js keeps the same list.
+const TRACKS: [&str; 3] = [
+    "docs/_ops/트랙.md",
+    "docs/_ops/보관/트랙_기다림.md",
+    "docs/_ops/보관/트랙_후속.md",
+];
 const DECISIONS: &str = "docs/_ops/결정.md";
 const STDIN_MAX: u64 = 4 * 1024 * 1024;
 const FALLBACK_TIMEOUT: Duration = Duration::from_millis(13_500);
@@ -328,9 +333,9 @@ fn evaluate(
                 ));
             }
             let mut paths = state.places.clone();
+            paths.extend(TRACKS.map(String::from));
             paths.extend([
                 DECISIONS.into(),
-                TRACK.into(),
                 "AGENTS.md".into(),
                 "docs/AI_운영원칙.md".into(),
             ]);
