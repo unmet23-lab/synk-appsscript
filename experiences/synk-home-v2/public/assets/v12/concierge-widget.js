@@ -62,33 +62,31 @@ function hasBottomDock() {
   return Boolean(document.querySelector('.ub-dock, .ck-dock, .ck-bar, [data-mobile-dock]'));
 }
 
+let loading = null;
+let tries = 0;
+
+/** 여러 번 눌러도 한 번만 받는다. 다시 시도할 때는 주소를 바꿔 새로 받는다. 같은 주소로 부르면 크롬이 멈춘 요청을 함께 기다린다. */
 function loadEmbedScript() {
   if (customElements.get('elevenlabs-convai')) return Promise.resolve();
-  const existing = document.querySelector(`script[src="${EMBED_SRC}"]`);
-  if (existing) {
-    return Promise.race([
-      customElements.whenDefined('elevenlabs-convai'),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), LOAD_TIMEOUT_MS)),
-    ]);
-  }
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout')), LOAD_TIMEOUT_MS);
-    const s = document.createElement('script');
-    s.src = EMBED_SRC;
+  if (loading) return loading;
+  const s = document.createElement('script');
+  let timer;
+  loading = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), LOAD_TIMEOUT_MS);
+    customElements.whenDefined('elevenlabs-convai').then(resolve);
+    s.src = tries ? `${EMBED_SRC}?r=${tries}` : EMBED_SRC;
     s.async = true;
-    s.onload = () => {
-      customElements.whenDefined('elevenlabs-convai').then(() => {
-        clearTimeout(timer);
-        resolve();
-      });
-    };
-    s.onerror = () => {
-      clearTimeout(timer);
-      s.remove(); // 남겨 두면 「다시 시도」가 새로 받지 않고 12초를 기다리다 또 실패한다
-      reject(new Error('script_error'));
-    };
+    s.onerror = () => reject(new Error('script_error'));
     document.head.appendChild(s);
+  }).catch(error => {
+    s.remove();
+    throw error;
+  }).finally(() => {
+    clearTimeout(timer);
+    loading = null;
   });
+  tries += 1;
+  return loading;
 }
 
 function mountConvaiWidget(lang, { expand = true } = {}) {

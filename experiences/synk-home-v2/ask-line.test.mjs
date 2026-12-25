@@ -38,10 +38,12 @@ test('꼬리말 상담 단추', async t => {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(8000);
     t.after(() => page.close());
+    if (state.stall) await page.clock.install();
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
-      if (url.href === EMBED) {
+      if (url.origin + url.pathname === EMBED) {
         state.asked = (state.asked || 0) + 1;
+        if (state.stall) return; // 답이 오지 않는 통신망
         return state.fail ? route.abort() : route.fulfill({ contentType: 'text/javascript', body: FAKE });
       }
       if (url.origin !== origin) return route.abort();
@@ -84,6 +86,20 @@ test('꼬리말 상담 단추', async t => {
     await page.locator('#synk-ai-concierge-root .fb-btn.primary').click();
     await page.locator('elevenlabs-convai').waitFor({ state: 'attached' });
     assert.equal(state.asked, 3);
+    assert.equal(await page.locator('[data-synk-ask], #synk-ai-concierge-root').count(), 0);
+  });
+
+  await t.test('답이 멈춰 시간이 다 돼도 다시 시도하면 멈춘 요청을 기다리지 않고 새로 받아 연다', async t => {
+    const state = { stall: true };
+    const page = await visit(t, '/korean/', state);
+    await page.locator('[data-synk-ask]').click();
+    await page.clock.runFor(12500);
+    const retry = page.locator('#synk-ai-concierge-root .fb-btn.primary');
+    await retry.waitFor();
+    state.stall = false;
+    await retry.click();
+    await page.locator('elevenlabs-convai').waitFor({ state: 'attached' });
+    assert.equal(state.asked, 2);
     assert.equal(await page.locator('[data-synk-ask], #synk-ai-concierge-root').count(), 0);
   });
 
