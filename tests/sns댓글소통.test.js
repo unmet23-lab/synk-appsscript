@@ -4125,12 +4125,12 @@ const 묵은페북 = { id: 'ch-mn', name: 'SYNK', platform: 'facebook', url: 'ht
 const 묵은행 = (i, o = {}) => 몽골댓글행(i, ['Анужин', 'Тэмүүлэн', 'Хулан', 'Мишээл', 'Номин', 'Энхжин'][i % 6], { source: 'api:facebook', sourceAccountId: 'lab-facebook', remoteCreatedAt: 시간전(240 - i / 100), url: 묵은글, ...o });
 const 묵은기록 = (i, o = {}) => ({ key: `facebook:lab-facebook:c${i}`, inboxId: `meta:${i}`, channelId: 'ch-mn', status: 'failed', failures: 3, errorCode: 'HTTP_409', decidedAt: 시간전(216), ...o });
 const 묵은설정 = (o = {}) => ({ ...doc.defaults, lateNameReplies: { facebook: { approvedAt: 시간전(48), startAt: 시간전(1), before: 시간전(72), perRun: 2, posts: [묵은글], ...o } } });
-async function 묵은돌림(t, 행들, 기록들, { config = 묵은설정(), 원장더 = {}, d = 임시(t), now = NOW, 서버 = null, 서버옵션 = {}, mode = 'run' } = {}) {
+async function 묵은돌림(t, 행들, 기록들, { config = 묵은설정(), 원장더 = {}, d = 임시(t), now = NOW, 서버 = null, 서버옵션 = {}, mode = 'run', notices = [] } = {}) {
   if (기록들) 실행.원장쓰기(d, { schema: 실행.STATE_SCHEMA, items: Object.fromEntries(기록들.map((x) => [x.key, x])), channels: {}, authors: {}, escalations: { day: null, count: 0 }, alerts: {}, ...원장더 });
   const s = 서버 || 목서버({ quick: true, rows: 행들, channels: [묵은페북], ...서버옵션 });
   const 앞 = s.attempts.size;
   const claude = 모의클로드(() => { throw Error('이름 답글은 모델을 부르지 않는다'); });
-  const { report } = await 돌리기(s, mode, { stateDir: d, claude, config, now });
+  const { report } = await 돌리기(s, mode, { stateDir: d, claude, config, now, notices });
   assert.equal(claude.calls.length, 0, '모델을 부르지 않는다');
   return { 서버: s, report, d, 보낸: [...s.attempts.values()].slice(앞).map((a) => Number(a.inboxId.split(':')[1])) };
 }
@@ -4188,27 +4188,53 @@ test('12-25 묵은 이름 댓글: 시작 전, 다른 게시물, 정한 날 뒤, 
   assert.deepEqual([살핌.수, 살핌.항목[0].action], [0, 'candidate'], '점검은 보내지 않고 대상만 보인다');
 });
 
-test('12-25 묵은 이름 댓글: 채널이 막히면 쉬는 때가 끝나도 다시 시작하지 않고, 다섯 번 잇따라 실패해도 멈춘다', async (t) => {
-  const 번호 = 여럿(9), d = 임시(t);
+test('12-25 묵은 이름 댓글: 채널이 막히면 쉬는 때가 끝나도 다시 시작하지 않고 한 번 알리며, 다시 허락받으면 이어 답한다', async (t) => {
+  const 번호 = 여럿(9), d = 임시(t), notices = [];
   const 막힘 = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), 번호.map((i) => 묵은기록(i)), { d, 서버옵션: { sendOutcome: () => 'policy' } });
   assert.equal(막힘.보낸.length, 1, '막히면 그 회차에서 바로 멈춘다');
   assert.ok(원장(d).channels['ch-mn'].pausedUntil);
   assert.equal(원장(d).channelPauses['ch-mn'].reason, '정책 차단');
   const 다음날 = NOW + 25 * 3600_000;
   const 새것 = 묵은행(201, { remoteCreatedAt: new Date(다음날 - 3600_000).toISOString() });
-  const 풀림 = await 묵은돌림(t, [...번호.map((i) => 묵은행(i)), 새것], null, { d, now: 다음날 });
+  const 풀림 = await 묵은돌림(t, [...번호.map((i) => 묵은행(i)), 새것], null, { d, now: 다음날, notices });
   assert.deepEqual(풀림.보낸, [201], '새 댓글에만 답하고 묵은 댓글은 다시 허락받을 때까지 둔다');
+  await 묵은돌림(t, 번호.map((i) => 묵은행(i)), null, { d, now: 다음날 + 60_000, notices });
+  assert.equal(notices.filter((x) => /묵은 이름 댓글 답글을 멈췄어요.*정책 차단/.test(x.text) && x.opts?.silent === true).length, 1, '멈춘 까닭은 한 번만 소리 없이 알린다');
   const 다시허락 = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), null, { d, now: 다음날 + 300_000, config: 묵은설정({ approvedAt: new Date(다음날).toISOString() }) });
   assert.equal(다시허락.보낸.length, 2, '허락한 때를 새로 적으면 이어 답한다');
+  assert.ok(다시허락.보낸.includes(막힘.보낸[0]), '막혀서 답하지 못한 댓글도 새 허락에서는 다시 답한다');
+});
 
-  const 거절 = () => ({ httpStatus: 409, body: { error: '지금은 이 댓글에 답장할 수 없어요.' } });
-  const e = 임시(t), 보낸수 = [];
-  for (const k of 여럿(5, 0)) {
-    const r = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), k ? null : 번호.map((i) => 묵은기록(i)), { d: e, now: NOW + k * 300_000, 서버옵션: { sendOutcome: 거절 } });
-    보낸수.push(r.서버.보낸수());
+test('12-25 묵은 이름 댓글: 한 편의 댓글이 다섯 번 잇따라 막히면 그 편만 멈추고 한 번 알리며, 다른 편 손님에게는 이어 답한다', async (t) => {
+  const 막힌글 = 'https://www.facebook.com/reel/2284908225787851/', d = 임시(t), notices = [], 결과 = [];
+  // 막힌 편이 더 최근 글이라 먼저 나온다
+  const 행들 = [...여럿(9).map((i) => 묵은행(i, { url: 막힌글, remoteCreatedAt: 시간전(100 - i / 100) })), ...여럿(6, 20).map((i) => 묵은행(i))];
+  const 거절 = (row) => (Number(row.id.split(':')[1]) < 20 ? { httpStatus: 409, body: { error: '지금은 이 댓글에 답장할 수 없어요.' } } : 'sent');
+  const config = 묵은설정({ posts: [묵은글, 막힌글] });
+  for (const k of 여럿(7, 0)) {
+    const r = await 묵은돌림(t, 행들, k ? null : 행들.map((x) => 묵은기록(Number(x.id.split(':')[1]))), { d, now: NOW + k * 300_000, config, notices, 서버옵션: { sendOutcome: 거절 } });
+    결과.push(r.서버.보낸수());
   }
-  assert.deepEqual(보낸수, [2, 2, 2, 0, 0], '다섯 번 넘게 잇따라 실패하면 나머지는 건드리지 않는다');
-  assert.equal(Object.values(원장(e).items).filter((it) => it.lateNameReplyAt).length, 6);
+  assert.deepEqual(결과, [2, 2, 2, 2, 2, 2, 0], '막힌 편은 여섯 번에서 그치고 다음 편 여섯 건에 답한다');
+  const 해본 = Object.values(원장(d).items).filter((it) => it.lateNameReplyAt);
+  assert.deepEqual([해본.filter((it) => it.status === 'failed').length, 해본.filter((it) => it.status === 'sent').length], [6, 6]);
+  assert.equal(notices.filter((x) => /묵은 이름 댓글 답글을 멈췄어요/.test(x.text) && x.text.includes(막힌글)).length, 1, '막힌 편은 한 번만 알린다');
+});
+
+test('12-25 묵은 이름 댓글: 서버가 올리지 않았다고 한 잠깐의 오류로는 한 번뿐인 기회를 쓰지 않고, 세 번째에는 넘긴다', async (t) => {
+  for (const 오류 of [{ httpStatus: 502, body: { error: '메타 조회 실패', code: 'META_UNAVAILABLE', preAttempt: true } }, { httpStatus: 429, body: { error: '요청이 많아요.', code: 'META_RATE_LIMIT', preAttempt: true } }]) {
+    const d = 임시(t), 키 = 'facebook:lab-facebook:c1';
+    const 첫 = await 묵은돌림(t, [묵은행(1)], [묵은기록(1)], { d, 서버옵션: { sendOutcome: () => 오류 } });
+    assert.ok(첫.report.items.some((x) => x.action === 'defer' && x.reason === 'late_retry'), JSON.stringify(첫.report.items));
+    assert.deepEqual([원장(d).items[키].status, 원장(d).items[키].failures, 원장(d).items[키].lateNameReplyAt], ['failed', 3, undefined], '원래 기록 그대로');
+    assert.equal((await 묵은돌림(t, [묵은행(1)], null, { d, now: NOW + 2 * 3600_000 })).보낸.length, 1, '다음 회차에 다시 답한다');
+  }
+  const e = 임시(t), 시도 = [];
+  for (const k of 여럿(5, 0)) {
+    const r = await 묵은돌림(t, [묵은행(1)], k ? null : [묵은기록(1)], { d: e, now: NOW + k * 300_000, 서버옵션: { sendOutcome: () => ({ httpStatus: 502, body: { error: '메타 조회 실패', code: 'META_UNAVAILABLE', preAttempt: true } }) } });
+    시도.push(r.서버.보낸수());
+  }
+  assert.deepEqual(시도, [1, 1, 1, 0, 0], '세 번까지만 다시 해서 뒤 손님을 막지 않는다');
 });
 
 test('12-25 묵은 이름 댓글: 그사이 지워진 댓글이 잇따라 나와도 채널을 쉬게 하지 않고 새 댓글에는 계속 답한다', async (t) => {
@@ -4233,7 +4259,8 @@ test('12-25 묵은 이름 댓글: 서버가 확인하는 사이 마감이 지나
   assert.deepEqual([원장(d).items['facebook:lab-facebook:c1'].status, 원장(d).items['facebook:lab-facebook:c1'].lateNameReplyAt], ['failed', undefined]);
   assert.equal((await 묵은돌림(t, [묵은행(1)], null, { d, now: NOW + 300_000 })).보낸.length, 1);
 
-  const 값 = doc.defaults.lateNameReplies.facebook;
+  const 값 = doc.defaults.lateNameReplies?.facebook;
+  if (!값) return; // 다 답한 뒤에는 이 설정을 지운다
   const 행들 = 값.posts.flatMap((url, k) => [1, 2, 3].map((i) => 묵은행(k * 10 + i, { url, remoteCreatedAt: '2026-12-17T02:41:00Z' })));
   const 기록들 = 행들.map((r) => 묵은기록(Number(r.id.split(':')[1]), { decidedAt: '2026-12-17T04:00:00.000Z' }));
   const 때 = async (iso) => (await 묵은돌림(t, 행들, 기록들, { config: doc.defaults, now: Date.parse(iso) })).보낸.length;
