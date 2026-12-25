@@ -4,7 +4,7 @@
    글을 칸으로 읽는 일은 가게 업무의 「새 견적」과 같은 solio-ask-read.mjs가 맡는다. 짐작한 값은 늘 고칠 수 있는 칸이나 읽은 내용으로 보여 드리고 확인을 받는다.
    예시는 읽기와 셈까지만 하고 장부에 적지 않는다. 손님께 보내는 일은 늘 사장님이 하고, 이 모듈은 「보냈어요」를 눌렀을 때만 보냈다고 적는다.
    화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
-import { ASK, dayKo, josa, num, numOf, orderName, quoteMiss, quoteText, quoteTotal, readWork, won } from './solio-work-model.mjs';
+import { ASK, dayKo, josa, likeWords, num, numOf, orderName, quoteMiss, quoteText, quoteTotal, readWork, won } from './solio-work-model.mjs';
 import { ASK_FIELDS, ASK_NAMES as LABEL, andWords, askRead } from './solio-ask-read.mjs';
 import { clockKo } from './solio-today-work.mjs';
 
@@ -44,7 +44,7 @@ export function askFacts(v, asks, today) {
 }
 
 /* 짐작해 채운 칸은 이름을 짚어 함께 보시게 한다. 고친 칸은 더 짐작이 아니다. 예시는 읽은 것이 정해져 있어 말하지 않는다 */
-const guessSay = s => (s.sample || !s.guessed.length ? '' : `${josa(andWords(s.guessed.map(k => LABEL[k])), '은/는')} 짐작한 것${s.blank ? '이니 맞는지 봐 주세요' : '입니다'}.`);
+const guessSay = s => (s.sample ? '' : [s.guessed.length ? `${josa(andWords(s.guessed.map(k => LABEL[k])), '은/는')} 짐작한 것${s.blank ? '이니 맞는지 봐 주세요' : '입니다'}.` : '', likeWords(s.like)].filter(Boolean).join(' '));
 
 const TEXT = Object.freeze({
   parse: '글을 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.',
@@ -62,7 +62,7 @@ const TEXT = Object.freeze({
    run.made(견적): 새 견적이 생겼다. run.sent({ id, title, token }): 보냈다고 적었다(token은 되돌리기 표). run.later(): 나중에 하기로 했다 */
 export function createTodayAskCtl({ now = Date.now, store = null, render = () => {}, account = () => null, send = async () => ({ ok: false }), copy = async () => false, run = {} } = {}) {
   let key = 0, disposed = false;
-  const fresh = (more = {}) => ({ key: ++key, step: 'paste', text: '', shot: false, sample: null, busy: '', note: '', fail: false, want: '', values: { item: '', price: '', count: '', date: '', time: '' }, asks: [], guessed: [], title: '', order: null, sure: '', tried: false, copied: false, shown: '', ...more });
+  const fresh = (more = {}) => ({ key: ++key, step: 'paste', text: '', shot: false, sample: null, busy: '', note: '', fail: false, want: '', values: { item: '', price: '', count: '', date: '', time: '' }, asks: [], guessed: [], like: '', title: '', order: null, sure: '', tried: false, copied: false, shown: '', ...more });
   let st = { account: null, memo: undefined, s: fresh() };
   function sync() {
     const acct = account() || null;
@@ -94,7 +94,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
     s.busy = '';
     if (r?.ok !== true || !isObj(r.response)) say(s, why(r, TEXT.parse), true);
     else if (r.response.stop) say(s, TEXT.stop, true);
-    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, title: got.title, blank: got.blank.length, order: null, sure: '', want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
+    else { const got = askRead(text, r.response, today(), s.sample, s.shot); Object.assign(s, { step: 'fill', values: got.values, asks: got.asks, guessed: got.guessed, like: got.like, title: got.title, blank: got.blank.length, order: null, sure: '', want: got.blank[0] || '', note: r.response.change === true ? TEXT.change : '' }); }
     render();
   }
   async function readImage(s, image) {
@@ -223,7 +223,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
       if (id.startsWith('field:')) {
         const k = id.slice(6);
         if (!ASK_FIELDS.includes(k) || s.step !== 'fill') return false;
-        s.values = { ...s.values, [k]: str(value).slice(0, 60) }; s.guessed = s.guessed.filter(x => x !== k); s.sure = '';
+        s.values = { ...s.values, [k]: str(value).slice(0, 60) }; s.guessed = s.guessed.filter(x => x !== k); if (k === 'price') s.like = ''; s.sure = '';
         say(s, '');
         return done();
       }

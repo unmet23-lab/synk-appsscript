@@ -5,6 +5,7 @@
 //   바뀌었으면 AUTH_CHANGED로 답하며 이전 회원의 값을 메모리에 남기지 않는다.
 // - promptGuidance는 직원 업무에 조용히 덧붙일 짧은 지시 문장이다. 손님이 한 번도 고르지 않았으면 덧붙이지 않는다(기존 업무 글 그대로).
 const {fail, createLogin, memberBase, readMemberJson, writeAtomic, createLine, fsp} = require('./solio-member-file.cjs');
+const {savedSet, ownedList, pickProblem, roomView} = require('./solio-room-sets.cjs'); // 사무실의 방과 친구 옷(12-25). 고른 이름만 여기에 남는다
 
 const REPORT_STYLES = Object.freeze(['detailed', 'brief', 'ultrabrief']);
 const PERMISSION_MODES = Object.freeze(['readonly', 'confirm', 'auto_scoped']);
@@ -37,7 +38,7 @@ function customMenuValid(v) {
   return true;
 }
 
-const defaults = () => ({v: 1, reportStyle: DEFAULTS.reportStyle, permissionMode: DEFAULTS.permissionMode, tutorialCompletedAt: null, featureTutorialsSeen: [], prefsChosenAt: null, customMenu: null, updatedAt: null});
+const defaults = () => ({v: 1, reportStyle: DEFAULTS.reportStyle, permissionMode: DEFAULTS.permissionMode, tutorialCompletedAt: null, featureTutorialsSeen: [], prefsChosenAt: null, customMenu: null, room: null, wear: null, updatedAt: null});
 const goodTime = v => Number.isSafeInteger(v) && v > 0;
 function normalise(raw) {
   const out = defaults();
@@ -50,6 +51,8 @@ function normalise(raw) {
   if (goodTime(raw.prefsChosenAt)) out.prefsChosenAt = raw.prefsChosenAt;
   else if (out.tutorialCompletedAt) out.prefsChosenAt = out.tutorialCompletedAt;
   if (Array.isArray(raw.customMenu)) out.customMenu = [...new Set(raw.customMenu.filter(k => typeof k === 'string' && CUSTOM_MENU_KEYS.includes(k)))].slice(0, CUSTOM_MENU_MAX);
+  out.room = savedSet(raw.room);
+  out.wear = savedSet(raw.wear);
   if (goodTime(raw.updatedAt)) out.updatedAt = raw.updatedAt;
   return out;
 }
@@ -59,16 +62,18 @@ function damaged(raw) {
   if (raw.permissionMode === undefined) return goodTime(raw.prefsChosenAt) || goodTime(raw.tutorialCompletedAt);
   return !PERMISSION_MODES.includes(raw.permissionMode);
 }
-const view = p => ({reportStyle: p.reportStyle, permissionMode: p.permissionMode, tutorialCompletedAt: p.tutorialCompletedAt,
-  featureTutorialsSeen: [...p.featureTutorialsSeen], customMenu: Array.isArray(p.customMenu) ? [...p.customMenu] : null, updatedAt: p.updatedAt});
+const viewOf = (p, owned) => ({reportStyle: p.reportStyle, permissionMode: p.permissionMode, tutorialCompletedAt: p.tutorialCompletedAt,
+  featureTutorialsSeen: [...p.featureTutorialsSeen], customMenu: Array.isArray(p.customMenu) ? [...p.customMenu] : null, ...roomView(p, owned), updatedAt: p.updatedAt});
 /* 보고 스타일과 실행 권한에 맞는 지시 문장 두 줄 */
 function guidanceLines(prefs) {
   const p = normalise(prefs);
   return [REPORT_GUIDANCE[p.reportStyle], PERMISSION_GUIDANCE[p.permissionMode]];
 }
 
-function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.now, onChanged = () => {}} = {}) {
+/* ownedSets(회원 번호): 그 회원이 가진 방과 옷의 이름 목록. 파는 것이 생기면 서버의 산 기록을 여기로 잇는다 */
+function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.now, onChanged = () => {}, ownedSets = null} = {}) {
   if (typeof userData !== 'string' || !userData) throw new TypeError('userData is required');
+  const ownedBy = held => ownedList(() => ownedSets?.(held.id)), view = (p, held) => viewOf(p, ownedBy(held));
   const {login, same, matches} = createLogin(getAuthState);
   const base = memberBase(fsImpl, userData, 'SolioPrefs'), root = base.root;
   const line = createLine();
@@ -99,9 +104,9 @@ function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.
     if (!same(held)) { if (mine(held)) cache = null; throw fail('AUTH_CHANGED'); }
     cache = {id: held.id, generation: held.generation, prefs: structuredClone(prefs)};
     changed();
-    return {ok: true, preferences: view(prefs)};
+    return {ok: true, preferences: view(prefs, held)};
   }
-  /* 고치기 한 번: 한 줄 차례 안에서 읽고 고치고 쓴다. change가 false를 돌려주면 쓰지 않는다.
+  /* 고치기 한 번: 한 줄 차례 안에서 읽고 고치고 쓴다. change가 false를 돌려주면 쓰지 않고, 글자를 돌려주면 그 까닭으로 거절한다.
      깨진 파일은 실행 권한을 새로 고르는 저장(repairs)만 덮는다. 다른 저장이 덮으면 고른 권한이 조용히 풀린다 */
   async function mutate(change, repairs = false) {
     const held = login();
@@ -111,8 +116,9 @@ function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.
       const out = await line(held.id, async () => {
         const prefs = await load(held);
         if (broken.has(prefs) && !repairs) throw fail('STORAGE');
-        const r = change(prefs);
-        if (r === false) return {ok: true, preferences: view(prefs)};
+        const r = change(prefs, held);
+        if (typeof r === 'string') return {ok: false, code: r};
+        if (r === false) return {ok: true, preferences: view(prefs, held)};
         return save(held, prefs, live);
       });
       return same(held) ? out : {ok: false, code: 'AUTH_CHANGED'};
@@ -125,21 +131,26 @@ function createSolioUserPrefs({userData, getAuthState, fsImpl = fsp, now = Date.
     try {
       const prefs = await line(held.id, () => load(held));
       if (!same(held)) return {ok: false, code: 'AUTH_CHANGED'};
-      return {ok: true, preferences: view(prefs)};
+      return {ok: true, preferences: view(prefs, held)};
     } catch (e) { return {ok: false, code: e.code === 'AUTH_CHANGED' ? 'AUTH_CHANGED' : 'STORAGE'}; }
   }
-  function update(patch) {
-    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return Promise.resolve({ok: false, code: 'VALUE'});
-    const keys = Object.keys(patch);
-    if (!keys.length || keys.some(k => !['reportStyle', 'permissionMode', 'customMenu'].includes(k))) return Promise.resolve({ok: false, code: 'VALUE'});
+  function update(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return Promise.resolve({ok: false, code: 'VALUE'});
+    const patch = {...input}, keys = Object.keys(patch);          // 검사한 값과 저장하는 값이 같아야 한다
+    if (!keys.some(k => patch[k] !== undefined) || keys.some(k => !['reportStyle', 'permissionMode', 'customMenu', 'room', 'wear'].includes(k))) return Promise.resolve({ok: false, code: 'VALUE'});
     if (patch.reportStyle !== undefined && !REPORT_STYLES.includes(patch.reportStyle)) return Promise.resolve({ok: false, code: 'VALUE'});
     if (patch.permissionMode !== undefined && !PERMISSION_MODES.includes(patch.permissionMode)) return Promise.resolve({ok: false, code: 'VALUE'});
     if (patch.customMenu !== undefined && !customMenuValid(patch.customMenu)) return Promise.resolve({ok: false, code: 'VALUE'});
     const chose = patch.reportStyle !== undefined || patch.permissionMode !== undefined;
-    return mutate(prefs => {
+    return mutate((prefs, held) => {
+      // 가진 것인지는 저장하는 이 순간에, 이 회원의 것으로 본다
+      const owned = ownedBy(held), problem = ['room', 'wear'].map(k => patch[k] === undefined ? null : pickProblem(patch[k], owned)).find(Boolean);
+      if (problem) return problem;
       if (patch.reportStyle !== undefined) prefs.reportStyle = patch.reportStyle;
       if (patch.permissionMode !== undefined) prefs.permissionMode = patch.permissionMode;
       if (patch.customMenu !== undefined) prefs.customMenu = [...patch.customMenu];
+      if (patch.room !== undefined) prefs.room = patch.room;
+      if (patch.wear !== undefined) prefs.wear = patch.wear;
       // 커스텀 메뉴만 바꾸는 저장은 「손님이 보고 스타일과 실행 권한을 고른 때」가 아니다. 직원 실행 정책이 덩달아 켜지지 않게 한다
       if (chose) prefs.prefsChosenAt = now();
     }, patch.permissionMode !== undefined);
