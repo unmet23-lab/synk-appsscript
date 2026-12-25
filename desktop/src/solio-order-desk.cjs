@@ -12,9 +12,16 @@ const setup=ctx=>mark(ctx.canon.products,ctx.canon.pricing,ctx.canon.industry,ct
 const active=s=>['reserved','paid','picked'].includes(s?.stage);
 // 저장한 영업시간(canon.hours, ctx.hours)은 이 도장에 넣지 않는다. 쉬는 날을 하루 더할 때마다 이미 약속한 예약이 모두 다시 확인하라고 서면 정작 볼 것을 놓친다.
 // 견적만 보내고 답을 기다리는 주문은 아직 약속이 아니므로, 지금 저장된 영업시간으로 다시 본다(progress의 quoted)
-const shopSettings=(ctx,t)=>t.orderRules?mark(setup(ctx),t.orderRules):setup(ctx);
+const oldSettings=(ctx,t)=>t.orderRules?mark(setup(ctx),t.orderRules):setup(ctx);
+// 영업시간에 준비시간을 적어 두었으면 공방 기준의 준비시간은 쓰이지 않는다(rulesOf). 쓰이지 않는 값은 빼고, 남는 것이 없으면 기준이 없는 것과 같게 본다.
+// 앞 판은 쓰이지 않는 값까지 넣어 적었으므로, 이미 적어 둔 도장은 앞 판의 셈(oldSettings)과 같아도 그대로인 것으로 본다
+function shopSettings(ctx,t){
+  const hours=usable(ctx.hours),rules=t.orderRules&&hours&&hours.leadHours!==null?{...t.orderRules,leadHours:null}:t.orderRules;
+  return rules&&Object.values(rules).some(v=>v!=null)?mark(setup(ctx),rules):setup(ctx);
+}
 // 공방 기준의 준비시간보다 저장한 영업시간의 준비시간이 먼저다
 const rulesOf=(ctx,t)=>withLead(t.orderRules??ctx.canon.orderRules,ctx.hours);
+const SHUT='견적을 보낸 뒤 그날이 쉬는 날이 되었거나 받을 수 없는 시각이 되었습니다. 손님께 다른 때를 여쭤 보세요.';
 const label={quoted:'견적 전달',reserved:'예약 확인',paid:'전액 입금 확인',picked:'픽업 완료'};
 const same=(rows,ref)=>(rows||[]).filter(r=>r.건번호===ref);
 
@@ -178,12 +185,14 @@ function progress(ctx,cards,key,saved,booked){
   const evidence=mark(saved.stamp,t.evidenceId,source.proof,t.lastAt,t.activityId,t.status);
   card.orderStamp=evidence;
   const settings=shopSettings(ctx,t);
-  const changed=saved.settings!==settings;
+  const changed=saved.settings!==settings&&saved.settings!==oldSettings(ctx,t);
   // A new cutoff cannot erase a reservation that the owner already accepted.
   const past=active(saved)&&t.orderRuleCheck&&sameMail&&!t.activityId&&(!t.repliedSinceRequest||source.proof.supplement);
   if(blocked&&!sent&&!response&&!past||!sameMail&&!response||!sent&&!response&&
       ((!source.allowed&&!past)||saved.evidence!==mark(t.evidenceId,t.orderFields)))
-    return hold('기존 합의 이후 새로운 회신이나 변경 사항이 있습니다. 고객이 보낸 내용을 먼저 확인하세요.');
+    // 견적을 보낸 뒤 영업시간만 바뀌어 막힌 것이면 손님 글에는 새로 볼 것이 없다
+    return hold(saved.stage==='quoted'&&sameMail&&!t.activityId&&shuts(usable(ctx.hours),date,time)?SHUT:
+      '기존 합의 이후 새로운 회신이나 변경 사항이 있습니다. 고객이 보낸 내용을 먼저 확인하세요.');
   if(changed){
     hold('기존 합의 이후 가게 기준이 달라졌습니다. 예약 당시 금액과 일정을 원문에서 다시 확인하세요.');
     if(active(saved))card.choices.unshift({id:'recheck',label:'기존 예약과 합의 금액을 유지하기로 확인했어요',key,
@@ -213,7 +222,7 @@ function progress(ctx,cards,key,saved,booked){
     }
     const latest=own?.leadHours?Math.min(deadline,minute(date,time)-own.leadHours*60):deadline;
     if(latest<=minute(ctx.today,ctx.nowHHmm))return hold('최소 준비시간 또는 시간당 제작 한도를 확인하세요.');
-    if(shuts(own,date,time))return hold('견적을 보낸 뒤 그날이 쉬는 날이 되었거나 받을 수 없는 시각이 되었습니다. 손님께 다른 때를 여쭤 보세요.');
+    if(shuts(own,date,time))return hold(SHUT);
     card.validUntil=new Date(latest*60000).toISOString().slice(0,16).replace('T',' ');
     info.push('견적 전달 후 회신 대기 중입니다. 제작 일정과 고객의 동의를 확인하면 예약으로 표시하세요.');
     card.choices.unshift(choice('reserved',won(amount)+' 고객 합의와 제작 가능 확인',{agreed:ctx.today}));

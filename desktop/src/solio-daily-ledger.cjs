@@ -6,7 +6,7 @@ const {validDay}=require('./solio-order-shop.cjs');
 const {hash,localDay}=require('./solio-ops-sources.cjs');
 const {whenKo}=require('./solio-when-text.cjs');
 const {contact,payAsk,payFirst}=require('./solio-studio-orders.cjs');
-const {record,worth,archived,installments,dueOf,goods,title}=require('./solio-studio-flow.cjs');
+const {record,worth,archived,installments,replan,dueOf,goods,title}=require('./solio-studio-flow.cjs');
 const {hourly}=require('./solio-daily-advisor.cjs');
 const {makeLink}=require('./solio-studio-confirm.cjs');
 const {forget}=require('./solio-daily-marks.cjs');
@@ -265,7 +265,7 @@ function modify(ctx,data,v,now){
       check(Array.isArray(v.plan)&&[2,3].includes(v.plan.length)&&v.plan.every((p,i)=>Number.isInteger(p?.rate)&&p.rate>0&&
         typeof p.date==='string'&&validDay(p.date)&&(!i||v.plan[i-1].date<=p.date))&&
         v.plan.reduce((n,p)=>n+p.rate,0)===100,'비율의 합계는 100%, 날짜는 이른 것부터 적어 주세요.');
-      r.plan=v.plan.map(({rate,date})=>({rate,date}));
+      r.plan=replan(r,v.plan);
       // 받은 돈을 아직 적지 않았으면 앞서 받은 돈이 없다는 확인을 받고 0원에서 시작한다. 그래야 회차마다 남은 돈과 받을 날이 선다
       if(!Number.isSafeInteger(r.paid)){
         check(v.verifiedEmpty===true,'앞서 받은 돈이 있으면 그 돈부터 적어 주세요.');
