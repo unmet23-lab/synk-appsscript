@@ -239,6 +239,11 @@ test('그록 보고서 두 회차를 공고와 대조하고 확인된 원문의 
   assert.equal(그록.동일공고(한건, { ...한건, edition: '2027', organizer: '다른 주최자' }), false);
   assert.equal(그록.동일공고(한건, { ...한건, edition: '2027' }), false);
   assert.equal(그록.동일공고(한건, { ...한건, noticeId: '2026-43' }), false);
+  // 합치기는 한 공고를 수천 번 견준다. 다듬기는 공고마다 한 번만 한다(12-25, 한 회차의 CPU 95초가 1초 안쪽이 됐다)
+  let 읽은수 = 0;
+  const 센것 = { ...한건, get urls() { 읽은수 += 1; return []; } };
+  for (let i = 0; i < 20; i++) assert.equal(그록.동일공고(센것, { ...한건 }), true);
+  assert.equal(읽은수, 1);
 });
 
 test('이전 회차가 늦게 들어와도 더 최근에 확인한 공모 조건이 남는다', async (t) => {
