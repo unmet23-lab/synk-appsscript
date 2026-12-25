@@ -36,6 +36,8 @@ test('Windows에서 실행 경로와 프로필을 개별 인수로 전달하고 
   assert.equal(name, 'python');
   assert.deepEqual(argv.slice(-2), [exe, '--profile-directory=Default']);
   assert.match(argv[3], /si\.wShowWindow = 7/);
+  // 켜 주는 세션과 예약은 낮은 차례로 돈다. 켜기 전에 CPU, 디스크, 메모리를 모두 보통으로 올려야 브라우저가 그 차례를 물려받지 않는다.
+  assert.match(argv[3], /SetPriorityClass\(me, 0x20\)[^]*NtSetInformationProcess\(me, 33, [^\n]*c_ulong\(2\)[^]*SetProcessInformation\(me, 0, [^\n]*c_ulong\(5\)[^]*except Exception: pass\n[^]*sp\.Popen\(/);
   assert.equal(options.windowsHide, true);
   assert.ok(!options.shell);
 });
@@ -100,10 +102,11 @@ test('열린 Aside의 데몬이 늦으면 프로필과 창을 그대로 두고 �
   assert.deepEqual(stalled.calls, ['inspect']);
 });
 
-test('꺼진 Aside만 기존 프로필로 한 번 시작한다', async () => {
+const asideArgs = ['--profile-directory=Default', '--disable-renderer-backgrounding'];
+test('꺼진 Aside만 기존 프로필로 한 번 시작하고, 뒤에 있는 탭의 차례를 낮추지 않게 한다', async () => {
   const { calls, options } = fakeAside([false, true], false);
   assert.deepEqual(await ensureAsideReady(options), { alreadyRunning: false, started: true });
-  assert.deepEqual(calls, ['inspect', 'prepare', [process.execPath, ['--profile-directory=Default']], 'wait']);
+  assert.deepEqual(calls, ['inspect', 'prepare', [process.execPath, asideArgs], 'wait']);
 });
 
 test('데몬이 답해도 그 프로필이 붙을 때까지 기다리고, 끝내 안 붙으면 까닭을 밝혀 그만둔다', async () => {
@@ -146,7 +149,7 @@ test('프로필이 붙었는지는 계정에 적힌 그 프로필로만 본다',
 test('일반 브라우저 준비는 네이버 전용 프로필 정리를 하지 않는다', async () => {
   const { calls, options } = fakeAside([false, true], false);
   await ensureAsideReady({ ...options, prepare: null });
-  assert.deepEqual(calls, ['inspect', [process.execPath, ['--profile-directory=Default']], 'wait']);
+  assert.deepEqual(calls, ['inspect', [process.execPath, asideArgs], 'wait']);
 });
 
 test('다른 작업이 먼저 시작한 Aside와 Ego는 그 연결을 기다리고 두 번째 창을 열지 않는다', async () => {
