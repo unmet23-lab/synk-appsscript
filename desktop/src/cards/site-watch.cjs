@@ -72,6 +72,7 @@ module.exports = io => ({
       return last?.turned || again('REFUSED') || long ? {key: it.id, value: {...v, turned: true, ...(shut ? {status: 'guarded', reason: 'SHUT', ending: reason} : {})}} : miss('REFUSED');
     };
     await Promise.all(Array.from({length: AT_ONCE}, async () => { while (next < list.length) { const i = next++; out[i] = await one(list[i]); progress(++done, list.length); } }));
+    if (out.some(o => o.value?.http && !o.value.certUntil) && !(await online())) throw why('OFFLINE'); // 보안 연결을 거치지 않은 답은 카페 와이파이의 로그인 화면이 대신 했을 수 있다. 앞과 같은 답이어도 본 것으로 치기 전에 확인한다
     return out;
   },
   place: 'today',
@@ -104,7 +105,7 @@ module.exports = io => ({
     if (secret(it)) return {open: {to: 'visits', at: key}};
     await io.open(checkUrl(it.url).href);
   },
-  outside: {make: '내 사이트'}, limitMs: 20000, // 한 걸음이 끝날 때마다 다시 센다. 가장 오래 걸리는 걸음이 7초, 2초 쉬고, 7초다
+  outside: {make: '내 사이트'}, limitMs: 20000, // 한 걸음이 끝날 때마다 다시 센다. 한 곳을 보는 데 길어야 18초다(../site-check.cjs의 allMs)
   keeps: {
     legacy: {root: 'SolioSiteProbe'}, v: 1, vOf: d => d.version ?? 1, empty: () => ({version: 1, seedRemoved: false, items: []}),
     good(d) {

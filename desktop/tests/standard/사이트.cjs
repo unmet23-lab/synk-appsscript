@@ -7,18 +7,21 @@ const {createChecker, checkUrl, cleanLabel, LIMITS} = need('site-check.cjs'), si
 
 const ID = 'site-watch', SHOP = 'https://shop.example.com/', BLOG = 'https://blog.example.com/', WARN = 1, URGENT = 2;
 const HOOK = 'https://old.example.com/?token=' + 'q'.repeat(12); // 옛 판이 저장한, 열쇠가 든 주소
-/* 가짜 접속. 인터넷이 끊겼으면 이름 풀이부터 되지 않고, 카페 와이파이의 로그인 화면(portal)은 모든 이름을 안쪽 주소로 답한다 */
+/* 가짜 접속. 인터넷이 끊겼으면 이름 풀이부터 되지 않고, 카페 와이파이의 로그인 화면(portal)은 모든 이름을 안쪽 주소로 답한다.
+   이름은 바르게 답하고 http만 가로채 제 화면으로 답하는 곳도 있다. 그때는 w.cafe에 그 답을 적는다. https는 그 사이트의 인증서가 아니라 걸린다 */
 function net(w) {
   w.asks = []; w.site = {};
-  const lookup = async () => { if (w.net === 'off') throw oops('ENOTFOUND'); return [{address: w.net === 'portal' ? '192.168.0.1' : '93.184.216.34', family: 4}]; };
+  const lookup = async () => { if (w.net === 'off') throw oops('ENOTFOUND'); return [{address: w.net === 'portal' && !w.cafe ? '192.168.0.1' : '93.184.216.34', family: 4}]; };
   const requestImpl = (url, opts, cb) => {
     const req = new EventEmitter();
     req.end = () => opts.lookup(url.hostname, {all: true}, async error => {
       w.asks.push(url.href);
       if (w.hold) await w.hold.wait;
-      let r = w.site[url.href] ?? {}; if (Array.isArray(r)) r = r.length > 1 ? r.shift() : r[0]; // 배열이면 부를 때마다 차례로
+      let r = w.net === 'portal' && w.cafe ? (url.protocol === 'https:' ? {error: 'ERR_TLS_CERT_ALTNAME_INVALID'} : url.hostname === 'login.cafe.example' ? {} : w.cafe) : w.site[url.href] ?? {}; if (Array.isArray(r)) r = r.length > 1 ? r.shift() : r[0]; // 배열이면 부를 때마다 차례로
+      const cert = {valid_to: new Date(w.t + (r.days ?? 90) * DAY).toUTCString(), subjectaltname: 'DNS:' + url.hostname, infoAccess: {'CA Issuers - URI': ['http://ca.example.com/r.crt']}}, socket = Object.assign(new EventEmitter(), {getPeerCertificate: () => cert});
+      req.emit('socket', socket); socket.emit('secure'); // 인증서는 믿을 수 있는지 가리기 앞에 받는다
       if (error || r.error) return req.emit('error', error ?? oops(r.error));
-      cb({statusCode: r.status ?? 200, headers: r.headers ?? {}, socket: {getPeerCertificate: () => ({valid_to: new Date(w.t + (r.days ?? 90) * DAY).toUTCString()})}, destroy() {}});
+      cb({statusCode: r.status ?? 200, headers: r.headers ?? {}, socket, destroy() {}});
     });
     return req;
   };
@@ -104,6 +107,11 @@ const SITES = {
     const w = world(), s = site(home('w8g'), w); w.site[SHOP] = {error: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'}; await s.add(SHOP, '내 가게'); const f = await s.turn(), i = first(f), seen = sitesOf(await s.raw.peek(ID)); w.site[SHOP] = {status: 403}; await s.turn(); const g = await s.turn();
     return [`${i.say.title}. ${i.say.line}`, i.call === WARN && /빠진 것이 있습니다/.test(i.say.title) && /중간 인증서/.test(i.say.line) && i.button === '사이트 열기' && seen.items[0].result.status === 'warn' && first(g).state === 'blind'];
   },
+  async '빠진 것이 있다는 말을 넘기셨어도 인증서가 끝나 가면 다시 부름'() {
+    const w = world(), s = site(home('w8j'), w), got = []; await s.add(SHOP, '내 가게');
+    for (const days of [90, 60, 10, 9, 3.2, -1]) { w.site[SHOP] = {error: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', days}; w.t += DAY; const i = first(await s.turn()); got.push(`${i.state} ${i.value.reason}`); if (i.needs) await s.skip(i.mark); }
+    return [got.join(' / '), got.join() === 'ready SSL_CHAIN,skip SSL_CHAIN,ready SSL_EXPIRING,skip SSL_EXPIRING,ready SSL_ENDING,ready SSL_EXPIRED'];
+  },
   async '답은 오는데 읽을 수 없는 꼴임'() {
     const [w, s] = await one('w8h'), got = []; w.site[SHOP] = {error: 'HPE_INVALID_HEADER_TOKEN'}; for (let i = 0; i < 3; i++) got.push(first(await s.turn())); const f = await s.look();
     return [`${got[2].say.title}. ${got[2].say.line}`, got.every(i => i.state === 'blind' && !i.needs) && f.left === 0 && /답하는 방식이/.test(got[2].say.line)];
@@ -143,6 +151,15 @@ const SITES = {
     for (const net of ['off', 'portal']) { w.net = net; w.t += 10 * MIN; const f = await s.turn(); seen.push([f.why?.key, f.why?.waits, first(f).value.status, f.at === good.at, f.missed].join()); }
     w.net = 'ok'; w.t += 2 * MIN; const did = await s.tick(), g = await s.look();
     return [`사이트가 문제라고 하지 않음. ${seen.join(' / ')}`, seen.every(x => x === 'OFFLINE,true,ok,true,0') && did.includes(ID) && g.state === 'done'];
+  },
+  async '카페 와이파이의 로그인 화면이 http 사이트를 대신 답함'() {
+    const PLAIN = 'http://shop.example.com/', seen = [];
+    for (const cafe of [{}, {status: 302, headers: {location: 'http://login.cafe.example/'}}]) {
+      const w = world(), s = site(home('w12b'), w); await s.add(PLAIN, '내 가게'); const good = await s.turn(); w.cafe = cafe; w.net = 'portal'; w.site[PLAIN] = {status: 500}; w.t += 10 * MIN; const f = await s.turn(); w.net = 'ok'; w.t += 2 * MIN; await s.tick(); const g = await s.look();
+      seen.push([good.state, f.why?.key, f.at === good.at, first(f).value.status, g.state, first(g).value.status].join());
+    }
+    const w = world(), s = site(home('w12c'), w); await s.add(SHOP, '내 가게'); await s.add(PLAIN, '옛 주소'); w.site[PLAIN] = {status: 301, headers: {location: SHOP}}; await s.turn(); w.asked.length = 0; w.t += 10 * MIN; const h = await s.turn(), sure = w.asked.filter(Boolean).length; // 보안 연결로 이어지는 곳은 인증서가 지켜 준다
+    return [`${seen.join(' / ')}. https로 이어지면 따로 묻지 않음(${sure}번)`, seen.every(x => x === 'done,OFFLINE,true,ok,ready,error') && h.state === 'done' && sure === 0];
   },
   async '로그인이 풀리거나 점검하는 사이 계정이 바뀜'() {
     const [w, s] = await one('w13'); w.hold = gate(); w.asks.length = 0; const p = s.turn(); await until(() => w.asks.length); w.user = B; w.gen = 2; s.raw.accountChanged(); const f = await p; w.hold.open(); const other = await s.look(); w.user = null; const out = await s.look(); w.user = A; w.gen = 3; s.raw.accountChanged(); const back = await s.turn();

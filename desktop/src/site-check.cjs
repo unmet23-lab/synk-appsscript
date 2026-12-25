@@ -6,7 +6,7 @@
    - 접속은 검증한 IP로만 하되(lookup 고정, DNS 리바인딩 방어) 주소 글은 바꾸지 않아 SNI와 인증서 검증이 그대로 선다. 인증서 검증은 끄지 않는다
    - 시간 안에 답을 못 받은 주소는 「죽음」이 아니라 보지 못한 것(unknown)이다. 서버는 살아 답하는데 점검만 막는 곳(로그인, 봇 확인)과 공개 주소가 아닌 데로 넘어가는 곳은 고장이 아니라 볼 수 없는 것(guarded)이다
    - 고장이라고 말하기 전에 한 번 더 본다
-   - 손님의 브라우저가 여는 곳은 이 점검도 연다. GET으로 묻고, 쿠키를 심고 제자리로 돌려보내는 곳에는 그 쿠키를 돌려주고, 스무 번까지 따라가고, 한글이 그대로 든 주소로도 옮겨 가고, 규칙에 조금 어긋난 머리글도 읽는다.
+   - 손님의 브라우저가 여는 곳은 이 점검도 연다. GET으로 묻고, 쿠키를 심고 제자리로 돌려보내는 곳에는 그 쿠키를 돌려주고, 스무 번까지 따라가고, 한글이 그대로 든 주소로도 옮겨 가고, 규칙에 조금 어긋난 머리글도 읽는다. 거꾸로 브라우저가 열지 않는 답과 받지 않는 쿠키는 이 점검도 받지 않는다. 중간 인증서가 빠진 곳은 브라우저처럼 적힌 자리에서 받아 보고, 손님께 열리는지 가른다.
      이 PC의 보안 프로그램이 https를 들여다보느라 바꿔 놓은 인증서도 브라우저처럼 Windows의 목록을 보고 믿는다 */
 const dns = require('node:dns').promises, http = require('node:http'), https = require('node:https'), net = require('node:net'), tls = require('node:tls'), { X509Certificate } = require('node:crypto'), { domainToUnicode } = require('node:url'), { setTimeout: pause } = require('node:timers/promises');
 const { validatePageUrl, publicAddress, publicLookup } = require('./office-page-fetch.cjs');
@@ -15,11 +15,13 @@ const { UA } = require('./oss-collect.cjs');
 const { privateText } = require('./office-page-privacy.cjs');
 const { dayOf } = require('./standard/solio-card.cjs');
 
-const LIMITS = Object.freeze({ urls: 10, urlLength: 512, label: 60, redirects: 20, urlMs: 7000, addressMs: 2500, againMs: 2000, headBytes: 256 * 1024, warnDays: 14, lastDays: 3 }); // addressMs: 주소가 여럿인 곳에서 하나를 기다려 주는 시간. 기본값(0.25초)은 먼 나라의 서버에 짧다
+const LIMITS = Object.freeze({ urls: 10, urlLength: 512, hopLength: 30000, label: 60, redirects: 20, urlMs: 7000, allMs: 18000, addressMs: 2500, againMs: 2000, headBytes: 256 * 1024, issuers: 4, issuerBytes: 64 * 1024, warnDays: 14, lastDays: 3 }); // allMs: 이름 풀이와 한 번 더 보기까지 모두. 카드의 limitMs보다 짧아야 한다. addressMs: 주소가 여럿인 곳에서 하나를 기다려 주는 시간. 기본값(0.25초)은 먼 나라의 서버에 짧다. issuers, issuerBytes: 빠진 인증서를 받으러 몇 걸음까지 가고, 한 장에 얼마까지 받는가
 const DAY = 864e5;
 const REDIRECT = new Set([301, 302, 303, 307, 308]), SHUT = new Set([401, 403, 406, 418, 429]);
 /* 서버는 살아 있는데 이 점검에는 열어 주지 않는다는 답. 이름이 없는 번호(430, 490, 999)는 자동 점검을 막는 곳들이 지어 쓴다. 오백 번대는 이름이 없어도 서버의 고장이다 */
 const shutBy = code => SHUT.has(code) || (code >= 400 && (code < 500 || code > 599) && !http.STATUS_CODES[code]);
+/* 옮겨 가라는 주소의 방식 자리에 이런 것이 오면 브라우저도 가지 않는다. 점이나 localhost가 온 것은 방식을 빠뜨리고 포트를 적은 것(www.example.com:443)이다 */
+const NOWHERE = /\.|^(?:localhost|about|file|data|javascript|ftp):/;
 const SAFE_ID = /^[A-Za-z0-9_-]{4,64}$/;
 // 새로 저장할 주소(add)에만 쓰는 이름 규칙이다. 판마다 늘 수 있어 이미 저장된 주소를 읽거나 열어 볼 때는 쓰지 않는다
 const SECRET_PARAMS = new Set(['token', 'key', 'secret', 'auth', 'password', 'passwd', 'pwd', 'apikey', 'api_key', 'access_token', 'id_token',
@@ -44,6 +46,7 @@ const TLS_REASON = Object.freeze({
   ERR_TLS_CERT_ALTNAME_INVALID: 'SSL_MISMATCH',
   DEPTH_ZERO_SELF_SIGNED_CERT: 'SSL_UNTRUSTED',
   SELF_SIGNED_CERT_IN_CHAIN: 'SSL_UNTRUSTED',
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: 'SSL_UNTRUSTED',
   UNABLE_TO_GET_ISSUER_CERT: 'SSL_UNTRUSTED',
   UNABLE_TO_GET_ISSUER_CERT_LOCALLY: 'SSL_UNTRUSTED',
 });
@@ -73,15 +76,16 @@ function safeDecode(value) {
    forStorage: true는 새로 저장할 주소(add)라 비밀값 규칙까지 본다. false는 이미 저장된 주소 읽기(load · probe)와 리다이렉트 따라가기로
    구문, 방식, 기본 포트, 사설 주소만 본다. 규칙이 늘었다고 예전 주소를 읽지 못하면 사용자가 지울 수도 없다 */
 function checkUrl(value, { forStorage = true } = {}) {
-  if (typeof value !== 'string' || !value || value.length > (forStorage ? LIMITS.urlLength : 2048)) throw problem('VALUE');
+  if (typeof value !== 'string' || !value || value.length > (forStorage ? LIMITS.urlLength : LIMITS.hopLength)) throw problem('VALUE');
   if (forStorage && hasSecret(value)) throw problem('SECRET_IN_URL');
   // 포트는 그 방식의 기본 포트(빈 포트)만 받는다. 다른 포트는 내부 서비스로 가는 길이라 형식 오류가 아니라 차단이다
   // (validatePageUrl은 http에 443처럼 다른 방식의 기본 포트도 받는다)
   let parsed = null;
   try { parsed = new URL(value); } catch { parsed = null; }
   if (parsed && /^https?:$/.test(parsed.protocol) && parsed.port !== '') throw problem('BLOCKED');
+  const long = !forStorage && value.length > 2048; // 통합 로그인은 몇천 글자짜리 주소로도 보낸다. validatePageUrl은 긴 것을 받지 않으니 앞자리(방식, 이름과 비밀번호, 도메인)만 맡긴다
   let url;
-  try { url = validatePageUrl(value); } catch (e) { throw problem(e.status === 'blocked' ? 'BLOCKED' : 'VALUE'); }
+  try { url = validatePageUrl(long ? new URL('/', value).href : value); if (long) url = parsed; } catch (e) { throw problem(e.status === 'blocked' ? 'BLOCKED' : 'VALUE'); }
   // 저장할 주소는 #뒤 조각(#token=…)까지 본 뒤 지운다(검사는 아래 사설 주소 검사 다음에 한다)
   const whole = forStorage ? new URL(url.href) : null;
   url.hash = '';
@@ -183,91 +187,163 @@ function cleanLabel(value, url, { forStorage = true } = {}) {
   return text || hostOf(url).slice(0, LIMITS.label);
 }
 
-/* 받은 쿠키를 브라우저처럼 챙긴다(RFC 6265). 준 곳에만, Domain을 적었으면 그 도메인 안에서만, 적힌 경로에만, 기간 안에만 돌려주고, 보안 연결에서만 쓰라고 한 것(Secure)은 http에 싣지 않는다 */
+/* 받은 쿠키를 브라우저처럼 챙긴다(RFC 6265). 준 곳에만, Domain을 적었으면 그 도메인 안에서만, 적힌 경로에만, 기간 안에만, 경로가 긴 것부터 돌려주고, 보안 연결에서만 쓰라고 한 것(Secure)은 http에 싣지 않는다 */
 const under = (path, at) => at === path || at.startsWith(path.endsWith('/') ? path : path + '/');
 const inside = (host, domain) => host === domain || (host.endsWith('.' + domain) && !net.isIP(host));
-const cookiesFor = (jar, url, at) => [...jar.values()].filter(c => (c.wide ? inside(url.hostname, c.host) : url.hostname === c.host) && under(c.path, url.pathname) && (!c.safe || url.protocol === 'https:') && !(c.until <= at)).map(c => (c.name ? `${c.name}=${c.value}` : c.value)).join('; ');
+const cookiesFor = (jar, url, at) => [...jar.values()].filter(c => (c.wide ? inside(url.hostname, c.host) : url.hostname === c.host) && under(c.path, url.pathname) && (!c.safe || url.protocol === 'https:') && !(c.until <= at)).sort((a, b) => b.path.length - a.path.length).map(c => (c.name ? `${c.name}=${c.value}` : c.value)).join('; ');
 const dated = text => /jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec/i.test(text) && /\d:\d/.test(text); // 0이나 -1은 날이 아니라 「기간 없이」라는 뜻으로 쓴 것이다
-function keepCookies(jar, url, lines, at) {
-  for (const line of lines) {
+const SHARED = /^(?:co|or|ne|go|ac|re|pe|com|net|org)\.[a-z]{2}$/; // 여러 회사가 나눠 쓰는 꼬리(co.kr)
+function keepCookies(jar, url, { cookies, date }, at) {
+  const slow = at - date || 0; // 서버의 시계가 이 PC보다 늦은 만큼. 날짜로 적은 기간은 서버의 시계로 센 것이다
+  for (const line of cookies) {
     const [pair, ...rest] = line.split(';'), eq = pair.indexOf('='), name = pair.slice(0, Math.max(eq, 0)).trim(), value = pair.slice(eq + 1).trim(), says = {};
     for (const part of rest) { const [key, ...text] = part.split('='); says[key.trim().toLowerCase()] = text.join('=').trim(); } // 같은 칸이 둘이면 뒤의 것
     const domain = (says.domain ?? '').replace(/^\./, '').toLowerCase();
     if ((!name && !value) || /[^\t\x20-\x7e\x80-\xff]/.test(pair) || (domain && (!domain.includes('.') || !inside(url.hostname, domain)))) continue; // 남의 도메인에 심으려는 것은 브라우저도 버린다
+    const safe = 'secure' in says; // 브라우저가 받지 않는 쿠키를 이 점검만 돌려주면, 손님께는 끝없이 맴도는 곳을 열린다고 하게 된다
+    if (safe ? url.protocol === 'http:' : /^none$/i.test(says.samesite) || /^__(?:secure|host)-/i.test(name)) continue;
+    if ((/^__host-/i.test(name) && (domain || says.path !== '/')) || (SHARED.test(domain) && domain !== url.hostname) || name.length + value.length > 4096 || /\t/.test(name + value)) continue;
+    if (says.expires) says.expires += ' GMT'; // 시간대를 빠뜨렸어도 브라우저는 GMT로 읽는다
     const host = domain || url.hostname, path = says.path?.startsWith('/') ? says.path : url.pathname.replace(/\/[^/]*$/, '') || '/', key = [name, host, !!domain, path].join(' ');
-    const until = /^-?\d+$/.test(says['max-age']) ? at + Number(says['max-age']) * 1000 : dated(says.expires) ? Date.parse(says.expires) : NaN;
+    if (url.protocol === 'http:' && [...jar.values()].some(c => c.safe && c.name === name && (inside(host, c.host) || inside(c.host, host)) && under(c.path, path))) continue; // 보안 연결에서 받은 Secure 쿠키는 http가 덮지도 지우지도 못한다
+    const until = /^-?\d+$/.test(says['max-age']) ? at + Number(says['max-age']) * 1000 : (dated(says.expires) ? Date.parse(says.expires) : NaN) + slow;
     if (until <= at) jar.delete(key); // 지우라는 뜻이다
-    else if (jar.size < 60 || jar.has(key)) jar.set(key, { name, value, host, wide: !!domain, path, until, safe: 'secure' in says });
+    else if (jar.size < 180 || jar.has(key)) jar.set(key, { name, value, host, wide: !!domain, path, until, safe });
   }
 }
 /* 옮겨 가라는 주소에 한글을 그대로 적는 곳이 있다. 노드는 한 바이트를 한 글자로 읽어 두므로, 브라우저처럼 UTF-8이면 그 글로 되돌리고 아니면(EUC-KR) 바이트마다 %를 붙인다 */
 function readTarget(raw) {
-  if (typeof raw !== 'string' || !/[\x80-\xff]/.test(raw)) return raw;
+  if (typeof raw !== 'string') return raw;
+  raw = raw.replace(/[?#][^]*/, s => s.replaceAll('\\', '%5C')); // 물음 뒤의 역빗금(?p=C:\a)은 브라우저가 그대로 보낸다. 우리 주소 검사는 역빗금을 받지 않으므로 바꿔 보낸다
+  if (!/[\x80-\xff]/.test(raw)) return raw;
   try { return new TextDecoder('utf-8', { fatal: true }).decode(Buffer.from(raw, 'latin1')); } catch { return raw.replace(/[\x80-\xff]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()); }
 }
+/* 보안 연결로만 오라는 말(HSTS) 한 줄. 꼴이 틀리면 브라우저는 통째로 버린다 */
+const heard = (line = '') => { const says = line.split(';').map(t => t.trim()).filter(Boolean), ages = says.filter(t => /^max-age/i.test(t)); return says.every(t => /^[\w-]+(?:\s*=\s*(?:[\w-]+|"[^"]*"))?$/.test(t)) && ages.length === 1 && /=\s*"?\d+"?$/.test(ages[0]) && line; };
+/* 길이를 서로 다르게 적은 답인가. http에서 브라우저는 그런 답을 열지 않는다. 나눠 보내는 답이면 길이를 보지 않는다 */
+const twoLengths = head => !/^transfer-encoding:.*chunked/im.test(head) && new Set([...head.matchAll(/^content-length:(.*)/gim)].flatMap(m => m[1].split(',')).map(t => t.trim())).size > 1;
 /* 이 PC가 따로 믿는 뿌리 인증서까지 넣은 한 벌. 처음 필요할 때 한 번 만들어 이어 쓴다. 중간 인증서는 넣지 않는다. 이 PC에만 우연히 있는 것으로 이어지면 손님께 뜨는 경고를 못 본다 */
-let own;
+const rooted = pem => { try { const c = new X509Certificate(pem); return c.subject === c.issuer && c; } catch { return false; } };
+let own, list;
 function pcRoots() {
-  const rooted = pem => { try { const c = new X509Certificate(pem); return c.subject === c.issuer; } catch { return false; } };
   if (own === undefined) try { own = tls.createSecureContext({ ca: [...tls.getCACertificates('default'), ...tls.getCACertificates('system').filter(rooted)] }); } catch { own = null; }
   return own;
 }
-/* 접속 하나. 머리만 받고 바로 끊는다. NODE_TLS_REJECT_UNAUTHORIZED=0이 걸린 PC에서도 인증서 검증을 끄지 않는다. lookup, requestImpl, trust, now, limits는 시험이 바꿔 끼운다 */
-function createChecker({ lookup = (host, options) => dns.lookup(host, options), requestImpl = null, trust = pcRoots, now = Date.now, limits = {} } = {}) {
-  const lim = { ...LIMITS, ...limits }, pinned = publicLookup(lookup); // 검증한 공개 IP로만 소켓을 잇는다. 사설이나 예약 주소가 하나라도 섞이면 막는다
-  const once = (url, cookie, signal, roots) => new Promise((resolve, reject) => {
+/* 같은 뿌리를 누가 내준 인증서인지 견줄 수 있는 꼴로. 모두 읽는 데 0.1초쯤 걸려, 빠진 인증서를 받으러 갈 때만 읽는다 */
+const pcKnown = () => (list ??= [...tls.getCACertificates('default'), ...tls.getCACertificates('system')].map(rooted).filter(Boolean));
+const signed = (cert, by) => cert.checkIssued(by) && cert.verify(by.publicKey); // by가 정말로 내준 것인가
+/* 인증서가 끝나는 때와 모두 며칠짜리인가 */
+const spanOf = cert => { const end = Date.parse(cert?.valid_to), from = Date.parse(cert?.valid_from); return { end, life: Number.isNaN(from) ? Infinity : end - from }; };
+/* 접속 하나. 머리만 받고 바로 끊는다. NODE_TLS_REJECT_UNAUTHORIZED=0이 걸린 PC에서도 인증서 검증을 끄지 않는다. lookup, requestImpl, trust, known, now, limits는 시험이 바꿔 끼운다 */
+function createChecker({ lookup = (host, options) => dns.lookup(host, options), requestImpl = null, trust = pcRoots, known = pcKnown, now = Date.now, limits = {} } = {}) {
+  const lim = { ...LIMITS, ...limits };
+  /* 검증한 공개 IP로만 소켓을 잇는다. 사설이나 예약 주소가 하나라도 섞이면 막는다. 앞 걸음이 이어진 갈래(IPv4나 IPv6)를 먼저 써서, 한쪽이 막힌 PC에서 걸음마다 다시 기다리지 않는다. 이름 풀이는 이 PC 안에서 줄을 서느라 늦기도 하므로 그동안은 사이트의 시간을 세지 않는다 */
+  const pinned = way => publicLookup(async (...asks) => {
+    way.hold();
+    try { return [...await lookup(...asks)].sort((a, b) => (b.family === way.family) - (a.family === way.family)); } finally { way.go(); }
+  });
+  /* way는 한 번 보는 동안 이어 쓰는 것이다. host 지금 묻는 이름, safe 보안 연결인가, leaf 거절되기 앞에 받은 인증서(그 위의 것까지 이어져 있다), head 받은 그대로의 글, family 이어진 주소의 갈래, hold와 go 사이트의 시간을 멈추고 다시 셈 */
+  const once = (url, cookie, signal, way, roots) => new Promise((resolve, reject) => {
     const safe = url.protocol === 'https:', send = requestImpl || (safe ? https.request : http.request);
+    way.host = url.hostname.replace(/^\[|\]$/g, ''); way.safe = safe; way.head = '';
     const got = res => {
-      const cert = (safe && res.socket?.getPeerCertificate?.()) || {}, end = Date.parse(cert.valid_to), from = Date.parse(cert.valid_from), h = res.headers ?? {};
-      resolve({ http: res.statusCode || 0, to: readTarget(h.location), end, life: Number.isNaN(from) ? Infinity : end - from, cookies: [h['set-cookie'] ?? []].flat(), asks: /challenge|captcha/i.test(`${h['cf-mitigated']} ${h['x-amzn-waf-action']}`) }); // asks: 사람인지 묻는 화면(Cloudflare, AWS)
+      const h = res.headers ?? {};
+      if (res.rawHeaders?.some(t => t.includes('\0')) || new Set(res.headersDistinct?.location).size > 1) reject(problem('UNOPENED')); // 값에 NUL이 들었거나 옮겨 갈 곳을 서로 다르게 적은 답은 브라우저가 열지 않는다
+      resolve({ http: res.statusCode || 0, to: readTarget(h.location), ...spanOf(safe && res.socket?.getPeerCertificate?.()), strict: safe && heard(res.headersDistinct?.['strict-transport-security']?.[0]), cookies: [h['set-cookie'] ?? []].flat(), date: Date.parse(h.date), asks: /challenge|captcha/i.test(`${h['cf-mitigated']} ${h['x-amzn-waf-action']}`) }); // asks: 사람인지 묻는 화면(Cloudflare, AWS)
       res.destroy();
     };
-    const req = send(url, { method: 'GET', agent: false, lookup: pinned, signal, insecureHTTPParser: true, maxHeaderSize: lim.headBytes, autoSelectFamilyAttemptTimeout: lim.addressMs, ...(safe ? { rejectUnauthorized: true, ...(roots ? { secureContext: roots } : {}) } : {}), headers: { 'User-Agent': UA, Accept: 'text/html,*/*', ...(cookie ? { Cookie: cookie } : {}) } }, got);
+    const req = send(url, { method: 'GET', agent: false, lookup: pinned(way), signal, insecureHTTPParser: true, maxHeaderSize: lim.headBytes, autoSelectFamilyAttemptTimeout: lim.addressMs, ...(safe ? { rejectUnauthorized: true, ...(roots ? { secureContext: roots } : {}) } : {}), headers: { 'User-Agent': UA, Accept: 'text/html,*/*', ...(cookie ? { Cookie: cookie } : {}) } }, got);
+    req.on('socket', s => {
+      s.on('connect', () => { way.family = Number(s.remoteFamily?.at(-1)); });
+      s.prependListener('secure', () => { way.leaf = s.getPeerCertificate(true); }); // 노드가 믿지 못할 인증서라며 끊기 앞에 읽는다
+      s.on('data', bytes => { if (way.head.length < lim.headBytes * 2) way.head += bytes.toString('latin1'); }); // 중간 답(103)만 끝없이 보내는 곳도 있다
+    });
     req.on('upgrade', (res, socket) => { got(res); socket.destroy(); }); // 말을 바꾸자는 답(101)은 여느 답의 자리로 오지 않는다
     req.on('error', reject); req.on('close', () => reject(problem('CLOSED'))); req.end(); // 답도 오류도 없이 닫혀도 여기서 끝난다
   });
-  const ask = (url, cookie, signal) => once(url, cookie, signal).catch(error => { const roots = ROOTLESS.has(error?.code) && trust(); if (!roots) throw error; return once(url, cookie, signal, roots); });
-  function errorResult(err) {
-    const code = err?.code || '';
-    if (['BLOCKED', 'VALUE'].includes(code) || err?.status === 'blocked') return ['guarded', 'BLOCKED'];
-    if (code === 'ENOTFOUND' || err?.status === 'error') return ['error', 'DNS'];
-    if (code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') return ['warn', 'SSL_CHAIN']; // 중간 인증서를 빠뜨린 곳. 브라우저는 대개 스스로 찾아 연다
+  const ask = (url, cookie, signal, way) => once(url, cookie, signal, way).catch(error => { const roots = ROOTLESS.has(error?.code) && trust(); if (!roots) throw error; return once(url, cookie, signal, way, roots); });
+  function errorResult(err, { host, safe, leaf, head }) {
+    const code = err?.code === 'HPE_INVALID_CONSTANT' && /^[^]{0,4}http/i.test(head) ? 'HPE_FRONT' : err?.code || ''; // 브라우저는 첫 줄 앞의 네 글자(BOM, 빈칸)와 작은 글자를 눈감아 준다
+    if (code === 'BLOCKED' || err?.status === 'blocked') return ['guarded', 'BLOCKED'];
+    if (['ENOTFOUND', 'ENODATA', 'ENOENT'].includes(code) || err?.status === 'error') return ['error', 'DNS']; // Windows는 이름은 있는데 주소 기록이 없는 곳을 ENOENT라 한다
+    if (leaf?.valid_to && /^UNABLE_TO_(?:VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT_LOCALLY)$/.test(code)) { // 중간 인증서를 빠뜨린 곳. 앱의 일렉트론은 다른 흠이 함께 있어도 이렇게만 답하므로, 브라우저도 열지 않을 흠인지 인증서를 읽어 가른다
+      if (Date.parse(leaf.valid_to) <= now()) return ['error', 'SSL_EXPIRED'];
+      if (Date.parse(leaf.valid_from) > now()) return ['error', 'SSL_ERROR']; // 아직 시작하지 않았다
+      if (tls.checkServerIdentity(host, leaf)) return ['error', 'SSL_MISMATCH'];
+      return ['warn', 'SSL_CHAIN']; // 아무도 모르는 기관이 내준 것도 이렇게 답한다. 그것은 climbs가 가른다
+    }
     if (TLS_REASON[code]) return ['error', TLS_REASON[code]];
     if (/^(?:ERR_SSL_|ERR_TLS_|CERT_|UNABLE_TO_|ERR_OSSL_|EPROTO$)/.test(code)) return ['error', 'SSL_ERROR'];
     if (code === 'ECONNREFUSED') return ['error', 'REFUSED'];
+    if (['UNOPENED', 'HPE_HEADER_OVERFLOW'].includes(code) || (!safe && /^HPE_/.test(code) && twoLengths(head))) return ['error', 'HTTP_STATUS']; // 브라우저도 열지 않는 답이다. 길이가 어긋난 것은 https면 브라우저가 HTTP/2로 물어 여는 곳이 있어 고장이라 하지 않는다
     if (code === 'HPE_INVALID_CONSTANT') return ['error', 'HTTP_STATUS']; // 웹 서버의 말이 아니다. 브라우저에도 화면이 뜨지 않는다
-    if (/^HPE_/.test(code)) return ['guarded', 'ODD']; // 답은 왔는데 노드가 읽지 못하는 꼴이다. 브라우저는 읽는다
+    if (/^(?:HPE_|VALUE$)/.test(code)) return ['guarded', 'ODD']; // 답은 왔는데 노드가 읽지 못하거나 이 점검이 따라가지 못하는 꼴이다. 브라우저는 읽는다
     return ['unknown', 'NETWORK'];
   }
+  /* 인증서에 적힌 자리(CA Issuers)에서, 그것을 내준 기관의 인증서 한 장을 받는다 */
+  async function bring(at, signal, way) {
+    const url = checkUrl(new URL(at).href, { forStorage: false }), parts = []; let size = 0;
+    const res = await new Promise((resolve, reject) => { (requestImpl || http.request)(url, { agent: false, lookup: pinned(way), signal, headers: { 'User-Agent': UA } }, resolve).on('error', reject).on('close', reject).end(); });
+    for await (const part of res) { parts.push(part); if ((size += part.length) > lim.issuerBytes) throw problem('VALUE'); }
+    return new X509Certificate(Buffer.concat(parts));
+  }
+  /* 중간 인증서가 빠진 곳을 브라우저는 스스로 찾아 여는가. 받은 것의 맨 위에서부터 적힌 자리를 따라 하나씩 받아 올라가, 아는 뿌리에 닿으면 연다.
+     아무도 모르는 뿌리에 닿거나, 더 받을 자리가 적혀 있지 않거나, 그 자리가 없는 이름이거나 공개된 곳이 아니면(사내 기관) 손님께는 열리지 않는다.
+     그 자리가 답하지 않거나 우리가 읽지 못하는 꼴이면 우리 쪽 사정이라, 급한 일로 만들지 않고 여는 것으로 둔다 */
+  async function climbs(way, signal) {
+    let top = way.leaf; while (top.issuerCertificate && top.issuerCertificate !== top) top = top.issuerCertificate;
+    try {
+      let cert = new X509Certificate(top.raw); const roots = known();
+      for (let step = 0; !roots.some(root => signed(cert, root)); step++) {
+        const at = cert.toLegacyObject().infoAccess?.['CA Issuers - URI']?.find(u => /^http:/i.test(u)); // 브라우저도 http로만 받는다
+        if (!at || signed(cert, cert)) return false;
+        if (step === lim.issuers) break;
+        const up = await bring(at, signal, way);
+        if (!signed(cert, up)) return false; // 이름난 기관의 자리를 적어 두었을 뿐, 그 기관이 내준 것이 아니다
+        cert = up;
+      }
+      return true;
+    } catch (e) { return !['BLOCKED', 'DNS'].includes(errorResult(e, { head: '' })[1]); }
+  }
   async function look(address, signal) {
-    const over = AbortSignal.any([signal, AbortSignal.timeout(lim.urlMs)]), jar = new Map();
+    const late = new AbortController(), over = AbortSignal.any([signal, late.signal]), jar = new Map(), strict = new Map(); // strict 보안 연결로만 오라고 알린 이름(HSTS)과 그 말
+    let rest = lim.urlMs, since, clock; // rest 사이트에 남은 시간
+    const way = { go() { since = performance.now(); clock = setTimeout(() => late.abort(), Math.max(rest, 0)).unref(); }, hold() { clearTimeout(clock); rest -= performance.now() - since; } }; way.go();
     let first = null, seen = null; // first 지나온 인증서 가운데 가장 먼저 끝나는 것 {end 끝나는 때, life 온 기간}, seen 마지막으로 받은 응답 번호
     const done = (status, reason = null) => ({ status, reason, http: seen, certUntil: first && dayOf(first.end) });
+    const left = () => (first ? first.end - now() : Infinity), within = (days, part) => left() < Math.min((days + 1) * DAY, first?.life / part); // 45일이나 엿새짜리는 끝나기 얼마 전에야 저절로 바뀐다. 온 기간의 끝자락에 들어서도 그대로일 때 말한다
+    const soon = () => within(lim.warnDays, 5) && (within(lim.lastDays, 15) ? 'SSL_ENDING' : 'SSL_EXPIRING');
     try {
       let url = checkUrl(address, { forStorage: false });
       for (let hop = 0; ; hop++) {
-        const res = await ask(url, cookiesFor(jar, url, now()), over);
+        const res = await ask(url, cookiesFor(jar, url, now()), over, way);
         seen = res.http;
+        if (res.strict) strict.set(url.hostname, res.strict);
         if (res.end < (first?.end ?? Infinity)) first = { end: res.end, life: res.life };
-        if (REDIRECT.has(res.http) && res.to && URL.canParse(res.to, url)) {
+        if (REDIRECT.has(res.http) && res.to && URL.canParse(res.to, url) && !NOWHERE.test(new URL(res.to, url).protocol)) {
           if (hop >= lim.redirects) return done('error', 'TOO_MANY_REDIRECTS');
-          keepCookies(jar, url, res.cookies, now());
+          keepCookies(jar, url, res, now());
           url = checkUrl(new URL(res.to, url).href, { forStorage: false }); // 옮겨 간 주소도 같은 검사(공개 주소, 기본 포트)를 지나야 따라간다
+          if ([...strict].some(([host, says]) => /max-age\s*=\s*"?0*[1-9]/i.test(says) && (/includesubdomains/i.test(says) ? inside(url.hostname, host) : url.hostname === host))) url.protocol = 'https:'; // 브라우저는 http로 가라고 해도 https로 고쳐 연다
           continue;
         }
-        const left = first ? first.end - now() : Infinity, within = (days, part) => left < Math.min((days + 1) * DAY, first?.life / part), shut = res.asks || shutBy(res.http); // 45일이나 엿새짜리는 끝나기 얼마 전에야 저절로 바뀐다. 온 기간의 끝자락에 들어서도 그대로일 때 말한다
-        if (left <= 0) return done('error', 'SSL_EXPIRED');
+        const shut = res.asks || shutBy(res.http);
+        if (left() <= 0) return done('error', 'SSL_EXPIRED');
         if (!shut && !(res.http >= 200 && res.http < 300)) return done('error', 'HTTP_STATUS'); // 어디로 가라는지 없는 옮김도 손님께는 빈 화면이다
-        if (within(lim.warnDays, 5)) return { ...done('warn', within(lim.lastDays, 15) ? 'SSL_ENDING' : 'SSL_EXPIRING'), ...(shut ? { shut } : {}) };
+        if (soon()) return { ...done('warn', soon()), ...(shut ? { shut } : {}) };
         return shut ? done('guarded', 'SHUT') : done('ok');
       }
     } catch (e) {
+      let [status, reason] = over.aborted ? ['unknown', 'TIMEOUT'] : errorResult(e, way);
+      if (reason === 'SSL_CHAIN' && !await climbs(way, over)) [status, reason] = ['error', 'SSL_UNTRUSTED'];
       seen = null; first = null; // 옮겨 간 곳에서 막혔다. 앞 자리의 응답 번호와 인증서 날짜를 이곳의 것처럼 말하지 않는다
-      return over.aborted ? done('unknown', 'TIMEOUT') : done(...errorResult(e));
+      if (reason === 'SSL_CHAIN') first = spanOf(way.leaf); // 이곳의 인증서는 읽었다. 빠진 것이 있다는 말을 넘기셨어도 끝나 가면 그 까닭으로 다시 부른다
+      return done(status, soon() || reason);
     }
   }
   /* 주소 하나 → {status: ok | warn | guarded | error | unknown, reason, http, certUntil, shut 인증서를 먼저 알리느라 가려진, 막아 둔 곳}. 던지지 않는다. 껐다 켜는 중일 수 있는 고장(이름 풀이, 거절, 5xx)은 잠깐 뒤 한 번 더 보고 정한다 */
-  return async function check(address, signal) {
+  return async function check(address, asked) {
+    const signal = AbortSignal.any([asked, AbortSignal.timeout(lim.allMs)]);
     const v = await look(address, signal);
     if (v.status !== 'error' || !(['DNS', 'REFUSED'].includes(v.reason) || v.http >= 500)) return v;
     await pause(lim.againMs, null, { signal }).catch(() => {});
