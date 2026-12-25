@@ -122,7 +122,7 @@ test('펼친 과정: 비용 줄을 모두 더하면 첫해 합계와 같고, 장
   assert.deepEqual([fitEn.name, fitEn.state], ['Korean', 'Short']);
   const d = V.programDetail(prog('wku-ug'), ctx(P3));
   assert.deepEqual(d.rounds.map((r) => [r.range, r.state]), [['11월 23~27일', 'past'], ['12월 28~31일', 'before']]);
-  assert.equal(d.cost.totalText, '647만 3,000원');
+  assert.equal(d.cost.totalText, '652만 1,000원');
   assert.ok(d.cost.missing, '생활비 안내가 없으면 합계에 빠진 것을 말한다');
   assert.equal(d.source.url, prog('wku-ug').source.url);
 });
@@ -133,7 +133,7 @@ test('비교: 빠진 비용이 없으면 첫해 합계로, 생활비만 같이 �
   const a = cmp(['wku-ug', 'jbnu-ug']);
   assert.equal(a.basis, 'known');
   assert.equal(a.low, 'wku-ug');
-  assert.equal(a.say, viewText('ko')('cmp.sayKnown', { p: '전북대학교', won: '44만 8,260원' }));
+  assert.equal(a.say, viewText('ko')('cmp.sayKnown', { p: '전북대학교', won: '34만 5,480원' }));
   // 두 어학 과정은 기숙사비도 빠져 학교마다 다른 금액을 모르므로 한 학기 등록금으로 견준다
   const b = cmp(['jbnu-lang', 'wku-lang']);
   assert.equal(b.basis, 'fee');

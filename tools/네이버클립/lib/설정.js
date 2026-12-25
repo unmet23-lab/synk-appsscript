@@ -31,6 +31,9 @@ const DEFAULT_ACCOUNTS_PATH = path.join(os.homedir(), 'SYNK_보안', 'naver_clip
 const DEFAULT_LOCK_PATH = path.join(공용임시(), 'synk-naver-clip.lock');
 const ASIDE_EXE = 'C:\\Program Files\\Aside\\Application\\Aside.exe';
 const ASIDE_PORT = 21420;
+// 크로미움은 뒤에 있는 탭을 「유휴」 차례와 절전으로 낮춘다. 자동화는 늘 뒤에 있는 탭에서 돌아, PC가 붐비면 한 단계가 30초, 120초 한도에 끝났다(12-25).
+// 두 번째 인수가 그 낮추기만 끈다. 뒤 탭의 타이머를 늦추는 절약은 그대로 둔다.
+const ASIDE_ARGS = ['--profile-directory=Default', '--disable-renderer-backgrounding'];
 const CHANNELS = ['shift', 'brief'];
 
 /** 공개 정보만 담은 채널 기본값(블로그 주소와 클립 핸들은 이미 공개된 값이다). */
@@ -235,11 +238,19 @@ function fixAsideLocalState(localStatePath = defaultLocalStatePath()) {
   return { changed: true, before, after: ['Default'] };
 }
 
-/** 데몬이 느려도 열린 Aside를 재실행하거나 실행 중인 프로필 설정을 덮지 않는다. */
+/** Aside 본체가 켜져 있는가. 크로미움은 켜져 있는 동안만 프로필 폴더에 lockfile을 두고, 본체가 죽어도 Windows가 치운다. */
+function isAsideOpen({ platform = process.platform, statePath = defaultLocalStatePath() } = {}) {
+  return platform !== 'win32' || fs.existsSync(path.join(path.dirname(statePath), 'lockfile'));
+}
+
+/**
+ * 데몬이 느려도 열린 Aside를 재실행하거나 실행 중인 프로필 설정을 덮지 않는다.
+ * 데몬은 본체가 꺼져도 혼자 남아 답하므로, 본체까지 켜져 있을 때만 이미 준비된 것으로 본다(12-25).
+ */
 async function ensureAsideReady({ exePath = ASIDE_EXE, port = ASIDE_PORT, waitMs = 25000, log = console.log,
-  alive = isAsideAlive, running = asideRunning, start = startBrowser, prepare = fixAsideLocalState,
+  open = isAsideOpen, alive = isAsideAlive, running = asideRunning, start = startBrowser, prepare = fixAsideLocalState,
   pause = sleep, lock = () => startLock('aside') } = {}) {
-  if (await alive(port)) return { alreadyRunning: true };
+  if (open() && await alive(port)) return { alreadyRunning: true };
   const hold = lock();
   let started = false;
   try {
@@ -247,7 +258,7 @@ async function ensureAsideReady({ exePath = ASIDE_EXE, port = ASIDE_PORT, waitMs
       if (!fs.existsSync(exePath)) throw new Error(`Aside 실행 파일을 찾지 못했습니다: ${exePath}`);
       const fix = prepare?.();
       if (fix?.changed) log(`Aside Local State 정리: ${JSON.stringify(fix.before)} → ["Default"]`);
-      await start(exePath, ['--profile-directory=Default']);
+      await start(exePath, ASIDE_ARGS);
       started = true;
     }
   } finally {
@@ -637,6 +648,7 @@ module.exports = {
   isAsideAlive,
   defaultLocalStatePath,
   fixAsideLocalState,
+  isAsideOpen,
   ensureAsideReady,
   isAsideProfileConnected,
   waitAsideProfile,

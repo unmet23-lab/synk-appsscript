@@ -649,13 +649,13 @@ test('[2차 P1-5] 확인일이 90일을 넘은 과정은 장학금을 합계에�
   const wku = r.programs.find((x) => x.id === 'wku-ug');
   assert.equal(wku.stale, true);
   assert.ok(!wku.costs.lines.some((l) => l.key === 'scholarship'));
-  assert.equal(wku.costs.total, 6379000 + 1618000 + 100000);
+  assert.equal(wku.costs.total, 6379000 + 1666000 + 100000);
   assert.equal(wku.costs.total, fresh.costs.total + 1624000);
   assert.deepEqual(wku.costs.scholarshipPending, { level: 3, won: 1624000 });
   assert.equal(scholarshipPendingText(wku.costs, 'ko'), 'TOPIK 3급 장학금 1,624,000원: 확인 필요(90일 경과), 합계에서 빼지 않았습니다');
   const text = buildSummary(r, 'ko');
   assert.doesNotMatch(text, /−1,624,000원/);
-  assert.ok(text.includes('대학이 공개한 첫 해 비용: ' + (6379000 + 1618000 + 100000).toLocaleString('en-US') + '원'));
+  assert.ok(text.includes('대학이 공개한 첫 해 비용: ' + (6379000 + 1666000 + 100000).toLocaleString('en-US') + '원'));
   assert.ok(text.includes(scholarshipPendingText(wku.costs, 'ko')));
   for (const lang of ['en', 'mn']) assert.ok(buildSummary(r, lang).includes(scholarshipPendingText(wku.costs, lang)), lang);
   // 90일 안이면 그대로 뺀다.

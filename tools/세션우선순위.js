@@ -62,10 +62,14 @@ function 조상세션(표, 시작) {
   return null;
 }
 
+/** 부모 번호로 자식을 모은다. 부모가 자식보다 나중에 생겼으면 끝난 부모의 번호를 물려받은 남남이라 잇지 않는다.
+ * 이어 버리면 켜 준 프로세스가 끝난 브라우저가 본체와 탭까지 통째로 낮아진다. 12-25에 재 보니 이런 남남이 볼 때마다 끼어 있었다. 시각을 못 읽은 행은 그대로 잇는다. */
 function 자식표(표) {
+  const 생긴때 = new Map(표.map((행) => [Number(행.ProcessId), 행.Created]));
   const 자식들 = new Map();
   for (const 행 of 표) {
     const 부모 = Number(행.ParentProcessId);
+    if (행.Created && 생긴때.get(부모) > 행.Created) continue;
     if (!자식들.has(부모)) 자식들.set(부모, []);
     자식들.get(부모).push(Number(행.ProcessId));
   }
@@ -109,7 +113,7 @@ function 파워셸(명령, 기다림) {
 
 /** 프로세스 표 전체. CPU가 꽉 찬 때는 전체 조회가 15초를 넘었다(11-15) — 넉넉히 기다린다. 훅 본체에서는 부르지 않는다(뒤 작업과 --지금만). */
 function 표읽기() {
-  return 파워셸('Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath | ConvertTo-Json -Compress', 120000);
+  return 파워셸('Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,ExecutablePath,CreationDate | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath,@{n=\'Created\';e={$_.CreationDate.ToUniversalTime().ToString(\'o\')}} | ConvertTo-Json -Compress', 120000);
 }
 
 /** 훅에서는 시작 pid를 포함해 여덟 칸까지 읽는다. 도우미가 없으면 CIM으로 한 칸씩 찾는다. */
