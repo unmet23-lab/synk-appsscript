@@ -23,8 +23,8 @@ const HOW = '한 두 세 네 다섯 여섯 일곱 여덟 아홉 열 열한 열�
 const app = $('.app'), cam = $('.cam'), start = $('.start'), firstName = $('#first-name');
 const from = fromKey(location.search), sns = snsFrom(window);
 const kept = loadSheet();
-/* before: 붙여서 바뀐 줄 { id: { was, now } }, lost: 다른 화면을 보는 사이에 보내지 못했다, saved: 이 기기에 남았다 */
-const S = { view: 'open', at: 0, sheet: kept?.sheet ?? (wiped() ? null : fromDesk()) ?? {}, sent: kept?.sent ?? null, got: null, picked: {}, before: null, look: 'strip', email: '', typed: false, lost: false, saved: canKeep() };
+/* before: 붙여서 바뀐 줄 { id: { was, now } }, left: 붙인 글에서 어느 줄에도 넣지 않은 글, lost: 다른 화면을 보는 사이에 보내지 못했다, saved: 이 기기에 남았다 */
+const S = { view: 'open', at: 0, sheet: kept?.sheet ?? (wiped() ? null : fromDesk()) ?? {}, sent: kept?.sent ?? null, got: null, left: [], picked: {}, before: null, look: 'strip', email: '', typed: false, lost: false, saved: canKeep() };
 
 /* ---- 무대: 종이 위의 글 ---- */
 const tent = $('.ob-tent'), card = [...tent.childNodes];
@@ -253,15 +253,18 @@ function fillRows() {
 }
 /** 붙여서 바뀐 줄 가운데 그 뒤에 손대지 않은 줄. 붙인 뒤에 직접 적은 글은 되돌리지 않는다 */
 const undoable = () => Object.keys(S.before || {}).filter(id => (S.sheet[id] || '') === S.before[id].now);
-function drawSheet() { fillRows(); wipe.hidden = true; $('[data-wipe-desk]').hidden = !fromDesk(); $('[data-sheet-note]').textContent = ''; }
+function drawSheet() {
+  $('.left').hidden = !S.left.length; $('.left p').textContent = some(S.left, 6, 80, '\n');
+  fillRows(); wipe.hidden = true; $('[data-wipe-desk]').hidden = !fromDesk(); $('[data-sheet-note]').textContent = '';
+}
 $('[data-send]').addEventListener('click', () => { if (!lack()) show('send'); });
 $('[data-wipe]').addEventListener('click', () => { wipe.hidden = false; $('[data-wipe-no]').focus(); wipe.scrollIntoView({ block: 'nearest' }); });
 $('[data-wipe-no]').addEventListener('click', () => { wipe.hidden = true; $('[data-wipe]').focus(); });
 $('[data-wipe-yes]').addEventListener('click', () => {
-  S.sheet = {}; edits = {}; S.sent = null; S.before = null; S.got = null; S.lost = false; clearTimeout(timer); timer = 0; forgetSheet();
+  S.sheet = {}; edits = {}; S.sent = null; S.before = null; S.got = null; S.left = []; S.lost = false; clearTimeout(timer); timer = 0; forgetSheet();
   firstName.value = ''; pasted.value = ''; S.look = 'strip'; show('open');
 });
-undo.addEventListener('click', () => { const was = S.before; for (const id of undoable()) edit(id, was[id].was); S.before = null; keep(); drawSheet(); });
+undo.addEventListener('click', () => { const was = S.before; for (const id of undoable()) edit(id, was[id].was); S.before = null; S.left = []; keep(); drawSheet(); });
 
 /* 글로 복사하기 */
 const day = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
@@ -280,18 +283,20 @@ for (const b of $$('[data-copy]')) b.addEventListener('click', async () => {
 /* 적어 둔 글 붙이기와, 다른 화면이 넘긴 한 장 */
 const pasted = $('#pasted'), read = $('#paste-read'), take = $('[data-take]');
 const listed = ids => LINES.filter(l => ids.includes(l.id)).map(l => l.label).join(', ');
-function look() {
-  const got = readSheetText(pasted.value), ids = Object.keys(got);
+/** 남은 글을 앞에서부터 몇 줄만, 긴 줄은 줄여서 */
+const some = (left, most, long, gap = ', ') => left.slice(0, most).map(t => ([...t].length > long ? `${[...t].slice(0, long).join('').trim()}…` : t)).join(gap) + (left.length > most ? `${gap === '\n' ? gap : ' '}외 ${left.length - most}줄` : '');
+function look(left = []) {
+  const got = readSheetText(pasted.value, left), ids = Object.keys(got), row = (head, text) => { const r = make('span'); r.append(`${head} `, make('span', '', text)); return r; };
   take.disabled = !ids.length;
-  read.replaceChildren(...(ids.length ? [`${HOW[ids.length - 1]} 줄을 읽었습니다. `, make('span', '', listed(ids))] : pasted.value.trim() ? ['채울 내용을 찾지 못했습니다. 한 줄씩 직접 적을 수 있습니다.'] : torn ? ['도중에 글이 잘려 읽지 못했으니 적어 둔 글을 복사해 이 칸에 붙이면 됩니다.'] : []));
+  read.replaceChildren(...(ids.length ? [row(`${HOW[ids.length - 1]} 줄을 읽었습니다.`, listed(ids)), ...(left.length ? [row('남은 글', some(left, 3, 30))] : [])] : pasted.value.trim() ? ['채울 내용을 찾지 못했습니다. 한 줄씩 직접 적을 수 있습니다.'] : torn ? ['도중에 글이 잘려 읽지 못했으니 적어 둔 글을 복사해 이 칸에 붙이면 됩니다.'] : []));
   return got;
 }
-pasted.addEventListener('input', look);
-const drawPaste = look;
-$('.v-paste .card').addEventListener('submit', e => { e.preventDefault(); const got = look(); if (countLines(got)) receive(got); });
+pasted.addEventListener('input', () => look());
+const drawPaste = () => look();
+$('.v-paste .card').addEventListener('submit', e => { e.preventDefault(); const left = [], got = look(left); if (countLines(got)) receive(got, undefined, left); });
 /** 새로 들어온 한 장: 빈 줄은 채우고, 이미 다른 글이 있는 줄은 고르게 한다. 고르는 동안에는 적힌 글을 건드리지 않아, 이전으로 나가면 받기 전 그대로다 */
-function receive(got, opt) {
-  S.got = cleanSheet(got); S.picked = {};
+function receive(got, opt, left = []) {
+  S.got = cleanSheet(got); S.left = left; S.picked = {};
   clashes().length ? show('clash', opt) : settle(opt);
 }
 const clashes = () => (S.got ? mergeSheet(S.sheet, S.got).clash : []);
@@ -341,7 +346,7 @@ $('.v-send .card').addEventListener('submit', async e => {
   const ok = await send(put);
   busy = false; fire.removeAttribute('aria-disabled'); fire.textContent = '보내기';
   if (!ok) { if (S.view === 'send') sendErr.textContent = LOST; else if (countLines(S.sheet)) { S.lost = true; told(); aim(true); } return; }
-  S.sent = { at: Date.now(), sheet: put.sheet }; S.email = put.email; agree.checked = false; keep();
+  S.sent = { at: Date.now(), sheet: put.sheet }; S.left = []; S.email = put.email; agree.checked = false; keep();
   show('sent', { push: false });
 });
 function drawSent() { $('[data-sent-to]').textContent = S.email; }

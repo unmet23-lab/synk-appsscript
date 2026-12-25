@@ -394,6 +394,20 @@ test('화면', { timeout: 600000 }, async t => {
     assert.equal(await p.locator('[data-start]').textContent(), '여섯 줄 적기', '지운 뒤에는 다시 열어도 비어 있다');
   });
 
+  await t.test('붙인 글에서 넣지 않은 글은 붙이는 자리에서 바로 알리고, 다음 화면에서 보고 옮겨 적게 한다', async t => {
+    const memo = '상호 - 봄날꽃집\n메뉴 - 꽃다발\n가격 - 3만원\n영업시간 - 10시~20시\n전화 - 010-1234-5678\n인스타 - @bom\n블로그 - https://blog.example/bom\n담당 - 봄날지기';
+    for (const [width, height] of [[1440, 900], [360, 640]]) {
+      const { p } = await visit(t, { width, height });
+      await p.click('.top [data-go=paste]'); await p.fill('#pasted', memo);
+      assert.deepEqual((await p.locator('#paste-read>span').allInnerTexts()), ['네 줄을 읽었습니다. 이름, 파는 것, 값, 운영 조건', '남은 글 전화 - 010-1234-5678, 인스타 - @bom, 블로그 - https://blog.example/bom 외 1줄']);
+      await clear(p, `${width} 붙이기`); await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])');
+      assert.equal(await p.locator('.left p').innerText(), '전화 - 010-1234-5678\n인스타 - @bom\n블로그 - https://blog.example/bom\n담당 - 봄날지기'); await clear(p, `${width} 한 장`);
+      assert.deepEqual(await p.evaluate(k => JSON.parse(localStorage.getItem(k)).sheet, KEY), { name: '봄날꽃집', goods: '꽃다발', price: '3만원', terms: '영업시간: 10시~20시' });
+      await p.click('.top [data-go=paste]'); await p.fill('#pasted', '말투: 네, 됩니다'); assert.equal(await p.locator('#paste-read>span').count(), 1, '다 넣었으면 남은 글을 말하지 않는다');
+      await p.click('[data-take]'); await p.waitForSelector('.v-sheet:not([hidden])'); assert.equal(await p.isVisible('.left'), false);
+    }
+  });
+
   await t.test('업무실의 빈 칸을 한 장으로 채우고, 다르게 적힌 칸은 고르게 한다', async t => {
     const sheet = JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }));
     const { p } = await visit(t, { width: 1440, init: `if (!localStorage.getItem(${JSON.stringify(KEY)})) localStorage.setItem(${JSON.stringify(KEY)}, ${sheet})` });
