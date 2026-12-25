@@ -415,7 +415,7 @@ export function createShell(app) {
     const awake = String(S.t < S.awake);
     if (root.dataset.awake !== awake) root.dataset.awake = awake;
     if (live) {
-      const left = Math.ceil(live.remainingSec);
+      const left = Math.min(live.chosenSec, Math.ceil(live.remainingSec)); // 마지막 날숨에 맞춰 닫느라 고른 시간보다 몇 초 길 수 있다. 10분을 고르고 10:06을 보지 않게 한다
       if (left === S.left) return;
       S.left = left;
       put($('left'), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} 남음`);
