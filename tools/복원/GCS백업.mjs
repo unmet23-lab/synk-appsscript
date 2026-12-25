@@ -5,7 +5,7 @@
  * unmet25 프로젝트의 비공개 버킷 synk-vault-backup-unmet25(서울)에 그대로 올린다. 평문은 한 바이트도 올리지 않는다(Zero-Knowledge).
  *
  *   node tools/복원/GCS백업.mjs --버킷준비                 비공개 버킷을 만들거나 보안 · 버전 · 수명주기 설정을 맞추고 확인한다
- *   node tools/복원/GCS백업.mjs [--원본 <폴더>]... [--접두사 pc-vault] [--최대파일MB 4096] [--미리보기] [--점검]
+ *   node tools/복원/GCS백업.mjs [--원본 <폴더>]... [--접두사 pc-vault] [--최대파일MB 16384] [--미리보기] [--점검]
  *     --원본      하나라도 주면 아래 기본 원본 대신 준 폴더만 본다(기본 원본에 덧붙이지 않는다). 객체 이름표는 원본-<폴더 이름>
  *     --미리보기  무엇을 올릴지 보이기만 한다(올리지 않고 영수증도 쓰지 않는다)
  *     --점검      버킷 보안만 확인하고 마지막 영수증을 요약한다
@@ -15,7 +15,7 @@
  *     .enc가 아니면 보지도 않고, .enc인데 형식이 틀리면 거절하고 실패로 센다(아침 점검이 알린다).
  *   - 올리기 전마다 버킷의 publicAccessPrevention=enforced · 균일 접근 · IAM에 allUsers/allAuthenticatedUsers 없음을 확인한다. 하나라도 어긋나면 멈춘다(종료 1).
  *   - 같은 이름 + 같은 md5가 이미 있으면 건너뛴다. 올린 뒤에는 GCS가 돌려준 md5Hash를 로컬 md5와 대조한다.
- *   - 크기는 파일을 열기 전에 stat으로 먼저 본다. --최대파일MB(기본 4096MB · 실제 암호 조각 2.6~3.6GB를 담는다)를 넘는 파일은
+ *   - 크기는 파일을 열기 전에 stat으로 먼저 본다. --최대파일MB(기본 16384MB)를 넘는 파일은
  *     열지 않고 크기 초과로 센다(G: 온라인 전용 대용량 파일을 통째로 내려받지 않게). 크기 초과가 하나라도 있으면 회차는 실패다(조용한 누락 방지).
  *   - 올리기 시작 요청에 md5Hash를 실어 GCS가 세대를 확정하기 전에 체크섬을 서버에서 대조하게 하고, 보낸 바이트의 md5도 따로 계산해 대조한다.
  *   - 버킷 수명주기는 비최신 30일 · 5세대 규칙만 허용한다. 최신 객체를 지울 수 있는 규칙이 하나라도 있으면 보안 실패다.
@@ -27,7 +27,9 @@
  * 기본 원본(--원본이 없을 때만 · 없는 폴더만 조용히 건너뛰고 권한 · I/O 오류는 거절로 센다. 명시 --원본은 없어도 거절). 암호묶음.py가 조각을 만드는 임시 자리와 G:(unmet23 드라이브 데스크톱) 사본이다.
  *   D:/SYNK_복원대기 · %LOCALAPPDATA%/Temp/SYNK_복원대기 · G:/내 드라이브/SYNK_복원  → 객체 <접두사>/SYNK_복원/<묶음>/<조각>
  *   ~/Documents/SYNK_원본창고/상태                                                 → 객체 <접두사>/원본창고상태/...
- *   같은 조각이 임시 자리와 G:에 함께 있으면 같은 객체 이름이 되어 한 번만 올린다(크기와 머리 keyId · iv까지 같아야 같은 조각으로 친다).
+ *   G:가 붙어 있으면 임시 자리는 보지 않는다. 조각은 G:에 먼저 복사된 뒤 회차 도중에도 임시 자리에서 치워지고, 거기에는 77yuhbs에만 가는 묶음도 섞여 있다.
+ *   G:가 없으면 임시 자리를 본다. 거기서는 목적지마다 올라갔거나 다음에 다시 만들 조각만 치워지므로(암호묶음.py) 회차 도중에 없어진 것은 실패로 적지 않는다(자리째 없어졌으면 실패다).
+ *   두 원본에 같은 조각이 함께 있으면 같은 객체 이름이 되어 한 번만 올린다(크기와 머리 keyId · iv까지 같아야 같은 조각으로 친다).
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -50,15 +52,15 @@ export const TAG_BYTES = 16;
 export const HEAD_MAX = 8192; // 암호.js decryptFile이 머리를 찾는 범위
 export const CHUNK = 16 * 1024 * 1024; // 이어 올리기 조각(256KiB의 배수)
 export const 기본접두사 = 'pc-vault';
-export const 기본최대MB = 4096; // 4 GiB — 실제 암호 조각(2.6~3.57GB)을 빠뜨리지 않는다
+export const 기본최대MB = 16384; // 암호묶음.py는 원문 4GB마다 조각을 나누지만, 4GB가 넘는 파일 하나는 통째로 한 조각이 된다(12-24에 3.9GB 영상 원본이 있었다)
 export { 스키마 };
 
-/** 기본 원본 목록 [{ 경로, 이름표, 선택: true }] — 선택 원본은 폴더가 없으면(ENOENT) 조용히 건너뛴다. */
+/** 기본 원본 목록 [{ 경로, 이름표, 선택: true, 임시? }] — 선택 원본은 폴더가 없으면(ENOENT) 조용히 건너뛰고, 임시 원본은 같은 이름표의 다른 원본이 없을 때만 본다. */
 export function 기본원본({ home = os.homedir(), env = process.env } = {}) {
   const 로컬 = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
   return [
-    { 경로: 'D:/SYNK_복원대기', 이름표: 'SYNK_복원', 선택: true },
-    { 경로: path.join(로컬, 'Temp', 'SYNK_복원대기'), 이름표: 'SYNK_복원', 선택: true },
+    { 경로: 'D:/SYNK_복원대기', 이름표: 'SYNK_복원', 선택: true, 임시: true },
+    { 경로: path.join(로컬, 'Temp', 'SYNK_복원대기'), 이름표: 'SYNK_복원', 선택: true, 임시: true },
     { 경로: 'G:/내 드라이브/SYNK_복원', 이름표: 'SYNK_복원', 선택: true },
     { 경로: path.join(home, 'Documents', 'SYNK_원본창고', '상태'), 이름표: '원본창고상태', 선택: true },
   ];
@@ -103,7 +105,7 @@ export function 인자파싱(argv) {
     else if (a === '--접두사') r.접두사 = 값();
     else if (a === '--최대파일MB') {
       const n = Number(값());
-      if (!Number.isInteger(n) || n < 1 || n > 10240) throw new Error('--최대파일MB는 1~10240 정수다');
+      if (!Number.isInteger(n) || n < 1 || n > 65536) throw new Error('--최대파일MB는 1~65536 정수다');
       r.최대파일MB = n;
     } else throw new Error(`모르는 인자: ${a}`);
   }
@@ -253,7 +255,9 @@ export function 수집({ 원본들, 접두사 = 기본접두사, 최대바이트
     if (!머리들.has(항목.객체)) 머리들.set(항목.객체, 암호문검사(항목.경로));
     return 머리들.get(항목.객체);
   };
-  for (const { 경로: 뿌리, 이름표, 선택 = false } of 원본들) {
+  const 붙은이름표 = new Set(원본들.filter((x) => !x.임시 && fs.existsSync(x.경로)).map((x) => x.이름표));
+  for (const { 경로: 뿌리, 이름표, 선택 = false, 임시 = false } of 원본들) {
+    if (임시 && 붙은이름표.has(이름표)) continue;
     let st;
     try { st = fs.statSync(뿌리); } catch (e) {
       if (e.code === 'ENOENT' && 선택 === true) continue;
@@ -613,9 +617,15 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
   const 원격 = await gcs.목록(접두사);
   const 캐시 = md5캐시({ 파일: 캐시파일 });
   const 모음 = 수집({ 원본들, 접두사, 최대바이트: 최대파일MB * 1024 * 1024, 원격, 캐시 });
+  const 치워졌나 = (p) => {
+    const 답 = !fs.existsSync(p) && 원본들.some((x) => x.임시 && p.startsWith(path.join(x.경로, path.sep)) && fs.existsSync(x.경로));
+    if (답) 기록(`  임시 자리에서 치워져 건너뜀: ${p}`);
+    return 답;
+  };
+  const 거절 = 모음.거절.filter((x) => !치워졌나(x.경로));
   const 영수증 = { schema: 스키마, ranAt: 시작시각, startedAt: 시작시각, bucket: BUCKET, prefix: 접두사, ok: true, uploaded: 0, skipped: 0, failed: 0,
-    rejected: 모음.거절.length, tooLarge: 모음.큰것.length, maxFileMB: 최대파일MB, duplicates: 모음.중복, totalBytes: 0, errors: [] };
-  for (const x of 모음.거절) { 영수증.failed++; 영수증.errors.push(`거절 ${x.경로}: ${x.까닭}`); }
+    rejected: 거절.length, tooLarge: 모음.큰것.length, maxFileMB: 최대파일MB, duplicates: 모음.중복, totalBytes: 0, errors: [] };
+  for (const x of 거절) { 영수증.failed++; 영수증.errors.push(`거절 ${x.경로}: ${x.까닭}`); }
   for (const x of 모음.큰것) {
     기록(`  크기 초과로 건너뜀(${(x.크기 / 1048576).toFixed(0)}MB > ${최대파일MB}MB): ${x.경로}`);
     영수증.errors.push(`크기 초과 ${x.경로}: ${(x.크기 / 1048576).toFixed(0)}MB > ${최대파일MB}MB`);
@@ -628,7 +638,7 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
       const 있음 = 원격.get(h.객체);
       if (있음 && 있음.md5Hash === md5) { 영수증.skipped++; continue; }
       계획.push({ ...h, md5 });
-    } catch (e) { 영수증.failed++; 영수증.errors.push(`읽기 ${h.경로}: ${e.message}`); }
+    } catch (e) { if (치워졌나(h.경로)) continue; 영수증.failed++; 영수증.errors.push(`읽기 ${h.경로}: ${e.message}`); }
   }
   캐시.저장();
   if (미리보기) {
@@ -649,7 +659,7 @@ async function 백업본문({ gcs, 원본들, 접두사, 최대파일MB, 미리�
       영수증.uploaded++;
       영수증.totalBytes += p.크기;
       기록(`  올림: ${p.객체}`);
-    } catch (e) { 영수증.failed++; 영수증.errors.push(`올리기 ${p.객체}: ${e.message}`); }
+    } catch (e) { if (치워졌나(p.경로)) continue; 영수증.failed++; 영수증.errors.push(`올리기 ${p.객체}: ${e.message}`); }
   }
   영수증.ok = 영수증.failed === 0 && 영수증.tooLarge === 0;
   영수증.errors = 영수증.errors.slice(0, 50);

@@ -281,6 +281,8 @@ test('command palette(한 목록 설계 4-4절, 사무실 설계 3-2절): 낱말
   for (const word of ['가게 업무', '사업 점검', '주문', '일하는 순서', '재고', '취소', '환불', '발주', '재료']) assert.equal(first(word, { workOn: true }), 'sub:work', word);
   for (const word of ['새 견적', '견적', '견적서', '카톡', '문의', '답장', '손님 문의', '고객 답변']) assert.equal(first(word, { workOn: true }), 'work:new', word);
   for (const word of ['가격표', '단가']) assert.equal(first(word, { workOn: true }), 'work:prices', word);
+  for (const word of ['영업시간', '운영시간', '휴무', '휴무일', '쉬는 날', '준비시간']) assert.equal(first(word, { workOn: true }), 'work:hours', word);
+  assert.deepEqual(work('영업시간', 'work:hours').run, { kind: 'work', target: { tab: 'data', id: 'hours' } });
   for (const word of ['손님', '고객', '단골']) assert.equal(first(word, { workOn: true, officeBots: true }), 'work:people', word);
   assert.deepEqual([work('가게 업무', 'sub:work').run, work('새 견적', 'work:new').run, work('가격표', 'work:prices').run, work('손님', 'work:people').run],
     [{ kind: 'room', key: 'work' }, { kind: 'work', target: { tab: 'orders', id: 'new' } }, { kind: 'work', target: { tab: 'data', id: 'prices' } }, { kind: 'work', target: { tab: 'data', id: 'people' } }]);

@@ -39,6 +39,7 @@ const CASES=[
  {name:'15초 넘게 느린 학교 모듈',hit:/\/school\/school-app\.mjs$/,slow:20000,loads:1,asked:1,note:'학교를 불러오고 있어요'},
  {name:'느린 학교 모듈 영어 컴퓨터',hit:/\/school\/school-app\.mjs$/,slow:9000,loads:1,asked:1,lang:'en',width:1440,note:'Loading your school…'},
  {name:'느린 학교 모듈 몽골어',hit:/\/school\/school-app\.mjs$/,slow:9000,loads:1,asked:1,lang:'mn',width:320,note:'Сургуулийг ачаалж байна…'},
+ {name:'시작하다 깨진 학교',broken:true,loads:1},
  {name:'느린 껍데기',hit:SHELL,slow:9000,loads:1,asked:1},
  {name:'계속 놓침 한국어',hit:SHELL,always:true,lang:'ko',loads:2},
  {name:'계속 놓침 영어 컴퓨터',hit:SHELL,always:true,lang:'en',loads:2,width:1440},
@@ -71,10 +72,25 @@ test('첫 화면 파일 하나를 놓쳐도 다시 열리고, 계속 놓치면 �
     return route.continue().catch(()=>{});
    });
    await context.addInitScript(lang=>{try{sessionStorage.setItem('synk.brand-opening.v1.seen','1');localStorage.setItem('synk.world.lang',lang);}catch{}},c.lang||'ko');
+   // 학교 틀이 화면을 짓는 도중(Esc 단추를 잇는 줄)에 깨뜨리고, 기다림 안내가 한 번이라도 떴는지 적어 둔다.
+   if(c.broken)await context.addInitScript(()=>{
+    if(location.pathname.endsWith('/school/')){const add=window.addEventListener;window.addEventListener=function(type,...rest){if(type==='keydown'){parent.brokenAt=parent.performance.now();throw Error('시험으로 깨뜨림');}return add.call(this,type,...rest);};return;}
+    if(window.parent!==window)return;
+    new MutationObserver(()=>{const layer=document.querySelector('#school-layer');if(layer?.querySelector(':scope>p')?.textContent)window.noteSeen=true;if(!layer&&window.brokenAt&&!window.leftAt)window.leftAt=performance.now();}).observe(document,{childList:true,subtree:true,characterData:true});
+   });
    const page=await context.newPage();page.on('pageerror',e=>problems.push(e.message));page.on('console',m=>{if(m.type()==='error'&&!/ERR_BLOCKED_BY_CLIENT/.test(m.text())&&!(built?/^(?!.*\/world\/)/:/\/atlas\//).test(m.location().url))problems.push(m.text()+' '+m.location().url);});
    const school=()=>page.waitForFunction(()=>{const d=document.querySelector('#school-layer iframe')?.contentDocument;return !!d?.querySelector('#home.on')&&!d.documentElement.classList.contains('pre');},null,{timeout:90000}).catch(async error=>{throw Error(`${error.message.split('\n')[0]} · 첫 쪽 ${loads}번 · ${JSON.stringify(await page.evaluate(()=>({학교틀:!!document.querySelector('#school-layer'),글:document.body.innerText.replace(/\s+/g,' ').slice(0,120)})))}`);});
    const wide=()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
    await page.goto(url+'/world/'+(c.page||'')+'?school=1',{waitUntil:'commit'});
+   if(c.broken){
+    await page.waitForFunction(()=>window.leftAt,null,{timeout:60000});await page.waitForTimeout(3500);
+    const end=await page.evaluate(()=>({took:window.leftAt-window.brokenAt,note:!!window.noteSeen,school:!!document.querySelector('#school-layer'),text:document.body.innerText.trim().length}));
+    assert.ok(end.took<2000,`${c.name}: 깨진 뒤 ${Math.round(end.took)}ms 만에 물러난다`);assert.equal(end.school,false,c.name);assert.ok(end.text>0,`${c.name}: 다음 화면이 보인다`);assert.equal(loads,c.loads);
+    assert.deepEqual(problems.filter(p=>!p.includes('시험으로 깨뜨림')),[],`${c.name}: 일부러 낸 것 말고 다른 오류가 없다`);
+    assert.ok(await wide()<=0,`${c.name}: 가로 넘침`);t.diagnostic(`${c.name}: ${Math.round(end.took)}ms · 안내 ${end.note?'뜸':'안 뜸'}`);
+    if(shots){fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'깨진학교.png')});}
+    return;
+   }
    if(c.always){
     const button=page.locator('.home-entry-status button');await button.waitFor({timeout:60000});await page.waitForTimeout(2500);
     assert.equal(loads,c.loads,`${c.name}: 고리에 빠지지 않는다`);

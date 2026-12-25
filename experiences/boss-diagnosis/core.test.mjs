@@ -69,7 +69,7 @@ test('확정 문구표가 글자 그대로 들어 있다(화면 · 메타 · 버
   assert.equal(QUESTIONS[3].list[1].sub, '실무 워크숍·15~30초 광고·도구 도입');
   assert.equal(PATHS.academy.badge, '1순위 추천 · 배우기 (SYNK 아카데미)');
   assert.equal(PATHS.shift.cta.href, '/shift/solio/');
-  assert.equal(PATHS.shift.sub.href, '/ai/manual/');
+  assert.equal(PATHS.shift.sub.href, '/ai/book/');
   assert.equal(PATHS.marketing.cta.label, '60초 광고 견적·구성에 이어서 넣기');
   assert.equal(PATHS.marketing.sub.href, '/studio/');
   assert.equal(COPY.ladderTitle, 'SYNK 사장님 사다리 — 다음 단계까지 한 번에 이어집니다');
@@ -143,7 +143,9 @@ test('실물 준비서: 경로마다 정해진 문서가 256개 조합 모두에
     }
     if (r.primary === 'shift') {
       assert.equal(d.sections[0].items.length, 3, '첫 자동화 대상 3개');
-      assert.ok(d.text.includes('모티프') && d.text.includes('솔리오') && d.text.includes('마스코트'));
+      // 솔리오 미리보기판에서 지금 되는 일만 적는다. 음성 대화, 모티프, 가게 짧은 영상은 아직 쓸 수 없다
+      assert.ok(d.text.includes('솔리오') && d.text.includes('답장 초안') && d.text.includes('견적'));
+      assert.doesNotMatch(d.text + PATHS.shift.title + PATHS.shift.desc, /모티프|마스코트|음성|숏폼/);
     }
     if (r.primary === 'marketing') {
       assert.equal(d.sections[1].items.length, 3, '필수 준비물 3종');

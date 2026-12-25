@@ -249,6 +249,24 @@ test('「그 뒤 한 일」은 25줄을 넘으면 고침과 쓰는 명령을 먼
   assert.match(글, /- 가장 많이 고친 파일: \n {2}- docs\/a\.md \(1번\)\n- 보인 편 폴더/);
 });
 
+test('D:로 돌린 Claude 임시 자리(12-25)도 (scratchpad)로 줄이고 고친 파일에 넣지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'did-d');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const s = 기록짓기('aeaeaeae-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.사람(0, '이거 고쳐서 올려줘');
+  s.부름(1, 'w1', 'Write', { file_path: 'D:\\SYNK-local\\Temp\\claude\\s\\123456789012\\scratchpad\\커밋메시지.txt', content: 'x' });
+  s.부름(2, 'b1', 'Bash', { command: 'S="/d/SYNK-local/Temp/claude/s/123456789012/scratchpad"; node tools/바로올리기.js docs/a.md -F "$S/커밋메시지.txt" --실행' });
+  s.부름(3, 'w2', 'Write', { file_path: 'D:\\SYNK-local\\Temp\\claude\\낱개.txt', content: 'x' });
+  s.부름(4, 'e1', 'Edit', { file_path: 'D:\\SYNK-worktrees\\SYNK-appsscript\\busy-hopper-a5b873\\docs\\a.md' });
+  s.쓰기(뿌리);
+  회고.뽑기({ ...기본옵션(뿌리, 진행경로), 세션들: ['aeaeaeae'], 출력: path.join(임시, 'out') });
+  const 글 = fs.readFileSync(path.join(임시, 'out', 'aeaeaeae.md'), 'utf8');
+  assert.match(글, /- Write \(scratchpad\)\/커밋메시지\.txt/);
+  assert.match(글, /- Bash node tools\/바로올리기\.js docs\/a\.md -F "\$S\/커밋메시지\.txt" --실행/);
+  assert.match(글, /- 가장 많이 고친 파일: \n {2}- docs\/a\.md \(1번\)\n- 보인 편 폴더/);
+});
+
 test('가벼운 비밀 거르개는 키 · 토큰 · 비밀번호 · 메일 · 전화만 지우고 경로 · 세션 id · 커밋 해시는 남긴다', () => {
   const 원 = [
     'OPENAI_API_KEY=sk-proj-abcdefghijklmnopqrstuv ghp_ABCDEFGHIJKLMNOPQRSTUV1234 AIzaSyA1234567890abcdefghijk',

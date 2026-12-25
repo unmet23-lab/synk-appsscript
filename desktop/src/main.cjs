@@ -351,7 +351,9 @@ function ensureEstimate(){
       const pick=await dialog.showOpenDialog(window,{title,properties:['openFile'],filters:[{name,extensions:['json']}]});
       return !pick.canceled&&pick.filePaths.length===1?pick.filePaths[0]:null;
     },
-    readPlan:scheduled=>handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot(),scheduled===true?'estimate-resume':undefined)});
+    readPlan:scheduled=>handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot(),scheduled===true?'estimate-resume':undefined),
+    readHours:scheduled=>handWiredCall('synk:open-estimate',[],()=>shopHours().snapshot(),scheduled===true?'estimate-resume':undefined),
+    saveHours:saveShopHours});
 }
 // SYNK Calm 전용 창(calm-window.cjs): 계정 없이 공개 주소 하나만 여는 플랫폼 창의 곁창이다. 로그인과 상관없이 연다.
 function openCalm(){
@@ -1131,7 +1133,7 @@ function solioShortform(){return solioShortformService??=require('./solio-shortf
 const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe','dismissNotice'];
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
-let oneclickInspectorService=null,siteProbeService=null,opsService=null,phoneCallsService=null;
+let oneclickInspectorService=null,siteProbeService=null,opsService=null,phoneCallsService=null,shopHoursService=null;
 // 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판, 12-19 4판). Windows x64에서만 쓸 수 있고, 사람이 내 가게에서 켠 계정만 돈다.
 // 받아쓰기 파일(solio-call-stt.cjs)은 휴대폰의 녹음 폴더를 처음 찾았을 때 한 번 받고, 녹음은 앱에 동봉한 FFmpeg로 푼다.
 // 꺼져 있으면 그 계정이 전에 받아쓴 장부를 지운다. 이 PC 밖으로는 아무것도 보내지 않는다
@@ -1142,6 +1144,14 @@ function phoneCallStt(){
 function phoneCalls(){
   return phoneCallsService??=require('./solio-phone-calls.cjs').createPhoneCalls({userData:app.getPath('userData'),getAuthState:accountStatus,
     stt:phoneCallStt(),enabled:()=>process.platform==='win32'&&process.arch==='x64',onChanged:()=>sendDesktop('synk:solio-calls-changed')});
+}
+// 영업시간과 쉬는 날(12-24). 가게 업무와 견적 비서가 이 한 벌을 함께 쓴다. 파일은 가게 업무의 자리라, 견적 비서에서 적을 때도 그 자리의 부름으로 적는다
+function shopHours(){return shopHoursService??=require('./solio-shop-hours.cjs').createShopHours({userData:app.getPath('userData'),getAuthState:accountStatus});}
+async function saveShopHours(value,today){
+  const saved=await handWiredCall('synk:solio-ops-run',[],()=>shopHours().save(value,today));
+  if(saved?.ok===false)throw Object.assign(Error(saved.code),{code:saved.code});
+  estimateWindow?.refresh();
+  return saved;
 }
 // 가게 장부와 부가세(12-19): 홈택스와 은행에서 받은 파일을 이 PC에서 읽어 장부로 적는다. 자료는 이 PC의 이 계정 폴더에만 두고 밖으로 보내지 않는다.
 // 신고서를 내거나 메일과 카카오톡을 보내는 일은 사람이 한다. 여기서는 창과 폴더를 열어 줄 뿐이다
@@ -1161,16 +1171,18 @@ function solioTax(){
 function solioOps(){
   return opsService??=require('./solio-ops-host.cjs').createOps({
     savePlan:value=>handWiredCall('synk:solio-canon-act',['save',value],()=>solioCanon().save(value)),
+    saveHours:saveShopHours,
     cakeInbox:require('./solio-cake-inbox.cjs').cakeClient({getAccessToken:()=>auth.getAccessToken()}),
     setWatch:(enable,key,keep)=>handWiredCall('synk:open-estimate',[],()=>estimateWindow?.setWatch(enable,key,keep)),
     setupMail:install=>handWiredCall('synk:open-estimate',[],()=>install?estimateWindow?.install():estimateWindow?.available()),
     userData:app.getPath('userData'),getAuthState:accountStatus,
     readApp:async()=>{
-      const [plan,sites,estimate,calls]=await Promise.allSettled([
+      const [plan,sites,estimate,calls,hours]=await Promise.allSettled([
         handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot()),
         handWiredCall('synk:site-probe-snapshot',[],()=>siteProbe().snapshot()),
         handWiredCall('synk:open-estimate',[],()=>estimateWindow?.opsSnapshot()),
         Promise.resolve().then(()=>phoneCalls().snapshot()),
+        shopHours().snapshot(),
       ]);
       let orderRules;
       try{
@@ -1178,7 +1190,7 @@ function solioOps(){
         const owner=estimateBinding()?.owner;
         if(owner)orderRules=limits(ruleStore(path.join(app.getPath('userData'),'Estimate'),owner).snapshot());
       }catch{orderRules={unavailable:true};}
-      return {plan:plan.value,sites:sites.value,estimate:estimate.value,calls:calls.value,orderRules};
+      return {plan:plan.value,sites:sites.value,estimate:estimate.value,calls:calls.value,orderRules,hours:hours.value};
     },
     marketingVideo:()=>require('./solio-shortform-render.cjs').createFfmpeg(solioShortformFfmpeg()),
     open:dir=>shell.openPath(dir),
@@ -1204,7 +1216,8 @@ function oneclickInspector(){return oneclickInspectorService??=require('./onecli
 function siteProbe(){return siteProbeService??=require('./site-probe.cjs').createSiteProbe({userData:app.getPath('userData'),getAuthState:accountStatus,isViewer:account=>require('./oneclick-inspector.cjs').viewerAllowed(oneclickViewersFile(),account),onChanged:()=>sendDesktop('synk:site-probe-changed')});}
 // 솔리오 신규 4기능(12-04): 보고 스타일 · 실행 권한(기본 6), 워크플로우 지도(유료 9), 직원 규칙 · MD(유료 3). 회원은 각 호스트가 getAuthState(accountStatus)에서 다시 읽는다
 let solioUserPrefsService=null,solioWorkflowService=null,officeRulesService=null;
-function solioUserPrefs(){return solioUserPrefsService??=require('./solio-user-prefs.cjs').createSolioUserPrefs({userData:app.getPath('userData'),getAuthState:accountStatus,onChanged:()=>sendDesktop('synk:solio-prefs-changed')});}
+function solioUserPrefs(){return solioUserPrefsService??=require('./solio-user-prefs.cjs').createSolioUserPrefs({userData:app.getPath('userData'),getAuthState:accountStatus,onChanged:()=>sendDesktop('synk:solio-prefs-changed'),
+  ownedSets:()=>!packaged&&fs.existsSync(path.join(__dirname,'../assets/office-mini/room_bakery.webp'))?['bakery']:[]});} // 사무실의 파는 방과 옷(12-25). 아직 팔지 않아 설치판에는 없고, 개발판에서 그림을 가져다 둔 때만 입혀 본다. 팔 때는 회원 번호를 받아 서버의 산 기록을 돌려준다
 // 워크플로우 지도가 보는 구독 연결: 회사별로 지금 읽기가 정상인 줄이 있는지 참 · 거짓만 넘긴다(이메일 · 비밀값은 넘기지 않는다). 판을 못 읽으면 모름(null)이다
 async function solioWorkflowConnected(){
   const service=subscriptions();if(!service)return null;
@@ -1341,7 +1354,7 @@ function handWiredWipes(){
     row('bots',own,()=>solioBotsService?.accountChanged()),
     row('prefs',own,()=>solioUserPrefsService?.accountChanged()),
     row('workflow',own,()=>{const service=solioWorkflowService;solioWorkflowService=null;return service?.dispose();}),
-    row('ops',own,()=>{const service=opsService;opsService=null;service?.accountChanged();}),
+    row('ops',own,()=>{const service=opsService;opsService=shopHoursService=null;service?.accountChanged();}),
     row('site-probe',own,()=>{const service=siteProbeService;siteProbeService=null;service?.accountChanged();}),
     // 한 번도 열지 않았어도 만들어 부른다. 지운 계정이 이 PC의 휴대폰 녹음을 쥐고 있었으면 그 주인 파일을 놓아야 한다
     row('calls',own,scope=>phoneCalls().forget(scope?.member)),

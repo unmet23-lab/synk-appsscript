@@ -21,8 +21,9 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { 묶기, 묶음서명, 기다린시간, 언어짐작, 맞은화면들, 답할행인가, 주소열쇠, 묶음열쇠, 손님이름들, 카드준비, 검사에이름, 행지문, 가림, 감시id } from './핵심.mjs';
 import { 초안쓰기 as 기본초안쓰기, 말검사 as 기본말검사, 말검사필요 } from './초안.mjs';
+import { 견적대상, 견적준비, 권리경고 } from './견적.mjs';
 import { 기본원장폴더, 원장읽기, 원장쓰기, 잠금잡기, 운영원장인가, 같은경로 } from './원장.mjs';
-import { 문의목록, 발송기록, 초안회차, 결정회차, 카드올리기, 보낸행덧씌우기, 막힌카드, 묶음판단, 버스읽기, 오류글, 풀기 as 카드풀기, 남은카드낡음, 못옮긴행들 } from './실행.mjs';
+import { 문의목록, 발송기록, 초안회차, 결정회차, 카드올리기, 보낸행덧씌우기, 원장묶기, 막힌카드, 묶음판단, 버스읽기, 오류글, 풀기 as 카드풀기, 남은카드낡음, 못옮긴행들 } from './실행.mjs';
 
 // 예약(30분 제한) 안에서 새 초안을 시작할 수 있는 마감. 남는 몇 분은 뒤 동기화와 원장 쓰기 몫이다
 const 회차마감ms = 27 * 60_000;
@@ -64,7 +65,7 @@ export function 동기허용({ 실행, env = process.env, 운영 = false } = {})
 export const 보내기격리막음 = ({ 실행, 운영, 명령, 주입ws, 연결 } = {}) => Boolean(실행 && !운영 && ['동기화', '결정처리'].includes(명령) && !주입ws && !연결);
 
 export async function main(argv, deps = {}) {
-  const { 출력 = console.log, 경고 = console.warn, env = process.env, now, ws: 주입ws, 연결, 액션: 주입액션, 액션상태파일, 액션환경, 초안쓰기 = 기본초안쓰기, 말검사 = 기본말검사, 워크스페이스동기화, 임시뿌리 = os.tmpdir(), 시계 = Date.now, 잠금기다림ms = 5 * 60_000 } = deps;
+  const { 출력 = console.log, 경고 = console.warn, env = process.env, now, ws: 주입ws, 연결, 액션: 주입액션, 액션상태파일, 액션환경, 초안쓰기 = 기본초안쓰기, 말검사 = 기본말검사, 워크스페이스동기화, 임시뿌리 = os.tmpdir(), 시계 = Date.now, 잠금기다림ms = 5 * 60_000, 견적설정 } = deps;
   const { 명령, 옵션, 위치 } = 인자풀기(argv);
   const 실행 = Boolean(옵션['--실행']);
   const json = Boolean(옵션['--json']);
@@ -173,8 +174,8 @@ export async function main(argv, deps = {}) {
       if (낡음 === null) return { state: '다시 올릴지 새로 쓸지 모름(발송 기록을 읽지 못함)' };
       return { state: 낡음 ? '새로 쓸 차례' : '승인함에 다시 올릴 차례' };
     };
-    const 줄 = 묶기(목록).map((g) => ({ ref: g.refId.slice(0, 16), rows: g.rows.length, waitingHours: 기다린시간(g, 지금()), language: 언어짐작(g), screens: 맞은화면들(g), ...상태(g) }));
-    const 글 = 줄.length ? 줄.map((x) => `${x.ref}  문의 ${x.rows}건  ${x.waitingHours}시간째  ${x.language}  ${x.state}${x.holdCard ? `(풀기: ${x.holdCard})` : ''}  ${x.screens.join(', ') || '사실표 없음'}`).join('\n') : '답장을 기다리는 문의가 없어요.';
+    const 줄 = 원장묶기(목록, 원장).map((g) => ({ ref: g.refId.slice(0, 16), rows: g.rows.length, ...(g.later.length ? { later: g.later.length } : {}), waitingHours: 기다린시간(g, 지금()), language: 언어짐작(g), screens: 맞은화면들(g), ...상태(g) }));
+    const 글 = 줄.length ? 줄.map((x) => `${x.ref}  문의 ${x.rows}건${x.later ? `(이어서 답할 ${x.later}건)` : ''}  ${x.waitingHours}시간째  ${x.language}  ${x.state}${x.holdCard ? `(풀기: ${x.holdCard})` : ''}  ${x.screens.join(', ') || '사실표 없음'}`).join('\n') : '답장을 기다리는 문의가 없어요.';
     // 함께 답했지만 답장함으로 옮기지 못한 문의(시도 상한에 닿아 사람이 옮길 것)도 보인다(12-14 GPT GD9)
     // 그사이 사람이 답하거나 닫은 행은 지금 문의 접수의 행(덧씌우기 전)으로 걸러 세지 않는다. 사람이 다른 초안을 적어 두어 덮지 않은 행도 보인다(11회차 GPT)
     const 못 = 원장오류 ? { 손: [], 쥠: [] } : 못옮긴행들(원장, new Map(원목록.map((r) => [r.id, r])));
@@ -334,8 +335,11 @@ export async function main(argv, deps = {}) {
       if (행들.some((r) => !r)) throw 오류('ROW_MISSING', '없는 문의 id가 있다', { exitCode: 2 });
       if (행들.some((r) => !답할행인가(r))) throw 오류('NOT_ACTIONABLE', '답장을 기다리는 문의가 아니거나 개인정보 요청으로 보이는 것이 있다', { exitCode: 2 });
       if (new Set(행들.map((r) => 주소열쇠(r.email))).size !== 1) throw 오류('MIXED_SENDERS', '한 분의 문의만 함께 올린다', { exitCode: 2 });
-      const group = 묶기(덧).find((g) => g.refId === 묶음열쇠(행들[0].email));
-      if (!group || 묶음서명(group) !== [...ids].sort().join(',')) throw 오류('PARTIAL_GROUP', `그 분의 답할 문의는 ${group?.rows.length ?? 0}건이다. 전부 함께 준다(개인정보 요청이 있는 분은 자동 답장에서 뺀다)`, { exitCode: 2 });
+      // 먼저 온 쪽을 보내지 않기로 하면 미룬 쪽이 지금 묶음이 된다. 사람이 그 뒤 먼저 온 쪽에 다시 답을 쓸 수도 있어 거절을 보지 않은 묶음도 함께 본다
+      const 볼묶음 = [원장묶기(덧, 원장), 묶기(덧)].map((x) => x.find((g) => g.refId === 묶음열쇠(행들[0].email))).filter(Boolean);
+      const group = 볼묶음.find((g) => 묶음서명(g) === [...ids].sort().join(','));
+      if (!group && 볼묶음[0]?.later.some((r) => ids.includes(r.id))) throw 오류('LATER_GROUP', `이 분은 가게 한 장과 견적 문의를 함께 보내 따로 답한다. 먼저 온 문의 ${볼묶음[0].rows.length}건에 답하거나 보내지 않기로 한 다음 나머지를 올린다`, { exitCode: 2 });
+      if (!group) throw 오류('PARTIAL_GROUP', `그 분의 답할 문의는 ${볼묶음[0]?.rows.length ?? 0}건이다. 전부 함께 준다(개인정보 요청이 있는 분은 자동 답장에서 뺀다)`, { exitCode: 2 });
       if (막힌카드(원장, group)) throw 오류('HELD', '이 분께 보내던 답장이 나갔는지 아직 확인하지 못했다. 문의 접수의 「메일 발송됨」 표시와 회사 메일의 보낸 편지함을 먼저 본다(표시가 없어도 나갔을 수 있다)', { exitCode: 2 });
       // 그 분의 지켜볼 문의가 100건을 넘으면 보낼 때 서버 확인 값 상한에 걸려 보낼 수 없다. 자동 초안과 같은 잣대로 카드를 올리지 않는다(13회차 카본 E3)
       if (감시id(group).length > 100) throw 오류('TOO_MANY', '이 분의 문의가 100건을 넘어 자동 답장으로 보낼 수 없다. 문의 접수에서 직접 답한다', { exitCode: 2 });
@@ -351,10 +355,12 @@ export async function main(argv, deps = {}) {
     const 발송기록읽기 = async (연결) => { try { return await 발송기록(연결); } catch { throw 오류('LIST_FAILED', '문의 접수의 발송 기록을 읽지 못했다. 잠시 뒤 다시 올린다', { exitCode: 1 }); } };
     const 본기록 = 실행 ? await 발송기록읽기(처음연결) : null;
     const 처음 = 묶음찾기(await 문의목록(처음연결), 원장읽기(dir));
+    const 견적들 = 권리경고(draft) ? [] : 견적대상(처음);
     // 미리보기는 이 PC 안의 검사로 끝낸다. 말 검사(카본)는 --실행 때만 부른다(12-12 GPT GA13)
     if (!실행) {
       const 검사말 = 옵션['--검사생략'] ? '건너뜀(--검사생략)' : 말검사필요(draft.language) ? '--실행 때 하고 결과를 카드에 싣는다' : '한국어, 영어라 하지 않는다';
-      보임({ preview: true, ref: 처음.refId.slice(0, 16), rows: 처음.rows.length, check: draft.check.length }, `미리보기: 문의 ${처음.rows.length}건에 이 초안을 승인함 카드로 올린다(--실행). 말 검사: ${검사말}. 확인할 것 ${draft.check.length}줄`);
+      const 견적말 = 견적들.length ? ` 견적 ${견적들.length}건도 함께 싣는다.` : '';
+      보임({ preview: true, ref: 처음.refId.slice(0, 16), rows: 처음.rows.length, check: draft.check.length }, `미리보기: 문의 ${처음.rows.length}건에 이 초안을 승인함 카드로 올린다(--실행).${견적말} 말 검사: ${검사말}. 확인할 것 ${draft.check.length}줄`);
       return 0;
     }
     const 처음이름들 = 손님이름들([...처음.rows, ...처음.history]);
@@ -365,6 +371,9 @@ export async function main(argv, deps = {}) {
     // 말 검사를 받지 못했으면 올리지 않는다(뜻을 확인하지 못한 현지어 답장, 12-12 카본 B3). 직역에 손님 이름이 보이면 본문에 이름이 있는 것이다(GPT GB3)
     if (review && !['정상', '어색', '파손'].includes(review.verdict)) throw 오류('CHECK_FAILED', '말 검사를 받지 못했다. 잠시 뒤 다시 하거나 뜻을 따로 확인했으면 --검사생략으로 올린다', { exitCode: 1 });
     if (검사에이름(review, 처음이름들)) throw 오류('DRAFT_INVALID', '말 검사 직역에 손님 이름이 보인다. 본문에서 이름을 빼고 다시 올린다', { exitCode: 2 });
+    // 견적 문의는 자동 초안과 같은 셈으로 견적을 함께 싣는다(없으면 카드올리기가 거절해 고친 초안으로 바꿀 수 없었다, 12-25). 그리는 데 시간이
+    // 걸려 잠금 앞에서 준비하고, 그사이 문의가 바뀌었으면 잠금 뒤 견주기(ROW_CHANGED)가 올리지 않는다
+    const 견적 = 견적들.length && (원장운영 || 견적설정?.folder) ? 견적준비(견적들, 묶음서명(처음), 지금(), { 제한ms: 120_000, ...견적설정 }) : null;
     const 잠금풀기 = await 잠금잡기(dir, { 기다림ms: 잠금기다림ms });
     if (!잠금풀기) throw 오류('BUSY', '다른 문의 답장 회차가 원장을 쥐고 있다. 잠시 뒤 다시', { exitCode: 1 });
     try {
@@ -386,7 +395,7 @@ export async function main(argv, deps = {}) {
       if ([...그분행].some((id) => (새기록.get(id)?.at ?? null) !== (본기록.get(id)?.at ?? null))) {
         throw 오류('SENT_MEANWHILE', '말 검사를 기다리는 사이 이 분의 문의에 메일이 나갔다. 그 답까지 읽고 다시 올린다', { exitCode: 2 });
       }
-      const r = await 카드올리기({ group, draft, review, dir, 원장, 액션, 액션옵션, now: 지금(), 손초안: true, 본기록 });
+      const r = await 카드올리기({ group, draft, 견적, review, dir, 원장, 액션, 액션옵션, now: 지금(), 손초안: true, 본기록 });
       const 뒤 = r.ok ? await 동기('문의 답장 초안올리기 뒤') : null;
       // 운영 자리에서는 승인함 반영까지 되어야 성공이다(이 PC에만 올라가고 승인함에 안 보이면 실패로 알린다, 12-12 GPT GA15).
       // 운영 밖(따로 둔 원장과 버스)은 이 PC 안에서 끝나는 것이 성공이고, 승인함에는 올라가지 않았다고 pcOnly로 알린다(12-13 GPT GC7)

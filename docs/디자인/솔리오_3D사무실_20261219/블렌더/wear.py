@@ -63,16 +63,16 @@ def sheet(name, S, nu, nv, m, parent, thick=0.009, sub=1):
     return ob
 
 
-def sew(name, fn, m, parent, step=0.027, on=0.58, r=0.0026):
-    """길을 따라 한 땀씩."""
-    P = [fn(i / 300) for i in range(301)]
+def sew(name, fn, m, parent, step=0.027, on=0.58, r=0.0026, N=300):
+    """길을 따라 한 땀씩. 길이 길면 N을 늘린다(땀 하나에 점이 셋은 있어야 한다)."""
+    P = [fn(i / N) for i in range(N + 1)]
     d = [0.0]
-    for i in range(300):
+    for i in range(N):
         d.append(d[-1] + (P[i + 1] - P[i]).length)
     n = max(1, int(d[-1] / step))
     for k in range(n):
         a, b = d[-1] * k / n, d[-1] * (k + on) / n
-        q = [P[i] for i in range(301) if a <= d[i] <= b]
+        q = [P[i] for i in range(N + 1) if a <= d[i] <= b]
         if len(q) >= 3:
             s = L.tube(f'{name}{k}', q[::max(1, len(q) // 4)] + [q[-1]], r, m, parent, res=3)
             s.data.resolution_u = 3
@@ -114,9 +114,14 @@ def mow(f, hairs, test, keep=0.2):
                 f.soft[i] = (d, co.reshape(-1, 3).copy(), kind)
 
 
-def apron(f, g, top, waist, bottom, ang, off, flare=0.035, fold=0.012, seed=1, corner=0.11, m=None, pocket=(0.44, 0.52, 0.86), hairs=(), neck=0.10, soft=False, strap=0.021):
+def apron(f, g, top, waist, bottom, ang, off, flare=0.035, fold=0.012, seed=1, corner=0.11, m=None, pocket=(0.44, 0.52, 0.86), hairs=(), neck=0.10, soft=False, strap=0.021, front=0.0, hang=None):
     """가슴받이와 앞자락이 한 장인 앞치마. ang: 가슴, 허리, 밑단의 반쪽 각(도)."""
     m, th_ = m or SAGE(), THREAD()
+    F0, g0 = FRONT + front, g          # front: 몸이 돌아앉은 만큼 앞을 옮긴다. hang: 이 높이부터는 몸을 따라가지 않고 곧게 늘어진다
+    if hang is not None:
+        def g(th, z):
+            p, n = g0(th, max(z, hang))
+            return Vector((p.x, p.y, z)), n
     A = [math.radians(a) for a in ang]
     H, vw = top - bottom, (top - waist) / (top - bottom)
     rng = np.random.default_rng(seed)
@@ -134,7 +139,7 @@ def apron(f, g, top, waist, bottom, ang, off, flare=0.035, fold=0.012, seed=1, c
 
     def S(u, v, lift=0.0):
         z = top + (bottom - top) * v
-        th = FRONT + u * half(v)
+        th = F0 + u * half(v)
         k = max(0.0, (v - vw) / (1 - vw))
         fo = fold * k ** 1.2 * (math.sin(u * 7.5 + ph[0]) + 0.55 * math.sin(u * 13 + ph[1])) / 1.4
         o = off + flare * k ** 1.6 + fo + 0.007 * noise.noise(Vector((u * 2.4, v * 3.4, seed * 3.1)))
@@ -160,7 +165,7 @@ def apron(f, g, top, waist, bottom, ang, off, flare=0.035, fold=0.012, seed=1, c
     for s in (-1, 1):
         C, O = [], []
         for t in np.linspace(0, 1, 40) if neck else ():
-            th = FRONT + s * (A[0] * 0.84 + t * (math.pi - A[0] * 0.84))
+            th = F0 + s * (A[0] * 0.84 + t * (math.pi - A[0] * 0.84))
             p, n = g(th, top - 0.012 + neck * math.sin(t * math.pi / 2) ** 0.8)
             C.append(p + n * (off * (0.95 - 0.35 * t) + 0.004))
             O.append(n)
@@ -168,7 +173,7 @@ def apron(f, g, top, waist, bottom, ang, off, flare=0.035, fold=0.012, seed=1, c
             ribbon(f'{f.id}_neck{s}', C, O, strap, m, f.body)
         C, O = [], []
         for t in np.linspace(0, 1, 40):
-            th = FRONT + s * (A[1] * 0.96 + t * (math.pi - A[1] * 0.96))
+            th = F0 + s * (A[1] * 0.96 + t * (math.pi - A[1] * 0.96))
             p, n = g(th, waist - 0.004)
             C.append(p + n * (off * (0.80 - 0.45 * t) + 0.002))
             O.append(n)
@@ -176,7 +181,7 @@ def apron(f, g, top, waist, bottom, ang, off, flare=0.035, fold=0.012, seed=1, c
     if hairs:
         def under(p):
             v = (top - p[:, 2]) / H
-            a = np.abs(np.arctan2(np.sin(np.arctan2(p[:, 1], p[:, 0]) - FRONT), np.cos(np.arctan2(p[:, 1], p[:, 0]) - FRONT)))
+            a = np.abs(np.arctan2(np.sin(np.arctan2(p[:, 1], p[:, 0]) - F0), np.cos(np.arctan2(p[:, 1], p[:, 0]) - F0)))
             hv = np.array([half(min(1.0, max(0.0, q))) for q in v])
             return (v > -0.02) & (v < 0.985) & (a < hv * 0.97)
         mow(f, hairs, under)
@@ -425,13 +430,12 @@ def kerchief(f, parent, c, R, m, front=0.60, back=0.10, seed=4):
         k = 0.5 + 0.5 * math.cos(th - FRONT)
         z = back + (front - back) * smooth(k * 1.15) + 0.018 * math.sin(3 * th + seed)
         return math.acos(max(-0.9, min(0.98, z)))
+    off = lambda u, th: 0.013 + 0.005 * noise.noise(Vector((3 * math.cos(th) * u, 3 * math.sin(th) * u, seed))) + 0.004 * smooth((u - 0.85) / 0.15)
     V, F = [Vector((0, 0, R[2] + 0.014))], []
     for i in range(1, M + 1):
         for j in range(N):
             th = tau * j / N
-            a = edge(th) * i / M
-            o = 0.013 + 0.005 * noise.noise(Vector((3 * math.cos(th) * i / M, 3 * math.sin(th) * i / M, seed))) + 0.004 * smooth((i / M - 0.85) / 0.15)
-            V.append(P(a, th, o))
+            V.append(P(edge(th) * i / M, th, off(i / M, th)))
     F += [(0, 1 + j, 1 + (j + 1) % N) for j in range(N)]
     for i in range(M - 1):
         for j in range(N):
@@ -442,12 +446,13 @@ def kerchief(f, parent, c, R, m, front=0.60, back=0.10, seed=4):
     so.thickness, so.offset = 0.008, 1
     sb = ob.modifiers.new('u', 'SUBSURF')
     sb.levels = sb.render_levels = 1
-    sew(f.id + '_ks', lambda t: P(edge(FRONT + tau * (t - 0.5)) - 0.060, FRONT + tau * (t - 0.5), 0.0245), THREAD(), g, step=0.027, r=0.0026)
-    # 옆머리의 매듭
-    th = FRONT + math.radians(66)
-    q = P(edge(th) - 0.03, th, 0.034)
-    b = bow(f.id + '_kbow', q, g, m, 0.86, 0, True)
-    b.rotation_euler = (math.radians(-18), 0, math.radians(58))
+    def hem(t):                                              # 천의 잔주름을 따라가야 땀이 묻히지 않는다
+        th = FRONT + tau * (t - 0.5)
+        a = edge(th) - 0.066
+        return P(a, th, off(a / edge(th), th) + 0.0098)
+    sew(f.id + '_ks', hem, THREAD(), g, step=0.027, r=0.0026, N=1200)
+    # 도톰하게 말아 접은 단
+    L.tube(f.id + '_kroll', [P(edge(FRONT + tau * k / 96) + 0.004, FRONT + tau * k / 96, 0.017) for k in range(96)], 0.0125, m, g, cyclic=True)
     return g
 
 
@@ -456,6 +461,138 @@ def stem_bow(f, m, size=1.2):
     """유주의 잎자루 밑동에 맨 리본"""
     b = bow('yuzu_bow', (0.0, -0.178, 0.732), f.head, m, size, 0)
     b.rotation_euler = (math.radians(-54), 0, 0)
+
+
+class Only:
+    """이 안에서 지은 것은 그 몸(sit 앉은 몸, curl 웅크린 몸)이 보일 때만 보인다."""
+    def __init__(self, f, part):
+        self.f, self.part = f, part
+
+    def __enter__(self):
+        self.had = set(bpy.data.objects)
+
+    def __exit__(self, *_):
+        new = [o for o in bpy.data.objects if o not in self.had]
+        self.f.parts[self.part] = [*self.f.parts[self.part], *new]
+        for o in new:
+            o.hide_render = self.part == 'curl'
+
+
+def nap_ground(f):
+    """웅크린 몸의 겉. down(x, y): 위에서 내려 쏜 자리, ring(점, 축, 각도): 축을 둘러싼 자리"""
+    body, head = bpy.data.objects['noya_curlbody'], f.parts['skull']
+    B1 = L.on_mesh(body).bvh
+    H = Vector((-0.235, -0.165, 0.222))                     # 자는 머리의 자리(office.py의 sleep과 같다)
+
+    def down(x, y, tilt=0.0):
+        d = Vector((0, tilt, -1)).normalized()               # tilt가 크면 앞쪽 옆구리를 본다
+        o = Vector((x, y, 0.20)) - d * 1.2
+        p, n, _, _ = B1.ray_cast(o, d)
+        if p is None:
+            p, n, _, _ = B1.find_nearest(Vector((x, y, 0.12)))
+        return p, (n if n.dot(-d) > 0 else -n)
+
+    def ring(at, axis, q, R0=0.17):
+        a = axis.normalized()
+        u = a.cross(Vector((0, 0, 1))).normalized()          # 앞
+        w = u.cross(a).normalized()                          # 위
+        d = (u * math.cos(q) + w * math.sin(q)).normalized()
+        p, n, _, _ = B1.ray_cast(at + d * 1.2, -d)
+        r = max(R0, (p - at).dot(d) if p is not None else 0)
+        return at + d * r, d
+    return down, ring, H
+
+
+def taut(P, soft=14):
+    """등에서 앞으로 흘러내리는 천 한 줄. 등과 허벅지 사이의 움푹한 자리는 빠지지 않고 팽팽히 건너간다."""
+    hull = []
+    for k, p in enumerate(P):
+        while len(hull) > 1:
+            a, b = P[hull[-2]], P[hull[-1]]
+            if (b.y - a.y) * (p.z - a.z) - (b.z - a.z) * (p.y - a.y) < 0:      # y가 줄어드는 쪽으로 간다
+                hull.pop()
+            else:
+                break
+        hull.append(k)
+    C = [P[0]]
+    for a, b in zip(hull, hull[1:]):
+        C += [P[a].lerp(P[b], (k - a) / (b - a)) for k in range(a + 1, b + 1)]
+    for _ in range(soft):
+        C = [C[0]] + [(C[k - 1] + C[k] * 2 + C[k + 1]) / 4 for k in range(1, len(C) - 1)] + [C[-1]]
+    return C
+
+
+def nap_scarf(f, m, core):
+    """풀어 놓은 목도리를 등에 걸쳐 덮고 잔다. 앞쪽 끝의 술이 허벅지 위로 늘어진다."""
+    down, ring, H = nap_ground(f)
+    g = f.parts['curl_g']
+    P = []
+    for t in np.linspace(0, 1, 90):
+        p, n = down(0.150 + 0.050 * t + 0.012 * math.sin(2.6 * t), 0.225 - 0.470 * t, 0.62 * smooth((t - 0.45) / 0.55))
+        P.append(p + n * 0.017)
+    C, O = taut(P), []
+    for k in range(len(C)):
+        t = C[min(k + 1, len(C) - 1)] - C[max(k - 1, 0)]
+        O.append(Vector((1, 0, 0)).cross(t).normalized())
+        if O[-1].z < 0:
+            O[-1].negate()
+    knit_band('noya_nap', C, O, 0.082, 0.017, m, core, g, 3, 0.025, end=True)
+
+
+def nap_blanket(f, m):
+    """벗은 앞치마를 이불처럼 덮고 잔다. 결과 주머니는 앞치마와 같다. 몸 위에 떨어뜨린 천처럼, 움푹한 자리는 건너가고 몸 밖에서는 가파르게 흘러내린다."""
+    g = f.parts['curl_g']
+    B1 = L.on_mesh(bpy.data.objects['noya_curlbody']).bvh
+    xs, ys = np.linspace(-0.08, 0.64, 91), np.linspace(0.36, -0.44, 101)
+    Z = np.full((len(xs), len(ys)), -1.0)
+    for i, x in enumerate(xs):
+        q = []
+        for j, y in enumerate(ys):
+            p = B1.ray_cast(Vector((x, y, 1.0)), Vector((0, 0, -1)))[0]
+            if p is not None:
+                q.append((j, p.z))
+        hull = []                                            # 등과 허벅지 사이를 팽팽히 건너간다
+        for c in q:
+            while len(hull) > 1 and (hull[-1][1] - hull[-2][1]) * (c[0] - hull[-2][0]) <= (c[1] - hull[-2][1]) * (hull[-1][0] - hull[-2][0]):
+                hull.pop()
+            hull.append(c)
+        if hull:
+            j = np.arange(q[0][0], q[-1][0] + 1)
+            Z[i, j] = np.interp(j, [c[0] for c in hull], [c[1] for c in hull])
+    X, Y = np.meshgrid(xs, ys, indexing='ij')
+    at = np.c_[X.ravel(), Y.ravel()].astype(np.float32)
+    on = Z.ravel() > 0
+    src, top = at[on], Z.ravel()[on].astype(np.float32)
+    fall = np.concatenate([(top - 2.4 * np.hypot(c[:, None, 0] - src[:, 0], c[:, None, 1] - src[:, 1])).max(1) for c in np.array_split(at, 60)]).reshape(Z.shape)
+    for _ in range(9):
+        k = np.pad(fall, 1, mode='edge')
+        fall = (k[1:-1, 1:-1] * 4 + k[:-2, 1:-1] + k[2:, 1:-1] + k[1:-1, :-2] + k[1:-1, 2:]) / 8
+    gx, gy = np.gradient(fall, xs, ys)
+
+    def pick(A, x, y):
+        i, j = (x - xs[0]) / (xs[1] - xs[0]), (y - ys[0]) / (ys[1] - ys[0])
+        a, b = min(max(int(i), 0), len(xs) - 2), min(max(int(j), 0), len(ys) - 2)
+        i, j = i - a, j - b
+        return A[a, b] * (1 - i) * (1 - j) + A[a + 1, b] * i * (1 - j) + A[a, b + 1] * (1 - i) * j + A[a + 1, b + 1] * i * j
+
+    def S(u, v, lift=0.0):
+        x = 0.216 + 0.182 * u * (0.92 + 0.08 * v) + 0.018 * (v - 0.5)      # 오른쪽은 몸을 돌아 나오는 꼬리에 닿지 않게 그 안에서 끝난다
+        y = 0.214 - 0.405 * v - 0.020 * u * u
+        n = Vector((-pick(gx, x, y), -pick(gy, x, y), 1.0)).normalized()
+        steep = smooth((1 - n.z) / 0.5)                      # 흘러내리는 자리에서만 주름이 깊다
+        fold = 0.004 * math.sin(7.0 * u + 1.6 * v) + 0.013 * steep * math.sin(11.0 * u + 0.8)
+        p = Vector((x, y, max(0.016, pick(fall, x, y)))) + n * (0.012 + max(-0.005, fold) + lift)
+        return p
+    sheet('noya_napapron', S, 56, 52, m, g)
+    e = 0.93
+    th = THREAD()
+    sew('noya_naps1', lambda t: S(-e, 0.05 + 0.90 * t, 0.012), th, g)
+    sew('noya_naps2', lambda t: S(e, 0.05 + 0.90 * t, 0.012), th, g)
+    sew('noya_naps3', lambda t: S(-e + 2 * e * t, 0.95, 0.012), th, g)
+    pk = lambda u, v, lift=0.0: S(-0.40 + 0.72 * u, 0.40 + 0.34 * v, 0.010 + lift)      # 주머니
+    sheet('noya_nappocket', lambda u, v: pk((u + 1) / 2, v), 22, 18, m, g, thick=0.007)
+    sew('noya_naps4', lambda t: pk(0.07 + 0.86 * t, 0.12, 0.010), th, g)
+    sew('noya_naps5', lambda t: pk(0.06, 0.20 + 0.72 * t * 3, 0.010) if t < 1 / 3 else pk(0.06 + 0.88 * (t * 3 - 1), 0.92, 0.010) if t < 2 / 3 else pk(0.94, 0.92 - 0.72 * (t * 3 - 2), 0.010), th, g, N=600)
 
 
 def wear(name, f):
@@ -471,7 +608,11 @@ def wear(name, f):
         elif c == 'moru':
             apron(f, around(bpy.data.objects['moru_torso'], (0.0, 0.03)), 0.800, 0.585, 0.245, (24, 58, 60), 0.080, flare=0.030, fold=0.016, seed=3, corner=0.12, pocket=(0.36, 0.52, 0.84), hairs=hs('moru_torso'), neck=0.060, strap=0.028)
         elif c == 'noya':
-            apron(f, around(bpy.data.objects['noya_torso'], (0.0, 0.02)), 0.735, 0.520, 0.190, (36, 66, 72), 0.026, flare=0.034, fold=0.015, seed=4, corner=0.09, pocket=(0.42, 0.50, 0.80), hairs=hs('noya_torso'), neck=0.055, strap=0.018)
+            lin = SAGE()
+            with Only(f, 'curl'):
+                nap_blanket(f, lin)
+            with Only(f, 'sit'):
+              apron(f, around(bpy.data.objects['noya_torso'], (-0.030, -0.020)), 0.712, 0.560, 0.300, (52, 74, 70), 0.014, flare=0.030, fold=0.012, seed=4, corner=0.09, pocket=(0.36, 0.46, 0.78), neck=0.042, strap=0.014, front=math.radians(-22), hang=0.480)
         elif c == 'bito':
             kerchief(f, f.head, (0, 0, 0.258), (0.356, 0.318, 0.272), SAGE(), 0.53, -0.18)
         elif c == 'solio':
@@ -488,8 +629,10 @@ def wear(name, f):
         elif c == 'moru':
             beret(f, f.head, (0.085, -0.045, 0.520), 0.390, L.wool('felt_green', '#5B6751', light='#717D66', dark='#485340', scale=14), (-10, 15, 0))
         elif c == 'noya':
-            mow(f, hs('noya_torso'), lambda p: np.abs(p[:, 2] - 0.80) < 0.05, 0.4)
-            muffler(f, around(bpy.data.objects['noya_torso'], (0.0, 0.03)), 0.792, 0.058, 0.034, WINE(), L.wool('core_wine', '#743634', scale=9), off=0.006, dip=0.022, tail=(0.42, 0.34, 0.05), w=0.027)
+            with Only(f, 'curl'):
+                nap_scarf(f, WINE(), L.wool('core_wine', '#743634', scale=9))
+            with Only(f, 'sit'):
+              muffler(f, around(bpy.data.objects['noya_torso'], (0.006, 0.005)), 0.764, 0.046, 0.028, WINE(), L.wool('core_wine', '#743634', scale=9), off=0.002, dip=0.022, tail=(0.62, 0.27, 0.04), w=0.025)
         elif c == 'bito':
             phones(f, f.head, (0, 0.010, 0.258), 0.356, 0.272, ST.wood('Z', ST.SET['walnut']['oak'], 'cup'), L.mat('leather', '#D9C6A4', rough=0.5, spec=0.4, coat=0.1), L.mat('brass', '#D2AC62', rough=0.28, metal=1.0))
         elif c == 'solio':

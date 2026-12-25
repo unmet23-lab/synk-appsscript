@@ -262,17 +262,51 @@ test('본체가 창 확인 전 재개해도 일반 화면 요청은 계속 거�
   const ctx={runtime:{clientId:'platform'},smoke:false,quitSequence:{accepting:()=>true},lifecycle,handWiredScope,
     writeGuard:require('../src/write-guard.cjs'),Promise,Set,BrowserWindow:{},ipcMain:{},session:{},safeStorage:safe,shell:{},
     app:{getPath:()=>root.userData},estimateBinding:()=>({owner,generation:1}),createEstimateWindow:opts=>opts,
-    solioCanon:()=>({snapshot:()=>({ok:true,canon:{identity:shop}})})};
+    solioCanon:()=>({snapshot:()=>({ok:true,canon:{identity:shop}})}),shopHours:()=>({snapshot:()=>null}),saveShopHours(){}};
   vm.runInNewContext(['let estimateWindow;',...['async function handWiredCall(','const SELF_WIPE=','const wipeBlocked=','function ensureEstimate('].map(block)].join('\n'),ctx);
   lifecycle.publish(state);
-  const {protectedRun,readPlan}=ctx.ensureEstimate();
-  const f=launch(root,{protectedRun,readPlan});f.app.sync();
+  const {protectedRun,readPlan,readHours}=ctx.ensureEstimate();
+  const f=launch(root,{protectedRun,readPlan,readHours});f.app.sync();
   const status=await f.app.opsSnapshot();
   assert.ok(status?.data?.watch?.remembered);
   assert.deepEqual(f.actions,['scan']);
   assert.equal((await ctx.handWiredCall('synk:open-estimate',[],()=>({ok:true}))).code,'AUTH_CHANGED');
   assert.equal((await readPlan(false)).code,'AUTH_CHANGED');
+  assert.equal((await readHours(false)).code,'AUTH_CHANGED');
+  assert.equal(await readHours(true),null);
   f.app.close();
+});
+test('가게 업무에서 영업시간을 고쳐도 자동 확인 동의는 풀리지 않고, 쉬는 날에 받겠다는 주문은 답장 초안 대신 확인으로 선다',async t=>{
+  const root=setup(t);await agree(root);
+  const text='피스타치오 케이크 1호 한 개, 2099년 12월 27일 오후 3시에 레터링 없이 주문 가능할까요?',now=Date.now();
+  const order={...fromThread(box,{id:'t1',messages:[mail(text,'m1',now)]}),id:'t1',boxId:box.id};
+  const open={open:'10:00',close:'20:00',closed:[],holidays:[],leadHours:24,dayLimit:5};
+  for(const [hours,status,reason] of [[null,'reply'],[open,'reply'],[{...open,holidays:['2099-12-27']},'review',/휴무일/],[{...open,close:'14:00'},'review',/영업시간/],[{unavailable:true},'review',/영업시간/]]){
+    const f=launch(root,{readHours:async()=>hours});f.state.rows=[order];f.app.sync();
+    const {data}=await f.app.opsSnapshot();
+    assert.ok(data.watch.remembered,JSON.stringify(hours));
+    assert.equal(data.threads[0].status,status,JSON.stringify([hours,data.threads[0].reason]));
+    if(reason)assert.match(data.threads[0].reason,reason);
+    f.app.close();
+  }
+});
+test('가게 업무에서 영업시간을 저장하면 열어 둔 견적 비서가 문의를 다시 읽고, 저장하지 못했거나 창이 없으면 부르지 않는다',async t=>{
+  const root=setup(t),sent=[];
+  class BrowserWindow extends EventEmitter{
+    webContents=Object.assign(new EventEmitter(),{setWindowOpenHandler(){},getURL:()=>this.url,send:name=>sent.push(name)});
+    async loadURL(url){this.url=url;this.webContents.mainFrame={url};}
+    show(){} focus(){} isDestroyed(){return false;} destroy(){this.emit('closed');}
+  }
+  const main=fs.readFileSync(path.join(__dirname,'..','src','main.cjs'),'utf8'),at=main.indexOf('async function saveShopHours(');
+  const from=estimateWindow=>require('node:vm').runInNewContext(main.slice(at,main.indexOf('\n}',at)+2)+';saveShopHours',{Object,Error,estimateWindow,
+    handWiredCall:async(channel,args,run)=>run(),shopHours:()=>({save:async value=>value.bad?{ok:false,code:'STORAGE'}:value})});
+  const f=launch(root,{BrowserWindow}),save=from(f.app),wait=()=>new Promise(done=>setTimeout(done,260));
+  assert.equal((await save({open:'10:00'})).open,'10:00');await wait();assert.deepEqual(sent,[],'창을 열기 전');
+  assert.equal((await f.app.open()).ok,true);await wait();sent.length=0;
+  await assert.rejects(save({bad:true}),{code:'STORAGE'});await wait();assert.deepEqual(sent,[],'저장하지 못했으면 그대로다');
+  await save({open:'11:00'});await save({open:'12:00'});await wait();assert.deepEqual(sent,['synk:estimate-updated']);
+  f.app.close();
+  assert.equal((await from(null)({open:'13:00'})).open,'13:00','견적 비서를 한 번도 열지 않았어도 저장된다');
 });
 test('갱신 중 조회를 보류하고 같은 회원이 돌아오면 닫힌 서비스를 다시 시작한다',async t=>{
   const root=setup(t);await agree(root);

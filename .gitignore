@@ -225,6 +225,7 @@ docs/_ops/마스코트_Drive이관_20260910/transfer/
 *.glb
 # 솔리오 사무실 3D 보기가 앱 안에서 트는 친구 영상(26개, 4.4MB). 파일마다 tools/git-storage-policy.json의 예외에 해시로 적는다.
 !/desktop/assets/office3d/*.webm
+!/desktop/assets/office-mini/*.webm
 # Baked Town district set lists: they point at GLBs kept in the originals warehouse (10-18).
 experiences/synk-town/assets/district/*.json
 # 머무는 모드의 SYNK 음악 앱 파일(W7b): 원곡은 창고, 앱 파일은 공개 사이트에만 — tools/town-music-build.mjs가 만든다.
@@ -592,6 +593,10 @@ docs/마케팅/**/검수/*/카본/작업_*.json
 docs/마케팅/**/검수/*/카본/*_실패*.png
 docs/마케팅/**/검수/*/카본/*.안보내짐.json
 docs/마케팅/**/검수/*/카본/*.보냄.json
+# 같은 답을 두 실행이 받았을 때 늦게 온 답과 --덮어쓰기가 옮겨 둔 옛 답(tools/아르곤웹.js 「답 자리」, 12-25) — 자리를 가진 답 파일 하나만 올린다
+*.md.옛-*.md
+*.md.agy-*.md
+*.md.웹-*.md
 
 # AI 매뉴얼 웹북(11-30): 스타터 킷 원본 ZIP과 그 빌드는 올린다(*.zip 예외). 시험 자료 빌드 · 확인 캡처는 올리지 않는다
 !experiences/synk-ai-manual/src/kit/*.zip
@@ -620,3 +625,8 @@ feedback.jsonl
 /docs/마케팅/ORIG5_*/**/*.[mM]4[aA]
 /docs/마케팅/ORIG5_*/**/*.[fF][lL][aA][cC]
 /docs/마케팅/맞춤도구/dist/**/*.[pP][dD][fF]
+
+# 솔리오 사무실의 파는 방과 옷 그림. 파는 날까지 저장소와 설치 파일에 넣지 않는다. 원본창고가 Drive에 백업한다
+/docs/디자인/솔리오_방과옷_20261224/파는것_*/
+# 입혀 보려고 앱 폴더에 잠깐 가져다 둔 것도 딸려 올라가지 않게 한다
+/desktop/assets/office-mini/*bakery*

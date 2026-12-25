@@ -115,8 +115,7 @@ class 인자오류 extends Error { constructor(m) { super(m); this.종료 = 2; }
 class 원격차단오류 extends Error { constructor(m) { super(m); this.로컬대체불가 = true; } }
 
 const 짧게 = (s, n = 160) => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
-const 제어대기ms = 20000;
-const 인증대기ms = 20000;
+const { 제어대기ms, 인증대기ms } = 기본오푸스;
 const 앞글최대 = 4000;
 
 // 구독 로그인을 덮거나 API · 클라우드 청구로 새는 환경변수 — tools/오푸스워커.js와 같은 목록이다(다르면 시험이 깨진다).
@@ -348,7 +347,7 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
   // 앞 단계의 API 키와 이번 실행의 구독 토큰은 진행 글과 결과, 오류에서 모두 가린다.
   const 가림 = 글 => (비밀들.length ? 무료크레딧.가리기(글, 비밀들) : 글);
   return new Promise(resolve => {
-    const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
+    const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...무료크레딧.워커노력(옵션.model, 옵션.넘길), ...옵션.넘길];
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문시도: false, 지시문보냄: false };
     let child;
     try {
@@ -403,7 +402,8 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
           쓰기({ type: 'control_request', request_id: usageId, request: { subtype: 'get_usage', skip_behaviors: true } });
           return;
         }
-        const 걸림 = 기본오푸스.사용량점검(m, { 소진포함: 옵션.소진포함 });
+        const 걸림 = 기본오푸스.사용량점검(m, { 소진포함: 옵션.소진포함, 꺼짐확인: 기본오푸스.꺼짐읽기(계정) });
+        기본오푸스.꺼짐적기(계정, m);
         if (걸림) { 막기(걸림.종류, 걸림.사유); return; }
         기다림 = '재인증'; clearTimeout(시계); // 재인증은 제 시간 제한(인증대기ms)을 따로 둔다
         // 지시문 직전에 같은 환경 · 같은 폴더로 auth status를 한 번 더 본다(앞 계정이 오래 일한 사이 다시 로그인된 폴더를 막는다).
@@ -1475,7 +1475,7 @@ async function 로컬갱신(계정, 이전지문, {
     try {
       const 지금 = 읽기();
       if (쓸수있음(지금)) return { ok: true, 로그인: 지금 };
-      const 결과 = await 사용량으로갱신(폴더, { env, cwd, timeoutMs: 60_000 });
+      const 결과 = await 사용량으로갱신(폴더, { env, cwd, timeoutMs: 제어대기ms });
       if (결과.state === 'needs-login') return { ok: false, reason: 'needs-login' };
       if (!결과.ok) return { ok: false, reason: 결과.reason || 'refresh-error' };
       const 새 = 읽기();
@@ -1869,7 +1869,7 @@ function 비정상정리확인명령(죽은작업ID, 슬롯, 자리 = {}) {
 // 장부 코드는 로컬 워커(tools/오푸스워커.js)와 함께 쓰는 tools/lib/계정임대.cjs 한 곳에 있다(Wave 2C).
 // 잠금 차례는 늘 「서버 슬롯 → 계정」이다(GB3) — 계정은 슬롯을 쥔 뒤에만 빌리고, 빌릴 때 그 슬롯 번호를 한 INSERT로 함께 적는다(GB6).
 const { 계정열쇠, 프로세스살아있나, 프로세스시작시각조회, 시작시각ms, 내프로세스시작시각, 임대행낡음, 계정임대잡기, 남은사용가능계정있나,
-  임대유효확인, 임대슬롯기록, 임대심장, 계정임대풀기, 이력지우기, 임대비정상표시, 임대목록, 후보점유조회, 자기부모교착 } = require('./lib/계정임대.cjs');
+  임대유효확인, 임대슬롯기록, 임대심장, 임대심장간격ms, 계정임대풀기, 이력지우기, 임대비정상표시, 임대목록, 후보점유조회, 자기부모교착 } = require('./lib/계정임대.cjs');
 
 /** 무료 API 크레딧 키 후보를 계정 차례의 한 칸으로 — 단계 1(임박) · 3(나머지). 이름은 가린다. */
 const 크레딧후보 = (k, 단계) => ({ 이름: `API ${무료크레딧.가리기(k.이름)}`, configDir: null, folder: null, 크레딧: k, 단계 });
@@ -2998,6 +2998,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
   if (계획.모드 !== 'only') {
     const 검사 = 오푸스.계정검사(env, { cwd: 폴더 });
     if (검사.후보사유) 알림(`후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}`);
+    if (검사.끝난들?.length) 알림(`구독이 끝난 계정 제외: ${검사.끝난들.join(', ')}`);
     for (const a of 검사.filter(x => x.상태 === '인증')) 알림(`계정 ${a.이름} 건너뜀 · ${a.사유}`);
     const 중복 = 검사.filter(x => x.상태 === '중복');
     if (중복.length) 알림(`같은 계정 중복 제외: ${중복.map(a => a.이름).join(', ')}`);
@@ -3042,7 +3043,7 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
       계정임대풀기(임대.db, 지금.열쇠, 지금.leaseId);
     } catch (e) { 알림(`계정 임대를 놓지 못했다(${e?.message || e}) · 이 프로세스가 끝나면 다음 작업이 회수한다`); }
   };
-  const 심장 = setInterval(() => { if (임대.지금 && 임대.db) { try { 임대심장(임대.db, 임대.지금.열쇠, 임대.지금.leaseId); } catch { /* 다음에 다시 */ } } }, 60000);
+  const 심장 = setInterval(() => { if (임대.지금 && 임대.db) { try { 임대심장(임대.db, 임대.지금.열쇠, 임대.지금.leaseId); } catch { /* 다음에 다시 */ } } }, 임대심장간격ms);
   심장.unref?.();
   process.on('exit', 임대놓기);
   try {

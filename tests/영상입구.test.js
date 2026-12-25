@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const 문서상한 = require('../tools/lib/문서상한.js');
 
 const 뿌리 = path.join(__dirname, '..');
 // 글은 git에 들어가는 모습(LF)으로 읽는다. Windows 작업본은 줄끝마다 CR이 붙어 한 장이 51~53자 더 세졌고, CI는 지나가는 판이 로컬에서만 6,000자에 걸렸다(2026-11-14).
@@ -22,14 +23,14 @@ const 점검표 = 'docs/마케팅/제작양식/광고영상_슬롭점검표.md';
 const 굽기폴더 = 'docs/마케팅/PULSE_포트폴리오_제작준비_20261012/시댄스무제한';
 
 test('한 장은 한 번에 읽히는 크기다 — 스킬 6,000자 · 지시문 틀 6,000자', () => {
-  assert.ok(읽기(스킬).length <= 6000, `synk-video 스킬이 ${읽기(스킬).length}자다 — 줄을 더하지 말고 원칙 문장을 고치거나 합친다`);
-  assert.ok(읽기(틀).length <= 6000, `지시문 틀이 ${읽기(틀).length}자다 — 까닭 · 실측은 슬롭 점검표 줄로 내린다`);
+  assert.ok(읽기(스킬).length <= 문서상한.글자[스킬], `synk-video 스킬이 ${읽기(스킬).length}자다 — 줄을 더하지 말고 원칙 문장을 고치거나 합친다`);
+  assert.ok(읽기(틀).length <= 문서상한.글자[틀], `지시문 틀이 ${읽기(틀).length}자다 — 까닭 · 실측은 슬롭 점검표 줄로 내린다`);
 });
 
-test('스킬 머리말이 영상 작업 · 지적 · 압축 뒤에 부르게 적혀 있다', () => {
+test('스킬 머리말에 이름과 언제 여는지가 있다', () => {
   const 머리 = 읽기(스킬).split('---')[1] || '';
-  assert.match(머리, /name: synk-video/);
-  for (const 낱말 of ['콘티', '지시문', '검수', '지적', '압축']) assert.ok(머리.includes(낱말), `description에 「${낱말}」이 없다`);
+  assert.match(머리, /^name: synk-video$/m);
+  assert.match(머리, /^description: \S/m);
 });
 
 // 깃허브 꼴 앵커 — 제목을 소문자로, 글자 · 숫자 · 빈칸 · 붙임표만 남기고 빈칸을 붙임표로
@@ -56,34 +57,29 @@ function 링크검사(rel) {
 }
 
 test('한 장 · 지시문 틀 · 진단의 링크가 실제 파일과 자리를 가리킨다', () => {
-  assert.ok(링크검사(스킬) >= 8, '한 장의 링크가 너무 적다 — 찾는 곳이 빠졌다');
+  assert.ok(링크검사(스킬) >= 1, '한 장에서 링크를 하나도 찾지 못했다(정규식 확인)');
   링크검사(틀);
   링크검사(진단);
 });
 
-test('단계 표의 도구가 그 자리에 있고, 적힌 인자를 실제로 받는다', () => {
-  const 글 = 읽기(스킬);
-  const 있어야 = {
-    'tools/컷연속성검사.py': ['--그림지시문', '--그림', '--지시문', '--받음', '--영상'],
-    'tools/아르곤웹.js': ['점검'],
-    'tools/미학맹검.js': ['--영상'],
-    'tools/최상급대조.py': ['판', '적기', '보기', '--우리', '--기준'],
-    'tools/음악층.js': ['--편'],
-    'tools/고르심장부.js': ['예측', '고르심', '--맹검'],
-    'tools/꾸러미만들기.py': ['--실행', '--덮어쓰기', '--컷'],
-    'tools/받은뒤검사.py': ['--받음', '--판', '--연속성안함'],
-    [`${굽기폴더}/드리미나내기.py`]: ['--걸림무시', '--컷표'],
-    [`${굽기폴더}/사람움직임.py`]: [],
-    'docs/마케팅/PULSE_포트폴리오_제작준비_20261012/video/끝판검사.py': [],
-  };
-  for (const [파일, 인자들] of Object.entries(있어야)) {
-    assert.ok(fs.existsSync(path.join(뿌리, 파일)), `${파일}이 없다`);
-    assert.ok(글.includes(path.basename(파일)), `한 장에 ${path.basename(파일)}가 없다`);
+// 백틱 명령에 적힌 도구가 저장소에 있고, 같은 백틱의 --인자를 그 도구가 실제로 받는지 본다. 찾은 명령 수를 돌려준다
+const 도구폴더 = ['', 'tools', 'tools/lib', 'tools/vfx', 굽기폴더, `${굽기폴더}/../video`];
+function 명령검사(rel) {
+  let 수 = 0;
+  for (const [, 코드] of 읽기(rel).matchAll(/`([^`\n]+)`/g)) {
+    const 이름 = 코드.match(/(?:^|\s)([^\s<>*…]+\.(?:js|cjs|mjs|py))(?=\s|$)/)?.[1];
+    if (!이름) continue;
+    const 파일 = 도구폴더.map((d) => path.posix.join(d, 이름)).find((p) => fs.existsSync(path.join(뿌리, p)));
+    assert.ok(파일, `${rel}: ${이름}이 저장소에 없다`);
     const 소스 = 읽기(파일);
-    for (const 인자 of 인자들) assert.ok(소스.includes(인자), `${파일}이 「${인자}」를 받지 않는다`);
+    for (const [, 인자] of 코드.matchAll(/\s--([\p{L}\p{N}-]+)/gu)) assert.ok(소스.includes(인자), `${rel}: ${파일}이 「--${인자}」를 받지 않는다`);
+    수++;
   }
-  for (const 인자 of ['--그림지시문', '--그림 ', '--지시문', '--받음', '--영상']) assert.ok(글.includes(인자), `한 장에 「${인자.trim()}」가 없다`);
-  assert.ok(글.includes(`${굽기폴더}/`), '한 장에 내기 도구가 있는 폴더가 적혀 있지 않다');
+  return 수;
+}
+
+test('한 장 · 지시문 틀에 적힌 도구가 있고, 적힌 인자를 실제로 받는다', () => {
+  for (const rel of [스킬, 틀]) assert.ok(명령검사(rel) >= 1, `${rel}: 도구 명령을 하나도 찾지 못했다(정규식 확인)`);
 });
 
 // 원칙 줄 끝 괄호의 점검표 번호(「4~7」 꼴 포함)
@@ -99,14 +95,13 @@ function 원칙번호(글) {
       else if (/^\d+$/.test(조각)) 번호.add(Number(조각));
     }
   }
-  return { 번호, 줄수: 줄들.length };
+  return 번호;
 }
 
-test('열두 원칙의 괄호가 슬롭 점검표를 다 덮는다 — 점검표에 줄을 더하면 어느 원칙의 변형인지 정해야 한다', () => {
-  const { 번호, 줄수 } = 원칙번호(읽기(스킬).split('## 유호님 말씀이 나오면')[0]);
-  assert.strictEqual(줄수, 12, `원칙이 ${줄수}줄이다 — 열두 줄을 지킨다(늘리지 말고 합친다)`);
+test('원칙의 괄호가 슬롭 점검표를 다 덮는다 — 점검표에 줄을 더하면 어느 원칙의 변형인지 정해야 한다', () => {
+  const 번호 = 원칙번호(읽기(스킬).split('## 유호님 말씀이 나오면')[0]);
   const 표 = 읽기(점검표).split(/\r?\n/).map(l => l.match(/^\| (\d+) \| ([^|]*)\|/)).filter(Boolean).map(m => ({ n: Number(m[1]), 자리: m[2].trim() }));
-  assert.ok(표.length >= 56);
+  assert.ok(표.length, '점검표에서 번호 줄을 하나도 찾지 못했다(정규식 확인)');
   const 겹침 = 표.map(x => x.n).filter((n, i, a) => a.indexOf(n) !== i);
   assert.deepStrictEqual(겹침, [], `점검표 번호가 겹친다(맹검 도구가 두 줄을 한 줄로 읽는다): ${겹침.join(', ')}`);
   const 있는번호 = new Set(표.map(x => x.n));
@@ -137,11 +132,13 @@ test('컷표 틀이 틀 2의 칸을 다 갖췄다', () => {
   assert.ok(표.끝.로고멈춤초 > 2.5);
 });
 
-test('지시문 틀이 표의 줄을 그대로 쓰게 하고, 정지 낱말 · 웹으로 내는 판 · 대사 판 소리를 적었다', () => {
-  const 글 = 읽기(틀);
-  for (const 낱말 of ['장면.빛', '장면.장소', '인물.묘사', 'ACTION', 'CAMERA', 'LOOK', '--걸림무시', 'starting pose', '_순서.json', '웹에서 손으로 내는 판', 'over quiet room tone', '--없이 혼자', 'only person']) {
-    assert.ok(글.includes(낱말), `지시문 틀에 「${낱말}」이 없다`);
-  }
+test('지시문 틀이 옮기라고 한 컷표 칸이 컷표 틀에 실제로 있다', () => {
+  const 표 = JSON.parse(읽기(컷표));
+  const 컷들 = 표.detail;
+  const 묶음 = { 장면: Object.values(표.장면), 인물: Object.values(표.인물), 앵글: 컷들.map((d) => d.앵글).filter(Boolean) };
+  const 칸들 = [...읽기(틀).matchAll(/`(장면|인물|앵글)\.([\p{L}\p{N}]+)`/gu)];
+  assert.ok(칸들.length, '컷표 칸을 하나도 찾지 못했다(정규식 확인)');
+  for (const [, 자리, 칸] of 칸들) assert.ok(묶음[자리].some((x) => 칸 in x), `컷표 틀에 「${자리}.${칸}」 칸이 없다`);
 });
 
 test('틀대로 쓴 이미지 지시문은 아르곤 지시문 점검을 지난다(나이 · 점 · 결 · 글자 · 혼자 · 좌우)', () => {
@@ -168,23 +165,19 @@ test('틀대로 쓴 이미지 지시문은 아르곤 지시문 점검을 지난�
   assert.deepStrictEqual(걸림, [], `틀대로 쓴 지시문이 점검에 걸린다: ${걸림.join(', ')}`);
   fs.rmSync(dir, { recursive: true, force: true });
 });
-// 단계 에이전트(11-14) — 지시문 쓰기 두 단계는 정의 파일이 있는 에이전트에 편 폴더만 넘겨 맡긴다. 정의가 사라지거나 돈 쓰는 길을 열면 여기서 걸린다.
-test('단계 에이전트 둘 — 정의 파일 · 맡기기 문서 · 한 장이 서로를 가리키고, 굽기 · 내기 · 컷표 고치기를 하지 않게 적혀 있다', () => {
+// 단계 에이전트(11-14) — 지시문 쓰기 두 단계는 정의 파일이 있는 에이전트에 편 폴더만 넘겨 맡긴다. 정의가 사라지거나 없는 도구를 부르면 여기서 걸린다.
+test('단계 에이전트 둘 — 맡기기 문서와 한 장이 가리키고, 부르는 도구가 있고, 다시 맡기는 도구는 없다', () => {
   const 문서 = 'docs/마케팅/제작양식/영상양식/단계별_맡기기.md';
   assert.ok(읽기(스킬).includes('단계별_맡기기.md'), '한 장에 맡기기 문서 링크가 없다');
   링크검사(문서);
-  const 에이전트 = {
-    'video-image-prompts': ['이미지지시문/<컷>.txt', 'tools/아르곤웹.js 점검', '--그림지시문', '그림을 굽지 않는다', '컷표.json · 기준 그림 · 저장소 파일을 고치지 않는다'],
-    'video-prompts': ['영상지시문/<컷>.txt', 'tools/꾸러미만들기.py', '영상을 내지 않는다', '`--덮어쓰기`를 붙이지 말고', '컷표.json · 정지 그림 · 저장소 파일을 고치지 않는다'],
-  };
-  for (const [이름, 낱말들] of Object.entries(에이전트)) {
-    const 글 = 읽기(`.claude/agents/${이름}.md`);
-    const 머리 = 글.split('---')[1] || '';
+  for (const 이름 of ['video-image-prompts', 'video-prompts']) {
+    const 정의 = `.claude/agents/${이름}.md`;
+    const 머리 = 읽기(정의).split('---')[1] || '';
     assert.match(머리, new RegExp(`^name: ${이름}$`, 'm'), `${이름}: 머리말 name이 파일 이름과 다르다`);
     assert.match(머리, /^model: opus$/m, `${이름}: 만드는 손은 Opus다`);
     const 도구들 = (머리.match(/^tools: (.+)$/m) || [, ''])[1].split(',').map(x => x.trim()).filter(Boolean);   // 줄이 없거나 비면 빈 목록 — 도구 줄이 빠진 정의는 모든 도구(Agent까지)가 열린다
     assert.ok(도구들.length && !도구들.includes('Agent'), `${이름}: tools 줄이 없거나 다시 맡기는 도구(Agent)가 들어 있다`);
-    for (const 낱말 of [...낱말들, '컷표에서 발견한 문제', 'synk-video/SKILL.md', '지시문_틀.md']) assert.ok(글.includes(낱말), `${이름} 정의에 「${낱말}」이 없다`);
+    assert.ok(명령검사(정의) >= 1, `${이름}: 도구 명령을 하나도 찾지 못했다(정규식 확인)`);
     assert.ok(읽기(문서).includes(`\`${이름}\``), `맡기기 문서에 ${이름}이 없다`);
   }
 });

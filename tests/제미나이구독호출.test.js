@@ -15,6 +15,7 @@ const 구독 = require(도구);
 
 /* FAKE_AGY_MODE: linger(결과 뒤 손주와 함께 버팀) · exit(결과 뒤 스스로 끝남) · status(SUCCESS 아님, 버팀)
  * · noresult(결과 없이 종료 3) · silent(아무것도 안 내고 버팀) · badline(JSON 아닌 줄, 버팀).
+ * 방에 놓인 그림은 모두 연 것으로 사건을 남기고, 진짜 agy처럼 모델 부름(agent_response)을 열기 전과 다 연 뒤에 한 번씩 남긴다. FAKE_AGY_SKIP에 적은 그림은 열지 않고 답한다.
  * FAKE_AGY_LOG에 pid·작업 폴더·인자·받은 글 길이, 손주 pid를 한 줄씩 남긴다. */
 const 가짜 = `
 const fs = require('fs');
@@ -29,12 +30,19 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', (d) => { 입력 += d; });
 process.stdin.on('end', () => {
   const 글 = JSON.parse(입력).message.content;
-  남기({ pid: process.pid, cwd: process.cwd(), argv: process.argv.slice(2), 유료허용: process.env.SYNK_ALLOW_PAID_API ?? null, 글자: 글.length });
+  남기({ pid: process.pid, cwd: process.cwd(), argv: process.argv.slice(2), 유료허용: process.env.SYNK_ALLOW_PAID_API ?? null, 글자: 글.length,
+    ...(fs.readdirSync('.').some((f) => /^그림/.test(f)) ? { 그림: fs.readdirSync('.').filter((f) => /^그림/.test(f)).sort(), 머리: 글.slice(0, 200) } : {}) });
   if (판 === 'silent') return 버티기();
   if (판 === 'badline') { console.log('새 판이 있습니다'); return 버티기(); }
   사건({ event: 'init', init: { model: 모델 } });
-  사건({ event: 'step_update', step_update: { state: 'DONE' } });
+  const 부름 = () => { for (const state of ['ACTIVE', 'DONE']) 사건({ event: 'step_update', step_update: { step_type: 'agent_response', state } }); };
+  부름();
+  for (const f of fs.readdirSync('.').filter((n) => /^그림/.test(n) && n !== process.env.FAKE_AGY_SKIP)) {
+    const 도구 = { step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: { ImageOptions: { MediaResolution: 'high' }, Path: require('path').resolve(f) } } };
+    for (const state of ['ACTIVE', 'DONE']) 사건({ event: 'step_update', step_update: { ...도구, state } });
+  }
   if (판 === 'noresult') { console.error('가짜 오류: 몫을 못 읽었다'); process.exit(3); }
+  부름();
   사건({ event: 'result', result: 판 === 'status'
     ? { status: 'ERROR', error: '가짜 몫 초과' }
     : { status: 'SUCCESS', response: '가짜 답 ' + 글.length, usage: { total_tokens: 7 } } });
@@ -44,6 +52,9 @@ process.stdin.on('end', () => {
   버티기();
 });
 `;
+
+/* 그림 머리만 있는 시험 그림 — 그림확인이 앞 열두 바이트를 본다 */
+const 그림몸 = { png: Buffer.from('89504e470d0a1a0a00000000', 'hex'), jpg: Buffer.from('ffd8ffe000104a4649460001', 'hex'), webp: Buffer.from('RIFF\0\0\0\0WEBP', 'latin1') };
 
 function 무대만들기(모드) {
   const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-fake-'));
@@ -214,6 +225,39 @@ test('상태가 SUCCESS가 아니면 지금처럼 오류로 내고, 남아 있�
   } finally {
     무대.치우기();
   }
+});
+
+test('agy받기는 모델 부름마다 그 앞에서 새로 연 파일 수(차례)를 함께 돌려준다', { timeout: 60_000 }, async () => {
+  const 무대 = 무대만들기('exit');
+  try {
+    for (const [이름, 몸] of [['그림1.png', 그림몸.png], ['그림2.jpg', 그림몸.jpg]]) fs.writeFileSync(path.join(무대.뿌리, 이름), 몸);
+    const 받음 = await 구독.agy받기({ bin: 무대.bin, args: ['--model', 'm'], cwd: 무대.뿌리, input: 사용자줄('글'), env: 무대.env, 제한Ms: 30_000 });
+    assert.deepEqual([받음.차례, 받음.연것.length], [[0, 2], 2]);
+    await 받음.닫기();
+  } finally {
+    무대.치우기();
+  }
+});
+
+/* agy 기록 한 벌: 빠짐들[i] = i번째 모델 부름 앞에서 빼고 이름만 보낸 수. 줄 꼴은 12-25 실제 기록 그대로다 */
+const agy기록 = (빠짐들, 크기 = 10424403) => 빠짐들.map((n) => `W1225 09:51:22.745967     738 resolve.go:379] mediaresolve: degrading over-budget media (origin=MEDIA_REF_ORIGIN_UNSPECIFIED, mime="video/mp4", size=${크기}) to descriptor\n`.repeat(n)
+  + 'I1225 09:51:36.634547     738 http_helpers.go:850] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse Trace: 0x1\n').join('');
+
+test('닿은것확인(12-25): 새로 연 것이 실리지 않은 답만 버리고, 오래된 것만 빠진 답은 받는다', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-log-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 기록 = path.join(방, 'agy-call.log');
+  const 본다 = (빠짐들, 차례) => { fs.writeFileSync(기록, agy기록(빠짐들)); return () => 구독.닿은것확인(기록, 차례); };
+  // 같은 편을 4 · 8 · 13MB로 눌러 실제로 부른 기록 셋. 새로 연 구간은 늘 실렸고, 모델이 화면을 보고 결함 셋에서 넷을 짚었다
+  for (const [빠짐들, 차례] of [[[0, 0, 0, 3, 6], [0, 3, 3, 3, 3]], [[0, 0, 1, 3, 5, 7, 9, 10], [0, 3, 1, 2, 2, 2, 2, 1]], [[0, 0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 1, 1, 1, 1, 1, 1, 1]], [[0, 0], []]]) assert.doesNotThrow(본다(빠짐들, 차례), 빠짐들.join());
+  for (const [이름, 빠짐들, 차례] of [['처음 연 큰 영상이 빠짐', [0, 1], [0, 1]], ['한꺼번에 연 둘 가운데 하나가 빠짐', [0, 1], [0, 2]], ['뒤에 새로 연 것까지 빠짐', [0, 0, 2], [0, 1, 1]]]) {
+    assert.throws(본다(빠짐들, 차례), /이름만 보냈다\(video\/mp4 10\.4MB\) — 모델이 보지 못한 답/, 이름);
+  }
+  assert.throws(본다([0, 0, 1, 1], [0, 1, 1]), /부름 3번과 기록 4번이 달라 맞춰 보지 못함/, '다시 보낸 부름이 섞여 맞춰 볼 수 없으면 받지 않는다');
+  assert.throws(본다([0, 1], undefined), /맞춰 보지 못함/, '차례를 모르면 받지 않는다');
+  fs.appendFileSync(기록, agy기록([1]).split('\n')[0]);
+  assert.throws(() => 구독.닿은것확인(기록, []), /이름만 보냈다/);
+  for (const f of [path.join(방, '없는기록.log'), null]) assert.doesNotThrow(() => 구독.닿은것확인(f, [0, 1]));
 });
 
 test('제한 시간 안에 result가 없으면 묶음을 닫고 시간 제한 오류로 끝난다', { timeout: 60_000 }, async () => {
@@ -416,6 +460,15 @@ test('넘기며부르기는 계정 탓 막힘이면 그 계정을 쉬게 하고 
   assert.match(알림들[0], /긴 호출\(11분\)이 끊겼다 — 큰 묶음 탓일 수 있어 다른 계정으로 다시 보내지 않는다/);
   assert.equal(fs.existsSync(process.env.SYNK_AGY_ACCOUNTS_CACHE), false);
 
+  // 보내기 전 로그인 확인이 늦은 계정은 로그인이 틀린 것이 아니라 10분만 쉬게 하고 같은 요청을 다음 계정으로 보낸다(12-25)
+  실패.clear(); 실패.set('unmet25', 'agy 계정 폴더 unmet25의 로그인 파일이 바뀌어 다시 확인했으나 PC가 붐벼 제때 끝나지 않았다 — 보내지 않았다');
+  부른.length = 0;
+  const 전 = Date.now();
+  assert.equal((await 구독.넘기며부르기({ 고르기, 부름, 알림, prompt: 'x' })).account, 'yuhobuilds');
+  assert.deepEqual(부른.map((x) => x.이름), ['unmet25', 'yuhobuilds']);
+  const 쉼 = JSON.parse(fs.readFileSync(process.env.SYNK_AGY_ACCOUNTS_CACHE, 'utf8')).쉼[차례[0].집], 쉰분 = (쉼.까지 - 전) / 60_000;
+  assert.equal(쉼.꼴, '붐빔'); assert.ok(쉰분 >= 10 && 쉰분 < 11, `${쉰분}분`);
+
   // 고르기가 이미 해 본 계정을 돌려주면(다른 계정이 없음) 처음 오류로 멈춘다
   실패.set('unmet25', 'agy 상태 ERROR: RESOURCE_EXHAUSTED');
   부른.length = 0;
@@ -452,6 +505,10 @@ test('고른 뒤 계정 폴더의 로그인 파일이 바뀌면 보내기 전에
   await assert.rejects(구독.한번부르기({ 계정, ...요청, 다시확인: () => ({ 확인: false }) }), /바뀌었고 다시 확인하지 못했다/);
   assert.equal(무대.남긴것().filter((줄) => 줄.부름).length, 부른수, 'agy를 부르지 않았다');
   assert.equal(구독.넘길까닭(new Error('agy 계정 폴더 unmet23의 로그인이 확인한 뒤 바뀌었고 다시 확인하지 못했다')), '로그인');
+  // PC가 붐벼 다시 확인이 늦은 것은 로그인이 틀린 것이 아니다 — 보내지 않고 다음 계정으로 넘기되 한 시간이 아니라 10분만 쉰다(12-25)
+  const 늦은 = await 구독.한번부르기({ 계정, ...요청, 다시확인: () => ({ 확인: false, 늦음: true }) }).then(() => null, (e) => e);
+  assert.match(늦은.message, /PC가 붐벼 제때 끝나지 않았다 — 보내지 않았다/);
+  assert.equal(무대.남긴것().filter((줄) => 줄.부름).length, 부른수, 'agy를 부르지 않았다');
 });
 
 test('손잡이: 역할 차례의 첫 계정(현지어대조 = unmet23)이 한도로 막히면 쉬게 하고 같은 요청을 다음 계정으로 보내며, 다음 실행은 쉬는 계정을 건너뛴다(12-07)', { timeout: 120_000 }, async (t) => {
@@ -701,6 +758,103 @@ test('부르기: 웹먼저가 없거나, 카본이 아니거나, Windows가 아�
   assert.equal(웹.받은.length, 0);
   assert.equal(진짜웹.mock.callCount(), 0);
   assert.equal(무대.남긴것().length, 5);
+});
+
+test('부르기: 검수 역할 · 검수를 준 부름은 2027-01-03까지 웹먼저 · 스튜디오먼저를 줘도 바로 agy이고, 1월 4일부터는 다시 웹이 먼저다(12-24)', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 웹 = 웹받이();
+  const 안에 = Date.parse('2026-12-25T09:00:00+09:00'), 뒤 = Date.parse('2027-01-04T00:00:00+09:00');
+  const 부름 = async (더) => (await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32', 지금: 안에, ...더 })).route;
+  assert.equal(await 부름({ 역할: '현지어대조', 웹먼저: false, 스튜디오먼저: true }), 'google-ai-subscription', '현지어 대조');
+  assert.equal(await 부름({ 검수: true }), 'google-ai-subscription', '역할 없이 검수를 준 부름(문항 검수)');
+  assert.equal(웹.받은.length, 0);
+  assert.equal(await 부름({ 역할: '기본' }), 'gemini-web', '검수가 아닌 글은 웹 그대로');
+  assert.equal(await 부름({ 역할: '카본검수', 지금: 뒤 }), 'gemini-web', '1월 4일부터 웹');
+  assert.equal(무대.남긴것().length, 2);
+});
+
+test('그림(12-24): 부르기의 그림들은 agy 방에 그림1 · 그림2로 놓이고 열어 보라는 말이 앞에 붙으며, 웹먼저를 줘도 웹으로 가지 않는다', { timeout: 60_000 }, async (t) => {
+  const 무대 = 무대만들기('exit');
+  t.after(() => 무대.치우기());
+  환경바꾸기(t, 가짜agy환경(무대));
+  const 웹 = 웹받이();
+  const 그림들 = ['넓은화면.png', '좁은화면.JPG'].map((n) => { const f = path.join(무대.뿌리, n); fs.writeFileSync(f, 그림몸[path.extname(n).slice(1).toLowerCase()]); return f; });
+  const 기록 = await 구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 그림들, 웹먼저: true, 웹묻기: 웹.묻기, 플랫폼: 'win32' });
+  assert.equal(기록.route, 'google-ai-subscription');
+  assert.equal(웹.받은.length, 0, '웹 길은 글만 싣는다');
+  const [부른] = 무대.남긴것();
+  assert.deepEqual(부른.그림, 구독.그림이름들(그림들));
+  assert.deepEqual(부른.그림, ['그림1.png', '그림2.jpg']);
+  assert.match(부른.머리, /^\[이 요청은 그림 2장을 눈으로 보고 답한다\].*그림1\.png, 그림2\.jpg.*read_file/);
+
+  // 한 장이라도 열지 않고 낸 답은 받지 않는다(12-25 검수 A1 · GA1) — SUCCESS와 그럴듯한 답이 와도 실패다
+  process.env.FAKE_AGY_SKIP = '그림2.jpg';
+  t.after(() => { delete process.env.FAKE_AGY_SKIP; });
+  await assert.rejects(구독.부르기({ model: 'gemini-4-carbon', thinking: 'high', prompt: '짧은 질문', 그림들 }), /열지 않고 답했다\(그림2\.jpg\)/);
+});
+
+test('연파일(12-25): agy가 남긴 실제 사건 — 그림 · 영상을 연 것만 세고, 글로 열린 가짜 그림 · 없는 파일 · 여는 중은 세지 않는다', () => {
+  const 방 = 'C:\\Users\\q1212\\AppData\\Local\\Temp\\synk-agy-review-ev\\';
+  const 사건 = (state, 이름, 정보 = {}, 옵션 = {}, tool_name = 'read_file') => ({ event: 'step_update', step_update: { conversation_id: 'a', step_index: 2, state, step_type: 'tool', tool_name,
+    duration_seconds: 1.2, tool_info: { name: tool_name, parameters: { ...옵션, Path: 방 + 이름 }, ...정보 } } });
+  assert.equal(구독.연파일(사건('DONE', '그림1.png')), `${방}그림1.png`);
+  assert.equal(구독.연파일(사건('DONE', '그림1.png', {}, { ImageOptions: { MediaResolution: 'high' } })), `${방}그림1.png`);
+  assert.equal(구독.연파일(사건('DONE', 'target.mp4', {}, { VideoOptions: { ContentLayers: ['frames', 'audio'] } })), `${방}target.mp4`);
+  assert.equal(구독.연파일(사건('ACTIVE', '그림1.png')), '', '여는 중');
+  assert.equal(구독.연파일(사건('DONE', '그림1.png', { output: '1 lines, 1 bytes' })), '', '글로 열린 깨진 그림');
+  assert.equal(구독.연파일(사건('ERROR', '그림9.png', { error: { type: 'TOOL_ERROR', message: 'file does not exist' } })), '');
+  assert.equal(구독.연파일(사건('DONE', '그림1.png', {}, {}, 'list_dir')), '', '목록만 본 것');
+  assert.equal(구독.연파일({ event: 'step_update', step_update: { state: 'DONE', step_type: 'agent_response' } }), '');
+});
+
+test('연것확인(12-25): 이번 방에 둔 그 파일을 모두 열었을 때만 지나간다 — 이름만 같은 다른 방의 파일은 세지 않는다', (t) => {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-room-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const [방, 딴방] = ['방', '딴방'].map((n) => { const d = path.join(뿌리, n); fs.mkdirSync(d); return d; });
+  const 이름들 = ['그림1.png', '그림2.jpg'];
+  assert.doesNotThrow(() => 구독.연것확인({ 연것: 이름들.map((n) => path.join(방, n)) }, 방, 이름들));
+  assert.doesNotThrow(() => 구독.연것확인({ 연것: ['./그림1.png', '그림2.jpg'.normalize('NFD')] }, 방, 이름들), '방 안의 상대 경로 · 풀어 쓴 한글');
+  assert.doesNotThrow(() => 구독.연것확인({ 연것: 이름들.map((n) => path.join(fs.realpathSync.native(방), n)) }, 방, 이름들), '줄인 이름이나 링크를 푼 경로');
+  assert.throws(() => 구독.연것확인({ 연것: [path.join(방, '그림1.png')] }, 방, 이름들), /열지 않고 답했다\(그림2\.jpg\)/);
+  assert.throws(() => 구독.연것확인({ 연것: 이름들.map((n) => path.join(딴방, n)) }, 방, 이름들), /그림1\.png, 그림2\.jpg/);
+  assert.throws(() => 구독.연것확인({}, 방, ['그림1.png']), /열지 않고/);
+  if (process.platform === 'win32') assert.doesNotThrow(() => 구독.연것확인({ 연것: [path.join(방, '그림1.PNG').toUpperCase().replaceAll('\\', '/')] }, 방, ['그림1.png']));
+});
+
+test('그림확인(12-24): 없는 파일 · 빈 파일 · 그림이 아닌 파일 · 한도를 넘는 수는 agy를 부르기 전에 멈춘다', async (t) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-pic-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 쓰기 = (n, 몸) => { const f = path.join(d, n); fs.writeFileSync(f, 몸); return f; };
+  const 좋은 = 쓰기('가.webp', 그림몸.webp);
+  for (const [n, 몸] of [['나.png', 그림몸.png], ['다.jpg', 그림몸.jpg], ['이름만다른.png', 그림몸.jpg]]) assert.equal(구독.그림확인([쓰기(n, 몸)]).length, 1, n);
+  for (const 몸 of ['x', '<html>', Buffer.alloc(40)]) assert.throws(() => 구독.그림확인([쓰기('깨진.png', 몸)]), /깨진 파일/, 'agy가 글로 연다');
+  assert.deepEqual(구독.그림확인(좋은), [좋은]);
+  assert.deepEqual(구독.그림확인(null), []);
+  assert.throws(() => 구독.그림확인([path.join(d, '없다.png')]), /그림 파일이 없다/);
+  assert.throws(() => 구독.그림확인([쓰기('빈.png', '')]), /비었다/);
+  assert.throws(() => 구독.그림확인([쓰기('글.txt', 'x')]), /그림 파일\(png/);
+  assert.throws(() => 구독.그림확인(Array(구독.그림한도 + 1).fill(좋은)), /10장까지/);
+  await assert.rejects(구독.부르기({ model: 'gemini-4-carbon', prompt: '질문', 그림들: [path.join(d, '없다.png')] }), /그림 파일이 없다/);
+  await assert.rejects(구독.main(['--model', 'gemini-4-carbon', '-o', path.join(d, 'a.json'), '--그림'], { 읽기: () => '질문', 넘기며: async () => { throw new Error('불리면 안 된다'); } }), /--그림 뒤에/);
+});
+
+test('손잡이 --검수 · --그림(12-24): --검수는 기간 안에 --웹을 건너뛰고, --그림은 넘기며에 그대로 싣는다', async (t) => {
+  환경바꾸기(t, { SYNK_CARBON_NOW: '2026-12-25T09:00:00+09:00', SYNK_AGY_ROLE: undefined });
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-pic-'));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  const 그림 = path.join(d, '가.png');
+  fs.writeFileSync(그림, 그림몸.png);
+  const 웹 = 웹받이(), 넘긴 = [];
+  const 넘기며 = async (a) => { 넘긴.push(a); return 0; };
+  const 부름 = (...더) => 구독.main(['--model', 'gemini-4-carbon', '--thinking', 'high', '-o', path.join(d, 'a.json'), '--웹', ...더], { 읽기: () => '질문', 웹묻기: 웹.묻기, 넘기며, 플랫폼: 'win32', env: {} });
+  await 부름('--검수');
+  await 부름('--그림', 그림);
+  assert.equal(웹.받은.length, 0);
+  assert.deepEqual(넘긴.map((a) => a.그림들 ?? null), [null, [그림]]);
+  await 부름();
+  assert.equal(웹.받은.length, 1, '검수가 아닌 글은 웹 그대로');
 });
 
 test('손잡이 --웹: 웹 카본이 받으면 -o에 웹 기록을 쓰고, 던지면 같은 글과 출력으로 agy(넘기며)에 한 번 넘기며, --웹이 없으면 웹을 부르지 않는다(12-16)', async (t) => {

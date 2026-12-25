@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>첫 화면 커튼 찍기</title><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
+<script type="module">
+const q = new URLSearchParams(location.search), base = q.get('base'); const { Cloth } = await import(base + 'curtain/cloth.mjs'); const P = JSON.parse(q.get('p') || '{}');
+const LOOK = { day: { bright: [.925, .928, .935], dim: [.80, .825, .865], lamp: [1.055, 1.045, 1.025], ink: [.44, .47, .52], sun: [.44, -.34, .83], sharp: .06, shade: 1 }, dusk: { bright: [.925, .928, .935], dim: [.17, .19, .235], lamp: [1.0, .985, .955], ink: [.40, .43, .49], sun: [.44, -.34, .83], sharp: .10, shade: 1.1 } };
+try { const W = innerWidth, H = innerHeight, e = new Cloth(document.getElementById('c')); await e.load(base + 'curtain/art/', P.plate || 'pc'); e.resize(W, H, devicePixelRatio); if (P.place) e.place = P.place; if (P.pane) e.pane = P.pane; if (P.fold) e.fold = P.fold; Object.assign(e.look, LOOK[P.look || 'day'], P.set || {}); const T = P.T || 6.4; let t = -8; const go = (dt) => { t += dt; const k = .5 - .5 * Math.cos(2 * Math.PI * t / T); const sw = (P.swell ?? .55) * k; e.step(Math.min(.034, dt), t, { swell: sw, gust: P.gust ?? .5 }); e.look.swell = sw; e.look.wind = P.wind ?? .6; };
+  while (t < 0) go(1 / 30); window.frame = (dt = 1 / 30) => { go(dt); e.render(t); e.gl.finish(); }; e.render(0); window.ready = 1; } catch (err) { window.failed = String(err); document.title = String(err); }
+</script>

@@ -31,8 +31,8 @@ function fixture(t) {
   const kept = path.join(main, '.tmp', '오리진', '_warm_pool-preserved');
   fs.mkdirSync(kept, { recursive: true });
   /** 보존 사본 하나 — 보존 시각(ms)과 예약 id로 만든다. */
-  const copy = (id, at) => {
-    const wt = path.join(kept, `slot-1-${at}-${crypto.randomUUID()}`);
+  const copy = (id, at, 자리 = kept) => {
+    const wt = path.join(자리, `slot-1-${at}-${crypto.randomUUID()}`);
     const branch = `wsched/${id}-${crypto.randomBytes(12).toString('hex')}`;
     m('worktree', 'add', '-b', branch, wt, 'origin/master');
     return { wt, branch, w: (...a) => run(wt, ...a) };
@@ -405,6 +405,28 @@ test('폴더만 사라지고 git 장부와 표시가 남은 자리도 거두고,
   assert.deepEqual(답.치움.map((x) => x.사본), [c.이름], JSON.stringify(답));
   assert.ok(!목록에(f, c.이름));
   assert.ok(목록에(f, path.basename(남.wt)), 'prune처럼 남의 것까지 빼지 않는다');
+});
+
+test('풀을 다른 드라이브로 옮긴 뒤에는 새 보존 자리와 저장소 안의 옛 자리를 함께 치우고, 옛 자리에서 지우다 끊긴 것도 마저 치운다', (t) => {
+  const f = fixture(t);
+  const 새뿌리 = path.join(path.dirname(f.main), 'copies'), 새자리 = path.join(새뿌리, '_warm_pool-preserved');
+  fs.mkdirSync(새자리, { recursive: true });
+  fs.symlinkSync(path.join(f.main, 'node_modules'), path.join(새뿌리, 'node_modules'), 'junction');
+  const 앞값 = process.env.SYNK_CLAUDE_SCHED_WT_ROOT;
+  t.after(() => { if (앞값 === undefined) delete process.env.SYNK_CLAUDE_SCHED_WT_ROOT; else process.env.SYNK_CLAUDE_SCHED_WT_ROOT = 앞값; });
+  process.env.SYNK_CLAUDE_SCHED_WT_ROOT = 새뿌리;
+
+  const 새것 = f.copy('new', NOW - 7 * HOUR, 새자리), 옛것 = f.copy('old', NOW - 7 * HOUR);
+  const 답 = f.정리({ 실행: true });
+  assert.deepEqual(답.치움.map((x) => x.예약).sort(), ['new', 'old'], JSON.stringify(답));
+  assert.ok(!fs.existsSync(새것.wt) && !fs.existsSync(옛것.wt));
+
+  const 먼저 = 끊긴사본(f, 'first');   // 다음 것을 만드는 점검이 이 폴더를 지우고 git 장부에서 빼다가 또 끊긴다
+  const 나중 = 끊긴사본(f, 'second');  // 폴더가 반쪽으로 남는다
+  assert.deepEqual([먼저, 나중].map((c) => [fs.existsSync(c.wt), 목록에(f, c.이름)]), [[false, true], [true, true]]);
+  const 마저 = f.정리({ 실행: true });
+  assert.deepEqual(마저.치움.map((x) => [x.예약, x.마저]).sort(), [['first', true], ['second', true]], JSON.stringify(마저));
+  assert.ok([먼저, 나중].every((c) => !fs.existsSync(c.wt) && !목록에(f, c.이름) && !fs.existsSync(P.표시파일(f.main, c.이름))));
 });
 
 test('끊긴 사본을 누가 다른 자리에 되살려 놓았으면 표시가 남아 있어도 그 사본을 지우지 않는다', (t) => {

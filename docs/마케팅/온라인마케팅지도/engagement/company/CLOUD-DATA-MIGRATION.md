@@ -17,8 +17,67 @@
 
 ### 서버가 없어졌을 때의 복원 순서
 
+<a id="hourly-disk-copy-1224"></a>
+**먼저 볼 것은 한 시간마다 찍는 디스크 사본이다(2026-12-24 밤부터).** 구글이 회사 서버의 자료 디스크와 부팅 디스크를 매시 7분쯤 통째로 찍어 서울 지역에 하루 치를 둔다. 원래 디스크가 지워져도 사본은 남는다. 이것으로 세우면 잃는 변경은 많아야 한 시간 치이고, 서버에 달린 디스크가 이 둘뿐이라 [곁 서비스 14개](#side-services-20261223)의 실행 파일도 함께 들어 있다. 하루보다 옛날로 돌아가야 하면 아래 묶음으로 되살린다. 사본이 세 시간 넘게 새로 생기지 않으면 3시간마다 도는 백업 확인(`tools/backup-health.py`)이 텔레그램으로 알린다.
+
+**2026-12-25에 이 사본으로 서버를 통째로 켜서 손님 화면까지 띄웠다.** 바깥으로 나가는 길이 없는 망에 임시 서버를 두 번 세웠고, 두 번째는 아래 첫 시작 대본만으로 사람 손 없이 떴다. 사본을 고른 때부터 2분 38초가 걸렸다(디스크 둘 42초, 서버 10초, 켜져서 앱과 spaceship이 뜨기까지 99초). 끝난 뒤 만든 것은 모두 지웠다.
+
+- **확인한 것:** 원래 주소의 HTTPS로 PULSE 손님 화면과 업무 로그인 화면, 메신저가 열렸다. 로그인하지 않은 요청과 틀린 비밀번호는 401로 막혔다. 회사 DB 539,126줄과 메신저 DB의 검사가 정상이었고, 영상 548개(17.5GB)가 모두 있었으며, 암호 열쇠는 원래 것과 같았다. 다시 부팅해도 저절로 떴다.
+- **그냥 켜면 앱이 뜨지 않는다.** 예전에 서버 두 대가 함께 돌지 않게 넣은 확인 장치가 새 서버의 번호를 몰라서 막는다(`CLOUD_NODE_IDENTITY`). 아래 첫 시작 대본이 그 설정 다섯 개를 옆으로 치운다. 치우고 나면 두 서버가 함께 도는 것을 막아 주는 장치가 없으니, 옛 서버가 멈춘 것부터 확인한다.
+- **해 보지 않은 것:** 옛 서버를 멈추고 고정 주소를 옮기는 것, 실제 계정으로 로그인하는 것, 새 서버에 새 판을 올리는 것이다. 연습은 아래와 같은 값을 구글 API로 보내서 했다. gcloud 명령은 이름과 옵션만 확인했고 이 꼴로 끝까지 돌려 보지는 않았다.
+
+```sh
+# 프로젝트 관리자 계정의 Cloud Shell에서 한다. 옛 서버와 디스크는 멈추기만 하고 지우지 않는다.
+gcloud config set project synk-bake-unmet27
+Z=asia-northeast3-a; NEW=synk-company-r1
+
+# 1. 옛 서버가 남아 있으면 멈춘다. TERMINATED가 나온 뒤에만 다음으로 간다.
+gcloud compute instances stop synk-company-1 --zone=$Z
+gcloud compute instances describe synk-company-1 --zone=$Z --format='value(status)'
+
+# 2. 같은 시각에 찍힌 사본 둘을 고른다. 마지막 사본의 자료가 이미 망가졌으면 그 앞 시각 것을 쓴다.
+gcloud compute snapshots list --filter='status=READY' --sort-by=~creationTimestamp --limit=10 \
+  --format='table(name, sourceDisk.basename(), creationTimestamp)'
+BOOT='<synk-company-boot-balanced를 찍은 사본 이름>'
+DATA='<synk-company-data-ha를 찍은 사본 이름>'
+gcloud compute disks create $NEW-boot --zone=$Z --type=pd-balanced --source-snapshot="$BOOT"
+gcloud compute disks create $NEW-data --zone=$Z --type=pd-balanced --source-snapshot="$DATA"
+
+# 3. 처음 켤 때 돌 대본을 만든다.
+cat > first-start.sh <<'EOF'
+#!/bin/bash
+keep=/etc/synk/ha-dropins-aside; install -d -m 0700 "$keep"
+for f in /etc/systemd/system/synk-*.service.d/50-synk-ha.conf; do
+  [ -e "$f" ] && mv "$f" "$keep/$(basename "$(dirname "$f")").conf"
+done
+systemctl daemon-reload
+for u in synk-company synk-spaceship; do
+  for n in 1 2 3; do systemctl start "$u.service" && break; sleep 5; done
+done
+EOF
+
+# 4. 고정 주소를 옛 서버에서 떼고 새 서버에 붙여 켠다. auto-delete=no가 없으면 서버를 지울 때 디스크도 함께 지워진다.
+gcloud compute instances delete-access-config synk-company-1 --zone=$Z --access-config-name='External NAT'
+gcloud compute instances create $NEW --zone=$Z --machine-type=e2-standard-2 \
+  --disk=name=$NEW-boot,boot=yes,auto-delete=no,device-name=persistent-disk-0 \
+  --disk=name=$NEW-data,auto-delete=no,device-name=synk-company-data-ha \
+  --subnet=synk-company-seoul --address=synk-company-1-ip --tags=synk-company-provision \
+  --service-account=synk-company-runtime@synk-bake-unmet27.iam.gserviceaccount.com --scopes=cloud-platform \
+  --shielded-secure-boot --deletion-protection --metadata-from-file=startup-script=first-start.sh
+
+# 5. https://workspace.synk.im/api/health 가 200이면 시작 대본을 빼고, 새 디스크에도 한 시간 사본을 건다.
+gcloud compute instances remove-metadata $NEW --zone=$Z --keys=startup-script
+for d in boot data; do
+  gcloud compute disks add-resource-policies $NEW-$d --zone=$Z --resource-policies=synk-company-hourly-7d
+done
+```
+
+자리를 잡은 뒤에는 `tools/backup-health.py`의 `SERVERDISK`에 적힌 디스크 이름을 새것으로 바꾸고, `git grep synk-company-1 -- tools`로 옛 이름을 부르는 도구를 찾아 맞춘다. SSH 서버 지문도 새로 생긴다. 배포 도구는 등록된 서버 번호와 치운 설정 다섯 개를 모두 확인하므로, 새 번호를 등록하고 설정을 제자리에 돌려놓기 전에는 새 판을 올리지 못한다(코드로만 확인). 다시 연습할 때는 실제 사고와 달리 인터넷으로 가는 길, 바깥 주소, 서비스 계정이 하나도 없는 새 망에서 켠다. 켜는 순간 예약과 알림, 바깥으로 나가는 연결이 함께 돌기 때문이다.
+
+- **구글 프로젝트나 그 계정째 잃었을 때:** 이 사본과 아래 묶음은 같은 프로젝트에 있어 함께 사라진다. 그때는 77yuhbs 드라이브에 매일 아침 7시 10분쯤 잠가서 따로 보내는 같은 묶음과 작업실 영상을 받아 백업 암호로 푼다. 찾는 자리와 푸는 창은 [Supabase를 되살린 순서](../../../../컴퓨터를%20잃어버렸을%20때.md#restore-run-20261223)의 1번, 2번과 같다. 많게는 하루를 조금 넘는 변경이 돌아오지 않는다. 12-24에 이 묶음을 백업 암호로 풀어 봤고, 최근 엿새 동안 날마다 간 것도 12-25에 확인했다(12-24 아침 것이 묶음 2.19GB, 영상 15.3GB).
+
 <a id="restore-run-20261223"></a>
-**2026-12-23에 이 순서로 실제로 되살렸다.** 시험용 서버 `synk-staging-1`(2코어, 메모리 8GB, 디스크 50GB)에서 바깥 네트워크를 끊고 했다. 되살린 것은 12-23 17:08 KST 자료(231판)이고, 그때 운영은 17:21에 올린 232판이었다. 묶음은 이렇게 한 판 뒤질 수 있다. 되살리는 데는 묶음만 있으면 되고, 그 뒤 새 판으로 올릴 때는 PC의 배포 도구 `.tmp/company-release-light/`가 있어야 한다. 이 폴더는 Git에 없으니 PC까지 잃었으면 [복원 꾸러미](../../../../컴퓨터를%20잃어버렸을%20때.md)의 `-릴리스계보`로 되찾는다.
+**2026-12-23에 아래 묶음으로 실제로 되살렸다.** 시험용 서버 `synk-staging-1`(2코어, 메모리 8GB, 디스크 50GB)에서 바깥 네트워크를 끊고 했다. 되살린 것은 12-23 17:08 KST 자료(231판)이고, 그때 운영은 17:21에 올린 232판이었다. 묶음은 이렇게 한 판 뒤질 수 있다. 되살리는 데는 묶음만 있으면 되고, 그 뒤 새 판으로 올릴 때는 PC의 배포 도구 `.tmp/company-release-light/`가 있어야 한다. 이 폴더는 Git에 없으니 PC까지 잃었으면 [복원 꾸러미](../../../../컴퓨터를%20잃어버렸을%20때.md)의 `-릴리스계보`로 되찾는다.
 
 | 한 일 | 걸린 시간 |
 |---|---|
@@ -95,7 +154,7 @@ docker run --rm --network none --read-only --user 1000:1000 --cap-drop ALL \
 
 ### 복구 범위의 한계
 
-이는 **매일 생성하는 수동 복원 사본**이다. 이 사본을 이용하는 복구 시간은 새 환경 준비·다운로드·인수에 따라 달라진다. 11-13부터 자동 전환을 쉬고 12-07에 대기 서버도 지워서, 지금 회사 서버가 사라지면 이 사본으로 사람이 되살리는 길만 있다. 마지막 성공 이후의 변경은 없을 수 있다. 정상적인 일일 성공 기준 데이터 시차는 약24시간이며 실패가 이어지면 더 커지므로 receipt의 실제 시각과 장애 알림을 확인한다. 두 SQLite DB는 온라인으로 차례로 백업해 각각 무결성을 검사하며 같은 순간의 전역 트랜잭션 사본이라고 주장하지 않는다.
+이는 **매일 생성하는 수동 복원 사본**이다. 이 사본을 이용하는 복구 시간은 새 환경 준비·다운로드·인수에 따라 달라진다. 11-13부터 자동 전환을 쉬고 12-07에 대기 서버도 지워서, 지금 회사 서버가 사라지면 사람이 되살리는 길만 있다. [한 시간마다 찍는 디스크 사본](#hourly-disk-copy-1224)이 살아 있으면 그것부터 쓰고, 없으면 이 사본을 쓴다. 마지막 성공 이후의 변경은 없을 수 있다. 정상적인 일일 성공 기준 데이터 시차는 약24시간이며 실패가 이어지면 더 커지므로 receipt의 실제 시각과 장애 알림을 확인한다. 두 SQLite DB는 온라인으로 차례로 백업해 각각 무결성을 검사하며 같은 순간의 전역 트랜잭션 사본이라고 주장하지 않는다.
 
 이 사본은 현재 회사 VM의 Workspace·PULSE 및 함께 실행되는 HTTPS·spaceship을 대상으로 한다. Supabase 관리형 DB, Google Drive 원문·원격 첨부 본문, GitHub 호스팅, IAM·DNS 소유권·결제 접근 자체의 백업을 대신하지 않는다. 노트북 분실, 단일 VM 유실, 영역·프로젝트·계정 전체 장애를 같은 범위로 보고하지 않는다. 버킷은 기존 서울 리전을 유지하므로 별도 리전 재해 대책은 아니다. [Google DR 계획 기준](https://docs.cloud.google.com/architecture/dr-scenarios-planning-guide)의 복구 시점·복구 시간과 실제 복원 시험을 구분하고, [객체 생성 조건](https://docs.cloud.google.com/storage/docs/request-preconditions)과 [무결성 검증](https://docs.cloud.google.com/storage/docs/data-validation?hl=en)을 적용한다.
 

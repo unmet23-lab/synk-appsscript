@@ -27,5 +27,6 @@
   "/study-abroad/mn/jj-ug/": ["path_mn_to_check"],
   "/study-abroad/mn/this-week/": ["path_mn_to_check"],
   "/shift/ai-homework/": ["ai_homework_calendar", "ai_homework_day7", "ai_homework_applied", "ai_homework_not_yet", "ai_homework_saved_none", "ai_homework_saved_under30", "ai_homework_saved_30plus"],
-  "/level/": ["level_seat", "level_first_block", "level_second_unit", "level_keep_going"]
+  "/level/": ["level_seat", "level_first_block", "level_second_unit", "level_keep_going"],
+  "/reserve/": ["reserve_name_card_open", "reserve_signup_done"]
 }

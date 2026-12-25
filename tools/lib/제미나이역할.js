@@ -26,6 +26,10 @@ const 역할표 = Object.freeze({
 });
 const 역할들 = Object.freeze(Object.keys(역할표));
 
+/* 이 역할로 부르는 일은 모두 검수다 — 2027-01-03까지 웹 · AI 스튜디오보다 agy가 먼저 받는다(카본웹부르기.js 통로고르기, 12-24). 기본은 묻기 · 초안 · 조사가 섞여 있어 넣지 않는다 */
+const 검수역할들 = Object.freeze(['맹검', '카본검수', '현지어대조']);
+const 검수역할인가 = (역할) => 검수역할들.includes(String(역할 ?? '').trim());
+
 /* 해지한 Ultra 구독이 끝나는 날(서울 날짜, Google Play에 보인 날). 다시 구독하면 여기서 지운다(docs/AI_계정과_크레딧.md 제미나이 절과 함께). */
 const 구독끝 = Object.freeze({ yuhobuilds: '2027-01-04', unmet25: '2027-01-05', '77unmet': '2027-01-09' });
 
@@ -68,4 +72,4 @@ function 역할차례로(목록, 역할, 이름꺼내기 = (x) => x) {
   return 목록.map((x, i) => ({ x, i, r: 순위(x) })).sort((a, b) => a.r - b.r || a.i - b.i).map((v) => v.x);
 }
 
-module.exports = { 역할표, 역할들, 역할정하기, 역할계정, 역할차례로, 구독끝, 구독끝시각, 구독시계, 구독끝남 };
+module.exports = { 역할표, 역할들, 검수역할들, 검수역할인가, 역할정하기, 역할계정, 역할차례로, 구독끝, 구독끝시각, 구독시계, 구독끝남 };

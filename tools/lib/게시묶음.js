@@ -226,6 +226,7 @@ function plates(bundle) {
       video: blog ? null : plateVideo(bundle, plate),
       article: blog ? resolve(bundle, plate.파일 || plate.게시글) : null,
       cover: coverPath && fs.existsSync(coverPath) ? coverPath : null,
+      coverMissing: Boolean(coverPath) && !fs.existsSync(coverPath), // 표지 칸은 있는데 파일이 없다
       texts, manuscriptFile: msFile,
       keywordDm: manuscript?.dm?.keyword || null,
       language: lang || null, declaredLanguage: plate.language ?? plate.lang ?? plateLanguage,

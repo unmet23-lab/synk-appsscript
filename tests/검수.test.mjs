@@ -1,0 +1,422 @@
+// 새 검수 도구(tools/검수.mjs)의 시험. 진짜 git 저장소를 임시로 만들고 검수자만 가짜로 끼운다.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+
+const 뿌리 = path.join(import.meta.dirname, '..');
+const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
+const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 짚은파일, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
+const { 눈띄우기, 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
+const { 눈고르기 } = await 불러오기('검수.mjs');
+const { 나가기전, 본판과같은가, 열린흠글, 차례로 } = await 불러오기('lib/검수기록.mjs');
+const { 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
+
+test('바뀐 것의 성질로 깊이를 가른다', () => {
+  const 갈래 = (...경로) => { const g = 갈래정하기(경로.map((p) => ({ 경로: p, 더함: 10, 뺌: 0 }))); return `${g.갈래}${g.화면 ? '+화면' : ''}`; };
+  assert.equal(갈래('desktop/src/solio-daily-ledger.cjs'), '되돌릴수없음');
+  assert.equal(갈래('tools/플로우영상.js', 'tools/메타댓글자동화.js'), '되돌릴수없음');
+  assert.equal(갈래('desktop/renderer/solio-daily-ledger.mjs'), '쓰는것+화면');
+  assert.equal(갈래('experiences/drama/pilot/story/views.mjs'), '쓰는것');
+  assert.equal(갈래('tools/작업표.js', 'tests/작업표.test.js'), '안쪽');
+  assert.equal(갈래('docs/_ops/트랙.md', 'tests/결제.test.js', 'docs/주문서.md'), '안쪽');
+  assert.equal(갈래('docs/설계_새것_20261225.md', 'docs/_ops/결정.md'), '설계글');
+  assert.equal(갈래('docs/마케팅/LAB_가_mn_20261225/게시/01/게시결과.json'), '안쪽', '게시 기록은 코드가 아니라 글이다');
+  assert.equal(갈래정하기([{ 경로: 'docs/새 기능.md', 더함: 9, 뺌: 0 }]).글만, true);
+  assert.equal(갈래('docs/영업/방송국_제안서.md'), '대외글');
+  assert.equal(갈래('docs/SHIFT/회사_소개서.html'), '대외글+화면');
+  assert.equal(갈래('docs/영업/방송국_제안서.md', 'desktop/src/main.cjs'), '쓰는것');
+  assert.equal(갈래정하기([{ 경로: 'tools/새도구.mjs', 더함: 301, 뺌: 0 }]).갈래, '큰안쪽');
+  assert.equal(제품줄([{ 경로: 'app/a.js', 더함: 3, 뺌: 2 }, { 경로: 'tests/a.test.js', 더함: 90, 뺌: 0 }, { 경로: 'docs/a.md', 더함: 90, 뺌: 0 }]), 5);
+  assert.equal(다른관문([{ 경로: 'docs/마케팅/LAB_가_mn_20261225/게시/01/캡션_mn_facebook.txt' }, { 경로: 'docs/마케팅/광고/컷표.json' }]).length, 2);
+  assert.equal(다른관문([{ 경로: 'desktop/src/main.cjs' }]).length, 0);
+});
+
+test('두 판에서 돌린 결과로 지적을 가린다', () => {
+  const 판 = (새, 바탕, 더 = {}) => 판정하기({ 새: 새.split(' '), 바탕: 바탕 ? 바탕.split(' ') : [], ...더 });
+  assert.equal(판('어긋남 어긋남', '초록'), '이번에깨짐');
+  assert.equal(판('죽음 죽음', '못부름'), '새기능의흠');
+  assert.equal(판('어긋남 어긋남', '어긋남'), '약속못지킴');
+  assert.equal(판('어긋남 어긋남', '어긋남', { 전부터: true }), '전부터있던흠');
+  assert.equal(판('죽음 죽음', '죽음', { 자리탓: true }), '확인안됨');
+  assert.equal(판('초록 초록', ''), '헛지적');
+  assert.equal(판('초록 어긋남 초록 초록', '초록 초록 초록'), '이번에깨짐', '가끔만 깨지는 흠도 흠이다');
+  assert.equal(판('초록 어긋남 초록 초록', '초록 어긋남 초록'), '전부터있던흠');
+  assert.equal(판('못부름 못부름', ''), '확인안됨');
+  assert.equal(판('안끝남 안끝남', '초록'), '이번에깨짐');
+  const f = (판정, 얼마나, 되돌릴수없음 = false) => 막는가({ 판정, 얼마나, 되돌릴수없음 });
+  assert.deepEqual([f('이번에깨짐', '가끔'), f('이번에깨짐', '드묾'), f('이번에깨짐', '드묾', true), f('전부터있던흠', '흔함', true), f('헛지적', '흔함')], [true, false, true, false, false]);
+});
+
+test('모델은 많아야 두 번, 되돌릴 수 없는 일만 세 번까지 부른다', () => {
+  assert.equal(한번더({ 회차수: 0, 갈래: '쓰는것', 고친줄: 0 }), true);
+  assert.equal(한번더({ 회차수: 1, 갈래: '쓰는것', 고친줄: 60 }), false);
+  assert.equal(한번더({ 회차수: 1, 갈래: '쓰는것', 고친줄: 61 }), true);
+  assert.equal(한번더({ 회차수: 1, 갈래: '되돌릴수없음', 고친줄: 1 }), true);
+  assert.equal(한번더({ 회차수: 1, 갈래: '되돌릴수없음', 고친줄: 0 }), false);
+  assert.equal(한번더({ 회차수: 2, 갈래: '쓰는것', 고친줄: 900, 앞회차막음: 3 }), false);
+  assert.equal(한번더({ 회차수: 2, 갈래: '되돌릴수없음', 고친줄: 900, 앞회차막음: 0 }), false);
+  assert.equal(한번더({ 회차수: 2, 갈래: '되돌릴수없음', 고친줄: 900, 앞회차막음: 2 }), true, '되돌릴 수 없는 일은 새 흠이 또 나왔으면 한 번 더');
+  assert.equal(한번더({ 회차수: 3, 갈래: '되돌릴수없음', 고친줄: 900, 앞회차막음: 2 }), false);
+});
+
+test('바뀐 것의 성질과 쓴 모델로 볼 눈과 관점을 고른다', () => {
+  const 고름 = (더) => 눈고르기({ 갈래: '쓰는것', 화면: false, 제품줄: 100, ...더 }).map((x) => `${x.차례[0]} ${x.관점}`).join(', ');
+  assert.equal(고름({}), 'gpt 하루');
+  assert.equal(고름({ 쓴이: 'gpt' }), 'opus 하루', '쓴 모델과 다른 회사가 먼저 본다');
+  assert.equal(고름({ 갈래: '되돌릴수없음' }), 'gpt 하루, opus 상태표');
+  assert.equal(고름({ 갈래: '되돌릴수없음', 다시: true }), 'gpt 상태표', '고친 뒤에는 한 눈이면 된다');
+  assert.equal(고름({ 화면: true, 제품줄: 151 }), 'gpt 하루, opus 상태표', '화면도 쓴 모델과 다른 회사가 먼저 본다');
+  assert.equal(고름({ 화면: true, 제품줄: 150 }), 'gpt 하루');
+  assert.equal(고름({ 갈래: '큰안쪽', 제품줄: 900 }), 'gpt 하루');
+  assert.equal(고름({ 갈래: '설계글' }), 'gpt 설계, opus 설계', '설계 글은 코드를 쓰기 전에 두 눈이 본다');
+  assert.equal(고름({ 갈래: '대외글', 화면: true }), 'opus 글', '대외 글은 적지 않으면 GPT가 쓴 것으로 본다');
+  assert.equal(고름({ 갈래: '대외글', 쓴이: 'claude' }), 'gpt 글');
+  assert.equal(고름({ 갈래: '되돌릴수없음', 누가: 'opus' }), 'opus 하루');
+  assert.equal(고름({ 갈래: '되돌릴수없음', 다시: true, 비었던관점: '하루' }), 'gpt 하루', '앞 회차에 비었던 관점부터 채운다');
+});
+
+test('결과 글이 깨져도 시험 파일이 있으면 지적으로 살린다', () => {
+  const r = 결과읽기('{"findings":[{', ['재현/01-합계.test.cjs'], 'G');
+  assert.deepEqual([r.끝남, r.지적.map((f) => [f.번호, f.시험, f.얼마나])], [false, [['G1', '재현/01-합계.test.cjs', '가끔']]], '끝까지 적지 못한 결과는 끝난 검수로 세지 않는다');
+  const 얼마나 = (often) => 결과읽기(JSON.stringify({ findings: [{ title: '흠', often }] }), [], 'G').지적[0].얼마나;
+  assert.deepEqual(['흔함', '가끔 (한 달에 한 번)', '드묾', '', undefined, '드묾은 아니고 흔함'].map(얼마나), ['흔함', '가끔', '드묾', '가끔', '가끔', '흔함'], '적지 않은 것을 드물다고 읽지 않는다');
+  for (const repro of ['재현/01-합계.test.cjs', '01-합계', ' 「01-합계.test.cjs」 ']) assert.equal(결과읽기(JSON.stringify({ findings: [{ title: '흠', repro }] }), ['재현/01-합계.test.cjs'], 'G').지적.length, 1, repro);
+  assert.equal(결과읽기('{"findings":[]}', [], 'G').끝남, true);
+});
+
+test('지적의 「곳」이 짚은 파일을 줄여 적은 것까지 알아본다', () => {
+  const 파일들 = ['Code.js', 'Code.json', 'app/src/order.mjs', 'app/src/other/order.mjs', 'app/main.js', 'web/main.js', 'docs/주문 안내.md'];
+  for (const [곳, 답] of [
+    ['app/src/order.mjs:31', ['app/src/order.mjs']], ['src/order.mjs:31', ['app/src/order.mjs']], ['D:\\복사본\\app\\src\\order.mjs:3', ['app/src/order.mjs']],
+    ['order.mjs:3', ['app/src/order.mjs', 'app/src/other/order.mjs']], ['Code.json 2줄', ['Code.json']], ['Code.js:2', ['Code.js']], ['./Code.js', ['Code.js']],
+    ['main.js와 (web/main.js:4)', ['app/main.js', 'web/main.js']], ['lib/main.js', []], ['docs/주문 안내.md:7', ['docs/주문 안내.md']], ['주문하기 단추', []],
+  ]) assert.deepEqual(짚은파일(곳, 파일들), 답, 곳);
+});
+
+const 짓기 = (자리, 파일들) => { for (const [p, 글] of Object.entries(파일들)) { fs.mkdirSync(path.dirname(path.join(자리, p)), { recursive: true }); fs.writeFileSync(path.join(자리, p), 글); } };
+
+test('실행기는 왜 빨간지까지 읽고, 안 끝나는 시험을 끊는다', async (t) => {
+  const 자리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-review-run-'));
+  t.after(() => fs.rmSync(자리, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const 머리 = "const test=require('node:test');const assert=require('node:assert/strict');const m=require('../m.cjs');\n";
+  짓기(자리, {
+    'm.cjs': "module.exports={더하기:(a,b)=>a-b,죽기(){throw new Error('제품이 죽음')},바쁨(한번){const fs=require('node:fs');if(한번&&fs.existsSync('돌았다'))return;fs.writeFileSync('돌았다','');throw new Error('spawnSync git ETIMEDOUT')}};",
+    '재현/a.test.cjs': `${머리}test('t',()=>assert.equal(m.더하기(1,2),3));`,
+    '재현/b.test.cjs': `${머리}test('t',()=>m.죽기());`,
+    '재현/c.test.cjs': `${머리}test('t',()=>m.없는것());`,
+    '재현/d.test.cjs': `${머리}test('t',()=>assert.equal(m.더하기(3,2),1));`,
+    '재현/e.test.cjs': `${머리}test('t',()=>new Promise(()=>{setInterval(()=>{},50)}));`,
+    '재현/g.test.cjs': `${머리}test('t',()=>m.바쁨(true));`,
+    '재현/h.test.cjs': `${머리}test('t',()=>m.바쁨());`,
+    '재현/f.test.cjs': "const test=require('node:test');const assert=require('node:assert/strict');test('t',()=>assert.ok(!process.env.SYNK_TEST_TOKEN&&require('node:os').homedir().includes('검수자료')));",
+  });
+  process.env.SYNK_TEST_TOKEN = '비밀';
+  const r = await 시험들(자리, 'abcdefgh'.split('').map((x) => `재현/${x}.test.cjs`), { 제한ms: 8000, 동시: 8 });
+  delete process.env.SYNK_TEST_TOKEN;
+  assert.deepEqual([...r].sort().map(([, s]) => s.상태), ['어긋남', '죽음', '못부름', '초록', '안끝남', '초록', '초록', '못부름'], '컴퓨터가 바빠 못 돈 것은 다시 돌리고, 흠으로 세지 않는다');
+
+  짓기(자리, { '재현/표본.mjs': "import m from '../m.cjs';export default { '더하기 1 2': () => m.더하기(1, 2), 죽기: () => m.죽기(), 없는것: () => m.없는것() };" });
+  const 답 = 표본답(자리, '재현/표본.mjs');
+  assert.deepEqual([답['더하기 1 2'], 답.죽기], ['-1', '오류: 제품이 죽음']);
+  assert.deepEqual(달라진답(답, { ...답, '더하기 1 2': '3', 새것: '1' }), [{ 이름: '더하기 1 2', 전: '-1', 뒤: '3' }]);
+  assert.equal(표본답(자리, '재현/없다.mjs'), null);
+});
+
+test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아니면 어떤 검수를 거쳤는지 한 줄로 받는다', (t) => {
+  const 집 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-')), 작업 = path.join(집, '작업'), 기록 = path.join(집, '기록'), 앞 = process.env.SYNK_REVIEW_HOME;
+  t.after(() => { if (앞 === undefined) delete process.env.SYNK_REVIEW_HOME; else process.env.SYNK_REVIEW_HOME = 앞; fs.rmSync(집, { recursive: true, force: true }); });
+  process.env.SYNK_REVIEW_HOME = 기록;
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...a], { cwd: 작업, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 1;\n', 'experiences/shop/src/b.mjs': 'export const b = 1;\n', 'experiences/shop/dist/index.html': '<p>1</p>\n', 'experiences/other/index.html': '<p>2</p>\n' });
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', '판');
+  const 때 = new Date().toISOString(), 흠 = { 번호: 'G-1', 제목: '두 번 결제된다', 곳: 'experiences/shop/src/a.mjs:1', 판정: '이번에깨짐', 얼마나: '가끔', 상태: '열림' };
+  const 적기 = (g) => 짓기(기록, { [`${g.이름}/기록.json`]: JSON.stringify({ 만든때: 때, 파일들: ['experiences/shop/src/a.mjs', 'experiences/shop/src/b.mjs'], 회차: [{ 때, 끝: git('rev-parse', 'HEAD'), 눈들: [] }], 지적: [흠], ...g }) });
+  const 나감 = (...p) => 나가기전(작업, p.map((x) => path.join(작업, x)));
+  assert.deepEqual(나감('experiences/shop/dist/index.html'), { 열림: [], 줄: '깨 보지 않고 나감' });
+  적기({ 이름: 'shop-pay' });
+  const 걸림 = 나감('experiences/shop/dist/index.html');
+  assert.deepEqual(걸림.열림, [{ 이름: 'shop-pay', 번호: 'G-1', 제목: '두 번 결제된다' }], '검수한 것은 원천이고 나가는 것은 dist여도 같은 제품이면 안다');
+  assert.match(열린흠글(걸림.열림), /넘김 shop-pay G-1 --까닭/);
+  assert.equal(나감('experiences/other/index.html').열림.length, 0, '다른 제품은 상관없다');
+  // 깨끗한 사본에서 지어 저장소 밖 폴더에 둔 것도 폴더 이름으로 알아본다
+  짓기(집, { '꺼낸판/experiences/shop/src/a.mjs': 'export const a = 1;\n', '꺼낸판/experiences/shop/src/b.mjs': 'export const b = 1;\n', '꺼낸판/experiences/shop/dist/index.html': '<p>1</p>\n' });
+  assert.equal(나가기전(작업, [path.join(집, '꺼낸판/experiences/shop/dist/index.html')]).열림.length, 1);
+  짓기(작업, { 'experiences/shop/src/b.mjs': 'export const b = 2;\n' });
+  assert.equal(나감('experiences/shop/dist/index.html').열림.length, 1, '흠이 짚은 파일이 그대로면 다른 파일을 고쳐도 그대로 나가는 것이다');
+  짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 2;\n' });
+  assert.equal(나감('experiences/shop/dist/index.html').열림.length, 0, '그 파일을 고쳤으면 막지 않는다');
+  git('commit', '-qam', '고침');
+  적기({ 이름: 'shop-pay', 지적: [{ ...흠, 상태: '고침' }], 닫음: { 때, 나무: git('rev-parse', 'HEAD^{tree}') } });
+  assert.deepEqual(나감('experiences/shop/dist/index.html'), { 열림: [], 줄: '깨보기 shop-pay 닫힘' });
+  const 같나 = (이름, 커밋) => 본판과같은가(작업, 이름, 커밋, ['experiences/shop/src/a.mjs']);
+  assert.deepEqual([같나('SHOP-pay', 'HEAD'), 같나('shop-pay', 'HEAD~1'), 같나('shop-none', 'HEAD')], [true, false, false], '닫힌 검수가 본 판이 정말 올라간 판인지 견준다');
+  // 닫은 뒤 다시 바뀐 것, 옆에 있는 깨진 기록, 글로만 찾은 지적, 줄끝이 다른 작업본
+  짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 3;\n' });
+  짓기(기록, { 'broken/기록.json': '{"이름":' });
+  assert.equal(나감('experiences/shop/dist/index.html').줄, '깨보기 shop-pay 닫힌 뒤 또 바뀜');
+  적기({ 이름: 'shop-pay--2', 지적: [{ ...흠, 판정: '읽어서찾음' }], 회차: [{ 때, 끝: git('rev-parse', 'HEAD~1'), 눈들: [] }] });
+  assert.equal(나감('experiences/shop/dist/index.html').열림.length, 0, '배포는 깨지는 시험으로 확인한 흠만 멈춘다');
+  적기({ 이름: 'shop-pay--2', 회차: [{ 때, 끝: git('rev-parse', 'HEAD~1'), 눈들: [] }] });
+  짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 1;\r\n' });
+  assert.deepEqual(나감('experiences/shop/src/a.mjs').열림.map((x) => x.이름), ['shop-pay--2'], '줄끝만 다른 것은 같은 글이다');
+  assert.equal(나가기전(작업, [{ 파일: path.join(작업, 'experiences/shop/src/a.mjs'), 내용: Buffer.from('export const a = 9;\n') }]).열림.length, 0, '나갈 글을 따로 주면 그 글로 견준다');
+  fs.rmSync(path.join(기록, 'shop-pay--2'), { recursive: true });
+  적기({ 이름: 'shop-pay', 만든때: '2020-01-01T00:00:00Z', 회차: [{ 때: '2020-01-01T00:00:00Z', 끝: git('rev-parse', 'HEAD'), 눈들: [] }] });
+  assert.equal(나감('experiences/shop/dist/index.html').줄, '깨 보지 않고 나감', '두 주가 지난 기록은 보지 않는다');
+});
+
+/** 임시 저장소와 그 작업 사본. 기록과 검수 사본도 임시 자리에 둔다. */
+function 무대(t) {
+  const 집 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-review-flow-')));
+  const 저장소 = path.join(집, 'repo'), 작업 = path.join(집, 'work');
+  const 원래 = process.cwd(), 말 = [], 원로그 = console.log;
+  Object.assign(process.env, { SYNK_REVIEW_HOME: path.join(집, '기록'), SYNK_REVIEW_COPIES: path.join(집, '사본') });
+  const g = (자리, ...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...a], { cwd: 자리, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+  t.after(() => {
+    process.chdir(원래); console.log = 원로그;
+    delete process.env.SYNK_REVIEW_HOME; delete process.env.SYNK_REVIEW_COPIES;
+    fs.rmSync(집, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+  fs.mkdirSync(저장소);
+  g(저장소, 'init', '-q', '-b', 'master');
+  const 기록 = (이름) => JSON.parse(fs.readFileSync(path.join(집, `기록/${이름}/기록.json`), 'utf8'));
+  return { 집, 저장소, 작업, g, 말, 기록 };
+}
+
+test('깨 보고, 고치고, 닫는다', async (t) => {
+  const { 집, 저장소, 작업, g, 말, 기록: 읽기 } = 무대(t);
+  짓기(저장소, { 'app/price.cjs': 'exports.total=(n,p)=>n*p;\n', 'app/package.json': '{}', 'tools/a.js': '', 'docs/긴 문서.md': '합계는 수량과 값을 곱한다', 'tax/세금.cjs': 'exports.세금=(x)=>x/10;\n', '.gitignore': 'node_modules\nout\n', 'node_modules/pkg/index.js': 'module.exports=7;' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>n+p;\nexports.half=(x)=>x/2;\n', 'app/새 파일.cjs': "exports.x=require('./price.cjs').half(4);\n" });
+  const 전상태 = g(작업, 'status', '--porcelain'), 전색인 = g(작업, 'ls-files', '-s');
+
+  const { 실행 } = await 불러오기('검수.mjs');
+  const 부른것 = [];
+  const 머리 = "const test=require('node:test');const assert=require('node:assert/strict');const m=require('../app/price.cjs');\n";
+  const 띄우기 = async (누가, { 자리, 지시문파일 }) => {
+    부른것.push(누가);
+    if (누가 === 'gpt') { 짓기(자리, { '재현/01-먼저쓴것.test.cjs': `${머리}test('t',()=>assert.equal(m.total(2,5),10));` }); return { 됨: false, 까닭: '한도', 분: 0 }; }
+    const 지시문 = fs.readFileSync(지시문파일, 'utf8');
+    assert.match(지시문, /app\/새 파일\.cjs/);
+    assert.match(fs.readFileSync(path.join(자리, '검수자료/변경.diff'), 'utf8'), /n\+p/);
+    assert.ok(!fs.existsSync(path.join(자리, 'docs')), '바뀌지 않은 문서는 꺼내지 않는다');
+    짓기(자리, { 'node_modules/.cache/낡은것': '1', 'app/out/낡은 빌드.js': '1' }); // 검수자가 남긴 캐시와 빌드
+    const 꺼냄 = spawnSync(process.execPath, ['검수자료/돌리기.mjs', '--꺼내기', 'tax'], { cwd: 자리, encoding: 'utf8' });
+    assert.match(꺼냄.stdout, /꺼냄 tax/, '.git에 쓰지 못하는 눈도 다른 폴더를 꺼낸다');
+    짓기(자리, {
+      'app/price.cjs': '// 검수자가 제품을 고쳐 놓아도 판정에는 남지 않는다\nexports.total=(n,p)=>n*p;exports.half=(x)=>x/2;',
+      '재현/01-합계.test.cjs': `${머리}test('t',()=>assert.equal(m.total(3,24000),72000));`,
+      '재현/02-헛것.test.cjs': `${머리}test('t',()=>assert.equal(m.half(4),2));`,
+      '재현/03-새것.test.cjs': `${머리}test('t',()=>assert.equal(m.half(0),1));`,
+      '재현/04-세금.test.cjs': `${머리}test('t',()=>assert.equal(require('../tax/세금.cjs').세금(m.total(5,20)),10));`,
+      '재현/표본.mjs': "import m from '../app/price.cjs';export default { '3개 24000원': () => m.total(3, 24000), '2개 2원': () => m.total(2, 2) };",
+      '재현/결과.json': JSON.stringify({ promise: '합계를 낸다', minor: ['작은 것'], findings: [
+        { title: '글과 코드가 어긋난다', often: '가끔', quotes: [{ file: 'app/price.cjs', text: 'exports.total=(n,p)=>n+p;' }, { file: 'app/새 파일.cjs', text: "exports.x=require('./price.cjs').half(4);" }] },
+        { title: '지어낸 인용', often: '흔함', quotes: [{ file: 'app/price.cjs', text: '이런 글은 어디에도 없다' }, { file: 'app/새 파일.cjs', text: 'half(4)' }] },
+        { title: '합계가 틀린다', where: 'app/price.cjs:1', often: '흔함', repro: '01-합계.test.cjs' },
+        { title: '헛지적', often: '흔함', repro: '02-헛것.test.cjs' },
+        { title: '드문 새 흠', often: '드묾', repro: '03-새것.test.cjs' },
+        { title: '꺼내지 않은 문서와 어긋난다', often: '드묾', quotes: [{ file: 'app/price.cjs', text: 'exports.total=(n,p)=>n+p;' }, { file: 'docs/긴 문서.md', text: '합계는 수량과 값을 곱한다' }] },
+        ...['docs/긴 문서.md:1', './docs/긴 문서.md', 'docs\\긴 문서.md', 'docs/긴 문서.md (1줄)', 'docs/긴 문서.md:L1', 'b/docs/긴 문서.md#L1', 'HEAD:docs/긴 문서.md', `${자리}\\docs\\긴 문서.md:1`].map((file) => ({ title: '파일을 적는 꼴', often: '드묾', quotes: [{ file, text: '합계는 수량과 값을 곱한다' }, { file, text: '합계는 수량과 값을 곱한다' }] })),
+        { title: '세금도 틀린다', often: '드묾', repro: '04-세금.test.cjs' }] }),
+    });
+    return { 됨: true, 까닭: '', 분: 1 };
+  };
+  const 치기 = (...a) => 실행(a, { 띄우기 });
+  console.log = (x) => 말.push(String(x));
+  process.chdir(저장소);
+  await assert.rejects(() => 치기(), /여러 세션이 함께 쓰는 작업본/);
+  process.chdir(작업);
+  assert.equal(await 치기(), 0);
+  assert.match(말.join('\n'), /다른 회사의 한 눈/);
+  await assert.rejects(() => 치기('깨보기', 'one'), /--배경/);
+
+  assert.equal(await 치기('깨보기', 'one', '--배경', '수량과 값을 곱한 합계'), 1);
+  assert.deepEqual(부른것, ['gpt', 'opus'], 'GPT가 막히면 다음 눈이 이어서 본다');
+  assert.deepEqual([fs.readdirSync(path.join(저장소, 'node_modules')), fs.existsSync(path.join(집, '사본/one-1/node_modules/.cache')), fs.existsSync(path.join(집, '사본/one-1/app/out'))], [['pkg'], false, false], '검수자의 캐시가 원본 꾸러미에 닿거나 다음 판정에 섞이지 않는다');
+  assert.equal(new Set(읽기('one').지적.map((f) => f.번호)).size, 16, '지적 번호는 겹치지 않는다');
+  assert.deepEqual(읽기('one').지적.map((f) => f.판정), ['이번에깨짐', '읽어서찾음', '확인안됨', '이번에깨짐', '헛지적', '새기능의흠', ...Array(9).fill('읽어서찾음'), '이번에깨짐'], '막힌 눈이 써 둔 시험도 버리지 않고, 꺼내지 않은 폴더의 글과 코드도 견준다');
+  assert.match(말.join('\n'), /답이 달라진 입력 1개[\s\S]*3개 24000원[\s\S]*전 72000[\s\S]*뒤 24003/, '앞 판과 답이 달라진 입력을 보여 준다');
+  assert.equal(g(작업, 'status', '--porcelain'), 전상태, '작업본의 파일은 그대로다');
+  assert.equal(g(작업, 'ls-files', '-s'), 전색인, '작업본의 색인도 그대로다');
+
+  말.length = 0;
+  assert.equal(await 치기('깨보기', 'one'), 1, '고치지 않으면 그대로 남는다');
+  assert.equal(부른것.length, 2, '고친 뒤 확인에는 모델을 부르지 않는다');
+  assert.equal(await 치기('확인', 'one'), 2);
+  assert.equal(await 치기('확인', 'app/price.cjs'), 2, '경로로도 찾는다');
+  assert.equal(await 치기('확인', 'tools'), 0, '깨 본 적 없는 변경은 막지 않는다');
+
+  짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>n*p;\nexports.half=(x)=>x/2;\n' });
+  assert.equal(await 치기('깨보기', 'one'), 0);
+  assert.equal(부른것.length, 2);
+  assert.match(말.join('\n'), /닫힘: one/);
+  assert.deepEqual([fs.readdirSync(path.join(집, '사본')), fs.existsSync(path.join(저장소, 'node_modules/pkg/index.js'))], [[], true], '닫히면 사본을 치우고, 이어 쓰던 원본 꾸러미는 그대로 둔다');
+  assert.equal(await 치기('확인', 'one'), 0);
+  const 문제 = JSON.parse(fs.readFileSync(path.join(집, '기록/문제집.json'), 'utf8'));
+  assert.deepEqual([문제.length, 문제[0].이름, 문제[0].정답.length > 0, g(작업, 'rev-parse', 'refs/synk/problem/one/b').trim() === 문제[0].흠판], [1, 'one', true, true], '닫힌 검수는 문제집에 남는다');
+
+  짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>n+p;\nexports.half=(x)=>x/2;\n' });
+  assert.equal(await 치기('확인', 'one'), 2, '닫은 뒤 같은 흠이 돌아오면 알아챈다');
+  g(작업, 'add', '-A'); g(작업, 'commit', '-qm', '되돌아간 판'); g(저장소, 'update-ref', 'refs/remotes/origin/master', g(작업, 'rev-parse', 'HEAD').trim());
+  말.length = 0;
+  짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>n*p;\nexports.half=(x)=>x/2;\n', 'app/price.test.cjs': "const test=require('node:test');const assert=require('node:assert/strict');test('합계',()=>assert.equal(require('./price.cjs').total(3,4),12));" });
+  assert.equal(await 치기('깨보기', 'two', '--배경', '합계를 바로잡는다'), 0);
+  assert.equal(부른것.length, 2, '작은 고침은 함께 낸 시험으로 닫는다');
+  assert.match(말.join('\n'), /앞 판에서는 깨지고 지금은 통과/);
+  assert.equal(await 치기('치우기', 'one'), 0);
+  assert.ok(!fs.existsSync(path.join(집, '기록/one')));
+});
+
+test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 다시 쓰는 일을 잃지 않는다', async (t) => {
+  const { 집, 저장소, 작업, g, 말, 기록 } = 무대(t), 바른글 = 'exports.total=(n,p)=>n*p;\n', 틀린글 = 'exports.total=(n,p)=>n+p;\n';
+  짓기(저장소, { 'app/price.cjs': 바른글, 'app/package.json': '{}', 'web/title.cjs': '', 'web/package.json': '{}', 'tools/a.js': '' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/price.cjs': 틀린글 });
+  짓기(집, { '사본/남의것/중요.txt': '지우지 않는다' });
+  const { 실행 } = await 불러오기('검수.mjs');
+  let 막힘 = true, 부름 = 0;
+  const 띄우기 = async (누가, { 자리 }) => {
+    부름++;
+    if (막힘) return { 됨: false, 까닭: '한도', 분: 0 };
+    짓기(자리, { '재현/01.test.cjs': "const test=require('node:test');const assert=require('node:assert/strict');test('합계',()=>assert.equal(require('../app/price.cjs').total(3,4),12));",
+      '재현/결과.json': JSON.stringify({ findings: [{ title: '합계가 틀린다', where: 'price.cjs:1', often: '흔함', repro: '01.test.cjs' }] }) });
+    return { 됨: true, 까닭: '', 분: 1 };
+  };
+  const 치기 = (...a) => 실행(a, { 띄우기 });
+  console.log = (x) => 말.push(String(x));
+  process.chdir(저장소);
+  await assert.rejects(() => 치기('깨보기', 'app/price.cjs', '--배경', '합계'), /검수 이름을 먼저 적는다/, '함께 쓰는 가지의 이름으로는 부르지 않는다');
+  process.chdir(작업);
+  await assert.rejects(() => 치기('깨보기', 'one', '--배경', '합계를 낸다'), (e) => e.종료 === 3 && /모두 막혔다/.test(e.message));
+  assert.deepEqual([부름, 기록('one').회차, 기록('one').도는중], [3, [], undefined], '아무도 못 본 것은 회차로 세지 않는다');
+  막힘 = false;
+  assert.equal(await 치기('깨보기', 'one'), 1);
+  assert.deepEqual([부름, 기록('one').회차.length], [4, 1]);
+  process.chdir(저장소);
+  await assert.rejects(() => 치기('깨보기', 'one', 'app', '--배경', '합계'), /다른 작업 사본에서 보고 있다/);
+  process.chdir(작업);
+
+  const 도는것 = 치기('깨보기', 'one'); // 시험을 다시 돌리는 사이 다른 세션이 넘긴다
+  await assert.rejects(() => 치기('깨보기', 'one'), /이미 돌고 있다/);
+  assert.equal(await 치기('넘김', 'one', 'G-1', '--까닭', '이번 판에서는 부르지 않는 함수다'), 0);
+  assert.equal(await 도는것, 0);
+  assert.deepEqual([기록('one').지적[0].상태, Boolean(기록('one').닫음), 부름], ['넘김', true, 4]);
+
+  assert.equal(await 치기('깨보기', 'two', '--배경', '합계를 낸다'), 1);
+  assert.equal(부름, 5);
+  짓기(작업, { 'app/price.cjs': 바른글 });
+  assert.equal(await 치기('깨보기', 'two'), 0, '바꾼 것을 모두 되돌리면 쌓인 시험으로 확인하고 닫는다');
+  assert.match(말.join('\n'), /닫힘: two \(바꾼 것을 모두 되돌렸다\)/);
+  assert.equal(await 치기('깨보기', 'two'), 0);
+  assert.match(말.at(-1), /닫은 뒤로 바뀐 것이 없다/);
+  짓기(작업, { 'app/price.cjs': 틀린글 });
+  assert.equal(await 치기('깨보기', 'two'), 1, '고친 흠이 돌아오면 모델을 부르지 않고 알아챈다');
+  assert.deepEqual([기록('two--2').이어온.map((f) => `${f.번호} ${f.상태}`), 부름, await 치기('확인', 'two')], [['앞-G-1 열림'], 5, 2]);
+  짓기(작업, { 'app/price.cjs': 바른글 });
+  assert.equal(await 치기('깨보기', 'two'), 0);
+  assert.ok(기록('two--2').닫음);
+  assert.equal(await 치기('치우기', 'two'), 0);
+  assert.deepEqual([fs.readdirSync(path.join(집, '기록')).filter((x) => x.startsWith('two')), fs.readdirSync(path.join(집, '사본'))], [[], ['남의것']], '이어진 기록을 함께 치우고, 이 도구가 만들지 않은 폴더는 건드리지 않는다');
+
+  막힘 = true;
+  짓기(작업, { 'app/price.cjs': 틀린글 });
+  await assert.rejects(() => 치기('깨보기', 'up', '--배경', '합계를 낸다'), /모두 막혔다/);
+  짓기(작업, { 'app/price.cjs': 바른글 });
+  await assert.rejects(() => 치기('깨보기', 'up'), /아직 아무도 보지 않았다/, '본 적 없는 검수를 닫힌 것으로 남기지 않는다');
+  짓기(작업, { 'app/price.cjs': 틀린글 });
+  막힘 = false;
+  g(작업, 'commit', '-qam', '합계'); g(저장소, 'update-ref', 'refs/remotes/origin/master', g(작업, 'rev-parse', 'HEAD').trim());
+  assert.equal(await 치기('깨보기', 'up'), 1, '아무도 못 본 채 본판에 올린 변경을 되돌린 것으로 여겨 닫지 않는다');
+  짓기(작업, { 'app/price.cjs': 바른글 });
+  assert.equal(await 치기('깨보기', 'up'), 0);
+  짓기(작업, { 'web/title.cjs': 'exports.title=1;\n' });
+  assert.equal(await 치기('깨보기', 'up', '--배경', '제목을 더한다'), 0);
+  assert.deepEqual(기록('up--2').이어온.map((f) => `${f.상태} ${f.지금}`), ['고침 초록'], '이어 온 시험이 부르는 폴더는 이번에 바꾸지 않았어도 꺼낸다');
+});
+
+test('두 눈 가운데 하나가 막히면 그 관점을 채운 뒤에야 닫는다', async (t) => {
+  const { 저장소, 작업, g, 말, 기록 } = 무대(t);
+  짓기(저장소, { 'app/price.cjs': 'exports.total=(n,p)=>n*p;\n', 'app/package.json': '{}', 'tools/a.js': '' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>p*n;\n' });
+  const { 실행 } = await 불러오기('검수.mjs'), 본글 = [];
+  let 막힌자리 = /-1$/; // 두 눈은 사본 1과 2에서 본다. 1이 「하루」다
+  const 치기 = (...a) => 실행(a, { 띄우기: async (누가, { 자리, 지시문파일 }) => {
+    if (막힌자리.test(자리)) return { 됨: false, 까닭: '다른 회차가 계정을 빌려 쓰는 중', 분: 0 };
+    본글.push(fs.readFileSync(지시문파일, 'utf8'));
+    짓기(자리, { '재현/결과.json': JSON.stringify({ promise: '합계', findings: [] }) });
+    return { 됨: true, 까닭: '', 분: 1 };
+  } });
+  console.log = (x) => 말.push(String(x));
+  process.chdir(작업);
+  assert.equal(await 치기('깨보기', 'half', '--둘', '--배경', '합계를 낸다'), 1, '흠이 없어도 한 관점이 비었으면 닫지 않는다');
+  assert.match(말.join('\n'), /「하루」 관점은 맡은 눈이 막혀 아직 아무도 보지 못했다\. 그래서 닫지 않았다/);
+  assert.deepEqual([기록('half').회차.length, 기록('half').닫음], [1, undefined]);
+  await 치기('보기');
+  assert.match(말.at(-1), /half, 「하루」 관점을 볼 차례/);
+  await assert.rejects(() => 치기('깨보기', 'half'), /모두 막혔다/, '또 막히면 빈 채로 두고 대신 볼 길을 알려 준다');
+  막힌자리 = /없음/;
+  assert.equal(await 치기('깨보기', 'half'), 0);
+  assert.deepEqual([기록('half').회차.map((x) => x.눈들.map((y) => `${y.관점} ${y.누가 ? '봄' : '막힘'}`).join()), Boolean(기록('half').닫음)], [['하루 막힘,상태표 봄', '하루 봄'], true]);
+  assert.match(본글.at(-1), /아직 아무도 보지 못했다\. 고친 곳에 머물지 말고 변경 전체를 본다/);
+  assert.doesNotMatch(본글[0], /아직 아무도 보지 못했다/);
+});
+
+test('계정이 하나도 없는 눈은 반 시간 동안 다시 부르지 않고 다음 눈이 바로 본다', async (t) => {
+  const { 저장소, 작업, g, 기록 } = 무대(t);
+  짓기(저장소, { 'app/a.cjs': 'exports.a=1;\n', 'app/b.cjs': 'exports.b=1;\n', 'app/package.json': '{}' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/a.cjs': 'exports.a=2;\n', 'app/b.cjs': 'exports.b=2;\n' });
+  const { 실행 } = await 불러오기('검수.mjs'), 부른눈 = [];
+  const 치기 = (...a) => 실행(a, { 띄우기: async (누가, { 자리 }) => {
+    부른눈.push(누가);
+    if (누가 === 'gpt') return { 됨: false, 까닭: '쓸 수 있는 GPT 계정이 없다: 한도 도달', 분: 0 };
+    짓기(자리, { '재현/결과.json': JSON.stringify({ promise: '값', findings: [] }) });
+    return { 됨: true, 까닭: '', 분: 1 };
+  } });
+  process.chdir(작업);
+  for (const x of ['a', 'b']) assert.equal(await 치기('깨보기', `skip-${x}`, `app/${x}.cjs`, '--쓴이', 'claude', '--배경', '값을 바꾼다'), 0);
+  assert.deepEqual(부른눈, ['gpt', 'opus', 'opus']);
+  assert.match(기록('skip-b').회차[0].눈들[0].막힘, /GPT 계정이 없다/, '왜 다른 눈이 봤는지는 기록에 남는다');
+});
+
+test('한꺼번에 도는 수를 묶되, 기다리는 동안 다른 눈을 멈추지 않는다', async (t) => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '줄-')), 일 = [], 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  const 하나 = (이름, ms) => 차례로(폴더, 1, async () => { 일.push(`${이름} 시작`); await 쉬기(ms); 일.push(`${이름} 끝`); if (이름 === '가') throw new Error('깨짐'); }, 20);
+  let 똑딱 = 0; const 시계 = setInterval(() => { 똑딱 += 1; }, 10);
+  const 가 = 하나('가', 300), 나 = 하나('나', 1);
+  await assert.rejects(가, /깨짐/); await 나; clearInterval(시계);
+  assert.deepEqual(일, ['가 시작', '가 끝', '나 시작', '나 끝'], '앞 일이 던지고 끝나도 자리는 비운다');
+  assert.ok(똑딱 > 5, `기다리는 동안 ${똑딱}번 움직였다`);
+});
+
+test('다른 구독이 모두 막혀도 이 세션의 하위 에이전트가 같은 관점으로 이어서 본다', async (t) => {
+  const 고름 = (갈래) => 눈고르기({ 갈래, 제품줄: 100, 누가: '하위' }).map((x) => `${x.차례.join()} ${x.관점}`);
+  assert.deepEqual([고름('쓰는것'), 고름('되돌릴수없음')], [['하위 하루'], ['하위 하루', '하위 상태표']], '되돌릴 수 없는 일은 하위 에이전트도 두 관점으로 나눠 본다');
+  const 자리 = fs.mkdtempSync(path.join(os.tmpdir(), '하위-')), 재현 = path.join(자리, '재현');
+  t.after(() => fs.rmSync(자리, { recursive: true, force: true }));
+  fs.mkdirSync(재현); fs.writeFileSync(path.join(재현, '결과.json'), '{}');
+  let 끝남 = false; const 부름 = 눈띄우기('하위', { 자리, 지시문파일: path.join(자리, '지시문.md') }).then((r) => { 끝남 = true; return r; });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(끝남, false, '결과를 쓰는 중에는 거두지 않고 끝 표식을 기다린다');
+  fs.writeFileSync(path.join(재현, '끝'), '');
+  assert.equal((await 부름).됨, true);
+});
+
+test('검수 도구는 비밀값이나 바깥 서비스를 스스로 부르지 않는다', () => {
+  for (const p of ['검수.mjs', 'lib/검수사본.mjs', 'lib/검수판정.mjs', 'lib/검수돌리기.mjs', 'lib/검수눈.mjs']) {
+    const 글 = fs.readFileSync(path.join(뿌리, 'tools', p), 'utf8');
+    assert.doesNotMatch(글, /API_KEY|fetch\(|https?:\/\//, p);
+  }
+  assert.ok(띄울인자('fable', '사본', '글').includes('--구독만'), 'Claude 눈은 구독만 쓴다');
+  assert.equal(막힌까닭('준비\n[워커] 주간 한도 100% 소진\n\nNode.js v26.13.0\n'), '[워커] 주간 한도 100% 소진', '막힌 까닭은 사람이 알아볼 줄로 남긴다');
+});

@@ -1129,11 +1129,9 @@ test('EXPERIENCE 두 담당은 같은 요청을 받고, 기획이 수집함에 �
   assert.equal(fs.readFileSync(파일, 'utf8'), 원본[0] + '\n');
 });
 
-test('EXPERIENCE 파일과 LIFE에 섞인 수집 전용 줄은 기존 부서의 요약, 채점, 집계와 출처를 바꾸지 않는다', async (t) => {
+test('EXPERIENCE 파일과 LIFE에 섞인 수집 전용 줄은 기존 부서의 요약, 채점과 출처를 바꾸지 않는다', async (t) => {
   const 연계 = require('../tools/오리진수집연계.js');
   const RSI = require('../tools/lib/오리진RSI.js');
-  const { inboxSummary } = await import('../tools/오리진자율공급.mjs');
-  const { inboxItems } = await import('../tools/신기술후보공급.mjs');
   const { 문서뿌리, 저장뿌리 } = 실제문서뿌리(t);
   const 수집함 = path.join(문서뿌리, 'docs', '오리진', '수집함');
   const 자리 = { 수집함, 원천: 저장뿌리, 판: path.join(문서뿌리, '판'), 자산: path.join(문서뿌리, '자산') };
@@ -1143,15 +1141,12 @@ test('EXPERIENCE 파일과 LIFE에 섞인 수집 전용 줄은 기존 부서의 
   }) + '\n');
   const 읽기 = async () => ({
     요약: await 연계.요약(자리), 채점: RSI.후보사전채점(자리),
-    집계: inboxSummary(문서뿌리, 지금), 기술: inboxItems(문서뿌리, 지금),
     출처: 수.모은출처({ 문서뿌리, 저장뿌리, 부서: 'LIFE', 날짜 }).최근,
   });
   추가('LIFE.jsonl', 'LIFE', 1);
   const 전 = await 읽기();
   assert.equal(전.요약.전체.구현가능, 1);
   assert.equal(전.채점.전체.구현가능, 1);
-  assert.equal(전.집계.departmentsSummary.LIFE.confirmed14d, 1);
-  assert.equal(전.기술.length, 1);
   추가('EXPERIENCE.jsonl', 'EXPERIENCE', 2);
   추가('LIFE.jsonl', 'EXPERIENCE', 3);
   추가('EXPERIENCE.jsonl', undefined, 4); // 줄에 부서가 없어도 파일 이름으로 걸러진다.

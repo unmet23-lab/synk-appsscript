@@ -12,6 +12,7 @@ const ledger=require('./solio-daily-ledger.cjs');
 const daily=require('./solio-daily-brief.cjs');
 const setup=require('./solio-daily-setup.cjs');
 const growth=require('./solio-daily-growth.cjs');
+const shopHours=require('./solio-shop-hours.cjs');
 const {marks,hold,both}=require('./solio-daily-marks.cjs');
 const modules={ledger,setup,finance:require('./solio-daily-finance.cjs'),routine:require('./solio-daily-routine.cjs'),
   mobile:require('./solio-daily-mobile.cjs')};
@@ -96,7 +97,7 @@ function ensure(value,message){if(!value)throw Error(message);}
 // 변경안, 묶음, 나눠 받기, 수정 횟수를 적었거나 자료를 접어 두었으면 옛 판이 읽지 못한다. 옛 판이 덮어쓰지 않게 판을 올린다
 const grown=(doc,data,shops)=>doc.studio?.version===3||data.orders.some(o=>o.serial||o.lines)||
   Object.values(data.daily.records||{}).some(r=>r.plan||r.rework||r.expense?.consult!=null)||Object.values(shops).some(s=>s?.packed);
-async function handle({current,doc,payload,now,guard,verify,save,savePlan,exportMobile,pair,backup,library}){
+async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHours,exportMobile,pair,backup,library}){
   const {cmd,value={},shop}=payload;
   const ctx=current.ctx,data=structuredClone(state(doc)),held=data.daily.undo;
   const linked=!!doc.folder&&(!data.lessons.length||data.folder===doc.folder.stamp);
@@ -201,6 +202,13 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,export
       guard();
       ensure(answer?.ok,'사업계획서를 저장할 수 없습니다. 다시 열어 내용을 확인하세요.');
       result.message='선택한 변경을 사업계획서에 저장했습니다.';
+    }else if(cmd==='hours'){
+      // 영업시간은 업무 폴더가 아니라 회원에게 딸린 값이라 장부에 적지 않는다
+      ensure(typeof saveHours==='function'&&value.approved===true,'영업시간을 다시 확인하세요.');
+      const next=shopHours.check(value,ctx.today);
+      await verify();guard();
+      await saveHours(shopHours.swap(ctx.hours,next,()=>error('STALE','자료가 바뀌었습니다. 다시 읽고 내용을 확인해 주세요.')),ctx.today);guard();
+      result.message='영업시간을 저장했습니다.';
     }else if(cmd==='link'){
       const base=data.orders.find(o=>o.id===value.id),order=base?.pending??base;
       ensure(order?.version===value.version,'최신 판을 확인하세요.');
@@ -322,6 +330,18 @@ const brief=(ctx,doc,now)=>{
       return !!card.remind&&own.length>0&&(!list.some(o=>o.away)||own.some(o=>!settled(o)))&&!rows.some(o=>o.waits.includes(card.ref));
     }};
 };
+// 영업시간 칸에 채울 값. 저장한 것이 없으면 가게 정보에 글로 적어 둔 옛 줄이나 업무 폴더의 표에서 읽은 것으로 채워 둔다. 읽다가 걸리는 것이 있으면 그 까닭(say)을 함께 준다
+function hoursOf(ctx){
+  const own=shopHours.usable(ctx.hours);
+  let rules=null,say='';
+  try{rules=orders.settings(ctx);}catch(e){say=e.message;}
+  const days=rules?.days||[],lead=rules?.leadMinutes==null?null:rules.leadMinutes/60;
+  const base=own||{open:rules?.hours?.[1]||'',close:rules?.hours?.[2]||'',closed:days.filter(s=>s.endsWith('요일')).map(s=>shopHours.WEEK.indexOf(s[0])),
+    holidays:days.filter(s=>/^\d/.test(s)),leadHours:lead,dayLimit:rules?.dayLimit||null};
+  const texts=[ctx.canon.pricing,ctx.canon.products,ctx.canon.oneLiner].join('\n').normalize('NFKC').split(/[;\n]/).map(s=>s.trim().replace(/\s+:/,':'));
+  return {...base,holidays:base.holidays.filter(s=>s>=ctx.today),leadHours:base.leadHours??lead,hourly:rules?.limit||0,saved:!!own,say,
+    old:texts.some(s=>Object.values(shopHours.NAMES).some(name=>s.startsWith(name+':')))};
+}
 function view(ctx,doc,now=Date.now()){
   const data=state(doc);
   const reports=production(ctx,data.orders.filter(o=>o.confirmed).map(o=>{
@@ -335,7 +355,7 @@ function view(ctx,doc,now=Date.now()){
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
   const seen=withGrowth(ctx,data,views(ctx,data,now));
   seen.ledger.usage=usage(doc);
-  return {shop:shopKey(doc),elsewhere:elsewhere(doc),daily:seen,orders:data.orders,rules:data.rules,proposals:orders.proposals(data),catalog:orders.catalog(ctx),
+  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules,proposals:orders.proposals(data),catalog:orders.catalog(ctx),
     ...reports,report,options,training:lesson,notice};
 }
 module.exports={attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

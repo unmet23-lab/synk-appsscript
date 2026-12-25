@@ -1,42 +1,12 @@
 {
   "entry": "https://synk.im/ai/r/d0279a3339a348/",
   "short": "https://synk.im/tea5286",
-  "book": "https://synk.im/tea5286/book/",
+  "book": "https://synk.im/book3/",
   "files": [
     {
-      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/hero-m.webp",
-      "bytes": 53688,
-      "sha256": "ea58a39d24402311703d69c760db0fe6bd71bb9d7840f6e183529b74f85dfca4"
-    },
-    {
-      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/hero.webp",
-      "bytes": 40436,
-      "sha256": "25ed717ce239b842d81ba342fbb34bb9a0ef8083980d134fb56f72fde29b288d"
-    },
-    {
-      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-a1.webp",
-      "bytes": 3306,
-      "sha256": "636847ada2a0f3ed7a3a8f06d1f13c16dc28f02dac1a8a008a9b72185996a1b0"
-    },
-    {
-      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-a2.webp",
-      "bytes": 20824,
-      "sha256": "6e00aa5e622a48d06993e7d003d00defd0ef4afca1a162ff4146521b4f00f569"
-    },
-    {
-      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-b1.webp",
-      "bytes": 2774,
-      "sha256": "3f390addb03917271ebef6f6ffedb319641e299f82b7a86c9297a420c3879730"
-    },
-    {
-      "url": "https://synk.im/ai/r/d0279a3339a348/book/img/login-c1.webp",
-      "bytes": 13704,
-      "sha256": "748c1bed57da6adf27f5bc125082574a71e668afcf6122f3985794377f3df6c3"
-    },
-    {
       "url": "https://synk.im/ai/r/d0279a3339a348/book/index.html",
-      "bytes": 53223,
-      "sha256": "86a634a977c2182de0d8e756bd92cb45429725e2b388490a6e30d120af0c5f13"
+      "bytes": 50223,
+      "sha256": "34b8e6ec933060bd166157e848f959d29bdd769c0f9512ea69232d49e244fd6b"
     },
     {
       "url": "https://synk.im/ai/r/d0279a3339a348/calendar.csv",
@@ -45,8 +15,8 @@
     },
     {
       "url": "https://synk.im/ai/r/d0279a3339a348/index.html",
-      "bytes": 79439,
-      "sha256": "4efec8adf79ccce3c8eccc941083bdbbc8023ca0eed3ee2348d60d329c62582f"
+      "bytes": 79434,
+      "sha256": "c149886b6b126c2ffb48be7fba4fd80bc7229e6fe4ff7373bf4e70e765676188"
     },
     {
       "url": "https://synk.im/ai/r/d0279a3339a348/library.json",
@@ -79,9 +49,14 @@
       "sha256": "b905e7065f145acbf85ea563ec7ebb446bbca241b6b4442e6401dc9567a038a6"
     },
     {
+      "url": "https://synk.im/book3/index.html",
+      "bytes": 1251,
+      "sha256": "190633df3be21c1f03c7e9983dad40588c7c40c85d236215b6c9c7aa1545bbdb"
+    },
+    {
       "url": "https://synk.im/tea5286/book/index.html",
-      "bytes": 1097,
-      "sha256": "fcb29d31d72b5cd1eab8a75e388f994be51ae29e58e1366e6df20e4c0371a424"
+      "bytes": 1251,
+      "sha256": "190633df3be21c1f03c7e9983dad40588c7c40c85d236215b6c9c7aa1545bbdb"
     },
     {
       "url": "https://synk.im/tea5286/index.html",

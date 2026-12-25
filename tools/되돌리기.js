@@ -19,6 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { 멈춤, 돌리기, git, gh, 받기, 보내기, 바뀐파일, 내용들, 인자읽기, 짧게 } = require('./문지기.js');
 const { 명세자리 } = require('./lib/묶음명세.cjs');
+const { 원격받기 } = require('./lib/git-commit-core.cjs');
 const { 임시버전 } = require('./deploy-security-check.js');
 
 /** 모든 워크트리가 나눠 쓰는 공용 작업본. 공개와 clasp는 여기서만 한다. */
@@ -268,7 +269,7 @@ function 홈페이지(o) {
   const root = git(process.cwd(), ['rev-parse', '--show-toplevel']), 공용 = 공용작업본(root);
   if (!fs.existsSync(path.join(공개사본, 'HEAD'))) throw new 멈춤(`공개 사본이 없다: ${공개사본}. node tools/공개.js 확인 main을 한 번 돌리면 만들어진다`);
   const g = require('./공개.js')._시험.git도구(공개사본);
-  g(['fetch', '-q', '--no-tags', '--filter=blob:none', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+  원격받기(g, 'origin', 'main', { 덧: ['--no-tags', '--filter=blob:none'] });
   const 준비 = 홈페이지준비({ g, 나간: 나간판들(), 커밋: o.커밋, 둘곳: path.join(공용, '.tmp', '되돌리기'), 새파일도: o.새파일도 });
   const 제목 = (c) => g.글(['log', '-1', '--format=%s', c]);
   const 소개 = (c) => `${짧게(c)} · ${new Date(Number(g.글(['log', '-1', '--format=%ct', c])) * 1000).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })} · ${제목(c).slice(0, 100)}`;

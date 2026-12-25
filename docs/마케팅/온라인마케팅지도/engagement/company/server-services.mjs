@@ -379,7 +379,7 @@ export function createCompanyServices(runtime, channels, features) {
   const socialFollowups=createSocialFollowups({store,clock,origin,tasks:{options:user=>messenger.taskOptionsForCompanyUser(user.id),create:(user,input)=>messenger.createTaskForCompanyUser(user.id,input),get:(user,input)=>messenger.taskForCompanyUser(user.id,input),find:(user,input)=>messenger.findTaskForCompanyUser(user.id,input)}});
   async function prepareSocialPost(user,row,{authorize=()=>user,signal}={}){
     if(signal?.aborted)throw httpError('요청이 중단됐습니다.',409);
-    const normalized=socialMarketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>v.media||[])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
+    const normalized=socialMarketing.validatePostInput(authorize(),row),refs=[...(normalized.media||[]),...(normalized.variants||[]).flatMap(v=>[...(v.media||[]),...(v.cover?[v.cover]:[])])],assetIds=[...new Set(refs.map(ref=>ref.assetId||ref.id).filter(Boolean))];
     if(assetIds.length)await socialMarketing.prepareMedia(authorize(),assetIds,{authorize,signal});
     if(signal?.aborted)throw httpError('요청이 중단됐습니다.',409);
     return socialMarketing.validatePostInput(authorize(),normalized);
@@ -511,6 +511,7 @@ export function createCompanyServices(runtime, channels, features) {
     // 수정(isUpdate)으로 일반 → 긴급이 된 응답은 최근성을 수정 시각(row.updatedAt, 곧 지금)으로 본다(옛 응답의 수정이라도 긴급 경보를 막지 않는다).
     onImported:event=>csTriage&&buildWebsiteTriageEvent?csTriage.onInquiryReceived(buildWebsiteTriageEvent({...event,now:clock})):undefined,
     onErased:id=>csTriage?.onInquiryErased(id),
+    onSolioReceived:id=>csTriage?.onSolioReceived(id),
     tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),
     create:(u,input)=>messenger.createTaskForCompanyUser(u.id,input),
@@ -552,7 +553,7 @@ export function createCompanyServices(runtime, channels, features) {
     const csReceiptMail=options.sendCsReceiptMail??defaultCsReceiptMail(pulseMail,{store,clock});
     const csUrgentAlert=options.onCsUrgentAlert??defaultCsUrgentAlert(options.csTelegramFetch);
     csTriage=createCsTriageService({store,origin,websiteInquiries,socialInquiries,ownerAlerts,clock,handoff:customerHandoff,
-      onUrgentAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
+      onUrgentAlert:csUrgentAlert,onInquiryAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
       deliveryHealth:()=>({receiptMail:options.sendCsReceiptMail?{mode:'custom',ready:true,reason:null}:csReceiptMail.state(),urgentTelegram:{configured:typeof csUrgentAlert==='function'}})});
     csHandoffRoutes=createCsHandoffRoutes({handoff:customerHandoff,csTriage,tracking:socialTracking,body,send,origin,clientAddress,session,customerIdentity,
       overdueToken:()=>options.csOverdueToken??process.env.SYNK_CS_OVERDUE_TOKEN??'',isStopped:()=>lifecycle.stopRequested,audit:(user,action,subject)=>audit(user,action,subject),

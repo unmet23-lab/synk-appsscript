@@ -1,4 +1,4 @@
-/* PATH 클라이언트 시안(2026-12-14) — 겉 값은 이 표 한 곳에서만 꺼낸다(DESIGN 6원칙 「한 벌」).
+/* PATH 클라이언트 시안(2026-12-14) — 겉 값은 이 표 한 곳에서만 꺼낸다(DESIGN 2절).
    바닥선: synk.im 두 줄기 시안 base.css(순흑 #0a0a0a · 순백 #fff · 1px 선 · SUIT/Inter Tight/SYNK Latin · 노랑 #fed027 절제). */
 @font-face{font-family:'SYNK Sans';src:url(/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'SYNK Latin';src:url(/docs/디자인/synk.im_두줄기_리디자인_20261208/시안/fonts/SYNKLatin-Bold.woff2) format('woff2');font-weight:700;font-display:swap}

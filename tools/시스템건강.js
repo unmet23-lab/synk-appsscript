@@ -2,19 +2,18 @@
 'use strict';
 /**
  * 시스템 건강 계기판 — SYNK 자동화의 마감(지침 군살), 완성도(슬롭 재발·수집 연결), 속도(관문·재검수·크레딧 작업)를
- * AI 호출 없이 숫자로 재고, 7일 뒤 전후 실측으로 자동 개선의 유지/되돌리기를 판정한다(2026-12-01, v2 2026-12-02).
+ * AI 호출 없이 숫자로 잰다(2026-12-01, v2 2026-12-02).
  *
- *   node tools/시스템건강.js [--일수 14] [--최근 20] [--기준날 YYYY-MM-DD] [--저장 <경로>] [--비교 <앞스냅샷.json>] [--json]
+ *   node tools/시스템건강.js [--일수 14] [--최근 20] [--기준날 YYYY-MM-DD] [--저장 <경로>] [--json]
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const crypto = require('node:crypto');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
 
 const 뿌리기본 = path.resolve(__dirname, '..');
 const { 공용작업본 } = require('./lib/공용작업본.js');
-const 자기관문 = require('./lib/자기개선관문.js');
+const 문서군살 = require('./lib/문서군살.js');
 const 낡은곳 = require('./낡은곳.js');
 const bridge = require('./lib/cortex-native-bridge.cjs');
 const { assertNoSymlinkChain } = require('./lib/cortex-common.cjs');
@@ -22,6 +21,7 @@ const 흠장부 = require('./흠장부.js');
 const 고르심 = require('./고르심장부.js');
 const 관문cli = require('./관문대조.js');
 const 관문계산 = require('./lib/관문대조.js');
+const 문서상한 = require('./lib/문서상한.js');
 
 const 바깥스킬 = /^(?:last30days|remotion-[^/]+|higgsfield-[^/]+)$/;
 const 고정핵심문서 = [
@@ -33,10 +33,6 @@ const 고정핵심문서 = [
   'docs/마케팅/기획장부/제작절차.md',
   'docs/마케팅/제작양식/광고영상_슬롭점검표.md',
 ];
-const 문서상한바이트 = Object.freeze({
-  'AGENTS.md': 12 * 1024,
-  'docs/AI_운영원칙.md': 38 * 1024,
-});
 const 비만글자문턱 = 40_000;
 
 const 정규식글 = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -98,12 +94,6 @@ function 안전JSON읽기(파일) {
   try { return JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; }
 }
 
-function 기본스냅샷방() {
-  return process.env.SYNK_RSI_DIR
-    ? path.join(process.env.SYNK_RSI_DIR, 'snapshots')
-    : path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'rsi', 'snapshots');
-}
-
 function 핵심문서들(저장소) {
   const 목록 = [...고정핵심문서];
   const 스킬방 = path.join(저장소, '.claude', 'skills');
@@ -122,13 +112,13 @@ function 문서재기(저장소, rel) {
   const 바이트 = Buffer.byteLength(원문, 'utf8');
   const 글자 = 원문.length;
   const 줄 = 원문 ? 원문.split('\n').length : 0;
-  const 상한 = 문서상한바이트[rel] || null;
+  const 상한 = 문서상한.바이트[rel] || null;
   const 상한비율 = 상한 ? Math.round((바이트 / 상한) * 100) : null;
   const 비만 = (상한 && 바이트 >= 상한 * 0.85) || 글자 >= 비만글자문턱;
   return { 경로: rel, 바이트, 글자, 줄, 상한, 상한비율, 비만 };
 }
 
-/** doc-diet 허용 문서 목록(제작절차.md + 일반 현장노트). */
+/** 군살을 재는 문서(제작절차.md와 현장 노트). */
 function 다이어트대상들(저장소) {
   const 대상 = [];
   if (fs.existsSync(path.join(저장소, 'docs/마케팅/기획장부/제작절차.md'))) {
@@ -145,30 +135,21 @@ function 다이어트대상들(저장소) {
 }
 
 /**
- * 허용 문서 안에서 만료 한시 규칙, 물러난 말, 깨진 내부 경로, 중복 문단, 덮어쓰기 누적 문구를 찾는다.
- * 트리(옵션): 지침측정이 한 번 읽은 git ls-files의 { 트리집합, 트리폴더집합 }. 없으면 예전처럼 여기서 git ls-files를 읽는다.
+ * 군살을 재는 문서에서 만료 한시 규칙, 물러난 말, 깨진 내부 경로, 중복 문단, 덮어쓰기 누적 문구를 찾는다.
+ * 트리: 지침측정이 한 번 읽은 git ls-files의 { 트리집합, 트리폴더집합 }. git 저장소가 아니면 null이다.
  */
-function 문구군살찾기(저장소, 기준날, 트리 = null) {
+function 문구군살찾기(저장소, 기준날, 트리) {
   const 만료 = [];
   const 물러남 = [];
   const 누적 = [];
   const 깨진길 = [];
   const 중복 = [];
   const 누적식 = /이 줄이 먼저다|앞 규칙을 덮|예외로 둔다/;
-  const 물러남표 = 자기관문.물러난표읽기(저장소);
-  let 트리집합 = null;
-  let 트리폴더집합 = null;
-  if (트리 && 트리.트리집합 instanceof Set) {
-    트리집합 = 트리.트리집합;
-    트리폴더집합 = 트리.트리폴더집합 instanceof Set ? 트리.트리폴더집합 : null;
-  } else {
-    const 목록 = 추적파일목록(저장소);
-    if (목록) 트리집합 = new Set(목록);
-  }
+  let 물러남표 = [];
+  try { 물러남표 = 낡은곳.물러난표(fs.readFileSync(path.join(저장소, 낡은곳.표길), 'utf8')); } catch { /* 표 없음 */ }
 
   for (const rel of 다이어트대상들(저장소)) {
-    const 글 = fs.readFileSync(path.join(저장소, rel), 'utf8');
-    const 점검 = 자기관문.문서군살점검(저장소, rel, 글, 기준날, 물러남표, 트리집합, { 트리폴더집합 });
+    const 점검 = 문서군살.문서군살점검({ 저장소, 경로: rel, 기준날, 물러남표, 트리 });
     for (const x of 점검.만료) {
       만료.push({ 경로: rel, 줄: x.줄, 내용: 다듬기(x.내용, 120), 의무어포함: x.의무어포함 });
     }
@@ -180,11 +161,9 @@ function 문구군살찾기(저장소, 기준날, 트리 = null) {
     }
     if (점검.중복수 > 0) 중복.push({ 경로: rel, 중복수: 점검.중복수 });
 
-    // 군살 점검이 나눈 결과를 다시 쓴다(같은 글을 두 번 나누지 않는다)
-    const { 활성줄들 } = 점검.파싱 || 자기관문.문서구획나누기(글);
-    for (const { 줄번호, 원문: 줄글 } of 활성줄들) {
-      if (/^\s{0,3}#{1,6}\s/.test(줄글) || /<a\s+[^>]*id=/.test(줄글)) continue;
-      const 산 = 낡은곳.산문(줄글);
+    for (const { 줄번호, 원문 } of 점검.줄들) {
+      if (/<a\s+[^>]*id=/.test(원문)) continue;
+      const 산 = 낡은곳.산문(원문);
       if (누적식.test(산)) 누적.push({ 경로: rel, 줄: 줄번호, 내용: 다듬기(산, 120) });
     }
   }
@@ -193,58 +172,6 @@ function 문구군살찾기(저장소, 기준날, 트리 = null) {
     if (x.의무어포함) 사람차례줄.add(`${x.경로}:${x.줄}`);
   }
   return { 만료, 물러남, 누적, 깨진길, 중복, 사람차례수: 사람차례줄.size };
-}
-
-function 짧은해시(글) {
-  return crypto.createHash('sha256').update(String(글 ?? ''), 'utf8').digest('hex').slice(0, 16);
-}
-
-const 은16자리해시 = (v) => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v);
-
-/** 실행은 시험용 주입이다(기본 execFileSync). */
-function blob해시(파일, 저장소 = null, rel = null, { 실행 = execFileSync } = {}) {
-  let raw;
-  try { raw = fs.readFileSync(파일); } catch { return null; }
-  if (저장소 && rel && fs.existsSync(path.join(저장소, '.git'))) {
-    try {
-      return 실행('git', ['hash-object', '--path', rel, '--stdin'], { cwd: 저장소, input: raw, encoding: 'utf8', windowsHide: true }).trim();
-    } catch { /* LF 정규화 fallback */ }
-  }
-  try {
-    const text = raw.toString('utf8').replace(/\r\n/g, '\n');
-    const buf = Buffer.from(text, 'utf8');
-    return crypto.createHash('sha1').update(`blob ${buf.length}\0`).update(buf).digest('hex');
-  } catch { return null; }
-}
-
-/**
- * 여러 저장소 상대 경로의 blob 해시를 git hash-object --stdin-paths 한 번으로 잰다 → { rel: 해시 }.
- * 읽을 수 없는 파일은 blob해시처럼 빼고, 경로에 줄바꿈이 있거나 .git이 없거나 출력이 입력과 한 줄씩 맞지 않으면(40자 hex 아님 포함)
- * 경로마다 blob해시(단건 git hash-object, 안 되면 LF 정규화)로 돌아간다. 실행은 시험용 주입이다(기본 execFileSync, 단건에도 같이 쓴다).
- */
-function blob해시일괄(저장소, rels, { 실행 = execFileSync } = {}) {
-  const 결과 = {};
-  const 목록 = [...new Set((rels || []).filter((rel) => typeof rel === 'string' && rel))];
-  const 하나씩 = (대상) => {
-    for (const rel of 대상) {
-      const h = blob해시(path.join(저장소, rel), 저장소, rel, { 실행 });
-      if (h) 결과[rel] = h;
-    }
-    return 결과;
-  };
-  if (!목록.length) return 결과;
-  if (!fs.existsSync(path.join(저장소, '.git')) || 목록.some((rel) => /[\r\n]/.test(rel))) return 하나씩(목록);
-  const 읽힘 = 목록.filter((rel) => { try { return fs.statSync(path.join(저장소, rel)).isFile(); } catch { return false; } });
-  if (!읽힘.length) return 결과;
-  let 줄들 = null;
-  try {
-    줄들 = 실행('git', ['-c', 'core.quotePath=false', 'hash-object', '--stdin-paths'], {
-      cwd: 저장소, input: `${읽힘.join('\n')}\n`, encoding: 'utf8', windowsHide: true, timeout: 60000, maxBuffer: 16 << 20,
-    }).split(/\r?\n/).filter(Boolean);
-  } catch { 줄들 = null; }
-  if (!줄들 || 줄들.length !== 읽힘.length || !줄들.every((h) => /^[0-9a-f]{40}$/.test(h))) return 하나씩(읽힘);
-  읽힘.forEach((rel, i) => { 결과[rel] = 줄들[i]; });
-  return 결과;
 }
 
 function 추적파일목록(저장소) {
@@ -260,50 +187,9 @@ function 추적파일목록(저장소) {
 function 지침측정(저장소, 기준날) {
   const 문서들 = 핵심문서들(저장소).map((p) => 문서재기(저장소, p));
   const 비만문서 = 문서들.filter((d) => d.비만);
-  const git있음 = fs.existsSync(path.join(저장소, '.git'));
-  let 머리커밋 = null;
-  let 작업본깨끗 = null;
-  if (git있음) {
-    try {
-      머리커밋 = execFileSync('git', ['rev-parse', '--verify', 'HEAD^{commit}'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000 }).trim();
-    } catch { 머리커밋 = null; }
-    try {
-      const st = execFileSync('git', ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000 });
-      작업본깨끗 = st.trim().length === 0;
-    } catch { 작업본깨끗 = null; }
-  }
-
-  let 물러난표해시 = null;
-  try {
-    const 표파일 = path.join(저장소, 낡은곳.표길);
-    if (fs.existsSync(표파일)) 물러난표해시 = 짧은해시(fs.readFileSync(표파일, 'utf8'));
-  } catch { 물러난표해시 = null; }
-
-  let 읽히는해시 = null;
-  let 트리해시 = null;
-  let 대상읽힘 = null;
   // 문구군살찾기와 낡은곳.전체점검이 같은 목록과 폴더 집합을 쓴다.
   const 파일목록 = 추적파일목록(저장소);
-  let 트리 = null;
-  const 허용대상들 = 다이어트대상들(저장소);
-  if (파일목록) {
-    try {
-      트리 = { 트리집합: new Set(파일목록), 트리폴더집합: 자기관문.트리폴더집합만들기(파일목록) };
-      const 지도글 = fs.existsSync(path.join(저장소, 'docs', '문서_지도.md'))
-        ? fs.readFileSync(path.join(저장소, 'docs', '문서_지도.md'), 'utf8')
-        : '';
-      const 읽는목록 = 낡은곳.읽히는문서들(파일목록, 지도글);
-      const 읽는집합 = new Set(읽는목록);
-      읽히는해시 = 짧은해시(읽는목록.join('\n'));
-      대상읽힘 = Object.fromEntries(허용대상들.map((p) => [p, 읽는집합.has(p)]));
-      트리해시 = 짧은해시([...파일목록].sort().join('\n'));
-    } catch {
-      읽히는해시 = null;
-      트리해시 = null;
-    }
-  }
-
-  const 문서해시 = blob해시일괄(저장소, 허용대상들);
+  const 트리 = 파일목록 && { 트리집합: new Set(파일목록), 트리폴더집합: 문서군살.트리폴더집합만들기(파일목록) };
 
   let 낡은;
   try {
@@ -328,24 +214,10 @@ function 지침측정(저장소, 기준날) {
   } catch (e) {
     낡은 = { 상태: '확인불가', 이유: 다듬기(e.message, 100), 읽히는수: 0, 물러남수: 0, 사라짐수: 0, 저장소물러남수: 0, 저장소사라짐수: 0, 계획표수: 0, 물러남상위: [], 사라짐상위: [], 문서별: {} };
   }
-  const 군살 = 트리 ? 문구군살찾기(저장소, 기준날, 트리) : 문구군살찾기(저장소, 기준날);
-  if (git있음 && 작업본깨끗 === true && 머리커밋) {
-    try {
-      const 머리뒤 = execFileSync('git', ['rev-parse', '--verify', 'HEAD^{commit}'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000 }).trim();
-      const 상태뒤 = execFileSync('git', ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal'], { cwd: 저장소, encoding: 'utf8', windowsHide: true, timeout: 30000 });
-      if (머리뒤 !== 머리커밋 || 상태뒤.trim().length > 0) 작업본깨끗 = false;
-    } catch { 작업본깨끗 = false; }
-  }
+  const 군살 = 문구군살찾기(저장소, 기준날, 트리);
   return {
-    머리커밋,
-    작업본깨끗,
     문서들,
     비만문서,
-    물러난표해시,
-    읽히는해시,
-    대상읽힘,
-    트리해시,
-    문서해시,
     낡은곳: 낡은,
     만료문구: 군살.만료,
     허용물러남: 군살.물러남,
@@ -365,15 +237,6 @@ function 흠측정(공용, 최근, { preScanned = null } = {}) {
     const 길결과 = {};
     let 통과율합 = 0, 통과길수 = 0, 넘김합 = 0, 막기뒤합 = 0, 넘김측정길 = 0;
     const 반복차례 = [];
-    const 더이른시각 = (...후보들) => {
-      let 최소글 = null, 최소ms = Infinity;
-      for (const s of 후보들) {
-        if (!s || typeof s !== 'string') continue;
-        const ms = Date.parse(s);
-        if (Number.isFinite(ms) && ms < 최소ms) { 최소ms = ms; 최소글 = s; }
-      }
-      return 최소글;
-    };
     for (const 길 of ['컷표영상', '그래픽', 'LAB']) {
       const 그길편들 = 편들.filter((p) => p.길 === 길);
       const 센 = 흠장부.길세기(그길편들, 기준, { 최근, 길 });
@@ -382,30 +245,14 @@ function 흠측정(공용, 최근, { preScanned = null } = {}) {
       const 통과율 = 퍼센트 ? Number(퍼센트[1]) : null;
       if (통과율 !== null) { 통과율합 += 통과율; 통과길수++; }
       const 누적숫자 = typeof 흠장부.숫자내기 === 'function' ? 흠장부.숫자내기(그길편들, 기준) : 숫자;
-      const 넘김자료있음 = 누적숫자.넘김 !== '자료 없음' && Array.isArray(누적숫자.넘김건);
+      const 넘김건 = 누적숫자.넘김 !== '자료 없음' && Array.isArray(누적숫자.넘김건) ? 누적숫자.넘김건 : null;
       const 차례 = (센.줄 || [])
         .filter((j) => j.올릴차례 && j.상태 === '올릴 차례')
         .slice(0, 5)
         .map((j) => ({ 길, 열쇠: j.열쇠, 이름: 다듬기(j.이름, 60), 편수: j.편수 }));
       반복차례.push(...차례);
-      let 넘김시각목록 = null;
-      if (넘김자료있음) {
-        if (typeof 흠장부.숫자내기 === 'function') {
-          넘김시각목록 = [];
-          for (const p of 그길편들) {
-            const pr = 흠장부.숫자내기([p], 기준);
-            if (!Array.isArray(pr?.넘김건) || !pr.넘김건.length) continue;
-            const 편시작 = 더이른시각(p.이력첫때, ...(Array.isArray(p.사건) ? p.사건.map((e) => e?.때) : []));
-            for (const x of pr.넘김건) {
-              넘김시각목록.push({ 때: x.때 || null, 편시작때: 더이른시각(편시작, x.때), 막은뒤: x.막은뒤 === true });
-            }
-          }
-        } else {
-          넘김시각목록 = 누적숫자.넘김건.map((x) => ({ 때: x.때 || null, 편시작때: x.때 || null, 막은뒤: x.막은뒤 === true }));
-        }
-      }
-      const 넘김 = 넘김자료있음 ? 넘김시각목록.length : null;
-      const 막기뒤 = 넘김자료있음 ? 넘김시각목록.filter((x) => x.막은뒤 === true).length : null;
+      const 넘김 = 넘김건 && 넘김건.length;
+      const 막기뒤 = 넘김건 && 넘김건.filter((x) => x.막은뒤 === true).length;
       if (넘김 !== null) {
         넘김합 += 넘김;
         막기뒤합 += 막기뒤;
@@ -416,7 +263,6 @@ function 흠측정(공용, 최근, { preScanned = null } = {}) {
         첫판통과율: 통과율,
         넘김,
         막기뒤넘김: 막기뒤,
-        넘김시각들: 넘김시각목록,
       };
     }
     return {
@@ -680,13 +526,20 @@ function 속도측정(공용, 운영, 일수, 기준ms, { preScanned = null } = 
 
   let 검수반복 = { 상태: '확인불가', 사슬2회이상: 0, 목록: [] };
   const 검수방 = path.join(공용, '.tmp', '검수');
-  if (fs.existsSync(검수방)) {
+  const 장부 = path.join(공용, '.tmp', '깨보기', '장부.jsonl'); // 새 검수(tools/검수.mjs)는 닫힐 때마다 모델을 몇 번 불렀는지 한 줄 남긴다
+  const 옛방 = fs.existsSync(검수방), 새장부 = fs.existsSync(장부);
+  if (옛방 || 새장부) {
     try {
-      const 묶음맵 = new Map();
+      const 묶음맵 = new Map(), 보일이름 = new Map(); // 새 검수의 이름은 소문자로만 적으니 대소문자를 가리지 않고 센다
+      const 더하기 = (이름, n) => { const k = 이름.toLowerCase(); if (!보일이름.has(k)) 보일이름.set(k, 이름); 묶음맵.set(보일이름.get(k), (묶음맵.get(보일이름.get(k)) || 0) + n); };
       const 컷 = 기준ms - 일수 * 864e5;
-      for (const 이름 of 최근검수묶음(검수방, 컷)) {
+      for (const 이름 of 옛방 ? 최근검수묶음(검수방, 컷) : []) {
         const 뿌리이름 = 이름.replace(/-r\d+$/i, '').replace(/-끝판$/, '');
-        묶음맵.set(뿌리이름, (묶음맵.get(뿌리이름) || 0) + 1);
+        더하기(뿌리이름, 1);
+      }
+      for (const 줄 of 새장부 ? fs.readFileSync(장부, 'utf8').split('\n').filter(Boolean) : []) {
+        let x; try { x = JSON.parse(줄); } catch { continue; } // 쓰다 끊긴 줄 하나 때문에 나머지를 놓치지 않는다
+        if (x?.닫힘 && Date.parse(x.때) >= 컷) 더하기(x.이름, x.회차);
       }
       const 반복 = [...묶음맵.entries()].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]);
       검수반복 = {
@@ -806,142 +659,6 @@ function 재기(옵션 = {}) {
   };
 }
 
-/**
- * 반영 전후(7~9일 창) 스냅샷을 비교한다(설계 관문 v2).
- * - 자동 되돌리기는 제작절차.md 수정 뒤 실제 영상 넘김 귀속(+2건 이상)만 사용한다.
- * - 현장노트 변경과 외부 변화로 인한 지표 증감은 전역 경고 및 정적·교차 검수 한계로 관리한다.
- */
-function 비교하기(앞, 뒤, 고친기록 = {}) {
-  const 보류 = (까닭, 전역경고 = false, 경고이유 = [], 변화 = {}) => ({ 판정: '관찰중', 까닭, 전역경고, 경고이유, 변화 });
-  if (!앞 || !뒤 || 앞.version !== 2 || 뒤.version !== 2) {
-    return 보류('스냅샷 판 번호가 다르거나 부족해 비교를 보류한다');
-  }
-  const 커밋꼴 = /^[0-9a-f]{40}$/i;
-  if (앞.지침?.작업본깨끗 !== true || 뒤.지침?.작업본깨끗 !== true) {
-    return 보류('측정 저장소 작업본의 깨끗함이 확인되지 않아 판정을 보류한다');
-  }
-  if (!커밋꼴.test(앞.지침?.머리커밋 || '') || !커밋꼴.test(뒤.지침?.머리커밋 || '')) {
-    return 보류('측정 저장소 기준 커밋 SHA가 확인되지 않아 판정을 보류한다');
-  }
-  if (고친기록.커밋이조상아님 === true || (고친기록.커밋 && 고친기록.커밋이조상됨 !== true)) {
-    return 보류('측정 저장소가 아직 반영 커밋 이전 판이다');
-  }
-
-  const 경로들 = Array.isArray(고친기록.경로들) ? 고친기록.경로들 : [];
-  const 변화 = {};
-  const 앞낡은 = 앞.지침?.낡은곳;
-  const 뒤낡은 = 뒤.지침?.낡은곳;
-  const 표바뀜 = 은16자리해시(앞.지침?.물러난표해시) && 은16자리해시(뒤.지침?.물러난표해시) && 앞.지침.물러난표해시 !== 뒤.지침.물러난표해시;
-  const 범위바뀜 = 은16자리해시(앞.지침?.읽히는해시) && 은16자리해시(뒤.지침?.읽히는해시) && 앞.지침.읽히는해시 !== 뒤.지침.읽히는해시;
-  const 읽기같음 = 앞낡은?.상태 === '측정됨' && 뒤낡은?.상태 === '측정됨'
-    && 은16자리해시(앞.지침?.읽히는해시) && 앞.지침.읽히는해시 === 뒤.지침?.읽히는해시;
-
-  let 전역경고 = false;
-  const 경고이유 = [];
-  if (앞.완성도?.평균첫판통과율 != null && 뒤.완성도?.평균첫판통과율 != null) {
-    const 차 = 뒤.완성도.평균첫판통과율 - 앞.완성도.평균첫판통과율;
-    변화.평균통과율차 = 차;
-    if (차 <= -15) { 전역경고 = true; 경고이유.push(`평균 첫 판 통과율 ${차}%p 하락`); }
-  }
-  if (읽기같음 && !표바뀜
-    && typeof 앞낡은.저장소물러남수 === 'number' && typeof 뒤낡은.저장소물러남수 === 'number'
-    && typeof 앞낡은.저장소사라짐수 === 'number' && typeof 뒤낡은.저장소사라짐수 === 'number') {
-    const 전체차 = (뒤낡은.저장소물러남수 + 뒤낡은.저장소사라짐수) - (앞낡은.저장소물러남수 + 앞낡은.저장소사라짐수);
-    변화.전체낡은곳차 = 전체차;
-    if (전체차 >= 5) { 전역경고 = true; 경고이유.push(`저장소 전체 낡은 곳 +${전체차}건`); }
-  }
-
-  // 측정 저장소가 아직 반영 전 판이면 보류(단 커밋 조상이 이미 증명된 경우 후속 원복은 외부 변경으로 본다 — GC5)
-  let 바뀐문서 = [];
-  if (경로들.length > 0 && 고친기록.후blob && 뒤.지침?.문서해시) {
-    if (고친기록.커밋이조상됨 !== true) {
-      const 미반영문서 = 경로들.filter((p) => (
-        고친기록.바탕blob?.[p]
-          && 뒤.지침.문서해시[p]
-          && 뒤.지침.문서해시[p] === 고친기록.바탕blob[p]
-          && 고친기록.바탕blob[p] !== 고친기록.후blob[p]
-      ));
-      if (미반영문서.length > 0) {
-        return 보류(`측정 저장소가 아직 반영 커밋을 받지 않았다(${미반영문서.join(', ')})`, 전역경고, 경고이유, 변화);
-      }
-    }
-    바뀐문서 = 경로들.filter((p) => 고친기록.후blob[p] && 뒤.지침.문서해시[p] !== 고친기록.후blob[p]);
-    if (바뀐문서.length > 0) {
-      변화.뒤에바뀐문서 = 바뀐문서;
-    }
-  }
-
-  // 고친 문서 해시가 후blob 그대로인데 외부 변화로 낡은곳/깨진길이 늘면 전역 경고로만 알린다(B-1/GC24).
-  const 안바뀐경로 = 경로들.filter((p) => !바뀐문서.includes(p));
-  if (Array.isArray(앞.지침?.허용깨진길) && Array.isArray(뒤.지침?.허용깨진길) && 안바뀐경로.length > 0) {
-    const 건수 = (목록, p) => 목록.filter((x) => x.경로 === p).length;
-    const 깨짐증가 = 안바뀐경로.filter((p) => 건수(뒤.지침.허용깨진길, p) > 건수(앞.지침.허용깨진길, p));
-    if (깨짐증가.length > 0) {
-      전역경고 = true;
-      경고이유.push(`외부 변경 등으로 허용 문서의 깨진 길 증가(${깨짐증가.join(', ')})`);
-    }
-  }
-  if (!범위바뀜 && 앞낡은?.상태 === '측정됨' && 뒤낡은?.상태 === '측정됨' && 안바뀐경로.length > 0) {
-    const 낡음증가 = 안바뀐경로.filter((p) => (뒤낡은.문서별?.[p] || 0) > (앞낡은.문서별?.[p] || 0));
-    if (낡음증가.length > 0) {
-      전역경고 = true;
-      경고이유.push(`외부 표·문서 변화로 낡은 곳 증가(${낡음증가.join(', ')})`);
-    }
-  }
-
-  if (바뀐문서.length > 0) {
-    const 제작절차포함 = 경로들.includes('docs/마케팅/기획장부/제작절차.md');
-    const 제작절차외부변경 = 바뀐문서.includes('docs/마케팅/기획장부/제작절차.md');
-    if (!제작절차포함 || 제작절차외부변경) {
-      return { 판정: '유지', 까닭: `자동 수정 뒤 다른 커밋으로 이미 변경됨(${바뀐문서.join(', ')})`, 전역경고, 경고이유, 변화 };
-    }
-  }
-
-  if (경로들.includes('docs/마케팅/기획장부/제작절차.md')) {
-    if (앞.완성도?.상태 !== '측정됨' || 뒤.완성도?.상태 !== '측정됨') {
-      return 보류('제작절차 수정 뒤 영상 완성도 지표가 아직 측정되지 않았다', 전역경고, 경고이유, 변화);
-    }
-    const x앞 = 앞.완성도?.길?.컷표영상;
-    const x뒤 = 뒤.완성도?.길?.컷표영상;
-    if (!x앞 || x앞.넘김 == null || !x뒤 || x뒤.넘김 == null) {
-      return 보류('제작절차 수정 뒤 컷표영상 넘김 자료가 부족하다', 전역경고, 경고이유, 변화);
-    }
-    const 반영ms = Date.parse(고친기록.반영시각 || 고친기록.끝 || 고친기록.시작 || '');
-    const 시각목록 = x뒤.넘김시각들;
-    if (!Number.isFinite(반영ms) || !Array.isArray(시각목록)) {
-      return 보류('제작절차 수정 뒤 반영 시각 또는 건별 넘김 시각 자료가 부족하다', 전역경고, 경고이유, 변화);
-    }
-    const 넘김차 = x뒤.넘김 - x앞.넘김;
-    const 막기차 = (x뒤.막기뒤넘김 ?? 0) - (x앞.막기뒤넘김 ?? 0);
-    변화.영상넘김차 = 넘김차;
-    변화.막기뒤넘김차 = 막기차;
-    const 시각후보 = [Date.parse(뒤.시각 || ''), 뒤.기준날 ? Date.parse(`${뒤.기준날}T23:59:59.999+09:00`) : NaN].filter((n) => Number.isFinite(n));
-    const 상한ms = 시각후보.length ? Math.min(...시각후보) : Infinity;
-    const 이후 = 시각목록.filter((x) => {
-      const 후보ms = [x?.편시작때, x?.때]
-        .filter((s) => typeof s === 'string' && s)
-        .map((s) => Date.parse(s))
-        .filter((n) => Number.isFinite(n));
-      if (!후보ms.length) return false;
-      const 기준시 = Math.min(...후보ms);
-      return 기준시 >= 반영ms && 기준시 <= 상한ms;
-    });
-    const 이후넘김 = 이후.length;
-    const 이후막기 = 이후.filter((x) => x.막은뒤).length;
-    변화.반영이후영상넘김 = 이후넘김;
-    변화.반영이후막기뒤넘김 = 이후막기;
-    if (이후넘김 >= 2 || 이후막기 >= 2) {
-      return { 판정: '되돌리기필요', 까닭: `제작절차 정리 뒤 영상 넘김이 늘었다(넘김 +${넘김차}, 막기뒤 +${막기차})`, 전역경고, 경고이유, 변화 };
-    }
-    return { 판정: '유지', 까닭: '영상 넘김 악화 없이 안정적으로 유지됨', 전역경고, 경고이유, 변화 };
-  }
-
-  if (뒤낡은?.상태 !== '측정됨') {
-    return 보류('낡은 곳 점검 상태가 확인불가라 판정을 보류한다', 전역경고, 경고이유, 변화);
-  }
-  return { 판정: '유지', 까닭: '현장노트는 7일 국소 지표가 없는 한계 범위로 전역 경고 점검 뒤 유지됨', 전역경고, 경고이유, 변화 };
-}
-
 function 마크다운(r) {
   const 줄 = [
     `# SYNK 시스템 건강 계기판 (${r.기준날})`,
@@ -982,53 +699,20 @@ function 인자(argv) {
     else if (a === '--운영') o.운영 = argv[++i];
     else if (a === '--보관함') o.보관함 = argv[++i];
     else if (a === '--저장') o.저장 = argv[++i];
-    else if (a === '--비교') o.비교 = argv[++i];
-    else if (a === '--기록') o.기록 = argv[++i];
   }
   return o;
 }
 
 if (require.main === module) {
   const o = 인자(process.argv.slice(2));
-  if (o.저장 && o.비교 && path.resolve(o.저장) === path.resolve(o.비교)) {
-    console.error('오류: --저장과 --비교에 같은 스냅샷 경로를 지정할 수 없습니다.');
-    process.exitCode = 1;
-  } else {
-    const 앞 = o.비교 ? 안전JSON읽기(o.비교) : null;
-    const 결과 = 재기(o);
-    if (o.저장) {
-      fs.mkdirSync(path.dirname(o.저장), { recursive: true });
-      const 임시 = `${o.저장}.${process.pid}.tmp`;
-      fs.writeFileSync(임시, JSON.stringify(결과, null, 2) + '\n');
-      fs.renameSync(임시, o.저장);
-    }
-    if (o.비교) {
-      const 고친기록 = o.기록 ? (안전JSON읽기(o.기록) || {}) : {};
-      if (o.기록 && 고친기록.커밋 && 결과.지침?.머리커밋) {
-        try {
-          const 대상저장소 = path.resolve(o.저장소 || 뿌리기본);
-          const anc = spawnSync('git', ['merge-base', '--is-ancestor', 고친기록.커밋, 결과.지침.머리커밋], { cwd: 대상저장소, windowsHide: true });
-          고친기록.커밋이조상됨 = anc.status === 0;
-          고친기록.커밋이조상아님 = anc.status !== 0;
-        } catch {
-          고친기록.커밋이조상됨 = false;
-          고친기록.커밋이조상아님 = true;
-        }
-      }
-      const 참고 = o.기록 ? null : '수정 기록(--기록 <기록.json>) 없이 호출되어 경로별·반영시각 기준 국소 대조를 생략한 일반 비교 판정입니다.';
-      const 비교 = 비교하기(앞, 결과, 고친기록);
-      if (o.json) console.log(JSON.stringify({ 결과, 비교, ...(참고 ? { 참고 } : {}) }, null, 2));
-      else {
-        const 경고줄 = 비교.전역경고 ? `\n- 전역 경고: ${(비교.경고이유 || []).join(', ') || '전역 지표 이상 감지'}` : '';
-        const 참고줄 = 참고 ? `\n- 참고: ${참고}` : '';
-        console.log(`${마크다운(결과)}\n\n## 비교 판정\n- ${비교.판정}: ${비교.까닭}${경고줄}${참고줄}`);
-      }
-    } else if (o.json) {
-      console.log(JSON.stringify(결과, null, 2));
-    } else {
-      console.log(마크다운(결과));
-    }
+  const 결과 = 재기(o);
+  if (o.저장) {
+    fs.mkdirSync(path.dirname(o.저장), { recursive: true });
+    const 임시 = `${o.저장}.${process.pid}.tmp`;
+    fs.writeFileSync(임시, JSON.stringify(결과, null, 2) + '\n');
+    fs.renameSync(임시, o.저장);
   }
+  console.log(o.json ? JSON.stringify(결과, null, 2) : 마크다운(결과));
 }
 
-module.exports = { 재기, 비교하기, 마크다운, 다듬기, 핵심문서들, 다이어트대상들, 기본스냅샷방, blob해시, blob해시일괄 };
+module.exports = { 재기, 다듬기 };

@@ -76,7 +76,7 @@ function createSlotDesk() {
   const setGrid = mk('div', 'sptime-two');
   setGrid.append(colA, colB);
   const setBody = mk('div', 'sptime-body');
-  setBody.append(setGrid, note('이 PC 전용이며 백업과 타 계정에는 빠집니다'), acts(saveBtn, undoBtn));
+  setBody.append(setGrid, note('가게 업무의 영업시간과 같은 값이라 어느 쪽에서 고쳐도 됩니다'), note('이 PC 전용이며 백업과 타 계정에는 빠집니다'), acts(saveBtn, undoBtn));
   fold.append(foldSum, setBody);
   const hMsg = live();
 

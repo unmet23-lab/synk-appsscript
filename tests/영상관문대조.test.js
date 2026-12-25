@@ -701,7 +701,7 @@ test('신규 마감은 두 증거를 모두 요구하고 비상 해제도 기존
   assert.equal(r.코드, 2);
   for (const s of [r.천장비교, r.vfx마감]) assert.deepEqual([s.상태, s.볼것], ['누락', 1]);
   const 보고 = 글(실행([k.파일]));
-  assert.match(보고, /맞대결심사\.mjs 준비 --편 .* --우리 /);
+  assert.match(보고, /미학맹검\.js --견줌만 .* --편 /);
   assert.match(보고, /마감레일\.mjs --계획초안 /);
   assert.doesNotMatch(보고, /[A-Z]:[\\/]+Users|\/home\//i);
   const 건너뜀 = k.판정('--고단가관문건너뜀');
@@ -779,20 +779,22 @@ test('맞대결은 이번 비레퍼런스의 봉인과 실제 경기, 유효 투
   assert.equal(k.판정().천장비교.상태, '해시불일치');
 });
 
-test('맞대결심사가 생성한 열쇠와 투표 집계로 실제 마감 관문을 통과한다', async t => {
-  const { createTournament, recordVote, rankTournament } = await import('../tools/맞대결심사.mjs');
+test('견줌 기록은 지금 납품본을 견준 것만 천장 비교로 받고, 선 자리는 막지 않고 알린다', t => {
   const k = 마감시험(t);
   k.마감쓰기();
-  const outDir = path.join(k.편, '검수', '맞대결_20261217-1100');
-  const { matches } = createTournament({ outDir, seed: 'gate', candidates: [
-    { id: '우리', file: k.최종 }, { id: '기준', isReference: true, file: k.쓰기('../../기준.mp4', 'reference') },
-  ] });
-  recordVote({ outDir, matchId: matches[0].matchId, judge: '카본', winnerSymbol: 'A',
-    axisWinners: { scrollStop: 'A', opticalRealism: 'B', impactRecall: 'A' },
-    weakestMoment: '둘째 컷의 전환', preserveStrength: '첫 프레임의 대비', singleNextUpgrade: '마지막 컷을 줄인다' });
-  assert.equal(rankTournament(outDir).votes, 1);
-  const r = k.판정();
-  assert.deepEqual([r.코드, r.천장비교.상태], [0, '확인']);
+  const 쓰기 = (값, 폴더 = '견줌_20261225-1100') => { k.쓰기('../' + 폴더 + '/견줌.json', 값); return k.판정(); };
+  const 시안 = (덧 = {}) => ({ 눈: 'gpt', 갈래: '편', 시안: [{ 파일: '최종.mp4', 자리: '아래', 이긴수: 0, 해시: k.해시, ...덧 }] });
+  const r = 쓰기(시안());
+  assert.deepEqual([r.코드, r.천장비교.상태, r.천장비교.방식, r.천장비교.자리], [0, '확인', '견줌', '아래']);
+  assert.match(글(실행([k.파일])), /천장 비교 확인 견줌_20261225-1100 고르신 판과 견준 자리: 아래/);
+  for (const [값, 상태] of [[시안({ 해시: 'b'.repeat(64) }), '해시불일치'], [시안({ 해시: undefined }), '깨짐'], [시안({ 자리: '좋음' }), '깨짐'], [{ 시안: [] }, '깨짐'], ['{', '깨짐']]) {
+    const 결과 = 쓰기(값);
+    assert.deepEqual([결과.코드, 결과.천장비교.상태], [2, 상태]);
+  }
+  // 눈이 막혀 기록이 없는 회차는 앞 회차를 가리지 않는다
+  쓰기(시안());
+  k.쓰기('../견줌_20261225-1200/답_앞.txt', '');
+  assert.equal(k.판정().천장비교.회차, '견줌_20261225-1100');
 });
 
 test('시각순으로 최신 미통과와 깨짐은 차단하고 해시가 다를 때만 이전 회차를 찾는다', t => {

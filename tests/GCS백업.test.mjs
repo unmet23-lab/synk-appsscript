@@ -40,6 +40,7 @@ function 가짜GCS({ 버킷 = 안전버킷(), iam = { bindings: [{ role: 'roles/
     async 버킷읽기() { return 버킷; },
     async iam읽기() { return iam; },
     async 목록() { return 원격; },
+    async 목록객체() { return 원격; },
     async 올리기(파일, 객체, 크기, m) {
       올린것.push(객체);
       const 실제 = md5(파일);
@@ -108,13 +109,14 @@ test('버킷보안검사: 공개 가능성은 하나라도 실패다', () => {
 });
 
 test('인자파싱', () => {
-  assert.deepEqual(G.인자파싱([]), { 버킷준비: false, 원본: [], 접두사: 'pc-vault', 최대파일MB: 4096, 미리보기: false, 점검: false });
+  assert.deepEqual(G.인자파싱([]), { 버킷준비: false, 원본: [], 접두사: 'pc-vault', 최대파일MB: 16384, 미리보기: false, 점검: false });
   const r = G.인자파싱(['--원본', 'A', '--원본', 'B', '--접두사', 'pc-2', '--최대파일MB', '64', '--미리보기']);
   assert.deepEqual(r.원본, ['A', 'B']);
   assert.equal(r.접두사, 'pc-2'); assert.equal(r.최대파일MB, 64); assert.equal(r.미리보기, true);
   assert.equal(G.인자파싱(['--버킷준비']).버킷준비, true);
   assert.throws(() => G.인자파싱(['--접두사', '../x']), /접두사/);
   assert.throws(() => G.인자파싱(['--최대파일MB', '0']), /최대파일MB/);
+  assert.equal(G.인자파싱(['--최대파일MB', String(G.기본최대MB)]).최대파일MB, G.기본최대MB, '기본값은 손으로 적어도 받는다');
   assert.throws(() => G.인자파싱(['--원본']), /값/);
   assert.throws(() => G.인자파싱(['--버킷준비', '--미리보기']), /혼자/);
   assert.throws(() => G.인자파싱(['--없음']), /모르는/);
@@ -166,6 +168,35 @@ test('백업실행: 새것만 올리고, 같은 md5는 건너뛰고, 영수증�
   // 두 번째 회차는 전송 0
   const r2 = await G.백업실행({ gcs, 원본들: [{ 경로: 뿌리, 이름표: 'SYNK_복원' }], 영수증경로 });
   assert.equal(r2.uploaded, 0); assert.equal(r2.skipped, 2); assert.equal(gcs.올린것.length, 1);
+});
+
+test('백업실행: G:가 붙어 있으면 임시 자리는 보지 않고, G:가 없으면 임시 자리를 보되 그사이 치워진 조각은 실패로 적지 않는다', async () => {
+  // 12-25에 두 번 실패했다. 04:51에는 G:에도 있는 열쇠 조각이, 07:05에는 77yuhbs에만 가는 대화기록 조각이 임시 자리에서 치워지자 회차가 실패로 적혔다.
+  const 조각들 = ['대화기록/b.tar.zst.enc', '열쇠/a.tar.zst.enc', '작업방식/작업방식-최신.zip.enc'], [대화, 열쇠, 방식] = 조각들;
+  let 번 = 0;
+  const 회차 = async ({ G에 = [], 치움 = [], 때 = '읽기', 위장 = [] } = {}) => {
+    const 뿌리 = path.join(임시, '치워짐', String(++번)), 자리 = (x) => path.join(뿌리, x), gcs = 가짜GCS(), 원래 = { ...gcs };
+    for (const x of 조각들) await 암호문(자리(`D/${x}`));
+    for (const x of G에) 쓰기(자리(`G/${x}`), fs.readFileSync(자리(`D/${x}`)));
+    for (const x of 위장) 쓰기(자리(x), 'plain');
+    const 치우기 = () => { for (const x of 치움) fs.rmSync(자리(x), { recursive: true, force: true }); };
+    if (때 === '목록') gcs.목록 = async () => Object.assign(new Map(), { get: 치우기 }); // 목록을 만들며 첫 조각을 여는 사이
+    if (때 === '읽기') gcs.목록 = async () => { setImmediate(치우기); return 원래.목록(); }; // 목록은 한 번에 만들어지므로, 만든 뒤 첫 md5를 기다리는 사이
+    if (때 === '올리기') gcs.올리기 = async (...값) => { const 답 = await 원래.올리기(...값); 치우기(); return 답; }; // 첫 조각을 올리는 사이
+    const 원본들 = [{ 경로: 자리('D'), 이름표: 'SYNK_복원', 선택: true, 임시: true }, { 경로: 자리('G'), 이름표: 'SYNK_복원', 선택: true }];
+    const r = await G.백업실행({ gcs, 원본들, 영수증경로: 자리('영수증/latest.json') });
+    assert.ok(치움.every((x) => !fs.existsSync(자리(x))), '회차 도중에 치워졌다');
+    return [r.ok, r.failed, r.rejected, gcs.올린것.map((x) => x.replace('pc-vault/SYNK_복원/', '')).sort()];
+  };
+  assert.deepEqual(await 회차(), [true, 0, 0, 조각들], 'G:가 없으면 임시 자리를 본다');
+  assert.deepEqual(await 회차({ G에: [열쇠], 치움: 조각들.map((x) => `D/${x}`) }), [true, 0, 0, [열쇠]], 'G:가 붙어 있으면 임시 자리가 비워져도 상관없다');
+  assert.deepEqual(await 회차({ 치움: [`D/${대화}`], 때: '목록' }), [true, 0, 0, [열쇠, 방식]]);
+  assert.deepEqual(await 회차({ 치움: [`D/${열쇠}`], 때: '읽기' }), [true, 0, 0, [대화, 방식]]);
+  assert.deepEqual(await 회차({ 치움: [`D/${열쇠}`], 때: '올리기' }), [true, 0, 0, [대화, 방식]]);
+  assert.deepEqual(await 회차({ G에: [대화, 열쇠], 치움: [`G/${열쇠}`] }), [false, 1, 0, [대화]], 'G:의 조각이 없어진 것은 실패다');
+  assert.deepEqual(await 회차({ 위장: ['D/열쇠/위장.zip.enc'] }), [false, 1, 1, 조각들], '임시 자리에 그대로 있는 가짜는 실패다');
+  assert.deepEqual(await 회차({ 치움: ['D'], 때: '올리기' }), [false, 2, 0, [대화]], '임시 자리째 없어진 것은 치운 것이 아니다');
+  assert.deepEqual(G.기본원본().map((x) => [x.이름표, x.임시 === true]), [['SYNK_복원', true], ['SYNK_복원', true], ['SYNK_복원', false], ['원본창고상태', false]]);
 });
 
 test('백업실행: GCS md5가 다르면 실패로 센다', async () => {
@@ -417,9 +448,9 @@ test('main: 토큰 갱신 실패 같은 백업 전 오류도 실제 회차면 �
   assert.equal(G.실패영수증쓰기(e, { 영수증경로: 경로2 }), false);
 });
 
-test('P1#1 기본 한도 4096MB · 크기 초과가 있으면 회차와 아침 점검 모두 실패다', async () => {
-  assert.equal(G.기본최대MB, 4096);
-  assert.equal(G.인자파싱([]).최대파일MB, 4096);
+test('P1#1 기본 한도 16384MB · 크기 초과가 있으면 회차와 아침 점검 모두 실패다', async () => {
+  assert.equal(G.기본최대MB, 16384);
+  assert.equal(G.인자파싱([]).최대파일MB, 16384);
   const 뿌리 = path.join(임시, '큰것안내');
   await 암호문(path.join(뿌리, '큰.tar.zst.enc'), crypto.randomBytes(1100 * 1024));
   await 암호문(path.join(뿌리, '작은.tar.zst.enc'));

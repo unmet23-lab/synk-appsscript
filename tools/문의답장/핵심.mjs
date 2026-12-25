@@ -18,7 +18,7 @@ export const 상세모습 = (s) => 가림모듈().상세모습(s);
 export const 종류 = 'inquiry-reply';
 export const 승인글 = '이대로 보내기';
 export const 거절글 = '보내지 않기';
-import {inquiryLanguage,replyProblem,internalCheck,registrationQuestion,inquiryKind} from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs';
+import {inquiryLanguage,replyProblem,internalCheck,registrationQuestion,inquiryKind,isShopSheet,sheetRightsRequest} from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs';
 export const 화면글최대 = 4500;
 export const 본문최대 = 3000;
 export const 제목머리 = '[SYNK] ';
@@ -53,6 +53,12 @@ export const 견적상품 = (row) => {
   return '';
 };
 const 시험행인가 = (row) => internalCheck(row||{});
+/**
+ * 사장님이 synk.im/ai/owners/sheet/ 에서 가게 한 장을 적어 「오늘 세 가지」를 부탁한 문의인가(2026-12-24). 화면이 첫 줄에 이 표시를 붙이고, 아래에는
+ * packages/shop-sheet의 줄(「가게 이름: …」)을 싣는다. 알아보는 규칙은 회사 서버와 함께 쓰는 inquiry-routing.mjs에 있다. 기능 점검 문의는 점검 표식 다음 줄에 붙이면 시험 회차가 같은 길을 돈다. 쓰는 기준은 세가지.mjs에 있다
+ */
+export const 세가지표시 = '[오늘 세 가지]';
+export const 세가지행인가 = (row) => isShopSheet(row?.message);
 
 // 권리 요청(개인정보 삭제, 열람, 동의 철회, 수신 거부)으로 보이는 글. 문의 접수 분류기(website-inquiry-service.mjs rightsHint)는 한국어만 보므로
 // 영어, 몽골어, 러시아어를 더한 넓은 거름을 한 번 더 건다. 잘못 걸려도 사람이 맡을 뿐이다
@@ -71,7 +77,7 @@ const 권리식들 = Object.freeze([
 const 영어연락자리식 = /\b(?:delet\w*|eras\w*|withdr[ae]w\w*|remov\w*|correct(?:s|ed|ing|ion|ions)?|rectif\w*)\W+(?:\w+\W+){0,4}?(?:my|our)\s+(?:e-?mail|account|phone|number|address|name|contact)|\b(?:my|our)\s+(?:e-?mail|account|phone|number|address|name|contact)\w*\W+(?:\w+\W+){0,4}?(?:delet\w*|eras\w*|withdr[ae]w\w*|remov\w*|correct(?:s|ed|ing|ion|ions)?|rectif\w*)\b/i;
 // 수신 중단 말(12-13 GPT GB10): 대상 낱말(정보, 이메일 등)이 없어도 이 말만으로 권리 요청으로 본다. 목록 밖 표현은 승인하실 때 맥락으로 거른다(한계).
 // 「stop sending emails to this address」처럼 me가 없는 말과 unsubscribed, opted out 같은 꼴도 잡는다(11회차 GPT)
-const 수신중단식 = /\b(?:remove me from|take me off|stop (?:e-?mailing|sending|contacting|messaging|texting|mailing)\b|(?:do not|don'?t|never) (?:e-?mail|contact|message|text|send) me|no (?:more|further) (?:e-?mails?|messages?|newsletters?)|take my (?:e-?mail(?: address)?|address|name|details|number) off|(?:no longer|do not|don'?t) (?:want|wish) to hear from|unsubscrib\w*|opt(?:ed|ing|s)?[- ]?out\b|(?:don'?t|do not|no longer) (?:want|wish) to (?:receive|get) (?:any )?(?:more )?(?:e-?mails?|messages?|newsletters?))\b|수신\s*거부|(?:이메일|메일|문자|연락)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:그만|보내지\s*(?:마|말)|하지\s*(?:마|말)|사절)|(?:이메일|메일|문자|연락|소식)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:받고\s*싶지\s*않|받기\s*싫|안\s*받고\s*싶|받지\s*않겠)|그만\s*(?:보내|연락)|жагсаалтаас\s+хас|битгий\s+(?:илгээ|холбогд|бич)|отпи[сш]|не\s+(?:пишите|присылайте|отправляйте)\s+мне|удалите\s+меня/iu;
+export const 수신중단식 = /\b(?:remove me from|take me off|stop (?:e-?mailing|sending|contacting|messaging|texting|mailing)\b|(?:do not|don'?t|never) (?:e-?mail|contact|message|text|send) me|no (?:more|further) (?:e-?mails?|messages?|newsletters?)|take my (?:e-?mail(?: address)?|address|name|details|number) off|(?:no longer|do not|don'?t) (?:want|wish) to hear from|unsubscrib\w*|opt(?:ed|ing|s)?[- ]?out\b|(?:don'?t|do not|no longer) (?:want|wish) to (?:receive|get) (?:any )?(?:more )?(?:e-?mails?|messages?|newsletters?))\b|수신\s*거부|(?:이메일|메일|문자|연락)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:그만|보내지\s*(?:마|말)|하지\s*(?:마|말)|사절)|(?:이메일|메일|문자|연락|소식)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:받고\s*싶지\s*않|받기\s*싫|안\s*받고\s*싶|받지\s*않겠)|그만\s*(?:보내|연락)|жагсаалтаас\s+хас|битгий\s+(?:илгээ|холбогд|бич)|отпи[сш]|не\s+(?:пишите|присылайте|отправляйте)\s+мне|удалите\s+меня/iu;
 // 홈페이지가 미리 채우는 호텔 견적 첫 두 줄에서 요금 정정만 업무 동작이다.
 // 원문과 별도 권리 판정은 보존하고, 뒤에 적은 요청과 '정보' 등의 대상은 그대로 검사한다.
 const 호텔기본문장 = [
@@ -95,8 +101,12 @@ export const 권리요청의심 = (message) => {
     || 영어연락자리식.test(글)
     || 권리식들.some(([무엇, 하기]) => 무엇.test(글) && 하기.test(권리행동글(글)));
 };
+// 가게 한 장에는 「가게 이름」 줄과 운영 조건의 「당일 취소」, 「수정 2회」가 늘 함께 있어 위의 낱말 거름과 문의 접수의 확인 대기(rightsHint)에 거의 다 걸린다.
+// 그래서 이 글에서는 우리에게 내 정보를 지워 달라거나 메일을 그만 보내라고 하는 문장만 권리 요청으로 본다(2026-12-24, 규칙은 inquiry-routing.mjs의 sheetRightsRequest). 가게가 제 손님께 두는 규정
+// (「늦은 밤 연락은 사절」, 「개인정보는 예약이 끝나면 지웁니다」)은 넘긴다. 놓친 말은 초안 지시 13번과 승인하는 사람이 한 번 더 본다
 /** 개인정보 요청(확정 또는 확인 대기)이거나 그렇게 보이는 행. 이런 행이 하나라도 있는 분께는 자동 초안을 쓰지 않고 그 글을 모델에 넘기지 않는다 */
-export const 권리행인가 = (row) => row?.classification?.category === 'privacy' || Boolean(row?.classification?.reviewNeeded) || 권리요청의심(row?.message);
+export const 권리행인가 = (row) => row?.classification?.category === 'privacy'
+  || (세가지행인가(row) ? sheetRightsRequest(row?.message) : Boolean(row?.classification?.reviewNeeded) || 권리요청의심(row?.message));
 
 // 사전예약 등록(앱 출시 소식, AI 매뉴얼 시즌 1)은 이메일만 모으고 답장하지 않는다(12-14 유호님 「단순한 사전예약 이메일 수집만 하고 따로 답변은 하지마.
 // 앞으로 사전예약 문의가 많이와도 똑같이 대응 해」). 서버가 대기 명단으로 세지 않은 등록(양식이 다르거나 다시 낸 등록)과 문의 유형이 달라 첫 줄 표식만 맞는
@@ -127,11 +137,15 @@ export function 답할행인가(row) {
 }
 
 /**
- * 같은 메일 주소끼리 묶는다 → [{ refId, rows(답할 행, 오래된 순), history(그 주소의 다른 행), oldestAt, test }] 오래 기다린 묶음부터.
+ * 같은 메일 주소끼리 묶는다 → [{ refId, rows(답할 행, 오래된 순), later(이번에 미룬 답할 행), history(그 주소의 다른 행), oldestAt, test }] 오래 기다린 묶음부터.
  *   개인정보 요청이 있는 주소(지난 것 포함)는 묶지 않는다. history에는 기능 점검과 솔리오 앱 글을 넣지 않는다(모델에 넘기는 자료다).
  * 시험행을 주면 그 기능 점검 행 하나만 답할 행으로 본다(시험 회차 전용, 따로 둔 열쇠, 승인해도 메일을 보내지 않는다).
+ * 견적 답장은 본문에 금액이 있으면 멈추고(inquiry-quote.mjs checkBaseReply) 가게 한 장의 답에는 가게 값이 들어간다. 둘이 함께 왔으면 먼저 온 쪽만
+ * 묶고, 그 답이 나간 다음 회차에 나머지를 묶는다. 미룬 행은 history에 싣지 않고 발송을 지켜볼 범위(watch)에만 둔다(2026-12-24).
+ * 거절된(refId, rows)은 그 행들로 쓴 답을 「보내지 않기」 하셨는지 알려 준다. 먼저 온 쪽을 보내지 않기로 하셨으면 미룬 쪽을 묶는다. 그 답이 나가기를
+ * 기다리면 미룬 문의가 영영 묻힌다(2026-12-25 깨 보기)
  */
-export function 묶기(items, { 시험행 = '' } = {}) {
+export function 묶기(items, { 시험행 = '', 거절된 = null } = {}) {
   const 주소별 = new Map();
   for (const row of Array.isArray(items) ? items : []) {
     const k = 주소열쇠(row?.email);
@@ -158,7 +172,12 @@ export function 묶기(items, { 시험행 = '' } = {}) {
     // 발송을 지켜볼 범위는 모델에 싣는 기록(history)과 따로 그 주소의 모든 문의다. 기능 점검 행이나 솔리오 글로 사람이 보낸 답장도 읽지 못한 초안이
     // 그 위에 나가지 않게 한다(12-14 Fable 설계 검토 4-2). 시험 회차는 기능 점검 행만 본다
     const watch = 시험행 ? 답할.map((r) => r.id) : 행들.map((r) => r.id);
-    묶음들.push({ refId: 시험행 ? 시험묶음열쇠(k) : 묶음열쇠(k), rows: 답할, history, watch, oldestAt: 시각값(답할[0]), test: Boolean(시험행) });
+    const refId = 시험행 ? 시험묶음열쇠(k) : 묶음열쇠(k);
+    const 먼저 = 답할.find((r) => 견적상품(r) || 세가지행인가(r));
+    const 미룰 = 답할.some(견적상품) && 답할.some(세가지행인가) ? (세가지행인가(먼저) ? 견적상품 : 세가지행인가) : () => false;
+    let rows = 답할.filter((r) => !미룰(r)); let later = 답할.filter((r) => 미룰(r));
+    if (later.length && 거절된?.(refId, rows) && !거절된(refId, later)) { rows = later; later = []; }
+    묶음들.push({ refId, rows, later, history, watch, oldestAt: 시각값(rows[0]), test: Boolean(시험행) });
   }
   // 접수 시각을 읽지 못한 묶음(oldestAt 0)은 오래 기다린 묶음보다 뒤에 둔다(13회차 GPT)
   return 묶음들.sort((a, b) => (a.oldestAt || Infinity) - (b.oldestAt || Infinity) || a.refId.localeCompare(b.refId));
@@ -203,6 +222,9 @@ const 이름아닌말 = new Set(['이름', '성함', '가림', '학생', '유학
   '교사', '강사', '선생', '교수', '원장', '대표', '대표자', '사장', '직원', '회원', '고객', '손님', '담당자', '관리자', '책임자', '지원자', '신청자', '회사원', '연구원',
   '직장인', '군인', '성인', '일반인', '개인', '몽골인', '한국인', '외국인', '중국인', '일본인', '러시아인', '베트남인', '미국인', '개발자', '디자이너', '프리랜서', '사업자',
   '유튜버', '작가', '기자', '의사', '간호사', '모델', '배우', '가수', '상담사', '유학원', '학원', '회사', '저희', '처음', '문의',
+  // 처지를 밝히는 말(「저는 방문자입니다」). 이름으로 잡으면 성을 뗀 「문자」, 「약자」까지 걸려 그 말이 든 바른 초안을 막는다(2026-12-25 Fable)
+  ...`방문자 예약자 구매자 판매자 이용자 사용자 가입자 구독자 보호자 참가자 참여자 당사자 초보자 입문자 창업자 자영업자 운영자 소비자 투자자 후원자 응시자 합격자 수강자 문의자 의뢰자 의뢰인 대리인
+  추천인 세입자 임차인 임대인 건물주 배우자 환자 장애인 소상공인 예술인 체육인 연예인 원어민 현지인 도예인 공예인 임산부 임신부 주민 시민 농민 어민 이주민 이민자 유학원장 공무원 사회초년생`.split(/\s+/u),
   // 땅 이름은 이름으로 잡지 않는다(영어 쪽 seoul, busan과 맞춘다, 12-13 카본 E2)
   '서울', '부산', '인천', '한국', '몽골']);
 const 한글이름인가 = (s) => /^[가-힣]{2,4}$/.test(s) && !이름아닌말.has(s) && !/(?:생|님)$/.test(s);
@@ -296,6 +318,35 @@ const 뒤가대문자이름 = (글, 자리) => {
   const t = m.exec(글);
   return Boolean(t) && !이름아닌영어.has(t[1].toLowerCase());
 };
+// 「저는 원어민입니다」처럼 하는 일이나 처지를 밝히는 말에도 흔한 성으로 시작하는 세 글자가 많다. 이름에는 쓰지 않는 끝말과, 이름의 꼴이지만 하는 일인 낱말을 뺀다
+const 하는일끝 = /[사가점집방업장버너공부맘꾼]$/u;
+const 하는일 = new Set(`원어민 원주민 제주민 지역민 이민자 이주민 고려인 현지인 서예인 도예인 공예인 연예인 연극인 방송인 음악인 문학인 문화인 전문인 기능인 기술인 경영인 어업인 임업인
+  목공인 봉제인 전공자 기술자 연구자 지도자 제작자 소유자 편집자 기획자 전수자 이수자 전승자 제조자 설계자 지휘자 연주자 진행자 인솔자 여행자 은퇴자 구직자 경력자 경영자 공무원 안내원 조리원 정비원 도슨트 왕초보`.split(/\s+/u));
+/**
+ * 가게 한 장에서 사장님이 자기를 소개한 이름. 가게 이름을 사람 이름으로 읽으면 그 이름이 든 바른 답장이 모두 걸리니, 가게 이름에 든 말은 넣지 않는다.
+ * 한 장에는 하는 일과 손님께 건네는 말이 늘 섞여 있어(「저는 바리스타입니다」, 말투의 「안녕하세요, 모퉁이입니다」) 이름을 밝히는 말이 분명한
+ * 「이름은 …」, 「…라고 합니다」와, 「저는」 뒤에 흔한 성으로 시작하는 세 글자(「저는 김민지입니다」)만 받는다(2026-12-25 GPT)
+ */
+function 한장이름들(message) {
+  const 줄들 = 손님글(message).split('\n').map((s) => s.trim()).filter((s) => s && s !== 세가지표시 && !/^(?:들어온 곳|다시 보냄)\s*[:：]/u.test(s));
+  const 가게 = 줄들.flatMap((s) => /^(?:가게 )?이름\s*[:：]\s*(.*)$/u.exec(s)?.[1] ?? []).join(' ').replace(/\s/gu, '');
+  const 이름 = [];
+  for (const 줄 of 줄들) {
+    if (/^(?:가게 )?이름\s*[:：]/u.test(줄)) continue;
+    const 글 = 줄.replace(/^[^:：\n]{1,12}[:：]\s*/u, '');
+    for (const [k, { 식, 맞나 }] of 자기소개식들.slice(0, 3).entries()) {
+      for (const m of 글.matchAll(식)) {
+        if (가게.includes(m[1].replace(/ /g, ''))) continue;
+        for (const n of 조사앞이름들(m[1], m[2])) {
+          const 붙임 = n.replace(/ /g, '');
+          if (!맞나(n) || (k === 2 && !(/^저는/u.test(m[0]) && 붙임.length === 3 && 성씨들.has(붙임[0]) && !하는일끝.test(붙임) && !하는일.has(붙임)))) continue;
+          이름.push(n);
+        }
+      }
+    }
+  }
+  return 이름;
+}
 /** 행들의 손님 이름(두 글자 이상). 흔한 성으로 시작하는 한글 세 글자 이름은 성을 뺀 두 글자도 넣는다(「서연입니다」처럼 쓰므로) */
 export function 손님이름들(rows) {
   const 이름 = new Set();
@@ -325,6 +376,7 @@ export function 손님이름들(rows) {
     for (const t of 낱들) { 이름.add(t); 성뺌(t); }
   };
   for (const r of rows || []) {
+    if (세가지행인가(r)) { for (const n of 한장이름들(r.message)) 넣기(n); continue; }
     // 글자를 NFC로 맞춘다(e와 결합 기호로 쓴 José도 한 글자 é로 읽고, 가림과 확인도 같은 꼴로 견준다, 11회차 GPT)
     // 손님 글과 같은 꼴로 맞춘다(줄 구분자까지 줄바꿈으로, 13회차 GPT)
     const 글 = 손님글(r?.message);
@@ -429,6 +481,7 @@ export const 공통사실 = Object.freeze([
  *   사전예약: experiences/synk-reserve/src/copy.js, 울란바토르: https://synk.im/ub/, 결정 2026-12-12(울란바토르 교실 기각),
  *   유학 비용 확인: experiences/study-cost-check(https://synk.im/study-abroad/check/), 캐스팅북: 위 캐스팅기본글들
  *   솔리오 맞춤 설정 상담: experiences/synk-home-v2/public/shift/solio/ask.mjs의 첫 줄 표시와 그 구역의 글
+ *   가게 한 장: experiences/synk-home-v2/public/ai/owners/sheet/의 첫 줄 표시와 그 화면의 약속
  * 파는 상품의 값과 조건은 여기 두지 않고 아래 파는상품에 한 번만 적는다(모든 초안에 함께 준다)
  */
 export const 사실표 = Object.freeze([
@@ -470,12 +523,22 @@ export const 사실표 = Object.freeze([
     맞음: (r) => 첫줄(r) === '[솔리오 맞춤 설정 상담]',
     화면: '솔리오 유료 맞춤 설정 상담(synk.im/shift/solio/)',
     사실: [
-      '화면에 적은 값은 49만 원이고 1회 비용이다. 담당자와 Windows PC 1대에서 주문 업무 하나를 맞춘다. 지금은 결제 없이 상담만 받는다.',
+      '화면에 적은 값은 49만 원이고 1회 비용이다. 담당자와 Windows PC 1대에서 주문 업무 하나를 맞춘다. 상담을 신청할 때는 결제하지 않는다.',
       '손님이 받는 것은 넷이다. 가격표, 재료와 원가, 가게 기준을 함께 입력한다. 첫 연습 주문으로 답장 초안과 견적, 일정을 확인한다. 둘째 연습 주문은 사장님이 직접 실행한다. Windows PC 1대 설정과 한 장 안내를 받는다.',
       '세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정한다고 적었다. 접수한 뒤에는 담당자가 신청 내용을 확인하고 작업 범위, 세금, 총액, 지원 기간을 이메일로 알려 드린다고 약속했다. 아직 정하지 않은 값이나 날짜를 지어내지 않는다.',
       '「맡길 주문 업무」는 손님이 적은 글이고, 줄이 없으면 비워 둔 것이다. 비어 있으면 어떤 주문 업무를 맡기고 싶은지 하나만 묻는다.',
       '「함께 보낸 견적」은 손님이 화면의 견적 체험에서 직접 만든 가게 상품의 값이고, 우리가 낸 견적이 아니다. 고치지 않은 칸에는 화면의 예시 값이 남아 있을 수 있으니 가격을 손님 가게의 값으로 단정하지 않는다.',
       '「다시 신청」 줄이 있으면 앞서 보낸 신청을 고친 것이다. 새 글의 내용으로 답한다.',
+    ],
+  },
+  {
+    맞음: 세가지행인가,
+    화면: '우리 가게 한 장을 적어 보내는 화면(synk.im/ai/owners/sheet/)',
+    사실: [
+      '사장님이 가게 이야기를 한 장에 적어 보냈다. 화면은 그 한 장으로 손님 문의에 보낼 답장 셋, 15초 광고 대본 하나, 고쳐 쓴 소개 한 줄을 무료로 써서 이메일로 보낸다고 약속했다. 사람이 읽고 확인한 뒤 평일에는 보통 그날, 늦어도 다음 날 보낸다고 했다. 받은 뒤 무엇을 살 의무는 없다.',
+      '적은 한 장은 사장님이 적은 그 기기에 남는다. 그 기기에서 https://synk.im/ai/owners/sheet/ 를 다시 열면 그대로 있어서, 나중에 광고를 맡기거나 솔리오를 쓸 때 다시 적지 않아도 된다. 다른 기기에서 열면 보이지 않는다.',
+      '빠진 줄을 더 적어 같은 화면에서 다시 보내면 새로 써서 보낸다. 「다시 보냄」 줄이 있으면 앞서 보낸 한 장을 고쳐 다시 보낸 것이니 새로 온 한 장으로 쓴다.',
+      '한 장의 값과 기록, 조건은 그 가게의 것이다. 우리가 확인한 사실이나 우리 상품의 값이 아니다.',
     ],
   },
   {
@@ -532,7 +595,8 @@ export const 파는상품 = Object.freeze([
   {
     상품: '솔리오 PC 앱과 유료 맞춤 설정',
     사실: [
-      '유료 맞춤 설정은 1회 49만 원이다. 담당자와 Windows PC 1대에서 주문 업무 하나를 맞춘다. 세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정한다. 지금은 결제 없이 상담만 받고, 아직 신청하지 않은 손님은 https://synk.im/shift/solio/ 의 유료 맞춤 설정 자리에서 상담을 신청한다.',
+      { 까지: 판매첫날, 글: '유료 맞춤 설정의 상담 신청은 2027년 1월 4일 월요일부터 받는다. 맡기려는 손님에게 이날부터 신청할 수 있다고 알리고, 아직 오지 않은 날이니 지금 받고 있다고 쓰지 않는다. 이미 신청한 손님에게는 신청을 받았고 상담은 이날부터 차례로 시작한다고 알린다. 무료 웹 체험과 회원용 미리보기판은 지금도 쓸 수 있다.' },
+      '유료 맞춤 설정은 1회 49만 원이다. 담당자와 Windows PC 1대에서 주문 업무 하나를 맞춘다. 세금과 총액, 지원 기간, 작업 범위는 시작 전에 서면으로 정한다. 상담을 신청할 때는 결제하지 않고, 아직 신청하지 않은 손님은 https://synk.im/shift/solio/ 의 유료 맞춤 설정 자리에서 상담을 신청한다.',
       '솔리오 앱의 정식 출시는 2027년 2월이다. 지금은 회원이 무료로 쓰는 미리보기판이 있고 Windows 64비트와 macOS 13 이상에서 쓸 수 있다. 설치 파일은 https://synk.im/shift/solio/ 에서 내려받는다.',
     ],
   },
@@ -628,7 +692,8 @@ export function 맥락만들기(group, { now = Date.now(), 표 = 사실표, 보�
     상태: 답할 ? '답장 기다림' : (상태말[r.status] || 글가림(String(r.status || ''), 이름들)),
     ...(r.registration ? { 등록: 등록요약(r.registration, 이름들) } : {}),
     ...(캐스팅기본글인가(r.message) ? { 표시: '캐스팅북 양식의 기본 문장 그대로(손님이 고쳐 쓴 것 없음)' } : {}),
-    글: 손님글다듬기(r.message, 답할 ? 1500 : 400, 이름들),
+    // 가게 한 장은 열여섯 줄을 다 읽어야 답을 쓸 수 있어 통째로 싣는다(줄마다의 한도를 더하면 8,600자다, packages/shop-sheet/shop-sheet.mjs)
+    글: 손님글다듬기(r.message, !답할 ? 400 : 세가지행인가(r) ? 10_000 : 1500, 이름들),
     // 답장함 문의와, 문의 접수에 메일을 보낸 기록이 있는 문의의 답을 싣는다. 사람이 따로 보내고 닫은 답(12-13 GPT GA3)과, 답을 보낸 뒤
     // 다시 연 문의에 먼저 나간 답(GA1)도 새 초안이 읽고 쓴다. 우리가보낸답은 우리 원장이 보낸 답뿐이다(GA2 · GA3)
     ...답칸(r),
@@ -1011,6 +1076,8 @@ export function 카드준비({ group, draft, review = null, now = Date.now() }) 
 // 카드 제목의 이름: 등록 화면 이름이 있는 가장 오래된 문의, 없으면 가장 오래된 문의의 분류(캐스팅북 기본 문장 같은 빈 글보다 먼저 낸 것이 손님의 본뜻이다)
 // 카드 제목에 실리는 이름도 이름과 연락처를 가린다(12-13 GPT GD4)
 const 묶음이름 = (group) => {
+  // 가게 소개에 「판매해 드립니다」 같은 말이 있어도 공급사 제안으로 부르지 않는다
+  if (group.rows.some(세가지행인가)) return '오늘 세 가지';
   if(group.rows.every(row=>inquiryKind(row)==='vendor'))return '공급사 제안';
   const 견적들 = new Set(group.rows.map(견적상품).filter(Boolean));
   if (견적들.size === 2) return '이름 선물과 호텔 교육 견적';

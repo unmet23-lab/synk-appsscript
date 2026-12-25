@@ -1,10 +1,13 @@
 'use strict';
 
 const {randomBytes}=require('node:crypto');
-const {validDay,minute,shopNote,PRICED,priceLines,feeNames}=require('./solio-order-shop.cjs');
+const {validDay,minute,shopNote,savedRule,priceRows,feeNames}=require('./solio-order-shop.cjs');
+const {weekOf,daysFor,variesOf,restDays,onDate,sells,dayOnly}=require('./solio-shop-days.cjs');
 const {capacity}=require('./solio-order-desk.cjs');
 const {cakeNote,stripUnitQuestions}=require('./solio-cake-inquiry.cjs');
 const {asks,spoken,unstamped}=require('./solio-studio-asks.cjs');
+const {askedCount,mark}=require('./solio-studio-counts.cjs');
+const {choose}=require('./solio-studio-items.cjs');
 const flow=require('./solio-studio-flow.cjs');
 const fail=message=>{throw Error(message);};
 const clock=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -12,17 +15,15 @@ const number=(n,max,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 const contact=s=>/@|(?:\d[\s\p{P}\p{S}]*){9}|[\p{Cc}\p{Cf}]/u.test(s.normalize('NFKC')
   .replace(/(?<!\d)20\d\d[-.](?:0?[1-9]|1[0-2])[-.](?:0?[1-9]|[12]\d|3[01])\s+(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)/g,'날짜'));
 const clean=(s,max)=>typeof s==='string'&&s.length<=max&&!contact(s)&&!/[<>]|https?:/i.test(s);
-const same=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
+const same=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase(),UNIT=/^(?:개|건|판|세트|장|명)$/;
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const dateAt=ms=>new Date(ms).toISOString();
 function catalog(ctx){
   const prices=new Map();
-  for(const line of priceLines(ctx.canon)){
-    const m=PRICED.exec(line);
-    // 「가족사진 250,000원, 4인 기준, 웨딩」처럼 이름 안에 값이 또 이어지면 여러 상품이 뭉친 줄이다. 추정하지 않는다
-    if(!m||!clean(m[1],48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(m[1]))continue;
-    const item=m[1].trim(),key=same(item),price=Number(m[2].replaceAll(',',''));
-    if(key&&price)prices.set(key,prices.has(key)?null:{item,price});
+  for(const {item,price} of priceRows(ctx.canon)){
+    if(!item||!clean(item,48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(item))continue;
+    const key=same(item);
+    prices.set(key,prices.has(key)?null:{item,price});
   }
   return [...prices.values()].filter(Boolean).slice(0,80);
 }
@@ -31,35 +32,51 @@ function coming(info,today){
   const day=info.date,next=(+day.slice(0,4)+1)+day.slice(4);
   return today&&day<today&&!/년/.test(info.fields.date)&&validDay(next)&&Date.parse(next)-Date.parse(today)<=183*86400000?next:day;
 }
+// 「명함으로 200장이요」의 200장은 시킨 수가 아니라 「명함 200장」이라는 이름의 수다. 이름을 그대로 적지 않으면 표시로 바뀌지 않아 글에 남는다.
+// 이름에 든 수를 걷고 세어 달라지면 걷은 쪽을 쓰고, 그 수량은 늘 확인을 받는다. 표시에 바로 이어 적은 또렷한 수와 세지 않는 말(「10개입」)은 그대로 둔다
+function countOf(text,full,name=''){
+  const asked=askedCount(text,full);
+  if(asked.count)return asked;
+  const rest=[...name.normalize('NFKC').matchAll(/(\d[\d,]*)\s*(?![가-힣]{1,2}입)([가-힣]+)/g)].reduce((t,[,n,word])=>t.replace(new RegExp('(?<![\\d.,])'+n.replace(/,/g,'').replace(/(\d)(?=(?:\d{3})+$)/g,'$1,?')+'\\s*'+[...word].reduceRight((more,c)=>c+(more?`(?:\\s*${more})?`:''),''),'g'),' '),text);
+  const again=rest===text?asked:askedCount(rest,full);
+  return again.count===asked.count&&again.maybe===asked.maybe&&again.unclear===asked.unclear?asked:{...again,count:null,maybe:again.count||again.maybe||(again.unclear?null:1),unclear:true};
+}
 function parse(ctx,raw,previous,cycleDate){
   if(typeof raw!=='string'||!raw.trim()||raw.length>12000)fail('고객이 요청한 부분을 12,000자 안에서 선택하세요.');
-  const whole=raw.normalize('NFKC'),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
+  // 「다름이 아니라 쿠키 20개 될까요」의 다름이 아니라는 말을 꺼내는 인사다. 바꿔 달라는 말로 읽지 않게 걷는다
+  const whole=raw.normalize('NFKC').replace(/다름(?:이|도)?[ \t]*아니(?:라|고|오라)(?:요|,)?/g,' '),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
   const info=shopNote(note||cakeNote(text,'케이크 주문'),text,ctx);
   let rest=same(text);
-  const items=[];
-  for(const row of catalog(ctx).sort((a,b)=>same(b.item).length-same(a.item).length)){
+  const items=[],menu=catalog(ctx);
+  for(const row of [...menu].sort((a,b)=>same(b.item).length-same(a.item).length)){
     const key=same(row.item);
     if(rest.includes(key)){items.push(row);rest=rest.replaceAll(key,' ');}
   }
-  // 상품 이름에 든 숫자(증명사진 4장)는 수량이 아니다. 이름을 뺀 글에서 센다. 이름이 단위 낱말 하나(세트)면 뺄 것이 없다
-  const bare=t=>items.filter(row=>!/^(?:개|건|판|세트|장|명)$/.test(same(row.item))).reduce((t,row)=>t.replace(new RegExp([...same(row.item)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*'),'gi'),' '),t);
-  const asked=bare(stripUnitQuestions(text));
-  const counts=[...new Set([...asked.matchAll(/(?<![\d.,~\-])([1-9]\d{0,2})\s*(?:개(?!월)|건|판|세트|장|명)(?!\s*(?:당|에)\s*(?:얼마|₩|\d))/g)].map(m=>+m[1]))];
-  // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다
-  const lettering=info?.fields.lettering,plus=feeNames(ctx.canon).some(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name)));
+  // 상품 이름에 든 숫자(증명사진 4장)는 수량이 아니다. 이름을 표시로 바꾼 글에서 세고, 그 표시에 바로 이어 적은 수만 확인 없이 받는다. 이름이 단위 낱말 하나(세트)면 바꿀 것이 없다
+  const bare=t=>items.filter(row=>!UNIT.test(same(row.item))).reduce((t,row,i)=>t.replace(new RegExp([...same(row.item)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*'),'gi'),mark(i)),t);
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
+  // 이름을 줄이거나 늘려 부른 상품까지 함께 본다. 바꿔 달라는 글에서 찾은 상품은 짐작으로만 쓴다
+  const goods=choose(menu,text,{exact:items}),good=change?null:goods.item,near=good?null:goods.item||goods.maybe;
+  const counted=bare(stripUnitQuestions(text)),told=countOf(counted,text,(good||near)?.item),{counts}=told;
+  // 품목이 여럿이면 적힌 수가 다른 상품의 이름에 든 수(「명함 200장 500장 얼마예요」)이거나 한 품목의 수일 수 있어 확인을 받는다
+  const asked=goods.many&&told.count?{...told,count:null,maybe:told.count,unclear:true}:told;
+  // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다. 「주말 추가금」은 아래에서 받는 날로 본다
+  const lettering=info?.fields.lettering,fees=feeNames(ctx.canon).filter(name=>name==='레터링'?lettering&&lettering!=='없음':rest.includes(same(name))),plus=fees.some(name=>!dayOnly(name));
   const stop=/취\s*소|쥐\s*소|환불|철회|하지\s*마|거절|안\s*할|(?<![가-힣])그만/.test(text);
+  // 요일마다 값이 다른 가게면 고른 상품의 날마다의 값(days)과, 품목을 손으로 적으셨을 때 볼 상품별 값(varies)을 함께 낸다
+  const week=stop?null:weekOf(ctx.canon,menu),days=!week||!(good||near)&&items.length?[]:daysFor(week,good||near,text).map(v=>plus?{...v,price:null}:v),varies=week?variesOf(week):[];
   const warning=stop?'취소나 거절 가능성이 있습니다. 새 견적을 만들지 말고 고객과 확인하세요.':
     change?'변경 요청입니다. 기존 주문을 골라 변경 전후를 대조하세요.':
-    note?.review||items.length>1||counts.length>1||plus?'모호한 조건이나 가격 질문이 있습니다. 고객이 적은 가격은 쓰지 않았습니다.':'잘린 문장과 고객의 마지막 요청을 원본에서 확인하세요.';
+    note?.review||goods.many||counts.length>1||plus?'모호한 조건이나 가격 질문이 있습니다. 고객이 적은 가격은 쓰지 않았습니다.':'잘린 문장과 고객의 마지막 요청을 원본에서 확인하세요.';
   const [match,y,m,d]=text.match(/\b(20\d\d)[./-](\d\d?)[./-](\d\d?)(?!\d)/)||[];
   const iso=match?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'',noted=validDay(info?.date)?coming(info,ctx.today):'';
   const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)];
-  const time=times.length===1&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
+  // 「3:30」은 새벽이 아니라 오후일 때가 많다. 여덟 시부터만 적힌 그대로 읽고, 그 앞은 비워 두어 확인을 받는다
+  const time=times.length===1&&+times[0][1]>7&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
   if(previous&&!stop){
     const scheduled=typeof cycleDate==='string'&&validDay(cycleDate);
-    const {unsure,part,...read}=asks(text,{...previous.lines?.[0]||previous,date:scheduled?cycleDate:previous.date,time:previous.time,amount:previous.amount},{items:catalog(ctx),today:ctx.today,lines:previous.lines,plus});
+    const {unsure,part,...read}=asks(text,{...previous.lines?.[0]||previous,date:scheduled?cycleDate:previous.date,time:previous.time,amount:previous.amount},{items:catalog(ctx),today:ctx.today,lines:previous.lines,plus:fees.length>0});
     // 정기 주문에 온 문의는 품목과 수량을 함께 말하기도 한다. 명확한 날짜와 시각은 새 문의와 같이 읽고
     // 여러 후보가 섞였으면 회차의 기본값으로 조용히 돌아가지 않게 해당 칸을 비운다.
     if(scheduled){
@@ -70,31 +87,34 @@ function parse(ctx,raw,previous,cycleDate){
         if(read.fields[k])read.unread=read.unread.filter(key=>key!==k);
       }
     }
-    return {...read,stop,change:true,unsure,part,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
+    return {...read,said:text,stop,change:true,unsure,part,warning:'바뀐 값만 제안합니다. 단가와 요청 내용을 확인하세요.'+
       (part==='first'?' 일부를 먼저 달라는 말로 보여 전체 수량은 그대로 두었습니다. 건넨 만큼은 일부만 건넨 것으로 적어 주세요.':'')+
       (part==='pack'?' 나눠 담는 수는 전체 수량과 따로 확인하세요.':'')+
       (previous.lines?' 묶음 품목의 수량과 단가는 줄별로 직접 수정하세요.':'')+
       (unsure?' 애매한 조건은 원본과 대조해 직접 입력하세요.':'')};
   }
-  // 「2개씩 포장」과 「2개만 먼저」의 수는 전체 수량이 아니다
-  const unitOnly=/\d\s*(?:개|건|판|세트|장|명)\s*(?:씩|(?:만\s*)?(?:먼저|우선|(?:나눠|분할)(?!\s*포장)))|(?:한\s*(?:봉|묶음|상자)에|일부만?|나머지)\s*\d/.test(asked);
   // ‘총 12장, 2장씩 포장’처럼 한 가지로 읽히고 정확히 나눠질 때만 채운다.
-  const packed=asked.trim().match(/^(?:총|합계)\s*([1-9]\d{0,2})\s*(개|건|판|세트|장|명)\s*[,，]?\s*([1-9]\d{0,2})\s*\2씩\s*(?:포장|나눠\s*담)(?:\s*(?:부탁(?:해요|드려요|드립니다)?|해주세요|해\s*주세요|요))?[.!]?\s*$/u);
+  const packed=counted.replace(/[\uE010-\uE0FF]/g,' ').trim().match(/^(?:총|합계)\s*([1-9]\d{0,2})\s*(개|건|판|세트|장|명)\s*[,，]?\s*([1-9]\d{0,2})\s*\2씩\s*(?:포장|나눠\s*담)(?:\s*(?:부탁(?:해요|드려요|드립니다)?|해주세요|해\s*주세요|요))?[.!]?\s*$/u);
   const packing=!stop&&!change&&items.length===1&&packed&&+packed[1]%+packed[3]===0?{total:+packed[1],unit:packed[2],each:+packed[3]}:null;
-  return {warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(unitOnly?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,fields:stop?{}:{
-    item:!change&&items.length===1?items[0].item:'',price:!change&&!plus&&items.length===1?items[0].price:null,
-    count:packing?packing.total:counts.length>1||unitOnly?null:info?.count||counts[0]||null,
+  // 수를 말했는데 정하지 못한 수량은 unread로, 확인을 받고 쓸 수량은 maybe로 알린다. 아무 말이 없으면 둘 다 없다.
+  // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다
+  return {said:text,warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:stop?[]:[...(goods.many?['item']:[]),...(!packing&&(asked.unclear||asked.maybe)?['count']:[])],
+    maybe:stop?{}:{...(packing||!asked.maybe?{}:{count:asked.maybe}),...(near?{item:near.item,price:plus?null:near.price}:{})},...(days.length?{days}:{}),...(varies.length?{varies}:{}),...(days.length||varies.length?{off:restDays(ctx.today)}:{}),...(plus?{plus}:{}),fields:stop?{}:{
+    item:good?good.item:'',price:good&&!plus?good.price:null,
+    count:packing?packing.total:asked.count,
     date:noted||(validDay(iso)?iso:''),
     time:clock(info?.time)?info.time:time}};
 }
 function settings(ctx){
   const rows=[ctx.canon.products,ctx.canon.pricing,ctx.canon.oneLiner].join(';').normalize('NFKC').split(/[;\n]/).map(s=>s.trim().replace(/\s+:/,':'));
   function read(name,regex){
-    const set=new Set(rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
-    if(ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
+    const own=savedRule(ctx.canon,name),set=new Set(own?[own]:rows.filter(r=>r.startsWith(name+':')).map(r=>r.slice(name.length+1).trim()));
+    if(!own&&ctx.facts?.get(name)?.value)set.add(ctx.facts.get(name).value.trim());
     if(!set.size)return null;
     const value=[...set][0],m=regex.exec(value);
-    if(set.size>1||!m)fail(name+' 설정이 모호합니다. 사업계획서와 가게 정보를 확인하세요.');
+    if(set.size>1||!m)fail(own?'저장해 둔 영업시간을 읽지 못했습니다. 가게 업무의 자료 탭에서 「영업시간」을 다시 저장해 주세요.':
+      ['영업시간','휴무일','최소 준비시간','하루 제작 한도'].includes(name)?'가게 정보에 적은 「'+name+'」 줄이 두 곳에 다르게 적혀 있거나 읽을 수 없습니다. 가게 업무의 자료 탭에서 「영업시간」을 한 번 저장하면 그 값만 봅니다.':
+      name+' 설정이 모호합니다. 사업계획서와 가게 정보를 확인하세요.');
     return m;
   }
   const hours=read('영업시간',/^(\d\d:\d\d)\s*[~-]\s*(\d\d:\d\d)$/);
@@ -107,7 +127,7 @@ function settings(ctx){
     (!number(rule.leadHours,999)||prep&&+prep[1]!==rule.leadHours))fail('공방의 준비시간과 사업계획서를 확인하세요.');
   const hoursNeeded=rule?.leadHours??(prep?+prep[1]:null);
   return {hours,days,leadMinutes:hoursNeeded==null?null:hoursNeeded*60,limit:+(read('시간당 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0),
-    dayLimit:+(read('하루 제작 한도',/^([1-9]\d{0,2})\s*개$/)?.[1]||0)};
+    dayLimit:+(read('하루 제작 한도',/^([1-9]\d{0,3})\s*개$/)?.[1]||0)};
 }
 // begun은 이미 만들고 있는 주문이다. 남은 것을 건넬 때라 준비시간을 새로 재지 않고, 지난 시각인지만 본다
 function availability(ctx,orders,order,suggest=true,begun=false){
@@ -172,13 +192,21 @@ function preview(ctx,store,v){
   const warnings=[];
   if(tier)warnings.push(tier.min+'개 이상 '+won(tier.sale)+' / 정상가 '+won(tier.regular)+' / 적용 단가 '+won(price));
   else if(prior)warnings.push('기존 묶음 할인 조건을 해제합니다.');
-  const menu=catalog(ctx);
+  const menu=catalog(ctx),week=weekOf(ctx.canon,menu),day={};
+  // 가격표의 값과 다른가. 요일마다 값이 다른 가게면 받는 날의 값과 견주고, 그날의 값을 모르면 평소 값 그대로일 때 여쭌다
+  const differs=(entry,price)=>{
+    const to=onDate(week,entry,date);
+    if(to)day[entry.item]={item:to.price?to.item:'',price:to.price};
+    return !to?price===entry.price?'':'등록 단가 '+won(entry.price)+'과 다릅니다.':to.price?price===to.price?'':'받는 날의 가격은 「'+to.item+'」 '+won(to.price)+'입니다.':
+      price===entry.price?won(price)+'은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.':'';
+  };
   for(const x of extras){
     if(!clean(x?.item,48)||!x.item.trim()||!number(x.count,999,1)||!number(x.price,1e9,1)||typeof x.fee!=='boolean')
       fail('추가 품목과 비용의 이름, 수량, 단가를 확인하세요.');
     if(lines.some(l=>same(l.item)===same(x.item)))fail('같은 품목은 한 줄에 수량을 합쳐 주세요.');
     const entry=menu.find(e=>same(e.item)===same(x.item));
-    if(!x.fee&&entry&&entry.price!==x.price)warnings.push(entry.item+' 등록 단가 '+won(entry.price)+'와 다릅니다.');
+    const off=!x.fee&&entry?differs(entry,x.price):'';
+    if(off)warnings.push(entry.item+(off.startsWith('등록')?' ':': ')+off);
     lines.push({item:entry?.item||x.item.trim(),price:x.price,count:x.count,fee:x.fee});
     if(x.fee)fees+=x.price*x.count;
     else{products+=x.price*x.count;units+=x.count;}
@@ -202,16 +230,17 @@ function preview(ctx,store,v){
   }
   const check=availability(ctx,flow.schedule(store),order);
   if(check.leadMinutes!=null)order.leadMinutes=Math.max(order.leadMinutes||0,check.leadMinutes);
-  const options=month?check.options.filter(t=>t.date.slice(0,7)===month):check.options, original=catalog(ctx).find(p=>same(p.item)===same(order.item));
+  const options=month?check.options.filter(t=>t.date.slice(0,7)===month):check.options, original=menu.find(p=>same(p.item)===same(order.item));
   if(original)order.item=lines[0].item=original.item;
-  const others=options.length?catalog(ctx).filter(p=>p.item!==order.item).slice(0,3):[];
+  const others=options.length?menu.filter(p=>p.item!==order.item&&sells(week,p,options[0].date)).slice(0,3):[];
   const risk=require('./solio-daily-fulfillment.cjs').risk(v.risk,amount);
   const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
   return {order,reason:check.reason,options,others,previous,risk,forecast,
-    priceWarning:[original&&price!==original.price?'등록 단가 '+won(original.price)+'와 다릅니다.':'',...warnings].filter(Boolean).join('\n'),
-    draft:check.reason?options.length?'요청하신 시간은 어렵습니다. '+options.map(o=>o.date+' '+o.time).join(' 또는 ')+' 중 편한 시간이 있으실까요?':check.split||'다른 수령 시간을 알려 주시면 확인해 드리겠습니다.':
-      order.lines?date+' '+time+'에 준비하는 조건으로 총 '+won(amount)+'입니다.\n'+require('./solio-studio-confirm.cjs').details(order):
-      order.item+' '+count+'개를 '+date+' '+time+'에 준비하는 조건으로 '+won(amount)+'입니다.'+(rush?' 급행료 '+rate+'%를 포함했습니다.':'')+(terms?'\n'+terms:'')};
+    priceWarning:[original?differs(original,price):'',...warnings].filter(Boolean).join('\n'),
+    // 요일마다 값이 다른 가게에서 받는 날의 값이 평소와 다른 품목과, 가격표에 적힌 그날의 이름과 값(얼마인지 모르면 null). 화면이 「가격표대로 고치기」에 쓴다
+    ...(Object.keys(day).length?{day}:{}),
+    // 되는 시각이 없을 때 손님께 여쭐 말. 견적 글은 화면(solio-work-model.mjs의 quoteText)이 짓는다
+    draft:check.reason?check.split||'말씀하신 시간은 어렵습니다. 편하신 다른 시간을 알려 주시면 확인해 드리겠습니다.':''};
 }
 function proposals(store){
   const items=new Set(store.orders.filter(o=>o.rush).map(o=>o.item)),list=[];

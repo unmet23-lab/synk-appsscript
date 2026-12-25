@@ -74,6 +74,8 @@ test('정가 다섯 가지 숫자가 한국어 화면과 같다', () => {
   for (const [i, b] of BUDGETS.entries()) {
     if (b.id !== 'unknown') assert.equal(Number(b.label.replace(/[^\d]/g, '')), Math.round(won(KO_DATA.BUDGETS[i].label)), b.id);
   }
+  // 60초 영상 세 편으로 읽히지 않게 이름에 30초 세 편이라고 적는다
+  assert.match(DATA.PRODUCTS.p60.name, /60s .* Three 30s/);
 });
 
 test('이유 문장: 예산 때문에 15초가 먼저 나오면 확정 틀을 쓰고, 가리키는 대안이 실제 대안과 같다', () => {

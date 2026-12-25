@@ -2,10 +2,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { ASK_KEY, ASK_IMAGE_MAX, askFacts, askRead, askReply, askSample, createTodayAskCtl, dayGuess, itemGuess } from '../renderer/solio-today-ask.mjs';
+import { ASK_KEY, ASK_IMAGE_MAX, askFacts, askSample, createTodayAskCtl } from '../renderer/solio-today-ask.mjs';
+import { quoteText, slotText } from '../renderer/solio-work-model.mjs';
+import { askRead, dayGuess, itemGuess } from '../renderer/solio-ask-read.mjs';
 import { createTodayAskView } from '../renderer/solio-today-ask-view.mjs';
 import { createMiniWindow } from './fixtures/mini-dom.mjs';
-const { shop } = createRequire(import.meta.url)('./fixtures/solio-work-shop.cjs');
+const { CANON, shop } = createRequire(import.meta.url)('./fixtures/solio-work-shop.cjs');
 
 const TODAY = '2026-12-22', NOW = new Date(2026, 11, 22, 9).getTime();   // 화요일
 const memStore = () => { const m = new Map(); return { m, get: k => m.get(k) ?? null, set(k, v) { m.set(k, v); return true; } }; };
@@ -38,11 +40,23 @@ test('읽은 내용: 읽은 칸은 줄로 보이고, 못 읽은 칸만 여쭌다
   assert.equal(askRead('케이크요', { fields: {} }, TODAY).title, '가격, 받는 날, 시각만 알려 주세요'.replace('가격', '품목, 가격'));
 });
 
-test('손님께 보낼 답장: 받는 날과 금액을 말하고, 주소가 있으면 답할 길을 붙인다', () => {
-  const o = { item: '딸기 케이크 1호', count: 1, date: '2026-12-26', time: '15:00', amount: 42000 };
-  assert.equal(askReply(o, TODAY), '안녕하세요, 문의 주셔서 감사합니다.\n12월 26일 토요일 오후 3시에 딸기 케이크 1호 가능합니다. 금액은 42,000원입니다.');
-  assert.match(askReply({ ...o, count: 2, amount: 84000, date: '2026-12-23', time: '09:30' }, TODAY, 'https://synk.im/x'), /^안녕하세요, 문의 주셔서 감사합니다\.\n내일 오전 9시 30분에 딸기 케이크 1호 2개 가능합니다\. 금액은 모두 84,000원입니다\.\n아래 주소에서 내용을 확인하고 답해 주시면 바로 잡아 두겠습니다\.\nhttps:\/\/synk\.im\/x$/);
-  assert.equal(askReply(null, TODAY), '');
+test('손님께 보낼 답장: 받는 날과 금액을 말하고, 주소가 있으면 답할 길을 붙인다. 가게 업무의 견적 글과 같은 글이다', () => {
+  const o = { item: '딸기 케이크 1호', count: 1, date: '2026-12-26', time: '15:00', amount: 42000 }, say = (x, link, more) => quoteText(x, link, { today: TODAY, ...more });
+  assert.equal(say(o), '안녕하세요, 문의 주셔서 감사합니다.\n12월 26일 토요일 오후 3시에 딸기 케이크 1호 가능합니다. 금액은 42,000원입니다.');
+  // 하루 뒤에 읽을 수도 있어 「내일」이라고 적지 않는다
+  assert.equal(say({ ...o, count: 2, amount: 84000, date: '2026-12-23', time: '09:30' }, 'https://synk.im/x'), '안녕하세요, 문의 주셔서 감사합니다.\n12월 23일 수요일 오전 9시 30분에 딸기 케이크 1호 2개 가능합니다. 금액은 모두 84,000원입니다.\n아래 주소에서 내용을 확인하고 답해 주시면 바로 잡아 두겠습니다.\nhttps://synk.im/x');
+  assert.match(say({ ...o, date: '2027-01-05' }), /\n2027년 1월 5일 화요일 오후 3시에 /, '해가 다르면 해도 적는다');
+  assert.match(say({ ...o, terms: '예약금 10,000원 입금 뒤 제작' }, 'https://synk.im/x'), /\n예약금 10,000원 입금 뒤 제작\n아래 주소에서 내용을 확인하고 답해 주세요\.\n/, '먼저 지킬 조건이 있으면 답만 하면 잡아 둔다고 하지 않는다');
+  assert.match(say(o, 'https://synk.im/x', { change: true, paid: 10000 }), /^바뀐 내용으로 다시 보내 드립니다\.\n.*42,000원입니다\.\n이미 주신 10,000원을 빼면 32,000원이 남습니다\.\n아래 주소에서 바뀐 내용을 확인하고 답해 주세요\.\n/);
+  assert.equal(say(null), '');
+});
+
+test('바라는 시각이 안 될 때 여쭐 글: 되는 시각을 말하는 대로 적고, 같은 날이면 날을 되풀이하지 않는다', () => {
+  const at = (date, time) => ({ date, time }), ask = '하루에 8개까지 준비할 수 있습니다. 나누어 받으실 수 있을까요?';
+  assert.equal(slotText([at('2026-12-26', '16:00'), at('2026-12-26', '17:30'), at('2026-12-27', '10:00')], '', { today: TODAY }), '말씀하신 시간은 어렵습니다. 12월 26일 토요일 오후 4시 또는 오후 5시 30분 또는 12월 27일 일요일 오전 10시 가운데 편한 시간이 있으실까요?');
+  assert.equal(slotText([at('2026-12-26', '16:00')], '', { today: TODAY, first: true }), '안녕하세요, 문의 주셔서 감사합니다.\n말씀하신 시간은 어렵습니다. 12월 26일 토요일 오후 4시는 괜찮으실까요?');
+  assert.equal(slotText([], ask, { today: TODAY }), ask, '되는 시각이 없으면 본체가 준 말로 여쭌다');
+  assert.equal(slotText([], '', { today: TODAY, first: true }), '', '여쭐 말이 없으면 인사만 남은 글을 내지 않는다');
 });
 
 /* 진짜 본체에 잇는다. 처음 켠 날처럼 업무 폴더는 아직 없다. 본체의 답을 앱의 다리(renderer/orb-face.mjs의 askSend)와 같은 꼴로 돌려준다 */
@@ -69,8 +83,8 @@ test('첫 문의: 붙여 넣고 가격만 적으면 답장과 견적이 나온�
   assert.deepEqual([h.see().step, h.acts()], ['paste', ['read!:off', 'later']], '글이 없으면 만들 수 없다');
   await h.do('text', ASKING); await h.do('read');
   let x = h.see();
-  assert.deepEqual([x.step, x.title, x.fields.map(f => [f.key, f.value]), x.want], ['fill', '가격만 알려 주세요', [['item', '레몬 케이크 2호'], ['price', '']], 'price']);
-  assert.deepEqual(x.facts, [['받는 날', '12월 26일 토요일 오후 3시'], ['수량', '1개']]);
+  assert.deepEqual([x.step, x.title, x.fields.map(f => [f.key, f.value]), x.want], ['fill', '가격만 알려 주세요', [['item', '레몬 케이크 2호'], ['price', ''], ['count', '1']], 'price'], '가격표에 없는 물건은 읽은 수도 채워 두고 함께 확인을 받는다');
+  assert.deepEqual(x.facts, [['받는 날', '12월 26일 토요일 오후 3시']]);
   await h.do('make');
   assert.ok(h.see().fail && h.see().note, '빈칸이 있으면 무엇이 빠졌는지 말한다');
   assert.equal((await h.orders()).length, 0);
@@ -117,7 +131,7 @@ test('두 번째 문의부터는 적어 둔 가격이 저절로 채워진다. �
 test('예시는 읽기와 셈까지만 하고 장부에 남기지 않는다. 받은 문의로 해 보기를 누르면 빈 카드로 돌아간다', async t => {
   const h = rig(t);
   await h.do('sample');
-  assert.deepEqual([h.see().step, h.see().sample, h.see().fields.map(f => f.value)], ['fill', true, ['딸기 케이크 1호', '42000']]);
+  assert.deepEqual([h.see().step, h.see().sample, h.see().fields.map(f => f.value)], ['fill', true, ['딸기 케이크 1호', '42000', '1']]);
   await h.do('make');
   assert.deepEqual([h.see().step, h.acts()], ['made', ['mine!', 'later']]);
   assert.match(h.see().tip, /예시라서 장부에 적지 않았습니다/);
@@ -156,7 +170,7 @@ test('캡처 그림에서 읽은 글로 이어지고, 어디서 온 문의인지
   const h = rig(t, { change: { capture: async () => ({ ok: true, response: { text: '안녕하세요 치즈 케이크 1호\n12월 26일 오후 4시에 2개\n주문하고 싶어요' } }) } });
   await h.do('image', { data: 'data:image/png;base64,AAAA' });
   const x = h.see();
-  assert.deepEqual([x.step, x.fields.map(f => [f.key, f.value, f.label])], ['fill', [['item', '치즈 케이크 1호', '품목'], ['price', '', '한 개 가격']]]);
+  assert.deepEqual([x.step, x.fields.map(f => [f.key, f.value, f.label])], ['fill', [['item', '치즈 케이크 1호', '품목'], ['price', '', '한 개 가격'], ['count', '2', '수량']]]);
   h.fill({ price: '39000' });
   assert.equal(h.see().total, '합계 78,000원');
   await h.do('make');
@@ -239,6 +253,134 @@ test('견적을 만드는 사이 계정이 바뀌어도, 넣어 봤다는 표시
   await new Promise(r => setTimeout(r, 60));
   assert.deepEqual([JSON.parse(h.store.get(ASK_KEY + 'a1') || '{}').how, h.store.get(ASK_KEY + 'b2')], ['done', null]);
   assert.deepEqual([h.see().step, h.see().text, h.ctl.due({}), h.made.length], ['paste', '', true, 0]);
+});
+
+test('짐작해 채운 칸은 이름을 짚어 함께 보시게 한다. 고친 칸은 더 말하지 않고, 또렷이 읽은 글과 예시에는 말하지 않는다', async t => {
+  const h = rig(t);
+  await h.do('text', '이번 주 토요일 4시에 딸기 케이크 1호 하나 될까요?'); await h.do('read');
+  assert.deepEqual([h.see().title, h.see().tip], ['가격만 알려 주세요', '품목, 수량, 받는 날, 시각은 짐작한 것이니 맞는지 봐 주세요.']);
+  h.fill({ time: '16:30', item: '딸기 케이크' });
+  assert.equal(h.see().tip, '수량과 받는 날은 짐작한 것이니 맞는지 봐 주세요.');
+  await h.do('back'); await h.do('text', '12월 26일 오후 4시에 될까요?'); await h.do('read');
+  assert.equal(h.see().tip, '', '짐작한 것이 없다');
+  await h.do('back'); await h.do('sample');
+  assert.equal(h.see().tip, '');
+  // 빈칸이 없으면 제목이 이미 확인을 청하니 무엇을 짐작했는지만 말한다
+  const known = rig(t, { canon: CANON });
+  await known.do('text', '이번 주 토요일 4시에 딸기 케이크 1호 하나 될까요?'); await known.do('read');
+  assert.deepEqual([known.see().title, known.see().tip], ['읽은 내용이 맞는지 봐 주세요', '받는 날과 시각은 짐작한 것입니다.']);
+});
+
+test('가격표에 꼭 같은 상품이 없어 비슷한 상품의 가격을 넣었으면 카드도 그 상품의 이름을 말한다. 가격을 고치면 더 말하지 않는다', async t => {
+  const h = rig(t, { canon: CANON }), tail = ' 가격은 가격표의 「딸기 케이크 1호」 것을 넣었습니다.';
+  await h.do('text', '이번 주 토요일 4시에 산딸기 딸기 케이크 1호 하나 될까요?'); await h.do('read');
+  const of = k => h.see().fields.find(f => f.key === k)?.value;
+  assert.deepEqual([of('item'), of('price')], ['산딸기 딸기 케이크 1호', '42000'], '손님이 적은 이름과 빌려 온 가격을 함께 여쭙는다');
+  assert.ok(h.see().tip.startsWith('품목') && h.see().tip.endsWith(tail), h.see().tip);
+  h.fill({ item: '산딸기 케이크 1호' });
+  assert.ok(h.see().tip.endsWith(tail), '이름을 고쳐도 가격은 아직 빌려 온 것이다');
+  h.fill({ price: '48,000' });
+  assert.ok(!h.see().tip.includes('가격표'), h.see().tip);
+});
+
+/* 요일마다 값이 다른 사진관. 오늘은 화요일이고 26일이 토요일, 28일이 월요일이다 */
+const studioOf = pricing => ({ identity: { industry: '사진관' }, essence: { products: '가족사진, 프로필', pricing } });
+test('요일마다 값이 다른 가게: 손님이 날을 적지 않았으면 사장님이 고른 날의 값으로 바뀌고, 손으로 고친 가격은 건드리지 않는다', async t => {
+  const h = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원;프로필 100,000원') }), of = k => h.see().fields.find(f => f.key === k)?.value;
+  await h.do('text', '가족사진 예약할게요'); await h.do('read');
+  assert.deepEqual([h.see().fields.map(f => f.key), h.see().facts], [['date', 'time'], [['품목', '가족사진'], ['가격', '250,000원'], ['수량', '1개']]]);
+  h.fill({ date: '2026-12-26' });
+  assert.deepEqual([h.see().fields.map(f => f.key), of('item'), of('price'), of('date')], [['item', 'price', 'date', 'time'], '주말 가족사진', '300000', '2026-12-26'], '바뀐 품목과 가격을 고칠 수 있는 칸으로 연다');
+  assert.match(h.see().tip, /^품목은 짐작한 것.*가격은 가격표의 「주말 가족사진」 것을 넣었습니다\.$/);
+  h.fill({ date: '2026-12-28' });
+  assert.deepEqual([of('item'), of('price'), h.see().tip.includes('가격표'), h.see().tip.includes('품목')], ['가족사진', '250000', false, false], '평일로 다시 고르면 되돌아온다');
+  h.fill({ date: '2026-12-26', time: '14:00' }); await h.do('make');
+  assert.match(h.see().draft.text, /12월 26일 토요일 오후 2시에 주말 가족사진 가능합니다\. 금액은 300,000원입니다\./);
+  // 값이 바뀐 만큼 제목도 남은 것만 말한다
+  const say = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') });
+  await say.do('text', '가족사진 예약할게요'); await say.do('read');
+  assert.equal(say.see().title, '받는 날과 시각만 알려 주세요');
+  say.fill({ date: '2026-12-26' });
+  assert.equal(say.see().title, '시각만 알려 주세요');
+  // 연도를 치는 중의 날(0002년)이나 지난 날에는 바꾸지 않는다
+  for (const date of ['0002-12-26', '2026-12-19', '']) { const half = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') }); await half.do('text', '가족사진 예약할게요'); await half.do('read'); half.fill({ date }); assert.deepEqual([half.see().fields.length, half.see().facts[1]], [2, ['가격', '250,000원']], date); }
+  // 손으로 고친 가격은 날을 바꿔도 그대로다
+  const own = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') });
+  await own.do('text', '토요일에 가족사진이요'); await own.do('read');
+  own.fill({ price: '280,000', date: '2026-12-28' });
+  assert.deepEqual(own.see().fields.filter(f => ['item', 'price'].includes(f.key)).map(f => f.value), ['주말 가족사진', '280,000']);
+});
+
+test('받는 날을 고르자 품목과 가격 칸이 더 생겨도 커서는 적던 칸에 그대로 있고, 카드를 다시 짓지 않는다', async t => {
+  const h = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') }), { window, document } = createMiniWindow({ width: 1200, height: 800 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }, shown = [];
+  const view = createTodayAskView(body, m => { h.do(m.do, m.value); view.render(h.see()); }, document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true, reveal: (a, b, c, n) => shown.push(n) });
+  const at = k => view.el.querySelector(`[data-af="${k}"]`), keys = () => [...view.el.querySelectorAll('[data-af]')].map(n => n.dataset.af), pick = v => { const n = at('date'); n.focus(); n.value = v; n.dispatchEvent(new window.Event('input', { bubbles: true })); return n; };
+  await h.do('text', '가족사진 예약할게요'); await h.do('read'); view.render(h.see(), { enter: true });
+  const card = view.el.querySelector('.d-wrap'), date = pick('2026-12-26');
+  assert.deepEqual([keys(), at('item').value, at('price').value, at('date').value], [['item', 'price', 'date', 'time'], '주말 가족사진', '300,000', '2026-12-26']);
+  assert.ok(document.activeElement === date && at('date') === date && view.el.querySelector('.d-wrap') === card, '날짜 칸과 카드가 그대로다');
+  assert.ok(shown.at(-2)?.classList.contains('d-note') && /주말 가족사진/.test(shown.at(-2).textContent) && shown.at(-1)?.contains(date), '까닭과, 칸이 끼어들어 밀려난 날짜 칸을 다시 보인다');
+  assert.deepEqual([...view.el.querySelectorAll('dt')].map(n => n.textContent), ['수량'], '칸으로 연 품목과 가격은 읽은 내용에서 뺀다');
+  pick('2026-12-28');
+  assert.deepEqual([keys().length, at('item').value, at('price').value, document.activeElement === date], [4, '가족사진', '250,000', true]);
+  // 「읽은 내용 고치기」처럼 단추로 칸을 여는 때는 전처럼 새로 짓고 그 칸으로 간다
+  await h.do('fix'); view.render(h.see());
+  assert.deepEqual([keys(), document.activeElement === at('date')], [['item', 'price', 'count', 'date', 'time'], true]);
+  // 새 칸 없이 까닭만 바뀌어도 그 글을 보인다. 까닭이 그대로면 건드리지 않는다
+  shown.length = 0; pick('2026-12-26');
+  assert.ok(shown.length === 2 && shown[0].classList.contains('d-note') && shown[1].contains(at('date')));
+  shown.length = 0; pick('2026-12-27');
+  assert.equal(shown.length, 0);
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
+});
+
+test('짐작해 채운 칸만 있으면 초점은 큰 단추에 두되, 누르기 전에 볼 칸과 까닭을 보인다', async t => {
+  const h = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') }), { window, document } = createMiniWindow({ width: 390, height: 844 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }, shown = [];
+  const view = createTodayAskView(body, m => h.do(m.do, m.value), document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true, reveal: (a, b, c, n) => shown.push(n) });
+  await h.do('text', '26일 오후 2시에 가족사진 예약할게요'); await h.do('read'); view.render(h.see(), { enter: true });
+  assert.equal(document.activeElement.textContent, '답장과 견적 만들기');
+  assert.deepEqual(shown.map(n => n.className), ['d-note', 'd-f tk-item']);
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
+});
+
+test('요일에 따라 값이 다른 것은 아는데 그날의 값을 모르면 가격만 비우고 까닭을 말한다', async t => {
+  const h = rig(t, { canon: studioOf('가족사진 250,000원;주말 추가금 50,000원') }), of = k => h.see().fields.find(f => f.key === k)?.value, why = '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.';
+  await h.do('text', '토요일 2시에 가족사진이요'); await h.do('read');
+  assert.deepEqual([h.see().title, of('price'), h.see().facts[0], h.see().tip.endsWith(why)], ['가격만 알려 주세요', '', ['품목', '가족사진'], true]);
+  h.fill({ price: '300,000' });
+  assert.ok(!h.see().tip.includes(why), '적고 나면 더 말하지 않는다');
+  await h.do('back'); await h.do('text', '가족사진 예약할게요'); await h.do('read');
+  assert.equal(h.see().tip, '');
+  h.fill({ date: '2026-12-26' });
+  assert.deepEqual([of('price'), h.see().tip, h.see().title], ['', why, '가격과 시각만 알려 주세요'], '날을 고르면 그때 비운다');
+  h.fill({ date: '2026-12-28' });
+  assert.deepEqual([of('price'), h.see().tip], ['250000', '']);
+});
+
+test('추가금이 붙는 주문이면 가격을 비운 까닭을 말하고, 받는 날의 값과 다른 금액이면 만들기 전에 한 번 더 여쭌다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '딸기 케이크 1호 42,000원;토퍼 추가금 5,000원' } } }), of = k => h.see().fields.find(f => f.key === k)?.value, why = '추가금이 붙는 주문이라 가격은 비워 두었습니다.';
+  await h.do('text', '26일 오후 3시에 딸기 케이크 1호 토퍼 올려 주세요'); await h.do('read');
+  assert.deepEqual([of('price'), h.see().tip.includes(why)], ['', true]);
+  h.fill({ price: '47,000' });
+  assert.ok(!h.see().tip.includes(why), '적고 나면 더 말하지 않는다');
+  // 손으로 적은 금액이 받는 날의 값과 다르면 여쭙고, 한 번 더 누르면 그대로 만든다
+  const own = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') });
+  await own.do('text', '28일 오후 2시에 가족사진 예약할게요'); await own.do('read');
+  await own.do('fix'); own.fill({ item: '가족사진', date: '2026-12-26' }); await own.do('make');
+  assert.deepEqual([own.see().step, own.see().want], ['fill', 'price']);
+  assert.match(own.see().note, /^받는 날의 가격은 「주말 가족사진」 300,000원입니다\. 지금 적힌 250,000원으로 만들려면 한 번 더 눌러 주세요\./);
+  await own.do('make');
+  assert.match(own.see().draft.text, /12월 26일 토요일 오후 2시에 가족사진 가능합니다\. 금액은 250,000원입니다\./);
+  const fee = rig(t, { canon: studioOf('가족사진 250,000원;주말 추가금 50,000원') });
+  await fee.do('text', '28일 오후 2시에 가족사진 예약할게요'); await fee.do('read');
+  await fee.do('fix'); fee.fill({ item: '가족사진', date: '2026-12-26' }); await fee.do('make');
+  assert.equal(fee.see().note, '250,000원은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다. 지금 적힌 250,000원으로 만들려면 한 번 더 눌러 주세요.');
 });
 
 test('답을 기다리는 동안에는 글과 칸이 바뀌지 않는다. 예시를 읽는 사이 글을 쳐도 예시 그대로다', async t => {

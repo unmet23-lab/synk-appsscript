@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>우리 가게 한 장 활동지</title>
+<!-- 수업 상자 1호 활동지 원고. 열여섯 줄의 이름, 묻는 말, 보기는 packages/shop-sheet/shop-sheet.mjs 와 글자까지 같아야 한다. 고친 뒤 README 끝의 명령으로 다시 굽는다. -->
+<style>
+
+/*@FONTS@*/
+@page{size:A4 portrait;margin:0}
+:root{--ink:#0a0a0a;--paper:#ffffff;--soft:#5f5f5f;--rule:#c4c4c4}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--paper);color:var(--ink);font-family:'SYNK Bracket','Inter Tight','SUIT',sans-serif;font-weight:500;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.쪽{width:210mm;height:297mm;padding:10mm 12mm 8mm;position:relative;overflow:hidden;break-after:page;display:flex;flex-direction:column}
+.쪽:last-child{break-after:auto}
+.발{margin-top:auto;padding-top:2mm;display:flex;justify-content:space-between;align-items:flex-end;font-size:8pt;color:var(--soft)}
+.로고{height:3mm;width:auto;fill:var(--ink);display:block}
+q{quotes:none}q::before{content:'「';margin-left:-.46em}q::after{content:'」';margin-right:-.46em}.붙{white-space:nowrap}q.앞::after,q.뒤::before{content:none}
+@media screen{html{background:#d9d9d9}body{background:none}.쪽{background:var(--paper);margin:8mm auto}}
+
+.쪽{padding-top:9mm}
+.머리{display:flex;justify-content:space-between;align-items:flex-end;padding-bottom:3mm}
+.머리 h1{font-size:29pt;font-weight:800;letter-spacing:-.05em;line-height:1}
+.날{font-size:9.5pt;display:flex;align-items:flex-end;gap:2mm}
+.날 i{display:block;width:34mm;border-bottom:.25mm solid var(--ink);height:6mm}
+.안내{display:grid;grid-template-columns:1fr 1fr;column-gap:8mm;row-gap:.6mm;font-size:9.6pt;padding-bottom:2.2mm}
+.보기말{font-size:9pt;color:var(--soft);padding-bottom:2.4mm;font-weight:400}
+.칸,.답{display:grid;border-top:.25mm solid var(--ink);column-gap:0}
+.칸{grid-template-columns:10mm 74mm 1fr}
+.답{grid-template-columns:10mm 74mm 1fr}
+.번{font-size:15pt;font-weight:700;line-height:1;padding-top:2.2mm;letter-spacing:-.03em}
+.묻{padding:1.7mm 3mm 1mm 0}
+.묻 h3{font-size:12pt;font-weight:800;letter-spacing:-.03em;line-height:1.2}
+.묻 p{text-wrap:balance;font-size:10pt;line-height:1.36;margin-top:.5mm;letter-spacing:-.02em}
+.묻 small{display:block;text-wrap:balance;font-size:9pt;line-height:1.36;color:var(--soft);font-weight:400;margin-top:.6mm;letter-spacing:-.01em}
+.쓰{position:relative}
+.쓰 i{display:block;height:var(--h);border-bottom:.2mm solid var(--rule)}
+.쓰 i:last-child{border-bottom:0}
+.묻 em{font-style:normal;font-size:9pt;font-weight:600;letter-spacing:-.01em;margin-left:2.4mm}
+.째{font-size:10pt;font-weight:700;padding-top:2.4mm;letter-spacing:-.03em;white-space:nowrap}
+.앞{--h:8.8mm}
+.뒤{--h:7.6mm}
+.끝선{border-top:.25mm solid var(--ink)}
+.답제목{border-top:.7mm solid var(--ink);padding:2.6mm 0 1.6mm;display:flex;justify-content:space-between;align-items:baseline;gap:6mm}
+.답제목 h2{font-size:15pt;font-weight:800;letter-spacing:-.045em;line-height:1.1;white-space:nowrap}
+.답제목 p{font-size:9.2pt;text-align:right;text-wrap:balance}
+.답머리{display:grid;grid-template-columns:10mm 74mm 1fr;font-size:8.6pt;font-weight:600;padding-bottom:1mm}
+.답 .쓰:nth-child(2){margin-right:4mm}
+.도움{border-top:.25mm solid var(--ink);padding:2mm 0 1.8mm;font-size:9.2pt;line-height:1.45}
+.도움 p+p{margin-top:.8mm}
+.도움 b{font-weight:700}
+.확인 p{text-wrap:balance}
+.확인{border-top:.25mm solid var(--ink);padding-top:2.4mm;display:grid;grid-template-columns:repeat(3,1fr);column-gap:5mm;font-size:9.2pt;line-height:1.4}
+.확인 div{display:grid;grid-template-columns:6.4mm 1fr}
+.확인>div>span{width:4.2mm;height:4.2mm;border:.3mm solid var(--ink);margin-top:.2mm}
+</style>
+</head>
+<body>
+<div class="쪽 앞">
+  <header class="머리"><h1>우리 가게 한 장</h1><div class="날">적은 날<i></i></div></header>
+  <div class="안내"><p>1번부터 번호 차례대로 채웁니다.</p><p>3번은 비워 두었다가 16번까지 채운 뒤에 적습니다.</p><p>지금 모르는 것은 <span class="붙"><q>확인 필요</q>라고</span> 적습니다.</p><p>손님 이름과 전화번호는 적지 않습니다.</p></div>
+  <p class="보기말">작은 글씨는 연습용으로 지어낸 연두지붕 케이크 공방의 보기입니다.</p>
+  <div class="칸">
+  <b class="번">1</b>
+  <div class="묻"><h3>이름</h3><p>손님이 검색할 때 치는 가게 이름은 무엇인가요?</p><small>연두지붕 케이크 공방</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">2</b>
+  <div class="묻"><h3>하는 일</h3><p>무엇을 팔거나 해 주는 가게인가요?</p><small>기념일 케이크를 주문받아 만드는 동네 공방</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸 비움">
+  <b class="번">3</b>
+  <div class="묻"><h3>한&nbsp;줄&nbsp;소개<em>16번까지 채운 뒤에 적습니다.</em></h3><p>처음 온 손님께 어떤 가게라고 한마디로 말하나요?</p><small>설탕을 줄여 어른도 끝까지 드시는 주문 케이크</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">4</b>
+  <div class="묻"><h3>파는 것</h3><p>주로 파는 메뉴나 물건, 해 주는 일은 무엇인가요?</p><small>문구 적는 한두 사람용 작은 케이크, 제철 과일 1호, 부모님 생신용 2호</small></div>
+  <div class="쓰"><i></i><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">5</b>
+  <div class="묻"><h3>값</h3><p>종류별 기본 가격과 추가 비용은 얼마인가요?</p><small>작은 케이크 22,000원, 1호 43,000원, 2호 58,000원, 그림 추가 5,000원</small></div>
+  <div class="쓰"><i></i><i></i><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">6</b>
+  <div class="묻"><h3>주 손님</h3><p>주로 어떤 손님이 무슨 일로 찾나요?</p><small>부모님 생신과 아이 백일을 챙기는 동네 손님</small></div>
+  <div class="쓰"><i></i><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">7</b>
+  <div class="묻"><h3>손님의 걱정</h3><p>손님이 자주 묻거나 망설이는 점은 무엇인가요?</p><small>너무 달까 봐, 사진과 다르게 나올까 봐</small></div>
+  <div class="쓰"><i></i><i></i><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">8</b>
+  <div class="묻"><h3>고르는 까닭</h3><p>단골손님이 자주 칭찬하는 점은 무엇인가요?</p><small>덜 달아 어른도 다 드신다, 찾으러 오기 전에 완성 사진을 보내 준다</small></div>
+  <div class="쓰"><i></i><i></i><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">9</b>
+  <div class="묻"><h3>확인한 근거</h3><p>다녀간 손님 수나 판 개수는 얼마고 언제 확인했나요?</p><small>3년 동안 1,840개, 다시 주문한 손님 410명(12월 20일 장부)</small></div>
+  <div class="쓰"><i></i><i></i><i></i></div>
+</div>
+  <div class="끝선"></div>
+  <footer class="발"><svg class="로고" viewBox="0 0 360 90" role="img" aria-label="SYNK"><path d="M40.03 89.61Q27.98 89.61 19.04 86.29Q10.09 82.98 5.12 76.21Q0.15 69.43 0 59.09H22.5Q22.8 63.22 24.94 66.05Q27.08 68.88 30.85 70.31Q34.61 71.75 39.71 71.75Q44.24 71.75 47.45 70.64Q50.65 69.53 52.35 67.56Q54.05 65.59 54.05 63Q54.05 60.63 52.46 58.94Q50.88 57.26 47.56 55.95Q44.24 54.64 38.98 53.6L29.08 51.54Q16.72 49 9.59 43.13Q2.47 37.26 2.47 27.23Q2.47 19.07 7.29 12.95Q12.11 6.83 20.56 3.42Q29.01 0 39.96 0Q51.14 0 59.34 3.46Q67.54 6.92 72.05 13.14Q76.56 19.36 76.65 27.6H54.04Q53.64 22.97 50.09 20.41Q46.54 17.84 39.89 17.84Q35.57 17.84 32.66 18.85Q29.76 19.87 28.32 21.67Q26.89 23.48 26.89 25.78Q26.89 28.24 28.49 30Q30.09 31.76 33.16 32.97Q36.24 34.18 40.56 35.07L48.64 36.75Q55.83 38.17 61.31 40.54Q66.79 42.91 70.5 46.18Q74.21 49.44 76.07 53.65Q77.93 57.86 77.93 63.03Q77.93 71.39 73.4 77.35Q68.86 83.31 60.39 86.46Q51.92 89.61 40.03 89.61ZM78.14 1.17H104.5L124.28 37.52H125.11L144.99 1.17H171.26L136.45 59.69V88.48H113.04V59.69ZM259.09 1.17V88.48H239.25L202.11 39.02H201.41V88.48H177.89V1.17H198.13L234.79 50.55H235.58V1.17ZM275.06 88.48V1.17H295.39V88.48ZM302.5 62.13V36.23L332.11 1.17H359.83L326.41 40.15L360.47 88.48H332.28L309.06 54.53L302.5 62.13Z"/></svg><span>10번부터는 뒤쪽에 있습니다.</span></footer>
+</div>
+<div class="쪽 뒤">
+  <div class="칸">
+  <b class="번">10</b>
+  <div class="묻"><h3>바라는 행동</h3><p>가게를 알게 된 손님이 바로 무엇을 하기를 바라나요?</p><small>찾아갈 날짜와 크기, 넣을 문구를 문자로 보내기</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">11</b>
+  <div class="묻"><h3>알게 되는 길</h3><p>새 손님은 주로 어떻게 가게를 처음 알게 되나요?</p><small>지도 검색, 먼저 먹어 본 이웃의 소개</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">12</b>
+  <div class="묻"><h3>말투</h3><p>손님께 평소 말투로 보내는 문장은 무엇인가요?</p><small>네, 토요일 오후로 잡아 드릴게요. 넣을 문구만 알려 주세요</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">13</b>
+  <div class="묻"><h3>분위기</h3><p>사진이나 안내물은 어떤 색감과 느낌이 좋나요?</p><small>낮 햇살이 드는 나무 탁자, 연한 미색과 연두색</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">14</b>
+  <div class="묻"><h3>피할 것</h3><p>글이나 사진에서 피할 말과 느낌은 무엇인가요?</p><small>지금 안 사면 품절이라는 재촉, 눈이 아픈 원색</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">15</b>
+  <div class="묻"><h3>견주는 곳</h3><p>손님이 우리 가게 대신 가는 곳은 어디인가요?</p><small>역 앞 대형 빵집, 옆 동네 주문 케이크 가게</small></div>
+  <div class="쓰"><i></i><i></i></div>
+</div>
+  <div class="칸">
+  <b class="번">16</b>
+  <div class="묻"><h3>운영 조건</h3><p>여는 시간, 예약 등 꼭 알릴 점은 무엇인가요?</p><small>화요일부터 토요일 12시에서 19시, <span class="붙">이틀 전 저녁 6시 마감</span>, 매장 수령, <span class="붙">주문 마감 전까지 환불</span></small></div>
+  <div class="쓰"><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+  <div class="답제목"><h2>손님에게 바로 보낼 답장 셋</h2><p>7번의 손님 말 셋을 왼쪽에 옮겨 적고, 답이 있는 번호를 찾아 한두 문장, 길어도 세 문장으로 씁니다.</p></div>
+  <div class="답머리"><span></span><span>손님 문자</span><span>내 답장</span></div>
+  <div class="답">
+  <b class="째">첫째</b>
+  <div class="쓰"><i></i><i></i><i></i></div>
+  <div class="쓰"><i></i><i></i><i></i></div>
+</div>
+  <div class="답">
+  <b class="째">둘째</b>
+  <div class="쓰"><i></i><i></i><i></i></div>
+  <div class="쓰"><i></i><i></i><i></i></div>
+</div>
+  <div class="답">
+  <b class="째">셋째</b>
+  <div class="쓰"><i></i><i></i><i></i></div>
+  <div class="쓰"><i></i><i></i><i></i></div>
+</div>
+  <div class="도움"><p>휴대폰에 늘 쓰던 AI가 있는 분만 활동지 앞뒤를 사진 찍어 올리고 아래 말을 적습니다.</p><p><b><q>사진 두 장은 우리 가게 이야기를 적은 종이야. 둘째 손님 문자에 보낼 답장을 세 문장 안으로 써 줘. 종이에 없는 값과 약속은 쓰지 마.</q></b></p><p>셋째 답장은 사진을 다시 올리지 않고 위 글에서 <span class="붙"><q>둘째</q>만</span> <span class="붙"><q>셋째</q>로</span> 바꿔 적습니다. 받은 답장은 한&nbsp;장과 맞춰 보고 고쳐 휴대폰 메모장에 저장합니다. 답장 칸에는 <span class="붙"><q>휴대폰</q>이라고</span> 적습니다.</p></div>
+  <div class="확인"><div><span></span><p>1번부터 16번까지 빈 번호가 없습니다.</p></div><div><span></span><p>5번&nbsp;값과 16번 시간을 숫자로 적었습니다.</p></div><div><span></span><p>답장 셋을 다 썼고 값, 날짜, 약속이 모두 한&nbsp;장에 있습니다.</p></div></div>
+  <footer class="발"><span>채운 한&nbsp;장을 휴대폰에 옮겨 적는 곳은 synk.im/ai/owners/sheet/ 입니다.</span><svg class="로고" viewBox="0 0 360 90" role="img" aria-label="SYNK"><path d="M40.03 89.61Q27.98 89.61 19.04 86.29Q10.09 82.98 5.12 76.21Q0.15 69.43 0 59.09H22.5Q22.8 63.22 24.94 66.05Q27.08 68.88 30.85 70.31Q34.61 71.75 39.71 71.75Q44.24 71.75 47.45 70.64Q50.65 69.53 52.35 67.56Q54.05 65.59 54.05 63Q54.05 60.63 52.46 58.94Q50.88 57.26 47.56 55.95Q44.24 54.64 38.98 53.6L29.08 51.54Q16.72 49 9.59 43.13Q2.47 37.26 2.47 27.23Q2.47 19.07 7.29 12.95Q12.11 6.83 20.56 3.42Q29.01 0 39.96 0Q51.14 0 59.34 3.46Q67.54 6.92 72.05 13.14Q76.56 19.36 76.65 27.6H54.04Q53.64 22.97 50.09 20.41Q46.54 17.84 39.89 17.84Q35.57 17.84 32.66 18.85Q29.76 19.87 28.32 21.67Q26.89 23.48 26.89 25.78Q26.89 28.24 28.49 30Q30.09 31.76 33.16 32.97Q36.24 34.18 40.56 35.07L48.64 36.75Q55.83 38.17 61.31 40.54Q66.79 42.91 70.5 46.18Q74.21 49.44 76.07 53.65Q77.93 57.86 77.93 63.03Q77.93 71.39 73.4 77.35Q68.86 83.31 60.39 86.46Q51.92 89.61 40.03 89.61ZM78.14 1.17H104.5L124.28 37.52H125.11L144.99 1.17H171.26L136.45 59.69V88.48H113.04V59.69ZM259.09 1.17V88.48H239.25L202.11 39.02H201.41V88.48H177.89V1.17H198.13L234.79 50.55H235.58V1.17ZM275.06 88.48V1.17H295.39V88.48ZM302.5 62.13V36.23L332.11 1.17H359.83L326.41 40.15L360.47 88.48H332.28L309.06 54.53L302.5 62.13Z"/></svg></footer>
+</div>
+</body>
+</html>

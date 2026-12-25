@@ -104,11 +104,9 @@ test('시험 밖에서 명시적인 허용 없이 모의 파일을 지정하면 
     import assert from 'node:assert/strict';
     import { 아스트라영상묻기 } from './tools/lib/아스트라영상눈.js';
     import { astraWatchImpl } from './tools/영상직시청관문.mjs';
-    import { judgeTournament } from './tools/맞대결심사.mjs';
     const error = /SYNK_ASTRA_VIDEO_FAKE는 시험 전용이다/;
     await assert.rejects(아스트라영상묻기(), error);
     await assert.rejects(astraWatchImpl(), error);
-    await assert.rejects(judgeTournament({ outDir: '.', judge: '교차' }), error);
   `;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: path.resolve(__dirname, '..'), env, encoding: 'utf8',

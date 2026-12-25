@@ -681,23 +681,20 @@ test('판목록을 못 받으면 검수자를 띄우지 않고 멈춘다', async
   await assert.rejects(() => 돌리기({ 판 }), /tools\/영상관문판\.py를 먼저 돌린다/);
 });
 
-test('스킬 두 장 · 판 도구 · synk-video 한 장 · 운영 원칙 · .gitignore가 서로를 가리킨다', () => {
+test('스킬 두 장 · 판 도구 · 공통 규칙 · synk-video 한 장 · .gitignore가 서로를 가리킨다', () => {
   assert.ok(fs.existsSync(path.join(뿌리, 'tools', '영상관문판.py')));
   for (const [이름, 관문] of [['굽기전검수', '굽기전'], ['마감작업', '마감']]) {
     const 글 = 읽기(`.claude/skills/${이름}/SKILL.md`);
     assert.match(글.split('---')[1] || '', new RegExp(`name: ${이름}`));
     // 11-14: Fable 한도면 「초기화해 주세요」를 여쭙지 않고 Opus 5.6으로 같은 관문을 돈다(운영 원칙 「한도」) — 옛 문구가 되살아나면 막는다
     assert.ok(!글.includes('Fable 몫 초기화해 주세요'), `${이름} 스킬에 옛 「Fable 몫 초기화해 주세요」가 남았다`);
-    for (const 낱말 of ['claude-fable-5-2', '.claude/workflows/video-gate.js', 'tools/영상관문판.py', `관문: '${관문}'`, 'claude-opus-5-6', '한도대체', '보고.md']) {
-      assert.ok(글.includes(낱말), `${이름} 스킬에 「${낱말}」이 없다`);
+    // 모델 이름과 한도 문턱은 공통 규칙 한 장에 있다. 스킬에는 부르는 자리(워크플로, 판 도구, 넘길 칸)만 있으면 된다
+    for (const 자리 of ['.claude/workflows/video-gate.js', 'tools/영상관문판.py', `관문: '${관문}'`, '한도대체', '보고.md', '울트라관문_공통규칙.md']) {
+      assert.ok(글.includes(자리), `${이름} 스킬에 「${자리}」이 없다`);
     }
-    // 12-07 공통 규칙 정리로 「10% 아래」가 「10% 미만」(울트라관문 공통규칙 단일 정본)으로 바뀌었다 — 둘 중 하나는 있어야 한다
-    assert.ok(글.includes('10% 아래') || 글.includes('10% 미만'), `${이름} 스킬에 Fable 한도 문턱(10% 아래 · 미만)이 없다`);
   }
   const 한장 = 읽기('.claude/skills/synk-video/SKILL.md');
   for (const 낱말 of ['/굽기전검수', '/마감작업']) assert.ok(한장.includes(낱말), `synk-video 한 장에 ${낱말}이 없다`);
-  const 원칙 = 읽기('docs/AI_운영원칙.md');
-  for (const 낱말 of ['/굽기전검수', '/마감작업']) assert.ok(원칙.includes(낱말), `운영 원칙에 ${낱말}이 없다`);
   assert.match(읽기('.gitignore'), /검수\/\*\/판\//, '판 그림(다시 만들 수 있는 것)을 무시하는 줄이 없다');
 });
 

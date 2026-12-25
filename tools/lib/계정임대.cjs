@@ -12,7 +12,7 @@
  *   동시 임대 수가 SYNK_OPUS_SHARE_MAX(기본 3 · 1이면 단독) 미만이며, 격리 · 원격정리대기가 없을 때. 원격(c-)이 쥐거나 빌리는 계정은 늘 단독이다
  *   (원격은 자격 증명을 서버로 복사해 동시 갱신이 refresh token을 서로 무효로 만들 수 있다). 빈 계정이 있으면 늘 빈 계정을 먼저 빌린다.
  *   풀기 · 유효 확인 · 회수 · 격리는 lease_id 단위로 자기 행만 다룬다.
- * - 장부 쓰기가 잠기면(database is locked · SQLITE_BUSY) 곧바로 멈추지 않고 총 30초 안에서 짧게 다시 시도한다.
+ * - 장부 쓰기가 잠기면(database is locked · SQLITE_BUSY) 곧바로 멈추지 않고 짧게 쉬며 다시 시도한다. 계정을 빌릴 때는 3분, 그 밖에는 30초까지다.
  */
 const fs = require('node:fs');
 const os = require('node:os');
@@ -181,9 +181,11 @@ const 내시작필요 = (행들, host) => 행들.some(r => r.host === host && Nu
 const 견줄PID들 = (행들, host, 살아있나) => 행들.filter(r => r.host === host && Number(r.pid) !== process.pid && 살아있나(Number(r.pid))).map(r => Number(r.pid));
 
 // ── 잠김 재시도 — 여러 회차가 한꺼번에 장부를 쓰면 busy_timeout을 넘겨 database is locked가 날 수 있다(2026-12-08 실패) ──
-const 잠김설정 = { 총ms: 30000, busyMs: 5000, 쉼ms: [200, 500, 1000, 2000] };
-/** 시험용 — 잠김 재시도 설정을 바꾸고 앞 값을 돌려준다. */
-function 잠김설정바꾸기(새 = {}) { const 앞 = { ...잠김설정 }; Object.assign(잠김설정, 새); return 앞; }
+// 잡기ms는 계정을 빌릴 때만 쓰는 한도다. 아직 시작한 일이 없어 오래 기다려도 잃을 것이 없고, 못 빌리면 회차 전체가 끝난다.
+// 이 한도 안에서 프로세스 시작 시각도 묻는다(Windows는 파워셸). 30초였을 때는 PC가 붐비면 그것만으로 다 지나가, 장부가 잠깐 잠겨 있어도 곧바로 멈췄다(2026-12-25).
+const 잠김설정 = { 총ms: 30_000, 잡기ms: 180_000, busyMs: 5000, 쉼ms: [200, 500, 1000, 2000] };
+/** 시험용 — 잠김 재시도 설정을 바꾸고 앞 값을 돌려준다. 총ms만 주면 잡기ms도 그 값을 따른다. */
+function 잠김설정바꾸기(새 = {}) { const 앞 = { ...잠김설정 }; Object.assign(잠김설정, 새.총ms == null ? {} : { 잡기ms: 새.총ms }, 새); return 앞; }
 /** SQLITE_BUSY(5) · SQLITE_LOCKED(6) 또는 그 글이 든 오류인가. */
 const 잠김오류인가 = e => [5, 6].includes(Number(e?.errcode) & 0xff) || /database (?:table )?is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(String(e?.message || e));
 const 잠깐쉬기 = ms => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { const 끝 = Date.now() + ms; while (Date.now() < 끝) { /* 기다린다 */ } } };
@@ -191,7 +193,7 @@ const 잠깐쉬기 = ms => { try { Atomics.wait(new Int32Array(new SharedArrayBu
  * fn(busyMs)을 돌리고, 잠김 오류면 총ms 안에서 짧게 쉬며 다시 돌린다. 잠김이 아닌 오류나 시간이 다 된 잠김은 그대로 던진다.
  * fn은 이번 시도의 busy_timeout(설정 busyMs와 마감까지 남은 시간 가운데 작은 값)을 받는다 — 마감 직전에 시작한 시도가 busyMs만큼 더 기다려
  * 총 대기가 총ms를 넘지 않게 한다(GA5). 쉬고 나서 마감이 지났으면 다시 돌리지 않고 마지막 잠김 오류를 던진다.
- * { 마감 }을 주면 총ms 대신 그 시각까지만 기다린다 — 계정임대잡기의 사전 조회와 쓰기 트랜잭션이 30초 하나를 나눠 쓴다(GA3).
+ * { 마감 }을 주면 총ms 대신 그 시각까지만 기다린다 — 계정임대잡기의 사전 조회와 쓰기 트랜잭션이 잡기ms 하나를 나눠 쓴다(GA3).
  * fn의 둘째 인자는 마감까지 남은 ms를 그때그때 내는 함수다 — 한 시도 안의 여러 문장(BEGIN · COMMIT)이 busy_timeout을 다시 깎는 데 쓴다(GA5).
  */
 function 잠김재시도(fn, { 마감: 준마감 = null } = {}) {
@@ -348,8 +350,8 @@ function 계정임대잡기(db파일, { 후보목록, 작업ID, 슬롯 = null, h
   const 적을상한 = 상한값(공유최대) ?? 1;
   const 내상한 = 적을상한 > 1 && 로컬호출 && !(() => { try { return 보류쓰기확인(db파일) === true; } catch { return false; } })() ? 1 : 적을상한;
   const 공유가능호출 = 공유 && 슬롯 == null && /^local-/.test(String(작업ID)) && host === os.hostname() && 공유최대 > 1;
-  // 사전 조회와 쓰기 트랜잭션은 잠김 대기 예산 하나(총ms)를 함께 쓴다 — 단계마다 새 30초를 열어 60초까지 기다리지 않는다(GA3).
-  const 잠금마감 = Date.now() + 잠김설정.총ms;
+  // 사전 조회와 쓰기 트랜잭션은 잠김 대기 예산 하나(잡기ms)를 함께 쓴다 — 단계마다 새로 열어 두 배로 기다리지 않는다(GA3).
+  const 잠금마감 = Date.now() + 잠김설정.잡기ms;
   const 앞행 = 임대행읽기(db파일, { 마감: 잠금마감 });
   const 이PC = host === os.hostname();
   const 내시작 = 준내시작 !== undefined ? 준내시작 : 내시작필요(앞행, host) || (이PC && pid === process.pid) ? 내프로세스시작시각() : null;
@@ -529,6 +531,8 @@ const 임대자식기록 = (db파일, 열쇠, leaseId, pids) => 임대바꾸기(
   return Number(db.prepare('UPDATE account_leases SET child_pids = ? WHERE account_key = ? AND lease_id = ?').run(목록.length ? JSON.stringify(목록) : null, 열쇠, leaseId).changes) === 1;
 });
 /** 살아 있다는 표시(다른 PC에서 볼 때만 쓴다). */
+// 다른 PC는 하루(다른호스트임대만료ms)를 재는 데만 쓴다. 1분마다 적으면 붐비는 디스크에서 한 번에 1초에서 3초씩 장부를 잠가, 회차 일곱이 열에 둘의 시간을 잠갔다(2026-12-25).
+const 임대심장간격ms = 10 * 60_000;
 const 임대심장 = (db파일, 열쇠, leaseId, 지금 = new Date()) => 임대바꾸기(db파일, db => Number(db.prepare('UPDATE account_leases SET heartbeat_at = ? WHERE account_key = ? AND lease_id = ?').run(지금.toISOString(), 열쇠, leaseId).changes) === 1);
 /**
  * 내 임대만 놓는다. 비정상 회수 이력(account_dirty)은 기본으로 지우지 않는다(GB4 · CB3) — 이력은 그 정리를 확인했을 때 이력지우기로만 지운다.
@@ -782,6 +786,6 @@ const 계정더러움표시 = 임대비정상표시;
 module.exports = {
   실제경로, 경로정규화, 고정별칭, 고정DB파일, 임대DB파일, 다른호스트임대만료ms, 원격격리ms, 기본설정폴더, 계정임대열쇠, 행열쇠, 후보점유조회, 자기부모교착, 계정열쇠, 프로세스살아있나, 프로세스시작시각조회, 시작시각ms, 내프로세스시작시각,
   임대행낡음, 임대행읽기, 계정임대잡기, 임대자식기록, 자식PID풀기, 남은사용가능계정있나, 임대유효확인, 임대슬롯기록, 임대심장, 계정임대풀기, 이력지우기, 임대비정상표시, 임대목록,
-  로컬작업ID, 임대종류, 임대격리표시, 격리열쇠읽기, 활성격리열쇠들, 보류격리폴더, 보류격리쓰기, 보류격리쓰기가능, 자식미확인사유, 자식미확인격리ms, 공유설정, 잠김재시도, 잠김오류인가, 잠김설정바꾸기,
+  로컬작업ID, 임대종류, 임대격리표시, 격리열쇠읽기, 활성격리열쇠들, 보류격리폴더, 보류격리쓰기, 보류격리쓰기가능, 자식미확인사유, 자식미확인격리ms, 공유설정, 잠김재시도, 잠김오류인가, 잠김설정바꾸기, 임대심장간격ms,
   임대표초기화, 임대조회, 계정빌리기, 임대하트비트, 임대반납, 계정더러움표시,
 };

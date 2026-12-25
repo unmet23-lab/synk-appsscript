@@ -89,4 +89,6 @@ function observers(win, get, form) {
     }
   };
 }
-module.exports={source,observers};
+// 돈을 내는 광고의 이름. 문의에는 남기지만 계정이 아니라서 계정별 집계에는 넣지 않는다.
+const ads=['ig-ad-pulse-reels','ig-ad-pulse-feed','ig-ad-pulse-story','yt-ad-pulse-shorts','ig-ad-book-reels','ig-ad-book-feed','ig-ad-book-story','yt-ad-book-shorts'];
+module.exports={source,observers,ads};

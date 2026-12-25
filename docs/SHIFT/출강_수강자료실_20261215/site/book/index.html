@@ -6,480 +6,257 @@
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
 <meta name="synk-visit-scope" content="excluded">
-<meta name="theme-color" content="#ffffff">
-<title>내 가게에 맞춘 무료 AI 독자 자료실</title>
+<meta name="theme-color" content="#F96859">
+<title>책 속 글 복사하는 곳 | 내 가게에 맞춘 무료 AI</title>
 <link rel="icon" href="../../../../../experiences/synk-home-v2/public/assets/v13/img/favicon.svg" type="image/svg+xml">
 <style>
 @font-face{font-family:"Inter Tight";src:url("../../../../../experiences/synk-home-v2/public/assets/v13/fonts/InterTight-Variable.woff2") format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"SUIT";src:url("../../../../../experiences/synk-home-v2/public/assets/v13/fonts/SUIT.woff2") format("woff2");font-weight:100 900;font-display:swap}
-/* 색 역할: 먹은 글과 단추, 흰색은 바탕, 선은 나눔, 홈은 고르는 줄, 벽돌색은 「내 가게 말로 바꿀 자리」, 옅은 붉은 판은 책과 똑같이 「요청문」이다 */
-:root{--ink:#0a0a0a;--paper:#fff;--line:rgba(10,10,10,.16);--body:#2b2b2b;--quiet:#5c5c5c;--groove:#ebebeb;--slot:#ae322a;--sheet:#f9efee;
---font:"Inter Tight","SUIT",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;--ease:cubic-bezier(.22,1,.36,1);--side:20px;--nav:56px}
+/* 색 역할: 산호는 책 표지와 같은 머리와 지금 누를 단추, 먹은 글, 회색 판은 휴대폰 메모장, 붉은 글자는 우리 가게 것으로 바꿀 곳 */
+:root{--ink:#0a0a0a;--paper:#fff;--coral:#F96859;--slot:#C2331F;--sheet:#EEEBE9;--line:rgba(10,10,10,.16);--quiet:#5a5a5a;--side:22px;--nav:58px;--font:"SUIT",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;--ease:cubic-bezier(.22,1,.36,1)}
 *{box-sizing:border-box;margin:0;padding:0}
-html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--nav) + 20px)}
-body{font-family:var(--font);font-size:16px;line-height:1.7;letter-spacing:-.012em;color:var(--body);background:var(--paper);-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word}
-a{color:inherit}
-img{display:block;max-width:100%;height:auto}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--nav) + 16px)}
+body{font-family:var(--font);font-size:17px;line-height:1.65;letter-spacing:-.035em;color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word}
+a{color:inherit;text-decoration:none}
 button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;cursor:pointer}
 ol,ul{list-style:none}
-h1,h2,h3,h4,strong{color:var(--ink)}
-:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.wrap{width:100%;max-width:1240px;margin:0 auto;padding:0 var(--side)}
-.skip{position:absolute;left:-999px;top:0;z-index:50;background:var(--ink);color:#fff;padding:12px 18px}
-.skip:focus{left:0}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}main:focus{outline:0}
+.skip{position:absolute;left:-999px;top:0;z-index:50;background:var(--ink);color:#fff;padding:12px 18px}.skip:focus{left:0}
 
-/* 첫 화면: 책 사진 위에 이름과 한 문장 */
-.hero{position:relative;background:#dcdbd8}
-.hero-top{position:relative;z-index:2;padding-top:22px}
-.hero-top img{width:auto;height:20px}
-.hero-text{position:relative;z-index:2;padding-top:34px}
-.hero-text .series{font-size:14px;font-weight:600;color:var(--ink)}
-.hero-text h1{margin-top:12px;font-size:clamp(31px,9.2vw,40px);line-height:1.2;letter-spacing:-.045em;font-weight:300}
-.hero-text h1 b{display:block;font-weight:800}
-.hero-text .lead{margin-top:16px;max-width:30em;font-size:16.5px;line-height:1.65;color:var(--ink)}
-/* 휴대폰: 사진은 아래에 붙고 위쪽 돌바닥이 글자리가 된다 */
-.hero{padding-bottom:64vw;overflow:hidden}
-.hero-photo{position:absolute;inset:auto 0 -35vw}
-.hero-photo img{width:100%}
+/* 머리: 책 표지와 같은 산호 면 */
+.top{background:var(--coral);padding:20px var(--side) 30px}
+.logo{display:inline-block;padding:4px 0}.logo img{display:block;height:19px;width:auto}
+.top .book{margin-top:30px;font-size:16.5px;line-height:1.4;font-weight:700}
+.top h1{margin-top:8px;font-size:clamp(38px,11.2vw,46px);line-height:1.16;font-weight:900;letter-spacing:-.065em}
+.top .lead{margin-top:16px;max-width:27em;font-size:17px;line-height:1.6;font-weight:600;text-wrap:pretty}
 
-/* 네 갈래: 고른 말은 굵기로 알린다 */
+/* 갈래 셋: 고른 말은 굵기로 알린다 */
 .nav{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}
-.nav ul{display:flex;height:var(--nav)}
+.nav ul{display:flex;height:var(--nav);padding:0 calc(var(--side) - 8px)}
 .nav li{flex:1 1 auto}
-.nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:0 4px;text-decoration:none;font-size:16.5px;font-weight:400;color:var(--ink);letter-spacing:-.03em;white-space:nowrap}
+.nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:0 8px;font-size:17.5px;font-weight:500;color:var(--quiet);white-space:nowrap}
 .nav a::after{content:attr(data-t);display:block;height:0;overflow:hidden;visibility:hidden;font-weight:800}
-.nav a[aria-current]{font-weight:800;color:var(--ink)}
+.nav a[aria-current]{font-weight:800;color:var(--ink);box-shadow:inset 0 -3px 0 var(--coral)}
 
-.part{padding:32px 0 72px}
+.part{padding:34px var(--side) 176px}  /* 밑의 빈 곳은 마지막 단추를 눌렀을 때 뜨는 알림이 그 단추를 덮지 않을 만큼이다 */
 .part + .part{border-top:1px solid var(--line)}
-.js .part{display:none;border-top:0}
-.js .part.on{display:block}
-.part-head{max-width:640px}
-.part-head h2{font-size:clamp(26px,7vw,32px);line-height:1.28;letter-spacing:-.04em;font-weight:800}
-.part-head p{margin-top:12px;font-size:16.5px}
+.js .part{display:none;border-top:0}.js .part.on{display:block}
+.part h2{font-size:28px;line-height:1.3;font-weight:800;letter-spacing:-.06em}
+.part .lead{margin-top:10px;max-width:34em;font-size:17px;line-height:1.65;font-weight:500;text-wrap:pretty}
 
-/* 요청문 목록 */
-.reqs{margin-top:24px}
-.reqs h3{padding:30px 0 10px;font-size:15px;font-weight:700;border-bottom:1px solid var(--ink)}
-.reqs h3:first-child{padding-top:0}
-.req{position:relative;border-bottom:1px solid var(--line)}
-.req summary{display:grid;grid-template-columns:70px minmax(0,1fr);padding:16px 0;cursor:pointer;list-style:none}
-.req summary::-webkit-details-marker{display:none}
-.req summary i{grid-row:span 2;font-style:normal;font-size:14px;line-height:25px;color:var(--ink);white-space:nowrap}
-.req summary i b{margin-right:1px;font-size:24px;line-height:25px;font-weight:300;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-.req summary strong{display:block;padding-right:70px;font-size:18px;line-height:1.4;font-weight:600;letter-spacing:-.03em}
-.req summary span{display:block;margin-top:4px;padding-right:70px;font-size:15px;line-height:1.55;color:var(--quiet)}
-.req [open] summary strong,.req [open] summary i b{font-weight:800}
-.quick{position:absolute;right:0;top:12px;min-width:58px;height:44px;padding:0 8px;border:1px solid var(--line);font-size:15.5px;font-weight:700;color:var(--ink)}
-.quick.done{font-weight:400;border-color:transparent;padding-right:0;text-align:right}
-.req-body{padding:0 0 26px}
-.req-body h4{display:none}
-.req-page{font-size:14.5px;color:var(--quiet)}
-.req-text{margin-top:10px;padding:20px 18px;background:var(--sheet);font:inherit;font-size:16px;line-height:1.8;color:var(--ink);white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
-.slot{color:var(--slot);font-weight:600}
-.acts{display:flex;gap:22px;align-items:center;margin-top:14px}
-.go{min-height:52px;padding:0 28px;background:var(--ink);color:#fff;font-size:16.5px;font-weight:700;transition:background .2s}
-.go:hover{background:#333}
-.open-ai{display:inline-flex;align-items:center;min-height:48px;font-weight:600;color:var(--ink);text-decoration:none}
-html:not(.js) .quick,html:not(.js) .acts{display:none}
+/* 휴대폰 메모장: 책 그림과 같은 모습 */
+.sheets{display:grid;gap:44px;margin-top:28px}
+.sheet h3{font-size:21px;line-height:1.4;font-weight:800;letter-spacing:-.05em}
+.sheet header p+p{margin-top:9px}.sheet header p{margin-top:2px;font-size:16.5px;line-height:1.6;font-weight:500;color:var(--quiet)}
+.memo{margin-top:14px;padding:11px 11px 11px;border-radius:24px;background:var(--sheet)}
+.memo span{display:block;padding-bottom:9px;text-align:center;font-size:14.5px;line-height:1.4;font-weight:700}
+.memo pre{padding:16px 18px 18px;border-radius:15px;background:#fff;font-family:var(--font);font-size:17px;line-height:1.85;font-weight:600;letter-spacing:-.045em;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
+.memo .pad{padding:15px 18px 17px;border-radius:15px;background:#fff}.memo .pad p{font-size:17px;line-height:1.6;font-weight:600;letter-spacing:-.045em;color:#767069}
+.memo .pad pre{margin:8px -9px 9px;padding:4px 9px 6px;border-radius:10px;background:#fbd3cc}.sheet .cap{margin:18px 3px -7px;font-size:15px;line-height:1.4;font-weight:600;color:var(--quiet)}
+.go{display:block;width:100%;min-height:58px;margin-top:12px;padding:0 18px;border-radius:18px;background:var(--coral);font-size:18px;font-weight:800;letter-spacing:-.045em;transition:background .2s}
+.go:hover{background:#ff7a6c}.go.done{background:var(--ink);color:#fff}
 
-/* 고르는 줄: 회색 홈 하나 위에서 흰 알약이 미끄러진다 */
-.pick{position:relative;display:none;width:100%;max-width:440px;margin-top:26px;padding:4px;border-radius:999px;background:var(--groove)}
-.js .pick{display:flex}
-.pick button{position:relative;z-index:1;flex:1 1 0;min-height:46px;border-radius:999px;font-size:16px;font-weight:500;color:var(--quiet);transition:color .2s}
-.pick button[aria-checked=true]{font-weight:800;color:var(--ink)}
-.pick i{position:absolute;z-index:0;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/3);border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.16),0 6px 14px rgba(0,0,0,.07);transform:translateX(calc(var(--at,0)*100%));transition:transform .42s var(--ease)}
+/* 부탁하는 말 한 줄 */
+.group{margin-top:36px}
+.group>h3{padding-bottom:11px;border-bottom:1.5px solid var(--ink);font-size:19px;line-height:1.4;font-weight:800;letter-spacing:-.05em}
+.group>.lead{margin:12px 0 14px}
+.req{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;align-items:center;padding:15px 0 16px;border-bottom:1px solid var(--line)}
+.req.here{background:var(--sheet);box-shadow:-14px 0 0 var(--sheet),14px 0 0 var(--sheet)}.fold,.req{scroll-margin-top:6px}
+.req small{display:block;font-size:14.5px;line-height:1.4;font-weight:700;color:var(--quiet)}
+.req .say{margin-top:3px;font-size:18px;line-height:1.5;font-weight:600;letter-spacing:-.05em;white-space:pre-line;text-wrap:pretty}
+.req .say b{font-weight:600;color:var(--slot)}
+.req em{display:block;margin-top:4px;font-style:normal;font-size:15px;line-height:1.5;font-weight:500;color:var(--quiet)}
+.quick{min-width:62px;height:46px;padding:0 12px;border:1px solid var(--ink);border-radius:13px;font-size:16.5px;font-weight:700;transition:background .2s,color .2s}
+.quick:hover{background:var(--sheet)}.quick.done{background:var(--ink);color:#fff;font-weight:600}
+html:not(.js) .quick,html:not(.js) .go{display:none}
 
-.js [data-ai]:not(.now),.js [data-phone]:not(.now){display:none}
-.who{padding-top:30px;font-size:22px;line-height:1.35;font-weight:800;letter-spacing:-.03em}
-.js .who{display:none}
+/* 이름을 누르면 그 자리에서 펼쳐진다. 하나를 열어도 다른 줄은 닫지 않아 보던 자리가 움직이지 않는다 */
+.fold{border-bottom:1px solid var(--line)}
+.fold summary{display:flex;justify-content:space-between;align-items:center;gap:14px;min-height:62px;padding:8px 0;font-size:19px;line-height:1.4;font-weight:700;letter-spacing:-.05em;cursor:pointer;list-style:none}
+.fold summary::-webkit-details-marker{display:none}
+.fold summary::after{content:"";flex:none;width:10px;height:10px;margin:-6px 6px 0 0;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .25s var(--ease)}
+.fold[open] summary{font-weight:900}.fold[open] summary::after{transform:translateY(5px) rotate(225deg)}
+.fold .tip{padding:0 0 14px;font-size:16px;line-height:1.55;color:var(--quiet);text-wrap:pretty}.fold .tip b{font-weight:600;color:var(--slot);white-space:nowrap}.nb{white-space:nowrap}
+.fold ul{padding-bottom:12px}.fold .req{border-bottom:0;border-top:1px solid var(--line)}
+.folds{display:grid;gap:44px;margin-top:30px}.folds h3{padding-bottom:10px;border-bottom:1.5px solid var(--ink);font-size:16.5px;line-height:1.4;font-weight:800;letter-spacing:-.045em}
 
-.steps{counter-reset:s}
-.steps li{position:relative;counter-increment:s;padding:16px 0 16px 38px;font-size:16.5px;line-height:1.7;border-bottom:1px solid var(--line)}
-.steps li:first-child{padding-top:4px}
-.steps li:last-child{border-bottom:0}
-.steps li::before{content:counter(s);position:absolute;left:0;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
-.steps.one li{padding-left:0}
-.steps.one li::before{content:none}
-.src{margin-top:12px;font-size:15px;color:var(--quiet)}
-.src a{color:var(--ink);font-weight:600;text-decoration:none}
-.src a::after{content:" ↗";font-weight:400}
-.src a + a{margin-left:14px}
+/* 가입과 설정: 누르는 순서 */
+.hows{margin-top:28px;border-top:1.5px solid var(--ink)}
+.how .lead{margin:2px 0 0}
+.how ol{counter-reset:n;display:grid;gap:8px;margin-top:14px}
+.how li{counter-increment:n;display:grid;grid-template-columns:32px minmax(0,1fr);align-items:baseline;padding:14px 18px 15px;border-radius:17px;background:var(--sheet);font-size:17.5px;line-height:1.5;font-weight:600;letter-spacing:-.045em}
+.how li .req{grid-column:2;margin-top:12px;padding:12px 12px 12px 16px;border:0;border-radius:14px;background:#fff}
+/* 설정 화면에 다 넣은 모습. 위의 메모장 그림과 같은 결이다 */
+.how li .shot{grid-column:2;display:grid;gap:8px;margin-top:14px;font-size:16.5px;line-height:1.5;letter-spacing:-.045em}
+.shot .t{text-align:center;font-size:14.5px;line-height:1.4;font-weight:700}
+.shot .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 12px 11px 16px;border-radius:14px;background:#fff;font-weight:700}
+.shot .sw svg{flex:none;width:48px;height:28px}
+.shot .n{margin:5px 2px 0;font-size:15px;line-height:1.4;font-weight:700}
+.shot .box{padding:13px 16px 14px;border-radius:14px;background:#fff}
+.shot .box b{display:block;margin-top:9px;font-weight:800}.shot .box .dim{color:#b5aea9}
+.how li::before{content:counter(n);font:600 21px/1 "Inter Tight";color:var(--slot);letter-spacing:0}
+.ic{display:inline-block;width:23px;height:23px;margin:0 5px 0 2px;vertical-align:-5px;fill:none}
+.src{display:inline-flex;align-items:center;min-height:48px;margin:6px 0 14px;font-size:16.5px;font-weight:700}.src::after{content:"↗";margin-left:6px;font-weight:500}
+.day{margin-top:22px;font-size:15.5px;line-height:1.6;color:var(--quiet)}
 
-.login{margin-top:30px}
-.steps h4{font-size:18px;line-height:1.4;font-weight:800;letter-spacing:-.03em}
-.steps h4 + p{margin-top:4px}
-.steps figure{margin-top:16px;max-width:360px}
-.steps figure img{width:100%;border:1px solid var(--line);border-radius:14px}
-.after{margin-top:30px;padding-top:18px;border-top:1px solid var(--ink);font-size:16.5px;font-weight:600;color:var(--ink)}
-
-.range{width:100%;margin-top:30px;border-collapse:collapse;table-layout:fixed;font-size:15px;line-height:1.55}
-.range caption{text-align:left;padding-bottom:10px;font-weight:700;color:var(--ink)}
-.range th,.range td{text-align:left;vertical-align:top;padding:13px 12px 13px 0;border-bottom:1px solid var(--line);font-weight:400}
-.range thead th{border-top:1px solid var(--ink);font-weight:700;color:var(--ink)}
-.range th:first-child{width:84px}
-.range tbody th{font-weight:600;color:var(--ink)}
-.js .range tr.now th,.js .range tr.now td{font-weight:700;color:var(--ink)}
-.duo{margin-top:34px}
-.duo > div + div{margin-top:44px}
-.duo h3,.topics h3{font-size:21px;line-height:1.4;font-weight:800;letter-spacing:-.035em}
-.duo h3 + p,.topics h3 + p{margin:8px 0 18px}
-.duo > div:first-child > div{margin-top:16px}
-.free{margin:0 0 16px;font-weight:600;color:var(--ink)}
-.try{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-
-.topics{margin-top:34px}
-.topic + .topic{margin-top:44px;padding-top:26px;border-top:1px solid var(--ink)}
-.topic .steps{margin-top:14px}
-
-.nb{white-space:nowrap}
-.foot{border-top:1px solid var(--line);padding:30px 0 96px;font-size:15px;line-height:1.7;color:var(--quiet)}
-.foot strong{display:block;margin-bottom:4px;font-size:16px}
-.foot p{max-width:46em}
-
-/* 복사한 뒤: 어디에 붙일지까지 한 줄로 잇는다 */
-.toast{position:fixed;z-index:40;left:50%;bottom:20px;width:min(calc(100vw - var(--side)*2),460px);display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:58px;padding:8px 8px 8px 22px;background:var(--ink);color:#fff;font-size:15.5px;line-height:1.45;opacity:0;visibility:hidden;transform:translate(-50%,14px);transition:opacity .25s,transform .35s var(--ease),visibility 0s .35s}
+/* 복사한 뒤 */
+.toast{position:fixed;z-index:40;left:50%;bottom:18px;width:min(calc(100vw - var(--side)*2),440px);display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px;padding:8px 8px 8px 22px;border-radius:20px;background:var(--ink);box-shadow:0 0 0 4px #fff;color:#fff;font-size:16.5px;line-height:1.45;font-weight:600;opacity:0;visibility:hidden;transform:translate(-50%,14px);transition:opacity .25s,transform .35s var(--ease),visibility 0s .35s}
 .toast.show{opacity:1;visibility:visible;transform:translate(-50%,0);transition:opacity .25s,transform .35s var(--ease)}
-.toast a{flex:none;display:grid;place-items:center;min-height:44px;padding:0 16px;background:#fff;color:var(--ink);font-weight:700;text-decoration:none}
+.toast a{flex:none;display:grid;place-items:center;min-height:44px;padding:0 16px;border-radius:13px;background:#fff;color:var(--ink);font-weight:800}
+.toast a[hidden]{display:none}.toast a:focus-visible{outline-color:#fff}
+.toast.long{flex-wrap:wrap;gap:12px;padding:15px 10px 10px}.toast.long span{flex:1 1 100%;padding:0 10px}.toast.long a{flex:1}
 
-@media (min-width:640px){
-  :root{--side:36px}
-  .nav ul{gap:36px}
-  .nav li{flex:0 0 auto}
-  .nav a{font-size:18px;padding:0}
+@media (max-width:350px){.nav a{font-size:16px;padding:0 4px}.req{column-gap:12px}}
+@media (min-width:640px) and (max-width:899px),(min-width:640px) and (max-height:519px){
+  :root{--side:44px}
+  .top{padding-top:28px;padding-bottom:40px}
+  .nav li{flex:0 0 auto}.nav ul{gap:20px}
+  .sheets{grid-template-columns:1fr 1fr;gap:28px;align-items:start}
 }
-@media (min-width:720px){
-  .hero{min-height:400px;padding-bottom:0}
-  .hero-text{padding-top:52px}
-  .hero-text .lead{max-width:20em}
-  .hero-photo{inset:0}
-  .hero-photo img{width:100%;height:100%;object-fit:cover;object-position:48% 50%}
+/* 넓은 화면: 왼쪽 산호 면은 제자리에 서고 오른쪽 글만 움직인다. 창이 낮으면 왼쪽 갈래가 잘리므로 쓰지 않는다 */
+@media (min-width:900px) and (min-height:520px){
+  html{scroll-padding-top:0}
+  body{display:grid;grid-template-columns:clamp(300px,29vw,420px) minmax(0,1fr);grid-template-rows:auto 1fr;height:100dvh;overflow:hidden}
+  .top{grid-column:1;grid-row:1;padding:36px 36px 0}.logo img{height:22px}
+  .top .book{margin-top:56px;font-size:18px}.top h1{font-size:clamp(42px,4.1vw,58px)}.top .lead{font-size:17.5px}
+  .nav{grid-column:1;grid-row:2;position:static;border:0;background:var(--coral);padding:36px 36px 40px}
+  .nav ul{display:block;height:auto;padding:0;border-top:1.5px solid var(--ink)}
+  .nav a{align-items:flex-start;height:62px;padding:0;border-bottom:1.5px solid var(--ink);font-size:20px;font-weight:500;color:var(--ink)}
+  .nav a[aria-current]{box-shadow:none;font-weight:900}
+  main{grid-column:2;grid-row:1/3;overflow:auto;overscroll-behavior:contain}
+  .part{max-width:900px;padding:60px 64px 190px}
+  .part h2{font-size:36px}.part .lead{font-size:18px}
+  .sheets{grid-template-columns:1fr 1fr;gap:36px;align-items:start}
+  .req .say{font-size:18.5px}.req{padding:17px 0 18px;scroll-margin-top:40px}.fold{scroll-margin-top:24px}
+  .how ol,.how .lead{max-width:640px}
+  .toast{left:auto;right:40px;bottom:32px;transform:translateY(14px)}.toast.show{transform:none}
 }
-@media (min-width:900px){
-  :root{--side:56px;--nav:68px}
-  body{font-size:17px}
-  .hero{min-height:456px}
-  .hero-top{padding-top:30px}
-  .hero-top img{height:23px}
-  .hero-text{padding-top:66px}
-  .hero-text .series{font-size:16px}
-  .hero-text h1{margin-top:16px;font-size:clamp(46px,4.4vw,60px);line-height:1.16}
-  .hero-text .lead{margin-top:22px;max-width:23.5em;font-size:18px}
-  .hero-photo img{object-position:50% 50%}
-  .part{padding:56px 0 120px}
-  .part-head h2{font-size:42px;line-height:1.24}
-  .part-head p{font-size:18px}
-  /* 목록과 내용을 나란히: 왼쪽에서 고르면 오른쪽에 전문이 선다 */
-  #copy .wrap{position:relative}
-  #copy .part-head{max-width:392px}
-  #copy .part-head h2{font-size:38px}
-  #copy .part-head p{font-size:17px}
-  .reqs{margin-top:34px;padding-right:calc(100% - 392px);min-height:860px}
-  .req{position:static}
-  .req summary{grid-template-columns:80px minmax(0,1fr);padding:14px 0}
-  .req summary strong,.req summary span{padding-right:0}
-  .req details:not([open]) summary strong{font-weight:500}
-  .req summary span{font-size:15.5px}
-  .quick{display:none}
-  .req-body{position:absolute;left:calc(var(--side) + 472px);right:var(--side);top:0;bottom:0;padding:0}
-  .req-in{position:sticky;top:calc(var(--nav) + 32px);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:24px}
-  .req-body h4{display:block;grid-column:1;grid-row:2;margin-bottom:6px;font-size:30px;line-height:1.3;font-weight:800;letter-spacing:-.04em}
-  .req-page{grid-column:1;grid-row:1;font-size:15.5px}
-  .req-text{grid-column:1/-1;grid-row:3;margin-top:22px;padding:30px 32px;font-size:17px;line-height:1.85}
-  .acts{grid-column:2;grid-row:1/3;margin:0;flex-direction:row-reverse}
-  html:not(.js) .reqs{padding-right:0}
-  html:not(.js) .req-body{position:static}
-  .login{margin-top:40px}
-  .login,.after{max-width:980px}
-  .login .steps li{display:grid;grid-template-columns:minmax(0,1fr) 312px;column-gap:80px;padding:24px 0 24px 46px}
-  .login .steps li::before{font-size:19px;line-height:1.5;top:24px}
-  .login .steps h4{font-size:21px}
-  .login .steps figure{margin:0}
-  .duo{display:grid;grid-template-columns:1fr 1fr;gap:80px;margin-top:56px}
-  .duo > div + div{margin-top:0}
-  .duo h3,.topics h3{font-size:25px}
-  .range{max-width:980px;margin-top:44px;font-size:16.5px}
-  .range th:first-child{width:150px}
-  .range th,.range td{padding:16px 28px 16px 0}
-  .topics{display:grid;grid-template-columns:1fr 1fr;gap:64px 80px;margin-top:52px}
-  .topic,.topic + .topic{margin:0;padding:24px 0 0;border-top:1px solid var(--ink)}
-  .foot{padding:40px 0 110px}
+/* 노트북처럼 조금 낮은 창: 갈래 셋이 다 보이게 틈을 줄인다 */
+@media (min-width:900px) and (min-height:520px) and (max-height:659px){
+  .top{padding-top:24px}.top .book{margin-top:20px}.top h1{font-size:clamp(38px,3.4vw,46px)}.top .lead{margin-top:12px;font-size:16.5px}
+  .nav{padding-top:20px;padding-bottom:14px}.nav a{height:52px;font-size:19px}
 }
-@media (min-width:900px) and (max-width:1099px){
-  .reqs{padding-right:calc(100% - 320px)}
-  .req-body{left:calc(var(--side) + 366px)}
-  .login .steps li{grid-template-columns:minmax(0,1fr) 300px;column-gap:56px}
-  #copy .part-head{max-width:320px}
-  #copy .part-head h2{font-size:31px}
-  .login .steps li{column-gap:48px}
-}
-@media (prefers-reduced-motion:reduce){*{transition-duration:.01ms !important}}
+/* 아주 넓은 화면: 책 차례와 업종을 나란히 두어 한 화면에서 고른다 */
+@media (min-width:1200px){.folds{grid-template-columns:1fr 1fr;gap:52px;align-items:start}#words{max-width:1080px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<a class="skip" href="#copy">본문 바로가기</a>
-<header class="hero">
-  <div class="wrap hero-top"><a href="https://synk.im/" aria-label="SYNK 홈"><img src="../../../../../experiences/synk-home-v2/public/assets/v13/img/synk-master-dark.svg" alt="SYNK" width="80" height="20"></a></div>
-  <div class="wrap hero-text">
-    <p class="series">SYNK SHIFT 실전 AI 시리즈 03</p>
-    <h1>내 가게에 맞춘 무료 AI <b>독자 자료실</b></h1>
-    <p class="lead">책에 실린 요청문을 복사하고 무료 AI 가입부터 휴대폰 설정까지 누르는 순서대로 따라 할 수 있습니다.</p>
-  </div>
-  <picture class="hero-photo"><source media="(min-width:720px)" srcset="./img/hero.webp"><img src="./img/hero-m.webp" width="1000" height="1949" alt="돌바닥 위에 놓인 책 『내 가게에 맞춘 무료 AI』와 우리 가게 한 장 열 줄이 실린 20쪽을 펼친 모습"></picture>
+<a class="skip" href="#main">본문 바로가기</a>
+<header class="top">
+  <a class="logo" href="https://synk.im/" aria-label="SYNK 홈"><img src="../../../../../experiences/synk-home-v2/public/assets/v13/img/synk-master-dark.svg" alt="SYNK" width="80" height="20"></a>
+  <p class="book">내 가게에 맞춘 무료 AI</p>
+  <h1>책 속 글<br>복사하는 곳</h1>
+  <p class="lead">책을 따라 할 때 붙여 넣는 글만 모은 곳입니다. 글마다 「복사」 단추가 있습니다.</p>
 </header>
-
-<nav class="nav" aria-label="자료 갈래"><div class="wrap"><ul>
-  <li><a href="#copy" data-t="요청문">요청문</a></li>
-  <li><a href="#login" data-t="가입">가입</a></li>
-  <li><a href="#save" data-t="저장과 예약">저장과 예약</a></li>
-  <li><a href="#phone" data-t="휴대폰">휴대폰</a></li>
-</ul></div></nav>
-
-<main>
-<section class="part" id="copy" aria-labelledby="h-copy"><div class="wrap">
-  <div class="part-head"><h2 id="h-copy">책 속 요청문 복사하기</h2><p>「우리 가게 한 장」⁠은 매번 가게 사정을 새로 넣지 않아도 되도록 가게의 사실과 말투를 한 장에 모아 둔 것입니다.</p></div>
-  <div class="reqs">
-    <h3>우리 가게 한 장 만들기</h3>
-    <article class="req" id="req-five"><details name="req"><summary><i><b>108</b>쪽</i><strong>우리 가게 한 장 다섯 줄</strong><span>가게 기본 정보를 적어 우리 가게 한 장을 다섯 줄로 처음 만듭니다.</span></summary>
-      <div class="req-body"><div class="req-in"><h4>우리 가게 한 장 다섯 줄</h4>
-<pre class="req-text">우리 가게 한 장
-1. 파는 것과 가격:
-2. 주 손님:
-3. 절대 안 되는 것(마감, 한도, 환불):
-4. 옆 가게와 다른 점:
-5. 내 말투:</pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="우리 가게 한 장 다섯 줄 복사">복사</button></article>
-    <article class="req" id="req-blank"><details name="req"><summary><i><b>15</b>쪽</i><strong>빈칸 문답</strong><span>질문에 하나씩 답하며 우리 가게 한 장의 빈칸을 채워 나갑니다.</span></summary>
-      <div class="req-body"><div class="req-in"><h4>빈칸 문답</h4>
-<pre class="req-text">아래는 우리 가게 한 장 양식이야. 이 양식의 빈칸을 채우는 데 필요한 질문을 한 번에 하나씩 해 줘. 내가 답하면 다음 질문으로 넘어가 줘.
-
-우리 가게 한 장
-1. 파는 것과 가격:
-2. 주 손님:
-3. 절대 안 되는 것(마감, 한도, 환불):
-4. 옆 가게와 다른 점:
-5. 내 말투:</pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="빈칸 문답 복사">복사</button></article>
-    <article class="req" id="req-tone"><details name="req"><summary><i><b>16</b>쪽</i><strong>내 말투 뽑기</strong><span>평소 손님에게 보냈던 글을 붙여 우리 가게 말투를 한 장에 보탭니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>내 말투 뽑기</h4>
-<pre class="req-text">아래는 내가 단골 손님들한테 실제로 보낸 카톡 답장 세 개야. 내 말투를 한 줄 규칙으로 뽑아 줘. 어미, 손님을 부르는 말, 내가 안 쓰는 표현을 넣어 줘.
-
-1. <span class="slot">(손님에게 보낸 답장)</span>
-2. <span class="slot">(손님에게 보낸 답장)</span>
-3. <span class="slot">(손님에게 보낸 답장)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="내 말투 뽑기 복사">복사</button></article>
-    <article class="req" id="req-ten"><details name="req"><summary><i><b>109</b>쪽</i><strong>우리 가게 한 장 열 줄</strong><span>자세한 운영 기준까지 담아 우리 가게 한 장을 열 줄로 정리합니다.</span></summary>
-      <div class="req-body"><div class="req-in"><h4>우리 가게 한 장 열 줄</h4>
-<pre class="req-text">우리 가게 한 장
-1. 파는 것과 가격:
-2. 주 손님:
-3. 절대 안 되는 것:
-4. 옆 가게와 다른 점과 한 줄 소개:
-5. 내 말투:
-6. 매일 하는 일과 하루 한도:
-7. 마감과 수령과 취소:
-8. 예외 조건:
-9. 답의 모양:
-10. 확인한 자료와 날짜:</pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="우리 가게 한 장 열 줄 복사">복사</button></article>
-    <article class="req" id="req-check"><details name="req"><summary><i><b>23</b>쪽</i><strong>한 장 점검</strong><span>다 적은 글을 넣어 앞뒤가 다른 숫자, 과장된 말, 빠진 조건을 찾습니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>한 장 점검</h4>
-<pre class="req-text">아래는 우리 가게 한 장이야. 고쳐 쓰지 말고 점검만 해 줘. 서로 다르게 적힌 숫자, 과장되거나 보장하는 표현, 손님이 물어볼 만한데 비어 있는 조건을 찾아서 몇 번째 줄인지와 함께 짧게 적어 줘.
-
-<span class="slot">(우리 가게 한 장)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="한 장 점검 복사">복사</button></article>
-    <h3>초안과 답장 뽑기</h3>
-    <article class="req" id="req-three"><details name="req"><summary><i><b>35</b>쪽</i><strong>세 칸 요청문</strong><span>우리 가게 한 장에 맞춰 답장, 홍보, 견적 초안을 세 칸으로 요청합니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>세 칸 요청문</h4>
-<pre class="req-text"><span class="slot">(어디에 올리거나 보낼 무슨 글인지)</span> 써 줘. <span class="slot">(누구에게 왜 쓰는지)</span> 하려는 거야. 오늘은 <span class="slot">(한 장에 없는 오늘의 시각, 수량, 사실 한 줄)</span>. <span class="slot">(몇 문장 안으로 쓸지, 첫 문장에 무엇을 넣을지)</span> 모양으로 써 줘. 정해지지 않은 것은 지어내지 말고 빼 줘.</pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="세 칸 요청문 복사">복사</button></article>
-    <article class="req" id="req-late"><details name="req"><summary><i><b>43</b>쪽</i><strong>마감 뒤 문의 답장</strong><span>영업이나 주문이 끝난 뒤 온 문의를 넣어 안내 답장을 적습니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>마감 뒤 문의 답장</h4>
-<pre class="req-text">아래 손님 문자에 보낼 답장을 써 줘. 지금은 <span class="slot">(현재 시각이나 마감 상황)</span>이야. 마감 뒤에 문의한 손님이 기분 상하지 않고 다음에 다시 주문하게 하려는 거야. 카톡에 바로 붙일 세 문장 안으로 써 줘. 정해지지 않은 것은 지어내지 말고 확인 뒤 안내로 적어 줘.
-
-<span class="slot">(이름과 연락처를 지운 손님 문자 원문)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="마감 뒤 문의 답장 복사">복사</button></article>
-    <article class="req" id="req-refuse"><details name="req"><summary><i><b>44</b>쪽</i><strong>거절 답장</strong><span>들어주기 어려운 손님 요청을 넣고 정중하게 거절할 때 씁니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>거절 답장</h4>
-<pre class="req-text">아래 손님 문자에 보낼 거절 답장을 써 줘. 우리 가게 한 장의 안 되는 기준을 분명히 알리면서도 손님이 서운하지 않게 안내하려는 거야. 카톡에 바로 붙일 세 문장 안으로 써 줘. 정해지지 않은 것은 지어내지 말고 확인 뒤 안내로 적어 줘.
-
-<span class="slot">(이름과 연락처를 지운 손님 문자 원문)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="거절 답장 복사">복사</button></article>
-    <article class="req" id="req-review"><details name="req"><summary><i><b>44</b>쪽</i><strong>불만 리뷰 답글</strong><span>불만 후기를 붙여 감정에 치우치지 않는 차분한 답글을 준비합니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>불만 리뷰 답글</h4>
-<pre class="req-text">온라인 리뷰 창에 이런 글이 올라왔어. 불만을 남긴 손님과 이 글을 함께 볼 다른 손님에게 변명 없이 사과하고 우리 가게가 지키는 기준을 차분하게 알리려는 거야. 리뷰 창에 바로 붙일 세 문장 안으로 사장님 답글을 써 줘. 정해지지 않은 까닭이나 보상, 약속은 지어내지 마.
-
-<span class="slot">(손님이 남긴 리뷰 원문)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="불만 리뷰 답글 복사">복사</button></article>
-    <h3>숫자 맞추고 다시 부르기</h3>
-    <article class="req" id="req-quote"><details name="req"><summary><i><b>58</b>쪽</i><strong>견적 답장 대조</strong><span>손님 요청, 내 답장 초안, 우리 가게 한 장 셋을 맞대어 봅니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>견적 답장 대조</h4>
-<pre class="req-text">아래는 손님이 보낸 요청이랑, 내가 보내려고 쓴 답이야. 우리 가게 한 장과 셋을 나란히 놓고 <span class="slot">(수량, 금액, 받는 시각, 받는 방법, 빠진 조건)</span>을 표로 대조해 줘. 서로 다른 칸에는 다름이라고 적고, 어디에도 없는 것은 모름이라고 적어 줘. 답은 고쳐 쓰지 마.
-
-손님 요청
-<span class="slot">(이름과 연락처를 지운 손님 요청 원문)</span>
-
-내가 쓴 답
-<span class="slot">(내가 보내려고 미리 적어 둔 답장 초안)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="견적 답장 대조 복사">복사</button></article>
-    <article class="req" id="req-order"><details name="req"><summary><i><b>58</b>쪽</i><strong>주문 메모를 표로</strong><span>흩어진 주문 메모를 모아 넣어 한눈에 보기 좋은 표로 바꿉니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>주문 메모를 표로</h4>
-<pre class="req-text">아래는 <span class="slot">(이번 주 또는 오늘)</span> 주문 메모야. <span class="slot">(요일, 손님, 수량, 금액, 입금)</span> 칸으로 표를 만들고, 맨 아래에 수량 합계와 금액 합계, 아직 입금 안 된 금액을 적어 줘. <span class="slot">(품목과 단가: 도시락은 한 개 9,000원)</span>이야. 메모에 없는 것은 빈칸으로 두고 짐작하지 마.
-
-<span class="slot">(실명과 연락처를 뺀 주문 메모 원문)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="주문 메모를 표로 복사">복사</button></article>
-    <article class="req" id="req-verify"><details name="req"><summary><i><b>65</b>쪽</i><strong>보내기 전 확인 순서</strong><span>요청문이 아니라 보내기 전에 눈으로 보는 확인 순서 세 줄입니다.</span></summary>
-      <div class="req-body"><div class="req-in"><h4>보내기 전 확인 순서</h4>
-<pre class="req-text">보내기 전 확인 순서 세 줄
-1. 숫자와 날짜를 원자료와 맞춘다. 손님 문자와 예약 메모, 달력을 보고 개수와 금액은 계산기로 세고 요일과 공휴일을 확인한다.
-2. 약속과 사실을 한 장과 맞춘다. 한 장에 없는 할인, 배달, 서비스 약속과 없는 후기나 수식어, 답 끝에 딸려 온 안내 문구를 지운다.
-3. 말투를 소리 내어 읽는다. 입으로 한 번 읽어 보고 남의 가게 같은 상투어와 평소 쓰지 않는 이모지를 내 말투로 고친다.</pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="보내기 전 확인 순서 복사">복사</button></article>
-    <article class="req" id="req-morning"><details name="req"><summary><i><b>69</b>쪽</i><strong>아침 예약 정리</strong><span>접수된 예약 메모를 붙여 넣어 받는 시각 순서로 정리합니다.</span></summary>
-      <div class="req-body"><div class="req-in"><p class="req-page">붉은 괄호를 내 가게 말로 바꿉니다.</p><h4>아침 예약 정리</h4>
-<pre class="req-text">오늘 아침 예약 메모를 붙일게. <span class="slot">(11시)</span>에 바로 내줄 수 있게 받는 시각 순서로 정리하고, 합계 개수와 <span class="slot">(30개)</span>까지 남은 개수를 적어 줘. 받는 시각을 안 적은 주문도 합계 개수에 꼭 넣어 줘. 메모에 없는 것은 짐작하지 말고 확인할 것으로 따로 적어 줘.
-
-<span class="slot">(오늘 아침 예약 메모)</span></pre>
-        <div class="acts"><button class="go" type="button" data-copy="복사하기">복사하기</button><a class="open-ai" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div></div></div></details>
-      <button class="quick" type="button" data-copy="복사" aria-label="아침 예약 정리 복사">복사</button></article>
-  </div>
-</div></section>
-
-<section class="part" id="login" aria-labelledby="h-login"><div class="wrap">
-  <div class="part-head"><h2 id="h-login">무료 AI에 가입하고 로그인하기</h2><p>ChatGPT, Gemini, Claude 셋 가운데 이미 계정이 있는 하나만 골라 시작합니다. 세 곳에 모두 가입하지 않아도 책의 실습을 그대로 따라 할 수 있습니다.</p></div>
-  <div class="pick" data-pick="ai" role="radiogroup" aria-label="쓰는 무료 AI"><i></i><button type="button" role="radio" value="chatgpt" aria-checked="false">ChatGPT</button><button type="button" role="radio" value="gemini" aria-checked="false">Gemini</button><button type="button" role="radio" value="claude" aria-checked="false">Claude</button></div>
-  <div data-ai="chatgpt"><h3 class="who">ChatGPT</h3><div class="login"><ol class="steps"><li><div><h4>앱 받기</h4><p>아이폰은 App Store에서 개발자 OpenAI OpCo, LLC를, 안드로이드는 Google Play에서 게시자 OpenAI를 보고 ChatGPT 앱을 받습니다. 이름과 그림이 비슷한 다른 앱이 있으니 개발자 이름을 확인합니다. 앱 없이 휴대폰 인터넷 창에서 chatgpt.com을 열어도 됩니다.</p></div></li><li><div><h4>로그인 누르기</h4><p>첫 화면 오른쪽 위 「로그인」⁠을 누르면 가입과 로그인이 함께 있는 「로그인 또는 회원가입」 화면이 뜹니다.</p></div><figure><img src="./img/login-a1.webp" width="585" height="160" loading="lazy" alt="ChatGPT 첫 화면. 오른쪽 위에 「로그인」이 있다"></figure></li><li><div><h4>계정 고르기</h4><p>「Google 계정으로 계속하기」, 「Apple 계정으로 계속하기」, 「휴대 전화 번호로 계속하기」 가운데 하나를 누르거나 이메일 주소를 적고 「계속」⁠을 누릅니다. 화면에 따라 단추 글자가 조금 다를 수 있습니다.</p></div><figure><img src="./img/login-a2.webp" width="585" height="650" loading="lazy" alt="ChatGPT의 「로그인 또는 회원가입」 화면"></figure></li><li><div><h4>다음에 들어갈 때</h4><p>다음에 로그인할 때도 처음 가입한 방식을 그대로 고릅니다. 다른 방식으로 들어가면 전에 하던 대화가 보이지 않을 수 있습니다.</p></div></li><li><div><h4>로그인하지 않으면</h4><p>로그인하지 않아도 대화창은 열리지만 대화가 남지 않습니다. 이미지 생성과 파일 올리기도 로그인해야 쓸 수 있습니다.</p></div></li></ol><p class="src"><a href="https://help.openai.com/en/articles/7426629-why-cant-i-log-in-to-chatgpt" target="_blank" rel="noopener noreferrer">로그인이 안 될 때 공식 안내</a></p></div></div>
-  <div data-ai="gemini"><h3 class="who">Gemini</h3><div class="login"><ol class="steps"><li><div><h4>앱 받기</h4><p>Google Gemini 앱을 받거나 휴대폰 인터넷 창에서 gemini.google.com을 엽니다. 안드로이드 휴대폰에서 앱을 쓰려면 안드로이드 9 이상이어야 합니다.</p></div></li><li><div><h4>로그인하기</h4><p>오른쪽 위 「로그인」⁠을 누르고 휴대폰에서 쓰던 구글 계정으로 들어갑니다. 만 13세 이상부터 쓸 수 있고, 사진과 파일을 올리려면 로그인해야 합니다.</p></div><figure><img src="./img/login-b1.webp" width="585" height="150" loading="lazy" alt="Gemini 첫 화면. 오른쪽 위에 「로그인」이 있다"></figure></li></ol><p class="src"><a href="https://support.google.com/gemini/answer/13278668?hl=ko" target="_blank" rel="noopener noreferrer">Gemini 로그인 공식 안내</a></p></div></div>
-  <div data-ai="claude"><h3 class="who">Claude</h3><div class="login"><ol class="steps"><li><div><h4>앱 받기</h4><p>개발자가 Anthropic인지 보고 Claude by Anthropic 앱을 받거나 휴대폰 인터넷 창에서 claude.ai를 엽니다. 만 18세 이상부터 쓸 수 있습니다.</p></div></li><li><div><h4>계정 고르기</h4><p>구글 계정은 「Google로 계속하기」⁠를 누르고, 이메일은 주소를 적은 뒤 「이메일로 계속하기」⁠를 누릅니다. 「Apple로 계속하기」⁠는 인터넷 창과 아이폰 앱에만 있습니다.</p></div><figure><img src="./img/login-c1.webp" width="585" height="560" loading="lazy" alt="Claude 로그인 화면. 가입도 여기서 한다"></figure></li><li><div><h4>이메일로 들어갈 때</h4><p>이메일로 들어갈 때는 메일로 온 링크를 누릅니다. 메일을 다른 기기에서 열면 숫자 코드가 나오는데, 그 코드를 처음 화면에 적습니다.</p></div></li><li><div><h4>휴대폰 번호 확인하기</h4><p>처음 가입할 때 휴대폰 번호를 적으면 여섯 자리 확인 번호가 문자로 옵니다. 그 번호를 적고 「코드 확인」⁠을 누릅니다.</p></div></li></ol><p class="src"><a href="https://support.claude.com/ko/articles/13189465" target="_blank" rel="noopener noreferrer">Claude 로그인 공식 안내</a></p></div></div>
-
-  <p class="after">세 곳 모두 유료 안내가 떠도 결제하지 않고 닫으면 됩니다. 책의 실습은 무료 판으로 합니다.</p>
-</div></section>
-
-<section class="part" id="save" aria-labelledby="h-save"><div class="wrap">
-  <div class="part-head"><h2 id="h-save">우리 가게 한 장 저장과 예약</h2><p>우리 가게 한 장을 미리 저장해 두면 새 대화를 열 때마다 다시 붙여 넣지 않아도 됩니다. 쓰고 있는 곳에 맞추어 한 번만 넣어 둡니다.</p></div>
-  <table class="range"><caption>2026년 12월 22일에 확인한 무료 범위</caption>
-    <thead><tr><th scope="col">무료 AI</th><th scope="col">한 장 저장</th><th scope="col">예약</th></tr></thead>
-    <tbody>
-      <tr data-row="chatgpt"><th scope="row">ChatGPT</th><td>쓸 수 있음. 프로젝트마다 파일 다섯 개까지</td><td>세 개까지 하루 한 번. 오전, 오후, 밤 시간대로만</td></tr>
-      <tr data-row="gemini"><th scope="row">Gemini</th><td>쓸 수 있음. 최대 18개월 보관</td><td>열 개까지. 아직 열리지 않은 계정도 있음</td></tr>
-      <tr data-row="claude"><th scope="row">Claude</th><td>쓸 수 있음. 프로젝트 다섯 개까지</td><td>무료에는 없음</td></tr>
-    </tbody></table>
-  <div class="pick" data-pick="ai" role="radiogroup" aria-label="쓰는 무료 AI"><i></i><button type="button" role="radio" value="chatgpt" aria-checked="false">ChatGPT</button><button type="button" role="radio" value="gemini" aria-checked="false">Gemini</button><button type="button" role="radio" value="claude" aria-checked="false">Claude</button></div>
-  <div class="duo">
-    <div><h3>한 장 저장하기</h3>
-      <div data-ai="chatgpt"><h4 class="who">ChatGPT</h4><ol class="steps"><li>무료 계정에서 쓸 수 있고, 프로젝트마다 파일을 다섯 개까지 넣을 수 있습니다. 앱에 원 네 개 모양 아이콘이 보이면 눌러 「프로젝트」⁠를 고르고, 예전 화면이면 왼쪽 메뉴에서 「프로젝트」⁠를 엽니다.</li><li>더하기⁠(+)⁠를 누르고 이름을 적은 뒤 「프로젝트 만들기」⁠를 누릅니다.</li><li>만든 프로젝트를 열고 오른쪽 위 점 세 개에서 「프로젝트 설정」⁠을 누른 뒤 「지침」 칸에 우리 가게 한 장을 붙여 넣습니다.</li><li>저장한 뒤에는 그 프로젝트 안에서 새 대화를 열어야 우리 가게 한 장이 들어갑니다.</li></ol><p class="src"><a href="https://help.openai.com/ko-kr/articles/10169521-projects-in-chatgpt" target="_blank" rel="noopener noreferrer">ChatGPT 프로젝트 공식 안내</a></p></div>
-      <div data-ai="gemini"><h4 class="who">Gemini</h4><ol class="steps"><li>무료 계정에서 쓸 수 있습니다. 앱 왼쪽 메뉴, 프로필 사진이나 이름 첫 글자, 「개인 인텔리전스」, 「Gemini 요청 사항」 순서로 누릅니다.</li><li>「추가 +」⁠를 누르고 우리 가게 한 장을 붙여 넣은 뒤 「제출」⁠을 누릅니다.</li><li>저장한 한 장은 모든 대화에 들어가고 최대 18개월 동안 보관됩니다. 내용을 고칠 때는 같은 자리에서 「더보기」, 「수정」⁠을 차례로 누릅니다.</li></ol><p class="src"><a href="https://support.google.com/gemini/answer/16598625?hl=ko" target="_blank" rel="noopener noreferrer">Gemini 요청 사항 공식 안내</a></p></div>
-      <div data-ai="claude"><h4 class="who">Claude</h4><ol class="steps"><li>무료 계정에서 프로젝트를 다섯 개까지 만들 수 있고, 인터넷 창 claude.ai 화면을 기준으로 합니다. 휴대폰 앱에서도 되는지는 공식 도움말에 나와 있지 않습니다.</li><li>왼쪽 메뉴 「프로젝트」⁠를 누르고 오른쪽 위 「+ 새 프로젝트」⁠를 누른 뒤 이름을 적습니다.</li><li>프로젝트 안에서 「프로젝트 지침 설정」⁠을 누르고 우리 가게 한 장을 붙여 넣은 뒤 「지침 저장」⁠을 누릅니다.</li></ol><p class="src"><a href="https://support.claude.com/ko/articles/9519177" target="_blank" rel="noopener noreferrer">Claude 프로젝트 공식 안내</a></p></div>
-
-      <p class="try">한 장을 붙이지 않은 새 대화를 열고 「우리 가게 주문 마감이 몇 시야?」⁠처럼 한 장에 적은 내용을 보냅니다. 답에 그 내용이 나오는지 확인합니다.</p></div>
-    <div><h3>예약 걸기</h3><p>책의 실습을 하는 처음 7일 동안은 예약을 걸지 않고 매일 직접 요청문을 보냅니다. 7일 동안 써 본 뒤에 매일 반복할 일만 골라 예약을 겁니다.</p>
-      <div data-ai="chatgpt"><h4 class="who">ChatGPT</h4><p class="free">무료에서는 켜 둔 예약 세 개까지 하루 한 번 걸 수 있습니다. 정확한 시각은 유료 기능이라 오전, 오후, 밤 같은 시간대로만 실행됩니다.</p><ol class="steps"><li>대화창에 매일 오전에 해 달라고 적어 예약을 걸거나, 인터넷 창 왼쪽 메뉴 「예약됨」⁠에서 「새 작업」⁠을 누릅니다.</li><li>걸어 둔 예약을 고치거나 지우는 자리는 「예약됨」⁠입니다. 프로젝트에 올린 파일은 예약에서 쓸 수 없습니다.</li></ol><p class="src"><a href="https://help.openai.com/ko-kr/articles/10291617-scheduled-tasks-in-chatgpt" target="_blank" rel="noopener noreferrer">ChatGPT 예약 공식 안내</a></p></div>
-      <div data-ai="gemini"><h4 class="who">Gemini</h4><p class="free">켜 둔 예약 열 개까지 걸 수 있고, 개인 계정에 차례로 열리는 중이라 아직 없는 계정도 있습니다. 유료 요금제가 아니면 답을 정한 시각보다 몇 시간 먼저 만들어 둘 수 있습니다.</p><ol class="steps"><li>예약을 쓰려면 기록이 켜져 있어야 합니다. 대화창에 원하는 때와 할 일을 적고 「제출」⁠을 누릅니다.</li><li>걸어 둔 예약은 메뉴의 「예약됨」⁠에서 봅니다. 앱에서는 예약을 길게 눌러 「일시중지」, 「수정」, 「삭제」⁠를 할 수 있습니다.</li></ol><p class="src"><a href="https://support.google.com/gemini/answer/16316416?hl=ko" target="_blank" rel="noopener noreferrer">Gemini 예약 공식 안내</a></p></div>
-      <div data-ai="claude"><h4 class="who">Claude</h4><p class="free">무료 계정에는 예약 기능이 없고 유료부터 쓸 수 있습니다.</p><p class="src"><a href="https://claude.com/pricing" target="_blank" rel="noopener noreferrer">Claude 요금 공식 안내</a></p></div>
-</div>
-  </div>
-</div></section>
-
-<section class="part" id="phone" aria-labelledby="h-phone"><div class="wrap">
-  <div class="part-head"><h2 id="h-phone">긴 글을 짧은 말로 불러내기</h2><p>자주 쓰는 긴 글을 「<span class="nb">/가게</span>」⁠나 「<span class="nb">/아침예약</span>」 같은 짧은 말로 등록해 두고 불러냅니다. 평소 글을 적다가 가게라는 말만 쳤는데 긴 글로 바뀌는 일을 막으려고 앞에 빗금을 붙입니다.</p></div>
-  <div class="pick" data-pick="phone" role="radiogroup" aria-label="쓰는 휴대폰"><i></i><button type="button" role="radio" value="iphone" aria-checked="false">아이폰</button><button type="button" role="radio" value="galaxy" aria-checked="false">갤럭시</button><button type="button" role="radio" value="gboard" aria-checked="false">구글 자판</button></div>
-  <div class="topics">
-    <div class="topic"><h3>단축 문구 등록하기</h3><div data-phone="iphone"><h4 class="who">아이폰</h4><ol class="steps"><li>「설정」, 「일반」, 「키보드」, 「텍스트 대치」, 더하기⁠(+) 순서로 누릅니다.</li><li>「문구」 칸에 긴 글을 붙여 넣고 「단축키」 칸에 <span class="nb">/가게를</span> 적습니다. 글자 수 한도와 줄바꿈이 그대로 남는지는 공식 안내에 나와 있지 않습니다.</li></ol><p class="src"><a href="https://support.apple.com/ko-kr/guide/iphone/iph6d01d862/ios" target="_blank" rel="noopener noreferrer">텍스트 대치 공식 안내</a></p></div><div data-phone="galaxy"><h4 class="who">갤럭시</h4><ol class="steps"><li>삼성 키보드 기준입니다. 「설정」, 「일반」, 「삼성 키보드 설정」, 「단축어」⁠를 차례로 누르고 오른쪽 위 더하기⁠(+)⁠를 누릅니다. 기종에 따라 메뉴 자리가 다르니 「설정」 맨 위 검색에서 「단축어」⁠를 찾아 들어가도 됩니다.</li><li>단축어 칸에 <span class="nb">/가게를</span> 적고 전체 문구 칸에 긴 글을 넣은 뒤 「추가」⁠를 누릅니다.</li><li>자판에 <span class="nb">/가게를</span> 치면 자판 위 추천 줄에 전체 문구가 뜨고, 그것을 누르면 글이 들어갑니다. 이 순서는 삼성 멤버스 커뮤니티 안내로 확인했습니다.</li></ol></div><div data-phone="gboard"><h4 class="who">구글 자판</h4><ol class="steps one"><li>구글 자판인 Gboard는 단축 문구 순서를 공식 안내에서 확인하지 못했습니다. 대신 아래의 클립보드 고정을 씁니다.</li></ol></div><p class="try" data-phone="iphone galaxy">등록한 뒤에는 메모장에 <span class="nb">/가게를</span> 쳐서 열 줄이 줄바꿈까지 그대로 나오는지 봅니다. 뒤가 잘리거나 한 줄로 붙으면 클립보드 고정이나 메모 앱을 씁니다.</p></div>
-    <div class="topic"><h3>복사한 글 고정해 두기</h3><div data-phone="iphone"><h4 class="who">아이폰</h4><ol class="steps one"><li>자판에 복사 목록을 고정하는 기능은 애플 안내에서 찾지 못했습니다. 메모 앱에 우리 가게 한 장을 두고 거기서 복사해 씁니다.</li></ol></div><div data-phone="galaxy"><h4 class="who">갤럭시</h4><ol class="steps one"><li>삼성 키보드에서 자판 위 클립보드를 열고 저장할 글을 길게 눌러 고정합니다. 고정 단추 이름은 기종마다 다릅니다.</li></ol></div><div data-phone="gboard"><h4 class="who">구글 자판</h4><ol class="steps"><li>구글 자판 위 클립보드를 누르고 저장할 글을 길게 누른 뒤 「고정」⁠을 누릅니다.</li><li>고정하지 않은 글은 시간이 지나면 지워지고, 고정한 글은 남습니다.</li></ol><p class="src"><a href="https://support.google.com/gboard/answer/10742542?hl=ko" target="_blank" rel="noopener noreferrer">클립보드 공식 안내</a></p></div></div>
-    <div class="topic"><h3>말로 적기</h3><div data-phone="iphone"><h4 class="who">아이폰</h4><ol class="steps"><li>「설정」, 「일반」, 「키보드」⁠에서 「받아쓰기 활성화」⁠를 켭니다.</li><li>글 칸을 누른 뒤 자판의 마이크 모양을 눌러 말합니다. 줄을 바꿀 때는 「새로운 줄」⁠이라고 말하고, 숫자와 가격은 눈으로 다시 봅니다.</li></ol><p class="src"><a href="https://support.apple.com/ko-kr/guide/iphone/iph2c0651d2/ios" target="_blank" rel="noopener noreferrer">받아쓰기 공식 안내</a></p></div><div data-phone="galaxy"><h4 class="who">갤럭시</h4><ol class="steps one"><li>자판의 마이크 모양을 누르고 말합니다. 숫자와 가격은 눈으로 다시 봅니다.</li></ol></div><div data-phone="gboard"><h4 class="who">구글 자판</h4><ol class="steps one"><li>자판 위 마이크를 누르고 「지금 말하기」⁠가 보이면 말합니다. 숫자와 가격은 눈으로 다시 봅니다.</li></ol><p class="src"><a href="https://support.google.com/gboard/answer/2781851?hl=ko" target="_blank" rel="noopener noreferrer">음성 입력 공식 안내</a></p></div></div>
-    <div class="topic" data-phone="iphone galaxy"><h3>매일 같은 시각에 알림 받기</h3><div data-phone="iphone"><h4 class="who">아이폰</h4><ol class="steps"><li>「시계」 앱에서 「알람」⁠과 더하기를 차례로 누르고 시간을 맞춥니다.</li><li>「반복」⁠에서 요일을 고르고 「레이블」⁠에 「ChatGPT 열고 <span class="nb">/아침예약</span> 치기」⁠처럼 할 일을 적습니다.</li></ol><p class="src"><a href="https://support.apple.com/ko-kr/guide/iphone/iph2909d3a74/ios" target="_blank" rel="noopener noreferrer">알람 공식 안내</a></p></div><div data-phone="galaxy"><h4 class="who">갤럭시</h4><ol class="steps one"><li>「시계」 앱 알람에서 알림을 울릴 요일과 이름을 정합니다.</li></ol></div></div>
-    <div class="topic"><h3>사진 올리기</h3><ol class="steps"><li>로그인한 뒤 글 칸 옆 더하기나 「파일 추가」⁠를 눌러 「카메라」⁠나 「사진」⁠을 고릅니다. 단추 이름은 Gemini 화면 기준입니다.</li><li>사진을 찍을 때 이름, 전화번호, 계좌 번호는 가리고 찍습니다.</li></ol></div>
-
-  </div>
-</div></section>
+<nav class="nav" aria-label="자료 갈래"><ul>
+  <li><a href="#blank" data-t="가게 정보">가게 정보</a></li>
+  <li><a href="#words" data-t="부탁하는 말">부탁하는 말</a></li>
+  <li><a href="#screen" data-t="ChatGPT 설정">ChatGPT 설정</a></li>
+</ul></nav>
+<main id="main" tabindex="-1">
+<section class="part" id="blank"><h2>메모장에 쓸 가게 정보</h2><p class="lead">밑의 빨간 단추를 눌러 복사하고, 휴대폰 메모장을 열어 붙입니다. 줄마다 옆에 우리 가게 내용을 적습니다.</p><div class="sheets"><article class="sheet"><header><h3>첫날 적는 가게 정보</h3><p>첫날 메모장에 붙이고 여섯 줄을 채웁니다. 맨 끝 줄은 그대로 둡니다.</p></header><div class="memo"><span>메모장</span><pre class="say">우리 가게 정보
+파는 것: 
+배달: 
+할인: 
+주문 마감: 
+환불: 
+말투: 
+가게 정보에 없는 것: 확인하고 알려 드리겠다고 쓴다</pre></div><button class="go" type="button" data-copy data-next="memo">「첫날 적는 가게 정보」 복사하기</button></article><article class="sheet"><header><h3>둘째 날 더 적는 가게 정보</h3><p>밑의 빨간 단추를 눌러 복사합니다. 첫날 적은 메모에서 「말투」 줄 끝을 누르고, 자판에서 <span class="nb"><svg class="ic key" viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="5" width="44" height="38" rx="9" fill="#fff" stroke="#c9c3bf" stroke-width="2.4"/><path d="M34 15v10H15M21 18.500 14.500 25l6.500 6.500" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>줄을</span> 바꾸는 엔터 단추로 빈 줄을 만듭니다. 그 줄에 붙인 뒤 우리 가게에 맞는 줄만 남기고 채웁니다.</p><p>다 채우면 맨 밑의 손님 문자를 새 문자로 바꿉니다. 메모를 모두 복사해 ChatGPT에서 쓰던 채팅에 붙이고 화살표를 누릅니다.</p></header><p class=cap>분홍색 줄만 복사됩니다</p><div class="memo"><span>메모장</span><div class="pad"><p>말투:</p><pre class="say">주차: 
+쉬는 날: 
+예약 바꾸기: 
+상품 문제: 
+결제: 
+포장: 
+찾아오는 길: </pre><p>가게 정보에 없는 것: 확인하고 알려 드리겠다고 쓴다</p></div></div><button class="go" type="button" data-copy data-next="memo2">「둘째 날 더 적는 가게 정보」 복사하기</button></article></div></section>
+<section class="part" id="words"><h2>부탁하는 말 모음</h2><p class="lead">하려는 일을 누르면 부탁하는 말이 나옵니다. 복사한 뒤 ChatGPT에서 쓰던 채팅에 붙입니다. 붙인 뒤 여기서 빨간 글씨로 보이는 곳을 우리 가게 이야기로 바꾸고 화살표를 누릅니다.</p><div class="folds"><section><h3>책 차례대로 찾기</h3><details class="fold"><summary>1장 가게 정보를 적고 첫 답장 받기</summary><ul><li class="req" id="w1"><div><small>손님 문자 답장</small><p class="say">이 손님 문자에 보낼 답장 짧게 써 줘.</p><em>메모장에서 가게 정보 밑에 붙이고, 그 밑에 손님 문자를 붙입니다.</em></div><button class="quick" type="button" data-copy data-next="memo3" aria-label="손님 문자 답장 복사">복사</button></li></ul></details><details class="fold"><summary>3장 답장을 내 마음에 들게 고치기</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req" id="w2"><div><small>빼고 싶은 말이 있을 때</small><p class="say">값은 빼 줘.</p></div><button class="quick" type="button" data-copy data-next="reply" aria-label="빼고 싶은 말이 있을 때 복사">복사</button></li><li class="req" id="w3"><div><small>말투가 딱딱할 때</small><p class="say">조금 더 다정하게 써 줘.</p></div><button class="quick" type="button" data-copy data-next="reply" aria-label="말투가 딱딱할 때 복사">복사</button></li><li class="req" id="w4"><div><small>답장이 길 때</small><p class="say">더 짧게 써 줘.</p></div><button class="quick" type="button" data-copy data-next="reply" aria-label="답장이 길 때 복사">복사</button></li><li class="req" id="w5"><div><small>다른 답장을 더 보고 싶을 때</small><p class="say">다르게 하나 더 써 줘.</p></div><button class="quick" type="button" data-copy data-next="reply" aria-label="다른 답장을 더 보고 싶을 때 복사">복사</button></li><li class="req" id="w6"><div><small>값이 틀렸을 때</small><p class="say">값이 틀렸어. <b>한 개 9,000원</b>이야. 다시 써 줘.</p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="값이 틀렸을 때 복사">복사</button></li></ul></details><details class="fold"><summary>4장 보내기 전에 다시 볼 곳</summary><ul><li class="req" id="w7"><div><small>답장 틀린 곳 찾을 때</small><p class="say">아래 답장에서 가게 정보와 다른 곳을 찾아 줘.</p><em>이 말 밑에 확인할 답장을 붙입니다.</em></div><button class="quick" type="button" data-copy data-next="below" data-below="확인할 답장을" aria-label="답장 틀린 곳 찾을 때 복사">복사</button></li></ul></details><details class="fold"><summary>5장 쓰기 어려운 답장 6가지</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req" id="w8"><div><small>리뷰 답글 쓸 때</small><p class="say">이 리뷰에 달 답글 짧게 써 줘.
+<b>그날 밥이 늦게 돼서 식은 채로 나갔어.</b></p><em>이 말 밑에 리뷰를 붙입니다.</em></div><button class="quick" type="button" data-copy data-next="editbelow" data-below="리뷰를" aria-label="리뷰 답글 쓸 때 복사">복사</button></li><li class="req" id="w9"><div><small>한 개 더 드릴 때</small><p class="say">이 손님 문자에 보낼 답장 짧게 써 줘.
+<b>할인은 안 되지만 한 개 더 드릴 거야.</b></p><em>이 말 밑에 손님 문자를 붙입니다.</em></div><button class="quick" type="button" data-copy data-next="editbelow" data-below="손님 문자를" aria-label="한 개 더 드릴 때 복사">복사</button></li><li class="req" id="w10"><div><small>ChatGPT에 몇 시인지 알릴 때</small><p class="say">이 손님 문자에 보낼 답장 짧게 써 줘.
+<b>지금 월요일 오전 10시 40분이야.</b></p><em>이 말 밑에 손님 문자를 붙입니다.</em></div><button class="quick" type="button" data-copy data-next="editbelow" data-below="손님 문자를" aria-label="ChatGPT에 몇 시인지 알릴 때 복사">복사</button></li><li class="req" id="w11"><div><small>늦어진다고 알릴 때</small><p class="say">늦어진다고 먼저 알릴 문자 짧게 써 줘.
+<b>오늘 도시락이 20분 늦어져. 오전 11시에 받기로 한 손님이야.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="늦어진다고 알릴 때 복사">복사</button></li></ul></details><details class="fold"><summary>6장 홍보 글 쓰기</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req" id="w12"><div><small>인스타 홍보 글 쓸 때</small><p class="say">인스타에 올릴 글을 손님에게 말하듯 짧은 문장 네 개로 써 줘.
+<b>월요일 메뉴는 제육볶음이야. 아침에 볶아서 바로 담아. 주문은 12개 더 받을 수 있어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="인스타 홍보 글 쓸 때 복사">복사</button></li><li class="req" id="w13"><div><small>꾸미는 말 뺄 때</small><p class="say">맛을 꾸미는 말은 빼 줘.</p></div><button class="quick" type="button" data-copy data-next="reply" aria-label="꾸미는 말 뺄 때 복사">복사</button></li><li class="req" id="w14"><div><small>단골 카톡 글 쓸 때</small><p class="say">단골손님에게 카톡으로 보낼 글을 두 문장으로 써 줘.</p></div><button class="quick" type="button" data-copy aria-label="단골 카톡 글 쓸 때 복사">복사</button></li><li class="req" id="w16"><div><small>네이버 지도 소개 글</small><p class="say">네이버 지도에 적을 가게 소개를 한 문장짜리로 세 가지 써 줘.</p></div><button class="quick" type="button" data-copy aria-label="네이버 지도 소개 글 복사">복사</button></li></ul></details><details class="fold"><summary>7장 견적과 주문 메모 확인하기</summary><ul><li class="req" id="w17"><div><small>견적 틀린 곳 찾을 때</small><p class="say">아래는 내가 쓴 견적이야. 계산이 틀린 곳과 가게 정보와 다른 곳을 찾아 줘.</p><em>이 말 밑에 내가 쓴 견적을 붙입니다.</em></div><button class="quick" type="button" data-copy data-next="below" data-below="내가 쓴 견적을" aria-label="견적 틀린 곳 찾을 때 복사">복사</button></li><li class="req" id="w18"><div><small>주문 메모 정리할 때</small><p class="say">아래 주문 메모를 받아 가는 시간 순서대로 정리해 줘. 모두 몇 개인지 세고, 빠진 것이 있으면 알려 줘.</p><em>이 말 밑에 주문 메모를 붙입니다.</em></div><button class="quick" type="button" data-copy data-next="below" data-below="주문 메모를" aria-label="주문 메모 정리할 때 복사">복사</button></li></ul></details><details class="fold"><summary>책 뒤 31일 홍보 계획표 보고 쓰기</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req" id="w19"><div><small>오늘 홍보 글 쓸 때</small><p class="say">인스타에 올릴 글을 짧게 써 줘.
+<b>오늘 아침에 들어온 시금치로 반찬을 만들었어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="오늘 홍보 글 쓸 때 복사">복사</button></li></ul></details></section><section><h3>우리 가게 업종으로 찾기</h3><details class="fold" id="b1"><summary>식당</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">예약 확인 문자를 짧고 친절하게 써 줘.
+<b>토요일 저녁 6시에 8명 예약이고, 칼국수 여섯 그릇과 만두 두 접시야.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="식당, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">가게 문 앞에 붙일 글을 짧게 써 줘.
+<b>내일부터 점심에 콩국수를 팔아. 한 그릇 10,000원이고 하루 스무 그릇이야.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="식당, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 예약 메모를 날짜와 시간 순서로 정리해 줘.
+<b>토요일 저녁 7시 4명, 토요일 낮 12시 6명, 일요일 저녁 6시 9명</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="식당, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b2"><summary>카페</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">단체 예약 확인 답장을 짧고 친절하게 써 줘.
+<b>금요일 오전 10시에 커피 15잔과 치즈케이크 네 조각 받아 가면 돼.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="카페, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">인스타에 올릴 글을 짧은 문장 세 개로 써 줘.
+<b>오늘 당근케이크와 딸기 생크림 케이크가 나왔어. 각 여덟 조각 있어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="카페, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 메모를 종류별로 합쳐서 정리해 줘.
+<b>수요일 커피 12잔, 치즈케이크 4조각, 금요일 커피 15잔, 치즈케이크 6조각</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="카페, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b3"><summary>미용실</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">예약 안내 문자를 부드럽게 써 줘.
+<b>내일 오후 3시 파마 예약이야. 늦으면 취소된다는 안내도 넣어 줘.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="미용실, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">인스타에 올릴 글을 세 줄로 써 줘.
+<b>이번 주는 목요일 오후 2시와 토요일 오전 11시만 예약할 수 있어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="미용실, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 예약을 시간 순서로 적고 겹치는지 봐 줘.
+<b>오후 3시 커트, 오전 11시 파마, 오후 1시 염색, 오후 5시 커트. 커트는 한 시간, 염색은 두 시간, 파마는 세 시간 걸려.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="미용실, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b4"><summary>꽃집</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">손님에게 보낼 출발 안내 문자를 짧게 써 줘.
+<b>큰 분홍 꽃다발이 지금 출발해. 오후 4시쯤 도착해.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="꽃집, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">인스타에 올릴 예약 홍보 글을 네 줄 안으로 써 줘.
+<b>졸업식 꽃다발 예약을 2월 10일까지 미리 받아. 원하는 색깔도 고를 수 있어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="꽃집, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 메모를 배달과 방문으로 나누고 빠진 것도 알려 줘.
+<b>11시 방문 분홍 꽃다발, 생일 카드 넣기</b>
+<b>3시 배달 노란 꽃다발, 카드에 쓸 말 모름</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="꽃집, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b5"><summary>학원</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">학부모에게 보낼 수업 안내 문자를 네 줄로 써 줘.
+<b>4학년 분수의 덧셈을 마쳤고 다음 주부터 소수를 배워. 집에서 복습하면 좋아.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="학원, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">학부모 단톡방에 올릴 방학 특강 홍보 글을 짧게 써 줘.
+<b>1월 화요일마다 오전 10시, 도형 복습반 100,000원이야. 상담 안내도 넣어 줘.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="학원, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 공지에 빠진 말과 더 물어볼 점을 알려 줘.
+<b>다음 주 수요일은 공휴일이라 수업을 쉰다고 보내려고 해.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="학원, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b6"><summary>온라인 쇼핑몰</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">늦어져서 미안하다는 안내 문자를 정중하게 써 줘.
+<b>검은색 면바지가 다 팔려서, 새로 들어오는 금요일에 택배로 보내.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="온라인 쇼핑몰, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">새로 들어온 상품 홍보 글을 세 문장으로 써 줘.
+<b>허리 고무줄 면바지 베이지와 남색이 나왔어. 배송 안내도 넣어 줘.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="온라인 쇼핑몰, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 메모를 손님이 보기 편하게 항목별로 정리해 줘.
+<b>총길이 94센티, 허리둘레 68센티, 면 100퍼센트, 찬물 세탁</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="온라인 쇼핑몰, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b7"><summary>부동산 중개</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">만날 시간과 일정을 알리는 문자를 짧게 써 줘.
+<b>내일 오후 2시에 가게 앞에서 만나 원룸 세 곳을 같이 보기로 했어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="부동산 중개, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">블로그에 올릴 방 소개 글을 짧게 써 줘.
+<b>보증금 1,000만 원, 월세 50만 원 남향 원룸이야. 역에서 걸어서 5분이야.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="부동산 중개, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 방 두 곳을 손님이 보기 쉽게 비교해 줘.
+<b>1번 방 월세 45만 원 역 가까움, 2번 방 월세 50만 원 주차 가능</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="부동산 중개, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b8"><summary>작은 숙소</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">오늘 올 손님에게 보낼 이용 안내를 편하게 써 줘.
+<b>차는 마당 왼쪽에 대면 돼. 들어오는 시간도 넣어 줘.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="작은 숙소, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">취소로 생긴 빈 자리를 알리는 글을 세 줄로 써 줘.
+<b>이번 주 토요일에 2인실 하나가 비었어. 마당에 꽃이 피어 조용히 쉬기 좋아.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="작은 숙소, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 메모를 요일 순서로 정리하고 겹치는지 확인해 줘.
+<b>토요일 1번 방 3명, 금요일 1번 방 2명, 토요일 1번 방 2명</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="작은 숙소, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b9"><summary>출장 청소</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">방문 전에 미리 준비할 점을 알리는 문자 짧게 써 줘.
+<b>내일 오전 10시 에어컨 두 대 청소야. 에어컨 아래 짐을 미리 비워 두면 돼.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="출장 청소, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">새 달 예약을 시작한다는 홍보 글을 네 줄로 써 줘.
+<b>5월 벽걸이 에어컨 청소 예약을 열어. 가게 정보의 할인 내용도 넣어 줘.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="출장 청소, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">작업 전에 손님에게 미리 물어볼 질문을 정리해 줘.
+<b>원룸 입주 청소를 토요일에 하고 싶다고만 문자가 왔어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="출장 청소, 정리하거나 확인할 때 복사">복사</button></li></ul></details><details class="fold" id="b10"><summary>혼자 일하는 디자이너</summary><p class="tip"><b>빨간 글씨</b>까지 함께 복사됩니다. ChatGPT에서 쓰던 채팅에 붙인 뒤 그 부분만 우리 가게 이야기로 바꿉니다. 다 되면 화살표를 누릅니다.</p><ul><li class="req"><div><small>손님에게 보낼 때</small><p class="say">다음부터는 돈을 받는다고 부드럽게 알리는 답장 써 줘.
+<b>이번이 두 번째라 여기까지는 무료야.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="혼자 일하는 디자이너, 손님에게 보낼 때 복사">복사</button></li><li class="req"><div><small>홍보 글 쓸 때</small><p class="say">사진과 함께 인스타에 올릴 홍보 글을 세 줄로 써 줘.
+<b>동네 국밥집 양면 메뉴판을 완성했어. 멀리서도 잘 보이는 큰 글씨로 만들었어.</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="혼자 일하는 디자이너, 홍보 글 쓸 때 복사">복사</button></li><li class="req"><div><small>정리하거나 확인할 때</small><p class="say">아래 메모에서 틀린 글자를 고치고 값은 모두 쉼표 넣은 숫자로 적어 줘.
+<b>김치찌게 8천원, 제육 9000원, 공기밥 천원</b></p></div><button class="quick" type="button" data-copy data-next="edit" aria-label="혼자 일하는 디자이너, 정리하거나 확인할 때 복사">복사</button></li></ul></details></section></div></section>
+<section class="part" id="screen"><h2>ChatGPT 가입과 설정</h2><p class="lead">하려는 일을 누르면 순서가 나옵니다. ChatGPT 화면이 바뀌면 이곳의 순서도 새로 고쳐 적습니다.</p><div class="hows"><details class="fold how" data-how="가입"><summary>ChatGPT에 가입하는 방법</summary><ol><li><span>갤럭시는 플레이스토어, 아이폰은 앱스토어에서 ChatGPT를 설치합니다. 앱 이름 밑에 「OpenAI」⁠가 적혀 있는지 봅니다.</span></li><li><span>앱을 열고 「로그인」⁠을 누릅니다. 누르면 「로그인 또는 회원가입」⁠이라고 적힌 화면이 나옵니다.</span></li><li><span>갤럭시는 「Google로 계속하기」, 아이폰은 「Apple로 계속하기」⁠를 누릅니다.</span></li><li><span>이름이나 생년월일을 물으면 적습니다. 돈을 내라는 화면은 결제하지 않고 닫습니다.</span></li></ol><a class="src" href="https://help.openai.com/ko-kr/articles/8142208" target="_blank" rel="noopener noreferrer">화면이 다르면 도움말 보기</a></details><details class="fold how" data-how="넣기"><summary>가게 정보를 한 번만 넣어 두는 방법</summary><p class="lead">새 채팅을 열 때마다 가게 정보를 다시 붙이지 않게 해 두는 방법입니다. 꼭 하지 않아도 되고, 책에서 배운 대로 붙여 써도 됩니다.</p><ol><li><span>메모장 글을 처음부터 끝까지 복사합니다. 메모장 글은 지우지 않고 그대로 둡니다.</span></li><li><span>ChatGPT를 열고 왼쪽 위 <span class="nb"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 17h32M8 31h21" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/></svg>가로줄</span> 두 개를 누른 뒤 <span class="nb"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#c9c3bf"/><circle cx="24" cy="19" r="8" fill="#fff"/><path d="M9.5 40a15 15 0 0 1 29 0A24 24 0 0 1 9.5 40Z" fill="#fff"/></svg>프로필</span> 그림을 누르면 설정이 열립니다.</span></li><li><span>「ChatGPT 맞춤 설정」⁠을 누릅니다. 이름이 조금 다르면 「맞춤 설정」⁠이 들어간 줄을 누릅니다.</span></li><li><span>「맞춤 설정 활성화」⁠를 켭니다. 그 밑의 「맞춤형 지침」⁠은 새 채팅마다 ChatGPT가 먼저 읽을 글을 적는 칸입니다. 이 칸을 길게 누른 뒤 「붙여넣기」⁠를 누릅니다.</span></li><li><span>붙인 글 맨 밑에 손님 문자가 있으면 지웁니다. 「이 손님 문자에 보낼 답장 짧게 써 줘.」⁠가 없으면 맨 밑에 적습니다.</span><div class="shot" role="img" aria-label="맞춤 설정 활성화를 켜고, 맞춤형 지침 칸에 가게 정보와 부탁하는 말을 다 넣은 모습"><p class="t">ChatGPT 맞춤 설정</p><p class="sw"><span>맞춤 설정 활성화</span><svg viewBox="0 0 56 32" aria-hidden="true"><rect width="56" height="32" rx="16" fill="#0a0a0a"/><circle cx="40" cy="16" r="12.500" fill="#fff"/></svg></p><p class="n">맞춤형 지침</p><div class="box"><p class=dim>환불: 받아 간 뒤에는 안 된다</p><p>말투: 「네, 가능해요」, 「죄송해요. 그건 어려워요」⁠처럼 짧고 편하게. 이모티콘은 안 쓴다</p><p>가게 정보에 없는 것: 확인하고 알려 드리겠다고 쓴다</p><b>이 손님 문자에 보낼 답장 짧게 써 줘.</b></div></div></li><li><span>「저장」⁠이나 「완료」⁠가 보이면 누릅니다.</span></li><li><span>아래 글을 복사한 뒤 ChatGPT에서 「새 채팅」⁠을 열어 붙이고 화살표를 누릅니다. 가게 정보에 적은 대로 답하면 잘 들어간 것입니다. 「주문 마감」 줄을 지웠으면 적어 둔 다른 것을 물어보면 됩니다.</span><div class="req"><p class="say">우리 가게 주문 마감이 몇 시야?</p><button class="quick" type="button" data-copy data-next="new" aria-label="우리 가게 주문 마감이 몇 시야? 복사">복사</button></div></li><li><span>다음부터는 「새 채팅」⁠을 열고 손님 문자만 붙입니다. 가게 정보가 바뀌면 「맞춤형 지침」 칸의 글을 지우고 새로 붙입니다.</span></li></ol><a class="src" href="https://help.openai.com/ko-kr/articles/8096356" target="_blank" rel="noopener noreferrer">화면이 다르면 도움말 보기</a></details><details class="fold how" data-how="끄기"><summary>내 글로 ChatGPT를 가르치지 않게 하는 방법</summary><p class="lead">책 1장에서 이 설정을 아직 못 껐다면 여기서 끕니다. ChatGPT를 만든 회사는 사람들이 적은 글을 모아 ChatGPT를 가르칩니다. 끄면 그 뒤에 새로 여는 채팅부터 내 글은 빠지고, ChatGPT는 그대로 쓸 수 있습니다.</p><ol><li><span>ChatGPT를 열고 왼쪽 위 <span class="nb"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M8 17h32M8 31h21" stroke="currentColor" stroke-width="4.6" stroke-linecap="round"/></svg>가로줄</span> 두 개를 누릅니다.</span></li><li><span><span class="nb"><svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#c9c3bf"/><circle cx="24" cy="19" r="8" fill="#fff"/><path d="M9.5 40a15 15 0 0 1 29 0A24 24 0 0 1 9.5 40Z" fill="#fff"/></svg>프로필</span> 그림을 누르면 설정이 열립니다.</span></li><li><span>「데이터 제어」⁠를 누릅니다. 내 글을 어떻게 쓸지 정하는 곳입니다.</span></li><li><span>「모두를 위한 모델 개선」⁠을 눌러 끕니다. 내 글로 ChatGPT를 가르치는 설정입니다.</span></li></ol><a class="src" href="https://help.openai.com/ko-kr/articles/7730893" target="_blank" rel="noopener noreferrer">화면이 다르면 도움말 보기</a></details></div><p class="day">2026년 12월 24일에 ChatGPT를 만든 회사의 도움말을 보고 적었습니다.</p></section>
 </main>
-
-<footer class="foot"><div class="wrap"><strong>내 가게에 맞춘 무료 AI 독자 자료실</strong><p>2026년 12월 22일 공식 도움말을 보고 정리했습니다. 공식 안내에서 찾지 못한 내용은 그 자리에 찾지 못했다고 적었으며, 화면이 바뀌면 이 쪽을 고칩니다.</p></div></footer>
 <div class="toast" role="status" aria-live="polite"><span></span><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 열기</a></div>
-
 <script>
 (() => {
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-  const store = { get: k => { try { return localStorage.getItem('synk-book3-' + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('synk-book3-' + k, v); } catch {} } };
-  const AI = { chatgpt: ['ChatGPT', 'https://chatgpt.com/'], gemini: ['Gemini', 'https://gemini.google.com/app'], claude: ['Claude', 'https://claude.ai/new'] };
-  const wide = matchMedia('(min-width:900px)');
-
-  // 고른 무료 AI와 휴대폰은 네 갈래가 함께 쓰고 다음에 열어도 남는다
-  const choose = (kind, val, save) => {
-    $$(`[data-pick=${kind}]`).forEach(p => $$('button', p).forEach((b, i) => {
-      const on = b.value === val; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; if (on) p.style.setProperty('--at', i);
-    }));
-    $$(`[data-${kind}]`).forEach(e => e.classList.toggle('now', e.dataset[kind].split(' ').includes(val)));
-    if (kind === 'ai') {
-      $$('[data-row]').forEach(r => r.classList.toggle('now', r.dataset.row === val));
-      $$('.open-ai,.toast a').forEach(a => { a.textContent = AI[val][0] + ' 열기'; a.href = AI[val][1]; });
-    }
-    if (save) store.set(kind, val);
+  const parts = $$('.part'), links = $$('.nav a'), main = $('main'), top = $('.top');
+  // 갈래 바꾸기. 주소에 남아 책 속 단추(#blank, #words, #screen)로 들어오면 그 갈래가 바로 열린다
+  const wide = matchMedia('(min-width:900px) and (min-height:520px)');  // 두 칸 배치인지. 스타일과 같은 조건
+  // 끝 쪽에 있는 글도 맨 위까지 올라올 수 있게, 모자란 만큼만 갈래 밑을 늘린다
+  const room = go => {
+    const part = go.closest('.part'), box = wide.matches ? main : document.scrollingElement; part.style.paddingBottom = '';
+    const y = go.getBoundingClientRect().top + box.scrollTop - (box === main ? main.getBoundingClientRect().top : 0) - parseFloat(getComputedStyle(go).scrollMarginTop) - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+    const lack = y + box.clientHeight - box.scrollHeight; if (lack > 0) part.style.paddingBottom = Math.ceil(parseFloat(getComputedStyle(part).paddingBottom) + lack) + 'px';
   };
-  $$('[data-pick]').forEach(p => {
-    const kind = p.dataset.pick, bs = $$('button', p);
-    p.addEventListener('click', e => { const b = e.target.closest('button'); if (b) choose(kind, b.value, true); });
-    p.addEventListener('keydown', e => {
-      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return;
-      e.preventDefault(); const n = bs[(bs.findIndex(b => b.getAttribute('aria-checked') === 'true') + d + bs.length) % bs.length]; choose(kind, n.value, true); n.focus();
-    });
-  });
-  const saved = store.get('ai'), ph = store.get('phone');
-  choose('ai', AI[saved] ? saved : 'chatgpt');
-  choose('phone', ['iphone', 'galaxy', 'gboard'].includes(ph) ? ph : /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'iphone' : 'galaxy');
-
-  // 네 갈래 바꾸기. 주소에 남아 뒤로 가기와 바로 가기가 된다
-  const parts = $$('.part'), links = $$('.nav a'), nav = $('.nav');
   const show = jump => {
-    const id = parts.some(p => '#' + p.id === location.hash) ? location.hash.slice(1) : 'copy';
+    const h = location.hash.slice(1); if (h === 'main' && $('.part.on')) return;  // 「본문 바로가기」는 보던 갈래를 바꾸지 않는다
+    const item = /^[wb]\d+$/.test(h) && document.getElementById(h), id = h === 'set' ? 'screen' : item ? 'words' : parts.some(p => p.id === h) ? h : 'blank';  // #set으로 들어오면 설정에 넣어 두는 순서를 바로 편다
     parts.forEach(p => p.classList.toggle('on', p.id === id));
     links.forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
-    if (jump) { const y = nav.offsetTop; window.scrollTo(0, Math.max(nav.parentElement === document.body ? $('.hero').offsetHeight : y, 0)); }
+    $$('.here').forEach(x => x.classList.remove('here'));
+    const go = h === 'set' ? $('.how[data-how="넣기"]') : item;
+    if (go) {  // 책 속 「책 홈페이지에서 복사하기」로 들어온 자리: 든 줄을 펼치고, 그 글이 화면에 보이게 하고 옅게 칠한다
+      const fold = go.tagName === 'DETAILS'; go.closest('details').open = true; if (!fold) go.classList.add('here');
+      if (jump) { room(go); go.scrollIntoView({ block: 'start' }); } return;  // 책에 「맨 위에 그 말이 나온다」고 적었다
+    }
+    if (jump) { main.scrollTop = 0; scrollTo(0, wide.matches ? 0 : top.offsetHeight); }
   };
   addEventListener('hashchange', () => show(true));
-  show(parts.some(p => '#' + p.id === location.hash));
+  const came = /^#(blank|words|screen|set|[wb]\d+)$/.test(location.hash); show(came); if (came) addEventListener('load', () => show(true));
 
-  // 요청문: 넓은 화면은 늘 하나가 펼쳐져 있고, 위아래 화살표로 넘긴다
-  const items = $$('.req details');
-  const fit = () => { if (wide.matches && !items.some(d => d.open)) items[0].open = true; };
-  fit(); wide.addEventListener('change', fit);
-  items.forEach((d, i) => {
-    const s = $('summary', d);
-    s.addEventListener('click', e => { if (wide.matches && d.open) e.preventDefault(); });
-    s.addEventListener('keydown', e => {
-      const k = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!k || !items[i + k]) return;
-      e.preventDefault(); if (wide.matches) items[i + k].open = true; $('summary', items[i + k]).focus();
-    });
-  });
-
-  const toast = $('.toast'), say = $('.toast span'); let t, last;
-  const back = () => { if (last) { last.textContent = last.dataset.copy; last.classList.remove('done'); last = null; } };
+  // 복사: 보이는 글자 그대로 옮긴다. 막히면 그 글을 골라 둔다
+  const toast = $('.toast'), say = $('.toast span'), open = $('.toast a'), next = {"memo": "복사했습니다. 메모장에서 새 메모를 열고 빈 곳을 길게 눌러 「붙여넣기」를 누릅니다.", "memo2": "복사했습니다. 첫날 적은 메모를 열고 「말투」 줄 끝에서 줄을 한 번 바꿉니다. 빈 줄을 길게 눌러 「붙여넣기」를 누릅니다.", "memo3": "복사했습니다. 메모장에서 가게 정보 밑에 붙이고, 그 밑에 손님 문자를 붙입니다.", "chat": "복사했습니다. ChatGPT에서 쓰던 채팅에 붙이고 화살표를 누릅니다.", "edit": "복사했습니다. 쓰던 ChatGPT 채팅에 붙이고, 빨간 글씨였던 곳을 바꾼 뒤 화살표를 누릅니다.", "reply": "복사했습니다. 방금 답장을 받은 채팅에 붙이고 화살표를 누릅니다.", "new": "복사했습니다. ChatGPT에서 「새 채팅」을 열어 붙이고 화살표를 누릅니다.", "below": "복사했습니다. 쓰던 ChatGPT 채팅에 붙이고, 그 밑에 {무엇을} 더 붙인 뒤 화살표를 누릅니다.", "editbelow": "복사했습니다. 쓰던 ChatGPT 채팅에 붙이고 빨간 글씨였던 곳을 바꿉니다. 그 밑에 {무엇을} 더 붙인 뒤 화살표를 누릅니다."}; let t, last;
+  const arrow = '<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" fill="#fff"/><path d="M24 35V14M15 22.5 24 13.5l9 9" fill="none" stroke="#0a0a0a" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';  // ChatGPT에서 누를 그림
+  const back = () => { if (last) { last.textContent = last.dataset.was; last.classList.remove('done'); last = null; } };
   const copy = async txt => {
     try { await navigator.clipboard.writeText(txt); return true; } catch {}
     const a = document.createElement('textarea'); a.value = txt; a.readOnly = true; a.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.append(a); a.select(); a.setSelectionRange(0, txt.length);
     let ok = false; try { ok = document.execCommand('copy'); } catch {} a.remove(); return ok;
   };
-  $$('[data-copy]').forEach(b => b.addEventListener('click', async () => {
-    const req = b.closest('.req'), pre = $('.req-text', req), ok = await copy(pre.textContent);
-    if (!ok) { $('details', req).open = true; getSelection().selectAllChildren(pre); }
-    say.textContent = ok ? `「${$('summary strong', req).textContent}」 복사했습니다` : '복사가 막혀 글을 골라 두었습니다. 길게 눌러 복사하세요';
+  $$('[data-copy]').forEach(b => { b.dataset.was = b.textContent; b.addEventListener('click', async () => {
+    const el = $('.say', b.closest('.req,.sheet')), ok = await copy(el.textContent);
+    if (!ok) getSelection().selectAllChildren(el);
+    say.innerHTML = ok ? next[b.dataset.next || 'chat'].replace('{무엇을}', b.dataset.below || '').replace('화살표', arrow + '화살표') : '글이 골라져 있으니 길게 눌러 복사합니다.'; open.hidden = !ok || /^memo/.test(b.dataset.next || ''); toast.classList.toggle('long', !open.hidden && say.textContent.length > 44);  // 복사한 다음 갈 곳을 알려 준다
     back(); if (ok) { b.textContent = '복사됨'; b.classList.add('done'); last = b; } toast.classList.add('show');
-    clearTimeout(t); t = setTimeout(() => { toast.classList.remove('show'); back(); }, 6000);
-  }));
+    const r = b.getBoundingClientRect(), s = toast.getBoundingClientRect(), up = Math.ceil(r.bottom + 14 - (innerHeight - parseFloat(getComputedStyle(toast).bottom) - toast.offsetHeight));  // 알림이 방금 누른 단추를 덮으면 그만큼 화면을 올린다
+    if (up > 0 && r.right > s.left && r.left < s.right) (wide.matches ? main : window).scrollBy({ top: up, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+    clearTimeout(t); t = setTimeout(() => { toast.classList.remove('show'); back(); }, say.textContent.length > 44 ? 12000 : 8000);
+  }); });
 })();
 </script>
 </body>

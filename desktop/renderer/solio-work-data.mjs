@@ -3,18 +3,24 @@
 import { h, T, btn, field, tick, para, rowTable, sub, linkRow, headOf, draftBox, acts, listRow, listGroup } from './solio-work-kit.mjs';
 import { addDay, buyPlan, callsOf, cardGroups, cardPlan, dayKo, josa, monthKo, monthShift, nameSay, num, numOf, orderName, peopleOf, personSay, qty, sayDays, whenKo, won } from './solio-work-model.mjs';
 import { billKinds, refOf, roomSay } from './solio-work-sums.mjs';
+import { hoursActs, hoursLine, hoursView } from './solio-work-hours.mjs';
 
 import { libraryBox, closeBox, recordActs } from './solio-work-records.mjs';
 import { supplyBox, supplyActions } from './solio-work-supply.mjs';
 
 const SETS = Object.freeze({
-  prices: { name: '가격표', unit: '개', id: r => r.item, keys: '품목, 단가', hint: '딸기 케이크 1호 42,000원', lead: '적어 두면 문의를 읽을 때 품목과 가격을 저절로 채웁니다.', line: r => [r.item, won(r.price)] },
+  prices: { name: '가격표', unit: '개', id: r => r.item, keys: '품목, 단가', hint: '딸기 케이크 1호 42,000원', lead: '적어 두면 문의를 읽을 때 품목과 가격을 저절로 채웁니다.', mend: '한 줄에 상품 하나만 두고, 「쿠키: 2,500원」처럼 이름 뒤에 쌍점을 찍어 다시 읽어 주세요.', line: r => [r.item, won(r.price)] },
   bookings: { name: '예약', unit: '건', id: r => r.id, keys: '예약번호, 품목, 날짜, 시각, 수량, 금액', hint: 'R01, 딸기 케이크 1호, 2027-02-03, 15:00, 1, 42000', lead: '다른 곳에서 이미 받은 예약입니다. 넣어 두면 같은 시각에 겹쳐 받지 않습니다.', line: (r, t) => [`${orderName(r)}, ${whenKo(r, t)}`, r.amount == null ? '' : won(r.amount)] },
   stock: { name: '재고', unit: '가지', id: r => r.재료, keys: '재료, 현재고, 단위', hint: '크림, 500, g', lead: '내일 준비할 때 모자란 재료를 알려 드립니다.', line: r => [r.재료, `${r.현재고}${r.단위}`] },
 });
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 /* 이름이 같은 줄. 본체도 띄어쓰기와 대소문자를 빼고 견준다 */
 const plain = s => s.normalize('NFKC').toLowerCase().replace(/\s/g, '');
+/* 0.6.38까지는 「미니소반 ₩12,500」을 첫 쉼표에서 잘라 「미니소반 ₩12」 500원으로 저장했다. 옛 줄이 새로 읽은 값의 쉼표 자리에서 잘린 것인지 본다. 「케이크 1」 35,000원은 「케이크」 135,000원에서 잘린 것이 아니다 */
+const tornFrom = (r, old) => {
+  const [head, ...rest] = num(r.price).split(','), item = old.item.trim();
+  return rest.length > 0 && num(old.price) === rest.join(',') && item.endsWith(head) && plain(item.slice(0, -head.length).replace(/[\s·=|/₩\\→⇒–—.-]+$/, '')) === plain(r.item);
+};
 const cardOf = (c, key) => (c.data?.cards || []).find(x => `card:${x.id}` === key && !x.open);
 
 /* ── 목록 ── */
@@ -24,10 +30,11 @@ export function dataList(c) {
   const buy = buyPlan(w), lack = buy.short, late = buy.coming.filter(x => x.ask).length, room = roomSay(w.usage);
   const row = (id, title, line, extra = {}) => listRow({ id, title, sub: line, right: '', ...extra }, c.sel === id);
   const amount = k => (k === 'prices' ? saved.prices.length + w.setup.known.length : k === 'stock' ? (w.setup.stock.length || saved.stock.length) : saved.bookings.length);
+  const sets = Object.entries(SETS).map(([k, x]) => row(k, x.name, k === 'stock' && lack ? `모자란 재료 ${num(lack)}가지` : k === 'stock' && late ? `주문한 재료 ${num(late)}건 확인` : amount(k) ? `${num(amount(k))}${x.unit}` : '아직 없음', { tone: k === 'stock' && (lack || late) || w.setup.candidates[k]?.some(r => !saved[k].some(y => same(r, y))) ? 'ask' : '' }));
   return [
     listGroup('mine', '가게 자료', [
       row('folder', '업무 폴더', data?.source ? data.source : '연결하지 않음'),
-      ...Object.entries(SETS).map(([k, x]) => row(k, x.name, k === 'stock' && lack ? `모자란 재료 ${num(lack)}가지` : k === 'stock' && late ? `주문한 재료 ${num(late)}건 확인` : amount(k) ? `${num(amount(k))}${x.unit}` : '아직 없음', { tone: k === 'stock' && (lack || late) || w.setup.candidates[k]?.some(r => !saved[k].some(y => same(r, y))) ? 'ask' : '' })),
+      sets[0], row('hours', '영업시간', hoursLine(w.hours), { tone: w.hours.say || !w.hours.saved && w.hours.open ? 'ask' : '' }), ...sets.slice(1),
       row('people', '손님', peopleOf(w).length ? `${num(peopleOf(w).length)}명${calls ? `, 연락해 볼 손님 ${num(calls)}명` : ''}` : '아직 없음', { tone: calls ? 'ask' : '' }),
       row('backup', '장부 사본', room.near ? '장부 자리가 거의 찼습니다' : '고칠 때마다 이 PC에 남겨 둡니다', { tone: room.near ? 'ask' : '' }),
       w.elsewhere.length ? row('elsewhere', awayName(w), away ? `${num(away)}건` : '주문 말고 다른 기록') : null,
@@ -39,7 +46,7 @@ export function dataList(c) {
   ];
 }
 export const dataFirst = c => (!c.data?.source ? 'folder' : cardGroups(c.data, c.s.kind, c.now()).groups[0]?.rows[0]?.id || 'folder');
-export const dataHas = (c, key) => key === 'folder' || key === 'people' || key === 'backup' || Object.hasOwn(SETS, key) || (key === 'elsewhere' && c.w.elsewhere.length > 0) || !!cardOf(c, key);
+export const dataHas = (c, key) => key === 'folder' || key === 'hours' || key === 'people' || key === 'backup' || Object.hasOwn(SETS, key) || (key === 'elsewhere' && c.w.elsewhere.length > 0) || !!cardOf(c, key);
 
 /* ── 자세히 ── */
 export function dataDetail(c) {
@@ -60,6 +67,7 @@ export function cardBody(c, card, { bare = false, calm = false } = {}) {
   ];
 }
 const VIEWS = {
+  hours: hoursView,
   folder(c) {
     const d = c.data || {}, on = !!d.source, notes = d.notices || [];
     return [headOf('자료', on ? d.source : '업무 폴더', on ? '이 폴더의 사업자료 파일을 읽어 정산과 납품, 빈자리에서 확인할 것을 찾습니다. 원본은 고치지 않습니다.' : '폴더 하나만 정해 두면 엑셀 표에서 확인할 것을 찾고, 만든 파일도 그 안에 모아 둡니다. 폴더 없이도 주문과 돈은 그대로 쓸 수 있습니다.'),
@@ -194,7 +202,7 @@ const cardLook = (id, c) => d => { const x = (d?.cards || []).find(y => y.id ===
 /* 되돌리면 적던 칸의 주문이 없거나 판이 달라졌을 수 있다. 새로 받은 문의만 남긴다 */
 const backTo = c => { for (const k of Object.keys(c.forms)) if (k !== 'q:new') c.drop(k); };
 export const dataActs = {
-  ...recordActs, ...supplyActions,
+  ...hoursActs, ...recordActs, ...supplyActions,
   ...cardActs,
   backupNow: c => c.run(async () => { await c.daily('ledger', { op: 'backupNow' }); c.drop('d:backup'); }, '지금 장부를 사본으로 남겼습니다.'),
   backupBack: async (c, a) => { if (await c.run(() => c.daily('ledger', { op: 'restore', snapshot: a.id, digest: a.digest, approved: true }), '장부를 되돌렸습니다. 답을 기다리던 견적은 다시 만들어 보내 주세요.')) { c.s.sure = ''; backTo(c); c.draw(); } },
@@ -252,11 +260,12 @@ async function readSet(c, kind) {
     const { response } = await c.daily('setup', { op: 'preview', kind, text });
     const added = response.rows.filter(r => !f.rows.some(y => same(y.r, r))), name = r => plain(SETS[kind].id(r));
     // 재고처럼 날마다 고쳐 적는 것은 새로 읽은 줄이 앞의 줄을 대신한다. 둘 다 두면 이름이 겹쳐 저장되지 않는다
-    const rest = f.rows.filter(y => !added.some(r => name(r) === name(y.r))), swapped = f.rows.length - rest.length;
+    const miscut = y => kind === 'prices' && !response.rows.some(r => same(r, y.r)) && response.rows.some(r => tornFrom(r, y.r));
+    const rest = f.rows.filter(y => !miscut(y) && !added.some(r => name(r) === name(y.r))), swapped = f.rows.length - rest.length;
     f.rows = [...rest, ...added.map(r => ({ r, on: true }))];
     for (const y of f.rows) if (response.rows.some(r => same(r, y.r))) y.on = true;
     f.bad = response.errors.length > 0;
-    f.said = `${num(response.rows.length)}줄을 읽었습니다.${swapped ? ` 이미 있던 ${josa(`${num(swapped)}${SETS[kind].unit}`, '은/는')} 새로 읽은 값으로 바꿨습니다.` : ''}${f.bad ? ` ${response.errors.map(num).join(', ')}번째 줄은 읽지 못했습니다. 고쳐서 다시 읽어 주세요.` : ' 맞는지 보고 저장해 주세요.'}`;
+    f.said = `${num(response.rows.length)}줄을 읽었습니다.${swapped ? ` 이미 있던 ${josa(`${num(swapped)}${SETS[kind].unit}`, '은/는')} 새로 읽은 값으로 바꿨습니다.` : ''}${f.bad ? ` ${response.errors.map(num).join(', ')}번째 줄은 읽지 못했습니다. ${SETS[kind].mend || '고쳐서 다시 읽어 주세요.'}` : ' 맞는지 보고 저장해 주세요.'}`;
     // 읽는 동안 더 적은 글은 지우지 않고, 읽은 글 가운데 못 읽은 줄만 앞에 남긴다
     const left = f.bad ? text.normalize('NFKC').split(/\r?\n/).filter((_, i) => response.errors.includes(i + 1)).join('\n') : '';
     f.text = f.text === text ? left : [left, f.text.startsWith(text) ? f.text.slice(text.length).replace(/^\r?\n/, '') : f.text].filter(Boolean).join('\n');

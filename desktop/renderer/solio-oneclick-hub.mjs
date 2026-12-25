@@ -272,6 +272,7 @@ const PALETTE_MORE_WORDS = Object.freeze({
   work: ['가게업무', '사업점검', '업무', '주문', '거래', '잔금', '입금', '납품', '배송', '픽업', '예약', '증빙', '재고', '원가', '반복업무', '주문자료', '정산자료', '업무폴더', '일하는순서', '취소', '환불', '재료', '발주', 'ops', 'work', 'order'],
   quote: ['새견적', '견적', '견적서', '견적만들기', '새주문', '주문적기', '문의', '받은문의', '카톡', '문자', '답장', '답변', '회신', 'quote', 'estimate'],
   prices: ['가격표', '단가', '단가표', '메뉴판', '가격', 'price'],
+  hours: ['영업시간', '운영시간', '여는시간', '닫는시간', '휴무', '휴무일', '쉬는날', '쉬는요일', '준비시간', 'hours'],
   people: ['손님', '고객', '단골', 'customer'],
   revenue: ['매출관리', '매출', '미수', '미수금', '받을돈', '지출', '월매출', '고정비', 'revenue', 'sales'],
   estimate: ['견적비서', '메일', '메일문의', '문의메일', '지메일', '답장', '답변', '회신', '메일답장', 'gmail', 'mail'],
@@ -297,7 +298,7 @@ export function buildCommandPalette({ query = '', hub = null, checkupSubnav = nu
   if (workOn) {
     add({ id: 'sub:work', section: SHOP_JOBS, label: ROOM_LABEL[WORK], hint: place?.room === WORK ? '지금 여기' : '주문과 견적, 돈, 자주 하는 일', run: { kind: 'room', key: WORK }, keywords: PALETTE_MORE_WORDS.work, quick: SHOP_JOBS }, order++);
     add({ id: 'work:new', section: SHOP_JOBS, label: '새 견적', hint: '받은 문의로 답장과 견적 만들기', run: { kind: 'work', target: { tab: 'orders', id: 'new' } }, keywords: PALETTE_MORE_WORDS.quote, quick: SHOP_JOBS }, order++);
-    if (normalizeQuery(query)) for (const [id, label] of [['prices', '가격표'], ['people', '손님']]) add({ id: 'work:' + id, section: SHOP_JOBS, label, hint: ROOM_LABEL[WORK], run: { kind: 'work', target: { tab: 'data', id } }, keywords: PALETTE_MORE_WORDS[id] }, order++);
+    if (normalizeQuery(query)) for (const [id, label] of [['prices', '가격표'], ['hours', '영업시간'], ['people', '손님']]) add({ id: 'work:' + id, section: SHOP_JOBS, label, hint: ROOM_LABEL[WORK], run: { kind: 'work', target: { tab: 'data', id } }, keywords: PALETTE_MORE_WORDS[id] }, order++);
   }
   if (ledgerOn) add({ id: 'sub:ledger', section: SHOP_JOBS, label: ROOM_LABEL[LEDGER], hint: place?.room === LEDGER ? '지금 여기' : '거래와 손익, 부가세', run: { kind: 'room', key: LEDGER }, keywords: PALETTE_MORE_WORDS.ledger, quick: SHOP_JOBS }, order++);
   if (revenueOn) add({ id: 'revenue', section: SHOP_JOBS, label: '매출 관리', hint: '이번 달 매출과 받을 돈, 지출', run: { kind: 'revenue' }, keywords: PALETTE_MORE_WORDS.revenue }, order++);

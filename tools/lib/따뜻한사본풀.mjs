@@ -1,7 +1,7 @@
 // 따뜻한 사본 풀(Warm Worktree Pool, 2026-12-10) — 마스터 설계 2-3절 4번 · 7-2절 「빠름」 · 7-3절 1번.
 //
 // 왜: 예약 회차마다 7만 9천 파일 워크트리를 새로 풀어 18~65분을 쓰고 exit 124(워크트리 타임아웃)로 죽었다.
-//   <repoRoot>/.tmp/오리진/_warm_pool/slot-1..4에 상시 데워 둔 분리(detached) 워크트리 넷을 두고, 회차는 그 가운데 빈 슬롯 하나를
+//   풀 자리(poolDirs)의 slot-1..4에 상시 데워 둔 분리(detached) 워크트리 넷을 두고, 회차는 그 가운데 빈 슬롯 하나를
 //   원자 잠금으로 빌려 바뀐 파일만 맞춘다(fetch → checkout --detach --force → reset --hard → sparse 동기화 → clean -ffdx, 보통 5초 안).
 //
 // 계약:
@@ -89,9 +89,21 @@ function prepareCleanup(dir) {
 // GC1: 호출 환경의 저장소 지정 변수가 -C 슬롯경로를 덮어 라이브 작업본을 정리하지 않게 지운다
 const GIT_SCRUB_ENV = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_COMMON_DIR'];
 
-export function defaultPoolDir(repoRoot) {
-  return path.join(path.resolve(repoRoot), '.tmp', '오리진', '_warm_pool');
+/**
+ * 풀을 둘 수 있는 자리. 앞의 것이 지금 쓰는 자리다. 이 PC의 C 드라이브는 작은 파일 하나를 여는 데 D 드라이브의 열 배가 걸려 사본을 맞추는 데만
+ * 36분을 쓴 회차가 있었다. 그래서 예약의 일회성 사본이 이미 쓰는 D 드라이브 폴더 아래에 둔다(2026-12-25 유호님 「옮겨 줘」).
+ * 그 폴더의 node_modules 연결이 이 저장소의 것일 때만 쓴다. 사본은 의존성을 위로 걸어 찾고, 시험용 저장소는 진짜 자리를 건드리면 안 된다.
+ * 저장소 안의 자리에는 옮기기 전이나 D 드라이브가 없던 때의 사본이 남을 수 있어, 남은 일을 찾거나 치우는 도구는 두 자리를 모두 본다.
+ */
+export function poolDirs(repoRoot) {
+  const inRepo = path.join(path.resolve(repoRoot), '.tmp', '오리진', '_warm_pool');
+  const copies = path.resolve(process.env.SYNK_CLAUDE_SCHED_WT_ROOT || 'D:/SYNK-worktrees/SYNK-appsscript');
+  let owner = null;
+  try { owner = path.dirname(path.resolve(copies, fs.readlinkSync(path.join(copies, 'node_modules')))); } catch { /* 그 폴더나 연결이 없다 */ }
+  return owner && samePath(owner, repoRoot) ? [path.join(copies, '_warm_pool'), inRepo] : [inRepo];
 }
+
+export function defaultPoolDir(repoRoot) { return poolDirs(repoRoot)[0]; }
 
 export function slotPaths({ repoRoot, poolDir, slotCount = DEFAULT_SLOT_COUNT }) {
   const root = path.resolve(poolDir || defaultPoolDir(repoRoot));
@@ -124,13 +136,18 @@ function poolError(code, message, extra = {}) {
 }
 
 // 전체 대여 시한에서 앞 명령이 쓴 시간도 뺀다.
+// 부르는 쪽이 전체 시한을 주면 명령 하나는 그 안에서 평소 몫의 여섯 배까지 기다린다(예약 실행기의 STEP_STRETCH와 같다).
+// 붐비는 PC에서 reset이 24분 36초 걸렸는데, 10분에 끊고 다 펴 둔 사본을 버리는 바람에 느린 회차가 실패한 회차가 됐다(2026-12-25).
+const GIT_STRETCH = 6;
 function timedGit(run, timeoutMs, gitTimeoutMs) {
   const deadline = Date.now() + (timeoutMs ?? Infinity);
-  return (args, options = {}) => {
-    const timeout = Math.min(options.timeout ?? 600_000, gitTimeoutMs ?? Infinity, deadline - Date.now());
+  const stretch = timeoutMs == null ? 1 : GIT_STRETCH;
+  const limitOf = (options = {}) => Math.min((options.timeout ?? 600_000) * stretch, gitTimeoutMs ?? Infinity, deadline - Date.now());
+  return Object.assign((args, options = {}) => {
+    const timeout = limitOf(options);
     if (timeout <= 0) throw poolError('WARM_SLOT_TIMEOUT', args[2]);
     return run(args, { ...options, timeout });
-  };
+  }, { limitOf });
 }
 
 function defaultGit(args, { cwd, input, timeout = 600_000 } = {}) {
@@ -474,14 +491,15 @@ function recoverPreservedSlot(s, root, git, { keepResults = false } = {}) {
   let preserved = null;
   if (fs.lstatSync(s.slotDir, { throwIfNoEntry: false })) {
     const base = readMarker(s.markerFile)?.targetSha || resolveCommit(root, 'origin/master', git);
-    const status = git(['-C', s.slotDir, 'status', '--porcelain=v1', '-uall'], { timeout: 30_000 });
+    // 끊기면 남은 것이 있다고 읽어 깨끗한 사본까지 옮긴다. 붐비는 PC에서 63초가 걸린 적이 있다(2026-12-25).
+    const status = git(['-C', s.slotDir, 'status', '--porcelain=v1', '-uall'], { timeout: 120_000 });
     if (keepResults || status.status !== 0 || status.stdout.trim() || !base || resolveCommit(s.slotDir, 'HEAD', git) !== base) {
       const dest = path.dirname(s.slotDir) + '-preserved';
       fs.mkdirSync(dest, { recursive: true });
       if (!fs.lstatSync(dest).isDirectory()) throw poolError('WARM_SLOT_FOREIGN', dest);
       if (!dropNodeModulesLink(s.slotDir)) throw poolError('WARM_SLOT_NODE_MODULES_LINK', s.slotDir);
       preserved = path.join(dest, `slot-${s.slot}-${Date.now()}-${crypto.randomUUID()}`);
-      must(git(['-C', root, 'worktree', 'move', s.slotDir, preserved], { timeout: 60_000 }), 'worktree move');
+      must(git(['-C', root, 'worktree', 'move', s.slotDir, preserved], { timeout: 120_000 }), 'worktree move');
     }
   }
   fs.unlinkSync(guard);
@@ -522,7 +540,7 @@ export function acquireWarmSlot({
       const lost = withSlotMutex(s.lockFile, () => ensureLease(lease, needMs, leaseTtlMs, now()));
       if (lost) throw poolError('WARM_SLOT_LEASE_LOST', `슬롯 ${s.slot} 잠금이 ${lost}(${what})`);
     };
-    const git = (args, o) => { hold(args[2], o.timeout); return runGit(args, o); }; // GA24: 명령 직전마다 임대 확인·연장
+    const git = (args, o) => { hold(args[2], runGit.limitOf(o)); return runGit(args, o); }; // GA24: 명령 직전마다 임대 확인·연장
     let skipForeign = false;
     try {
       hold('임대 직후');
@@ -539,7 +557,8 @@ export function acquireWarmSlot({
       if (fs.lstatSync(s.markerFile + '.preserve', { throwIfNoEntry: false })) {
         if ((exists && !isOurs) || (!exists && prev && !samePath(prev.repoCommonDir, repoCommon))) { foreign.push(s.slotDir); stopLease(lock.token); unlockSlot(s.lockFile, lock.token); continue; }
         lease.preservedWorktree = withSlotMutex(s.lockFile, () => {
-          if (ensureLease(lease, 120_000, leaseTtlMs, now())) throw poolError('WARM_SLOT_LEASE_LOST', s.slotDir);
+          // 아래에서 도는 상태 확인, 커밋 셋, 옮기기의 늘린 한도를 모두 더한 33분보다 넉넉히 잡는다.
+          if (ensureLease(lease, 2_400_000, leaseTtlMs, now())) throw poolError('WARM_SLOT_LEASE_LOST', s.slotDir);
           return recoverPreservedSlot(s, root, runGit);
         });
         if (lease.preservedWorktree) exists = isOurs = false;
@@ -752,6 +771,7 @@ export function acquireWarmWorktree(options = {}) {
   const { targetCommit = options.targetSha ?? 'HEAD', holderId = process.pid, env = process.env } = options;
   const config = { reconnectNodeModules: true, fetchRemote: null, ...options, targetSha: targetCommit, holderId };
   let reason = 'WARM_POOL_DISABLED';
+  let detail = null;
   if (options.useWarmPool !== false && (env.SYNK_WARM_POOL ?? process.env.SYNK_WARM_POOL) !== 'off') {
     try {
       const lease = acquireWarmSlot(config);
@@ -759,10 +779,11 @@ export function acquireWarmWorktree(options = {}) {
     } catch (e) {
       if (['WARM_POOL_BAD_ARGS', 'WARM_POOL_BAD_SLOT_COUNT', 'WARM_SLOT_UNKNOWN_TARGET', 'WARM_POOL_NOT_A_REPO'].includes(e.code)) throw e;
       reason = e.code || 'WARM_SLOT_FAILED';
+      detail = e.message;
     }
   }
-  // 예약 실행기는 가지, 마감, 보존 규칙이 따로 있는 기존 일회성 생성기를 쓴다.
-  if (options.onFallback) return options.onFallback(reason);
+  // 예약 실행기는 가지, 마감, 보존 규칙이 따로 있는 기존 일회성 생성기를 쓴다. 어느 명령이 왜 끊겼는지도 함께 넘긴다.
+  if (options.onFallback) return options.onFallback(reason, detail);
   const poolDir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'synk-once-'));
   try {
     const lease = acquireWarmSlot({ ...config, poolDir, slotCount: 1 });

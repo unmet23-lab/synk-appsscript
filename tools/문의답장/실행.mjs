@@ -17,6 +17,7 @@ import { 원장읽기, 원장쓰기, 운영원장인가 } from './원장.mjs';
 import { quoteBodyEnd, shownMailHash, quoteData, quoteHash, quoteBinding, quoteFingerprint, checkBaseReply } from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-quote.mjs';
 import { 본문끝, 견적상품 } from './핵심.mjs';
 import { 견적대상, 견적안내, 견적준비, 견적붙이기, 견적보관, 권리경고 } from './견적.mjs';
+import { 세가지안내, 세가지검사, 세가지한도ms } from './세가지.mjs';
 import crypto from 'node:crypto';
 
 const 분 = 60_000;
@@ -179,6 +180,8 @@ const 맞출카드인가 = (c) => Boolean(c) && !c.test && (['sending', 'uncerta
   || (c.state === 'sent' && ((Array.isArray(c.unmoved) && c.unmoved.length > 0) || (Array.isArray(c.held) && c.held.length > 0))));
 // 보낸 때는 숫자 ms와 ISO 글 둘 다 읽는다(원장 정리와 같은 잣대. 숫자로 적힌 카드를 0으로 읽어 더 옛 답장을 맥락에 싣지 않게, 12회차 GPT). 못 읽으면 0이다
 const 보낸때ms = (c) => { const v = c?.sentAt; const ms = typeof v === 'number' ? v : Date.parse(typeof v === 'string' ? v : ''); return Number.isFinite(ms) ? ms : 0; };
+/** 원장에 적힌 「보내지 않기」까지 보고 묶는다. 초안 회차, 결정 회차, 목록, 사람이 고친 초안 올리기가 모두 이것으로 묶어야 같은 문의를 본다 */
+export const 원장묶기 = (목록, 원장, 옵션 = {}) => 묶기(목록, { ...옵션, 거절된: (refId, rows) => (원장?.groups?.[refId]?.rejected || []).includes(거절서명(rows)) });
 export function 보낸행덧씌우기(목록, 원장) {
   const 보냄 = new Map();
   for (const [fp, c] of Object.entries(원장?.cards || {})) {
@@ -557,8 +560,8 @@ export async function 카드올리기({ group, draft, review = null, dir, 원장
   const 거절들 = (앞.rejected || []).filter((s) => !(손초안 && String(s).split('#')[0] === 행열쇠));
   원장.groups[group.refId] = { rejected: 거절들, signature, fingerprint, posts: Math.max(Number(앞.posts) || 0, n), state: 'drafted', failures: 0, updatedAt: 때(now) };
   원장쓰기(dir, 원장, { now });
-  // 원장 쓰기와 카드 검사를 통과한 자동 초안만 보관한다. 파일명은 내부 안내에만 추가한다.
-  if (견적?.pdf && !group.test && !손초안 && !권리경고(draft)) {
+  // 원장 쓰기와 카드 검사를 통과한 초안만 보관한다. 파일명은 내부 안내에만 추가한다.
+  if (견적?.pdf && !group.test && !권리경고(draft)) {
     const 완성 = 카드준비({ group, draft: 견적붙이기(draft, 견적, true), review, now });
     if (완성.ok && 완성.draft.subject === 준비.draft.subject && 완성.draft.body === 준비.draft.body &&
         완성.text.includes(견적.id+'.pdf') && 견적보관(견적)) {
@@ -615,7 +618,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
   // 회차 안에서 흐른 시간(벽시계). 쉬는 시각을 회차 시작(now)에 흐른 시간을 더해 잰다
   const 시작시계 = Number(시계()) || 0;
   let 쓴수 = 0;
-  for (const g of 묶기(보낸행덧씌우기(목록, 원장), { 시험행 })) {
+  for (const g of 원장묶기(보낸행덧씌우기(목록, 원장), 원장, { 시험행 })) {
     const sig = 묶음서명(g);
     const gi = 원장.groups[g.refId] || {};
     const 표 = { ref: 짧게(g.refId), rows: g.rows.length, waitingHours: 기다린시간(g, now), ...(g.test ? { test: true } : {}) };
@@ -639,7 +642,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     const 올리기전 = async () => {
       let 새목록;
       try { 새목록 = await 문의목록(ws); } catch { return { why: 'list' }; }
-      const 새 = 묶기(보낸행덧씌우기(새목록, 원장), { 시험행 }).find((x) => x.refId === g.refId);
+      const 새 = 원장묶기(보낸행덧씌우기(새목록, 원장), 원장, { 시험행 }).find((x) => x.refId === g.refId);
       if (!새 || 묶음서명(새) !== sig || 새.rows.some((r) => 행지문(r) !== 행지문(g.rows.find((x) => x.id === r.id)))) return { why: 'changed' };
       // 쓰는 사이 그 분의 문의가 100건을 넘었으면 올리지 않는다(승인해도 보내기가 100건 상한에 멈춘다, 12회차 카본 E)
       if (감시id(새).length > 100) return { why: 'too-many' };
@@ -687,7 +690,9 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     const 대상 = 견적대상(g);
     const 맥락 = 맥락만들기(g, { now, 보낸기록들: 본기록 });
     if (대상.length) 맥락.견적안내 = 견적안내(대상);
-    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계 });
+    const 세가지 = 세가지안내(g);
+    if (세가지) 맥락.세가지안내 = 세가지;
+    const r = await 초안쓰기(맥락, { 이름들: 손님이름들([...g.rows, ...g.history]), 마감, 시계, ...(세가지 ? { 더검사: (d) => 세가지검사(d, g, 맥락), 한번한도ms: 세가지한도ms } : {}) });
     if (!r?.ok) {
       쉬게(r?.problems || [], { 시간부족: Boolean(r?.시간부족) });
       out.failed.push({ ...표, why: (r?.problems || []).slice(0, 3).map((x) => 오류글(x, 200)) });
@@ -695,7 +700,7 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
     }
     // 초안과 말 검사가 끝나야 단가를 읽고, 그 사이 바뀐 문의라면 PDF도 남기지 않는다.
     const 산출 = 대상.length && !권리경고(r.draft) && (운영원장인가(dir) || 견적설정?.folder)
-      ? 견적준비(대상, sig, now, 견적설정) : null;
+      ? 견적준비(대상, sig, now, { 제한ms: Math.min(120_000, Math.max(35_000, 마감 - 시계())), ...견적설정 }) : null;
     const 다시봄 = await 올리기전();
     if (!다시봄.group) { out.skipped.push({ ...표, why: 다시봄.why }); continue; }
     if (산출 && JSON.stringify(견적대상(다시봄.group)) !== JSON.stringify(대상)) {
@@ -834,7 +839,7 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
       continue;
     }
     // 지금도 답장 대상인지 초안 회차와 같은 눈으로 다시 본다(아래 검사들이 쓴다)
-    const 지금묶음 = 묶기(보낸행덧씌우기(목록, 원장)).find((g) => g.refId === c.refId);
+    const 지금묶음 = 원장묶기(보낸행덧씌우기(목록, 원장), 원장).find((g) => g.refId === c.refId);
     // 같은 분께 보내던 다른 카드가 있거나, 나갔는지 모르는 다른 카드가 이 카드의 행이나 그 분의 지금 답할 행과 겹치면 보내지 않는다
     // (목록을 읽은 뒤 지금 행으로 본다, 12-13 가)
     if (막힌카드(원장, { refId: c.refId, rows: [...남은, ...(지금묶음?.rows || [])] }, it.fingerprint)) { await 멈춤('HELD', '같은 분께 보내던 다른 답장이 나갔는지 아직 확인하지 못해 이 카드는 보내지 않았어요.'); continue; }

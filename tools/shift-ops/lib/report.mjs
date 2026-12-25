@@ -416,9 +416,9 @@ ${rep.tasks.length ? `<h3>AI에 맡겨 본 업무</h3><ul class="cols2">${li(rep
 ${rep.outputs.length ? `<ul class="cols2">${li(rep.outputs.slice(0, 8))}</ul>` : '<p>공개에 동의한 결과물 응답이 아직 없습니다.</p>'}
 ${rep.quotes.length ? `<div class="quotes">${rep.quotes.slice(0, 4).map((q) => `<div class="box avoid"><p>${esc(cut(q.helpfulAction || q.outputMade, 64))}</p><p class="muted">${esc(q.role)} · 공개 동의 후기(이름 제외)</p></div>`).join('')}</div>` : ''}
 <p class="muted">공개 동의: 비공개 ${rep.consentCounts.private} · 익명 ${rep.consentCounts.anonymous} · 이름 공개 ${rep.consentCounts.named}. 비공개 후기는 이 보고서에 옮기지 않았습니다.</p>
-<h2>막힌 점과 30일 후속 지원</h2>
+<h2>막힌 점과 후속 지원</h2>
 ${rep.topBlockers.length ? `<ol>${rep.topBlockers.map((b) => `<li>${esc(cut(b.text, 60))}${b.count > 1 ? ` (${b.count}건)` : ''}</li>`).join('')}</ol>` : '<p>적힌 막힌 점이 없습니다.</p>'}
-<ul><li>${esc(rep.school ? AFTERCARE_POLICY.qnaSchool : AFTERCARE_POLICY.qna)}</li><li>위의 막힌 점은 후속 질의응답에서 먼저 다룹니다.</li><li>시간 기록은 ${esc(LINKS.oneTask)}에서 이어서 남길 수 있습니다.</li></ul>
+<ul><li>${esc(rep.school ? AFTERCARE_POLICY.qnaSchool : AFTERCARE_POLICY.qna)}</li><li>위의 막힌 점은 따로 묻지 않아도 먼저 답해 드립니다.</li><li>시간 기록은 ${esc(LINKS.oneTask)}에서 이어서 남길 수 있습니다.</li></ul>
 <footer class="note">SYNK SHIFT · 이 보고서는 응답 수합 기준이며, 응답하지 않은 분의 결과를 추정해 넣지 않았습니다.</footer>
 </section>`;
   return htmlDocument({ title: `${rep.isSample ? '[가상 예시] ' : ''}${rep.org} D+14 현업 적용도 보고서`, body, extraCss: REPORT_CSS });

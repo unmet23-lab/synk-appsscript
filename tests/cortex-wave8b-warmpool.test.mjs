@@ -3,15 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { once } from 'node:events';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { acquireWarmWorktree, releaseWarmWorktree, poolStatus, defaultPoolDir } from '../tools/lib/따뜻한사본풀.mjs';
-import { runAutonomyCycle, createMemoryStore } from '../tools/오리진자율엔진.mjs';
+import { acquireWarmWorktree, releaseWarmWorktree, poolStatus, poolDirs, defaultPoolDir } from '../tools/lib/따뜻한사본풀.mjs';
 import C from '../tools/클로드예약/lib/공통.js';
 import scheduler from '../tools/클로드예약/실행.js';
-import runner from '../tools/worker-loop/runner.cjs';
-import scope from '../tools/worker-loop/diff-scope.cjs';
-import weak from '../tools/worker-loop/ast-weakening.cjs';
 import site from '../tools/사이트방문/AI재기.js';
 import wal from '../tools/worker-loop/win32-wal-legacy.cjs';
 import { loadWatch } from './_부하판정.cjs';
@@ -222,48 +217,6 @@ test('원본에 있는 무시 대상 의존성 정션만 재연결한다', t => 
   }
 });
 
-test('오리진 판정과 워커는 기본 슬롯을 공유하고 원장, 원본 수정, 독립 Git 경계를 유지한다', async t => {
-  const { root, repoRoot } = fixture(t);
-  const ledgerFile = path.join(root, 'ledger.json');
-  const result = await runAutonomyCycle({ repo: repoRoot, env: { SYNK_ORIGIN_AUTONOMY_LEDGER: ledgerFile },
-    cards: [{ cycle: 'DEPT_UPGRADE', key: 'demo', title: 'demo', size: 'small', targetFiles: ['lib/a.txt'] }],
-    comprehension(_, { workDir }) {
-      assert.equal(workDir, path.join(defaultPoolDir(repoRoot), 'slot-1'));
-      assert.ok(poolStatus({ repoRoot })[0].holder);
-      assert.equal(fs.readFileSync(path.join(workDir, 'docs/캐릭터/a.txt'), 'utf8'), 'full');
-      return 1;
-    } });
-  assert.equal(result.decisions[0].status, 'ADMITTED');
-  assert.ok(fs.existsSync(ledgerFile));
-  assert.equal(poolStatus({ repoRoot })[0].holder, null);
-  fs.unlinkSync(path.join(repoRoot, 'lib/a.txt'));
-  write(repoRoot, 'lib/new.txt', 'local');
-  const out = await runner.runWorkerReviewLoop({ repoRoot, allowedPaths: ['lib'], lowIntegrity: false,
-    runWorker: async ({ workDir }) => {
-      assert.ok(fs.lstatSync(path.join(workDir, '.git')).isDirectory());
-      assert.equal(fs.existsSync(path.join(workDir, 'lib/a.txt')), false);
-      assert.equal(fs.readFileSync(path.join(workDir, 'lib/new.txt'), 'utf8'), 'local');
-      assert.ok(!fs.existsSync(path.join(workDir, 'tools')));
-      const fd = fs.openSync(path.join(workDir, '.git', 'stream-test'), 'w');
-      const stream = fs.createWriteStream(null, { fd });
-      stream.end('ok');
-      await once(stream, 'close');
-      for (const arg of [undefined, null]) {
-        const res = spawnSync(process.execPath, arg, {
-          cwd: workDir, encoding: 'utf8', env: { GIT_CEILING_DIRECTORIES: 'invalid' },
-          input: 'console.log(JSON.stringify([process.cwd(),process.env.GIT_CEILING_DIRECTORIES]))',
-          timeout: 10000,
-        });
-        assert.equal(res.status, 0, res.stderr);
-        assert.deepEqual(JSON.parse(res.stdout), [workDir, path.dirname(workDir)]);
-      }
-      return { ok: true };
-    }, runReview: async () => ({ findings: [] }) });
-  assert.equal(out.code, 0, JSON.stringify(out));
-  assert.ok(out.log.some(s => s.step === 'worktree' && s.reused && s.local));
-  assert.equal(poolStatus({ repoRoot })[0].holder, null);
-});
-
 function scheduleFixture(t) {
   const f = fixture(t);
   const { root, repoRoot } = f;
@@ -410,6 +363,29 @@ test('바깥 정션은 해석하고 내부 링크는 거절하며 요청한 spar
   assert.deepEqual(fs.readdirSync(real), []);
 });
 
+test('사본은 의존성 연결이 이 저장소를 가리키는 일회성 사본 폴더 아래에 두고, 아니면 저장소 안에 둔다', t => {
+  const { root, repoRoot, take, give } = fixture(t);
+  const copies = path.join(root, 'copies'), link = path.join(copies, 'node_modules');
+  const inRepo = path.join(repoRoot, '.tmp', '오리진', '_warm_pool'), beside = path.join(copies, '_warm_pool');
+  const type = process.platform === 'win32' ? 'junction' : 'dir';
+  const before = process.env.SYNK_CLAUDE_SCHED_WT_ROOT;
+  t.after(() => { if (before === undefined) delete process.env.SYNK_CLAUDE_SCHED_WT_ROOT; else process.env.SYNK_CLAUDE_SCHED_WT_ROOT = before; });
+  process.env.SYNK_CLAUDE_SCHED_WT_ROOT = copies;
+  assert.deepEqual(poolDirs(repoRoot), [inRepo], '그 드라이브가 없다');
+  for (const dir of [copies, path.join(root, 'other', 'node_modules'), path.join(repoRoot, 'node_modules')]) fs.mkdirSync(dir, { recursive: true });
+  assert.deepEqual(poolDirs(repoRoot), [inRepo], '연결이 없어 의존성을 찾지 못한다');
+  fs.symlinkSync(path.join(root, 'other', 'node_modules'), link, type);
+  assert.deepEqual(poolDirs(repoRoot), [inRepo], '다른 저장소의 자리다');
+  fs.unlinkSync(link);
+  fs.symlinkSync(path.join(repoRoot, 'node_modules'), link, type);
+  assert.deepEqual(poolDirs(repoRoot), [beside, inRepo]);
+  const lease = take();
+  assert.equal(lease.fallback, false, lease.fallbackReason);
+  assert.equal(lease.slotDir, path.join(beside, 'slot-1'));
+  give(lease);
+  assert.equal(fs.existsSync(inRepo), false);
+});
+
 test('대여 시한은 개별 Git 명령에도 적용된다', t => {
   const { take, give } = fixture(t);
   const times = [];
@@ -419,6 +395,40 @@ test('대여 시한은 개별 Git 명령에도 적용된다', t => {
   } });
   assert.ok(times.length && times.every(ms => ms > 0 && ms <= 8000));
   give(lease);
+});
+
+test('전체 시한이 남았으면 느린 Git 명령을 끊지 않고, 끊기면 어느 명령인지 알린다', t => {
+  // 2026-12-25 06시 40분 회차는 27분 걸려 편 사본을 10분 한도의 reset에서 버리고 다른 자리에서 처음부터 다시 폈다. 끊긴 reset은 24분 36초에 끝났다.
+  // 실제로 기다리지 않고, 받은 한도가 그날 걸린 시간보다 짧으면 끊긴 답을 돌려준다.
+  const { repoRoot, take, give } = fixture(t);
+  const took = { reset: 25 * 60_000, status: 63_000 };
+  const lockFile = path.join(defaultPoolDir(repoRoot), 'slot-1.slot.lock.json');
+  const cut = [], short = [];
+  const gitImpl = (args, opts) => {
+    let lease = null;
+    try { lease = JSON.parse(fs.readFileSync(lockFile, 'utf8')); } catch { /* 아직 빌리기 전 */ }
+    if (lease && lease.expiresAt - Date.now() < opts.timeout) short.push(args[2]);
+    if (opts.timeout < (took[args[2]] ?? 0)) { cut.push(args[2]); return { status: null, stdout: '', stderr: 'spawnSync git ETIMEDOUT' }; }
+    return spawnSync('git', args, { ...opts, encoding: 'utf8', windowsHide: true });
+  };
+  const slow = { timeoutMs: 2 * 3600_000, leaseTtlMs: 20 * 60_000, gitImpl };
+  const a = take(slow);
+  assert.equal(a.fallback, false);
+  // 앞 회차가 도중에 꺼져 보존 표시만 남은 깨끗한 사본은 옮기지 않고 다시 쓴다.
+  fs.writeFileSync(a.markerFile + '.preserve', a.token);
+  give(a, { reset: false });
+  const b = take(slow);
+  assert.equal(b.slotDir, a.slotDir);
+  assert.equal(b.reused, true);
+  assert.equal(b.preservedWorktree ?? null, null);
+  give(b);
+  assert.deepEqual([cut, short], [[], []], '끊긴 명령도, 임대가 먼저 끝날 명령도 없다');
+
+  const told = [];
+  assert.equal(acquireWarmWorktree({ repoRoot, lightSparse: false, fetchRemote: null, env: { SYNK_WARM_POOL: 'on' }, gitImpl,
+    timeoutMs: 10 * 60_000, onFallback: (...why) => { told.push(why); return null; } }), null);
+  assert.equal(told[0][0], 'WARM_SLOT_GIT_FAILED');
+  assert.match(told[0][1], /reset --hard.*ETIMEDOUT/);
 });
 
 test('대여 직후 예산이 부족하면 워커를 시작하지 않고 임대를 해제한다', async t => {
@@ -431,101 +441,6 @@ test('대여 직후 예산이 부족하면 워커를 시작하지 않고 임대�
   assert.equal(result.status, 'skipped_budget_exhausted');
   assert.throws(reported, { code: 'ENOENT' });
   assert.equal(poolStatus({ repoRoot })[0].holder, null);
-});
-
-test('일회성 사본 정리 실패가 판정과 원장 기록을 덮어쓰지 않는다', async t => {
-  const { repoRoot, root } = fixture(t);
-  const ledgerFile = path.join(root, 'ledger.json');
-  const warn = t.mock.method(console, 'warn', () => {});
-  const remove = fs.rmdirSync;
-  let temp;
-  const result = await runAutonomyCycle({ repo: repoRoot, useWarmPool: false, ledgerFile,
-    cards: [{ cycle: 'DEPT_UPGRADE', key: 'cleanup', title: 'demo', size: 'small', targetFiles: ['lib/a.txt'] }],
-    comprehension(_, { workDir }) {
-      temp = path.dirname(workDir);
-      assert.match(path.basename(temp), /^synk-once-/);
-      t.mock.method(fs, 'rmdirSync', (p, ...opts) => {
-        remove(p, ...opts);
-        if (p === temp) throw new Error('cleanup failure');
-      });
-      return 1;
-    } });
-  assert.equal(result.decisions[0].status, 'ADMITTED');
-  assert.ok(fs.existsSync(ledgerFile));
-  assert.ok(warn.mock.calls.some(c => c.arguments[0].includes('cleanup failure')));
-});
-
-test('원장만 주입하고 풀을 끄면 원본에서 판정한다', async () => {
-  const result = await runAutonomyCycle({ useWarmPool: false, store: createMemoryStore(),
-    cards: [{ cycle: 'DEPT_UPGRADE', key: 'in-memory', title: 'demo', size: 'small', targetFiles: ['lib/a.txt'] }],
-    comprehension(_, { workDir }) { assert.equal(workDir, process.cwd()); return 1; } });
-  assert.equal(result.decisions[0].status, 'ADMITTED');
-});
-
-test('워커는 풀을 끄거나 대여가 실패하면 원본 스냅샷에서 시작한다', async t => {
-  const { root, repoRoot } = fixture(t);
-  const invalid = write(root, 'not-a-dir', '');
-  for (const useWarmPool of [false, true]) {
-    const poolDir = useWarmPool ? path.join(invalid, 'pool') : path.join(root, 'unused');
-    const out = await runner.runWorkerReviewLoop({ repoRoot, poolDir, useWarmPool, allowedPaths: ['lib'], lowIntegrity: false,
-      runWorker: async ({ workDir }) => {
-        assert.equal(fs.readFileSync(path.join(workDir, 'lib/a.txt'), 'utf8'), 'two');
-        return { ok: true };
-      }, runReview: async () => ({ findings: [] }) });
-    assert.equal(out.code, 0, JSON.stringify(out));
-    assert.equal(out.log.some(s => s.step === 'worktree' && s.fallback), useWarmPool);
-    assert.equal(fs.existsSync(poolDir), false);
-  }
-});
-
-test('워커의 슬롯 복사와 반납 오류는 부분 복사본을 버리고 원본 스냅샷으로 복구한다', async t => {
-  const { repoRoot } = fixture(t);
-  const pool = defaultPoolDir(repoRoot);
-  const read = fs.openSync;
-  const remove = fs.rmSync;
-  write(repoRoot, 'lib/a.txt', 'edited');
-  for (const stage of ['copy', 'release']) {
-    let failed = false;
-    const hook = stage === 'copy'
-      ? t.mock.method(fs, 'openSync', (file, ...args) => {
-        if (file === path.join(pool, 'slot-1', 'lib', 'a.txt')) {
-          failed = true;
-          throw new Error('irregular_source_file');
-        }
-        return read(file, ...args);
-      })
-      : t.mock.method(fs, 'rmSync', (file, ...args) => {
-        remove(file, ...args);
-        if (file === path.join(pool, 'slot-1.slot.lock.json')) {
-          failed = true;
-          throw new Error('release failure');
-        }
-      });
-    try {
-      const out = await runner.runWorkerReviewLoop({ repoRoot, allowedPaths: ['lib'], lowIntegrity: false,
-        runWorker: async ({ workDir }) => {
-          assert.equal(fs.readFileSync(path.join(workDir, 'lib/a.txt'), 'utf8'), 'edited');
-          return { ok: true };
-        }, runReview: async () => ({ findings: [] }) });
-      assert.equal(out.code, 0, JSON.stringify(out));
-      assert.ok(failed);
-      assert.ok(out.log.some(s => s.step === 'worktree' && s.fallback && s.reason));
-      assert.equal(poolStatus({ repoRoot })[0].holder, null);
-    } finally { hook.mock.restore(); }
-  }
-});
-
-test('이름 변경 양쪽과 서브테스트 옵션을 감시한다', t => {
-  const { repoRoot, run } = fixture(t);
-  run('mv', 'lib/a.txt', 'lib/b.txt');
-  const dirty = scope.repoDirtyMap(repoRoot);
-  assert.equal(dirty.get('lib/a.txt'), 'absent');
-  assert.ok(dirty.has('lib/b.txt'));
-  for (const flag of ['skip', 'todo', 'only']) {
-    const src = "test('root', t => t.test('sub', { " + flag + ": true }, () => {}))";
-    assert.equal(weak.astTestInfo(src).skips, 1);
-    assert.equal(weak.astTestInfo(src.replace('true', 'false')).skips, 0);
-  }
 });
 
 test('WAL은 중복 경로를 생성 전에 거부하고 깨진 항목을 복구 대상으로 삼지 않는다', t => {

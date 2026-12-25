@@ -337,3 +337,13 @@ test('탭을 열어 둔 채 한국 날짜가 바뀌면 돌아왔을 때 접수 �
   assert.notEqual(one.innerHTML, first);
   assert.equal(one.innerHTML, want);
 });
+
+// 2026-12-25까지 이 네 쪽은 만들지 않은 기능을 2027년 2월에 연다고 적었고, 몽골어 짝은 접은 옛 신청 화면(/ub/)이었다.
+// 기능을 실제로 만들어 연 뒤에만 아래 낱말을 함께 고친다.
+test('유학 안내와 라이프 소개는 없는 출결, 면담, 만료 알림을 약속하지 않고, 몽골어 짝은 열려 있는 유학 안내다', () => {
+  const read = (rel) => fs.readFileSync(path.join(HERE, 'public', rel, 'index.html'), 'utf8');
+  const missing = /출결|멘토 면담|만료[^<.]{0,14}알림|attendance|mentor session|expir[^<.]{0,20}(?:alert|reminder)|alerts? \d+ days before/i;
+  for (const rel of ['study-abroad', 'en/study-abroad', 'entertainment/life', 'en/entertainment/life']) assert.doesNotMatch(read(rel), missing, rel);
+  for (const rel of ['study-abroad', 'en/study-abroad']) assert.match(read(rel), /<link rel="alternate" hreflang="mn" href="https:\/\/synk\.im\/study-abroad\/mn\/">/, rel);
+  assert.match(read('study-abroad/mn'), /<html lang="mn">/);
+});

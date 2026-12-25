@@ -60,7 +60,8 @@ export function createSocialPublishMedia({store,clock=()=>new Date().toISOString
     if(!job.snapshot?.post||!job.snapshot?.variant||job.snapshot.post.id!==post.id||job.snapshot.variant.channelId!==channel.id||job.contentVersion!==post.contentVersion||job.approvalHash!==post.approval.hash||post.approval.contentVersion!==post.contentVersion)throw unavailable();
     const binding={jobId:job.id,postId:post.id,channelId:channel.id,contentVersion:job.contentVersion,approvalHash:job.approvalHash,approvalFingerprint:digest(stable(post.approval)),connectionVersion:channel.connectionVersion||0,platform:channel.platform,externalId:channel.externalId||null,publisherId:job.publisherId,approverId:job.approverId||null,idempotencyKey:job.idempotencyKey,attempts:job.attempts||0,scheduleRevision:job.scheduleRevision||0,snapshotFingerprint:digest(stable(job.snapshot))};
     if(grant.binding&&stable(binding)!==stable(grant.binding))throw unavailable();
-    const ref=job.snapshot.variant.media?.find(item=>refMatches(item,grant.ref));
+    // 릴스에 함께 보내는 표지 그림(variant.cover)도 승인본의 파일이다.
+    const {media=[],cover}=job.snapshot.variant,ref=[...(media||[]),...(cover?[cover]:[])].find(item=>refMatches(item,grant.ref));
     if(!ref)throw unavailable();
     return {channel,post:job.snapshot.post,variant:job.snapshot.variant,job,binding,ref};
   }

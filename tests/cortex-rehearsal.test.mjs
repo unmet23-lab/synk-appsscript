@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { example, rehearse, replay, extractionSql, runRehearsal } from '../tools/결정론리허설.mjs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { retirement, walDependency, exitFor, fallbackStatus, checkLogs, sources, targets, statusSql } from '../tools/은퇴판정.mjs';
+import { retirement, exitFor, fallbackStatus, checkLogs, sources, targets, statusSql } from '../tools/은퇴판정.mjs';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 const start = Date.parse('2026-12-13T12:57:27.464Z'), due = start + 7 * DAY;
@@ -44,7 +44,7 @@ test('c21 일곱 관측값으로만 판정하고 은퇴 표의 원본이나 권�
     assert.equal(sql.includes(diagnostics) ? query : query.replace(diagnostics, ''), sql);
   }
   assert.doesNotMatch(statusSql, /\b(?:drop table|grant |revoke |delete from|update ops|alter table)\b/i);
-  const r = await retirement(reader(), [], undefined, archive());
+  const r = await retirement(reader(), [], archive());
   assert.equal(r.database, true);
   assert.equal(r.log.windows, 8);
   assert.equal(r.log.restored, 7);
@@ -58,11 +58,11 @@ test('기간 미달, 통계 초기화, 읽기 한 번, 동기화 갱신, 권한 
     {track_counts_on:false},{drop_eligible:false},{quarantine_active:false},{read_delta:null}]) {
     const s = clean();
     Object.assign(s.tables.at(-1), patch);
-    assert.equal((await retirement(reader(s), [], undefined, archive(s))).database, false);
+    assert.equal((await retirement(reader(s), [], archive(s))).database, false);
   }
   const s = clean();
   s.checked_at = iso(due - 1);
-  assert.equal((await retirement(reader(s), [], undefined, archive(s))).database, false);
+  assert.equal((await retirement(reader(s), [], archive(s))).database, false);
   s.tables[1] = s.tables[0];
   await assert.rejects(retirement(reader(s)), /WATCH_INVALID/);
   s.tables.pop();
@@ -71,7 +71,7 @@ test('기간 미달, 통계 초기화, 읽기 한 번, 동기화 갱신, 권한 
 
 test('로그가 비었거나 일부 기간 미관측, 조회 오류, 실제 거부, 대상 오류가 있으면 통과시키지 않는다', async () => {
   for (const patch of [{events:0, hours:0},{errors:1},{denied:1}]) {
-    const r = await retirement(reader(clean(), () => patch), [], undefined, archive());
+    const r = await retirement(reader(clean(), () => patch), [], archive());
     assert.equal(r.database, false);
   }
   await assert.rejects(checkLogs(async () => { throw Error('no connection'); }, start, due), /no connection/);
@@ -82,7 +82,7 @@ test('로그가 비었거나 일부 기간 미관측, 조회 오류, 실제 거�
   assert.equal(r.pending, 1);
   const s = clean();
   s.checked_at = iso(due + 5 * DAY);
-  const after = await retirement(reader(s, from => ({ denied: from > due ? 1 : 0 })), [], undefined, archive(s));
+  const after = await retirement(reader(s, from => ({ denied: from > due ? 1 : 0 })), [], archive(s));
   assert.ok(after.log.denied > 0);
   assert.equal(after.database, false);
 });
@@ -100,20 +100,13 @@ test('14일 관측은 PC, 자동화 서버, 회사 DR 각각의 빠짐없는 집
   const evidence = sources.flatMap(source => Array.from({ length:14 }, (_, i) => ({
     source, date: iso(due - (i + 1) * DAY).slice(0, 10), coveredSeconds:86400, native:1, fallback:0,
   })));
-  const ready = await retirement(reader(), evidence, () => false, archive());
+  const ready = await retirement(reader(), evidence, archive());
   assert.equal(ready.decision, 'REVIEW');
   assert.equal(exitFor(ready), 0);
-  assert.equal(walDependency(), false);
-  assert.equal((await retirement(reader(), evidence, undefined, archive())).decision, 'REVIEW');
-  const report = await retirement(reader(), evidence, () => true, archive());
-  assert.equal(exitFor(report), 1);
-  assert.equal(report.usageClear, true);
-  assert.equal(report.walStillImported, true);
-  assert.equal(report.decision, 'HOLD');
   assert.equal(fallbackStatus(evidence.slice(1), due)[0].complete, false);
   assert.equal(fallbackStatus([...evidence, evidence[0]], due)[0].complete, false);
   evidence[0].fallback++;
-  assert.equal((await retirement(reader(), evidence, undefined, archive())).usageClear, false);
+  assert.equal((await retirement(reader(), evidence, archive())).usageClear, false);
   evidence[0].coveredSeconds--;
   assert.equal(fallbackStatus(evidence, due)[0].complete, false);
 });

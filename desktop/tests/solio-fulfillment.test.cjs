@@ -47,7 +47,9 @@ test('추가와 교체, 포장과 부분 납품, 상품명과 단가 전환을 �
   assert.equal(parse('사진 10장에서 2장 더').fields.count,12);
   assert.equal(parse('10장에서 2장 더').fields.count,12);
   assert.equal(parse('사진 11장에서 2장 더').fields.count,undefined);
-  for(const [text,n] of [['쿠키 30개 주문합니다. 포장 먼저 확인 부탁드려요',30],['주문 건 우선 확인 부탁드립니다, 쿠키 30개',30],['쿠키 20개 나눠 포장해 주세요',20],['쿠키 20개 개별 포장',20],['우선 견적 먼저 부탁드립니다, 쿠키 30개',30],['10개 주문, 10개 가격',10],['쿠키 2개씩 포장',null],['쿠키 2개만 먼저',null]])assert.equal(orders.parse(ctx,text).fields.count,n);
+  for(const [text,n] of [['쿠키 30개 주문합니다. 포장 먼저 확인 부탁드려요',30],['주문 건 우선 확인 부탁드립니다, 쿠키 30개',30],['쿠키 20개 나눠 포장해 주세요',20],['쿠키 20개 개별 포장',20],['우선 견적 먼저 부탁드립니다, 쿠키 30개',30],['10개 주문, 10개 가격',null],['쿠키 2개씩 포장',null],['쿠키 2개만 먼저',null]])assert.equal(orders.parse(ctx,text).fields.count,n);
+  // 어느 물건인지 적지 않은 글의 수는 채워 두고 확인을 받는다(2026-12-24)
+  assert.equal(orders.parse(ctx,'10개 주문, 10개 가격').maybe.count,10);
   assert.deepEqual([parse('사진 2장 먼저 주세요').part,parse('사진 2장씩 포장해 주세요').part,parse('사진 12장으로 하고 2장씩 포장해 주세요').fields.count],['first','pack',12]);
   assert.match(parse('사진 2장 먼저 주세요').warning,/일부만 건넨 것/);
   assert.match(parse('사진 2장씩 포장해 주세요').warning,/나눠 담는 수/);

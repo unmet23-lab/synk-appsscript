@@ -67,7 +67,9 @@ export function wrapHost(host){
  return {...Object.fromEntries(HOST_METHODS.map(name=>[name,(...args)=>call(name,...args)])),
   kind:host?.kind||'school',storage:host?.storage||null,audioBase:typeof host?.audioBase==='string'?host.audioBase:'../topik-items/audio/',
   async state(){try{return normalizeState(await host.state());}catch{return normalizeState({facts:{readState:'unreadable'}});}},
-  ready(api){try{host.ready?.(api);}catch{}}};
+  ready(api){try{host.ready?.(api);}catch{}},
+  // 시작하다 깨졌다 — 앱이 기다리지 않고 다른 길로 넘기게 한다. 이 일이 없는 다리에서는 틀의 안내만 남는다.
+  fail(){try{host.fail?.();}catch{}}};
 }
 // 맞춤 앞면의 다리(experiences/world-front/HOST.md)를 학교 꼴로. 앞면 다리에 없는 일은 앞면이 여는 큰 문으로 보낸다.
 export function adaptFrontHost(front,{firstShowMs=3000}={}){

@@ -3,7 +3,7 @@
    지금 적는 줄만 흑백이 뒤집힌다. --a는 글자, --b는 바탕, --h는 가는 선 */
 .cw-thread{--a:#fff;--b:#0a0a0a;--h:rgba(255,255,255,.28);--tick:#0a0a0a;background:var(--b);color:var(--a)}
 .fold{--h:rgba(10,10,10,.24);--tick:#fff}
-.cw-thread[hidden],.cw-complete[hidden],.cw-finish-actions[hidden]{display:none}
+.cw-thread[hidden],.cw-complete[hidden],.cw-finish-actions[hidden],.cw-complete [data-from][hidden]{display:none}
 
 /* 답장 예시와 손님의 다음 말 */
 .cw-talk{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--h)}

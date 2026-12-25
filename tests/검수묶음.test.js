@@ -494,6 +494,11 @@ test('가져온 캡처(--캡처): 전·후/<기기>/<이름>.png를 그대로 �
   assert.match(페, /가져온 캡처, 기기 1280/);
   assert.match(페, /\| 홈 \| 1280 \| `캡처-가져옴\/전\/1280\/홈\.png` \| `캡처-가져옴\/후\/1280\/홈\.png` \|/);
   assert.match(fs.readFileSync(path.join(폴더, 목록.묶음.at(-1).파일), 'utf8'), /화면 「홈」[\s\S]*-옛 글[\s\S]*\+새 글/);
+  // 등록된 후 캡처가 사라졌으면 카본에 글만 보내지 않고 멈춘다(12-25 검수 GB2)
+  fs.rmSync(path.join(폴더, '캡처-가져옴/후/1280/홈.png'));
+  const 멈춤 = spawnSync(process.execPath, [path.join(root, 'tools/검수묶음.mjs'), '카본', 폴더], { encoding: 'utf8', windowsHide: true, env: { ...process.env, SYNK_AGY_BIN: path.join(r.뿌리, '부르면안됨.js') } });
+  assert.equal(멈춤.status, 2, 멈춤.stderr);
+  assert.match(멈춤.stderr, /후 캡처 그림이 묶음 폴더에 없다\(캡처-가져옴\/후\/1280\/홈\.png\)/);
 });
 
 test('가져온 캡처(11-12 P2): 재지 않은 넘침 · 오류는 「없음 · 0」이 아니라 「안 잼」으로 적고, 가져온 폴더의 capture-report.json이 있으면 그 값을 싣는다', async t => {
@@ -2935,13 +2940,13 @@ test('구독 codex exec의 환경에는 API 키 변수(OPENAI_API_KEY · CODEX_A
   assert.ok(키.every(l => l.키.length === 0), JSON.stringify(키));
 });
 
-test('사람 없이 되풀이되는 실행(자기 개선 관문 · 알림 고침)은 GPT 명령에 --API크레딧안씀을 붙인다(12-02)', t => {
-  const 자기관문 = require(path.join(root, 'tools/lib/자기개선관문.js'));
+test('사람 없이 되풀이되는 알림 고침은 GPT 명령에 --API크레딧안씀을 붙인다(12-02)', t => {
   const 알림고침 = require(path.join(root, 'tools/크레딧작업/알림고침.js'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-api-off-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const 받은 = [];
-  const 모의 = 폴더 => (exe, args) => {
+  const 폴더 = path.join(tmp, 'alert', 'x');
+  const 모의 = (exe, args) => {
     받은.push(args.slice(1));
     if (args[1] === '준비') {
       fs.mkdirSync(폴더, { recursive: true });
@@ -2951,12 +2956,10 @@ test('사람 없이 되풀이되는 실행(자기 개선 관문 · 알림 고침
     }
     return { status: 1, stdout: '', stderr: '' };
   };
-  const 폴더1 = path.join(tmp, 'self', 'x'), 폴더2 = path.join(tmp, 'alert', 'x');
-  자기관문.교차검수({ 루트: tmp, 사본: tmp, 바탕: 'abc', 경로들: ['a.md'], 이름: 'x', 배경: 'bg', 폴더: 폴더1, 실행: 모의(폴더1) });
-  알림고침.GPT검수({ 사본: tmp, 바탕: 'abc', 경로들: ['a.md'], 이름: 'x', 폴더: 폴더2, 배경: 'bg', 실행: 모의(폴더2) });
+  알림고침.GPT검수({ 사본: tmp, 바탕: 'abc', 경로들: ['a.md'], 이름: 'x', 폴더, 배경: 'bg', 실행: 모의 });
   const GPT부름 = 받은.filter(a => a[0] === 'GPT');
-  assert.equal(GPT부름.length, 2, JSON.stringify(받은));
-  assert.ok(GPT부름.every(a => a.includes('--API크레딧안씀')), JSON.stringify(GPT부름));
+  assert.equal(GPT부름.length, 1, JSON.stringify(받은));
+  assert.ok(GPT부름[0].includes('--API크레딧안씀'), JSON.stringify(GPT부름));
 });
 
 // ── Claude 검수 구독 순환과 무료 API 크레딧 대체(빈틈 1) ──

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>우리 가게 한 장 발표 화면</title>
+<!-- 수업 상자 1호 발표 화면 원고. 화면 번호는 강사용 진행표의 번호와 같아야 한다. 고친 뒤 README 끝의 명령으로 다시 굽는다.
+     화면에서는 방향키, 스페이스, 리모컨으로 한 장씩 넘기고 F11로 전체 화면을 만든다. 인쇄하면 열두 쪽이 된다. -->
+<style>
+/*@FONTS@*/
+@page{size:338.667mm 190.5mm;margin:0}
+:root{--ink:#0a0a0a;--paper:#ffffff;--soft:#6b6b6b;--line:#d5d5d5}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--paper);color:var(--ink);font-family:'SYNK Bracket','Inter Tight','SUIT',sans-serif;font-weight:500;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+q{quotes:none}q::before{content:'「';margin-left:-.46em}q::after{content:'」';margin-right:-.46em}.붙{white-space:nowrap}q.앞::after,q.뒤::before{content:none}
+ol{list-style:none}
+.화면{width:1280px;height:720px;position:relative;overflow:hidden;padding:60px 72px;background:var(--paper);color:var(--ink);break-after:page;display:flex;flex-direction:column}
+.화면:last-of-type{break-after:auto}
+.밤{background:#0a0a0a;color:#ffffff;--soft:#a3a3a3;--line:#3d3d3d;--ink:#ffffff}
+.로고{height:22px;width:88px;fill:currentColor;display:block;align-self:flex-start}
+.쪽번{position:absolute;right:72px;bottom:34px;font-size:17px;color:var(--soft)}
+h1,h2{font-weight:800;letter-spacing:-.05em;text-wrap:balance}
+.받침{font-size:31px;line-height:1.45;font-weight:400;letter-spacing:-.02em;text-wrap:balance}
+.표{font-size:30px;font-weight:600;letter-spacing:-.02em}
+/* 표지와 끝 */
+.표지 h1{font-size:168px;line-height:1;margin-top:auto;margin-left:-6px}
+.표지 .받침{margin-top:34px;margin-bottom:28px}
+.줄들{position:absolute;right:72px;top:64px;width:390px;height:300px;display:flex;flex-direction:column;justify-content:space-between}
+.줄들 i{display:block;height:1px;background:rgba(255,255,255,.34)}
+.끝 h1{font-size:100px;line-height:1.12;margin-top:auto;margin-left:-4px}
+.끝 .받침{margin-top:34px;margin-bottom:28px}
+/* 손님 문자 */
+.문자 h2{font-size:76px;line-height:1.26;margin-top:auto;font-weight:700;letter-spacing:-.045em}
+.문자 .받침{margin-top:auto;padding-top:26px;border-top:1px solid var(--line);margin-bottom:26px}
+/* 답장 둘 */
+.둘{padding:0}
+.둘 h2{font-size:42px;line-height:1.2;padding:40px 72px 0;letter-spacing:-.04em}
+.둘 .물음{font-size:27px;line-height:1.3;padding:12px 72px 30px;letter-spacing:-.02em;font-weight:400}
+.반{flex:1;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--ink)}
+.반>div{padding:42px 56px 60px 72px;color:var(--ink)}
+.반 b{font-size:44px;line-height:1;font-weight:800;letter-spacing:-.045em;display:block}
+.반 p{font-size:35px;line-height:1.6;margin-top:30px;letter-spacing:-.035em;text-wrap:balance}
+.둘 .쪽번{color:#a3a3a3}
+/* 적는 시간 */
+.자{display:grid;grid-template-columns:repeat(16,1fr);align-items:end;border-bottom:1px solid var(--ink);height:74px;padding-bottom:12px}
+.자 li{font-size:23px;line-height:1;color:var(--soft);opacity:.55;font-weight:400}
+.자 .지금{font-size:54px;font-weight:700;color:var(--ink);opacity:1;letter-spacing:-.04em;line-height:.8}
+.적기 h2{font-size:84px;line-height:1.14;margin-top:58px;max-width:1080px}
+.적기 .받침{margin-top:26px}
+.보기{margin-top:auto;margin-bottom:34px;border-top:1px solid var(--line);padding-top:22px;display:grid;grid-template-columns:260px 1fr;align-items:baseline}
+.보기>span{font-size:23px;font-weight:600;color:var(--soft)}
+.보기 p{font-size:34px;line-height:1.4;letter-spacing:-.03em;max-width:820px;text-wrap:balance}
+#s8 h2{font-size:78px;margin-top:46px}
+#s8 .받침{margin-top:20px}
+.견줌{margin-top:auto;margin-bottom:34px;display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
+.견줌 div{border-top:1px solid var(--line);padding-top:20px}
+.견줌 p{font-size:30px;line-height:1.4;letter-spacing:-.03em}
+.견줌>div>span{display:block;font-size:24px;color:var(--soft);margin-top:10px}
+/* 차례 셋 */
+.차례 h2{font-size:80px;line-height:1.14;max-width:1000px}
+.차례 ol{margin-top:auto;margin-bottom:34px;counter-reset:순}
+.차례 li{counter-increment:순;display:grid;grid-template-columns:96px 1fr;align-items:baseline;border-top:1px solid var(--ink);padding:21px 0 23px;font-size:39px;letter-spacing:-.035em;font-weight:600;line-height:1.3}
+.차례 li::before{content:counter(순);font-size:48px;font-weight:700;letter-spacing:-.04em;line-height:1}
+@media screen{
+  html,body{height:100%}
+  body{background:#0a0a0a;overflow:hidden}
+  .화면{position:absolute;left:50%;top:50%;display:none;transform:translate(-50%,-50%) scale(var(--배,1))}
+  .화면.켬{display:flex}
+}
+</style>
+</head>
+<body>
+<div class="화면 밤 표지" id="s1">
+<svg class="로고" viewBox="0 0 360 90" role="img" aria-label="SYNK"><path d="M40.03 89.61Q27.98 89.61 19.04 86.29Q10.09 82.98 5.12 76.21Q0.15 69.43 0 59.09H22.5Q22.8 63.22 24.94 66.05Q27.08 68.88 30.85 70.31Q34.61 71.75 39.71 71.75Q44.24 71.75 47.45 70.64Q50.65 69.53 52.35 67.56Q54.05 65.59 54.05 63Q54.05 60.63 52.46 58.94Q50.88 57.26 47.56 55.95Q44.24 54.64 38.98 53.6L29.08 51.54Q16.72 49 9.59 43.13Q2.47 37.26 2.47 27.23Q2.47 19.07 7.29 12.95Q12.11 6.83 20.56 3.42Q29.01 0 39.96 0Q51.14 0 59.34 3.46Q67.54 6.92 72.05 13.14Q76.56 19.36 76.65 27.6H54.04Q53.64 22.97 50.09 20.41Q46.54 17.84 39.89 17.84Q35.57 17.84 32.66 18.85Q29.76 19.87 28.32 21.67Q26.89 23.48 26.89 25.78Q26.89 28.24 28.49 30Q30.09 31.76 33.16 32.97Q36.24 34.18 40.56 35.07L48.64 36.75Q55.83 38.17 61.31 40.54Q66.79 42.91 70.5 46.18Q74.21 49.44 76.07 53.65Q77.93 57.86 77.93 63.03Q77.93 71.39 73.4 77.35Q68.86 83.31 60.39 86.46Q51.92 89.61 40.03 89.61ZM78.14 1.17H104.5L124.28 37.52H125.11L144.99 1.17H171.26L136.45 59.69V88.48H113.04V59.69ZM259.09 1.17V88.48H239.25L202.11 39.02H201.41V88.48H177.89V1.17H198.13L234.79 50.55H235.58V1.17ZM275.06 88.48V1.17H295.39V88.48ZM302.5 62.13V36.23L332.11 1.17H359.83L326.41 40.15L360.47 88.48H332.28L309.06 54.53L302.5 62.13Z"/></svg><div class="줄들" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h1>우리 가게 한&nbsp;장</h1><p class="받침">두 시간 뒤에 채운 한&nbsp;장과 손님에게 바로 보낼 답장 셋을 가져갑니다.</p>
+<span class="쪽번">화면 1</span>
+</div>
+<div class="화면 밤 문자" id="s2">
+<span class="표">연두지붕 케이크 공방, 화요일 문자</span><h2>토요일 오후에 2호 하나 될까요? 엄마 생신인데 단 걸 잘 못 드셔서요.</h2><p class="받침">이 가게 사장님이라면 이 손님 문자에 뭐라고 답장하십니까?</p>
+<span class="쪽번">화면 2</span>
+</div>
+<div class="화면 둘" id="s3">
+<h2>두 답장 가운데 어느 쪽이 손님이 물은 것에 답하고 있습니까?</h2><p class="물음"><q>토요일 오후에 2호 하나 될까요? 엄마 생신인데 단 걸 잘 못 드셔서요.</q></p><div class="반"><div><b>왼쪽 답장</b><p>안녕하세요, 문의 주셔서 감사합니다. 소중한 날에 기분 좋게 드실 수 있도록 정성껏 준비해 드릴게요. 더 궁금하신 점은 언제든 편하게 문의해 주세요.</p></div><div class="밤"><b>오른쪽 답장</b><p>네, 토요일 오후로 잡아 드릴게요. 2호는 58,000원이고 설탕을 줄여 어른도 끝까지 드십니다. 목요일 저녁 6시까지 넣을 문구를 문자로 보내 주세요.</p></div></div>
+<span class="쪽번">화면 3</span>
+</div>
+<div class="화면 적기" id="s4">
+<ol class="자" aria-label="지금 적을 번호"><li class="지금">1</li><li class="지금">2</li><li>3</li><li class="지금">4</li><li class="지금">5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li></ol><h2>3번 한&nbsp;줄&nbsp;소개는 먼저 비워 둡니다.</h2><p class="받침">지금은 1번, 2번, 4번, 5번만 차례대로 적습니다.</p><div class="보기"><span>5번&nbsp;값 보기</span><p>작은 케이크 22,000원, 1호 43,000원, 2호 58,000원, 그림 추가 5,000원</p></div>
+<span class="쪽번">화면 4</span>
+</div>
+<div class="화면 적기" id="s5">
+<ol class="자" aria-label="지금 적을 번호"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li class="지금">6</li><li class="지금">7</li><li class="지금">8</li><li class="지금">9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li></ol><h2>손님이 실제로 한 말을 그대로 적습니다.</h2><p class="받침">활동지 앞쪽 6번부터 9번까지 차례대로 채웁니다.</p><div class="보기"><span>8번&nbsp;고르는 까닭 보기</span><p>덜 달아 어른도 다 드신다,<br>찾으러 오기 전에 완성 사진을 보내 준다</p></div>
+<span class="쪽번">화면 5</span>
+</div>
+<div class="화면 적기" id="s6">
+<ol class="자" aria-label="지금 적을 번호"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li class="지금">10</li><li class="지금">11</li><li class="지금">12</li><li>13</li><li>14</li><li>15</li><li>16</li></ol><h2>손님께 보낸 문자 한&nbsp;문장을 그대로 옮깁니다.</h2><p class="받침">활동지를 뒤쪽으로 넘겨 10번부터 12번까지 차례대로 적습니다.</p><div class="보기"><span>12번&nbsp;말투 보기</span><p>네, 토요일 오후로 잡아 드릴게요. 넣을 문구만 알려 주세요</p></div>
+<span class="쪽번">화면 6</span>
+</div>
+<div class="화면 적기" id="s7">
+<ol class="자" aria-label="지금 적을 번호"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li class="지금">13</li><li class="지금">14</li><li class="지금">15</li><li class="지금">16</li></ol><h2>손님과 지킬 약속은 숫자로 적습니다.</h2><p class="받침">활동지 뒤쪽 13번부터 16번까지 차례대로 채웁니다.</p><div class="보기"><span>16번&nbsp;운영 조건 보기</span><p>화요일부터 토요일 12시에서 19시, <span class="붙">이틀 전 저녁 6시 마감</span>, 매장 수령, 주문 마감 전까지 환불</p></div>
+<span class="쪽번">화면 7</span>
+</div>
+<div class="화면 밤 적기" id="s8">
+<ol class="자" aria-label="지금 적을 번호"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li><li class="지금">8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li class="지금">15</li><li>16</li></ol><h2>15번 가게 이름을 넣어<br>8번을 읽습니다.</h2><p class="받침">그 가게에도 맞는 말이면 그 말 앞에 세모를 그립니다.</p><div class="견줌"><div><p>역 앞 대형 빵집은 친절하다.</p><span>그 가게에도 맞으니 세모를 그립니다.</span></div><div><p>역 앞 대형 빵집은 찾으러 오기 전에 완성 사진을 보내 준다.</p><span>그 가게에는 맞지 않아 그대로 둡니다.</span></div></div>
+<span class="쪽번">화면 8</span>
+</div>
+<div class="화면 적기" id="s9">
+<ol class="자" aria-label="지금 적을 번호"><li>1</li><li>2</li><li class="지금">3</li><li>4</li><li>5</li><li>6</li><li>7</li><li>8</li><li>9</li><li>10</li><li>11</li><li>12</li><li>13</li><li>14</li><li>15</li><li>16</li></ol><h2>이제 마지막으로<br>3번 한&nbsp;줄&nbsp;소개를 적습니다.</h2><p class="받침">가게 이름을 가려도 우리 가게인 줄 알 수 있게 한&nbsp;줄로 적습니다.</p><div class="보기"><span>3번 한&nbsp;줄&nbsp;소개 보기</span><p>설탕을 줄여 어른도 끝까지 드시는 주문 케이크</p></div>
+<span class="쪽번">화면 9</span>
+</div>
+<div class="화면 차례" id="s10">
+<h2>우리 가게 한&nbsp;장을 보고 답장 셋을 씁니다.</h2><ol><li>7번에서 손님 말 셋을 골라 손님 문자 칸에 적습니다.</li><li>우리 가게 한&nbsp;장에서 답이 있는 줄을 찾습니다.</li><li>찾은 줄을 보고 내 답장 칸에 세 문장 안으로 씁니다.</li></ol>
+<span class="쪽번">화면 10</span>
+</div>
+<div class="화면 밤 문자" id="s11">
+<span class="표">손님 문자</span><h2>내일 찾을 수 있을까요? 단골인데 조금만 깎아 주시고 집으로 갖다 주세요.</h2><p class="받침">우리 가게 한&nbsp;장에 없는 약속은 손님에게 하지 않습니다.</p>
+<span class="쪽번">화면 11</span>
+</div>
+<div class="화면 밤 끝" id="s12">
+<svg class="로고" viewBox="0 0 360 90" role="img" aria-label="SYNK"><path d="M40.03 89.61Q27.98 89.61 19.04 86.29Q10.09 82.98 5.12 76.21Q0.15 69.43 0 59.09H22.5Q22.8 63.22 24.94 66.05Q27.08 68.88 30.85 70.31Q34.61 71.75 39.71 71.75Q44.24 71.75 47.45 70.64Q50.65 69.53 52.35 67.56Q54.05 65.59 54.05 63Q54.05 60.63 52.46 58.94Q50.88 57.26 47.56 55.95Q44.24 54.64 38.98 53.6L29.08 51.54Q16.72 49 9.59 43.13Q2.47 37.26 2.47 27.23Q2.47 19.07 7.29 12.95Q12.11 6.83 20.56 3.42Q29.01 0 39.96 0Q51.14 0 59.34 3.46Q67.54 6.92 72.05 13.14Q76.56 19.36 76.65 27.6H54.04Q53.64 22.97 50.09 20.41Q46.54 17.84 39.89 17.84Q35.57 17.84 32.66 18.85Q29.76 19.87 28.32 21.67Q26.89 23.48 26.89 25.78Q26.89 28.24 28.49 30Q30.09 31.76 33.16 32.97Q36.24 34.18 40.56 35.07L48.64 36.75Q55.83 38.17 61.31 40.54Q66.79 42.91 70.5 46.18Q74.21 49.44 76.07 53.65Q77.93 57.86 77.93 63.03Q77.93 71.39 73.4 77.35Q68.86 83.31 60.39 86.46Q51.92 89.61 40.03 89.61ZM78.14 1.17H104.5L124.28 37.52H125.11L144.99 1.17H171.26L136.45 59.69V88.48H113.04V59.69ZM259.09 1.17V88.48H239.25L202.11 39.02H201.41V88.48H177.89V1.17H198.13L234.79 50.55H235.58V1.17ZM275.06 88.48V1.17H295.39V88.48ZM302.5 62.13V36.23L332.11 1.17H359.83L326.41 40.15L360.47 88.48H332.28L309.06 54.53L302.5 62.13Z"/></svg><h1>가게에 돌아가서<br>오늘 고른 답장을 보냅니다.</h1><p class="받침">답장 셋 가운데 하나에 동그라미를 치고 채운 한&nbsp;장은 그대로 가져갑니다.</p>
+<span class="쪽번">화면 12</span>
+</div>
+<script>
+(function(){
+  var 장=[].slice.call(document.querySelectorAll('.화면')),지금=0;
+  function 맞춤(){document.documentElement.style.setProperty('--배',Math.min(innerWidth/1280,innerHeight/720));}
+  function 가기(n,기록){지금=Math.max(0,Math.min(장.length-1,n));장.forEach(function(s,i){s.classList.toggle('켬',i===지금);});if(기록!==false){try{history.replaceState(null,'','#'+(지금+1));}catch(e){}}}
+  addEventListener('resize',맞춤);
+  addEventListener('hashchange',function(){가기((parseInt(location.hash.slice(1),10)||1)-1,false);});
+  addEventListener('keydown',function(e){
+    if(e.ctrlKey||e.altKey||e.metaKey)return;
+    var k=e.key;
+    if(k==='ArrowRight'||k==='ArrowDown'||k==='PageDown'||k===' '||k==='Enter'){가기(지금+1);e.preventDefault();}
+    else if(k==='ArrowLeft'||k==='ArrowUp'||k==='PageUp'||k==='Backspace'){가기(지금-1);e.preventDefault();}
+    else if(k==='Home'){가기(0);e.preventDefault();}
+    else if(k==='End'){가기(장.length-1);e.preventDefault();}
+  });
+  addEventListener('click',function(e){가기(지금+(e.clientX<innerWidth*.3?-1:1));});
+  맞춤();가기((parseInt(location.hash.slice(1),10)||1)-1,false);
+})();
+</script>
+</body>
+</html>

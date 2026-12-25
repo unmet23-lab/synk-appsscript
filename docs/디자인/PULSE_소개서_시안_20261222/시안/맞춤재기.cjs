@@ -3,7 +3,7 @@
 // 사용: node 맞춤재기.cjs  (줄 목록은 아래 표에 둔다)
 const path=require('path'),fs=require('fs'); const { chromium } = require(path.join(__dirname, '../../../../node_modules/playwright')); const {pathToFileURL}=require('url');
 const T=JSON.parse(fs.readFileSync(path.join(__dirname,'문구.json'),'utf8')); const 두=(k)=>[[T[k].큰말[0]+' ',300],[T[k].큰말[1],800]];
-const 표={ p1:두('p1'), p5:두('p5'), p6:두('p6'), p7:두('p7'), p8:두('p8'), p9:두('p9'), p10:두('p10'), 값:[['15초 숏폼 ',300],['29만 원',800]], 주소:[['workspace.synk.im/pulse-app',800]], 다리:[['다리가 기억하는 것',800]], 잠:[['잠',800]], 깐:[['깐',800]], 잠깐:[['잠깐',800]] };
+const 표={ p1:두('p1'), p5:두('p5'), p6:두('p6'), p7:두('p7'), p8:두('p8'), p9:두('p9'), p10:두('p10'), 값:[['15초 세로 광고 ',300],['29만 원',800]], 주소:[['workspace.synk.im/pulse-app',800]], 다리:[['다리가 기억하는 것',800]], 잠:[['잠',800]], 깐:[['깐',800]], 잠깐:[['잠깐',800]] };
 const 자간=-0.055;
 (async()=>{ const b=await chromium.launch({channel:'chrome'}); try{ const p=await b.newPage(); fs.writeFileSync(path.join(__dirname,'_재기.html'),`<!doctype html><meta charset=utf-8><style>@font-face{font-family:'Inter Tight';src:url('글꼴/InterTight-Variable.woff2') format('woff2');font-weight:100 900}@font-face{font-family:'SUIT';src:url('글꼴/SUIT.woff2') format('woff2');font-weight:100 900}</style><p style="font:300 20px 'Inter Tight','SUIT'">가A1</p><p style="font:800 20px 'Inter Tight','SUIT'">가A1</p>`);
   await p.goto(pathToFileURL(path.join(__dirname,'_재기.html')).href); await p.evaluate(()=>document.fonts.ready);

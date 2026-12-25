@@ -14,7 +14,10 @@ use windows_sys::Win32::{
         Threading::{GetExitCodeProcess, WaitForSingleObject},
     },
     UI::{
-        Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW},
+        Shell::{
+            ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
+            SHELLEXECUTEINFOW,
+        },
         WindowsAndMessaging::SW_SHOWNORMAL,
     },
 };
@@ -43,7 +46,9 @@ pub fn start(path: &str, quiet: bool) -> Result<Option<OwnedHandle>, String> {
     let args = to_wide_null(if quiet { "/S" } else { "/P /R" });
     let mut exec = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        // The app explains a failed start itself. Without NO_UI, Windows adds its own
+        // error box and this worker waits until somebody closes it.
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
         lpVerb: verb.as_ptr(),
         lpFile: name.as_ptr(),
         lpParameters: args.as_ptr(),

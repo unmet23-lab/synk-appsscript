@@ -4,7 +4,7 @@
  * 근거: 제작 방식 v2 §2-4 「게시 캡션 첫 125자」(인스타 피드가 「더 보기」 전에 보여 주는 길이 — 해시태그·링크·인사로 쓰지 않는다),
  * 07시 예약 작업 지시문 「인스타는 캡션과 첫 댓글 합쳐 해시태그 5개」·「시청자에게 보일 글에 내부 번호·상대 날짜·AI 도구 이름을
  * 쓰지 않는다」(도구 이름은 LAB만 — synkbrief·yuhobuilds는 AI 도구 쓰는 법이 내용이라 제작 도구 이름만 본다), 결정 표 10-02
- * 「어떤 AI로 만들었는지 쓰지 않는다」, Fable 완성본 검수 10-21 P1(티스토리 글의 옛 숫자) → 영상·게시글·블로그의 숫자 대조.
+ * 「어떤 AI로 만들었는지 쓰지 않는다」.
  * 각 항목은 { level: '고칠 것'|'확인할 것', code, message }다. 플랫폼 한도(인스타 2,200자·해시태그 30개, 유튜브 제목 100자·
  * 설명 5,000바이트·제목의 < >, 틱톡 캡션 4,000자)는 서버·API가 거절하는 값이라 「고칠 것」이다. 틱톡 캡션의 DM 약속도 「고칠 것」이다
  * (10-26 — 틱톡엔 키워드 DM 자동 답이 없다).
@@ -227,9 +227,9 @@ function checkPlate(texts, { brand, language, platform, account, time, dateYmd, 
   }
   if (platform === 'facebook') {
     const links = splitUrls(caption);
-    if (links.other.length) {
-      const earlier = dateYmd && dateYmd < FB_EXTERNAL_URL_FIX_FROM;
-      add(allowFbExternalUrl || earlier ? LOOK : FIX, 'fb-external-url', '캡션',
+    // 까닭(「외부링크판단」)을 적은 편은 이미 답한 것이라 알리지 않는다(12-25)
+    if (links.other.length && !allowFbExternalUrl && !(dateYmd && dateYmd < FB_EXTERNAL_URL_FIX_FROM)) {
+      add(FIX, 'fb-external-url', '캡션',
         `페이스북 캡션 본문에 다른 사이트 주소(${links.other[0]})가 들어 있다 — 본문에는 우리 주소(synk.im)만 두고 다른 주소는 빼거나 첫 댓글에 둔다(예외 사유는 준비.json 「외부링크판단」)`);
     }
     if (!dateYmd || dateYmd >= FB_OWN_URL_IN_BODY_FROM) {
@@ -265,59 +265,4 @@ function checkPlate(texts, { brand, language, platform, account, time, dateYmd, 
   return out;
 }
 
-// ── 숫자 대조 ──
-// 「24초」·「2.5초」·「6%」·「15%」처럼 단위가 붙은 수를 모은다. 한국어 숫자말(「이십사 초」·「이 점 오 초」)도 아라비아 숫자로 바꾼다.
-// 주장이 되는 잰 값의 단위만 센다. 날짜(년·월·일)·순서(번·단계)·개수(개·가지)는 글 짜임에 흔해 대조에서 뺀다.
-const UNITS = '초|분|시간|개월|퍼센트|%|배|명|원|달러|픽셀|px|LUFS|Mbps|MB|GB|fps|프레임';
-// 한국어는 단위 뒤에 조사가 붙는다(「270픽셀로」·「24초가」·「3초간」) — 조사·접미사만 받고 다른 낱말(「1분기」·「1원칙」·「2분할」)은 뺀다.
-const AFTER_UNIT = '(?=$|[^가-힣A-Za-z]|[가이를을는은로으에의도만와과씩쯤부까간째])';
-const NUMBER = new RegExp(`(\\d+(?:[.,]\\d+)*)\\s?(${UNITS})${AFTER_UNIT}`, 'gu');
-const DIGIT = { 영: 0, 공: 0, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 륙: 6, 칠: 7, 팔: 8, 구: 9 };
-const SCALE = { 십: 10, 백: 100, 천: 1000 };
-
-function sinoToNumber(word) {
-  let total = 0, digit = null, seen = false;
-  for (const ch of word) {
-    if (ch in DIGIT) { digit = DIGIT[ch]; seen = true; } else if (ch in SCALE) { total += (digit ?? 1) * SCALE[ch]; digit = null; seen = true; } else return null;
-  }
-  return seen ? total + (digit ?? 0) : null;
-}
-
-function spelledNumbers(text) {
-  // 나레이션 대본은 수와 단위 사이를 띄운다(「사십이 초」·「육 퍼센트」) — 띄움을 요구해 「구분」(구+분)·「이분」 같은 낱말을 뺀다. 「이십사 초가」처럼 조사는 붙어도 된다.
-  const re = new RegExp(`(?<![가-힣])([영공일이삼사오육륙칠팔구십백천]+)(?:\\s?점\\s?([영공일이삼사오육륙칠팔구]+))?\\s+(초|분|시간|퍼센트|배|프로)${AFTER_UNIT}`, 'g');
-  const out = [];
-  for (const m of String(text || '').matchAll(re)) {
-    const whole = sinoToNumber(m[1]);
-    if (whole == null) continue;
-    const frac = m[2] ? [...m[2]].map((c) => DIGIT[c]).join('') : '';
-    const unit = m[3] === '퍼센트' || m[3] === '프로' ? '%' : m[3];
-    out.push(`${whole}${frac ? '.' + frac : ''}${unit}`);
-  }
-  return out;
-}
-
-const SAME_UNIT = { 퍼센트: '%', 픽셀: 'px' };
-
-function numbers(text) {
-  const out = [];
-  for (const m of String(text || '').matchAll(NUMBER)) {
-    const unit = SAME_UNIT[m[2]] || m[2];
-    out.push(`${m[1].replace(/,(?=\d{3}\b)/g, '')}${unit}`);
-  }
-  return [...new Set([...out, ...spelledNumbers(text)])];
-}
-
-// 블로그·링크드인·게시글에만 있고 영상(화면 글·나레이션)과 다른 게시글 어디에도 없는 수를 찾는다. 수가 다를 뿐 맞을 수도 있어 「확인할 것」.
-function compareNumbers(docs, reference) {
-  const known = new Set(reference.flatMap((x) => numbers(x)));
-  const out = [];
-  for (const doc of docs) {
-    const missing = numbers(doc.text).filter((n) => !known.has(n));
-    if (missing.length) out.push({ level: LOOK, code: 'number-mismatch', where: doc.name,
-      message: `영상·게시글에 없는 수 ${missing.slice(0, 8).join(' · ')}${missing.length > 8 ? ` 외 ${missing.length - 8}` : ''} — 옛 숫자가 남았는지 본다(Fable 10-21 P1)` });
-  }
-  return out;
-}
-
-module.exports = { FIX, LOOK, checkPlate, checkText, hashtags, urls, splitUrls, xWeight, numbers, spelledNumbers, compareNumbers, sinoToNumber };
+module.exports = { FIX, LOOK, checkPlate, checkText, hashtags, urls, splitUrls, xWeight };
