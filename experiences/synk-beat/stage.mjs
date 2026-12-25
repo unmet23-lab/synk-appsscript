@@ -61,23 +61,33 @@ export async function createStage(canvas, { art, info, calm = false }) {
   }
 
   // ── 종이: 가사 한 줄이 한 장. 세 장을 돌려 쓴다 ──
-  const SHEETS = 3, GLYPHS = 64, sheetTex = gl.createTexture(), glyphTex = gl.createTexture(), glyph = new Float32Array(GLYPHS * SHEETS * 4), slots = [null, null, null], type = document.createElement('canvas'), ink = type.getContext('2d', { willReadFrequently: false }); let sheetSize = null, meanFont = '';
+  const SHEETS = 3, GLYPHS = 64, sheetTex = gl.createTexture(), glyphTex = gl.createTexture(), glyph = new Float32Array(GLYPHS * SHEETS * 4), slots = [null, null, null], type = document.createElement('canvas'), ink = type.getContext('2d', { willReadFrequently: true }) /* GPU에 둔 캔버스를 올리면 되읽어 오느라 손을 0.06초 붙잡는다 */, band = document.createElement('canvas'), slice = band.getContext('2d', { willReadFrequently: true }), bench = gl.createTexture(), lift = gl.createFramebuffer(); let sheetSize = null, meanFont = '', job = null;
   gl.bindTexture(gl.TEXTURE_2D, glyphTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, GLYPHS, SHEETS); sampler(gl.TEXTURE_2D, gl.NEAREST);
   function paperSize(name) {
-    const want = name === 'tall' ? [1152, 1104] : [2304, 676]; if (sheetSize && want[0] === sheetSize[0]) return; sheetSize = want; type.width = want[0]; type.height = want[1]; slots.fill(null);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetTex); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RG8, want[0], want[1], SHEETS, 0, gl.RG, gl.UNSIGNED_BYTE, null); sampler(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    const want = name === 'tall' ? [1152, 1104, 92] : [2304, 676, 52] /* 너비, 높이, 한 번에 올릴 띠의 높이 */; if (sheetSize && want[0] === sheetSize[0]) return; sheetSize = want; type.width = band.width = want[0]; type.height = want[1]; band.height = want[2]; slots.fill(null); job = null;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetTex); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RG8, want[0], want[1], SHEETS, 0, gl.RG, gl.UNSIGNED_BYTE, null); sampler(gl.TEXTURE_2D_ARRAY, gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); gl.bindTexture(gl.TEXTURE_2D, bench); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, want[0], want[1], 0, gl.RG, gl.UNSIGNED_BYTE, null); sampler(gl.TEXTURE_2D, gl.NEAREST);
   }
   /** 종이 한 장을 짠다. page: { key, rows, chars, words, small(아래에 작게 적을 뜻) }. 답: 몇째 장인지 */
   function setPage(p) {
     const had = slots.findIndex((s) => s?.key === p.key); if (had >= 0) return had;
-    const free = slots.findIndex((s, i) => i !== roll.a && i !== roll.b), [W, H] = sheetSize; ink.globalCompositeOperation = 'source-over'; ink.fillStyle = '#000'; ink.fillRect(0, 0, W, H);
+    const { free, steps } = job?.key === p.key ? job : lay(p); job = null; while (!steps.next().done) { /* 남은 일을 한 번에 마친다 */ } return free;
+  }
+  /** 다음에 쓸 종이를 조금씩 짜 두기 시작한다. 한 장을 한 번에 짜면 느린 휴대폰에서 손이 박 위에서 멈칫한다(2026-12-25에 재니 0.1초까지 붙잡았다). work를 부를 때마다 나아간다 */
+  const knows = (key) => job?.key === key || slots.some((s) => s?.key === key), prepare = (p) => { if (!knows(p.key)) job = { key: p.key, ...lay(p) }; };
+  /** 짜던 종이를 ms만큼 더 짠다. 다 되면 참 */
+  function work(ms) { if (!job) return false; const until = performance.now() + ms; do { if (job.steps.next().done) { job = null; return true; } } while (performance.now() < until); return false; }
+  const lay = (p) => { const free = slots.findIndex((s, i) => i !== roll.a && i !== roll.b); slots[free] = null; return { free, steps: typeset(p, free) }; };
+  function* typeset(p, free) {
+    const [W, H] = sheetSize; ink.globalCompositeOperation = 'source-over'; ink.fillStyle = '#000'; ink.fillRect(0, 0, W, H);
     const foot = p.small ? .115 * meaning() : 0, top = p.top ?? 0, set = p.set ?? setType(p.rows, p.chars, p.words, W, H * (1 - foot - top), p.type).map((g) => ({ ...g, y: g.y + H * top })), marks = new Map(); ink.textBaseline = 'alphabetic'; ink.textAlign = 'center';
     // 글자마다 제 칸을 칠해 둔다. 넉넉한 칸을 먼저 깔고 제 칸을 나중에 덮어, 옆 글자나 윗줄의 획이 묻어나지 않게 한다
     ink.globalCompositeOperation = 'source-over'; for (const m of [1, 0]) set.slice(0, GLYPHS - 1).forEach((g, k) => { const x = Math.round(g.x - g.size * .03 * m), y = Math.round(g.y - g.size * .05 * m); ink.fillStyle = `rgb(0,${k + 1},0)`; ink.fillRect(x, y, Math.round(g.x + g.w + g.size * .03 * m) - x, Math.round(g.y + g.h + g.size * .05 * m) - y); marks.set(g.i, k); });
-    ink.globalCompositeOperation = 'lighter'; ink.fillStyle = '#f00'; set.slice(0, GLYPHS - 1).forEach((g) => { ink.font = `${p.weight ?? 800} ${g.size}px ${FONT}`; const m = ink.measureText('한'), mid = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2; ink.fillText(g.ch, g.x + g.w / 2, g.y + g.h / 2 + mid); });
-    if (p.small) { const k = GLYPHS - 1, s = Math.round(H * (p.smallSize ?? .054 * meaning())); ink.font = `600 ${s}px ${meanFont || '"Inter Tight"'},${FONT}`; ink.textAlign = 'left'; let text = p.small, w = ink.measureText(text).width, z = s; const max = W * .9; if (w > max) { z = s * max / w; ink.font = `600 ${z}px ${meanFont || '"Inter Tight"'},${FONT}`; } ink.globalCompositeOperation = 'source-over'; ink.fillStyle = `rgb(0,${k + 1},0)`; const y0 = Math.floor(H * (1 - foot) - s * .1); ink.fillRect(0, y0, W, H - y0); ink.globalCompositeOperation = 'lighter'; ink.fillStyle = '#f00'; ink.fillText(text, W * .05, H * (1 - foot * .52) + z * .1); glyph.set([p.late ? 0 : .82, 1, 0, 0], (free * GLYPHS + k) * 4); }
+    yield; for (const g of set.slice(0, GLYPHS - 1)) { ink.globalCompositeOperation = 'lighter'; ink.fillStyle = '#f00'; ink.textAlign = 'center'; ink.font = `${p.weight ?? 800} ${g.size}px ${FONT}`; const m = ink.measureText('한'), mid = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2; ink.fillText(g.ch, g.x + g.w / 2, g.y + g.h / 2 + mid); yield; }
+    if (p.small) { const k = GLYPHS - 1, s = Math.round(H * (p.smallSize ?? .054 * meaning())); ink.font = `600 ${s}px ${meanFont || '"Inter Tight"'},${FONT}`; ink.textAlign = 'left'; let text = p.small, w = ink.measureText(text).width, z = s; const max = W * .9; if (w > max) { z = s * max / w; ink.font = `600 ${z}px ${meanFont || '"Inter Tight"'},${FONT}`; } ink.globalCompositeOperation = 'source-over'; ink.fillStyle = `rgb(0,${k + 1},0)`; const y0 = Math.floor(H * (1 - foot) - s * .1); ink.fillRect(0, y0, W, H - y0); ink.globalCompositeOperation = 'lighter'; ink.fillStyle = '#f00'; ink.fillText(text, W * .05, H * (1 - foot * .52) + z * .1); glyph.set([p.late ? 0 : .82, 1, 0, 0], (free * GLYPHS + k) * 4); yield; }
     for (let k = 0; k < set.length; k += 1) glyph.set([0, 0, 1, 0], (free * GLYPHS + k) * 4);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetTex); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, free, W, H, 1, gl.RG, gl.UNSIGNED_BYTE, type); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); slots[free] = { key: p.key, set, marks }; tones[free] = p.tone ?? 0; return free;
+    // 띠로 나눠 따로 둔 그림에 올리고, 다 모이면 GPU 안에서 제자리로 옮긴다. 화면이 쓰고 있는 그림에 나눠 올리면 휴대폰은 그때마다 통째로 베낀다
+    for (let y = 0; y < H; y += sheetSize[2]) { slice.drawImage(type, 0, -y); gl.bindTexture(gl.TEXTURE_2D, bench); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, gl.RG, gl.UNSIGNED_BYTE, band); yield; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, lift); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, bench, 0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetTex); gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, free, 0, 0, W, H); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); slots[free] = { key: p.key, set, marks }; tones[free] = p.tone ?? 0;
   }
   const roll = { a: 0, b: 1, up: 0 }, tones = [0, 0, 0];
   /** 종이가 노랑으로 차오른 높이(0에서 1) */
@@ -88,7 +98,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
   const seat = (slot, i) => { const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return null; const g = s.set[k], [W, H] = sheetSize; return { u: (g.x + g.w / 2) / W, v: 1 - (g.y + g.h / 2) / H, half: g.w / 2 / W * frame.c.paper[0] }; };
   /** 틀리게 고른 글자로 바꿔 찍는다. 종이의 그 칸만 다시 그린다 */
   function swap(slot, i, ch) {
-    const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return; const g = s.set[k], x = Math.round(g.x), y = Math.round(g.y), w = Math.round(g.x + g.w) - x, h = Math.round(g.y + g.h) - y, c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d');
+    const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return; const g = s.set[k], x = Math.round(g.x), y = Math.round(g.y), w = Math.round(g.x + g.w) - x, h = Math.round(g.y + g.h) - y, c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d', { willReadFrequently: true });
     q.fillStyle = `rgb(0,${k + 1},0)`; q.fillRect(0, 0, w, h); q.globalCompositeOperation = 'lighter'; q.fillStyle = '#f00'; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; q.font = `800 ${g.size}px ${FONT}`; const m = q.measureText('한'); q.fillText(ch, g.x + g.w / 2 - x, g.y + g.h / 2 - y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheetTex); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, x, y, slot, w, h, 1, gl.RG, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   }
@@ -149,7 +159,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
   }
   const screen = (x, y, z = 0) => { const p = project(frame.c, x, y, z); return [frame.cx + p[0] * frame.s, frame.cy + p[1] * frame.s, p[2] * frame.s]; };
   return {
-    gl, resize, write, wipe, foot, meaning, setPage, roll, spot, seat, above, mark, pour, tell, dye, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); tones.fill(0); roll.a = 0; roll.b = 1; roll.up = 0; },
+    gl, resize, write, wipe, foot, meaning, setPage, knows, prepare, work, roll, spot, seat, above, mark, pour, tell, dye, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); job = null; tones.fill(0); roll.a = 0; roll.b = 1; roll.up = 0; },
     /** 한 장을 그리는 데 걸리는 시간(밀리초). 한 점을 읽어 다 그려질 때까지 기다린다 */
     cost() { if (!view || gl.isContextLost()) return 0; const a = performance.now(); paint(S); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now() - a; },
     close() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
