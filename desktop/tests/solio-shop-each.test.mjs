@@ -5,8 +5,10 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { askNote, askRead } from '../renderer/solio-ask-read.mjs';
 import { askFacts } from '../renderer/solio-today-ask.mjs';
-import { billOf, catalogOf, changeTable, ownPrice, quoteText, readWords, readWork, totalKo, unitKo } from '../renderer/solio-work-model.mjs';
+import { billOf, catalogOf, changeTable, ownPrice, quoteText, readWords, readWork, rushOf, totalKo, unitKo } from '../renderer/solio-work-model.mjs';
+import { pastCost } from '../renderer/solio-work-sums.mjs';
 const need = createRequire(import.meta.url), orders = need('../src/solio-studio-orders.cjs'), { eachOf, priceRows } = need('../src/solio-order-shop.cjs');
+const { pricing: margins, purchase } = need('../src/solio-daily-advisor.cjs'), { production } = need('../src/solio-studio-production.cjs');
 
 const TODAY = '2026-12-24';   // 목요일. 26일이 토요일이다
 /* 상품 칸에는 값과 하나를 뜻하는 말을 뺀 이름만 적혀 있다 */
@@ -51,6 +53,54 @@ test('그 상품을 세는 말로 적은 수만 주문한 수다. 다른 것을 
     ['장미 꽃다발 1다발 30,000원', [['장미 꽃다발 3다발이요', '장미 꽃다발 30000 × 3'], ['장미 꽃다발 20송이로요', '장미 꽃다발 30000 × ?']]],
     ['단체 티셔츠 1장 12,000원', [['단체 티셔츠 3박스요', '단체 티셔츠 12000 × ?'], ['단체 티셔츠 얼마예요?', '단체 티셔츠 12000 × 1'], ['단체 티셔츠 장당 얼마예요?', '단체 티셔츠 12000 × 1'], ['단체 티셔츠 서른 장 얼마예요?', '단체 티셔츠 12000 × 30'], ['단체 티셔츠 스물 한 장 얼마예요?', '단체 티셔츠 12000 × 21'], ['단체 티셔츠 21장 가격이 궁금해요', '단체 티셔츠 12000 × 21'], ['단체 티셔츠 30장이면 장당 얼마예요?', '단체 티셔츠 12000 × 30?'], ['시안 2장 보내드려요. 단체 티셔츠 30장이요', '단체 티셔츠 12000 × 30?']]],
   ]) for (const [text, want] of rows) assert.equal(read(shop, text), want, `${shop} / ${text}`);
+});
+
+test('얼마나 자주인지나 같은 것을 센 묶음 수가 이름에 있으면 떼지 않고 적힌 그대로 둔다', () => {
+  for (const name of ['영어 과외 주 1회', '필라테스 매주 1회', '청소 월 1회', '정기 배송 주 1회', '강아지 산책 하루 1회']) assert.equal(card(`${name} 30,000원`, `${name} 부탁드려요`).values.item, name);
+  // 「명함 100장 장당 500원」의 낱장 값은 100장을 곱해야 한 묶음의 값이다. 500원 하나로 확인 없이 세우지 않는다. 비슷한 말로 센 수도 같다
+  const cards = (line, text) => askRead(text, orders.parse(ctx(line, '명함'), text, null), TODAY);
+  for (const line of ['명함 100장 장당 500원', '명함 100매 장당 500원', '명함 100장 1장당 500원']) for (const text of ['명함 100장이요', '명함 200장이요', '명함 100장 주문할게요']) assert.ok(cards(line, text).asks.includes('price'), `${line} / ${text}`);
+  // 크기나 담긴 수를 적은 이름은 하나의 값이다
+  assert.deepEqual(['쿠키 10구 1개', '현수막 5m 1장', '떡 5kg 1박스', '명함 200장 1통', '명함 100장 장당', '스티커 100매 장당'].map(n => eachOf(n)?.name ?? null), ['쿠키 10구', '현수막 5m', '떡 5kg', '명함 200장', null, null]);
+});
+
+test('품목 칸에는 가격표의 이름이나 손님이 적은 말만 선다', () => {
+  const item = (shop, text) => { const c = card(shop, text); return `${c.values.item}${c.asks.includes('item') ? '?' : ''}`; };
+  for (const text of ['원데이 클래스 어른 두 명 아이 한 명 될까요?', '원데이 클래스 성인 두 명이요', '두 명 원데이 클래스 가능해요?', '2명 원데이 클래스 예약이요', '한 명만 원데이 클래스 갈 수 있나요', '두명이 원데이 클래스 가려고요', '4명이서 원데이 클래스 갈게요']) assert.equal(item('원데이 클래스 1인 45,000원', text), '원데이 클래스', text);
+  for (const text of ['30장 단체 티셔츠 주문할게요', '단체 티셔츠 30장이요']) assert.equal(item('단체 티셔츠 1장 12,000원', text), '단체 티셔츠', text);
+  assert.equal(item('장미 꽃다발 1다발 30,000원', '두 다발 장미 꽃다발 예약이요'), '장미 꽃다발');
+  // 손님이 다르게 부른 이름은 그 말 그대로 두고 확인받는다
+  assert.deepEqual([item('원데이 클래스 1인 45,000원', '원데이 클래스 2인권 있나요'), item('단체 티셔츠 1장 12,000원', '30장짜리 단체 티셔츠 견적이요'), item('단체 티셔츠 1장 12,000원', '검정 단체 티셔츠 30장이요')], ['원데이 클래스 2인권?', '30장짜리 단체 티셔츠?', '검정 단체 티셔츠?']);
+});
+
+test('앞 판에서 가격표에 적힌 이름(「수제 쿠키 1개」)으로 남긴 주문과 급행료, 재료표를 같은 상품으로 본다', () => {
+  const old = '수제 쿠키 1개', now = '수제 쿠키', shop = { ...ctx('수제 쿠키 1개 3,000원', now), tables: { 원가: [{ 메뉴: old, 재료: '밀가루', 매입금액: '3000', 매입수량: '1000', 사용수량: '100', 단위: 'g' }], 재고: [{ 재료: '밀가루', 현재고: '500', 단위: 'g' }] } };
+  const input = { item: now, price: 3000, count: 10, date: '2026-12-28', time: '14:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: 60 }, store = (list = [], rules = []) => ({ orders: list, rules, daily: { records: [], purchases: [] } });
+  const fresh = { ...orders.preview(shop, store(), input).order, id: 'a1', confirmed: true }, was = { ...fresh, id: 'b1', version: 1, item: old, count: 30, amount: 90000 };
+  assert.equal(fresh.item, now);
+  // 살 재료와 내일 준비할 재료, 남는 돈
+  const buy = purchase(shop, store([fresh]));
+  assert.deepEqual([buy.missing, buy.items.map(x => [x.name, x.need])], [[], [['밀가루', '1000g']]]);
+  const next = production(shop, [{ ...fresh, date: '2026-12-25' }]).prep;
+  assert.deepEqual([next.incomplete, next.needs.map(x => x.need)], [false, ['1000g']]);
+  const sent = [was, fresh].map(o => ({ ...o, issuedAt: Date.parse('2026-12-20T10:00:00') }));
+  assert.deepEqual(margins(shop, store(sent)).items.map(x => [x.item, x.reason.slice(0, 5)]), [[now, '견적 2건']]);
+  // 급행료: 정해 둔 것은 저절로 들어가고, 앞뒤 판의 주문을 함께 세어 권하고, 끄면 꺼진다
+  const rules = [{ item: old, rate: 20 }], w = { catalog: orders.offers(shop), rules }, rushed = [was, was, fresh].map((o, i) => ({ ...o, id: `r${i}`, rush: true, rate: 20 }));
+  assert.deepEqual([old, now].map(item => rushOf(w, { rush: true, item, rate: '' }, false).rate), ['20', '20']);
+  assert.deepEqual(orders.proposals(store(rushed), shop).map(r => [r.item, r.rate]), [[now, 20]]);
+  const kept = store(rushed, [...rules]);
+  orders.modify(shop, kept, 'rule', { item: now, rate: 20, enable: false }, Date.now());
+  assert.deepEqual(kept.rules, []);
+  // 앞 판의 주문에 온 답을 읽고, 다시 고쳐도 부탁하지 않은 품목은 바뀌지 않는다
+  const more = orders.parse(shop, '수제 쿠키 10개 더 추가해 주세요', was);
+  assert.deepEqual([more.fields, more.unread], [{ count: 40 }, []]);
+  const again = orders.preview(shop, store([was]), { ...input, id: was.id, version: was.version, item: old, count: 40 });
+  assert.deepEqual([again.order.item, again.order.amount, again.priceWarning], [old, 120000, '']);
+  // 지난번에 든 비용도 이어 보인다
+  const past = { catalog: orders.offers(shop), orders: [was], rows: [{ id: was.id, kinds: 1, count: 30, expense: { material: 30000, minutes: 60 } }] };
+  assert.equal(pastCost(past, now, 10)?.cost, '10000');
+  assert.deepEqual(readWork({ catalog: orders.offers(shop), orders: [was] }).orders.map(o => o.unit), ['개']);
 });
 
 test('바꿔 달라는 답도 그 상품을 세는 말로 읽는다', () => {

@@ -343,7 +343,7 @@ function hoursOf(ctx){
     old:texts.some(s=>Object.values(shopHours.NAMES).some(name=>s.startsWith(name+':')))};
 }
 function view(ctx,doc,now=Date.now()){
-  const data=state(doc);
+  const data=state(doc),call=orders.calls(ctx);
   const reports=production(ctx,data.orders.filter(o=>o.confirmed).map(o=>{
     const r=ledger.record(data,o),amount=flow.worth(o,r);
     return r.delivered?{...o,amount,stage:'picked'}:{...o,amount,remaining:fulfill.remaining(o,r)};
@@ -355,7 +355,7 @@ function view(ctx,doc,now=Date.now()){
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
   const seen=withGrowth(ctx,data,views(ctx,data,now));
   seen.ledger.usage=usage(doc);
-  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules,proposals:orders.proposals(data),catalog:orders.offers(ctx),
+  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),
     ...reports,report,options,training:lesson,notice};
 }
 module.exports={attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

@@ -57,7 +57,7 @@ export const unitKo = per => (per === '인' ? '명' : /^(?:ea|pcs|갠)$/i.test(s
 export const countKo = (n, o) => `${num(n)}${str(o?.unit) || '개'}`;
 /* 주문과 그 품목들에 세는 말(unit)을 붙인다. 그렇게 파는 상품이 없는 가게면 받은 것을 그대로 둔다 */
 const unitsIn = catalog => {
-  const by = new Map(catalog.filter(c => c.per).map(c => [same(c.item), unitKo(c.per)]));
+  const by = new Map(catalog.filter(c => c.per).flatMap(c => [c.item, c.raw].filter(Boolean).map(name => [same(name), unitKo(c.per)])));
   const put = o => {
     if (!o || typeof o !== 'object') return o;
     const unit = by.get(same(o.item)), next = unit ? { ...o, unit } : { ...o };
@@ -636,7 +636,7 @@ export function rushOf(w, v, editing) {
   if (!v.rush) return { rate: '', note: '' };
   if (editing) return { rate: v.rate, note: '바꾸는 견적은 급행료를 직접 확인해 주세요.' };
   if (v.manualRate) return { rate: v.rate, note: '' };
-  const official = catalogOf(w, v.item)?.item || v.item.trim(), rule = w.rules.find(r => r.item === official);
+  const official = catalogOf(w, v.item)?.item || v.item.trim(), rule = w.rules.find(r => (catalogOf(w, r.item)?.item || r.item) === official);
   return rule ? { rate: String(rule.rate), note: `${official}에 정해 둔 급행료 ${rule.rate}%를 넣었습니다.` } : { rate: v.rate, note: '이 품목에 정해 둔 급행료가 없습니다. 1에서 100 사이로 적어 주세요.' };
 }
 /* 많이 사면 깎아 주는 조건. 첫 품목의 수량이 정한 수에 닿으면 깎은 가격으로, 못 미치면 원래 가격으로 셈한다. 본체와 같은 셈이다 */

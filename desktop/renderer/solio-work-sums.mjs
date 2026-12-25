@@ -1,7 +1,7 @@
 /* 「가게 업무」에서 견적과 달라진 뒤의 셈과 글(2026-12-24). DOM이 없다.
    일부만 건네기, 남은 것 하지 않기, 환불, 더 받은 돈 돌려드리기, 한 번에 받은 돈 나눠 적기, 얼마 남는지 보기가 여기 있다.
    적기 전에 무엇이 어떻게 되는지 먼저 말하고, 본체 solio-daily-fulfillment.cjs가 받을 값(value)을 만든다. 막히는 까닭은 본체보다 먼저 말한다 */
-import { addDay, billMonths, dayKo, dayShort, josa, num, numOf, onDay, orderOf, won } from './solio-work-model.mjs';
+import { addDay, billMonths, catalogOf, dayKo, dayShort, josa, num, numOf, onDay, orderOf, won } from './solio-work-model.mjs';
 
 const str = v => (typeof v === 'string' ? v : ''), list = v => (Array.isArray(v) ? v : []), sum = a => a.reduce((n, x) => n + x, 0);
 /* 적기 전에 보일 말. soft는 아직 적는 중이라 틀렸다고 하지 않는 것이다 */
@@ -140,7 +140,7 @@ export function keepPlan(f, amount) {
 /* 같은 품목을 건넬 때 적어 둔 비용을 이번 수량에 맞춰 낸다. 처음이면 null이다 */
 const same = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
 export function pastCost(w, item, count) {
-  const r = item && count > 0 ? [...w.rows].reverse().find(x => x.expense && x.kinds === 1 && x.count > 0 && same(orderOf(w, x.id)?.item) === same(item)) : null;
+  const name = n => same(catalogOf(w, n)?.item || n), r = item && count > 0 ? [...w.rows].reverse().find(x => x.expense && x.kinds === 1 && x.count > 0 && name(orderOf(w, x.id)?.item) === name(item)) : null;
   if (!r) return null;
   const e = r.expense, fit = n => String(Math.ceil((n || 0) * count / r.count));
   return { cost: fit((e.material || 0) + (e.extra || 0)), minutes: fit((e.minutes || 0) + (e.revision || 0) + (e.consult || 0) + (e.travel || 0)), hour: e.hour ? String(e.hour) : '' };

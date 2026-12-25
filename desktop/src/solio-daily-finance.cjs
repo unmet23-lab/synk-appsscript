@@ -17,7 +17,8 @@ function scenario({price,count,cost,margin}){
   return {profit:price*count-cost,recommended};
 }
 function snapshot(ctx,data){
-  const estimates=new Map(),orders=data.orders.filter(o=>o.confirmed);
+  // 앞 판에서 「수제 쿠키 1개」로 만든 주문도 「수제 쿠키」와 함께 견준다
+  const estimates=new Map(),orders=data.orders.filter(o=>o.confirmed),call=require('./solio-studio-orders.cjs').calls(ctx);
   production(ctx,orders,estimates);
   return orders.map(o=>{
     const r=record(data,o),e=estimates.get(o.id);
@@ -27,7 +28,7 @@ function snapshot(ctx,data){
     const detail=r.expense?'직접 입력한 원가 '+money(baseCost):e?'재료 '+money(e.materials)+' / 작업과 수정 '+money(e.labor)+' / 기타 '+money(e.extra):'';
     // 품목이 여럿인 묶음은 한 품목의 주문과 섞어 견주지 않게 한 묶음으로 센다
     const kinds=made(o,r);
-    return {id:o.id,version:o.version,item:title(o),lines:o.lines,amount:worth(o,r),count:kinds.length>1?1:kinds[0].count,done:r.done||'',date:o.date,
+    return {id:o.id,version:o.version,item:call(title(o)),lines:o.lines,amount:worth(o,r),count:kinds.length>1?1:kinds[0].count,done:r.done||'',date:o.date,
       cost:amount(cost)?cost:null,breakdown:[detail,remake?'재제작 '+money(remake):''].filter(Boolean).join(' / '),
       payments:installments(o,r),paid:r.paid??null,due:r.due||''};
   });

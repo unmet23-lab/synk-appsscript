@@ -285,7 +285,7 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
   const text = str(note?.said) || raw, named = str(note?.named) || text, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
   let f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {};
-  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)] : [], said = names.find(x => x && differs(listed, x, named)) || '', way = differs(listed, said, named) || (names.includes(null) ? 'pair' : '');
+  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)].map(x => (x && note?.named ? x.replace(/^(?:1개(?:\s|$))+/, '') : x)) : [], said = names.find(x => x && differs(listed, x, named)) || '', way = differs(listed, said, named) || (names.includes(null) ? 'pair' : '');
   if (way) { maybe = { ...maybe, item: said || listed, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
   const v = { item: str(f.item), price: f.price ? String(f.price) : '', count: f.count ? String(f.count) : told ? '' : '1', date: str(f.date) || dayGuess(text, today), time: str(f.time) };
   let asks = ASK_FIELDS.filter(k => !v[k]);
