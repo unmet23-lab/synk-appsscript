@@ -231,7 +231,7 @@ export const PROGRAMS = Object.freeze([
       'Tuition is ₩1,400,000 per term, four terms a year (raised from spring 2027). The application fee is ₩70,000. The institute only says the dormitory is “about ₩1,000,000 per term” for a triple room with three weekday meals, so the yearly cost is unknown and not included in the total.'),
     scholarship: [],
     applyOpens: null, applyRounds: [['2026-11-30', '2026-12-11'], ['2026-12-12', '2026-12-25']],
-    applyNote: L('봄학기 접수는 2026-11-30부터 12-25까지예요. 수업은 2027-03-02에 시작해요. 이번 접수를 놓치면 여름학기(2027-06-02 개강) 접수가 2027-03-01부터 03-26까지예요. 일정은 바뀔 수 있어요.', 'Spring term applications are accepted from 2026-11-30 to 12-25. Classes start on 2027-03-02. If you miss it, the summer term (classes from 2027-06-02) takes applications from 2027-03-01 to 03-26. Dates may change.'),
+    applyNote: L('봄학기 접수는 2026-11-30부터 12-25까지예요. 수업은 2027-03-02에 시작해요. 이번 접수를 놓치면 여름학기(2027-06-02 개강) 접수가 2027-03-01부터 03-26까지예요. 일정은 바뀔 수 있어요.', 'Spring term applications opened on 2026-11-30, and the last deadline is 12-25. Classes start on 2027-03-02. If you miss it, the summer term (classes from 2027-06-02) takes applications from 2027-03-01 to 03-26. Dates may change.'),
     afterApply: after('2027-03-02', [
       ['2026-11-30', null, '2026-12-23', ['2026-12-23', '2026-12-30']],
       ['2026-12-12', null, '2027-01-06', ['2027-01-06', '2027-01-13']]
