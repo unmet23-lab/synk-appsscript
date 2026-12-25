@@ -38,11 +38,11 @@ export const POSTS = Object.freeze([
     id: 'topik-mn-2027', channel: 'topik', status: 'official',
     title: L('2027년 몽골 TOPIK PBT(종이 시험), 첫 접수는 1월 18일부터 22일까지예요', '2027 paper-based TOPIK (PBT) in Mongolia: first registration is January 18–22'),
     points: [
-      L('2027년 몽골에서는 TOPIK PBT(종이 시험)가 네 번 열려요. 접수 기간은 회차마다 닷새이고, 한국에서 보는 시험의 접수일과 달라요. 접수는 몽골 시행처인 topik.mn에서 해요.',
+      L('2027년 몽골에서 보는 TOPIK PBT(종이 시험) 일정이에요. 모두 네 번 열려요. 접수 기간은 회차마다 닷새이고, 한국에서 보는 시험의 접수일과 달라요. 접수는 몽골 시행처인 topik.mn에서 해요.',
         'In 2027 the paper-based TOPIK (PBT) is held four times in Mongolia. Each registration period lasts five days and differs from the dates for tests in Korea. You register through the local organizer, topik.mn.'),
-      L('제111회는 1월 18일부터 22일까지 접수해 4월 11일 일요일에 시험을 보고, 성적은 5월 31일에 나와요. 제112회는 2월 15일부터 19일까지 접수해 5월 16일 일요일에 시험을 보고, 성적은 6월 24일에 나와요.',
+      L('제111회는 1월 18일부터 22일까지 접수해 4월 11일 일요일에 시험을 보고, 성적은 5월 31일에 발표돼요. 제112회는 2월 15일부터 19일까지 접수해 5월 16일 일요일에 시험을 보고, 성적은 6월 24일에 발표돼요.',
         'Round 111: register January 18 to 22, test on Sunday, April 11, results on May 31. Round 112: register February 15 to 19, test on Sunday, May 16, results on June 24.'),
-      L('제114회는 6월 28일부터 7월 2일까지 접수해 10월 17일 일요일에 시험을 보고, 성적은 12월 9일에 나와요. 제115회는 8월 16일부터 20일까지 접수해 11월 14일 일요일에 시험을 보고, 성적은 12월 23일에 나와요.',
+      L('제114회는 6월 28일부터 7월 2일까지 접수해 10월 17일 일요일에 시험을 보고, 성적은 12월 9일에 발표돼요. 제115회는 8월 16일부터 20일까지 접수해 11월 14일 일요일에 시험을 보고, 성적은 12월 23일에 발표돼요.',
         'Round 114: register June 28 to July 2, test on Sunday, October 17, results on December 9. Round 115: register August 16 to 20, test on Sunday, November 14, results on December 23.')
     ],
     note: L('불가피한 사정이 생기면 일정이 바뀔 수 있으니 접수하기 전에 topik.mn에서 다시 확인하세요. 제110회와 제113회는 몽골 일정에 없어요. 문의 전화는 +976 7755-0855이고 월요일부터 금요일까지 받아요(접수 기간에는 09:00~17:00, 다른 때는 11:00~17:00).',
@@ -147,10 +147,10 @@ export const POSTS = Object.freeze([
   // 2026-12-25 자료 회차: KVAC 「주요 공지사항」의 영어, 한국어, 몽골어 쪽과 온라인 예약 안내 쪽에서 직접 읽었다.
   {
     id: 'visa-kvac-jan-2027', channel: 'visa', status: 'official',
-    title: L('2027년 1월 4일부터 KVAC 온라인 예약이 열리고, 비자 결과는 이메일로 알려 줘요', 'From January 4, 2027, KVAC opens online booking and emails visa result notices'),
+    title: L('2027년 1월 4일부터 비자센터(KVAC) 온라인 예약이 열리고, 비자 결과는 이메일로 알려 줘요', 'From January 4, 2027, the visa center (KVAC) opens online booking and emails visa result notices'),
     points: [
       L('2027년 1월 4일부터 한국비자신청센터(KVAC) 방문 예약을 온라인으로 할 수 있어요. 2027년에 KVAC에 낸 신청은 비자 심사 결과가 나오면 온라인 예약 때 적은 이메일로 알려 줘요. 자주 확인하는 이메일을 정확하게 적으세요.',
-        'From January 4, 2027 you can book your visit to the Korea Visa Application Center (KVAC) online. For applications filed at KVAC in 2027, KVAC emails you when the visa result is out, using the address you gave when booking online. Enter an address you check often, and type it correctly.'),
+        'From January 4, 2027 you can book an appointment at the Korea Visa Application Center (KVAC) online. For applications filed at KVAC in 2027, KVAC emails you when the visa result is out, using the address you gave when booking online. Enter an address you check often, and type it correctly.'),
       L('결과는 비자포털(visa.go.kr)에서 직접 조회할 수도 있지만, 이제 회원가입을 해야 해요. 1월 4일부터는 KVAC에 직접 가서 낸 신청에 결과를 인쇄한 종이를 더 주지 않아요. 종이가 필요하면 KVAC의 출력 서비스를 이용하세요.',
         'You can also check the result yourself on the Korea Visa Portal (visa.go.kr), but you now need an account. From January 4, KVAC no longer gives a printed result for applications filed in person. If you need a paper copy, use KVAC’s printing service.'),
       L('한국 비자는 2027년 1월 1일부터 모두 KVAC에서 접수해요. 다른 사람에게 맡기려면 KVAC나 대사관에 등록한 업체인지 먼저 확인하세요. F 계열 비자와 사증발급인정서로 신청하는 비자는 업체에 맡길 수 없고, 1월 4일부터 반드시 KVAC에 내야 해요.',
@@ -167,7 +167,7 @@ export const POSTS = Object.freeze([
     id: 'visa-hikorea-visit-2026', channel: 'visa', status: 'official',
     title: L('외국인등록을 아직 안 했다면, 지금은 하이코리아 예약 없이 출입국관서에 가면 돼요', 'Not registered as a foreign resident yet? For now, go to the immigration office without a HiKorea booking'),
     points: [
-      L('하이코리아는 2026년 12월 24일에, 외국인등록을 하지 않은 외국인의 방문예약을 잠시 멈춘다고 알렸어요. 한국에 막 도착해 외국인등록을 해야 하는 유학생도 여기에 들어가요. 이렇게 예약이 막힌 사람은 예약 없이 내가 사는 곳을 맡는 출입국관서에 가서 신청하면 돼요. 다시 여는 날은 하이코리아가 따로 알릴 예정이에요.',
+      L('하이코리아는 2026년 12월 24일에, 외국인등록을 하지 않은 외국인의 방문예약을 잠시 멈춘다고 알렸어요. 한국에 막 도착해 외국인등록을 해야 하는 유학생도 여기에 들어가요. 이렇게 예약이 막힌 사람은 예약 없이 내가 사는 곳을 맡는 출입국관서(흔히 출입국관리사무소라고 해요)에 가서 신청하면 돼요. 다시 여는 날은 하이코리아가 따로 알릴 예정이에요.',
         'On December 24, 2026, HiKorea said visit bookings are paused for foreign nationals who have not completed residence registration, including newly arrived students. If this applies to you, go to the immigration office for your area without a booking. HiKorea will announce when bookings reopen.'),
       L('이미 해 둔 예약은 그대로 유효하니 예약한 날에 가면 돼요. 외국인등록을 마친 사람은 하이코리아에 회원가입을 해야 방문예약을 할 수 있어요. 가입하지 않고 해 둔 예약을 확인하거나 취소하려면, 회원가입을 한 뒤 하이코리아 질의응답(Q&A) 게시판에 신청하세요.',
         'A booking you already have is still valid, so go on the booked day. If you have completed residence registration, sign up as a HiKorea member before booking a visit. To check or cancel a booking you made without signing up, sign up first and then post a request on HiKorea’s Q&A board.'),
@@ -282,7 +282,7 @@ export const POSTS = Object.freeze([
       L('의심스러운 문자나 이메일에 든 링크와 첨부파일은 열지 마세요. 출입국기관이라며 개인정보, 금융정보, 비밀번호나 돈을 달라고 하면 응하지 마세요. 정말 그 기관인지는 공식 누리집에 적힌 연락처로 확인하세요.',
         'Do not open links or attachments in suspicious messages or emails. If someone claiming to be immigration asks for personal or financial details, a password or money, do not give it. Check whether it is really that office using the contact details on its official website.')
     ],
-    note: L('유출 사실을 알린다는 연락이 와도 링크부터 누르지 말고, 외국인종합안내센터 1345(해외에서는 +82-2-1345)에 맞는지 물어보세요. 몽골어 상담은 한국 시간으로 평일 오전 9시부터 오후 6시까지예요. 개인정보 침해 신고와 상담은 한국에서 국번 없이 118이에요. 비자포털의 공지는 아래 단추를 누르면 나오는 목록에 있어요.',
+    note: L('내 정보가 해킹됐거나 유출됐다는 연락이 와도 링크부터 누르지 말고, 외국인종합안내센터 1345(해외에서는 +82-2-1345)에 맞는지 물어보세요. 몽골어 상담은 한국 시간으로 평일 오전 9시부터 오후 6시까지예요. 개인정보 침해 신고와 상담은 한국에서 국번 없이 118이에요. 비자포털의 공지는 아래 단추를 누르면 나오는 목록에 있어요.',
       'If someone contacts you to say your data was leaked, do not tap any link first. Call the Immigration Contact Center at 1345 (from abroad, +82-2-1345) and ask whether it is genuine. Mongolian support is available on weekdays from 9:00 to 18:00 Korea time, except public holidays. In Korea, call 118 to report a personal data violation or get advice. The Visa Portal’s notices are in the list that opens with the button below.'),
     source: { title: L('하이코리아 「개인정보 유출등 추가 안내」(2026-12-23)', 'HiKorea: Further notice on the personal data leak (2026-12-23)'), url: 'https://www.hikorea.go.kr/board/BoardNtcDetailR.pt?BBS_SEQ=1&BBS_GB_CD=BS10&NTCCTT_SEQ=2047&page=1' },
     checkedAt: '2026-12-25', postedAt: '2026-12-25', dates: [],

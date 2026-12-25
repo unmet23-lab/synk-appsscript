@@ -339,7 +339,7 @@ test('유학 누리집 정보 유출 글은 해당되지 않는 회원도 있다
 test('하이코리아 방문예약 글은 등록 전과 등록 뒤를 나누고, 이미 한 예약과 멈춘 조회를 함께 알린다', () => {
   const post = POSTS.find((p) => p.id === 'visa-hikorea-visit-2026'), [before, after, down] = post.points;
   assert.match(before.ko, /외국인등록을 하지 않은 외국인의 방문예약을 잠시 멈춘다고/);
-  assert.match(before.ko, /예약 없이 내가 사는 곳을 맡는 출입국관서에 가서 신청하면 돼요/);
+  assert.match(before.ko, /예약 없이 내가 사는 곳을 맡는 출입국관서\(흔히 출입국관리사무소라고 해요\)에 가서 신청하면 돼요/);
   assert.match(before.en, /without a booking/);
   assert.match(after.ko, /이미 해 둔 예약은 그대로 유효/);
   assert.match(after.ko, /외국인등록을 마친 사람은 하이코리아에 회원가입을 해야 방문예약을 할 수 있어요/);
@@ -361,6 +361,25 @@ test('비자포털과 하이코리아 유출 글은 두 곳의 날짜와 항목�
   assert.match(post.note.ko, /1345\(해외에서는 \+82-2-1345\)/);
   assert.equal(new URL(post.action.url).host, 'www.visa.go.kr');
   assert.deepEqual(latestPosts(POSTS, [], 2).map((p) => p.id), ['topik-mn-2027', 'visa-kvac-jan-2027'], '급한 두 소식이 홈의 두 자리를 지킨다');
+});
+
+test('학생이 흔히 쓰는 말로 물어도 새 소식이 첫 답으로 나온다', async () => {
+  // 물어보기의 찾기는 글자를 그대로 견준다. 공식 이름(한국비자신청센터, 출입국관서)만 적으면 「비자센터 예약」에 답이 없다.
+  const { findEvidence } = await import('./evidence.mjs');
+  const asks = [
+    ['visa-kvac-jan-2027', 'ko', '비자센터 예약은 언제부터예요?'], ['visa-kvac-jan-2027', 'ko', '비자센터 예약 어떻게 해요?'], ['visa-kvac-jan-2027', 'ko', '비자센터 수수료는 어디서 내요?'],
+    ['visa-kvac-jan-2027', 'en', 'visa center appointment'], ['visa-hikorea-visit-2026', 'ko', '출입국관리사무소 예약해야 해요?'], ['visa-hikorea-visit-2026', 'ko', '하이코리아 예약이 안 돼요'],
+    ['scam-visa-portal-leak-2026', 'ko', '비자포털 해킹됐어요?'], ['topik-mn-2027', 'ko', '몽골에서 토픽 접수는 어디서 해요?']
+  ];
+  const bad = [];
+  for (const [id, lang, q] of asks) {
+    const now = new Date(`${POSTS.find((p) => p.id === id).checkedAt}T12:00:00+09:00`);
+    for (const target of [null, ...PROGRAMS.map((p) => p.id)]) {
+      const first = findEvidence(q, { lang, programs: PROGRAMS, rules: RULES, target, now }).hits[0]?.item;
+      if (first !== `post-${id}`) bad.push(`${q} (${target}): ${first || '답 없음'}`);
+    }
+  }
+  assert.deepEqual(bad, []);
 });
 
 test('비자 대리 신청: 주몽골 대사관 2026-11-23 공고 원문대로 「KVAC나 대사관에 등록한 업체」라고만 적는다', async () => {
