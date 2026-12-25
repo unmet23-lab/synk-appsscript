@@ -1,4 +1,4 @@
-# 소개서의 젤리 장면을 굽는다. 재질과 빛과 숨의 모양은 앱의 bake_jelly.py를 그대로 불러 쓰고, 여기서는 비스듬히 봐도 온전한 몸, 카메라, 놓는 자리만 정한다.
+# 소개서의 젤리 장면을 굽는다. 재질과 빛과 숨의 모양은 곁의 bake_jelly.py를 그대로 불러 쓰고, 여기서는 비스듬히 봐도 온전한 몸, 카메라, 놓는 자리만 정한다.
 #   blender -b --factory-startup -P 젤리장면.py -- <나갈 폴더> <장면,장면…> [샘플] [배율]     장면: 표지, 열여덟, 넷, 소리, 끝
 # 장면마다 몸(b-), 자리의 높이(z-), 바닥에 고인 빛(f-), 구슬(o-)이 따로 나온다. 겹치기.py가 앱의 셰이더와 같은 셈으로 한 장으로 겹친다.
 # 배율 1이 쪽 크기(1280)다. 소개서에는 2로 굽는다
@@ -9,7 +9,7 @@ if os.name == 'nt': ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel
 
 ARGV = sys.argv[sys.argv.index('--') + 1:]
 DEST = os.path.abspath(ARGV[0]); WANT = ARGV[1].split(','); SAMPLES = int(ARGV[2]) if len(ARGV) > 2 else 64; ZOOM = float(ARGV[3]) if len(ARGV) > 3 else 1.0
-APP = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../../../../experiences/synk-calm/blender/bake_jelly.py'))
+APP = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'bake_jelly.py')
 os.makedirs(DEST, exist_ok=True)
 sys.argv = ['x', '--', DEST, '전부', str(SAMPLES), '1']
 code = open(APP, encoding='utf-8').read().split('\nnames = []')[0]

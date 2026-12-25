@@ -1,6 +1,6 @@
-// SYNK Calm 코어 통합 진입점. 웹, PC 런처, 모바일 앱이 같은 엔진을 공유한다.
+// SYNK Calm 코어 통합 진입점. 화면(DOM)에 기대지 않는 셈만 모은다.
 export * from './protocols.mjs';
-export * from './breath-math.mjs';
+export * from './course.mjs';
 export * from './sound-engine.mjs';
 export * from './storage.mjs';
 export * from './session-engine.mjs';

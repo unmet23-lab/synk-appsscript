@@ -223,6 +223,8 @@ docs/_ops/마스코트_Drive이관_20260910/transfer/
 # 솔리오 사무실 3D 보기가 앱 안에서 트는 친구 영상(26개, 4.4MB). 파일마다 tools/git-storage-policy.json의 예외에 해시로 적는다.
 !/desktop/assets/office3d/*.webm
 !/desktop/assets/office-mini/*.webm
+# SYNK Calm 첫 화면의 방에서 도는 짧은 영상(여섯 개, 3.9MB). 파일마다 tools/git-storage-policy.json의 예외에 해시로 적는다.
+!/experiences/synk-calm/assets/home/*.mp4
 # Baked Town district set lists: they point at GLBs kept in the originals warehouse (10-18).
 experiences/synk-town/assets/district/*.json
 # 머무는 모드의 SYNK 음악 앱 파일(W7b): 원곡은 창고, 앱 파일은 공개 사이트에만 — tools/town-music-build.mjs가 만든다.
