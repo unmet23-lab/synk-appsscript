@@ -505,7 +505,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     engage(on) {
       if (!room) return;
       engaged = Boolean(on);
-      rang = engaged && ctx?.state === 'running';
+      rang = engaged && (rang || ctx?.state === 'running'); // 통화 중에 소리를 고쳐도 들리던 숨은 들리던 숨이다
       if (!on) { running = paused = false; fade = 1; }
       api.wake();
       holdSpeaker();

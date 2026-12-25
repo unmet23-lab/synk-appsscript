@@ -107,23 +107,24 @@ function createMemoryStorage() {
 }
 
 export function createCalmStorage(storageLike, { now = () => new Date() } = {}) {
-  const store = storageLike && typeof storageLike.getItem === 'function' && typeof storageLike.setItem === 'function'
-    ? storageLike
-    : createMemoryStorage();
+  const lasts = typeof storageLike?.getItem === 'function' && typeof storageLike.setItem === 'function'; // 막혀 있으면 이 화면을 열어 둔 동안만 기억한다
+  const store = lasts ? storageLike : createMemoryStorage();
   const today = () => toLocalDateKey(now());
 
   let blind = false; // 방금 저장소를 읽지 못했다. 빈 줄 알고 덮어쓰면 남아 있던 것이 지워진다
+  let apart = false; // 고른 것이 따로 담겨 있다
   function load(key) {
-    let text = null;
-    try { text = store.getItem(key); } catch (_) { blind = true; }
+    let text;
+    try { text = store.getItem(key); } catch (_) { blind = true; return undefined; }
     try { return text ? JSON.parse(text) : null; } catch (_) { return null; }
   }
-  /** 고른 것을 아직 따로 담지 않은 기기에서는 기록에 함께 있던 것을 쓴다 */
+  /** 고른 것을 아직 따로 담지 않은 기기에서는 기록에 함께 있던 것을 쓴다. 읽지 못했을 때는 옛것을 대신 내놓지 않는다 */
   function read() {
     blind = false;
     const state = normalizeState(load(STORAGE_KEY));
     const choice = load(CHOICE_KEY);
-    if (!isObj(choice)) return state;
+    apart = choice !== null;
+    if (!apart) return state;
     const { mix, prefs, presets } = normalizeState({ ...choice, version: 3 });
     return { ...state, mix, prefs, presets };
   }
@@ -137,8 +138,12 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       return false;
     }
   }
-  const write = (state) => save(STORAGE_KEY, state);
   const choose = ({ mix, prefs, presets }) => save(CHOICE_KEY, { mix, prefs, presets });
+  /** 기록에는 기록만 남긴다. 함께 있던 것은 먼저 따로 옮긴다. 그대로 두면 지운 소리가 거기 남는다 */
+  const write = (state) => {
+    const { version, daily, streak, history } = state;
+    return save(STORAGE_KEY, apart || choose(state) ? { version, daily, streak, history } : state);
+  };
 
   function pruneDaily(state, todayKey) {
     const cutoff = shiftDateKey(todayKey, -DAILY_KEEP_DAYS);
@@ -286,7 +291,7 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
     /** 저장하지 못했으면 null */
     savePreset({ name, protocolId = 'reset', layers, binauralEnabled = false } = {}) {
       const cleanName = typeof name === 'string' ? name.trim().slice(0, 24) : '';
-      if (!cleanName) return null;
+      if (!cleanName || !lasts) return null;
       const state = read();
       const item = {
         id: freshId('p'),

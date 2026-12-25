@@ -221,12 +221,13 @@ test('대거나 돌아선 채 쉬던 동안은 다음 숨에 넣지 않고, 드�
     assert.equal(read.n, 2, name);
     assert.ok(close(read.period, want, 0.2), `${name}: ${read.period.toFixed(2)}초`);
   }
-  // 1초에 서너 번만 알리는 기기에서 천천히 쓸어도 읽는다. 높이(px), 1초에 알리는 횟수, 한쪽으로 가는 초
-  for (const [tall, hz, half] of [[80, 2, 4], [100, 4, 3], [120, 3, 4], [200, 4, 3], [110, 60, 3]]) {
+  // 1초에 서너 번만, 때로는 둘씩 묶어 알리는 기기에서 천천히 쓸어도 읽는다. 높이(px), 1초에 알리는 횟수, 한쪽으로 가는 초
+  for (const [tall, hz, half] of [[80, 2, 4], [100, 4, 3], [120, 3, 4], [200, 4, 3], [110, 60, 3]]) for (const twin of [false, true]) {
     const meter = new Meter();
-    for (let i = 0; i <= 5 * half * hz; i += 1) meter.move(560 - tall * (1 - Math.abs((i % (2 * half * hz)) / (half * hz) - 1)), 20 + i / hz);
+    const move = (t) => meter.move(560 - tall * (1 - Math.abs((t % (2 * half)) / half - 1)), 20 + t);
+    for (let i = 0; i <= 5 * half * hz; i += 1) { move(i / hz); if (twin) move((i + 0.08) / hz); }
     const read = meter.read();
-    assert.equal(read.n, 2, `${tall}px를 1초에 ${hz}번`);
+    assert.equal(read.n, 2, `${tall}px를 1초에 ${hz}번${twin ? ' 둘씩' : ''}`);
     assert.ok(close(read.period, half * 2, 1 / hz + 0.01), `${read.period.toFixed(2)}초`);
   }
 });
@@ -563,11 +564,19 @@ test('쪽이 얼어 소리가 서 있던 동안은 숨에 넣지 않는다', () 
   ctx.tell();
   flow(2);
   assert.ok(close(at(), 28.7, 1e-6), `${at()}초`);
+  // 멎었다는 알림이 늦게 와도 듣지 못한 동안은 세지 않는다
+  flow(0.5);
+  ctx.state = 'interrupted';
+  flow(1.6, 0);
+  ctx.tell();
+  assert.equal(session.getState().status, 'paused');
+  assert.ok(close(at(), 29.2, 1e-6), `${at()}초`);
+  ctx.go('running');
   // 소리를 끄고 눈으로 쉬는 숨은 벽시계대로 흐른다
   sound.mute(true);
   session.tick();
   flow(60, 0);
-  assert.ok(close(at(), 88.7, 1e-6), `${at()}초`);
+  assert.ok(close(at(), 89.2, 1e-6), `${at()}초`);
   session.destroy();
   sound.destroy();
 });
@@ -584,6 +593,8 @@ test('통화가 소리를 막고 있을 때 이어 하면, 소리가 돌아올 �
   ctx.go('interrupted');
   assert.deepEqual(now(), ['paused', false, 12]);
   ctx.resume = () => new Promise(() => {}); // 아직 통화 중이다
+  sound.engage(true); // 그사이 소리 시트에서 막대를 움직였다
+  session.setMix({ layers: { breathWave: 0.65 } });
   session.resume();
   wall += 1000;
   assert.deepEqual(now(), ['running', false, 12], '소리가 없는 동안에는 숨도 서 있다');
@@ -887,6 +898,7 @@ test('기록: 망가진 저장과 막힌 저장소에서도 앱이 열린다', (
   const none = createCalmStorage(null);
   none.recordSession({ protocolId: 'reset', completedSec: 120 });
   assert.equal(none.getToday().minutes, 2);
+  assert.deepEqual([none.savePreset({ name: '장마 전', layers: { rain: 0.4 } }), none.getPresets()], [null, []], '다시 열면 없을 것을 저장했다고 하지 않는다');
   none.reset();
   assert.equal(none.getToday().minutes, 0);
 });
@@ -914,6 +926,25 @@ test('기록: 한 번 읽지 못했다고 남아 있던 것을 지우지 않고,
   deaf.setMix({ layers: { rain: 0.5 } });
   deaf.setMix({ layers: { wind: 0.4 } });
   assert.deepEqual([deaf.getState().mix.layers.rain, deaf.getState().mix.layers.wind], [0.5, 0.4]);
+});
+
+test('기록: 지운 소리와 예전 음량은 기록에 남아 있다가 되살아나지 않는다', () => {
+  const ls = memStore();
+  ls.setItem(STORAGE_KEY, JSON.stringify({ version: 2, presets: [{ id: 'p-old', name: '밤비', layers: { rain: 0.5 } }] }));
+  let miss = null;
+  const s = createCalmStorage({ getItem(k) { if (k === miss) { miss = null; throw new Error('busy'); } return ls.getItem(k); }, setItem: ls.setItem });
+  const session = createSessionEngine({ storage: s });
+  session.setMix({ layers: { rain: 0.2 } });
+  s.recordSession({ protocolId: 'sleep', completedSec: 120 });
+  assert.equal(s.getPresets()[0].name, '밤비');
+  session.setMix({ layers: { rain: 0.8 } });
+  assert.equal(s.deletePreset('p-old'), true);
+  assert.ok(![...ls.map.values()].join().includes('밤비'));
+  miss = CHOICE_KEY;
+  assert.deepEqual(s.getPresets(), []);
+  miss = CHOICE_KEY;
+  session.setMix({ layers: { wind: 0.4 } });
+  assert.deepEqual([s.getMix().layers.rain, s.getToday().seconds], [0.8, 120]);
 });
 
 test('기록: 두 탭에서 번갈아 고쳐도 서로의 소리와 기록을 되돌리지 않는다', () => {
@@ -1067,6 +1098,21 @@ test('숨: 화면이 꺼져 있던 동안에도 시간은 흐르고, 오래 있�
   const s = h.engine.getState();
   assert.deepEqual([s.status, s.lastResult.completed], ['completed', true]);
   assert.ok(Math.abs(s.lastResult.completedSec - 300) < 6, `${s.lastResult.completedSec}초`);
+});
+
+test('숨: 마지막 날숨이 끝난 뒤 잠금 화면에서 누른 멈춤과 그만하기는 다 쉰 숨을 뒤집지 않는다', () => {
+  for (const press of ['tick', 'pause', 'stop']) {
+    let wall = 0;
+    const storage = createCalmStorage(memStore());
+    const session = createSessionEngine({ storage, now: () => wall });
+    const { durationSec } = session.start();
+    wall = durationSec * 1000 - 600;
+    session.tick();
+    wall += 800;
+    const { status, lastResult } = session[press]();
+    session.tick();
+    assert.deepEqual([status, lastResult.completed, storage.getHistory().map((h) => h.completed)], ['completed', true, [true]], press);
+  }
 });
 
 test('숨: 길이와 소리를 고치고, 저장한 소리를 다시 부른다', () => {

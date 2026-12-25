@@ -697,7 +697,7 @@ const parts = {
       const until = (met) => new Promise((done) => { const from = performance.now(); (function look() { if (met() || performance.now() - from > 9000) done(); else setTimeout(look, 30); }()); });
       let rung = 0;
       const chime = sound.room.chime.bind(sound.room);
-      sound.room.chime = (...a) => { rung += 1; return chime(...a); };
+      sound.room.chime = (...a) => { if (a[1] > 0.03) rung += 1; return chime(...a); }; // 날숨의 종소리만 센다. 다음 들숨의 여린 소리도 2.5초 앞서 적힌다
       window.__hide(true);
       session.pause();
       await until(() => !sound.on);

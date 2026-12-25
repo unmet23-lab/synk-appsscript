@@ -62,7 +62,7 @@ export function createSessionEngine({
       const gone = wall - last.wall;
       // 그사이 소리가 서 있던 시간. 소리가 다시 났다는 알림이 늦게 와도 실제로 난 만큼은 센다
       const still = byEar ? Math.max(0, gone - (ear.at - last.at) * 1000) : last.on ? 0 : gone;
-      if (!last.on || still > FROZEN_MS) lost += still;
+      if (!last.on || !ear.on || still > FROZEN_MS) lost += still;
     }
     last = ear && { ...ear, wall };
     return wall - lost;
@@ -180,7 +180,8 @@ export function createSessionEngine({
 
     pause() {
       if (status !== SESSION_STATUS.RUNNING) return snapshot();
-      base = Math.min(clock(), total());
+      base = clock();
+      if (base >= total()) return finish(true); // 화면이 꺼져 1초에 한 번 세는 사이에 마지막 날숨이 끝났다
       status = SESSION_STATUS.PAUSED;
       call(soundEngine, 'pause');
       return emit();
@@ -199,7 +200,8 @@ export function createSessionEngine({
     /** 그만둔다. 온전한 숨을 한 번도 쉬지 않았으면 끝 화면 없이 처음으로 돌아간다 */
     stop() {
       if (status !== SESSION_STATUS.RUNNING && status !== SESSION_STATUS.PAUSED) return snapshot();
-      return wholeBreaths(course, clock()).length ? finish(false) : api.reset();
+      const t = clock();
+      return wholeBreaths(course, t).length ? finish(t >= total()) : api.reset();
     },
 
     reset() {
