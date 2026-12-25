@@ -34,16 +34,18 @@ export function mountSheets(app) {
   const nodes = { sound: $('#soundDrawer'), records: $('#recordsDrawer'), science: $('#scienceModal') };
   const scrim = $('#drawerScrim');
   const timers = new Map();
+  const low = window.matchMedia('(max-width: 860px) and (orientation: portrait), (max-width: 559px)'); // 시트가 아래에서 오르는 화면(styles/sheets.css와 같은 조건)
   let open = null;
   let opener = null;
 
   const api = {
     get open() { return open; },
+    get low() { return low.matches; },
     show, close,
-    refreshRecords() { if (open === 'records') records.render(); },
-    sync(state) { if (open === 'sound') sound.sync(state); },
-    get sound() { return sound; },
-    get records() { return records; },
+    sync(state) {
+      if (open === 'sound') sound.sync(state);
+      if (open === 'records' && state.lastResult) records.render(); // 기록을 펴 둔 사이에 숨이 끝났다
+    },
     syncExpanded() {
       for (const btn of root.querySelectorAll('[data-open-sheet][aria-expanded]')) btn.setAttribute('aria-expanded', String(btn.dataset.openSheet === open));
     },
@@ -75,6 +77,7 @@ export function mountSheets(app) {
       if (target === 'presets') sound.toPresets(); else node.querySelector('.sheet-close').focus({ preventScroll: true });
     });
     api.syncExpanded();
+    app.paint();
     app.hold();
     app.back?.sync();
   }
@@ -93,10 +96,11 @@ export function mountSheets(app) {
     }, CLOSE_MS));
     api.syncExpanded();
     if (restoreFocus) {
-      const back = opener && document.contains(opener) && !opener.closest('[inert]') ? opener : app.view === 'done' ? app.done.slider : null; // 보는 사이 세션이 끝났으면 답하는 구슬로 간다
+      const back = opener && document.contains(opener) && !opener.closest('[inert]') ? opener : app.view === 'done' ? app.shell.end.slider : null; // 보는 사이 숨을 다 마쳤으면 답하는 막대로 간다
       back?.focus({ preventScroll: true });
     }
     opener = null;
+    app.paint();
     app.wake();
     app.back?.sync();
   }
@@ -127,7 +131,7 @@ export function mountSheets(app) {
     let when = 0;
     let speed = 0;
     head.addEventListener('pointerdown', (e) => {
-      if (root.dataset.wide === 'true' || e.target.closest('button')) return;
+      if (!low.matches || e.target.closest('button')) return;
       from = at = e.clientY; when = performance.now(); speed = 0;
       node.classList.add('is-dragging');
       head.setPointerCapture?.(e.pointerId);
