@@ -335,11 +335,13 @@ function askedCount(raw,full=raw){
   return {count:null,maybe:one,counts:again?[first.n]:sure.map(h=>h.n),unclear:true};
 }
 
-/* 수와 때와 값, 주문하는 말과 조사를 걷고도 모르는 말이 남는가. 가격표의 이름 없이 규격만 맞은 글에 다른 물건의 이름이 있는지 볼 때 쓴다 */
+/* 수와 때와 값, 주문하는 말과 조사를 걷고도 모르는 말이 남는가. 가격표의 이름 없이 규격만 맞은 글에 다른 물건의 이름이 있는지 볼 때 쓴다.
+   문의에 흔한 말머리(CHAT)만 걷고, 모르는 말은 남겨 확인을 받는다 */
 const JOINTS=re('(?<![가-힣])[으로만요랑은는이을를의도에고씩]{1,4}(?![가-힣])'),COUNTS=re(NUMBER+'\\s*'+ANY);
+const CHAT=re('(?<![가-힣A-Za-z])(?:얼마|궁금|알려|인쇄|제작|출력|진행|의뢰|입금|결제|확인|연락|시안|파일|디자인|언제|며칠|어디|어떻게|빨리|급하|급해|직접|찾으러|보내|받을|받아|되죠|맞나|맞죠|있나|주시|지난번|저번|똑같|그대로|다시(?!마)|수고|오픈|했으면|좋겠)[가-힣]{0,6}(?![가-힣A-Za-z])');
 function unknown(text){
-  const rest=[...KNOWN.flatMap(([,...finds])=>finds),COUNTS,LONE,EASY,JOINTS].reduce((t,find)=>t.replace(find,' '),text);
-  return /[가-힣A-Za-z]{2}/.test(rest);
+  const rest=[...KNOWN.flatMap(([,...finds])=>finds),COUNTS,LONE,CHAT,EASY,JOINTS].reduce((t,find)=>t.replace(find,' '),text);
+  return /[가-힣A-Za-z]{2}|(?<![가-힣])[떡빵꽃책옷술컵](?![가-힣])/.test(rest);
 }
 
 module.exports={askedCount,unknown,mark,THING,SOME,PAST,BREAK:/[!?~\n]+|\.(?!\d)|(?<=[요다죠까네]) +/};

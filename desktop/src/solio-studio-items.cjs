@@ -4,7 +4,7 @@
 // 「레터링 케이크 1호(15cm)」를 「레터링 1호」라고 한다. 이름을 낱말로 나누고, 「케이크」와 그 가게의 모든 상품에 붙는 낱말은 있어도 없어도 되는 말로 본다.
 // 나머지 낱말이 이름의 차례대로 이어져 있으면 그 상품이다(item). 떨어져 있거나, 다른 상품의 낱말이 함께 있거나, 한 낱말로 줄여 불렀으면 확인을 받을 짐작이다(maybe).
 // 둘 이상으로 읽히면 고르지 않는다(many). 글에 적힌 이름이 상품보다 긴지(「화이트 초코 1호」)는 이름을 읽는 화면(solio-ask-read.mjs)이 마지막으로 견준다
-const {unknown,PAST,BREAK}=require('./solio-studio-counts.cjs');
+const {unknown}=require('./solio-studio-counts.cjs');
 const plain=s=>s.normalize('NFKC').toLowerCase().replace(/케[익잌잇]/g,'케이크').replace(/(?<=\d),(?=\d{3}(?!\d))/g,'').replace(/\d+\s*호(?=점|선)/g,' ')
   .replace(/(?<=\d)\s*(?:킬로(?:그램)?|키로(?:그램)?)/g,'kg').replace(/(?<=\d)\s*센[치티](?:미터)?/g,'cm').replace(/(?<=\d)\s*미터/g,'m');
 const flat=s=>plain(s).replace(/\s/g,'');
@@ -32,8 +32,6 @@ const BOTH=/둘\s?다|각각|하나씩|한\s?(?:개|세트)씩|두\s?(?:개|가�
 const MORE='(?:이?랑|하고|와|과|및)\\s{1,3}(?!싶|있|계[시신]|나서|나면|왔|갔|와서|가서|같은|똑같|관련|상관)(?:[가-힣]{2,}|[떡빵꽃책옷술김컵잼초](?![가-힣]))';
 // 「100장짜리 두 세트(총 200장)」의 200장은 합친 수다
 const TOTAL=/(?:총|합|합계|합쳐서?|합이|모두|전부|전체|해서|도합)[은는]?\s{0,2}$/;
-// 지난 일이나 마다한 것으로 말한 문장(「지난번 전단지 잘 받았어요」, 「전단지 보고 연락드려요」, 「전단지 말고」)
-const GONE=/저번|지난|작년|예전|전에|다음에|말구|대신|보고|소개|단골|던|(?:받|찍|뽑)은|만든|맡긴|올리신|올린|찾아간/;
 
 // 호수만 말한 글(「2호 하나요」)의 호수 앞에 와도 되는 말: 글의 처음, 문장의 끝, 때와 인사. 끝 글자만 보면 「화분 2호」가 「30분」으로, 「휘낭시에 2호」가 「3시에」로 읽힌다
 const ENDS='세|어|아|해|[이니]에|예|네|까|데|고|거|구|게|께|죠|지|나|래|려|줘|돼|되|와|워';
@@ -97,9 +95,9 @@ function choose(rows,said,{exact=[]}={}){
       words.some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w)+'|'+TWIN(regex(w)))))return {item:null,maybe:null,many:true};
     // 다른 상품의 낱말(「초코도 하나요」, 「2호는 얼마예요」)이 함께 있거나, 가격표에 없는 물건을 이어 말했거나, 낱말이 더 있을 뿐 똑같이 읽히는 상품(딸기 타르트 1호)이 있으면 확인을 받는다
     const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&heard(w)))||new RegExp(me+SOME+pad+MORE).test(text),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
-    // 모든 상품에 붙는 이름(「전단지」)을 빼고 부른 글에 모르는 말이 함께 있으면(「명함 4,000장 단면」, 「4,000장 단면 명함이요」) 다른 물건일 수 있어 확인을 받는다. 앞 두 글자로 줄여 부른 것(「전단」)은 그 이름이다.
-    // 규격에 이어 적지 않고 지난 일로만 말한 이름(「지난번 전단지 잘 받았어요. 이번엔 명함 4,000장 단면이요」)은 이번에 시키는 물건의 이름이 아니다
-    const called=w=>{const name=w.slice(0,2);return mySpots.some(s=>text.slice(s.at,s.end).includes(name)||new RegExp(name+'[가-힣]{0,2}\\s*$').test(text.slice(0,s.at))||new RegExp('^\\s*'+name).test(text.slice(s.end)))||text.split(BREAK).some(part=>part.includes(name)&&!GONE.test(part)&&!PAST.test(part.replace(/[가-힣]으면/g,'')));};
+    // 모든 상품에 붙는 이름(「전단지」)을 규격에 바로 이어 부르지 않은 글에 모르는 말이 있으면 다른 물건일 수 있어 확인을 받는다(「명함 4,000장 단면」, 「지난번 전단지 잘 받았어요. 이번엔 명함 4,000장 단면이요」, 「전단지 가게죠? 명함 4,000장 단면이요」).
+    // 떨어져 있는 이름이 왜 나왔는지는 가리지 않는다. 앞 두 글자로 줄여 부른 것(「전단」)은 그 이름이다
+    const called=w=>{const name=w.slice(0,2);return mySpots.some(s=>text.slice(s.at,s.end).includes(name)||new RegExp(name+'[가-힣]{0,2}\\s*$').test(text.slice(0,s.at))||new RegExp('^\\s*'+name).test(text.slice(s.end)));};
     const left=()=>mySpots.reduce((t,s)=>t.slice(0,s.at)+' '.repeat(s.end-s.at)+t.slice(s.end),text).replace(new RegExp(any,'g'),' '),stray=every.some(w=>w!=='케이크'&&!called(w))&&unknown(left());
     const sure=!not.size&&!others&&!rival&&!stray&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
     return {item:sure?row:null,maybe:sure?null:row,many:false};

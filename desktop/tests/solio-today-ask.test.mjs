@@ -416,6 +416,20 @@ test('화면 글에는 가운뎃점과 줄표가 없다', async t => {
   for (const s of all.filter(Boolean)) assert.doesNotMatch(s, /[·ㆍ・—–]/, s);
 });
 
+test('「택배 말고 퀵으로」라서 바꿔 달라는 글일 수 있다고 안내할 때도, 넣지 않은 값의 알림이 함께 보인다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '배너 35,000원;택배 3,500원;퀵 15,000원' } } }), { window, document } = createMiniWindow({ width: 768, height: 544 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const view = createTodayAskView(body, m => h.do(m.do, m.value), document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true });
+  for (const [text, want] of [['28일 오후 2시에 배너 하나요. 택배 말고 퀵으로 보내 주세요', '퀵 15,000원'], ['28일 오후 2시에 배너 하나요. 직접 가는 대신 택배로 받을게요', '택배 3,500원'], ['28일 오후 2시에 배너 하나요. 퀵으로 보내 주세요', '퀵 15,000원']]) {
+    await h.do('text', text); await h.do('read'); view.render(h.see(), { enter: true });
+    const seen = [...body.querySelectorAll('.d-note')].filter(n => !n.hidden).map(n => n.textContent).join(' ');
+    assert.ok(seen.includes(want + '은 넣지 않았습니다'), text + ' → ' + seen);
+  }
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
+});
+
 test('택배에 값이 적힌 가게면, 택배로 달라는 글에서 그 값을 넣지 않았다고 말한다', async t => {
   const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '머그컵 12,000원;택배 3,500원' } } }), say = '택배 3,500원은 넣지 않았습니다. 받으실 값이면 사무실의 가게 업무에서 더해 주세요.';
   await h.do('text', '28일 오후 2시에 머그컵 2개 택배로 보내 주세요'); await h.do('read');

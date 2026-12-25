@@ -103,7 +103,8 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     }
     if (now.total) { num(now.total, s.total); now.total.hidden = !s.total; }
     if (now.draft && now.draft.textContent !== s.draft.text) now.draft.textContent = s.draft.text;
-    setText(now.tip, s.tip); now.tip.hidden = !s.tip || !!s.note;
+    // 읽은 내용에 딸린 말(「퀵 15,000원은 넣지 않았습니다」)은 다른 안내가 떠도 가리지 않는다
+    setText(now.tip, s.tip); now.tip.hidden = !s.tip || (!!s.note && s.step !== 'fill');
     setText(now.note, s.note); now.note.hidden = !s.note;
     now.note.classList.toggle('fail', s.fail);
     now.note.setAttribute('role', s.fail ? 'alert' : 'status');
