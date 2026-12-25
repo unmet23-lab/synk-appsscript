@@ -687,8 +687,10 @@ test('자원 한도: 동시 합성 1건(SHORTFORM_BUSY) · 임시 512MiB(RESOURC
   const first = h.call('render', {storeId: h.storeId, runId: a.runId});
   await hold.started;
   assert.equal((await h.call('render', {storeId: h.storeId, runId: b.runId})).code, 'SHORTFORM_BUSY');
+  assert.equal(h.host.ops.isBusy(), true, '만드는 동안 앱을 저절로 끄지 않게 본체가 묻는다(main.cjs officeAtWork)');
   hold.off();
   assert.equal((await first).ok, true);
+  assert.equal(h.host.ops.isBusy(), false);
   // 취소: FFmpeg가 도는 중에 그만두면 트리를 끝내고 임시 폴더를 지운다
   const r = h.call('render', {storeId: h.storeId, runId: b.runId});
   for (let i = 0; i < 200 && sharedFf().count() === 0; i++) await tick();

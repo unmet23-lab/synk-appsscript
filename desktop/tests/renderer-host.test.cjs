@@ -72,7 +72,7 @@ async function fixture({initialAuth=signedOut,bridgeOverrides={},portalThrows=fa
   await settle();
   return {context,element,looked,toasts,created,bridge,root,changes,get convenience(){return convenience;},get portal(){return portal;},counts:()=>({accountShown,accountHidden,authChanged}),
     emit(channel,value){if(channel==='auth')currentAuth=value;for(const callback of subscriptions.get(channel)||[])callback(value);},
-    setAuth:value=>{currentAuth=value;},run:code=>vm.runInContext(code,context),beforeUnload(){const event={defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};windowHandlers.get('beforeunload')?.(event);return event.defaultPrevented;}};
+    documentEvent:(name,target)=>documentHandlers.get(name)?.({type:name,target}),setAuth:value=>{currentAuth=value;},run:code=>vm.runInContext(code,context),beforeUnload(){const event={defaultPrevented:false,preventDefault(){this.defaultPrevented=true;}};windowHandlers.get('beforeunload')?.(event);return event.defaultPrevented;}};
 }
 
 test('index.html keeps only what the face and the old account page use',()=>{
@@ -159,6 +159,26 @@ test('with no editor left nothing asks before sign-out, update or closing, and l
   assert.equal(await f.portal.options.faceOptions.rooms.updates.confirmInstall(),true);
   assert.equal(f.beforeUnload(),false);
   assert.equal(f.element('leave-dialog').open,false);
+});
+
+// 글을 알아보는 규칙은 typed-drafts.test.mjs가 본다. 여기서는 그 답이 조용한 업데이트의 물음과 「앱 끄고 설치」에만 닿는지 본다
+test('typed text left in a field answers the quiet update and asks before an install, and never holds closing or signing out',async()=>{
+  const noop=async()=>({ok:true});let ask=null;
+  const f=await fixture({initialAuth:account('member-i'),bridgeOverrides:{updateStatus:noop,checkForUpdate:noop,downloadUpdate:noop,installUpdate:noop,onUpdateChanged:()=>()=>{},answerDraftCheck:callback=>{ask=callback;}}});
+  const field={localName:'textarea',value:'',isConnected:true,getAttribute:()=>null,getAttributeNames:()=>[],closest:()=>null,matches:()=>false};
+  const type=text=>{f.documentEvent('focusin',field);f.documentEvent('beforeinput',field);field.value=text;f.documentEvent('input',field);};
+  const {updates,confirmLeave}=f.portal.options.faceOptions.rooms,dialog=f.element('leave-dialog');
+  assert.equal(ask(),false,'nothing was typed');
+  type('토요일 오후 3시에 딸기 케이크 두 개');
+  assert.equal(ask(),true);
+  const kept=updates.confirmInstall();
+  assert.equal(dialog.open,true,'the install asks first');assert.match(f.element('leave-description').textContent,/설치/);
+  dialog.close('keep');assert.equal(await kept,false);
+  const thrown=updates.confirmInstall();
+  dialog.close('discard');assert.equal(await thrown,true,'the install goes on once the text is given up');
+  assert.equal(f.beforeUnload(),false,'closing is never held');
+  assert.equal(await confirmLeave(),true);assert.equal(dialog.open,false);
+  type('');assert.equal(ask(),false);
 });
 
 test('the old account page opens Workspace inside the platform window, never a separately installed app (4단계 구현 설계 14.1)',async()=>{

@@ -35,7 +35,7 @@ function receiver(appData, actualWindow = null, entry = 'solio', fileSystem = fs
   };
   const context = vm.createContext({
     app: { getPath: () => appData }, fs: fileSystem, path, solioTopic, entry, trustedEntry: value => value === entry,
-    runtime: { clientId: 'platform' }, window, startupGate: null, quittingRequested: false, pendingDesktopAction: null,
+    runtime: { clientId: 'platform' }, window, creatingWindow: false, startupGate: null, platformUpdate: null, quittingRequested: false, pendingDesktopAction: null,
     smoke: false, startupAllowed: true, mainInitialized: true, mainWindowReady: true, process, Buffer,
     setTimeout, clearTimeout, setInterval, clearInterval, createWindow() { throw Error('unexpected second window'); },
     requestPlatformWindow() { window.showInactive(); }, ...overrides,

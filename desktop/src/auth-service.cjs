@@ -5,7 +5,7 @@ const {accountResponseContract,missingAsset,purposeOnboarding,platformClient}=re
 const {TRAIL_OPERATIONS,trailSignInLost}=require('./trail-requests.cjs');
 const {projectLibrary}=require('./library-access.cjs');
 const MESSAGES={AUTH_CONFIG:'로그인 설정을 찾지 못해 로그인할 수 없어요. synk.im에서 PC 앱을 다시 받아 설치해 주세요.',AUTH_REQUIRED:'SYNK ID로 다시 로그인해 주세요.',AUTH_CANCELLED:'로그인을 취소했어요.',AUTH_TIMEOUT:'로그인 시간이 지났어요. 다시 시작해 주세요.',CALLBACK_UNAVAILABLE:'로그인 창과 연결하지 못했어요. 잠시 뒤 다시 해 주세요.',AUTH_FAILED:'로그인을 마치지 못했어요. 다시 해 주세요.',AUTH_CHANGED:'로그인 상태가 바뀌었어요.',SECURE_STORAGE_UNAVAILABLE:'이 PC의 암호화 저장소를 쓸 수 없어 로그인을 저장하지 못했어요.',NETWORK:'서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.',INVALID_REQUEST:'요청을 처리하지 못했어요. 다시 해 주세요.',AUTH_SERVER_UNAVAILABLE:'로그인 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.'};
-MESSAGES.PLATFORM_AUTH_REQUIRED='SYNK Platform에서 로그인하면 이 앱도 같은 계정으로 연결돼요.';
+MESSAGES.PLATFORM_AUTH_REQUIRED='솔리오에서 로그인하면 이 앱도 같은 계정으로 연결돼요.';
 MESSAGES.PLATFORM_ACCOUNT_MISMATCH='브라우저의 SYNK ID가 플랫폼 계정과 달라요. 브라우저의 SYNK ID에서 로그아웃한 뒤 플랫폼과 같은 계정으로 다시 로그인해 주세요.';
 // The browser tab a sign-in ends in: one plain Korean page instead of bare text — no script, its one style allowed by hash.
 const CALLBACK_STYLE='body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111113;color:#f4f2ed;font:17px/1.65 system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif}main{max-width:30rem;padding:2rem}.mark{margin:0 0 1.25rem;font-size:.78rem;font-weight:800;letter-spacing:.14em;color:#8f8b82}h1{margin:0 0 .75rem;font-size:1.9rem;line-height:1.3}p{margin:0;color:#cfcbc2}';
