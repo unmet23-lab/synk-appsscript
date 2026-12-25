@@ -111,7 +111,7 @@ async function watchReport({ cleanHours = 168, active = false, incident, pending
   if (incident) archive[0][incident] = 1;
   if (active) archive.unshift(receipt(start - day, start));
   if (firstHours) archive.unshift(receipt(start + hour, start + (1 + firstHours) * hour));
-  return retirement({ query, logs }, cleanEvidence(end), () => false, archive, { clock: () => 0 });
+  return retirement({ query, logs }, cleanEvidence(end), archive, { clock: () => 0 });
 }
 
 test('보관 시작 전 만료만 남으면 끝까지 연속 무사고 168시간부터 별도 검토할 수 있다', async () => {
@@ -1026,7 +1026,7 @@ async function stitchedReport({ prefixHours = 19, gap = 0, archiveTail = false, 
     }
     return row;
   };
-  const report = await retirement({ query, logs }, cleanEvidence(end), () => false, archive, { clock: () => wall });
+  const report = await retirement({ query, logs }, cleanEvidence(end), archive, { clock: () => wall });
   return { ...report, calls, mid, until };
 }
 

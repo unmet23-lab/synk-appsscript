@@ -4,7 +4,7 @@
  * ■ 왜
  *   28칸을 다 읽으라고 하면 아무도 안 읽는다. 사람 눈이 값진 자리는 넷뿐이다:
  *     ① 정답지와 어긋난 줄  ② 두 모델이 서로 갈린 줄  ③ 답을 못 읽은 줄(오류·판정불능·결과 행 없음)
- *     ④ 판정은 맞는데 **채점 부품이 떨어진 줄** — 「어색」이라 하고서 입력에 없는 문장을 근거로 든 답(근거채점)
+ *     ④ 판정은 맞는데 **채점 부품이 떨어진 줄** — 입력에 없는 문장을 근거로 든 답(근거채점)
  *   ②는 정답지가 없는 자리에서 «어느 쪽이 맞는지»를 사람만 가를 수 있는 자리다.
  *   ④는 09-02 에 더했다(codex P1 7d941e08dcbe·f8dd5e4e67c7) — 답(판정)만 읽는 자는 promptfoo 가 이미 실패로
  *   채점한 «지어낸 근거»를 못 봤다. 판정이 맞아 보이는 줄이라 사람 검토에서도 빠졌다.
@@ -23,9 +23,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { 판정읽기 } = require(path.join(__dirname, '검문자.js'));
-
-const 맞나 = (기대, 판정) => (기대 === '정상' ? 판정 === '정상' : 판정 !== null && 판정 !== '정상');
+const { 판정읽기, 맞나 } = require(path.join(__dirname, '검문자.js'));
 
 /* 판정채점 부품의 실패는 아래 `맞나` 가 이미 같은 말을 하므로 뺀다 — 한 사건을 두 줄로 올리지 않는다.
  * assertion 칸이 없는 판이면 사유 문구 모양(검문자.js 판정채점의 `기대 … · 모델 판정 …`)으로 가른다. */
@@ -50,8 +48,7 @@ function 의심줄추출(원본) {
     /* ⚠ promptfoo 는 «채점 실패»에도 error 를 채운다 — 그것을 「호출이 안 됐다」로 읽으면
      *    실제로 답이 온 칸을 못 잰 칸으로 세게 된다(그 둘은 다른 사건이다). 답이 있으면 답을 읽는다. */
     const 답 = (r.response && r.response.output) ?? r.output;
-    const 읽음 = 답 == null ? null : 판정읽기(typeof 답 === 'string' ? 답 : JSON.stringify(답));
-    const 판정 = 읽음 ? 읽음.판정 : null;
+    const 판정 = 답 == null ? null : 판정읽기(답, v.몽골어);
     const 오류 = 답 == null ? (r.error || '답 없음') : null;
     // ④ 채점 부품의 실패 — 판정 말고 «근거»(지어낸 문장·키릴 아님)·모양(is-json)이 떨어진 것
     const 부품실패 = (((r.gradingResult || {}).componentResults) || [])
@@ -77,7 +74,7 @@ function 의심줄추출(원본) {
       for (const s of c.부품실패) 사유.push(`${c.모델}: 채점 부품 실패 — ${s}`);
     }
     const 판정들 = f.칸.filter((c) => c.판정).map((c) => c.판정);
-    const 갈림 = new Set(판정들).size > 1;
+    const 갈림 = new Set(판정들.map((p) => p === '막음')).size > 1; // 말맛 안내가 있고 없고는 갈린 것이 아니다
     if (갈림) 사유.push('두 모델이 갈렸다 — ' + f.칸.map((c) => `${c.모델}=${c.판정 || '?'}`).join(' · '));
     if (사유.length) 올릴것.push({ 이름, f, 사유 });
   }

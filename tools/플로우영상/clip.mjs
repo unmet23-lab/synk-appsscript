@@ -135,7 +135,7 @@ if (!plan) {
         const cost = L.num(plan.cost);
         if (cb.credits < cost) throw new Error("멈춤 — 크레딧이 모자람(" + cb.credits + " < " + cost + ")");
         // 11-26: 이 계정에 남을 크레딧이 바닥 밑이면 내지 않는다 — 부르는 쪽이 다른 계정으로 넘기고, 두 계정 다 바닥이면 그 편은 정지 그림 판으로 만든다
-        if (cb.credits - cost < L.FLOOR) throw new Error(`멈춤 — Flow 크레딧 바닥(${L.ACCOUNT}): 남은 ${cb.credits} − 이번 ${cost} < ${L.FLOOR}(제작 절차 「매일 편 영상은 Omni로」 — 다른 계정으로)`);
+        if (cb.credits - cost < L.FLOOR) throw new Error(`멈춤 — Flow 크레딧 바닥(${L.ACCOUNT}): 남은 ${cb.credits} − 이번 ${cost} < ${L.FLOOR}(다른 계정으로 낸다)`);
         // 계정은 다른 세션(네이처 · 정직 UCC)과 같이 쓰므로 잔액 차이가 아니라 이 프로젝트에서 내가 접수한 줄의 값을 센다(10-27).
         // 모든 판이 정책 실패로 끝난 줄은 환불되므로 빼고 센다.
         const used = Object.entries(res).filter(([k, v]) => !k.startsWith("_") && !k.startsWith("그림:") && v && v.accepted && L.PLAN[v.id] && L.PLAN[v.id].proj === plan.proj

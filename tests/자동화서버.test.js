@@ -645,7 +645,7 @@ test('paused(2차 GB2 · r2 GA2): 일시정지 안내는 --강제가 아니라 �
 
 // ---------- 야간 QA ----------
 
-// GPT-B P1: 야간QA는 회차마다 고유 임시 파일로 영수증을 받고, 도구 안쪽 시간 넘김은 서버 상태를 실패로 남긴다.
+// GPT-B P1: 야간QA는 회차마다 고유 임시 파일로 영수증을 받는다.
 async function 야간QA마당(t, 자식) {
   const { p } = await 서버폴더(t);
   const { 야간QA작업 } = await imp('bin/실행.mjs');
@@ -660,7 +660,7 @@ async function 야간QA마당(t, 자식) {
   return { c, 방, 지금, 받은인자, 야간QA작업 };
 }
 
-test('회귀 GPT-B P1 #1: 같은 날 앞 회차 영수증이 있어도 이번 자식이 아무것도 안 쓰고 죽으면 REPORT_MISSING이고 latest.json은 그대로다', async (t) => {
+test('회귀 GPT-B P1: 같은 날 앞 회차 영수증이 있어도 이번 자식이 아무것도 안 쓰고 죽으면 REPORT_MISSING이고 latest.json은 그대로다', async (t) => {
   const { c, 방, 지금, 받은인자, 야간QA작업 } = await 야간QA마당(t, () => ({ code: 1, out: '', err: 'boom' }));
   const 앞 = JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금 - 30_000).toISOString(), summary: { total: 3, failed: 0 } });
   write(path.join(방, '2026-12-07.json'), 앞);
@@ -676,23 +676,7 @@ test('회귀 GPT-B P1 #1: 같은 날 앞 회차 영수증이 있어도 이번 �
   assert.deepEqual(fs.readdirSync(방).filter((n) => n.startsWith('.run-')), [], '임시 파일이 남으면 안 된다');
 });
 
-test('회귀 GPT-B P1 #2: 야간QA가 timeout 영수증을 쓰고 끝 코드 1이면 날파일과 latest.json은 갱신되지만 상태는 failed/TIMEOUT이다', async (t) => {
-  let 영수증;
-  const { c, 방, 지금, 야간QA작업 } = await 야간QA마당(t, (출력) => {
-    영수증 = JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금 + 5_000).toISOString(), summary: { total: 5, failed: 1, skipped: 2 }, failures: [{ kind: 'timeout', page: '/x' }] });
-    fs.writeFileSync(출력, 영수증);
-    return { code: 1, out: 'partial', err: '' };
-  });
-  const r = await 야간QA작업(c);
-  assert.equal(r.status, 'failed');
-  assert.equal(r.code, 'TIMEOUT');
-  assert.equal(r.detail.total, 5);
-  assert.equal(읽(path.join(방, '2026-12-07.json')), 영수증);
-  assert.equal(읽(path.join(방, 'latest.json')), 영수증);
-  assert.deepEqual(fs.readdirSync(방).filter((n) => n.startsWith('.run-')), []);
-});
-
-test('야간QA: 새 영수증이 시간 넘김 없이 나오면 ok로 날파일과 latest.json에 베낀다', async (t) => {
+test('야간QA: 새 영수증이 나오면 ok로 날파일과 latest.json에 베낀다', async (t) => {
   const { c, 방, 지금, 야간QA작업 } = await 야간QA마당(t, (출력) => {
     fs.writeFileSync(출력, JSON.stringify({ schema: 'synk-nightly-qa/v1', ranAt: new Date(지금).toISOString(), summary: { total: 2, failed: 0 }, failures: [] }));
     return { code: 0, out: '', err: '' };

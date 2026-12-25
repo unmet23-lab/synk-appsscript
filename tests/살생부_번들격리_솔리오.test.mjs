@@ -1,4 +1,4 @@
-// 솔리오 물리 격리 가드의 1차 · 카본 교차 검수 지적 시험과, 같은 카본 검수 묶음의 성역 경로 · 따뜻한 사본 풀 · 읽기 전용 리졸버 · 번들 시험
+// 솔리오 물리 격리 가드의 1차 · 카본 교차 검수 지적 시험과, 같은 카본 검수 묶음의 성역 경로 · 따뜻한 사본 풀 · 번들 시험
 // 공용 판과 파일을 나눈 자리는 tests/lib/살생부판.mjs 머리에 있다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -199,32 +199,6 @@ test('[GA12·GA38·GA39·카본 #3] 번들 — 공개 help/tools 비오탐 · �
   assert.ok(r.violations.some((v) => v.rule === 'empty_or_corrupt_bundle'), JSON.stringify(r.violations));
 });
 
-test('[GA40·카본 #4] 읽기 전용 리졸버 — exports 퍼센트 인코딩 거절 · 빈 잔해 폴더 건너뛰기 · exports 없는 패키지는 MODULE_NOT_FOUND', async () => {
-  const { createRequire } = await import('node:module');
-  const resolver = createRequire(import.meta.url)('../tools/lib/cjs-readonly-resolver.cjs');
-  const esm = await import('../tools/lib/esm-readonly-resolver.mjs');
-  const nm = tmp('synk-ro-nm');
-  write(nm, 'foo/package.json', JSON.stringify({ name: 'foo', exports: { './a': './a%2Fb.js', './ok': './ok.js' } }));
-  write(nm, 'foo/a%2Fb.js', 'module.exports = 1;\n');
-  write(nm, 'foo/ok.js', 'module.exports = 2;\n');
-  write(nm, 'baz/package.json', JSON.stringify({ name: 'baz' }));
-  write(nm, 'baz/index.js', 'module.exports = 3;\n');
-  write(nm, 'bar/index.js', 'module.exports = 4;\n');
-  fs.mkdirSync(path.join(nm, 'bar', 'node_modules', 'baz'), { recursive: true }); // 패키지 설치가 남긴 빈 잔해 폴더
-  write(nm, 'qux/package.json', JSON.stringify({ name: 'qux' }));
-  write(nm, 'qux/index.js', 'module.exports = 5;\n');
-  const env = { SYNK_LOOP_READONLY_NM: nm };
-  const cond = ['require', 'node'];
-  const codeOf = (fn) => { try { fn(); return null; } catch (e) { return e.code; } };
-  for (const resolve of [resolver.resolveRequest, esm.resolveRequest]) {
-    assert.equal(codeOf(() => resolve('foo/a', cond, env)), 'ERR_PACKAGE_PATH_NOT_EXPORTED');
-    assert.equal(resolve('foo/ok', cond, env).file, path.join(nm, 'foo', 'ok.js'));
-    assert.equal(resolve('baz', cond, env, path.join(nm, 'bar', 'index.js')).file, path.join(nm, 'baz', 'index.js'));
-    assert.equal(codeOf(() => resolve('qux/missing', cond, env)), 'MODULE_NOT_FOUND');
-    assert.equal(codeOf(() => resolve('foo/zzz', cond, env)), 'ERR_PACKAGE_PATH_NOT_EXPORTED');
-  }
-});
-
 test('[A1·GA2~GA8]', async () => {
   const bridge = await import('../packages/origin-kernel/src/board-bridge.mjs');
   const six = await import('../packages/origin-kernel/src/six-axis.mjs');
@@ -263,25 +237,6 @@ test('[GB1·GB2]', async () => {
     assert.deepEqual(pool.releaseWarmSlot(l), { released: true, reset: false, error: 'WARM_SLOT_NOT_OWNED' });
     assert.ok(fs.existsSync(path.join(l.slotDir, 'dirty')));
   } finally { try { git(d, 'worktree', 'remove', '--force', l.slotDir); } catch { /* */ } }
-});
-
-test('[GB18~GB20]', async () => {
-  const { createRequire } = await import('node:module');
-  const res = createRequire(import.meta.url)('../tools/lib/cjs-readonly-resolver.cjs').resolveInPackageDir;
-  const imp = ['import', 'node']; const req = ['require', 'node'];
-  const a = tmp('res');
-  write(a, 'package.json', JSON.stringify({ exports: { './a/*': { import: null, default: './x.js' }, './b/c/*': null, './b/*': './y/*.js' } }));
-  write(a, 'x.js', '1'); write(a, 'y/c/d.js', '1');
-  assert.equal(res(a, 'a/z', imp), null);
-  assert.equal(res(a, 'b/c/d', imp), null);
-  const b = tmp('res'); const u = path.join(b, 'util.js');
-  write(b, 'package.json', '{}'); write(b, 'util.js', '1');
-  assert.equal(res(b, 'util', imp), null);
-  assert.equal(res(b, 'util.js', imp), u);
-  assert.equal(res(b, 'util', req), u);
-  const c = tmp('res'); const o = tmp('res');
-  write(o, 'index.js', '1'); write(c, 'package.json', '{"main":"lib/index.js"}');
-  if (junction(o, path.join(c, 'lib'))) assert.throws(() => res(c, '', req), (e) => e.code === 'ERR_PACKAGE_PATH_NOT_EXPORTED'); // GA6
 });
 
 test('[GB12~GB17]', () => {

@@ -1596,7 +1596,7 @@ test('12-15 퇴역 출연은 개별 사유와 전체 사유로도 낮출 수 없
     assert.equal(셈.뿌리of(밖), null); 잡음(밖, []);
     assert.equal(첫관문.storyFindings(묶(밖), { 뿌리: root }).filter((f) => f.code === 첫코드).length, 1);
     fs.mkdirSync(path.join(root, 'tools'));  // 올리기 전 검사가 임시 뿌리를 저장소로 보게 한다. 없으면 진짜 저장소의 편들을 훑는다
-    const 올리기전 = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '올리기전검사.js'), dir, '--json', '--저장안함', '--링크건너뛰기', '--글자인식건너뛰기', '--오디오청취건너뛰기', '--소리박자건너뛰기', '--시각다양성건너뛰기', '--자료PDF건너뛰기', '--패러디권리건너뛰기', '--인물권리건너뛰기', '--음악층자동끔'], { encoding: 'utf8' });
+    const 올리기전 = spawnSync(process.execPath, [path.join(__dirname, '..', 'tools', '올리기전검사.js'), dir, '--json', '--저장안함', '--링크건너뛰기', '--글자인식건너뛰기', '--오디오청취건너뛰기', '--소리박자건너뛰기', '--자료PDF건너뛰기', '--패러디권리건너뛰기', '--인물권리건너뛰기', '--음악층자동끔'], { encoding: 'utf8' });
     const 걸림들 = []; const 모으기 = (v) => { if (Array.isArray(v)) v.forEach(모으기); else if (v && typeof v === 'object') { if (v.code === 첫코드) 걸림들.push(v); Object.values(v).forEach(모으기); } };
     const 기록 = JSON.parse(올리기전.stdout); 모으기(기록);
     assert.equal(기록.결과, '고칠 것'); assert.equal(기록.고칠것.filter((x) => /판을 받지 않았다/.test(x)).length, 1, '첫 줄 걸림이 판정에 드는 고칠 것 목록에 있다');

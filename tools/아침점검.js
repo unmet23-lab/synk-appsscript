@@ -1172,6 +1172,9 @@ async function 실행(옵션 = {}) {
       .replaceAll('SYNK 서버 자동화 받기','성과 장부 반영')
       .replaceAll('SYNK 자동화 서버 받기','자동화 변경안 반영')), id: 'sched-task-failures', kind: 'sched_tasks', 이름: 'SYNK 예약',
       제목: (문제) => `손볼 SYNK 예약 ${문제.length}건` },
+    // 12-25 「예약됨」이나 「성공」이라는 글 대신 어제 나간 편, 예약의 마지막 성공, 받아 온 자료의 날짜를 실제로 센다(tools/결과감시.mjs).
+    { 끔: 옵션.skipOutcomeCheck, 함수: 옵션.outcomeCheck, 기본: ({ 지금 }) => require('./결과감시.mjs').아침줄({ 지금 }), id: 'outcome-watch', kind: 'outcome', 이름: '결과 감시',
+      제목: (문제) => `실제로 나오지 않은 것 ${문제.length}건` },
     { 끔: 옵션.skipReelsLogoutCheck, 함수: 옵션.reelsLogoutCheck, 파일: 옵션.reelsLogoutStateFile, 기본: 인스타릴스로그아웃점검, id: 'reels-logout-pause', kind: 'reels_logout', 이름: '인스타 릴스 수집',
       // 파일이 깨져 못 읽은 것까지 「로그인 풀림」으로 보이지 않게, 실제 로그아웃 멈춤일 때만 그 제목을 쓴다(GA5).
       제목: (문제) => (문제.some((m) => m.includes('로그아웃 멈춤')) ? '인스타 릴스 수집 로그인 풀림' : '인스타 릴스 수집 점검 필요') },

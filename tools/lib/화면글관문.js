@@ -25,6 +25,7 @@ const { FIX, LOOK } = require('./게시글규칙.js');
 const 최종본 = require('./최종본관문.js');
 const 묶음 = require('./게시묶음.js');
 const 예외 = require('./예외판단.js');   // 「화면글판단」과 통합 칸 「판단.화면글」(12-04)
+const { 배움기준, 초당글자, 시작일: PACE_FROM } = require('./배움기준.js');
 
 const FROM = '2026-11-24';
 const FIX_FROM = '20261124';
@@ -196,15 +197,12 @@ function screenTextFindingsInner(bundle, videoFiles, { run = runTool, save = tru
   return findings;
 }
 
-// ── 배우는 말 칸은 천천히(11-26 유호님 · 12-07 완화 — 제작 절차 「배우는 말 칸은 천천히」 #lab-learn-pace) ──
-// LAB 편(폴더 날짜 PACE_FROM부터)은 배우는 말마다 그 한국어 글이 렌더한 화면에 3.5초 넘게(PACE_RELAX_FROM 2026-12-07 이후 새 편은 2.0초 이상으로 완화 — 18~24초 길이 복귀), 한글 · 읽기 · 뜻 글자를 초당 13자로 읽을 만큼 머문다.
+// ── 배우는 말 칸의 속도(docs/마케팅/기획장부/단계/LAB_영상.md#lab-learn-pace) ──
+// LAB 편(폴더 날짜 PACE_FROM부터)은 배우는 말마다 그 한국어 글이 렌더한 화면에 읽을 만큼 머문다. 머물 시간은 만든 날에 따라 배움기준.js가 정한다.
 // 계획 때의 점검(tools/플로우영상.js 점검)은 편 코드에서 칸의 at · to를 못 찾으면 알림만 내서, 11-26 「키읔」의 「ㅋㅋㅋ」가 계획 3.8초 · 화면 3.3초로 지나갔다.
 // 그래서 렌더한 영상의 시간표로 다시 잰다. 기록은 영상칸/계획.json 「_배우는말」이고, 영상 칸이 없는 편(정지 그림 판)은 게시/준비.json 「배우는말」에 같은 꼴로 적는다.
-const PACE_FROM = '20261126';
-const PACE_RELAX_FROM = '20261207';
-const 배움 = { 초: 3.5, 완화초: 2.0, 글: 13, 틈: 0.05 }; // 틈: 시간표가 1/10초 표본이라 기준 초로 잰 칸은 넘긴다
+const 배움틈 = 0.05; // 시간표가 1/10초 표본이라 기준 초로 잰 칸은 넘긴다
 const 고른글 = (s) => String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim();
-const 글자수 = (s) => [...고른글(s)].length;
 
 function 배우는말읽기(편dir, prep) {
   try {
@@ -217,31 +215,30 @@ function 배우는말읽기(편dir, prep) {
 function 배우는말줄(편dir, name, r, prep, where) {
   const 날짜 = 편날짜(name) || '';
   if (!/^LAB_/.test(String(name)) || 날짜 < PACE_FROM || !r || r.못잼) return [];
-  const 완화 = 날짜 >= PACE_RELAX_FROM;
-  const 최소초 = 완화 ? 배움.완화초 : 배움.초;
   const why = reasonFor(prep, { 항목: '배우는말' });
   const 등급 = why ? LOOK : FIX;
   const 꼬리 = why ? ` · 「화면글판단」: ${why}` : ' — 일부러 다르게 둔 편이면 준비.json 「화면글판단」 {"배우는말": "까닭"}';
   const 목록 = 배우는말읽기(편dir, prep);
-  if (!목록) return [{ level: 등급, code: 'screen-text-배우는말', where, message: `배우는 말 기록이 없다 — 영상칸/계획.json 「_배우는말」(영상 칸이 없으면 게시/준비.json 「배우는말」)에 말 · 한글 · 읽기 · 뜻 · 초 · 음성을 적는다(제작 절차 「배우는 말 칸은 천천히」)${꼬리}` }];
+  if (!목록) return [{ level: 등급, code: 'screen-text-배우는말', where, message: `배우는 말 기록이 없다 — 영상칸/계획.json 「_배우는말」(영상 칸이 없으면 게시/준비.json 「배우는말」)에 말 · 한글 · 읽기 · 뜻 · 초 · 음성을 적는다(docs/마케팅/기획장부/단계/LAB_영상.md#lab-learn-pace)${꼬리}` }];
   const 표 = (r.시간표 || []).map(([글, 시작, 머묾]) => ({ 글: 고른글(글), 시작, 머묾: Number(머묾) || 0 }));
   const out = [];
   for (const m of 목록) {
     const ko = 고른글(m.한글 || m.말);
     if (!ko) continue;
+    const { 최소초, 글자 } = 배움기준(날짜, m);
     const 맞음 = 표.filter((e) => e.글.includes(ko));
     if (!맞음.length) {
       out.push({ level: LOOK, code: 'screen-text-배우는말', where, message: `배우는 말 「${ko}」을 화면 글에서 못 찾았다 — 1/10초 띠로 머무는 시간을 눈으로 잰다(${최소초}초 넘게)` });
       continue;
     }
     const 잰 = Math.max(...맞음.map((e) => e.머묾));
-    const 필요 = Math.max(최소초, Math.round(((글자수(m.한글 || m.말) + 글자수(m.읽기) + 글자수(m.뜻)) / 배움.글) * 10) / 10);
-    if (잰 + 배움.틈 < 필요) out.push({ level: 등급, code: 'screen-text-배우는말', where, message: `배우는 말 「${ko}」이 화면에 ${잰}초만 있다 — ${필요}초 넘게 둔다(제작 절차 「배우는 말 칸은 천천히」${완화 ? ' · 12-07 완화' : ' · 11-26 유호님'})${꼬리}` });
+    const 필요 = Math.max(최소초, Math.round((글자 / 초당글자) * 10) / 10);
+    if (잰 + 배움틈 < 필요) out.push({ level: 등급, code: 'screen-text-배우는말', where, message: `배우는 말 「${ko}」이 화면에 ${잰}초만 있다 — ${필요}초 넘게 둔다(docs/마케팅/기획장부/단계/LAB_영상.md#lab-learn-pace)${꼬리}` });
   }
   return out;
 }
 
-// ── 끝을 말 없이 비우지 않는다(11-27 유호님 「마지막에 이해가 잘 안가」 — 제작 절차 「끝 반전은 그림과 한마디로」 #lab-end-words) ──
+// ── 끝을 말 없이 비우지 않는다(11-27 유호님 「마지막에 이해가 잘 안가」 — LAB_영상.md#lab-end-words) ──
 // E64 「서비스」 v7은 「계산서~」 말풍선이 24.8초에 사라진 뒤 계산서 그림 2.6초와 놀란 몽글 2초가 말 없이 4.6초 갔다. 반전을 풀어 줄 말이 없어
 // 몽글이 무엇에 놀라는지 안 읽혔고, 소리도 바탕 잡음만 남았다. 마지막 화면 글이 영상 끝 끝빈틈초 안까지 남아야 한다.
 const END_FROM = '20261127';
@@ -264,7 +261,7 @@ function 끝말줄(name, r, prep, where, 길이) {
   if (빈 <= 끝빈틈) return [];
   const why = reasonFor(prep || {}, { 항목: '끝말' });
   const 꼬리 = why ? ` · 「화면글판단」: ${why}` : ' — 일부러 비운 끝이면 준비.json 「화면글판단」 {"끝말": "까닭"}';
-  return [{ level: why ? LOOK : FIX, code: 'screen-text-끝말', where, message: `끝 ${빈}초 동안 화면 글이 없다(마지막 글 「${마지막.글}」이 ${마지막.끝.toFixed(1)}초에 사라짐) — 끝 반전을 본 반응 칸에 배운 말로 된 한마디(목소리와 말풍선)를 끝까지 둔다(제작 절차 「끝 반전은 그림과 한마디로」 · 11-27 유호님 「마지막에 이해가 잘 안가」)${꼬리}` }];
+  return [{ level: why ? LOOK : FIX, code: 'screen-text-끝말', where, message: `끝 ${빈}초 동안 화면 글이 없다(마지막 글 「${마지막.글}」이 ${마지막.끝.toFixed(1)}초에 사라짐) — 끝 반전을 본 반응 칸에 배운 말로 된 한마디(목소리와 말풍선)를 끝까지 둔다(docs/마케팅/기획장부/단계/LAB_영상.md#lab-end-words · 11-27 유호님 「마지막에 이해가 잘 안가」)${꼬리}` }];
 }
 
 // 영상 하나의 결과 → 걸림 줄. 올리기 전 검사 ㉓과 이해 시험 전 검사가 같은 등급을 쓴다
@@ -353,4 +350,4 @@ function 시험전검사(file, { 언어 = null, run = runTool, 기록폴더 = �
   }
 }
 
-module.exports = { screenTextFindings, applies, reasonFor, 모으기, 결과줄, 자막튐줄, 배우는말줄, 끝말줄, 편폴더, 시험전검사, FROM, FIX_FROM, PACE_FROM, PACE_RELAX_FROM, END_FROM, BRANDS, HARD, 남길못잼 };
+module.exports = { screenTextFindings, applies, reasonFor, 모으기, 결과줄, 자막튐줄, 배우는말줄, 끝말줄, 편폴더, 시험전검사, FROM, FIX_FROM, PACE_FROM, END_FROM, BRANDS, HARD, 남길못잼 };

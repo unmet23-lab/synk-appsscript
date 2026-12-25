@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const 시스템건강 = require('../tools/시스템건강.js');
-const 자기관문 = require('../tools/lib/자기개선관문.js');
+const { 만료범위인가, 문서군살점검, 트리폴더집합만들기 } = require('../tools/lib/문서군살.js');
 const bridge = require('../tools/lib/cortex-native-bridge.cjs');
 const testPin = require('./lib/cortex-test-pin.cjs');
 
@@ -74,7 +74,7 @@ test('검수반복은 Rust와 JS에서 경계 시각, 누락, 동률과 링크�
 
 test('다듬기 — 홈 경로, 토큰, 이메일을 가린다', () => {
   const 집 = os.homedir();
-  const 입력 = `${집}\\secret\\a.txt user@example.com sk-ant-api03-secretvalue123456`;
+  const 입력 = `${집}\\secret\\a.txt user@example.com sk-ant-${'api03-secretvalue123456'}`;
   const 출력 = 시스템건강.다듬기(입력, 300);
   assert.equal(출력.includes(집), false);
   assert.equal(출력.includes('user@example.com'), false);
@@ -83,24 +83,55 @@ test('다듬기 — 홈 경로, 토큰, 이메일을 가린다', () => {
 
 test('만료범위인가 — 단순 과거 사건 기록은 건너뛰고 한시 규칙만 잡는다', () => {
   const 기준날 = '2026-12-01';
-  assert.equal(자기관문.만료범위인가('- 증상: 11-08~12 실험에서 오류가 났다.', 기준날, 'docs/현장노트/AI_CLI.md'), false);
-  assert.equal(자기관문.만료범위인가('- 11-15~18에 16회차가 멈췄다.', 기준날, 'docs/현장노트/AI_CLI.md'), false);
-  assert.equal(자기관문.만료범위인가('- 슬롯 11-10~14 편에만 미흡 시 다시 검수한다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), true);
-  assert.equal(자기관문.만료범위인가('- 슬롯 11-10~14 편을 실행한다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 11-10~14 적용한 우회는 지금도 반드시 유지한다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 11-10~14 적용함. 결과 기록을 함께 남겼다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 2026-07-02~01-15까지만 임시로 적용한다.', '2026-07-03', 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 2026-07-02~01-15까지 적용한다.', '2026-07-03', 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 2026-07-02~01-15전까지만 예외로 둔다.', '2026-07-03', 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 2025-12-20~01-05 한정 규칙이다.', '2025-12-25', 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 2025-12-20~01-05 한정 규칙이다.', '2026-01-10', 'docs/마케팅/기획장부/제작절차.md'), true);
-  assert.equal(자기관문.만료범위인가('- 13-40까지만 임시 예외로 둔다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
-  assert.equal(자기관문.만료범위인가('- 11-20까지만 임시 예외로 둔다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), true);
-  assert.equal(자기관문.만료범위인가('- 12-01~05 편만 예외다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 증상: 11-08~12 실험에서 오류가 났다.', 기준날, 'docs/현장노트/AI_CLI.md'), false);
+  assert.equal(만료범위인가('- 11-15~18에 16회차가 멈췄다.', 기준날, 'docs/현장노트/AI_CLI.md'), false);
+  assert.equal(만료범위인가('- 슬롯 11-10~14 편에만 미흡 시 다시 검수한다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), true);
+  assert.equal(만료범위인가('- 슬롯 11-10~14 편을 실행한다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 11-10~14 적용한 우회는 지금도 반드시 유지한다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 11-10~14 적용함. 결과 기록을 함께 남겼다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 2026-07-02~01-15까지만 임시로 적용한다.', '2026-07-03', 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 2026-07-02~01-15까지 적용한다.', '2026-07-03', 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 2026-07-02~01-15전까지만 예외로 둔다.', '2026-07-03', 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 2025-12-20~01-05 한정 규칙이다.', '2025-12-25', 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 2025-12-20~01-05 한정 규칙이다.', '2026-01-10', 'docs/마케팅/기획장부/제작절차.md'), true);
+  assert.equal(만료범위인가('- 13-40까지만 임시 예외로 둔다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
+  assert.equal(만료범위인가('- 11-20까지만 임시 예외로 둔다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), true);
+  assert.equal(만료범위인가('- 12-01~05 편만 예외다.', 기준날, 'docs/마케팅/기획장부/제작절차.md'), false);
   // CC1/GC12: 소수(10.5~11만·버전 1.2) 및 유효기간 혼재 줄 제외
-  assert.equal(자기관문.만료범위인가('- 조회 10.5~11만 넘는 편만 참고한다.', '2026-12-02', 'docs/현장노트/a.md'), false);
-  assert.equal(자기관문.만료범위인가('- 버전 1.2까지만 쓰던 옵션이다.', '2026-12-02', 'docs/현장노트/a.md'), false);
-  assert.equal(자기관문.만료범위인가('- 2026-11-20까지만 A, 2026-12-10까지만 B 게시.', '2026-12-02', 'docs/현장노트/a.md'), false);
+  assert.equal(만료범위인가('- 조회 10.5~11만 넘는 편만 참고한다.', '2026-12-02', 'docs/현장노트/a.md'), false);
+  assert.equal(만료범위인가('- 버전 1.2까지만 쓰던 옵션이다.', '2026-12-02', 'docs/현장노트/a.md'), false);
+  assert.equal(만료범위인가('- 2026-11-20까지만 A, 2026-12-10까지만 B 게시.', '2026-12-02', 'docs/현장노트/a.md'), false);
+});
+
+test('문서군살점검 — 제목과 코드, 주석은 빼고 기한 지난 규칙, 물러난 말, 사라진 길, 한 구역에서 되풀이된 문단을 센다', t => {
+  const 저장소 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-flab-'));
+  t.after(() => fs.rmSync(저장소, { recursive: true, force: true }));
+  const 경로 = 'docs/현장노트/a.md';
+  const 긴문단 = '한 구역에 똑같은 설명이 두 번 들어가면 한 번은 군살로 세고, 다른 구역에 있으면 세지 않는다.';
+  const 줄들 = [
+    '# 11-20까지만 쓰는 제목',
+    긴문단, '', 긴문단, '',
+    '```', '- 11-20까지만 아르곤이 본다. `tools/없다.js`', '```',
+    '<!-- - 11-20까지만 아르곤이 본다. -->', '',
+    '    11-20까지만 들여쓴 코드', '',
+    '11-20까지만 밑줄 제목', '---',
+    긴문단, '',
+    '- 11-20까지만 임시로 쓴다.',
+    '- 11-20까지만 쓰고 반드시 되돌린다.',
+    '- 아르곤이 본다. `tools/있다.js`, `tools/폴더.d`, `tools/없다.js`',
+  ];
+  fs.mkdirSync(path.join(저장소, path.dirname(경로)), { recursive: true });
+  fs.writeFileSync(path.join(저장소, 경로), 줄들.join('\n'));
+  const 파일목록 = ['tools/있다.js', 'tools/폴더.d/안.js'];
+  const r = 문서군살점검({
+    저장소, 경로, 기준날: '2026-12-01',
+    물러남표: [{ 꼴: '아르곤', 틀: /아르곤/, 까닭: '이전 이름' }],
+    트리: { 트리집합: new Set(파일목록), 트리폴더집합: 트리폴더집합만들기(파일목록) },
+  });
+  assert.deepEqual(r.만료.map((x) => [x.줄, x.의무어포함]), [[17, false], [18, true]]);
+  assert.deepEqual(r.물러남, [{ 줄: 19, 낱말: '아르곤', 의무어포함: false }]);
+  assert.deepEqual(r.사라진길, [{ 줄: 19, 길: 'tools/없다.js', 의무어포함: false }]);
+  assert.equal(r.중복수, 1);
 });
 
 test('재기 — 없는 공용 경로는 확인불가, 의무·상시어 혼합 만료 줄은 자동고침 제외 및 사람차례 집계', () => {
@@ -136,154 +167,7 @@ test('재기 — 없는 공용 경로는 확인불가, 의무·상시어 혼합 
   }
 });
 
-test('비교하기 — v2 판번호·미커밋·조상아님 보류, 영상 넘김 귀속 자동되돌리기, 외부 변화 전역경고 분리', () => {
-  const 앞 = {
-    version: 2,
-    지침: {
-      머리커밋: 'a'.repeat(40),
-      작업본깨끗: true,
-      물러난표해시: 'a1b2c3d4e5f60708',
-      읽히는해시: '1122334455667788',
-      문서해시: { 'docs/현장노트/a.md': 'blob-a1', 'docs/현장노트/b.md': 'blob-b1', 'docs/마케팅/기획장부/제작절차.md': 'blob-p1' },
-      낡은곳: { 상태: '측정됨', 읽히는수: 10, 물러남수: 1, 사라짐수: 0, 저장소물러남수: 1, 저장소사라짐수: 0, 문서별: { 'docs/현장노트/a.md': 0, 'docs/현장노트/b.md': 0 } },
-      만료문구: [],
-      허용깨진길: [],
-    },
-    완성도: {
-      상태: '측정됨',
-      평균첫판통과율: 80,
-      전체넘김: 2,
-      막기뒤넘김: 0,
-      길: { 컷표영상: { 넘김: 2, 막기뒤넘김: 0 }, 그래픽: { 넘김: 0, 막기뒤넘김: 0 }, LAB: { 넘김: 0, 막기뒤넘김: 0 } },
-    },
-  };
-  assert.equal(시스템건강.비교하기(앞, structuredClone(앞), { 경로들: ['docs/현장노트/a.md'] }).판정, '유지');
-
-  // B-3: 옛 판(version 1) 스냅샷과 비교 시 관찰중 보류
-  const 옛판 = { ...structuredClone(앞), version: 1 };
-  assert.equal(시스템건강.비교하기(옛판, structuredClone(앞), { 경로들: ['docs/마케팅/기획장부/제작절차.md'] }).판정, '관찰중');
-
-  // B: 미커밋 변경, 작업본 상태 불명(null), 머리커밋 누락, 또는 반영 커밋 조상 아님 시 관찰중 보류(GB10/CB4)
-  const 더러운앞 = structuredClone(앞);
-  더러운앞.지침.작업본깨끗 = false;
-  assert.equal(시스템건강.비교하기(더러운앞, structuredClone(앞), { 경로들: ['docs/마케팅/기획장부/제작절차.md'] }).판정, '관찰중');
-  const 더러운뒤 = structuredClone(앞);
-  더러운뒤.지침.작업본깨끗 = false;
-  assert.equal(시스템건강.비교하기(앞, 더러운뒤, { 경로들: ['docs/마케팅/기획장부/제작절차.md'] }).판정, '관찰중');
-  const 불명뒤 = structuredClone(앞);
-  불명뒤.지침.작업본깨끗 = null;
-  assert.equal(시스템건강.비교하기(앞, 불명뒤, { 경로들: ['docs/마케팅/기획장부/제작절차.md'] }).판정, '관찰중');
-  const 머리없음뒤 = structuredClone(앞);
-  머리없음뒤.지침.머리커밋 = null;
-  assert.equal(시스템건강.비교하기(앞, 머리없음뒤, { 경로들: ['docs/마케팅/기획장부/제작절차.md'] }).판정, '관찰중');
-  assert.equal(시스템건강.비교하기(앞, structuredClone(앞), { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 커밋이조상아님: true }).판정, '관찰중');
-
-  // B-1: 고친 문서 해시가 후blob 그대로인데 외부 변경으로 깨진 길이 늘면 전역경고 + 유지(자동 되돌리기 없음)
-  const 외부깨짐 = structuredClone(앞);
-  외부깨짐.지침.허용깨진길 = [{ 경로: 'docs/현장노트/a.md', 줄: 4, 길: 'moved.md' }];
-  const r외부 = 시스템건강.비교하기(앞, 외부깨짐, { 경로들: ['docs/현장노트/a.md'], 후blob: { 'docs/현장노트/a.md': 'blob-a1' } });
-  assert.equal(r외부.판정, '유지');
-  assert.equal(r외부.전역경고, true);
-
-  // 다른 커밋이 후blob을 바꿨으면 유지(GA4: 변화.뒤에바뀐문서 및 까닭 검증)
-  const 사람수정 = structuredClone(앞);
-  사람수정.지침.문서해시['docs/현장노트/a.md'] = 'blob-human';
-  const r사람 = 시스템건강.비교하기(앞, 사람수정, { 경로들: ['docs/현장노트/a.md'], 후blob: { 'docs/현장노트/a.md': 'blob-a1' } });
-  assert.equal(r사람.판정, '유지');
-  assert.deepEqual(r사람.변화.뒤에바뀐문서, ['docs/현장노트/a.md']);
-  assert.match(r사람.까닭, /이미 변경됨/);
-
-  // GB11: 함께 고친 현장노트만 외부 변경되고 제작절차.md는 후blob 그대로면 영상 넘김 검증을 건너뛰지 않는다
-  const 혼합외부 = structuredClone(앞);
-  혼합외부.지침.문서해시['docs/현장노트/a.md'] = 'blob-human';
-  혼합외부.완성도.길.컷표영상 = {
-    넘김: 4,
-    막기뒤넘김: 0,
-    넘김시각들: [
-      { 때: '2026-11-25T01:00:00Z', 막은뒤: false },
-      { 때: '2026-11-26T01:00:00Z', 막은뒤: false },
-    ],
-  };
-  const r혼합 = 시스템건강.비교하기(앞, 혼합외부, {
-    경로들: ['docs/마케팅/기획장부/제작절차.md', 'docs/현장노트/a.md'],
-    후blob: { 'docs/마케팅/기획장부/제작절차.md': 'blob-p1', 'docs/현장노트/a.md': 'blob-a1' },
-    끝: '2026-11-24T00:00:00Z',
-  });
-  assert.equal(r혼합.판정, '되돌리기필요');
-
-  // 측정 체크아웃이 바탕blob과 같고 아직 반영 커밋을 받지 않았다면 관찰중
-  assert.equal(시스템건강.비교하기(앞, 앞, {
-    경로들: ['docs/현장노트/a.md'],
-    바탕blob: { 'docs/현장노트/a.md': 'blob-a1' },
-    후blob: { 'docs/현장노트/a.md': 'blob-a2' },
-  }).판정, '관찰중');
-
-  // 낡은곳이 확인불가인 현장노트 스냅샷은 관찰중을 돌려줘 8~9일차 재검증 기회를 남긴다
-  const 확인불가스냅샷 = structuredClone(앞);
-  확인불가스냅샷.지침.낡은곳 = { 상태: '확인불가' };
-  assert.equal(시스템건강.비교하기(앞, 확인불가스냅샷, { 경로들: ['docs/현장노트/a.md'] }).판정, '관찰중');
-
-  // 제작절차 수정 뒤 그래픽·LAB 넘김 증가는 무시하고 컷표영상 넘김 귀속만 되돌린다
-  const 그래픽넘김만증가 = structuredClone(앞);
-  그래픽넘김만증가.완성도.전체넘김 = 6;
-  그래픽넘김만증가.완성도.길.컷표영상.넘김시각들 = [];
-  그래픽넘김만증가.완성도.길.그래픽.넘김 = 4;
-  그래픽넘김만증가.완성도.길.LAB.넘김 = 3;
-  assert.equal(시스템건강.비교하기(앞, 그래픽넘김만증가, { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 끝: '2026-11-24T00:00:00Z' }).판정, '유지');
-
-  // GC6/GC7/GC8: 제작절차 삭제 시 유지, 시각목록 부재 시 관찰중 보류, 측정 이후(12-15) 넘김 제외
-  const 절차삭제 = structuredClone(앞);
-  delete 절차삭제.지침.문서해시['docs/마케팅/기획장부/제작절차.md'];
-  assert.equal(시스템건강.비교하기(앞, 절차삭제, {
-    경로들: ['docs/마케팅/기획장부/제작절차.md'], 후blob: { 'docs/마케팅/기획장부/제작절차.md': 'blob-p1' }, 끝: '2026-11-24T00:00:00Z',
-  }).판정, '유지');
-  assert.equal(시스템건강.비교하기(앞, structuredClone(앞), { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 끝: '2026-11-24T00:00:00Z' }).판정, '관찰중');
-  const 측정이후영상 = structuredClone(앞);
-  측정이후영상.기준날 = '2026-12-09';
-  측정이후영상.시각 = '2026-12-09T03:40:00+09:00';
-  측정이후영상.완성도.길.컷표영상 = {
-    넘김: 4, 막기뒤넘김: 0,
-    넘김시각들: [{ 때: '2026-12-15T01:00:00Z', 막은뒤: false }, { 때: '2026-12-16T01:00:00Z', 막은뒤: false }],
-  };
-  assert.equal(시스템건강.비교하기(앞, 측정이후영상, { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 끝: '2026-12-02T00:00:00Z' }).판정, '유지');
-
-  const 영상넘김증가 = structuredClone(앞);
-  영상넘김증가.완성도.길.컷표영상.넘김 = 4;
-  const 반영전영상넘김 = structuredClone(영상넘김증가);
-  반영전영상넘김.완성도.길.컷표영상.넘김시각들 = [
-    { 때: '2026-11-20T01:00:00Z', 막은뒤: false },
-    { 때: '2026-11-21T01:00:00Z', 막은뒤: false },
-  ];
-  assert.equal(시스템건강.비교하기(앞, 반영전영상넘김, { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 끝: '2026-11-24T00:00:00Z' }).판정, '유지');
-
-  const 반영후영상넘김 = structuredClone(영상넘김증가);
-  반영후영상넘김.완성도.길.컷표영상.넘김시각들 = [
-    { 때: '2026-11-25T01:00:00Z', 막은뒤: false },
-    { 때: '2026-11-26T01:00:00Z', 막은뒤: false },
-  ];
-  assert.equal(시스템건강.비교하기(앞, 반영후영상넘김, { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 끝: '2026-11-24T00:00:00Z' }).판정, '되돌리기필요');
-
-  // GB3: 옛 넘김(11-20/11-21)에 뒤늦은 이력첫때(12-05)가 달려도 더 이른 때를 우선해 유지한다
-  const 늦은이력영상 = structuredClone(영상넘김증가);
-  늦은이력영상.완성도.길.컷표영상.넘김시각들 = [
-    { 때: '2026-11-20T01:00:00Z', 편시작때: '2026-12-05T00:00:00Z', 막은뒤: false },
-    { 때: '2026-11-21T01:00:00Z', 편시작때: '2026-12-05T00:00:00Z', 막은뒤: false },
-  ];
-  assert.equal(시스템건강.비교하기(앞, 늦은이력영상, { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 끝: '2026-11-24T00:00:00Z' }).판정, '유지');
-
-  // CB1: 앞·뒤 넘김 총합 차가 0이어도 반영 이후 넘김 2건이 있으면 되돌리기필요
-  const 순증영영상넘김 = structuredClone(반영후영상넘김);
-  순증영영상넘김.완성도.길.컷표영상.넘김 = 2;
-  assert.equal(시스템건강.비교하기(앞, 순증영영상넘김, { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 끝: '2026-11-24T00:00:00Z' }).판정, '되돌리기필요');
-
-  const 전역급락 = structuredClone(앞);
-  전역급락.완성도.평균첫판통과율 = 60;
-  const r = 시스템건강.비교하기(앞, 전역급락, { 경로들: ['docs/현장노트/a.md'] });
-  assert.equal(r.판정, '유지');
-  assert.equal(r.전역경고, true);
-});
-
-test('재기 — 기록.jsonl 없을 때 기록없음 오탐을 내지 않고 --비교 전역 경고를 출력한다', () => {
+test('재기 — 기록.jsonl 없을 때 기록없음 오탐을 내지 않는다', () => {
   const { execFileSync } = require('node:child_process');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-col-'));
   try {
@@ -328,85 +212,12 @@ test('재기 — 기록.jsonl 없을 때 기록없음 오탐을 내지 않고 --
     assert.equal(r.수집.항목[0].상태, '확인불가');
     assert.equal(r.수집.항목[0].이름.includes('secret'), false);
     assert.equal(r.지침.낡은곳.상태, '측정됨');
-    assert.equal(r.지침.작업본깨끗, true);
-    assert.match(r.지침.머리커밋, /^[0-9a-f]{40}$/);
-
-    // 무관한 마케팅 md와 결정.md 행이 추가되어도 읽히는해시·물러난표해시는 변하지 않는다
-    const 앞읽히는해시 = r.지침.읽히는해시;
-    const 앞물러난표해시 = r.지침.물러난표해시;
-    fs.mkdirSync(path.join(repo, 'docs', '마케팅', '일지'), { recursive: true });
-    fs.writeFileSync(path.join(repo, 'docs', '마케팅', '일지', '2026-12-01.md'), '# 일지\n');
-    fs.appendFileSync(path.join(repo, 'docs', '_ops', '결정.md'), '| 2026-12-01 | 결정 행 추가 |\n');
-    git(['add', 'docs/마케팅/일지/2026-12-01.md', 'docs/_ops/결정.md']);
-    git(['commit', '-m', 'marketing log and decision row']);
-    const r2 = 시스템건강.재기({ 저장소: repo, 공용: common, 운영: path.join(tmp, 'ops'), 보관함: path.join(tmp, 'vault'), 기준날: '2026-12-01' });
-    assert.equal(r2.지침.읽히는해시, 앞읽히는해시);
-    assert.equal(r2.지침.물러난표해시, 앞물러난표해시);
-
-    const 앞파일 = path.join(tmp, 'front.json');
-    const 앞스냅 = structuredClone(r2);
-    앞스냅.지침.낡은곳.저장소물러남수 = 0;
-    앞스냅.지침.낡은곳.저장소사라짐수 = 0;
-    fs.writeFileSync(앞파일, JSON.stringify(앞스냅));
-    const out = execFileSync(process.execPath, [
-      path.join(__dirname, '..', 'tools', '시스템건강.js'),
-      '--저장소', repo,
-      '--공용', common,
-      '--운영', path.join(tmp, 'ops'),
-      '--보관함', path.join(tmp, 'vault'),
-      '--기준날', '2026-12-01',
-      '--비교', 앞파일,
-    ], { env: 깨끗한Git환경, encoding: 'utf8' });
-    assert.match(out, /## 비교 판정/);
-    assert.match(out, /- 전역 경고:/);
-    assert.match(out, /- 참고:/);
-
-    // GB13: CLI --비교에 --기록을 함께 넘기면 경로별 국소 비교 분기로 판정한다
-    const 기록파일 = path.join(tmp, 'rec.json');
-    fs.writeFileSync(기록파일, JSON.stringify({
-      경로들: ['docs/마케팅/기획장부/제작절차.md'],
-      반영시각: '2026-11-24T00:00:00Z',
-    }));
-    앞스냅.완성도 = { 상태: '측정됨', 평균첫판통과율: 80, 길: { 컷표영상: { 넘김: 0, 막기뒤넘김: 0 } } };
-    fs.writeFileSync(앞파일, JSON.stringify(앞스냅));
-    const recOut = execFileSync(process.execPath, [
-      path.join(__dirname, '..', 'tools', '시스템건강.js'),
-      '--저장소', repo,
-      '--공용', common,
-      '--운영', path.join(tmp, 'ops'),
-      '--보관함', path.join(tmp, 'vault'),
-      '--기준날', '2026-12-01',
-      '--비교', 앞파일,
-      '--기록', 기록파일,
-    ], { env: 깨끗한Git환경, encoding: 'utf8' });
-    assert.match(recOut, /관찰중: 제작절차 수정 뒤 영상 완성도 지표가 아직 측정되지 않았다/);
-
-    // GC11: --저장과 --비교가 같은 경로이면 기존 파일을 덮지 않고 오류 종료한다
-    const { spawnSync } = require('node:child_process');
-    const sameRes = spawnSync(process.execPath, [
-      path.join(__dirname, '..', 'tools', '시스템건강.js'),
-      '--저장소', repo, '--공용', common, '--운영', path.join(tmp, 'ops'), '--보관함', path.join(tmp, 'vault'),
-      '--저장', 앞파일, '--비교', 앞파일,
-    ], { env: 깨끗한Git환경, encoding: 'utf8' });
-    assert.equal(sameRes.status, 1);
-
-    // GB10: 미추적 현장노트 파일이 있으면 작업본깨끗=false로 기록한다
-    fs.mkdirSync(path.join(repo, 'docs', '현장노트'), { recursive: true });
-    fs.writeFileSync(path.join(repo, 'docs', '현장노트', 'untracked.md'), '# 미추적\n');
-    const rUntracked = 시스템건강.재기({
-      저장소: repo,
-      공용: common,
-      운영: path.join(tmp, 'ops'),
-      보관함: path.join(tmp, 'vault'),
-      기준날: '2026-12-01',
-    });
-    assert.equal(rUntracked.지침.작업본깨끗, false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('재기 흠측정 — 20편 굴림 창 밖 옛 편과 뒤늦은 이력첫때에서도 누적 넘김과 더 이른 시각을 반영한다', () => {
+test('재기 흠측정 — 최근 20편 밖의 옛 편도 누적 넘김에 센다', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-hum-'));
   try {
     const repo = path.join(tmp, 'repo');
@@ -452,23 +263,12 @@ test('재기 흠측정 — 20편 굴림 창 밖 옛 편과 뒤늦은 이력첫�
     assert.equal(r.완성도.상태, '측정됨');
     const cut = r.완성도.길.컷표영상;
     assert.equal(cut.넘김, 3);
-    assert.equal(cut.넘김시각들.length, 3);
-    const ep1Skip = cut.넘김시각들.find((x) => x.때 === '2026-11-20T02:00:00Z');
-    assert.ok(ep1Skip, '20편 굴림 창 밖 옛 편 넘김도 누락되면 안 된다');
-    assert.equal(ep1Skip.편시작때, '2026-11-20T01:00:00Z');
+    assert.equal(cut.막기뒤넘김, 2);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-// ── 2026-12-03 성능 최적화 · GC25 · GC26 · GC27 · GA5 · CA1 ─────────────────────────
-
-const { execFileSync: 시험실행 } = require('node:child_process');
-const 시험Git환경 = (() => {
-  const e = { ...process.env };
-  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_CEILING_DIRECTORIES']) delete e[k];
-  return e;
-})();
 const 파일쓰기 = (파일, 글) => { fs.mkdirSync(path.dirname(파일), { recursive: true }); fs.writeFileSync(파일, 글); };
 const 시각맞추기 = (파일, iso) => { const t = new Date(iso); fs.utimesSync(파일, t, t); };
 
@@ -525,62 +325,6 @@ test('재기는 공용 마케팅을 한 번 읽고 네이티브를 끈 경우와
     비교(t, opts => 원본({ ...opts, ...pin, env: { ...process.env, SYNK_CORTEX_NATIVE: 'require' } }));
     assert.equal(scan.mock.calls[0].result?.engine, 'rust');
   });
-});
-
-test('blob해시일괄 — git 저장소에서는 --stdin-paths를 정확히 한 번 불러 단건 git hash-object와 같은 해시를 내고, 줄바꿈 경로는 단건(--path --stdin) · 비-git 저장소는 LF 해시로 돌아간다(rsi-opt GA5)', () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-blob-'));
-  try {
-    const repo = path.join(tmp, 'repo');
-    fs.mkdirSync(repo, { recursive: true });
-    const g = (args) => 시험실행('git', args, { cwd: repo, env: 시험Git환경, encoding: 'utf8', windowsHide: true });
-    g(['init', '-b', 'master']);
-    파일쓰기(path.join(repo, '.gitattributes'), 'docs/현장노트/줄끝.md text eol=lf\n');
-    const 파일들 = {
-      'docs/현장노트/가.md': '# 가\n\n- 한 줄\n',
-      'docs/현장노트/줄끝.md': '# 줄끝\r\n\r\n- CRLF 줄\r\n',
-      'docs/마케팅/기획장부/제작절차.md': '# 제작 절차\n',
-    };
-    for (const [rel, 글] of Object.entries(파일들)) 파일쓰기(path.join(repo, rel), 글);
-    const rels = [...Object.keys(파일들), 'docs/현장노트/없는파일.md'];
-    // 실행 주입으로 git 호출 인자를 남겨 어느 분기를 탔는지 확정한다(rsi-opt GA5)
-    let 호출 = [];
-    const 실행 = (cmd, args, opts) => { 호출.push({ cmd, args: [...args], input: opts?.input }); return 시험실행(cmd, args, { ...opts, env: 시험Git환경 }); };
-    const 일괄인가 = (c) => c.cmd === 'git' && c.args.includes('hash-object') && c.args.includes('--stdin-paths');
-    const 단건인가 = (c) => c.cmd === 'git' && c.args[0] === 'hash-object' && c.args[1] === '--path' && c.args[3] === '--stdin';
-    const 일괄 = 시스템건강.blob해시일괄(repo, rels, { 실행 });
-    assert.equal(호출.length, 1, '정상 경로 여럿은 git을 한 번만 부른다');
-    assert.equal(일괄인가(호출[0]), true, '그 한 번은 hash-object --stdin-paths다');
-    assert.deepEqual(String(호출[0].input).split('\n').filter(Boolean), Object.keys(파일들), '읽을 수 있는 파일만 한 줄씩 넘긴다');
-    assert.deepEqual(Object.keys(일괄).sort(), Object.keys(파일들).sort(), '읽을 수 없는 파일은 단건처럼 뺀다');
-    for (const rel of Object.keys(파일들)) {
-      const 단건 = 시험실행('git', ['hash-object', '--path', rel, '--stdin'], { cwd: repo, env: 시험Git환경, input: fs.readFileSync(path.join(repo, rel)), encoding: 'utf8', windowsHide: true }).trim();
-      assert.match(일괄[rel], /^[0-9a-f]{40}$/);
-      assert.equal(일괄[rel], 단건, rel);
-      assert.equal(일괄[rel], 시스템건강.blob해시(path.join(repo, rel), repo, rel), rel);
-    }
-    // 줄바꿈이 든 경로가 섞이면 --stdin-paths를 부르지 않고 읽히는 경로마다 단건(--path --stdin)으로 잰다(같은 답).
-    // Windows 파일 이름에는 줄바꿈을 쓸 수 없으므로 그 경로 파일은 없고, 분기는 호출 인자로 확정한다.
-    호출 = [];
-    const 줄바꿈경로 = 'docs/현장노트/줄\n바꿈.md';
-    assert.deepEqual(시스템건강.blob해시일괄(repo, [...rels, 줄바꿈경로], { 실행 }), 일괄);
-    assert.equal(호출.some(일괄인가), false, '줄바꿈 경로가 있으면 --stdin-paths를 부르지 않는다');
-    assert.equal(호출.every(단건인가), true, '모든 호출이 단건 hash-object --path --stdin이다');
-    assert.deepEqual(호출.map((c) => c.args[2]), Object.keys(파일들), '읽히는 파일마다 한 번씩, 없는 파일 · 줄바꿈 경로는 부르지 않는다');
-    for (const c of 호출) assert.deepEqual(c.input, fs.readFileSync(path.join(repo, c.args[2])), c.args[2]);
-    호출 = [];
-    assert.deepEqual(시스템건강.blob해시일괄(repo, [], { 실행 }), {});
-    assert.equal(호출.length, 0);
-
-    // 비-git 저장소: LF로 맞춘 sha1 blob 해시(단건 fallback)
-    const plain = path.join(tmp, 'plain');
-    파일쓰기(path.join(plain, 'docs/현장노트/줄끝.md'), '# 줄끝\r\n- CRLF 줄\r\n');
-    const 비git = 시스템건강.blob해시일괄(plain, ['docs/현장노트/줄끝.md', 'docs/현장노트/없음.md']);
-    const lf = Buffer.from('# 줄끝\n- CRLF 줄\n', 'utf8');
-    const 기대 = require('node:crypto').createHash('sha1').update(`blob ${lf.length}\0`).update(lf).digest('hex');
-    assert.deepEqual(비git, { 'docs/현장노트/줄끝.md': 기대 });
-  } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
-  }
 });
 
 /** 수집 목록 하나로 재기를 돌려 id → 항목을 돌려준다. */
@@ -824,38 +568,6 @@ test('GA5 — 다듬기는 가릴 것이 없는 요약 문구를 빈 글로 버�
   }
   assert.equal(시스템건강.다듬기('  여러   칸   공백  ', 40), '여러 칸 공백');
   assert.equal(시스템건강.다듬기('가'.repeat(50), 10), '가'.repeat(10));
-});
-
-test('CA1 — 때는 반영 뒤라도 편시작때가 반영 전인 옛 편 넘김은 유지, 반영 뒤 시작한 편의 막기뒤 넘김이 둘이면 되돌리기필요', () => {
-  const 앞 = {
-    version: 2,
-    지침: { 머리커밋: 'a'.repeat(40), 작업본깨끗: true, 낡은곳: { 상태: '측정됨' }, 문서해시: {} },
-    완성도: { 상태: '측정됨', 평균첫판통과율: 80, 길: { 컷표영상: { 넘김: 0, 막기뒤넘김: 0, 넘김시각들: [] } } },
-  };
-  const 고친기록 = { 경로들: ['docs/마케팅/기획장부/제작절차.md'], 반영시각: '2026-11-24T00:00:00Z' };
-  const 옛편 = structuredClone(앞);
-  옛편.완성도.길.컷표영상 = {
-    넘김: 2, 막기뒤넘김: 2,
-    넘김시각들: [
-      { 때: '2026-11-25T01:00:00Z', 편시작때: '2026-11-20T00:00:00Z', 막은뒤: true },
-      { 때: '2026-11-26T01:00:00Z', 편시작때: '2026-11-21T00:00:00Z', 막은뒤: true },
-    ],
-  };
-  const r옛 = 시스템건강.비교하기(앞, 옛편, 고친기록);
-  assert.equal(r옛.판정, '유지');
-  assert.equal(r옛.변화.반영이후영상넘김, 0);
-  assert.equal(r옛.변화.반영이후막기뒤넘김, 0);
-
-  const 새편 = structuredClone(옛편);
-  새편.완성도.길.컷표영상.넘김시각들 = [
-    { 때: '2026-11-25T01:00:00Z', 편시작때: '2026-11-24T06:00:00Z', 막은뒤: true },
-    { 때: '2026-11-26T01:00:00Z', 편시작때: '2026-11-25T00:00:00Z', 막은뒤: true },
-    { 때: '2026-11-26T02:00:00Z', 편시작때: '2026-11-20T00:00:00Z', 막은뒤: true },
-  ];
-  const r새 = 시스템건강.비교하기(앞, 새편, 고친기록);
-  assert.equal(r새.판정, '되돌리기필요');
-  assert.equal(r새.변화.반영이후막기뒤넘김, 2);
-  assert.equal(r새.변화.반영이후영상넘김, 2);
 });
 
 test('GB8 — 자동화 노드로 옮긴 공모지도 · 공모자격(마지막.보는곳)도 PC 산출물이 없거나 사흘 넘게 낡으면 문제로 센다', () => {

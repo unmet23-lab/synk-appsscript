@@ -26,25 +26,23 @@ const EXPECTED_CREDS = {
   'mail-sweep': ['mail-accounts.json', 'claude-keys.json', 'telegram.env'],
   'nightly-qa': [],
   'sns-comment-auto': ['claude-keys.json', 'workspace.json', 'telegram.env'],
-  'origin-autonomy': [],
-  'frontier-radar': [],
   // 트랙 3(12-12): 원장 드레인 자격(없으면 서버준비.sh가 빈 객체 {}를 두고 작업은 NO_DRAIN_CREDENTIALS로 건너뛴다)
   'ledger-drain': ['tier4-drain.json'],
   'sovereign-refresh': ['tier4-drain.json'],
   health: ['telegram.env'],
 };
 
-test('단위: 29파일(일시정지 일곱은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 네 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
+test('단위: 27파일(일시정지 다섯은 타이머 없음)이 목록과 같고, 자격은 LoadCredential 한 파일씩이며, 네 사용자로 나뉘고, 에이전트는 메일을 볼 수 없다', async (t) => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 29개 같음/);
+  assert.match(r.stdout, /단위 27개 같음/);
   const { 단위들, 잉여단위, 쓰기자리 } = await imp('단위만들기.mjs');
   const files = 단위들();
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
-  assert.equal(목록.length, 17);
+  assert.equal(목록.length, 15);
   assert.deepEqual(fs.readdirSync(path.join(AUTO, 'systemd')).sort(), Object.keys(files).sort());
   assert.deepEqual(목록.map((u) => u.id).sort(), Object.keys(EXPECTED_CREDS).sort());
-  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', 'nightly-qa': 'synk-auto', 'sns-comment-auto': 'synk-auto', 'origin-autonomy': 'synk-auto', 'frontier-radar': 'synk-auto', 'ledger-drain': 'synk-auto', 'sovereign-refresh': 'synk-auto-sovereign', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
+  const 사용자 = { 'tip-sync': 'synk-auto', 'design-ref': 'synk-auto', 'nightly-qa': 'synk-auto', 'sns-comment-auto': 'synk-auto', 'ledger-drain': 'synk-auto', 'sovereign-refresh': 'synk-auto-sovereign', health: 'synk-auto', 'mail-sweep': 'synk-auto-mail' };
   for (const u of 목록) {
     const s = files[`${u.unit}.service`];
     assert.doesNotMatch(s, /LoadCredentialDirectory/);
@@ -103,8 +101,8 @@ test('단위 목록은 설계 표 그대로다(시각 · 시한 · 자격 · 기
   const 표 = {
     'tip-sync': ['*:05,35:00', 15, 3, 2], 'tip-judge': ['08,20:20:00', 45, 5, 15], 'design-ref': ['*-*-* 06:30:00', 30, 1, 48], 'rsi-health': ['*-*-* 03:40:00', 45, 3, 36],
     'seoul-day': ['*-*-* 10:30:00', 60, 2, 36], 'origin-plan': ['*-*-* 05:20:00', 75, 2, 36], 'origin-chief': ['*-*-* 21:10:00', 45, 2, 36], 'origin-build': ['*-*-* 02,10,18:40:00', 90, 2, 36],
-    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 15, 0, 36], 'sns-comment-auto': ['*:00/5:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
-    'origin-autonomy': ['*-*-* 06,18:00:00', 10, 0, 24], 'frontier-radar': ['*-*-* 06:15:00', 10, 0, 36], 'ledger-drain': ['*:50:00', 10, 1, 4],
+    'path-refresh': ['*-*-* 04,16:30:00', 75, 2, 24], 'mail-sweep': ['*-*-* 18:30:00', 20, 3, 36], 'nightly-qa': ['*-*-* 03:30:00', 60, 0, 36], 'sns-comment-auto': ['*:00/5:00', 10, 3, 2], health: ['*-*-* 09:10:00', 5, 1, 36],
+    'ledger-drain': ['*:50:00', 10, 1, 4],
     'sovereign-refresh': ['*-*-* 00,06,12,18:25:00', 10, 1, 12],
   };
   for (const [id, [cal, min, creds, age]] of Object.entries(표)) assert.deepEqual([u[id].calendar[0], u[id].timeoutMin, u[id].credentials.length, u[id].maxAgeHours], [`${cal} Asia/Seoul`, min, creds, age], id);
@@ -293,7 +291,7 @@ test('설치: 서버 몫만 묶고(PC 도구 · 일꾼 밖 코드 없음), sha25
   const d = tmp(t, 'app');
   for (const f of b.files) write(path.join(d, ...f.path.split('/')), Buffer.from(f.b64, 'base64'));
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `const m = await import(${JSON.stringify(pathToFileURL(path.join(d, 'tools', '자동화서버', 'lib', '작업.mjs')).href)}); console.log(Object.keys(m.작업표).length)`], { encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), '16', r.stderr);
+  assert.equal(r.stdout.trim(), '14', r.stderr);
   // 늦게 불러오는 리허설도 공용 리포나 PC의 관리 API 없이 서버 묶음 안에서 끝나야 한다.
   const { sovereignRefresh } = await import(pathToFileURL(path.join(d, 'tools', '자동화서버', 'jobs', 'sovereign-refresh.mjs')));
   const cred = path.join(d, 'cred');
@@ -744,11 +742,11 @@ test('GC4: currentAddress(expectedId)는 GCE 응답 id와 고정 파일(.id) 둘
 
 // ---------- 일시정지(12-06 앱 · 서버 중복 정리) ----------
 
-test('paused: origin-build · path-refresh · origin-plan · origin-chief · origin-autonomy · frontier-radar · seoul-day는 까닭과 함께 일시정지이고, 서비스만 남고 타이머 · 경로는 만들지 않는다', async () => {
+test('paused: origin-build · path-refresh · origin-plan · origin-chief · seoul-day는 까닭과 함께 일시정지이고, 서비스만 남고 타이머 · 경로는 만들지 않는다', async () => {
   const 목록 = JSON.parse(읽(path.join(AUTO, '목록.json'))).units;
   const 멈춤 = 목록.filter((u) => u.paused === true);
-  assert.deepEqual(멈춤.map((u) => u.id).sort(), ['frontier-radar', 'origin-autonomy', 'origin-build', 'origin-chief', 'origin-plan', 'path-refresh', 'seoul-day']);
-  const 까닭 = { 'seoul-day': '2026-12-25 무료 크레딧 키가 바닥나 확인하지 못해 PC 예약 「SYNK 서울 하루 자료 재확인」으로 되돌렸다', 'origin-autonomy': '2026-12-23 결과를 읽는 곳이 없다(유호님 「여섯 개 꺼 줘」)', 'frontier-radar': '2026-12-23 결과를 읽는 곳이 없다(유호님 「여섯 개 꺼 줘」)', 'origin-build': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'path-refresh': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'origin-plan': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)', 'origin-chief': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)' };
+  assert.deepEqual(멈춤.map((u) => u.id).sort(), ['origin-build', 'origin-chief', 'origin-plan', 'path-refresh', 'seoul-day']);
+  const 까닭 = { 'seoul-day': '2026-12-25 무료 크레딧 키가 바닥나 확인하지 못해 PC 예약 「SYNK 서울 하루 자료 재확인」으로 되돌렸다', 'origin-build': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'path-refresh': '2026-12-06 앱·서버 중복 정리(작업 1개당 스케줄러 1개 — Claude 앱 정본 유지)', 'origin-plan': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)', 'origin-chief': '2026-12-07 판단은 Fable이 한다(서버 회차는 Opus 혼자라 기획 · 총괄을 맡기지 않는다 — Claude 앱 정본 유지)' };
   for (const u of 멈춤) assert.equal(u.pauseReason, 까닭[u.id]);
   const { 단위들 } = await imp('단위만들기.mjs');
   const files = 단위들();

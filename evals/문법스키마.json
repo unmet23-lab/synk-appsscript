@@ -1,23 +1,39 @@
 {
   "type": "object",
   "properties": {
-    "판정": {
-      "type": "string",
-      "enum": [
-        "정상",
-        "어색",
-        "파손"
-      ]
-    },
-    "이유": {
-      "type": "string"
-    },
-    "문제문장": {
-      "type": "string"
+    "지적": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "칸": {
+            "type": "string",
+            "enum": [
+              "철자",
+              "오해",
+              "말맛"
+            ]
+          },
+          "문제": {
+            "type": "string"
+          },
+          "고칠말": {
+            "type": "string"
+          },
+          "까닭": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "칸",
+          "문제",
+          "고칠말",
+          "까닭"
+        ]
+      }
     }
   },
   "required": [
-    "판정",
-    "이유"
+    "지적"
   ]
 }

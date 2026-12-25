@@ -51,4 +51,3 @@ ReadWritePaths=-/srv/synk-auto/data/ledger-spool-mail
 ReadWritePaths=-/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon -/srv/synk-auto/data/ledger-spool-collect
 ReadWritePaths=-/var/lib/synk-auto
 InaccessiblePaths=-/etc/synk-auto/secrets
-InaccessiblePaths=-/srv/synk-auto/data/autonomy -/srv/synk-auto/data/frontier
