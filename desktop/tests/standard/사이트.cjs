@@ -95,8 +95,8 @@ const SITES = {
   },
   async '인증서가 끝나 가는 곳이 막히면 두 가지를 함께 말함'() {
     const [w, s] = await one('w8e'), shut = days => { w.site[SHOP] = {status: 403, days}; }; w.site[SHOP] = {days: 10.5}; const a = await s.turn(); await s.skip(first(a).mark); // 저절로 연장된다고 아시고 넘기심
-    shut(10.5); await s.turn(); const b = await s.turn(), i = first(b); await s.skip(i.mark); const quiet = await s.turn(); shut(3.2); const c = await s.turn(); w.lv = 0; w.t += 5 * DAY; const late = first(await s.look()).say.line; w.lv = 2; w.site[SHOP] = {}; const d = await s.turn();
-    return [`${i.say.title}. ${i.say.line} / ${late}`, b.left === 1 && /갑자기 접속을 막습니다/.test(i.say.title) && /보안 인증서도 (?:10|11)일 뒤 끝나니/.test(i.say.line) && quiet.left === 0 && i.call === WARN && c.left === 1 && first(c).call === URGENT && first(c).value.ending === 'SSL_ENDING' && /에 끝나기로 되어 있었으니/.test(late) && d.state === 'done'];
+    shut(10.5); await s.turn(); const b = await s.turn(), i = first(b); await s.skip(i.mark); const quiet = await s.turn(); shut(3.2); const c = await s.turn(); w.lv = 0; w.t += 5 * DAY; const late = first(await s.look()).say.line; w.lv = 2; w.site[SHOP] = {}; const d = await s.turn(); shut(90); await s.turn(); await s.skip(first(await s.turn()).mark); const far = await s.turn(); shut(10.5); const near = await s.turn(); // 막힌 것만 아시고 넘기셨으면, 인증서가 끝나 가는 것은 새로 생긴 일이다
+    return [`${i.say.title}. ${i.say.line} / ${late}`, far.left === 0 && near.left === 1 && first(near).call === WARN && b.left === 1 && /갑자기 접속을 막습니다/.test(i.say.title) && /보안 인증서도 (?:10|11)일 뒤 끝나니/.test(i.say.line) && quiet.left === 0 && i.call === WARN && c.left === 1 && first(c).call === URGENT && first(c).value.ending === 'SSL_ENDING' && /에 끝나기로 되어 있었으니/.test(late) && d.state === 'done'];
   },
   async '이 PC의 인터넷이 몇 초 끊긴 탓을 사이트 탓으로 돌리지 않음'() {
     const [w, s] = await one('w8f'), got = [], ask = async list => { w.site[SHOP] = list; w.asks.length = 0; const f = await s.turn(); got.push(`${first(f).state} ${w.asks.length}`); return f; };

@@ -171,6 +171,11 @@ const CHAIN = {
     w.mails.push(mail('m2')); w.t += 6 * MIN; w.hold = gate(); await s.tick(); await until(() => w.calls === 2); const busy = await s.look('mail-reply'), held = w.hold; w.hold = null; const x = await s.press('mail-reply', {seen: f.items[0].mark}); held.open(); await s.idle(); const g = await s.look('mail-reply');
     return [`앱이 따로 이어 주지 않아도 메일에서 답장까지 이어짐. AI ${w.ai}번`, f.items.length === 1 && busy.state === 'working' && !x.why && w.sent.length === 1 && g.items.length === 1 && g.items[0].key === 'm2' && w.ai === 2];
   },
+  async '치우신 뒤 목록에서 빠졌던 문의에 손님이 다시 물음'() {
+    const w = world(), s = w.wire(home('c2b'), [box(w), reply(w)]), go = async list => { w.mails = list; w.t += 6 * MIN; await s.tick(); await s.idle(); return (await s.look('mail-reply')).items.find(i => i.key === 'm1')?.state ?? '없음'; }, got = [await go([mail('m1'), mail('m2')])];
+    await s.answer('mail-reply', 'skip', {seen: on(await s.look('mail-reply'), 'm1').mark}); got.push(await go([mail('m2')]), await go([mail('m1'), mail('m2')]), await go([mail('m2')]), await go([mail('m1', '다시 여쭙니다. 토요일도 되나요?'), mail('m2')]));
+    return ['같은 문의로 돌아오면 치우신 그대로이고, 새로 물으셨으면 다시 섬: ' + got.join(' > '), got[0] === 'ready' && got[1] === '없음' && got[2] !== 'ready' && got[3] === '없음' && got[4] === 'ready'];
+  },
   async '치운 답장은 다시 안 서고, 손님이 다시 물으면 섬'() {
     const w = world(), s = w.wire(home('c2'), [box(w), reply(w)]); w.mails = [mail('m1'), mail('m2')]; await s.tick('open'); await s.idle(); const f = await s.look('mail-reply'), a = await s.answer('mail-reply', 'skip', {seen: f.items[0].mark}), b = await s.undo('mail-reply', {seen: f.items[0].mark}); await s.answer('mail-reply', 'skip', {seen: f.items[0].mark});
     w.t += 6 * MIN; await s.tick(); await s.idle(); const same = await s.look('mail-reply'), n = w.ai; w.mails[0] = mail('m1', '다시 여쭙니다. 토요일도 되나요?'); w.t += 6 * MIN; await s.tick(); await s.idle(); const back = await s.look('mail-reply');

@@ -112,7 +112,7 @@ const STORE = {
   async '점검이 찾은 문제를 적는데 짝만 쓰지 못함'() {
     const w = world(), u = home('t7e'), more = {when: ['daily 23:00']}, stuck = {on: false}, s = open(u, w, more, {io: spy(w.io, (twin, h) => { if (twin && stuck.on) h.writeFile = async () => { throw oops('ENOSPC'); }; })}); await s.edit(ID, 'add', '하나'); w.finds = {a: 0}; await s.turn(ID);
     stuck.on = true; w.finds = {a: 2}; w.t += 10 * MIN; const f = await s.turn(ID), callIn = p => readJson(p)._std.made?.items[0].value.call ?? '없음', main = callIn(fileOf(u, ID)), twin = callIn(twinOf(u, ID)); stuck.on = false; await s.look(ID); w.t += 2 * MIN; await s.look(ID);
-    return [`${f.why?.say ?? '찾은 문제를 바로 말씀드리고'}, 짝은 되는 대로 맞춤`, f.ok && stateOf(f, 'a') === 'ready' && main === 2 && twin === '없음' && callIn(twinOf(u, ID)) === 2];
+    return [`${f.why?.say ?? '찾은 문제를 바로 말씀드리고'}, 짝은 되는 대로 맞춤`, f.ok && stateOf(f, 'a') === 'ready' && main === 2 && twin === 0 && callIn(twinOf(u, ID)) === 2];
   },
   async '짝을 만들지 못했으면 잠시 뒤 다시 만듦'() {
     const w = world(), u = home('t12d'); put(fileOf(u, ID), {version: 1, list: ['하나', '둘']}); let full = true; const s = open(u, w, {when: ['daily 23:00']}, {io: spy(w.io, (twin, h) => { if (twin && full) h.writeFile = async () => { throw oops('ENOSPC'); }; })}), f = await s.look(ID), told = w.told.length; for (let i = 0; i < 3; i++) { w.t += 2 * MIN; await s.look(ID); }
@@ -278,8 +278,8 @@ const STORE = {
     return [`「${f.why?.say}」 말한 대로 1분 뒤 화면에 다시 읽으라고 알림`, f.why?.key === 'LOCKED' && f.why.waits && !early && told && g.ok && g.mine.v === 1];
   },
   async '볼 때마다 디스크에 쓰지 않음'() {
-    const w = world(), u = home('t19'), s = open(u, w, {when: ['every 5m']}); w.finds = {a: 1, b: 0}; await s.turn(ID); const n = () => { const f = fs.statSync(fileOf(u, ID), {bigint: true}); return `${f.mtimeNs} ${f.ino} ${bytes(fileOf(u, ID))}`; }, first = n(); let writes = 0, last = first; for (let i = 0; i < 24; i++) { w.t += 5 * MIN; await wait(1); await s.tick(); if (n() !== last) { writes++; last = n(); } } const f = await s.look(ID); w.finds = {a: 0, b: 0}; w.t += 5 * MIN; await s.tick();
-    return [`두 시간 동안 스물네 번 보고 ${writes}번만 씀. 본 때는 늘 새것이고, 달라지면 바로 씀`, writes <= 2 && f.at === w.t - 5 * MIN && on(f, 'b').at === f.at && n() !== last];
+    const w = world(), u = home('t19'), s = open(u, w, {when: ['every 5m']}); w.finds = {a: 1, b: 0}; await s.turn(ID); const n = () => { const f = fs.statSync(fileOf(u, ID), {bigint: true}); return `${f.mtimeNs} ${f.ino} ${bytes(fileOf(u, ID))}`; }, first = n(); let writes = 0, last = first; for (let i = 0; i < 24; i++) { w.t += 5 * MIN; await wait(1); await s.tick(); if (n() !== last) { writes++; last = n(); } } const f = await s.look(ID), cold = await open(u, w, {when: ['every 5m']}).look(ID); w.finds = {a: 0, b: 0}; w.t += 5 * MIN; await s.tick();
+    return [`두 시간 동안 스물네 번 보고 ${writes}번만 씀. 본 때는 늘 새것이고, 갑자기 꺼져도 한 시간까지만 묵고, 달라지면 바로 씀`, writes <= 2 && f.at === w.t - 5 * MIN && on(f, 'b').at === f.at && f.at - cold.at < HOUR && f.at - on(cold, 'b').at < HOUR && n() !== last];
   },
   async '켜 둔 채 바깥에서 바뀐 파일을 화면에 알림'() {
     const w = world(), u = home('t23'), seen = [], n = () => { const k = seen.length; seen.length = 0; return k; }, s = open(u, w, {}, {onChanged: id => seen.push(id)}); await s.edit(ID, 'add', '하나'); const old = bytes(fileOf(u, ID)); await s.edit(ID, 'add', '둘'); n(); await s.look(ID); const quiet = n();
@@ -385,7 +385,12 @@ const STORE = {
   async '급한 것이 하나 서 있는 채 밤새 켜 둠'() {
     const w = world(), u = home('t37'), n = {main: 0, twin: 0}, s = open(u, w, {when: ['daily 23:00', 'bad 15m']}, {io: {...w.io, renameSync: (...a) => { n[a[1] === twinOf(u, ID) ? 'twin' : 'main']++; return fs.renameSync(...a); }}}); await s.edit(ID, 'add', '하나'); w.finds = {a: 2, b: 0}; await s.turn(ID);
     w.t += 8 * HOUR; await s.tick(); w.t += HOUR; n.main = n.twin = 0; const from = w.looks; for (let i = 0; i < 32; i++) { w.t += 15 * MIN; await s.tick(); } // 자정부터 아침 8시까지다
-    return [`15분마다 ${w.looks - from}번 보아도 달라진 것이 없으면 한 시간에 한 번만 적고(${n.main}번), 짝은 하루에 한 번만 적음(${n.twin}번)`, w.looks - from === 32 && n.main <= 9 && n.twin === 1];
+    return [`15분마다 ${w.looks - from}번 보아도 달라진 것이 없으면 한 시간에 한 번만 적고(${n.main}번), 짝은 모두를 볼 때 적음(${n.twin}번)`, w.looks - from === 32 && n.main >= 7 && n.main <= 9 && n.twin === 0];
+  },
+  async '여드레 만에 깨우신 PC에서 급한 것 하나를 먼저 본 뒤 갑자기 꺼짐'() {
+    const w = world(), u = home('t39'), s = open(u, w, {when: ['daily 23:00', 'bad 15m']}); await s.edit(ID, 'add', '하나'); w.finds = {a: 2, b: 0}; const f = await s.turn(ID); await s.press(ID, {seen: on(f, 'a').mark});
+    w.t += 8 * 24 * HOUR; w.saw = []; await s.tick('back'); const one = [...w.saw.at(-1)?.only ?? ['모두']].join(); w.t += 1000; await s.tick(); const all = w.saw.at(-1).only, g = await open(u, w).look(ID); cut(fileOf(u, ID)); const h = await open(u, w).look(ID), old = x => Math.max(w.t - x.at, ...x.items.map(i => w.t - i.at));
+    return [`${one}만 본 뒤 나머지를 봄. 껐다 켜도, 짝으로 되살려도 나머지를 여드레 전에 보았다고 하지 않음: ${[g, h].map(x => Math.round(old(x) / HOUR) + '시간').join(', ')}`, one === 'a' && all === null && old(g) < HOUR && old(h) < 24 * HOUR];
   },
   async '되살렸다는 소식이 이레 넘게 남음'() {
     const w = world(), u = home('t38'); await filled(u, w); cut(fileOf(u, ID)); const s = open(u, w), f = await s.look(ID); w.t += 6 * 24 * HOUR; const g = await s.look(ID); w.t += 48 * HOUR; const h = await s.look(ID);

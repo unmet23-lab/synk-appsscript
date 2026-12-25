@@ -110,11 +110,11 @@ function createKeep({io, userData, now, live, log, tell, settleMs = 700}) {
     if (setAside) tell(held, e.card.id);
     return kept;
   }
-  /* 파일에 쓰지 않고 기억만 한다. 5분마다 도는 기능이 디스크를 쉬지 못하게 하지 않는다 */
+  /* 파일에 쓰지 않고 기억만 한다. 5분마다 도는 기능이 디스크를 쉬지 못하게 하지 않는다. file은 그동안 파일에 적혀 있는 것이고, 언제 다시 적을지는 그것에 견줘 정한다 */
   function hush(e, held, kept) {
-    const k = slotOf(e, held), was = cache.get(k); freeze(kept);
-    if (was && live(held)) cache.set(k, {...was, kept});
-    return kept;
+    const k = slotOf(e, held), was = cache.get(k), next = freeze({...kept, file: was?.kept.file ?? was?.kept.std ?? null});
+    if (was && live(held)) cache.set(k, {...was, kept: next});
+    return next;
   }
 
   /* ── 읽기 ── */
