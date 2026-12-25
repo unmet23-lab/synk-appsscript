@@ -53,6 +53,7 @@ header.top {
 }
 .brand {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   color: var(--ink);

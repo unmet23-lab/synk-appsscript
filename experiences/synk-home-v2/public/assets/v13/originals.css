@@ -30,8 +30,9 @@
 .dp-artist .ar-more a{display:inline-flex;gap:8px;color:#a8a8a8;transition:color .25s}
 .dp-artist .ar-more a:hover{color:#fff}
 
-/* 팀 사진: 설명은 사진 위 글자만, 그라데이션 없이 */
-.dp-artist .d-cell figcaption{background:none;padding:48px 20px 18px}
+/* 팀 사진: 흰 옷 위에서 이름이 묻히지 않게 설명을 사진 바로 아래에 둔다. 그라데이션은 쓰지 않는다 */
+.dp-artist .d-cell figcaption{position:static;background:none;padding:14px 20px 20px}
+.dp-artist .d-cell img.alt{bottom:auto;height:auto}
 .dp-artist .d-cell:focus-within img.alt{opacity:1}
 
 /* 오리지널 캐릭터: 설명을 사진 아래로 내려 그림자를 쓰지 않는다 */
@@ -109,7 +110,7 @@
   .dp-artist .ar-fields img{width:100%;height:auto;aspect-ratio:4/3}
   .dp-artist .roster .head .ar-cap,.dp-artist .roster .head .ar-cap span{font-size:12px}
   .dp-artist .roster .head .ar-cap b{font-size:13.5px}
-  .dp-artist .d-cell figcaption{padding:32px 12px 12px}
+  .dp-artist .d-cell figcaption{padding:10px 12px 14px}
   .dp-artist .d-bento{row-gap:14px}
   .dp-artist .d-bento figure:first-child img{height:auto}
   .dp-artist .d-go{gap:8px 22px;margin-top:16px}
