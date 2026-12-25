@@ -2,7 +2,7 @@
 // 멈춤 단추와 전체 보기 창은 홈과 같은 home-daynight.js가 맡고, 여기서는 그 상태(html의 stopped, watching)를 따른다
 (() => {
   const root = document.documentElement, $ = (s, el = document) => el.querySelector(s), all = (s, el = document) => [...el.querySelectorAll(s)];
-  const phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)'), touch = matchMedia('(hover:none)');
+  const phone = matchMedia('(max-width:560px),(orientation:portrait)'), touch = matchMedia('(hover:none)');
   const halted = () => document.hidden || root.classList.contains('stopped') || root.classList.contains('watching');
   // 멈춰 두었던 움직임을 다시 켜면(again) 손으로 고른 장면에서도 저절로 넘어가기가 이어진다
   let was = root.classList.contains('stopped');

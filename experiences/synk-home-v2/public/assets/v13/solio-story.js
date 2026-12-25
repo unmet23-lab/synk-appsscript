@@ -2,7 +2,7 @@
 // 첫 화면과 앱 화면은 solio.js가 맡는다. 이 대본이 없어도 그림과 글은 모두 그대로 보인다
 (() => {
   const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
-  const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)');
+  const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(orientation:portrait)');
   const save = !!(navigator.connection && navigator.connection.saveData);
   const tale = $('.tale');
   if (!tale) return;
@@ -13,7 +13,7 @@
   const url = (v) => (phone.matches ? v.dataset.m : v.dataset.v) || '';
   const load = (v) => {
     const u = url(v);
-    if (v.dataset.now === u) return !!u;
+    if (v.dataset.now === u && !v.error) return !!u;                          // 한 번 못 받은 영상은 다음에 틀 때 다시 받는다
     v.dataset.now = u; v.classList.remove('on'); v.muted = true;
     if (u) { v.preload = 'auto'; v.src = u; } else { v.pause(); v.removeAttribute('src'); v.load(); }   // 주소만 지우면 숨은 채로 계속 돈다
     return !!u;
@@ -118,7 +118,7 @@
       const step = (t) => { const k = Math.min(1, (t - t0) / 620), e = 1 - (1 - k) ** 3; shown = k < 1 ? Math.round((a + (n - a) * e) / 100) * 100 : n; owed = k < 1 ? Math.round(b + (v - b) * e) : v; put(); if (k < 1) tick = requestAnimationFrame(step); };
       tick = requestAnimationFrame(step);
     };
-    const src = (v) => { const u = phone.matches ? v.dataset.m : v.dataset.once; if (u && v.dataset.now !== u) { v.dataset.now = u; v.preload = 'auto'; v.src = u; } return !!u; };
+    const src = (v) => { const u = phone.matches ? v.dataset.m : v.dataset.once; if (u && (v.dataset.now !== u || v.error)) { v.dataset.now = u; v.preload = 'auto'; v.src = u; } return !!u; };
     const settle = () => { purse.dataset.n = count(); joys.forEach((v) => { v.classList.remove('on'); v.pause(); }); };
     const cheer = (n) => {                                    // n번째 동전이 떨어지는 몸짓. 끝나면 그 수만큼 얹힌 그림이 남는다
       const v = joys[n - 1];
@@ -134,6 +134,8 @@
       v.addEventListener('error', settle);
     });
     onHold.push((on) => { if (on) settle(); });
+    // 유주의 장면이 화면을 벗어나면 떨어지던 동전도 멈추고, 받은 수만큼 얹힌 그림이 남는다
+    new IntersectionObserver(([e]) => { if (!e.isIntersecting) settle(); }).observe($('.set', purse));
     gets.forEach((b) => {
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => {
@@ -201,6 +203,7 @@
       press(b.dataset.r);
       const turn = () => { if (next.dataset.r === b.dataset.r) pics.forEach((x) => { x.classList.toggle('on', x === p); }); };
       i.loading = 'eager';
+      if (i.complete && !i.naturalWidth) i.setAttribute('srcset', i.getAttribute('srcset'));   // 한 번 못 받은 그림은 주소를 다시 넣어야 새로 받는다
       // 새 방의 그림을 받지 못하면 보이던 방과 단추로 되돌린다
       i.decode().then(turn, () => { if (i.naturalWidth) turn(); else if (next.dataset.r === b.dataset.r) press(pics.find((x) => x.classList.contains('on')).dataset.r); });
     }));

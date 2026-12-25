@@ -2,7 +2,7 @@
 // 멈춤 단추와 전체 보기 창은 홈과 같은 home-daynight.js가 맡고, 여기서는 그 상태(html의 stopped, watching)를 따른다
 (() => {
   const root = document.documentElement, $ = (s, el = document) => el.querySelector(s), all = (s, el = document) => [...el.querySelectorAll(s)];
-  const phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)');
+  const phone = matchMedia('(max-width:560px),(orientation:portrait)');
   const calm = matchMedia('(prefers-reduced-motion:reduce)');
   const halted = () => document.hidden || root.classList.contains('stopped') || root.classList.contains('watching');
   // 멈춰 두었던 움직임을 다시 켜면(again) 손으로 고른 장면에서도 저절로 넘어가기가 이어진다
@@ -64,7 +64,7 @@
       im.onload = () => { if (want !== u) return; still.src = u; if (then) then(); };
       im.src = u;
     };
-    const load = () => { const u = film.dataset[kind() === 't' ? 'dayT' : 'dayW']; if (film.dataset.now !== u) { film.dataset.now = u; film.classList.remove('on'); film.muted = true; film.preload = 'auto'; film.src = u; } };
+    const load = () => { const u = film.dataset[kind() === 't' ? 'dayT' : 'dayW']; if (film.dataset.now !== u || film.error) { film.dataset.now = u; film.classList.remove('on'); film.muted = true; film.preload = 'auto'; film.src = u; } };
     const rest = () => { film.pause(); film.classList.remove('on'); };
     const lit = (m) => six.forEach((b) => b.classList.toggle('lit', m !== null && Math.abs(+b.dataset.t - m) < 45));
     // 지금 시각에서 출발해 하루를 한 바퀴 돌고 지금으로 돌아와 멈춘다
@@ -125,7 +125,7 @@
   if (crew) {
     const set = all('[data-go]', crew), stay = [0, 4200, 4600, 5400, 8200, 6400, 4800], films = { 3: $('.try video', crew), 5: $('.post video', crew) };
     let timer = 0, swap = 0, here = false, auto = true;
-    const load = (v) => { if (!v.src) { v.muted = true; v.preload = 'auto'; v.src = v.dataset.v; } };
+    const load = (v) => { if (!v.src || v.error) { v.muted = true; v.preload = 'auto'; v.src = v.dataset.v; } };
     Object.values(films).forEach((v) => v.addEventListener('playing', () => v.classList.add('on')));
     const run = () => {
       clearTimeout(timer);

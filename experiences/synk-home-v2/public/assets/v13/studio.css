@@ -289,7 +289,7 @@ video[data-src].on,video[data-v].on{opacity:1}
 @media (min-width:1001px) and (max-width:1180px) and (orientation:landscape){.credits .by{display:block}}
 
 /* 휴대폰과 세로로 세운 태블릿 */
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   .ttl{font-size:min(12.4vw,92px)}
   .bar{flex-wrap:wrap;gap:0 22px;min-height:0;padding:12px 0 0 var(--pad)}
   .bar>.fact{flex:1 0 100%;padding-right:var(--pad)}
@@ -412,7 +412,7 @@ video[data-src].on,video[data-v].on{opacity:1}
 }
 
 /* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   .big .one h1{right:var(--pad);white-space:normal;font-size:calc(min(15.2vw,98px)*1.04/var(--tz))}
   .big .one h1 small{font-size:calc(min(5.4vw,37px)*1.12/var(--tz))}
   .big .one .cap{font-size:calc(13px*1.2/var(--tz))}
@@ -443,17 +443,17 @@ video[data-src].on,video[data-v].on{opacity:1}
 }
 
 /* 영어: 낱말이 길어 큰 글자의 크기와 칸의 폭을 따로 맞춘다 */
-:lang(en) .ttl{letter-spacing:-.045em;word-spacing:.05em}
+:lang(en) .ttl{letter-spacing:-.045em;word-spacing:.08em}
 :lang(en) :is(.bar>.fact b,.cta b,.draft .url b,.rowf b,.hon p b,.rates li strong,.one .cap b){letter-spacing:-.02em;word-spacing:.06em}
 :lang(en) .notes b{letter-spacing:-.03em;word-spacing:.04em}
 :lang(en) :is(.cells small,.also,.lead,.credits,.hon p,.mv small,.rates li p,.rates li small,.faq-a,.one .cap,.one .won,.seg button,.play,.six p,.thumbs span){letter-spacing:-.01em}
 :lang(en) .cells b{letter-spacing:-.035em}
 :lang(en) .hon h3{letter-spacing:-.05em;word-spacing:.08em}
-:lang(en) .one h1{letter-spacing:-.05em;word-spacing:.05em}
+:lang(en) .one h1{letter-spacing:-.05em;word-spacing:.08em}
 :lang(en) .one h1 small{letter-spacing:-.03em}
 :lang(en) .rates li b{letter-spacing:-.05em}
 :lang(en) .rates li b i{margin:0 .16em 0 0;font-size:.42em;font-weight:500;letter-spacing:-.01em}
-@media (min-width:1101px),(min-width:561px) and (orientation:landscape){
+@media (min-width:561px) and (orientation:landscape){
   :lang(en) .ttl{font-size:min(4.7vw,9.4vh);font-size:min(4.7vw,9.4svh)}
   :lang(en) .one{--fs:min((77vw - var(--V)*.586 - var(--pad) - var(--gap))/5.55,(var(--V)*.83 - 104px)/3.98)}
   :lang(en) .cells b{font-size:min(1.85vw,3.7vh);font-size:min(1.85vw,3.7svh)}
@@ -472,7 +472,7 @@ video[data-src].on,video[data-v].on{opacity:1}
   :lang(en) .rates li b{font-size:min(4.1vw,8.2vh);font-size:min(4.1vw,8.2svh)}
   :lang(en) .rates li strong{font-size:min(1.8vw,29px)}
 }
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   :lang(en) .ttl,:lang(en) .faces .ttl{font-size:min(10.4vw,80px)}
   :lang(en) .one h1{font-size:min(14.4vw,94px)}
   :lang(en) .one h1 small{font-size:min(5vw,34px)}

@@ -24,7 +24,7 @@ html.watching .pnav{visibility:hidden}
 .fold .sf .sf-btn{padding-block:11px}
 .fold .sf .sf-link:not(.sf-btn){display:inline-flex;align-items:center;min-height:44px}
 /* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   .nw{display:inline-block}
   .big :is(.nw,.cta,.go),.big .line b,.big .end nav a,.big .hd h2{white-space:normal}
   .big .top nav{gap:min(18px,4vw);font-size:calc(min(14px,3.7vw)*1.14/var(--tz))}

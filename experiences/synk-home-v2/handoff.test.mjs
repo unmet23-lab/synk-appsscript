@@ -718,6 +718,32 @@ test('한국어 스튜디오에서만 가격 다섯 줄 바로 아래에 견적 
   assert.ok(!page('/en/studio/').includes(url));
 });
 
+test('강의 쪽의 하루: 눈금에 뜨는 일은 펼친 하루 일정에도 같은 시각으로 있다', () => {
+  for (const url of ['/ai/', '/en/ai/']) {
+    const html = page(url);
+    const ticks = [...html.matchAll(/<i style="[^"]*" data-t="(\d+)" data-n="[^"]+"/g)].map((m) => String(Math.floor(m[1] / 60)).padStart(2, '0') + ':' + String(m[1] % 60).padStart(2, '0'));
+    const list = html.slice(html.indexOf('<ol class="names">'), html.indexOf('</ol>', html.indexOf('<ol class="names">')));
+    assert.ok(ticks.length > 20, url + ' 눈금');
+    assert.deepEqual(ticks.filter((at) => !list.includes(`<time datetime="${at}">`)), [], url);
+  }
+});
+
+test('광고의 네 상품은 정해진 값이고 기업 홍보영상만 「부터」다(2026-12-25)', () => {
+  // 더하는 돈인 외국어판만 9.9만 원부터가 맞다
+  const read = (rel) => fs.readFileSync(path.join(PUBLIC, rel), 'utf8').replace(/<[^>]+>/g, '').replace(/외국어판은[^.]*(?:9\.9만)?[^.]*원부터 더합니다/g, '');
+  for (const rel of ['studio/index.html', 'entertainment/marketing/index.html', 'guides/ai-video-ad-cost/index.html', 'llms.txt', 'rss.xml']) assert.doesNotMatch(read(rel), /(?:9\.9만|9만 9천|29만|59만|129만)\s?원\s?부터/, rel);
+  for (const rel of ['en/studio/index.html', 'en/entertainment/marketing/index.html', 'en/guides/ai-video-ad-cost/index.html', 'llms.txt']) assert.doesNotMatch(read(rel), /starting (?:at|price|rate)|KRW\s+(?:99,000|290,000|590,000|1,290,000)\s*(?:\+|and up)/i, rel);
+  assert.match(read('studio/index.html'), /250만\s?원\s?부터/);
+});
+
+test('새로 지은 광고와 강의 쪽은 지금 내용의 번호로 스타일과 동작 파일을 부른다', async () => {
+  const { createHash } = await import('node:crypto');
+  const tag = (name) => createHash('sha256').update(fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 12);
+  for (const [url, names] of [['/studio/', ['studio.css', 'studio.js']], ['/en/studio/', ['studio.css', 'studio.js']], ['/ai/', ['ai.css', 'ai.js', 'ai-courses.js']], ['/en/ai/', ['ai.css', 'ai.js', 'ai-courses-en.js']]]) {
+    for (const name of [...names, 'pagenav.css', 'pagenav.js']) assert.ok(page(url).includes('/assets/v13/' + name + '?v=' + tag(name) + '"'), url + ' ' + name);
+  }
+});
+
 test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으로 들고, 작품은 스튜디오에서 그대로 재생된다', () => {
   // 12-15 결정: 수상작(다리가 기억하는 것, 잠깐)과 RIVET, NOCTIN 최근 영상. 옛 가상 브랜드 광고와 현역이 아닌 그룹은 대표 자리에서 뺀다.
   // 서울로 본편은 16:9로 다시 편집한 판이고, 한국어 쪽은 한국어 자막 판, 영어 쪽은 자막 없는 판을 튼다
@@ -774,6 +800,15 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
   // 전체화면에서는 화면 비율이 16:9가 아니어도 영상 가장자리와 한국어 자막이 잘리지 않는다
   assert.match(cinema, /\.ps-film video\.wide:fullscreen\{object-fit:contain\}/);
   assert.match(cinema, /\.dp-marketing \.d-reel video\.wide:fullscreen\{object-fit:contain\}/);
+});
+
+test('새로 지은 광고, 강의, 솔리오 쪽은 스타일과 동작이 같은 조건에서 세로 배치로 바뀐다', () => {
+  // 한쪽만 폭 1100px까지로 두면 세로로 세운 모니터에서 글이 화면 밖으로 밀려난다(2026-12-25)
+  for (const name of ['ai.css', 'ai.js', 'studio.css', 'studio.js', 'pagenav.css', 'solio-story.css', 'solio-story.js']) {
+    const text = fs.readFileSync(new URL(`./public/assets/v13/${name}`, import.meta.url), 'utf8');
+    assert.match(text, /\(max-width:560px\),\(orientation:portrait\)/, name);
+    assert.doesNotMatch(text, /max-width:1100px\) and \(orientation:portrait/, name);
+  }
 });
 
 test('회사와 두 사업부에서 인물과 작품을 보기 전에 사업과 팀을 알 수 있다', () => {

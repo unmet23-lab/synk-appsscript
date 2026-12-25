@@ -20,7 +20,7 @@ const MONEY = 9999999, COUNT = 999, CODE = 'SOLIO-QUOTE-1 ';
 const kept = {};   // 업종을 바꿨다가 돌아오면 넣던 값이 그대로 있다
 const mine = $('.mine'), care = $('.care'), form = $('.q-vals', mine), box = (n) => form.elements[n];
 const S = { kind: 'cake', ...KINDS.cake };
-const edited = new Set();   // 손님이 이 구역에서 손댄 칸
+const edited = {}, byHand = (n, kind = S.kind) => (edited[kind] ||= new Set()).add(n);   // 손님이 이 구역에서 손댄 칸. 업종마다 따로 적는다
 let touched = false, chose = false, demo = false, quiet = false, first = null, auto = [], shown = 43000, tick = 0, speak = 0, last = '', read = '';
 const SEND = $('[data-sent]', mine).textContent;
 const total = () => (S.price + (S.option ? S.extra : 0)) * S.quantity;
@@ -72,7 +72,7 @@ const mirror = (el) => { el.parentNode.dataset.v = el.value || (el.inputMode ===
 /* 답장: 금액 앞뒤가 각각 온전한 문장이라, 복사하면 그대로 보낼 수 있는 글이 된다 */
 const own = (n) => S[n] !== KINDS[S.kind][n];
 // 손님이 고친 값이 있나. 예시로 넣어 둔 상품과 값, 위 체험에서 이어진 수량만으로는 앱에도 상담에도 싣지 않는다
-const theirs = () => own('product') || own('price') || [...edited].some(own);
+const theirs = () => own('product') || own('price') || [...(edited[S.kind] || [])].some(own);
 // 답장에서 굵은 글은 지금 적는 칸과 손님이 고친 칸이다. 왼쪽의 뒤집힌 줄이 답장의 어디로 들어가는지 보인다
 let here = 'product';
 const word = (t, n) => { if (!own(n) && here !== n) return t; const e = document.createElement('b'); e.textContent = t; return e; };
@@ -130,9 +130,9 @@ for (const t of ['pointerdown', 'focusin']) $('.q-acts', mine).addEventListener(
 $('.q-rows', mine).addEventListener('focusin', (e) => { const f = $('input', e.target.closest('.q-v')); here = f.name; paint(e.target === f ? f.name : undefined); });
 $('.q-rows', mine).addEventListener('focusout', (e) => { if (!e.currentTarget.contains(e.relatedTarget)) { here = ''; paint(); } });
 $$('.q-kinds .q-w8', mine).forEach((x) => x.addEventListener('click', () => { use(); chose = true; pick(x.dataset.kind); }));
-$$('.q-step button', mine).forEach((x) => x.addEventListener('click', () => { use(); edited.add('quantity'); S.quantity = Math.min(COUNT, Math.max(1, S.quantity + Number(x.dataset.d))); paint(); }));
+$$('.q-step button', mine).forEach((x) => x.addEventListener('click', () => { use(); byHand('quantity'); S.quantity = Math.min(COUNT, Math.max(1, S.quantity + Number(x.dataset.d))); paint(); }));
 for (const n of ['product', 'option']) {
-  box(n).addEventListener('input', () => { use(); edited.add(n); const v = box(n).value.replace(/\s+/g, ' ').trim(); if (v || n === 'option') { S[n] = v; paint(n); } else { mirror(box(n)); fitRow(box(n)); } });
+  box(n).addEventListener('input', () => { use(); byHand(n); const v = box(n).value.replace(/\s+/g, ' ').trim(); if (v || n === 'option') { S[n] = v; paint(n); } else { mirror(box(n)); fitRow(box(n)); } });
   box(n).addEventListener('blur', () => paint());
 }
 for (const n of ['price', 'quantity', 'extra']) {
@@ -142,7 +142,7 @@ for (const n of ['price', 'quantity', 'extra']) {
   el.addEventListener('focus', () => { fresh = true; el.select(); });
   el.addEventListener('click', () => { if (fresh && el.selectionStart === el.selectionEnd) el.select(); fresh = false; });
   el.addEventListener('input', () => {
-    use(); edited.add(n);
+    use(); byHand(n);
     const right = el.value.length - el.selectionStart, digits = el.value.replace(/\D/g, '');
     const v = Math.min(max, Number(digits || 0));
     el.value = digits ? fmt(v) : '';
@@ -185,7 +185,7 @@ const back = () => {
   try {
     const d = JSON.parse(decodeURIComponent(m[1]).replace(CODE, '')), k = Object.hasOwn(KINDS, d.industry) && KINDS[d.industry];
     if (!k) return false;
-    use(); chose = true; for (const n of ['quantity', 'option', 'extra']) edited.add(n);
+    use(); chose = true; for (const n of ['quantity', 'option', 'extra']) byHand(n, d.industry);
     const option = String(d.option || '').slice(0, 60);
     Object.assign(S, { kind: d.industry }, k, { product: String(d.product || k.product).slice(0, 60), option, price: num(d.price, 0, MONEY, k.price), extra: option ? num(d.extra, 0, MONEY, k.extra) : k.extra, quantity: num(d.quantity, 1, COUNT, 1) });
     paint();

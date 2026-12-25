@@ -150,7 +150,7 @@
 .mailbox .sig{display:flex;align-items:center;gap:10px;margin-top:auto!important;padding-top:26px;font-weight:700}
 .mailbox .sig svg{width:22px;height:22px}
 .mailbox .note{grid-area:3/1/auto/-1;padding-top:22px;font-size:17px;letter-spacing:-.02em;line-height:1.6}
-.mailbox .x{position:fixed;top:18px;right:calc(var(--pad) - 14px);width:52px;height:52px;color:#fff}
+.mailbox .x{position:fixed;z-index:2;top:18px;right:calc(var(--pad) - 14px);width:52px;height:52px;background:#0a0a0a;color:#fff}
 .mailbox .x::before,.mailbox .x::after{content:'';position:absolute;left:13px;right:13px;top:25px;height:2px;background:currentColor;transform:rotate(45deg)}
 .mailbox .x::after{transform:rotate(-45deg)}
 
@@ -320,7 +320,7 @@
 }
 
 /* 휴대폰과 세로로 세운 태블릿: 그림 한 장, 그 아래 글 */
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   .ttl,.team .ttl{font-size:min(11.2vw,92px)}
   .tale .lead,.cap{font-size:clamp(17px,2.4vw,25px)}
   .talk,.team .talk{padding:9px 15px 7px;font-size:clamp(23px,4.2vw,38px)}
@@ -408,7 +408,7 @@
 @media (prefers-reduced-motion:reduce){.js-talk .talk,.js-talk .talk.say-it{transition:none}.rooms picture,.sc .tint{transition:none}}
 
 /* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   .big .ttl,.big .txt h2,.big .txt h2 span,.big .purse h2,.big .purse h2 span{white-space:normal}
   .big .due{grid-template-columns:1fr}
   .big #solio-trial .sum{font-size:calc(min(17.4vw,150px)*1.2/var(--tz))}
@@ -440,4 +440,12 @@
   .big .team .say>div{width:min(100%,44vw)}
   .big .sc.below .txt{grid-template-columns:minmax(0,1fr)}
   .big .sc.below .txt>div{flex-wrap:wrap}
+  /* 그림 속 벽에 앉던 세 장면의 글도 그림 아래로 내려, 늘어난 만큼 길어지게 한다 */
+  .big #mongle,.big #moru,.big #bito{--V:calc(100vw/2.3);--L:0px;height:auto;padding-top:var(--V);background:#fff}
+  .big :is(#mongle,#moru,#bito) .txt{position:relative;left:auto;right:auto;bottom:auto;display:block;padding:20px var(--pad) 26px;background:#fff;container-type:normal}
+  .big :is(#mongle,#moru,#bito) .txt h2{font-size:calc(min(5.4vw,44px)*1.06/var(--tz))}
+  .big :is(#mongle,#moru,#bito) .txt .lead{max-width:none}
+  .big :is(#mongle,#bito) .eg{bottom:auto;top:calc(var(--V) - 38px)}
+  .big :is(#mongle,#moru,#bito)>.pause{bottom:auto;top:calc(var(--V) - 54px)}
+  .big #moru .paints button{box-shadow:inset 0 0 0 1px #0a0a0a}
 }

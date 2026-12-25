@@ -106,6 +106,12 @@ test('초기 설정 예시는 원문 공고와 한계를 같은 자리에서 보
   assert.ok(example.includes('href="#other-work"'), '예시가 가리키는 업무는 바로 위 질문에 있다');
 });
 
+test('손님이 모루의 색을 바꾸면 틀린 말이 되니, 장면 설명에는 고를 수 있는 색의 이름을 넣지 않는다', () => {
+  const moru = area('moru'), colors = [...moru.matchAll(/data-c="\w+" aria-pressed="\w+">(?:<[^>]+>)*([가-힣]+)/g)].map((m) => m[1]);
+  assert.equal(colors.length, 4);
+  for (const [, alt] of moru.matchAll(/\balt="([^"]+)"/g)) for (const c of colors) assert.ok(!alt.includes(c), `${c}: ${alt}`);
+});
+
 test('쪽이 부르는 파일의 지문이 지금 파일과 같고, 걷어 낸 옛 견적 계산기는 부르지 않는다', () => {
   for (const name of ['shift/solio/my-shop.css', 'shift/solio/my-shop.mjs', 'shift/solio/daily.js', 'shift/solio/workshop.css', 'shift/solio/workshop.mjs', 'shift/solio/practice.mjs', 'assets/v13/solio.css', 'assets/v13/solio.js', 'assets/v13/office-live.css', 'assets/v13/office-live.js']) assert.equal(count(html, `/${name}?v=${mark(name)}"`), 1, name);
   assert.ok(read('shift/solio/my-shop.mjs').includes(`./ask.mjs?v=${mark('shift/solio/ask.mjs')}'`));

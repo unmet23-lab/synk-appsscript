@@ -388,7 +388,7 @@ video.on{opacity:1}
 }
 
 /* 휴대폰과 세로로 세운 태블릿 */
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   .ttl{font-size:min(12.4vw,92px)}
   .set{gap:20px}
   .set .w8{font-size:25px}
@@ -547,13 +547,13 @@ video.on{opacity:1}
   .diag-list{margin-top:12px;font-size:21px}
 }
 /* 세로로 세운 태블릿: 무대를 키우고 그림을 올려 큰 시각이 모니터 글과 겹치지 않게 한다 */
-@media (min-width:561px) and (max-width:1100px) and (orientation:portrait){
+@media (min-width:561px) and (orientation:portrait){
   .stage{height:min(116vw,68svh)}
   .sky img,.sky video{object-position:50% 62%}
   .cap time{font-size:min(13.4vw,120px)}
 }
 /* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   .info dd,.won span{min-width:0;overflow-wrap:anywhere}
   .big .screen .at b,.big .slot b{white-space:normal}
   .big .hall .bar .go,.big .hall .bar .cta b{font-size:calc(18px*1.06/var(--tz))}
@@ -576,17 +576,17 @@ video.on{opacity:1}
 }
 
 /* 영어: 낱말이 길어 큰 글자의 크기와 칸의 폭을 따로 맞춘다 */
-:lang(en) .ttl{letter-spacing:-.045em;word-spacing:.05em}
+:lang(en) .ttl{letter-spacing:-.045em;word-spacing:.08em}
 :lang(en) :is(.crew h2,.cap b,.names li,.six span,.roles p b,.solo .bar p,.cur-row .t,.cur-worry,.cur-out li,.cur-go,.slot .d,.slot .h,.book dt,.full>p,.tiles .sum,.ask-ctx,.all>summary b,.cta b,.hall .bar .go,.w8,.seg button){letter-spacing:-.025em;word-spacing:.04em}
 :lang(en) :is(.roles p,.screen .s>p,.cur-spec div,.cur-steps li,.cur-prep,.info div,.book dd,.go2,.how p,.fact,.ex,#hotel-team,.more p,.bars p,.fit i b,.cap .back,.cur-row .tm){letter-spacing:-.01em}
 :lang(en) .roles p b{letter-spacing:-.03em}
 :lang(en) :is(.tryit .line b,.ip .ip-row b,.how .line b,button.line#copyBtn,.ask .fold>summary.line b,.slot b){letter-spacing:-.045em;word-spacing:.05em}
-:lang(en) .screen h1{letter-spacing:-.055em}
+:lang(en) .screen h1{letter-spacing:-.05em;word-spacing:.1em}
 :lang(en) .screen h1 span{display:block}
 :lang(en) .screen h1 span+span{font-weight:300}
 :lang(en) .screen .x{letter-spacing:-.05em!important}
 :lang(en) .names li{grid-template-columns:calc(6.4em*var(--tz,1)) 1fr}
-@media (min-width:1101px),(min-width:561px) and (orientation:landscape){
+@media (min-width:561px) and (orientation:landscape){
   :lang(en) :is(.solo .pic,.tryit,.times) .ttl{font-size:min(4.7vw,9.4vh);font-size:min(4.7vw,9.4svh)}
   :lang(en) .screen h1{font-size:calc(13.4cqw/var(--tz,1))}
   :lang(en) .screen .s>p{font-size:3cqw}
@@ -616,7 +616,7 @@ video.on{opacity:1}
   :lang(en) .two .ttl{font-size:min(3.9vw,8vh);font-size:min(3.9vw,8svh)}
   :lang(en) :is(.how .line b,button.line#copyBtn){font-size:min(2.9vw,5.6vh);font-size:min(2.9vw,5.6svh)}
 }
-@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+@media (max-width:560px),(orientation:portrait){
   :lang(en) .ttl{font-size:min(10.6vw,84px)}
   :lang(en) .screen h1{font-size:calc(16.2cqw/var(--tz,1));white-space:nowrap}
   :lang(en) .screen .x{font-size:calc(10.4cqw/var(--tz,1))!important}
