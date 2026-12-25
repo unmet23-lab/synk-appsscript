@@ -369,7 +369,7 @@
   }
 
   /** 고를 수 있는 칸을 지금 상태에 맞춘다(설계 검토 3번 · 4번).
-   *  보내는 동안에는 앱 고르기 · 이메일 · 동의를 모두 잠그고, 다 보내면 풀린다(검수 GA2). 이메일을 고치는 동안에는 고치는 접수의 앱 하나만 남긴다(검수 GA3 · GA7).
+   *  보내는 동안에는 앱 고르기 · 이메일 · 동의와 솔리오의 「다시 물어보기」를 모두 잠그고, 다 보내면 풀린다(검수 GA2). 이메일을 고치는 동안에는 고치는 접수의 앱 하나만 남긴다(검수 GA3 · GA7).
    *  새 접수 폼에서는 하나라도 접수했으면 「둘 다」를 잠근다. 이미 접수한 앱 칸은 열어 두고, 누르면 appPick이 그 완료 판으로 보낸다. */
   function syncRadios() {
     const fix = state.resubmit ? state.resubmitTarget : null;
@@ -377,6 +377,8 @@
     $$('input[name="app"]').forEach(r => { r.disabled = state.sending || (fix ? r.value !== fix.pick : r.value === 'both' && any); });
     const f = $('#form');
     if (f && f.elements) for (const k of ['email', 'consent']) if (f.elements[k]) f.elements[k].disabled = state.sending;
+    const ask = $('.s-again');
+    if (ask) ask.disabled = state.sending; // 다시 물으면 골라 둔 앱이 풀려, 보내고 있는 신청과 화면이 어긋난다
   }
 
   /** 화면 전환은 모두 여기 하나를 거친다(설계 검토 2번). done(기록)은 그 접수의 완료 판, fix(기록)는 그 접수의 이메일을 고치는 폼,

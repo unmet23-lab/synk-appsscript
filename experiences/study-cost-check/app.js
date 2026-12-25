@@ -207,11 +207,10 @@ const SLOTS = { track: '어떤 과정', topik: '한국어 급수' };
 const hints = {};
 const notGiven = (...keys) => state.given.filter((k) => !keys.includes(k));
 function suggest() {
-  if (!me) return;
   const next = { ...state, given: [] };
   for (const [key, slot] of Object.entries(SLOTS)) {
     const open = state[key] === null || state.given.includes(key);
-    hints[key] = open ? me.seat(slot) : null;
+    hints[key] = open ? me?.seat(slot) ?? null : null; // 공용 파일을 못 받았으면 까닭도 되돌리기도 보일 수 없으니, 골라 두었던 칸을 비우고 여쭙는다
     if (open) next[key] = hints[key]?.value ?? null;
     if (hints[key]) next.given.push(key);
   }
@@ -983,9 +982,9 @@ function refreshIfDateChanged() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshIfDateChanged(); });
 window.addEventListener('focus', refreshIfDateChanged);
 
-// 이 탭에 적어 두신 것 가운데 상자가 아직 모르는 것을 알리고, 빈칸을 채운다.
+// 이 탭에 적어 두신 것 가운데 상자가 아직 모르는 것을 알리고, 빈칸을 채운다. 옛 탭을 새로 고치신 것일 수 있어, 다른 탭에서 나중에 고르신 것은 덮지 않는다(true).
 const mine = (key) => (state.given.includes(key) ? null : state[key]);
-me?.tell({ aim: mine('track'), grade: mine('topik'), fund: state.fundsManwon === null ? null : state.fundsManwon * 10000 });
+me?.tell({ aim: mine('track'), grade: mine('topik'), fund: state.fundsManwon === null ? null : state.fundsManwon * 10000 }, true);
 suggest();
 save();
 render();

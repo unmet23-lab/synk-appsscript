@@ -10,6 +10,7 @@
 //   me.pick('grade', null)  비우셨다. 이 앱에서 하신 말씀이었으면 어디서나 빈칸이 되고, 다른 앱에서 온 것을 골라 둔 것이었으면 이 앱에서만 거둔다
 //   me.unpick('grade')      방금 고르신 것을 이 앱의 되돌리기로 물리셨다. 고르시기 전으로 돌아가, 다른 앱에서 알려 주신 것이 다시 보인다
 //   me.tell({ grade: 3 })   이 앱에 이미 적어 두신 것. 상자가 아직 모르는 것만 적고, 다른 앱에서 하신 말씀과 여기서 비우신 것은 그대로 둔다
+//   me.tell({ … }, true)    창마다 따로 적어 두는 앱은 이렇게 부른다. 옛 창을 새로 고치신 것일 수 있어, 이 앱의 다른 창에서 하신 말씀도 그대로 둔다
 //   me.did({ act: 'answer', thing, result })   하신 일 한 줄. 무엇을 적나는 표의 from에 있다
 //   me.seat('한국어 급수')   이 앱의 자리에 넣을 값(value), 그 까닭 한 줄(why(말)), 되돌리기(undo()). 넣을 것이 없으면 null
 //   me.invite({ … })        다른 앱에서 알려 주신 것으로 지금 이 화면이 달라질 때, 여기서도 쓸지 한 번 여쭙는다
@@ -141,10 +142,10 @@ function begin(app, win) {
       fill();
     },
     unpick(what) { look(); write((b) => unsay(b, what, app, before[what])); fill(); },
-    tell(values) {
+    tell(values, perTab = false) {
       look();
       for (const [what, v] of Object.entries(values)) {
-        const [key, row] = last(what) ?? [], known = key && (key.split('|')[1] !== app || row.said.v === null || row.said.v === ours(tables, what, app, v));
+        const [key, row] = last(what) ?? [], known = key && (perTab || key.split('|')[1] !== app || row.said.v === null || row.said.v === ours(tables, what, app, v));
         if (v !== null && v !== undefined && !known) did({ act: 'pick', what, pick: v, by: 'said' });
       }
       fill();

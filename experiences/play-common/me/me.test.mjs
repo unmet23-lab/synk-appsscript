@@ -135,6 +135,12 @@ test('이 앱에 이미 적어 두신 것은 상자가 모르는 것만 적고, 
   tick(); start('level', at()).pick('grade', 2); path.tell({ grade: 5 }); assert.equal(seen()[0], 2);
 });
 
+test('창마다 따로 적어 두는 앱의 옛 창을 새로 고치셔도, 다른 창에서 나중에 하신 말씀이 남는다', () => {
+  const at = phone(), older = start('cost', at()), newer = start('cost', at()), grade = () => start('path', at()).seat('한국어 급수')?.value ?? null;
+  older.tell({ grade: 1 }, true); older.share(true); assert.equal(grade(), 1); // 상자가 모르던 것이면 적는다
+  tick(); newer.pick('grade', 3); tick(); older.tell({ grade: 1 }, true); assert.equal(grade(), 3);
+});
+
 test('로그아웃하시면 급수는 치워지고 화면의 말은 남으며, 다시 오시면 돌아오고 다른 분께는 보이지 않는다', () => {
   const at = phone(), sign = signer(at);
   sign('가'); const a = start('cost', at()); a.pick('grade', 3); a.pick('lang', 'mn'); a.share(true);

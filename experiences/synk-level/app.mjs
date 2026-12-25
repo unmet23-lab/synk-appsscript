@@ -14,7 +14,7 @@ import { choicesOf, COURSE, localDay, today } from './lib/plan.mjs';
 import { createPlayer } from './lib/player.mjs';
 import { PARTS, readPoint, scoreOf } from './lib/score.mjs';
 import { across, cover, frame, LOOK, RIM, TIP, road } from './lib/stage.mjs';
-import { homeOf, KEY, openStore } from './lib/store.mjs';
+import { homeOf, KEY, keptPlan, openStore } from './lib/store.mjs';
 import { openBlanks, splitAfter } from './lib/text.mjs';
 import { courseOf, readWeeks } from './lib/weeks.mjs';
 
@@ -156,6 +156,8 @@ function wonder(slots, then) {
   }), 700);
 }
 const again = () => { draw(); place(); };
+/** 지금 화면을 다시 그린다. 그새 다른 창에서 기록을 지우시거나 함께 쓰기를 끄셔서 이 화면에 설 까닭이 없어졌으면, 설 수 있는 화면으로 간다 */
+const renew = () => { if (allowed(ui.view) === ui.view) again(); else show(ui.view); };
 
 // ── 하늘의 글 ──
 const skyNote = h('p', { class: 'vh', role: 'status' });
@@ -344,7 +346,7 @@ function turnTo(code) {
   const url = new URL(location.href);
   if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url.pathname + url.search); }
   player.stop();
-  dress(); draw(); place();
+  dress(); renew();
   if (dialog.open) openMenu(); // 메뉴에서 바꿨으면 메뉴의 글도 바꾼다
 }
 function dress() {
@@ -469,10 +471,10 @@ function refresh() {
   const to = ui.ibt && !r.complete ? 'ibt' : r.goto; // 인터넷시험이라고 펼쳐 두면 말한 대로 10분 확인으로 보낸다. 점수를 다 넣으면 그 점수의 길로 간다
   const act = {
     ibt: () => [button(T('go_check'), () => { loadSet(); goTo('check'); })],
-    plan: () => [button(T('go_plan'), () => { settle(); goTo('plan'); })],
-    check: () => [button(T('go_check'), () => { settle(); loadSet(); goTo('check'); })],
-    seat: () => [button(T('go_seat'), () => { settle(); goTo('seat'); })],
-    expiry: () => [go(T('r2_done_btn'), PLACES.expiry()), quiet(onward(T('r2_again')), () => { settle(); goTo('plan'); })],
+    plan: () => [button(T('go_plan'), () => { settle(true); goTo('plan'); })],
+    check: () => [button(T('go_check'), () => { settle(true); loadSet(); goTo('check'); })],
+    seat: () => [button(T('go_seat'), () => { settle(true); goTo('seat'); })],
+    expiry: () => [go(T('r2_done_btn'), PLACES.expiry()), quiet(onward(T('r2_again')), () => { settle(true); goTo('plan'); })],
   }[to]?.() ?? [button(T('next'), null, { disabled: true })];
   const slot = dock.firstElementChild, name = `${to}:${ui.lang}`;
   if (slot && slot.dataset.name !== name) { slot.dataset.name = name; slot.replaceChildren(...act); }
@@ -486,20 +488,21 @@ function refresh() {
   save({ scores: { exam: ui.exam, ...points } });
   clearTimeout(ui.settle);
   // 잠깐 멈추면 받은 자리로 본다. 「5」를 치고 「52」로 가는 사이의 셈은 세지 않는다
-  if (r.complete) ui.settle = setTimeout(settle, 1500);
+  if (r.complete) ui.settle = setTimeout(() => settle(), 1500);
 }
-function settle() {
+/** 넣으신 점수로 시작할 곳을 정한다. 이미 정한 점수면 단추를 누르실 때(pressed)만 다시 정한다. 잠깐 멈추시거나 창을 닫으실 때마다 다시 정하면, 그새 다른 창에서 고르신 자리를 덮는다 */
+function settle(pressed = false) {
   clearTimeout(ui.settle);
   if (ui.view !== 'score') return; // 그새 돌아가 다른 자리를 골랐으면 덮지 않는다
-  const r = result(), told = JSON.stringify(ui.points[ui.exam]);
-  if (r.complete && told !== ui.told) { ui.told = told; me?.pick('grade', r.level); if (r.weakest) me?.pick('weak', r.weakest); }
-  if (r.seat && store.get().seat?.at !== r.seat) save({ seat: { at: r.seat, from: `score${r.exam}`, when: Date.now() } });
+  const r = result(), told = JSON.stringify(ui.points[ui.exam]), fresh = told !== ui.told;
+  if (r.complete && fresh) { ui.told = told; me?.pick('grade', r.level); if (r.weakest) me?.pick('weak', r.weakest); }
+  if (r.seat && (fresh || pressed) && store.get().seat?.at !== r.seat) save({ seat: { at: r.seat, from: `score${r.exam}`, when: Date.now() } });
 }
 
 // ── 3. 시험 고르기 ──
 function plan() {
   const course = courseOf(weeks, today()), now = localDay(), { done, plan: noted, now: going } = store.get();
-  const begun = Boolean(done.length || going), kept = noted?.given && !begun ? null : noted;
+  const begun = Boolean(done.length || going), kept = keptPlan(store.get());
   // 한국 날짜는 여는 날을 지킬 때만 쓴다. 열린 뒤에는 사는 곳의 날짜로 센다. 한국 날짜로 세면 몽골에서는 밤 11시부터 하루를 덜 센다
   const { start, list, pick } = choicesOf({ now, opens: course.open ? now : course.from, rounds: calendar?.pbt ?? [], left: COURSE.blocks - done.length });
   // 고른 시험은 사람이 다른 시험을 누를 때만 바꾼다. 하루 90분으로도 모자라게 가까워졌어도(tight) 하던 분량 그대로 둔다. 이미 접수한 시험일 수 있다. 다른 시험을 눌러 본 뒤에도 그 칸으로 돌아올 수 있다
@@ -861,7 +864,7 @@ function fit() {
 window.visualViewport?.addEventListener('resize', fit);
 window.visualViewport?.addEventListener('scroll', fit);
 addEventListener('resize', fit);
-wide.addEventListener('change', () => { player.stop(); const name = ui.season; ui.season = null; back.replaceChildren(); spot = null; season(name); draw(); place(); });
+wide.addEventListener('change', () => { player.stop(); const name = ui.season; ui.season = null; back.replaceChildren(); spot = null; season(name); renew(); });
 const sizes = new ResizeObserver(() => place());
 sizes.observe(app); sizes.observe(pane);
 
@@ -883,12 +886,14 @@ function wake() {
   if (fresh && ui.view !== 'quiz') ui.run = store.get().check;
   if (!fresh && now === day) return;
   day = now;
-  if (allowed(ui.view) !== ui.view) show(ui.view); // 다른 창에서 기록을 지워 이 화면에 설 까닭이 없어졌다
-  else if (ui.view === 'today' || ui.view === 'plan') { draw(); place(); }
+  if (allowed(ui.view) !== ui.view || ui.view === 'today' || ui.view === 'plan') renew();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) lesson?.save(); else wake(); });
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
-addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) wake(); });
+addEventListener('storage', (e) => {
+  if (e.key === KEY || e.key === null) wake();
+  else if (allowed(ui.view) !== ui.view) { show(ui.view); ui.turned = 0; } // 다른 창에서 함께 쓰기를 끄셨으면 골라만 둔 자리에서 물음으로 돌아간다. 이 창을 누르신 것이 아니라 두 번 두드림을 막지 않는다
+});
 
 const home = () => { const at = homeOf(store.get(), units.length > 0); return at === 'ask' && given() ? 'seat' : at; };
 dress(); fit();

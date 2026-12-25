@@ -169,10 +169,10 @@ function shownStudy() {
   }
   return { profile, why };
 }
-/** 여기 이미 적어 두신 것을 알린다. 상자가 아직 모르는 것만 적히고, 다른 앱에서 하신 말씀은 덮지 않는다. */
+/** 여기 이미 적어 두신 것을 알린다. 상자가 아직 모르는 것만 적히고, 다른 앱에서 하신 말씀은 덮지 않는다. 로그인하지 않으셨으면 창마다 따로 적히니, 다른 창에서 나중에 하신 말씀도 덮지 않는다. */
 function tellKnown() {
   const p = studyProfile();
-  me?.tell({ aim: state.primaryGoal, grade: p.topik, fund: S.studyErrors.fundsWon ? null : p.fundsWon, trip: arrivalCtl.snapshot().arrivalDate });
+  me?.tell({ aim: state.primaryGoal, grade: p.topik, fund: S.studyErrors.fundsWon ? null : p.fundsWon, trip: arrivalCtl.snapshot().arrivalDate }, !session.status().accountId);
 }
 const signedOut = () => studySettled && ['signed-out', 'unconfigured'].includes(session.status().accountStatus);
 let sharedBefore = me?.sharing() ?? null, toldAs = null;

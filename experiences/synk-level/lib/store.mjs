@@ -61,6 +61,8 @@ export function clean(raw) {
   return { v: 1, done: list(r.done, (x) => typeof x === 'string' && BLOCK.test(x)), plan: cleanPlan(r.plan), seat: cleanSeat(r.seat), scores: cleanScores(r.scores), check: cleanCheck(r.check), missed, day: cleanDay(r.day), now: cleanNow(r.now), moved: /^u\d{2}$/.test(r.moved) ? r.moved : null, going: r.going === true, sent: list(r.sent, text) };
 }
 export const union = (a, b) => [...new Set([...a, ...b])];
+/** 정하신 시험. 다른 앱의 날에 맞춰 골라만 둔 것(given)은 공부를 시작하시기 전에는 정하신 것이 아니다 */
+export const keptPlan = ({ plan, done = [], now }) => (plan?.given && !(done.length || now) ? null : plan ?? null);
 
 /** 다시 왔을 때 설 화면. opened는 열린 단원이 있는지. 공부를 시작한 사람은 언제나 오늘부터 서고, 그다음은 하다 만 10분 확인, 4급이 아닌 자리, 고른 시험 차례다 */
 export function homeOf({ plan, seat, check, done, now }, opened) {

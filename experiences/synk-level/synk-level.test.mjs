@@ -241,6 +241,13 @@ test('합칠 때 끝낸 공부는 더하기만 하고 계획과 자리는 늦은
   assert.equal(merge(clean(m.data), theirs).news, false, '이미 다 있는 기록이면 묻지 않는다');
   assert.equal(merge(clean(null), theirs).news, true, '기록이 없는 기기에서도 묻는다');
 });
+test('골라만 둔 시험은 이어 하기 주소에 싣지 않고, 받은 계획보다 앞서지도 않는다', () => {
+  const given = { round: 113, start: '2027-01-25', blocks: 3, at: T + 9, given: true }, set = { round: 111, start: '2027-01-18', blocks: 4, at: T };
+  assert.equal(open(pack(clean({ plan: given }))).plan, null);
+  assert.equal(open(pack(clean({ plan: given, done: ['u13-01'] }))).plan.round, 113, '공부를 시작하셨으면 정하신 시험이다');
+  const came = merge(clean({ plan: given }), open(pack(clean({ plan: set })))), none = merge(clean({ plan: given }), open(pack({})));
+  assert.deepEqual([came.data.plan.round, came.news, none.data.plan.round, none.news], [111, true, 113, false]);
+});
 
 const VISIT = { FORM: { action: 'https://collect.example/form', record: 'entry.1' }, pageOf: (h) => new URL(h).pathname, counting: () => true };
 const wire = (over = {}) => { const sentTo = []; return { sentTo, opts: { load: async () => VISIT, fetch: async (url, init) => { sentTo.push({ url, body: init.body.get('entry.1'), init }); }, win: {}, doc: {}, href: 'https://synk.im/level/?lang=mn#c=1.비밀', ...over } }; };
