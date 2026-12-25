@@ -90,7 +90,7 @@ ${summary(T)}${note ? `<p class="sd-arr-note" role="status">${esc(note)}</p>` : 
 <p class="sd-fine sd-arr-guide">${T.L('「내 날짜」는 체류 만료일과 할 일을 한곳에 모아 보는 화면이에요. 필요한 항목만 넣어 두세요.', '“My dates” keeps your stay expiry date and tasks in one place. Add only the items you need.')}</p>
 ${ARRIVAL_GROUPS.map((g) => `<section class="sd-arr-group" data-group="${g.id}" aria-labelledby="sd-arr-g-${g.id}"><h2 class="sd-arr-gh" id="sd-arr-g-${g.id}"${g.id === 'first72' ? ' tabindex="-1"' : ''}>${esc(T.P(g))}</h2>${g.id === 'first72' ? batch(T) : ''}<ol class="sd-arr-list">${g.ids.map((id) => item(T, T.plan.items.find((m) => m.id === id), view.workPost)).join('')}</ol></section>`).join('')}
 <p class="sd-fine">${T.P(ARRIVAL_NOTICE)}</p><p class="sd-fine">${T.L('공식 안내 확인일', 'Official guidance checked')} ${dateText(ARRIVAL_CHECKED)}</p>
-<p class="sd-fine"${view.persisted ? '' : ' role="status"'}>${view.persisted ? T.L('넣은 값은 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', 'Kept in this tab only. It disappears when you close the tab or sign out.') : T.L('이 브라우저에서는 저장할 수 없어 지금 화면에서만 기억해요.', 'This browser cannot store it, so it is kept on this screen only.')}</p>
+<p class="sd-fine"${view.persisted ? '' : ' role="status"'}>${view.persisted && view.shared ? T.L('입국일은 이 기기의 다른 SYNK 앱에서도 쓰여요. 완료 표시는 이 탭에만 있고, 탭을 닫거나 로그아웃하면 사라져요.', 'Your arrival date is also used by other SYNK apps on this device. Checks stay in this tab only and disappear when you close the tab or sign out.') : view.persisted ? T.L('넣은 값은 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', 'Kept in this tab only. It disappears when you close the tab or sign out.') : T.L('이 브라우저에서는 저장할 수 없어 지금 화면에서만 기억해요.', 'This browser cannot store it, so it is kept on this screen only.')}</p>
 ${isEmptyArrival(view.arrival) ? '' : `<button type="button" class="sd-txt sd-clear" id="sd-arr-clear" data-action="arrivalClear">${T.L('입국일과 완료 표시 지우기', 'Remove date and checks')}</button>`}`;
 }
 
@@ -128,10 +128,10 @@ export function createArrivalController(d) {
   function write(next) {
     if (waiting()) return false;
     if (mismatch()) { store.clear(); if (ownerNow() !== GUEST_OWNER) store.setOwner(ownerNow()); }
-    store.set(next);
+    store.set(next); d.told?.(next.arrivalDate);
     return true;
   }
-  const view = () => ({ lang: d.lang(), now: d.now(), arrival: mine(), tasks: d.tasks(), persisted: store.persisted(), waiting: waiting(), workPost: d.workPost || null, ui });
+  const view = () => ({ lang: d.lang(), now: d.now(), arrival: mine(), tasks: d.tasks(), persisted: store.persisted(), shared: !!d.shared?.(), waiting: waiting(), workPost: d.workPost || null, ui });
   function sayDate(next) {
     const n = createArrivalPlan({ arrivalDate: next.arrivalDate, completedIds: next.done, today: today() }).nextLegal;
     d.say(n ? L(`입국일을 저장했어요. ${n.title.ko} ${n.dueDate}`, `Arrival date saved. ${n.title.en} ${n.dueDate}`) : L('입국일을 바꿨어요.', 'Arrival date updated.'));
@@ -146,6 +146,7 @@ export function createArrivalController(d) {
   const actions = {
     arrivalOpen() { if (!enabled()) return; ui = {}; d.go('arrival'); },
     arrivalQuick(el) { const q = QUICK.find((x) => x.id === el.dataset.value); if (q) setDay(q.day(today()), el.id); },
+    arrivalKnown(el) { setDay(el.dataset.value, 'today-arr-date'); }, // 다른 앱에서 정하신 날을 한 번에 넣는다
     arrivalToggle(el) {
       let next;
       try { next = toggleArrival(mine(), el.dataset.id); } catch { return; }

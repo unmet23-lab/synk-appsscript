@@ -134,6 +134,7 @@
   // 같은 날 「니가 만들어준 방식도 너무 마음에 들어」라서 두 칸 판을 버리지 않고 왼쪽에 솔리오 칸을 더한다. on이 false이거나 주소에 ?guide=0이면 두 칸 판 그대로다.
   // 추천: TOPIK 3급부터는 SYNK LEVEL(3급이면 4급을 따고, 4급이면 실력을 지킨다), 그 아래는 HANGUL 365(한글 첫 글자부터 2급까지) — 12-22 재설계(docs/한국어앱_재설계_20261222.md).
   // 대답은 추천을 고르는 데만 쓰고 폼에도 이 기기에도 남기지 않는다(개인정보 안내가 그대로인 까닭). why의 열쇠는 app.js guideWhyKey가 고른다.
+  // 다른 SYNK 앱에서 급수를 알려 주시고 함께 쓰기를 켜신 분께는 묻지 않고 known으로 바로 권한다. 「다시 물어보기」를 누르시면 처음부터 묻는다.
   const GUIDE = {
     on: true,
     ko: {
@@ -153,6 +154,7 @@
       ],
       think: '음… 잠깐만.',
       found: { mongle: '찾았다! {mongle:이야/야}.', world: '찾았다! {world:이야/야}.' },
+      known: { mongle: '급수를 알려 줘서 미리 골라 뒀어! {mongle:이야/야}.', world: '급수를 알려 줘서 미리 골라 뒀어! {world:이야/야}.' },
       why: {
         'mongle-t0': '처음이면 글자부터 차근차근 가는 게 제일 빨라.',
         'mongle-t1': '인사를 할 수 있으면 첫걸음은 이미 뗀 거야. 다음 걸음은 몽글이랑 가자.',
@@ -179,6 +181,7 @@
       ],
       think: 'Hmm… one sec.',
       found: { mongle: 'Got it! {mongle} is the one.', world: 'Got it! {world} is the one.' },
+      known: { mongle: 'You told us your level, so I picked ahead! {mongle} is the one.', world: 'You told us your level, so I picked ahead! {world} is the one.' },
       why: {
         'mongle-t0': 'When you’re new, going letter by letter is the fastest way.',
         'mongle-t1': 'If you can say hello, you’ve already taken the first step. Take the next one with Mongle.',
@@ -205,6 +208,7 @@
       ],
       think: 'Хм… түр хүлээгээрэй.',
       found: { mongle: 'Оллоо! Чамд {mongle.q} тохирно.', world: 'Оллоо! Чамд яг тохирох нь {world.q}.' },
+      known: { mongle: 'Түвшнээ хэлсэн болохоор чинь урьдчилаад сонгочихлоо! Чамд {mongle.q} тохирно.', world: 'Түвшнээ хэлсэн болохоор чинь урьдчилаад сонгочихлоо! Чамд яг тохирох нь {world.q}.' },
       why: {
         'mongle-t0': 'Шинээр эхэлж байгаа бол үсэг үсгээр нь алхам алхмаар явах нь хамгийн хурдан.',
         'mongle-t1': 'Мэндэлж чаддаг бол эхний алхмаа аль хэдийн хийжээ. Дараагийн алхмаа Монгльтой хамт хийе.',

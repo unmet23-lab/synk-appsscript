@@ -5,6 +5,8 @@ import {
 import { buildShareCardModel, downloadShareCard } from './share-card.mjs?v=1';
 
 const app = document.getElementById('app');
+// SYNK 앱들이 함께 쓰는 상자(play-common/me). 푼 말과 맞았는지만 적는다. 못 받았으면 지금처럼 이 앱의 기록만 쓴다
+const me = globalThis.SynkMe?.start('idiom');
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토'];
 const ASK = {
@@ -355,6 +357,7 @@ function pick(index, item, q, options, buttons, opt) {
   if (buttons[0].disabled) return;
   state = answer(state, today, index, opt.correct);
   store.save(state);
+  me?.did({ act: 'answer', thing: `ko.idiom.${item.id}`, result: opt.correct ? 'right' : 'wrong' });
   const groove = buttons[0].parentElement;
   groove.classList.add('answered');
   options.forEach((o, i) => {

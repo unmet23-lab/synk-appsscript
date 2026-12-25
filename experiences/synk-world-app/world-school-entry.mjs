@@ -400,6 +400,8 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   let times=[];try{times=list(studyTimes(snapshot)).filter(finite);}catch{times=[];}
   let rows=[];try{rows=list(followups()).filter(row=>object(row)&&typeof row.id==='string'&&(row.status!=='observed'||finite(row.observedAt)));}catch{rows=[];}
   const examDate=consented?(validDate(values.examDate)?values.examDate:null):[values.examDate,prefs.goal?.examDate].find(validDate)||null;
+  // 시험 날을 아직 적지 않으셨으면 다른 SYNK 앱에서 정하신 날을 곁에 보인다. 누르셔야 적힌다.
+  const known=examDate?null:window.__synkWorldMe?.me.seat('시험일')??null;
   let me=null;try{me=education()?.me?.()||null;}catch{me=null;}
   const k4=keep4Of(),topik4={...readTopik4(who),announced:k4.room?.announced||''};
   let writes=[];try{writes=list(writingTimes());}catch{writes=[];}
@@ -415,7 +417,7 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
    seenPlaces:prefs.seenPlaces,visited:prefs.visited,classroom:(()=>{try{return who!=='guest'&&!!classroom();}catch{return false;}})(),
    settings:{peopleEnabled:prefs.peopleEnabled!==false,mutedMoments:prefs.mutedMoments,sound:prefs.sound===true&&getPref('sound')!==false},
    day:buildSchoolDay({arrival,now:t,tzOffset,days,due,lang}),week:buildSchoolWeek(raw,{dueCount:count||0,examType:values.examType||null,targetGrade:values.targetGrade??null,lang,label:planLabel}),due:due.map(({ko,en,mn})=>({ko,en,mn})),
-   goal:{...(prefs.goal?.goal||accountGoal()?{goal:prefs.goal?.goal||accountGoal()}:{}),...(examDate?{examDate}:{})},reminder:reminderOf(who),topik4,keep4:k4,fullMock:fullMockOf(who),reduced:!!home.state?.reduced,now:t};
+   goal:{...(prefs.goal?.goal||accountGoal()?{goal:prefs.goal?.goal||accountGoal()}:{}),...(examDate?{examDate}:{}),...(known?{known:{day:known.value,say:known.why(currentLang())}}:{})},reminder:reminderOf(who),topik4,keep4:k4,fullMock:fullMockOf(who),reduced:!!home.state?.reduced,now:t};
  }
 
  /* ── 틀 ── 서울행 · 앞면과 같은 전체 화면 dialog. 레슨 · 게임 · 계정 시트(#world-panel)는 그 위에 모달로 뜨고, 닫히면 학교가 기록을 다시 읽는다 */
@@ -691,12 +693,18 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   setSound(on){
    if(!same()||typeof on!=='boolean')return {error:true};
    const saved=writePrefs(owner(),{sound:on});
-   if(on&&saved.ok)try{setPref('sound',true);}catch{}
+   if(on&&saved.ok)try{setPref('sound',true);window.__synkWorldMe?.me.pick('sound',true);}catch{}
    return saved;
   },
   markSeen(roomId){if(!same()||typeof roomId!=='string'||!ROOM_RE.test(roomId))return {error:true};const who=owner(),p=readPrefs(who);return p.seenPlaces.includes(roomId)?{ok:true}:writePrefs(who,{seenPlaces:[...p.seenPlaces,roomId]});},
   markVisited(key){if(!same()||typeof key!=='string'||!ITEM_RE.test(key))return {error:true};const who=owner(),p=readPrefs(who);return p.visited.includes(key)?{ok:true}:writePrefs(who,{visited:[...p.visited,key]});},
-  saveGoal,saveReminder,
+  // 저장한 목표와 시험 날은 SYNK 앱들이 함께 쓰는 상자에도 적는다(world-me.js). 지우신 날은 상자에서도 비운다.
+  saveGoal(value){
+   const saved=saveGoal(value),me=window.__synkWorldMe?.me;if(!me||!saved?.ok||saved.opened)return saved;
+   if(value?.goal)me.pick('aim',GOAL_REASONS[value.goal]);if(Object.hasOwn(value??{},'examDate'))me.pick('exam',value.examDate||null);
+   return saved;
+  },
+  saveReminder,
   // 발표일은 이제 내 4급 칸에 적는다(계정은 keep4Room, 손님은 새 열쇠와 옛 열쇠의 날짜). 지우면 null 또는 ''.
   saveAnnounced(date,options={}){
    if(!same()||!(date===''||date==null||validDate(date)))return {ok:false,error:true};

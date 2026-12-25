@@ -43,7 +43,8 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
   seenPlaces: ['office'], visited: ['cafe-2'], classroom: false,
   settings: { peopleEnabled, mutedMoments: ['W2'], sound },
   day: { term, week:[{day, date, today}], line:{before, mark, after, en, mn}, mom }, week: [{name, route, panel, today}], due: [{ko, en, mn}],
-  goal: { goal, examDate }, reminder: { hour: 'auto'|18|20|0 … },   // hour: 앱 알림의 실제 상태. 'auto' = 알아서(보통 저녁 7시), 0 = 이 기기에서 울리지 않음
+  goal: { goal, examDate, known: { day, say } },   // known: 시험 날이 비어 있을 때만. 다른 SYNK 앱에서 정하신 날과 그 까닭 한 줄. 누르시면 saveGoal로 온다
+  reminder: { hour: 'auto'|18|20|0 … },   // hour: 앱 알림의 실제 상태. 'auto' = 알아서(보통 저녁 7시), 0 = 이 기기에서 울리지 않음
   topik4: { answers: [...], announced: 'YYYY-MM-DD' }, reduced: false
 }
 ```

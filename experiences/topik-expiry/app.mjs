@@ -10,7 +10,9 @@ const levelUrl = lang => `/level/?lang=${lang}`;
 const $ = id => document.getElementById(id);
 const input = $('date');
 const inApp = inAppWindow(navigator.userAgent);
-let lang = pickLang(location.hash, navigator.languages ?? [navigator.language]);
+// SYNK 앱들이 함께 쓰는 상자(play-common/me)와는 화면의 말만 주고받는다. 적은 날짜는 넘기지 않는다. 상자를 못 받았으면 기기 언어로 연다.
+const me = globalThis.SynkMe?.start('expiry');
+let lang = pickLang(location.hash, [me?.lang(), ...(navigator.languages ?? [navigator.language])]);
 let site = 'kr';
 let calendar;          // undefined = 읽는 중, null = 읽지 못함
 let typing = false;    // 적는 중에는 덜 적은 날짜를 나무라지 않는다
@@ -135,6 +137,7 @@ for (const button of $('langs').querySelectorAll('button')) {
   button.addEventListener('click', () => {
     lang = LANGS.includes(button.dataset.lang) ? button.dataset.lang : lang;
     history.replaceState(null, '', `#${lang}`);
+    me?.pick('lang', lang);
     applyLang();
   });
 }

@@ -7,6 +7,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { syncStudyData, verifyStudyData, sha256, FILES, SOURCE_DIR, OUT_DIR } from './sync-data.mjs';
+import { SAY, WHY } from '../play-common/me/ask.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const readText = (rel) => fs.readFileSync(path.join(HERE, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -371,11 +372,11 @@ test('글꼴 세 벌이 화면 글자를 모두 담고 DM Mono에는 한글 · �
   const mono = woff2Cmap(path.join(HERE, 'assets/dm-mono-study-check.woff2'));
   const pairs = (v) => (v && typeof v === 'object' ? Object.values(v).flatMap(pairs) : typeof v === 'string' ? [v] : []);
   const dataText = pairs(data.PROGRAMS.filter((p) => !p.example)).join('') + pairs(data.RULES).join('');
-  const screenText = JSON.stringify(STRINGS) + dataText;
+  const screenText = JSON.stringify(STRINGS) + JSON.stringify([SAY, WHY]) + dataText;
   const hangul = new Set([...screenText].map((c) => c.codePointAt(0)).filter((c) => c >= 0xAC00 && c <= 0xD7A3));
   const lackSuit = [...hangul].filter((c) => !suit.has(c));
   assert.deepEqual(lackSuit.map((c) => String.fromCodePoint(c)), [], 'SUIT에 없는 한글(python experiences/study-cost-check/qa/build-font.py로 다시 굽기)');
-  const other = new Set([...(JSON.stringify(STRINGS.en) + JSON.stringify(STRINGS.mn) + dataText + '₮₩₫≈−↗')].map((c) => c.codePointAt(0))
+  const other = new Set([...(JSON.stringify(STRINGS.en) + JSON.stringify(STRINGS.mn) + JSON.stringify([SAY.mn, WHY.mn, SAY.en, WHY.en]) + dataText + '₮₩₫≈−↗')].map((c) => c.codePointAt(0))
     .filter((c) => c > 0x7E && !(c >= 0x1100 && c <= 0x11FF) && !(c >= 0x3000 && c <= 0x303F) && !(c >= 0x3130 && c <= 0x318F) && !(c >= 0xAC00 && c <= 0xD7A3)));
   const lackInter = [...other].filter((c) => !inter.has(c));
   assert.deepEqual(lackInter.map((c) => 'U+' + c.toString(16).toUpperCase()), [], 'Inter Tight에 없는 글자');
@@ -1153,8 +1154,12 @@ test('주소 끝의 #mn이 저장된 언어와 기기 언어보다 먼저다', (
   // app.js가 같은 순서로 쓰는지: #언어를 detectLang보다 먼저 읽고, 읽으면 저장하고 주소에서 지운다
   const app = readText('app.js');
   const head = app.slice(0, app.indexOf('let fundsError'));
-  assert.match(head, /const urlLang = hashLang\(location\.hash\);\nif \(urlLang\) \{\n  state = store\.save\(\{ \.\.\.state, lang: urlLang \}\);\n  try \{ history\.replaceState\(history\.state, '', location\.pathname \+ location\.search\); \}/);
-  assert.match(head, /\} else if \(!state\.lang\) state = \{ \.\.\.state, lang: detectLang\(navigator\) \};/);
+  assert.match(head, /const urlLang = hashLang\(location\.hash\);/);
+  assert.match(head, /\nif \(urlLang\) \{\n  state = store\.save\(\{ \.\.\.state, lang: urlLang \}\);\n/);
+  assert.match(head, /if \(!saidLang \|\| saidLang === urlLang\) dropHash\(\);/);
+  assert.match(head, /const dropHash = \(\) => \{ try \{ history\.replaceState\(history\.state, '', location\.pathname \+ location\.search\); \}/);
+  // 주소에 말이 없으면 어느 SYNK 앱에서든 나중에 고르신 말, 이 앱에 남은 말, 기기 언어의 차례로 연다
+  assert.match(head, /\} else state = \{ \.\.\.state, lang: saidLang \?\? state\.lang \?\? detectLang\(navigator\) \};/);
   assert.ok(head.indexOf('hashLang(location.hash)') < head.indexOf('detectLang(navigator)'));
 });
 

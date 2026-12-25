@@ -328,6 +328,9 @@ li.item>.item-t.solo:hover{background:var(--fill)}
 .lk .i{width:14px;height:14px;transition:transform var(--quick)}
 .lk[aria-expanded="true"] .i{transform:rotate(180deg)}
 .lk:disabled{opacity:.4}
+/* 다른 SYNK 앱에서 알려 주신 것으로 골라 둔 까닭과 되돌리기 */
+.because{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--t1)}
+.because .lk{min-height:44px}
 .link,.text-button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0;border:0;background:none;font-size:14px;font-weight:700;color:var(--t1);text-decoration:none}
 .link:hover,.text-button:hover{opacity:.6}
 .link-sm{min-height:32px;font-size:13px}

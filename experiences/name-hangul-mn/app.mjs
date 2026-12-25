@@ -12,6 +12,8 @@ const TEXT_SAVE_ERROR = 'Карт үүсгэж чадсангүй. Дахин о
 const TEXT_CARD_ALT = 'Хангыл үсгээр бичсэн нэрийн карт';
 const DOWNLOAD_FILENAME = 'hangul-name-card.png';
 
+// SYNK 앱들이 함께 쓰는 상자(play-common/me). 고르신 이름은 이 기기에만 적힌다. 상자를 못 받았으면 지금처럼 빈칸으로 연다.
+const me = globalThis.SynkMe?.start('name');
 const nameInput = document.getElementById('name');
 const errorEl = document.getElementById('error');
 const choicesEl = document.getElementById('choices');
@@ -237,6 +239,7 @@ function selectCandidate(word, activeButton) {
   setError('');
 
   selectedWord = word;
+  me?.pick('name', { ko: word, raw: nameInput.value.trim() });
   activeButton.classList.add('selected');
   activeButton.setAttribute('aria-pressed', 'true');
 
@@ -388,7 +391,33 @@ if (choicesEl) {
 }
 setError('');
 
+// 적으셨던 이름이 있으면 칸에 넣어 둔다. 다른 SYNK 앱에서 온 이름이면 까닭과 되돌리기를 칸 아래에 둔다.
+function fillKnownName() {
+  const known = nameInput.value ? null : me?.seat('이름 칸');
+  if (!known || extractCandidates(convert(known.value)).length === 0) return;
+  nameInput.value = known.value;
+  if (known.from.length === 0) return;
+  const line = document.createElement('p');
+  line.className = 'because';
+  const why = document.createElement('span');
+  why.textContent = known.why('mn');
+  const undo = document.createElement('button');
+  undo.type = 'button';
+  undo.textContent = me.words('mn').undo;
+  undo.addEventListener('click', () => {
+    known.undo();
+    line.remove();
+    nameInput.value = '';
+    handleNameInput();
+    nameInput.focus();
+  });
+  line.append(why, undo);
+  nameInput.after(line);
+  nameInput.addEventListener('input', () => line.remove(), { once: true });
+}
+
 if (nameInput) {
+  fillKnownName();
   nameInput.addEventListener('input', handleNameInput);
   if (nameInput.value.length > 0) {
     handleNameInput();

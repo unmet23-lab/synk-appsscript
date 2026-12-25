@@ -39,6 +39,8 @@ const refusing = { getItem: () => null, setItem: () => { throw new Error('저장
 let storage = EMBED ? refusing : store || inMemory;
 const reduced = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 const phone = () => Boolean(window.matchMedia?.('(max-width: 760px)').matches);
+// SYNK 앱들이 함께 쓰는 상자(play-common/me). 못 받았으면 지금처럼 이 앱의 기록만 쓴다. 앱 안 모드는 부모가 말과 기록을 준다.
+const me = EMBED ? null : globalThis.SynkMe?.start('mock');
 const FIELD_SIZING = Boolean(window.CSS?.supports?.('field-sizing', 'content'));
 
 const ui = {
@@ -60,14 +62,17 @@ const send = (type, body) => (EMBED ? embed.link?.post(type, body) ?? false : fa
 function pickLang() {
   let saved = null;
   try { saved = storage.getItem(LANG_KEY); } catch { /* 저장소가 막혀 있다 */ }
-  const { lang, save } = chooseLang({ hash: window.location.hash, saved, nav: navigator.language });
+  const { lang, save } = chooseLang({ hash: window.location.hash, saved: me?.lang() ?? saved, nav: navigator.language }); // 다른 SYNK 앱에서 나중에 고르신 말이 이 앱에 남은 말보다 먼저다
   if (!save) return lang;
   let kept = saved === lang;
   if (!kept) { try { storage.setItem(LANG_KEY, lang); kept = true; } catch { /* 저장이 막혀도 이번 화면은 바뀐다 */ } }
   // 조각(#mn)으로 고른 말이 기기에 남았으면 주소에서 조각을 지운다. 남겨 두면 화면에서 말을 바꾼 뒤 새로 고칠 때 조각 말로 되돌아간다.
-  // 기기 저장소가 막혀 메모리에만 적었으면(store 없음) 조각을 남겨 새로 고쳐도 같은 말로 열리게 한다.
-  if (kept && store) { try { window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); } catch { /* 주소를 못 바꿔도 화면은 그대로다 */ } }
+  // 기기 저장소가 막혀 메모리에만 적었거나(store 없음) 다른 앱에서 고르신 말과 다르면 조각을 남겨 새로 고쳐도 같은 말로 열리게 한다.
+  if (kept && store && (me?.lang() ?? lang) === lang) dropHash();
   return lang;
+}
+function dropHash() {
+  try { window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); } catch { /* 주소를 못 바꿔도 화면은 그대로다 */ }
 }
 const T = (key, vars) => t(ui.lang, key, vars);
 
@@ -303,6 +308,7 @@ const discard = alone(async mode => {
   ui.dialog = null;
   if (!(await seat.take(exam))) ui.notice = 'otherTab';
   else if (!book.remove(exam, mode)) ui.notice = 'changed';
+  else me?.did({ act: 'quit' });
   seat.leave();
   render();
   document.querySelector(`[data-key="${mode === 'real' ? 'start' : 'start-practice'}"]`)?.focus({ preventScroll: true });
@@ -567,6 +573,7 @@ function pick(item, choice) {
   if (next === ui.state) return;
   ui.state = setFocus(next, item.section, item.number);
   if (!saveNow()) return;
+  if (ui.state.mode === 'practice') me?.did({ act: 'answer', result: choice === item.answer ? 'right' : 'wrong' });
   say(T('room.marked', { n: item.number, c: choice + 1 }));
   render();
   focusAnswer();
@@ -715,6 +722,8 @@ function langSwitch() {
 }
 function setLang(code) {
   ui.lang = code;
+  me?.pick('lang', code);
+  if (me && window.location.hash) dropHash();
   try { storage.setItem(LANG_KEY, code); } catch { /* 저장이 막혀도 이번 화면은 바뀐다 */ }
   render();
 }
@@ -730,13 +739,54 @@ function topBar() {
     langSwitch());
 }
 
+// ── 다른 SYNK 앱에서 알려 주신 것 ──
+// 볼 시험이나 먼저 볼 영역 하나를 골라만 두고, 까닭과 되돌리기를 그 곁에 둔다. 풀던 기록이 있으면 그것이 먼저라 건드리지 않는다.
+let hint = null;
+function suggest() {
+  hint = null;
+  if (!me || EXAMS.some(exam => ['real', 'practice'].some(mode => book.peek(exam, mode) === 'open'))) return;
+  const exam = me.seat('볼 시험'), weak = me.seat('먼저 볼 영역');
+  if (exam) { ui.pick = { exam: 'topik-i', scope: 'all' }; hint = { at: 'exam', seat: exam }; }
+  else if (weak && SECTION_ORDER[ui.pick.exam].includes(weak.value)) { ui.pick.scope = weak.value; hint = { at: 'scope', seat: weak }; }
+}
+function hintView(at) {
+  if (hint?.at !== at) return null;
+  const back = () => { hint.seat.undo(); hint = null; ui.pick = { exam: 'topik-ii', scope: 'all' }; render(); };
+  return h('p', { class: 'because' }, h('span', {}, hint.seat.why(ui.lang)), h('button', { type: 'button', 'data-key': 'hint-undo', onclick: back }, me.words(ui.lang).undo));
+}
+// 함께 쓰기를 켜고 끄는 줄. 여쭈어 답하신 뒤에만 보인다.
+function sharingView() {
+  const on = me?.sharing() ?? null;
+  if (on === null) return null;
+  const words = me.words(ui.lang);
+  const turn = () => { me.share(!on); if (hint) ui.pick = { exam: 'topik-ii', scope: 'all' }; suggest(); render(); };
+  return h('p', { class: 'because' }, h('span', {}, on ? words.on : words.off), h('button', { type: 'button', 'data-key': 'sharing', onclick: turn }, on ? words.stop : words.join));
+}
+// 알려 주신 것으로 첫 화면이 달라질 때만, 화면이 다 선 뒤에 한 번 여쭙는다.
+function inviteSoon() {
+  if (!me || me.sharing() !== null) return;
+  window.setTimeout(() => {
+    if (ui.view !== 'entry' || ui.dialog) return;
+    const free = !EXAMS.some(exam => ['real', 'practice'].some(mode => book.peek(exam, mode) === 'open'));
+    me.invite({ slots: { '볼 시험': () => free, '먼저 볼 영역': v => free && SECTION_ORDER[ui.pick.exam].includes(v) }, lang: ui.lang, foot: 'page', done: yes => { if (yes) suggest(); render(); } });
+  }, 700);
+}
+// 끝까지 푸신 것과 가장 아쉬웠던 영역을 상자에 남긴다. 듣기와 읽기를 다 채점했고 한쪽이 뚜렷이 낮을 때만 영역을 말한다.
+function remember() {
+  if (!me) return;
+  me.did({ act: 'done' });
+  const rate = id => { const { points, max } = scoreSection(ui.form, ui.state, id); return points / max; };
+  const [low, high] = [...scoredSections(ui.state)].sort((a, b) => rate(a) - rate(b));
+  if (high && rate(high) - rate(low) >= 0.1) me.pick('weak', low);
+}
+
 // ── 첫 화면: 검은 머리판에 제목(300 대 700), 흰 판에 두 시험과 시간표. 사진은 두지 않는다(맹검 12-04에서 사진 판이 시작 단추를 밀어내 글 판을 골랐다) ──
 const EXAMS = ['topik-i', 'topik-ii'];
 function entryView() {
   const exam = ui.pick.exam;
   const sections = SECTION_ORDER[exam];
   if (ui.pick.scope !== 'all' && !sections.includes(ui.pick.scope)) ui.pick.scope = 'all';
-  const pickExam = value => { ui.pick.exam = value; ui.loadError = false; render(); };
+  const pickExam = value => { hint = null; ui.pick.exam = value; ui.loadError = false; render(); };
   return h('main', { class: 'entry' },
     h('section', { class: 'hero' }, topBar(),
       h('div', { class: 'hero-in' },
@@ -753,6 +803,7 @@ function entryView() {
       },
       h('span', { class: 'big', lang: 'en' }, EXAM_NAMES[value]),
       h('span', { class: 'about', id: `about-${value}` }, T(value === 'topik-i' ? 'entry.aboutI' : 'entry.aboutII'))))),
+      hintView('exam'),
       h('div', { class: 'grid' },
         h('div', {},
           h('p', { class: 'label' }, T('entry.structure')),
@@ -764,7 +815,8 @@ function entryView() {
         h('div', {},
           h('div', { class: 'scope-row' },
             h('span', {}, T('entry.scope')),
-            picker(T('entry.scope'), [{ value: 'all', label: T('scope.all') }, ...sections.map(id => ({ value: id, label: T(`section.${id}`) }))], ui.pick.scope, value => { ui.pick.scope = value; render(); }, { compact: true })),
+            picker(T('entry.scope'), [{ value: 'all', label: T('scope.all') }, ...sections.map(id => ({ value: id, label: T(`section.${id}`) }))], ui.pick.scope, value => { hint = null; ui.pick.scope = value; render(); }, { compact: true }),
+            hintView('scope')),
           h('div', { class: 'starts' },
             h('div', { class: 'mode' },
               h('button', { type: 'button', class: 'go', 'data-key': 'start', onclick: () => startNew('real') }, T('entry.startReal')),
@@ -773,7 +825,7 @@ function entryView() {
               h('button', { type: 'button', class: 'second', 'data-key': 'start-practice', onclick: () => startNew('practice') }, T('entry.practiceBtn')),
               h('p', {}, T('entry.modePractice')))),
           book.peek(exam, 'real') === 'result' ? h('button', { type: 'button', class: 'plain last', 'data-key': 'last', onclick: () => begin({ resume: true }) }, T('entry.lastResult')) : null)),
-      h('div', { class: 'foot' }, h('p', { class: 'fine' }, T('app.notOfficial')))));
+      h('div', { class: 'foot' }, h('p', { class: 'fine' }, T('app.notOfficial')), sharingView())));
 }
 
 // 이 기기에 풀던 기록이 있으면 실전과 연습을 따로 보이고 따로 지운다.
@@ -894,6 +946,7 @@ function closedView() {
 const CORE_ACTION = 'topik_mock_complete';
 function markComplete() {
   window.dispatchEvent(new CustomEvent('synk:core-action', { detail: { action: CORE_ACTION } }));
+  remember();
 }
 
 function breakView() {
@@ -1618,7 +1671,7 @@ function practiceWriting(item) {
       h('h3', {}, T('result.explain')), h('p', { lang: ui.lang }, explanationOf(item)))
       : h('div', { class: 'row-do' },
         h('button', { type: 'button', class: 'go', 'data-key': `w-done-${item.number}`, onclick: show }, T('writing.done')),
-        h('button', { type: 'button', class: 'plain', 'data-key': `w-peek-${item.number}`, onclick: show }, T('writing.peek'))));
+        h('button', { type: 'button', class: 'plain', 'data-key': `w-peek-${item.number}`, onclick: () => { me?.did({ act: 'help' }); show(); } }, T('writing.peek'))));
 }
 
 // ── 앱 안 모드(?embed=level): 부모(SYNK LEVEL 앱의 월드 틀)와의 말 ──
@@ -1916,5 +1969,6 @@ function onlyView() {
 }
 
 // ── 시작 ──
-if (EMBED) bootEmbed();
+if (EMBED) bootEmbed(); else suggest();
 render();
+inviteSoon();

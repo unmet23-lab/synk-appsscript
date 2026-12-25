@@ -1,6 +1,6 @@
 /* SYNK 사전예약 — 화면 동작.
  * 원본: SYNK-appsscript/experiences/synk-reserve/src/app.js
- * 하는 일: 화면 언어 고르기(?lang → 기기 언어 → 영어), 들어온 곳(?from), 철수한 TOPIK 4급 반에서 온 사람에게 안내(?notice=topik4), 사전예약 보내기.
+ * 하는 일: 화면 언어 고르기(?lang → 다른 SYNK 앱에서 고르신 말 → 기기 언어 → 영어), 들어온 곳(?from), 철수한 TOPIK 4급 반에서 온 사람에게 안내(?notice=topik4), 사전예약 보내기.
  * 첫 화면(12-07 두 칸 판): 홈의 세 칸 짜임 그대로 SYNK WORLD · 몽글 앱 두 칸. 칸을 누르면 아래 폼으로 내려가며 그 앱이 골라진다.
  *   몽글 칸의 간판 불은 화면에 보일 때만 켜지고, 움직임 줄이기면 다 켜진 모습만 둔다. WORLD 칸은 드라마 촬영 장면 한 장이다.
  * 보내기: 홈페이지 문의 구글 폼(copy.js FORM)의 formResponse에 바로 보낸다(no-cors라 응답을 못 읽는다 — 요청이 끝나면 접수로 본다).
@@ -12,7 +12,7 @@
  *   다시 등록: …                 (이메일을 고쳐 다시 보낸 때만)
  * 폼 상태: 새 접수 폼(form) · 이메일 정정 폼(fix) · 완료 판(done) 셋이고, 전환은 모두 enter() 하나를 거친다. 보내기 직전에는 요청이
  *   접수 기록과 맞는지 다시 본다(설계 검토 reserve-live-final-20261209).
- * 기록: 이 기기에는 아무것도 남기지 않는다(화면 언어만 주소에 남긴다).
+ * 기록: 적으신 것과 솔리오에게 하신 대답은 이 기기에 남기지 않는다. 화면 언어만 주소와, SYNK 앱들이 함께 쓰는 상자(play-common/me)에 남긴다.
  * 솔리오 쪽(/reserve/solio/, <html data-page="solio"> — 11-30): 같은 폼 · 같은 동작에 copy.js SOLIO 글을 얹는다.
  *   관심은 고르기 칸 없이 「솔리오」 하나로 보내고, 화면 언어는 한국어 · 영어만 둔다(몽골어 기기는 영어로 연다).
  */
@@ -262,9 +262,10 @@
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
   const params = new URLSearchParams(location.search);
   const PAGE = pageOf(document.documentElement.dataset.page);
+  const me = globalThis.SynkMe?.start('reserve'); // 상자를 못 받았으면 지금처럼 기기 언어로 열고 처음부터 묻는다
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const state = {
-    lang: pageLang(pickLang(location.search, navigator.languages || [navigator.language]), PAGE),
+    lang: pageLang((!C.LANGS.includes(params.get('lang')) && me?.lang()) || pickLang(location.search, navigator.languages || [navigator.language]), PAGE),
     from: fromKey(location.search),
     notice: params.get('notice') === 'topik4',
     openedAt: Date.now(),
@@ -603,6 +604,7 @@
   function setLang(lang) {
     if (!C.LANGS.includes(lang) || pageLang(lang, PAGE) !== lang || lang === state.lang) return;
     state.lang = lang;
+    me?.pick('lang', lang);
     const u = new URL(location.href);
     u.searchParams.set('lang', lang);
     history.replaceState(null, '', u.toString());
@@ -673,7 +675,7 @@
    * 폼의 앱 고르기도 추천한 앱으로 미리 골라 둔다(사람이 이미 직접 골랐으면 그대로 둔다). 대답은 어디에도 보내거나 남기지 않는다.
    * 움직임: 떨어져 눌렸다 튀어 오르기, 말하는 동안 살짝 출렁, 대답하면 폴짝, 생각할 때 갸웃, 가끔 눈 깜빡임, 눈은 마우스 쪽을 본다.
    * 움직임 줄이기면 모두 빼고 글도 한 번에 보인다. 말풍선 글은 화면 낭독기가 #s-live로 한 번에 읽는다. */
-  const G = { on: false, step: '', next: '', level: '', place: '', pick: '', round: 0, timers: [], focusNext: false, topMin: 0 };
+  const G = { on: false, step: '', next: '', level: '', place: '', pick: '', known: null, round: 0, timers: [], focusNext: false, topMin: 0 };
   // 묻는 동안은 글 칸(.s-top)이 줄어들지 않게 한다. 대답 줄이 줄거나 사라지면(생각 차례) 남는 자리를 무대가 받아 휴대폰 솔리오가 커지며
   // 내려앉았고, 넓은 화면은 글 묶음이 다시 가운데로 앉아 질문이 위아래로 흔들렸다(12-07 녹화). 지난 차례의 높이를 하한(--top-min)으로 잡는다.
   // 대답을 누른 순간(다음 차례를 그리기 전)에 잰다. 창 크기나 언어가 바뀌면 글이 다르게 꺾이니 풀었다가 다음 대답부터 다시 잡는다.
@@ -734,7 +736,7 @@
     if (G.step === 'level') return { say: G.round ? g.again : g.hello, opts: g.levels.map(x => ({ k: 'level', v: x.id, label: x.label })) };
     if (G.step === 'place') return { say: `${lv ? `${lv.say} ` : ''}${g.where}`, opts: g.places.map(x => ({ k: 'place', v: x.id, label: x.label })) };
     if (G.step === 'think') return { say: `${pl ? `${pl.say} ` : ''}${g.think}`, opts: [] };
-    return { say: g.found[G.pick], why: g.why[guideWhyKey(G.pick, G.level, G.place)], opts: [] };
+    return { say: (G.known ? g.known : g.found)[G.pick], why: g.why[guideWhyKey(G.pick, G.level, G.place)], opts: [] };
   }
 
   /** 한 차례를 그린다. instant면(언어를 바꿀 때 · 움직임 줄이기) 글을 한 번에 보이고, 아니면 한 자씩 친다. delay는 솔리오가 떨어지는 동안 말만 미루는 시간이다.
@@ -890,14 +892,16 @@
     t.finished.then(() => { end(); done(); }, () => { end(); done(); });
   }
 
+  /** 추천한 앱을 폼에 골라 두고 두 칸을 보인다. 급수를 이미 알려 주신 분께는 이것이 첫 화면이라, 옮겨 가는 움직임 없이 솔리오만 떨어진다. */
   function guideDone() {
+    const first = Boolean(G.known && !G.step);
     G.pick = guidePick(G.level);
     // 하나라도 접수한 뒤에는 추천이 폼의 고름을 건드리지 않는다(새 접수 폼은 enter가 정한다).
     if (!state.userPicked && !state.done && !state.sending && !state.resubmit && !Object.keys(state.submitted).length) {
       const r = $(`input[name="app"][value="${G.pick}"]`);
       if (r) { r.checked = true; if (state.errors.app) { state.errors = validate(values()); showErrors(); } markPicked(false); }
     }
-    const go = () => morph('done', () => {
+    const show = () => {
       $('.tri').dataset.pick = G.pick;
       $$('.tri > .pn-w, .tri > .pn-m').forEach(pn => {
         const rec = pn.classList.contains(G.pick === 'world' ? 'pn-w' : 'pn-m');
@@ -906,8 +910,10 @@
         if (b) b.hidden = !rec;
       });
       syncAsk();
-      guideStep('done');
-    }, () => {
+      guideStep('done', false, first ? drop() : 0);
+    };
+    if (first) { show(); return; }
+    const go = () => morph('done', show, () => {
       // 자리를 잡으면 폴짝 뛰고 추천한 칸 쪽을 잠시 본다(옮겨 가는 동안 움직이면 날아가는 솔리오가 둘로 겹쳐 보였다, 12-07 vt1).
       if (G.step !== 'done') return;
       hop();
@@ -924,6 +930,7 @@
   }
 
   function guideAgain() {
+    if (G.known) { G.known.undo(); G.known = null; }
     G.level = G.place = G.pick = '';
     G.round++;
     G.focusNext = true;
@@ -1049,7 +1056,9 @@
     $('.s-again', box).addEventListener('click', guideAgain);
     // 키보드로 눌렀을 때만 이메일 칸으로 간다(e.detail === 0). 손가락으로 누르면 폼 제목으로 — 가상 키보드가 갑자기 뜨지 않게(검수 reserve-world-screen 카본 B1).
     $$('.tri > .pn .pn-go').forEach(b => b.addEventListener('click', e => goPick(G.pick, e.detail === 0, true)));
-    guideStep('level', false, drop()); // 솔리오가 떨어지는 동안에도 고를 것은 이미 서 있다
+    G.known = me?.seat('먼저 권할 앱') ?? null;
+    if (G.known) { G.level = G.known.value; guideDone(); } // 급수를 알려 주신 분께는 묻지 않고 바로 권한다
+    else guideStep('level', false, drop()); // 솔리오가 떨어지는 동안에도 고를 것은 이미 서 있다
     if (canMove()) { addEventListener('pointermove', follow, { passive: true }); blinkLoop(); }
     // 붙잡은 글 칸 높이는 폭이 바뀔 때만 푼다(휴대폰 주소창이 접히며 높이만 바뀔 때 풀면 솔리오가 스크롤 중에 움직인다)
     let lastW = innerWidth;
