@@ -109,13 +109,14 @@ test('버킷보안검사: 공개 가능성은 하나라도 실패다', () => {
 });
 
 test('인자파싱', () => {
-  assert.deepEqual(G.인자파싱([]), { 버킷준비: false, 원본: [], 접두사: 'pc-vault', 최대파일MB: 4096, 미리보기: false, 점검: false });
+  assert.deepEqual(G.인자파싱([]), { 버킷준비: false, 원본: [], 접두사: 'pc-vault', 최대파일MB: 16384, 미리보기: false, 점검: false });
   const r = G.인자파싱(['--원본', 'A', '--원본', 'B', '--접두사', 'pc-2', '--최대파일MB', '64', '--미리보기']);
   assert.deepEqual(r.원본, ['A', 'B']);
   assert.equal(r.접두사, 'pc-2'); assert.equal(r.최대파일MB, 64); assert.equal(r.미리보기, true);
   assert.equal(G.인자파싱(['--버킷준비']).버킷준비, true);
   assert.throws(() => G.인자파싱(['--접두사', '../x']), /접두사/);
   assert.throws(() => G.인자파싱(['--최대파일MB', '0']), /최대파일MB/);
+  assert.equal(G.인자파싱(['--최대파일MB', String(G.기본최대MB)]).최대파일MB, G.기본최대MB, '기본값은 손으로 적어도 받는다');
   assert.throws(() => G.인자파싱(['--원본']), /값/);
   assert.throws(() => G.인자파싱(['--버킷준비', '--미리보기']), /혼자/);
   assert.throws(() => G.인자파싱(['--없음']), /모르는/);
@@ -447,9 +448,9 @@ test('main: 토큰 갱신 실패 같은 백업 전 오류도 실제 회차면 �
   assert.equal(G.실패영수증쓰기(e, { 영수증경로: 경로2 }), false);
 });
 
-test('P1#1 기본 한도 4096MB · 크기 초과가 있으면 회차와 아침 점검 모두 실패다', async () => {
-  assert.equal(G.기본최대MB, 4096);
-  assert.equal(G.인자파싱([]).최대파일MB, 4096);
+test('P1#1 기본 한도 16384MB · 크기 초과가 있으면 회차와 아침 점검 모두 실패다', async () => {
+  assert.equal(G.기본최대MB, 16384);
+  assert.equal(G.인자파싱([]).최대파일MB, 16384);
   const 뿌리 = path.join(임시, '큰것안내');
   await 암호문(path.join(뿌리, '큰.tar.zst.enc'), crypto.randomBytes(1100 * 1024));
   await 암호문(path.join(뿌리, '작은.tar.zst.enc'));
