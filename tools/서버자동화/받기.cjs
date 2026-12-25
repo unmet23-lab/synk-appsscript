@@ -278,7 +278,8 @@ function 자격합치기(로컬, 서버) {
   const items = { ...base.items };
   let 바뀜 = 0;
   for (const [k, sv] of Object.entries(서버.items)) {
-    if (!sv || typeof sv !== 'object') continue;
+    // 사람이 넣는 판정은 PC가 원본이다. 서버에 남아 있던 것을 받으면 PC에서 지운 줄이 되살아난다(12-25 검수).
+    if (!sv || typeof sv !== 'object' || sv.by === '수동') continue;
     const lv = items[k];
     if (lv && lv.by === '수동') continue;
     // 서버의 카본 실패 기록(확인 필요 · retry)은 시각이 더 새것이어도 PC의 확정 판정(됨 · 안 됨)을 덮지 않는다(12-08 GA1).
@@ -319,7 +320,7 @@ function 장부짐(c) {
   if (!Array.isArray(장부?.items) || !장부.items.length) return null;
   const 상태 = 로컬JSON(path.join(c.자리.지원사업, '멈춤감시.json'));
   const 접수 = Object.fromEntries(Object.entries(상태?.sessions || {}).filter(([k, v]) => k.startsWith('접수:') && (v?.준비끝 || v?.알린단계))
-    .map(([k, { 준비끝, 알린단계, 알린때 }]) => [k.slice(3), { 준비끝, 알린단계, 알린때 }]));
+    .map(([k, { 준비끝, 알린단계, 알린단계마감, 알린때 }]) => [k.slice(3), { 준비끝, 알린단계, 알린단계마감, 알린때 }]));
   const 수동 = Object.fromEntries(Object.entries(로컬JSON(path.join(c.자리.지원사업, '자격판정.json'))?.items || {}).filter(([, v]) => v?.by === '수동'));
   const body = JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger: 장부, 접수, 수동 });
   return { body, sha: sha256(Buffer.from(body)) };

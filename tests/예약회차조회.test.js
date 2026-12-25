@@ -175,6 +175,19 @@ test('막힌 뒤에 다른 예약이 잘 끝났으면 계정은 풀린 것으로
   assert.deepEqual(names(), ['못 쓰는 모델', '다시 막힘']);
 });
 
+test('막히기 전에 시작한 긴 회차가 막힌 뒤에 잘 끝났어도 풀린 것이고, 풀린 막힘과 그 예약만의 까닭은 자취 없는 예약에 물려주지 않는다', t => {
+  const login = ['unauthorized', 'Your access token could not be refreshed. Please log out and sign in again.'];
+  const names = (...runs) => { const a = app(t); for (const [kind, ...run] of runs) a[kind](...run); return a.read().tasks.map(x => x.name); };
+  const stuck = ['cron', '막힘', [[6, [failed(ago(6), login)]]]], silent = ['beat', '자취 없음', 2, [done(ago(12))]];
+  const early = ['cron', '막히기 전에 끝남', [[7, [done(ago(7))]]]];
+  assert.deepEqual(names(stuck, early), ['막힘']);
+  assert.deepEqual(names(stuck, early, ['cron', '긴 회차', [[8, [done(ago(1))]]]]), []);
+  assert.deepEqual(names(stuck, early, ['beat', '이어 도는 예약', 11, [done(ago(0.5))]]), []);
+  assert.deepEqual(names(stuck, silent), ['막힘', '자취 없음']);
+  assert.deepEqual(names(stuck, silent, ['beat', '그 사이 잘 끝남', 3, [done(ago(3))]]), []);
+  assert.deepEqual(names(['cron', '못 쓰는 모델', [[6, [failed(ago(6), ['model_not_found', "The 'sample' model is not supported when using Codex with a ChatGPT account."])]]]], silent), ['못 쓰는 모델']);
+});
+
 test('한 대화에 이어 도는 예약은 대화가 열리지도 않은 회차를 바로 앞 예약의 까닭으로 센다', t => {
   const { cron, beat, read } = app(t);
   cron('새 대화로 도는 예약', [[6, [done(ago(6))]], [3, [failed(ago(3))]]]);

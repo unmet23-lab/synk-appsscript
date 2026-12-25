@@ -554,10 +554,11 @@ test('실행 contest-alert: PC의 신청 장부로 맞춘 뒤 알리고, 알린 
     직접뺀공모전: 판정('직접 뺀 공모전', { by: '수동' }), 되살린공모전: 판정('되살린 공모전', { by: '수동', status: '됨' }), '제3회되살린공모전본선': 판정('제3회 되살린 공모전 본선', { quote: '학생만' }),
   } }));
   const 장부자리 = write(path.join(p.contest, '신청현황.json'), JSON.stringify({ items: [{ id: 'a', stage: '준비 중' }] }));
-  write(path.join(p.contest, '멈춤감시.json'), JSON.stringify({ schema: 'synk-contest-stall-v1', sessions: { '급한공고:x': { 알린단계: '3일' }, 급한공고통: { 아침: '2026-12-25' }, local_1: { 깨운때: 'x' }, '접수:e': { 알린단계: '2시간' } } }));
+  const 서버알림 = { 알린단계: '2시간', 알린때: '2026-12-25T06:00:00.000Z' }, 앞마감알림 = { 알린단계: '2시간', 알린단계마감: '2026-12-24T09:00:00.000Z', 알린때: '2026-12-24T07:00:00.000Z' };
+  write(path.join(p.contest, '멈춤감시.json'), JSON.stringify({ schema: 'synk-contest-stall-v1', sessions: { '급한공고:x': { 알린단계: '3일' }, 급한공고통: { 아침: '2026-12-25' }, local_1: { 깨운때: 'x' }, '접수:e': 서버알림, '접수:g': 앞마감알림 } }));
   const ledger = { items: [{ id: 'a', stage: '결과 기다림' }, { id: 'b', stage: '준비 중' }] };
-  const 대신알림 = { 알린단계: '6시간', 알린때: '2026-12-25T02:00:00.000Z' };
-  const body = JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger, 접수: { b: { 준비끝: '2026-12-25T01:00:00.000Z' }, c: { 준비끝: '모름' }, d: 대신알림, e: 대신알림 },
+  const 대신알림 = { 알린단계: '6시간', 알린단계마감: '2026-12-25T08:00:00.000Z', 알린때: '2026-12-25T02:00:00.000Z' };
+  const body = JSON.stringify({ schema: 'synk-contest-ledger/v1', ledger, 접수: { b: { 준비끝: '2026-12-25T01:00:00.000Z' }, c: { 준비끝: '모름' }, d: 대신알림, e: 대신알림, g: 대신알림 },
     수동: { 피시에서뺀공모전: 판정('피시에서 뺀 공모전', { by: '수동' }) } });
   const 받은자리 = write(path.join(p.inboxPc, '신청현황.json'), body);
   let 코드 = 0, 알릴때장부 = null;
@@ -569,10 +570,11 @@ test('실행 contest-alert: PC의 신청 장부로 맞춘 뒤 알리고, 알린 
   const 넘긴 = 본(넘긴자리);
   assert.deepEqual([넘긴.schema, 넘긴.ledger], ['synk-contest-alerted/v1', crypto.createHash('sha256').update(body).digest('hex')]);
   assert.ok(Number.isFinite(Date.parse(넘긴.at)));
-  assert.deepEqual(넘긴.sessions, { '급한공고:x': { 알린단계: '3일' }, 급한공고통: { 아침: '2026-12-25' }, '접수:e': { 알린단계: '2시간' }, '접수:b': { 준비끝: '2026-12-25T01:00:00.000Z' }, '접수:d': 대신알림 },
-    'PC가 대신 알린 단계는 서버의 것보다 급할 때만 얹고, 세션 기록과 시각이 아닌 준비 끝은 넘기지 않는다');
+  assert.deepEqual(넘긴.sessions, { '급한공고:x': { 알린단계: '3일' }, 급한공고통: { 아침: '2026-12-25' }, '접수:e': 서버알림, '접수:g': 대신알림, '접수:b': { 준비끝: '2026-12-25T01:00:00.000Z' }, '접수:d': 대신알림 },
+    'PC가 대신 알린 단계는 서버의 것보다 나중일 때만 얹고(마감이 늘었으면 새 마감의 단계다), 세션 기록과 시각이 아닌 준비 끝은 넘기지 않는다');
   const 못냄자리 = path.join(p.contestShare, '자격안됨.json');
-  assert.deepEqual(본(못냄자리).items.map((x) => [x.title, x.quote || null, x.manual === true]), [['학생 공모전', '대학생만 낼 수 있습니다', false], ['직접 뺀 공모전', null, true], ['피시에서 뺀 공모전', null, true]]);
+  assert.deepEqual(본(못냄자리).items.map((x) => [x.title, x.quote || null, x.manual === true]), [['학생 공모전', '대학생만 낼 수 있습니다', false], ['제3회 되살린 공모전 본선', '학생만', false], ['피시에서 뺀 공모전', null, true]],
+    'PC가 보낸 수동 판정이 있으면 서버에 남아 있던 옛 수동 줄은 쓰지 않는다');
   assert.equal(require('../tools/lib/contest-eligibility.cjs').판정읽기(p.contest).items.피시에서뺀공모전.by, '수동', '사람이 PC에서 뺀 공고는 서버의 알림도 따른다');
   assert.doesNotMatch(fs.readFileSync(못냄자리, 'utf8'), /사는 곳/, '신청자 조건이 드러나는 까닭 글은 싣지 않는다');
   if (process.platform !== 'win32') for (const f of [넘긴자리, 못냄자리]) assert.equal(fs.statSync(f).mode & 0o777, 0o640);
@@ -900,8 +902,10 @@ test('받기: 자격판정은 by 수동을 늘 지키고 그 밖은 checkedAt이
     b: { status: '안 됨', by: '카본', checkedAt: '2026-12-04T00:00:00Z' },
     c: { status: '안 됨', by: '카본', checkedAt: '2026-12-02T00:00:00Z' },
     e: { status: '확인 필요', by: '카본', checkedAt: '2026-12-04T00:00:00Z' },
+    f: { status: '안 됨', by: '수동', checkedAt: '2026-12-04T00:00:00Z' },
   } };
   const r = 받기.자격합치기(로컬, 서버);
+  assert.equal(r.값.items.f, undefined, 'PC에서 거둔 수동 판정이 서버에서 되돌아오지 않는다');
   assert.equal(r.값.items.a.by, '수동');
   assert.equal(r.값.items.a.status, '안 됨');
   assert.equal(r.값.items.b.status, '안 됨');
@@ -3760,7 +3764,7 @@ test('받기: 서버의 알린 기록을 두고, 신청 장부가 바뀌었을 �
   const 지원사업 = path.join(d, '지원사업');
   const 장부쓰기 = (items) => write(path.join(지원사업, '신청현황.json'), JSON.stringify({ items }));
   장부쓰기([{ id: 'a', name: '가 공모' }]);
-  write(path.join(지원사업, '멈춤감시.json'), JSON.stringify({ sessions: { '접수:a': { 준비끝: '2026-12-25T01:00:00.000Z', 이름: '가 공모' }, '접수:b': { 알린단계: '24시간', 알린때: '2026-12-25T02:00:00.000Z', 알린점검: ['동의서 누락'] },
+  write(path.join(지원사업, '멈춤감시.json'), JSON.stringify({ sessions: { '접수:a': { 준비끝: '2026-12-25T01:00:00.000Z', 이름: '가 공모' }, '접수:b': { 알린단계: '24시간', 알린단계마감: '2026-12-26T01:00:00.000Z', 알린때: '2026-12-25T02:00:00.000Z', 알린점검: ['동의서 누락'] },
     '접수:c': { 세션글단계: '24시간' }, '급한공고:x': { 알린단계: '3일' } } }));
   const 뺀것 = { title: '직접 뺀 공모', status: '안 됨', by: '수동' };
   write(path.join(지원사업, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items: { 직접뺀공모: 뺀것, 자동: { title: '자동', status: '안 됨', by: '카본' } } }));
@@ -3780,7 +3784,7 @@ test('받기: 서버의 알린 기록을 두고, 신청 장부가 바뀌었을 �
   const r = await 돌림();
   assert.deepEqual([r.코드, r.요약.신청장부], [0, '올려 둠'], r.알림.join(' '));
   assert.deepEqual(올림, [{ schema: 'synk-contest-ledger/v1', ledger: { items: [{ id: 'a', name: '가 공모' }] },
-    접수: { a: { 준비끝: '2026-12-25T01:00:00.000Z' }, b: { 알린단계: '24시간', 알린때: '2026-12-25T02:00:00.000Z' } }, 수동: { 직접뺀공모: 뺀것 } }]);
+    접수: { a: { 준비끝: '2026-12-25T01:00:00.000Z' }, b: { 알린단계: '24시간', 알린단계마감: '2026-12-26T01:00:00.000Z', 알린때: '2026-12-25T02:00:00.000Z' } }, 수동: { 직접뺀공모: 뺀것 } }]);
   assert.equal(JSON.parse(fs.readFileSync(path.join(지원사업, '멈춤감시_서버.json'), 'utf8')).sessions['급한공고:x'].알린단계, '1일');
   assert.equal((await 돌림()).요약.신청장부, undefined, '서버가 같은 장부를 쓰면 다시 올리지 않는다');
   장부쓰기([{ id: 'a', name: '가 공모' }, { id: 'b', name: '나 공모' }]);

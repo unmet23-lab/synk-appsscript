@@ -289,6 +289,23 @@ test('급한 공고는 서버만 알리고, 접수 마감은 서버가 멈췄거
   }
 });
 
+test('맡은 공모의 마감이 늘면 새 마감의 24시간 · 6시간 · 2시간 전에 다시 알리고, 서버가 앞 마감에 알린 것을 새 마감을 알린 것으로 치지 않는다', (t) => {
+  const 장부 = (deadline) => ({ items: [{ id: 'g', name: '가 공모', stage: '준비 중', deadline, owner_session: B }] });
+  const 판 = 명령판(t, '공모연장', { '신청현황.json': 장부('2026-12-26T18:00') });
+  const 보냄 = (때) => { const r = 판.돌림(`2026-12-${때}:00+09:00`, '--접수여유알림').r; return [r.보냄, r.세션글.length]; };
+  assert.deepStrictEqual(['25T18:05', '26T12:05', '26T16:05', '26T16:35'].map(보냄), [[1, 1], [1, 1], [1, 1], [0, 0]]);
+  판.쓰기('신청현황.json', 장부('2026-12-30T18:00'));
+  assert.deepStrictEqual(['29T18:05', '30T12:05', '30T16:05', '30T16:35'].map(보냄), [[1, 1], [1, 1], [1, 1], [0, 0]]);
+  // 서버가 맡은 동안: 앞 마감에만 알린 서버 기록이면 PC가 받치고, 새 마감에 알린 기록이면 기다린다
+  const 서버판 = 명령판(t, '공모연장서버', { '신청현황.json': 장부('2026-12-30T18:00') });
+  fs.utimesSync(path.join(서버판.폴더, '신청현황.json'), new Date('2026-12-27T00:00:00Z'), new Date('2026-12-27T00:00:00Z'));
+  const 볼것수 = (알린단계마감, 알린때) => {
+    서버판.쓰기('멈춤감시_서버.json', 서버의기록('2026-12-30T12:35', { sessions: { '접수:g': { 알린단계: '2시간', 알린단계마감, 알린때 } } }));
+    return 서버판.돌림('2026-12-30T12:40:00+09:00').r.접수여유.length;
+  };
+  assert.deepStrictEqual([볼것수('2026-12-26T09:00:00.000Z', '2026-12-26T07:05:00.000Z'), 볼것수('2026-12-30T09:00:00.000Z', '2026-12-30T03:35:00.000Z')], [1, 0]);
+});
+
 test('접수 여유: 마감 24시간 · 6시간 · 2시간 안쪽에 접수 준비 기록이 없으면 단계마다 한 번씩 낸다', () => {
   const 볼 = 감시.볼것({ items: [
     { id: 'c', name: '세라믹 공모', stage: '준비 중', deadline: '2026-11-23T17:00', owner_session: A },
@@ -361,7 +378,7 @@ test('명령줄 --접수여유알림 · --접수준비끝: 한 통 보내고 맡
   assert.strictEqual(fs.readdirSync(보낸곳).length, 2);
 });
 
-test('신청서와 서약서의 서명은 요강 원본이 일치해야 알리며 마감 연장 때 보낸 단계를 보존한다', t => {
+test('신청서와 서약서의 서명은 요강 원본이 일치해야 알리며 마감이 늘면 새 마감의 단계로 다시 센다', t => {
   const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '공모서류-'));
   const 보낸곳 = path.join(폴더, '통지'), 점검폴더 = path.join(폴더, '접수점검');
   t.after(() => fs.rmSync(폴더, {recursive:true, force:true}));
@@ -406,12 +423,13 @@ test('신청서와 서약서의 서명은 요강 원본이 일치해야 알리�
   기록.items.push({field:'서명',document:'서약서',status:'본인 확인'});
   assert.equal(회차(지금), 1);
   const 상태 = JSON.parse(fs.readFileSync(path.join(폴더,'멈춤감시.json'),'utf8')).sessions['접수:g'];
-  assert.equal(상태.알린단계,'2시간');
+  assert.deepEqual([상태.알린단계,상태.알린단계마감],['24시간','2026-11-25T03:00:00.000Z']);
   assert.deepEqual(상태.알린점검,['신청서 서명 본인 확인','서약서 서명 본인 확인']);
   기록.rulesVersion.mtimeNs = '1';
   assert.equal(회차(지금), 0);
   기록.rulesVersion.mtimeNs = String(판.mtimeNs);
   기록.checkedAt = '2026-11-25T07:00:00+09:00';
+  assert.equal(회차(기록.checkedAt), 1, '늘어난 마감의 6시간 안쪽에 들었다');
   assert.equal(회차(기록.checkedAt), 0);
   const A = {field:'서명',document:'서약서',itemId:'A/p1/sign',status:'누락'};
   const B = {field:'서명',document:'서약서',itemId:'B/p2/sign',status:'확인됨'};

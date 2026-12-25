@@ -153,15 +153,15 @@ function stalledTasks({ home = codexHome(), now = Date.now() } = {}) {
     try { return logs.has(thread) ? ending(logs.get(thread), at) : null; } catch { return null; }
   };
   // 계정이 막히면 앱은 이어 도는 예약의 대화를 열지도 않아 기록에 아무 사건도 남지 않는다(12-25 앱 로그의 15번과 대조). 바로 앞에 돈 다른
-  // 예약이 계정 전체에 걸리는 까닭으로 막혔고 그 사용량이 아직 풀리기 전일 때만 같은 까닭으로 본다.
+  // 예약이 계정 전체에 걸리는 까닭으로 막혔고 그 사용량이 아직 풀리기 전일 때만 같은 까닭으로 본다. 막힌 때는 앞 예약의 것을 그대로 쓴다.
   const blocked = at => {
     const before = runs.find(run => run.at <= at);
     const error = before && read(before)?.error;
-    return error && error.cause !== 'error' && !(error.resetsAt && error.resetsAt < at) ? { ...error, at } : null;
+    return error?.account && !(error.resetsAt && error.resetsAt < at) ? error : null;
   };
   // 사용량, 요금제, 로그인으로 막힌 뒤에 잘 끝난 회차가 하나라도 있으면 그 막힘은 이미 풀린 일이다. 하루 한 번 도는 예약은 어제 막힌 것이 마지막
   // 회차로 남아 있어, 그대로 세면 다시 로그인한 뒤에도 다음 날 아침에 로그인하라고 말한다(12-25 검수).
-  const freed = [...runs, ...beats].sort((a, b) => b.at - a.at).map(read).find(end => end?.ok)?.at ?? 0;
+  const freed = Math.max(0, ...[...runs, ...beats].map(read).filter(end => end?.ok).map(end => end.at));
   const found = [];
   let unread = 0, known = 0;
   for (const run of [...latest.values(), ...beats]) {

@@ -25,6 +25,7 @@ const { 주소, 사이트, 모음사이트, 본문 } = require('./grok-contests.
 
 const 판정파일 = '자격판정.json';
 const 수동파일 = '자격판정_수동.json'; // 자동화 서버에만 있다. PC에서 사람이 넣은 판정을 장부와 함께 받아 둔다(서버자동화/lib/작업.mjs 장부받기)
+const 가린것 = new WeakMap(); // 읽은 판정 → 수동파일에서 얹은 줄에 가려진 자동 판정. 저장할 때 되돌려 놓는다
 const 조건파일 = '신청자조건.json';
 const 다시확인일 = 7;
 const model = 'gemini-4-carbon';
@@ -55,11 +56,20 @@ function 판정읽기(folder) {
     return value;
   };
   const 판정 = 읽기(판정파일);
-  Object.assign(판정.items, 읽기(수동파일).items);
+  if (!fs.existsSync(path.join(folder, 수동파일))) return 판정;
+  // 이 파일이 있으면 사람이 넣은 판정은 여기에 적힌 것이 전부다. 판정파일에 남은 수동 줄은 PC에서 이미 거둔 것일 수 있어 쓰지 않는다(12-25 검수).
+  const 수동 = 읽기(수동파일).items;
+  for (const [k, v] of Object.entries(판정.items)) if (v?.by === '수동') delete 판정.items[k];
+  가린것.set(판정, Object.keys(수동).map(k => [k, 판정.items[k]]));
+  Object.assign(판정.items, 수동);
   return 판정;
 }
 
-function 판정저장(folder, 판정) { atomicJson(path.join(folder, 판정파일), 판정); }
+function 판정저장(folder, 판정) {
+  const items = { ...판정.items };
+  for (const [k, 자동] of 가린것.get(판정) || []) if (자동) items[k] = 자동; else delete items[k];
+  atomicJson(path.join(folder, 판정파일), { ...판정, items });
+}
 
 /** 이 공고의 판정. 열쇠가 같거나, 사람이 넣은 제목 조각이 공고 제목에 들어 있으면 그 판정이다. */
 function 판정찾기(판정, 제목) {

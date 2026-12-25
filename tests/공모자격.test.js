@@ -188,6 +188,25 @@ test('수동 제외는 제목 조각으로 맞고, 지도의 열린 공모에서
   assert.deepStrictEqual(지도.열린영상(통합, { items: [] }, '2026-11-20', new Date('2026-11-20T03:00:00Z'), 자격.판정읽기(서버)).map(o => o.id), ['b']);
 });
 
+test('PC에서 거둔 수동 판정은 서버의 자격 확인이 그사이 돌았어도 서버에 남지 않고, 가려져 있던 자동 판정이 돌아온다', async () => {
+  const 서버 = 폴더(), 제목 = '전국 누구나 AI 영상 공모전', 둘째 = '자동 판정이 없던 공모전';
+  const 뺌 = (title) => ({ title, status: '안 됨', reason: '잘못 봄', by: '수동', checkedAt: '2026-11-20T00:00:00.000Z' });
+  const 둠 = (이름, items) => fs.writeFileSync(path.join(서버, 이름), JSON.stringify({ schema: 'synk-contest-eligibility-v1', items }));
+  // 설치할 때 함께 넣어 판정파일에 남은 옛 수동 줄도 있다
+  둠('자격판정.json', { [자격.열쇠(제목)]: { title: 제목, status: '됨', by: '카본' }, 옛수동줄: 뺌('옛 수동 줄') });
+  둠('자격판정_수동.json', { [자격.열쇠(제목)]: 뺌(제목), [자격.열쇠(둘째)]: 뺌(둘째) });
+  const 본 = (t) => 자격.판정찾기(자격.판정읽기(서버), t)?.status ?? null;
+  assert.deepStrictEqual([제목, 둘째, '옛 수동 줄'].map(본), ['안 됨', '안 됨', null]);
+  await 자격.자격확인(서버, [{ 제목: '새로 찾은 다른 공모전', 주소: 'https://example.kr/n' }], { budgetMs: 600000, spoolDir: path.join(서버, 'spool'),
+    fetchPage: async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' }),
+    carbon: async ({ prompt }) => ({ selectedModel: 'gemini-4-carbon-high', text: JSON.stringify({ cases: [...prompt.matchAll(/"id":"([^"]+)"/g)].map((m) => ({ id: m[1], quote: '응모자격: 전국 누구나', 누구나: true, 지역: [] })) }) }) });
+  const 남은 = JSON.parse(fs.readFileSync(path.join(서버, '자격판정.json'), 'utf8')).items;
+  assert.ok(남은[자격.열쇠('새로 찾은 다른 공모전')], '새 판정은 적힌다');
+  assert.deepStrictEqual(Object.values(남은).filter((v) => v.by === '수동'), [], '얹은 줄은 판정파일에 적지 않는다');
+  둠('자격판정_수동.json', {});
+  assert.deepStrictEqual([제목, 둘째].map(본), ['됨', null]);
+});
+
 test('다른 자격 확인이 돌고 있으면 건너뛰고, 한 시간 넘은 잠금은 덮는다', async () => {
   const dir = 폴더();
   const 잠금 = path.join(dir, '자격판정.lock');

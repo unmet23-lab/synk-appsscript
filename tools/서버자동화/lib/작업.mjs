@@ -634,11 +634,12 @@ export function 못냄목록(판정) {
 function 못냄내보내기(c) {
   const [판정, 수동] = ['자격판정.json', 수동판정파일].map((n) => JSON읽기(path.join(c.p.contest, n), null));
   if (!판정) return;
-  원자JSON(path.join(c.p.contestShare, '자격안됨.json'), { schema: 'synk-contest-ineligible/v1', generatedAt: new Date(c.now()).toISOString(), items: 못냄목록({ items: { ...판정.items, ...수동?.items } }) }, 0o640);
+  const items = { ...(수동 ? Object.fromEntries(Object.entries(판정.items || {}).filter(([, v]) => v?.by !== '수동')) : 판정.items), ...수동?.items };
+  원자JSON(path.join(c.p.contestShare, '자격안됨.json'), { schema: 'synk-contest-ineligible/v1', generatedAt: new Date(c.now()).toISOString(), items: 못냄목록({ items }) }, 0o640);
 }
 
-const 수동판정파일 = '자격판정_수동.json'; // 읽을 때 자격판정.json 위에 얹는다(tools/lib/contest-eligibility.cjs 판정읽기)
-const 접수순위 = (단계) => ['24시간', '6시간', '2시간'].indexOf(단계);
+// PC에서 사람이 넣은 자격 판정. 이 파일이 있으면 자격판정.json에 남은 수동 줄 대신 이것만 쓴다(tools/lib/contest-eligibility.cjs 판정읽기와 같은 규칙).
+const 수동판정파일 = '자격판정_수동.json';
 
 /**
  * PC가 올려 둔 신청 장부(inbox-pc/신청현황.json)를 contest/로 옮긴다 → 지금 쓰는 장부의 지문 | null(받은 것이 없거나 꼴이 틀림).
@@ -664,9 +665,11 @@ function 장부받기(c) {
   let 바뀜 = false;
   for (const [id, 온것] of Object.entries(짐.접수 || {})) {
     const 앞 = 상태.sessions?.[`접수:${id}`] || {};
+    const { 준비끝, 알린단계, 알린단계마감, 알린때 } = 온것 || {};
     const 더할 = {
-      ...(!앞.준비끝 && Number.isFinite(Date.parse(온것?.준비끝)) && { 준비끝: 온것.준비끝 }),
-      ...(접수순위(온것?.알린단계) > 접수순위(앞.알린단계) && { 알린단계: 온것.알린단계, 알린때: 온것.알린때 }),
+      ...(!앞.준비끝 && Number.isFinite(Date.parse(준비끝)) && { 준비끝 }),
+      // 나중에 알린 쪽을 남긴다. 같은 마감이면 그쪽이 더 급한 단계고, 마감이 늘었으면 새 마감의 단계다.
+      ...(알린단계 && Date.parse(알린때) > (Date.parse(앞.알린때) || 0) && { 알린단계, 알린단계마감, 알린때 }),
     };
     if (Object.keys(더할).length) { (상태.sessions ||= {})[`접수:${id}`] = { ...앞, ...더할 }; 바뀜 = true; }
   }
