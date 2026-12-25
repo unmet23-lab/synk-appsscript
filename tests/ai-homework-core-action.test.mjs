@@ -41,7 +41,7 @@ test('행동 하나는 판, 쪽, 행동 세 칸만 담아 보내고, 세지 않�
     ['모르는 행동', 'ai_homework_other', {}, {}, 'skip'],
     ['방문 집계를 허락하지 않음', 'ai_homework_day7', { counting: () => false }, {}, 'skip'],
     ['다른 쪽', 'ai_homework_day7', { pageOf: () => '/shift/' }, {}, 'skip'],
-    ['미리 그리기', 'ai_homework_day7', {}, { doc: { prerendering: true } }, 'skip'],
+    ['미리 그리기', 'ai_homework_day7', {}, { doc: { prerendering: true } }, 'prerender'],
     ['자산을 못 부름', 'ai_homework_day7', {}, { load: async () => { throw new Error('offline'); } }, 'retry'],
     ['보내기 실패', 'ai_homework_day7', {}, { fetch: async () => { throw new Error('offline'); } }, 'retry'],
   ]) {
@@ -81,6 +81,24 @@ test('브라우저당 한 번: 같은 이름은 다시 나가지 않고, 썼는�
   assert.deepEqual(JSON.parse(store.getItem(SENT_KEY)).sort(), ['ai_homework_applied', 'ai_homework_calendar', 'ai_homework_day7', 'ai_homework_saved_under30']);
 });
 
+test('알림 탭 둘이 한꺼번에 열려도 한 번만 보낸다', async () => {
+  // 한 탭이 표시를 적는 바로 그때 다른 탭이 끼어든다. 탭 사이 잠금은 한 번에 하나씩 들인다
+  let line = Promise.resolve();
+  const locks = { request: (name, fn) => (line = line.then(fn)) };
+  const store = memory();
+  const sent = [];
+  const send = async (a) => { sent.push(a); return 'sent'; };
+  const [a, b] = [makeOnce({ send, store, locks }), makeOnce({ send, store, locks })];
+  const write = store.setItem;
+  store.setItem = (k, v) => { store.setItem = write; b('ai_homework_day7'); write.call(store, k, v); };
+  a('ai_homework_day7');
+  await tick(); await tick();
+  assert.deepEqual(sent, ['ai_homework_day7']);
+  // 잠금이 없는 브라우저에서도 보낸다
+  makeOnce({ send, store: memory(), locks: null })('ai_homework_day7');
+  assert.equal(sent.length, 2);
+});
+
 test('저장이 막혔거나 보내다 던져도 화면 쪽으로 던지지 않는다', async () => {
   const shut = { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); }, removeItem() { throw new Error('x'); } };
   const sent = [];
@@ -92,6 +110,27 @@ test('저장이 막혔거나 보내다 던져도 화면 쪽으로 던지지 않�
   assert.equal(makeOnce({ store: shut }).later(), false);
   await tick();
   assert.deepEqual(sent, ['ai_homework_day7']);
+});
+
+test('브라우저가 미리 그렸다 버린 쪽은 세지 않고, 손님이 정말 열었을 때 한 번 보낸다', async () => {
+  const store = memory();
+  const { opts, seen } = deps();
+  const open = async (prerendering) => {
+    const doc = { prerendering };
+    const once = makeOnce({ send: (a) => tryHomeworkAction(a, { ...opts, doc }), store });
+    once('ai_homework_day7');
+    await tick(); await tick();
+    return { doc, once };
+  };
+  const page = await open(true);
+  assert.equal(seen.sent.length, 0);
+  assert.equal(store.getItem(SENT_KEY), null);
+  // 미리 그려 둔 그 쪽을 그대로 연다
+  page.doc.prerendering = false;
+  assert.equal(page.once('ai_homework_day7'), true);
+  await tick(); await tick();
+  await open(false);
+  assert.equal(seen.sent.length, 1);
 });
 
 test('끊겨서 못 보낸 행동은 적어 두었다가 다음에 열 때 한 번 더 보낸다', async () => {
