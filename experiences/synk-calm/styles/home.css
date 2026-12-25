@@ -56,7 +56,7 @@ a.mark { height: 48px; padding-right: 10px; }
 .way.strings { inset: var(--hem) 0 96px; }
 .way.strings > span { top: 20px; }
 /* 낮은 화면에서는 고양이의 문이 가야금의 이름 옆까지 올라온다. 이름과 화살표가 놓인 자리는 비켜 간다 */
-.way.noya { --by: max(0px, calc(100% + var(--hem) + var(--name-b) - 100svh)); inset: auto 0 0; height: calc(94px + var(--safe-b) + 69vw); clip-path: polygon(var(--name-r) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - var(--foot)), 38% calc(100% - var(--foot)), 38% var(--by), var(--name-r) var(--by)); }
+.way.noya { --by: max(0px, calc(100% + var(--hem) + var(--name-b) - 100svh)); inset: auto 0 0; height: calc(94px + var(--safe-b) + 72vw); clip-path: polygon(var(--name-r) 0, 100% 0, 100% 100%, 0 100%, 0 calc(100% - var(--foot)), 38% calc(100% - var(--foot)), 38% var(--by), var(--name-r) var(--by)); }
 .way.noya > span { bottom: calc(24px + var(--safe-b)); }
 
 @media (max-aspect-ratio: 4/5) { .home :is(.bar, h1, .way.curtain) { color: #0b0c0e; } }
@@ -70,12 +70,12 @@ a.mark { height: 48px; padding-right: 10px; }
   .way.strings > span { top: 14px; }
   .wood { top: calc(var(--hem) + 82px - 75.1vw); }
   .cat, .shade { bottom: calc(76px + var(--safe-b) - 24.8vw); }
-  .way.noya { height: calc(76px + var(--safe-b) + 56vw); }
+  .way.noya { height: calc(76px + var(--safe-b) + 59vw); }
   .way.noya > span { bottom: calc(16px + var(--safe-b)); }
   .fade { background: linear-gradient(#000 calc(var(--hem) - 12px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 10px), transparent calc(var(--hem) + 50px)), radial-gradient(90% 66px at 20% calc(var(--hem) + 58px), rgba(0, 0, 0, 0.72) 34%, transparent), linear-gradient(transparent calc(100% - 210px), #000 calc(100% - 84px)); }
 }
 @media (max-aspect-ratio: 4/5) and (min-width: 700px) {
-  .home { --foot: calc(172px + var(--safe-b)); --cat: 52vw; --name-r: 284px; --name-b: 130px; }
+  .home { --foot: calc(172px + var(--safe-b)); --cat: 49vw; --name-r: 284px; --name-b: 130px; }
   .bar { left: 48px; right: 48px; top: calc(24px + var(--safe-t)); }
   .mark { font-size: 18px; }
   .mark img { height: 15px; }
@@ -86,7 +86,7 @@ a.mark { height: 48px; padding-right: 10px; }
   .way.curtain > span { bottom: 74px; }
   .way.strings > span { top: 28px; }
   .wood { left: 0; width: 100vw; top: calc(var(--hem) + 172px - 67.1vw); }
-  .cat, .shade { bottom: calc(150px + var(--safe-b) - 24.8vw); }
+  .cat, .shade { bottom: calc(150px + var(--safe-b) - 23.4vw); }
   .way.noya { height: calc(150px + var(--safe-b) + 56vw); }
   .way.noya > span { bottom: calc(36px + var(--safe-b)); }
   .fade { background: linear-gradient(#000 calc(var(--hem) - 20px), rgba(0, 0, 0, 0.34) calc(var(--hem) + 16px), transparent calc(var(--hem) + 90px)), radial-gradient(58% 124px at 16% calc(var(--hem) + 112px), rgba(0, 0, 0, 0.7) 34%, transparent), linear-gradient(transparent calc(100% - 460px), #000 calc(100% - 150px)); }

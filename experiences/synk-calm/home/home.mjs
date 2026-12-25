@@ -144,27 +144,39 @@ export function mountHome(app) {
     root.append(box);
     root.classList.add('is-covering');
     const ms = still ? 1 : grow ? GROW_MS : 420;
+    let along = [];
+    const settle = () => { along.forEach((move) => move.cancel()); along = []; };
     if (grow && id === 'curtain') {
       const { right, bottom } = node.querySelector('.way.curtain').getBoundingClientRect();
       fall(pic, tall.matches ? bottom : right, tall.matches, ms);
     } else if (grow) {
       const [w, h] = [window.innerWidth, window.innerHeight];
-      const a = node.querySelector(`.${way.clip}`).getBoundingClientRect();
+      const clip = node.querySelector(`.${way.clip}`);
+      const a = clip.getBoundingClientRect();
       const s = Math.max(0.2, a.width / w);
       const y = tall.matches ? a.top + (a.height - h * s) / 2 : a.bottom - h * s;
-      pic.animate([{ transform: `translate(${a.left}px,${y}px) scale(${s})` }, { transform: 'none' }], { duration: ms, easing: EASE, fill: 'both' });
+      const pace = { duration: ms, easing: EASE, fill: 'both' };
+      pic.animate([{ transform: `translate(${a.left}px,${y}px) scale(${s})` }, { transform: 'none' }], pace);
+      // 밑에 깔린 첫 화면의 그림도 같은 걸음으로 자란다. 제자리에 두면 떠오르는 동안 둘로 겹쳐 보인다
+      along = [clip, ...(way.clip === 'cat' ? node.querySelectorAll('.shade') : [])].map((el) => {
+        const b = el.getBoundingClientRect();
+        const to = `translate(${(b.left - a.left) / s - b.left}px,${(b.top - y) / s - b.top}px) scale(${1 / s})`;
+        return el.animate([{ transform: 'none', transformOrigin: '0 0' }, { transform: to, transformOrigin: '0 0' }], pace);
+      });
     }
     (was ? pane : box).animate([{ opacity: 0 }, { opacity: 1 }], { duration: still ? 1 : 420, easing: 'ease-in-out' });
     const mine = {
       node: box,
       covered: new Promise((done) => {
         setTimeout(() => {
+          settle();
           if (cover === mine) root.classList.remove('is-covering');
           if (app.view !== 'home') play(false);
           done();
         }, ms + 60);
       }),
       reveal() {
+        settle();
         if (cover === mine) { cover = null; root.classList.remove('is-covering'); }
         box.classList.add('is-gone');
         setTimeout(() => box.remove(), still ? 30 : 760);

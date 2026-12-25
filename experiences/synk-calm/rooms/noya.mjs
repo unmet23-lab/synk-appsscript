@@ -9,7 +9,7 @@ const ART = new URL('../assets/noya/', import.meta.url).href;
 // 네 장면은 어둠 속에 드는 네 가지 빛이다. chord는 고르릉 아래에 깔리는 화음
 const LIGHT = {
   reset: { light: 1.06, grade: [0.8, 1, 1.24], tint: [0.72, 0.92, 1.3], chord: [110, 164.81, 220, 329.63, 493.88] },
-  focus: { light: 1.75, grade: [1.1, 1.03, 0.93], tint: [1.05, 1, 0.95], chord: [98, 146.83, 196, 293.66, 440] },
+  focus: { light: 1.45, grade: [1, 1, 1], tint: [1, 1, 1], chord: [98, 146.83, 196, 293.66, 440] },
   recover: { light: 1.2, grade: [1.24, 0.95, 0.92], tint: [1.2, 0.9, 0.9], chord: [87.31, 130.81, 220, 261.63, 392] },
   sleep: { light: 0.66, grade: [0.92, 0.98, 1.1], tint: [0.8, 0.92, 1.2], chord: [73.42, 110, 174.61, 220, 329.63] },
 };
@@ -48,7 +48,7 @@ function make(host) {
     const play = step === 'learn' || step === 'lead';
     if (phone) {
       const short = h < 740;
-      const [head, foot] = step === 'pick' ? (short ? [122, 156] : [186, 184]) : step === 'end' ? (short ? [214, 166] : [284, 190]) : (short ? [70, 40] : [150, 78]);
+      const [head, foot] = step === 'pick' ? (short ? [122, 156] : [186, 184]) : step === 'end' ? (short ? [222, 166] : [294, 190]) : (short ? [70, 40] : [150, 78]);
       const s = Math.min(w / wide * (play ? 1.1 : 1), (h - head - foot - sb) / tall);
       return [Math.max(w - wide * s, 24 - plate.left * s), h - foot - sb - plate.floor * s, s];
     }
@@ -311,7 +311,7 @@ function make(host) {
         earL: clamp(ears.L.a, -0.3, 0.3) * 0.46, earR: clamp(ears.R.a, -0.3, 0.3) * 0.46,
         light: tone.light * smooth(S.rise) * (S.step === 'end' ? 0.82 : 1), grade: tone.grade, tint: tone.tint,
         press: [[...hand.p, plate.finger * 3.3, clamp(dent.a, -0.3, 1.25) * 0.95], [palm.x, palm.y, plate.finger * 5, palm.on * 0.34]],
-        lamp: [[hand.p[0], hand.p[1] - 10, 120, 1.5 * Math.max(0, touch)], [palm.x, palm.y - 14, 170, palm.on * (0.75 + 0.75 * S.breath)]],
+        lamp: [[hand.p[0], hand.p[1] - 10, 120, 1.5 * Math.max(0, touch)], [palm.x, palm.y - 14, 200, palm.on * (0.66 + 0.66 * S.breath)]],
       });
       engine.settle(dt, mix(S.step === 'pick' ? 6 : S.step === 'lead' ? 11 : 24, 5.6, mine)); // 쓸린 결이 되살아나는 빠르기(초)
       const { voice } = host;
