@@ -81,6 +81,8 @@ const costly=text=>COSTS.test(text)&&!even(text);
 // 값과 무관한 요일 이야기(「일요일 휴무」, 「주말 예약 가능」)와, 값을 사람에게 물으라는 말(「주말은 전화 주세요」)
 const CALM=/휴무|쉬[는어]|쉽|쉼|영업|운영|오픈|진행|열[어고]|엽니다|가능|불가|합니다|해요|됩니다|돼요|되어요|안 ?(?:함|합|해|돼|됨)|받[아는습]|예약|마감|동일|같|없|만$/,ASKS=/전화|연락|상담|안내|문자|톡|디엠|dm|채널/i;
 const moves=text=>costly(text)||ASKS.test(text)&&!CALM.test(text)&&!/\d\s*시|\d:\d\d/.test(text);
+// 이름 뒤 괄호에 적은 이야기(「가족사진(주말은 전화 주세요)」)의 요일은 그 값이 붙는 날이 아니다. 「(주말만)」과 「(평일 가능)」은 그 값이 붙는 날이다
+const tale=note=>{const on=daysIn(note);return !!on&&!/\d|만(?![가-힣])/.test(note)&&(ASKS.test(note)||/문의|협의|변동|상이|다르|다릅|다름/.test(note)||/가능/.test(note)&&/^[06h]+$/.test(on));};
 // 출장비나 영업시간처럼 상품의 값이 아닌 이야기. 「야간/주말 할증」은 주말 이야기이기도 하다
 const ASIDE=/출장|야간|심야|새벽|당일|급행|긴급|배달|배송|퀵|연장|초과|주차|예약금|보증금|환불|취소|노쇼|위약|(?:영업|운영|상담)\s*시간/,NIGHT='(?:야간|심야|새벽)',ALSO='\\s*(?:[,·/&]|및|과|와|이나|또는)\\s*';
 const both=s=>s.replace(new RegExp(`${NIGHT}${ALSO}(?=주말|공?휴일|[토일]요일)`,'g'),'').replace(new RegExp(`(주말|휴일|[토일]요일)${ALSO}${NIGHT}`,'g'),'$1');
@@ -177,4 +179,4 @@ function shifts(line,date){
   const on=change(line)?.on;
   return !!on&&(!date||on.includes(String(weekday(date)))||isOff(date)&&/[0h]/.test(on)||isOff(shift(date,1))&&on.includes('e'));
 }
-module.exports={same,found,strict,onOf,without,daysIn,dayOnly,NAMELESS,LEVY,FEAST,FEASTS,CALM,SOME,TIMES,both,change,namesIn,narrow,shift,weekday,isOff,restDays,spans,apart,dated,mark,unmark,hide,after,shifts};
+module.exports={same,found,strict,onOf,without,daysIn,dayOnly,NAMELESS,LEVY,FEAST,FEASTS,CALM,SOME,TIMES,tale,both,change,namesIn,narrow,shift,weekday,isOff,restDays,spans,apart,dated,mark,unmark,hide,after,shifts};
