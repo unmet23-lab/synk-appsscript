@@ -197,8 +197,9 @@ const becomes = (ok, ms = 12000 * slowly) => until(async () => { const s = await
 const rest = () => becomes((s) => !s.on, 20000 * slowly);
 const pick = (s, ...k) => Object.fromEntries(k.map((x) => [x, s?.[x]]));
 const looks = async (name, what) => {
-  await shot(name); let v = 0; try { v = grain(name); } catch (e) { log('그림을 못 읽음', name, String(e).slice(0, 120)); return; }
+  await shot(name); const st = await see(); log('  상태', pick(st, 'gpu', 'plain', 'why', 'lost', 'grade', 'on', 'paints', 'busy', 'slow', 'minute', 'night'), '일기', await page.js('return (window.__diary||[]).slice(-6);')); let v = 0; try { v = grain(name); } catch (e) { log('그림을 못 읽음', name, String(e).slice(0, 120)); return; }
   if (!shows3d && (await see()).gpu) return void log(`${what}: 이 가상 기기는 3D 판을 화면에 못 올려 눈으로 볼 수 없음`, { 결: v });
+  if (v <= 1.2) { for (let i = 0; i < 6; i += 1) { await sleep(1500); await shot(`${name}-뒤${i}`); let g = 0; try { g = grain(`${name}-뒤${i}`); } catch {} log('  비어 보인 뒤', (i + 1) * 1.5, '초', { 결: g }, pick(await see(), 'gpu', 'plain', 'on', 'paints'), await page.js('return (window.__diary||[]).slice(-3);')); if (g > 1.2) break; } await page.js('window.__s=null;window.__still().then(v=>{window.__s=v;},e=>{window.__s=String(e);});return 1;'); await sleep(4000); log('  앱이 그린 그림의 결', await page.js('return window.__s;')); }
   check(v > 1.2, `${what}: 모형이 화면에 실제로 보인다`, { 결: v });
 };
 const layout = async (what) => { const r = await page.js('return window.__layout();'); check(!r.흠.length && r.넘침 <= 0, `${what}: 밖으로 나가거나 덮이거나 잘린 것이 없다`, r); };

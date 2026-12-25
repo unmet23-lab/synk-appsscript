@@ -4,6 +4,13 @@ const V = document.querySelector('#table canvas'), t0 = performance.now(), box =
 let paints = 0, slow = 0, busy = 0, opened = 0;
 const paint = city.paint;
 city.paint = function (...a) { const t = performance.now(), r = paint.apply(this, a), d = performance.now() - t; paints += 1; busy += d; slow = Math.max(slow, d); return r; };
+/* 그래픽을 잃은 때, 흐린 날 모형으로 바뀐 때, 그 그림이 다 온 때를 적는다 */
+const diary = window.__diary = []; let was = '';
+const note = t => diary.push(`${Math.round(performance.now())} ${t}`);
+for (const t of ['webglcontextlost', 'webglcontextrestored']) document.addEventListener(t, () => note(t + ' ' + city.why), true);
+setInterval(() => { const p = city.plain?.pics, now = `${city.gpu ? '해' : ''}${city.plain ? '흐림' : ''} 등급${city.grade} ${city.why || ''} ${p ? Object.entries(p).map(([k, v]) => k + (v.pic ? 'O' : 'X')).join(',') : ''}`; if (now !== was) note(was = now); }, 100);
+/* 해를 비춘 판에 그림이 있는지 앱의 still로 직접 읽는다. 화면에 올리지 못한 것과 그리지 못한 것을 가린다 */
+window.__still = async () => { const { canvas } = await city.still({ w: 160, h: 160, pts: [[city.at[0], city.at[1], 0]], max: 8 }); const d = canvas.getContext('2d').getImageData(0, 0, 160, 160).data; let n = 0; for (let i = 0; i < d.length - 8; i += 4) n += Math.abs(d[i] - d[i + 4]); return +(n / 25600).toFixed(2); };
 const wait = setInterval(() => { if (S.open && (city.all || city.plain)) { opened = Math.round(performance.now()); clearInterval(wait); } }, 50);
 const seen = e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return r.width > 2 && r.height > 2 && c.visibility !== 'hidden' && +c.opacity > .3 && !e.closest('[hidden]') && r.right > 0 && r.left < innerWidth && r.top < innerHeight && r.bottom > 0; };
 window.__see = () => {
