@@ -31,8 +31,8 @@ export function copy(s) {
   if (s.state === 'downloading') return { say: '새 판을 받고 있습니다.', then: '' };
   if (s.state === 'installing') return s.platform === 'darwin' ? { say: '설치 파일을 열고 있습니다.', then: '' } : { say: '새 판으로 바꾸고 있습니다.', then: '끝나면 저절로 열립니다.' };
   if (s.state === 'ready') return code === 'UPDATE_MANUAL_INSTALL'
-    ? { say: '설치 파일을 열었습니다.', then: 'SYNK를 끈 뒤 앱을 Applications 폴더로 옮겨 바꿔 주세요.' }
-    : { say: '새 판을 받았습니다.', then: '설치 파일을 연 뒤 SYNK를 끄고, 앱을 Applications 폴더로 옮겨 바꿔 주세요.' };
+    ? { say: '설치 파일을 열었습니다.', then: '솔리오를 끈 뒤 앱을 Applications 폴더로 옮겨 바꿔 주세요.' }
+    : { say: '새 판을 받았습니다.', then: '설치 파일을 연 뒤 솔리오를 끄고, 앱을 Applications 폴더로 옮겨 바꿔 주세요.' };
   if (code === 'UPDATE_STORAGE_FAILED') return { say: 'PC 저장 공간이 모자라 새 판을 받지 못했습니다.', then: later };
   if (code === 'UPDATE_BUILD_MISMATCH' || code === 'UPDATE_DOWNGRADE_REJECTED') return { say: '이 앱은 저절로 새 판으로 바뀌지 않습니다.', then: 'synk.im에서 설치 파일을 새로 받아 주세요.', stay: true };
   if (/^UPDATE_(INTEGRITY_FAILED|INVALID_ARTIFACT|INVALID_CACHE)$/.test(code)) return { say: '받은 새 판이 온전하지 않아 쓰지 않았습니다.', then: later };

@@ -1,0 +1,209 @@
+{
+ "판본": 2,
+ "판해시": "a96abe08453f9c01",
+ "때": "2026-12-25T17:12:10+09:00",
+ "편": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님",
+ "컷표": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\컷표.json",
+ "꾸러미": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.3-astra",
+  "모델들": [
+   "gpt-6.3-astra"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "C1": {
+   "컷들": [
+    "C1"
+   ],
+   "지문": "10c91536b3eee0c5",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지5",
+    "지20"
+   ],
+   "고칠것": [
+    {
+     "무엇": "앞발이 유리에 닿는 3.3초가 사용 구간 끝과 같다. 모델이 늦게 움직이면 솟아오르는 도중에 잘린다. 귀와 시선의 박자를 합치고 일어서는 동작을 앞당긴다.",
+     "고칠문장": "ACTION: At about 0.4 s both ears prick forward and the cat looks toward the bare middle of the window ledge, with only its ears, forehead and eyes above the wood. At about 1.35 s it rises on its hind legs in one continuous movement, bringing its head, shoulders and one white front paw up together. By about 2.3 s the pink pads meet the outer side of the pane and remain in contact while the cat breathes softly."
+    },
+    {
+     "무엇": "C1 끝그림에서는 앞발 끝이 눈보다 높고 고양이가 화면 왼쪽 위를 본다. C2 시작그림에서는 발끝이 코 높이까지 내려와 있고 눈은 아래를 본다. 현재 글의 창턱을 내려다보는 시선도 C1 끝그림과 다르다. C1 끝그림을 C2 첫 자세에 맞춰 다시 뽑는다. 창틀과 전구 위치는 유지한다.",
+     "고칠문장": "ACTION: At contact the tips of the raised toes are level with the pink nose, the paw is to the left of the muzzle in the frame, and the cat looks slightly down toward the bare middle of the window ledge through the last frame."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C1\t0\t시작그림\t0\t정지/C1.png": "3f20cc4b989de05462779928ee9a6454ec3baba3",
+    "C1\t0\t끝그림\t0\t정지/C1_끝.png": "495fa5e944a9b490d75e864eebaa577221b67b07"
+   }
+  },
+  "C2": {
+   "컷들": [
+    "C2"
+   ],
+   "지문": "7b8b8c3af6759780",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지20"
+   ],
+   "고칠것": [
+    {
+     "무엇": "1.4초 앞발 두드리기와 2.1초 허리 숙이기 사이가 0.7초다. 마지막 동작부터 사용 구간 끝까지도 0.5초뿐이다. 2.3초에 허리 숙이기와 고양이의 반응을 시작하고 3.3초까지 사용 여유를 둔다. 컷표 C2 연기·out·카메라 초도 바꾼다",
+     "고칠문장": "ACTION: At about 2.3 s the woman bends toward the glass from behind the cat at the left of the frame, bringing the blurred cream coat and grey scarf lower and closer while her face remains above the top edge."
+    },
+    {
+     "무엇": "C2 시작그림에서 코 높이에 있는 것은 발바닥 전체가 아니라 발끝이다. C3 첫 장에서는 발끝이 눈보다 조금 높고 발바닥 중심이 눈 가까이에 있다. 현재 지시대로 발끝만 눈높이까지 올리면 연결할 때 다시 뛴다. 윤슬의 손도 C3에서 이미 유리에 닿아 있으므로 C2의 좁은 구도 밖에서 짚도록 잇는다.",
+     "고칠문장": "ACTION: In the first frame the tips of the raised toes are level with the pink nose and the pads are below it, pressed flat against the glass. As the cream coat comes closer, the cat turns its muzzle toward the left edge of the frame and looks up at the woman, sliding the same paw up the pane until the centre of the pads is near eye level and the toes are just above the eyes. The woman places her palm against the glass beyond the left edge of this close-up."
+    },
+    {
+     "무엇": "윤슬이 화면 밖에서 유리를 짚는 연결을 넣으면 현재 물리 줄의 고양이 발바닥만 닿는다는 문장과 충돌한다.",
+     "고칠문장": "PHYSICS: The cat and the woman remain outside the solid pane. The cat's pads touch its outer surface within the frame, and the woman's palm meets the same outer surface beyond the left edge."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C2\t0\t시작그림\t0\t정지/C2.png": "068fc814bea437e4068383c8779f19949e17355c"
+   }
+  },
+  "C3": {
+   "컷들": [
+    "C3"
+   ],
+   "지문": "3be3d61a759a388e",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지24"
+   ],
+   "고칠것": [
+    {
+     "무엇": "대사 8음절을 1.3초에 말하는 계산은 초당 약 6.15음절로 맞는다. 다만 2.4초 대사 종료 뒤 고양이 대답과 윤슬의 미소까지 이어지는데 사용 구간은 3.3초에 끝난다. 컷표의 2.6초 끝 모습도 여유가 0.7초뿐이다. 우선 out을 3.6초 이상으로 잡고 실제 받은 대사의 마지막 음절과 고양이 대답을 기준으로 컷 자리를 확정한다. 컷표 C3 연기·out·카메라 초도 바꾼다",
+     "고칠문장": "ACTION: Immediately after the woman's actual last syllable, the cat opens and closes its mouth once for one short meow. At about 2.6 s, as the cat answers, the woman closes her lips, lifts the corners of her mouth and returns her gaze to the bare middle of the window ledge. She keeps the soft closed-mouth smile while breathing naturally."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C3\t0\t시작그림\t0\t정지/C3.png": "202bd5919d98722c4e3d67d39face3a1053b6f1d"
+   }
+  },
+  "C4": {
+   "컷들": [
+    "C4"
+   ],
+   "지문": "f7b6a54cad93b27e",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "2.2초에 천을 누르고 닦기 시작하는데 사용 구간 끝은 2.9초다. 1초의 여유를 확보하고 C5 첫 장처럼 천이 오른쪽 위에 남도록 이동 폭을 제한한다. 컷표 C4 out·카메라 초도 바꾼다",
+     "고칠문장": "ACTION: At about 2.2 s the palm presses the cloth firmly against the glass and begins a short stroke of about half a palm's width toward the left edge of the frame, ending with the cloth in the upper right above the paw prints, ready to continue in the same direction."
+    },
+    {
+     "무엇": "C4는 유리 뒤에 사람과 동물이 전혀 없다고 못 박고 C5는 처음부터 네 사람과 고양이가 기다리고 있다고 한다. 두 컷은 닦는 동작으로 바로 이어진다. C4에서도 김이 바깥 손님을 가리고 있다는 뜻으로 맞춘다.",
+     "고칠문장": "PHYSICS: The dense mist conceals the people and the cat already waiting outside. Only indistinct patches of light and colour are visible through it, with no readable face, body outline or animal features."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C4\t0\t시작그림\t0\t정지/C4.png": "60d27c713cc5a4e283f8c0977bd4f43fbabc313d"
+   }
+  },
+  "C5": {
+   "컷들": [
+    "C5"
+   ],
+   "지문": "7bc20c7b49e72dd6",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지5",
+    "지7",
+    "지10",
+    "지12",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "사용 구간이 2.1~3.0초라 0.4초 왼쪽 닦기와 1.4초 되돌아오기가 대부분 잘린다. 2.4초 팔 퇴장도 사용 끝까지 0.6초밖에 없다. C4의 짧은 왼쪽 닦기에서 이어지도록 0.4~3.4초를 우선 사용하고 실제 팔이 빠진 장에 C5b를 잇는다. 컷표 C5 in·out·소리 초도 바꾼다",
+     "고칠문장": "ACTION: At about 2.4 s the owner's hand, grey cloth and entire navy sleeve finish sliding beyond the right edge together. The woman remains outside with both arms down, breathing softly and looking down at the bare middle of the window ledge, exactly as in the last frame."
+    },
+    {
+     "무엇": "첫 장의 천 왼쪽 가장자리는 화면 중앙 부근이고 오른쪽 가장자리와 창틀 사이에도 김이 남아 있다. 그 자리에서 왼쪽으로만 출발해 천 너비만큼 내려오면 끝그림의 오른쪽 위와 아래까지 넓게 열린 영역을 모두 닦기 어렵다. 천의 접힌 폭과 높이를 구분하고 처음부터 오른쪽 끝까지 닿는 윗자락과 아래로 펼쳐지는 자락을 명시한다. 닦이지 않은 김은 절대 걷히지 않는다는 조건과 끝그림이 함께 성립하는지 확인한다.",
+     "고칠문장": "PHYSICS: As the palm presses down, the loose folds of the grey cloth spread across the upper right part of the pane up to the right upright. Its trailing lower fold opens downward on the return stroke so that the two overlapping wiped bands cover the clear opening shown in the last frame. The narrow strips of mist above and below that opening remain untouched."
+    },
+    {
+     "무엇": "오른쪽 바깥에 있는 사장님이 팔뚝 하나만 보인 채 반대편 창틀까지 닦으라는 조건은 팔이 길어지기 쉽다. 손 자체가 왼쪽 창틀까지 가는 지시를 천 끝이 닿는 동작으로 바꾼다.",
+     "고칠문장": "ACTION: At about 0.4 s the owner continues the leftward stroke from the starting position, reaching across with a naturally bent arm until the outer edge of the unfolded cloth brushes the left upright. At about 1.4 s he lowers his hand by one handspan and wipes back toward the right edge."
+    },
+    {
+     "무엇": "김 너머에서 드러나는 배경 세 사람의 수와 자리는 있지만 차림이 특정되지 않았다. 끝그림의 왼쪽 남자와 고양이 뒤 남자, 오른쪽 할머니가 서로 바뀌거나 새로 들어오지 않게 구별한다.",
+     "고칠문장": "AROUND: Exactly three softly blurred customers in plain winter coats remain behind the young woman and the cat, the man in a dark brown coat at the far left, the man in a dark coat behind the cat and the older woman in a muted brown coat at the far right, matching the last frame. They face the window and never turn back."
+    },
+    {
+     "무엇": "C5 끝그림과 C5b 시작그림의 윤슬은 눈을 뜨고 아래를 본다. 현재 닦인 뒤의 깜빡임은 초가 없어 연결 직전에 눈을 감을 수 있다. 마지막 자세를 눈을 뜬 상태로 고정한다.",
+     "고칠문장": "ACTION: As the cloth uncovers her face, the young woman keeps her eyes open on the bare middle of the window ledge, both arms down, breathing softly through the last frame."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C5\t0\t시작그림\t0\t정지/C5.png": "e13f9ec82c1eca3f4696887fc6d025cffcc17773",
+    "C5\t0\t끝그림\t0\t정지/C5_중간.png": "32c6521f2bbec4f86bbf3903b891c09f81db06a5"
+   }
+  },
+  "C5b": {
+   "컷들": [
+    "C5b"
+   ],
+   "지문": "179ffcceb24163f6",
+   "판정": "고침",
+   "흠": [
+    "지2",
+    "지3",
+    "지5",
+    "지7",
+    "지16"
+   ],
+   "고칠것": [
+    {
+     "무엇": "배경 왼쪽 남자는 1.5초, 고양이 뒤 남자는 2.5초에야 첫 몸짓을 한다. 특히 2.5초는 사용 구간 밖이다. 고양이 귀에도 초가 없다. 첫 1초 안에 각자 다른 작은 움직임을 시작하고 끝그림의 자리와 자세로 돌아오게 한다. 컷표 C5b 둘레 초도 바꾼다",
+     "고칠문장": "AROUND: At about 0.2 s the man at the far left leans slightly forward. At about 0.4 s the cat flicks one ear once. At about 0.6 s the older woman at the far right bobs her pointing index finger once and inclines her head slightly toward the man beside her. At about 0.9 s the man behind the cat dips his chin toward the window ledge. Their small movements settle into the positions shown in the last frame."
+    },
+    {
+     "무엇": "손 들기 0.4초, 손바닥 맞추기 1.2초, 웃음 2.0초가 각각 정확히 0.8초 간격이다. 마지막 웃음은 사용 구간 끝까지 0.2초뿐이라 끝그림의 활짝 웃는 표정이 잘릴 가능성이 높다. 0.3초, 1.2초, 2.1초로 벌리고 out을 3.1초 이상으로 잡는다. 손바닥 접촉음은 실제 접촉 장에 맞춘다. 컷표 C5b 연기·out·소리 초도 바꾼다",
+     "고칠문장": "ACTION: At about 0.3 s she begins lifting her right hand on the left side of the frame. At about 1.2 s the centre of her open palm meets the centre of the faint print, with her palm facing the camera, four fingers pointing up and her thumb on the right side of the palm. She raises her eyes toward the owner just to the right of the camera. By about 2.1 s she smiles broadly with her upper teeth showing and her shoulders lifting slightly, breathing naturally with her palm against the glass and her eyes open through the last frame."
+    },
+    {
+     "무엇": "物理 줄은 첫 장부터 손바닥이 유리에 붙어 있는 것으로 읽힐 수 있다. 시작그림에는 두 팔이 내려가 있고 손자국만 보인다. 손을 대기 전과 후를 구분한다.",
+     "고칠문장": "PHYSICS: The faint hand print remains fixed on the outer surface of the pane while her hand rises from below. Only from the moment of contact at about 1.2 s does her palm rest flat against the outer surface, covering the print without sliding or passing through the glass."
+    },
+    {
+     "무엇": "C5에서 드러난 배경 세 사람의 차림과 방향을 그대로 이어 받아야 한다. 얼굴과 옷이 시작그림과 끝그림 사이에서 바뀌지 않도록 화면 자리별로 구별한다.",
+     "고칠문장": "AROUND: The same three softly blurred customers remain in their original plain winter coats, the man in dark brown at the far left, the man in a dark coat behind the cat and the older woman in muted brown at the far right. They continue facing the window and never turn back."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C5b\t0\t시작그림\t0\t정지/C5_중간.png": "32c6521f2bbec4f86bbf3903b891c09f81db06a5",
+    "C5b\t0\t끝그림\t0\t정지/C5_끝.png": "7fb56217d0b4cac1409c315311d4104cb5f62abe"
+   }
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 6
+ }
+}

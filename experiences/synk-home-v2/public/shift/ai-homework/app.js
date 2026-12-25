@@ -628,7 +628,8 @@ function renderDay7(page, focus, focusSel, runsNote) {
     showNext ? section('dk next-one', null,
       h('h2', {}, sched ? d.next_solio_head : d.next_lecture_head),
       h('p', {}, sched ? d.next_solio_text : d.next_lecture_text),
-      h('div', { class: 'btns' }, h('a', { class: 'btn', href: sched ? '/shift/solio/' : '/ai/#ask' }, sched ? d.next_solio_button : d.next_lecture_button, arrow()))) : null,
+      h('div', { class: 'btns' }, h('a', { class: 'btn', href: sched ? '/shift/solio/' : '/ai/#ask' }, sched ? d.next_solio_button : d.next_lecture_button, arrow()),
+        h('a', { class: 'text-btn', href: '/ai/owners/sheet/?from=homework' }, d.next_sheet_link, arrow()))) : null,
     section('sheet company', COPY.common.company_head, h('p', {}, d.company)),
     footer(page),
   ].filter(Boolean), { focus, title: `${d.title} | ${COPY.meta.title}` });

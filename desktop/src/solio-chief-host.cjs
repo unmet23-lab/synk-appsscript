@@ -243,6 +243,7 @@ function createSolioChiefHost({userData, getAuthState, office, departments = asy
       // 지운 회원의 기억한 답과 기다리던 요청도 놓는다(A1)
       for (const m of [answers, inflight]) for (const k of [...m.keys()]) if (k.split('/')[0] === hash) m.delete(k);
     },
+    unfinishedAt: () => runtime.unfinishedAt(),
     settle: () => runtime.settle(), store, runtime,
     assertCustomerBoundary: (target, opts) => store.assertCustomerBoundary(target, opts), buildWhitelistedEnv: env => store.buildWhitelistedEnv(env)};
 }

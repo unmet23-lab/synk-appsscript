@@ -666,6 +666,30 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
     });
     assert.equal(바뀜.통과, false);
     assert.match(바뀜.까닭, /굽기우선/);
+
+    // 7h) 검수만 굽기 계정의 남은 몫을 빌린다. 일꾼 계정에 조금이라도 남았으면 그쪽이 먼저고, 요금제는 장부의 옛 글이 아니라 실시간 값으로 본다
+    const 검수장부 = 장부객체([
+      { 이름: 'bake3', 메일: 'yuh3@example.com', 요금제: 'plus', 굽기우선: true },
+      { 이름: 'bake2', 메일: 'sub2@example.com', 요금제: 'prolite' },
+      { 이름: 'bake1', 메일: 'pro1@example.com', 요금제: 'pro' },
+    ], { 워커허용계정: ['bake1', 'bake2'], 워커허용메일: ['sub2@example.com', 'pro1@example.com'] });
+    const 막힌표 = { bake3: { email: 'yuh3@example.com', plan: 'pro', weekly: 59 }, bake2: { email: 'sub2@example.com', plan: 'prolite', weekly: 100 }, bake1: { email: 'pro1@example.com', plan: 'plus', weekly: 100 } };
+    const 검수고름 = async (표, 장부 = 검수장부) => (await api.계정고르기({ 장부, 묻기함수: 실시간(표), 검수: true })).선택;
+    assert.equal((await api.계정고르기({ 장부: 검수장부, 묻기함수: 실시간(막힌표) })).선택, null, '일꾼은 굽기 계정을 쓰지 않는다');
+    const 빌린것 = await 검수고름(막힌표);
+    assert.equal(빌린것?.이름, 'bake3');
+    const 직전 = (덧) => api.계정실행직전확인({ 선택: 빌린것, 장부: 검수장부, 묻기함수: 실시간(막힌표), ...덧 });
+    assert.deepEqual(await 직전({ 검수: true }), { 통과: true, 까닭: null });
+    assert.equal((await 직전({})).통과, false, '일꾼의 마지막 확인은 그대로 막는다');
+    assert.equal((await 검수고름({ ...막힌표, bake2: { ...막힌표.bake2, weekly: 97 } }))?.이름, 'bake2', '일꾼 계정에 3%라도 남았으면 그쪽이 먼저다');
+    assert.equal((await 검수고름({ ...막힌표, bake3: { ...막힌표.bake3, weekly: 90 } }))?.이름, 'bake3', '10%까지는 빌린다');
+    for (const [경우, 표, 장부] of [
+      ['굽기 계정도 다 찼다', { ...막힌표, bake3: { ...막힌표.bake3, weekly: 100 } }],
+      ['남은 9%는 그림 몫이다', { ...막힌표, bake3: { ...막힌표.bake3, weekly: 91 } }],
+      ['실시간 요금제가 Pro 계열이 아니다', { ...막힌표, bake3: { ...막힌표.bake3, plan: 'plus' } }],
+      ['장부와 다른 메일로 로그인돼 있다', { ...막힌표, bake3: { ...막힌표.bake3, email: 'other@example.com' } }],
+      ['일꾼에서 뺀다는 표시가 있다', 막힌표, { ...검수장부, 계정: 검수장부.계정.map((a) => (a.이름 === 'bake3' ? { ...a, 워커제외: true } : a)) }],
+    ]) assert.equal(await 검수고름(표, 장부), null, 경우);
   } finally {
     if (prevBake === undefined) delete process.env.CODEX_BAKE_DIR;
     else process.env.CODEX_BAKE_DIR = prevBake;
@@ -711,6 +735,25 @@ test('7) 워커 계정 풀: 40% 하한 없음(잔여 1%라도 사용) · 잔여 
   assert.equal(midNoEmail.status, 3, `장부 메일 누락 차단 종료 3: ${midNoEmail.stderr}`);
   assert.match(midNoEmail.stderr, /장부 메일 누락/);
   assert.equal(fs.existsSync(logFile), false, '장부 메일 누락 시 codex exec 호출 0회');
+});
+
+test('검수눈은 일꾼 계정이 모두 막히면 그림 굽기 계정으로 GPT를 부르고, 모두 막혔으면 계정마다 쓴 몫을 적고 멈춘다', (t) => {
+  const r = 임시저장소(t, { 'a.js': '1\n' });
+  const fakeBin = 가짜codex만들기(r.뿌리), 지시문 = path.join(r.뿌리, '지시문.md');
+  fs.writeFileSync(지시문, '깨 본다');
+  장부쓰기(r.bake, [{ 이름: 'bake3', 메일: 'yuh3@example.com', 요금제: 'plus', 굽기우선: true }, { 이름: 'bake2', 메일: 'sub2@example.com' }], { 워커허용계정: ['bake2'], 워커허용메일: ['sub2@example.com'] });
+  const 부르기 = (굽기몫) => {
+    fs.writeFileSync(path.join(r.뿌리, 'fake-cfg.json'), JSON.stringify({ accounts: { bake3: { email: 'yuh3@example.com', plan: 'pro', weekly: 굽기몫 }, bake2: { email: 'sub2@example.com', plan: 'pro', weekly: 100 } }, actions: [] }));
+    return spawnSync(process.execPath, [path.join(path.dirname(도구), 'lib/검수눈.mjs'), 'gpt', r.repo, 지시문], { env: { ...process.env, CODEX_BIN: fakeBin, CODEX_BAKE_DIR: r.bake }, encoding: 'utf8', windowsHide: true });
+  };
+  const 막힘 = 부르기(100);
+  assert.equal(막힘.status, 3);
+  assert.match(막힘.stderr, /쓸 수 있는 GPT 계정이 없다: bake3 .*\(주간 100%\), bake2 .*\(주간 100%\)/);
+  const 빌림 = 부르기(59);
+  assert.equal(빌림.status, 0, 빌림.stderr);
+  assert.match(빌림.stdout, /GPT 계정: bake3, 주간 59% 씀\. 일꾼 계정이 모두 막혀/);
+  const 부른것 = fs.readFileSync(path.join(r.뿌리, 'fake-log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(부른것.map((x) => [x.acct, x.model]), [['bake3', 'gpt-6.3-astra']]);
 });
 
 test('8) r2 계정 선별: 예비 · 워커허용계정 밖 제3 Pro 계정 · unknown 요금제 · 장부 메일 누락은 선택과 실행 직전 확인 모두에서 제외(GA1 · GA2 · GA8)', async (t) => {

@@ -2838,7 +2838,7 @@
           }
         }
       ],
-      "postRoute": "meta-business-suite",
+      "postRoute": "workspace",
       "postRouteVerified": true,
       "postRoutePolicy": "browser-tos-prohibited",
       "metricsRoute": "server",

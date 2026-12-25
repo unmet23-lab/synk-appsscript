@@ -53,7 +53,10 @@ function modify(ctx,data,v){
     f.base={date:v.date,balance:v.balance};
   }else if(v.op==='clearOld'){
     check(v.approved===true&&f.base&&v.date===f.base.date);
-    data.daily.receipts=(data.daily.receipts||[]).filter(e=>e.date>=v.date);
+    // 기준일과 같은 달에 받은 돈은 지우기 전에 합계만 남긴다. 이번 달 받은 돈(solio-daily-marks.cjs)이 정리한 만큼 줄어 보이지 않는다
+    const all=data.daily.receipts||[],month=v.date.slice(0,7),gone=all.filter(e=>e.date<v.date&&e.date.startsWith(month));
+    f.cleared={month,sum:(f.cleared?.month===month?f.cleared.sum:0)+gone.reduce((n,e)=>n+e.delta,0)};
+    data.daily.receipts=all.filter(e=>e.date>=v.date);
     f.lockedFrom=v.date;
   }else if(v.op==='event'){
     check(f.base&&day(v.date)&&v.date>=f.base.date&&amount(v.amount)&&v.amount>0&&

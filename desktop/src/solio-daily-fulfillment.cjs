@@ -173,6 +173,7 @@ function settle(ctx,data,o,r,v,now){
     check(money(r.paid),'받은 돈을 먼저 적어 주세요.');
     check(money(v.amount)&&v.amount<=net,'건넨 만큼 받기로 한 금액을 지금 주문 금액 안에서 적어 주세요.');
     check(v.refund===Math.max(0,r.paid-v.amount),'더 받은 돈을 돌려드렸는지 확인해 주세요.');
+    if(r.plan)r.plan=flow().closed(o,r);
     post(ctx,data,o,r,{amount:v.refund,date:ctx.today,op:v.op,why},now);
     r.closed={date:ctx.today,amount:v.amount,refund:v.refund,reason:why};
     r.net=v.amount;r.done=ctx.today;r.delivered=true;delete r.nextVisit;
@@ -197,6 +198,14 @@ function excess(ctx,data,o,r,v,amount,now){
   check(v.excess===amount&&v.refundChecked===true,'새 금액보다 '+won(amount)+' 더 받았습니다. 돌려드린 뒤에 확정해 주세요.');
   const ref=reference(data.daily,v.ref);
   post(ctx,data,o,r,{amount,date:ctx.today,op:'excess',ref,why:'바꾼 금액보다 더 받은 돈'},now);
+}
+
+// 이 주문이 매출로 서는 날과 금액. 다 건넨 날에 서고, 그 뒤에 돌려드린 돈은 돌려드린 날에 뺀다. 그래서 나중에 환불해도 이미 지나간 주와 달의 매출은 그대로다.
+// 날로 갈라 매출을 세는 곳(월말 정산, 지난주, 이번 달 목표)은 모두 이것으로 센다
+function sold(o,r){
+  if(!r.delivered)return [];
+  const later=(r.returns||[]).filter(x=>x.afterDelivery);
+  return [{date:r.done,amount:flow().worth(o,r)+total(later,x=>x.amount)},...later.map(x=>({date:x.date,amount:-x.amount}))];
 }
 
 // 조건을 바꾸거나 취소하기 전에, 이미 쓴 돈에서 돌려받지 못하는 만큼을 견주어 본다. 위약금으로 매기지 않는다
@@ -388,11 +397,7 @@ function monthEnd(data,v,items){
         entry(r.cancelDay,'cash',-r.refunded,item);
         entry(r.cancelDay,'sale',r.paid-r.refunded,item);
       }
-    }else if(r.delivered){
-      const later=(r.returns||[]).filter(x=>x.afterDelivery);
-      entry(r.done,'sale',flow().worth(o,r)+total(later,x=>x.amount),item);
-      for(const x of later)entry(x.date,'sale',-x.amount,item);
-    }
+    }else for(const x of sold(o,r))entry(x.date,'sale',x.amount,item);
   }
   for(const c of data.daily.credits||[])if(c.code===code&&c.op!=='creditUse'){
     orderId=c.id;
@@ -425,4 +430,4 @@ function profitability(data,code){
   }
   return {total:count,missing,minutes,profit:minutes?profit:null,hourly:minutes?Math.round(margin*60/minutes):null};
 }
-module.exports={goods,made,portions,gross,remaining,schedule,returnable,part,editPart,verifyVisit,finish,settle,excess,risk,tier,forecast,collect,stock,supplies,monthEnd,profitability,reference};
+module.exports={goods,made,portions,gross,remaining,schedule,returnable,part,editPart,verifyVisit,finish,settle,excess,sold,risk,tier,forecast,collect,stock,supplies,monthEnd,profitability,reference};
