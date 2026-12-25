@@ -292,7 +292,7 @@ function wsTurnIdentity(){
 function wsTurnReset(id=null){
   workspaceTurn.userId=id;workspaceTurn.busy=new Set();workspaceTurn.note='';wsOffice.room='';
   for(const key of ['crm','messenger','clients'])Object.assign(workspaceTurn[key],{status:'idle',data:null,at:0,request:workspaceTurn[key].request+1,loading:false});
-  if(typeof workspaceInbox!=='undefined')Object.assign(workspaceInbox,{sel:'',detail:false,noteFor:'',chatConfirm:'',skipped:[],view:'turn',drafts:{},replies:{},sent:{},firstPick:true});
+  if(typeof workspaceInbox!=='undefined')Object.assign(workspaceInbox,{sel:'',detail:false,noteFor:'',chatConfirm:'',skipped:[],view:'turn',drafts:{},replies:{},replyFrom:{},sent:{},firstPick:true});
   wsO.openedAt=0;wsO.selPos=-1;wsO.sendFor=null;wsOfficeMenuClose();wsO.menuFor='';wsOfficeToastHide();wsO.focus='';wsO.listY=null;
   // 로그인 전에 읽은 주소(옛 받은편지함의 방, 새로 고치기 전 휴대폰에서 보던 일)는 이 맞춤 뒤에 다시 놓는다. 로그아웃이면 버린다
   const pending=wsOffice.pending;wsOffice.pending=null;
@@ -733,7 +733,15 @@ function wsOfficeFillDraft(){
 function wsOfficeSaveReply(field){
   const key=field?.dataset?.key||'';if(!key)return;
   if(!workspaceInbox.replies)workspaceInbox.replies={};
-  if(field.value===field.defaultValue)delete workspaceInbox.replies[key];else workspaceInbox.replies[key]=String(field.value);
+  if(!workspaceInbox.replyFrom)workspaceInbox.replyFrom={};
+  if(field.value===field.defaultValue){delete workspaceInbox.replies[key];delete workspaceInbox.replyFrom[key];}
+  else{workspaceInbox.replyFrom[key]=wsReplyFrom(field);workspaceInbox.replies[key]=String(field.value);}
+}
+// 답장 칸의 글이 시작된 초안(글, 제목, 딸린 것). 고쳐 쓰기 시작할 때의 것을 고친 글과 함께 기억한다. 그사이 새 초안이 와 칸을 다시 그려도
+// 고친 글은 그 초안이 답한 문의에만 답한다(새로 온 문의까지 답변 완료로 넘기지 않는다)
+function wsReplyFrom(field){
+  const key=field?.dataset?.key||'';
+  return typeof workspaceInbox.replies?.[key]==='string'&&workspaceInbox.replyFrom?.[key]||{draft:String(field?.defaultValue||''),subject:field?.dataset?.subject||'',given:field?.dataset?.given||''};
 }
 function wsOfficeSelect(key,{paint=true,open=false,focus=''}={}){
   key=String(key||'');
@@ -975,12 +983,16 @@ function wsDraftName(c){return WS_DRAFT_NAMES[c?.draftSource]||WS_DRAFT_NAMES.ba
 // 그 글이 어디서 왔는지 가운데 흐름에 적는 한 줄. 휴대폰은 기록 줄을 숨기지만, 보내기 전에 꼭 알아야 하는 말(keep)은 그대로 보인다
 function wsDraftNote(c){
   const keep={keep:true};
-  if(c.draftSending)return wsV6Sys('make','승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.',c.draftAt||'',keep);
-  if(c.draftSource==='approval')return c.draftCount>1?wsV6Sys('make',`AI가 이 고객의 문의 ${Number(c.draftCount)}건에 함께 답하는 초안을 써 운영 승인함에 올려 두었습니다.`,c.draftAt||'',keep):wsV6Sys('make','AI가 문의를 읽고 답장 초안을 써 운영 승인함에 올려 두었습니다.',c.draftAt||'');
+  if(c.draftSending)return wsV6Sys('make','승인하신 답장이 곧 나갑니다. 여기서 고쳐 보내면 이 글만 나가고 승인하신 초안은 나가지 않습니다.',c.draftAt||'',keep);
+  if(c.draftSource==='approval')return c.draftRows?.length?wsV6Sys('make',`AI가 이 고객의 문의 ${c.draftRows.length+1}건에 함께 답하는 초안을 써 운영 승인함에 올려 두었습니다.`,c.draftAt||'',keep):wsV6Sys('make','AI가 문의를 읽고 답장 초안을 써 운영 승인함에 올려 두었습니다.',c.draftAt||'');
   if(c.draftSource==='quote')return wsV6Sys('make','견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',c.draftAt||'',keep);
   if(c.draftSource==='saved')return wsV6Sys('make','고쳐 쓴 답장이 저장되어 있습니다.');
   return wsV6Sys('make',`${c.inquiryType?`<b>${escape(c.inquiryType)}</b> 문의로 나누고 `:''}기본 답장을 넣어 두었습니다.`,c.classifiedAt||'');
 }
+// 승인함에 올라온 초안에 딸린 「보내기 전에 확인할 것」. 정해 둔 값과 조건이 다르다는 알림도 여기에 온다. 이미 나가고 있는 답장에는 보이지 않는다
+function wsDraftChecks(c){return c?.draftSource==='approval'&&!c.draftSending&&Array.isArray(c.draftChecks)?c.draftChecks.filter(text=>typeof text==='string'&&text.trim()):[];}
+// 승인함에 올라온 초안에 딸린 것: 확인할 것, 그 카드, 한 통으로 함께 답하는 이 고객의 다른 문의. 답장 칸에 적어 두었다가 보내기 확인 창에 그대로 넘긴다
+function wsReplyGiven(c){return c?.draftSource==='approval'?JSON.stringify({checks:wsDraftChecks(c),card:c.draftCard,together:c.draftRows}):'';}
 // 답장 칸 머리와 보내기 확인 창이 같은 제목을 쓴다(Fable F5). 운영 승인함에 올라온 초안은 그 초안의 제목을, 그 밖에는 확인 창의 기본 제목 함수가 있으면 그것을 쓴다
 function wsCrmSubject(c){if(c?.draftSource==='approval'&&c.draftSubject)return String(c.draftSubject);const label=String(c?.inquiryType||'').trim();return typeof crmInquiryReplySubject==='function'?crmInquiryReplySubject(label):`[SYNK] ${label||'문의'} 답변드립니다`;}
 function wsCrmCanSend(item){
@@ -1060,7 +1072,7 @@ function wsDetailBodyHtml(item,model,{meta=true,props=''}={}){
     // 관리자는 고객 문의에 바로 메일로 보내고(확인 창을 한 번 더 거친다), 그 밖에는 복사해 쓴다
     // 받는 사람과 제목 머리는 메일로 바로 보낼 수 있는 고객 문의에만 두고, 제목은 보내기 확인 창과 같은 글을 쓴다(Fable F5)
     const to=send?`<div class="v6-to"><span class="v6-to-r"><span class="v6-to-k">받는 사람</span><b>${escape(name)}</b>${c.email?`<span class="v6-to-a">${escape(c.email)}</span>`:''}</span><span class="v6-to-r"><span class="v6-to-k">제목</span><span class="v6-to-s">${escape(wsCrmSubject(c))}</span></span>${draft?`<span class="v6-to-ai">${names.short}</span>`:''}</div>`:'';
-    const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?names.title:'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="6000" data-key="${key}" data-draft="${escape(c.draftSource||'')}"${send?` data-subject="${escape(wsCrmSubject(c))}"`:''} placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">${names.short}</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>${names.reset}</span></button></div>`:''}</div>`:'';
+    const reply=send||draft?`<div class="ws-reply">${to}<label class="ws-reply-h" for="ws-reply">${workspaceShellGlyph('reply')}<span>${draft?names.title:'답장'}</span><span class="ws-reply-sub">${send?'고쳐서 바로 보낼 수 있습니다':'고쳐서 복사할 수 있습니다'}</span></label><textarea id="ws-reply" class="ws-ta ws-reply-t" rows="5" maxlength="4000" data-key="${key}" data-draft="${escape(c.draftSource||'')}"${send?` data-subject="${escape(wsCrmSubject(c))}" data-given="${escape(wsReplyGiven(c))}"`:''} placeholder="고객에게 보낼 답장을 적어 주세요.">${escape(draft)}</textarea>${draft?`<div class="v6-draft"><span class="v6-draft-k">${names.short}</span><button type="button" class="v6-draft-reset" data-v6-reset="${key}">${workspaceShellGlyph('undo')}<span>${names.reset}</span></button></div>`:''}</div>`:'';
     const reset=draft?`<button type="button" class="ws-btn ws-btn-text v6-reset" data-v6-reset="${key}">${names.reset}</button>`:'';
     const snooze=c.kind==='reminder'?`<button type="button" class="ws-btn ws-btn-text" data-action="ws-crm-snooze" data-key="${key}"${off}>3일 뒤 알림</button>`:'';
     const copy=draft?`<button type="button" class="ws-btn ws-btn-line" data-action="ws-crm-copy" data-key="${key}" aria-keyshortcuts="R">${workspaceShellGlyph('copy')}답장 복사</button>`:'';
@@ -1203,6 +1215,8 @@ function wsV6Flow(item,model){
       const full=String(c.message||c.summary||'');
       out.push(wsV6Msg({name:name||'고객',sub:c.email||'',at:c.waitingSince,body:full,cls:`is-src${c.email?' has-mail':''}`,more:Boolean(full)}));
       if(c.draftReply||c.draftSource==='quote')out.push(wsDraftNote(c));
+      const checks=wsDraftChecks(c);
+      if(checks.length)out.push(wsV6Sys('approvals',`<b>보내기 전에 확인할 것</b><br>${checks.map(text=>escape(text)).join('<br>')}`,'',{keep:true}));
       const hours=Math.floor(Number(c.waitingHours||0));
       if(hours>0)out.push(wsV6Sys('clock',`${escape(name||'고객')} 님이 ${wsV6Dur(hours)}째 답을 기다리고 있습니다.`,'',{now:true,late}));
     }else{
@@ -1323,7 +1337,10 @@ function wsV6Room(channelId){
 function wsV6DraftState(){
   const field=document.getElementById?.('ws-reply'),dock=field?.closest?.('.ws-dock'),reset=dock?.querySelector?.('[data-v6-reset]');
   if(!field||!dock||!reset)return;
-  const draft=String(field.defaultValue||''),edited=draft&&String(field.value||'').trim()!==draft.trim()?'1':'0',text=wsDraftName({draftSource:field.dataset?.draft})[edited==='1'?'edited':'short'];
+  const draft=String(field.defaultValue||''),edited=draft&&String(field.value||'').trim()!==draft.trim()?'1':'0',from=wsReplyFrom(field);
+  // 고쳐 쓰는 동안 새 초안이 왔으면 그것도 알린다. 제목은 고친 글과 함께 나갈 제목이다
+  const text=wsDraftName({draftSource:field.dataset?.draft})[edited==='1'?'edited':'short']+(from.draft===draft?'':', 새 초안 있음'),head=dock.querySelector?.('.v6-to-s');
+  if(head&&from.subject&&head.textContent!==from.subject)head.textContent=from.subject;
   if(dock.dataset.v6Edit!==edited)dock.dataset.v6Edit=edited;
   for(const node of dock.querySelectorAll('.v6-to-ai,.v6-draft-k'))if(node.textContent!==text)node.textContent=text;
 }
@@ -1956,8 +1973,8 @@ async function wsCrmSend(item){
   if(!wsCrmCanSend(item)||wsO.sending)return;
   const id=wsCrmInquiryId(item.crm),field=typeof document!=='undefined'?document.getElementById?.('ws-reply'):null;
   const own=Boolean(field)&&field.dataset?.key===item.key,body=own?String(field.value||''):String(workspaceInbox.replies?.[item.key]??item.crm.draftReply??'');
-  // 답장 칸에 커서가 있는 동안은 새 초안이 와도 칸을 다시 그리지 않는다. 제목도 새로 받은 자료가 아니라 칸 머리에 보인 것을 쓴다
-  const subject=own&&field.dataset.subject||wsCrmSubject(item.crm);
+  // 답장 칸에 커서가 있는 동안은 새 초안이 와도 칸을 다시 그리지 않고, 고쳐 쓴 글은 새 초안이 온 뒤에도 남는다. 제목과 딸린 것도 새로 받은 자료가 아니라 그 글이 시작된 초안의 것을 쓴다
+  const from=own?wsReplyFrom(field):typeof workspaceInbox.replies?.[item.key]==='string'&&workspaceInbox.replyFrom?.[item.key]||{subject:'',given:wsReplyGiven(item.crm)},subject=from.subject||wsCrmSubject(item.crm);
   if(!body.trim()){notify('보낼 답장을 먼저 적어 주세요.');field?.focus?.();return;}
   wsO.sending=item.key;
   let row=null;
@@ -1970,13 +1987,14 @@ async function wsCrmSend(item){
   if(row.source==='solio-app'||!String(row.email||'').trim()){notify('이 문의에는 받는 메일 주소가 없습니다. 고객 기록에서 확인해 주세요.');return;}
   if(typeof crmOpenInquirySendModal!=='function')return;
   wsO.sendFor={key:item.key,id:String(row.id||id)};
-  crmOpenInquirySendModal(row.id||id,{row,body,subject});
+  crmOpenInquirySendModal(row.id||id,{...JSON.parse(from.given||'{}'),row,body,subject});
 }
 // 사무실에서 연 확인 창으로 메일이 나가면(crm-hub.js 보내기 성공) 그 일의 고쳐 쓴 답장과 메모를 지우고, 목록에서 빠진 뒤 자세히에 「메일을 보냈습니다」를 보인다(Fable F4)
 function wsOfficeReplySent(id){
   const sent=wsO.sendFor;if(!sent||sent.id!==String(id))return false;
   wsO.sendFor=null;
   if(workspaceInbox.replies)delete workspaceInbox.replies[sent.key];
+  if(workspaceInbox.replyFrom)delete workspaceInbox.replyFrom[sent.key];
   if(workspaceInbox.drafts)delete workspaceInbox.drafts[sent.key];
   if(!workspaceInbox.sent)workspaceInbox.sent={};
   workspaceInbox.sent[sent.key]=true;

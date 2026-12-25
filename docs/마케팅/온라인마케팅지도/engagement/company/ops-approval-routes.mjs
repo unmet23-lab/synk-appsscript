@@ -23,8 +23,9 @@ const fileSha256=path=>new Promise((done,fail)=>{const hash=createHash('sha256')
 // 결정과 되돌리기는 작은 본문이다(다시 요청 사유 600자까지). 판 올리기는 900KB까지다.
 const SMALL_BODY={maxBytes:8000,maxChars:4000};
 const SYNC_BODY={maxBytes:OPS_APPROVAL_LIMITS.bytes,maxChars:OPS_APPROVAL_LIMITS.bytes};
-// 「모두 승인」(50건)과 첫 연락 메일 한 통(본문 4,000자)은 작은 본문보다 크다.
+// 「모두 승인」(50건), 첫 연락 메일 한 통, 견적 카드에서 고친 답장 글(4,000자)은 작은 본문보다 크다.
 const BATCH_BODY={maxBytes:64000,maxChars:32000};
+const LETTERS=['decideBatch','sendOutreach','quotePreview'];
 
 export function createOpsApprovalRoutes({service,body,send,session,origin,isStopped=()=>false,storeDirectory=null,
   receiveStudioMedia=null,commitStudioMedia=null,discardStudioMedia=null,serveStudioMedia=null}){
@@ -121,7 +122,7 @@ export function createOpsApprovalRoutes({service,body,send,session,origin,isStop
     if(req.method!=='POST')throw opsApprovalError('운영 승인함 요청을 확인해 주세요.',405,'SYNK_OPS_METHOD');
     if(!csrfOk(req,auth.body?.csrfToken))throw opsApprovalError('회사 프로그램 화면에서 요청해 주세요.',403,'SYNK_OPS_CSRF');
     if(typeof service[action]!=='function')throw opsApprovalError('운영 승인함 주소를 확인해 주세요.',404,'SYNK_OPS_NOT_FOUND');
-    const input=await body(req,action==='sync'?SYNC_BODY:action==='decideBatch'||action==='sendOutreach'?BATCH_BODY:SMALL_BODY);
+    const input=await body(req,action==='sync'?SYNC_BODY:LETTERS.includes(action)?BATCH_BODY:SMALL_BODY);
     const user=recheckWriter(req,auth,demoRequest);
     const result=await service[action](user,input);
     if(action==='quotePreview')recheckWriter(req,auth,demoRequest);

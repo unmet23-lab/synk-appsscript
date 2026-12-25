@@ -254,21 +254,32 @@ test('the send confirm opens only for the item still in front with nothing above
     document:{getElementById:id=>id==='ws-reply'?field:null},
     notify:text=>notes.push(text),api:async()=>({item:{id:'42',email:'client@example.com'}}),
     wsLayerOpen:()=>context.layer,wsDemo:()=>false,
-    crmOpenInquirySendModal:(id,given)=>opened.push([String(id),given.body,given.subject]),
+    crmOpenInquirySendModal:(id,given)=>opened.push(JSON.parse(JSON.stringify([String(id),given.body,given.subject,given.checks,given.card,given.together]))),
     escape:text=>String(text),workspaceShellGlyph:()=>'',wsKeyGroup:()=>'',wsOfficeNextKey:()=>'crm:c2'});
-  for(const [start,end] of [['function wsCrmInquiryId(','\n'],['function wsCrmSubject(','\n'],['function wsCrmCanSend(','\n}'],['async function wsCrmSend(','\n}'],['function wsOfficeReplySent(','\n}'],['function wsDetailGoneHtml(','\n}']])vm.runInContext(slice(homeSource,start,end),context);
+  for(const [start,end] of [['function wsCrmInquiryId(','\n'],['function wsCrmSubject(','\n'],['function wsCrmCanSend(','\n}'],['async function wsCrmSend(','\n}'],['function wsDraftChecks(','\n'],['function wsReplyGiven(','\n'],['function wsReplyFrom(','\n}'],['function wsOfficeReplySent(','\n}'],['function wsDetailGoneHtml(','\n}']])vm.runInContext(slice(homeSource,start,end),context);
   context.item={key:'crm:c1',title:'단체 강의 견적 문의',crm:{kind:'inquiry',id:'crm-inq:42'}};
   context.layer=true;await vm.runInContext('wsCrmSend(item)',context);
   assert.equal(opened.length,0,'a command palette or dialog opened while reading keeps the confirm closed');
   context.layer=false;context.wsO.mq.matches=true;context.workspaceInbox.detail=false;await vm.runInContext('wsCrmSend(item)',context);
   assert.equal(opened.length,0,'back on the phone list the confirm stays closed');
   context.wsO.mq.matches=false;context.workspaceInbox.detail=true;await vm.runInContext('wsCrmSend(item)',context);
-  assert.deepEqual(opened,[['42','고친 답장','칸 머리에 보인 제목']],'the same item in front with nothing above: the confirm opens with the typed reply and the subject shown above it');
+  assert.deepEqual(opened,[['42','고친 답장','칸 머리에 보인 제목',null,null,null]],'the same item in front with nothing above: the confirm opens with the typed reply and the subject shown above it');
+  // 승인함에 올라온 초안이면 찾아 둔 확인할 것과 그 카드, 한 통으로 함께 답하는 다른 문의도 창에 넘긴다(12-25). 곧 나갈 답장의 확인할 것은 이미 보고 정하신 것이라 뺀다
+  const card={id:'act:1',fingerprint:'fp-1'},rows=[{id:'43',revision:2},{id:'44',revision:5}],draft={draftSource:'approval',draftChecks:['교육 인원을 확인해 주세요.',''],draftCard:card,draftRows:rows};
+  // 칸은 그릴 때의 자료를 적어 둔다. 그 뒤에 새로 받은 자료(item)가 아니라 칸에 적힌 것이 나간다
+  const sendWith=async crm=>{context.item={crm};field.dataset.given=vm.runInContext('wsReplyGiven(item.crm)',context);context.item={key:'crm:c1',title:'단체 강의 견적 문의',crm:{kind:'inquiry',id:'crm-inq:42',...draft,draftCard:{id:'act:9',fingerprint:'fp-9'},draftRows:[]}};await vm.runInContext('wsCrmSend(item)',context);return opened.pop().slice(2);};
+  assert.deepEqual(await sendWith(draft),['칸 머리에 보인 제목',['교육 인원을 확인해 주세요.'],card,rows]);
+  assert.deepEqual(await sendWith({...draft,draftSending:true}),['칸 머리에 보인 제목',[],card,rows]);
+  assert.deepEqual(await sendWith({...draft,draftSource:'saved'}),['칸 머리에 보인 제목',null,null,null]);
+  // 고쳐 쓴 글이 앞 초안에서 시작했으면 그 초안의 제목과 문의로 연다
+  context.workspaceInbox.replyFrom={'crm:c1':{draft:'앞 초안',subject:'앞 초안의 제목',given:JSON.stringify({checks:[],card:{id:'act:0',fingerprint:'fp-0'}})}};
+  assert.deepEqual(await sendWith(draft),['앞 초안의 제목',[],{id:'act:0',fingerprint:'fp-0'},null]);
   assert.deepEqual(JSON.parse(JSON.stringify(context.wsO.sendFor)),{key:'crm:c1',id:'42'});
   assert.equal(vm.runInContext("wsOfficeReplySent('7')",context),false,'another inquiry changes nothing');
   assert.equal(context.workspaceInbox.replies['crm:c1'],'고친 답장');
   assert.equal(vm.runInContext('wsOfficeReplySent(42)',context),true);
   assert.equal('crm:c1' in context.workspaceInbox.replies,false,'the typed reply is forgotten once it went out');
+  assert.equal('crm:c1' in context.workspaceInbox.replyFrom,false);
   assert.equal('crm:c1' in context.workspaceInbox.drafts,false);
   assert.equal(context.wsO.sendFor,null);
   const gone=vm.runInContext("wsDetailGoneHtml({groups:{}},'crm:c1',[])",context);
@@ -299,7 +310,7 @@ test('the reply head and the send confirm share one subject, and only a mailable
   assert.equal(vm.runInContext("wsCrmSubject({})",context),'[SYNK] 문의 답변드립니다');
   assert.equal(vm.runInContext("crmInquiryReplySubject('  ')",context),'[SYNK] 문의 답변드립니다');
   assert.match(crmSource,/const defaultSubject = String\(given\?\.subject \|\| ''\)\.trim\(\) \|\| crmInquiryReplySubject\(row\.classification\?\.label\);/);
-  assert.match(homeSource,/const subject=own&&field\.dataset\.subject\|\|wsCrmSubject\(item\.crm\);/);assert.match(homeSource,/crmOpenInquirySendModal\(row\.id\|\|id,\{row,body,subject\}\);/);
+  assert.match(homeSource,/subject=from\.subject\|\|wsCrmSubject\(item\.crm\);/);assert.match(homeSource,/crmOpenInquirySendModal\(row\.id\|\|id,\{\.\.\.JSON\.parse\(from\.given\|\|'\{\}'\),row,body,subject\}\);/);
   assert.match(homeSource,/const to=send\?`<div class="v6-to">/,'reminders and copy-only drafts get no to and subject head');
   assert.doesNotMatch(homeSource,/v6-to-s">Re: /);
 });

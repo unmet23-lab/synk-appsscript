@@ -9,7 +9,7 @@ const workspaceNavDisplayLabel=(id,label)=>({home:'사무실',crm:'고객',resea
 // 「내 차례」 받은편지함(2026-11-24 시안 F): ?tab=home&section=inbox&room=… — 방은 이 다섯만 받는다(오프라인 학원의 lab 방은 2026-12-16에 걷어 냈다).
 const WORKSPACE_ROOM_IDS=['shift','pulse','path','desk','lounge'];
 // 12-13 클라이언트: open은 결재판이 「모달이 열렸다」로 읽는 값이라 늘 false다. 고른 일(sel), 휴대폰 자세히(detail), 목록 갈래(view), 수정 요청에 적던 글(drafts), 처음 고름 표시(firstPick).
-const workspaceInbox={open:false,room:'',sel:'',detail:false,noteFor:'',chatConfirm:'',skipped:[],view:'turn',drafts:{},replies:{},sent:{},firstPick:true};
+const workspaceInbox={open:false,room:'',sel:'',detail:false,noteFor:'',chatConfirm:'',skipped:[],view:'turn',drafts:{},replies:{},replyFrom:{},sent:{},firstPick:true};
 // 메뉴, 제목줄, 상태줄, 사무실의 선 그림(12-13, 12-14 여섯째 판). 24칸에 1.5px 획이고 끝과 꺾임은 각지게 둔다. 큰 틀은 오른쪽 위를 45도로 깎아 SYNK 블레이드 로고의 결을 잇는다
 // (시안 셋째 판 맹검의 「흔한 선 아이콘」 지적을 받아 둥근 끝의 기성 아이콘 결을 버렸다).
 // 그림은 SF Symbols의 계층 렌더링처럼 두 층이다. gb는 몸통(옅은 면과 획), gk는 몸통 안 세부(고른 칸에서는 그 자리 바탕색으로 뚫린다, --v5e-knock), gd는 몸통 밖 세부.

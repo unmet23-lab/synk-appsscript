@@ -51,7 +51,9 @@ function persist(store,link){
 export function confirmInvitation(store,link,sentAt){
   const grant=store.get(quoteGrants,link.decisionId);
   if(!grant?.startedAt||grant.sentAt||grant.linkId||store.get(links,link.id))throw new Error('Duplicate quote receipt');
-  store.put(quoteGrants,link.decisionId,{...grant,sentAt,linkId:link.id});
+  // 고친 답장 글은 다 썼다. 나간 글은 문의의 답변 칸에 있고 문의를 지우면 함께 지워진다. 승인 기록에 남기면 지운 뒤에도 손님 글이 남는다
+  const {reply,...kept}=grant;
+  store.put(quoteGrants,link.decisionId,{...kept,sentAt,linkId:link.id});
   persist(store,{...link,sentAt,acceptedAt:null});
 }
 

@@ -793,6 +793,8 @@ function closeModal() {
   const returnFocus=state.returnFocus,context=state.returnFocusContext;
   const sameContext=!context||(context.userId===(state.user?.id||null)&&context.tab===state.tab);
   state.modalRequest++; overlay.innerHTML = ''; document.body.classList.remove('modal-open'); state.returnFocus = null; state.returnFocusContext = null;
+  // 창 뒤에 잠가 둔 화면을 먼저 푼다. 잠긴 채로는 누르던 단추로 초점이 돌아가지 못한다
+  if(typeof syncWorkspaceBackgroundInert==='function')syncWorkspaceBackgroundInert();
   if(canRestore&&sameContext&&returnFocus){
     if(returnFocus.isConnected!==false&&!returnFocus.disabled&&!returnFocus.closest?.('[inert],[hidden]')){returnFocus.focus?.();}
     else{
@@ -960,7 +962,7 @@ document.addEventListener('click', async event => {
     if (action === 'owners') { ownersModal(id); return; }
     if (action === 'invite') { inviteModal(); return; }
     if (action === 'collect' || action === 'collect-all') { target.disabled = true; const collection = await api(action === 'collect' ? `/api/channels/${encodeURIComponent(id)}/collect` : '/api/collect', action === 'collect-all' ? {scope:state.scope,teamId:state.teamId} : {}); await loadState(); if (action === 'collect-all' && !(collection.progress?.items?.length || collection.runs?.length)) { notify('이 범위에서 수집할 수 있는 계정이 없어요.'); return; } notify(action === 'collect-all' ? '계정별 수집 요청을 받았어요. 각 계정에서 진행 상황을 볼 수 있어요.' : '수집을 시작했어요.'); setTimeout(async () => { try { const changed = await loadState({ quiet: true }); if (changed && reportTabs()) await loadReport({ quiet: true }); } catch {} }, 1800); startPolling(); return; }
-    if (action === 'copy') { try { await navigator.clipboard.writeText(target.dataset.value); notify('복사했어요.'); } catch { const field = target.closest('.link-row')?.querySelector('input'); field?.select(); notify('주소를 선택해 뒀어요. 복사해서 붙여 넣어 주세요.'); } return; }
+    if (action === 'copy') { try { await navigator.clipboard.writeText(target.dataset.value); notify('복사했어요.'); } catch { const field = target.closest('.link-row')?.querySelector('input'); field?.select(); notify(field ? '주소를 선택해 뒀어요. 복사해서 붙여 넣어 주세요.' : '복사하지 못했어요. 글을 직접 선택해 복사해 주세요.'); } return; }
     if (action === 'archive') { const row = state.data.channels.find(row => row.id === id); confirmModal(row.active === false ? '이 채널을 다시 관리할까요?' : '이 채널을 보관할까요?', '지금까지 모은 콘텐츠와 기록은 남아요. 보관하는 동안에는 자동 수집하지 않아요.', 'archive-confirm', id); return; }
     if (action === 'archive-confirm') { target.disabled = true; const row = state.data.channels.find(row => row.id === id); await api(`/api/channels/${encodeURIComponent(id)}/archive`, { active: row.active === false }); closeModal(); await loadState(); notify('채널 상태를 바꿨어요.'); return; }
     if (action === 'member-status') { const row = state.data.members.find(row => row.id === id); confirmModal(row.active === false ? '이 크루의 이용을 다시 허용할까요?' : '이 크루의 이용을 멈출까요?', `${escape(row.name)} 님의 ${row.active === false ? '로그인을 다시 허용해요.' : '로그인을 막고, 이 크루가 연결한 계정의 연결 정보와 자동으로 모은 기록을 지워요. 직접 적은 기록은 남아요.'}`, 'member-status-confirm', id); return; }
