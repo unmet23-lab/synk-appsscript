@@ -54,7 +54,8 @@ function inUnits(text,per){
   const crowd=/^(?:회|팀|대|건)$/.test(per)?new RegExp(FEW+'(?:'+HEADS+')','g'):null,rest=crowd?said.replace(crowd,' '):said;
   // 「20인분짜리 1개」의 20인분은 하나의 값이 아니다
   const others=UNITS.filter(u=>!alike(wordOf(u),per)&&new RegExp(FEW+'(?:'+u+')').test(text)).map(wordOf),odd=others.some(u=>u!=='개')||new RegExp('(?:(?!1(?!\\d))'+FEW+')(?:'+own+')(?:짜리|들이|입(?![가-힣]))').test(text);
-  return {text:rest,odd,ask:rest!==said||others.length>0&&PACKS.test(per)};
+  // 「3회차 수업」의 3회차는 주문한 수가 아니라 몇 번째인지다. 수를 확인받는다
+  return {text:rest,named:said,odd,ask:rest!==said||others.length>0&&PACKS.test(per)||per==='회'&&/(?:\d|첫|[한두세네]) ?(?:회차|번째)/.test(text)};
 }
 function countFor(text,full,row){
   if(!row?.per)return countOf(text,full,row?.item);
@@ -88,7 +89,7 @@ function parse(ctx,raw,previous,cycleDate){
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);
   // 이름을 줄이거나 늘려 부른 상품까지 함께 본다. 바꿔 달라는 글에서 찾은 상품은 짐작으로만 쓴다
   const goods=choose(menu,text,{exact:items}),good=change?null:goods.item,near=good?null:goods.item||goods.maybe;
-  const counted=bare(stripUnitQuestions(text)),told=countFor(counted,text,good||near),{counts}=told;
+  const counted=bare(stripUnitQuestions(text)),told=countFor(counted,text,good||near),{counts}=told,named=(good||near)?.per?inUnits(text,(good||near).per).named:text;
   // 품목이 여럿이면 적힌 수가 다른 상품의 이름에 든 수(「명함 200장 500장 얼마예요」)이거나 한 품목의 수일 수 있어 확인을 받는다
   const asked=goods.many&&told.count?{...told,count:null,maybe:told.count,unclear:true}:told;
   // 추가금이 적힌 것(토퍼, 레터링)을 부탁했으면 기본값을 단가로 넣지 않는다. 더한 값을 사람이 적는다. 「주말 추가금」은 아래에서 받는 날로 본다
@@ -127,8 +128,8 @@ function parse(ctx,raw,previous,cycleDate){
   const packed=counted.replace(/[\uE010-\uE0FF]/g,' ').trim().match(/^(?:총|합계)\s*([1-9]\d{0,2})\s*(개|건|판|세트|장|명)\s*[,，]?\s*([1-9]\d{0,2})\s*\2씩\s*(?:포장|나눠\s*담)(?:\s*(?:부탁(?:해요|드려요|드립니다)?|해주세요|해\s*주세요|요))?[.!]?\s*$/u);
   const packing=!stop&&!change&&items.length===1&&packed&&+packed[1]%+packed[3]===0?{total:+packed[1],unit:packed[2],each:+packed[3]}:null;
   // 수를 말했는데 정하지 못한 수량은 unread로, 확인을 받고 쓸 수량은 maybe로 알린다. 아무 말이 없으면 둘 다 없다.
-  // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다
-  return {said:text,warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:stop?[]:[...(goods.many?['item']:[]),...(!packing&&(asked.unclear||asked.maybe)?['count']:[])],
+  // said는 보낸 사람과 보낸 시각을 걷은 손님의 말이다. 화면이 날짜와 품목을 짐작할 때 이 글을 본다. named는 하나의 값 상품을 세는 말(「4회」, 「1인당」)까지 맞춘 글로, 품목의 이름을 볼 때만 쓴다
+  return {said:text,...(named!==text?{named}:{}),warning:packing?'전체 '+packing.total+packing.unit+', '+packing.each+packing.unit+'씩 '+(packing.total/packing.each)+'묶음입니다. 포장 조건을 확인하세요.':warning+(asked.split?' 전체 주문 수량을 따로 확인하세요.':''),...(packing?{packing}:{}),stop,change,counts,unread:stop?[]:[...(goods.many?['item']:[]),...(!packing&&(asked.unclear||asked.maybe)?['count']:[])],
     maybe:stop?{}:{...(packing||!asked.maybe?{}:{count:asked.maybe}),...(near?{item:near.item,price:plus?null:near.price}:{})},...(days.length?{days}:{}),...(varies.length?{varies}:{}),...(days.length||varies.length?{off:restDays(ctx.today)}:{}),...(plus?{plus}:{}),fields:stop?{}:{
     item:good?good.item:'',price:good&&!plus?good.price:null,
     count:packing?packing.total:asked.count,

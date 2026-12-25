@@ -25,7 +25,7 @@ const num=s=>Number((s||'0').replace(/,/g,''));
 const AFTER=new RegExp('^(.*\\d ?[만천]? ?원?) ?(?:/ ?(?:1 ?)?('+EACH+')|\\( ?(?:[1한] ?)?('+EACH+')(?: ?당| ?기준)? ?\\))$'),BEFORE=new RegExp('^(|.*[\\s(]|.*[가-힣)](?=1))(?:(?:[1한] ?)?('+EACH+') ?당|[1한] ?('+EACH+')(?: ?에| ?기준)?)\\)?$');
 const single=(s,find)=>{const m=find.exec(s);return m?{s:m[1],unit:m[2]||m[3]}:{s,unit:''};};
 // 상품 이름의 「1장」을 이름과 단위로 가른다. 「30장 이상 1장」이나 「추가 1인」처럼 조건이 붙은 이름은 그대로 둔다
-const eachOf=item=>{const {s,unit}=single(item.normalize('NFKC').trim(),BEFORE),name=s.replace(/[ :(]{1,40}$/,'');return unit&&name&&!/이상|이하|미만|초과|이내|부터|까지|추가|할인/.test(name)?{name,per:unit}:null;};
+const eachOf=item=>{const {s,unit}=single(item.normalize('NFKC').trim(),BEFORE),name=s.replace(/[ :=(–—-]{1,40}$/,'');return unit&&name&&!/이상|이하|미만|초과|이내|부터|까지|추가|할인/.test(name)?{name,per:unit}:null;};
 // 한 조각을 이름과 값으로 가른다. 글이 값으로 끝나지 않으면(「25만원부터」) null이다. 이름은 적힌 그대로 돌려주고, 상품인지는 부르는 쪽이 상품 칸과 대 본다
 function priced(line,goods){
   // 「게임 코인 1만 9,000원」의 이름이 상품 칸에 「게임 코인 1만」으로 있으면 9,000원이다
@@ -44,7 +44,7 @@ function priced(line,goods){
   // 「원」도 쉼표도 없는 맨 숫자는 00으로 끝날 때만 값이다(「달력 2027」, 「명함 200」). 이름에 바로 붙은 점과 빼기(「.5만 원」, 「-5만 원」)는 이름과 값을 가르는 표시가 아니다
   if(digits&&!sign&&!won&&!digits.includes(',')&&!/^[1-9]\d{1,4}00$/.test(digits)||/[.·]$|(?:^| )[-–—]$/.test(head))return null;
   const price=digits?num(digits):ten?num(ten)*10000+num(thousand)*1000+num(rest)+num(tail):whole?num(whole)*10000+num(tenth)*1000:num(thousands)*1000+num(after);
-  const said=head.replace(/[ .·:=–—-]{1,40}$/,''),first=last.unit?{s:said,unit:last.unit}:single(said,BEFORE),name=first.s.replace(/[ :(]{1,40}$/,'');
+  const said=head.replace(/[ .·:=–—-]{1,40}$/,''),first=last.unit?{s:said,unit:last.unit}:single(said,BEFORE),name=first.s.replace(/[ :=(–—-]{1,40}$/,'');
   return {name:[/^(?:기본 ?)?(?:가격|단가|요금|금액)$/.test(name)?'':name,first.unit&&'1'+first.unit].filter(Boolean).join(' '),price,colon:/: ?$/.test(head)};
 }
 // 「증명사진 4장 20,000원, 1장 3,000원」의 1장은 더 뽑는 값일 수 있어, 앞의 크기와 단위가 같고 수와 값이 함께 커질 때만 같은 상품의 크기로 본다. 케이크 호수는 큰 것부터 적기도 한다.
