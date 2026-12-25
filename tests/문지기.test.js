@@ -312,6 +312,25 @@ test('나눠 돌기: 세 대가 빠짐없이 한 번씩 나눠 보고, 문법은
   assert.deepEqual((await Promise.all(세대.map(검사))).map((r) => r.막음.length), [1, 0, 0]);
 });
 
+test('이어진 시험: 게임이나 문항 은행을 고치면 그것을 읽는 Atlas 시험도 돌고, 엔진을 고치면 엔진의 시험까지 돈다', (t) => {
+  const { root, 커밋 } = 저장소(t);
+  let 앞 = 커밋('Atlas', {
+    'packages/atlas/package.json': '{}', 'packages/atlas/package-lock.json': '{}', 'packages/atlas/test/support/game.mjs': "import 'parse5';\n",
+    'packages/atlas/test/build/flow.test.mjs': "import '../support/game.mjs';\n", 'packages/atlas/test/coach/a.test.mjs': '\n', 'packages/atlas/test/learners/slow.test.mjs': '\n',
+    'packages/atlas/test/coach/world.test.mjs': "const WORLD = path.join(REPO, 'experiences', 'synk-world-app');\n",
+  });
+  const 빌드 = 'packages/atlas/test/build/flow.test.mjs', 코치 = 'packages/atlas/test/coach/a.test.mjs', 월드 = 'packages/atlas/test/coach/world.test.mjs';
+  const 계획 = (파일들) => { const 머리 = 커밋('고침', 파일들), 판 = 문지기.시험계획({ root, 머리, 바뀐: 문지기.바뀐파일(root, 앞, 머리) }); 앞 = 머리; return 판; };
+  const 게임 = 계획({ 'experiences/atlas-lab/cup.js': 'export const SPEC = {};\n' });
+  assert.deepEqual([게임.전체, 게임.설치], [[빌드, 월드], ['.', 'packages/atlas']], '코치 시험은 게임을 읽는 것만 돈다');
+  assert.deepEqual([문지기.도구쓰나(root, 게임.전체), 게임.전체.some(문지기.넓은시험인가)], [false, false], '파이썬과 그림까지 받아 두지 않는다');
+  for (const p of ['strata/hangul.js', 'tools/lib/은행이부르는것.mjs']) assert.deepEqual(계획({ [p]: 'let a;\n' }).전체, [빌드, 월드], p);
+  for (const p of ['packages/atlas/src/a.mjs', 'atlas/temper.js']) assert.deepEqual(계획({ [p]: 'let a;\n' }).전체, [빌드, 코치, 월드], p);
+  assert.deepEqual(계획({ 'experiences/atlas-lab/README.md': '설명\n', 'packages/atlas/README.md': '설명\n', 'docs/a.md': '글\n' }).전체, []);
+  const 함께 = (내것, 사이) => 문지기.함께볼시험(root, [내것], [사이], () => ({ 시험: [] }));
+  assert.deepEqual([함께('experiences/atlas-lab/cup.js', 'packages/atlas/src/a.mjs'), 함께('experiences/atlas-lab/cup.js', 'docs/a.md')], [[빌드, 월드], []], '확인하는 사이 들어온 변경과 합친 판에서도 다시 돈다');
+});
+
 test('펼치기: 구문 검사의 시험이면 그 목록만, 전체 시험이 도는 시험이면 그림까지 편다', (t) => {
   const { root, 커밋 } = 저장소(t);
   const 흐름 = (줄들) => `jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v5\n        with:\n          sparse-checkout-cone-mode: false\n          sparse-checkout: |\n${줄들.map((x) => `            ${x}\n`).join('')}`;
