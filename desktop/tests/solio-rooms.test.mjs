@@ -663,6 +663,10 @@ test('settings room: update words keep the old rules for nine states, automatic 
   assert.match(updateWords({ state: 'ready', automatic: true, code: 'UPDATE_EXIT_CANCELLED' }, 'win32'), /^앱 끄기를 취소했습니다\./);
   assert.match(updateWords({ state: 'ready', code: 'UPDATE_MANUAL_INSTALL' }, 'darwin'), /Applications 폴더로 옮겨 주세요\.$/);
   assert.match(updateWords({ state: 'ready', ...v }, 'win32'), /앱을 끄고 설치 파일을 엽니다\.$/);
+  // 받아 두고 저절로 바꿀 때를 기다리는 판(waiting)은 언제 바뀌는지 말한다(2026-12-25). 그 판도 「앱 끄고 설치」로 지금 바꿀 수 있다
+  assert.equal(updateWords({ state: 'ready', waiting: true, ...v }, 'win32'), '새 판(v0.4.98)이 준비됐습니다. 앱을 쓰지 않을 때나 끌 때 저절로 바뀝니다. 지금 바꾸려면 「앱 끄고 설치」를 눌러 주세요.');
+  assert.match(updateWords({ state: 'ready', waiting: true, code: 'UPDATE_EXIT_CANCELLED' }, 'win32'), /^앱 끄기를 취소했습니다\./);
+  assert.equal(updateWords({ state: 'idle' }, 'win32'), '켤 때와 쓰는 동안 새 판을 저절로 확인합니다. 새 판은 받아 두었다가 앱을 쓰지 않을 때나 끌 때 바꿉니다.');
   assert.match(updateWords({ state: 'error', code: 'UPDATE_STORAGE_FAILED' }, 'win32'), /^설치 파일을 저장하지 못했습니다\./);
   assert.match(updateWords({ state: 'error', code: 'UPDATE_SAME_VERSION' }, 'win32'), /^지금 판과 올라온 설치 파일이 맞지 않습니다\./);
   assert.match(updateWords({ state: 'error', code: 'UPDATE_HASH_MISMATCH' }, 'win32'), /^받은 업데이트 파일이 온전하지 않습니다\./);
@@ -674,6 +678,7 @@ test('settings room: update words keep the old rules for nine states, automatic 
   assert.deepEqual(acts({ state: 'available', ...v }), [['지금 확인', 'update-check', ''], ['지금 업데이트', 'update-all', '']]);
   assert.deepEqual(acts({ state: 'available', ...v }, { ...WIN, platform: 'darwin' }), [['지금 확인', 'update-check', ''], ['지금 받기', 'update-all', '']]);
   assert.deepEqual(acts({ state: 'ready', ...v }), [['지금 확인', 'update-check', ''], ['앱 끄고 설치', 'update-all', '']]);
+  assert.deepEqual(acts({ state: 'ready', waiting: true, ...v }), [['지금 확인', 'update-check', ''], ['앱 끄고 설치', 'update-all', '']], 'the sentence names this button');
   assert.deepEqual(acts({ state: 'ready', ...v }, { ...WIN, platform: 'darwin' }), [['지금 확인', 'update-check', ''], ['설치 파일 열기', 'update-install', '']]);
   assert.deepEqual(acts({ state: 'ready', automatic: true, ...v }), [['지금 확인', 'update-check', 'off']], 'an automatic install shows no install button and waits');
   assert.deepEqual(acts({ state: 'disabled' }), []);

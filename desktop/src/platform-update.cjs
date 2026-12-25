@@ -114,15 +114,35 @@ async function verifyFile(filename,artifact){
   for await(const chunk of fs.createReadStream(filename)){size+=chunk.length;if(size>artifact.bytes)fail('UPDATE_INTEGRITY_FAILED');hash.update(chunk);}
   if(size!==artifact.bytes||hash.digest('hex')!==artifact.sha256)fail('UPDATE_INTEGRITY_FAILED');
 }
-function createPlatformUpdater({enabled=false,config,currentVersion,currentBuildId=config?.buildId,platform=process.platform,arch=process.arch,cacheRoot,request=requestHttps,onChange=()=>{},requestQuit=()=>{},openInstaller=async()=>{},openDiskImage=async()=>'',prepareHandoff=async()=>{},onHandoffCancelled=()=>{},setInterval:repeat=setInterval,clearInterval:clearRepeat=clearInterval,checkIntervalMs=5*60*1000,timeoutMs=10*60*1000,now=Date.now,trustedKeys=PINNED_KEYS}={}){
+// 받아 둔 새 판으로 저절로 바꿔도 되는 때(2026-12-25). 사람이 앱 창을 보고 있는 동안에는 닫지 않는다.
+// 창이 모두 트레이에 숨은 지 5분쯤, 최소화한 지 30분이면 조용히 바꾼다. 창을 늘 켜 두는 PC도 언젠가는 새 판을 쓰도록,
+// 이틀 넘게 기다렸으면 새벽 3시에서 6시 사이에, 나흘이 넘었으면 아무 때나, 20분 넘게 입력이 없을 때 창이 보여도 바꾼다.
+const REST=Object.freeze({hiddenMs:4*60*1000,minimizedMs:30*60*1000,idleMs:20*60*1000,nightAfterMs:48*60*60*1000,anyAfterMs:96*60*60*1000,nightFrom:3,nightTo:6});
+/* 창 상태를 모르거나 바쁘면(통화, 소리, 쓰다 만 글, 앱을 닫으면 멈추는 일) 거짓이다. 그동안 앱은 닫히지 않는다 */
+function restful({visible,minimized,busy,idleMs,awayMs,waitedMs,hour}={},rest=REST){
+  if(busy!==false||typeof visible!=='boolean')return false;
+  if(!visible)return awayMs>=(minimized===true?rest.minimizedMs:rest.hiddenMs);
+  return idleMs>=rest.idleMs&&(waitedMs>=rest.anyAfterMs||waitedMs>=rest.nightAfterMs&&hour>=rest.nightFrom&&hour<rest.nightTo);
+}
+// 받아 둔 판이 있을 때 뒤에서 하는 확인이 이 까닭으로 실패하면 받아 둔 판을 그대로 둔다. 서명이나 목록이 틀린 실패는 알린다
+const OFFLINE=new Set(['UPDATE_NETWORK_FAILED','UPDATE_TIMEOUT','UPDATE_HTTP_FAILED','UPDATE_CANCELLED']);
+const QUIT_NOTE='quit-after-install.json',QUIT_NOTE_MS=60*60*1000;
+function createPlatformUpdater({enabled=false,config,currentVersion,currentBuildId=config?.buildId,platform=process.platform,arch=process.arch,cacheRoot,request=requestHttps,onChange=()=>{},requestQuit=()=>{},openInstaller=async()=>{},openDiskImage=async()=>'',prepareHandoff=async()=>{},onHandoffCancelled=()=>{},presence=()=>null,relaunch=()=>{},showInstaller=()=>{},onLeave=()=>{},rest=REST,exitHoldMs=20*1000,setInterval:repeat=setInterval,clearInterval:clearRepeat=clearInterval,checkIntervalMs=5*60*1000,timeoutMs=10*60*1000,now=Date.now,trustedKeys=PINNED_KEYS}={}){
   // Without a pinned key nothing could be verified, so the updater stays off.
   const valid=enabled&&Array.isArray(trustedKeys)&&trustedKeys.length>0&&config?.manifestUrl===MANIFEST_URL&&config?.channel==='preview'&&VERSION.test(currentVersion)&&BUILD.test(currentBuildId)&&config?.releaseId===`platform-preview-${currentVersion}`&&['win32','darwin'].includes(platform)&&['x64','arm64'].includes(arch)&&typeof cacheRoot==='string'&&path.isAbsolute(cacheRoot);
   let state=valid?'idle':'disabled',code=valid?null:'UPDATE_UNAVAILABLE',progress=0,candidate=null,readyPath=null,operation=null,controller=null,disposed=false,timer=null,started=false,handoff=false,automaticInstall=false,startupActive=false;
   let backgroundTask=null,backgroundEpoch=0,handoffToken=null;const deferredReleases=new Set();
+  // held: 뒤에서 받아 두고 때를 기다리는 판. waitingSince는 처음 미룬 때(더 새 판으로 바뀌어도 그대로), awaySince는 창이 모두 안 보이기 시작한 때,
+  // lookedAt은 마지막으로 창 상태를 본 때, used는 사람이 이 실행을 쓴 적이 있는지, leaving은 앱을 끄며 바꾸는 중인지다
+  let held=null,waitingSince=null,awaySince=null,lookedAt=null,used=false,leaving=null;
+  const limits={...REST,...rest},quitNote=valid?path.join(cacheRoot,QUIT_NOTE):null;
   // 가림막과 넘김 쪽지(1-가 구현 설계 2절, 6절)는 모양만 바꾼다. 앱 쪽 준비가 실패해도 넘김은 지금처럼 간다
   function handoffCancelled(reason){const token=handoffToken;handoffToken=null;try{onHandoffCancelled({reason,token});}catch{}}
-  function snapshot(){return {ok:state!=='error'&&state!=='disabled',state,currentVersion:typeof currentVersion==='string'?currentVersion:'',currentBuildId:typeof currentBuildId==='string'?currentBuildId:'',latestVersion:candidate?.version||null,latestBuildId:candidate?.buildId||null,progress,code,automatic:automaticInstall,releaseId:candidate?.releaseId||null};}
-  function publish(next,nextCode=null){if(disposed)return;state=next;code=nextCode;try{onChange(snapshot());}catch{}}
+  function snapshot(){return {ok:state!=='error'&&state!=='disabled',state,currentVersion:typeof currentVersion==='string'?currentVersion:'',currentBuildId:typeof currentBuildId==='string'?currentBuildId:'',latestVersion:candidate?.version||null,latestBuildId:candidate?.buildId||null,progress,code,automatic:automaticInstall,waiting:waits(),releaseId:candidate?.releaseId||null};}
+  // 받아 두고 저절로 바꿀 때를 기다리는 판인지. 화면이 이 값을 보고 「앱을 쓰지 않을 때나 끌 때 저절로 바뀝니다」라고 말한다.
+  // 사람이 설치 파일을 여는 Mac과, 끄기를 취소했거나 설치기가 뜨지 못해 미뤄 둔 판은 거짓이다. toldWaiting은 화면에 마지막으로 알린 값이다
+  const waits=()=>platform==='win32'&&state==='ready'&&!!readyPath&&!deferredReleases.has(candidate?.releaseId);let toldWaiting=false;
+  function publish(next,nextCode=null){if(disposed)return;state=next;code=nextCode;const value=snapshot();toldWaiting=value.waiting;try{onChange(value);}catch{}}
   function errorResult(error){const nextCode=error?.updateCode||(['ENOSPC','EACCES','EPERM','EROFS','EIO'].includes(error?.code)?'UPDATE_STORAGE_FAILED':'UPDATE_NETWORK_FAILED');automaticInstall=false;publish('error',nextCode);return snapshot();}
   const busy=()=>({...snapshot(),ok:false,code:'UPDATE_BUSY'});
   function run(kind,task){
@@ -135,20 +155,20 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
     record.promise=Promise.resolve().then(()=>task(signal)).catch(error=>errorResult(timedOut?{updateCode:'UPDATE_TIMEOUT'}:signal.aborted?{updateCode:'UPDATE_CANCELLED'}:error)).finally(()=>{clearTimeout(timeout);if(operation===record){operation=null;controller=null;}});
     return record.promise;
   }
-  async function cleanupInstalledCache(){
+  async function cleanupInstalledCache(limit=currentVersion){
     try{
       const directory=await fsp.lstat(cacheRoot);if(!directory.isDirectory()||directory.isSymbolicLink())return;
       for(const name of await fsp.readdir(cacheRoot)){
         const match=/^platform-preview-((?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5})\.(?:0|[1-9]\d{0,5}))-\d{8}\.[1-9]\d{0,5}-(win32|darwin)-(x64|arm64)-[a-f0-9]{64}\.(exe|dmg)$/.exec(name);
-        if(!match||match[2]!==platform||match[3]!==arch||match[4]!== (platform==='win32'?'exe':'dmg')||compareVersion(match[1],currentVersion)>0)continue;
+        if(!match||match[2]!==platform||match[3]!==arch||match[4]!== (platform==='win32'?'exe':'dmg')||compareVersion(match[1],limit)>0)continue;
         const filename=path.join(cacheRoot,name);if(filename===readyPath)continue;
         try{const file=await fsp.lstat(filename);if(file.isFile()&&!file.isSymbolicLink())await fsp.unlink(filename);}catch{}
       }
     }catch{}
   }
-  async function checkTask(signal){
+  async function checkTask(signal,{quiet=false}={}){
     if(state==='opening')return busy();
-    publish('checking');
+    if(!quiet)publish('checking');
     const response=await responseFor(MANIFEST_URL,{request,signal});let size=0;const pieces=[];
     try{for await(const piece of response.body){const chunk=Buffer.from(piece);size+=chunk.length;if(size>MAX_MANIFEST_BYTES)fail('UPDATE_MANIFEST_TOO_LARGE');pieces.push(chunk);if(signal.aborted)fail('UPDATE_CANCELLED');}}
     finally{discard(response);}
@@ -158,11 +178,17 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
     if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
     const same=candidate?.artifact.sha256===latest.artifact.sha256&&candidate?.buildId===latest.buildId;
     candidate=latest;if(!same)readyPath=null;progress=readyPath?100:0;
-    if(latest.current)await cleanupInstalledCache();
+    if(latest.current){waitingSince=null;await cleanupInstalledCache();}
     if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
-    publish(latest.current?'current':readyPath?'ready':'available');return snapshot();
+    const next=latest.current?'current':readyPath?'ready':'available';
+    if(!quiet||next!==state||code!==null||waits()!==toldWaiting)publish(next);return snapshot();
   }
-  function checkForUpdate(){return run('check',checkTask);}
+  function checkForUpdate(){return run('check',signal=>checkTask(signal));}
+  // 받아 둔 판이 있으면 바뀐 것이 있을 때만 알린다. 그래야 설정의 「앱 끄고 설치」가 5분마다 사라지지 않고, 인터넷이 잠깐 끊겨도 받아 둔 판이 남는다
+  function recheck(){return run('check',signal=>checkTask(signal,{quiet:true}).catch(error=>{
+    if(disposed||state!=='ready'||error?.updateCode&&!OFFLINE.has(error.updateCode))throw error;
+    return {...snapshot(),ok:false,code:'UPDATE_NETWORK_FAILED'};
+  }));}
   async function downloadTask(signal){
     if(!candidate||candidate.current||state==='opening')return {...snapshot(),ok:false,code:'UPDATE_NOT_AVAILABLE'};
     const selected=candidate,artifact=selected.artifact;
@@ -186,15 +212,20 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
       if(received!==artifact.bytes||hash.digest('hex')!==artifact.sha256)fail('UPDATE_INTEGRITY_FAILED');
       await file.sync();await file.close();file=null;
       if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
-      await fsp.rename(temporary,target);readyPath=target;progress=100;publish('ready');return snapshot();
+      await fsp.rename(temporary,target);readyPath=target;await cleanupInstalledCache(selected.version);progress=100;publish('ready');return snapshot();
     }finally{discard(response);await file?.close().catch(()=>{});await fsp.unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;});}
   }
   function downloadUpdate({automatic=false}={}){return run('download',signal=>{automaticInstall=automatic===true&&platform==='win32';return downloadTask(signal);});}
-  function installUpdate({automatic=false}={}){return run('install',async signal=>{
+  // 뒤에서 받아 둔 판은 「앱 끄고 설치」를 눌러도 저절로 바꾸고 다시 여는 길로 간다. 그 길이 막혔던 판과 손으로 받은 판은 설치 창을 연다
+  function installUpdate({automatic,still=null}={}){
+    // 뒤에서 확인하는 중에 단추를 눌렀으면 그 확인이 끝난 뒤 잇는다
+    if(operation?.kind==='check'&&state==='ready')return operation.promise.then(()=>installUpdate({automatic,still}));
+    return run('install',async signal=>{
     if(state==='opening')return snapshot();
     if(!candidate||candidate.current||!readyPath||state!=='ready')return {...snapshot(),ok:false,code:'UPDATE_NOT_READY'};
-    try{await verifyFile(readyPath,candidate.artifact);}catch{fail('UPDATE_INTEGRITY_FAILED');}if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
-    automaticInstall=automatic===true&&platform==='win32';publish('opening');
+    // 받아 둔 파일이 상했으면 버린다. 다음 확인에서 새로 받는다
+    try{await verifyFile(readyPath,candidate.artifact);}catch{readyPath=null;fail('UPDATE_INTEGRITY_FAILED');}if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
+    automaticInstall=(automatic??held===candidate.releaseId)===true&&platform==='win32';publish('opening');
     if(platform==='darwin'){
       try{const error=await openDiskImage(readyPath);if(error)fail('UPDATE_OPEN_FAILED');}catch{fail('UPDATE_OPEN_FAILED');}
       publish('ready','UPDATE_MANUAL_INSTALL');
@@ -207,6 +238,9 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
         // 기다리는 동안 끝내기가 취소됐거나(초안 물음에서 돌아감) 다른 넘김이 시작됐으면 끝내기를 부르지 않는다. 방금 띄운 가림막은 앱 쪽이 거둔다
         if(disposed)fail('UPDATE_CANCELLED');
         if(state!=='opening'||handoffToken!==token)return snapshot();
+        // 넘길 준비를 하는 사이 사람이 창을 열었으면 닫지 않고 다시 기다린다
+        if(still&&!await still()&&state==='opening'&&handoffToken===token){automaticInstall=false;handoffCancelled('cancel');publish('ready');}
+        if(state!=='opening'||handoffToken!==token)return snapshot();
       }
       if(disposed)fail('UPDATE_CANCELLED');
       try{requestQuit();}catch{handoffCancelled('failed');fail('UPDATE_OPEN_FAILED');}
@@ -215,13 +249,62 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
   });}
   // Called only after Electron's normal close/beforeunload guards have accepted.
   // The Windows wrapper waits for this process, then shows the usual installer.
-  function completeInstall(){return run('handoff',async signal=>{
+  const installerOptions=()=>({automatic:automaticInstall,version:candidate.version,buildId:candidate.buildId,releaseId:candidate.releaseId,artifact:{...candidate.artifact},...(automaticInstall&&handoffToken?{token:handoffToken}:{})});
+  function completeInstall(){if(leaving||readyOnQuit())return installOnQuit();return run('handoff',async signal=>{
     if(state!=='opening'||platform!=='win32'||handoff||!readyPath)return {...snapshot(),ok:false,code:'UPDATE_NOT_READY'};
-    try{await verifyFile(readyPath,candidate.artifact);}catch{fail('UPDATE_INTEGRITY_FAILED');}if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
-    try{await openInstaller(readyPath,{automatic:automaticInstall,version:candidate.version,buildId:candidate.buildId,releaseId:candidate.releaseId,artifact:{...candidate.artifact},...(automaticInstall&&handoffToken?{token:handoffToken}:{})});}catch(error){deferredReleases.add(candidate.releaseId);handoffCancelled('failed');fail(error?.updateCode||'UPDATE_OPEN_FAILED');}
+    try{await verifyFile(readyPath,candidate.artifact);}catch{readyPath=null;fail('UPDATE_INTEGRITY_FAILED');}if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
+    try{await openInstaller(readyPath,installerOptions());}catch(error){held=null;deferredReleases.add(candidate.releaseId);handoffCancelled('failed');fail(error?.updateCode||'UPDATE_OPEN_FAILED');}
     handoff=true;return snapshot();
   });}
+  /* 사람이 앱을 껐고 받아 둔 새 판이 있으면 끄면서 바꾼다. 사람이 쓴 적 없는 실행(화면 하나만 넘기고 끝나는 실행)과 되돌리거나 취소한 판은 걸지 않는다 */
+  const readyOnQuit=()=>platform==='win32'&&used&&!leaving&&state==='ready'&&!!readyPath&&held===candidate?.releaseId&&!startupActive&&!operation&&!deferredReleases.has(held);
+  /* 창이 모두 닫힌 뒤 will-quit에서 온다. 앱을 끄자마자 PC도 끄는 일이 잦아, 파일을 바꾸는 중에 PC가 꺼지지 않게 잠깐 지켜본 뒤 조용히 넘긴다.
+     설치기는 끝나면 앱을 다시 켠다. 사람이 끈 앱이 켜진 채 남지 않게 표시를 남기고, 켜진 앱이 그 표시를 보고 바로 끝난다(quitAfterInstall).
+     무엇이 잘못되어도 앱은 그대로 꺼져야 하므로 늘 ok로 답한다. 그 판은 다음에 켤 때 바꾼다 */
+  function installOnQuit(){
+    if(leaving)return leaving.done;
+    const mine=leaving={done:null,wake:null,reopened:false,launched:false,args:[]};
+    try{onLeave();}catch{}
+    mine.done=run('handoff',async signal=>{
+      const stopped=()=>mine.reopened||disposed||signal.aborted;
+      await new Promise(resolve=>{const timer=setTimeout(resolve,exitHoldMs);mine.wake=()=>{clearTimeout(timer);resolve();};signal.addEventListener('abort',mine.wake,{once:true});});
+      if(stopped())return snapshot();
+      try{await verifyFile(readyPath,candidate.artifact);}catch{readyPath=null;fail('UPDATE_INTEGRITY_FAILED');}
+      const token=randomBytes(32).toString('hex');handoffToken=token;automaticInstall=true;publish('opening');
+      try{await prepareHandoff({token,version:candidate.version,buildId:candidate.buildId,file:readyPath});}catch{}
+      if(stopped()){automaticInstall=false;handoffCancelled('cancel');publish('ready');return snapshot();}
+      // 다시 열었는지 본 뒤 설치기를 띄울 때까지 틈을 두지 않는다. 틈이 있으면 옛 앱과 설치기가 함께 켜진다
+      try{fs.writeFileSync(quitNote,JSON.stringify({schemaVersion:1,at:now()}),{mode:0o600});mine.launched=true;await openInstaller(readyPath,installerOptions());}
+      catch(error){mine.launched=false;dropQuitNote();handoffCancelled('cancel');if(mine.reopened)reopen(()=>relaunch(mine.args));throw error;}
+      handoff=true;if(mine.reopened)reopen(showInstaller);return snapshot();
+    }).then(()=>({...snapshot(),ok:true}));
+    return mine.done;
+  }
+  const dropQuitNote=()=>{try{fs.rmSync(quitNote,{force:true});}catch{}},reopen=open=>{try{open();}catch{}};
+  /* 사람이 앱 창을 열거나 쓴다. 안 보인 시간을 처음부터 다시 잰다. 앱을 끄며 바꾸려던 참이면 그만두고 앱을 새로 켠다(켤 때 이어서 바꾼다).
+     설치기를 이미 띄웠으면 새로 켜지 않는다(옛 실행 파일이 켜지면 바꾸지 못한다). 표시를 지워 다 바꾼 새 앱이 켜진 채 남게 하고, 설치 창을 앞으로 부른다.
+     설치기는 뜰 때 앞선 부탁을 지우므로 답이 온 뒤에 부른다. 답 대신 실패가 오면 앱을 새로 켠다.
+     둘 다 참을 돌려주고, 부른 쪽은 꺼지는 앱에 창을 만들지 않는다. args는 새로 켤 앱에 넘길 인자다(synk-solio: 주소로 부른 때) */
+  function noticeUse(args=[]){
+    used=true;awaySince=null;if(!leaving)return false;
+    if(!leaving.reopened){leaving.reopened=true;leaving.args=args;if(leaving.launched){dropQuitNote();if(handoff)reopen(showInstaller);}else{reopen(()=>relaunch(args));leaving.wake?.();}}
+    return true;
+  }
+  /* 설치기가 켠 앱이 시작할 때 한 번 묻는다. 사람이 끈 뒤에 바꾼 판이면 참이고 앱은 다시 끝난다. 바꾸는 사이 사람이 앱을 켰으면(앞으로 도착) 거짓이다. 표시는 한 번만 쓴다 */
+  function quitAfterInstall(arrival){
+    if(!valid)return false;
+    let at=NaN;try{at=JSON.parse(fs.readFileSync(quitNote,'utf8')).at;}catch{}
+    dropQuitNote();
+    const age=now()-at;return arrival?.visibility==='hidden'&&age>-30000&&age<QUIT_NOTE_MS;
+  }
   function cancelInstall(){if(state==='opening'&&!handoff){if(candidate)deferredReleases.add(candidate.releaseId);backgroundEpoch++;automaticInstall=false;handoffCancelled('cancel');publish('ready','UPDATE_EXIT_CANCELLED');}}
+  /* 지금 앱을 닫고 바꿔도 되는지. 창이 안 보인 시간은 5분마다 오는 이 확인으로 잰다. 확인이 한참 끊겼다 이어졌으면 PC가 막 깨어난 것이라 처음부터 다시 잰다 */
+  async function mayCloseNow(){
+    const at=now(),woke=lookedAt!==null&&at-lookedAt>2*checkIntervalMs;lookedAt=at;if(waitingSince===null)waitingSince=at;
+    let seen=null;try{seen=await presence();}catch{}
+    if(seen?.visible!==false)awaySince=null;else if(awaySince===null||woke)awaySince=at;
+    return !woke&&restful({...seen,awayMs:awaySince===null?0:at-awaySince,waitedMs:at-waitingSince,hour:new Date(at).getHours()},limits);
+  }
   // One periodic owner advances check -> download -> guarded automatic quit.
   // A startup/reopen gate takes ownership synchronously before joining any
   // in-flight operation, so the two callers cannot both advance the chain.
@@ -230,22 +313,25 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
     if(backgroundTask)return backgroundTask;
     const epoch=backgroundEpoch,owns=()=>!disposed&&!startupActive&&epoch===backgroundEpoch;
     backgroundTask=(async()=>{
-      let result=await checkForUpdate();
+      let result=await (state==='ready'&&readyPath?recheck():checkForUpdate());
       if(!owns()||!result.ok||!['available','ready'].includes(result.state)||deferredReleases.has(candidate?.releaseId))return snapshot();
-      if(result.state!=='ready')result=await downloadUpdate({automatic:true});
+      // 받는 동안에는 저절로 닫는다고 알리지 않는다. 지금 바꿀지는 다 받은 뒤에 정한다
+      if(result.state!=='ready')result=await downloadUpdate();
       if(!owns()||!result.ok||result.state!=='ready'||deferredReleases.has(candidate?.releaseId))return snapshot();
       // macOS keeps the verified DMG ready for the existing manual install UI.
-      return platform==='win32'?await installUpdate({automatic:true}):snapshot();
+      if(platform!=='win32')return snapshot();
+      held=candidate.releaseId;
+      return await mayCloseNow()&&owns()?await installUpdate({automatic:true,still:mayCloseNow}):snapshot();
     })().catch(error=>errorResult(error)).finally(()=>{backgroundTask=null;});
     return backgroundTask;
   }
   // 다시 열 때 미뤄 둔 판 목록을 비운다. 다만 아직 보이지 않은 실패 장면이 있는 다시 열기(keepDeferred)는 비우지 않는다. 그 판은 실패 장면의 「다시 시도」로만 다시 건다(1-가 구현 설계 2절).
   function setStartupActive(value,{keepDeferred=false}={}){const active=value===true;if(active&&!startupActive){backgroundEpoch++;if(!keepDeferred)deferredReleases.clear();}startupActive=active;}
   // 다시 열 때: 미뤄 둔 판 목록을 비우고 곧바로 뒤에서 확인한다(지금 다시 여는 관문이 하던 일, LIFECYCLE 「앱 재열기는 다시 설치할 수 있다」)
-  function reopenCheck(){if(disposed||!valid||startupActive)return Promise.resolve(snapshot());setStartupActive(true);setStartupActive(false);return checkInBackground();}
+  function reopenCheck(){if(disposed||!valid||startupActive)return Promise.resolve(snapshot());awaySince=null;setStartupActive(true);setStartupActive(false);return checkInBackground();}
   function start({check=true}={}){if(started||!valid||disposed)return;started=true;if(check)void checkForUpdate();if(checkIntervalMs>0){timer=repeat(()=>{void checkInBackground();},checkIntervalMs);timer.unref?.();}}
   function dispose(){disposed=true;backgroundEpoch++;controller?.abort();if(timer!==null)clearRepeat(timer);timer=null;}
   function deferAutomaticRelease(releaseId){if(typeof releaseId==='string'&&/^platform-preview-\d+\.\d+\.\d+$/.test(releaseId))deferredReleases.add(releaseId);}
-  return {snapshot,checkForUpdate,downloadUpdate,installUpdate,completeInstall,cancelInstall,cancelPending:()=>controller?.abort(),waitForIdle:()=>operation?.promise||Promise.resolve(snapshot()),isBusy:()=>!!operation,setStartupActive,deferAutomaticRelease,checkInBackground,reopenCheck,needsInstallHandoff:()=>state==='opening'&&platform==='win32'&&!handoff,start,dispose};
+  return {snapshot,checkForUpdate,downloadUpdate,installUpdate,completeInstall,cancelInstall,cancelPending:()=>controller?.abort(),waitForIdle:()=>operation?.promise||Promise.resolve(snapshot()),isBusy:()=>!!operation,setStartupActive,deferAutomaticRelease,checkInBackground,reopenCheck,noticeUse,quitAfterInstall,needsInstallHandoff:()=>!handoff&&(state==='opening'&&platform==='win32'||readyOnQuit()),start,dispose};
 }
-module.exports={MANIFEST_URL,MAX_MANIFEST_BYTES,MAX_INSTALLER_BYTES,SIGNATURE_CONTEXT,UPDATE_SIGNING_KEYS,compareVersion,validateManifest,signedManifestPayload,verifyManifestSignature,trustedSigningKeys,createPlatformUpdater};
+module.exports={MANIFEST_URL,MAX_MANIFEST_BYTES,MAX_INSTALLER_BYTES,SIGNATURE_CONTEXT,UPDATE_SIGNING_KEYS,compareVersion,validateManifest,signedManifestPayload,verifyManifestSignature,trustedSigningKeys,restful,createPlatformUpdater};

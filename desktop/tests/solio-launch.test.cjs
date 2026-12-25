@@ -86,6 +86,55 @@ test('main.cjs: the workbackup-ui and workflow-board-ui schemes before ready, th
   assert.match(MAIN, /step\('backup-door',3,solioDoorService,service=>\{solioDoorService=null;return service\.dispose\(\);\}\)/, 'bye on quit, never a kill');
 });
 
+/* 백업 엔진은 번호를 붙여 창 하나를 빌리고, 15초 안에 답이 없으면 제 창을 연다(screen_handoff.rs). 꺼지는 앱이 창을 만들어 주면 그 창은 곧 사라지고 엔진은 답을 받은 줄 안다 */
+test('main.cjs: a backup address that comes while the app quits goes to the next run, and no window is made for it in the closing app', t => {
+  const os = require('node:os'), vm = require('node:vm');
+  const text = MAIN.replace(/\r\n/g, '\n'), from = text.indexOf('let solioAsk=null;'), to = text.indexOf('function solioBackupWindow(){');
+  const deliver = text.match(/function deliverSolioScreens\(\)\{[\s\S]*?\n\}\n/)[0];
+  assert.ok(from > 0 && to > from);
+  const appData = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-screen-'));
+  t.after(() => fs.rmSync(appData, { recursive: true, force: true }));
+  let n = 0;
+  const numbered = () => {
+    const id = (++n).toString(16).padStart(32, '0'), pending = path.join(appData, 'SynkWorkBackup', `screen2-status-${id}.pending`);
+    fs.mkdirSync(pending, { recursive: true });
+    for (const name of ['owner', 'open']) fs.writeFileSync(path.join(pending, name), '');
+    return { url: 'synk-solio:backup?topic=status&ack=' + id, pending };
+  };
+  const call = (url, { leaving = false, ...more } = {}) => {
+    const seen = { windows: 0, opened: 0, passed: [] };
+    const context = { fs, path, app: { getPath: () => appData, quit() {} }, runtime: { clientId: 'platform' }, smoke: false, solioTopic: L.solioTopic, solioQuote: L.solioQuote, setTimeout: () => ({ unref() {} }),
+      window: null, startupAllowed: true, startupGate: null, mainInitialized: true, mainWindowReady: false, quittingRequested: false, creatingWindow: false, pendingDesktopAction: null,
+      platformUpdate: { noticeUse: args => { seen.passed.push(args); return leaving; } }, createWindow: () => { seen.windows += 1; }, requestPlatformWindow: () => { seen.opened += 1; }, ...more };
+    vm.createContext(context);
+    vm.runInContext(text.slice(from, to) + deliver, context);
+    seen.taken = context.receiveSolioTopic([EXE, '--', url]);
+    seen.owns = vm.runInContext('solioOwnsStartup', context);
+    seen.context = context;
+    return seen;
+  };
+  const usual = call(numbered().url);
+  assert.deepEqual([usual.taken, usual.windows, usual.owns], [true, 1, 'window'], '켜 둔 앱은 창을 만들어 빌려준다');
+  // 앱을 끄며 새 판으로 바꾸려던 참: 주소를 그대로 새 실행에 넘긴다. 받은 폴더는 새 실행이 답하게 그대로 둔다
+  const last = numbered(), leaving = call(last.url, { leaving: true, quittingRequested: true });
+  assert.deepEqual([leaving.taken, leaving.windows, leaving.opened], [true, 0, 0]);
+  assert.deepEqual(structuredClone(leaving.passed), [['--', last.url]]);
+  assert.deepEqual(fs.readdirSync(last.pending).sort(), ['open', 'owner']);
+  const plain = call('synk-solio:backup?topic=space', { leaving: true, quittingRequested: true });
+  assert.deepEqual([plain.taken, plain.windows, plain.opened, structuredClone(plain.passed)], [true, 0, 0, [['--', 'synk-solio:backup?topic=space']]]);
+  // 새 실행을 부르지 못하는 끄기면 바로 거절한다. 엔진이 15초를 기다리지 않고 제 창을 연다. 켜자마자 새 판으로 바꾸느라 꺼지는 실행도 같다
+  const closing = numbered(), refused = call(closing.url, { quittingRequested: true });
+  assert.deepEqual([refused.taken, refused.windows, refused.owns, fs.existsSync(path.join(closing.pending, 'failed'))], [true, 0, false, true]);
+  const cold = numbered(), updating = call(cold.url, { startupAllowed: false });
+  assert.deepEqual([updating.windows, fs.existsSync(path.join(cold.pending, 'failed'))], [0, false], '시작 관문이 끝나기를 기다린다');
+  updating.context.quittingRequested = true;
+  updating.context.deliverSolioScreens();
+  assert.deepEqual([updating.windows, fs.existsSync(path.join(cold.pending, 'failed'))], [0, true]);
+  // 다른 부름이 창을 만드는 중이면 또 만들지 않고 그 창을 기다린다
+  const making = numbered(), waits = call(making.url, { creatingWindow: true });
+  assert.deepEqual([waits.taken, waits.windows, waits.owns, fs.existsSync(path.join(making.pending, 'failed'))], [true, 0, false, false]);
+});
+
 test('package.cjs: the platform package turns off RunAsNode and NODE_OPTIONS and turns on ASAR integrity fuses; other clients keep their builds', () => {
   const { configFor, PLATFORM_FUSES } = require('../tools/package.cjs');
   assert.deepEqual(PLATFORM_FUSES, {

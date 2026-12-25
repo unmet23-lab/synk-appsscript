@@ -1136,7 +1136,7 @@ export function updateWords(u, platform) {
       if (u.code === 'UPDATE_EXIT_CANCELLED') return '앱 끄기를 취소했습니다. 쓰던 글을 저장한 뒤 다시 설치해 주세요.';
       if (auto) return '새 판' + ver + '이 준비됐습니다. 쓰던 글이 있는지 확인한 뒤 바꾸고 다시 엽니다.';
       if (platform === 'darwin') return u.code === 'UPDATE_MANUAL_INSTALL' ? '설치 파일을 열었습니다. 쓰던 글을 저장하고 SYNK Platform을 끈 뒤, 열린 창의 앱을 Applications 폴더로 옮겨 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 파일을 연 뒤 쓰던 글을 저장하고 SYNK Platform을 꺼 주세요. 열린 창의 앱을 Applications 폴더로 옮기면 설치됩니다.';
-      return '새 판' + ver + ' 설치 파일이 준비됐습니다. 쓰던 글을 저장한 뒤 진행해 주세요. 앱을 끄고 설치 파일을 엽니다.';
+      return u.waiting === true ? '새 판' + ver + '이 준비됐습니다. 앱을 쓰지 않을 때나 끌 때 저절로 바뀝니다. 지금 바꾸려면 「' + UPDATE_BTN.appInstall + '」를 눌러 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 쓰던 글을 저장한 뒤 진행해 주세요. 앱을 끄고 설치 파일을 엽니다.';
     case 'opening': return auto ? '업데이트를 준비하고 있습니다. 앱이 꺼지면 설치하고, 끝나면 다시 열립니다.' : '설치를 준비하고 있습니다. 앱이 꺼지면 열린 설치 파일에서 이어서 진행해 주세요.';
     case 'error': {
       const code = typeof u.code === 'string' ? u.code : '';
@@ -1146,7 +1146,7 @@ export function updateWords(u, platform) {
       if (/OPEN|INSTALL/.test(code)) return '설치 파일을 열지 못했습니다. 「' + UPDATE_BTN.check + '」을 누른 뒤 「' + (platform === 'darwin' ? UPDATE_BTN.appOpenMac : UPDATE_BTN.appInstall) + '」를 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
       return '새 판을 받지 못했습니다. 인터넷 연결을 확인한 뒤 「지금 확인」을 다시 눌러 주세요. 지금 앱은 그대로 쓸 수 있습니다.';
     }
-    default: return platform === 'darwin' ? '켤 때와 쓰는 동안 새 판을 저절로 확인하고 받습니다. 받은 설치 파일을 열어 업데이트해 주세요.' : '켤 때와 쓰는 동안 새 판을 저절로 확인합니다. 새 판이 있으면 받아서 바꾼 뒤 다시 엽니다.';
+    default: return platform === 'darwin' ? '켤 때와 쓰는 동안 새 판을 저절로 확인하고 받습니다. 받은 설치 파일을 열어 업데이트해 주세요.' : '켤 때와 쓰는 동안 새 판을 저절로 확인합니다. 새 판은 받아 두었다가 앱을 쓰지 않을 때나 끌 때 바꿉니다.';
   }
 }
 /* 맨 위 문장(설계 6.3 표) */

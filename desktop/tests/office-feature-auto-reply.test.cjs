@@ -139,6 +139,18 @@ test('근거 없는 가격 · 할인 · 납품 약속에는 경고를 붙이고,
   for (const text of [GOOD, '할인 여부는 확인 후 안내해 드리겠습니다.', '환불 절차를 알려 드리겠습니다.']) assert.equal(reply.promises(text), false, text);
 });
 
+test('배달과 픽업, 쉬는 날 영업을 한다고 쓴 글은 막지 않고 알려 주며, 고치면 안내가 사라진다', async () => {
+  const calls = [], o = fixture({turn: async (prompt, schema, opts) => { calls.push(prompt); return {reply: o.text}; }});
+  for (const text of ['네, 토요일 배달 가능합니다. 받으실 주소를 알려 주세요.', '일요일에 찾으러 오시면 됩니다.', '공휴일에도 영업합니다.']) {
+    o.text = text;
+    const {draft} = await o.act('draft-create', ASK), seen = async replyText => { const d = (await o.act('draft-edit', {draftId: draft.id, replyText})).draft; return [d.safetyWarning, d.safetyNote, d.serviceNote]; };
+    assert.deepEqual([draft.safetyWarning, draft.safetyNote, draft.serviceNote], [false, '', reply.SERVICE_NOTE], text);
+    assert.deepEqual(await seen(text + ' 10% 할인해 드리겠습니다.'), [true, reply.SAFETY_NOTE, reply.SERVICE_NOTE], text);
+    assert.deepEqual(await seen(GOOD), [false, '', ''], text);
+  }
+  assert.ok(calls[0].split('\n').includes('- 가격, 할인, 무료 제공, 환불, 납품일이나 배송일을 약속하지 않는다. 받은 글이나 아래 주의할 점에 적혀 있지 않으면 배달, 픽업, 쉬는 날 영업도 한다고 쓰지 않는다. 모르는 것은 확인 후 안내하겠다고 쓴다.'));
+});
+
 test('비밀값은 설정 · 페이지 · 받은 글 · 고친 글 어디에서도 저장하지 않고 AI에도 보내지 않는다', async () => {
   const calls = [], o = fixture({turn: say(GOOD, calls)}), {draft} = await o.act('draft-create', ASK), no = {ok: false, code: 'SECRET_DETECTED'};
   assert.deepEqual(await o.act('mail-settings', {...MAIL, signature: KEY}), no);
@@ -738,6 +750,12 @@ test('발송 연결: 메일만 연결하고 SNS 댓글은 NOT_SUPPORTED, 해제�
   assert.deepEqual([off.ok, off.channels.mail.mode, off.channels.mail.officialConsent], [true, 'draft_only', false]);
   assert.ok(!('mode' in JSON.parse(fs.readFileSync(file, 'utf8')).mail), '저장본도 초안만 쓰는 길로 되돌린다');
   assert.deepEqual(await fixture().act('channel-connect', {channelId: 'mail', provider: 'gmail'}), {ok: false, code: 'NOT_AVAILABLE'});
+});
+
+test('발송: 배달한다고 쓴 답장은 안내만 붙고, 사람이 확인하면 나간다', async () => {
+  const text = '네, 토요일 배달 가능합니다. 받으실 주소를 알려 주세요.', h = sendHost({connected: ['gmail']}), o = fixture({turn: say(text), mailSend: h.api});
+  assert.equal((await o.act('draft-send', SEND(await approvedDraft(o, text)))).ok, true);
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, 1);
 });
 
 test('발송 안전: 메일 초안 · 공식 동의 · 확인함 · 약속 경고 · 빈자리 · 이미 보냄을 차례로 막는다', async () => {

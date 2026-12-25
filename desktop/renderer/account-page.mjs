@@ -71,7 +71,7 @@ export function signInMethods(identity) {
 export function renderAccountPage(state) {
   const { signedIn, native, auth = {}, data, identity, loadError, identityError, loading, message, editingName, nameDraft = '', busy = new Set(), allSessions, workspace, securityHint, town = null } = state;
   const head = `<div class="section-title ap-title"><div><button class="text-link ap-back" type="button" data-account-action="back"><svg class="i" aria-hidden="true"><use href="#i-arrow-left"/></svg>설정</button><h1 id="account-page-title" tabindex="-1">내 계정</h1><p>SYNK ID 하나로 쓰는 모든 SYNK 앱의 회원정보예요.</p></div>${signedIn ? '<button class="ghost-button" type="button" data-account-action="sign-out">로그아웃</button>' : ''}</div>`;
-  if (!native) return `${head}<div class="quiet-note"><strong>PC 앱에서 볼 수 있어요</strong><p>회원정보는 SYNK Platform PC 앱이나 synk.im/id에서 보고 바꿔요.</p></div>`;
+  if (!native) return `${head}<div class="quiet-note"><strong>PC 앱에서 볼 수 있어요</strong><p>회원정보는 솔리오 PC 앱이나 synk.im/id에서 보고 바꿔요.</p></div>`;
   if (!signedIn) return `${head}<div class="quiet-note"><strong>로그인하면 회원정보를 볼 수 있어요</strong><p>${securityHint ? '비밀번호를 바꿨다면 새 비밀번호로 다시 로그인해 주세요. ' : ''}이름, 로그인 방법, 로그인한 곳, 계정 지우기를 여기서 해요.</p><button class="solid-button" type="button" data-account-action="sign-in">로그인</button></div>`;
   const account = data?.account, name = account?.profile?.display_name || auth.account?.display_name || 'SYNK 회원', deletion = pendingDeletion(data), deleting = account?.status === 'deletion-requested';
   const email = identity?.email || '', methods = signInMethods(identity), sessions = sessionRows(data), shown = allSessions ? sessions : sessions.slice(0, SESSIONS_SHOWN);

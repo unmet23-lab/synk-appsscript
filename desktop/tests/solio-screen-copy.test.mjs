@@ -34,6 +34,15 @@ test('the earlier rooms speak in plain sentences: no middle dots or dashes on sc
   }
 });
 
+// 앱 이름은 「솔리오」다. 옛 이름은 설치된 앱의 신원(catalog.cjs의 제품 이름, 저장 폴더, 실행 파일)에만 남기고 사람이 읽는 글에는 쓰지 않는다
+test('the app calls itself 솔리오 in what people read', () => {
+  for (const file of ['account-page.mjs', 'launcher.mjs', 'portal-host.mjs', 'startup-update.mjs', '../src/auth-service.cjs', '../src/connection-content.cjs']) {
+    const texts = literals(read(file));
+    assert.ok(texts.length > 3, file + ': 화면 글을 뽑았다');
+    assert.deepEqual(texts.filter(text => /SYNK Platform|SYNK를 (?:끈|끄)/.test(text)), [], file);
+  }
+});
+
 test('text buttons carry weight, not underlines', () => {
   // 직원 방의 대화 칸(office-*, off-task-more)은 유호님 계정에만 서는 방이라 여기서 보지 않는다
   for (const name of readdirSync(RENDERER).filter(file => /^(?:orb-face|solio-[\w-]+|startup-update|revenue|billing[\w-]*)\.css$/.test(file))) {

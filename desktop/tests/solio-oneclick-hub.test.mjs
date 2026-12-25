@@ -1226,6 +1226,20 @@ test('cockpit 05 (통합 업데이트): one update line for the PC app and the b
   assert.deepEqual(said({ update: APP, backupRaw: raw('1.5.0') }), [null, [['솔리오', '0.6.2', '0.6.3'], ['자동 백업', '1.4.0', '1.5.0']]]);
   assert.deepEqual(said({ update: APP, backupRaw: raw() }), [null, [['솔리오', '0.6.2', '0.6.3']]]);
   assert.deepEqual(said({ update: CUR, backupRaw: raw() }), [null, null]);
+  // 받아 두고 저절로 바꿀 때를 기다리는 솔리오 새 판은 할 일이 아니다(2026-12-25). 조용한 줄로 두고, 자동 백업의 새 판은 그대로 알린다
+  const KEPT = { state: 'ready', currentVersion: '0.6.2', latestVersion: '0.6.3', waiting: true }, quiet = ['ok', '기다리는 중', '솔리오 새 판(0.6.3)을 받아 두었습니다. 앱을 쓰지 않을 때 저절로 바뀝니다'];
+  for (const args of [{ update: KEPT, backupRaw: raw() }, { update: KEPT, backupOn: false }]) { assert.deepEqual(row(args), quiet); assert.deepEqual(said(args), [null, null]); }
+  assert.deepEqual(row({ update: KEPT, backupRaw: raw('1.5.0') }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (자동 백업 1.5.0, 설정에서 업데이트)']);
+  assert.deepEqual(said({ update: KEPT, backupRaw: raw('1.5.0') }), ['자동 백업 새 판 설치하기', [['자동 백업', '1.4.0', '1.5.0']]]);
+  // 저절로 바꾸지 않는 판(Mac, 끄기를 취소한 판)은 전처럼 할 일이다. 자동 백업의 새 판을 읽지 못했으면 그 말이 먼저다
+  assert.deepEqual(row({ update: { ...KEPT, waiting: false }, backupRaw: raw() }), ['warn', '업데이트 필요', '새 업데이트가 있습니다 (솔리오 0.6.3, 설정에서 업데이트)']);
+  assert.deepEqual(row({ update: KEPT, backupRaw: raw(null, { feed: { state: 'unknown', version: null } }) }), row({ update: { ...CUR, state: 'idle' }, backupRaw: raw(null, { feed: { state: 'unknown', version: null } }) }));
+  assert.deepEqual(row({ update: KEPT, backupRaw: raw(null, { feed: { state: 'error', version: null } }) }).slice(0, 2), ['warn', '확인 실패']);
+  // 오늘 목록은 이 줄을 할 일로 세우지 않고 괜찮은 것에 「앱 새 판, 기다리는 중」으로 둔다
+  const { fromCheck } = await import('../renderer/solio-today-list.mjs');
+  const today = update => { const got = fromCheck({ checkup: buildOneclickCockpit({ now: CK_NOW, backupOn: true, update, backupRaw: raw() }) }); return [got.items.filter(x => x.row === 'update').map(x => x.title), got.rows.filter(x => x.key === 'update').map(x => [x.kind, x.name, x.word])]; };
+  assert.deepEqual(today(KEPT), [[], [['ok', '앱 새 판', '기다리는 중']]]);
+  assert.deepEqual(today({ ...KEPT, waiting: false })[0], ['솔리오 새 판 설치하기']);
   // 한 번에 업데이트가 돌거나 둘 중 하나가 올라가는 중이면 「업데이트 중」이다
   assert.deepEqual(row({ update: APP, backupRaw: raw('1.5.0'), unifiedUpdating: true, unifiedMode: 'both' }), ['run', '업데이트 중', '솔리오와 자동 백업을 업데이트하고 있습니다']);
   assert.deepEqual(row({ update: APP, backupRaw: raw(), unifiedUpdating: true, unifiedMode: 'app' }), ['run', '업데이트 중', '솔리오를 업데이트하고 있습니다']);

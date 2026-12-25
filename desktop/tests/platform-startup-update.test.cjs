@@ -8,13 +8,13 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('installing startup window blocks manual close but normal application quit explicitly unlocks it',()=>{
   let nativeWindow,closes=0,state='installing';const app=new EventEmitter(),handlers=new Map();
   class TestWindow extends EventEmitter {
-    constructor(){super();nativeWindow=this;this.closable=true;this.destroyed=false;this.webContents=new EventEmitter();Object.assign(this.webContents,{setWindowOpenHandler(){},getURL:()=>STARTUP_ENTRY,send(){}});}
+    constructor(options){super();nativeWindow=this;this.title=options.title;this.closable=true;this.destroyed=false;this.webContents=new EventEmitter();Object.assign(this.webContents,{setWindowOpenHandler(){},getURL:()=>STARTUP_ENTRY,send(){}});}
     isDestroyed(){return this.destroyed;}isMinimized(){return false;}show(){}focus(){}setClosable(value){this.closable=value;}loadURL(){return Promise.resolve();}destroy(){this.destroyed=true;}
     close(){if(this.closable)this.emit('close');}
   }
   const isolated={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}},protocol:{handle(){},unhandle(){}},on(){}};
   const startupWindow=createStartupUpdateWindow({BrowserWindow:TestWindow,session:{fromPartition:()=>isolated},ipcMain:{handle:(name,handler)=>handlers.set(name,handler),removeHandler:name=>handlers.delete(name)},appRoot:path.resolve(__dirname,'..'),gate:{isBlocking:()=>true,snapshot:()=>({state})},onClose:()=>closes++});
-  assert.doesNotThrow(()=>startupWindow.prepareForQuit());startupWindow.show();startupWindow.publish({state});nativeWindow.close();assert.equal(closes,0);assert.equal(nativeWindow.closable,false);
+  assert.doesNotThrow(()=>startupWindow.prepareForQuit());startupWindow.show();assert.equal(nativeWindow.title,'솔리오');startupWindow.publish({state});nativeWindow.close();assert.equal(closes,0);assert.equal(nativeWindow.closable,false);
   const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8'),line=main.split('\n').find(value=>value.startsWith("app.on('before-quit'"));
   const context={app,startupWindow,handoffCover:null,quittingRequested:false};vm.createContext(context);vm.runInContext(line,context);app.emit('before-quit');assert.equal(context.quittingRequested,true);assert.equal(nativeWindow.closable,true);startupWindow.publish({state});assert.equal(nativeWindow.closable,true,'late installing event cannot relock normal quit');startupWindow.cancelQuit();assert.equal(nativeWindow.closable,false,'cancelled quit restores manual close protection');app.emit('before-quit');nativeWindow.close();assert.equal(closes,1);
   startupWindow.publish({state:'checking'});assert.equal(nativeWindow.closable,true);startupWindow.dispose();assert.doesNotThrow(()=>startupWindow.prepareForQuit());assert.equal(handlers.size,0);
@@ -195,6 +195,28 @@ test('a hidden start that begins with a recovered update failure opens the curre
   // 보이는 길은 전처럼 실패 장면부터 보인다
   const shown=[];const visible=createStartupUpdateGate({updater,platform:'win32',recoveryCode:'UPDATE_RECOVERED',recoveryReleaseId:'platform-preview-0.4.97',onChange:state=>shown.push(state),proceed:()=>{throw Error('must wait');}});
   await visible.start();assert.equal(visible.snapshot().state,'error');assert.equal(visible.snapshot().code,'UPDATE_RECOVERED');assert.equal(visible.isBlocking(),true);
+});
+// 창을 만드는 동안에도 두 번째 실행의 부름이 끼어든다. 그때 또 만들면 보이지 않는 창이 하나 남고, 그 실행에서는 조용한 업데이트가 걸리지 않는다
+test('a call that arrives while the startup window or the app window is being made does not leave a second hidden window',()=>{
+  const made=[];let during=null;
+  class TestWindow extends EventEmitter {
+    constructor(){super();made.push(this);this.calls=[];this.webContents=new EventEmitter();Object.assign(this.webContents,{setWindowOpenHandler(){},getURL:()=>STARTUP_ENTRY,send(){}});const call=during;during=null;call?.();}
+    isDestroyed(){return false;}isMinimized(){return false;}isMaximized(){return false;}isVisible(){return this.calls.length>0;}show(){this.calls.push('show');}showInactive(){this.calls.push('inactive');}focus(){this.calls.push('focus');}
+    setClosable(){}loadURL(){return Promise.resolve();}destroy(){}
+  }
+  const isolated={setPermissionRequestHandler(){},setPermissionCheckHandler(){},webRequest:{onBeforeRequest(){}},protocol:{handle(){},unhandle(){}},on(){}};
+  for(const [first,second,shown] of [[{},{},['show','focus']],[{inactive:true},{},['show','focus']],[{inactive:true},{inactive:true},['inactive']],[{},{inactive:true},['show','focus']]]){
+    const startup=createStartupUpdateWindow({BrowserWindow:TestWindow,session:{fromPartition:()=>isolated},ipcMain:{handle(){},removeHandler(){}},appRoot:path.resolve(__dirname,'..'),gate:{isBlocking:()=>true,snapshot:()=>({state:'checking'})},onClose(){},setTimer:()=>0,clearTimer(){}});
+    made.length=0;during=()=>startup.show(second);startup.show(first);assert.equal(made.length,1);
+    made[0].emit('ready-to-show');assert.deepEqual(made[0].calls,shown,'the person who calls the app sees it in front');startup.show();assert.equal(made.length,1);startup.dispose();
+  }
+  // 앱 창: main.cjs의 앞머리와 창을 만드는 줄만 떼어 돌린다
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8').replace(/\r\n/g,'\n'),head=main.match(/(?:let creatingWindow=false;\n)?function createWindow\(\)\{\n[\s\S]*?(?=  let smokeDownload=null;)/),line=main.match(/^  .*window=new BrowserWindow\(\{width:isPlatform[^\n]*$/m);assert.ok(head&&line,'createWindow moved');
+  const context={BrowserWindow:TestWindow,startupAllowed:true,appLocationReady:true,waitingForFirstWindow:true,mainWindowReady:true,window:null,isPlatform:true,placement:null,partition:'x',path,app:{getAppPath:()=>''},process,current:{productName:'x'},runtime:{clientId:'platform'},preferences:()=>({}),__dirname};
+  vm.createContext(context);vm.runInContext(head[0]+line[0]+'\n}',context);
+  made.length=0;during=()=>context.createWindow();context.createWindow();assert.equal(made.length,1);assert.equal(context.window,made[0]);
+  // 만들다 실패해도 다음 부름은 다시 만든다
+  during=()=>{throw Error('synthetic');};assert.throws(()=>context.createWindow(),/synthetic/);context.createWindow();assert.equal(context.window,made.at(-1));
 });
 // 0.4.96 검수 C3: 다른 창 뒤로 보이는 시작 창은 최대화로 활성화되지 않는다. 처음 눌릴 때 최대화하고, 그동안 넘김 자리는 최대화로 알린다
 test('a startup window shown behind other windows maximizes only when it is first focused',()=>{
