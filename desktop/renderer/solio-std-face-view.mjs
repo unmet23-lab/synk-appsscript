@@ -134,11 +134,16 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     if (!at && host.contains(on) && (on.disabled || on.closest('[hidden]'))) go([startBtn, ...(inputs.includes(on) ? [] : [cureBtn])].find(open) || inputs[0]);
   }
 
-  /* 누르신 뒤의 한 줄. 된 일의 말(done)은 그 뒤에 본 것이 달라지면 지나간 말이라 내린다. 「괜찮습니다」 아래에 「고치고 돌아오시면 바로 다시 확인합니다」가 남지 않는다.
+  /* 누르신 뒤의 한 줄. 된 일의 말(done)은 그 뒤에 보이는 것이 달라지면 지나간 말이라 내린다. 「괜찮습니다」 아래에 「고치고 돌아오시면 바로 다시 확인합니다」가 남지 않는다.
+     달라진 것 없이 다시 보기만 했으면, 확인해 드린다고 한 말은 바로 내리고 나머지는 1분이 지난 뒤에 내린다. 지우시면 남은 것을 곧 다시 보므로, 지웠다는 말이 읽으시기 전에 사라진다.
      안 된 일의 말은 누르신 것이 되지 않았다는 뜻이라 다음에 누르실 때까지 둔다 */
-  const shape = () => JSON.stringify([f?.why?.key, f?.next, f?.items?.map(i => [i.key, i.mark, i.state, i.at])]);
-  function speak(text, done = false) { put(live, text); stood = text && done ? shape() : null; }
-  const settle = () => { if (stood && stood !== shape()) speak(''); };
+  const shape = () => [[f?.why?.key, f?.items?.map(i => [i.key, i.mark, i.state])], [f?.next, f?.items?.map(i => i.at)]].map(x => JSON.stringify(x));
+  function speak(text, done = false) { put(live, text); stood = text && done ? { was: shape(), at: now(), keep: /확인/.test(text) ? 0 : 6e4 } : null; }
+  function settle() {
+    if (!stood) return;
+    const [things, seen] = shape();
+    if (things !== stood.was[0] || (seen !== stood.was[1] && now() - stood.at >= stood.keep)) speak('');
+  }
   /* 한 번 알릴 말(되살렸습니다). 보여 드렸으면 본체에 보셨다고 알리고, 이 방을 보고 계신 동안에는 그대로 세워 둔다. 알리지 않으면 며칠 뒤에 여셔도 방금 되살린 것처럼 나온다.
      본체가 그 말을 내린 뒤에 같은 말이 또 오면 새로 난 일이다. 그때도 보셨다고 알린다 */
   function noted(note) {

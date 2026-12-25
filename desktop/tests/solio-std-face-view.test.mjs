@@ -233,10 +233,14 @@ test('누르신 뒤의 한 줄은 그 일이 지나가면 내려가고, 안 된 
   const r = await room(t, { urls: [SHOP], sites: { [SHOP]: DOWN } }), OPENED = '열어 드렸습니다. 고치고 돌아오시면 바로 다시 확인합니다.', round = async (cause, after = 24 * HOUR) => { r.w.t += after; await r.raw.tick(cause); await r.raw.idle(); await r.still(); };
   await r.panel.show('a'); await r.still(); await r.press('지금 모두 점검'); await r.raw.idle(); await r.still();
   await r.press('사이트 열기'); assert.equal(r.text('.sfv-live'), OPENED); for (const hear of r.hears) hear({ ids: ['site-watch'] }); await r.still(); assert.equal(r.text('.sfv-live'), OPENED, '달라진 것이 없으면 그대로 둔다');
-  await round('back', HOUR); assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-live')], ['내 가게가 열리지 않습니다.', ''], '돌아오셔서 다시 보았으면 지나간 말이다');
+  await round('back', 4e4); assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-live')], ['내 가게가 열리지 않습니다.', ''], '돌아오셔서 다시 보았으면 바로 지나간 말이다');
   await r.press('이 문제는 넘기기'); assert.match(r.text('.sfv-live'), /^넘겼습니다/); delete r.sites[SHOP]; await round('clock'); assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-live')], ['괜찮습니다.', '']);
   // 더하신 뒤에는 바로 확인하는 동안까지 서 있다
   r.hold.gate = gate(); await r.send('blog.example.com'); const run = r.raw.tick('edit'); await until(() => /확인하는 중/.test(r.host.textContent)); assert.equal(r.text('.sfv-live'), '주소를 더했습니다. 바로 확인해 드립니다.'); r.hold.gate.open(); r.hold.gate = null; await run; await r.raw.idle(); await r.still(); assert.deepEqual([r.text('.sfv-say'), r.text('.sfv-live')], ['2곳 모두 괜찮습니다.', '']);
+  // 지우신 뒤에는 남은 것을 곧 다시 본다. 그 바람에 방금 한 말이 사라지지 않고, 한참 뒤에 다시 보면 내려간다
+  r.sites[SHOP] = DOWN; await round('clock'); await r.send('gone.example.com'); await round('edit', 2e3); const seen = async () => (await r.raw.look('site-watch')).items.find(i => i.state === 'ready').at, before = await seen();
+  r.all('.sfv-del').at(-1).click(); await r.still(); await round('edit', 2e3); assert.ok(await seen() > before, '남은 것을 다시 보았다'); assert.equal(r.text('.sfv-live'), '주소를 지웠습니다.'); await round('clock'); assert.equal(r.text('.sfv-live'), '');
+  await r.press('지운 주소 되돌리기'); assert.equal(r.text('.sfv-live'), '지운 주소를 되돌렸습니다.'); delete r.sites[SHOP]; await round('edit', 2e3); assert.deepEqual([r.rows().map(x => x.tone), r.text('.sfv-live')], [['ok', 'ok', 'ok'], ''], '보이는 것이 달라졌으면 바로 내린다'); r.all('.sfv-del').at(-1).click(); await r.still();
   await r.send('localhost'); const no = r.text('.sfv-live'); assert.match(no, /주소/); await round('clock'); r.sites[BLOG] = DOWN; await round('clock'); assert.equal(r.text('.sfv-live'), no, '안 된 까닭은 저절로 사라지지 않는다');
   // 답이 오기 전에 다른 자리로 가셨으면 적어 두지 않는다. 다음에 여셨을 때 방금 일처럼 서지 않는다
   r.field('url').value = 'late.example.com'; r.$('.sfv-add').dispatchEvent(new MiniEvent('submit', { bubbles: true, cancelable: true })); await r.panel.show('a', false); await r.still(); r.w.t += 24 * HOUR; await r.panel.show('a'); await r.still(); assert.deepEqual([r.rows().length, r.text('.sfv-live')], [3, '']);
