@@ -271,6 +271,18 @@ test('짐작해 채운 칸은 이름을 짚어 함께 보시게 한다. 고친 �
   assert.deepEqual([known.see().title, known.see().tip], ['읽은 내용이 맞는지 봐 주세요', '받는 날과 시각은 짐작한 것입니다.']);
 });
 
+test('가격표에 꼭 같은 상품이 없어 비슷한 상품의 가격을 넣었으면 카드도 그 상품의 이름을 말한다. 가격을 고치면 더 말하지 않는다', async t => {
+  const h = rig(t, { canon: CANON }), tail = ' 가격은 가격표의 「딸기 케이크 1호」 것을 넣었습니다.';
+  await h.do('text', '이번 주 토요일 4시에 산딸기 딸기 케이크 1호 하나 될까요?'); await h.do('read');
+  const of = k => h.see().fields.find(f => f.key === k)?.value;
+  assert.deepEqual([of('item'), of('price')], ['산딸기 딸기 케이크 1호', '42000'], '손님이 적은 이름과 빌려 온 가격을 함께 여쭙는다');
+  assert.ok(h.see().tip.startsWith('품목') && h.see().tip.endsWith(tail), h.see().tip);
+  h.fill({ item: '산딸기 케이크 1호' });
+  assert.ok(h.see().tip.endsWith(tail), '이름을 고쳐도 가격은 아직 빌려 온 것이다');
+  h.fill({ price: '48,000' });
+  assert.ok(!h.see().tip.includes('가격표'), h.see().tip);
+});
+
 test('답을 기다리는 동안에는 글과 칸이 바뀌지 않는다. 예시를 읽는 사이 글을 쳐도 예시 그대로다', async t => {
   const h = rig(t, { change: { parse: async (v, h) => { if (h.typed) return null; h.typed = [h.ctl.handle('text', '진짜 문의')]; return null; }, preview: async (v, h) => { h.typed.push(h.ctl.handle('field:price', '1')); return null; } } });
   await h.do('sample');
