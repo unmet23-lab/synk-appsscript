@@ -1581,7 +1581,7 @@ test('건넨 뒤에 돌려드린 돈은 지난 매출을 줄이지 않고, 돌�
   await back('2026-12-29', 'B1');
   s.on('2027-01-05');
   const v = await mount(t, s, { target: { tab: 'money', id: 'week', seq: 1 } });
-  assert.match(v.head(), /^지난주에 0건 건넸고, 그\s앞\s주보다 1건 적습니다$/);
+  assert.match(v.head(), /^지난주에는\s건넨\s주문\s없이\s42,000원을\s돌려드렸습니다$/);
   assert.match(v.text(), /건넨 금액0원, 그 앞 주 84,000원돌려드린 돈42,000원, 그 앞 주 0원/);
   await s.daily('growth', { op: 'goal', net: 100000, fixed: 20000, unit: null, approved: true });
   again(v, { tab: 'money', id: 'goal', seq: 2 });
