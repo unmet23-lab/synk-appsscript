@@ -194,6 +194,17 @@ test('돈을 돌려드리거나 주문 금액이 바뀌어도 다 받은 계약�
     await s.act('plan',{plan:[{rate:50,date:today},{rate:50,date:'2026-12-26'}]});
     assert.deepEqual(sums(s),[[price/2,Math.max(0,price/2-300000)],[price/2,price>600000?price/2:price-300000]]);
   }
+  // 받을 날만 옮기거나 잔금을 둘로 나눠도, 비율이 그대로인 앞의 계약금은 받은 채로 남는다
+  const move=await open();
+  await move.change({price:1200000});await move.agree();
+  await move.act('plan',{plan:[{rate:30,date:today},{rate:70,date:'2026-12-28'}]});
+  assert.deepEqual([sums(move),move.row().claim.label,move.row().claim.amount,move.row().due],[[[300000,0],[900000,900000]],'잔금',900000,'2026-12-28']);
+  await move.act('plan',{plan:[30,30,40].map((rate,i)=>({rate,date:'2026-12-2'+(5+i)}))});
+  assert.deepEqual(sums(move),[[300000,0],[360000,360000],[540000,540000]]);
+  // 받은 계약금보다 낮게 내리면 더 받은 돈을 돌려드리고, 남은 돈이 그대로 다 받은 계약금이다
+  const cut=await open();
+  await cut.change({price:200000,reviewExcess:100000});await cut.agree({excess:100000,ref:'EX1',refundChecked:true});
+  assert.deepEqual([sums(cut),cut.row().balance],[[[200000,0],[0,0]],0]);
   // 아직 다 받지 않은 회차는 닫지 않는다. 중도금은 바뀐 금액의 30%로 다시 서고, 계약금에서 덜 받은 만큼은 잔금에 얹힌다
   const o={amount:1000000,confirmed:true},r={paid:400000,plan:[30,30,40].map((rate,i)=>({rate,date:'2026-12-2'+(4+i)}))},shut=flow.closed(o,r);
   assert.deepEqual(shut.map(p=>p.amount),[300000,undefined,undefined]);
@@ -203,6 +214,8 @@ test('돈을 돌려드리거나 주문 금액이 바뀌어도 다 받은 계약�
   // 그 금액을 다시 올리면 0원이던 중도금은 받은 것으로 닫히지 않고 새 금액의 30%로 다시 선다
   const low={...o,amount:200000},again=flow.closed(low,{paid:200000,plan:shut});
   assert.deepEqual(flow.installments({...o,amount:1200000},{paid:200000,plan:again}).map(p=>[p.amount,p.left]),[[200000,0],[360000,360000],[640000,640000]]);
+  // 받은 돈을 바로잡아 계약금이 덜 받은 것이 되면, 다음에 금액이 바뀔 때는 닫힌 것이 풀려 새 금액의 비율로 선다
+  assert.deepEqual(flow.closed({...o,amount:1200000},{paid:100000,plan:shut}).map(p=>p.amount),[undefined,undefined,undefined]);
   assert.equal(flow.closed(o,{paid:0}),undefined,'나눠 받지 않는 주문에는 아무것도 적지 않는다');
 });
 

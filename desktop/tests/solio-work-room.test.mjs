@@ -1446,6 +1446,11 @@ test('건넨 뒤에 돌려드린 돈은 지난 매출을 줄이지 않고, 돌�
   again(v, { tab: 'money', id: 'goal', seq: 3 });
   await v.until(() => /목표까지162,000원/.test(v.text()), '돌려드린 돈까지 읽는다');
   assert.match(v.text(), /지금까지 남은 돈-62,000원지난 주문에서 돌려드린 돈42,000원, 남은 돈에서 뺐습니다목표까지162,000원/);
+  assert.match(v.text(), /건넨 주문으로는 아직 다달이 나가는 돈을 채우지 못했습니다/);
+  await s.daily('growth', { op: 'goal', net: 100000, fixed: 0, unit: null, approved: true });
+  again(v, { tab: 'money', id: 'goal', seq: 4 });
+  await v.until(() => /목표까지142,000원/.test(v.text()), '고친 목표를 읽는다');
+  assert.match(v.text(), /지난 주문에서 돌려드린 돈이 이번 달에 남은 돈보다 많습니다/, '모자란 까닭이 돌려드린 돈이면 그렇게 말한다');
 });
 
 test('연락해 볼 손님은 까닭과 보낼 글이 한자리에 서고, 연락했다고 적으면 한 달 쉰다. 손님을 지워도 주문은 남는다', async t => {

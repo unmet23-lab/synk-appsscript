@@ -461,9 +461,11 @@ export function planOf(r, f) {
   const three = !!f.three, rates = [numOf(f.first), ...(three ? [numOf(f.mid)] : [])], dates = [f.firstOn, ...(three ? [f.midOn] : []), f.lastOn], names = three ? ['계약금', '중도금', '잔금'] : ['계약금', '잔금'];
   if (rates.some(n => !(n > 0)) || rates.reduce((n, x) => n + x, 0) >= 100) return { ok: false, text: '비율은 1% 이상이고, 잔금이 남게 적어 주세요.' };
   if (dates.some(d => !isDay(d)) || dates.some((d, i) => i && d < dates[i - 1])) return { ok: false, text: dates.some(d => !isDay(d)) ? '받을 날을 모두 정해 주세요.' : '받을 날은 이른 것부터 적어 주세요.' };
-  // 돌려드린 돈이 있으면 본체처럼 돌려드리기 전의 금액을 나눈다
-  const whole = r.amount + list(r.returns).reduce((n, x) => n + x.amount, 0), all = [...rates, 100 - rates.reduce((n, x) => n + x, 0)], sums = rates.map(n => Math.floor(whole * n / 100));
-  return { ok: true, plan: all.map((rate, i) => ({ rate, date: dates[i] })), text: [...sums, whole - sums.reduce((n, x) => n + x, 0)].map((n, i) => `${names[i]} ${won(n)}`).join(', ') };
+  // 돌려드린 돈이 있으면 본체처럼 돌려드리기 전의 금액을 나눈다. 앞에서부터 비율이 그대로인 회차는 이미 받아 닫은 금액을 지킨다(solio-studio-flow.cjs의 replan)
+  const back = list(r.returns).reduce((n, x) => n + x.amount, 0), whole = r.amount + back, all = [...rates, 100 - rates.reduce((n, x) => n + x, 0)];
+  let same = true, rest = whole;
+  const sums = all.map((rate, i) => { const old = list(r.payments)[i]; same = same && old?.rate === rate; const n = i === all.length - 1 ? rest : Math.min(rest, same && old.closed ? old.amount : Math.floor(whole * rate / 100)); rest -= n; return n; });
+  return { ok: true, back, plan: all.map((rate, i) => ({ rate, date: dates[i] })), text: sums.map((n, i) => `${names[i]} ${won(n)}`).join(', ') };
 }
 /* 새로 적는 손님 이름을 누르기 전에 본다. 본체와 같은 글자만 받고, 이미 있는 손님이면 그 손님을 골라 쓰게 한다 */
 export function nameSay(text, people) {
@@ -489,9 +491,11 @@ export function goalSay(g) {
   if (g.needed > 0) return `주문 ${num(g.needed)}건이 더 필요합니다`;
   return int(g.unit) === null ? '이번 달에 건넨 주문이 아직 없어, 한 건에 얼마가 남는지 적어 주셔야 합니다' : '한 건에 남는 돈이 없어 셈하지 못했습니다';
 }
+/* 견주는 두 주에 돌려드린 돈. 건넨 주문이 없어도 이것이 있으면 「지난주」 줄이 선다 */
+const backOf = k => (k.last.back || 0) + (k.prior.back || 0);
 export function weekSay(k) {
-  const n = k.last.count - k.prior.count;
-  if (!k.last.count && !k.prior.count) return '지난 두 주에는 건넨 주문이 없습니다';
+  const n = k.last.count - k.prior.count, back = backOf(k);
+  if (!k.last.count && !k.prior.count) return `지난 두 주에는 건넨 주문이 없${back ? `고, ${won(back)}을 돌려드렸습니다` : '습니다'}`;
   return `지난주에 ${num(k.last.count)}건 건넸고, 그 앞 주${n ? `보다 ${num(Math.abs(n))}건 ${n > 0 ? '많습니다' : '적습니다'}` : '와 같습니다'}`;
 }
 /* 본체는 금액대마다 「기본」과 「급행」을 붙여 나눈다. 급행 견적이 없으면 나눌 까닭이 없으니 금액대만 보인다 */
@@ -515,7 +519,7 @@ export function moneyGroups(w) {
       owed.length ? { id: 'collect', title: '한 번에 받은 돈 나눠 적기', sub: `${owed[0].code}${owed.length > 1 ? ` 등 손님 ${num(owed.length)}명` : ''}, 받을 주문 ${num(owed.reduce((n, x) => n + x.rows.length, 0))}건`, right: '', tone: '' } : null,
     ].filter(Boolean) },
     { key: 'back', title: '돌아보기', rows: [
-      k && (k.last.count || k.prior.count || k.actions.length) ? { id: 'week', title: '지난주', sub: weekSay(k), right: k.last.count ? won(k.last.sales) : '', tone: '' } : null,
+      k && (k.last.count || k.prior.count || backOf(k) || k.actions.length) ? { id: 'week', title: '지난주', sub: weekSay(k), right: k.last.count ? won(k.last.sales) : '', tone: '' } : null,
       sent ? { id: 'rate', title: '견적 성사율', sub: best || (closed ? `결과가 나온 견적 ${num(closed)}건 가운데 ${num(add('won'))}건 확정` : `답을 기다리는 견적 ${num(sent)}건`), right: closed ? `${Math.round(add('won') / closed * 100)}%` : '', tone: '' } : null,
       { id: 'trend', title: '매출 변화', sub: w.options.length ? `사업계획서에 반영할 것 ${num(w.options.length)}건` : '홍보 성과와 영업 기록을 견줍니다', right: '', tone: w.options.length ? 'ask' : '' },
       g.plans.length ? { id: 'fixed', title: '다달이 나가는 돈', sub: look ? `아직 필요한지 볼 것 ${num(look)}건` : `쓰고 있는 것 ${num(g.plans.length)}건`, right: '', tone: '' } : null,
