@@ -93,10 +93,10 @@ async function collect(root,now,request=get){
   const fresh=[...results[0].value||[],...results[2].value||[]];
   const missing=['티스토리','공개 의뢰','SNS 증빙'].filter((_,i)=>results[i].status==='rejected');
   const count=Math.min(8,fresh.filter(x=>x.channel==='티스토리').length);
-  let views=[];
+  let views=[],why='';
   if(count){
-    try{views=await require('./조회수.cjs').readViews(fresh);}catch{}
-    if(views.length!==count)missing.push('글별 조회수');
+    try{views=await require('./조회수.cjs').readViews(fresh,{say:x=>{why=x;}});}catch(e){why=/[가-힣]/.test(e.message)?e.message:'조회 도구 오류';}
+    if(views.length!==count)missing.push('글별 조회수'+(why?'('+why+')':''));
   }
   return {fresh,views,requests:results[1].value||[],missing};
 }

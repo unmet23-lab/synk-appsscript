@@ -129,17 +129,47 @@ test('a busy PC gets one more try for the missing articles only, a login page ge
   const {readViews}=require('../tools/솔리오마케팅/조회수.cjs');
   const page=n=>'https://throneandliberty.tistory.com/'+n;
   const posts=[41,42].map(n=>({url:page(n),date:'2026-12-'+(n-20)}));
-  for(const [plan,views,opened] of [
+  const off='Error: Aside Browser profile for account u0 is not connected to the daemon.';
+  for(const [plan,views,opened,why,links=[1,1]] of [
     [['Error: Timed out after 120000ms','SOLIO_VIEWS [["42",7],["41",0]]'],[[42,7],[41,0]],'42+41 42+41 '],
-    [['SOLIO_VIEWS [["42",7]]','SOLIO_VIEWS []'],[[42,7]],'42+41 41 '],
+    [['SOLIO_VIEWS [["42",7]]','SOLIO_VIEWS []'],[[42,7]],'42+41 41 ','일부 글의 자료가 오지 않음'],
     [['SOLIO_VIEWS [["42",7],["41",0]]'],[[42,7],[41,0]],'42+41 '],
-    [['SOLIO_STOP'],[],'42+41 '],
+    [['SOLIO_STOP'],[],'42+41 ','티스토리 로그인 화면으로 넘어감'],
+    [[off,'SOLIO_VIEWS [["42",7],["41",0]]'],[[42,7],[41,0]],'42+41 42+41 '],
+    [[off,off],[],'42+41 42+41 ','Aside 브라우저 연결 끊김'],
+    // 다시 여는 사이 연결이 끊겨도 앞에서 읽은 글은 남긴다.
+    [['SOLIO_VIEWS [["42",7]]'],[[42,7]],'42+41 ','Aside 브라우저 연결 끊김',[1,0]],
   ]){
     fs.writeFileSync(path.join(dir,'plan.json'),JSON.stringify(plan));
     fs.writeFileSync(path.join(dir,'opened.txt'),'');
-    assert.deepEqual(await readViews(posts),views.map(([n,count])=>({url:page(n),views:count})).sort((a,b)=>b.url.localeCompare(a.url)));
+    let said='';
+    const ready=async ms=>{assert.ok(ms>0&&ms<=240000);if(!links.shift())throw Error('Aside 브라우저 연결 끊김');return 'u0:test';};
+    assert.deepEqual(await readViews(posts,{ready,say:x=>{said=x;}}),views.map(([n,count])=>({url:page(n),views:count})).sort((a,b)=>b.url.localeCompare(a.url)));
     assert.equal(fs.readFileSync(path.join(dir,'opened.txt'),'utf8'),opened);
+    if(why)assert.equal(said,why);
   }
+  // 처음부터 붙어 있지 않으면 도구를 띄우지 않는다.
+  fs.writeFileSync(path.join(dir,'opened.txt'),'');
+  await assert.rejects(readViews(posts,{ready:async()=>{throw Error('Aside 브라우저 연결 끊김');}}),/연결 끊김/);
+  assert.equal(fs.readFileSync(path.join(dir,'opened.txt'),'utf8'),'');
+});
+test('the outer limit leaves room for the report after the slowest view count',()=>{
+  const ps1=fs.readFileSync(path.join(__dirname,'..','tools','솔리오마케팅','매일등록.ps1'),'utf8');
+  const outer=Number(/-LimitSeconds (\d+)/.exec(ps1)[1]),task=Number(/-ExecutionTimeLimit \(New-TimeSpan -Minutes (\d+)\)/.exec(ps1)[1]);
+  assert.ok(outer*1000>=require('../tools/솔리오마케팅/조회수.cjs').limitMs+180000);
+  assert.ok(task*60>outer);
+  // 08:50 점검이 이 결과를 읽는다.
+  assert.ok(outer<=15*60);
+});
+test('the morning note says why the view counts are missing',async t=>{
+  const views=require('../tools/솔리오마케팅/조회수.cjs'),{collect}=require('../tools/솔리오마케팅/공개확인.cjs');
+  const old=views.readViews;t.after(()=>{views.readViews=old;});
+  const root=temp(t),request=async u=>u.endsWith('/rss')?rss(url)+'</rss>':'<a class="project-link">';
+  const missing=async read=>{views.readViews=read;return (await collect(root,now,request)).missing;};
+  assert.deepEqual(await missing(async()=>[{url:tistory,views:0}]),[]);
+  assert.deepEqual(await missing(async()=>{throw Error('Aside 브라우저 연결 끊김');}),['글별 조회수(Aside 브라우저 연결 끊김)']);
+  assert.deepEqual(await missing(async(rows,{say})=>{say('티스토리 로그인 화면으로 넘어감');return [];}),['글별 조회수(티스토리 로그인 화면으로 넘어감)']);
+  assert.deepEqual(await missing(async()=>{throw Error('EPERM: operation not permitted');}),['글별 조회수(조회 도구 오류)']);
 });
 test('no views changes the next title, never infer a visit or a lead',()=>{
   const {calendar}=require('../tools/솔리오마케팅/편성.cjs');
