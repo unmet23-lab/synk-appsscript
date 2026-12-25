@@ -1641,9 +1641,11 @@ async function run(opts, deps = {}) {
         ch.rateLimitHits = [...(ch.rateLimitHits || []), iso];
       }
       // Meta 368(정책 차단)이 COMMENT_UNAVAILABLE로 뭉쳐 올 수 있다 — 1시간 안에 연속 3번이면 정책 차단과 같이 쉰다(GC8)
-      if (/COMMENT_UNAVAILABLE/i.test(code)) ch.unavailableHits = [...(ch.unavailableHits || []).filter((t) => nowFn() - Date.parse(t) < 시간), iso];
+      // 묵은 이름 댓글은 그사이 손님이 지웠을 수 있어 이 셈에 넣지 않는다. 잇따라 실패하면 묵은 답글만 멈추고 새 댓글 답글은 이어 간다(12-25)
+      if (늦은답글) { /* 채널의 연속 실패 셈을 건드리지 않는다 */ }
+      else if (/COMMENT_UNAVAILABLE/i.test(code)) ch.unavailableHits = [...(ch.unavailableHits || []).filter((t) => nowFn() - Date.parse(t) < 시간), iso];
       else ch.unavailableHits = [];
-      const 연속없음 = (ch.unavailableHits || []).length >= 3;
+      const 연속없음 = !늦은답글 && (ch.unavailableHits || []).length >= 3;
       if (정책 || 연속없음 || (ch.rateLimitHits || []).length >= 2) {
         const 까닭 = 정책 ? '정책 차단' : 연속없음 ? 'COMMENT_UNAVAILABLE 연속' : '반복 429';
         ch.pausedUntil = new Date(now + (cfg.pauseHoursOnPolicyBlock || 24) * 시간).toISOString();

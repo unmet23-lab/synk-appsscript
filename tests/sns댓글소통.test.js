@@ -4211,6 +4211,20 @@ test('12-25 묵은 이름 댓글: 채널이 막히면 쉬는 때가 끝나도 �
   assert.equal(Object.values(원장(e).items).filter((it) => it.lateNameReplyAt).length, 6);
 });
 
+test('12-25 묵은 이름 댓글: 그사이 지워진 댓글이 잇따라 나와도 채널을 쉬게 하지 않고 새 댓글에는 계속 답한다', async (t) => {
+  const 번호 = 여럿(9), d = 임시(t), 결과 = [];
+  const 새것 = (k) => 묵은행(300 + k, { remoteCreatedAt: new Date(NOW + k * 300_000 - 60_000).toISOString() });
+  const 지워짐 = (row) => (Number(row.id.split(':')[1]) < 100 ? { httpStatus: 409, body: { error: '댓글이 삭제됐거나 이 계정으로는 볼 수 없어요.', code: 'COMMENT_UNAVAILABLE' } } : 'sent');
+  for (const k of 여럿(5, 0)) {
+    // 앞의 세 회차에는 새 댓글이 없어 묵은 댓글만 여섯 번 잇따라 실패한다
+    const r = await 묵은돌림(t, [...번호.map((i) => 묵은행(i)), ...(k > 2 ? [새것(k)] : [])], k ? null : 번호.map((i) => 묵은기록(i)), { d, now: NOW + k * 300_000, 서버옵션: { sendOutcome: 지워짐 } });
+    결과.push(r.보낸.filter((i) => i >= 300).length);
+  }
+  assert.deepEqual(결과, [0, 0, 0, 1, 1], '새 댓글에는 그대로 답한다');
+  assert.deepEqual([원장(d).channels['ch-mn'].pausedUntil, 원장(d).channelPauses], [undefined, undefined], '채널은 쉬지 않는다');
+  assert.equal(Object.values(원장(d).items).filter((it) => it.lateNameReplyAt).length, 6, '묵은 답글만 다섯 번 잇따른 실패에서 멈춘다');
+});
+
 test('12-25 묵은 이름 댓글: 서버가 확인하는 사이 마감이 지나면 초안으로 끝내지 않고 다음 회차에 다시 하고, 실제 설정은 28일 9시부터 두 편에만 열린다', async (t) => {
   let 시계 = NOW;
   const d = 임시(t), 옵션 = { serverNow: () => 시계, quickVerify: async () => { 시계 = NOW + 11 * 60_000; } };
