@@ -96,9 +96,7 @@ async function 글로묻기(부탁md) {
  * → 지적들의 차례대로 '흔함' | '가끔' | '드묾'. 답을 못 받으면 빈 목록이고, 그때는 적힌 대로 둔다.
  */
 export async function 얼마나겪나(지적들, { 폴더, 배경 = '', 묻기 = 글로묻기 }) {
-  const 부탁md = path.join(폴더, '얼마나.md');
-  fs.mkdirSync(폴더, { recursive: true });
-  fs.writeFileSync(부탁md, `소프트웨어를 고친 뒤 다른 검수자가 찾은 흠의 목록이다. 너는 이 흠을 찾은 사람이 아니다. 흠마다 사람이 실제로 얼마나 겪을지 하나를 고른다. 얼마나 심한지는 따지지 않고 그 일이 일어날 가능성만 본다. 다른 파일은 열지 않는다.
+  const 부탁md = path.join(폴더, '얼마나.md'), 부탁 = `소프트웨어를 고친 뒤 다른 검수자가 찾은 흠의 목록이다. 너는 이 흠을 찾은 사람이 아니다. 흠마다 사람이 실제로 얼마나 겪을지 하나를 고른다. 얼마나 심한지는 따지지 않고 그 일이 일어날 가능성만 본다. 다른 파일은 열지 않는다.
 
 - 흔함: 보통 쓰는 사람이 첫 주 안에 겪는다.
 - 가끔: 애써 찾지 않아도 석 달 안에 누군가는 겪는다. 조건이 하나이거나, 여럿이어도 늘 함께 오는 것들이다.
@@ -116,10 +114,13 @@ ${배경.trim().slice(0, 900)}
 목록:
 
 ${지적들.map((f, i) => `${i + 1}. ${f.제목}${f.장면 ? `\n   장면: ${f.장면}` : ''}`).join('\n\n')}
-`);
+`;
   try {
-    const 답 = JSON.parse([...(await 묻기(부탁md)).matchAll(/```json\s*\n([\s\S]*?)```/g)].at(-1)[1]).often;
-    return 지적들.map((_, i) => 답[i + 1]);
+    fs.mkdirSync(폴더, { recursive: true });
+    fs.writeFileSync(부탁md, 부탁);
+    const 답 = JSON.parse([...(await 묻기(부탁md)).matchAll(/```json\s*\n([\s\S]*?)```/g)].at(-1)[1]).often, 값 = 지적들.map((_, i) => 답?.[i + 1]);
+    if (값.some((x) => !['흔함', '가끔', '드묾'].includes(x))) throw new Error('번호마다 답하지 않았다'); // 하나라도 비면 차례가 밀린 답일 수 있다
+    return 값;
   } catch (e) { console.log(`얼마나 겪을지 다른 눈에게 묻지 못했다. 찾은 눈이 적은 대로 둔다: ${String(e.message).slice(0, 160)}`); return []; }
 }
 
