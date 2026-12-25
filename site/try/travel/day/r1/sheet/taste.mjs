@@ -9,7 +9,7 @@ import { speak } from '../view/say.mjs';
 import { keep, taste, say, told, sync } from '../mind.mjs';
 import * as synk from '../synk.mjs';
 import { scene } from '../scene/index.mjs';
-import { sheet, act, thumb, X } from './sheet.mjs';
+import { sheet, act, thumb, redraw, X } from './sheet.mjs';
 
 const LOSE = '이 창에서는 저장되지 않아 창을 닫으면 사라집니다.';
 const join = o => W.list(Object.keys(o).map(k => W.nameOf[k]));
@@ -26,10 +26,18 @@ const dropper = (name, run) => {
   return b;
 };
 /* 지우거나 바꾼 뒤 아래에 한 줄로 되돌릴 길을 남긴다 */
-function undoable(it, text, back, draw) {
+function undoable(it, text, back, draw, name) {
   const box = make('div', 'was');
   it.foot.querySelector('.was')?.remove();
-  box.append(make('p', 'done', text), act('되돌리기', 'side', () => { back(); box.remove(); draw(); speak('되돌렸습니다'); }));
+  box.append(make('p', 'done', text), act('되돌리기', 'side', () => {
+    back();
+    box.remove();
+    draw();
+    /* 되살아난 줄로 간다 */
+    const row = [...it.body.querySelectorAll('li:not(.answer)')].find(li => li.querySelector('b')?.textContent === name);
+    (row?.querySelector('button') || it.h).focus({ preventScroll: true });
+    speak('되돌렸습니다');
+  }));
   it.foot.prepend(box);
   speak(text);
 }
@@ -40,19 +48,21 @@ function mine(tab = 'taste') {
   const [a, b] = [act('내 취향', '', () => show('taste')), act('저장한 하루', '', () => show('days'))];
   tabs.append(a, b);
   it.h.replaceChildren(tabs);
-  const draw = () => {
+  it.n.removeAttribute('aria-labelledby');
+  const draw = () => redraw(it, () => {
     a.setAttribute('aria-pressed', tab === 'taste');
     b.setAttribute('aria-pressed', tab === 'days');
+    it.n.setAttribute('aria-label', (tab === 'taste' ? a : b).textContent);
     it.body.replaceChildren(...(tab === 'taste' ? tastes(it, draw) : saved(it, draw)));
-  };
+  });
   draw();
 }
 
 /* ---------- 내 취향 ---------- */
-function tastes(it, redraw) {
+function tastes(it, again) {
   const out = [], t = S.t, live = S.scene === 'day', given = S.asked.length || live ? told() : null;
   /* 여기서 고치신 것은 지금 답지에도 바로 옮긴다 */
-  const draw = () => { sync(); redraw(); };
+  const draw = () => { sync(); again(); };
   const answers = [
     ['언제', W.dayFull(t.date), () => scene.dates()],
     ['시각', `${W.clock(t.from)}부터 ${W.clock(t.to)}까지`, () => scene.edit('time')],
@@ -92,7 +102,13 @@ function tastes(it, redraw) {
     it.foot.append(make('p', 'said', text));
     if (share) {
       const row = make('p', '', `${share.text} `);
-      row.append(act(share.label, 'text', () => { share.turn(); it.foot.replaceChildren(); draw(); }));
+      row.append(act(share.label, 'text share', () => {
+        share.turn();
+        it.foot.replaceChildren();
+        draw();
+        it.foot.querySelector('.share')?.focus({ preventScroll: true });
+        speak(synk.sharing()?.text || '');
+      }));
       it.foot.append(row);
     }
     if (list.length) it.foot.append(act('취향 모두 지우기', 'text', () => { undoable(it, '취향을 모두 지웠습니다.', say.clear(given), draw); draw(); }));
@@ -107,9 +123,9 @@ function know(it, x, given, draw) {
   const set = to => {
     const back = to === 'never' ? say.never(x.what) : say.always(x.group, x.what, to === 'always');
     sound.tok(.5);
-    draw();
     /* 말씀만 있던 것을 거두시면 줄도 사라진다. 지우신 것과 같으니 되돌릴 길을 남긴다 */
-    if (!taste.list(given).some(row => row.what === x.what)) undoable(it, gone, back, draw);
+    if (!taste.list(given).some(row => row.what === x.what)) undoable(it, gone, back, draw, name);
+    draw();
   };
   const when = x.keep !== 'before' ? '' : x.at ? `. ${W.day(x.at)}에 고르심` : '. 지난번에 고르심';
   d.append(make('b', '', name), make('small', '', (W.cuisineOf(x.what) || W.GROUP[x.group]) + when));
@@ -117,11 +133,11 @@ function know(it, x, given, draw) {
   pick.setAttribute('aria-label', name);
   const ways = { avoid: ['never'], mood: ['today', 'always'] }[x.group] || ['today', 'always', 'never'];
   for (const k of ways) {
-    const c = act({ today: '이번만', always: '늘 그래요', never: '늘 피해요' }[k], '', () => set(k));
+    const c = act({ today: '이번만', always: '늘 좋아함', never: '늘 피함' }[k], '', () => set(k));
     c.setAttribute('aria-pressed', x.keep === k || (k === 'today' && x.keep === 'before'));
     pick.append(c);
   }
-  const drop = dropper(name, () => { undoable(it, gone, say.forget(x, given), draw); draw(); });
+  const drop = dropper(name, () => { undoable(it, gone, say.forget(x, given), draw, name); draw(); });
   li.append(pictureFor(x.what) ? thumb(small(pictureFor(x.what))) : make('i'), d, pick, drop);
   return li;
 }
@@ -130,7 +146,7 @@ function went(it, id, date, draw) {
   d.append(make('b', '', p.name), make('small', '', `${W.day(date)}에 다녀오심. 다음 하루에서는 뺍니다`));
   const drop = dropper(p.name, () => {
     keep.unvisit(id);
-    undoable(it, `${W.josa(p.name, '을')} 지웠습니다.`, () => keep.visit(id, date), draw);
+    undoable(it, `${W.josa(p.name, '을')} 지웠습니다.`, () => keep.visit(id, date), draw, p.name);
     draw();
   });
   li.append(thumb(small(pictureOf(p))), d, drop);
@@ -150,14 +166,15 @@ function saved(it, draw) {
       strip.append(i);
     }
     const when = `${d.t.date === today ? '오늘 ' : ''}${W.dayFull(d.t.date)}`, [from, to] = [went[0]?.arrive ?? d.t.from, went.at(-1)?.leave ?? d.t.to];
+    const name = d.title || W.titleText(d.t, went);
     text.append(
       make('small', '', `${when}, ${W.clock(from)}부터 ${W.clock(to)}까지`),
-      make('b', '', d.title || W.titleText(d.t, went)),
+      make('b', '', name),
       make('p', '', W.list(went.map(s => PLACE[s.id].name))),
     );
     b.append(strip, text);
     b.onclick = () => { sound.wake(); it.close(); setTimeout(() => scene.open(d.id), 200); };
-    li.append(b, dropper(`${W.dayFull(d.t.date)} 하루`, () => { undoable(it, '하루를 지웠습니다.', keep.drop(d.id), draw); draw(); }));
+    li.append(b, dropper(`${W.dayFull(d.t.date)} 하루`, () => { undoable(it, '하루를 지웠습니다.', keep.drop(d.id), draw, name); draw(); }));
     return li;
   };
   const near = list.filter(d => d.t.date >= today).sort((a, b) => (a.t.date > b.t.date ? 1 : -1)), past = list.filter(d => d.t.date < today);

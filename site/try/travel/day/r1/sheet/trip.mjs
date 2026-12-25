@@ -5,7 +5,7 @@ import { path, rough } from '../core/move.mjs';
 import { credit } from '../core/ways.mjs';
 import { now } from '../core/calendar.mjs';
 import * as W from '../core/words.mjs';
-import { route } from '../core/link.mjs';
+import { route, days } from '../core/link.mjs';
 import { clamp } from '../view/spring.mjs';
 import { Street } from '../view/street.mjs';
 import { keep } from '../mind.mjs';
@@ -27,11 +27,13 @@ const routeTo = (from, to) => route({ from: from && spot(from), to: spot(to), ho
 function way(from, to) {
   const box = make('div', 'way'), legs = path(from.id, to.id)?.legs?.filter(l => l.minutes > 0) || [];
   const lines = legs.length ? legs.map(W.leg) : [[`${W.GO[to.go.how]} ${to.go.min}분`, '']];
-  for (const [head, text] of lines) {
+  const line = (head, text) => {
     const p = make('p');
-    p.append(make('b', '', rough ? head.replace(/(\d+분)$/, '약 $1') : head), text && ` ${text}`);
+    p.append(make('b', '', head), text && ` ${text}`);
     box.append(p);
-  }
+  };
+  for (const [head, text] of lines) line(rough ? head.replace(/(\d+분)$/, '약 $1') : head, text);
+  if (to.wait >= 15) line(`${W.span(to.wait)} 남음`, `${W.clock(to.arrive)}에 들어갑니다`);
   const guide = link('길 찾기', routeTo(from, to));
   guide.setAttribute('aria-label', `${PLACE[to.id].name}까지 ${KEY[mapApp()]}에서 길 찾기`);
   box.append(guide);
@@ -40,16 +42,23 @@ function way(from, to) {
 
 function trip() {
   if (S.scene === 'day') day.hold();
-  const st = S.stops, live = S.scene === 'now', today = S.t.date === now().date, [head, light] = W.title(S.t, st), said = make('p');
+  const st = S.stops, live = S.scene === 'now', gone = !live && days(S.t) === 'past', today = S.t.date === now().date;
+  const [head, light] = W.title(S.t, st), said = make('p');
   /* 길 위에서 열었으면 다음에 갈 곳부터 보인다 */
   const next = live && !['wait', 'done'].includes(road.state().k) && road.ahead() < st.length ? road.ahead() : -1;
   const save = () => {
     const kept = keep.save({ id: S.saved, from: S.from, t: S.t, stops: st, title: W.titleText(S.t, st), state: 'made', done: [] });
     S.saved = kept?.id || S.saved;
   };
-  const go = act(next >= 0 ? '길 찾기' : live ? '돌아가기' : today ? '지금 나서기' : '이 하루 저장하기', 'main', () => {
+  const go = act(next >= 0 ? '길 찾기' : live ? '돌아가기' : gone ? '이 코스로 다시 가기' : today ? '지금 나서기' : '이 하루 저장하기', 'main', () => {
+    if (go.ariaDisabled === 'true') return undefined;
     if (next >= 0) return void scene.guide(next);
     if (live) return void it.close();
+    if (gone) {
+      it.close();
+      setTimeout(() => scene.revive(), 200);
+      return undefined;
+    }
     save();
     if (today) {
       it.close();
@@ -60,7 +69,7 @@ function trip() {
     const [head, text] = keep.held ? ['저장했습니다', `${W.dayFull(S.t.date)}에 열면 여기서 길을 알려 드립니다.`]
       : ['저장하지 못했습니다', '이 창은 저장이 막혀 있습니다. 「보내기」로 링크를 남겨 두세요.'];
     go.textContent = head;
-    go.disabled = true;
+    go.ariaDisabled = 'true';
     said.textContent = text;
     speak(`${head}. ${text}`);
     return void sound.tok();
@@ -72,7 +81,9 @@ function trip() {
       map.close();
     },
   });
-  /* 지도는 화면에 붙은 뒤에 짓는다. 붙기 전에는 겉에 적힌 색을 읽지 못한다 */
+  /* 곳마다 단추가 둘셋씩 있어 글쇠로는 아래 단추까지 멀다. 초점이 왔을 때만 보이는 지름길을 제목 곁에 둔다 */
+  it.h.after(act(`${go.textContent} 단추로 가기`, 'skip', () => go.focus()));
+  /* 지도는 종이가 선 뒤에 붙인다. 크기를 알아야 길이 다 들어오게 맞춘다 */
   const land = make('div', 'land'), list = make('ol'), rows = [];
   it.n.append(land);
   const map = new Street(land, { calm: calm(), dark: city.night > .5, base: new URL('../street/', import.meta.url).href });
@@ -127,8 +138,8 @@ function trip() {
     me.paint();
     if (next >= 0) show(next);
   }).catch(() => land.classList.add('none'));
-  /* 다 짠 하루는 보는 순간 저장된다. 나중에 「저장한 하루」에서 다시 연다 */
-  if (!live) save();
+  /* 다 짠 하루는 보는 순간 저장된다. 나중에 「저장한 하루」에서 다시 연다. 지난 하루는 다녀온 기록이 덮이지 않게 두고 본다 */
+  if (!live && !gone) save();
 }
 
 /* 하루에 드는 돈과, 길 찾기를 어느 지도로 열지. 한 번 고르면 다음에도 그 지도로 연다 */
@@ -146,7 +157,7 @@ function tail(st, relink) {
     c.setAttribute('aria-pressed', k === mapApp());
     pick.append(c);
   }
-  if (sum) box.append(make('p', '', `한 사람 입장료와 식사는 모두 ${W.won(Math.round(sum / 1000) * 1000)}쯤 듭니다.`));
+  if (sum) box.append(make('p', '', `한 사람 입장료와 밥값은 모두 ${W.won(Math.round(sum / 1000) * 1000)}쯤입니다.`));
   box.append(make('small', '', '길 찾기를 여는 지도'), pick, make('p', 'from', credit));
   return box;
 }

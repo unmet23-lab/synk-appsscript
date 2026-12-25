@@ -1,6 +1,11 @@
 /* 적어 둔 하루를 다시 편다. 저장한 하루, 받은 하루, 하던 하루가 모두 이 길로 돌아온다 */
-import { retime } from './mend.mjs';
+import { PLACE } from './places.mjs';
+import { now, plus } from './calendar.mjs';
+import { rest } from './hours.mjs';
 import { move } from './move.mjs';
+import { chosen } from './names.mjs';
+import { fit, five } from './score.mjs';
+import { retime, ease, others, late } from './mend.mjs';
 
 const HERE = { how: 'walk', min: 0 };
 
@@ -19,4 +24,35 @@ export function reopen(stops, t) {
     out.push({ ...now, go: i ? s.go : null, wait });
   }
   return out;
+}
+
+/* 지난 하루를 다시 갈 가장 가까운 날. 오늘의 시작 시각이 지났으면 내일이다 */
+export const soonest = (t, at = now()) => at.minute <= t.from ? at.date : plus(at.date, 1);
+
+/* 적힌 하루를 다른 날로 옮긴다. 그날 쉬는 곳은 그 자리에 어울리는 가까운 곳으로 바꾸고(swap), 없으면 뺀다(cut).
+   그래도 들어갈 수 없는 곳이 남으면 덜 맞는 곳부터 뺀다(lost). 갈 수 있는 곳이 하나도 없으면 하나는 남겨 둔다 */
+export function shift(stops, t) {
+  const swap = [], cut = [], lost = [], shut = s => !!rest(PLACE[s.id], t.date);
+  let list = retime(stops, t);
+  while (list.some(shut)) {
+    const i = list.findIndex(shut), s = list[i], [to] = others(list, i, t, 1);
+    if (!to && list.length === 1) break;
+    if (to) {
+      const p = PLACE[to.id], far = chosen(t.area).length > 0 && !t.area[p.area];
+      list[i] = { ...s, id: p.id, far, stay: Math.max(30, five(p.stay * 1.1)), why: fit(p, t).why, mine: false };
+      swap.push([s.id, p.id]);
+    } else {
+      list = list.filter(x => x !== s).map((x, k) => k ? x : { ...x, go: null, wait: 0 });
+      cut.push(s.id);
+    }
+    list = ease(list, t);
+  }
+  if (list.some(s => s.late)) {
+    const r = late(list, t, { now: t.from });
+    if (!r.stops.some(s => s.late)) {
+      list = r.stops;
+      lost.push(...r.cut);
+    }
+  }
+  return { stops: list, swap, cut, lost };
 }

@@ -1,10 +1,13 @@
 /* 곳 찾기. 첫 물음에서는 꼭 갈 곳을 담고, 다 짠 하루에서는 고른 곳을 바로 넣는다 */
 import { S, make, sound } from '../stage.mjs';
 import { PLACES, PLACE } from '../core/places.mjs';
-import { rest } from '../core/hours.mjs';
+import { rest, fits } from '../core/hours.mjs';
+import { move } from '../core/move.mjs';
 import * as E from '../core/engine.mjs';
+import { barred } from '../core/score.mjs';
 import * as W from '../core/words.mjs';
 import { small } from '../view/pictures.mjs';
+import { speak } from '../view/say.mjs';
 import { pictureOf } from '../view/album.mjs';
 import { ask } from '../scene/ask.mjs';
 import { day } from '../scene/day.mjs';
@@ -25,7 +28,19 @@ function hit(p, q) {
   if (/^[ㄱ-ㅎ]+$/.test(q)) return b.cho.startsWith(q) ? 3 : b.cho.includes(q) ? 2 : 0;
   return b.all.includes(q) ? 1 : 0;
 }
+/* 한 곳을 빼서 빈 자리(room)에 넣으러 왔을 때, 앞뒤 곳 사이에 다녀올 수 있으면 앞 곳에서 가는 길을 준다. 끼니 사이라 식당은 권하지 않는다 */
+const LEAST = 30, NEAR = 20;
+function between(p, room) {
+  const before = S.stops[room.i - 1], after = S.stops[room.i];
+  if (p.kind === 'eat' || S.stops.some(s => s.id === p.id)) return null;
+  const come = move(before.id, p.id), leave = move(p.id, after.id);
+  if (come.min > NEAR || leave.min > NEAR || come.min + LEAST + leave.min > room.min + after.go.min) return null;
+  return fits(p, S.t.date, room.from + come.min, LEAST, 10) && !barred(p, S.t) ? come : null;
+}
+const NONE = '아직 모르는 곳입니다. 다른 이름이나 동네로 찾아보세요.';
 const KIND = { all: '전체', walk: '걷기', art: '전시', market: '시장', river: '강가', shop: '가게', view: '전망', eat: '밥', cafe: '카페' };
+
+const GLASS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4 21 21"/></svg>';
 
 function find() {
   const adding = S.scene === 'day', done = act('', 'main', () => it.close()), it = sheet({
@@ -36,20 +51,24 @@ function find() {
       ask.redraw();
     },
   }), was = [...S.t.must], input = make('input'), tabs = make('div', 'tabs'), list = make('ul');
-  const rank = new Map(PLACES.map(p => [p.id, E.fit(p, S.t).score]));
+  const room = adding && S.back?.room, slot = new Map(PLACES.map(p => [p.id, room ? between(p, room) : null]));
+  const rank = new Map(PLACES.map(p => [p.id, E.fit(p, S.t).score + (slot.get(p.id) ? 9 : 0)]));
   let kind = 'all';
   Object.assign(input, { type: 'search', placeholder: '리움, 냉면, 한강', autocomplete: 'off', spellcheck: false, enterKeyHint: 'search' });
-  input.setAttribute('aria-label', adding ? '넣을 곳 찾기' : '꼭 갈 곳 찾기');
-  it.h.replaceChildren(input);
+  for (const n of [input, it.n]) n.setAttribute('aria-label', adding ? '넣을 곳 찾기' : '꼭 갈 곳 찾기');
+  it.n.removeAttribute('aria-labelledby');
+  it.h.innerHTML = GLASS;
+  it.h.append(input);
   tabs.setAttribute('role', 'group');
   tabs.setAttribute('aria-label', '갈래');
   it.n.insertBefore(tabs, it.body);
+  if (room) it.body.append(make('p', 'lead', `${W.clock(room.from)}부터 ${W.span(room.min)} 사이에 다녀올 수 있는 곳부터 보여 드립니다.`));
   it.body.append(list);
   for (const [k, text] of Object.entries(KIND)) {
     const b = act(text, '', () => {
       kind = k;
       for (const x of tabs.children) x.setAttribute('aria-pressed', x === b);
-      draw();
+      count(draw());
       it.body.scrollTop = 0;
     });
     b.setAttribute('aria-pressed', k === kind);
@@ -59,8 +78,9 @@ function find() {
   const foot = () => { done.textContent = S.t.must.length ? `${W.count(S.t.must.length)} 곳 담고 돌아가기` : '돌아가기'; };
   const row = p => {
     const li = make('li'), b = make('button'), d = make('div'), off = rest(p, S.t.date), mark = make('em');
-    const shut = off && (off.why === 'over' ? '지금 전시가 끝난 뒤입니다' : `${W.yoil(S.t.date)}에 쉽니다`);
-    d.append(make('b', '', p.name), make('small', '', [E.AREA[p.area], p.note, shut].filter(Boolean).join('. ')));
+    const shut = off && (off.why === 'over' ? '지금 전시가 끝난 뒤입니다' : `${W.yoil(S.t.date)}에 쉽니다`), go = slot.get(p.id);
+    const lead = go ? `${W.GO[go.how]} ${go.min}분` : E.AREA[p.area];
+    d.append(make('b', '', p.name), make('small', '', [lead, p.note, shut].filter(Boolean).join('. ')));
     const paint = () => {
       const on = has(p);
       mark.textContent = !on ? '넣기' : adding ? '들어 있음' : '빼기';
@@ -90,9 +110,11 @@ function find() {
     const by = new Map(fits.map(p => [p, q ? hit(p, q) : Number(has(p))]));
     const found = fits.filter(p => !q || by.get(p)).sort((a, b) => by.get(b) - by.get(a) || rank.get(b.id) - rank.get(a.id));
     list.replaceChildren(...found.map(row));
-    if (!found.length) list.append(make('li', 'none', '아직 모르는 곳입니다. 다른 이름이나 동네로 찾아 보세요.'));
+    if (!found.length) list.append(make('li', 'none', NONE));
+    return found.length;
   };
-  input.oninput = draw;
+  const count = n => speak(n ? `${n}곳을 찾았습니다` : NONE, 700);
+  input.oninput = () => count(draw());
   foot();
   draw();
   /* 휴대폰에서는 자판이 바로 올라와 목록을 가리지 않게 한다 */

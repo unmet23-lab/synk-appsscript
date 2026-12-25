@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const SITE = path.resolve(process.env.SITE || '../site'), SHARE = process.env.SHARE || '/Users/Shared/seoul', WEB = 8123;
-const PROBE = fs.readFileSync(new URL('../check.mjs', import.meta.url), 'utf8').match(/const PROBE = `([\s\S]*?)`;/)[1];
+const PROBE = fs.readFileSync(new URL('../check.mjs', import.meta.url), 'utf8').match(/const PROBE = `([\s\S]*?)`;/)[1].replace(/\$\{process\.env\.HIDE[^\n]*? : ''\}/, ''); // 이름 숨기기는 안드로이드 갈래에서만 쓴다
 const REPORT = `(()=>{let last=null;setInterval(()=>{let o={ready:0,wall:Date.now(),err:(window.__err||[]).slice(0,6)};
 try{if(window.__see){const s=window.__see(),v=s.ready?1:0;o={...o,...s,ready:v,does:s.does.join(' / '),win:s.win.join('x'),canvas:s.canvas.join('x'),near:s.near,gpu:s.gpu?1:0,plain:s.plain?1:0,rested:s.rested?1:0,on:s.on?1:0,play:s.play?1:0,box:s.table,bar:s.ruler,scale:s.vv?s.vv[2]:1,sheet:s.sheet||'-',bad:window.__layout().흠.join(' | ')||'-'};delete o.table;delete o.ruler;delete o.vv;}}catch(e){o.err.push(String(e));}
 fetch('/state?tag=seoul',{method:'POST',body:JSON.stringify(o)}).catch(()=>{});},300);})();`;

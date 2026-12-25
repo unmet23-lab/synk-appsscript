@@ -17,7 +17,7 @@ done
 echo "이미지 $IMG"
 echo no | avdmanager create avd -n phone -k "$IMG" -d pixel_6 --force > out/avd.txt 2>&1 || { tail -20 out/avd.txt; exit 1; }
 emulator -list-avds | grep -qx phone || { echo "가상 휴대폰이 안 보임"; ls -la "$ANDROID_AVD_HOME" "$HOME/.config/.android/avd" 2>&1; exit 1; }
-nohup ${WRAP:-} "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-snapshot -no-boot-anim -camera-back none -camera-front none -gpu "${GPU:-swiftshader_indirect}" -memory 4096 -cores 4 -partition-size 4096 > out/emulator.txt 2>&1 &
+nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-snapshot -no-boot-anim -camera-back none -camera-front none -gpu "${GPU:-swiftshader_indirect}" -memory 4096 -cores 4 -partition-size 4096 > out/emulator.txt 2>&1 &
 EMU=$!; sleep 5; kill -0 $EMU 2>/dev/null || { echo "에뮬레이터가 바로 꺼짐"; tail -20 out/emulator.txt; exit 1; }
 timeout 300 adb wait-for-device || { tail -20 out/emulator.txt; exit 1; }
 for i in $(seq 1 200); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done

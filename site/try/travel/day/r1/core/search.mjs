@@ -46,7 +46,9 @@ export function survey(b, wide = false, wet = false) {
   b.full = list.reduce((m, x) => m | x.meets, 0);
   b.need = list.reduce((m, x) => m | x.must, 0);
   b.towns = b.goals.filter(k => near.some(x => x.p.area === k)).length;
-  if (wide) for (const x of list) if (x.far && b.goals.some(k => beside(k, x.p.area))) out.add(x);
+  /* 설날과 추석에는 이웃 동네라도 여는 것을 확인한 집에서 먹는다 */
+  const lend = x => wide || b.feast && x.eat && !x.why.unsure;
+  for (const x of list) if (x.far && lend(x) && b.goals.some(k => beside(k, x.p.area))) out.add(x);
   /* 고른 동네에 없는 것만 바깥에서 찾고, 그것도 가장 가까운 데까지만 나간다 */
   for (const w of b.wants) {
     if (!(b.full & ~local & w.bit)) continue;
@@ -129,7 +131,7 @@ function routes(b, lists, most, wide) {
     const own = b.goals.filter(k => live.includes(k) && !need.includes(k)), liked = need.filter(k => b.goals.includes(k)).length;
     sets = [...pick(own, Math.min(own.length, Math.max(0, b.reach - liked)))].map(s => [...need, ...s]);
     const outer = s => live.filter(k => !b.goals.includes(k) && !s.includes(k) && s.some(a => beside(a, k)));
-    if (wide) sets.push(...sets.flatMap(s => outer(s).map(k => [...s, k])));
+    if (wide || b.feast) sets.push(...sets.flatMap(s => outer(s).map(k => [...s, k])));
   } else if (need.length) {
     sets = [need, ...live.filter(k => need.length < 3 && !need.includes(k) && need.some(a => beside(a, k))).map(k => [...need, k])];
   } else {
@@ -168,8 +170,8 @@ function routes(b, lists, most, wide) {
 /* 때를 놓친 것은 끝에 가서가 아니라 놓친 자리에서 뺀다. 그래야 놓치지 않은 하루가 살아남는다 */
 function missed(b, st) {
   let v = 0;
-  if (b.lunchDue && !st.lunch && st.at > LUNCH.to - 5) v += 2.4;
-  if (b.dinnerDue && !st.dinner && st.at > DINNER.to - 5) v += 2.4;
+  if (b.lunchDue && !st.lunch && st.at > LUNCH.to - 5) v += b.hungry;
+  if (b.dinnerDue && !st.dinner && st.at > DINNER.to - 5) v += b.hungry;
   for (const [mask, last, must] of b.dues) if (st.at > last && !((must ? st.must : st.got) & mask)) v += must ? 14 : 5;
   return v;
 }
@@ -254,15 +256,17 @@ function roomy(b, list, heads) {
   const left = b.t.to - (heads.at(-1)?.at ?? b.t.to);
   return list.length < b.most + (left > 120 ? 2 : left > 60 || !b.kid ? 1 : 0);
 }
-/* 새 곳을 두자마자 LOSS 넘게 나빠지면 뒤를 이어 보지 않는다. 빠져 있던 것이나 비어 있는 하루의 끝을 채우는 곳은 끝까지 본다 */
+/* 새 곳은 이미 들르는 동네에서 찾고, 끝이 한 시간 넘게 비었으면 다른 동네의 곳도 끝에 붙여 본다.
+   새 곳을 두자마자 LOSS 넘게 나빠지면 뒤를 이어 보지 않는다. 빠져 있던 것이나 비어 있는 하루의 끝을 채우는 곳은 끝까지 본다 */
 const LOSS = .6;
 function renew(b, list, heads, pool, look) {
   const more = roomy(b, list, heads), used = new Set(list.map(s => s[0]));
-  const towns = list.reduce((m, [x]) => m | x.area, 0), got = heads.at(-1)?.got ?? 0;
+  const towns = list.reduce((m, [x]) => m | x.area, 0), got = heads.at(-1)?.got ?? 0, early = more && heads.at(-1)?.at < b.t.to - 60;
   for (const x of pool) {
-    if (!(x.area & towns) || used.has(x)) continue;
+    const local = x.area & towns;
+    if (used.has(x) || !local && !early) continue;
     const lacked = x.must || x.meets & ~got;
-    for (let i = 0; i <= list.length && heads[i] && heads[i].at <= x.span[1]; i += 1) {
+    for (let i = local ? 0 : list.length; i <= list.length && heads[i] && heads[i].at <= x.span[1]; i += 1) {
       const swap = i < list.length && list[i][0].eat === x.eat, st = more || swap ? step(b, heads[i], x, x.stay) : null;
       if (!st) continue;
       if (more && (lacked || i === list.length || st.base > heads[i].base - LOSS)) look(replay(b, list, st, i));
@@ -407,16 +411,16 @@ function sweep(b, path, lists, width, most) {
   return b.t.rain ? list : [...list, ...follow(b, path, lists, { width, most, dusk: true })];
 }
 
-/* 훑은 하루(rough)에서 시작해 끝까지 다듬은 하루 여럿을 준다. 거친 값만 보고 고르면 다듬었을 때 더 좋아질 하루를 놓치므로 스물을 한 번씩 다듬어 보고,
+/* 훑은 하루(rough)에서 시작해 끝까지 다듬은 하루 여럿을 준다. 거친 값만 보고 고르면 다듬었을 때 더 좋아질 하루를 놓치므로 여럿(tries)을 한 번씩 다듬어 보고,
    나은 하루들에 나온 곳만 모아 한 번 더 넓게 훑는다. 곳을 추린 다음이라야 좋은 차례가 드러난다 */
-function dig(b, paths, lists, near, rough, brief = false) {
+function dig(b, paths, lists, near, rough, { tries = 20, brief = false } = {}) {
   const found = new Map(), core = new Set(), met = new Set(), all = Object.values(lists).flat();
   const keep = st => {
     if (!(found.get(st.set)?.value >= st.value)) found.set(st.set, st);
   };
   const first = n => ranked([...found.values()]).slice(0, n);
   rough.forEach(keep);
-  const good = ranked(first(20).map(st => climb(b, st, near, 1)));
+  const good = ranked(first(tries).map(st => climb(b, st, near, 1)));
   for (let st of good.slice(0, 8)) for (; st.x; st = st.prev) core.add(st.x);
   const few = Object.fromEntries(Object.entries(lists).map(([k, list]) => [k, list.filter(x => core.has(x))]));
   good.forEach(keep);
@@ -448,8 +452,9 @@ export function seek(b, lists, { quick = false, wide = false, loose = false } = 
   const all = Object.values(lists).flat(), probe = ([path]) => climb(b, ranked(sweep(b, path, small, 6, 6))[0], all, 4).value;
   let sets = [...groups.values()].slice(0, GROUPS);
   if (sets.length > DEEP) sets = ranked(sets.map(paths => ({ paths, value: probe(paths) }))).slice(0, DEEP).map(x => x.paths);
-  const ends = ranked(sets.length ? sets.flatMap(paths => dig(b, paths, lists, near, paths.flatMap(path => sweep(b, path, small, 18, 20))))
-    : dig(b, [['any']], { any: all }, near, anywhere(120, 40), loose));
+  const tries = sets.length > 1 ? 12 : 20;
+  const ends = ranked(sets.length ? sets.flatMap(paths => dig(b, paths, lists, near, paths.flatMap(path => sweep(b, path, small, 18, 20)), { tries }))
+    : dig(b, [['any']], { any: all }, near, anywhere(120, 40), { brief: loose }));
   if (!ends.length) return null;
   /* 가장 나은 하루가 해 질 때를 놓쳤으면, 맞춘 하루 가운데 가장 나은 것도 함께 옮기고 메워 본다 */
   const sunset = st => !!st.x && (golden(st) || sunset(st.prev)), other = sunset(ends[0]) ? null : ends.find(sunset);

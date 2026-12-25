@@ -1,11 +1,11 @@
 /* 모형 위의 이름표. 동네를 고를 때의 동네 이름과, 다 짠 하루에 꽂는 장소 이름 */
-import { S, city, tags, make, app, calm, sound, panel, wide, tall, free } from '../stage.mjs';
+import { S, city, tags, make, app, calm, sound, panel, tall, zoom, free } from '../stage.mjs';
 import { LAMP } from './city.mjs';
 import { mix, clamp } from './spring.mjs';
 import { known } from './known.mjs';
 import { AREA } from '../core/engine.mjs';
 import { PLACE } from '../core/places.mjs';
-import { SHORT, clock, hour } from '../core/words.mjs';
+import { SHORT, clock } from '../core/words.mjs';
 
 /* ---------- 동네 ---------- */
 /* 불 자리에서 조금 비켜 선 만큼. 가로, 세로, 이름의 어느 쪽을 맞출지 */
@@ -13,12 +13,14 @@ const OFF = {
   jongno: [6, -34, 0], seochon: [-6, -22, 1], euljiro: [14, 2, 0], seongsu: [0, -36, .5], hongdae: [0, -36, .5],
   hannam: [0, 30, .5], gangnam: [0, 30, .5], jamsil: [0, 32, .5], yeouido: [0, 34, .5],
 };
+/* 아주 넓은 화면에는 동네를 길게 적는다. 읽어 주는 이름도 적힌 그대로다 */
+export const townName = a => (city.w >= 1600 ? AREA : SHORT)[a];
 export const towns = {
   list: [],
   show(tap, over) {
     if (this.list.length) return;
     this.list = Object.keys(LAMP).map(a => {
-      const b = make('button', 'town', city.w >= 1600 ? AREA[a] : SHORT[a]);
+      const b = make('button', 'town', townName(a));
       b.dataset.area = a;
       b.onclick = () => tap(a);
       b.onpointerenter = e => { if (e.pointerType === 'mouse') over(a); };
@@ -47,12 +49,22 @@ export const towns = {
       const b = pts[i + 1] || p;
       for (let q = 0; q < 12; q += 1) route.push([mix(p[0], b[0], q / 12), mix(p[1], b[1], q / 12)]);
     });
-    for (const x of this.list) {
+    const set = this.list.map(x => {
       const a = x.dataset.area, [px, py] = c.put(...c.at3(...LAMP[a])), [dx, dy, at] = OFF[a];
       const w = (x.w ||= x.offsetWidth) * f, h = 44 * f, left = px + dx * k - w * at;
       let y = py + dy * k - h / 2;
       /* 길에 걸리면 걸린 데 위로 올라선다 */
       for (let n = 0; n < 4; n += 1) for (const [rx, ry] of route) if (rx > left && rx < left + w && ry > y + 3 && ry < y + h + 3) y = ry - h - 3;
+      return { x, left, y, w };
+    });
+    /* 아주 작은 화면에서 이름끼리 포개지면 겹친 만큼 양옆으로 나눠 선다 */
+    for (const a of set) for (const b of set) {
+      const lap = a.left + a.w - b.left - 8 * f, near = clamp(0, 1, (20 * f - Math.abs(a.y - b.y)) / 6 / f);
+      if (a === b || a.left > b.left || lap <= 0 || !near) continue;
+      a.left -= lap * near / 2;
+      b.left += lap * near / 2;
+    }
+    for (const { x, left, y } of set) {
       x.style.transform = `translate(${left}px, ${y}px) scale(${f})`;
       x.style.setProperty('--f', f.toFixed(2));
     }
@@ -71,9 +83,9 @@ export const signs = {
     this.clear();
     this.list = stops.map((s, i) => {
       const g = make('div', 'stop'), stem = make('i'), name = PLACE[s.id].name, b = make('button', '', name);
-      b.setAttribute('aria-label', `${hour(s.arrive)} ${name}`);
-      /* 사진 띠에 같은 곳의 단추가 있어 글쇠로는 한 번만 지나게 한다 */
+      /* 사진 띠에 같은 곳의 단추가 있다. 글쇠로는 한 번만 지나고, 화면 읽기에는 한 번만 들리게 한다 */
       b.tabIndex = -1;
+      g.setAttribute('aria-hidden', 'true');
       b.onclick = () => { sound.wake(); free(() => tap(i)); };
       g.append(stem, b);
       Object.assign(g, { button: b, stem, key: s.key });
@@ -88,7 +100,7 @@ export const signs = {
   /* 이름표가 서로 겹치지 않게 줄기 길이와 좌우를 고른다. 앞쪽부터 짧게 세운다 */
   arrange() {
     if (S.pts.length !== this.list.length) return;
-    const c = city.camTo || city.cam, at = city.atTo, L = panel() + 12, R = city.w - 10, T = wide() ? 18 : 46, done = [];
+    const c = city.camTo || city.cam, at = city.atTo, L = panel() + 12, R = city.w - 10, T = tall() ? 46 * zoom() : 18, done = [];
     const pts = S.pts.map((p, i) => ({ i, p: city.put(...p, c, at), g: this.list[i] }));
     /* 「내 자리」 단추가 선 데는 비워 둔다 */
     const own = locate.hidden ? null : [locate.offsetLeft, locate.offsetTop, locate.offsetLeft + locate.offsetWidth, locate.offsetTop + locate.offsetHeight];
@@ -111,6 +123,8 @@ export const signs = {
       const lost = cost >= 30;
       if (lost) best = alone; else done.push(best.r);
       o.g.classList.toggle('lost', lost);
+      /* 휴대폰에서 머리줄까지 올라간 이름표는 숨긴다. 아래 사진에 같은 이름이 있다 */
+      o.g.classList.toggle('high', tall() && best.r[1] < T - 12 * zoom());
       o.g.classList.toggle('left', best.left);
       o.g.stem.style.height = `${best.stem}px`;
       o.g.button.style.cssText = `${best.left ? 'right' : 'left'}:0;bottom:${best.stem - h}px`;

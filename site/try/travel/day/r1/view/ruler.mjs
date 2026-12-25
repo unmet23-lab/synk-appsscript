@@ -3,7 +3,7 @@ import { $, make, tall } from '../stage.mjs';
 import { clamp } from './spring.mjs';
 import { hour } from '../core/words.mjs';
 
-const n = $('#ruler'), me = $('.me', n), spans = $('.spans', n), hours = $('.hours', n);
+const n = $('#ruler'), me = $('.me', n), spans = $('.spans', n), hours = $('.hours', n), nudges = [$('#sooner'), $('#later')];
 export const ruler = {
   n, a: 360, b: 1560, w: 1,
   /* 자의 처음과 끝. 칸이 좁으면 숫자를 두 시간, 세 시간마다 적는다 */
@@ -36,6 +36,7 @@ export const ruler = {
     n.classList.toggle('off', !on);
     n.tabIndex = on ? 0 : -1;
     n.inert = !on;
+    for (const b of nudges) b.hidden = !on;
   },
   /* 1픽셀을 밀 때 흐르는 분. 휴대폰에서는 너무 빨리 흐르지 않게 한다 */
   rate() { return tall() ? Math.min((this.b - this.a) / this.w, 1.6) : (this.b - this.a) / this.w; },

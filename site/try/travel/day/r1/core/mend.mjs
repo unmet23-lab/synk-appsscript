@@ -10,21 +10,22 @@ const clamp = (a, b, v) => Math.max(a, Math.min(b, v));
 
 /* ---------- 시각 매기기 ---------- */
 /* 문 앞에 door에 닿아 stay만큼 머물려 할 때 들어가는 시각과 어긋난 까닭, 어긋난 분. early는 그때까지 기다리려는 시각이다.
+   까닭은 rest(온종일 쉰다), closed(닫은 뒤에 닿는다), last(마지막 입장이나 주문을 넘긴다), short(닫을 때까지 다 머물지 못한다)이다.
    아직 열지 않았으면 열 때까지 기다린다. 한 곳을 빼면 그 자리가 빌 뿐이고, 나머지는 제때를 지켜야 한다.
    어긋나도 그때 들어간 것으로 치고 다음 곳의 시각을 센다 */
 function land(p, date, door, stay, early) {
-  const at = tidy(Math.max(door, early));
+  const at = tidy(Math.max(door, early)), list = doors(p, date);
   let bad = null;
-  for (const [from, until, last] of doors(p, date)) {
+  for (const [from, until, last] of list) {
     if (until <= early) continue;
     const go = Math.max(at, from);
     /* 점심 영업을 놓쳤다고 저녁 영업까지 기다리지는 않는다 */
     if (bad && go - at > WAIT) break;
     if (at >= until) { bad = { at, late: 'closed', by: at - until + stay }; continue; }
     if (go <= last && go + stay <= until) return { at: go, late: null, by: 0 };
-    bad = go > last ? { at: go, late: 'last', by: go - last } : { at: go, late: 'closed', by: go + stay - until };
+    bad = go > last ? { at: go, late: 'last', by: go - last } : { at: go, late: 'short', by: go + stay - until };
   }
-  return bad || { at, late: 'closed', by: 60 };
+  return bad || { at, late: list.length ? 'closed' : 'rest', by: 60 };
 }
 
 /* 식당에서 드는 끼니의 이름. 새로 넣은 곳(auto)이면 닿는 때를 보고 정한다 */
@@ -34,8 +35,10 @@ function mealOf(role, door, had) {
   return near(LUNCH) ? 'lunch' : near(DINNER) ? 'dinner' : 'meal';
 }
 
-/* 하루의 머리. 첫 곳에 앞 곳에서 온 길이 적혀 있으면 하루의 뒷부분만 받은 것이라 그 시각을 그대로 쓴다 */
-const headOf = (stops, t) => stops[0]?.go ? { door: stops[0].arrive - stops[0].wait, go: stops[0].go } : { door: t.from, go: null };
+/* 하루의 머리. 하루 전체의 첫 곳에는 앞 길이 없다. 앞의 곳을 빼서 옛 길이 남아 있어도 정하신 시각에 여기서 시작한다.
+   하루의 뒷부분만 받는 셈(retime, shelter)은 첫 곳에 적힌 앞 길과 시각을 그대로 이어받는다 */
+const whole = t => ({ door: t.from, go: null });
+const headOf = (stops, t) => stops[0]?.go ? { door: stops[0].arrive - stops[0].wait, go: stops[0].go } : whole(t);
 
 /* 줄에 시각을 매기며 값과 어긋난 수(bad), 점심과 저녁 말고 더 먹는 끼니의 수(more)를 센다. out을 주면 매긴 시각을 적어 넣는다 */
 function run(b, line, head, out) {
@@ -141,7 +144,8 @@ function tune(b, line, head) {
   return other > value ? { line: two, value: other } : { line: one, value };
 }
 
-/* 차례와 머무는 시간은 그대로 두고 시각만 다시 센다. 어긋난 곳에는 late에 까닭이 붙는다 */
+/* 차례와 머무는 시간은 그대로 두고 시각만 다시 센다. 어긋난 곳에는 late에 까닭이 붙는다.
+   land의 까닭 넷에, 하루를 끝낼 시각을 넘기는 over까지 다섯이다 */
 export function retime(stops, raw) {
   const t = sheet(raw);
   return write(board(t), lineOf(stops), headOf(stops, t));
@@ -149,7 +153,11 @@ export function retime(stops, raw) {
 
 /* 차례를 지키며 끼니때와 해 지는 때가 흐트러지지 않게 머무는 시간을 고친다 */
 export function ease(stops, raw) {
-  const t = sheet(raw), b = board(t), head = headOf(stops, t);
+  const t = sheet(raw);
+  return fitted(stops, t, whole(t));
+}
+function fitted(stops, t, head) {
+  const b = board(t);
   return write(b, tune(b, lineOf(stops), head).line, head);
 }
 
@@ -165,11 +173,11 @@ function slack(b, stops) {
 
 /* i번째 자리에 올 수 있는 곳을 맞는 차례로. 그 시각에 들어갈 수 있고, 앞뒤 곳에서 가깝고, 뒤의 시각을 흐트러뜨리지 않는 곳만.
    옮기는 시간이 스무 분 넘게 느는 곳은 권하지 않는다. 고르신 동네 밖은 열 분까지만 보고, 안에 있는 곳보다 늘 뒤에 둔다 */
-function rivals(b, stops, i, test = () => true) {
+function rivals(b, stops, i, head, test = () => true) {
   const { t } = b, s = stops[i], old = PLACE[s.id], eat = old.kind === 'eat', time = TIMES[s.role];
   const used = new Set([...stops.map(x => x.id), ...t.skip]), rest = stops.filter((_, k) => k !== i).map(x => PLACE[x.id]);
   const after = stops[i + 1], next = after && PLACE[after.id], due = after ? after.arrive : Infinity, room = slack(b, stops.slice(i + 1));
-  const { door, go } = headOf(stops, t);
+  const { door, go } = head;
   /* 하루의 뒷부분만 받았으면 앞 곳을 모르니, 지금 곳까지 온 다음 거기서 옮겨 가는 것으로 넉넉히 센다 */
   const before = stops[i - 1] || (go ? s : null), from = stops[i - 1] ? before.leave : door;
   const was = (i ? s.go.min : 0) + (after ? after.go.min : 0), cafe = i > 0 && PLACE[stops[i - 1].id].kind === 'cafe';
@@ -197,7 +205,7 @@ function rivals(b, stops, i, test = () => true) {
 }
 /* 첫째는 가장 잘 맞는 곳, 그 뒤로는 앞에 나온 것과 결이 다른 곳을 섞는다 */
 export function others(stops, i, raw, n = 6) {
-  const left = rivals(board(sheet(raw)), stops, i), out = [];
+  const t = sheet(raw), left = rivals(board(t), stops, i, whole(t)), out = [];
   const alike = (x, k) => out.filter(o => o[k] === x[k]).length, own = x => x.score - alike(x, 'sub') * .5 - alike(x, 'kind') * .08;
   while (out.length < n && left.length) {
     const next = left.reduce((a, x) => own(x) > own(a) ? x : a);
@@ -229,10 +237,12 @@ export function insert(stops, id, raw) {
   const t = sheet(raw), b = board(t), p = PLACE[id], old = stops.findIndex(s => s.id === id);
   const none = { stops, i: old, cut: [], late: stops.some(s => s.late) };
   if (!p || old >= 0) return none;
-  const line = lineOf(stops), head = headOf(stops, t), [least, most] = range(p), held = new Set(t.must);
+  const line = lineOf(stops), head = whole(t), [least, most] = range(p), held = new Set(t.must);
   const far = b.goals.length > 0 && !t.area[p.area] && !held.has(id);
   const one = { stop: { why: fit(p, t).why, far }, p, role: roleOf(p), stay: p.stay, least, most };
-  const worth = new Map(line.map(s => [s, fit(s.p, t).score])), able = line.filter(s => !s.mine && !held.has(s.p.id));
+  /* 명절에 여는지 모른다는 까닭만으로 끼니를 먼저 빼지는 않는다 */
+  const price = p => { const { score, why } = fit(p, t); return score - (why.unsure || 0); };
+  const worth = new Map(line.map(s => [s, price(s.p)])), able = line.filter(s => !s.mine && !held.has(s.p.id));
   const was = run(b, line, head);
   const tryOut = (size, strict) => {
     const found = [];
@@ -293,14 +303,15 @@ export function shelter(stops, raw) {
   for (let i = 0; i < stops.length; i += 1) {
     const s = list[i], p = PLACE[s.id];
     if (p.inside || s.mine || t.must.includes(p.id)) continue;
-    const to = rivals(b, list, i, q => q.inside)[0];
+    const to = rivals(b, list, i, headOf(list, t), q => q.inside)[0];
     if (!to) continue;
     const q = PLACE[to.id], more = i || !s.go ? 0 : move(p.id, q.id).min;
     const next = {
       id: q.id, role: roleOf(q, s.role), stay: clamp(...range(q), s.stay), why: fit(q, t).why, far: b.goals.length > 0 && !t.area[q.area],
       arrive: s.arrive, wait: s.wait - more, go: more ? { how: s.go.how, min: s.go.min + more } : s.go,
     };
-    list = ease(list.map((x, k) => k === i ? next : x), t);
+    list = list.map((x, k) => k === i ? next : x);
+    list = fitted(list, t, headOf(list, t));
     swap.push({ from: p.id, to: q.id });
   }
   return { stops: list, swap, t };

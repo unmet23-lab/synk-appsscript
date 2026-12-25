@@ -60,7 +60,7 @@ function facts(p, food) {
   else add('입장료', [W.won(p.price), p.priceNote].filter(Boolean).join('. '));
   add('예약', booked && p.bookingUrl ? link(`${booked}, 예약하러 가기`, p.bookingUrl) : booked);
   add('주소', p.address);
-  add('든 재료', W.list(p.has.map(k => W.HAS[k]).filter(Boolean)));
+  add('들어가는 재료', W.list(p.has.map(k => W.HAS[k]).filter(Boolean)));
   const from = FROM[p.from] || '', read = p.read ? `${W.day(p.read)}에 확인` : '아직 확인하지 못함';
   add('정보', `${from ? `${from}, ` : ''}${read}${p.sure === 'low' ? '. 가시기 전에 다시 확인해 주세요' : ''}`);
   return ul;

@@ -23,7 +23,7 @@ export function made(words, areas) {
   for (const a of areas) box.did({ act: 'save', spot: SHORT[a] });
 }
 
-/* 「늘 그래요」와 「늘 피해요」. now는 지금의 말씀 모두이고, 앞서 적은 것과 달라진 칸만 목록째 갈음한다.
+/* 「늘 좋아함」과 「늘 피함」. now는 지금의 말씀 모두이고, 앞서 적은 것과 달라진 칸만 목록째 갈음한다.
    지우신 낱말(gone)이 든 칸도 다시 적는다. 그래야 전에 한 번 본 것이 다른 앱에서 되살아나지 않는다 */
 export function told(now, gone = []) {
   if (box && was) {

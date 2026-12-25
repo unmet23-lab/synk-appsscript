@@ -8,7 +8,7 @@ const SHAPE = 2;
 let timer = 0;
 const STOP = ['id', 'role', 'arrive', 'leave', 'stay', 'go', 'wait', 'why', 'far', 'mine', 'late'];
 /* 장면에서 있는 그대로 옮겨 적는 것 */
-const SAME = ['scene', 'step', 'q', 't', 'asked', 'on', 'mood', 'moved', 'changed', 'edits', 'saved', 'from', 'own', 'm'];
+const SAME = ['scene', 'step', 'q', 't', 'asked', 'on', 'mood', 'moved', 'before', 'changed', 'edits', 'saved', 'from', 'own', 'm'];
 const only = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 const bare = s => only(s, STOP);
 const pack = d => d && { stops: d.stops.map(bare), missing: d.missing };

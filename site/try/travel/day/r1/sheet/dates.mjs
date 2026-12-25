@@ -8,10 +8,12 @@ import { weather } from '../mind.mjs';
 import { notices } from '../notes.mjs';
 import * as synk from '../synk.mjs';
 import { time } from '../scene/time.mjs';
+import { clamp } from '../view/spring.mjs';
 import { scene } from '../scene/index.mjs';
 import { sheet } from './sheet.mjs';
 
 const DAYS = 120, two = n => String(n).padStart(2, '0');
+const JUMP = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, PageUp: -28, PageDown: 28, Home: -DAYS, End: DAYS };
 
 function dates() {
   const today = now().date, end = [plus(today, DAYS), through].sort()[0], cells = new Map();
@@ -58,6 +60,16 @@ function dates() {
     if (m > 12) { m = 1; y += 1; }
   }
   it.foot.append(make('p', '', S.t.must.length ? '「쉼」은 꼭 갈 곳이 쉬는 날입니다. 고르면 그날 여는 곳으로만 짭니다.' : '고르면 그날 여는 곳으로만 짭니다.'));
+  /* 글쇠로는 한 날에만 멈추고 화살표로 하루와 한 주씩 옮긴다 */
+  const all = [...cells.keys()], stop = date => { for (const [k, { b }] of cells) b.tabIndex = k === date ? 0 : -1; };
+  stop(cells.has(S.t.date) ? S.t.date : all[0]);
+  it.body.addEventListener('keydown', e => {
+    const at = all.findIndex(k => cells.get(k).b === e.target), to = all[clamp(0, all.length - 1, at + JUMP[e.key])];
+    if (at < 0 || !to) return;
+    e.preventDefault();
+    stop(to);
+    cells.get(to).b.focus();
+  });
   const here = cells.get(S.t.date)?.b, page = it.body.getBoundingClientRect();
   if (here && here.getBoundingClientRect().bottom > page.bottom - 24) here.closest('.month').scrollIntoView({ block: 'start' });
   /* 아흐레 안의 날씨를 뒤에서 채운다 */

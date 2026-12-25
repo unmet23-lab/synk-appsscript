@@ -454,7 +454,8 @@ export class City {
     if (easy) this.tried = true;
     this.frames = this.load = 0;
   }
-  /* 해 비추기를 그만둔다. 흐린 날 모형에 쓸 그림이 다 온 뒤에 넘겨 모형이 비는 때가 없게 하고, 그래픽은 놓아 준다 */
+  /* 해 비추기를 그만둔다. 흐린 날 모형에 쓸 그림이 다 오면 먼저 그려 덮고, 그 장이 화면에 오른 뒤에 그래픽을 놓는다.
+     순서를 바꾸면 느린 기기에서 모형이 잠깐 통째로 빈다 */
   async tooSlow() {
     if (this.why === 'slow') return;
     this.why = 'slow';
@@ -463,8 +464,10 @@ export class City {
     for (let n = 0; n < 160 && !next.ready(here(this)); n += 1) await wait(50);
     if (this.gpu !== gpu) return void next.close();
     Object.assign(this, { plain: next, gpu: null, all: null, near: {}, lamps: null, nightAll: null });
-    gpu.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.paint();
     this.go();
+    await wait(400);
+    gpu.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   /* 멈추면 제 크기로 또렷하게 한 번 더 그리고, 그 뒤로는 아무것도 그리지 않는다 */
   rest(ms) {

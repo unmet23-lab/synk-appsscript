@@ -3,7 +3,9 @@ import { S, stand, frame } from './stage.mjs';
 import { remark } from './view/say.mjs';
 import { signs } from './view/labels.mjs';
 import { PLACE } from './core/places.mjs';
+import { holds } from './core/engine.mjs';
 import { unsure } from './core/hours.mjs';
+import { days } from './core/link.mjs';
 import { holiday, now } from './core/calendar.mjs';
 import * as W from './core/words.mjs';
 import { keep, taste, weather } from './mind.mjs';
@@ -16,7 +18,10 @@ const shut = run => ({ key: 'hush', kind: 'shut', text: '', say: '알림 닫기'
 const hush = key => shut(() => { S.hushed.add(key); S.note = null; notices(); });
 const undo = () => S.back?.text && {
   key: `back${S.back.text}`, text: S.back.text,
-  does: [does('undo', '되돌리기', () => scene.undo()), shut(() => { S.back = null; notices(); })],
+  does: [
+    S.back.room && does('fill', '한 곳 넣기', () => scene.find()),
+    does('undo', '되돌리기', () => scene.undo()), shut(() => { S.back = null; notices(); }),
+  ],
 };
 
 /* ---------- 비 ---------- */
@@ -52,6 +57,7 @@ const PICK = {
   },
   day() {
     if (S.versus || S.sel >= 0) return null;
+    if (days(S.t) === 'past') return undo();
     return undo() || hunch() || lost() || feast() || rain();
   },
   now() {
@@ -65,8 +71,9 @@ function hunch() {
   if (!h || S.hushed.has(h.key)) return null;
   return { key: h.key, text: W.bits(...W.hunch(h.say)), does: [does('hunch', '다시 짜기', () => scene.follow()), hush(h.key)] };
 }
+/* 하루를 짠 뒤에 손으로 넣은 것은 더 알리지 않는다 */
 function lost() {
-  const m = (S.day?.missing || []).find(x => !S.hushed.has(missed(x)) && W.missing(x, S.t));
+  const m = (S.day?.missing || []).find(x => !holds(S.stops, x) && !S.hushed.has(missed(x)) && W.missing(x, S.t));
   if (!m) return null;
   return { key: missed(m), text: W.missing(m, S.t), does: [m.fix && does('fix', W.fixText(m.fix, S.t), () => scene.fix(m)), hush(missed(m))] };
 }

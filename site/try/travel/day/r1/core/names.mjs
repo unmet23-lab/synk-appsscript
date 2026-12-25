@@ -30,4 +30,5 @@ const SUBS = Object.assign({}, ...Object.values(SUB));
 const known = (o, table) => Object.fromEntries(Object.entries(o || {}).filter(([k, v]) => v && k in table));
 export const sheet = t => ({
   ...blank(t.date, t.from, t.to), ...t, area: known(t.area, AREA), do: known(t.do, DO), food: known(t.food, FOOD), sub: known(t.sub, SUBS),
+  mood: Number.isFinite(t.mood) ? Math.min(1, Math.max(0, t.mood)) : null,
 });

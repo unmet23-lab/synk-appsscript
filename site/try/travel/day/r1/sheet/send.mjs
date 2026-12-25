@@ -41,11 +41,12 @@ function send() {
     const li = make('li'), b = make('button');
     b.append(make('b', '', head), make('small', '', text));
     b.onclick = async () => {
+      if (b.ariaDisabled === 'true') return;
       sound.wake();
-      b.disabled = true;
+      b.ariaDisabled = 'true';
       /* 보내기 창을 그냥 닫으신 것은 잘못된 일이 아니다 */
       try { await run(); } catch (e) { if (e?.name !== 'AbortError') tell('지금은 되지 않습니다. 잠시 뒤에 다시 눌러 주세요.'); }
-      b.disabled = false;
+      b.ariaDisabled = null;
     };
     li.append(b);
     return li;
@@ -84,7 +85,6 @@ function send() {
   img.alt = `${W.dayFull(t.date)} ${name}`;
   pic.append(img);
   it.n.append(pic);
-  said.setAttribute('role', 'status');
   it.foot.append(said);
   it.onclose = () => { if (src) URL.revokeObjectURL(src); };
   const making = poster(t, stops, title).then(b => {

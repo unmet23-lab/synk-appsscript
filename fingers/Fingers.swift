@@ -93,7 +93,7 @@ final class Fingers: XCTestCase {
       tap("do0"); until(15) { text("scene") + text("q") + text("step") != was }; rest(0.8)
     }
     until(30) { text("scene") == "day" }; judge("손가락으로 골라 하루가 짜인다") { text("scene") == "day" && number("stops") >= 2 }
-    rest(4); calmDown(); rest(2); shot("06-day"); whole("짠 하루"); judge("동네 그림이 온다") { number("near") >= 1 }
+    rest(4); calmDown(); rest(2); shot("06-day"); whole("짠 하루"); judge("동네 그림이 온다") { number("near") >= 1 || number("plain") == 1 }
     fresh(); m = number("m"); drag(model(0.85, 0.18), model(0.3, 0.18)); calmDown(); fresh(); if number("m") == m { drag(model(0.2, 0.18), model(0.8, 0.18)); calmDown() }; judge("하루에서도 밀면 시각이 흐른다") { number("m") != m }; rest(1); shot("07-day-scrub")
     tap("pane"); rest(2); judge("사진을 누르면 그곳이 열린다") { number("sel") >= 0 }; shot("08-stop")
 

@@ -21,10 +21,7 @@ function load() {
   const { t, stops } = S;
   if (made.t === t && made.stops === stops) return made.job;
   const job = Promise.all([brain.versus(t, stops), others(t, stops)]).then(([list, same]) => {
-    const use = list.filter(r => r.stops.length).slice(0, wide() || !same ? 3 : 2).map(r => {
-      const [from, to] = r.say;
-      return { ...r, name: [`${from} 대신`, to], done: `${from} 대신 ${W.josa(to, '으로')} 바꿨습니다.` };
-    });
+    const use = list.filter(r => r.stops.length).slice(0, wide() || !same ? 3 : 2).map(r => ({ ...r, ...W.trade(r) }));
     if (same) use.push(same);
     for (const r of use) for (const s of r.stops) picture(pictureIn(r.stops, s.id));
     return use;
@@ -65,6 +62,7 @@ export const versus = {
     if (isBusy() || S.versus) return;
     day.hold();
     if (S.sel >= 0) { S.sel = -1; nav.forget('open'); }
+    day.step();
     const { turn } = S, found = await load();
     if (S.turn !== turn || S.scene !== 'day' || S.versus) return;
     if (!found.length) return void notices({ key: 'no-versus', text: '답을 바꿔 보아도 지금 하루가 가장 잘 맞습니다.' });

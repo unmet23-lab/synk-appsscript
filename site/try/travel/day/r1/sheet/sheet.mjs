@@ -8,7 +8,7 @@ let uid = 0;
 /* head는 제목의 굵은 줄, light는 가는 줄. foot은 아래에 붙는 것들, onclose는 닫힌 뒤 한 번 불린다 */
 export function sheet({ name, head = '', light = '', foot = [], onclose }) {
   const n = make('dialog', `sheet ${name}`), top = make('div', 'top'), body = make('div', 'body'), f = make('div', 'foot');
-  const h = make('h2'), shut = make('button', 'shut'), id = `sheet-${uid += 1}`;
+  const h = make('h2'), shut = make('button', 'shut'), ear = make('p', 'live'), id = `sheet-${uid += 1}`;
   h.id = id;
   h.tabIndex = -1;
   h.innerHTML = head;
@@ -21,7 +21,9 @@ export function sheet({ name, head = '', light = '', foot = [], onclose }) {
   n.addEventListener('keydown', e => e.stopPropagation());
   top.append(h, shut);
   f.append(...foot.filter(Boolean));
-  n.append(top, body, f);
+  /* 종이가 펴진 동안 화면 읽기는 종이 안의 말만 듣는다 */
+  ear.setAttribute('role', 'status');
+  n.append(top, body, f, ear);
   app.append(n);
   const it = { n, h, body, foot: f, shut, onclose, close: nav.back };
   open.push(it);
@@ -45,6 +47,15 @@ nav.teach('sheet', () => {
   city.go();
 });
 export const covered = () => open.length > 0;
+/* 목록을 다시 그려도 글쇠로 누르던 자리를 지킨다. 줄과 단추의 이름으로 같은 자리를 찾고, 없어졌으면 되돌리기로, 그것도 없으면 제목으로 간다 */
+const called = b => `${b.closest('li')?.querySelector('b')?.textContent || ''} ${b.getAttribute('aria-label') || b.textContent}`;
+export function redraw(it, draw) {
+  const on = document.activeElement, was = it.n.contains(on) && on !== it.h ? called(on) : null;
+  draw();
+  if (was === null) return;
+  const same = [...it.n.querySelectorAll('button')].find(b => called(b) === was);
+  (same || it.foot.querySelector('.was button') || it.h).focus({ preventScroll: true });
+}
 /* 종이 안에서 쓰는 작은 것들 */
 export const act = (text, kind, run) => {
   const b = make('button', kind, text);

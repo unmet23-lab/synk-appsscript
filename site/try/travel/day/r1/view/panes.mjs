@@ -7,7 +7,7 @@ const JOINT = new RegExp(`(${[
   '..박물관', '..미술관', '디자인플라자', '한강공원', '한옥마을', '수산시장', '베이킹스튜디오', '잘하는집', '커리하우스', '감자탕',
   '플라스틱', '테이블', '이태리', '브라더스', '리퍼블릭', '데브라질', '7017',
 ].join('|')})$`);
-export const stand = name => ([...name].length > 6 && !name.includes(' ') ? name.replace(JOINT, '\u200b$1') : name);
+export const stand = name => ([...name].length > 5 && !name.includes(' ') ? name.replace(JOINT, '\u200b$1') : name);
 
 /* 이름이 서는 높이를 칸에 알려, 사진 위의 어두움이 이름의 머리까지 닿게 한다 */
 const tall = new ResizeObserver(list => {

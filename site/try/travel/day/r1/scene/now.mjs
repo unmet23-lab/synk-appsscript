@@ -2,7 +2,7 @@
 import { S, city, wall, row, sound, change, wide, busy, stand, frame, drop, make, $ } from '../stage.mjs';
 import { ruler } from '../view/ruler.mjs';
 import { signs, towns } from '../view/labels.mjs';
-import { tell, fresh, press, speak } from '../view/say.mjs';
+import { tell, fresh, press, speak, headline } from '../view/say.mjs';
 import { PLACE } from '../core/places.mjs';
 import { near, path } from '../core/move.mjs';
 import { now, plus } from '../core/calendar.mjs';
@@ -122,7 +122,7 @@ export const road = {
     }
     this.word(!turned);
     me.moved();
-    if (turned && s.k !== 'wait') speak(`${$('#bold').textContent} ${$('#light').textContent}`, 900);
+    if (turned && s.k !== 'wait') speak(headline, 900);
     this.rain();
     city.go();
   },
@@ -149,9 +149,10 @@ export const road = {
       return tell(W.dayFull(S.t.date), `${W.num(W.clock(first()))}에 시작합니다`, text, [tripButton, { key: 'edit', text: '하루 고치기', run: () => nav.back() }], quick);
     }
     if (s.k === 'done') {
-      const been = st.filter(x => !S.missed?.has(x.id)).length;
+      const been = st.filter(x => !S.missed?.has(x.id)).length, fresh = { key: 'again', text: '새 하루 짜기', run: () => scene.restart() };
+      if (!been) return tell('다녀온 곳이', '없습니다', '사진을 다시 누르면 다녀온 곳으로 적습니다.', [{ ...fresh, kind: 'main' }], quick);
       return tell(`${W.count(been)} 곳을`, '다녀오셨습니다', W.bits('가지 않은 곳은 사진을 눌러 빼 주세요.', '다음 하루에는 다녀온 곳을 빼고 짭니다.'), [
-        { key: 'card', kind: 'main', text: '사진으로 남기기', run: () => scene.send() }, { key: 'again', text: '새 하루 짜기', run: () => scene.restart() },
+        { key: 'card', kind: 'main', text: '사진으로 남기기', run: () => scene.send() }, fresh,
       ], quick);
     }
     if (s.k === 'stay' && !next) {
@@ -166,18 +167,22 @@ export const road = {
       return tell(name, `${W.num(W.clock(p.arrive))}에 시작합니다`, W.bits(`${left} 남았습니다.`, where), [guide, late], quick);
     }
     if (staying) {
-      const text = W.bits(`다음은 ${nameAt(to)}, ${W.GO[to.go.how]} ${to.go.min}분입니다.`, wide() && how, where);
+      const shut = this.shuts(p) === p.leave && '이때 문을 닫습니다.', then = `다음은 ${nameAt(to)}, ${W.GO[to.go.how]} ${to.go.min}분입니다.`;
+      const text = W.bits(shut, then, wide() && how, where);
       return tell(name, `${W.num(W.clock(p.leave))}에 나섭니다`, text, [guide, late, skip], quick);
     }
-    const text = W.bits(`${W.num(W.clock(p.arrive))}에 닿습니다.`, how, (wide() || !how) && where);
+    const at = W.num(W.clock(p.arrive)), come = p.wait >= 15 ? `${at}에 들어갑니다. ${W.span(p.wait)} 여유가 있습니다.` : `${at}에 도착합니다.`;
+    const text = W.bits(come, how, (wide() || !how) && where);
     return tell(W.josa(name, '으로'), `${W.GO[p.go.how]} ${W.num(p.go.min)}분`, text, [guide, late, skip], quick);
   },
+  /* 지금 있는 곳이 문을 닫는 시각 */
+  shuts: s => fits(PLACE[s.id], S.t.date, s.arrive, 5, 45)?.until ?? Infinity,
   /* 들어갈 수 있는 마지막 시각 */
   door(s) {
     const p = PLACE[s.id], f = fits(p, S.t.date, s.arrive, Math.min(30, s.stay), 45);
-    if (!f) return '이 시각에는 문을 닫습니다. 다른 곳으로 바꿔 주세요.';
+    if (!f) return '이 시각에는 문을 열지 않습니다. 건너뛰거나 다른 곳으로 바꿔 주세요.';
     if (p.always || f.until >= 1560) return '';
-    return f.last < f.until ? `마지막 ${isFood(p) ? '주문' : '입장'}은 ${W.num(W.clock(f.last))}입니다.` : `${W.num(W.clock(f.until))}에 문을 닫습니다.`;
+    return f.last < f.until ? `마지막 ${isFood(p) ? '주문' : '입장'}은 ${W.num(W.clock(f.last))}입니다.` : `${W.num(W.clock(f.until))}까지 엽니다.`;
   },
   /* 지금 선 자리에서 얼마나 걸리는지. 자리를 켰을 때만 */
   away(s) {
@@ -232,7 +237,7 @@ export const road = {
   ask(quick) {
     const late = m => ({ key: `late${m}`, kind: 'side', text: m === 60 ? '1시간' : `${m}분`, run: () => this.late(m) });
     const no = { key: 'no', kind: 'bare', text: '그만두기', run: () => { S.late = false; this.word(); } };
-    return tell('얼마나', '늦으셨어요', W.bits('남은 하루를 다시 맞춥니다.', '꼭 갈 곳과 끼니부터 지킵니다.'), [late(15), late(30), late(60), no], quick);
+    return tell('얼마나', '늦었는지 고르세요', W.bits('남은 하루를 다시 맞춥니다.', '꼭 갈 곳과 끼니부터 지킵니다.'), [late(15), late(30), late(60), no], quick);
   },
   async late(m) {
     S.late = false;
@@ -247,12 +252,13 @@ export const road = {
     const t = i ? S.t : { ...S.t, from: r.stops[0].arrive };
     return this.change(s.k === 'stay' ? this.linger(r.stops, s.i) : r.stops, was, t);
   },
-  /* 지금 있는 곳에서는 다음 곳에 닿을 때를 맞춰 그만큼 늦게 나선다 */
+  /* 지금 있는 곳에서는 다음 곳에 닿을 때를 맞춰 그만큼 늦게 나선다. 문을 닫는 시각보다 늦게 나서지는 않는다 */
   linger(stops, i) {
-    const next = stops[i + 1];
+    const next = stops[i + 1], s = stops[i];
     if (!next?.go) return stops;
-    const leave = Math.max(stops[i].leave, Math.floor((next.arrive - (next.wait || 0) - next.go.min) / 5) * 5);
-    return stops.map((x, k) => k === i ? { ...x, leave, stay: leave - x.arrive } : x);
+    const free = Math.floor((next.arrive - (next.wait || 0) - next.go.min) / 5) * 5, leave = Math.max(s.leave, Math.min(this.shuts(s), free));
+    const wait = Math.max(0, next.arrive - leave - next.go.min);
+    return stops.map((x, k) => k === i ? { ...x, leave, stay: leave - x.arrive } : k === i + 1 ? { ...x, wait } : x);
   },
   async skip(i) {
     const x = S.stops[i];
@@ -292,13 +298,14 @@ export const road = {
     this.card();
     notices();
     store();
-    if (was) speak(was.text);
     city.go();
     return null;
   },
   undo() {
     const b = S.back;
-    if (b) this.change(b.stops, null, b.t);
+    if (!b) return;
+    this.change(b.stops, null, b.t);
+    speak('되돌렸습니다');
   },
 };
 
@@ -338,7 +345,6 @@ export const me = {
     this.stop();
     this.paint();
     notices({ key, text });
-    speak(text);
   },
   stop() {
     if (this.watch !== null) navigator.geolocation.clearWatch(this.watch);

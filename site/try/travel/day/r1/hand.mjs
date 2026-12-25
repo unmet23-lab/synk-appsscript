@@ -20,12 +20,8 @@ const flows = () => S.scene === 'time' || (S.scene === 'day' && !S.versus && !is
 const range = () => S.scene === 'time' ? [time.low(), time.high()] : [first(), last()];
 
 /* ---------- 모형과 시각 자 ---------- */
-const fingers = new Set();
 function grab(e, exact) {
-  fingers.add(e.pointerId);
-  /* 두 손가락은 화면을 키우려는 것이다. 시각은 건드리지 않는다 */
-  if (fingers.size > 1) return void letGo(e, true);
-  if (e.button || !flows()) return;
+  if (e.button || !e.isPrimary || !flows()) return;
   sound.wake();
   e.currentTarget.setPointerCapture(e.pointerId);
   S.play = null;
@@ -61,26 +57,34 @@ function letGo(e, cancel) {
 for (const [n, exact] of [[table, false], [ruler.n, true]]) {
   n.addEventListener('pointerdown', e => { if (!e.target.closest('button')) grab(e, exact); });
   n.addEventListener('pointermove', slide);
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(type, e => { fingers.delete(e.pointerId); letGo(e, false); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(type, e => letGo(e, false));
 }
 
 /* ---------- 사진 ---------- */
 /* 누르면 열리고, 밀면 시간이 흐르고, 칸 사이의 선을 밀면 머무는 시간이 옮겨 간다 */
 let hold = null, spot = [0, 0];
+/* 누르다 이만큼(픽셀)까지 미끄러진 것은 누른 것으로 본다. 손끝은 마우스보다 떨리고, 손잡이는 잡자마자 따라와야 한다 */
+const slip = (e, tight) => tight ? 5 : e.pointerType === 'mouse' ? 10 : 14;
+/* 칸 사이의 선을 잡는 폭. 좁은 칸에서는 칸을 누를 자리가 남게 줄인다 */
 const edgeAt = (hit, reach) => {
-  if (S.scene !== 'day' || S.sel >= 0 || S.versus) return -1;
-  const k = S.panes.findIndex((p, i) => i && Math.abs(p.x0 - hit.x) <= reach);
+  if (S.scene !== 'day' || S.sel >= 0 || S.versus || day.gone()) return -1;
+  const some = p => (p.x1 - p.x0) * .15;
+  const k = S.panes.findIndex((p, i) => i && Math.abs(p.x0 - hit.x) <= Math.min(reach, some(p), some(S.panes[i - 1])));
   return k > 0 ? k : -1;
 };
 const local = x => clamp(wall.left + 1, wall.sw - wall.right - 1, x - wall.box.getBoundingClientRect().left);
 layer.addEventListener('pointerdown', e => {
   touch.at = performance.now();
-  if (e.button || S.versus || e.target.closest('.plus')) return;
+  if (e.button || !e.isPrimary || S.versus || e.target.closest('.plus')) return;
   const hit = wall.at(e.clientX, e.clientY);
   if (!hit) return;
   sound.wake();
-  const i = S.panes.indexOf(hit.row.panes[hit.i]), early = isBusy(), edge = early ? -1 : edgeAt(hit, e.pointerType === 'mouse' ? 8 : 14);
-  hold = { id: e.pointerId, i, x: e.clientX, y: e.clientY, edge, early, moved: false, grip: !!e.target.closest('.grip') };
+  const i = S.panes.indexOf(hit.row.panes[hit.i]), early = isBusy(), mouse = e.pointerType === 'mouse', edge = early ? -1 : edgeAt(hit, mouse ? 8 : 14);
+  const grip = !!e.target.closest('.grip'), { mood, moved, before } = S;
+  hold = {
+    id: e.pointerId, i, x: e.clientX, y: e.clientY, edge, early, moved: false, grip,
+    slip: slip(e, grip || (mouse && edge > 0)), was: { mood, moved, before },
+  };
   layer.setPointerCapture(e.pointerId);
 });
 layer.addEventListener('pointermove', e => {
@@ -90,15 +94,17 @@ layer.addEventListener('pointermove', e => {
   if (hold.id !== e.pointerId) return;
   const dx = x - hold.x, dy = y - hold.y;
   if (!hold.moved) {
-    if (Math.hypot(dx, dy) < 7) return;
+    if (Math.hypot(dx, dy) < hold.slip) return;
     hold.moved = true;
+    /* 손끝은 미끄러진 만큼을 빼고 여기서부터 민 것으로 센다. 선이 한꺼번에 뛰지 않는다 */
+    hold.from = e.pointerType === 'mouse' ? hold.x : x;
     hold.up = Math.abs(dy) > Math.abs(dx) * 1.2;
   }
   if (hold.early) return;
   const at = local(x);
   if (S.scene === 'day') {
-    if (hold.edge > 0) return void day.pull(hold.edge, at);
-    if (S.sel >= 0) { hold.dy = dy; return; }
+    if (hold.edge > 0) return void day.pull(hold.edge, x - hold.from);
+    if (S.sel >= 0) { Object.assign(hold, { dx, dy }); return; }
     return void day.scrub(at);
   }
   if (S.scene !== 'ask') return;
@@ -128,14 +134,16 @@ function up(e) {
   /* 사진이 아직 움직이는 중에 누른 것은 버리지 않고, 다 서는 대로 한다 */
   if (h.early || isBusy()) {
     const { panes, scene } = S;
-    if (h.moved || h.i < 0 || e.type === 'pointercancel') return;
+    if (h.moved || h.i < 0) return;
     return void free(() => { if (S.panes === panes && S.scene === scene) HERE[scene]?.tap?.(h.i); });
   }
-  if (e.type === 'pointercancel') { S.hover = null; return void HERE[S.scene]?.lay?.(); }
   if (S.scene === 'now') { if (!h.moved) road.tap(h.i); return; }
   if (S.scene === 'day') {
     if (!h.moved) return void day.tap(h.i);
-    if (h.up && S.sel >= 0 && Math.abs(h.dy || 0) > 36) day.swap(h.dy < 0 ? 1 : -1);
+    if (S.sel < 0) return;
+    /* 연 사진을 위아래로 밀면 다른 곳이 올라오고, 옆으로 밀면 앞뒤 곳이 열린다 */
+    if (h.up && Math.abs(h.dy || 0) > 36) day.swap(h.dy < 0 ? 1 : -1);
+    if (!h.up && Math.abs(h.dx || 0) > 36) day.go(h.dx < 0 ? 1 : -1);
     return;
   }
   if (S.scene !== 'ask') return;
@@ -147,7 +155,27 @@ function up(e) {
   S.hover = h.moved ? null : S.hover;
   ask.tap(h.now ?? h.i);
 }
-for (const type of ['pointerup', 'pointercancel']) layer.addEventListener(type, up);
+layer.addEventListener('pointerup', up);
+/* 손짓이 끊기면 그사이 바뀐 것을 제자리로 돌린다 */
+function quit() {
+  const h = hold;
+  hold = null;
+  if (!h) return;
+  if (h.edge > 0 && h.moved) return void day.rest(h.edge, true);
+  if (S.scene === 'ask' && S.q === 'mood' && h.moved) {
+    for (const p of S.panes) p.w.k = 11;
+    return void ask.settle(h.was);
+  }
+  S.hover = null;
+  HERE[S.scene]?.lay?.();
+}
+layer.addEventListener('pointercancel', e => { if (hold?.id === e.pointerId) quit(); });
+/* 두 번째 손가락이 닿으면 화면을 키우려는 것이다. 어디에 닿았든 하던 손짓을 그만둔다 */
+addEventListener('pointerdown', e => {
+  if (e.isPrimary) return;
+  letGo(e, true);
+  quit();
+}, true);
 layer.addEventListener('pointerleave', () => { if (!hold && S.hover && !isBusy() && S.q !== 'area') HERE[S.scene]?.over?.(-1); });
 
 /* ---------- 휠과 글쇠 ---------- */
@@ -156,6 +184,8 @@ const KEYS = { ArrowLeft: -1, ArrowRight: 1 }, TIME_KEYS = { ...KEYS, ArrowDown:
 let rolled = 0;
 addEventListener('wheel', e => {
   if (!flows() || e.ctrlKey || S.sel >= 0 || covered()) return;
+  /* 크게 확대해 키가 모자란 화면은 통째로 밀린다 */
+  if (app.scrollHeight > app.clientHeight + 1) return;
   /* 눕힌 휴대폰의 글 칸은 넘치면 스스로 밀린다 */
   if (side.contains(e.target) && side.scrollHeight > side.clientHeight + 1 && getComputedStyle(side).overflowY === 'auto') return;
   e.preventDefault();

@@ -1,12 +1,16 @@
 /* 화면의 꼴은 셋이다. 바탕은 세운 휴대폰(tall)이고, 아래에서 눕힌 휴대폰(flat)과 넓은 화면(wide)을 덧쓴다.
    어느 꼴인지는 앱 상자의 크기로 정한다. app/stage.mjs의 form()과 같은 기준이다 */
 #app {
-  container: app / size; position: relative; width: 100%; height: calc(100svh - var(--synk-launch-h, 0px)); overflow: hidden;
+  container: app / size; position: relative; width: 100%; height: calc(100svh - var(--synk-launch-h, 0px)); overflow: hidden auto;
   user-select: none; -webkit-user-select: none; --ink: var(--black); --paper: var(--white); --line: rgba(10, 10, 10, .24);
   --soft: rgba(10, 10, 10, .74);
 }
-#app[data-night=true] { --ink: var(--white); --paper: var(--black); --line: rgba(255, 255, 255, .34); --soft: rgba(255, 255, 255, .8); }
+#app[data-night=true] {
+  --ink: var(--white); --paper: var(--black); --line: rgba(255, 255, 255, .34); --soft: rgba(255, 255, 255, .8);
+  --edge: rgba(255, 255, 255, .56);
+}
 .room { --side: 1.25rem; --panel: 0px; --say: 15.75rem; --base: env(safe-area-inset-bottom, 0px); position: absolute; inset: 0; color: var(--ink); }
+.room { --head: clamp(1.6875rem, 7.6cqw, 2rem); overflow: hidden; overflow: clip; }
 #app[data-note] .room { --say: 19rem; }
 
 /* ---------- 모형 ---------- */
@@ -28,7 +32,7 @@
 /* 길 위에서만 모형 위에 서는 단추. 지도를 펴고, 내 자리를 켜고 끈다 */
 .aids { position: absolute; z-index: 60; right: .75rem; top: 3.625rem; display: flex; gap: .375rem; }
 .aid { display: flex; align-items: center; gap: .3125rem; height: var(--touch); padding: 0 .875rem 0 .6875rem; border-radius: var(--round); }
-.aid { background: var(--white); color: var(--black); font-size: .875rem; font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
+.aid { background: var(--white); color: var(--black); font-size: .875rem; font-weight: 600; box-shadow: inset 0 0 0 1px var(--edge); white-space: nowrap; }
 .aid svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
 .aid[aria-pressed=true] { background: var(--black); color: var(--white); box-shadow: none; }
 .aid[aria-pressed=true] svg { fill: currentColor; }
@@ -46,8 +50,8 @@ header > * { pointer-events: auto; }
 .logo .night { position: absolute; left: 0; top: 50%; transform: translateY(-50%); opacity: 0; }
 #app[data-night=true] .logo .day { opacity: 0; }
 #app[data-night=true] .logo .night { opacity: 1; }
-header .name { margin: 0 auto 0 .5rem; font-size: 1rem; font-weight: 400; line-height: 1; letter-spacing: -.05em; padding-bottom: 1px; }
-.mini { height: var(--touch); padding: 0 .5rem; font-size: .9375rem; font-weight: 500; }
+header .name { margin: 0 auto 0 .5rem; white-space: nowrap; font-size: 1rem; font-weight: 400; line-height: 1; letter-spacing: -.05em; padding-bottom: 1px; }
+.mini { flex: none; height: var(--touch); padding: 0 .5rem; font-size: .9375rem; font-weight: 500; white-space: nowrap; }
 .ear { display: grid; place-items: center; width: var(--touch); height: var(--touch); }
 .ear svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .ear .mute, .ear[aria-pressed=false] .wave { display: none; }
@@ -65,19 +69,19 @@ h1 { font-size: clamp(1.9375rem, 9cqw, 2.5rem); font-weight: 700; line-height: 1
 h1 > :is(b, span) { display: block; }
 h1 > b { font-weight: 700; }
 h1 > span { font-weight: 300; }
-h1 .num { font-weight: inherit; }
+h1 .num { font-weight: inherit; white-space: nowrap; }
 .sub { margin-top: .625rem; font-size: .9375rem; line-height: 1.5; color: var(--soft); }
 .sub em { font-style: normal; font-weight: 600; color: var(--ink); }
 .sub.probe { position: absolute; visibility: hidden; left: var(--side); right: var(--side); }
-.panel > :is(h1, .sub, .here, .do) { transition: opacity .2s, transform .34s var(--ease); }
-.panel.turn > :is(h1, .sub, .do) { opacity: 0; transform: translateY(.625rem); }
+.panel > :is(h1, .stay, .sub, .here, .do) { transition: opacity .2s, transform .34s var(--ease); }
+.panel.turn > :is(h1, .stay, .sub, .do) { opacity: 0; transform: translateY(.625rem); }
 .panel.fresh > :is(h1, .sub, .here, .do) { animation: rise .54s var(--ease) both; }
 .panel.fresh > .sub { animation-delay: .06s; }
 .panel.fresh > :is(.here, .do) { animation-delay: .16s; }
 @keyframes rise { from { opacity: 0; transform: translateY(.75rem); } }
 
 /* 단추 */
-.do { display: flex; align-items: center; gap: .5rem; }
+.do { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .panel > .do { margin-top: 1rem; }
 :is(.do, .foot) :is(button, a) {
   display: inline-flex; align-items: center; justify-content: center; min-height: 3.125rem; padding: 0 1.125rem;
@@ -85,15 +89,18 @@ h1 .num { font-weight: inherit; }
   transition: transform .2s var(--ease), background .2s;
 }
 .do .main { flex: 1 1 auto; background: var(--ink); color: var(--paper); }
-.do .side { box-shadow: inset 0 0 0 1px var(--line); }
+.do .side { box-shadow: inset 0 0 0 1px var(--edge); }
 .do .bare { min-width: var(--touch); padding: 0 .375rem; color: var(--soft); font-weight: 500; }
 .sq {
-  width: var(--touch); height: var(--touch); border-radius: var(--round); box-shadow: inset 0 0 0 1px var(--line); font-size: 1.375rem;
+  flex: none; width: var(--touch); height: var(--touch); border-radius: var(--round); box-shadow: inset 0 0 0 1px var(--edge); font-size: 1.375rem;
   font-weight: 300; line-height: 1;
 }
 .do :is(button, a):active { transform: scale(.975); }
 .stay { display: flex; align-items: center; }
 .stay b { min-width: 4.8em; text-align: center; font-size: .9375rem; font-weight: 400; }
+/* 휴대폰에서 연 곳의 시각 곁에 서는 빼기와 더하기. 머무는 시간은 바로 왼쪽 글에 적혀 있다 */
+.panel > .stay { align-self: flex-end; gap: .25rem; margin: calc(-.59em - 1.375rem) 0 calc(.59em - 1.375rem); font-size: var(--head); }
+.panel > .stay :is(small, b) { display: none; }
 :is(.panel, header, .ruler, .tags) :is(button, a):focus-visible, .aid:focus-visible, .ruler:focus-visible {
   outline: 2px solid var(--ink); outline-offset: 3px;
 }
@@ -115,23 +122,26 @@ h1 .num { font-weight: inherit; }
 .note .shut::before { content: '×'; font-size: 1.5rem; font-weight: 300; line-height: 1; }
 
 /* 시각 장면은 숫자가 크다 */
-#app[data-scene=time] h1 { display: flex; align-items: baseline; gap: .625rem; }
+#app[data-scene=time] h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .625rem; }
 #app[data-scene=time] h1 > b {
-  margin-left: -.04em; font-size: clamp(4.125rem, 20cqw, 5.5rem); line-height: 1; font-variant-numeric: tabular-nums;
+  margin-left: -.04em; font-size: min(clamp(4.125rem, 20cqw, 5.5rem), 33cqw); line-height: 1; font-variant-numeric: tabular-nums;
   letter-spacing: -.055em;
 }
 #app[data-scene=time] h1 > span { font-size: clamp(1.5rem, 7cqw, 1.875rem); white-space: nowrap; }
 #app[data-scene=time] .panel { padding-bottom: calc(4.75rem + var(--base)); }
 
 /* 사진이 서면 글은 그 아래 제자리를 갖는다 */
-#app[data-tall] .panel { height: calc(var(--say) + var(--base)); padding-top: 1.125rem; justify-content: flex-start; }
+#app[data-tall] .panel {
+  height: calc(var(--say) + var(--base)); padding-top: 1.125rem; justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain;
+  pointer-events: auto; touch-action: pan-y pinch-zoom;
+}
 #app[data-tall][data-note] .panel { padding-top: .25rem; }
 #app[data-tall] .panel::before { opacity: 1; }
 #app[data-tall] .panel > .do { margin-top: auto; }
 #app[data-tall] h1 { font-size: 2rem; line-height: 1.18; }
 #app[data-tall] h1 > :is(b, span) { white-space: nowrap; }
 #app[data-tall] .sub { margin-top: .5rem; }
-#app:is([data-scene=day], [data-scene=now])[data-tall] h1 { font-size: clamp(1.6875rem, 7.6cqw, 2rem); }
+#app:is([data-scene=day], [data-scene=now])[data-tall] h1 { font-size: var(--head); }
 
 /* ---------- 시각을 고르는 자 ---------- */
 .ruler {
@@ -139,7 +149,7 @@ h1 .num { font-weight: inherit; }
   touch-action: pinch-zoom; cursor: ew-resize; transition: opacity .3s;
 }
 .ruler.off { opacity: 0; pointer-events: none; }
-.ruler .base { position: absolute; left: 0; right: 0; top: .75rem; height: 1px; background: var(--line); }
+.ruler .base { position: absolute; left: 0; right: 0; top: .75rem; height: 1px; background: var(--edge); }
 .ruler .spans i { position: absolute; top: calc(.75rem - 1px); height: 3px; background: var(--ink); }
 .ruler .hours span {
   position: absolute; top: 1.5rem; transform: translateX(-50%); font-size: .875rem; line-height: 1.2; font-variant-numeric: tabular-nums;
@@ -150,19 +160,29 @@ h1 .num { font-weight: inherit; }
   background: var(--sun); box-shadow: 0 0 0 1.5px var(--black); will-change: transform;
 }
 
+/* 자를 밀 수 없는 보조 기기가 누르는 단추. 초점이 왔을 때만 보인다 */
+.nudge {
+  position: absolute; z-index: 7; left: .75rem; bottom: calc(3.875rem + var(--base)); width: var(--touch); height: var(--touch);
+  border-radius: var(--round); background: var(--black); color: var(--white); font-size: 1.375rem; font-weight: 300; line-height: 1;
+  opacity: 0; pointer-events: none;
+}
+.nudge:focus-visible { opacity: 1; pointer-events: auto; outline: 2px solid var(--white); outline-offset: -4px; }
+#later { left: auto; right: .75rem; }
+
 /* ---------- 모형 위 이름표 ---------- */
 .town {
   position: absolute; left: 0; top: 0; height: var(--touch); min-width: var(--touch); padding: 0 .375rem; text-align: center;
-  font-size: .9375rem; font-weight: 500; letter-spacing: -.045em; white-space: nowrap; color: rgba(255, 255, 255, .86);
+  font-size: .9375rem; font-weight: 500; letter-spacing: -.045em; white-space: nowrap; color: var(--white);
+  text-shadow: 0 0 .25rem rgba(0, 0, 0, .9), 0 0 .75rem rgba(0, 0, 0, .7);
   transform-origin: 0 0; pointer-events: auto; opacity: 0; transition: opacity .4s, color .2s;
 }
 .town.show { opacity: 1; }
 .town::before { content: ''; position: absolute; inset: .3125rem 0; z-index: -1; background: var(--white); opacity: 0; transition: opacity .2s; }
 /* 멀리서 볼 때는 이름이 작아져도 누를 자리는 그대로다. --f는 줄어든 배율이다 */
 .town::after { content: ''; position: absolute; inset: calc(var(--touch) * (1 - 1 / var(--f, 1)) / 2); }
-.town[aria-pressed=true] { font-weight: 800; color: var(--black); }
+.town[aria-pressed=true] { font-weight: 800; color: var(--black); text-shadow: none; }
 .town[aria-pressed=true]::before { opacity: 1; }
-.town.small { pointer-events: none; color: var(--white); font-weight: 600; }
+.town.small { pointer-events: none; color: var(--white); font-weight: 600; text-shadow: none; }
 .town.small::before { inset: .5rem .1875rem; background: var(--night); opacity: 1; }
 .town.dim { opacity: 0; }
 .stop { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .35s; }
@@ -177,7 +197,9 @@ h1 .num { font-weight: inherit; }
 .stop.now button { background: var(--black); color: var(--white); }
 #app[data-night=true] .stop button { background: var(--night); color: var(--white); }
 #app[data-night=true] .stop.now button { background: var(--white); color: var(--black); }
-.stop:is(.lost, .under):not(.now) :is(button, i) { opacity: 0; pointer-events: none; }
+.stop:is(.lost, .under):not(.now) :is(button, i), .stop.high :is(button, i) { opacity: 0; pointer-events: none; }
+/* 답을 바꿔 보는 동안에는 줄만 누른다 */
+#app[data-versus] .stop button { pointer-events: none; }
 
 /* ---------- 사진 병풍 ---------- */
 .screen { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
@@ -203,10 +225,15 @@ h1 .num { font-weight: inherit; }
 }
 .pane.slim .v, .pane.lean .at { opacity: 0; }
 .pane.late .at { background: var(--white); color: var(--black); padding: .125rem .25rem .1875rem; margin: -.125rem 0 0 -.25rem; }
-.pane.gone { pointer-events: none; }
+/* 물러난 칸은 글쇠와 화면 읽기에서도 사라진다 */
+.pane.gone { pointer-events: none; visibility: hidden; transition: visibility 0s .2s; }
 .pane.gone * { opacity: 0 !important; transition: opacity .16s; }
 .pane.hush :is(.v, .at) { opacity: 0; }
-.pane:focus-visible, .lane:focus-visible, .plus:focus-visible { outline: 2px solid var(--white); outline-offset: -.375rem; }
+/* 밝은 사진 위에서도 보이게 검은 테와 흰 테를 겹친다 */
+:is(.pane, .lane, .plus):focus-visible {
+  outline: 3px solid var(--white); outline-offset: -.4375rem; box-shadow: inset 0 0 0 .3125rem var(--black);
+}
+#app[data-by=hand] :is(.pane, .lane):focus-visible { box-shadow: none; }
 /* 글자는 13px 아래로 줄지 않는다. 그래도 넘치는 긴 이름은 두 줄로 나눠 선다 */
 #app:is([data-scene=day], [data-scene=now]) .pane {
   --room: calc(var(--tall) - 2.75rem); --f: max(.8125rem, min(1.1875rem, calc(var(--room) / var(--n) / 1.22)));
@@ -218,21 +245,24 @@ h1 .num { font-weight: inherit; }
   place-items: center; background: var(--white); color: var(--black); border-radius: var(--round); cursor: ew-resize;
 }
 .grip svg { width: 1.625rem; height: 1.625rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.grip:focus-visible { outline: 2px solid var(--white); outline-offset: 3px; }
+.grip:focus-visible { outline: 3px solid var(--white); outline-offset: 0; box-shadow: 0 0 0 5px var(--black); }
 /* 사진 줄 끝에 곳을 하나 더 넣는 좁은 칸 */
 .plus {
   position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-  padding: .75rem 0 .8125rem; background: var(--black); color: var(--white); box-shadow: inset 1px 0 0 var(--white); opacity: 0;
+  padding: .75rem 0 .8125rem; overflow: hidden; background: var(--black); color: var(--white); box-shadow: inset 1px 0 0 var(--white); opacity: 0;
   transition: opacity .3s;
 }
 .plus.on { opacity: 1; }
-.plus svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.plus span { writing-mode: vertical-rl; text-orientation: upright; font-size: .9375rem; font-weight: 500; letter-spacing: -.06em; word-spacing: -.3em; }
+.plus svg { flex: none; width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.plus span {
+  writing-mode: vertical-rl; text-orientation: upright; font-size: .9375rem; font-weight: 500; letter-spacing: -.06em; word-spacing: -.3em;
+  white-space: nowrap;
+}
 /* 여러 하루를 줄로 세울 때 줄마다 붙는 이름 */
 .lane { position: absolute; z-index: 4; text-align: left; color: var(--white); opacity: 0; transition: opacity .1s; }
 .lane.on { opacity: 1; transition-duration: .3s; }
 .lane::before { content: ''; position: absolute; inset: 40% 0 0; background: linear-gradient(0deg, rgba(10, 10, 10, .62), transparent); }
-.lane b { position: absolute; left: 1rem; bottom: .5625rem; font-size: 1.0625rem; font-weight: 700; letter-spacing: -.045em; white-space: nowrap; }
+.lane b { position: absolute; left: 1rem; bottom: .5625rem; font-size: min(1.0625rem, 6.4cqw); font-weight: 700; letter-spacing: -.045em; white-space: nowrap; }
 .lane i { font-style: normal; font-weight: 300; }
 
 /* 지금 있는 곳. 넓은 화면에만 선다 */
@@ -240,11 +270,10 @@ h1 .num { font-weight: inherit; }
 
 /* ---------- 키가 작은 휴대폰 ---------- */
 @container app (max-height: 700px) and (max-width: 599.98px) {
-  .room { --say: 14.75rem; }
+  .room { --say: 14.75rem; --head: 1.5625rem; }
   #app[data-note] .room { --say: 17.75rem; }
   #app[data-tall] .panel { padding-top: .8125rem; }
   #app[data-tall] h1 { font-size: 1.6875rem; }
-  #app:is([data-scene=day], [data-scene=now])[data-tall] h1 { font-size: 1.5625rem; }
   #app[data-tall] .sub { margin-top: .3125rem; }
   .note { margin-bottom: .5rem; }
 }
@@ -254,10 +283,35 @@ h1 .num { font-weight: inherit; }
   .note .do button { padding: 0 .5rem; }
 }
 
+/* ---------- 글자를 크게 키운 휴대폰. 넘치는 글은 그 칸 안에서 민다 ---------- */
+@container app (max-width: 18.5rem) {
+  .panel { max-height: calc(100% - 3.375rem); overflow-y: auto; pointer-events: auto; touch-action: pan-y pinch-zoom; }
+  .panel > .stay { align-self: stretch; margin: .5rem 0 0; font-size: 1rem; }
+  .panel > .stay :is(small, b) { display: block; }
+  .panel > .stay small { margin-right: auto; font-size: .875rem; }
+  #app[data-tall] h1 > :is(b, span) { white-space: normal; }
+  /* 이름은 화면 읽기에만 남기고 로고와 단추가 한 줄에 서게 한다 */
+  header .name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  header .mini { margin-left: auto; }
+  .do :is(button, a) { white-space: normal; }
+}
+/* 키가 모자라면 그림을 더 줄이지 않고 화면을 통째로 민다 */
+@container app (max-height: 29.99rem) and ((max-width: 439.98px) or (max-aspect-ratio: 23/20)) {
+  .room { bottom: auto; height: 30rem; }
+  .table, .panes > * { touch-action: pan-y pinch-zoom; }
+}
+
+/* 글자를 두 배쯤 키우셨으면 글과 모형이 서로 덮지 않게 화면을 더 길게 편다 */
+@container app (max-width: 14rem) {
+  .room { bottom: auto; height: max(100%, 36rem); }
+  .panel > .stay { flex-wrap: wrap; justify-content: space-between; }
+  .panel > .stay small { flex: 1 0 100%; }
+}
+
 /* ---------- 눕힌 휴대폰, 크게 확대한 노트북 ---------- */
-@container app (min-width: 600px) and (min-aspect-ratio: 23/20) {
+@container app (min-width: 440px) and (min-aspect-ratio: 23/20) {
   .aids { top: .75rem; }
-  .room, #app[data-note] .room { --side: 1.75rem; --panel: clamp(17.5rem, 42cqw, 26rem); }
+  .room, #app[data-note] .room { --side: 1.75rem; --panel: clamp(min(17.5rem, 58cqw), 42cqw, 26rem); }
   header { right: auto; width: var(--panel); padding-right: .75rem; }
   .panel, #app[data-tall] .panel, #app[data-tall][data-note] .panel, #app[data-scene=time] .panel {
     top: 0; right: auto; width: var(--panel); height: auto;
@@ -270,13 +324,17 @@ h1 .num { font-weight: inherit; }
   #app[data-scene=time] h1 { display: block; }
   #app[data-scene=time] h1 > b { font-size: clamp(3.25rem, 10cqw, 4.5rem); }
   #app[data-scene=time] h1 > span { font-size: 1.5rem; }
-  .panel > .do, #app[data-tall] .panel > .do { margin-top: 1rem; flex-wrap: wrap; }
+  .panel > .do, #app[data-tall] .panel > .do { margin-top: 1rem; }
+  .panel > .stay { align-self: stretch; margin: .75rem 0 0; font-size: 1rem; }
+  .panel > .stay :is(small, b) { display: block; }
+  .panel > .stay small { margin-right: auto; font-size: .875rem; color: var(--soft); }
+  .nudge { left: calc(var(--panel) + 1rem); }
   .note { order: 5; margin: 1rem 0 0; border: 0; border-top: 1px solid var(--line); padding-top: .75rem; }
   .ruler { left: calc(var(--panel) + 1.5rem); right: calc(1.5rem + env(safe-area-inset-right, 0px)); }
 }
 
 /* ---------- 넓은 화면. 하루는 네 칸이다: 하루의 말, 모형, 지금 있는 곳, 사진 ---------- */
-@container app (min-width: 860px) and (min-height: 600px) {
+@container app (min-width: 53.75rem) and (min-height: 37.5rem) {
   .aids { right: 1.25rem; top: 1.25rem; }
   .room, #app[data-note] .room { --side: 3.5rem; --panel: clamp(24.375rem, 32cqw, 31.25rem); }
   header { height: 4.75rem; padding-right: 1.375rem; }
@@ -287,14 +345,14 @@ h1 .num { font-weight: inherit; }
     padding: 6.25rem 0 3rem var(--side); justify-content: flex-end; overflow: visible; box-shadow: none; pointer-events: none;
   }
   /* 묻는 동안에는 왼쪽 칸 뒤로 작은 모형이 비친다 */
-  .panel::before, #app[data-tall] .panel::before { position: absolute; top: 0; width: auto; right: 0; opacity: 0; }
+  .panel::before, #app[data-tall] .panel::before { opacity: 0; }
   #app[data-tall] h1, h1 { font-size: clamp(2.625rem, 4.3cqw, 4.375rem); line-height: 1.14; }
   #app[data-scene=time] h1 > b { font-size: clamp(5.75rem, 9.2cqw, 9.375rem); line-height: .96; }
   #app[data-scene=time] h1 > span { font-size: inherit; }
   .sub, #app[data-tall] .sub { margin-top: 1.125rem; font-size: 1.0625rem; line-height: 1.55; }
   .do { gap: .625rem; }
   :is(.do, .foot) :is(button, a) { min-height: 3.25rem; padding: 0 1.625rem; font-size: 1.0625rem; }
-  .panel > .do, #app[data-tall] .panel > .do { margin-top: 1.875rem; flex-wrap: wrap; }
+  .panel > .do, #app[data-tall] .panel > .do { margin-top: 1.875rem; }
   .do .main { flex: none; }
   .do .bare { padding: 0 .375rem; }
   .note { order: 5; width: calc(100% - 2rem); margin: 1.75rem 0 0; padding: 1rem 0 0; min-height: 0; border: 0; border-top: 1px solid var(--line); }
@@ -303,6 +361,8 @@ h1 .num { font-weight: inherit; }
   .note .shut { width: var(--touch); padding: 0; }
 
   .ruler { left: calc(var(--panel) + 3rem); right: 3rem; bottom: 2.125rem; }
+  .nudge { left: calc(var(--panel) + 1.625rem); bottom: 5.25rem; }
+  #later { left: auto; right: 1.625rem; }
   .town { padding: 0 .625rem; font-size: 1.1875rem; }
   .stop button { padding: .3125rem .5625rem .375rem; font-size: 1rem; }
   .clock { top: -1.5rem; width: 3.25rem; height: 1.5rem; font-size: .9375rem; line-height: 1.5rem; }
@@ -319,17 +379,19 @@ h1 .num { font-weight: inherit; }
   .lane b { left: 1.5rem; bottom: .875rem; font-size: clamp(1.125rem, 1.6cqw, 1.5rem); }
 
   #app:is([data-scene=day], [data-scene=now])[data-tall] .panel {
-    padding-right: 2rem; padding-bottom: var(--tall); justify-content: flex-start; box-shadow: 1px 0 0 var(--line);
+    padding-right: 2rem; padding-bottom: 0; justify-content: flex-start; box-shadow: 1px 0 0 var(--line); overflow-y: auto; pointer-events: auto;
   }
   #app:is([data-scene=day], [data-scene=now]) .panel::before { opacity: 1; }
   #app:is([data-scene=day], [data-scene=now])[data-tall] h1 { font-size: clamp(2.125rem, 2.95cqw, 3rem); }
-  #app:is([data-scene=day], [data-scene=now]) .panel > .do { margin-top: 1.625rem; flex-wrap: nowrap; }
+  #app:is([data-scene=day], [data-scene=now]) .panel > .do { margin-top: 1.625rem; }
   #app:is([data-scene=day], [data-scene=now]) .panel > .do button { padding: 0 1.25rem; }
   #app:is([data-scene=day], [data-scene=now]) .note { width: 100%; margin-top: 1.5rem; }
+  /* 위의 글이 넘치면 그 아래로 밀려 들어가고, 이 칸은 늘 사진과 나란히 바닥에 선다 */
   .here {
-    position: absolute; left: 0; right: 0; bottom: 0; height: var(--tall); padding: 1.5rem 2rem 2.125rem var(--side);
-    border-top: 1px solid var(--line); display: flex; flex-direction: column; align-items: flex-start;
+    position: sticky; bottom: 0; order: 6; height: var(--tall); margin: auto -2rem 0 calc(var(--side) * -1); padding: 1.5rem 2rem 2.125rem var(--side);
+    background: var(--page); border-top: 1px solid var(--line); display: flex; flex-direction: column; align-items: flex-start; overflow-y: auto;
   }
+  .here > * { flex: none; }
   .here .head { width: 100%; display: flex; justify-content: space-between; align-items: baseline; }
   .here time { font-size: 1.375rem; font-weight: 300; }
   .here small { font-size: .9375rem; color: var(--soft); }
@@ -345,16 +407,16 @@ h1 .num { font-weight: inherit; }
   .here .stay b { min-width: 5.25em; margin: 0; font-size: 1rem; font-weight: 500; line-height: 1; }
 }
 /* 키가 낮은 노트북 */
-@container app (min-width: 860px) and (min-height: 600px) and (max-height: 760px) {
+@container app (min-width: 53.75rem) and (min-height: 37.5rem) and (max-height: 47.5rem) {
   .panel, #app[data-tall] .panel, #app[data-tall][data-note] .panel, #app[data-scene=time] .panel { padding-top: 4.875rem; padding-bottom: 2.125rem; }
   #app[data-tall] h1, h1 { font-size: 2.625rem; }
   #app[data-scene=time] h1 > b { font-size: 5.75rem; }
   #app:is([data-scene=day], [data-scene=now])[data-tall] h1 { font-size: 2rem; }
   .sub, #app[data-tall] .sub { margin-top: .625rem; font-size: 1rem; }
-  #app:is([data-scene=day], [data-scene=now])[data-tall] .panel { padding-bottom: var(--tall); }
+  #app:is([data-scene=day], [data-scene=now])[data-tall] .panel { padding-bottom: 0; }
   #app:is([data-scene=day], [data-scene=now]) .panel > .do { margin-top: 1rem; }
   #app:is([data-scene=day], [data-scene=now]) .note { margin-top: .875rem; padding-top: .625rem; }
-  .here { padding: .875rem 1.75rem 1.125rem var(--side); }
+  .here { padding: .875rem 2rem 1.125rem var(--side); }
   .here time { font-size: 1.125rem; }
   .here > b { margin-top: 0; font-size: 1.5rem; }
   .here p { margin-top: .25rem; font-size: .9375rem; }
@@ -365,4 +427,34 @@ h1 .num { font-weight: inherit; }
   .do .bare:hover { color: var(--ink); }
   .note .do .side:hover { box-shadow: none; opacity: .7; }
   .town:not([aria-pressed=true]):hover { color: var(--white); }
+}
+/* ---------- 또렷하게 보시는 설정 ---------- */
+@media (prefers-contrast: more) {
+  #app, #app[data-night=true], .sheet { --line: currentColor; --edge: currentColor; --soft: currentColor; }
+}
+/* 윈도 고대비. 바탕색이 모두 걷히므로 고른 것과 누를 것을 테두리와 정해진 색으로 보인다 */
+@media (forced-colors: active) {
+  :is(.do, .foot) :is(button, a), .aid, .sq, .pick, .town, .stop button, .grip, .plus, .nudge { border: 1px solid ButtonText; }
+  /* 모형과 사진 위에 선 글과 로고에도 정해진 바탕을 깐다 */
+  header, .panel, .ruler { background: Canvas; }
+  .stop > i { forced-color-adjust: none; }
+  .town::before { display: none; }
+  :root :is(.aid, .town, .pick button, .words button, .date, .tabs button, .pair button)[aria-pressed=true] {
+    forced-color-adjust: none; background: Highlight; color: HighlightText;
+  }
+  .date[aria-pressed=true] small { color: HighlightText; }
+  :is(.pane, .lane)[aria-pressed=true], .pane[aria-expanded=true] { outline: 4px solid Highlight; outline-offset: -4px; }
+  .do .main, .foot .main { border-width: 2px; }
+  .ruler .base, .ruler .spans i { forced-color-adjust: none; background: CanvasText; }
+  .ruler .me { forced-color-adjust: none; background: Highlight; box-shadow: 0 0 0 2px CanvasText; }
+  .clock { border: 1px solid CanvasText; }
+  :is(.ear, .aid, .plus, .grip, .shut, .drop) svg { stroke: ButtonText; }
+}
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .logo .day, #app[data-night=true] .logo .day { opacity: 0; }
+  .logo .night, #app[data-night=true] .logo .night { opacity: 1; }
+}
+@media (forced-colors: active) and (prefers-color-scheme: light) {
+  .logo .day, #app[data-night=true] .logo .day { opacity: 1; }
+  .logo .night, #app[data-night=true] .logo .night { opacity: 0; }
 }

@@ -1,5 +1,5 @@
 /* 말하는 자리. 큰 말, 작은 말, 단추, 알림 한 줄을 바꾼다 */
-import { $, app, side, make, calm, sound, free } from '../stage.mjs';
+import { $, app, side, make, calm, sound, free, tall } from '../stage.mjs';
 
 const bold = $('#bold'), light = $('#light'), sub = $('#sub'), does = $('#do'), note = $('#note'), live = $('#live');
 let turning = 0, settled = 0, speaking = 0, born = 0;
@@ -70,21 +70,44 @@ export function remark(n) {
     delete app.dataset.note;
     return !was;
   }
+  /* 휴대폰에서는 맨 위에, 다른 화면에서는 단추 아래에 선다. 글쇠도 눈에 보이는 차례대로 지난다 */
+  if (tall()) { if (side.firstElementChild !== note) side.prepend(note); } else if (does.nextElementSibling !== note) does.after(note);
   const text = $('p', note) || make('p'), box = $('.do', note) || make('div', 'do');
   if (!text.isConnected) note.append(text, box);
   text.innerHTML = n.text;
   fill(box, n.does || []);
   box.hidden = !n.does?.length;
   note.hidden = false;
-  if (note.dataset.key !== key && !calm()) { note.classList.remove('in'); void note.offsetWidth; note.classList.add('in'); }
+  if (note.dataset.key !== key) {
+    if (!calm()) { note.classList.remove('in'); void note.offsetWidth; note.classList.add('in'); }
+    due.note = () => [text.textContent, ...[...box.children].filter(b => b.textContent).map(b => `${b.textContent} 단추가 있습니다.`)].join(' ');
+    if (!speaking) soon(700);
+  }
   note.dataset.key = key;
   /* 휴대폰에서는 이 한 줄이 서는 만큼 말하는 자리가 높아진다 */
   app.dataset.note = 'true';
   return was;
 }
 
-/* 화면 읽기에만 들리는 말. 밀거나 이어 누르는 동안에는 쌓지 않고 멈춘 뒤 한 번만 읽는다 */
-export function speak(text, wait = 500) {
-  clearTimeout(speaking);
-  speaking = setTimeout(() => { live.textContent = live.textContent === text ? `${text} ` : text; }, wait);
+/* 화면 읽기에만 들리는 말. 밀거나 이어 누르는 동안에는 쌓지 않고 멈춘 뒤 한 번만 읽는다.
+   큰 말은 장면이 바뀌고 조금 뒤에 갈리므로, 함수를 넘기면 읽는 순간의 글을 읽는다. 그사이 알림이 떴으면 이어서 읽는다 */
+const due = { word: '', note: '' };
+const now = x => (typeof x === 'function' ? x() : x) || '';
+function read() {
+  speaking = 0;
+  const word = now(due.word), more = now(due.note), text = word.includes(more) ? word : `${word}${/[^.?!]$/.test(word) ? '. ' : ' '}${more}`.trim();
+  due.word = due.note = '';
+  /* 종이가 펴져 있으면 그 밖의 말은 읽히지 않으므로 종이 안의 자리에 적는다 */
+  const at = [...document.querySelectorAll('dialog[open] > .live')].at(-1) || live;
+  at.textContent = at.textContent === text ? `${text} ` : text;
 }
+function soon(wait) {
+  clearTimeout(speaking);
+  speaking = setTimeout(read, wait);
+}
+export function speak(text, wait = 500) {
+  due.word = text;
+  soon(wait);
+}
+/* 지금 떠 있는 큰 말 */
+export const headline = () => `${bold.textContent} ${light.textContent}`;

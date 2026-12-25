@@ -29,7 +29,9 @@ export class Screen {
     const r = this.box.getBoundingClientRect();
     if (!r.width) return;
     const d = Math.min(2.5, devicePixelRatio || 1);
-    Object.assign(this, { sw: r.width, sh: r.height, dpr: d });
+    /* 글자를 키우시면 이름과 시각이 서는 데 드는 너비도 그만큼 는다 */
+    const type = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+    Object.assign(this, { sw: r.width, sh: r.height, dpr: d, type });
     this.canvas.width = Math.round(r.width * d);
     this.canvas.height = Math.round(r.height * d);
     this.onsize?.();
@@ -193,8 +195,8 @@ export class Screen {
     s.width = `${w}px`;
     s.height = `${p.y1 - p.y0}px`;
     s.setProperty('--w', w.toFixed(1));
-    is.toggle('slim', w < 30);
-    is.toggle('lean', w < 40);
+    is.toggle('slim', w < 30 * this.type);
+    is.toggle('lean', w < 40 * this.type);
     is.toggle('open', w > (p.need || 132) && w > this.W * .25);
   }
   /* 손끝이 놓인 칸 */

@@ -5,8 +5,7 @@ import { PLACE } from './core/places.mjs';
 import { unpack, days } from './core/link.mjs';
 import { load } from './core/move.mjs';
 import { now, plus } from './core/calendar.mjs';
-import { retime } from './core/engine.mjs';
-import { reopen, refill } from './core/reopen.mjs';
+import { reopen, refill, shift, soonest } from './core/reopen.mjs';
 import * as W from './core/words.mjs';
 import * as nav from './nav.mjs';
 import { brain, keep, weather, sheet, learn, sync } from './mind.mjs';
@@ -97,15 +96,16 @@ function arrive() {
     return false;
   }
   /* 어제 저녁에 시작해 자정을 넘겨 걷는 하루는 아직 지난 하루가 아니다 */
-  const past = days(got.t) === 'past', date = past ? firstDay() : got.t.date, t = { ...sheet(date), ...got.t, date }, kept = shelve();
+  const past = days(got.t) === 'past', date = past ? soonest(got.t) : got.t.date, t = { ...sheet(date), ...got.t, date }, kept = shelve();
+  const moved = past && shift(got.stops, t);
   Object.assign(S, {
     t, asked: ['area', 'do', 'food', 'mood', 'who'], past: [], edits: [], back: null, hunch: null, edit: null, missed: null,
     saved: null, from: 'link', own: [], day: { stops: got.stops, missing: [] },
   });
   S.hushed.clear();
-  day.enter({ stops: past ? retime(got.stops, t) : reopen(got.stops, t), how: 'open' });
+  day.enter({ stops: past ? moved.stops : reopen(got.stops, t), how: 'open' });
   const more = kept ? '짜던 하루는 「저장한 하루」에 넣어 두었습니다.' : past ? '' : '마음대로 고쳐 다시 보낼 수 있습니다.';
-  notices({ key: 'got', text: W.bits('받은 하루입니다.', past && `날짜가 지나 ${W.day(date)}로 옮겼습니다.`, more) });
+  notices({ key: 'got', text: W.bits('받은 하루입니다.', past && `날짜가 지나 ${W.dayFull(date)}로 옮겼습니다.`, past && W.shifted(moved, t), more) });
   return true;
 }
 
@@ -125,7 +125,7 @@ function resume() {
   if (d.scene === 'ask') {
     nav.restore(d.trail);
     if (S.day?.stops) sketch(S.day);
-    ask.enter(d.q, { on: d.on || {}, mood: d.mood, moved: d.moved }, { push: false }).catch(anew);
+    ask.enter(d.q, { on: d.on || {}, mood: d.mood, moved: d.moved, before: d.before }, { push: false }).catch(anew);
     return true;
   }
   if ((d.scene === 'day' || d.scene === 'now') && live.length) {

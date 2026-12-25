@@ -2,7 +2,7 @@
 import { S, STEP, city, sound, change, calm, frame, sink, firstDay, isToday, $ } from '../stage.mjs';
 import { ruler } from '../view/ruler.mjs';
 import { signs, towns } from '../view/labels.mjs';
-import { tell, fresh, speak } from '../view/say.mjs';
+import { tell, fresh, speak, headline } from '../view/say.mjs';
 import { clamp } from '../view/spring.mjs';
 import { LAMP } from '../view/city.mjs';
 import { PLACES } from '../core/places.mjs';
@@ -31,6 +31,7 @@ export const time = {
   low: () => S.step === 'to' ? S.t.from + LEAST : isToday() ? clamp(FIRST, LATEST, Math.ceil((now().minute + 20) / STEP) * STEP) : FIRST,
   high: () => S.step === 'to' ? END : LATEST,
   enter(step = 'from', { sweep = true } = {}) {
+    const from = S.scene;
     change('time');
     Object.assign(S, { step, play: null, versus: false, now: false, draft: null, rush: null, leaving: false });
     $('#here').hidden = true;
@@ -48,15 +49,17 @@ export const time = {
       S.snap = S.m = S.goal = S.t.to;
       city.time(S.m, true);
     } else {
-      const to = clamp(this.low(), this.high(), S.t.from || 600), from = Math.max(FIRST, Math.min(482, to));
+      const to = clamp(this.low(), this.high(), S.t.from || 600), dawn = Math.max(FIRST, Math.min(482, to));
       S.snap = to;
-      S.m = S.goal = calm() || !sweep ? to : from;
+      S.m = S.goal = calm() || !sweep ? to : dawn;
       city.time(S.m, true);
-      if (!calm() && sweep && to > from) { S.snap = Math.round(from / STEP) * STEP; S.play = { a: from, b: to, dur: 2.8, p: 0 }; }
+      if (!calm() && sweep && to > dawn) { S.snap = Math.round(dawn / STEP) * STEP; S.play = { a: dawn, b: to, dur: 2.8, p: 0 }; }
     }
     ruler.put(S.m);
     if (step === 'to') ruler.span(S.t.from, S.m); else ruler.span(0, 0);
+    this.name();
     this.word(fresh());
+    if (from) speak(headline, 900);
     frame();
     city.go();
   },
@@ -79,14 +82,17 @@ export const time = {
       S.snap = s;
       if (S.hold || S.play) sound.tick();
       this.word(true);
-      if (!S.play) this.speak();
+      /* 흐르는 동안 지나치는 시각은 읽지 않고 멈출 시각에 닿았을 때 한 번 읽는다 */
+      if (!S.play && Math.abs(S.goal - s) <= STEP / 2) this.speak();
     }
     ruler.put(m);
     if (S.step === 'to') ruler.span(S.t.from, m);
     if (m > 1000 || m < 480) Object.assign(city.lampTo, openAt(s)); else for (const a in LAMP) city.lampTo[a] = 0;
   },
+  /* 화면 읽기에 자가 무엇을 고르는 것인지와 지금 값을 알린다 */
+  name(m = S.play ? S.play.b : S.snap) { ruler.tell(this.low(), this.high(), m, S.step === 'from' ? '시작할 시각' : '마칠 시각'); },
   speak() {
-    ruler.tell(this.low(), this.high(), S.snap, S.step === 'from' ? '시작할 시각' : '마칠 시각');
+    this.name();
     speak(`${W.hour(S.snap)}에 ${S.step === 'from' ? '시작' : '마침'}`);
   },
   settle() { S.goal = S.snap; S.pace = 9; sound.tok(.5); city.go(); },
@@ -111,6 +117,8 @@ export const time = {
       this.word();
       notices();
       S.play = { a: S.m, b: to, dur: calm() ? .01 : 2.2, p: 0 };
+      this.name();
+      speak(`${W.hour(to)}에 마칩니다`, 900);
       return city.go();
     }
     S.t.to = at;
@@ -127,9 +135,12 @@ nav.teach('to', more => {
   S.pace = 3;
   ruler.span(0, 0);
   time.word();
+  time.name(S.t.from);
   notices();
   city.go();
 });
+/* 자를 밀 수 없는 보조 기기에서도 시각을 옮길 수 있게 한다. 초점이 왔을 때만 보인다 */
+for (const [id, d] of [['#sooner', -1], ['#later', 1]]) $(id).onclick = () => { if (S.scene === 'time') time.move(d); };
 /* 켜 둔 탭으로 돌아왔는데 날이 바뀌었거나 시각이 지났으면 맞춘다 */
 export function catchUp() {
   if (S.t.date < now().date && S.scene === 'time') { S.t.date = firstDay(); notices(); time.word(true); }

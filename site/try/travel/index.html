@@ -37,13 +37,14 @@
 <script src="/assets/me/me.js" defer></script>
 <link rel="modulepreload" href="./day/r1/main.mjs">
 <link rel="modulepreload" href="./day/r1/stage.mjs">
+<link rel="modulepreload" href="./day/r1/core/link.mjs">
+<link rel="modulepreload" href="./day/r1/core/places.mjs">
+<link rel="modulepreload" href="./day/r1/core/calendar.mjs">
 <link rel="modulepreload" href="./day/r1/core/engine.mjs">
 <link rel="modulepreload" href="./day/r1/core/names.mjs">
-<link rel="modulepreload" href="./day/r1/core/places.mjs">
 <link rel="modulepreload" href="./day/r1/core/score.mjs">
 <link rel="modulepreload" href="./day/r1/core/sun.mjs">
 <link rel="modulepreload" href="./day/r1/core/hours.mjs">
-<link rel="modulepreload" href="./day/r1/core/calendar.mjs">
 <link rel="modulepreload" href="./day/r1/core/move.mjs">
 <link rel="modulepreload" href="./day/r1/core/ways.mjs">
 <link rel="modulepreload" href="./day/r1/core/plan.mjs">
@@ -61,7 +62,6 @@
 <link rel="modulepreload" href="./day/r1/core/words.mjs">
 <link rel="modulepreload" href="./day/r1/view/labels.mjs">
 <link rel="modulepreload" href="./day/r1/view/known.mjs">
-<link rel="modulepreload" href="./day/r1/core/link.mjs">
 <link rel="modulepreload" href="./day/r1/core/reopen.mjs">
 <link rel="modulepreload" href="./day/r1/nav.mjs">
 <link rel="modulepreload" href="./day/r1/mind.mjs">
@@ -133,6 +133,7 @@
     <section class="panel" id="side" aria-label="서울 하루 짜기">
       <div class="note" id="note" hidden></div>
       <h1><b id="bold">10:00</b><span id="light">시작합니다</span></h1>
+      <div class="stay" id="stay" hidden></div>
       <p class="sub" id="sub"><span class="phrase">몇 가지만 고르면 서울 하루 코스를 짜 줍니다.</span></p>
       <div class="do" id="do"></div>
       <div class="here" id="here" hidden></div>
@@ -141,6 +142,8 @@
       aria-valuemin="360" aria-valuemax="1320" aria-valuenow="600">
       <i class="base"></i><div class="spans"></div><div class="hours" aria-hidden="true"></div><i class="me"></i>
     </div>
+    <button class="nudge" id="sooner" type="button" tabindex="-1" aria-label="30분 이르게" hidden>−</button>
+    <button class="nudge" id="later" type="button" tabindex="-1" aria-label="30분 늦게" hidden>+</button>
     <div class="table" id="table">
       <canvas aria-hidden="true"></canvas>
       <svg class="wire" id="wire" aria-hidden="true"><line/></svg>

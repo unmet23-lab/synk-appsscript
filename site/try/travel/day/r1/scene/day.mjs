@@ -9,14 +9,23 @@ import { pictureIn } from '../view/album.mjs';
 import { clamp } from '../view/spring.mjs';
 import { PLACE } from '../core/places.mjs';
 import { sun } from '../core/sun.mjs';
+import { days } from '../core/link.mjs';
 import * as E from '../core/engine.mjs';
 import * as W from '../core/words.mjs';
 import * as nav from '../nav.mjs';
+import { brain } from '../mind.mjs';
 import { notices } from '../notes.mjs';
 import { store } from '../draft.mjs';
 import { build, lamps, share, stayFor, mean, key, stopPane, follow, mAt, first, last, nameAt } from './flow.mjs';
 import { scene } from './index.mjs';
 
+/* 이보다 오래 옮기는 길은 카드에서 빼지 않고 말한다 */
+const FAR = 25;
+/* 지난 하루는 보기만 한다. 고치려면 새 날짜로 옮긴다 */
+const gone = () => days(S.t) === 'past';
+/* 사진을 한 번 눌러 보신 뒤에는 누르라는 말을 걷는다 */
+let used = false;
+const byKey = () => app.dataset.by === 'key', stay = $('#stay');
 const at = i => S.stops[i].arrive + Math.min(12, S.stops[i].stay / 3);
 const light = () => sun(S.t.date);
 /* 고치기 전의 하루를 담아 두면 한 번에 되돌릴 수 있다 */
@@ -32,8 +41,10 @@ function holdFocus(box) {
 export const day = {
   /* how: draw 처음 짜서 길을 하나씩 놓는다, open 저장하거나 받은 하루를 연다, again 새로 고친 뒤 되살린다 */
   enter({ stops = S.day.stops, how = 'draw', push = true, m } = {}) {
+    const from = S.scene;
     S.turn = (S.turn || 0) + 1;
     change('day');
+    S.leave = () => { stay.hidden = true; };
     delete app.dataset.versus;
     Object.assign(S, {
       stops: stops.map(key), sel: -1, cur: -1, row: -1, hover: null, play: null, edit: null,
@@ -57,6 +68,9 @@ export const day = {
     city.fly = 2.2;
     city.dark(null);
     this.word(fresh());
+    /* 답을 고르던 사진은 물러난다. 글쇠와 화면 읽기의 자리를 하루의 첫 단추로 옮긴다 */
+    const on = document.activeElement;
+    if (from && (!on || on === document.body || wall.layer.contains(on))) $('#do button')?.focus({ preventScroll: true });
     sound.slide(.5);
     stand('day', !old.length);
     wall.lid.to = 1;
@@ -139,6 +153,7 @@ export const day = {
       b.setAttribute('aria-label', '곳 넣기');
       wall.layer.append(b);
     }
+    b.hidden = gone();
     b.onclick = () => { sound.wake(); scene.find(); };
   },
   none() {
@@ -166,37 +181,48 @@ export const day = {
     S.play = { a: S.m, b: last(), dur: 1.6 + S.stops.length * 1.15, p: 0, even: true };
     city.go();
   },
+  gone,
   turned: () => { if (S.versus || S.scene !== 'day') return; day.lay(); day.card(); },
 
   /* ---------- 말 ---------- */
   word(quick) {
     const st = S.stops, i = S.sel;
+    this.step();
     if (i >= 0 && !wide()) {
-      const s = st[i], why = W.because(s, S.t, light()), near = why.some(x => x.startsWith('앞 장소'));
-      const go = s.go && !near ? `앞 장소에서 ${W.GO[s.go.how]} ${s.go.min}분입니다` : '';
-      return tell(nameAt(s), `${W.num(W.clock(s.arrive))}부터 ${W.span(s.stay)}`, this.brief(PLACE[s.id].note, why, W.but(s, S.t), go), this.acts(i), quick);
+      const s = st[i], why = W.because(s, S.t, light(), st[i - 1]), go = s.go ? `앞 장소에서 ${W.GO[s.go.how]} ${s.go.min}분입니다` : '';
+      const text = this.brief(PLACE[s.id].note, why, W.but(s, S.t), go, s.go?.min > FAR);
+      return tell(nameAt(s), `${W.num(W.clock(s.arrive))}부터 ${W.span(s.stay)}`, text, this.acts(i), quick);
     }
     const [a, b] = W.title(S.t, st), over = st.some(s => s.late), from = W.num(W.clock(first())), to = W.num(W.clock(last()));
-    const tip = wide() || S.note ? '' : `<br>${W.bits('사진을 누르면 다른 곳으로 바꿀 수 있습니다.')}`;
+    const tip = wide() || S.note || used ? '' : `<br>${W.bits('사진을 누르면 다른 곳으로 바꿀 수 있습니다.')}`;
+    if (gone()) {
+      return tell(`${a} `, b, W.bits(`${W.dayFull(S.t.date)}에 저장한 지난 하루입니다.`, `${W.count(st.length)} 곳입니다.`), [
+        { key: 'go', kind: 'main', text: '이 코스로 다시 가기', run: () => scene.revive() },
+        { key: 'trip', text: '길 보기', run: () => scene.trip() },
+      ], quick);
+    }
     return tell(`${a} `, b, W.bits(`${from}부터 ${to}까지 ${W.count(st.length)} 곳입니다.`, W.legs(st)) + tip, [
       { key: 'go', kind: 'main', text: over ? '시간 다시 맞추기' : '이대로 출발', run: () => over ? this.settle() : scene.trip() },
-      { key: 'versus', text: '답 하나만 바꾸면', run: () => scene.versus.enter() },
+      { key: 'versus', text: '답 하나만 바꿔 보기', run: () => scene.versus.enter() },
     ], quick);
   },
-  /* 휴대폰의 열린 칸에는 세 줄까지만 적는다. 넘치면 덜 중요한 말부터 뺀다 */
-  brief(note, why, no, go) {
+  /* 휴대폰의 열린 칸에는 세 줄까지만 적는다. 넘치면 덜 중요한 말부터 뺀다. 멀리 옮겨 가는 곳이면 그 시간은 빼지 않는다 */
+  brief(note, why, no, go, far) {
     const probe = make('p', 'sub probe'), html = list => W.bits(`<em>${note}.</em>`, ...list.filter(Boolean).map(x => `${x}.`));
     side.append(probe);
     const fits = list => { probe.innerHTML = html(list); return probe.offsetHeight < parseFloat(getComputedStyle(probe).lineHeight) * 3.4; };
-    const pick = [[why[0], no || why[1], go], no ? [why[0], no] : [why[0], go], [no || why[0]]].find(fits) || [];
+    const near = [[why[0], no || why[1], go], no ? [why[0], no] : [why[0], go], [no || why[0]]];
+    const pick = (far ? [[why[0], no, go], [why[0], go], [no, go], [go]] : near).find(fits) || [];
     probe.remove();
     return html(pick);
   },
   acts(i) {
+    const more = { key: 'more', text: '자세히', run: () => scene.place(S.stops[S.sel].id) };
+    if (gone()) return [more];
     return [
       { key: 'swap', kind: wide() ? 'side' : 'main', text: '다른 곳 보기', run: () => this.swap(1) },
       S.stops.length > 1 && { key: 'drop', text: '빼기', run: () => this.drop() },
-      { key: 'more', text: '자세히', run: () => scene.place(S.stops[S.sel].id) },
+      more,
     ].filter(Boolean);
   },
   stepper(s) {
@@ -208,6 +234,14 @@ export const day = {
     d.append(make('small', '', '머무는 시간'), a, b, c);
     return d;
   },
+  /* 넓은 화면은 지금 있는 곳의 칸에, 다른 화면은 연 곳의 시각 곁에 머무는 시간 단추를 세운다 */
+  step() {
+    const s = S.sel >= 0 && !wide() && !gone() ? S.stops[S.sel] : null;
+    stay.hidden = !s;
+    if (!s) return;
+    if (!stay.firstChild) stay.append(...this.stepper(s).childNodes);
+    $('b', stay).textContent = W.span(s.stay);
+  },
   /* 왼쪽 아래에 지금 있는 곳을 적는다. 사진을 눌러 열면 고치는 단추가 붙는다 */
   card() {
     const box = $('#here'), i = S.sel >= 0 ? S.sel : S.row;
@@ -215,19 +249,19 @@ export const day = {
     if (box.hidden) return;
     const s = S.stops[i], p = PLACE[s.id], head = make('div', 'head'), text = make('p'), keep = holdFocus(box);
     head.append(make('time', '', W.clock(s.arrive)), make('small', '', s.go ? `${W.GO[s.go.how]} ${s.go.min}분` : ''));
-    text.innerHTML = W.bits(...[p.note, ...W.because(s, S.t, light()), W.but(s, S.t)].filter(Boolean).map(x => `${x}.`));
+    text.innerHTML = W.bits(...[p.note, ...W.because(s, S.t, light(), S.stops[i - 1]), W.but(s, S.t)].filter(Boolean).map(x => `${x}.`));
     box.replaceChildren(head, make('b', '', p.name), text);
     if (S.sel < 0) {
-      box.append(make('small', 'tip', '사진을 누르면 다른 곳으로 바꾸거나 뺄 수 있습니다.'));
+      if (!used && !gone()) box.append(make('small', 'tip', '사진을 누르면 다른 곳으로 바꾸거나 뺄 수 있습니다.'));
       return void keep(S.panes[i]?.el);
     }
     const d = make('div', 'do');
     d.append(...this.acts(i).map(a => press(a)));
-    box.append(this.stepper(s), d);
+    box.append(gone() ? '' : this.stepper(s), d);
     keep(S.panes[i]?.el);
   },
   lay() {
-    const st = S.stops, n = st.length, avg = mean(st), open = S.sel, r = wide() ? .36 : .56;
+    const st = S.stops, n = st.length, avg = mean(st), open = S.sel, r = wide() ? .36 : .5;
     if (S.panes.length !== n) return;
     S.panes.forEach((p, i) => {
       const own = share(st[i].stay, avg), here = i === S.cur && !S.pulling, h = S.hover === p.id;
@@ -264,18 +298,27 @@ export const day = {
     if (S.versus || !S.stops[i]) return;
     if (S.sel === i) return nav.back();
     const was = S.sel;
+    used = true;
     S.sel = i;
     if (was < 0) nav.push('open');
     day.opened();
+    /* 글쇠로 여셨으면 방금 생긴 고치는 단추로 간다. 닫으면 그 사진으로 돌아온다 */
+    if (byKey()) $(wide() ? '#here .do button' : '#do button')?.focus({ preventScroll: true });
   },
   opened() {
     this.hold();
     S.hover = null;
-    if (S.sel >= 0) { S.goal = at(S.sel); S.pace = 4; city.ahead(S.goal); speak(`${W.hour(S.stops[S.sel].arrive)} ${nameAt(S.stops[S.sel])}`); }
+    if (S.sel >= 0) {
+      const s = S.stops[S.sel];
+      S.goal = at(S.sel);
+      S.pace = 4;
+      city.ahead(S.goal);
+      speak(`${W.hour(s.arrive)} ${nameAt(s)}. ${this.acts(S.sel).map(x => x.text).join(', ')} 단추가 있습니다`);
+    }
     sound.slide(.24);
     sound.tok(.8, .2);
     this.lay();
-    this.word();
+    this.word(byKey());
     this.card();
     notices();
     city.go();
@@ -335,7 +378,9 @@ export const day = {
     if (!stops?.length) return;
     if (S.sel >= 0) { S.sel = -1; nav.forget('open'); }
     this.hold();
+    const past = gone();
     S.t = t;
+    if (gone() !== past) { stand('day'); this.plus(); }
     if (edits) S.edits = edits;
     S.back = was;
     this.match(stops);
@@ -347,21 +392,29 @@ export const day = {
     const b = S.back;
     if (!b) return;
     if (b.day) S.day = b.day;
+    if ('saved' in b) S.saved = b.saved;
     this.change({ t: b.t, stops: b.stops, edits: b.edits });
     speak('되돌렸습니다');
   },
   time() { S.stops = E.retime(S.stops, S.t).map(s => ({ ...s, stay: s.leave - s.arrive })); },
-  settle() {
-    const was = keepsake('시간을 다시 맞췄습니다.');
-    this.change({ stops: E.ease(S.stops.map(s => ({ ...s, mine: false })), S.t), was });
+  /* 머무는 시간을 줄여 맞추고, 그래도 어긋나면 덜 맞는 곳부터 뺀다 */
+  async settle() {
+    const was = keepsake('시간을 다시 맞췄습니다.'), free = S.stops.map(s => ({ ...s, mine: false })), { turn } = S, r = { stops: E.ease(free, S.t), cut: [] };
+    if (r.stops.some(s => s.late)) {
+      Object.assign(r, await brain.late(free, S.t, { now: S.t.from, at: 0 }));
+      if (S.turn !== turn || S.scene !== 'day') return;
+    }
+    if (r.stops.some(s => s.late)) return void notices({ key: 'no-settle', text: '이날에는 맞출 수 없는 곳이 있습니다. 다른 곳으로 바꾸거나 빼 주세요.' });
+    if (r.cut.length) was.text = `${W.josa(W.list(r.cut.map(id => PLACE[id].name)), '을')} 빼고 시간을 다시 맞췄습니다.`;
+    this.change({ stops: r.stops, was });
   },
-  /* 두 칸 사이의 선을 밀면 앞 칸의 시간이 뒤 칸으로 옮겨 간다 */
-  pull(e, x) {
+  /* 두 칸 사이의 선을 민 만큼(dx) 앞 칸의 시간이 뒤 칸으로 옮겨 간다 */
+  pull(e, dx) {
     this.hold();
     if (!S.pulling) S.prior = keepsake('머무는 시간을 옮겼습니다.');
     S.pulling = true;
-    const a = S.stops[e - 1], b = S.stops[e], n = S.stops.length, both = a.stay + b.stay;
-    const m = Math.round(stayFor((x - S.panes[e - 1].x0) / wall.W * n, mean(S.stops)) / 5) * 5, v = Math.min(both - 20, Math.max(20, m));
+    const { stops } = S.prior, avg = mean(stops), a = S.stops[e - 1], b = S.stops[e], both = a.stay + b.stay;
+    const m = Math.round(stayFor(share(stops[e - 1].stay, avg) + dx / wall.W * stops.length, avg) / 5) * 5, v = Math.min(both - 20, Math.max(20, m));
     if (v !== a.stay) {
       a.stay = v;
       b.stay = both - v;
@@ -377,13 +430,17 @@ export const day = {
     const [p, q] = [S.stops[e - 1], S.stops[e]];
     tell(`${nameAt(p)} ${W.span(p.stay)}`, `${nameAt(q)} ${W.span(q.stay)}`, '선을 놓으면 이대로 정해집니다.', [], true);
   },
-  rest(e) {
+  /* 손을 떼면 그대로 정한다. 손짓이 끊겼거나(off) 달라진 것이 없으면 옮기기 전으로 돌린다 */
+  rest(e, off) {
+    const { prior } = S, s = S.stops[e - 1], was = prior.stops[e - 1];
     S.pulling = false;
     for (const p of S.panes) p.w.k = 11;
-    sound.tok(.7);
-    const s = S.stops[e - 1], was = S.prior?.stops[e - 1];
-    if (was && Math.abs(s.stay - was.stay) >= 15) this.learn(s.stay > was.stay ? 'longer' : 'shorter', s.id);
-    S.back = S.prior;
+    if (off || s.stay === was.stay) S.stops = prior.stops;
+    else {
+      sound.tok(.7);
+      if (Math.abs(s.stay - was.stay) >= 15) this.learn(s.stay > was.stay ? 'longer' : 'shorter', s.id);
+      S.back = prior;
+    }
     S.cur = S.row = -1;
     follow(this.turned);
     this.word(true);
@@ -392,7 +449,7 @@ export const day = {
   },
   more(d) {
     const s = S.stops[S.sel];
-    if (!s) return;
+    if (!s || gone()) return;
     s.stay = clamp(20, 300, s.stay + d);
     s.mine = true;
     this.learn(d > 0 ? 'longer' : 'shorter', s.id);
@@ -407,7 +464,7 @@ export const day = {
   /* 같은 자리에 어울리는 다음 곳이 올라온다. 모형 위의 길도 그곳으로 옮겨 간다 */
   async swap(way) {
     const i = S.sel, s = S.stops[i], p = S.panes[i];
-    if (!s || p.next) return;
+    if (!s || p.next || gone()) return;
     s.own ||= s.id;
     s.pool ||= [s.id, ...E.others(S.stops, i, S.t, 8).map(x => x.id)];
     if (s.pool.length < 2) { S.note = null; return notices({ key: 'no-other', text: '이 시각에 바꿔 갈 만한 곳이 없습니다.' }); }
@@ -439,10 +496,14 @@ export const day = {
   },
   drop() {
     const i = S.sel, s = S.stops[i];
-    if (!s || S.stops.length < 2) return;
-    const was = keepsake(`${W.josa(nameAt(s), '을')} 뺐습니다.`), t = { ...S.t, skip: [...S.t.skip, s.id], must: S.t.must.filter(x => x !== s.id) };
-    const edits = [...S.edits, { how: 'drop', id: s.id }], stops = S.stops.filter(x => x !== s);
-    this.change({ t, edits, stops: E.ease(stops, t), was, at: Math.min(i, stops.length - 1) });
+    if (!s || S.stops.length < 2 || gone()) return;
+    const was = keepsake(''), t = { ...S.t, skip: [...S.t.skip, s.id], must: S.t.must.filter(x => x !== s.id) };
+    const edits = [...S.edits, { how: 'drop', id: s.id }];
+    /* 첫 곳을 빼면 새 첫 곳에는 앞 길이 없다. 남겨 두면 하루의 뒷부분만 받은 것으로 센다 */
+    const stops = E.ease(S.stops.filter(x => x !== s).map((x, k) => k ? x : { ...x, go: null, wait: 0 }), t), room = W.hole(stops);
+    was.text = [`${W.josa(nameAt(s), '을')} 뺐습니다.`, room?.text].filter(Boolean).join(' ');
+    was.room = room;
+    this.change({ t, edits, stops, was, at: Math.min(i, stops.length - 1) });
     scene.hunch();
   },
   /* 찾아서 고른 곳을 가장 좋은 자리에 넣는다 */
@@ -463,7 +524,9 @@ export const day = {
   },
 };
 nav.teach('open', more => {
+  const i = S.sel;
   day.shut();
   if (more || S.scene !== 'day') return;
   day.opened();
+  if (byKey()) S.panes[i]?.el.focus({ preventScroll: true });
 });

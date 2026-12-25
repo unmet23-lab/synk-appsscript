@@ -1,8 +1,8 @@
 /* 무엇을. 동네는 모형에서, 나머지는 사진에서 고른다. 답할 때마다 작은 모형 위의 길과 동네 불이 달라진다 */
 import { S, city, wall, sound, change, calm, tall, busy, isBusy, stand, sink, frame, make, $ } from '../stage.mjs';
 import { ruler } from '../view/ruler.mjs';
-import { towns, signs } from '../view/labels.mjs';
-import { tell, fresh, speak } from '../view/say.mjs';
+import { towns, signs, townName } from '../view/labels.mjs';
+import { tell, fresh, speak, headline } from '../view/say.mjs';
 import { hang, close } from '../view/panes.mjs';
 import { clamp } from '../view/spring.mjs';
 import { picture } from '../view/pictures.mjs';
@@ -68,7 +68,7 @@ function town(a) {
   S.hover = null;
   shine();
   ask.word(true);
-  speak(`${E.AREA[a]} ${S.on[a] ? '고름' : '빼기'}`);
+  speak(`${townName(a)} ${S.on[a] ? '고름' : '빼기'}`);
 }
 const overTown = a => { if (S.q === 'area') { S.hover = a; shine(); } };
 
@@ -95,12 +95,15 @@ function tryout() {
 
 /* ---------- 답 ---------- */
 const much = (picks, n) => picks.length === 1 || n === 2 ? 1 : .6;
+/* 분위기의 선은 늘 어딘가에 서 있다. 미셨거나 앞서 고르신 답을 그대로 두셨을 때만 답으로 친다 */
+const leaning = () => S.moved || S.before || (!!S.edit && S.t.mood !== null);
+const picked = () => S.q === 'mood' ? leaning() : Object.keys(S.on).length > 0;
+/* 고른 것이 없으면 그 물음은 「상관없음」이다. 고치러 와서 모두 끄셨을 때도 앞서 고르신 것이 남지 않게 비운다 */
 function answer(on) {
   const q = S.q, picks = Object.entries(on), t = { ...S.t };
-  if (q === 'mood') { if (!S.skip || S.moved) t.mood = S.mood; return t; }
-  if (!picks.length) return t;
-  if (q === 'who') t.who = picks[0][0];
-  else t[q] = Object.fromEntries(picks.map(([k, n]) => [k, q === 'area' ? 1 : much(picks, n)]));
+  if (q === 'mood') return { ...t, mood: leaning() ? S.mood : null };
+  if (q === 'who') return { ...t, who: picks[0]?.[0] ?? null };
+  t[q] = Object.fromEntries(picks.map(([k, n]) => [k, q === 'area' ? 1 : much(picks, n)]));
   /* 음식을 바꾸면 그 음식에 딸린 것도 다시 고른다 */
   if (q === 'food') t.sub = Object.fromEntries(Object.entries(S.t.sub).filter(([k]) => Object.keys(t.food).some(f => E.SUB[f] && k in E.SUB[f])));
   return t;
@@ -138,7 +141,7 @@ export const ask = {
     Object.assign(S, { hover: null, play: null, moved: !!was?.moved, skip: false, sel: -1, versus: false, rush: null, leaving: false });
     S.on = was ? { ...was.on } : S.edit ? had(q) : Object.fromEntries(S.opts.filter(o => known[o.id]).map(o => [o.id, !plain && known[o.id] > .8 ? 2 : 1]));
     S.mood = was?.mood ?? (S.edit ? S.t.mood : lean) ?? .5;
-    S.before = !was && !S.edit && (q === 'mood' ? lean !== null && lean !== undefined : Object.keys(S.on).length > 0);
+    S.before = was ? !!was.before : !S.edit && (q === 'mood' ? lean !== null && lean !== undefined : Object.keys(S.on).length > 0);
     if (push) nav.push(S.edit ? 'edit' : 'ask');
     $('.grip')?.remove();
     ruler.show(false);
@@ -166,19 +169,24 @@ export const ask = {
     shine();
     frame();
     store();
-    speak(`${$('#bold').textContent} ${$('#light').textContent}`, 900);
+    speak(headline, 900);
   },
   word(quick) {
-    const q = S.q, any = q === 'mood' || Object.keys(S.on).length > 0, last = q === 'who' || S.edit;
+    const q = S.q, any = picked(), last = q === 'who' || S.edit, must = S.t.must.length;
     const [b, l] = q === 'mood' && S.moved ? [W.MOOD[W.mood5(S.mood)], '하루로 짭니다'] : W.ASK[q], bold = q === 'sub' ? `${E.FOOD[E.top(S.t.food)]} 중에서` : b;
     const sub = S.before ? W.HINT.before : q === 'area' ? W.HINT.area : q === 'do' ? W.HINT.do.map(x => W.bits(x)).join('<br>') : q === 'mood' ? W.HINT.mood
-      : S.changed && S.day ? `방금 선택으로 ${W.count(S.day.stops.length)} 곳 중 <em>${W.count(S.changed)} 곳</em>이 바뀌었습니다.` : '';
+      : this.turned();
     tell(bold, l, sub, [
       { key: 'go', kind: q === 'who' && !any ? 'side' : 'main', text: any ? (S.edit ? '이렇게 바꾸기' : '다음') : '상관없음', run: () => ask.done() },
-      q === 'area' && { key: 'find', text: S.t.must.length ? `꼭 갈 곳 ${W.count(S.t.must.length)}` : '꼭 갈 곳 찾기', run: () => scene.find() },
+      q === 'area' && { key: 'find', text: must ? `꼭 갈 곳 ${must}` : '꼭 갈 곳 찾기', say: must ? `꼭 갈 곳 ${W.count(must)} 곳 담음, 더 찾기` : '', run: () => scene.find() },
       { key: 'back', kind: 'bare', text: S.edit ? '그만두기' : '이전', run: () => nav.back() },
       !last && q !== 'area' && { key: 'end', kind: 'bare', text: '바로 코스 짜기', run: () => { S.skip = true; ask.done(); } },
     ], quick);
+  },
+  /* 방금 답으로 하루가 얼마나 달라졌는지. 첫 답 앞의 하루는 보신 적이 없으니 둘째 답부터 말한다 */
+  turned() {
+    if (!S.changed || !S.day || S.asked.length < 2) return '';
+    return `방금 고르신 것으로 코스${S.changed < S.day.stops.length ? `의 <em>${W.count(S.changed)} 곳</em>이` : '가 <em>모두</em>'} 바뀌었습니다.`;
   },
   /* 고른 칸은 넓어지고 색이 남는다. 두 번 고른 칸은 더 넓다 */
   lay() {
@@ -251,13 +259,21 @@ export const ask = {
     shine();
     this.word(true);
   },
+  /* 손짓이 끊겨 밀기 전의 분위기로 돌아간다 */
+  settle(was) {
+    Object.assign(S, was);
+    this.lay();
+    shine();
+    this.word(true);
+    tryout();
+  },
   /* 답을 정한다. 셈은 뒤에서 하고, 그동안 고른 사진이 병풍을 채운다 */
   async done() {
     if (S.scene !== 'ask' || isBusy() || S.leaving) return;
     S.leaving = true;
     clearTimeout(trying);
-    const q = S.q, before = S.day, t = answer(S.on), on = S.on, picks = Object.keys(on), end = S.skip, asked = S.asked.includes(q) ? S.asked : [...S.asked, q];
-    if (!S.edit) S.past.push({ q, t: S.t, asked: S.asked, day: S.day, changed: S.changed, on: { ...on }, mood: S.mood, moved: S.moved });
+    const q = S.q, before = S.day, t = answer(S.on), on = S.on, any = picked(), end = S.skip, asked = S.asked.includes(q) ? S.asked : [...S.asked, q];
+    if (!S.edit) S.past.push({ q, t: S.t, asked: S.asked, day: S.day, changed: S.changed, on: { ...on }, mood: S.mood, moved: S.moved, before: S.before });
     const turn = S.turn += 1;
     S.t = t;
     S.asked = asked;
@@ -265,7 +281,7 @@ export const ask = {
     sound.tok(.8);
     $('.grip')?.remove();
     if (q === 'area') { busy(260); city.prepare(Object.keys(t.area).slice(0, 3), t.from, t.to); }
-    const shut = q === 'area' ? Promise.resolve() : close((p, i) => q === 'mood' ? i === (S.mood > .5 ? 1 : 0) : !picks.length || !!on[p.id]);
+    const shut = q === 'area' ? Promise.resolve() : close((p, i) => !any || (q === 'mood' ? i === (S.mood > .5 ? 1 : 0) : !!on[p.id]));
     const work = think(t, asked, end).then(r => { if (S.turn === turn && !S.edit) sketch(r.day); return r; });
     const [r] = await Promise.all([work, shut]);
     if (S.turn !== turn) return;
@@ -313,12 +329,13 @@ function grip() {
   const g = make('button', 'grip');
   g.innerHTML = '<svg viewBox="0 0 26 26" aria-hidden="true"><path d="M9 7l-6 6 6 6M17 7l6 6-6 6"/></svg>';
   for (const [k, v] of Object.entries({ role: 'slider', 'aria-label': '하루의 분위기', 'aria-valuemin': 0, 'aria-valuemax': 100 })) g.setAttribute(k, v);
+  /* 글쇠로는 한 번에 한 단계씩 옮긴다. 누를 때마다 말이 달라져 얼마나 옮겼는지 안다 */
   g.onkeydown = e => {
-    const to = { ArrowLeft: -.08, ArrowDown: -.08, ArrowRight: .08, ArrowUp: .08, Home: -1, End: 1 }[e.key];
+    const to = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -4, End: 4 }[e.key];
     if (!to) return;
     e.preventDefault();
     e.stopPropagation();
-    ask.slide(S.mood + to);
+    ask.slide((clamp(0, 4, W.mood5(S.mood) + to) + .5) / 5);
   };
   wall.layer.append(g);
   place();

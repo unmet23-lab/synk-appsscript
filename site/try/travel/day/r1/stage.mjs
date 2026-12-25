@@ -1,4 +1,5 @@
 /* 무대. 모형, 사진 병풍, 소리와 지금 상태를 한곳에 두고, 장면마다 무엇이 어디에 서는지 정한다 */
+import { days } from './core/link.mjs';
 import { blank } from './core/engine.mjs';
 import { now, plus } from './core/calendar.mjs';
 import { City } from './view/city.mjs';
@@ -25,14 +26,18 @@ export const calm = () => asked || still.matches;
 /* 화면의 꼴. wide 왼쪽 칸과 지금 있는 곳, flat 눕힌 휴대폰이나 크게 확대한 노트북, tall 세운 휴대폰.
    그림마다 묻는 값이라 크기가 바뀔 때만 잰다. 물을 때마다 재면 브라우저가 화면을 다시 셈하느라 움직임이 끊긴다.
    모형과 병풍도 같은 때에 크기를 다시 재므로, 이것을 그 둘보다 먼저 걸어 둔다 */
-let shape = '';
+let shape = '', unit = 1;
 const measure = () => {
-  const w = app.clientWidth, h = app.clientHeight;
-  shape = w >= 860 && h >= 600 ? 'wide' : w >= 600 && w > h * 1.15 ? 'flat' : 'tall';
+  /* 넓은 화면인지는 글자 크기로 잰다. 브라우저의 글자를 키우셨으면 같은 화면도 그만큼 좁은 것이다 */
+  const w = app.clientWidth, h = app.clientHeight, rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  unit = rem / 16;
+  shape = w >= 53.75 * rem && h >= 37.5 * rem ? 'wide' : w >= 440 && w > h * 1.15 ? 'flat' : 'tall';
 };
 measure();
 new ResizeObserver(measure).observe(app);
 export const form = () => shape;
+/* 글자를 보통보다 몇 배로 키우셨는지 */
+export const zoom = () => unit;
 export const wide = () => form() === 'wide';
 export const tall = () => form() === 'tall';
 
@@ -97,7 +102,8 @@ const TALL = {
 export function stand(kind, at) {
   S.tall = app.dataset.tall = kind;
   wall.left = panel();
-  wall.right = kind === 'day' && !S.now ? (tall() ? 40 : 48) : 0;
+  /* 지난 하루에는 곳을 넣지 않으므로 그 칸의 자리를 비우지 않는다 */
+  wall.right = kind === 'day' && !S.now && days(S.t) !== 'past' ? (tall() ? 44 : 48) : 0;
   wall.foot.to = say();
   wall.tall.to = TALL[kind][form()](wall.sh);
   if (at || calm()) for (const s of [wall.tall, wall.foot]) { s.x = s.to; s.v = 0; }

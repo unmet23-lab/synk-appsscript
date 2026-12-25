@@ -52,6 +52,7 @@ const LONGEST = 900, MOST = 20, AHEAD = 400;
 export function unpack(hash, now = Date.now) {
   /* ~를 %7E나 전각 물결로 바꾸어 보내는 메신저가 있다. 두 번 바뀐 것(%257E)도 되돌린다 */
   const text = String(hash ?? '').slice(0, LONGEST).replace(/%(25)+/g, '%').replace(/%EF%BD%9E|%E3%80%9C|[\uff5e\u301c]/gi, '~')
+    .replace(/%E2%80%9[0-5]|%E2%88%92|[\u2010-\u2015\u2212]/gi, '-')
     .replace(/%([2-7][0-9a-f])/gi, (_, code) => String.fromCharCode(parseInt(code, 16)));
   const body = /(?:^|[#&?])day=1~(.*)$/s.exec(text)?.[1] ?? '';
   /* 칸을 나누는 글자가 바뀌어도 한 곳의 꼴은 남으므로 꼴로 찾는다. 링크 뒤에 붙은 글에도 같은 꼴(fbclid=a-1)이 있어, 아는 곳이 마지막으로 나온 데까지만 본다 */

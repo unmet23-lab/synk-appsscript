@@ -1,8 +1,8 @@
 /* 다시 짜기. 답을 고쳤을 때, 못 넣은 것을 넣을 때, 비가 올 때, 고치신 데서 무언가를 알아챘을 때 */
 import { S, sound, firstDay, free } from '../stage.mjs';
-import { speak } from '../view/say.mjs';
 import * as E from '../core/engine.mjs';
-import { reopen } from '../core/reopen.mjs';
+import { reopen, shift, soonest } from '../core/reopen.mjs';
+import { barred } from '../core/score.mjs';
 import * as W from '../core/words.mjs';
 import { PLACE } from '../core/places.mjs';
 import { now } from '../core/calendar.mjs';
@@ -33,7 +33,6 @@ async function swap(t, text, edits = S.edits) {
     return;
   }
   day.change({ t, stops: d.stops, edits, was });
-  speak(text);
 }
 
 /* ---------- 답 하나 고치기 ---------- */
@@ -61,7 +60,7 @@ async function remake(done) {
   const same = E.moved({ stops: e.stops }, d) === 0;
   day.enter({ stops: d.stops, push: false });
   if (!S.stops.length) return;
-  const text = same ? '바꾸신 답으로도 가는 곳은 같습니다.' : `${W.titleText(e.t, e.stops)}에서 바꿨습니다.`;
+  const text = same ? '바꾸신 답으로도 가는 곳은 같습니다.' : '답을 바꿔 다시 짰습니다.';
   S.back = { text, t: e.t, stops: e.stops, edits: e.edits };
   notices();
 }
@@ -77,7 +76,17 @@ function fix(m) {
     else for (const g of ['area', 'do', 'food', 'sub', 'avoid']) if (t[g]?.[f.drop]) { t[g] = { ...t[g] }; delete t[g][f.drop]; }
   }
   sound.tok(.7);
-  return swap(t, `${W.fixText(f, S.t)} 바꿨습니다.`.replace('빼기 바꿨습니다', '뺐습니다'));
+  return swap(t, W.fixed(f));
+}
+/* 못 드시는 것을 고친 뒤. 새로 고르신 것이 든 곳이 지금 하루에 없으면, 손으로 고쳐 두셨을 하루를 까닭 없이 흔들지 않고 그대로 둔다 */
+function avoided(was) {
+  const { t } = S, more = Object.keys(t.avoid).filter(k => !was[k]), less = Object.keys(was).filter(k => !t.avoid[k]);
+  if (!more.length && !less.length) return null;
+  if (more.length && !S.stops.some(s => barred(PLACE[s.id], t))) {
+    store();
+    return notices({ key: 'untouched', text: W.untouched(more) });
+  }
+  return swap(t, W.avoided(more, less));
 }
 
 /* ---------- 고치신 데서 알아챈 것 ---------- */
@@ -149,4 +158,14 @@ function open(id) {
   if (d.state === 'gone' && t.date === now().date) { S.stops = whole; nav.push('day'); road.enter({ stops: whole }); return; }
   day.enter({ stops: whole, how: 'open' });
 }
-Object.assign(scene, { edit, remake, fix, hunch, follow, dry, undo, restart, same, open });
+/* 지난 하루를 가장 가까운 날로 옮겨 다시 간다. 지난 기록은 그대로 두고 새 하루로 저장한다 */
+const ANSWERS = ['area', 'do', 'food', 'sub', 'mood', 'who', 'must'];
+function revive() {
+  const date = soonest(S.t), t = { ...sheet(date, S.t.from, S.t.to), ...Object.fromEntries(ANSWERS.map(k => [k, S.t[k]])) }, r = shift(S.stops, t);
+  const text = [`${W.dayFull(date)}로 옮겼습니다.`, W.shifted(r, t)].filter(Boolean).join(' '), was = { ...keepsake(text), saved: S.saved };
+  S.saved = null;
+  S.hushed.clear();
+  synk.going(date);
+  day.change({ t, stops: r.stops, was });
+}
+Object.assign(scene, { edit, remake, fix, avoided, hunch, follow, dry, undo, restart, same, open, revive });
