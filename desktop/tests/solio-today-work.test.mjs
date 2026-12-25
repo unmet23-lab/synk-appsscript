@@ -252,3 +252,13 @@ test('방금 만든 견적의 품목과 가격으로 가게 정보의 두 칸을
   assert.deepEqual(quoteFillOf({ item: '프로필 촬영', price: 90000 }), { products: '프로필 촬영', pricing: '프로필 촬영 90,000원' });
   for (const o of [null, {}, { item: '케이크', price: 0 }, { item: ' ', price: 100 }, { item: '케이크', price: '42000' }]) assert.equal(quoteFillOf(o), null);
 });
+
+test('「1벌 35,000원」으로 파는 상품은 오늘 카드와 거기서 복사한 견적 글에서도 「30벌」이다', async t => {
+  const s = shop('unit', {}, { identity: { industry: '공방' }, essence: { products: '기모 후드', pricing: '기모 후드 1벌 35,000원' } });
+  t.after(() => s.done());
+  await s.studio('open');
+  await s.studio('issue', { item: '기모 후드', price: 35000, count: 30, date: '2026-12-28', time: '15:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: 60, source: '대화 입력', approved: true, checkedDifference: '' });
+  const job = workPack((await s.api.snapshot()).data.cards.find(c => c.id.startsWith('day-send-')), TODAY).jobs[0], copied = [];
+  await runWork(job.acts.find(a => a.kind === 'copy').run.work, { send: (cmd, value) => s.studio(cmd, value), copy: async x => { copied.push(x); return true; }, text: SAID });
+  assert.deepEqual([job.who, /기모 후드 30\S+/.exec(copied[0])?.[0]], ['기모 후드 30벌', '기모 후드 30벌']);
+});

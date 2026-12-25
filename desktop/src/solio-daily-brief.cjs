@@ -32,10 +32,12 @@ function purse({ledger,finance}){
 const FIELDS=['id','version','item','count','kinds','date','time','amount','paid','due','payments','claim','step','money','can','done','left','parts','delivered','confirmed','sentAt','mail','draft'];
 // 카드에 따라 더 싣는 것은 남은 돈을 여쭐 글(note)과, 견적 글에 드는 조건(terms, rush, rate, lines, tier)뿐이다
 const LINE=['item','price','count','fee'],only=(o,keys)=>Object.fromEntries(keys.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
-const jobOf=(o,more)=>o.can?{...only(o,FIELDS),...more}:{id:o.id,item:o.item,date:o.date,time:o.time,amount:o.amount,step:o.step,can:[],out:true};
+const jobOf=(o,more,per)=>o.can?{...only(o,FIELDS),...per(o),...more}:{id:o.id,item:o.item,date:o.date,time:o.time,amount:o.amount,step:o.step,can:[],out:true};
 const table=(rows,what)=>[...rows.slice(0,LIST_MAX).map(o=>o.item+'  '+what(o)),
   ...(rows.length>LIST_MAX?['그 밖에  '+(rows.length-LIST_MAX)+'건']:[])];
-function brief({ledger,finance,routine,growth,orders:quotes=[]}){
+// unit은 그 상품을 세는 말이다(solio-studio-orders.cjs의 counter). 「1벌 35,000원」으로 적은 상품은 오늘 카드와 거기서 복사하는 견적 글에서도 「30벌」이다
+function brief({ledger,finance,routine,growth,orders:quotes=[],unit=()=>'개'}){
+  const per=o=>{const word=unit(o.item);return word==='개'?{}:{unit:word};};
   const today=ledger.today,stamp=today.replaceAll('-',''),cards=[];
   const own=step=>ledger.rows.filter(o=>o.step===step);
   const add=(name,kind,title,line,rows,label,open,on=stamp,more={})=>cards.push({id:'day-'+name+'-'+on,kind,title,
@@ -45,7 +47,7 @@ function brief({ledger,finance,routine,growth,orders:quotes=[]}){
     if(!rows.length)return;
     rows.sort(byTime);
     add(name,kind,rows.length===1?one(rows[0]):many(rows.length),line(rows),table(rows,what),'주문 보기',{tab:'orders',id:rows[0].id},stamp,
-      {ids:rows.map(o=>o.id),...(more?{jobs:rows.map(o=>jobOf(o,more(o)))}:{})});
+      {ids:rows.map(o=>o.id),...(more?{jobs:rows.map(o=>jobOf(o,more(o),per))}:{})});
   };
   const when=o=>o.date+' '+o.time;
   orders('hand','delivery',[...own('late'),...own('today'),...ledger.external.filter(o=>o.source==='가져온 예약'&&o.step==='today')],
@@ -74,7 +76,7 @@ function brief({ledger,finance,routine,growth,orders:quotes=[]}){
   orders('send','lead',own('unsent'),o=>o.item+' 견적 보내기',n=>'아직 안 보낸 견적 '+n+'건 보내기',
     ()=>'만들어 두고 아직 손님께 보내지 않은 견적입니다.',when,o=>{
       const q=quotes.find(x=>x.id===o.id)||{};
-      return {terms:q.terms||'',rush:!!q.rush,rate:q.rate||0,...(q.lines?.length?{lines:q.lines.map(l=>only(l,LINE))}:{}),...(q.tier?{tier:only(q.tier,['min','sale'])}:{})};
+      return {terms:q.terms||'',rush:!!q.rush,rate:q.rate||0,...(q.lines?.length?{lines:q.lines.map(l=>({...only(l,LINE),...per(l)}))}:{}),...(q.tier?{tier:only(q.tier,['min','sale'])}:{})};
     });
   const risks=growth.stock?.risks||[];
   if(risks.length)add('materials','work','납기 전에 모자라는 재료 확인하기',
