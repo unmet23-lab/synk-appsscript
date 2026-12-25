@@ -106,7 +106,15 @@ for (const { id, song, own, decks } of songs) {
   });
 
   test(`${id}: 다시 만난 줄의 뜻은 고른 뒤에 드러나고, 읽을 틈이 남는다`, () => {
-    const at = paging(song); for (const way of ways) { const { notes } = chart(song, way); at.again.forEach((yes, li) => { if (!yes) return; const tell = tellAt(notes, at, li), turn = at.turnAt[li + 1] ?? song.end, first = at.lineAt[li].first; assert.ok(turn - tell >= Math.min(.999, turn - first - .001), `${song.lines[li].ko}: ${(turn - tell).toFixed(2)}초`); assert.ok(tell >= first); }); }
+    for (const way of ways) { const { notes } = chart(song, way), at = paging(song, notes); at.again.forEach((yes, li) => { if (!yes) return; const tell = tellAt(notes, at, li), turn = at.turnAt[li + 1] ?? song.end, first = at.lineAt[li].first; assert.ok(turn - tell >= Math.min(.999, turn - first - .001), `${song.lines[li].ko}: ${(turn - tell).toFixed(2)}초`); assert.ok(tell >= first); }); }
+  });
+
+  test(`${id}: 긴 젤리를 누르고 있는 동안에는 종이가 넘어가지 않고, 다음 줄의 첫 글자보다 먼저 넘어간다`, () => {
+    for (const way of ways) { const { notes } = chart(song, way), { lineAt, turnAt } = paging(song, notes); for (const n of notes) if (n.kind === 'hold' && lineAt[n.line + 1]) assert.ok(turnAt[n.line + 1] >= Math.min(n.end, lineAt[n.line + 1].from - .27), `${JSON.stringify(way)} ${n.text}: ${n.end.toFixed(2)}까지 누르는데 ${turnAt[n.line + 1].toFixed(2)}에 넘어간다`); for (let i = 1; i < turnAt.length; i += 1) assert.ok(turnAt[i] > lineAt[i - 1].last && turnAt[i] < lineAt[i].first, `${song.lines[i].ko}의 종이`); }
+  });
+
+  test(`${id}: 후렴의 센박은 넓은 젤리라 어느 손으로나 칠 수 있고, 긴 젤리나 고르는 자리와 겹치지 않는다`, () => {
+    for (const way of ways) { const { notes } = chart(song, way), big = notes.filter((n) => n.big), name = JSON.stringify(way); assert.ok(big.length >= 4, `${name} ${big.length}`); for (const n of big) { assert.equal(n.span, 2); assert.equal((song.sections.find((s) => s.id === song.lines[n.line].sec).light ?? 0) >= 1, true); for (const m of notes) if (m !== n && Math.abs(m.t - n.t) < 6) assert.ok(!(m.kind === 'hold' && m.t < n.t && m.end > n.t - .05) && Math.abs(m.t - n.t) > .05, `${name} ${n.text}와 ${m.text}`); } }
   });
 
   test(`${id}: 긴 음은 누른 만큼만 차오르고, 일찍 떼어도 부른 글자로 센다`, () => {

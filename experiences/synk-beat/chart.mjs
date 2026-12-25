@@ -98,8 +98,8 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   /** 갈리는 짝은 다른 손에 둔다. 바로 앞뒤 젤리와 같은 줄에 겹치지 않는 쪽을 고른다 */
   const away = (p, prev, next) => { if (lanes === 2) return 1 - p.lane; const mid = (lanes - 1) / 2, left = p.lane < mid || (p.lane === mid && rand() < .5), side = Array.from({ length: lanes }, (_, l) => l).filter((l) => (left ? l > mid : l < mid)), near = (l) => [prev, next].filter((q) => q && q.lane === l && Math.abs(q.t - p.t) < .32).length, want = lanes - 1 - p.lane; return side.sort((a, b) => near(a) - near(b) || Math.abs(a - want) - Math.abs(b - want))[0]; };
 
-  // 후렴에서는 마디의 첫 박에 떨어지는 글자가 두 줄 너비의 큰 젤리다. 크기로 강약을 읽고, 그 손의 아무 줄이나 치면 된다
-  const heads = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % 4 === 0), loud = (p) => song.sections.find((s) => s.id === song.lines[p.line].sec).light >= 1 && heads.some((b) => Math.abs(b - p.t) < .075), pair = (l) => (lanes === 7 ? (l === 3 ? null : l < 3 ? 1 : 4) : l < 2 ? 0 : 2);
+  // 후렴에서는 마디의 첫 박에 떨어지는 글자가 두 줄 너비의 큰 젤리다. 크기로 강약을 읽고, 그 손의 아무 줄이나 치면 된다. 두 줄로 칠 때는 첫 박과 셋째 박이 온 너비다(쿵 짝 쿵 짝). 좌우로만 번갈아 치면 후렴이 와도 손이 하는 일이 같다
+  const heads = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % (lanes === 2 ? 2 : 4) === 0), loud = (p) => song.sections.find((s) => s.id === song.lines[p.line].sec).light >= 1 && heads.some((b) => Math.abs(b - p.t) < .075), pair = (l) => (lanes === 2 ? 0 : lanes === 7 ? (l === 3 ? null : l < 3 ? 1 : 4) : l < 2 ? 0 : 2);
 
   // ── 노트로 적는다 ──
   const notes = [], groups = [], tiles = [], textOf = (at) => at.map((i) => syl[i].ko).join(''), spaced = (at) => at.map((k, j) => (j && syl[k].w !== syl[at[j - 1]].w ? ' ' : '') + syl[k].ko).join('');
@@ -108,7 +108,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
     if (partOf[line] === 'talk') { const span = Math.floor(lanes / 2); list.forEach((p, i) => { notes.push({ t: p.t, end: p.t, lane: i % 2 ? lanes - span : 0, span, text: textOf(p.at), label: spaced(p.at), at: p.at, line, kind: 'tap', part: 'talk', shown: p.t - ahead, how: null, word: null }); }); continue; }
     list.forEach((p, i) => {
       const next = list[i + 1], end = sung(p, next), base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), ...(syl[p.at[0]].w !== syl[p.at.at(-1)].w ? { label: spaced(p.at) } : {}), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
-      if (!p.ask) { p.note = { ...base, kind: p.kind, ...(p.kind === 'gate' ? { lane: 0, span: lanes } : p.kind === 'hold' ? { end, tail: Math.min(syl[p.at.at(-1)].t, end - .1) } : lanes > 2 && p.kind === 'tap' && !p.link && !(next?.link) && loud(p) && pair(p.lane) !== null ? { lane: pair(p.lane), span: 2, big: true } : {}) }; notes.push(p.note); return; }
+      if (!p.ask) { p.note = { ...base, kind: p.kind, ...(p.kind === 'gate' ? { lane: 0, span: lanes } : p.kind === 'hold' ? { end, tail: Math.min(syl[p.at.at(-1)].t, end - .1) } : p.kind === 'tap' && !p.link && !(next?.link) && loud(p) && pair(p.lane) !== null ? { lane: pair(p.lane), span: 2, big: true } : {}) }; notes.push(p.note); return; }
       const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, other = away(p, list[i - 1], next), swap = rand() < .5;
       const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: swap ? other : p.lane }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: swap ? p.lane : other };
       groups.push({ notes: [right, wrong] }); notes.push(right, wrong);
@@ -142,7 +142,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   for (const p of pads) if (p.link && p.note && p.link.pad.note) { p.note.from = p.link.pad.note.k; p.note.jamo = p.link.jamo; p.note.said = p.link.said + p.note.text.slice(1); p.link.pad.note.next = p.note.k; }
   // 문을 여는 첫 글자 앞이 비면, 그 앞 마디부터 온 길을 「꾹」 누르고 있다가 첫 글자에 터뜨린다
   const free = (until) => { for (const h of notes) if (h.kind === 'hold' && h.t < until && h.end > until - .18) { h.end = until - .18; if (h.end - h.t < beat) { h.kind = 'tap'; h.end = h.t; } } };      // 문을 누르거나 떼창 젤리가 떠오르기 전에 손이 비어야 한다
-  for (const s of tiles) free(s.from);
+  for (const s of tiles) free(s.from); for (const n of notes) if (n.big) free(n.t + .06);      // 넓은 젤리가 누르고 있는 긴 젤리 위로 겹쳐 오지 않게 한다
   for (const n of notes) if (n.kind === 'gate') { const s = syl[n.at[0] - 1], done = s ? s.t + Math.min(s.dur, .3) + .1 : 0, b = song.beats.map((t, i) => [t, i]).filter(([t]) => t > done && t < n.t - .95 && t > n.t - 2.5), bar = b.find(([, i]) => (i - song.lead) % 4 === 0) ?? b[0]; if (bar) { n.charge = bar[0]; free(n.charge); } }
   const packed = groups.map((g) => ({ notes: g.notes.map((n) => n.k) }));
   const bars = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % 4 === 0);
@@ -155,10 +155,10 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   };
 }
 
-/** 종이가 넘어가는 셈. lineAt: 줄마다 처음과 끝, turnAt: 그 줄의 종이로 넘어가는 때, again: 노래에서 이미 부른 줄인지 */
-export function paging(song) {
+/** 종이가 넘어가는 셈. lineAt: 줄마다 처음과 끝, turnAt: 그 줄의 종이로 넘어가는 때(긴 젤리를 누르고 있으면 뗄 때까지 기다린다. 다음 줄이 곧 오면 그 앞에서 넘어간다), again: 노래에서 이미 부른 줄인지 */
+export function paging(song, notes = []) {
   const lineAt = song.lines.map((l, li) => { const ids = song.notes.flatMap((n, i) => (n[4] === li ? [i] : [])), own = ids.map((i) => song.notes[i]); return { from: l.talk?.at ?? own[0][1], to: own.at(-1)[1] + own.at(-1)[2], last: own.at(-1)[1], first: own[0][1], ids }; });
-  const turnAt = lineAt.map((l, i) => (i ? Math.min(lineAt[i - 1].last + .42, Math.max(lineAt[i - 1].last + .17, l.from - .26)) : -9)), again = song.lines.map((l, li) => !l.talk && song.lines.slice(0, li).some((x) => x.ko === l.ko && !x.talk));
+  const turnAt = lineAt.map((l, i) => { const p = lineAt[i - 1], held = notes.filter((n) => n.kind === 'hold' && n.line === i - 1).map((n) => n.end + .06); return p ? Math.min(Math.max(p.last + .42, ...held), Math.max(p.last + .17, l.from - .26)) : -9; }), again = song.lines.map((l, li) => !l.talk && song.lines.slice(0, li).some((x) => x.ko === l.ko && !x.talk));
   return { lineAt, turnAt, again };
 }
 /** 다시 만난 줄의 뜻이 드러나는 때. 고를 글자를 고르고 줄의 반이 지난 뒤지만, 종이가 넘어가기 1초 전보다 늦지 않는다 */

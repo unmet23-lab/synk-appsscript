@@ -84,7 +84,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
   /** 종이가 노랑으로 차오른 높이(0에서 1) */
   const dye = (slot, v) => { if (slot >= 0) tones[slot] = clamp(v); };
   /** 종이 위 글자의 화면 자리(css px)와 크기 */
-  function spot(slot, i) { const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return null; const g = s.set[k], [W, H] = sheetSize, C = frame.c, u = (g.x + g.w / 2) / W, v = 1 - (g.y + g.h / 2) / H, V = hv(), p = project(C, (u - .5) * C.paper[0], C.far, .52 + v * V); return { x: frame.cx + p[0] * frame.s, y: frame.cy + p[1] * frame.s, size: g.size / W * C.paper[0] * p[2] * frame.s }; }
+  function spot(slot, i) { const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return null; const g = s.set[k], [W, H] = sheetSize, C = frame.c, u = (g.x + g.w / 2) / W, v = 1 - (g.y + g.h / 2) / H + (slot === roll.a ? roll.up : 0) /* 당겨 올라가는 종이로 가던 글자는 그 종이를 따라간다 */, V = hv(), p = project(C, (u - .5) * C.paper[0], C.far, .52 + v * V); return { x: frame.cx + p[0] * frame.s, y: frame.cy + p[1] * frame.s, size: g.size / W * C.paper[0] * p[2] * frame.s }; }
   /** 글자가 종이의 어디에 앉았는지. u, v는 종이에서 0에서 1, half는 반 너비(단위) */
   const seat = (slot, i) => { const s = slots[slot], k = s?.marks.get(i); if (k === undefined) return null; const g = s.set[k], [W, H] = sheetSize; return { u: (g.x + g.w / 2) / W, v: 1 - (g.y + g.h / 2) / H, half: g.w / 2 / W * frame.c.paper[0] }; };
   /** 틀리게 고른 글자로 바꿔 찍는다. 종이의 그 칸만 다시 그린다 */
@@ -115,7 +115,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
   // ── 화면 크기 ──
   let quality = 1;
   async function resize(w, h, ratio = globalThis.devicePixelRatio || 1) {
-    frame = fit(w, h); plain = frame.s; dpr = Math.min(ratio, 2.5) * quality; const cap = Math.sqrt(3.4e6 / (w * h)); dpr = Math.min(dpr, Math.max(1, cap)); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); size = [w, h]; const name = frame.tall ? 'tall' : 'wide'; paperSize(name); view = await loadView(name); return frame;
+    frame = fit(w, h); plain = frame.s; dpr = Math.min(ratio, 2.25) * quality; const cap = Math.sqrt(3.4e6 / (w * h)); dpr = Math.min(dpr, Math.max(1, cap)); canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); size = [w, h]; const name = frame.tall ? 'tall' : 'wide'; paperSize(name); view = await loadView(name); return frame;
   }
   const S = {}; // 이번 장에 그릴 것
   const uni = (k, n, ...v) => { const l = at[k][n]; if (l) gl[`uniform${v.length}f`](l, ...v); }, bind = (k, n, i, target, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(target, t); const l = at[k][n]; if (l) gl.uniform1i(l, i); };
@@ -145,6 +145,8 @@ export async function createStage(canvas, { art, info, calm = false }) {
   const screen = (x, y, z = 0) => { const p = project(frame.c, x, y, z); return [frame.cx + p[0] * frame.s, frame.cy + p[1] * frame.s, p[2] * frame.s]; };
   return {
     gl, resize, write, wipe, foot, setPage, roll, spot, seat, above, mark, pour, tell, dye, swap, paint, screen, labels, get frame() { return frame; }, get far() { return frame.c.far; }, slotOf: (key) => slots.findIndex((s) => s?.key === key), set meanFont(v) { meanFont = v; }, /** 화면을 조금 당긴다(0이면 제자리) */ set push(v) { frame.s = plain * (1 + v); }, set quality(v) { quality = v; }, get quality() { return quality; }, reset() { slots.fill(null); tones.fill(0); roll.a = 0; roll.b = 1; roll.up = 0; },
+    /** 한 장을 그리는 데 걸리는 시간(밀리초). 한 점을 읽어 다 그려질 때까지 기다린다 */
+    cost() { if (!view || gl.isContextLost()) return 0; const a = performance.now(); paint(S); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now() - a; },
     close() { gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }
