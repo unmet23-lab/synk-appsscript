@@ -217,13 +217,13 @@ function pair() {
     const body = JSON.parse(options.body), accountId = options.headers.Authorization.slice(7)[0];
     sent.push(accountId + body.action);
     if (broken) { broken -= 1; throw new TypeError('끊김'); }
-    if (body.action === hold) await new Promise((go) => { held.push(go); });
+    if (body.action === hold) await new Promise((go, cut) => { held.push({ go, cut: () => cut(new TypeError('끊김')) }); });
     return reply(200, { accountId, open: { fix: true, talk: true }, left: { fix: 9, talk: 9 }, content_hash: 'T', enabled: true, bankHash: 'E', status: 'ok', covers: [], fixes: [], ask_id: `q${body.turn + 1}`, say: '네.', say_easy: '네.' });
   };
   const t = createTeacher({ post: createLink({ tab: () => tab, fetcher, base: () => PAGE, go() {} }).post, hash: { teacher: 'T', essay: 'E' }, scenes: [{ id: 's', asks }] });
-  return { t, sent, login: (who) => tab.setItem(LEVEL_SESSION, JSON.stringify(live({ access_token: `${who}${n += 1}` }))), logout: () => tab.removeItem(LEVEL_SESSION), fresh: () => t.open({ fresh: true }), cut: () => { broken += 1; },
-    /** 하나를 보내고 붙잡아 둔다 → 놓아 주고 답을 받는 함수 */
-    async slow(action, send) { hold = action; const answer = send(); while (!held.length) await new Promise(setImmediate); hold = null; return () => { held.shift()(); return answer; }; } };
+  return { t, sent, held, login: (who) => tab.setItem(LEVEL_SESSION, JSON.stringify(live({ access_token: `${who}${n += 1}` }))), logout: () => tab.removeItem(LEVEL_SESSION), fresh: () => t.open({ fresh: true }), cut: () => { broken += 1; },
+    /** 하나를 보내고 붙잡아 둔다 → 놓아 주고 답을 받는 함수. 「열려 있는지」는 두 곳에 묻으므로 n이 2다 */
+    async slow(action, send, n = 1) { hold = action; const answer = send(); while (held.length < n) await new Promise(setImmediate); hold = null; return () => { held.splice(0).forEach((h) => h.go()); return answer; }; } };
 }
 test('account()는 지금 로그인한 계정이다. 앞 로그인의 일은 지우지 못하고, 이 로그인이 끝나면 null이다', async () => {
   const fix = (w) => w.slow('fix', () => w.t.fixer('u13-3')(['글']));
@@ -241,6 +241,9 @@ test('account()는 지금 로그인한 계정이다. 앞 로그인의 일은 지
     ['다른 사람이 로그인한 뒤 새로 물었는데 연결이 끊겼다', null, async (w) => { w.login('A'); await w.fresh(); w.login('B'); w.cut(); w.cut(); await w.fresh(); }],
     ['계정을 안 뒤 로그인이 없어졌다', null, async (w) => { w.login('A'); await w.fresh(); w.logout(); }],
     ['묻지 않은 채 다른 사람이 로그인했으면 누구인지 모른다', null, async (w) => { w.login('A'); await w.fresh(); const late = await fix(w); w.login('B'); await late(); }],
+    ['A 때 물은 「열려 있는지」의 늦은 답은 글의 답으로 안 B를 지우지 않는다', 'B', async (w) => { w.login('A'); const late = await w.slow('status', w.fresh, 2); w.login('B'); await w.t.fixer('u13-3')(['글']); assert.deepEqual(await late(), { fix: false, talk: false, essay: false }); }],
+    ['A 때 물은 둘 가운데 하나는 일찍 오고 하나는 B를 안 뒤에 끊겼다', 'B', async (w) => { w.login('A'); const late = await w.slow('status', w.fresh, 2); w.held.shift().go(); await new Promise(setImmediate); w.login('B'); await w.t.fixer('u13-3')(['글']); w.held.shift().cut(); assert.deepEqual(await late(), { fix: false, talk: false, essay: false }); }],
+    ['같은 사람이 다시 로그인한 뒤 앞 로그인 때 물은 답이 온다', 'A', async (w) => { w.login('A'); await w.fresh(); const late = await w.slow('status', w.fresh, 2); w.logout(); w.login('A'); await w.t.fixer('u13-3')(['글']); await late(); }],
   ]) { const w = pair(); await run(w); assert.equal(w.t.account(), want, name); }
 });
 test('이야기: 계정이 바뀐 것을 알았으면 언제 알았든 그 자리에서 끝낸다', async () => {
@@ -261,6 +264,9 @@ test('이야기: 계정이 바뀐 것을 알았으면 언제 알았든 그 자�
     const x = pair(); x.login('A'); await x.fresh(); const talk = x.t.talk('s'); await talk.answer('하나'); x.login('B');
     assert.deepEqual([await learn(x.t), await talk.answer('둘'), x.sent.filter((s) => s === 'Btalk').length], [closed, closed, 0]);
   }
+  // 앞 로그인 때 물은 「열려 있는지」의 답이 늦게 와도, 새 사람이 하던 이야기는 선생님과 이어진다
+  const y = pair(); y.login('A'); const asked = await y.slow('status', y.fresh, 2); y.login('B'); const theirs = y.t.talk('s'); await theirs.answer('하나'); await asked();
+  assert.deepEqual([(await theirs.answer('둘')).by, y.sent.filter((s) => s === 'Btalk').length], ['teacher', 2]);
   // 로그인이 끝나 원고로 잇던 이야기도, 다른 사람인 것을 알면 끝낸다. 같은 사람이면 원고로 마저 잇는다
   for (const [who, want] of [['B', closed], ['A', { way: 'ok', by: 'own', ask: { id: 'q3', say: '네?', easy: '네?' } }]]) {
     const u = pair(); u.login('A'); await u.fresh(); const talk = u.t.talk('s'); u.logout();

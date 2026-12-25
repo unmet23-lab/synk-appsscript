@@ -60,12 +60,12 @@ export function createTeacher({ post = null, hash, scenes = [], lang = () => 'ko
   /** 지금 무엇이 열려 있는지. 모르면 닫힌 것이다. 답은 { fix, talk, essay }이고 새로 물으려면 fresh를 준다 */
   function open({ fresh = false } = {}) {
     if (fresh || !state) {
-      const turn = ++asks;
+      const turn = ++asks, began = post?.seat?.();
       state = Promise.all([call('world-teacher', { action: 'status' }), call('world-writing', { action: 'status', bank_hash: hash.essay })]).then(([t, w]) => {
-        // 로그인이 끝났거나 두 답의 계정이 다르면 묻는 사이에 바뀐 것이라 열지 않는다
-        const ids = [t.accountId, w.accountId].filter(Boolean), one = ids.every((id) => id === ids[0]) && t.status !== 'login' && w.status !== 'login';
-        // 늦게 온 앞 물음은 새 계정을 되돌리지 않는다. 둘 다 못 물었으면 알던 계정 그대로다
-        if (turn === asks && (!one || ids.length)) settle(one ? ids[0] : null, Math.max(t.now ?? 0, w.now ?? 0));
+        // 묻는 사이에 로그인이 끝났거나 바뀌었으면 열지 않는다. 두 답의 계정이 다른 것도 바뀐 것이다
+        const kept = post?.seat?.() === began, ids = [t.accountId, w.accountId].filter(Boolean), one = kept && ids.every((id) => id === ids[0]) && t.status !== 'login' && w.status !== 'login';
+        // 늦게 온 앞 물음과 앞 로그인 때의 물음은 새 계정을 지우거나 되돌리지 않는다. 둘 다 못 물었으면 알던 계정 그대로다
+        if (turn === asks && kept && (!one || ids.length)) settle(one ? ids[0] : null, Math.max(t.now ?? 0, w.now ?? 0));
         const same = one && t.content_hash === hash.teacher, has = (kind, need) => same && t.open?.[kind] === true && t.left?.[kind] >= need;
         const now = { fix: has('fix', 1), talk: has('talk', TURNS), essay: one && w.enabled === true && w.bankHash === hash.essay };
         if (turn === asks && !Object.values(now).some(Boolean)) state = null;   // 닫혔거나 못 물었으면 다음에 다시 묻는다
