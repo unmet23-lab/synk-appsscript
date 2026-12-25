@@ -305,6 +305,39 @@ test('a refused retry stops before overwriting a target that another process wro
   mocked.mock.restore();
   assert.equal(calls, 1); assert.equal(asked, 1); assert.equal(fs.readFileSync(file, 'utf8'), 'editor'); assert.equal(fs.readFileSync(temp, 'utf8'), 'new', 'the caller decides what to do with the staged bytes');
 });
+test('GitHub에 한 번 못 닿은 부름은 조금 뒤 다시 하고, 계속 못 닿거나 시간을 다 썼거나 이 PC 안의 일이면 그대로 실패한다 (2026-12-25)', t => {
+  const f = fixture(t), child = require('node:child_process'), file = require.resolve('../tools/GitHub백업.cjs');
+  const sha = f.commit('source.js', 'module.exports = 7;\n'), real = child.execFileSync;
+  let waits = [], tried = {}, broken = () => null;
+  t.mock.method(Atomics, 'wait', (_cell, _index, _value, ms) => { waits.push(ms); return 'timed-out'; });
+  t.mock.method(child, 'execFileSync', (name, args, options) => {
+    const kind = name === 'gh' ? 'gh' : ['ls-remote', 'push', 'for-each-ref'].find(word => args.includes(word)) || 'other';
+    tried[kind] = (tried[kind] || 0) + 1;
+    const answer = name === 'gh' ? Buffer.from(JSON.stringify(f.info))
+      : args.includes('get-url') ? Buffer.from('https://github.com/unmet23-lab/fixture.git\n') : real(name, args, options);
+    const error = broken(kind, tried[kind]);             // 일은 됐는데 답만 못 받은 경우까지 함께 본다
+    if (error) throw error;
+    return answer;
+  });
+  delete require.cache[file]; t.after(() => { delete require.cache[file]; });
+  const fresh = require(file);
+  const once = (kinds, code) => { waits = []; tried = {}; broken = kinds; try { return fresh.inspectRepository(f.repo, { apply: true }).status; }
+    catch (error) { return error.message; } };
+  const lost = Object.assign(new Error('TLS handshake timeout'), { status: 1 }), late = Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' });
+
+  // 저장소 물음, 원격 목록, 올리기와 그 확인이 저마다 처음 한 번 못 닿는다.
+  assert.equal(once((kind, n) => ['gh', 'push'].includes(kind) && n === 1 || kind === 'ls-remote' && [1, 3].includes(n) ? lost : null), 'success');
+  assert.deepEqual([tried.gh, tried.push, tried['ls-remote'], waits], [2, 2, 4, [5000, 5000, 5000, 5000]]);
+  assert.match(f.g(['ls-remote', '--refs', 'origin', PREFIX + sha]).toString(), new RegExp('^' + sha));
+  // 계속 못 닿으면 세 번째에서 멈춘다.
+  assert.equal(once(kind => kind === 'gh' ? lost : null), 'GITHUB_API_FAILED');
+  assert.deepEqual([tried.gh, waits], [3, [5000, 20000]]);
+  // 시간을 다 쓴 부름과 이 PC 안의 git은 다시 하지 않는다.
+  assert.equal(once(kind => kind === 'ls-remote' ? late : null), 'GIT_COMMAND_FAILED');
+  assert.deepEqual([tried['ls-remote'], waits], [1, []]);
+  assert.equal(once(kind => kind === 'for-each-ref' ? lost : null), 'GIT_COMMAND_FAILED');
+  assert.deepEqual([tried['for-each-ref'], waits], [1, []]);
+});
 test('oneDriveBackupEnabled reflects whether onedrive is present in backup-health-config.json (12-02)', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'github-backup-cfg-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
