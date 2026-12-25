@@ -6556,13 +6556,14 @@ test('12-25 계정 낱말: 핸들이 없는 페이스북 페이지는 채널 주
   };
   let idx;
   // 운영 계정 목록의 꼴: 핸들 없이 publicUrl에 번호, 이름과 번호 주소를 함께 가짐, handle 칸에 번호 주소.
-  for (const 칸 of [{ handle: null, publicUrl: 주소 }, { handle: 'facebook.com/synkworld', publicUrl: 주소 }, { handle: 주소 }]) {
+  for (const 칸 of [{ handle: null, publicUrl: 주소 }, { handle: 'facebook.com/synkworld', publicUrl: 주소 }, { handle: 주소 }, { handle: '61500000000123' }, { handle: null, apiPageId: '61500000000123' }]) {
     계정들.accounts['lab-facebook'] = { platform: 'facebook', ...칸 };
     fs.writeFileSync(목록, JSON.stringify(계정들));
     idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
     assert.equal(idx.accountWordsError, null);
-    for (const url of [주소, 'https://www.facebook.com/61500000000123/', 'https://www.facebook.com/people/SYNK-LAB/61500000000123/?locale=mn_MN']) assert.deepEqual(찾기(url), ['ТЕСТ'], `${JSON.stringify(칸)} ${url}`);
+    for (const url of [주소, 'https://www.facebook.com/61500000000123/', 'https://www.facebook.com/people/SYNK-LAB/61500000000123/?locale=mn_MN', 주소.replace('www', 'mobile')]) assert.deepEqual(찾기(url), ['ТЕСТ'], `${JSON.stringify(칸)} ${url}`);
     assert.deepEqual(찾기(주소.replace('123', '124')), []);
+    assert.deepEqual([...검증.accountWordsFor(idx, { platform: 'facebook', handle: '@61500000000123' })], ['ТЕСТ']);
   }
 });
 
