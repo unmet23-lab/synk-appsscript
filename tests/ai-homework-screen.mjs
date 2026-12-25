@@ -213,7 +213,8 @@ async function walk(browser, name, width, height) {
     assert.equal(g.searchParams.get('ctz'), 'Asia/Seoul');
     assert.ok(g.searchParams.get('details').includes(`${START}?s=2026-12-17`));
     await page.locator('.confirm').waitFor();
-    assert.match(await page.locator('.confirm').innerText(), /오늘 오전 9:00/);
+    // Google 단추는 저장 전 창을 열 뿐이다. 넣었다고 하지 않고 울리는 시각도 약속하지 않는다
+    assert.equal(await page.locator('.confirm').innerText(), COPY.start.google_opened);
     assert.equal(new URL(page.url()).search, '?s=2026-12-17');
     await shot(page, log, '0-start-added');
 
@@ -223,7 +224,7 @@ async function walk(browser, name, width, height) {
     assert.equal(await page.locator('#f-task').inputValue(), '가게 홍보 글');
     await page.locator('#f-task').fill('');
     await page.getByRole('button', { name: COPY.common.done }).click();
-    assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.done_after);
+    assert.equal(await page.locator('.done-row .status').innerText(), `${COPY.common.time_missing} ${COPY.common.done_after}`, '빈칸이면 적어 두었다고 하지 않는다');
     await page.locator('#f-task').fill('가게 홍보 글');
     await page.locator('#f-per').fill('3');
     await page.locator('#f-min').fill('abc');
@@ -296,9 +297,10 @@ async function walk(browser, name, width, height) {
       await shot(page, log, String(n));
     }
 
-    // 7일: 예약 길 질문, 썼어요, 계산 구간(30분 이상), 기록 카드, 솔리오 한 걸음
+    // 7일: 빵집 예시가 마지막 날에도 있다. 예약 길 질문, 썼어요, 계산 구간(30분 이상), 기록 카드, 솔리오 한 걸음
     await gotoDay(page, '2026-12-23T09:05:00');
     assert.equal(await h1(page), COPY.day7.title);
+    assert.ok((await page.locator('.dk .row-head').first().innerText()).includes(COPY.example_shop));
     // F3: 지난 숙제의 일곱 날이 어느 폭에서나 한 줄에 선다(마지막 날 하나만 떨어지지 않는다)
     const tops = await page.locator('.past a').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     assert.equal(tops.length, 7);
@@ -354,7 +356,7 @@ async function blockedStorage(browser) {
     await page.getByText(COPY.common.storage_note).waitFor();
     await page.getByRole('button', { name: COPY.common.done }).click();
     // 달력 없이 시작했으니 알림 대신 이 주소를 다시 열라고 한다
-    assert.equal(await page.locator('.done-row .status').innerText(), COPY.common.done_after_nocal);
+    assert.equal(await page.locator('.done-row .status').innerText(), `${COPY.common.time_missing} ${COPY.common.done_after_nocal}`);
     await shot(page, log, '1');
 
     await gotoDay(page, '2026-12-17T10:00:00', '?s=2026-12-11');
@@ -398,7 +400,7 @@ async function inApp(browser) {
     });
     await page.getByRole('button', { name: COPY.start.copy_link }).click();
     await page.getByText(COPY.common.copy_fail).waitFor();
-    assert.equal(await page.locator('.url-box').innerText(), page.url());
+    assert.equal(await page.locator('.url-box').innerText(), `${START}?cal=1`);
     assert.equal(await page.locator('.cal .status.warn').evaluate((el) => getComputedStyle(el).color), 'rgb(255, 138, 138)');
     await shot(page, log, '0-start-copy-fail');
   } finally { await 닫기(context); }
@@ -439,7 +441,7 @@ async function inApp(browser) {
     assert.deepEqual([kept.s, kept.time, kept.done, kept.d1, kept.path], ['2026-12-30', null, [], {}, null]);
     await shot(third.page, third.log, '0-again');
     await third.page.getByRole('button', { name: COPY.common.done }).click();
-    assert.equal(await third.page.locator('.done-row .status').innerText(), `${COPY.common.saved_line} ${COPY.common.done_after_nocal}`);
+    assert.equal(await third.page.locator('.done-row .status').innerText(), `${COPY.common.saved_line} ${COPY.common.time_missing} ${COPY.common.done_after_nocal}`);
     // F3: 1일째 바닥에서 다시 연 시작 쪽은 그사이 날이 바뀌어도 하던 과정의 시작일로 달력을 넣고 기록을 지킨다
     await third.page.getByRole('link', { name: COPY.start.calendar_head }).click();
     await third.page.clock.setFixedTime(KST('2026-12-31T00:10:00'));
@@ -568,15 +570,231 @@ async function inApp(browser) {
   } finally { await 닫기(eighth.context); }
 }
 
+const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('synk-ai-homework-v1')));
+const done = (page) => page.getByRole('button', { name: COPY.common.done }).click();
+const values = (page) => page.locator('.fields input').evaluateAll((list) => list.map((i) => i.value));
+// 다른 날로 넘어간 탭으로 돌아온다
+const comeBack = async (page, date) => {
+  await page.clock.setFixedTime(KST(date));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+};
+
+// 달력 알림은 날마다 새 탭을 연다. 옛 탭에서 이어 눌러도 다른 탭에서 적은 것이 남는다
+async function twoTabs(browser) {
+  const { context, page: old, log } = await open(browser, 'two-tabs-390', { width: 390, height: 844 });
+  try {
+    await gotoDay(old, '2026-12-17T23:50:00');
+    await old.locator('#f-per').fill('3');
+    // 1일에 적다 만 칸은 2일에 자리가 없으니, 자정을 넘겨 돌아오면 1일을 지난 숙제로 열어 둔다
+    await comeBack(old, '2026-12-18T00:05:00');
+    assert.deepEqual([await h1(old), await old.locator('#f-per').inputValue()], [COPY.days[0].title, '3']);
+    await old.locator('#f-min').fill('30');
+    await done(old);
+    await old.getByRole('link', { name: COPY.common.today_link }).click();
+    assert.equal(await h1(old), COPY.days[1].title);
+    const fresh = await context.newPage();
+    await gotoDay(fresh, '2026-12-20T09:05:00');
+    await fresh.locator('#f-run').fill('2');
+    await fresh.locator('#f-fix').fill('5');
+    await done(fresh);
+    await comeBack(old, '2026-12-22T09:05:00');
+    assert.equal(await h1(old), COPY.days[5].title);
+    assert.deepEqual(await runRows(old), [row(1, '2분', '5분')], '돌아온 탭에 다른 탭에서 적은 줄이 보인다');
+    await old.getByRole('button', { name: COPY.days[5].choose_scheduled }).click();
+    const s = await stored(old);
+    assert.deepEqual([s.path, s.d1, s.runs, s.done], ['scheduled', { perWeek: 3, minutes: 30 }, [{ run: 2, fix: 5 }], [1, 4]]);
+
+    // 지난 1일을 따로 열어 두고 오늘 한 칸을 더 적은 뒤, 1일의 횟수만 바꿔 저장한다
+    const past = await context.newPage();
+    await gotoDay(past, '2026-12-22T09:05:00', '?s=2026-12-17&d=1');
+    await past.locator('#f-per').fill('5');
+    await old.locator('#f-run').fill('3');
+    await old.locator('#f-fix').fill('4');
+    await old.getByRole('button', { name: COPY.runs.add }).click();
+    // 적는 중인 탭은 다시 그려도 적던 칸이 남는다
+    await past.waitForTimeout(200);
+    assert.equal(await past.locator('#f-per').inputValue(), '5');
+    await done(past);
+    const t = await stored(past);
+    assert.deepEqual([t.d1, t.runs.length, t.path], [{ perWeek: 5, minutes: 30 }, 2, 'scheduled']);
+    await shot(old, log, '6-back');
+
+    // 6일에 적다 만 칸은 날이 바뀐 뒤 돌아온 7일째 칸에 그대로 있다
+    await past.close();
+    await old.locator('#f-run').fill('1.5');
+    await comeBack(old, '2026-12-23T00:05:00');
+    assert.deepEqual([await h1(old), await old.locator('#f-run').inputValue()], [COPY.day7.title, '1.5']);
+    // 7일째에 적던 탭에서 계산해도 다른 탭에서 고친 1일 값은 남고, 화면의 계산도 새 값으로 바뀐다
+    await old.locator('.runs button').first().click();
+    await old.locator('#f-run').fill('4');
+    await old.locator('#f-fix').fill('6');
+    await old.locator('.runs button').first().click();
+    assert.deepEqual([await old.locator('#t-run').inputValue(), await old.locator('#t-fix').inputValue()], ['4', '6'], '마지막 줄을 지워도 적던 두 칸이 남는다');
+    const won = await context.newPage();
+    await gotoDay(won, '2026-12-23T00:06:00', '?s=2026-12-17&d=1');
+    await won.locator('#f-min').fill('45');
+    await won.locator('#f-won').fill('20000');
+    await done(won);
+    await old.waitForFunction(() => document.querySelector('#t-before')?.value === '45');
+    await old.getByRole('button', { name: COPY.day7.times_save }).click();
+    const u = await stored(old);
+    assert.deepEqual([u.d1, u.runs], [{ perWeek: 5, minutes: 45, hourly: 20000 }, [{ run: 4, fix: 6 }]]);
+    assert.equal(await old.locator('#f-run').inputValue(), '', '적어 둔 칸을 새 칸에 다시 옮기지 않는다');
+
+    // 7일째에 한 시간의 값을 적는 사이 다른 탭에서 1일 시간을 채워도 그 칸이 남고, 누르면 함께 저장된다
+    await won.evaluate((s) => localStorage.setItem('synk-ai-homework-v1', JSON.stringify(s)), { ...u, d1: {} });
+    await old.reload();
+    await old.locator('#t-won').fill('25000');
+    await won.reload();
+    await won.locator('#f-per').fill('2');
+    await won.locator('#f-min').fill('20');
+    await done(won);
+    await old.waitForFunction(() => document.querySelector('#t-before')?.value === '20');
+    assert.equal(await old.locator('#t-won').inputValue(), '25000');
+    await old.getByRole('button', { name: COPY.day7.times_save }).click();
+    assert.deepEqual((await stored(old)).d1, { perWeek: 2, minutes: 20, hourly: 25000 });
+    await old.getByRole('button', { name: COPY.day7.applied }).waitFor();
+  } finally { await 닫기(context); }
+}
+
+// 열어 둔 시작 쪽에서 시작하거나 새 일로 비워도 다른 탭에서 하던 과정은 남고, 비운 과정은 옛 탭이 되살리지 않는다
+async function keepOthers(browser) {
+  const { context, page: landing, log } = await open(browser, 'keep-others-390', { width: 390, height: 844 });
+  try {
+    await gotoDay(landing, '2026-12-20T08:30:00', '');
+    const alarm = await context.newPage();
+    await gotoDay(alarm, '2026-12-20T09:00:00');
+    await alarm.locator('#f-run').fill('2');
+    await alarm.locator('#f-fix').fill('5');
+    await done(alarm);
+    await landing.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal(await h1(landing), COPY.days[0].title);
+    await alarm.reload();
+    assert.deepEqual([await h1(alarm), await runRows(alarm)], [COPY.days[3].title, [row(1, '2분', '5분')]]);
+
+    // 12-17 과정이 지금 과정일 때 새 일을 들고 와 비운다. 12-20 과정은 남고, 열려 있던 12-17 탭은 시작 쪽으로 간다
+    const other = await context.newPage();
+    await gotoDay(other, '2026-12-20T09:09:00', '?s=2026-12-17&d=1');
+    await other.locator('#f-task').fill('재고 조사');
+    await done(other);
+    await gotoDay(other, '2026-12-20T09:10:00', '?role=shop&task=reply');
+    await other.getByRole('button', { name: COPY.common.entry_restart }).click();
+    await other.getByRole('button', { name: COPY.start.today_start }).waitFor();
+    await alarm.getByRole('button', { name: COPY.start.today_start }).waitFor();
+    const s = await stored(other);
+    assert.deepEqual([s.s, s.task], [null, '자주 오는 문의 답장']);
+    await gotoDay(other, '2026-12-20T09:20:00', '?s=2026-12-20');
+    assert.equal(await h1(other), COPY.days[0].title);
+    await shot(other, log, '1-kept');
+  } finally { await 닫기(context); }
+}
+
+// 다른 시작일의 주소를 열어도 두 과정이 섞이지 않고, 지난 과정의 카드는 그 주소에 남는다. 시작일을 잘못 적은 주소는 시작 쪽을 연다
+async function otherStarts(browser) {
+  const seed = { v: 1, s: '2026-12-10', time: null, task: '지난주 주문 정리', done: [1, 7], d1: { minutes: 30, perWeek: 3 }, runs: [{ run: 2, fix: 5 }], path: 'scheduled', answer: 'applied', band: '30plus' };
+  const { context, page, log } = await open(browser, 'other-start-390', { width: 390, height: 844, seed });
+  try {
+    await gotoDay(page, '2026-12-23T09:00:00', '?s=2026-12-17');
+    assert.equal(await page.locator('.card').count(), 0);
+    await page.getByRole('button', { name: COPY.day7.path_calendar }).click();
+    await gotoDay(page, '2026-12-23T09:00:00', '?s=2026-12-10');
+    assert.match(await page.locator('.card').innerText(), /지난주 주문 정리/);
+    await gotoDay(page, '2026-12-23T09:00:00', '?s=2026-12-17');
+    assert.deepEqual([(await stored(page)).path, await page.locator('.card').count()], ['calendar', 0]);
+    // 하던 과정이 있는 기기에서 끝에 마침표가 붙은 주소를 열면 시작 쪽이 나오고, 거기서 시작해도 하던 기록을 비우지 않는다
+    await gotoDay(page, '2026-12-23T09:00:00', '?s=2026-12-17.');
+    assert.equal(flat(await h1(page)), flat(COPY.start.title));
+    await shot(page, log, '0-bad-start');
+    await page.getByRole('button', { name: COPY.start.today_start }).click();
+    const s = await stored(page);
+    assert.deepEqual([s.s, s.path], ['2026-12-17', 'calendar']);
+    // 다른 과정의 달력 넣기 주소에서 시작해도 끝난 과정의 카드는 그 주소에 남는다
+    await gotoDay(page, '2026-12-23T09:00:00', '?s=2026-12-10');
+    await gotoDay(page, '2026-12-23T09:00:00', '?s=2026-12-20&cal=1');
+    await page.getByRole('button', { name: COPY.start.today_start }).click();
+    assert.equal((await stored(page)).s, '2026-12-20');
+    await gotoDay(page, '2026-12-23T09:00:00', '?s=2026-12-10');
+    assert.match(await page.locator('.card').innerText(), /지난주 주문 정리/);
+  } finally { await 닫기(context); }
+}
+
+// 앱 안에서 Google 창을 닫고 주소를 복사해 Safari로 옮기면, 달력 파일 단추와 들고 온 일이 그대로 있다
+async function inAppMove(browser) {
+  const { context, page } = await open(browser, 'kakao-move-390', { width: 390, height: 844, ua: INSTAGRAM });
+  let url;
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.copied = t; } } }));
+    await gotoDay(page, '2026-12-17T08:00:00', '?role=shop&task=reply');
+    const [popup] = await Promise.all([context.waitForEvent('page'), page.getByRole('link', { name: COPY.start.google_button }).click()]);
+    await popup.close();
+    await page.getByRole('button', { name: COPY.start.copy_link }).click();
+    await page.getByText(COPY.start.copied).waitFor();
+    url = await page.evaluate(() => window.copied);
+    assert.equal(new URL(page.url()).search, '?role=shop&task=reply', '메뉴로 다른 브라우저를 열어도 시작 쪽이다');
+    await page.getByRole('link', { name: COPY.start.open_day1 }).click();
+    assert.equal(await h1(page), COPY.days[0].title);
+  } finally { await 닫기(context); }
+  // 받는 브라우저에 어제 시작한 다른 과정이 있어도 달력 단추가 나온다
+  const safari = await open(browser, 'safari-move-390', { width: 390, height: 844, ua: SAFARI, seed: { v: 1, s: '2026-12-16', time: null, task: '재고 조사', done: [1], d1: {}, runs: [] } });
+  try {
+    await gotoDay(safari.page, '2026-12-17T08:03:00', new URL(url).search);
+    assert.match(await safari.page.locator('.task-line').innerText(), /자주 오는 문의 답장/);
+    assert.equal(new URL(safari.page.url()).search, '?role=shop&task=reply', '즐겨찾기해도 다음 날 그날 숙제가 열리는 주소다');
+    // 달력 파일도 열기만 한 것이라 넣었다고 하지 않는다
+    await safari.page.evaluate(() => document.addEventListener('click', (e) => { if (e.target.closest('a[download]')) e.preventDefault(); }, true));
+    await safari.page.getByRole('link', { name: COPY.start.ics_button }).click();
+    assert.equal(await safari.page.locator('.confirm').innerText(), COPY.start.ics_opened.replace('{time}', '오늘 오전 9:00'));
+    await shot(safari.page, safari.log, '0-ics');
+  } finally { await 닫기(safari.context); }
+}
+
+// 문의 답장을 고른 사장님의 4일 요청문, 새 기기에서 연 7일째의 줄일 일과 적다 만 칸, 시간을 고친 뒤의 구간
+async function ownTask(browser) {
+  const { context, page, log } = await open(browser, 'own-task-390', { width: 390, height: 844, seed: { v: 1, s: '2026-12-17', time: null, task: '자주 오는 문의 답장', done: [1], d1: { minutes: 30, perWeek: 3 }, runs: [] } });
+  try {
+    await gotoDay(page, '2026-12-20T09:00:00');
+    assert.equal(await page.locator('.sheet .frame').textContent(), COPY.days[3].template_any.replace('{task}', '자주 오는 문의 답장'));
+    await done(page);
+    assert.equal(await page.locator('.done-row .status').innerText(), `${COPY.common.time_missing} ${COPY.common.done_after_nocal}`);
+    await shot(page, log, '4-own-task');
+
+    await page.evaluate(() => localStorage.clear());
+    await gotoDay(page, '2026-12-23T09:00:00');
+    await page.getByRole('button', { name: COPY.day7.path_calendar }).click();
+    const typed = ['재입고 문의 답장', '10', '3', '5', '5', '20,000'];
+    for (const [i, id] of ['t-task', 't-before', 't-per', 't-run', 't-fix', 't-won'].entries()) await page.locator(`#${id}`).fill(typed[i]);
+    await page.getByRole('button', { name: COPY.day7.path_calendar }).click();
+    await page.getByRole('button', { name: COPY.day7.path_scheduled }).click();
+    assert.deepEqual(await values(page), typed, '길을 다시 골라도 적던 칸이 남는다');
+    await shot(page, log, '7-times');
+    await page.getByRole('button', { name: COPY.day7.times_save }).click();
+    await page.getByRole('button', { name: COPY.day7.applied }).click();
+    await page.locator('.bands .calc').click();
+    assert.match(await page.locator('.card').innerText(), /재입고 문의 답장[\s\S]*아직 줄지 않았어요/);
+    // 1일로 돌아가 전에 걸리던 시간을 바로잡으면, 옛 계산을 보고 고른 구간은 비우고 다시 묻는다
+    await page.locator('.past').getByRole('link', { name: '1일' }).click();
+    await page.locator('#f-min').fill('30');
+    await done(page);
+    await page.getByRole('link', { name: COPY.common.today_link }).click();
+    assert.equal(await page.locator('.bands [aria-pressed="true"]').count(), 0);
+    assert.equal(await page.locator('.card').count(), 0);
+    assert.match(await page.locator('.bands .calc').innerText(), new RegExp(COPY.day7.band_30plus));
+  } finally { await 닫기(context); }
+}
+
 화면시험({ 분: 8 }, async () => {
   const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel: 'chrome' });
   try {
-    await walk(browser, 'walk-1440', 1440, 900);
-    await walk(browser, 'walk-390', 390, 844);
-    await walk(browser, 'walk-320', 320, 640);
-    await blockedStorage(browser);
-    await inApp(browser);
-    await fullRuns(browser);
+    // 서로 다른 브라우저 자리라 두 줄로 함께 걷는다. 진짜 클립보드를 쓰는 것은 앞줄에만 둔다. 이름을 주면 그 걸음만 걷는다
+    const only = process.argv.slice(2);
+    const line = async (steps) => { for (const [name, step] of steps) if (!only.length || only.includes(name)) await step(); };
+    const lines = await Promise.allSettled([
+      line([['walk-1440', () => walk(browser, 'walk-1440', 1440, 900)], ['walk-390', () => walk(browser, 'walk-390', 390, 844)], ['walk-320', () => walk(browser, 'walk-320', 320, 640)], ['inApp', () => inApp(browser)]]),
+      line([['blocked', () => blockedStorage(browser)], ['fullRuns', () => fullRuns(browser)], ['twoTabs', () => twoTabs(browser)], ['keepOthers', () => keepOthers(browser)], ['otherStarts', () => otherStarts(browser)], ['inAppMove', () => inAppMove(browser)], ['ownTask', () => ownTask(browser)]]),
+    ]);
+    const broken = lines.filter((l) => l.status === 'rejected').map((l) => l.reason);
+    if (broken.length) throw broken.length === 1 ? broken[0] : new AggregateError(broken, broken.map((e) => e.stack).join('\n'));
   } finally {
     fs.writeFileSync(path.join(run, 'result.json'), JSON.stringify(results, null, 2));
     await 닫기(browser);

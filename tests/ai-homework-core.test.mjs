@@ -21,7 +21,10 @@ test('시작일은 실제 날짜만 받고, 주소가 이기며, 없으면 시�
   assert.equal(C.parseStart('2026-12-17'), '2026-12-17');
   for (const v of ['2026-02-30', '2026-13-01', '1999-12-31', '3000-01-01', '2026-1-1', '20261217', '', null, 7]) assert.equal(C.parseStart(v), null, String(v));
   assert.deepEqual(C.resolveStart('2026-12-17', '2026-12-01'), { start: '2026-12-17', from: 'url' });
-  assert.deepEqual(C.resolveStart('bad', '2026-12-01'), { start: '2026-12-01', from: 'store' });
+  assert.deepEqual(C.resolveStart(null, '2026-12-01'), { start: '2026-12-01', from: 'store' }, 's를 생략하면 이 기기의 시작일');
+  assert.deepEqual(C.resolveStart('bad', '2026-12-01'), { start: null, from: null }, 's를 잘못 적으면 옛 과정 대신 시작 쪽');
+  for (const s of ['2026-12-22.', '2026-12-2', '20261222', '2026-02-29', '']) assert.deepEqual(C.pageFor(`?s=${s}`, '2026-12-17', '2026-12-23'), { name: 'start' }, s);
+  assert.equal(C.pageFor('?role=shop&task=promo', '2026-12-17', '2026-12-23').view, 7);
   assert.deepEqual(C.resolveStart(null, 'bad'), { start: null, from: null });
   assert.deepEqual(C.pageFor('', null, '2026-12-17'), { name: 'start' });
   assert.deepEqual(C.pageFor('?s=2026-02-30', null, '2026-12-17'), { name: 'start' });
@@ -55,6 +58,7 @@ test('끝난 과정은 7일째 다음 날부터 over, cal=1은 시작일을 지�
   assert.equal(stored.over, true);
   assert.deepEqual(C.pageFor('?s=2026-12-17&cal=1', null, '2026-12-17'), { name: 'start', start: '2026-12-17' });
   assert.deepEqual(C.pageFor('?cal=1', null, '2026-12-17'), { name: 'start' });
+  assert.deepEqual(C.pageFor('?cal=1&task=reply', '2026-12-16', '2026-12-17'), { name: 'start', anew: true }, '앱에서 옮겨 온 주소는 하던 과정이 있어도 시작 쪽');
 });
 
 test('줄어든 시간: 고치고 확인한 시간까지 빼고, 경계는 0, 29, 30분', () => {
@@ -208,6 +212,107 @@ test('기기 저장: 틀린 칸은 버리고, 저장이 막혀도 던지지 않�
   quota.save(C.markDone({ ...C.fresh(), s: '2026-12-17' }, 1));
   assert.equal(quota.ok, false, '다 찬 뒤에는 저장되지 않는다고 알린다');
   assert.deepEqual([quota.load().s, quota.load().done], ['2026-12-17', [1]], '옛 저장값 대신 방금 기억한 것을 읽는다');
+});
+
+// 달력 알림은 날마다 새 탭을 연다. 탭 둘이 같은 저장소를 쓴다
+const sharedStores = (n = 2) => {
+  const m = new Map();
+  const ls = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  return Array.from({ length: n }, () => C.makeStore(() => ls));
+};
+
+test('옛 탭에서 눌러도 다른 탭에서 적은 칸은 남고 바꾼 칸만 얹힌다', () => {
+  const [a, b] = sharedStores();
+  a.save({ ...C.fresh(), s: '2026-12-17' });
+  const old = a.load();
+  b.edit(b.load(), (s) => C.markDone(C.addRun(s, { run: 2, fix: 5 }), 4));
+  const next = a.edit(old, (s) => ({ ...s, path: 'scheduled' }));
+  assert.deepEqual([next.runs, next.done, next.path], [[{ run: 2, fix: 5 }], [4], 'scheduled']);
+  assert.deepEqual(b.load(), next);
+});
+
+test('다른 시작일의 과정은 섞이지 않고, 비켜 둔 과정은 그 주소로 다시 열면 이어진다', () => {
+  const [a, b] = sharedStores();
+  a.save({ ...C.fresh(), s: '2026-12-10', task: '지난주 주문 정리', band: '30plus' });
+  const old = a.load();
+  const now = b.open('2026-12-17');
+  assert.deepEqual([now.s, now.task, now.band], ['2026-12-17', '', null]);
+  // 비켜 둔 과정을 보고 있던 탭에서 적은 것은 그 과정에 남고 지금 과정은 그대로다
+  a.edit(old, (s) => C.markDone(s, 7));
+  assert.deepEqual([b.load().s, b.load().done, b.course('2026-12-10').done], ['2026-12-17', [], [7]]);
+  assert.equal(b.open('2026-12-10').task, '지난주 주문 정리');
+  assert.equal(b.course('2026-12-17').s, '2026-12-17');
+  assert.equal(b.course('2026-12-01'), null);
+  // 연 적 없는 앞선 시작일은 비운 과정이 아니다
+  assert.equal(b.gone('2026-12-01'), false);
+});
+
+test('비우고 새로 시작하면 그 과정만 없어지고, 옛 탭이 되살리지 못하고, 같은 날 다시 시작할 수 있다', () => {
+  const [a, b] = sharedStores();
+  a.save(C.markDone({ ...C.fresh(), s: '2026-12-17', task: '재고 조사' }, 1));
+  const old = a.load();
+  b.open('2026-12-18');
+  b.edit(b.load(), (s) => C.markDone(s, 2));
+  // 12-17을 보던 탭에서 비운다. 그사이 다른 탭이 연 12-18은 남는다
+  a.clear('2026-12-17', '자주 오는 문의 답장');
+  assert.deepEqual(a.load(), { ...C.fresh(), task: '자주 오는 문의 답장' });
+  assert.deepEqual([a.gone('2026-12-17'), a.course('2026-12-17'), a.course('2026-12-18').done], [true, null, [2]]);
+  b.edit(old, (s) => C.markDone(s, 3));
+  assert.deepEqual([a.load().s, a.course('2026-12-17')], [null, null]);
+  assert.deepEqual([a.open('2026-12-17').done, a.gone('2026-12-17')], [[], false]);
+});
+
+test('과정을 바꾸다 저장 공간이 차도 기기에 남은 두 과정의 기록은 지우지 않는다', () => {
+  const m = new Map();
+  let full = false;
+  const ls = { getItem: (k) => m.get(k) ?? null, removeItem: (k) => m.delete(k), setItem: (k, v) => { if (full && v.length > 15) throw new DOMException('가득 참', 'QuotaExceededError'); m.set(k, v); } };
+  const store = C.makeStore(() => ls);
+  store.save({ ...C.fresh(), s: '2026-12-17', task: '가' });
+  store.open('2026-12-21');
+  full = true;
+  assert.equal(store.open('2026-12-17').task, '가');
+  assert.equal(store.ok, false);
+  const again = C.makeStore(() => ls);
+  assert.deepEqual([again.course('2026-12-17')?.task, again.course('2026-12-21')?.s], ['가', '2026-12-21']);
+});
+
+test('1일의 시간을 고쳐 계산한 구간이 달라지면 골라 둔 구간을 비우고, 같으면 둔다', () => {
+  const s = { ...C.fresh(), task: 'x', d1: { minutes: 10, perWeek: 3, hourly: 20000 }, runs: [{ run: 5, fix: 5 }], band: 'none' };
+  assert.equal(C.setTimes(s, { minutes: 30 }).band, null);
+  assert.equal(C.setTimes(s, { perWeek: 5 }).band, 'none');
+  assert.deepEqual(C.setTimes(s, { hourly: undefined }).d1, { minutes: 10, perWeek: 3 });
+  assert.deepEqual(C.setTimes(s, {}).d1, s.d1);
+});
+
+test('지울 기록은 최신 줄에서 다시 찾는다', () => {
+  const [x, y] = [{ run: 1, fix: 1 }, { run: 2, fix: 2 }];
+  assert.equal(C.findRun([x, y], [x, y], 1), 1);
+  assert.equal(C.findRun([y], [x, y], 1), 0, '다른 탭에서 앞줄을 지웠다');
+  assert.equal(C.findRun([x], [x, y], 1), -1);
+  assert.equal(C.findRun([{ ...x }], [x, x], 0), -1, '같은 시간의 두 줄 가운데 하나를 다른 탭에서 지웠다');
+  assert.equal(C.findRun([x, y, x], [x, x], 1), 2);
+});
+
+test('앱 안에서 옮길 주소는 달력 단추가 있는 시작 쪽이고 들고 온 일을 지닌다', () => {
+  const entry = C.taskFromSearch('?role=shop&task=reply');
+  assert.equal(C.startUrl('https://synk.im/x?y=1', { entry }), 'https://synk.im/shift/ai-homework/?cal=1&role=shop&task=reply');
+  assert.equal(C.startUrl('https://synk.im'), 'https://synk.im/shift/ai-homework/?cal=1');
+  assert.deepEqual([C.entryOf('자주 오는 문의 답장')?.task, C.entryOf('우리 가게만의 일')], ['reply', null], '직접 적은 일 이름은 주소에 싣지 않는다');
+  const kept = C.startUrl('https://synk.im', { keep: '2026-12-17', entry });
+  assert.deepEqual(C.pageFor(new URL(kept).search, null, '2026-12-18'), { name: 'start', start: '2026-12-17' });
+});
+
+test('4일 요청문: 홍보 글이 아닌 일은 그 일 이름이 든 요청문을 쓴다', () => {
+  assert.deepEqual(Object.entries(C.TASK_TITLES).filter(([, t]) => C.isPromoTask(t)).map(([id]) => id), ['promo']);
+  for (const t of ['', '인스타그램 가게 홍보 글 쓰기', '신메뉴 홍보글', '홍보 문구 쓰기']) assert.equal(C.isPromoTask(t), true, t);
+  for (const t of ['월별 홍보비 정산', '홍보 문의 답장', '홍보팀 회의록 요약', '홍보 글 조회수 집계', '가게 홍보 말고 재고 정리']) assert.equal(C.isPromoTask(t), false, t);
+  assert.equal(COPY.days[3].template_any.split('{task}').length, 2);
+  assert.ok(!COPY.days[3].template_any.includes('홍보'));
+});
+
+test('7일째 빵집 예시의 숫자는 화면 계산과 같다', () => {
+  const sum = C.summary({ before: 30, perWeek: 3, hourly: 20000, runs: [{ run: 2, fix: 5 }, { run: 3, fix: 4.5 }, { run: 2.5, fix: 4 }] });
+  for (const part of [C.formatShort(sum.average.run), C.formatShort(sum.average.fix), C.formatMinutes(sum.weekly), C.formatMinutes(sum.monthly), C.formatWon(sum.won)]) assert.ok(COPY.day7.example.includes(part), part);
 });
 
 test('7일째 묻는 차례: 길, 시간, 썼는지, 아직이에요, 구간, 카드', () => {
