@@ -38,7 +38,7 @@ export const BUDGETS = [
   { id: 'b29', label: 'KRW 290,000+', sub: '15s' },
   { id: 'b59', label: 'KRW 590,000+', sub: '30s + edits' },
   { id: 'b149', label: 'KRW 1,290,000+', sub: '60s, series' },
-  { id: 'b250', label: 'KRW 2,500,000+', sub: 'Corporate campaign' },
+  { id: 'b250', label: 'KRW 2,500,000+', sub: 'Corporate film' },
   { id: 'unknown', label: 'Not decided yet', sub: '' },
 ];
 
@@ -57,7 +57,7 @@ export const PRODUCTS = {
   s15: { name: '15s Vertical Ad', price: 'KRW 290,000+', note: '' },
   d30: { name: '30s Ad with Edits', price: 'KRW 590,000+', note: '' },
   p60: { name: '60s Brand Film or Three 30s Films', price: 'KRW 1,290,000+', note: '' },
-  corp: { name: 'Corporate Campaign (30s to 60s + Edits)', price: 'KRW 2,500,000+', note: '' },
+  corp: { name: 'Corporate Film (30s to 60s + Edits)', price: 'KRW 2,500,000+', note: '' },
 };
 
 /** 의뢰서 메모에 쓰는 연출 방향 */

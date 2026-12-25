@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { acquireWarmWorktree, releaseWarmWorktree, poolStatus, defaultPoolDir } from '../tools/lib/따뜻한사본풀.mjs';
+import { acquireWarmWorktree, releaseWarmWorktree, poolStatus, poolDirs, defaultPoolDir } from '../tools/lib/따뜻한사본풀.mjs';
 import C from '../tools/클로드예약/lib/공통.js';
 import scheduler from '../tools/클로드예약/실행.js';
 import site from '../tools/사이트방문/AI재기.js';
@@ -361,6 +361,29 @@ test('바깥 정션은 해석하고 내부 링크는 거절하며 요청한 spar
   const foreign = take({ poolDir: path.join(repoRoot, 'linked', 'pool') });
   assert.equal(foreign.fallbackReason, 'WARM_SLOT_FOREIGN');
   assert.deepEqual(fs.readdirSync(real), []);
+});
+
+test('사본은 의존성 연결이 이 저장소를 가리키는 일회성 사본 폴더 아래에 두고, 아니면 저장소 안에 둔다', t => {
+  const { root, repoRoot, take, give } = fixture(t);
+  const copies = path.join(root, 'copies'), link = path.join(copies, 'node_modules');
+  const inRepo = path.join(repoRoot, '.tmp', '오리진', '_warm_pool'), beside = path.join(copies, '_warm_pool');
+  const type = process.platform === 'win32' ? 'junction' : 'dir';
+  const before = process.env.SYNK_CLAUDE_SCHED_WT_ROOT;
+  t.after(() => { if (before === undefined) delete process.env.SYNK_CLAUDE_SCHED_WT_ROOT; else process.env.SYNK_CLAUDE_SCHED_WT_ROOT = before; });
+  process.env.SYNK_CLAUDE_SCHED_WT_ROOT = copies;
+  assert.deepEqual(poolDirs(repoRoot), [inRepo], '그 드라이브가 없다');
+  for (const dir of [copies, path.join(root, 'other', 'node_modules'), path.join(repoRoot, 'node_modules')]) fs.mkdirSync(dir, { recursive: true });
+  assert.deepEqual(poolDirs(repoRoot), [inRepo], '연결이 없어 의존성을 찾지 못한다');
+  fs.symlinkSync(path.join(root, 'other', 'node_modules'), link, type);
+  assert.deepEqual(poolDirs(repoRoot), [inRepo], '다른 저장소의 자리다');
+  fs.unlinkSync(link);
+  fs.symlinkSync(path.join(repoRoot, 'node_modules'), link, type);
+  assert.deepEqual(poolDirs(repoRoot), [beside, inRepo]);
+  const lease = take();
+  assert.equal(lease.fallback, false, lease.fallbackReason);
+  assert.equal(lease.slotDir, path.join(beside, 'slot-1'));
+  give(lease);
+  assert.equal(fs.existsSync(inRepo), false);
 });
 
 test('대여 시한은 개별 Git 명령에도 적용된다', t => {

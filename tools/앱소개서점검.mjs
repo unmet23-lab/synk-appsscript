@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import 표 from './lib/표.js';
 
 const 여기 = path.dirname(fileURLToPath(import.meta.url));
 export const 기본뿌리 = path.join(여기, '..');
@@ -217,8 +218,9 @@ export function 결정행들(뿌리, 부터) {
   const 행 = [];
   for (const f of 파일들) {
     for (const 줄 of fs.readFileSync(f, 'utf8').split(/\r?\n/)) {
-      const m = 줄.match(/^\|\s*(\d{4}-\d\d-\d\d)\s*\|\s*[^|]*?\|\s*\[([^\]]*)\]/);
-      if (m && m[1] >= 부터) 행.push({ 날: m[1], 제목: m[2].split(' · ')[0].trim() });
+      const m = 줄.match(/^\|\s*(\d{4}-\d\d-\d\d)\s*\|\s*[^|]*?\|\s*(.*)/);
+      const 제목 = m && m[2].replace(표.바뀜표, '').match(/^\[([^\]]*)\]/);
+      if (제목 && m[1] >= 부터) 행.push({ 날: m[1], 제목: 제목[1].split(' · ')[0].trim() });
     }
   }
   return 행;
