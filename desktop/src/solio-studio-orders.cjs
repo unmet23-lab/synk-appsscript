@@ -19,10 +19,11 @@ const clean=(s,max)=>typeof s==='string'&&s.length<=max&&!contact(s)&&!/[<>]|htt
 const same=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase(),UNIT=/^(?:개|건|판|세트|장|명)$/;
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const dateAt=ms=>new Date(ms).toISOString();
+// 요일뿐인 줄(「주말 300,000원」)은 상품이 아니지만, 「주말반」이나 상품 칸과 저장한 가격표에 그대로 적은 이름은 상품이다
 function catalog(ctx){
-  const prices=new Map();
+  const prices=new Map(),own=new Set([...String(ctx.canon.products||'').split(/[,、/;\n]/),...(ctx.canon.priceList?.rows||[]).map(row=>row.item)].map(same)),dayOf=item=>{const day=apart(item);return day?.rest===''&&!/반$/.test(day.day)&&!own.has(same(item));};
   for(const {item,price} of priceRows(ctx.canon)){
-    if(!item||!clean(item,48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(item)||apart(item)?.rest==='')continue;
+    if(!item||!clean(item,48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(item)||dayOf(item))continue;
     const key=same(item);
     prices.set(key,prices.has(key)?null:{item,price});
   }
@@ -38,7 +39,7 @@ function offers(ctx){
   return list.filter(row=>{const key=same(row.item);return !seen.has(key)&&seen.add(key);});
 }
 // 그 상품을 세는 말. 「1벌 35,000원」으로 적었으면 벌이고, 사람은 명으로 센다. 적지 않은 상품은 개다
-const unitOf=(ctx,item)=>{const per=offers(ctx).find(row=>isOffer(row,item))?.per||'';return per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';};
+const counter=ctx=>{const menu=offers(ctx);return item=>{const per=menu.find(row=>isOffer(row,item))?.per||'';return per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';};},unitOf=(ctx,item)=>counter(ctx)(item);
 const isOffer=(row,name)=>same(row.item)===same(name)||!!row.raw&&same(row.raw)===same(name);
 // 앞 판에서 만든 주문과 급행료, 재료표에는 가격표에 적힌 이름(「수제 쿠키 1개」)이 남아 있다. 견줄 때만 지금 부르는 이름(「수제 쿠키」)으로 맞춘다. 저장된 주문의 이름은 손님께 보낸 확인 링크에도 들어 있어 고치지 않는다
 // 화면 하나를 그릴 때 여러 표가 부르므로, 가격표가 그대로면 앞에 읽은 것을 쓴다
@@ -373,4 +374,4 @@ function modify(ctx,store,action,v,now,proposal=false){
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,offers,unitOf,calls,availability,settings,contact,payAsk,payFirst};
+module.exports={parse,preview,modify,proposals,catalog,offers,counter,unitOf,calls,availability,settings,contact,payAsk,payFirst};

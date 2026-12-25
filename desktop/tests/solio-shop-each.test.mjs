@@ -56,7 +56,7 @@ test('그 상품을 세는 말로 적은 수만 주문한 수다. 다른 것을 
 });
 
 test('얼마나 자주인지나 같은 것을 센 묶음 수가 이름에 있으면 떼지 않고 적힌 그대로 둔다', () => {
-  for (const name of ['영어 과외 주 1회', '필라테스 매주 1회', '청소 월 1회', '정기 배송 주 1회', '강아지 산책 하루 1회']) assert.equal(card(`${name} 30,000원`, `${name} 부탁드려요`).values.item, name);
+  for (const name of ['영어 과외 주 1회', '필라테스 매주 1회', '청소 월 1회', '정기 배송 주 1회', '강아지 산책 하루 1회', '영어 과외 (주 1회)', '영어 과외(주1회)', '꽃 구독(월 1회)', '정기 청소 (격주 1회)', '방문 돌봄 1일 1회', '정기 청소 2주 1회', '에어컨 청소 분기 1회', '필터 교체 6개월 1회']) assert.equal(card(`${name} 30,000원`, `${name} 부탁드려요`).values.item, name);
   // 「명함 100장 장당 500원」의 낱장 값은 100장을 곱해야 한 묶음의 값이다. 500원 하나로 확인 없이 세우지 않는다. 비슷한 말로 센 수도 같다
   const cards = (line, text) => askRead(text, orders.parse(ctx(line, '명함'), text, null), TODAY);
   for (const line of ['명함 100장 장당 500원', '명함 100매 장당 500원', '명함 100장 1장당 500원']) for (const text of ['명함 100장이요', '명함 200장이요', '명함 100장 주문할게요']) assert.ok(cards(line, text).asks.includes('price'), `${line} / ${text}`);

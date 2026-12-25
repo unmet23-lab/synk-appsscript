@@ -4,12 +4,13 @@
 // 새 문의는 화면(solio-day-price.mjs)이 글에서 읽은 날로 고르고, 견적을 만들 때는 본체가 받는 날로 한 번 더 견준다(onDate).
 // 값이 다른 것은 알지만 얼마인지 모르는 날은 price가 null이다. 평소 값을 주말 값이라고 하지 않는다
 const {priceRows}=require('./solio-order-shop.cjs');
-const {same,found,strict,onOf,without,NAMELESS,LEVY,FEAST,FEASTS,SOME,tale,both,change,namesIn,mark,unmark,narrow,shift,weekday,isOff,restDays}=require('./solio-day-words.cjs');
+const {same,found,strict,onOf,without,apart,NAMELESS,LEVY,FEAST,FEASTS,SOME,tale,both,change,namesIn,mark,unmark,narrow,shift,weekday,isOff,restDays}=require('./solio-day-words.cjs');
 
 // 가격표의 상품과 줄이 어느 요일의 것인지 한 번에 읽어 둔다. 요일 이야기가 없는 가게면 null이다. menu는 견적이 쓰는 가격표(offers)이고, raw는 거기서 「1인」을 떼기 전에 적힌 이름이다
 function weekOf(canon,menu){
+  // 「평일반」과 「주말반」은 요일마다 값이 다른 한 상품이 아니라 따로 파는 반이다
   const goods=menu.map(row=>{
-    const tales=[],text=row.item.normalize('NFKC').replace(/\s*\(([^()]*)\)/g,(all,note)=>tale(note)?(tales.push(note),''):all),list=/주\s?\d\s?회/.test(text)?[]:found(text),sure=strict(list);
+    const tales=[],text=row.item.normalize('NFKC').replace(/\s*\(([^()]*)\)/g,(all,note)=>tale(note)?(tales.push(note),''):all),list=/주\s?\d\s?회/.test(text)||apart(text)?.rest===''?[]:found(text),sure=strict(list);
     return {row,list,tales,on:onOf(text,sure),name:without(text,sure),...(sure.length<list.length?{wide:{on:onOf(text,list),name:without(text,list),kin:list.some(t=>t.loose>1)}}:{})};
   });
   // 「화목 필라테스」의 화목은 나머지 이름이 같은 상품이 또 있을 때만, 「숙박 일」의 일은 그 상품에 다른 요일을 적은 것이 있을 때만 요일로 본다
@@ -19,9 +20,9 @@ function weekOf(canon,menu){
     const good=read.find(g=>(g.row.raw||g.row.item)===v.item);
     // 「출장비 별도, 주말 촬영료 50,000원」은 이름과 값 꼴이어도 상품이 아니라 요금 이야기다
     if(!good||good.on&&unmark(mark(good.row.item)).raw.includes(',')&&!read.some(g=>g!==good&&g.name===good.name)){
-      const got=change(v.line,v.ask);
-      // of는 「가족사진 25만 원 (평일 기준)」의 괄호가 붙은 상품이다
-      return got?[{...got,about:(v.of?same(v.of):'')+got.parts.map(s=>without(s,strict(found(s)))).join('\u0002')}]:[];
+      const got=change(v.line,v.ask,v.lead);
+      // of는 「가족사진 25만 원 (평일 기준)」의 괄호가 붙은 상품이다. 그 괄호는 그 상품만의 이야기다
+      return got?[{...got,about:v.of?same(v.of):got.parts.map(s=>without(s,strict(found(s)))).join('\u0002')}]:[];
     }
     if(good.tales.length)return good.tales.flatMap(note=>{const got=change(note);return got?[{...got,parts:[''],core:0,about:good.name}]:[];});
     const src=both(good.row.item),list=strict(found(src)),own=src===good.row.item?good:{on:onOf(src,list),name:without(src,list)},feast=FEAST.test(both(v.line)),on=feast&&!own.on.includes('h')?own.on+'h':own.on;

@@ -2,7 +2,7 @@
 
 // Interpret only labelled, owner-supplied conditions. A customer's suggested
 // amount, an approximate price or an unrecognised calendar never opens a slot.
-const {daysIn,spans,apart,dated,mark,unmark,hide,after,shifts,basis,FEAST,TIMES}=require('./solio-day-words.cjs');
+const {daysIn,spans,apart,dated,mark,unmark,hide,after,shifts,limits,FEAST,TIMES}=require('./solio-day-words.cjs');
 const pad=n=>String(n).padStart(2,'0');
 const lines=s=>String(s||'').normalize('NFKC').split(/[;\n]/).map(v=>v.trim()).filter(Boolean);
 // 가격 칸은 사장님이 편한 대로 적는다: 「가족사진 25만 원」, 「1호 4만3천원」, 「가족사진 ₩250,000」, 「가족사진(250,000원)」.
@@ -29,8 +29,8 @@ const AFTER=new RegExp('^(.*\\d ?[만천]? ?원?) ?(?:/ ?(?:1 ?)?('+EACH+')|\\( 
 const single=(s,find)=>{const m=find.exec(s);return m?{s:m[1],unit:m[2]||m[3]}:{s,unit:''};};
 // 손님이 서로 바꾸어 쓰는 세는 말
 const ALIKE=[['장','매','벌'],['권','부'],['박스','상자'],['봉지','봉','팩'],['판','홀','통'],['잔','컵'],['개','ea','EA','pcs','PCS','갠']],alike=(a,b)=>a===b||ALIKE.some(g=>g.includes(a)&&g.includes(b)),COUNTED=new RegExp('\\d ?('+EACH+')(?! ?(?:입|들이|세트|묶음|박스|상자|팩))','g');
-// 상품 이름의 「1장」을 이름과 단위로 가른다. 「30장 이상 1장」이나 「추가 1인」처럼 조건이 붙은 이름, 얼마나 자주인지를 적은 이름(「영어 과외 주 1회」), 같은 것을 센 수가 또 있는 이름(「명함 100장 장당 500원」)은 그대로 둔다
-const eachOf=item=>{const {s,unit}=single(item.normalize('NFKC').trim(),BEFORE),name=s.replace(/[ :=(–—-]{1,40}$/,'');return unit&&name&&![...name.matchAll(COUNTED)].some(m=>alike(m[1],unit))&&!/이상|이하|미만|초과|이내|부터|까지|추가|할인|(?:^|\s)(?:[매격한일]\s?)?(?:주일?|월|달|개월|년|일|연|하루)(?:에|당|간)?$/.test(name)?{name,per:unit}:null;};
+// 상품 이름의 「1장」을 이름과 단위로 가른다. 「30장 이상 1장」이나 「추가 1인」처럼 조건이 붙은 이름, 얼마나 자주인지를 적은 이름(「영어 과외 (주 1회)」, 「정기 청소 분기 1회」), 같은 것을 센 수가 또 있는 이름(「명함 100장 장당 500원」)은 그대로 둔다
+const eachOf=item=>{const {s,unit}=single(item.normalize('NFKC').trim(),BEFORE),name=s.replace(/[ :=(–—-]{1,40}$/,'');return unit&&name&&![...name.matchAll(COUNTED)].some(m=>alike(m[1],unit))&&(name.match(/\(/g)||[]).length===(name.match(/\)/g)||[]).length&&!/이상|이하|미만|초과|이내|부터|까지|추가|할인|(?:^|[\s(])(?:\d{1,2}\s?|[매격한일]\s?)?(?:주일?|월|달|개월|년|일|연|하루|분기|반기|학기|주말|평일)(?:에|당|간|마다|별)?$|(?:^|[\s(])(?:최초|첫|단|딱|총|각|매|약|선착순)$/.test(name)?{name,per:unit}:null;};
 // 한 조각을 이름과 값으로 가른다. 글이 값으로 끝나지 않으면(「25만원부터」) null이다. 이름은 적힌 그대로 돌려주고, 상품인지는 부르는 쪽이 상품 칸과 대 본다
 function priced(line,goods){
   // 「게임 코인 1만 9,000원」의 이름이 상품 칸에 「게임 코인 1만」으로 있으면 9,000원이다
@@ -127,10 +127,10 @@ function priceRows(canon){
     // 요일을 차례로 적은 줄의 「금 12만원」과 「일 휴무」는 금요일과 일요일이다. 「월 10만원」은 한 달 값일 수 있다
     const text=typed.replace(/^([화수목금토일])(?=\s*:?\s*(?:\d[\d,.]*\s*[만천원]|휴무|쉼))/,(d)=>d==='일'&&!/토/.test(past?.text||'')?d:d+'요일');
     const days=spans(text).length>0,tail=days?after(text):null,v=priced(tail?tail.head:text,goods),whole=!CUTS[2].test(raw);
-    if(days&&LIFTS.test(text)||FEAST.test(text))return whole?{row:{said:v?.name.endsWith('추가금')?write(v.name,v,text):text}}:null;
+    if(days&&LIFTS.test(text)||FEAST.test(text))return whole?{row:{said:v?.name.endsWith('추가금')?write(v.name,v,text):text,note:own&&limits(text)}}:null;
     // 값이 아닌 요일 이야기는 뜻을 가려 여쭌다(ask). 「일요일 휴무」는 값과 무관하고, 「주말은 전화 주세요」는 그날의 값을, 「평일 기준」은 나머지 날의 값을 모른다는 말이다. 뜻을 모르는 말이면 모든 날을 여쭌다
     // 「주말 가족사진」뿐이면 뒤의 값과 떨어진 조각이라 무슨 말인지 모른다
-    if(!v)return days&&whole&&!/\d/.test(text.replace(/\d{1,2}(?::\d\d|\s*(?:시간?|분|명|인|개|팀))/g,''))&&!fits(flat(apart(text)?.rest||''),false,[...goods,...kinds.keys()])?{row:{said:text,ask:true,note:own&&!!basis(text)}}:null;
+    if(!v)return days&&whole&&!/\d/.test(text.replace(/\d{1,2}(?::\d\d|\s*(?:시간?|분|명|인|개|팀))/g,''))&&!fits(flat(apart(text)?.rest||''),false,[...goods,...kinds.keys()])?{row:{said:text,ask:true,note:own&&limits(text)}}:null;
     const name=!tail?v.name:spans(v.name).length?v.name+'('+tail.day.trim()+')':v.name+' '+tail.day,run=!days&&apart(name,true),day=run&&!run.rest&&run.day.length>1?run:apart(name);
     // 「일요일 휴무, 가족사진 25만원」의 휴무는 상품에 붙은 말이 아니다. 쉼표에서 나눠 본다
     return day&&(!day.on||day.no&&!whole)?null:{text,own,v,rest:day?day.rest:name,day,tail:tail&&!spans(v.name).length?tail.day:''};
@@ -141,9 +141,12 @@ function priceRows(canon){
     // 「가족사진 25만 원, 프로필 10만 원 (평일)」의 평일은 마지막 상품만의 날이 아닐 수 있다. 적은 값이 모두 그날의 것이라고 본다
     const end=goodsAt.at(-1),{tail,v:sold}=got[end]||{};
     if(tail&&goodsAt.length>1&&got.every((g,i)=>i===end||!g.day)&&goodsAt.filter(i=>flat(got[i].rest)===flat(sold.name)).length<2)got.splice(end,1,{...got[end],rest:sold.name,day:null},{row:{said:tail.trim(),ask:true}});
+    // 「평일 가족사진 25만 원, 프로필 10만 원」처럼 맨 앞에만 요일을 적은 줄의 요일은 머리말일 수 있다. 다른 요일 이야기가 없으면 모두 그날의 것이라고 본다
+    const top=got[goodsAt[0]]?.day;
+    if(top&&!top.last&&goodsAt.length>1&&got.every((g,i)=>i===goodsAt[0]||!g.day&&!(g.row&&shifts(g.row.said))))head=top;
     for(const [i,{row,text,own,v,rest,day:said}] of got.entries()){
       // 「가족사진 25만 원 (평일 기준), 프로필 10만 원」의 괄호는 가족사진의 것이고, 여러 상품을 적은 줄의 맨 끝 괄호는 모두의 것이다
-      if(row){const {note,...said}=row;rows.push(note&&up.full&&(goodsAt.length<2||goodsAt.at(-1)>i)?{...said,of:flat(up.full)}:said);continue;}
+      if(row){const {note,...said}=row;rows.push(!up.full?{...said,lead:true}:note&&(goodsAt.length<2||goodsAt.at(-1)>i)?{...said,of:flat(up.full)}:said);continue;}
       const name=flat(rest),usual=!said&&USUAL.test(name);
       let to=rest,day=usual?null:said||head,near='';
       if(rest.endsWith('추가금')){if(said||!fee(name,goods))return null;rows.push(write(rest,v,text));continue;}
@@ -197,7 +200,7 @@ function priceRows(canon){
   },list=(got.every(Boolean)?got.flat():typed.flatMap(plain)).map(v=>v.said?{...v,...(v.line?row(v.line):{line:v.said})}:row(v));
   // 「가족사진 25만 원, 주말 5만 원」의 5만 원은 더 받는 값일 수 있다. 앞에 적은 값과 견주어 너무 싸거나 비싸면 그날의 값을 여쭌다
   const likely=(r,i)=>list.slice(0,i).every(o=>!o.item||flat(apart(o.item)?.rest||o.item)!==r.near||r.price>=o.price*(/[1-4]/.test(r.on)?.4:.8)&&r.price<=o.price*4);
-  const rows=list.map((r,i)=>r.near?likely(r,i)?{line:r.line,item:r.item,price:r.price}:{line:r.said,ask:true}:r.said?{line:r.line,...(r.ask?{ask:true}:{}),...(r.of?{of:r.of}:{})}:r);
+  const rows=list.map((r,i)=>r.near?likely(r,i)?{line:r.line,item:r.item,price:r.price}:{line:r.said,ask:true}:r.said?{line:r.line,...(r.ask?{ask:true}:{}),...(r.lead?{lead:true}:{}),...(r.of?{of:r.of}:{})}:r);
   return [...rows,...(given?.rows||[]).map(({item,price})=>({line:lines(item+' '+price+'원').join(' '),item:item.normalize('NFKC').trim(),price}))];
 }
 const priceLines=canon=>priceRows(canon).map(v=>v.line);
