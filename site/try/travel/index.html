@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>서울 하루 | SYNK</title>
+<meta name="description"
+  content="가고 싶은 곳, 하고 싶은 것, 먹고 싶은 것을 고르면 나에게 맞는 서울 하루 코스를 짜 드립니다.">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self';
+  style-src 'self'; img-src 'self' blob:; font-src 'self'; connect-src 'self' https://api.met.no; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f1f1f1">
+<link rel="canonical" href="https://synk.im/try/travel/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="SYNK">
+<meta property="og:title" content="서울 하루 | SYNK">
+<meta property="og:description"
+  content="가고 싶은 곳, 하고 싶은 것, 먹고 싶은 것을 고르면 나에게 맞는 서울 하루 코스를 짜 드립니다.">
+<meta property="og:url" content="https://synk.im/try/travel/">
+<meta property="og:image" content="https://synk.im/try/travel/day/img/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./day/img/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="./day/font/InterTight.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./day/font/suit-ui.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./day/model/sets.json" as="fetch" crossorigin>
+<link rel="preload" href="./day/model/spots.json" as="fetch" crossorigin>
+<link rel="preload" href="./day/model/ground.webp" as="fetch" crossorigin>
+<link rel="stylesheet" href="./day/r1/style/font.css">
+<link rel="stylesheet" href="./day/r1/style/token.css">
+<link rel="stylesheet" href="./day/r1/style/app.css">
+<link rel="stylesheet" href="./day/r1/style/sheet.css">
+<link rel="stylesheet" href="./day/r1/style/street.css">
+<script src="/assets/launch-notice.js" defer fetchpriority="high"></script>
+<script src="/assets/me/me.js" defer></script>
+<link rel="modulepreload" href="./day/r1/main.mjs">
+<link rel="modulepreload" href="./day/r1/stage.mjs">
+<link rel="modulepreload" href="./day/r1/core/engine.mjs">
+<link rel="modulepreload" href="./day/r1/core/names.mjs">
+<link rel="modulepreload" href="./day/r1/core/places.mjs">
+<link rel="modulepreload" href="./day/r1/core/score.mjs">
+<link rel="modulepreload" href="./day/r1/core/sun.mjs">
+<link rel="modulepreload" href="./day/r1/core/hours.mjs">
+<link rel="modulepreload" href="./day/r1/core/calendar.mjs">
+<link rel="modulepreload" href="./day/r1/core/move.mjs">
+<link rel="modulepreload" href="./day/r1/core/ways.mjs">
+<link rel="modulepreload" href="./day/r1/core/plan.mjs">
+<link rel="modulepreload" href="./day/r1/core/search.mjs">
+<link rel="modulepreload" href="./day/r1/core/mend.mjs">
+<link rel="modulepreload" href="./day/r1/core/compare.mjs">
+<link rel="modulepreload" href="./day/r1/view/city.mjs">
+<link rel="modulepreload" href="./day/r1/view/light.mjs">
+<link rel="modulepreload" href="./day/r1/view/shader.mjs">
+<link rel="modulepreload" href="./day/r1/view/plain.mjs">
+<link rel="modulepreload" href="./day/r1/view/screen.mjs">
+<link rel="modulepreload" href="./day/r1/view/spring.mjs">
+<link rel="modulepreload" href="./day/r1/view/sound.mjs">
+<link rel="modulepreload" href="./day/r1/synk.mjs">
+<link rel="modulepreload" href="./day/r1/core/words.mjs">
+<link rel="modulepreload" href="./day/r1/view/labels.mjs">
+<link rel="modulepreload" href="./day/r1/view/known.mjs">
+<link rel="modulepreload" href="./day/r1/core/link.mjs">
+<link rel="modulepreload" href="./day/r1/core/reopen.mjs">
+<link rel="modulepreload" href="./day/r1/nav.mjs">
+<link rel="modulepreload" href="./day/r1/mind.mjs">
+<link rel="modulepreload" href="./day/r1/core/brain.mjs">
+<link rel="modulepreload" href="./day/r1/core/worker.mjs">
+<link rel="modulepreload" href="./day/r1/core/hunch.mjs">
+<link rel="modulepreload" href="./day/r1/core/keep.mjs">
+<link rel="modulepreload" href="./day/r1/core/taste.mjs">
+<link rel="modulepreload" href="./day/r1/core/weather.mjs">
+<link rel="modulepreload" href="./day/r1/core/legacy.mjs">
+<link rel="modulepreload" href="./day/r1/draft.mjs">
+<link rel="modulepreload" href="./day/r1/notes.mjs">
+<link rel="modulepreload" href="./day/r1/view/say.mjs">
+<link rel="modulepreload" href="./day/r1/scene/index.mjs">
+<link rel="modulepreload" href="./day/r1/scene/time.mjs">
+<link rel="modulepreload" href="./day/r1/view/ruler.mjs">
+<link rel="modulepreload" href="./day/r1/scene/ask.mjs">
+<link rel="modulepreload" href="./day/r1/view/panes.mjs">
+<link rel="modulepreload" href="./day/r1/view/pictures.mjs">
+<link rel="modulepreload" href="./day/r1/view/photos.mjs">
+<link rel="modulepreload" href="./day/r1/view/album.mjs">
+<link rel="modulepreload" href="./day/r1/scene/day.mjs">
+<link rel="modulepreload" href="./day/r1/scene/flow.mjs">
+<link rel="modulepreload" href="./day/r1/view/road.mjs">
+<link rel="modulepreload" href="./day/r1/scene/versus.mjs">
+<link rel="modulepreload" href="./day/r1/scene/now.mjs">
+<link rel="modulepreload" href="./day/r1/scene/remake.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/dates.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/sheet.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/find.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/avoid.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/taste.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/place.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/trip.mjs">
+<link rel="modulepreload" href="./day/r1/view/street.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-pack.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-route.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-tags.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-names.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-ink.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-eye.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-hands.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-plate.mjs">
+<link rel="modulepreload" href="./day/r1/view/street-land.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/send.mjs">
+<link rel="modulepreload" href="./day/r1/core/ics.mjs">
+<link rel="modulepreload" href="./day/r1/view/poster.mjs">
+<link rel="modulepreload" href="./day/r1/sheet/source.mjs">
+<link rel="modulepreload" href="./day/r1/paint.mjs">
+<link rel="modulepreload" href="./day/r1/hand.mjs">
+</head>
+<body>
+<main id="app" data-scene="time">
+  <div class="room">
+    <header>
+      <a class="logo" href="https://synk.im/" aria-label="SYNK 홈으로">
+        <img class="day" src="./day/img/synk-master-dark.svg" alt=""><img class="night" src="./day/img/synk-master-white.svg" alt="">
+      </a>
+      <strong class="name">서울 하루</strong>
+      <button class="mini" id="mini" type="button" hidden>내 취향</button>
+      <button class="ear" id="ear" type="button" aria-pressed="true" aria-label="소리">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.5v5h3.6L12.5 19V5L7.6 9.5z"/>
+          <path class="wave" d="M15.6 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4"/>
+          <path class="mute" d="M16 9.6l4.8 4.8M20.8 9.6L16 14.4"/>
+        </svg>
+      </button>
+    </header>
+    <section class="panel" id="side" aria-label="서울 하루 짜기">
+      <div class="note" id="note" hidden></div>
+      <h1><b id="bold">10:00</b><span id="light">시작합니다</span></h1>
+      <p class="sub" id="sub"><span class="phrase">몇 가지만 고르면 서울 하루 코스를 짜 줍니다.</span></p>
+      <div class="do" id="do"></div>
+      <div class="here" id="here" hidden></div>
+    </section>
+    <div class="ruler off" id="ruler" role="slider" tabindex="0" aria-label="시작할 시각"
+      aria-valuemin="360" aria-valuemax="1320" aria-valuenow="600">
+      <i class="base"></i><div class="spans"></div><div class="hours" aria-hidden="true"></div><i class="me"></i>
+    </div>
+    <div class="table" id="table">
+      <canvas aria-hidden="true"></canvas>
+      <svg class="wire" id="wire" aria-hidden="true"><line/></svg>
+      <div class="tags" id="tags"></div>
+      <div class="aids" id="aids" hidden>
+        <button class="aid" id="atlas" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.2 4 7.2v11.6l5-2 6 2 5-2V5.2l-5 2zM9 5.2v11.6M15 7.2v11.6"/></svg>
+          <span>지도</span>
+        </button>
+        <button class="aid locate" id="locate" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4 4.5 10.6l6.6 2.3 2.3 6.6z"/></svg>
+          <span>내 자리</span>
+        </button>
+      </div>
+    </div>
+    <section class="screen" id="screen" aria-label="사진으로 고르기"></section>
+    <b class="clock" id="clock" aria-hidden="true"></b>
+    <p class="live" id="live" role="status"></p>
+    <noscript><p class="sub">이 화면은 자바스크립트가 켜져 있어야 움직입니다.</p></noscript>
+  </div>
+</main>
+<script type="module" src="./day/r1/main.mjs"></script>
+</body>
+</html>
