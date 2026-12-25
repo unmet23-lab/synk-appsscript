@@ -514,7 +514,7 @@ test('60초 진단은 측정 목록에 들어간 뒤 boss_diagnosis_copy만 세�
     [관용구, 업무, '/studio/fit/', '/study-abroad/check/', 맞춤진단, '/en/diagnosis/', '/en/studio/fit/',
       '/entertainment/artist/', '/en/entertainment/artist/', '/entertainment/contents/', '/en/entertainment/contents/', '/world/', '/korean/topik-mock/', '/korean/name/', '/study-abroad/topik-expiry/',
       '/shift/solio/', '/en/shift/', '/korean/mongle/', '/study-abroad/', '/en/study-abroad/',
-      '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/', '/level/']);
+      '/study-abroad/mn/', '/study-abroad/mn/jbnu-ug/', '/study-abroad/mn/jbnu-lang/', '/study-abroad/mn/wku-ug/', '/study-abroad/mn/wku-lang/', '/study-abroad/mn/jj-ug/', '/study-abroad/mn/this-week/', '/shift/ai-homework/', '/level/', '/reserve/']);
   const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
   const 진단방문 = { ...방문, 쪽: 맞춤진단 };
   const 진단복사 = { 판: 'action-v1', 쪽: 맞춤진단, 행동: 'boss_diagnosis_copy' };
@@ -570,11 +570,26 @@ test('한글 이름 카드는 저장, 견적과 예약 이동을 구분하고 �
   assert.ok(!JSON.stringify([s,숫자줄(s),cli.stdout]).includes(예));
 });
 
+test('사전예약은 모든 방문 중 이름 카드 열기만 세고 저장, 추가 필드와 주소 꼬리는 버린다', async t => {
+  const 쪽 = '/reserve/', 행동 = 'reserve_name_card_open';
+  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[쪽], [행동]);
+  assert.ok(공개목록().measured.includes(쪽));
+  const 열기 = { 판: 'action-v1', 쪽, 행동 };
+  const s = await 모으기(임시폴더(t), [
+    줄({ ...방문, 쪽 }), 줄({ ...방문, 쪽, '쪽 언어': '몽골어 쪽', '들어온 곳': '인스타그램' }),
+    줄(열기), 줄({ ...열기, 행동: 'name_hangul_card_save' }),
+    줄({ ...열기, from: 'ig-synkmn' }), 줄({ ...열기, name: 'sample-name' }),
+    줄({ ...열기, 쪽: '/reserve/?from=ig-synkmn' }),
+  ], { 범위: { ...공개범위, measured: ['/', 쪽] } });
+  assert.match(행동보기글(s, 쪽), /방문 2회, 핵심 행동 1건 \(reserve_name_card_open 1건\), 전환율 50%/);
+  assert.deepEqual(s.행동.버림까닭, { '행동 이름': 1, '추가 필드': 2, '화면 경로': 1 });
+});
+
 test('영문 광고 견적과 Artist·Contents 허브 네 쪽은 측정 목록에 든 뒤 제 행동만 세고, 섞은 행동과 추가 필드는 버린다', async t => {
   const 쌍 = { '/en/studio/fit/': 'studio_fit_en_brief_copy', '/entertainment/artist/': 'artist_hub_outbound', '/en/entertainment/artist/': 'artist_hub_en_outbound',
     '/entertainment/contents/': 'contents_hub_outbound', '/en/entertainment/contents/': 'contents_hub_en_outbound' };
   const 쪽들 = Object.keys(쌍), 목록 = require('../tools/사이트방문/핵심행동목록.json');
-  assert.equal(Object.keys(목록).length, 29); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 이름 카드 + 만료일 확인 + 솔리오 두 쪽 + 미리 서울 + 유학 안내 홈 두 쪽 + 몽골어 유학 쪽 일곱 + 7일 AI 숙제 + SYNK LEVEL 문
+  assert.equal(Object.keys(목록).length, 30); // 허브·영문 광고 견적 다섯 + 기존 여섯 + WORLD + 모의시험 + 이름 카드 + 만료일 확인 + 솔리오 두 쪽 + 미리 서울 + 유학 안내 홈 두 쪽 + 몽골어 유학 쪽 일곱 + 7일 AI 숙제 + SYNK LEVEL 문 + 사전예약(/reserve/)
   const 범위 = { version: 1, measured: ['/', 관용구, ...쪽들], excluded: [] };
   const 예 = 'private-value';
   const 행들 = [];
