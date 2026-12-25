@@ -128,9 +128,8 @@ export class City {
     this.supply();
     this.go();
   }
-  goPlain() {
-    this.plain ||= new Plain((name, alive) => bring(`${this.folder}/${name}.webp`, false, alive), () => this.go());
-  }
+  goPlain() { this.plain ||= this.spare(); }
+  spare() { return new Plain((name, alive) => bring(`${this.folder}/${name}.webp`, false, alive), () => this.go()); }
 
   async open(minute) {
     this.minute = this.minuteTo = this.shown = minute;
@@ -455,12 +454,17 @@ export class City {
     if (easy) this.tried = true;
     this.frames = this.load = 0;
   }
-  /* 그래픽을 놓아 준다. 놓는 순간 그래픽을 잃었을 때와 같은 길로 흐린 날 모형이 이어받는다 */
-  tooSlow() {
-    const off = this.gpu?.gl.getExtension('WEBGL_lose_context');
+  /* 해 비추기를 그만둔다. 흐린 날 모형에 쓸 그림이 다 온 뒤에 넘겨 모형이 비는 때가 없게 하고, 그래픽은 놓아 준다 */
+  async tooSlow() {
+    if (this.why === 'slow') return;
     this.why = 'slow';
-    if (off) off.loseContext();
-    else this.giveUp(Error('slow'));
+    const { gpu } = this, next = this.spare();
+    const here = ({ w, h, cam, at, night, lamp }) => this.scene({ w, h, cam, at, night, lamp, paper: PAPER });
+    for (let n = 0; n < 160 && !next.ready(here(this)); n += 1) await wait(50);
+    if (this.gpu !== gpu) return void next.close();
+    Object.assign(this, { plain: next, gpu: null, all: null, near: {}, lamps: null, nightAll: null });
+    gpu.gl.getExtension('WEBGL_lose_context')?.loseContext();
+    this.go();
   }
   /* 멈추면 제 크기로 또렷하게 한 번 더 그리고, 그 뒤로는 아무것도 그리지 않는다 */
   rest(ms) {
