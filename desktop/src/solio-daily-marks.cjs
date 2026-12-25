@@ -71,7 +71,8 @@ function tasks(data,rows,today){
 }
 function marks(data,rows,today){
   const month=today.slice(0,7);
-  const got=(data.daily.receipts||[]).reduce((n,e)=>n+(String(e.date).startsWith(month)&&Number.isSafeInteger(e.delta)?e.delta:0),0);
+  // 잔고 기준일 앞의 기록을 정리했으면 그달에 지운 합계(cleared)를 더한다
+  const {cleared}=data.daily.finance||{},got=(data.daily.receipts||[]).reduce((n,e)=>n+(String(e.date).startsWith(month)&&Number.isSafeInteger(e.delta)?e.delta:0),cleared?.month===month&&Number.isSafeInteger(cleared.sum)?cleared.sum:0);
   const {books,codes,...days}=known(data,rows).reduce(join,read(data.daily.firsts));
   return {got:Math.max(0,got),firsts:write({...days,ten:books[9]})??{},did:tasks(data,rows,today)};
 }

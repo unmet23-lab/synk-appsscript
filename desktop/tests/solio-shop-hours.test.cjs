@@ -137,6 +137,13 @@ test('문 여는 시간을 묻는 손님께는 저장한 값으로 답하고, �
   const offs = async list => (await build(ctx({ canon: H.withHours({}, H.check({ ...MINE, holidays: list }, TODAY)) })))[1].draft;
   assert.match(await offs(['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30']), /휴무일\s+월요일, 12월 25일부터 30일까지/);
   assert.match(await offs(['2026-12-25', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-08', '2027-01-09', '2027-01-15', '2027-01-20', '2027-01-29']), /12월 25일, 12월 30일부터 1월 1일까지, 1월 8일, 1월 9일, 1월 15일, 1월 20일, 1월 29일/);
+  // 두 달 안에 시작한 긴 휴무는 그 뒤로 이어져도 끝날까지 적는다. 그 뒤에 시작하는 것은 아직 적지 않는다
+  const run = (from, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 86400000).toISOString().slice(0, 10));
+  assert.match(await offs([...run('2027-02-17', 8), '2027-03-05']), /휴무일\s+월요일, 2월 17일부터 24일까지(?!,)/);
+  assert.doesNotMatch(await offs(run('2027-02-21', 5)), /2월/);
+  // 사이에 늘 쉬는 월요일(2월 22일, 12월 28일)이 끼어도 이어진 휴무다. 따로 적지 않으셔도 끝날까지 알린다
+  assert.match(await offs(run('2027-02-17', 12).filter(d => d !== '2027-02-22')), /휴무일\s+월요일, 2월 17일부터 28일까지(?!,)/);
+  assert.match(await offs(['2026-12-26', '2026-12-27', '2026-12-29', '2026-12-31']), /12월 26일부터 29일까지, 12월 31일/);
   const [only] = await build(ctx({ canon: H.withHours({}, MINE), tables: {} }));
   assert.equal(only.blocked, true, '영업시간만 저장했다고 점검 카드가 서지 않는다');
   // 같은 뜻으로 적은 안내는 다르다고 하지 않는다
@@ -198,6 +205,54 @@ test('공방 기준의 준비시간도 한 벌이다. 되돌리면 앞서 보던
   r = await f.ok('chatClear', { revision: r.revision });
   assert.deepEqual([r.leadHours, f.state.hours.leadHours, f.state.hours.open], [null, 0, '10:00']);
   assert.equal((await f.rules()).leadHours, null, '바로 되는 가게로 남는다');
+});
+
+test('비어 있던 준비시간을 처음 적었다가 되돌리면 다시 비운다. 0시간으로 적어 둔 가게는 0시간으로 돌아간다', async t => {
+  const save = async (f, leadHours, freeLetters = null) => f.ok('chatSave', { revision: (await f.rules()).revision, leadHours, freeLetters }), undo = async f => f.ok('chatUndo', { revision: (await f.rules()).revision });
+  // 영업시간에 적어 둔 준비시간, 공방 기준에 남아 있던 준비시간
+  for (const [kept, old] of [[null, null], [0, null], [4, null], [null, 8], [0, 8]]) {
+    const f = counter(t);
+    if (old) await save(f, old);
+    f.state.hours = { ...MINE, leadHours: kept };
+    const before = (await f.rules()).leadHours;
+    await save(f, 24);
+    assert.equal(f.state.hours.leadHours, 24);
+    assert.deepEqual([(await undo(f)).leadHours, f.state.hours], [before, { ...MINE, leadHours: kept }], `${kept} ${old}`);
+  }
+  // 영업시간을 저장하기 전에 처음 적은 준비시간도, 그 뒤에 영업시간을 저장했다가 되돌리면 빈칸이다
+  const g = counter(t);
+  await save(g, 24);
+  await g.ok('shopBook', { op: 'setHours', revision: (await g.read()).revision, hours: { open: '10:00', close: '19:00', limit: 5, closed: [], holidays: [] } });
+  assert.equal(g.state.hours.leadHours, 24);
+  await undo(g);
+  assert.equal(g.state.hours.leadHours, null);
+  // 빈칸으로 돌아가면 예전에 적어 둔 「최소 준비시간: 4시간」을 다시 본다
+  const lead = leadHours => orders.settings({ canon: H.withHours(canon, { ...MINE, leadHours }), today: TODAY, nowHHmm: '09:00', tables: {}, state: {} }).leadMinutes;
+  assert.deepEqual([lead(null), lead(0)], [240, 0]);
+  // 레터링만 고친 뒤 가게 업무에서 준비시간을 적었으면, 되돌려도 그 준비시간은 남는다
+  const f = counter(t);
+  await save(f, 8, 1);
+  f.state.hours = { ...MINE, leadHours: null };
+  await save(f, 8, 2);
+  f.state.hours = { ...MINE, leadHours: 8 };
+  assert.deepEqual([(await undo(f)).freeLetters, f.state.hours.leadHours], [1, 8]);
+});
+
+test('견적 비서의 시간표도 저장한 준비시간과 닫는 시각을 가게 업무와 똑같이 본다', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 22, 9).valueOf() });
+  const f = counter(t), ask = async time => (await f.ok('shopBook', { op: 'trySlot', revision: (await f.read()).revision, day: TODAY, time, count: 1, minutes: 30 })).slot;
+  const shop = time => !orders.availability({ today: TODAY, nowHHmm: '09:00', state: {}, tables: {}, canon: H.withHours({}, f.state.hours) }, [], { date: TODAY, time, count: 1 }, false).reason;
+  for (const [leadHours, sees] of [[0, [true, true, true, true, false]], [6, [false, false, true, true, false]], [24, [false, false, false, false, false]]]) {
+    f.state.hours = { ...MINE, leadHours };
+    for (const [i, time] of ['10:30', '15:00', '15:01', '18:59', '19:00'].entries()) assert.deepEqual([(await ask(time)).ok, shop(time)], [sees[i], sees[i]], `${leadHours}시간 ${time}`);
+  }
+  assert.deepEqual((await ask('15:00')).reasons, ['lead']);
+  // 영업시간을 저장하기 전부터 견적 비서만 쓰던 가게도 공방 기준의 준비시간을 본다
+  const g = counter(t);
+  await g.ok('chatSave', { revision: (await g.rules()).revision, leadHours: 6, freeLetters: null });
+  await g.raw.book({ op: 'setHours', revision: (await g.read()).revision, hours: H.toSlots(MINE) }, () => true);
+  const early = (await g.ok('shopBook', { op: 'trySlot', revision: (await g.read()).revision, day: TODAY, time: '14:00', count: 1, minutes: 30 })).slot;
+  assert.deepEqual([early.reasons, early.choices[0].time], [['lead'], '15:15']);
 });
 
 test('견적 비서의 주문 정리도 저장한 쉬는 날과 준비시간을 본다. 이번 주문만의 기준은 그대로 먼저다', async t => {

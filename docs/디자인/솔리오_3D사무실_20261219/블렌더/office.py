@@ -19,6 +19,7 @@
 import sys, os, math, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
+import bmesh
 import numpy as np
 from mathutils import Vector, Matrix
 from bpy_extras.object_utils import world_to_camera_view
@@ -30,6 +31,7 @@ import sets as ST
 import wear as WR
 import noya2 as NY
 NY.COATED = 'far' if '--mini' in sys.argv else 'near'
+NY.for_app(**(dict(up=25.5, to=13.0, tall=1.06) if '--mini' in sys.argv else {}))          # 작은 모형은 더 위에서 본다. 고개를 그만큼 더 들어 큰 사무실과 같은 얼굴로 보이게 한다
 FR.HAIR = float(os.environ.get('HAIR', '1'))     # 구도와 빛을 볼 때만 털을 줄인다
 
 A = sys.argv[sys.argv.index('--') + 1:]
@@ -1018,23 +1020,22 @@ def pose(f, P, name, t):
         for e, k in zip(P['dabs'], size):
             e.scale = (max(k, 1e-4),) * 3
     elif c == 'noya':
-        eye = dict(work='chic', alert='alert', idle='chic', joy='chic', sleep='sleep')[name]
-        hx, hy, hz = f.head_rest
-        # 몸은 옆을 보고 앉고 얼굴만 우리를 돌아본다(9도 더)
-        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (hx + math.radians(nod - UP - 8), hy + math.radians(roll), math.radians(turn + 10)))
+        eye = dict(work='chic', alert='alert', idle='chic', joy='chic', sleep='nap')[name]
+        head = lambda nod=0, roll=0, turn=0: setattr(f.head, 'rotation_euler', (math.radians(nod), math.radians(roll), math.radians(turn)))          # 기본 자세는 겉면에 빚어 넣었다
         T = P['tail']
         curl = name == 'sleep'
         for ob in f.parts['sit']:
             FR.hide(ob, curl)
         for ob in f.parts['curl']:
             FR.hide(ob, not curl)
+        NY.nap_shadow(f, curl)
         f.head.location = f.head_loc
         for pin, r in P['cards']:
             pin.rotation_euler = (0, r, 0)
+        yaw = SPOT[c][3]          # 어느 몸짓에서나 홈페이지 사진의 그 각으로 앉아 있다
         if name == 'work':        # 고개는 그대로 두고 꼬리로 팻말만 건성으로 흔든다. 뒤 알림판의 카드가 살랑인다
-            yaw = -6
             T.set(3 * math.sin(tau * t), 0.030 + 0.018 * math.sin(tau * 2 * t), 9 * math.sin(tau * 2 * t))
-            head(0.6 * math.sin(tau * t), 1.0, -3)
+            head(0.8 * math.sin(tau * t), 1.0 * math.sin(tau * t), -2)
             set_body(f, 0, 1 + 0.004 * br)
             if 0.40 < t < 0.47:
                 eye = 'sleep'
@@ -1042,27 +1043,24 @@ def pose(f, P, name, t):
                 k = (t - i * 0.25) % 1.0
                 pin.rotation_euler = (math.radians(-7) * bell(k, 0, 0.30), r + math.radians(7) * math.sin(tau * 3 * k) * max(0, 1 - k * 2.2), 0)
         elif name == 'alert':
-            yaw = -2
-            T.set(3 * math.sin(tau * 2 * t), 0.075 + 0.02 * math.sin(tau * 2 * t), 11 * math.sin(tau * 3 * t))
+            T.set(3 * math.sin(tau * 2 * t), 0.070 + 0.02 * math.sin(tau * 2 * t), 11 * math.sin(tau * 3 * t))
             z, sq = hop(t, 0, 0.5, 0.022)
-            head(-5, 5 - 4 * math.sin(tau * t), 2)
+            head(-4, 3 - 4 * math.sin(tau * t), 2)
             set_body(f, z, sq)
         elif name == 'joy':       # 껑충 뛰지 않는다. 턱을 들고 목을 늘이며 꼬리로만 크게 흔든다
-            yaw = -4
-            T.set(5 * math.sin(tau * 2 * t), 0.095 + 0.035 * math.sin(tau * 2 * t + 1), 14 * math.sin(tau * 2 * t))
-            z, sq = hop(t, 0.02, 0.5, 0.035)
-            head(-7 + 3 * math.sin(tau * 2 * t), 6 * math.sin(tau * t), 2)
+            T.set(5 * math.sin(tau * 2 * t), 0.085 + 0.030 * math.sin(tau * 2 * t + 1), 13 * math.sin(tau * 2 * t))
+            z, sq = hop(t, 0.02, 0.5, 0.030)
+            head(-5 + 3 * math.sin(tau * 2 * t), 6 * math.sin(tau * t), 1)
             set_body(f, z, sq)
         elif name == 'sleep':
             yaw = 2
             T.set(0, 0.0, 0, False)
-            f.head.location = (NY.NAP_HEAD[0], NY.NAP_HEAD[1], NY.NAP_HEAD[2] + 0.004 * br)
-            f.head.rotation_euler = [math.radians(v) for v in (NY.NAP_TURN[0] + 0.8 * br, NY.NAP_TURN[1], NY.NAP_TURN[2])]
+            head()
             set_body(f, 0, 1.0)
             f.parts['curl_g'].scale = (1 + 0.004 * br, 1 + 0.004 * br, 1 + 0.020 * br)
         else:
             T.set(2 * math.sin(tau * t), 0.010 + 0.010 * math.sin(tau * t + 1), 4 * math.sin(tau * t))
-            head(0, 2.5 * math.sin(tau * t), 4 * math.sin(tau * t - 0.8))
+            head(0, 2.5 * math.sin(tau * t), 3 * math.sin(tau * t - 0.8))
             set_body(f, 0, 1 + 0.006 * br)
     elif c == 'bito':
         eye = dict(work='focus', alert='alert', idle='ready', joy='wink' if t < 0.5 else 'alert', sleep='sleep')[name]      # 기쁠 때는 윙크했다가 눈이 커진다
@@ -1161,6 +1159,8 @@ def pose(f, P, name, t):
     if name in ('idle', 'alert') and c in ('noya', 'bito', 'solio') and 0.56 < t < 0.605:
         eye = 'sleep'
     f.show(eye)
+    if c == 'noya':
+        NY.follow(f)
     f.root.rotation_euler = (0, 0, math.radians(yaw + TURN.get(c, 0)))
 
 
@@ -1221,6 +1221,83 @@ class Melt:
                 d.update_tag()
 
 
+def clear_sun(f):
+    """옆에 선 이젤의 가는 그림자가 노야의 옆구리에 져 몸이 접힌 듯 보인다. 노야의 몸에서 빛을 찾아 나간 그림자 빛만 이젤을 지나가게 한다. 바닥에 지는 그림자와 방의 빛은 그대로다.
+    빛마다 막는 물건을 따로 고르는 방법(light_linking)은 창빛까지 밝아져 벽이 빈 방과 달라지니 쓰지 않는다."""
+    easel = bpy.data.objects.get('easel')
+    if easel is None:
+        return
+    bpy.context.view_layer.update()
+    c, done = f.root.matrix_world.translation.copy(), {}
+
+    def let(m):
+        nt = m.node_tree
+        new, link = nt.nodes.new, nt.links.new
+        out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL' and n.is_active_output)
+        surf = out.inputs['Surface'].links[0].from_socket
+        lp, ge, far, at, sep = (new('ShaderNode' + n) for n in ('LightPath', 'NewGeometry', 'VectorMath', 'VectorMath', 'SeparateXYZ'))
+        far.operation, at.operation = 'SCALE', 'ADD'          # 맞은 자리에서 빛이 온 길을 되짚으면 그 빛이 떠난 자리다
+        link(ge.outputs['Incoming'], far.inputs[0])
+        link(lp.outputs['Ray Length'], far.inputs['Scale'])
+        link(far.outputs[0], at.inputs[0])
+        link(ge.outputs['Position'], at.inputs[1])
+        link(at.outputs[0], sep.inputs[0])
+        fac = lp.outputs['Is Shadow Ray']
+        for axis, lo, hi in (('X', c.x - 0.85, c.x + 0.85), ('Y', c.y - 0.75, c.y + 0.60), ('Z', c.z + 0.003, c.z + 2.0)):
+            for op, v in (('GREATER_THAN', lo), ('LESS_THAN', hi)):
+                q, w = new('ShaderNodeMath'), new('ShaderNodeMath')
+                q.operation, w.operation = op, 'MULTIPLY'
+                link(sep.outputs[axis], q.inputs[0])
+                q.inputs[1].default_value = v
+                link(fac, w.inputs[0])
+                link(q.outputs[0], w.inputs[1])
+                fac = w.outputs[0]
+        clear, mix = new('ShaderNodeBsdfTransparent'), new('ShaderNodeMixShader')
+        link(fac, mix.inputs[0])
+        link(surf, mix.inputs[1])
+        link(clear.outputs[0], mix.inputs[2])
+        link(mix.outputs[0], out.inputs['Surface'])
+        return m
+    for o in easel.children_recursive:
+        for s in getattr(o, 'material_slots', ()):
+            if s.material:
+                k = s.material.name
+                if k not in done:
+                    done[k] = let(s.material.copy())
+                s.link = 'OBJECT'
+                s.material = done[k]
+
+
+def nap_light(f):
+    """저녁의 노야에게만 닿는 빛. 윤기 도는 짧은 털은 어두운 방에서 검은 덩어리로 묻힌다: 책상 등의 따뜻한 빛이 얼굴에, 창의 푸른 빛이 등선에 닿는다.
+    꼬리 끝의 흰 자리는 뺀다. 같은 빛을 받으면 등처럼 환해지고 앞바닥까지 밝힌다. 바탕은 한 덩어리라 흰 끝만 갈라 두고, 털이 스스로 밝히던 값도 낮춘다"""
+    tail = bpy.data.objects['noya_naptail']
+    tip = tail.copy()
+    tip.data = tail.data.copy()
+    tip.name = 'noya_naptail_tip'
+    L.link(tip, tail.parent)
+    f.parts['curl'].append(tip)
+    for ob, keep in ((tail, False), (tip, True)):
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        k = bm.verts.layers.float['tip']
+        bmesh.ops.delete(bm, geom=[q for q in bm.faces if (sum(v[k] for v in q.verts) / len(q.verts) > NY.TIP - 0.035) != keep], context='FACES')
+        bm.to_mesh(ob.data)
+        bm.free()
+    for m in bpy.data.materials:
+        if m.name.startswith('MAT-noya_wisp'):
+            L.setv(next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), Emission_Strength=0.015)
+    only = bpy.data.collections.new('noya_only')
+    for o in f.root.children_recursive:
+        if o.type not in ('EMPTY', 'LIGHT', 'CAMERA') and not o.name.endswith(('_puff', '_wisp', '_tip')):
+            only.objects.link(o)
+    x, y = SPOT['noya'][:2]
+    for name, power, color, loc, aim, size in (
+            ('noyakey', 60, (1.0, 0.72, 0.46), (x - 1.35, y - 1.9, Z0 + 0.95), (x - 0.20, y - 0.12, Z0 + 0.22), 0.8),
+            ('noyarim', 13, (0.62, 0.74, 1.0), (x - 0.4, y + 0.75, Z0 + 1.5), (x + 0.05, y, Z0 + 0.25), 0.7)):
+        L.lamp(name, 'AREA', power, color, loc=loc, aim=aim, size=size).light_linking.receiver_collection = only
+
+
 def make(c, P):
     x, y, z, yaw = SPOT[c]
     f = FR.MAKE[c](None, (x, y, z), SIZE.get(c, 1.0))
@@ -1229,6 +1306,10 @@ def make(c, P):
         WR.wear(WEAR, f)
     if c == 'noya':
         P['tail'] = NY.Tail(f)
+        if not MINI:
+            clear_sun(f)
+        if EVE:
+            nap_light(f)
     if c == 'mongle':
         P['melt'] = Melt(f)
     return f

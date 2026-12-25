@@ -151,6 +151,8 @@ test('Mac ready waits for the person: install file or current version, no automa
   const f=await fixture({snapshot:{state:'checking',currentVersion:'0.4.95',platform:'darwin'}});
   f.send({state:'ready',platform:'darwin',canInstall:true,canOpenCurrent:true,latestVersion:'0.4.96'});await settle();
   assert.equal(f.dom.el('startup-say').textContent,'새 판을 받았습니다.');assert.deepEqual(visibleActions(f),['startup-install','startup-open-current']);
+  assert.equal(f.dom.el('startup-then').textContent,'설치 파일을 연 뒤 솔리오를 끄고, 앱을 Applications 폴더로 옮겨 바꿔 주세요.');
+  const {copy}=await loaded;assert.equal(copy({state:'ready',platform:'darwin',code:'UPDATE_MANUAL_INSTALL'}).then,'솔리오를 끈 뒤 앱을 Applications 폴더로 옮겨 바꿔 주세요.');
   assert.ok(f.orb.named('forgeAt').some(c=>c[1]===0.5),'the orb stops half cut');
   await f.clock.advance(AUTO_OPEN_MS*2);assert.equal(f.calls.filter(c=>c==='openCurrent').length,0);
   f.dom.el('startup-install').fire('click');await settle();await settle();assert.equal(f.calls.filter(c=>c==='install').length,1);

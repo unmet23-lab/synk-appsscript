@@ -661,20 +661,23 @@ body[data-view="model"] .hd-cta:hover,body[data-view="pkg"] .hd-cta:hover{backgr
 .bx-chat-ctl{display:flex;justify-content:flex-end;margin-top:12px}
 .v-btn.is-done{border-color:var(--berry);color:var(--berry)}
 
-/* 08 AI 기본법 안심 컴플라이언스 */
+/* 08 가상인물 표시: 견본은 인물이 나오는 장면이고, 표시는 얼굴 가까이 둔다(매체 화면의 단추와 자막 자리는 피한다) */
 .bx-end{position:relative;aspect-ratio:16/10;overflow:hidden;background:#111110;color:#fff;transition:aspect-ratio .3s var(--ease)}
-.bx-end img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:50% 22%;opacity:.62}
-.bx-end::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(17,17,16,0) 35%,rgba(17,17,16,.82))}
-.bx-end-copy{position:absolute;left:16px;right:16px;bottom:16px;z-index:1;display:flex;flex-direction:column;gap:6px}
-.bx-end-copy b{font:300 clamp(18px,1.9vw,24px)/1.3 var(--serif);letter-spacing:-.02em}
+.bx-end img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:50% 22%;opacity:.9}
+.bx-end::after{--down:linear-gradient(180deg,rgba(17,17,16,0) 40%,rgba(17,17,16,.08) 52%,rgba(17,17,16,.34) 68%,rgba(17,17,16,.64) 84%,rgba(17,17,16,.84));content:"";position:absolute;inset:0;background:var(--down)}
+/* 두 칸 배치에서는 광고 문구가 밝은 벽 위까지 올라와 문구 쪽만 한 겹 더 어둡게 한다 */
+@media (min-width:1101px){.bx-end::after{background:radial-gradient(95% 105% at 0 100%,rgba(17,17,16,.54),rgba(17,17,16,.34) 38%,rgba(17,17,16,0) 72%),var(--down)}}
+.bx-end-copy{position:absolute;left:16px;right:16px;bottom:16px;max-width:32%;z-index:1;display:flex;flex-direction:column;gap:6px}
+.bx-end-copy b{font:300 clamp(16px,1.65vw,24px)/1.3 var(--serif);letter-spacing:-.02em}
 .bx-end-copy span{font-size:11px;letter-spacing:.24em;color:rgba(255,255,255,.72)}
 .bx-end .bx-ratio{z-index:1}
-.bx-ai-badge{position:absolute;z-index:2;display:inline-flex;align-items:center;gap:6px;padding:4px 8px;background:rgba(15,15,15,.55);border:1px solid rgba(255,255,255,.38);font:500 10.5px/1.2 var(--sans);letter-spacing:.02em;color:rgba(255,255,255,.92);transition:top .3s var(--ease),right .3s var(--ease),bottom .3s var(--ease),left .3s var(--ease)}
-.bx-ai-badge i{width:5px;height:5px;background:var(--berry)}
-.bx-end[data-pos="tr"] .bx-ai-badge{top:12px;right:12px}
-.bx-end[data-pos="br"] .bx-ai-badge{bottom:12px;right:12px}
-.bx-end[data-pos="tl"] .bx-ai-badge{top:48px;left:12px}
-.bx-end[data-pos="br"] .bx-end-copy{right:150px}
+.bx-ai-badge{position:absolute;z-index:2;display:inline-flex;align-items:center;gap:7px;padding:6px 10px;background:rgba(15,15,15,.82);font:600 12.5px/1.25 var(--sans);color:#fff;transition:top .3s var(--ease),right .3s var(--ease),bottom .3s var(--ease),left .3s var(--ease)}
+.bx-ai-badge i{flex:none;width:5px;height:5px;background:var(--berry)}
+/* 양옆 6%는 메타가 릴스에서 비워 두라고 권하는 폭이다 */
+.bx-end[data-pos="tr"] .bx-ai-badge{top:27%;right:6%}
+.bx-end[data-pos="br"] .bx-ai-badge{top:60%;right:6%}
+.bx-end[data-pos="tl"] .bx-ai-badge{top:27%;left:6%}
+:lang(en) .bx-ai-badge{max-width:112px}
 .bx-check{padding:14px 16px 16px;background:var(--surface);border:1px solid var(--hair);border-top:0}
 .bx-check-k{font:600 13.5px/1.35 var(--sans);color:var(--ink)}
 .bx-check-l{margin-top:8px;border-top:1px solid var(--hair-strong);counter-reset:ck}
@@ -738,11 +741,15 @@ body[data-view="model"] .hd-cta:hover,body[data-view="pkg"] .hd-cta:hover{backgr
   .bx-notice{grid-template-columns:minmax(0,1fr)}
   .bx-notice .v-btn{justify-self:start}
   .bx-end{aspect-ratio:4/5}
-  .bx-end[data-pos="br"] .bx-end-copy{right:16px;bottom:52px}
+  .bx-end-copy{max-width:none}
+  :lang(en) .bx-ai-badge{max-width:92px;padding:5px 8px;font-size:11.5px}
+  :lang(en) .bx-ai-badge i{display:none}
+  :lang(en) .bx-end[data-pos="tr"] .bx-ai-badge,:lang(en) .bx-end[data-pos="tl"] .bx-ai-badge{top:20%}
 }
 
 @media (max-width:1100px){
   .bx-panel{grid-template-columns:minmax(0,1fr)}
+  .bx-end-copy b{font-size:clamp(18px,2.6vw,26px)}
 }
 @media (max-width:900px){
   .bx-hooks-hd{grid-template-columns:minmax(0,1fr)}
@@ -1117,6 +1124,13 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
   .hd-util{gap:8px}
   .hd-lang{padding:0 6px}
   .hd-cta{padding:0 10px}
+}
+/* 영어는 낱말이 길어 휴대폰에서 머리 막대의 문의 단추가 화면 밖으로 나갔다(360px에서 29px) */
+@media (max-width:427px){
+  :lang(en) .hd,:lang(en) .hd-util{gap:6px}
+  :lang(en) .hd-logo img{height:15px}
+  :lang(en) .hd-sl{gap:5px;font-size:13px}
+  :lang(en) .hd-cta{padding:0 8px;font-size:13px}
 }
 /* 휴대폰 폭: 「섭외 문의」와 「Inquire」가 화면 밖으로 잘리거나 두 줄로 갈리지 않게 로고와 칸을 줄인다 */
 @media (max-width:480px){

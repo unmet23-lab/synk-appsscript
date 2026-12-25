@@ -7,6 +7,7 @@ function createSlotDesk() {
     closed: '휴무일',
     hours: '제작이나 픽업이 영업 밖',
     past: '제작 시작 경과',
+    lead: '최소 준비시간 부족',
     limit: '하루 최대 초과',
     busy: '기존 미완료와 겹침',
     overdue: '이전 미완료로 보류',

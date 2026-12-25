@@ -53,7 +53,7 @@ const {createStartupUpdateGate,unseenFailureResolved}=require('./platform-startu
 const {createStartupUpdateWindow}=require('./platform-startup-window.cjs');
 const {launchWindowsUpdate,writeHandoffNote,removeHandoffNote,launchCurtain,consumeArrivalNote,curtainEventName,windowHandle}=require('./platform-update-handoff.cjs');
 const {createUpdateRecovery}=require('./platform-update-recovery.cjs');
-const {yieldToUpdatingInstaller}=require('./platform-update-marker.cjs');
+const {yieldToUpdatingInstaller,writeShowRequest}=require('./platform-update-marker.cjs');
 const createSiteVisits=(...args)=>require('./site-visits.cjs').createSiteVisits(...args);
 const siteVisitsWithOutcomes=(...args)=>require('./site-visit-outcomes.cjs').siteVisitsWithOutcomes(...args);
 const createSnsHealth=(...args)=>require('./sns-health.cjs').createSnsHealth(...args);
@@ -185,7 +185,10 @@ const companions=createCompanionFactory({BrowserWindow,session,shell,liveKey:()=
 // 등록부(registry.cjs). fallback은 같은 이름의 명세가 생길 때까지만 쓰는 대체 제공자다. 일감 제공자는 7단계 전까지 회사 칸만 받고, 여는 경로가 생기기 전에는 아무도 부르지 않는다
 const registry=createRegistry({manifests:runtime.clientId==='platform'?require('./products/index.cjs'):[],writeGuard,workTable,motif:()=>solioMotif(),switching:()=>lifecycle.switching(),handChannels:Object.entries(require('./channel-owners.json').channels).filter(([,owner])=>owner==='hand').map(([channel])=>channel),
   host:{userData:app.getPath('userData'),accountStatus:()=>accountStatus(),liveKey:()=>lifecycle.live(),platform:()=>runtime.clientId==='platform'&&!smoke,checkSender:event=>assertSender(event,window,entry,runtime.clientId),send:(channel,value,key)=>sendDesktop(channel,value,key),accepting:()=>quitSequence.accepting()},
-  fallback:{'solio-chief':{solioChiefSchemaTurn:input=>solioChiefSchemaTurn(input),solioChiefDepts:(account,compartment)=>solioChiefDepts(account,compartment)},
+  // 솔리오 표준(standard/host.cjs)이 쓰는 바깥 것. 카드가 부르는 일은 모두 여기로 나간다
+  fallback:{'std-host':{env:()=>({version:app.getVersion(),platform:process.platform,packaged}),online:()=>require('electron').net.isOnline(),open:url=>shell.openExternal(url),
+      owner:member=>require('./oneclick-inspector.cjs').viewerAllowed(oneclickViewersFile(),{synk_user_id:member}),round:cause=>stdRound(cause)},
+    'solio-chief':{solioChiefSchemaTurn:input=>solioChiefSchemaTurn(input),solioChiefDepts:(account,compartment)=>solioChiefDepts(account,compartment)},
     tasks:{'add-from-relay':async({account,compartmentId,input})=>compartmentId!=='company'?{ok:false,code:'COMPARTMENT_FORBIDDEN'}:officeTasks()?.submit(account,input)??{ok:false,code:'NOT_AVAILABLE'}}}});
 // 쓰기 확인이 보는 저장 뿌리 표와 지금 계정 열쇠. 플랫폼 앱이 아니면 회원 자료 뿌리가 없어 걸지 않는다
 if(runtime.clientId==='platform'&&!smoke)writeGuard.configure({classifyPath:require('./storage-roots.cjs').classifyPath(app.getPath('userData'),()=>wipeSeeds()),currentKey:()=>lifecycle.live(),blockedProduct:product=>wipeBlocked.has(product)||registry.isDisabled(product)});
@@ -514,6 +517,8 @@ function keepSolioScreen(request){
 function receiveSolioTopic(argv){
   if(runtime.clientId!=='platform'||smoke)return false;
   const request=solioScreenRequest(argv);if(!request)return false;
+  // 앱을 끄며 새 판으로 바꾸려던 참이면 꺼지는 앱에 창을 만들지 않고, 새로 켤 앱에 주소를 그대로 넘긴다
+  if(platformUpdate?.noticeUse?.(['--',argv.at(-1)]))return true;
   if(keepSolioScreen(request)){
     if(request.id)deliverSolioScreens();else requestPlatformWindow();
   }
@@ -521,9 +526,11 @@ function receiveSolioTopic(argv){
 }
 // synk-solio:quote?q=<견적 코드>(synk.im의 「PC 앱에서 이어 쓰기」). 화면이 들어온 계정의 첫 할 일에 미리 적어 두고, 저장은 사람이 누른다
 function receiveSolioQuote(argv){
-  const quote=runtime.clientId==='platform'&&!smoke?solioQuote(argv):null;
-  if(quote)requestPlatformWindow({type:'fill-store',quote});
-  return Boolean(quote);
+  const quote=runtime.clientId==='platform'&&!smoke?solioQuote(argv):null;if(!quote)return false;
+  // 앱을 끄며 새 판으로 바꾸려던 참이면 견적도 새로 켤 앱에 그대로 넘긴다(receiveSolioTopic과 같다)
+  if(platformUpdate?.noticeUse?.(['--',argv.at(-1)]))return true;
+  requestPlatformWindow({type:'fill-store',quote});
+  return true;
 }
 function pollSolioScreens(){
   if(!solioTimer&&solioScreenQueue.length){
@@ -545,7 +552,7 @@ function releaseSolioStage(win,display){
   win.setOpacity(1);
 }
 function offerSolioScreen(request){
-  if(!startupAllowed||startupGate?.isBlocking())return;
+  if(creatingWindow||!startupAllowed||startupGate?.isBlocking())return;
   if(!window||window.isDestroyed()){
     if(!mainInitialized)return;
     if(!solioOwnsStartup)solioOwnsStartup='window';
@@ -591,6 +598,8 @@ function advanceSolioScreen(request){
   if(!fs.existsSync(file('owner'))&&!fs.existsSync(file('shown')))return true;
   if(!request.accepted&&Date.now()-request.queuedAt>20000)return true;
   if(!request.win){
+    // 꺼지는 앱은 창을 만들지 않고 바로 거절한다. 그러면 엔진이 15초를 기다리지 않고 제 창을 연다
+    if(quittingRequested)throw Error('Solio is quitting');
     if(!fs.existsSync(file('open')))return true;
     offerSolioScreen(request);
     return false;
@@ -941,6 +950,26 @@ function startSolioBots(){
   try{require('electron').powerMonitor.on('resume',solioBotsWake);}catch{}
   try{writeGuard.outside(solioBots);}catch{}
 }
+// 솔리오 표준에서 저절로 도는 일이 모두 지나는 한 길. 설치한 앱 하나만, 회원이 있고, 계정을 바꾸거나 자료를 지우거나 앱을 끄는 중이 아닐 때만 돈다
+// cause: clock 1분 시계, open 켰을 때와 PC가 깨어났을 때, back 솔리오 창으로 돌아오심, edit 적으신 뒤, 그 밖은 바깥에서 난 사건(accounts, keys, update, backup)
+function stdRound(cause='clock'){
+  if(runtime.clientId!=='platform'||smoke||packaged&&!noticeInstallOwner())return;
+  return writeGuard.tick({product:'std',compartment:writeGuard.NO_COMPARTMENT},async()=>{
+    const at=writeGuard.scopeTarget(writeGuard.current());
+    if(at&&!writeGuard.deleting(at)&&!lifecycle.switching()&&quitSequence.accepting())await registry.service('std')?.tick(cause);
+  }).catch(()=>{});
+}
+function startStandard(){
+  if(runtime.clientId!=='platform'||smoke)return;
+  const {setTimeout:after,setInterval:every}=require('node:timers');
+  let soon=null,settled=null;
+  const open=()=>{clearTimeout(soon);soon=after(()=>stdRound('open'),8000);soon.unref?.();};
+  every(()=>stdRound(),60*1000).unref?.();
+  // 로그인이 자리 잡을 때마다 한 번. 토큰만 새로 받은 것은 같은 열쇠라 세지 않는다
+  lifecycle.onAnnounced(key=>{if(key.member&&!lifecycle.sameKey(key,settled))open();settled=key;});
+  open();
+  try{require('electron').powerMonitor.on('resume',open);}catch{}
+}
 // 솔리오 요금제와 크레딧(2단계 설계 10장). 값과 장부는 회사 서버에만 있고, 이 PC는 받은 상태를 잠깐 들고 있다가 화면에 건넨다(solio-plan.cjs).
 // 카드 등록 쪽과 약관은 서버가 준 synk.im 주소만 기본 브라우저로 연다. 이 PC에 회원 자료를 두지 않는다
 let solioPlanService=null;
@@ -1129,7 +1158,7 @@ function solioShortform(){return solioShortformService??=require('./solio-shortf
 const SOLIO_SHORTFORM_CHANNELS=['snapshot','saveAsset','deleteAsset','plan','render','reviseText','confirmPlatformAiDisclosure','exportVideo','exportBenchmarkDraft','cancel','wipe','dismissNotice'];
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
 // 솔리오 점검실 · 사무실 원클릭(12-07): AI 도구 연결 · PC 위생 점검, 사무실 최신화, 사이트 생존 점검. 회원은 각 서비스가 getAuthState(accountStatus)에서 시작과 끝에 다시 읽는다
-let oneclickInspectorService=null,siteProbeService=null,opsService=null,phoneCallsService=null,shopHoursService=null;
+let oneclickInspectorService=null,opsService=null,phoneCallsService=null,shopHoursService=null;
 // 휴대폰 통화 녹음을 이 PC에서 받아써 반복 질문에 더한다(12-18 첫 판, 12-19 4판). Windows x64에서만 쓸 수 있고, 사람이 내 가게에서 켠 계정만 돈다.
 // 받아쓰기 파일(solio-call-stt.cjs)은 휴대폰의 녹음 폴더를 처음 찾았을 때 한 번 받고, 녹음은 앱에 동봉한 FFmpeg로 푼다.
 // 꺼져 있으면 그 계정이 전에 받아쓴 장부를 지운다. 이 PC 밖으로는 아무것도 보내지 않는다
@@ -1175,7 +1204,7 @@ function solioOps(){
     readApp:async()=>{
       const [plan,sites,estimate,calls,hours]=await Promise.allSettled([
         handWiredCall('synk:solio-canon-snapshot',[],()=>solioCanon().snapshot()),
-        handWiredCall('synk:site-probe-snapshot',[],()=>siteProbe().snapshot()),
+        (async()=>require('./cards/site-watch.cjs').sitesOf(await registry.service('std')?.peek('site-watch')))(),
         handWiredCall('synk:open-estimate',[],()=>estimateWindow?.opsSnapshot()),
         Promise.resolve().then(()=>phoneCalls().snapshot()),
         shopHours().snapshot(),
@@ -1209,7 +1238,6 @@ const oneclickViewersFile=()=>require('./sns-health.cjs').defaultViewersFile();
 async function oneclickOfficeRoots(){let view;try{view=await officeCall((service,account)=>service.snapshot(account));}catch{return null;}if(view?.ok===false&&['NOT_AVAILABLE','NOT_ALLOWED','LAUNCHER_ONLY','SIGN_IN_REQUIRED'].includes(view.code))return [];if(!view||view.ok===false)return null;if(!view.available)return [];return [...(Array.isArray(view.departments)?view.departments.map(d=>d?.folder):[]),...(Array.isArray(view.roots?.added)?view.roots.added:[])].filter(f=>typeof f==='string');}
 async function oneclickSubscriptions(){const service=subscriptions();if(!service)return null;try{return await service.snapshot({});}catch{return null;}}
 function oneclickInspector(){return oneclickInspectorService??=require('./oneclick-inspector.cjs').createOneclickInspector({getAuthState:accountStatus,getOfficeRoots:oneclickOfficeRoots,getSubscriptionsSnapshot:oneclickSubscriptions,isPackaged:packaged,env:process.env,platform:process.platform,viewersFile:oneclickViewersFile(),onChanged:()=>sendDesktop('synk:oneclick-inspect-changed')});}
-function siteProbe(){return siteProbeService??=require('./site-probe.cjs').createSiteProbe({userData:app.getPath('userData'),getAuthState:accountStatus,isViewer:account=>require('./oneclick-inspector.cjs').viewerAllowed(oneclickViewersFile(),account),onChanged:()=>sendDesktop('synk:site-probe-changed')});}
 // 솔리오 신규 4기능(12-04): 보고 스타일 · 실행 권한(기본 6), 워크플로우 지도(유료 9), 직원 규칙 · MD(유료 3). 회원은 각 호스트가 getAuthState(accountStatus)에서 다시 읽는다
 let solioUserPrefsService=null,solioWorkflowService=null,officeRulesService=null;
 function solioUserPrefs(){return solioUserPrefsService??=require('./solio-user-prefs.cjs').createSolioUserPrefs({userData:app.getPath('userData'),getAuthState:accountStatus,onChanged:()=>sendDesktop('synk:solio-prefs-changed'),
@@ -1317,7 +1345,7 @@ const wipeBlocked=new Set();
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};const refused=handRefusal();if(refused)return {ok:false,code:refused};const held=lifecycle.live();return trackSolioServiceResult('host',solioErrorOwnerKey(),Promise.resolve().then(()=>work(writeGuard.outside(make))).catch(()=>({ok:false,code:'NOT_AVAILABLE'})).then(result=>lifecycle.sameKey(lifecycle.live(),held)?result:{ok:false,code:'AUTH_CHANGED'}));}
 // 가게 장부도 로그아웃이나 계정 전환이면 만들어 알린다. 로그아웃한 동안 내려받은 파일을 나중에 읽지 않게 그때를 적어 둔다
 // 워크플로우 지도는 화면을 한 번도 열지 않았어도 만들어 알린다. 외부 CLI에 주는 메모리 상태(Live IPC)를 로그아웃 · 계정 전환 즉시 비활성으로 바꾸고, 콜드 스타트에서 로그인 회원의 배정을 올린다
-function solioHostsAccountChanged(state){agendaService?.accountChanged();checkAgenda();solioBotsService?.accountChanged();solioPlanService?.accountChanged();solioHandService?.accountChanged();(solioTaxService??(runtime.clientId==='platform'&&!smoke&&(state??accountStatus())?.sessionGeneration!==0?solioTax():null))?.accountChanged();opsService?.accountChanged();designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();siteProbeService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+function solioHostsAccountChanged(state){agendaService?.accountChanged();checkAgenda();solioBotsService?.accountChanged();solioPlanService?.accountChanged();solioHandService?.accountChanged();(solioTaxService??(runtime.clientId==='platform'&&!smoke&&(state??accountStatus())?.sessionGeneration!==0?solioTax():null))?.accountChanged();opsService?.accountChanged();designCatalogService?.accountChanged();solioExportService?.accountChanged();pcAuditService?.accountChanged();oneclickInspectorService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();try{(solioMotifService??(runtime.clientId==='platform'&&!smoke?solioMotif():null))?.accountChanged();}catch{}officeRulesService?.accountChanged();const pickKey=solioPickKeyOf(state??accountStatus());if(pickKey!==solioPickAuthKey){solioPickAuthKey=pickKey;solioPickService?.accountChanged();}if(solioChiefService){solioChiefService.accountChanged();sendDesktop('synk:solio-chief-progress',{compartment:null,runId:null,status:'auth_changed',stepId:null});}if(solioShortformService){let changed=true;try{changed=solioShortformService.accountChanged(state)?.changed!==false;}catch{changed=true;}if(changed)sendDesktop('synk:solio-shortform-progress',{storeId:null,runId:null,status:'auth_changed'});}officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 // 「이 PC의 내 자료 지우기」(설계 5-1절). 치프와 숏폼의 자기 지우기도 같은 차례를 그 제품 범위로 쓴다. 무엇을 지우는지와 차례는 data-wipe.cjs, 묻는 창과 알림은 data-wipe-desktop.cjs다
 const wipeSeeds=()=>{const partner=require('./chatgpt-partner.json');return {configFingerprint:authConfig?.fingerprint||'unconfigured',chatgptClientId:partner?.clientId,chatgptIssuer:partner?.issuer};};
 let dataWipeService=null;
@@ -1351,7 +1379,6 @@ function handWiredWipes(){
     row('prefs',own,()=>solioUserPrefsService?.accountChanged()),
     row('workflow',own,()=>{const service=solioWorkflowService;solioWorkflowService=null;return service?.dispose();}),
     row('ops',own,()=>{const service=opsService;opsService=shopHoursService=null;service?.accountChanged();}),
-    row('site-probe',own,()=>{const service=siteProbeService;siteProbeService=null;service?.accountChanged();}),
     // 한 번도 열지 않았어도 만들어 부른다. 지운 계정이 이 PC의 휴대폰 녹음을 쥐고 있었으면 그 주인 파일을 놓아야 한다
     row('calls',own,scope=>phoneCalls().forget(scope?.member)),
     // 가게 장부는 결제 정리와 같은 폴더를 쓴다. 닫고 버려야 읽던 일이 지운 폴더를 다시 만들지 않는다
@@ -1489,7 +1516,8 @@ app.on('will-quit',event=>{
     // 가림막에 알리다 난 실패는 넘김을 막지 않는다(가림막은 입력이 닫힌 뒤 10초에 스스로 끝난다)
     try{curtain?.closing();}catch{}
     // 넘김 준비(덮는 창, 가림막)를 기다리는 동안 사람이 끝내면, 설치 작업이 끝나기를 기다린 뒤 넘긴다(그 사이에는 넘김이 바쁘다고 돌아온다)
-    void Promise.resolve(platformUpdate.isBusy()?platformUpdate.waitForIdle():null).then(()=>platformUpdate.completeInstall()).then(result=>{
+    // 기다리는 사이 넘길 것이 없어졌으면 그대로 끝낸다. 사람이 끈 앱의 창을 다시 띄우지 않는다
+    void Promise.resolve(platformUpdate.isBusy()?platformUpdate.waitForIdle():null).then(()=>platformUpdate.needsInstallHandoff()?platformUpdate.completeInstall():{ok:true}).then(result=>{
       if(result.ok&&!platformUpdate.needsInstallHandoff())app.quit();
       else{quittingRequested=false;quitSequence.reset();platformTray?.cancelQuit();startupWindow?.cancelQuit();
         // 조용히 바꾸던 앱(쪽지에 숨음이나 최소화로 적음)은 넘김이 실패해도 그 상태 그대로 둔다. 숨은 창이 다른 프로그램 창 위로 나서지 않는다(0.4.96 검수 F2)
@@ -1538,8 +1566,10 @@ else {
       const cacheRoot=path.join(app.getPath('userData'),'PlatformUpdates');
       platformUpdate=createPlatformUpdater({enabled:packaged&&!smoke,config:runtime.update,currentVersion:app.getVersion(),platform:process.platform,arch:process.arch,cacheRoot,onChange:state=>{if(['downloading','opening'].includes(state.state))trayMemory?.cancel();sendDesktop('synk:update-changed',state);startupGate?.observe(state);if(unseenFailureResolved(unseenFailure,state))unseenFailure=null;},
         requestQuit:()=>setImmediate(()=>app.quit()),openDiskImage:file=>shell.openPath(file),
+        presence:()=>updatePresence(),relaunch:args=>app.relaunch({args}),showInstaller:()=>writeShowRequest({localAppData:process.env.LOCALAPPDATA}),onLeave:()=>platformTray?.dispose(),
         prepareHandoff:info=>prepareUpdateHandoff(info),onHandoffCancelled:info=>{if(info?.reason!=='failed')endHandoff();},
         openInstaller:async(file,options)=>{const nonce=options.automatic?await updateRecovery.prepare({targetVersion:options.version,installerSHA256:options.artifact.sha256,...(options.token?{nonce:options.token}:{})}):null;await launchWindowsUpdate({spawn,file,pid:process.pid,automatic:options.automatic,nonce});}});
+      app.on('browser-window-focus',()=>{platformUpdate?.noticeUse?.();});
       // 시작 창도 앱 창이 기억한 자리를 쓴다. 그래서 창 자리를 시작 관문 앞에서 읽는다
       windowPlacement=createWindowPlacement({directory:app.getPath('userData'),screen,enabled:!smoke});
       // 업데이트 뒤 새 앱: 설치기가 쓴 도착 쪽지에서 창의 자리, 보이는 상태, 마지막 장을 받는다(6절). 이 앱을 켠 프로세스가 쪽지를 쓴 설치기여야 한다
@@ -1554,6 +1584,8 @@ else {
         let recovery;
         try{if(platformUpdate.snapshot().state!=='disabled'&&process.platform==='win32'){updateRecovery=createUpdateRecovery({cacheRoot,localAppData:process.env.LOCALAPPDATA,executablePath:process.execPath,asarPath:app.getAppPath(),currentVersion:app.getVersion()});recovery=await updateRecovery.consume(process.argv);}}
         catch{recovery={code:'UPDATE_RECOVERY_INVALID'};}
+        // 사람이 끈 뒤에 바꾼 판이면 설치기가 켠 이 실행은 창 없이 바로 끝난다. 그 사이 사람이 앱을 불렀으면 그대로 연다
+        if(platformUpdate.quitAfterInstall?.(arrival)&&!openBeforeStartupGate){quietQuit=true;app.quit();return;}
         // 로그인 때 숨은 채 시작이면 시작 창을 띄우지 않는다. 확인은 뒤에서 하고, 실패해도 지금 판을 숨은 채 연다
         // 도착 쪽지가 숨음이나 최소화면 시작 창을 띄우지 않고 숨은 채 시작한 길로 간다(2절)
         if(openBeforeStartupGate){arrivalShow=null;arrivalBoot=null;openBeforeStartupGate=false;}
@@ -1625,6 +1657,8 @@ function showKeptFailure(){
 // 다시 열 때(트레이, 두 번째 실행, 단축키)는 숨어 있던 앱 창을 바로 보인다. 시작 창을 띄우지 않고, 미뤄 둔 판 목록을 비운 뒤 곧바로 뒤에서 확인한다.
 // 다만 숨은 채 시작한 길에서 아직 보이지 않은 실패 장면이 있으면 그 장면을 먼저 보이고, 그 판은 목록에서 비우지 않는다(1-가 구현 설계 2절)
 function requestPlatformWindow(action){
+  // 앱을 끄며 새 판으로 바꾸려던 참이면 업데이터가 앱을 새로 켠다. 꺼지는 앱에 창을 만들지 않는다
+  if(platformUpdate?.noticeUse?.())return;
   // A separate tray click or shortcut remains free to open its own window.
   solioOwnsStartup=false;
   if(window?.solioScreenStage)releaseSolioStage(window,true);
@@ -1761,6 +1795,31 @@ async function prepareUpdateHandoff({token,version,file}={}){
     curtain=launched;
   }catch{}
 }
+/*
+  앱을 닫으면 거기서 멈추는 일이 도는 중인지. 직원에게 맡긴 일, 아이디어 회의, 사업계획서 심사, 디자인 만들기, 숏폼 만들기, 치프에 맡긴 목표를 본다.
+  치프는 확인을 기다리던 목표도 앱을 다시 켜면 「중단됨」으로 닫으므로 함께 본다. 이미 만든 서비스에만 묻고, 3초 안에 답이 없으면 도는 중으로 본다.
+  하루 넘게 움직임이 없는 일은 잊은 것으로 본다. 직원 일과 치프는 마지막으로 움직인 때부터, 나머지는 도는 중이라고 처음 본 때(workSeen)부터 하루를 잰다
+*/
+const workSeen=new Map();
+async function officeAtWork(){
+  const account=officeLoginOf(accountStatus());if(!account){workSeen.clear();return false;}
+  const read=async service=>{try{return await service?.snapshot(account)||{};}catch{return {};}},busy=service=>{try{return service?.isBusy()===true;}catch{return false;}};let timer=null;
+  const seen=await Promise.race([Promise.all([read(officeEmployeeTasks),read(ideaOffice)]),new Promise(resolve=>{timer=setTimeout(resolve,3000);})]);clearTimeout(timer);
+  const now=Date.now(),fresh=at=>now-at<24*60*60*1000,going={noAnswer:!seen,idea:seen?.[1].active===true,bizplan:busy(solioBizplanService),design:busy(solioDesignService),shortform:busy(solioShortformService?.ops)};
+  for(const [name,on] of Object.entries(going)){if(!on)workSeen.delete(name);else if(!workSeen.has(name))workSeen.set(name,now);}
+  let chief=0;try{chief=solioChiefService?.unfinishedAt()||0;}catch{}
+  return [...workSeen.values()].some(fresh)||fresh(chief)||(seen?.[0].tasks||[]).some(t=>['running','terminal'].includes(t.status)&&fresh(t.updatedAt));
+}
+/*
+  지금 앱을 쓰고 있는지를 업데이터에 답한다. 받아 둔 새 판으로 저절로 바꿔도 되는지는 업데이터가 정한다(platform-update.cjs restful).
+  통화나 소리, 쓰다 만 글(draftsUnsaved), 도는 일(officeAtWork)이 있으면 바쁨이다. 따로 연 창이나 창 안의 PULSE, Workspace가 남아 있으면 조용히 바꿀 수 없어 설치 창이 앞으로 뜬다(prepareUpdateHandoff).
+  그때는 숨어 있어도 보이는 창으로 답해, 하던 일 위로 설치 창이 나서지 않고 자리에 사람이 없는 때를 기다리게 한다.
+*/
+async function updatePresence(){
+  const busy=quittingRequested||!!pulseView?.busy()||!!workspaceApp?.busy()||await officeAtWork()||!!window&&!window.isDestroyed()&&await draftsUnsaved(window,3000);
+  const open=BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed()),quiet=open.every(w=>w===window)&&!pulseView?.hasSurface()&&!workspaceView?.hasSurface();
+  return {busy,visible:!quiet||open.some(w=>w.isVisible()&&!w.isMinimized()),minimized:open.some(w=>w.isMinimized()),idleMs:require('electron').powerMonitor.getSystemIdleTime()*1000};
+}
 /* 다시 만든 창이 보이면(또는 8초가 지나면) 가림막을 거둔다. 그 사이에 새 넘김이 시작됐으면 건드리지 않는다 */
 function endHandoffWhenShown(){
   const gen=handoffGen,started=Date.now();
@@ -1862,7 +1921,7 @@ function answerWorkspaceShare(input){
 }
 function prefersReducedMotion(){try{return systemPreferences?.getAnimationSettings?.().prefersReducedMotion===true;}catch{return false;}}
 /* 넘김이 취소되거나 실패했다: 가림막을 끝내고, 덮은 장면을 거두고, 쪽지를 지운다 */
-/* 주 창 화면에 쓰다 만 초안이 있는지 묻는다. 0.7초 안에 답이 없거나 묻지 못하면 「있음」이다(조용히 가지 않는다) */
+/* 주 창 화면에 쓰다 만 글이 있는지 묻는다. 화면에서는 지킴이(renderer/typed-drafts.mjs)가 답한다. 넘기기 직전에는 0.7초, 바꿀 때인지 볼 때는 3초 안에 답이 없거나 묻지 못하면 「있음」이다(조용히 가지 않는다) */
 function draftsUnsaved(win,timeoutMs=700){
   return new Promise(resolve=>{
     if(!win||win.isDestroyed()||win.webContents.isLoading?.()){resolve(true);return;}
@@ -1883,7 +1942,7 @@ function endHandoff(){
 function beginPlatformStartup(recoveryCode=null,recoveryReleaseId=null,{hidden=false,initialError=null}={}){
   if(startupGate?.isBlocking()){showStartupWindow();return Promise.resolve();}
   startupAllowed=false;startupGate?.dispose();startupWindow?.dispose();startupWindow=null;orbBoot=null;
-  startupGate=createStartupUpdateGate({updater:platformUpdate,platform:process.platform,recoveryCode,recoveryReleaseId,initialError,hidden,keepDeferred:!!initialError,
+  startupGate=createStartupUpdateGate({updater:platformUpdate,platform:process.platform,recoveryCode,recoveryReleaseId,initialError,hidden,keepDeferred:!!initialError,carrying:()=>!!pendingDesktopAction,
     onSilentFailure:failure=>{if(!failure.silent)unseenFailure=failure;},onChange:state=>startupWindow?.publish(state),proceed:()=>handoffToMain()});
   if(!hidden&&(platformUpdate.snapshot().state!=='disabled'||recoveryCode||initialError))showStartupWindow();
   return startupGate.start();
@@ -1958,10 +2017,13 @@ function initializeAccountServices(){
     careNotifications.start();
   }
   startSolioBots();
+  startStandard();
 }
+// 창을 만드는 동안에도 두 번째 실행의 부름이 끼어든다. 그때 또 만들면 보이지 않는 창이 하나 남아 조용한 업데이트가 걸리지 않는다
+let creatingWindow=false;
 function createWindow(){
   if(!startupAllowed){showStartupWindow();return;}
-  if(!appLocationReady)return;
+  if(!appLocationReady||creatingWindow)return;
   waitingForFirstWindow=false;
   mainWindowReady=false;
   let smokeDownload=null;const smokeNetworkRequests=[],smokeConsoleErrors=[];
@@ -2022,7 +2084,7 @@ function createWindow(){
   // 시작 창에서 넘어올 때는 시작 창이 있던 자리 그대로 만든다(사람이 시작 창을 옮겼어도 따라간다)
   const handoffBounds=isPlatform?startupHandoff?.bounds:null;
   const placement=isPlatform?(handoffBounds?{...windowPlacement.restore(),x:handoffBounds.x,y:handoffBounds.y,width:handoffBounds.width,height:handoffBounds.height,maximized:handoffBounds.maximized}:windowPlacement.restore()):null;
-  window=new BrowserWindow({width:isPlatform?1440:1180,height:isPlatform?940:860,minWidth:isPlatform?960:720,minHeight:isPlatform?680:580,...(placement?{x:placement.x,y:placement.y,width:placement.width,height:placement.height,minWidth:placement.minWidth,minHeight:placement.minHeight}:{}),title:current.productName,icon:path.join(app.getAppPath(),'assets',isPlatform&&process.platform==='win32'?'platform.ico':runtime.clientId+'.png'),show:false,autoHideMenuBar:true,frame:!isPlatform,backgroundColor:isPlatform?'#000000':'#ffffff',webPreferences:preferences(path.join(__dirname,'preload.cjs'),partition)});
+  creatingWindow=true;try{window=new BrowserWindow({width:isPlatform?1440:1180,height:isPlatform?940:860,minWidth:isPlatform?960:720,minHeight:isPlatform?680:580,...(placement?{x:placement.x,y:placement.y,width:placement.width,height:placement.height,minWidth:placement.minWidth,minHeight:placement.minHeight}:{}),title:current.productName,icon:path.join(app.getAppPath(),'assets',isPlatform&&process.platform==='win32'?'platform.ico':runtime.clientId+'.png'),show:false,autoHideMenuBar:true,frame:!isPlatform,backgroundColor:isPlatform?'#000000':'#ffffff',webPreferences:preferences(path.join(__dirname,'preload.cjs'),partition)});}finally{creatingWindow=false;}
   Menu.setApplicationMenu(process.platform==='darwin'?Menu.buildFromTemplate([{label:current.productName,submenu:[{role:'about'},{role:'quit'}]},{label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}]):null);
   const contents=window.webContents;
   contents.on('did-finish-load',sendTeachingView);
@@ -2116,6 +2178,8 @@ function createWindow(){
   window.on('focus',()=>{connectionRecovery?.recoverIfGone?.();scheduleFocusClientsCheck();});
   // 창이 보이거나 초점을 받으면 트레이의 앱 줄도 다시 본다. 설치 생명주기는 설치 · 삭제를 알리지 않는다(PC 0.5.0 설계 검토 D2)
   if(isPlatform)for(const event of ['show','focus'])window.on(event,()=>{void syncTrayApps();solioBotsService?.opened();});
+  // 표준이 열어 드린 자리(Windows 설정, 사이트)를 고치고 돌아오시면 그 건을 바로 다시 본다
+  if(isPlatform)window.on('focus',()=>stdRound('back'));
   // 최소화한 채 되돌려 켠 앱의 미룬 실패는 사람이 작업 표시줄에서 창을 되살릴 때 보인다(0.4.97 엔진 검수 GA2)
   if(isPlatform)window.on('restore',()=>{showKeptFailure();});
   if(isPlatform){
@@ -2334,10 +2398,6 @@ function createWindow(){
     'synk:oneclick-refresh-office':input=>solioHostCall(oneclickInspector,service=>service.refreshOffice(input)),
     'synk:solio-ops-snapshot':()=>solioHostCall(solioOps,service=>service.snapshot()),
     'synk:solio-ops-run':input=>solioHostCall(solioOps,service=>service.run(input)),
-    'synk:site-probe-snapshot':()=>solioHostCall(siteProbe,service=>service.snapshot()),
-    'synk:site-probe-add':input=>solioHostCall(siteProbe,service=>service.add(input)),
-    'synk:site-probe-remove':input=>solioHostCall(siteProbe,service=>service.remove(input)),
-    'synk:site-probe-run':()=>solioHostCall(siteProbe,service=>service.run()),
     // 솔리오 신규 4기능(12-04): 화면은 값만 넘기고 회원은 호스트가 로그인에서 읽는다. 직원 규칙은 사무실 묶음(officeCall)을 거친다
     'synk:solio-prefs-snapshot':()=>solioHostCall(solioUserPrefs,service=>service.snapshot()),
     'synk:solio-prefs-update':patch=>solioHostCall(solioUserPrefs,service=>service.update(patch)),

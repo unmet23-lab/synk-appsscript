@@ -33,7 +33,7 @@ if(!process.versions.electron){
   process.stdout.write(JSON.stringify({ok:result.ok,out,runs:runs.map(r=>({mode:r.mode,ok:r.ok,checks:r.checks?.length,failed:r.checks?.filter(c=>!c.ok).map(c=>({name:c.name,...c.detail})),error:r.error,stderr:r.stderr,consoleErrors:r.consoleErrors,blockedRequests:r.blockedRequests,timings:r.timings}))},null,2)+'\n');
   if(!result.ok)process.exitCode=1;
 }else{
-  const {app,BrowserWindow,protocol,session,Menu}=require('electron'),{createNativeContent}=require('../src/native-content.cjs'),{preferences}=require('../src/security.cjs');
+  const {app,BrowserWindow,protocol,session,Menu,ipcMain}=require('electron'),{createNativeContent}=require('../src/native-content.cjs'),{preferences}=require('../src/security.cjs');
   const arg=name=>process.argv.find(v=>v.startsWith('--'+name+'='))?.slice(name.length+3);
   const profile=arg('profile'),out=arg('out'),mode=arg('mode')||'main';
   if(!profile||!path.basename(profile).startsWith(PREFIX)||path.dirname(profile)!==os.tmpdir())require('./electron-child-guard.cjs').refuse(__filename,'Isolated profile required');
@@ -76,6 +76,11 @@ if(!process.versions.electron){
     const ONLY=String(process.env.ORB_QA_ONLY||'').split(',').map(s=>s.trim()).filter(Boolean);const only=id=>!ONLY.length||ONLY.includes(id);
     Menu.setApplicationMenu(null);
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
+    // 솔리오 표준은 창마다 진짜 한 길 하나가 답한다(solio-std-desk.cjs). 창이 닫히면 함께 치운다
+    const {createStdDesk}=require('./solio-std-desk.cjs'),stdDesks=new Map();
+    const stdDesk=wc=>{let desk=stdDesks.get(wc.id);if(!desk){desk=createStdDesk({changed:value=>{if(!wc.isDestroyed())wc.send('orb-qa-std-changed',value);}});stdDesks.set(wc.id,desk);wc.once('destroyed',()=>{stdDesks.delete(wc.id);void desk.close();});}return desk;};
+    ipcMain.handle('orb-qa-std',(event,...asked)=>stdDesk(event.sender).call(...asked));
+    ipcMain.handle('orb-qa-std-set',(event,to)=>{stdDesk(event.sender).reset(to);});
     async function open({width=1440,height=900,partition,cards=false,community=false,calm=false,shortform=false,audit=false,revenue=false,starter=false,bots=false,calls=false,officeDev=false,plan=false,hand=false,work=false,tax=false,swap=null}={}){
       const ses=session.fromPartition(partition||('orb-qa-'+Date.now()+Math.random()));
       ses.setPermissionRequestHandler((_c,_p,cb)=>cb(false));ses.setPermissionCheckHandler(()=>false);
@@ -625,7 +630,7 @@ if(!process.versions.electron){
           const h2=await heads();
           const gone=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]');return {hidden:room.hidden,rows:room.querySelectorAll('button.row').length,say:room.querySelector('[data-vis-say]').textContent,anyText:/사람이|검색|AI에게/.test(room.textContent)};})()");
           const g3=await goRoom(w,'oneclick'),g4=await goRoom(w,'visits');
-          const site=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]'),sp=room.querySelector('[data-site-probe]'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;return {probe:vis(sp),rows:room.querySelectorAll('button.row[data-vis]').length,anyText:/사람이|AI에게/.test(room.textContent)};})()");
+          const site=await w.js("(()=>{const room=document.querySelector('#portal-entry [data-room=solio-visits]'),sp=room.querySelector('[data-std-face]'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0;return {probe:vis(sp),rows:room.querySelectorAll('button.row[data-vis]').length,anyText:/사람이|AI에게/.test(room.textContent)};})()");
           check('16 another account (not a viewer) lands on 오늘, never sees the previous answer, and reaches 방문자와 사이트 for the site check only',back.ok&&h2.seg.length===0&&h2.today&&h2.sub.length===0&&h2.objs===0&&gone.hidden&&gone.rows===0&&!gone.say&&!gone.anyText&&g3.ok&&g4.ok&&site.probe&&site.rows===0&&!site.anyText,{h2,g3,g4,site,...gone});
           w.win.destroy();
         }
@@ -2050,7 +2055,7 @@ if(!process.versions.electron){
           const capRow=async(name,key)=>{for(const [W,Hh] of sizes){w.win.setContentSize(W,Hh);await wait(380);await w.js('window.__sq('+JSON.stringify(key)+').scrollIntoView({block:"start"})');await wait(150);await capture(w,`${name}-${W}`);}w.win.setContentSize(1440,900);await wait(300);};
           const s0=await poll(()=>w.js(`(()=>{const r=document.querySelector('#portal-entry [data-room=settings]');return {shown:!!r&&!r.hidden,mode:document.documentElement.dataset.orbClient,solioHidden:document.querySelector('#portal-entry [data-room=solio]').hidden,say:r.querySelector('[data-aside-text]').textContent,then:r.querySelector('[data-aside-then]').textContent,foot:r.querySelector('[data-aside-foot]').textContent,act:r.querySelector('.read [data-room-act]').textContent,heading:document.querySelector('#portal-entry [data-orb-heading]').textContent,onSay:document.activeElement===r.querySelector('[data-aside-say]'),rows:[...r.querySelectorAll('button.row[data-key]')].map(b=>b.dataset.key)};})()`),v=>v.shown&&v.onSay&&v.say==='이 PC의 SYNK는 최신 판입니다.'&&v.rows.length===8);
           const c0=await calls(w);
-          check('18-12 「설정」 opens the settings room in the face with the update sentence, how it starts, and the version',s0.shown&&s0.mode==='app'&&s0.solioHidden&&s0.onSay&&s0.heading==='설정'&&s0.say==='이 PC의 SYNK는 최신 판입니다.'&&s0.then==='컴퓨터를 켤 때 함께 켜지 않습니다.'&&s0.foot==='SYNK Platform 0.4.97, 시험판, Windows'&&s0.act==='문제 알리기용 정보 복사'&&JSON.stringify(s0.rows)==='["update","pc","firstrun","today","start","key","view","notice"]'&&['prefs-get','care-status','update-status'].every(c=>c0.includes(c)),s0);
+          check('18-12 「설정」 opens the settings room in the face with the update sentence, how it starts, and the version',s0.shown&&s0.mode==='app'&&s0.solioHidden&&s0.onSay&&s0.heading==='설정'&&s0.say==='이 PC의 SYNK는 최신 판입니다.'&&s0.then==='컴퓨터를 켤 때 함께 켜지 않습니다.'&&s0.foot==='솔리오 0.4.97, 시험판, Windows'&&s0.act==='문제 알리기용 정보 복사'&&JSON.stringify(s0.rows)==='["update","pc","firstrun","today","start","key","view","notice"]'&&['prefs-get','care-status','update-status'].every(c=>c0.includes(c)),s0);
           // 「처음 안내」 줄(solio-firstrun.mjs firstrunSettingsRow): 아직 마치지 않았다고 말하고, 펼치면 「처음 안내 다시 열기」 하나가 선다. 열기는 누르지 않는다(첫 화면이 바뀐다)
           await sopen('firstrun');await wait(300);
           const fr0=await w.js("(()=>{const b=window.__sq('firstrun');return {mid:(b?.querySelector('.mid')||{}).textContent||'',acts:[...(window.__sin('firstrun')?.querySelectorAll('[data-room-act]')||[])].map(x=>x.textContent+'|'+x.dataset.roomAct),opened:!!b&&b.classList.contains('opened')};})()");
@@ -2250,6 +2255,11 @@ if(!process.versions.electron){
           check('5 Enter in the fan opens PULSE only',p.ok&&c.includes('open:/pulse-app/')&&!c.includes('open:/'),{...p.state,calls:c});
           await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);
           await click(w,'.fan-go[data-go="solio"]');const s2=await until(w,s=>s.ui==='app'&&!s.fan);let inSolio=null;for(let i=0;i<100&&!inSolio?.ok;i++){inSolio=await w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio-oneclick]'),say=document.querySelector('#portal-entry [data-room=solio-oneclick] [data-oc-title]');return {ok:!!r&&!r.hidden&&!!say&&say.textContent.trim().length>0,hidden:r?.hidden,say:(say?.textContent||'').trim().slice(0,40),rooms:[...document.querySelectorAll('#portal-entry [data-room]')].filter(x=>!x.hidden).map(x=>x.dataset.room)};})()");if(!inSolio.ok)await wait(60);}check('5 going to Solio from the fan',s2.ok&&inSolio.ok,{...s2.state,...inSolio});
+          // 방문자와 사이트에 적다 만 주소는 다른 공간에 다녀오셔도 그대로다
+          const hop=async to=>{await click(w,'.here-orb');await until(w,s=>s.fan);await wait(500);await click(w,`.fan-go[data-go="${to}"]`);await until(w,s=>s.ui==='app'&&!s.fan);await wait(600);};
+          const sites=await todayRow(w,'site-watch');await wait(800);await w.js("document.querySelector('#portal-entry [data-std-face] [name=url]').value='적던 주소';true");
+          await hop('pulse');const afar=await w.js("document.documentElement.dataset.orbBand||''");await hop('solio');const typed=await w.js("document.querySelector('#portal-entry [data-std-face] [name=url]').value");
+          check('5 what was being typed in 방문자와 사이트 is still there after a visit to PULSE',sites&&afar==='pulse'&&typed==='적던 주소',{sites,afar,typed});
           w.win.destroy();
         }
         // 5-2. 배정이 둘이고 구독이 없는 회원도 곧바로 솔리오의 첫 문장을 본다
@@ -2481,7 +2491,7 @@ if(!process.versions.electron){
           await until(w,s=>s.mode==='app'&&s.ui==='app',{timeout:12000});await wait(1600);
           const look=()=>w.js(`(()=>{const q=s=>document.querySelector('#portal-entry '+s),st=q('.orb-stage'),vis=n=>!!n&&!n.hidden&&!n.closest('[hidden]')&&n.getClientRects().length>0&&getComputedStyle(n).visibility!=='hidden'&&getComputedStyle(n).display!=='none';
             const box=n=>{if(!vis(n))return null;const r=n.getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),left:Math.round(r.left),right:Math.round(r.right)};};
-            const ck=q('[data-room=solio-oneclick]'),sn=q('[data-office-subnav]'),pc=q('[data-room=pc]'),rt=q('[data-runtime-bar="subs"]'),sp=q('[data-site-probe]'),say=q('[data-room=solio] > .say');
+            const ck=q('[data-room=solio-oneclick]'),sn=q('[data-office-subnav]'),pc=q('[data-room=pc]'),rt=q('[data-runtime-bar="subs"]'),sp=q('[data-std-face]'),say=q('[data-room=solio] > .say');
             return {prog:st.dataset.prog||null,aside:vis(pc),today:vis(q('[data-room=solio-oneclick] [data-tl]')),back:vis(sn)?(sn.querySelector('.subnav-back')?.textContent||'').trim():'',
               seg:[...document.querySelectorAll('#portal-entry [data-orb-seg] [role=tab]')].filter(vis).map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-selected')),
               sub:vis(sn)?[...sn.querySelectorAll('[data-orb-arg]')].map(b=>b.dataset.orbArg+':'+b.textContent.trim()+':'+b.getAttribute('aria-current')):[],subLabel:sn?.getAttribute('aria-label')||'',
@@ -2490,10 +2500,10 @@ if(!process.versions.electron){
               subBox:box(sn),ckBox:box(ck?.querySelector('.ck')),ckStageBox:box(ck?.querySelector('.ck-stage')),ckAreasBox:box(ck?.querySelector('.ck-areas')),pcBox:box(pc),pcFirst:box(pc?.querySelector('[data-aside-say],.say')),
               hy:vis(pc?.querySelector('.pa-hy'))?pc.querySelector('.pa-hy').textContent:'',
               rtb:vis(rt)?rt.textContent:'',rtbBox:box(rt),sayBox:box(say),
-              sp:vis(sp)?sp.textContent:'',spRows:vis(sp)?[...sp.querySelectorAll('.spv-row')].map(r=>r.querySelector('.spv-label').textContent+'|'+r.querySelector('.spv-word').textContent):[],
+              sp:vis(sp)?sp.textContent:'',spRows:vis(sp)?[...sp.querySelectorAll('.sfv-row')].map(r=>r.querySelector('.sfv-name').textContent+'|'+r.querySelector('.sfv-word').textContent):[],
               scrollW:document.documentElement.scrollWidth,innerW:innerWidth};})()`);
           // 새 화면의 글: 두 콕핏, 하위 탭, AI 도구 줄, 사이트 점검, 비밀키 위생에 가운뎃점 · 줄표 · 개발자 말이 없다
-          const banned=()=>w.js(`(()=>{const out=[];for(const s of ['[data-room=solio-oneclick]','[data-office-subnav]','[data-runtime-bar]','[data-site-probe]','.pa-hy','[data-orb-seg]']){for(const n of document.querySelectorAll('#portal-entry '+s)){if(n.closest('[hidden]'))continue;const t=n.textContent+' '+[...n.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label')).join(' ')+' '+(n.getAttribute('aria-label')||'');if(/[·—]|Claude\\s*Code/.test(t))out.push(s+': '+(t.match(/.{0,30}(?:[·—]|Claude\\s*Code).{0,30}/)||[''])[0]);}}return out;})()`);
+          const banned=()=>w.js(`(()=>{const out=[];for(const s of ['[data-room=solio-oneclick]','[data-office-subnav]','[data-runtime-bar]','[data-std-face]','.pa-hy','[data-orb-seg]']){for(const n of document.querySelectorAll('#portal-entry '+s)){if(n.closest('[hidden]'))continue;const t=n.textContent+' '+[...n.querySelectorAll('[aria-label]')].map(x=>x.getAttribute('aria-label')).join(' ')+' '+(n.getAttribute('aria-label')||'');if(/[·—]|Claude\\s*Code/.test(t))out.push(s+': '+(t.match(/.{0,30}(?:[·—]|Claude\\s*Code).{0,30}/)||[''])[0]);}}return out;})()`);
           const openRow=async k=>{const r=await todayRow(w,k);await wait(800);return r;};
           const backToday=async()=>{const x=await pressReachable(w,'#portal-entry [data-office-subnav] .subnav-back');await wait(600);return x;};
           let v=await look();
@@ -2515,21 +2525,48 @@ if(!process.versions.electron){
           // AI 도구 연결 줄 → 협업 흐름이 없는 회원은 구독과 정산
           const b5=await backToday();const o6=await openRow('runtime');v=await look();
           check('checkup-6 「‹ 오늘」 returns to 오늘, and the 오늘 row AI 도구 연결 opens 구독과 정산 for a member without 협업 흐름',b5&&o6&&v.prog==='subs'&&/AI 도구 연결 상태/.test(v.rtb),{b5,o6,prog:v.prog});
-          // 오늘의 내 사이트 줄 → 방문자와 사이트: 사이트 생존 점검 패널
-          await backToday();const o7=await openRow('site');v=await look();
-          check('checkup-7 the 오늘 row 내 사이트 opens 방문자와 사이트 with the site probe panel and its two saved addresses',o7&&v.prog==='visits'&&/내 사이트와 공개 링크/.test(v.sp)&&v.spRows.length===2,{prog:v.prog,sp:v.sp.slice(0,200),rows:v.spRows});
-          await pressReachable(w,'#portal-entry [data-site-probe] .spv-run');await wait(700);v=await look();
-          check('checkup-7 지금 모두 점검 turns 확인 전 into 정상 and 인증서 만료',JSON.stringify(v.spRows)===JSON.stringify(['쇼핑몰|정상','예전 소개 페이지|인증서 만료']),{rows:v.spRows});
-          await capture(w,'checkup-site-probe-1440');
+          // 오늘의 내 사이트 줄 → 방문자와 사이트: 솔리오 표준의 판. 시험의 본체가 진짜 한 길과 카드로 답하고 사이트의 답만 지어낸 것이다(solio-std-desk.cjs)
+          const OLD='check:site-watch:u-old00002',desk=stdDesk(w.win.webContents);
+          const face=()=>w.js(`(()=>{const p=document.querySelector('#portal-entry [data-std-face]'),vis=n=>!!n&&!n.closest('[hidden]')&&n.getClientRects().length>0,t=n=>vis(n)?n.textContent.trim():'';
+            return {title:t(p.querySelector('.sfv-title')),say:t(p.querySelector('.sfv-say')),live:t(p.querySelector('.sfv-live')),count:t(p.querySelector('.sfv-count')),rows:[...p.querySelectorAll('.sfv-row')].map(r=>r.querySelector('.sfv-name').textContent+'|'+r.querySelector('.sfv-word').textContent),subs:[...p.querySelectorAll('.sfv-sub')].map(n=>n.textContent),
+              pill:[...p.querySelectorAll('.oss-pill')].filter(vis).map(b=>b.textContent.trim()),focus:p.contains(document.activeElement)?(document.activeElement.textContent.trim()||document.activeElement.name||''):'',typed:p.querySelector('[name=url]').value};})()`);
+          // 판의 단추 하나를 글로 찾아 사람처럼 누른다(손 밑에 있을 때만). row를 주면 그 줄의 단추다
+          const facePress=async(label,row='')=>{const has=await w.js(`(()=>{document.querySelectorAll('[data-qa-press]').forEach(n=>delete n.dataset.qaPress);const p=document.querySelector('#portal-entry [data-std-face]'),b=[...p.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}&&(b.closest('.sfv-row')?.textContent||'').includes(${JSON.stringify(row)}));if(b)b.dataset.qaPress='1';return !!b;})()`);return has&&pressReachable(w,'#portal-entry [data-qa-press]');};
+          const faceUntil=(ok,timeout=6000)=>poll(face,ok,{timeout,every:80,hold:200});
+          const type7=(url,label='')=>w.js(`(()=>{const p=document.querySelector('#portal-entry [data-std-face]');p.querySelector('[name=url]').value=${JSON.stringify(url)};p.querySelector('[name=label]').value=${JSON.stringify(label)};return true;})()`);
+          const onToday=()=>w.js(`!!document.querySelector(${JSON.stringify(TODAY_C('row:'+OLD))})`);
+          await backToday();
+          const stood=await poll(onToday,ok=>ok,{timeout:6000}),oldRow=await w.js(`(document.querySelector(${JSON.stringify(TODAY_C('row:'+OLD))})?.textContent||'').trim()`);
+          check('checkup-7 the site that shows a danger warning stands on 오늘 by its own name, without anyone pressing a check',stood&&/예전 소개 페이지를 열면 위험 경고가 뜹니다/.test(oldRow),{stood,oldRow});
+          const o7=await openRow('site-watch');v=await look();let f=await faceUntil(x=>x.rows.length===2);
+          check('checkup-7 괜찮은 것 opens 방문자와 사이트 with the panel: its two saved addresses, what is wrong and one filled button',o7&&v.prog==='visits'&&f.title==='내 사이트'&&JSON.stringify(f.rows)===JSON.stringify(['쇼핑몰|괜찮음','예전 소개 페이지|지금 봐 주세요'])&&JSON.stringify(f.pill)===JSON.stringify(['지금 모두 점검'])&&f.count==='등록 2/10',f);
+          await capture(w,'checkup-site-1440');
           w.win.setContentSize(390,844);await wait(450);
-          await capture(w,'checkup-site-probe-390');
+          await capture(w,'checkup-site-390');
           w.win.setContentSize(1440,900);await wait(350);
-          await w.js(`(()=>{const f=document.querySelector('#portal-entry [data-site-probe] .spv-add');f.querySelector('[name=url]').value='new.example.com';f.querySelector('[name=label]').value='QA 새 주소';f.querySelector('.spv-addbtn').click();return true;})()`);
-          await wait(900);v=await look();
-          const added=v.spRows.some(r=>r.startsWith('QA 새 주소|'));
-          check('checkup-7 주소 추가 adds the address (https is added) and checks it at once',added&&v.spRows.length===3&&(await w.js('window.__orbFixture.siteItems()')).some(i=>i.url==='https://new.example.com/'),{rows:v.spRows});
-          await w.js(`(()=>{const b=[...document.querySelectorAll('#portal-entry [data-site-probe] [data-spv-del]')].find(b=>b.closest('.spv-row').textContent.includes('QA 새 주소'));b?.click();return !!b;})()`);await wait(700);v=await look();
-          check('checkup-7 삭제 removes it',v.spRows.length===2&&!v.spRows.some(r=>r.startsWith('QA 새 주소')),{rows:v.spRows});
+          // 넘기시면 오늘에서 내려가고, 다시 알리기를 누르시면 되돌아온다
+          const s7=await facePress('이 문제는 넘기기','예전 소개 페이지');f=await faceUntil(x=>x.rows.includes('예전 소개 페이지|넘겨 두심'));
+          await backToday();const gone7=!(await onToday());await openRow('site-watch');
+          const b7=await facePress('다시 알리기','예전 소개 페이지'),f2=await faceUntil(x=>x.rows.includes('예전 소개 페이지|지금 봐 주세요'));await backToday();const again7=await poll(onToday,ok=>ok,{timeout:4000});await openRow('site-watch');
+          check('checkup-7 이 문제는 넘기기 takes the line off 오늘 and 다시 알리기 brings it back, and the focus never lands on a delete button',s7&&f.rows.includes('예전 소개 페이지|넘겨 두심')&&gone7&&b7&&f2.rows.includes('예전 소개 페이지|지금 봐 주세요')&&again7&&f.focus!=='지우기'&&f2.focus!=='지우기',{s7,f,gone7,b7,f2,again7});
+          // 사이트가 고쳐진 뒤 지금 모두 점검을 누르시면 오늘의 줄이 내려간다
+          desk.see({'old.example.com':require('./solio-std-desk.cjs').OK});
+          const r7=await facePress('지금 모두 점검');f=await faceUntil(x=>x.rows.length===2&&x.rows.every(r=>r.endsWith('|괜찮음')));await backToday();const cleared=!(await onToday());await openRow('site-watch');await faceUntil(x=>x.rows.length===2);
+          check('checkup-7 지금 모두 점검 after the site is fixed turns it to 괜찮음 and takes its line off 오늘',r7&&f.rows.length===2&&f.rows.every(r=>r.endsWith('|괜찮음'))&&cleared,{r7,f,cleared});
+          await type7('new.example.com','QA 새 주소');const a7=await facePress('주소 추가');f=await faceUntil(x=>x.rows.includes('QA 새 주소|괜찮음'));
+          check('checkup-7 주소 추가 adds the address (https is added) and looks at it by itself',a7&&f.rows.length===3&&f.rows.includes('QA 새 주소|괜찮음')&&f.subs.includes('https://new.example.com/')&&f.typed==='',f);
+          await type7('https://new.example.com/');await facePress('주소 추가');f=await faceUntil(x=>/이미/.test(x.live));
+          check('checkup-7 the same address again is told as already there and nothing is added',f.rows.length===3&&/이미 적어 두신 주소/.test(f.live),f);
+          await type7('file:///C:/site.html');await facePress('주소 추가');f=await faceUntil(x=>!!x.live&&!/이미/.test(x.live));
+          check('checkup-7 an address that cannot be opened is refused in one plain sentence and what was typed stays',f.rows.length===3&&f.live.length>8&&f.typed==='file:///C:/site.html',f);
+          // 적다 말고 오늘에 다녀오시거나, 그 위에 설정을 여셨다 닫거나, 로그인이 새로 고쳐져도 적으시던 글은 그대로다
+          const away=[];await backToday();away.push((await face()).title);await openRow('site-watch');f=await faceUntil(x=>x.rows.length===3);
+          await w.js("document.querySelector('#portal-entry [data-settings-btn]').click();true");await wait(500);away.push((await face()).title);await key(w,'Escape');await wait(500);const f5=await faceUntil(x=>x.rows.length===3);
+          await w.js('window.__orbFixture.setAuth('+JSON.stringify({configured:true,status:'restoring',signedIn:false,sessionGeneration:11})+')');await wait(300);const mid=await face();await w.js('window.__orbFixture.setAuth('+JSON.stringify(signedIn('none'))+')');const f6=await faceUntil(x=>x.rows.length===3);
+          check('checkup-7 what was being typed is still there after a visit to 오늘, after the settings were opened over it and while the sign-in is renewed',away.join('')===''&&[f,f5,mid,f6].every(x=>x.typed==='file:///C:/site.html'&&x.rows.length===3),{away,f,f5,mid,f6});
+          await type7('');
+          const d7=await facePress('지우기','QA 새 주소');f=await faceUntil(x=>x.rows.length===2);const u7=await facePress('지운 주소 되돌리기'),f3=await faceUntil(x=>x.rows.length===3);await facePress('지우기','QA 새 주소');const f4=await faceUntil(x=>x.rows.length===2);
+          check('checkup-7 지우기 takes it off and 지운 주소 되돌리기 brings it back',d7&&f.rows.length===2&&u7&&f3.rows.some(r=>r.startsWith('QA 새 주소|'))&&f4.rows.length===2,{d7,f,u7,f3,f4});
           // 창 크기마다(앱의 가장 작은 창 960×680까지): 오늘은 가로로 넘치지 않고, 내 PC 진단 위 「‹ 오늘」 줄은 곁방과 겹치지 않으며, 새 화면에 금지 글이 없다
           if(!(await look()).today)await backToday();
           for(const [W,Hh] of [[1440,900],[1280,720],[960,680]]){

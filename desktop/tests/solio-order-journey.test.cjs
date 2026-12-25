@@ -41,6 +41,37 @@ test('영업시간을 저장하거나 쉬는 날을 더해도 잡아 둔 메일 
   f.input.plan.canon.essence.pricing+='\n시간당 제작 한도: 3개';
   assert.ok(choice(await f.read(),'recheck'),'가격 구조를 고치면 전처럼 다시 확인한다');
 });
+test('견적을 보낸 뒤 그날이 쉬는 날이 되면 없는 새 회신을 찾게 하지 않고 그 까닭을 바로 말한다',async t=>{
+  const f=app(t),hours={open:'10:00',close:'20:00',closed:[1],holidays:[],leadHours:24,dayLimit:5},mail=f.input.estimate.data.threads[0];
+  f.input.hours=hours;
+  let d=await f.read();
+  await f.read(d,find(d).id,'quoted');
+  // 견적 비서는 받을 수 없게 된 주문을 다시 확인할 글로 돌려놓는다
+  Object.assign(mail,{status:'review',orderRuleCheck:true});
+  for(const off of [{holidays:['2026-12-23']},{closed:[3]},{close:'15:00'},{open:'16:00'}]){
+    f.input.hours={...hours,...off};d=await f.read();
+    assert.match(find(d).detail,/^견적을 보낸 뒤 그날이 쉬는 날이/m);assert.doesNotMatch(find(d).detail,/새로운 회신/);assert.ok(!choice(d,'reserved'));
+  }
+  // 쉬는 날 때문이 아니거나 손님이 정말 글을 더 보냈으면 전처럼 손님 글부터 보게 한다
+  f.input.hours=hours;d=await f.read();assert.match(find(d).detail,/^기존 합의 이후 새로운 회신/m);
+  f.input.hours={...hours,closed:[3]};mail.activityId='more';d=await f.read();assert.match(find(d).detail,/^기존 합의 이후 새로운 회신/m);
+});
+test('영업시간에 적어 둔 준비시간을 공방 기준에서 다시 저장해도 잡아 둔 예약을 다시 확인하라고 하지 않는다',async t=>{
+  const f=app(t),hours={open:'10:00',close:'20:00',closed:[1],holidays:[],leadHours:24,dayLimit:5},mail=f.input.estimate.data.threads[0];
+  f.input.hours=hours;
+  let d=await f.read();const id=find(d).id;
+  await f.read(await f.read(d,id,'quoted'),id,'reserved');
+  const rules=async value=>{mail.orderRules=value;d=await f.read();return choice(d,'recheck')?'recheck':choice(d,'paid')?'paid':'';};
+  assert.equal(await rules({leadHours:24,freeLetters:null}),'paid');
+  assert.equal(await rules({leadHours:48,freeLetters:null}),'paid','영업시간에 적은 준비시간이 대신한다');
+  assert.equal(await rules({leadHours:24,freeLetters:2}),'recheck','무료 글자 수를 새로 정하면 전처럼 다시 확인한다');
+  await f.read(d,id,'recheck');
+  assert.equal(await rules({leadHours:48,freeLetters:2}),'paid');
+  // 영업시간을 저장하기 전이나 앞 판에서 잡은 예약에는 공방 기준의 준비시간까지 적혀 있다
+  f.input.hours=null;assert.equal(await rules({leadHours:24,freeLetters:3}),'recheck');
+  await f.read(d,id,'recheck');
+  f.input.hours=hours;assert.equal(await rules({leadHours:24,freeLetters:3}),'paid');
+});
 test('답을 기다리는 견적은 지금 저장된 하루 한도와 준비시간으로 다시 보고, 영업시간을 읽지 못하면 예약으로 넘기지 않는다',async t=>{
   const f=app(t,[order,order.replace('3시','5시')]),hours={open:'10:00',close:'20:00',closed:[],holidays:[],leadHours:24,dayLimit:6};
   f.input.plan.canon.essence.pricing='피스타치오 케이크 1호 42,000원';f.input.hours=hours;
@@ -168,8 +199,11 @@ test('쉼표로 이어 적은 가격과 추가금도 한 상품의 값과 추가
   for(const none of ['없음','무료','0원'])assert.match(await title('피스타치오 케이크 1호 42,000원;레터링 추가금 '+none),/42,000원/,none);
   // 값이 아닌 추가금과 조건이 붙은 추가금은 금액을 셈하지 않는다
   for(const rest of [';레터링 추가금 상담',';레터링 추가금: 3,000원, 5자 초과 시 5,000원',';레터링 추가금 3,000원, 5자 초과 시 5,000원',';레터링 추가금: 0원, 영문 2,000원',
-    ', 주말 45,000원',', 당일 주문 50,000원',', 예약금 10,000원',', 딸기 케이크 1호 39,000원, 부가세 별도',', 딸기 케이크 1호 39,000원, 주말은 5,000원 추가',', 크리스마스 추가금 5,000원',', 토요일 추가금 5,000원'])
+    ', 주말 45,000원',', 당일 주문 50,000원',', 예약금 10,000원',', 딸기 케이크 1호 39,000원, 부가세 별도',', 크리스마스 추가금 5,000원'])
     assert.doesNotMatch(await title('피스타치오 케이크 1호 42,000원'+rest),/\d,000원/,rest);
+  // 받는 날(12월 23일)은 수요일이다. 주말에 더 받는 값은 이 주문과 상관없고, 수요일에 더 받는 값이면 셈하지 않는다(2026-12-25)
+  for(const rest of [', 딸기 케이크 1호 39,000원, 주말은 5,000원 추가',', 토요일 추가금 5,000원'])assert.match(await title('피스타치오 케이크 1호 42,000원'+rest),/42,000원/,rest);
+  for(const rest of [', 평일은 5,000원 추가',', 수요일 추가금 5,000원'])assert.doesNotMatch(await title('피스타치오 케이크 1호 42,000원'+rest),/\d,000원/,rest);
 });
 test('추가금이 적힌 것을 부탁한 주문은 기본값만으로 금액을 셈하지 않는다',async t=>{
   const title=async text=>{
