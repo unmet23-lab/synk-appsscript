@@ -141,6 +141,9 @@ test('문 여는 시간을 묻는 손님께는 저장한 값으로 답하고, �
   const run = (from, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 86400000).toISOString().slice(0, 10));
   assert.match(await offs([...run('2027-02-17', 8), '2027-03-05']), /휴무일\s+월요일, 2월 17일부터 24일까지(?!,)/);
   assert.doesNotMatch(await offs(run('2027-02-21', 5)), /2월/);
+  // 사이에 늘 쉬는 월요일(2월 22일, 12월 28일)이 끼어도 이어진 휴무다. 따로 적지 않으셔도 끝날까지 알린다
+  assert.match(await offs(run('2027-02-17', 12).filter(d => d !== '2027-02-22')), /휴무일\s+월요일, 2월 17일부터 28일까지(?!,)/);
+  assert.match(await offs(['2026-12-26', '2026-12-27', '2026-12-29', '2026-12-31']), /12월 26일부터 29일까지, 12월 31일/);
   const [only] = await build(ctx({ canon: H.withHours({}, MINE), tables: {} }));
   assert.equal(only.blocked, true, '영업시간만 저장했다고 점검 카드가 서지 않는다');
   // 같은 뜻으로 적은 안내는 다르다고 하지 않는다
@@ -216,6 +219,13 @@ test('비어 있던 준비시간을 처음 적었다가 되돌리면 다시 비�
     assert.equal(f.state.hours.leadHours, 24);
     assert.deepEqual([(await undo(f)).leadHours, f.state.hours], [before, { ...MINE, leadHours: kept }], `${kept} ${old}`);
   }
+  // 영업시간을 저장하기 전에 처음 적은 준비시간도, 그 뒤에 영업시간을 저장했다가 되돌리면 빈칸이다
+  const g = counter(t);
+  await save(g, 24);
+  await g.ok('shopBook', { op: 'setHours', revision: (await g.read()).revision, hours: { open: '10:00', close: '19:00', limit: 5, closed: [], holidays: [] } });
+  assert.equal(g.state.hours.leadHours, 24);
+  await undo(g);
+  assert.equal(g.state.hours.leadHours, null);
   // 빈칸으로 돌아가면 예전에 적어 둔 「최소 준비시간: 4시간」을 다시 본다
   const lead = leadHours => orders.settings({ canon: H.withHours(canon, { ...MINE, leadHours }), today: TODAY, nowHHmm: '09:00', tables: {}, state: {} }).leadMinutes;
   assert.deepEqual([lead(null), lead(0)], [240, 0]);
