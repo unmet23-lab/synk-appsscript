@@ -286,9 +286,8 @@ async function make(c, sure = null, agreed = []) {
     f.ask = null;
     // 답을 기다리는 사이에 칸을 고치거나 새 글을 붙이셨으면 앞의 값으로 여쭙거나 만들지 않는다. 3개로 여쭌 것에 8개가 넘어가거나, 고치기 전의 견적이 나간다
     if (f.lock || JSON.stringify(quoteInput({ ...f, rate: rushOf(c.w, f, !!old).rate }, old)) !== sent) { c.say('그사이 고치신 칸이 있어 만들지 않았습니다. 확인하고 다시 눌러 주세요.', 'bad'); return; }
-    // 본체는 깎아 드리는 조건만 있어도 확인을 청한다. 방금 사장님이 정한 것이라 가격표와 다른 값이 없으면 다시 여쭙지 않는다
-    const off = offList(c.w, v, o.day), own = !off.length && !Object.values(o.day || {}).some(x => x.price === null) && (v.cut || !!(old?.pending || old)?.tier);
-    if (o.reason || (o.priceWarning && !own && sure !== o.priceWarning)) { f.ask = { reason: o.reason, agree: o.agree || [], agreed, options: o.options || [], others: o.others || [], draft: o.draft, warning: o.priceWarning, off }; return; }
+    // 본체는 깎아 드리는 조건만 있어도 확인을 청한다(priceWarning). 방금 사장님이 정한 것이라, 가격표와 맞지 않는 말(asks)이 있을 때만 여쭙는다
+    if (o.reason || (o.asks && sure !== o.asks)) { f.ask = { reason: o.reason, agree: o.agree || [], agreed, options: o.options || [], others: o.others || [], draft: o.draft, warning: o.asks, off: offList(c.w, v, o.day) }; return; }
     const before = new Set(c.w.orders.map(x => x.id));
     // 확정한 주문이면 약속을 그대로 두고 바꾼 견적만 만든다. 답을 기다리던 것이 있으면 어느 것을 갈아 끼우는지 함께 보낸다
     const kind = old?.confirmed ? { replace: true, amend: true, ...(old.pending ? { over: old.pending.version } : {}), ...(backOf(c, old, o.order.amount) ? { reviewExcess: backOf(c, old, o.order.amount) } : {}) } : { replace: false };

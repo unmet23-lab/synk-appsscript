@@ -80,10 +80,13 @@ const paid=text=>{
   return Math.max(0,...won.map(([,man='',chun='',rest=''])=>man.replace(/,/g,'')*1e4+chun*1e3+rest.replace(/,/g,'')*1));
 };
 // 가격표의 줄 가운데 받는 방법의 값. 「현수막 설치비」는 현수막을 파는 가게에서만 그렇고, 그런 줄만 파는 가게(퀵 회사)는 모두 파는 물건이다. 거기에 「야간 추가」 같은 더하는 돈만 함께 적었어도 그렇다.
+// 상품 칸(canon.products)에 다른 물건이 적혀 있으면(「맞춤 케이크」, 「꽃배달」) 그 값을 「50,000원부터」나 「문의」로 적어 상품으로 읽지 못했어도 그런 가게가 아니다. 상품 칸이 비었으면 못 읽은 줄이 있는지로 가른다.
 // 상품 목록(sold)에는 「택배 수수료」와 한 이름에 값이 둘인 「배송비」가 없다. 그런 줄은 가격표의 줄(rows)에서 찾아 더하고, 값이 둘이면 비운다(null)
-function waysOf(sold,rows){
+const HAUL=/^(?:퀵|택배|배송|배달|소?화물|서류|물건|짐|용달|운송|운반|탁송|이사|심부름|물류|오토바이|다마스|라보|트럭|\d톤|서비스|대행|전문|접수|발송|픽업|당일|긴급)+$/;
+function waysOf(sold,rows,canon){
   const wares=sold.filter(row=>!by(row.item)),fits=row=>{const way=!backs(row.item)&&wayFor(row.item);return way&&(!way.of.length||way.of.some(w=>wares.some(x=>same(x.item).includes(same(w)))));};
-  if(sold.every(row=>fits(row)||isPlus(row.item)))return [];
+  const names=String(canon?.products||'').split(/[,、/;·\n]/).map(name=>bareOf(name).trim()).filter(Boolean),hauls=names.every(name=>name.split(/\s+/).every(w=>HAUL.test(w)||PLACE.test(w))),read=names.length||rows.every(row=>row.item);
+  if(hauls&&sold.every(row=>fits(row)||read&&isPlus(row.item)))return [];
   const lost=new Map();
   for(const {item,price} of rows){
     if(!item||!clean(item,48)||/추가금|\d\s*원\s*[,~]/.test(item)||!fits({item})||sold.some(row=>isOffer(row,item)))continue;
@@ -93,17 +96,17 @@ function waysOf(sold,rows){
   return [...sold.filter(fits),...lost.values()];
 }
 // 가격표에 적힌 더하는 돈: 받는 방법의 값(「배송비 3,500원」, 「택배 3,500원」)과 추가(「토퍼 추가금 3,000원」, 「인원 추가 20,000원」), 할증(「야간 할증 30,000원」). 만들 물건이 아니라 견적의 비용 줄에 들어가고, 제작 수량으로 세지 않는다.
-// 추가의 앞에 붙은 요일과 때(「주말 추가 보정」, 「야간 추가 인원」), 뒤에 붙은 말(「토퍼 추가 시」, 「레터링 추가 (10자 이내)」, 「인원 추가 2인」, 「시간 추가 30분당」)은 걷고 본다. 「설탕 무추가」는 아니다.
+// 추가의 앞에 붙은 요일과 때(「주말 추가 보정」, 「야간 추가 인원」), 뒤에 붙은 조건(「토퍼 추가 주문 시」, 「레터링 추가 최대 10자」, 「인원 추가 4인 이상」, 「시간 추가 30분당」)은 걷고 본다. 「토퍼(추가)」도 추가이고, 「설탕 무추가」는 아니다.
 // 깎아 주는 돈과 미리 받거나 돌려주는 돈(BACK)도 더하는 돈이 아니다. 괄호에 적은 것은 그 말로 끝날 때만(KIND) 그렇다: 「인원 추가 (예약금)」은 아니고, 「인원 추가 (할인 불가)」는 더하는 돈이다
-const PLUS=/^(?:(?:야간|심야|새벽|아침|저녁|오전|오후|당일|급행|긴급|명절|연휴|준?성수기|비수기) ?)*추가 ?[가-힣\d]|(?:(?<!무)추가|할증) ?(?:금액?|비용?|요금|료)? ?(?:시|할 ?(?:때|경우))? ?(?:\d[\d.,]* ?[가-힣a-z]{1,3}|[가-힣]{1,2}당)?$/i,BACK=/할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약|한도/,KIND=/(?:할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약)(?:금액?|액|가)? ?(?:\d[\d.,]* ?[만천]? ?(?:원|%|퍼센트|프로)?)?$/;
-const bareOf=name=>name.normalize('NFKC').replace(/\([^()]*\)/g,' '),backs=name=>BACK.test(bareOf(name))||[...name.normalize('NFKC').matchAll(/\(([^()]*)\)/g)].some(([,note])=>KIND.test(note.trim()));
-const isPlus=name=>{const text=bareOf(name);return !backs(name)&&PLUS.test(strict(found(text)).reduceRight((s,t)=>s.slice(0,t.at)+' '+s.slice(t.cut),text).replace(/\s+/g,' ').trim());};
+const PLUS=/^(?:(?:야간|심야|새벽|아침|저녁|오전|오후|당일|급행|긴급|밤|명절|연휴|추석|설날?|크리스마스|성탄절|준?성수기|비수기) ?)*추가 ?[가-힣\d]|(?:(?<!무)추가|할증) ?(?:금액?|비용?|요금|료)? ?(?:(?:[가-힣]{2} ?)?시|할 ?(?:때|경우))? ?(?:(?:(?:최대|최소) ?)?\d[\d.,]* ?[가-힣a-z]{1,3}(?: ?(?:이내|이상|이하|초과|미만|까지|단위))?|[가-힣]{1,2}당)?$/i,BACK=/할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약|한도/,KIND=/(?:할인|쿠폰|적립|예약금|계약금|선금|보증금|환불|위약)(?:금액?|액|가)? ?(?:\d[\d.,]* ?[만천]? ?(?:원|%|퍼센트|프로)?)?$/;
+const bareOf=name=>name.normalize('NFKC').replace(/\([^()]*\)/g,' '),noted=(name,re)=>[...name.normalize('NFKC').matchAll(/\(([^()]*)\)/g)].some(([,note])=>re.test(note.trim())),backs=name=>BACK.test(bareOf(name))||noted(name,KIND);
+const isPlus=name=>{const text=bareOf(name);return !backs(name)&&(noted(name,/^추가(?:금액?|비용?|요금)?$/)||PLUS.test(strict(found(text)).reduceRight((s,t)=>s.slice(0,t.at)+' '+s.slice(t.cut),text).replace(/\s+/g,' ').trim()));};
 // 「인원 추가 1인」은 세는 말을 떼어 이름으로 삼고, 가격표에 적힌 이름은 raw에 둔다. 떼면 이름이 같아지는데 값이 다르면(「인원 추가 1인 20,000원」과 「인원 추가 30,000원」) 적힌 이름 그대로 따로 둔다.
 // 이름까지 같은데 값이 다르면 어느 것인지 몰라 값을 비운다(null). 그래도 더하는 돈인 것은 안다.
 // 상품 칸을 채운 가게의 「주말 추가 3,000원」은 그날 값이 달라진다는 말로도 읽혀 이름 없이 온다. 만들기 전에 여쭙는 것과 별개로, 고를 수는 있게 적힌 글(line)에서 찾는다
 const dayPlus=line=>{const m=/^(.{1,48}?)\s*:?\s*(\d{1,3}(?:,\d{3})+|\d{1,9})\s*원$/.exec(line);return m&&isPlus(m[1])?{item:m[1],price:Number(m[2].replace(/,/g,''))}:{};};
 function charges(ctx,sold=offers(ctx)){
-  const rows=priceRows(ctx.canon),ways=waysOf(sold,rows),all=[];
+  const rows=priceRows(ctx.canon),ways=waysOf(sold,rows,ctx.canon),all=[];
   for(const row of rows){
     const {item:raw,price}=row.item?row:dayPlus(row.line);
     if(!raw||!clean(raw,48)||!number(price,1e9,1))continue;
@@ -176,7 +179,7 @@ function parse(ctx,raw,previous,cycleDate){
   const whole=raw.normalize('NFKC').replace(/다름(?:이|도)?[ \t]*아니(?:라|고|오라)(?:요|,)?/g,' '),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
   const info=shopNote(note||cakeNote(text,'케이크 주문'),text,ctx);
-  const sold=offers(ctx),ways=waysOf(sold,priceRows(ctx.canon)).filter(row=>row.price),things=sold.filter(row=>!ways.includes(row));
+  const sold=offers(ctx),ways=waysOf(sold,priceRows(ctx.canon),ctx.canon).filter(row=>row.price),things=sold.filter(row=>!ways.includes(row));
   // 「택배로 2개 보내 주세요」의 2개는 보낼 물건의 수다. 이름에 바로 붙은 수만 그것을 시킨 수로 센다
   const numbered=row=>{const at=text.replace(new RegExp(spot(row.item).source+'(?!으?로)','gi'),mark(0));return at!==text&&countFor(at,text,row).count!==null;};
   const alone=row=>{const word=by(row.item);return new RegExp(/출장|설치|포장/.test(word)?word+'(?!으?로)'+NO_WAY:'(?:'+spot(row.item).source+'|'+wayCall(word)+')'+COST,'i').test(text);};
@@ -384,9 +387,8 @@ function preview(ctx,store,v){
   const extras=v.extras??[],lines=[{item:item.trim(),price,count,fee:false}];
   if(!Array.isArray(extras)||extras.length>7)fail('추가 품목과 비용은 7줄까지 적을 수 있습니다.');
   let units=count,products=price*count,fees=0;
-  const warnings=[];
-  if(tier)warnings.push(tier.min+'개 이상 '+won(tier.sale)+' / 정상가 '+won(tier.regular)+' / 적용 단가 '+won(price));
-  else if(prior)warnings.push('기존 묶음 할인 조건을 해제합니다.');
+  // 깎아 드리는 조건(deal)은 방금 사장님이 정한 것이라, 가격표와 맞지 않아 여쭐 말(warnings)과 따로 둔다
+  const warnings=[],deal=tier?tier.min+'개 이상 '+won(tier.sale)+' / 정상가 '+won(tier.regular)+' / 적용 단가 '+won(price):prior?'기존 묶음 할인 조건을 해제합니다.':'';
   // 앞 판에서 「수제 쿠키 1개」로 만든 주문을 다시 고칠 때는 그 이름을 그대로 둔다. 부탁하지 않은 품목이 바뀐 것처럼 보이지 않게 한다
   const kept=(name,entry)=>(previous?.lines||[previous]).some(l=>l&&same(l.item)===same(name))?name:entry.item;
   const menu=offers(ctx),week=weekOf(ctx.canon,menu),day={};
@@ -456,8 +458,10 @@ function preview(ctx,store,v){
   const risk=require('./solio-daily-fulfillment.cjs').risk(v.risk,amount);
   const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
   // agree는 화면이 「이대로 만들기」에 실어 보낼 종류다. 지난 시각이 섞이면 비운다
+  // asks는 화면이 여쭐 말이다. 깎아 드리기로 했으면 깎기 전 가격을 가격표와 견준다. 여러 개일 때의 값은 방금 정한 것이라 묻지 않는다
+  const settled=original&&tier&&!onDate(week,original,date)&&stepped(ctx.canon,menu,original,count),asks=[original&&!settled?differs(original,tier?.regular??price,count):'',...warnings].filter(Boolean).join('\n');
   return {order,reason:check.reason,agree:check.kinds.every(Boolean)?check.kinds:[],options,others,previous,risk,forecast,
-    priceWarning:[original?differs(original,price,count):'',...warnings].filter(Boolean).join('\n'),
+    asks,priceWarning:[asks,deal].filter(Boolean).join('\n'),
     // 요일마다 값이 다른 가게에서 받는 날의 값이 평소와 다른 품목과, 가격표에 적힌 그날의 이름과 값(얼마인지 모르면 null). 화면이 「가격표대로 고치기」에 쓴다
     ...(Object.keys(day).length?{day}:{}),
     // 되는 시각이 없을 때 손님께 여쭐 말. 견적 글은 화면(solio-work-model.mjs의 quoteText)이 짓는다

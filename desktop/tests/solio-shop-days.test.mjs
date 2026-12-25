@@ -143,6 +143,12 @@ test('더하는 돈도 받는 날의 값이 가격표에 따로 있으면 여쭌
   const lift = ctx('가족사진 250,000원;주말할증 50,000원;평일 저녁 추가 10,000원'), lw = { catalog: orders.offers(lift), fees: orders.charges(lift) };
   const say = (name, date) => orders.preview(lift, { orders: [], rules: [], daily: {} }, quoteInput({ ...blankQuote(), item: '가족사진', price: '250000', count: '1', date, time: '14:00', leadMinutes: '60', extras: [nameLine(lw, blankLine(true), name)] })).priceWarning.split('\n').filter(s => /붙지 않는/.test(s));
   assert.deepEqual([say('주말할증', day), say('주말할증', '2026-12-25'), say('평일 저녁 추가', '2026-12-28'), say('주말할증', '2026-12-28'), say('평일 저녁 추가', day), say('평일 저녁 추가', '2026-12-25')], [[], [], [], ['주말할증: 받는 날에는 붙지 않는 비용입니다.'], ...Array(2).fill(['평일 저녁 추가: 받는 날에는 붙지 않는 비용입니다.'])]);
+  // 깎아 드리기로 한 견적은 그 조건만으로는 여쭙지 않고, 가격표와 맞지 않는 말은 그대로 여쭌다. 깎은 가격이 아니라 깎기 전 가격을 가격표와 견준다
+  const deal = (date, regular, extra) => {
+    const r = orders.preview(lift, { orders: [], rules: [], daily: {} }, { ...quoteInput({ ...blankQuote(), item: '가족사진', price: String(regular), count: '3', date, time: '14:00', leadMinutes: '60', extras: extra ? [nameLine(lw, blankLine(true), extra)] : [] }), price: regular - 20000, tier: { min: 3, regular, sale: regular - 20000 } });
+    return [r.asks, r.priceWarning.split('\n').at(-1).startsWith('3개 이상')];
+  };
+  assert.deepEqual([deal('2026-12-28', 250000), deal('2026-12-28', 240000), deal(day, 250000, '주말할증'), deal('2026-12-28', 250000, '주말할증')], [['', true], ['등록 단가 250,000원과 다릅니다.', true], ['250,000원은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.', true], ['주말할증: 받는 날에는 붙지 않는 비용입니다.', true]]);
   // 「인원 추가」와 「인원 추가 1인」은 가격표의 한 줄이다
   const both = names => orders.preview(c, { orders: [], rules: [], daily: {} }, quoteInput({ ...blankQuote(), item: '가족사진', price: '250000', count: '1', date: '2026-12-28', time: '14:00', leadMinutes: '60', extras: names.map((name, i) => nameLine(w, blankLine(i === 1), name)) }));
   assert.throws(() => both(['인원 추가', '인원 추가 1인']), /가격표의 같은 비용이 두 줄입니다\(「인원 추가」, 「인원 추가 1인」\)\. 한 줄만 남겨 주세요\./);

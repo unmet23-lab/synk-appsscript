@@ -2433,6 +2433,30 @@ test('토요일 견적을 월요일로 옮기면 주말 값으로 넣은 비용�
   assert.deepEqual([n.date, n.amount, n.lines.map(l => [l.item, l.price])], ['2026-12-28', 280000, [['가족사진', 250000], ['출장비', 30000]]]);
 });
 
+test('많이 사시면 깎아 드리기로 한 견적도 가격표와 맞지 않는 말은 건너뛰지 않고, 깎아 드리는 조건은 다시 여쭙지 않는다', async t => {
+  const s = shop('deal', {}, WEEK('가족사진 250,000원;출장비 30,000원;주말 출장비 50,000원')), v = await mount(t, s), order = async () => (await s.studio('open')).model.orders[0];
+  await fillNew(v, { item: '가족사진', count: '3', date: '2026-12-22', time: '14:00' });
+  await v.click('할인, 조건, 시안 더 적기');
+  await v.type('q:new|cut', true);
+  await v.type('q:new|cutMin', '3');
+  await v.type('q:new|cutPrice', '230000');
+  await v.click('비용 더하기');
+  await v.type('q:new|x0.item', '출장비');
+  await v.click('견적 만들기');
+  const o = await order(), ed = f => `q:edit:${o.id}|${f}`;
+  assert.deepEqual([o.amount, o.price, o.tier.sale], [720000, 230000, 230000], '깎아 드리는 조건만 있으면 바로 만든다');
+  await more(v, '조건 바꾸기');
+  await v.type(ed('date'), '2026-12-26');
+  await v.click('바뀐 견적 만들기');
+  assert.match(v.text(), /「주말 출장비」 50,000원입니다/);
+  assert.doesNotMatch(v.text(), /정상가|적용 단가/, '깎아 드리는 조건을 장부 말로 다시 읽어 드리지 않는다');
+  assert.equal((await order()).version, o.version, '여쭙기 전에는 만들지 않는다');
+  await v.click('가격표대로 고치기');
+  if ((await order()).version === o.version) await v.click('이 금액으로 만들기');
+  const n = await order();
+  assert.deepEqual([n.date, n.lines.map(l => [l.item, l.price])], ['2026-12-26', [['가족사진', 230000], ['출장비', 50000]]]);
+});
+
 test('견적을 보낸 사이에 그날이 찼으면 확정하기 전에 까닭을 보이고, 그래도 받기로 하시면 한 번 더 눌러 확정한다', async t => {
   const s = shop('full', {}, RULED()), day = { date: '2026-12-26' }, a = await booked(s, day), b = await make(s, { ...day, time: '16:00' }), c = await make(s, { ...day, time: '17:00', terms: '예약금 10,000원 입금 뒤 제작' }), row = async o => (await rowsOf(s)).find(r => r.id === o.id);
   for (const o of [b, c]) await s.daily('ledger', { ...ref(o), op: 'sent' });
