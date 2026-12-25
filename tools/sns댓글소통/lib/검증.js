@@ -448,7 +448,8 @@ function 채널핸들열쇠(platform, handle) {
     // www. · m.은 플랫폼 주소 앞에서만 뗀다. 핸들 「m.synk.mn」의 점은 이름이다(12-18 아스트라 GA6).
     .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
   // 슬러그 없는 페이스북 주소(profile.php?id=…)는 id가 이름이다. 쿼리를 지우면 서로 다른 페이지가 한 열쇠로 합쳐진다(12-18 카본 핵심 A2).
-  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞);
+  // 번호만 있는 경로(facebook.com/615…)와 people/이름/번호도 같은 페이지를 가리킨다.
+  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞) || (p === 'facebook' && /^(?:people\/[^/?#]+\/)?(\d{8,})\/*(?:[?#]|$)/.exec(앞));
   if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
   const h = 앞.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
   return p && h && !h.includes('/') && h !== 'profile.php' ? `${p}:${h}` : null;
@@ -545,8 +546,10 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
         if (!ws.length) continue;
         넣기(account, ws);
         const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
-        const 채널열쇠 = 채널핸들열쇠(목록줄?.platform, 목록줄?.handle);
-        if (채널열쇠) 넣기(채널열쇠, ws); else 못이음.push(account);
+        // 핸들이 없는 페이스북 페이지는 목록에 handle: null과 번호가 든 publicUrl로 적혀 있다. 둘 다 있으면 둘 다로 잇는다.
+        const 채널열쇠들 = new Set([목록줄?.handle, 목록줄?.publicUrl].map((x) => 채널핸들열쇠(목록줄?.platform, x)).filter(Boolean));
+        for (const k of 채널열쇠들) 넣기(k, ws);
+        if (!채널열쇠들.size) 못이음.push(account);
         const k = keywordsByAccount.get(account) || new Set();
         for (const w of ws) k.add(w);
         keywordsByAccount.set(account, k);

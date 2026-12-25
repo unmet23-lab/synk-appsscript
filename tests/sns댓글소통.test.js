@@ -6550,15 +6550,20 @@ test('12-25 계정 낱말: 핸들이 없는 페이스북 페이지는 채널 주
   const 목록 = path.join(path.dirname(파일), 'sns-계정.json');
   const 주소 = 'https://www.facebook.com/profile.php?id=61500000000123';
   const 계정들 = JSON.parse(fs.readFileSync(목록, 'utf8'));
-  계정들.accounts['lab-facebook'].handle = 주소;
-  fs.writeFileSync(목록, JSON.stringify(계정들));
-  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
   const 찾기 = (url) => {
     const [채널] = 워크.buildChannels({ inboxProvider: { channels: [{ channelId: 'c' }] }, channels: [{ id: 'c', platform: 'facebook', name: 'SYNK', url }], accounts: [{ id: 'a', platform: 'facebook', name: 'SYNK', canonicalUrl: url, handle: null }] });
     return [...검증.accountWordsFor(idx, { key: 채널.accountId, platform: 채널.platform, handle: 채널.handle, url: 채널.url })];
   };
-  assert.deepEqual(찾기(주소), ['ТЕСТ']);
-  assert.deepEqual(찾기(주소.replace('123', '124')), []);
+  let idx;
+  // 운영 계정 목록의 꼴: 핸들 없이 publicUrl에 번호, 이름과 번호 주소를 함께 가짐, handle 칸에 번호 주소.
+  for (const 칸 of [{ handle: null, publicUrl: 주소 }, { handle: 'facebook.com/synkworld', publicUrl: 주소 }, { handle: 주소 }]) {
+    계정들.accounts['lab-facebook'] = { platform: 'facebook', ...칸 };
+    fs.writeFileSync(목록, JSON.stringify(계정들));
+    idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+    assert.equal(idx.accountWordsError, null);
+    for (const url of [주소, 'https://www.facebook.com/61500000000123/', 'https://www.facebook.com/people/SYNK-LAB/61500000000123/?locale=mn_MN']) assert.deepEqual(찾기(url), ['ТЕСТ'], `${JSON.stringify(칸)} ${url}`);
+    assert.deepEqual(찾기(주소.replace('123', '124')), []);
+  }
 });
 
 test('12-25 계정 낱말: 핸들로만 이어진 채널도 낱말이 든 공개 답글은 보내지 않고, 핸들 없는 페이지의 낱말 댓글은 DM 몫으로 비운다', async (t) => {
