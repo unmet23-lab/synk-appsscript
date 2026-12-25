@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="synk-visit-scope" content="excluded">
+<meta name="theme-color" content="#000000">
+<title>물 한 그릇 | SYNK Calm</title>
+<link rel="preload" href="./art/suit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./water.css?v=1">
+</head>
+<body>
+<main class="calm" data-sound="off">
+  <canvas id="bowl" aria-hidden="true"></canvas>
+  <header>
+    <p class="mark"><img src="./art/synk.svg" alt="SYNK" height="13"><span>Calm</span></p>
+    <button type="button" class="key" id="sound" disabled aria-pressed="false" aria-label="소리 켜기"><span>소리</span><svg viewBox="0 0 44 18" aria-hidden="true"><path class="rest" d="M1 9H43"/><path class="wave" d="M1 9C5 9 7 3.5 11.5 3.5S18 14.5 22.5 14.5 29 3.5 33.5 3.5 39 9 43 9"/></svg></button>
+  </header>
+  <p id="say" class="whole" role="status" aria-live="polite"></p>
+  <p id="hint"></p>
+  <button type="button" class="key" id="again" hidden>처음부터</button>
+</main>
+<script type="module" src="./water-room.mjs?v=1"></script>
+</body>
+</html>

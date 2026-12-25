@@ -1,0 +1,53 @@
+/* 물 한 그릇. 글과 단추의 값은 SYNK Calm의 방(experiences/synk-calm/styles)에서 그대로 가져왔다 */
+@font-face { font-family: 'SUIT Variable'; src: url('./art/suit.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+:root { color-scheme: dark; }
+html, body { margin: 0; height: 100%; background: #000; overscroll-behavior: none; }
+.calm {
+  --fg: #fff; --soft: rgba(255, 255, 255, 0.86); --plate: rgba(12, 14, 14, 0.3); --hair: rgba(255, 255, 255, 0.42); --press: rgba(255, 255, 255, 0.16);
+  --halo: 0 0 22px rgba(6, 10, 10, 0.6);
+  --t: env(safe-area-inset-top, 0px); --r: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-bottom, 0px); --l: env(safe-area-inset-left, 0px);
+  position: fixed; inset: 0; overflow: hidden; overflow: clip; background: #000; color: var(--fg);
+  font: 500 16px/1.5 'SUIT Variable', system-ui, sans-serif; letter-spacing: -0.03em; word-break: keep-all;
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.calm *, .calm *::before { box-sizing: border-box; }
+.calm p { margin: 0; }
+.calm [hidden] { display: none !important; }
+#bowl { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+header { position: absolute; z-index: 2; left: calc(var(--l) + 24px); right: calc(var(--r) + 24px); top: calc(var(--t) + 9px); height: 48px; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.mark { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 300; letter-spacing: -0.02em; }
+.mark img { display: block; height: 13px; width: auto; }
+.key { appearance: none; margin: 0; border: 0; height: 38px; padding: 0 12px; border-radius: 8px; background: var(--plate); box-shadow: inset 0 0 0 1px var(--hair); color: var(--fg); font: inherit; font-size: 15px; letter-spacing: -0.02em; cursor: pointer; pointer-events: auto; touch-action: manipulation; transition: background 0.25s, transform 0.25s cubic-bezier(0.2, 1.4, 0.4, 1), opacity 0.6s; }
+.key:active { background: var(--press); transform: scale(0.97); }
+.key:disabled { opacity: 0; }
+.key:focus { outline: none; }
+.key:focus-visible { font-weight: 900; }
+#sound { display: flex; align-items: center; gap: 8px; }
+#sound svg { width: 37px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; opacity: 0.55; transition: opacity 0.4s; }
+[data-sound="on"] #sound svg { opacity: 1; }
+#sound path { transition: opacity 0.4s; }
+#sound .wave, [data-sound="on"] #sound .rest { opacity: 0; }
+[data-sound="on"] #sound .wave { opacity: 1; }
+#hint { position: absolute; left: calc(var(--l) + 24px); right: calc(var(--r) + 24px); bottom: calc(var(--b) + 30px); font-size: 16px; font-weight: 400; letter-spacing: -0.035em; color: var(--soft); text-shadow: var(--halo); pointer-events: none; opacity: 0; transition: opacity 0.7s; }
+#hint.on { opacity: 1; }
+#again { position: absolute; left: calc(var(--l) + 24px); bottom: calc(var(--b) + 26px); height: 44px; padding: 0 16px; opacity: 0; }
+#again.on { opacity: 1; }
+.whole { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-aspect-ratio: 11/10) and (min-width: 600px) {
+  header { left: 5.8vw; right: 5.8vw; top: 26px; }
+  .mark { font-size: 18px; } .mark img { height: 15px; }
+  #hint, #again { left: 5.8vw; bottom: 48px; }
+  #hint { font-size: 20px; }
+}
+@media (min-aspect-ratio: 9/10) and (max-aspect-ratio: 11/10) and (min-width: 600px) { #hint, #again { bottom: calc(var(--b) + 20px); } }   /* 네모에 가까우면 물가의 흰 선이 낮게 내려온다. 안내를 그 아래에 둔다 */
+@media (min-aspect-ratio: 11/10) {
+  header { left: calc(var(--l) + 48px); right: calc(var(--r) + 48px); top: calc(var(--t) + 31px); }
+  .mark { font-size: 17px; } .mark img { height: 14px; }
+  .key { height: 42px; padding: 0 14px; font-size: 16.5px; }
+  #hint, #again { left: 15vh; bottom: 30vh; }
+  #hint { font-size: clamp(15px, 2.1vh, 19px); }
+}
+@media (min-aspect-ratio: 11/10) and (max-height: 560px) {
+  header { left: calc(var(--l) + 28px); right: calc(var(--r) + 16px); top: 4px; }
+  #hint, #again { left: 25vh; bottom: 22vh; }
+}
