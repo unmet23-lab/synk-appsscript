@@ -19,10 +19,10 @@ test('installing startup window blocks manual close but normal application quit 
   const context={app,startupWindow,handoffCover:null,quittingRequested:false};vm.createContext(context);vm.runInContext(line,context);app.emit('before-quit');assert.equal(context.quittingRequested,true);assert.equal(nativeWindow.closable,true);startupWindow.publish({state});assert.equal(nativeWindow.closable,true,'late installing event cannot relock normal quit');startupWindow.cancelQuit();assert.equal(nativeWindow.closable,false,'cancelled quit restores manual close protection');app.emit('before-quit');nativeWindow.close();assert.equal(closes,1);
   startupWindow.publish({state:'checking'});assert.equal(nativeWindow.closable,true);startupWindow.dispose();assert.doesNotThrow(()=>startupWindow.prepareForQuit());assert.equal(handlers.size,0);
 });
-function fixture({platform='win32',check={ok:true,state:'available'},download={ok:true,state:'ready'},install={ok:true,state:'opening'},recoveryCode=null,hidden=false,initialError=null,earlyOpenMs=0,setTimer,clearTimer,keepDeferred=false}={}){
+function fixture({carrying,platform='win32',check={ok:true,state:'available'},download={ok:true,state:'ready'},install={ok:true,state:'opening'},recoveryCode=null,hidden=false,initialError=null,earlyOpenMs=0,setTimer,clearTimer,keepDeferred=false}={}){
   let value={currentVersion:'0.4.4',latestVersion:'0.4.5',progress:0,state:'idle'},proceeds=0,cancels=0;const calls=[],changes=[];
   const updater={snapshot:()=>value,checkForUpdate:async()=>{calls.push('check');const next=typeof check==='function'?await check():check;value={...value,...next};return value;},downloadUpdate:async()=>{calls.push('download');value={...value,...download};return value;},installUpdate:async options=>{calls.push(['install',options]);value={...value,...install};return value;},start:options=>calls.push(['periodic',options]),cancelPending:()=>cancels++};
-  const silent=[];const gate=createStartupUpdateGate({updater,platform,recoveryCode,hidden,initialError,keepDeferred,earlyOpenMs,...(setTimer?{setTimer,clearTimer}:{}),onSilentFailure:value=>silent.push(value),onChange:state=>changes.push(state),proceed:()=>proceeds++});
+  const silent=[];const gate=createStartupUpdateGate({updater,platform,recoveryCode,hidden,initialError,keepDeferred,earlyOpenMs,...(carrying?{carrying}:{}),...(setTimer?{setTimer,clearTimer}:{}),onSilentFailure:value=>silent.push(value),onChange:state=>changes.push(state),proceed:()=>proceeds++});
   return {gate,updater,calls,changes,silent,get proceeds(){return proceeds;},get cancels(){return cancels;},setState:next=>{value={...value,...next};gate.observe(value);}};
 }
 test('new Windows version checks, downloads and requests automatic guarded install before main initialization',async()=>{
@@ -59,6 +59,18 @@ test('a slow check opens the current version first and leaves a later new versio
   fire();await pending;assert.equal(f.proceeds,1,'opened before the check answered');assert.equal(f.gate.isBlocking(),false);
   release({ok:true,state:'available'});await settle();await settle();assert.deepEqual(background,['background']);
   assert.equal(f.calls.some(c=>c==='download'),false,'the gate itself never downloads after opening');
+});
+test('a quote handed over from the web opens the current version first, even when it arrives while the new version is downloading',async()=>{
+  // 견적은 이 실행의 메모리에만 있다. 바로 바꾸면 설치기가 켠 새 앱은 견적을 모른다
+  let quote=false;const background=[];
+  const open=async(check,arrive)=>{const f=fixture({check,carrying:()=>quote});f.updater.checkInBackground=async()=>{background.push(f.proceeds);};const load=f.updater.downloadUpdate;f.updater.downloadUpdate=options=>{arrive?.();return load(options);};await f.gate.start();return f;};
+  for(const [state,before,arrive,calls] of [['available',true,null,['check']],['ready',true,null,['check']],['available',false,()=>{quote=true;},['check','download']]]){
+    quote=before;const f=await open({ok:true,state},arrive);
+    assert.deepEqual(f.calls,[...calls,['periodic',{check:false}]],'설치하지 않는다');assert.equal(f.proceeds,1);assert.equal(f.gate.isBlocking(),false);
+  }
+  assert.deepEqual(background,[1,1,1],'앱을 연 뒤 뒤에서 이어 받는다');
+  quote=false;const plain=await open({ok:true,state:'available'});assert.deepEqual(plain.calls,['check','download',['install',{automatic:true}]]);
+  const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');assert.match(main,/createStartupUpdateGate\(\{[^\n]*carrying:\(\)=>!!pendingDesktopAction,/);
 });
 test('hidden login start never shows a failure scene: it opens hidden and keeps the failure for the next opening',async()=>{
   const f=fixture({hidden:true,download:{ok:false,state:'error',code:'UPDATE_STORAGE_FAILED'}});await f.gate.start();await settle();

@@ -3,7 +3,7 @@
 // 방은 화면을 통째로 다시 그리고, 옮겨 가도 적던 글을 기억하고, 한 칸을 여러 글이 돌려 쓰기도 한다. 그래서 마디가 아니라 글과 칸의 이름표로 알아본다.
 //   친 글이 칸에 그대로 있으면 있음. 치기 전 글이나 저장된 글과 같아졌거나, 저장을 누른 뒤 저장 단추가 꺼졌으면 없음
 //   칸이 비었거나 사라졌으면 마지막에 누른 것으로 가른다. 저장, 보내기, 버리기처럼 글을 끝맺는 단추였으면 없음, 다른 데로 옮겼으면 방이 기억하는 글로 보고 있음
-//   「추가」나 「더하기」로 목록에 올린 글은, 그 목록을 방의 저장 단추가 따로 받으면 그 저장을 누를 때까지 있음
+//   「추가」나 「더하기」로 목록에 올린 글은, 그 목록을 방의 저장 단추가 따로 받으면 그 저장이 끝날 때까지 있음. 누르기만 하고 저장되지 않으면 글은 방에만 남아 있다
 //   친 지 하루가 지난 글은 잊는다. 그래야 새 판이 영영 미뤄지지 않는다
 // 글은 적어 두지 않는다. 같은 글인지 가릴 지문과 칸의 이름표, 친 때만 이 창의 메모리에 두고 밖으로는 참과 거짓만 답한다.
 const DAY = 24 * 60 * 60 * 1000;
@@ -19,6 +19,8 @@ const DONE = /(?:저장|제출|전송|등록|추가|적용|(?<!미)확정|완료
 const STEP = /미리 ?보기|^(?:다음|계속)$/, SAVE = /(?:저장|적용)(?:하기)?$/;
 // 목록에 올리는 말과, 그 목록을 통째로 받는 방의 저장
 const ADD = /(?:추가|더하기)(?:하기)?$/, SAVE_LIST = /저장(?:하기)?$/;
+// 방이 화면에 알리는 자리와, 저장을 마쳤다는 말. 「저장하지 못했습니다」와 「저장을 누르면 적용됩니다」는 아니다
+const TELLS = '[data-fx-live],[role="status"],[aria-live]', SAVED = /저장했/;
 // 다른 것을 펴거나 고르는 단추. 누르면 칸이 사라져도 글은 방에 남는다
 const OPENER = '[aria-expanded],[aria-haspopup],[aria-pressed],[aria-selected],[aria-current],[aria-checked],[data-row],nav *,[role="tablist"] *';
 // 혼자 눌린 조합키와, 칸 안에서 글을 고치는 단축키는 화면을 옮기지 않는다
@@ -72,15 +74,20 @@ function listSaves(el) {
 export function createTypedDrafts({ doc = globalThis.document, now = Date.now, keepMs = DAY } = {}) {
   // 쓰다 만 글 하나: el 그 글이 든 칸(화면을 떠났으면 null), spot 마지막으로 있던 칸, name 칸의 이름표, was와 print 치기 전 글과 지금 글의 지문, size 글자 수, at 마지막으로 친 때,
   // back 사라졌던 칸이 돌아온 때(아직 안 돌아왔으면 Infinity),
-  // press 그 뒤에 누른 것 { kind, at, button, save, room, saves }. kind는 end 글을 끝맺는 자리, list 목록에 올림(saves가 그 목록을 받는 저장 단추들), step 다음 걸음, near 칸 곁의 단추, move 그 밖이다
+  // press 그 뒤에 누른 것 { kind, at, button, save, room, saves, sent }. kind는 end 글을 끝맺는 자리, list 목록에 올림(saves가 그 목록을 받는 저장 단추들, sent가 그 가운데 누른 것 { button, told 그때 방이 알리던 말, at }), step 다음 걸음, near 칸 곁의 단추, move 그 밖이다
   let drafts = [];
   const before = new WeakMap();
-  const off = ({ el, name }) => { const button = el.isConnected ? el : [...doc.querySelectorAll(BUTTONS)].find(b => nameOf(b) === name); return !!button && (button.disabled === true || attr(button, 'aria-disabled') === 'true'); };
+  const markOf = button => ({ el: button, name: nameOf(button) }), find = ({ el, name }) => (el.isConnected ? el : [...doc.querySelectorAll(BUTTONS)].find(b => nameOf(b) === name));
+  const off = mark => { const button = find(mark); return !!button && (button.disabled === true || attr(button, 'aria-disabled') === 'true'); };
+  const toldBy = button => [...((button && roomOf(button))?.querySelectorAll(TELLS) || [])].map(el => el.textContent).join('\n');
+  /* 목록을 받는 저장이 끝났나. 방이 저장했다고 알렸거나, 저장 단추가 꺼진 채 그대로다 */
+  const stored = ({ button, told, at }) => { const words = toldBy(find(button)); return (words !== told && SAVED.test(words)) || (now() - at >= SETTLE_MS && off(button)); };
 
   /* 아직 지킬 글인가. free는 다른 글이 쥐지 않은 칸들이다 */
   function keep(d, free) {
     if (!d.print || d.print === d.was || now() - d.at >= keepMs) return false;
     const kind = d.press?.kind;
+    if (d.press?.sent && stored(d.press.sent)) return false;
     if (!d.el) {
       const places = free().filter(el => el === d.spot || nameOf(el) === d.name), same = list => list.find(el => printOf(el) === d.print);
       // 이름표까지 바뀌었으면 같은 글이 든 칸을 찾는다. 몇 글자 안 되는 글은 다른 칸과 우연히 같을 수 있어 찾지 않는다
@@ -117,7 +124,7 @@ export function createTypedDrafts({ doc = globalThis.document, now = Date.now, k
     for (const d of drafts) {
       const p = d.press;
       if (!d.el) {
-        if (p?.kind === 'list') { if (button && p.saves.includes(saveName(button))) p.kind = 'end'; }
+        if (p?.kind === 'list') { if (button && p.saves.includes(saveName(button))) p.sent = { button: markOf(button), told: toldBy(button), at: now() }; }
         else if (p?.kind === 'step') { if (ends && p.room?.contains(from)) p.kind = 'end'; else if (button && !(step && p.room?.contains(from))) p.kind = 'move'; }
         continue;
       }
@@ -125,7 +132,7 @@ export function createTypedDrafts({ doc = globalThis.document, now = Date.now, k
       const kind = saves.length ? 'list' : ends && here ? 'end' : step && here ? 'step' : words && beside(button, d.el) ? 'near' : 'move';
       // 저장하거나 보내는 동안에는 단추가 꺼져 있다. 그사이 다른 것을 눌러도 앞의 누름이 이 글의 끝이다
       if (p?.kind === 'end' && p.button && (p.save || kind !== 'end') && off(p.button)) continue;
-      d.press = { kind, at: now(), button: button && { el: button, name: nameOf(button) }, save: kind === 'end' && !!button && savesWords(button) && beside(button, d.el, savesWords), room: roomOf(from), saves };
+      d.press = { kind, at: now(), button: button && markOf(button), save: kind === 'end' && !!button && savesWords(button) && beside(button, d.el, savesWords), room: roomOf(from), saves };
     }
   }
 

@@ -6,10 +6,10 @@
 // 켜짐부터 열림까지(1-가 구현 설계 2절과 5절). 확인 단계의 인터넷 실패(UPDATE_NETWORK_FAILED, UPDATE_TIMEOUT)는
 // 실패 장면 없이 지금 판을 연다. 확인이 earlyOpenMs 안에 답하지 않으면 지금 판을 먼저 열고, 확인은 뒤에서 마저 한다.
 // 숨은 채 시작(hidden)에서는 어느 단계에서 실패해도 지금 판을 숨은 채 열고, 그 실패는 unseenFailure로 남겨
-// 다음에 창을 열 때 보인다. initialError를 주면 확인하지 않고 그 실패 장면부터 보인다(되돌림, 보이지 않은 실패). 숨은 채 시작이면 그 실패도 보이지 않은 실패로 남기고 지금 판을 숨은 채 연다(조용한 업데이트가 실패해 되돌려 켠 앱).
+// 다음에 창을 열 때 보인다. 웹에서 넘겨받은 견적처럼 이 실행만 아는 것이 있으면(carrying) 바꾸기보다 먼저 연다. initialError를 주면 확인하지 않고 그 실패 장면부터 보인다(되돌림, 보이지 않은 실패). 숨은 채 시작이면 그 실패도 보이지 않은 실패로 남기고 지금 판을 숨은 채 연다(조용한 업데이트가 실패해 되돌려 켠 앱).
 const SILENT_CHECK_FAILURES=new Set(['UPDATE_NETWORK_FAILED','UPDATE_TIMEOUT']);
 const EARLY_OPEN_MS=4000;
-function createStartupUpdateGate({updater,platform=process.platform,onChange=()=>{},proceed=()=>{},recoveryCode=null,recoveryReleaseId=null,initialError=null,hidden=false,keepDeferred=false,earlyOpenMs=EARLY_OPEN_MS,setTimer=setTimeout,clearTimer=clearTimeout,onSilentFailure=()=>{}}={}){
+function createStartupUpdateGate({updater,platform=process.platform,onChange=()=>{},proceed=()=>{},recoveryCode=null,recoveryReleaseId=null,initialError=null,hidden=false,keepDeferred=false,earlyOpenMs=EARLY_OPEN_MS,setTimer=setTimeout,clearTimer=clearTimeout,onSilentFailure=()=>{},carrying=()=>false}={}){
   let state='checking',code=null,stage='check',active=true,operation=null,started=false,disposed=false,unseen=null;
   updater.setStartupActive?.(true,{keepDeferred});
   if(recoveryCode==='UPDATE_RECOVERED')updater.deferAutomaticRelease?.(recoveryReleaseId);
@@ -50,6 +50,8 @@ function createStartupUpdateGate({updater,platform=process.platform,onChange=()=
       return null;
     });
   }
+  /* 넘겨받은 것은 메모리에만 있어 앱을 바꾸면 사라진다. 지금 판을 열어 화면에 닿게 하고, 새 판은 뒤에서 받아 쉬거나 끌 때 바꾼다 */
+  const openFirst=()=>{if(!carrying())return false;finish();void updater.checkInBackground?.();return true;};
   async function attempt(){
     const existing=updater.snapshot().state,join=(['checking','downloading','opening'].includes(existing)||updater.isBusy?.())&&updater.waitForIdle;
     stage=existing==='downloading'?'download':existing==='opening'?'handoff':'check';
@@ -62,9 +64,11 @@ function createStartupUpdateGate({updater,platform=process.platform,onChange=()=
       if(stage==='check'&&SILENT_CHECK_FAILURES.has(failed)){try{onSilentFailure({code:failed,stage,silent:true});}catch{}finish();return;}
       fail(failed);return;
     }
+    if(openFirst())return;
     if(result.state!=='ready'){stage='download';publish('downloading');result=await updater.downloadUpdate({automatic:true});}
     if(!active||disposed)return;
     if(!result.ok||result.state!=='ready'){fail(result.code||'UPDATE_FAILED');return;}
+    if(openFirst())return;
     if(platform==='darwin'){if(hidden){finish();return;}publish('ready');return;}
     stage='handoff';publish('installing');result=await updater.installUpdate({automatic:true});
     if(active&&!disposed&&(!result.ok||result.state!=='opening'))fail(result.code||'UPDATE_OPEN_FAILED');

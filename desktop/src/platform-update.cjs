@@ -199,6 +199,8 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
     const target=path.join(cacheRoot,`${selected.releaseId}-${selected.buildId}-${platform}-${arch}-${artifact.sha256}.${platform==='win32'?'exe':'dmg'}`);
     try{await verifyFile(target,artifact);if(disposed||signal.aborted)fail('UPDATE_CANCELLED');readyPath=target;progress=100;publish('ready');return snapshot();}
     catch(error){if(error.updateCode==='UPDATE_CANCELLED')throw error;if(error.code!=='ENOENT')await fsp.unlink(target);}
+    // 쓸모없어진 앞 판과 받다 만 조각을 먼저 치운다. 받은 뒤에 치우면 저장 공간이 빠듯한 PC에서는 새 판을 영영 받지 못한다
+    await cleanupInstalledCache(selected.version);
     const temporary=target+'.'+randomUUID()+'.partial';let file,response;
     try{
       response=await responseFor(artifact.url,{request,signal,artifact:true});
@@ -213,7 +215,7 @@ function createPlatformUpdater({enabled=false,config,currentVersion,currentBuild
       if(received!==artifact.bytes||hash.digest('hex')!==artifact.sha256)fail('UPDATE_INTEGRITY_FAILED');
       await file.sync();await file.close();file=null;
       if(disposed||signal.aborted)fail('UPDATE_CANCELLED');
-      await fsp.rename(temporary,target);readyPath=target;await cleanupInstalledCache(selected.version);progress=100;publish('ready');return snapshot();
+      await fsp.rename(temporary,target);readyPath=target;progress=100;publish('ready');return snapshot();
     }finally{discard(response);await file?.close().catch(()=>{});await fsp.unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;});}
   }
   function downloadUpdate({automatic=false}={}){return run('download',signal=>{automaticInstall=automatic===true&&platform==='win32';return downloadTask(signal);});}

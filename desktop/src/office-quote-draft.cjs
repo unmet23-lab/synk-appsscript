@@ -17,20 +17,40 @@ const no=r`않|못|(?<![가-힣])안 (?!쉬)|(?<!문제 ?)없|아니|어렵|어�
 // 그날을 피한다, 물건이나 행사를 말한다
 const away=r`빼고|말고|외에|(?<!오)전에|전까지|지나|이후|뒤|끝나|다음|평일|[월화수목금]요일|행사|축제|선물|어울리`;
 const gap=(n,skip=no)=>r`(?:(?!${skip})[^.!?\n]){0,${n}}?`,near=n=>gap(n,no+'|'+away);
+/*
+  끝말의 임자. 「수령 후 교환 가능합니다」, 「배달 건은 전화드리겠습니다」, 「우편번호를 적어 주시면 됩니다」의 끝말은 다른 일의 것이다.
+  끝말 바로 앞이 배달이나 수령, 때와 곳, 조건을 적은 말일 때만 배달과 픽업의 끝말로 본다
+*/
+const goods=r`(?:배달|배송|택배|퀵(?:서비스)?|우편|등기|소포|화물|납품|(?<!재)발송|출고|픽업|수령)`;
+const thing=r`${goods}(?: ?(?:서비스|주문|접수|예약|신청|이용|발송|배송|배달|수령|출발|전용))?(?:은|는|이|가|도|을|를|만|만은|까지|까지도|으?로|으?로도|으?로만|편으로|편)?`;
+const place='(?:에|에도|에는|에서|에서도|에서는|에서만|까지|까지도|까지는|까지만|부터|으?로|으?로도|으?로는|으?로만|이내|이내로|안|내|이상|이상은|이상이면|이하|사이|이후|이후로|전|중|시|분|반|날|일|주|층|곳|편)';
+const free=r`(?:모두|전부|다|언제든지?|언제나|얼마든지|어디든지?|물론|당연히|충분히|역시|항상|늘|매일|같이|함께|직접|바로|저희가|저희도|저희 ?쪽에서|정상|무료|오늘|내일|모레|익일|지금|주말|휴일|연휴|명절|오전|오후|아침|저녁|새벽|점심|낮|밤|그럼요|네)(?:도|은|는|이나|만|에도|에는|에)?|[^\s]{0,6}(?:요일|당일|지방|전국|지역|곳|시내|시외|[구동시군])(?:도|은|는|이나|만)?`;
+const when=r`(?:[^\s,]{0,9}${place}|${free}|[^\s]{1,9}(?:이면|으면|하면|라면|시면|셔도|해도|어도|아도|라도)|\d[^\s]{0,6})`;
+const own=r`(?<=(?:${thing}|${when}) ?)`;
 const has=r`있(?:습니다|어요|으니|으나|고|지만)`,can=r`수(?:는|도)? ?${has}`,fine=r`괜찮(?:습니다|아요|으니)`;
 const able=r`가능(?:합니다|해요|하세요|하십니다|하니|하오니|하며|하고|하지만|한데)`;
 // 「드리는 서비스는 없습니다」, 「드리는 것이 편하신지」는 한다는 말이 아니다
 const gives=r`드(?:립니다|려요|릴게|릴 ?(?:${can}|예정|테니|거예요|겁니다)|리(?:겠습니다|겠어요|니|오니|며|면서|기로|고(?! ?(?:싶|있지))|는데|는 ?(?:서비스|방식)[을를도]? ?(?:${has}|운영하고|제공하고|입니다|이에요)))`;
 const does=r`${able}|${gives}|됩니다|돼요|되세요|되십니다|되오?니|되고요|되며|합니다|해요|하겠(?:습니다|어요)|할게|하오?니(?!까)|하니까|하며|하고 ?${has}|(?:할|실|볼) ?${can}|예정(?:입니다|이에요)|받습니다|받아요|받고 ?${has}`;
+// 됩니다는 「적어 주시면 됩니다」처럼 시키는 말에도 붙어, 조건이 가지러 오거나 시키는 일일 때만 센다
+const fetch=r`(?:오|가|받으|받아 ?가|찾으|들르|들러 ?주|방문하|방문해 ?주|수령하|픽업하|이용하|주문하|주문해 ?주|신청하|신청해 ?주)`;
+const fits=r`(?:됩니다|돼요|되세요|되십니다|되오?니|되고요|되며)`;
+const deed=r`(?:합니다|해요|하겠(?:습니다|어요)|할게|하오?니(?!까)|하니까|하며|하고 ?${has}|할 ?${can}|할 ?예정(?:입니다|이에요))`;
+const run='(?:운영|진행|제공|출발|도착|취급|병행|지원|이용|완료|시작)';
+// 물건을 옮기거나 건네는 말
+const move='(?:보내|가져다|갖다|실어다|들어다|날라다?|옮겨|전해|부쳐|맞춰|챙겨|건네|쏴|쏘아)';
+const owned=[r`${own}(?:${able}|${deed}|(?:해|하여) ?${gives}|${run}(?:도|은|을|이)? ?(?:${able}|${deed}|${fits}|해 ?${gives}))`,
+  r`(?<=${thing} ?)${gives}`, r`${move} ?${gives}`, r`(?<=(?:${fetch}시면|${thing}|${place}|${free}) ?)${fits}`,
+  r`(?:받으실|받아 ?보실|받아 ?가실|받을|이용하실|이용할|보내실|찾으실|가져가실|신청하실|주문하실|하실) ?(?:${can}|수 ?있게)`, r`(?<=(?:${thing}|${when}|주문|예약|신청|접수)(?:도|은|는|을|를)? ?)(?:받습니다|받아요|받고 ?${has})`].join('|');
 const come=r`(?:실 ?${can}|시면|셔서|셔도|세요)`;
 const carry=r`(?:갑니다|가요|갈게|가겠(?:습니다|어요)|가서)`;
 const drop=r`(?:놓|두|둡)(?:습니다|을게|겠|니다|니)|둘게|놔 ?${gives}|놓아 ?${gives}`;
 const payer=r`(?:저희|우리|가게|매장)(?: ?(?:쪽|측|가게|매장|회사))?(?:가|이|에서) ?(?:전액 ?)?`;
 // 배달비를 저희가 내거나 받지 않겠다는 말. 손님이 낸다는 말은 약속이 아니다
-const fee=r`(?:(?:배달|배송|택배|퀵) ?(?:비용?|료|요금)|운임)[은는을를도]?[^.!?\n]{0,12}?(?:무료(?:입니다|예요)|(?:${payer})?부담(?:합니다|해요|할게|하겠|하오?니|할 ?${can}|하고 ?${has}|해 ?${gives}|은 저희가)|${payer}(?:냅니다|낼게|내겠|내고)|안 ?받(?:습니다|아요|을게)|받지 ?않(?:습니다|아요|을게|겠|고 ?있))|${payer}(?:배달비|배송비|택배비|퀵비|운임)[를은]? ?(?:내|부담)`;
-const bring=r`(?:배달|배송|택배|퀵(?:서비스)?|우편|등기|소포|화물|납품|발송|기사님? 편)(?! ?(?:비|료|지(?!만)|처|요금|방법|주소|날짜|일정|앱|상자|박스|기사|가능 ?지역|받|로고|스티커))${gap(20)}(?:${does}|보내겠|보낼게|보냅니다|나?${carry}|${drop}|무료(?:입니다|예요)|문제 ?없|(?<![은는이가] ?)${fine})`
+const fee=r`(?:(?:배달|배송|택배|퀵) ?(?:비용?|료|요금)|운임)[은는을를도]?(?:(?!고객|손님|구매|주문하|받으시|받는|보내시|의뢰|신청|본인|소비자|착불)[^.!?\n]){0,12}?(?:무료(?:입니다|예요)|(?:${payer})?부담(?:합니다|해요|할게|하겠|하오?니|할 ?${can}|하고 ?${has}|해 ?${gives}|은 저희가)|${payer}(?:냅니다|낼게|내겠|내고)|안 ?받(?:습니다|아요|을게)|받지 ?않(?:습니다|아요|을게|겠|고 ?있))|${payer}(?:배달비|배송비|택배비|퀵비|운임)[를은]? ?(?:내|부담)`;
+const bring=r`(?:배달|배송|택배|퀵(?:서비스)?|우편|등기|소포|화물|납품|발송|기사님? 편)(?! ?(?:비|료|지(?!만)|처|요금|방법|주소|날짜|일정|앱|상자|박스|기사|가능 ?지역|받|로고|스티커))${gap(20)}(?:${owned}|(?<=${goods}(?:편|서비스)?으?로 ?(?:\S{1,9} ){0,4})보(?:내겠|낼게|냅니다)|${own}(?:나?${carry}|${drop}|무료(?:입니다|예요)|문제 ?없|(?<![은는이가] ?)${fine}))`
   +r`|(?:가져다|갖다|실어다|들어다) ?(?:${gives}|${drop})|부쳐 ?${gives}|(?:앞에|앞까지|안까지|댁까지|댁으로|집으로) ?${gap(8)}(?:${gives}|${drop})|(?:들고|싣고|가지고|몰고) ?(?:찾아|나)?${carry}|${fee}`;
-const pickup=r`(?:픽업|수령)(?! ?(?:날짜|시간|방법|장소|일정))${gap(20)}(?:${does}|하실 ?${can}|하시면|하셔도|하세요|(?<![은는이가] ?)${fine}|문제 ?없)|(?:찾으러|받으러|가지러|픽업하러) ?오${come}|(?:찾아|받아|가져|실어|포장해) ?가${come}|(?:찾아|받아|가져) ?갑니다`;
+const pickup=r`(?:픽업|수령)(?! ?(?:날짜|시간|방법|장소|일정))${gap(20)}(?:${owned}|(?<=(?:${thing}|${place}|${free}) ?)(?:하실 ?${can}|하시면|하셔도|하세요)|(?<![은는이가] ?)${fine}|문제 ?없)|(?:찾으러|받으러|가지러|픽업하러) ?오${come}|(?:찾아|받아|가져|실어|포장해) ?가${come}|(?:찾아|받아|가져) ?갑니다`;
 /*
   쉬는 날 이름은 물건과 행사 이름에도 붙는다(「크리스마스 카드 300장 제작 가능합니다」, 「토요일 행사용 현수막」).
   「일요일에도」처럼 그날도 한다는 꼴이거나, 그날과 끝말 사이에 때와 가게 말만 있을 때 그날 연다는 말로 본다.
@@ -57,13 +77,18 @@ const open=[
 // 영어는 외국 손님께 쓰는 답장에만 나온다. 아니라거나 닫는다는 말이 있으면 통째로 보지 않는다
 const off=/\b(?:not|no(?! (?:problem|need|extra|charge|cost))|closed?|cannot|unable|unfortunately|sorry|except|weekdays|after (?:the|our))\b|(?<!\bdo)n['’]t\b|\bdon['’]t (?!worry)/i;
 const we=r`\b(?:we|i|our (?:driver|staff|team|courier))(?:['’]ll| will| can| do| also| are happy to)?(?: \w+)?`;
+// 「take a look at your request」, 「get back to you at the earliest」도 있어, 가져다 놓을 곳이 적혔을 때만 센다
+const spot='(?:home|house|door|place|office|hotel|venue|hospital|address|reception|lobby|school|church|hall|station|shop|store|company|building|room)';
 const english=[
-  r`${we} (?:hand-)?(?:deliver|ship|courier)\b|\bby (?:\w+ )?courier\b|(?:shipping|delivery)(?: fee)? is (?:on us|free)|\boffer (?:\w+ )?(?:delivery|shipping|pick-?up)|\b(?:delivery|shipping|pick-?up) (?:is (?:available|possible|free)|works)|${we} (?:bring|carry|drop|take|get)\b[^.!?\n]{0,40}\b(?:to|at) (?:your|the)\b|\b(?:delivered|sent|mailed|shipped)(?: out)? to (?:you|your (?:home|door|office|hotel|address))\b|arrive at your (?:door|home|office|hotel)`,
+  r`${we} (?:hand-)?(?:deliver|ship|courier)\b|\bby (?:\w+ )?courier\b|(?:shipping|delivery)(?: fee)? is (?:on us|free)|\boffer (?:\w+ )?(?:delivery|shipping|pick-?up)|\b(?:our (?:driver|courier|rider)(?:['’]ll| will| can)|happy to) (?:\w+ )?(?:bring|drop|deliver|ship|send it to)\b|\b(?:cover|waive) (?:the |your )?(?:delivery|shipping)\b|\b(?:delivery|shipping|pick-?up) (?:is (?:available|possible|free)|works)|${we} (?:bring|carry|drop|take|get)\b[^.!?\n]{0,40}\b(?:to|at) (?:your|the|her|his|their) (?:\w+ ){0,2}${spot}\b|\b(?:delivered|sent|mailed|shipped)(?: out)? to (?:you|your (?:home|door|office|hotel|address))\b|arrive at your (?:door|home|office|hotel)`,
   r`\b(?:you can|you['’]re welcome to|feel free to|please)\b[^.!?\n]{0,30}\b(?:collect|pick (?:\w+ ){0,3}up|swing by|stop by|drop by|drop in|come (?:in|by|and get))\b|\bcan be (?:collected|picked up)\b`,
-  r`\b(?:open|here|works|working|available|possible|welcome|fine)\b[^.!?\n]{0,24}\b(?:saturdays?|sundays?|weekends?|holidays?|every day|(?:7|seven) days|all year)\b|\b(?:saturday|sunday|weekend|holiday)s?\b[^.!?\n]{0,24}\b(?:open|works|available|possible|welcome|fine|come (?:by|in|then))\b`,
+  r`\b(?:open|here|works|working|available|possible)\b[^.!?\n]{0,32}\b(?:saturdays?|sundays?|weekends?|holidays?|christmas|new year|chuseok|seollal|easter|every day|(?:7|seven) days|all year)\b|\b(?:saturday|sunday|weekend|holiday)s?\b[^.!?\n]{0,24}\b(?:open|works|available|possible|come (?:by|in|then))\b|\b(?:welcome|fine)\b[^.,!?\n]{0,24}\bon (?:(?:a|the|any|public|national) )?(?:saturday|sunday|weekend|holiday)s?\b|\b(?:saturday|sunday|weekend|holiday)s?(?: \w+){0,3} (?:is|are|would be|will be|you are|you['’]re)(?: \w+)? (?:welcome|fine)\b`,
 ];
-const services=[bring,pickup,open].map(text=>new RegExp(text)),abroad=english.map(text=>new RegExp(text,'i'));
-const online=/메일|e-?mail|pdf|문자|카톡|팩스|링크/i,paper=/견적서|계산서|계약서|영수증|명세서|안내문|증명서|서류|자료|파일|시안|사본|원본/;
+// 「영업하고」, 「오시면」까지만 보면 그 뒤의 「있지 않습니다」, 「문이 닫혀 있습니다」를 놓친다. 다른 날 이야기로 넘어간 뒤의 말은 그날의 것이다
+const undone=/^(?: ?있지|(?:(?!요일|주말|휴일|연휴|평일)[^,.!?])*?(?:닫|잠겨|잠기|어렵|어려|불가|곤란|헛걸음|쉽니|쉬는|휴무|없|않|못 |안 (?:됩|돼|계|합|해)))/;
+const says=(topic,text)=>[...text.matchAll(topic)].some(({0:said,index})=>!(/(?:시면|셔도|셔서|하고|열고|며)$/.test(said)&&undone.test(text.slice(index+said.length))));
+const services=[bring,pickup,open].map(text=>new RegExp(text,'g')),abroad=english.map(text=>new RegExp(text,'i'));
+const online=/메일|e-?mail|pdf|문자|카톡|팩스|링크/i,forms=/\b(?:quot\w+|estimates?|invoices?|receipts?|e-?mails?|contracts?|proposals?|documents?|files?|links?|pdfs?|details|information|confirmation|proofs?|drafts?|samples? images?)\b/i,paper=/견적서|계산서|계약서|영수증|명세서|안내문|증명서|서류|자료|파일|시안|사본|원본/;
 // 한 문장에 약속이 있는지. 묻는 말과 알아보겠다는 말은 뺀다
 function promises(line){
   let text=line.replace(/\s+/g,' ').replace(/ (?=[?？])/g,'').trim();
@@ -71,13 +96,15 @@ function promises(line){
   if(!/[가-힣]/.test(text)){
     // 영어는 묻는 말이 앞에 있다: 「Where should we deliver」, 「let us know when you can pick up」
     text=text.replace(/\b(?:check|confirm|see|ask|know|sure|wonder|tell|find out)\b[^.!?]{0,40}\b(?:if|whether|when|where|how|what|which)\b.*/i,'');
+    text=text.replace(/\bwhether\b.*/i,'');if(forms.test(text))text=text.replace(/\b(?:sent|mailed)\b/gi,'');
     return !asks&&!off.test(text)&&abroad.some(topic=>topic.test(text));
   }
   // 우리말은 마지막 말로 묻는다: 「토요일에 픽업 가능하세요?」
   if(asks)text=text.slice(0,last);
   // 견적서와 파일을 메일로 발송하고 수령하는 일, 지도를 보고 길을 찾아가는 일은 배달과 픽업이 아니다
   if(online.test(text))text=text.replace(/발송|수령/g,'');else if(paper.test(text))text=text.replace(/발송/g,'');
-  return services.some(topic=>topic.test(text.replace(/((?:지도|주소|약도|내비)\S{0,3} (?:\S{1,6} )?)찾아 ?(?=가)/g,'$1')));
+  text=text.replace(/((?:지도|주소|약도|내비)\S{0,3} (?:\S{1,6} )?)찾아 ?(?=가)/g,'$1');
+  return services.some(topic=>says(topic,text));
 }
 const promisedService=draft=>draft.split(/(?<=[.!?。？])\s+|\n/).some(promises);
 const serviceNote=draft=>promisedService(draft)?SERVICE_NOTE:'';

@@ -1921,7 +1921,7 @@ function endHandoff(){
 function beginPlatformStartup(recoveryCode=null,recoveryReleaseId=null,{hidden=false,initialError=null}={}){
   if(startupGate?.isBlocking()){showStartupWindow();return Promise.resolve();}
   startupAllowed=false;startupGate?.dispose();startupWindow?.dispose();startupWindow=null;orbBoot=null;
-  startupGate=createStartupUpdateGate({updater:platformUpdate,platform:process.platform,recoveryCode,recoveryReleaseId,initialError,hidden,keepDeferred:!!initialError,
+  startupGate=createStartupUpdateGate({updater:platformUpdate,platform:process.platform,recoveryCode,recoveryReleaseId,initialError,hidden,keepDeferred:!!initialError,carrying:()=>!!pendingDesktopAction,
     onSilentFailure:failure=>{if(!failure.silent)unseenFailure=failure;},onChange:state=>startupWindow?.publish(state),proceed:()=>handoffToMain()});
   if(!hidden&&(platformUpdate.snapshot().state!=='disabled'||recoveryCode||initialError))showStartupWindow();
   return startupGate.start();

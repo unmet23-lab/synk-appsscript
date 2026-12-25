@@ -208,18 +208,24 @@ test('미리보기나 다음으로 넘긴 글은 있음이고, 그 방에서 글
 });
 
 /* 목록에 올리는 단추는 두 가지다. 누르는 즉시 저장하는 것과, 방의 저장을 따로 눌러야 남는 것 */
-test('「추가」로 목록에 올린 글은 그 목록을 받는 방의 저장을 누를 때까지 있음이고, 바로 저장하는 목록이면 없음이다', () => {
+test('「추가」로 목록에 올린 글은 그 목록을 받는 방의 저장이 끝날 때까지 있음이고, 바로 저장하는 목록이면 없음이다', () => {
   const RULES = `<nav><button id="home">오늘</button></nav><section class="room"><div><input type="text" id="name"><button id="own">저장</button></div>
-    <div><textarea id="role"></textarea><ul id="bans"></ul><p><input type="text" id="ban"><button id="add">금지 규칙 추가</button></p><p><button id="save">부서 규칙 저장</button></p></div></section>`;
+    <div><textarea id="role"></textarea><ul id="bans"></ul><p><input type="text" id="ban"><button id="add">금지 규칙 추가</button></p><p><button id="save">부서 규칙 저장</button></p></div><p id="say" role="status"></p></section>`;
   const add = (d, press) => { d.type('#ban', '할인을 먼저 말하지 않는다'); press(d); d.$('#ban').value = ''; d.$('#bans').innerHTML = '<li>할인을 먼저 말하지 않는다</li>'; };
-  for (const press of [d => d.click('#add'), d => d.fire('#ban', 'keydown', { key: 'Enter' })]) {
+  for (const [press, told] of [[d => d.click('#add'), true], [d => d.fire('#ban', 'keydown', { key: 'Enter' }), false]]) {
     const d = desk(RULES);
     add(d, press); d.later(30 * MIN);
     assert.equal(d.pending(), true, '목록에 올렸을 뿐 저장하지 않았다');
     d.click('#own'); d.click('#home');
     assert.equal(d.pending(), true, '다른 칸의 저장과 다른 방으로 가는 단추는 이 목록을 저장하지 않는다');
     d.click('#save');
-    assert.equal(d.pending(), false);
+    assert.equal(d.pending(), true, '눌렀을 뿐 저장됐는지는 아직 모른다');
+    d.$('#say').textContent = '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'; d.later(HOUR);
+    assert.equal(d.pending(), true, '저장하지 못했다');
+    d.click('#save');
+    if (told) d.$('#say').textContent = '부서 규칙을 저장했습니다.';
+    else { d.$('#save').disabled = true; assert.equal(d.pending(), true, '저장하는 동안에도 꺼진다'); d.later(MIN); }
+    assert.equal(d.pending(), false, told ? '방이 저장했다고 알렸다' : '저장 단추가 꺼진 채 그대로다');
     const now = desk(RULES.replace('부서 규칙 저장', '처음대로'));
     add(now, press);
     assert.equal(now.pending(), false, '목록을 따로 받는 저장이 없으면 누르는 즉시 저장한 것이다');
@@ -228,38 +234,51 @@ test('「추가」로 목록에 올린 글은 그 목록을 받는 방의 저장
 
 const tick = () => new Promise(done => setTimeout(done, 0));
 const ROOM = '<nav><button id="home">오늘</button></nav><section class="room room-office"><div id="host"></div></section>';
-test('직원 규칙 방과 자동 답장 설정에서 목록에만 올리고 저장하지 않은 글은 있음이고, 그 방의 저장을 누르면 없음이다', async () => {
-  const press = async (d, act, arg) => { const button = [...d.document.querySelectorAll(`[data-fx-act="${act}"]`)].find(b => arg === undefined || b.dataset.fxArg === arg); assert.ok(button, act); d.fire(button, 'click'); await tick(); await tick(); };
+const press = async (d, act, arg) => { const button = [...d.document.querySelectorAll(`[data-fx-act="${act}"]`)].find(b => arg === undefined || b.dataset.fxArg === arg); assert.ok(button, act); d.fire(button, 'click'); await tick(); await tick(); };
+const no = code => async () => ({ ok: false, code });
+/* 직원 규칙 방에 금지 사항 둘을 올린다. answer는 「부서 규칙 저장」의 답이다 */
+async function rulesDesk(answer) {
   const file = name => ({ fileName: name, exists: true, readable: true, content: '# 규칙\n', sha256: 'a'.repeat(64), bytes: 20, updatedAt: 1, symlinkBlocked: false, tooLarge: false });
   const rules = { ok: true, department: { id: 'dev001', name: '고객 응대부', tool: 'claude', role: '문의에 답합니다.', prohibitions: ['반말을 쓰지 않는다'], kind: 'folder', folderName: 'shop' },
     globalRules: { reportStyle: 'brief', permissionMode: 'confirm', chosen: true, guidanceLines: ['a'] }, effectiveOrder: [], markdownFiles: [file('CLAUDE.md'), file('AGENTS.md')], folderState: 'ok' };
-  {
-    const d = desk(ROOM), saved = []; let view = null;
-    const draw = () => view?.render(room.scene(null, {}));
-    const room = createEmployeeRulesRoom({ api: { snapshot: async () => structuredClone(rules), saveDepartmentRules: async input => { saved.push(input); return { ok: true }; }, saveMarkdown: async () => ({ ok: true }) }, changed: draw });
-    view = createEmployeeRulesView(d.$('#host'), p => void room.handle(p), d.document);
-    room.open('dev001'); await tick(); await tick(); draw();
-    for (const ban of ['고객에게 할인 약속을 하지 않는다', '환불을 먼저 말하지 않는다']) { d.type('[data-fx-f="er-ban-new"]', ban); await press(d, 'er-ban-add'); }
-    await press(d, 'er-tab', 'md'); d.later(30 * MIN);
-    assert.deepEqual([room.hasUnsavedDraft(), d.pending(), saved.length], [true, true, 0]);
-    await press(d, 'er-tab', 'role'); await press(d, 'er-save-rules'); d.later(MIN);
-    assert.deepEqual([d.pending(), saved.length], [false, 1]);
-  }
-  for (const tab of ['mail', 'sns']) {
-    const d = desk(ROOM), sent = []; let view = null;
-    const list = { mail: { on: true, intervalMinutes: 60, tone: 'polite_warm', signature: '하나 드림', rules: [], autoSend: false }, sns: { on: false, intervalMinutes: 60, tone: 'formal', pages: [], rules: [] } };
-    const snap = { ok: true, feature: 'auto-reply', departmentId: 'mkt001', broken: false, tones: REPLY_TONES.map(x => ({ ...x })), drafts: [], pendingCount: 0, mailConnected: false, autoCheck: { mail: false, sns: false }, lastCheckedAt: { mail: 1, sns: null }, running: false, list };
-    const draw = () => view?.render(room.scene(null, { deptName: '마케팅부' }));
-    const room = createAutoReplyRoom({ api: { featureSnapshot: async () => structuredClone(snap), featureAction: async (_f, _d, action) => { sent.push(action); return { ok: true }; } }, copy: async () => true, setTimer: () => 0, clearTimer: () => {}, changed: draw });
-    view = createAutoReplyView(d.$('#host'), p => room.handle(p), d.document);
-    room.open('mkt001'); await tick(); await tick(); draw();
-    if (tab === 'sns') await press(d, 'ar-tab', 'sns');
-    await press(d, 'ar-settings');
-    d.type(`[data-fx-f="ar-rule-${tab}"]`, '할인이나 환불을 약속하지 않기'); await press(d, 'ar-rule-add'); d.later(30 * MIN);
-    assert.deepEqual([d.pending(), sent.length], [true, 0], tab);
-    await press(d, 'ar-set-save'); d.later(MIN);
-    assert.equal(sent.length, 1, tab);
-    assert.equal(d.pending(), false, tab);
+  const d = desk(ROOM), sent = []; let view = null;
+  const draw = () => view?.render(room.scene(null, {}));
+  const room = createEmployeeRulesRoom({ api: { snapshot: async () => structuredClone(rules), saveDepartmentRules: async input => { sent.push(input); return answer.next(); }, saveMarkdown: async () => ({ ok: true }) }, changed: draw });
+  view = createEmployeeRulesView(d.$('#host'), p => void room.handle(p), d.document);
+  room.open('dev001'); await tick(); await tick(); draw();
+  for (const ban of ['고객에게 할인 약속을 하지 않는다', '환불을 먼저 말하지 않는다']) { d.type('[data-fx-f="er-ban-new"]', ban); await press(d, 'er-ban-add'); }
+  await press(d, 'er-tab', 'md'); d.later(30 * MIN);
+  assert.deepEqual([room.hasUnsavedDraft(), d.pending(), sent.length], [true, true, 0]);
+  await press(d, 'er-tab', 'role');
+  return { d, sent, save: () => press(d, 'er-save-rules') };
+}
+/* 자동 답장 설정에 지킬 점 하나를 올린다. answer는 「설정 저장」의 답이다 */
+async function replyDesk(tab, answer) {
+  const d = desk(ROOM), sent = []; let view = null;
+  const list = { mail: { on: true, intervalMinutes: 60, tone: 'polite_warm', signature: '하나 드림', rules: [], autoSend: false }, sns: { on: false, intervalMinutes: 60, tone: 'formal', pages: [], rules: [] } };
+  const snap = { ok: true, feature: 'auto-reply', departmentId: 'mkt001', broken: false, tones: REPLY_TONES.map(x => ({ ...x })), drafts: [], pendingCount: 0, mailConnected: false, autoCheck: { mail: false, sns: false }, lastCheckedAt: { mail: 1, sns: null }, running: false, list };
+  const draw = () => view?.render(room.scene(null, { deptName: '마케팅부' }));
+  const room = createAutoReplyRoom({ api: { featureSnapshot: async () => structuredClone(snap), featureAction: async (_f, _d, action) => { sent.push(action); return answer.next(); } }, copy: async () => true, setTimer: () => 0, clearTimer: () => {}, changed: draw });
+  view = createAutoReplyView(d.$('#host'), p => room.handle(p), d.document);
+  room.open('mkt001'); await tick(); await tick(); draw();
+  if (tab === 'sns') await press(d, 'ar-tab', 'sns');
+  await press(d, 'ar-settings');
+  d.type(`[data-fx-f="ar-rule-${tab}"]`, '할인이나 환불을 약속하지 않기'); await press(d, 'ar-rule-add'); d.later(30 * MIN);
+  assert.deepEqual([d.pending(), sent.length], [true, 0], tab);
+  return { d, sent, save: () => press(d, 'ar-set-save') };
+}
+test('직원 규칙 방과 자동 답장 설정에서 목록에만 올린 글은 있음이다. 저장을 눌러도 저장되지 않았으면 있음이고, 저장되면 없음이다', async () => {
+  const fails = { '다른 데서 먼저 고침': no('CONFLICT'), '저장 공간 없음': no('STORAGE'), '비밀값으로 보임': no('SECRET_DETECTED'), '알 수 없음': no('UNKNOWN'), '연결 끊김': async () => { throw Error('synthetic'); } };
+  for (const open of [rulesDesk, answer => replyDesk('mail', answer), answer => replyDesk('sns', answer)]) {
+    for (const [name, fail] of Object.entries(fails)) {
+      const answer = { next: fail }, { d, sent, save } = await open(answer);
+      await save(); d.later(MIN);
+      assert.deepEqual([d.pending(), sent.length], [true, 1], name);
+      if (name === '다른 데서 먼저 고침') continue; // 충돌은 다시 눌러도 그 방의 물음에 답하기 전에는 보내지 않는다
+      answer.next = async () => ({ ok: true });
+      await save(); d.click('#home');
+      assert.deepEqual([d.pending(), sent.length], [false, 2], name + ' 뒤에 다시 눌러 저장했다');
+    }
   }
 });
 

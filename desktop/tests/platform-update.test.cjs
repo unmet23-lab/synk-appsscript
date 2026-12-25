@@ -175,6 +175,15 @@ test('successful current-version check removes old/current updater cache files a
   assert.deepEqual((await fsp.readdir(f.cacheRoot)).sort(),[...preserved,directory].sort());
 });
 
+test('files left from an earlier version or a cut-off download are removed before the new download needs the room',async t=>{
+  // 받은 뒤에 치우면 저장 공간이 빠듯한 PC에서는 새 판을 영영 받지 못한다
+  let at=null;const name=(version,hash,tail='')=>`platform-preview-${version}-20261015.1-win32-x64-${hash.repeat(64)}.exe${tail}`,piece='.01234567-89ab-cdef-0123-456789abcdef.partial';
+  const f=await fixture(t,{request:url=>{if(url===MANIFEST_URL)return response(manifest());at=fs.readdirSync(f.cacheRoot);return response(payload,{headers:{'content-length':String(payload.length)}});}});
+  await fsp.mkdir(f.cacheRoot);const newer=name('0.4.6','b');
+  for(const file of [name('0.4.4','a'),name('0.4.4','a',piece),name('0.4.5','a',piece),newer])await fsp.writeFile(path.join(f.cacheRoot,file),'synthetic');
+  await f.updater.checkForUpdate();assert.equal((await f.updater.downloadUpdate()).state,'ready');
+  assert.deepEqual(at,[newer],'받기 시작할 때 남은 파일');
+});
 test('background tick downloads then requests guarded automatic installation without launching the wrapper early',async t=>{
   let tick;const f=await fixture(t,{setInterval:(fn,ms)=>{assert.equal(ms,300000);tick=fn;return {unref(){}};},clearInterval:()=>{}});
   f.updater.start({check:false});tick();await settled();await f.updater.checkInBackground();

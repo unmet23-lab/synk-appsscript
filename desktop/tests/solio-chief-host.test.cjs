@@ -2675,11 +2675,17 @@ test('끝나지 않은 실행이 있으면 마지막으로 나아간 때를 답�
   assert.equal(h.readRun(left.run.runId).status, 'interrupted', '앱이 다시 켜지면 중단된다');
   assert.equal(at(), null);
 
-  for (const clear of [host => host.accountChanged(), host => host.wipeVolatile({member: 'member-a', compartment: 'company', product: null})]) {
+  const login = (generation, id = 'member-a') => ({signedIn: true, sessionGeneration: generation, account: {synk_user_id: id}});
+  const leave = auth => other => { other.auth = auth; other.host.accountChanged(); };
+  for (const clear of [leave({signedIn: false}), leave(login(2, 'member-b')), leave(login(2)), other => other.host.wipeVolatile({member: 'member-a', compartment: 'company', product: null})]) {
     const other = harness(t);
     await sendGate(other);
-    assert.ok(other.host.unfinishedAt() > 0);
-    clear(other.host);
+    const since = other.host.unfinishedAt();
+    assert.ok(since > 0);
+    // 접속 토큰을 새로 받거나 계정 자료를 다시 읽어도 이 알림이 온다. 같은 로그인이면 일은 그대로 남아 있다
+    leave(login(1))(other);
+    assert.equal(other.host.unfinishedAt(), since, '같은 로그인의 갱신');
+    clear(other);
     assert.equal(other.host.unfinishedAt(), null);
   }
 });
