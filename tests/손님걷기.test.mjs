@@ -179,7 +179,7 @@ test('영어 화면에 남은 한국어와 덜 쓴 글과 두 번 보내지는 �
   if (브라우저없음) return t.skip(브라우저없음);
   const 양식 = { 걸음들: [{ 이름: '신청', 적기: { 'input[name=email]': 'walk@example.com' }, 누름: 'form button', 보냄: true, 나와: '#끝' }] };
   const 영어길 = (이름, 덧) => ({ 이름, 주소: { en: `${바탕}/${encodeURIComponent(이름)}` }, ...덧 });
-  const r = await 걷기(t, [영어길('영어'), 영어길('늦은접수', { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true }] }), 길('양식', 양식), ...['두번양식', '틀양식'].map((x) => 길(x, { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true, 나와: '#됨' }] })), 길('바로접수', { 폭: 1440, 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true }] }), 길('덜된글'), 길('잠깐503'), 길('늦게뜨는앱')], [390], { 답들: [{ 주소: '/api/apply$', 답: { 번호: 7 } }] });
+  const r = await 걷기(t, [영어길('영어'), 영어길('늦은접수', { 걸음들: [{ 이름: '신청', 부터: '2026-01-01', 누름: 'form button', 보냄: true }] }), 길('양식', 양식), ...['두번양식', '틀양식'].map((x) => 길(x, { 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true, 나와: '#됨' }] })), 길('바로접수', { 폭: 1440, 걸음들: [{ 이름: '신청', 누름: 'form button', 보냄: true }, { 이름: '아직 안 연 접수', 부터: '2999-01-01', 누름: '#없는단추', 보냄: true }] }), 길('덜된글'), 길('잠깐503'), 길('늦게뜨는앱')], [390], { 답들: [{ 주소: '/api/apply$', 답: { 번호: 7 } }] });
   const 칸 = Object.fromEntries(r.칸.map((x) => [x.길, x]));
   assert.deepEqual(칸.영어.흠.map((x) => x.글), ['「지금 바로 문의하세요」']);
   assert.deepEqual(칸.덜된글.흠.map((x) => `${x.종류} ${x.글}`), ['덜 된 글 「TODO 소개 글 넣기」']);
@@ -375,7 +375,7 @@ test('길 목록: 이름이 겹치지 않고, 주소마다 언어가 맞고, 걸
   assert.equal(new Set(길들.map((g) => g.이름)).size, 길들.length);
   for (const g of 길들) {
     for (const [언어, 값] of Object.entries(g.주소)) { assert.match(언어, /^(ko|en|mn)$/); assert.match([값].flat()[0], /^https:\/\//, g.이름); }
-    for (const s of g.걸음들 || []) assert.ok(s.이름 && (s.누름 || s.적기) && (s.나와 || s.보냄), `${g.이름} ${JSON.stringify(s)}`);
+    for (const s of g.걸음들 || []) assert.ok(s.이름 && (s.누름 || s.적기) && (s.나와 || s.보냄) && (!s.부터 || Date.parse(s.부터)), `${g.이름} ${JSON.stringify(s)}`);
   }
   for (const x of 답) new RegExp(x.주소);
   for (const x of 살아있어야) assert.match(x, /^https:\/\//);
