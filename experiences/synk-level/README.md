@@ -11,6 +11,16 @@
 - 진짜 원고로 끝까지: `node experiences/synk-level/qa/course.mjs`(4분쯤, 두 단원 48개 공부를 세 언어와 세 크기로 눌러 본다). 원고를 고친 뒤 돌린다. 걸린 화면만 `.tmp/synk-level-course-qa/`에 남고, `ko-390-u13-1일 --그림`처럼 부르면 그 장면을 모두 찍는다.
 - 단원 원고 확인: `node experiences/synk-level/tools/check-unit.mjs u13 u14`
 
+## 새 화면 「꾹」(`press/`, 공개 전)
+
+말랑한 젤리에 든 말을 종이에 꾹 눌러 찍는 새 화면이다. `https://synk.im/level/`에는 아직 위의 도구로 지은 옛 화면이 있고, 유호님이 좋다고 하신 뒤에 바꾼다. 왜 이렇게 지었는지는 [설계 글](../../docs/디자인/synk-level_꾹_20261224/README.md)에 있다.
+
+- 고치며 보기: `node experiences/synk-level/press/dev.mjs 5531 --games=<게임 셋을 모아 둔 폴더>`. 열 때마다 새로 묶는다. 끝에 `--built`를 붙이면 공개할 꼴로 묶어 `/level/`에서 연다.
+- 짓기: `node experiences/synk-level/press/build.mjs --games=<같은 폴더>` → `press/dist/`. 파일마다 내용의 지문이 붙어 새로 올려도 옛 그림이나 소리가 섞이지 않는다. 앱이 파일을 부를 때는 언제나 `press/files.mjs`의 `fileAt()`을 거친다. 그러지 않은 파일은 묶음에 실리지 않는다.
+- 작은 글꼴: 쓰는 글자만 추린 것이다. 지을 때 「작은 글꼴에 없는 글자」가 나오면 `python -X utf8 experiences/synk-level/press/fonts/make.py`로 다시 추린다.
+- 게임: 되살리기와 「놀기」에서 리듬, 경주, 부엌을 연다. 앱과 게임의 약속은 [공통 기준](../synk-games/README.md)에 있다.
+- 시험: `node --test experiences/synk-level/press/*.test.mjs`. 눈으로 볼 때는 `press/qa/day.mjs`(하루), `sweep.mjs`(공부 48개 전체), `play.mjs`(소리까지 담은 영상)를 쓴다. 앞에 `PORT=<번호>`를 붙이면 그 서버를 본다.
+
 ## 어디를 고치나
 
 | 바꿀 것 | 자리 |

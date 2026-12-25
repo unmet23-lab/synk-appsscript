@@ -106,6 +106,10 @@
     {"path": "experiences/synk-calm/assets/home/room-noya-w.mp4", "sha256": "100ea169b691dcec4d2dead5150d69b5f6abfc2d9d3ccbb71de8568db100829d", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-noya.mp4", "sha256": "d08cd233ffabd882edfa7c4645d027544beaacbc58268c0679bba37ad4300e3f", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
     {"path": "experiences/synk-calm/assets/home/room-strings-w.mp4", "sha256": "c8ec42b1b46f399ca60a33f4e932923a346c7f66d72fe17e8ad41b7fb31283df", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
-    {"path": "experiences/synk-calm/assets/home/room-strings.mp4", "sha256": "41d3536a821453f212037fe2427825eee969a5f2a27d13d16725f8c90474b7e8", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"}
+    {"path": "experiences/synk-calm/assets/home/room-strings.mp4", "sha256": "41d3536a821453f212037fe2427825eee969a5f2a27d13d16725f8c90474b7e8", "reason": "SYNK Calm 첫 화면의 방에서 도는 짧은 영상"},
+    {"path": "experiences/synk-level/press/art/way-kitchen.mp4", "sha256": "eb012a839c4b7a050b54530482e57d276e6de6a64ae66468643a8a19513548cd", "reason": "SYNK LEVEL에서 되살리기를 고르는 화면의 띠에서 도는 짧은 영상"},
+    {"path": "experiences/synk-level/press/art/way-paper.mp4", "sha256": "7f7f0c6e6d7295921961b88017cbdf883971fc4eb5e182268f0ff4a35e3a2a34", "reason": "SYNK LEVEL에서 되살리기를 고르는 화면의 띠에서 도는 짧은 영상"},
+    {"path": "experiences/synk-level/press/art/way-road.mp4", "sha256": "3647cc4446ef60a907e7805d1dd89553f99ef0444d43d1bf7bf010e472682d93", "reason": "SYNK LEVEL에서 되살리기를 고르는 화면의 띠에서 도는 짧은 영상"},
+    {"path": "experiences/synk-level/press/art/way-song.mp4", "sha256": "a14319b13cf3cf8783bc40b47ad6966ca9203c9d296b0c9ca670958232c11f69", "reason": "SYNK LEVEL에서 되살리기를 고르는 화면의 띠에서 도는 짧은 영상"}
   ]
 }
