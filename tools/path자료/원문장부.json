@@ -53,6 +53,10 @@
    "그림첨부": "2027학년도-한국문화교육센터-모집요강",
    "확정": "2026-12-24T08:10:21.529Z"
   },
+  "https://likehome.jbnu.ac.kr/home/main/inner.php?mode=view&no=3552&sMenu=D1000": {
+   "꼴": "글",
+   "그림첨부": "/home/data/editor/[0-9a-f]{32}_[0-9]+_[0-9]+[.]jpg"
+  },
   "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339487": {
    "꼴": "글",
    "받기": "fetch",
@@ -616,14 +620,16 @@
   "jbnu-ug": {
    "출처": [
     "https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do",
-    "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do"
+    "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do",
+    "https://likehome.jbnu.ac.kr/home/main/inner.php?mode=view&no=3552&sMenu=D1000"
    ],
    "닻": [
     "2027학년도 전기 학부 외국인특별전형 모집요강.pdf",
     "2027학년도 전기 학부 외국인 특별전형 모집요강 안내",
     "26. 9. 21. (월 ) 09:00 am ~ 10. 2. (금 ) 17:00 pm KST",
     "26. 11. 9. (월 ) 09:00 am ~ 11. 20. (금 ) 17:00 pm KST",
-    "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표"
+    "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표",
+    "2027학년도 생활관비 책정 결과 알림(수정)"
    ]
   },
   "jj-ug": {
@@ -710,13 +716,30 @@
     "from the International Education Quality Assurance System on the Study in Korea website"
    ]
   },
+  "scam-studyinkorea-leak-2026": {
+   "출처": [
+    "https://www.studyinkorea.go.kr/ko/notice/newsRead.do?nttId=4550&bbsId=BBSMSTR_000000000431&boardSort=1",
+    "https://www.studyinkorea.go.kr/leaks/check.do"
+   ],
+   "닻": [
+    "개인정보 유출 안내 및 사과문",
+    "일부 회원의 개인정보가 유출된 사실을 확인하였습니다",
+    "12월 21일(월)에 개별 통지문을 발송하였습니다",
+    "www.studyinkorea.go.kr/leaks/check.do",
+    "웹사이트의 비밀번호를 변경하시기 바랍니다",
+    "studyinkorea@korea.kr, +82-2-3668-1490/1491",
+    "we will reset your Study in Korea website password and send you a temporary password",
+    "We will send a verification code to that address."
+   ]
+  },
   "scam-visa-guarantee": {
    "출처": [
     "https://www.visaforkorea.mn/important-notices",
     "https://www.visaforkorea.mn/",
     "https://www.visaforkorea.mn/service-fees",
     "https://www.visaforkorea.mn/visa-fee-0",
-    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339489"
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339489",
+    "https://www.visaforkorea.mn/online-appointment-booking-will-be-available-starting-january-4-2027"
    ],
    "닻": [
     "/Notice Date: 23 January 2026/",
@@ -727,7 +750,8 @@
     "kvacmninfo@iom.int",
     "Payment of the KVAC Service Fee is made at KVAC upon submission of the application.",
     "The Korea Visa Application Center (KVAC) is authorized to collect the visa fees on behalf of the Embassy",
-    "사증(비자) 발급 관련 사기 피해 주의 안내"
+    "사증(비자) 발급 관련 사기 피해 주의 안내",
+    "Online appointment booking will be available starting January 4, 2027."
    ]
   },
   "topik-110-kr-apply": {
@@ -755,7 +779,8 @@
   "topik-2027-plan": {
    "출처": [
     "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140003",
-    "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140008"
+    "https://www.topik.go.kr/TWINFO/TWINFO0011.do?bbsId=BBSMSTR00076&nttId=140008",
+    "https://topik.mn/Home/Content/3"
    ],
    "닻": [
     "2027년 한국어능력시험(TOPIK) 시행계획 공고",
@@ -763,13 +788,14 @@
     "2027년 한국어능력시험(TOPIK) 시행계획 공고문.pdf",
     "2026.11.6.",
     "[국외] 2027년 한국어능력시험(PBT) 시행 일정 공고 및 신규 시행기관 지정 신청 안내",
-    "‘27.1월 중 홈페이지 공지 예정입니다"
+    "‘27.1월 중 홈페이지 공지 예정입니다",
+    "111 дэх удаагийн шалгалт",
+    "2027.01.18 ~ 01.22"
    ]
   },
   "topik-mn-2026-results": {
    "출처": [
     "https://www.topik.go.kr/TWGUID/TWGUID0020.do?searchGubun=ALL",
-    "https://topik.mn/Home/Content/3",
     "https://topik.mn/ibt/Home/Content/3"
    ],
    "닻": [
@@ -777,6 +803,32 @@
     "12.10 (목) 15:00",
     "토픽 PBT 제 109 회",
     "12.22 (화) 15:00"
+   ]
+  },
+  "topik-mn-2027": {
+   "출처": [
+    "https://topik.mn/Home/Content/3"
+   ],
+   "닻": [
+    "дөрвөн удаа зохион байгуулна",
+    "111 дэх удаагийн шалгалт",
+    "2027.04.11 (Ням)",
+    "2027.01.18 ~ 01.22",
+    "2027.05.31 (Даваа)",
+    "112 дахь удаагийн шалгалт",
+    "2027.05.16 (Ням)",
+    "2027.02.15 ~ 02.19",
+    "2027.06.24 (Пүрэв)",
+    "114 дэх удаагийн шалгалт",
+    "2027.10.17 (Ням)",
+    "2027.06.28 ~ 07.02",
+    "2027.12.09 (Пүрэв)",
+    "115 дахь удаагийн шалгалт",
+    "2027.11.14 (Ням)",
+    "2027.08.16 ~ 08.20",
+    "2027.12.23 (Пүрэв)",
+    "+976 7755-0855",
+    "Бүртгэлийн хугацаанд 09:00~17:00, Бусад үед 11:00~17:00"
    ]
   },
   "visa-docs-mn": {
@@ -807,6 +859,30 @@
     "본인 또는 부모의 몽골 은행잔고증명서"
    ]
   },
+  "visa-kvac-jan-2027": {
+   "출처": [
+    "https://www.visaforkorea.mn/important-notices",
+    "https://www.visaforkorea.mn/online-appointment-booking-will-be-available-starting-january-4-2027",
+    "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567"
+   ],
+   "닻": [
+    "Visa Result Notifications and Printing Services Effective January 4, 2027",
+    "KVAC will use the email address you provided when booking your appointment online.",
+    "You can also check your visa result online.",
+    "KVAC will no longer provide printed visa results for applications submitted in person.",
+    "you can request one at KVAC through its printing service.",
+    "Mandatory KVAC Submission for F-Type Visa and CVI Applications Effective January 4, 2027",
+    "2026.12.23 Paying Service Fees",
+    "there is no need to transfer fees to KVAC",
+    "Check that the fees and other details on the receipt are correct before you leave KVAC.",
+    "2026.12.15. Notice Regarding the Korea Visa Portal Maintenance",
+    "at 7766-8888 or via email at kvacmninfo@iom.int",
+    "Online appointment booking will be available starting January 4, 2027.",
+    "Effective January 1, 2027, all visa applications must be submitted through the Korea Visa Application Center (KVAC)",
+    "Ask KVAC staff for a receipt if you do not receive one.",
+    "사증 대리신청 업체 등록 공고"
+   ]
+  },
   "visa-kvac-only-2027": {
    "출처": [
     "https://overseas.mofa.go.kr/mn-ko/brd/m_373/view.do?seq=1339567"
@@ -822,25 +898,33 @@
   "wku-lang": {
    "출처": [
     "https://kocult.wku.ac.kr/?page_id=842",
-    "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do"
+    "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do",
+    "https://dorm.wku.ac.kr/?p=2014",
+    "https://dorm.wku.ac.kr/?p=4373"
    ],
    "닻": [
     "Application Guidelines",
     "모집요강 첨부파일",
     "전화번호 : 063-850-5504",
-    "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표"
+    "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표",
+    "관리비 : 833,000원 (2027학년도 1학기 2027. 3. 1 ~ 6. 18)",
+    "3식 선택 – 금1,107,000원"
    ]
   },
   "wku-ug": {
    "출처": [
     "https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786",
-    "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do"
+    "https://www.moj.go.kr/bbs/moj/182/603491/artclView.do",
+    "https://dorm.wku.ac.kr/?p=2014",
+    "https://dorm.wku.ac.kr/?p=4373"
    ],
    "닻": [
     "(KOR) 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강",
     "(KOR)2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강(안).pdf",
     "(390951 Bytes)",
-    "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표"
+    "「교육국제화역량 인증대학 및 유학생 유치‧관리 실태조사」 결과 발표",
+    "관리비 : 833,000원 (2027학년도 1학기 2027. 3. 1 ~ 6. 18)",
+    "3식 선택 – 금1,107,000원"
    ]
   }
  },

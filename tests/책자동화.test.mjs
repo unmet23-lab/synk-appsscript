@@ -38,6 +38,7 @@ test('일요일 밤에는 다음 월요일 전 7일의 공개 가능한 요약�
     '- 2029-12-30 Blender 오류 수정', '- 2029-12-31 Codex CLI 오류 수정 홍길동 a@example.invalid /home/test/file',
     '- 2030-01-07 Canva 기능 출시', '- 2030-01-03 Claude 미확인 루머 기능 추가',
   ].join('\n'));
+  put(path.join(repo, 'docs/_ops/보관/트랙_기다림.md'), '# 트랙, 기다리는 일\n- 2030-01-04 Windows 예약 복구');
   put(path.join(repo, 'docs/_ops/결정.md'), '| 2030-01-02 | 확정 | GitHub 지원 추가 | 내부 기록 |');
   put(path.join(repo, '.tmp/라디오소재/2030-01-03/서버_1.json'), { answer: { cards: [{ title: 'ChatGPT 검색 기능 추가' }] } });
   put(path.join(repo, '.tmp/수요스캔/2030-01-01/도구인기.md'), '## 통과 위 1개\n| 1 | GitHub | Python |\n## 떨어진 것\nCanva');
@@ -47,11 +48,12 @@ test('일요일 밤에는 다음 월요일 전 7일의 공개 가능한 요약�
   const data = readJson(path.join(dir, 'sources.json'));
   assert.equal(data.from, '2029-12-31');
   assert.equal(data.to, '2030-01-06');
-  assert.deepEqual(new Set(data.items.map(x => x.source)), new Set(['트랙', '결정', '라디오소재', '도구인기', '도구감시']));
+  assert.deepEqual(new Set(data.items.map(x => x.source)), new Set(['트랙', '트랙_기다림', '결정', '라디오소재', '도구인기', '도구감시']));
   for (const name of ['sources.md', 'sources.json']) {
     const text = fs.readFileSync(path.join(dir, name), 'utf8');
     assert.match(text, /Codex/);
     assert.match(text, /Gemini/);
+    assert.match(text, /Windows/);
     assert.doesNotMatch(text, /Blender|Canva|Claude|홍길동|@|home|Users|dummy|010-|hidden/);
   }
   const result = await main(['초안', '--원천', path.join(dir, 'sources.json'), '--출력', dir, '--실행'],
@@ -155,7 +157,7 @@ test('예약은 초안만 실행하며 미리보기는 설치나 제거 전에 �
 test('격리된 예약 CLI가 자동 수집하고 카본만 호출한 뒤 승인 적용에서만 두 빌드를 실행한다', t => {
   const { tmp, repo, files, pair, week } = setup(t);
   const cli = 'tools/책자동화/주간업데이트초안.mjs';
-  for (const file of [cli, 'tools/lib/공용작업본.js']) {
+  for (const file of [cli, 'tools/lib/공용작업본.js', 'tools/lib/트랙파일.js']) {
     put(path.join(repo, file), fs.readFileSync(path.join(root, file), 'utf8'));
   }
   put(path.join(repo, 'docs/_ops/트랙.md'), '- 2030-01-05 Codex CLI 변경 확인');

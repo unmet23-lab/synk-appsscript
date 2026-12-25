@@ -3,7 +3,7 @@ name = "synk-field-cards-hook"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "Claude Code PreToolUse 현장 지식 카드 훅(tools/현장주입.js 훅)의 Rust 네이티브 판"
+description = "Claude Code 현장 지식 카드 훅(tools/현장주입.js 훅)의 Rust 네이티브 판"
 
 [[bin]]
 name = "synk-field-cards-hook"

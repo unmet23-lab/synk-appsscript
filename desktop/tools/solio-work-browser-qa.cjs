@@ -1,9 +1,10 @@
 'use strict';
 /* 「가게 업무」 방을 실제 브라우저에서 확인한다(2026-12-22). 화면은 renderer/solio-work-*.mjs 그대로이고, 뒤에는 진짜 본체(src/solio-ops-host.cjs)를 임시 폴더에 붙인다.
-     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,cycle,cycleNarrow,repeat,repeatNarrow]
+     node desktop/tools/solio-work-browser-qa.cjs <결과 폴더> [walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,week,weekLow,weekNarrow,cycle,cycleNarrow,repeat,repeatNarrow]
    walk는 빈 가게에서 문의를 붙여 넣어 견적을 만들고, 보내고, 확정하고, 돈을 받고, 건네고, 되돌리는 한 바퀴를 눌러 본다. 나머지는 여러 처지의 주문을 심어 화면마다 넘침과 잘림을 재고 그림을 남긴다.
    change는 조건 바꾸기, 나눠 받기, 수정 횟수, 늦어질 때, 거래 명세, 살 재료, 가격 제안을 차례로 눌러 본다(Low는 가장 작은 창 960x680).
    piece는 일부만 건네기, 남은 것 하지 않기, 환불, 취소하기 전의 셈, 더 받은 돈, 한 번에 받은 돈 나눠 적기, 재료 주문, 장부 사본, 월말 정산, 깎아 주기와 남는 돈을 눌러 본다.
+   week는 요일마다 값이 다른 가게에서 받는 날을 고칠 때와 되는 시간을 고를 때 그날의 값이 들어오는 것을 눌러 본다.
    hours는 영업시간을 적지 않은 가게가 새 견적에서 바로 적고 되는 시간을 받는 것과, 글로 적어 둔 옛 줄이 자료 탭의 칸으로 옮겨 오는 것을 눌러 본다.
    그림에는 화면 전체가 보이므로 결과 폴더는 .tmp나 git이 무시하는 자리에 둔다. playwright는 저장소 뿌리의 것을 쓴다(작업 사본이면 SYNK_ROOT로 공용 작업본을 가리킨다) */
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), os = require('node:os');
@@ -12,7 +13,7 @@ const { 화면시험, 닫기 } = require(path.join(main, 'tools/lib/화면시험
 const { chromium } = require(path.join(main, 'node_modules/playwright'));
 const { CANON, FOLDER, shop, seed, mail, phone, replyText } = require('../tests/fixtures/solio-work-shop.cjs');
 const renderer = path.resolve(__dirname, '../renderer'), assets = path.resolve(__dirname, '../assets');
-const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'solio-work-qa')), parts = (process.argv[3] || 'walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow').split(',');
+const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'solio-work-qa')), parts = (process.argv[3] || 'walk,looks,light,narrow,ask,askLight,askNarrow,change,changeLow,changeNarrow,piece,pieceLight,pieceLow,pieceNarrow,hours,hoursLight,hoursLow,hoursNarrow,week,weekLow,weekNarrow').split(',');
 const CSS = ['launcher.css', 'orb-face.css', 'solio-lobby.css', 'solio-oneclick-hub.css', 'solio-today-list.css', 'solio-places.css', 'solio-work.css'];
 
 /* 휴대폰 연결의 기한은 본체가 진짜 시계로 센다. 시험 가게의 시계(2026-12-22 09:00)에 맞춰 둔다 */
@@ -576,6 +577,54 @@ async function hours(browser, o) {
     throw e;
   } finally { await v.context.close(); await w.context.close(); bare.done(); old.done(); }
 }
+/* 요일마다 값이 다른 가게: 받는 날을 고치면 그날의 값이 들어오고 커서는 그 칸에 남는다. 까닭은 가격 칸 바로 아래에서 가려지지 않고 보인다.
+   되는 시간을 고르다 값이 바뀌면 보시고 나서 만들고, 손으로만 적은 견적도 그날의 값을 여쭙는다 */
+async function week(browser, o) {
+  const s = shop('week', FOLDER, { identity: { industry: '사진관' }, essence: { products: '가족사진, 프로필', pricing: '가족사진 250,000원;주말 가족사진 300,000원;프로필 100,000원;영업시간: 09:00~18:00;최소 준비시간: 4시간;휴무일: 일요일' } });
+  const v = await open(browser, s, o), see = () => Promise.all(['item', 'price', 'date'].map(k => v.at(`q:new|${k}`).inputValue())), price = x => v.page.waitForFunction(p => document.querySelector('[data-f="q:new|price"]').value === p, x), at = () => v.page.evaluate(() => document.activeElement.dataset.f);
+  try {
+    await v.page.evaluate(() => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id: 'new', seq: 'w1' } }); });
+    await v.at('q:new|text').fill('안녕하세요, 가족사진 예약하고 싶어요');
+    await price('250,000');
+    await v.at('q:new|date').focus();
+    await v.at('q:new|date').fill('2026-12-26');
+    await price('300,000');
+    assert.deepEqual([...await see(), await at()], ['주말 가족사진', '300,000', '2026-12-26', 'q:new|date']);
+    assert.match(await v.page.locator('[id="n-q:new|price"]').innerText(), /가격은 가격표의 「주말 가족사진」 것을 넣었습니다/);
+    // 날짜를 고치는 그 자리에서 까닭이 보인다. 화면 밖에 있거나 머리나 아래 단추에 가려지지 않는다
+    assert.ok(await v.page.evaluate(() => { const n = document.getElementById('n-q:new|price'), r = n.getBoundingClientRect(), hit = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && (hit === n || n.contains(hit)); }), '까닭이 가려졌다');
+    await v.look('w1-weekend');
+    await v.at('q:new|date').fill('2026-12-28');
+    await price('250,000');
+    assert.deepEqual(await see(), ['가족사진', '250,000', '2026-12-28']);
+    await v.click('모두 비우기');
+    await v.at('q:new|text').fill('27일 일요일 오후 2시에 가족사진 예약할게요');
+    await price('300,000');
+    await v.click('견적 만들기');
+    await v.page.waitForFunction(() => /이때는 됩니다/.test(document.querySelector('.wk').innerText));
+    await v.look('w2-slots');
+    await v.page.locator('.wk button').filter({ hasText: /^12월 28일/ }).first().click();
+    await price('250,000');
+    await v.settle();
+    assert.deepEqual([...await see(), await at()], ['가족사진', '250,000', '2026-12-28', 'q:new|price'], '바뀐 값을 먼저 보신다');
+    await v.look('w3-moved');
+    await v.click('견적 만들기');
+    await v.page.waitForFunction(() => /아직 안 보낸 견적/.test(document.querySelector('.wk').innerText));
+    await v.look('w4-made');
+    await v.page.evaluate(() => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id: 'new', seq: 'w5' } }); });
+    for (const [k, x] of [['item', '가족사진'], ['date', '2026-12-26'], ['time', '14:00']]) await v.at(`q:new|${k}`).fill(x);
+    assert.deepEqual(await see(), ['가족사진', '250,000', '2026-12-26']);
+    await v.click('견적 만들기');
+    await v.page.waitForFunction(() => /받는 날의 가격은 가격표의 「주말 가족사진」 300,000원입니다/.test(document.querySelector('.wk').innerText));
+    await v.look('w5-ask');
+    await v.click('가격표대로 고치기');
+    await v.page.waitForFunction(() => /300,000원/.test(document.querySelector('.wk-detail').innerText) && !document.querySelector('[data-f="q:new|price"]'));
+    console.log(`${o.width}x${o.height || 900} 요일마다 다른 값 통과`);
+  } catch (e) {
+    await v.page.screenshot({ path: path.join(out, `week-error-${o.width}.png`) }).catch(() => {});
+    throw e;
+  } finally { await v.context.close(); s.done(); }
+}
 // 같은 가게에서 진행해도 예치금 사용은 새 입금이 아니며 정기 주문과 일반 재주문은 별개다.
 async function creditAndRepeat({a,b,go,fill,apply,row,rows,v,size}){
   const {page}=v;
@@ -762,7 +811,8 @@ async function cycle(browser, size, follow=false) {
       ask: () => asks(browser, { width: 1440 }), askLight: () => asks(browser, { width: 1440, light: true }), askNarrow: () => asks(browser, { width: 390, height: 844 }),
       change: () => changes(browser, { width: 1440, height: 900 }), changeLow: () => changes(browser, { width: 960, height: 680 }), changeNarrow: () => changes(browser, { width: 390, height: 844 }),
       piece: () => pieces(browser, { width: 1440, height: 900 }), pieceLight: () => pieces(browser, { width: 1440, height: 900, light: true }), pieceLow: () => pieces(browser, { width: 960, height: 680 }), pieceNarrow: () => pieces(browser, { width: 390, height: 844 }),
-      hours: () => hours(browser, { width: 1440 }), hoursLight: () => hours(browser, { width: 1440, light: true }), hoursLow: () => hours(browser, { width: 960, height: 680 }), hoursNarrow: () => hours(browser, { width: 390, height: 844 }) };
+      hours: () => hours(browser, { width: 1440 }), hoursLight: () => hours(browser, { width: 1440, light: true }), hoursLow: () => hours(browser, { width: 960, height: 680 }), hoursNarrow: () => hours(browser, { width: 390, height: 844 }),
+      week: () => week(browser, { width: 1440, light: true }), weekLow: () => week(browser, { width: 960, height: 680 }), weekNarrow: () => week(browser, { width: 390, height: 844 }) };
     const done = await Promise.allSettled(parts.filter(p => todo[p]).map(p => todo[p]()));
     for (const r of done) if (r.status === 'rejected') errors.push(r.reason?.stack?.split('\n').slice(0, 6).join('\n') || String(r.reason));
     if (errors.length) { console.error([...new Set(errors)].join('\n')); process.exitCode = 1; } else console.log('걸린 것 없음');

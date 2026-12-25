@@ -58,7 +58,8 @@
 
 | 일 | 모델과 도구 |
 |---|---|
-| Claude 워커와 검수 | `claude-opus-5-6`, 추론 `xhigh`. `tools/오푸스워커.js --구독만`, `tools/원격오푸스워커.js --로컬대체` |
+| 평소 Claude 대화와 앱 예약 | `claude-opus-5-6`, 추론 `high`(12-25). `~/.claude/settings.json`의 `modelSettings`가 정한다. 큰 설계는 그 대화에서만 `xhigh`로 올린다 |
+| Claude 워커와 검수 | `claude-opus-5-6`, 추론 `xhigh`. 위 설정과 상관없이 워커 도구가 고정한다. `tools/오푸스워커.js --구독만`, `tools/원격오푸스워커.js --로컬대체` |
 | Fable 검수 | `claude-fable-5-2`만(11-11). 답의 첫 줄과 기록의 model 칸으로 확인한다 |
 | GPT 워커와 검수 | `gpt-6.3-astra`. 검수의 추론 수준은 `tools/lib/GPT검수모델.js` |
 | Gemini 메인 | 평소 `gemini-4-neon`, 깊은 설계와 책 장문 `gemini-4-carbon-high`. Google 모델은 agy로 부르고 Gemini CLI는 다시 깔지 않는다(12-24) |
@@ -97,7 +98,7 @@
 ## GPT
 
 - 그림은 synk.yuh부터 굽는다. 사용량 때문에 굽기를 줄이지 않는다(10-24). 굽기 계정은 셋으로 세고(11-07), 셋이 다 막혔을 때만 풀리는 시각과 함께 말씀드린다.
-- 워커는 q121235와 lalamerrose 가운데 몫이 많이 남은 계정을 쓴다. 수집 서버의 로그인은 [현장 노트](현장노트/AI_CLI.md#codex-server-device-login)에 있다.
+- 워커와 검수는 q121235와 lalamerrose 가운데 몫이 많이 남은 계정을 쓴다. 둘 다 막히면 검수만 synk.yuh의 몫을 빌리고, 주간 10%는 그림 굽기에 남긴다(12-25). 수집 서버의 로그인은 [현장 노트](현장노트/AI_CLI.md#codex-server-device-login)에 있다.
 - 핵심 검수(`--아스트라`)는 한도에 걸려도 대체하거나 생략하지 않는다.
 - OpenAI API 크레딧은 받아쓰기에 쓴다(11-03). 구독 몫이 다 찬 날의 검수만 [허용 목록](현장노트/AI_CLI.md#gpt-review-api-allowlist) 안에서 예외인데(12-02), 지금 검수 모델인 아스트라는 이 길을 타지 못한다.
 

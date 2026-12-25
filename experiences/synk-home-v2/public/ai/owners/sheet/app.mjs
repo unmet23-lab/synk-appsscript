@@ -3,7 +3,7 @@
  * 지금 묻는 줄에서 나온 구절만 진하게 남아 내 글이 어디에 쓰이는지 보인다. 왼쪽 빈 칸의 흐린 보기도 같은 가게가 적은 글이라 둘이 한 쌍이다.
  * 줄과 읽는 법은 shop-sheet.mjs, 이 기기에 두는 일은 store.mjs, 보내는 일은 send.mjs가 한다. 여기는 화면만 다룬다.
  * 들어오는 길: ?from=<보낸 곳>, #sheet=<다른 화면이 넘긴 한 장>. 둘 다 읽은 뒤 주소에서 한 장을 지운다. */
-import { LINES, cleanSheet, countLines, readSheetText, sheetText, unpackSheet } from './shop-sheet.mjs';
+import { LINES, cleanSheet, countLines, packSheet, readSheetText, sheetText, unpackSheet } from './shop-sheet.mjs';
 import { KEY, canKeep, forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, putSheet, sameSheet, wiped } from './store.mjs';
 import { NEED, check, fromKey, send, snsFrom } from './send.mjs';
 
@@ -101,6 +101,7 @@ function follow(sheet) {
   if (S.view === 'ask' && tidy(FIRST[S.at], answer.value) !== (sheet[FIRST[S.at]] || '')) drawAsk();
   if (S.view === 'sheet') fillRows();
   if (S.view === 'clash') drawClash();
+  if (S.view === 'sent') drawSent();
   paint();
 }
 function pull() {
@@ -349,7 +350,13 @@ $('.v-send .card').addEventListener('submit', async e => {
   S.sent = { at: Date.now(), sheet: put.sheet }; S.left = []; S.email = put.email; agree.checked = false; keep();
   show('sent', { push: false });
 });
-function drawSent() { $('[data-sent-to]').textContent = S.email; }
+/** 광고를 맡기실 분은 같은 한 장을 들고 PULSE 의뢰서로 간다. 새 의뢰를 받기 시작하는 때부터 보인다 */
+const toPulse = $('[data-pulse]'), PULSE = toPulse.href, PULSE_OPENS = Date.parse('2027-01-04T00:00:00+09:00');
+function drawSent() {
+  $('[data-sent-to]').textContent = S.email;
+  const sheet = S.sheet; toPulse.hidden = Date.now() < PULSE_OPENS;
+  packSheet(sheet).then(code => { if (sheet === S.sheet) toPulse.href = `${PULSE}#sheet=${code}`; });
+}
 $('[data-again]').addEventListener('click', () => show('sheet'));
 
 /* 이전, 머리줄 */

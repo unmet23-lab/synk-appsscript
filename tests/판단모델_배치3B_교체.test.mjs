@@ -138,7 +138,7 @@ test('#8 L1문법선필터: L0을 지난 줄만 score로 묻고, 확신 줄과 S
   assert.equal(판.부름.length, 1);
 });
 
-test('#8 몽골어대조: L0몽골어선검사 · L1몽골어문법필터를 내보내고, CLI는 SYNK_ENABLE_L1_LOCALCHECK=1일 때 L0 파손이면 LLM 없이 검수 필요(2)', async (t) => {
+test('#8 몽골어대조: L0몽골어선검사 · L1몽골어문법필터를 내보내고, CLI는 SYNK_ENABLE_L1_LOCALCHECK=1일 때 L0 파손이면 LLM 없이 막는다(2)', async (t) => {
   const 몽골어 = require('../tools/몽골어대조.js');
   assert.equal(몽골어.L0몽골어선검사('안녕하세요', 'Сайн байна уу').통과, true);
   assert.match(몽골어.L0몽골어선검사('2027년 시험', 'Hello exam').사유.join(' '), /문자 0자.*핵심 숫자 누락|핵심 숫자 누락/);
@@ -157,7 +157,7 @@ test('#8 몽골어대조: L0몽골어선검사 · L1몽골어문법필터를 내
   assert.equal(돌림.status, 2, 돌림.stderr);
   assert.match(돌림.stdout, /L0 기계 파손: 미치환 템플릿 변수/);
   const 줄 = JSON.parse(fs.readFileSync(장부, 'utf8').trim());
-  assert.deepEqual([줄.통과, Array.isArray(줄.층.L0)], [false, true]);
+  assert.deepEqual([줄.통과, 줄.칸], [false, { 뜻: null, 철자: 1, 오해: null, 말맛: null }]);
 });
 
 // ---------------------------------------------------------------- #9 퀴즈 보기 L1 choice

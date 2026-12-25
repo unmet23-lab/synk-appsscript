@@ -22,15 +22,15 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import 공용 from './lib/공용작업본.js';
 import { 운영근거, 수신진단, 후기확인, 사업확인 } from './lib/성과후속.mjs';
 import 반응 from './오리진반응판정.js';
-import { DEPARTMENTS, readingIssues, reactionRows, safeCardId } from './오리진자율공급.mjs';
-import { D14_MS, planD14Followup } from './오리진자율엔진.mjs';
+import 부서 from './lib/부서정의.cjs';
+import { D14_MS, planD14Followup, reactionRows, readingIssues, safeCardId } from './lib/오리진후속.mjs';
 
 export function 담당표(글 = fs.readFileSync(new URL('../docs/오리진/본질.md', import.meta.url), 'utf8')) {
   const 절 = 글.split(/^### 성과를 확인하는 기준\s*$/m)[1]?.split(/^#/m)[0] || '';
   const 표 = new Map(), 담당들 = new Set();
   for (const 줄 of 절.split(/\r?\n/).filter(v => /^\|\s*[A-Z]+\s*\|/.test(v))) {
     const [업무, 담당, 변화, 위험, 경로, 끝] = 줄.slice(1).split('|').map(v => v.trim());
-    if (!DEPARTMENTS.includes(업무) || !담당 || !변화 || !위험 || !경로 || 끝 !== '' || 담당들.has(업무 + '/' + 담당)) throw Error('본질의 성과 표를 확인하세요');
+    if (!부서.부서들.includes(업무) || !담당 || !변화 || !위험 || !경로 || 끝 !== '' || 담당들.has(업무 + '/' + 담당)) throw Error('본질의 성과 표를 확인하세요');
     담당들.add(업무 + '/' + 담당);
     const 행 = { 업무, 담당, 변화, 위험 };
     for (const 쪽 of 경로.split(/\s+/)) {
@@ -38,7 +38,7 @@ export function 담당표(글 = fs.readFileSync(new URL('../docs/오리진/본�
       표.set(쪽, 행);
     }
   }
-  if (담당들.size !== 8 || new Set([...표.values()].map(x => x.업무)).size !== DEPARTMENTS.length) throw Error('성과 표에서 빠진 담당이 있습니다');
+  if (담당들.size !== 8 || new Set([...표.values()].map(x => x.업무)).size !== 부서.부서들.length) throw Error('성과 표에서 빠진 담당이 있습니다');
   return 표;
 }
 

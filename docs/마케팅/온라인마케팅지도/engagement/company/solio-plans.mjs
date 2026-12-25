@@ -5,6 +5,8 @@ function freeze(value) {
   return Object.freeze(value);
 }
 
+// now가 붙은 몫은 회차 없이 손님 문의가 온 그 자리에서 쓰는 몫이다. 회차 몫(run)과 섞지 않고 따로 센다.
+const read = count => ({ per: 'day', count, now: true });
 const monthly = {
   reply: { per: 'month', count: 1000 },
   draft: { per: 'month', count: 3, task: true },
@@ -12,14 +14,18 @@ const monthly = {
 };
 
 export const SOLIO_PLANS = freeze({
-  free: { top: 1, quotas: { run: { per: 'week', count: 45, tokens: 306000 } } },
-  basic: { top: 2, quotas: { run: { per: 'day', count: 45, tokens: 306000 }, ...monthly } },
-  ultra: { top: 3, quotas: { run: { per: 'day', count: 135, tokens: 918000 }, ...monthly, polish: { per: 'day', count: 2 } } },
+  free: { top: 1, quotas: { run: { per: 'week', count: 45, tokens: 306000 }, read: read(10) } },
+  basic: { top: 2, quotas: { run: { per: 'day', count: 45, tokens: 306000 }, read: read(60), ...monthly } },
+  ultra: { top: 3, quotas: { run: { per: 'day', count: 135, tokens: 918000 }, read: read(200), ...monthly, polish: { per: 'day', count: 2 } } },
 });
+
+// 손님 문의를 AI가 알아듣는 일(2026-12-25). 유호님이 켜라고 하시기 전까지 꺼 둔다. 끄고 켜는 자리는 여기 하나다.
+// 꺼져 있으면 서버는 바로 부르는 요청을 받지 않고, 앱은 서버에 먼저 물어보므로 손님 글을 보내지 않는다.
+export const SOLIO_READ = Object.freeze({ live: false });
 
 export const SOLIO_WORK_LIMITS = Object.freeze({
   runAsks: 45, runCalls: 180, callsPerDay: 3000, liveAsks: 2, perMinute: 60, bodyBytes: 131072, bodyChars: 100000,
-  modelMs: 40000, totalMs: 100000, modelRestMs: 300000, modelStrikes: 3, keyRestMs: 3600000,
+  modelMs: 40000, totalMs: 100000, nowMs: 25000, nowCalls: 4, modelRestMs: 300000, modelStrikes: 3, keyRestMs: 3600000,
   orphanMs: 600000, resumeMs: 86400000, keepDays: 40, keepMonths: 14, keepRuns: 60, keepTasks: 60, runGuess: 102000,
 });
 

@@ -3,7 +3,7 @@
 //   node tools/자동화서버/bin/실행.mjs <작업id> [--강제]
 //   node tools/자동화서버/bin/실행.mjs <작업id> --정리     강제로 끝난 실행이 남긴 잠금을 치운다(ExecStopPost)
 // 끝 코드: 0 성공 · 건너뜀 · 꺼짐 · 겹침, 1 실패, 2 쓰는 법, 3 일시정지.
-// nightly-qa(클라우드 야간 공개 화면 QA)는 AI · 자격 없이 리포의 tools/야간QA.mjs만 돌리므로 여기서 바로 잇는다 —
+// nightly-qa(새벽 손님 걷기)는 AI · 자격 없이 리포의 tools/손님걷기.mjs만 돌리므로 여기서 바로 잇는다 —
 // 일시정지 · 꺼짐 · 잠금 · 상태 기록은 lib/작업.mjs 실행()과 같은 순서 · 같은 공통 함수로 한다(건강 점검이 그대로 본다).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,10 +21,11 @@ export const 야간QAid = 'nightly-qa';
 export const 야간QA칸 = /^(latest|\d{4}-\d{2}-\d{2})\.json$/;
 
 /**
- * 야간 QA 본문 → { status, code, detail, error }. c: { p, now, sync, run, node, log, childEnv, heavyWaitMs, deadline }
- * design-ref와 같은 Playwright 자리(/opt/synk-auto/playwright, NODE_PATH /opt/synk-auto/cli/node_modules)로 공용 리포의 tools/야간QA.mjs를 돌려
- * exports/qa/<서울 날짜>.json에 영수증을 쓰고 latest.json으로 베낀다. 결함을 찾은 회차(끝 코드 1)도 영수증이 새로 나왔으면 제대로 돈 것이다 —
- * 결함은 PC 아침 점검이 영수증으로 알린다. 영수증이 없거나 낡았으면 · 도구가 못 돌았으면(끝 코드 2 · 시간 넘김) 실패로 남겨 건강 점검이 잇단 실패를 잡는다.
+ * 새벽 손님 걷기 본문 → { status, code, detail, error }. c: { p, now, sync, run, node, log, childEnv, heavyWaitMs, deadline }
+ * design-ref와 같은 Playwright 자리(/opt/synk-auto/playwright, NODE_PATH /opt/synk-auto/cli/node_modules)로 공용 리포의 tools/손님걷기.mjs를 돌려
+ * exports/qa/<서울 날짜>.json에 영수증을 쓰고 latest.json으로 베낀다. 시간이 모자라 덜 걸은 칸은 다음 회차가 잇는다.
+ * 흠을 찾은 회차(끝 코드 1)도 영수증이 새로 나왔으면 제대로 돈 것이다. 흠은 PC 아침 점검이 영수증으로 알린다.
+ * 영수증이 없거나 낡았으면, 또는 도구가 못 돌았으면(끝 코드 2, 시간 넘김) 실패로 남겨 건강 점검이 잇단 실패를 잡는다.
  */
 export async function 야간QA작업(c) {
   const sync = c.sync();
@@ -38,13 +39,13 @@ export async function 야간QA작업(c) {
   const 임시파일 = path.join(방, `.run-${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.json`);
   try {
     fs.mkdirSync(방, { recursive: true, mode: 0o750 });
-    // 단위 시한(15분)에서 무거운 잠금을 기다린 몫과 뒤처리 1분을 뺀다. 도구 안쪽 한도는 바깥보다 1분 짧게 — 도구가 먼저 영수증을 쓴다.
-    const 남은 = Math.max(2 * 분, Math.min(12 * 분, (c.deadline || Date.now() + 15 * 분) - Date.now() - 분));
+    // 단위 시한(목록.json의 timeoutMin)에서 무거운 잠금을 기다린 몫과 뒤처리 1분을 뺀다. 도구 안쪽 한도는 바깥보다 1분 짧게 — 도구가 먼저 영수증을 쓴다.
+    const 남은 = Math.max(2 * 분, (c.deadline || Date.now() + 15 * 분) - Date.now() - 분);
     const 안쪽초 = Math.max(60, Math.floor(남은 / 1000) - 60);
-    const r = await c.run(c.node, [path.join(c.p.repo, 'tools', '야간QA.mjs'), '--출력', 임시파일, '--시간', String(안쪽초)], {
+    const r = await c.run(c.node, [path.join(c.p.repo, 'tools', '손님걷기.mjs'), '--전부', '--출력', 임시파일, '--시간', String(안쪽초)], {
       env: c.childEnv({ PLAYWRIGHT_BROWSERS_PATH: '/opt/synk-auto/playwright', NODE_PATH: '/opt/synk-auto/cli/node_modules' }), cwd: c.p.repo, timeoutMs: 남은,
     });
-    c.log(`[tools/야간QA.mjs] 끝 코드 ${r.code}${r.timedOut ? ' (시간 넘김)' : ''}
+    c.log(`[tools/손님걷기.mjs] 끝 코드 ${r.code}${r.timedOut ? ' (시간 넘김)' : ''}
 ${가린끝(r.out, 1200)}${r.err ? `
 ${가린끝(r.err, 600)}` : ''}`);
     const detail = { repo: sync?.head || null, syncWarning: sync?.warning || null };
@@ -59,8 +60,6 @@ ${가린끝(r.err, 600)}` : ''}`);
     const 요약 = { ...detail, total: s.total ?? null, failed: s.failed ?? null, slow: s.slowCount ?? null, skipped: s.skipped ?? null };
     // 끝 코드 2(브라우저를 못 띄움)도 영수증은 남긴다 — PC가 받아 아침 점검에 보이고, 서버 건강 점검은 실패로 센다.
     if (r.code !== 0 && r.code !== 1) return { ...실패(`EXIT_${r.code}`), detail: 요약 };
-    // 도구 안쪽 --시간을 넘겨 부분 결과만 남긴 회차도 영수증은 PC로 보내되, 서버 상태는 시간 넘김 실패로 남겨 마지막 정상 시각을 갱신하지 않는다.
-    if (Array.isArray(영수증.failures) && 영수증.failures.some((f) => f?.kind === 'timeout')) return { ...실패('TIMEOUT'), detail: 요약 };
     return { status: 'ok', code: s.failed ? 'DEFECTS' : null, error: null, detail: 요약 };
   } finally {
     try { fs.rmSync(임시파일, { force: true }); } catch {}

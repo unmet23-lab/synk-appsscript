@@ -133,7 +133,7 @@ export const QUESTIONS = [
     key: 'budget', no: 'Q4', title: 'What is your current budget and timeline?', short: 'Budget range',
     list: [
       { id: 'zero', label: 'Under KRW 150,000/mo (~$100), Start Immediately', cardLabel: 'Under KRW 150k / mo', sub: 'Free tryouts and self-serve tools first' },
-      { id: 'mid', label: 'KRW 150,000 to 2,000,000 (~$100 to $1,500), Start This Month', cardLabel: 'KRW 150k - 2M / mo', sub: 'Workshops, 15s to 30s ad films, tool setup' },
+      { id: 'mid', label: 'KRW 150,000 to 2,000,000 (~$100 to $1,500), Start Step by Step', cardLabel: 'KRW 150k - 2M', sub: 'Workshops, 15s to 30s ad films, tool setup' },
       { id: 'high', label: 'KRW 2,000,000+ (~$1,500+), Focused Buildout', cardLabel: 'KRW 2M+ buildout', sub: 'Custom team tracks, brand films, full automation' },
       { id: 'undecided', label: 'Not Decided Yet', cardLabel: 'Not decided yet', sub: 'Compare options across budget tiers' },
     ],
@@ -342,14 +342,14 @@ export const PRODUCTS = {
   s15: { name: '15s vertical ad', price: 'from KRW 290,000' },
   d30: { name: '30s ad with edited cuts', price: 'from KRW 590,000' },
   p60: { name: '60s brand film or three 30s films', price: 'from KRW 1,290,000' },
-  corp: { name: 'Corporate campaign 30s to 60s with edited cuts', price: 'from KRW 2,500,000' },
+  corp: { name: 'Corporate film 30s to 60s with edited cuts', price: 'from KRW 2,500,000' },
 };
 
 export const BUDGET_NOTES = {
   zero: 'Under KRW 150,000 (~$100) a month, we suggest running daily promotion with self-serve tools and delegating only one key piece.',
-  mid: 'To start this month, begin with one 15s ad, check the response, then expand to 30s.',
+  mid: 'Begin with one 15s ad, check the response, then expand to 30s.',
   high: 'With a focused buildout budget, make one hero video with short edited cuts and split them across channels.',
-  undecided: 'Price guide: photos from KRW 99,000, 15s from KRW 290,000, 30s from KRW 590,000, brand films from KRW 1,290,000, corporate campaigns from KRW 2,500,000.',
+  undecided: 'Price guide: photos from KRW 99,000, 15s from KRW 290,000, 30s from KRW 590,000, brand films from KRW 1,290,000, corporate films from KRW 2,500,000.',
 };
 
 export const MARKETING_MATERIALS = {

@@ -2,14 +2,15 @@
 // node --test tools/field-cards-hook/install.test.cjs
 // 설치기: 빈 파일 · 실행할 수 없는 파일 · 카드를 내지 않는 정상 EXE의 --from 거절, CARGO_TARGET_DIR · .cargo/config.toml
 // (build.target-dir · build.target)을 바꿨을 때 Cargo가 보고한 그 EXE 설치, parity · bench · install이 같은 기본 산출물을 바라보는지,
-// --exe를 주면 parity · bench가 Cargo를 띄우지 않는지를 본다.
+// --exe를 주면 parity · bench가 Cargo를 띄우지 않는지, 멈춘 옛 훅이 파일을 붙들고 있어도 바꿔 끼우는지를 본다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawnSync } = require('node:child_process');
+const { once } = require('node:events');
+const { spawn, spawnSync } = require('node:child_process');
 const { build, install, 설치경로, 산출물경로, 실행검증, 기본산출물 } = require('./install.cjs');
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -87,6 +88,25 @@ test('빈 파일과 MZ가 아닌 파일의 --from은 거절하고 설치된 훅�
   assert.throws(() => install(['--from', fake]), /MZ/);
   assert.equal(sha(설치경로()), before);
   // 임시 복사본이 남지 않는다.
+  assert.deepEqual(fs.readdirSync(path.dirname(설치경로())), [path.basename(설치경로())]);
+});
+
+test('옛 훅이 멈춘 채 파일을 붙들고 있어도 새것을 설치하고, 치운 옛 파일은 그 훅이 끝난 뒤에 지운다', 윈도우만, async (t) => {
+  const tmp = 임시설치(t);
+  const good = 정상EXE();
+  const 새것 = path.join(tmp, 'new.exe');
+  fs.writeFileSync(새것, Buffer.concat([fs.readFileSync(good), Buffer.alloc(1)]));
+  install(['--from', good]);
+  const 멈춘훅 = spawn(설치경로(), [], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });   // 입력이 끝나기를 기다린다
+  await once(멈춘훅, 'spawn');
+  try {
+    assert.equal(install(['--from', 새것]).바뀜, true);
+    assert.equal(sha(설치경로()), sha(새것));
+  } finally {
+    멈춘훅.kill();
+    await once(멈춘훅, 'exit');
+  }
+  assert.equal(install(['--from', 새것]).바뀜, false);
   assert.deepEqual(fs.readdirSync(path.dirname(설치경로())), [path.basename(설치경로())]);
 });
 

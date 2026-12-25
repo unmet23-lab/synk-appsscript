@@ -9,8 +9,7 @@ import 판 from '../tools/오리진판.js';
 import { 검수집계 } from '../tools/lib/오리진성과.cjs';
 import { 비교하기 } from '../tools/lib/성과비교.mjs';
 import { 담당표, 보고하기, 글로 } from '../tools/오리진성과보고.mjs';
-import { buildFeed, reactionRows } from '../tools/오리진자율공급.mjs';
-import { D14_MS, planD14Followup, planSelfOptimize, sanitizeMetrics } from '../tools/오리진자율엔진.mjs';
+import { D14_MS, planD14Followup, reactionRows } from '../tools/lib/오리진후속.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const 표 = 담당표();
@@ -92,11 +91,6 @@ test('검수에서 확인된 결과만 집계한다. 당일 미래 시각과 오
   const 줄 = (검수, 상태 = '반영됨', ms = now, 날 = '2026-12-06') => ({ 이전: '검수중', 상태, 덧말: { 검수 }, ms, 날 });
   const 집계 = 검수집계([{ 머리: { 부서: 'LIFE' }, 기록: [줄('첫 검수 통과'), 줄('고쳐서 통과(3회)'), 줄('통과 못 함', '설계중'), 줄('생략(한도 없음)'), 줄('첫 검수 통과', '반영됨', now + 1), 줄('첫 검수 통과', '반영됨', now - D14_MS, '2026-11-22')] }], now);
   assert.deepEqual(집계.업무별.LIFE, { 검수: 3, 첫통과: 1, 수정통과: 1, 수정횟수: 3, 미통과: 1, 제외: 1 });
-  const feed = buildFeed({ repo: root, now });
-  assert.deepEqual(feed.reactions, []);
-  const metrics = sanitizeMetrics(feed.metrics);
-  assert.equal(metrics.dropped.length, 0);
-  assert.deepEqual(planSelfOptimize({ metrics: { internal: [{ sample_count: 45, task_signature: 'board_review' }] } }), []);
 });
 
 test('가상 카페 20잔의 75,600원 답장. 약속과 비용, 직원 복구와 실제 재사용을 따로 본다', () => {

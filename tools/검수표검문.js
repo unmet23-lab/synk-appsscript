@@ -272,9 +272,9 @@ async function 태우기() {
       cwd: 루트, env: { ...process.env, SYNK_장부올리기: '나중', SYNK_CARBON_ROUTE: 'agy' }, encoding: 'utf8', windowsHide: true, timeout: 300_000,
     });
     const 글 = `${r.stdout || ''}${r.stderr || ''}`;
-    /* 종료코드 = 검문자의 자다: 0 통과 · 2 검수 필요 · 1 실행 실패(= 확인 불가). */
+    /* 종료코드 = 검문자의 자다: 0 통과 · 2 고칠 곳이 있거나 못 잼 · 1 실행 실패(= 확인 불가). */
     const 얼굴 = r.status === 0 ? '✅' : r.status === 2 ? '🔴' : '🟠';
-    const 판정 = (/판정:\s*(\S+)/.exec(글) || [])[1] || '(못 읽음)';
+    const 판정 = (/■ 종합: (.+)/.exec(글) || [])[1] || '(못 읽음)';
     /* 🔴 **왜 실패했는지를 반드시 찍는다** (09-07 둘째 회차에 밟았다).
      *   처음에는 `status === 1` 일 때만 사유를 찍었는데, 실제로 막힌 칸들은 그 코드가 아니어서
      *   화면에 🟠 만 뜨고 «까닭이 한 줄도 없었다». 원인을 못 보면 다음 판도 같은 자리에서 멈춘다.
@@ -284,12 +284,8 @@ async function 태우기() {
     결과.push({ ...s, 코드: r.status, 판정, 글 });
     console.log(`${얼굴} [${n + 1}/${대상.length}] ${s.파일.replace('_몽골어_검수표.md', '')} · ${s.ko.slice(0, 34)}`);
     if (r.status === 2) {
-      // 사람이 볼 자리 — 「무엇이 걸렸나」를 그 자리에서 편다(뒤에 몰아 보면 안 본다)
-      for (const l of 글.split('\n')) {
-        if (/판정:|의심 낱말|큰 차이|원문에 없던 말투 위반 있음|🔴|⚠/.test(l) && !/✅/.test(l)) {
-          console.log(`     ${l.trim().slice(0, 150)}`);
-        }
-      }
+      // 고칠 자리 — 「무엇이 걸렸나」를 그 자리에서 편다(뒤에 몰아 보면 안 본다)
+      for (const l of (/■ 막는 칸\n([\s\S]*?)\n\n/.exec(글)?.[1] || 판정).split('\n')) console.log(`     ${l.trim().slice(0, 150)}`);
     }
     if (r.status !== 0 && r.status !== 2) console.log(`     확인 불가 — ${사유}`);
 

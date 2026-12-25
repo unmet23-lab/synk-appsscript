@@ -12,7 +12,7 @@ const units = giveSound(['u13', 'u14'].map((name) => packUnit(name).data)), walk
 const GAP = 'u13-04', NOTE = 'u13-12', CHART = 'u13-16'; // 13과 1일, 3일, 4일의 쓰기
 const MINE = { [GAP]: ['더 만들고자 해요', '내 주세요'], [NOTE]: ['다음 주 월요일부터 두 주 동안 아침 샌드위치를 더 많이 팔아요. 월요일에는 30개, 금요일에는 20개를 만들어요. 주문은 카운터에서 받고, 샌드위치는 창가에서 줘요.'], [CHART]: ['지난 학기에는 월요일과 금요일에 샌드위치를 10개씩 준비했다. 이번 학기에는 월요일에 30개를, 금요일에 20개를 준비한다. 두 요일이 모두 늘었는데 월요일이 더 많다.'] };
 const COVERS = { [GAP]: ['b1.m1', 'b2.m1'], [NOTE]: ['m1', 'm2', 'm3', 'm4', 'm5'], [CHART]: ['m1', 'm2', 'm3', 'm4'] };
-const good = (id, fixes = [], missing = []) => ({ status: 'ok', resend: false, covers: COVERS[id].map((x) => ({ id: x, ok: !missing.includes(x) })), fixes });
+const good = (id, fixes = [], missing = []) => ({ accountId: 'qa', status: 'ok', resend: false, covers: COVERS[id].map((x) => ({ id: x, ok: !missing.includes(x) })), fixes });
 const FIXES = { [GAP]: [{ at: 1, from: '해요', to: '합니다', rule_id: 'u13/g01' }, { at: 2, from: '주세요', to: '주십시오', rule_id: null }], [NOTE]: [{ at: 3, from: '줘요', to: '드려요', rule_id: null }], [CHART]: [{ at: 2, from: '30개를,', to: '30개,', rule_id: null }, { at: 3, from: '늘었는데', to: '늘었으며', rule_id: 'u13/g03' }, { at: 3, from: '더 많다', to: '더 많이 늘었다', rule_id: null }] };
 
 /** 쪽에 심는 가짜 통로. answers는 고침을 부를 때마다 차례로 줄 답: { code, data } | 'throw' 끊김 | 'never' 답이 안 옴 | 'hold' 쪽에서 풀어 줄 때까지 기다림 */
@@ -22,7 +22,7 @@ function fake({ answers, open, left, hash: content_hash, login, slow }) {
   window.synkTeacherLink = {
     post: login === 'none' ? null : async (where, body) => {
       note({ where, body });
-      if (body.action === 'status') { if (slow) await new Promise((r) => { window.tell = r; }); return where === 'world-teacher' ? { status: 200, data: { open: { fix: open, talk: false }, content_hash, left: { fix: left, talk: 0 } } } : { status: 200, data: { enabled: false } }; }
+      if (body.action === 'status') { if (slow) await new Promise((r) => { window.tell = r; }); return where === 'world-teacher' ? { status: 200, data: { accountId: 'qa', open: { fix: open, talk: false }, content_hash, left: { fix: left, talk: 0 } } } : { status: 200, data: { accountId: 'qa', enabled: false } }; }
       const n = JSON.parse(sessionStorage.getItem('보낸것')).filter((x) => x.body.action === 'fix').length, a = answers[Math.min(n, answers.length) - 1];
       if (a === 'throw') throw new TypeError('끊김');
       if (a === 'never') return new Promise(() => {});
@@ -76,8 +76,8 @@ for (const [lang, sizes] of Object.entries(SIZES)) for (const size of sizes) for
 };
 
 // 못 받는 갈래: 까닭을 한 번 보이고 스스로 고치는 길로 끝난다. 다시 보내지 않는다
-const no = (status, more = {}) => [{ data: { status, ...more } }];
-const LOST = { 꺼짐: no('off'), 횟수: no('limit'), 금액: no('budget'), 원고다름: no('stale'), 처리중: no('busy'), 이미답함: no('done_before'), 결과모름: no('unavailable', { resend: false }), 모르는답: no('새 갈래'), 서버오류: [{ code: 500, data: null }], 앞문막힘: [{ code: 429, data: { status: 'ok' } }], 끊김: ['throw'], 답없음: ['never'], 깨진답: [{ data: { status: 'ok', covers: null, fixes: 'x' } }], 빈답: [{ data: null }] };
+const no = (status, more = {}) => [{ data: { accountId: 'qa', status, ...more } }];
+const LOST = { 꺼짐: no('off'), 횟수: no('limit'), 금액: no('budget'), 원고다름: no('stale'), 처리중: no('busy'), 이미답함: no('done_before'), 결과모름: no('unavailable', { resend: false }), 모르는답: no('새 갈래'), 서버오류: [{ code: 500, data: null }], 앞문막힘: [{ code: 429, data: { status: 'ok' } }], 끊김: ['throw'], 답없음: ['never'], 깨진답: [{ data: { accountId: 'qa', status: 'ok', covers: null, fixes: 'x' } }], 다른계정: [{ data: { ...good(NOTE), accountId: '다른 사람' } }], 빈답: [{ data: null }] };
 for (const [name, answers] of Object.entries(LOST)) scenes[`못받음-${name}`] = async () => {
   const s = await begin(NOTE, { answers }), { page } = s;
   await write(s, NOTE); await asks(s); const asked = await title(s);
@@ -106,7 +106,7 @@ scenes['로그인하지않고잇는다'] = async () => {
   await quietBtn(s).click(); await finish(s, NOTE);
   return { s, bad: [] };
 };
-const BUSY = { data: { status: 'unavailable', resend: true } };
+const BUSY = { data: { accountId: 'qa', status: 'unavailable', resend: true } };
 const blocked = (s) => s.page.waitForFunction(() => !document.querySelector('.heed[role], .terms'));
 scenes['막힘-다시보내서받음'] = async () => {
   const s = await begin(NOTE, { answers: [BUSY, { data: good(NOTE, FIXES[NOTE]) }] }), { page } = s;

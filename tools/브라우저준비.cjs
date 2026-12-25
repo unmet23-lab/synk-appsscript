@@ -16,7 +16,7 @@ async function prepareAsideForAccount(account, signal, { platform = process.plat
   if (platform !== 'win32' || test || !account || signal?.aborted) return;
   try {
     const aside = browser || require('./네이버클립/lib/설정.js');
-    if (await aside.isAsideAlive(undefined, { timeoutMs: 500 }) || signal?.aborted) return;
+    if ((aside.isAsideOpen() && await aside.isAsideAlive(undefined, { timeoutMs: 500 })) || signal?.aborted) return;
     const launch = execute || require('node:util').promisify(require('node:child_process').execFile);
     const { stdout } = await launch('aside', ['host', 'status', '--account', account, '--json'],
       { windowsHide: true, timeout: 5000, signal });

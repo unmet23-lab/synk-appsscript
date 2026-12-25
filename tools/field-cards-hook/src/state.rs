@@ -1,55 +1,44 @@
-//! `마지막압축시각` · `세션상태경로` · `세션상태읽기` · `세션상태쓰기` · `발동기록쓰기`.
+//! 세션 상태 파일과 대화 기록: `맥락열기` · `대화기록` · `세션상태읽기` · `세션상태쓰기` · `발동기록쓰기`.
 
-use crate::js::{date_parse, or_empty_string, to_js_string, truthy};
+use crate::js::{to_js_string, truthy};
 use serde_json::{Map, Value};
 use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Read, Seek, SeekFrom, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const TAIL_BYTES: u64 = 2 * 1024 * 1024;
+const BOUNDARY: &str = "compact_boundary";
 
-/// `마지막압축시각(transcript_path)`: 파일 끝 2MiB에서 가장 늦은 compact_boundary 시각.
-pub fn last_compact_ms(path: &str) -> f64 {
-    if path.is_empty() {
-        return 0.0;
+/// `이어읽기(기록, 부터, 크기)`: 앞서 본 자리 뒤로 쌓인 줄만 읽는다(수백 MB짜리가 있다). 그사이 압축됐는지와 다음에 이어 읽을 자리.
+fn read_on(path: &str, from: u64, size: u64) -> std::io::Result<(bool, u64)> {
+    let mut f = fs::File::open(path)?;
+    f.seek(SeekFrom::Start(from))?;
+    let mut new = BufReader::with_capacity(1 << 20, f.take(size - from));
+    let (mut compacted, mut end, mut line) = (false, from, Vec::new());
+    while new.read_until(b'\n', &mut line)? > 0 && line.ends_with(b"\n") {
+        end += line.len() as u64;
+        let text = String::from_utf8_lossy(&line);
+        // 대화에 인용된 말은 압축이 아니다.
+        let is_boundary = |o: Value| o["type"] == "system" && o["subtype"] == BOUNDARY;
+        compacted |= text.contains(BOUNDARY) && serde_json::from_str(&text).is_ok_and(is_boundary);
+        line.clear();
     }
-    let read = || -> std::io::Result<Vec<u8>> {
-        let mut f = fs::File::open(path)?;
-        let size = f.metadata()?.len();
-        let n = size.min(TAIL_BYTES);
-        f.seek(SeekFrom::Start(size - n))?;
-        let mut buf = vec![0u8; n as usize];
-        f.read_exact(&mut buf)?;
-        Ok(buf)
-    };
-    let bytes = match read() {
-        Ok(b) => b,
-        Err(_) => return 0.0,
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    let mut latest = 0.0f64;
-    for raw in text.split('\n') {
-        if raw.is_empty() || !raw.contains("compact_boundary") {
-            continue;
-        }
-        let o: Value = match serde_json::from_str(raw) {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-        if !o.is_object()
-            || o.get("type").and_then(|v| v.as_str()) != Some("system")
-            || o.get("subtype").and_then(|v| v.as_str()) != Some("compact_boundary")
-        {
-            continue;
-        }
-        match date_parse(&or_empty_string(o.get("timestamp"))) {
-            Some(t) if t > latest => latest = t,
-            _ if latest == 0.0 => latest = 1.0,
-            _ => {}
-        }
+    Ok((compacted, end))
+}
+
+/// `대화기록(입력)`: 하위 에이전트면 제 기록을 찾는다. transcript_path는 하위 에이전트 안에서도 본 세션의 것이다.
+pub fn transcript_of(main: &str, agent: &str) -> String {
+    if main.is_empty() || agent.is_empty() {
+        return main.into();
     }
-    latest
+    let dir = Path::new(main.strip_suffix(".jsonl").unwrap_or(main)).join("subagents");
+    let flows = fs::read_dir(dir.join("workflows")).into_iter().flatten().flatten().map(|e| e.path());
+    std::iter::once(dir.clone())
+        .chain(flows)
+        .map(|d| d.join(format!("agent-{agent}.jsonl")))
+        .find(|p| p.exists())
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// `세션상태경로(sessionId, 폴더)`: UTF-16 코드 단위마다 `[^A-Za-z0-9._-]` → `_`, 80자.
@@ -82,10 +71,7 @@ pub enum ReadState {
 }
 
 fn empty_state() -> State {
-    let mut m = Map::new();
-    m.insert("압축시각".into(), Value::from(0));
-    m.insert("주입됨".into(), Value::Object(Map::new()));
-    State::Object(m)
+    State::Object(Map::from_iter([("주입됨".into(), Value::Object(Map::new()))]))
 }
 
 /// 파일 없음만 빈 상태로 본다. 그 밖의 I/O 오류는 10~30ms 간격으로 4번까지 다시 읽고, 끝내 안 되면 Abort.
@@ -177,24 +163,26 @@ fn array_index(key: &str) -> Option<usize> {
 }
 
 impl State {
-    /// 압축 경계 처리 + `주입됨` 정리(`훅처리`의 해당 줄들).
-    pub fn apply_compact(&mut self, compact: f64) -> Result<(), ()> {
-        match self {
-            State::Object(m) => {
-                let prev = m.get("압축시각");
-                let prev_n = if truthy(prev) { crate::js::to_number(prev) } else { 0.0 };
-                if compact > prev_n {
-                    m.insert("압축시각".into(), crate::js::number_value(compact));
-                    m.insert("주입됨".into(), Value::Object(Map::new()));
-                }
-                let inj = m.get("주입됨");
-                if !truthy(inj) || !matches!(inj, Some(Value::Object(_)) | Some(Value::Array(_))) {
-                    m.insert("주입됨".into(), Value::Object(Map::new()));
-                }
-                Ok(())
-            }
-            State::Array(_, _) => Ok(()),
+    /// `맥락열기`에서 상태를 고치는 부분: 읽은 자리를 옮기고, 그사이 대화가 압축됐으면 넣은 것을 비운다. 이번에 읽은 바이트 수를 돌려준다.
+    pub fn follow(&mut self, transcript: &str) -> std::io::Result<u64> {
+        let State::Object(m) = self else { return Ok(0) };
+        let mut read = 0;
+        let mut fresh = !matches!(m.get("주입됨"), Some(Value::Object(_) | Value::Array(_)));
+        if let Ok(size) = fs::metadata(transcript).map(|f| f.len()) {
+            // 이어 읽을 자리가 없거나 기록이 줄었으면 그사이를 알 수 없어 압축된 것으로 본다.
+            let seen = m.get("읽은곳").and_then(Value::as_u64).filter(|seen| *seen <= size);
+            let (compacted, end) = seen.map_or(Ok((true, size)), |seen| read_on(transcript, seen, size))?;
+            fresh |= compacted;
+            read = end - seen.unwrap_or(end);
+            m.insert("읽은곳".into(), end.into());
+        } else if m.get("읽은곳").is_none_or(Value::is_null) {
+            // 첫 명령이 기록보다 먼저 돌았다. 생기면 처음부터 읽어 압축됐는지 본다.
+            m.insert("읽은곳".into(), 0.into());
         }
+        if fresh {
+            m.insert("주입됨".into(), Value::Object(Map::new()));
+        }
+        Ok(read)
     }
 
     pub fn injected_at(&self, key: &str) -> Option<&Value> {
@@ -232,21 +220,7 @@ impl State {
 
     pub fn to_json(&self) -> String {
         match self {
-            State::Object(m) => {
-                // Node 쪽 첫 키 순서(압축시각, 주입됨)를 앞에 두고 나머지는 뒤에.
-                let mut parts = Vec::with_capacity(m.len());
-                for k in ["압축시각", "주입됨"] {
-                    if let Some(v) = m.get(k) {
-                        parts.push(format!("{}:{}", Value::from(k), v));
-                    }
-                }
-                for (k, v) in m {
-                    if k != "압축시각" && k != "주입됨" {
-                        parts.push(format!("{}:{}", Value::from(k.as_str()), v));
-                    }
-                }
-                format!("{{{}}}", parts.join(","))
-            }
+            State::Object(m) => Value::Object(m.clone()).to_string(),
             State::Array(a, _) => Value::Array(a.clone()).to_string(),
         }
     }

@@ -14,7 +14,7 @@
 //     공모 감시는 3시간마다 새로 보는 감시라 완료 표시를 받지 않는다(끝 코드 2).
 //
 // 작업: contest-stall-watch(= synk-contest-stall-watch) · synk-beginner-collect · synk-monday-trend-scan-2 · synk-daily-publish · synk-daily-threads
-//   · origin-autonomy(tools/오리진자율엔진.mjs 상태 --json) · ledger-drain(tools/원장드레인.mjs --드라이런 --json, --실드레인이면 실제 드레인) — 트랙 5(12-12), 워크트리 없이 바로 돈다
+//   · ledger-drain(tools/원장드레인.mjs --드라이런 --json, --실드레인이면 실제 드레인)
 // 판정: l0_completed(완결 — 워커 불필요) · escalate(워커 필요). 기록은 <저장소>/.tmp/L0편성/<날짜>/<id>[_<회차>].json(--드라이런이면 쓰지 않음).
 // 끝 코드: 0 완결 · 4 에스컬레이션(워커 필요) · 3 완료 표시 거절(시작 뒤 인계가 바뀜) · 2 쓰는 법 · 1 오류. --json이면 마지막 줄에 판정 JSON 한 줄.
 // 클로드예약(tools/클로드예약/실행.js)은 목록.json의 l0Runner가 있는 작업에서 이 실행기를 먼저 부르고, 완결이면 워크트리와 워커를 건너뛴다.
@@ -30,7 +30,7 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE_ROOT = path.resolve(HERE, '..');
 
-export const JOBS = Object.freeze(['contest-stall-watch', 'synk-beginner-collect', 'synk-monday-trend-scan-2', 'synk-daily-publish', 'synk-daily-threads', 'origin-autonomy', 'ledger-drain']);
+export const JOBS = Object.freeze(['contest-stall-watch', 'synk-beginner-collect', 'synk-monday-trend-scan-2', 'synk-daily-publish', 'synk-daily-threads', 'ledger-drain']);
 const ALIAS = Object.freeze({ 'synk-contest-stall-watch': 'contest-stall-watch' });
 
 export const kstDate = (ms = Date.now()) => formatKstDate(new Date(ms).getTime());
@@ -269,9 +269,8 @@ export function parseToolJson(stdout) {
 
 /** 자식 프로세스에 넘기는 기본 OS · 런타임 키(r3 GA12). 이 밖의 키는 작업별 허용 목록(allowKeys)에 있어야만 넘긴다. */
 export const BASE_ENV_KEYS = Object.freeze(['PATH', 'PATHEXT', 'SystemRoot', 'SYSTEMROOT', 'COMSPEC', 'ComSpec', 'WINDIR', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'LANG', 'TZ', 'NODE_ENV', 'NODE_OPTIONS']);
-/** 작업별 허용 키. 자율 엔진과 드라이런 드레인에는 Supabase 키를 넘기지 않는다(원장 자리 키는 엔진이 실제로 읽는 SYNK_ORIGIN_AUTONOMY_LEDGER도 함께 둔다). */
+/** 작업별 허용 키. 드라이런 드레인에는 Supabase 키를 넘기지 않는다. */
 export const JOB_ENV_KEYS = Object.freeze({
-  'origin-autonomy': Object.freeze(['SYNK_ORIGIN_AUTONOMY_V3', 'SYNK_AGENT_LOOP_V1', 'SYNK_ORIGIN_LEDGER_PATH', 'SYNK_ORIGIN_AUTONOMY_LEDGER']),
   'ledger-drain': Object.freeze(['SYNK_TIER4_TRACE_V1', 'SYNK_AGENT_LOOP_V1', 'SYNK_LEARNING_SPOOL_DIR', 'SYNK_LEARNING_LOCAL_SALT']),
   'ledger-drain-live': Object.freeze(['SYNK_TIER4_TRACE_V1', 'SYNK_AGENT_LOOP_V1', 'SYNK_LEARNING_SPOOL_DIR', 'SYNK_LEARNING_LOCAL_SALT',
     'SYNK_SUPABASE_ALLOWED_REFS', 'SYNK_SUPABASE_URL', 'SYNK_SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']),
@@ -297,21 +296,7 @@ export function runRepoTool(repo, rel, args, { env, allowKeys = [], timeout = 12
   return { exists: true, code: r.status, json: parseToolJson(r.stdout) };
 }
 const envOff = (v) => String(v || '').trim().toLowerCase() === 'off';
-export const defaultAutonomyRunner = (repo, { env } = {}) => runRepoTool(repo, 'tools/오리진자율엔진.mjs', ['상태', '--json'], { env, allowKeys: JOB_ENV_KEYS['origin-autonomy'] });
 export const defaultDrainRunner = (repo, { live = false, env } = {}) => runRepoTool(repo, 'tools/원장드레인.mjs', [...(live ? [] : ['--드라이런']), '--json'], { env, allowKeys: JOB_ENV_KEYS[live ? 'ledger-drain-live' : 'ledger-drain'] });
-
-/** ORIGIN v3 자율 엔진 — 상태(--json)만 본다. 원복 스위치(off)면 manual_paused로 완결, 도구가 실패하면 워커에게 올린다. */
-export function judgeOriginAutonomy({ date, env = process.env, repo, autonomyRunner = defaultAutonomyRunner }) {
-  const job = 'origin-autonomy';
-  if (envOff(env.SYNK_ORIGIN_AUTONOMY_V3)) return completed(job, date, 'SYNK_ORIGIN_AUTONOMY_V3=off — manual_paused로 발의 · 승격을 멈췄다', [{ 항목: '원복 스위치', 상태: 'off' }], { 모드: 'manual_paused' });
-  const r = autonomyRunner(repo, { env });
-  // GA9: 도구가 없으면 드레인과 같이 조용히 완결한다(워커로 올리지 않는다)
-  if (!r.exists) return completed(job, date, 'tools/오리진자율엔진.mjs가 아직 없다 — 볼 엔진이 없어 건너뛴다', [{ 항목: '오리진자율엔진.mjs', 있음: false }], { 상태: 'skipped', 원천상태: 'NO_ORIGIN_SCRIPT' });
-  if (r.code !== 0 || !r.json) return escalate(job, date, `자율 엔진 상태를 읽지 못함(끝 코드 ${r.code})`, [{ 항목: '상태', 끝코드: r.code }]);
-  const caps = r.json.caps || {};
-  const 점검 = ['build', 'selfOptimize', 'ownerBriefing'].filter((k) => caps[k]).map((k) => ({ 항목: k, 쓴: caps[k].used, 상한: caps[k].cap }));
-  return completed(job, date, `자율 엔진 ${r.json.mode || '모름'} · 상한 대조 끝 — 워커 불필요`, 점검, { 모드: r.json.mode || null });
-}
 
 /** 원장 드레인 — 스위치 off면 완결(skipped), 드레인 도구가 없으면 조용히 완결, 있으면 드라이런(또는 --실드레인) 결과를 남긴다. */
 export function judgeLedgerDrain({ date, env = process.env, repo, live = false, drainRunner = defaultDrainRunner }) {
@@ -332,14 +317,13 @@ function defaultContestRunner(repo) {
 }
 
 /** 판정 하나. 부수효과 없음(contestRunner 제외). */
-export function decide({ job, repo, date, round, contestRunner = defaultContestRunner, env = process.env, live = false, autonomyRunner, drainRunner }) {
+export function decide({ job, repo, date, round, contestRunner = defaultContestRunner, env = process.env, live = false, drainRunner }) {
   switch (job) {
     case 'contest-stall-watch': return judgeContestStall({ date, contestJson: contestRunner(repo) });
     case 'synk-beginner-collect': return judgeBeginnerCollect({ repo, date, round });
     case 'synk-monday-trend-scan-2': return judgeTrendScan({ repo, date });
     case 'synk-daily-publish':
     case 'synk-daily-threads': return judgePublishLike({ repo, date, job });
-    case 'origin-autonomy': return judgeOriginAutonomy({ date, env, repo, ...(autonomyRunner ? { autonomyRunner } : {}) });
     case 'ledger-drain': return judgeLedgerDrain({ date, env, repo, live, ...(drainRunner ? { drainRunner } : {}) });
     default: throw new Error(`모르는 작업: ${job}`);
   }
@@ -365,11 +349,11 @@ export function parseArgs(argv) {
 }
 
 /** CLI 본체 — { code, result }. 시험은 nowMs · contestRunner를 넘긴다. */
-export function run(argv, { nowMs = Date.now(), contestRunner, autonomyRunner, drainRunner, env = process.env, log = console.log } = {}) {
+export function run(argv, { nowMs = Date.now(), contestRunner, drainRunner, env = process.env, log = console.log } = {}) {
   let o;
   try { o = parseArgs(argv); } catch (e) { log(e.message); return { code: 2 }; }
   if (o.help || !o.job) {
-    log('사용: node tools/단순편성실행.mjs --작업 <contest-stall-watch|synk-beginner-collect|synk-monday-trend-scan-2|synk-daily-publish|synk-daily-threads|origin-autonomy|ledger-drain> [--저장소 <경로>] [--날짜 YYYY-MM-DD] [--회차 08|14] [--드라이런] [--json] [--실행토큰 <토큰>] [--완료표시 [--인계해시 <시작 때 sha256>]] [--실드레인(ledger-drain만)]');
+    log('사용: node tools/단순편성실행.mjs --작업 <contest-stall-watch|synk-beginner-collect|synk-monday-trend-scan-2|synk-daily-publish|synk-daily-threads|ledger-drain> [--저장소 <경로>] [--날짜 YYYY-MM-DD] [--회차 08|14] [--드라이런] [--json] [--실행토큰 <토큰>] [--완료표시 [--인계해시 <시작 때 sha256>]] [--실드레인(ledger-drain만)]');
     return { code: o.help ? 0 : 2 };
   }
   const job = normalizeJob(o.job);
@@ -430,7 +414,7 @@ export function run(argv, { nowMs = Date.now(), contestRunner, autonomyRunner, d
 
   // GA49 — 원천이 있는 작업은 판정 시점의 인계 해시를 함께 남긴다(뒤의 --완료표시가 --인계해시 없이도 대조한다)
   const 시작인계해시 = sourceFilesOf(job, repo, date, round).length ? sourceHash(job, repo, date, round) : null;
-  const result = { ...decide({ job, repo, date, round, env, live: !!o.liveDrain, ...(contestRunner ? { contestRunner } : {}), ...(autonomyRunner ? { autonomyRunner } : {}), ...(drainRunner ? { drainRunner } : {}) }), ...(시작인계해시 ? { 시작인계해시 } : {}), 드라이런: !!o.dryRun };
+  const result = { ...decide({ job, repo, date, round, env, live: !!o.liveDrain, ...(contestRunner ? { contestRunner } : {}), ...(drainRunner ? { drainRunner } : {}) }), ...(시작인계해시 ? { 시작인계해시 } : {}), 드라이런: !!o.dryRun };
   if (!o.dryRun) {
     if (MARKABLE_JOBS.includes(job) && !result.완결) {
       result.실행토큰 = o.token || `${nowMs}-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;

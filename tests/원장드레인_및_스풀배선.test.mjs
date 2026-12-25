@@ -1,4 +1,4 @@
-// 고유 엔진 학습 스풀 배선(고르심장부 · 맞대결심사 · 탈락컷보관 · 게시성과)과 원장 드레인(tools/원장드레인.mjs)을 본다(2026-12-12 트랙 4).
+// 고유 엔진 학습 스풀 배선(고르심장부 · 탈락컷보관 · 게시성과)과 원장 드레인(tools/원장드레인.mjs)을 본다(2026-12-12 트랙 4).
 //   실제 홈 스풀(~/SYNK_보안/원장스풀)과 운영 DB는 건드리지 않는다 — 모두 임시 폴더와 주입 fetch로 돌린다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 import * as 드레인 from '../tools/원장드레인.mjs';
 import { inspectCanonicalPayload } from '../tools/원장스크럽검증.mjs';
 import { sovereignInput } from '../tools/lib/판단모델연결.js';
-import * as 맞대결 from '../tools/맞대결심사.mjs';
 
 const require = createRequire(import.meta.url);
 const 포집 = require('../tools/lib/고유학습포집.js');
@@ -163,41 +162,6 @@ function 검증취향(row, choice) {
   assert.equal(inspectCanonicalPayload(canonical([diff.p_ai_draft_payload, diff.p_human_final_payload,
     diff.p_rejected_alternatives, diff.p_taste_or_error_tags]), 'DIFF'), 'SCRUBBED_VERIFIED');
 }
-
-// ── 2. 맞대결심사 ─────────────────────────────────────────────────────────
-test('맞대결심사: recordVote가 이긴 안 · 진 안 · 보호 3줄을 taste_human_diff로 남긴다', async (t) => {
-  const spool = 임시(t); 스풀켜기(t, spool);
-  const dir = 임시(t, 'pair');
-  const media = path.join(dir, '원본');
-  fs.mkdirSync(media);
-  const candidates = ['cand-a', 'cand-b'].map((id) => { const f = path.join(media, `${id}.mp4`); fs.writeFileSync(f, id); return { id, label: id, file: f }; });
-  const out = path.join(dir, '토너먼트');
-  candidates[0].isReference = true;
-  const { matches, bracketId } = 맞대결.createTournament({ candidates, seed: 't4', outDir: out });
-  const key = JSON.parse(fs.readFileSync(path.join(out, 맞대결.KEY_FILE), 'utf8'));
-  const m = key.matches[0];
-  const vote = 맞대결.recordVote({ outDir: out, matchId: matches[0].matchId, judge: '유호님', winnerSymbol: 'B',
-    axisWinners: { scrollStop: 'B', opticalRealism: 'A', impactRecall: 'B' },
-    weakestMoment: '0:04 둘째 컷 정적', preserveStrength: '0:00 첫 프레임 역광', singleNextUpgrade: '0:06 타격음 맞추기' });
-  assert.equal(vote.judge, '유호');
-  await 포집.flushLearningCaptures();
-  const [r] = 레코드들(spool);
-  assert.equal(r.recordKind, 'taste_human_diff');
-  assert.equal(r.source, 'pairwise_tournament');
-  assert.equal(r.taskSignature, 'taste.pairwise.vote');
-  assert.equal(r.humanFinalPayload.candidateId, m.B);
-  assert.equal(r.aiDraftPayload.candidateId, m.A);
-  검증취향(r, m.B === 'cand-a' ? 'reject' : 'accept');
-  assert.ok(!Object.hasOwn(r.aiDraftPayload, 'choice'));
-  assert.ok(!Object.hasOwn(r.stateSnapshot, 'passed'));
-  assert.equal(r.stateSnapshot.category, 'benchmark');
-  assert.equal(r.stateSnapshot.itemCount, 2);
-  assert.equal(r.stateSnapshot.pairCount, 1);
-  assert.equal(r.humanFinalPayload.weakestMoment.text, '0:04 둘째 컷 정적');
-  assert.deepEqual(r.tags, ['owner_vote', 'scrollStop', 'opticalRealism', 'impactRecall']);
-  assert.equal(r.seed, `pairwise:${bracketId}:${matches[0].matchId}:${m.A}:${m.B}:유호:${vote.at}`);
-  assert.equal(fs.readFileSync(path.join(out, 맞대결.VOTES_FILE), 'utf8').trim().split('\n').length, 1, '투표 장부는 한 줄 그대로');
-});
 
 // ── 3. 탈락컷보관 ─────────────────────────────────────────────────────────
 test('탈락컷보관: 추가 저장 뒤 taste_human_diff를 남긴다', async (t) => {
@@ -618,27 +582,6 @@ test('GA14 · GA22 · GA7 · GA21 · A4: CLI 오타 비노출, 스위치 꺼짐 
   assert.deepEqual(드레인.loadSupabaseConfig({}, { homeDir: home }), { url: URL_OK, key: 'bomkey', from: 'file' });
 });
 
-test('GA9 · A1: 맞대결 AI 심사자 투표는 human_diff로 남기지 않고, 오너 투표만 남긴다', async (t) => {
-  const spool = 임시(t); 스풀켜기(t, spool);
-  const dir = 임시(t, 'pair');
-  const media = path.join(dir, '원본');
-  fs.mkdirSync(media);
-  const candidates = ['c-a', 'c-b', 'c-c', 'c-d'].map((id) => { const f = path.join(media, `${id}.mp4`); fs.writeFileSync(f, id); return { id, label: id, file: f }; });
-  const out = path.join(dir, '토너먼트');
-  const { matches } = 맞대결.createTournament({ candidates, seed: 'ga9', outDir: out });
-  const 투표 = (judge, matchId) => 맞대결.recordVote({ outDir: out, matchId, judge, winnerSymbol: 'A',
-    axisWinners: { scrollStop: 'A', opticalRealism: 'A', impactRecall: 'A' },
-    weakestMoment: '0:01 첫 컷 흔들림', preserveStrength: '0:02 빛', singleNextUpgrade: '0:03 소리' });
-  투표('아르곤', matches[0].matchId);
-  await 포집.flushLearningCaptures();
-  assert.equal(레코드들(spool).length, 0, 'AI 투표는 L3_HUMAN 학습원이 아니다');
-  투표('유호님', matches[0].matchId);
-  await 포집.flushLearningCaptures();
-  const rs = 레코드들(spool);
-  assert.equal(rs.length, 1);
-  assert.deepEqual(rs[0].tags.slice(0, 1), ['owner_vote']);
-});
-
 test('GA8 · A3 · GA11 · A2 · GA12: 게시성과 7d · 배수 없는 72h 건너뜀(조회수 섞지 않음), 배수 0 단조성, 스풀의 null 보상은 즉시 격리', async (t) => {
   const spool = 임시(t); 스풀켜기(t, spool);
   const ledger = path.join(임시(t, 'perf'), '장부.jsonl');
@@ -722,33 +665,6 @@ test('GA2(r3): 일반 도구가 시험 파일을 인자로 받아도(node review
 test('GA8(r3): 포집 모듈 경로는 작업 폴더가 아닌 시험 파일 기준이다', () => {
   assert.ok(fs.existsSync(포집경로));
   assert.equal(require(포집경로), 포집);
-});
-
-test('GA9(r3): 같은 오너가 같은 매치에서 다시 투표하면 새 trace_id, 같은 투표 객체 재처리는 같은 trace_id', async (t) => {
-  const spool = 임시(t); 스풀켜기(t, spool);
-  const dir = 임시(t, 'pair9');
-  const media = path.join(dir, '원본');
-  fs.mkdirSync(media);
-  const candidates = ['r-a', 'r-b'].map((id) => { const f = path.join(media, `${id}.mp4`); fs.writeFileSync(f, id); return { id, label: id, file: f }; });
-  const out = path.join(dir, '토너먼트');
-  const { matches } = 맞대결.createTournament({ candidates, seed: 'ga9r3', outDir: out });
-  const 투표 = (winnerSymbol) => 맞대결.recordVote({ outDir: out, matchId: matches[0].matchId, judge: '유호님', winnerSymbol,
-    axisWinners: { scrollStop: winnerSymbol, opticalRealism: winnerSymbol, impactRecall: winnerSymbol },
-    weakestMoment: '0:01 흔들림', preserveStrength: '0:02 빛', singleNextUpgrade: '0:03 소리' });
-  const v1 = 투표('A');
-  await new Promise((r) => setTimeout(r, 5));
-  const v2 = 투표('B');
-  assert.notEqual(v1.at, v2.at);
-  await 포집.flushLearningCaptures();
-  const rs = 레코드들(spool);
-  assert.equal(rs.length, 2);
-  assert.notEqual(rs[0].trace_id, rs[1].trace_id, '선택을 바꾼 재투표는 새 trace_id');
-  assert.notEqual(rs[0].diff_id, rs[1].diff_id);
-  // 같은 투표 객체(같은 at)는 같은 시드 → 멱등
-  const [cA, cB] = rs[0].stateSnapshot.candidates;
-  const seed = (v) => `pairwise:${v.bracketId}:${v.matchId}:${cA}:${cB}:${v.judge}:${v.at}`;
-  assert.equal(rs[0].trace_id, 포집.deterministicUuid(`trace:${seed(v1)}`));
-  assert.equal(rs[1].trace_id, 포집.deterministicUuid(`trace:${seed(v2)}`));
 });
 
 test('GA10(r3): 처분 코드는 유효한 JSON 객체 + P0001 + 정확한 message 앞 토큰일 때만', async (t) => {
@@ -848,34 +764,6 @@ test('GA3 · GA9(r4): message가 「코드 = false」처럼 공백 뒤 등호면
   const x = await 드레인한번(t, () => ({ status: 400, body: { code: 'P0001', message: 'ACCOUNT_DELETED_WRITE_BLOCKED = false' } }));
   assert.equal(x.r.retained, 1, JSON.stringify(x.r));
   assert.equal(x.r.dropped, 0);
-});
-
-test('GA5 · GA6(r4): bracketId 없는 두 토너먼트의 같은 시각 M01 오너 투표도 후보가 다르면 다른 trace_id · diff_id', async (t) => {
-  const spool = 임시(t); 스풀켜기(t, spool);
-  const 원래 = Date.prototype.toISOString;
-  Date.prototype.toISOString = function () { return '2026-12-12T00:00:00.000Z'; };
-  t.after(() => { Date.prototype.toISOString = 원래; });
-  for (const [폴더, ids] of [['t1', ['p-a', 'p-b']], ['t2', ['p-c', 'p-d']]]) {
-    const dir = 임시(t, `pair-r4-${폴더}`);
-    const media = path.join(dir, '원본');
-    fs.mkdirSync(media);
-    const candidates = ids.map((id) => { const f = path.join(media, `${id}.mp4`); fs.writeFileSync(f, id); return { id, label: id, file: f }; });
-    const out = path.join(dir, '토너먼트');
-    const { matches } = 맞대결.createTournament({ candidates, seed: 'r4', outDir: out });
-    const 키 = JSON.parse(fs.readFileSync(path.join(out, 맞대결.KEY_FILE), 'utf8'));
-    if (키.bracketId !== undefined) { delete 키.bracketId; fs.writeFileSync(path.join(out, 맞대결.KEY_FILE), JSON.stringify(키)); }
-    맞대결.recordVote({ outDir: out, matchId: matches[0].matchId, judge: '유호님', winnerSymbol: 'A',
-      axisWinners: { scrollStop: 'A', opticalRealism: 'A', impactRecall: 'A' },
-      weakestMoment: '0:01', preserveStrength: '0:02', singleNextUpgrade: '0:03' });
-  }
-  await 포집.flushLearningCaptures();
-  const rs = 레코드들(spool);
-  assert.equal(rs.length, 2);
-  assert.equal(rs[0].stateSnapshot.bracketId, null);
-  assert.equal(rs[1].stateSnapshot.bracketId, null);
-  assert.equal(rs[0].stateSnapshot.matchId, rs[1].stateSnapshot.matchId);
-  assert.notEqual(rs[0].trace_id, rs[1].trace_id);
-  assert.notEqual(rs[0].diff_id, rs[1].diff_id);
 });
 
 // ── Edge Function(tier4-drain) 폴백 — 운영은 engine 스키마를 PostgREST에 열지 않는다 ──────────────

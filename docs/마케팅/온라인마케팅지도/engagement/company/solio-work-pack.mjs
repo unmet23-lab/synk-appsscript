@@ -28,6 +28,12 @@ function strictOk(s) {
   return Object.values(s.properties ?? {}).every(strictOk) && (s.items === undefined || strictOk(s.items));
 }
 
+// 손님 문의를 읽는 답. 칸 이름은 답 확인(solio-work-check)과 앱의 셈(solio-ask-lines)이 함께 쓰는 넷뿐이다.
+const READ = ['lines', 'rules', 'date', 'human'];
+const readOk = (c, { properties = {} }) => only(c, ['kind', 'max']) && positive(c.max) && Object.keys(properties).length === READ.length
+  && READ.every(k => Object.hasOwn(properties, k)) && [['lines', 'count'], ['rules', 'times']].every(([k, n]) => properties[k].type === 'array'
+    && Object.keys(properties[k].items?.properties ?? {}).sort().join() === [n, 'n'].sort().join());
+
 function checkOk(c, rows) {
   if (c?.kind === 'rows') {
     return rows && only(c, ['kind', 'list', 'index', 'max']) && text(c.list) && text(c.index) && positive(c.max);
@@ -55,12 +61,14 @@ export function validatePack(pack) {
       || !Object.values(effort).every(text) || models.some(m => m !== 'deepseek' && !text(effort[m]))) {
       throw new Error('질문문과 답 설정을 확인해 주세요.');
     }
-    const rows = object(input) && Object.hasOwn(input, 'rows');
-    if (!only(input, ['store', 'rows', 'doc']) || !positive(input.store) || rows === Object.hasOwn(input, 'doc')
-      || !(rows ? only(input.rows, ['max', 'chars']) && positive(input.rows.max) && positive(input.rows.chars) : positive(input.doc))) {
+    // 그 자리에서 부르는 몫에는 값표의 줄과 손님 글을 함께 받는 일만 둔다.
+    const read = check?.kind === 'read', [rows, doc] = ['rows', 'doc'].map(k => object(input) && Object.hasOwn(input, k));
+    if (read !== !!SOLIO_PLANS.ultra.quotas[quota].now) throw new Error('몫과 답 확인의 종류를 맞춰 주세요.');
+    if (!only(input, ['store', 'rows', 'doc']) || !positive(input.store) || (read ? !rows || !doc : rows === doc) || (doc && !positive(input.doc))
+      || (rows && !(only(input.rows, ['max', 'chars']) && positive(input.rows.max) && positive(input.rows.chars)))) {
       throw new Error('재료의 종류와 길이를 확인해 주세요.');
     }
-    if (schema?.type !== 'object' || !schemaOk(schema) || !strictOk(schema) || !checkOk(check, rows)) throw new Error('답의 꼴과 확인할 칸을 살펴봐 주세요.');
+    if (schema?.type !== 'object' || !schemaOk(schema) || !strictOk(schema) || !(read ? readOk(check, schema) : checkOk(check, rows))) throw new Error('답의 꼴과 확인할 칸을 살펴봐 주세요.');
   }
   return pack;
 }
@@ -100,21 +108,25 @@ export function renderJob(job, input, today) {
     if (value.length > max) long();
     return value;
   }
-  const spec = job.input;
-  const values = { today, store: read(input.store, spec.store), rows: '', doc: '' };
+  const spec = job.input, both = !!spec.rows && !!spec.doc;
+  const values = { today, weekday: '', store: read(input.store, spec.store), rows: '', doc: '' };
   if (spec.rows) {
-    if (Object.hasOwn(input, 'doc') || !Array.isArray(input.rows) || !input.rows.length) invalid();
+    if (Object.hasOwn(input, 'doc') !== both || !Array.isArray(input.rows) || !input.rows.length) invalid();
     if (input.rows.length > spec.rows.max) long();
     values.rows = input.rows.map((row, i) => {
       const line = read(row, spec.rows.chars).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
       if (!line.trim()) invalid();
       return (i + 1) + '. ' + line;
     }).join('\n');
+    if (both) {
+      values.doc = read(input.doc, spec.doc);
+      values.weekday = '일월화수목금토'[new Date(today + 'T00:00:00Z').getUTCDay()] + '요일';
+    }
   } else {
     if (Object.hasOwn(input, 'rows')) invalid();
     values.doc = read(input.doc, spec.doc);
   }
   // 치환 함수로 한 번만 지나가야 재료 안의 달러 기호와 중괄호가 그대로 남는다.
-  const fill = template => template.replace(/\{\{(today|store|rows|doc)\}\}/g, (_, k) => values[k]);
+  const fill = template => template.replace(/\{\{(today|weekday|store|rows|doc)\}\}/g, (_, k) => values[k]);
   return { ...job, system: fill(job.system), user: fill(job.user) };
 }

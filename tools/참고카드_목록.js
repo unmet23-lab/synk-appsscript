@@ -3,12 +3,13 @@
 /**
  * 참고카드 목록 — docs/참고카드/카드/*.md의 머리 정보를 읽어 docs/참고카드/README.md의 목록 구간을 다시 쓴다.
  *
- *   node tools/참고카드_목록.js           목록 구간을 새로 쓴다
- *   node tools/참고카드_목록.js --확인    쓰지 않고 새 목록만 보여 준다
- *   node tools/참고카드_목록.js --json    카드 머리 정보를 기계 판독용으로
+ *   node tools/참고카드_목록.js                   목록 구간을 새로 쓴다
+ *   node tools/참고카드_목록.js --대상 "WORLD 앱"  그 대상의 카드를 한 줄 설명과 함께 보여 준다
+ *   node tools/참고카드_목록.js --확인            쓰지 않고 새 목록만 보여 준다
+ *   node tools/참고카드_목록.js --json            카드 머리 정보를 기계 판독용으로
  *
- * README의 「목록 시작」~「목록 끝」 표식 사이만 바꾼다. 맨 위에 판단이 「시안」인데 아직 닫지 않은 카드,
- * 그 아래 README 대상 표 순서대로 대상별 카드를 둔다(카드 하나가 여러 대상에 나올 수 있다).
+ * README의 「목록 시작」~「목록 끝」 표식 사이만 바꾼다. 판단이 「시안」인데 아직 닫지 않은 카드를 맨 위에, 나머지는 README 대상 표
+ * 순서대로 첫 대상 밑에 둔다. 카드마다 한 번만, 설명 없이 적는다(58장이 대상마다 설명째 되풀이돼 README가 100KB였다).
  * 머리 정보는 `키: 값` 한 줄씩이다(README 「카드 형식」).
  */
 const fs = require('fs');
@@ -70,30 +71,40 @@ function 카드들() {
   });
 }
 
-function 한줄(c) {
-  const 상태 = String(c.상태 || '');
-  const 표시 = 상태.startsWith('적용함') ? ' · 적용함' : 상태.startsWith('시안 대기') ? ' · 시안 대기' : '';
-  const 설명 = c.한줄 ? ` — ${c.한줄}` : '';
-  return `- [${c.제목 || c.파일}](카드/${c.파일.replace(/ /g, '%20')})${설명} · ${c.판단 || 판단읽기(c) || '판단 미정'} · ${c.공유일 || ''}${표시}`;
+const 정렬 = (목록) => 목록.filter(c => !c.오류).sort((a, b) => String(b.공유일).localeCompare(String(a.공유일)) || a.파일.localeCompare(b.파일));
+const 표시 = (c) => ['적용함', '시안 대기'].find(s => String(c.상태 || '').startsWith(s)) || c.판단 || 판단읽기(c) || '판단 미정';
+
+function 한줄(c, 여기) {
+  const 다른 = c.대상목록.filter(t => t !== 여기);
+  const 대상 = 다른.length ? `${여기 ? '함께: ' : ''}${다른.join(', ')}` : '';
+  return [`- [${c.제목 || c.파일}](카드/${c.파일.replace(/ /g, '%20')})`, 대상, 표시(c), c.공유일].filter(Boolean).join(' · ');
+}
+
+/** 한 대상의 카드를 설명과 함께. 새 카드가 위. */
+function 대상글(목록, 대상) {
+  const 묶음 = 정렬(목록).filter(c => c.대상목록.includes(대상));
+  if (!묶음.length) return `「${대상}」 카드가 없다. 대상 이름은 README 「대상」 표에 있다.`;
+  return 묶음.map(c => `- ${c.제목 || c.파일} · ${[표시(c), c.공유일].filter(Boolean).join(' · ')}\n  ${c.한줄 || ''}\n  docs/참고카드/카드/${c.파일}`).join('\n');
 }
 
 /** 목록 구간 글. 새 카드가 위로 오게 공유일 내림차순. */
 function 목록글(목록) {
-  const 정상 = 목록.filter(c => !c.오류).sort((a, b) => String(b.공유일).localeCompare(String(a.공유일)) || a.파일.localeCompare(b.파일));
+  const 정상 = 정렬(목록);
   const 틀린 = 목록.filter(c => c.오류);
   if (!정상.length && !틀린.length) return '아직 카드가 없다.';
   const 부분 = [];
   const 시안 = 정상.filter(c => (c.판단 || 판단읽기(c)) === '시안' && !/^(적용함|안 맞음|기각|버림)/.test(c.상태 || ''));
   부분.push(`카드 ${정상.length}장. 새 카드가 위.`);
-  if (시안.length) 부분.push(['### 시안', ...시안.map(한줄)].join('\n'));
+  if (시안.length) 부분.push(['### 시안', ...시안.map(c => 한줄(c))].join('\n'));
+  const 나머지 = 정상.filter(c => !시안.includes(c));
   const 대상들 = [...대상순서];
-  정상.forEach(c => c.대상목록.forEach(t => { if (!대상들.includes(t)) 대상들.push(t); }));
+  나머지.forEach(c => { const t = c.대상목록[0]; if (t && !대상들.includes(t)) 대상들.push(t); });
   for (const 대상 of 대상들) {
-    const 묶음 = 정상.filter(c => c.대상목록.includes(대상));
-    if (묶음.length) 부분.push([`### ${대상}`, ...묶음.map(한줄)].join('\n'));
+    const 묶음 = 나머지.filter(c => c.대상목록[0] === 대상);
+    if (묶음.length) 부분.push([`### ${대상}`, ...묶음.map(c => 한줄(c, 대상))].join('\n'));
   }
-  const 대상없음 = 정상.filter(c => !c.대상목록.length);
-  if (대상없음.length) 부분.push(['### 대상 미정', ...대상없음.map(한줄)].join('\n'));
+  const 대상없음 = 나머지.filter(c => !c.대상목록.length);
+  if (대상없음.length) 부분.push(['### 대상 미정', ...대상없음.map(c => 한줄(c))].join('\n'));
   if (틀린.length) 부분.push(['### 머리 정보를 못 읽은 카드', ...틀린.map(c => `- 카드/${c.파일} — ${c.오류}`)].join('\n'));
   return 부분.join('\n\n');
 }
@@ -110,9 +121,11 @@ function 갈아쓰기(원문, 새목록) {
 
 function main() {
   const args = process.argv.slice(2);
+  const 대상 = args[0] === '--대상' ? args.splice(0, 2)[1] || '' : null;
   const 모르는 = args.filter(a => !['--확인', '--json'].includes(a));
-  if (모르는.length) { console.error(`모르는 인자: ${모르는.join(' ')} (아는 것: --확인 --json)`); process.exit(1); }
+  if (모르는.length) { console.error(`모르는 인자: ${모르는.join(' ')} (아는 것: --대상 <이름> --확인 --json)`); process.exit(1); }
   const 목록 = 카드들();
+  if (대상 !== null) { console.log(대상글(목록, 대상)); return; }
   if (args.includes('--json')) { console.log(JSON.stringify(목록, null, 2)); return; }
   for (const c of 상태꼴어긋남(목록)) {
     console.error(`알림: 카드/${c.파일}의 상태 「${String(c.상태 || '(비었음)').slice(0, 30)}」가 README 「자동 시안」 절의 꼴과 다르다. 워크스페이스가 진행을 잘못 보이니 「기각 — 」 · 「적용함 — 」 · 「보류 — 유호님 차례: 」 가운데 맞는 것으로 고친다.`);
@@ -131,4 +144,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { 머리읽기, 대상나누기, 목록글, 갈아쓰기, 카드들, 판단읽기, 상태꼴어긋남 };
+module.exports = { 머리읽기, 대상나누기, 목록글, 대상글, 갈아쓰기, 카드들, 판단읽기, 상태꼴어긋남 };

@@ -1,6 +1,6 @@
 # 인스타그램 프로필 링크로 온 몽골어 손님이 사전예약 쪽 첫 칸에서 한글 이름 카드를 바로 만난다
 
-- 상태: 검수중
+- 상태: 보류
 - 부서: MARKETING
 - 크기: 중간
 - 차례: 45
@@ -109,3 +109,4 @@
 - 2026-12-25 04:21 구현 · origin-build-enter-1225-0230: 검수중
 - 2026-12-25 04:53 구현 · origin-build-enter-1225-0230: 놓음 — 원천 4개(index.html·app.js·reserve.css·name-card-mn.webp)·build.mjs·dist·측정목록(핵심행동목록·공개사본)·시험 3종(117/117 통과)·qa/두칸.cjs(13/13 통과)·비-ig 화소 대조(9/9 0px 차이)를 모두 검증해 origin/master에 올리고 검수중으로 놓는다. 공개.js 미리 보기(원격 공개 전 점검 0오류, 계획 f79901d112f4, 5개 파일 변경 · snsOrigin1219 및 라이브 wantedApp 보존)도 확인했다. 다음 첫 일: master의 dist/reserve/app.js에 라이브 origin/main:reserve/app.js의 snsOrigin1219 치환을 얹어 공개 후보를 만든 뒤, 검수묶음.mjs 준비(--종류 화면 --작성자 Claude --배포후보 <후보> --주소뿌리 /=experiences/synk-reserve/dist --화면 ig-mn=/reserve/index.html?from=ig-synkmn&lang=mn) → 카본 → Fable(페이블다른계정.mjs) → 집계 → 공개.js --실행 → 반영됨 닫기. 첫 이름 편이 오늘 13시라 오전 중 검수·공개만 바로 이으면 된다
 - 2026-12-25 13:13 사업 업그레이드 창 (Claude): 적음 — 검수를 닫았다(reserve-first-1225, 다른 두 눈). 태블릿과 가로로 눕힌 휴대폰에서 그림 속 두 이름이 잘리던 흠을 고쳐 master 3d7f727a8a에 합쳤다. 같은 묶음에 소개 글이 토막 나던 것과 고를 것이 늦게 나오던 것도 함께 고쳤으니, 한국어와 영어 첫 화면은 일부러 전과 다르다. 남은 것은 synk.im 공개뿐이고 유호님 답을 기다리는 중이라 다시 만들지 않는다. 공개하면 이 창이 반영됨으로 옮긴다.
+- 2026-12-25 16:02 구현 · origin-build-enter-1225-1430: 보류 — 글: 판 밖에서 만든다: 사업 업그레이드 창(Claude)이 검수(reserve-first-1225)와 master 합침(3d7f727a8a)을 마치고 synk.im 공개 유호님 답을 기다리는 중이라 겹친다. 공개 후 그 창이 반영됨으로 옮긴다

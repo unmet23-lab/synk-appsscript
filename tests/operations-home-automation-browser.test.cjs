@@ -12,6 +12,8 @@ test('업무 다음 일·백업 수리 근거·서로 다른 측정 기간을 PC
   fs.mkdirSync(path.join(fixtureRoot,'docs','_ops'),{recursive:true});
   const trackFile=path.join(fixtureRoot,'docs','_ops','트랙.md');
   fs.writeFileSync(trackFile,'# 검증용 트랙\n## 제작 업무\n- **합성 제작 확인:** 담당: 제작 담당. 남은 일: 검증용 시안을 확인한다. [결과](qa/fixture.json)\n');
+  fs.mkdirSync(path.join(fixtureRoot,'docs','_ops','보관'));
+  fs.writeFileSync(path.join(fixtureRoot,'docs','_ops','보관','트랙_기다림.md'),'# 검증용 기다리는 일\n## 제작 업무\n- **합성 회신 확인:** 남은 일: 회신을 기다린다. [결과](../qa/fixture.json)\n');
   fs.writeFileSync(path.join(fixtureRoot,'docs','마케팅_정본.md'),'# 검증용 마케팅\n합성 성과 자료의 측정 기간을 확인합니다.\n');
   fs.mkdirSync(path.join(fixtureRoot,'docs','_ops','qa'));fs.writeFileSync(path.join(fixtureRoot,'docs','_ops','qa','fixture.json'),'{}');
   for(const file of ['docs/tools/synk-tokens.css','docs/브랜드_폰트/SUIT/SUIT-Variable.woff2','docs/브랜드_폰트/InterTight/InterTight-Regular.ttf','docs/브랜드_폰트/InterTight/InterTight-Bold.ttf','docs/브랜드_폰트/InterTight/InterTight-Variable.woff2','docs/브랜드_폰트/DM_Mono/DMMono-Regular.ttf']){
@@ -47,8 +49,16 @@ test('업무 다음 일·백업 수리 근거·서로 다른 측정 기간을 PC
     await page.locator('.maintenance').screenshot({path:path.join(out,'backup-work-desktop.png')});
     await page.goto(url+'/#activity');
     await page.getByRole('heading',{name:'업무 단계와 근거',exact:true}).waitFor();
-    assert.ok(await page.locator('.work-meta').count()>0);
+    assert.equal(await page.locator('.work-meta').count(),2);
     await noOverflow();
+    // 트랙 세 장은 줄 번호가 겹친다. 고른 줄이 어느 장의 것인지 끝까지 따라가야 한다.
+    for(const [name,file,doc] of [['합성 제작 확인','docs/_ops/트랙.md','track'],['합성 회신 확인','docs/_ops/보관/트랙_기다림.md','track-waiting']]){
+      await page.locator('.pending-row',{hasText:name}).click();
+      await page.locator('.d-title',{hasText:name}).waitFor();
+      assert.equal(await page.getByRole('button',{name:'트랙 위치 복사',exact:true}).getAttribute('data-arg'),file+':3');
+      assert.equal(await page.getByRole('link',{name:'트랙 원문 열기',exact:true}).getAttribute('href'),'#doc/'+doc);
+      assert.match(await page.locator('.trail').innerText(),/docs\/_ops\/qa\/fixture\.json/);
+    }
     await page.goto(url+'/#marketing');
     await page.getByRole('heading',{name:'기존 수집 성과',exact:true}).waitFor();
     const section=page.locator('.performance-summary');

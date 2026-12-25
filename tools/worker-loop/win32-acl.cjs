@@ -1,8 +1,7 @@
 'use strict';
 
 const {
-  EXIT, LoopExit, samePath, hashOrNull, BRIDGE_CS, BRIDGE_PS1, BRIDGE_OPS, BRIDGE_LOWIL,
-  BRIDGE_PS_HEAD, BRIDGE_PS_ROSLYN,
+  samePath, hashOrNull, BRIDGE_CS, BRIDGE_PS1, BRIDGE_OPS, BRIDGE_PS_HEAD, BRIDGE_PS_ROSLYN,
 } = require('./sanctuary.cjs');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -103,13 +102,8 @@ function ensureBridge(top = DEFAULT_BRIDGE_ROOT) {
     try { fs.writeFileSync(t, trusted.bytes, { flag: 'wx' }); fs.renameSync(t, dll); } catch (e) { fs.rmSync(t, { force: true }); if (hashOrNull(dll) !== trusted.sha) throw e; }
   }
   const head = (vars, body) => encodePs(`$dll = ${psLiteral(dll)}; $dllHash = ${psLiteral(trusted.sha)}; ${vars}\n${BRIDGE_PS1}\n${body}`);
-  return { shell, head, lowil: JSON.stringify({ exe: shell.exe, args: ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', head('', BRIDGE_LOWIL)] }) };
+  return { shell, head };
 }
-function lowIntegrityHelper(top) {
-  if (process.platform !== 'win32') return null;
-  try { return ensureBridge(top).lowil; } catch { return null; }
-}
-
 function win32Isolate(ops, top = DEFAULT_BRIDGE_ROOT) {
   const { shell, head } = ensureBridge(top);
   const io = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-wal-io-'));
@@ -218,8 +212,8 @@ function applyInheritedDacl(target, srcSddl = '', platform = process.platform, e
 }
 
 /**
- * GA58: Windows에서 run 폴더를 현재 사용자 단독 접근(상속 끊음, 하위 상속 OI/CI)으로 잠근다.
- * 원본의 읽기 제한 파일이 공유 임시 폴더 기본 권한으로 넓게 노출되지 않게 한다. 실패해도 루프는 계속 돈다.
+ * GA58: Windows에서 쓰기 기록 폴더와 브리지 캐시를 현재 사용자 단독 접근(상속 끊음, 하위 상속 OI/CI)으로 잠근다.
+ * 원본의 읽기 제한 파일이 공유 임시 폴더 기본 권한으로 넓게 노출되지 않게 한다.
  */
 let ownerSidCache = null;
 /** PATH의 다른 whoami(Git Bash coreutils 등)를 피하려고 System32 실행 파일을 절대 경로로 부른다. */
@@ -259,14 +253,8 @@ function protectRunDir(dir, platform = process.platform) {
   } catch (e) { return { status: 'error', error: e.message }; }
 }
 
-function labelLowIntegrity(dir, level = '(OI)(CI)L') {
-  if (process.platform !== 'win32') return;
-  const r = spawnSync(sys32('icacls.exe'), [dir, '/setintegritylevel', level], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
-  if (r.status !== 0) throw new LoopExit(EXIT.SCOPE, 'low_il_label_failed', { dir, error: String(r.stderr || r.stdout).trim().slice(0, 300) });
-}
-
 module.exports = {
   createPowerShellFinder, findPowerShell, DEFAULT_BRIDGE_ROOT, bridgeSpec, bridgeManifestOk,
-  compileBridgeBytes, ensureBridge, win32Isolate, lowIntegrityHelper, posixIsolate, isolateFile,
-  applyInheritedDacl, currentUserSid, daclOnlyOwner, protectRunDir, labelLowIntegrity,
+  compileBridgeBytes, ensureBridge, win32Isolate, posixIsolate, isolateFile,
+  applyInheritedDacl, currentUserSid, daclOnlyOwner, protectRunDir,
 };

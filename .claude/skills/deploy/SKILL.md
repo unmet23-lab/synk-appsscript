@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: SYNK Apps Script를 고친 작업의 마감으로 검증·커밋·push·clasp 배포·라이브 대조를 끝낸다. 2026-10-21부터 Apps Script를 고친 작업은 검증을 통과하면 묻지 않고 라이브까지 반영한다. 검토·조사만 맡은 작업에는 배포하지 않는다.
+description: SYNK Apps Script를 고친 작업을 마칠 때 쓴다. 검증을 통과하면 커밋, push, clasp 배포, 라이브 대조까지 묻지 않고 끝낸다. 검토나 조사만 맡은 작업에는 쓰지 않는다.
 ---
 
 # SYNK Apps Script 배포

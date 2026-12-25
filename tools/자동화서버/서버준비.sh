@@ -189,10 +189,7 @@ d $ROOT/data/tip-cache 2770 $BASE $SHARED -
 d $ROOT/data/tip-sync-state 2770 $BASE $SHARED -
 d $ROOT/data/design 0750 $BASE $BASE -
 d $ROOT/data/rsi 0750 $AGENT $AGENT -
-d $ROOT/data/rsi-snapshots 2750 $AGENT $SHARED -
 d $ROOT/data/path-refresh 0750 $AGENT $AGENT -
-d $ROOT/data/autonomy 0750 $BASE $BASE -
-d $ROOT/data/frontier 0750 $BASE $BASE -
 d $ROOT/data/ledger-spool 0750 $BASE $BASE -
 d $ROOT/data/ledger-spool-agent 2770 $AGENT $SPOOL_GROUP -
 d $ROOT/data/ledger-spool-agent/deferred 2770 $AGENT $SPOOL_GROUP -
@@ -211,8 +208,6 @@ d $ROOT/exports/rsi 2750 $AGENT $EXPORT_GROUP -
 d $ROOT/exports/mail-sweep 2750 $MAIL $EXPORT_GROUP 30d
 d $ROOT/exports/qa 2750 $BASE $EXPORT_GROUP 60d
 d $ROOT/exports/name-queue 2750 $BASE $EXPORT_GROUP 60d
-d $ROOT/exports/autonomy 2750 $BASE $EXPORT_GROUP 60d
-d $ROOT/exports/frontier 2750 $BASE $EXPORT_GROUP 60d
 d $ETC 0750 root $SHARED -
 d $SECRETS 0700 root root -
 # 전원이 꺼져 남은 잠금은 켤 때 치운다.

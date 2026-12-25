@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { setImmediate as tick } from 'node:timers/promises';
 import { Duplex } from 'node:stream';
 import { createSolioWork, openHash, SOLIO_WORK_PATH } from './solio-work.mjs';
-import { SOLIO_PLANS, SOLIO_WORK_LIMITS } from './solio-plans.mjs';
+import { SOLIO_PLANS, SOLIO_READ, SOLIO_WORK_LIMITS } from './solio-plans.mjs';
 import { slotAt, spreadMs, periodKey, resumeAt, nextAt } from './solio-work-time.mjs';
 import { holdTokens, requestBytes } from './solio-work-models.mjs';
 import { renderJob, sealPack } from './solio-work-pack.mjs';
@@ -113,6 +113,7 @@ test('요금제 표의 모든 층과 상한을 얼려 둔다', () => {
     for (const x of Object.values(value)) if (x && typeof x === 'object') frozen(x);
   }
   frozen(SOLIO_PLANS);
+  frozen(SOLIO_READ);
   frozen(SOLIO_WORK_LIMITS);
 });
 
@@ -944,4 +945,170 @@ test('시계가 하루 넘게 뒤로 가도 앞서 적은 다음 날의 기록�
   assert.equal(row.days['2027-01-01'].draft.n, 1);
   assert.equal(row.months['2027-01'].draft.n, 1);
   assert.equal(row.tasks.task0001.month, '2027-01');
+});
+
+// ── 회차 없이 그 자리에서 부르는 일: 손님 문의 읽기 ──
+const list = (name, count) => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', count],
+  properties: { n: { type: 'integer' }, [count]: { type: 'integer' } } } });
+const readJob = { quota: 'read', models: ['haiku', 'luna'], effort: { haiku: 'low', luna: 'low' }, out: 100,
+  system: 'read-system-private', user: '{{today}} {{weekday}}|{{store}}|{{rows}}|{{doc}}',
+  input: { store: 20, rows: { max: 3, chars: 20 }, doc: 40 }, check: { kind: 'read', max: 3 },
+  schema: { type: 'object', additionalProperties: false, required: ['lines', 'rules', 'date', 'human'],
+    properties: { lines: list('lines', 'count'), rules: list('rules', 'times'), date: { type: 'string' }, human: { type: 'boolean' } } } };
+const readPack = sealPack({ v: 1, jobs: { ...pack.jobs, r1: readJob } }, PACK_KEY);
+const NOW = { version: 1, op: 'now', job: 'r1', store: 'shop-private', rows: ['row-private', 'row two', 'rule-private'], doc: 'guest-private' };
+const PICKED = { lines: [{ n: 2, count: 3 }], rules: [{ n: 3, times: 1 }], date: '2026-12-20', human: false };
+const fit = (model, init) => success(model, init.body.includes(NOW.doc) ? PICKED : answer);
+const opened = ({ fetch = fit, ...more } = {}) => setup({ pack: readPack, read: { live: true }, fetch, ...more });
+
+test('문의 읽기는 기본이 꺼짐이고, 꺼져 있으면 새 꾸러미를 받아도 답과 장부가 글자 하나 다르지 않다', async () => {
+  assert.equal(SOLIO_READ.live, false);
+  const before = setup({ plan: 'basic' }), after = setup({ plan: 'basic', pack: readPack });
+  for (const input of [STATUS, { ...STATUS, level: 3 }, ASK, { ...ASK, job: 'n6', doc: undefined }, { ...ASK, job: 'n2', task: 'task0001' }, DONE, STATUS]) {
+    const sent = JSON.parse(JSON.stringify(input));
+    assert.equal(JSON.stringify(await after.call(sent)), JSON.stringify(await before.call(sent)));
+  }
+  assert.equal(after.store.dump(), before.store.dump());
+  assert.equal(Object.hasOwn(await after.call(STATUS), 'read'), false);
+  const sent = after.calls.length;
+  for (const input of [NOW, { ...NOW, level: 1 }, { ...ASK, job: 'r1' }]) errorOf(await after.call(input), 400, 'INVALID_INPUT');
+  assert.equal(after.calls.length, sent);
+});
+
+test('켜면 회차 없이 그 자리에서 읽고 회차 몫과 따로 센다', async () => {
+  let body;
+  const s = opened({ fetch: (model, init) => { body = JSON.parse(init.body); return fit(model, init); } });
+  const limit = SOLIO_PLANS.free.quotas.read.count;
+  assert.deepEqual((await s.call(STATUS)).read, { per: 'day', limit, used: 0 });
+  assert.equal(s.row(), null);
+  const result = await s.call(NOW);
+  assert.deepEqual(result, { status: 200, version: 1, now: iso(initial), ok: true, answer: PICKED, read: { per: 'day', limit, used: 1 } });
+  assert.equal(body.input, '2026-12-16 수요일|shop-private|1. row-private\n2. row two\n3. rule-private|guest-private');
+  const row = s.row(), cell = { n: 1, t: row.days[day].read.t, by: row.days[day].read.by };
+  assert.deepEqual([row.runs, row.open, row.days[day], row.months['2026-12']], [[], {}, { read: cell }, { read: cell }]);
+  assert.deepEqual(Object.keys(cell.by), ['1:luna']);
+  assert.equal(s.daily().calls, 1);
+  assert.equal((await s.call(ASK)).run.used, 1);
+  const status = await s.call(STATUS);
+  assert.deepEqual([status.run.used, status.read.used], [1, 1]);
+});
+
+test('그 자리에서 부르는 요청은 정한 칸이 모두 있을 때만 받고 두 갈래의 일을 섞지 않는다', async () => {
+  const s = opened();
+  const without = key => Object.fromEntries(Object.entries(NOW).filter(([k]) => k !== key));
+  for (const input of [...['job', 'store', 'rows', 'doc'].map(without), { ...NOW, slot: ASK.slot }, { ...NOW, level: 1 }, { ...NOW, task: 'task0001' },
+    { ...NOW, version: 2 }, { ...NOW, job: 'n1' }, { ...NOW, job: 'constructor' }, { ...NOW, rows: [] }, { ...NOW, rows: 'x' }, { ...NOW, rows: [1] }, { ...NOW, rules: ['x'] },
+    { ...NOW, doc: ' ' }, { ...ASK, job: 'r1' }, { ...ASK, rows: ['x'] }]) errorOf(await s.call(input), 400, 'INVALID_INPUT');
+  for (const input of [{ ...NOW, rows: ['a', 'b', 'c', 'd'] }, { ...NOW, doc: 'x'.repeat(41) }, { ...NOW, rows: ['x'.repeat(21)] }]) {
+    errorOf(await s.call(input), 413, 'TOO_LONG');
+  }
+  assert.deepEqual(s.calls, []);
+  assert.equal(s.row(), null);
+  s.env.SOLIO_WORK_OPEN = '';
+  errorOf(await s.call(NOW), 403, 'CLOSED');
+  assert.deepEqual(await s.call(STATUS), { status: 200, version: 1, now: iso(initial), open: false });
+});
+
+test('보낸 줄 밖의 번호가 든 답은 버리고 다시 묻고, 계속 벗어나면 횟수를 돌려준다', async () => {
+  const wrong = { ...PICKED, lines: [{ n: 1, count: 1 }, { n: 4, count: 1 }] };
+  const s = opened({ fetch: model => success(model, model === 'luna' ? wrong : { ...PICKED, date: '모레', won: 1 }) });
+  errorOf(await s.call(NOW), 502, 'PROVIDER', true);
+  const again = opened({ fetch: model => success(model, model === 'luna' ? wrong : { ...PICKED, date: '모레' }) });
+  assert.deepEqual((await again.call(NOW)).answer, { ...PICKED, date: '' });
+  assert.deepEqual(again.calls, ['luna', 'haiku']);
+  assert.deepEqual([s.row().days[day].read.n, s.row().open], [0, {}]);
+  assert.equal((await s.call(STATUS)).read.used, 0);
+});
+
+test('하루 몫을 다 쓰면 다음 날을 알리고 회차 몫은 남아 있다', async () => {
+  const s = opened(), limit = SOLIO_PLANS.free.quotas.read.count;
+  s.seed('read', limit);
+  assert.deepEqual(await s.call(NOW), { status: 200, version: 1, now: iso(initial), ok: false, later: iso(resumeAt('day', initial, spread)), read: { per: 'day', limit, used: limit } });
+  assert.deepEqual(s.calls, []);
+  assert.equal((await s.call(ASK)).ok, true);
+  s.clock.t += 86400000;
+  assert.equal((await s.call(NOW)).ok, true);
+});
+
+test('실패가 되풀이되어도 하루에 부르는 횟수는 몫의 네 배에서 멈춘다', async () => {
+  const s = opened({ fetch: () => failed(), limits: { nowCalls: 1 } }), limit = SOLIO_PLANS.free.quotas.read.count;
+  let result;
+  for (let i = 0; i < limit; i++) result = await s.call(NOW);
+  assert.equal(s.calls.length, limit);
+  assert.deepEqual([result.ok, result.later, result.read.used], [false, iso(resumeAt('day', initial, spread)), 0]);
+  assert.deepEqual(s.row().open, {});
+  assert.equal(SOLIO_WORK_LIMITS.nowCalls, 4);
+});
+
+test('회차 일이 도는 동안에도 문의를 읽고, 문의끼리는 셋째부터 기다린다', async () => {
+  const gate = Promise.withResolvers();
+  const s = opened({ fetch: async (model, init) => { await gate.promise; return fit(model, init); } });
+  const runs = [s.call(ASK), s.call(ASK)];
+  await tick();
+  const reads = [s.call(NOW), s.call(NOW)];
+  await tick();
+  errorOf(await s.call(NOW), 409, 'BUSY', true);
+  errorOf(await s.call(ASK), 409, 'BUSY', true);
+  assert.equal(Object.values(s.row().open).filter(o => o.slot === null).length, 2);
+  assert.equal((await s.call(STATUS)).read.used, 2);
+  gate.resolve();
+  for (const result of await Promise.all([...runs, ...reads])) assert.equal(result.ok, true);
+  assert.deepEqual(s.row().open, {});
+  assert.deepEqual([s.row().runs[0].asks, s.row().days[day].read.n], [2, 2]);
+});
+
+test('서버가 다시 뜨면 끝을 못 적은 문의 읽기 예약도 정리한다', async () => {
+  const store = memoryStore(), first = opened({ store, fetch: () => new Promise(() => {}) });
+  first.call(NOW);
+  await tick();
+  assert.equal(Object.values(store.get('solioWork', USER).open)[0].slot, null);
+  const next = opened({ store });
+  assert.equal((await next.call(STATUS)).read.used, 0);
+  assert.equal((await next.call(NOW)).read.used, 1);
+  assert.deepEqual(next.row().open, {});
+});
+
+test('문의 읽기는 25초 안에서 끝내고 회차 일의 시간은 그대로다', async () => {
+  const clock = { t: initial }, s = opened({ clock, fetch: () => { clock.t += 21000; return failed(); } });
+  errorOf(await s.call(NOW), 502, 'PROVIDER', true);
+  assert.deepEqual(s.calls, ['luna']);
+  errorOf(await s.call(ASK), 502, 'PROVIDER', true);
+  assert.deepEqual(s.calls.slice(1), ['luna', 'deepseek', 'haiku']);
+});
+
+test('문의를 읽을 때 첫 모델이 멈추면 일찍 끊고 다음 모델이 남은 시간에 읽는다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const clock = { t: initial }, s = opened({ clock, fetch: (model, init) => (model === 'luna' ? new Promise(() => {}) : fit(model, init)) }), result = s.call(NOW);
+  await tick();
+  clock.t += 15000;
+  t.mock.timers.tick(15000);
+  assert.deepEqual([(await result).answer, s.calls], [PICKED, ['luna', 'haiku']]);
+});
+
+test('켜져 있어도 꾸러미에 그 일이 없거나 부를 모델의 열쇠가 없으면 앱에 열렸다고 하지 않는다', async () => {
+  const keys = Object.fromEntries(Object.entries(KEYS).filter(([name]) => !/OPENAI|ANTHROPIC/.test(name)));
+  for (const s of [opened({ pack: sealed }), opened({ env: keys })]) {
+    const status = await s.call(STATUS);
+    assert.deepEqual([status.open, Object.hasOwn(status, 'read')], [true, false]);
+  }
+});
+
+test('꺼져 있으면 문의 읽기의 모델은 이 길을 열지 않고, 켜져 있어도 그 실패는 회차 일의 모델 차례를 바꾸지 않는다', async () => {
+  const only = sealPack({ v: 1, jobs: { n1: { ...job, models: ['luna'], effort: { luna: 'low' } }, r1: { ...readJob, models: ['haiku'], effort: { haiku: 'low' } } } }, PACK_KEY);
+  const env = Object.fromEntries(Object.entries(KEYS).filter(([name]) => !/OPENAI/.test(name)));
+  assert.equal((await setup({ pack: only, env }).call(STATUS)).open, false);
+  const status = await setup({ pack: only, env, read: { live: true } }).call(STATUS);
+  assert.deepEqual([status.open, status.read.used], [true, 0]);
+  const wrong = { ...PICKED, lines: [{ n: 9, count: 1 }] }, s = opened({ fetch: (model, init) => success(model, init.body.includes(NOW.doc) && model === 'luna' ? wrong : init.body.includes(NOW.doc) ? PICKED : answer) });
+  for (let i = 0; i < 4; i++) assert.equal((await s.call(NOW)).ok, true);
+  assert.deepEqual(s.calls, ['luna', 'haiku', 'luna', 'haiku', 'luna', 'haiku', 'haiku']);
+  assert.equal((await s.call(ASK)).ok, true);
+  assert.equal(s.calls.at(-1), 'luna');
+});
+
+test('문의 읽기의 장부와 기록에 손님 글, 값표, 답을 남기지 않는다', async () => {
+  const s = opened(), result = await s.call(NOW);
+  assert.equal(result.ok, true);
+  const dump = s.store.dump() + JSON.stringify(s.logs);
+  for (const value of [readJob.system, NOW.store, ...NOW.rows, NOW.doc, PICKED.date, '"lines"', '"count"']) assert.ok(!dump.includes(value), value);
 });

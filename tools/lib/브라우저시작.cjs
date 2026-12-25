@@ -10,8 +10,17 @@ const run = promisify(execFile);
 
 // Windows에서 CLI 콘솔을 감추는 것과 Chromium의 첫 창을 최소화하는 것은 별개다.
 // 새 프로세스 한 번에만 SW_SHOWMINNOACTIVE(7)를 준다. 실행 중인 창이나 프로필은 건드리지 않는다.
+// 세션과 예약은 일부러 낮은 차례로 돌고, 새 프로세스는 그 차례를 물려받는다. 그대로 켜면 브라우저까지 밀려 PC가 붐빌 때 답을 못 한다(12-25).
+// 그래서 켜기 직전에 이 조각이 CPU(0x20), 디스크(33번에 2), 메모리(5)를 보통으로 올린다. 올리지 못해도 켜기는 한다.
 const startMinimized = [
   'import subprocess as sp, sys',
+  'try:',
+  '  import ctypes as c',
+  '  k, n, me = c.windll.kernel32, c.windll.ntdll, c.c_void_p(-1)',
+  '  k.SetPriorityClass(me, 0x20)',
+  '  n.NtSetInformationProcess(me, 33, c.byref(c.c_ulong(2)), 4)',
+  '  k.SetProcessInformation(me, 0, c.byref(c.c_ulong(5)), 4)',
+  'except Exception: pass',
   'si = sp.STARTUPINFO()',
   'si.dwFlags |= sp.STARTF_USESHOWWINDOW',
   'si.wShowWindow = 7',

@@ -7,20 +7,19 @@
  * 10-28 · 29 전수 평가(Fable): synkbrief B8 · B14가 이틀 잇달아 같은 청금석 전후 틀에 끝 줄 「그대로 붙여 쓸 요청문은 캡션에 있어요」까지
  * 같았고, LAB 코랄 채팅 틀은 나흘에 일곱 판이었다. 「지난 두 편과 다르게」는 장부 머리말과 시험관 9번에만 있어 기계가 막지 않았다.
  *   무대 — 첫 장면(0.3초)과 끝 장면(끝 0.3초 앞)을 9×16 색 축소판으로 줄여 평균 차이(0~1)를 잰다. 두 끝이 다 0.12 아래면 고칠 것,
- *     하나만이면 확인할 것. 10-30 실측: B8~B14 0.074 · 0.099, LAB 코랄 채팅끼리 0.006~0.07 · 0.022~0.03, 다른 무대는 대부분 0.14 넘음.
- *     펠트 카페처럼 늘 같은 우리 장소는 첫 장면만 닮으면 확인할 것에 그친다(LAB 「아니」~「밥 한번」 0.061 · 0.164) — 두 끝이 다 같은 구도면
+ *     하나만이면 넘어간다(12-25 — 뜬 68편 가운데 61편이 그대로 나갔다). 10-30 실측: B8~B14 0.074 · 0.099, LAB 코랄 채팅끼리 0.006~0.07 · 0.022~0.03, 다른 무대는 대부분 0.14 넘음.
+ *     펠트 카페처럼 늘 같은 우리 장소는 첫 장면만 닮으면 걸리지 않는다(LAB 「아니」~「밥 한번」 0.061 · 0.164) — 두 끝이 다 같은 구도면
  *     그 계정 고정 장소여도 구도 · 장면을 바꾼다(「밥 한번」~「앱으로 배운」 0.053 · 0.111은 POV 딱지 · 몽글 · 바리스타 · 잔까지 같았다).
  *   끝 줄 — 끝 장면의 화면 글(글자 인식 — 24px 넘는 줄 가운데 끝 7초 앞 장면에 없던 줄, 그래서 내내 떠 있는 이름표 · 출처 줄은 빠진다) ·
  *     나레이션 마지막 줄(remotion/public/<폴더>/place.json의 판마다 가장 늦게 놓인 줄) · 준비.json 「끝줄」(글 하나 또는 목록).
- *     이름표 낱말(synk · SHIFT · 브리핑 · @계정)을 떼고 일곱 글자 넘는 줄만, 두 글자씩 겹친 비율(Dice)이 0.6 이상이면 고칠 것,
- *     0.45 이상이면 확인할 것(「캡션에 있어요」 ~ 「고정 댓글에 있어요」 0.71). 모음 기호(데바나가리 · 타이 · 버마 글자의 붙는 기호)도 글자로 센다.
+ *     이름표 낱말(synk · SHIFT · 브리핑 · @계정)을 떼고 일곱 글자 넘는 줄만, 두 글자씩 겹친 비율(Dice)이 0.6 이상이면 고칠 것(「캡션에 있어요」 ~ 「고정 댓글에 있어요」 0.71). 모음 기호(데바나가리 · 타이 · 버마 글자의 붙는 기호)도 글자로 센다.
  *     돌림 판(준비.json 판에 「돌림」: true — tools/돌림표.js가 단 나라 판본 판)은 끝 장면 화면 글을 글자 인식 대신 그 판본의 글.json
  *     (「돌림」.판본[키].글 — 판의 「파일」이 판본의 「파일」인 판본)으로 고른다(versionEnding — 11-18): 윈도우 글자 인식은 키릴 글자를
  *     라틴 글자로 엉뚱하게 읽고 데바나가리는 한 줄도 못 읽어, 러시아 미안 · 화날때가 둘 다 「только про себя!」로 끝나는데 0.09로 봤다.
  *     판본 글이 없거나 못 읽으면 전처럼 글자 인식이다. 손으로 단 판(「돌림」 없음)과 다른 브랜드 편은 그대로 글자 인식이다.
  *     돌림 판의 끝 줄 「같음」은 게시결과로 세 갈래다(⑩ 닫힌 칸 · 막힌 계정과 같은 셈) — 나간 판(게시됨)은 막지 않고, 걸린 판(예약됨 · 거는 중)은
  *     확인할 것(ending-repeat-booked), 안 건 판만 고칠 것. 준비.json 「돌림」.끝줄되부름에 적은 짝(일부러 끝 한마디를 되부르는 두 원본)의 돌림 판은
- *     확인할 것(ending-callback)이다. 손으로 단 판은 전처럼 상태 · 되부름을 보지 않고 고칠 것이다.
+ *     막지 않는다. 손으로 단 판은 전처럼 상태 · 되부름을 보지 않고 고칠 것이다.
  *   지난 편 — 판에 그 계정이 있고 영상이 있는 편 가운데 이 판 시각보다 이른 두 편. 게시결과 보류 · 취소됨 · 지움 판과 준비.json 상태가
  *     「버림」인 편은 나가지 않으니 뺀다. 영상은 git 밖이라 공용 작업본에서 찾는다(워크트리에서 돌려도).
  * tools/올리기전검사.js ⑯이 require('./무대반복.js').repeatFindings(bundle, plates)로 같은 셈을 한다.
@@ -38,7 +37,6 @@ const LOOK = '확인할 것';
 const THUMB = { w: 9, h: 16 };
 const STAGE_SAME = 0.12;
 const LINE_SAME = 0.6;
-const LINE_NEAR = 0.45;
 const LINE_MIN_H = 24; // 1080×1920 기준 글자 상자 높이 — 출처 줄(22px) · 작은 꼬리표는 끝 줄이 아니다
 const LINE_MIN_LEN = 7;
 const PRE_GAP = 7; // 끝 화면은 6초까지(검사 ③) — 그 앞 장면에 이미 있던 줄은 내내 떠 있는 줄이다
@@ -158,7 +156,7 @@ function versionTextFile(bundle, raw) {
 
 // 우리 끝 줄 목록과 지난 편 끝 줄 목록에서 가장 닮은 한 쌍
 // 고정 엔딩(11-27 완전 초보 개편 — 12-01 칸부터 synkbrief · yuhobuilds 모든 편의 마지막 2초가 같은 말이다)은 일부러 같으니 견주지 않는다.
-// 그 앞의 마지막 한마디만 지난 두 편과 견준다(제작 절차 「완전 초보 개편」). 끝 0.3초 앞 화면이 엔딩뿐이면 화면 쪽 끝 줄은 비고,
+// 그 앞의 마지막 한마디만 지난 두 편과 견준다(기획장부/단계/두브랜드_방향.md#ending). 끝 0.3초 앞 화면이 엔딩뿐이면 화면 쪽 끝 줄은 비고,
 // 나레이션 마지막 줄 · 준비.json 「끝줄」로 본다.
 // 엔딩 머리 줄(채널 이름 + 부제)도 엔딩의 일부다 — 글자 인식이 「yuhobuilds AI와 회사 만들기」를 한 줄로 읽어 개편 뒤 둘째 편부터
 // 지난 편과 「같다」로 걸었다(11-30 Y94). synkbrief 머리 줄 「SYNK 브리핑 따라 하는 AI」는 BRAND를 떼면 일곱 글자가 안 돼 원래 견주지 않는다.
@@ -186,12 +184,12 @@ function mad(a, b) {
   return s / a.length / 255;
 }
 
-// 두 편의 첫 · 끝 장면 차이 → { first, last, level }(level: 둘 다 같으면 고칠 것, 하나면 확인할 것, 아니면 null)
+// 두 편의 첫 · 끝 장면 차이 → { first, last, level }(level: 둘 다 같으면 고칠 것, 아니면 null)
 function stageVerdict(ours, theirs) {
   const first = mad(ours?.first, theirs?.first);
   const last = mad(ours?.last, theirs?.last);
   const same = [first, last].filter((d) => d !== null && d < STAGE_SAME).length;
-  return { first, last, level: same === 2 ? FIX : same === 1 ? LOOK : null };
+  return { first, last, level: same === 2 ? FIX : null };
 }
 
 function duration(file) {
@@ -357,7 +355,7 @@ function plateStates(bundle) {
 }
 
 // 「돌림」.끝줄되부름(11-18): 끝 한마디를 일부러 되부르는 원본 짝 — [{"편": "<편 폴더 이름>", "까닭": "…"} | "<편 폴더 이름>"].
-// 어느 쪽 준비.json에 적어도 그 두 편 사이 돌림 판의 끝 줄 「같음」은 확인할 것(ending-callback)으로 내린다(미안죄송합니다의 해설 딱지 「속으로만!」이
+// 어느 쪽 준비.json에 적어도 그 두 편 사이 돌림 판의 끝 줄 「같음」은 막지 않는다(미안죄송합니다의 해설 딱지 「속으로만!」이
 // 화날때의 끝 카드를 되부른다). 손으로 단 판은 내리지 않는다. 이름이 틀리면 내리지 않는다(고칠 것이 그대로 뜬다).
 function callbackOf(ours, oursName, theirs, theirName) {
   const find = (prep, name) => [].concat(prep?.돌림?.끝줄되부름 || []).find((x) => (typeof x === 'string' ? x : x?.편) === name);
@@ -405,7 +403,7 @@ function repeatFindings(bundle, plates, { list = null, stage = stageOf, screen =
   let screens = new Map();
   if (!skipOcr && files.length) {
     try { screens = (screen || ((f) => screenEndings(f, work || path.join(bundle.repo, '.tmp', '올리기전검사', bundle.name))))(files); } catch (error) {
-      findings.push({ level: LOOK, code: 'ending-ocr', where: '끝 줄', message: `끝 장면 글자 인식을 못 했다(${error.message}) — 끝 화면 글은 눈으로 견준다` });
+      findings.push({ level: LOOK, code: 'ending-ocr-failed', where: '끝 줄', message: `끝 장면 글자 인식을 못 했다(${error.message}) — 끝 화면 글은 눈으로 견준다` });
     }
   }
   const readBy = (text) => (text ? '판본 글' : skipOcr ? '안 읽음' : '글자 인식');
@@ -424,7 +422,6 @@ function repeatFindings(bundle, plates, { list = null, stage = stageOf, screen =
       row.첫장면 = Math.round(v.first * 1000) / 1000;
       row.끝장면 = Math.round(v.last * 1000) / 1000;
       if (v.level === FIX) findings.push({ level: FIX, code: 'stage-repeat', where, message: `무대가 지난 편 ${label}과 같다 — 첫 장면 ${row.첫장면} · 끝 장면 ${row.끝장면}(${STAGE_SAME} 아래면 같은 틀) — 제작 절차 「한 장면 먼저」: 무대 · 구도를 바꾸고 끝 3초엔 이 편의 핵심 장면` });
-      else if (v.level === LOOK) findings.push({ level: LOOK, code: 'stage-similar', where, message: `${v.first < STAGE_SAME ? '첫' : '끝'} 장면이 지난 편 ${label}과 닮았다(첫 ${row.첫장면} · 끝 ${row.끝장면}) — 그 계정 고정 장소면 괜찮고, 같은 틀이면 바꾼다` });
     }
     const mineText = textFor(oursText), theirText = textFor(prev.글);
     const mine = [...ours, ...(mineText || screens.get(file) || [])];
@@ -445,10 +442,7 @@ function repeatFindings(bundle, plates, { list = null, stage = stageOf, screen =
       // 되부름 짝은 돌림 판에만 듣는다 — 손으로 단 판은 짝으로 적혀 있어도 전처럼 고칠 것(GPT 검수 GA1)
       const callback = callbackOf(bundle.prep, bundle.name, prev.prep, prev.name);
       const called = callback ? [...open, ...booked].filter((x) => rotation.has(x)) : [];
-      if (called.length) {
-        row.끝줄되부름 = true;
-        findings.push({ level: LOOK, code: 'ending-callback', where: called.join(' · '), message: `${same} — 준비.json 「돌림」.끝줄되부름에 일부러 되부르는 짝으로 적힌 두 편이다${callback.까닭 ? `(${callback.까닭})` : ''}. 이틀 잇달아 나가도 되는지 본다` });
-      }
+      if (called.length) row.끝줄되부름 = true;
       const fixes = open.filter((x) => !called.includes(x)), looks = booked.filter((x) => !called.includes(x));
       // 돌림 판본의 끝 한마디는 동결이라 고쳐 쓸 수 없다 — 그 계정의 지난 두 편 밖으로 밀리게 한다(⑯은 지난 두 편을 본다 — GA4)
       const remedy = mineText && mineText.includes(best.ours)
@@ -456,8 +450,6 @@ function repeatFindings(bundle, plates, { list = null, stage = stageOf, screen =
         : '지난 두 편과 다른 끝 한마디로(준비.json 「끝줄」에 새 줄을 적는다)';
       if (fixes.length) findings.push({ level: FIX, code: 'ending-repeat', where: fixes.join(' · '), message: `${same} — ${remedy}` });
       if (looks.length) findings.push({ level: LOOK, code: 'ending-repeat-booked', where: looks.join(' · '), message: `${same} — 그런데 이 판은 이미 플랫폼에 걸려 있다(「${looks.map((x) => states.get(x)).join(' · ')}」). 스스로 거두지 않는다 — 보고에 계정 · 공개 시각과 함께 적고, 거둘지는 유호님이 정한다` });
-    } else if (best.score >= LINE_NEAR && open.length + booked.length) {
-      findings.push({ level: LOOK, code: 'ending-similar', where: [...open, ...booked].join(' · '), message: `끝 줄이 지난 편 ${label}과 비슷하다 — 「${best.ours}」 ~ 「${best.theirs}」` });
     }
     summary.push(row);
   }
@@ -485,4 +477,4 @@ function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2));
 
-module.exports = { isFixedEnding, FIXED_ENDINGS, stageOf, greetSec, repeatFindings, previousOf, episodes, stageVerdict, similar, core, screenEnding, narrationEnding, closestEnding, versionEnding, versionTextFile, linesOfImage, mad, STAGE_SAME, LINE_SAME, LINE_NEAR };
+module.exports = { isFixedEnding, FIXED_ENDINGS, stageOf, greetSec, repeatFindings, previousOf, episodes, stageVerdict, similar, core, screenEnding, narrationEnding, closestEnding, versionEnding, versionTextFile, linesOfImage, mad, STAGE_SAME, LINE_SAME };
