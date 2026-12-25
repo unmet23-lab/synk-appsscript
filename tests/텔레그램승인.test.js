@@ -270,6 +270,14 @@ test('예약알림보내기 — MTProto가 실패하면 받은 한도로 hermes�
   assert.deepEqual(옵션들, [{ 한도ms: 90000 }]);
 });
 
+test('예약알림보내기 — 무음이면 소리 없이 보낼 수 있는 봇 길로 바로 간다', () => {
+  const 옵션들 = [];
+  const r = 승인.예약알림보내기('글', {}, { 한도ms: 90000, 무음: true, 한번: { identity: () => assert.fail('MTProto에는 무음이 없다'), send: () => assert.fail('MTProto에는 무음이 없다') },
+    헤르메스로: (글, 환경, 옵션) => { 옵션들.push(옵션); return { ok: true, method: 'telegram-bot' }; } });
+  assert.equal(r.method, 'telegram-bot');
+  assert.deepEqual(옵션들, [{ 한도ms: 90000, 무음: true }]);
+});
+
 test('예약알림보내기 — 시험 모드(SYNK_TG_DRYRUN_DIR)에서는 MTProto로 나가지 않는다', () => {
   const 한번 = { identity: () => assert.fail('identity'), send: () => assert.fail('send') };
   const r = 승인.예약알림보내기('글', { SYNK_TG_DRYRUN_DIR: 'x' }, { 한번, 헤르메스로: () => ({ ok: true, method: 'dryrun' }) });

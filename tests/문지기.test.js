@@ -331,6 +331,17 @@ test('이어진 시험: 게임이나 문항 은행을 고치면 그것을 읽는
   assert.deepEqual([함께('experiences/atlas-lab/cup.js', 'packages/atlas/src/a.mjs'), 함께('experiences/atlas-lab/cup.js', 'docs/a.md')], [[빌드, 월드], []], '확인하는 사이 들어온 변경과 합친 판에서도 다시 돈다');
 });
 
+test('이어진 시험: 백업이나 결제처럼 되돌리기 어려운 파일을 고치면 다른 파일을 거쳐 이어진 시험까지 돈다', (t) => {
+  const { root, 커밋 } = 저장소(t);
+  const 머리 = 커밋('시험', {
+    '.github/workflows/syntax-check.yml': 'jobs:\n  check:\n    steps:\n      - run: node --test tests/*.test.js\n',
+    'tools/backup.js': '', 'tools/메모.js': '', 'tools/중간.js': "require('./backup.js');\nrequire('./메모.js');\n",
+    'tests/곧장.test.js': "require('../tools/backup.js');\nrequire('../tools/메모.js');\n", 'tests/건너.test.js': "require('../tools/중간.js');\n",
+  });
+  const 돌것 = (경로) => 문지기.시험계획({ root, 머리, 바뀐: [{ 경로 }] }).전체.sort();
+  assert.deepEqual([돌것('tools/메모.js'), 돌것('tools/backup.js')], [['tests/곧장.test.js'], ['tests/건너.test.js', 'tests/곧장.test.js']]);
+});
+
 test('펼치기: 구문 검사의 시험이면 그 목록만, 전체 시험이 도는 시험이면 그림까지 편다', (t) => {
   const { root, 커밋 } = 저장소(t);
   const 흐름 = (줄들) => `jobs:\n  a:\n    steps:\n      - uses: actions/checkout@v5\n        with:\n          sparse-checkout-cone-mode: false\n          sparse-checkout: |\n${줄들.map((x) => `            ${x}\n`).join('')}`;

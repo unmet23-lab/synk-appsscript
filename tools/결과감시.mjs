@@ -134,9 +134,9 @@ async function 주소글(주소) {
 
 const 글읽기 = (것) => (것.파일 ? 파일글(것.파일) : 것.주소 ? 주소글(것.주소) : 돌리기(것.명령[0], 것.명령.slice(1)));
 
-/** 글에서 찾은 날짜 가운데 가장 새것. 잘못 적힌 먼 앞날은 버린다(그 하나 때문에 감시가 조용해지지 않게). */
+/** 글에서 찾은 날짜(열 자리 숫자면 1970년부터 센 초) 가운데 가장 새것. 잘못 적힌 먼 앞날은 버린다(그 하나 때문에 감시가 조용해지지 않게). */
 export function 새때(글, 찾기, 지금) {
-  const 때들 = [...글.matchAll(new RegExp(찾기, 'gm'))].map((m) => Date.parse(m[1])).filter((t) => t <= 지금 + 하루);
+  const 때들 = [...글.matchAll(new RegExp(찾기, 'gm'))].map((m) => (/^\d{10}$/.test(m[1]) ? m[1] * 1000 : Date.parse(m[1]))).filter((t) => t <= 지금 + 하루);
   if (!때들.length) throw new Error('날짜를 찾지 못함');
   return Math.max(...때들);
 }

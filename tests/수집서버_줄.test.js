@@ -41,6 +41,8 @@ function 가짜codex() {
         기록({ mode: 'rpc', 계정, method: m.method ?? null, id: m.id ?? null });
         // 메서드 이름으로 답한다 — 이름이 틀린 요청에는 JSON-RPC 오류를 돌려준다(id만 보고 답하지 않는다)
         if (m.method === 'initialize') process.stdout.write(JSON.stringify({ id: m.id, result: {} }) + '\n');
+        else if (m.method === 'account/rateLimits/read' && 몫.silent) { /* 답하지 않는다 */ }
+        else if (m.method === 'account/rateLimits/read' && 몫.error) process.stdout.write(JSON.stringify({ id: m.id, error: { code: 401, message: 몫.error } }) + '\n');
         else if (m.method === 'account/rateLimits/read') {
           process.stdout.write(JSON.stringify({ id: m.id, result: { rateLimits: {
             primary: { usedPercent: 몫.session ?? 1, windowDurationMins: 300, resetsAt: 몫.sessionResetsAt ?? null },
@@ -930,6 +932,33 @@ test('몫 읽기: codex app-server에 account/rateLimits/read를 물어 주간 �
     '가짜 app-server는 메서드 이름으로 답한다(이름이 틀리면 오류)');
   assert.equal(gpt.계정자리(p.홈, '../etc'), null);
   assert.equal(gpt.계정자리(p.홈, 'nobody'), null);
+});
+
+test('몫을 못 읽으면 까닭을 상태에 남기고(메일은 가림), 다시 읽히면 지운다', async (t) => {
+  const gpt = await 부르기('lib/부르기gpt.mjs');
+  const p = await 판(t, { 일들: ['contest-gpt'], 설정: { gpt: { accounts: ['bake2', 'bake3'] } } });
+  p.계정('bake2');
+  p.계정('bake3');
+  p.도구설정('codex', { quota: { bake2: { error: 'refresh token revoked for someone@example.com' }, bake3: { silent: true } } });
+  const 까닭들 = [];
+  const 읽 = (이름, 더 = {}) => gpt.몫읽기({ bin: path.join(p.도구, 'codex.cjs'), 홈: p.홈, codexHome: gpt.계정자리(p.홈, 이름), 못읽은까닭: (글) => 까닭들.push(글), ...더 });
+  assert.equal(await 읽('bake2'), null);
+  assert.equal(await 읽('bake3', { 시간ms: 2000 }), null);
+  assert.deepEqual(까닭들, ['오류 401 refresh token revoked for someone@example.com', '2초 안에 답이 없음']);
+
+  p.도구설정('codex', { quota: { bake2: { error: 'refresh token revoked for someone@example.com' } } });
+  const 앞회차 = (날) => ({ runs: { 'contest-gpt': { lastSlot: new Date(p.b.서울에서(날, '10:30')).toISOString(), result: 'ok', code: null, attempts: 1 } } });
+  p.상태쓰기(앞회차('2026-12-02'));
+  p.때('2026-12-03', '10:31');
+  assert.equal((await p.돌리기()).한일, 'ran');
+  const 칸 = p.상태().quota.accounts.bake2;
+  assert.match(칸.readFailReason, /^오류 401 refresh token revoked/);
+  assert.doesNotMatch(칸.readFailReason, /someone@example\.com/);
+
+  p.도구설정('codex', { quota: {} });
+  p.때('2026-12-04', '10:31');
+  await p.돌리기();
+  assert.deepEqual([p.상태().quota.accounts.bake2.readFails, p.상태().quota.accounts.bake2.readFailReason], [0, null]);
 });
 
 /* ── grok 줄 ──────────────────────────────────────────────── */

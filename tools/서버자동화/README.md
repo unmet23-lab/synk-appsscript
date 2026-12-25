@@ -18,15 +18,17 @@ PC가 켜져 있어야만 돌던 운영 자동화를 자동화 노드 `synk-auto
 | `/srv/synk-ops/node_modules` | 묶음에 실어 온 `parse5` · `entities`(계정 통계 · RUTUBE 공개 수집기가 `import('parse5')`). root 0755/0644. 서버에 npm이 없어도 리포의 `tools/*.cjs`가 위로 올라가며 찾는다 |
 | `/srv/synk-ops/state` | `runs/<id>.json` · `history.jsonl` · `<id>.lock` · `repo.lock` · `path-expiry-notified.json` · `opensource-collected.json`(수집만 쓴다) · `opensource-uploaded.json`(올리기만 쓴다) · `health.json` |
 | `/srv/synk-ops/inbox` | 주 노드가 보낸 `post-perf-snapshot.json`(받기 전용 사용자 `synk-ops-ingest`가 쓴다) |
+| `/srv/synk-ops/inbox-pc` | PC가 올려 둔 신청 장부 `신청현황.json` 한 장. synk-ops-pull:synk-ops 2750이라 PC 받기 사용자만 쓰고, contest-alert가 읽어 `contest/`의 장부를 맞춘다 |
 | `/srv/synk-ops/data` | `reaction-report/` · `site-visits/` · `post-perf/`(서버만 가진 판정 줄 `extra.jsonl`) · `channel-followers/`(서버만 가진 팔로워 줄 `extra.jsonl`) · `media-gc/` · `opensource/` · `demand-scan/`(14일) · `site-visits-ai/`(AI 재기 장부 · 질문 세트 · 답 원문. 공유 그룹 2770) |
 | `/srv/synk-ops/home-metrics` | 계정 통계 루틴의 HOME(`~/.synk/account-metrics/`) |
 | `/srv/synk-ops/contest` | 비공개 공모 보관함 미러(신청현황 · 통합목록 · 신청자조건 · 자격판정 · 공모지도 · 멈춤감시 · 그록공모전/) |
-| `/srv/synk-ops/exports` | synk-ops:synk-ops-export 2750(하위 폴더도 2750, 파일 0640). 읽기 그룹 `synk-ops-export`에는 PC `받기.cjs`가 붙는 받기 전용 `synk-ops-pull`만 든다 — 관리 사용자 `synk`와 다른 로컬 사용자(`synk-collect-*` 등)는 읽지 못한다. 쓰는 것은 `synk-ops` 작업뿐이다(`contest/자격판정.json`은 contest-map · contest-alert가, `opensource/<날짜>/`는 opensource 올리기가 베낀다) |
+| `/srv/synk-ops/contest-share` | 자격 확인이 「안 됨」이라고 본 공고의 제목과 공고 글 구절만 담은 `자격안됨.json`. synk-ops:synk-collect 2750이라 수집 서버가 읽고 그 공고를 공모 화면에서 뺀다. 신청자 조건과 판정 까닭은 싣지 않는다 |
+| `/srv/synk-ops/exports` | synk-ops:synk-ops-export 2750(하위 폴더도 2750, 파일 0640). 읽기 그룹 `synk-ops-export`에는 PC `받기.cjs`가 붙는 받기 전용 `synk-ops-pull`만 든다 — 관리 사용자 `synk`와 다른 로컬 사용자(`synk-collect-*` 등)는 읽지 못한다. 쓰는 것은 `synk-ops` 작업뿐이다(`contest/자격판정.json`은 contest-map · contest-alert가, 급한 공고를 알린 기록 `contest/멈춤감시.json`은 contest-alert가, `opensource/<날짜>/`는 opensource 올리기가 베낀다) |
 
 사용자: `synk-ops`(AI 없는 작업 · 워크스페이스 · 텔레그램 · 리포 맞추기 · 내보내기, UMask 0027), `synk-argon-ultra`(기존, agy 로그인. `contest-elig` · 오픈소스 **수집** · `site-visits-ai`만,
 리포는 읽기만 하고 `contest/` · `data/opensource/` · `data/site-visits-ai/`에만 쓴다. `/etc/synk-ops/secrets`는 보이지 않음, UMask 0007), `synk-ops-ingest`(주 노드 `10.77.0.2` · 공인 `34.64.75.9`에서 오는 스냅샷 받기만, forced-command `from="10.77.0.2,34.64.75.9"`).
 `synk-ops-pull`(PC 받기 전용. 그룹은 `synk-ops-export` 하나, 비밀번호 잠금, 홈 `/var/lib/synk-ops-pull`과 `.ssh`는 root 것이고 `authorized_keys`는
-`restrict,command="/usr/bin/python3 -I /opt/synk-ops/app/tools/서버자동화/bin/내보내기읽기.py" <공개키>` 한 줄, `/etc/ssh/sshd_config.d/61-synk-ops-pull.conf`가 포워딩 · 에이전트 · X11 · PTY를 막는다).
+`restrict,command="/usr/bin/python3 -I /opt/synk-ops/app/tools/서버자동화/bin/내보내기읽기.py" <공개키>` 한 줄, `/etc/ssh/sshd_config.d/61-synk-ops-pull.conf`가 포워딩 · 에이전트 · X11 · PTY를 막는다). 이 명령이 쓰는 것은 `inbox-pc/신청현황.json` 한 장뿐이고(2MB까지, 장부 꼴이 아니면 거절) 나머지는 읽기만 한다.
 공유 그룹 `synk-ops-shared`는 단위의 `SupplementaryGroups`로만 준다. 내보내기 읽기 그룹 `synk-ops-export`에는 `synk-ops-pull`만 넣고, 관리 사용자 `synk`는 설치 때 그룹에서 뺀다.
 
 ## 타이머(자동화 노드는 UTC)
@@ -74,6 +76,7 @@ node tools/서버자동화/설치.mjs --끄기                # /etc/synk-ops/of
 ```
 
 `--실행`은 PC의 `HEAD` 커밋(전체 SHA)을 서버에 넘기고, 서버 리포의 `origin/master`가 그 커밋을 품지 않으면 `REPO_BEHIND_LOCAL`로 멈춘다(off.install이 남아 아무것도 돌지 않는다).
+`off`나 `off.install`이 남으면 서버의 상태 점검도 함께 멈춘다. 그때는 PC의 `tools/결과감시.json`이 공모를 알린 기록이 한나절 넘게 묵은 것을 보고 아침 글에 말한다.
 먼저 push한 뒤 다시 `--실행`한다. 일부러 원격보다 앞선 코드를 올릴 때만 `--원격무시`를 붙인다(경고 뒤 잇는다). 묶음에는 PC 작업본(없으면 공용 작업본)의
 `node_modules/parse5` · `entities`의 `package.json` · `LICENSE` · `dist/**/*.js`가 sha256과 함께 실리고, 서버가 `/srv/synk-ops/node_modules`에 두고 같은 Node로 불러 본다.
 
@@ -105,6 +108,9 @@ powershell -File tools/서버자동화/받기예약.ps1 -Apply     # 「SYNK 서
 `path/<날짜>/원문대조_*`는 없을 때만 둔다(임시 파일을 링크로 걸어, 그새 PC가 만든 파일도 덮지 않는다). `opensource/<날짜>/`는 없으면 두고, 같은 날 재수집으로 본문이 바뀌었으면 최신 보고로 바꾼다. PC의 `자격판정.json`이 깨져 있으면 `LOCAL_JSON_CORRUPT`로 그 파일만 바꾸지 않는다. `contest/자격판정.json`은 PC의 `by: "수동"`을 늘 지키고 그 밖은 `checkedAt`이 새것을,
 `contest/공모지도.html`은 서버 파일이 더 새로울 때만 바꾼다. 자격판정은 `contest-eligibility.cjs`와 같은 `<지원사업>/자격판정.lock`을 잡고 그 안에서 PC 파일을 다시 읽어 합친다
 (자격 확인이 돌고 있으면 다음 회차로 미룬다). 서버 읽기는 `exports` 뿌리부터 폴더 조각마다 `O_NOFOLLOW`로 한 단계씩 내려가 심볼릭 링크로 빠져나가지 않는다.
+
+공모의 급한 공고는 contest-alert가 아침 9시 뒤 첫 회차에 소리 없는 한 통으로 알리고, 그 뒤에는 다음 날 낮 12시 전에 닫히는 새 공고가 있을 때만 하루 한 통을 더 보낸다. 급한 공고는 서버만 알린다. 서버가 멈춰도 PC가 이어받지 않는다(이어받으면 PC와 서버가 번갈아 깨어날 때 같은 통이 겹친다). 접수 마감(24시간, 6시간, 2시간 전)은 놓치면 안 되므로 서버가 먼저 알리고 PC가 받친다. PC는 알린 기록 `contest/멈춤감시.json`을 보관함 `지원사업/멈춤감시_서버.json`으로 받아, 이 기록이 세 시간 넘게 묵었거나 서버가 신청 장부를 받지 못했거나(기록의 `ledger`가 비어 있다) 서버가 모르는 공모일 때만 `tools/공모멈춤감시.js`로 대신 알린다. 알린 단계에는 그때의 마감을 함께 적어, 주최가 마감을 늘리면 새 마감의 24시간, 6시간, 2시간 전에 다시 알린다.
+신청 장부 `지원사업/신청현황.json`은 PC 것이 원본이다. 받기는 회차마다 두 장부의 지문을 견줘 달라졌을 때만 서버의 `inbox-pc/`에 올려 두고, 다음 contest-alert 회차가 서버 장부를 거기에 맞춘다. PC에만 있는 것도 함께 올라간다. 접수 준비를 마쳤다는 기록과 PC가 대신 알린 단계는 서버가 다시 알리지 않게 하고, 사람이 `공모자격.js --제외`로 뺀 공고는 서버가 `contest/자격판정_수동.json`에 두어 알림과 지도, 수집 화면이 모두 그 판정을 따른다. 사람이 넣은 판정도 PC 것이 원본이라, PC에서 지우면 서버에서도 사라지고 서버에 남은 옛 줄이 PC로 되돌아오지 않는다. 2026년 12월 16일부터 25일까지 서버 장부가 멈춰 있어 이미 낸 공모까지 급하다고 알린 일이 있었다.
 
 `demand-scan/<날짜>/`는 `.tmp/수요스캔/<날짜>/`에 없으면 두고, 스캔 묶음은 그날 받을 파일이 모두 온전히 왔을 때 서버 파일이 PC보다 새로운 것만 바꾼다(하나라도 빠지면 그날 묶음을 미룬다). 뜨는원본과 도구인기는 본문이 다르면 서버 것으로 바꾼다. 서버는 1단계 스캔 결과를 먼저, 뜨는 원본을 나중에 내보낸다. 19:30 회차가 기획인계를 쓰려면 원자료와 댓글도 있어야 해서 함께 보낸다(`원자료__x.json` · `댓글__브랜드__x.json`을 받을 때 원래 폴더로 되돌린다).
 `site-visits-ai/<날짜>/<서비스>__<질문>.txt`는 보관함 `AI검색_기준선/정기/<날짜>/<서비스>/`에 없을 때만 둔다. AI 재기는 자기 칸(`data/site-visits-ai`)에만 쓰고, 다음 `analytics` 회차가 장부를 합치고 원문을 내보낸다.

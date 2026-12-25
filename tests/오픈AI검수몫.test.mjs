@@ -674,7 +674,7 @@ test('GA5 요청 몸은 받는 칸(model · reasoning · input · text · max_ou
   });
   assert.equal(가짜.받은.length, 0);
   assert.equal(장부글(z), z.처음장부);
-  // 검수묶음 GPT_API부르기의 꼴(엄격 json_schema · 추론 · 출력 상한)은 지나간다
+  // 엄격한 json_schema · 추론 · 출력 상한을 함께 넣은 요청은 지나간다
   const 묶음꼴 = { reasoning: { effort: 'max' }, input: 글('묶음'), max_output_tokens: 32000,
     text: { format: { type: 'json_schema', name: 'synk_review', strict: true, schema: { type: 'object', properties: {}, additionalProperties: false } } } };
   const r = await 환경(z, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕, 묶음꼴), { 용도: '검수' }));

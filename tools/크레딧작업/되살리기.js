@@ -141,11 +141,4 @@ function 되살리기({ 방, 실행, 지금 = new Date(), 상태파일 = 기본�
   return 회차;
 }
 
-/** 진단 지시문에 넣을 최근 이틀의 되살리기. */
-function 최근기록(방, 지금 = new Date()) {
-  const 회차들 = JSON읽기(path.join(방, 장부이름))?.회차;
-  if (!Array.isArray(회차들)) return [];
-  return 회차들.filter((r) => { const t = 시각(r?.시각); return t !== null && +지금 - t < 48 * 시간; }).slice(-6);
-}
-
-module.exports = { 되살리기, 고르기, 막는까닭, 조회명령, 시작명령, 최근기록, 다시돌릴예약, 다시돌릴코드 };
+module.exports = { 되살리기, 고르기, 막는까닭, 조회명령, 시작명령, 다시돌릴예약, 다시돌릴코드 };

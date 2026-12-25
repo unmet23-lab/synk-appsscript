@@ -239,6 +239,11 @@ test('그록 보고서 두 회차를 공고와 대조하고 확인된 원문의 
   assert.equal(그록.동일공고(한건, { ...한건, edition: '2027', organizer: '다른 주최자' }), false);
   assert.equal(그록.동일공고(한건, { ...한건, edition: '2027' }), false);
   assert.equal(그록.동일공고(한건, { ...한건, noticeId: '2026-43' }), false);
+  // 합치기는 한 공고를 수천 번 견준다. 다듬기는 공고마다 한 번만 한다(12-25, 한 회차의 CPU 95초가 1초 안쪽이 됐다)
+  let 읽은수 = 0;
+  const 센것 = { ...한건, get urls() { 읽은수 += 1; return []; } };
+  for (let i = 0; i < 20; i++) assert.equal(그록.동일공고(센것, { ...한건 }), true);
+  assert.equal(읽은수, 1);
 });
 
 test('이전 회차가 늦게 들어와도 더 최근에 확인한 공모 조건이 남는다', async (t) => {
@@ -630,6 +635,33 @@ test('같은 공고가 다른 id로 와도 한 장으로 합치고, 공식 주�
   const r = 지도.중복합치기(나옴);
   assert.deepStrictEqual(r.map(x => x.id).sort(), ['b', 'c', 'd', 'e', 'f']);
   assert.deepStrictEqual(r.find(x => x.id === 'b').같은공고, ['a']);
+});
+
+test('같은 공고로 묶을 때 마감이나 AI 허용을 모르는 글이 둘 다 아는 글을 가리지 않는다', () => {
+  const 주소 = 'https://vidu.example.com/', 확인됨 = { 주소, 그록: true, 자격: '됨' };
+  const 앎 = { id: '앎', 전체이름: 'Holiday Remix Challenge', 값: 'AI 영상', 마감: '2026-12-29', 주소 };
+  for (const 모름 of [{ 값: 'AI 영상', 마감: '' }, { 값: '영상', 마감: '2026-12-29' }, { 값: '기타 공모', 마감: '2027-01-10' }]) {
+    const r = 지도.중복합치기([{ id: '모름', 전체이름: 'Ad Challenge', ...확인됨, ...모름 }, { ...앎 }]);
+    assert.deepStrictEqual(r.map(x => [x.id, x.같은공고]), [['앎', ['모름']]]);
+  }
+});
+
+test('이름이 같고 마감이 하루 이틀 다르게 적힌 글은 한 장으로 묶어 이른 마감을 남긴다', () => {
+  const 글 = (id, 마감) => ({ id, 전체이름: 'Chicago AI Film Festival 2027', 값: 'AI 영상', 마감 });
+  const r = 지도.중복합치기([글('이틀', '2027-02-02'), 글('이른', '2027-01-31'), 글('사흘', '2027-02-03')]);
+  assert.deepStrictEqual(r.map(x => [x.id, x.같은공고]), [['이른', ['이틀']], ['사흘', undefined]]);
+  // 같은 날이면 먼저 닫히는 시각을 남긴다. 시각을 모르면 그날 끝으로 본다
+  const 시각 = (id, 때) => ({ ...글(id, '2026-12-27'), 마감글: `2026-12-27${때}` });
+  assert.deepStrictEqual(지도.중복합치기([시각('밤', ''), 시각('저녁', ' 18:00 KST'), 시각('오전', ' 10:00 KST')]).map(x => x.id), ['오전']);
+  assert.deepStrictEqual(지도.중복합치기([{ ...시각('아직', ''), 자격: '확인 필요' }, { ...시각('확인함', ''), 자격: '됨' }]).map(x => x.id), ['확인함'], '시각까지 같으면 자격이 확인된 글이 추천을 잃지 않는다');
+});
+
+test('SHIFT 공모도 AI 허용을 아는 글을 앞세워 조건부 허용이라는 표시를 잃지 않고, 모르는 글뿐이어도 기타 공모로 적힌 글보다 앞선다', () => {
+  const 글 = (id, 값, AI허용, 주소) => ({ id, 전체이름: '공공데이터 활용 아이디어 공모전', 값, AI허용, 주소, 마감: '2026-12-28', 그록: true, 자격: '됨' });
+  const 공식모름 = 글('공식', 'SHIFT · AI', '확인 필요', 'https://city.example.org/15'), 아는글 = 글('모음', 'SHIFT · AI', '조건부 허용', 'https://wevity.com/?id=18');
+  assert.deepStrictEqual(지도.중복합치기([공식모름, 아는글]).map(x => x.id), ['모음']);
+  const 모름 = 글('모름', 'SHIFT · AI', '확인 필요', ''), 기타 = 글('기타', '기타 공모', '확인 필요', 'https://city.example.org/15');
+  assert.deepStrictEqual(지도.중복합치기([기타, { ...모름, 그록: undefined, 자격: '확인 전' }]).map(x => x.id), ['모름']);
 });
 
 test('자격 판정이 공고 원문에서 읽은 마감을 지도 마감으로 쓰고, 늘어난 마감을 알린다', () => {

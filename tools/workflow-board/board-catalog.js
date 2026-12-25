@@ -151,18 +151,6 @@ const WORKFLOW_EXPLANATIONS = Object.freeze({
     whyNeeded: '백업, 게이트웨이, 서버, SNS 상태를 5분마다 AI 없이 점검해 문제가 생겼을 때만 아침 9시에 한 통으로 알려줍니다.',
     founderTip: '알림 피로를 줄이기 위해 5분마다 확인하되 보고는 하루 한 통으로 묶는 구조가 핵심입니다.',
   },
-  'SYNK 알림 해결': {
-    stage: 'ops',
-    shortRole: '멈춘 백업 복구 및 장애 원인 AI 진단',
-    whyNeeded: '감시가 잡은 문제를 먼저 AI 없이 재시도해보고, 안 풀리면 Claude가 원인만 짚어 아침 보고서에 붙여 줍니다.',
-    founderTip: 'AI에게 곧바로 수정을 맡기기 전에 단순 재시작으로 해결되는 문제부터 거르면 API 비용을 크게 아낍니다.',
-  },
-  'SYNK 알림 고침': {
-    stage: 'rsi',
-    shortRole: '허용된 내부 오류 자동 수정 및 GPT 검수 반영',
-    whyNeeded: '진단이 AI로 고칠 수 있다고 판정한 내부 도구 오류를 격리 사본에서 고치고 GPT 검수를 통과할 때만 자동 반영합니다.',
-    founderTip: '무인 코드 수정은 반드시 수정 가능 파일 목록을 좁게 제한하고 타사 모델 검수를 통과해야만 올리게 설계하세요.',
-  },
   'SYNK 운영 사본 갱신': {
     stage: 'ops',
     shortRole: 'Windows 예약용 안전 실행 사본 동기화',

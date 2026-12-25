@@ -26,6 +26,8 @@ echo "부팅 $(adb shell getprop sys.boot_completed) 크롬 $(adb shell pm path 
 # 흔한 휴대폰 크기(가로 360점)로 맞추고, 첫 실행 안내를 건너뛴다
 adb shell wm size 720x1560; adb shell wm density 320
 adb shell input keyevent 82; adb shell wm dismiss-keyguard
+# 느린 실행기에서는 안드로이드의 바탕 화면이 「응답하지 않습니다」 상자를 띄워 크롬을 가린다
+adb shell settings put global hide_error_dialogs 1
 adb shell pm grant com.android.chrome android.permission.POST_NOTIFICATIONS || true
 adb shell am set-debug-app --persistent com.android.chrome
 # 영어 휴대폰에서는 크롬이 번역하겠느냐는 상자를 「더보기」 위에 띄운다. 한국 손님의 휴대폰처럼 크롬을 한국어로 둔다

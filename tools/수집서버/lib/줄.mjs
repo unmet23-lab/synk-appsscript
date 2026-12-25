@@ -26,7 +26,7 @@ import {
   iso, 서울날, 서울때, 회차표, 서울에서, 분, 시간, 하루,
 } from './바탕.mjs';
 import { 목록읽기, 최근회차, 회차들, 뮤즈만료, 회차담당 } from './목록.mjs';
-import { 모두가리기 } from './가리기.mjs';
+import { 가리기, 모두가리기 } from './가리기.mjs';
 import { 답검사 } from './카드검사.mjs';
 import * as gpt from './부르기gpt.mjs';
 import * as grok from './부르기grok.mjs';
@@ -244,14 +244,14 @@ function 몫적기(s, 고름, now) {
     if (b.읽기실패) {
       const 앞 = s.quota.accounts[b.이름] || {};
       const 새실패 = (앞.readFails || 0) + 1;
-      s.quota.accounts[b.이름] = { ...앞, readFails: 새실패, lastReadFailAt: iso(now) };
+      s.quota.accounts[b.이름] = { ...앞, readFails: 새실패, lastReadFailAt: iso(now), readFailReason: b.까닭 ? 한줄(가리기(b.까닭).글, 200) : null };
       if (새실패 === 3) 반복실패계정.push(b.이름);
       continue;
     }
     if (!b.몫) continue;
     const 앞 = s.quota.accounts[b.이름] || {};
     s.quota.accounts[b.이름] = { ...앞, weeklyUsedPct: b.몫.weeklyUsedPct, sessionUsedPct: b.몫.sessionUsedPct,
-      weeklyResetsAt: b.몫.weeklyResetsAt ? iso(b.몫.weeklyResetsAt) : null, readFails: 0, at: iso(now) };
+      weeklyResetsAt: b.몫.weeklyResetsAt ? iso(b.몫.weeklyResetsAt) : null, readFails: 0, readFailReason: null, at: iso(now) };
   }
   if (반복실패계정.length) {
     알림(s, 'QUOTA_UNREADABLE', `GPT 계정(${반복실패계정.join(', ')}) 몫 조회가 3회 이상 연속 실패했다 — 로그인 만료 또는 app-server 오류를 점검한다`, now);

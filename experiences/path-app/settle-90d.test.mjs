@@ -14,10 +14,10 @@ const M = (id) => ARRIVAL_MILESTONES.find((m) => m.id === id);
 test('정본 열한 항목: 첫 72시간 넷이 맨 앞이고 기존 일곱은 그대로, 두 말, 공식 주소, 확인일이 있고 제목이 할 일 글자 수 안이다', () => {
   assert.deepEqual(ARRIVAL_MILESTONES.map((m) => m.id), [...FIRST72_IDS, 'sim-bank-prep', 'address-report', 'bank-account', 'arc-apply', 'nhis-check', 'part-time-permit', 'topik-validity']);
   assert.deepEqual(FIRST72_IDS, ['arr-airport-sim', 'arr-emergency-stay', 'arr-school-checkin', 'arr-hikorea-book']);
-  assert.equal(ARRIVAL_CHECKED, '2026-12-09');
+  assert.equal(ARRIVAL_CHECKED, '2026-12-25');
   for (const m of ARRIVAL_MILESTONES) {
     for (const k of ['title', 'prep', 'note']) assert.ok(m[k].ko && m[k].en);
-    assert.match(m.source.url, /^https:\/\//); assert.equal(m.checkedAt, FIRST72_IDS.includes(m.id) ? '2026-12-09' : '2026-12-04');
+    assert.match(m.source.url, /^https:\/\//); assert.equal(m.checkedAt, ARRIVAL_CHECKED);
     assert.ok(m.title.ko.length <= MAX_TASK_TEXT && m.title.en.length <= MAX_TASK_TEXT);
   }
 });
@@ -155,9 +155,9 @@ function wired(m, says = []) {
 }
 test('첫 72시간 넷: 맨 앞 묶음, 권장 항목, 입국일에서 1일 · 3일 뒤, 긴급번호와 출처', () => {
   assert.deepEqual(ARRIVAL_GROUPS[0], { id: 'first72', ids: [...FIRST72_IDS], ko: '도착 첫 72시간 (1~3일)', en: 'First 72 hours (Days 1 to 3)' });
-  assert.deepEqual(FIRST72_IDS.map((id) => [M(id).kind, M(id).offset, M(id).source.url]), [['advice', 1, 'https://www.studyinkorea.go.kr/'], ['advice', 1, 'https://www.hikorea.go.kr/'], ['advice', 3, 'https://www.studyinkorea.go.kr/'], ['advice', 3, 'https://www.hikorea.go.kr/']]);
+  assert.deepEqual(FIRST72_IDS.map((id) => [M(id).kind, M(id).offset, M(id).source.url]), [['advice', 1, 'https://www.studyinkorea.go.kr/'], ['advice', 1, 'https://www.hikorea.go.kr/'], ['advice', 3, 'https://www.studyinkorea.go.kr/'], ['advice', 3, 'https://www.hikorea.go.kr/board/BoardNtcListR.pt']]);
   assert.equal(M('arr-emergency-stay').title.ko, '숙소 확인서 챙기고 긴급번호(112, 119, 1345) 저장하기');
-  assert.equal(M('arr-hikorea-book').title.en, 'Check HiKorea visit reservation slots early');
+  assert.equal(M('arr-hikorea-book').title.en, 'Check HiKorea for your residence card visit');
   const p = createArrivalPlan({ arrivalDate: '2026-12-01', today: TODAY });
   assert.deepEqual(FIRST72_IDS.map((id) => of(p, id).dueDate), ['2026-12-02', '2026-12-02', '2026-12-04', '2026-12-04']);
   assert.equal(p.nextLegal.id, 'arc-apply', '권장 항목은 법정 기한 요약을 가로채지 않는다');

@@ -2,7 +2,7 @@
 'use strict';
 /**
  * Claude 검수가 도는 구독 계정 목록과, 구독이 모두 한도일 때 쓰는 무료 Claude API 크레딧 길.
- * tools/검수묶음.mjs와 tools/지시문검수판.py(아래 CLI로)가 함께 쓴다.
+ * tools/오푸스워커.js와 tools/페이블다른계정.mjs가 부르고, tools/지시문검수판.py는 아래 CLI로 쓴다.
  *
  * 계정: 솔리오 AI 구독 보드(AiSubscriptions/board.json)의 Claude 자동 계정 폴더를 CLAUDE_CONFIG_DIR로 돌린다.
  *   이름에는 전체 이메일을 넣지 않고 @ 앞 별칭이나 폴더 이름만 쓴다. 폴더는 정션을 실제 경로로 풀어 쓴다(OPS-CLI-03).
