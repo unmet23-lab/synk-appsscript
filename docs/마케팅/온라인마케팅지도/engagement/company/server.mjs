@@ -292,16 +292,17 @@ function validContactPhone(raw) {
 const count=value=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
 const isLocalHost=host=>['127.0.0.1','localhost','::1'].includes(host);
 
+// 급하지 않은 문의(silent)는 소리 없이 보낸다. 긴급 경보는 지금처럼 소리가 난다.
 // 긴급 CS 경보 기본 발송: 봇 값과 받을 방이 모두 있을 때만 텔레그램으로 한 줄 보낸다. 시험 실행에서는 보내지 않는다(fetchImpl을 넘긴 시험은 그대로 본다).
 // HTTP 상태(401 · 429 · 5xx)와 텔레그램 본문의 ok를 확인해 성공만 {ok:true}로 돌려준다 — 실패한 갈래는 cs-triage.mjs가 다음에 다시 보낸다.
 export function defaultCsUrgentAlert(fetchImpl,env=process.env){
   const tokenValue=env.SYNK_TELEGRAM_BOT_TOKEN,chatId=env.SYNK_CS_TELEGRAM_CHAT_ID;
   if(!tokenValue||!chatId||(env.NODE_TEST_CONTEXT&&!fetchImpl))return null;
   const request=fetchImpl||globalThis.fetch;
-  return async({text})=>{
+  return async({text,silent=false})=>{
     try{
       const res=await request(`https://api.telegram.org/bot${tokenValue}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({chat_id:chatId,text,disable_web_page_preview:true}),signal:AbortSignal.timeout(5000)});
+        body:JSON.stringify({chat_id:chatId,text,disable_web_page_preview:true,...(silent?{disable_notification:true}:{})}),signal:AbortSignal.timeout(5000)});
       if(!res?.ok)return {ok:false,status:Number(res?.status)||0};
       let body=null;try{body=await res.json();}catch{body=null;}
       return body?.ok===true?{ok:true}:{ok:false,status:Number(res.status)||200};
@@ -872,6 +873,7 @@ export function createCompanyApp(options={}) {
     // 수정(isUpdate)으로 일반 → 긴급이 된 응답은 최근성을 수정 시각(row.updatedAt, 곧 지금)으로 본다(옛 응답의 수정이라도 긴급 경보를 막지 않는다).
     onImported:event=>csTriage&&buildWebsiteTriageEvent?csTriage.onInquiryReceived(buildWebsiteTriageEvent({...event,now:clock})):undefined,
     onErased:id=>csTriage?.onInquiryErased(id),
+    onSolioReceived:id=>csTriage?.onSolioReceived(id),
     tasks:{
     options:u=>messenger.taskOptionsForCompanyUser(u.id),
     create:(u,input)=>messenger.createTaskForCompanyUser(u.id,input),
@@ -913,7 +915,7 @@ export function createCompanyApp(options={}) {
     const csReceiptMail=options.sendCsReceiptMail??defaultCsReceiptMail(pulseMail,{store,clock});
     const csUrgentAlert=options.onCsUrgentAlert??defaultCsUrgentAlert(options.csTelegramFetch);
     csTriage=createCsTriageService({store,origin,websiteInquiries,socialInquiries,ownerAlerts,clock,handoff:customerHandoff,
-      onUrgentAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
+      onUrgentAlert:csUrgentAlert,onInquiryAlert:csUrgentAlert,sendReceiptMail:csReceiptMail,
       deliveryHealth:()=>({receiptMail:options.sendCsReceiptMail?{mode:'custom',ready:true,reason:null}:csReceiptMail.state(),urgentTelegram:{configured:typeof csUrgentAlert==='function'}})});
     csHandoffRoutes=createCsHandoffRoutes({handoff:customerHandoff,csTriage,tracking:socialTracking,body,send,origin,clientAddress,session,customerIdentity,
       overdueToken:()=>options.csOverdueToken??process.env.SYNK_CS_OVERDUE_TOKEN??'',isStopped:()=>stopRequested,audit:(user,action,subject)=>audit(user,action,subject),
