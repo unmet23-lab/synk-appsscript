@@ -4,7 +4,8 @@ const advisor=require('./solio-daily-advisor.cjs');
 const orders=require('./solio-studio-orders.cjs');
 const {record,capture,keep}=require('./solio-daily-ledger.cjs');
 const flow=require('./solio-studio-flow.cjs');
-const {measure}=require('./solio-studio-production.cjs');
+const {sold}=require('./solio-daily-fulfillment.cjs');
+const {measure,recipes}=require('./solio-studio-production.cjs');
 const {localDay}=require('./solio-ops-sources.cjs');
 const check=(ok,msg='입력값과 주문 상태를 확인하세요.')=>{if(!ok)throw Error(msg);};
 const DAY=86400000;
@@ -86,11 +87,12 @@ function rates(sent,label){
 }
 const band=r=>r.amount<100000?'10만 원 미만':r.amount<500000?'10만 원 이상 50만 원 미만':'50만 원 이상';
 function tasks(ctx,rows){
+  const recipeOf=recipes(ctx);
   return rows.filter(r=>r.confirmed&&(!r.done||r.balance!==0)).map(r=>{
     const start=r.leadMinutes==null?null:new Date((minute(r.date,r.time)-r.leadMinutes)*60000).toISOString().slice(0,16).replace('T',' ');
     // 일부를 먼저 건넨 주문은 남은 수량만 준비한다
     const parts=r.left?r.goods.filter(g=>g.left).map(g=>({item:g.item,count:g.left})):flow.goods(r);
-    const recipe=parts.flatMap(p=>(ctx.tables.원가||[]).filter(x=>x.메뉴===p.item).map(x=>({...x,units:p.count})));
+    const recipe=parts.flatMap(p=>recipeOf(p.item).map(x=>({...x,units:p.count})));
     const sound=recipe.filter(x=>x.재료&&x.단위&&Number(x.사용수량)>0&&Number.isFinite(Number(x.사용수량)));
     // 여러 품목에 같은 재료가 들면 한 번에 합쳐 말한다. 적은 단위가 서로 다르면 살 재료와 같이 작은 단위로 말한다
     const materials=[...Map.groupBy(sound,x=>x.재료+' '+measure(x.단위)[0]).values()].map(all=>{
@@ -99,7 +101,7 @@ function tasks(ctx,rows){
     });
     const due=!r.claim?'':'안녕하세요. '+r.item+' 주문의 '+r.claim.label+' '+won(r.claim.amount)+(r.claim.date>ctx.today?'을 '+say(r.claim.date)+'까지 보내 주시면 됩니다. 감사합니다.':
       '이 아직 확인되지 않아 연락드립니다. 보내 주시면 바로 확인하겠습니다. 감사합니다.');
-    return {id:r.id,item:r.item,count:r.left??r.count,date:r.date,time:r.time,start,materials,missing:parts.some(p=>!recipe.some(x=>x.메뉴===p.item))||sound.length!==recipe.length,
+    return {id:r.id,item:r.item,count:r.left??r.count,date:r.date,time:r.time,start,materials,missing:parts.some(p=>!recipeOf(p.item).length)||sound.length!==recipe.length,
       checked:r.steps||[],done:r.done,due:r.due,balance:r.balance,draft:due};
   }).sort((a,b)=>(a.start||a.date).localeCompare(b.start||b.date));
 }
@@ -126,11 +128,13 @@ function target(today,rows,goal){
   if(!goal||goal.month!==month)return null;
   const delivered=rows.filter(r=>r.done?.startsWith(month));
   const missing=delivered.filter(r=>r.cost==null).length;
-  const profit=missing?null:sum(delivered,r=>r.amount-r.cost)-goal.fixed;
+  // 앞선 달에 건넨 것을 이달에 돌려드렸으면 이달의 이익에서 뺀다. 한 건에 남는 돈(avg)은 이달에 건넨 주문만으로 본다
+  const own=missing?null:sum(delivered,r=>r.amount-r.cost),back=sum(rows.filter(r=>!delivered.includes(r)),r=>sum(r.sold.filter(x=>x.date?.startsWith(month)),x=>-x.amount));
+  const profit=missing?null:own-back-goal.fixed;
   const gap=profit===null?null:Math.max(0,goal.net-profit);
-  const avg=delivered.length&&!missing?Math.floor((profit+goal.fixed)/delivered.length):null;
+  const avg=delivered.length&&!missing?Math.floor(own/delivered.length):null;
   const unit=goal.unit??avg;
-  return {...goal,explicit:goal.unit,avg,unit,missing,profit,gap,needed:gap===0?0:gap!==null&&unit>0?Math.ceil(gap/unit):null};
+  return {...goal,explicit:goal.unit,avg,unit,missing,back,profit,gap,needed:gap===0?0:gap!==null&&unit>0?Math.ceil(gap/unit):null};
 }
 function risks(today,people){
   for(const c of people){
@@ -162,8 +166,8 @@ function patterns(group){
 function weekly(ctx,data,rows,people,jobs,plans){
   const end=plus(ctx.today,-((new Date(ctx.today).getUTCDay()+6)%7)-1);
   function period(end){
-    const start=plus(end,-6),delivered=rows.filter(r=>between(r.done,start,end));
-    return {start,end,count:delivered.length,sales:sum(delivered,r=>r.amount),
+    const start=plus(end,-6),sold=rows.flatMap(r=>r.sold).filter(x=>between(x.date,start,end));
+    return {start,end,count:rows.filter(r=>between(r.done,start,end)).length,sales:sum(sold.filter(x=>x.amount>0),x=>x.amount),back:sum(sold.filter(x=>x.amount<0),x=>-x.amount),
       received:data.daily.finance?.lockedFrom>start?null:sum((data.daily.receipts||[]).filter(e=>between(e.date,start,end)),e=>e.delta)};
   }
   const actions=[];
@@ -262,7 +266,7 @@ function view(ctx,data,daily){
     const o=byId.get(row.id),r=record(data,o),estimate=estimates.get(o.id);
     const labor=(ctx.tables.작업비||[]).find(a=>a.건번호===o.id);
     const revision=r.expense?.revision??(estimate?.cost!=null?Number(labor?.수정분):null);
-    return {...row,lines:o.lines,steps:r.steps,leadMinutes:o.leadMinutes,count:o.count,revision,
+    return {...row,sold:sold(o,r),lines:o.lines,steps:r.steps,leadMinutes:o.leadMinutes,count:o.count,revision,
       cost:estimate?.cost??null,channel:r.channel,rate:o.rate};
   });
   const people=customers(today,rows,daily.ledger.customers).sort((a,b)=>(a.next||'9999').localeCompare(b.next||'9999'));

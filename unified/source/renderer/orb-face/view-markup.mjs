@@ -185,7 +185,7 @@ export function markup() {
       <section data-billing-assistant hidden></section>
     </div>
     <div class="room room-top" data-room="solio-visits" hidden>
-      <section data-site-probe hidden></section>
+      <section data-std-face hidden></section>
       <p class="say rise" style="--i:1"><span data-vis-say></span><span class="then" data-vis-then></span></p>
       <div class="rows vis rise" style="--i:3" role="group" aria-label="synk.im 방문자 분석" data-vis-rows></div>
       <p class="read rise" style="--i:5"><span data-vis-when></span><span data-vis-scope></span></p>

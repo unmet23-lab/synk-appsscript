@@ -470,6 +470,7 @@ function createSolioBizplan({userData,getAccessToken,fetcher,pick=null,reveal=nu
     const back=login?.synk_user_id?live.get(login.synk_user_id):null;
     if(back?.free?.value?.error)back.free=null;
   }
-  return {snapshot,act,accountChanged,classify,dispose:()=>{for(const s of live.values())s.ac?.abort();}};
+  // isBusy는 심사가 도는 동안 앱을 저절로 끄지 않게 본체가 묻는다(main.cjs officeAtWork)
+  return {snapshot,act,accountChanged,classify,isBusy:()=>[...live.values()].some(s=>!!s.busy),dispose:()=>{for(const s of live.values())s.ac?.abort();}};
 }
 module.exports={createSolioBizplan,classify,dataSignature,consentCovers,DEPT,MAX_FREE_CHARS};

@@ -111,7 +111,8 @@ function createDataWipe({userData, services = () => [], hooks = {}, seeds = {}, 
     for (const rows of [plan.folder, plan.owner, plan.records]) for (let i = rows.length - 1; i >= 0; i--) if (keep.has(rows[i].row.product)) rows.splice(i, 1);
     const each = async (item, work) => { try { await work(); } catch (error) { out.failed.push({path: path.relative(userData, item.file), code: codeOf(error)}); } };
     for (const item of plan.folder) await each(item, async () => {
-      if (item.prefix) { for (const entry of await list(item.file)) if (mine(entry.name, item.prefix)) await removeUnit(path.join(item.file, entry.name), seq, out); return; }
+      // 이름이 긴 것부터 지운다. 짝(….copy.json)은 늘 원본보다 길어, 지우다 앱이 꺼져도 짝만 남아 되살아나는 일이 없다
+      if (item.prefix) { for (const entry of (await list(item.file)).filter(e => mine(e.name, item.prefix)).sort((a, b) => b.name.length - a.name.length)) await removeUnit(path.join(item.file, entry.name), seq, out); return; }
       if (item.children) { for (const entry of await list(item.file)) if (!item.row.except.includes(entry.name.toLowerCase()) && !ASIDE.test(entry.name)) await removeUnit(path.join(item.file, entry.name), seq, out); return; }
       await removeUnit(item.file, seq, out);
     });

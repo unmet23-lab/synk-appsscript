@@ -14,7 +14,7 @@ function assertStartupSender(event,window){if(!window||window.isDestroyed()||eve
 // placement()는 앱 창이 기억한 자리(window-placement.cjs의 restore), boot()는 구가 드러나기 시작한 시각과 움직임 종류다.
 function createStartupUpdateWindow({BrowserWindow,session,ipcMain,appRoot,gate,onClose=()=>{},placement=()=>null,boot=()=>null,icon,onBridgeLost=()=>{},setTimer=setTimeout,clearTimer=clearTimeout}){
   // deferredMaximize: 다른 창 뒤로 보인 창은 처음 눌릴 때 최대화한다(그동안 자리 값은 최대화로 알린다)
-  let window=null,disposed=false,registered=false,quitPrepared=false,watchdog=null,asked=false,shownWaiters=[],deferredMaximize=false;
+  let window=null,disposed=false,registered=false,quitPrepared=false,watchdog=null,asked=false,shownWaiters=[],deferredMaximize=false,creating=null;
   const partition='synk-startup-update';
   const isolated=session.fromPartition(partition);
   isolated.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));isolated.setPermissionCheckHandler(()=>false);
@@ -34,10 +34,14 @@ function createStartupUpdateWindow({BrowserWindow,session,ipcMain,appRoot,gate,o
   /* inactive: 앞으로 나서지 않고 보인다. fade: 투명에서 서서히 덮는다(앱 창 위에 업데이트 장면을 덮을 때, 1-가 구현 설계 2절 「보이는 업데이트」) */
   function show({inactive=false,fade=false}={}){
     if(disposed||!gate.isBlocking())return;
+    // 창을 만드는 동안에도 두 번째 실행의 부름이 끼어든다. 그때 또 만들면 보이지 않는 창이 하나 남는다. 앞으로 띄우라는 부름이었으면 만들던 창을 앞으로 띄운다
+    if(creating){if(!inactive)creating.front=true;return;}
     if(window&&!window.isDestroyed()){if(window.isMinimized())window.restore();if(inactive)window.showInactive();else{window.show();window.focus();}return;}
     quitPrepared=false;asked=false;
     const at=placement()||{width:1440,height:940,minWidth:960,minHeight:680};
-    window=new BrowserWindow({...(Number.isFinite(at.x)&&Number.isFinite(at.y)?{x:at.x,y:at.y}:{}),width:at.width,height:at.height,minWidth:at.minWidth,minHeight:at.minHeight,resizable:true,minimizable:true,maximizable:true,frame:false,title:'SYNK Platform',...(icon?{icon}:{}),show:false,autoHideMenuBar:true,backgroundColor:'#000000',webPreferences:preferences(path.join(appRoot,'src','startup-update-preload.cjs'),partition)});
+    const made=creating={front:false};
+    try{window=new BrowserWindow({...(Number.isFinite(at.x)&&Number.isFinite(at.y)?{x:at.x,y:at.y}:{}),width:at.width,height:at.height,minWidth:at.minWidth,minHeight:at.minHeight,resizable:true,minimizable:true,maximizable:true,frame:false,title:'솔리오',...(icon?{icon}:{}),show:false,autoHideMenuBar:true,backgroundColor:'#000000',webPreferences:preferences(path.join(appRoot,'src','startup-update-preload.cjs'),partition)});}finally{creating=null;}
+    if(made.front)inactive=false;
     const contents=window.webContents;
     contents.setWindowOpenHandler(()=>({action:'deny'}));contents.on('will-attach-webview',event=>event.preventDefault());
     for(const event of ['will-navigate','will-redirect'])contents.on(event,(action,url)=>{if(url!==STARTUP_ENTRY)action.preventDefault();});

@@ -1,7 +1,7 @@
 /* 「가게 업무」 주문 탭(2026-12-22). 왼쪽은 지금 할 일부터 선 주문 목록, 오른쪽은 고른 주문 한 건과 그 주문에서 지금 누를 단추 하나.
    무엇을 누를 수 있는지는 solio-work-model.mjs의 orderPlan이, 장부에 적을 값은 ASK가 정한다. 여기서는 그 답을 그리고, 누른 일을 본체에 보낸다 */
 import { h, T, btn, field, tick, rowTable, sub, para, linkRow, listRow, listGroup, headOf, draftBox } from './solio-work-kit.mjs';
-import { addDay, allRows, ASK, askedOf, askText, billOf, buyPlan, costPreview, COSTS, dayKo, externalPlan, historyOf, lastHour, lastRework, moneyRow, nameSay, num, numOf, onDay, orderGroups, orderLine, orderName, orderOf, orderPlan, orderTable, payPreview, planOf, planStart, prepLine, prepPlan, readyPlan, restOf, rowOf, spentOn, STEPS, totalsOf, whenKo, won } from './solio-work-model.mjs';
+import { addDay, allRows, ASK, askedOf, askText, billOf, buyPlan, costPreview, COSTS, countKo, dayKo, externalPlan, historyOf, josa, lastHour, lastRework, moneyRow, nameSay, num, numOf, onDay, orderGroups, orderLine, orderName, orderOf, orderPlan, orderTable, payPreview, planOf, planStart, prepLine, prepPlan, readyPlan, restOf, rowOf, spentOn, STEPS, totalKo, totalsOf, whenKo, won } from './solio-work-model.mjs';
 import { agreeWith, ASK_MORE, backPlan, backStart, refundKey, refundPart, handFrom, lossOf, paidFrom, paidSay, partOf, partStart, refOf, restPlan, restStart } from './solio-work-sums.mjs';
 import { billBox, billRead, cardActs, cardBody, recordField } from './solio-work-data.mjs';
 import { collectFor } from './solio-work-money.mjs';
@@ -129,7 +129,7 @@ const PANELS = {
   plan(c, r) {
     const n = at(r, 'plan'), f = c.form(n, () => planStart(r, c.w.today)), p = planOf(r, f), part = (k, label) => [field(`${n}|${k}`, label, f[k], { num: true, unit: '%', max: 2 }), field(`${n}|${k}On`, `${label} 받을 날`, f[`${k}On`], { type: 'date' })];
     return [h('div', { cls: 'fs' }, part('first', '계약금'), f.three ? part('mid', '중도금') : null, fact('잔금', p.ok ? `나머지 ${p.plan.at(-1).rate}%` : '나머지'), field(`${n}|lastOn`, '잔금 받을 날', f.lastOn, { type: 'date' }), tick(`${n}|three`, '중도금도 받기', f.three)),
-      para(p.ok ? `${p.text}입니다.${r.paid > 0 ? ` 이미 받은 ${won(r.paid)}은 앞의 것부터 채웁니다.` : r.paid === null ? ' 앞서 받은 돈은 없는 것으로 적으니, 있으면 받은 돈부터 적어 주세요.' : ''} 받을 날이 되면 오늘 목록에서 알려 드립니다.` : p.text, p.ok ? 'tip' : 'tip bad'),
+      para(p.ok ? `${p.text}입니다.${r.paid + p.back > 0 ? ` 이미 받은 ${won(r.paid + p.back)}은 앞의 것부터 채웁니다.${p.back ? ` 그 가운데 ${won(p.back)}은 돌려드렸습니다.` : ''}` : r.paid === null ? ' 앞서 받은 돈은 없는 것으로 적으니, 있으면 받은 돈부터 적어 주세요.' : ''} 받을 날이 되면 오늘 목록에서 알려 드립니다.` : p.text, p.ok ? 'tip' : 'tip bad'),
       save('이렇게 나눠 받기', r, { off: !p.ok, side: r.payments.length ? [btn('나눠 받지 않기', { do: 'savePanel', key: r.key, clear: true }, { key: 'b:clear' })] : [] })];
   },
   /* 고쳐 달라는 요청 세기. 처음에는 몇 번까지 그냥 해 드리는지 정하고, 그 뒤로는 한 번씩 적는다 */
@@ -159,14 +159,14 @@ const PANELS = {
   /* 일부만 먼저 건넬 때. 이번에 건넨 수량과 남은 것을 건넬 날을 함께 적는다 */
   partly(c, r, x) {
     const t = c.w.today, n = at(r, 'partly'), f = c.form(n, () => partStart(r, t)), p = partOf(r, f, t, wholeOf(x)), open = r.goods.map((g, i) => [g, i]).filter(([g]) => g.left);
-    return [h('div', { cls: 'fs' }, open.map(([g, i]) => field(`${n}|q${i}`, r.goods.length > 1 ? `건넨 ${g.item}` : '이번에 건넨 수량', f[`q${i}`] ?? '', { num: true, unit: '개', max: 3, note: `${r.parts.length ? '남은 것' : '모두'} ${num(g.left)}개` })), field(`${n}|on`, '건넨 날', f.on, { type: 'date', until: t }),
+    return [h('div', { cls: 'fs' }, open.map(([g, i]) => field(`${n}|q${i}`, r.goods.length > 1 ? `건넨 ${g.item}` : '이번에 건넨 수량', f[`q${i}`] ?? '', { num: true, unit: g.unit || '개', max: 3, note: `${r.parts.length ? '남은 것' : '모두'} ${countKo(g.left, g)}` })), field(`${n}|on`, '건넨 날', f.on, { type: 'date', until: t }),
       field(`${n}|next`, '남은 것을 건넬 날', f.next, { type: 'date', min: t }), field(`${n}|time`, '시각', f.time, { type: 'time' })),
     para(p.text, p.ok || p.soft ? 'tip' : 'tip bad'), save('일부만 건넸다고 적기', r, { off: !p.ok })];
   },
   /* 남은 것을 하지 않기로 했을 때. 모두 얼마로 하기로 했는지 적으면 더 받을 돈이나 돌려드릴 돈을 셈한다 */
   restOff(c, r) {
     const n = at(r, 'restOff'), f = c.form(n, () => restStart(r, orderOf(c.w, r.id))), p = restPlan(r, f);
-    return [para(`남은 ${num(r.left)}개를 하지 않고 이 주문을 끝냅니다. 건넨 만큼의 값을 넣어 두었으니, 손님과 다르게 정하셨으면 고쳐 주세요.`),
+    return [para(`남은 ${josa(totalKo(r.left, r), '을/를')} 하지 않고 이 주문을 끝냅니다. 건넨 만큼의 값을 넣어 두었으니, 손님과 다르게 정하셨으면 고쳐 주세요.`),
       h('div', { cls: 'fs' }, field(`${n}|amount`, '모두 얼마로 하기로 했나요', f.amount, { num: true, unit: '원', max: 15, note: r.returns.length ? '앞서 환불한 돈은 뺀 값입니다.' : '' }), field(`${n}|why`, '까닭', f.why, { max: 80 }), p.refund ? tick(`${n}|back`, `${won(p.refund)} 돌려드렸어요`, f.back) : null),
       para(p.text, p.value ? 'tip' : 'tip bad'), save('남은 것 없이 끝내기', r, { off: !p.ok, bad: true })];
   },
@@ -324,7 +324,7 @@ export const ordersActs = {
     if (name === 'fix') return put(c, r, name, f, '받은 돈 합계를 고쳤습니다.');
     if (name === 'hand') return put(c, r, name, f, `${onDay(f.on, t)} 건넸다고 적었습니다.`);
     if (name === 'fixDate') return put(c, r, name, f, '건넨 날을 고쳤습니다.');
-    if (name === 'partly') { const p = partOf(r, f, t); return put(c, r, name, f, `${num(p.n)}개를 건넸다고 적었습니다. 남은 ${num(p.left)}개는 ${onDay(p.next, t)} 다시 알려 드립니다.`); }
+    if (name === 'partly') { const p = partOf(r, f, t); return put(c, r, name, f, `${josa(totalKo(p.n, r), '을/를')} 건넸다고 적었습니다. 남은 ${josa(totalKo(p.left, r), '은/는')} ${onDay(p.next, t)} 다시 알려 드립니다.`); }
     if (name === 'restOff') return put(c, r, name, f, '남은 것 없이 끝낸 주문으로 적었습니다.');
     if (name === 'giveBack') { const p = backPlan(r, orderOf(c.w, r.id), f, t, baseDay(c)); return put(c, r, name, f, `${won(p.value.amount)} 돌려드렸다고 적었습니다.`); }
     if (name === 'cancel') return put(c, r, name, f, '주문을 취소했습니다.');

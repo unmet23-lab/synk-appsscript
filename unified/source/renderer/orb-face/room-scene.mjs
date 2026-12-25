@@ -5,6 +5,7 @@ import { TODAY_ROW_NAME, openLabel } from '../solio-today-oneclick.mjs';
 import { scheduleLine, askWords, nextSlotWords, neverRan, slotOf as todaySlotOf } from '../solio-today-schedule.mjs';
 import { joinStates } from '../solio-today-list.mjs';
 import { collectSetup, collectConsent, COLLECT_TEXT } from '../solio-collect-model.mjs';
+import { stdMark, stdWorse } from '../solio-std-view.mjs';
 import { COMPETITORS_FEATURE } from '../office-competitors-model.mjs';
 import {
   buildOneclickHub, buildOneclickCockpit, buildOfficeCockpit, AXIS_TABS, CHECKUP_AXIS_PROGS, OFFICE_AXIS_PROGS, DESIGN_AXIS_PROGS,
@@ -41,7 +42,7 @@ export function installRoomScene(core) {
     const replyDept = deskList.find(d => { try { return d.feature === REPLY_FEATURE && !!d.snap && d.snap.ok !== false && replyPending(d.snap) > 0; } catch { return false; } })?.deptId || null;
     return buildOfficeCockpit({
       todo: live ? { queue: live.queue, load: live.load } : null, autoReply: replies, replyDept,
-      healthOn: has('health'), health: scenes.health, siteProbe: core.extraOf('site', state), visitsOn: has('visits'), visits: scenes.visits,
+      healthOn: has('health'), health: scenes.health, visitsOn: has('visits'), visits: scenes.visits,
       bizplan: mine('bizplan'), research, rsiOn: has('rsi'), rsi: scenes.rsi, rsiRaw: mine('rsi'),
       refreshing: { sns: !!core.officeRefresh.sns, rsi: !!core.officeRefresh.rsi },
       features: { competitors: firstDept(COMPETITORS_FEATURE), contests: firstDept(CONTESTS_FEATURE), oss: firstDept('oss') },
@@ -79,8 +80,6 @@ export function installRoomScene(core) {
     // AI 구독과 비용: 사용량을 6시간 넘게 다시 읽지 못했으면 「다시 읽기」
     const at = core.sol.account === acct ? core.sol.snapshot?.check?.at : null;
     if (row('ai')?.tone === 'warn' && subs && typeof subs.check === 'function' && (core.sol.rereadFailed || typeof at !== 'number' || now() - at > SIX_HOURS)) put('ai', 'reread', '다시 읽기');
-    // 내 사이트: 응답 없는 주소가 있으면 「다시 확인」
-    if (row('site')?.tone === 'warn' && row('site').fixable === 'recheck' && typeof core.siteProbeApi?.run === 'function') put('site', 'recheck', '다시 확인');
     // 사업계획서와 조사: 자료 모으기가 꺼져 있으면 「켜기」. 누르면 보내는 내용을 그 자리에서 펼치고, 확인해야 켠다.
     // 이 단추는 처음 할 일 줄의 것이라 biz 줄의 판정과 상관없이 준다. 경고인 biz 줄은 목록이 이 단추를 집어 들지 않는다(Fable 화면 검수 F4)
     const biz = row('biz');
@@ -134,14 +133,6 @@ export function installRoomScene(core) {
       });
       return true;
     }
-    if (key === 'site' && id === 'recheck') {
-      set({ id, busy: true });
-      void Promise.resolve().then(() => core.siteProbeApi.run()).catch(() => null).then(async r => {
-        await core.extraRead('site');
-        end(!!r && r.ok !== false, '다시 확인했습니다.', '사이트를 다시 확인하지 못했습니다.', offered.rowOpen, offered.rowOpen ? openLabel(offered.rowOpen) : '');
-      });
-      return true;
-    }
     if (key === 'biz' && id === 'collect-on') {
       // 켜기는 보내는 내용을 펼쳐 보인 뒤의 「이대로 켜기」로만 한다. 안내가 펼쳐져 있지 않은데 온 확인과 닫기는 받지 않는다
       const open = core.todayFix.rows.biz?.id === id && core.todayFix.rows.biz.consent === true;
@@ -174,6 +165,12 @@ export function installRoomScene(core) {
     if (x.account !== acct || !x.got) return 'loading';
     return x.got === 'none' ? 'none' : x.got === 'failed' ? 'failed' : x.snap?.broken === true ? 'partial' : 'ready';
   }
+  /* 솔리오 표준의 기능 모두의 판. 한 번이라도 읽었으면 다시 읽다 실패해도 그 판을 세운다. ask는 새로 시작할지 여쭙고 있는 기능이다 */
+  function stdPart(state) {
+    const x = core.extra.std, acct = state.accountKey, snap = core.extraOf('std', state);
+    if (!core.std || (x.account === acct && x.got === 'none')) return null;
+    return { snap, ask: core.stdAsk?.account === acct ? core.stdAsk.id : null, state: snap ? 'ready' : x.account === acct && x.got === 'failed' ? 'failed' : 'loading' };
+  }
   /* 새 장부가 부가세 신고를 맡은 기간에는 매출 관리의 부가세 줄을 함께 세우지 않는다 */
   const withoutVat = m => (m && m.vat ? { ...m, vat: null } : m);
   function todaySources(state, { cockpit, officeCockpit, fixes, due }) {
@@ -198,6 +195,7 @@ export function installRoomScene(core) {
       collect: { snap: seat?.snap || null, state: typeof readApi.office?.featureSnapshot !== 'function' ? 'none' : !off ? (core.readLost('office') ? 'none' : 'loading') : !core.deskWants(off).some(seatOf) ? 'none' : seat ? 'ready' : core.desk.loading || core.desk.from !== off ? 'loading' : 'failed' },
       bots: { snap: core.extraOf('bots', state) },
       calls: { snap: core.extraOf('calls', state) },
+      std: stdPart(state),
       // 요금제 돈 줄과 맡기기 줄은 같은 자리(ops)의 줄이다. 새 원천을 만들지 않는다(3단계 설계 10장)
       plan: [...core.planCtl.todayRows(), ...core.handCtl.todayRows(), ...taxRows],
       setup: { canon: core.extraOf('canon', state), opsNoFolder: !!core.opsData && !String(core.opsData.source || '').trim(), firstrunDue: due, firstrunOpen: core.todo.open, planHeld: core.frMemo(acct)?.plan === 'none',
@@ -211,8 +209,8 @@ export function installRoomScene(core) {
       const scenes = core.readScenes(state);
       const programs = core.programsFor(state, scenes);
       const member = core.memberShown(state);
-      // 방문자와 사이트는 사이트 생존 점검 다리가 있으면 방문자 분석을 볼 수 없는 회원에게도 열린다(설계 0절 P1-11)
-      const visitsOpen = programs.some(p => p.key === 'visits') || !!core.siteProbeApi;
+      // 방문자와 사이트는 솔리오 표준의 다리가 있으면 방문자 분석을 볼 수 없는 회원에게도 열린다(설계 0절 P1-11)
+      const visitsOpen = programs.some(p => p.key === 'visits') || !!core.std;
       // 커스텀 목록은 계정마다다. 계정이 바뀌었으면 여기서 앞 계정의 축과 목록을 먼저 버린다(prog가 커스텀이었으면 점검실 원클릭으로)
       const customList = core.customMenuSync(member && state.accountKey ? state.accountKey : null);
       // 회원에게 열리지 않는 방은 구독 방이 아니라 오늘로 떨어진다. 메뉴에서 뺀 디자인 방은 사업계획서 정본이다(설계 4-2절)
@@ -288,7 +286,9 @@ export function installRoomScene(core) {
       // 현황의 칸 줄: 이름과 상태 낱말은 사무실 원클릭의 같은 줄에서 가져온다(새로 묻지 않는다). 열린 칸이 하나뿐이면 고를 것이 없어 줄을 세우지 않는다
       const status = statusCell && openCells.length > 1 ? { on: statusCell, cells: openCells.map(k => {
         const row = officeCockpit?.rows?.find(r => r.key === { health: 'sns', visits: 'site', rsi: 'rsi' }[k]);
-        return { key: k, label: SUBNAV_LABEL[k], word: row?.word || '', tone: row?.tone || 'idle' };
+        // 방문자와 사이트: 방문자 숫자와 내 사이트(솔리오 표준)가 함께 서는 칸이다
+        const cell = k === 'visits' ? stdWorse(row, stdMark(core.extraOf('std', state), 'site-watch', now())) : row;
+        return { key: k, label: SUBNAV_LABEL[k], word: cell?.word || '', tone: cell?.tone || 'idle' };
       }) } : null;
       // 커스텀 목록: 이미 지은 두 콕핏 · 원클릭 허브 · 사무실 방 줄 · 사업계획서 판만 읽는다(새로 묻지 않는다)
       const productItems = member && state.accountKey && core.memberSettled() ? core.productRooms.items(state) : [];
@@ -310,9 +310,9 @@ export function installRoomScene(core) {
       const shopOpen = !!place && at === SHOP && !todoOn && !core.aside;
       const shop = shopOpen ? core.shopScene(state) : null;
       core.customSubnavOn = false;
-      // 구독과 정산 · 협업 흐름 맨 위의 AI 도구 연결 상태 줄과 방문자와 사이트의 생존 점검 패널이 쓰는 계정 열쇠(화면이 그 계정의 다리를 직접 부른다)
+      // 구독과 정산 · 협업 흐름 맨 위의 AI 도구 연결 상태 줄과 솔리오 표준의 기능 판(방문자와 사이트의 「내 사이트」)이 쓰는 계정 열쇠(화면이 그 계정의 다리를 직접 부른다)
       const runtimeBar = member && state.accountKey && core.inspectApi ? { account: state.accountKey } : null;
-      const siteProbe = member && state.accountKey && core.siteProbeApi ? { account: state.accountKey, visitsOn: hasProg('visits') } : null;
+      const std = member && state.accountKey && core.std ? { account: state.accountKey } : null;
       // 오늘 한 목록(한 목록 설계 3절). 다른 자리에 있어도 짓는다. 머리 탭과 펼침이 할 일 수를 말한다
       const fixes = cockpit ? todayFixesOf(state, cockpit, officeCockpit) : null;
       if (fixes) core.todayFixShown = { account: state.accountKey, fixes };
@@ -333,7 +333,7 @@ export function installRoomScene(core) {
       if (more && more.open) more.office = core.officeSceneOf(state); else core.officeLeave();
       // 찾기(Ctrl K)의 봇 구역. 기능 이름은 개발판에서만, 「출시판으로 보기」를 켜면 가린다
       if (more) more.bots = { caps: core.officeUiFor(state.accountKey).release ? null : core.officeDevOf() };
-      return { space: core.space, account: member && state.accountKey ? state.accountKey : null, solio: core.solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, shop, ledger: at === LEDGER && !todoOn && !core.aside ? core.taxCtl.bookScene() : null, ledgerOn: !!(member && state.accountKey) && core.taxCtl.usable(), work: at === WORK && !todoOn && !core.aside ? { target: core.workTarget, data: core.opsData } : null, workOn: opsUsable(), status, productItems, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, siteProbe, subsOn, motifable: core.motifable(state), pickOn: core.pickable(state), communityOn: core.communityOn(state), calmOn: core.calmOn(), bizplan, inbox: inboxScene, today, deck, place: place && { place: place.place, room: place.room }, places, more, exportOn: core.exportable(state), shortformOn: core.shortformable(state),
+      return { space: core.space, account: member && state.accountKey ? state.accountKey : null, solio: core.solioScene(state), prog: at, programs, ...scenes, todo: t, seg, checkupSubnav, officeSubnav, designSubnav, customSubnav, subnav, shop, ledger: at === LEDGER && !todoOn && !core.aside ? core.taxCtl.bookScene() : null, ledgerOn: !!(member && state.accountKey) && core.taxCtl.usable(), work: at === WORK && !todoOn && !core.aside ? { target: core.workTarget, data: core.opsData } : null, workOn: opsUsable(), status, productItems, custom, design, oneclick, cockpit, officeCockpit, runtimeBar, std, subsOn, motifable: core.motifable(state), pickOn: core.pickable(state), communityOn: core.communityOn(state), calmOn: core.calmOn(), bizplan, inbox: inboxScene, today, deck, place: place && { place: place.place, room: place.room }, places, more, exportOn: core.exportable(state), shortformOn: core.shortformable(state),
         // 매출 관리와 견적 비서: 방이 아니라 그 자리에서 여는 창 둘(내 가게, 오늘의 줄, 찾기)
         revenueOn: core.revenueOn(state), estimateOn: core.estimateOn() };
     }
@@ -407,6 +407,7 @@ export function installRoomScene(core) {
       phase: state.phase,
       authStatus: state.authStatus,
       billingOwner: state.authStatus === 'signed-in' ? state.accountKey : null,
+      member: core.memberShown(state) && state.accountKey ? state.accountKey : null, // 어느 공간에 계시든 지금 회원. 로그인을 새로 고치는 잠깐에도 그대로다
       featureTours: core.featureTours(state),
       active: state.active || holding,
       blockShortcuts: state.blockShortcuts || holding,

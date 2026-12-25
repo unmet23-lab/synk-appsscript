@@ -214,6 +214,7 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
       return sec;
     }
     if (d.warning) { const w = el('p', 'ar-warn ar-safety', REPLY_WARN); w.setAttribute('role', 'note'); sec.append(w); }
+    if (d.note) { const n = el('p', 'ar-warn ar-soft', d.note); n.setAttribute('role', 'note'); sec.append(n); }
     const id = 'ar-reply-text', lab = el('label', 'ar-lab', d.status === 'sent' ? '보낸 답장' : d.editable ? '답장 초안 (바로 고칠 수 있습니다)' : '답장 초안'); lab.htmlFor = id;
     const t = el('textarea', 'oss-ta ar-reply'); t.id = id; t.dataset.fxF = 'ar-reply:' + d.id; t.value = d.text; t.rows = 5; t.maxLength = REPLY_LIMIT.reply * 2; t.spellcheck = false;
     // 저장하는 동안 덧쓴 글은 사라지므로 잠근다
