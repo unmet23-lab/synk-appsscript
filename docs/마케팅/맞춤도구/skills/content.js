@@ -248,7 +248,7 @@
       title: '내 GPTs·젬,<br><span class="hl">언제까지 뭘 하지?</span>',
       lead: '질문 몇 개에 답하면 내 날짜와 할 일이 나와요. 내 경우에 해당하는 것만 골라 드려요.',
       meta: ['약 1분', '질문 3~5개', 'ChatGPT·제미나이', '로그인 없음'],
-      privacy: '고른 답만 이 기기에 저장돼요. GPT나 젬의 내용은 이 화면에 넣지 않아요.',
+      privacy: '고른 답은 이 기기에만 저장돼요. GPT나 젬의 내용은 이 화면에 넣지 않아요.',
       start: '내 날짜 확인하기',
     },
     steps, SOURCES, TIPS, COMPONENTS,

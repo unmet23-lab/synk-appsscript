@@ -11,6 +11,7 @@
  *   흐름(한국어 1440 · 390): 칸을 누르면 그 앱이 골라지며 폼으로 가는지, 빈 폼 오류, 보내기(구글 폼 주소는 가로채 실제로 보내지 않는다)
  *   뒤 완료 글과 보낸 네 줄, 완료 뒤 1화 링크가 하나만 보이는지.
  *   움직임 줄이기면 간판이 켜진 채인지, ?notice=topik4 안내 띠가 보이는지.
+ *   몽골어 인스타그램 방문은 이름 카드 칸의 자리, 언어 전환, 뒤로 가기와 탭당 한 번 전송을 본다. synk.im 주소도 가로채 빌드와 가짜 방문 자산만 쓴다.
  *   앱을 고르고 온 사람(?app=world|mongle, synk.im/level/의 메일 단추): 묻지 않고 그 앱이 골라진 폼부터 서는지, 이메일 칸이 첫 화면 안에 있는지, 초점이 폼에 있는지.
  * 솔리오 안내(12-07, 기본으로 켜짐 — 두 칸 판은 ?guide=0으로 따로 잰다)
  *   첫 화면(묻는 동안은 솔리오 칸 하나, 12-07 유호님 「아예 마스코트만 꽉 채워서」): 앱 칸 둘이 숨었는지, 솔리오 칸이 넓은 화면은 폭을,
@@ -26,6 +27,7 @@
  *   다른 앱을 추천받으면 폼도 따라가는지, 키보드로만 대답해도 추천 뒤 초점이 「이 앱 소식 받기」에 오는지, 언어를 바꾸면 낭독 글이 바뀌는지. */
 const fs = require('node:fs');
 const path = require('node:path');
+const { isDeepStrictEqual } = require('node:util');
 const REPO = path.resolve(__dirname, '../../..');
 const { chromium } = require(path.join(REPO, 'node_modules/playwright'));
 const { 화면시험, 닫기 } = require(path.join(REPO, 'tools/lib/화면시험.cjs'));
@@ -43,9 +45,29 @@ const TYPE = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'te
 const PUBLISH_GIT = process.env.SYNK_PUBLISH_GIT || path.join(require('node:os').homedir(), 'Documents/synk-vendor/synk-policy-publish.git');
 const fromPublish = rel => { const r = require('node:child_process').spawnSync('git', ['--git-dir', PUBLISH_GIT, 'show', `origin/main:${rel}`], { encoding: 'buffer', maxBuffer: 1 << 26 }); return r.status === 0 ? r.stdout : null; };
 
-async function serve(page, posts, missing) {
-  await page.route('http://reserve.test/**', r => {
-    let u = decodeURIComponent(new URL(r.request().url()).pathname);
+const CARD_URL = 'https://synk.im/korean/name/';
+const mockVisit = `
+  export const FORM = { action: 'https://synk.im/qa-name-card', record: 'entry.test' };
+  export const pageOf = href => new URL(href).pathname;
+  export const counting = () => true;
+`;
+
+async function serve(page, posts, missing, ig) {
+  await page.route(ig ? '**/*' : 'http://reserve.test/**', r => {
+    const req = r.request(), url = new URL(req.url());
+    let u = decodeURIComponent(url.pathname);
+    if (ig) {
+      if (url.origin !== 'https://synk.im') return r.abort();
+      if (u === '/assets/v10/visit-count.js') {
+        ig.loads++;
+        return r.fulfill({ status: ig.fail ? 500 : 200, contentType: 'text/javascript', body: ig.fail ? '' : mockVisit });
+      }
+      if (u === '/qa-name-card') {
+        ig.posts.push({ method: req.method(), body: req.postData() });
+        return r.fulfill({ status: 204 });
+      }
+      if (u === '/korean/name/') return r.fulfill({ contentType: 'text/html', body: '<title>Card</title>' });
+    }
     if (u.endsWith('/')) u += 'index.html';
     const f = path.join(DIST, u);
     if (!u.startsWith('/reserve/') && !u.startsWith('/lab/')) {
@@ -157,10 +179,79 @@ const measure = () => {
   out.vh = innerHeight;
   out.notice = !document.querySelector('#notice').hidden;
   // 몽골어 화면 맨 위의 이름 카드 띠(44px과 위 틈 12px). 솔리오 칸은 그만큼 낮게 첫 화면을 채운다
+  const visible = el => !!el && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
   const card = document.querySelector('#rs-name-card');
-  out.card = card && !card.hidden ? Math.round(card.getBoundingClientRect().bottom + scrollY) : 0;
+  out.card = visible(card) && box(card).h > 0 ? Math.round(box(card).b + scrollY) : 0;
+  const panel = document.querySelector('#rs-name-card-panel');
+  if (panel) {
+    const p = box(panel), img = panel.querySelector('.rs-nc-img');
+    const first = [...tri.querySelectorAll(':scope > .pn')].find(el => el.getClientRects().length);
+    const inside = b => b && b.x >= p.x && b.r <= p.r && b.y >= p.y && b.b <= p.b;
+    const clickable = el => {
+      if (!visible(el) || el.disabled) return false;
+      const b = box(el);
+      return b.w > 0 && b.h > 0 && b.y >= p.b && b.b <= innerHeight && b.x >= 0 && b.r <= out.vw &&
+        el.contains(document.elementFromPoint(b.x + b.w / 2, b.y + b.h / 2));
+    };
+    const text = selector => {
+      const el = panel.querySelector(selector), t = el && ink(el);
+      return visible(el) && inside(t) ? el.textContent.trim() : '';
+    };
+    const logo = nav.querySelector('.rs-logo'), mark = logo?.querySelector('img');
+    const buttons = [...nav.querySelectorAll('.rs-langs button')], ib = img && box(img);
+    // 그림에서 두 이름이 있는 높이(168~515)가 칸에 다 들어오는지
+    const k = img && Math.max(img.clientWidth / 1080, img.clientHeight / 684), off = img && (684 * k - img.clientHeight) / 2;
+    const namesIn = !!img && 168 * k >= off && 515 * k - off <= img.clientHeight;
+    out.nameCardPanel = {
+      shown: visible(panel) && p.w > 0 && p.h > 0, box: p, bottom: p.b + scrollY,
+      radius: getComputedStyle(panel).borderRadius, gapToTri: first ? box(first).y - p.b : null,
+      imgOk: visible(img) && img.complete && img.naturalWidth === 1080 && img.naturalHeight === 684 && ib.w > 0 && ib.h > 0 && inside(ib) && namesIn,
+      imgWidth: ib?.w || 0, name: text('.rs-nc-k > span:first-child'), title: text('.rs-nc-t'), arrow: text('.rs-nc-k .arr'),
+      navBelow: nb.y >= p.b && clickable(logo) && visible(mark) && mark.naturalWidth > 0,
+      langBtnsClickable: buttons.length === 3 && buttons.every(clickable),
+    };
+  }
   return out;
 };
+
+async function checkNameCard(page, ig, errors, missing) {
+  const startUrl = page.url();
+  const checkState = async (at, lang) => {
+    const panel = await page.locator('#rs-name-card-panel').isVisible();
+    const ribbon = await page.locator('#rs-name-card').isVisible();
+    const selected = await page.locator(`.rs-langs button[data-lang="${lang}"]`).getAttribute('aria-pressed');
+    if (selected !== 'true' || panel !== (lang === 'mn') || ribbon) errors.push(`${at} 언어 ${lang} 선택 ${selected}, 칸 ${panel}, 띠 ${ribbon}`);
+  };
+  const open = async tab => {
+    await tab.locator('#rs-name-card-panel').click({ timeout: 30000 });
+    await tab.waitForURL(CARD_URL, { timeout: 30000 });
+    await tab.waitForLoadState('networkidle', { timeout: 30000 });
+  };
+  await page.click('.rs-langs button[data-lang="ko"]', { timeout: 30000 });
+  await checkState('한국어로 전환', 'ko');
+  await page.click('.rs-langs button[data-lang="mn"]', { timeout: 30000 });
+  await checkState('몽골어로 복귀', 'mn');
+  if (!ig.loads || ig.posts.length) errors.push('누르기 전 방문 자산이 없거나 이미 전송함');
+  await open(page);
+  if (ig.posts.length !== 1) errors.push(`첫 누름 전송 ${ig.posts.length}회`);
+  await page.goBack({ waitUntil: 'load' });
+  await settle(page);
+  await checkState('뒤로 가기', 'mn');
+  await open(page);
+  const first = ig.posts[0], body = new URLSearchParams(first?.body);
+  const expected = { 판: 'action-v1', 쪽: '/reserve/', 행동: 'reserve_name_card_open' };
+  if (ig.posts.length !== 1 || first.method !== 'POST' || body.size !== 1 || !isDeepStrictEqual(JSON.parse(body.get('entry.test')), expected))
+    errors.push(`같은 탭에서 두 번 누른 뒤 이름 카드 전송 오류(${ig.posts.length}회)`);
+
+  // 첫 탭의 전송 표시가 없는 새 탭에서 방문 자산만 실패시킨다.
+  const offline = await page.context().newPage();
+  const failed = { fail: true, loads: 0, posts: [] };
+  offline.on('pageerror', e => errors.push('방문 자산 실패 때 ' + e.message));
+  await serve(offline, [], missing, failed);
+  await offline.goto(startUrl, { waitUntil: 'load' });
+  await open(offline);
+  if (!failed.loads || failed.posts.length) errors.push('방문 자산 500 응답을 거치지 않았거나 전송함');
+}
 
 async function run(browser, lang, [w, h], opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: opts.reduce ? 'reduce' : 'no-preference', locale: 'ko-KR', ...(opts.app && w < 900 ? { isMobile: true, hasTouch: true } : {}) });
@@ -169,13 +260,19 @@ async function run(browser, lang, [w, h], opts = {}) {
   const errors = [], posts = [], missing = [];
   page.on('pageerror', e => errors.push(String(e).slice(0, 300)));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('콘솔 ' + m.text().slice(0, 200)); });
-  await serve(page, posts, missing);
-  const q = new URLSearchParams({ lang, ...(opts.notice ? { notice: 'topik4' } : {}), ...(opts.guide === false ? { guide: '0' } : {}), ...(opts.app ? { app: opts.app } : {}), from: opts.app ? 'level-plan' : 'qa-two' });
-  await page.goto(`http://reserve.test/reserve/?${q}`, { waitUntil: 'load' });
+  const ig = opts.igPanel ? { loads: 0, posts: [] } : null;
+  await serve(page, posts, missing, ig);
+  const q = new URLSearchParams({ from: opts.from || (opts.app ? 'level-plan' : 'qa-two'), lang, ...(opts.notice ? { notice: 'topik4' } : {}), ...(opts.guide === false ? { guide: '0' } : {}), ...(opts.app ? { app: opts.app } : {}) });
+  if (opts.bare) q.delete('from');
+  const origin = ig ? 'https://synk.im' : 'http://reserve.test';
+  // 대답 줄이 솔리오의 말이 끝나기를 기다리지 않고 처음부터 보이는지(12-25): 처음 생긴 때 보이는 수를 적어 둔다.
+  await page.addInitScript(() => { const t = setInterval(() => { const o = [...document.querySelectorAll('.s-opt')]; if (!o.length) return; clearInterval(t); globalThis.__early = { n: o.length, shown: o.filter(b => getComputedStyle(b).visibility === 'visible' && b.offsetHeight > 0).length }; }, 30); });
+  await page.goto(`${origin}/reserve/?${q}`, { waitUntil: 'load' });
   await page.waitForTimeout(opts.wait ?? (opts.guide === false ? 2600 : 4000));
-  const tag = `${lang}-${w}x${h}${opts.guide === false ? '-두칸' : ''}${opts.reduce ? '-still' : ''}${opts.notice ? '-notice' : ''}${opts.app ? `-고르고옴-${opts.app}` : ''}`;
+  const tag = `${lang}-${w}x${h}${opts.guide === false ? '-두칸' : ''}${opts.reduce ? '-still' : ''}${opts.notice ? '-notice' : ''}${opts.app ? `-고르고옴-${opts.app}` : ''}${ig ? '-ig-synkmn' : opts.bare ? '-직접' : ''}`;
   await page.screenshot({ path: path.join(OUT, `${tag}-첫화면.png`) });
   const m = await page.evaluate(measure);
+  const early = await page.evaluate(() => globalThis.__early || null);
   const state = await page.evaluate(() => ({ gaOpacity: getComputedStyle(document.querySelector('.mg-ga')).opacity, notice: !document.querySelector('#notice').hidden }));
   const direct = opts.app ? await page.evaluate(() => { const r = document.querySelector('#f-email').getBoundingClientRect(); return { radio: document.querySelector('input[name="app"]:checked')?.value || '', top: Math.round(r.top), bottom: Math.round(r.bottom), focus: document.activeElement?.id || document.activeElement?.tagName || '', fine: matchMedia('(hover: hover) and (pointer: fine)').matches }; }) : null;
   let guide = null;
@@ -261,8 +358,12 @@ async function run(browser, lang, [w, h], opts = {}) {
     await page.screenshot({ path: path.join(OUT, `${tag}-완료.png`) });
   }
   if (opts.full) await page.screenshot({ path: path.join(OUT, `${tag}-전체.png`), fullPage: true });
+  if (ig && w === 390 && h === 664) {
+    try { await checkNameCard(page, ig, errors, missing); }
+    catch (e) { errors.push('이름 카드 이동 ' + e.message.slice(0, 300)); }
+  }
   await ctx.close();
-  return { tag, errors, missing: [...new Set(missing)], m, state, flow, guide, again, direct: direct && { ...direct, app: opts.app } };
+  return { tag, lang, igPanel: !!ig, bare: !!opts.bare, errors, missing: [...new Set(missing)], m, early, state, flow, guide, again, direct: direct && { ...direct, app: opts.app } };
 }
 
 화면시험({ 분: 30 }, async () => {
@@ -282,6 +383,10 @@ async function run(browser, lang, [w, h], opts = {}) {
       for (const [lang, size, app] of [['mn', [390, 844], 'world'], ['ko', [390, 844], 'mongle'], ['en', [360, 740], 'world'], ['mn', [1440, 900], 'world']]) rows.push(await run(browser, lang, size, { app, wait: 1800 }));
     }
     if (ONLY !== 'two') {
+      for (const size of [[390, 664], [390, 844], [1440, 900]]) {
+        rows.push(await run(browser, 'mn', size, { from: 'ig-synkmn', igPanel: true }));
+        rows.push(await run(browser, 'mn', size, { bare: true }));
+      }
       for (const lang of LANGS) for (const [i, size] of SIZES.entries()) {
         const answers = (i + LANGS.indexOf(lang)) % 2 ? ['t4', 'soon'] : ['t0', 'kr'];
         const flow = lang === 'ko' && FLOW_W.includes(size[0]);
@@ -320,6 +425,22 @@ async function run(browser, lang, [w, h], opts = {}) {
     const no = [];
     if (r.errors.length) no.push('오류 ' + r.errors.join(' | '));
     if (r.missing.length) no.push('없는 파일 ' + r.missing.join(', '));
+    if (r.early && r.early.shown !== r.early.n) no.push(`솔리오가 말하는 동안 대답 줄이 감춰짐(${r.early.shown}/${r.early.n})`);
+    const nc = r.m.nameCardPanel;
+    if (r.igPanel) {
+      if (!nc?.shown || r.m.card !== 0) no.push('인스타그램 방문에서 이름 카드 칸만 보여야 함');
+      if (nc?.shown) {
+        if (nc.box.y < 0 || nc.bottom > 360 || nc.box.x < 0 || nc.box.r > r.m.vw) no.push(`이름 카드 칸 위치 ${JSON.stringify(nc.box)}`);
+        if (nc.name !== 'Хангыль нэрийн карт' || nc.title !== 'Өөрийн нэрийг солонгос үсгээр' || nc.arrow !== '→') no.push('이름 카드 글이나 화살표가 다르거나 잘림');
+        if (!nc.imgOk) no.push(`이름 카드 그림이 안 열리거나 잘림(폭 ${nc.imgWidth}px)`);
+        if (nc.radius !== '26px') no.push(`이름 카드 둥글기 ${nc.radius}`);
+        if (Math.abs(nc.gapToTri - (r.m.vw > 900 ? 12 : 10)) > 1) no.push(`이름 카드 아래 간격 ${nc.gapToTri}px`);
+        if (!nc.navBelow || !nc.langBtnsClickable) no.push('이름 카드 아래 로고나 언어 단추 셋이 가려지거나 눌리지 않음');
+      }
+    } else {
+      if (nc?.shown !== false) no.push('기본 화면에서 숨겨 둔 이름 카드 칸이 없거나 보임');
+      if ((r.m.card > 0) !== (r.lang === 'mn')) no.push(`${r.lang} 화면 이름 카드 띠 높이 ${r.m.card}px`);
+    }
     if (r.direct) {
       const d = r.direct;
       if (r.m.sw > r.m.vw + 1) no.push(`가로 넘침 ${r.m.sw}>${r.m.vw}`);
@@ -366,9 +487,9 @@ async function run(browser, lang, [w, h], opts = {}) {
       if (!fg.ask) no.push('첫 화면 g-ask 표시 없음');
       if (fs0) {
         if (r.m.vw > 900 && fs0.p.w < r.m.vw - 40) no.push(`첫 화면: 솔리오 칸이 폭을 다 쓰지 않음(${Math.round(fs0.p.w)}px)`);
-        if (r.m.vw <= 900 && !r.m.notice && fs0.p.h < r.m.vh - r.m.card - 40) no.push(`첫 화면: 솔리오 칸이 높이를 채우지 않음(${Math.round(fs0.p.h)}/${r.m.vh}px)`);
+        if (!r.igPanel && r.m.vw <= 900 && !r.m.notice && fs0.p.h < r.m.vh - r.m.card - 40) no.push(`첫 화면: 솔리오 칸이 높이를 채우지 않음(${Math.round(fs0.p.h)}/${r.m.vh}px)`);
         if (fs0.orb < (r.m.vw > 900 ? 220 : 120)) no.push(`첫 화면: 솔리오가 작음(${fs0.orb}px)`);
-        if (fs0.reach > r.m.vh) no.push(`첫 화면: 대답 줄이나 「질문 없이 볼게」가 화면 밖(${fs0.reach}/${r.m.vh}px)`);
+        if (!r.igPanel && !(r.bare && r.m.vh < 700) && fs0.reach > r.m.vh) no.push(`첫 화면: 대답 줄이나 「질문 없이 볼게」가 화면 밖(${fs0.reach}/${r.m.vh}px)`);
       }
       if (r.m.vw > 900 && fg.langColor !== 'rgb(255, 255, 255)') no.push(`첫 화면: 언어 단추 색 ${fg.langColor}`);
     } else if (!r.direct && (r.m.guide.on || r.m.solio)) no.push('?guide=0인데 솔리오 칸이 보임');

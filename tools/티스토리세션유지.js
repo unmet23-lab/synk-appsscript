@@ -20,10 +20,13 @@
  *   네이버 클립 · 자체 잠금으로 양보한 회차는 status를 덮지 않고 lastSkippedAt · lastSkipReason만 적는다.
  * - 공개 저장소다. Aside 계정(u0:<프로필 id>)은 --계정 · SYNK_TISTORY_ASIDE_ACCOUNT · ~/SYNK_보안/tistory_keepalive.json ·
  *   ~/SYNK_보안/naver_clip_accounts.json · `aside host profiles`(u0만) 차례로 런타임에 찾고, 상태 · 로그에는 u0:****로 가린다.
- * - 시간 한도: aside host profiles 15초 + Aside 기동 25초 + 스크립트 120초 = 160초 < 바깥 숨김실행.py 240초(티스토리세션예약설치.ps1).
+ * - 데몬이 답해도 프로필 연결은 자주 끊긴다. 붙을 때까지 기다린 뒤 돌리고, 누르기 전에 끊긴 회차는 세 번까지 다시 한다(12-25).
+ *   실패하면 Aside가 낸 오류 글을 state.json의 recent에 남긴다.
+ * - 시간 한도: 준비와 다시 하기 10분(RUN_BUDGET_MS) + 마지막 스크립트 180초 < 바깥 숨김실행.py 900초(티스토리세션예약설치.ps1).
  */
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('./lib/공용임시.js');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { OS잠금 } = require('./lib/OS잠금.js');
@@ -44,8 +47,12 @@ const PROFILES_TIMEOUT_MS = 15_000;
 const PROFILE_RETRY_COUNT = 4; // aside host profiles가 처음 null이면 더 물을 횟수(확장 연결 지연)
 const PROFILE_RETRY_DELAY_MS = 2_500;
 const PROFILE_RETRY_BUDGET_MS = 25_000; // 재시도 전체 한도(조회마다 15초 시간 초과가 나도 85초씩 붙잡지 않게)
-const ENSURE_WAIT_MS = 25_000;
-const SCRIPT_TIMEOUT_MS = 120_000;
+const ENSURE_WAIT_MS = 240_000; // PC를 막 켰을 때는 데몬이 뜨는 데 211초까지 걸렸다(12-23)
+const PROFILE_WAIT_MS = 240_000;
+const RUN_BUDGET_MS = 600_000;
+const RUN_TRIES = 3;
+const RECENT_KEEP = 12;
+const SCRIPT_TIMEOUT_MS = 180_000; // Aside는 한 단계를 스스로 120초에 끊고 정리에 30초까지 쓴다. 먼저 끄면 까닭이 적힌 오류 글을 잃는다
 const CLOSE_GRACE_MS = 3000;
 const OK = new Set(['already', 'relogged']);
 const SKIP = new Set(['busy', 'busy_clip']);
@@ -65,6 +72,20 @@ function defaultStateDir(env = process.env) {
 
 function readJson(p) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8').replace(/^\uFEFF/, '')); } catch { return null; }
+}
+
+/** 결과 줄이 없는 회차의 까닭. Aside가 낸 오류 글로 가른다. */
+function failStep(run) {
+  const text = `${(run && run.stderr) || ''}\n${(run && run.stdout) || ''}`;
+  if (/not connected to the daemon/i.test(text)) return 'profile_offline';
+  if (/could not connect to aside/i.test(text)) return 'daemon_offline';
+  return (run && run.timedOut) || /timed out|timeout/i.test(text) ? 'timeout' : 'no_result';
+}
+
+/** 기록에 남길 오류 글 한 줄. 이메일과 계정 · 프로필 id는 가린다. */
+function failText(text) {
+  return String(text || '').replace(/[^\s"(]+@[^\s")]+/g, '(메일)').replace(/u(\d+):[A-Za-z0-9_-]+/g, 'u$1:****')
+    .replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '(id)').replace(/\s+/g, ' ').trim().slice(0, 200);
 }
 
 function stateCorrupt(msg, cause) {
@@ -251,7 +272,7 @@ function defaultPidAlive(pid) {
  * 잠금 JSON에 pid가 있고 maxPidAliveMs(120분) 안이면 PID 생존으로 판단한다 — 살아 있으면 20분이 지나도 양보하고, 죽었으면(ESRCH) 20분 안이라도 낡은 잠금이다.
  * pid가 없거나 JSON이 깨졌으면 예전처럼 수정 시각이 staleMs(20분) 안인지로 본다.
  */
-function isNaverClipLockAlive(lockPath = path.join(os.tmpdir(), 'synk-naver-clip.lock'), staleMs = CLIP_STALE_MS, nowMs = Date.now(), { pidAliveImpl = defaultPidAlive, maxPidAliveMs = CLIP_PID_MAX_MS } = {}) {
+function isNaverClipLockAlive(lockPath = path.join(공용임시(), 'synk-naver-clip.lock'), staleMs = CLIP_STALE_MS, nowMs = Date.now(), { pidAliveImpl = defaultPidAlive, maxPidAliveMs = CLIP_PID_MAX_MS } = {}) {
   let st;
   try { st = fs.statSync(lockPath); } catch { return false; }
   const age = nowMs - st.mtimeMs;
@@ -589,9 +610,12 @@ async function defaultNotify(text, { silent = true } = {}) {
   return 텔레그램.보내기(텔레그램.기본대상, text, { silent });
 }
 
-function alertText(status, n, blogHost) {
+function alertText(status, n, blogHost, step) {
   if (status === 'need_password') {
     return `[SYNK 티스토리] ${blogHost}\n티스토리 카카오 비밀번호 다시 로그인 필요\n간편로그인 화면에 비밀번호나 인증 칸이 떠서 아무것도 누르지 않고 멈췄어요. Aside 기본 프로필에서 한 번 직접 로그인해 주세요.`;
+  }
+  if (step === 'profile_offline') {
+    return `[SYNK 티스토리] ${blogHost}\n세션 유지가 ${n}번 연속 실패했어요. Aside는 켜져 있는데 기본 프로필의 연결이 돌아오지 않아요. Aside를 한 번 껐다 켜면 풀려요.`;
   }
   return `[SYNK 티스토리] ${blogHost}\n세션 유지가 ${n}번 연속 실패했어요(${status}). Aside가 켜져 있는지 확인해 주세요.`;
 }
@@ -640,12 +664,13 @@ function withStateFile(stateDir, fn, log) {
 }
 
 async function runTistoryKeepalive(options = {}) {
+  const started = Date.now();
   const env = options.env || process.env;
   const nowDate = () => (options.nowImpl ? new Date(options.nowImpl()) : new Date());
   const stateDir = path.resolve(options.stateDir || defaultStateDir(env));
   const notifyImpl = options.notifyImpl || defaultNotify;
   const log = options.log || ((m) => console.error(String(m).replace(/u(\d+):[A-Za-z0-9_-]+/g, 'u$1:****')));
-  const clipLock = options.clipLockPath || path.join(os.tmpdir(), 'synk-naver-clip.lock');
+  const clipLock = options.clipLockPath || path.join(공용임시(), 'synk-naver-clip.lock');
   const clipAlive = () => isNaverClipLockAlive(clipLock, CLIP_STALE_MS, nowDate().getTime(), { pidAliveImpl: options.pidAliveImpl });
 
   // ① 정적 설정(호스트 검사 포함)
@@ -699,6 +724,8 @@ async function runTistoryKeepalive(options = {}) {
         h.status = status;
         h.step = stepOut;
         h.lastRunAt = nowIso;
+        h.recent = [...(Array.isArray(h.recent) ? h.recent : []),
+          { at: nowIso, status, step: stepOut, ...(extra.detail ? { detail: failText(extra.detail) } : {}) }].slice(-RECENT_KEEP);
         // 계정 찾기 실패만 따로 센다 — timeout 뒤 no_account 한 번을 「계정 찾기 연속 2회」로 부풀리지 않게(GA4).
         if (status === 'error' && ACCOUNT_STEPS.has(stepOut)) {
           h.consecutiveAccountFailures = prevAccountFailures + 1;
@@ -730,7 +757,7 @@ async function runTistoryKeepalive(options = {}) {
       let res;
       let ok = false;
       try {
-        res = await notifyImpl(alertText(status, failures, who.blogHost), { silent: true });
+        res = await notifyImpl(alertText(status, failures, who.blogHost, stepOut), { silent: true });
         // 정확히 { ok: true }일 때만 성공 — undefined · {} · { ok: false }는 실패(GB16 · CA5).
         ok = Boolean(res && res.ok === true);
         if (!ok) log(`알림 실패: ${(res && (res.error || res.description)) || (res && res.ok === false ? 'ok: false' : 'ok: true 없음')}`);
@@ -778,21 +805,38 @@ async function runTistoryKeepalive(options = {}) {
     }
     if (!account) return await record('error', { step: 'no_account' });
 
-    // Aside 기동 · 프로필 재시도 대기 동안 네이버 클립이 잠금을 잡았을 수 있다 — 실행 직전에 한 번 더 양보한다(GA2).
-    if (clipAlive()) return await record('busy_clip');
-
     const scriptText = buildKeepaliveAsideScript(who.blogHost);
     const runScript = (options.asideImpl && options.asideImpl.runAsideScript) || runAsideScriptSafe;
-    let run;
-    try {
-      run = await runScript({ accountId: account, scriptText, timeoutMs: SCRIPT_TIMEOUT_MS, env, platform: options.platform, asideBin: options.asideBin });
-    } catch (e) {
-      log(`Aside 실행 오류: ${e.message}`);
-      return await record('error', { step: 'aside_run' });
+    const ensure = options.noAutoStart ? async () => {} : aside.ensureAsideReady;
+    const left = () => Math.max(0, RUN_BUDGET_MS - (Date.now() - started));
+    let fail;
+    // 다시 하면 안전 확인도 처음부터 다시 거친다. 비밀번호 칸이나 확인 창을 본 회차는 결과가 있으므로 다시 하지 않는다.
+    for (let n = 1; n <= RUN_TRIES && (n === 1 || left() > SCRIPT_TIMEOUT_MS); n += 1) {
+      try {
+        await aside.waitAsideProfile(account, { waitMs: Math.min(PROFILE_WAIT_MS, left()), ensure, log });
+      } catch (e) {
+        log(`Aside 프로필 연결: ${e.message}`);
+        fail = { status: 'error', step: e.code === 'ASIDE_PROFILE_OFFLINE' ? 'profile_offline' : 'daemon_offline', detail: e.message };
+        break;
+      }
+      // Aside 기동 · 프로필 연결을 기다리는 동안 네이버 클립이 잠금을 잡았을 수 있다 — 실행 직전에 한 번 더 양보한다(GA2).
+      if (clipAlive()) return await record('busy_clip');
+      let run;
+      try {
+        run = await runScript({ accountId: account, scriptText, timeoutMs: SCRIPT_TIMEOUT_MS, env, platform: options.platform, asideBin: options.asideBin });
+      } catch (e) {
+        log(`Aside 실행 오류: ${e.message}`);
+        return await record('error', { step: 'aside_run', detail: e.message });
+      }
+      const parsed = parseResult(run && run.stdout);
+      // 탭을 열거나 첫 화면을 받다가 끊긴 것(아직 아무것도 누르지 않음)만 결과가 있어도 다시 한다.
+      if (parsed && !(parsed.result === 'stopped_error' && (parsed.step === 'open' || parsed.step === 'navigate'))) {
+        return await record(parsed.result, { step: parsed.step });
+      }
+      fail = parsed ? { status: parsed.result, step: parsed.step } : { status: 'error', step: failStep(run), detail: run && run.stderr };
+      log(`${n}번째 시도가 끝나지 않았다: ${fail.step} ${failText(fail.detail)}`);
     }
-    const parsed = parseResult(run && run.stdout);
-    if (!parsed) return await record('error', { step: run && run.timedOut ? 'timeout' : 'no_result' });
-    return await record(parsed.result, { step: parsed.step });
+    return await record(fail.status, fail);
   } finally {
     lock.풀기();
   }
@@ -846,6 +890,8 @@ module.exports = {
   readState,
   maskAccount,
   ACCOUNT_RE,
+  RUN_BUDGET_MS,
+  SCRIPT_TIMEOUT_MS,
   defaultStateDir,
   DEFAULT_BLOG,
 };

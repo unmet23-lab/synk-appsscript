@@ -11,7 +11,7 @@ const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 짚은파일, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
 const { 눈띄우기, 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
 const { 눈고르기 } = await 불러오기('검수.mjs');
-const { 나가기전, 본판과같은가, 열린흠글 } = await 불러오기('lib/검수기록.mjs');
+const { 나가기전, 본판과같은가, 열린흠글, 차례로 } = await 불러오기('lib/검수기록.mjs');
 const { 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
 
 test('바뀐 것의 성질로 깊이를 가른다', () => {
@@ -75,6 +75,7 @@ test('바뀐 것의 성질과 쓴 모델로 볼 눈과 관점을 고른다', () 
   assert.equal(고름({ 갈래: '대외글', 화면: true }), 'opus 글', '대외 글은 적지 않으면 GPT가 쓴 것으로 본다');
   assert.equal(고름({ 갈래: '대외글', 쓴이: 'claude' }), 'gpt 글');
   assert.equal(고름({ 갈래: '되돌릴수없음', 누가: 'opus' }), 'opus 하루');
+  assert.equal(고름({ 갈래: '되돌릴수없음', 다시: true, 비었던관점: '하루' }), 'gpt 하루', '앞 회차에 비었던 관점부터 채운다');
 });
 
 test('결과 글이 깨져도 시험 파일이 있으면 지적으로 살린다', () => {
@@ -337,6 +338,65 @@ test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 �
   짓기(작업, { 'web/title.cjs': 'exports.title=1;\n' });
   assert.equal(await 치기('깨보기', 'up', '--배경', '제목을 더한다'), 0);
   assert.deepEqual(기록('up--2').이어온.map((f) => `${f.상태} ${f.지금}`), ['고침 초록'], '이어 온 시험이 부르는 폴더는 이번에 바꾸지 않았어도 꺼낸다');
+});
+
+test('두 눈 가운데 하나가 막히면 그 관점을 채운 뒤에야 닫는다', async (t) => {
+  const { 저장소, 작업, g, 말, 기록 } = 무대(t);
+  짓기(저장소, { 'app/price.cjs': 'exports.total=(n,p)=>n*p;\n', 'app/package.json': '{}', 'tools/a.js': '' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/price.cjs': 'exports.total=(n,p)=>p*n;\n' });
+  const { 실행 } = await 불러오기('검수.mjs'), 본글 = [];
+  let 막힌자리 = /-1$/; // 두 눈은 사본 1과 2에서 본다. 1이 「하루」다
+  const 치기 = (...a) => 실행(a, { 띄우기: async (누가, { 자리, 지시문파일 }) => {
+    if (막힌자리.test(자리)) return { 됨: false, 까닭: '다른 회차가 계정을 빌려 쓰는 중', 분: 0 };
+    본글.push(fs.readFileSync(지시문파일, 'utf8'));
+    짓기(자리, { '재현/결과.json': JSON.stringify({ promise: '합계', findings: [] }) });
+    return { 됨: true, 까닭: '', 분: 1 };
+  } });
+  console.log = (x) => 말.push(String(x));
+  process.chdir(작업);
+  assert.equal(await 치기('깨보기', 'half', '--둘', '--배경', '합계를 낸다'), 1, '흠이 없어도 한 관점이 비었으면 닫지 않는다');
+  assert.match(말.join('\n'), /「하루」 관점은 맡은 눈이 막혀 아직 아무도 보지 못했다\. 그래서 닫지 않았다/);
+  assert.deepEqual([기록('half').회차.length, 기록('half').닫음], [1, undefined]);
+  await 치기('보기');
+  assert.match(말.at(-1), /half, 「하루」 관점을 볼 차례/);
+  await assert.rejects(() => 치기('깨보기', 'half'), /모두 막혔다/, '또 막히면 빈 채로 두고 대신 볼 길을 알려 준다');
+  막힌자리 = /없음/;
+  assert.equal(await 치기('깨보기', 'half'), 0);
+  assert.deepEqual([기록('half').회차.map((x) => x.눈들.map((y) => `${y.관점} ${y.누가 ? '봄' : '막힘'}`).join()), Boolean(기록('half').닫음)], [['하루 막힘,상태표 봄', '하루 봄'], true]);
+  assert.match(본글.at(-1), /아직 아무도 보지 못했다\. 고친 곳에 머물지 말고 변경 전체를 본다/);
+  assert.doesNotMatch(본글[0], /아직 아무도 보지 못했다/);
+});
+
+test('계정이 하나도 없는 눈은 반 시간 동안 다시 부르지 않고 다음 눈이 바로 본다', async (t) => {
+  const { 저장소, 작업, g, 기록 } = 무대(t);
+  짓기(저장소, { 'app/a.cjs': 'exports.a=1;\n', 'app/b.cjs': 'exports.b=1;\n', 'app/package.json': '{}' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/a.cjs': 'exports.a=2;\n', 'app/b.cjs': 'exports.b=2;\n' });
+  const { 실행 } = await 불러오기('검수.mjs'), 부른눈 = [];
+  const 치기 = (...a) => 실행(a, { 띄우기: async (누가, { 자리 }) => {
+    부른눈.push(누가);
+    if (누가 === 'gpt') return { 됨: false, 까닭: '쓸 수 있는 GPT 계정이 없다: 한도 도달', 분: 0 };
+    짓기(자리, { '재현/결과.json': JSON.stringify({ promise: '값', findings: [] }) });
+    return { 됨: true, 까닭: '', 분: 1 };
+  } });
+  process.chdir(작업);
+  for (const x of ['a', 'b']) assert.equal(await 치기('깨보기', `skip-${x}`, `app/${x}.cjs`, '--쓴이', 'claude', '--배경', '값을 바꾼다'), 0);
+  assert.deepEqual(부른눈, ['gpt', 'opus', 'opus']);
+  assert.match(기록('skip-b').회차[0].눈들[0].막힘, /GPT 계정이 없다/, '왜 다른 눈이 봤는지는 기록에 남는다');
+});
+
+test('한꺼번에 도는 수를 묶되, 기다리는 동안 다른 눈을 멈추지 않는다', async (t) => {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), '줄-')), 일 = [], 쉬기 = (ms) => new Promise((r) => setTimeout(r, ms));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  const 하나 = (이름, ms) => 차례로(폴더, 1, async () => { 일.push(`${이름} 시작`); await 쉬기(ms); 일.push(`${이름} 끝`); if (이름 === '가') throw new Error('깨짐'); }, 20);
+  let 똑딱 = 0; const 시계 = setInterval(() => { 똑딱 += 1; }, 10);
+  const 가 = 하나('가', 300), 나 = 하나('나', 1);
+  await assert.rejects(가, /깨짐/); await 나; clearInterval(시계);
+  assert.deepEqual(일, ['가 시작', '가 끝', '나 시작', '나 끝'], '앞 일이 던지고 끝나도 자리는 비운다');
+  assert.ok(똑딱 > 5, `기다리는 동안 ${똑딱}번 움직였다`);
 });
 
 test('다른 구독이 모두 막혀도 이 세션의 하위 에이전트가 같은 관점으로 이어서 본다', async (t) => {

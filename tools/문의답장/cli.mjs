@@ -23,7 +23,7 @@ import { 묶기, 묶음서명, 기다린시간, 언어짐작, 맞은화면들, �
 import { 초안쓰기 as 기본초안쓰기, 말검사 as 기본말검사, 말검사필요 } from './초안.mjs';
 import { 견적대상, 견적준비, 권리경고 } from './견적.mjs';
 import { 기본원장폴더, 원장읽기, 원장쓰기, 잠금잡기, 운영원장인가, 같은경로 } from './원장.mjs';
-import { 문의목록, 발송기록, 초안회차, 결정회차, 카드올리기, 보낸행덧씌우기, 막힌카드, 묶음판단, 버스읽기, 오류글, 풀기 as 카드풀기, 남은카드낡음, 못옮긴행들 } from './실행.mjs';
+import { 문의목록, 발송기록, 초안회차, 결정회차, 카드올리기, 보낸행덧씌우기, 원장묶기, 막힌카드, 묶음판단, 버스읽기, 오류글, 풀기 as 카드풀기, 남은카드낡음, 못옮긴행들 } from './실행.mjs';
 
 // 예약(30분 제한) 안에서 새 초안을 시작할 수 있는 마감. 남는 몇 분은 뒤 동기화와 원장 쓰기 몫이다
 const 회차마감ms = 27 * 60_000;
@@ -174,8 +174,8 @@ export async function main(argv, deps = {}) {
       if (낡음 === null) return { state: '다시 올릴지 새로 쓸지 모름(발송 기록을 읽지 못함)' };
       return { state: 낡음 ? '새로 쓸 차례' : '승인함에 다시 올릴 차례' };
     };
-    const 줄 = 묶기(목록).map((g) => ({ ref: g.refId.slice(0, 16), rows: g.rows.length, waitingHours: 기다린시간(g, 지금()), language: 언어짐작(g), screens: 맞은화면들(g), ...상태(g) }));
-    const 글 = 줄.length ? 줄.map((x) => `${x.ref}  문의 ${x.rows}건  ${x.waitingHours}시간째  ${x.language}  ${x.state}${x.holdCard ? `(풀기: ${x.holdCard})` : ''}  ${x.screens.join(', ') || '사실표 없음'}`).join('\n') : '답장을 기다리는 문의가 없어요.';
+    const 줄 = 원장묶기(목록, 원장).map((g) => ({ ref: g.refId.slice(0, 16), rows: g.rows.length, ...(g.later.length ? { later: g.later.length } : {}), waitingHours: 기다린시간(g, 지금()), language: 언어짐작(g), screens: 맞은화면들(g), ...상태(g) }));
+    const 글 = 줄.length ? 줄.map((x) => `${x.ref}  문의 ${x.rows}건${x.later ? `(이어서 답할 ${x.later}건)` : ''}  ${x.waitingHours}시간째  ${x.language}  ${x.state}${x.holdCard ? `(풀기: ${x.holdCard})` : ''}  ${x.screens.join(', ') || '사실표 없음'}`).join('\n') : '답장을 기다리는 문의가 없어요.';
     // 함께 답했지만 답장함으로 옮기지 못한 문의(시도 상한에 닿아 사람이 옮길 것)도 보인다(12-14 GPT GD9)
     // 그사이 사람이 답하거나 닫은 행은 지금 문의 접수의 행(덧씌우기 전)으로 걸러 세지 않는다. 사람이 다른 초안을 적어 두어 덮지 않은 행도 보인다(11회차 GPT)
     const 못 = 원장오류 ? { 손: [], 쥠: [] } : 못옮긴행들(원장, new Map(원목록.map((r) => [r.id, r])));
@@ -335,8 +335,11 @@ export async function main(argv, deps = {}) {
       if (행들.some((r) => !r)) throw 오류('ROW_MISSING', '없는 문의 id가 있다', { exitCode: 2 });
       if (행들.some((r) => !답할행인가(r))) throw 오류('NOT_ACTIONABLE', '답장을 기다리는 문의가 아니거나 개인정보 요청으로 보이는 것이 있다', { exitCode: 2 });
       if (new Set(행들.map((r) => 주소열쇠(r.email))).size !== 1) throw 오류('MIXED_SENDERS', '한 분의 문의만 함께 올린다', { exitCode: 2 });
-      const group = 묶기(덧).find((g) => g.refId === 묶음열쇠(행들[0].email));
-      if (!group || 묶음서명(group) !== [...ids].sort().join(',')) throw 오류('PARTIAL_GROUP', `그 분의 답할 문의는 ${group?.rows.length ?? 0}건이다. 전부 함께 준다(개인정보 요청이 있는 분은 자동 답장에서 뺀다)`, { exitCode: 2 });
+      // 먼저 온 쪽을 보내지 않기로 하면 미룬 쪽이 지금 묶음이 된다. 사람이 그 뒤 먼저 온 쪽에 다시 답을 쓸 수도 있어 거절을 보지 않은 묶음도 함께 본다
+      const 볼묶음 = [원장묶기(덧, 원장), 묶기(덧)].map((x) => x.find((g) => g.refId === 묶음열쇠(행들[0].email))).filter(Boolean);
+      const group = 볼묶음.find((g) => 묶음서명(g) === [...ids].sort().join(','));
+      if (!group && 볼묶음[0]?.later.some((r) => ids.includes(r.id))) throw 오류('LATER_GROUP', `이 분은 가게 한 장과 견적 문의를 함께 보내 따로 답한다. 먼저 온 문의 ${볼묶음[0].rows.length}건에 답하거나 보내지 않기로 한 다음 나머지를 올린다`, { exitCode: 2 });
+      if (!group) throw 오류('PARTIAL_GROUP', `그 분의 답할 문의는 ${볼묶음[0]?.rows.length ?? 0}건이다. 전부 함께 준다(개인정보 요청이 있는 분은 자동 답장에서 뺀다)`, { exitCode: 2 });
       if (막힌카드(원장, group)) throw 오류('HELD', '이 분께 보내던 답장이 나갔는지 아직 확인하지 못했다. 문의 접수의 「메일 발송됨」 표시와 회사 메일의 보낸 편지함을 먼저 본다(표시가 없어도 나갔을 수 있다)', { exitCode: 2 });
       // 그 분의 지켜볼 문의가 100건을 넘으면 보낼 때 서버 확인 값 상한에 걸려 보낼 수 없다. 자동 초안과 같은 잣대로 카드를 올리지 않는다(13회차 카본 E3)
       if (감시id(group).length > 100) throw 오류('TOO_MANY', '이 분의 문의가 100건을 넘어 자동 답장으로 보낼 수 없다. 문의 접수에서 직접 답한다', { exitCode: 2 });

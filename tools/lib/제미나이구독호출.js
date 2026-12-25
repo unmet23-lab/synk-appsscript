@@ -524,12 +524,13 @@ async function main(argv = process.argv.slice(2), { 읽기 = () => fs.readFileSy
   return 넘기며({ 역할, model, thinking, schema, timeoutMs, prompt, out, ...(그림들.length ? { 그림들 } : {}) });
 }
 
-/* 막힌 호출을 다음 계정으로 넘길 까닭(12-07) → '한도' · '서버오류' · '로그인' · '설정' · null.
+/* 막힌 호출을 다음 계정으로 넘길 까닭(12-07) → '한도' · '서버오류' · '로그인' · '설정' · '붐빔'(12-25, 보내기 전 로그인 확인이 늦음) · null.
  * 넘기는 것은 계정 탓인 막힘뿐이다. 시간 넘김 · 빈 답은 묶음 크기 · 출력 한도 탓이라(현장 노트 AI_CLI 11-04 · 11-18 — 같은 묶음이 계정 ·
  * 시각을 바꿔도 같았다), 출력 꼴 · 모델 바뀜 · 지원하지 않는 모델 · 옛 agy · 실행 실패는 계정과 상관없어 넘기지 않는다. 모르는 꼴도 넘기지 않는다. */
 function 넘길까닭(e) {
   const 글 = String(e?.message || e || '');
   if (/JSON이 아니다|고른 모델이 요청과 다르다|지원하지 않는 픽|옛 판이라|agy 실행 실패|시간 제한\)|빈 답을 냈다|32MB를 넘었다/.test(글)) return null;
+  if (/PC가 붐벼 제때 끝나지 않았다/.test(글)) return '붐빔';
   if (/RESOURCE_EXHAUSTED|\bquota\b|rate.?limit|\b429\b|\bexhausted\b|usage limit|too many requests|사용량 한도/i.test(글)) return '한도';
   if (/UNAUTHENTICATED|\b401\b|authenticat(?:e|ion) failed|not signed in|이름표\(.*\)와 다르다|로그인이 확인한 뒤 바뀌었/i.test(글)) return '로그인';
   if (/\b50[0-4]\b|\bUNAVAILABLE\b|\bINTERNAL\b|overloaded|server error|backend error|try again later|temporarily|stream was interrupted|stream idle timeout/i.test(글)) return '서버오류';
@@ -620,9 +621,11 @@ async function 한번부르기({ 계정, model, thinking, schema, timeoutMs, pro
     // 같은 계정을 여럿이 동시에 부르면 agy가 토큰을 새로 받아 파일을 고쳐 쓰기도 한다(12-07) — 다시 확인해 같은 계정이면 그대로 보낸다.
     if (계정.집 && 계정.확인토큰 !== undefined && agy계정.토큰표(계정) !== 계정.확인토큰) {
       const 새토큰 = agy계정.토큰표(계정);
-      if (!다시확인(계정)?.확인) {
+      const 다시 = 다시확인(계정);
+      if (!다시?.확인) {
         agy계정.기억지우기(계정);
-        throw new Error(`agy 계정 폴더 ${계정.이름}의 로그인이 확인한 뒤 바뀌었고 다시 확인하지 못했다 — 보내지 않았다`);
+        throw new Error(다시?.늦음 ? `agy 계정 폴더 ${계정.이름}의 로그인 파일이 바뀌어 다시 확인했으나 PC가 붐벼 제때 끝나지 않았다 — 보내지 않았다`
+          : `agy 계정 폴더 ${계정.이름}의 로그인이 확인한 뒤 바뀌었고 다시 확인하지 못했다 — 보내지 않았다`);
       }
       계정.확인토큰 = 새토큰;
     }

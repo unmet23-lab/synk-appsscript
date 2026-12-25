@@ -17,16 +17,18 @@
  */
 const fs = require('node:fs');
 const os = require('node:os');
+const { 공용임시 } = require('../../lib/공용임시.js');
 const net = require('node:net');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
+const { promisify } = require('node:util');
 const { startBrowser, asideRunning, startLock } = require('../../lib/브라우저시작.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const PLAN_DIR_REL = 'docs/마케팅/SHIFT_네이버클립_기획_20261204';
 const LEDGER_PATH = path.join(REPO_ROOT, ...PLAN_DIR_REL.split('/'), '자동화_장부.json');
 const DEFAULT_ACCOUNTS_PATH = path.join(os.homedir(), 'SYNK_보안', 'naver_clip_accounts.json');
-const DEFAULT_LOCK_PATH = path.join(os.tmpdir(), 'synk-naver-clip.lock');
+const DEFAULT_LOCK_PATH = path.join(공용임시(), 'synk-naver-clip.lock');
 const ASIDE_EXE = 'C:\\Program Files\\Aside\\Application\\Aside.exe';
 const ASIDE_PORT = 21420;
 const CHANNELS = ['shift', 'brief'];
@@ -257,6 +259,42 @@ async function ensureAsideReady({ exePath = ASIDE_EXE, port = ASIDE_PORT, waitMs
     if (await alive(port)) return started ? { alreadyRunning: false, started: true } : { alreadyRunning: true };
   }
   throw new Error(`Aside가 열려 있지만 ${Math.round(waitMs / 1000)}초 안에 127.0.0.1:${port}가 답하지 않았습니다`);
+}
+
+/**
+ * 계정(u<번호>:<프로필 id>)의 브라우저 프로필이 데몬에 붙어 있는가. 조회가 안 되거나 답에 그 프로필이 없으면 null(모름)이다.
+ * isAsideAlive는 데몬이 답하는지만 본다. 데몬이 멀쩡해도 프로필이 끊겨 있으면 모든 repl이 「not connected to the daemon」으로 끝난다.
+ */
+async function isAsideProfileConnected(account, { execute = promisify(execFile), timeoutMs = 30000 } = {}) {
+  try {
+    const { stdout } = await execute('aside', ['host', 'profiles', '--account', account, '--json'],
+      { windowsHide: true, timeout: timeoutMs });
+    const id = String(account).split(':')[1];
+    const row = JSON.parse(stdout).profiles.find((p) => p.profileId === id);
+    return typeof row?.connected === 'boolean' ? row.connected : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Aside를 준비하고 이 계정의 프로필이 데몬에 붙을 때까지 기다린다.
+ * 붐비는 PC에서는 연결이 잠깐씩 끊긴다(12-20~25에 88번, 가운데 42초, 열에 아홉은 234초 안에 저절로 돌아왔다).
+ * 그보다 오래 안 붙으면 창을 새로 열어도 소용없고 Aside를 껐다 켜야 풀린다(12-25). 다른 세션의 탭까지 닫히므로 여기서는 끄지 않고 알린다.
+ */
+async function waitAsideProfile(account, { waitMs = 240000, ensure = ensureAsideReady,
+  connected = isAsideProfileConnected, pause = sleep, now = Date.now, log = () => {} } = {}) {
+  const until = now() + waitMs;
+  await ensure({ log, waitMs, prepare: null }); // 다른 프로필도 쓰는 앱이라 네이버 전용 정리는 하지 않는다
+  for (;;) {
+    const linked = await connected(account);
+    if (linked) return;
+    if (now() >= until) {
+      if (linked === null) return; // 끝내 물을 수 없었으면 막지 않는다. 정말 끊겼다면 그다음 실행이 까닭을 말한다
+      throw Object.assign(new Error('Aside는 켜져 있지만 이 프로필의 연결이 돌아오지 않았습니다'), { code: 'ASIDE_PROFILE_OFFLINE' });
+    }
+    await pause(5000);
+  }
 }
 
 /** sessionsRoot 아래 최대 2단계에서 markerName 파일이 있는 폴더를 찾는다. */
@@ -600,6 +638,8 @@ module.exports = {
   defaultLocalStatePath,
   fixAsideLocalState,
   ensureAsideReady,
+  isAsideProfileConnected,
+  waitAsideProfile,
   findMarkerDirs,
   stageFileInto,
   runAsideScript,

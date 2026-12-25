@@ -192,7 +192,7 @@ function got(m) {
     const row = JSON.parse(l);
     return row.who === who && row.prompt;
   }).length;
-  const bad = attempts <= plan.expiredAttempts ? 'API Error: 401 authentication_error OAuth token expired' : plan.limit ? "You've hit your weekly limit" : plan.rateNotUsage ? 'API Error: 429 rate_limit_error\\nThis is not your usage limit.' : plan.rate ? 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}' : plan.error ? 'something broke' : null;
+  const bad = attempts <= plan.expiredAttempts ? plan.expiredText || 'API Error: 401 authentication_error OAuth token expired' : plan.limit ? "You've hit your weekly limit" : plan.rateNotUsage ? 'API Error: 429 rate_limit_error\\nThis is not your usage limit.' : plan.rate ? 'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 30,000 input tokens per minute"}}' : plan.error ? 'something broke' : null;
   out({ type: 'result', subtype: 'success', is_error: Boolean(bad), result: (bad || 'done:' + who) + (plan.say ? ' ' + plan.say : '') });
   process.exitCode = bad ? 4 : 0;
   process.stdin.destroy();
@@ -448,7 +448,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
       로컬실행: (a, e, o) => { 로컬부름.push({ a, o }); return 0; },
       ...덧,
     }), 알림받기);
-    // 로그인 확인과 제어 응답을 기다리는 제품의 20초는 시험이 못 바꾼다. 거기 걸렸으면 제품이 남긴 글로 안다.
+    // 로그인 확인과 제어 응답을 기다리는 제품의 한도(3분)는 시험이 못 바꾼다. 거기 걸렸으면 제품이 남긴 글로 안다.
     if (!걸림 && /ETIMEDOUT|초 안에 오지 않았다/.test(r.stderr)) 걸림 = '제품의 대기 시한';
     if (걸림) 늦음(걸림);
     return { code: r.code, stderr: r.stderr, stdout: r.stdout, 로컬부름 };

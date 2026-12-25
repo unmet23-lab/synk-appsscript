@@ -18,12 +18,12 @@ const MiB = n => `${n / 1048576}MiB`;
 
 // 표의 첫 칸 이름 → [코드 파일, 그 숫자를 읽는 식, 표의 「값」 칸에 적혀야 하는 모습]
 const 자리 = {
-  'AGENTS.md': ['tools/lib/git-publish-core.cjs', /'AGENTS\.md': (\d+) \* 1024/, KB],
-  '운영 원칙': ['tools/lib/git-publish-core.cjs', /'docs\/AI_운영원칙\.md': (\d+) \* 1024/, KB],
-  'AI 계정과 크레딧': ['tools/lib/git-publish-core.cjs', /'docs\/AI_계정과_크레딧\.md': (\d+) \* 1024/, KB],
-  '결정 표와 트랙의 새 줄': ['tools/lib/git-publish-core.cjs', /긴줄상한 = \{ 'docs\/_ops\/결정\.md': (\d+), 'docs\/_ops\/트랙\.md': \1 \}/, n => KB(n / 1024)],
-  '영상 스킬 한 장': ['tests/영상입구.test.js', /읽기\(스킬\)\.length <= (\d+)/, 자],
-  '지시문 틀': ['tests/영상입구.test.js', /읽기\(틀\)\.length <= (\d+)/, 자],
+  'AGENTS.md': ['tools/lib/문서상한.js', /'AGENTS\.md': (\d+) \* 1024/, KB],
+  '운영 원칙': ['tools/lib/문서상한.js', /'docs\/AI_운영원칙\.md': (\d+) \* 1024/, KB],
+  'AI 계정과 크레딧': ['tools/lib/문서상한.js', /'docs\/AI_계정과_크레딧\.md': (\d+) \* 1024/, KB],
+  '결정 표와 트랙의 새 줄': ['tools/lib/문서상한.js', /'docs\/_ops\/결정\.md': (\d+),\n    'docs\/_ops\/트랙\.md': \1,/, n => KB(n / 1024)],
+  '영상 스킬 한 장': ['tools/lib/문서상한.js', /'\.claude\/skills\/synk-video\/SKILL\.md': (\d+)/, 자],
+  '지시문 틀': ['tools/lib/문서상한.js', /지시문_틀\.md': (\d+)/, 자],
   '카본 지시문': ['tools/아르곤웹.js', /^const 지시문한도 = (\d+);/m, 자],
   '카본 첨부': ['tools/아르곤웹.js', /^const 첨부한도 = (\d+);/m, n => `${n}개`],
   '미학맹검 지시문': ['tools/미학맹검.js', /^const 지시문한도 = (\d+);/m, 자],

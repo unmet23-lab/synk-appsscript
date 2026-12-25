@@ -1,11 +1,11 @@
 // 견적 관련 회사 수신함만 제한 검색. 메일 변경, 본문 저장과 외부 모델 호출은 없다.
 import {기본읽기계정, TOKEN_URL, 자동발신자인가, 회신제목인가, 제목정규화} from '../영업자동화/lib/지메일.mjs';
-import {권리요청의심} from '../문의답장/핵심.mjs';
+import {권리요청의심,수신중단식} from '../문의답장/핵심.mjs';
 const box='hello@synk.im';
 const api='https://gmail.googleapis.com/gmail/v1/users/me/messages';
 const valid=/^[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9.-]+\.[a-z]{2,32}$/i;
 const edit=/수정|변경|바꿔|재견적|다시 견적|조정|고쳐|\b(?:chang(?:e|es|ing)|edit|adjust|update|revis(?:e|ed|ion)|correction|discount|modify|instead)\b|өөрчил|засвар|солих|измен|исправ|коррект/iu;
-const stop=/unsubscribe|stop (?:contact|email)|cancel|withdraw|delete|취소|철회|수신\s*거부|연락.{0,6}(마|말)|삭제|거절|татгалз|цуцал|отпис|отмен|удал/iu;
+const stop=/unsubscribe|stop (?:contact|email)|cancel|withdraw|delete|취소|철회|수신\s*거부|연락.{0,6}(?:마(?:세|십|시|라(?!톤)|요)|말(?:아|라|기|자|\s*것))|삭제|거절|татгалз|цуцал|отпис|отмен|удал/iu;
 function check(ok){if(!ok)throw Error('MAIL_INCOMPLETE')}
 async function json(fetcher,url,opts={}){
   const res=await fetcher(url,{...opts,signal:AbortSignal.timeout(16000),redirect:'error'});
@@ -16,12 +16,12 @@ function envelope(message,order){
   const headers=message.payload?.headers;
   check(Array.isArray(headers)&&Number.isSafeInteger(Number(message.internalDate)));
   const get=k=>headers.filter(h=>h.name?.toLowerCase()===k).map(h=>String(h.value)).join(', ');
-  const from=get('from').trim(),subject=get('subject');
+  const from=get('from').trim(),subject=get('subject'),mark=get('message-id').trim();
   const addr=from.match(/^(?:(?:"(?:[^"\\]|\\.)*"|[^<>,"]*)\s*<([^<>,]+)>|([^<>,\s]+))$/);
   if(Number(message.internalDate)<=order.since)return {state:'prior'};
-  if(자동발신자인가(from,get('auto-submitted'))||/^(?:out of office|automatic reply|자동 응답|부재중)/i.test(subject))return {state:'hold'};
-  if(!addr||(addr[1]||addr[2]).trim().toLowerCase()!==order.email.trim().toLowerCase())return {state:'hold'};
-  return {subject};
+  if(자동발신자인가(from,get('auto-submitted'))||/^(?:out of office|automatic reply|자동 응답|부재중)/i.test(subject))return {state:'hold',mark};
+  if(!addr||(addr[1]||addr[2]).trim().toLowerCase()!==order.email.trim().toLowerCase())return {state:'hold',mark};
+  return {subject,mark};
 }
 // 서명 이미지나 첨부를 포함한 회신의 본문도 찾되 전달된 메일 파일 안은 읽지 않는다.
 const maxDepth=6;
@@ -60,7 +60,9 @@ export function classify(message,order){
   if(state)return state;
   const body=currentText(message.payload);
   const text=(subject+'\n'+body).normalize('NFKC');
-  if(권리요청의심(text)||stop.test(text))return 'stop';
+  if(stop.test(text)||수신중단식.test(text.replace(/\s+/gu,' ').replace(/[‘’ʼ]/gu,"'")))return 'stop';
+  // 이름, 주소나 자료를 고치거나 보내 달라는 말이다. 개인정보 요청일 수 있어 사람이 읽기 전에는 다음 제안을 멈추되, 그만두겠다는 말과 섞지 않는다.
+  if(권리요청의심(text))return 'rights';
   const nums=new Set(text.match(/SQ-[0-9A-F]{12}/g)||[]);
   const exact=nums.size===1&&nums.has(order.number);
   if((nums.size&&!exact)||!body||(!exact&&(!회신제목인가(subject)||!제목정규화(subject)||제목정규화(subject)!==제목정규화(order.subject))))return 'hold';
@@ -81,28 +83,32 @@ async function scan(account,order,fetcher){
   const cutoff='after:'+(Math.floor(order.since/1000)-1)+' -in:sent -in:drafts';
   const list=await search(cutoff+' {to:'+box+' deliveredto:'+box+'} {from:'+order.email+' "'+order.number+'"}');
   const bounced=await search(cutoff+' {from:mailer-daemon from:postmaster} "'+order.email+'"','1');
-  const signals=list.nextPageToken?['hold']:[];
-  if(bounced.messages?.length)signals.push('bounce');
+  // 편지마다의 판정과 표. 같은 편지는 어느 계정에서 읽어도 Message-ID가 같다.
+  const mails=list.nextPageToken?[{signal:'hold',id:'more '+order.number}]:[];
+  if(bounced.messages?.length)mails.push({signal:'bounce',id:'bounce '+order.number});
   for(const {id} of list.messages||[]){
     check(/^[a-zA-Z0-9_-]{1,80}$/.test(id));
     const message=fields=>json(fetcher,api+'/'+id+'?fields='+encodeURIComponent(fields),opts);
+    const mail={signal:'hold',id};
     try{
-      const {state}=envelope(await message('internalDate,payload/headers'),order);
+      const {state,mark}=envelope(await message('internalDate,payload/headers'),order);
       if(state==='prior')continue;
-      signals.push(state||classify(await message(messageFields),order));
-    }catch{signals.push('hold')}
+      mail.id=mark||id;
+      mail.signal=state||classify(await message(messageFields),order);
+    }catch{/* 읽지 못한 편지는 사람이 확인한다 */}
+    mails.push(mail);
   }
-  return {route,signals};
+  return {route,mails};
 }
-export async function replies(order,{accounts=기본읽기계정(),fetcher=globalThis.fetch}={}){
-  if(!valid.test(order.email)||!/^SQ-[A-F0-9]{12}$/.test(order.number)||!Number.isSafeInteger(order.since)||order.since<=0)return 'hold';
+// 계정을 여는 데 30초 넘게 걸려 한 번 도는 동안 한 번만 연다.
+let opened;
+// signal은 견적의 지금 상태, unread는 메일함을 다 읽지 못했다는 뜻, mails는 아침 점검이 새 편지를 알아보는 표다. 본문과 주소는 담지 않는다.
+export async function replies(order,{accounts=(opened??=기본읽기계정()),fetcher=globalThis.fetch}={}){
+  if(!valid.test(order.email)||!/^SQ-[A-F0-9]{12}$/.test(order.number)||!Number.isSafeInteger(order.since)||order.since<=0)return {signal:'hold',unread:false,mails:[]};
   const responses=await Promise.allSettled(accounts.filter(a=>a.email!=='founder@synk.im').map(a=>scan(a,order,fetcher)));
-  const routes=responses.filter(x=>x.value?.route);
-  const signals=responses.flatMap(x=>x.value?.signals||[]);
-  if(signals.includes('stop'))return 'stop';
+  const unread=responses.some(x=>x.status==='rejected')||responses.filter(x=>x.value?.route).length<2;
+  const mails=responses.flatMap(x=>x.value?.mails||[]),has=s=>mails.some(m=>m.signal===s);
   // 미조회와 본문 해석 실패가 있으면 기존 회신으로 확정하지 않는다.
-  if(responses.some(x=>x.status==='rejected')||routes.length<2||signals.includes('hold'))return 'hold';
-  if(signals.includes('change'))return 'change';
-  if(signals.includes('reply'))return 'reply';
-  return signals.includes('bounce')?'hold':'none';
+  const signal=['stop','rights'].find(has)||(unread||has('hold')?'hold':['change','reply'].find(has)||(has('bounce')?'hold':'none'));
+  return {signal,unread,mails};
 }

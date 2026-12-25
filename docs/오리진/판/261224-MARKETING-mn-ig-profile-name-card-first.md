@@ -1,6 +1,6 @@
 # 인스타그램 프로필 링크로 온 몽골어 손님이 사전예약 쪽 첫 칸에서 한글 이름 카드를 바로 만난다
 
-- 상태: 만드는중
+- 상태: 검수중
 - 부서: MARKETING
 - 크기: 중간
 - 차례: 45
@@ -106,3 +106,6 @@
 - 2026-12-24 15:33 구현 · origin-build-enter-1224-1430: 만드는중 — 설계 「b7ee94ed7b3d」 근거 「통과 2026-12-24」
 - 2026-12-25 01:18 총괄 · 12-25: 놓음 — 14:30 엔터 회차가 15:33에 쥔 뒤 17:49에 시간 한도로 끊겨 놓음을 남기지 못해 대신 놓는다. 처음부터 다시 만들지 말고 남은 조각부터 본다. 자리는 공용 작업본 .tmp/오리진/_warm_pool-preserved/slot-4-1798102146827-8159a0dc-83bb-4ba7-aeac-021e19128c48/ 이고, 미커밋 파일 스무 개라 git 명령 없이 파일로 읽어 가져온다. 파일을 읽어 본 것만 적으면, 화면 원천 셋(experiences/synk-reserve/src의 index.html, app.js, reserve.css)과 그림 name-card-mn.webp, build.mjs, 측정 목록(tools/사이트방문의 핵심행동목록.json과 공개사본.mjs), 방문 시험 둘이 쓰여 있고 공개 후보가 그 사본의 .tmp/pub-cand-reserve에 있다. 원천은 시작 커밋 3c23f983a7 뒤로 master에서 바뀌지 않았다. experiences/synk-reserve의 app.test.js와 qa/두칸.cjs는 손대지 않은 채라 칸의 시험과 화면 확인이 없고, 검수 묶음도 없다. 다음 첫 일은 조각을 옮겨 빌드와 시험을 다시 돌리는 것이다. 완료 조건 5번의 wantedApp은 12-24에 유호님 말씀으로 이미 공개돼 지금 공개본에 있으니, 공개 후보는 지금 공개본을 바탕으로 다시 만든다. 첫 이름 편이 오늘 13시에 나간다
 - 2026-12-25 03:04 구현 · origin-build-enter-1225-0230: 이어받음 — 이어받음: 보존 사본(slot-4)의 원천과 측정 목록 조각부터 옮겨 시험·화면점검·검수·공개까지 잇는다
+- 2026-12-25 04:21 구현 · origin-build-enter-1225-0230: 검수중
+- 2026-12-25 04:53 구현 · origin-build-enter-1225-0230: 놓음 — 원천 4개(index.html·app.js·reserve.css·name-card-mn.webp)·build.mjs·dist·측정목록(핵심행동목록·공개사본)·시험 3종(117/117 통과)·qa/두칸.cjs(13/13 통과)·비-ig 화소 대조(9/9 0px 차이)를 모두 검증해 origin/master에 올리고 검수중으로 놓는다. 공개.js 미리 보기(원격 공개 전 점검 0오류, 계획 f79901d112f4, 5개 파일 변경 · snsOrigin1219 및 라이브 wantedApp 보존)도 확인했다. 다음 첫 일: master의 dist/reserve/app.js에 라이브 origin/main:reserve/app.js의 snsOrigin1219 치환을 얹어 공개 후보를 만든 뒤, 검수묶음.mjs 준비(--종류 화면 --작성자 Claude --배포후보 <후보> --주소뿌리 /=experiences/synk-reserve/dist --화면 ig-mn=/reserve/index.html?from=ig-synkmn&lang=mn) → 카본 → Fable(페이블다른계정.mjs) → 집계 → 공개.js --실행 → 반영됨 닫기. 첫 이름 편이 오늘 13시라 오전 중 검수·공개만 바로 이으면 된다
+- 2026-12-25 13:13 사업 업그레이드 창 (Claude): 적음 — 검수를 닫았다(reserve-first-1225, 다른 두 눈). 태블릿과 가로로 눕힌 휴대폰에서 그림 속 두 이름이 잘리던 흠을 고쳐 master 3d7f727a8a에 합쳤다. 같은 묶음에 소개 글이 토막 나던 것과 고를 것이 늦게 나오던 것도 함께 고쳤으니, 한국어와 영어 첫 화면은 일부러 전과 다르다. 남은 것은 synk.im 공개뿐이고 유호님 답을 기다리는 중이라 다시 만들지 않는다. 공개하면 이 창이 반영됨으로 옮긴다.

@@ -48,7 +48,8 @@
  *
  * 규칙
  * - 지시문은 기본 stdin, --지시문 파일이 있으면 그 파일. 기본 모델 claude-opus-5-6, 언제나 --permission-mode auto.
- * - 후보는 tools/lib/클로드구독계정.js의 클로드구독계정조회()로 모은다. 후보마다 정리된 환경과 실행과 같은 폴더(--작업폴더, 없으면 지금 폴더)에서
+ * - 후보는 tools/lib/클로드구독계정.js의 클로드구독계정조회()로 모은다. 구독이 끝난 것을 안 지 하루가 안 된 계정은 부르지 않고, 하루가 지나면
+ *   한 번 불러 본다(다시 구독했으면 그대로 쓰고, 아니면 불러 본 때를 남겨 또 하루를 쉰다 · 12-25). --resume은 세션을 찾아야 하므로 끝난 계정도 본다. 후보마다 정리된 환경과 실행과 같은 폴더(--작업폴더, 없으면 지금 폴더)에서
  *   `claude auth status`를 보고 loggedIn · authMethod claude.ai · apiProvider firstParty인 후보만 남긴다(실행이나 읽기에 실패하면 확인실패).
  *   중복은 email과 조직을 둘 다 알 때만 뺀다(email|id:orgId, orgId가 없으면 email|name:orgName). 조직을 모르면 같은 email이라도 둘 다 둔다.
  * - 보드(board.json)는 순서를 정하는 데만 쓴다. 보드줄찾기()로 지금 로그인한 email의 줄을 읽어, 보드에 주간(live.weekly)이나
@@ -117,7 +118,7 @@ const 계정임대 = require('./lib/계정임대.cjs');
 const 인증보호 = require('../desktop/src/claude-auth-lock.cjs');
 const { spawn, spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
-const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
+const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더, 끝남확인적기 } = require('./lib/클로드구독계정.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
 const 워커기억주입 = require('./lib/워커기억주입.js');
@@ -127,7 +128,8 @@ const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage lim
 // 서비스 쪽 일시 제한은 계정 한도가 아니다 — 다른 계정으로 돌려도 똑같이 막히므로 한도로 세지 않는다.
 const 서비스제한문구 = /(?:not your usage limit|temporarily limiting requests)/i;
 const 로그인문구 = /(?:not logged in|failed to authenticate|\/login\b|login required|please run.*login|OAuth.*expired|invalid (?:oauth|access|refresh) token)/i;
-const 인증만료 = /(?:http(?:\s+status)?|status|error|api\s+error)[^0-9\n]{0,16}401\b|\b401\s+(?:unauthorized|authentication_error)\b|authentication_error|(?:oauth|access)\s+token\s+(?:has\s+)?expired|token\s+(?:has\s+)?expired|invalid\s+(?:oauth|access)\s+token|구독\s*토큰\s*만료|needs-login/i;
+// 같은 계정을 쓰는 다른 회차가 토큰을 갱신하면 서버가 앞 토큰을 곧바로 취소한다(revoked). 로그인이 풀린 것이 아니라 새 토큰으로 이어 가면 되는 때다(12-25).
+const 인증만료 = /(?:http(?:\s+status)?|status|error|api\s+error)[^0-9\n]{0,16}401\b|\b401\s+(?:unauthorized|authentication_error)\b|authentication_error|(?:oauth|access)\s+token\s+(?:has\s+)?expired|token\s+(?:has\s+)?(?:expired|(?:been\s+)?revoked)|invalid\s+(?:oauth|access)\s+token|구독\s*토큰\s*만료|needs-login/i;
 const 토큰만료인가 = r => (r.is_error || r.code !== 0 || r.막힘 === '인증')
   && 인증만료.test([r.결과, r.오류배열, r.남은글, r.막힘사유].filter(Boolean).join('\n'));
 const 확정인증실패 = reason => reason === 'needs-login' || reason === '토큰 지문 불변' || /^재발급 상한/.test(reason);
@@ -156,8 +158,8 @@ const 막은플래그 = ['--permission-mode', '--dangerously-skip-permissions', 
 // 순환 실행기와 맞지 않는 세션 플래그 — 어느 계정 폴더의 「마지막 세션」인지 정할 수 없거나(--continue),
 // 고정 ID로 여러 계정 폴더에 같은 세션 파일을 남긴다(--session-id).
 const 막은세션플래그 = ['--continue', '-c', '--fork-session', '--session-id'];
-const 제어대기ms = 60000; // 쉰 개 넘는 세션이 함께 도는 PC에서 20초는 모자라 멀쩡한 계정을 모두 건너뛰었다(12-25)
-const 인증대기ms = 20000;
+const { 제어대기ms } = 무료크레딧;
+const 인증대기ms = 제어대기ms;
 
 class 인자오류 extends Error { constructor(m) { super(m); this.종료 = 2; } }
 
@@ -448,8 +450,8 @@ function 중복열쇠({ email, orgId, orgName }) {
   return null;
 }
 
-function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd() } = {}) {
-  const { 계정들, 사유: 후보사유 } = 클로드구독계정조회({ env, now, 끝난것도: true });
+function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd(), 끝남믿는 = 24 * 3600e3 } = {}) {
+  const { 계정들, 끝난들, 사유: 후보사유 } = 클로드구독계정조회({ env, now, 끝남믿는 });
   const 인증들 = 계정들.map(a => 인증확인(a, env, { cwd }));
   // 후보 폴더의 지금 로그인 — email로 보드 줄을 다시 찾을 때, 다른 후보 폴더의 줄은 그 폴더가 지금도 같은 email · 같은 조직일 때만 쓴다.
   const 폴더인증 = new Map();
@@ -476,6 +478,7 @@ function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd()
     return { ...계정, 상태: 'ok', 사유: null };
   });
   결과.후보사유 = 후보사유 || null;
+  결과.끝난들 = 끝난들 || [];
   return 결과;
 }
 
@@ -889,7 +892,7 @@ function 다시인증점검(다시, 계정) {
 }
 
 // 갱신 출력에는 인증 정보가 섞일 수 있다. 결과 상태만 호출자에게 넘긴다.
-function 사용량으로갱신(folder, { env = process.env, cwd = process.cwd(), timeoutMs = 60_000 } = {}) {
+function 사용량으로갱신(folder, { env = process.env, cwd = process.cwd(), timeoutMs = 제어대기ms } = {}) {
   return new Promise(resolve => {
     const 실패 = reason => resolve({ ok: false, reason });
     let child;
@@ -978,8 +981,13 @@ async function 격리준비(folder, 인증옵션, 실행옵션, 이전지문 = n
   try {
     const 처음 = 준비확인();
     if (!갱신필요(처음)) return 처음;
+    // 토큰이 이미 끝났으면 같은 계정을 함께 쓰는 회차도 그 토큰으로는 일하지 못한다. 서로의 자리를 「쓰는 중」으로 보고 물러서면 아무도 새로 받지 못한다(12-25).
+    // 그때는 자리 장부를 보지 않고 하나가 새로 받게 한다. 나머지는 그동안 잠금을 기다렸다가 그 토큰을 쓴다.
+    const { expiresAt } = 인증보호.readClaudeCredentials(folder, 인증옵션);
+    const 끝난토큰 = 재발급 || (expiresAt && expiresAt <= now());
     const lock = await 인증보호.acquireAuthLock(folder, {
       ...인증옵션, purpose: 재발급 ? 'opus-reissue' : 'opus-pre-refresh', waitForSessions: false,
+      ...(끝난토큰 && { legacyLeaseDbPath: '', timeoutMs: 제어대기ms }),
     });
     if (!lock.ok) return lock;
     try {
@@ -1601,8 +1609,10 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
   // 계정 검사보다 먼저 읽는다. 검사하는 동안 다른 워커가 새로 고정한 세대를 낡은 검사 결과로 지우지 않기 위해서다.
   const 고정파일 = (옵션.세션 || 옵션.소진포함) ? null : 고정파일경로(env);
   let 고정 = 고정계정읽기(고정파일);
-  const 검사 = 계정검사(env, { cwd });
+  // --resume은 그 세션이 있는 계정만 쓰므로, 구독이 끝난 계정에 있어도 못 찾았다고 하지 않게 모두 본다.
+  const 검사 = 계정검사(env, { cwd, ...(옵션.세션 ? { 끝남믿는: 0 } : {}) });
   if (검사.후보사유) process.stderr.write(`[오푸스워커] 후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}\n`);
+  if (검사.끝난들.length) process.stderr.write(`[오푸스워커] 구독이 끝난 계정 제외: ${검사.끝난들.join(', ')}\n`);
   상황.후보사유 = 검사.후보사유 || null;
   for (const a of 검사.filter(x => x.상태 === '인증')) process.stderr.write(`[오푸스워커] 계정 ${a.이름} 건너뜀 · ${a.사유}\n`);
   const 중복 = 검사.filter(x => x.상태 === '중복');
@@ -1700,6 +1710,7 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
     if (r.막힘 && !r.지시문보냄) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${r.막힘}(${r.막힘사유})\n`);
       걸림들.push({ 이름: 계정.이름, 종류: r.막힘, 사유: r.막힘사유 });
+      if (r.막힘 !== '한도') 끝남확인적기(계정.configDir); // 한도를 돌려준 계정은 살아 있는 구독이다
       고정비우기(r.막힘);
       continue;
     }
@@ -1812,7 +1823,7 @@ function 로컬임대준비(db, env = process.env) {
   };
   /** 평소의 반납(메인 루프 finally · 끝() · exit). 종료 신호 중이면 아무것도 하지 않는다 — 신호 정리기만 판단한다. */
   const 놓기 = () => { if (신호종료중) return; 반납(); };
-  const 심장 = 쓸수있음 ? setInterval(() => { if (지금) { try { 계정임대.임대심장(db, 지금.열쇠, 지금.leaseId); } catch { /* 다음에 다시 */ } } }, 60000) : null;
+  const 심장 = 쓸수있음 ? setInterval(() => { if (지금) { try { 계정임대.임대심장(db, 지금.열쇠, 지금.leaseId); } catch { /* 다음에 다시 */ } } }, 계정임대.임대심장간격ms) : null;
   심장?.unref?.();
   // 종료 신호: 실행 중인 자식 claude(트리)를 먼저 끄고 끝난 것을 확인한 뒤 임대를 반납한다(P1-6 · P3-3) — 자식이 같은 토큰을 쓰는 동안
   // 임대를 놓으면 다음 작업이 같은 계정을 곧바로 빌린다. 반납한 뒤 리스너를 떼고 같은 신호를 다시 받아 기본 동작대로 끝난다.
@@ -1992,7 +2003,7 @@ function 로컬임대준비(db, env = process.env) {
   };
 }
 
-module.exports = { 실행, 실행로컬, 한번돌리기, 사용량으로갱신, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 꺼짐읽기, 꺼짐적기, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
+module.exports = { 제어대기ms, 인증대기ms, 실행, 실행로컬, 한번돌리기, 사용량으로갱신, 인자읽기, 구독차례돌리기, 크레딧차례돌리기, 크레딧임대후보, 남은자식들, 로컬임대준비, 임대DB경로, 임대DB경로결정, 공용자리, 활성자식들, 자식등록, 자식모두끄기, 남은자식PID, 집합끄기, 집합남은자식들, 집합남은PID, 원격모드판정, 우리저장소인가, 기본인자조립, 미커밋용량초과, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 꺼짐읽기, 꺼짐적기, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
 
 module.exports.토큰만료인가 = 토큰만료인가;
 module.exports.확정인증실패 = 확정인증실패;

@@ -90,7 +90,7 @@ test('Korean wording matches the confirmed copy sheet', () => {
   assert.equal(ko.heroPrimaryCta, '시범 수업과 기관 안내 신청');
   assert.equal(ko.heroSecondaryCta, 'A4 제안서 인쇄 및 PDF 저장');
   assert.equal(ko.heroLobbyCta, '8개 실사 체험 직접 열어 보기');
-  assert.deepEqual(ko.benefits.map((b) => b.title), ['장비 부담 0원', '6개국어 동시 수업', '실제 인물 음성과 말하기', '개인정보 없는 교실 운영']);
+  assert.deepEqual(ko.benefits.map((b) => b.title), ['장비 부담 0원', '6개국어 동시 수업', '일터 장면으로 듣고 말하기', '개인정보 없는 교실 운영']);
   assert.equal(ko.galleryTitle, '지금 바로 여는 8개 일터 실사 체험');
   assert.equal(ko.scenarioTitle, '교육 현장에 맞춘 2가지 운영 방식');
   assert.equal(ko.stepsTitle, '시범 도입은 3단계로 간편하게 시작합니다');
@@ -165,8 +165,8 @@ test('links carry the chosen language the way the brief asks', () => {
   assert.equal(pickLang('fr'), 'ko');
   assert.equal(withLang('/path/vr/', 'ko'), '/path/vr/');
   assert.equal(withLang('/path/vr/', 'vi'), '/path/vr/?lang=vi');
-  assert.equal(reserveHref('ko'), '/reserve/path/?from=path-partners&lang=ko');
-  for (const lang of LANGS.slice(1)) assert.equal(reserveHref(lang), '/reserve/path/?from=path-partners&lang=en');
+  assert.equal(reserveHref('ko'), '/path/partners/ask/');
+  for (const lang of LANGS.slice(1)) assert.equal(reserveHref(lang), `/path/partners/ask/?lang=${lang}`);
   const mn = pageLinks('mn');
   assert.equal(mn.lobby, '/path/vr/?lang=mn');
   assert.equal(mn.classroom, '/path/vr/?lang=mn#classroom');
@@ -178,15 +178,35 @@ test('links carry the chosen language the way the brief asks', () => {
   assert.equal(ko.booth, '/path/vr/?booth=1&attract=1');
   assert.deepEqual(qrTargets('ko'), {
     lobby: 'https://synk.im/path/vr/',
-    reserve: 'https://synk.im/reserve/path/?from=path-partners&lang=ko'
+    reserve: 'https://synk.im/path/partners/ask/'
   });
   assert.deepEqual(qrTargets('zh'), {
     lobby: 'https://synk.im/path/vr/?lang=zh',
-    reserve: 'https://synk.im/reserve/path/?from=path-partners&lang=en'
+    reserve: 'https://synk.im/path/partners/ask/?lang=zh'
   });
   assert.equal(CARDS.length, 8);
   assert.deepEqual(CARDS.map((c) => c.id), ['hotel', 'trade', 'medical', 'kbeauty', 'cafe', 'startup', 'airport', 'care']);
   for (const card of CARDS) assert.match(HTML, new RegExp(`data-link="card:${card.id}"[^>]*target="_blank" rel="noopener"`));
+});
+
+test('기관 신청은 유형을 고르고 적을 칸을 채운 문의 양식으로 이어지고, 학생용 사전예약으로 가지 않는다', () => {
+  const ASK = fs.readFileSync(path.join(ROOT, 'ask', 'index.html'), 'utf8');
+  const script = ASK.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const open = (search) => {
+    let to = '';
+    new Function('location', script)({ search, replace: (url) => { to = url; } });
+    return new URL(to);
+  };
+  for (const [search, first] of [['', '[기관 시범 수업과 안내 신청]'], ['?lang=mn', '[Байгууллагадаа туршилтын хичээл авах хүсэлт]'], ['?lang=vi', '[Trial class and info request for institutions]']]) {
+    const url = open(search);
+    assert.equal(url.hostname, 'docs.google.com');
+    assert.equal(url.searchParams.get('entry.1425474537'), 'PATH \u00b7 유학\u00b7취업 연계');
+    const lines = url.searchParams.get('entry.1372278933').split('\n');
+    assert.equal(lines[0], first);
+    assert.equal(lines.filter((line) => line.endsWith(': ')).length, 3);
+  }
+  assert.match(ASK, /name="robots" content="noindex"/);
+  assert.doesNotMatch(HTML + fs.readFileSync(path.join(ROOT, 'copy.mjs'), 'utf8'), /\/reserve\/path\//);
 });
 
 function hexToRgb(hex) {
@@ -412,4 +432,38 @@ test('r6 review: sample players and card links have distinct accessible names in
     "play.setAttribute('aria-label', names.play)",
     "slow.setAttribute('aria-label', names.slow)"
   ]) assert.ok(APP.includes(snippet), `app.mjs sets ${snippet}`);
+});
+
+test('voices are described as SYNK virtual characters, never as recorded people, in six languages', () => {
+  const recordedPerson = {
+    ko: /출연진|원어민|실제 (?:인물|사람|배우|음성|목소리)|기계 (?:합성)?음/,
+    mn: /жүжигч|жинхэнэ|машины|нийлэг/i,
+    en: /\breal (?:cast|people|voices?|actors?|workplace scenes)|\bactors?\b|cast members?|native|synthetic|machine voice|on-location/i,
+    vi: /diễn viên|người thật|bản xứ|giọng máy|tổng hợp|làm việc thật/i,
+    zh: /真人|演员|原声|机器声音|合成语音|真实职场/,
+    uz: /aktyor|haqiqiy (?:ovoz|ish joyi)|mashina ovozi|sintetik/i
+  };
+  const virtual = { ko: '가상 인물', mn: 'виртуал дүр', en: 'virtual characters', vi: 'nhân vật ảo', zh: '虚拟人物', uz: 'virtual qahramon' };
+  for (const lang of LANGS) {
+    for (const [at, value] of collectStrings(COPY[lang], '', [])) assert.doesNotMatch(value, recordedPerson[lang], `${lang}.${at}`);
+    for (const value of [COPY[lang].benefits[2].body, COPY[lang].audioSectionSub]) {
+      assert.ok(value.toLowerCase().includes(virtual[lang]), `${lang} names the virtual characters: ${value}`);
+    }
+    assert.ok(COPY[lang].benefits[2].body.includes('SYNK'), `${lang} says who made the characters`);
+  }
+  assert.ok(!recordedPerson.ko.test(HTML), 'first Korean page text');
+});
+
+test('the last step promises news of new scenes and class materials, not accounts or a date, in six languages', () => {
+  const account = { ko: /계정/, mn: /бүртгэл/i, en: /account/i, vi: /tài khoản/i, zh: /账号/, uz: /hisob/i };
+  const materials = { ko: '수업 자료', mn: 'хичээлийн материал', en: 'class materials', vi: 'tài liệu lớp học', zh: '课堂教学资料', uz: 'dars materiallari' };
+  for (const lang of LANGS) {
+    const { title, body } = COPY[lang].steps[2];
+    for (const value of [title, body]) {
+      assert.doesNotMatch(value, /2027/, `${lang} has no launch date`);
+      assert.doesNotMatch(value, account[lang], `${lang} has no account promise`);
+    }
+    assert.ok(body.includes(materials[lang]), `${lang} names the class materials: ${body}`);
+  }
+  assert.equal(COPY.ko.steps[2].body, '문의를 남겨 주시면 새 일터 체험과 수업 자료가 나오는 대로 먼저 알려 드립니다.');
 });

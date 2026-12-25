@@ -21,7 +21,7 @@ const NEW = ['origin-autonomy', 'frontier-radar', 'ledger-drain'];
 test('목록.json 17단위와 systemd 파일이 같고, 새 단위 3종은 무자격 · 격리 설정을 갖춘다', async () => {
   const r = spawnSync(process.execPath, [path.join(AUTO, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /단위 30개 같음/);
+  assert.match(r.stdout, /단위 29개 같음/);
   const 목록 = JSON.parse(fs.readFileSync(path.join(AUTO, '목록.json'), 'utf8'));
   assert.equal(목록.units.length, 17);
   assert.match(목록.about, /17개 단위/);

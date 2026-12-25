@@ -209,11 +209,7 @@ img{display:block;max-width:100%}
 .s-why{max-width:30em;margin-top:12px;font:600 clamp(15px,3.6cqi,19px)/1.5 var(--sans);letter-spacing:-.01em;opacity:0;transition:opacity .5s var(--ease)}
 .s-why.on{opacity:.86}
 .s-opts{position:relative;isolation:isolate;display:grid;gap:2px;max-width:30em;margin-top:clamp(18px,2vw,26px);padding:6px;border-radius:24px;background:rgba(255,255,255,.065);box-shadow:inset 0 1px 3px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.05)}
-.s-opts.wait .s-opt{visibility:hidden}
-/* 솔리오가 글을 치는 동안 빈 홈만 떠 있으면 덜 만든 화면처럼 보였다(12-07 다시 묻기 이음 캡처): 홈도 대답 줄과 함께 나타난다.
-   사라질 때는 바로 감춘다(흐려지는 동안 빈 홈이 남았다, 같은 날 녹화) */
-.s-opts{transition:background-color .35s var(--ease),box-shadow .35s var(--ease)}
-.s-opts.wait{background-color:transparent;box-shadow:inset 0 1px 3px transparent,inset 0 0 0 1px transparent;transition:none}
+/* 대답 줄은 솔리오의 말이 끝나기를 기다리지 않고 홈과 함께 처음부터 서 있다(app.js guideStep). 말을 치는 동안 감춰 두니 첫 화면이 덜 만든 것처럼 3초쯤 비어 보였다(12-25) */
 .s-opt{position:relative;z-index:1;display:flex;align-items:center;justify-content:flex-start;min-height:44px;padding:9px 16px;border-radius:999px;background:transparent;box-shadow:none;color:rgba(255,255,255,.8);font:600 clamp(15px,1.1vw,16px)/1.25 var(--sans);text-align:left;-webkit-tap-highlight-color:transparent;transition:color .25s var(--ease),background-color .2s,box-shadow .2s}
 .s-opt.lit{color:#141414}
 .s-opt:disabled{cursor:default}
@@ -527,7 +523,8 @@ html:not(.js) .rs-app:has(input:checked){background:#fff}
   .tri.g[data-pick="mongle"] .pn-w{order:2}
   .tri.g .pn-in{position:relative;inset:auto;grid-area:1 / 1;min-width:0;padding:16px 14px calc(65% + 16px)}
   .tri.g .pn-m .pn-in{padding-bottom:calc(94% + 16px)}
-  /* 나란한 두 칸의 소개 줄 수가 달라(한 줄 · 두 줄) 앱 이름 높이가 어긋났다. 두 줄 자리를 잡고 아래에 붙여 이름 기준선을 맞춘다. */
+  /* 나란한 두 칸의 소개 줄 수가 달라(한 줄 · 두 줄) 앱 이름 높이가 어긋났다. 두 줄 자리를 잡고 아래에 붙여 이름 기준선을 맞춘다.
+     소개 글은 안쪽 span 하나로 묶는다. flex 바로 아래에 글과 묶음(.nw, 「4-р」)이 섞이면 저마다 칸이 되어 몽골어 소개가 세 토막으로 갈렸다(12-25). */
   .tri.g .pn-in small{display:flex;align-items:flex-end;min-height:2.6em;font-size:clamp(12px,3.3vw,16px)}
   .tri.g .pn-in b{margin-top:4px;font-size:clamp(19px,5.6vw,30px)}
   .tri.g .pn-say{max-width:none;margin-top:8px;font-size:clamp(13px,3.4vw,17px)}
@@ -767,4 +764,84 @@ html[data-page="solio"] .rs-tag{color:var(--ink)}
   outline-offset: 2px;
   background-color: #000000;
   color: #ffffff;
+}
+
+/* 인스타그램 프로필 링크(ig-*)로 온 몽골어 손님에게만 머리말에 내는 한글 이름 카드 칸 */
+.rs-nc {
+  display: block;
+  margin: 10px 10px 0;
+  padding: 18px 20px 20px;
+  border: 1px solid #d9d9d9;
+  border-radius: 26px;
+  background: #ffffff;
+  color: #0a0a0a;
+  font-family: var(--sans);
+  text-decoration: none;
+}
+
+.rs-nc[hidden] {
+  display: none;
+}
+
+.rs-nc:focus-visible {
+  outline: 3px solid #0a0a0a;
+  outline-offset: 2px;
+}
+
+.rs-nc-k {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.rs-nc-t {
+  display: block;
+  margin-top: 4px;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -.02em;
+}
+
+.rs-nc-img {
+  display: block;
+  width: 100%;
+  height: 190px;
+  margin-top: 14px;
+  object-fit: cover;
+  object-position: 50% 50%;
+  border: 1px solid #e5e5e5;
+}
+
+/* 그림은 1080x684이고 두 이름은 그 가운데에만 있다. 폭만 넓어지면 위아래가 잘리므로 600px부터 그림을 300px로 묶고 글 옆에 둔다 */
+@media (min-width: 600px) {
+  .rs-nc {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+    align-items: start;
+  }
+
+  .rs-nc-k {
+    justify-content: flex-start;
+  }
+
+  .rs-nc-img {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    width: 300px;
+    height: 190px;
+    margin-top: 0;
+  }
+}
+
+@media (min-width: 900.02px) {
+  .rs-nc {
+    margin: 12px 12px 0;
+  }
 }

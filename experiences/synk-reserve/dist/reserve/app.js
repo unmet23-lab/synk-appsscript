@@ -26,6 +26,7 @@
   // 몽골어 서수 「2-р」와 「TOPIK-ийн」처럼 숫자 · 라틴 낱말에 붙은 키릴 어미가 하이픈에서 갈리지 않게 묶는다.
   // 「수집·이용」처럼 「·」로 이은 말도 한 덩어리로(/ub/ keepDots와 같은 규칙, 11-23 검수).
   const keep = s => esc(s)
+    .replace(/\(TOPIK [^()]{1,8}\)/g, m => `<span class="nw">${m}</span>`)
     .replace(/[^\s·]+(?:·[^\s·]+)+/g, m => `<span class="nw">${m}</span>`)
     .replace(/(?:\d+|[A-Za-z]+)-[а-яёөүА-ЯЁӨҮ]+/g, m => `<span class="nw">${m}</span>`);
 
@@ -155,7 +156,105 @@
     return q === '0' ? false : q === '1' ? true : Boolean(C.GUIDE && C.GUIDE.on);
   }
 
-  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor, visibleInterests, doneText, wantedApp, guidePick, guideWhyKey, guideOn };
+  /** ig-* 링크로 온 몽골어 손님에게만 사전예약 첫 쪽 머리말에 이름 카드 칸을 낸다. */
+  function showNameCardPanel(lang, from, page) {
+    return page === 'main' && lang === 'mn' && typeof from === 'string' && from.startsWith('ig-');
+  }
+
+  /** 그 밖의 몽골어 손님(이름 카드에서 온 경우 제외)에게는 기존 띠를 낸다. 칸과 띠는 동시에 서지 않는다. */
+  function showNameCardRibbon(lang, from, page) {
+    return page === 'main' && lang === 'mn' && from !== 'name-hangul' && !showNameCardPanel(lang, from, page);
+  }
+
+  /** 익명 행동 한 줄 보내기. 이름 카드 칸 누름(reserve_name_card_open)이 기본이고, 등록 마침(reserve_signup_done)은 action과 sentKey를 주어 같은 길로 보낸다.
+   *  칸이 보이거나 폼을 만질 때 방문 자산을 미리 받아 두고, 보낼 때는 기다림 없이 바로 보낸다. 이메일도 고른 앱도 보내지 않는다. */
+  function createNameCardTracker(opts = {}) {
+    const action = opts.action || 'reserve_name_card_open';
+    const doc = 'doc' in opts ? opts.doc : (typeof document !== 'undefined' ? document : undefined);
+    const win = 'win' in opts ? opts.win : (typeof window !== 'undefined' ? window : undefined);
+    const visitAsset = opts.visitAsset
+      || doc?.querySelector?.('script[type="module"][src*="/assets/v10/visit-count.js"]')?.getAttribute?.('src')
+      || '/assets/v10/visit-count.js?v=37cff7e301e4';
+    const load = 'load' in opts ? opts.load : (u => import(u));
+    const post = 'fetch' in opts ? opts.fetch : 'post' in opts ? opts.post : (typeof fetch === 'function' ? fetch : undefined);
+    const getHref = typeof opts.getHref === 'function'
+      ? opts.getHref
+      : () => (opts.href !== undefined ? opts.href : (win?.location?.href ?? globalThis.location?.href ?? ''));
+    const getStorage = () => {
+      if ('storage' in opts) return opts.storage;
+      if ('sessionStorage' in opts) return opts.sessionStorage;
+      try { return (win || globalThis).sessionStorage; } catch { return null; }
+    };
+    const SENT_KEY = opts.sentKey || 'synk.reserve.name_card_open.sent';
+    const onSite = href => {
+      try { return /(^|\.)synk\.im$/.test(new URL(href).hostname); } catch { return false; }
+    };
+    let warmed = false;
+    let warming = null;
+    let visitMod = null;
+    let sent = false;
+
+    function warm() {
+      if (warmed || !onSite(getHref())) return warming;
+      warmed = true;
+      try {
+        const res = load(visitAsset);
+        if (res && typeof res.then === 'function') {
+          warming = res.then(mod => { visitMod = mod || null; }, () => {});
+        } else {
+          visitMod = res || null;
+          warming = Promise.resolve();
+        }
+      } catch {
+        warming = Promise.resolve();
+      }
+      return warming;
+    }
+
+    function send() {
+      const href = getHref();
+      if (!onSite(href)) return 'skip';
+      const stored = (() => {
+        try {
+          const storage = getStorage();
+          return storage ? storage.getItem(SENT_KEY) : null;
+        } catch {
+          return null;
+        }
+      })();
+      if (sent || stored) return 'skip';
+      if (doc?.prerendering || !visitMod) return 'skip';
+      try {
+        if (visitMod.pageOf(href) !== '/reserve/' || !visitMod.counting(win, doc)) return 'skip';
+      } catch {
+        return 'skip';
+      }
+      if (typeof post !== 'function' || !visitMod.FORM || !visitMod.FORM.action || !visitMod.FORM.record) return 'skip';
+      sent = true;
+      try {
+        const storage = getStorage();
+        if (storage) storage.setItem(SENT_KEY, '1');
+      } catch {}
+      try {
+        const p = post(visitMod.FORM.action, {
+          method: 'POST',
+          mode: 'no-cors',
+          keepalive: true,
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          body: new URLSearchParams({
+            [visitMod.FORM.record]: JSON.stringify({ 판: 'action-v1', 쪽: '/reserve/', 행동: action }),
+          }),
+        });
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {}
+      return 'sent';
+    }
+
+    return { warm, send };
+  }
+
+  const api = { pickLang, fromKey, validEmail, validate, interestRecord, buildBody, buildPayload, shareUrl, playUrl, pageOf, pageLang, copyFor, interestsFor, visibleInterests, doneText, wantedApp, guidePick, guideWhyKey, guideOn, showNameCardPanel, showNameCardRibbon, createNameCardTracker };
   if (typeof document === 'undefined') return api;
 
   /* ───────── 화면 ───────── */
@@ -185,19 +284,32 @@
   const T = () => copyFor(state.lang, PAGE);
   const live = msg => { const el = $('#live'); if (el) { el.textContent = ''; setTimeout(() => { el.textContent = msg; }, 40); } };
   const FIELDS = ['app', 'email', 'consent'];
+  const nameCardTracker = createNameCardTracker();
+  const signupTracker = createNameCardTracker({ action: 'reserve_signup_done', sentKey: 'synk.reserve.signup_done.sent' });
 
   function render() {
     const t = T();
     document.documentElement.lang = t.htmlLang;
     {
       const tri = document.querySelector('main .tri');
+      const panel = document.getElementById('rs-name-card-panel');
       let nameCard = document.getElementById('rs-name-card');
 
       if (!tri) {
         if (nameCard) {
           nameCard.remove();
         }
+        if (panel) {
+          panel.hidden = true;
+        }
       } else {
+        const hasState = typeof state === 'object' && state !== null;
+        const panelOn = hasState && showNameCardPanel(state.lang, state.from, PAGE);
+        const ribbonOn = hasState && showNameCardRibbon(state.lang, state.from, PAGE);
+        if (panel) {
+          panel.hidden = !panelOn;
+          if (panelOn) nameCardTracker.warm();
+        }
         if (!nameCard) {
           nameCard = document.createElement('a');
           nameCard.id = 'rs-name-card';
@@ -208,13 +320,7 @@
         if (refNode && refNode.parentNode && nameCard.nextElementSibling !== refNode) {
           refNode.parentNode.insertBefore(nameCard, refNode);
         }
-        const shouldShow = Boolean(
-          typeof state === 'object' &&
-          state !== null &&
-          state.lang === 'mn' &&
-          state.from !== 'name-hangul'
-        );
-        nameCard.hidden = !shouldShow;
+        nameCard.hidden = !ribbonOn;
       }
     }
     document.title = t.title;
@@ -433,6 +539,8 @@
       const dup = v.interests.find(id => state.submitted[id]);
       if (dup) { back(state.submitted[dup]); return; }
     }
+    const fresh = !state.resubmit; // 이메일을 고쳐 다시 보낸 것은 같은 분이라 새 등록으로 세지 않는다
+    signupTracker.warm();
     state.sending = true;
     syncRadios(); // 보내는 동안 앱 고르기 · 이메일 · 동의를 잠근다(검수 GA2)
     const btn = $('#f-submit');
@@ -443,6 +551,7 @@
       await fetch(C.FORM.action, { method: 'POST', mode: 'no-cors', body: buildPayload(v) });
       done = { email: String(v.email || '').trim(), interests: v.interests.slice(), pick: v.pick };
       for (const id of done.interests) state.submitted[id] = done;
+      if (fresh) signupTracker.send();
     } catch (x) {
       state.sendErr = 'errSend';
     } finally {
@@ -628,8 +737,9 @@
     return { say: g.found[G.pick], why: g.why[guideWhyKey(G.pick, G.level, G.place)], opts: [] };
   }
 
-  /** 한 차례를 그린다. instant면(언어를 바꿀 때 · 움직임 줄이기) 글을 한 번에 보이고, 아니면 한 자씩 친 뒤 대답 칸을 띄운다. */
-  function guideStep(step, instant) {
+  /** 한 차례를 그린다. instant면(언어를 바꿀 때 · 움직임 줄이기) 글을 한 번에 보이고, 아니면 한 자씩 친다. delay는 솔리오가 떨어지는 동안 말만 미루는 시간이다.
+   *  대답 칸은 말이 끝나기를 기다리지 않고 처음부터 세운다. 말이 다 나올 때까지 감춰 두니 첫 화면에서 3초쯤 고를 것이 보이지 않았다(12-25). */
+  function guideStep(step, instant, delay = 0) {
     const box = $('#guide');
     if (!box) return;
     clearLater();
@@ -653,22 +763,26 @@
     $('.s-again', box).hidden = step !== 'done';
     $$('.tri > .pn .pn-go').forEach(b => { b.hidden = !(step === 'done' && b.closest('.pn').classList.contains('rec')); });
     sLive(x.why ? `${x.say} ${x.why}` : x.say, instant);
-    const after = () => {
-      say.classList.add('all');
-      why.classList.add('on');
-      opts.classList.remove('wait');
-      if (!now) $$('.s-opt', opts).forEach((b, i) => { if (b.animate) b.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 60, easing: 'cubic-bezier(.22,.8,.22,1)', fill: 'backwards' }); });
+    const takeFocus = () => {
       // 「음… 잠깐만」(think)에는 누를 것이 없으니 초점 옮기기를 추천 차례까지 아껴 둔다(12-07 화면 검수 카본 B2: 여기서 써 버려 초점이 맨 위로 빠졌다).
       // 그 사이 사람이 안내 밖(예: 이메일 칸)으로 초점을 옮겼으면 빼앗지 않는다(검수 B2).
       const ae = document.activeElement;
       if (G.focusNext && ae && ae !== document.body && !box.contains(ae)) G.focusNext = false;
       if (G.focusNext && step !== 'think') { G.focusNext = false; const f = step === 'done' ? $('.tri > .pn.rec .pn-go') : $('.s-opt', opts); if (f) f.focus({ preventScroll: true }); }
+    };
+    const after = () => {
+      say.classList.add('all');
+      why.classList.add('on');
+      if (!x.opts.length) takeFocus();
       if (step === 'think') later(guideDone, reduceMotion ? 300 : 700);
     };
-    if (now) { opts.classList.remove('wait'); after(); return; }
-    opts.classList.add('wait');
+    if (x.opts.length) {
+      if (!now) $$('.s-opt', opts).forEach((b, i) => { if (b.animate) b.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: i * 60, easing: 'cubic-bezier(.22,.8,.22,1)', fill: 'backwards' }); });
+      takeFocus(); // 대답 칸과 함께 바로 옮긴다. 말이 끝난 뒤에 옮기면 그사이 사람이 고른 다른 대답에서 초점을 빼앗는다
+    }
+    if (now) { after(); return; }
     if (step === 'think') think();
-    typeIn(say, after);
+    typeIn(say, after, delay);
   }
 
   /** 솔리오 대답 칸의 젤리: 마우스 · 초점이 간 대답 밑으로 흰 알약이 옮겨 간다(기억 jelly-tabs-not-pill-chips, 11-27 AI 강의 솔리오 단락의 젤리 줄). */
@@ -703,13 +817,14 @@
     $$('.s-opt', opts).forEach(o => o.classList.remove('lit'));
   }
 
-  function typeIn(el, done) {
+  function typeIn(el, done, delay = 0) {
     const cs = $$('.c', el);
     const per = Math.max(14, Math.min(36, 1400 / Math.max(1, cs.length)));
-    talk(cs.length * per);
+    const speak = () => talk(cs.length * per);
+    if (delay) later(speak, delay); else speak();
     let i = 0;
     const tick = () => { if (cs[i]) cs[i++].classList.add('on'); if (i < cs.length) later(tick, per); else later(done, 180); };
-    later(tick, 100);
+    later(tick, delay + 100);
   }
 
   function guideAnswer(e) {
@@ -719,6 +834,10 @@
     G[b.dataset.k] = b.dataset.v;
     $$('.s-opt', b.parentNode).forEach(o => { o.disabled = true; o.classList.toggle('chosen', o === b); });
     optLight(b);
+    // 솔리오가 아직 말하는 중에 골랐으면 남은 말을 한 번에 보이고 말하는 출렁임을 멈춘다
+    clearLater();
+    $('.s-say', $('#guide')).classList.add('all');
+    if (orb.talking) orb.talking.cancel();
     hop();
     topHold($('#guide'));
     G.next = b.dataset.k === 'level' ? 'place' : 'think';
@@ -871,7 +990,7 @@
   function talk(ms) {
     // 칸을 옮겨 가는 동안(.vt)은 출렁이지 않는다: 바뀌기 전 그림과 겹쳐 솔리오가 둘로 보인다
     if (!canMove() || ms < 150 || document.documentElement.classList.contains('vt')) return;
-    orb.bob.animate([{ scale: '1 1' }, { scale: '1.018 .976' }, { scale: '1 1' }], { duration: 240, iterations: Math.max(1, Math.round(ms / 240)), easing: 'ease-in-out' });
+    orb.talking = orb.bob.animate([{ scale: '1 1' }, { scale: '1.018 .976' }, { scale: '1 1' }], { duration: 240, iterations: Math.max(1, Math.round(ms / 240)), easing: 'ease-in-out' });
   }
   function think() {
     if (!canMove()) return;
@@ -930,9 +1049,7 @@
     $('.s-again', box).addEventListener('click', guideAgain);
     // 키보드로 눌렀을 때만 이메일 칸으로 간다(e.detail === 0). 손가락으로 누르면 폼 제목으로 — 가상 키보드가 갑자기 뜨지 않게(검수 reserve-world-screen 카본 B1).
     $$('.tri > .pn .pn-go').forEach(b => b.addEventListener('click', e => goPick(G.pick, e.detail === 0, true)));
-    const wait = drop();
-    if (wait) later(() => guideStep('level'), wait);
-    else guideStep('level');
+    guideStep('level', false, drop()); // 솔리오가 떨어지는 동안에도 고를 것은 이미 서 있다
     if (canMove()) { addEventListener('pointermove', follow, { passive: true }); blinkLoop(); }
     // 붙잡은 글 칸 높이는 폭이 바뀔 때만 푼다(휴대폰 주소창이 접히며 높이만 바뀔 때 풀면 솔리오가 스크롤 중에 움직인다)
     let lastW = innerWidth;
@@ -1256,8 +1373,11 @@
 
   function start() {
     render();
+    const nameCardPanel = $('#rs-name-card-panel');
+    if (nameCardPanel) nameCardPanel.addEventListener('click', () => { nameCardTracker.send(); });
     $$('[data-lang]').forEach(b => b.addEventListener('click', () => setLang(b.dataset.lang)));
     $('#form').addEventListener('submit', submit);
+    $('#form').addEventListener('focusin', () => { signupTracker.warm(); }, { once: true });
     $('#form').addEventListener('input', formInput);
     $('#form').addEventListener('change', formInput);
     // 추천으로 이미 골라진 칸을 사람이 다시 누르면 값이 같아 input · change가 나지 않는다. 누른 것만으로 사람이 고른 것으로 친다(검수 GB2).

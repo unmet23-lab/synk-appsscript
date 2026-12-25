@@ -837,7 +837,7 @@ test('오리진 매일 동기화: 정상이면 0건이고, 오류 · 36시간 �
   try {
     const 파일 = path.join(환경.dir, '매일동기화_상태.json');
     const 전 = (시간) => new Date(환경.now.getTime() - 시간 * 3600_000).toISOString();
-    const 값 = (더 = {}) => ({ 판: 1, 실행때: 전(4), 반응: { 상태: '정상' }, 수집: { 상태: '정상' }, ...더 });
+    const 값 = (더 = {}) => ({ 판: 1, 실행때: 전(4), 반응: { 상태: '정상' }, 수집: { 상태: '정상' }, 전환: { 상태: '정상' }, ...더 });
     const 점검 = (글) => {
       fs.writeFileSync(파일, typeof 글 === 'string' ? 글 : JSON.stringify(글), 'utf8');
       return 아침점검.오리진매일동기화점검({ 상태파일: 파일, 지금: 환경.now });
@@ -857,6 +857,7 @@ test('오리진 매일 동기화: 정상이면 0건이고, 오류 · 36시간 �
     하나(점검(값({ 반응: { 상태: '오류', 오류: '요약 깨짐' } })), /반응 장부 오류: 요약 깨짐/);
     하나(점검(값({ 수집: { 상태: '잠김' } })), /수집 연계 잠김/);
     하나(점검(값({ 수집: undefined })), /수집 연계 상태 없음/);
+    하나(점검(값({ 전환: { 상태: '오류', 오류: '공개본 확인 단계에서 멈췄습니다' } })), /채널별 전환 집계 오류: 공개본 확인/);
     for (const 깨진 of ['{깨짐', '', 'null', '[]', JSON.stringify(값({ 실행때: 'x' }))]) 하나(점검(깨진), /읽지 못함/);
 
     const sent = [];
@@ -1198,6 +1199,52 @@ test('새 AI 상담은 한국어 요약으로 영업 칸에 싣고, 한 통이 �
     for (const 옵션 of [{ consultRead: undefined }, { skipConsultCheck: true }]) {
       const 조용 = await 아침점검.실행({ ...공통, dryRun: true, ...옵션 });
       assert.ok(!조용.attentionIds.some((id) => id.startsWith('ai-consult')));
+    }
+  } finally { 환경.지우기(); }
+});
+
+test('견적을 보낸 뒤 챙길 손님은 영업 칸에 한 줄로 싣고, 처음 보는 일이 생긴 날에만 다시 알린다(12-25)', async () => {
+  const 환경 = 임시장환경('2026-12-26T00:00:00.000Z');
+  const 수락 = { id: 'a', say: 'accepted' }, 답장 = { id: 'b', say: 'reply' };
+  const 답 = (todo, unread = 0) => ({ report: { unread }, todo });
+  try {
+    const sent = [];
+    let 지금것 = 답([수락]);
+    const 부름 = [];
+    const 공통 = { ...계기판공통(환경, sent), skipWorkflowBoardSync: true, quoteFollow: async (인자) => { 부름.push(인자); return 지금것; } };
+    const 실은파일 = path.join(환경.점검방, 'quote-follow-shown.json');
+    const 날 = (일) => ({ now: new Date(`2026-12-${일}T00:00:00.000Z`) });
+
+    const 마른 = await 아침점검.실행({ ...공통, dryRun: true });
+    assert.match(마른.text, /오늘 볼 영업 기회\n- 견적을 받은 손님에게 새로 챙길 일이 생겼어요\n  수락한 견적 1건\. 수락은 운영 승인함에, 답장은 회사 메일함에 있어요\./);
+    assert.deepEqual([부름, fs.existsSync(실은파일)], [[{ record: false }], false], '마른실행은 기록하지 않는다');
+
+    // 못 나간 날은 적지 않아 다음 날 다시 실리고, 나간 뒤에는 처음 보는 일만 센다
+    await 아침점검.실행({ ...공통, sender: async () => ({ ok: false, error: 'x' }) });
+    assert.ok(!fs.existsSync(실은파일));
+    assert.ok((await 아침점검.실행({ ...공통, ...날(27) })).shownIds.includes('quote-follow'));
+    assert.deepEqual([sent.length, sent[0].opts.silent], [1, true]);
+    assert.ok(!(await 아침점검.실행({ ...공통, ...날(28), dryRun: true })).attentionIds.includes('quote-follow'));
+    지금것 = 답([수락, 답장]);
+    assert.match((await 아침점검.실행({ ...공통, ...날(28) })).text, /생겼어요\n  손님 답장 1건\./);
+    // 하나를 끝내 줄어든 날과, 하루 사라졌다 돌아온 날에는 이미 본 말을 다시 싣지 않는다
+    for (const todo of [[답장], [수락], [수락, 답장], []]) {
+      지금것 = 답(todo);
+      assert.ok(!(await 아침점검.실행({ ...공통, ...날(29) })).attentionIds.includes('quote-follow'), JSON.stringify(todo));
+    }
+
+    // 메일함이나 회사 서버를 읽지 못한 날은 고쳐질 때까지 날마다 한 줄로 알리고, 점검은 끝까지 간다
+    for (const quoteFollow of [async () => 답([수락], 1), async () => { throw new Error('INCOMPLETE'); }]) {
+      for (const 일 of [30, 31]) {
+        const 못읽음 = await 아침점검.실행({ ...공통, ...날(일), quoteFollow });
+        assert.ok(못읽음.shownIds.includes('quote-follow-unreadable') && !못읽음.attentionIds.includes('quote-follow'));
+        assert.match(못읽음.text, /보낸 견적의 답을 확인하지 못했어요\n  .*회사 메일함을 봐 주세요/);
+      }
+    }
+    // 주입이 없거나 끄면 보지 않는다
+    for (const 옵션 of [{ quoteFollow: undefined }, { skipQuoteFollowCheck: true }]) {
+      const 조용 = await 아침점검.실행({ ...공통, ...날(30), dryRun: true, ...옵션 });
+      assert.ok(!조용.attentionIds.some((id) => id.startsWith('quote-follow')));
     }
   } finally { 환경.지우기(); }
 });

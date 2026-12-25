@@ -65,7 +65,7 @@ fs.mkdirSync(path.join(OUT, 'img'), { recursive: true });
 fs.copyFileSync(path.join(SRC, 'img', 'solio-hero.webp'), path.join(OUT, 'img', 'solio-hero.webp'));
 // 첫 화면 두 칸의 그림 · 영상과 솔리오 안내 칸의 구(src/solio-orb.py가 구운 몸, 12-07), 몽글의 하루 띠의 동네 길(ms-*, panels/mongle-street.py가 굽는다).
 // index.html이 부르는 img/ 파일이 모두 있어야 한다.
-const MEDIA = ['world-drama.webp', 'mg-street.webp', 'mg-ga.webp', 'mg-bang.webp', 'mg-mongle.webp', 'solio-orb.webp',
+const MEDIA = ['world-drama.webp', 'mg-street.webp', 'mg-ga.webp', 'mg-bang.webp', 'mg-mongle.webp', 'solio-orb.webp', 'name-card-mn.webp',
   'ms-street.webp', 'ms-mongle.webp', 'ms-ga.webp', 'ms-bang.webp', 'ms-ppang.webp', 'ms-kkot.webp', 'ms-keopi.webp', 'ms-ramyeon.webp', 'ms-chaek.webp', 'ms-hakgyo.webp'];
 // 영상(mp4)은 저장소 규칙(.gitignore *.mp4)으로 git에 넣지 않는다. 공용 작업본에 있고, 없으면(깨끗한 git archive 빌드 등) 공개본 git(origin/main)의 같은 파일을 꺼낸다.
 const fromPublish = (rel, to) => { const r = spawnSync('git', ['--git-dir', PUBLISH_GIT, 'show', `origin/main:${rel}`], { encoding: 'buffer', maxBuffer: 1 << 26 }); if (r.status !== 0 || !r.stdout.length) return false; fs.writeFileSync(to, r.stdout); return true; };

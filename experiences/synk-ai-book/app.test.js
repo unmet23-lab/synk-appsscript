@@ -1055,6 +1055,13 @@ test('buildExternalStoresHtml: 승인된 외부 채널만 추리고 비HTTPS · 
   const koHtml = buildExternalStoresHtml(sample, 'ko', ui, 'footer');
   assert.ok(koHtml.includes('data-store="kmong"') && koHtml.includes('href="https://kmong.com/gig/123"') && koHtml.includes('rel="noopener noreferrer"'));
   assert.ok(!koHtml.includes('direct-ko') && !koHtml.includes('taling') && !koHtml.includes('gumroad'));
+  // 판매처마다 받는 것이 다를 때의 한 줄은 세 자리 모두 단추 곁에 붙고, 글이 없으면 아무것도 붙지 않는다
+  const noted = { ...ui, storesNote: '킨들판에는 PDF가 없습니다' };
+  for (const where of ['hero', 'sheet', 'footer']) {
+    assert.equal(buildExternalStoresHtml(sample, 'ko', noted, where).split('킨들판에는 PDF가 없습니다').length, 2, where);
+    assert.ok(!buildExternalStoresHtml(sample, 'ko', ui, where).includes('hero-stores-note'), where);
+  }
+  assert.equal(buildExternalStoresHtml(sample, 'mn', noted, 'hero'), '', '승인 판매처가 없으면 한 줄도 내지 않는다');
   assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'hero'), '', '승인 판매처가 없는 언어는 빈 문자열(hero)');
   assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'sheet'), '', '승인 판매처가 없는 언어는 빈 문자열(sheet)');
   assert.equal(buildExternalStoresHtml(sample, 'mn', ui, 'footer'), '', '승인 판매처가 없는 언어는 빈 문자열(footer)');

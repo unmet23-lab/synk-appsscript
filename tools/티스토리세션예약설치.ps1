@@ -7,7 +7,7 @@ param(
 )
 
 # 티스토리 카카오 간편로그인 세션 유지(tools/티스토리세션유지.js)를 매일 00:15 · 06:15 · 12:15 · 18:15에 돌리는 예약.
-# 바깥 한도 240초(숨김실행.py) > 안쪽 합계 160초(aside host profiles 15초 + Aside 기동 25초 + 스크립트 120초). 작업 스케줄러 한도 10분.
+# 바깥 한도 900초(숨김실행.py) > 안쪽 합계 780초(준비와 다시 하기 10분 + 마지막 스크립트 180초). 작업 스케줄러 한도 20분.
 # Aside를 detached: true 분리 자식으로 기동하므로 Job Object 종료 정리를 쓰는 synk-hidden-run.exe 대신 숨김실행.py를 유지한다.
 # 아무 스위치도 없으면 미리보기다. -Apply일 때만 등록하고, -Remove일 때만 지운다.
 
@@ -47,7 +47,7 @@ if ($python -and -not (Test-Path -LiteralPath 'C:\Program Files\nodejs\node.exe'
 }
 if ($python) {
     $exe = $python
-    $arguments = '-X utf8 -B "{0}" --한도 240 "{1}"' -f $hidden, $script
+    $arguments = '-X utf8 -B "{0}" --한도 900 "{1}"' -f $hidden, $script
 } else {
     $node = $pathNode
     if (-not $node) { $node = 'C:\Program Files\nodejs\node.exe' }
@@ -56,7 +56,7 @@ if ($python) {
 }
 
 if ($DryRun -or -not $Apply) {
-    Write-Output "[DryRun] $TaskName (daily $($Times -join ', '), limit 10 min, hidden limit 240 s, IgnoreNew)"
+    Write-Output "[DryRun] $TaskName (daily $($Times -join ', '), limit 20 min, hidden limit 900 s, IgnoreNew)"
     Write-Output "         `"$exe`" $arguments"
     Write-Output "미리보기다. 등록하려면 -Apply, 지우려면 -Remove. 저장소: $RepoRoot"
     exit 0
@@ -71,7 +71,7 @@ $triggers = @($Times | ForEach-Object { New-ScheduledTaskTrigger -Daily -At ([da
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute $exe -Argument $arguments -WorkingDirectory $RepoRoot
 $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 20) -MultipleInstances IgnoreNew
 $task = New-ScheduledTask -Action $action -Trigger $triggers -Principal $principal -Settings $settings -Description 'SYNK Tistory Kakao session keepalive (no password, no captcha bypass).'
 Register-ScheduledTask -TaskPath '\' -TaskName $TaskName -InputObject $task -Force | Out-Null
 Write-Output "Installed: $TaskName (daily $($Times -join ', '), workdir $RepoRoot)"

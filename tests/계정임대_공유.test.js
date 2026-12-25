@@ -463,6 +463,30 @@ test('GA3 · 잠김재시도는 이미 지난 마감이면 busy 0으로 한 번�
   } finally { 임대.잠김설정바꾸기(앞); }
 });
 
+// 12-25 아침 한 시간 반에 검수 일꾼 26개가 이 까닭으로 아무 일도 못 하고 끝났다. 실제 한도를 30분의 1로 줄여 그대로 겪게 한다.
+test('프로세스 시작 시각을 묻는 데 30초가 넘게 걸려도, 잠깐 잠긴 장부는 기다렸다가 빌린다', async t => {
+  const 판 = 판만들기();
+  assert.ok(잡기(판.db, 판.계정('aaa', 90), 'local-1-other', { pid: process.ppid }).계정, '남이 쥔 자리가 있어야 시작 시각을 묻는다');
+  const 기본 = 임대.잠김설정바꾸기();
+  임대.잠김설정바꾸기({ 총ms: 기본.총ms / 30, 잡기ms: 기본.잡기ms / 30, busyMs: 80, 쉼ms: [30] });
+  try {
+    const 쥔이 = new Worker(`
+      const { workerData, parentPort } = require('node:worker_threads');
+      const { DatabaseSync } = require('node:sqlite');
+      const db = new DatabaseSync(workerData);
+      db.exec('BEGIN IMMEDIATE');
+      parentPort.postMessage('locked');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2500);
+      db.exec('ROLLBACK');
+      db.close();
+    `, { eval: true, workerData: 판.db });
+    t.after(() => 쥔이.terminate());
+    await new Promise((res, rej) => { 쥔이.on('message', res); 쥔이.on('error', rej); });
+    const 시작시각조회 = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1200); return new Map(); };
+    assert.equal(잡기(판.db, 판.계정('bbb', 10), 'local-2-b', { 시작시각조회 }).계정?.이름, 'bbb');
+  } finally { 임대.잠김설정바꾸기(기본); }
+});
+
 test('GA3 · 계정임대잡기의 사전 조회와 쓰기 트랜잭션은 잠김 대기 예산 하나(총ms)를 함께 써 두 배로 기다리지 않는다', async t => {
   const 판 = 판만들기();
   임대.임대표초기화(판.db);
