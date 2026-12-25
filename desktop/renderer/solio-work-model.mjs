@@ -379,7 +379,7 @@ export function orderTable(r, w) {
   if (int(r.paid) !== null) t.push(['받은 돈', `${won(r.paid)}${credited ? `, 예치금에서 쓴 ${won(credited)} 포함` : ''}`]);
   if (back) t.push(['돌려드린 돈', won(back)]);
   if (live(r) && (r.own ? int(r.paid) !== null : int(r.balance) !== null)) t.push(['남은 돈', restOf(r) > 0 ? `${won(restOf(r))}${r.due && !list(r.payments).length ? `, ${onDay(r.due, today)} 받기로 함` : ''}` : '없음']);
-  for (const x of list(r.payments)) t.push([`${x.label} ${x.rate}%`, `${won(x.amount)}, ${x.left === 0 ? '받음' : `${onDay(x.date, today)} 받기로 함${x.left < x.amount ? `, 남은 ${won(x.left)}` : ''}`}`]);
+  for (const x of list(r.payments)) t.push([x.closed ? x.label : `${x.label} ${x.rate}%`, `${won(x.amount)}, ${x.left === 0 ? '받음' : `${onDay(x.date, today)} 받기로 함${x.left < x.amount ? `, 남은 ${won(x.left)}` : ''}`}`]);
   if (r.rework) t.push(['고친 횟수', reworkSay(r.rework)]);
   if (cost !== null) t.push(['든 비용', `${won(cost)}, ${cost > r.amount ? `${won(cost - r.amount)} 모자람` : `${won(r.amount - cost)} 남음`}`]);
   if (int(r.hourly) !== null) t.push(['한 시간에 번 돈', r.hourly < 0 ? `${won(-r.hourly)} 손해` : won(r.hourly)]);
@@ -462,8 +462,9 @@ export function planOf(r, f) {
   const three = !!f.three, rates = [numOf(f.first), ...(three ? [numOf(f.mid)] : [])], dates = [f.firstOn, ...(three ? [f.midOn] : []), f.lastOn], names = three ? ['계약금', '중도금', '잔금'] : ['계약금', '잔금'];
   if (rates.some(n => !(n > 0)) || rates.reduce((n, x) => n + x, 0) >= 100) return { ok: false, text: '비율은 1% 이상이고, 잔금이 남게 적어 주세요.' };
   if (dates.some(d => !isDay(d)) || dates.some((d, i) => i && d < dates[i - 1])) return { ok: false, text: dates.some(d => !isDay(d)) ? '받을 날을 모두 정해 주세요.' : '받을 날은 이른 것부터 적어 주세요.' };
-  const all = [...rates, 100 - rates.reduce((n, x) => n + x, 0)], sums = rates.map(n => Math.floor(r.amount * n / 100));
-  return { ok: true, plan: all.map((rate, i) => ({ rate, date: dates[i] })), text: [...sums, r.amount - sums.reduce((n, x) => n + x, 0)].map((n, i) => `${names[i]} ${won(n)}`).join(', ') };
+  // 돌려드린 돈이 있으면 본체처럼 돌려드리기 전의 금액을 나눈다
+  const whole = r.amount + list(r.returns).reduce((n, x) => n + x.amount, 0), all = [...rates, 100 - rates.reduce((n, x) => n + x, 0)], sums = rates.map(n => Math.floor(whole * n / 100));
+  return { ok: true, plan: all.map((rate, i) => ({ rate, date: dates[i] })), text: [...sums, whole - sums.reduce((n, x) => n + x, 0)].map((n, i) => `${names[i]} ${won(n)}`).join(', ') };
 }
 /* 새로 적는 손님 이름을 누르기 전에 본다. 본체와 같은 글자만 받고, 이미 있는 손님이면 그 손님을 골라 쓰게 한다 */
 export function nameSay(text, people) {

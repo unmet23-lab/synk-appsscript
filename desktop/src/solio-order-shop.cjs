@@ -103,10 +103,33 @@ function priceRows(canon){
     const parts=line.split(CUTS[1]).map(v=>v.trim()),names=parts.map(v=>flat(PRICED.exec(v)?.[1]||''));
     return parts.length>1&&names.every((name,i)=>name&&(name.endsWith('추가금')?i&&fee(name,listed):listed.some(g=>name.startsWith(g)&&PLAIN.test(name.slice(g.length))))&&!names.some((k,j)=>j!==i&&name.includes(k)))?parts:[line];
   };
-  const got=typed.map(read),rows=(got.every(Boolean)?got.flat():typed.flatMap(plain)).map(line=>{
+  // 줄을 나눠 크기만 적은 값(「2호 76,000원」)은 바로 위에 적힌 이름의 크기다. 「앙금 케이크 1호 58,000원」이나 상품 칸에 있는 제목(「앙금 케이크」) 아래로 크기와 값이 함께 커지며 이어질 때 그 이름을 붙인다.
+  // 그대로 두면 「2호」라는 상품이 되어, 팔지 않는 「초코 케이크 2호」에도 그 값을 말한다. 다른 상품도 같은 단위로 팔거나 크기만 적은 무리가 둘이면 어느 것인지 모르므로 상품으로 세우지 않는다.
+  // 가격 칸이 크기로만 되어 있으면(「1호 42,000원」, 「2호 52,000원」) 크기로 값을 매기는 가게라 적힌 그대로 둔다
+  const sized=rows=>{
+    const core=name=>name.replace(/\s*\([^()]{1,16}\)$/,''),tail=name=>SIZED.exec(' '+core(name))?.[0]||'',kind=name=>tail(name).replace(/[\s\d]/g,'').replace(/^[특대중소]형?$/,'중');
+    const size=v=>!!v.item&&bare(core(v.item))&&!/^(?:미니|도시락)$/.test(flat(core(v.item))),aside=v=>RULE.test(v.line)||INCLUDED.test(v.line)||/추가금/.test(v.line),own=v=>!!v.item&&!size(v)&&!aside(v);
+    let base=listed.length===1&&!rows.some(own)?products[0].replace(/[\s,、/]+$/,''):'',last=null,runs=0,loose=false;
+    const out=rows.map(v=>{
+      if(aside(v))return v;
+      if(!size(v)){
+        const title=v.line.replace(/^[^가-힣a-z\d]+|[^가-힣a-z\d)]+$/gi,'');
+        base=v.item?tail(v.item)?core(v.item).replace(SIZED,''):'':goods.includes(flat(title))?title:'';last=v.item?v:null;loose=false;return v;
+      }
+      if(base&&(!last||grows({name:core(last.item),price:last.price},{name:core(v.item),price:v.price}))&&!other(base,flat(core(v.item)))){
+        const item=base+' '+v.item;
+        return last={line:item+' '+v.price.toLocaleString('ko-KR')+'원',item,price:v.price};
+      }
+      base='';runs+=!loose;loose=true;return v;
+    });
+    const kinds=out.filter(own).map(v=>kind(v.item));
+    // 「10개 25,000원」은 다른 상품을 시킨 수에도 걸린다
+    return out.map(v=>size(v)&&(runs>1||kinds.includes(kind(v.item))||kinds.length&&/^(?:장|매|부|구|개입?|판|세트|박스|상자|팩|병|송이|조각)$/.test(kind(v.item)))?{line:v.line}:v);
+  };
+  const got=typed.map(read),known=got.every(Boolean),found=(known?got.flat():typed.flatMap(plain)).map(line=>{
     const m=PRICED.exec(line),item=m&&!MIXED.test(m[1])?m[1].trim():'',price=m?num(m[2]):0;
     return item&&price?{line,item,price}:{line};
-  });
+  }),rows=known?found:sized(found);
   return [...rows,...(given?.rows||[]).map(({item,price})=>({line:lines(item+' '+price+'원').join(' '),item:item.normalize('NFKC').trim(),price}))];
 }
 const priceLines=canon=>priceRows(canon).map(v=>v.line);

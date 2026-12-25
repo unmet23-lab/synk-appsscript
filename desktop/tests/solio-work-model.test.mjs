@@ -214,7 +214,10 @@ test('바꾸는 조건은 달라진 것만 앞뒤로 보이고, 품목이 여럿
 test('나눠 받기는 본체와 같은 금액으로 나누고, 날이 된 회차만 그 이름으로 부른다', () => {
   const flow = need('../src/solio-studio-flow.cjs'), r = row('booked', { amount: 1000001, paid: 0, can: Object.values(M.NEEDS), payments: [] }), f = { ...M.planStart(r, today), three: true, midOn: '2026-12-23' }, p = M.planOf(r, f);
   assert.deepEqual(p.plan, [{ rate: 30, date: today }, { rate: 40, date: '2026-12-23' }, { rate: 30, date: '2026-12-24' }]);
-  assert.equal(p.text, flow.installments({ amount: 1000001, confirmed: true }, { plan: p.plan, paid: 0 }).map(x => `${x.label} ${M.won(x.amount)}`).join(', '), '끝수까지 본체와 같다');
+  const told = (over, record) => flow.installments({ amount: over.amount, confirmed: true }, { plan: p.plan, paid: 0, ...record }).map(x => `${x.label} ${M.won(x.amount)}`).join(', ');
+  assert.equal(p.text, told(r, {}), '끝수까지 본체와 같다');
+  const returns = [{ amount: 100001 }], less = row('booked', { amount: 900000, paid: 200000, can: Object.values(M.NEEDS), payments: [], returns });
+  assert.equal(M.planOf(less, f).text, told({ amount: 1000001 }, { net: 900000, paid: 200000, returns }), '돌려드린 돈이 있어도 본체와 같다');
   assert.deepEqual([{ ...f, first: '70' }, { ...f, first: '0' }, { ...f, midOn: '' }, { ...f, midOn: '2026-12-30' }, { ...f, three: false, first: '100' }].map(x => M.planOf(r, x)).map(x => [x.ok, x.text].join(' ')), ['false 비율은 1% 이상이고, 잔금이 남게 적어 주세요.', 'false 비율은 1% 이상이고, 잔금이 남게 적어 주세요.', 'false 받을 날을 모두 정해 주세요.', 'false 받을 날은 이른 것부터 적어 주세요.', 'false 비율은 1% 이상이고, 잔금이 남게 적어 주세요.']);
   const payments = [{ label: '계약금', rate: 30, date: today, amount: 300000, left: 300000 }, { label: '잔금', rate: 70, date: '2026-12-24', amount: 700000, left: 700000 }], due = row('due', { amount: 1000000, paid: 0, due: today, claim: { label: '계약금', amount: 300000, date: today }, payments, can: Object.values(M.NEEDS) }), w = work([due]), own = M.rowOf(w, 'due'), plan = M.orderPlan(own, w);
   assert.deepEqual([M.orderLine(own, today).sub, plan.lead, plan.go.label, plan.go.add, plan.side.map(b => b.label)], ['계약금 확인하기, 12월 24일 목요일 15:00', '오늘 받기로 한 계약금이 300,000원 있습니다.', '계약금 300,000원 받았어요', 300000, ['다르게 받았어요', '받을 날 바꾸기']]);
@@ -222,6 +225,8 @@ test('나눠 받기는 본체와 같은 금액으로 나누고, 날이 된 회�
   const full = M.orderPlan(M.rowOf(work([{ ...due, rework: { free: 1, price: 10000, used: 2, corrections: [] } }]), 'due'), w);
   assert.deepEqual([full.side.map(b => b.label), full.more[0].label], [['다르게 받았어요', '추가 수정비 10,000원 견적에 넣기'], '받을 날 바꾸기'], '곁에는 둘까지만 서고 넘친 것은 「더 하기」의 맨 위로 간다');
   assert.deepEqual(M.orderTable(own, w).filter(x => /%$|남은/.test(x[0])), [['남은 돈', '1,000,000원'], ['계약금 30%', '300,000원, 오늘 받기로 함'], ['잔금 70%', '700,000원, 12월 24일 목요일에 받기로 함']]);
+  // 금액이 바뀌기 전에 다 받은 계약금은 처음 정한 비율이 더는 맞지 않으므로 받은 돈만 보인다
+  assert.deepEqual(M.orderTable({ ...own, payments: [{ ...own.payments[0], left: 0, closed: true }, { ...own.payments[1], amount: 900000, left: 900000 }] }, w).filter(x => /^계약금|^잔금/.test(x[0])), [['계약금', '300,000원, 받음'], ['잔금 70%', '900,000원, 12월 24일 목요일에 받기로 함']]);
   assert.deepEqual([M.planStart(due, today).three, M.planStart(due, today).first, M.planStart(due, today).lastOn], [false, '30', '2026-12-24'], '고칠 때는 적어 둔 회차에서 연다');
 });
 test('조건을 바꾸는 주문은 앞 약속을 그대로 두고, 바꾼 조건과 답할 단추를 함께 보인다', () => {

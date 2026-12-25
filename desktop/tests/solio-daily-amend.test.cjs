@@ -170,6 +170,42 @@ test('두 번이나 세 번에 나눠 받고, 지금 말할 돈은 날이 된 �
   assert.deepEqual([flow.dueOf(old,r0),flow.installments(old,r0).map(p=>p.left)],['2026-12-23',[300000,200000,500000]]);
 });
 
+test('돈을 돌려드리거나 주문 금액이 바뀌어도 다 받은 계약금은 다시 받을 돈이 되지 않는다',async()=>{
+  const plan=[{rate:30,date:today},{rate:70,date:'2026-12-26'}],sums=s=>s.row().payments.map(p=>[p.amount,p.left]);
+  // 계약금 30만 원을 다 받은 100만 원짜리 주문
+  const open=async(v={})=>{const s=desk();await s.book(v);await s.act('plan',{plan,verifiedEmpty:true});await s.act('deposit',{amount:300000,due:''});return s;};
+  const four={count:4,price:250000},half={date:today,qty:[2],nextDate:'2026-12-26',nextTime:'14:00'};
+  // 먼저 건넨 것 가운데 하나를 돌려받아 10만 원을 돌려드렸다. 손님께 말할 돈은 잔금뿐이다
+  const back=await open(four);
+  await back.act('part',half);
+  await back.act('refundPart',{item:'촬영',qty:1,amount:100000,date:today,ref:'R-1',reason:'파손'});
+  assert.deepEqual([sums(back),back.row().balance,back.row().claim.label,back.row().due],[[[300000,0],[700000,700000]],700000,'잔금','2026-12-26']);
+  // 남은 것을 하지 않기로 하고 닫아도 받은 계약금은 받은 그대로다
+  const end=await open(four);
+  await end.act('part',half);
+  await end.act('closeRest',{amount:500000,refund:0,reason:'일정 취소'});
+  assert.deepEqual([sums(end),end.row().balance],[[[300000,0],[200000,200000]],200000]);
+  // 조건을 바꿔 금액이 오르거나 내리면 달라진 만큼은 잔금에서 받는다
+  for(const [price,rest] of [[1200000,900000],[500000,200000]]){
+    const s=await open();
+    await s.change({price});await s.agree();
+    assert.deepEqual(sums(s),[[300000,0],[rest,rest]],String(price));
+    // 나눠 받기를 새로 정하면 새 비율대로 나눈다
+    await s.act('plan',{plan:[{rate:50,date:today},{rate:50,date:'2026-12-26'}]});
+    assert.deepEqual(sums(s),[[price/2,Math.max(0,price/2-300000)],[price/2,price>600000?price/2:price-300000]]);
+  }
+  // 아직 다 받지 않은 회차는 닫지 않는다. 중도금은 바뀐 금액의 30%로 다시 서고, 계약금에서 덜 받은 만큼은 잔금에 얹힌다
+  const o={amount:1000000,confirmed:true},r={paid:400000,plan:[30,30,40].map((rate,i)=>({rate,date:'2026-12-2'+(4+i)}))},shut=flow.closed(o,r);
+  assert.deepEqual(shut.map(p=>p.amount),[300000,undefined,undefined]);
+  assert.deepEqual(flow.installments({...o,amount:1200000},{...r,plan:shut}).map(p=>[p.amount,p.left]),[[300000,0],[360000,260000],[540000,540000]]);
+  // 받은 돈보다 적은 금액으로 바뀌면 남은 회차는 0원이다. 어떤 때에도 회차의 합은 주문 금액이다
+  assert.deepEqual(flow.installments({...o,amount:200000},{paid:200000,plan:shut}).map(p=>[p.amount,p.left]),[[200000,0],[0,0],[0,0]]);
+  // 그 금액을 다시 올리면 0원이던 중도금은 받은 것으로 닫히지 않고 새 금액의 30%로 다시 선다
+  const low={...o,amount:200000},again=flow.closed(low,{paid:200000,plan:shut});
+  assert.deepEqual(flow.installments({...o,amount:1200000},{paid:200000,plan:again}).map(p=>[p.amount,p.left]),[[200000,0],[360000,360000],[640000,640000]]);
+  assert.equal(flow.closed(o,{paid:0}),undefined,'나눠 받지 않는 주문에는 아무것도 적지 않는다');
+});
+
 test('받을 수 없는 까닭이 숫자로 시작해도 뭉뚱그리지 않고 그대로 알린다',async()=>{
   const s=desk();
   await s.run('issue',{...input,count:2});
