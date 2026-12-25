@@ -4,6 +4,13 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { build } from '../build.mjs';
+import {
+  GIFT_FORM_URL,
+  GIFT_FORM_FIELDS,
+  GIFT_FORM_TYPE_VALUE,
+  GIFT_FORM_CONSENT_VALUE,
+  buildGiftQuoteBody,
+} from '../gift-form.mjs';
 import source from '../../../tools/lib/몽골이름한글.js';
 import { 공개사본 } from '../../../tools/사이트방문/공개사본.mjs';
 
@@ -17,6 +24,7 @@ console.log('QA', path.relative(root, out));
 공개사본({ 원본: build(path.join(out, 'dist')), 기준: path.join(root, 'tools/사이트방문/site-visit-scope.json'), 경로: prefix, 출력: copy });
 const mime = { '.html':'text/html', '.css':'text/css', '.mjs':'text/javascript', '.woff2':'font/woff2', '.webp':'image/webp' };
 const sample = ['Анужин', 'Наран', 'Туул', 'Отгонбаясгалан', 'Мөнхнасанбаяржаргал'];
+const quoteSecrets = ['buyer-test@example.com', '50000', '50,000', '2027-01-15'];
 const visit = process.env.SYNK_VISIT_ASSET ? fs.readFileSync(process.env.SYNK_VISIT_ASSET,'utf8') :
   "export const FORM={action:'https://docs.google.com/forms/d/e/test/formResponse',record:'entry.1'};export const counting=()=>true;export const pageOf=href=>new URL(href).pathname;";
 const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM ?
@@ -37,10 +45,32 @@ async function check(width,rapid) {
     locale:'mn-MN', timezoneId:'Asia/Ulaanbaatar', serviceWorkers:'block', acceptDownloads:true});
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
-  const errors=[], logs=[], posts=[], requests=[], quotes=[];
-  page.on('console', m => { logs.push(m.text()); if (m.type()==='error') errors.push(m.text()); });
+  const errors=[], logs=[], posts=[], requests=[], quotes=[], giftPosts=[];
+  let failGiftSubmit = false;
+  let giftDelayMs = 0;
+  let abortedGiftCount = 0;
+  let expectedConsoleNetErrors = 0;
+  let abortedConsoleNetCount = 0;
+  page.on('console', m => {
+    const msg = m.text();
+    logs.push(msg);
+    if (m.type() === 'error') {
+      if (expectedConsoleNetErrors > 0 && msg.startsWith('Failed to load resource: net::ERR_FAILED')) {
+        expectedConsoleNetErrors -= 1;
+        abortedConsoleNetCount += 1;
+        return;
+      }
+      errors.push(msg);
+    }
+  });
   page.on('pageerror', e => errors.push(e.message));
-  page.on('requestfailed', r => errors.push(r.url()));
+  page.on('requestfailed', r => {
+    if (failGiftSubmit && r.url() === GIFT_FORM_URL) {
+      abortedGiftCount += 1;
+      return;
+    }
+    errors.push(r.url());
+  });
   ctx.on('request', r => requests.push([r.url(), r.postData(), r.headers()]));
   await ctx.addInitScript(() => {
     Object.defineProperty(navigator, 'webdriver', {get:()=>false});
@@ -58,6 +88,21 @@ async function check(width,rapid) {
   });
   await ctx.route('**/*', async route => {
     const req=route.request(), url=new URL(req.url()), send=(body,contentType)=>route.fulfill({status:200,body,contentType});
+    if (req.url() === GIFT_FORM_URL) {
+      if (failGiftSubmit) {
+        return route.abort('failed');
+      }
+      if (giftDelayMs > 0) {
+        await new Promise(r => setTimeout(r, giftDelayMs));
+      }
+      giftPosts.push({
+        method: req.method(),
+        contentType: req.headers()['content-type'] || '',
+        rawBody: req.postData() || '',
+        params: [...new URLSearchParams(req.postData() || '').entries()],
+      });
+      return send('', 'text/plain');
+    }
     if (url.origin==='https://docs.google.com' && url.pathname.endsWith('/formResponse')) {
       posts.push(...[...new URLSearchParams(req.postData()).values()].map(s=>JSON.parse(s)));
       return route.fulfill({status:204});
@@ -88,6 +133,13 @@ async function check(width,rapid) {
     for (const value of [...sample,...sample.flatMap(n=>source.변환하기(n,{이름게시물:true}).후보)]) {
       assert.ok(!evidence.includes(value) && !evidence.includes(encodeURIComponent(value)), '입력값 노출');
     }
+    const nonGiftEvidence=JSON.stringify([requests.filter(([u])=>u!==GIFT_FORM_URL),posts,logs,before,after]);
+    for (const secret of quoteSecrets) {
+      assert.ok(
+        !nonGiftEvidence.includes(secret) && !nonGiftEvidence.includes(encodeURIComponent(secret)),
+        '견적 입력값이 양식 외 경로에 노출됨: '+secret,
+      );
+    }
   }
   const $=id=>page.locator('#'+id);
   const choices=$('choices').locator('button');
@@ -115,6 +167,7 @@ async function check(width,rapid) {
   await page.goto(site+prefix);
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('html').getAttribute('lang'),'mn');
+  assert.equal(await page.locator('.gift-notes').count(),0);
   const gift=$('gift'), quote=$('gift-quote'), preview=gift.locator('img');
   const fixedURL=await quote.getAttribute('href');
   assert.equal(await gift.isVisible(),false);
@@ -286,35 +339,210 @@ async function check(width,rapid) {
     assert.ok(text.every(t=>t.left>=0 && t.right<=1080 && t.top>=0 && t.bottom<=1350));
     await layout(); await shot('result-'+i);
     if(i===0){
+      assert.equal(await page.locator('.gift-notes').count(),0);
+      assert.equal(await $('gift-panel').isVisible(),false);
+      assert.equal(await quote.getAttribute('aria-expanded'),'false');
       await gift.screenshot({path:path.join(out,width+'-gift.png')});
       check(await focusOnWhite(quote),'견적 링크 초점');
-      const popup=page.waitForEvent('popup');
-      await quote.click();
-      const form=await popup;
-      await form.waitForLoadState();
-      assert.equal(await form.title(),'Quote test');
-      assert.equal(await form.evaluate(()=>window.opener),null);
-      assert.deepEqual(quotes,[{ method:'GET',referer:undefined,url:fixedURL }]);
-      await form.close();
-      assert.equal(await $('card').getAttribute('src'),png);
+
       const before=await inkBounds();
       await choices.last().click();
       check(await $('card').isVisible() && await $('card').getAttribute('src')===png,'같은 후보의 카드 유지');
       check(JSON.stringify(await inkBounds())===JSON.stringify(before),'같은 후보의 손글씨 유지');
       inked=png;
+
+      let openedPopup=false;
+      const onPopup=()=>{ openedPopup=true; };
+      page.on('popup', onPopup);
+      await quote.click();
+      assert.equal(openedPopup,false,'견적 단추 클릭 시 새 탭이 열리면 안 됨');
+      assert.deepEqual(quotes,[],'견적 설문지 viewform 요청이 가면 안 됨');
+      assert.equal(await $('gift-panel').isVisible(),true);
+      assert.equal(await quote.getAttribute('aria-expanded'),'true');
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-email');
+      await layout();
+
+      // 이미 펼쳐진 상태에서 다시 눌러도 접히지 않고 이메일 칸으로 초점이 이동하며 행동은 한 번만 간다.
+      await $('gift-budget').focus();
+      await quote.click();
+      assert.equal(openedPopup,false);
+      assert.equal(await $('gift-panel').isVisible(),true);
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-email');
+      for (let t=0; t<40 && !actions().some(r=>r.행동==='name_hangul_gift_quote'); t++) {
+        await new Promise(r=>setTimeout(r,25));
+      }
+      assert.equal(actions().filter(r=>r.행동==='name_hangul_gift_quote').length,1);
+      page.off('popup', onPopup);
+
+      assert.equal(await $('gift-email').getAttribute('type'),'email');
+      assert.equal(await $('gift-email').getAttribute('inputmode'),'email');
+      assert.equal(await $('gift-email').getAttribute('autocomplete'),'email');
+      assert.equal(await $('gift-budget').getAttribute('inputmode'),'numeric');
+
+      if (phone) {
+        for (const sel of ['#gift-quote','#gift-email','#gift-budget','#gift-currency','#gift-date','.gift-consent-row','#gift-consent','#gift-submit']) {
+          const rect = await page.locator(sel).boundingBox();
+          assert.ok(rect && rect.height >= 44, `${sel} 터치 높이 44px 미만: ${rect?.height}`);
+        }
+        await page.setViewportSize({ width: 390, height: 420 });
+        for (const [controlSel, labelSel] of [
+          ['#gift-email', 'label[for="gift-email"]'],
+          ['#gift-budget', 'label[for="gift-budget"]'],
+          ['#gift-currency', 'label[for="gift-budget"]'],
+          ['#gift-date', 'label[for="gift-date"]'],
+          ['#gift-consent', 'label[for="gift-consent"]'],
+        ]) {
+          await page.locator(controlSel).focus();
+          const fit = await page.evaluate(([cSel, lSel]) => {
+            const c = document.querySelector(cSel).getBoundingClientRect();
+            const l = document.querySelector(lSel).getBoundingClientRect();
+            return { top: Math.min(c.top, l.top), bottom: Math.max(c.bottom, l.bottom), vh: window.innerHeight };
+          }, [controlSel, labelSel]);
+          assert.ok(fit.top >= 0 && fit.bottom <= fit.vh, `390x420 초점 가시 범위 밖 (${controlSel}): ${JSON.stringify(fit)}`);
+        }
+        await page.setViewportSize({ width: 390, height: 844 });
+        await layout();
+      }
+
+      // 잘못된 값(빈 이메일, 예산 0, 예산 소수점, 빈 날짜, 미동의)마다 요청 0건과 칸 아래 몽골어 알림 확인
+      await $('gift-submit').click();
+      assert.equal(giftPosts.length,0);
+      for (const errId of ['gift-email-error','gift-budget-error','gift-date-error','gift-consent-error']) {
+        assert.equal(await $(errId).isVisible(),true,errId);
+        assert.match(await $(errId).innerText(),/[А-ЯЁӨҮа-яёөү]/);
+      }
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-email');
+
+      await $('gift-email').fill('buyer-test@example.com');
+      await $('gift-budget').fill('0');
+      await $('gift-submit').click();
+      assert.equal(giftPosts.length,0);
+      assert.equal(await $('gift-email-error').isVisible(),false);
+      assert.equal(await $('gift-budget-error').isVisible(),true);
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-budget');
+
+      await $('gift-budget').fill('50000.5');
+      await $('gift-submit').click();
+      assert.equal(giftPosts.length,0);
+      assert.equal(await $('gift-budget-error').isVisible(),true);
+
+      await $('gift-budget').fill('50,000');
+      assert.equal(await $('gift-budget-preview').innerText(),'50,000 MNT');
+      await $('gift-submit').click();
+      assert.equal(giftPosts.length,0);
+      assert.equal(await $('gift-budget-error').isVisible(),false);
+      assert.equal(await $('gift-date-error').isVisible(),true);
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-date');
+
+      await $('gift-date').fill('2027-01-15');
+      await $('gift-submit').click();
+      assert.equal(giftPosts.length,0);
+      assert.equal(await $('gift-date-error').isVisible(),false);
+      assert.equal(await $('gift-consent-error').isVisible(),true);
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-consent');
+
+      await $('gift-consent').check();
+
+      // 값을 적다가 글씨를 지우고 카드를 다시 만들어도 적던 값과 펼친 상태가 그대로 유지된다.
       await $('clear').click();
+      assert.equal(await gift.isVisible(),false);
       await $('save').click();
       await page.waitForFunction(old=>document.querySelector('#card').src.startsWith('data:image/png')&&document.querySelector('#card').src!==old, inked);
+      assert.equal(await $('gift-panel').isVisible(),true);
+      assert.equal(await $('gift-email').inputValue(),'buyer-test@example.com');
+      assert.equal(await $('gift-budget').inputValue(),'50,000');
+      assert.equal(await $('gift-currency').inputValue(),'MNT');
+      assert.equal(await $('gift-date').inputValue(),'2027-01-15');
+      assert.equal(await $('gift-consent').isChecked(),true);
+
+      // 네트워크 오류 시 입력 값 보존 및 hello@synk.im 알림 노출
+      failGiftSubmit = true;
+      expectedConsoleNetErrors = 1;
+      await $('gift-submit').click();
+      await $('gift-submit-error').waitFor({ state: 'visible' });
+      assert.equal(abortedGiftCount,1);
+      assert.match(await $('gift-submit-error').innerText(),/hello@synk\.im/);
+      assert.equal(giftPosts.length,0);
+      assert.equal(await $('gift-email').inputValue(),'buyer-test@example.com');
+      assert.equal(await $('gift-budget').inputValue(),'50,000');
+      assert.equal(await $('gift-date').inputValue(),'2027-01-15');
+      failGiftSubmit = false;
+
+      // 정상 제출: 보내는 동안 잠겨 두 번 눌러도 요청 1건, 키 6개, 본문 일치, 접수 글 표시
+      giftDelayMs = 120;
+      const submitPromise = $('gift-submit').click();
+      await page.waitForFunction(()=>document.getElementById('gift-submit')?.disabled === true);
+      await page.evaluate(()=>document.getElementById('gift-submit')?.click());
+      await submitPromise;
+      await $('gift-sent').waitFor({ state: 'visible' });
+      giftDelayMs = 0;
+
+      assert.equal(giftPosts.length,1);
+      assert.equal(giftPosts[0].method,'POST');
+      const expectedBody = buildGiftQuoteBody({ budget: '50000', currency: 'MNT', date: '2027-01-15' });
+      assert.deepEqual(giftPosts[0].params, [
+        [GIFT_FORM_FIELDS.email, 'buyer-test@example.com'],
+        [GIFT_FORM_FIELDS.type, GIFT_FORM_TYPE_VALUE],
+        [GIFT_FORM_FIELDS.body, expectedBody],
+        [GIFT_FORM_FIELDS.consent, GIFT_FORM_CONSENT_VALUE],
+        [GIFT_FORM_FIELDS.fvv, '1'],
+        [GIFT_FORM_FIELDS.pageHistory, '0'],
+      ]);
+      assert.equal(await $('gift-form').isVisible(),false);
+      assert.equal(await $('gift-sent-email').innerText(),'buyer-test@example.com');
+      const sentNoticeText = await $('gift-sent').evaluate(el => {
+        const clone = el.cloneNode(true);
+        clone.querySelector('#gift-sent-email')?.remove();
+        return clone.textContent.replace(/\s+/g, ' ').trim();
+      });
+      assert.doesNotMatch(sentNoticeText, /\d|₮|₩|\$|MNT|KRW|USD|цаг|хоног|минут|маргааш|өнөөдөр/i);
+      if (phone) {
+        const againRect = await $('gift-edit-again').boundingBox();
+        assert.ok(againRect && againRect.height >= 44, `다시 적기 단추 높이 44px 미만: ${againRect?.height}`);
+      }
+      await layout();
+
+      for (let t=0; t<40 && !actions().some(r=>r.행동==='name_hangul_gift_sent'); t++) {
+        await new Promise(r=>setTimeout(r,25));
+      }
+      assert.equal(actions().filter(r=>r.행동==='name_hangul_gift_sent').length,1);
+
+      // 보낸 뒤 카드를 다시 만들어도 접수 글이 그대로 유지되고 요청이 더 가지 않는다.
+      await $('trace').scrollIntoViewIfNeeded();
+      const tbox = await $('trace').boundingBox();
+      await page.mouse.move(tbox.x + tbox.width * 0.48, tbox.y + tbox.height * 0.32);
+      await page.mouse.down();
+      await page.mouse.move(tbox.x + tbox.width * 0.54, tbox.y + tbox.height * 0.62, { steps: 8 });
+      await page.mouse.up();
+      assert.equal(await gift.isVisible(),false);
+      await $('save').click();
+      await $('card').waitFor({ state: 'visible' });
+      await $('card').evaluate(img=>img.decode());
+      assert.equal(await $('gift-sent').isVisible(),true);
+      assert.equal(await $('gift-form').isVisible(),false);
+      assert.equal(giftPosts.length,1);
+      assert.equal(actions().filter(r=>r.행동==='name_hangul_gift_sent').length,1);
+
+      // 다시 적기를 누르면 적었던 값이 남은 채 입력 칸이 다시 열린다.
+      await $('gift-edit-again').click();
+      assert.equal(await $('gift-form').isVisible(),true);
+      assert.equal(await $('gift-sent').isVisible(),false);
+      assert.equal(await $('gift-email').inputValue(),'buyer-test@example.com');
+      assert.equal(await $('gift-budget').inputValue(),'50,000');
+      assert.equal(await page.evaluate(()=>document.activeElement?.id),'gift-email');
+      await shot('gift-open');
     }
   }
   const storage=await storageState();
   await $('reserve').click();
   await page.waitForURL(site+'/reserve/?from=name-hangul&lang=mn');
   await page.waitForLoadState('networkidle');
-  assert.deepEqual(actions(),['name_hangul_card_save','name_hangul_gift_quote','name_hangul_to_reserve'].map(행동=>({판:'action-v1',쪽:prefix,행동})));
+  assert.deepEqual(actions(),['name_hangul_card_save','name_hangul_gift_quote','name_hangul_gift_sent','name_hangul_to_reserve'].map(행동=>({판:'action-v1',쪽:prefix,행동})));
   await checkData(storage);
+  assert.equal(abortedConsoleNetCount,1);
+  assert.equal(expectedConsoleNetErrors,0);
   assert.deepEqual(errors,[]);
   assert.deepEqual(issues,[]);
-  console.log(width,all.length,'개 표기, 거절 9개, 카드 5개, 행동 3종, 견본과 새 탭, 요청과 저장소 확인');
+  console.log(width,all.length,'개 표기, 거절 9개, 카드 5개, 행동 4종, 화면 안 견적 전송과 저장소 확인');
   await ctx.close();
 }

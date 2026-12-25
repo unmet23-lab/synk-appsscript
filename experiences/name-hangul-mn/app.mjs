@@ -1,9 +1,17 @@
 import { convert } from './engine.mjs';
 import { createPractice, makeCard } from './ink.mjs';
+import {
+  GIFT_FORM_URL,
+  localTodayISO,
+  formatBudgetPreview,
+  validateGiftQuote,
+  buildGiftQuoteParams,
+} from './gift-form.mjs';
 
 function markSave() {}
 function markReserve() {}
 function markGift() {}
+function markGiftSent() {}
 
 const TEXT_CHOOSE_ACTION = 'Энэ бичиглэлийг сонгоё';
 const TEXT_REJECT_DEFAULT = 'Энэ нэрийг энд хөрвүүлэх боломжгүй байна.';
@@ -11,6 +19,10 @@ const TEXT_REJECT_FULL_NAME = 'Зөвхөн өөрийн нэрээ нэг үг�
 const TEXT_SAVE_ERROR = 'Карт үүсгэж чадсангүй. Дахин оролдоно уу.';
 const TEXT_CARD_ALT = 'Хангыл үсгээр бичсэн нэрийн карт';
 const DOWNLOAD_FILENAME = 'hangul-name-card.png';
+const TEXT_GIFT_SUBMIT = 'Үнийн саналын хүсэлт илгээх';
+const TEXT_GIFT_SENDING = 'Илгээж байна…';
+const TEXT_GIFT_SEND_ERROR =
+  'Илгээж чадсангүй. Интернэт холболтоо шалгаад дахин дарна уу. Болохгүй бол hello@synk.im хаяг руу имэйл бичнэ үү.';
 
 const nameInput = document.getElementById('name');
 const errorEl = document.getElementById('error');
@@ -26,11 +38,32 @@ const saveBtn = document.getElementById('save');
 const resultEl = document.getElementById('result');
 const cardImg = document.getElementById('card');
 const reserveLink = document.getElementById('reserve');
+const giftQuoteLink = document.getElementById('gift-quote');
+const giftPanel = document.getElementById('gift-panel');
+const giftForm = document.getElementById('gift-form');
+const giftEmailInput = document.getElementById('gift-email');
+const giftEmailErrorEl = document.getElementById('gift-email-error');
+const giftBudgetInput = document.getElementById('gift-budget');
+const giftCurrencySelect = document.getElementById('gift-currency');
+const giftBudgetPreviewEl = document.getElementById('gift-budget-preview');
+const giftBudgetErrorEl = document.getElementById('gift-budget-error');
+const giftDateInput = document.getElementById('gift-date');
+const giftDateErrorEl = document.getElementById('gift-date-error');
+const giftConsentInput = document.getElementById('gift-consent');
+const giftConsentErrorEl = document.getElementById('gift-consent-error');
+const giftSubmitErrorEl = document.getElementById('gift-submit-error');
+const giftSubmitBtn = document.getElementById('gift-submit');
+const giftSentEl = document.getElementById('gift-sent');
+const giftSentEmailEl = document.getElementById('gift-sent-email');
+const giftEditAgainBtn = document.getElementById('gift-edit-again');
 
 let pen = null;
 let selectedWord = '';
 let saveVersion = 0;
 let isSaving = false;
+let giftSent = false;
+let isGiftSubmitting = false;
+let lastSubmittedEmail = '';
 
 function scrollToSection(target) {
   if (!target || typeof target.scrollIntoView !== 'function') {
@@ -216,8 +249,236 @@ function showCard(png) {
   scrollToSection(resultEl);
 }
 
-function openGift() {
+function labelForGiftControl(control) {
+  if (!control) {
+    return null;
+  }
+  if (control === giftCurrencySelect && giftBudgetInput) {
+    return document.querySelector('label[for="gift-budget"]');
+  }
+  if (control.id) {
+    return document.querySelector(`label[for="${control.id}"]`);
+  }
+  return null;
+}
+
+function ensureGiftControlVisible(control) {
+  if (!control || typeof control.getBoundingClientRect !== 'function') {
+    return;
+  }
+  if (typeof control.scrollIntoView === 'function') {
+    try {
+      control.scrollIntoView({ behavior: 'instant', block: 'nearest' });
+    } catch (_) {
+      control.scrollIntoView(false);
+    }
+  }
+  const label = labelForGiftControl(control);
+  const controlRect = control.getBoundingClientRect();
+  const labelRect = label ? label.getBoundingClientRect() : controlRect;
+  const top = Math.min(controlRect.top, labelRect.top);
+  const bottom = Math.max(controlRect.bottom, labelRect.bottom);
+  const viewportHeight =
+    (window.visualViewport && window.visualViewport.height) ||
+    window.innerHeight ||
+    document.documentElement.clientHeight ||
+    0;
+  const offsetTop = (window.visualViewport && window.visualViewport.offsetTop) || 0;
+  if (viewportHeight <= 0) {
+    return;
+  }
+  const minTop = offsetTop + 8;
+  const maxBottom = offsetTop + viewportHeight - 8;
+  if (top < minTop) {
+    window.scrollBy(0, top - minTop);
+  } else if (bottom > maxBottom) {
+    const maxShift = Math.max(0, top - minTop);
+    const shift = Math.min(bottom - maxBottom, maxShift);
+    if (shift > 0) {
+      window.scrollBy(0, shift);
+    }
+  }
+}
+
+function focusGiftTarget(target) {
+  if (!target || typeof target.focus !== 'function') {
+    return;
+  }
+  try {
+    target.focus({ preventScroll: true });
+  } catch (_) {
+    target.focus();
+  }
+  ensureGiftControlVisible(target);
+}
+
+function setGiftFieldError(el, message, invalidControl = null) {
+  const text = message ? String(message) : '';
+  if (el) {
+    el.textContent = text;
+    el.hidden = !text;
+  }
+  if (invalidControl) {
+    if (text) {
+      invalidControl.setAttribute('aria-invalid', 'true');
+    } else {
+      invalidControl.removeAttribute('aria-invalid');
+    }
+  }
+}
+
+function updateGiftBudgetPreview() {
+  if (!giftBudgetPreviewEl) {
+    return;
+  }
+  const budget = giftBudgetInput ? giftBudgetInput.value : '';
+  const currency = giftCurrencySelect ? giftCurrencySelect.value : 'MNT';
+  giftBudgetPreviewEl.textContent = formatBudgetPreview(budget, currency);
+}
+
+function setGiftFormDisabled(disabled) {
+  const controls = [
+    giftEmailInput,
+    giftBudgetInput,
+    giftCurrencySelect,
+    giftDateInput,
+    giftConsentInput,
+    giftSubmitBtn,
+  ];
+  for (const control of controls) {
+    if (control) {
+      control.disabled = disabled;
+    }
+  }
+  if (giftSubmitBtn) {
+    giftSubmitBtn.textContent = disabled ? TEXT_GIFT_SENDING : TEXT_GIFT_SUBMIT;
+  }
+}
+
+function showGiftSent() {
+  markGiftSent();
+  giftSent = true;
+  if (giftForm) {
+    giftForm.hidden = true;
+  }
+  if (giftSentEmailEl) {
+    giftSentEmailEl.textContent = lastSubmittedEmail;
+  }
+  if (giftSentEl) {
+    giftSentEl.hidden = false;
+    if (resultEl && !resultEl.hidden) {
+      focusGiftTarget(giftSentEl);
+    }
+  }
+}
+
+function openGift(event) {
   markGift();
+  if (event) {
+    event.preventDefault();
+  }
+  if (!giftPanel) {
+    return;
+  }
+  if (giftDateInput) {
+    giftDateInput.min = localTodayISO();
+  }
+  if (giftPanel.hidden) {
+    giftPanel.hidden = false;
+    if (giftQuoteLink) {
+      giftQuoteLink.setAttribute('aria-expanded', 'true');
+    }
+  }
+  if (giftSent) {
+    focusGiftTarget(giftSentEl);
+  } else {
+    focusGiftTarget(giftEmailInput);
+  }
+}
+
+async function handleGiftSubmit(event) {
+  if (event) {
+    event.preventDefault();
+  }
+  if (isGiftSubmitting || giftSent) {
+    return;
+  }
+
+  setGiftFieldError(giftSubmitErrorEl, '');
+  const todayISO = localTodayISO();
+  if (giftDateInput) {
+    giftDateInput.min = todayISO;
+  }
+
+  const check = validateGiftQuote(
+    {
+      email: giftEmailInput ? giftEmailInput.value : '',
+      budget: giftBudgetInput ? giftBudgetInput.value : '',
+      currency: giftCurrencySelect ? giftCurrencySelect.value : 'MNT',
+      date: giftDateInput ? giftDateInput.value : '',
+      consent: Boolean(giftConsentInput && giftConsentInput.checked),
+    },
+    todayISO,
+  );
+
+  setGiftFieldError(giftEmailErrorEl, check.errors.email, giftEmailInput);
+  setGiftFieldError(giftBudgetErrorEl, check.errors.budget, giftBudgetInput);
+  setGiftFieldError(giftDateErrorEl, check.errors.date, giftDateInput);
+  setGiftFieldError(giftConsentErrorEl, check.errors.consent, giftConsentInput);
+
+  if (!check.ok) {
+    if (check.errors.email) {
+      focusGiftTarget(giftEmailInput);
+    } else if (check.errors.budget) {
+      focusGiftTarget(giftBudgetInput);
+    } else if (check.errors.date) {
+      focusGiftTarget(giftDateInput);
+    } else if (check.errors.consent) {
+      focusGiftTarget(giftConsentInput);
+    }
+    return;
+  }
+
+  const params = buildGiftQuoteParams(check.normalized);
+  const submittedEmail = check.normalized.email;
+
+  isGiftSubmitting = true;
+  setGiftFormDisabled(true);
+
+  try {
+    await fetch(GIFT_FORM_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      },
+      body: params.toString(),
+    });
+    isGiftSubmitting = false;
+    setGiftFormDisabled(false);
+    lastSubmittedEmail = submittedEmail;
+    showGiftSent();
+  } catch {
+    isGiftSubmitting = false;
+    setGiftFormDisabled(false);
+    setGiftFieldError(giftSubmitErrorEl, TEXT_GIFT_SEND_ERROR);
+  }
+}
+
+function handleGiftEditAgain() {
+  if (isGiftSubmitting) {
+    return;
+  }
+  giftSent = false;
+  if (giftSentEl) {
+    giftSentEl.hidden = true;
+  }
+  if (giftForm) {
+    giftForm.hidden = false;
+  }
+  setGiftFieldError(giftSubmitErrorEl, '');
+  updateGiftBudgetPreview();
+  focusGiftTarget(giftEmailInput);
 }
 
 function openReserve() {
@@ -435,7 +696,102 @@ if (saveBtn) {
   });
 }
 
-document.getElementById('gift-quote')?.addEventListener('click', openGift);
+if (giftQuoteLink) {
+  giftQuoteLink.addEventListener('click', openGift);
+}
+
+if (giftForm) {
+  giftForm.addEventListener('submit', (event) => {
+    void handleGiftSubmit(event);
+  });
+}
+
+if (giftEditAgainBtn) {
+  giftEditAgainBtn.addEventListener('click', handleGiftEditAgain);
+}
+
+if (giftBudgetInput) {
+  giftBudgetInput.addEventListener('input', () => {
+    updateGiftBudgetPreview();
+    if (giftBudgetErrorEl && !giftBudgetErrorEl.hidden) {
+      setGiftFieldError(giftBudgetErrorEl, '', giftBudgetInput);
+    }
+    if (giftSubmitErrorEl && !giftSubmitErrorEl.hidden) {
+      setGiftFieldError(giftSubmitErrorEl, '');
+    }
+  });
+}
+
+if (giftCurrencySelect) {
+  giftCurrencySelect.addEventListener('change', () => {
+    updateGiftBudgetPreview();
+    if (giftBudgetErrorEl && !giftBudgetErrorEl.hidden) {
+      setGiftFieldError(giftBudgetErrorEl, '', giftBudgetInput);
+    }
+    if (giftSubmitErrorEl && !giftSubmitErrorEl.hidden) {
+      setGiftFieldError(giftSubmitErrorEl, '');
+    }
+  });
+}
+
+if (giftEmailInput) {
+  giftEmailInput.addEventListener('input', () => {
+    if (giftEmailErrorEl && !giftEmailErrorEl.hidden) {
+      setGiftFieldError(giftEmailErrorEl, '', giftEmailInput);
+    }
+    if (giftSubmitErrorEl && !giftSubmitErrorEl.hidden) {
+      setGiftFieldError(giftSubmitErrorEl, '');
+    }
+  });
+}
+
+if (giftDateInput) {
+  giftDateInput.min = localTodayISO();
+  const clearDateError = () => {
+    if (giftDateErrorEl && !giftDateErrorEl.hidden) {
+      setGiftFieldError(giftDateErrorEl, '', giftDateInput);
+    }
+    if (giftSubmitErrorEl && !giftSubmitErrorEl.hidden) {
+      setGiftFieldError(giftSubmitErrorEl, '');
+    }
+  };
+  giftDateInput.addEventListener('input', clearDateError);
+  giftDateInput.addEventListener('change', clearDateError);
+}
+
+if (giftConsentInput) {
+  giftConsentInput.addEventListener('change', () => {
+    if (giftConsentErrorEl && !giftConsentErrorEl.hidden && giftConsentInput.checked) {
+      setGiftFieldError(giftConsentErrorEl, '', giftConsentInput);
+    }
+    if (giftSubmitErrorEl && !giftSubmitErrorEl.hidden) {
+      setGiftFieldError(giftSubmitErrorEl, '');
+    }
+  });
+}
+
+const giftFocusableControls = [
+  giftEmailInput,
+  giftBudgetInput,
+  giftCurrencySelect,
+  giftDateInput,
+  giftConsentInput,
+].filter(Boolean);
+
+for (const control of giftFocusableControls) {
+  control.addEventListener('focus', () => {
+    ensureGiftControlVisible(control);
+  });
+}
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    const active = document.activeElement;
+    if (active && giftFocusableControls.includes(active)) {
+      ensureGiftControlVisible(active);
+    }
+  });
+}
 
 if (reserveLink) {
   reserveLink.addEventListener('click', openReserve);

@@ -21,6 +21,7 @@ if (옵션.진단후보) console.log('광고 진단 공개 후보도 읽습니�
 if (유학시험) console.log(옵션.유학후보 ? '유학 확인 공개 후보를 읽습니다.' : '유학 확인 원본에 공개 사본 변환을 입혀 시험합니다.');
 if (옵션.모의시험후보) console.log('TOPIK 모의시험 공개 후보를 읽습니다.');
 const 한글이름 = '/korean/name/';
+const 견적양식주소 = 'https://docs.google.com/forms/d/e/1FAIpQLSc4Z1BdhPxMi0bWP7enSganI4xCIsTcCxRJ8EpxiWRxyVfsIg/formResponse';
 const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 유학 = '/study-abroad/check/', 모의시험 = '/korean/topik-mock/';
 // 공개 후보 루트를 직접 받는 화면. 등록표(화면규칙)에 있는 화면만 받는다.
 const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보], [유학, 옵션.유학후보], [모의시험, 옵션.모의시험후보], [한글이름, 옵션.이름후보]]);
@@ -135,7 +136,7 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
     serviceWorkers: 'block',
     ...(쪽 === 유학 ? { locale: 'ko-KR' } : {})
   });
-  const 기록들 = [], 오류들 = [], 막힌글 = [];
+  const 기록들 = [], 견적요청들 = [], 오류들 = [], 막힌글 = [];
   try {
     await context.addInitScript(설정 => {
       Object.defineProperty(navigator, 'webdriver', { get: () => false });
@@ -151,6 +152,13 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
     }, 모드);
     await context.route('**/*', async route => {
       const 요청 = route.request(), url = new URL(요청.url());
+      if (요청.url() === 견적양식주소) {
+        assert.equal(요청.method(), 'POST');
+        const 칸 = new URLSearchParams(요청.postData() || '');
+        assert.deepEqual([...칸.keys()].sort(), ['emailAddress', 'entry.1000387687', 'entry.1372278933', 'entry.1425474537', 'fvv', 'pageHistory']);
+        견적요청들.push(칸);
+        return route.fulfill({ status: 200, body: '' });
+      }
       if (url.hostname === 'docs.google.com' && url.pathname.endsWith('/formResponse')) {
         const 칸 = new URLSearchParams(요청.postData() || '');
         assert.equal(요청.method(), 'POST');
@@ -212,21 +220,38 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
       await page.waitForFunction(() => window.행동시험완료수 >= 2);
       await 안정();
       assert.equal(행동수(), 모드 === '정상' ? 1 : 0);
-      // 이동만 막고 실제 링크의 클릭 처리와 전송 완료를 확인한다.
+      // openGift가 새 탭 이동을 막고 화면 안 견적 칸을 펼치며, 다시 눌러도 접지 않고 새 탭도 열지 않는다.
       const 견적 = page.locator('#gift-quote');
       assert.equal(await 견적.getAttribute('target'), '_blank');
-      await 견적.evaluate(a => a.addEventListener('click', e => e.preventDefault()));
+      assert.ok(((await 견적.getAttribute('rel')) || '').split(/\s+/).includes('noopener'), '견적 링크 rel=noopener');
       await 견적.click();
+      const 견적칸 = page.locator('#gift-panel');
+      await 견적칸.waitFor();
       await 견적.click();
+      assert.equal(await 견적칸.isVisible(), true);
       await page.waitForFunction(() => window.행동시험완료수 >= 4);
       await 안정();
       assert.equal(행동수(), 모드 === '정상' ? 2 : 0);
+      assert.equal(context.pages().length, 1);
+      await page.locator('#gift-email').fill('mn-buyer@example.com');
+      await page.locator('#gift-budget').fill('50000');
+      const 통화칸 = page.locator('#gift-currency');
+      if (await 통화칸.evaluate(el => el.tagName === 'SELECT')) await 통화칸.selectOption('MNT');
+      else await 통화칸.fill('MNT');
+      await page.locator('#gift-date').fill('2027-01-15');
+      await page.locator('#gift-consent').check();
+      await page.locator('#gift-submit').click();
+      await page.locator('#gift-sent').waitFor();
+      await page.waitForFunction(() => window.행동시험완료수 >= 5);
+      await 안정();
+      assert.equal(견적요청들.length, 1);
+      assert.equal(행동수(), 모드 === '정상' ? 3 : 0);
       const 링크 = page.locator('#reserve');
       assert.equal(await 링크.evaluate(a => a.href), 'https://synk.im/reserve/?from=name-hangul&lang=mn');
       await 링크.evaluate(a => a.addEventListener('click', e => e.preventDefault()));
       await 링크.click();
       await 링크.click();
-      await page.waitForFunction(() => window.행동시험완료수 >= 6);
+      await page.waitForFunction(() => window.행동시험완료수 >= 7);
     } else if (쪽 === 모의시험) {
       await 모의실전(page, 행동수);
       await page.waitForFunction(() => window.행동시험완료수 >= 1, null, { timeout: 10000 });
@@ -351,7 +376,7 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽, 대조 = f
     const 집계입력 = 첫화면기록 ?? 기록들;
     if (모드 === '정상') {
       const 행동 = { 판: 'action-v1', 쪽, 행동: 화면규칙.get(쪽).행동 };
-      const 기대 = 쪽 === 한글이름 ? [행동, { ...행동, 행동: 'name_hangul_gift_quote' }, { ...행동, 행동: 'name_hangul_to_reserve' }] : 쪽 === 진단 ? [행동, 행동] : [행동];
+      const 기대 = 쪽 === 한글이름 ? [행동, { ...행동, 행동: 'name_hangul_gift_quote' }, { ...행동, 행동: 'name_hangul_gift_sent' }, { ...행동, 행동: 'name_hangul_to_reserve' }] : 쪽 === 진단 ? [행동, 행동] : [행동];
       assert.deepEqual(기록들.filter(r => r.판 === 'action-v1'), 기대);
       assert.deepEqual(집계입력.filter(r => r.판 === 'visit-v1' && r.기록 === '들어옴').map(r => r.쪽), [쪽]);
       const 다시들어옴 = 기록들.slice(집계입력.length).filter(r => r.기록 === '들어옴').map(r => r.쪽);
