@@ -843,7 +843,10 @@ test('품목: 「택배로 부탁드려요」의 택배는 받는 방법이다. 
   for (const text of ['스티커 주문할게요. 택배로 부탁드려요', '스티커 주문하고 싶은데 택배 되나요?']) { const n = read(print, text); assert.deepEqual([n.fields.item, n.fields.price, n.way], ['스티커', null, fee], text); }
   // 이름이 「설치비」, 「택배(제주)」여도 같다. 부탁하지 않았거나 싫다고 한 방법은 말하지 않는다
   assert.deepEqual(read('현수막 5m 45,000원;설치비 50,000원', '현수막 5m 하나요. 설치도 부탁드려요').way, [{ item: '설치비', price: 50000 }]);
-  assert.deepEqual(read('머그컵 12,000원;택배(제주) 6,500원;택배 3,500원', '머그컵 2개 택배로 보내 주세요').way, [{ item: '택배(제주)', price: 6500 }, { item: '택배', price: 3500 }]);
+  // 곳마다 값이 다르면 글에 적힌 곳의 줄을, 그다음은 짧은 이름을 먼저 보인다
+  const far = '머그컵 12,000원;택배(제주) 6,500원;택배 3,500원';
+  assert.deepEqual(read(far, '머그컵 2개 택배로 보내 주세요').way, [{ item: '택배', price: 3500 }, { item: '택배(제주)', price: 6500 }]);
+  assert.deepEqual(read(far, '제주인데 머그컵 2개 택배로 보내 주세요').way.map(x => x.item), ['택배(제주)', '택배']);
   // 가격표의 「퀵서비스」와 「택배비」를 손님은 「퀵」과 「택배」로 부른다. 고른 물건은 그대로이고 값은 알려 준다
   let q = read('배너 35,000원;퀵서비스 15,000원', '배너 주문할게요. 퀵서비스로 부탁드려요');
   assert.deepEqual([q.fields.item, q.fields.price, q.way], ['배너', 35000, [{ item: '퀵서비스', price: 15000 }]]);
@@ -933,6 +936,14 @@ test('품목: 모든 상품에 붙는 이름을 빼고 불러도 알아보되, �
   for (const [pricing, text, price] of [[flyer, '4,000장 단면 주세요', 110000], [flyer, '전단 4,000장 단면 주세요', 110000], [flyer, '행사 4,000장 단면 주세요', 110000], ['딸기 케이크 1호 42,000원;딸기 케이크 2호 52,000원', '레터링 케이크 1호 하나요', 42000], [flyer, '전단지 4,000장 양면이요', 145500], [photo, '혹시 기본 4장 되나요?', 20000]]) assert.equal(itemOf(pricing, text)[1], price, text);
 });
 
+test('품목: 가게의 이름말을 지난 일로만 말하고 다른 물건을 부탁한 글은 확인을 받는다', () => {
+  const flyer = '전단지 4,000장 단면 110,000원;전단지 4,000장 양면 145,500원;전단지 8,000장 단면 189,500원', photo = '증명사진 기본 4장 20,000원;증명사진 보정 8장 35,000원';
+  for (const text of ['지난번 전단지 잘 받았어요. 이번엔 명함 4,000장 단면 주세요', '전단지 보고 연락드려요. 명함 4,000장 단면 주세요', '전단지 잘 나왔어요. 명함도 4,000장 단면 부탁드려요', '전단지는 다음에 하고 포스터 4,000장 단면 주세요', '전단지 말고 포스터 4,000장 단면 주세요', '전단지 말구 포스터로 4,000장 단면이요', '전단지 단골이에요. 봉투 4,000장 단면 주세요', '전단지만 있던데 명함도 하세요? 4,000장 단면이요', '전단 받은 가게인데 스티커 4,000장 단면이요']) assert.deepEqual(itemOf(flyer, text), ['전단지 4,000장 단면', 110000, true], text);
+  assert.deepEqual(itemOf(photo, '지난번 증명사진 잘 받았어요. 가족사진 기본 4장 예약할게요'), ['증명사진 기본 4장', 20000, true]);
+  // 이번에 부탁한 이름이거나 규격에 이어 적은 이름이면 묻지 않는다. 바라는 말(「했으면 좋겠어요」)은 지난 일이 아니다
+  for (const text of ['가게 앞에서 돌릴 전단지가 필요해요. 4,000장 단면으로 부탁드려요', '저번에 했던 전단지 4,000장 단면 다시 주세요', '전단지로 했으면 좋겠어요. 4,000장 단면이요', '저번이랑 같은 4,000장 단면 전단지요', '저번이랑 같은 전단지로 4,000장 단면이요']) assert.deepEqual(itemOf(flyer, text), ['전단지 4,000장 단면', 110000, false], text);
+});
+
 test('품목: 이름을 그대로 적었으면 그 상품이다. 긴 이름에만 있는 말까지 적었을 때만 긴 이름을 고른다', () => {
   const letter = '레터링 케이크 1호 45,000원;레터링 케이크 1호(15cm) 48,500원';
   assert.deepEqual(itemOf(letter, '레터링 케이크 1호 하나 주세요'), ['레터링 케이크 1호', 45000, false]);
@@ -943,4 +954,81 @@ test('취소하겠다는 글에는 아무것도 채우지 않는다', () => {
   const text = '토요일 4시 케이크 취소할게요', raw = orders.parse(ctx(), text);
   assert.equal(raw.stop, true);
   assert.ok(askNote(text, raw, TODAY) === raw);
+});
+
+/* 2026-12-25. 코드를 보지 않은 쪽이 지은 손님 말과 가격표 줄 601개에, 다른 쪽이 뜻을 따로 달아 서로 맞은 것(fixtures/solio-customer-words.json).
+   규칙은 모든 말을 알아듣지 못한다. 값이 빠지거나 틀린 채 나가는 쪽은 막고, 한 번 더 여쭙는 쪽은 지금보다 늘지 않게 본다 */
+const WORDS = need('./fixtures/solio-customer-words.json'), tally = (rows, of) => rows.reduce((t, x) => { const k = of(x); (t[k] ??= []).push(x); return t; }, {}), many = (t, k) => t[k]?.length || 0, show = (t, k) => (t[k] || []).map(x => x.join(' | ')).join('\n');
+const BANNER = '배너 35,000원;택배 3,500원;퀵 15,000원;배달 10,000원;포장 2,000원;설치 30,000원';
+test('손님 말: 받는 방법을 부탁하거나 물은 글에는 넣지 않은 값을 빠짐없이 알리고, 물건은 배너로 읽는다', () => {
+  const read = WORDS.way.map(([text, say]) => [text, say, askNote(text, orders.parse(ctx(BANNER), text, null), TODAY)]);
+  const told = tally(read.flatMap(([text, say, n]) => Object.entries(say).map(([k, v]) => [text, k, v, list(n.way).some(w => w.item === k)])), ([, , v, on]) => v + (on ? ' 알림' : ' 조용'));
+  // 하나는 「택배 취소하고 퀵으로 바꿀 수 있어요?」라서 새 견적을 만들지 않는 글이다
+  assert.ok(many(told, 'want 조용') <= 1, show(told, 'want 조용'));
+  assert.ok(many(told, 'refuse 알림') <= 13, show(told, 'refuse 알림'));
+  const goods = tally(read.map(([text, , n]) => [text, n.fields.item || '', n.fields.price || '']), ([, item, price]) => (item === '배너' && price === 35000 ? '배너' : /배너/.test(item) || !item ? '덜 읽음' : '다른 물건'));
+  assert.ok(many(goods, '배너') >= 89 && many(goods, '다른 물건') <= 1, show(goods, '다른 물건'));
+});
+test('손님 말: 값으로 주문한 글의 수량을 지어내지 않고, 다른 돈 이야기에는 되도록 묻지 않는다', () => {
+  const t = tally(WORDS.won.map(([text, kind, num]) => { const r = askRead(text, orders.parse(ctx('쿠키 2,500원;마들렌 2,800원'), text, null), TODAY); return [text, kind, num || '', r.values.count, r.asks.includes('count')]; }), ([, kind, num, count, ask]) => (kind === 'count' ? (String(num) === count ? 'count 맞음' : ask ? 'count 여쭘' : 'count 틀림') : ask ? kind + ' 여쭘' : kind + ' 확정'));
+  // 하나는 「5만원 입금하면 쿠키 그만큼 보내주시는거죠」다
+  assert.ok(many(t, 'order 확정') <= 1, show(t, 'order 확정'));
+  assert.equal(many(t, 'count 틀림'), 0, show(t, 'count 틀림'));
+  assert.ok(many(t, 'other 여쭘') <= 14, show(t, 'other 여쭘'));
+});
+test('손님 말: 규격이 같은 다른 물건을 확정하지 않고, 값을 틀리게 넣지 않는다', () => {
+  const SHOP = { print: '전단지 4,000장 단면 110,000원;전단지 4,000장 양면 145,500원;전단지 8,000장 단면 189,500원', photo: '증명사진 기본 4장 20,000원;증명사진 보정 8장 35,000원' };
+  const wonOf = (shop, row) => Number(SHOP[shop].split(';').find(x => x.startsWith(row)).slice(row.length).replace(/\D/g, ''));
+  const t = tally(WORDS.spec.map(([shop, text, row = '']) => { const [item, price, ask] = itemOf(SHOP[shop], text); return [text, row, item, price, ask, row ? wonOf(shop, row) : '']; }), ([, row, , price, ask, want]) => (!row ? (ask ? '다른 물건 여쭘' : price ? '다른 물건 확정' : '다른 물건 비움') : !price ? '비움' : price !== want ? '틀린 값' : ask ? '확인' : '확정'));
+  assert.equal(many(t, '다른 물건 확정'), 0, show(t, '다른 물건 확정'));
+  assert.equal(many(t, '틀린 값'), 0, show(t, '틀린 값'));
+  assert.ok(many(t, '비움') <= 22 && many(t, '확정') >= 26, show(t, '비움'));
+});
+test('손님 말: 가격표의 줄이 받는 방법의 값인지 파는 상품인지 가른다', () => {
+  // 상품을 받는 방법으로 보면 그 상품을 고를 수 없다. 같은 업종의 상품 줄이 있는 가게에 줄을 하나 더해, 그 방법을 부탁한 글에서 알림(way)이 서는지로 본다
+  const goods = trade => WORDS.line.filter(x => x[1] === 'product' && x[2] === trade).map(x => ';' + x[0] + ' 90,000원').join('');
+  const fee = (name, trade) => { const said = [...name.matchAll(/택배|퀵|배송|배달|출장|설치|포장/g)].join(', '), n = orders.parse(ctx('맞춤 카드 8,000원' + goods(trade) + ';' + name + ' 5,000원'), '맞춤 카드 하나요. ' + said + ' 부탁드려요', null); return list(n.way).length > 0; };
+  const rows = WORDS.line.filter(([name]) => !/추가금|퀵 기본요금/.test(name)), t = tally(rows.map(([name, kind, trade]) => [name, kind, fee(name, trade)]), ([, kind, on]) => kind + (on ? ' 받는 값' : ' 상품'));
+  assert.equal(many(t, 'product 받는 값'), 0, show(t, 'product 받는 값'));
+  assert.ok(many(t, 'fee 받는 값') >= 93, many(t, 'fee 받는 값') + '\n' + show(t, 'fee 상품'));
+});
+test('받는 방법: 줄의 이름만 보고 파는 상품과 받는 방법의 값을 가른다', () => {
+  // 앞에 붙은 이름(「현수막 설치비」)이 있는 줄은 그 이름의 상품도 파는 가게로 본다
+  const told = (name, more = '') => { const said = [...name.matchAll(/택배|퀵|배송|배달|출장|설치|포장/g)].join(', '); return list(askNote('맞춤 카드 하나요. ' + said + ' 부탁드려요', orders.parse(ctx('맞춤 카드 8,000원' + more + ';' + name + ' 5,000원'), '맞춤 카드 하나요. ' + said + ' 부탁드려요', null), TODAY).way).length > 0; };
+  const goods = '출장 세차,출장 뷔페 1인,출장 메이크업,출장 사진 촬영 2시간,출장 수리비,포장 김치 5kg,포장이사 5톤,포장 박스,포장 용기 500ml,배달 도시락 10인분,설치 미포함 선반,선반 설치 미포함,커튼 설치비 별도,당일배송 꽃다발,택배 박스 3호,택배 포장지 100매,퀵보드 설치,퀵 네일,새벽배송 샐러드,사과 5kg 택배비 포함,감귤 10kg 무료배송,감귤 10kg 택배,꽃 정기배송 월 4회,모둠회 포장,벽걸이 에어컨 설치,배달의민족 전용 세트,택배기사 조끼,설치미술 전시권,포장 비닐 500매,배송 비닐봉투 100매'.split(',');
+  const fees = '택배,택배비,택배 착불,편의점 택배,김치 택배 포장,방문 설치,설치 기본,포장 배송,택배 1~2개,택배(소),택배 소형,택배 대형,택배 냉동,해외배송,배송 해외,출장 1회,설치 1대당,퀵 18시 이후,배달비 3km 초과 1km당,택배 제주도,퀵 강남,배달 강남구,서울 전 지역 배송,배달 반경 5km,택배 도서 산간,퀵 오토바이 충무로→여의도,쿠키 택배비,선물포장,선물 포장비,지방 출장 교통비,야간 설치 할증,주말 배달,꽃배달 시내,제주도 화물 배송 별도'.split(',');
+  assert.deepEqual([goods.filter(name => told(name)), fees.filter(name => !told(name))], [[], []]);
+  for (const [name, more] of [['현수막 설치비', ';현수막 5m 45,000원'], ['아크릴 간판 택배 포장비', ';아크릴 간판 1m 90,000원']]) assert.deepEqual([told(name, more), told(name)], [true, false], name);
+});
+test('받는 방법: 가게가 「배송비」라고 적고 손님이 「택배로」라고 해도 알리고, 물건 이름이 붙은 줄(「쿠키 택배비」)도 받는 방법으로 본다', () => {
+  const way = (pricing, text) => { const n = askNote(text, orders.parse(ctx(pricing), text, null), TODAY); return [n.fields.item, n.fields.price, list(n.way).map(x => x.item).join()]; };
+  for (const text of ['배너 하나 택배로 보내 주세요', '배너 하나 배송 부탁드려요', '배너 하나요. 퀵으로 보내 주세요', '배너 하나 배달해 주세요']) assert.deepEqual(way('배너 35,000원;배송비 4,000원', text), ['배너', 35000, '배송비'], text);
+  assert.deepEqual(way('배너 35,000원;택배비 4,000원', '배너 하나요. 배송비 얼마예요?'), ['배너', 35000, '택배비']);
+  assert.deepEqual(way('배너 35,000원;택배비 4,000원', '배너 하나요. 택배 말고 퀵배송으로요'), ['배너', 35000, '']);
+  assert.deepEqual(way('쿠키 2,500원;쿠키 택배비 4,000원;선물포장 1,000원', '쿠키 20개 선물포장해서 택배로 보내 주세요'), ['쿠키', 2500, '쿠키 택배비,선물포장']);
+  // 값이라는 말을 띄어 적거나 일을 겹쳐 적은 줄도 같다
+  for (const [name, text] of [['퀵서비스 요금', '배너 하나 퀵으로 보내 주세요'], ['택배 발송비', '배너 하나 택배로 보내 주세요'], ['배송 설치비', '배너 하나 배송 부탁드려요'], ['지방 출장 교통비', '배너 하나요. 출장 되나요?'], ['야간 설치 할증', '배너 하나요. 설치 부탁드려요']]) assert.deepEqual(way('배너 35,000원;' + name + ' 20,000원', text), ['배너', 35000, name], name);
+  // 앞에 붙은 이름이 가격표의 다른 상품이면 그 상품의 설치비이고, 그런 상품이 없으면 그 일이 곧 상품이다
+  assert.deepEqual(way('현수막 5m 45,000원;현수막 설치비 50,000원', '현수막 5m 하나요. 설치도 부탁드려요'), ['현수막 5m', 45000, '현수막 설치비']);
+  const cool = '벽걸이 에어컨 설치비 100,000원;스탠드 에어컨 설치비 150,000원;배관 추가 15,000원';
+  for (const text of ['벽걸이 에어컨 설치비 얼마예요?', '벽걸이 에어컨 설치 부탁드려요', '벽걸이 에어컨 하나 달아 주세요']) assert.deepEqual(way(cool, text), ['벽걸이 에어컨 설치비', 100000, ''], text);
+  // 상품에 딸린 조건을 이름에 적은 줄은 상품이다
+  for (const [name, text] of [['사과 5kg 택배비 포함', '사과 5kg 하나 주세요'], ['사과 5kg 택배비 포함', '사과 5kg 하나 택배로 보내 주세요'], ['원목 책상 배송비 별도', '원목 책상 하나 주세요']]) assert.deepEqual(way('사과즙 20,000원;' + name + ' 35,000원', text), [name, 35000, ''], text);
+  for (const name of ['감귤 10kg 무료배송', '감귤 10kg 택배', '감귤 10kg 무료 택배']) assert.deepEqual(way('사과즙 20,000원;' + name + ' 35,000원', '사과즙 하나 택배로 보내 주세요'), ['사과즙', 20000, ''], name);
+  // 그 이름이 붙은 상품은 그대로 상품이다
+  for (const [name, text] of [['택배 박스 3호', '택배 박스 3호 하나요'], ['출장 세차', '출장 세차 부탁드려요'], ['새벽배송 샐러드', '새벽배송 샐러드 하나요'], ['벽걸이 에어컨 설치', '벽걸이 에어컨 설치 부탁드려요'], ['꽃 정기배송', '꽃 정기배송 신청할게요'], ['모둠회 포장', '모둠회 포장 하나요'], ['퀵보드 대여', '퀵보드 대여 하나요'], ['퀵 세차', '퀵 세차 부탁드려요'], ['포장 비닐 500매', '포장 비닐 500매 하나요']]) assert.deepEqual(way('도시락 8,000원;' + name + ' 50,000원', text), [name, 50000, ''], name);
+});
+test('받는 방법: 「안」이 붙었다고 마다한 말로 보지 않고, 마다한 말은 물음으로 끝나도 마다한 것이다', () => {
+  const way = text => { const n = askNote(text, orders.parse(ctx(BANNER), text, null), TODAY); return list(n.way).map(x => x.item).join(); };
+  for (const [text, want] of [['배너 하나 택배로 안 깨지게 보내 주세요', '택배'], ['배너 하나요. 택배 안에 카드 넣어 주세요', '택배'], ['배너 하나요. 포장 안 터지게 해 주세요', '포장'], ['배너 하나요. 배달 안 되나요?', '배달'], ['배너 하나요. 배달은 안 하시나요?', '배달'], ['배너 하나요. 설치는 안 해 주시나요?', '설치']]) assert.equal(way(text), want, text);
+  for (const text of ['배너 하나요. 택배 안 하고 직접 가도 되나요?', '배너 하나요. 택배 안 받고 찾으러 가도 돼요?', '배너 하나요. 포장은 안 해 주셔도 돼요', '배너 하나요. 택배 안 보내셔도 돼요', '배너 하나요. 퀵 안 부르셔도 돼요', '배너 하나요. 설치는 저희가 할게요', '배너 하나요. 설치는 제가 직접 하려고요', '배너 하나요. 택배는 됐고 찾으러 갈게요', '배너 하나요. 포장 하지 말고 주세요']) assert.equal(way(text), '', text);
+});
+test('받는 방법: 가격표에 없는 물건과 함께 말한 「택배 2건이요」는 확인을 받는다', () => {
+  for (const [text, ask] of [['머그컵 주문할게요. 택배 2건이요', true], ['명함 주문할게요. 포장 2개 해 주세요', true], ['택배 2건이요', false], ['안녕하세요 택배 2건 부탁드려요', false]]) assert.deepEqual([askRead(text, orders.parse(ctx(BANNER), text, null), TODAY).asks.includes('item'), itemOf(BANNER, text)[2]], [ask, ask], text);
+  assert.deepEqual(itemOf('배너 35,000원;택배 제주 6,500원', '택배 제주 2건이요'), ['택배 제주', 6500, false]);
+});
+test('수량: 배송비나 할인을 말한 문장과 이미 치른 값은 주문한 값이 아니고, 시킨 말이 바로 이어지면 주문이다', () => {
+  const count = text => { const r = askRead(text, orders.parse(ctx('쿠키 2,500원;마들렌 2,800원'), text, null), TODAY); return [r.values.count, r.asks.includes('count')]; };
+  for (const text of ['쿠키 주문할게요. 5만원까지 무료배송인가요?', '쿠키 주문할게요. 5만원부터 배송 무료인가요?', '쿠키 주문할게요. 무료배송 기준이 5만원인가요?', '쿠키 주문할게요. 5만원 미만은 배송비 받나요?', '쿠키 주문할게요. 5만원 미만도 배달 되나요?', '쿠키 주문할게요. 배송비로 5천원 더 보낼게요', '쿠키 주문할게요. 퀵 5천원이면 퀵으로 할게요', '쿠키 주문할게요. 지난번엔 5만원 냈었어요', '쿠키 주문할게요. 어제 3만원 입금했는데 확인 부탁드려요', '쿠키 주문할게요. 포인트 5,000원 있어요']) assert.deepEqual(count(text), ['1', false], text);
+  for (const text of ['쿠키로 ₩50,000원 주문이요', '쿠키로 ₩ 50,000 원 주문할게요', '쿠키로 오만 정도로 부탁드려요', '쿠키로 삼만 이내로 부탁드려요', '쿠키 택배 5만원 주문할게요', '쿠키 5만원어치요. 배송비는 따로 드릴게요', '쿠키 5만원어치 주문하면 배송비 무료죠?', '쿠키 5만원으로 맞췄으면 좋겠어요', '쿠키 5만원어치 했으면 해요', '쿠키 택배 ₩50,000원 주문할게요', '쿠키 5만원이요. 배송비는 따로 드릴게요', '쿠키 5만원 정도로 저번에 샀던 걸로 주문할게요']) assert.deepEqual(count(text), ['', true], text);
 });

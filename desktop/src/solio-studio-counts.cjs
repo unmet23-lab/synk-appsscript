@@ -342,4 +342,4 @@ function unknown(text){
   return /[가-힣A-Za-z]{2}/.test(rest);
 }
 
-module.exports={askedCount,unknown,mark,THING,SOME};
+module.exports={askedCount,unknown,mark,THING,SOME,PAST,BREAK:/[!?~\n]+|\.(?!\d)|(?<=[요다죠까네]) +/};

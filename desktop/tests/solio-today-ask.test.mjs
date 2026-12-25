@@ -349,6 +349,23 @@ test('짐작해 채운 칸만 있으면 초점은 큰 단추에 두되, 누르�
   assert.deepEqual(window.__errors, []);
 });
 
+test('칸이 하나도 없어도 넣지 않은 값의 알림은 큰 단추 뒤에 두지 않고 보인다. 알릴 것이 없거나 답장이 나온 뒤에는 굴리지 않는다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '머그컵 12,000원;택배 3,500원' } } }), { window, document } = createMiniWindow({ width: 768, height: 544 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }, shown = [];
+  const view = createTodayAskView(body, m => h.do(m.do, m.value), document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true, reveal: (a, b, c, n) => shown.push(n) });
+  await h.do('text', '28일 오후 2시에 머그컵 하나 택배로 보내 주세요'); await h.do('read'); view.render(h.see(), { enter: true });
+  assert.equal(h.see().fields.length, 0);
+  assert.equal(document.activeElement.textContent, '답장과 견적 만들기');
+  assert.ok(shown.length === 1 && shown[0].textContent.includes('택배 3,500원은 넣지 않았습니다'), shown.map(n => n.textContent).join());
+  shown.length = 0; await h.do('make'); view.render(h.see());
+  assert.deepEqual([h.see().step, shown.length], ['made', 0]);
+  await h.do('later'); await h.do('text', '12월 28일 오후 2시에 머그컵 하나 주문할게요'); await h.do('read'); view.render(h.see(), { enter: true });
+  assert.deepEqual([h.see().step, h.see().fields.length, shown.length], ['fill', 0, 0]);
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
+});
+
 test('요일에 따라 값이 다른 것은 아는데 그날의 값을 모르면 가격만 비우고 까닭을 말한다', async t => {
   const h = rig(t, { canon: studioOf('가족사진 250,000원;주말 추가금 50,000원') }), of = k => h.see().fields.find(f => f.key === k)?.value, why = '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.';
   await h.do('text', '토요일 2시에 가족사진이요'); await h.do('read');
