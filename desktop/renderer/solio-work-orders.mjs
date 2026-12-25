@@ -129,7 +129,7 @@ const PANELS = {
   plan(c, r) {
     const n = at(r, 'plan'), f = c.form(n, () => planStart(r, c.w.today)), p = planOf(r, f), part = (k, label) => [field(`${n}|${k}`, label, f[k], { num: true, unit: '%', max: 2 }), field(`${n}|${k}On`, `${label} 받을 날`, f[`${k}On`], { type: 'date' })];
     return [h('div', { cls: 'fs' }, part('first', '계약금'), f.three ? part('mid', '중도금') : null, fact('잔금', p.ok ? `나머지 ${p.plan.at(-1).rate}%` : '나머지'), field(`${n}|lastOn`, '잔금 받을 날', f.lastOn, { type: 'date' }), tick(`${n}|three`, '중도금도 받기', f.three)),
-      para(p.ok ? `${p.text}입니다.${r.paid + p.back > 0 ? ` 이미 받은 ${won(r.paid + p.back)}${p.back ? `(돌려드린 ${won(p.back)} 포함)` : ''}은 앞의 것부터 채웁니다.` : r.paid === null ? ' 앞서 받은 돈은 없는 것으로 적으니, 있으면 받은 돈부터 적어 주세요.' : ''} 받을 날이 되면 오늘 목록에서 알려 드립니다.` : p.text, p.ok ? 'tip' : 'tip bad'),
+      para(p.ok ? `${p.text}입니다.${r.paid + p.back > 0 ? ` 이미 받은 ${won(r.paid + p.back)}은 앞의 것부터 채웁니다.${p.back ? ` 그 가운데 ${won(p.back)}은 돌려드렸습니다.` : ''}` : r.paid === null ? ' 앞서 받은 돈은 없는 것으로 적으니, 있으면 받은 돈부터 적어 주세요.' : ''} 받을 날이 되면 오늘 목록에서 알려 드립니다.` : p.text, p.ok ? 'tip' : 'tip bad'),
       save('이렇게 나눠 받기', r, { off: !p.ok, side: r.payments.length ? [btn('나눠 받지 않기', { do: 'savePanel', key: r.key, clear: true }, { key: 'b:clear' })] : [] })];
   },
   /* 고쳐 달라는 요청 세기. 처음에는 몇 번까지 그냥 해 드리는지 정하고, 그 뒤로는 한 번씩 적는다 */

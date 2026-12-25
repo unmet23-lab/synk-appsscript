@@ -116,7 +116,7 @@ test('돈 탭의 줄은 볼 것이 생겼을 때만 서고, 셈하지 못할 때
   // 건넨 주문이 없어도 돌려드린 돈이 있던 주는 보인다
   const gave = week(0, 0);
   gave.last.back = 50000;
-  assert.equal(see({ week: gave }).week, '지난 두 주에는 건넨 주문이 없고, 50,000원을 돌려드렸습니다');
+  assert.equal(see({ week: gave }).week, '지난주에는 건넨 주문 없이 50,000원을 돌려드렸습니다');
   assert.deepEqual([week(2, 2), week(1, 3), week(0, 0)].map(M.weekSay), ['지난주에 2건 건넸고, 그 앞 주와 같습니다', '지난주에 1건 건넸고, 그 앞 주보다 2건 적습니다', '지난 두 주에는 건넨 주문이 없습니다']);
   assert.deepEqual([goal({ needed: 0 }), goal({ missing: 2, profit: null, needed: null }), goal({ needed: null, unit: null }), goal({ needed: null, unit: -100 }), null].map(M.goalSay),
     ['이번 달 목표를 채웠습니다', '비용을 적지 않은 주문이 2건 있어 셈하지 못했습니다', '이번 달에 건넨 주문이 아직 없어, 한 건에 얼마가 남는지 적어 주셔야 합니다', '한 건에 남는 돈이 없어 셈하지 못했습니다', '한 달에 남기고 싶은 돈을 적으면 주문이 몇 건 더 필요한지 셈합니다']);

@@ -494,8 +494,8 @@ export function goalSay(g) {
 /* 견주는 두 주에 돌려드린 돈. 건넨 주문이 없어도 이것이 있으면 「지난주」 줄이 선다 */
 const backOf = k => (k.last.back || 0) + (k.prior.back || 0);
 export function weekSay(k) {
-  const n = k.last.count - k.prior.count, back = backOf(k);
-  if (!k.last.count && !k.prior.count) return `지난 두 주에는 건넨 주문이 없${back ? `고, ${won(back)}을 돌려드렸습니다` : '습니다'}`;
+  const n = k.last.count - k.prior.count;
+  if (!k.last.count && !k.prior.count) return k.last.back ? `지난주에는 건넨 주문 없이 ${won(k.last.back)}을 돌려드렸습니다` : '지난 두 주에는 건넨 주문이 없습니다';
   return `지난주에 ${num(k.last.count)}건 건넸고, 그 앞 주${n ? `보다 ${num(Math.abs(n))}건 ${n > 0 ? '많습니다' : '적습니다'}` : '와 같습니다'}`;
 }
 /* 본체는 금액대마다 「기본」과 「급행」을 붙여 나눈다. 급행 견적이 없으면 나눌 까닭이 없으니 금액대만 보인다 */
