@@ -116,6 +116,12 @@ test('404 화면은 검색과 방문 수에서 빠지고, 어느 깊이에서 �
   assert.equal(관문({ '404.html': html.replace('<meta name="synk-visit-scope" content="excluded">', '') }).length, 1, '제외 표시가 빠지면 관문이 막는다');
 });
 
+test('404 화면을 휴대폰에서 가로로 누여도 긴 몽골어 이름이 옆 설명에 닿지 않게 화면 폭에 맞춰 줄인다', () => {
+  const page = 읽기(홈, '404.html');
+  const landscape = page.slice(page.indexOf('@media (max-height:560px)'), page.indexOf('@media (max-width:560px)'));
+  assert.match(landscape, /\n  nav b\{font-size:18px!important\}[\s\S]*\n  \[lang=mn\] nav b\{font-size:min\(18px,2\.7vw\)!important\}/);
+});
+
 test('404 화면은 /en/ 주소와 영어 브라우저에 영어, 몽골어 브라우저에 몽골어, 그 밖에는 한국어를 보인다', () => {
   const html = 읽기(홈, '404.html');
   assert.match(html, /<html lang="ko" data-lang="ko">/u, '스크립트가 꺼져 있으면 한국어다');

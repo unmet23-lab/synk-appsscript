@@ -89,6 +89,8 @@ nav a:focus-visible{outline:0;background:#0a0a0a;color:#fff}
   .go{padding-bottom:20px}
   .home{height:44px;padding:0 20px}
   nav b{font-size:18px!important}
+  /* 몽골어는 한 낱말이 길어 좁은 화면에서 옆 설명에 닿는다 */
+  [lang=mn] nav b{font-size:min(18px,2.7vw)!important}
 }
 
 /* 휴대폰과 세로로 세운 태블릿: 위가 밤, 아래가 낮 */

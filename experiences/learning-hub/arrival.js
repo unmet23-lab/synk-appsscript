@@ -17,7 +17,9 @@
     // So neither this move nor the link at the top passes a referrer.
     document.head.append(Object.assign(document.createElement('meta'), { name: 'referrer', content: 'no-referrer' }));
     location.replace('https://synk.im/level/?from=learning-hub');
-  } else {
+  } else if (document.referrer || history.length === 1) {
+    // Our account page hides where a visit came from and opens this page in the same tab. So a visit with no referrer
+    // that already has a page behind it also keeps this page as it was.
     const line = document.getElementById('new-start');
     if (line) line.hidden = false;
   }

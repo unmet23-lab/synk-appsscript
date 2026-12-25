@@ -133,10 +133,10 @@ test('the hub does not lead to the taken-down spaceship game or use its pictures
 // to the new start page. Our own pages, the account frame and the PC app must keep opening this page as it is.
 test('only a visit that clearly came from an old post goes on to the new start page', () => {
   const arrival = fs.readFileSync(new URL('arrival.js', here), 'utf8'), next = 'https://synk.im/level/?from=learning-hub';
-  const arrive = ({ host = 'synk.im', search = '', referrer = '', framed = false, app = {}, agent = 'Mozilla/5.0 Chrome/148.0.0.0 Mobile Safari/537.36' }) => {
+  const arrive = ({ host = 'synk.im', search = '', referrer = '', pages = 1, framed = false, app = {}, agent = 'Mozilla/5.0 Chrome/148.0.0.0 Mobile Safari/537.36' }) => {
     const line = { hidden: true }, moved = [], tags = [], window = { ...app };
     window.top = framed ? {} : window;
-    vm.runInNewContext(arrival, { window, URLSearchParams, navigator: { userAgent: agent },
+    vm.runInNewContext(arrival, { window, URLSearchParams, navigator: { userAgent: agent }, history: { length: pages },
       document: { referrer, getElementById: () => line, createElement: () => ({}), head: { append: tag => tags.push(`${tag.name}=${tag.content}`) } },
       location: { hostname: host, search, replace: url => moved.push(url) } });
     assert.deepEqual(tags, moved.length ? ['referrer=no-referrer'] : [], 'the new page counts a visit without a synk.im referrer as one person');
@@ -146,9 +146,10 @@ test('only a visit that clearly came from an old post goes on to the new start p
   expect(next, ['https://l.facebook.com/', 'https://m.facebook.com/', 'https://l.instagram.com/', 'https://www.tiktok.com/', 'https://www.youtube.com/',
     'android-app://com.facebook.katana/', 'android-app://com.google.android.youtube/'].map(referrer => ({ referrer })));
   expect(next, ['?fbclid=x', '?a=1&fbclid=x', '?from=lab-facebook', '?from=lab-instagram', '?from=lab-tiktok', '?from=lab-youtube&x=1'].map(search => ({ search })));
-  expect('line', [{}, { referrer: 'https://www.google.com/' }, { referrer: 'https://notfacebook.com/' }, { referrer: 'https://facebook.com.example/' }, { search: '?from=lab' }]);
+  expect('line', [{}, { referrer: 'https://www.google.com/' }, { referrer: 'https://www.google.com/', pages: 3 }, { referrer: 'https://notfacebook.com/' }, { referrer: 'https://facebook.com.example/' }, { search: '?from=lab' }]);
   const post = { referrer: 'https://l.facebook.com/', search: '?fbclid=x' };
-  expect('as it was', [{ referrer: 'https://synk.im/try/word-magic/' }, { ...post, referrer: 'https://synk.im/account/client.html' }, { referrer: 'https://workspace.synk.im/' },
+  // The account page sends no referrer and opens this page in the same tab, so only the page behind it tells.
+  expect('as it was', [{ pages: 2 }, { referrer: 'https://synk.im/try/word-magic/' }, { ...post, referrer: 'https://synk.im/account/client.html' }, { referrer: 'https://workspace.synk.im/' },
     { ...post, framed: true }, { ...post, app: { synkProduct: {} } }, { ...post, app: { synkDesktop: {} } }, { ...post, agent: 'Mozilla/5.0 SYNKWorld/0.4.35 Electron/44.5.1' }, { ...post, host: '127.0.0.1' }]);
   const page = fs.readFileSync(new URL('index.html', here), 'utf8');
   assert.match(page, /<div id="new-start" hidden><a class="account-link"[^>]* referrerpolicy="no-referrer" href="https:\/\/synk\.im\/level\/\?from=learning-hub">/);
