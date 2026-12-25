@@ -19,16 +19,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: android-guest, gpu: guest, light: '', wrap: '' }
-          - { name: android-lava, gpu: lavapipe, light: '', wrap: '' }
-          - { name: android-host, gpu: host, light: '', wrap: 'xvfb-run -a' }
-          - { name: android-light, gpu: swangle_indirect, light: '1', wrap: '' }
+          - { name: android-crumb-sync, gpu: swangle_indirect, crumb: 'sync', light: '', wrap: '' }
+          - { name: android-crumb-async, gpu: swangle_indirect, crumb: 'async', light: '', wrap: '' }
     env:
       MODE: android
       APIS: '36 35 34'
       GPU: ${{ matrix.gpu }}
       HIDE: '1'
       WRAP: ${{ matrix.wrap }}
+      CRUMB: ${{ matrix.crumb }}
       LIMIT_MIN: 22
     steps:
       - uses: actions/checkout@v4

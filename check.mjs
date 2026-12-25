@@ -20,6 +20,14 @@ const check = (ok, what, detail = '') => { results.push({ ok: !!ok, what, detail
 // ── 쪽 서버. 앱의 사본을 그대로 주고, 문서 맨 앞에 기록만 하는 짧은 대본을 끼운다 ──
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 // 오류, 소리 장치가 바뀐 때, 화면 꺼짐 막기, 창이 숨은 때를 적는다. 앱이 하는 일은 바꾸지 않는다
+const T0C = Date.now();
+// 그리기 명령마다 발자국을 남긴다. 기기가 굳으면 서버에 남은 마지막 발자국이 멎은 자리다
+const CRUMB = `(()=>{const P=WebGL2RenderingContext.prototype,sync=${process.env.CRUMB === 'sync'};let n=0,box=[],prog=new Map(),src=new Map(),cur='';
+const put=(t)=>{n++;try{const x=new XMLHttpRequest();x.open('POST','/crumb',false);x.send(n+' '+t);}catch(e){}};
+const ss=P.shaderSource,at=P.attachShader,up=P.useProgram;P.shaderSource=function(s,t){src.set(s,t.length+':'+((t.match(/uniform sampler2D [^;]+/g)||[]).length)+'칸');return ss.call(this,s,t);};P.attachShader=function(p,s){prog.set(p,src.get(s));return at.call(this,p,s);};P.useProgram=function(p){cur=prog.get(p);return up.call(this,p);};
+const brief=(a)=>[...a].map(v=>v==null?'-':typeof v==='object'?(v.constructor&&v.constructor.name||'obj')+(v.width?v.width+'x'+v.height:v.length||''):v).join(',').slice(0,120);
+for(const k of ['drawArrays','texImage2D','texSubImage2D','texStorage2D','generateMipmap','framebufferTexture2D','linkProgram','readPixels','clear','blitFramebuffer','copyTexSubImage2D','deleteTexture','fenceSync']){const f=P[k];if(!f)continue;P[k]=function(...a){const c=this.canvas,t=k+'('+brief(a)+') 판'+c.width+'x'+c.height+(k==='drawArrays'?' 셰이더 '+cur+' 창 '+[...this.getParameter(this.VIEWPORT)]+' 칼 '+[...this.getParameter(this.SCISSOR_BOX)]:'');put('앞 '+t);const r=f.apply(this,a);if(sync){this.finish();put('뒤');}return r;};}
+})();`;
 const PROBE = `(()=>{if(window.__probe)return;window.__probe=1;${process.env.HIDE ? "for(const C of [window.WebGL2RenderingContext])if(C){const g=C.prototype.getParameter;C.prototype.getParameter=function(k){const v=g.call(this,k);return typeof v==='string'&&/swiftshader|llvmpipe|lavapipe/i.test(v)?'이름 숨김':v;};}" : ''}window.__err=[];window.__ev=[];const t=()=>Math.round(performance.now()),put=(...a)=>window.__ev.push([t(),...a]);
 addEventListener('error',e=>__err.push(e.target&&e.target!==window?('못 받음 '+(e.target.currentSrc||e.target.src||e.target.href||e.target.tagName)):String(e.message)+' '+(e.filename||'').split('/').pop()+':'+e.lineno),true);
 addEventListener('unhandledrejection',e=>__err.push('promise '+String(e.reason&&e.reason.message||e.reason)));
@@ -42,7 +50,8 @@ const server = http.createServer((q, s) => {
   const u = new URL(q.url, HOST); let p = decodeURIComponent(u.pathname);
   if (p === '/ok') { s.writeHead(200, { 'content-type': MIME['.html'] }); s.end('<!doctype html><meta name="viewport" content="width=device-width"><title>ok</title><body style="margin:0;height:100vh;background:#123">ok<script>window.__hit=[];addEventListener("pointerdown",e=>__hit.push([e.clientX,e.clientY,innerWidth,innerHeight,devicePixelRatio]))</script>'); return; }
   if (p === '/gl') { s.writeHead(200, { 'content-type': MIME['.html'] }); s.end(PLAIN); return; }
-  if (p === '/probe.js') { s.writeHead(200, { 'content-type': MIME['.mjs'] }); s.end(PROBE); return; }
+  if (p === '/probe.js') { s.writeHead(200, { 'content-type': MIME['.mjs'] }); s.end((process.env.CRUMB ? CRUMB : '') + PROBE); return; }
+  if (p === '/crumb') { let b = ''; q.on('data', (d) => { b += d; }); q.on('end', () => { fs.appendFileSync(`${OUT}/crumb.txt`, `${((Date.now() - T0C) / 1000).toFixed(2)} ${b}\n`); s.end('1'); }); return; }
   if (p === '/eye.mjs') { s.writeHead(200, { 'content-type': MIME['.mjs'] }); s.end(fs.readFileSync(new URL('./eye.mjs', import.meta.url))); return; }
   if (p.endsWith('/')) p += 'index.html';
   const f = path.join(SITE, p); let b;
