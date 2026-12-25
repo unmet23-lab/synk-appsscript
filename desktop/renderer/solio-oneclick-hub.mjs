@@ -976,7 +976,9 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
   {
     const u = isObj(update) ? update : null, ust = u?.state || '';
     const cur = verText(u?.currentVersion) || verText(version), latest = verText(u?.latestVersion);
-    const appNew = ['available', 'downloading', 'ready'].includes(ust);
+    // 받아 두고 저절로 바꿀 때를 기다리는 판은 사장님이 할 일이 아니다. 경고로 세우지 않고 받아 두었다고만 말한다(2026-12-25)
+    const kept = ust === 'ready' && u.waiting === true;
+    const appNew = !kept && ['available', 'downloading', 'ready'].includes(ust);
     const engineVer = verText(raw?.engine?.version) || verText(raw?.status?.engine);
     const feedVer = [raw?.feed?.version, raw?.update?.available].map(verText).filter(Boolean).sort((a, b) => cmpVer(b, a))[0] || '';
     const partNew = !!(backupOn && engineVer && feedVer && cmpVer(feedVer, engineVer) > 0);
@@ -992,8 +994,8 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
     const appRunning = ['downloading', 'opening'].includes(ust);
     const uMode = unifiedMode === 'both' || unifiedMode === 'app' || unifiedMode === 'backup' ? unifiedMode : null;
     const updatingNow = uMode !== null || unifiedUpdating === true || bkRunning || appRunning;
-    const tone = updatingNow ? 'run' : appNew || partNew ? 'warn' : failed ? 'warn' : checking ? 'run' : ust === 'current' && !feedUnknown ? 'ok' : 'idle';
-    const word = updatingNow ? '업데이트 중' : appNew || partNew ? '업데이트 필요' : failed ? '확인 실패' : checking ? '확인 중' : ust === 'current' && !feedUnknown ? '최신' : ust === 'disabled' ? '직접 관리' : '확인 전';
+    const tone = updatingNow ? 'run' : appNew || partNew ? 'warn' : failed ? 'warn' : checking ? 'run' : (ust === 'current' || kept) && !feedUnknown ? 'ok' : 'idle';
+    const word = updatingNow ? '업데이트 중' : appNew || partNew ? '업데이트 필요' : failed ? '확인 실패' : checking ? '확인 중' : ust === 'current' && !feedUnknown ? '최신' : kept && !feedUnknown ? '기다리는 중' : ust === 'disabled' ? '직접 관리' : '확인 전';
     const parts = [ust === 'error' ? '업데이트 확인 실패' : cur ? `솔리오 ${cur}${ust === 'current' ? ' 최신' : ''}` : '',
       feedFailed ? `자동 백업 ${engineVer}, 새 판 확인 실패` : feedUnknown ? `자동 백업 ${engineVer}, 새 판 확인 전` : engineWatch ? `자동 백업 ${engineVer}` : ''].filter(Boolean);
     const appBusy = appRunning || uMode === 'app' || uMode === 'both';
@@ -1007,6 +1009,7 @@ export function buildOneclickCockpit({ pcAudit = null, pcProfile = null, pcOn = 
         : appNew ? '새 업데이트가 있습니다 (솔리오 ' + (latest || '새 판') + ', 설정에서 업데이트)'
           : partNew ? '새 업데이트가 있습니다 (자동 백업 ' + feedVer + ', 설정에서 업데이트)'
             : ust === 'current' && !feedUnknown && !failed ? (engineWatch ? '솔리오 ' + cur + ' 최신 (자동 백업 ' + engineVer + ' 포함)' : cur ? '솔리오 ' + cur + ' 최신' : '솔리오와 자동 백업의 새 판을 확인합니다')
+              : kept && !feedUnknown && !failed ? '솔리오 새 판' + (latest ? '(' + latest + ')' : '') + '을 받아 두었습니다. 앱을 쓰지 않을 때 저절로 바뀝니다'
               : parts.join(', ') || '솔리오와 자동 백업의 새 판을 확인합니다';
     const bits = appNew && partNew ? [{ text: `솔리오${latest ? `(${latest})` : ''}와 자동 백업(${feedVer})의 새 판이 나왔습니다`, bad: true }]
       : appNew ? [{ text: `솔리오 새 판${latest ? `(${latest})` : ''}이 나왔습니다`, bad: true }]

@@ -23,6 +23,9 @@ function runBoth(args, envExtra = {}) {
   return { js, rs };
 }
 
+// 깔린 실행 파일은 새 판을 합친 뒤에야 바뀐다. 그래서 아는 플래그 목록은 견주지 않는다(install.cjs가 깔기 전에 견준다).
+const withoutFlagList = (r) => r.stderr.replace(/아는 것은 .* 뿐이다/, '');
+
 test('record-search: 실제 저장소 전 경로 Node 100% 바이트 패리티', NEED_BIN, () => {
   const cases = [
     ['솔리오'],
@@ -44,7 +47,7 @@ test('record-search: 실제 저장소 전 경로 Node 100% 바이트 패리티',
     const { js, rs } = runBoth(args);
     assert.equal(rs.status, js.status, `exit code mismatch for ${JSON.stringify(args)}`);
     assert.equal(rs.stdout, js.stdout, `stdout mismatch for ${JSON.stringify(args)}`);
-    assert.equal(rs.stderr, js.stderr, `stderr mismatch for ${JSON.stringify(args)}`);
+    assert.equal(withoutFlagList(rs), withoutFlagList(js), `stderr mismatch for ${JSON.stringify(args)}`);
   }
 });
 
@@ -108,9 +111,10 @@ test('record-search: 백틱 안 파이프 · 24,000자 출력 한도 · 150자 �
   }
 });
 
-test('record-search: --현재 Node 위임 및 tools/기록찾기.js 자동 위임', NEED_BIN, () => {
-  // Rust 직접 호출 시 --현재는 Node로 위임되어 동일 출력
-  const { js, rs } = runBoth(['--현재', '오리진', '--json']);
+test('record-search: --원문 Node 위임 및 tools/기록찾기.js 자동 위임', NEED_BIN, () => {
+  // Rust 직접 호출 시 --원문은 Node로 위임되어 동일 출력
+  const { js, rs } = runBoth(['--원문', 'docs/AI_운영원칙.md#비용과-권한']);
+  assert.equal(js.status, 0);
   assert.equal(rs.status, js.status);
   assert.equal(rs.stdout, js.stdout);
 

@@ -1,0 +1,142 @@
+{
+  "검수자": {
+    "모델": "gpt-6.3-astra",
+    "작성자": "claude"
+  },
+  "판": {
+    "C1": {
+      "판정": "고침",
+      "흠": ["지3", "지4", "지5", "지6", "지17", "지20"],
+      "고칠것": [
+        {
+          "무엇": "지3·지5. 쓰는 끝이 3.7초인데 3.6초에야 앞발을 든다. 마지막 장에만 접촉이 완성되면 편집 구간에는 발이 닿지 않는다. 일어서기와 앞발 올리기를 한 동작으로 묶는다.",
+          "고칠문장": "ACTION: At about 0.4 s both ears prick forward. At about 1.4 s its eyes move toward the bare middle of the window ledge. Until about 2.5 s only its ears, forehead and eyes show above the wood. At about 2.5 s it rises on its hind legs in one continuous movement, bringing one white front paw up with its shoulders and pressing the pink pads against the outer glass. It keeps the pads against the pane through the last frame, breathing softly."
+        },
+        {
+          "무엇": "지4·지20. C1 끝그림에서는 앞발이 눈높이에 있고 고양이가 화면 왼쪽 위를 향한다. C2 시작그림에서는 앞발이 코 높이까지 낮아지고 시선도 내려간다. 화면 크기 변화만으로 설명되지 않는 자세 차이다. C1 끝그림을 C2의 접촉 자세에 맞춰 다시 뽑는다. 컷표 C1 끝그림도 바꾼다",
+          "고칠문장": "ACTION: At the end the raised paw is to the left of the cat's face in the frame, the tops of its toes level with its pink nose and below both eyes, its pads flat against the glass. Its gaze angles down toward the bare window ledge at the lower left of the frame."
+        },
+        {
+          "무엇": "지6·지17. 정면이라는 말만 있고 대칭 정면의 기준이 빠졌다. 고정 범위에 기울임 금지도 빠졌다.",
+          "고칠문장": "CAMERA: Locked-off, symmetrical frontal composition, with the two dark wooden uprights framing the pane equally on either side of the vertical centreline. The camera stays locked just above the window ledge and never pulls back or tilts."
+        }
+      ],
+      "새흠": []
+    },
+    "C2": {
+      "판정": "고침",
+      "흠": ["지3", "지4", "지6", "지7", "지17", "지20", "지21"],
+      "고칠것": [
+        {
+          "무엇": "지3·지4. 시작그림에서 이미 닿은 발을 0.4초에 뗐다가 0.8초에 다시 붙이고 1.4초에 또 두드린다. 두 번째에는 떼는 과정도 없다. 첫 접촉은 C1에서 이어받고 C2에서는 한 번만 다시 두드린다. 두 번의 효과음은 실제 접촉 장에 맞춘다. 컷표 C2 소리도 바꾼다",
+          "고칠문장": "ACTION: The first contact carries over from the preceding shot, with the pink pads already flat against the glass at nose height. At about 1.4 s the cat draws the paw two centimetres off the glass and immediately taps it back against the pane once, leaving the pads in contact."
+        },
+        {
+          "무엇": "지3·지7. 1.9초에 들어와 마지막 장까지 숙이는 코트는 쓰는 끝 2.5초까지 윤슬의 접근을 보여 줄 시간이 짧다. 옷만 등장 주체로 썼고 인물표도 비었다. C3의 윤슬을 인물로 등록하고 접근을 먼저 시작한다. 컷표 C2 인물·연기·out도 바꾼다",
+          "고칠문장": "ACTION: At about 0.5 s Yoonseul, the same 22-year-old Korean woman in a wide-collared cream wool coat and soft grey scarf, approaches outside from the left edge of the frame toward the space immediately to the left of the cat. At about 2.4 s she bends toward the pane, bringing the blurred front of her coat closer behind the cat. Only her coat and the hanging end of her scarf are visible, and her face never enters the frame."
+        },
+        {
+          "무엇": "지4·지20. C2要求 고양이가 끝까지 아래를 보지만 C3 첫 장에서는 화면 왼쪽 위의 윤슬을 향하고 앞발도 눈높이까지 올라와 있다. 접근에 대한 반응으로 자세를 연결하고 4초 판의 사용 끝을 3.5초로 늦춘다. 컷표 C2 out·소리도 바꾼다",
+          "고칠문장": "ACTION: At about 2.4 s the cat turns its visible ear and muzzle toward Yoonseul at the left of the frame, lifting its gaze toward her as the pressed paw slides a short distance up the pane until the toes are level with its eyes."
+        },
+        {
+          "무엇": "지6·지17. 매크로와 옆에서 보는 방향이 CAMERA에 명시되지 않았다. 그림은 고양이의 양쪽 눈과 코가 보이는 비스듬한 근접 구도다.",
+          "고칠문장": "CAMERA: Locked-off macro close-up from a slight side angle at the cat's eye level, with both eyes visible, its paw at the lower left and its pink nose right of centre. The camera stays locked at this angle and never pulls back or tilts."
+        },
+        {
+          "무엇": "지7. 윤슬 이외의 추가 인물을 막는 문장이 LOOK에 없다.",
+          "고칠문장": "LOOK: No new people beyond Yoonseul, no new text."
+        },
+        {
+          "무엇": "지21. 고양이 눈이 크게 보이는 극접인데 깜빡임 횟수와 시점이 없다.",
+          "고칠문장": "ACTION: The cat blinks once at about 0.4 s and keeps both eyes open through the tap and the turn toward Yoonseul."
+        }
+      ],
+      "새흠": []
+    },
+    "C3": {
+      "판정": "고침",
+      "흠": ["지3", "지6", "지15", "지17", "지24"],
+      "고칠것": [
+        {
+          "무엇": "지3. 눈이 커지는 0.6초와 턱을 돌리는 1.1초가 0.5초 차이다. 2.6초 대답 뒤 웃음까지 쓰려면 사용 끝 3.1초도 이르다. 첫 박자를 0.2초로 당기고 사용 끝을 4.0초로 늦춘다. 컷표 C3 연기·out도 바꾼다",
+          "고칠문장": "ACTION: At about 0.2 s her eyes widen slightly as she looks down at the bare middle of the window ledge, her open palm already flat against the glass at the left of the frame."
+        },
+        {
+          "무엇": "지15·지24. 대사는 8음절이므로 1.1초부터 2.4초까지 말하려면 초당 약 6.2음절이다. 고양이의 대답을 2.6초로 고정하면 실제 대사가 늘어졌을 때 겹친다. 윤슬의 발화 종료를 기준으로 대답과 웃음을 잇고 받은 판에서 끝을 잰다. 컷표 C3 연기·소리도 바꾼다",
+          "고칠문장": "ACTION: At about 1.1 s Yoonseul, just left of centre, turns her chin slightly toward the cat at the right edge and speaks the single Korean dialogue line in one breath, about 6.2 syllables per second, aiming to finish by 2.4 s. The cat keeps its mouth closed throughout her line. Immediately after her final syllable, the cat opens and closes its mouth once for a short meow while Yoonseul's lips stay closed. She then smiles softly and looks back down at the bare middle of the ledge."
+        },
+        {
+          "무엇": "지6·지17. 창틀이 화면 양쪽에 있다는 설명만으로는 컷표의 틀 안의 틀 기법과 고정 범위가 충분히 특정되지 않는다.",
+          "고칠문장": "CAMERA: Locked-off frame-within-a-frame composition, with the dark wooden uprights and lower rail forming the inner frame around Yoonseul and the cat. The camera stays locked just above the ledge at the low angle and never pulls back or tilts."
+        }
+      ],
+      "새흠": [
+        {
+          "무엇": "PULSE 손님 편의 대사는 DIALOGUE 줄에만 적도록 되어 있는데 ACTION에 직접 들어 있다. SOUND도 야옹을 2.6초로 고정해 발화 종료에 맞춘 연기와 어긋날 수 있다.",
+          "고칠문장": "DIALOGUE: \"너도 이거 보러 왔어?\" (1.1-2.4s)\nSOUND: Only Yoonseul's natural Korean speaking voice over quiet room tone, followed by one short soft meow immediately after her last syllable. No music, no other voices, no other sound effects."
+        }
+      ]
+    },
+    "C4": {
+      "판정": "고침",
+      "흠": ["지3", "지4", "지6", "지12", "지17", "지18"],
+      "고칠것": [
+        {
+          "무엇": "지3·지4·지18. 시작그림은 손가락이 천 위에 펴지고 천이 유리 면에 넓게 밀착된 모습이다. 허공에서 시작한다고 쓰면 천이 유리에서 튕겨 나올 수 있다. 2.6초에 시작하는 닦기도 사용 끝 3.2초에 너무 가깝다. 처음부터 가볍게 닿은 천을 0.3초에 고쳐 쥐고 1.25초에 멈칫한 뒤 2.2초에 누른다. 컷표 C4 연기도 바꾼다",
+          "고칠문장": "ACTION: The grey cloth already rests lightly against the inner pane at the upper right. At about 0.3 s the fingers gather a small fold of cloth into the palm. At about 1.25 s the hand shifts slightly toward the handprint at the left of the frame and hesitates. At about 2.2 s the palm presses the cloth firmly against the glass and begins a short leftward stroke, ending in the upper-right area with the cloth still pressed against the pane."
+        },
+        {
+          "무엇": "지4·지12. C4 끝에는 천 뒤에 닦인 띠가 남지만 C5 시작그림은 그 부분까지 뿌옇다. C4에서 생긴 작은 닦임이 천 아래 가려진 채 이어지게 한다.",
+          "고칠문장": "PHYSICS: The first short stroke clears only a narrow patch beneath the folded cloth, which remains covered by the cloth at the end of the shot. The exposed mist and all visible prints retain their original shapes."
+        },
+        {
+          "무엇": "지6·지17. 컷표의 얕은 심도가 CAMERA에 없다. 손과 자국을 함께 읽히게 하고 골목은 흐린 채로 고정한다.",
+          "고칠문장": "CAMERA: Locked-off oblique high-angle view with shallow depth of field, keeping the cloth, the handprint and the paw prints sharp against the softly blurred alley. The camera stays locked at this angle and never pulls back or tilts."
+        }
+      ],
+      "새흠": [
+        {
+          "무엇": "C4의 손자국은 창 너비의 왼쪽 3분의 1 부근에 있고 발자국은 아래쪽으로 번져 있다. C5에서는 손자국이 왼쪽 창틀에 가까워지고 발자국 두 개가 위로 올라가 선명해진다. 시점 차이를 감안해도 같은 자국의 상대 높이와 번짐이 이어지지 않는다. C5의 정면 자국 배치를 기준으로 C4 시작그림의 자국을 다시 맞춘다.",
+          "고칠문장": "PHYSICS: The single handprint near the left upright and the two small diagonal paw prints to its right retain the same relative positions, proportions and individual pad patterns on the pane across the change of viewing angle."
+        }
+      ]
+    },
+    "C5": {
+      "판정": "나눔",
+      "흠": ["지2", "지3", "지4", "지5", "지6", "지7", "지9", "지10", "지12", "지14", "지16"],
+      "고칠것": [
+        {
+          "무엇": "지3·지14. 왕복 닦기와 팔 퇴장, 김 뒤 네 사람과 고양이의 공개, 손자국 맞춤, 시선 전환과 웃음, 뒤 세 사람의 반응이 한 판에 몰렸다. 컷표를 C5a와 C5b로 나눈다. C5a는 4초 판에서 0.4초 첫 닦기, 1.4초 아래쪽 되돌림, 2.4초 팔 퇴장으로 쓰고 3.5초까지 확보한다. C5b는 4초 판에서 0.4초 손 들기, 1.4초 손바닥 접촉, 2.4초 웃음으로 쓰고 3.5초까지 확보한다. 두 판 사이에는 천과 팔이 빠지고 윤슬이 손을 내린 채 창턱을 보는 동일한 중간 그림을 둔다. 실제 접촉과 퇴장 장을 보고 편집 길이와 소리를 다시 맞춘다. 컷표 C5 판 구성·시작그림·끝그림·연기·둘레·in·out·소리도 바꾼다",
+          "고칠문장": "ACTION: C5a — At about 0.4 s the owner continues the leftward wipe already begun on the glass. At about 1.4 s he reverses direction one cloth-width lower. At about 2.4 s the hand, cloth and sleeve withdraw fully past the right edge, revealing Yoonseul with both hands down and her eyes on the bare middle of the ledge.\nACTION: C5b — At about 0.4 s Yoonseul lifts her right hand on the left side of the frame. At about 1.4 s she places her palm against the outer handprint. At about 2.4 s she looks up toward the owner just to the right of the camera and smiles brightly, keeping her palm against the glass through the last frame."
+        },
+        {
+          "무엇": "지2·지7. 첫 1초의 무리 움직임이 막연하고 두 남자는 같은 동작을 함께 받았다. 끝그림의 자리별로 첫 움직임과 이후 반응을 따로 정한다. 컷표 C5 둘레도 바꾼다",
+          "고칠문장": "AROUND: In C5a, at about 0.2 s the man in the dark winter coat at the far left shifts his weight forward, at about 0.4 s the man in the dark coat behind the cat lifts his chin slightly, at about 0.6 s the older woman in the brown winter coat at the far right inclines her head toward the left, and at about 0.8 s the cat tilts its head. In C5b the three customers continue breathing and shifting their weight in their separate places. The man at the far left leans forward at about 1.5 s and the man behind the cat angles his head toward the ledge at about 2.5 s. They remain outside facing the window and never turn back."
+        },
+        {
+          "무엇": "지4·지10·지12·지16. C5 첫 장의 천은 오른쪽 창틀에서 떨어진 안쪽에 있다. 오른쪽 끝에서 출발하라는 문장은 C4에서 이어지는 왼쪽 이동을 되감게 한다. 첫 장의 접촉점에서 출발하고 팔이 닿는 범위에서 천을 펼쳐 닦는다.",
+          "고칠문장": "ACTION: Begin the first stroke at the cloth's exact position in the first frame, already against the upper-right part of the glass, moving directly toward the left edge of the frame.\nPHYSICS: The cloth spreads slightly under the palm as the owner's forearm reaches across the pane from the right. His wrist, elbow and sleeve move together with natural proportions, and his face and torso remain outside the right edge."
+        },
+        {
+          "무엇": "지5·지12·지16. 첫 장의 천 높이와 두 번의 직선 이동만으로는 끝그림의 넓은 투명 영역, 특히 첫 접촉점 오른쪽 위까지 모두 닦기 어렵다. 천이 지나간 자리만 투명해진다는 조건과 끝그림을 맞추려면 C5a의 중간 그림에서 실제 닦인 범위를 먼저 확정해야 한다. 컷표 C5a 끝그림·C5b 시작그림도 바꾼다",
+          "고칠문장": "PHYSICS: Each wiping pass clears only the area physically swept by the cloth. The two overlapping bands form the clear central opening shown in the intermediate frame, with white mist remaining along the top, bottom and any untouched corners. The opening keeps exactly the same outline throughout C5b."
+        },
+        {
+          "무엇": "지5·지9. 손자국에 손가락 하나하나를 정확히 포개라는 주문은 끝그림에서 확인할 수 없는 정밀 동작이다. 손바닥 중심을 맞추고 엄지 방향을 고정한다. 할머니의 검지도 끝그림처럼 화면 왼쪽으로 보이게 한다.",
+          "고칠문장": "ACTION: Yoonseul places the centre of her open right palm over the centre of the faint handprint at the left of the frame, palm facing the camera, four fingers pointing upward and the thumb visible on the right side of her palm.\nAROUND: At about 0.5 s in C5b the older woman at the far right raises her hand and points toward the ledge at the left of the frame with her index finger extended horizontally, her thumb visible beside it and the other fingers loosely curled."
+        },
+        {
+          "무엇": "지6. 두 판을 이어 붙일 때 고정 카메라의 위치와 기울기, 초점이 달라지면 창틀과 전구가 튄다.",
+          "고칠문장": "CAMERA: The camera stays locked at the same frontal position just above the window ledge and never pulls back or tilts. Both shots retain identical framing, focal length and focus, with the lamp and both wooden uprights in exactly the same screen positions."
+        }
+      ],
+      "새흠": [
+        {
+          "무엇": "C5 끝그림과 C6 시작그림 사이에는 윤슬과 뒤 손님들의 이동뿐 아니라 위아래에 남은 김이 모두 사라지는 시간 경과가 필요하다. C5 끝그림을 유지하고 C6의 문 종과 함께 시간 생략을 명시한다.",
+          "고칠문장": "PHYSICS: The upper and lower strips of mist remain visible through the final frame of C5b. The following shot begins after a time cut, once the remaining glass has been cleared and the customers have moved toward the entrance."
+        }
+      ]
+    }
+  }
+}

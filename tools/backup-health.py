@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,8 @@ LABELS = {'onedrive': 'OneDrive 문서·소스', 'github': 'GitHub 커밋',
           'workspace': '20TB 업무 문서·첨부·조사 상태', 'space': '공간 지킴이(C: 여유)',
           'capacity': '드라이브 용량', 'vault': '금고 두 번째 사본(5TB)',
           'workmethod': '작업 방식 꾸러미(GitHub 비공개 · 두 드라이브)', 'restorebundle': '복원 묶음(비공개 문서 · 장부 · 기록 · 대화)',
-          'frozen': '20TB 얼린 보관 묶음', 'b2copy': '구글 밖 사본(업무 백업 앱)'}
+          'frozen': '20TB 얼린 보관 묶음', 'b2copy': '구글 밖 사본(업무 백업 앱)',
+          'serverdisk': '회사 서버 한 시간 사본'}
 STATUS_LABELS = {'healthy': '정상', 'pending': '동기화 대기', 'running': '실행 중', 'paused': '의도적 중지',
                  'attention': '확인 필요', 'failed': '실패', 'missed': '최신 백업 지연', 'interrupted': '실행 중단',
                  'partial_failure': '일부 실패', 'unknown': '상태 확인 불가', 'blocked': '준비 미완료',
@@ -68,6 +70,26 @@ B2COPY = {'id': 'b2copy', 'settings': Path(os.environ.get('APPDATA') or Path.hom
           'cloud-vault' / 'settings.json', 'receipt': '%APPDATA%/SynkWorkBackup/cloud-vault/settings.json',
           'maxAgeHours': 24, 'maxPartialHours': 72,
           'scope': '이 노트북 작업 폴더의 구글 밖 사본(업무 백업 앱). 앱 설정 파일의 날짜와 결과만 읽고 저장소에는 묻지 않는다.'}
+# Google copies both disks of the company server at seven minutes past every hour and keeps each copy for a day. They are the first
+# way back after an accident (a server was started whole from them on 12-25: CLOUD-DATA-MIGRATION.md #hourly-disk-copy-1224), yet
+# nothing told when they stopped. The copies leave no file on this PC, so Google is asked for the list. A question without an answer
+# is not a stopped copy; only a day of them, awake, is reported. After the server is rebuilt on new disks, change the names here.
+SERVERDISK = {'id': 'serverdisk', 'project': 'synk-bake-unmet27', 'receipt': '상태/회사서버사본/latest.json',
+              'disks': {'synk-company-boot-balanced': '부팅 디스크', 'synk-company-data-ha': '자료 디스크'},
+              'maxAgeHours': 3, 'maxUnreadHours': 24,
+              'scope': '구글이 한 시간마다 찍는 회사 서버 두 디스크의 사본. 끝난 사본의 시각만 묻고 내용은 열지 않는다.'}
+# Only the list leaves the node process; the access token stays inside it.
+SNAPSHOT_QUERY = '''
+const { 벌텍스토큰 } = require(process.argv[1]), project = process.argv[2];
+(async () => {
+  const headers = { authorization: 'Bearer ' + await 벌텍스토큰(), 'x-goog-user-project': project };
+  const answer = await fetch(`https://compute.googleapis.com/compute/v1/projects/${project}/global/snapshots`
+    + '?orderBy=creationTimestamp%20desc&maxResults=100&fields=items(status,creationTimestamp,sourceDisk)',
+    { headers, signal: AbortSignal.timeout(20000) });
+  if (!answer.ok) throw new Error('HTTP');
+  process.stdout.write(JSON.stringify((await answer.json()).items || []));
+})().catch(() => { process.exitCode = 1; });
+'''
 # A suspended PC runs no backup, yet a running receipt's heartbeat and run ages are wall-clock times (10-20: five
 # sleeps, 46 minutes the longest). Each resume from sleep or hibernation sets the clock again from the hardware clock and
 # logs Kernel-General 1 with reason 2 at once: OldTime is when the clock stopped, NewTime when it was set again, and
@@ -562,6 +584,61 @@ def b2_copy(root, lib, now, item=B2COPY, suspended=None):
             'scope': item['scope'], 'receiptPath': item['receipt']}
 
 
+def snapshot_rows(item, run=subprocess.run):
+    result = run([shutil.which('node') or 'node', '-e', SNAPSHOT_QUERY, str(TOOLS / '모델정책.js'), item['project']],
+        capture_output=True, stdin=subprocess.DEVNULL, timeout=45, creationflags=HELPER_FLAGS)
+    if result.returncode: raise ValueError('SNAPSHOT_LIST_UNREADABLE')
+    return json.loads(result.stdout.decode('utf-8'))
+
+
+def server_disk(root, lib, now, item=SERVERDISK, suspended=None):
+    path, disks = root / item['receipt'], item['disks']
+    try:
+        kept = lib.read_json(path)
+    except (OSError, ValueError):
+        kept = None
+    part = lambda key: kept[key] if isinstance(kept, dict) and isinstance(kept.get(key), dict) else {}
+    last = {d: lib.instant(part('lastCopy').get(d)) for d in disks}
+    stopped = {d: how for d, how in part('stopped').items() if d in disks and how in ('old', 'none')}
+    try:
+        made = [(str(x.get('sourceDisk')).rsplit('/', 1)[-1], lib.instant(x.get('creationTimestamp')))
+                for x in snapshot_rows(item) if x.get('status') == 'READY']
+        newest = {d: max((at for name, at in made if name == d and at), default=None) for d in disks}
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError, AttributeError):
+        # What the last answer found stands until the next one, so an alarm already given is not taken for solved.
+        unread = lib.instant(kept.get('unreadSince') if isinstance(kept, dict) else None) or now
+    else:
+        # The copies are made at Google whether this PC sleeps or not, so their age is judged on the wall clock. Google deletes
+        # them after a day; the time of the last one made is kept here past that. An older copy that stays on the list, such as
+        # the one of the boot disk taken by hand on 11-27, does not take its place.
+        limit, unread = dt.timedelta(hours=item['maxAgeHours']), None
+        last = {d: max(filter(None, (newest[d], last[d])), default=None) for d in disks}
+        stopped = {d: 'old' if newest[d] else 'none' for d in disks if not newest[d] or now - last[d] > limit}
+    try:
+        lib.atomic_json(path, {'schemaVersion': 1, 'checkedAt': lib.stamp(now), 'unreadSince': lib.stamp(unread) if unread else None,
+                               'stopped': stopped, 'lastCopy': {d: lib.stamp(at) if at else None for d, at in last.items()}})
+    except OSError:
+        pass  # Only what the next unanswered round would have known is lost; this row still stands.
+    codes, state = ['BACKUP_STALE'] if stopped else [], 'missed' if stopped else 'pending' if unread else 'healthy'
+    notes = [disks[d] + (' 사본이 하나도 없음' if how == 'none' or not last[d] else
+                         f' {int((now - last[d]).total_seconds() // 3600)}시간째 새 사본 없음') for d, how in stopped.items()]
+    if unread and overdue(unread, now, dt.timedelta(hours=item['maxUnreadHours']), suspended):
+        notes.append('하루 넘게 사본 목록을 못 읽음')
+        # Beside a stopped copy this is only a note: a code coming and going would tell the same stop twice more.
+        if not stopped: state, codes = 'unknown', ['SNAPSHOT_LIST_UNREADABLE']
+    elif unread:
+        notes.append('이번에는 사본 목록을 못 읽음')
+    # A server needs both disks, so the older of the two last copies is how far back it can go.
+    copied = min(last.values()) if all(last.values()) else None
+    row = {'id': item['id'], 'label': LABELS[item['id']], 'status': state,
+           'checkedAt': lib.stamp(now), 'lastSuccessAt': lib.stamp(copied) if copied else None,
+           'repaired': False, 'repairedAt': None, 'codes': codes, 'detail': ', '.join(notes) or None,
+           'scope': item['scope'], 'receiptPath': item['receipt']}
+    # The second disk stopping too, or the last copy being gone, is told again although the first alarm is still open.
+    if codes: row['signature'] = hashlib.sha256(json.dumps([sorted(stopped.items()), codes]).encode()).hexdigest()[:16]
+    return row
+
+
 def task_snapshot(config_path, extra=()):
     query, temp = Path(config_path), None
     if extra:
@@ -636,7 +713,8 @@ def gather(root, lib, config, tasks, now, sleep_record=lambda: None):
     except (OSError, ValueError, TypeError, KeyError):
         components.append({'id': SPACE_GUARD['id'], 'label': LABELS[SPACE_GUARD['id']], 'status': 'unknown',
                            'codes': ['RECEIPT_UNREADABLE'], 'lastSuccessAt': None})
-    for item, check in ((CAPACITY, drive_capacity), (VAULT, vault_copy), (FROZEN, frozen_archive), (B2COPY, b2_copy)):
+    for item, check in ((CAPACITY, drive_capacity), (VAULT, vault_copy), (FROZEN, frozen_archive), (B2COPY, b2_copy),
+                        (SERVERDISK, server_disk)):
         try:
             components.append(check(root, lib, now, suspended=sleep_record))
         except (OSError, ValueError, TypeError, KeyError):

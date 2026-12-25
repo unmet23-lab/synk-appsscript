@@ -121,7 +121,7 @@ test('고친 줄이 앱에 없는 커밋을 빠짐과 일부로 가르고, 지�
   assert.deepEqual(result.files.gone, ['renderer/old.css']);
   const by = byHash(result);
   assert.deepEqual([by[hash.missing].state, by[hash.missing].missing, by[hash.missing].live], ['missing', 3, 3]);
-  assert.deepEqual(by[hash.missing].track, [2]);
+  assert.deepEqual(by[hash.missing].track, ['트랙 2행']);
   assert.deepEqual([by[hash.partial].state, by[hash.partial].missing, by[hash.partial].live], ['partial', 1, 4]);
   assert.equal(by[hash.removed].state, 'missing');
   assert.deepEqual(by[hash.removed].files, ['renderer/old.css']);
@@ -144,6 +144,16 @@ test('고친 줄이 앱에 없는 커밋을 빠짐과 일부로 가르고, 지�
   assert.match(text, /일부만 실린 고침 2개/);
   assert.match(text, new RegExp(hash.missing.slice(0, 9) + '  빠진 고침'));
   assert.match(text, /빠진 줄 3\/3, 파일 1개, 트랙 2행/);
+});
+
+test('커밋 번호가 기다림 장이나 후속 장에 적혀 있어도 찾고, 어느 장의 몇 행인지 적는다', () => {
+  const repo = makeRepo();
+  repo.commit('첫 판', { 'desktop/src/main.cjs': FIRST['desktop/src/main.cjs'] });
+  const hash = repo.commit('빠진 고침', { 'desktop/src/main.cjs': MAIN_NOW }), line = `- 빠진 고침 \`${trackToken(hash)}\`. 남은 일: 다음 PC 판\n`;
+  repo.commit('트랙', { 'docs/_ops/트랙.md': '# 트랙\n', 'docs/_ops/보관/트랙_기다림.md': '# 기다림\n' + line, 'docs/_ops/보관/트랙_후속.md': '# 후속\n\n' + line });
+  const result = gap.findGap({ release: gap.folderRelease(writeRelease({ 'src/main.cjs': FIRST['desktop/src/main.cjs'] })), repo: repo.dir, master: 'HEAD' });
+  assert.deepEqual(byHash(result)[hash].track, ['트랙_기다림 2행', '트랙_후속 3행']);
+  assert.match(gap.formatGap(result), /트랙_기다림 2행, 트랙_후속 3행/);
 });
 
 test('원천 폴더가 없거나 원천이 적힌 판과 다르면 해시로 앱 판을 찾아 그 뒤 커밋을 빠진 것으로 센다', () => {

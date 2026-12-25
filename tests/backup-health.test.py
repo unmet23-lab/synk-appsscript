@@ -32,18 +32,21 @@ def warehouse():
 
 
 lib = health.load_legacy(warehouse())
+ask_google = health.snapshot_rows
 
 
 def setUpModule():
-    # gather() also reads the settings of the work-backup app on this PC. Every test starts from a stand-in whose last copy is
-    # never old, so the real app's state cannot change a result; B2CopyTests writes its own.
+    # gather() also reads the settings of the work-backup app on this PC and asks Google for the company server's copies. Every test
+    # starts from stand-ins whose last copy is never old, so neither the real app nor the network can change a result;
+    # B2CopyTests and ServerDiskTests bring their own.
+    health.snapshot_rows = lambda item: [{'status': 'READY', 'creationTimestamp': '2099-01-01T00:00:00Z', 'sourceDisk': 'disks/' + d} for d in item['disks']]
     global app_settings
     app_settings = tempfile.TemporaryDirectory()
     health.B2COPY['settings'] = Path(app_settings.name) / 'settings.json'
     health.B2COPY['settings'].write_text(json.dumps({'lastBackup': {'at': '2099-01-01T00:00:00Z', 'bytes': 1e9}}), encoding='utf-8')
 
 
-def tearDownModule(): app_settings.cleanup()
+def tearDownModule(): app_settings.cleanup(); health.snapshot_rows = ask_google
 
 
 spec = importlib.util.spec_from_file_location('command', REPO / 'tools' / 'backup-command.py')
@@ -878,7 +881,7 @@ class SpaceGuardTests(unittest.TestCase):
         lib.atomic_json(self.root / 'onedrive.json', {'status': 'healthy', 'lastSuccessAt': lib.stamp(self.now)})
         config = {'components': [{'id': 'onedrive', 'receipt': 'onedrive.json', 'maxAgeHours': 2}]}
         summary = health.gather(self.root, lib, config, {'onedrive': {'exists': True, 'enabled': True, 'result': 0}}, self.now)
-        self.assertEqual([x['id'] for x in summary['components']], ['onedrive', 'space', 'capacity', 'vault', 'frozen', 'b2copy'])
+        self.assertEqual([x['id'] for x in summary['components']], ['onedrive', 'space', 'capacity', 'vault', 'frozen', 'b2copy', 'serverdisk'])
         self.assertEqual((summary['status'], summary['issues']), ('healthy', []))
         (self.root / health.SPACE_GUARD['receipt']).write_text('{broken', encoding='utf-8')
         self.assertEqual(health.space_guard(self.root, lib, None, self.now)['status'], 'not_ready')
@@ -1058,7 +1061,7 @@ class RetentionStepTests(unittest.TestCase):
         summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
         self.assertEqual([(x['id'], x['status']) for x in summary['components']],
                          [('space', 'not_ready'), ('capacity', 'not_ready'), ('vault', 'not_ready'), ('frozen', 'not_ready'),
-                          ('b2copy', 'healthy')])
+                          ('b2copy', 'healthy'), ('serverdisk', 'healthy')])
         self.assertEqual(summary['status'], 'healthy')
         self.capacity(used5=2.6)
         summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
@@ -1232,6 +1235,163 @@ class B2CopyTests(unittest.TestCase):
         self.assertNotRegex(json.dumps([summary, event], ensure_ascii=False), 'someone|private|K004secret|PutObject')
         # The digest reads at most 20 rows, and an id it accepts.
         self.assertRegex(health.B2COPY['id'], r'^[a-z][a-z0-9-]{0,30}$')
+
+
+class ServerDiskTests(unittest.TestCase):
+    """The hourly copies of the company server's two disks, which Google makes and lists."""
+    BOOT, DATA = health.SERVERDISK['disks']
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(); self.root = Path(self.temp.name)
+        self.now = dt.datetime(2026, 12, 25, 4, tzinfo=dt.timezone.utc)
+        self.answer = [self.copy(self.BOOT, 1), self.copy(self.DATA, 1)]
+        self.patch = patch.object(health, 'snapshot_rows', self.listed); self.patch.start()
+
+    def tearDown(self): self.patch.stop(); self.temp.cleanup()
+
+    def listed(self, item):
+        if isinstance(self.answer, Exception): raise self.answer
+        return self.answer
+
+    def ago(self, hours): return self.now - dt.timedelta(hours=hours)
+
+    def copy(self, disk, hours, status='READY'):
+        # Google writes Pacific time with its offset, and the disk as a whole address.
+        at = self.ago(hours).astimezone(dt.timezone(dt.timedelta(hours=-8))).isoformat(timespec='milliseconds')
+        return {'status': status, 'creationTimestamp': at,
+                'sourceDisk': 'https://www.googleapis.com/compute/v1/projects/p/zones/z/disks/' + disk}
+
+    def row(self, **options): return health.server_disk(self.root, lib, options.pop('now', self.now), **options)
+
+    def brief(self, **options): return tuple(self.row(**options)[x] for x in ('status', 'codes', 'detail'))
+
+    def test_both_disks_copied_within_three_hours_is_healthy_as_old_as_the_older_one(self):
+        self.answer = [self.copy(self.DATA, 0.5), self.copy(self.BOOT, 2.9), self.copy(self.DATA, 1.5), self.copy(self.BOOT, 20)]
+        self.assertEqual(self.brief(), ('healthy', [], None))
+        self.assertEqual(lib.instant(self.row()['lastSuccessAt']), self.ago(2.9))
+        # The newer copies removed by hand: the last one was still made less than three hours ago.
+        self.answer = [self.copy(self.DATA, 0.5), self.copy(self.BOOT, 20)]
+        self.assertEqual(self.brief(), ('healthy', [], None))
+
+    def test_a_disk_without_a_new_copy_for_three_hours_is_missed_and_named(self):
+        self.answer = [self.copy(self.BOOT, 1), self.copy(self.DATA, 5.2)]
+        self.assertEqual(self.brief(), ('missed', ['BACKUP_STALE'], '자료 디스크 5시간째 새 사본 없음'))
+        self.assertEqual(lib.instant(self.row()['lastSuccessAt']), self.ago(5.2))
+        later = self.now + dt.timedelta(hours=2.1)
+        self.answer = [self.copy(self.BOOT, 1), self.copy(self.DATA, -1.1)]
+        self.assertEqual(self.brief(now=later), ('missed', ['BACKUP_STALE'], '부팅 디스크 3시간째 새 사본 없음'))
+        # Google copies while this PC sleeps, so its sleep does not excuse an old copy.
+        self.assertEqual(self.brief(now=later, suspended=[(self.ago(9), self.ago(-2))])[0], 'missed')
+
+    def test_only_finished_copies_of_the_two_disks_count(self):
+        self.answer = [self.copy(self.BOOT, 1), self.copy(self.DATA, 1, 'UPLOADING'), self.copy(self.DATA, 1, 'FAILED'), self.copy('synk-company-data', 1),
+                       self.copy(self.DATA, 7)]
+        self.assertEqual(self.brief(), ('missed', ['BACKUP_STALE'], '자료 디스크 7시간째 새 사본 없음'))
+        # A row without a disk or a readable time is passed over; the others still count.
+        self.answer = [{'status': 'READY'}, {**self.copy(self.DATA, 1), 'creationTimestamp': 'x'}, self.copy(self.BOOT, 1), self.copy(self.DATA, 2)]
+        self.assertEqual(self.brief(), ('healthy', [], None))
+
+    def test_an_unanswered_question_is_not_a_stopped_copy_until_a_day_awake(self):
+        self.row()
+        self.answer = subprocess.TimeoutExpired('node', 45)
+        later = lambda hours: self.now + dt.timedelta(hours=hours)
+        self.assertEqual(self.brief(now=later(3)), ('pending', [], '이번에는 사본 목록을 못 읽음'))
+        self.assertNotIn('pending', health.BAD)
+        self.assertEqual(self.brief(now=later(26))[0], 'pending')
+        self.assertEqual(lib.instant(self.row(now=later(26))['lastSuccessAt']), self.ago(1))
+        self.assertEqual(self.brief(now=later(28)), ('unknown', ['SNAPSHOT_LIST_UNREADABLE'], '하루 넘게 사본 목록을 못 읽음'))
+        self.assertEqual(self.brief(now=later(28), suspended=[(later(4), later(14))])[0], 'pending')
+        # One answer starts the count again.
+        self.answer = [self.copy(self.BOOT, -28), self.copy(self.DATA, -28)]
+        self.assertEqual(self.brief(now=later(29))[0], 'healthy')
+        self.answer = OSError()
+        self.assertEqual(self.brief(now=later(30))[0], 'pending')
+
+    def test_an_open_alarm_stands_until_an_answer_says_otherwise(self):
+        alarm = lambda hours: {x: self.row(now=self.now + dt.timedelta(hours=hours)).get(x) for x in ('status', 'codes', 'signature', 'lastSuccessAt')}
+        self.answer = [self.copy(self.BOOT, 0), self.copy(self.DATA, 5)]
+        told = alarm(0)
+        self.assertEqual((told['status'], told['lastSuccessAt']), ('missed', lib.stamp(self.ago(5))))
+        self.answer = ValueError()
+        self.assertEqual(alarm(1), told)
+        self.assertEqual(self.brief(now=self.now + dt.timedelta(hours=1))[2], '자료 디스크 6시간째 새 사본 없음, 이번에는 사본 목록을 못 읽음')
+        # A copy taken by hand long ago stays on the list when the hourly ones are gone. It is not the last one that was made.
+        self.answer = [self.copy(self.BOOT, 700)]
+        self.assertEqual(alarm(25)['lastSuccessAt'], told['lastSuccessAt'])
+        self.assertEqual(self.brief(now=self.now + dt.timedelta(hours=25))[2], '부팅 디스크 25시간째 새 사본 없음, 자료 디스크 사본이 하나도 없음')
+        # A day after the copies stop Google has deleted them all. When the last one was made is still known, and a round without
+        # an answer does not solve it.
+        self.answer = []
+        gone = alarm(25)
+        self.assertEqual((gone['status'], gone['lastSuccessAt']), ('missed', told['lastSuccessAt']))
+        self.assertEqual(self.brief(now=self.now + dt.timedelta(hours=25))[2], '부팅 디스크 사본이 하나도 없음, 자료 디스크 사본이 하나도 없음')
+        self.answer = ValueError()
+        self.assertEqual(alarm(26), gone)
+        # More than a day of them is noted in the same alarm. Neither that nor the answer after it tells the same stop again.
+        self.assertEqual(alarm(60), gone)
+        self.assertTrue(self.brief(now=self.now + dt.timedelta(hours=60))[2].endswith(', 하루 넘게 사본 목록을 못 읽음'))
+        self.answer = []
+        self.assertEqual(alarm(61), gone)
+        self.answer = [self.copy(self.BOOT, -61), self.copy(self.DATA, -61)]
+        self.assertEqual(alarm(61), {'status': 'healthy', 'codes': [], 'signature': None, 'lastSuccessAt': lib.stamp(self.ago(-61))})
+
+    def test_a_worse_stop_is_told_again_but_the_same_one_is_not(self):
+        seen = []
+        # Hours from the start: this round, the last copy of the boot disk and of the data disk.
+        for hours, boot, data in ((0, -1, -5), (3, 2, -5), (6, 2, -5), (20, 2, None), (27, None, None), (28, 27, 27), (33, 27, 32)):
+            self.answer = [self.copy(disk, -at) for disk, at in ((self.BOOT, boot), (self.DATA, data)) if at is not None]
+            seen.append(self.row(now=self.now + dt.timedelta(hours=hours)).get('signature'))
+        self.assertEqual(seen[0], seen[1])
+        self.assertIsNone(seen[5])
+        self.assertEqual(len(set(seen)), 6)
+        self.assertTrue(all(re.fullmatch('[0-9a-f]{16}', x) for x in seen if x))
+
+    def test_a_question_never_answered_is_told_too_and_a_broken_note_is_written_anew(self):
+        for text in (None, '{broken', '[1]', '{"stopped": 5, "lastCopy": [2], "unreadSince": 7}', '{"stopped": {"x": "old"}, "lastCopy": {"x": 1}}'):
+            path = self.root / health.SERVERDISK['receipt']
+            if text: path.write_text(text, encoding='utf-8')
+            for answer in (ValueError(), [5], {'x': 1}, None):
+                self.answer = answer
+                self.assertEqual((self.brief()[0], self.row()['lastSuccessAt']), ('pending', None), (text, answer))
+            self.assertEqual(self.brief(now=self.now + dt.timedelta(hours=25))[0], 'unknown')
+            self.answer = [self.copy(self.BOOT, 1), self.copy(self.DATA, 1)]
+            self.assertEqual(self.brief()[0], 'healthy')
+
+    def test_the_question_keeps_the_token_inside_node_and_a_refusal_is_an_error(self):
+        seen = {}
+        def run(outcome):
+            def call(args, **options):
+                seen.update(options, args=args)
+                return subprocess.CompletedProcess(args, *outcome)
+            return call
+        self.assertEqual(ask_google(health.SERVERDISK, run((0, b'[]', b''))), [])
+        self.assertEqual((seen['timeout'], seen['creationflags']), (45, health.HELPER_FLAGS))
+        self.assertTrue(Path(seen['args'][3]).is_file())
+        self.assertEqual(seen['args'][4], health.SERVERDISK['project'])
+        for outcome in ((1, b'[]', b''), (0, b'', b'')):
+            with self.assertRaises(ValueError): ask_google(health.SERVERDISK, run(outcome))
+        # The real script, with stand-ins for the token and the network: what it prints is the list and nothing else.
+        policy = self.root / 'policy.js'
+        policy.write_text("exports.벌텍스토큰 = async () => 'SECRET-TOKEN'; const ok = !__filename.includes('refused');\n"
+            "globalThis.fetch = async (url, o) => ({ ok, status: 403, json: async () => ({ items: [{ url, sent: o.headers.authorization === 'Bearer SECRET-TOKEN' }] }) });\n",
+            encoding='utf-8')
+        refused = self.root / 'refused.js'; refused.write_bytes(policy.read_bytes())
+        ask = lambda file: subprocess.run([*seen['args'][:3], str(file), 'some-project'], capture_output=True, stdin=subprocess.DEVNULL, timeout=60)
+        answered, denied = ask(policy), ask(refused)
+        row = json.loads(answered.stdout)[0]
+        self.assertTrue(row['sent'])
+        self.assertTrue(row['url'].startswith('https://compute.googleapis.com/compute/v1/projects/some-project/global/snapshots?orderBy=creationTimestamp%20desc&'))
+        self.assertNotIn(b'SECRET-TOKEN', answered.stdout + answered.stderr + denied.stdout + denied.stderr)
+        self.assertEqual((denied.returncode, denied.stdout), (1, b''))
+
+    def test_the_alarm_names_the_server_copy(self):
+        self.answer = [self.copy(self.BOOT, 6), self.copy(self.DATA, 6)]
+        summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
+        self.assertEqual((summary['status'], summary['issues']), ('attention', [{'component': 'serverdisk', 'code': 'BACKUP_STALE'}]))
+        self.assertIn('회사 서버 한 시간 사본: 부팅 디스크 6시간째 새 사본 없음, 자료 디스크 6시간째 새 사본 없음',
+                      health.choose_event(summary, {}, self.now, lib)[0]['body'])
+        # The digest reads at most 20 rows, and an id it accepts.
+        self.assertRegex(health.SERVERDISK['id'], r'^[a-z][a-z0-9-]{0,30}$')
 
 
 class ServerStatusTests(unittest.TestCase):

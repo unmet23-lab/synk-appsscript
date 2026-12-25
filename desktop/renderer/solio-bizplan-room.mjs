@@ -105,7 +105,7 @@ function judgingSteps(busy) {
 export function solioBizplanScene(snap, ui = {}) {
   if (!snap) return { kind: 'loading' };
   if (snap.ok === false) {
-    const say = snap.code === 'SIGN_IN_REQUIRED' ? 'SYNK ID로 로그인한 뒤 쓸 수 있습니다.' : snap.code === 'LAUNCHER_ONLY' ? 'SYNK Platform PC 앱에서 쓸 수 있습니다.' : '지금은 AI 심사를 열지 못했습니다. 잠시 뒤 다시 열어 주세요.';
+    const say = snap.code === 'SIGN_IN_REQUIRED' ? 'SYNK ID로 로그인한 뒤 쓸 수 있습니다.' : snap.code === 'LAUNCHER_ONLY' ? '솔리오 PC 앱에서 쓸 수 있습니다.' : '지금은 AI 심사를 열지 못했습니다. 잠시 뒤 다시 열어 주세요.';
     return { kind: 'closed', head: 'AI 심사', say };
   }
   const free = snap.free && Number.isInteger(snap.free.left) ? snap.free : null;

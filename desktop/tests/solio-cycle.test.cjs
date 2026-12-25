@@ -118,6 +118,41 @@ test('남은 40개의 사양을 고쳐 손님의 현재 회신으로만 8만원�
   delete broken.cycle;
   assert.throws(()=>flow.unpack(broken,5));
 });
+test('남은 것의 값이 올라도 다 받은 계약금은 닫힌 채고, 오른 돈은 잔금에 얹는다. 되돌리면 앞 회차로 돌아간다',async()=>{
+  const s=shop(),k=await s.book(),sums=()=>s.rows()[0].payments.map(p=>[p.amount,p.left]);
+  await s.act('plan',{...k,plan:[{rate:30,date:'2026-12-23'},{rate:70,date:'2026-12-28'}],verifiedEmpty:true});
+  await s.act('deposit',{...k,amount:300000,due:''});await s.act('part',{...k,...split});
+  await s.act('offerRest',{...k,item:'사진',price:12000,date:'2026-12-28',time:'14:00',spec:'무광 인화'});
+  const p=s.rows()[0].proposal,before=sums();
+  await s.act('acceptRest',{...k,proposal:p.version,reply:answer(p)});
+  assert.deepEqual([before,sums(),s.rows()[0].balance],[[[300000,0],[700000,700000]],[[300000,0],[780000,780000]],780000]);
+  const {undo}=s.state().daily;
+  if(undo){await s.act('undo',{token:undo.token});assert.deepEqual(sums(),before);}
+});
+test('지난달에 건넨 주문을 이달에 돌려드리면 지난 매출은 그대로고, 돌려드린 주와 달에서 뺀다',async()=>{
+  const s=shop(),k=await s.book(),growth=()=>s.view().daily.growth,grow=(op,v={})=>s.run('daily',{section:'growth',input:{op,approved:true,...v}});
+  await s.act('deposit',{...k,amount:1000000,due:''});await s.act('deliver',{...k,date:'2026-12-23'});
+  await grow('cost',{...k,material:400000,minutes:0,revision:0,consult:0,travel:0,hour:0,extra:0});
+  await grow('goal',{net:1000000,fixed:0,unit:null});
+  assert.deepEqual([growth().goal.profit,growth().goal.back,growth().goal.avg],[600000,0,600000]);
+  s.ctx.today='2027-01-05';
+  await grow('goal',{net:1000000,fixed:50000,unit:null});
+  await s.act('refundPart',{...k,item:'사진',qty:10,amount:100000,date:'2027-01-05',ref:'R-1',reason:'파손'});
+  // 12월 21일부터 27일까지가 그 앞 주다. 건넨 금액은 그대로고, 이달에는 돌려드린 10만 원과 다달이 나가는 5만 원이 빠진다
+  const {goal,week}=growth();
+  assert.deepEqual([week.prior.start,week.prior.count,week.prior.sales,week.prior.back],['2026-12-21',1,1000000,0]);
+  assert.deepEqual([goal.profit,goal.back,goal.gap,goal.avg],[-150000,100000,1150000,null]);
+  s.ctx.today='2027-01-12';
+  const {last}=growth().week;
+  assert.deepEqual([last.start,last.count,last.sales,last.back],['2027-01-04',0,0,100000]);
+  // 이달 안에 건네고 이달 안에 돌려드린 돈은 그 주문의 금액에서 이미 빠졌으므로 두 번 빼지 않는다
+  const t=shop(),j=await t.book();
+  await t.act('deposit',{...j,amount:1000000,due:''});await t.act('deliver',{...j,date:'2026-12-23'});
+  await t.run('daily',{section:'growth',input:{op:'cost',approved:true,...j,material:400000,minutes:0,revision:0,consult:0,travel:0,hour:0,extra:0}});
+  await t.run('daily',{section:'growth',input:{op:'goal',approved:true,net:1000000,fixed:0,unit:null}});
+  await t.act('refundPart',{...j,item:'사진',qty:10,amount:100000,date:'2026-12-23',ref:'R-1',reason:'파손'});
+  assert.deepEqual([t.view().daily.growth.goal.profit,t.view().daily.growth.goal.back],[500000,0]);
+});
 test('한 고객의 초과분 2만 원은 현금으로 한 번만 들어온다',async()=>{
   const s=shop(),a=await client(s),b=await client(s,2),other=await client(s,2,'산');
   await assert.rejects(s.act('creditIn',{...a,ref:'EARLY',amount:1,date:s.ctx.today,consent:true}));

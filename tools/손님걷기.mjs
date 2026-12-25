@@ -422,7 +422,8 @@ class 걸음 {
 
   /** 정해 둔 걸음을 첫 화면부터 끝 화면까지 밟는다. 두번이면 누를 때마다 두 번 연달아 누르고, 같은 것이 두 번 보내지는지도 본다. */
   async 길걷기({ 두번 = false } = {}) {
-    const { 걸음들 = [], 시나리오: 이름 } = this.칸.길;
+    const { 시나리오: 이름 } = this.칸.길;
+    const 걸음들 = (this.칸.길.걸음들 || []).filter((s) => !(Date.now() < Date.parse(s.부터))); // 정한 날부터 여는 걸음은 그날이 되면 걷는다
     if (두번) await this.새손님();
     if (!(await this.처음으로()).열림) return;
     await 쉼(1500); // 양식은 연 지 2초 안에 보내면 기계로 보고 막는다
@@ -630,8 +631,8 @@ const 원자쓰기 = (파일, 값) => { fs.mkdirSync(path.dirname(파일), { rec
 
 /** 한국 시각으로 지은 기록 폴더 이름 */
 const 방이름 = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19).replace(/[:T]/g, '-');
-/** 서버처럼 메모리가 좁은 곳에서는 적게 띄운다. */
-const 일꾼수 = () => { const 쓸것 = Math.min(process.constrainedMemory?.() || Infinity, os.totalmem()); return Math.max(1, Math.min(4, os.cpus().length - 1, Math.floor(쓸것 / 1.2e9))); };
+/** 메모리와 코어가 적은 곳에서는 적게 띄운다. 코어보다 많이 띄우면 붐벼서 순간 겹침을 놓친다. */
+const 일꾼수 = () => { const 쓸것 = Math.min(process.constrainedMemory?.() || Infinity, os.totalmem()); return Math.max(1, Math.min(4, os.cpus().length, Math.floor(쓸것 / 1.2e9))); };
 
 export async function 걷는회차({ 칸들: 볼칸, 답들 = [], 볼주소들 = [], 못받은지도 = null, 한도초, 칸한도초, 폴더 = 기록폴더(), 남기기 = true, 알리기 = () => {}, 일꾼 = 일꾼수(), 다시걷기 = true, 막히면쉼 = 60_000 }) {
   const 시작 = Date.now(), 끝 = 시작 + 한도초 * 1000;

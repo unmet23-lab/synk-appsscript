@@ -140,7 +140,7 @@ async function page(day) {
   const html = fs.readFileSync(path.join(APP, 'renderer', 'index.html'), 'utf8');
   const fixture = `(function(require,process){${fs.readFileSync(path.join(__dirname, 'orb-face-fixture.cjs'), 'utf8')}\n})(window.__dayRequire,{argv:window.__dayArgv,platform:'win32',versions:{}});`;
   const put = `<script>${before(day, at)}</script>\n<script>${fixture.replace(/<\/script/g, '<\\/script')}</script>\n<script>${after(day, at)}</script>\n`;
-  return html.replace('<head>', '<head>\n  <base href="/">').replace('<script src="/assets/launcher/engine.js"></script>', put + '<script src="/assets/launcher/engine.js"></script>').replace('<title>SYNK Platform</title>', `<title>솔리오, ${DAYS[day].title}</title>`);
+  return html.replace('<head>', '<head>\n  <base href="/">').replace('<script src="/assets/launcher/engine.js"></script>', put + '<script src="/assets/launcher/engine.js"></script>').replace('<title>솔리오</title>', `<title>솔리오, ${DAYS[day].title}</title>`);
 }
 const body = req => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', b => { n += b.length; if (n > 2e6) { req.destroy(); no(Error('TOO_BIG')); } else c.push(b); }); req.on('end', () => ok(Buffer.concat(c).toString('utf8'))); req.on('error', no); });
 const FREE = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; media-src 'self'; frame-src 'none'; object-src 'none'";

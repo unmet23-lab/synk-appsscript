@@ -561,7 +561,7 @@ export function installViewRooms(core) {
     // 사무실 자리는 옛 더 보기의 열쇠(more)를 그대로 쓴다. 머리말은 머리 탭과 같은 이름이다(사무실 설계 3절)
     if (s.layer === 'app' && s.space === 'solio' && s.room?.more?.open) return PLACE_LABEL.more;
     if (s.layer === 'app') return s.space === 'solio' ? '솔리오' : s.space === 'workspace' ? 'Workspace' : 'PULSE';
-    if (s.phase === 'welcome') return 'SYNK Platform';
+    if (s.phase === 'welcome') return '솔리오';
     return '';
   }
 

@@ -810,7 +810,7 @@ test('the tip switch saves settings.tipsOff like the old board, and a member’s
 test('the problem report copies through the bridge and the bottom line says what was copied, or that it failed', async () => {
   const h = setHarness();
   h.rooms.open('settings'); await settle();
-  assert.equal(h.room().foot, 'SYNK Platform 0.4.97, 시험판, Windows');
+  assert.equal(h.room().foot, '솔리오 0.4.97, 시험판, Windows');
   await h.press('', 'diag-copy');
   assert.equal(h.room().foot, '버전과 연결 상태만 복사했습니다. 이름, 글, 파일 경로는 넣지 않았습니다.');
   const fail = setHarness({ answers: { copyDiagnostics: () => false } });
@@ -818,7 +818,7 @@ test('the problem report copies through the bridge and the bottom line says what
   await fail.press('', 'diag-copy');
   assert.equal(fail.room().foot, '복사하지 못했습니다. 앱 창을 한 번 누른 뒤 다시 해 주세요.');
   h.rooms.close(); h.rooms.open('settings');
-  assert.equal(h.room().foot, 'SYNK Platform 0.4.97, 시험판, Windows', 'the note goes when the room closes');
+  assert.equal(h.room().foot, '솔리오 0.4.97, 시험판, Windows', 'the note goes when the room closes');
 });
 
 test('a tip reaction in a subscription row saves like the old board and keeps the tip with the line after it', async () => {

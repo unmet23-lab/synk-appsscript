@@ -2,6 +2,7 @@
    주문마다 지금 할 일(step)과 받아 주는 일(can)은 본체 solio-daily-ledger.cjs가 정한다. 여기서는 그 답을 묶음, 줄, 단추로 옮기기만 한다.
    본체가 거절할 단추를 세우지 않도록 단추마다 필요한 can을 NEEDS에 적고, tests/solio-work-model.test.mjs가 실제 본체를 눌러 맞는지 본다 */
 import { readOps, OPS_DRAFT } from './solio-today-ops.mjs';
+import { dayPrice } from './solio-day-price.mjs';
 
 export const WORK_ROOM = '가게 업무';
 export const TABS = Object.freeze([['orders', '주문'], ['money', '돈'], ['routine', '자주 하는 일'], ['data', '자료']]);
@@ -378,7 +379,9 @@ export function orderTable(r, w) {
   if (int(r.paid) !== null) t.push(['받은 돈', `${won(r.paid)}${credited ? `, 예치금에서 쓴 ${won(credited)} 포함` : ''}`]);
   if (back) t.push(['돌려드린 돈', won(back)]);
   if (live(r) && (r.own ? int(r.paid) !== null : int(r.balance) !== null)) t.push(['남은 돈', restOf(r) > 0 ? `${won(restOf(r))}${r.due && !list(r.payments).length ? `, ${onDay(r.due, today)} 받기로 함` : ''}` : '없음']);
-  for (const x of list(r.payments)) t.push([`${x.label} ${x.rate}%`, `${won(x.amount)}, ${x.left === 0 ? '받음' : `${onDay(x.date, today)} 받기로 함${x.left < x.amount ? `, 남은 ${won(x.left)}` : ''}`}`]);
+  // 받은 회차를 그대로 두고 금액을 바꾼 주문은 나머지도 처음의 비율이 아니다
+  const kept = list(r.payments).some(x => x.closed);
+  for (const x of list(r.payments)) t.push([kept ? x.label : `${x.label} ${x.rate}%`, `${won(x.amount)}, ${x.left === 0 ? '받음' : `${onDay(x.date, today)} 받기로 함${x.left < x.amount ? `, 남은 ${won(x.left)}` : ''}`}`]);
   if (r.rework) t.push(['고친 횟수', reworkSay(r.rework)]);
   if (cost !== null) t.push(['든 비용', `${won(cost)}, ${cost > r.amount ? `${won(cost - r.amount)} 모자람` : `${won(r.amount - cost)} 남음`}`]);
   if (int(r.hourly) !== null) t.push(['한 시간에 번 돈', r.hourly < 0 ? `${won(-r.hourly)} 손해` : won(r.hourly)]);
@@ -461,8 +464,11 @@ export function planOf(r, f) {
   const three = !!f.three, rates = [numOf(f.first), ...(three ? [numOf(f.mid)] : [])], dates = [f.firstOn, ...(three ? [f.midOn] : []), f.lastOn], names = three ? ['계약금', '중도금', '잔금'] : ['계약금', '잔금'];
   if (rates.some(n => !(n > 0)) || rates.reduce((n, x) => n + x, 0) >= 100) return { ok: false, text: '비율은 1% 이상이고, 잔금이 남게 적어 주세요.' };
   if (dates.some(d => !isDay(d)) || dates.some((d, i) => i && d < dates[i - 1])) return { ok: false, text: dates.some(d => !isDay(d)) ? '받을 날을 모두 정해 주세요.' : '받을 날은 이른 것부터 적어 주세요.' };
-  const all = [...rates, 100 - rates.reduce((n, x) => n + x, 0)], sums = rates.map(n => Math.floor(r.amount * n / 100));
-  return { ok: true, plan: all.map((rate, i) => ({ rate, date: dates[i] })), text: [...sums, r.amount - sums.reduce((n, x) => n + x, 0)].map((n, i) => `${names[i]} ${won(n)}`).join(', ') };
+  // 돌려드린 돈이 있으면 본체처럼 돌려드리기 전의 금액을 나눈다. 앞에서부터 비율이 그대로인 회차는 이미 받아 닫은 금액을 지킨다(solio-studio-flow.cjs의 replan)
+  const back = list(r.returns).reduce((n, x) => n + x.amount, 0), whole = r.amount + back, all = [...rates, 100 - rates.reduce((n, x) => n + x, 0)];
+  let same = true, rest = whole;
+  const sums = all.map((rate, i) => { const old = list(r.payments)[i]; same = same && old?.rate === rate; const n = i === all.length - 1 ? rest : Math.min(rest, same && old.closed ? old.amount : Math.floor(whole * rate / 100)); rest -= n; return n; });
+  return { ok: true, back, plan: all.map((rate, i) => ({ rate, date: dates[i] })), text: sums.map((n, i) => `${names[i]} ${won(n)}`).join(', ') };
 }
 /* 새로 적는 손님 이름을 누르기 전에 본다. 본체와 같은 글자만 받고, 이미 있는 손님이면 그 손님을 골라 쓰게 한다 */
 export function nameSay(text, people) {
@@ -488,8 +494,11 @@ export function goalSay(g) {
   if (g.needed > 0) return `주문 ${num(g.needed)}건이 더 필요합니다`;
   return int(g.unit) === null ? '이번 달에 건넨 주문이 아직 없어, 한 건에 얼마가 남는지 적어 주셔야 합니다' : '한 건에 남는 돈이 없어 셈하지 못했습니다';
 }
+/* 견주는 두 주에 돌려드린 돈. 건넨 주문이 없어도 이것이 있으면 「지난주」 줄이 선다 */
+const backOf = k => (k.last.back || 0) + (k.prior.back || 0);
 export function weekSay(k) {
   const n = k.last.count - k.prior.count;
+  if (!k.last.count && k.last.back) return `지난주에는 건넨 주문 없이 ${won(k.last.back)}을 돌려드렸습니다`;
   if (!k.last.count && !k.prior.count) return '지난 두 주에는 건넨 주문이 없습니다';
   return `지난주에 ${num(k.last.count)}건 건넸고, 그 앞 주${n ? `보다 ${num(Math.abs(n))}건 ${n > 0 ? '많습니다' : '적습니다'}` : '와 같습니다'}`;
 }
@@ -514,7 +523,7 @@ export function moneyGroups(w) {
       owed.length ? { id: 'collect', title: '한 번에 받은 돈 나눠 적기', sub: `${owed[0].code}${owed.length > 1 ? ` 등 손님 ${num(owed.length)}명` : ''}, 받을 주문 ${num(owed.reduce((n, x) => n + x.rows.length, 0))}건`, right: '', tone: '' } : null,
     ].filter(Boolean) },
     { key: 'back', title: '돌아보기', rows: [
-      k && (k.last.count || k.prior.count || k.actions.length) ? { id: 'week', title: '지난주', sub: weekSay(k), right: k.last.count ? won(k.last.sales) : '', tone: '' } : null,
+      k && (k.last.count || k.prior.count || backOf(k) || k.actions.length) ? { id: 'week', title: '지난주', sub: weekSay(k), right: k.last.count ? won(k.last.sales) : '', tone: '' } : null,
       sent ? { id: 'rate', title: '견적 성사율', sub: best || (closed ? `결과가 나온 견적 ${num(closed)}건 가운데 ${num(add('won'))}건 확정` : `답을 기다리는 견적 ${num(sent)}건`), right: closed ? `${Math.round(add('won') / closed * 100)}%` : '', tone: '' } : null,
       { id: 'trend', title: '매출 변화', sub: w.options.length ? `사업계획서에 반영할 것 ${num(w.options.length)}건` : '홍보 성과와 영업 기록을 견줍니다', right: '', tone: w.options.length ? 'ask' : '' },
       g.plans.length ? { id: 'fixed', title: '다달이 나가는 돈', sub: look ? `아직 필요한지 볼 것 ${num(look)}건` : `쓰고 있는 것 ${num(g.plans.length)}건`, right: '', tone: '' } : null,
@@ -601,6 +610,16 @@ export const quoteFrom = (o, [main, ...rest] = linesOf(o).filter(l => !l.automat
   manualRate: !!o.rush, leadMinutes: o.leadMinutes == null ? '' : String(o.leadMinutes), terms: str(o.terms), image: str(o.image), ...(o.tier ? { cut: true, cutMin: String(o.tier.min), cutPrice: String(o.tier.sale) } : {}), more: !!(o.rush || o.terms || o.image || o.tier) });
 const same = s => str(s).normalize('NFKC').replace(/\s/g, '').toLowerCase();
 export const catalogOf = (w, item) => w.catalog.find(c => same(c.item) === same(item)) || null;
+/* 손으로 적은 품목의 가격. 가격표에 없는 이름이면 null이다. 글(note)이 추가금이 붙는 것을 부탁했으면 비우고(plus), 요일마다 값이 다른 품목이면 받는 날(date)의 값을 고르되 얼마인지 모르면 비운다(apart).
+   week를 함께 내어, 받는 날을 고칠 때도 적으신 이름은 두고 그날의 가격으로 바꾸게 한다 */
+export function ownDay(w, item, note, date = '') {
+  const x = catalogOf(w, item), days = list(note?.varies).find(v => same(v.item) === same(item))?.days;
+  if (!x || note?.plus) return x ? { price: '', plus: true } : null;
+  if (!days) return { price: String(x.price) };
+  const week = { days, off: list(note.off), base: { item: str(item).trim(), price: String(x.price), like: '', open: [] }, way: true, mine: true };
+  return { ...dayPrice(week, date || str(note.fields?.date) || str(note.heard?.date), date ? '' : str(note.said)), week };
+}
+export const ownPrice = (w, item, note) => ownDay(w, item, note)?.price ?? null;
 /* 승인한 급행료. 새 견적에서 급행을 고르고 비율을 직접 적지 않았을 때만 저절로 넣는다 */
 export function rushOf(w, v, editing) {
   if (!v.rush) return { rate: '', note: '' };
@@ -647,8 +666,8 @@ export function missOf(v) {
   return v.rush && !(numOf(v.rate) > 0 && numOf(v.rate) <= 100) ? { at: 'rate', text: '급행료를 1에서 100 사이로 적어 주세요.' } : { at: '', text: '' };
 }
 export const quoteMiss = v => missOf(v).text;
-/* 가격표와 다른 가격. 칸의 자리와 가격표의 값을 낸다. 깎아 주기로 한 가격은 방금 정한 것이라 원래 가격만 견준다 */
-export const offList = (w, v) => priced({ ...v, cut: false }).map((x, i) => ({ at: i ? `x${i - 1}.price` : 'price', item: x.item, price: x.price, listed: x.fee ? null : catalogOf(w, x.item)?.price ?? null })).filter(x => x.listed !== null && x.price !== null && x.price !== x.listed);
+/* 가격표와 다른 가격. 칸의 자리와 가격표의 값을 낸다. 깎아 주기로 한 가격은 방금 정한 것이라 원래 가격만 견준다. day는 받는 날의 값이 평소와 다른 품목의 {그날의 이름, 그날의 값}이다(본체가 견적을 만들 때 알려 준다. 얼마인지 모르면 값이 null이다). 그 이름을 from에 싣는다 */
+export const offList = (w, v, day = {}) => priced({ ...v, cut: false }).map((x, i) => { const at = x.fee ? null : catalogOf(w, x.item), to = at && Object.hasOwn(day, at.item) ? day[at.item] : null; return { at: i ? `x${i - 1}.price` : 'price', item: x.item, price: x.price, listed: (to || at)?.price ?? null, ...(to ? { from: to.item } : {}) }; }).filter(x => x.listed !== null && x.price !== null && x.price !== x.listed);
 /* 문의를 읽은 답을 칸에 넣는다. 손으로 적은 칸(touched)은 그대로 둔다. 새 문의에서 읽지 못한 칸은 비워 두고,
    조건을 바꾸는 글(was가 있음)에서 말하지 않은 칸은 지금 조건 그대로 둔다 */
 /* 글이 말한 칸과, 손으로 적어 두어 다시 읽어도 그대로 두는 칸. 비운 칸은 적은 것으로 치지 않는다 */
@@ -672,6 +691,10 @@ export function applyParse(v, note, was = null) {
 const UNREAD = { item: '품목', count: '수량', date: '날짜', time: '시각', price: '가격' };
 /* 가격표에 꼭 같은 이름이 없어 비슷한 상품의 가격을 채웠으면 그 이름을 말한다. 새 견적과 오늘 카드가 함께 쓴다 */
 export const likeWords = name => (name ? `가격은 가격표의 「${name}」 것을 넣었습니다.` : '');
+/* 요일마다 값이 다른 가게에서 그날의 값을 모를 때, 평소 가격이 있는데도 비워 둔 까닭을 말한다 */
+export const apartWords = on => (on ? '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.' : '');
+/* 토퍼나 레터링처럼 추가금이 적힌 것을 부탁한 글이라 비워 둔 까닭 */
+export const plusWords = on => (on ? '추가금이 붙는 주문이라 가격은 비워 두었습니다.' : '');
 export function readWords(note, today, { change = false, lines = false, stay = [] } = {}) {
   const f = Object.fromEntries(Object.entries(note?.fields || {}).filter(([k]) => !stay.includes(k) && !(k === 'count' && note.plain))), counts = list(note?.counts), many = !f.count && !stay.includes('count') && counts.length > 1;
   const got = [f.item, f.count ? `${num(f.count)}개` : '', change && f.price ? `한 개 ${won(f.price)}` : '', f.date ? dayKo(f.date, today) : '', f.time].filter(Boolean);
@@ -680,7 +703,7 @@ export function readWords(note, today, { change = false, lines = false, stay = [
   const some = note?.packing ? note.warning : note?.part === 'first' ? '일부를 먼저 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적고, 건넨 날 「일부만 건넸어요」로 적으면 됩니다.' : note?.part === 'pack' ? '몇 개씩 나누어 달라는 말이 있습니다. 수량에는 모두 몇 개인지 적어 주세요.' : '';
   // 짐작해 채운 칸(guessed)은 이름을 짚어 확인을 청한다. 새 문의에서 몇 개인지 정하지 못했으면 비워 두었다고 말한다
   const guessed = list(note?.guessed).map(k => UNREAD[k]).filter(Boolean), sure = guessed.length ? `${josa(guessed.length === 2 ? `${josa(guessed[0], '과/와')} ${guessed[1]}` : guessed.join(', '), '은/는')} 짐작한 것이니 맞는지 봐 주세요.` : '';
-  const like = f.price && !stay.includes('price') ? likeWords(note?.like) : '';
+  const like = stay.includes('price') ? '' : f.price ? likeWords(note?.like) : apartWords(note?.apart) || plusWords(note?.plus && f.item);
   // 새로 읽은 것이 하나도 없어도, 지킨 칸을 글이 말했으면 못 찾았다고 하지 않는다
   const both = !change && left.includes(UNREAD.item), found = got.length > 0 || both || stay.some(k => heardOf(note, k) || list(note?.unread).includes(k));
   const items = both ? '품목이 여럿으로 읽혀 비워 두었습니다. 여럿이면 「품목 더하기」로 나누어 적어 주세요.' : '';

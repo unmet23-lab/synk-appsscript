@@ -18,6 +18,15 @@ test('이번 달에 받은 돈만 더하고, 돌려준 돈은 빼며, 달이 바
   assert.equal(marks({orders:[],daily:{receipts:[{date:'2026-12-02',delta:-100}]}},[],TODAY).got,0,'돌려준 돈만 있어도 0보다 작지 않다');
   assert.deepEqual(marks({orders:[],daily:{}},[],TODAY),{got:0,firsts:{},did:{}});
 });
+test('잔고 기준일 앞의 기록을 정리해도 이번 달에 받은 돈은 줄지 않는다. 달이 바뀌면 다시 센다',()=>{
+  const {modify}=require('../src/solio-daily-finance.cjs'),data={orders:[],daily:{receipts:[['2026-11-30',90000],['2026-12-02',20000],['2026-12-09',-5000],['2026-12-15',7000]].map(([date,delta])=>({date,delta}))}};
+  const got=today=>marks(data,[],today).got,tidy=(date,today)=>{for(const op of ['balance','clearOld'])modify({today},data,{op,date,balance:50000,approved:true});return got(today);};
+  assert.equal(got(TODAY),22000);
+  assert.deepEqual(['2026-12-10','2026-12-10','2026-12-16'].map(d=>tidy(d,TODAY)),[22000,22000,22000],'이어서 두 번 정리해도, 정리할 것이 없어도 그대로다');
+  data.daily.receipts.push({date:'2026-12-20',delta:3000},{date:'2027-01-03',delta:40000},{date:'2027-01-08',delta:1000});
+  assert.deepEqual([got(TODAY),got('2027-01-09')],[25000,41000]);
+  assert.deepEqual([tidy('2027-01-05','2027-01-09'),data.daily.receipts.length],[41000,1],'달을 넘겨 정리하면 그달에 받은 돈만 남긴다');
+});
 test('처음 해낸 날은 기록에 있는 것만 센다. 단골은 같은 손님의 두 번째 예약, 열 번째는 확정한 주문으로 센다',()=>{
   const orders=[order('a','2026-12-01'),order('b','2026-12-05'),order('c','2026-12-09')];
   const rows=[row('a',{sentAt:at('2026-12-02'),confirmed:true,code:'단골 01',paid:10000,history:[{op:'payment',date:'2026-12-03',before:null,after:10000}],delivered:true,done:'2026-12-04'}),

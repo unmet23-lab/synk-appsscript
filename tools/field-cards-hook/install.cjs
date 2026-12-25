@@ -116,6 +116,22 @@ function 실행검증(file, 이름 = file) {
   }
 }
 
+const 잠김 = (e) => ['EBUSY', 'EPERM', 'EACCES'].includes(e.code);
+
+/** 끝나지 않고 멈춘 옛 훅이 붙들고 있으면 덮어쓰지는 못해도 이름은 바꿀 수 있다. 옆으로 치우고 새것을 놓는다. */
+function 치우고놓기(staging, file) {
+  const old = `${file}.${crypto.randomUUID()}.old.exe`;
+  fs.renameSync(file, old);
+  try { fs.renameSync(staging, file); } catch (e) { fs.renameSync(old, file); throw e; }
+}
+
+/** 전에 치워 둔 옛 파일을 지운다. 아직 도는 것은 다음 설치가 지운다. */
+function 옛것지우기(dir) {
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.old.exe'))) {
+    try { fs.rmSync(path.join(dir, f)); } catch (e) { if (!잠김(e)) throw e; }
+  }
+}
+
 function install(args = []) {
   const fromAt = args.indexOf('--from');
   if (fromAt >= 0 && !args[fromAt + 1]) throw Error('--from 뒤에 실행 파일 경로가 필요합니다.');
@@ -136,18 +152,21 @@ function install(args = []) {
       try { fs.renameSync(staging, file); last = null; break; } catch (e) {
         last = e;
         // 훅이 실행 중이면 EBUSY/EPERM이 날 수 있다. 잠깐 기다렸다 다시 한다.
-        if (!['EBUSY', 'EPERM', 'EACCES'].includes(e.code)) break;
+        if (!잠김(e)) break;
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 * (i + 1));
       }
     }
     if (last) {
-      if (fs.existsSync(file) && sha256(fs.readFileSync(file)) === digest) return done(false);
-      throw last;
+      if (!fs.existsSync(file)) throw last;
+      if (sha256(fs.readFileSync(file)) === digest) return done(false);
+      if (!잠김(last)) throw last;
+      치우고놓기(staging, file);
     }
     if (sha256(fs.readFileSync(file)) !== digest) throw Error('설치한 파일 SHA-256이 원본과 다릅니다.');
     return done(true);
   } finally {
     fs.rmSync(staging, { force: true });
+    옛것지우기(path.dirname(file));
   }
 }
 
