@@ -398,3 +398,12 @@ test('화면 글에는 가운뎃점과 줄표가 없다', async t => {
   await h.do('sample'); keep(); await h.do('make'); keep();
   for (const s of all.filter(Boolean)) assert.doesNotMatch(s, /[·ㆍ・—–]/, s);
 });
+
+test('택배에 값이 적힌 가게면, 택배로 달라는 글에서 그 값을 넣지 않았다고 말한다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '머그컵 12,000원;택배 3,500원' } } }), say = '택배 3,500원은 넣지 않았습니다. 받으실 값이면 사무실의 가게 업무에서 더해 주세요.';
+  await h.do('text', '28일 오후 2시에 머그컵 2개 택배로 보내 주세요'); await h.do('read');
+  assert.deepEqual([h.see().facts.map(f => f[1] ?? f.value).slice(0, 2), h.see().tip.endsWith(say)], [['머그컵', '12,000원'], true]);
+  const plain = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '머그컵 12,000원;택배 3,500원' } } });
+  await plain.do('text', '28일 오후 2시에 머그컵 2개 주문할게요'); await plain.do('read');
+  assert.ok(!plain.see().tip.includes('택배'));
+});

@@ -832,6 +832,81 @@ test('품목: 규격이 다르면 그 상품이 아니다. 겹치는 이름은 �
   for (const text of ['젤네일이랑 케어 같이 하고 싶어요', '젤네일 하나랑 손톱 연장 하나요', '손톱 연장이랑 젤네일 예약할게요']) assert.deepEqual(itemOf(nails, text), ['젤네일', 50000, true], text);
   for (const text of ['젤네일하고 싶어요', '친구랑 젤네일 예약할게요', '저번이랑 똑같은 젤네일 예약할게요', '젤네일 예약하고 갈게요']) assert.deepEqual(itemOf(nails, text), ['젤네일', 50000, false], text);
 });
+test('품목: 「택배로 부탁드려요」의 택배는 받는 방법이다. 시킨 물건으로 고르지 않고, 그 값을 넣지 않았다고 말한다', () => {
+  const read = (pricing, text) => askNote(text, orders.parse(ctx(pricing), text, null), TODAY), print = '명함 200매 9,500원;배너 35,000원;택배 3,500원', fee = [{ item: '택배', price: 3500 }];
+  for (const text of ['배너 주문할게요. 택배로 부탁드려요', '배너 주문하고 싶은데 택배 되나요?', '배너 하나 택배로 보내 주세요', '배너 주문할게요. 택배비 얼마예요?', '배너 하나요. 택배비는 착불인가요?']) {
+    const n = read(print, text);
+    assert.deepEqual([n.fields.item, n.fields.price, list(n.guessed).includes('item'), n.way], ['배너', 35000, false, fee], text);
+    assert.match(M.readWords(n, TODAY), /택배 3,500원은 넣지 않았습니다\. 받으실 값이면 「비용 더하기」로 적어 주세요\./, text);
+  }
+  // 가격표에 없는 물건을 택배로 달라는 글에 택배 값을 단가로 넣지 않는다
+  for (const text of ['스티커 주문할게요. 택배로 부탁드려요', '스티커 주문하고 싶은데 택배 되나요?']) { const n = read(print, text); assert.deepEqual([n.fields.item, n.fields.price, n.way], ['스티커', null, fee], text); }
+  // 이름이 「설치비」, 「택배(제주)」여도 같다. 부탁하지 않았거나 싫다고 한 방법은 말하지 않는다
+  assert.deepEqual(read('현수막 5m 45,000원;설치비 50,000원', '현수막 5m 하나요. 설치도 부탁드려요').way, [{ item: '설치비', price: 50000 }]);
+  assert.deepEqual(read('머그컵 12,000원;택배(제주) 6,500원;택배 3,500원', '머그컵 2개 택배로 보내 주세요').way, [{ item: '택배(제주)', price: 6500 }, { item: '택배', price: 3500 }]);
+  // 가격표의 「퀵서비스」와 「택배비」를 손님은 「퀵」과 「택배」로 부른다. 고른 물건은 그대로이고 값은 알려 준다
+  let q = read('배너 35,000원;퀵서비스 15,000원', '배너 주문할게요. 퀵서비스로 부탁드려요');
+  assert.deepEqual([q.fields.item, q.fields.price, q.way], ['배너', 35000, [{ item: '퀵서비스', price: 15000 }]]);
+  assert.deepEqual(read('배너 35,000원;퀵서비스 15,000원', '배너 하나 퀵으로 보내 주세요').way, [{ item: '퀵서비스', price: 15000 }]);
+  q = read('배너 35,000원;택배비 3,500원', '택배 얼마예요?');
+  assert.deepEqual([q.fields.price, q.way], [null, [{ item: '택배비', price: 3500 }]]);
+  for (const text of ['배너 하나 주세요', '배너 하나요. 택배 말고 찾으러 갈게요', '배너 하나요. 택배는 필요 없어요']) assert.equal(read(print, text).way, undefined, text);
+  // 수를 붙여 말한 택배는 시킨 물건이고, 값만 물었으면 채우되 확인을 받는다. 그것만 파는 가게는 그대로 읽는다
+  let n = read(print, '택배 2건 부탁드려요');
+  assert.deepEqual([n.fields.item, n.fields.price, n.fields.count, list(n.guessed).includes('item'), n.way], ['택배', 3500, 2, false, undefined]);
+  n = read(print, '택배비 얼마예요?');
+  assert.deepEqual([n.fields.item, n.fields.price, list(n.guessed).includes('item')], ['택배', 3500, true]);
+  for (const text of ['설치 부탁드려요', '출장 가능할까요?']) assert.deepEqual(itemOf('에어컨 청소 80,000원;설치 50,000원;출장 20,000원', text), text.startsWith('설치') ? ['설치', 50000, true] : ['출장', 20000, true], text);
+  assert.deepEqual(itemOf('퀵 15,000원;택배 4,000원', '퀵으로 부탁드려요'), ['퀵', 15000, false]);
+});
+
+test('바꿔 달라는 글: 「택배로 바꿔 주세요」에 주문한 케이크를 택배로 바꾸지 않고, 택배 값을 넣지 않았다고 말한다', () => {
+  const shop = '딸기 케이크 1호 42,000원;쿠키 세트 12,000원;택배 3,500원;퀵 15,000원', cake = { item: '딸기 케이크 1호', count: 1, price: 42000, amount: 42000, date: '2027-01-09', time: '14:00' };
+  const read = (text, was = cake, pricing = shop) => orders.parse(ctx(pricing), text, was);
+  for (const text of ['택배로 바꿔 주세요', '받는 방법을 택배로 변경할게요', '픽업 말고 택배로 보내 주세요']) {
+    const n = read(text);
+    assert.deepEqual([n.fields, n.way], [{}, [{ item: '택배', price: 3500 }]], text);
+    assert.match(M.readWords(n, TODAY, { change: true }), /택배 3,500원은 넣지 않았습니다\. 받으실 값이면 「비용 더하기」로 적어 주세요\./, text);
+  }
+  assert.deepEqual([read('2개로 바꿔 주세요. 택배로 부탁드려요').fields, read('쿠키 세트로 바꾸고 퀵으로 보내 주세요').way], [{ count: 2 }, [{ item: '퀵', price: 15000 }]]);
+  // 이미 「비용 더하기」로 적어 둔 값이면 두 번 더하지 않게 말하지 않는다
+  const lines = [{ item: cake.item, count: 1, price: 42000, amount: 42000, fee: false }, { item: '택배비', count: 1, price: 3500, amount: 3500, fee: true }];
+  assert.equal(read('택배는 그대로 두고 10일로 바꿔 주세요', { ...cake, amount: 45500, lines }).way, undefined);
+  assert.deepEqual(read('택배 말고 퀵으로 바꿔 주세요', { ...cake, amount: 45500, lines }).way, [{ item: '퀵', price: 15000 }]);
+  // 받는 방법 자체를 판 주문이면 세는 말까지 전처럼 읽는다
+  assert.deepEqual(read('3회로 바꿔 주세요', { ...cake, item: '출장', price: 50000, amount: 50000 }, '세차 30,000원;출장 1회 50,000원').fields, { count: 3 });
+});
+
+test('수량: 값으로만 말한 주문은 1개로 두지 않고 비워 여쭌다. 하나의 값을 말한 글은 묻지 않는다', () => {
+  const cafe = '쿠키 2,500원;마들렌 2,800원', read = text => { const note = orders.parse(ctx(cafe), text, null); return [askNote(text, note, TODAY), askRead(text, note, TODAY)]; };
+  for (const text of ['쿠키로 5만원 주문할게요', '쿠키 5만 원 정도로 부탁드려요', '쿠키 50,000원 주문이요', '쿠키 1만 5천원 주문할게요', '쿠키 5천원 주문할게요', '쿠키 5만 정도로 부탁드려요', '쿠키로 1.5만원 주문할게요']) {
+    const [n, r] = read(text);
+    assert.deepEqual([n.fields.item, n.fields.price, n.fields.count || null, r.values.count, r.asks.includes('count')], ['쿠키', 2500, null, '', true], text);
+    assert.match(M.readWords(n, TODAY), /몇 개인지는 글만 보고 정할 수 없어 비워 두었습니다\./, text);
+  }
+  for (const text of ['쿠키 2,500원짜리 주문할게요', '쿠키 주문할게요. 2,500원 맞죠?', '쿠키 주문할게요', '쿠키 주문할게요. 1만원권 상품권 되나요?']) assert.deepEqual([read(text)[1].values.count, read(text)[1].asks.includes('count')], ['1', false], text);
+  assert.equal(read('쿠키 20개 5만원 맞죠?')[1].values.count, '20');
+});
+
+test('품목: 이름 끝의 숫자에 숫자가 이어지면 그 상품이 아니다', () => {
+  const cards = '명함 500 7,500원;명함 1000 9,500원';
+  for (const text of ['명함 5000장이요', '명함 5000 얼마예요?', '명함 10000장 주문할게요']) assert.equal(itemOf(cards, text)[1], '', text);
+  assert.equal(itemOf('3단 화환 80,000원;2단 화환 60,000원', '13단 화환 주문할게요')[1], '');
+  for (const [text, price] of [['명함 500장이요', 7500], ['명함500 주문할게요', 7500], ['명함 1000 얼마예요?', 9500], ['명함 500 100장씩 묶어 주세요', 7500]]) assert.equal(itemOf(cards, text)[1], price, text);
+});
+
+test('품목: 모든 상품에 붙는 이름을 뺀 말은 알아보되, 그 자리에 다른 물건의 이름이 있으면 가격을 넣지 않는다', () => {
+  const flyer = '전단지 4,000장 단면 110,000원;전단지 4,000장 양면 145,500원;전단지 8,000장 단면 189,500원', photo = '증명사진 기본 4장 20,000원;증명사진 보정 8장 35,000원';
+  for (const [pricing, text] of [[flyer, '명함 4,000장 단면 주세요'], [flyer, '혹시 스티커 8,000장 단면 되나요?'], [photo, '가족사진 기본 4장 예약할게요']]) { const [item, price, guess] = itemOf(pricing, text); assert.deepEqual([price, guess, /전단지|증명사진/.test(item)], ['', true, false], text); }
+  for (const [pricing, text, price] of [[flyer, '4,000장 단면 주세요', 110000], [flyer, '전단 4,000장 단면 주세요', 110000], [flyer, '행사 4,000장 단면 주세요', 110000], ['딸기 케이크 1호 42,000원;딸기 케이크 2호 52,000원', '레터링 케이크 1호 하나요', 42000], [flyer, '전단지 4,000장 양면이요', 145500], [photo, '혹시 기본 4장 되나요?', 20000]]) assert.equal(itemOf(pricing, text)[1], price, text);
+});
+
+test('품목: 이름을 그대로 적었으면 그 상품이다. 긴 이름에만 있는 말까지 적었을 때만 긴 이름을 고른다', () => {
+  const letter = '레터링 케이크 1호 45,000원;레터링 케이크 1호(15cm) 48,500원';
+  assert.deepEqual(itemOf(letter, '레터링 케이크 1호 하나 주세요'), ['레터링 케이크 1호', 45000, false]);
+  assert.equal(itemOf(letter, '레터링 케이크 1호 15cm 하나 주세요')[1], 48500);
+});
+
 test('취소하겠다는 글에는 아무것도 채우지 않는다', () => {
   const text = '토요일 4시 케이크 취소할게요', raw = orders.parse(ctx(), text);
   assert.equal(raw.stop, true);

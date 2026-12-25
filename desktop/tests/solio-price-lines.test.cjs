@@ -208,3 +208,10 @@ test('가격 칸에 함께 적은 가게 조건은 건드리지 않고, 추가�
   // 레터링이 값에 들었다는데 추가금도 적혀 있으면 어느 쪽인지 사장님이 정한다
   assert.equal(amount('딸기 케이크 1호 42,000원 (레터링 포함)\n레터링 추가금: 3,000원'),0);
 });
+
+test('이름이 다른 메뉴에 들어 있는 케이크도 제 값을 셈하고, 긴 메뉴일 수 있는 글에는 짧은 메뉴의 값을 넣지 않는다',()=>{
+  const canon={products:'치즈 케이크, 바스크 치즈 케이크',pricing:'치즈 케이크 1호 42,000원;바스크 치즈 케이크 1호 45,500원'};
+  const amount=name=>{const text=name+' 1개 2027년 1월 20일 오후 3시에 픽업할게요. 레터링 없음';return shopNote(cakeNote(text),text,{canon,today:'2026-12-25',nowHHmm:'10:30'})?.amount;};
+  assert.equal(amount('치즈 케이크 1호'),42000);
+  for(const name of ['바스크 치즈 케이크 1호','바스크 스타일 치즈 케이크 1호','치즈 케이크 1호 바스크로'])assert.notEqual(amount(name),42000,name);
+});

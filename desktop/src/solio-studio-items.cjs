@@ -73,7 +73,8 @@ function choose(rows,said,{exact=[]}={}){
   const spots=[...exact.filter(row=>!goods.some(g=>g.row===row&&g.need.some(w=>not.has(w)))).flatMap(row=>spot(goods.find(g=>g.row===row&&!g.short)||{row,parts:[],need:[],name:[]},letters(row),true)),
     ...live.filter(g=>g.need.every(seen)&&!(g.short&&clash(g))).flatMap(g=>phrases(g).flatMap(p=>spot(g,p,false))).filter(s=>s.g.need.length>1||next(s.end))];
   // 겹친 자리에서는 낱말을 더 많이 맞힌 상품이 이긴다(「화이트 초코 1호」와 「초코 1호」). 그다음은 긴 자리, 그대로 적힌 이름 차례다
-  const more=(a,b)=>a.g.parts.length>b.g.parts.length&&b.g.parts.every(w=>a.g.parts.includes(w));
+  // 낱말이 더 많은 상품이 먼저다. 짧은 이름이 그대로 적혔고 긴 이름에만 있는 말(「1호(15cm, 2~3인)」의 15cm)이 글에 없으면 그러지 않는다
+  const more=(a,b)=>a.g.parts.length>b.g.parts.length&&b.g.parts.every(w=>a.g.parts.includes(w))&&!(b.as&&!a.as&&!a.g.parts.some(w=>!b.g.parts.includes(w)&&seen(w)));
   const beats=(o,s)=>o.g.row!==s.g.row&&o.at<s.end&&o.end>s.at&&(more(o,s)||(!more(s,o)&&o.at<=s.at&&o.end>=s.end&&(o.end-o.at>s.end-s.at||(o.as&&!s.as))));
   const kept=spots.filter(s=>!spots.some(o=>beats(o,s)));
   // 이름 없이 크기만 말한 것(「명함 100장이랑 200장」의 200장)은 이어 말했거나 수가 붙었을 때만 또 하나의 상품이다
