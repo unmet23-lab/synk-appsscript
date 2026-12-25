@@ -208,7 +208,7 @@ const together = s => {
 function drawAsk() {
   const l = LINE[FIRST[S.at]];
   $('[data-nth]').textContent = NTH[S.at];
-  $('[data-q-ask]').textContent = l.ask.replace(/ (?=점은)|(?<=꼭|추가) /g, '\u00a0'); // 「꼭 알릴 점은」, 「추가 비용은」이 줄 끝에서 갈라지지 않게
+  $('[data-q-ask]').textContent = l.ask.replace(/ (?=점은)/g, '\u00a0').replace(/(꼭|추가) /g, '$1\u00a0'); // 「꼭 알릴 점은」, 「추가 비용은」이 줄 끝에서 갈라지지 않게
   answer.value = S.sheet[l.id] || ''; answer.placeholder = together(l.eg); answer.maxLength = l.max;
   answer.enterKeyHint = l.id === 'name' ? 'next' : 'enter';
   askErr.textContent = ''; answer.removeAttribute('aria-invalid');

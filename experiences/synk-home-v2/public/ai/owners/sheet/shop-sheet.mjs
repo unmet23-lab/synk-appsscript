@@ -61,8 +61,9 @@ const OTHER = new Set('전화 전화번호 대표전화 대표번호 연락처 �
 const SHORT = new Set(['name', 'type', 'line']);
 // 책을 따라 적은 메모의 제목과, 답장을 받으려고 맨 밑에 두는 줄
 const MEMO = /(^|\n)\s*우리 가게 정보\s*(\n|$)/, MEMO_END = '가게정보에없는것';
-// 「이름: 값」, 「- **말투** : 값」, 「8. 한 줄 소개: 값」. 「10:00」과 「https://」의 쌍점은 이름표가 아니다
-const PAIR = /^[\s>*•\-#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：]{1,24})(?:(?<!\d)[:：]|[:：](?!\d))(?!\/\/)(.*)$/u;
+// 「이름: 값」, 「- **말투** : 값」, 「8. 한 줄 소개: 값」. 「10:00」과 「https://」의 쌍점은 이름표가 아니다.
+// 앞 글자를 되돌아보는 정규식(뒤보기)은 쓰지 않는다: iOS 16.4 전 아이폰에서는 그런 식이 든 파일을 부르는 화면이 통째로 열리지 않는다
+const PAIR = /^[\s>*•\-#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：]{0,23}[^:：\d](?=[:：])|[^:：]{1,24}(?=[:：](?!\d)))[:：](?!\/\/)(.*)$/u;
 // 「메뉴 - 꽃다발」과 표에서 옮긴 「메뉴(탭)꽃다발」. 아는 이름일 때만 읽는다
 const LOOSE = /^[\s>*•#]*(?:\d{1,2}[.)]\s*|[①-⑳]\s*)?([^:：\t]{1,16}?)(?:\s+[-–—=]\s+|\t+)(\S.*)$/u;
 // 값이 다음 줄에 오는 제목: 「### 말투」, 「[말투]」, 「**말투**」, 「말투」
@@ -109,7 +110,7 @@ export function readSheetText(text) {
   return cleanSheet(out);
 }
 
-/* 주소에 싣는 꼴. 첫 글자가 b면 줄인 것이고 a면 그대로다(CompressionStream이 없는 옛 브라우저).
+/* 주소에 싣는 꼴. 첫 글자가 b면 줄인 것이고 a면 그대로다(글을 줄이지 못하는 옛 브라우저).
  * 화면이 저장하거나 보내기 전에는 # 뒤에만 실어, 주소를 열어도 적은 글이 서버로 가지 않는다. */
 const GAP = '\u001f', PACKED = /^[ab][A-Za-z0-9_-]{2,20000}$/, MAX_BYTES = 40000;
 const toB64 = bytes => { let s = ''; for (const b of bytes) s += String.fromCharCode(b); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -127,8 +128,7 @@ async function through(bytes, stream) {
 }
 export async function packSheet(sheet) {
   const s = cleanSheet(sheet), bytes = new TextEncoder().encode(IDS.map(id => s[id] || '').join(GAP).replace(/\u001f+$/, ''));
-  if (typeof CompressionStream !== 'function') return 'a' + toB64(bytes);
-  return 'b' + toB64(await through(bytes, new CompressionStream('deflate-raw')));
+  try { return 'b' + toB64(await through(bytes, new CompressionStream('deflate-raw'))); } catch { return 'a' + toB64(bytes); }
 }
 /** 읽지 못하면 null */
 export async function unpackSheet(code) {

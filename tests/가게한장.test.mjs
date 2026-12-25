@@ -1,6 +1,6 @@
 /* 가게 한 장(packages/shop-sheet/shop-sheet.mjs)이 네 사업의 실제 칸, 책과 수업의 글과 맞는지 본다. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { LINES, IDS, TITLE, cleanSheet, countLines, sheetText, readSheetText, packSheet, unpackSheet, sheetTo, sheetFrom } from '../packages/shop-sheet/shop-sheet.mjs';
@@ -95,6 +95,23 @@ test('주소에 싣고 다시 읽는다', async () => {
   try { globalThis.CompressionStream = undefined; const 그대로 = await packSheet(보기); assert.equal(그대로[0], 'a'); assert.deepEqual(await unpackSheet(그대로), 보기); }
   finally { globalThis.CompressionStream = 줄이기; }
   for (const 나쁜 of ['', 'b', 'c123', 'bAAAA', 'a%%%', 코드.slice(0, -9), 'b' + '_'.repeat(30000), null]) assert.equal(await unpackSheet(나쁜), null, String(나쁜).slice(0, 12));
+});
+
+test('옛 아이폰과 옛 브라우저에서도 열린다', async () => {
+  // iOS 16.4 전 사파리는 뒤보기 정규식이 하나라도 든 파일을 읽지 못해 화면이 통째로 비었다
+  const 화면 = new URL('../experiences/synk-home-v2/public/ai/owners/sheet/', import.meta.url);
+  for (const 파일 of [new URL('../packages/shop-sheet/shop-sheet.mjs', import.meta.url), ...readdirSync(화면).filter(이름 => 이름.endsWith('.mjs')).map(이름 => new URL(이름, 화면))])
+    assert.equal(/\(\?<[=!]/.test(readFileSync(파일, 'utf8')), false, `${파일.pathname.split('/').at(-1)}에 뒤보기 정규식이 있다`);
+  // 글을 줄이는 기능이 없거나 이 꼴을 모르는 브라우저에서는 줄이지 않고 그대로 싣는다
+  const 원래 = globalThis.CompressionStream;
+  try {
+    for (const 막힘 of [undefined, class { constructor() { throw new TypeError('deflate-raw'); } }]) {
+      globalThis.CompressionStream = 막힘;
+      const 코드 = await packSheet(보기);
+      assert.equal(코드[0], 'a');
+      assert.deepEqual(await unpackSheet(코드), cleanSheet(보기));
+    }
+  } finally { globalThis.CompressionStream = 원래; }
 });
 
 test('손님이 적은 글만 담는다', () => {
