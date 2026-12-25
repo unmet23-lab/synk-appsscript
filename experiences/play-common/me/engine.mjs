@@ -429,7 +429,11 @@ export function shelf(store, tables, { now = Date.now, id = () => Math.random().
   const move = (from, to) => { const v = take(from); put(from, null); return put(to, v); }; // 먼저 비우고 옮긴다. 꽉 찬 기기에서도 들어가고, 앞사람의 것이 남지 않는다
   const box = () => {
     const mine = take(PLACE), there = mine && PLACE in here ? disk(PLACE) : null;
-    return (there?.v === 1 && there.who === mine.who ? merge(mine, there) : mine) ?? empty(id()); // 이 창에만 든 동안 다른 창이 적은 것은 합쳐서 본다
+    if (there?.v !== 1) return mine ?? empty(id());
+    if (there.who === mine.who) return merge(mine, there); // 이 창에만 든 동안 다른 창이 적은 것은 합쳐서 본다
+    // 그 사이 다른 창에서 쓰시는 분이 바뀌었다. 적혀 있는 것이 지금 쓰시는 분의 상자이고, 이 창에 들고 있던 것은 앞에 쓰시던 분이 치워 두신 상자에 더한다
+    delete here[PLACE]; const k = mine.who ? named(mine.who) : GUEST, was = take(k); put(k, aside(was ? merge(was, mine) : mine));
+    return take(PLACE);
   };
   // 고칠 때마다 다시 읽고 바로 적는다. 창을 둘 열어도 앞의 것이 남는다
   const change = (fn) => { const b = box(); fn(b); put(PLACE, b); return b; };

@@ -276,7 +276,7 @@ test('첫날: 앱마다 다르게 적은 같은 말은 같은 말로 치고, 더
 
 test('첫날: 옛 학교의 학습 목표는 켜 두신 것만, 고르신 날과 함께 읽는다', () => {
   const at = '2026-12-20T03:00:00.000Z', prov = (...ks) => Object.fromEntries(ks.map((k) => [k, { at }]));
-  const life = (status) => ({ 'synk.life-korean.progress.v1:guest': { version: 1, owner: 'guest', display: { version: 1, language: 'mn' }, hangul: { version: 1, answer: 'reads', at: T - 864e5, via: 'question' }, learningProfile: { profile: { status, consent: true, values: { reasons: ['exam'], primaryReason: 'exam', examDate: '2027-04-11', textSize: 'large', explanation: 'brief' }, provenance: prov('reasons', 'primaryReason', 'examDate', 'textSize', 'explanation') } } } });
+  const life = (status) => ({ 'synk.life-korean.progress.v1:guest': { version: 1, owner: 'guest', display: { version: 1, language: 'mn' }, hangul: { version: 1, answer: 'reads', at: T - 864e5, via: 'question' }, learningProfile: { profile: { scope: { personId: 'guest' }, status, consent: true, values: { reasons: ['exam'], primaryReason: 'exam', examDate: '2027-04-11', textSize: 'large', explanation: 'brief' }, provenance: prov('reasons', 'primaryReason', 'examDate', 'textSize', 'explanation') } } } });
   const me = read(start(life('active')), tables, T), off = read(start(life('paused')), tables, T);
   assert.deepEqual([me.lang.value, me.script.value, me.aim.value, me.exam.value, me.dive.value], ['mn', true, 'exam', '2027-04-11', 'brief']);
   assert.equal(me.aim.at, Date.parse(at)); assert.equal(off.aim, undefined); assert.equal(off.lang.value, 'mn');
@@ -302,7 +302,7 @@ test('첫날: 가진 급수와 배우는 자리를 섞지 않는다', () => {
   const level = start({ 'synk.level.v1': { v: 1, done: ['u13-01', 'u13-02'], scores: { exam: 2, listening: 52, writing: 30, reading: 48 }, plan: { round: 110, start: '2026-12-20', blocks: 4, at: T - 864e5 }, missed: {} } }); level.open = { v: true, at: T };
   assert.deepEqual([slot(level, 'path', '한국어 급수').value, slot(level, 'kitchen', '어느 말로 열까').value, slot(level, 'town', '언어 단계').value, slot(level, 'mock', '볼 시험').value, slot(level, 'mock', '먼저 볼 영역').value], [3, 'level-u13', 'L3', 'TOPIK II 전체', 'writing']);
   // 옛 학교에서 목표로 고르신 급은 가진 급수가 아니다
-  const goal = { version: 1, owner: 'guest', learningProfile: { profile: { status: 'active', consent: true, values: { primaryReason: 'exam', targetGrade: 4 }, provenance: { targetGrade: { at: '2026-12-20T03:00:00.000Z' } } } } }, me = read(start({ 'synk.life-korean.progress.v1:guest': goal }), tables, T);
+  const goal = { version: 1, owner: 'guest', learningProfile: { profile: { scope: { personId: 'guest' }, status: 'active', consent: true, values: { primaryReason: 'exam', targetGrade: 4 }, provenance: { targetGrade: { at: '2026-12-20T03:00:00.000Z' } } } } }, me = read(start({ 'synk.life-korean.progress.v1:guest': goal }), tables, T);
   assert.deepEqual([me.grade, me.course.value], [undefined, { grade: 4 }]);
   // 합격선에 못 미친 점수는 2급이 아니라 급수 없음이다
   const none = start({ 'synk.level.v1': { v: 1, done: [], scores: { exam: 2, listening: 30, writing: 10, reading: 30 }, missed: {} } }); none.open = { v: true, at: T };
@@ -341,7 +341,7 @@ test('첫날: 기기 언어와 같은 말은 고르신 것으로 치지 않는�
 });
 
 test('첫날: 여럿이 쓰는 기기에서 주인이 다른 칸은 읽지 않고, 누구의 것인지 가릴 수 없는 칸은 아예 읽지 않는다', () => {
-  const school = (owner) => read(start({ 'synk.life-korean.progress.v1:guest': { version: 1, owner, learningProfile: { profile: { status: 'active', consent: true, values: { primaryReason: 'study' }, provenance: {} } } } }), tables, T).aim?.value;
+  const school = (owner) => read(start({ 'synk.life-korean.progress.v1:guest': { version: 1, owner, learningProfile: { profile: { scope: { personId: 'guest' }, status: 'active', consent: true, values: { primaryReason: 'study' }, provenance: {} } } } }), tables, T).aim?.value;
   assert.deepEqual(['guest', 'u_other', undefined, null, '', '!!'].map(school), ['study', undefined, undefined, undefined, undefined, undefined], '주인 표시가 없거나 깨진 칸은 그 앱도 버린다');
   assert.deepEqual(stores.filter((s) => (s.way === 'tell' || s.key === 'synk.account.lang') && s.read).map((s) => s.key), []);
 });

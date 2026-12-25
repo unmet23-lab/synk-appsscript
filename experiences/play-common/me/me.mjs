@@ -8,7 +8,7 @@
 //   me.calm()               움직임을 줄여 두셨나
 //   me.pick('grade', 3)     고르셨다. 직접 누르거나 적으신 것만 적는다. 주소에 붙어 온 말이나 저절로 정해진 값은 적지 않는다
 //   me.pick('grade', null)  비우셨다. 이 앱에서 하신 말씀이었으면 어디서나 빈칸이 되고, 다른 앱에서 온 것을 골라 둔 것이었으면 이 앱에서만 거둔다
-//   me.unpick('grade')      방금 고르신 것을 이 앱의 되돌리기로 물리셨다. 고르시기 전으로 돌아가, 다른 앱에서 알려 주신 것이 다시 보인다
+//   me.unpick('grade')      방금 고르신 것을 이 앱의 되돌리기로 물리셨다. 고르시기 전으로 돌아가, 다른 앱에서 알려 주신 것이 다시 보인다. 그 뒤에 다른 창에서 새로 고르셨거나 지우셨으면 그대로 둔다
 //   me.tell({ grade: 3 })   이 앱에 이미 적어 두신 것. 상자가 아직 모르는 것만 적고, 다른 앱에서 하신 말씀과 여기서 비우신 것은 그대로 둔다
 //   me.tell({ … }, true)    창마다 따로 적어 두는 앱은 이렇게 부른다. 옛 창을 새로 고치신 것일 수 있어, 이 앱의 다른 창에서 하신 말씀도 그대로 둔다
 //   me.did({ act: 'answer', thing, result })   하신 일 한 줄. 무엇을 적나는 표의 from에 있다
@@ -75,7 +75,12 @@ function begin(app, win) {
   const shut = () => TAB.includes(app) && desk.box().open?.v !== true;
   let seen; const raw = () => local?.getItem(PLACE) ?? null, write = (fn) => { desk.change(fn); seen = raw(); }; // seen은 마지막으로 읽었거나 적은 상자
   const did = (e) => { if (!shut() || (e.act === 'pick' && FREE.includes(e.what))) write((b) => note(b, tables, { at: now(), ...e, app })); };
-  const before = {}; // 이 창에서 마지막으로 고르시기 전에 이 앱에서 하셨던 말씀. 되돌리시면 여기로 돌아간다
+  const picked = {}; // 이 창에서 마지막으로 고르신 것(at)과 그 전에 이 앱에서 하셨던 말씀(back). 되돌리시면 back으로 돌아간다
+  const has = (said, v) => said?.v === v || (!!said && 'base' in said && said.v[v] > 0); // 여럿을 고를 수 있는 것은 목록에 들어 있으면 같은 말씀이다
+  // 이 기기를 함께 쓰시는 다른 분이 이 앱에서 이미 하신 말씀인가. LEVEL처럼 기기에 한 벌만 적어 두는 앱은 앞에 쓰시던 분의 것을 다시 알려 온다. 유학 앱은 계정마다 따로 적으니 보지 않는다
+  const others = (what, v) => !TAB.includes(app) && keys(local).filter((k) => k.startsWith(`${PLACE}:@`) || k === `${PLACE}:guest`).some((k) => {
+    try { return Object.entries(JSON.parse(local.getItem(k)).rows).some(([id, r]) => id.startsWith(`${what}|${app}|`) && has(r.said, v)); } catch { return false; }
+  });
 
   // 한 번 쓰신 시간은 보이는 동안만 센다. 휴대폰은 닫는 순간을 알려 주지 않을 때가 있어, 가려질 때마다 적어 두고 다음에 어느 앱이든 여실 때 한 줄로 마감한다
   const visits = () => { try { return JSON.parse(local.getItem(NOW)) ?? {}; } catch { return {}; } };
@@ -92,10 +97,10 @@ function begin(app, win) {
   const stop = () => { const from = since; since = null; if (from === null || shut()) return; const all = visits(); keep({ ...all, [app]: { ms: (all[app]?.ms ?? 0) + now() - from, last: now() } }); };
   const visit = () => { if (shut() || visits()[app]) return; did({ act: 'open' }); keep({ ...visits(), [app]: { ms: 0, last: now() } }); };
 
-  let filled, still = null;
+  let filled, minute, still = null; const clock = () => Math.floor(now() / 60000);
   const value = (slot) => { const f = filled.find((x) => x.slot === slot); return f?.used ? f.value : null; }, calm = () => value('움직임') === 'reduced';
   const fill = () => {
-    filled = fit(app, tables, desk.box(), now()); seen = raw(); run();
+    filled = fit(app, tables, desk.box(), now()); seen = raw(); minute = clock(); run();
     // 앱의 모양에서 움직이는 것은 여기서 한꺼번에 멈춘다. 스크립트로 움직이는 것은 앱이 me.calm()을 보고 멈춘다
     if (!calm()) { still?.remove(); still = null; } else if (!still && doc && here) { still = doc.createElement('link'); still.rel = 'stylesheet'; still.href = new URL('calm.css', here).href; doc.head.append(still); }
   };
@@ -110,13 +115,14 @@ function begin(app, win) {
     return true;
   };
   // 채우는 것이 먼저, 여셨다고 적는 것이 나중이다. 거꾸로 하면 며칠 만에 오셨는지가 늘 0이 된다
-  const look = () => { if (swap()) { fill(); visit(); } else if (raw() !== seen) fill(); };
+  const look = () => { if (swap()) { fill(); visit(); } else if (raw() !== seen || clock() !== minute) fill(); }; // 분이 바뀌면 다시 셈한다. 열어 둔 사이 시험 날이 지났을 수 있다
   swap(); desk.catchUp(); settle(); fill(); visit();
-  let met = desk.box().who; // 앱이 알고 있는 주인
+  let met = desk.box().who, asked; // 앱이 알고 있는 주인, 카드로 여쭌 분
   if (doc) {
     doc.addEventListener('visibilitychange', () => { if (doc.hidden) stop(); else run(); });
     win.addEventListener('pagehide', stop); win.addEventListener('pageshow', run);
-    win.addEventListener('storage', calmly((e) => { if (e.key !== PLACE) return; look(); const v = sharing(); if (v !== null) answered(win, v); })); // 다른 창에서 답하셨으면 이 창의 카드도 거둔다
+    // 다른 창에서 답하셨거나 다른 분이 로그인하셨으면 이 창의 카드도 거둔다
+    win.addEventListener('storage', calmly((e) => { if (e.key && e.key !== PLACE && e.key !== SESSION) return; look(); const v = sharing(); if (v !== null || desk.box().who !== asked) answered(win, v); }));
   }
 
   const drop = (id) => { const kept = settings().filter(([k]) => k.split('|')[1] === id); desk.change((b) => forget(b, id, now())); put(kept, now() + 1); };
@@ -136,17 +142,22 @@ function begin(app, win) {
     quiet: () => { look(); return value('소리') === false; },
     calm: () => { look(); return calm(); },
     pick(what, v) {
-      look(); before[what] = last(what, app)?.[1].said;
+      look(); if (shut() && !FREE.includes(what)) return;
+      const back = last(what, app)?.[1].said;
       if (v !== null || last(what)?.[0].split('|')[1] === app) did({ act: 'pick', what, pick: v, by: 'said' });
       else write((b) => { unsay(b, what, app); answer(b, filled.filter((f) => f.axis === what && f.changed), 'undid', now()); });
-      fill();
+      picked[what] = { back, at: last(what, app)?.[1].said.at, who: desk.box().who }; fill();
     },
-    unpick(what) { look(); write((b) => unsay(b, what, app, before[what])); fill(); },
+    unpick(what) {
+      look(); const p = picked[what], at = last(what, app)?.[1].said.at; delete picked[what];
+      if (p && at && at === p.at && desk.box().who === p.who) { write((b) => unsay(b, what, app, p.back)); fill(); }
+    },
     tell(values, perTab = false) {
       look();
       for (const [what, v] of Object.entries(values)) {
-        const [key, row] = last(what) ?? [], known = key && (perTab || key.split('|')[1] !== app || row.said.v === null || row.said.v === ours(tables, what, app, v));
-        if (v !== null && v !== undefined && !known) did({ act: 'pick', what, pick: v, by: 'said' });
+        if (v === null || v === undefined) continue;
+        const [key, row] = last(what) ?? [], mine = ours(tables, what, app, v), known = key && (perTab || key.split('|')[1] !== app || row.said.v === null || has(row.said, mine));
+        if (!known && !others(what, mine)) did({ act: 'pick', what, pick: v, by: 'said' });
       }
       fill();
     },
@@ -164,13 +175,14 @@ function begin(app, win) {
     invite({ slots, lang = 'ko', foot = 'page', done = () => {} }) {
       if (!doc || !here) return false;
       const ask = () => {
-        look(); if (sharing() !== null) return null;
+        look(); asked = desk.box().who; if (sharing() !== null) return null;
         const b = desk.box(), would = fit(app, tables, { ...b, open: { v: true, at: 0 } }, now()).filter((f) => f.used && f.changed && f.from.length && slots[f.slot]?.(f.value));
         const f = would.sort((x, y) => (y.need.glad ?? 1) * y.trust - (x.need.glad ?? 1) * x.trust)[0]; if (!f) return null;
-        const named = f.axis !== 'name' && Object.keys(b.rows).some((k) => k.startsWith('name|') && b.rows[k].said);
+        const named = f.axis !== 'name' && !!last('name')?.[1].said.v; // 지우신 이름은 가져오지 않는다
         return { ...texts(typeof lang === 'function' ? lang() : lang, { axis: f.axis, from: f.from.length === 1 ? f.from[0] : null, foot, named }), calm: calm() };
       };
-      return card(win, here, ask, (yes) => { look(); if (sharing() === null) share(yes); done(yes); });
+      // 카드가 떠 있는 사이 다른 분이 로그인하셨으면 그 답은 그분의 것이 아니다
+      return card(win, here, ask, (yes) => { look(); if (yes !== null && sharing() === null && desk.box().who === asked) share(yes); done(sharing() === true); });
     },
     forget() { look(); drop(app); fill(); },
     meet() { look(); const { who } = desk.box(), moved = who !== met; met = who; return moved; },

@@ -43,7 +43,7 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
   seenPlaces: ['office'], visited: ['cafe-2'], classroom: false,
   settings: { peopleEnabled, mutedMoments: ['W2'], sound },
   day: { term, week:[{day, date, today}], line:{before, mark, after, en, mn}, mom }, week: [{name, route, panel, today}], due: [{ko, en, mn}],
-  goal: { goal, examDate, known: { day, say } },   // known: 시험 날이 비어 있을 때만. 다른 SYNK 앱에서 정하신 날과 그 까닭 한 줄. 누르시면 saveGoal로, 「원래대로」면 skipDay로 온다
+  goal: { goal, examDate, known: { day, say } },   // known: 시험 날이 비어 있을 때만(달만 정하신 것은 비어 있지 않다). 다른 SYNK 앱에서 정하신 날과 그 까닭 한 줄. 누르시면 saveGoal로, 「원래대로」면 skipDay로 온다
   reminder: { hour: 'auto'|18|20|0 … },   // hour: 앱 알림의 실제 상태. 'auto' = 알아서(보통 저녁 7시), 0 = 이 기기에서 울리지 않음
   topik4: { answers: [...], announced: 'YYYY-MM-DD' }, reduced: false
 }
@@ -62,7 +62,7 @@ WORLD 앱의 전체 화면 틀(같은 출처 iframe)에서 도는 학교 화면�
 | `saveAnnounced(date)` | 4급 지키기의 성적 발표일(지우면 null) |
 | `setLang` · `setLevel` · `setDream` · `setPeopleEnabled` · `setMuted(rows)` · `setSound` | 국제처 설정 · 「이런 말 그만」 |
 | `markSeen(roomId)` · `markVisited(itemKey)` | 처음 들어간 자리 · 소인이 찍힌 우표. 학습 근거가 아니다 |
-| `saveGoal({goal, examDate})` · `saveReminder({hour})` · `reviewDone(ko)` · `answerExam(0~2)` | 종이 화면의 답. `answerExam`은 평가에 쓰지 않는다. `saveGoal`은 바뀐 칸만 보낸다(목표만 누르면 `{goal}`, 날짜만 바꾸면 `{examDate}` — 지우기는 `null`). 시험 정보가 있는 동의 계정의 시험 밖 목표는 앱이 학습 목표 창을 학교 위에 열고 `{ ok:true, opened:true }`를 돌려준다 — 화면은 저장 알림도 고른 표시도 바꾸지 않고, 창이 닫힌 뒤 `returned()`가 다시 그린다. 화면은 답이 성공일 때만 고른 표시와 날짜를 바꾼다. `saveReminder`의 `hour`는 `'auto'` · `9` · `12` · `15` · `18` · `20` · `0`(앱 알림 정책 밖 시각은 거절)이고, 앱은 권한을 청하거나 받기를 끈 실제 결과를 돌려준다(권한을 못 받으면 실패). `reviewDone`이 실패하면 다음 장으로 넘기지 않고 다시 볼 말 수도 줄이지 않는다. WORLD 앱은 학교 안 종이에서 복습을 적지 않으므로 `reviewDone`에 `{ unavailable:true }`를 돌려준다(진짜 복습은 `open({kind:'review'})`이 여는 생활 복습이 적는다) |
+| `saveGoal({goal, examDate})` · `saveReminder({hour})` · `reviewDone(ko)` · `answerExam(0~2)` | 종이 화면의 답. `answerExam`은 평가에 쓰지 않는다. `saveGoal`은 바뀐 칸만 보낸다(목표만 누르면 `{goal}`, 날짜만 바꾸면 `{examDate}` — 지우기는 `null`). 시험 정보가 있는 동의 계정의 시험 밖 목표는 앱이 학습 목표 창을 학교 위에 열고 `{ ok:true, opened:true }`를 돌려준다 — 화면은 저장 알림도 고른 표시도 바꾸지 않고, 창이 닫힌 뒤 `returned()`가 다시 그린다. 화면은 답이 성공일 때만 고른 표시와 날짜를 바꾼다. 「시험」을 고르셨는데 날이 비어 있고 다른 SYNK 앱에 정하신 날이 있으면 앱이 여기서도 쓸지 한 번 여쭙고, 「네」면 `returned()`로 종이를 다시 그린다(`goal.known`). `saveReminder`의 `hour`는 `'auto'` · `9` · `12` · `15` · `18` · `20` · `0`(앱 알림 정책 밖 시각은 거절)이고, 앱은 권한을 청하거나 받기를 끈 실제 결과를 돌려준다(권한을 못 받으면 실패). `reviewDone`이 실패하면 다음 장으로 넘기지 않고 다시 볼 말 수도 줄이지 않는다. WORLD 앱은 학교 안 종이에서 복습을 적지 않으므로 `reviewDone`에 `{ unavailable:true }`를 돌려준다(진짜 복습은 `open({kind:'review'})`이 여는 생활 복습이 적는다) |
 
 ## 5. 지킬 것
 

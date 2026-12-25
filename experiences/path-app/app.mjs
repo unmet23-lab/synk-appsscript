@@ -152,6 +152,9 @@ const VT = (k, v) => viewText(state.lang)(k, v);
 // ── 다른 SYNK 앱과 함께 쓰는 상자(play-common/me) ──
 // 말은 어디서나 고르신 말로 연다. 급수, 돈, 목표, 있는 곳은 함께 쓰기를 켜신 동안에만 적고 읽는다. 이 앱은 적으신 것이 이 탭에만 남는다고 말하기 때문이다.
 const me = globalThis.SynkMe?.start('path') ?? null;
+let spoken = me?.lang() ?? null; // 이 기기에서 마지막으로 고르신 말. 이 탭이나 계정에 남은 말보다 먼저고, 여기서 바꾸시면 그 말이 된다
+/** 지금 문서. 보이는 말만 바꾸고, 계정에 두신 말은 다른 것을 고치실 때 함께 바뀐다. */
+const mine = (doc = session.document()) => (doc?.state && spoken && doc.state.lang !== spoken ? { ...doc.state, lang: spoken } : doc?.state);
 const tellMe = (what, v) => me?.pick(what, v); // 켜지 않으셨으면 상자가 받지 않는다. 비우시면 null을 준다
 // 알려 주신 것은 비어 있는 칸에 골라만 둔다. 화면에 얹을 뿐 저장하지 않고, 누르시면 그때 이 앱의 값이 된다. 이번에 손대신 칸은 다시 채우지 않는다.
 const SEATS = { goal: '첫 목표', topik: '한국어 급수', fundsWon: '준비한 돈', trip: '한국에 들어가는 날', results: '성적이 나오는 날', ladder: '일자리 사다리의 급수' };
@@ -172,7 +175,7 @@ function shownStudy() {
 /** 여기 이미 적어 두신 것을 알린다. 상자가 아직 모르는 것만 적히고, 다른 앱에서 하신 말씀은 덮지 않는다. 로그인하지 않으셨으면 창마다 따로 적히니, 다른 창에서 나중에 하신 말씀도 덮지 않는다. */
 function tellKnown() {
   const p = studyProfile();
-  me?.tell({ aim: state.primaryGoal, grade: p.topik, fund: S.studyErrors.fundsWon ? null : p.fundsWon, trip: arrivalCtl.snapshot().arrivalDate }, !session.status().accountId);
+  me?.tell({ aim: byHand.linked ? null : state.primaryGoal, place: state.location !== 'unknown' && byHand.place === state.location ? state.location : null, grade: p.topik, fund: S.studyErrors.fundsWon ? null : p.fundsWon, trip: arrivalCtl.snapshot().arrivalDate }, !session.status().accountId);
 }
 const signedOut = () => studySettled && ['signed-out', 'unconfigured'].includes(session.status().accountStatus);
 let sharedBefore = me?.sharing() ?? null, toldAs = null;
@@ -203,7 +206,9 @@ function inviteSoon() {
       [SEATS.goal]: () => on('onboard', 'today') && !state.primaryGoal,
       [SEATS.topik]: () => open('topik') && (on('univ', 'cond') || (on('today') && state.primaryGoal === 'study' && !studyProfile().target)),
       [SEATS.fundsWon]: () => on('cond') && open('fundsWon'),
-      [SEATS.ladder]: () => on('ladder') && !handled.has('ladder')
+      [SEATS.ladder]: () => on('ladder') && !handled.has('ladder'),
+      [SEATS.results]: (day) => on('today') && CHANNEL_ON && !studyProfile().dates.some((d) => d.start === day && /^topik/.test(d.id)), // 소식에서 같은 발표일을 이미 넣으셨으면 달라지지 않는다
+      [SEATS.trip]: () => on('today') && state.primaryGoal === 'student' && !arrivalCtl.snapshot().arrivalDate
     }, done: () => render(false) });
   }, 700);
 }
@@ -249,6 +254,7 @@ function syncStudyOwner() {
   if (saved === GUEST_OWNER) { study.setOwner(now); return false; }
   if (now === GUEST_OWNER && !studySettled) return false;
   study.clear(); if (now !== GUEST_OWNER) study.setOwner(now);
+  byHandSet({ place: null });
   S.studyText = {}; S.studyErrors = {}; S.univId = null; S.univFilter = 'all';
   return true;
 }
@@ -258,6 +264,11 @@ const CONSENT_SEEN_KEY = 'synk-path-study-consent-seen';
 const tabStorage = () => { try { return sessionStorage; } catch { return null; } };
 const seenGet = () => { try { return tabStorage()?.getItem(CONSENT_SEEN_KEY) || null; } catch { return null; } };
 const seenSet = (id) => { try { if (id) tabStorage()?.setItem(CONSENT_SEEN_KEY, id); else tabStorage()?.removeItem(CONSENT_SEEN_KEY); } catch {} };
+// 손수 고르셨는지. 주소(#arrival)가 정해 준 목표(linked)와, 목표를 고르실 때 저절로 채운 「지금 있는 곳」은 다른 앱에 알리지 않는다. place에는 손수 고르신 곳만 적는다
+const HAND_KEY = 'synk-path-by-hand';
+const byHand = (() => { try { return JSON.parse(tabStorage()?.getItem(HAND_KEY)) ?? {}; } catch { return {}; } })();
+const byHandSet = (next) => { if (Object.keys(next).every((k) => (byHand[k] || null) === (next[k] || null))) return; Object.assign(byHand, next); try { tabStorage()?.setItem(HAND_KEY, JSON.stringify(byHand)); } catch { /* 이 창에서만 기억한다 */ } };
+const goalPicked = (id) => { byHandSet({ linked: false }); handled.add('goal'); tellMe('aim', id); };
 const CONSENT_REFUSED_KEY = 'synk-path-study-consent-refused';
 const refusedGet = () => { try { return tabStorage()?.getItem(CONSENT_REFUSED_KEY) || null; } catch { return null; } };
 const refusedSet = (id) => { try { if (id) tabStorage()?.setItem(CONSENT_REFUSED_KEY, id); else tabStorage()?.removeItem(CONSENT_REFUSED_KEY); } catch {} };
@@ -386,9 +397,9 @@ function studyNoticesHtml() {
   return renderStudyNotices({ lang: state.lang, busy: !!S.consentBusy, ask: S.consentAsk && sn.phase === 'none', choice: S.studyChoice && sn.phase === 'consented' && !renew, drafts: sn.phase === 'choose', deleted: sn.deletedElsewhere, blocked: studyStore() === 'blocked' && sn.phase !== 'choose', pending: sn.phase === 'consented' && sn.sendFailed, renew, consentChanged: sn.consentChanged });
 }
 const session = createPathSession({
-  configUrl: './config.json', lang: me?.lang(),
+  configUrl: './config.json', storage: tabStorage(), lang: spoken,
   onDocument(doc) {
-    state = doc?.state || createInitialState(state?.lang || 'ko');
+    state = mine(doc) || createInitialState(state?.lang || 'ko');
     const owner = ownerKey(), ready = !!doc?.state, onb = !!state.onboarded;
     const changed = activeOwner !== null && (owner !== activeOwner || (ready && !hadDoc) || (wasOnboarded && !onb));
     activeOwner = owner; hadDoc = ready; wasOnboarded = onb;
@@ -398,7 +409,7 @@ const session = createPathSession({
   },
   onStatus() { if (!localMutation) render(false); }
 });
-state = session.document()?.state || createInitialState('ko');
+state = mine() || createInitialState('ko');
 hadDoc = !!session.document()?.state;
 
 const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, consentRenew: false, studyChoice: false,page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: jobsFilter(state.primaryGoal), compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, scene: null, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
@@ -418,10 +429,10 @@ function commit(next) {
   localMutation = true;
   try {
     session.updateState(next);
-    state = session.document().state;
+    state = mine();
     return true;
   } catch (e) {
-    state = session.document()?.state || state;
+    state = mine() || state;
     const m = getAccountErrorMessage(e, state.lang);
     S.flash = esc(m); say(m);
     return false;
@@ -431,9 +442,6 @@ function commit(next) {
 }
 // 목표, 언어, 지금 있는 곳: 저장이 막힌 손님도 이 탭 메모리에서 바꾼다(account.mjs updateChoice). 로그인한 계정이 잠긴 동안은 막는다.
 const canChoose = (st = session.status()) => st.canChoose ?? st.canEdit;
-// 이 탭에 남은 손님 문서보다 다른 앱에서 나중에 고르신 말이 먼저다. 로그인하신 분은 계정에 두신 말로 연다.
-const opened = me?.lang();
-if (opened && opened !== state.lang && canChoose()) try { session.updateChoice(updateProfile(state, { lang: opened })); state = session.document().state; } catch { /* 지금 말로 연다 */ }
 function choose(next) {
   if (!next) return false;
   if (!canChoose()) {
@@ -444,10 +452,10 @@ function choose(next) {
   localMutation = true;
   try {
     session.updateChoice(next);
-    state = session.document().state;
+    state = mine();
     return true;
   } catch (e) {
-    state = session.document()?.state || state;
+    state = mine() || state;
     const m = getAccountErrorMessage(e, state.lang);
     S.flash = esc(m); say(m);
     return false;
@@ -1180,6 +1188,7 @@ function arrivalGoalOn() {
   // 이미 시작한 사람(목표를 골랐거나 둘러보기로 들어온 사람)의 목표는 바꾸지 않는다. 처음 온 사람만 유학 중으로 시작한다(저장이 막혀도 이 탭 메모리에서).
   if (!state.onboarded) {
     if (!choose(updateProfile(state, { primaryGoal: 'student', onboarded: true }))) return false;
+    byHandSet({ linked: true });
     S.filter = 'student'; S.help = 'student';
   }
   S.step = 1; S.draft = newDraft();
@@ -1271,20 +1280,20 @@ const ACT = {
     const entry = findJobEntry(el.dataset.id);
     if (!entry || !session.status().canEdit) return;
     localMutation = true;
-    try { session.saveJob(entry); state = session.document().state; } finally { localMutation = false; }
+    try { session.saveJob(entry); state = mine(); } finally { localMutation = false; }
     render(false);
   },
   removeJob(el) {
     if (!session.status().canEdit) return;
     localMutation = true;
-    try { session.removeJob(el.dataset.id); state = session.document().state; } finally { localMutation = false; }
+    try { session.removeJob(el.dataset.id); state = mine(); } finally { localMutation = false; }
     render(false);
   },
   prepareJob(el) {
     const entry = findJobEntry(el.dataset.id);
     if (!entry || !session.status().canEdit) return;
     localMutation = true;
-    try { session.saveJob(entry); state = session.document().state; } finally { localMutation = false; }
+    try { session.saveJob(entry); state = mine(); } finally { localMutation = false; }
     const id = ensureTask(entry.id);
     if (id == null) { render(false); return; }
     S.taskId = id; go('editor');
@@ -1520,6 +1529,7 @@ const ACT = {
       (same && same.offsetParent !== null ? same : root.querySelector('[data-action="setLang"][aria-pressed="false"]') || same)?.focus();
     };
     if (!canChoose()) { render(false); back(); return; }
+    if (me) spoken = id;
     const ok = choose(updateProfile(state, { lang: id }));
     if (ok) { S.flash = null; me?.pick('lang', id); }
     render(false); back(); if (ok) say(t('langLabel'));
@@ -1532,13 +1542,13 @@ const ACT = {
     const next = updateProfile(state, { primaryGoal: g.id, onboarded: true, location,
       interests: (state.interests || []).filter((i) => g.interests.some((x) => x.id === i)), secondaryGoals: (state.secondaryGoals || []).filter((x) => x !== g.id) });
     if (!choose(next)) { render(false); return; }
-    tellMe('aim', g.id);
+    goalPicked(g.id);
     S.draft = newDraft(); S.step = 1; S.scene = null; S.filter = jobsFilter(g.id); S.help = g.id;
     go('today');
   },
   step2() { if (S.draft.primaryGoal) { S.step = 2; render(); toTop(); } },
   step1() { S.step = 1; render(); toTop(); },
-  skip() { if (!canChoose()) return; if (!choose(updateProfile(state, { onboarded: true, primaryGoal: null }))) { render(false); return; } S.scene = null; S.filter = 'all'; go('today'); },
+  skip() { if (!canChoose()) return; if (!choose(updateProfile(state, { onboarded: true, primaryGoal: null }))) { render(false); return; } goalPicked(null); S.scene = null; S.filter = 'all'; go('today'); },
   cancelOnboard() { S.draft = newDraft(); S.scene = null; if (state.onboarded) go('profile'); else { S.step = 1; render(); } },
   toggle(el) {
     if (!session.status().canEdit) return;
@@ -1595,7 +1605,7 @@ const ACT = {
     const g = goalById(el.dataset.id);
     if (!g || !canChoose()) return;
     if (state.primaryGoal !== g.id && !choose(updateProfile(state, { primaryGoal: g.id }))) { render(false); return; }
-    tellMe('aim', g.id);
+    goalPicked(g.id);
     S.filter = jobsFilter(g.id); S.help = g.id;
     render(); say(pick(TRACK_TEXT[g.id].name));
   },
@@ -1716,7 +1726,7 @@ function undoNow() {
     if (savedJob(s.id) !== s.saved) { tell(VT('t.undoStale')); return; }
     let ok = true;
     localMutation = true;
-    try { if (s.saved) session.removeJob(s.id); else session.saveJob(s.entry); state = session.document().state; } catch { ok = false; } finally { localMutation = false; }
+    try { if (s.saved) session.removeJob(s.id); else session.saveJob(s.entry); state = mine(); } catch { ok = false; } finally { localMutation = false; }
     if (!ok) { tell(VT('t.undoBlocked')); return; }
     render(false); tell(VT('t.undone')); return;
   }
@@ -1883,15 +1893,16 @@ function rowMenu(li) {
 function sayStudyCount() {
   say(studyCountSay(studyView()));
 }
-// 숫자 칸: 읽을 수 있는 값이면 바로 조건에 넣고, 아니면 조건은 그대로 두고 칸 아래에 알린다.
+// 숫자 칸: 읽을 수 있는 값이면 바로 조건에 넣고, 아니면 조건은 그대로 두고 칸 아래에 알린다. 돈은 다른 앱에도 알리니, 읽지 못하면 적으시기 전의 값으로 둔다(「100-120」을 치시는 동안 들어간 100이 남지 않게).
 // 치는 동안 칸은 다시 그리지 않는다(커서와 휴대폰 자판을 지킨다). 칸 아래 글과 결과 자리만 바꾼다.
-let studySayTimer = null;
+let studySayTimer = null, typed = null; // 지금 치시는 돈 칸(el)과 적으시기 전의 값(was)
 function studyInput(el) {
   const key = el.dataset.key;
   if (key !== 'gradePct' && key !== 'fundsWon') return;
   const v = parseWhole(el.value, 0, key === 'gradePct' ? GRADE_MAX : FUNDS_MAX_MAN);
+  if (key === 'fundsWon' && typed?.el !== el) typed = { el, was: studyProfile().fundsWon };
   S.studyText = { ...S.studyText, [key]: el.value };
-  if (v === undefined) S.studyErrors = { ...S.studyErrors, [key]: true };
+  if (v === undefined) { S.studyErrors = { ...S.studyErrors, [key]: true }; if (key === 'fundsWon' && !studyLocked() && studyProfile().fundsWon !== typed.was) studyWrite(setField(studyProfile(), key, typed.was)); }
   else {
     const { [key]: _gone, ...rest } = S.studyErrors; S.studyErrors = rest; handled.add(key);
     root.querySelector(`[data-action="meUndo"][data-id="${key}"]`)?.closest('.because')?.remove(); // 직접 적으시면 골라 둔 까닭은 사라진다
@@ -2189,7 +2200,11 @@ Object.assign(ACT, {
   clearGuest: () => {
     if (!confirm(accL('이 탭에 저장된 게스트 자료를 지울까요? 계정에 저장된 자료에는 영향이 없습니다.', 'Clear the guest data saved in this tab? Data saved in your account is not affected.'))) return;
     const r = session.clearGuest();
-    if (accOk(r)) { study.clear(); settleCtl.clearGuest(); arrivalCtl.clearGuest(); ladderCtl.clearGuest(); S.workHours = {}; resetPathDraft(null); S.studyText = {}; S.studyErrors = {}; me?.forget(); handled.clear(); S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
+    if (accOk(r)) {
+      settleCtl.clearGuest(); arrivalCtl.clearGuest(); ladderCtl.clearGuest();
+      if (!session.status().accountId) { study.clear(); S.workHours = {}; resetPathDraft(null); S.studyText = {}; S.studyErrors = {}; me?.forget(); handled.clear(); byHandSet({ linked: false, place: null }); } // 로그인하셨으면 조건과 알려 주신 것은 그 계정의 것이라 남긴다
+      S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash);
+    }
     render(false);
   },
 });
@@ -2357,12 +2372,12 @@ root.addEventListener('change', (e) => {
   if (a === 'loc') {
     const v = e.target.value;
     if (v !== state.location) {
-      if (canChoose() && choose(updateProfile(state, { location: v }))) { tellMe('place', v === 'unknown' ? null : v); S.draft = newDraft(); render(false); say(`${VT('me.where')}: ${VT(`me.${v}`)}`); }
+      if (canChoose() && choose(updateProfile(state, { location: v }))) { byHandSet({ place: v }); tellMe('place', v === 'unknown' ? null : v); S.draft = newDraft(); render(false); say(`${VT('me.where')}: ${VT(`me.${v}`)}`); }
       // 못 바꿨으면(잠김, 저장 실패) 선택 칸을 지금 값으로 다시 그리고, choose가 남긴 까닭(S.flash)을 보인다.
       else { render(false); root.querySelector('[data-action="loc"]')?.focus(); }
     }
   }
-  else if (a === 'studyInput' && e.target.dataset.key === 'fundsWon') { if (!S.studyErrors.fundsWon && !studyLocked()) tellMe('fund', studyProfile().fundsWon); } // 글자마다가 아니라 다 적으셨을 때 한 번. 읽지 못한 금액은 알리지 않는다
+  else if (a === 'studyInput' && e.target.dataset.key === 'fundsWon') { typed = null; if (!S.studyErrors.fundsWon && !studyLocked()) tellMe('fund', studyProfile().fundsWon); } // 글자마다가 아니라 다 적으셨을 때 한 번. 읽지 못한 금액은 알리지 않는다
   else if (a === 'jobBoard') { S.jobBoard = e.target.value || 'all'; S.jobPage = 0; render(false); root.querySelector('[data-action="jobBoard"]')?.focus(); }
   else if (a === 'savedJobs') { S.onlySaved = !!e.target.checked; S.jobPage = 0; render(false); root.querySelector('[data-action="savedJobs"]')?.focus(); }
   else if (a === 'topic') { S.help = e.target.value; S.copyMsg = null; render(false); root.querySelector('#topic')?.focus(); }

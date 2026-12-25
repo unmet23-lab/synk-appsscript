@@ -130,10 +130,21 @@ test('골라 둔 시험 날을 비우고 저장하시면 다시 골라 두지 �
  try{
   await first.education.examLink('topik2');const form=first.form(),line=form.querySelector('[data-study-known]'),[card]=asked;
   assert.deepEqual([asked.length,card.foot,card.slots['시험일'](),line.hidden],[1,'set',true,true]);
+  form.elements.examDay.value='19';assert.equal(card.slots['시험일'](),false,'날부터 고르셨으면 비어 있지 않다');form.elements.examDay.value='';
   share=true;card.done(true);
   assert.deepEqual([form.elements.examMonth.value,form.elements.examDay.value,line.hidden],['2026-11','15',false]);assert.match(line.innerHTML,/LEVEL에서 정하신 시험 날이에요/);
   assert.equal(card.slots['시험일'](),false,'날이 찼으면 더 묻지 않는다');
  }finally{first.education.dispose();}
+});
+
+test('골라만 둔 시험 날은 저장하시기 전에 다른 창에서 함께 쓰기를 끄시면 거두고, 그 앱에서 날을 바꾸셨으면 따라 바뀐다',async()=>{
+ for(const next of [null,'2026-12-06']){
+  let day='2026-11-15';const told=[],synk={seat:slot=>day&&slot==='시험일'?{value:day,why:()=>'LEVEL에서 정하신 시험 날이에요',undo(){}}:null,words:()=>({undo:'원래대로'}),pick:(what,value)=>told.push([what,value]),invite(){}},s=setup({synk});
+  try{
+   await s.education.examLink('topik2');const form=s.form();day=next;form.elements.consent.checked=true;form.submit();await until(()=>s.plan(),'이번 주 계획');
+   assert.equal(s.progress.learningProfileValues().examDate??null,next);assert.deepEqual(told,[['aim','exam'],...(next?[['exam',next]]:[])]);
+  }finally{s.education.dispose();}
+ }
 });
 
 test('이미 TOPIK II를 목표로 저장한 사람은 목표 창 없이 이번 주 계획이 열리고, 기록은 그대로다',async()=>{

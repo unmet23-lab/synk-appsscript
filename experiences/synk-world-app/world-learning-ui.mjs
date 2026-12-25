@@ -621,17 +621,18 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
    if(grade){grade.hidden=!['topik1','topik2'].includes(type);
     for(const pill of grade.querySelectorAll('[data-grade-type]')){const show=pill.dataset.gradeType===type;pill.hidden=!show;const input=pill.querySelector('input');if(!show&&input?.checked){input.checked=false;grade.querySelector('input[value=""]').checked=true;}}}
   };
-  const knownLine=form.querySelector('[data-study-known]');
-  knownLine?.addEventListener('click',event=>{if(!event.target.closest('button'))return;known.undo();form.elements.examMonth.value=form.elements.examDay.value='';knownLine.hidden=true;sync();form.elements.examMonth.focus();});
+  const knownLine=form.querySelector('[data-study-known]');let touched=false; // 시험 날을 손수 고르셨다
+  knownLine?.addEventListener('click',event=>{if(!event.target.closest('button'))return;touched=true;known.undo();form.elements.examMonth.value=form.elements.examDay.value='';knownLine.hidden=true;sync();form.elements.examMonth.focus();});
   // 「시험·자격 준비」인데 날이 비어 있고 다른 SYNK 앱에 정하신 날이 있으면, 여기서도 쓸지 한 번 여쭙는다. 전에 답하셨으면 카드는 나오지 않는다.
-  const blank=()=>form.isConnected&&!!exam&&form.elements.reason.value==='exam'&&!form.elements.examMonth.value;
-  const offer=()=>{if(blank())me?.invite?.({lang:currentLang,foot:'set',slots:{'시험일':blank},done(){
-   known=blank()?me.seat('시험일'):null;if(!known)return;
-   const monthBox=form.elements.examMonth,value=known.value.slice(0,7);
-   if(![...monthBox.options].some(option=>option.value===value))monthBox.insertAdjacentHTML('beforeend',`<option value="${value}">${escape(monthName(value))}</option>`);
-   monthBox.value=value;sync();form.elements.examDay.value=String(Number(known.value.slice(8)));knownLine.innerHTML=knownHtml(known);knownLine.hidden=false;
-  }});};
-  form.addEventListener('change',event=>{const name=event.target?.name;if(['reason','examType','examMonth'].includes(name))sync();if(['examMonth','examDay'].includes(name)&&knownLine)knownLine.hidden=true;if(name==='reason')offer();});sync();offer();
+  const blank=()=>form.isConnected&&!!exam&&form.elements.reason.value==='exam'&&!form.elements.examMonth.value&&!form.elements.examDay.value;
+  const put=seat=>{known=seat;touched=false;const value=seat?.value.slice(0,7)||'',monthBox=form.elements.examMonth;
+   if(value&&![...monthBox.options].some(option=>option.value===value))monthBox.insertAdjacentHTML('beforeend',`<option value="${value}">${escape(monthName(value))}</option>`);
+   monthBox.value=value;sync();form.elements.examDay.value=seat?String(Number(seat.value.slice(8))):'';if(seat)knownLine.innerHTML=knownHtml(seat);knownLine.hidden=!seat;};
+  const offer=()=>{if(blank())me?.invite?.({lang:currentLang,foot:'set',slots:{'시험일':blank},done(){const seat=blank()?me.seat('시험일'):null;if(seat)put(seat);}});};
+  // 골라 둔 날에 손대지 않으셨는데 그사이 다른 창에서 함께 쓰기를 끄시거나 날을 바꾸셨으면 여기도 따라 바꾼다. 이 창으로 돌아오실 때와 저장하실 때 본다.
+  const renew=()=>{if(!known||touched)return;const seat=me.seat('시험일');if(seat?.value!==known.value)put(seat);};
+  const page=target.document,back=()=>{if(!form.isConnected)page.removeEventListener('visibilitychange',back);else if(!page.hidden)renew();};if(me)page.addEventListener?.('visibilitychange',back);
+  form.addEventListener('change',event=>{const name=event.target?.name;if(['reason','examType','examMonth'].includes(name))sync();if(['examMonth','examDay'].includes(name)){touched=true;if(knownLine)knownLine.hidden=true;}if(name==='reason')offer();});sync();offer();
   // 저장하신 이유와 시험일을 다른 SYNK 앱도 안다. 날까지 정하신 것만 적고, 비우셨거나 달만 남기셨으면 거둔다. 골라 둔 날을 비우고 저장하신 것도 답이라 다시 골라 두지 않는다.
   const tell=(reason,date)=>{if(reason!==(stored.primaryReason||stored.reasons?.[0]||''))me?.pick('aim',reason||null);if(date!==(stored.examDate??null)||(reason==='exam'&&known&&date!==known.value))me?.pick('exam',date?.length===10?date:null);};
   const valid=()=>{check();if(progress!==getProgress()||!form.isConnected)throw Error('설정을 다시 열어 주세요.');};
@@ -650,7 +651,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   const saveSpeaking=reason=>{const box=form.elements.speakingExam;if(!box)return;speakingCall('choose',owner,reason==='exam'&&['topik1','topik2'].includes(form.elements.examType?.value||'')&&box.checked);};
   // 저장 스위치가 둘(말하기 평가 · 기억하기)이라 이름으로 찾는다.
   form.addEventListener('submit',event=>{event.preventDefault();if(!form.elements.consent.checked){status.textContent=t('goal.needConsent',{name:consentName});form.elements.consent?.focus?.();return;}
-   const reason=form.elements.reason.value,minutes=Number(form.elements.minutes.value);
+   renew();const reason=form.elements.reason.value,minutes=Number(form.elements.minutes.value);
    const chosen=examValues(reason);
    void run(()=>{progress.updateLearningProfile({consent:true,expectedRevision:revision,values:{reasons:reason?[reason]:null,primaryReason:reason||null,goal:null,support:form.elements.support.value,explanation:form.elements.explanation.value,...chosen},today:{...(minutes?{minutes}:{}),audio:form.elements.audio.value}});tell(reason,chosen.examDate);return()=>saveSpeaking(reason);},
     // 주소로 연 창의 「저장하고 시작하기」: 시험을 고른 채 저장했으면 이번 주 계획, 학생이 이유를 시험 밖으로 바꿨으면 첫 실행처럼 다음 연습.

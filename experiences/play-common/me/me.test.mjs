@@ -2,7 +2,7 @@
 // 엔진과 표의 시험은 docs/디자인/회원이해_시안_20261225/에 있다(엔진.test.mjs, 표.test.mjs, 제품.test.mjs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -119,6 +119,18 @@ test('이 앱의 되돌리기로 물리시면, 이 앱에서 하신 말씀만 �
   tick(); path.pick('grade', null); assert.equal(grade(), null); path.unpick('grade'); assert.equal(grade(), 4);
 });
 
+test('되돌리기는 그 뒤에 다른 창에서 끄거나 지우거나 새로 고르신 것을 건드리지 않는다', () => {
+  const after = { 바로: [() => {}, 2], 끔: [(o) => o.share(false), null], '껐다 켬': [(o) => { o.share(false); o.share(true); }, null], 지움: [(o) => o.forget(), null], 새로: [(o) => o.pick('grade', 5), 5], 비움: [(o) => o.pick('grade', null), null] };
+  for (const [how, [act, left]] of Object.entries(after)) {
+    const at = phone(), path = start('path', at()), other = start('path', at()); path.share(true); path.pick('grade', 2); tick(); path.pick('grade', 3); tick();
+    act(other); path.unpick('grade'); assert.equal(start('path', at()).seat('한국어 급수')?.value ?? null, left, how);
+  }
+});
+
+test('유학 앱에서 함께 쓰기에 답하시기 전에는, 비우거나 되돌리셔도 기기에 아무것도 남지 않는다', () => {
+  for (const undo of [false, true]) { const at = phone(), path = start('path', at()); path.pick('grade', 3); if (undo) path.unpick('grade'); else path.pick('grade', null); assert.deepEqual(Object.keys(at().localStorage.o), []); }
+});
+
 test('비우시면 이 앱에서 하신 말씀은 어디서나 비고, 다른 앱에서 온 것은 이 앱에서만 거둔다', () => {
   const at = phone(), app = (id) => start(id, at()), grade = (id) => app(id).seat('한국어 급수')?.value ?? null;
   app('level').pick('grade', 3); app('cost').share(true); assert.deepEqual([grade('cost'), grade('path')], [3, 3]);
@@ -148,6 +160,33 @@ test('로그아웃하시면 급수는 치워지고 화면의 말은 남으며, �
   sign('나'); const b = start('level', at()); assert.deepEqual([b.seat('시작 자리'), b.sharing()], [null, null]);
   sign('가'); assert.equal(b.meet(), true); assert.equal(b.meet(), false); assert.equal(b.seat('시작 자리').value, 4);
   sign(null); at().localStorage.setItem(SESSION, '깨진 칸'); assert.equal(b.meet(), false); assert.equal(b.seat('시작 자리').value, 4); // 누구신지 모르면 그대로 둔다
+});
+
+test('LEVEL이 기기에 남은 앞사람의 점수를 다시 알려도, 다음에 로그인하신 분의 것이 되지 않는다', () => {
+  const at = phone(), sign = signer(at), open = () => { const level = start('level', at()); level.tell({ grade: 3, weak: 'reading' }); level.share(true); return [level.seat('시작 자리')?.value ?? null, start('mock', at()).seat('먼저 볼 영역')?.value ?? null]; };
+  sign('가'); assert.deepEqual(open(), [4, 'reading']); sign('나'); assert.deepEqual(open(), [null, null]); sign(null); assert.deepEqual(open(), [null, null]);
+  sign('나'); start('level', at()).pick('grade', 3); assert.equal(open()[0], 4); // 손수 같은 급을 넣으신 것은 그분의 것이다
+  sign('가'); assert.deepEqual(open(), [4, 'reading']);
+});
+
+test('저장하지 못한 창에 앞사람의 상자가 남아 있어도, 다른 창에서 새로 로그인하신 분의 것을 지우지 않는다', () => {
+  const at = phone(), store = at().localStorage, sign = signer(at); sign('가'); const old = start('level', at()); old.share(true); old.pick('grade', 2); tick();
+  store.setItem = () => { throw new Error('꽉 참'); }; old.pick('grade', 1); delete store.setItem;
+  sign('나'); const cost = start('cost', at()); cost.share(true); cost.pick('grade', 5); assert.equal(old.meet(), true);
+  const path = start('path', at()); assert.deepEqual([path.sharing(), path.seat('한국어 급수')?.value], [true, 5]);
+  sign('가'); assert.equal(start('path', at()).seat('한국어 급수')?.value, 1); // 앞사람이 저장하지 못하셨던 것도 그분께 돌아간다
+});
+
+test('열어 둔 사이 날이 지난 시험일은 더 권하지 않는다', (t) => {
+  let now = Date.now(); t.mock.method(Date, 'now', () => now); const [day] = nextRound[1], at = phone(), world = start('world', at()); start('level', at()).pick('exam', day); world.share(true);
+  assert.equal(world.seat('시험일').value, day); now = Date.parse(`${day}T00:00:00Z`) + 3 * 864e5; assert.equal(world.seat('시험일'), null);
+});
+
+test('학교와 서울 하루가 스스로 버리는 옛 칸은 읽지 않는다', () => {
+  const seat = (key, v, app, slot) => { const at = phone({ [key]: JSON.stringify(v) }), me = start(app, at()); me.share(true); return me.seat(slot)?.value ?? null; };
+  const school = (personId, examDate) => seat('synk.life-korean.progress.v1:guest', { version: 1, owner: 'guest', learningProfile: { profile: { scope: { personId }, status: 'active', consent: true, values: { primaryReason: 'exam', examDate } } } }, 'level', '볼 시험');
+  assert.deepEqual([school('guest', nextRound[1][0]), school('다른 분', nextRound[1][0]), school('guest', '2027-02-29')], [nextRound[1][0], null, null]);
+  const seoul = (consent) => seat('synk-path-travel-planner-v4', { consent, query: { date: soon } }, 'path', '한국에 들어가는 날'); assert.deepEqual([seoul(true), seoul('false'), seoul(1)], [soon, null, null]);
 });
 
 test('다른 분이 쓰시던 기기에서 로그인하셔도 방금 고르신 말과 소리와 움직임은 그대로다', () => {
@@ -192,6 +231,16 @@ test('여쭙는 카드는 창마다 한 장이고, 띄우기 직전에 다시 �
   s = stage(); card(s.win, file, () => t, (v) => heard.push(v)); answered(s.win, false); assert.equal(heard.length, 1); s.arrive(); answered(s.win, false); assert.deepEqual([heard.at(-1), s.open().length], [false, 0]);
 });
 
+test('카드가 떠 있는 사이 다른 분이 로그인하시면 그 답은 새로 오신 분의 것이 되지 않고, 지우신 이름까지 가져온다고 하지 않는다', async () => {
+  globalThis.document = { currentScript: { src: 'https://synk.im/assets/me/me.js' } }; const { start: begin } = await import('./me.mjs?card'); delete globalThis.document;
+  const at = phone(), sign = signer(at), s = stage(), on = {}, heard = []; Object.assign(s.win.document, { hidden: false, addEventListener() {} });
+  const cost = begin('cost', { ...at(), ...s.win, addEventListener: (k, f) => { on[k] = f; } }), ask = () => { const shown = cost.invite({ slots: { '한국어 급수': () => true }, done: (v) => heard.push(v) }); s.arrive(); s.wait(500); return shown; }, now = () => start('cost', at()).sharing();
+  sign('가'); start('level', at()).pick('grade', 2); const name = start('name', at()); name.pick('name', { raw: 'Бат' }); tick(); name.pick('name', null);
+  assert.deepEqual([ask(), s.open()[0].kids[1].kids[0]], [true, SAY.ko.why.page]);
+  sign('나'); on.storage({ key: SESSION }); assert.deepEqual([s.open().length, heard, now()], [0, [false], null]); s.wait(350); // 다른 창에서 로그인하셨다
+  sign('가'); assert.equal(ask(), true); sign('나'); s.press(0); assert.deepEqual([heard, now()], [[false, false], null]); // 카드를 미처 거두기 전에 누르셨다
+});
+
 test('LEVEL의 기록을 지우시면 급수는 사라지고, 나중에 다른 앱에서 고르신 말은 그대로다', () => {
   const at = phone(), level = start('level', at()); level.pick('grade', 3); level.pick('lang', 'mn'); level.share(true);
   level.forget(); assert.deepEqual([level.seat('시작 자리'), level.lang(), level.sharing()], [null, 'mn', true]);
@@ -204,7 +253,7 @@ test('회차마다의 시험 날과 발표일이 회차 달력과 같다', () =>
   assert.deepEqual(rounds, Object.fromEntries(pbt.map((r) => [r.round, [r.exam, r.announce]])));
 });
 
-test('카드의 글이 자리마다 세 말로 다 있고, 글꼴에 빠진 글자가 없다', () => {
+test('카드의 글이 자리마다 세 말로 다 있다', () => {
   const axes = [...new Set(needs.filter((n) => tables.axes.find((a) => a.id === n.axis).cross === 'open' && !['reserve', 'name'].includes(n.app)).map((n) => n.axis))];
   for (const lang of ['ko', 'en', 'mn']) {
     for (const axis of axes) assert.ok(WHAT[lang][axis], `${lang} ${axis}`);
@@ -217,6 +266,10 @@ test('카드의 글이 자리마다 세 말로 다 있고, 글꼴에 빠진 글�
   const seat = { app: 'level', slot: '시작 자리', axis: 'grade' };
   assert.deepEqual(['ko', 'en', 'mn'].map((lang) => because(lang, { ...seat, from: ['cost'] })), ['유학 비용 확인에서 알려 주신 급수에 맞춰 골라 두었어요', 'Picked to match your TOPIK level from the cost check', 'Зардлын тооцоо дахь TOPIK түвшинд тань тааруулж сонголоо']);
   assert.deepEqual([because('ko', { ...seat, from: [] }), because('mn', { app: 'cost', slot: '어떤 과정', axis: 'aim', from: ['cost', 'path'] })], ['알려 주신 급수에 맞춰 골라 두었어요', 'Зорилго тань']);
+});
+
+const baker = spawnSync('python', ['-c', 'import fontTools, brotli']).status === 0;
+test('카드의 글꼴에 빠진 글자가 없다', { skip: !baker && '글꼴을 읽는 fontTools가 없는 곳이다. 모든 시험을 돌리는 자리(wide-tests)에서 본다' }, () => {
   const has = JSON.parse(execFileSync('python', ['-X', 'utf8', '-c', 'import json,sys\nfrom fontTools.ttLib import TTFont\nprint(json.dumps([c for p in sys.argv[1:] for c in TTFont(p).getBestCmap()]))', ...['me-ko', 'me-la'].map((n) => path.join(import.meta.dirname, `fonts/${n}.woff2`))], { encoding: 'utf8' }));
   const wanted = new Set([...JSON.stringify([Object.values(FROM).map(Object.values), Object.values(WHAT).map(Object.values), SAY])].map((c) => c.codePointAt(0)));
   assert.deepEqual([...wanted].filter((c) => !has.includes(c)).map((c) => String.fromCodePoint(c)), []);

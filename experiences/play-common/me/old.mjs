@@ -14,6 +14,7 @@ const muted = (off) => (off ? pick('sound', false) : []);
 // 주인 표시가 없거나 깨졌으면 그 앱도 버리는 칸이다
 const guests = (raw) => { const v = json(raw); return v.owner === 'guest' ? v : {}; };
 const HANGUL = /^[가-힣][가-힣 ]*$/;
+const real = (day) => { const t = Date.parse(`${day}T00:00:00Z`); return t > 0 && new Date(t).toISOString().slice(0, 10) === day; }; // 달력에 있는 날
 const dayOf = (at) => new Date(at + 9 * 36e5).toISOString().slice(0, 10); // 한국 날짜
 const last = (list) => list?.[list.length - 1];
 
@@ -67,17 +68,17 @@ export const olds = [
     return ko || own ? pick('name', { ...(ko && { ko }), ...(own && { raw: own }) }) : [];
   }),
   cell('synk.life-korean.progress.v1:guest', 'world', ['lang', 'script', 'aim', 'exam', 'course', 'help', 'dive', 'motion'], (raw) => {
-    const v = guests(raw), p = v.learningProfile?.profile, on = p?.status === 'active' && p.consent === true ? p.values ?? {} : {}, when = (k) => ({ at: Date.parse(p?.provenance?.[k]?.at) || undefined });
+    const v = guests(raw), p = v.learningProfile?.profile, on = p?.scope?.personId === 'guest' && p.status === 'active' && p.consent === true ? p.values ?? {} : {}, when = (k) => ({ at: Date.parse(p?.provenance?.[k]?.at) || undefined });
     return [
       ...lang(v.display?.language), ...(v.hangul?.answer ? pick('script', v.hangul.answer === 'reads', { at: v.hangul.at }) : []),
       ...pick('aim', on.primaryReason ?? (on.reasons?.length === 1 ? on.reasons[0] : undefined), when(on.primaryReason ? 'primaryReason' : 'reasons')),
       ...(on.targetGrade ? pick('course', { grade: on.targetGrade }, when('targetGrade')) : []), // 목표로 고르신 급이지 가진 급수가 아니다
-      ...(on.examDate?.length === 10 ? pick('exam', on.examDate, when('examDate')) : []), // 달만 정하신 것은 날이 아니라 옮기지 않는다
+      ...(real(on.examDate) ? pick('exam', on.examDate, when('examDate')) : []), // 달만 정하신 것은 날이 아니라 옮기지 않는다
       ...pick('support', on.support, when('support')), ...pick('explanation', on.explanation, when('explanation')), ...pick('motion', on.motion, when('motion')),
     ];
   }),
   cell('synk-path-travel-planner-v4', 'travel', ['trip', 'taste', 'food', 'topics', 'spots'], (raw, { now } = {}) => {
-    const v = json(raw); if (!v.consent) return [];
+    const v = json(raw); if (v.consent !== true) return [];
     const at = Date.parse(v.updatedAt) || undefined, today = dayOf(now ?? at ?? 0), spots = (v.plan?.stops ?? []).flatMap((s) => s.place?.area?.split('·') ?? []);
     // 처음 값이 오늘 날짜라 오늘보다 뒤인 날만 고르신 날로 본다. 「삼청·북촌」처럼 묶어 적은 동네는 나눠 담고, 확인하신 취향은 음식과 분위기와 관심 가운데 제 칸으로 간다
     return [...(v.query?.date > today ? pick('trip', v.query.date, { at }) : []), ...spots.map((spot) => ({ act: 'save', spot, at })), ...(v.confirmedPreferences ?? []).filter((x) => x?.status === 'confirmed' && x.value !== false).flatMap((x) => ['taste', 'food', 'topics'].flatMap((what) => pick(what, x.key, { at: Date.parse(x.confirmedAt) || at })))];

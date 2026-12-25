@@ -732,7 +732,7 @@ const levelBtn = v => `[data-key="topik"][data-id="${v}"]`, chosenLevel = app =>
 
 test('이 탭에 다른 말로 남은 문서가 있어도, 방금 다른 앱에서 고르신 말로 열리고 단추가 모두 눌린다', async t => {
   const { me } = device(); me('level').pick('lang', 'en');
-  const app = await openShared(t, me); assert.equal(JSON.parse(app.initial).state.lang, 'ko'); assert.equal(app.session.document().state.lang, 'en');
+  const app = await openShared(t, me); assert.equal(JSON.parse(app.initial).state.lang, 'ko'); assert.match(app.root.querySelector('nav.nav').textContent, /Schools/);
   app.click('nav', '[data-page="univ"]'); assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), 'univ');
 });
 
@@ -758,6 +758,29 @@ test('로그아웃하시면 그 계정에서 알린 급수가 다음 분께 보�
   app.setStatusOverride({ configured: true, mode: 'guest', accountId: null, accountStatus: 'signed-out', syncStatus: 'local', error: null, canEdit: true }); app.notifyStatus();
   assert.equal(me('cost').seat('한국어 급수'), null);
   toCond(app); assert.equal(chosenLevel(app), '');
+});
+
+/** 이 앱이 상자에 알린 말씀 */
+const said = (cells, what) => Object.entries(JSON.parse(cells.get('synk.me.v1')).rows).find(([k]) => k.startsWith(`${what}|path|`))?.[1].said?.v ?? null;
+
+test('로그인하신 뒤에도 방금 고르신 말로 열리고, 로그인 전 임시 자료만 지우실 때 계정의 급수와 지금 있는 곳은 남는다', async t => {
+  const { cells, me } = device(); me('level').pick('lang', 'en'); me('cost').share(true);
+  const app = await openShared(t, me, { signedIn: true }); assert.match(app.root.querySelector('nav.nav').textContent, /Schools/, '계정에는 한국어로 남아 있다');
+  toCond(app); app.click('studySet', levelBtn(4)); app.click('nav', '[data-page="profile"]');
+  const loc = app.root.querySelector('#me-loc'); loc.value = 'korea'; app.event('change', loc); app.click('clearGuest');
+  assert.deepEqual([said(cells, 'grade'), said(cells, 'place')], [4, 'kr']); toCond(app); assert.equal(chosenLevel(app), '4');
+});
+
+test('주소가 정해 준 목표, 저절로 채운 곳, 읽지 못한 금액의 앞자리는 알리지 않고, 손수 고르고 비우신 것만 알린다', async t => {
+  const { cells, me } = device(), raw = JSON.stringify(createPathDocument('ko')); me('cost').share(true);
+  const link = await openShared(t, me, { raw, href: 'https://synk.im/path/app/#arrival' }); assert.equal(link.root.querySelector('.app-shell').getAttribute('data-page'), 'arrival');
+  const app = await again(t, me, link); assert.equal(said(cells, 'aim'), null);
+  const goal = (act, extra) => { app.click('nav', '[data-page="profile"]'); app.click('changeGoal'); app.click(act, extra); return [said(cells, 'aim'), app.root.querySelector('[data-action="meUndo"][data-id="goal"]')]; };
+  assert.deepEqual(goal('pickGoal', '[data-id="study"]'), ['study', null]); assert.equal(said(cells, 'place'), null); assert.deepEqual(goal('skip'), [null, null]);
+  toCond(app); const funds = app.root.querySelector('#sx-funds'); for (const v of ['1', '10', '100', '100-', '100-120']) { funds.value = v; app.event('input', funds); } app.event('change', funds);
+  await again(t, me, app); assert.equal(said(cells, 'fund'), null);
+  const later = device(), alone = await openShared(t, later.me, { raw }); alone.click('pickGoal', '[data-id="study"]'); alone.click('nav', '[data-page="profile"]');
+  const loc = alone.root.querySelector('#me-loc'); loc.value = 'korea'; alone.event('change', loc); later.me('cost').share(true); alone.notifyStatus(); assert.deepEqual([said(later.cells, 'aim'), said(later.cells, 'place')], ['study', 'kr']);
 });
 
 test('추천받은 급수를 바꿨다가 되돌리시면 온 곳까지 그대로 돌아오고, 다른 창에서 끄시면 추천이 사라진다', async t => {
