@@ -87,6 +87,17 @@ Supabase `vault.secrets` 복원에는 DB dump 외에 해당 프로젝트의 pgso
 - 검수: GPT 읽기 전용 검수 `server-backup-narrow-keys-20261116` 0건(반영 0).
 - 깔린 판이 저장소 판과 같은지는 `read-status.cjs --save`가 남기는 `nodes[].sourceHashes`를 저장소 파일의 sha256과 견줘 본다. 다르면 줄끝을 LF로 바꿔 한 번 더 견준다. 그래도 다르면 서버 판을 받아 diff부터 본다. 서버에만 있는 줄은 저장소에 먼저 올린 뒤에 깐다.
 
+<a id="evening-copy"></a>
+## Supabase 저녁 사본(2026-12-26)
+
+아침 백업은 하루 한 번이라 저녁에 사고가 나면 그날 손님 자료를 잃는다. 그래서 회사 서버가 저녁 7시 10분에 한 벌을 더 뜬다(`synk-server-backup-evening.timer`가 `evening-db.py`를 부른다). 아침 백업의 코드와 상태 파일은 건드리지 않는다.
+
+- **자리:** 회사 서버의 `/var/lib/synk-server-backup/evening/db-<날짜>.dump`. root만 읽고 이레 치를 둔다. 디스크를 한 시간마다 찍는 자동 사본에 함께 실린다. 마지막 결과는 같은 폴더의 `state.json`에 있다.
+- **빼는 것:** 예약 실행 기록 두 표(`cron.job_run_details`, `ops.cron_runs`)의 줄. 표 자체는 들어 있다. 12월 26일에 이 두 표가 전체 57MB 가운데 41MB였다. 아침 사본에는 다 들어 있다. 무료 요금제에서 나갈 수 있는 양이 한 달 5GB라, 둘을 넣고 하루 두 번 뜨면 그 절반을 넘는다. 뜨는 양이 다시 늘었는지는 표 크기로 본다.
+- **확인:** 뜬 파일을 처음부터 끝까지 읽어 보고 표가 50개 이상일 때만 오늘 것으로 바꾼다. 실패하면 10분 뒤와 한 시간 뒤에 다시 해 보고, 세 번 다 실패하면 아래 실패 정책의 메일로 알린다(오류 이름이 `EVENING_`으로 시작한다).
+- **되살리기:** 잠그지 않은 `pg_dump` 파일이라 유호님 암호 없이 바로 연다. 순서는 [Supabase 되살리기](../../docs/컴퓨터를%20잃어버렸을%20때.md#restore-run-20261223)의 3번부터다. Vault 원키 캡슐은 아침 것과 같은 것을 쓴다.
+- **끄기:** `systemctl disable --now synk-server-backup-evening.timer`. 이미 뜬 파일은 남는다.
+
 ## 실패·지연·서버 중단 알림
 
 기존 사용자 이메일 채널 `14855206170551846292` 하나를 사용한다.
@@ -140,4 +151,4 @@ Supabase `vault.secrets` 복원에는 DB dump 외에 해당 프로젝트의 pgso
 
 「제2의 나」 사진(2026-11-04): `me2-intake` · `me2-media` 버킷은 받지 않는다 — 동의 화면이 「원본은 늦어도 하루 안에 지운다 · 내가 지우면 함께 지운다」고 약속하는데 이 사본은 원본 삭제를 따라 지우지 않아서다(최대 1년). 잃으면 학생이 다시 찍는다. 목록 SQL과 코드 두 겹으로 막고 `backup.test.cjs`의 「제외 버킷 0건」이 지킨다. 원본창고의 `talk백업.js`도 같다.
 
-검증: `node --test tools/server-backup/backup.test.cjs`, `python -B tools/server-backup/watch.test.py`, `python -B tools/server-backup/media-sources.test.py`. 최초 실증 원문은 `.tmp/backup-remaining-20261018/server/`와 원본창고의 별도 상태 영수증에 있다.
+검증: `node --test tools/server-backup/backup.test.cjs`(저녁 사본의 `evening-db.test.py`도 함께 돈다), `python -B tools/server-backup/watch.test.py`, `python -B tools/server-backup/media-sources.test.py`. 최초 실증 원문은 `.tmp/backup-remaining-20261018/server/`와 원본창고의 별도 상태 영수증에 있다.
