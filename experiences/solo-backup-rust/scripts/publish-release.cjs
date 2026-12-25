@@ -266,7 +266,6 @@ async function publishHeld(runId, { apply = false, work, withoutGoogle = false }
   // 7. What the public address serves.
   const served = await publicBytes(d, version);
   if (served.size !== bytes.length || served.sha256 !== digest) fail('the public address serves other bytes');
-  const candidate = path.join(folder, 'publish-candidate');
   // The release is out and its bytes checked; what follows only tells, so a read that fails here does not hide the result
   // or the next steps (GPT -d GA1). The tag's commit says nothing of the installer; one moved off main meanwhile is told,
   // not judged (11-23 설계 검토 GA6).
@@ -277,10 +276,9 @@ async function publishHeld(runId, { apply = false, work, withoutGoogle = false }
   d.log(JSON.stringify({ ...report, applied: true, release: plan, served }));
   if (now === 'same') d.log('피드는 이미 이 설치 파일을 가리킨다. 올릴 것이 없다.');
   else d.log([
-    '다음은 피드다(공용 작업본에서, 공개 검수를 거쳐). 공개 도구의 「피드 판」 검사가 공개된 판보다 낮거나 같은 판을 막는다:',
-    `  node tools/공개.js 올리기 "desktop/releases/workbackup.json=${feedFile}" --후보폴더 "${candidate}"`,
-    `  node tools/검수묶음.mjs 준비 <이름> --종류 화면 --바탕 HEAD --저장소 "${REPO}" --배포후보 "${candidate}" → 카본 → 페이블`,
-    `  node tools/공개.js 올리기 "desktop/releases/workbackup.json=${feedFile}" -m "<메시지>" --검수 <이름> --실행 --계획 <해시>`,
+    '다음은 피드다(공용 작업본에서). 공개 도구의 「피드 판」 검사가 공개된 판보다 낮거나 같은 판을 막는다:',
+    `  node tools/공개.js 올리기 "desktop/releases/workbackup.json=${feedFile}"`,
+    `  node tools/공개.js 올리기 "desktop/releases/workbackup.json=${feedFile}" -m "<메시지>" --실행 --계획 <해시> --검수 <이 판을 깨 본 검수 이름>  (없으면 --검수없이 '<까닭>')`,
   ].join('\n'));
   return { ...report, release: plan, served };
 }

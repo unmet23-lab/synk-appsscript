@@ -100,9 +100,9 @@ test('준비 메모: 모든 조합에서 같은 줄 차례, 사진 구성에는 
     'Ad Brief',
     'Ad focus: Product Ad (Food and Supplements)',
     'Primary channel: Short-Form 9:16',
-    'Budget range: KRW 290,000+',
+    'Budget range: KRW 290,000',
     'Recommended package: 15s Vertical Ad',
-    'Starting list price: KRW 290,000+ (Alternative: 5 Product Ad Photos, KRW 99,000+)',
+    'List price: KRW 290,000 (Alternative: 5 Product Ad Photos, KRW 99,000)',
     'Suggested direction: First-3-second visual impact flow (Brief tone: Instant impact)',
     'Prep checklist:',
     '1. Real product photos (front, side, and back in bright light)',
@@ -447,8 +447,8 @@ test('결과 카드: 전 조합이 1080x1350 안에 들어가고 말줄임, 금�
   assert.equal(CARD.CARD_FILE_NAME, 'synk-studio-fit-en-result.png');
   assert.equal(CARD.CARD_LABEL, 'SYNK PULSE 60s Ad Quote Check');
   assert.equal(CARD.CARD_URL, 'synk.im/en/studio/fit/');
-  assert.equal(CARD.CARD_NOTE, 'Matched ad direction and starting price from four quick picks');
-  assert.deepEqual([CARD.CARD_ALT_PREFIX, CARD.CARD_PRICE_LABEL, ...CARD.CARD_FACT_KEYS], ['Alternative', 'Starting list price', 'Ad focus', 'Primary channel', 'Budget range']);
+  assert.equal(CARD.CARD_NOTE, 'Matched ad direction and list price from four quick picks');
+  assert.deepEqual([CARD.CARD_ALT_PREFIX, CARD.CARD_PRICE_LABEL, ...CARD.CARD_FACT_KEYS], ['Alternative', 'List price', 'Ad focus', 'Primary channel', 'Budget range']);
   assert.deepEqual([CARD.CARD_COLORS.bg, CARD.CARD_COLORS.gold], ['#0B0B0B', '#FED027']);
   const measure = (font, s) => Number(/(\d+)px/.exec(font)[1]) * 0.62 * Array.from(s).length;
   for (const pick of fullPicks()) {

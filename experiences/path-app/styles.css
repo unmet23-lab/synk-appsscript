@@ -798,6 +798,10 @@ section.pick .note{margin-top:10px}
   body:has(.app-shell.cmp .dock) .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
   .sheet{z-index:45}
 }
+@media (max-width:380px){
+  /* 영어 급수 여덟 칸은 한 줄에 서면 낱말이 가운데서 갈려 네 칸씩 두 줄로 둔다 */
+  :lang(en) .seg:has(button:nth-child(8)){grid-auto-flow:row;grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 @media (max-width:360px){
   .cap-t,.app-shell.cmp .cap-t{font-size:30px}
   .title{font-size:30px}

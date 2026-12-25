@@ -96,10 +96,12 @@ export function createToast(element) {
 
 /** 판(시트) 열기·닫기. Esc·바탕 누르기로 닫고, 닫으면 연 단추로 초점을 돌려준다. */
 export function createSheet(sheet, { onClose = () => {} } = {}) {
-  let opener = null;
+  let opener = null, openedAt = 0;
   const panel = sheet.querySelector('.sheet-panel');
   const close = () => { if (sheet.hidden) return; sheet.hidden = true; document.body.style.removeProperty('overflow'); onClose(); opener?.focus?.(); opener = null; };
-  sheet.addEventListener('click', event => { if (event.target.closest('[data-sheet-close]') || event.target.classList.contains('sheet-backdrop')) close(); });
+  sheet.addEventListener('click', event => { if (event.target.closest('[data-sheet-close]')) close();
+    // 여는 단추를 두 번 누른 손님의 둘째 누름이 바탕에 닿아 바로 닫히지 않게 한다.
+    else if (event.target.classList.contains('sheet-backdrop') && Date.now() - openedAt > 600) close(); });
   sheet.addEventListener('keydown', event => {
     if (event.key === 'Escape') { event.stopPropagation(); close(); return; }
     if (event.key !== 'Tab') return;
@@ -110,7 +112,7 @@ export function createSheet(sheet, { onClose = () => {} } = {}) {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
   });
   return {
-    open(from = document.activeElement) { opener = from; sheet.hidden = false; document.body.style.setProperty('overflow', 'hidden'); panel.focus(); },
+    open(from = document.activeElement) { opener = from; openedAt = Date.now(); sheet.hidden = false; document.body.style.setProperty('overflow', 'hidden'); panel.focus(); },
     close,
     get open_() { return !sheet.hidden; },
   };

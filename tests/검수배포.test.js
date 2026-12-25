@@ -1,5 +1,5 @@
 'use strict';
-// 실제 git·파일·검수 증거·고정 버전 내용 대조를 사용하고 clasp 프로세스만 모의로 막는다.
+// 실제 git·파일·검수 기록·고정 버전 내용 대조를 사용하고 clasp 프로세스만 모의로 막는다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -7,7 +7,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const cp = require('node:child_process');
-const { 검수증거, 다시증거 } = require('./lib/검수증명.js');
 const 실제 = require('../tools/deploy-security-check.js');
 
 for (const k of Object.keys(process.env)) if (/^GIT_/.test(k)) delete process.env[k];
@@ -20,16 +19,18 @@ async function 시나리오(t, 옵션 = {}) {
   t.after(() => fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5 }));
   const root = path.join(temp, 'repo');
   fs.mkdirSync(root);
-  const 파일 = { 'Code.js': 옵션.코드 ?? 'function doGet() { return "ok"; }\n', 'appsscript.json': '{"timeZone":"Asia/Seoul"}\n',
+  const 파일 = { 'Code.js': 'function doGet() { return "ok"; }\n', 'appsscript.json': '{"timeZone":"Asia/Seoul"}\n',
     '.clasp.json': '{"scriptId":"fixture-script","rootDir":"","scriptExtensions":[".js"]}\n',
     '.claspignore': '**/*\n!Code.js\n!appsscript.json\n' };
   for (const [p, b] of Object.entries(파일)) fs.writeFileSync(path.join(root, p), b);
   const git = args => cp.execFileSync('git', ['-C', root, '-c', 'core.autocrlf=false', ...args], { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
   git(['init', '-q', '-b', 'master']); git(['add', '-A']); git(['commit', '-q', '-m', 'fixture']);
   git(['update-ref', 'refs/remotes/origin/master', 'HEAD']);
-  const 바탕 = git(['rev-parse', 'HEAD']).trim();
-  const 후보 = 실제.후보쓰기(path.join(temp, 'candidate'), 실제.배포후보읽기(root));
-  const 검수 = await 검수증거({ 저장소: root, 바탕, 배포후보: 후보, 폴더: path.join(temp, 'review') });
+  // 지금 나가는 Code.js를 깨 보고 닫은 기록 하나. 이 PC에 쌓인 진짜 기록은 읽지 않는다
+  process.env.SYNK_REVIEW_HOME = path.join(temp, '검수기록');
+  const 검수 = 'gas-review', 때 = new Date().toISOString(), 바탕 = git(['rev-parse', 'HEAD']).trim(), 나무 = git(['rev-parse', 'HEAD^{tree}']).trim();
+  fs.mkdirSync(path.join(process.env.SYNK_REVIEW_HOME, 검수), { recursive: true });
+  fs.writeFileSync(path.join(process.env.SYNK_REVIEW_HOME, 검수, '기록.json'), JSON.stringify({ 이름: 검수, 만든때: 때, 파일들: ['Code.js'], 회차: [{ 때, 끝: 바탕, 눈들: [] }], 지적: [], 닫음: { 때, 나무, 바탕 } }));
   const calls = [], snapshots = new Set(), versions = new Map();
   let remote = null, currentVersion = 7, countLists = 0;
   const run = (bin, args, opts) => {
@@ -53,6 +54,7 @@ async function 시나리오(t, 옵션 = {}) {
     assert.ok(cmd, `모의에 없는 외부 호출 ${args.join(' ')}`);
     if (cmd === 'deployments') {
       countLists++;
+      옵션.목록받을때?.();
       return JSON.stringify([{ deploymentId: 'existing-deployment', versionNumber: 옵션.배포경합 && countLists > 1 ? 8 : currentVersion, ...(옵션.지금설명 && { description: 옵션.지금설명 }) },
         ...(옵션.임시배포 ? [{ deploymentId: 'leftover', versionNumber: 3, description: 'temp runner' }] : [])]);
     }
@@ -96,7 +98,7 @@ async function 시나리오(t, 옵션 = {}) {
   } } : fs;
   const 도구 = load('tools/deploy-security-check.js', fakeFs);
   t.after(() => { for (const p of snapshots) assert.equal(fs.existsSync(p), false, '스냅샷이 남지 않는다'); });
-  return { root, 검수, 후보, calls, 도구, git, args: { root, 검수, deployment: 'existing-deployment', description: '검수 반영 "설명" & 그대로' } };
+  return { root, calls, 도구, git, args: { root, 검수, deployment: 'existing-deployment', description: '검수 반영 "설명" & 그대로' } };
 }
 
 test('Apps Script: snapshot push → 불변 버전 내용 대조 → 정확한 버전으로 기존 ID 갱신', async t => {
@@ -125,7 +127,7 @@ test('Apps Script: 되돌리기는 준비할 때 본 버전이 아직 나가 있
   assert.throws(() => f.도구.되돌림반영({ ...줄, 지금: '6' }), /준비할 때는 @6이었는데 지금 웹앱은 @7이다/);
   assert.throws(() => f.도구.되돌림반영({ ...줄, 되돌림: '6' }), /돌아갈 수 있는 버전이 아니다: @6\(원격 확인용 임시 버전\)/);
   assert.throws(() => f.도구.되돌림반영({ ...줄, 되돌림: '4' }), /돌아갈 수 있는 버전이 아니다: @4\(없는 번호\)/);
-  await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림', '5', '--지금', '7']), /하나만 준다/);
+  await assert.rejects(f.도구.main(['--push', '--되돌림', '5', '--지금', '7']), /하나만 준다/);
   await assert.rejects(f.도구.main(['--push', '--지금', '7']), /--지금은 --되돌림과 함께 쓴다/);
   assert.equal(f.calls.some(x => x.args.includes('deploy')), false);
   assert.deepEqual(f.도구.되돌림반영(줄), { versionNumber: 5 });
@@ -147,7 +149,7 @@ test('Apps Script: 되돌려 둔 웹앱에는 그 문제를 고친 코드라고 
   const 이미 = await 시나리오(t);
   await assert.rejects(이미.도구.검수반영({ ...이미.args, 되돌림풀기: '7' }), /되돌려 둔 상태가 아닌데\(@7\)/, '그사이 다른 세션이 고쳐서 낸 것을 못 보고 덮지 않는다');
   assert.equal(이미.calls.some(x => x.args.includes('push')), false);
-  await assert.rejects(f.도구.main(['--후보', 'x', '--되돌림풀기', '7']), /--되돌림풀기는 --push와 함께 쓴다/);
+  await assert.rejects(f.도구.main(['--되돌림', '5', '--지금', '7', '--되돌림풀기', '7']), /--되돌림풀기는 --push와 함께 쓴다/);
   await assert.rejects(f.도구.main(['--push', '--되돌림풀기']), /값 없음: --되돌림풀기/);
 });
 
@@ -198,11 +200,35 @@ test('Apps Script: 깨 본 기록이 없어도 나가고, 확인된 흠을 고�
   assert.equal(r.검수줄, '깨보기 gas-order 닫지 않고 나감. 글자만 고침', '닫지 않은 검수가 있으면 그 이름을 커밋 글에 남긴다');
 });
 
-test('Apps Script: ID 누락·후보 변경·rootDir 탈출은 원격 호출 전에 차단한다', async t => {
+test('Apps Script: --검수에 적은 이름의 기록이 없으면 원격 호출 전에 멈추고, 있으면 나가며 그 검수가 어떤 상태였는지 남긴다', async t => {
+  const f = await 시나리오(t);
+  // 예전 검수묶음의 폴더 경로도 새 기록이 아니니 똑같이 멈춘다
+  for (const 이름 of ['gas-none', path.join(path.dirname(f.root), 'review')]) await assert.rejects(f.도구.검수반영({ ...f.args, 검수: 이름 }), /이라는 검수 기록이 없다.*검수\.mjs 보기.*gas-review 닫힘.*--검수없이 "<까닭>"/);
+  assert.equal(f.calls.length, 0);
+  const r = await f.도구.검수반영(f.args);
+  assert.equal(r.통과, true);
+  assert.equal(r.검수줄, '깨보기 gas-review 닫힘');
+  고친뒤(f);
+  assert.equal((await f.도구.검수반영(f.args)).검수줄, '깨보기 gas-review 닫힌 뒤 또 바뀜', '검수한 뒤 고친 판도 나가되, 그랬다는 것이 드러난다');
+});
+
+test('Apps Script: 배포 목록을 받는 사이에 확인된 흠이 생겨도 최신 코드를 올리기 전에 멈춘다', async t => {
+  let 흠쓰기 = null;
+  const f = await 시나리오(t, { 목록받을때: () => 흠쓰기?.() });
+  흠쓰기 = () => {
+    const 파일 = path.join(process.env.SYNK_REVIEW_HOME, 'gas-review', '기록.json'), { 닫음, ...g } = JSON.parse(fs.readFileSync(파일, 'utf8'));
+    fs.writeFileSync(파일, JSON.stringify({ ...g, 지적: [{ 번호: 1, 제목: '주문이 두 번 들어간다', 곳: 'Code.js:1', 판정: '이번에깨짐', 얼마나: '가끔', 상태: '열림' }] }));
+  };
+  await assert.rejects(f.도구.검수반영(f.args), /주문이 두 번 들어간다/);
+  assert.equal(f.calls.length, 1, '배포 목록만 받았다');
+  assert.ok(f.calls[0].args.includes('deployments'));
+});
+
+test('Apps Script: ID 누락·올리지 않은 고침·rootDir 탈출은 원격 호출 전에 차단한다', async t => {
   const f = await 시나리오(t);
   await assert.rejects(f.도구.검수반영({ ...f.args, deployment: undefined }), /--deployment/);
   fs.writeFileSync(path.join(f.root, 'Code.js'), '검수 뒤 바뀜\n');
-  await assert.rejects(f.도구.검수반영(f.args), /후보와 현재/);
+  await assert.rejects(f.도구.검수반영(f.args), /origin\/master와 다르다: Code\.js/);
   fs.writeFileSync(path.join(f.root, '.clasp.json'), '{"scriptId":"fixture-script","rootDir":".."}');
   await assert.rejects(f.도구.검수반영(f.args), /rootDir/);
   assert.equal(f.calls.length, 0);
@@ -221,80 +247,11 @@ test('Apps Script: 검수한 파일과 origin 내용·모드가 다르면 원격
   assert.equal(f.calls.length, 0);
 });
 
-// 2026-10-24 다섯 가지 ⑤: 검수 뒤 고친 diff만 다시 본 사슬의 끝 후보 = 지금 배포 파일이면 반영한다
+// 검수한 뒤 고쳐서 올린 판
 const 고친뒤 = f => {
   fs.writeFileSync(path.join(f.root, 'Code.js'), 'function doGet() { return "fixed"; }\n');
   f.git(['add', 'Code.js']); f.git(['commit', '-qm', 'fix']); f.git(['update-ref', 'refs/remotes/origin/master', 'HEAD']);
-  return 실제.후보쓰기(path.join(path.dirname(f.root), 'candidate-2'), 실제.배포후보읽기(f.root));
 };
-test('Apps Script: 검수 뒤 고친 diff만 다시 본 사슬이면 끝 후보로 반영한다', async t => {
-  const f = await 시나리오(t);
-  const 새후보 = 고친뒤(f);
-  await assert.rejects(f.도구.검수반영(f.args), /후보와 현재 배포 파일·설정이 다르다 — 바뀐 부분만 다시 검수한다: .*다시 <새 이름> --앞 review/);
-  assert.equal(f.calls.length, 0, '처음 검수 증거만으로는 원격을 부르지 않는다');
-  const 다시 = await 다시증거({ 앞: f.검수, 저장소: f.root, 배포후보: 새후보, 폴더: path.join(path.dirname(f.root), 'review-2') });
-  const 글 = fs.readFileSync(path.join(다시, '묶음-A.txt'), 'utf8');
-  assert.match(글, /배포 후보 Code\.js/); assert.match(글, /\+function doGet\(\) \{ return "fixed"; \}/);
-  const r = await f.도구.검수반영({ ...f.args, 검수: 다시 });
-  assert.equal(r.통과, true); assert.deepEqual(r.사슬, ['review', 'review-2']);
-  assert.ok(f.calls.some(x => x.args.includes('deploy')));
-});
-
-test('Apps Script: 다시 검수 사슬이 끊기거나 끝 후보 뒤에 바뀌면 원격 호출 전에 막는다', async t => {
-  const f = await 시나리오(t);
-  const 새후보 = 고친뒤(f), 뿌리 = path.dirname(f.root);
-  const 다시 = await 다시증거({ 앞: f.검수, 저장소: f.root, 배포후보: 새후보, 폴더: path.join(뿌리, 'review-2') });
-  // 고친 판을 처음부터 검수한 다른 묶음을 앞으로 대면 해시가 이어지지 않는다
-  const 남 = await 검수증거({ 저장소: f.root, 바탕: f.git(['rev-list', '--max-parents=0', 'HEAD']).trim(), 배포후보: 새후보, 폴더: path.join(뿌리, 'review-other') });
-  const 목록파일 = path.join(다시, '묶음.json'), 목록 = JSON.parse(fs.readFileSync(목록파일, 'utf8'));
-  fs.writeFileSync(목록파일, JSON.stringify({ ...목록, 앞: { 이름: 'review-other', 폴더: 남 } }));
-  await assert.rejects(f.도구.검수반영({ ...f.args, 검수: 다시 }), /review-2: 앞 review-other의 검수한 후보와 해시로 이어지지 않는다/);
-  fs.writeFileSync(목록파일, JSON.stringify(목록));
-  // 사슬 끝 후보 뒤에 다시 고치면 막는다
-  fs.writeFileSync(path.join(f.root, 'Code.js'), 'function doGet() { return "again"; }\n');
-  f.git(['add', 'Code.js']); f.git(['commit', '-qm', 'again']); f.git(['update-ref', 'refs/remotes/origin/master', 'HEAD']);
-  await assert.rejects(f.도구.검수반영({ ...f.args, 검수: 다시 }), /검수 뒤 파일 변경: Code\.js|후보와 현재 배포 파일/);
-  assert.equal(f.calls.length, 0);
-});
-
-// 2026-11-12 합침 고리: 검수 뒤 남의 커밋만 사슬의 소스 파일에 합쳐진 판은 검수자를 다시 부르지 않고 다시 --합침만으로 잇고 반영한다.
-// 라이브로 나가는 Apps Script 후보 바이트가 바뀐 판은 합침만으로 잇지 않는다(Fable 설계 검토 P1 — 그 바이트는 검수자가 읽어야 한다)
-test('Apps Script: 남의 커밋이 사슬의 소스만 바꾼 판은 다시 --합침만(검수자 없음)으로 잇고 반영한다 — 후보 바이트가 바뀌거나 손 고침이 섞이면 거절한다', async t => {
-  const 줄 = (바꿈 = {}) => Array.from({ length: 12 }, (_, i) => 바꿈[i] ?? `const v${i} = ${i};`).join('\n') + '\n';
-  const f = await 시나리오(t, { 코드: `function doGet() { return "ok"; }\n${줄()}` });
-  const 뿌리 = path.dirname(f.root), 코드 = path.join(f.root, 'Code.js'), 메모 = path.join(f.root, 'notes.md');
-  const 도구 = await import(require('node:url').pathToFileURL(path.resolve(__dirname, '../tools/검수묶음.mjs')));
-  const 올림 = (표, 말) => { for (const [p, v] of Object.entries(표)) fs.writeFileSync(path.join(f.root, p), v); f.git(['add', '-A']); f.git(['commit', '-qm', 말]); f.git(['update-ref', 'refs/remotes/origin/master', 'HEAD']); };
-  const 메모판 = (바꿈 = {}) => Array.from({ length: 12 }, (_, i) => 바꿈[i] ?? `- 메모 ${i}`).join('\n') + '\n';
-  // 이 세션 고침(검수 받음): Code.js 2번째 줄과 메모 — 올리고 다시 검수
-  올림({ 'Code.js': `function doGet() { return "ok"; }\n${줄({ 2: 'const v2 = "이 세션";' })}`, 'notes.md': 메모판({ 1: '- 이 세션 메모' }) }, '이 세션 고침');
-  const 다시 = await 다시증거({ 앞: f.검수, 저장소: f.root, 배포후보: 실제.후보쓰기(path.join(뿌리, 'candidate-2'), 실제.배포후보읽기(f.root)), 폴더: path.join(뿌리, 'review-2') });
-  // 남의 커밋: 메모의 다른 줄만 — Code.js · 후보는 그대로다. 그대로는 사슬의 소스 바이트가 달라 막힌다
-  올림({ 'notes.md': 메모판({ 1: '- 이 세션 메모', 9: '- 남의 메모' }) }, '남의 고침');
-  await assert.rejects(f.도구.검수반영({ ...f.args, 검수: 다시 }), /검수 뒤 파일 변경: notes\.md.*--앞 review-2/);
-  const 합 = await 도구.다시하기({ 이름: 'review-3', 폴더: path.join(뿌리, 'review-3'), 앞: 다시, 저장소: f.root, 합침만: true });
-  assert.deepEqual(합.목록.검수자들, []); assert.equal(합.목록.합침.모양, '앞 판 그대로');
-  assert.deepEqual(합.목록.바뀐경로, { 소스: ['notes.md'], 후보: [] });
-  assert.equal(fs.readdirSync(합.폴더).some(n => /^(?:GPT|아르곤|Claude|Fable)-|^묶음-/.test(n)), false, '검수자를 부르지 않았다');
-  const r = await f.도구.검수반영({ ...f.args, 검수: 합.폴더 });
-  assert.equal(r.통과, true); assert.deepEqual(r.사슬, ['review', 'review-2', 'review-3']);
-  assert.ok(f.calls.some(x => x.args.includes('deploy')));
-  // 손 고침 한 줄: 메모를 작업본에서 고치면 합침만이 거절한다
-  fs.writeFileSync(메모, 메모판({ 1: '- 이 세션 메모', 9: '- 남의 메모', 5: '- 몰래' }));
-  await assert.rejects(도구.다시하기({ 이름: 'review-4', 폴더: path.join(뿌리, 'review-4'), 앞: 합.폴더, 저장소: f.root, 합침만: true }),
-    /합침만으로 잇지 못한다 — 지금 판이 origin 판과 다르다\(손 고침[^)]*\): notes\.md/);
-  fs.writeFileSync(메모, 메모판({ 1: '- 이 세션 메모', 9: '- 남의 메모' }));
-  // 남의 커밋이 Code.js(라이브 후보)를 바꾸면 깨끗한 합침이어도 합침만으로 잇지 않는다
-  올림({ 'Code.js': `function doGet() { return "ok"; }\n${줄({ 2: 'const v2 = "이 세션";', 10: 'const v10 = "남";' })}` }, '남의 Code.js 고침');
-  const 후보5 = 실제.후보쓰기(path.join(뿌리, 'candidate-5'), 실제.배포후보읽기(f.root));
-  await assert.rejects(도구.다시하기({ 이름: 'review-5', 폴더: path.join(뿌리, 'review-5'), 앞: 합.폴더, 저장소: f.root, 합침만: true, 배포후보: 후보5 }),
-    /배포 후보\(apps-script\) 바이트가 바뀐 판은 합침만으로 잇지 않는다/);
-  // 후보를 새로 짓지 않고(앞 고리 후보 그대로) 합침만을 해도 — 확인은 지나도 배포 도구가 후보 불일치로 막을 헛고리라 먼저 거절한다(Fable 다시 검토 P3)
-  await assert.rejects(도구.다시하기({ 이름: 'review-6', 폴더: path.join(뿌리, 'review-6'), 앞: 합.폴더, 저장소: f.root, 합침만: true }),
-    /배포 후보\(apps-script\)를 짓는 파일\(Code\.js\)이 바뀌었는데 후보는 앞 고리 그대로다/);
-  assert.equal(fs.existsSync(path.join(뿌리, 'review-6')), false);
-  await assert.rejects(f.도구.검수반영({ ...f.args, 검수: 합.폴더 }), /검수 뒤 파일 변경: Code\.js|후보와 현재 배포 파일/);
-});
 
 test('Apps Script: 무관한 HEAD 변화는 검수와 후보 일치를 깨지 않는다', async t => {
   const f = await 시나리오(t);

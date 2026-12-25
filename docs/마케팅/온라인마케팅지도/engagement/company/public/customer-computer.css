@@ -138,7 +138,7 @@ img{display:block;max-width:100%}
 .opt.one .mark{border-radius:50%}
 .opt .mark svg{width:14px;height:14px;opacity:0}
 .opt[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);box-shadow:none}
-.opt[aria-pressed="true"] small{color:rgba(8,9,12,.62)}
+.opt[aria-pressed="true"] small{color:color-mix(in srgb,var(--on-ink) 78%,transparent)}
 .opt[aria-pressed="true"] .mark{background:var(--on-ink);box-shadow:none}
 .opt[aria-pressed="true"] .mark svg{opacity:1}
 .chips{display:flex;flex-wrap:wrap;gap:8px}

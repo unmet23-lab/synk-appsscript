@@ -26,12 +26,6 @@ on:
       - 'tests/원격오푸스워커.test.js'
       - 'tests/일꾼서버_확장.test.js'
       - 'tests/일꾼서버_상시유지.test.js'
-      - 'tests/검수묶음.test.js'
-      - 'tests/검수묶음_후보캡처1.test.js'
-      - 'tests/검수묶음_후보캡처2.test.js'
-      - 'tests/검수묶음_접두후보.test.js'
-      - 'tests/검수묶음_화면캡처.test.js'
-      - 'tests/검수묶음_후보형식.test.js'
       - 'tests/공개.test.js'
       - 'tests/공개_미리보기.test.js'
       - 'tests/공개_세방향.test.js'
@@ -41,8 +35,6 @@ on:
       - 'tests/공개_PC앱판.test.js'
       - 'tests/공개_피드.test.js'
       - 'tests/공개_검수관문.test.js'
-      - 'tests/공개_검수관문_사슬.test.js'
-      - 'tests/공개_검수관문_생성물.test.js'
       - 'tests/공개_실행.test.js'
       - 'tests/공개_경합.test.js'
       - 'tests/공개_바이트대조.test.js'
@@ -91,8 +83,6 @@ on:
       - 'tests/버려진화면스크립트.test.js'
       - 'tests/일꾼계산분리.test.js'
       - 'tests/lib/원격오푸스워커_무대.js'
-      - 'tests/lib/검수묶음판.cjs'
-      - 'tests/lib/검수묶음캡처판.cjs'
       - 'tests/lib/자동화서버판.cjs'
       - 'tests/lib/자동화서버PC판.cjs'
       - 'tests/lib/자동화서버받기판.cjs'
@@ -176,7 +166,7 @@ jobs:
           go_dir="$RUNNER_TEMP/remote-ops-go"
           node tools/remote-ops-go/install.cjs --install-dir "$go_dir"
           echo "SYNK_REMOTE_OPS_GO_DIR=$go_dir" >> "$GITHUB_ENV"
-      # 덧 시험(검수묶음 · conditional-qa)이 쓰는 playwright · odiff-bin · acorn — 설치 스크립트는 돌리지 않는다
+      # 덧 시험(conditional-qa 따위)이 쓰는 루트 npm 꾸러미(acorn) — 설치 스크립트는 돌리지 않는다
       - name: install root npm packages for the extra tests
         timeout-minutes: 15
         run: npm ci --ignore-scripts --no-audit --no-fund

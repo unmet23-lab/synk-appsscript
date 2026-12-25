@@ -2,13 +2,13 @@
 
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test, before, after } = require('node:test');
 const bridge = require('../tools/lib/cortex-native-bridge.cjs');
 const { inventory } = require('../tools/lib/knowledge-files.js');
+const testPin = require('./lib/cortex-test-pin.cjs');
 
 const binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inventory-bin-'));
 const pinsPath = path.join(binDir, 'test-manifest.json');
@@ -22,21 +22,9 @@ const run = (cmd, args, opts = {}) => execFileSync(cmd, args, {
 });
 
 before(() => {
-  let exe = process.env.SYNK_CORTEX_TEST_EXE;
-  if (!exe) {
-    const out = run('cargo', ['build', '--locked', '--release', '--bin', 'synk-cortex', '--message-format=json'], {
-      cwd: path.resolve(__dirname, '../tools'),
-    });
-    exe = out.trim().split('\n').map((line) => JSON.parse(line)).find((x) => x.target?.name === 'synk-cortex' && x.executable).executable;
-  }
-  const bytes = fs.readFileSync(exe);
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
-  fs.copyFileSync(exe, path.join(binDir, bridge.hashedBinaryName(sha256)));
-  fs.writeFileSync(pinsPath, JSON.stringify({
-    schema: 'synk-cortex-native-pins/v1', protocolVersion: 1,
-    binaries: { [bridge.platformKey()]: { sha256, size: bytes.length } },
-  }));
-  assert.ok(bridge.verifyForCommand(pinsPath, binDir, 'repo-inventory').available);
+  testPin(binDir);
+  const found = bridge.verifyForCommand(pinsPath, binDir, 'repo-inventory');
+  assert.ok(found.available, found.reason);
 });
 after(() => fs.rmSync(binDir, { recursive: true, force: true }));
 
