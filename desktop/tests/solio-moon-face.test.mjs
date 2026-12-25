@@ -167,6 +167,9 @@ test('앱이 고른 시각은 날만 옮겨도 여쭙고, 손님이 말하면 �
   await f.N.settle('김하늘 님 상담을 모레로 옮겨 줘'); assert.equal(f.tonight()[0].guess, true); await again(f); await f.N.settle('김하늘 님 모레 오후 2시 상담'); assert.equal(f.tonight()[0].guess, false); await again(f);
   const r = await f.N.settle('김하늘 님 모레 예약 취소됐다'); assert.equal(r.left.title, '김하늘 상담'); assert.deepEqual(f.tonight(), []);
 });
+test('옮기자는 옛 날에 약속이 없으면 다른 날의 것을 끌어오지 않고 새로 잡았다고 알린다', async () => {
+  const f = await night([ev('a', '김하늘 상담', 29, 900)]); await f.N.settle('김하늘 님 상담을 내일에서 모레로 옮겨 줘'); assert.deepEqual(f.book().length, 2); assert.equal(iso(f.S.did[0].anew), '2026-12-23');
+});
 test('녹음을 준비하다 어긋나면 켠 마이크를 끈다', async () => {
   for (const bad of ['AudioContext', 'MediaRecorder']) {
     let live = true; const boom = class { constructor() { throw Error(bad); } }, node = { connect() {} };

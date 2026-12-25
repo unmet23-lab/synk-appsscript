@@ -1,7 +1,7 @@
 /* 오늘 한 말을 적는 차례. 글을 먼저 적고, 약속을 하나씩 잡고, 아침에 보낼 답장을 적는다.
    움직임을 기다리지 않는다. 화면(moon.mjs)은 여기서 받은 결과(seats)를 하나씩 보여 주기만 하므로, 도중에 닫아도 말한 것이 남는다.
    S는 화면과 함께 보는 상태다. before는 오늘 앞서 한 말, kept는 앞서 맡긴 답장, did는 이번 말로 한 일이다.
-   did 한 줄: {id, was: 고치기 전의 약속(없던 것이면 null), made: 새로 만든 것인지, twin: 이미 있던 것인지, side: 메모만 더한 것인지, who, asked, moved, guess, want, hit, note, line: 메모에 더한 줄, off: 없던 일이 되었다고 하신 약속(답장을 보내지 않는다)} */
+   did 한 줄: {id, was: 고치기 전의 약속(없던 것이면 null), made: 새로 만든 것인지, twin: 이미 있던 것인지, side: 메모만 더한 것인지, who, asked, moved, guess, want, hit, note, line: 메모에 더한 줄, anew: 옮기자는 옛 날에 약속이 없어 새로 잡았으면 그 옛 날, off: 없던 일이 되었다고 하신 약속(답장을 보내지 않는다)} */
 import * as E from './read.mjs';
 
 const minute = e => E.minuteOf(new Date(e.start)), join = (...t) => t.filter(Boolean).join(' ');
@@ -36,7 +36,7 @@ export function createNight(S, port) {
   }
   /* 같은 약속을 두 번 만지면 처음 모습과 들은 말을 쥔 채 한 줄로 둔다 */
   function mark(d) { const i = S.did.findIndex(x => x.id === d.id && !x.side); if (i < 0) S.did.push(d); else { const o = S.did[i]; S.did[i] = { ...(d.twin ? { ...o, ...(d.asked !== null && { asked: d.asked, guess: false }) } : d), was: o.was, made: o.made, twin: o.twin && d.twin, off: d.off, who: d.who || o.who, note: join(o.note, d.note) }; } }
-  const plain = { was: null, made: false, twin: false, side: false, who: '', asked: null, moved: false, guess: false, want: 0, hit: null, note: '', line: '', off: false };
+  const plain = { was: null, made: false, twin: false, side: false, who: '', asked: null, moved: false, guess: false, want: 0, hit: null, note: '', line: '', anew: null, off: false };
 
   async function note(p) {
     const d = S.did.findLast(x => !x.side && p.who && x.who === p.who), k = p.who || p.key, his = S.events.filter(x => k && E.has(x.title, k)).sort((a, b) => a.start - b.start), e = S.events.find(x => x.id === d?.id) ?? his.find(x => p.to && E.same(new Date(x.start), p.to)) ?? his[0], text = p.say.replace(/[.!?]$/, ''); if (!e) return { p };
@@ -53,7 +53,7 @@ export function createNight(S, port) {
     const open_ = !!old && [...S.did, ...S.kept].some(x => x.id === old.id && x.guess);    // 앞서 앱이 고른 시각이면 날만 옮겨도 여전히 여쭐 시각이다
     const near = old && (p.about === null || Math.abs(minute(old) - p.about) <= 180) ? minute(old) : p.about, want = p.at ?? near ?? (p.who ? 840 : 600);
     const r = await port.put({ ...(old ? { id: old.id } : { title: p.title }), start: E.atOf(day, want) }); if (!r.ok) return { p, day, want, code: r.code }; S.events = port.events(); const e = r.event;
-    mark({ ...plain, id: e.id, was: old, made: !old, who: p.who, asked: p.at, moved: !!old && old.start !== e.start, guess: p.at === null && (open_ || !(old && minute(old) === minute(e))), want, hit: p.at !== null || old ? r.hit : null }); return { p, event: e, old, day, want };
+    mark({ ...plain, id: e.id, was: old, made: !old, anew: !old && p.move ? p.from : null, who: p.who, asked: p.at, moved: !!old && old.start !== e.start, guess: p.at === null && (open_ || !(old && minute(old) === minute(e))), want, hit: p.at !== null || old ? r.hit : null }); return { p, event: e, old, day, want };
   }
   /* 말한 것을 모두 적는다. redo는 고치는 중인 앞의 말이다. 글을 적지 못하면 아무것도 바꾸지 않는다 */
   async function settle(said, redo) {

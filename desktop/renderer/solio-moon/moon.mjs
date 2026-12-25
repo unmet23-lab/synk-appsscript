@@ -168,7 +168,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
     const words = m && n ? [`${n > 1 ? `약속 ${n}개는` : E.josa(e.title, '은', '는')} 맡아 뒀고, `, [`${E.josa(what, '은', '는')} 못 잡았어요.`]] : m ? [`${E.josa(what, '은', '는')} 못 잡았고, `, ['한 말은 새겨 뒀어요.']]
       : !e ? [weary ? '많이 힘드셨죠. ' : '오늘을 ', [weary ? '여기까지만 해요.' : '새겨 뒀어요.']] : shift ? [`${n > 1 ? `약속 ${n}개를 맡았고, ` : ''}${slot} ${E.josa(k.hit.title, '이', '가')} 있어서 `, [`${E.josa(clockE(e), '으로', '로')} 잡았어요.`]]
       : n > 1 ? ['약속 ', [`${n}개를 맡아 둘게요.`]] : [`${E.day(new Date(e.start))} ${clockE(e)}, `, [k.twin ? '이미 맡아 두었어요.' : '맡아 둘게요.']];
-    tell({ words, act: m ? `${MISS[missed[0].code] ?? '일정에 적지 못했어요.'} 한 말 고치기로 바꿀 수 있어요.` : left ? `${E.josa(left.title, '은', '는')} 아직 있어요. 빛을 달 밖으로 끌면 지워져요.` : did.some(d => d.guess) ? '시각은 말씀이 없어 골라 두었어요. 빛을 밀면 바뀌어요.' : OFF });
+    tell({ words, act: m ? `${MISS[missed[0].code] ?? '일정에 적지 못했어요.'} 한 말 고치기로 바꿀 수 있어요.` : left ? `${E.josa(left.title, '은', '는')} 아직 있어요. 빛을 달 밖으로 끌면 지워져요.` : n === 1 && k.anew ? `${E.day(k.anew)}에는 그 약속이 없어서 새로 잡았어요.` : did.some(d => d.guess) ? '시각은 말씀이 없어 골라 두었어요. 빛을 밀면 바뀌어요.' : OFF });
     if (pen.value.trim()) { const my = S.run; setTimeout(() => !gone && my === S.run && S.mode === 'done' && carry(), 1400); }
   }
   /* 한 말을 고친다. 새 말을 다 적기 전까지는 앞서 잡은 약속을 그대로 둔다 */
