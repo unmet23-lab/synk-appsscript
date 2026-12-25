@@ -1,3 +1,6 @@
+import { sheetTo } from '../sheet/shop-sheet.mjs';
+import { deskTerms, loadSheet } from '../sheet/store.mjs';
+
 const TASKS = {
   order: {
     id: 'order',
@@ -1157,6 +1160,60 @@ function buildProfileAiPrompt(prof, alias, inquiry, topics, draft, gaps) {
   return lines.join('\n');
 }
 
+/* 「우리 가게 한 장」(../sheet/)에 적은 글을 이 화면의 칸으로 옮긴다.
+ * 운영 조건 한 줄에는 여는 시간과 예약 규칙이 함께 적힌다. 「영업시간:」, 「위치:」로 시작하는 줄은 그 칸으로 통째로 보낸다.
+ * 「영업시간:」 줄이 없으면 쉼표로 나눈 토막 가운데 요일과 시각, 연다거나 쉰다는 말로만 된 토막을 영업시간 칸으로 보낸다.
+ * 다른 말이 섞인 토막(「평일 10% 할인」, 「저녁 6시 마감」)은 규칙 칸에 남고, 요일만 있는 토막(「매주 월, 화 휴무」의 「매주 월」)은 이어지는 토막과 함께 움직인다. */
+const SHEET_FIELDS = { shop: '가게 이름', region: '지역과 위치 안내', hours: '영업시간과 휴무일', service: '주요 상품과 서비스', price: '대표 가격 안내', rules: '예약과 배송 및 매장 규칙' };
+const CLOCK = /\d{1,2}\s*시(?!간)|\d{1,2}:\d{2}|24\s*시간|정오|자정|(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|열한|열두)\s*시(?!간)/;
+const CLOSED = /휴[무일업]|무휴|쉬는\s*날|쉽니다|쉬[어고며]|쉼|닫[아고습]/;
+const DAY = /[월화수목금토일]요일|평일|주말|주중|매일|매주|매달|매월|격주|(?:첫|둘|셋|넷|다섯)째|마지막|공휴일|명절|설날?|추석|연휴|신정|구정|성탄절|크리스마스|어린이날|당일|[월화수목금토일]/g;
+const OPEN_WORDS = /영업\s*시간|운영\s*시간|오픈\s*시간|여는\s*시간|점심\s*시간|쉬는\s*(?:날|시간)|브레이크\s*타임|라스트\s*오더|24\s*시간|정기|임시|연중|무휴|휴[무일업]일?|쉽니다|쉬[어고며]요?|쉼|문을?|엽니다|열[어고며]요?|닫습니다|닫[아고]요?|영업|운영|오픈|오전|오후|아침|점심|낮|저녁|밤|새벽|정오|자정/g;
+const TIMES = /\d{1,2}:\d{2}|\d{1,2}\s*시(?!간)(?:\s*\d{1,2}\s*분|\s*반)?|(?:열한|열두|열|한|두|세|네|다섯|여섯|일곱|여덟|아홉)\s*시(?!간)(?:\s*반)?|\d{1,2}(?=\s*[~∼～\-–—])/g;
+const JOINTS = /부터|까지|에서|에는|에만|번째|합니다|입니다|이에요|예요|이고|이며|하고|하며|해요|제외|빼고|모두|그리고|또는|이나|[은는이가을를에도만과와및주\s~∼～\-–—:：.·()[\]/]/g;
+/** 쉼표로 나눈 토막이 무엇을 말하는가: 'hours' 여닫는 때, 'day' 요일뿐, 'rule' 그 밖의 약속 */
+function bitKind(bit) {
+  const left = bit.replace(OPEN_WORDS, ' ').replace(TIMES, ' ').replace(DAY, ' ').replace(JOINTS, '');
+  if (left) return 'rule';
+  return CLOCK.test(bit) || CLOSED.test(bit) ? 'hours' : 'day';
+}
+const DAY_END = /(?:[월화수목금토일](?:요일)?|평일|주말|공휴일|명절|설날?|추석|(?:첫|둘|셋|넷|다섯)째)\s*$/;
+/** 운영 조건 한 줄을 여는 시간과 나머지 약속으로 나눈다. 앞의 약속에 기대는 말(「단,」)이 있으면 나누지 않는다 */
+function splitHours(row) {
+  const bits = row.split(/,(?!\d{3}(?!\d))\s*/).filter((s) => s.trim()), hours = [], rules = [];
+  if (bits.some((s) => /^(?:단|다만|대신|그\s*외|이\s*외|나머지)(?=\s|$)/.test(s.trim()))) return ['', row];
+  let to = null, wait = [];
+  bits.forEach((bit, i) => {
+    const kind = bitKind(bit);
+    // 「쉬는 날: 토요일, 일요일」처럼 요일을 잇달아 적은 것은 앞 토막에 붙인다
+    if (kind === 'day' && !wait.length && to && DAY_END.test(bits[i - 1])) { to.push(bit); return; }
+    wait.push(bit);
+    if (kind === 'day') return;
+    to = kind === 'hours' ? hours : rules; to.push(...wait); wait = [];
+  });
+  rules.push(...wait);
+  return hours.length ? (rules.length ? [hours.join(', '), rules.join(', ')] : [row, '']) : ['', row];
+}
+/** 한 줄 칸으로 가는 글은 줄바꿈이 사라져 앞뒤 낱말이 붙는다. 쉼표로 잇는다 */
+const oneRow = (s) => String(s || '').split('\n').map((r) => r.replace(/^\s*[-•*·]\s+/, '').replace(/[\s,，、/]+$/, '').trim()).filter(Boolean)
+  .reduce((a, r) => (a ? a + (/[.!?]$/.test(a) ? ' ' : ', ') + r : r), '');
+export function profileFromSheet(sheet) {
+  const prof = sheetTo('desk', sheet);
+  const hours = [], region = [];
+  let rows = (prof.rules || '').split('\n');
+  // 그 이름으로 시작하는 줄을 제 칸으로 보낸다
+  const pick = (name, to) => { rows = rows.filter((row) => { const m = name.exec(row); if (m) to.push(m[1]); return !m; }); };
+  pick(/^영업\s*시간\s*[:：]\s*(\S.*)$/u, hours);
+  pick(/^위치\s*[:：]\s*(\S.*)$/u, region);
+  if (hours.length) pick(/^((?:쉬는\s*날|휴무일?|영업일)\s*[:：]\s*\S.*)$/u, hours);
+  else rows = rows.map((row) => { const [open, rest] = splitHours(row); if (open) hours.push(open); return rest; });
+  prof.rules = rows.filter(Boolean).join('\n');
+  prof.hours = hours.join(', ');
+  prof.region = region.join(', ');
+  for (const k of ['shop', 'service']) if (prof[k]) prof[k] = oneRow(prof[k]);
+  return prof;
+}
+
 export function profile(ctx) {
   const { root, esc } = ctx;
   const guard = { seq: 0 };
@@ -1178,7 +1235,9 @@ export function profile(ctx) {
             <button type="button" id="prof-sample">예시 채우기</button>
             <button type="button" id="prof-clear">새로 쓰기</button>
             <button type="button" id="prof-restore" hidden>저장된 내 정보 불러오기</button>
+            <button type="button" id="prof-sheet-get" hidden>우리 가게 한 장 가져오기</button>
           </div>
+          <div id="prof-sheet" class="stack" role="status" hidden></div>
           <div class="pair">
             <div>
               <label for="prof-industry">업종</label>
@@ -1314,6 +1373,49 @@ export function profile(ctx) {
     applyPlaceholders(fields.industry.value);
   };
 
+  // 빈 칸만 채운다. 다르게 적힌 칸은 한 장의 글을 보여 주고 사장님이 고른다. 저장도 사장님이 누른다
+  const sheet = loadSheet()?.sheet;
+  const sheetProf = profileFromSheet(sheet);
+  const sheetKeys = Object.keys(SHEET_FIELDS).filter((k) => sheetProf[k]);
+  const sheetEl = root.querySelector('#prof-sheet');
+  const sheetBtn = root.querySelector('#prof-sheet-get');
+  const plain = (s) => String(s || '').replace(/\s+/g, '');
+  // 한 장이 이 화면의 글로 만들어졌으면 세 칸을 이은 글이 운영 조건과 같다. 그때는 나눠 읽은 꼴이 달라도 다른 글이 아니다
+  const sheetLeft = () => {
+    const same = plain(deskTerms(readProfileInputs())) === plain(sheet?.terms);
+    return sheetKeys.filter((k) => !(same && ['hours', 'rules', 'region'].includes(k)) && plain(fields[k].value) !== plain(sheetProf[k]));
+  };
+  // 단추는 아직 보여 주지 않은 다른 칸이 있을 때만 둔다
+  const drawSheetBtn = () => {
+    const shown = sheetEl.hidden ? [] : [...sheetEl.querySelectorAll('[data-from-sheet]')].map((b) => b.dataset.fromSheet);
+    sheetBtn.hidden = (isSample ? sheetKeys : sheetLeft()).every((k) => shown.includes(k));
+  };
+  const takeSheet = () => {
+    const filled = sheetLeft().filter((k) => !fields[k].value.trim());
+    for (const k of filled) fields[k].value = sheetProf[k];
+    const other = sheetLeft();
+    sheetEl.innerHTML = `
+      ${filled.length ? `<p class="note">우리 가게 한 장에서 ${filled.length === 1 ? esc(SHEET_FIELDS[filled[0]]) : `${['', '', '두', '세', '네', '다섯', '여섯'][filled.length]}`} 칸을 채웠습니다. 저장해 두면 다른 업무에서도 그대로 씁니다.</p>` : ''}
+      ${other.length ? `<p class="note">우리 가게 한 장과 다른 칸이 있습니다.</p>${other.map((k) => `
+        <div class="item stack">
+          <strong>${esc(SHEET_FIELDS[k])}</strong>
+          <p>${esc(sheetProf[k]).replace(/\n/g, '<br>')}</p>
+          <div class="actions"><button type="button" data-from-sheet="${k}">가져온 글로 바꾸기</button></div>
+        </div>`).join('')}` : ''}`;
+    sheetEl.hidden = !(filled.length || other.length);
+    drawSheetBtn();
+    return filled.length > 0;
+  };
+  sheetEl.addEventListener('click', (e) => {
+    const key = e.target.closest('[data-from-sheet]')?.dataset.fromSheet;
+    if (!key) return;
+    fields[key].value = sheetProf[key];
+    takeSheet();
+    clearGenerated('가져온 글로 바꿨습니다. 답장 초안과 파일 준비 버튼을 눌러 최신 결과를 확인해 주세요.');
+    fields[key].focus();
+  });
+  const hideSheet = () => { sheetEl.hidden = true; drawSheetBtn(); };
+
   const clearGenerated = (noticeText) => {
     guard.seq++;
     outEl.innerHTML = '';
@@ -1333,6 +1435,7 @@ export function profile(ctx) {
     el.addEventListener(ev, () => {
       showMsg(errEl, '');
       if (key === 'industry') applyPlaceholders(fields.industry.value);
+      drawSheetBtn();
       clearGenerated('입력 내용이 바뀌었습니다. 답장 초안과 파일 준비 버튼을 눌러 최신 결과를 확인해 주세요.');
     });
   });
@@ -1478,6 +1581,7 @@ export function profile(ctx) {
       return;
     }
     syncUi();
+    hideSheet();
     ctx.toast('가게 정보를 저장했습니다.');
   });
 
@@ -1488,6 +1592,7 @@ export function profile(ctx) {
   root.querySelector('#prof-sample').addEventListener('click', () => {
     isSample = true;
     syncUi();
+    hideSheet();
     showMsg(errEl, '');
     const chosenInd = fields.industry.value && INDUSTRY_HINTS[fields.industry.value] ? fields.industry.value : '꽃집';
     const samples = {
@@ -1536,6 +1641,7 @@ export function profile(ctx) {
     syncUi();
     showMsg(errEl, '');
     writeProfileInputs({});
+    hideSheet();
     fields.alias.value = '연습가';
     fields.inquiry.value = '';
     clearGenerated('내용을 비웠습니다. 실제 가게 정보와 손님 문의를 입력해 주세요.');
@@ -1549,10 +1655,22 @@ export function profile(ctx) {
     fields.alias.value = '연습가';
     fields.inquiry.value = '';
     clearGenerated('저장된 가게 정보를 불러왔습니다. 손님 문의를 넣고 답장 초안과 파일 준비를 눌러 보세요.');
+    takeSheet();
+  });
+
+  sheetBtn.addEventListener('click', () => {
+    const wasSample = isSample;
+    if (isSample) { isSample = false; writeProfileInputs(ctx.state?.profile || {}); fields.inquiry.value = ''; }
+    syncUi();
+    showMsg(errEl, '');
+    // 예시로 만든 결과는 내 가게의 것이 아니니, 새로 채운 칸이 없어도 치운다
+    if (takeSheet()) clearGenerated('우리 가게 한 장을 가져왔습니다. 손님 문의를 넣고 답장 초안과 파일 준비를 눌러 보세요.');
+    else if (wasSample) clearGenerated('저장된 가게 정보를 불러왔습니다. 손님 문의를 넣고 답장 초안과 파일 준비를 눌러 보세요.');
   });
 
   writeProfileInputs({ ...savedProf, industry: initialIndustry });
   syncUi();
+  takeSheet();
   if (hasSavedData()) {
     renderProfileResult();
   }
