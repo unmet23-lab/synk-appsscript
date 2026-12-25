@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>서울 하루 | SYNK</title>
+<meta name="theme-color" content="#f1f1f1">
+<link rel="icon" href="data:,">
+<link rel="preload" href="../fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../공통/sheet.css">
+<link rel="stylesheet" href="model.css">
+</head>
+<body>
+<main id="app" data-scene="time">
+  <div class="table" id="table"><canvas aria-hidden="true"></canvas><div class="tags" id="tags"></div></div>
+  <section class="panel" id="side">
+    <h1 aria-live="polite"><b id="bold"></b><span id="light"></span></h1>
+    <p class="sub" id="sub"></p>
+    <div class="words" id="words" role="group" hidden></div>
+    <ol class="list" id="list" hidden></ol>
+    <div class="others" id="others" role="group" aria-label="답 하나만 바꾼 코스" hidden></div>
+    <div class="do" id="do"></div>
+  </section>
+  <div class="ruler" id="ruler" role="slider" tabindex="0" aria-label="시각"><i class="base"></i><div class="spans"></div><div class="hours"></div><i class="me"></i></div>
+  <header>
+    <a class="logo" href="https://synk.im/" aria-label="SYNK 홈으로"><img class="day" src="../img/synk-master-dark.svg" alt="SYNK"><img class="night" src="../img/synk-master-white.svg" alt=""></a>
+    <strong class="name">서울 하루</strong>
+    <button class="mini" id="mini" type="button" hidden>내 취향 <b></b></button>
+    <button class="ear" id="ear" type="button" aria-pressed="true" aria-label="소리"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L12.5 19V5L7.6 9.5z"/><path class="wave" d="M15.6 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="mute" d="M16 9.6l4.8 4.8M20.8 9.6L16 14.4"/></svg></button>
+  </header>
+  <section class="sheet find" id="find" hidden></section>
+  <section class="sheet know" id="know" hidden></section>
+  <section class="sheet trip" id="trip" hidden></section>
+</main>
+<script type="module" src="model.js"></script>
+</body>
+</html>

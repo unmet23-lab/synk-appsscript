@@ -44,7 +44,7 @@ export function 서명만들기(profile = {}, target = {}) {
   const 이름 = String(profile.강사이름 || '').trim() || '[강사 이름 입력]';
   const 연락처 = String(profile.강사연락처 || '').trim() || '[강사 연락처 입력]';
   if (target.brand && target.brand !== 'SHIFT') return [`${이름} 드림`, `SYNK 대표`, 연락처, 'https://synk.im/'].join('\n');
-  return [`${이름} 드림`, String(profile.직함 || '').trim() || 'SYNK SHIFT 강사, SYNK 대표', 연락처, `강의 일곱과 시간표: ${LINKS.lectures}`].join('\n');
+  return [`${이름} 드림`, String(profile.직함 || '').trim() || 'SYNK SHIFT 강사, SYNK 대표', 연락처, `AI 강의 대표 과정 6개와 시간표: ${LINKS.lectures}`].join('\n');
 }
 
 /** 기관 표시 이름: 비공개 orgDisplay가 먼저다 */

@@ -391,89 +391,6 @@ function decodeFrame(bytes, request, code) {
   return response;
 }
 
-// One child per final review. No path or request goes to stdin until the
-// caller has validated the original tree, the frozen copy and the entry.
-function prepareWalProcess() {
-  if (process.platform !== 'win32' || parseNativeMode() === 'off') return null;
-  const pin = verifyPinnedBinary();
-  if (!pin.available) return null;
-  const env = { ...process.env }, cwd = process.cwd(), start = nowMonotonicMs();
-  const idleMs = 5000, timeoutMs = 120000, cmd = 'wal-commit';
-  let child;
-  try {
-    child = childProcess.spawn(pin.binPath, [cmd, '--stdio-json'], {
-      cwd, env, windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'ignore'],
-    });
-  } catch { return null; }
-
-  let used = false, sending = false, stopping = false, closed = false, failure;
-  const chunks = [];
-  let size = 0;
-  const ended = new Promise(resolve => child.once('close', (code, signal) => {
-    closed = true;
-    clearTimeout(timer);
-    resolve({ code, signal });
-  }));
-  let timer = setTimeout(stop, idleMs);
-  function stop() {
-    clearTimeout(timer);
-    if (closed || stopping) return;
-    stopping = true;
-    child.stdin?.destroy();
-    try { child.kill('SIGKILL'); } catch { /* still wait for close */ }
-  }
-  function fail(error) {
-    failure ??= error;
-    stop();
-  }
-  child.on('error', fail);
-  child.stdin?.on('error', fail);
-  child.stdout?.on('error', fail);
-  child.stdout?.on('data', chunk => {
-    size += chunk.length;
-    if (!sending || size > 64 * 1024 * 1024) return fail(new Error('CORTEX_NATIVE_RESPONSE_INVALID'));
-    if (!stopping) chunks.push(chunk);
-  });
-  async function close() {
-    if (!sending) stop();
-    await ended;
-  }
-
-  async function submit(workspaceRoot, payload) {
-    if (used) throw new Error('CORTEX_WAL_ALREADY_USED');
-    used = true;
-    const request = { requestId: randomUUID(), workspaceRoot, cmd, payload, timeoutMs };
-    const input = JSON.stringify(request) + '\n';
-    const current = verifyPinnedBinary();
-    // Synchronous final checks can delay delivery of the spawn/exit events.
-    // Only a known pre-send failure may fall back to a fresh invocation.
-    if (!current.available || current.sha256 !== pin.sha256 || current.binPath !== pin.binPath
-        || current.protocolVersion !== pin.protocolVersion || process.cwd() !== cwd
-        || !require('node:util').isDeepStrictEqual(env, { ...process.env })
-        || closed || stopping || !child.pid || child.exitCode != null || child.signalCode != null
-        || !child.stdout || !child.stdin?.writable || child.killed || nowMonotonicMs() - start >= idleMs) {
-      await close();
-      return null;
-    }
-    clearTimeout(timer);
-    timer = setTimeout(() => fail(new Error('CORTEX_NATIVE_TIMEOUT')), timeoutMs);
-    sending = true;
-    try { child.stdin.end(input); } catch (error) { fail(error); }
-    const { code, signal } = await ended;
-    try {
-      if (failure) throw failure;
-      if (signal || code == null) throw new Error('CORTEX_NATIVE_SIGNAL');
-      const frame = checkedFrame(Buffer.concat(chunks), request, code, pin);
-      usage.native++;
-      return observeWal({ cmd, env }, frame);
-    } catch (cause) {
-      const reason = 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED';
-      throw Object.assign(new Error(reason, { cause }), { code: reason });
-    }
-  }
-  return { submit, close };
-}
-
 function checkedFrame(bytes, request, status, pin) {
   const response = decodeFrame(bytes, request, status);
   if (response.meta.protocolVersion !== pin.protocolVersion) throw new Error('CORTEX_NATIVE_PROTOCOL_MISMATCH');
@@ -894,5 +811,5 @@ module.exports = {
   timeNextWalCommit, staleScan, retiredPathsScan, docGraphScan, repoInventory, marketingScan, reviewBundles,
   openIsolationStream, getNativeUsageStats, verifyForCommand, resolveWalTelemetryDir, recordWalTelemetry,
   parseNativeMode, platformKey, defaultNativeBinDir, hashedBinaryName, verifyPinnedBinary,
-  pruneOldNativeBinaries, prepareWalProcess, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
+  pruneOldNativeBinaries, runNativeCommand, runNativeCommandSync, normalizeParityOutput, nativeResult,
 };

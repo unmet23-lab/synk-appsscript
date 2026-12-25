@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { main as issue } from '../tools/책코드.mjs';
-import { cutLine, draftFor, main, mailOrders, normalizeOrder, parseIssued, plansIn } from '../tools/책자동화/주문코드초안.mjs';
+import { cutLine, draftFor, isUndone, main, mailOrders, normalizeOrder, parseIssued, plansIn, seatBook } from '../tools/책자동화/주문코드초안.mjs';
 
 const now = Date.parse('2030-01-06T16:00Z');
 const today = '2030-01-07';
@@ -119,6 +119,190 @@ test('크몽 초안은 산 구성에 맞는 문단만 담고, 구성을 모르�
   // 옛 12주와 24주 주문은 구성을 가리지 않고 공식 안내문 그대로 남긴다
   const old = normalizeOrder({ channel: 'kmong', productId: '899460', orderId: id(), weeks: 24, plan: 'DELUXE' });
   assert.deepEqual([old.plans, draftFor('그대로', old)], [null, '그대로']);
+});
+
+// 화면 공유 자리 시험. 지금까지 들어온 주문으로 한 번 돌리고 새 주문의 [보내는 글, 대표만 보는 메모]를 돌려준다.
+const full = '이번 달 화면 공유 다섯 자리가 찼습니다';
+const sale = (plan = 'PREMIUM') => ({ channel: 'kmong', productId: '899460', orderId: orderId(), plan });
+const sales = length => Array.from({ length }, () => sale());
+async function sell({ tmp, archive, execute }, rows, at = now) {
+  fs.writeFileSync(path.join(tmp, 'inbox.json'), JSON.stringify(rows));
+  const report = await main(execute, { now: at, runner: args => reply(args, personal()) });
+  assert.deepEqual(report.errors, []);
+  const day = new Date(at + 9 * 3600000).toISOString().slice(0, 10);
+  return { report, drafts: report.newOrders.map(x => fs.readFileSync(path.join(archive, day, x.ref + '.md'), 'utf8').split(cutLine)) };
+}
+// 보내는 글이 어느 달 날짜를 여쭙는지와, 대표 메모에 자리가 찼다는 줄이 있는지
+const asked = text => text.includes('화면 공유 일정을 맞추기 위해') ? '이번 달' : text.match(/(\d+월) 중에 가능하신 날짜/)?.[1] ?? '없음';
+const seen = ([send, keep]) => [asked(send), keep.includes(full)];
+
+test('화면 공유는 한 달 다섯 자리까지 세어 다섯째부터 대표 메모에 알리고 여섯째부터 다음 달 날짜를 여쭙는다', async t => {
+  const s = setup(t, []), first = sales(3);
+  // 이미 처리한 주문이 다시 들어오거나, 다른 구성과 구성을 모르는 주문이 섞여도 자리는 줄지 않는다
+  const rest = [sale('DELUXE'), sale('199,000원'), ...sales(4), sale('DELUXE'), sale('199,000원')];
+  const a = await sell(s, first), b = await sell(s, [...first, ...rest]);
+  assert.deepEqual(a.drafts.map(seen), Array(3).fill(['이번 달', false]));
+  assert.deepEqual(b.drafts.map(seen), [['없음', false], ['없음', false],
+    ['이번 달', false], ['이번 달', true], ['2월', true], ['2월', true], ['없음', false], ['없음', true]]);
+  // 구성을 모르는 주문에는 대표가 붙여 넣을 문단을 그때 빈자리에 맞춰 둔다
+  assert.deepEqual([b.drafts[1], b.drafts[7]].map(([, keep]) => asked(keep)), ['이번 달', '2월']);
+  assert.deepEqual([a, b].map(x => x.report.notices), [[], [full + '. 다음 빈자리는 2월입니다.']]);
+  const seats = path.dirname(s.ledger), read = () => fs.readFileSync(path.join(seats, 'share-seats.json'), 'utf8'), kept = read();
+  assert.deepEqual(Object.values(JSON.parse(kept)), [...Array(5).fill('2030-01'), '2030-02', '2030-02']);
+  assert.ok(![...first, ...rest].some(x => kept.includes(x.orderId)));
+  // 실제로 보내는 도구가 같은 주문을 다시 물어도 처음 잡은 자리를 돌려주고 기록은 그대로다
+  assert.deepEqual(Object.keys(JSON.parse(kept)).map(key => seatBook(seats).seat(today, key).later), [...Array(5).fill(''), '2월', '2월']);
+  assert.equal(read(), kept);
+});
+
+test('화면 공유 자리의 달은 한국 시각으로 바뀌고, 앞 달에서 넘어온 분도 그 달 다섯 자리에 든다', async t => {
+  const s = setup(t, []);
+  const january = await sell(s, sales(6), Date.parse('2030-01-31T14:59Z'));
+  const february = await sell(s, sales(6), Date.parse('2030-01-31T15:00Z'));
+  assert.deepEqual(january.drafts.map(seen), [...Array(4).fill(['이번 달', false]), ['이번 달', true], ['2월', true]]);
+  assert.deepEqual(february.drafts.map(seen), [...Array(3).fill(['이번 달', false]), ['이번 달', true], ['3월', true], ['3월', true]]);
+  const december = await sell(setup(t, []), sales(6), Date.parse('2030-12-31T14:59Z'));
+  assert.deepEqual(seen(december.drafts[5]), ['1월', true]);
+});
+
+test('화면 공유를 시작하기 전(2027년 1월 4일 전)에 산 분은 1월 자리로 센다', async t => {
+  const s = setup(t, []);
+  const before = await sell(s, sales(3), Date.parse('2026-12-28T03:00Z')), after = await sell(s, sales(3), Date.parse('2027-01-05T03:00Z'));
+  assert.deepEqual([before, after].map(x => x.drafts.map(seen)), [Array(3).fill(['이번 달', false]), [['이번 달', false], ['이번 달', true], ['2월', true]]]);
+  const seats = JSON.parse(fs.readFileSync(path.join(path.dirname(s.ledger), 'share-seats.json'), 'utf8'));
+  assert.deepEqual(Object.values(seats), [...Array(5).fill('2027-01'), '2027-02']);
+  // 12월에 다 찬 것은 이번 달이 아니라 1월이다
+  const [send, keep] = (await sell(setup(t, []), sales(6), Date.parse('2026-12-28T03:00Z'))).drafts[5];
+  assert.match(send, /1월 자리가 모두 찼습니다\. 2월 중에 가능하신 날짜/);
+  assert.match(keep, /1월 화면 공유 다섯 자리가 찼습니다\. 다음 빈자리는 2월입니다\./);
+});
+
+test('끝난 취소와 환불만 자리를 풀고, 없거나 다른 주문이라는 말과 규정 안내에는 풀지 않는다', () => {
+  const cancelled = tail => !!mailOrders('## 크몽 알림\n상품번호 899460 실전 AI 주문번호: ORD-2001\n' + tail + '\n', '2027-04-10')[0].cancelled;
+  const over = ['구매자가 취소함', '구매자가 주문을 취소하셨습니다', '환불해 드렸습니다', '취소 완료', '환불 완료', '자동 취소됨', '환불 처리가 완료되었습니다', '구매자 요청으로 주문이 취소되었습니다',
+    '구매자의 요청에 따라 환불 완료', '취소 요청이 승인되어 주문이 취소되었습니다', '환불이 정상적으로 완료되었습니다', '환불이 정상적으로 처리되었습니다', '환불 완료, 추가 조치 필요 없음',
+    '24시간 안에 답이 없어 주문이 자동 취소되었습니다', '주문 상태: 취소 완료', '취소(환불) 완료', '환불 절차가 완료됨', '취소 처리를 완료했습니다', '취소 확정',
+    '환불 요청이 승인되어 환불이 완료되었습니다', '전액 환불 완료, 추가 문의 없음', '주문 취소 및 전액 환불 완료', '환불 완료(199,000원)', '환불 완료 안내', '주문이 취소되었다는 알림', '즉시 환불됨',
+    '[크몽] 주문이 취소되었습니다 - 실전 AI & 바이브 코딩 매뉴얼', '주문이 취소되었으며, 결제 금액은 전액 환불되었습니다.', '취소되어 정산에서 빠짐', '환불이 모두 끝나 거래가 닫혔습니다'];
+  const alive = ['취소된 내역 없음', '환불된 건 없음', '취소됨 아님', '이전 주문은 취소됨', '다른 구매자의 주문이 취소되었습니다', '구매 확정 전 취소 시 전액 환불',
+    '환불 완료 여부는 해당 없음', '환불이 완료되지 않았습니다', '환불 문의', '취소 요청이 접수됨', '환불 신청 완료', '일부 환불 완료', '취소와 환불 규정은 크몽 정책을 따름',
+    '환불 승인 여부를 24시간 안에 결정해야 함', '취소 승인 필요', '환불 승인 전', '환불이 완료되면 다시 알려 드립니다', '구매자가 환불했으면 한다고 함', '취소됐는지 확인 바람',
+    '할 일: 구매자와 상의 후 환불', '답이 없으면 자동 취소됨', '환불되나요', '환불 완료?', '환불돼야 함', '환불 완료 안내가 아직 없음', '취소했다가 다시 결제함', '환불 처리 중', '취소 시 전액 환불됨', '취소 승인',
+    '환불 완료 시 코드가 회수됩니다', '환불 완료 후 3일 안에 입금됩니다', '취소가 확정되면 정산에서 빠집니다', '취소된 주문이 아닙니다', '환불된 경우 코드를 회수합니다', '환불 승인 전입니다',
+    '화면 공유 일정이 취소되었습니다', '화면 공유만 취소됨', '취소 요청이 취소되었습니다', '환불(일부) 완료', '환불 완료(예정)', '취소 안 됨',
+    '제주행 항공권이 취소되어 환불까지 완료되었습니다', '손님과의 온라인 상담이 취소돼 1월 첫 주로 미뤄졌어요', '크몽 수수료가 잘못 빠졌다가 환불되었습니다', '취소 요청이 접수 완료됨', '할 일: 환불',
+    '구매자가 부록 서식 가운데 「환불 처리 완료 안내」 파일이 빠졌다고 알려 왔습니다', '쇼핑몰 예제에서 \'주문 취소 완료\' 창이 안 뜬다고 물었습니다',
+    '메뉴 이름을 손봤습니다: 환불 완료', '디자인 도구 구독(취소 완료) 영수증도 함께 왔습니다', '주간 보고: 취소 완료 0건',
+    // 끝났다는 말 뒤에 바람, 물음, 다시 산 이야기, 다른 것의 취소가 이어진다
+    '환불 처리하고 싶다고 합니다', '환불 처리하고 나면 알려 드리겠습니다', '환불이 끝나 버리면 코드도 멈추는지 물음', '환불이 완료되어 코드가 막히는지 물음', '취소돼 버렸는지 궁금해함',
+    '결제가 취소되어 새로 결제했습니다', '취소되어 재결제함', '취소되었으며 새로 주문했습니다', '환불 완료: 없음', '환불 완료(아직)', '취소 완료: 0건', '취소됨: 화면 공유 일정', '취소 완료: 1월 12일 화면 공유',
+    '환불 완료: 추가 옵션 30,000원', '환불 완료(추가 작업 비용)', '취소 후 주문 완료', '취소 후 거래가 완료되었습니다', '취소 후 주문이 확정되었습니다', '환불 완료(30,000원)', '환불이 취소되었습니다',
+    'PREMIUM(STANDARD 취소 완료)', '말고 다른 주문이 취소되었습니다', '환불', '전액 환불 처리'];
+  assert.deepEqual(over.filter(tail => !cancelled(tail)), []);
+  assert.deepEqual(alive.filter(cancelled), []);
+  // 번호에 붙은 말도 읽는다. 조사는 되고, 그 주문이 아니라는 말이면 풀지 않는다
+  assert.deepEqual(['이', '의', '말고', '이아닌'].map(tail => !!mailOrders(`크몽 실전 AI 주문번호 ORD-2001${tail} 주문이 취소되었습니다`, today)[0].cancelled), [true, true, false, false]);
+  // 같은 말이 끝없이 되풀이되는 글에도 멈추지 않는다
+  assert.equal(isUndone('오늘 주문이 '.repeat(3000) + '환불 완료 여부'), false);
+});
+
+test('하루 메일 요약의 다른 줄에 적힌 취소로 살아 있는 주문의 자리를 풀지 않는다', async t => {
+  const paid = '크몽 실전 AI 주문번호 ORD-1001 PREMIUM 결제 완료', key = id => 'kmong:' + createHash('sha256').update(id).digest('hex');
+  // 메일 훑기는 하루 요약 전체를 「## 시각」 한 절에 한 줄씩 적는다. 셋째 칸은 자리를 지킬 주문
+  for (const [name, lines, kept] of [
+    ['다른 손님이 환불', [paid, '크몽 실전 AI 주문번호 ORD-2002 환불 완료'], ['ORD-1001']],
+    ['순서가 반대', ['크몽 실전 AI 주문번호 ORD-2002 주문이 취소되었습니다', paid], ['ORD-1001']],
+    ['상관없는 구독 취소', [paid, '어도비 구독이 취소되었습니다'], ['ORD-1001', 'ORD-2002']],
+    ['상관없는 항공권 환불', ['항공권 199,000원 환불 완료', paid], ['ORD-1001', 'ORD-2002']],
+    ['상관없는 영문 알림', [paid, 'GitHub: subscription cancelled'], ['ORD-1001', 'ORD-2002']],
+    ['어느 주문인지 모르는 줄', ['크몽 실전 AI 주문번호 ORD-1001, ORD-2002 가운데 하나 환불 완료'], ['ORD-1001', 'ORD-2002']],
+    ['환불된 주문만', ['크몽 실전 AI 주문번호 ORD-2002 환불 완료'], ['ORD-1001']],
+    ['표', ['| 크몽 | ' + paid + ' |', '| 크몽 | 주문이 취소되었습니다 |'], ['ORD-1001', 'ORD-2002']],
+    ['번호 매긴 줄', ['1. ' + paid, '2. 결제가 취소되었습니다'], ['ORD-1001', 'ORD-2002']],
+    ['작은 제목', ['### 크몽', '크몽 실전 AI 주문번호 ORD-1001', '', '### 어도비', '결제가 취소되었습니다.'], ['ORD-1001', 'ORD-2002']],
+    ['딸린 줄이 뒤집음', ['크몽 실전 AI 주문번호 ORD-1001 취소 완료', '  - 구매자가 마음을 바꿔 주문은 그대로'], ['ORD-1001', 'ORD-2002']],
+    ['위 제목이 할 일', ['### 할 일', '크몽 실전 AI 주문번호 ORD-1001 환불 완료'], ['ORD-1001', 'ORD-2002']],
+    ['중요 알림', ['### 중요 알림', '크몽 실전 AI 주문번호 ORD-1001 환불 완료', '어도비 구독이 취소되었습니다'], ['ORD-2002']],
+    ['번호 뒤에 조사', ['크몽 실전 AI 주문번호 ORD-2002의 환불이 완료되었습니다', '크몽 실전 AI 주문번호 ORD-1001이 취소되었습니다'], []],
+    // 같은 주문을 적은 줄이 여럿이면 처음 산 줄을 빼고 모두 끝난 취소여야 한다. 줄의 차례는 시각 차례가 아니다
+    ['뒤 메일에서 철회', ['크몽 실전 AI 주문번호 ORD-1001 취소 완료', '크몽 실전 AI 주문번호 ORD-1001 취소가 철회되어 주문이 유지됩니다'], ['ORD-1001', 'ORD-2002']],
+    ['철회가 먼저 적힘', ['크몽 실전 AI 주문번호 ORD-1001 취소가 철회되어 주문이 유지됩니다', '크몽 실전 AI 주문번호 ORD-1001 취소 완료'], ['ORD-1001', 'ORD-2002']],
+    ['딸린 줄이 번호를 다시 적고 뒤집음', ['크몽 실전 AI 주문번호 ORD-1001 취소 완료', '  - 주문번호 ORD-1001은 구매자가 마음을 바꿔 그대로 유지'], ['ORD-1001', 'ORD-2002']],
+    ['다음 절에서 뒤집음', ['크몽 실전 AI 주문번호 ORD-1001 취소 완료', '', '## 21:30', '', '크몽 실전 AI 주문번호 ORD-1001 취소가 반려되어 거래를 계속합니다'], ['ORD-1001', 'ORD-2002']],
+    ['다음 절에서 그대로라고 함', ['크몽 실전 AI 주문번호 ORD-1001 취소 완료', '', '## 21:30', '', '크몽 실전 AI 주문번호 ORD-1001 PREMIUM 그대로 진행'], ['ORD-1001', 'ORD-2002']],
+    ['산 날에 바로 취소', [paid, '크몽 실전 AI 주문번호 ORD-1001 취소 완료'], ['ORD-2002']],
+    ['문의한 다음 절에서 환불', ['크몽 실전 AI 주문번호 ORD-1001 환불 문의', '', '## 21:30', '', '크몽 실전 AI 주문번호 ORD-1001 환불 완료'], ['ORD-2002']],
+    ['같은 취소를 두 번', ['크몽 실전 AI 주문번호 ORD-1001 취소 완료', '### 중요 알림', '크몽 실전 AI 주문번호 ORD-1001 취소 완료'], ['ORD-2002']],
+    ['번호가 뒤에 옴', ['크몽 환불 완료: 실전 AI PREMIUM(주문번호 ORD-2002)', '크몽 실전 AI 구매자가 취소함(주문번호: ORD-1001, 199,000원)'], []],
+  ]) {
+    const s = setup(t, []), dir = path.dirname(s.ledger), book = (fs.mkdirSync(dir), seatBook(dir));
+    for (const id of ['ORD-1001', 'ORD-2002']) book.seat(today, key(id));
+    fs.writeFileSync(path.join(s.tmp, today + '.md'), `# 메일 요약 ${today}\n\n## 18:30\n\n${lines.map(line => /^(?:\s*[-|]|\d\.|#|$)/.test(line) ? line : '- ' + line).join('\n')}\n`);
+    s.execute[1] = s.tmp;
+    await main(s.execute, { now, runner: assert.fail });
+    const seats = JSON.parse(fs.readFileSync(path.join(dir, 'share-seats.json'), 'utf8'));
+    assert.deepEqual(['ORD-1001', 'ORD-2002'].filter(id => key(id) in seats), kept, name);
+  }
+});
+
+test('한 알림에 두 주문이 적혀 있으면 끝난 취소가 적힌 주문만 자리를 돌려준다', () => {
+  const over = mail => mailOrders('## 크몽 실전 AI 판매 알림\n' + mail, today).flatMap(row => {
+    const [blocked, undone] = Object.getOwnPropertySymbols(row).filter(s => /Keys/.test(s.description)).map(s => row[s]);
+    return blocked.map(key => undone.includes(key));
+  });
+  for (const mail of ['- 주문번호 ORD-1 환불 완료\n- 주문번호 ORD-2 결제 완료', '| 주문번호 ORD-1 | 취소 완료 |\n| 주문번호 ORD-2 | 구매 확정 |', '주문번호 ORD-1 환불 완료\n주문번호 ORD-2 일정 문의',
+    '주문번호 ORD-1 주문이 취소되었습니다.\n같은 분이 주문번호 ORD-2 로 새로 결제했습니다.']) assert.deepEqual(over(mail), [true, false], mail);
+});
+
+test('구성을 모르는 주문의 초안도 그 주문이 이미 잡은 자리의 달을 쓰고 새로 잡지 않는다', async t => {
+  for (const [before, gone, month] of [[4, 0, '이번 달'], [5, 0, '2월'], [5, 1, '2월']]) {
+    const s = setup(t, []), dir = path.dirname(s.ledger), mine = sale('199,000원'), key = id => 'kmong:' + createHash('sha256').update(id.toUpperCase()).digest('hex');
+    fs.mkdirSync(dir);
+    const book = seatBook(dir), others = Array.from({ length: before }, (_, i) => key('OTHER-' + i));
+    for (const other of others) book.seat(today, other);
+    book.seat(today, key(mine.orderId)); // 크몽전달이 먼저 잡아 둔 자리
+    for (const other of others.slice(0, gone)) book.free(other);
+    const kept = fs.readFileSync(path.join(dir, 'share-seats.json'), 'utf8');
+    const { drafts } = await sell(s, [mine]);
+    assert.equal(asked(drafts[0][1]), month);
+    assert.equal(fs.readFileSync(path.join(dir, 'share-seats.json'), 'utf8'), kept);
+  }
+});
+
+test('취소나 환불이 끝난 주문은 화면 공유 자리에서 빼고, 묻거나 신청한 단계에서는 빼지 않는다', async t => {
+  const s = setup(t, []), rows = sales(5);
+  const { drafts } = await sell(s, [{ ...sale(), cancelled: true }, ...rows]);
+  assert.deepEqual(drafts.map(seen), [...Array(4).fill(['이번 달', false]), ['이번 달', true]]);
+  s.execute[1] = s.tmp;
+  const next = async (mail, patch) => {
+    fs.writeFileSync(path.join(s.tmp, today + '.md'), mail.map((tail, i) => '크몽 실전 AI 주문번호 ' + rows[i].orderId + ' ' + tail).join('\n'));
+    const { drafts } = await sell(s, [rows[0], rows[1], { ...rows[2], ...patch }, rows[3], rows[4], sale()]);
+    return drafts.map(seen);
+  };
+  assert.deepEqual(await next(['환불 문의', '취소 요청이 접수됨']), [['2월', true]]);
+  assert.deepEqual(await next(['환불 완료']), [['이번 달', true]]);
+  assert.deepEqual(await next(['환불 완료'], { refunded: true }), [['이번 달', true]]);
+  // 같은 취소 기록을 다시 읽어도 자리가 더 비지 않고, 취소한 주문이 다시 들어오지도 않는다
+  assert.deepEqual(await next(['환불 완료'], { refunded: true }), [['2월', true]]);
+  // 주문 상태 칸에는 한 마디만 적혀도 끝난 취소로 읽는다. 신청한 단계는 아니다
+  for (const [status, month] of [['환불 요청', '2월'], ['취소', '이번 달']]) {
+    rows[3] = { ...rows[3], status };
+    assert.deepEqual(await next([], { refunded: true }), [[month, true]], status);
+  }
+});
+
+test('미리보기는 화면 공유 자리를 셈만 하고, 자리 기록이 손상되면 덮어쓰지 않고 멈춘다', async t => {
+  const { tmp, args, execute, ledger } = setup(t, sales(6));
+  const { notices } = await main(args, { runner: assert.fail, now });
+  assert.deepEqual(notices, [full + '. 다음 빈자리는 2월입니다.']);
+  assert.deepEqual(fs.readdirSync(tmp), ['inbox.json']);
+  const file = path.join(path.dirname(ledger), 'share-seats.json');
+  fs.mkdirSync(path.dirname(file));
+  for (const broken of ['[]', '{"kmong:1":"2030-01"}', JSON.stringify({ ['kmong:' + 'a'.repeat(64)]: '2030-13' })]) {
+    fs.writeFileSync(file, broken);
+    await assert.rejects(main(execute, { now, runner: assert.fail }), /화면 공유 자리 기록/);
+    assert.equal(fs.readFileSync(file, 'utf8'), broken);
+  }
 });
 
 test('발급 실패와 손상된 링크는 기록하지 않고 다음 회차에 다시 시도한다', async t => {

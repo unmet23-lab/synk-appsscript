@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>서울 하루 | SYNK</title>
+<meta name="theme-color" content="#0a0a0a">
+<link rel="icon" href="data:,">
+<link rel="preload" href="../fonts/SUIT.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../공통/sheet.css">
+<link rel="stylesheet" href="pane.css">
+</head>
+<body>
+<main id="app" data-scene="time">
+  <header>
+    <a class="logo" href="https://synk.im/" aria-label="SYNK 홈으로"><img src="../img/synk-master-white.svg" alt="SYNK"></a>
+    <strong class="name">서울 하루</strong>
+    <button class="mini" id="mini" type="button" aria-label="내 취향 모아 보기" hidden></button>
+    <button class="count" id="count" type="button" hidden>내 취향<b></b></button>
+    <button class="ear" id="ear" type="button" aria-pressed="true" aria-label="소리"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L12.5 19V5L7.6 9.5z"/><path class="wave" d="M15.6 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4"/><path class="mute" d="M16 9.6l4.8 4.8M20.8 9.6L16 14.4"/></svg></button>
+  </header>
+  <section class="wall" id="wall" aria-label="고르는 칸"></section>
+  <div class="tabs" id="tabs" aria-hidden="true"></div>
+  <section class="say" id="say">
+    <h1 aria-live="polite"><b id="bold"></b><span id="light"></span></h1>
+    <div class="more"><p id="sub"></p><div class="do" id="do"></div></div>
+  </section>
+  <section class="sheet find" id="find" hidden></section>
+  <section class="sheet know" id="know" hidden></section>
+  <section class="sheet trip" id="trip" hidden></section>
+</main>
+<script type="module" src="pane.js"></script>
+</body>
+</html>

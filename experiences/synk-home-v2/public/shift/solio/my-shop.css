@@ -26,7 +26,7 @@
 /* 바로 앞 주문 체험도 검은 바탕이라 맞닿는 자리에 선을 둔다. 흰 쪽에서는 바탕이 바뀌는 것이 경계다 */
 .mine::before{content:'';position:absolute;z-index:1;top:0;left:0;right:0;height:1px;background:#fff;opacity:.28}
 .q-vals,.q-what{background:#0a0a0a;color:#fff}
-.q-msg,.q-ask-in,.q-got{background:#fff;color:#0a0a0a}
+.q-msg,.q-ask-in,.q-got,.q-soon{background:#fff;color:#0a0a0a}
 .mine .q-hd,.care .q-hd{flex:none}
 
 /* 큰 글 한 줄이 곧 적는 칸이다 */
@@ -155,10 +155,14 @@ a.q-act.q-main[href^="#"]::after{transform:translateY(-.12em) rotate(135deg)}
 @media (hover:hover){.q-fire:hover{background:#0a0a0a;color:#fff}}
 .q-got:focus{outline:0}
 .q-got .q-again{font-size:17px;font-weight:600;letter-spacing:-.02em;padding:10px 0}
-.q-big2{padding:0 var(--pad);margin-left:-.045em;font-size:min(4.4vw,8.2vh);font-size:min(4.4vw,8.2svh);letter-spacing:-.06em;line-height:1.2}
+.q-big2{padding:0 var(--pad) 0 calc(var(--pad) - .045em);font-size:min(4.4vw,8.2vh);font-size:min(4.4vw,8.2svh);letter-spacing:-.06em;line-height:1.2}
 .q-big2 span{display:block;font-weight:300}
 .q-big2 b{font-weight:800}
-.q-got .q-then{padding:26px var(--pad) 0;max-width:36em;font-size:17px;letter-spacing:-.02em;line-height:1.7;text-wrap:balance}
+:is(.q-got,.q-soon) .q-then{padding:26px var(--pad) 0;max-width:36em;font-size:17px;letter-spacing:-.02em;line-height:1.7;text-wrap:balance}
+/* 상담을 받기 전: 폼 자리에 시작일과 지금 되는 두 가지를 둔다. 그날이 되면 쪽이 이 자리를 걷고 폼을 연다 */
+.q-soon .q-big2 i{font-style:normal}
+.q-soon .q-foot{margin-top:auto;border-top:1px solid rgba(10,10,10,.28)}
+@media (hover:hover){.q-soon .q-foot:hover{background:#0a0a0a;color:#fff}}
 .q-slip{margin:auto var(--pad) 26px;border-top:1px solid #0a0a0a;font-size:17px;letter-spacing:-.02em;line-height:1.5}
 .q-slip div{display:grid;grid-template-columns:8.4em 1fr;padding:13px 0;border-bottom:1px solid rgba(10,10,10,.2)}
 .q-slip dt{font-weight:400}
@@ -172,7 +176,7 @@ a.q-act.q-main[href^="#"]::after{transform:translateY(-.12em) rotate(135deg)}
   .q-next{flex-wrap:wrap}
   .q-next .q-send{width:100%;padding-left:0}
 }
-@media (max-width:1180px) and (orientation:landscape){.q-yes{min-height:60px}.q-hd,.q-yes,.q-fact,.q-got .q-again,.q-got .q-then,.q-slip{font-size:15px}.q-next .q-fact{font-size:14px}.q-after,.q-terms{font-size:15px}}
+@media (max-width:1180px) and (orientation:landscape){.q-yes{min-height:60px}.q-hd,.q-yes,.q-fact,.q-got .q-again,:is(.q-got,.q-soon) .q-then,.q-slip{font-size:15px}.q-next .q-fact{font-size:14px}.q-after,.q-terms{font-size:15px}}
 /* 가로로 든 휴대폰: 두 칸은 그대로 두고 머리줄의 설명만 아랫줄로 내린다 */
 @media (max-width:1000px) and (orientation:landscape){
   .q-hd{flex-wrap:wrap;gap:0 20px;padding-top:16px;padding-bottom:8px}
@@ -225,7 +229,8 @@ a.q-act.q-main[href^="#"]::after{transform:translateY(-.12em) rotate(135deg)}
   .q-terms{padding:14px 0 30px;border-bottom:0;font-size:15px}
   .q-fire{height:84px;font-size:min(7.2vw,54px)}
   .q-big2{font-size:min(8.6vw,64px);padding-top:6px}
-  .q-got .q-then{padding-top:16px;font-size:15px}
+  :is(.q-got,.q-soon) .q-then{padding-top:16px;font-size:15px}
+  .q-soon .q-foot{margin-top:30px;border-bottom:0}
   .q-slip{margin:34px var(--pad) 26px;font-size:15px}
   .q-slip div{grid-template-columns:7.2em 1fr}
 }

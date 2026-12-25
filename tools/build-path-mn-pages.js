@@ -418,7 +418,10 @@ function head({ title, description, route, shell, assets, graph, ogType, built, 
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${url}">
-<link rel="alternate" hreflang="mn" href="${url}">
+<link rel="alternate" hreflang="mn" href="${url}">${route === LIST_ROUTE ? `
+<link rel="alternate" hreflang="ko" href="${SITE}/study-abroad/">
+<link rel="alternate" hreflang="en" href="${SITE}/en/study-abroad/">
+<link rel="alternate" hreflang="x-default" href="${SITE}/study-abroad/">` : ''}
 <meta property="og:type" content="${ogType}"><meta property="og:url" content="${url}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:locale" content="mn_MN">
 ${shell.headCommon.replace(/<meta property="og:image" content="[^"]*">/, () => `<meta property="og:image" content="${SITE}${assets.share}">`)}
 <link rel="preload" href="${assets.font}" as="font" type="font/woff2" crossorigin>

@@ -142,7 +142,7 @@ test('인원 초과: talk는 강사 시연, report는 분반 권고, pilot · �
 test('단가 셋과 customRate가 정확하고 부가세 별도 · 협의 확정이 붙는다', () => {
   assert.equal(PRICING_GUIDE.standard.ratePerHour, 250000);
   assert.equal(PRICING_GUIDE.pilot.ratePerHour, 180000);
-  const cases = [['standard', '2h', 500000], ['standard', '4h', 1000000], ['standard', 'day', 1500000], ['pilot', '2h', 360000], ['pilot', '4h', 720000], ['pilot', 'day', 1080000]];
+  const cases = [['standard', '2h', 500000], ['standard', '4h', 1000000], ['standard', 'day', 1750000], ['pilot', '2h', 360000], ['pilot', '4h', 720000], ['pilot', 'day', 1260000]];
   for (const [tier, duration, want] of cases) {
     const d = buildProposalData({ lecture: 'report', org: 'a', audience: 'company', tier, duration });
     assert.equal(d.quote.subtotal, want, `${tier}/${duration}`);
@@ -165,6 +165,24 @@ test('단가 셋과 customRate가 정확하고 부가세 별도 · 협의 확정
     assert.match(html, /부가세 별도/);
     assert.match(html, /최종 금액은 협의 확정/);
     assert.match(html, /원거리 교통비 실비/);
+  }
+});
+
+test('하루 과정은 7시간으로 셈하고, 제안서와 보고서와 메일 모두 수업 뒤 2주 동안 질문을 받는다고 적는다', () => {
+  const day = buildProposalData({ lecture: 'maker', org: '시험기관', audience: 'company', people: 12, duration: 'day' });
+  const proposal = renderProposalHtml(day);
+  assert.match(proposal, /<th>시간<\/th><td>하루 7시간 \(점심시간 별도\)<\/td>/, '첫 쪽 표도 홈페이지와 같은 시간');
+  assert.match(proposal, /<th>시간<\/th><td colspan="2">7시간<\/td>/);
+  assert.match(proposal, /강사료 합계\(제안 기준\)<\/th><td class="num" colspan="2">1,750,000원/);
+  assert.match(day.durationNotes.join(' '), /청구 기준은 7시간/);
+  const mail = buildLifecycleEmails({ org: '시험기관', lectureId: 'maker', date: '2027-03-02' }).emails.map((e) => e.text).join('\n');
+  assert.match(mail, /수업 뒤 14일까지입니다/);
+  const g = gasHarness({ now: '2027-03-01T09:00', rows: [] });
+  const sheetMail = ['D+1', 'D+14'].map((stage) => g.call(`buildEmail_('${stage}', { org: '시험기관', lectureId: 'maker', date: '2027-03-02' }, {})`).text).join('\n');
+  const report = renderImpactReportHtml(buildImpactReport({ org: '시험기관', lectureId: 'maker', audience: 'company' }));
+  for (const [name, text] of Object.entries({ 제안서: proposal, 안내메일: mail, 시트메일: sheetMail, 보고서: report })) {
+    assert.ok(text.includes('수업 뒤 2주 동안 메일로 질문을 받습니다(수업 내용 범위 안에서 답합니다).'), `${name}의 질문 기간`);
+    assert.ok(!/30일|6시간/.test(text), `${name}에 옛 기간이나 시간이 남았다`);
   }
 });
 
@@ -343,7 +361,7 @@ test('lifecycle: 강사 시연 · 학교 교사 경유 · 후기와 시간 기�
   assert.match(p14.text, /https:\/\/synk\.im\/shift\/ai-one-task/);
   assert.ok(!p14.text.includes('javascript:'), 'https가 아닌 링크는 넣지 않는다');
   for (const e of demo.emails) assert.ok(!e.html.includes(XSS));
-  assert.match(p1.text, /30일 동안 메일로 질문/);
+  assert.match(p1.text, /2주 동안 메일로 질문/);
 
   const school = buildLifecycleEmails({ org: '시험중학교', lectureId: 'literacy', audience: 'school', date: '2027-03-02' });
   assert.equal(school.school, true);
@@ -1030,7 +1048,7 @@ test('GA14 · GA15: 강의별 길이를 검증하고, 분반 권고 견적은 1�
   assert.throws(() => buildProposalData({ lecture: 'maker', org: 'a', duration: '2h' }), /maker|4번.*4h, day만/);
   assert.throws(() => buildProposalData({ lecture: 'talk', org: 'a', duration: '4h' }), /2h만/);
   assert.throws(() => buildProposalData({ lecture: 'pilot', org: 'a', duration: 'day' }), /duration/);
-  assert.equal(buildProposalData({ lecture: 'maker', org: 'a', duration: 'day' }).quote.hours, 6);
+  assert.equal(buildProposalData({ lecture: 'maker', org: 'a', duration: 'day' }).quote.hours, 7);
   const d = buildProposalData({ lecture: 'report', org: 'a', people: 45, duration: '4h' });
   assert.deepEqual(d.quote.split, { classes: 3, perClass: 1000000, perClassText: '1,000,000원', total: 3000000, totalText: '3,000,000원' });
   const html = renderProposalHtml(d);
@@ -1049,7 +1067,7 @@ test('GA17: report --audience school이면 literacy 보고서도 담당 교사 �
   assert.match(renderImpactReportHtml(lit), /담당 교사를 통해서만/);
   const pub = buildImpactReport({ org: '도서관', lectureId: 'literacy', audience: 'public' });
   assert.equal(pub.school, false);
-  assert.match(renderImpactReportHtml(pub), /30일 동안 메일로/);
+  assert.match(renderImpactReportHtml(pub), /2주 동안 메일로/);
 });
 
 test('GA19 · GA20 · CA3: 주당 횟수는 1로 가정하지 않고, 표본 0건 문구를 응답 유무로 나눈다', () => {

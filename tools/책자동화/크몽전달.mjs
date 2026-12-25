@@ -4,7 +4,7 @@ import { dirname, join, relative } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual, types } from 'node:util';
 import { main } from '../책코드.mjs';
-import { cutLine, draftFor, normalizeOrder, parseIssued } from './주문코드초안.mjs';
+import { cutLine, draftFor, normalizeOrder, parseIssued, seatBook } from './주문코드초안.mjs';
 import { discardDraft } from './크몽화면.mjs';
 
 const name = 'AI_작업폴더_11종_개정1.3.zip';
@@ -49,7 +49,7 @@ function evidence(raw, now) {
   return Object.freeze({ sale, chat });
 }
 
-async function issue(ws, sale) {
+async function issue(ws, sale, seat) {
   let issued;
   const lines = [];
   // 책코드의 출력에는 없는 발급 속성도 같은 연결에서 원 응답으로 확인한다.
@@ -61,7 +61,7 @@ async function issue(ws, sale) {
   };
   await main(['발급', '--판매처', 'kmong', '--주문', sale.orderId, '--주', '52', '--언어', 'ko'],
     { log: line => lines.push(line), connect: () => ({ post }) });
-  const draft = draftFor(parseIssued(lines.join('\n'), sale), { plans: [sale.plan] });
+  const draft = draftFor(parseIssued(lines.join('\n'), sale), { plans: [sale.plan], seat });
   const [message, memo, extra] = draft.split('\n\n' + cutLine + '\n');
   check(message && memo && extra === undefined && !message.includes(cutLine));
   const available = async () => {
@@ -162,13 +162,17 @@ function engine(home, sha, now, connect) {
       ref = r.ref;
       reason = '첨부 확인';
       const bytes = zip(source);
+      // 199,000원 구성은 화면 공유를 여쭐 달을 선점보다 먼저 정한다. 자리 기록을 읽지 못하면 손대지 않고 다음 회차가 다시 본다.
+      reason = '화면 공유 자리 확인';
+      const today = new Date(now() + 9 * 3600000).toISOString().slice(0, 10);
+      const seat = sale.plan === 'PREMIUM' ? seatBook(dirname(root)).seat(today, order(sale.orderId).replace('-', ':')) : undefined;
       reason = '선점 확인';
       write(r.claim, r.token);
       fs.mkdirSync(r.folder, { mode: 0o700 });
       write(r.file, bytes);
       claimed(r);
       reason = '코드 확인';
-      const { message, available } = await issue(await connect(), sale);
+      const { message, available } = await issue(await connect(), sale, seat);
       await available();
       await again();
       reason = '작성창 확인';
@@ -188,7 +192,7 @@ function engine(home, sha, now, connect) {
       exact(await ui.receipt(), { ...expected, sent: true });
       claimed(r);
       write(r.sent, 'sent/' + r.token);
-      return { status: 'sent', reason: '전달 완료', ref };
+      return { status: 'sent', reason: '전달 완료' + (seat?.notice ? '. ' + seat.notice : ''), ref };
     } catch {
       if (prepared) await discardDraft(prepared);
       return hold(reason, ref);

@@ -34,7 +34,7 @@ const 사진 = (img, x, y, w, 더 = '') => `<img class="ab" src="그림/${img}" 
 const 앞 = (k, x, y, w, 더 = '') => { const c = 자리[k], r = w / c.W; return `<img class="ab" src="그림/c-${k}.webp" style="left:${(x + c.x * r).toFixed(2)}px;top:${(y + c.y * r).toFixed(2)}px;width:${(c.w * r).toFixed(2)}px;${더}" alt="">`; };
 const 쪽 = (cls, 안, 이름 = '') => `<section class="sl ${cls}"${이름 ? ` aria-label="${이름}"` : ''}>${안}</section>`;
 const 내기 = (이름, 제목, css, 쪽들) => fs.writeFileSync(path.join(D, `${이름}.html`), `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${제목}</title><style>${기본}${css}</style></head><body>${쪽들.join('\n')}</body></html>`);
-const 값 = [['15초 숏폼', '29만 원'], ['30초 광고', '59만 원'], ['60초 브랜드 필름', '129만 원'], ['기업 캠페인', '250만 원부터'], ['제품 사진 5장', '9.9만 원']];
+const 값 = [['15초 세로 광고', '29만 원'], ['30초 광고와 편집본', '59만 원'], ['브랜드 필름 60초', '129만 원'], ['기업 홍보영상', '250만 원부터'], ['제품 광고 사진 5장', '9.9만 원']];
 const 링크 = ['workspace.synk.im/pulse-app', 'synk.im/studio/fit', 'synk.im/pulse/casting', 'hello@synk.im'];
 const 이력 = { 잠깐: ['2026 유스업 SDGs 공모전', '숏츠 부문 대상'], 잠깐주최: '한국지속가능발전학회', 다리: ['2026 서울로미디어캔버스', '단편 애니메이션 공모 당선'], 상영: ['2026년 12월부터 2027년 2월까지', '서울역 앞 만리동 광장 대형 전광판'] };
 /** 앱 아이콘 정본(어두운 판). 64px 이상에서만 쓴다. */

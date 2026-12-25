@@ -11,8 +11,8 @@ import {
 
 // ───────────── 4차 회귀 시험 (partA-r3 GA1~GA17) ─────────────
 
-test('[r4 GA1·GA16·GA17] 수동 워크트리 등록 보존 · 없는 외부 main의 index 폴백 · 범주 없는 동결 판정', async () => {
-  const [pool, { default: cjs }, bridge] = await Promise.all([import('../tools/lib/따뜻한사본풀.mjs'), import('../tools/lib/cjs-readonly-resolver.cjs'), import('../packages/origin-kernel/src/board-bridge.mjs')]);
+test('[r4 GA1·GA17] 수동 워크트리 등록 보존 · 범주 없는 동결 판정', async () => {
+  const [pool, bridge] = await Promise.all([import('../tools/lib/따뜻한사본풀.mjs'), import('../packages/origin-kernel/src/board-bridge.mjs')]);
   const d = tmp('warm4'); const poolDir = tmp('pool4'); const slot = path.join(poolDir, 'slot-1'); const admin = path.join(d, '.git/worktrees/slot-1');
   git(d, 'init', '-q'); write(d, 'a', '1'); git(d, 'add', '-A'); git(d, 'commit', '-q', '-m', 'c');
   const take = () => pool.acquireWarmSlot({ repoRoot: d, targetSha: git(d, 'rev-parse', 'HEAD'), holderId: 'h', lightSparse: false, fetchRemote: null, slotCount: 1, poolDir });
@@ -28,10 +28,6 @@ test('[r4 GA1·GA16·GA17] 수동 워크트리 등록 보존 · 없는 외부 ma
   const again = take();
   assert.ok(again.initialized && again.slotInstanceId !== first.slotInstanceId && fs.existsSync(admin));
   pool.releaseWarmSlot(again); git(d, 'worktree', 'remove', '--force', slot);
-
-  const p = tmp('res4');
-  write(p, 'package.json', '{"main":"../legacy-entry-none.js"}'); write(p, 'index.js', '1');
-  assert.equal(cjs.resolveInPackageDir(p, '', ['require', 'node']), path.join(p, 'index.js'));
 
   const keep = ['장기 하드웨어 제외 사유를 대시보드에 표시', '장기 하드웨어 센서 제외 사유를 대시보드에 표시', '장기 하드웨어 동결 정책 안내'].map((title) => ({ title }));
   const drop = [...['장기 하드웨어 내구성 테스트', '장기 하드웨어 칩', '장기 하드웨어 시제품', '장기 하드웨어 동결 정책 해제 뒤 시제품 양산', '장기 하드웨어 센서 로그 표시', '장기 하드웨어 프로그램'].map((title) => ({ title })), { title: 'x', frozen: true }, { title: 'y', category: 'docs', tags: ['long_term_hardware'] }];

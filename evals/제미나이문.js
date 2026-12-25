@@ -37,7 +37,7 @@ const path = require('path');
 const 루트 = path.join(__dirname, '..');
 const 정책 = require(path.join(루트, 'tools', '모델정책.js'));
 const { 제미나이 } = require(path.join(루트, 'tools', 'lib', '제미나이호출.js'));
-const { 문법스키마정본 } = require(path.join(__dirname, '검문자.js'));
+const { 문법스키마 } = require(path.join(__dirname, '검문자.js'));
 
 /* 🚪 어느 문으로 갈지는 정책이 정한다(기본 = 무료 「글」).
  * Vertex는 `돌리기.js --돈 --유료-api`가 자식 환경까지 명시 승인을 전달한다. */
@@ -75,7 +75,7 @@ class 제미나이문 {
   async callApi(prompt) {
     try {
       const r = await 제미나이(null, this.model, prompt, {
-        schema: 문법스키마정본(),          // 정본에서 그 자리에서 뽑는다(복사본을 안 쥔다)
+        schema: 문법스키마,          // 정본(tools/몽골어대조.js)의 것을 그대로 쓴다(복사본을 안 쥔다)
         thinking: this.thinking,
         용도: this.용도,
         상세: true,
