@@ -6,6 +6,8 @@
   const dawn = document.querySelector('.dawn');
   if (!dawn || !dawn.dataset.office) return;
   const SRC = dawn.dataset.office, PLATE = dawn.dataset.plate;
+  // 방의 그림과 영상을 같은 이름으로 바꾸면 이 표시도 바꾼다. 그대로 두면 다녀간 손님은 10분 동안 옛 그림과 새 자리가 섞인 방을 본다
+  const REV = '?v=20261225b', file = (name) => `${SRC}${name}${REV}`;
   const still = matchMedia('(prefers-reduced-motion:reduce)'), phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)'), tall = matchMedia('(max-width:1100px) and (max-aspect-ratio:1/2)');
   const night = dawn.querySelector('video.in'), day = dawn.querySelector('video.lp');
   const mk = (tag, cls, txt) => { const n = document.createElement(tag); if (cls) n.className = cls; if (txt) n.textContent = txt; return n; };
@@ -38,7 +40,8 @@
     names.append(b);
   }
   // 겹친 자리에서는 앞에 선 친구가 먼저 눌린다. 노야의 꼬리는 솔리오의 자리와 조금 겹쳐 맨 나중에 올린다
-  for (const c of ['mongle', 'moru', 'yuzu', 'bito', 'solio', 'noya']) hits.append(HIT[c]);
+  const FRONT = ['mongle', 'moru', 'yuzu', 'bito', 'solio', 'noya'];
+  for (const c of FRONT) hits.append(HIT[c]);
   const list = mk('a', 'far down', '오늘 목록'), far = mk('button', 'far', '전체 보기'); list.href = '#features'; far.type = 'button'; names.append(list, far);
   // 친구가 올려 둔 것은 바로 아래 앱 화면의 「오늘」에 있다
   list.addEventListener('click', () => document.querySelector('.app .pick [data-go=today]')?.click());
@@ -107,7 +110,7 @@
   // 화면에 있던 영상은 먼저 빼고 파일은 조금 뒤에 놓는다. 한꺼번에 하면 바쁜 PC에서 빠지기 직전의 한 장이 하얗게 칠해질 수 있다
   const drop = (v) => { v.pause(); if (v.isConnected) { v.remove(); setTimeout(free, 400, v); } else free(v); };
   const touch = matchMedia('(hover:none)');      // 아이폰과 아이패드는 재생을 부르기 전에는 영상을 받지 않는다
-  function clip(c, name) { const v = mk('video'); Object.assign(v, { muted: true, playsInline: true, preload: 'auto', disablePictureInPicture: true, tabIndex: -1 }); v.dataset.clip = name; v.src = `${SRC}${c}_${name}.webm`; if (touch.matches) kick(v); return v; }
+  function clip(c, name) { const v = mk('video'); Object.assign(v, { muted: true, playsInline: true, preload: 'auto', disablePictureInPicture: true, tabIndex: -1 }); v.dataset.clip = name; v.src = file(`${c}_${name}.webm`); if (touch.matches) kick(v); return v; }
   // 깔아 둔 그림은 영상이 정말 그려진 뒤에 걷는다. 솔리오와 노야는 그림과 영상이 함께 보이면 둘로 겹치므로, 그때까지 영상을 거의 안 보이게 두었다가 한순간에 바꾼다
   // 비토와 모루의 영상에도 투명한 자리가 있지만 제 할 일(기본 몸짓)은 그림과 자세가 거의 같아 바로 보인다. 방이 몸짓 도중에 열리면 머리 가장자리가 잠깐 한 겹 비치는데, 숨겨 두면 대신 자세가 튄다. 크게 움직이는 다른 몸짓은 그려질 때까지 숨기고, 영상이 서면 여섯 모두 그림을 걷는다
   function bare(c, v) {
@@ -204,9 +207,9 @@
 
   /* 카드 한 장이 날아가 쟁반에 쌓인다 */
   let laid = 0;
-  const stack = (n, c) => { const i = new Image(); i.alt = ''; i.src = `${SRC}tray_${n}_${c}.webp`; i.decode().catch(() => {}).then(() => tray.replaceChildren(i)); };
+  const stack = (n, c) => { const i = new Image(); i.alt = ''; i.src = file(`tray_${n}_${c}.webp`); i.decode().catch(() => {}).then(() => tray.replaceChildren(i)); };
   function fly(c) {
-    const n = laid + 1, i = new Image(), k = base, [x0, y0, x1, y1] = ALL[c].body; i.alt = ''; i.className = 'lv-card'; i.src = `${SRC}card_${c}.webp`; i.style.width = `${CARD.w * k}px`;
+    const n = laid + 1, i = new Image(), k = base, [x0, y0, x1, y1] = ALL[c].body; i.alt = ''; i.className = 'lv-card'; i.src = file(`card_${c}.webp`); i.style.width = `${CARD.w * k}px`;
     const a = [((x0 + x1) / 2 + L) * k, (y0 * .35 + y1 * .65 + T) * k], z = [(CARD.x + L) * k, (CARD.y - laid * CARD.step + T) * k], top = Math.min(a[1], z[1]) - 224 * k, mid = top * 2 - (a[1] + z[1]) / 2, key = [];
     for (let j = 0; j <= 22; j++) { const u = j / 22, e = u * u * (3 - 2 * u), p = 1 - e; key.push({ offset: u, opacity: Math.min(1, u * 7), transform: `translate(${p * p * a[0] + p * e * (a[0] + z[0]) + e * e * z[0]}px,${p * p * a[1] + p * e * mid + p * e * (a[1] + z[1]) / 2 + e * e * z[1]}px) translate(-50%,-50%) rotate(${(a[0] < z[0] ? -9 : 9) * Math.sin(Math.PI * u)}deg) scale(${.45 + .55 * Math.min(1, u * 2.4)})` }); }
     laid = n;
@@ -234,10 +237,10 @@
   // 방 그림은 PC와 휴대폰이 다르다. 태블릿을 돌리면 그 자리에 맞는 그림으로 갈아 끼운다
   function plate() {
     const small = phone.matches; if (plated === small) return Promise.resolve();
-    return load(small ? `${SRC}plate.webp` : PLATE).then((u) => { if (small !== phone.matches) return plate(); plated = small; world.style.setProperty('--plate', `url("${u}")`); world.classList.toggle('bare', small); });
+    return load(small ? file('plate.webp') : PLATE).then((u) => { if (small !== phone.matches) return plate(); plated = small; world.style.setProperty('--plate', `url("${u}")`); world.classList.toggle('bare', small); });
   }
   function dress() {
-    dressing ||= Promise.all(KEYS.flatMap((c) => [load(`${SRC}${c}_mask.webp`).then((u) => A[c].el.style.setProperty('--mask', `url("${u}")`)), load(`${SRC}${c}_${ALL[c].base}.webp`, A[c]).then((u) => A[c].el.style.setProperty('--first', `url("${u}")`))]));
+    dressing ||= Promise.all(KEYS.flatMap((c) => [load(file(`${c}_mask.webp`)).then((u) => A[c].el.style.setProperty('--mask', `url("${u}")`)), load(file(`${c}_${ALL[c].base}.webp`), A[c]).then((u) => A[c].el.style.setProperty('--first', `url("${u}")`))])).catch((e) => { dressing = null; throw e; });      // 못 받은 것이 있으면 다음에 다시 받는다
     return Promise.all([dressing, plate()]).then(() => { dressed = sure = true; });
   }
   const film = (c) => new Promise((ok, no) => { const a = A[c]; if (a.cur) { ok(); return; } const v = clip(c, ALL[c].base); v.loop = true; v.addEventListener('canplaythrough', () => { v.pause(); if (!a.cur && sheer(c, v)) { a.cur = v; if (on) { a.el.append(v); bare(c, v); run(); } } else drop(v); ok(); }, { once: true }); v.addEventListener('error', no, { once: true }); });
@@ -262,9 +265,12 @@
   }
   function wake() { if (!light() && up && !on && morning() && !held() && dressed && KEYS.every((c) => A[c].cur)) { tone('yuzu', A.yuzu.cur); open(true); next(1500); } }
   const greet = () => { dawn.querySelector('.hint').hidden = false; dawn.classList.add('alive'); };
-  const fail = () => { lost = true; hits.inert = true; tell(null); };
-  function fetchAll() { if (asked || lost || light() || held()) return; asked = true; Promise.all([dress(), films()]).then(wake, fail); }
-  function start() { if (up) return; up = true; lay(false); if (light() || held()) load(`${SRC}solio_mask.webp`).then(() => { sure = true; if (morning()) greet(); }, fail); fetchAll(); next(2400); }
+  // 잠깐 끊긴 것이면 조금 뒤에 다시 받는다. 세 번 못 받으면 되풀이 영상만 남긴다
+  let tries = 0;
+  const fail = (again) => { if (++tries < 3) { asked = false; setTimeout(again, tries * 4000); return; } lost = true; hits.inert = true; tell(null); };
+  function fetchAll() { if (asked || lost || light() || held()) return; asked = true; Promise.all([dress(), films()]).then(wake, () => fail(fetchAll)); }
+  const peek = () => load(file('solio_mask.webp')).then(() => { sure = true; if (morning()) greet(); }, () => { if (!sure) fail(peek); });
+  function start() { if (up) return; up = true; lay(false); if (light() || held()) peek(); fetchAll(); next(2400); }
 
   /* 다가가기와 물러나기 */
   let shutT = 0;
@@ -278,12 +284,12 @@
       if (!on) { open(false); if (phone.matches) { const go1 = V; near = null; lay(false); near = c; void world.offsetWidth; V = go1; } }
       lay(true);
       for (const k of KEYS) { NAME[k].setAttribute('aria-pressed', k === c); }
-      world.dataset.lift = c; dof.style.setProperty('--far', `url("${SRC}near_${c}.webp")`); dof.classList.add('on');
+      world.dataset.lift = c; dof.style.setProperty('--far', `url("${file(`near_${c}.webp`)}")`); dof.classList.add('on');
       show(c, 'joy', 1, () => { if (near === c) show(c, 'work'); });
       tell(c, ALL[c].say(count[c] || 1));
       if (keyed) NAME[c].focus({ preventScroll: true });
       run();
-    }, fail);
+    }, () => { if (!near) tell(c, ALL[c].say(count[c] || 1), 3400); });      // 못 받으면 대답만 하고, 다시 누를 때 또 받는다
   }
   function back(quick) {
     if (!near) return;
@@ -298,8 +304,14 @@
   // 두 번 연달아 누르는 손님이 있다. 누르면 화면이 곧바로 움직여 두 번째는 빈 바닥이나 다른 친구를 누른 것이 되므로, 받은 누름에서 0.5초 안에 같은 자리를 다시 누른 것은 세지 않는다. 자판으로 누른 것은 detail이 0이다
   let spot = null;
   const twice = (e) => { const o = spot, p = e.detail ? [e.clientX, e.clientY, e.timeStamp] : null; if (o && p && p[2] - o[2] < 500 && Math.hypot(p[0] - o[0], p[1] - o[1]) < 24) return true; spot = p; return false; };
+  // 다가간 친구의 단추는 숨어 있다. 그 친구가 앞에 서 있는 자리를 눌렀으면 뒤에 깔린 친구를 부른 것이 아니라, 몸의 다른 곳을 누른 것처럼 물러난다
+  const over = (c, e) => {
+    if (!near || !e.detail || FRONT.indexOf(near) < FRONT.indexOf(c)) return false;
+    const r = hits.getBoundingClientRect(), [x0, y0, x1, y1] = ALL[near].hit, [l, t] = at(x0, y0), [d, b] = at(x1, y1), x = e.clientX - r.left, y = e.clientY - r.top;
+    return x > l && x < d && y > t && y < b;
+  };
   for (const c of KEYS) {
-    HIT[c].addEventListener('click', (e) => { if (!twice(e)) look(c); }); NAME[c].addEventListener('click', () => look(c));
+    HIT[c].addEventListener('click', (e) => { if (twice(e)) return; if (over(c, e)) back(); else look(c); }); NAME[c].addEventListener('click', () => look(c));
     HIT[c].addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !near && morning()) tell(c); });
     HIT[c].addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !near) tell(null); });
   }
