@@ -239,6 +239,11 @@ test('그록 보고서 두 회차를 공고와 대조하고 확인된 원문의 
   assert.equal(그록.동일공고(한건, { ...한건, edition: '2027', organizer: '다른 주최자' }), false);
   assert.equal(그록.동일공고(한건, { ...한건, edition: '2027' }), false);
   assert.equal(그록.동일공고(한건, { ...한건, noticeId: '2026-43' }), false);
+  // 합치기는 한 공고를 수천 번 견준다. 다듬기는 공고마다 한 번만 한다(12-25, 한 회차의 CPU 95초가 1초 안쪽이 됐다)
+  let 읽은수 = 0;
+  const 센것 = { ...한건, get urls() { 읽은수 += 1; return []; } };
+  for (let i = 0; i < 20; i++) assert.equal(그록.동일공고(센것, { ...한건 }), true);
+  assert.equal(읽은수, 1);
 });
 
 test('이전 회차가 늦게 들어와도 더 최근에 확인한 공모 조건이 남는다', async (t) => {
@@ -630,6 +635,61 @@ test('같은 공고가 다른 id로 와도 한 장으로 합치고, 공식 주�
   const r = 지도.중복합치기(나옴);
   assert.deepStrictEqual(r.map(x => x.id).sort(), ['b', 'c', 'd', 'e', 'f']);
   assert.deepStrictEqual(r.find(x => x.id === 'b').같은공고, ['a']);
+});
+
+test('같은 공고로 묶을 때 마감이나 AI 허용을 모르는 글이 둘 다 아는 글을 가리지 않는다', () => {
+  const 주소 = 'https://vidu.example.com/', 확인됨 = { 주소, 그록: true, 자격: '됨' };
+  const 앎 = { id: '앎', 전체이름: 'Holiday Remix Challenge', 값: 'AI 영상', 마감: '2026-12-29', 주소 };
+  for (const 모름 of [{ 값: 'AI 영상', 마감: '' }, { 값: '영상', 마감: '2026-12-29' }, { 값: '기타 공모', 마감: '2027-01-10' }]) {
+    const r = 지도.중복합치기([{ id: '모름', 전체이름: 'Ad Challenge', ...확인됨, ...모름 }, { ...앎 }]);
+    assert.deepStrictEqual(r.map(x => [x.id, x.같은공고]), [['앎', ['모름']]]);
+  }
+});
+
+test('이름이 같고 마감이 하루 이틀 다르게 적힌 글은 한 장으로 묶어 이른 마감을 남긴다', () => {
+  const 글 = (id, 마감) => ({ id, 전체이름: 'Chicago AI Film Festival 2027', 값: 'AI 영상', 마감 });
+  const r = 지도.중복합치기([글('이틀', '2027-02-02'), 글('이른', '2027-01-31'), 글('사흘', '2027-02-03')]);
+  assert.deepStrictEqual(r.map(x => [x.id, x.같은공고]), [['이른', ['이틀']], ['사흘', undefined]]);
+  // 같은 날이면 먼저 닫히는 시각을 남긴다. 시각을 모르면 그날 끝으로 본다
+  const 시각 = (id, 때) => ({ ...글(id, '2026-12-27'), 마감글: `2026-12-27${때}` });
+  assert.deepStrictEqual(지도.중복합치기([시각('밤', ''), 시각('저녁', ' 18:00 KST'), 시각('오전', ' 10:00 KST')]).map(x => x.id), ['오전']);
+  assert.deepStrictEqual(지도.중복합치기([{ ...시각('아직', ''), 자격: '확인 필요' }, { ...시각('확인함', ''), 자격: '됨' }]).map(x => x.id), ['확인함'], '시각까지 같으면 자격이 확인된 글이 추천을 잃지 않는다');
+});
+
+test('이름이나 주소를 적는 법만 다른 같은 대회는 한 장으로 묶고, 같은 대회라도 마감이 따로인 부문은 따로 둔다', () => {
+  const 글 = (id, 전체이름, 마감, 주소, 마감주소) => ({ id, 전체이름, 값: 'AI 영상', AI허용: '허용', 마감, 주소, 마감주소 });
+  const 묶음 = (...글들) => 지도.중복합치기(글들).map((x) => [x.id, ...(x.같은공고 || [])].sort().join('+')).sort();
+  assert.deepStrictEqual(묶음(글('가', 'BiFu AI Creative Video Contest — 럭셔리 라이프', '2026-12-26', 'https://bifu.example.co/blog/round-2'),
+    글('나', 'BiFu AI Video Contest: The Luxe Life', '2026-12-27', 'https://www.bifu.example.co/blog/round-2/')), ['가+나'], '주소가 www와 끝 빗금만 다르다');
+  assert.deepStrictEqual(묶음(글('가', 'NEXMUSE 2027 글로벌 AI 뮤직비디오 공모전', '2026-12-28', 'https://nexmuse.example.kr/'),
+    글('나', 'NEXMUSE AI 뮤직비디오 공모전 2027', '2026-12-28', 'https://news.example.com/nexmuse'),
+    글('다', 'NEXMUSE AI Music Video Contest 2027 (일반부)', '2026-12-28', 'https://thinkyou.example.kr/66953'),
+    글('학생', 'NEXMUSE AI Music Video Contest 2027 (학생부)', '2027-01-31', 'https://nexmuse.example.kr/about')), ['가+나+다', '학생'], '글로벌이 끼거나 영어로 적혔다');
+  assert.deepStrictEqual(묶음(글('가', '2027년 AI 직무 실무 과제 경진대회 (우석대학교)', '2027-01-01', 'https://linkareer.com/'),
+    글('나', '우석대학교 2027년 AI 직무 실무 과제 경진대회', '2027-01-01', 'https://youth.example.go.kr/1')), ['가+나'], '낱말 차례만 다르다');
+  const 출품 = 'https://filmfreeway.com/MetaMorphxTapNow';
+  assert.deepStrictEqual(묶음(글('가', 'MetaMorph × TapNow AI Film Competition | Winter Edition', '2026-12-30', 'https://metamorph.example.com/tapnow', 출품),
+    글('나', 'MetaMorph x TapNow: 2026–2027 Seasonal Film Activations', '2026-12-30', 'https://app.tapnow.example.ai/event/72', 출품.toLowerCase()),
+    글('다', 'MetaMorph × TapNow AI 영화 공모전 — Winter', '2026-12-30', 'https://app.tapnow.example.ai/event/72')), ['가+나+다'], '출품 쪽이 같고, 묶인 글과 주소가 같다');
+});
+
+test('여러 대회를 늘어놓은 쪽으로 적힌 다른 대회나 이름이 두루뭉술한 글을 징검다리로 한 다른 대회는 한 장으로 묶지 않는다', () => {
+  const 글 = (id, 전체이름, 마감, 주소) => ({ id, 전체이름, 값: 'AI 영상', AI허용: '허용', 마감, 주소 });
+  for (const 쪽 of ['https://www.contestkorea.com/', 'https://filmfreeway.com/festivals', 'https://aifilmcontests.com', 'https://notes.example.com/competitions/2026/12/']) {
+    const r = 지도.중복합치기([글('봄', '봄날엔 AI런 맛 어때', '2026-12-31', 쪽), 글('춘문', '상상인 신춘문예 시와 수필', '2027-01-05', 쪽), 글('춘문둘', '2027년 상상인 신춘문예 (시와 수필)', '2027-01-05', 쪽)]);
+    assert.deepStrictEqual(r.map((x) => [x.id, x.같은공고]), [['봄', undefined], ['춘문', ['춘문둘']]], 쪽);
+  }
+  const r = 지도.중복합치기([글('베를린', 'Berlin AI Film Festival', '2026-12-31', 'https://filmfreeway.com/AIBerlin'), 글('두루', 'AI Film Festival', '', 'https://news.example.com/roundup'),
+    글('다자인', 'Dasein AI Film Festival 2027', '', 'https://news.example.com/roundup')]);
+  assert.deepStrictEqual(r.map((x) => [x.id, x.같은공고]), [['베를린', ['두루']], ['다자인', undefined]]);
+});
+
+test('SHIFT 공모도 AI 허용을 아는 글을 앞세워 조건부 허용이라는 표시를 잃지 않고, 모르는 글뿐이어도 기타 공모로 적힌 글보다 앞선다', () => {
+  const 글 = (id, 값, AI허용, 주소) => ({ id, 전체이름: '공공데이터 활용 아이디어 공모전', 값, AI허용, 주소, 마감: '2026-12-28', 그록: true, 자격: '됨' });
+  const 공식모름 = 글('공식', 'SHIFT · AI', '확인 필요', 'https://city.example.org/15'), 아는글 = 글('모음', 'SHIFT · AI', '조건부 허용', 'https://wevity.com/?id=18');
+  assert.deepStrictEqual(지도.중복합치기([공식모름, 아는글]).map(x => x.id), ['모음']);
+  const 모름 = 글('모름', 'SHIFT · AI', '확인 필요', ''), 기타 = 글('기타', '기타 공모', '확인 필요', 'https://city.example.org/15');
+  assert.deepStrictEqual(지도.중복합치기([기타, { ...모름, 그록: undefined, 자격: '확인 전' }]).map(x => x.id), ['모름']);
 });
 
 test('자격 판정이 공고 원문에서 읽은 마감을 지도 마감으로 쓰고, 늘어난 마감을 알린다', () => {

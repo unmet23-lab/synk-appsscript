@@ -1,8 +1,9 @@
-// SYNK Calm 모두 확인하기. 부르는 파일과 쓰지 않기로 한 것을 먼저 보고, 시험 토막들을 크롬 여럿에서 함께 돌린다(2분 안팎).
+// SYNK Calm 모두 확인하기. 부르는 파일과 쓰지 않기로 한 것을 먼저 보고, 시험 토막들을 크롬 여럿에서 함께 돌린다(10분 안팎).
 //   node experiences/synk-calm/qa/verify-calm.mjs             모두
-//   node experiences/synk-calm/qa/verify-calm.mjs --빠르게     서른여섯 크기 훑기와 글의 밝기 재기를 뺀다
+//   node experiences/synk-calm/qa/verify-calm.mjs --빠르게     마흔 가지 크기 훑기와 글의 밝기 재기를 뺀다(4분 안팎)
+//   node experiences/synk-calm/qa/verify-calm.mjs --원천       크롬을 띄우지 않고 파일만 본다
 // 그림과 토막마다의 기록은 .tmp/synk-calm-app-shots 에 남는다. 흠이 있으면 끝 코드 1
-// 숨 계산과 소리 엔진, 무대의 셈은 브라우저 없이 tests/synk-calm-core.test.mjs와 tests/synk-calm-stage.test.mjs가 본다
+// 숨의 셈과 소리 엔진, 기록은 브라우저 없이 tests/synk-calm-core.test.mjs가 본다
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -21,35 +22,48 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
 
 // ---------------------------------------------------------------- 원천
 {
-  /** main.mjs에서 이어지는 모든 모듈 */
+  /** main.mjs에서 이어지는 모든 모듈. 일꾼(Worker)과 일꾼만 부르는 것은 미리 받지 않는다 */
   const graph = [];
+  const workers = new Set();
   (function walk(file) {
     if (graph.includes(file)) return;
     graph.push(file);
     for (const m of read(file).matchAll(/^\s*(?:import|export)[^'"]*?from\s+'(\.[^']+)'/gm)) walk(path.posix.join(path.posix.dirname(file), m[1]));
+    for (const m of read(file).matchAll(/new Worker\(new URL\('(\.[^']+)', import\.meta\.url\)/g)) workers.add(path.posix.join(path.posix.dirname(file), m[1]));
   })('main.mjs');
   const html = read('index.html');
   const sheets = [...html.matchAll(/rel="stylesheet" href="\.\/([^"]+)"/g)].map((m) => m[1]);
   const css = sheets.map(read).join('\n');
+  const pages = graph.length;
+  for (const w of workers) { const at = graph.length; if (!graph.includes(w)) { graph.push(w); for (const m of read(w).matchAll(/^\s*import[^'"]*?from\s+'(\.[^']+)'/gm)) { const f = path.posix.join(path.posix.dirname(w), m[1]); if (!graph.includes(f)) graph.push(f); } } if (graph.length === at) continue; }
   const js = graph.map(read).join('\n');
 
   const early = [...html.matchAll(/rel="modulepreload" href="\.\/([^"]+)"/g)].map((m) => m[1]);
-  const want = graph.filter((f) => f !== 'main.mjs');
+  const want = graph.slice(0, pages).filter((f) => f !== 'main.mjs');
   ok('미리 받는 모듈이 실제로 부르는 모듈과 같다', early.length === want.length && want.every((f) => early.includes(f)), `${early.length} / ${want.length}`);
-  const own = ['core', 'stage', 'ui', 'views', 'sheets'].flatMap((d) => readdirSync(path.join(APP, d)).map((f) => `${d}/${f}`));
+  const own = ['core', 'home', 'room', 'rooms', 'sound', 'ui', 'sheets'].flatMap((d) => readdirSync(path.join(APP, d)).map((f) => `${d}/${f}`));
   ok('부르지 않는 모듈이 남아 있지 않다', own.every((f) => graph.includes(f)), own.filter((f) => !graph.includes(f)).join());
 
   const refs = new Set();
   for (const m of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g)) refs.add(m[1]);
   for (const m of css.matchAll(/url\(['"]?\.\.\/([^'")]+)/g)) refs.add(m[1]);
   for (const m of read('manifest.webmanifest').matchAll(/"src"\s*:\s*"\.\/([^"]+)"/g)) refs.add(m[1]);
-  refs.add('assets/brand/synk-master-white.svg');
-  const scenes = ['reset', 'focus', 'recover', 'sleep'];
-  const art = ['ball', 'run-reset-a', 'run-reset-b', 'run-focus', 'run-recover', 'run-sleep', ...scenes.flatMap((s) => [`one-${s}`, `hill-${s}`, `bar-${s}`])].map((n) => `assets/jelly/${n}.webp`);
-  for (const f of art) refs.add(f);
+  for (const n of ['dark', 'white']) refs.add(`assets/brand/synk-master-${n}.svg`);
+  // 첫 화면: 방에 놓인 셋의 영상과 그 첫 장, 고른 자리에서 자라는 그림(화면 비율마다 하나)
+  for (const id of ['curtain', 'strings', 'noya']) {
+    for (const wide of ['', '-w']) for (const ext of ['mp4', 'webp']) refs.add(`assets/home/room-${id}${wide}.${ext}`);
+    for (const shape of ['', '-pc', '-pc20', '-pc43']) refs.add(`assets/home/${id}${shape}.webp`);
+  }
+  // 세 방: 세로 그림(ph)과 가로 그림(pc)
+  for (const p of ['ph', 'pc']) {
+    for (const k of ['', '-leaf0', '-leaf1', '-leaf2']) refs.add(`assets/curtain/${p}${k}.webp`);
+    for (const k of ['', '-s', '-l']) refs.add(`assets/strings/${p}${k}.webp`);
+    for (const k of ['', '-move', '-part', '-face', '-who']) refs.add(`assets/noya/${p}${k}.webp`);
+  }
+  for (const f of ['curtain/wind.mp3', 'strings/lines.json', 'noya/pile.webp', 'noya/comb.webp', 'noya/purr.mp3']) refs.add(`assets/${f}`);
   const missing = [...refs].filter((f) => !existsSync(path.join(APP, f)));
   ok('부르는 파일이 모두 있다', !missing.length, missing.join() || `${refs.size}개`);
-  const spare = ['assets', 'assets/brand', 'assets/fonts', 'assets/jelly'].flatMap((d) => readdirSync(path.join(APP, d), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${d}/${f.name}`)).filter((f) => !refs.has(f));
+  const spare = ['assets', 'assets/brand', 'assets/fonts', 'assets/home', 'assets/curtain', 'assets/strings', 'assets/noya'].flatMap((d) => readdirSync(path.join(APP, d), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${d}/${f.name}`)).filter((f) => !refs.has(f));
   ok('쓰지 않는 그림과 글꼴이 남아 있지 않다', !spare.length, spare.join());
 
   ok('다른 곳의 글꼴이나 스크립트를 부르지 않는다', !/(?:src|href)="https?:/i.test(html) && !/url\(\s*['"]?https?:|@import/i.test(css) && !/import\s*\(?\s*['"]https?:/.test(js));
@@ -61,10 +75,10 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
 
 // ---------------------------------------------------------------- 크롬에서
 const JOBS = [
-  ['hands', 'keys', 'sound'], ['hands', 'done', 'touch', 'reduce'], ['hands', 'notch', 'idle', 'slip'], ['hands', 'end', 'flat'], ['hands', 'broken', 'lost', 'late'],
-  ['hands', 'listen', 'guide'], ['hands', 'more', 'records', 'words'], ['hands', 'phone'], ['ridge-words'],
-  ...(quick ? [] : [['layout', 'a'], ['layout', 'b'], ['layout', 'c'], ['layout', 'd'], ['contrast', 'pc'], ['contrast', 'm']]),
+  ...['curtain', 'strings', 'noya', 'curtainPhone', 'stringsPhone', 'noyaPhone', 'keys', 'sheets', 'saved', 'end', 'back', 'outside', 'apple', 'flat', 'late', 'reduce', 'words'].map((p) => ['hands', p]),
+  ...(quick ? [] : [...['home', 'curtain', 'strings', 'noya', 'sheets'].map((p) => ['layout', p]), ...['pc', 'ph', 'flat', 'tab'].flatMap((s) => ['home', 'curtain', 'strings', 'noya'].map((r) => ['contrast', `${s}-${r}`]))]),
 ];
+if (process.argv.includes('--원천')) process.exit(bad ? 1 : 0);
 const run = (args) => new Promise((done) => {
   const child = spawn(process.execPath, [path.join(HERE, 'harness.cjs'), ...args], { env: { ...process.env, OUT }, windowsHide: true });
   let text = '';

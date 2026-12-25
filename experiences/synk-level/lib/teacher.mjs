@@ -1,13 +1,15 @@
 // 선생님(서버)을 부르는 곳은 여기 하나다. 무엇이 실패해도 화면이 갈 길을 하나로 정해 준다. 이 모듈은 던지지 않는다.
 //   짧은 글과 이야기는 world-teacher, 53번 글은 world-writing으로 보낸다.
-// 보내는 통로 post(where, body, { signal, story })는 밖에서 받는다(lib/link.mjs). 답은 { status, data, now }이고, 연결이 없으면 던진다. post.seat()은 지금 로그인의 번호라, 다른 함수로 감싸면 이 칸도 옮긴다. 로그인하지 않았으면 post가 없다.
+// 보내는 통로 post(where, body, { signal, story })는 밖에서 받는다(lib/link.mjs). 답은 { status, data }이고, 연결이 없으면 던진다. 통로가 없으면 로그인하지 않은 것과 같다.
+//   지금 누가 로그인했는지는 post.seat()의 번호 하나로 안다. 0이면 로그인이 없고, 달라지면 다른 로그인이다. post를 다른 함수로 감싸면 이 칸도 옮긴다.
+//   옮기지 않으면 한 로그인으로 보므로, 로그인이 바뀐 것을 답에 적힌 계정이 달라진 뒤에야 안다
 // 답의 way
 //   'ok'     받은 것을 보여 준다
 //   'again'  보내기 전에 막혔다. 다시 보내기와 이어 가기를 함께 보여 준다
 //   'own'    미리 쓴 길로 이 덩이를 끝낸다. why는 까닭이고 login이 참이면 다시 로그인하는 단추도 보여 준다
 // fixes와 함께 오는 more는 선생님이 고치려 했지만 보여 주지 못하는 곳의 수다. 0보다 크면 고침이 비었어도 다 맞았다고 말하지 않는다.
 //   선생님은 세 곳까지만 고치므로 fixes가 셋이면 more가 0이어도 고칠 곳이 더 있을 수 있다
-// 서버의 답에는 늘 accountId가 있다. 지금 로그인한 계정의 답만 넘긴다. 없거나 다르면 why가 'account'다.
+// 서버의 답에는 늘 accountId가 있다. 보낸 로그인이 지금도 이 탭에 있을 때만 답을 넘긴다. 한 로그인의 답인데 accountId가 없거나 앞의 답과 다르면 why가 'account'다.
 //   받은 답을 기기에 남겨 두는 화면은 account()도 함께 적고, 다시 보일 때 견준다
 export const TEXT_MAX = 300;
 export const TURNS = 5;
@@ -16,6 +18,8 @@ const CLOSED = ['off', 'limit', 'budget', 'stale', 'account'];
 const own = (why) => ({ way: 'own', why, ...(why === 'login' ? { login: true } : {}) });
 const list = (v) => (Array.isArray(v) ? v : null);
 const str = (v) => typeof v === 'string' && v.length > 0;
+// randomUUID가 없는 브라우저(iOS 15.3까지의 사파리)에서도 같은 꼴의 번호를 만든다
+const randomId = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
 const letters = (text) => [...String(text ?? '').normalize('NFC').trim()].length;
 /** 보낼 수 있는 글인지. 칸이 여럿이면 하나만 써도 된다 */
 export const sendable = (texts) => texts.some((t) => letters(t) > 0) && texts.every((t) => letters(t) <= TEXT_MAX);
@@ -23,56 +27,54 @@ const fixesOf = (v) => list(v)?.filter((f) => Number.isInteger(f?.at) && str(f.f
 const moreOf = (r) => (Number.isInteger(r.more) && r.more > 0 ? r.more : 0);
 
 /** hash: { teacher, essay } 이 화면이 실은 원고의 지문. scenes: 원고(asks.json)의 장면들 */
-export function createTeacher({ post = null, hash, scenes = [], lang = () => 'ko', uuid = () => crypto.randomUUID(), wait = WAIT }) {
-  // who는 지금 로그인한 계정이다. 서버의 답에서 알고, seat는 그 답을 받은 로그인의 번호(now)다. round는 그 로그인이 끝나거나 바뀐 것을 알 때마다 는다
-  let state = null, who = null, seat = 0, round = 0, asks = 0;
-  const settle = (next, now = 0) => { if (who !== null && next !== who) round += 1; who = next; seat = now; };
-  /** story는 이야기 하나의 표다. 이야기는 앞서 쓴 말을 함께 보내므로, 시작한 로그인이 끝나거나 바뀌면 그 뒤로는 아무것도 보내지 않는다 */
+export function createTeacher({ post = null, hash, scenes = [], lang = () => 'ko', uuid = randomId, wait = WAIT }) {
+  // names는 로그인 번호마다 알게 된 계정, last는 마지막으로 계정을 안 번호, opened는 한 로그인으로 물은 「열려 있는지」다.
+  // turn은 번호를 모르는 통로에서 대신 세는 번호다. 거절되거나 계정이 달라진 답이 오면 다음 로그인으로 본다
+  const names = new Map();
+  let last = 0, opened = null, turn = 1;
+  const at = () => (post ? post.seat?.() ?? turn : 0);
+  /** 지금 로그인한 계정. 로그인이 없거나 이 로그인으로 서버의 답을 한 번도 못 받았으면 null이다 */
+  const account = () => names.get(at()) ?? null;
+  /** story는 이야기 하나의 표다. 이야기는 앞서 쓴 말을 함께 보내므로 처음 보낸 로그인으로만 보낸다. 그 로그인이 끝나거나 바뀌면 아무것도 보내지 않는다 */
   async function call(where, body, story = null) {
-    const mine = round;
-    if (!post) return { status: 'login' };
-    const ended = () => { story.over = true; return { status: who && story.who && who !== story.who ? 'account' : 'login' }; };
-    if (story && (story.over || (story.round ??= mine) !== mine)) return ended();
-    if (story) story.who ??= who;
+    const mine = at();
+    if (story) story.seat ??= mine || last;   // 로그인이 끝난 뒤에 시작한 이야기는 마지막으로 알던 사람의 것이다
+    // 보낸 로그인이 이 탭에 없다. 이야기는 다른 계정인 것까지 알면 account다
+    const gone = () => { const was = names.get(story?.seat), now = account(); return { status: was && now && was !== now ? 'account' : 'login' }; };
+    if (!mine || (story && story.seat !== mine)) return gone();
     const stop = new AbortController();
-    let timer;
+    let timer, got = null;
     try {
       const late = new Promise((_, no) => { timer = setTimeout(() => { stop.abort(); no(new Error('LATE')); }, wait); });
-      const { status, data, now } = await Promise.race([post(where, body, { signal: stop.signal, story }), late]);
-      if (status === 401) {
-        // 앞 로그인의 늦은 답이 새 로그인을 지우지는 않는다. 계정을 알려 준 로그인이 지금도 이 탭에 있으면 그 계정도 그대로다
-        if (round === mine && !(now && now === seat)) { settle(null); state = null; }
-        return story ? ended() : { status: 'login' };
-      }
-      if (status !== 200 || !data || typeof data !== 'object') return { status: 'lost' };
-      if (str(data.accountId)) {
-        if (body.action === 'status') return { ...data, now };
-        const known = who;
-        if (round === mine) settle(data.accountId, now);   // 기다리는 사이 로그인이 끝났으면 되살리지 않는다
-        if (data.accountId === (known ?? who)) { if (story) story.who ??= who; return data; }
-      }
-      state = null;   // 계정이 바뀐 것을 이 답으로 알았다. 답은 버리고, 열려 있는지도 다시 묻는다
-      return { status: 'account' };
-    } catch { return { status: 'lost' }; } finally { clearTimeout(timer); }
+      got = await Promise.race([post(where, body, { signal: stop.signal, story }), late]);
+    } catch { /* 끊겼거나 늦었다 */ } finally { clearTimeout(timer); }
+    if (at() !== mine) return gone();   // 기다리는 사이 로그인이 끝났거나 바뀌었으면 답이 왔든 끊겼든 버린다
+    if (got?.status === 401) { turn += 1; return gone(); }
+    const data = got?.status === 200 ? got.data : null;
+    if (!data || typeof data !== 'object') return { status: 'lost' };
+    const id = data.accountId;
+    if (!str(id) || (account() ?? id) !== id) { turn += 1; opened = null; return { status: 'account' }; }   // 이 로그인의 답이 아니다. 열려 있는지부터 다시 묻는다
+    names.set(mine, id); last = mine;
+    return data;
   }
   const common = () => ({ request_id: uuid(), consent: 'send-once', lang: lang() });
 
-  /** 지금 무엇이 열려 있는지. 모르면 닫힌 것이다. 답은 { fix, talk, essay }이고 새로 물으려면 fresh를 준다 */
+  /** 지금 무엇이 열려 있는지. 모르면 닫힌 것이다. 답은 { fix, talk, essay }이고, 로그인이 바뀌었거나 fresh를 주면 새로 묻는다 */
   function open({ fresh = false } = {}) {
-    if (fresh || !state) {
-      const turn = ++asks;
-      state = Promise.all([call('world-teacher', { action: 'status' }), call('world-writing', { action: 'status', bank_hash: hash.essay })]).then(([t, w]) => {
-        // 로그인이 끝났거나 두 답의 계정이 다르면 묻는 사이에 바뀐 것이라 열지 않는다
-        const ids = [t.accountId, w.accountId].filter(Boolean), one = ids.every((id) => id === ids[0]) && t.status !== 'login' && w.status !== 'login';
-        // 늦게 온 앞 물음은 새 계정을 되돌리지 않는다. 둘 다 못 물었으면 알던 계정 그대로다
-        if (turn === asks && (!one || ids.length)) settle(one ? ids[0] : null, Math.max(t.now ?? 0, w.now ?? 0));
+    const mine = at();
+    if (fresh || opened?.seat !== mine) {
+      const my = opened = { seat: mine };
+      my.reply = Promise.all([call('world-teacher', { action: 'status' }), call('world-writing', { action: 'status', bank_hash: hash.essay })]).then(([t, w]) => {
+        // 묻는 사이에 로그인이 끝났거나 바뀌었거나, 두 답의 계정이 다르면 열지 않는다
+        const one = at() === mine && ![t, w].some((r) => r.status === 'login' || r.status === 'account');
         const same = one && t.content_hash === hash.teacher, has = (kind, need) => same && t.open?.[kind] === true && t.left?.[kind] >= need;
         const now = { fix: has('fix', 1), talk: has('talk', TURNS), essay: one && w.enabled === true && w.bankHash === hash.essay };
-        if (turn === asks && !Object.values(now).some(Boolean)) state = null;   // 닫혔거나 못 물었으면 다음에 다시 묻는다
+        // 닫혔거나 한 곳이라도 못 물었으면 다음에 다시 묻는다
+        if (opened === my && (t.status === 'lost' || w.status === 'lost' || !Object.values(now).some(Boolean))) opened = null;
         return now;
       });
     }
-    return state;
+    return opened.reply;
   }
 
   /** 짧은 글 하나를 맡는다. 두 번 이어서 막히면 다시 보내기를 거둔다 */
@@ -103,7 +105,7 @@ export function createTeacher({ post = null, hash, scenes = [], lang = () => 'ko
   function talk(sceneId, { recall = [] } = {}) {
     const scene = scenes.find((s) => s.id === sceneId);
     if (!scene) throw new Error(`없는 장면: ${sceneId}`);
-    const [first] = scene.asks, asked = [first.id], said = [], known = recall.slice(0, 2), story = { who: null, round: null, over: false };
+    const [first] = scene.asks, asked = [first.id], said = [], known = recall.slice(0, 2), story = { seat: null };
     let busy = false, over = false;
     const nextOwn = () => { const q = scene.asks.find((x) => !asked.includes(x.id)); asked.push(q.id); return { way: 'ok', by: 'own', ask: { id: q.id, say: q.say, easy: q.easy } }; };
     return {
@@ -131,7 +133,5 @@ export function createTeacher({ post = null, hash, scenes = [], lang = () => 'ko
       },
     };
   }
-  /** 지금 로그인한 계정. 이 로그인으로 서버의 답을 한 번도 못 받았거나 로그인이 끝났으면 null이다 */
-  const account = () => (post?.seat && post.seat() !== seat ? null : who);
   return { open, fixer, essay, talk, account };
 }

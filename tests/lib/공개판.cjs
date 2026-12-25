@@ -9,10 +9,9 @@
  *   모았다. 새 시험은 같은 것을 보는 조각에 넣되, 그 조각이 400개를 넘으면 새 조각으로 나눈다(세는 법은 tools/시험자식세기.cjs 머리).
  * 자리:
  *   · 공개 — 검사 규칙과 작은 함수, 사용법과 명령줄, 채우기, 관문 모듈 목록, 공용 작업본 자리
- *   · 공개_미리보기, _세방향, _앱묶음, _토큰 — 실제 올리기를 부르지 않는 시험. 검수 도구를 불러오지 않으므로, 검수 쪽 모듈만 고친 올리기에서는 이 PC가
- *     다시 돌지 않는다. 실제 올리기(실행: true)를 부르는 시험은 이 넷에 넣지 않는다.
+ *   · 공개_미리보기, _세방향, _앱묶음, _토큰 — 실제 올리기(실행: true)를 부르지 않는 시험. 부르는 시험은 이 넷에 넣지 않는다.
  *   · 공개_이름엇갈림, _PC앱판, _피드 — import 이름 엇갈림, PC 앱 판 번호 줄, 피드의 판
- *   · 공개_검수관문, _검수관문_사슬, _검수관문_생성물 — 검수 증거와 올릴 후보 대조
+ *   · 공개_검수관문 — --검수와 --검수없이, 커밋 글에 남는 검수 한 줄, 후보 폴더에 적히는 것
  *   · 공개_실행, _경합, _바이트대조, _색인알림 — 올리기와 그사이 바뀐 것, 올린 뒤 공개 주소 대조와 검색엔진 알림
  *   · 공개_배포점검, _기준이미지, _공개전점검 — 배포 점검 기다리기와 기준 이미지, push 전 점검
  *   · 공개_배포유실, _배포유실_간격, _배포유실_바뀜, _배포유실_올리기 — Pages 배포가 사라졌을 때(tests/lib/공개유실판.cjs도 쓴다)
@@ -28,22 +27,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
 const REPO = path.resolve(__dirname, '../..');
-const 원도구 = require('../../tools/공개.js');
-const { 검수증거, 다시증거 } = require('./검수증명.js');
-
-// 기존 배포 시나리오도 실제 증거를 만든다. 생산 코드에는 시험용 검수 우회가 없다.
-async function 증거있는실행(명령, 옵션) {
-  const { _검수시험, ...실제 } = 옵션;
-  if (실제.실행 && 실제.계획 && 실제.메시지 && !실제.위에 && !실제.검수 && _검수시험) {
-    const 폴더 = path.join(_검수시험.뿌리, `검수-${crypto.randomBytes(4).toString('hex')}`);
-    const 후보 = path.join(폴더, 'candidate');
-    const 미리 = await 원도구[명령]({ ...실제, 실행: false, 후보폴더: 후보 });
-    실제.검수 = 미리.결과 === '미리 보기'
-      ? await 검수증거({ ..._검수시험, 배포후보: 후보, 폴더: path.join(폴더, 'review') }) : '미리보기에서-차단';
-  }
-  return 원도구[명령](실제);
-}
-const 도구 = { ...원도구, 올리기: o => 증거있는실행('올리기', o), 기준: o => 증거있는실행('기준', o) };
+const 도구 = require('../../tools/공개.js');
 const 속 = 도구._시험;
 
 const 빠른 = require('./git빠른픽스처.js');
@@ -56,6 +40,7 @@ Object.assign(process.env, {
   GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: '시험', GIT_AUTHOR_EMAIL: 'test@example.invalid',
   GIT_COMMITTER_NAME: '시험', GIT_COMMITTER_EMAIL: 'test@example.invalid',
   NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+  SYNK_REVIEW_HOME: path.join(os.tmpdir(), 'synk-publish-test-no-review'), // 이 PC에 쌓인 진짜 검수 기록을 읽지 않는다(없는 폴더)
 });
 
 const 블롭id = (b) => crypto.createHash('sha1').update(Buffer.concat([Buffer.from(`blob ${b.length}\0`), b])).digest('hex');
@@ -143,8 +128,7 @@ function 새공개본(t, 파일 = {}) {
     후보폴더: () => path.join(뿌리, `후보-${crypto.randomBytes(3).toString('hex')}`),
     // 공개 전 점검(4-1)은 크롬 대신 빈 측정을 쓴다 — 그 점검 자체는 tests/공개전점검.test.js가 본다
     // Pages 유실 살피기(11-10)는 끈다 — 켜는 시험은 다시걸기안함: false와 가짜 gh를 함께 준다(진짜 gh를 부르지 않게)
-    옵션: (덧 = {}) => ({ 사본, 원격주소, 주소: 'http://127.0.0.1:9', 점검안함: true, 다시걸기안함: true, 검수저장소: 작업,
-      _검수시험: { 저장소: 작업, 바탕, 뿌리 }, _쪽재기: 빈쪽재기, ...덧 }),
+    옵션: (덧 = {}) => ({ 사본, 원격주소, 주소: 'http://127.0.0.1:9', 점검안함: true, 다시걸기안함: true, _쪽재기: 빈쪽재기, ...덧 }),
   };
 }
 
@@ -211,5 +195,5 @@ const 후보읽기 = (폴더, p) => fs.readFileSync(path.join(폴더, ...p.split
 const 종류들 = (r) => Object.fromEntries(r.항목.map((x) => [x.경로, x.종류]));
 
 module.exports = {
-  REPO, 원도구, 검수증거, 다시증거, 도구, 속, 블롭id, sha, sha12, 글, 쓰기, 점검원문, 새공개본, 공개서버, 가짜gh, 실행, 후보읽기, 종류들,
+  REPO, 도구, 속, 블롭id, sha, sha12, 글, 쓰기, 점검원문, 새공개본, 공개서버, 가짜gh, 실행, 후보읽기, 종류들,
 };

@@ -108,20 +108,10 @@ function 자문합산(대상, 읽어보기) {
 
 function 고유엔진건강점검({
   manifestPath = 기본매니페스트, packPath = 기본팩, stateFile = 고유엔진상태경로(manifestPath),
-  now = new Date(), persist = false, guardAdvisoryStatsFile, fluencyAdvisoryStatsFile, env = process.env,
+  now = new Date(), persist = false, fluencyAdvisoryStatsFile, env = process.env,
   motifMailAdvisoryStatsFile, tasteFinalCheckAdvisoryStatsFile, guardWeakeningAdvisoryStatsFile,
 } = {}) {
   const result = 정책점검(manifestPath, packPath, now);
-  if (guardAdvisoryStatsFile || !(process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT)) {
-    result.guardAdvisory = null;
-    try {
-      const stats = require('./검수고유진단.js').읽기검수자문통계({ statsFile: guardAdvisoryStatsFile, env });
-      if (stats) {
-        const { total, hits, misses } = stats;
-        result.guardAdvisory = { total, hits, misses, hitRate: total ? hits / total : 0 };
-      }
-    } catch { /* 통계는 엔진 상태를 바꾸지 않는다. */ }
-  }
   // 시험에서는 경로를 명시했을 때만 읽는다(인자로 준 파일, 또는 호출자가 따로 넘긴 env의 두 통계 경로).
   const 명시경로 = env !== process.env && Boolean(env.SYNK_FLUENCY_ADVISORY_STATS || env.SYNK_FLUENCY_ADVISORY_SERVER_STATS);
   if (fluencyAdvisoryStatsFile || 명시경로 || !(process.env.NODE_TEST_CONTEXT || env.NODE_TEST_CONTEXT)) {

@@ -447,14 +447,47 @@ function 채널핸들열쇠(platform, handle) {
   const p = String(platform || '').trim().toLowerCase();
   const 앞 = String(handle || '').normalize('NFKC').trim().toLowerCase()
     // www. · m.은 플랫폼 주소 앞에서만 뗀다. 핸들 「m.synk.mn」의 점은 이름이다(12-18 아스트라 GA6).
-    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m|mobile)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
+    .replace(/^https?:\/\//, '').replace(/^(?:(?:www|m|mobile|web)\.)?(?:instagram|facebook|tiktok|threads)\.(?:com|net)\//, '');
   // 슬러그 없는 페이스북 주소(profile.php?id=…)는 id가 이름이다. 쿼리를 지우면 서로 다른 페이지가 한 열쇠로 합쳐진다(12-18 카본 핵심 A2).
-  // 번호만 있는 경로(facebook.com/615…)와 people/이름/번호도 같은 페이지를 가리킨다.
-  const 아이디 = /^profile\.php\?(?:[^#]*&)?id=(\d+)/.exec(앞) || (p === 'facebook' && /^(?:people\/[^/?#]+\/|@)?(\d{8,})\/*(?:[?#]|$)/.exec(앞));
+  // 번호만 있는 경로(facebook.com/615…)와 people/이름/번호, pages/이름/번호도 같은 페이지를 가리킨다.
+  const 아이디 = /^profile\.php\/?\?(?:[^#]*&)?id=(\d+)/.exec(앞) || (p === 'facebook' && /^(?:(?:people|pages)\/[^/?#]+\/|@)?(\d+)\/*(?:[?#]|$)/.exec(앞));
   if (아이디) return p ? `${p}:id:${아이디[1]}` : null;
   const h = 앞.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/^@/, '');
   return p && h && !h.includes('/') && !['profile.php', ...(p === 'facebook' ? ['people', 'pages'] : [])].includes(h) ? `${p}:${h}` : null;
 }
+
+/** 우리 계정 목록의 한 줄이 닿는 채널 열쇠 모두. 핸들이 없는 페이스북 페이지는 handle: null과 번호가 든 publicUrl로 적혀 있고,
+ *  작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있어 있는 것 모두로 잇는다.
+ *  다만 핸들, 공개 주소, pageId가 다른 계정의 확정 번호를 가리키면 잘못 적힌 것이라 뺀다(목록을 넘길 때). */
+function 계정채널열쇠들(account, 목록줄, 목록 = null) {
+  const 플랫폼 = 계정플랫폼(account, 목록줄);
+  const 확정 = 확정페이지들(account, 목록줄);
+  const 남의것 = new Set(Object.entries(목록 || {}).filter(([k]) => k !== account).flatMap(([k, v]) => 확정페이지들(k, v)));
+  const 적힌것 = [목록줄?.handle, 목록줄?.publicUrl, 플랫폼 === 'facebook' ? 목록줄?.pageId : null].map((x) => 채널핸들열쇠(플랫폼, x));
+  return [...new Set([...적힌것.filter((k) => k && !남의것.has(k)), ...확정])];
+}
+/** 목록 줄이 빠졌거나 플랫폼 칸이 비어도 자동화 대응표에 있는 페이스북 계정은 페이지를 안다. */
+function 계정플랫폼(account, 목록줄) {
+  return String(목록줄?.platform || '').trim().toLowerCase() || (Object.hasOwn(계정대응, account) && account.endsWith('-facebook') ? 'facebook' : '');
+}
+/** 메타가 준 페이지 번호로 확정된 열쇠. */
+function 확정페이지들(account, 목록줄) {
+  if (계정플랫폼(account, 목록줄) !== 'facebook') return [];
+  return [Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null, 목록줄?.apiPageId].map((x) => 채널핸들열쇠('facebook', x)).filter(Boolean);
+}
+
+/** 작업실 채널 { platform, handle, url, pageId } → 채널 열쇠들. 핸들이 비었거나 이름이 아닐 때만 주소로 찾는다 — 핸들이 맞는 채널에 옛 주소가
+ *  남아 있어도 남의 낱말을 얹지 않는다. pageId는 수신함이 댓글마다 적은 메타 페이지 번호라 이름이 바뀌어도 맞다. 우리가 아는 페이지(아는페이지)의
+ *  번호면 그것만 믿는다 — 채널을 다른 페이지로 다시 이은 뒤 계정에 남은 옛 핸들이나 주소로 남의 낱말을 얹지 않는다. */
+function 작업실채널열쇠들({ platform, handle, url, pageId } = {}, 아는페이지 = null) {
+  const 페이지 = String(platform || '').trim().toLowerCase() === 'facebook' ? 채널핸들열쇠(platform, pageId) : null;
+  if (페이지 && 아는페이지?.has(페이지)) return [페이지];
+  return [...new Set([채널핸들열쇠(platform, handle) || 채널핸들열쇠(platform, url), 페이지].filter(Boolean))];
+}
+
+/** 우리 계정 목록에서 번호로 아는 페이스북 페이지 열쇠 모두(facebook:id:<번호>). */
+const 아는페이지들 = (목록) => new Set([...new Set([...Object.keys(목록 || {}), ...Object.keys(계정대응)])]
+  .flatMap((k) => 계정채널열쇠들(k, 목록?.[k], 목록)).filter((k) => k.startsWith('facebook:id:')));
 
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
 function postKeyOf(url) {
@@ -474,7 +507,7 @@ function postKeyOf(url) {
 }
 
 /**
- * DM 캠페인 목록 → { posts: Map<postKey, { keywords:Set, account, source }>, keywordsByAccount: Map<account, Set>, accountWords: Map<account, Set>, accountWordsError }.
+ * DM 캠페인 목록 → { posts: Map<postKey, { keywords:Set, account, source }>, keywordsByAccount: Map<account, Set>, accountWords: Map<account, Set>, pageKeys: Set<아는 페이스북 페이지 열쇠>, accountWordsError }.
  * 읽는 곳: docs/마케팅/<편>/게시/<판>/원고.json(dm.keyword) + 같은 편 게시결과.json(판 주소 · 게시물ID),
  *          ~/SYNK_보안/sns-dm-publications/**\/*.status.json(있으면 keyword · url · media_id),
  *          docs/마케팅/댓글DM_계정낱말.json(Meta 자동화가 계정 전체 댓글에 거는 낱말 — 걸려 있는 동안만 accountWords에 든다).
@@ -530,16 +563,18 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   // 계정 낱말은 게시물을 가리지 않는다. 끝줄이 꺼진 뒤에도 이미 나간 캡션에는 낱말 줄이 남으므로 끝줄 켜짐이 아니라 자동화가 걸려 있는 동안을 따른다.
   // 낱말 파일의 계정열쇠(lab-instagram)는 우리 계정 목록의 열쇠다. 작업실 채널은 제 id(UUID)를 쓰므로 계정 목록의 플랫폼과 핸들로도 적어 둔다.
   const accountWords = new Map();
+  let pageKeys = new Set();
   const 넣기 = (열쇠, ws) => { if (!열쇠) return; const s = accountWords.get(열쇠) || new Set(); for (const w of ws) s.add(w); accountWords.set(열쇠, s); };
   const 지정낱말 = accountWordsFile || process.env.SYNK_ACCOUNT_WORDS_FILE || null;
   const 낱말 = 계정낱말.읽기(지정낱말 || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
   // 작업실 채널은 채널 열쇠로만 이어지므로, 이어지지 않는 켜진 계정은 조용히 넘기지 않고 회차 보고에 남긴다(12-18 카본 핵심 A1).
   const 못이음 = [];
-  // 맨 위 칸만 틀린 파일이면 줄은 성하다. 메타 자동화는 그대로 걸려 있으므로 낱말을 계속 거르고, 까닭은 아래에서 남긴다.
-  const 낱말줄 = 낱말.ok ? 낱말.rows : 낱말.성한줄 || [];
+  // 파일이 틀려도 메타 자동화는 그대로 걸려 있다. 걸린 낱말을 알아볼 수 있는 줄은 계속 거르고, 까닭은 아래에서 남긴다.
+  const 낱말줄 = 낱말.ok ? 낱말.rows : 낱말.걸린줄 || [];
   if (낱말줄.length) {
     const 목록글 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'));
     const 계정목록 = 목록글 && typeof 목록글.accounts === 'object' && 목록글.accounts ? 목록글.accounts : {};
+    pageKeys = 아는페이지들(계정목록);
     for (const r of 낱말줄) {
       // 줄에서 빠졌어도 같은 페이지에 이어진 계정이면 자동화가 답한다.
       for (const account of 계정낱말.페이지계정들(r.accountKeys)) {
@@ -547,12 +582,9 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
         if (!ws.length) continue;
         넣기(account, ws);
         const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
-        // 핸들이 없는 페이스북 페이지는 목록에 handle: null과 번호가 든 publicUrl로 적혀 있다. 있는 것 모두로 잇는다.
-        // 작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있다.
-        const 번호들 = 목록줄?.platform === 'facebook' ? [목록줄.pageId, 목록줄.apiPageId, Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null] : [];
-        const 채널열쇠들 = new Set([목록줄?.handle, 목록줄?.publicUrl, ...번호들].map((x) => 채널핸들열쇠(목록줄?.platform, x)).filter(Boolean));
+        const 채널열쇠들 = 계정채널열쇠들(account, 목록줄, 계정목록);
         for (const k of 채널열쇠들) 넣기(k, ws);
-        if (!채널열쇠들.size) 못이음.push(account);
+        if (!채널열쇠들.length || !목록줄?.platform) 못이음.push(account);
         const k = keywordsByAccount.get(account) || new Set();
         for (const w of ws) k.add(w);
         keywordsByAccount.set(account, k);
@@ -563,7 +595,7 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   const 까닭 = !낱말.ok && 낱말.까닭 !== '파일 없음' ? 낱말.까닭
     : !낱말.ok && 지정낱말 ? '지정한 계정 낱말 파일이 없다(옵션이나 SYNK_ACCOUNT_WORDS_FILE)'
     : 못이음.length ? `계정 목록에서 채널(플랫폼과 핸들)로 잇지 못한 켜진 계정: ${[...new Set(못이음)].join(', ')}` : null;
-  return { posts, keywordsByAccount, accountWords, accountWordsError: 까닭 };
+  return { posts, keywordsByAccount, accountWords, pageKeys, accountWordsError: 까닭 };
 }
 
 /** 게시물 본문이 댓글 키워드 자동 DM을 안내할 때 따옴표·낫표 속 키워드를 뽑는다(저장소 파일이 없어도 SYNK-talk 이중 답글 방지). */
@@ -608,13 +640,13 @@ function dmKeywordsFor(row, dmIndex) {
   return [...out];
 }
 
-/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle, url }이다.
- *  핸들이 비었거나 profile.php처럼 이름이 아닐 때만 채널 주소로 찾는다. 핸들이 맞는 채널에 옛 주소가 남아 있어도 남의 낱말을 얹지 않는다. */
+/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle, url, pageId }이다(작업실채널열쇠들). */
 function accountWordsFor(dmIndex, account) {
   const out = new Set();
   const m = dmIndex?.accountWords;
   if (!m || !account) return out;
-  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle) || 채널핸들열쇠(account.platform, account.url)];
+  const 채널열쇠들 = typeof account === 'string' ? [] : 작업실채널열쇠들(account, dmIndex.pageKeys);
+  const 열쇠들 = typeof account === 'string' ? [account] : dmIndex.pageKeys?.has(채널열쇠들[0]) ? 채널열쇠들 : [account.key, ...채널열쇠들];
   for (const k of 열쇠들) for (const w of (k && m.get(k)) || []) out.add(w);
   return out;
 }
@@ -691,7 +723,7 @@ function alreadyTriaged(row) {
  * 순서: 자기 댓글 → 이미 답함 → 이미 분류됨 → 강제 에스컬레이션(위험 댓글은 절대 지우지 않고 증거를 남긴다)
  *   → DM 소유(원댓글만 — 게시물이 요청한 키워드 「팔로워 늘리기」를 스팸으로 지우지 않는다, GB2) → 명백한 스팸 · 광고(대댓글 포함, delete_spam)
  *   → 일반 대댓글 → 빈 댓글 · 약한 스팸 신호 → 72시간 창.
- * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle, url } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
+ * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle, url, pageId } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };
@@ -1460,7 +1492,7 @@ function validateReplyOutput(output, ctx = {}) {
 
 module.exports = {
   normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam, classifySpam, SPAM_TYPES, TRIAGED_STATES,
-  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠,
+  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠, 계정채널열쇠들, 작업실채널열쇠들, 아는페이지들,
   handleKey, extractMentions, stripLeadingMention, isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
   SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };

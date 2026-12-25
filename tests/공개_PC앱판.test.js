@@ -3,7 +3,7 @@
 // 12-20 한 파일에 있던 시험을 글자 그대로 옮겼다. 나눈 까닭과 자리는 tests/lib/공개판.cjs 머리에 있다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { 원도구, 도구, 속, 글, 새공개본, 후보읽기 } = require('./lib/공개판.cjs');
+const { 도구, 속, 글, 새공개본, 후보읽기 } = require('./lib/공개판.cjs');
 const { PC공개, PC주소, PC태그, PC피드, PC홈, PC솔리오, PCllms, PC쪽들, PC판내기, PC항목 } = require('./lib/공개PC앱판.cjs');
 
 test('PC 앱 판 번호 줄: 옛 판 원고를 다시 올려도 판 번호 줄만 라이브 피드로 맞추고 나머지는 원고대로 — 올린 뒤에도 판이 되돌아가지 않는다', async (t) => {
@@ -34,7 +34,7 @@ test('PC 앱 판 번호 줄: 옛 판 원고를 다시 올려도 판 번호 줄�
   assert.match(덮음.이유, /PC 앱 판 번호 줄은 공개본 피드\(0\.5\.99\)에 맞춰 두었다/, '손으로 원고를 맞추러 가지 않게 알린다');
 
   // 실제로 올려도(검수 생략 운영과 같게) 라이브 판은 0.5.99 그대로, 내 고침은 실린다
-  const 올림 = await 원도구.올리기(공.옵션({ 원본: 원고, 항목: PC항목, 실행: true, 계획: r.계획, 메시지: '홈 원고 다시 올림', 검수없이: '시험', 기다림: 0.01, 간격: 0.1 }));
+  const 올림 = await 도구.올리기(공.옵션({ 원본: 원고, 항목: PC항목, 실행: true, 계획: r.계획, 메시지: '홈 원고 다시 올림', 검수없이: '시험', 기다림: 0.01, 간격: 0.1 }));
   assert.match(올림.결과, /^올림/, 올림.이유);
   assert.equal(공.파일('shift/solio/index.html').toString('utf8'), PC솔리오({ v: '0.5.99', 바닥: '2026-12-16', 소개: '새 소개' }));
   assert.match(공.파일('index.html').toString('utf8'), /<b>PC 앱 Preview 0\.5\.99<\/b>/);

@@ -51,7 +51,7 @@ const 상시유지최대일 = 92; // 오타로 몇 해 뒤 날짜를 적어 영�
 const 블렌더판 = '5.2.3';   // PC(C:/Program Files/Blender Foundation/Blender 5.2)와 같은 LTS 판
 const 러스트판 = '1.99.1';  // tools/synkbrief-radio-render의 빌드 도구 판(BUILD_COMMAND)과 같게
 const 허용머신꼴 = /^(?:c2d|c3|n2d|n2|e2)-(?:highcpu|standard|highmem)-(?:2|4|8|16|22|32)$/;
-// GitHub CI의 실행 사용자와 같은 이름이다 — 이 PC 사용자 이름을 가리는 시험이 경로 속 SYNK 폴더까지 가리지 않게(11-26 tests/크레딧작업-알림고침.test.js GA10이
+// GitHub CI의 실행 사용자와 같은 이름이다 — 이 PC 사용자 이름을 가리는 시험이 경로 속 SYNK 폴더까지 가리지 않게(11-26 시험 하나가
 // 사용자 synk에서만 깨졌다). 바꾸면 --시작글로 서버의 열쇠 줄을 맞추고, 서버 안 집 폴더를 옮긴다(현장 노트 worker-tests).
 const 사용자 = 'runner';
 // 원격 코딩 워커(tools/원격오푸스워커.js)가 claude를 돌릴 때만 쓰는 실행 주체 — SSH로 들어오지 못하고(DenyUsers · nologin) 홈은 root 것(555)으로 비어 있다.

@@ -72,6 +72,8 @@ export function 시험환경(자리, env = process.env) {
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*',
     PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH || path.join(원앱, 'ms-playwright'),
     PYTHONUSERBASE: env.PYTHONUSERBASE || path.join(env.APPDATA || path.join(원집, '.local'), 'Python') });
+  // agy는 로그인이 없는 집에서 불리면 유호님 화면에 구글 로그인 창을 연다(12-25). 시험에서는 아예 찾지 못하게 한다
+  for (const k of Object.keys(새).filter((x) => /^path$/i.test(x))) 새[k] = 새[k].split(path.delimiter).filter((d) => !fs.existsSync(path.join(d, 'agy.exe'))).join(path.delimiter);
   return 새;
 }
 
