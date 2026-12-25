@@ -30,6 +30,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { 계정대응, 빠진계정들 } = require('./lib/메타페이지대응.js');
 // --L이 없는 실행은 낱말 파일을 읽지 않는다 — 부를 때만 불러온다.
 const 계정낱말 = () => require('./lib/댓글DM계정낱말.js');
 
@@ -37,11 +38,6 @@ const 유호빌드계정 = '17841431575383549';
 const 포트폴리오 = '1057004986835568';
 const 페이지 = '1534270013112464'; // Yuhobuilds 페이스북 페이지(12-15 만듦, @yuhobuilds 연결)
 const 이름머리 = /^D\d{4} /;
-// 계정 낱말 파일의 계정열쇠 → Business Suite 포트폴리오 · 페이지. 낱말 파일에는 id를 적지 않는다.
-const 계정대응 = Object.freeze({
-  'lab-instagram': Object.freeze({ 포트폴리오: '1057004986835568', 페이지: '1140051542527584' }), // SYNK 페이지(@synk.mn 연결)
-  'lab-facebook': Object.freeze({ 포트폴리오: '1057004986835568', 페이지: '1140051542527584' }),
-});
 
 function 문구만들기(r) {
   const 원문 = r.opening_mode === 'resource' ? (r.opening_message || r.message || '') : (r.message || '');
@@ -113,8 +109,7 @@ function L안만들기(rows, 고른 = []) {
     else if (곳들.size !== 1) 안.hold = '서로 다른 페이지의 계정열쇠가 한 줄에 있다';
     else {
       // 메타 자동화는 페이지에 이어진 채널 모두(메신저와 인스타그램)에 걸린다. 같은 페이지의 계정열쇠가 빠지면 그 채널 댓글에 공개 답글이 겹치므로 막는다(12-18 카본 A5).
-      const 페이지 = [...곳들][0];
-      const 빠진 = Object.keys(계정대응).filter((k) => 계정대응[k].페이지 === 페이지 && !r.accountKeys.includes(k));
+      const 빠진 = 빠진계정들(r.accountKeys);
       if (빠진.length) 안.실패 = `같은 페이지의 계정열쇠(${빠진.join(', ')})가 빠졌다 — 자동화는 페이지의 모든 채널에 걸린다`;
       else Object.assign(안, 계정대응[r.accountKeys[0]]);
     }

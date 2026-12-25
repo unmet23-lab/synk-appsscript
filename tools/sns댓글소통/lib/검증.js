@@ -533,11 +533,14 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   const 낱말 = 계정낱말.읽기(지정낱말 || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
   // 작업실 채널은 채널 열쇠로만 이어지므로, 이어지지 않는 켜진 계정은 조용히 넘기지 않고 회차 보고에 남긴다(12-18 카본 핵심 A1).
   const 못이음 = [];
-  if (낱말.ok) {
+  // 맨 위 칸만 틀린 파일이면 줄은 성하다. 메타 자동화는 그대로 걸려 있으므로 낱말을 계속 거르고, 까닭은 아래에서 남긴다.
+  const 낱말줄 = 낱말.ok ? 낱말.rows : 낱말.성한줄 || [];
+  if (낱말줄.length) {
     const 목록글 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'));
     const 계정목록 = 목록글 && typeof 목록글.accounts === 'object' && 목록글.accounts ? 목록글.accounts : {};
-    for (const r of 낱말.rows) {
-      for (const account of r.accountKeys) {
+    for (const r of 낱말줄) {
+      // 줄에서 빠졌어도 같은 페이지에 이어진 계정이면 자동화가 답한다.
+      for (const account of 계정낱말.페이지계정들(r.accountKeys)) {
         const ws = 계정낱말.계정낱말들([r], account);
         if (!ws.length) continue;
         넣기(account, ws);
@@ -599,12 +602,13 @@ function dmKeywordsFor(row, dmIndex) {
   return [...out];
 }
 
-/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle }이다. */
+/** 이 채널에 걸린 계정 낱말. account는 우리 계정열쇠 문자열이거나 작업실 채널의 { key, platform, handle, url }이다.
+ *  핸들이 비었거나 profile.php처럼 이름이 아닌 채널은 채널 주소의 페이지 번호로 찾는다. */
 function accountWordsFor(dmIndex, account) {
   const out = new Set();
   const m = dmIndex?.accountWords;
   if (!m || !account) return out;
-  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle)];
+  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, 채널핸들열쇠(account.platform, account.handle), 채널핸들열쇠(account.platform, account.url)];
   for (const k of 열쇠들) for (const w of (k && m.get(k)) || []) out.add(w);
   return out;
 }
@@ -681,7 +685,7 @@ function alreadyTriaged(row) {
  * 순서: 자기 댓글 → 이미 답함 → 이미 분류됨 → 강제 에스컬레이션(위험 댓글은 절대 지우지 않고 증거를 남긴다)
  *   → DM 소유(원댓글만 — 게시물이 요청한 키워드 「팔로워 늘리기」를 스팸으로 지우지 않는다, GB2) → 명백한 스팸 · 광고(대댓글 포함, delete_spam)
  *   → 일반 대댓글 → 빈 댓글 · 약한 스팸 신호 → 72시간 창.
- * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
+ * ctx: { channelHandles, officialHandles, dmIndex, account({ key, platform, handle, url } 또는 계정열쇠 — 계정 낱말), ledgerEntry, now(ms), maxAgeHours, allowedLinks }
  */
 function preFilterComment(row, ctx = {}) {
   if (isSelfComment(row, ctx)) return { action: 'ignore', reason: 'self_comment' };

@@ -6526,7 +6526,62 @@ test('통합 12-18: @synk.mn 채널의 긴 낱말 댓글은 보내지 않고 원
   assert.equal(원장(d).items['instagram:ig-mn:m1'].status, 'dm_owned');
   assert.equal(report.counts.skip, 1);
   const d2 = 임시(t);
-  const 남의 = 낱말색인(t, { captionOn: false }, ['lab-facebook']).idx;
+  const 남의 = 낱말색인(t, { captionOn: false }, ['yuhobuilds-instagram']).idx;
   await 돌리기(목서버({ channels: [몽골채널], rows: [행(1, 'Сайн байна уу, би тест гэж бичлээ. Холбоосоо явуулаарай, баярлалаа!')] }), 'run', { stateDir: d2, dmIndex: 남의 });
   assert.notEqual(원장(d2).items['instagram:ig-mn:m1']?.status, 'dm_owned');
+});
+
+test('12-25 계정 낱말: 맨 위 칸이 틀리거나 같은 페이지의 계정이 빠져도 걸려 있는 낱말은 두 채널 모두에서 가린다', (t) => {
+  const 걸린채널 = (idx) => [['instagram', 'synk.mn'], ['facebook', 'synkworld']].map(([platform, handle]) => [...검증.accountWordsFor(idx, { key: 'uuid', platform, handle })]);
+  for (const k of ['lab-instagram', 'lab-facebook']) {
+    const { idx } = 낱말색인(t, {}, [k]);
+    assert.deepEqual(걸린채널(idx), [['ТЕСТ'], ['ТЕСТ']], k);
+    assert.equal(idx.accountWordsError, null);
+  }
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(파일, JSON.stringify({ ...JSON.parse(fs.readFileSync(파일, 'utf8')), captionOn: false }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  assert.deepEqual(걸린채널(idx), [['ТЕСТ'], ['ТЕСТ']]);
+  assert.match(String(idx.accountWordsError), /맨 위에 모르는 칸/);
+});
+
+test('12-25 계정 낱말: 핸들이 없는 페이스북 페이지는 채널 주소의 페이지 번호로 찾는다', (t) => {
+  const { repo, 파일 } = 낱말색인(t);
+  const 목록 = path.join(path.dirname(파일), 'sns-계정.json');
+  const 주소 = 'https://www.facebook.com/profile.php?id=61500000000123';
+  const 계정들 = JSON.parse(fs.readFileSync(목록, 'utf8'));
+  계정들.accounts['lab-facebook'].handle = 주소;
+  fs.writeFileSync(목록, JSON.stringify(계정들));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  const 찾기 = (url) => {
+    const [채널] = 워크.buildChannels({ inboxProvider: { channels: [{ channelId: 'c' }] }, channels: [{ id: 'c', platform: 'facebook', name: 'SYNK', url }], accounts: [{ id: 'a', platform: 'facebook', name: 'SYNK', canonicalUrl: url, handle: null }] });
+    return [...검증.accountWordsFor(idx, { key: 채널.accountId, platform: 채널.platform, handle: 채널.handle, url: 채널.url })];
+  };
+  assert.deepEqual(찾기(주소), ['ТЕСТ']);
+  assert.deepEqual(찾기(주소.replace('123', '124')), []);
+});
+
+test('12-25 계정 낱말: 핸들로만 이어진 채널도 낱말이 든 공개 답글은 보내지 않고, 핸들 없는 페이지의 낱말 댓글은 DM 몫으로 비운다', async (t) => {
+  const 원래 = 몽골채널;
+  const { repo, 파일 } = 낱말색인(t);
+  const 목록 = path.join(path.dirname(파일), 'sns-계정.json');
+  const 주소 = 'https://www.facebook.com/profile.php?id=61500000000123';
+  fs.writeFileSync(목록, JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { platform: 'facebook', handle: 주소 } } }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  // 계정 id로 찾는 길을 비워, 작업실 채널 정보로만 이어지게 한다.
+  const 핸들만 = { ...idx, keywordsByAccount: new Map() };
+  const 회차 = async (채널, row, dmIndex, 답) => {
+    const s = 목서버({ channels: [채널], rows: [댓글행(1, { channelId: 채널.id, source: `api:${채널.platform}`, ...row })], quick: true });
+    const { report } = await 돌리기(s, 'run', { stateDir: 임시(t), dmIndex, claude: 모의클로드(({ 용도 }) => (용도 === 'sns-comment-translate' ? { detectedLanguage: 'mn', commentKo: '시험은 어떻게 봐요?', risk: [] } : 용도 === 'sns-reply-backtranslate' ? { replyKo: '모의시험을 볼 수 있어요.' } : 답)) });
+    return { item: report.items[0], report, 보냄: s.calls.filter((c) => /reply\/(quick|send)$/.test(c.path)).length };
+  };
+  const 물음 = { text: 'Шалгалтыг яаж өгөх вэ?' };
+  const 답 = { ...답글('Та ТЕСТ өгч болно.'), replyLanguage: 'mn', detectedLanguage: 'mn' };
+  const 그냥 = await 회차(원래, 물음, 빈DM, 답);
+  assert.equal(그냥.보냄, 1, JSON.stringify(그냥.report));
+  assert.equal((await 회차(원래, 물음, 핸들만, 답)).보냄, 0);
+  // 핸들이 없는 페이지는 페르소나의 계정 id로 담당이 정해진다.
+  const 페이지 = { ...원래, id: doc.personas.find((p) => p.id === 'lab-mn').match.accountIds[0], platform: 'facebook', handle: null, url: 주소 };
+  const 낱말댓글 = await 회차(페이지, { text: 'ТЕСТ' }, 핸들만, 답);
+  assert.deepEqual([낱말댓글.item.reason, 낱말댓글.보냄], ['dm_owned', 0]);
 });
