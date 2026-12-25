@@ -20,9 +20,9 @@ const same=s=>s.normalize('NFKC').replace(/\s/g,'').toLowerCase(),UNIT=/^(?:개|
 const won=n=>n.toLocaleString('ko-KR')+'원';
 const dateAt=ms=>new Date(ms).toISOString();
 // 요일뿐인 줄(「주말 300,000원」)은 상품이 아니지만, 「주말반」이나 상품 칸과 저장한 가격표에 그대로 적은 이름은 상품이다
-function catalog(ctx,rows=priceRows(ctx.canon)){
+function catalog(ctx){
   const prices=new Map(),own=new Set([...String(ctx.canon.products||'').split(/[,、/;\n]/),...(ctx.canon.priceList?.rows||[]).map(row=>row.item)].map(same)),dayOf=item=>{const day=apart(item);return day?.rest===''&&!/반$/.test(day.day)&&!own.has(same(item));};
-  for(const {item,price} of rows){
+  for(const {item,price} of priceRows(ctx.canon)){
     if(!item||!clean(item,48)||/추가금|할인|예약금|수수료|한도|\d\s*원\s*[,~]/.test(item)||dayOf(item))continue;
     const key=same(item);
     prices.set(key,prices.has(key)?null:{item,price});
@@ -31,8 +31,8 @@ function catalog(ctx,rows=priceRows(ctx.canon)){
 }
 // 손님 글과 견적이 쓰는 가격표. 「티셔츠 1장 12,000원」의 1장은 크기가 아니라 하나의 값이라는 표시라, 이름에서 떼어 세는 말(per)로 둔다. 손님은 「티셔츠 30장이요」라고 한다.
 // 같은 상품을 다른 묶음으로도 팔면(「증명사진 1장」과 「4장」) 하나의 값을 곱해 셈할 수 없으니 적힌 그대로 둔다. 시간은 곱하지 않는다. raw는 가격표에 적힌 이름이다
-function offers(ctx,from){
-  const rows=catalog(ctx,from),keys=rows.map(row=>same(row.item)),each=rows.map(row=>{const m=eachOf(row.item);return m&&m.per!=='시간'&&!UNIT.test(same(m.name))?m:null;}),names=keys.map((key,i)=>each[i]?same(each[i].name):key);
+function offers(ctx){
+  const rows=catalog(ctx),keys=rows.map(row=>same(row.item)),each=rows.map(row=>{const m=eachOf(row.item);return m&&m.per!=='시간'&&!UNIT.test(same(m.name))?m:null;}),names=keys.map((key,i)=>each[i]?same(each[i].name):key);
   const kin=i=>rows.some((o,j)=>j!==i&&(names[j]===names[i]?o.price!==rows[i].price:keys[j].startsWith(names[i])&&/^\(?\d/.test(keys[j].slice(names[i].length))));
   const list=rows.map((row,i)=>each[i]&&!kin(i)?{item:each[i].name,price:row.price,per:each[i].per,raw:row.item}:row);
   const seen=new Set();
@@ -92,8 +92,8 @@ const PLUS=/^추가 ?[가-힣\d]|(?<!무)추가 ?(?:금액?|비용?|요금|료)?
 const isPlus=name=>{const text=name.normalize('NFKC').replace(/\([^()]*\)/g,' ').replace(/\s+/g,' ').trim();return PLUS.test(text)&&!BACK.test(text);};
 // 「인원 추가 1인」은 세는 말을 떼어 이름으로 삼고, 가격표에 적힌 이름은 raw에 둔다. 떼면 이름이 같아지는데 값이 다르면(「인원 추가 1인 20,000원」과 「인원 추가 30,000원」) 적힌 이름 그대로 따로 둔다.
 // 이름까지 같은데 값이 다르면 어느 것인지 몰라 값을 비운다(null). 그래도 더하는 돈인 것은 안다
-function charges(ctx,rows=priceRows(ctx.canon),sold=offers(ctx,rows)){
-  const ways=waysOf(sold,rows),all=[];
+function charges(ctx,sold=offers(ctx)){
+  const rows=priceRows(ctx.canon),ways=waysOf(sold,rows),all=[];
   for(const {item:raw,price} of rows){
     if(!raw||!clean(raw,48)||!number(price,1e9,1))continue;
     const way=ways.find(row=>isOffer(row,raw)),each=eachOf(raw,true),item=way?way.item:each&&each.per!=='시간'?each.name:raw;
@@ -165,7 +165,7 @@ function parse(ctx,raw,previous,cycleDate){
   const whole=raw.normalize('NFKC').replace(/다름(?:이|도)?[ \t]*아니(?:라|고|오라)(?:요|,)?/g,' '),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
   const info=shopNote(note||cakeNote(text,'케이크 주문'),text,ctx);
-  const rows=priceRows(ctx.canon),sold=offers(ctx,rows),ways=waysOf(sold,rows),things=sold.filter(row=>!ways.includes(row));
+  const sold=offers(ctx),ways=waysOf(sold,priceRows(ctx.canon)),things=sold.filter(row=>!ways.includes(row));
   // 「택배로 2개 보내 주세요」의 2개는 보낼 물건의 수다. 이름에 바로 붙은 수만 그것을 시킨 수로 센다
   const numbered=row=>{const at=text.replace(new RegExp(spot(row.item).source+'(?!으?로)','gi'),mark(0));return at!==text&&countFor(at,text,row).count!==null;};
   const alone=row=>{const word=by(row.item);return new RegExp(/출장|설치|포장/.test(word)?word+'(?!으?로)'+NO_WAY:'(?:'+spot(row.item).source+'|'+wayCall(word)+')'+COST,'i').test(text);};
@@ -378,7 +378,7 @@ function preview(ctx,store,v){
   else if(prior)warnings.push('기존 묶음 할인 조건을 해제합니다.');
   // 앞 판에서 「수제 쿠키 1개」로 만든 주문을 다시 고칠 때는 그 이름을 그대로 둔다. 부탁하지 않은 품목이 바뀐 것처럼 보이지 않게 한다
   const kept=(name,entry)=>(previous?.lines||[previous]).some(l=>l&&same(l.item)===same(name))?name:entry.item;
-  const listed=priceRows(ctx.canon),menu=offers(ctx,listed),week=weekOf(ctx.canon,menu),day={};
+  const menu=offers(ctx),week=weekOf(ctx.canon,menu),day={};
   // 가격표의 값과 다른가. 요일마다 값이 다른 가게면 받는 날의 값과 견주고, 그날의 값을 모르면 평소 값 그대로일 때 여쭌다. name은 화면이 그 줄을 찾는 이름이다
   const differs=(entry,price,count,name=entry.item,rows=menu,days=week)=>{
     const to=onDate(days,entry,date);
@@ -390,7 +390,7 @@ function preview(ctx,store,v){
   };
   // 더하는 돈도 받는 날의 값이 따로 있을 수 있다(「주말 출장비 50,000원」). 상품 목록에 없는 줄(「토퍼 추가금」)까지 이름이 있는 줄로 놓고 보아야, 「주말 토퍼 추가금」을 다른 줄의 주말 값으로 읽지 않는다.
   // 「품목 더하기」에서 고른 것(auto)은 품목처럼 견준다. 「비용 더하기」로 적은 것은 손으로 정한 값일 때가 많아, 평소 값 그대로인데 그날의 값이 따로 적혀 있을 때만 여쭌다
-  const dues=extras.some(x=>x?.fee)?charges(ctx,listed,menu).filter(e=>e.price):[],more=dues.map(e=>({item:e.raw||e.item,price:e.price})).filter(e=>!menu.some(row=>isOffer(row,e.item)));
+  const dues=extras.some(x=>x?.fee)?charges(ctx,menu).filter(e=>e.price):[],more=dues.map(e=>({item:e.raw||e.item,price:e.price})).filter(e=>!menu.some(row=>isOffer(row,e.item)));
   const wide=[...menu,...more],days=more.length?weekOf(ctx.canon,wide):week;
   const feeOff=x=>{
     const due=dues.find(e=>isOffer(e,x.item)),row=due&&wide.find(e=>isOffer(e,due.raw||due.item));
@@ -431,7 +431,7 @@ function preview(ctx,store,v){
   if(check.passed.length)order.agreed=passOf(order.agreed,check,v.agreed);else delete order.agreed;
   const options=month?check.options.filter(t=>t.date.slice(0,7)===month):check.options, original=menu.find(p=>isOffer(p,order.item));
   if(original)order.item=lines[0].item=kept(order.item,original);
-  const plus=options.length?charges(ctx,listed,menu):[],others=options.length?menu.filter(p=>p!==original&&!plus.some(x=>isOffer(x,p.item))&&sells(week,p,options[0].date)).slice(0,3):[];
+  const plus=options.length?charges(ctx,menu):[],others=options.length?menu.filter(p=>p!==original&&!plus.some(x=>isOffer(x,p.item))&&sells(week,p,options[0].date)).slice(0,3):[];
   const risk=require('./solio-daily-fulfillment.cjs').risk(v.risk,amount);
   const forecast=require('./solio-daily-fulfillment.cjs').forecast(v.forecast,amount);
   // agree는 화면이 「이대로 만들기」에 실어 보낼 종류다. 지난 시각이 섞이면 비운다
