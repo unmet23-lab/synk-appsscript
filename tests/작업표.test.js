@@ -84,6 +84,29 @@ test('다른 세션이 함께 쓰는 참조를 쥐고 있어도 표를 읽고 �
   assert.deepEqual(작업표.받기(둘).표.줄들.map((x) => x.무엇), ['홈 첫 화면', '글꼴 바꾸기']);
 });
 
+test('보기: 맡은 일과 오리진 판에서 만드는 중인 장을 한 번에 받아 보이고, 판이 없어도 표는 보인다', (t) => {
+  const [하나] = 사본들(t, 'a');
+  assert.ok(작업표.맡기(하나, 줄('Claude', '홈 첫 화면', ['x.js'], 'a')).됨);
+  const 보기 = () => {
+    const r = spawnSync(process.execPath, [도구], { cwd: 하나, encoding: 'utf8', windowsHide: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  assert.match(보기(), /홈 첫 화면[\s\S]*오리진 판은 읽지 못했다/);
+  const 판 = path.join(하나, 'docs', '오리진', '판');
+  fs.mkdirSync(판, { recursive: true });
+  for (const [id, 제목, 상태] of [['20261225-lab-now', '지금 만드는 것', '만드는중'], ['20261225-lab-later', '아직 기획', '기획됨']]) {
+    fs.writeFileSync(path.join(판, `${id}.md`), `# ${제목}\n\n- 상태: ${상태}\n- 부서: LAB\n\n## 한 문장\n\n시험\n`);
+  }
+  git(하나, 'add', '-A');
+  git(하나, 'commit', '-qm', '판');
+  git(하나, 'push', '-q', 'origin', 'HEAD:refs/heads/master');
+  const 글 = 보기();
+  assert.match(글, /홈 첫 화면[\s\S]*오리진 판에서 만드는 중 1개\n {2}- 20261225-lab-now · 지금 만드는 것\n/);
+  assert.doesNotMatch(글, /아직 기획/);
+  assert.equal(git(하나, 'for-each-ref', 'refs/synk'), '', '받을 때 쓴 참조를 남기지 않는다');
+});
+
 test('맡기: 표를 본 사이 다른 세션이 같은 곳을 먼저 맡으면 뒤쪽은 적지 않고 그 줄을 보인다', (t) => {
   const [하나, 둘] = 사본들(t, 'claude/one', 'codex/two');
   const 곳 = ['experiences/synk-home-v2'];
