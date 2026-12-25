@@ -305,7 +305,13 @@ test('GF1 — 받은 원격 흠갈래로 색인을 그 자리에서 지을 때 �
   assert.equal(typeof 실.흠갈래글, 'string');
   assert.ok(!Object.keys(실).includes('흠갈래글'));
   assert.ok(!('흠갈래글' in JSON.parse(JSON.stringify(실))));
-  assert.equal(실.흠갈래글, fs.readFileSync(path.join(뿌리, 슬롭색인.흠갈래자리), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'));
+  // 기준읽기는 공용 작업본이나 받은 origin/master의 글을 읽는다. 이 작업 사본의 글과는 다를 수 있으니, 도구가 읽었다고 적은 자리를 열어 견준다.
+  const 읽은자리 = 실.원문.find(x => x.이름 === '흠갈래');
+  const 읽은글 = 읽은자리.Git원문
+    ? spawnSync('git', ['-C', 실.공용작업본, 'show', 읽은자리.Git원문], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 }).stdout
+    : fs.readFileSync(읽은자리.경로, 'utf8');
+  assert.ok(읽은글.length > 1000, '도구가 적은 자리에서 흠갈래 원문을 읽을 수 있다');
+  assert.ok(실.흠갈래글 === 읽은글.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), '흠갈래글은 도구가 적은 자리의 원문 그대로다');
   const d = 임시(t);
   for (const 상대 of [슬롭색인.색인자리, 슬롭색인.원문자리, 슬롭색인.흠갈래자리]) 쓰기(path.join(d, 상대), fs.readFileSync(path.join(뿌리, 상대), 'utf8'));
   // 디스크에서는 2번이 reviewer — 원격 흠갈래만 2번에 온전한 검사를 올렸다.
@@ -660,6 +666,60 @@ test('현장 카드 — 실제 영상 원장은 단계마다 활성 카드가 7�
   const 꺼짐 = 단계자료(r, '기획');
   assert.doesNotMatch(꺼짐.글, /\[현장 지식 카드\]|\(\+ 외 \d+장:/);
   assert.deepEqual([꺼짐.요약.현장카드, 꺼짐.요약.탈락카드], [false, []]);
+});
+
+test('매일 만드는 편은 만드는 네 단계에서 그 길의 도구와 카드, 사례를 보고, 광고와 실사 편은 광고 도구의 것을 그대로 본다', t => {
+  // 12-25: 새 LAB 편을 세우면 그림 단계에 「그림은 Seedream만」과 시드림 카드, 유호님 얼굴 사례가 떴다. 매일 만드는 편은 GPT 이미지와 Flow로 굽는다.
+  카드끄기풀기(t);
+  const d = 임시(t);
+  const 카드 = (id, 단계) => ({ id, 단계, 도구: ['시험도구.js'], 스택: '시험', 상태: '활성', 중요도: '높음', 확인일: 한국오늘(), 유통일: 30, 제목: `시험 ${id}`, 행동: '짧게 본다' });
+  쓰기(path.join(d, 'docs', '현장카드', '영상.json'), { 기본유통일: 45, 카드: [
+    카드('TST-SDR-01', ['시드림', '그림지시문']), 카드('TST-SDC-01', ['시댄스', '영상지시문']), 카드('TST-FLW-01', ['플로우'])] });
+  const 보인카드 = 글 => [...글.matchAll(/^- \[(TST-[A-Z]+-\d+)\]/gm)].map(m => m[1]).sort();
+  const 실 = 실제기준();
+  const 사전 = JSON.parse(fs.readFileSync(path.join(뿌리, 'docs', '마케팅', '제작양식', '영상양식', '컨셉주전.json'), 'utf8')).일일갈래;
+  for (const 길 of ['LAB', '그래픽']) {
+    const { 도구 } = 사전[길];
+    const 파일들 = 도구.match(/tools\/[^\s(),]+/g) || [];
+    assert.ok(파일들.length >= 2, `${길} 도구 칸에 그림과 영상 도구가 적혀 있다`);
+    for (const x of 파일들) assert.ok(fs.existsSync(path.join(뿌리, x)), `${길} 도구 칸의 ${x}가 저장소에 있다`);
+    const r = { ...실, 공용작업본: d, 길, 매일: 길, 일일주전: 사전[길] };
+    for (const 단계 of 만드는단계) {
+      const { 글 } = 단계자료(r, 단계);
+      assert.deepEqual(보인카드(글), ['TST-FLW-01'], `${길} ${단계} 카드`);
+      assert.equal(글.split(도구).length - 1, 1, `${길} ${단계}에 도구 줄이 한 번`);
+      assert.ok(글.indexOf(도구) < 글.indexOf(`[${단계} 단계 원칙]`), `${길} ${단계} 도구 줄이 원칙보다 먼저`);
+      assert.match(글, 길 === 'LAB' ? /^마스코트[^\n]*S\d+/m : /^모션그래픽[^\n]*S\d+/m, `${길} ${단계}에 그 길의 사례`);
+      assert.doesNotMatch(글, /^(?:유호님 얼굴|가상 모델|뮤직비디오)/m, `${길} ${단계}에 얼굴과 뮤직비디오 사례`);
+      assert.ok(글.length <= 4500, `${길} ${단계} ${글.length}자`);
+    }
+    // 같은 길이어도 매일 편이 아니면(PULSE 실사 편, 컷표를 아직 안 만든 광고) 단계판 그대로다. 막는 단계는 매일 편도 같다.
+    const 광고 = { ...r, 매일: undefined };
+    assert.deepEqual(보인카드(단계자료(광고, '그림').글), ['TST-SDR-01']);
+    assert.deepEqual(보인카드(단계자료(광고, '굽기').글), ['TST-FLW-01', 'TST-SDC-01']);
+    assert.ok(!단계자료(광고, '그림').글.includes(도구));
+    assert.equal(단계자료(광고, '편집').글, 단계자료(r, '편집').글);
+  }
+  const 컷표 = { ...실, 공용작업본: d };
+  assert.deepEqual(만드는단계.map(단계 => 보인카드(단계자료(컷표, 단계).글).join(' ')),
+    ['TST-SDC-01 TST-SDR-01', 'TST-SDC-01 TST-SDR-01', 'TST-SDR-01', 'TST-FLW-01 TST-SDC-01']);
+});
+
+test('매일 만드는 편인지는 길과 폴더 이름으로 가른다 — PULSE 실사 편과 컷표를 아직 안 만든 광고는 빠진다', t => {
+  const d = 임시(t);
+  const 편 = (이름, 준비) => { const p = path.join(d, 'docs', '마케팅', 이름); 쓰기(path.join(p, '게시', '준비.json'), 준비 || {}); return p; };
+  const { 매일길 } = 영상기준;
+  assert.equal(매일길('LAB', undefined, 'LAB'), 'LAB');
+  assert.equal(매일길('그래픽', undefined, '그래픽'), '그래픽');
+  assert.equal(매일길('컷표영상', undefined, '컷표영상'), '');
+  assert.equal(매일길('', undefined, ''), '');
+  assert.equal(매일길(편('LAB_더먹어_mn_20261225', { 브랜드: 'LAB', 형식: '이야기' }), undefined, 'LAB'), 'LAB');
+  assert.equal(매일길(편('LAB_PULSE_인사_mn_20261225', { 브랜드: 'LAB', 형식: 'PULSE실사' }), undefined, 'LAB'), '');
+  assert.equal(매일길(편('yuhobuilds_닫힌입_20261225'), undefined, '그래픽'), '그래픽');
+  assert.equal(매일길(path.join(편('synkbrief_첫화면_20261225'), '게시'), undefined, '그래픽'), '그래픽');
+  const 새광고 = 편('새손님_광고_20261225');
+  assert.equal(매일길(새광고, undefined, '그래픽'), '', '컷표가 없는 새 광고도 길은 그래픽으로 잡힌다');
+  assert.equal(매일길(새광고, '그래픽', '그래픽'), '그래픽', '--종류 그래픽으로 부르면 그 말을 따른다');
 });
 
 // ── 관문 효율 분석 ──

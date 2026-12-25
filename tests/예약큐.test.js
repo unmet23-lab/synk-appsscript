@@ -441,7 +441,7 @@ test('오늘 빈 계정 — 오늘 칸이 예약·게시 전인 계정을 줄로
     'LAB 몽골 — lab-tiktok 만든 편 없음',
     'synkbrief — synkbrief-youtube 승인·예약 전, shift-naverblog 승인·예약 전',
     '막혀 못 올리는 계정: yuhobuilds-x(ego 로그아웃 — 유호님 로그인)',
-    '오늘 안에 채워요 — 관문을 못 넘은 칸은 가장 나은 판으로(제작 절차 「매일 한 편」), 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요'].join('\n'));
+    '오늘 안에 채워요. 올리기 전 검사와 최종 확인을 모두 넘은 판 가운데 가장 나은 것을 걸고, LAB 13시 칸은 재미가 모자라면 비운 채 까닭을 남겨요. 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요.'].join('\n'));
   assert.deepEqual(매일큐(base, ['--지금', '2026-10-23T18:00+09:00', '--알림']).todayAlert, { sent: false, reason: 'same-window' });
   assert.equal(매일큐(base, ['--지금', '2026-10-23T21:05+09:00', '--알림']).todayAlert.sent, true, '21시 뒤 한 번 더');
   assert.deepEqual(매일큐(base, ['--지금', '2026-10-23T23:30+09:00', '--알림']).todayAlert, { sent: false, reason: 'same-window' });
@@ -1373,7 +1373,7 @@ test('P3-9 ⓑ · ⓒ 경고 날짜는 그 계정 현지 날짜(한국 날짜와
     'LAB 몽골 — lab-instagram 만든 편 없음',
     'LAB 나라별 — lab-mx-youtube 이야기 만든 편 없음',
     '현지 시각이 지나 채울 수 없는 칸(놓침): LAB 몽골 — lab-instagram 이야기 만든 편 없음 · LAB 나라별 — lab-nz-youtube 이야기 만든 편 없음',
-    '오늘 안에 채워요 — 관문을 못 넘은 칸은 가장 나은 판으로(제작 절차 「매일 한 편」), 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요'].join('\n'));
+    '오늘 안에 채워요. 올리기 전 검사와 최종 확인을 모두 넘은 판 가운데 가장 나은 것을 걸고, LAB 13시 칸은 재미가 모자라면 비운 채 까닭을 남겨요. 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요.'].join('\n'));
   // 한국 23:30 — 한국 시각 · 몽골(22:30) 끝 칸은 자정까지 채울 수 있다. 뉴질랜드는 현지 11-13 03:30이라 11-12 칸이 모두 지났다
   const late = JSON.parse(돌림큐(base, ['--지금', '2026-11-12T23:30+09:00', '--json']).out);
   assert.deepEqual(late.todayGaps.map((g) => g.account), ['lab-youtube', 'lab-instagram', 'lab-mx-youtube 이야기']);

@@ -1012,7 +1012,7 @@ function todayAlert(report, now) {
     ...todayGapText(report.todayGaps),
     ...(passed.length ? [`현지 시각이 지나 채울 수 없는 칸(놓침): ${todayGapText(passed).join(' · ')}`] : []),
     ...(report.blocked.length ? [`막혀 못 올리는 계정: ${report.blocked.map((b) => `${b.account}(${b.reason})`).join(' · ')}`] : []),
-    ...(report.todayGaps.length ? ['오늘 안에 채워요 — 관문을 못 넘은 칸은 가장 나은 판으로(제작 절차 「매일 한 편」), 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요'] : [])].join('\n');
+    ...(report.todayGaps.length ? ['오늘 안에 채워요. 올리기 전 검사와 최종 확인을 모두 넘은 판 가운데 가장 나은 것을 걸고, LAB 13시 칸은 재미가 모자라면 비운 채 까닭을 남겨요. 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요.'] : [])].join('\n');
   send(text);
   fs.mkdirSync(STATE_DIR, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify({ day: report.today, window, sentAt: new Date(now).toISOString() }));
