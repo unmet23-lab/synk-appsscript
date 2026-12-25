@@ -17,7 +17,7 @@ for tag in $TAGS; do for try in 1 2 3; do
   # 맥이 바쁘면 시험 도구가 못 켜지거나 쪽의 기록이 끊긴다. 앱 탓이 아니니 새로 열어 다시 한다
   rm -f "$SHARE/hand-$tag.log" "$SHARE/$tag.json"; echo "$tag" > "$SHARE/now.txt"; xcrun simctl terminate "$UDID" com.apple.mobilesafari 2>/dev/null || true; sleep 2
   xcrun simctl openurl "$UDID" "http://127.0.0.1:8123/ok?tag=$tag&next=/try/travel/" || true; sleep 10
-  TEST_RUNNER_SHARE="$SHARE" TEST_RUNNER_TAG="$tag" xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$UDID" -derivedDataPath dd > "../out/test-$tag-$try.txt" 2>&1; echo "$tag $try번째 끝 코드 $? $(uptime)"
+  TEST_RUNNER_SHARE="$SHARE" TEST_RUNNER_TAG="$tag" xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$UDID" -derivedDataPath dd > "../out/test-$tag-$try.txt" 2>&1; echo "$tag ${try}번째 끝 코드 $? $(uptime)"
   cat "$SHARE/hand-$tag.log" 2>/dev/null || tail -12 "../out/test-$tag-$try.txt"
   cp "$SHARE"/* ../out/ 2>/dev/null || true
   grep -q "통과 앱이 열린다" "$SHARE/hand-$tag.log" 2>/dev/null && break; sleep 20
