@@ -464,8 +464,11 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   if(dayLimit&&count>dayLimit)warnings.push('하루 제작 한도를 넘습니다.');
   let amount=0;
   if(f.flavor&&f.size&&count&&menus.includes(f.flavor)){
-    const item=flat(f.flavor+f.size);
-    const rows=priceLines(canon).filter(v=>flat(v).includes(item));
+    const item=flat(f.flavor+f.size),own=flat(f.flavor);
+    // 「치즈 케이크」 곁에 「바스크 치즈 케이크」도 팔면 긴 이름의 줄은 빼고 센다. 글에 「바스크」가 있으면 긴 쪽일 수 있어 금액을 비운다.
+    // 「생딸기 케이크」의 「생」처럼 한 글자만 앞에 붙은 이름은 그 글자가 이름에 붙어 있을 때만 그렇다. 「생일이라 딸기 케이크」의 생은 아니다
+    const has=(m,more=m.replace(own,''))=>more.length>1?flat(query).includes(more):new RegExp('(?<![가-힣])'+[...m.slice(0,3)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*')).test(query);
+    const longer=menus.map(flat).filter(m=>m!==own&&m.includes(own)),rows=longer.some(m=>has(m))?[]:priceLines(canon).filter(v=>flat(v).includes(item)&&!longer.some(m=>flat(v).startsWith(m)));
     const price=rows.length===1&&/^(.+?)\s*:?\s+([1-9]\d{0,8}|[1-9]\d{0,2}(?:,\d{3}){1,2})\s*원$/.exec(rows[0]);
     if(price&&flat(price[1])===item)amount=Number(price[2].replace(/,/g,''))*count;
     const extra=letteringFee();
