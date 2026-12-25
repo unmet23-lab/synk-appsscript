@@ -1,0 +1,5 @@
+// 글을 숨긴 시안의 한 장면을 찍는다: node still.cjs <너비x높이@배율> <그림=주소>…
+const path = require('path'); const { chromium } = require('playwright');
+(async () => { const [size, ...jobs] = process.argv.slice(2); const [, w, h, d] = size.match(/(\d+)x(\d+)@([\d.]+)/); const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] });
+  try { for (const j of jobs) { const i = j.indexOf('='), out = j.slice(0, i); const p = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: +d, hasTouch: +w < 800, isMobile: +w < 800 }); p.on('pageerror', (e) => console.log('[오류]', e.message.slice(0, 300))); await p.goto(j.slice(i + 1), { waitUntil: 'load' }); await p.waitForFunction(() => window.ready > 3 || window.failed, null, { timeout: 25000 }); await p.addStyleTag({ content: '.say,.pick,.top,.mute,.run,.end,.sr{visibility:hidden!important}' }); await p.waitForTimeout(+(process.env.WAIT || 2600)); await p.screenshot({ path: out }); console.log('찍음', path.basename(out)); await p.close(); } } finally { await b.close(); }
+})().catch((e) => { console.error(e.message); process.exit(1); });

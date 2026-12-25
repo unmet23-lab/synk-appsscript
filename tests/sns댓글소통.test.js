@@ -2883,15 +2883,11 @@ test('P2-11 виз 경계 · 현지 숫자 전화번호 가림 · OUTPUT_SCHEMA 
 
 // ───────── GPT 교차 검수 반영(2026-12-08): GA1~GA6 · GB1~GB10 ─────────
 
-test('GA1 운영 원칙 문서: 댓글 자동 소통은 허용 22개 언어(기존 7개 + LAB 15개, 정책 잠금 3개 제외)', () => {
-  const 원칙 = fs.readFileSync(path.join(__dirname, '..', 'docs', 'AI_운영원칙.md'), 'utf8');
-  const 줄 = 원칙.split('\n').find((l) => l.includes('SNS 일반 댓글 자동 소통'));
-  assert.ok(줄, '자동 소통 줄');
-  assert.match(줄, /허용 22개 언어/);
-  assert.match(줄, /LAB 확장 15개/);
-  assert.match(줄, /정책 잠금 페르소나 3개/);
-  assert.doesNotMatch(줄, /허용 7개 언어/);
-  assert.equal(doc.autoAllowedLanguages.length, 22);
+test('GA1 설계 문서가 적은 자동 답글 허용 언어와 정책 잠금 페르소나는 정본 목록과 같다', () => {
+  const 설계 = fs.readFileSync(path.join(__dirname, '..', 'docs', '설계_SNS댓글_자동소통_20261207.md'), 'utf8').split(/\r?\n/);
+  const 적힌 = (이름, 꼴) => [...(설계.find((l) => l.includes(`**${이름}:**`)) || '').matchAll(꼴)].map((m) => m[1]).sort();
+  assert.deepEqual(적힌('자동 공개 답글 허용 언어', /`([a-z]{2,3}(?:-[A-Za-z]{2,4})?)`/g), [...doc.autoAllowedLanguages].sort());
+  assert.deepEqual(적힌('초안만 남기는 것', /`([a-z]+-[a-z]+)`/g), [...페르소나.LOCKED_PERSONA_IDS].sort());
 });
 
 test('GA2 · GB10 → R2 GA3: 따옴표로 감싼 날짜 뜻풀이도 date_promise로 막는다(따옴표 면제 구멍 없음), 따옴표 밖 · 약속 서술도 그대로', () => {

@@ -19,7 +19,7 @@ test('끝 줄 견주기 — 플랫폼 낱말 하나 · 글자 인식 오타는 �
   assert.equal(반복.similar('synk SHIFT', 'synk SHIFT'), 0, '끝 이름표는 끝 줄이 아니다');
   assert.equal(반복.similar('• SYNK 브리핑', '@synkbrief'), 0);
   assert.equal(반복.similar('글 티 나면,', '글 티 나면,'), 0, '일곱 글자 아래 조각');
-  assert.ok(반복.similar('여러분 방엔 뭐가 들어왔나요?', '여러분은 어느 포스터가 좋아요?') < 반복.LINE_NEAR, '다른 물음');
+  assert.ok(반복.similar('여러분 방엔 뭐가 들어왔나요?', '여러분은 어느 포스터가 좋아요?') < 반복.LINE_SAME, '다른 물음');
   assert.equal(반복.similar('Comment below', 'Comment below'), 1);
 });
 
@@ -41,16 +41,16 @@ test('글자 인식 그림 하나 → 줄마다 1080×1920 기준 높이', () =>
   assert.deepEqual(lines, [{ text: '끝 줄', h: 30 }]);
 });
 
-test('무대 — 첫 · 끝 장면이 둘 다 닮으면 고칠 것, 하나만이면 확인할 것(펠트 카페처럼 늘 같은 장소의 첫 장면)', () => {
+test('무대 — 첫 · 끝 장면이 둘 다 닮으면 고칠 것, 하나만이면 넘어간다(펠트 카페처럼 늘 같은 장소의 첫 장면)', () => {
   const frame = (v) => Buffer.alloc(9 * 16 * 3, v);
   const near = Math.round(255 * 0.05), far = Math.round(255 * 0.3);
   const ours = { first: frame(100), last: frame(100) };
   assert.equal(반복.stageVerdict(ours, { first: frame(100 + near), last: frame(100 - near) }).level, '고칠 것');
   const one = 반복.stageVerdict(ours, { first: frame(100 + near), last: frame(100 + far) });
-  assert.equal(one.level, '확인할 것');
+  assert.equal(one.level, null);
   assert.ok(Math.abs(one.first - near / 255) < 1e-9);
   assert.equal(반복.stageVerdict(ours, { first: frame(100 + far), last: frame(100 + far) }).level, null);
-  assert.equal(반복.stageVerdict(ours, { first: Buffer.alloc(3), last: frame(100) }).level, '확인할 것', '크기가 다른 장면은 견주지 않는다');
+  assert.equal(반복.stageVerdict(ours, { first: Buffer.alloc(3), last: frame(100) }).level, null, '크기가 다른 장면은 견주지 않는다');
 });
 
 test('지난 편 — 이 판보다 이른 그 계정 두 편, 보류 · 취소됨 · 지움 판과 버린 편 · 이 편은 뺀다', () => {
@@ -226,8 +226,8 @@ test('인사 판본의 「첫 장면」은 인사 뒤 원본의 첫 장면이다
   const 기록 = (파일, 덧) => fs.writeFileSync(path.join(path.dirname(파일), '렌더.json'), JSON.stringify({ 영상: 'docs/x/video.mp4', ...덧 }));
   // 렌더 기록이 없으면(또는 인사초가 없으면) 전처럼 0.3초 — 인사 그림이 잡힌다
   assert.equal(반복.greetSec(인사판), 0);
-  assert.equal(반복.stageVerdict(장면(인사판), 장면(원본)).level, '확인할 것', '고치기 전 꼴: 같은 무대인데 첫 장면이 달라 고칠 것이 못 뜬다');
-  assert.equal(반복.stageVerdict(장면(인사판), 장면(다른편)).level, '확인할 것', '고치기 전 꼴: 다른 원본인데 인사 그림 때문에 첫 장면이 같다');
+  assert.equal(반복.stageVerdict(장면(인사판), 장면(원본)).level, null, '고치기 전 꼴: 같은 무대인데 첫 장면이 달라 고칠 것이 못 뜬다');
+  assert.ok(반복.stageVerdict(장면(인사판), 장면(다른편)).first < 반복.STAGE_SAME, '고치기 전 꼴: 다른 원본인데 인사 그림 때문에 첫 장면이 같다');
   기록(인사판, { 인사초: 1.2 });
   기록(다른편, { 인사초: 1.2 });
   assert.equal(반복.greetSec(인사판), 1.2);
@@ -309,7 +309,7 @@ test('⑯ 돌림 판 끝 줄 — 판본 글.json에서 끝 장면에 뜬 줄을 
 
 test('⑯ 돌림 판 끝 줄 — 데바나가리처럼 모음 기호가 붙는 글자도 그대로 견준다(모음 기호를 떼면 「मनमै राख!」가 일곱 글자 아래로 줄어 0이 된다)', () => {
   assert.equal(반복.similar('मनमै राख!', 'मनमै राख!'), 1);
-  assert.ok(반복.similar('यो पनि मनमनै', 'मनमै राख!') < 반복.LINE_NEAR, '뜻이 같아도 다른 말(네팔 미안 · 화날때)은 같은 줄이 아니다');
+  assert.ok(반복.similar('यो पनि मनमनै', 'मनमै राख!') < 반복.LINE_SAME, '뜻이 같아도 다른 말(네팔 미안 · 화날때)은 같은 줄이 아니다');
   assert.ok(반복.similar('कसलाई “नजाऊ” भन्न मन छ?', 'कसलाई नजाऊ भन्न मन छ') >= 반복.LINE_SAME);
   // 이모지 변형 선택자(U+FE0F — 이것도 붙는 기호)는 뗀다 — 남기면 손 판 끝줄 「우리의 한국어 ❤️」가 일곱 글자로 늘어 새로 걸린다(GPT 검수 GA3)
   assert.equal(반복.similar('우리의 한국어 ❤️', '우리의 한국어 ❤️'), 0);
@@ -360,7 +360,7 @@ test('⑯ 돌림 판 끝 줄 — 러시아 「только про себя!」 �
     const 줄 = (name, 판) => r.summary.지난편.find((s) => s.편 === name && s.판.includes(판));
     assert.equal(줄('LAB_미안', 'lab-ru-vk').끝줄, 1);
     assert.equal(줄('LAB_미안', 'lab-ru-vk').끝줄읽기, '판본 글 · 판본 글');
-    assert.ok(줄('LAB_지마', 'lab-ru-vk').끝줄 < 반복.LINE_NEAR, '지마(「가지 마 = Не уходи」)와는 다르다');
+    assert.ok(줄('LAB_지마', 'lab-ru-vk').끝줄 < 반복.LINE_SAME, '지마(「가지 마 = Не уходи」)와는 다르다');
     // 손으로 단 판은 전처럼 글자 인식 — 같은 영상이어도 엉뚱한 읽힘끼리라 잡히지 않는다(이번 고침 밖)
     assert.deepEqual(codes(끝('lab-ru-rutube')), []);
     assert.equal(줄('LAB_미안', 'lab-ru-rutube').끝줄읽기, '글자 인식 · 글자 인식');
@@ -382,7 +382,7 @@ test('⑯ 돌림 판 끝 줄 — 러시아 「только про себя!」 �
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test('⑯ 돌림 판 끝 줄 「같음」 — 게시결과로 세 갈래(나간 판 막지 않음 · 걸린 판 확인할 것 · 안 건 판 고칠 것), 손 판은 늘 고칠 것, 「돌림」.끝줄되부름 짝은 확인할 것', () => {
+test('⑯ 돌림 판 끝 줄 「같음」 — 게시결과로 세 갈래(나간 판 막지 않음 · 걸린 판 확인할 것 · 안 건 판 고칠 것), 손 판은 늘 고칠 것, 「돌림」.끝줄되부름 짝은 막지 않음', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), '무대반복-갈래-'));
   fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
   const 편 = (name) => path.join(root, 'docs', '마케팅', name);
@@ -418,23 +418,16 @@ test('⑯ 돌림 판 끝 줄 「같음」 — 게시결과로 세 갈래(나간 
     assert.match(r.findings.find((f) => f.code === 'ending-repeat' && f.where === 'lab-kz-tiktok').message, /동결.*두 편 이상.*「돌림」\.이미받음.*「돌림」\.끝줄되부름/, '⑯은 지난 두 편을 보니 한 편만 끼워서는 안 풀린다(GA4)');
     assert.match(r.findings.find((f) => f.code === 'ending-repeat' && f.where === 'lab-instagram').message, /준비\.json 「끝줄」에 새 줄/, '손 판은 전처럼 끝줄을 새로 적으라고');
 
-    // 되부르는 짝 — 미안 쪽에 적어도(지난 편) 화날때 쪽에서 보면 확인할 것으로 내린다. 나간 돌림 판은 여전히 안 보인다
+    // 되부르는 짝 — 미안 쪽에 적어도(지난 편) 화날때 쪽에서 보면 막지 않는다. 나간 돌림 판은 여전히 안 보인다
     편쓰기('LAB_미안', '2026-11-20T19:00:00+03:00', 판본줄.미안, { 되부름: [{ 편: 'LAB_화날때', 까닭: '해설 딱지 「속으로만!」이 화날때 끝 카드를 되부른다' }] });
     const c = 견주기();
     const 되 = c.findings.filter((f) => /^ending-/.test(f.code)).map((f) => `${f.level}:${f.code}@${f.where}`).sort();
-    assert.deepEqual(되, ['고칠 것:ending-repeat@lab-instagram', '확인할 것:ending-callback@lab-kz-tiktok · lab-ru-rutube'], '되부름은 돌림 판에만 — 손 판은 전처럼 고칠 것(GPT 검수 GA1)');
-    assert.match(c.findings.find((f) => f.code === 'ending-callback').message, /속으로만!」이 화날때 끝 카드를 되부른다/);
+    assert.deepEqual(되, ['고칠 것:ending-repeat@lab-instagram'], '되부름은 돌림 판에만 — 손 판은 전처럼 고칠 것(GPT 검수 GA1)');
     assert.equal(c.summary.지난편.find((s) => s.판.includes('lab-kz-tiktok')).끝줄되부름, true);
     // 이름이 틀리면 내리지 않는다
     편쓰기('LAB_미안', '2026-11-20T19:00:00+03:00', 판본줄.미안, { 되부름: ['LAB_화날떄'] });
     assert.ok(codes(견주기().findings).includes('고칠 것:ending-repeat'));
 
-    // 「비슷함」(0.45~0.6)도 나간 돌림 판에는 안 낸다 — 러시아 미안 끝 질문 ~ 지마 끝 질문 0.53
-    편쓰기('LAB_지마', '2026-11-19T19:00:00+03:00', 판본줄.지마);
-    편쓰기('LAB_미안', '2026-11-20T19:00:00+03:00', 판본줄.미안, { 결과: [{ 계정: 'lab-ru-vk', 상태: '게시됨' }] });
-    const 미안 = 묶음.load(편('LAB_미안'));
-    const m = 반복.repeatFindings(미안, 묶음.plates(미안), { list: 반복.episodes([root]), stage, screen, narration: () => [] });
-    assert.deepEqual(m.findings.filter((f) => f.code === 'ending-similar').map((f) => f.where), ['lab-ru-rutube · lab-kz-tiktok']);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

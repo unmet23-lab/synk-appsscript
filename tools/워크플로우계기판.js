@@ -286,7 +286,7 @@ const MODEL_KEYS = ['id', 'kind', 'kindLabel', 'task', 'name', 'sourceUrl', 'loc
   'isOwnSpace', 'usageLabel', 'shortRole', 'beginnerTip'];
 const STAGE_KEYS = ['id', 'order', 'name', 'shortName', 'role', 'beginnerTip', 'count', 'activeCount'];
 const ACTOR_KEYS = ['id', 'name', 'subtitle', 'roleSummary', 'beginnerTip', 'count', 'activeCount'];
-const RSI_KEYS = ['connected', 'hasHealthTool', 'hasSelfImproveJob', 'snapshotDate', 'snapshotCount', 'summaryText'];
+const RSI_KEYS = ['connected', 'hasHealthTool', 'snapshotDate', 'snapshotCount', 'summaryText'];
 const RSI_METRIC_KEYS = ['bloatedDocs', 'staleOldCount', 'expiredClauses', 'firstPassRate', 'totalSkips', 'tasteHitRate', 'collectionIssues',
   'repeatedReviews', 'autoFixCandidates', 'redesignCandidates'];
 

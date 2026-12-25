@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 477,
+  "expectedCount": 458,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2847,33 +2847,9 @@
       "profile": "default"
     },
     {
-      "id": "S357",
-      "file": "tests/워커기억_검수루프.test.mjs",
-      "name": "[r3] 기본 설정 CLI: 단일 node 워커 · 검수는 반입되고, 셸 워커와 node 안 셸 자식은 원본을 못 바꾼다",
-      "group": "Windows 전용",
-      "route": "windows",
-      "profile": "default"
-    },
-    {
-      "id": "S358",
-      "file": "tests/워커기억_검수루프.test.mjs",
-      "name": "[A3 · GA8] 2회차 Red 사본의 .synk-tmp에는 저무결성 셸 자식이 쓸 수 있고, 사본의 코드 트리에는 못 쓴다",
-      "group": "Windows 전용",
-      "route": "windows",
-      "profile": "default"
-    },
-    {
       "id": "S359",
       "file": "tests/워커기억_검수루프.test.mjs",
       "name": "[GA4] 브리지 DLL은 PowerShell 7에서 디스크 없이 메모리로 컴파일하고, 반사 구조가 BRIDGE_CS와 다르면 거부한다",
-      "group": "Windows 전용",
-      "route": "windows",
-      "profile": "default"
-    },
-    {
-      "id": "S360",
-      "file": "tests/워커기억_검수루프.test.mjs",
-      "name": "[r7 GA3 · GA7] 감시는 Windows에서 대소문자를 가리지 않는다 — GONE.MJS의 잠깐 출현도 gone.mjs 적중",
       "group": "Windows 전용",
       "route": "windows",
       "profile": "default"
@@ -3202,30 +3178,6 @@
       "id": "S401",
       "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
       "name": "Wave 4 comprehension checks scores, blocks, paths and JS/TS/Python symbols",
-      "group": "CORTEX 구문 분석과 원장 전송",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S402",
-      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
-      "name": "Wave 4 hierarchical assertions, option keys, aliases, module resolution and parse failures",
-      "group": "CORTEX 구문 분석과 원장 전송",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S403",
-      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
-      "name": "Wave 4 helper calls and shadowed assertion bindings cannot hide a lost assertion",
-      "group": "CORTEX 구문 분석과 원장 전송",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S404",
-      "file": "tests/cortex-wave4-lex-ledger-net.test.mjs",
-      "name": "Wave 4 named default and barrel members resolve through transitive ESM bindings",
       "group": "CORTEX 구문 분석과 원장 전송",
       "route": "local",
       "profile": "default"
@@ -3667,110 +3619,6 @@
       "file": "tests/공개검사_러스트가속.test.mjs",
       "name": "숫자와 식별자 경계, 메일 예외를 섞은 배치도 정규화 키까지 같다",
       "group": "CORTEX 공개검사 Rust 가속",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S461",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "ready, unused and replaced children count exactly the commits actually sent",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S462",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "a fresh child handles exactly one validated commit and exits before return",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S463",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "scope errors, unused children and changed environment do not send bytes to the prepared process",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S464",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "a pin no longer available at submission prevents any write in require mode",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S465",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "a protocol pin change alone invalidates a ready process with the same executable",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S466",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "discard a prepared process without sending bytes on idle timer",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S467",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "discard a prepared process without sending bytes on elapsed time before timer",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S468",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "discard a prepared process without sending bytes on cwd change",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S469",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "discard a prepared process without sending bytes on unsolicited output",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S470",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "changed original survives a prepared commit",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S471",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "no spawn event yet, timeout after submission and a failed kill still require close and recovery",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S472",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "an unrelated response after sending cannot trigger another commit",
-      "group": "CORTEX 원장 단건 처리",
-      "route": "local",
-      "profile": "default"
-    },
-    {
-      "id": "S473",
-      "file": "tests/cortex-wal-single-start.test.mjs",
-      "name": "worker sends nothing before the final checkpoint, even on cancellation",
-      "group": "CORTEX 원장 단건 처리",
       "route": "local",
       "profile": "default"
     },

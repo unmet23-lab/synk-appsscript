@@ -9,7 +9,7 @@ const { acquireWalLock, releaseWalLock } = require('./wal-lock.cjs');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const { runNativeCommandSync, prepareWalProcess } = require('../lib/cortex-native-bridge.cjs');
+const { runNativeCommandSync } = require('../lib/cortex-native-bridge.cjs');
 const { recordWalUsage } = require('./wal-telemetry.cjs');
 const acl = require('./win32-acl.cjs');
 const legacyWal = () => require('./win32-wal-legacy.cjs');
@@ -51,23 +51,7 @@ function walDirFor(repoRoot, runId) { return path.join(repoRoot, LOOP_DIR, `wal-
  * @param {boolean} [o.__testNativeCrash] 네이티브 프로세스를 실제 종료시켜 복구를 시험한다.
  * @returns {{code:number, walDir:string, imported?:string[], reason?:string, recovery?:object}}
  */
-function commitWithWal(options) { return commitChecked(options); }
-
-// Reuse the full validation path even when startup overlaps the last checks.
-function prepareSingleCommit() {
-  const child = prepareWalProcess();
-  if (!child) return null;
-  let used = false;
-  async function commit(options) {
-    if (used) throw new Error('CORTEX_WAL_ALREADY_USED');
-    used = true;
-    try { return await commitChecked(options, child); }
-    finally { await child.close(); }
-  }
-  return { commit, close() { used = true; return child.close(); } };
-}
-
-function commitChecked({ repoRoot, runId = newRunId(), entries = [], __testCrashAfter, __testNativeCrash = false, __testBeforeCommitted, __testAfterCommitted, platform = process.platform, timeoutMs } = {}, prepared) {
+function commitWithWal({ repoRoot, runId = newRunId(), entries = [], __testCrashAfter, __testNativeCrash = false, __testBeforeCommitted, __testAfterCommitted, platform = process.platform, timeoutMs } = {}) {
   const root = path.resolve(repoRoot);
   if (!RUN_ID_RE.test(String(runId))) throw new LoopExit(EXIT.ARG, 'bad_run_id', { runId });
   const walDir = walDirFor(root, runId);
@@ -115,27 +99,7 @@ function commitChecked({ repoRoot, runId = newRunId(), entries = [], __testCrash
       || typeof __testBeforeCommitted === 'function' || typeof __testAfterCommitted === 'function'
       || (__testCrashAfter && !__testNativeCrash)) return legacy();
   const payload = { runId: String(runId), entries: normalized, __testCrashAfter };
-  const fresh = () => runWal('wal-commit', root, payload, legacy, timeoutMs);
-  if (!prepared || normalized.length !== 1 || __testCrashAfter || __testNativeCrash || timeoutMs !== undefined)
-    return finishCommit(fresh(), walDir);
-  return finishPrepared(prepared, root, payload, fresh, walDir);
-}
-
-async function finishPrepared(prepared, root, payload, fresh, walDir) {
-  let frame;
-  try {
-    frame = await prepared.submit(root, payload);
-  } catch (error) {
-    if (error.code === 'CORTEX_NATIVE_MUTATING_CRASH_RECOVERY_REQUIRED') recordWalUsage('native');
-    throw error;
-  }
-  // An unused child did no work. runWal accounts for its replacement.
-  if (frame === null) return finishCommit(fresh(), walDir);
-  recordWalUsage('native');
-  return finishCommit(walResult(frame), walDir);
-}
-
-function finishCommit(result, walDir) {
+  const result = runWal('wal-commit', root, payload, legacy, timeoutMs);
   if (result.code === EXIT.ARG || result.code === EXIT.SCOPE) {
     const meta = { walDir: result.walDir ?? walDir, recovery: result.recovery };
     throw Object.assign(new LoopExit(result.code, result.reason, { ...result.detail, ...meta }), meta);
@@ -191,6 +155,6 @@ function recoverOrRollbackWal({ walDir, repoRoot, runId, platform = process.plat
 }
 
 module.exports = {
-  ...acl, runWal, commitWithWal, prepareSingleCommit, recoverOrRollbackWal, acquireWalLock, releaseWalLock, fsyncDir,
+  ...acl, runWal, commitWithWal, recoverOrRollbackWal, acquireWalLock, releaseWalLock, fsyncDir,
   SimulatedCrash, walDirFor, writeJsonSync,
 };

@@ -15,7 +15,7 @@ const 구독 = require(도구);
 
 /* FAKE_AGY_MODE: linger(결과 뒤 손주와 함께 버팀) · exit(결과 뒤 스스로 끝남) · status(SUCCESS 아님, 버팀)
  * · noresult(결과 없이 종료 3) · silent(아무것도 안 내고 버팀) · badline(JSON 아닌 줄, 버팀).
- * 방에 놓인 그림은 모두 연 것으로 사건을 남긴다. FAKE_AGY_SKIP에 적은 그림은 열지 않고 답한다.
+ * 방에 놓인 그림은 모두 연 것으로 사건을 남기고, 진짜 agy처럼 모델 부름(agent_response)을 열기 전과 다 연 뒤에 한 번씩 남긴다. FAKE_AGY_SKIP에 적은 그림은 열지 않고 답한다.
  * FAKE_AGY_LOG에 pid·작업 폴더·인자·받은 글 길이, 손주 pid를 한 줄씩 남긴다. */
 const 가짜 = `
 const fs = require('fs');
@@ -35,12 +35,14 @@ process.stdin.on('end', () => {
   if (판 === 'silent') return 버티기();
   if (판 === 'badline') { console.log('새 판이 있습니다'); return 버티기(); }
   사건({ event: 'init', init: { model: 모델 } });
-  사건({ event: 'step_update', step_update: { state: 'DONE' } });
+  const 부름 = () => { for (const state of ['ACTIVE', 'DONE']) 사건({ event: 'step_update', step_update: { step_type: 'agent_response', state } }); };
+  부름();
   for (const f of fs.readdirSync('.').filter((n) => /^그림/.test(n) && n !== process.env.FAKE_AGY_SKIP)) {
     const 도구 = { step_type: 'tool', tool_name: 'read_file', tool_info: { name: 'read_file', parameters: { ImageOptions: { MediaResolution: 'high' }, Path: require('path').resolve(f) } } };
     for (const state of ['ACTIVE', 'DONE']) 사건({ event: 'step_update', step_update: { ...도구, state } });
   }
   if (판 === 'noresult') { console.error('가짜 오류: 몫을 못 읽었다'); process.exit(3); }
+  부름();
   사건({ event: 'result', result: 판 === 'status'
     ? { status: 'ERROR', error: '가짜 몫 초과' }
     : { status: 'SUCCESS', response: '가짜 답 ' + 글.length, usage: { total_tokens: 7 } } });
@@ -223,6 +225,39 @@ test('상태가 SUCCESS가 아니면 지금처럼 오류로 내고, 남아 있�
   } finally {
     무대.치우기();
   }
+});
+
+test('agy받기는 모델 부름마다 그 앞에서 새로 연 파일 수(차례)를 함께 돌려준다', { timeout: 60_000 }, async () => {
+  const 무대 = 무대만들기('exit');
+  try {
+    for (const [이름, 몸] of [['그림1.png', 그림몸.png], ['그림2.jpg', 그림몸.jpg]]) fs.writeFileSync(path.join(무대.뿌리, 이름), 몸);
+    const 받음 = await 구독.agy받기({ bin: 무대.bin, args: ['--model', 'm'], cwd: 무대.뿌리, input: 사용자줄('글'), env: 무대.env, 제한Ms: 30_000 });
+    assert.deepEqual([받음.차례, 받음.연것.length], [[0, 2], 2]);
+    await 받음.닫기();
+  } finally {
+    무대.치우기();
+  }
+});
+
+/* agy 기록 한 벌: 빠짐들[i] = i번째 모델 부름 앞에서 빼고 이름만 보낸 수. 줄 꼴은 12-25 실제 기록 그대로다 */
+const agy기록 = (빠짐들, 크기 = 10424403) => 빠짐들.map((n) => `W1225 09:51:22.745967     738 resolve.go:379] mediaresolve: degrading over-budget media (origin=MEDIA_REF_ORIGIN_UNSPECIFIED, mime="video/mp4", size=${크기}) to descriptor\n`.repeat(n)
+  + 'I1225 09:51:36.634547     738 http_helpers.go:850] URL: https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse Trace: 0x1\n').join('');
+
+test('닿은것확인(12-25): 새로 연 것이 실리지 않은 답만 버리고, 오래된 것만 빠진 답은 받는다', (t) => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-agy-log-'));
+  t.after(() => fs.rmSync(방, { recursive: true, force: true }));
+  const 기록 = path.join(방, 'agy-call.log');
+  const 본다 = (빠짐들, 차례) => { fs.writeFileSync(기록, agy기록(빠짐들)); return () => 구독.닿은것확인(기록, 차례); };
+  // 같은 편을 4 · 8 · 13MB로 눌러 실제로 부른 기록 셋. 새로 연 구간은 늘 실렸고, 모델이 화면을 보고 결함 셋에서 넷을 짚었다
+  for (const [빠짐들, 차례] of [[[0, 0, 0, 3, 6], [0, 3, 3, 3, 3]], [[0, 0, 1, 3, 5, 7, 9, 10], [0, 3, 1, 2, 2, 2, 2, 1]], [[0, 0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 1, 1, 1, 1, 1, 1, 1]], [[0, 0], []]]) assert.doesNotThrow(본다(빠짐들, 차례), 빠짐들.join());
+  for (const [이름, 빠짐들, 차례] of [['처음 연 큰 영상이 빠짐', [0, 1], [0, 1]], ['한꺼번에 연 둘 가운데 하나가 빠짐', [0, 1], [0, 2]], ['뒤에 새로 연 것까지 빠짐', [0, 0, 2], [0, 1, 1]]]) {
+    assert.throws(본다(빠짐들, 차례), /이름만 보냈다\(video\/mp4 10\.4MB\) — 모델이 보지 못한 답/, 이름);
+  }
+  assert.throws(본다([0, 0, 1, 1], [0, 1, 1]), /부름 3번과 기록 4번이 달라 맞춰 보지 못함/, '다시 보낸 부름이 섞여 맞춰 볼 수 없으면 받지 않는다');
+  assert.throws(본다([0, 1], undefined), /맞춰 보지 못함/, '차례를 모르면 받지 않는다');
+  fs.appendFileSync(기록, agy기록([1]).split('\n')[0]);
+  assert.throws(() => 구독.닿은것확인(기록, []), /이름만 보냈다/);
+  for (const f of [path.join(방, '없는기록.log'), null]) assert.doesNotThrow(() => 구독.닿은것확인(f, [0, 1]));
 });
 
 test('제한 시간 안에 result가 없으면 묶음을 닫고 시간 제한 오류로 끝난다', { timeout: 60_000 }, async () => {
