@@ -88,12 +88,23 @@ test('구독이 끝난 계정(billingType none)은 초기화가 지나 0%로 보
     적기(자리('claude-aaa'), 'none', 때);
     assert.deepEqual(이름들(), ['기본', 'aaa', 'bbb', 'ccc'], String(때));
   }
-  // 믿는 시간을 짧게 주면 그보다 낡은 「끝남」은 다시 부른다(오푸스 워커는 32시간)
+  // 하루만 믿으면 하루가 지난 「끝남」은 다시 부른다(오푸스 워커)
   적기(자리('claude-aaa'), 'none', 지금 - 날 + 1000);
   assert.deepEqual(이름들({ 끝남믿는: 날 }), ['기본', 'bbb', 'ccc']);
   적기(자리('claude-aaa'), 'none', 지금 - 날);
   assert.deepEqual(이름들({ 끝남믿는: 날 }), ['기본', 'aaa', 'bbb', 'ccc']);
   assert.deepEqual(이름들(), ['기본', 'bbb', 'ccc'], '검수 목록은 그대로 이틀을 믿는다');
+  // 워커가 불러 보고도 쓰지 못한 때를 남기면 정보가 아무리 낡았어도 그때부터 다시 센다. 구독 중이거나 모르는 계정에는 남기지 않는다(12-25)
+  const 표 = n => path.join(자리(n), '.synk-ended-check');
+  for (const n of ['claude-aaa', 'claude-bbb', 'claude-ccc']) { if (n === 'claude-aaa') 적기(자리(n), 'none', 지금 - 9 * 날); 구독.끝남확인적기(자리(n), { 홈, now: 지금 }); }
+  assert.deepEqual(['claude-aaa', 'claude-bbb', 'claude-ccc'].map(n => fs.existsSync(표(n))), [true, false, false]);
+  for (const [전, 남은] of [[날 - 1000, ['기본', 'bbb', 'ccc']], [날 + 1000, ['기본', 'aaa', 'bbb', 'ccc']]]) {
+    fs.utimesSync(표('claude-aaa'), new Date(지금 - 전), new Date(지금 - 전));
+    assert.deepEqual(이름들({ 끝남믿는: 날 }), 남은);
+  }
+  적기(자리('claude-aaa'), 'stripe_subscription', 지금 - 9 * 날);
+  assert.equal(구독.구독끝났나(자리('claude-aaa'), { now: 지금 }), false, '다시 구독한 것으로 적히면 남긴 때와 상관없이 쓴다');
+  fs.rmSync(표('claude-aaa'));
   적기(자리('claude-aaa'), 'none');
 
   // 기본 로그인은 ~/.claude.json과 ~/.claude/.claude.json 가운데 새로 적힌 쪽을 본다

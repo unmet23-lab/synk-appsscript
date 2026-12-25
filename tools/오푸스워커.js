@@ -48,8 +48,8 @@
  *
  * 규칙
  * - 지시문은 기본 stdin, --지시문 파일이 있으면 그 파일. 기본 모델 claude-opus-5-6, 언제나 --permission-mode auto.
- * - 후보는 tools/lib/클로드구독계정.js의 클로드구독계정조회()로 모은다. 구독이 끝났다는 정보가 32시간 안의 것인 계정은 부르지 않고, 그보다 낡으면
- *   한 번 불러 CLI가 새로 적게 한다(다시 구독하면 저절로 돌아온다 · 12-25). --resume은 세션을 찾아야 하므로 끝난 계정도 본다. 후보마다 정리된 환경과 실행과 같은 폴더(--작업폴더, 없으면 지금 폴더)에서
+ * - 후보는 tools/lib/클로드구독계정.js의 클로드구독계정조회()로 모은다. 구독이 끝난 것을 안 지 하루가 안 된 계정은 부르지 않고, 하루가 지나면
+ *   한 번 불러 본다(다시 구독했으면 그대로 쓰고, 아니면 불러 본 때를 남겨 또 하루를 쉰다 · 12-25). --resume은 세션을 찾아야 하므로 끝난 계정도 본다. 후보마다 정리된 환경과 실행과 같은 폴더(--작업폴더, 없으면 지금 폴더)에서
  *   `claude auth status`를 보고 loggedIn · authMethod claude.ai · apiProvider firstParty인 후보만 남긴다(실행이나 읽기에 실패하면 확인실패).
  *   중복은 email과 조직을 둘 다 알 때만 뺀다(email|id:orgId, orgId가 없으면 email|name:orgName). 조직을 모르면 같은 email이라도 둘 다 둔다.
  * - 보드(board.json)는 순서를 정하는 데만 쓴다. 보드줄찾기()로 지금 로그인한 email의 줄을 읽어, 보드에 주간(live.weekly)이나
@@ -118,7 +118,7 @@ const 계정임대 = require('./lib/계정임대.cjs');
 const 인증보호 = require('../desktop/src/claude-auth-lock.cjs');
 const { spawn, spawnSync } = require('child_process');
 const { DatabaseSync } = require('node:sqlite');
-const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더, 워커끝남믿는ms } = require('./lib/클로드구독계정.js');
+const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더, 끝남확인적기 } = require('./lib/클로드구독계정.js');
 const 무료크레딧 = require('./lib/오푸스워커크레딧.js');
 const 라우팅장부 = require('./lib/오푸스라우팅장부.js');
 const 워커기억주입 = require('./lib/워커기억주입.js');
@@ -128,7 +128,8 @@ const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage lim
 // 서비스 쪽 일시 제한은 계정 한도가 아니다 — 다른 계정으로 돌려도 똑같이 막히므로 한도로 세지 않는다.
 const 서비스제한문구 = /(?:not your usage limit|temporarily limiting requests)/i;
 const 로그인문구 = /(?:not logged in|failed to authenticate|\/login\b|login required|please run.*login|OAuth.*expired|invalid (?:oauth|access|refresh) token)/i;
-const 인증만료 = /(?:http(?:\s+status)?|status|error|api\s+error)[^0-9\n]{0,16}401\b|\b401\s+(?:unauthorized|authentication_error)\b|authentication_error|(?:oauth|access)\s+token\s+(?:has\s+)?expired|token\s+(?:has\s+)?expired|invalid\s+(?:oauth|access)\s+token|구독\s*토큰\s*만료|needs-login/i;
+// 같은 계정을 쓰는 다른 회차가 토큰을 갱신하면 서버가 앞 토큰을 곧바로 취소한다(revoked). 로그인이 풀린 것이 아니라 새 토큰으로 이어 가면 되는 때다(12-25).
+const 인증만료 = /(?:http(?:\s+status)?|status|error|api\s+error)[^0-9\n]{0,16}401\b|\b401\s+(?:unauthorized|authentication_error)\b|authentication_error|(?:oauth|access)\s+token\s+(?:has\s+)?expired|token\s+(?:has\s+)?(?:expired|(?:been\s+)?revoked)|invalid\s+(?:oauth|access)\s+token|구독\s*토큰\s*만료|needs-login/i;
 const 토큰만료인가 = r => (r.is_error || r.code !== 0 || r.막힘 === '인증')
   && 인증만료.test([r.결과, r.오류배열, r.남은글, r.막힘사유].filter(Boolean).join('\n'));
 const 확정인증실패 = reason => reason === 'needs-login' || reason === '토큰 지문 불변' || /^재발급 상한/.test(reason);
@@ -449,7 +450,7 @@ function 중복열쇠({ email, orgId, orgName }) {
   return null;
 }
 
-function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd(), 끝남믿는 = 워커끝남믿는ms } = {}) {
+function 계정검사(env = process.env, { now = Date.now(), cwd = process.cwd(), 끝남믿는 = 24 * 3600e3 } = {}) {
   const { 계정들, 끝난들, 사유: 후보사유 } = 클로드구독계정조회({ env, now, 끝남믿는 });
   const 인증들 = 계정들.map(a => 인증확인(a, env, { cwd }));
   // 후보 폴더의 지금 로그인 — email로 보드 줄을 다시 찾을 때, 다른 후보 폴더의 줄은 그 폴더가 지금도 같은 email · 같은 조직일 때만 쓴다.
@@ -980,8 +981,13 @@ async function 격리준비(folder, 인증옵션, 실행옵션, 이전지문 = n
   try {
     const 처음 = 준비확인();
     if (!갱신필요(처음)) return 처음;
+    // 토큰이 이미 끝났으면 같은 계정을 함께 쓰는 회차도 그 토큰으로는 일하지 못한다. 서로의 자리를 「쓰는 중」으로 보고 물러서면 아무도 새로 받지 못한다(12-25).
+    // 그때는 자리 장부를 보지 않고 하나가 새로 받게 한다. 나머지는 그동안 잠금을 기다렸다가 그 토큰을 쓴다.
+    const { expiresAt } = 인증보호.readClaudeCredentials(folder, 인증옵션);
+    const 끝난토큰 = 재발급 || (expiresAt && expiresAt <= now());
     const lock = await 인증보호.acquireAuthLock(folder, {
       ...인증옵션, purpose: 재발급 ? 'opus-reissue' : 'opus-pre-refresh', waitForSessions: false,
+      ...(끝난토큰 && { legacyLeaseDbPath: '', timeoutMs: 제어대기ms }),
     });
     if (!lock.ok) return lock;
     try {
@@ -1704,6 +1710,7 @@ async function 구독차례돌리기(옵션, 원래, env, 걸림들, 이어, 상
     if (r.막힘 && !r.지시문보냄) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${r.막힘}(${r.막힘사유})\n`);
       걸림들.push({ 이름: 계정.이름, 종류: r.막힘, 사유: r.막힘사유 });
+      if (r.막힘 !== '한도') 끝남확인적기(계정.configDir); // 한도를 돌려준 계정은 살아 있는 구독이다
       고정비우기(r.막힘);
       continue;
     }
@@ -1816,7 +1823,7 @@ function 로컬임대준비(db, env = process.env) {
   };
   /** 평소의 반납(메인 루프 finally · 끝() · exit). 종료 신호 중이면 아무것도 하지 않는다 — 신호 정리기만 판단한다. */
   const 놓기 = () => { if (신호종료중) return; 반납(); };
-  const 심장 = 쓸수있음 ? setInterval(() => { if (지금) { try { 계정임대.임대심장(db, 지금.열쇠, 지금.leaseId); } catch { /* 다음에 다시 */ } } }, 60000) : null;
+  const 심장 = 쓸수있음 ? setInterval(() => { if (지금) { try { 계정임대.임대심장(db, 지금.열쇠, 지금.leaseId); } catch { /* 다음에 다시 */ } } }, 계정임대.임대심장간격ms) : null;
   심장?.unref?.();
   // 종료 신호: 실행 중인 자식 claude(트리)를 먼저 끄고 끝난 것을 확인한 뒤 임대를 반납한다(P1-6 · P3-3) — 자식이 같은 토큰을 쓰는 동안
   // 임대를 놓으면 다음 작업이 같은 계정을 곧바로 빌린다. 반납한 뒤 리스너를 떼고 같은 신호를 다시 받아 기본 동작대로 끝난다.
