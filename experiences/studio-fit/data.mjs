@@ -1,4 +1,4 @@
-/* 내 가게 60초 광고 진단: 고를 것과 정가(2026-12-07 현재 판매가 「부터」 다섯 가지만 싣는다. 이전 가격과 견주는 할인 표기는 쓰지 않는다) */
+/* 내 가게 60초 광고 진단: 고를 것과 정가(2026-12-07 현재 판매가 다섯 가지만 싣는다. 네 상품은 정해진 값이고 기업 홍보영상만 「부터」다. 이전 가격과 견주는 할인 표기는 쓰지 않는다) */
 
 export const STORE_KEY = 'synk.studioFit.v1';
 export const REQUEST_URL = 'https://workspace.synk.im/pulse-app/?start=request';
@@ -30,10 +30,10 @@ export const PLACES = [
 ];
 
 export const BUDGETS = [
-  { id: 'b99', label: '9.9만원부터', sub: '사진' },
-  { id: 'b29', label: '29만원부터', sub: '15초' },
-  { id: 'b59', label: '59만원부터', sub: '30초+편집본' },
-  { id: 'b149', label: '129만원부터', sub: '60초, 시리즈' },
+  { id: 'b99', label: '9.9만원', sub: '사진' },
+  { id: 'b29', label: '29만원', sub: '15초' },
+  { id: 'b59', label: '59만원', sub: '30초+편집본' },
+  { id: 'b149', label: '129만원', sub: '60초, 시리즈' },
   { id: 'b250', label: '250만원부터', sub: '기업 홍보영상' },
   { id: 'unknown', label: '아직 정하지 못했습니다', sub: '' },
 ];
@@ -49,10 +49,10 @@ export const FEELS = [
 ];
 
 export const PRODUCTS = {
-  photo: { name: '제품 광고 사진 5장', price: '9.9만원부터', note: '제품 광고 전용' },
-  s15: { name: '15초 세로 광고', price: '29만원부터', note: '' },
-  d30: { name: '30초 광고와 편집본', price: '59만원부터', note: '' },
-  p60: { name: '브랜드 필름 60초 또는 30초 시리즈 3편', price: '129만원부터', note: '' },
+  photo: { name: '제품 광고 사진 5장', price: '9.9만원', note: '제품 광고 전용' },
+  s15: { name: '15초 세로 광고', price: '29만원', note: '' },
+  d30: { name: '30초 광고와 편집본', price: '59만원', note: '' },
+  p60: { name: '브랜드 필름 60초 또는 30초 시리즈 3편', price: '129만원', note: '' },
   corp: { name: '기업 홍보영상 30~60초와 편집본', price: '250만원부터', note: '' },
 };
 
@@ -181,4 +181,4 @@ export const BUDGET_SHORT_TAILS = {
   },
 };
 
-export const PRICE_NOTE = '예상 정가 범위이며 지금은 결제하지 않습니다. 최종 금액과 일정은 의뢰서 확인 뒤 담당자가 안내합니다.';
+export const PRICE_NOTE = '예상 정가이며 지금은 결제하지 않습니다. 최종 금액과 일정은 의뢰서 확인 뒤 담당자가 안내합니다.';
