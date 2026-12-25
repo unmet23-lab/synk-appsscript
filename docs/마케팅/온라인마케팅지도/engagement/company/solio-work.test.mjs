@@ -951,13 +951,13 @@ test('시계가 하루 넘게 뒤로 가도 앞서 적은 다음 날의 기록�
 const list = (name, count) => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', count],
   properties: { n: { type: 'integer' }, [count]: { type: 'integer' } } } });
 const readJob = { quota: 'read', models: ['haiku', 'luna'], effort: { haiku: 'low', luna: 'low' }, out: 100,
-  system: 'read-system-private', user: '{{today}} {{weekday}}|{{store}}|{{rows}}|{{rules}}|{{doc}}',
-  input: { store: 20, rows: { max: 3, chars: 20 }, rules: { max: 2, chars: 20 }, doc: 40 }, check: { kind: 'read', max: 3 },
+  system: 'read-system-private', user: '{{today}} {{weekday}}|{{store}}|{{rows}}|{{doc}}',
+  input: { store: 20, rows: { max: 3, chars: 20 }, doc: 40 }, check: { kind: 'read', max: 3 },
   schema: { type: 'object', additionalProperties: false, required: ['lines', 'rules', 'date', 'human'],
     properties: { lines: list('lines', 'count'), rules: list('rules', 'times'), date: { type: 'string' }, human: { type: 'boolean' } } } };
 const readPack = sealPack({ v: 1, jobs: { ...pack.jobs, r1: readJob } }, PACK_KEY);
-const NOW = { version: 1, op: 'now', job: 'r1', store: 'shop-private', rows: ['row-private', 'row two'], rules: ['rule-private'], doc: 'guest-private' };
-const PICKED = { lines: [{ n: 2, count: 3 }], rules: [{ n: 1, times: 1 }], date: '2026-12-20', human: false };
+const NOW = { version: 1, op: 'now', job: 'r1', store: 'shop-private', rows: ['row-private', 'row two', 'rule-private'], doc: 'guest-private' };
+const PICKED = { lines: [{ n: 2, count: 3 }], rules: [{ n: 3, times: 1 }], date: '2026-12-20', human: false };
 const fit = (model, init) => success(model, init.body.includes(NOW.doc) ? PICKED : answer);
 const opened = ({ fetch = fit, ...more } = {}) => setup({ pack: readPack, read: { live: true }, fetch, ...more });
 
@@ -976,14 +976,14 @@ test('문의 읽기는 기본이 꺼짐이고, 꺼져 있으면 새 꾸러미를
 });
 
 test('켜면 회차 없이 그 자리에서 읽고 회차 몫과 따로 센다', async () => {
-  let body, reply = fit;
-  const s = opened({ fetch: (model, init) => { body = JSON.parse(init.body); return reply(model, init); } });
+  let body;
+  const s = opened({ fetch: (model, init) => { body = JSON.parse(init.body); return fit(model, init); } });
   const limit = SOLIO_PLANS.free.quotas.read.count;
   assert.deepEqual((await s.call(STATUS)).read, { per: 'day', limit, used: 0 });
   assert.equal(s.row(), null);
   const result = await s.call(NOW);
   assert.deepEqual(result, { status: 200, version: 1, now: iso(initial), ok: true, answer: PICKED, read: { per: 'day', limit, used: 1 } });
-  assert.equal(body.input, '2026-12-16 수요일|shop-private|1. row-private\n2. row two|1. rule-private|guest-private');
+  assert.equal(body.input, '2026-12-16 수요일|shop-private|1. row-private\n2. row two\n3. rule-private|guest-private');
   const row = s.row(), cell = { n: 1, t: row.days[day].read.t, by: row.days[day].read.by };
   assert.deepEqual([row.runs, row.open, row.days[day], row.months['2026-12']], [[], {}, { read: cell }, { read: cell }]);
   assert.deepEqual(Object.keys(cell.by), ['1:luna']);
@@ -991,19 +991,15 @@ test('켜면 회차 없이 그 자리에서 읽고 회차 몫과 따로 센다',
   assert.equal((await s.call(ASK)).run.used, 1);
   const status = await s.call(STATUS);
   assert.deepEqual([status.run.used, status.read.used], [1, 1]);
-  // 규칙이 하나도 없는 값표도 받는다
-  reply = model => success(model, { ...PICKED, rules: [] });
-  assert.equal((await s.call({ ...NOW, rules: [] })).ok, true);
-  assert.match(body.input, /\|없음\|guest-private$/);
 });
 
 test('그 자리에서 부르는 요청은 정한 칸이 모두 있을 때만 받고 두 갈래의 일을 섞지 않는다', async () => {
   const s = opened();
   const without = key => Object.fromEntries(Object.entries(NOW).filter(([k]) => k !== key));
-  for (const input of [...['job', 'store', 'rows', 'rules', 'doc'].map(without), { ...NOW, slot: ASK.slot }, { ...NOW, level: 1 }, { ...NOW, task: 'task0001' },
-    { ...NOW, version: 2 }, { ...NOW, job: 'n1' }, { ...NOW, job: 'constructor' }, { ...NOW, rows: [] }, { ...NOW, rows: 'x' }, { ...NOW, rules: 'x' }, { ...NOW, rules: [1] },
-    { ...NOW, doc: ' ' }, { ...ASK, job: 'r1' }, { ...ASK, rules: [] }]) errorOf(await s.call(input), 400, 'INVALID_INPUT');
-  for (const input of [{ ...NOW, rows: ['a', 'b', 'c', 'd'] }, { ...NOW, rules: ['a', 'b', 'c'] }, { ...NOW, doc: 'x'.repeat(41) }, { ...NOW, rows: ['x'.repeat(21)] }]) {
+  for (const input of [...['job', 'store', 'rows', 'doc'].map(without), { ...NOW, slot: ASK.slot }, { ...NOW, level: 1 }, { ...NOW, task: 'task0001' },
+    { ...NOW, version: 2 }, { ...NOW, job: 'n1' }, { ...NOW, job: 'constructor' }, { ...NOW, rows: [] }, { ...NOW, rows: 'x' }, { ...NOW, rows: [1] }, { ...NOW, rules: ['x'] },
+    { ...NOW, doc: ' ' }, { ...ASK, job: 'r1' }, { ...ASK, rows: ['x'] }]) errorOf(await s.call(input), 400, 'INVALID_INPUT');
+  for (const input of [{ ...NOW, rows: ['a', 'b', 'c', 'd'] }, { ...NOW, doc: 'x'.repeat(41) }, { ...NOW, rows: ['x'.repeat(21)] }]) {
     errorOf(await s.call(input), 413, 'TOO_LONG');
   }
   assert.deepEqual(s.calls, []);
@@ -1014,7 +1010,7 @@ test('그 자리에서 부르는 요청은 정한 칸이 모두 있을 때만 �
 });
 
 test('보낸 줄 밖의 번호가 든 답은 버리고 다시 묻고, 계속 벗어나면 횟수를 돌려준다', async () => {
-  const wrong = { ...PICKED, lines: [{ n: 1, count: 1 }, { n: 3, count: 1 }] };
+  const wrong = { ...PICKED, lines: [{ n: 1, count: 1 }, { n: 4, count: 1 }] };
   const s = opened({ fetch: model => success(model, model === 'luna' ? wrong : { ...PICKED, date: '모레', won: 1 }) });
   errorOf(await s.call(NOW), 502, 'PROVIDER', true);
   const again = opened({ fetch: model => success(model, model === 'luna' ? wrong : { ...PICKED, date: '모레' }) });
@@ -1072,17 +1068,47 @@ test('서버가 다시 뜨면 끝을 못 적은 문의 읽기 예약도 정리�
   assert.deepEqual(next.row().open, {});
 });
 
-test('문의 읽기는 20초 안에서 끝내고 회차 일의 시간은 그대로다', async () => {
-  const clock = { t: initial }, s = opened({ clock, fetch: () => { clock.t += 16000; return failed(); } });
+test('문의 읽기는 25초 안에서 끝내고 회차 일의 시간은 그대로다', async () => {
+  const clock = { t: initial }, s = opened({ clock, fetch: () => { clock.t += 21000; return failed(); } });
   errorOf(await s.call(NOW), 502, 'PROVIDER', true);
   assert.deepEqual(s.calls, ['luna']);
   errorOf(await s.call(ASK), 502, 'PROVIDER', true);
   assert.deepEqual(s.calls.slice(1), ['luna', 'deepseek', 'haiku']);
 });
 
+test('문의를 읽을 때 첫 모델이 멈추면 일찍 끊고 다음 모델이 남은 시간에 읽는다', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const clock = { t: initial }, s = opened({ clock, fetch: (model, init) => (model === 'luna' ? new Promise(() => {}) : fit(model, init)) }), result = s.call(NOW);
+  await tick();
+  clock.t += 15000;
+  t.mock.timers.tick(15000);
+  assert.deepEqual([(await result).answer, s.calls], [PICKED, ['luna', 'haiku']]);
+});
+
+test('켜져 있어도 꾸러미에 그 일이 없거나 부를 모델의 열쇠가 없으면 앱에 열렸다고 하지 않는다', async () => {
+  const keys = Object.fromEntries(Object.entries(KEYS).filter(([name]) => !/OPENAI|ANTHROPIC/.test(name)));
+  for (const s of [opened({ pack: sealed }), opened({ env: keys })]) {
+    const status = await s.call(STATUS);
+    assert.deepEqual([status.open, Object.hasOwn(status, 'read')], [true, false]);
+  }
+});
+
+test('꺼져 있으면 문의 읽기의 모델은 이 길을 열지 않고, 켜져 있어도 그 실패는 회차 일의 모델 차례를 바꾸지 않는다', async () => {
+  const only = sealPack({ v: 1, jobs: { n1: { ...job, models: ['luna'], effort: { luna: 'low' } }, r1: { ...readJob, models: ['haiku'], effort: { haiku: 'low' } } } }, PACK_KEY);
+  const env = Object.fromEntries(Object.entries(KEYS).filter(([name]) => !/OPENAI/.test(name)));
+  assert.equal((await setup({ pack: only, env }).call(STATUS)).open, false);
+  const status = await setup({ pack: only, env, read: { live: true } }).call(STATUS);
+  assert.deepEqual([status.open, status.read.used], [true, 0]);
+  const wrong = { ...PICKED, lines: [{ n: 9, count: 1 }] }, s = opened({ fetch: (model, init) => success(model, init.body.includes(NOW.doc) && model === 'luna' ? wrong : init.body.includes(NOW.doc) ? PICKED : answer) });
+  for (let i = 0; i < 4; i++) assert.equal((await s.call(NOW)).ok, true);
+  assert.deepEqual(s.calls, ['luna', 'haiku', 'luna', 'haiku', 'luna', 'haiku', 'haiku']);
+  assert.equal((await s.call(ASK)).ok, true);
+  assert.equal(s.calls.at(-1), 'luna');
+});
+
 test('문의 읽기의 장부와 기록에 손님 글, 값표, 답을 남기지 않는다', async () => {
   const s = opened(), result = await s.call(NOW);
   assert.equal(result.ok, true);
   const dump = s.store.dump() + JSON.stringify(s.logs);
-  for (const value of [readJob.system, NOW.store, ...NOW.rows, ...NOW.rules, NOW.doc, PICKED.date, '"lines"', '"count"']) assert.ok(!dump.includes(value), value);
+  for (const value of [readJob.system, NOW.store, ...NOW.rows, NOW.doc, PICKED.date, '"lines"', '"count"']) assert.ok(!dump.includes(value), value);
 });

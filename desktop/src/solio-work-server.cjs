@@ -107,10 +107,10 @@ function createWorkServer({getAccessToken, fetcher, url = WORK_URL} = {}) {
     },
     // 손님 문의 하나를 그 자리에서 읽는다. 켜져 있는지부터 묻고, 꺼져 있으면 손님 글을 보내지 않는다.
     // 끄고 켜는 자리는 회사 서버의 solio-plans.mjs(SOLIO_READ) 하나다.
-    async now({store, rows, rules, doc}, options) {
+    async now({store, rows, doc}, options) {
       const {open, read} = await call('status', {level: 1}, options);
       if (open !== true || !read || typeof read !== 'object') throw fail('CLOSED');
-      return answered(await call('now', {job: 'n3', store, rows, rules, doc}, options));
+      return answered(await call('now', {job: 'n3', store, rows, doc}, options));
     },
     async done({slot, level, result, rows}, options) {
       if (!['ok', 'none', 'later', 'failed'].includes(result)) throw fail('INPUT');

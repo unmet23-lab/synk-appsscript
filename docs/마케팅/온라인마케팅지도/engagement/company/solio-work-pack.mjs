@@ -61,12 +61,11 @@ export function validatePack(pack) {
       || !Object.values(effort).every(text) || models.some(m => m !== 'deepseek' && !text(effort[m]))) {
       throw new Error('질문문과 답 설정을 확인해 주세요.');
     }
-    // 그 자리에서 부르는 몫에는 값 줄, 규칙 줄, 손님 글을 함께 받는 일만 둔다.
-    const read = check?.kind === 'read', rows = object(input) && Object.hasOwn(input, 'rows');
-    const part = x => only(x, ['max', 'chars']) && positive(x.max) && positive(x.chars);
+    // 그 자리에서 부르는 몫에는 값표의 줄과 손님 글을 함께 받는 일만 둔다.
+    const read = check?.kind === 'read', [rows, doc] = ['rows', 'doc'].map(k => object(input) && Object.hasOwn(input, k));
     if (read !== !!SOLIO_PLANS.ultra.quotas[quota].now) throw new Error('몫과 답 확인의 종류를 맞춰 주세요.');
-    if (!only(input, ['store', 'rows', 'doc', ...(read ? ['rules'] : [])]) || !positive(input.store) || (!read && rows === Object.hasOwn(input, 'doc'))
-      || !(read ? part(input.rows) && part(input.rules) && positive(input.doc) : rows ? part(input.rows) : positive(input.doc))) {
+    if (!only(input, ['store', 'rows', 'doc']) || !positive(input.store) || (read ? !rows || !doc : rows === doc) || (doc && !positive(input.doc))
+      || (rows && !(only(input.rows, ['max', 'chars']) && positive(input.rows.max) && positive(input.rows.chars)))) {
       throw new Error('재료의 종류와 길이를 확인해 주세요.');
     }
     if (schema?.type !== 'object' || !schemaOk(schema) || !strictOk(schema) || !(read ? readOk(check, schema) : checkOk(check, rows))) throw new Error('답의 꼴과 확인할 칸을 살펴봐 주세요.');
@@ -109,23 +108,17 @@ export function renderJob(job, input, today) {
     if (value.length > max) long();
     return value;
   }
-  function numbered(list, { max, chars }) {
-    if (!Array.isArray(list)) invalid();
-    if (list.length > max) long();
-    return list.map((row, i) => {
-      const line = read(row, chars).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+  const spec = job.input, both = !!spec.rows && !!spec.doc;
+  const values = { today, weekday: '', store: read(input.store, spec.store), rows: '', doc: '' };
+  if (spec.rows) {
+    if (Object.hasOwn(input, 'doc') !== both || !Array.isArray(input.rows) || !input.rows.length) invalid();
+    if (input.rows.length > spec.rows.max) long();
+    values.rows = input.rows.map((row, i) => {
+      const line = read(row, spec.rows.chars).replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
       if (!line.trim()) invalid();
       return (i + 1) + '. ' + line;
     }).join('\n');
-  }
-  const spec = job.input, both = !!spec.rules;
-  const values = { today, weekday: '', store: read(input.store, spec.store), rows: '', rules: '', doc: '' };
-  if (spec.rows) {
-    if (Object.hasOwn(input, 'doc') !== both || !Array.isArray(input.rows) || !input.rows.length) invalid();
-    values.rows = numbered(input.rows, spec.rows);
     if (both) {
-      // 값표에 규칙이 하나도 없는 가게도 있다.
-      values.rules = numbered(input.rules, spec.rules) || '없음';
       values.doc = read(input.doc, spec.doc);
       values.weekday = '일월화수목금토'[new Date(today + 'T00:00:00Z').getUTCDay()] + '요일';
     }
@@ -134,6 +127,6 @@ export function renderJob(job, input, today) {
     values.doc = read(input.doc, spec.doc);
   }
   // 치환 함수로 한 번만 지나가야 재료 안의 달러 기호와 중괄호가 그대로 남는다.
-  const fill = template => template.replace(/\{\{(today|weekday|store|rows|rules|doc)\}\}/g, (_, k) => values[k]);
+  const fill = template => template.replace(/\{\{(today|weekday|store|rows|doc)\}\}/g, (_, k) => values[k]);
   return { ...job, system: fill(job.system), user: fill(job.user) };
 }

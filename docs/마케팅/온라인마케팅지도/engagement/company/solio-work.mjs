@@ -230,7 +230,7 @@ async function request(fetchImpl, model, key, job, ms) {
 
 function validateInput(input, live) {
   if (!object(input) || input.version !== 1) throw invalid();
-  const now = live && input.op === 'now', keys = ['version', 'op', ...(now ? ['job', 'store', 'rows', 'rules', 'doc'] : ['level'])];
+  const now = live && input.op === 'now', keys = ['version', 'op', ...(now ? ['job', 'store', 'rows', 'doc'] : ['level'])];
   if (now) {
     if (typeof input.job !== 'string' || !keys.every(k => Object.hasOwn(input, k))) throw invalid();
   } else if (!validLevel(input.level)) throw invalid();
@@ -256,7 +256,9 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
   const boot = randomUUID(), running = new Set(), resting = new Map(), strikes = new Map();
   // 서버는 잠근 꾸러미만 받는다. 열쇠가 없거나 맞지 않으면 이 길을 닫는다.
   const jobs = openPack(pack, env.SOLIO_WORK_PACK_KEY)?.jobs ?? null;
-  const enabled = MODELS.filter(m => jobs && Object.values(jobs).some(job => job.models.includes(m)));
+  // 문의 읽기가 꺼져 있으면 그 일의 모델은 이 길이 열렸는지를 바꾸지 않는다. 모델의 실패는 회차 일과 따로 세어 회차 일의 모델 차례가 그대로다.
+  const instant = job => SOLIO_PLANS.free.quotas[job.quota]?.now === true, strikeKey = (job, model) => (instant(job) ? 'now:' : '') + model;
+  const enabled = MODELS.filter(m => jobs && Object.values(jobs).some(job => (reading.live || !instant(job)) && job.models.includes(m)));
   const keys = (model, at) => modelKeys(model, env).filter(key => !(resting.get(key.name) > at));
   // 서버 환경에는 새 이름을 더할 수만 있다. 시험 계정에서 모두에게 넓힐 때 다음 이름에 적는다.
   const opened = () => ['', '_2', '_3', '_4'].flatMap(n => String(env['SOLIO_WORK_OPEN' + n] ?? '').split('.'));
@@ -352,18 +354,19 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
 
   function modelsFor(job, at) {
     const list = MODELS.filter(m => job.models.includes(m) && keys(m, at).length);
-    const asleep = m => strikes.get(m)?.until > at;
+    const asleep = m => strikes.get(strikeKey(job, m))?.until > at;
     return [...list.filter(m => !asleep(m)), ...list.filter(asleep)];
   }
 
-  function note(model, key, result) {
+  function note(job, model, key, result) {
+    const id = strikeKey(job, model);
     if (result.kind === 'provider') {
-      const n = (strikes.get(model)?.n ?? 0) + 1;
-      if (n >= L.modelStrikes) strikes.set(model, { n: 0, until: now() + L.modelRestMs });
-      else strikes.set(model, { n, until: strikes.get(model)?.until });
+      const n = (strikes.get(id)?.n ?? 0) + 1;
+      if (n >= L.modelStrikes) strikes.set(id, { n: 0, until: now() + L.modelRestMs });
+      else strikes.set(id, { n, until: strikes.get(id)?.until });
       return;
     }
-    strikes.delete(model);
+    strikes.delete(id);
     if (result.kind === 'key') resting.set(key.name, now() + L.keyRestMs);
     if (result.kind === 'config') record({ event: 'solio-work-config', model, status: result.status, type: result.type });
   }
@@ -379,8 +382,9 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
     for (const [i, model] of order.entries()) {
       if (!canSend()) break;
       if (!keys(model, now()).length) continue;
-      // 같은 모델은 다시 부르거나 열쇠를 바꿔도 처음 정한 마감 안에서만 쓴다.
-      if (!ends.has(model)) ends.set(model, Math.min(deadline, now() + L.modelMs));
+      // 같은 모델은 다시 부르거나 열쇠를 바꿔도 처음 정한 마감 안에서만 쓴다. 문의를 읽을 때는 멈춘 모델을 일찍 끊어 뒤 모델이 답할 시간을 남긴다.
+      const most = ctx.rule.now && i < list.length - 1 ? 0.6 * (deadline - now()) : L.modelMs;
+      if (!ends.has(model)) ends.set(model, Math.min(deadline, now() + Math.min(most, L.modelMs)));
       const until = ends.get(model), tried = new Set();
       if (list.length === 1 && i) {
         if (until - now() < 6000) break;
@@ -400,7 +404,7 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
         attempts.push({ model, usage: t === null ? null : result.usage, t: t ?? turn.hold });
         const checked = result.kind === 'answer' ? checkAnswer(result.value, ctx.job, ctx.input) : null;
         // 읽지 못했거나 꼴이 어긋난 답은 그 모델의 실패로 센다.
-        note(model, key, result.kind === 'invalid' || (result.kind === 'answer' && !checked) ? { kind: 'provider' } : result);
+        note(ctx.job, model, key, result.kind === 'invalid' || (result.kind === 'answer' && !checked) ? { kind: 'provider' } : result);
         if (result.kind === 'key') continue;
         if (checked && !checked.missing) return { answer: checked.answer };
         if (checked) partial = checked.answer;
@@ -458,8 +462,8 @@ export function createSolioWork({ store, identity, env = process.env, fetchImpl 
       clean(row, at);
       return { open: true, plan: key, top: plan.top, level, slot: slotAt(level, at, spread), next: iso(nextAt(level, at, spread)), run: runOf(row, plan, at),
         use: useOf(row, plan, level, at, spread, L.runGuess),
-        // 앱은 이 칸이 있을 때만 손님 글을 보낸다.
-        ...(reading.live ? { read: shareOf(row, plan, 'read', at) } : {}) };
+        // 앱은 이 칸이 있을 때만 손님 글을 보낸다. 부를 일이나 모델이 없으면 켜져 있어도 싣지 않는다.
+        ...(reading.live && Object.values(jobs).some(job => plan.quotas[job.quota]?.now && modelsFor(job, at).length) ? { read: shareOf(row, plan, 'read', at) } : {}) };
     }
     const context = { user, input, plan, level, spread, slot: input.slot ?? null };
     if (input.op !== 'done') return ask(context, res);

@@ -16,14 +16,14 @@ const { readAsk, LIMITS } = require('../desktop/src/solio-ask-lines.cjs');
 const KEY = randomBytes(32).toString('base64');
 const list = count => ({ type: 'array', items: { type: 'object', additionalProperties: false, required: ['n', count], properties: { n: { type: 'integer' }, [count]: { type: 'integer' } } } });
 const pack = sealPack({ v: 1, jobs: { n3: { quota: 'read', models: ['haiku'], effort: { haiku: 'low' }, out: 500, system: '줄 번호만 고른다.',
-  user: '{{today}} {{weekday}}\n{{store}}\n{{rows}}\n{{rules}}\n{{doc}}', check: { kind: 'read', max: 40 },
-  input: { store: LIMITS.store, rows: { max: LIMITS.lines, chars: LIMITS.row + 40 }, rules: { max: LIMITS.rules, chars: LIMITS.row + 40 }, doc: LIMITS.said },
+  user: '{{today}} {{weekday}}\n{{store}}\n{{rows}}\n{{doc}}', check: { kind: 'read', max: 40 },
+  input: { store: LIMITS.store, rows: { max: LIMITS.rows, chars: LIMITS.row }, doc: LIMITS.said },
   schema: { type: 'object', additionalProperties: false, required: ['lines', 'rules', 'date', 'human'], properties: { lines: list('count'), rules: list('times'), date: { type: 'string' }, human: { type: 'boolean' } } } } } }, KEY);
 
 const CANON = Object.freeze({ oneLiner: '동네 꽃집', products: '축하 화분\n꽃바구니', pricing: '축하 화분 23,000원\n꽃바구니 1호 31,000원\n꽃바구니 2호 43,000원\n손글씨 카드 1개당 1,300원 추가' });
 const SAID = '축하 화분 두 개에 카드도 하나씩 넣어 주세요. 1월 9일에 찾을게요. 010-0000-0000 홍길동입니다';
 const NOTE = Object.freeze({ said: SAID, warning: '', stop: null, change: false, counts: [2], unread: ['time'], maybe: {}, fields: Object.freeze({ item: '', price: null, count: 2, date: '2027-01-09', time: '' }) });
-const PICKED = { lines: [{ n: 1, count: 2 }], rules: [{ n: 1, times: 2 }], date: '2027-01-09', human: false };
+const PICKED = { lines: [{ n: 1, count: 2 }], rules: [{ n: 4, times: 2 }], date: '2027-01-09', human: false };
 
 /* 앱의 통신을 회사 서버의 손잡이로 바로 잇는다. 앱이 보낸 글(app)과 모델이 받은 글(model)을 모두 적어 둔다 */
 function wire({ live, reply = PICKED, status = 200 } = {}) {
@@ -64,8 +64,8 @@ test('켜면 가린 글과 번호 줄만 떠나고, 총액은 PC에서 표의 �
   assert.deepEqual(got.read.rows.map(r => [r.text, r.count, r.sum]), [['축하 화분', 2, 46000], ['손글씨 카드 1개당 1,300원 추가', 2, 2600]]);
   assert.deepEqual([got.said, got.fields.date], [SAID, '2027-01-09']);
   assert.equal(s.app.length, 2);
-  assert.deepEqual(JSON.parse(s.app[1]), { version: 1, op: 'now', job: 'n3', store: '동네 꽃집', rows: ['축하 화분 = 23,000원', '꽃바구니 1호 = 31,000원', '꽃바구니 2호 = 43,000원'],
-    rules: ['손글씨 카드 1개당 1,300원 추가 (개수마다)'], doc: '축하 화분 두 개에 카드도 하나씩 넣어 주세요. 1월 9일에 찾을게요. [가림] [가림]입니다' });
+  assert.deepEqual(JSON.parse(s.app[1]), { version: 1, op: 'now', job: 'n3', store: '동네 꽃집', rows: ['축하 화분 = 23,000원', '꽃바구니 1호 = 31,000원', '꽃바구니 2호 = 43,000원', '손글씨 카드 1개당 1,300원 추가 (개수마다)'],
+    doc: '축하 화분 두 개에 카드도 하나씩 넣어 주세요. 1월 9일에 찾을게요. [가림] [가림]입니다' });
   assert.match(s.model[0], /2027-01-05 화요일/);
   for (const text of [...s.app, ...s.model, s.dump(), JSON.stringify(s.logs)]) for (const secret of ['010-0000', '홍길동']) assert.ok(!text.includes(secret));
   // 회사 서버의 장부와 기록에는 손님 글도 값표도 답도 남지 않는다
@@ -77,5 +77,5 @@ test('AI가 넘기거나 엉뚱한 번호를 내거나 서버가 막히면 틀�
   assert.deepEqual([passed.read.human, passed.read.won, passed.fields.price, passed.fields.date], [true, null, null, '2027-01-09']);
   const guess = await wire({ live: true, reply: { ...PICKED, lines: [{ n: 3, count: 1 }], rules: [] } }).read({ ...NOTE, said: '27센치 꽃바구니 하나요' });
   assert.deepEqual([guess.read.human, guess.read.won], [true, null]);
-  for (const broken of [{ reply: { ...PICKED, lines: [{ n: 4, count: 1 }] } }, { reply: { ...PICKED, total: 1 } }, { reply: '값은 만 원입니다' }, { status: 500 }]) assert.ok(await wire({ live: true, ...broken }).read() === NOTE);
+  for (const broken of [{ reply: { ...PICKED, lines: [{ n: 5, count: 1 }] } }, { reply: { ...PICKED, total: 1 } }, { reply: '값은 만 원입니다' }, { status: 500 }]) assert.ok(await wire({ live: true, ...broken }).read() === NOTE);
 });

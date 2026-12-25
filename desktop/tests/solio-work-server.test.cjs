@@ -37,7 +37,7 @@ test('고정 주소에 해당 요청의 칸만 보내고 서버가 내린 세기
 });
 
 test('손님 문의는 켜져 있는지부터 묻고, 꺼져 있으면 손님 글을 보내지 않는다', async () => {
-  const input = {store: '가게', rows: ['값 줄'], rules: ['규칙 줄'], doc: '손님 글'}, calls = [];
+  const input = {store: '가게', rows: ['값 줄', '규칙 줄'], doc: '손님 글'}, calls = [];
   const create1 = answers => create((url, init) => { calls.push(JSON.parse(init.body)); return reply(answers.shift()); });
   for (const closed of [{open: false}, state, {...state, read: null}, {...state, read: true}]) {
     calls.length = 0;

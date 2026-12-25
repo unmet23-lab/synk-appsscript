@@ -486,9 +486,9 @@ function checkedText(value, schema, { facts = [], both = [], plain = [], must = 
 // 손님 문의를 읽은 답은 앱이 보낸 줄 번호 안에 있는지만 본다. 하나라도 벗어나면 그 줄만 빼지 않고 답을 통째로 버린다.
 // 한 줄이 빠진 채 셈하면 틀린 값이 되기 때문이다. 정한 칸만 다시 담아 다른 글이 앱에 닿지 않게 한다.
 function checkedRead({ lines, rules, date, human }, { max }, input) {
-  const whole = v => Number.isSafeInteger(v) && v >= 1 && v <= 9999;
-  const inside = (list, sent, count) => list.length <= max && list.every(x => whole(x.n) && x.n <= sent.length && whole(x[count]));
-  if (!inside(lines, input.rows, 'count') || !inside(rules, input.rules, 'times')) return null;
+  const whole = v => Number.isSafeInteger(v) && v >= 1 && v <= 99999;
+  const inside = (list, count) => list.length <= max && list.every(x => whole(x.n) && x.n <= input.rows.length && whole(x[count]));
+  if (!inside(lines, 'count') || !inside(rules, 'times')) return null;
   const day = /^20\d\d-\d\d-\d\d$/.test(date) ? date : '';
   return { answer: { lines: lines.map(({ n, count }) => ({ n, count })), rules: rules.map(({ n, times }) => ({ n, times })), date: day, human }, missing: false };
 }

@@ -25,7 +25,7 @@ export const SOLIO_READ = Object.freeze({ live: false });
 
 export const SOLIO_WORK_LIMITS = Object.freeze({
   runAsks: 45, runCalls: 180, callsPerDay: 3000, liveAsks: 2, perMinute: 60, bodyBytes: 131072, bodyChars: 100000,
-  modelMs: 40000, totalMs: 100000, nowMs: 20000, nowCalls: 4, modelRestMs: 300000, modelStrikes: 3, keyRestMs: 3600000,
+  modelMs: 40000, totalMs: 100000, nowMs: 25000, nowCalls: 4, modelRestMs: 300000, modelStrikes: 3, keyRestMs: 3600000,
   orphanMs: 600000, resumeMs: 86400000, keepDays: 40, keepMonths: 14, keepRuns: 60, keepTasks: 60, runGuess: 102000,
 });
 
