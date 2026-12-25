@@ -2647,6 +2647,49 @@ test('앱의 삭제 차례: 그 칸에서 넘기던 실행은 CHIEF_WIPED로 멈
   assert.equal((await approve(h, next)).ok, true);
 });
 
+/* 앱이 다시 켜지면 끝나지 않은 실행은 모두 「중단됨」이 된다. 본체는 이 답을 보고 새 판으로 저절로 바꾸기를 미룬다(main.cjs officeAtWork) */
+test('끝나지 않은 실행이 있으면 마지막으로 나아간 때를 답하고, 끝나거나 계정이 바뀌거나 앱이 다시 켜지면 없다고 답한다', async t => {
+  const HOUR = 60 * 60 * 1000, h = harness(t), at = () => h.host.unfinishedAt();
+  assert.equal(at(), null);
+  h.planner = [SEND()];
+  const run = await planOk(h, {goal: '확인한 답장 메일을 보내 줘'}), planned = at();
+  assert.ok(planned > 0, '승인을 기다리는 계획');
+  h.clock.skew += HOUR;
+  await approve(h, run);
+  const card = await gate(h), waiting = at();
+  assert.ok(waiting >= planned + HOUR, '보내도 되는지 묻는 카드가 선 때');
+  // 확인 카드는 화면이 상태를 읽을 때마다 새로 만들어 저장한다. 일이 나아간 것은 아니다
+  h.clock.skew += HOUR;
+  const again = await gate(h);
+  assert.notEqual(again.step.approval.token, card.step.approval.token);
+  assert.equal(at(), waiting);
+  assert.equal((await decide(h, again.run, again.step, 'approve')).ok, true);
+  await h.host.settle();
+  assert.equal((await viewOf(h, run.runId)).status, 'completed');
+  assert.equal(at(), null, '끝난 실행');
+
+  const left = await sendGate(h);
+  assert.ok(at() > waiting);
+  h.restart();
+  await snap(h);
+  assert.equal(h.readRun(left.run.runId).status, 'interrupted', '앱이 다시 켜지면 중단된다');
+  assert.equal(at(), null);
+
+  const login = (generation, id = 'member-a') => ({signedIn: true, sessionGeneration: generation, account: {synk_user_id: id}});
+  const leave = auth => other => { other.auth = auth; other.host.accountChanged(); };
+  for (const clear of [leave({signedIn: false}), leave(login(2, 'member-b')), leave(login(2)), other => other.host.wipeVolatile({member: 'member-a', compartment: 'company', product: null})]) {
+    const other = harness(t);
+    await sendGate(other);
+    const since = other.host.unfinishedAt();
+    assert.ok(since > 0);
+    // 접속 토큰을 새로 받거나 계정 자료를 다시 읽어도 이 알림이 온다. 같은 로그인이면 일은 그대로 남아 있다
+    leave(login(1))(other);
+    assert.equal(other.host.unfinishedAt(), since, '같은 로그인의 갱신');
+    clear(other);
+    assert.equal(other.host.unfinishedAt(), null);
+  }
+});
+
 /* ════════════ 2단계(2A): 브랜딩 · 홈페이지 초안 ════════════ */
 
 const stepsOf = v => v.steps.map(s => [s.capability, s.action, s.status, s.error]);

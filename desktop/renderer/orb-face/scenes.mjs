@@ -167,6 +167,7 @@ export function installScenes(core) {
       moved = core.authKeyHeard ? !sameAuthKey(core.authKey, next) && !!(core.authKey || next) : !!next;
       if (next) core.authKeyHeard = true;
       core.authKey = next;
+      core.std?.setKey(next);
       if (moved) { core.productRooms.keyChanged(next); core.relayUi.clear(); }
       if (next?.member) { if (core.talkAs === next.member && !core.talkKey) core.talkKey = next; if (core.overlayAs === next.member && !core.overlayKey) core.overlayKey = next; }
     }

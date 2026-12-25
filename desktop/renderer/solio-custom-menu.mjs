@@ -39,7 +39,7 @@ export const CUSTOM_MENU_CATALOG = Object.freeze([
   item('office', 'office', 'AI 직원', '부서별 AI 직원과 대화하고 업무를 맡깁니다.', { kind: 'room', key: 'office' }, 'office', ['직원', '부서', 'office', 'ai']),
   item('office', 'bizplan', '사업계획서', '사업계획서를 심사하고 개선점을 정리합니다.', { kind: 'room', key: 'bizplan' }, 'member', ['사업계획서', '계획서', '심사', 'bizplan']),
   item('office', 'health', 'SNS 상태', '운영 중인 SNS 계정의 진단 상태를 확인합니다.', { kind: 'room', key: 'health' }, 'health', ['sns', '계정', 'health']),
-  item('office', 'visits', '방문자와 사이트', '내 사이트 생존 상태와 방문자 유입을 확인합니다.', { kind: 'room', key: 'visits' }, 'visits', ['방문자', '사이트', 'visits']),
+  item('office', 'visits', '방문자와 사이트', '내 사이트가 잘 열리는지, 누가 다녀갔는지 확인합니다.', { kind: 'room', key: 'visits' }, 'visits', ['방문자', '사이트', 'visits']),
   item('office', 'rsi', '시스템 건강', '자동화 시스템 가동 상태와 승인 대기 제안을 봅니다.', { kind: 'room', key: 'rsi' }, 'rsi', ['시스템', 'rsi']),
   // 솔리오 치프 1단계(2026-12-08): 목표 한 줄로 부서 실무 기능을 묶어 돌리고 결과를 한 장으로 정리한다(orb-face.mjs openTalk('chief')). 치프 다리가 있는 PC에서만 고를 수 있다
   item('office', 'chief', '솔리오 치프', '목표 한 줄로 부서 실무 기능을 조합해 실행하고 결과를 한 장으로 정리합니다.', { kind: 'room', key: 'chief' }, 'chief', ['치프', 'chief', '목표', '요약', '실행']),

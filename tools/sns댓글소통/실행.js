@@ -140,6 +140,48 @@ function 낮은한도(기본, 따로) {
   return Number.isFinite(값) ? Math.min(기본, 값) : 기본;
 }
 
+/**
+ * 72시간이 지났어도 답하기로 유호님이 정하신 묵은 이름 댓글의 허락(config.lateNameReplies, 12-25).
+ * 적힌 게시물에 before 전에 달렸고 답글이 실패했거나 결과를 모르는 채 끝난 원댓글에만, startAt부터 이름 답글을 한 번 더 단다.
+ * approvedAt 뒤로 채널이 24시간 쉬었으면 모두 멈추고, 묵은 답글이 다섯 번 잇따라 실패한 게시물은 그 게시물만 멈춘다. 적은 꼴이 틀리면 허락하지 않는다.
+ * → null | { 허락, 전, perRun, posts(아직 답할 게시물), 멈춤: [{ 표, 까닭, 글 }] }
+ */
+const 늦은답글상태 = new Set(['failed', 'unknown_unresolved']);
+const 늦은답글연속실패 = 5;
+const 늦은답글마감 = 10 * 60_000;
+function 늦은이름답글허락(config, channel, state, now) {
+  const 값 = config?.lateNameReplies?.[channel?.platform];
+  if (!값 || !Array.isArray(값.posts) || !(값.perRun > 0)) return null;
+  const [허락, 시작, 전] = [값.approvedAt, 값.startAt, 값.before].map((x) => Date.parse(x));
+  if (![허락, 시작, 전].every(Number.isFinite) || now < 시작) return null;
+  const 표 = (x) => `${channel.id} ${x} ${값.approvedAt}`;
+  const 쉼 = state.channelPauses?.[channel.id];
+  if (Date.parse(쉼?.at) >= 허락) return { 허락, 전, perRun: 값.perRun, posts: new Set(), 멈춤: [{ 표: 표('channel'), 까닭: `채널이 쉰 적이 있어요(${쉼.reason})`, 글: null }] };
+  const 글들 = new Map(값.posts.map((x) => [워크.postUrlKey(x), x]).filter(([k]) => k));
+  const 해본것 = Object.values(state.items)
+    .filter((it) => it.channelId === channel.id && Date.parse(it.lateNameReplyAt) >= 허락)
+    .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)));
+  // 편마다 따로 센다. 막힌 편의 댓글이 먼저 나와도 다른 편 손님에게는 이어서 답한다(12-25 검수)
+  const 막힘 = (글) => {
+    const 최근 = 해본것.filter((it) => it.lateNamePost === 글).slice(0, 늦은답글연속실패);
+    return 최근.length === 늦은답글연속실패 && 최근.every((it) => it.status === 'failed');
+  };
+  const 멈춘글 = [...글들.keys()].filter(막힘);
+  return { 허락, 전, perRun: 값.perRun, posts: new Set([...글들.keys()].filter((x) => !멈춘글.includes(x))),
+    멈춤: 멈춘글.map((x) => ({ 표: 표(x), 까닭: `이 게시물에서 답글이 ${늦은답글연속실패}번 잇따라 실패했어요`, 글: x, 주소: 글들.get(x) })) };
+}
+/** 재확인에서 올라가지 않은 것이 확인된 답글. 묵은 이름 답글은 끝난 댓글로 둔 채 세 번째까지만 다시 연다(12-25 검수) */
+function 재확인실패(it, errorCode) {
+  Object.assign(it, { status: 'failed', errorCode: errorCode || 'REPLY_NOT_POSTED', failures: (it.failures || 0) + 1 });
+  if (!it.lateNameReplyAt) return;
+  const 번 = (it.lateNameTries || 0) + 1;
+  it.failures = Math.max(it.failures, 실패재시도상한);
+  if (번 < 실패재시도상한) { it.lateNameTries = 번; delete it.lateNameReplyAt; }
+}
+// 한 번 허락에 댓글마다 한 번만 답해 본다
+const 늦은이름답글대상 = (row, entry, 허락) => Boolean(허락) && 늦은답글상태.has(entry.status) && !(Date.parse(entry.lateNameReplyAt) >= 허락.허락)
+  && !row.parentExternalId && Date.parse(row.createdAt) < 허락.전 && 허락.posts.has(워크.postUrlKey(row.post?.url));
+
 function 다듬기(state, now) {
   const 창 = (arr, ms) => (Array.isArray(arr) ? arr.filter((t) => now - Date.parse(t) < ms) : []);
   for (const [k, ch] of Object.entries(state.channels)) {
@@ -962,7 +1004,7 @@ async function run(opts, deps = {}) {
             await 보낸것확정(it, attempt.remoteReplyId);
             세기('recheck_sent');
           } else if (attempt?.status === 'failed') {
-            Object.assign(it, { status: 'failed', errorCode: attempt.errorCode || 'REPLY_NOT_POSTED', failures: (it.failures || 0) + 1 });
+            재확인실패(it, attempt.errorCode);
             세기('recheck_failed');
           } else { 모름 = true; 세기('recheck_still_unknown'); }
         } catch (e) {
@@ -975,7 +1017,7 @@ async function run(opts, deps = {}) {
               att = (Array.isArray(ws?.replies?.attempts) ? ws.replies.attempts : []).find((a) => a && a.id === it.attemptId) || null;
             } catch { /* 모름으로 둔다 */ }
             if (att?.status === 'sent') { await 보낸것확정(it, att.remoteReplyId || null); 세기('recheck_sent'); } else if (att?.status === 'failed') {
-              Object.assign(it, { status: 'failed', errorCode: att.errorCode || 'REPLY_NOT_POSTED', failures: (it.failures || 0) + 1 });
+              재확인실패(it, att.errorCode);
               세기('recheck_failed');
             } else { 모름 = true; 세기('recheck_ambiguous'); }
           } else { 모름 = true; 세기('recheck_error'); }
@@ -1334,13 +1376,30 @@ async function run(opts, deps = {}) {
       이번채널.set(channelId, (이번채널.get(channelId) || 0) + 1);
     };
 
+    const 늦은허락들 = new Map(opts.mode === 'draft' ? [] : channels.map((c) => [c.id, 늦은이름답글허락(cfg, c, state, now)]));
+    const 늦은답글수 = new Map();
+    // 묵은 이름 답글이 스스로 멈추면 까닭을 한 번 알린다. 다시 열지는 유호님이 정하신다(12-25)
+    for (const [channelId, 늦은] of opts.mode === 'run' ? 늦은허락들 : []) for (const { 표, 까닭, 글, 주소 } of 늦은?.멈춤 || []) {
+      if (state.alerts.lateNameStopped?.[표]) continue;
+      const 답한수 = Object.values(state.items).filter((it) => it.channelId === channelId && it.status === 'sent' && it.lateNameReplyAt && (!글 || it.lateNamePost === 글)).length;
+      const 글귀 = `${chanById.get(channelId)?.name || channelId}의 묵은 이름 댓글 답글을 멈췄어요. ${까닭}. 지금까지 ${답한수}건에 답했어요.`;
+      report.notes.push(글귀);
+      let r;
+      try { r = await notify(`[SNS 댓글 자동 답글] ${글귀} 새 댓글에는 하던 대로 답해요. 다시 시작할지 정해 주세요.${주소 ? `\n${주소}` : ''}`, { silent: true }); } catch { r = null; }
+      if (r?.ok) { state.alerts.lateNameStopped = { ...(state.alerts.lateNameStopped || {}), [표]: new Date(nowFn()).toISOString() }; 저장(); }
+    }
+
     for (const row of rows) {
       const key = keyOf(row);
       const entry = state.items[key];
       const channel = chanById.get(row.channelId);
       const persona = 페르소나.resolvePersona(channel, doc);
       const 보고 = (action, reason) => { report.items.push({ key, inboxId: row.id, channelId: row.channelId, personaId: persona?.id || null, action, reason }); 세기(action); };
-      if (entry && (종결.has(entry.status) || (entry.status === 'failed' && (entry.failures || 0) >= 실패재시도상한))) { 보고('already_processed', entry.status); continue; }
+      const 끝난댓글 = Boolean(entry && (종결.has(entry.status) || (entry.status === 'failed' && (entry.failures || 0) >= 실패재시도상한)));
+      // 늦게라도 답하기로 한 묵은 이름 댓글은 새 댓글을 다 본 뒤(창 밖 정렬) 회차 몫만큼만 한 번 더 연다(12-25)
+      const 늦은허락 = 끝난댓글 ? 늦은허락들.get(row.channelId) : null;
+      const 늦은답글 = 늦은이름답글대상(row, entry, 늦은허락) && (늦은답글수.get(row.channelId) || 0) < 늦은허락.perRun;
+      if (끝난댓글 && !늦은답글) { 보고('already_processed', entry.status); continue; }
       if (!persona) { 보고('skip', 'no_persona'); continue; }
       const child = row.parentExternalId ? 대댓글자격(row, { rows, state, channel, doc }) : null;
       const threadContext = child?.ok ? child.threadContext : null;
@@ -1349,11 +1408,13 @@ async function run(opts, deps = {}) {
       const 답장검사 = g => child?.ok ? 대댓글답장검사(g, row, {
         persona, config: cfg, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona),
       }) : g;
-      const pre = 검증.preFilterComment(row, { allowChildReply: child?.ok === true, channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, account: 낱말계정(channel), ledgerEntry: entry, now, maxAgeHours: opts.hours, allowedLinks: persona.allowedLinks || [] });
+      const pre = 검증.preFilterComment(row, { allowChildReply: child?.ok === true, channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, account: 낱말계정(channel), ledgerEntry: 늦은답글 ? null : entry, now, maxAgeHours: 늦은답글 ? 24 * 365 : opts.hours, allowedLinks: persona.allowedLinks || [] });
       if (pre.reason === 'nested_reply' && child?.reason) {
         pre.reason = child.reason;
         if (child.reason === 'empty_mention_only') pre.action = 'ignore';
       }
+      // 묵은 댓글에는 이름 답글만 단다. 위험, 스팸, 이름이 아닌 댓글은 다시 분류하지 않고 끝난 상태 그대로 둔다
+      if (늦은답글 && (pre.action !== 'candidate' || !이름답글시도({ persona, channel, row, rows, strippedText, 한국이름캐시, config: cfg, 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 }))) { 보고('already_processed', entry.status); continue; }
       if (dry) { 보고(pre.action, pre.reason); continue; }
       // GE7 — 결과를 모르는 삭제(deleting_unknown)는 다시 분류하지 않고 같은 요청 키 재조회(10분 정착 대기 뒤)로만 이어 간다
       if (entry?.status === 'deleting_unknown') {
@@ -1436,7 +1497,7 @@ async function run(opts, deps = {}) {
 
       // candidate
       const ch = state.channels[row.channelId] || (state.channels[row.channelId] = 빈채널());
-      if (ch.pausedUntil && Date.parse(ch.pausedUntil) > now) { 보고('defer', 'channel_paused'); continue; }
+      if (ch.pausedUntil && Date.parse(ch.pausedUntil) > now) { if (늦은답글) 늦은답글수.set(row.channelId, Infinity); 보고('defer', 'channel_paused'); continue; }
       const authorKey = authorKeyOf(row);
       let 작성자한도 = false;
       let 채널한도 = null;
@@ -1468,19 +1529,22 @@ async function run(opts, deps = {}) {
       }
       // lab-mn 몽골어 이름 요청은 Claude 호출 없이 결정적으로 변환한다(키 소진 · 생성 예산 무관, 품질 검사 통과 시만)
       const 이름결정 = 이름답글시도({ persona, channel, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 이름게시물: 이름게시물인가(row, rows, 이름게시물캐시), 게시물캐시: 이름게시물캐시 });
+      if (늦은답글 && !이름결정) { 보고('already_processed', entry.status); continue; }
       // lab-mn 생일 · 날짜만 적은 댓글도 Claude 없이 결정적으로 답한다(12-11). 이름 후보 큐에는 넣지 않는다.
       // 게시물 판별은 행 전체를 훑으므로 lab-mn이고 이름 답글이 없을 때만 부른다(GA6)
       const 날짜결정 = !이름결정 && persona?.id === 'lab-mn' && 이름답글.자동허용언어인가(cfg, 'mn')
         ? 몽골날짜답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
         : null;
       const 규칙결정 = 이름결정 || 날짜결정;
-      const 규칙정보 = 규칙결정 ? { source: 규칙결정.source, model: 이름모델(규칙결정) } : {};
+      const 규칙정보 = 규칙결정 ? { source: 규칙결정.source, model: 이름모델(규칙결정), ...(늦은답글 ? { lateNameReplyAt: new Date(now).toISOString(), lateNamePost: 워크.postUrlKey(row.post?.url), recheckAttempts: undefined } : {}) } : {};
       // GB5 — 채널 한도(회차 · 시간)에 걸린 댓글:
       //   ① 결정적 이름 요청(위험 아님)이거나 ② 이미 한 번 분류해 안전(deferred_safe)으로 적어 둔 댓글은 Claude 없이 바로 미룬다.
       //   그 밖의 새 댓글은 생성 예산 안에서 한 번만 분류한다 — 사전 분류가 못 잡은 위험(「이 영상 제가 만든 거랑 똑같네요」)은 바로 사람에게 올리고,
       //   스팸은 삭제 한도 안에서 지우고, 일반 답글은 deferred_safe로 적어 다음 회차에 Claude를 다시 부르지 않는다.
       // GC7 — 안전 판정은 그때의 본문 · revision에만 유효하다. 편집으로 본문이 바뀌었으면 다시 분류한다.
       const 안전미룸유효 = (entry?.status === 'deferred_safe' || Boolean(entry?.deferredSafeAt)) && entry?.deferredSafeTextHash === 본문해시(row.text) && (entry?.deferredSafeRevision == null || row.revision == null || entry.deferredSafeRevision === row.revision);
+      // 채널 몫이 찼으면 이번 회차에는 묵은 댓글을 더 살피지 않는다(수천 행을 다시 셈하지 않게)
+      if (채널한도 && 늦은답글) 늦은답글수.set(row.channelId, Infinity);
       if (채널한도 && (규칙결정 || 안전미룸유효)) { 보고('defer', 채널한도); continue; }
       let g = 규칙결정;
       if (!g) {
@@ -1517,6 +1581,7 @@ async function run(opts, deps = {}) {
         기록(key, row, persona, { status: 'deferred_safe', reason: 채널한도, deferredSafeAt: new Date(nowFn()).toISOString(), deferredSafeRevision: row.revision ?? null, deferredSafeTextHash: 본문해시(row.text), failures: entry?.failures || 0 });
         보고('defer', 채널한도); continue;
       }
+      if (늦은답글 && (작성자한도 || row.replyPermission?.canReply === false || !persona.autoEnabled)) { 보고('defer', 'late_cannot_reply'); continue; }
       if (opts.mode === 'draft' || 작성자한도 || row.replyPermission?.canReply === false || !persona.autoEnabled) {
         const why = opts.mode === 'draft' ? 'shadow_draft' : 작성자한도 ? 'per_author_limit' : row.replyPermission?.canReply === false ? 'cannot_reply' : 'auto_disabled';
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: why, reasonKo: '' }));
@@ -1527,18 +1592,20 @@ async function run(opts, deps = {}) {
       }
       // 생성하는 동안(GC5) · preview를 기다리는 동안(GA19) 창(기본 72시간)을 넘겼으면 보내지 않고 초안만
       const 댓글시각 = Date.parse(row.createdAt || '');
-      const 창넘김 = () => !Number.isFinite(댓글시각) || nowFn() - 댓글시각 > opts.hours * 시간;
+      const 마감시각 = 늦은답글 ? nowFn() + 늦은답글마감 : 댓글시각 + opts.hours * 시간;
+      const 창넘김 = () => !Number.isFinite(마감시각) || nowFn() > 마감시각;
       const 창넘김보류 = async () => {
         const saved = await 초안저장(row, g.replyText, 분류('hold', persona, { ...g, reason: 'older_than_window', reasonKo: '답글을 만드는 동안 72시간이 지나 자동으로 올리지 않고 초안만 남겼어요.' }));
         보류(key, row, persona, entry, saved, { reason: 'older_than_window', replyText: g.replyText, ...규칙정보 });
       };
       if (창넘김()) { await 창넘김보류(); continue; }
       const 보류이름후보 = 이름결정 ? 이름후보항목만들기(row, g, entry?.nameRequestId || entry?.pendingNameCandidate?.keyHash) : null;
+      if (늦은답글) 늦은답글수.set(row.channelId, (늦은답글수.get(row.channelId) || 0) + 1);
       await 쓰기간격(channel);
       const sendResult = await 워크.sendReplySafely(client, row, g.replyText, {
         autoTriage: 분류('auto_replied', persona, { ...g, reasonKo: '' }),
         // 서버가 검증하는 동안에도 창 마감을 지키도록 마감 시각을 넘긴다 — 넘기면 409 REPLY_WINDOW_EXPIRED → older_than_window(GC6)
-        deadlineAt: new Date(댓글시각 + opts.hours * 시간).toISOString(),
+        deadlineAt: new Date(마감시각).toISOString(),
         onBeforeSend: async ({ attemptId }) => {
           // preview 뒤 send 직전에 창을 다시 본다 — 넘겼으면 sending을 적지 않고 멈춘다(GA19)
           if (창넘김()) return { abort: 'older_than_window' };
@@ -1546,7 +1613,10 @@ async function run(opts, deps = {}) {
           return null;
         },
       });
-      if (sendResult.outcome === 'not_sent' && sendResult.reason === 'older_than_window') { await 창넘김보류(); continue; }
+      if (sendResult.outcome === 'not_sent' && sendResult.reason === 'older_than_window') {
+        if (늦은답글) { state.items[key] = entry; 저장(); 보고('defer', 'late_deadline'); } else await 창넘김보류();
+        continue;
+      }
       쓰로틀갱신(channel, sendResult.metaThrottle);
       const iso = new Date(nowFn()).toISOString();
       // 한도 카운터와 익명 이름 후보를 메모리에서 먼저 올린 뒤 원장 항목과 함께 한 번에 원자 쓰기한다(GC9 · 중단 유실 방지)
@@ -1560,6 +1630,7 @@ async function run(opts, deps = {}) {
           nameRequestId = item?.keyHash;
         }
         기록(key, row, persona, { status: 'sent', remoteReplyId: sendResult.remoteReplyId, attemptId: sendResult.attemptId, replyText: g.replyText, sentAt: iso, resolved: sendResult.resolved?.saved === true, countedInRateLimit: true, pendingNameCandidate: undefined, ...규칙정보, ...(nameRequestId ? { nameRequestId } : {}) });
+        if (늦은답글) 세기('late_name_replied');
         if (이름결정) 세기('name_auto_replied');
         else if (날짜결정) 세기('date_auto_replied');
         보고('sent', 규칙결정 ? g.source : 'ok'); continue;
@@ -1602,12 +1673,16 @@ async function run(opts, deps = {}) {
         ch.rateLimitHits = [...(ch.rateLimitHits || []), iso];
       }
       // Meta 368(정책 차단)이 COMMENT_UNAVAILABLE로 뭉쳐 올 수 있다 — 1시간 안에 연속 3번이면 정책 차단과 같이 쉰다(GC8)
-      if (/COMMENT_UNAVAILABLE/i.test(code)) ch.unavailableHits = [...(ch.unavailableHits || []).filter((t) => nowFn() - Date.parse(t) < 시간), iso];
+      // 묵은 이름 댓글은 그사이 손님이 지웠을 수 있어 이 셈에 넣지 않는다. 잇따라 실패하면 묵은 답글만 멈추고 새 댓글 답글은 이어 간다(12-25)
+      if (늦은답글) { /* 채널의 연속 실패 셈을 건드리지 않는다 */ }
+      else if (/COMMENT_UNAVAILABLE/i.test(code)) ch.unavailableHits = [...(ch.unavailableHits || []).filter((t) => nowFn() - Date.parse(t) < 시간), iso];
       else ch.unavailableHits = [];
-      const 연속없음 = (ch.unavailableHits || []).length >= 3;
+      const 연속없음 = !늦은답글 && (ch.unavailableHits || []).length >= 3;
       if (정책 || 연속없음 || (ch.rateLimitHits || []).length >= 2) {
         const 까닭 = 정책 ? '정책 차단' : 연속없음 ? 'COMMENT_UNAVAILABLE 연속' : '반복 429';
         ch.pausedUntil = new Date(now + (cfg.pauseHoursOnPolicyBlock || 24) * 시간).toISOString();
+        // 쉬는 때가 끝나면 pausedUntil은 지워지므로, 막힌 적이 있는지는 따로 남긴다(묵은 이름 답글이 이것을 보고 멈춘다)
+        state.channelPauses = { ...(state.channelPauses || {}), [row.channelId]: { at: iso, reason: 까닭 } };
         report.notes.push(`채널 ${row.channelId} 24시간 정지(${까닭})`);
         if (!ch.pauseNotified || Date.parse(ch.pauseNotified) < now - 24 * 시간) {
           ch.pauseNotified = iso;
@@ -1615,7 +1690,15 @@ async function run(opts, deps = {}) {
           try { await notify(`[SNS 댓글 자동 답글] ${persona.personaName} 채널을 24시간 쉬어요(${알림까닭}). 워크스페이스 수신함에서 상태를 봐 주세요.`, { silent: true }); } catch { /* 다음 회차 */ }
         }
       }
-      기록(key, row, persona, { status: 'failed', attemptId: sendResult.attemptId || null, errorCode: code || null, replyText: g.replyText, failures: (entry?.failures || 0) + 1, ...규칙정보 });
+      // 올라가지 않은 것이 분명한 잠깐의 오류(요청 한도, 조회 5xx)로는 묵은 댓글의 한 번을 쓰지 않는다. 세 번째까지 다음 회차에 다시 한다(12-25 검수)
+      if (늦은답글 && (한도 || (sendResult.preAttempt === true && sendResult.httpStatus >= 500)) && (entry.lateNameTries || 0) + 1 < 실패재시도상한) {
+        state.items[key] = { ...entry, lateNameTries: (entry.lateNameTries || 0) + 1 };
+        저장();
+        보고('defer', 'late_retry'); continue;
+      }
+      // 묵은 답글은 한 번 실패하면 끝난 댓글이다. 결과를 모르던 댓글은 실패 횟수가 비어 있어, 그대로 두면 다음 회차에 새 댓글처럼 다시 분류된다
+      const 실패수 = (entry?.failures || 0) + 1;
+      기록(key, row, persona, { status: 'failed', attemptId: sendResult.attemptId || null, errorCode: code || null, replyText: g.replyText, failures: 늦은답글 ? Math.max(실패수, 실패재시도상한) : 실패수, ...규칙정보, ...(늦은답글 ? { lateNameTries: undefined } : {}) });
       보고('failed', code || 'failed');
     }
 

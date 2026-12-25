@@ -43,7 +43,7 @@ function fixture({enabled=true,failure=null,draft='작성 중인 메모',onShow=
 
 test('X hides the same page without unloading or asking to discard its draft',()=>{
   const f=fixture(),window=f.window;
-  assert.equal(f.controller.isActive(),true);assert.equal(f.trays[0].tooltip,'SYNK 플랫폼');
+  assert.equal(f.controller.isActive(),true);assert.equal(f.trays[0].tooltip,'솔리오');
   assert.equal(window.close(),false);assert.equal(window.visible,false);assert.equal(window.destroyed,false);
   assert.equal(window.calls.hide,1);assert.equal(window.calls.unload,0);assert.equal(window.draft,'작성 중인 메모');assert.equal(f.dialogs.length,0);assert.equal(f.quitCalls,0);
   f.controller.show();assert.equal(f.window,window);assert.equal(window.draft,'작성 중인 메모');assert.equal(window.visible,true);assert.equal(window.calls.focus,1);
@@ -63,13 +63,21 @@ test('only a completed close to the tray schedules memory reclamation',()=>{
 test('tray reveal delegates to the startup gate while draft cancellation still restores the same page directly',()=>{
   let requests=0;const f=fixture({onShow:()=>requests++});f.window.close();f.controller.show();assert.equal(requests,1);assert.equal(f.window.visible,false);f.app.quit();assert.equal(f.window.visible,true);assert.equal(f.window.destroyed,false);assert.equal(f.dialogs.length,1);assert.equal(requests,1);f.controller.dispose();
 });
+test('the windows and the tray say 솔리오, while the shortcut, folder and product ids stay as they were',()=>{
+  const f=fixture();assert.equal(f.trays[0].tooltip,'솔리오');assert.equal(f.trays[0].menu[0].label,'솔리오 열기');f.controller.dispose();
+  const read=file=>require('node:fs').readFileSync(require('node:path').join(__dirname,'..',file),'utf8');
+  for(const page of ['renderer/index.html','renderer/startup-update.html'])assert.match(read(page),/<title>솔리오<\/title>/,page);
+  // 이 이름과 id가 바뀌면 깔린 앱이 새 판을 같은 앱으로 알아보지 못한다
+  const {CLIENTS}=require('../src/catalog.cjs');assert.deepEqual([CLIENTS.platform.name,CLIENTS.platform.appId,CLIENTS.platform.executable],['SYNK Platform','im.synk.platform','SYNKPlatform']);
+  assert.match(read('installer/build-signal.cjs'),/platform:\{appId:'im\.synk\.platform\.preview',productName:'SYNK Platform Preview',executableName:'SYNKPlatformPreview'/);
+});
 test('a quit prevented for installer READY keeps the tray alive when the handoff fails',()=>{
   const f=fixture({draft:null,preventQuit:true});f.app.quit();assert.equal(f.controller.isActive(),true);assert.equal(f.trays[0].destroyed,false);f.controller.cancelQuit();f.controller.show();assert.equal(f.window.visible,true);assert.equal(f.window.destroyed,false);f.controller.dispose();
 });
 
 for(const action of ['click','double-click','menu'])test(action+' restores and focuses a minimized tray window',()=>{
   const f=fixture(),window=f.window;window.close();window.minimized=true;
-  if(action==='menu')f.trays[0].menu.find(item=>item.label==='SYNK Platform 열기').click();else f.trays[0].emit(action);
+  if(action==='menu')f.trays[0].menu.find(item=>item.label==='솔리오 열기').click();else f.trays[0].emit(action);
   assert.equal(window.visible,true);assert.equal(window.minimized,false);assert.equal(window.calls.restore,1);assert.equal(window.calls.focus,1);assert.equal(f.created,1);assert.equal(window.draft,'작성 중인 메모');
   f.controller.dispose();
 });

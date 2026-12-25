@@ -23,6 +23,7 @@ export function createCrmHubService({
   pulseMail = null,
   pulseMarketing = null,
   postPerformance = null,
+  opsApprovals = null,
   clock = () => new Date().toISOString(),
   audit = () => {},
   log = line => console.error(line),
@@ -177,14 +178,14 @@ export function createCrmHubService({
   const { onProjectStored, syncAllEntities, resolveCustomerId } = links;
   const customers = createCrmCustomers({ store, audit, access, profiles, links });
   const { listCustomers, getCustomer, addCustomerNote, saveBrandKit, readInquiryMeta, buildCustomerRecords } = customers;
-  const { listReminders, dismissReminder, urgentQueue } = createCrmReminders({
+  const { listReminders, dismissReminder, urgentQueue, replyCards } = createCrmReminders({
     store, audit, access, buildCustomerRecords,
   });
   const {
-    sendInquiryReply, convertInquiry, performancePreview, sharePerformanceReport, clipMessengerMessage, assist,
+    replyCard, sendInquiryReply, convertInquiry, performancePreview, sharePerformanceReport, clipMessengerMessage, assist,
   } = createCrmActions({
     store, clientProjects, websiteInquiries, companyWork, pulseMail, pulseMarketing, postPerformance,
-    audit, nowIso, liveUser, resolveCustomerId, readInquiryMeta, addCustomerNote,
+    audit, nowIso, liveUser, resolveCustomerId, readInquiryMeta, addCustomerNote, replyCards, opsApprovals, logFailure,
   });
 
   // 기동 시 현존 엔티티 바인딩(이미 맞춰진 저장소에서는 쓰기 0건). 최소 목업 저장소에서 실패해도 첫 조회 · 저장 훅이 다시 맞춘다.
@@ -198,6 +199,7 @@ export function createCrmHubService({
     listReminders,
     dismissReminder,
     urgentQueue,
+    replyCard,
     sendInquiryReply,
     convertInquiry,
     performancePreview,

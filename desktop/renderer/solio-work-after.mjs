@@ -1,5 +1,5 @@
 import { h, T, btn, field, tick, para, lines, rowTable, sub, acts, draftBox } from './solio-work-kit.mjs';
-import { rowOf, won, num, numOf, dayKo, dayShort, clockKo, josa, sayDays, whenKo } from './solio-work-model.mjs';
+import { rowOf, won, num, numOf, countKo, totalKo, dayKo, dayShort, clockKo, josa, sayDays, whenKo } from './solio-work-model.mjs';
 import { refOf } from './solio-work-sums.mjs';
 import { fold } from './solio-work-supply.mjs';
 
@@ -23,7 +23,9 @@ const latest = r => r.ack??(r.remakes?.some(x=>x.done&&!x.voided)?r.ackHistory?.
 const answers = r => status.filter(([v])=>waiting(r).length?['missing','issue'].includes(v):v!=='resolved'||trouble(latest(r)));
 const nameOf = (r,op) => 'care:'+r.key+':'+op;
 const copy = (label,text) => draftBox({label,text},{do:'copyText',text,ok:'글을 복사했습니다. 원래 대화에서 손님을 확인하고 보내 주세요.'});
-const quantity = (r,part) => part.qty.map((v,i)=>v?r.goods[i].item+' '+v+'개':'').filter(Boolean).join(', ');
+const quantity = (r,part) => part.qty.map((v,i)=>v?r.goods[i].item+' '+countKo(v,r.goods[i]):'').filter(Boolean).join(', ');
+/* 그 품목을 세는 말. 「1벌 35,000원」으로 적은 상품이면 「3벌」과 「한 벌」이다 */
+const goodOf = (r,item) => r.goods.find(g=>g.item===item), unitOf = (r,item) => goodOf(r,item)?.unit||'개', count = (r,item,n) => countKo(n,goodOf(r,item)), each = (r,item,price) => '한 '+unitOf(r,item)+' '+won(price);
 const link = (op,index) => btn(actions[op],{do:'careOpen',op,index},{small:true,key:op+':'+index});
 const text = s => String(s??'').trim();
 const number = s => text(s)?numOf(s):null;
@@ -82,7 +84,7 @@ function lack(op,r,f,t,offer){
   if(op==='ack')return !answers(r).some(([v])=>v===f.status)?'현재 상태에 맞는 답을 골라 주세요.':trouble(f)&&!text(f.note)?'어떤 문제인지 적어 주세요.':f.status===r.ack?.status&&f.note===r.ack.note?'이미 적은 답과 같습니다.':'';
   if(op==='remake'){
     const g=r.goods.find(x=>x.item===f.item),most=g?g.count-g.left:0,qty=number(f.qty);
-    return !(qty>0&&qty<=most)?'다시 만든 수량은 1개에서 '+num(most)+'개 사이로 적어 주세요.':['material','minutes','hour'].some(x=>orZero(f[x])===null||orZero(f[x])<0)?'비용과 시간은 숫자로 적어 주세요. 없으면 비워 두면 됩니다.':why;
+    return !(qty>0&&qty<=most)?'다시 만든 수량은 '+countKo(1,g)+'에서 '+countKo(most,g)+' 사이로 적어 주세요.':['material','minutes','hour'].some(x=>orZero(f[x])===null||orZero(f[x])<0)?'비용과 시간은 숫자로 적어 주세요. 없으면 비워 두면 됩니다.':why;
   }
   if(op==='voidRemake')return why;
   if(op==='monthly'&&f.take==='yes'){const day=number(f.day);return day>=1&&day<=31?'':'1일부터 31일 사이로 적어 주세요.';}
@@ -99,18 +101,18 @@ function panel(c,r,op){
   const offer=op==='offerRest'?restQuote(r,f,rateFor(c,r)):null;
   const p=r.proposal,rows=[],i=Number(f.index),price=number(f.price),changed=f.base!==mark(r),miss=changed?'':lack(op,r,f,t,offer);
   if(op==='visit')rows.push(para('지금 약속은 '+whenKo(r,t)+'입니다.'),group(date,time,reason),
-    f.date&&f.time?copy('일정 안내','안녕하세요. 남은 '+num(r.left)+'개는 '+dayKo(f.date)+' '+clockKo(f.time)+'에 건네드려도 괜찮을까요?'):null);
+    f.date&&f.time?copy('일정 안내','안녕하세요. 남은 '+josa(totalKo(r.left,r),'은/는')+' '+dayKo(f.date)+' '+clockKo(f.time)+'에 건네드려도 괜찮을까요?'):null);
   if(op==='fixPart'&&r.parts[i])rows.push(para('고치기 전: '+dayKo(r.parts[i].date,t)+' '+quantity(r,r.parts[i])),
-    group(date,...r.goods.map((g,n)=>money('q'+n,g.item,'개')),reason));
+    group(date,...r.goods.map((g,n)=>money('q'+n,g.item,g.unit||'개')),reason));
   if(op==='offerRest'){
     const left=r.goods.filter(g=>g.left>0),g=left.find(x=>x.item===f.item),{prior,rate,delta}=offer;
-    rows.push(group(input('item','남은 품목',{options:left.map(x=>[x.item,x.item+' '+x.left+'개'])}),money('price','바꿀 단가'),
+    rows.push(group(input('item','남은 품목',{options:left.map(x=>[x.item,x.item+' '+countKo(x.left,x)])}),money('price','바꿀 단가'),
       input('spec','손님에게 보일 사양',{max:80,wide:true}),date,time),
-      rowTable([['지금 단가','한 개 '+won(prior)],...(delta===null?[]:[['바뀔 단가','한 개 '+won(price)+', 남은 '+num(g.left)+'개'],
+      rowTable([['지금 단가',each(r,f.item,prior)],...(delta===null?[]:[['바뀔 단가',each(r,f.item,price)+', 남은 '+countKo(g.left,g)],
         ['변경 후 전체',won(r.amount+delta)+(delta?', '+won(Math.abs(delta))+(delta>0?' 늘어남':' 줄어듦'):', 금액은 그대로')+(rate?' (급행료 포함)':'')]])]),
       para('앞서 건넨 수량의 단가는 그대로입니다. 손님의 확인 답을 대조하기 전까지 이전 조건을 유지합니다.','tip'));
   }
-  if(op==='acceptRest'&&p)rows.push(para(p.item+' '+num(p.count)+'개, 한 개 '+won(p.price)+', 전체 '+won(p.total)+'으로 바꾸는 답인지 확인해 주세요.'),input('reply','손님이 보낸 확인 답 전체',{rows:4,max:1500,wide:true}));
+  if(op==='acceptRest'&&p)rows.push(para(p.item+' '+count(r,p.item,p.count)+', '+each(r,p.item,p.price)+', 전체 '+won(p.total)+'으로 바꾸는 답인지 확인해 주세요.'),input('reply','손님이 보낸 확인 답 전체',{rows:4,max:1500,wide:true}));
   if(op==='dropRest')rows.push(para('작성한 변경안만 거둡니다. 앞서 약속한 날짜와 금액은 그대로입니다.'));
   if(op.startsWith('credit')){
     const n=number(f.amount),ok=n>0&&!miss;
@@ -130,11 +132,11 @@ function panel(c,r,op){
     const cost=orZero(f.material)+Math.ceil(orZero(f.minutes)*orZero(f.hour)/60);
     rows.push(waiting(r).length?para('아직 다시 건네지 않은 재제작이 '+num(waiting(r).length)+'건 있습니다. 같은 것을 또 적는지 확인해 주세요.','tip bad'):null,
       para('다시 만드는 데 든 비용만 적어 주세요. 기본 원가에는 넣지 마세요.','tip'),
-      group(input('item','품목',{options:r.goods.filter(x=>x.count>x.left).map(x=>[x.item,x.item])}),money('qty','다시 만든 수량','개'),money('material','재료비'),money('minutes','추가 시간','분'),money('hour','시급'),reason),
+      group(input('item','품목',{options:r.goods.filter(x=>x.count>x.left).map(x=>[x.item,x.item])}),money('qty','다시 만든 수량',unitOf(r,f.item)),money('material','재료비'),money('minutes','추가 시간','분'),money('hour','시급'),reason),
       cost>0?para('다시 드는 비용은 모두 '+won(cost)+'입니다.','tip'):null);
   }
-  if(op==='voidRemake'&&r.remakes[i])rows.push(para(r.remakes[i].item+' '+r.remakes[i].qty+'개에 들었다고 적은 '+won(r.remakes[i].cost)+'을 원가에서 뺍니다.'),group(reason));
-  if(op==='redeliver'&&r.remakes[i])rows.push(para(r.remakes[i].item+' '+r.remakes[i].qty+'개를 오늘 다시 건넨 것으로 적습니다. 손님이 받았는지는 따로 확인합니다.'));
+  if(op==='voidRemake'&&r.remakes[i])rows.push(para(r.remakes[i].item+' '+count(r,r.remakes[i].item,r.remakes[i].qty)+'에 들었다고 적은 '+won(r.remakes[i].cost)+'을 원가에서 뺍니다.'),group(reason));
+  if(op==='redeliver'&&r.remakes[i])rows.push(para(r.remakes[i].item+' '+josa(count(r,r.remakes[i].item,r.remakes[i].qty),'을/를')+' 오늘 다시 건넨 것으로 적습니다. 손님이 받았는지는 따로 확인합니다.'));
   if(op==='monthly')rows.push(group(input('take','반복 여부',{options:[['yes','매월 준비'],['no','그만 준비']]}),f.take==='yes'?money('day','매월 받는 날','일'):null),
     para('그날이 없는 달은 말일로 준비합니다. 견적을 보내거나 예약을 확정하기 전에 직접 확인할 수 있습니다.','tip'));
   return h('section',{cls:'pan',key:k,'data-pan':'care'},sub(actions[op]),rows,
@@ -146,7 +148,7 @@ function received(c,r){
   const t=c.w.today,ack=r.ack,past=[...(r.ackHistory||[])].reverse(),remakes=(r.remakes||[]).map((x,i)=>[x,i]),open=remakes.filter(([x])=>!x.done&&!x.voided),closed=remakes.filter(([x])=>x.done||x.voided);
   const again=closed.filter(([x])=>!x.voided).map(([x])=>x.done).sort().at(-1);
   const say=ack?statusOf(ack)+', '+dayKo(ack.date,t)+' 확인'+(ack.note?'. '+ack.note:''):again?dayKo(again,t)+' 다시 건넸습니다. 손님이 받았는지 새로 확인해 주세요.':'수령 답변을 아직 기록하지 않았습니다.';
-  const row=([x,i],tools)=>h('div',{key:'remake:'+i,cls:'ev'},h('span',null,T(x.item+' '+x.qty+'개, '+won(x.cost)),
+  const row=([x,i],tools)=>h('div',{key:'remake:'+i,cls:'ev'},h('span',null,T(x.item+' '+count(r,x.item,x.qty)+', '+won(x.cost)),
     h('small',null,T(x.reason+(x.minutes?', '+num(x.minutes)+'분':''))),h('small',null,T(x.voided?'취소함, '+x.voidReason:x.done?dayKo(x.done,t)+' 다시 건넴':'아직 다시 건네지 않음'))),tools?h('span',{cls:'qs'},link('redeliver',i),link('voidRemake',i)):null);
   return h('section',{key:'after',cls:'evs'},sub('수령 확인과 교환'),para(say,ack||again?'p':'tip'),
     open.length?para('다시 건넬 것이 '+num(open.length)+'건 남아 있습니다. 건넨 뒤 수령 답을 새로 확인해 주세요.','tip bad'):trouble(ack)?para('아직 해결되지 않았습니다. 다시 만들면 비용을 적고, 해결되면 「수령 확인」에서 해결 완료로 적어 주세요.','tip bad'):null,
@@ -170,18 +172,18 @@ export function afterBox(c,r){
   const t=c.w.today,p=r.proposal,late=p&&p.expires<=c.now(),parts=r.parts||[],fix=!r.returns?.length&&!r.residualChanges?.length&&!p&&!r.delivered&&!r.amend;
   const open=c.panel==='care'&&c.s.care?.key===r.key,show=op=>link(op,0);
   const given=parts.map((a,i)=>h('div',{key:'part:'+i,cls:'ev'},h('span',null,T(dayKo(a.date,t)+' '+quantity(r,a)+' 건넴')),fix?link('fixPart',i):null)).reverse();
-  const changes=(r.residualChanges||[]).map(x=>[x.spec,x.item+' '+x.count+'개, 한 개 '+won(x.price)]).reverse();
+  const changes=(r.residualChanges||[]).map(x=>[x.spec,x.item+' '+count(r,x.item,x.count)+', '+each(r,x.item,x.price)]).reverse();
   return [
     open?panel(c,r,c.s.care.op):null,
     parts.length&&!r.delivered&&!r.amend?h('section',{key:'visits',cls:'evs'},
       sub('남은 약속과 전달 기록'),given.slice(0,3),fold('parts','앞서 건넨 기록 '+num(given.length-3)+'건 보기',given.slice(3)),
       p?[para(late?'답할 기한이 지났습니다. 이 변경안을 거두고 필요하면 새로 만들어 주세요.':'아직 바뀌지 않았습니다. 손님의 답을 대조할 때까지 이전 약속과 금액을 유지합니다.',late?'tip bad':'tip'),
-        rowTable([[p.spec,p.item+' '+p.count+'개, 한 개 '+won(p.price)],['새 약속',whenKo(p,t)],['확인하면 전체 금액',won(p.total)],['차액',p.delta?won(Math.abs(p.delta))+(p.delta>0?' 늘어남':' 줄어듦'):'없음']]),
+        rowTable([[p.spec,p.item+' '+count(r,p.item,p.count)+', '+each(r,p.item,p.price)],['새 약속',whenKo(p,t)],['확인하면 전체 금액',won(p.total)],['차액',p.delta?won(Math.abs(p.delta))+(p.delta>0?' 늘어남':' 줄어듦'):'없음']]),
         late?null:copy('손님이 확인할 변경 견적',p.link),para('변경안을 정한 뒤에 나머지를 건넨 것으로 적을 수 있습니다.','tip'),acts(late?null:show('acceptRest'),show('dropRest'))]:
         acts(show('visit'),!r.returns?.length?show('offerRest'):null)):null,
     changes.length>2?fold('changes','손님이 확인한 변경 조건 '+num(changes.length)+'건 보기',rowTable(changes)):changes.length?[sub('손님이 확인한 변경 조건'),rowTable(changes)]:null,
     r.partEdits?.length?fold('edits','약속과 수량을 고친 기록 '+num(r.partEdits.length)+'건 보기',rowTable([...r.partEdits].reverse().map(x=>[x.reason,x.op==='visit'?whenKo(x.before,t)+'에서 '+josa(whenKo(x.after,t),'으로/로')+' 바꿈':
-      dayKo(x.before.date,t)+' '+quantity(r,x.before)+'에서 '+dayKo(x.after.date,t)+' '+quantity(r,x.after)+'로 고침']))):null,
+      dayKo(x.before.date,t)+' '+quantity(r,x.before)+'에서 '+dayKo(x.after.date,t)+' '+josa(quantity(r,x.after),'으로/로')+' 고침']))):null,
     r.delivered?received(c,r):null,
     r.code?account(c,r):null
   ];
