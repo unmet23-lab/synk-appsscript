@@ -39,6 +39,7 @@
 .sm-tag b{display:block;font-weight:800;font-size:15px}
 .sm-tag span{font-weight:600}
 .sm-tag.no b{color:#ff5b4a}
+.sm-dots i{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 1.5px #000a,0 0 10px 3px #fed027;opacity:0;pointer-events:none}
 .sm-spark{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#fff3c4;box-shadow:0 0 10px 3px #fed027aa,0 0 36px 10px #fed02755;opacity:0;pointer-events:none}
 .sm-nav{position:absolute;right:var(--edge);bottom:calc(var(--foot) - 8px);display:flex;gap:22px}
 #portal-entry .sm-nav button{padding:8px 0;border:0;background:none;color:inherit;font:600 14px/1.4 "Inter Tight",SUIT,sans-serif;letter-spacing:-.02em;opacity:.62;cursor:pointer;transition:opacity .2s}

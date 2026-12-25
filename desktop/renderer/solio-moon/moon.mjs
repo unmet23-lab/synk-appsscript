@@ -19,11 +19,11 @@ const MISS = { PAST: '이미 지난 시각이에요.', CONFLICT: '그 시각에 
 export function createMoon({ host, port, sound = () => true, calm = false, onClose = () => {} }) {
   const stage = el('div', 'sm-stage'), sky = el('canvas', 'sm-sky'), moon = el('button', 'sm-moon', { type: 'button' }), tag = el('div', 'sm-tag'), spark = el('i', 'sm-spark'), say = el('div', 'sm-say'), when = el('span', 'sm-when'), line = el('span', 'sm-line'), act = el('span', 'sm-act'), pen = el('textarea', 'sm-pen', { rows: 1, autocomplete: 'off', spellcheck: false, maxLength: 1800 });
   const fixB = el('button', '', { type: 'button', textContent: '한 말 고치기' }), skipB = el('button', '', { type: 'button', textContent: '보내지 않기' }), shutB = el('button', '', { type: 'button', textContent: '닫기' }), nav = el('nav', 'sm-nav');
-  tag.append(el('b', ''), el('span', '')); say.append(when, line, act); nav.append(fixB, skipB, shutB); stage.append(el('div', 'sm-bar'), sky, moon, tag, spark, say, pen, nav);
-  for (const x of [sky, tag, spark]) x.setAttribute('aria-hidden', 'true'); line.setAttribute('aria-live', 'polite'); pen.setAttribute('aria-label', '오늘을 글로 적기'); nav.setAttribute('aria-label', '저녁달');
+  tag.append(el('b', ''), el('span', '')); say.append(when, line, act); nav.append(fixB, skipB, shutB); const dots = el('div', 'sm-dots'); stage.append(el('div', 'sm-bar'), sky, moon, dots, tag, spark, say, pen, nav);
+  for (const x of [sky, dots, tag, spark]) x.setAttribute('aria-hidden', 'true'); line.setAttribute('aria-live', 'polite'); pen.setAttribute('aria-label', '오늘을 글로 적기'); nav.setAttribute('aria-label', '저녁달');
   const ends = new AbortController(), on = (t, k, f, o = {}) => t.addEventListener(k, f, { ...o, signal: ends.signal }), still = calm ? 0 : 1;
   const M = { focus: spring(TODAY - 5, 46), size: spring(.15, 90, .72), hold: spring(0, 260, .6), lx: spring(0, 40), ly: spring(0, 40), push: spring(0, 150, .8), yaw: spring(0, 34), guide: spring(0, 50), on: spring(0, 60) };
-  const S = { mode: 'boot', run: 0, text: '', before: '', row: null, len: 0, prog: 0, src: '', look: null, hand: '', grab: null, events: [], diary: new Map(), pts: new Map(), tag: '', extra: '', did: [], queue: [], kept: [], said: '', page: 0, today: new Date(), mic: false, undo: null, pcm: null, wait: new Set(), whole: '', redo: null, lost: null, result: null, go: false, warned: false, leaving: false, blind: false, rolled: false };
+  const S = { mode: 'boot', run: 0, text: '', before: '', row: null, len: 0, prog: 0, src: '', look: null, hand: '', grab: null, events: [], diary: new Map(), pts: new Map(), tag: '', extra: '', did: [], queue: [], kept: [], said: '', page: 0, today: new Date(), mic: false, undo: null, pcm: null, wait: new Set(), whole: '', redo: null, lost: null, result: null, go: false, warned: false, leaving: false, blind: false, rolled: false, ready: false, sent: -1e9 };
   const N = createNight(S, port);
   let gpu = null, W = 1, H = 1, R0 = 1, big = 40, ear = null, gone = false, raf = 0, hintId = 0, backId = 0, wheelId = 0, down = null, near = '', keep = null, told = 0, last = 0, nth = 0, slow = 0, fine = 1, enter = false;
   const dateOf = r => E.next(S.today, r - TODAY - PAGE * S.page), spanOf = d => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - S.today) / 864e5), rowOf = e => Math.min(EDGE, TODAY + spanOf(new Date(e.start))) + PAGE * S.page;
@@ -91,7 +91,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
     mode('listen'); M.focus.to = TODAY; M.size.to = 1.08; M.on.to = 0; M.guide.to = 0; S.tag = ''; snd.begin(); if (src === 'mic') void hear(my);
   }
   /* 새기거나 받아 적는 동안 치신 글. 쥐고 있다가 자리가 나면 이어서 새긴다 */
-  function carry() { const v = pen.value.trim(), go = S.go; S.go = false; if (!v) { pen.value = ''; return false; } listen('pen'); live(v.replace(/\n/g, ' ')); if (go) void finish(); return true; }
+  function carry() { if (S.leaving) return false; const v = pen.value.trim(), go = S.go; S.go = false; if (!v) { pen.value = ''; return false; } listen('pen'); live(v.replace(/\n/g, ' ')); if (go) void finish(); return true; }
   /* 그만두기. 고치던 말이면 고치기 전 그대로 둔다 */
   function cancel() { S.run++; ear?.cancel(); ear = null; port.hush(); snd.scratch(0); S.text = S.whole = pen.value = ''; const r = S.redo; S.redo = null; paint(); if (r) { Object.assign(S, r); done(); } else idle(); }
   const alive = (my, m = 'listen') => !gone && my === S.run && S.mode === m;
@@ -162,7 +162,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
   /* 무엇을 맡았고 무엇을 못 맡았는지 한 문장으로 말한다 */
   function done() {
     if (S.rolled) { S.rolled = false; paint(); points(true); } mode('done'); S.warned = false; line.classList.remove('pick'); S.wait.clear(); refresh(); M.guide.to = 0; S.extra = '';
-    const { missed = [], left = null } = S.result ?? {}, did = S.did.filter(d => !d.side && S.events.some(e => e.id === d.id)), of = d => S.events.find(e => e.id === d.id), shift = did.find(d => d.hit), k = shift ?? did[0], e = k && of(k), n = did.length, weary = E.tired(S.said), m = missed[0]?.p, show = e ?? left;
+    const { missed = [], left = null } = S.result ?? {}, did = S.did.filter(d => !d.side && !d.off && S.events.some(e => e.id === d.id)), of = d => S.events.find(e => e.id === d.id), shift = did.find(d => d.hit), k = shift ?? did[0], e = k && of(k), n = did.length, weary = E.tired(S.said), m = missed[0]?.p, show = e ?? left;
     if (show) { S.tag = show.id; M.focus.to = clamp(rowOf(show) - 3, TODAY - 1, TODAY + 6); } else M.focus.to = TODAY - 1.5;
     const what = m && `${m.to ? `${E.day(m.to)} ` : ''}${m.title}${missed.length > 1 ? ` 외 ${missed.length - 1}개` : ''}`, slot = e && `${E.dowOf(new Date(e.start))}요일 ${E.clock(k.want)}엔`;
     const words = m && n ? [`${n > 1 ? `약속 ${n}개는` : E.josa(e.title, '은', '는')} 맡아 뒀고, `, [`${E.josa(what, '은', '는')} 못 잡았어요.`]] : m ? [`${E.josa(what, '은', '는')} 못 잡았고, `, ['한 말은 새겨 뒀어요.']]
@@ -186,16 +186,17 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
     const q = S.queue[0], e = q && S.events.find(x => x.id === q.id);
     if (q && !e) { S.queue.shift(); void N.queue(() => port.answered({ day: q.day, n: q.n })); return next(); }    // 밤사이 지웠거나 이미 지난 약속이다
     for (const p of S.pts.values()) p.hot = 0;
-    if (q) { q.text = E.letter({ ...q, title: e.title, start: e.start }); mode('morn'); const pt = S.pts.get(q.id); if (pt) pt.hot = 1; M.focus.to = clamp(rowOf(e) - 3, TODAY, TODAY + 6); tell({ when: `${E.call(q.who).replace(/ 님$/, ' 님')}께 보낼 답장`, words: q.text, act: '달을 톡 건드리면 글이 복사돼요. 대화방에 붙여 넣으세요.' }); return; }
+    if (q) { S.ready = false; q.text = E.letter({ ...q, title: e.title, start: e.start }); mode('morn'); const pt = S.pts.get(q.id); if (pt) pt.hot = 1; M.focus.to = clamp(rowOf(e) - 3, TODAY, TODAY + 6); tell({ when: `${E.call(q.who).replace(/ 님$/, ' 님')}께 보낼 답장`, words: q.text, act: '달을 톡 건드리면 글이 복사돼요. 대화방에 붙여 넣으세요.' }).then(() => { if (S.queue[0] === q) S.ready = true; }); return; }
     mode('end'); const list = S.events.filter(x => spanOf(new Date(x.start)) === 0).sort((a, b) => a.start - b.start); M.focus.to = TODAY; for (const x of list) { const pt = S.pts.get(x.id); if (pt) pt.hot = 1; }
     tell({ words: list.length ? [`오늘은 ${clockE(list[0])}에 `, [`${list.length > 1 ? `${list[0].title} 외 ${list.length - 1}개가` : E.josa(list[0].title, '이', '가')} 있어요.`]] : ['오늘은 ', ['잡힌 약속이 없어요.']], act: '달을 톡 건드리면 닫혀요.' });
   }
+  /* 두 번 누르셔도 한 통만 넘어간다. 다음 답장은 눈앞에 뜬 뒤에야 복사하거나 넘길 수 있다 */
   async function send(skip) {
-    const my = S.run, q = S.queue[0]; if (!q || S.mode !== 'morn') return; mode('sent'); if (!skip) { const r = await port.copy(q.text); if (gone || my !== S.run) return; if (!r.ok) { mode('morn'); snd.no(); act.textContent = '복사하지 못했어요. 한 번 더 건드려 주세요.'; return; } }
+    const my = S.run, q = S.queue[0], t = performance.now(); if (!q || S.mode !== 'morn' || !S.ready || t - S.sent < 600) return; S.sent = t; mode('sent'); if (!skip) { const r = await port.copy(q.text); if (gone || my !== S.run) return; if (!r.ok) { mode('morn'); snd.no(); act.textContent = '복사하지 못했어요. 한 번 더 건드려 주세요.'; return; } }
     S.queue.shift(); void N.queue(() => port.answered({ day: q.day, n: q.n })); if (!skip) { const pt = S.pts.get(q.id), a = pt ? xy(at(pt.row, pt.lon)) : [P.cx, P.cy]; snd.send(); tell({ words: [['복사했어요.']] }); await fly(a, () => [W * .86, -40], 820); await nap(700); } if (!gone && my === S.run) next();
   }
   function tap(v) {
-    if (gone || S.turning) return; snd.press(); ripple(v || [0, 0, 1]); if (S.look !== null) { back(); return; }
+    if (gone || S.turning || S.leaving) return; snd.press(); ripple(v || [0, 0, 1]); if (S.look !== null) { back(); return; }
     ({ idle: () => listen(S.mic ? 'mic' : 'pen') ?? (S.mic || (live(''), pen.focus({ preventScroll: true }))), listen: finish, done: sleep, retry, morn: () => send(), end: shut })[S.mode]?.();
   }
 
@@ -246,7 +247,7 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
     if (short_ && performance.now() - g.t < 380) { home(); q.s = g.s; q.hot = g.hot; S.tag = g.tag; tap(g.n); return; }
     if (g.off) { home(); const r = await N.queue(() => port.drop(g.id)); if (gone) return; if (!r.ok) { snd.no(); return; } snd.no(); refresh(); S.tag = ''; renew(g.id); tell({ words: [`${g.was.title}, `, ['지웠어요.']], act: '이 글을 누르면 되돌려요.' }); S.undo = async () => { S.undo = null; const b = await N.queue(() => port.back(g.id)); if (gone) return; if (!b.ok) { snd.no(); return; } snd.land(1); refresh(); renew(g.id); tell({ words: [`${g.was.title}, `, ['되돌렸어요.']], act: S.mode === 'done' ? OFF : '' }); if (S.mode === 'idle') after(); }; if (S.mode === 'idle') after(); return; }
     if (g.bad || short_ || g.row === undefined) { home(); if (g.bad) snd.no(); if (S.mode === 'idle') { S.run++; idle(true); S.tag = g.id; } return; }
-    const r = await N.queue(() => port.put({ ...g.was, start: e.start }, { exact: true })); if (gone) return; if (!r.ok) { home(); snd.no(); tell({ words: [r.hit ? `그 시각에는 ${E.josa(r.hit.title, '이', '가')} 있어요. ` : '옮기지 못했어요. ', ['그대로 둘게요.']], act: S.mode === 'done' ? OFF : '' }); if (S.mode === 'idle') after(); return; }
+    const r = await N.queue(() => port.put({ id: g.id, start: e.start }, { exact: true })); if (gone) return; if (!r.ok) { home(); refresh(); snd.no(); tell({ words: [r.hit ? `그 시각에는 ${E.josa(r.hit.title, '이', '가')} 있어요. ` : '옮기지 못했어요. ', ['그대로 둘게요.']], act: S.mode === 'done' ? OFF : '' }); if (S.mode === 'idle') after(); return; }
     S.events = port.events(); const n = S.events.find(v => v.id === g.id); snd.land(1); if (n) ripple(at(rowOf(n), lonE(n))); renew(g.id, { asked: null, guess: true });    // 손님이 말한 때가 아니니 아침 답장에서 괜찮으신지 여쭙는다
     tell({ words: [`${g.was.title}, `, [`${E.josa(n ? short(n) : '', '으로', '로')} 옮겼어요.`]], act: S.mode === 'done' ? OFF : '' }); if (S.mode === 'idle') after();
   }
@@ -281,8 +282,10 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
     } else if (S.mode !== 'place') { P.spin = M.yaw.x; /* 오늘이 새겨질 자리에 불씨 하나가 숨 쉰다. 여기를 건드리면 된다는 뜻이다 */ const lit = S.mode === 'idle' && S.look === null ? .86 + .14 * Math.sin(now / 900) * still + .2 * M.push.x : 0; P.nib = [...at(TODAY, NIB), lerp(P.nib[3], lit, .06)]; }
     const want = P.day > .02 ? [.42, .62, .66] : moonlight(dateOf(S.look ?? TODAY + PAGE * S.page)); for (let i = 0; i < 3; i++) glow[i] = lerp(glow[i], want[i], 1 - Math.exp(-dt * (P.day > .02 ? 2.2 : 7))); const g = [glow[0] - M.lx.x * .12, glow[1] - M.ly.x * .10, glow[2]], l = Math.hypot(...g); P.light = g.map(x => x / l);
     P.pts = []; if (!S.page) for (const [id, q] of S.pts) { const e = S.events.find(x => x.id === id); if (!e) continue; const off = S.grab?.id === id && S.grab.off; if (S.mode !== 'place') { const k = 1 - Math.exp(-dt * 18); q.row = lerp(q.row, rowOf(e), k); q.lon = lerp(q.lon, lonE(e), k); } P.pts.push({ ...q, s: q.s + (near === id ? 1.4 : 0), a: (off ? .3 : 1) * (q.hot > .5 || near === id || S.look !== null ? 1 : .5) * clamp((M.size.x - .55) * 3, 0, 1) * (P.day > .02 ? 1 : .35 + .65 * P.lit) }); } P.pts.sort((a, b) => b.hot - a.hot);
-    label(now); if (!document.hidden && (nth++ % 2 === 0 || down || tweens.size || S.mode === 'listen' || S.look !== null || Math.abs(M.size.v) > .01)) gpu?.draw();
+    label(now); if (!gpu) flat(); if (!document.hidden && (nth++ % 2 === 0 || down || tweens.size || S.mode === 'listen' || S.look !== null || Math.abs(M.size.v) > .01)) gpu?.draw();
   }
+  /* 그림 가속이 없는 PC에서는 약속의 빛만 따로 찍는다. 보이지 않는 약속을 모르고 끌어 지우는 일이 없게 한다 */
+  function flat() { while (dots.children.length < P.pts.length) dots.append(el('i', '')); [...dots.children].forEach((d, i) => { const q = P.pts[i], v = q && at(q.row, q.lon), p = v && xy(v), show = !!q && v[2] > .1; d.style.opacity = show ? Math.max(.7, q.a) : 0; if (show) d.style.transform = `translate(${p[0]}px,${p[1]}px) scale(${q.s / 3})`; }); }
   function label(now) {
     const id = S.grab?.id || (/^(?:idle|done)$/.test(S.mode) && near) || S.tag, q = S.pts.get(id), e = S.events.find(x => x.id === id), v = q && at(q.row, q.lon); if (!q || !e || v[2] < .1 || P.day > .02 || S.page) { tag.classList.remove('on'); return; }
     const p = xy(v), bad = S.grab?.id === id && S.grab.bad, b = short(e), s = bad || (S.mode === 'done' && !S.grab && id === S.tag && now % 5600 > 2800 ? '밀면 다른 때로 옮겨져요' : S.extra && id === S.tag ? S.extra : e.title);
@@ -300,9 +303,13 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
   }
   /* 적던 것을 다 적은 뒤에 닫는다. 치다 만 글도 그날의 말로 담는다. 적지 못했으면 닫지 않고 한 번 알린다 */
   async function shut() {
-    if (gone || S.leaving) return; S.leaving = true; stage.classList.add('bye'); const away = nap(calm ? 120 : 360), text = S.mode === 'listen' && !S.redo ? S.whole || (S.src === 'pen' ? S.text.trim() : '') : ''; let why = '', r = { ok: true };
-    if (S.mode === 'write' || (S.mode === 'retry' && S.pcm)) why = '한 말을 아직 받아 적지 못했어요.'; else if (S.mode === 'retry' && S.lost) r = await (S.lost.late ? N.write() : N.settle(S.lost.said, S.lost.redo)); else if (text) r = await (S.whole ? N.settle(text) : N.write(text));
-    await N.rest(); if (gone) return; if (S.mode === 'place' && S.lost) r = S.lost; if (!r.ok) why = '한 말을 적어 두지 못했어요.';
+    if (gone || S.leaving) return; S.leaving = true; stage.classList.add('bye'); const away = nap(calm ? 120 : 360), mine = S.mode === 'listen' && S.src === 'pen', more = mine ? '' : pen.value.trim(), go = S.go; let text = S.mode === 'listen' && !S.redo ? S.whole || (mine ? S.text.trim() : '') : '', why = '', r = { ok: true };
+    if (/^(?:listen|place)$/.test(S.mode)) S.run++;    // 흐르던 차례를 멈춘다. 적는 일은 여기서 한 번만 한다
+    if (S.mode === 'write' || (S.mode === 'retry' && S.pcm)) why = '한 말을 아직 받아 적지 못했어요.'; else if (S.mode === 'boot' && more) why = '치신 글을 아직 적지 못했어요.'; else if (S.mode === 'retry' && S.lost) r = await (S.lost.late ? N.write() : N.settle(S.lost.said, S.lost.redo)); else if (text) r = await (S.whole ? N.settle(text) : N.write(text));
+    await N.rest(); if (gone) return; if (S.mode === 'place' && S.lost) r = S.lost;
+    /* 앞말을 새기는 동안 치신 글도 이어서 적는다. 엔터까지 누르셨으면 약속도 잡는다 */
+    if (more && r.ok && S.mode !== 'boot' && (!why || S.warned)) { S.kept = N.letters(); S.before = S.diary.get(E.iso(S.today)) ?? ''; S.did = []; S.lost = null; text = more; r = await (go ? N.settle(more) : N.write(more)); if (gone) return; if (r.ok || r.late) { pen.value = ''; S.go = false; } }
+    if (!r.ok) why = '한 말을 적어 두지 못했어요.';
     if (why && !S.warned) { S.leaving = false; S.warned = true; stage.classList.remove('bye'); if (!r.ok) fail({ said: text, ...S.lost, ...r }); act.textContent = `${why} 그래도 닫으시려면 한 번 더 닫아 주세요.`; const k = told; setTimeout(() => !gone && k === told && (act.textContent = `${why} 그래도 닫으시려면 한 번 더 닫아 주세요.`), 260); return; }
     await away; if (gone) return; close(); onClose();
   }

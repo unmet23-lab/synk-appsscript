@@ -3,10 +3,14 @@
 const RATE = 16000;
 export async function openMic(win = window) {
   const media = await win.navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, noiseSuppression: true, autoGainControl: true, echoCancellation: true } });
-  const ac = new win.AudioContext(), an = ac.createAnalyser(), buf = new Float32Array(16384), parts = []; an.fftSize = buf.length; ac.createMediaStreamSource(media).connect(an);
+  let ac = null; const off = () => { for (const t of media.getTracks()) t.stop(); void ac?.close(); };
+  try { ac = new win.AudioContext(); return hearing(win, media, ac, off); } catch (e) { off(); throw e; }    // 준비하다 어긋나면 켠 마이크를 바로 끈다
+}
+function hearing(win, media, ac, off) {
+  const an = ac.createAnalyser(), buf = new Float32Array(16384), parts = []; an.fftSize = buf.length; ac.createMediaStreamSource(media).connect(an);
   const rec = new win.MediaRecorder(media, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 64000 }), done = new Promise(r => { rec.onstop = r; }); rec.ondataavailable = e => e.data.size && parts.push(e.data); rec.start(250);
   let open = true, seen = ac.currentTime;
-  function shut() { if (!open) return; open = false; if (rec.state !== 'inactive') rec.stop(); for (const t of media.getTracks()) t.stop(); void ac.close(); }
+  function shut() { if (!open) return; open = false; if (rec.state !== 'inactive') rec.stop(); off(); }
   return {
     /* 지난번에 잰 뒤로 들린 소리를 모두 훑어 가장 큰 토막을 준다. PC가 바빠 뜸하게 재도 말소리를 놓치지 않는다 */
     level() {

@@ -23,7 +23,7 @@ const NEAR = { 지지난: -2, 지난: -1, 저번: -1, 이번: 0, 다음: 1, 담:
 const SPAN = { 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 일주일: 7, 열흘: 10, 보름: 15 }, WORD = { 오늘: 0, 내일: 1, 낼: 1, 내일모레: 2, 낼모레: 2, 모레: 2, 글피: 3, 어제: -1, 그제: -2, 그저께: -2, 엊그제: -2, 엊그저께: -2 };
 const DAY = new RegExp([
   `(?:(?<w>${REL}) ?주? ?|(?<nw>\\d{1,2}|한|두|세|네) ?주일? ?(?:뒤|후)(?:에|의)? ?|(?<every>매주|격주|매달) ?)?(?<dow>[월화수목금토일])(?:요일|욜)(?<each>마다)?`,
-  `(?<!\\d)(?:(?<mw>${REL}) ?달 ?|(?:(?<yr>내년|작년) ?)?(?<mo>\\d{1,2})월 ?)?(?<dd>\\d{1,2})일(?! ?(?:동안|간|전|뒤|후|째|치|분|차|정도))`,
+  `(?<!\\d)(?:(?<mw>${REL}) ?달 ?|(?:(?<yr>올해|내년|내후년|작년|재작년|(?<!\\d)(?:20)?\\d{2}년) ?)?(?<mo>\\d{1,2})월 ?)?(?<dd>\\d{1,2})일(?! ?(?:동안|간|전|뒤|후|째|치|분|차|정도))`,
   '(?<![\\d/])(?<sm>\\d{1,2})/(?<sd>\\d{1,2})(?![\\d/])',
   '(?:(?<nd>\\d{1,3})일|(?<word>이틀|사흘|나흘|닷새|일주일|열흘|보름)|(?<nw2>\\d{1,2}|한|두|세|네) ?주일?) ?(?<way>뒤|후|전)',
   '오늘|내일 ?모레|(?<![가-힣])낼 ?모레|내일|(?<![가-힣])낼(?=은|도|까| (?!수|거|것))|모레|글피|엊그저께|엊그제|그저께|그제(?!야|서)|어제',
@@ -36,7 +36,7 @@ function days(t, today) {
     if (g.dow) {
       const week = g.w ? near(g.w) : g.nw ? num(g.nw) : null; d = next(mon, (DOW.indexOf(g.dow) + 6) % 7 + 7 * (week ?? 0)); if (week === null && d <= today) d = next(d, 7); sure = week > 0;
     } else if (g.dd || g.sd) {
-      const n = +(g.dd ?? g.sd), mo = g.mo ?? g.sm, y = today.getFullYear() + ({ 내년: 1, 작년: -1 }[g.yr] ?? 0), at = mo ? mo - 1 : today.getMonth() + (g.mw ? near(g.mw) : 0); d = new Date(y, at, n); if (d.getDate() !== n || (mo && (mo < 1 || mo > 12))) continue;
+      const n = +(g.dd ?? g.sd), mo = g.mo ?? g.sm, y = /^\d/.test(g.yr ?? '') ? 2000 + parseInt(g.yr, 10) % 100 : today.getFullYear() + ({ 내년: 1, 내후년: 2, 작년: -1, 재작년: -2 }[g.yr] ?? 0), at = mo ? mo - 1 : today.getMonth() + (g.mw ? near(g.mw) : 0); d = new Date(y, at, n); if (d.getDate() !== n || (mo && (mo < 1 || mo > 12))) continue;
       /* 「12월 1일」이 이미 지났으면 다음 해지만, 아홉 달 넘게 남으면 지난 날을 말한 것이다 */
       if (d < today && !g.yr && !g.mw) { const z = mo ? new Date(y + 1, at, n) : new Date(y, at + 1, n); if (z.getDate() !== n) continue; if (z - today < 270 * 864e5) { d = z; roll = true; } }
     } else if (g.way) { const n = g.nd ? +g.nd : g.word ? SPAN[g.word] : 7 * num(g.nw2); d = next(today, g.way === '전' ? -n : n); sure = true; }
@@ -74,9 +74,10 @@ const NOTE = /단가|가격|금액|할인|깎|알레르기|수량|추가|빼 ?�
 const MOVE = /미루|미뤄|미뤘|옮기|옮겨|옮겼|바꾸|바꿔|바꿨|바뀌|당기|당겨|당겼/;
 /* 남의 말을 옮기는 말투. 앞 문장에서 부른 손님이 이어서 하는 말로 본다 */
 const SAID = /(?:[보하루꾸기]재|온대|오신대|오겠대|간대|가신대|한대|하신대|된대|싶대|있대|없대|준대|주신대|달래|달라|볼래)/;
-const MAYBE = /것 ?같|(?:듯|듯이) ?(?:하|해|싶)|지도 ?모르|수도 ?있|려나|모르겠|면 ?좋겠|고 ?싶(?:다|어|네)/, CROWD = /많|꽉 ?[차찼]|몰리|몰려|바쁘|바쁠|바빠|한가하/;
+/* 묻거나 아직 정하지 않은 말. 잡았다는 말이 함께 있으면 정한 것이다 */
+const MAYBE = /가능(?:할까|한지|하냐|하신지|하세요|해요\?|할지)|수 ?있(?:냐|나요|을까|는지|을지)|[가-힣]까(?:요|\?|$| ?(?:말까|하|해|고민|생각))|[가-힣]지(?:는|도)? ?(?:말지|고민|문의|물어|여쭤|아직|봐야|정해야|모르)|미정|확정 ?(?:전|안|이 ?아니|은 ?아니)|안 ?정[했해]|못 ?정[했해]|고민 ?중|문의(?:만|가|를)? ?(?:왔|받|들어|하셨|주셨)|것 ?같|(?:듯|듯이) ?(?:하|해|싶)|지도 ?모르|수도 ?있|려나|모르겠|면 ?좋겠|고 ?싶(?:다|어|네)/, FIXED = /잡았|잡혔|잡아 ?(?:뒀|놨|줬|드렸)|기로 ?(?:했|하)|된다고|그러자고|좋다고|확정(?:했|됐|이)/, CROWD = /많|꽉 ?[차찼]|몰리|몰려|바쁘|바쁠|바빠|한가하/;
 const SKY = /(?<![가-힣])(?:비|눈|첫눈|소나기|태풍|장마|우박)(?:가|이|도|는|은)? ?(?:많이 |좀 |또 |엄청 )?(?:온|오|와|올|내리|내린|쏟)[가-힣]*/g;
-const CANCEL = /(?:취소|캔슬|파토|무산|엎어졌|없던 ?일)\S*/g, NOPE = /(?:(?<![가-힣])|(?<=미팅|약속|회의|상담|예약|배달|수업|일정))없(?!이|애)\S*|(?<![가-힣])(?:안|못) ?(?:가|간|갈|갔|오|온|올|와|왔|하|한|할|해|했|되|된|될|돼|됐|잡|받|만나|만난|보|본|봐|봤|열|연|나가|나온|나와|들르)\S*|(?<!잊|늦|놓치|빠뜨리|빼먹|까먹)지(?:는|도|를)? ?(?:않|못|말)\S*/g;
+const CANCEL = /(?:취소|캔슬|파토|무산|엎어졌|없던 ?일|지워 ?(?:줘|주|달|버)|삭제|금지)\S*/g, NOPE = /(?<=예약|약속) ?(?:없이|필요 ?없)\S*|(?:(?<![가-힣])|(?<=미팅|약속|회의|상담|예약|배달|수업|일정))없(?!이|애)\S*|(?<![가-힣])(?:안|못) ?(?:가|간|갈|갔|오|온|올|와|왔|하|한|할|해|했|되|된|될|돼|됐|잡|받|만나|만난|보|본|봐|봤|열|연|나가|나온|나와|들르)\S*|(?<!잊|늦|놓치|빠뜨리|빼먹|까먹|걱정하|걱정 하|염려하)지(?:는|도|를)? ?(?:않|못|말|마(?!감|무))\S*/g;
 const DOES = /야 ?(?:해|한|돼|된|하|겠)|기로 ?(?:했|하|함)|잡았|잡아/, GOES = new RegExp(`${DOES.source}|[보하]재|온대|오신대|온다|오신다|있어|있다|있대|달래`);
 /* 취소나 없다는 말. 그 뒤에 할 일이나 새 때가 이어지면 그 말은 까닭일 뿐이다 */
 function off(t, slots = []) {
@@ -143,12 +144,21 @@ function clauses(t, today, names) {
   });
   push(t.length); return out.filter(c => /[가-힣A-Za-z0-9]/.test(t.slice(c.start, c.end)));
 }
+/* 「택배가 온대」, 「엄마가 오신대」처럼 이 마디에서 오는 이. 앞에서 부른 손님이 아니라 딴 사람이나 물건이다. 「어머니가 대신 오신대」는 그 손님의 약속이다 */
+const COMES = /(?:온대|오신대|오겠대|온다|오신다|오기로|들른대|들르신대|간대|가신대|도착)/, THING = /(?:택배|배달|배송|화물차|화물|트럭|물건|재료|짐|가구|기계|오븐|냉장고|자재|상품|소포|차)$/;
+const KIN = /(?<![가-힣])(?:엄마|아빠|어머니|아버지|친구|기사님|직원|알바|남편|아내|와이프|동생|언니|오빠|형|누나|이모|삼촌|장모님|시어머니|택배|거래처|업체)(?:이|가|께서|는|은)(?=\s)/;
+function comer(say) {
+  if (!COMES.test(say) || /대신|본인|직접/.test(say)) return ''; const t = [DAY, TIME, LOOSE].reduce((s, x) => s.replace(x, ' '), say);
+  const m = [...t.matchAll(/(?<![가-힣A-Za-z0-9])([가-힣A-Za-z0-9]{1,10}?)(이|가|께서)(?=\s)/g)].find(x => !/^(?:그분|이분|그쪽|저쪽|거기|시간|자리|날|때|비|눈|손님|고객)$/.test(x[1])); return m ? m[1] : '';
+}
+const JOBLIKE = new RegExp(`(?:${JOBS}|찾아가기|도착)`);
 /* 약속의 이름. 날짜와 시각과 풀이말을 덜어 낸 나머지다 */
-const TOLD = /(?<=[다라자]고) ?(?:연락|전화|말씀|얘기|톡|문자|했|하셨|그랬)[^,]*$/, FILL = /(?:^|\s)(?:은|는|으로|로|에는|에도|에서|에|쯤에?|사이에?|까지는?|부터|말고|전에|후에|날|나는|나|내가|저는|꼭|또|좀|이제|그리고|근데|그런데|(?:잊|늦|빠뜨리|놓치|까먹)지 ?(?:않게|않고|말고)?)(?=\s|$)/g;
-const TAILS = [/(?:(?:를|을|가|이|에|은|는)?\s*(?:가|하|해|보내|사|챙겨|내|맡기|준비해|끝내|넣어)야\s*(?:해요?|한다|돼요?|된다|하는데|겠다|지)|하기로\s*(?:했다|했어요?|함)|(?:이|가)?\s*있(?:다|어요?|음|는데|고)|(?:을|를)?\s*잡(?:았|혔)(?:다|어요?|음)|예정(?:이다|이에요)?|하고|이고)$/, /(?:^|\s)(?:다시 )?(?:(?:보|오|가|만나|먹)기로\s*\S*|[보하]재요?|온대요?|오신대요?|온다고?|오신다고?|간다|가신대요?)$/, /(?<=\S)\s*예약(?:했|하셨|됐|들어왔|잡)\S*$/];
+const TOLD = /(?<=[다라자]고) ?(?:연락|전화|말씀|얘기|톡|문자|했|하셨|그랬)[^,]*$/, FILL = /(?:^|\s)(?:은|는|으로|로|에는|에도|에서|에|쯤에?|사이에?|까지는?|부터|말고|전에|후에|날|나는|나|내가|저는|꼭|또|좀|이제|그리고|근데|그런데|(?:잊|늦|빠뜨리|놓치|까먹)지 ?(?:않게|않고|말고|말자|마세요|마요|마)?|[가-힣]+던|[가-힣]+까 하다가?)(?=\s|$)/g;
+const TAILS = [new RegExp(`(?<=${JOBS})(?:(?:이니까?|인데|이라서?|이야|이에요|입니다|이래요?)(?: .*)?| ?(?:가능|할 ?수) ?.*|(?:이|가) ?(?:들어)?(?:온다|온대|오신)\\S*)$`), /(?:(?:를|을|가|이|에|은|는)?\s*(?:가|하|해|보내|사|챙겨|내|맡기|준비해|끝내|넣어)야\s*(?:해요?|한다|돼요?|된다|하는데|겠다|지)|하기로\s*(?:했다|했어요?|함)|(?:이|가)?\s*있(?:다|어요?|음|는데|고)|(?:을|를)?\s*잡(?:았|혔)(?:다|어요?|음)|예정(?:이다|이에요)?|하고|이고)$/, /(?:^|\s)(?:다시 )?(?:(?:보|오|가|만나|먹)기로\s*\S*|[보하]재요?|온대요?|오신대요?|온다고?|오신다고?|간다|가신대요?)$/, /(?<=\S)\s*예약(?:했|하셨|됐|들어왔|잡)\S*$/, /(?:을|를)?\s*(?:옮기|옮겨|옮겼|미루|미뤄|미뤘|바꾸|바꿔|바꿨|당기|당겨|당겼)(?!기$)\S*(?:\s?(?:줘|주|달|놔|뒀|놨|했)\S*)?$/];
 function titleOf(say, what) {
   const guest = /(?:^|\s)(단골 ?|단체 ?)?손님/.exec(say); if (guest) return `${(guest[1] ?? '').trim()}손님 ${what || '방문'}`;
-  let t = [DAY, TIME, LOOSE, FILL, FILL].reduce((s, x) => s.replace(x, ' '), say.replace(TOLD, '').replace(/[.!?…,~]/g, ' ')).replace(/\s+/g, ' ').trim(); for (let k = 0; k < 3; k++) for (const x of TAILS) t = t.replace(x, '').trim(); t = t.replace(/찾으러$/, '찾아가기');
+  const by = comer(say); if (by && !JOBLIKE.test(by)) return `${by} ${THING.test(by) ? '도착' : '방문'}`;
+  let t = [DAY, TIME, LOOSE, FILL, FILL].reduce((s, x) => s.replace(x, ' '), say.replace(TOLD, '').replace(/[.!?…,~]/g, ' ')).replace(/\s+/g, ' ').trim(); if (!NOUN.test(t)) t = t.replace(/\s(?:바꾸|바꿔|바꿨)\S*(?:\s\S+)?$/, ' 바꾸기').replace(/\s(?:옮기|옮겨|옮겼)\S*(?:\s\S+)?$/, ' 옮기기'); for (let k = 0; k < 3; k++) for (const x of TAILS) t = t.replace(x, '').trim(); t = t.replace(/찾으러$/, '찾아가기');
   return (t.length >= 2 ? t : what || '약속').slice(0, 40);
 }
 /* 「1일에 촬영한 거 입금해야 해」의 1일은 지난 일을 꾸미는 말이다 */
@@ -161,14 +171,14 @@ export function read(text, { today, names = [] }) {
     const t = c.say, n = named(t, names), sky = t.replace(SKY, ' '), act = ACT.test(sky) || HAPPENS.test(sky), move = MOVE.test(t), more = cut[i + 1]; let what = whatOf(sky.replace(TOLD, '')), { now, old } = c;
     if (now?.day?.past || (now?.day?.roll && DONE.test(c.rest)) || (now?.day?.now && !(now.time && act))) now = null; if (old?.day?.past) old = { ...old, day: null };
     let to = now ? now.day?.d ?? old?.day?.d ?? null : null; const time = now?.time ?? null, at = time && !time.loose ? time.m : null, wild = off(t, slotsOf(t, today)), over = ended(t) && !(now?.day?.sure && at !== null && NOUN.test(t));
-    if (n) who = n; const mine = n ?? (who && (SAID.test(t) || move) && !/손님|고객/.test(t) ? who : null);
+    if (n) who = n; const other = !n && !/대신/.test(t) && (!!comer(t) || KIN.test(t)), mine = n ?? (who && !other && (SAID.test(t) || move) && !/손님|고객/.test(t) ? who : null);
     /* 날짜 없이 이어 말한 시각은 바로 앞 약속의 날이다. 옮기자는 말이면 그 약속의 날을 그대로 쓴다(to가 null) */
     if (!to && time && act && !move && prev?.to && (prev.row === c.row || prev.cal)) to = prev.to;
     const keep = !to && time && move && !!(mine || what), lend = !!to && !!n && !act && more?.row === c.row && ACT.test(more.say); if (lend) what = whatOf(more.say);
     const bare = !t.replace(DAY, '').replace(TIME, '').replace(LOOSE, '').replace(n?.n ?? '\0', '').replace(/사장|대표|원장|고객|손|님|은|는|이|가|에|도|[,.\s]/g, '');
-    const cal = !!(to || keep) && !over && !wild && !MAYBE.test(t) && !(CROWD.test(t) && at === null) && (act || lend || (bare && (!!n || at !== null)) || (at !== null && sky === t)), key = mine ?? (who && NOTE.test(t) && !over ? who : null);
+    const cal = !!(to || keep) && !over && !wild && !(MAYBE.test(t) && !FIXED.test(t)) && !(CROWD.test(t) && at === null) && (act || lend || (bare && (!!n || at !== null)) || (at !== null && sky === t)), key = mine ?? (who && !other && NOTE.test(t) && !over ? who : null);
     const kind = cal ? 'cal' : key && (NOTE.test(t) || (n && !over)) ? 'note' : 'day', last = out.at(-1), missed = prev?.wild && prev.to && !n && mine ? prev.to : null, gone = wild && !!(n || what);    // 「정신이 없었다」는 없어진 약속이 아니라 하루 이야기다
-    prev = { to, cal, wild, row: c.row };
+    prev = { to, cal, wild, row: c.row }; if (other && cal) who = null;
     if (last && !gone && !last.off && last.kind === kind && !cal && (kind === 'day' || last.key === key.n)) { last.say += ` ${t}`; return; }
     const p = { id: `p${out.length}`, say: t, kind, who: kind !== 'day' && key?.person ? key.n : '', key: kind === 'day' && !gone ? '' : (key ?? n)?.n ?? '', from: old?.day?.d ?? missed, fromAt: old?.time?.m ?? null, to, at, about: time?.loose ? time.m : null, what, off: gone };
     if (cal) Object.assign(p, { title: key?.person ? `${key.n} ${what || '약속'}` : ended(t) ? what || titleOf(t, what) : titleOf(t, what), move: move || !!old || !!missed, dest: TO.test(c.rest) && !!now?.day && (!now.time || now.tight), set: TO.test(c.rest) && !!time && !now.tight });
@@ -178,19 +188,25 @@ export function read(text, { today, names = [] }) {
 }
 
 /* ── 이미 잡힌 약속과 견주기 ── */
-const on = (e, d) => same(new Date(e.start), d), atE = e => minuteOf(new Date(e.start)), mineOf = p => { const k = p.key || p.what; return events => (k ? events.filter(e => e.title.includes(k)).sort((a, b) => a.start - b.start) : []); };
-/* 이미 잡힌 약속을 옮기자는 말이면 그 약속. 말한 날의 것을 먼저 고르고, 이름 없이 부른 일은 그날의 것만 옮긴다 */
+const on = (e, d) => same(new Date(e.start), d), atE = e => minuteOf(new Date(e.start));
+/* 약속 이름에 그 손님이나 가게가 통째로 들어 있는지. 「새한빛상사」는 「한빛상사」가 아니다 */
+export const has = (title, name) => new RegExp(`(?<![가-힣A-Za-z0-9])${[...name.replace(/ /g, '')].map(c => c.replace(/[^가-힣A-Za-z0-9]/, '\\$&')).join(' ?')}(?=$|[^가-힣A-Za-z0-9]|님|씨|네|${TITLE}|${JOBS}|찾아가기)`).test(title);
+/* 일의 이름 앞에 붙은 말. 「우유 납품」의 우유다. 「잡았던 회의」처럼 풀어 쓴 말은 세지 않는다 */
+const core = s => { const m = JOBLIKE.exec(s); return (m ? s.slice(0, m.index) : s).split(/\s+/).filter(w => w && !/^(?:그|이|저|그때|아까|원래|우리|오늘|내일|첫|다음|단골)$|(?:던|하는|있는|잡은|잡힌|한|된|로|에|의|은|는)$/.test(w)); };
+/* 이름 없이 부른 일이 그 약속인지. 종류가 같아도 앞에 붙은 말이 다르면 다른 일이다 */
+const alike = (p, title) => { const a = core(p.title ?? titleOf(p.say, p.what)), b = core(title); return whatOf(title) === p.what && (!a.length || !b.length || b.every(w => p.say.includes(w)) || a.every(w => title.includes(w))); };
+const mineOf = p => events => (p.key || p.what ? events.filter(e => (p.key ? has(e.title, p.key) : alike(p, e.title))).sort((a, b) => a.start - b.start) : []);
+/* 이미 잡힌 약속을 옮기자는 말이면 그 약속. 옛 날을 말하셨으면 그날의 것만 옮기고, 이름 없이 부른 일은 그날의 것만 옮긴다 */
 export function oldOf(p, events) {
   if (!p.move) return null; const all = mineOf(p)(events), pick = list => list.find(e => p.fromAt !== null && atE(e) === p.fromAt) ?? list[0] ?? null, when = p.from ?? p.to; if (!all.length) return null;
-  if (!p.key) return when ? pick(all.filter(e => on(e, when))) : all.length === 1 ? all[0] : null;
-  if (p.from) return pick(all.filter(e => on(e, p.from))) ?? (all.length === 1 ? all[0] : null); if (!p.to) return pick(all);
+  if (p.from) return pick(all.filter(e => on(e, p.from))); if (!p.key) return when ? pick(all.filter(e => on(e, when))) : all.length === 1 ? all[0] : null; if (!p.to) return pick(all);
   const there = all.filter(e => on(e, p.to)); if (!p.dest && there.length) return pick(there); return !p.dest && p.set ? null : pick(all.filter(e => !on(e, p.to)));
 }
 /* 같은 약속을 다시 말한 것이면 그 약속 */
 export function twinOf(p, events) {
-  if (!p.to) return null; const near_ = events.filter(e => on(e, p.to));
-  if (p.at !== null) return near_.find(e => atE(e) === p.at && (p.key ? e.title.includes(p.key) : e.title.includes(p.title) || (!!p.what && e.title.includes(p.what)))) ?? null;
-  return near_.find(e => (p.key ? e.title.includes(p.key) && (!p.what || p.what === '방문' || e.title.includes(p.what)) : e.title === p.title || (!!p.what && e.title.includes(p.what)))) ?? null;
+  if (!p.to) return null; const near_ = events.filter(e => on(e, p.to)), it = e => e.title === p.title || (!!p.what && alike(p, e.title));
+  if (p.at !== null) return near_.find(e => atE(e) === p.at && (p.key ? has(e.title, p.key) : it(e) || e.title.includes(p.title))) ?? null;
+  return near_.find(e => (p.key ? has(e.title, p.key) && (!p.what || p.what === '방문' || whatOf(e.title) === p.what) : it(e))) ?? null;
 }
 /* 없던 일이 되었다고 말한 약속이 아직 일정에 있으면 그 약속 */
 export const leftOf = (p, events) => { const all = p.off ? mineOf(p)(events) : []; return (p.to ? all.find(e => on(e, p.to)) : all.length === 1 ? all[0] : null) ?? null; };

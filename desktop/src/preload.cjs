@@ -1438,13 +1438,13 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     const go=(action,input)=>{const r=build(action,input);return r.code?bad(r.code):ipcRenderer.invoke('synk:solio-pick-'+CH[action],r.payload);};
     return Object.freeze(Object.fromEntries(Object.keys(CH).map(action=>[action,input=>go(action,input)])));
   })(),
-  // 저녁달(12-25): 하루 기록과 받아쓰기. 정해진 칸만 새 객체로 건너간다. 약속은 치프의 일정 창구(solioChief.agenda)로 적는다
+  // 저녁달(12-25): 하루 기록과 받아쓰기. 정해진 칸만 새 객체로 건너간다. 약속은 치프의 일정 창구(solioChief.agenda)로 적는다. 하루 말의 길이는 본체가 재고(LONG) 여기서는 터무니없는 것만 막는다
   solioMoon:(()=>{
     const KEYS={open:[],write:['day','say','letters'],answered:['day','n'],arm:[],hear:['pcm'],ear:[],hush:[]};
     const go=(action,input)=>{
       const v={action,compartment:'company'};
       for(const k of KEYS[action])if(input?.[k]!==undefined)v[k]=input[k];
-      if(v.day!==undefined&&!/^\d{4}-\d\d-\d\d$/.test(String(v.day))||v.say!==undefined&&(typeof v.say!=='string'||v.say.length>4000)||v.letters!==undefined&&!Array.isArray(v.letters)||v.n!==undefined&&!Number.isSafeInteger(v.n))return solioInvalid();
+      if(v.day!==undefined&&!/^\d{4}-\d\d-\d\d$/.test(String(v.day))||v.say!==undefined&&(typeof v.say!=='string'||v.say.length>60000)||v.letters!==undefined&&!Array.isArray(v.letters)||v.n!==undefined&&!Number.isSafeInteger(v.n))return solioInvalid();
       return ipcRenderer.invoke('synk:solio-chief-moon',v);
     };
     return Object.freeze(Object.fromEntries(Object.keys(KEYS).map(action=>[action,input=>go(action,input)])));

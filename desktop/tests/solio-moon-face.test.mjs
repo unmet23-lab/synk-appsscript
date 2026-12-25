@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { read, oldOf, twinOf, leftOf, namesOf, tired, freeOn, letter, clock, josa, call, atOf, iso, minuteOf } from '../renderer/solio-moon/read.mjs';
 import { createMoonPort } from '../renderer/solio-moon/host.mjs';
+import { openMic } from '../renderer/solio-moon/mic.mjs';
 import { createNight } from '../renderer/solio-moon/night.mjs';
 import { syllables, cut, carve, WIDE } from '../renderer/solio-moon/globe.mjs';
 
@@ -130,3 +131,46 @@ test('앞서 맡긴 답장에 새로 들은 말을 보태고, 지운 약속의 �
   await f.port.drop('a'); f.S.events = f.port.events(); assert.deepEqual(f.N.letters(), []); await f.port.back('a'); f.S.events = f.port.events(); assert.equal(f.N.letters().length, 1);
 });
 test('창구: 닫힌 뒤에는 일정에 손대지 않는다', async () => { const f = seat([]); await f.port.open(); f.port.stop(); assert.equal((await f.port.put({ title: '병원', start: at(23, 900) })).code, 'AUTH_CHANGED'); });
+/* ── 두 번째 검수에서 나온 것(12-25) ── */
+test('묻는 말, 정하지 않은 말, 하지 말라는 말은 약속이 아니고, 걱정하지 말라는 말은 약속을 지우지 않는다', () => {
+  for (const t of ['내일 3시에 상담 가능할까요?', '내일 4시 예약할 수 있냐고 물어보셨어', '모레 10시에 미팅할지는 아직 미정이야', '내일 3시 예약 잡지 마', '내일은 예약 없이 자유 입장', '내일 3시 이지은 님 예약 지워 줘']) assert.ok(!parts(t).some(p => p[0] === 'cal'), t);
+  for (const [t, title] of [['내일 3시 미팅이니까 걱정하지 마', '미팅'], ['내일 3시 미팅 잊지 마', '미팅'], ['내일 3시에 상담 가능하냐고 하셔서 된다고 했어', '상담'], ['내일 3시까지 간판 바꿔야 해', '간판 바꾸기'], ['내일 3시에 우유 납품이 들어온대', '우유 납품']]) assert.deepEqual(parts(t), [['cal', '', '2026-12-23', '오후 3시', title]], t);
+});
+test('해를 말하면 그 해로 읽는다', () => {
+  assert.equal(parts('2027년 12월 26일 오전 10시 계약')[0][2], '2027-12-26'); assert.equal(parts('26년 12월 30일 3시 계약')[0][2], '2026-12-30'); assert.equal(parts('2025년 12월 26일 오전 10시 계약')[0][0], 'day');
+});
+test('오는 이가 바뀌면 앞 손님의 약속이 아니다', () => {
+  assert.deepEqual(parts('내일 3시에 김하늘 님 상담. 모레 2시에 택배가 온대').map(p => [p[1], p[4]]), [['김하늘', '김하늘 상담'], ['', '택배 도착']]);
+  assert.deepEqual(parts('내일 3시에 김하늘 님 상담. 모레 2시에 엄마가 오신대').map(p => [p[1], p[4]]), [['김하늘', '김하늘 상담'], ['', '엄마 방문']]);
+});
+test('종류만 같은 일, 이름이 겹치는 가게, 날이 다른 약속은 같은 것으로 보지 않는다', () => {
+  const list = [ev('a', '우유 납품', 23, 600), ev('b', '새한빛상사 미팅', 23, 600), ev('c', '김하늘 상담', 29, 900)], one = (t, names = []) => read(t, { today, names })[0];
+  assert.equal(twinOf(one('내일 10시 밀가루 납품'), list), null); assert.equal(twinOf(one('내일 10시 우유 납품'), list).id, 'a'); assert.equal(oldOf(one('내일 밀가루 납품을 4시로 옮겨 줘'), list), null);
+  assert.equal(oldOf(one('한빛상사 사장님 내일 미팅을 4시로 옮겨 줘', ['새한빛상사']), list), null); assert.equal(oldOf(one('김하늘 님 내일 3시에서 5시로 옮겨 줘', ['김하늘']), list), null); assert.equal(oldOf(one('김하늘 님 상담을 모레로 옮겨 줘', ['김하늘']), list).id, 'c');
+});
+test('창구: 바꾼 칸만 가장 새 약속에 얹고, 같은 칸을 다른 창이 고쳤으면 덮지 않는다', async () => {
+  const list = [ev('a', '김하늘 상담', 23, 780)], f = seat(list); await f.port.open(); const old = f.port.events()[0]; list[0].notes = '주문 40개'; f.stale.next = true;
+  assert.equal((await f.port.put({ ...old, start: at(23, 900) }, { exact: true })).event.notes, '주문 40개'); list[0].start = at(24, 600); f.stale.next = true;
+  assert.equal((await f.port.put({ id: 'a', start: at(23, 960) }, { exact: true })).code, 'STALE'); assert.equal(list[0].start, at(24, 600));
+});
+test('있던 메모는 자르지 않고, 고치면 우리가 더한 줄만 뺀다', async () => {
+  const list = [{ ...ev('a', '김하늘 상담', 23, 780), notes: `선결제 완료 ${'가'.repeat(1900)}` }], f = await night(list), had = list[0].notes; await f.N.settle('김하늘 님이 할인 부탁하셨다'); assert.ok(list[0].notes.startsWith(had) && /할인/.test(list[0].notes));
+  await f.N.settle('오늘은 맑았다', { said: '김하늘 님이 할인 부탁하셨다', did: f.S.did }); assert.equal(list[0].notes, had);
+});
+test('앞 약속을 못 치우면 새로 잡지 않고, 다시 하면 하나만 남는다', async () => {
+  const f = await night(), said = '내일 오후 3시에 김하늘 님 상담'; await f.N.settle(said); const redo = { said, did: f.S.did }, drop = f.port.drop; f.port.drop = async () => ({ ok: false, code: 'STORAGE' });
+  assert.equal((await f.N.settle('내일 오후 5시에 김하늘 님 상담', redo)).ok, false); assert.deepEqual(f.book(), ['12-23 오후 3시 김하늘 상담']); assert.equal(f.say(), said); assert.equal(f.tonight().length, 1);
+  f.port.drop = drop; assert.equal((await f.N.settle('내일 오후 5시에 김하늘 님 상담', redo)).ok, true); assert.deepEqual(f.book(), ['12-23 오후 5시 김하늘 상담']);
+});
+test('앱이 고른 시각은 날만 옮겨도 여쭙고, 손님이 말하면 정해진다. 취소된 약속에는 답장을 보내지 않는다', async () => {
+  const again = async f => { f.S.kept = f.tonight(); f.S.before = f.say(); f.S.did = []; }, f = await night(); await f.N.settle('김하늘 님 내일 상담'); assert.equal(f.tonight()[0].guess, true); await again(f);
+  await f.N.settle('김하늘 님 상담을 모레로 옮겨 줘'); assert.equal(f.tonight()[0].guess, true); await again(f); await f.N.settle('김하늘 님 모레 오후 2시 상담'); assert.equal(f.tonight()[0].guess, false); await again(f);
+  const r = await f.N.settle('김하늘 님 모레 예약 취소됐다'); assert.equal(r.left.title, '김하늘 상담'); assert.deepEqual(f.tonight(), []);
+});
+test('녹음을 준비하다 어긋나면 켠 마이크를 끈다', async () => {
+  for (const bad of ['AudioContext', 'MediaRecorder']) {
+    let live = true; const boom = class { constructor() { throw Error(bad); } }, node = { connect() {} };
+    const win = { navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop() { live = false; } }] }) } }, MediaRecorder: boom, AudioContext: bad === 'AudioContext' ? boom : class { createAnalyser() { return {}; } createMediaStreamSource() { return node; } close() {} } };
+    await assert.rejects(openMic(win)); assert.equal(live, false, bad);
+  }
+});
