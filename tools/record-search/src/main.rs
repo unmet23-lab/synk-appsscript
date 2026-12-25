@@ -1,7 +1,7 @@
 //! synk-record-search — `tools/기록찾기.js`의 Rust 네이티브 판.
 //!
 //! 지원 옵션: `<낱말...>`, `--또는`, `--곳 결정,트랙,관문,현장,메모`, `--줄 <파일>:<줄번호>...`,
-//!            `--메모점검`, `--모두`, `--json`, `--현재`/`--원문`/`--함정`(Node 위임).
+//!            `--메모점검`, `--모두`, `--json`, `--원문`/`--함정`(Node 위임).
 mod memory;
 mod search;
 mod table;
@@ -14,14 +14,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const KNOWN_FLAGS: [&str; 9] = [
+const KNOWN_FLAGS: [&str; 8] = [
     "--또는",
     "--곳",
     "--줄",
     "--메모점검",
     "--모두",
     "--json",
-    "--현재",
     "--원문",
     "--함정",
 ];
@@ -150,7 +149,7 @@ fn run(args: &[String]) -> i32 {
     let root = resolve_root(&fallback);
     let json = args.iter().any(|a| a == "--json");
 
-    if args.iter().any(|a| matches!(a.as_str(), "--현재" | "--원문" | "--함정")) {
+    if args.iter().any(|a| matches!(a.as_str(), "--원문" | "--함정")) {
         return delegate_to_node(&root, args, &fallback);
     }
 
@@ -239,7 +238,7 @@ mod tests {
     #[test]
     fn arg_gate_rejects_unknown_flag_with_exact_message() {
         let err = arg_gate(&["드라마".into(), "--없는플래그".into()]).unwrap();
-        assert!(err.starts_with("모르는 플래그 --없는플래그 — 기록찾기 가 아는 것은 --또는 --곳 --줄 --메모점검 --모두 --json --현재 --원문 --함정 뿐이다."));
+        assert!(err.starts_with("모르는 플래그 --없는플래그 — 기록찾기 가 아는 것은 --또는 --곳 --줄 --메모점검 --모두 --json --원문 --함정 뿐이다."));
         assert!(arg_gate(&["드라마".into(), "--또는".into()]).is_none());
         assert!(arg_gate(&["--함정".into(), "--- a.md: 겹친다".into(), "--json".into()]).is_none());
     }

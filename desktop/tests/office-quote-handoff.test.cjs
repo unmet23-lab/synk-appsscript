@@ -352,6 +352,29 @@ test('견적 초안의 근거 없는 금액과 납품 약속을 걸러내고 고
   assert.equal(ungrounded('말씀하신 예산 50만원이 맞으실까요?','예산은 50만원입니다.'),false);
   assert.equal(ungrounded('희망하시는 12월 6일에 맞출 수 있는지 확인하겠습니다.',source),false);
 });
+test('배달, 픽업, 쉬는 날 영업을 한다고 쓴 말을 찾되, 가격과 납품처럼 막지는 않는다',()=>{
+  const {promisedService,ungrounded}=require('../src/office-quote-draft.cjs');
+  for(const text of ['배달 가능합니다','네, 토요일 배달 가능합니다.','배달해 드리겠습니다','배달해드릴게요!','당일 배달도 됩니다.','배달은 오후 2시부터 가능해요.','택배로 보내 드리겠습니다.','토요일에 사무실로 갖다 드리겠습니다','배달비는 저희가 부담할게요','일요일 픽업 가능해요','내일 픽업하실 수 있습니다.','토요일에 찾으러 오시면 됩니다.','방문 수령 가능합니다.','토요일 픽업도 괜찮습니다','일요일에도 영업합니다.','공휴일에도 문을 엽니다.','토요일은 오전 10시부터 오후 3시까지 영업합니다.','저희는 연중무휴입니다.','일요일에 방문해 주시면 됩니다.','토요일 수업도 가능합니다.','Yes, we deliver on weekends.','Pickup is available on Sunday.','We are open on holidays.',
+    '토요일 상담도 가능합니다.','연휴에도 영업합니다.','설날 당일에도 문 엽니다.','주문하신 상품은 택배로 보내 드리겠습니다.','픽업은 저녁 여덟 시까지 언제든 가능하세요.','추석 연휴에는 하루도 쉬지 않고 정상 영업합니다.','운임은 저희 쪽에서 냅니다.','다 되면 댁까지 가져다 드릴게요.','포장해 두었으니 저녁에 받으러 오세요.','You can pick up your order on Sunday.','Shipping is on us.'])assert.equal(promisedService(text),true,text);
+  for(const text of ['배달은 하지 않습니다','배달 가능한지 확인해 드릴게요','배달이 안 돼요.','배달은 불가합니다.','배달해 드리기 어렵습니다.','배달 가능 여부는 확인 후 안내해 드리겠습니다.','배달해 드리는 서비스는 운영하지 않습니다.','배달비는 손님께서 부담하십니다.','토요일에 픽업 가능하세요?','픽업하실 날짜를 알려 주세요.','일요일은 쉬는 날이라 픽업이 어려워요.','픽업이 늦어져도 괜찮으신가요?','일요일은 쉽니다.','토요일에 영업하는지 확인해 드릴게요.','일요일은 쉬고 월요일부터 영업합니다.','평일 오전 10시부터 영업합니다.','즐거운 주말 보내세요.','신청은 토요일까지 받습니다.','토요일 예약은 모두 찼습니다.','We do not deliver.','I will check whether delivery is available.','We are closed on Sundays.'])assert.equal(promisedService(text),false,text);
+  // 명절과 요일이 상품이나 행사의 이름일 뿐인 글, 되묻는 글, 그날을 피하라는 글, 서류를 보낸다는 글은 약속이 아니다
+  for(const text of ['명절 선물세트는 보자기 포장과 상자 포장이 모두 가능합니다.','추석 선물세트에 로고 인쇄도 가능합니다.','설날 떡국떡은 1kg부터 주문 가능합니다.','토요일 행사용 도시락은 채식 메뉴로도 변경 가능합니다.','주말 행사 현수막은 천과 비닐이 모두 가능합니다.','크리스마스 카드 300장 제작 가능합니다.','성탄절 장식은 색상 선택이 가능합니다.','주말 행사용 도시락 50인분은 메뉴에 따라 견적 가능합니다.','크리스마스 케이크 예약 받습니다.',
+    'Where should we deliver the books?','When do you need them, and where should we deliver them?','Should we deliver to your Seoul office or will you collect them?','Would you prefer that we deliver, or will you collect it?','I will check whether Saturday delivery is available and get back to you.','I will check if weekend pickup is possible.','Please let us know when you can pick up the samples.','We are open on weekdays from 9 to 6, and closed on weekends.','We are open on Monday through Friday.','We don\'t open on public holidays.',
+    '일요일은 영업하지 않으니 다른 날 방문해 주세요.','토요일은 문을 열지 않으니 다른 날 와 주세요.','토요일 예약은 마감되어 다른 날짜로만 예약 가능합니다.','토요일은 예약이 다 찼지만 다른 날은 가능합니다.','신청은 토요일 오후 6시까지 받습니다.','토요일 오후 6시까지 접수합니다.','설날 전에 방문해 주세요.','연휴 뒤에 오시면 됩니다.','연휴 끝나고 방문해 주세요.','연휴 다음 주부터 상담 가능합니다.','설 연휴 뒤부터 영업합니다.','공휴일이 아니면 매일 영업합니다.','조건을 알려 주시면 견적서를 발송드리겠습니다.','세금계산서는 메일로 발송드립니다.','원본 파일은 이 메일로 발송하시면 됩니다.','네이버 지도로 찾아가시면 됩니다.','택배 요청은 정중히 사양하고 있습니다.'])assert.equal(promisedService(text),false,text);
+  // 끝말이 다른 일의 것인 글, 「영업하고」와 「오시면」 뒤에서 뒤집는 글, 손님이 내는 배송비, 흔한 영어 인사도 약속이 아니다
+  for(const text of ['일요일은 영업하고 있지 않습니다.','주말에는 상담을 진행하고 있지 않습니다.','일요일은 문을 열고 있지 않습니다.','일요일에 오시면 문이 닫혀 있습니다.','일요일에 찾으러 오시면 문이 닫혀 있습니다.','주말에 방문하셔도 상담이 어렵습니다.','일요일에 오셔도 문이 잠겨 있으니 평일에 부탁드려요.','주소와 우편번호를 함께 적어 주시면 됩니다.','수령인 성함과 전화번호를 적어 주시면 됩니다.','배송과 방문 수령 중 하나를 골라 주시면 됩니다.','상품 수령 후 7일 이내에 교환 가능합니다.','수령 후 이상이 있으면 바로 교환해 드립니다.','수령 후 바로 냉장 보관하시면 됩니다.','배달 건은 담당자가 전화드리겠습니다.','배달 가능한지 살펴보고 전화드리겠습니다.','배달 용기에 로고 인쇄도 가능합니다.','택배 봉투 인쇄도 가능합니다.','배달 전단지는 A5 양면이 가장 많이 나갑니다.','택배로 받으실 건가요, 직접 오실 건가요?','배송비는 고객님이 부담합니다.','변심 반품이면 왕복 배송비는 고객님이 부담합니다.','택배비는 받으시는 분이 부담합니다.','퀵비는 손님이 부담하니 참고해 주세요.',
+    'We will get back to you at the earliest.','Thank you for your enquiry. We will take a look at your request.','The quote will be sent to you by email.','An invoice will be sent to you after payment.','You\'re welcome, and have a great weekend!','You are welcome, and enjoy your weekend.','Whether we can deliver depends on the schedule, so I will check.'])assert.equal(promisedService(text),false,text);
+  for(const text of ['토요일에도 영업하고 있습니다.','토요일도 영업하고 일요일은 쉽니다.','일요일은 문을 열고 있습니다.','배달은 하루 전에 주문해 주시면 가능합니다.','택배는 문 앞에 두겠습니다.','급하시면 퀵으로 바로 쏴 드릴게요.','제주도도 택배로 받아 보실 수 있게 해 드릴게요.','배송비는 저희가 부담합니다.','배달비는 무료입니다.','We will bring the cake to your office.','Your order will be delivered to your door.','You are welcome to visit us on Saturday.','We are open on Christmas Day too.'])assert.equal(promisedService(text),true,text);
+  for(const text of ['네, 토요일 배달 가능합니다.','일요일 픽업 가능해요','일요일에도 영업합니다.'])assert.equal(ungrounded(text,'토요일에 배달되나요'),false,text);
+});
+test('붙여 쓴 긴 글, 긴 빈칸, 긴 숫자가 와도 금세 본다',()=>{
+  // 컴퓨터가 바빠도 흔들리지 않게 지나간 시간이 아니라 이 프로그램이 계산에 쓴 시간을 잰다
+  const {promisedService,ungrounded}=require('../src/office-quote-draft.cjs');
+  for(const piece of ['배달',' ','1','1,','1234567890','배달 가능합니다. ','가져다 드리는 ','배달비는 저희 쪽에서 ','토요일 3시 ','매일 24시간 ','토요일 배달은 내일 오전 10시부터 ']){
+    const text='배달'+piece.repeat(20000/piece.length)+'문의',before=process.cpuUsage();promisedService(text);ungrounded(text,text);
+    const {user,system}=process.cpuUsage(before),ms=Math.round((user+system)/1000);assert.ok(ms<1500,JSON.stringify(piece)+' '+ms+'ms');
+  }
+});
 function cipher(){
   const key=randomBytes(32);
   return {available:()=>true,encrypt:text=>{
@@ -430,10 +453,22 @@ test('동시에 두 번 맡겨도 원래 견적 카드·암호화 근거·별도
   assert.equal(rows.find(row=>row.id===c.id).status,'paused');
   assert.equal(rows.find(row=>row.id===p.id).handoffs[0].id,c.id);
 });
+test('견적 초안은 배달이나 쉬는 날 이야기 때문에 바뀌지 않는다. 한다고 썼으면 안내 한 줄이 붙는다',async t=>{
+  const {SERVICE_NOTE}=require('../src/office-quote-draft.cjs');
+  for(const [draft,note] of [
+    ['크리스마스 카드 300장 제작 가능합니다. 종이 종류와 카드 크기를 알려 주세요.',''],
+    ['Thank you for your enquiry about 300 cards. Where should we deliver the items?',''],
+    ['네, 토요일 배달 가능합니다. 시안집 37권의 판형을 알려 주세요.',SERVICE_NOTE],
+  ]){
+    const f=await fixture(t,{draft:async()=>draft});
+    const parent=await f.done((await f.submit()).id),child=await f.done(parent.handoffs[0].id);
+    assert.deepEqual([child.quoteOutcome,child.answer,child.quoteNote],['draft',draft,note],draft);
+  }
+});
 test('조사와 인계 사이에 답장을 보냈으면 견적 모델을 실행하지 않는다',async t=>{
   const f=await fixture(t);f.state.recheck='closed';
   const parent=await f.done((await f.submit()).id),child=await f.done(parent.handoffs[0].id);
-  assert.equal(child.quoteOutcome,'held');assert.ok(!f.state.events.some(s=>s.quoteDraft));
+  assert.equal(child.quoteOutcome,'held');assert.equal(child.quoteNote,'');assert.ok(!f.state.events.some(s=>s.quoteDraft));
 });
 test('초안을 쓰는 도중 답장이 왔으면 해당 초안을 보관하지 않는다',async t=>{
   const f=await fixture(t,{draft:async state=>{state.recheck='closed';return '보관하면 안 되는 초안';}});

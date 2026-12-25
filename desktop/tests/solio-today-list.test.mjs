@@ -330,6 +330,10 @@ test('일감: 실제 일감 모듈이 낸 카드의 단추는 목록에서 하�
   const s = buildTodayModel({ queue: { ...cards, state: 'ready' }, now: NOW, ui: { sel: 'queue:replies' } }).scene;
   assert.deepEqual([s.detail.asks[0].who, s.detail.asks[0].said], ['한가람님 견적 문의', '「12월 행사 촬영 견적」']);
   assert.equal(s.detail.note, 'gaeram@example.com 앞으로 답장 한 통이 나갑니다. 첨부는 없고, 보내기는 메일 프로그램에서 누릅니다.');
+  // 초안에 배달이나 쉬는 날 영업을 한다는 말이 있으면 초안 바로 위에 한 줄로 알린다. 지문은 그대로라 이미 보냈다고 표시한 답장이 다시 서지 않는다
+  const quoteCard = cards.queue.find(c => c.key === 'quote:q1'), noted = { ...quoteCard, caution: '가게 사정과 맞는지 보고 보내 주세요.' };
+  const lead = card => buildTodayModel({ queue: { ...cards, queue: [card], state: 'ready' }, now: NOW, ui: { sel: 'queue:replies' } }).scene.detail.asks[0].lead;
+  assert.deepEqual([lead(quoteCard), lead(noted), queueFp(noted)], ['', '가게 사정과 맞는지 보고 보내 주세요.', queueFp(quoteCard)]);
   // 누를 것이 없는 카드는 무엇을 하면 빠지는지를 쪽글로 말한다
   const admin = fromQueue(solioQueue(solioTodoItems({ backup: { ...backup, acts: [] }, backupRaw: { install: { phase: 'admin' } } }, NOW), NOW))[0];
   assert.deepEqual([admin.detail.acts.length, admin.detail.note], [0, '「예」를 누르면 이 일은 목록에서 빠집니다.']);

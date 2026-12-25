@@ -53,7 +53,7 @@ const {createStartupUpdateGate,unseenFailureResolved}=require('./platform-startu
 const {createStartupUpdateWindow}=require('./platform-startup-window.cjs');
 const {launchWindowsUpdate,writeHandoffNote,removeHandoffNote,launchCurtain,consumeArrivalNote,curtainEventName,windowHandle}=require('./platform-update-handoff.cjs');
 const {createUpdateRecovery}=require('./platform-update-recovery.cjs');
-const {yieldToUpdatingInstaller}=require('./platform-update-marker.cjs');
+const {yieldToUpdatingInstaller,writeShowRequest}=require('./platform-update-marker.cjs');
 const createSiteVisits=(...args)=>require('./site-visits.cjs').createSiteVisits(...args);
 const siteVisitsWithOutcomes=(...args)=>require('./site-visit-outcomes.cjs').siteVisitsWithOutcomes(...args);
 const createSnsHealth=(...args)=>require('./sns-health.cjs').createSnsHealth(...args);
@@ -517,6 +517,8 @@ function keepSolioScreen(request){
 function receiveSolioTopic(argv){
   if(runtime.clientId!=='platform'||smoke)return false;
   const request=solioScreenRequest(argv);if(!request)return false;
+  // 앱을 끄며 새 판으로 바꾸려던 참이면 꺼지는 앱에 창을 만들지 않고, 새로 켤 앱에 주소를 그대로 넘긴다
+  if(platformUpdate?.noticeUse?.(['--',argv.at(-1)]))return true;
   if(keepSolioScreen(request)){
     if(request.id)deliverSolioScreens();else requestPlatformWindow();
   }
@@ -524,9 +526,11 @@ function receiveSolioTopic(argv){
 }
 // synk-solio:quote?q=<견적 코드>(synk.im의 「PC 앱에서 이어 쓰기」). 화면이 들어온 계정의 첫 할 일에 미리 적어 두고, 저장은 사람이 누른다
 function receiveSolioQuote(argv){
-  const quote=runtime.clientId==='platform'&&!smoke?solioQuote(argv):null;
-  if(quote)requestPlatformWindow({type:'fill-store',quote});
-  return Boolean(quote);
+  const quote=runtime.clientId==='platform'&&!smoke?solioQuote(argv):null;if(!quote)return false;
+  // 앱을 끄며 새 판으로 바꾸려던 참이면 견적도 새로 켤 앱에 그대로 넘긴다(receiveSolioTopic과 같다)
+  if(platformUpdate?.noticeUse?.(['--',argv.at(-1)]))return true;
+  requestPlatformWindow({type:'fill-store',quote});
+  return true;
 }
 function pollSolioScreens(){
   if(!solioTimer&&solioScreenQueue.length){
@@ -548,7 +552,7 @@ function releaseSolioStage(win,display){
   win.setOpacity(1);
 }
 function offerSolioScreen(request){
-  if(!startupAllowed||startupGate?.isBlocking())return;
+  if(creatingWindow||!startupAllowed||startupGate?.isBlocking())return;
   if(!window||window.isDestroyed()){
     if(!mainInitialized)return;
     if(!solioOwnsStartup)solioOwnsStartup='window';
@@ -594,6 +598,8 @@ function advanceSolioScreen(request){
   if(!fs.existsSync(file('owner'))&&!fs.existsSync(file('shown')))return true;
   if(!request.accepted&&Date.now()-request.queuedAt>20000)return true;
   if(!request.win){
+    // 꺼지는 앱은 창을 만들지 않고 바로 거절한다. 그러면 엔진이 15초를 기다리지 않고 제 창을 연다
+    if(quittingRequested)throw Error('Solio is quitting');
     if(!fs.existsSync(file('open')))return true;
     offerSolioScreen(request);
     return false;
@@ -1510,7 +1516,8 @@ app.on('will-quit',event=>{
     // 가림막에 알리다 난 실패는 넘김을 막지 않는다(가림막은 입력이 닫힌 뒤 10초에 스스로 끝난다)
     try{curtain?.closing();}catch{}
     // 넘김 준비(덮는 창, 가림막)를 기다리는 동안 사람이 끝내면, 설치 작업이 끝나기를 기다린 뒤 넘긴다(그 사이에는 넘김이 바쁘다고 돌아온다)
-    void Promise.resolve(platformUpdate.isBusy()?platformUpdate.waitForIdle():null).then(()=>platformUpdate.completeInstall()).then(result=>{
+    // 기다리는 사이 넘길 것이 없어졌으면 그대로 끝낸다. 사람이 끈 앱의 창을 다시 띄우지 않는다
+    void Promise.resolve(platformUpdate.isBusy()?platformUpdate.waitForIdle():null).then(()=>platformUpdate.needsInstallHandoff()?platformUpdate.completeInstall():{ok:true}).then(result=>{
       if(result.ok&&!platformUpdate.needsInstallHandoff())app.quit();
       else{quittingRequested=false;quitSequence.reset();platformTray?.cancelQuit();startupWindow?.cancelQuit();
         // 조용히 바꾸던 앱(쪽지에 숨음이나 최소화로 적음)은 넘김이 실패해도 그 상태 그대로 둔다. 숨은 창이 다른 프로그램 창 위로 나서지 않는다(0.4.96 검수 F2)
@@ -1559,8 +1566,10 @@ else {
       const cacheRoot=path.join(app.getPath('userData'),'PlatformUpdates');
       platformUpdate=createPlatformUpdater({enabled:packaged&&!smoke,config:runtime.update,currentVersion:app.getVersion(),platform:process.platform,arch:process.arch,cacheRoot,onChange:state=>{if(['downloading','opening'].includes(state.state))trayMemory?.cancel();sendDesktop('synk:update-changed',state);startupGate?.observe(state);if(unseenFailureResolved(unseenFailure,state))unseenFailure=null;},
         requestQuit:()=>setImmediate(()=>app.quit()),openDiskImage:file=>shell.openPath(file),
+        presence:()=>updatePresence(),relaunch:args=>app.relaunch({args}),showInstaller:()=>writeShowRequest({localAppData:process.env.LOCALAPPDATA}),onLeave:()=>platformTray?.dispose(),
         prepareHandoff:info=>prepareUpdateHandoff(info),onHandoffCancelled:info=>{if(info?.reason!=='failed')endHandoff();},
         openInstaller:async(file,options)=>{const nonce=options.automatic?await updateRecovery.prepare({targetVersion:options.version,installerSHA256:options.artifact.sha256,...(options.token?{nonce:options.token}:{})}):null;await launchWindowsUpdate({spawn,file,pid:process.pid,automatic:options.automatic,nonce});}});
+      app.on('browser-window-focus',()=>{platformUpdate?.noticeUse?.();});
       // 시작 창도 앱 창이 기억한 자리를 쓴다. 그래서 창 자리를 시작 관문 앞에서 읽는다
       windowPlacement=createWindowPlacement({directory:app.getPath('userData'),screen,enabled:!smoke});
       // 업데이트 뒤 새 앱: 설치기가 쓴 도착 쪽지에서 창의 자리, 보이는 상태, 마지막 장을 받는다(6절). 이 앱을 켠 프로세스가 쪽지를 쓴 설치기여야 한다
@@ -1575,6 +1584,8 @@ else {
         let recovery;
         try{if(platformUpdate.snapshot().state!=='disabled'&&process.platform==='win32'){updateRecovery=createUpdateRecovery({cacheRoot,localAppData:process.env.LOCALAPPDATA,executablePath:process.execPath,asarPath:app.getAppPath(),currentVersion:app.getVersion()});recovery=await updateRecovery.consume(process.argv);}}
         catch{recovery={code:'UPDATE_RECOVERY_INVALID'};}
+        // 사람이 끈 뒤에 바꾼 판이면 설치기가 켠 이 실행은 창 없이 바로 끝난다. 그 사이 사람이 앱을 불렀으면 그대로 연다
+        if(platformUpdate.quitAfterInstall?.(arrival)&&!openBeforeStartupGate){quietQuit=true;app.quit();return;}
         // 로그인 때 숨은 채 시작이면 시작 창을 띄우지 않는다. 확인은 뒤에서 하고, 실패해도 지금 판을 숨은 채 연다
         // 도착 쪽지가 숨음이나 최소화면 시작 창을 띄우지 않고 숨은 채 시작한 길로 간다(2절)
         if(openBeforeStartupGate){arrivalShow=null;arrivalBoot=null;openBeforeStartupGate=false;}
@@ -1646,6 +1657,8 @@ function showKeptFailure(){
 // 다시 열 때(트레이, 두 번째 실행, 단축키)는 숨어 있던 앱 창을 바로 보인다. 시작 창을 띄우지 않고, 미뤄 둔 판 목록을 비운 뒤 곧바로 뒤에서 확인한다.
 // 다만 숨은 채 시작한 길에서 아직 보이지 않은 실패 장면이 있으면 그 장면을 먼저 보이고, 그 판은 목록에서 비우지 않는다(1-가 구현 설계 2절)
 function requestPlatformWindow(action){
+  // 앱을 끄며 새 판으로 바꾸려던 참이면 업데이터가 앱을 새로 켠다. 꺼지는 앱에 창을 만들지 않는다
+  if(platformUpdate?.noticeUse?.())return;
   // A separate tray click or shortcut remains free to open its own window.
   solioOwnsStartup=false;
   if(window?.solioScreenStage)releaseSolioStage(window,true);
@@ -1782,6 +1795,31 @@ async function prepareUpdateHandoff({token,version,file}={}){
     curtain=launched;
   }catch{}
 }
+/*
+  앱을 닫으면 거기서 멈추는 일이 도는 중인지. 직원에게 맡긴 일, 아이디어 회의, 사업계획서 심사, 디자인 만들기, 숏폼 만들기, 치프에 맡긴 목표를 본다.
+  치프는 확인을 기다리던 목표도 앱을 다시 켜면 「중단됨」으로 닫으므로 함께 본다. 이미 만든 서비스에만 묻고, 3초 안에 답이 없으면 도는 중으로 본다.
+  하루 넘게 움직임이 없는 일은 잊은 것으로 본다. 직원 일과 치프는 마지막으로 움직인 때부터, 나머지는 도는 중이라고 처음 본 때(workSeen)부터 하루를 잰다
+*/
+const workSeen=new Map();
+async function officeAtWork(){
+  const account=officeLoginOf(accountStatus());if(!account){workSeen.clear();return false;}
+  const read=async service=>{try{return await service?.snapshot(account)||{};}catch{return {};}},busy=service=>{try{return service?.isBusy()===true;}catch{return false;}};let timer=null;
+  const seen=await Promise.race([Promise.all([read(officeEmployeeTasks),read(ideaOffice)]),new Promise(resolve=>{timer=setTimeout(resolve,3000);})]);clearTimeout(timer);
+  const now=Date.now(),fresh=at=>now-at<24*60*60*1000,going={noAnswer:!seen,idea:seen?.[1].active===true,bizplan:busy(solioBizplanService),design:busy(solioDesignService),shortform:busy(solioShortformService?.ops)};
+  for(const [name,on] of Object.entries(going)){if(!on)workSeen.delete(name);else if(!workSeen.has(name))workSeen.set(name,now);}
+  let chief=0;try{chief=solioChiefService?.unfinishedAt()||0;}catch{}
+  return [...workSeen.values()].some(fresh)||fresh(chief)||(seen?.[0].tasks||[]).some(t=>['running','terminal'].includes(t.status)&&fresh(t.updatedAt));
+}
+/*
+  지금 앱을 쓰고 있는지를 업데이터에 답한다. 받아 둔 새 판으로 저절로 바꿔도 되는지는 업데이터가 정한다(platform-update.cjs restful).
+  통화나 소리, 쓰다 만 글(draftsUnsaved), 도는 일(officeAtWork)이 있으면 바쁨이다. 따로 연 창이나 창 안의 PULSE, Workspace가 남아 있으면 조용히 바꿀 수 없어 설치 창이 앞으로 뜬다(prepareUpdateHandoff).
+  그때는 숨어 있어도 보이는 창으로 답해, 하던 일 위로 설치 창이 나서지 않고 자리에 사람이 없는 때를 기다리게 한다.
+*/
+async function updatePresence(){
+  const busy=quittingRequested||!!pulseView?.busy()||!!workspaceApp?.busy()||await officeAtWork()||!!window&&!window.isDestroyed()&&await draftsUnsaved(window,3000);
+  const open=BrowserWindow.getAllWindows().filter(w=>!w.isDestroyed()),quiet=open.every(w=>w===window)&&!pulseView?.hasSurface()&&!workspaceView?.hasSurface();
+  return {busy,visible:!quiet||open.some(w=>w.isVisible()&&!w.isMinimized()),minimized:open.some(w=>w.isMinimized()),idleMs:require('electron').powerMonitor.getSystemIdleTime()*1000};
+}
 /* 다시 만든 창이 보이면(또는 8초가 지나면) 가림막을 거둔다. 그 사이에 새 넘김이 시작됐으면 건드리지 않는다 */
 function endHandoffWhenShown(){
   const gen=handoffGen,started=Date.now();
@@ -1883,7 +1921,7 @@ function answerWorkspaceShare(input){
 }
 function prefersReducedMotion(){try{return systemPreferences?.getAnimationSettings?.().prefersReducedMotion===true;}catch{return false;}}
 /* 넘김이 취소되거나 실패했다: 가림막을 끝내고, 덮은 장면을 거두고, 쪽지를 지운다 */
-/* 주 창 화면에 쓰다 만 초안이 있는지 묻는다. 0.7초 안에 답이 없거나 묻지 못하면 「있음」이다(조용히 가지 않는다) */
+/* 주 창 화면에 쓰다 만 글이 있는지 묻는다. 화면에서는 지킴이(renderer/typed-drafts.mjs)가 답한다. 넘기기 직전에는 0.7초, 바꿀 때인지 볼 때는 3초 안에 답이 없거나 묻지 못하면 「있음」이다(조용히 가지 않는다) */
 function draftsUnsaved(win,timeoutMs=700){
   return new Promise(resolve=>{
     if(!win||win.isDestroyed()||win.webContents.isLoading?.()){resolve(true);return;}
@@ -1904,7 +1942,7 @@ function endHandoff(){
 function beginPlatformStartup(recoveryCode=null,recoveryReleaseId=null,{hidden=false,initialError=null}={}){
   if(startupGate?.isBlocking()){showStartupWindow();return Promise.resolve();}
   startupAllowed=false;startupGate?.dispose();startupWindow?.dispose();startupWindow=null;orbBoot=null;
-  startupGate=createStartupUpdateGate({updater:platformUpdate,platform:process.platform,recoveryCode,recoveryReleaseId,initialError,hidden,keepDeferred:!!initialError,
+  startupGate=createStartupUpdateGate({updater:platformUpdate,platform:process.platform,recoveryCode,recoveryReleaseId,initialError,hidden,keepDeferred:!!initialError,carrying:()=>!!pendingDesktopAction,
     onSilentFailure:failure=>{if(!failure.silent)unseenFailure=failure;},onChange:state=>startupWindow?.publish(state),proceed:()=>handoffToMain()});
   if(!hidden&&(platformUpdate.snapshot().state!=='disabled'||recoveryCode||initialError))showStartupWindow();
   return startupGate.start();
@@ -1981,9 +2019,11 @@ function initializeAccountServices(){
   startSolioBots();
   startStandard();
 }
+// 창을 만드는 동안에도 두 번째 실행의 부름이 끼어든다. 그때 또 만들면 보이지 않는 창이 하나 남아 조용한 업데이트가 걸리지 않는다
+let creatingWindow=false;
 function createWindow(){
   if(!startupAllowed){showStartupWindow();return;}
-  if(!appLocationReady)return;
+  if(!appLocationReady||creatingWindow)return;
   waitingForFirstWindow=false;
   mainWindowReady=false;
   let smokeDownload=null;const smokeNetworkRequests=[],smokeConsoleErrors=[];
@@ -2044,7 +2084,7 @@ function createWindow(){
   // 시작 창에서 넘어올 때는 시작 창이 있던 자리 그대로 만든다(사람이 시작 창을 옮겼어도 따라간다)
   const handoffBounds=isPlatform?startupHandoff?.bounds:null;
   const placement=isPlatform?(handoffBounds?{...windowPlacement.restore(),x:handoffBounds.x,y:handoffBounds.y,width:handoffBounds.width,height:handoffBounds.height,maximized:handoffBounds.maximized}:windowPlacement.restore()):null;
-  window=new BrowserWindow({width:isPlatform?1440:1180,height:isPlatform?940:860,minWidth:isPlatform?960:720,minHeight:isPlatform?680:580,...(placement?{x:placement.x,y:placement.y,width:placement.width,height:placement.height,minWidth:placement.minWidth,minHeight:placement.minHeight}:{}),title:current.productName,icon:path.join(app.getAppPath(),'assets',isPlatform&&process.platform==='win32'?'platform.ico':runtime.clientId+'.png'),show:false,autoHideMenuBar:true,frame:!isPlatform,backgroundColor:isPlatform?'#000000':'#ffffff',webPreferences:preferences(path.join(__dirname,'preload.cjs'),partition)});
+  creatingWindow=true;try{window=new BrowserWindow({width:isPlatform?1440:1180,height:isPlatform?940:860,minWidth:isPlatform?960:720,minHeight:isPlatform?680:580,...(placement?{x:placement.x,y:placement.y,width:placement.width,height:placement.height,minWidth:placement.minWidth,minHeight:placement.minHeight}:{}),title:current.productName,icon:path.join(app.getAppPath(),'assets',isPlatform&&process.platform==='win32'?'platform.ico':runtime.clientId+'.png'),show:false,autoHideMenuBar:true,frame:!isPlatform,backgroundColor:isPlatform?'#000000':'#ffffff',webPreferences:preferences(path.join(__dirname,'preload.cjs'),partition)});}finally{creatingWindow=false;}
   Menu.setApplicationMenu(process.platform==='darwin'?Menu.buildFromTemplate([{label:current.productName,submenu:[{role:'about'},{role:'quit'}]},{label:'Edit',submenu:[{role:'undo'},{role:'redo'},{type:'separator'},{role:'cut'},{role:'copy'},{role:'paste'},{role:'selectAll'}]}]):null);
   const contents=window.webContents;
   contents.on('did-finish-load',sendTeachingView);

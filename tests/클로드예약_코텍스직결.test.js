@@ -782,7 +782,7 @@ test('buildAdapterPrompt(12-14): deadlineIso가 있으면 마감과 기록, 인�
   assert.match(lines[1], /기획\.md에 결과 파일 경로, 확인한 게시 주소와 이어서 할 일.*주소를 확인하지 못하면 미확인/);
   assert.match(lines[2], /마감 45분 전부터는 바로올리기 --실행을 새로 시작하지 마라/);
   assert.match(lines[2], /마감 25분 전에는 작업을 멈추고 .*예약사본\.js 넘기기 --실행.*이번 회차 파일만.*git commit/);
-  assert.match(lines[2], /최종 확인을 통과하지 않은 편은 .*작업실등록: true.*커밋하지 마라/);
+  assert.match(lines[2], /고칠 것이 남은 편은 .*작업실등록: true.*커밋하지 마라/);
   const withDeadline = C.buildAdapterPrompt({ ...args, deadlineIso: iso });
   const head = withDeadline.slice(0, withDeadline.indexOf('\n---\n'));
   for (const line of lines) assert.ok(head.includes(line));
