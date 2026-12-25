@@ -76,6 +76,7 @@ node tools/서버자동화/설치.mjs --끄기                # /etc/synk-ops/of
 ```
 
 `--실행`은 PC의 `HEAD` 커밋(전체 SHA)을 서버에 넘기고, 서버 리포의 `origin/master`가 그 커밋을 품지 않으면 `REPO_BEHIND_LOCAL`로 멈춘다(off.install이 남아 아무것도 돌지 않는다).
+`off`나 `off.install`이 남으면 서버의 상태 점검도 함께 멈춘다. 그때는 PC의 `tools/결과감시.json`이 공모를 알린 기록이 한나절 넘게 묵은 것을 보고 아침 글에 말한다.
 먼저 push한 뒤 다시 `--실행`한다. 일부러 원격보다 앞선 코드를 올릴 때만 `--원격무시`를 붙인다(경고 뒤 잇는다). 묶음에는 PC 작업본(없으면 공용 작업본)의
 `node_modules/parse5` · `entities`의 `package.json` · `LICENSE` · `dist/**/*.js`가 sha256과 함께 실리고, 서버가 `/srv/synk-ops/node_modules`에 두고 같은 Node로 불러 본다.
 

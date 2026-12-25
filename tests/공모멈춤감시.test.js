@@ -230,6 +230,18 @@ test('내일 오전에 닫히는 공고는 아침 통에 마지막 단계로 싣
   assert.deepStrictEqual(['오전 AI', '새로 AI'].map((이름) => 판.통들().filter((글) => 글.includes(이름)).length), [2, 1]);
 });
 
+test('같은 공고를 다룬 다른 글이 앞서도 이미 알린 단계는 다시 알리지 않는다', (t) => {
+  const 글 = (id, title, url) => ({ ...영상공고(id, '2026-12-31'), title, latest_review: { url } });
+  const 모음 = 글('모음글', '경산 삼성현 미디어 AI 영상 공모전', 'https://www.wevity.com/?ix=1001'), 공식 = 글('공식글', '2026 경산 삼성현 미디어 AI 영상 공모전', 'https://city.example.kr/notice/5');
+  const 판 = 명령판(t, '공모같은글', { '신청현황.json': { items: [] }, '통합목록.json': { items: [모음] } });
+  const 보냄 = (날) => 판.돌림(`2026-12-${날}T09:05:00+09:00`, '--알림회차').r.급한공고.보냄;
+  assert.strictEqual(보냄(26), 1);
+  판.쓰기('통합목록.json', { items: [모음, 공식] });
+  assert.deepStrictEqual([보냄(27), 보냄(29)], [0, 1], '공식 공고가 앞서도 7일 단계는 이미 알렸고, 3일 단계는 한 번 알린다');
+  판.쓰기('통합목록.json', { items: [모음] });
+  assert.strictEqual(보냄(30), 0, '공식 공고로 알린 3일 단계를 모음 글로 또 알리지 않는다');
+});
+
 /** 자동화 서버의 알린 기록. ledger는 서버가 받아 쓰는 신청 장부의 지문이다. */
 const 서버의기록 = (at, 더 = {}) => ({ schema: 'synk-contest-alerted/v1', at: `${at}:00+09:00`, ledger: 'a1', sessions: {}, ...더 });
 

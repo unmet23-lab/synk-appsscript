@@ -375,6 +375,19 @@ test('신청할 수 없다고 확인한 공고는 화면에서 걸러짐으로 �
   assert.equal(못냄찾기(못냄읽기(path.join(자리, '없음')), '가나다'), null);
 });
 
+test('통과한 공고가 300줄을 넘어도 사람이 고른 공고와 빠진 공고의 까닭은 판에 남는다', async () => {
+  const { 판만들기, 견줄제목 } = await 부르기('lib/판만들기.mjs');
+  const 통과들 = Array.from({ length: 400 }, (_, i) => 카드(`통과${i}`, { deadline: i < 320 ? '2027-01-20' : '2026-12-20' }));
+  const 고른 = 카드('고른것', { deadline: null, decision: { status: '써 볼 것', note: '', decidedAt: iso(지금) } });
+  const 거른 = Array.from({ length: 60 }, (_, i) => 카드(`거름${i}`, { screen: 거름('국내 입찰 공고예요') }));
+  const at = iso(지금 - 5 * 864e5), 못낼 = Array.from({ length: 5 }, (_, i) => 카드(`학생${i}`, { title: `학생 공모 ${i}`, screen: { ...통과(), at } }));
+  const 못냄 = { 제목: new Map(못낼.map((c) => [견줄제목(c.title), { reason: '신청할 수 없는 공고예요.', at }])), 조각: [] };
+  const 세기 = (cards, 덧) => { const { rows } = 판만들기([...통과들, 고른, ...cards], { now: 지금, ...덧 }); const 수 = (f) => rows.filter(f).length; return [rows.length, 수((r) => r.id === '고른것'), 수((r) => r.screen.by === '자격 확인'), 수((r) => r.screen.status === 'filtered')]; };
+  assert.deepEqual(세기([...못낼, ...거른], { 못냄 }), [300, 1, 5, 40], '더 나중에 걸러진 줄이 많아도 자격 확인이 뺀 까닭이 먼저 남는다');
+  assert.deepEqual(세기([], { 못냄 }), [300, 1, 0, 0], '걸러진 줄이 없으면 자리를 비워 두지 않는다');
+  assert.deepEqual(세기(거른), [300, 1, 0, 0], '자격 확인을 쓰지 않는 칸은 통과한 줄이 먼저다');
+});
+
 test('선별: 자동화 서버가 둔 목록을 읽어 공모 판에서만 빼고, 목록이 사라지면 다음 바퀴에 다시 보인다', async (t) => {
   const { 선별돌리기 } = await 부르기('lib/선별.mjs');
   const { 못냄꼴 } = await 부르기('lib/판만들기.mjs');

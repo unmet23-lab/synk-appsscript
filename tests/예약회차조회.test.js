@@ -214,6 +214,20 @@ test('한 대화에 이어 도는 예약은 대화가 열리지도 않은 회차
   assert.deepEqual(later.read().tasks, [{ name: '새 대화로 도는 예약', cause: 'usage', resetsAt: ago(2.5) }]);
 });
 
+test('끊긴 회차는 풀린 것으로 보지 않고, 이어 도는 예약이 막힌 자취도 까닭으로 잇는다', t => {
+  const login = ['unauthorized', 'Your access token could not be refreshed. Please log out and sign in again.'];
+  const names = (...runs) => { const a = app(t); for (const [kind, ...run] of runs) a[kind](...run); return a.read().tasks.map(x => x.name); };
+  const stuck = ['cron', '막힘', [[6, [failed(ago(6), login)]]]];
+  // 앱은 막히기 전에 일을 마친 회차를 뒤늦게 보관하며 끊기도 하고, 사람이 멈춘 대화를 끊기도 한다
+  assert.deepEqual(names(stuck, ['cron', '뒤늦게 보관', [[8, [working(ago(7.5)), cut(ago(1))], 'ARCHIVED']]]), ['막힘']);
+  assert.deepEqual(names(stuck, ['beat', '사람이 멈춤', 3, [done(ago(20)), cut(ago(3))]]), ['막힘']);
+  assert.deepEqual(names(stuck, ['cron', '마치고 보관', [[3, [done(ago(2)), cut(ago(1))], 'ARCHIVED']]]), []);
+  const early = ['cron', '앞서 잘 끝남', [[6, [done(ago(6))]]]], silent = ['beat', '자취 없음', 2, [done(ago(20))]];
+  assert.deepEqual(names(early, ['beat', '이어 돌다 막힘', 3, [failed(ago(3))]], silent), ['이어 돌다 막힘', '자취 없음']);
+  assert.deepEqual(names(early, ['beat', '앞 차례에 막힘', 1, [done(ago(20)), failed(ago(3))]]), ['앞 차례에 막힘']);
+  assert.deepEqual(names(early, ['beat', '이어 돌다 막힘', 3, [failed(ago(3), busy)]], silent), ['이어 돌다 막힘']);
+});
+
 test('못 찾은 기록은 따로 세고, 알아볼 수 없는 기록은 던지며, 앱이 없는 PC는 null이다', t => {
   const some = app(t);
   some.cron('기록 없음', [[2, null]]);

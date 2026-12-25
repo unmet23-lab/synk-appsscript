@@ -77,10 +77,11 @@ function failure({ message, codex_error_info: info }, at) {
 }
 
 /**
- * 대화 기록에서 since 뒤에 끝난 턴을 본다. 잘 끝난 턴이 하나라도 있으면 ok, 모두 오류면 마지막 오류를 담고, 끝난 턴이 없으면 둘 다 비운다.
- * last는 기록의 마지막 사건 시각이다. 기록은 수십 MB까지 커지고 끝난 사건은 맨 뒤에 있으므로 끝 256KB만 읽는다.
+ * 대화 기록에서 since 뒤에 끝난 턴을 새것부터 준다 → { last, ends: [{ at, error, done }] }. last는 기록의 마지막 사건 시각이다.
+ * error는 오류로 끝난 까닭이고 done은 일을 마친 턴이다. 앱이나 사람이 끊은 턴(turn_aborted)은 둘 다 비어 있다.
+ * 기록은 수십 MB까지 커지고 끝난 사건은 맨 뒤에 있으므로 끝 256KB만 읽는다.
  */
-function ending(file, since) {
+function turns(file, since) {
   const fd = fs.openSync(file, 'r');
   let lines;
   try {
@@ -91,21 +92,19 @@ function ending(file, since) {
   } finally {
     fs.closeSync(fd);
   }
-  const end = { ok: false, error: null, last: 0 };
+  const log = { last: 0, ends: [] };
   for (const line of lines) {
-    if (end.last && !/"(?:task_complete|turn_aborted)"/.test(line)) continue;
+    if (log.last && !/"(?:task_complete|turn_aborted)"/.test(line)) continue;
     let event;
     try { event = JSON.parse(line); } catch { continue; } // 읽기 시작한 자리에서 잘렸거나 아직 쓰는 줄
     const at = Date.parse(event.timestamp);
-    end.last ||= at;
-    if (event.type !== 'event_msg' || !['task_complete', 'turn_aborted'].includes(event.payload?.type)) continue;
+    log.last ||= at;
+    const { type, error } = event.payload || {};
+    if (event.type !== 'event_msg' || !['task_complete', 'turn_aborted'].includes(type)) continue;
     if (at < since) break;
-    const { error } = event.payload;
-    // 앱은 일을 마친 회차를 보관하면서 턴을 끊기도 한다(turn_aborted). 오류가 붙지 않은 끝은 빈손으로 보지 않는다.
-    if (!error) return { ...end, ok: true, error: null, at };
-    end.error ||= failure(error, at);
+    log.ends.push({ at, error: error ? failure(error, at) : null, done: type === 'task_complete' && !error });
   }
-  return end;
+  return log;
 }
 
 /**
@@ -149,27 +148,32 @@ function stalledTasks({ home = codexHome(), now = Date.now() } = {}) {
     if (!fs.existsSync(dir)) continue;
     for (const name of fs.readdirSync(dir)) if (name.endsWith('.jsonl')) logs.set(name.slice(-42, -6), path.join(dir, name));
   }
-  const read = ({ thread, at }) => {
-    try { return logs.has(thread) ? ending(logs.get(thread), at) : null; } catch { return null; }
+  const read = ({ thread, at, beat }) => {
+    try { return logs.has(thread) ? turns(logs.get(thread), beat ? since : at) : null; } catch { return null; }
   };
-  // 계정이 막히면 앱은 이어 도는 예약의 대화를 열지도 않아 기록에 아무 사건도 남지 않는다(12-25 앱 로그의 15번과 대조). 바로 앞에 돈 다른
-  // 예약이 계정 전체에 걸리는 까닭으로 막혔고 그 사용량이 아직 풀리기 전일 때만 같은 까닭으로 본다. 막힌 때는 앞 예약의 것을 그대로 쓴다.
+  // 계정이 막혔거나 잘 돈 자취를 새것부터 늘어세운다. 새 대화로 도는 예약은 회차를 시작한 때로, 이어 도는 예약은 26시간 안에 끝난 차례마다 센다.
+  // 끊긴 턴은 어느 쪽도 말해 주지 않아 뺀다. 앱이 묵은 회차를 보관하며 끊은 것을 풀린 것으로 보면 멈춘 예약을 놓친다(12-25 검수).
+  const marks = [...runs, ...beats].flatMap(run => (read(run)?.ends || []).filter(end => end.error || end.done)
+    .map(end => ({ ...end, from: run.beat ? end.at : run.at }))).sort((a, b) => b.from - a.from || b.at - a.at);
+  // 계정이 막히면 앱은 이어 도는 예약의 대화를 열지도 않아 기록에 아무 사건도 남지 않는다(12-25 앱 로그의 15번과 대조). 바로 앞의 자취가
+  // 계정 전체에 걸리는 까닭으로 막힌 것이고 그 사용량이 아직 풀리기 전일 때만 같은 까닭으로 본다. 막힌 때는 앞의 것을 그대로 쓴다.
   const blocked = at => {
-    const before = runs.find(run => run.at <= at);
-    const error = before && read(before)?.error;
+    const error = marks.find(mark => mark.from <= at)?.error;
     return error?.account && !(error.resetsAt && error.resetsAt < at) ? error : null;
   };
   // 사용량, 요금제, 로그인으로 막힌 뒤에 잘 끝난 회차가 하나라도 있으면 그 막힘은 이미 풀린 일이다. 하루 한 번 도는 예약은 어제 막힌 것이 마지막
   // 회차로 남아 있어, 그대로 세면 다시 로그인한 뒤에도 다음 날 아침에 로그인하라고 말한다(12-25 검수).
-  const freed = Math.max(0, ...[...runs, ...beats].map(read).filter(end => end?.ok).map(end => end.at));
+  const freed = Math.max(0, ...marks.filter(mark => mark.done).map(mark => mark.at));
   const found = [];
   let unread = 0, known = 0;
   for (const run of [...latest.values(), ...beats]) {
-    const end = read(run);
-    const error = end?.error || (run.beat && !(end?.last >= run.at) ? blocked(run.at) : null);
+    const log = read(run), ends = (log?.ends || []).filter(end => end.at >= run.at);
+    // 앱은 일을 마친 회차를 보관하면서 턴을 끊기도 한다. 오류가 붙지 않은 끝이 하나라도 있으면 빈손으로 보지 않는다.
+    const ok = ends.some(end => !end.error);
+    const error = ok ? null : ends[0]?.error || (run.beat && !(log?.last >= run.at) ? blocked(run.at) : null);
     if (error && !(error.account && error.at < freed)) found.push({ ...error, ...run });
-    else if (!end) unread += 1;
-    if (error || end?.ok) known += 1;
+    else if (!log) unread += 1;
+    if (error || ok) known += 1;
   }
   // 앱이 바뀌어 끝난 사건을 하나도 알아보지 못하면 멈춘 것이 없다고 답하지 않는다.
   if (latest.size && !known && !unread) throw new Error('UNKNOWN_RUN_FORMAT');
