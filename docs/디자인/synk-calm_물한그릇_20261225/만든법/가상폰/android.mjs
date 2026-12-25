@@ -1,0 +1,77 @@
+// 가상 안드로이드의 크롬에서: 폰을 진짜로 기울인 것처럼 가속도 센서의 값을 바꾸고, 물이 그쪽으로 가는지 본다
+import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { serve, LOOK } from './serve.mjs';
+
+const OUT = 'out', ADB = `${process.env.ANDROID_HOME}/platform-tools/adb`, sleep = (s) => new Promise((k) => setTimeout(k, s * 1000));
+const adb = (...a) => spawnSync(ADB, a, { timeout: 90000, maxBuffer: 1 << 26 }).stdout, sh = (c) => String(adb('shell', c) || '');
+const log = (...a) => { const l = a.map((v) => (typeof v === 'string' ? v : JSON.stringify(v))).join(' '); console.log(l); fs.appendFileSync(`${OUT}/look.txt`, l + '\n'); };
+let bad = 0; const judge = (ok, what, more = '') => { if (!ok) bad++; log(ok ? '좋음' : '탈  ', what, more); };
+const shot = (n) => { const b = adb('exec-out', 'screencap', '-p'); if (b?.length > 1000) fs.writeFileSync(`${OUT}/${n}.png`, b); };
+const RAD = Math.PI / 180;
+/** 화면에서 본 자세(위로 세운 각도, 오른쪽을 내린 각도)를 가속도 센서의 값으로. turned는 화면이 돌아간 각도 */
+function hold(up, right, turned = 0) {
+  const s = [Math.cos(up * RAD) * Math.sin(right * RAD), -Math.sin(up * RAD), -Math.cos(up * RAD) * Math.cos(right * RAD)], a = turned * RAD;
+  const d = [s[0] * Math.cos(a) + s[1] * Math.sin(a), -s[0] * Math.sin(a) + s[1] * Math.cos(a), s[2]];   // 화면의 쪽을 기기의 쪽으로 되돌린다
+  adb('emu', 'sensor', 'set', 'acceleration', d.map((v) => (-9.81 * v).toFixed(3)).join(':'));
+}
+serve();
+let ws, id = 0; const wait = new Map();
+async function link() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const list = await (await fetch('http://127.0.0.1:9222/json', { signal: AbortSignal.timeout(5000) })).json(), t = list.find((x) => x.type === 'page' && x.url.includes(':8123'));
+      if (!t) throw 0;
+      ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+      ws.onmessage = (m) => { const o = JSON.parse(m.data); wait.get(o.id)?.(o); wait.delete(o.id); }; return;
+    } catch { await sleep(3); }
+  }
+  throw new Error('크롬에 붙지 못함');
+}
+const js = (code, s = 60) => new Promise((ok, no) => {
+  const n = ++id, stop = setTimeout(() => { wait.delete(n); no(new Error('답이 없음')); }, s * 1000);
+  wait.set(n, (o) => { clearTimeout(stop); o.result?.exceptionDetails ? no(new Error(o.result.exceptionDetails.text)) : ok(o.result?.result?.value); });
+  ws.send(JSON.stringify({ id: n, method: 'Runtime.evaluate', params: { expression: code, returnByValue: true, awaitPromise: true } }));
+});
+const look = () => js(LOOK);
+/** 기울인 뒤 몇 초 동안 물에 전해진 기울기를 보고, 가장 컸던 때의 값을 준다 */
+async function lean(name, up, right, turned, key, sign) {
+  hold(up, right, turned); let best = 0, last;
+  for (let i = 0; i < 9; i++) { await sleep(1); last = await look(); if (Math.abs(last[key]) > Math.abs(best)) best = last[key]; if (i === 3) shot(name); }
+  judge(Math.sign(best) === sign && Math.abs(best) > 0.06, name, `${key} ${best}`);
+  hold(38, 0, turned); await sleep(9);
+}
+try {
+  sh('settings put global hide_error_dialogs 1'); sh('am force-stop com.google.android.apps.nexuslauncher');   // 가상 기기의 홈 앱이 멈췄다는 창이 떠서 톡을 가로챈 적이 있다
+  adb('reverse', 'tcp:8123', 'tcp:8123'); hold(38, 0); await sleep(3);
+  sh(`am start -W -n com.android.chrome/com.google.android.apps.chrome.Main -a android.intent.action.VIEW -d 'http://localhost:8123/water/'`); await sleep(8);
+  adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote'); await link(); log(await js('navigator.userAgent'));
+  let r; for (let i = 0; i < 80; i++) { r = await look().catch((e) => ({ ready: 0, trouble: e.message })); if (r.ready || (r.trouble && r.trouble !== '답이 없음')) break; await sleep(3); }
+  shot('1_열림'); log(r);
+  if (!r.ready) throw new Error(`열리지 않음 ${r.trouble} ${r.err}`);
+  for (let i = 0; i < 20; i++) { await sleep(3); r = await look(); if (r.events > 20) break; }   // 막 켠 가상 기기는 처음 몇 초 동안 몹시 더디다
+  log(r); shot('2_처음');
+  judge(r.kind === 'tilt' && r.events > 5, '묻지 않아도 기울기를 읽는다', `${r.kind} ${r.events}`);
+  judge(r.home && Math.abs(r.home[1] + Math.sin(38 * RAD)) < 0.12 && Math.abs(r.home[0]) < 0.1, '처음 든 자세를 반듯한 자리로 삼는다', JSON.stringify(r.home));
+  judge(r.core === 1, '러스트 셈으로 돈다'); judge(r.font === 1, '서체가 들어온다'); judge(/on 화면을 톡/.test(r.hint), '안내가 뜬다', r.hint);
+  await lean('3_오른쪽을 내리면 물이 오른쪽으로', 38, 16, 0, 'rawX', 1);
+  await lean('4_왼쪽을 내리면 물이 왼쪽으로', 38, -16, 0, 'rawX', -1);
+  await lean('5_세우면 물이 아래로', 56, 0, 0, 'rawY', -1);
+  await lean('6_눕히면 물이 위로', 20, 0, 0, 'rawY', 1);
+  for (let i = 0; i < 4 && /Not Responding/i.test(sh('dumpsys window | grep mCurrentFocus')); i++) { log('참고 다른 앱이 멈췄다는 창을 닫는다'); sh('input tap 280 800'); await sleep(4); }
+  sh('input tap 360 1000'); await sleep(6); r = await look(); log(r); shot('7_톡');
+  judge(r.sound === 'on' && r.audio === 'running' && r.heard === 1, '톡 누르면 소리가 켜진다', `${r.audio} ${r.heard}`);
+  const kept = r.clock; await sleep(4); r = await look(); judge(r.clock > kept, '소리의 시계가 간다', `${kept} ${r.clock}`);
+  sh('settings put system accelerometer_rotation 0'); 
+  for (const [turn, angle] of [[1, 90], [3, 270]]) {
+    hold(38, 0, angle); sh(`settings put system user_rotation ${turn}`); await sleep(12); r = await look(); log(r);
+    judge(r.turn === angle, `화면이 ${angle}도 돌아간다`, String(r.turn));
+    await lean(`8_눕힘${angle}에서 오른쪽을 내리면 물이 오른쪽으로`, 38, 16, angle, 'rawX', 1);
+    await lean(`9_눕힘${angle}에서 세우면 물이 아래로`, 56, 0, angle, 'rawY', -1);
+  }
+  hold(38, 0); sh('settings put system user_rotation 0'); await sleep(8);
+  for (let i = 0; i < 60; i++) { r = await look(); if (r.step === 'whole') break; await sleep(4); }
+  log(r); shot('10_끝'); judge(r.step === 'whole', '가만히 두면 달이 온전해진다', `${r.step} ${r.stir}`);
+  judge(!r.err.length, '콘솔에 탈이 없다', r.err.join(' / '));
+} catch (e) { bad++; log('탈   멈춤', e.message); shot('탈'); }
+log(bad ? `탈 ${bad}` : '모두 좋음'); process.exit(bad ? 1 : 0);
