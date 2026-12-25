@@ -10,7 +10,7 @@
    까닭이 아닌 것 둘: 「지금 하고 있습니다」는 같은 일의 답을 함께 받고, 「손님이 취소함」은 앞 얼굴로 조용히 돌아간다 */
 const WHY = Object.freeze({
   SIGN_IN: {turn: 'you', again: null, sure: true, say: '로그인이 풀려 잠시 멈췄습니다.', button: '로그인', does: 'login'},
-  NEED: {turn: 'you', again: null, sure: true, say: '{need:이} 아직 없어 준비하지 못했습니다.', button: '{do}', does: 'fill'},
+  NEED: {turn: 'you', again: null, sure: true, say: '{need:이} 아직 없어 준비하지 못했습니다.', shut: '{need:을} 열지 못해 아직 하지 못했습니다. {need} 쪽을 먼저 봐 주세요.', button: '{do}', does: 'fill'}, // shut: 없는 것이 아니라, 함께 읽는 기능의 자료를 열지 못했다
   BAD_FILE: {turn: 'you', again: null, sure: true, say: '넣으신 파일을 열지 못했습니다. 암호가 걸렸거나 너무 큰 파일일 수 있습니다.', button: '다른 파일 고르기', does: 'pick'},
   BAD_VALUE: {turn: 'you', again: null, sure: true, say: '{what:을} 다시 확인해 주세요.', button: '고치기', does: 'fill'},
   RECONNECT: {turn: 'you', again: null, sure: true, say: '{where} 연결이 풀렸습니다.', button: '다시 잇기', does: 'connect'},
@@ -108,7 +108,7 @@ function fill(text, words) {
   return text && text.replace(/\{(\w+)(?::(.))?\}/g, (_, k, pair) => (pair ? josa(full[k], pair) : full[k]));
 }
 /* 화면에 나가는 꼴. 문장과 할 일은 늘 여기서만 나온다. waits는 기다리시면 저절로 다시 하는가, door는 풀어 주실 자리가 카드의 자리와 다를 때의 이름이다.
-   tap은 저절로 다시 하지 않는 일이라 「다시 눌러 주세요」라고 하는 것이고, redo는 그 가운데 누르실 단추가 따로 남아 있지 않아 「다시 하기」를 함께 주는 것이다 */
-const sayOf = ({key, words = {}, tap = false, redo = false, until = null}) => ({key, turn: WHY[key].turn, say: fill((tap && WHY[key].tap) || WHY[key].say, words), button: fill(WHY[key].button, words) ?? (redo ? '다시 하기' : null), does: WHY[key].does ?? (redo ? 'retry' : null), door: words.door ?? null, waits: until !== null});
+   tap은 저절로 다시 하지 않는 일이라 「다시 눌러 주세요」라고 하는 것이고, redo는 그 가운데 누르실 단추가 따로 남아 있지 않아 「다시 하기」를 함께 주는 것이다. via는 누르신 기능이 함께 읽는 다른 기능의 이름이다. 거기서 막혔으면 어느 기능의 일인지부터 말한다 */
+const sayOf = ({key, words = {}, tap = false, redo = false, until = null}) => ({key, turn: WHY[key].turn, say: (words.via ? `${josa(words.via, '을')} 새로 준비하지 못해 아직 하지 않았습니다. ` : '') + fill((words.shut && WHY[key].shut) || (tap && !words.via && WHY[key].tap) || WHY[key].say, words), button: fill(WHY[key].button, words) ?? (redo ? '다시 하기' : null), does: (words.shut && !words.door ? 'retry' : WHY[key].does) ?? (redo ? 'retry' : null), door: words.door ?? null, waits: until !== null});
 
 module.exports = {WHY, OLD, CANCEL, why, toWhy, sayOf, josa};

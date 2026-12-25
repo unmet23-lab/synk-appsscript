@@ -14,8 +14,10 @@ const SURE = Object.freeze(['https://synk.im/', 'https://www.naver.com/']);
 function create(ctx, {probe = createChecker(), cards = loadCards, now = Date.now, gatherMs = 200, afterMs = 1500, settleMs} = {}) {
   const {userData} = ctx, out = ctx.needs['std-host'], env = out.env(), trail = createTrail({dir: path.join(userData, 'SolioTrail')});
   const log = l => trail.log({at: now(), app: env.version, ...l});
-  /* 동기 함수도 등록부가 준 것으로. realpathSync만 회원 파일 부품이 고르게 둔다(Windows에서는 native가 말하는 자리라야 맞다) */
-  const io = new Proxy(ctx.fsp, {get: (fsp, name) => fsp[name] ?? (name === 'realpathSync' ? undefined : ctx.fs[name])});
+  /* 동기 함수도 등록부가 준 것으로. realpathSync만 회원 파일 부품이 고르게 둔다(Windows에서는 native가 말하는 자리라야 맞다).
+     앱을 끄는 길에는 등록부가 ctx를 먼저 거두어 그것으로는 쓰지 못한다. 그때만 쓰기 확인으로 바로 적는다. 적지 못해 외워 둔 것이 거기서 사라지지 않게 한다 */
+  let ending = false;
+  const io = new Proxy(ctx.fsp, {get: (fsp, name) => (ending ? writeGuard.fsp : fsp)[name] ?? (name === 'realpathSync' ? undefined : (ending ? writeGuard.fs : ctx.fs)[name])});
 
   /* 화면 알림. 바뀐 이름을 계정마다 모아 한 번에 보낸다. 타이머는 그 일을 시작한 계정의 맥락 안에서 돌아야 등록부가 받아 준다 */
   const waiting = new Map();
@@ -63,7 +65,7 @@ function create(ctx, {probe = createChecker(), cards = loadCards, now = Date.now
     ...std,
     edit: async (...args) => after(await std.edit(...args)), undo: async (...args) => after(await std.undo(...args)),
     wiped() { drop(); std.wiped(); },
-    async quit() { drop(); std.quit(); await std.idle(); await trail.flush(); },
+    async quit() { drop(); ending = true; const last = std.quit(); await std.idle(); await last; await trail.flush(); },
   };
 }
 

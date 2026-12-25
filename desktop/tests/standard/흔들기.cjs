@@ -127,18 +127,18 @@ const KEYS = ['a', 'b', 'c', 'd', 'e', 'f'];
 async function shakeCheck(seed, steps) {
   const r = rng(seed), pick = a => a[Math.floor(r() * a.length)], w = world(), u = home('k' + seed), trail = paths[seed] = [], F = fileOf(u, CK), TWIN = twinOf(u, CK), count = {점검: 0, 넘김: 0, 부름: 0};
   const real = Object.fromEntries(KEYS.map(k => [k, {call: 0, kind: 'x'}])), hidden = new Set(); // 진짜 세상. hidden은 이번에 보이지 않는 것
-  let model = {keys: [], items: new Map(), skips: new Map(), at: null}, runs = [], s, life, last = null, cold = false, torn = false, tap = null; w.fall = null; // cold: 막 켰거나 계정이 바뀌어 외운 것이 없다. torn: 켜 둔 채 파일이 깨져 언제든 파일에서 다시 읽을 수 있다. tap: 방금 누르신 건
+  const aware = seed % 2 === 1; let model = {keys: [], items: new Map(), skips: new Map(), at: null}, runs = [], s, life, last = null, cold = false, torn = false, tap = null; w.fall = null; // aware: 왜 불렸는지(cause)를 읽고 앱의 소식에는 이미 읽어 둔 것만 보는 카드. 읽지 않는 카드와 번갈아 흔든다. cold: 막 켰거나 계정이 바뀌어 외운 것이 없다. torn: 켜 둔 채 파일이 깨져 언제든 파일에서 다시 읽을 수 있다. tap: 방금 누르신 건
   const copy = m => ({keys: [...m.keys], items: new Map([...m.items].map(([k, v]) => [k, {...v}])), skips: new Map([...m.skips].map(([k, v]) => [k, {...v}])), at: m.at}), tell = () => trail.slice(-14).join(' > ');
   const card = () => watchCard(w, {outside: '사이트', when: {off: ['on accounts'], low: ['daily own', 'bad 15m', 'on accounts'], mid: ['daily own', 'open 6h', 'bad 15m', 'on accounts'], high: ['open 6h', 'every 60m', 'bad 15m', 'on accounts']}, limitMs: 2000,
     reads: [{say: '볼 것', must: true, has: d => d.keys.length > 0}], keeps: {v: 1, empty: () => ({version: 1, keys: []}), good: d => (Array.isArray(d.keys) ? {data: d} : null)}, edits: {keys: (d, v) => ({...d, keys: v})},
     async prepare(ctx, d) {
-      const list = d.keys.filter(k => real[k] && (!ctx.only || ctx.only.includes(k))).map(k => (hidden.has(k) ? {key: k, missed: 'SLOW'} : {key: k, value: {...real[k]}})), run = {only: ctx.only, list, t: ctx.now, net: w.net, fall: w.fall}; runs.push(run); w.t += 1; count.점검++;
+      const list = d.keys.filter(k => real[k] && (!ctx.only || ctx.only.includes(k))).map(k => (hidden.has(k) ? {key: k, missed: 'SLOW'} : {key: k, value: {...real[k]}})), run = {only: ctx.only, list, t: ctx.now, net: w.net, fall: w.fall, light: aware && ctx.cause === 'accounts'}; runs.push(run); w.t += 1; count.점검++;
       if (r() < 0.3) await wait(r() * 5);
       if (w.fall) throw oops(w.fall); return list;
     }});
   const boot = () => { life?.kill(); life = mortal(w); s = w.wire(u, [card()], {io: life.io}); cold = true; torn = false; };
-  /* 한 회차의 결과를 규칙대로 넣는다 */
-  function take(m, {only, list, t, net, fall}) {
+  /* 한 회차의 결과를 규칙대로 넣는다. 까닭을 읽는 카드가 앱의 소식으로 돈 회차(light)는 이미 읽어 둔 것만 보았을 수 있어, 그대로인 건을 본 때와 모두 본 때를 새로 적지 않는다. 읽지 않는 카드는 소식에도 모두 새로 본다 */
+  function take(m, {only, list, t, net, fall, light}) {
     const calm = i => { const o = m.items.get(i.key); return !i.missed && !i.value.call && !!o?.value && !o.stop && o.value.call === i.value.call; }; // 괜찮던 것이 그대로 괜찮다
     if (fall || (net !== 'ok' && !list.every(calm))) return m; // 통째로 막혔거나, 인터넷 탓일 수 있으면 앞의 것이 그대로다
     const n = copy(m), got = new Map(list.map(i => [i.key, i])), whole = !only || m.at === null;
@@ -148,11 +148,12 @@ async function shakeCheck(seed, steps) {
       const seen = old?.known ?? old?.at ?? t, from = skip && skip.at - seen > 7 * DAY ? skip.at : seen;
       if (skip && (i.missed ? old?.value?.call : i.value.call) === 2 && t - from > 7 * DAY) n.skips.delete(k); // 넘기신 급한 것을 이레 넘게 보지 못했다. 마지막으로 본 때부터 세고(볼 수 없던 동안은 본 것이 아니다), 이레가 지난 뒤에 넘기셨으면 넘기신 때부터 센다
       if (i.missed) { n.items.set(k, {value: old?.value ?? null, at: old?.at ?? null, known: old?.known, stop: true}); continue; }
-      n.items.set(k, {value: i.value, at: t, stop: false, ...(i.value.call === null && old ? {known: old.known ?? old.at ?? t} : {})});
+      const as = light && old?.value && !old.stop && JSON.stringify(old.value) === JSON.stringify(i.value);
+      n.items.set(k, as ? old : {value: i.value, at: t, stop: false, ...(i.value.call === null && old ? {known: old.known ?? old.at ?? t} : {})});
       if (!skip || i.value.call === null) continue;
       if (!i.value.call || i.value.kind !== skip.kind || i.value.call > skip.call) n.skips.delete(k); else skip.call = i.value.call;
     }
-    if (whole) n.at = t; return n;
+    if (whole && !(light && m.at !== null)) n.at = t; return n;
   }
   const want = ({value, stop}, skip) => (skip && value?.call ? 'skip' : value && !stop && value.call === null ? 'blind' : !value || (stop && !value.call) ? 'stopped' : value.call ? 'ready' : 'fine');
   const show = m => JSON.stringify([...m.items].map(([k, i]) => [k, want(i, m.skips.get(k)), i.at, i.value]).sort()), seenOf = f => JSON.stringify(f.items.map(i => [i.key, i.state, i.at, i.value]).sort());

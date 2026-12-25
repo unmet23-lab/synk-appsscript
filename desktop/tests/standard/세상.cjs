@@ -15,7 +15,7 @@ function home(name) {
 }
 const sweep = () => { if (root) fs.rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 50}); root = null; };
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const until = async (ok, ms = 10000) => { for (let i = 0; i < ms / 10 && !ok(); i++) await wait(10); if (!ok()) throw new Error('기다리던 일이 일어나지 않음'); };
+const until = async (ok, ms = 10000) => { for (let i = 0; !(await ok()); i++) { if (i >= ms / 10) throw new Error('기다리던 일이 일어나지 않음'); await wait(10); } }; // 얼굴을 보고 정하는 물음(async)도 답을 기다린다
 /* 문. 시험이 열어 줄 때까지(open) 하던 일이 그 자리에 서 있다. 시계에 기대지 않으므로 PC가 바빠도 일의 차례가 같다. 세상의 hold에 걸면 AI와 우체국과 점검이 그 앞에서 기다린다 */
 const gate = () => { let open; const wait = new Promise(r => { open = r; }); return {wait, open}; };
 /* 하루를 흘려보낸다. 앞 세 시간은 5분마다, 그 뒤는 한 시간마다 앱의 시계가 온다 */

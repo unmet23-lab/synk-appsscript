@@ -169,3 +169,14 @@ test('본체의 배선: 1분 시계, 켤 때와 깨어날 때, 창으로 돌아�
   const used = [...new Set([...fs.readFileSync(path.join(__dirname, '../src/standard/host.cjs'), 'utf8').matchAll(/\bout\.([a-zA-Z]+)/g)].map(m => m[1]))];
   for (const name of used) assert.ok(names.includes(name), `std-host에 ${name}이 없다`);
 });
+
+test('저장한 일을 파일이 잠겨 적지 못한 채 앱을 끄셔도, 끄는 길에 적는다', async () => {
+  let locked = false; const {rename} = fsp, {renameSync} = fs, mine = f => locked && String(f).includes('.save-one.'), busy = () => Object.assign(new Error('x'), {code: 'EBUSY'});
+  fsp.rename = async (a, b) => { if (mine(b)) throw busy(); return rename.call(fsp, a, b); }; fs.renameSync = (a, b) => { if (mine(b)) throw busy(); return renameSync.call(fs, a, b); };
+  try {
+    const card = {id: 'save-one', name: '견적서 만들기', bot: 'money', when: ['daily 00:00'], reads: [], makes: '견적서 한 장', many: true, good: v => !!v, prepare: async () => [{key: 'q1', value: {won: 84000}}], place: 'today', says: (_, {key}) => ({title: key}), button: {say: '만들기'}, goes: 'save', press: async () => ({file: '견적서.pdf'}), keeps: {v: 1, empty: () => ({version: 1}), good: d => ({data: d})}, stops: [], undo: {no: '파일은 직접 지우시면 됩니다.'}};
+    const app = await started({more: {cards: () => [card]}}), f = await app.call('turn', {id: 'save-one'}); locked = true; const x = await app.call('press', {id: 'save-one', seen: f.items[0].mark}); locked = false;
+    assert.equal(x.items[0].state, 'done'); assert.equal(readJson(app.file('save-one'))._std.acts.length, 0, '아직 적지 못했다');
+    app.quit.hold({preventDefault() {}}); await until(() => app.quitted); assert.deepEqual(readJson(app.file('save-one'))._std.acts.map(a => a.key + ' ' + a.state), ['q1 done']);
+  } finally { fsp.rename = rename; fs.renameSync = renameSync; }
+});
