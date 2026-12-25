@@ -47,8 +47,8 @@ function shown(it) {
   return it.guess ? readable(u).replace(/^https:\/\//, '').replace(/^([^/?#]*)\/$/, '$1') : readable(u);
 }
 const bareOf = url => url.replace(/^https:/, 'http:'), gone = v => v.http === 404 || v.http === 410;
-/* 이 주소를 여는 길. 방식을 적지 않으신 곳(guess)은 보안 연결로 열린 것을 본 적이 없으면(secure) http로 연다. 보안 연결이 있는 곳은 http로 열어도 제가 옮겨 준다 */
-const wayOf = (it, v) => (it.guess && v && !v.secure ? bareOf(it.url) : it.url);
+/* 이 주소를 여는 길. 방식을 적지 않으신 곳(guess)이 http로 물어서 답한 곳(plain)이면 http로 연다. 그 밖에는 적으신 대로나 보안 연결이다. 경고가 뜬다고 말씀드린 곳을 http로 열어 드리면 그 경고를 보실 수 없다 */
+const wayOf = (it, v) => (it.guess && v?.plain ? bareOf(it.url) : it.url);
 const nameOf = it => (secret(it) || labelHasSecret(it.label) ? host(it, '가려 둔 곳') : it.label), short = s => ([...s].length > 24 ? [...s].slice(0, 23).join('') + '…' : s);
 const daysTo = (day, now) => Math.round((new Date(day + 'T00:00:00') - new Date(now).setHours(0, 0, 0, 0)) / DAY);
 
@@ -61,17 +61,20 @@ module.exports = io => ({
   /* 이름 풀이나 거절처럼 한 번에 아는 것은 바로 말하되, 이 PC의 인터넷이 잠깐 끊긴 탓이 아닌지 보고 한 번 더 본 것으로 말한다.
      늦은 답은 세 번, 잘 열리던 곳이 갑자기 막는 것은 두 번, 까닭이 이리저리 바뀌면 다섯 번 이어질 때까지 「못 봄」으로 두고 앞서 본 것을 지킨다.
      opened는 이 점검으로 정말 열어 본 적이 있는 곳이라는 표시다. 처음부터 막아 둔 곳이 잠깐 고장 났다 돌아와도 「갑자기 막습니다」라고 하지 않는다. ending은 막힌 곳의 인증서까지 끝나 갈 때 함께 적는다.
-     방식을 적지 않으신 주소는 브라우저처럼 보안 연결부터 해 보고, 맺어지지 않으면 http로도 열어 본다. 한 번이라도 보안 연결로 열린 곳(secure)이 깨진 것과 기간이 끝난 인증서는 손님께 경고가 뜨는 일이라 그대로 말한다 */
+     방식을 적지 않으신 주소는 브라우저처럼 보안 연결부터 해 보고, 맺어지지 않으면 http로 물은 답이 그 사이트의 답이다(plain). 그 답이 늦으면 고장이 아니라 늦은 것이고, 다른 주소의 보안 연결로 옮겨 주어도 적으신 주소에 보안 연결이 생긴 것은 아니다.
+     한 번이라도 적으신 주소가 보안 연결로 열린 곳(secure)이 깨진 것과 기간이 끝난 인증서는 손님께 경고가 뜨는 일이라 그대로 말한다 */
   async prepare({signal, only, old, online, progress}, {items}) {
     const list = items.filter(i => !only || only.includes(i.id)), out = new Array(list.length); let next = 0, done = 0;
     const one = async it => {
       const was = old.get(it.id), last = was?.value ?? null, long = (was?.row ?? 0) >= 4, again = stop => (was?.stop === stop ? was.times : 0), miss = missed => ({key: it.id, missed, name: short(nameOf(it)), where: short(nameOf(it))});
       if (secret(it)) return {key: it.id, value: {status: 'error', reason: 'SECRET_IN_URL', http: null, certUntil: null}};
+      let plain = false; // 이번 답이 http로 물어서 받은 것인가
       const ask = async () => {
-        const r = await io.probe(it.url, signal);
+        const r = await io.probe(it.url, signal); plain = false;
         if (!it.guess || last?.secure || r.http !== null || !['error', 'unknown'].includes(r.status) || ['DNS', 'SSL_EXPIRED'].includes(r.reason)) return r;
         progress(done, list.length); const bare = await io.probe(bareOf(it.url), signal);
-        return bare.http === null ? r : bare;
+        plain = bare.reason !== 'REFUSED' || last?.plain === true; // http까지 거절하면 보안 연결의 까닭을 말한다. http로 열리던 곳이면 손님이 들어오시던 그 길이 막힌 것이 까닭이다
+        return plain ? bare : r;
       };
       let r = await ask();
       if (r.http === null && ['error', 'warn'].includes(r.status) && r.reason !== last?.reason) {
@@ -80,13 +83,13 @@ module.exports = io => ({
         progress(done, list.length); r = await ask();
       }
       const {status, reason, http, certUntil, shut} = r, opened = status === 'ok' || (status === 'warn' && http !== null && !shut) || last?.opened === true || last?.status === 'ok';
-      const secure = !!it.guess && (last?.secure === true || (http !== null && certUntil !== null)), v = {status, reason, http, certUntil, ...(opened ? {opened} : {}), ...(secure ? {secure} : {})}; // 정해 둔 칸만 담는다
+      const secure = !!it.guess && (last?.secure === true || (!plain && http !== null)), v = {status, reason, http, certUntil, ...(opened ? {opened} : {}), ...(secure ? {secure} : {}), ...(plain ? {plain} : {})}; // 정해 둔 칸만 담는다
       if (status === 'unknown') return last?.reason === 'NO_ANSWER' || again('SLOW') >= 2 || long ? {key: it.id, value: {...v, status: 'error', reason: 'NO_ANSWER', http: null, certUntil: null}} : miss('SLOW');
       if (!opened || reason === 'ODD' || (status !== 'guarded' && !shut)) return {key: it.id, value: v};
       return last?.turned || again('REFUSED') || long ? {key: it.id, value: {...v, turned: true, ...(shut ? {status: 'guarded', reason: 'SHUT', ending: reason} : {})}} : miss('REFUSED');
     };
     await Promise.all(Array.from({length: AT_ONCE}, async () => { while (next < list.length) { const i = next++; out[i] = await one(list[i]); progress(++done, list.length); } }));
-    if (out.some(o => o.value?.http && !o.value.certUntil) && !(await online())) throw why('OFFLINE'); // 보안 연결을 거치지 않은 답은 카페 와이파이의 로그인 화면이 대신 했을 수 있다. 앞과 같은 답이어도 본 것으로 치기 전에 확인한다
+    if (out.some((o, n) => o.value?.http && /^http:/.test(wayOf(list[n], o.value))) && !(await online())) throw why('OFFLINE'); // http로 물은 답은 카페 와이파이의 로그인 화면이 대신 했을 수 있다. 제 인증서를 단 화면으로 옮겨 놓기도 한다. 앞과 같은 답이어도 본 것으로 치기 전에 확인한다
     return out;
   },
   place: 'today',

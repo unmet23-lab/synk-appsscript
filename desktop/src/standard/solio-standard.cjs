@@ -111,7 +111,9 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
   async function load(e, held) {
     const kept = await plainly(e, held);
     if (!e.card.into) return kept;
-    const {std} = await readOf(e.card.into[0], held, plainly), last = std.past?.at(-1)?.from, done = std.took.filter(x => x.from === e.card.id).map(x => ({key: x.key, state: 'done', at: x.at, ...(last?.from === x.from && last.key === x.key ? {back: std.n} : {})}));
+    let std;
+    try { ({std} = await readOf(e.card.into[0], held, plainly)); } catch (error) { throw Object.assign(error, {own: {[e.card.id]: {...kept, shut: true}}}); } // 장부를 읽지 못한 것이지 이 기능의 자료를 잃은 것이 아니다. 앞서 준비한 것과 적으신 것은 그 까닭과 함께 보인다(enter). 무엇을 이미 넣으셨는지 모르는 동안(shut)에는 넣는 단추를 세우지 않는다
+    const last = std.past?.at(-1)?.from, done = std.took.filter(x => x.from === e.card.id).map(x => ({key: x.key, state: 'done', at: x.at, ...(last?.from === x.from && last.key === x.key ? {back: std.n} : {})}));
     return {...kept, std: {...kept.std, acts: [...kept.std.acts.filter(a => a.state !== 'done'), ...done]}};
   }
   /* 적는다. 넘겨받는 것은 늘 load가 준 것을 고친 것이라, 외워 둔 것(owed)도 함께 두 벌에 적힌다 */
@@ -246,7 +248,7 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
     return {key: i.key, mark: i.mark, state, call, needs: call > 0 && !['done', 'skip', 'fine', 'blind'].includes(state), say: sayItem(card, kept, state === 'stopped' && call ? {...i, value: null} : i), value: i.value, at: i.seen ?? null, yours: i.by === 'you',
       note: i.warn ? `${i.by === 'you' ? '고치신' : '준비한'} 뒤에 바탕이 된 내용이 바뀌었습니다. 한 번 더 봐 주세요.` : null,
       why: i.stop && !['done', 'skip'].includes(state) ? sayOf({key: i.stop, words: {name: i.name ?? card.name, where: i.where ?? outOf(card, 'make') ?? '이 PC'}, tap: !self, redo: !self, until: yours(i.stop) || !self ? null : i.tried + restOf(i.stop, i.times)}) : null,
-      button: state === 'ready' && card.button && (card.button.when?.(i.value, env, about) ?? true) ? (typeof card.button.say === 'function' ? card.button.say(i.value, env, about) : card.button.say) : null, // 건마다 단추의 말이 다르면 함수로 적는다(「방화벽 열기」, 「업데이트 열기」)
+      button: state === 'ready' && !kept.shut && card.button && (card.button.when?.(i.value, env, about) ?? true) ? (typeof card.button.say === 'function' ? card.button.say(i.value, env, about) : card.button.say) : null, // 건마다 단추의 말이 다르면 함수로 적는다(「방화벽 열기」, 「업데이트 열기」)
       undo: state === 'skip' || (state === 'done' && (typeof card.undo === 'function' || act.back !== undefined))};
   }
   /* lv와 own은 지금 강도와 시각. mine이 거짓이면 사장님의 자료를 싣지 않는다(여럿을 한꺼번에 볼 때). open은 방금 누르셔서 열어 드린 것이다. 화면이 열 자리({to, at})이거나, 솔리오 밖을 이미 열었으면 {to: null} */
@@ -291,14 +293,14 @@ function createStandard({cards = [], shared = {}, userData, getAuthState, online
       t.guard();
       if (!(await openTo())(card)) return nowhere(id, 'GONE');
       try { if (card.prepare) [t.lv, t.own] = [await level(card.bot, held), await clock(card.bot, held)]; } // 적기만 하는 카드에는 때가 없다
-      catch (error) { await t.inLine(async () => { kept = await load(e, held); }).catch(() => {}); throw error; } // 봇이 일하는 때를 읽지 못한 것이지 이 기능의 자료를 잃은 것이 아니다. 앞서 본 것을 그 까닭과 함께 보인다
+      catch (error) { await t.inLine(async () => { kept = await load(e, held); }).catch(x => { kept = x.own?.[id] ?? null; }); throw error; } // 봇이 일하는 때를 읽지 못한 것이지 이 기능의 자료를 잃은 것이 아니다. 앞서 본 것을 그 까닭과 함께 보인다
       const out = await work(e, t);
       t.guard();
       if (!quiet) { say(true, null); changed(id); }
       return out;
     } catch (error) {
       const here = live(held) && !closing;
-      let w = toWhy(error);
+      let w = toWhy(error); kept ??= error?.own?.[id] ?? null; // 이 기능을 함께 읽던 다른 기능에도 같은 오류가 가므로 제 이름의 것만 본다
       if (w.key === null && here) { say(true, {raw: w.raw}); return Object.assign(t.face(kept), {cut: true}); } // 손님이 그만둔 것은 멈춤이 아니다. 하지도 않았으므로(cut) 화면은 했다고 말하지 않는다
       if (held && !here) { w = {...w, key: lost(held), until: null}; kept = null; }
       say(false, w); if (!quiet) changed(id);

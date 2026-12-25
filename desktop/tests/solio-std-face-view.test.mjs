@@ -102,6 +102,26 @@ test('더하는 사이 이어서 적으신 다음 주소도 더하고, 같은 �
   r.hold.edit = gate(); type('localhost', '앞 분의 이름'); enter(); await r.panel.show('b'); r.hold.edit.open(); await r.still(); await wait(10); assert.deepEqual([r.field('url').value, r.field('label').value], ['', '']);
 });
 
+test('「주소 추가」를 두 번 누르시거나 Enter가 한 번 더 눌려도, 방금 한 말이 그대로 남는다', async t => {
+  const r = await room(t, { urls: [SHOP] }); await r.panel.show('a'); await r.still();
+  // 브라우저처럼 막지 않은 누름만 칸을 제출한다. 키보드로 누르신 것은 detail이 0이다
+  const tap = async detail => { const e = new MiniMouseEvent('click', { bubbles: true, cancelable: true, detail }); r.$('.sfv-go').dispatchEvent(e); if (!e.defaultPrevented) r.$('.sfv-add').dispatchEvent(new MiniEvent('submit', { bubbles: true, cancelable: true })); await r.still(); return r.text('.sfv-live'); };
+  for (const [url, words] of [['one.example.com', SITE_FACE.add.said], ['one.example.com', SITE_FACE.add.same]]) { r.field('url').value = url; assert.deepEqual([await tap(1), await tap(2), await tap(0), await tap(0)], [words, words, words, words]); }
+  assert.equal(r.rows().length, 2); let sent = 0; r.hold.after = () => { sent++; }; r.field('url').value = 'localhost'; assert.match(await tap(1), /다시 확인해 주세요/); assert.match(await tap(2), /다시 확인해 주세요/); assert.deepEqual([sent, r.field('url').value], [1, 'localhost'], '안 된 것을 또 보내지 않는다');
+  r.field('url').value = ''; assert.equal(await tap(1), SITE_FACE.add.none, '새로 누르셨는데 비어 있으면 적어 달라고 한다');
+});
+
+test('지우거나 더하는 사이 다른 칸으로 옮겨 적고 계시면 초점을 빼앗지 않는다', async t => {
+  const r = await room(t, { urls: [SHOP, BLOG, 'https://book.example.com/'] }); await r.panel.show('a'); await r.still();
+  const outer = r.document.createElement('input'), during = async (start, move) => { r.hold.edit = gate(); start(); await wait(5); move(); r.hold.edit.open(); await r.still(); r.hold.edit = null; return r.focused(); }, del = () => { const b = r.all('.sfv-del')[0]; b.focus(); b.click(); }; r.document.body.append(outer);
+  for (const key of ['url', 'label']) { assert.equal(await during(del, () => { r.field(key).focus(); r.field(key).value = 'new.exa'; }), key); assert.equal(r.field(key).value, 'new.exa'); r.field(key).value = ''; }
+  assert.equal(r.rows().length, 1); await during(del, () => outer.focus()); assert.ok(r.document.activeElement === outer, '이 판 바깥에서 적고 계셔도 마찬가지다'); assert.equal(r.rows().length, 0);
+  const submit = () => r.$('.sfv-add').dispatchEvent(new MiniEvent('submit', { bubbles: true, cancelable: true })), bad = from => () => { r.field('url').value = 'localhost'; r.field('label').value = '가게'; r.field(from).focus(); submit(); };
+  assert.equal(await during(bad('label'), () => {}), 'url', '가만히 계셨으면 고치실 칸으로 옮겨 드린다'); assert.equal(await during(bad('url'), () => r.field('label').focus()), 'label'); assert.deepEqual([r.field('url').value, r.field('label').value], ['localhost', '가게'], '적으신 글은 돌려드린다');
+  assert.equal(await during(bad('label'), () => { r.field('label').value = '다음 가게'; }), 'label', '이어서 적고 계셨다'); assert.deepEqual([r.field('url').value, r.field('label').value], ['', '다음 가게']);
+  r.field('label').value = ''; assert.equal(await during(() => { r.field('url').value = 'next.example.com'; r.field('url').focus(); submit(); submit(); }, () => r.field('label').focus()), 'label', '두 번 누르신 뒤 옮기셨어도 마찬가지다'); assert.deepEqual([r.rows().length, r.text('.sfv-live')], [1, SITE_FACE.add.said]);
+});
+
 test('주소에 응답 번호와 같은 숫자가 들어 있어도 서버의 답은 그 줄에 선다. 보안 연결이 없는 가게는 없다고 말한다', async t => {
   const urls = ['https://shop.example.com/products/10200567', 'https://studio200.example.com/', 'http://plain200.example.com/'], r = await room(t, { urls, sites: { [urls[2]]: { ...OK, certUntil: null } } }); await r.panel.show('a'); await r.still(); await r.press('지금 모두 점검'); await r.raw.idle(); await r.still();
   assert.deepEqual(r.rows().map(x => x.facts), [['서버의 답 200', '보안 인증서 2027-03-24까지'], ['서버의 답 200', '보안 인증서 2027-03-24까지'], ['서버의 답 200', '보안 연결 없음']]);

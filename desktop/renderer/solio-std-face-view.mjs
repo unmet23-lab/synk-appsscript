@@ -54,6 +54,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   form.noValidate = true;
   form.hidden = !add;
   addBtn.type = 'submit';
+  addBtn.addEventListener('click', e => { if (e.detail > 1) e.preventDefault(); }); // 다른 단추처럼 같은 자리를 이어 누르신 것은 받지 않는다
   form.append(addBtn);
   const bar = el('div', 'sfv-bar'), count = el('span', 'sfv-count'), backBtn = button('oss-ghost', remove?.back, () => act({ do: 'undo' }, () => bridge.undo(id, f.rev), remove.backSaid)), startBtn = button('', '', turn), cureBtn = button('oss-pill', '', cure);
   bar.append(count, backBtn, startBtn, cureBtn);
@@ -158,6 +159,11 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     if (Array.isArray(r?.items)) { f = r; lost = ''; if (!r.why) asking = false; noted(r.note); settle(); } else if (!f) lost = r?.code === 'SIGN_IN_REQUIRED' || r?.code === 'AUTH_CHANGED' ? '' : LOST; // 열쇠가 오면 다리가 다시 읽으라고 알린다
     return paint();
   }
+  /* 시키신 일이 끝난 뒤 초점을 옮긴다. 하는 사이 다른 칸으로 가 계시면(누르신 자리 from은 빼고) 빼앗지 않는다. 치고 계시던 나머지 글자가 엉뚱한 곳으로 간다 */
+  function lead(n, from = null) {
+    const on = doc.activeElement;
+    if (!on || on === doc.body || on === from || (host.contains(on) && !inputs.includes(on))) n?.focus({ preventScroll: true });
+  }
   /* 시키신 일 하나. p는 stdReply가 읽는 꼴이고 said는 잘됐을 때의 말이다. 됐으면 true. 그사이 회원이 바뀌었으면 답을 버린다 */
   async function act(p, call, said = '') {
     const g = gen;
@@ -171,7 +177,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     next = false;
     if (!shown) return r.ok; // 그사이 다른 자리로 가셨다. 거기서 화면을 갑자기 바꾸지 않고, 감춰진 방에 적어 두지도 않는다. 며칠 뒤에 여시면 방금 일처럼 선다
     speak(r.note && r.note === f?.why?.say ? '' : r.note || r.say || (r.ok ? said : ''), r.ok); // 판의 머리가 하는 말을 되풀이하지 않는다
-    if (r.open && JSON.stringify(r.open) === JSON.stringify(stdDoor(f?.door))) { speak(addBtn.disabled ? fixFull : fix); if (!addBtn.disabled) inputs[0]?.focus(); } else if (r.open) onOpen(r.open); // 적는 칸이 꺼져 있으면 초점은 누르신 단추에 둔다. 지우기로 옮기면 Enter를 또 누르실 때 지워진다
+    if (r.open && JSON.stringify(r.open) === JSON.stringify(stdDoor(f?.door))) { speak(addBtn.disabled ? fixFull : fix); if (!addBtn.disabled) lead(inputs[0]); } else if (r.open) onOpen(r.open); // 적는 칸이 꺼져 있으면 초점은 누르신 단추에 둔다. 지우기로 옮기면 Enter를 또 누르실 때 지워진다
     return r.ok;
   }
   async function turn() {
@@ -196,19 +202,19 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   async function send() {
     if (busy) { next = true; return; }
     if (addBtn.disabled) return;
-    const g = gen, sent = inputs.map(i => i.value), input = Object.fromEntries(add.fields.map((x, n) => [x.key, x.clean(inputs[n].value)]).filter(([, v]) => v)), was = mineOf().length;
-    if (!input[add.fields[0].key]) { speak(add.none); inputs[0].focus(); return; }
+    const g = gen, from = doc.activeElement, sent = inputs.map(i => i.value), input = Object.fromEntries(add.fields.map((x, n) => [x.key, x.clean(inputs[n].value)]).filter(([, v]) => v)), was = mineOf().length;
+    if (!input[add.fields[0].key]) { if (![add.said, add.same].includes(live.textContent)) speak(add.none); inputs[0].focus(); return; } // 더하신 뒤 Enter가 한 번 더 눌린 것이면 방금 한 말을 그대로 둔다
     for (const i of inputs) i.value = ''; // 누르신 순간 비운다. 저장하는 사이에 치신 다음 주소가 앞의 글 뒤에 붙지 않는다
     if (await act({ do: 'edit' }, () => bridge.edit(id, add.name, input, f.rev), add.said)) { if (shown && mineOf().length === was) speak(add.same); return; }
-    if (g !== gen) return;
-    if (inputs.every(i => !i.value)) inputs.forEach((i, n) => { i.value = sent[n]; }); // 안 됐으면 적으신 글을 돌려드린다. 그사이 이어서 적으신 글이 있으면 그것을 둔다
-    inputs[0].focus();
+    if (g !== gen || inputs.some(i => i.value)) return; // 그사이 이어서 적고 계시면 글도 초점도 그대로 둔다
+    inputs.forEach((i, n) => { i.value = sent[n]; }); // 안 됐으면 적으신 글을 돌려드린다
+    lead(inputs[0], from);
   }
   /* 지운 뒤 초점은 같은 자리의 다음 줄로, 없으면 앞 줄로, 다 지우셨으면 적는 칸으로 간다. 그 줄의 「지우기」가 아니라 줄에 둔다. 이어서 치신 Enter가 옆의 주소까지 지우지 않는다 */
   async function drop(key, n) {
     if (!(await act({ do: 'edit' }, () => bridge.edit(id, remove.name, { id: key }, f.rev), remove.said))) return;
     const all = [...list.querySelectorAll('.sfv-row')];
-    (all[Math.min(n, all.length - 1)] || inputs[0])?.focus({ preventScroll: true });
+    lead(all[Math.min(n, all.length - 1)] || inputs[0]);
   }
   const onSubmit = e => { e.preventDefault(); void send(); };
   form.addEventListener('submit', onSubmit);

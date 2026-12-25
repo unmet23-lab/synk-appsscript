@@ -35,22 +35,22 @@ const WHY = Object.freeze({
   OURS: {turn: 'ours', again: 5, sure: false, say: '솔리오 쪽 문제로 멈췄습니다. 어디서 멈췄는지 적어 두었습니다.', button: '다시 하기', does: 'retry'},
 });
 
-/* 손님이 고르기 창을 닫은 것처럼 스스로 그만둔 일. 멈춤이 아니다 */
-const CANCEL = /(?:^|_)CANCEL(?:L?ED)?$/;
+/* 손님이 고르기 창을 닫은 것처럼 스스로 그만둔 일. 멈춤이 아니다. ERR_로 시작하는 것은 접속 부품이 낸 이름이다. 저쪽이 흐름을 끊은 것(ERR_HTTP2_STREAM_CANCEL)을 그만두신 것으로 읽으면 이미 나간 답장을 또 보내게 된다 */
+const CANCEL = /^(?!ERR_)(?:.*_)?CANCEL(?:L?ED)?$/;
 /* 지금 코드가 쓰는 이름과 운영체제가 내는 이름을 스물한 가지로 모은다. 옮기는 동안 옛 부품을 그대로 불러도 까닭은 표준으로 나온다.
    이름만으로 뜻이 갈리는 것(INVALID_…, …_LIMIT, …_FAILED, …_UNAVAILABLE)은 일부러 넣지 않았다. 기능을 옮기는 사람이 카드에서 정하고, 정하지 않으면 OURS로 모인다 */
 const OLD = Object.freeze({
   SWITCHED: /^(?:(?:[A-Z]+_)*(?:AUTH|ACCOUNT|SESSION|MEMBER)_CHANGED|ACCOUNT_SWITCHING|(?:[A-Z]+_)*ACCOUNT_MISMATCH)$/,
   SIGN_IN: /^(?:SIGN_IN_REQUIRED|LOGIN|AUTH|ACCOUNT|NO_ACCOUNT|SIGNED_OUT|NO_LOGIN|LOGIN_REQUIRED|NOT_SIGNED_IN|UNAUTHORIZED|(?:[A-Z]+_)*(?:AUTH_REQUIRED|SESSION_EXPIRED))$/,
   RECONNECT: /^(?:RECONNECT|TOKEN_EXPIRED|INVALID_GRANT|CONSENT_REVOKED|NOT_CONNECTED|DISCONNECTED|(?:MAIL|CAL|CHATGPT|GOOGLE|NAVER)_(?:AUTH|TOKEN|SIGN_IN|RECONNECT))$/,
-  OFFLINE: /^(?:ENOTFOUND|EAI_AGAIN|ENETUNREACH|ENETDOWN|EHOSTUNREACH|OFFLINE|ERR_(?:INTERNET_DISCONNECTED|NETWORK_CHANGED|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE))$/,
+  OFFLINE: /^(?:ENOTFOUND|EAI_AGAIN|ENET(?:UNREACH|DOWN|RESET)|EHOSTUNREACH|EADDRNOTAVAIL|OFFLINE|ERR_(?:INTERNET_DISCONNECTED|NETWORK_[A-Z_]+|NAME_[A-Z_]+|DNS_[A-Z_]+|ADDRESS_UNREACHABLE|(?:PROXY|TUNNEL)_CONNECTION_FAILED))$/, // 이 PC에서 밖으로 나가지 못했다. NETWORK_IO_SUSPENDED는 PC가 잠든 것, NETWORK_ACCESS_DENIED는 보안 프로그램이 막은 것이다
   LOCKED: /^(?:EPERM|EBUSY|EACCES|LOCKED|(?:[A-Z]+_)*FILE_(?:BUSY|LOCKED))$/, // FILE_BUSY가 아래의 BUSY에 먼저 걸리지 않게 앞에 둔다
   SLOW: /(?:^|_)(?:TIMEOUT|TIMED_OUT|ETIMEDOUT|DEADLINE|BUSY|IN_PROGRESS|ALREADY_RUNNING)$|^(?:TimeoutError|AbortError|ABORT_ERR|TEMPORARY)$/,
   LIMIT: /(?:^|_)(?:QUOTA|RATE|RATE_LIMITED|RATE_LIMIT|DAILY_LIMIT|USAGE_LIMIT|EXTRA_USAGE)$|^(?:LIMIT|LIMIT_EXCEEDED)$/,
   DISK: /^(?:ENOSPC|EDQUOT|DISK_FULL)$/,
   FULL: /^(?:(?:[A-Z]+_)*(?:STORAGE|STORE|QUEUE|HIDDEN)_FULL|FULL|TOO_MANY)$/,
   CLOSING: /^(?:DATA_DELETING|CLOSING|QUITTING|SHUTDOWN|SUPERSEDED|DISPOSED)$/,
-  CHANGED: /^(?!CERT_)(?:.*_)?(?:STALE|CONFLICT|REVISION|OUTDATED|CHANGED|CHANGING|EXPIRED)$/, // 저쪽 서버의 인증서가 끝난 것(CERT_HAS_EXPIRED)은 아래의 REFUSED다
+  CHANGED: /^(?!CERT_|ERR_)(?:.*_)?(?:STALE|CONFLICT|REVISION|OUTDATED|CHANGED|CHANGING|EXPIRED)$/, // 저쪽 서버의 인증서가 끝난 것(CERT_HAS_EXPIRED)은 아래의 REFUSED다
   GONE: /(?:^|_)(?:NOT_FOUND|GONE|MISSING)$|^(?:ENOENT|NOT_THERE|UNKNOWN_ROW)$/,
   BROKEN: /(?:^|_)(?<!NOT_)(?:BROKEN|CORRUPT|CORRUPTED|DAMAGED)$/,
   NEWER: /^(?:NEWER|NEWER_VERSION|VERSION_NEWER|STATE_VERSION|UNSUPPORTED_VERSION)$/,
@@ -58,7 +58,7 @@ const OLD = Object.freeze({
   BAD_FILE: /^(?:BAD_FILE|INVALID_FILE|(?:[A-Z]+_)*(?:FILE|PDF|SHOT|IMAGE|DOCX|XLSX|HWP)_(?:TYPE|TOO_LARGE|BIG|SHAPE|FORMAT|UNSUPPORTED|ENCRYPTED|PASSWORD)|TOO_LARGE|TOO_BIG|FILE_TYPE|ENCRYPTED|FORMAT|IMAGE|OCR)$/,
   NEED: /^(?:EMPTY|(?:[A-Z]+_)*(?<!NOT_)(?:REQUIRED|EMPTY)|NO_PRICE|CONSENT|NO_CLI|NO_FOLDER|NOT_READY)$/,
   BAD_VALUE: /^(?:VALUE|INVALID|INVALID_INPUT|BAD_INPUT|BAD_VALUE|TOO_LONG|DUPLICATE|OVERLAP|(?:[A-Z]+_)*INPUT)$/,
-  REFUSED: /^(?:ECONNREFUSED|ECONNRESET|EPIPE|REFUSED|SERVER|SERVER_ERROR|HTTP_STATUS|UNAVAILABLE|TEMPORARY_UNAVAILABLE|(?:[A-Z]+_)*(?:NETWORK|TLS)|(?:[A-Z]+_)*SERVER_UNAVAILABLE|UND_ERR_SOCKET|ERR_(?:CONNECTION|SSL)_[A-Z_]+|ERR_EMPTY_RESPONSE|(?:[A-Z]+_)*CERT(?:_[A-Z]+)*|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/, // CERT: 저쪽 서버의 인증서를 믿을 수 없다(끝남, 스스로 만듦, 이름이 다름)
+  REFUSED: /^(?:ECONN(?:REFUSED|RESET|ABORTED)|EHOSTDOWN|EPIPE|EPROTO|REFUSED|SERVER|SERVER_ERROR|HTTP_STATUS|UNAVAILABLE|TEMPORARY_UNAVAILABLE|(?:[A-Z]+_)*(?:NETWORK|TLS)|(?:[A-Z]+_)*SERVER_UNAVAILABLE|HPE_[A-Z_]+|UND_ERR_(?:SOCKET|RES_[A-Z_]+)|ERR_(?:CONNECTION|SSL|HTTP2|QUIC|CONTENT|RESPONSE|TOO_MANY_REDIRECTS)(?:_[A-Z0-9_]+)?|ERR_[A-Z_]+_(?:RESPONSE|CHUNKED_ENCODING)|(?:[A-Z]+_)*CERT(?:_[A-Z]+)*|UNABLE_TO_VERIFY_LEAF_SIGNATURE)$/, // 닿기는 했으나 저쪽이 끊거나 알 수 없는 답을 했다. CERT는 저쪽 서버의 인증서를 믿을 수 없다(끝남, 스스로 만듦, 이름이 다름)
 });
 
 /* 표준 까닭 하나를 만든다. words는 문장의 빈자리({name}, {need}, {do}, {where}, {what})를 채운다 */
@@ -77,8 +77,9 @@ function mainFrame(e) {
   return null;
 }
 /* 던져진 것 무엇이든 스물한 가지 가운데 하나로. {key, words, raw(원래 이름), at(터진 자리), until(서버가 알려 준 다시 할 때)}. 손님이 그만둔 것은 key가 null이다 */
-/* 오류의 이름. 노드의 fetch는 진짜 까닭을 cause에 넣어 주고, 시간 초과와 그만둠은 code가 이름이 아니라 수이고, 일렉트론의 접속은 글에만 「net::ERR_…」라고 적는다 */
-const nameOf = e => [e?.code, e?.cause?.code, /\bnet::(ERR_[A-Z_]+)/.exec(e?.message)?.[1], e?.name === 'Error' ? null : e?.name].find(x => typeof x === 'string' && x) ?? 'UNKNOWN';
+/* 오류의 이름. 노드의 fetch는 진짜 까닭을 cause에 넣어 주고, 시간 초과와 그만둠은 code가 이름이 아니라 수이고, 일렉트론의 접속은 글에만 「net::ERR_…」라고 적는다. 보안 연결의 이름에는 숫자와 빗금(SSL/TLS)도 든다. 보안 프로그램이 접속을 막으면 파일이 잠긴 것과 같은 이름(EACCES)이 나온다 */
+const walled = e => [e, ...(Array.isArray(e?.errors) ? e.errors : [])].some(x => x?.syscall === 'connect' && /^E(?:ACCES|PERM)$/.test(x.code)); // 주소가 여럿인 곳은 하나씩 두드린 까닭을 묶어서(errors) 준다
+const nameOf = e => ([walled(e) || walled(e?.cause) ? 'ERR_NETWORK_ACCESS_DENIED' : null, e?.code, e?.cause?.code, /\bnet::(ERR_[A-Z0-9_]+)/.exec(e?.message)?.[1], e?.name === 'Error' ? null : e?.name].find(x => typeof x === 'string' && x) ?? 'UNKNOWN').replaceAll('/', '_');
 function toWhy(e) {
   if (e?.why && Object.hasOwn(WHY, e.why)) return {key: e.why, words: e.words || {}, raw: e.cause ? nameOf(e.cause) : null, at: null, until: e.until ?? null};
   const raw = nameOf(e);
