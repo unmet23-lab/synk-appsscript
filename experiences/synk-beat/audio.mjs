@@ -49,8 +49,9 @@ export async function remix(log, buf, marks, from, seconds, rate = 44100) {
   return ctx.startRendering();
 }
 
-export function createAudio({ song, base, foley, mute = false, keep = false, latency = 0, log = null }) {
-  let ctx = null, buf = null, marks = null, mix = null, from = 0, startAt = 0, live = null, state = 'idle', near = 'near', drift = 0, seen = -1, off = latency, silent = mute, always = keep;
+/** ctx를 주면 그 소리판을 이어 쓴다. 아이폰은 손이 닿은 때에 연 소리판만 소리를 내니, 노래를 바꿀 때마다 새로 열지 않는다 */
+export function createAudio({ song, base, foley, mute = false, keep = false, latency = 0, log = null, ctx: shared = null }) {
+  let ctx = shared, buf = null, marks = null, mix = shared ? wire(shared, mute ? 0 : .92) : null, soft = null, from = 0, startAt = 0, live = null, state = 'idle', near = 'near', drift = 0, seen = -1, off = latency, silent = mute, always = keep;
   const small = (navigator.deviceMemory ?? 8) <= 2, rate = small ? 32000 : 44100, lead = song.audio.lead;
   const ready = Promise.all([fetchTo(new URL(song.audio.vocal, base), rate), fetchTo(new URL(song.audio.back, base), rate), foley ? fetchTo(foley.url, 44100) : null]).then(([voice, back, bits]) => {
     buf = { voice, back, bits }; marks = { voice: (markOf(voice.getChannelData(0), voice.sampleRate) ?? song.audio.mark) + lead, back: (markOf(back.getChannelData(0), back.sampleRate) ?? song.audio.mark) + lead };
@@ -69,7 +70,15 @@ export function createAudio({ song, base, foley, mute = false, keep = false, lat
   }
   /** 화면의 어느 때에 들리는(손이 맞춰야 하는) 노래의 자리(초) */
   const at = (perf) => perf / 1000 + drift - startAt + from - heard() - off;
-  function play(where = 0, wait = .12) { stop(); wake(); from = where; startAt = ctx.currentTime + wait; drift = ctx.currentTime - performance.now() / 1000; seen = ctx.currentTime; live = run('play', startAt, { where }); state = 'playing'; near = ''; voice('half', 0); }
+  /** 제목에서 노래의 한 대목을 조금 낮게 들려준다. 판을 여는 소리와 길이 따로라 언제 그쳐도 남는 것이 없다 */
+  function taste(a, b, gain = .66) {
+    untaste(); if (!buf || !ctx) return; const t = ctx.currentTime + .05, g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .06); g.gain.setTargetAtTime(0, t + b - a - 1.5, .42); g.connect(mix.out);
+    soft = { a, b, t, g, list: ['voice', 'back'].map((k) => { const s = ctx.createBufferSource(); s.buffer = buf[k]; s.connect(g); s.start(t, marks[k] + a, b - a + .3); return s; }) };
+  }
+  function untaste(k = .05) { if (!soft) return; const { g, list } = soft, t = ctx.currentTime; soft = null; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, k); for (const s of list) s.stop(t + k * 6); }
+  /** 들려주는 대목이 지금 노래의 어디인지(초). 그쳤으면 null */
+  function tasting() { if (!soft || ctx?.state !== 'running') return null; const x = ctx.currentTime - heard() - soft.t + soft.a; if (x > soft.b - .5) { if (x > soft.b + .3) soft = null; return null; } return x < soft.a ? null : x; }
+  function play(where = 0, wait = .12) { stop(); wake(); untaste(.03); from = where; startAt = ctx.currentTime + wait; drift = ctx.currentTime - performance.now() / 1000; seen = ctx.currentTime; live = run('play', startAt, { where }); state = 'playing'; near = ''; voice('half', 0); }
   function stop() { if (live) { log?.push({ t: ctx.currentTime, act: 'stop' }); for (const s of Object.values(live)) { try { s.stop(); } catch { /* 이미 끝났다 */ } s.disconnect(); } } live = null; if (state === 'playing') state = 'idle'; }
   function voice(where, ramp = null) { if (!mix || near === where) return; near = where; run('voice', ctx.currentTime, { where: always && where !== 'gone' ? 'near' : where, ramp }); }
   const sing = (a, b, gain = 1) => { if (mix && buf) run('sing', ctx.currentTime, { a, b, gain }); };
@@ -79,7 +88,7 @@ export function createAudio({ song, base, foley, mute = false, keep = false, lat
   const duck = (by, hold) => { if (mix) run('duck', ctx.currentTime, { by, hold }); };
   const level = (to, k) => { if (mix) run('level', ctx.currentTime, { to, k }); };
   return {
-    ready, wake, play, stop, voice, sing, lid, duck, touch, sync, at, log,
+    ready, wake, play, stop, taste, untaste, tasting, voice, sing, lid, duck, touch, sync, at, log,
     /** 손이 닿은 때(event.timeStamp)를 노래의 자리로 */
     when: (stamp) => at(stamp > 1e12 ? stamp - performance.timeOrigin : stamp),
     pause() { if (state !== 'playing') return; state = 'paused'; return ctx.suspend?.(); },
@@ -91,5 +100,7 @@ export function createAudio({ song, base, foley, mute = false, keep = false, lat
     get lag() { return ctx ? heard() : 0; },
     fade(seconds) { level(0, seconds / 3); }, unfade() { if (!silent) level(.92, .02); },
     close() { stop(); ctx?.close?.(); ctx = null; mix = null; },
+    /** 소리판은 다음 노래에 넘기고 이 노래의 길만 걷는다 */
+    part() { stop(); soft = null; mix?.out.disconnect(); ctx = null; mix = null; },
   };
 }

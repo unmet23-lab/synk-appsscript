@@ -1,20 +1,20 @@
-// 화면에 뜨는 글. 노랫말과 판정(딱, 빨라, 늦어)은 어느 말에서나 한국어 그대로 둔다. 그것이 이 게임의 재료다.
+// 화면에 뜨는 글. 노랫말과 판정(딱, 빨라, 늦어)은 어느 말에서나 한국어 그대로 둔다. 그것이 이 게임의 재료다. mean은 판정 옆에 처음 두 번만 붙는 뜻이다.
 const TEXT = {
   ko: {
-    pause: '잠깐 멈추기', resume: '이어서', again: '처음부터', keep: '목소리 늘 들리기', tune: '박자 다시 맞추기', leave: '나가기', done: '끝내기', save: '그림으로 저장',
-    start: '누르면 시작해요', songs: '노래', lanes: '줄', word: '노랫말', word0: '보고 치기', word1: '골라 치기', word2: '외워 치기', hand: '빠르기', hand0: '느긋하게', hand1: '보통', hand2: '빠르게',
+    pause: '잠깐 멈추기', resume: '이어서', again: '처음부터', keep: '목소리 늘 들리기', tune: '박자 다시 맞추기', leave: '나가기', done: '끝내기', save: '저장하기', saveAs: '그림으로 저장',
+    start: '누르면 시작해요', songs: '노래', lanes: (n) => ({ 2: '두 줄', 4: '네 줄', 7: '일곱 줄' })[n], word0: '보고 치기', word1: '골라 치기', word2: '외워 치기', hand0: '느긋하게', hand1: '보통 빠르기', hand2: '빠르게',
     tap: '여덟 번 들리는 소리에 맞춰 눌러요', sum: (a, b) => `${b}글자 가운데 ${a}글자를 불렀어요`, knew: (a, b) => `알아듣고 고른 말 ${b}번 가운데 ${a}번`,
     noStage: '이 기기에서는 게임을 열 수 없어요', noSound: '노래를 불러오지 못했어요. 다시 열어 주세요',
   },
   en: {
-    pause: 'Pause', resume: 'Keep going', again: 'From the top', keep: 'Always hear the singer', tune: 'Match the beat again', leave: 'Leave', done: 'Done', save: 'Save as picture',
-    start: 'Press to start', songs: 'Songs', lanes: 'Lanes', word: 'Lyrics', word0: 'Read and tap', word1: 'Pick by ear', word2: 'By heart', hand: 'Speed', hand0: 'Easy', hand1: 'Normal', hand2: 'Fast',
+    pause: 'Pause', resume: 'Keep going', again: 'From the top', keep: 'Always hear the singer', tune: 'Match the beat again', leave: 'Leave', done: 'Done', save: 'Save', saveAs: 'Save as picture',
+    start: 'Press to start', songs: 'Songs', lanes: (n) => `${n} lanes`, word0: 'Read and tap', word1: 'Pick by ear', word2: 'By heart', hand0: 'Easy pace', hand1: 'Normal pace', hand2: 'Fast pace', mean: ['On the beat', 'Early', 'Late'],
     tap: 'Listen for eight beats and tap along', sum: (a, b) => `You sang ${a} of ${b} syllables`, knew: (a, b) => `${a} of ${b} words chosen by ear`,
     noStage: "This device can't open the game", noSound: "The song didn't load. Please open it again",
   },
   mn: {
-    pause: 'Түр зогсоох', resume: 'Үргэлжлүүлэх', again: 'Эхнээс нь', keep: 'Дуучны хоолойг үргэлж сонсох', tune: 'Хэмнэлээ дахин тааруулах', leave: 'Гарах', done: 'Дуусгах', save: 'Зургаар хадгалах',
-    start: 'Дарж эхлээрэй', songs: 'Дуу', lanes: 'Эгнээ', word: 'Үг', word0: 'Хараад дарах', word1: 'Сонгож дарах', word2: 'Цээжлээд дарах', hand: 'Хурд', hand0: 'Удаан', hand1: 'Дунд', hand2: 'Хурдан',
+    pause: 'Түр зогсоох', resume: 'Үргэлжлүүлэх', again: 'Эхнээс нь', keep: 'Дуучны хоолойг үргэлж сонсох', tune: 'Хэмнэлээ дахин тааруулах', leave: 'Гарах', done: 'Дуусгах', save: 'Хадгалах', saveAs: 'Зургаар хадгалах',
+    start: 'Дарж эхлээрэй', songs: 'Дуу', lanes: (n) => `${n} эгнээ`, word0: 'Хараад дарах', word1: 'Сонгож дарах', word2: 'Цээжлээд дарах', hand0: 'Удаан', hand1: 'Дунд хурд', hand2: 'Хурдан', mean: ['Яг таарлаа', 'Эрт байна', 'Хоцорлоо'],
     tap: 'Найман цохилтыг дагаж дараарай', sum: (a, b) => `${b} үеэс ${a} үеийг дууллаа`, knew: (a, b) => `Сонсоод сонгосон үг: ${b}-аас ${a}`,
     noStage: 'Энэ төхөөрөмж дээр тоглоомыг нээх боломжгүй байна', noSound: 'Дуу ачаалагдсангүй. Дахин нээнэ үү',
   },

@@ -31,19 +31,26 @@
 .b-hint { position: absolute; left: 50%; top: var(--hint); transform: translate(-50%, -50%); font-size: 15px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .2s }
 .beat[data-state='title'] .b-hint { opacity: .86 }
 
-/* 들머리: 고르는 것 셋. 누를 때마다 다음 값으로 바뀐다 */
-.b-front { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; justify-content: center; font-size: 15px; transition: opacity .3s }
+/* 딱, 빨라, 늦어의 뜻. 판마다 처음 두 번만 판정 글자 옆에 붙는다 */
+.b-mean { position: absolute; left: 0; top: 0; font-size: 16px; font-weight: 600; line-height: 1.2; white-space: nowrap; color: rgba(255, 255, 255, .86); pointer-events: none; opacity: 0; transition: opacity .2s }
+.b-mean[data-on] { opacity: 1; transition-duration: .05s }
+.beat:not([data-state='play']) .b-mean { opacity: 0 }
+
+/* 들머리: 고르는 것 셋. 항목 이름 없이 말 하나로 뜻이 서고, 누를 때마다 다음 값으로 바뀐다. 가운데 것은 젤리 바로 아래에 선다 */
+.b-front { position: absolute; left: 0; right: 0; bottom: max(16px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: 1fr auto 1fr; justify-items: end center start; font-size: 16px; font-weight: 650; letter-spacing: -.01em; transition: opacity .3s }
 .beat[data-state='wait'] .b-front { opacity: 0 }
-.b-front button { flex: 0 1 128px; min-width: 0; min-height: 60px; display: grid; align-content: center; justify-items: center; gap: 3px; padding: 0 4px; line-height: 1.2; text-align: center }
-.b-front small { font-size: 12.5px; font-weight: 500; color: var(--dim) }
-.b-front b { font-weight: 700; font-size: 15px }
-.b-front button:active b { transform: translateY(1px) }
+.b-front button { justify-self: center; min-height: 52px; padding: 0 14px; line-height: 1.2; white-space: nowrap; color: rgba(255, 255, 255, .82) }
+.b-front button:first-child { justify-self: end } .b-front button:last-child { justify-self: start }
+.b-front button:hover { color: #fff } .b-front button:active { transform: translateY(1px) }
 
 /* 제목 종이에 적힌 노래 이름들. 누르면 종이가 그 노래로 넘어간다. 눕힌 화면에서는 오른쪽 아래, 세운 화면에서는 뜻 글과 부딪치지 않게 위쪽에 둔다 */
 .b-songs { position: absolute; left: 0; top: 0; transform: translate(var(--foot-x), var(--foot-y)) translate(-100%, -50%); display: flex; color: var(--ink); font-size: calc(var(--foot-size) * 1.32); line-height: 1; letter-spacing: -.01em; white-space: nowrap; transition: opacity .2s }
 .beat[data-state='wait'] .b-songs { opacity: 0 }
 .b-songs button { min-height: 48px; padding: 0 0 0 .9em; font-weight: 450; opacity: .72 }
 .b-songs button[aria-pressed='true'] { font-weight: 800; opacity: 1 }
+.b-songs button[aria-pressed='true']::before { content: ''; display: inline-block; width: .56em; height: .66em; margin-right: .32em; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%) }      /* 누르면 후렴이 흘러나온다 */
+.beat[data-party] .b-songs button[aria-pressed='true']::before { clip-path: none; background: linear-gradient(90deg, currentColor 34%, transparent 34% 66%, currentColor 66%) }
+.beat[data-party] .b-songs button { opacity: 1 }      /* 노란 종이에서는 옅은 검정이 올리브로 보인다 */
 .beat[data-tall='true'] .b-songs { transform: translate(var(--foot-left), max(var(--foot-top), calc(env(safe-area-inset-top) + 24px))) translate(0, -50%) }
 .beat[data-tall='true'] .b-songs button { padding: 0 1.05em 0 0 }
 
@@ -72,21 +79,21 @@
 .b-sum { font-size: 19px; font-weight: 750; letter-spacing: -.01em }
 .b-sub { font-size: 15px; color: var(--dim); font-weight: 500 }
 .b-acts { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; justify-items: center; margin-top: 10px; width: min(92vw, 420px) }
-.b-acts button { min-height: 48px; margin-top: 13px; padding: 0 6px; font-weight: 600; font-size: 15px; line-height: 1.25; color: rgba(255, 255, 255, .78); text-wrap: balance }
-.b-acts .b-jelly { order: 1; margin-top: 0; padding: 78px 0 0; color: #fff }
+.b-acts button { min-height: 106px; padding: 78px 6px 0; font-weight: 600; font-size: 15px; line-height: 1.25; white-space: nowrap; color: rgba(255, 255, 255, .78) }      /* 세 글은 젤리 아래 한 줄에 선다 */
+.b-acts .b-jelly { order: 1; padding: 78px 0 0; color: #fff }
 .b-acts [data-do='leave'] { order: 2 }
 @media (min-aspect-ratio: 4/5) {
   .b-sheet { grid-template-columns: auto auto; align-items: center; gap: clamp(36px, 6vw, 110px) }
   .b-poster { height: min(86vh, 1200px); max-width: 60vw }
   .b-side { justify-items: start; text-align: left; margin-top: 11vh }
   .b-sum { font-size: clamp(22px, 2.2vw, 34px) } .b-sub { font-size: 17px }
-  .b-acts { display: flex; justify-content: flex-start; margin-top: 26px; width: auto } .b-acts button { order: 1; padding: 0 16px; white-space: nowrap } .b-acts .b-jelly { order: 0; margin: 0 6px 0 -8px }
+  .b-acts { display: flex; justify-content: flex-start; margin-top: 26px; width: auto } .b-acts button { order: 1; padding: 78px 16px 0 } .b-acts .b-jelly { order: 0; margin: 0 6px 0 -8px; padding: 78px 0 0 }
   .b-back { padding-bottom: 9vh } .b-menu { gap: 2px }
-  .b-front button { flex-basis: 150px } .b-front b { font-size: 17px } .b-front small { font-size: 13.5px }
+  .b-front { font-size: 18px } .b-front button { padding: 0 20px } .b-mean { font-size: 17px }
 }
 .b-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 @media (max-height: 480px) {
-  .beat[data-state='title'] .b-hint, .b-front button:nth-child(2) small { visibility: hidden }
+  .beat[data-state='title'] .b-hint { visibility: hidden }
   .b-back { padding-bottom: 14px } .b-menu { grid-template-columns: auto auto; justify-items: start; align-items: center; gap: 0 20px; font-size: 16px } .b-menu button { min-height: 46px } .b-menu .b-jelly { grid-row: 1 / span 4; margin: 0 }
 }
 @media (prefers-reduced-motion: reduce) { .b-poster { transition-duration: .01s } .b-menu { animation: none } }

@@ -138,7 +138,10 @@ test('판정의 폭은 보통이 42, 83, 125밀리초고 처음은 두 배다', 
 });
 
 test('화면 글은 세 말에 모두 있다', () => {
-  const keys = Object.keys(say('ko')).sort(); for (const l of ['en', 'mn']) { assert.deepEqual(Object.keys(say(l)).sort(), keys, l); for (const k of keys) assert.ok(typeof say(l)[k] === 'function' ? say(l)[k](3, 4).includes('3') : say(l)[k].trim(), `${l} ${k}`); }
+  const keys = Object.keys(say('ko')).sort(); for (const l of ['en', 'mn']) { assert.deepEqual(Object.keys(say(l)).filter((k) => k !== 'mean').sort(), keys, l); for (const k of keys) assert.ok(typeof say(l)[k] === 'function' ? say(l)[k](3, 4).includes('3') : say(l)[k].trim(), `${l} ${k}`); }
+  // 딱, 빨라, 늦어의 뜻은 한국어를 배우는 화면에만 붙는다
+  assert.equal(say('ko').mean, undefined); for (const l of ['en', 'mn']) assert.equal(say(l).mean.filter((x) => x.trim()).length, 3, l);
+  for (const l of ['ko', 'en', 'mn']) assert.equal(new Set([2, 4, 7].map((n) => say(l).lanes(n)).filter(Boolean)).size, 3, l);
 });
 
 test('노랫말 한 장은 부를 글자를 한 번씩 종이 안에 앉히고, 크기를 몇 단으로만 쓰며, 후렴을 더 크게 짠다', () => {

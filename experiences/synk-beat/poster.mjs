@@ -25,8 +25,10 @@ export function compose(song, box, side = () => [0, 0]) {
   };
   let best = null; const small = shapes(false); for (const A of shapes(true)) for (const B of small) { const f = fit(A, B); if (!best || f.cost < best.cost) best = { ...f, rows: parts.flatMap((p, m) => (p.big ? A : B).rows[m]) }; }
   const { rows, k, air } = best, out = []; let y = box.y;
+  // 행 사이의 숨은 작은 글 쪽에 더 준다. 큰 글자는 칸 안에 이미 위아래 빈자리가 있어, 고르게 나누면 작은 글만 뭉쳐 검은 줄무늬로 보인다
+  const most = Math.max(...rows.map((r) => r.set)), gapOf = rows.map((r, j) => (j ? (rows[j - 1].sec !== r.sec ? 2.4 : 1) * (1.9 - 1.5 * Math.min(1, (r.set + rows[j - 1].set) / 2 / most)) : 0)), share = gapOf.reduce((a, g, j) => a + (j ? (rows[j - 1].sec !== rows[j].sec ? 2.4 : 1) : 0), 0) / gapOf.reduce((a, g) => a + g, 0);
   rows.forEach((r, j) => {
-    if (j) y += air * (rows[j - 1].sec !== r.sec ? 2.4 : 1);
+    y += air * share * gapOf[j];
     const s = r.set * k, l = side(r.list[0][0][0])[0], want = box.w / s + l + side(r.list.at(-1)[0][0])[1], over = want / r.len - 1, n = r.list.length, gaps = r.len - n * ADV, full = box.w / s / r.len - 1 < .15, track = full ? 1 + Math.min(.045, Math.max(-.02, over)) : 1, gap = full && gaps > 0 ? Math.max(.55, (want - n * ADV * track) / gaps) : 1; let x = box.x - l * s;      // 너비를 채우지 못하는 짧은 행은 왼쪽에 맞춰 둔다
     r.list.forEach(([note, i], m) => { x += space(r.list[m - 1]?.[0], note) * s * gap; out.push({ i, ch: note[0], x: x + ADV * s * track / 2, y: y + s / 2, size: s }); x += ADV * s * track; }); y += s;
   });
@@ -51,10 +53,10 @@ export async function paintPoster(canvas, { song, sung, score, grain }) {
   const src = c.getImageData(0, 0, W, H).data, im = c.createImageData(W, H), p = im.data;
   for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
     const o = (y * W + x) * 4, cover = src[o + 1] / 255, dent = src[o + 2] / 255, g = salt ? salt[((y % gh) * gw + (x % gw)) * 4] / 255 : .5; const wet = Math.min(1, Math.max(0, y - edge(x) + .5)); let v = 246 + (g - .5) * 9, ink = 0, lip = 0;
-    const low = v; if (dent > 0 || (x && y && src[o - W * 4 - 2] > 0)) { lip = (x && y ? src[o - W * 4 - 2] / 255 : 0) - dent; v += lip * 26 - dent * 9; }      // 눌린 자국: 왼쪽 위는 그늘, 오른쪽 아래는 빛
+    const low = v; if (dent > 0 || (x && y && src[o - W * 4 - 2] > 0)) { lip = (x && y ? src[o - W * 4 - 2] / 255 : 0) - dent; v += lip * 34 - dent * 20; }      // 눌린 자국: 왼쪽 위는 그늘, 오른쪽 아래는 빛
     if (cover > 0) { const den = Math.min(1, src[o] / 255 / cover), thin = smooth(.74, .34, den), q = smooth(-.12, .30, den * 1.22 - g * .62) * Math.min(1, den * 1.6) * (1 - thin) + smooth(-.05, .05, den * 1.34 - g) * thin; ink = cover * q; }
-    const dark = (11 + g * 8) * ink, k = low / 246, pit = Math.min(1, dent * .72 + Math.max(0, -lip) * .28), glow = Math.max(0, lip) * .55, sun = (b, deep, pale) => { const c = b + (deep - b) * pit; return (c + (pale - c) * glow) * k; }, on = (a, b) => (a * (1 - wet) + b * wet) * (1 - ink) + dark;      // 노란 데의 자국은 곱하지 않고 더 깊은 노랑으로 옮긴다. 곱하면 올리브로 샌다
-    p[o] = on(v, sun(254, 238, 255)); p[o + 1] = on(v - .5, sun(208, 178, 238)); p[o + 2] = on(v - 2.5, sun(39, 6, 150)); p[o + 3] = 255;
+    const dark = (11 + g * 8) * ink, k = low / 246, pit = Math.min(1, dent), wall = Math.min(1, Math.max(0, -lip)) * .8, glow = Math.max(0, lip) * .55, sun = (b, deep, pale, well) => { let c = b + (deep - b) * pit; c += (well - c) * wall; return (c + (pale - c) * glow) * k; }, on = (a, b) => (a * (1 - wet) + b * wet) * (1 - ink) + dark;      // 노란 데의 자국은 곱하지 않고 더 깊은 노랑으로 옮긴다. 곱하면 올리브로 샌다
+    p[o] = on(v, sun(254, 238, 255, 217)); p[o + 1] = on(v - .5, sun(208, 180, 238, 160)); p[o + 2] = on(v - 2.5, sun(39, 4, 150, 0)); p[o + 3] = 255;
   }
   c.putImageData(im, 0, 0); return canvas;
 }
