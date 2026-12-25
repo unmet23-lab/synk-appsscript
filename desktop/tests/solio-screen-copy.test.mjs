@@ -41,7 +41,9 @@ test('the app calls itself 솔리오 in what people read', () => {
   // 화면 폴더는 한글 없이 이름만 적은 글까지 통째로 본다
   const screens = readdirSync(RENDERER, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && /\.(?:mjs|js|html)$/.test(entry.name));
   assert.ok(screens.length > 100, '화면 파일을 읽었다');
-  assert.deepEqual(screens.filter(entry => /SYNK (?:Platform|플랫폼)/.test(bare(readFileSync(join(entry.parentPath, entry.name), 'utf8')))).map(entry => entry.name), []);
+  // 이 이름표 한 줄은 웹 계정 화면(synk.im/id)과 함께 쓴다. 앱에서는 솔리오로 바꿔 보이고, 그 화면은 account-page.test.cjs가 본다
+  const shared = "platform: 'SYNK 플랫폼', world: 'SYNK LEVEL'";
+  assert.deepEqual(screens.filter(entry => /SYNK (?:Platform|플랫폼)/.test(bare(readFileSync(join(entry.parentPath, entry.name), 'utf8')).replace(shared, ''))).map(entry => entry.name), []);
   for (const file of ['account-page.mjs', 'launcher.mjs', 'portal-host.mjs', 'startup-update.mjs', '../src/auth-service.cjs', '../src/connection-content.cjs']) {
     const texts = literals(read(file));
     assert.ok(texts.length > 3, file + ': 화면 글을 뽑았다');

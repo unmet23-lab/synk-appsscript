@@ -39,6 +39,16 @@ test('the screen reads accountView and identity, never the library-resetting loa
   assert.ok(!html.includes('연결된 서비스'),'Workspace note only for accounts with Workspace');assert.ok(html.includes('문의할 때 쓰는 계정 번호'));
 });
 
+test('this PC is listed as 솔리오, and a login that may be the web page is not claimed to be the app',async()=>{
+  const {renderAccountPage,sessionRows}=await loaded,data=accountView();
+  data.sessions=[{id:'a',product:'platform',current:true,revoked:false,last_seen:'2026-12-25T00:00:00Z'},{id:'b',product:'platform',current:false,revoked:false,last_seen:'2026-12-24T00:00:00Z'},{id:'c',product:'world',current:false,revoked:false,last_seen:'2026-12-23T00:00:00Z'}];
+  const html=renderAccountPage({signedIn:true,native:true,auth:{},data,identity:identity(),loading:false});
+  assert.deepEqual([...html.matchAll(/ap-session"><div><h3>([^<]*)/g)].map(m=>m[1].trim()),['솔리오','솔리오 또는 synk.im','SYNK LEVEL']);
+  assert.ok(!/SYNK 플랫폼/.test(html));
+  // 웹 계정 화면이 함께 쓰는 줄은 웹의 이름 그대로다
+  assert.deepEqual(sessionRows(data).map(row=>row.name),['SYNK 플랫폼','SYNK 플랫폼','SYNK LEVEL']);
+});
+
 test('a saved name merges the profile, reports conflicts and drops replies after an account switch',async()=>{
   const h=harness({replies:{accountView:accountView(),identity:identity(),updateProfile:{ok:false,error:{code:'PROFILE_CONFLICT'}}}}),page=await mount(h);page.show();await settle();
   await h.click('name-edit');assert.ok(h.root.innerHTML.includes('account-name-input'));
