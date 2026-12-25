@@ -21,7 +21,8 @@ function samePathKey(p, platform = process.platform) {
   try { r = fs.realpathSync.native(r); } catch { /* 사라진 자리 */ }
   return platform === 'win32' ? r.toLowerCase() : r;
 }
-function defaultPoolDir(mainRepo) { return path.join(path.resolve(mainRepo), '.tmp', '오리진', '_warm_pool'); }
+/** 풀이 놓일 수 있는 자리들(지금 쓰는 자리가 앞). 자리는 따뜻한사본풀이 정한다. */
+function poolDirs(mainRepo) { return require('../../lib/따뜻한사본풀.mjs').poolDirs(mainRepo); }
 
 /** `git worktree list --porcelain -z` — 빈 칸으로 나뉜 묶음마다 worktree · HEAD · branch · detached · locked · prunable. */
 function parseWorktreeList(out) {
@@ -54,34 +55,35 @@ function slotLockState(poolDir, n) {
 }
 
 /**
- * 대여 자리(<poolDir>/slot-N)와 그 보존 자리(<poolDir>-preserved/slot-N-<시각>-<uuid>) 바로 아래에서
+ * 대여 자리(<풀>/slot-N)와 그 보존 자리(<풀>-preserved/slot-N-<시각>-<uuid>) 바로 아래에서(poolDir가 없으면 풀이 놓일 수 있는 자리 모두)
  * 가지가 wsched/<id>-<24자리 16진수>와 꼭 맞는 사본을 git이 아는 목록으로 찾는다. id가 null이면 모든 예약을 본다.
  * 다른 회차가 쥔 slot-N은 빼고, 잠금을 읽지 못한 slot-N은 「확인 못 함」으로 빼며 로그에 적는다.
  */
 function poolCopies({ mainRepo, poolDir, id = null, run, say = () => {} }) {
   const found = [], skipped = [];
   if (!mainRepo || !run) return { found, skipped, ok: false };
-  const pool = path.resolve(poolDir || defaultPoolDir(mainRepo));
-  const slotRoot = samePathKey(pool), keptRoot = samePathKey(pool + '-preserved');
+  const pools = (poolDir ? [path.resolve(poolDir)] : poolDirs(mainRepo))
+    .map(dir => ({ dir, slotRoot: samePathKey(dir), keptRoot: samePathKey(dir + '-preserved') }));
   const r = run('git', ['-C', mainRepo, 'worktree', 'list', '--porcelain', '-z'], 15000);
   if (!r || r.status !== 0) { say('이어올리기 대여 자리 찾기 확인 못 함: git worktree list 종료 ' + (r && r.status)); return { found, skipped, ok: false }; }
   for (const w of parseWorktreeList(r.stdout)) {
     const m = POOL_BRANCH.exec(w.branch || '');
     if (!m || !w.path || (id !== null && m[1] !== id)) continue;
     const dir = path.resolve(w.path), name = path.basename(dir), parent = samePathKey(path.dirname(dir));
-    const kind = parent === slotRoot && SLOT_NAME.test(name) ? 'slot' : parent === keptRoot && PRESERVED_NAME.test(name) ? 'preserved' : null;
-    if (!kind) continue;
+    const pool = pools.find(p => parent === p.slotRoot ? SLOT_NAME.test(name) : parent === p.keptRoot && PRESERVED_NAME.test(name));
+    if (!pool) continue;
+    const kind = parent === pool.slotRoot ? 'slot' : 'preserved';
     const branch = w.branch.slice('refs/heads/'.length);
     const skip = why => { skipped.push({ dir, branch, why }); say('이어올리기 ' + dir + ' 건너뜀: ' + why); };
     if (w.prunable) { skip('사라진 자리(prunable)'); continue; }
     try { if (!fs.lstatSync(dir).isDirectory() || !fs.lstatSync(path.join(dir, '.git')).isFile()) { skip('사본 아님'); continue; } }
     catch { skip('사본 아님'); continue; }
     if (kind === 'slot') {
-      const lock = slotLockState(pool, Number(SLOT_NAME.exec(name)[1]));
+      const lock = slotLockState(pool.dir, Number(SLOT_NAME.exec(name)[1]));
       if (lock.state === 'held') { skip('다른 회차가 쓰는 중(' + lock.why + ')'); continue; }
       if (lock.state !== 'free') { skip('대여 잠금 확인 못 함(' + lock.why + ')'); continue; }
     }
-    found.push({ dir, branch, id: m[1], warm: false, pool: kind, ...(kind === 'preserved' ? { preservedRoot: pool + '-preserved' } : {}) });
+    found.push({ dir, branch, id: m[1], warm: false, pool: kind, ...(kind === 'preserved' ? { preservedRoot: pool.dir + '-preserved' } : {}) });
   }
   return { found, skipped, ok: true };
 }
@@ -281,11 +283,9 @@ function findOnly(argv, { log = console.log, spawnSyncImpl = require('node:child
     const r = spawnSyncImpl(cmd, args, { cwd, timeout, encoding: 'utf8', windowsHide: true });
     return { status: r.status, stdout: String(r.stdout || ''), error: r.error };
   };
-  const poolDir = defaultPoolDir(mainRepo), keptDir = poolDir + '-preserved';
   const lines = [];
-  const { found, skipped, ok } = poolCopies({ mainRepo, poolDir, id, run, say: s => lines.push(s) });
-  let onDisk = [];
-  try { onDisk = fs.readdirSync(keptDir).filter(n => PRESERVED_NAME.test(n)); } catch { /* 없음 */ }
+  const { found, skipped, ok } = poolCopies({ mainRepo, id, run, say: s => lines.push(s) });
+  const onDisk = poolDirs(mainRepo).flatMap(dir => { try { return fs.readdirSync(dir + '-preserved').filter(n => PRESERVED_NAME.test(n)); } catch { return []; } });
   const kept = found.filter(x => x.pool === 'preserved');
   const rows = found.map(x => {
     const info = resumeTools({ id: x.id, mainRepo, run, now: Date.now }).inspect(x);
@@ -298,6 +298,6 @@ function findOnly(argv, { log = console.log, spawnSyncImpl = require('node:child
   return ok ? 0 : 1;
 }
 
-module.exports = { sameCopy, heldWork, PUSH_MS, POST_PUSH_MS, MAX_AGE, previousNames, poolCopies, parseWorktreeList, preservedPathOk, resumeTools, outcome, update, handoff, findOnly };
+module.exports = { sameCopy, heldWork, PUSH_MS, POST_PUSH_MS, MAX_AGE, previousNames, poolDirs, poolCopies, parseWorktreeList, preservedPathOk, resumeTools, outcome, update, handoff, findOnly };
 
 if (require.main === module && process.argv.includes('--찾기만')) process.exitCode = findOnly(process.argv.slice(2));
