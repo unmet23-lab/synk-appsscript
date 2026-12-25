@@ -432,17 +432,35 @@ export class City {
     near(this.at, 0, this.atTo[0], rate, .0004);
     near(this.at, 1, this.atTo[1], rate, .0004);
   }
-  /* 느린 기기에서는 움직이는 동안 그리는 크기와 살피는 해의 갈래를 줄인다. 다시 올려 보는 것은 한 번뿐이다 */
+  /* 느린 기기에서는 움직이는 동안 그리는 크기와 살피는 해의 갈래를 줄인다. 다시 올려 보는 것은 한 번뿐이다.
+     0.4초가 넘는 장은 한 번이면 다른 탓으로 보고 넘기고, 이어지면 느린 것으로 친다.
+     가장 낮춰도 3초 넘게 1초에 여섯 장을 못 그리면 해 비추기를 그만두고 흐린 날 모형으로 이어 간다 */
   pacing(gap) {
-    if (!this.lately || gap > 400) return;
+    if (!this.gpu || !this.lately || document.hidden) return;
+    this.stuck = gap > 400 ? (this.stuck || 0) + 1 : 0;
+    const last = this.grade === GRADE.length - 1;
+    if (this.stuck > (last ? 3 : 1) || (last && this.frames > 20 && this.load > 160)) {
+      if (last) this.tooSlow();
+      else this.grade += 1;
+      this.stuck = this.frames = this.load = 0;
+      return;
+    }
+    if (this.stuck) return;
     this.load = mix(this.load || gap, gap, .12);
     this.frames += 1;
-    const slow = this.frames > 14 && this.load > 27 && this.grade < GRADE.length - 1;
+    const slow = this.frames > 14 && this.load > 27 && !last;
     const easy = this.frames > 240 && this.load < 17.5 && this.grade > 0 && !this.tried;
     if (!slow && !easy) return;
     this.grade += slow ? 1 : -1;
     if (easy) this.tried = true;
     this.frames = this.load = 0;
+  }
+  /* 그래픽을 놓아 준다. 놓는 순간 그래픽을 잃었을 때와 같은 길로 흐린 날 모형이 이어받는다 */
+  tooSlow() {
+    const off = this.gpu?.gl.getExtension('WEBGL_lose_context');
+    this.why = 'slow';
+    if (off) off.loseContext();
+    else this.giveUp(Error('slow'));
   }
   /* 멈추면 제 크기로 또렷하게 한 번 더 그리고, 그 뒤로는 아무것도 그리지 않는다 */
   rest(ms) {

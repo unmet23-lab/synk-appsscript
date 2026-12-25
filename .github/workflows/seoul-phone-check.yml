@@ -73,13 +73,22 @@ jobs:
           retention-days: 7
 
   android:
-    name: android
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android, apis: '36 35 34', gpu: swangle_indirect, hide: '' }
+          - { name: android-sun, apis: '36 35 34', gpu: swangle_indirect, hide: '1' }
+          - { name: android-sun34, apis: '34 33', gpu: swangle_indirect, hide: '1' }
+          - { name: android-sun-ss, apis: '36 35 34', gpu: swiftshader_indirect, hide: '1' }
     env:
       MODE: android
-      APIS: '36 35 34'
-      GPU: swangle_indirect
+      APIS: ${{ matrix.apis }}
+      GPU: ${{ matrix.gpu }}
+      HIDE: ${{ matrix.hide }}
       LIMIT_MIN: 22
     steps:
       - uses: actions/checkout@v4
@@ -97,6 +106,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: seoul-android
+          name: seoul-${{ matrix.name }}
           path: out
           retention-days: 7

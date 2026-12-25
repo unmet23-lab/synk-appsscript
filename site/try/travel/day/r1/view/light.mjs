@@ -60,10 +60,14 @@ function fan(light, rays) {
 }
 
 /* ---------- 그래픽 카드 ---------- */
+/* 그래픽 칩 없이 CPU가 대신 그리는 기기의 이름. 한 장에 1초가 넘어 해를 비추지 않고 흐린 날 모형으로 둔다 */
+const SLOW = /swiftshader|llvmpipe|lavapipe|softpipe|software|basic render/i;
 export class Light {
   constructor(canvas, small) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (!gl) throw Error('webgl2');
+    const named = gl.getExtension('WEBGL_debug_renderer_info');
+    if (SLOW.test(gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) throw Error('software');
     const wide = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float');
     this.gl = gl;
     this.heights = !small && wide ? gl.RG16F : gl.RG8;

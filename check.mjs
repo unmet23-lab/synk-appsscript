@@ -20,7 +20,7 @@ const check = (ok, what, detail = '') => { results.push({ ok: !!ok, what, detail
 // ── 쪽 서버. 앱의 사본을 그대로 주고, 문서 맨 앞에 기록만 하는 짧은 대본을 끼운다 ──
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 // 오류, 소리 장치가 바뀐 때, 화면 꺼짐 막기, 창이 숨은 때를 적는다. 앱이 하는 일은 바꾸지 않는다
-const PROBE = `(()=>{if(window.__probe)return;window.__probe=1;window.__err=[];window.__ev=[];const t=()=>Math.round(performance.now()),put=(...a)=>window.__ev.push([t(),...a]);
+const PROBE = `(()=>{if(window.__probe)return;window.__probe=1;${process.env.HIDE ? "for(const C of [window.WebGL2RenderingContext])if(C){const g=C.prototype.getParameter;C.prototype.getParameter=function(k){const v=g.call(this,k);return typeof v==='string'&&/swiftshader|llvmpipe|lavapipe/i.test(v)?'이름 숨김':v;};}" : ''}window.__err=[];window.__ev=[];const t=()=>Math.round(performance.now()),put=(...a)=>window.__ev.push([t(),...a]);
 addEventListener('error',e=>__err.push(e.target&&e.target!==window?('못 받음 '+(e.target.currentSrc||e.target.src||e.target.href||e.target.tagName)):String(e.message)+' '+(e.filename||'').split('/').pop()+':'+e.lineno),true);
 addEventListener('unhandledrejection',e=>__err.push('promise '+String(e.reason&&e.reason.message||e.reason)));
 for(const n of ['visibilitychange'])document.addEventListener(n,()=>put(n,document.visibilityState),true);for(const n of ['pagehide','pageshow','blur','focus','contextmenu'])addEventListener(n,()=>put(n),true);
@@ -127,7 +127,7 @@ if (MODE === 'android') {
   load = () => { try { return '부하 ' + fs.readFileSync('/proc/loadavg', 'utf8').trim(); } catch { return ''; } };
   adb('reverse', `tcp:${WEB}`, `tcp:${WEB}`);
   log('안드로이드', shell('getprop ro.build.version.release').trim(), shell('getprop ro.product.model').trim(), '크롬', (shell('dumpsys package com.android.chrome | grep versionName').match(/versionName=(\S+)/) || [])[1] || '없음');
-  shot = async (n) => { const b = await shLater(adbPath, ['exec-out', 'screencap', '-p'], { timeout: 60000 }); if (b && b.length > 1000) fs.writeFileSync(`${OUT}/${n}.png`, b); else log('캡처 못 함', n); };
+  shot = async (n) => { const b = await shLater(adbPath, ['exec-out', 'screencap', '-p'], { timeout: 60000 }); if (b && b.length > 1000) fs.writeFileSync(`${OUT}/${n}.png`, b); else { log('캡처 못 함', n); log('바깥 컴퓨터', String(await shLater('bash', ['-c', 'uptime; top -b -n1 | sed -n 7,12p'], { timeout: 15000 }) || '').replace(/\s+/g, ' ').slice(0, 500)); } };
   const open = (u) => shell(`am start -W -n com.android.chrome/com.google.android.apps.chrome.Main -a android.intent.action.VIEW -d '${u}'`);
   log(open(`${HOST}/ok`).split('\n').filter((l) => /Status|Error|TotalTime/.test(l)).join(' ')); await sleep(6000); await shot('00-chrome');
   adb('forward', 'tcp:9222', 'localabstract:chrome_devtools_remote');
@@ -243,8 +243,9 @@ await step('묻고 짜기', async () => {
 });
 
 await step('하루', async () => {
-  await becomes((s) => !s.play && !s.on, 40000 * slowly); await sleep(1500); const s = await see(); check(s.stops >= 2 && s.near >= 1, '짠 하루에 맞는 동네 그림이 온다', pick(s, 'stops', 'near', 'sets', 'minute', 'gpu', 'plain')); await looks('05-day', '짠 하루'); await layout('짠 하루');
-  const [x, y, w] = s.table, my = y + s.win[1] * .22; await finger([[x + w * .85, my], [x + w * .5, my], [x + w * .3, my]], 700); await rest(); const e = await see();
+  await sleep(3500); await becomes((s) => !s.play && !s.on, 40000 * slowly); await sleep(1500); const s = await see(); check(s.stops >= 2 && s.near >= 1, '짠 하루에 맞는 동네 그림이 온다', pick(s, 'stops', 'near', 'sets', 'minute', 'gpu', 'plain')); await looks('05-day', '짠 하루'); await layout('짠 하루');
+  const [x, y, w] = s.table, my = y + s.win[1] * .22; await finger([[x + w * .85, my], [x + w * .5, my], [x + w * .3, my]], 700); await rest(); let e = await see();
+  if (e.m === s.m) { log('왼쪽으로는 더 갈 시각이 없어 오른쪽으로 민다'); await finger([[x + w * .2, my], [x + w * .5, my], [x + w * .8, my]], 700); await rest(); e = await see(); }
   check(e.m !== s.m, '하루에서도 밀면 시각이 흐른다', { 앞: s.m, 뒤: e.m, 한장평균ms: +((e.busy - s.busy) / Math.max(1, e.paints - s.paints)).toFixed(1) }); await sleep(600); await looks('06-day-scrub', '하루에서 민 뒤');
   await finger([[x + w * .85, my], [x + w * .5, my], [x + w * .1, my]], 700); await rest(); await looks('06-day-noon', '하루의 처음');
 });
