@@ -5,14 +5,14 @@ import { FULL_VERT, PACK_FRAG, STAGE_FRAG, PAD_VERT, PAD_FRAG, FLY_VERT, FLY_FRA
 const PLATES = ['amb', 'key', 'slit', 'up1', 'up2', 'up3', 'up4', 'box', 'sky1', 'sky2', 'fog1', 'fog2', 'mask'], FONT = '"SUIT","Pretendard",sans-serif', EM = 108, CELL = 136, PAGE = [4096, 3264];
 const ANGLES = [36, 31, 27, 23], clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
-/** 줄 한 줄을 종이에 앉힌다. 줄마다 너비를 꽉 채워 활자 포스터처럼 짠다. rows: [[글자 번호, …], …] */
+/** 줄 한 줄을 종이에 앉힌다. 줄마다 너비를 꽉 채워 활자 포스터처럼 짜고, 높이가 모자라 너비가 남으면 뜻과 같은 왼쪽 선에서 시작한다. rows: [[글자 번호, …], …] */
 export function setType(rows, chars, words, W, H, { pad = .05, lead = .055, most = 1.0 } = {}) {
   const box = { x: W * pad, y: H * pad * 1.1, w: W * (1 - pad * 2), h: H * (1 - pad * 2.6) }, adv = .905, gapw = .30;
   const len = rows.map((r) => r.reduce((a, i, k) => a + adv + (k && words[i] !== words[r[k - 1]] ? gapw : 0), 0)), n = rows.length;
   let size = len.map((l) => box.w / l); const cap = Math.min(...size) * 1.75; size = size.map((s) => Math.min(s, cap, box.h * most));
   const tall = size.reduce((a, s) => a + s * .93, 0) + box.h * lead * (n - 1), k = Math.min(1, box.h / tall); size = size.map((s) => s * k);
-  let y = box.y + (box.h - Math.min(box.h, tall * k)) * .5; const out = [], shift = (box.w - Math.max(...len.map((l, j) => l * size[j]))) / 2;
-  rows.forEach((r, j) => { const s = size[j]; let x = box.x + shift; r.forEach((i, m) => { if (m && words[i] !== words[r[m - 1]]) x += gapw * s; out.push({ i, ch: chars[i], x, y, w: adv * s, h: s * .93, size: s }); x += adv * s; }); y += s * .93 + box.h * lead * k; });
+  let y = box.y + (box.h - Math.min(box.h, tall * k)) * .5; const out = [];
+  rows.forEach((r, j) => { const s = size[j]; let x = box.x; r.forEach((i, m) => { if (m && words[i] !== words[r[m - 1]]) x += gapw * s; out.push({ i, ch: chars[i], x, y, w: adv * s, h: s * .93, size: s }); x += adv * s; }); y += s * .93 + box.h * lead * k; });
   return out;
 }
 

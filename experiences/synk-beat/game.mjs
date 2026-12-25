@@ -15,11 +15,11 @@ const store = { get(k, or) { try { return JSON.parse(localStorage.getItem(`synk-
 const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.json(); });
 const NUMBERS = ['하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟'];
 
-/** 줄을 몇 층으로 나눌지. 종이를 가장 크게 채우는 쪽을 고른다 */
-export function breakRows(words, W, H) {
+/** 줄을 몇 층으로 나눌지. 종이를 가장 크게 채우되 너비가 비지 않고, 뜻마디(starts: 마디가 시작하는 낱말의 번호)를 가르지 않는 쪽을 고른다 */
+export function breakRows(words, W, H, starts = null) {
   const len = (r) => r.reduce((a, w) => a + w.length * .905, 0) + (r.length - 1) * .30; let best = null;
   const cut = (n, from) => { if (n === 1) return [[words.slice(from)]]; const out = []; for (let i = from + 1; i <= words.length - n + 1; i += 1) for (const rest of cut(n - 1, i)) out.push([words.slice(from, i), ...rest]); return out; };
-  for (let n = 1; n <= Math.min(4, words.length); n += 1) for (const rows of cut(n, 0)) { const l = rows.map(len), base = Math.min(...l.map((x) => W / x)), size = l.map((x) => Math.min(W / x, base * 1.75)), tall = size.reduce((a, s) => a + s, 0) * 1.0, k = Math.min(1, H / tall), ink = l.reduce((a, x, i) => a + x * (size[i] * k) ** 2, 0) * (rows.some((r) => r.length === 1 && r[0].length === 1 && words.length > 1) ? .8 : 1); if (!best || ink > best.ink) best = { ink, rows }; }
+  for (let n = 1; n <= Math.min(4, words.length); n += 1) for (const rows of cut(n, 0)) { const l = rows.map(len), base = Math.min(...l.map((x) => W / x)), size = l.map((x) => Math.min(W / x, base * 1.75)), tall = size.reduce((a, s) => a + s, 0) * 1.0, k = Math.min(1, H / tall), ink = l.reduce((a, x, i) => a + x * (size[i] * k) ** 2, 0) * (rows.some((r) => r.length === 1 && r[0].length === 1 && words.length > 1) ? .8 : 1) * Math.min(1, k / .9) * .5 ** (starts ? rows.slice(1).filter((r) => !starts.includes(words.indexOf(r[0]))).length : 0); if (!best || ink > best.ink) best = { ink, rows }; }
   return best.rows.map((r) => r.flat());
 }
 
@@ -58,7 +58,7 @@ export async function mount(el, { deck = null, skin = 'level', lang = 'en', calm
   const again = song.lines.map((l, li) => !l.talk && song.lines.slice(0, li).some((x) => x.ko === l.ko && !x.talk)), tellAt = (li) => { const l = lineAt[li]; return Math.max(l.first, Math.min((turnAt[li + 1] ?? l.last + 1) - 1, Math.max((l.first + l.last) / 2, ...chart.notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t + .12)))); }, hides = (li) => again[li] && !chart.notes.some((n) => n.line === li && n.part === 'recall'), told = { line: -1, v: 0, want: 0, at: 0 }, fill = { line: -1, v: 0 };
   /** 후렴의 종이는 노랗다. 문이 있는 첫 줄은 문을 터뜨릴 때 물들고, 떼창은 불러낸 만큼 차오른다 */
   const toneOf = (li) => ((sectionOf[li].light ?? 0) < 1 || song.lines[li].talk ? 0 : chart.notes.some((n) => n.line === li && n.part === 'recall') ? called(li) : gateAt.has(li) ? (run.done[gateAt.get(li)]?.type === 'hit' ? 1 : 0) : 1), called = (li) => { const ids = lineAt[li].ids; return ids.filter((i) => { const s = run.sung.get(i); return s?.ink && !s.wrong; }).length / ids.length; };
-  const pageOf = (li) => ({ tone: toneOf(li), late: hides(li), key: `l${li}.${stage.frame.tall}`, rows: breakRows(wordsOf[li], ...room()), chars, words: wordIndex, small: lang === 'ko' ? '' : song.lines[li][lang] ?? song.lines[li].en, ...sheet() });
+  const pageOf = (li) => ({ tone: toneOf(li), late: hides(li), key: `l${li}.${stage.frame.tall}`, rows: breakRows(wordsOf[li], ...room(), song.lines[li].cut), chars, words: wordIndex, small: lang === 'ko' ? '' : song.lines[li][lang] ?? song.lines[li].en, ...sheet() });
   /** 종이의 위는 화면 밖으로 나가 있다. 글은 보이는 데서 시작한다 */
   const topOf = () => stage.above(stage.frame.tall ? Math.max(38, H * .05) : 26), sheet = () => (stage.frame.tall ? { top: topOf(), type: { pad: .05, lead: .035 } } : { top: topOf(), type: { pad: .03, lead: .02 } }), room = () => { const [w, h] = stage.frame.tall ? [1152, 1104] : [2304, 676], pad = sheet().type.pad; return [w * (1 - pad * 2), h * (1 - (lang === 'ko' ? 0 : .115) - topOf()) * (1 - pad * 2.6)]; };
   const plain = (key, text, small = '') => { const list_ = [...text]; return { key, rows: [list_.map((_, i) => i)], chars: list_, words: list_.map(() => 0), small, ...sheet() }; };
@@ -147,7 +147,7 @@ export async function mount(el, { deck = null, skin = 'level', lang = 'en', calm
   const path = () => (audio.lag > .09 ? 'far' : 'near'), start = (from) => { audio.wake(); audio.offset = options.offset ?? store.get(`offset.${path()}`, 0); if (options.skipCount || store.get(`counted.${path()}`, false)) go(from); else count(); };
   function count() {
     state = root.dataset.state = 'count'; tapped = []; audio.wake(); const beat = 60 / song.bpm, ctx = audio.ctx, start = ctx.currentTime + .75; counting = { start, beat, n: 0 };
-    turn({ ...plain('count', '하나둘셋넷다섯여섯일곱여덟', T.tap), rows: stage.frame.tall ? [[0, 1, 2], [3, 4, 5, 6], [7, 8, 9, 10], [11, 12]] : [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9, 10, 11, 12]], words: [0, 0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 7, 7] });
+    turn({ ...plain('count', '하나둘셋넷다섯여섯일곱여덟', T.tap), rows: stage.frame.tall ? [[0, 1, 2, 3], [4, 5, 6, 7, 8], [9, 10, 11, 12]] : [[0, 1, 2, 3, 4], [5, 6, 7, 8, 9, 10, 11, 12]], words: [0, 0, 1, 2, 3, 4, 4, 5, 5, 6, 6, 7, 7] });
     const slot = stage.slotOf('count'); for (let i = 0; i < 13; i += 1) stage.mark(slot, i, 0, 0, 1); for (let i = 0; i < 8; i += 1) audio.touch('wood', { gain: i % 4 ? 1.2 : 1.6, rate: i % 4 ? 1 : 1.335, late: start - ctx.currentTime + i * beat, loose: 0 });
     later(() => { if (state === 'count') finishCount(); }, (8.6 * beat + .75) * 1000);
   }
@@ -217,7 +217,7 @@ export async function mount(el, { deck = null, skin = 'level', lang = 'en', calm
     // 따라가는 조명: 1절과 다리에서는 둥근 빛 하나가 지금 부를 낱말을 비춘다. 후렴에서는 무대가 통째로 켜지니 물러난다
     { const slot = playing && page >= 0 ? slotOfLine(page) : stage.slotOf(state === 'count' ? 'count' : 'title'), wideP = stage.frame.c.paper[0]; let goal = null;
       if (playing && slot >= 0) { const ids = lineAt[page].ids, q = told_ && t < told_.end ? told_.heard.findIndex((x) => x > t - .04) : ids.findIndex((i) => song.notes[i][1] > t - .03), i = ids[q < 0 ? ids.length - 1 : q], w = wordsOf[page].find((x) => x.includes(i)), a = stage.seat(slot, w[0]), b = stage.seat(slot, w.at(-1)); if (a && b) goal = [(a.u + b.u) / 2, (a.v + b.v) / 2, Math.max(1.05, (b.u - a.u) / 2 * wideP + a.half) + .55]; }
-      else if (slot >= 0) { const a = stage.seat(slot, 0), b = stage.seat(slot, state === 'count' ? 7 : [...song.title.ko].length - 1); if (a && b) goal = [.5, state === 'count' ? .56 : a.v, state === 'count' ? 2.5 : Math.max(1.4, (b.u - a.u) / 2 * wideP + a.half) + (stage.frame.tall ? .62 : 1.1)]; }
+      else if (slot >= 0) { const a = stage.seat(slot, 0), b = stage.seat(slot, state === 'count' ? 7 : [...song.title.ko].length - 1); if (a && b) goal = [state === 'count' ? .5 : (a.u + b.u) / 2, state === 'count' ? .56 : a.v, state === 'count' ? 2.5 : Math.max(1.4, (b.u - a.u) / 2 * wideP + a.half) + (stage.frame.tall ? .62 : 1.1)]; }
       if (goal) { const f = spot.on < .02 ? 1 : k(playing ? 8.5 : 6); spot.u += (goal[0] - spot.u) * f; spot.v += (goal[1] - spot.v) * f; spot.r += (goal[2] - spot.r) * f; }
       const want = state === 'end' || chorus ? 0 : 1; spot.on += (want - spot.on) * k(burst ? 22 : 5); }
     for (let i = 0; i < 7; i += 1) flash[i] *= Math.exp(-dt * (still ? 5 : 8.5)); for (let i = 0; i < 4; i += 1) lamp[i] *= Math.exp(-dt * (still ? 3 : 4.6));

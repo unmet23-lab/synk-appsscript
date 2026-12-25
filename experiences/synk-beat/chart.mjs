@@ -1,10 +1,10 @@
 // 노랫말 한 곡을 손이 칠 젤리로 바꾼다. 손의 어려움(얼마나 촘촘한지)과 말의 어려움(무엇을 알아야 하는지)을 따로 고른다.
 // 같은 곡, 같은 고름이면 늘 같은 악보가 나온다.
 
-/** 손: 이보다 가까운 글자는 젤리 하나에 함께 담는다(초). 한 젤리에 담는 글자 수의 위 끝도 함께 */
-export const HANDS = { slow: { gap: .40, most: 3, hold: 1.6 }, normal: { gap: .11, most: 2, hold: 1.2 }, fast: { gap: .09, most: 2, hold: 1.1 } };
-/** 두 줄에서 젤리 하나에 담는 글자의 수. 느긋하면 낱말을 통째로, 보통은 두 글자씩(일정|을, 만나|고자, 찬성|한다) 담고, 빠르면 네 줄처럼 한 글자씩 친다 */
-const TWO = { slow: 5, normal: 2, fast: 0 };
+/** 손: 이보다 가까운 같은 낱말의 글자는 젤리 하나에 함께 담는다(초). hold보다 길게 부르는 글자는 긴 젤리가 된다(박) */
+export const HANDS = { slow: { gap: .11, hold: 1.6 }, normal: { gap: .11, hold: 1.2 }, fast: { gap: .09, hold: 1.1 } };
+/** 젤리 하나에 담는 글자의 수. 두 줄은 느긋하면 낱말을 통째로, 보통은 두 글자씩(일정|을, 만나|고자, 찬성|한다) 담고, 빠르면 한 글자씩 친다. 네 줄과 일곱 줄은 느긋할 때만 두 글자씩 담는다. 0이면 한 글자씩 */
+const CHUNK = (lanes, hand) => (lanes === 2 ? { slow: 5, normal: 2, fast: 0 } : { slow: 2, normal: 0, fast: 0 })[hand];
 /** 화면에 먼저 보이는 시간(초) */
 export const AHEAD = { slow: 2.1, normal: 1.65, fast: 1.3 };
 
@@ -25,7 +25,7 @@ export function carry(a, b) {
 export const stack = (s) => { if (s.replace(/\s/g, '').length < 4) return s; if (s.includes(' ')) { const i = s.indexOf(' '); return `${s.slice(0, i)}\n${s.slice(i + 1)}`; } const m = Math.ceil(s.length / 2); return `${s.slice(0, m)}\n${s.slice(m)}`; };
 
 export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = [] } = {}) {
-  const rand = seeded(seed), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], chunk = lanes === 2 ? TWO[hand] : 0;
+  const rand = seeded(seed), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], chunk = CHUNK(lanes, hand);
   const syl = song.notes.map(([ko, t, dur, midi, line, w], i) => ({ i, ko, t, dur, midi, line, w }));
   const partOf = song.lines.map((l) => { if (l.talk) return 'talk'; const s = song.sections.find((x) => x.id === l.sec); return s.recall !== undefined && word >= s.recall && !l.easy ? 'recall' : 'all'; });
   // 갈리는 자리. 약한 말이 든 자리는 한 단계 먼저 나온다
@@ -46,18 +46,18 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   for (let i = 0; i < syl.length;) {
     const s = syl[i], ask = asks.get(i), prev = pads.at(-1);
     if (partOf[s.line] === 'talk') { for (const n of song.lines[s.line].talk.pads) { pads.push({ t: syl[i].t, at: Array.from({ length: n }, (_, k) => i + k), line: s.line }); i += n; } continue; }   // 말로 먼저 익히는 줄은 낱말 하나가 한 박이다
-    if (chunk) {                                                          // 두 줄은 낱말이나 두 글자가 젤리 하나. 고를 글자가 들었으면 덩어리째 묻는다
+    if (chunk) {                                                          // 낱말이나 두 글자가 젤리 하나. 고를 글자가 들었으면 덩어리째 묻는다
       // 두 글자씩은 낱말의 첫 글자부터 맞춰 끊는다. 홀로 남은 글자가 앞이나 다음 낱말에 바짝 붙으면 앞 덩어리에 함께 담는다(일정을|비운, 좋아|한다고|말하)
       const same = (k) => k < syl.length && syl[k].line === s.line && syl[k].w === s.w, gap = (k) => (syl[k]?.line === s.line ? syl[k].t - syl[k - 1].t : 9), nth = (k) => { let n = 0; while (k - n > 0 && syl[k - n - 1].line === s.line && syl[k - n - 1].w === s.w) n += 1; return n; };
-      let j = i + 1; if (hand === 'slow') while (same(j) && j - i < chunk) j += 1;
+      let j = i + 1; if (chunk > 2) while (same(j) && j - i < chunk) j += 1;
       else { if (same(j) && gap(j) < .42 && (nth(j) % 2 || gap(j) < .18)) j += 1; if (same(j) && !same(j + 1) && gap(j) < .42 && (gap(j) < .18 || gap(j + 1) < .24)) j += 1; }
       const inner = syl.slice(i, j).find((x) => asks.has(x.i)), a = inner && asks.get(inner.i); if (a) j = Math.max(j, a.at.at(-1) + 1);
-      const at = Array.from({ length: j - i }, (_, k) => i + k), near = prev && prev.line === s.line && !prev.ask && s.t - prev.t < (hand === 'slow' ? .42 : .24) && prev.at.length + at.length <= 5;
+      const at = Array.from({ length: j - i }, (_, k) => i + k), near = prev && prev.line === s.line && !prev.ask && s.t - prev.t < (chunk > 2 ? .42 : .24) && prev.at.length + at.length <= 5;
       if (a) pads.push({ t: s.t, at, line: s.line, ask: a, whole: true }); else if (near) prev.at.push(...at); else pads.push({ t: s.t, at, line: s.line });
       i = j; continue;
     }
     if (ask) { pads.push({ t: s.t, at: [...ask.at], line: s.line, ask }); i += ask.at.length; continue; }
-    const last = prev && syl[prev.at.at(-1)], joins = prev && !prev.ask && prev.line === s.line && (burst[i] ? last.w === s.w && prev.at.length < 2 : s.t - prev.t < H.gap - .004 && prev.at.length < H.most && !(last.w !== s.w && hand !== 'slow'));
+    const last = prev && syl[prev.at.at(-1)], joins = prev && !prev.ask && prev.line === s.line && (burst[i] ? last.w === s.w && prev.at.length < 2 : last.w === s.w && s.t - prev.t < H.gap - .004 && prev.at.length < 2);
     if (joins) prev.at.push(i); else pads.push({ t: s.t, at: [i], line: s.line });
     i += 1;
   }
