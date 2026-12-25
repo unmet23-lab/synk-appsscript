@@ -5,6 +5,7 @@
    켜고 끄는 자리는 회사 서버의 solio-plans.mjs(SOLIO_READ) 하나다. 꺼져 있으면 readAsk는 받은 것을 그대로 돌려준다. */
 const { daysFor, restDays, weekOf } = require('./solio-shop-days.cjs'), { daysIn } = require('./solio-day-words.cjs');
 const { maskSensitive } = require('./bizplan-profile-schema.cjs');
+const { eachOf, stepped: bulkIn } = require('./solio-order-shop.cjs');
 
 const ONCE = '한 번 더하기', EACH = '개수마다 더하기', PLUS = '비율 더하기', MINUS = '비율 깎기', TIER = '수량이나 크기 구간', NOTE = '조건만';
 const EFFECTS = Object.freeze([ONCE, EACH, PLUS, MINUS, TIER, NOTE]), ADDS = [ONCE, EACH, PLUS, MINUS];
@@ -703,7 +704,7 @@ function evidence(text, floors) {
     // 「가로 3미터 세로 2미터 두 장」은 열두 헤베다
     if (BY_AREA.test(words) && area.size) { const sheets = things.filter(x => x.n > 1 && /^(?:장|개|판|세트)$/.test(x.unit)); return sheets.length ? sheets.some(x => area.has(n / x.n)) : area.has(n); }
     if (/층\s*(?:당|마다|씩)/.test(words)) return floors.has(n);
-    const counted = things.filter(x => !PERSON.test(x.unit) || BY_HEAD.test(words) || lesson(words) || EACH_OF.test(text)), units = SPANS.filter(u => new RegExp(`(?:${u[1]})\\s*(?:당|마다|씩)`, 'i').test(words)).map(u => new RegExp(`^\\s?(?:${u[0]})`, 'i'));
+    const counted = things.filter(x => !PERSON.test(x.unit) || BY_HEAD.test(words) || lesson(words) || EACH_OF.test(text)), units = SPANS.filter(u => new RegExp(`(?:${u[1]})\\s*(?:당|마다|씩)${/^쪽/.test(u[1]) ? '|(?<![\\d~–-]\\s?)1\\s?(?:쪽|페이지)' : ''}`, 'i').test(words)).map(u => new RegExp(`^\\s?(?:${u[0]})`, 'i'));
     const own = at.filter(x => units.some(u => u.test(x.after))).map(x => x.n);
     if (own.length) return own.includes(n) || own.reduce((a, b) => a + b, 0) === n || own.some(k => counted.some(x => k * x.n === n));
     const told = mix(counted);
@@ -1082,8 +1083,8 @@ function otherKind(line, { table, lines, picked, said, heard }) {
 const MEMBER = /(회원|현금|이체|신규|첫\s?(?:방문|구매|이용|예약)|재방문|단골|학생|멤버십?|지인|제휴|후기|리뷰|얼리\s?버드|사전\s?예약)(?:\s?(?:할인|특별|우대|이벤트))?\s?(?:가(?![가-힣])|가격|요금|할인가)/;
 const STAY = /(?<![\d.~-])1\s?(박|일(?!반|단|체|시)|개월|달|주(?!년|문|차)|회|번|평(?!일)|곡|컷|시간)(?![가-힣]*(?:이상|이하|이내|까지))/;
 /* 손님이 그 단위로 말한 수. 「3일」은 「3일 동안」, 「3일 빌릴게요」라고 했을 때만 기간이다. 「두 번째」, 「세 시간 뒤」는 아니다 */
-const SEVEN = '일월화수목금토', staysIn = (text, unit) => {
-  const like = { 일: '일(?=\\s?(?:간|동안|대여|빌|렌탈|쓸|사용|치|정도|이요|이에요|씩))', 회: '(?:회|번(?![째호지]))', 번: '(?:회|번(?![째호지]))', 달: '(?:달|개월)', 개월: '(?:달|개월)', 주: '주(?=\\s?(?:간|동안|정도|치|만))', 평: '평(?!일)', 박: '박(?!스)' }[unit] || unit;
+const SEVEN = '일월화수목금토', MONTHS = '(?:달|개월)(?!\\s?(?:전|된|됐|되었|되는|째|차(?![가-힣])|짜리|아기|아이|아가|강아지|고양이))', staysIn = (text, unit) => {
+  const like = { 일: '일(?=\\s?(?:간|동안|대여|빌|렌탈|쓸|사용|치|정도|이요|이에요|씩))', 회: '(?:회|번(?![째호지]))', 번: '(?:회|번(?![째호지]))', 달: MONTHS, 개월: MONTHS, 주: '주(?=\\s?(?:간|동안|정도|치|만|이?요|이에요|구독|이용|대여|빌|등록|신청))', 평: '평(?!일)', 박: '박(?!스)' }[unit] || unit;
   // 「금요일부터 일요일까지」, 「5일부터 7일까지」는 두 밤, 사흘이다
   const spans = /^[박일]$/.test(unit) ? [...text.matchAll(/([월화수목금토일])(?:요일|욜)?\s?(?:부터|에서|[~-])\s?(?:[가-힣]{1,3}\s)?([월화수목금토일])(?:요일|욜)/g)].map(m => (SEVEN.indexOf(m[2]) - SEVEN.indexOf(m[1]) + 7) % 7 || 7).concat([...text.matchAll(/(?<!\d)(\d{1,2})\s?일?\s?(?:부터|에서|[~-])\s?(?:\d{1,2}\s?월\s?)?(\d{1,2})\s?일(?![가-힣]*(?:간|동안))/g)].map(m => m[2] - m[1]).filter(n => n > 0)).map(n => n + (unit === '일' ? 1 : 0)) : [];
   if (spans.length) return spans;
@@ -1101,6 +1102,30 @@ function serves(table, ho) {
   });
 }
 const servedBy = (table, ho, said) => serves(table, ho).some(([low, high]) => said.sizes.some(([a, b]) => low <= b && high >= a));
+/* ── 산 길이, 횟수, 넓이, 무게로 적은 문턱 ── 「3개월 이상 등록 시 10% 할인」, 「연박 할인」, 「20평 이상 별도 견적」, 「5시간 이상 시간당 8,000원」. 낱개로 센 문턱(「30장 이상」)은 RANGES가 읽는다.
+   「장기 대여」처럼 얼마부터인지 적지 않은 것은 석 달, 네 주, 이레, 네 밤부터로 본다. 「1m 이하」, 「8평 미만」은 물건의 크기라 widths가 보고, 「10평 이하는 별도 견적」처럼 규칙으로 적은 것만 여기서 본다 */
+const SPANNED = { 달: '개월|달', 박: '박(?!스)', 시간: '시간', 일: '일(?!반|단|요)', 주: '주일?(?!년|문|차|말)', 회: '회|번(?!째)', 곡: '곡', 컷: '컷', 건: '건(?!물|강|조)', 쪽: '쪽|페이지', 평: '평(?!일)', kg: 'kg|키로|킬로', m: 'm(?![a-z²2])|미터' };
+const SPENT = /^(?:달|박|시간|일|주)$/, LONG_STAY = { 달: 3, 주: 4, 일: 7, 박: 4 }, spanAt = Object.entries(SPANNED).map(([unit, say]) => [unit, new RegExp(`(?<![\\d.,~–-])(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:${say})\\s*(?:(이상|부터|초과|넘[는게으어]|↑|~(?!\\s*\\d))|(이하|미만)|(?:[가-힣]{2,4}\\s?)?(?:시(?![가-힣])|하면|하시면))`, 'gi')]);
+const stepsOf = (words, rule) => {
+  const t = inDigits(words).replace(/연박/g, '2박 이상'), found = spanAt.flatMap(([unit, re]) => [...t.matchAll(re)].filter(m => !m[3] || !(unit === 'm' || (rule !== 'open' && /^(?:평|kg)$/.test(unit)))).map(([, n, up, down]) => ({ unit, min: down ? 0 : number(n), over: /초과|넘/.test(up || ''), max: down ? number(n) : Infinity, under: down === '미만' })));
+  return found.length || !/장기\s?(?:대여|렌탈|이용|등록|투숙|숙박|대관|계약|수강|예약|고객)/.test(t) ? found : Object.entries(LONG_STAY).map(([unit, min]) => ({ unit, min, max: Infinity }));
+};
+/* 손님이 그 단위로 얼마나 사는지. 때는 「의자 열 개 하루」처럼 개수와 다를 수 있어 손님이 말한 수를 먼저 보고, 나머지는 산 것끼리 더한다. 알 수 없으면 빈 묶음이다 */
+function spansIn(unit, bought, { said, units }, rule) {
+  const each = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:${SPANNED[unit]})|(?:^|[\\s(])(?:${SPANNED[unit]}${unit === '달' ? '|매?월(?=$|[\\s)])' : ''})(?:\\s?(?:당|마다|기준)|(?<=월))`, 'i');
+  const limit = spanAt.find(([u]) => u === unit)[1], own = bought.flatMap(x => { const m = each.exec(inDigits(x.text).replace(limit, ' ')); return m ? [number(m[1] || '1') * x.count] : []; }), sum = own.length ? [own.reduce((a, b) => a + b, 0)] : [];
+  const told = unit === '시간' ? said.minutes.map(m => m / 60) : staysIn(said.text, /^(?:kg|m|쪽)$/.test(unit) ? `(?:${SPANNED[unit]})` : unit);
+  if (!SPENT.test(unit)) return sum.length ? sum : told.length ? told : /^[회곡컷건]$/.test(unit) ? [units] : [];
+  // 달이나 박을 입에 올리지 않은 손님은 한 번을 산다
+  if (!sum.length && !told.length) return !rule || /열흘|보름|일주일|장기/.test(said.text) ? [] : [1];
+  return sum.length && (!told.length || told.includes(sum[0])) ? sum : /씩/.test(said.text) ? [...told, ...sum] : told;
+}
+const unstep = words => spanAt.reduce((t, [, re]) => t.replace(re, ' '), inDigits(words));
+/* 그 문턱에 드는 주문인지. 문턱이 없거나 얼마나 사는지 모르면 undefined다 */
+function reach(words, bought, all, rule) {
+  const known = stepsOf(words, rule).map(s => [s, spansIn(s.unit, bought, all, rule)]).filter(([, ns]) => ns.length);
+  return known.length ? known.some(([s, ns]) => ns.some(n => (s.over ? n > s.min : n >= s.min) && (s.under ? n < s.max : n <= s.max))) : undefined;
+}
 /* 고른 줄을 다른 줄과 가르는 수(1호와 2호, 200장과 400장, 2구와 3구)는 손님 글에도 있어야 한다. 없으면 AI가 짐작한 것이다 */
 function unsure(line, count, all) {
   const { table, lines, rows, said, heard, held, picked: rules, text } = all;
@@ -1154,6 +1179,14 @@ function unsure(line, count, all) {
     const most = count > 1 ? count : said.most || count;
     if (most < (line.min || 0) || most > (line.max || Infinity)) return `「${short(line.text)}」 값은 손님이 말한 수량에 맞지 않습니다.`;
   }
+  // 「연습실 시간당 10,000원, 5시간 이상 시간당 8,000원」처럼 산 길이나 횟수로 갈리는 값은 손님이 산 만큼에 맞는 줄이어야 한다. 이름 없이 문턱만 적은 줄은 바로 위 상품의 것이다
+  const bought = [{ text: line.text, count }], step = reach(line.text, bought, all), from = Math.max(0, ...stepsOf(line.text).map(s => s.min));
+  if (step === false) return `「${short(line.text)}」 값은 손님이 말한 수량에 맞지 않습니다.`;
+  const further = others.find(x => {
+    // 「도예 체험 1인 30,000원, 단체 체험 1인 (10인 이상) 25,000원」에서 열두 명은 단체 값이다
+    if (x.min > 1 && count >= x.min && !line.min && x.won !== line.won && !lines.has(x.n) && MASS.test(x.text) && !MASS.test(line.text)) { const names = nameWords(x.text).filter(w => !MASS.test(w)), mine = nameWords(line.text); if (names.length && names.every(w => mine.includes(w))) return true; }
+    const steps = stepsOf(x.text), names = nameWords(x.text).filter(w => !/^(?:곡|컷|건|회|쪽|평|kg|m|박|일|주|시간|개월)당$/.test(w)), mine = nameWords(line.text); return steps.some(s => s.min > from) && x.won !== line.won && !lines.has(x.n) && (names.length && names.some(w => mine.includes(w)) ? names.every(w => mine.includes(w)) : table.lines.findLast(y => y.n < x.n && !stepsOf(y.text).length) === line && !names.some(w => table.lines.some(y => y !== x && nameWords(y.text).includes(w)))) && reach(x.text, bought, all); });
+  if (further) return `「${short(further.text)}」에 맞는 수량인지 확인해 주세요.`;
   const mine = numbers(outside(line.text)), twins = others.filter(x => !x.min && !x.max && shape(x.text) === shape(line.text)).map(x => numbers(outside(x.text)));
   if (!ho && !shown && !wide && others.some(x => !x.min && !x.max && x.won !== line.won && shape(x.text) === shape(line.text) && theirNumber(line, x, said))) return `손님 글에서 「${short(line.text)}」을 고른 근거를 찾지 못했습니다.`;
   // 「40장 (장당)」의 40은 그만큼 살 때의 한 장 값이라 묶음에 든 수가 아니고, 「100장당」은 100장이 한 묶음이다
@@ -1178,6 +1211,7 @@ function unsure(line, count, all) {
   if ((!EACH_OF.test(said.text) && others.some(x => packOf(table, x, line) && packed(x) && !(x.min && count < x.min))) || count > Number(/(?<![\d+])\s?([1-9])\s*[+＋]\s*1(?![\d+]|\s*[+＋])/.exec(line.text)?.[1] || Infinity)) return `「${short(line.text)}」을 ${count}개 묶은 값이 따로 있는지 확인해 주세요.`;
   // 「펜션 1박」, 「하루」, 「1회」처럼 한 번의 길이로 파는 줄은 손님이 그 단위로 말한 수가 곧 개수다. 넘는 만큼을 따로 받는 돈을 골랐으면 그 돈으로 셈한다
   // 「2시부터 5시까지」는 세 시간이다. 「수업 1시간 30분」은 90분이 한 번이다
+  if (step && stepsOf(line.text).some(s => spansIn(s.unit, bought, all).includes(count))) return '';
   const stay = STAY.exec(inDigits(line.text)), hours = stay?.[1] === '시간' && minutesIn(inDigits(line.text)), stays = stay && !rules.some(r => r.past || MORE_ONE.test(r.words) || lap(r.words)) ? (hours ? said.minutes.map(m => m / (hours[0]?.n || 60)) : staysIn(said.text, stay[1])) : [];
   if (stays.length) {
     const right = stays.includes(count) || stays.reduce((a, b) => a + b, 0) === count || stays.some(k => said.things.some(x => x.n * k === count));
@@ -1284,7 +1318,10 @@ function unsureRule(r, all) {
   // 돈이 적히지 않은 줄을 여러 번 골랐으면 더할 돈이 있다고 본 것이다
   if (!ADDS.includes(r.effect)) return r.effect === TIER && r.min && units < r.min && said.most < r.min ? `${name}에 맞지 않는 수량입니다.` : r.times > 1 && !all.rules.has(r.n + 1) ? `${name}에 붙는 금액이 값표에 적혀 있지 않습니다.` : '';
   if (r.amount == null) return `${name}은 값표에 금액이 하나로 적혀 있지 않습니다.`;
-  if (unasked(r, all)) return `손님이 ${name}을 청했는지 손님 글에서 확인하지 못했습니다.`;
+  // 「3개월 이상 등록 시 10% 할인」은 그만큼 등록할 때만 깎는다
+  const long = r.past || lap(r.words) || r.fee || SHIP.test(r.words) ? undefined : reach(r.words, rows, all, true);
+  if (long === false) return `${name}에 맞지 않는 수량입니다.`;
+  if (!long && unasked(r, all)) return `손님이 ${name}을 청했는지 손님 글에서 확인하지 못했습니다.`;
   // 「20장 이상 장당 1,000원 할인」은 그만큼 살 때만 깎는다
   if ((r.min || r.max) && !fits(r, [units, ...counts, said.most])) return `${name}에 맞지 않는 수량입니다.`;
   if (r.effect === PLUS || r.effect === MINUS) return '';
@@ -1426,11 +1463,42 @@ function tooSoon(table, lines, days) {
 const PER_BUDGET = /(?:인당|1\s?인|한\s?(?:명|사람|개|분)|개당|하나)[^\d\n.!?]{0,8}$/, CHOOSE = /추천|골라|알아서|맞춰|맞추|깎|네고|할인\s?(?:해|되|가능)|뭐가\s?(?:좋|있|될)|(?:어떤|어느)\s?(?:게|거|걸|것|크기|사이즈|종류)|몇\s?(?:개|장)(?:까지|정도)?\s?(?:가능|되|할|살)/;
 const COVERED = /^(?:(?:모든|모두|전부|전\s?(?:상품|제품|품목|메뉴)|상기|위의?|표시된?|적힌|기재된?|안내된?|아래|가격|금액|요금|비용|상품|제품|메뉴|판매가|단가|[은는이가에도의]|에는)\s*)*(?:(?:배송|택배)\s?비?[은는이가도]?\s*(?:모두\s*|전부\s*|다\s*)?(?:포함|무료)|무료\s?(?:배송|택배))/;
 const budget = (text, m) => /예산[^\d\n.!?]{0,14}(?:1\s?[인명개][^\d\n.!?]{0,3})?$/.test(text.slice(Math.max(0, m.start - 20), m.start)) || /^\s*(?:정도|쯤|안쪽|이내|안|선|내외|까지)?[가-힣\s]{0,4}예산/.test(text.slice(m.end, m.end + 16));
+/* 「티셔츠 1장 12,000원」의 1장은 하나의 값이라는 표시다. 지금 앱의 규칙 읽기(solio-studio-orders의 offers)처럼 이름에서 떼어 세는 말(per)로 둔다. 같은 상품을 다른 묶음으로도 팔면(「증명사진 1장」과 「4장」) 적힌 그대로 둔다 */
+function eachIn(table, x) {
+  const one = eachOf(x.text), name = t => flat(eachOf(t)?.name || t), mine = one && flat(one.name);
+  return one && one.per !== '시간' && !table.lines.some(o => o.n !== x.n && !o.min && !o.max && (name(o.text) === mine ? o.won !== x.won : flat(o.text).startsWith(mine) && /^\(?\d/.test(flat(o.text).slice(mine.length)))) ? one : null;
+}
+/* 「대량 주문은 문의 주세요」, 「30장 이상 할인」처럼 많이 시키면 값이 달라진다고만 적고 얼마인지는 적지 않은 안내에 드는 주문인가. 걸리면 한 개 값을 그대로 곱하지 않고 여쭌다.
+   잣대는 지금 앱의 규칙 읽기(solio-order-shop의 stepped)와 같다. 다만 몇 개부터인지 적지 않은 「대량」은 스무 개, 「단체」는 열부터로 보고, 고른 줄이 이미 많이 살 때의 값이면 걸리지 않는다 */
+const UNSAID = /문의|협의|상담|할인|조정|저렴|싸게|특가|우대|달라|다[르른릅름]|(?<!이)상이|별도|견적|연락|전화|톡|디엠|DM|내려|낮[아춰]|도매가/, MASS = /대량|다량|단체|도매/;
+const NOT_PRICE = /배송|배달|택배|퀵|출장|주차|예약금|계약금|보증금|취소|환불|위약|노쇼/, unsaid = r => UNSAID.test(r.words) && !/\d\s*(?:원|만|천|%|P)|무료/.test(r.words) && !/(?:할인|우대|조정|차이)[가-힣\s]{0,8}(?:없|않|불가|안\s?(?:돼|되|됩|합|해))/.test(r.words);
+/* 고르지 않았는데 이 주문이 문턱에 드는 규칙. noted는 같은 말을 두 번 적은 것인지 본다 */
+function overlooked(all, noted) {
+  const { table, lines, rules, rows, text, heard } = all, offer = x => { const one = eachOf(x.text); return { item: one?.name || x.text, raw: x.text, ...(one ? { per: one.per } : {}) }; }, menu = table.lines.map(offer), theirs = goesWith(table, lines), mine = rows.flatMap(x => nameWords(x.text));
+  const chosen = [...lines].map(([n, count]) => [table.lines.find(x => x.n === n), count]).filter(([x]) => !x.min && !MASS.test(x.text));
+  // 「깃대 1m 이상 7,700원 더함」은 깃대를, 「3회 이상 수정 시 별도」는 수정을 청한 손님에게만 하는 말이다. 「보조 인력비 3시간 이상 50,000원 추가」는 청하지 않아도 붙는 돈이다
+  const foreign = r => {
+    const act = /수정|재작업|재촬영|변경|방문|연체|지각|결석|대기|보관|소요|걸리/.exec(r.words)?.[0]; if (act && !heard.told(act)) return true;
+    const names = nameWords(/^([^\d]{2,16}?)[은는이가]?\s*(?=\d)/.exec(unmoney(r.words))?.[1] || '').filter(w => !PLAIN_ADD.test(w) && !/^(?:연속|연박|장기|동시|한번|합산|합계|최소|기간|수강|등록|대여|예약|수량|인원)/.test(w)); return names.length > 0 && !BESIDES.test(unstep(r.words)) && !names.some(w => mine.some(m => m.includes(w) || w.includes(m)) || heard.told(w)); };
+  // 「정규반 3개월 330,000원」을 골랐으면 「3개월 이상 등록 시 할인」은 이미 그 값에 든 말이다
+  const priced = r => rows.some(x => stepsOf(r.words, true).some(s => number(new RegExp(`(\\d+)\\s*(?:${SPANNED[s.unit]})`, 'i').exec(inDigits(x.text))?.[1] || '0') >= Math.max(2, s.min)));
+  return table.rules.find(r => {
+    const open = r.amount == null;
+    if (rules.has(r.n) || r.free || r.always || r.past || r.fee || NOT_PRICE.test(r.words) || (open ? !unsaid(r) : !ADDS.includes(r.effect)) || noted(r) || !theirs({ ...r, words: r.words.replace(MASS, ' ') }) || foreign(r) || (open && priced(r))) return false;
+    if (open) {
+      const least = /\d/.test(r.words) ? 0 : /대량|다량|많이|도매/.test(r.words) ? 20 : /단체/.test(r.words) ? 10 : 0;
+      if (chosen.some(([x, count]) => (least && count >= least) || (least < 20 && bulkIn({ pricing: table.rows[r.n - 1].replace(/도매가/g, '도매 가격'), products: '' }, menu, offer(x), count, text)))) return true;
+    }
+    return !r.min && !r.max && !('under' in r) && !('over' in r) && !lap(r.words) && reach(r.words, rows, all, open ? 'open' : true);
+  });
+}
 function total(table, answer, raw, { today = '', date: known0 = '' } = {}) {
   // 받을 날은 앱의 규칙이 이미 읽은 것이 먼저고, 없을 때만 AI가 읽은 것을 본다
-  const text = str(raw), read = dated(text, day(answer?.date)), date = day(known0) || (read && offDay(text, read, today) ? '' : read), rows = [], pass = why => ({ human: true, why, won: null, rows, later: [], item: rows[0]?.text || '', date }), broken = 'AI의 답을 읽지 못했습니다.';
+  const text = str(raw), read = dated(text, day(answer?.date)), date = day(known0) || (read && offDay(text, read, today) ? '' : read), rows = [], pass = why => ({ human: true, why, won: null, rows, later: [], ...called(), date }), broken = 'AI의 답을 읽지 못했습니다.';
   // 개수의 근거는 AI가 본 글, 곧 연락처와 주소를 가린 글에서만 찾는다
   const lines = new Map(), rules = new Map(), from = new Map(), seen = maskSaid(text), said = numbersIn(seen, table);
+  // 화면에 세울 이름과 세는 말. 여러 가지를 함께 시켰으면 세는 말이 하나가 아니다
+  const called = () => { const x = lines.size ? line([...lines.keys()][0]) : null, one = x && eachIn(table, x); return { item: one?.name || x?.text || '', per: (lines.size === 1 && one?.per) || '' }; };
   if (!isObj(answer)) return pass(broken);
   const line = n => table.lines.find(x => x.n === n), rule = n => table.rules.find(x => x.n === n);
   // 번호가 줄마다 하나라 값 줄과 규칙 줄을 바꿔 담아 와도 제자리로 돌린다. 설명 줄은 규칙으로 골라도 더할 돈이 없고, 물건으로 고르면 무엇인지 알 수 없다.
@@ -1497,10 +1565,12 @@ function total(table, answer, raw, { today = '', date: known0 = '' } = {}) {
   const noted = r => picked.some(x => ['effect', 'min', 'max', 'under', 'over'].every(k => x[k] === r[k]) && again(x, r));
   const missed = table.rules.find(r => ADDS.includes(r.effect) && !rules.has(r.n) && !noted(r) && !r.always && !SHIP.test(r.words) && (gated(r) ? !idle(r) : (r.min || r.max) && fits(r, [units, said.most])));
   if (missed) return pass(`「${short(missed.words)}」에 드는지 확인해 주세요.`);
+  const bulk = overlooked(all, noted);
+  if (bulk) return pass(`「${short(bulk.words)}」에 드는지 확인해 주세요.`);
   // 「레터링 추가 3,000원」을 고르지 않았는데 손님이 「레터링」을 청했으면 빠뜨린 것이다
   const heldWords = [...rows, ...picked.map(r => ({ text: r.words }))].flatMap(x => nameWords(x.text)), mineToo = goesWith(table, lines);
   const skipped = table.rules.find(r => {
-    if (![ONCE, EACH].includes(r.effect) || r.amount < 0 || rules.has(r.n) || noted(r) || r.fee || r.past || r.min || r.max || gated(r) || SHIP.test(r.words) || /크기|사이즈|선택/.test(r.words) || nameless(unmoney(r.words)) || !mineToo(r)) return false;
+    if (reach(r.words, rows, all, true) !== undefined || ![ONCE, EACH].includes(r.effect) || r.amount < 0 || rules.has(r.n) || noted(r) || r.fee || r.past || r.min || r.max || gated(r) || SHIP.test(r.words) || /크기|사이즈|선택/.test(r.words) || nameless(unmoney(r.words)) || !mineToo(r)) return false;
     const fresh = nameWords(unmoney(r.words).replace(PER, ' ')).filter(w => !PLAIN_ADD.test(w) && !heldWords.some(m => m.includes(w) || w.includes(m)));
     return fresh.length > 0 && fresh.every(all.heard.told);
   });
@@ -1539,11 +1609,11 @@ function total(table, answer, raw, { today = '', date: known0 = '' } = {}) {
   if (spare.some(m => won > m.won * (PER_BUDGET.test(text.slice(Math.max(0, m.start - 16), m.start)) ? Math.max(...counts) : 1))) return pass('셈한 값이 손님이 말한 예산보다 큽니다.');
   const even = counts.every(c => c === counts[0]) && counts[0] <= 999 && won % counts[0] === 0;
   // 받는 방법을 말하지 않은 손님에게는 배송비를 넣지 않고, 택배로 보낼 때 더 받을 돈을 따로 알려 준다. 카드나 계산서일 때만 받는 부가세와 「재료비 별도」도 그렇다. 금액이 적혀 있지 않으면 won은 null이다
-  const theirs = goesWith(table, lines), besides = table.rules.filter(r => ADDS.includes(r.effect) && !rules.has(r.n) && !r.pay && !r.always && !gated(r) && !r.min && !r.max && !SHIP.test(r.words) && BESIDES.test(r.words) && theirs(r));
+  const theirs = goesWith(table, lines), besides = table.rules.filter(r => reach(r.words, rows.filter(x => !x.fee), all, true) !== false && ADDS.includes(r.effect) && !rules.has(r.n) && !r.pay && !r.always && !gated(r) && !r.min && !r.max && !SHIP.test(r.words) && BESIDES.test(r.words) && theirs(r));
   // 받는 날을 말하지 않은 손님에게는 「주말 추가금」도 그렇게 알린다
   const dayAdds = cal.said ? [] : table.rules.filter(r => ADDS.includes(r.effect) && r.effect !== MINUS && !rules.has(r.n) && !besides.includes(r) && [...days.values()].some(xs => xs.some(d => d.price == null && [...d.on].some(k => onDays(r.words).includes(k)))));
   const later = [...dayAdds.map(r => ({ text: r.words, won: r.effect === PLUS ? Math.round(goods * r.amount / 100) : r.amount })), ...(sent || gift || PICKUP.test(text) ? [] : ships.filter(r => !rules.has(r.n) && r.amount != null && !/착불/.test(r.words)).map(r => ({ text: r.words, won: r.amount }))), ...besides.map(r => ({ text: r.words, won: r.amount })), ...(pay && !vat ? [{ text: pay.words, won: Math.round(won * pay.amount / 100) }] : [])];
-  return whole(won, LIMITS.won) ? { human: false, why: '', won, rows, later, item: rows[0].text, count: even ? counts[0] : 1, date } : pass('셈한 값이 맞지 않습니다.');
+  return whole(won, LIMITS.won) ? { human: false, why: '', won, rows, later, ...called(), count: even ? counts[0] : 1, date } : pass('셈한 값이 맞지 않습니다.');
 }
 
 /* ── 지금 화면이 받는 꼴 ── note는 문의 읽기(solio-studio-orders의 parse)가 낸 것이다. 단가에 수량을 곱하면 늘 총액이 된다.
@@ -1552,7 +1622,9 @@ function noteWith(note, read) {
   const f = isObj(note.fields) ? note.fields : {}, more = read.rows.filter(r => !r.fee).length - 1, name = baseOf(read.item) || read.item, tail = more > 0 ? ` 외 ${more}가지` : '';
   const item = name ? name.slice(0, 48 - tail.length).trim() + tail : '', date = f.date || read.date;
   const fields = read.human ? { ...f, item: f.item || item, price: null, date } : { ...f, item, count: read.count, price: read.won / read.count, date };
-  return { ...note, fields, unread: list(note.unread).filter(k => (k !== 'count' || read.human) && (k !== 'date' || !date)), read: { human: read.human, why: read.why, won: read.won, rows: read.rows, later: read.later } };
+  // 세는 말은 화면에 세운 상품의 것이어야 한다. 「한 벌 가격」이 다른 상품에 붙지 않게 한다
+  const { per: was, ...rest } = note, per = read.human && f.item ? was : read.per;
+  return { ...rest, ...(per ? { per } : {}), fields, unread: list(note.unread).filter(k => (k !== 'count' || read.human) && (k !== 'date' || !date)), read: { human: read.human, why: read.why, won: read.won, rows: read.rows, later: read.later } };
 }
 /* 문의 하나를 읽는다. send는 본체의 회사 서버 부르기(solio-work-server의 now)다. 꺼져 있거나 몫이 다했거나 답이 오지 않으면 받은 note를 그대로 돌려주어 지금과 똑같이 움직인다 */
 async function readAsk(note, canon, { send, signal, now = Date.now() } = {}) {
