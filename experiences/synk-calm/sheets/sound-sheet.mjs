@@ -68,19 +68,25 @@ export function mountSound(app) {
   });
 
   // ---------------------------------------------------------------- 저장한 소리
-  function renderPresets() {
+  function renderPresets(note = '') {
     const presets = session.getPresets();
-    list.innerHTML = presets.length ? presets.map((p) => `
+    const rows = presets.map((p) => `
       <div class="preset">
         <button type="button" class="preset-go" data-apply-preset="${esc(p.id)}"><span class="preset-name">${esc(p.name)}</span><span class="part-hint">${esc((getProtocol(p.protocolId) || PROTOCOLS[0]).cardTitle)}</span></button>
         <button type="button" class="icon-btn preset-del" data-delete-preset="${esc(p.id)}" aria-label="${esc(p.name)} 삭제">${ICON.close}</button>
-      </div>`).join('') : `<p class="part-hint">${esc(UX_COPY.presetEmpty)}</p>`;
+      </div>`);
+    if (note || !rows.length) rows.unshift(`<p class="part-hint" role="status">${esc(note || UX_COPY.presetEmpty)}</p>`);
+    list.innerHTML = rows.join('');
   }
+  let gone = -Infinity; // 방금 지운 때
   list.addEventListener('click', (e) => {
     const go = e.target.closest('[data-apply-preset]');
     const del = e.target.closest('[data-delete-preset]');
     if (del) {
-      const at = [...list.children].indexOf(del.closest('.preset'));
+      // 지우면 아랫줄이 그 자리로 올라온다. 버릇처럼 두 번 누른 손이 그것까지 지우지 않는다
+      if (e.detail > 1 || (e.detail && e.pointerType !== 'mouse' && e.timeStamp - gone < 450)) return;
+      gone = e.timeStamp;
+      const at = [...list.querySelectorAll('.preset')].indexOf(del.closest('.preset'));
       session.deletePreset(del.dataset.deletePreset);
       renderPresets();
       const left = list.querySelectorAll('.preset-go');
@@ -94,9 +100,9 @@ export function mountSound(app) {
     e.preventDefault();
     const text = name.value.trim();
     if (!text) { name.focus(); return; }
-    session.saveCurrentPreset(text);
-    name.value = '';
-    renderPresets();
+    const saved = session.saveCurrentPreset(text);
+    if (saved) name.value = '';
+    renderPresets(saved ? '' : UX_COPY.presetFailed);
   });
 
   return {

@@ -217,7 +217,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
   let cut = false; // 소리가 앱 밖에서 멎어 숨도 함께 멈춘 채
   let blocked = false; // 다시 켜 봐도 나지 않아 돌아오기를 기다리는 중
   let watch = null;
-  let rang = false; // 이끄는 동안 소리가 한 번이라도 났는지. 주소로 바로 들어와 소리가 열리기 전에는 눈으로만 쉰다
+  let rang = false; // 이 방에서 숨을 쉬는 동안 소리가 한 번이라도 났는지. 주소로 바로 들어와 소리가 열리기 전에는 눈으로만 쉰다
 
   const now = () => ctx?.currentTime ?? 0;
   const presetOf = () => protocol?.audioPreset || {};
@@ -432,7 +432,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     before = ctx.state;
     if (before === 'running') {
       halting = blocked = false;
-      rang ||= running;
+      rang ||= engaged;
       if (cut || needed()) { cut = false; onCut?.(false); }
       if (!needed()) doze(TAIL_MS); // 전화를 받는 사이에 끝냈거나 멈춘 숨. 장치만 다시 켜졌으니 도로 재운다
     } else if (was === 'running' && HALTED.includes(before)) {
@@ -475,7 +475,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       clearNap();
       protocol = p;
       mix = sanitizeMix(override, mix);
-      engaged = running = paused = resting = cut = blocked = false;
+      engaged = running = paused = resting = cut = blocked = rang = false;
       fade = 1;
       breathAt = null;
       const out = gain(0);
@@ -493,7 +493,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       if (!room) return;
       const gone = room;
       room = null;
-      engaged = running = paused = resting = cut = blocked = false;
+      engaged = running = paused = resting = cut = blocked = rang = false;
       setParam(gone.out.gain, 0, 0.12);
       for (const key of BED_KEYS) setBed(key, 0, 0.12);
       setEars(false, 0.12);
@@ -505,6 +505,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
     engage(on) {
       if (!room) return;
       engaged = Boolean(on);
+      rang = engaged && ctx?.state === 'running';
       if (!on) { running = paused = false; fade = 1; }
       api.wake();
       holdSpeaker();
@@ -517,7 +518,7 @@ export function createSoundEngine({ AudioContextClass, onCut = null } = {}) {
       mix = sanitizeMix(override, mix);
       running = engaged = true;
       paused = resting = cut = blocked = false;
-      rang = ctx?.state === 'running';
+      rang ||= ctx?.state === 'running';
       fade = 1;
       breathAt = null;
       if (!room) return Promise.resolve();

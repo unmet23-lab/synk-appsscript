@@ -144,7 +144,7 @@ a.mark { height: 48px; padding-right: 10px; }
   .way em { gap: 5px; font-size: min(2.7vw, 15px); }
   .way svg { width: 17px; height: 17px; }
 }
-@media (min-aspect-ratio: 4/5) and (max-height: 560px) {
+@media (min-aspect-ratio: 4/5) and (max-height: 559px) {
   .home { --side: 28px; }
   .bar { left: 28px; right: 16px; top: 4px; }
   .bar .key { height: 36px; padding: 0 11px; font-size: 14.5px; }

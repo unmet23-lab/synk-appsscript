@@ -139,7 +139,7 @@ async function press(name, done, ms = 9000) {
   for (let n = 1; ; n += 1) {
     const hides = name === 'pause' || name === 'stop';
     if (hides && !(await look()).shown) await peek();
-    const b = hides ? (await look()).at?.[name] : await spot(name);
+    const b = hides ? (await until((v) => v.at?.[name], 3000)).at?.[name] : await spot(name); // 떠오르는 첫 장에서는 아직 손길을 받지 않는다
     if (b) await phone.path([b.slice(0, 2)], 60); else log('보이는 단추가 없음', name);
     const s = await until(done, ms);
     if (s.ok || n === 3) return s;

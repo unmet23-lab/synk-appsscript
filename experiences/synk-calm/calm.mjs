@@ -28,7 +28,13 @@ export function mountCalm(root) {
   const wanted = query.get('view');
   const way = getRoom(query.get('room'))?.id ?? (scene || wanted === 'session' || wanted === 'done' ? roomOfScene(scene || PROTOCOLS[0].id) : null);
   // 잠금 화면이나 이어폰에서 멈추거나 전화가 오면 숨도 함께 멈추고, 소리가 다시 나면 함께 이어진다
-  const sound = createSoundEngine({ onCut: (cut) => { if (cut) session.pause(); else session.resume(); } });
+  const sound = createSoundEngine({
+    onCut(cut) {
+      if (cut) { session.pause(); return; }
+      session.resume();
+      if (document.hidden) shell.unseen(); // 잠금 화면에서 소리가 깨어났다. 다음 1초를 기다리지 않고 숨의 소리를 적는다
+    },
+  });
   const storage = createCalmStorage(localStore());
   const session = createSessionEngine({ soundEngine: sound, storage, now, byEar: globalThis.__synkCalmClock === undefined });
   const platform = detectPlatformContext(window);

@@ -332,6 +332,8 @@ export function createShell(app) {
 
   /** 지금부터 ahead초 앞까지 숨의 소리를 적는다. 이미 적은 자리는 다시 적지 않는다 */
   function sing(state, ahead = 0) {
+    const { heard } = sound;
+    if (heard && !heard.on) return; // 소리 장치가 아직 깨어나는 중이다. 숨도 서 있으니, 지금 적으면 소리 없이 지나간다
     const { course, clockSec } = state;
     const until = Math.min(clockSec + ahead, course.total);
     for (; S.turn < turns(course); S.turn += 1) {

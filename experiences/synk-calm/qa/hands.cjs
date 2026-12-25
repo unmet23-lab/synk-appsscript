@@ -15,7 +15,7 @@ const cued = async (pg, list) => { let now = await said(pg); for (let i = 0; i <
 const focus = (pg) => S(pg, () => { const a = document.activeElement; return a && a !== document.body ? a.id || a.dataset.room || a.dataset.id || a.dataset.sec || a.dataset.layerKey || a.dataset.openSheet || a.className || a.tagName : ''; });
 const sound = (pg) => S(pg, () => window.__synkCalmDebug.getTelemetry());
 const state = (pg) => S(pg, () => { const s = window.__synkCalmDebug.getState(); return { status: s.status, scene: s.protocolId, chosen: s.chosenSec, clock: s.clockSec, left: s.remainingSec, breath: s.breath?.i ?? -1, mix: s.mix, first: s.course?.list[0] ?? null, result: s.lastResult }; });
-const kept = (pg) => S(pg, () => JSON.parse(localStorage.getItem('synk.calm.v1') || '{}'));
+const kept = (pg) => S(pg, () => ({ ...JSON.parse(localStorage.getItem('synk.calm.v1') || '{}'), ...JSON.parse(localStorage.getItem('synk.calm.choice') || '{}') }));
 const step = (pg, name, ms = 25000) => pg.waitForFunction((s) => window.__synkCalmDebug.getStep() === s, name, { timeout: ms });
 const settled = (pg, room) => pg.waitForFunction((r) => { const d = window.__synkCalmDebug; return d.shell.ready && d.app.root.dataset.room === r && !document.querySelector('.cover'); }, room, { timeout: 25000 });
 const press = (pg, sel) => (pg.viewportSize().width < 900 ? pg.tap(sel) : pg.click(sel));
@@ -346,6 +346,7 @@ const parts = {
     const empty = await S(ph, () => document.querySelector('#recordsDrawer').innerText);
     ok('처음 온 손님의 기록에는 어떻게 쌓이는지 적혀 있다', empty.includes('30초 넘게 숨을 이어 가면 여기에 쌓입니다') && empty.includes('기록 대기'));
     const cdp = await ph.context().newCDPSession(ph);
+    await S(ph, () => Promise.all(document.querySelector('#recordsDrawer').getAnimations().map((a) => a.finished))); // 다 올라온 뒤에 잡는다
     const head = await ph.locator('#recordsDrawer .sheet-head').boundingBox();
     const T = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 120, y }] });
     await T('touchStart', head.y + 20);
@@ -592,6 +593,19 @@ const parts = {
     await speed(pg, 1);
     await nap(pg, 700);
     ok('열어 둔 기록에 방금 마친 숨이 바로 더해진다', (await where(pg)).startsWith('done end records') && (await rows()) === had + 1, `${had} → ${await rows()}, ${await where(pg)}`);
+    // 저장한 소리를 지우면 아랫줄이 그 자리로 올라온다
+    await S(pg, () => { const { session, app } = window.__synkCalmDebug; ['하나', '둘', '셋'].forEach((name) => session.saveCurrentPreset(name)); app.sheets.show('sound'); });
+    await nap(pg, 900);
+    await pg.locator('.preset-del').last().scrollIntoViewIfNeeded();
+    await twice('.preset-del >> nth=0');
+    const names = (await kept(pg)).presets.map((p) => p.name).join();
+    ok('지우기를 두 번 눌러도 하나만 지운다', names === '둘,하나', names);
+    await S(pg, () => { Storage.prototype.setItem = () => { throw new Error('quota'); }; });
+    await pg.fill('#presetNameInput', '넷');
+    await pg.keyboard.press('Enter');
+    await nap(pg, 200);
+    const refused = await S(pg, () => `${document.querySelector('#presetNameInput').value} ${document.querySelector('#presetList').innerText.replace(/\s+/g, ' ')}`);
+    ok('저장하지 못하면 이름을 그대로 두고 알린다', refused.startsWith('넷 이 브라우저에 저장하지 못했습니다. 둘'), refused);
     await pg.context().close();
 
     const pc = await open('?room=curtain');
@@ -673,6 +687,30 @@ const parts = {
     await nap(pg, 500);
     ok('고르는 화면에서 다른 앱에 가면 소리가 물러난다', asleep === 'suspended' && (await sound(pg)).contextState === 'running', `${asleep} → ${(await sound(pg)).contextState}`);
     await pg.context().close();
+
+    // 잠금 화면에서 이어 하면 소리 장치가 조금 늦게 깬다. 그사이에 다음 날숨의 종소리를 적은 셈 치고 지나가지 않는다
+    const dark = await open('?room=curtain&mode=reset', 390, 844, { phone: true, scale: 2 });
+    await begin(dark);
+    await dark.waitForFunction(() => window.__synkCalmDebug.sound.on && window.__synkCalmDebug.getState().clockSec > 0.1);
+    const bells = await S(dark, async () => {
+      const { session, sound, getState } = window.__synkCalmDebug;
+      const until = (met) => new Promise((done) => { const from = performance.now(); (function look() { if (met() || performance.now() - from > 9000) done(); else setTimeout(look, 30); }()); });
+      let rung = 0;
+      const chime = sound.room.chime.bind(sound.room);
+      sound.room.chime = (...a) => { rung += 1; return chime(...a); };
+      window.__hide(true);
+      session.pause();
+      await until(() => !sound.on);
+      rung = 0;
+      const wake = AudioContext.prototype.resume;
+      AudioContext.prototype.resume = function late() { return new Promise((done) => setTimeout(() => done(wake.call(this)), 90)); };
+      session.resume();
+      await until(() => getState().clockSec > getState().course.list[0].inn + 0.4);
+      AudioContext.prototype.resume = wake;
+      return rung;
+    });
+    ok('잠금 화면에서 이어 하면 다음 날숨의 종소리가 한 번 난다', bells === 1, `${bells}번`);
+    await dark.context().close();
   },
 
   // 아이폰의 두 갈래: 무음 스위치와 재생 칸
@@ -791,11 +829,16 @@ const parts = {
     ok('방의 그림이 안 오면 멈춘 그림으로 연다', await S(torn, () => document.querySelector('#stage').classList.contains('is-flat')), await said(torn));
     await torn.context().close();
 
-    // 새 판을 올린 직후 옛 조각이 하나 섞여 왔다
-    let old = 1;
-    const mixed = await open('', 1440, 900, { quiet: /does not provide an export/, net: ['**/core/index.mjs', async (route) => { if (old > 0) { old -= 1; await route.fulfill({ contentType: 'text/javascript', body: 'export const OLD = 1;' }); } else await route.continue(); }] });
-    ok('옛 조각과 섞이면 새로 받아 한 번 다시 연다', old === 0 && (await where(mixed)).startsWith('home') && Boolean(await S(mixed, () => sessionStorage.getItem('synk.calm.renewed'))), await where(mixed));
-    await mixed.context().close();
+    // 새 판을 올린 직후 브라우저에 옛 조각이 남아 있다
+    for (const [name, file, body] of [
+      ['옛 조각이 하나 섞이면', '**/core/index.mjs', 'export const OLD = 1;'],
+      ['옛 앱이 통째로 남아 있으면', '**/calm.mjs', "export const mountCalm = (root) => { root.innerHTML = '<div class=\"calm\">옛 앱</div>'; window.__synkCalmDebug = { stage: {} }; };"],
+    ]) {
+      let old = 1;
+      const pg = await open('', 1440, 900, { quiet: /does not provide an export/, net: [file, async (route) => { if (old > 0) { old -= 1; await route.fulfill({ contentType: 'text/javascript', body }); } else await route.continue(); }] });
+      ok(`${name} 새로 받아 한 번 다시 연다`, old === 0 && (await where(pg)).startsWith('home') && Boolean(await S(pg, () => sessionStorage.getItem('synk.calm.renewed'))), await where(pg));
+      await pg.context().close();
+    }
 
     // 방을 여는 사이에 마음을 바꾼 손님
     const slow = await open('', 1440, 900, { net: ['**/assets/noya/*.webp', async (route) => { await new Promise((r) => { setTimeout(r, 2500); }); await route.continue().catch(() => {}); }] });

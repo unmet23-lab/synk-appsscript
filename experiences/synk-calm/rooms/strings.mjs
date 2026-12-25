@@ -44,14 +44,15 @@ function make(host) {
     const short = h < 740;
     const slate = phone && w >= 700; // 세워 든 태블릿은 글이 커서 첫 줄이 더 내려온다
     const grow = phone ? (play ? clamp((h - 330) / (780 * w / wide), 1, 1.24) : step === 'end' ? 1 : 1.04) : play ? 1.01 : 1;
-    const s = w / wide * grow * (low ? 0.83 : 1); // 이보다 작으면 뒤집어 이은 나무에서 안족 하나가 오른쪽 끝에 비친다
+    const small = !phone && !low && w < (step === 'end' ? 800 : 640); // 작은 창에서는 아래의 글과 단추가 두 줄이고, 끝의 언덕은 글 아래에 놓인다
+    const back = low ? 0.83 : small && step === 'end' ? 0.88 : 1; // 줄이 물러서는 만큼. 이보다 작으면 뒤집어 이은 나무에서 안족 하나가 오른쪽 끝에 비친다
+    const s = w / wide * grow * back;
     const middle = phone ? 1080 : 601;
-    const head = phone ? (step === 'end' ? (short ? 214 : 282) : slate ? 214 : short ? 118 : 158) : (low ? 134 : 214);
-    const small = !phone && !low && w < 640; // 작은 창에서는 아래의 글과 단추가 두 줄이다
+    const head = phone ? (step === 'end' ? (short ? 214 : 282) : slate ? 214 : short ? 118 : 158) : low ? 134 : small && step === 'end' ? 256 : 214;
     const foot = phone ? (short ? 112 : 134) + (step === 'end' ? 60 : 0) + sb : low ? (w < 560 ? 92 : 74) : 116 + (small ? (step === 'end' ? 84 : 36) : 0);
     const under = (h < 800 ? 245 : 294) + (middle - engine.y(0, wide * 0.1)) * s; // 넓은 화면에서는 맨 위 줄이 글 아래에 놓인다
     const y = play ? (phone ? h * (slate ? 0.58 : 0.565) : low ? h * 0.6 : Math.max(h * 0.55, under)) : (head + h - foot) / 2;
-    return [(w - wide * s) * (phone ? 0.5 : low ? 0 : 0.62), y - middle * s, s];
+    return [(w - wide * s) * (phone ? 0.5 : back < 1 ? 0 : 0.62), y - middle * s, s];
   }
   function look(at) {
     cam = at;
@@ -147,7 +148,7 @@ function make(host) {
   function deal(rising, n, start, length) {
     if (rising) top = topOf(n);
     queue = phrase(rising, n, top).map((p) => ({ ...p, t: start + Math.acos(1 - 2 * clamp(p.at)) / Math.PI * length }));
-    sheet = sheet.filter((p) => p.t > start - 3).concat(queue);
+    sheet = sheet.filter((p) => p.t > start - 3 && p.t < start).concat(queue); // 멈췄다 이으면 같은 숨을 다시 짠다
     const now = new Set(queue.map((p) => p.k));
     if (rising) now.add(top);
     line.forEach((L, i) => { L.use = S.step !== 'lead' || now.has(LAST - i); });

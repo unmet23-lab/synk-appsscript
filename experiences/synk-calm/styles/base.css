@@ -207,7 +207,7 @@ body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .menu-key { font: 500 13px/1 var(--num); opacity: 0.6; }
 .calm:not(.has-fine-pointer) .menu-key, .calm:not(.can-fullscreen) .only-fullscreen { display: none; }
 @media (min-aspect-ratio: 4/5) { .menu { top: calc(var(--safe-t) + 86px); right: calc(var(--safe-r) + 48px); } }
-@media (min-aspect-ratio: 4/5) and (max-height: 560px) { .menu { top: calc(var(--safe-t) + 52px); right: calc(var(--safe-r) + 16px); max-height: calc(100% - 60px); } }
+@media (min-aspect-ratio: 4/5) and (max-height: 559px) { .menu { top: calc(var(--safe-t) + 52px); right: calc(var(--safe-r) + 16px); max-height: calc(100% - 60px); } }
 
 @media (prefers-reduced-motion: reduce) {
   .calm *, .calm *::before, .calm *::after { transition-duration: 1ms !important; }

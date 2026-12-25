@@ -73,17 +73,18 @@ export function fadeAt(fades, remaining, total) {
 
 /** 손끝이 오르내리는 때를 재어 지금 숨의 길이를 읽는다. 화면의 점과, 손이 실제로 움직인 때(초)로 잰다 */
 export class Meter {
-  constructor() { this.turns = []; this.dir = 0; this.far = 0; this.y = null; }
+  constructor() { this.turns = []; this.dir = 0; this.far = 0; this.y = null; this.beat = Infinity; }
 
   /** 돌아선 곳(far)을 떠난 때(ft)가 숨이 갈린 때다. 대거나 돌아선 채 가만히 있던 동안은 다음 숨으로 치지 않는다 */
   move(y, t) {
     if (this.y === null) { this.y = this.far = y; this.ft = this.last = t; return 0; }
     const gap = t - this.last;
     if (gap > 0.2) { // 손끝이 쉬는 동안에는 기기가 아무것도 알리지 않는다
-      // 알림이 드문 기기는 손이 가는 동안에도 이만큼 빈다. 그사이 거의 가지 않았을 때만 거기서 쉰 것으로 본다
-      if (!this.dir && Math.abs(y - this.y) < 14 * gap) this.far = this.y;
+      // 알림이 드문 기기는 손이 가는 동안에도 이만큼 빈다. 바로 앞까지 훨씬 자주 알렸거나, 그사이 거의 가지 않았을 때만 거기서 쉰 것으로 본다
+      if (gap > 3 * this.beat || (!this.dir && Math.abs(y - this.y) < 14 * gap)) this.far = this.y;
       if (Math.abs(this.y - this.far) <= 3) this.ft = Math.max(this.last, t - 0.12);
     }
+    if (y !== this.y) this.beat = gap;
     this.y = y;
     this.last = t;
     const gone = y - this.far;

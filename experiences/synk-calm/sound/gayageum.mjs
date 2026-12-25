@@ -45,7 +45,7 @@ function build() {
   jobs.forEach(([key, job], n) => setTimeout(() => { if (asked.get(key) === job) done(key, pluckWave(...job)); }, 30 + n * 70));
 }
 
-/** 조율 하나의 음을 미리 짓는다. 다른 조율로 넘어갔으면 앞에 짓던 것은 그만둔다 */
+/** 조율 하나의 음을 미리 짓는다. 다른 조율로 넘어갔거나 다 지어 둔 조율로 돌아왔으면 앞에 짓던 것은 그만둔다 */
 export function prepare(notes) {
   const jobs = new Map();
   for (const turn of [0, 1]) {
@@ -54,10 +54,10 @@ export function prepare(notes) {
       if (kept.has(key)) put(key, kept.get(key)); else jobs.set(key, asked.get(key) ?? recipe(f, i, turn));
     });
   }
-  if ([...jobs.keys()].every((key) => asked.has(key))) return; // 다 지었거나 이미 짓고 있다
+  if (jobs.size && [...jobs.keys()].every((key) => asked.has(key))) return; // 이미 짓고 있다
   dismiss();
   asked = jobs;
-  build();
+  if (jobs.size) build();
 }
 
 /** 마루가 있는 조용한 방 */

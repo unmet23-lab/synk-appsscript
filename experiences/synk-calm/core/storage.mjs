@@ -3,6 +3,7 @@ import { sanitizeLayers, sanitizeMix } from './sound-engine.mjs';
 import { PROTOCOL_IDS, ROOM_IDS, getProtocol } from './protocols.mjs';
 
 export const STORAGE_KEY = 'synk.calm.v1';
+export const CHOICE_KEY = 'synk.calm.choice'; // 고른 소리와 장면. 소리를 고치는 사이 다른 탭이 적은 기록을 덮어쓰지 않게 따로 담는다
 export const HISTORY_LIMIT = 30;
 export const PRESET_LIMIT = 5;
 export const DAILY_KEEP_DAYS = 60;
@@ -111,25 +112,33 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
     : createMemoryStorage();
   const today = () => toLocalDateKey(now());
 
-  function read() {
+  let blind = false; // 방금 저장소를 읽지 못했다. 빈 줄 알고 덮어쓰면 남아 있던 것이 지워진다
+  function load(key) {
     let text = null;
-    try { text = store.getItem(STORAGE_KEY); } catch (_) { text = null; }
-    if (typeof text !== 'string' || !text) return createDefaultState();
-    try {
-      return normalizeState(JSON.parse(text));
-    } catch (_) {
-      return createDefaultState();
-    }
+    try { text = store.getItem(key); } catch (_) { blind = true; }
+    try { return text ? JSON.parse(text) : null; } catch (_) { return null; }
+  }
+  /** 고른 것을 아직 따로 담지 않은 기기에서는 기록에 함께 있던 것을 쓴다 */
+  function read() {
+    blind = false;
+    const state = normalizeState(load(STORAGE_KEY));
+    const choice = load(CHOICE_KEY);
+    if (!isObj(choice)) return state;
+    const { mix, prefs, presets } = normalizeState({ ...choice, version: 3 });
+    return { ...state, mix, prefs, presets };
   }
 
-  function write(state) {
+  function save(key, value) {
+    if (blind) return false;
     try {
-      store.setItem(STORAGE_KEY, JSON.stringify(state));
+      store.setItem(key, JSON.stringify(value));
       return true;
     } catch (_) {
       return false;
     }
   }
+  const write = (state) => save(STORAGE_KEY, state);
+  const choose = ({ mix, prefs, presets }) => save(CHOICE_KEY, { mix, prefs, presets });
 
   function pruneDaily(state, todayKey) {
     const cutoff = shiftDateKey(todayKey, -DAILY_KEEP_DAYS);
@@ -274,6 +283,7 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       return read().presets.map((p) => ({ ...p, layers: { ...p.layers } }));
     },
 
+    /** 저장하지 못했으면 null */
     savePreset({ name, protocolId = 'reset', layers, binauralEnabled = false } = {}) {
       const cleanName = typeof name === 'string' ? name.trim().slice(0, 24) : '';
       if (!cleanName) return null;
@@ -289,8 +299,7 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       // 같은 이름이면 교체, 최대 5개 유지
       const filtered = state.presets.filter((p) => p.name !== cleanName);
       state.presets = [item, ...filtered].slice(0, PRESET_LIMIT);
-      write(state);
-      return { ...item, layers: { ...item.layers } };
+      return choose(state) ? { ...item, layers: { ...item.layers } } : null;
     },
 
     deletePreset(id) {
@@ -298,11 +307,7 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       const state = read();
       const before = state.presets.length;
       state.presets = state.presets.filter((p) => p.id !== id);
-      if (state.presets.length !== before) {
-        write(state);
-        return true;
-      }
-      return false;
+      return state.presets.length !== before && choose(state);
     },
 
     /** 곁에 까는 소리. 장면이나 방이 바뀌어도 하나다 */
@@ -310,11 +315,11 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       return read().mix;
     },
 
+    /** 저장하지 못했으면 null */
     saveMix(mix) {
       const state = read();
       state.mix = sanitizeMix(mix, state.mix || undefined);
-      write(state);
-      return state.mix;
+      return choose(state) ? state.mix : null;
     },
 
     getPrefs() {
@@ -326,15 +331,16 @@ export function createCalmStorage(storageLike, { now = () => new Date() } = {}) 
       const state = read();
       const { prefs } = state;
       state.prefs = normalizePrefs({ ...prefs, ...partial, scene: { ...prefs.scene, ...partial.scene }, length: { ...prefs.length, ...partial.length } });
-      write(state);
+      choose(state);
       return state.prefs;
     },
 
     reset() {
-      try {
-        if (typeof store.removeItem === 'function') store.removeItem(STORAGE_KEY);
-        else store.setItem(STORAGE_KEY, JSON.stringify(createDefaultState()));
-      } catch (_) { /* 무시 */ }
+      for (const key of [STORAGE_KEY, CHOICE_KEY]) {
+        try {
+          if (typeof store.removeItem === 'function') store.removeItem(key); else store.setItem(key, '');
+        } catch (_) { /* 무시 */ }
+      }
     },
   };
 }

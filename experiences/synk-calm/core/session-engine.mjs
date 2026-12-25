@@ -46,6 +46,7 @@ export function createSessionEngine({
   };
 
   let mix = sanitizeMix(call(storage, 'getMix'));
+  let kept = true; // 고른 소리가 이 기기에 남는지
 
   /**
    * 들리는 숨은 소리가 난 만큼만 흐른다. 소리를 끄고 눈으로 쉬는 숨은 벽시계대로 흐른다.
@@ -59,8 +60,9 @@ export function createSessionEngine({
     const ear = soundEngine?.heard ?? null;
     if (last && ear) {
       const gone = wall - last.wall;
-      const behind = byEar ? gone - (ear.at - last.at) * 1000 : 0;
-      if (!last.on) lost += gone; else if (behind > FROZEN_MS) lost += behind;
+      // 그사이 소리가 서 있던 시간. 소리가 다시 났다는 알림이 늦게 와도 실제로 난 만큼은 센다
+      const still = byEar ? Math.max(0, gone - (ear.at - last.at) * 1000) : last.on ? 0 : gone;
+      if (!last.on || still > FROZEN_MS) lost += still;
     }
     last = ear && { ...ear, wall };
     return wall - lost;
@@ -219,8 +221,8 @@ export function createSessionEngine({
     },
 
     setMix(partial) {
-      mix = sanitizeMix(partial, mix);
-      call(storage, 'saveMix', mix);
+      mix = sanitizeMix(partial, (kept && call(storage, 'getMix')) || mix); // 다른 탭에서 그사이 고친 소리를 되돌리지 않는다
+      kept = Boolean(call(storage, 'saveMix', mix));
       call(soundEngine, 'setMix', mix);
       return emit();
     },
@@ -230,11 +232,11 @@ export function createSessionEngine({
       return emit();
     },
 
-    /** 끝 화면에서 고른 답. 기록된 숨에만 붙는다 */
+    /** 끝 화면에서 고른 답. 기록된 숨에만 붙고, 저장된 답만 남는다 */
     rateLastSession(rating) {
       if (!lastResult?.recorded || !isNum(rating) || rating < 1 || rating > 5) return snapshot();
-      call(storage, 'rateSession', lastResult.id, rating);
-      lastResult = { ...lastResult, rating: Math.round(rating) };
+      const entry = call(storage, 'rateSession', lastResult.id, rating);
+      if (entry) lastResult = { ...lastResult, rating: entry.rating };
       return emit();
     },
 

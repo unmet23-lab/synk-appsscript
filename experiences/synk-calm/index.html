@@ -13,17 +13,16 @@
   <meta name="synk-visit-scope" content="excluded" />
   <title>SYNK Calm</title>
   <script>
-    // 새 판이 올라온 직후에는 브라우저에 남은 옛 조각과 섞여 앱이 서지 않을 수 있다. 조각을 모두 새로 받아 한 번만 다시 연다
-    addEventListener('error', (e) => {
-      const ours = (e.filename || e.target.src || '').startsWith(location.origin) && (e.filename || /main\.mjs$/.test(e.target.src));
-      if (!ours || window.__synkCalmDebug) return;
+    // 새 판이 올라온 직후에는 브라우저에 남은 옛 조각 때문에 앱이 멈추거나 옛 앱이 설 수 있다. 그러면 조각을 모두 새로 받아 한 번만 다시 연다
+    addEventListener('DOMContentLoaded', () => {
+      if (window.__synkCalmDebug?.shell) return;
       try {
         if (Date.now() - Number(sessionStorage.getItem('synk.calm.renewed')) < 60000) return;
         sessionStorage.setItem('synk.calm.renewed', String(Date.now()));
       } catch (_) { return; }
       const files = [...document.querySelectorAll('link[rel="stylesheet"], link[rel="modulepreload"], script[src]')].map((n) => n.href || n.src);
       Promise.all(files.map((file) => fetch(file, { cache: 'reload' }).catch(() => {}))).then(() => location.reload());
-    }, true);
+    });
   </script>
   <link rel="icon" type="image/svg+xml" href="./assets/brand/favicon.svg" />
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon-180.png" />

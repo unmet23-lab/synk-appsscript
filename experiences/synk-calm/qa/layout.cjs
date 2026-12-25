@@ -3,9 +3,9 @@ const SIZES = [
   [390, 844], [430, 932], [412, 915], [360, 640], [375, 667], [375, 549], [320, 568], [320, 460], [280, 653], [344, 882], [540, 720], // 휴대폰. 375×549는 사파리의 막대를 뺀 창
   [600, 960], [768, 1024], [820, 1180], [1024, 1366], // 세워 든 태블릿
   [844, 390], [932, 430], [740, 360], [844, 300], [667, 320], [568, 300], [568, 260], [915, 308], [592, 280], [739, 256], // 눕힌 휴대폰. 끝의 셋은 크롬의 막대를 뺀 창
-  [500, 600], [560, 640], [640, 700], [690, 720], [690, 829], // 작은 PC 창과 펼친 접이폰
-  [360, 330], [360, 440], [412, 400], [500, 520], // 화면을 둘로 나눈 휴대폰
-  [600, 520], [700, 520], [800, 600], [861, 700], [900, 500], [960, 540], [1024, 600], [1280, 600],
+  [450, 560], [500, 600], [560, 560], [560, 640], [640, 640], [640, 700], [690, 720], [690, 829], [760, 600], // 작은 PC 창과 펼친 접이폰
+  [320, 373], [360, 330], [360, 440], [390, 460], [412, 400], [500, 520], // 화면을 둘로 나눈 휴대폰
+  [600, 520], [700, 520], [800, 560], [800, 600], [861, 700], [900, 500], [960, 540], [1024, 600], [1280, 600],
   [1024, 768], [1280, 720], [1366, 768], [1440, 900], [1536, 864], [1920, 1080], [2560, 1300],
 ].filter((size) => !process.env.SIZE || process.env.SIZE.split(' ').includes(size.join('x'))); // 몇 크기만 보려면 SIZE="360x330 500x520"
 
@@ -21,7 +21,7 @@ function look({ list, tag }) {
   /** 칸이 있는 단추는 칸으로, 글은 줄마다 글자가 놓인 만큼으로 잰다. 줄 높이의 빈틈과 읽어 주는 기기만 읽는 글은 뺀다 */
   const boxes = (sel) => [...document.querySelectorAll(sel)].filter(seen).flatMap((e, i) => {
     const name = `${sel}${i || ''}`;
-    if (e.matches('button:not(.back), input')) { const r = e.getBoundingClientRect(); return [{ name, solid: true, e, l: r.left, t: r.top, r: r.right, b: r.bottom }]; }
+    if (e.matches('button:not(.back), input, svg')) { const r = e.getBoundingClientRect(); return [{ name, solid: true, e, l: r.left, t: r.top, r: r.right, b: r.bottom }]; }
     const rows = [];
     const rects = [...e.querySelectorAll('img')].filter(seen).map((n) => n.getBoundingClientRect());
     const texts = document.createTreeWalker(e, NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest('.whole') || !seen(n.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
@@ -37,7 +37,7 @@ function look({ list, tag }) {
   const all = list.flatMap(boxes);
   const at = (a) => `${a.name}[${[a.l, a.t, a.r, a.b].map(Math.round).join()}]「${(a.e.textContent || '').trim().slice(0, 10)}」`;
   for (const a of all) {
-    if (a.l < -0.5 || a.r > W + 0.5 || a.t < -0.5 || a.b > H + 0.5) found.push(`${tag} 화면 밖 ${at(a)}`);
+    if (a.l < 7.5 || a.r > W - 7.5 || a.t < -0.5 || a.b > H + 0.5) found.push(`${tag} 화면 밖 ${at(a)}`); // 양옆 끝에 붙은 것도 나간 것으로 본다
     if (a.solid && a.e.matches('button') && (a.b - a.t < 34 || a.r - a.l < 30)) found.push(`${tag} 누르기 작음 ${at(a)} ${Math.round(a.r - a.l)}×${Math.round(a.b - a.t)}`);
     if (a.solid && a.e.scrollWidth > a.e.clientWidth + 1 && getComputedStyle(a.e).overflow !== 'visible') found.push(`${tag} 글이 잘림 ${at(a)}`);
   }
@@ -62,11 +62,19 @@ const HOME = ['.home .mark', '#recordsBtn', '.home h1 span', '.way strong', '.wa
 const TOP = ['#backBtn', '#moreBtn', '#mute', '#say strong', '#say > span'];
 const PICK = [...TOP, '#name', '#when', '#len button', '#scenes button'];
 const LEAD = [...TOP, '#left', '#pause', '#stop'];
-const END = [...TOP, '#chart > span', '#ask label', '#answerSay', '#ask i', '#answer', '#cool', '#again', '#homeBtn'];
+const END = [...TOP, '#chart svg', '#chart > span', '#ask label', '#answerSay', '#ask i', '#answer', '#cool', '#again', '#homeBtn'];
 
 async function resize(pg, w, h) {
   await pg.setViewportSize({ width: w, height: h });
   await pg.waitForFunction(([W, H]) => innerWidth === W && innerHeight === H, [w, h], { timeout: 8000 });
+}
+/** 끝 화면의 물음은 어느 창에서나 보이고, 막대의 양끝과 가운데가 다른 것에 덮이지 않는다 */
+function askable() {
+  const bar = document.querySelector('#answer');
+  const r = bar.getBoundingClientRect();
+  if (!r.width || !bar.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return ['끝 물음이 안 보임'];
+  const over = [0.05, 0.5, 0.95].map((k) => document.elementFromPoint(r.left + r.width * k, r.top + r.height / 2)).filter((e) => e !== bar);
+  return [...over.map((e) => `끝 물음의 막대를 덮음 ${e?.id || e?.className || '없음'}`), ...(r.width < 80 ? [`끝 물음의 막대가 짧음 ${Math.round(r.width)}`] : [])];
 }
 const calm = (pg) => pg.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation-duration: 0.001s !important; animation-delay: 0s !important; }' }); // 다 바뀐 뒤의 자리를 잰다
 
@@ -97,7 +105,7 @@ async function room(id, scenes, { open, flaw }) {
       await pg.evaluate((s) => { const { shell } = window.__synkCalmDebug; if (s) { shell.back(); shell.choose(s); } shell.sample(); }, scene);
       await nap(360);
       await pg.evaluate(() => { document.querySelector('#answerSay').textContent = '맑고 가벼움'; });
-      out.push(...await pg.evaluate(look, { list: END, tag: `끝 ${scene || ''}` }));
+      out.push(...await pg.evaluate(look, { list: END, tag: `끝 ${scene || ''}` }), ...await pg.evaluate(askable));
     }
     for (const line of new Set(out)) flaw(`흠   ${w}×${h} ${id} ${line}`);
     if (!out.length) console.log(`좋음 ${w}×${h} ${id}`);
@@ -150,4 +158,4 @@ const parts = {
   },
 };
 const LISTS = { home: HOME, room: PICK, session: LEAD, done: END };
-module.exports = { look, LISTS, parts: Object.keys(parts), run: (part, ctx) => parts[part](ctx) };
+module.exports = { look, askable, LISTS, parts: Object.keys(parts), run: (part, ctx) => parts[part](ctx) };
