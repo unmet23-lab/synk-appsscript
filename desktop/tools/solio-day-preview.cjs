@@ -71,10 +71,16 @@ const DAYS = {
   // 폴더는 이어 두었고 끝난 주문만 있다. 챙길 일이 하나도 없는 낮이다
   quiet: { title: '할 일이 없는 날', args: ['--orb-qa-work'], firstrun: true, clean: true, site: 'ok', folder: { 주문: '주문번호,거래처,품목,수량,단위,상태\n03,꽃집,미니 케이크,4,개,완료\n' }, build: async s => { s.on('2026-12-21'); await s.run({ action: 'connect' }); await s.studio('open'); s.to(22, 9); } },
 };
-/* 저녁달(2026-12-25). 하루 기록과 일정은 임시 폴더의 진짜 본체(solio-moon.cjs, solio-agenda.cjs)가 답하고, 지난 밤과 약속은 지어낸 것이다. 받아쓰기만 정해 둔 글을 돌려준다 */
+/* 저녁달(2026-12-25). 하루 기록과 일정은 임시 폴더의 진짜 본체(solio-moon.cjs, solio-agenda.cjs)가 답하고, 지난 밤과 약속은 지어낸 것이다. 받아쓰기는 정해 둔 글을 돌려주고,
+   SYNK_MOON_KIT에 받아 둔 받아쓰기 폴더를 주면 이 PC에서 진짜로 받아 적는다(파일을 새로 받지 않는다) */
 const SAID = '다온상점 사장님이 금요일 말고 다음 주 화요일에 보재. 단가는 좀 깎아 달라 하고. 오늘 진짜 힘들었다.';
 const NIGHTS = ['오늘 딸기가 달았다. 손님들이 먼저 알아봤다.', '비가 와서 조용했다. 대신 장부를 다 맞췄다.', '새 오븐이 들어왔다. 첫 판은 태웠고 둘째 판부터 됐다.', '이지은 님이 케이크 사진을 보내 주셨다. 기분이 좋았다.', '레몬 크림을 다시 만들어 봤다. 조금 덜 달게 하는 게 맞다.', '손님이 몰려서 점심을 못 먹었다. 내일은 도시락을 싸야겠다.', '한빛 유치원에 간식 마흔 개를 보냈다. 아이들이 좋아했다고 한다.'];
 let moonHome = null, moonAt = 0;
+function realEar() {
+  const dir = process.env.SYNK_MOON_KIT; if (!dir) return null;
+  const { createKit, createTranscriber } = require('../src/solio-call-stt.cjs'), kit = createKit({ dir: path.resolve(dir), request: async () => { throw Object.assign(new Error('OFFLINE'), { code: 'OFFLINE' }); }, tries: 1 }), t = createTranscriber({ kit, ffmpeg: null, topics: () => null });
+  return { ready: async how => { const why = await kit.prepare(how); return why === 'ready' ? true : { why }; }, dictate: t.dictate };
+}
 async function moonHost(at) {
   if (at) moonAt = at;
   if (moonHome) return moonHome;
@@ -83,7 +89,7 @@ async function moonHost(at) {
   const zone = 'Asia/Seoul', seat = { userData, safeStorage: { isEncryptionAvailable: () => true, encryptString: v => Buffer.from(v), decryptString: v => v.toString() }, getAuthState: () => ({ signedIn: true, account: { synk_user_id: ACCOUNT }, sessionGeneration: 1 }), zone, now: () => moonAt };
   const days = {}; for (let n = 1; n <= 40; n++) if (n % 6 !== 4) { const d = new Date(moonAt - n * D); days[d.toLocaleDateString('sv-SE', { timeZone: zone })] = { say: NIGHTS[(n * 5) % NIGHTS.length], at: +d }; }
   await createAgendaStorage(userData, seat.safeStorage).write(ACCOUNT, 'company', { v: 1, days }, () => true, 'moon');
-  const agenda = createAgenda({ ...seat, canNotify: () => false }), stt = { ready: async ({ onGet }) => { for (let p = 0; p <= 100; p += 25) { onGet(p); await new Promise(r => setTimeout(r, 60)); } return true; }, dictate: async () => SAID };
+  const agenda = createAgenda({ ...seat, canNotify: () => false }), stt = realEar() ?? { ready: async ({ onGet }) => { for (let p = 0; p <= 100; p += 25) { onGet(p); await new Promise(r => setTimeout(r, 60)); } return true; }, dictate: async () => SAID };
   const put = async (title, days_, time) => { const l = await agenda.invoke({ action: 'list', compartment: 'company' }), day = new Date(moonAt + days_ * D).toLocaleDateString('sv-SE', { timeZone: zone }); await agenda.invoke({ action: 'save', compartment: 'company', session: l.session, revision: l.revision, title, start: Date.parse(`${day}T${time}:00+09:00`), minutes: 60, before: 0, after: 0, notes: '' }); };
   await put('한빛 유치원 배달', 1, '10:30'); await put('다온상점 미팅', 3, '14:00'); await put('이지은 찾아가기', 4, '11:00'); await put('크림 발주', 7, '14:00');
   return moonHome = { moon: createMoon({ ...seat, stt }), agenda };

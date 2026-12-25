@@ -194,15 +194,17 @@ function createTranscriber({kit, ffmpeg, topics, launch = spawn, timeoutMs = ONE
     const why = await kit.prepare({alive, onGet});
     return why === 'ready' ? true : {why};
   }
-  const recognize = (wav, how) => {
+  /* 저녁달은 사람이 달 앞에서 기다린다. 통화보다 갈래를 늘려 기다리는 시간을 줄인다(글은 같다) */
+  const quick = Math.max(threads, Math.min(8, Math.floor(os.availableParallelism() / 2)));
+  const recognize = (wav, {lanes = threads, ...how}) => {
     const [exe, vad, model] = kit.files;
-    return runChild(launch, path.join(kit.dir, exe), ['-m', model, '-l', 'ko', '-t', String(threads), '-bs', '3', '-bo', '3', '-mc', '0', '-ng', '-sns',
+    return runChild(launch, path.join(kit.dir, exe), ['-m', model, '-l', 'ko', '-t', String(lanes), '-bs', '3', '-bo', '3', '-mc', '0', '-ng', '-sns',
       '--vad', '-vm', vad, '-vsd', '2000', '-vp', '400', '-np', '-nt', '-otxt', '-f', '-'], {cwd: kit.dir, input: wav, maxBytes: MAX_TEXT, ...how});
   };
   const linesOf = got => got.out.toString('utf8').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   /* 저녁달(solio-moon.cjs)에 대고 한 짧은 말. 본인이 방금 한 말이라 글을 그대로 돌려주고, 사람이 기다리므로 차례를 낮추지 않는다 */
   async function dictate(wav, {alive = () => true} = {}) {
-    const got = await recognize(wav, {alive, timeoutMs: SPEAK_MS, low: false});
+    const got = await recognize(wav, {alive, timeoutMs: SPEAK_MS, low: false, lanes: quick});
     if (CANNOT_START.has(got.code)) throw broken();
     if (got.late || got.code !== 0) throw failed('STT_FAILED');
     return linesOf(got).join(' ');

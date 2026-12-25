@@ -1,7 +1,8 @@
 /* 저녁달이 앱에 닿는 창구. 하루 기록과 받아쓰기는 solioMoon, 약속은 치프의 일정(solioChief.agenda)에 적는다.
    화면(moon.mjs)이 아는 바깥은 여기서 내는 port 하나뿐이라, 가짜 port로도 똑같이 돈다 */
 import { openMic } from './mic.mjs';
-import { atOf, freeOn, minuteOf } from './read.mjs';
+import { atOf, freeOn, minuteOf, namesOf } from './read.mjs';
+import { heard } from './heard.mjs';
 
 export function createMoonPort({ moon, chief, copy, changed = () => {}, mic = openMic, now = Date.now }) {
   let snap = null, over = false; const no = code => ({ ok: false, code });
@@ -40,6 +41,7 @@ export function createMoonPort({ moon, chief, copy, changed = () => {}, mic = op
     copy: text => call(async () => ((await copy(text)) === true ? { ok: true } : no('FAIL'))),
     /* 달을 건드린 바로 그때만 마이크가 열린다 */
     async listen() { const r = await call(moon.arm); if (!r.ok) return r; try { return { ok: true, ear: await mic() }; } catch (e) { return no(e?.name === 'NotFoundError' ? 'MIC_NONE' : 'MIC_OFF'); } },
-    hear: pcm => call(moon.hear, { pcm }), ear: () => call(moon.ear), hush: () => { void call(moon.hush); },
+    async hear(pcm) { const r = await call(moon.hear, { pcm }); return r.ok ? { ...r, text: heard(r.text, namesOf(events())) } : r; },
+    ear: () => call(moon.ear), hush: () => { void call(moon.hush); },
   };
 }

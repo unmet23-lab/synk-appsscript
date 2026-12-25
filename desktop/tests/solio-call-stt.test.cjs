@@ -272,6 +272,7 @@ test('저녁달에 대고 한 말: 통화의 길이와 물음 가리기를 거�
   assert.equal(await t.dictate(wav(3)), '오늘 딸기가 달았다. 내일 세 시에 병원 가야 해.');
   assert.equal(seen.length, 1, 'FFmpeg를 거치지 않는다');
   assert.ok(seen[0].bin.endsWith('whisper-cli.exe'));
+  assert.equal(seen[0].args[seen[0].args.indexOf('-t') + 1], String(Math.max(Math.min(os.availableParallelism(), Math.max(2, Math.min(4, Math.floor(os.availableParallelism() / 2)))), Math.min(8, Math.floor(os.availableParallelism() / 2)))), '기다리는 사람을 위해 갈래를 늘린다');
   assert.equal(seen[0].args.at(-1), '-');
   assert.equal(seen[0].proc.input.length, wav(3).length);
   await assert.rejects(maker({run: {code: 1}}).t.dictate(wav(3)), {code: 'STT_FAILED'});
