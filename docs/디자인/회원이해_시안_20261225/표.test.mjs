@@ -316,8 +316,9 @@ test('첫날: 한글 이름을 미루신 분의 로마자 이름으로 부르지
 });
 
 test('첫날: 깨진 칸이나 켜져 있는 소리는 아무것도 지어내지 않는다', () => {
-  const box = start({ 'synk.level.v1': '{깨짐', 'synk.world.sound': 'true', 'synk.campusCafe.ui': 'null', 'synk-path-travel-planner-v4': { consent: false, query: { date: '2027-02-03' } }, 'synk.studyCostCheck.v1': [] });
+  const box = start({ 'synk.level.v1': '{깨짐', 'synk.world.seoul.sound': 'on', 'synk.campusCafe.ui': 'null', 'synk-path-travel-planner-v4': { consent: false, query: { date: '2027-02-03' } }, 'synk.studyCostCheck.v1': [] });
   assert.deepEqual(box, empty());
+  assert.equal(read(start({ 'synk.world.sound': 'true' }), tables, T).sound.value, true, '학교의 소리 칸은 손님이 누르실 때만 적히므로 켜신 것도 고르신 것이다');
   assert.equal(gradeOf({ exam: 2, listening: 90, writing: null, reading: 90 }), undefined);
 });
 
