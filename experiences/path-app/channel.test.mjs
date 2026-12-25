@@ -312,6 +312,10 @@ test('2027년 몽골 TOPIK: 네 회차의 접수 · 시험 · 성적 발표일�
 test('2027년 1월 4일 KVAC 변경: 온라인 예약, 이메일 알림, 출력물, F 계열과 사증발급인정서, 창구 수수료를 모두 알린다', () => {
   const post = POSTS.find((p) => p.id === 'visa-kvac-jan-2027'), text = [...post.points, post.note].map((x) => x.ko).join(' ');
   for (const re of [/2027년 1월 4일부터 한국비자신청센터\(KVAC\) 방문 예약을 온라인으로/, /온라인 예약 때 적은 이메일로 알려/, /인쇄한 종이를 더 주지 않아요/, /출력 서비스/, /2027년 1월 1일부터 모두 KVAC에서 접수/, /F 계열 비자와 사증발급인정서로 신청하는 비자는 업체에 맡길 수 없고, 1월 4일부터 반드시 KVAC/, /미리 보내지 않아도 돼요/]) assert.match(text, re);
+  // 비자포털은 2026-12-22부터 회원가입을 해야 쓴다. 가입이 열리기 전에는 비자센터에 묻는다.
+  assert.match(text, /비자포털\(visa\.go\.kr\)에서 직접 조회할 수도 있지만, 이제 회원가입을 해야 해요/);
+  assert.match(text, /12월 말쯤부터 가입할 수 있을 예정/);
+  assert.match(text, /KVAC 전화 7766-8888이나 이메일 kvacmninfo@iom\.int로 물어보세요/);
   const scam = POSTS.find((p) => p.id === 'scam-visa-guarantee').points[1];
   assert.match(scam.ko, /예약은 무료예요/);
   assert.match(scam.ko, /2027년 1월 4일부터는 온라인 예약도/);
@@ -330,6 +334,33 @@ test('유학 누리집 정보 유출 글은 해당되지 않는 회원도 있다
   assert.match(renderPost(view(createProfile(), { postId: post.id })), /href="https:\/\/www\.studyinkorea\.go\.kr\/leaks\/check\.do"/);
   // 급한 두 소식(몽골 토픽 접수, 비자센터 변경)이 홈의 두 자리를 지킨다
   assert.deepEqual(latestPosts(POSTS, [], 2).map((p) => p.id), ['topik-mn-2027', 'visa-kvac-jan-2027']);
+});
+
+test('하이코리아 방문예약 글은 등록 전과 등록 뒤를 나누고, 이미 한 예약과 멈춘 조회를 함께 알린다', () => {
+  const post = POSTS.find((p) => p.id === 'visa-hikorea-visit-2026'), [before, after, down] = post.points;
+  assert.match(before.ko, /외국인등록을 하지 않은 외국인의 방문예약을 잠시 멈춘다고/);
+  assert.match(before.ko, /예약 없이 내가 사는 곳을 맡는 출입국관서에 가서 신청하면 돼요/);
+  assert.match(before.en, /without a booking/);
+  assert.match(after.ko, /이미 해 둔 예약은 그대로 유효/);
+  assert.match(after.ko, /외국인등록을 마친 사람은 하이코리아에 회원가입을 해야 방문예약을 할 수 있어요/);
+  assert.match(down.ko, /2026년 12월 31일까지/);
+  assert.match(post.note.ko, /입국한 날부터 90일 안에 외국인등록/);
+  // 몽골어 상담은 저녁 6시까지다. 밤 10시까지라고만 적으면 저녁에 전화한 학생이 몽골어로 묻지 못한다.
+  for (const text of [down.ko, POSTS.find((p) => p.id === 'scam-visa-portal-leak-2026').note.ko]) assert.match(text, /몽골어 상담은 (한국 시간으로 )?평일 오전 9시부터 오후 6시까지예요/);
+  for (const url of [post.source.url, post.action.url]) assert.equal(new URL(url).host, 'www.hikorea.go.kr');
+});
+
+test('비자포털과 하이코리아 유출 글은 두 곳의 날짜와 항목을 나누고, 사칭 연락을 공식 번호로 확인하게 한다', () => {
+  const post = POSTS.find((p) => p.id === 'scam-visa-portal-leak-2026');
+  const ko = post.points.map((x) => x.ko).join(' '), en = post.points.map((x) => x.en).join(' ');
+  assert.match(ko, /비자포털은 12월 14일, 하이코리아는 12월 14일과 19일이에요/);
+  assert.match(en, /Korea Visa Portal \(visa\.go\.kr\) on December 14, and on HiKorea on December 14 and 19/);
+  assert.match(ko, /초청자와 비상연락인의 이름과 연락처도/);
+  assert.match(ko, /공지에는 몇 명이 해당하는지도, 내 정보가 유출됐는지 알아보는 방법도 적혀 있지 않아요/);
+  assert.match(ko, /링크와 첨부파일은 열지 마세요/);
+  assert.match(post.note.ko, /1345\(해외에서는 \+82-2-1345\)/);
+  assert.equal(new URL(post.action.url).host, 'www.visa.go.kr');
+  assert.deepEqual(latestPosts(POSTS, [], 2).map((p) => p.id), ['topik-mn-2027', 'visa-kvac-jan-2027'], '급한 두 소식이 홈의 두 자리를 지킨다');
 });
 
 test('비자 대리 신청: 주몽골 대사관 2026-11-23 공고 원문대로 「KVAC나 대사관에 등록한 업체」라고만 적는다', async () => {
