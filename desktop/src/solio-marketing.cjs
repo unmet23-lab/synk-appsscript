@@ -2,7 +2,7 @@
 
 // The only data leaving this module are the existing local work cards and their files.
 const {validDay}=require('./solio-order-shop.cjs');
-const {checkUrl}=require('./site-probe.cjs');
+const {checkUrl}=require('./site-check.cjs');
 const {privateText}=require('./office-page-privacy.cjs');
 const {hash}=require('./solio-ops-sources.cjs');
 const {content}=require('./solio-marketing-content.cjs');

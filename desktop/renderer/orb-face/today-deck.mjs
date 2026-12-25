@@ -82,7 +82,7 @@ export function installTodayDeck(core) {
     const { deckCtl, listCtl } = core, s = core.schedOf(state.accountKey), marks = shopMarks(), tally = listCtl.tally(state.accountKey);
     return deckCtl.scene(today, {
       office: deckCtl.look === 'deck' ? core.officeRowsOf(state, null) : null, put: tally?.bots || null, off: tally?.off || 0, got: marks?.got ?? null, firsts: marks?.firsts || null, checked: s.last ? s.last.doneAt : null,
-      loading: [src.check, src.queue, src.ops, src.collect, src.setup].some(x => x?.state === 'loading'), halted: src.check?.run?.stage === 'aborted',
+      loading: [src.check, src.queue, src.ops, src.collect, src.setup, src.std].some(x => x?.state === 'loading'), halted: src.check?.run?.stage === 'aborted',
       askable: core.opsUsable() && typeof core.opsData?.revision === 'string', web: !!(listCtl.peek().fill || listCtl.peek().form.web),
       ranOnce: src.sched.ranOnce, next: src.sched.next, inside: id => listCtl.peek().last?.inside?.get(id) || null,
       shop: shopNow(), row: id => listCtl.peek().last?.rowOf?.get(id) || '', cleared: (id, row) => cleared(src, id, row),

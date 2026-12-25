@@ -349,6 +349,23 @@ test('짐작해 채운 칸만 있으면 초점은 큰 단추에 두되, 누르�
   assert.deepEqual(window.__errors, []);
 });
 
+test('칸이 하나도 없어도 넣지 않은 값의 알림은 큰 단추 뒤에 두지 않고 보인다. 알릴 것이 없거나 답장이 나온 뒤에는 굴리지 않는다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '머그컵 12,000원;택배 3,500원' } } }), { window, document } = createMiniWindow({ width: 768, height: 544 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }, shown = [];
+  const view = createTodayAskView(body, m => h.do(m.do, m.value), document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true, reveal: (a, b, c, n) => shown.push(n) });
+  await h.do('text', '28일 오후 2시에 머그컵 하나 택배로 보내 주세요'); await h.do('read'); view.render(h.see(), { enter: true });
+  assert.equal(h.see().fields.length, 0);
+  assert.equal(document.activeElement.textContent, '답장과 견적 만들기');
+  assert.ok(shown.length === 1 && shown[0].textContent.includes('택배 3,500원은 넣지 않았습니다'), shown.map(n => n.textContent).join());
+  shown.length = 0; await h.do('make'); view.render(h.see());
+  assert.deepEqual([h.see().step, shown.length], ['made', 0]);
+  await h.do('later'); await h.do('text', '12월 28일 오후 2시에 머그컵 하나 주문할게요'); await h.do('read'); view.render(h.see(), { enter: true });
+  assert.deepEqual([h.see().step, h.see().fields.length, shown.length], ['fill', 0, 0]);
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
+});
+
 test('요일에 따라 값이 다른 것은 아는데 그날의 값을 모르면 가격만 비우고 까닭을 말한다', async t => {
   const h = rig(t, { canon: studioOf('가족사진 250,000원;주말 추가금 50,000원') }), of = k => h.see().fields.find(f => f.key === k)?.value, why = '요일에 따라 가격이 다른 것 같아 가격은 비워 두었습니다.';
   await h.do('text', '토요일 2시에 가족사진이요'); await h.do('read');
@@ -413,4 +430,29 @@ test('준비시간이 모자란 때라도 이미 약속하셨으면 한 번 더 
   const old = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '딸기 케이크 1호 42,000원;최소 준비시간: 48시간' } } });
   await old.do('text', '22일 오전 8시에 딸기 케이크 1호 하나 될까요?'); await old.do('read');
   for (const n of [1, 2]) { await old.do('make'); assert.deepEqual([old.see().step, old.see().note], ['fill', '이미 지난 시각입니다. 받는 날이나 시각을 바꿔 주세요.'], `${n}번째`); }
+});
+
+test('「택배 말고 퀵으로」라서 바꿔 달라는 글일 수 있다고 안내할 때도, 넣지 않은 값의 알림이 함께 보인다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '배너 35,000원;택배 3,500원;퀵 15,000원' } } }), { window, document } = createMiniWindow({ width: 768, height: 544 }), body = document.createElement('div');
+  document.body.append(body);
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }, shown = [];
+  const view = createTodayAskView(body, m => h.do(m.do, m.value), document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true, reveal: (a, b, c, n) => shown.push(n.textContent) });
+  for (const [text, want] of [['28일 오후 2시에 배너 하나요. 택배 말고 퀵으로 보내 주세요', '퀵 15,000원'], ['28일 오후 2시에 배너 하나요. 직접 가는 대신 택배로 받을게요', '택배 3,500원'], ['28일 오후 2시에 배너 하나요. 퀵으로 보내 주세요', '퀵 15,000원']]) {
+    await h.do('text', text); await h.do('read'); shown.length = 0; view.render(h.see(), { enter: true });
+    const seen = [...body.querySelectorAll('.d-note')].filter(n => !n.hidden).map(n => n.textContent).join(' ');
+    assert.ok(seen.includes(want + '은 넣지 않았습니다'), text + ' → ' + seen);
+    // 낮은 창에서 굴려 보일 때도 안내와 알림을 함께 데려온다
+    assert.deepEqual([shown.some(x => x.includes(want + '은 넣지 않았습니다')), shown.some(x => x.includes('바꿔 달라는 글'))], [true, /말고|대신/.test(text)], text);
+  }
+  view.dispose();
+  assert.deepEqual(window.__errors, []);
+});
+
+test('택배에 값이 적힌 가게면, 택배로 달라는 글에서 그 값을 넣지 않았다고 말한다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '머그컵 12,000원;택배 3,500원' } } }), say = '택배 3,500원은 넣지 않았습니다. 받으실 값이면 사무실의 가게 업무에서 더해 주세요.';
+  await h.do('text', '28일 오후 2시에 머그컵 2개 택배로 보내 주세요'); await h.do('read');
+  assert.deepEqual([h.see().facts.map(f => f[1] ?? f.value).slice(0, 2), h.see().tip.endsWith(say)], [['머그컵', '12,000원'], true]);
+  const plain = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '머그컵 12,000원;택배 3,500원' } } });
+  await plain.do('text', '28일 오후 2시에 머그컵 2개 주문할게요'); await plain.do('read');
+  assert.ok(!plain.see().tip.includes('택배'));
 });

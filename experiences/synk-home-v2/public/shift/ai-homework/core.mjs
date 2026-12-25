@@ -57,10 +57,11 @@ export function dayOf(start, today) {
   return Math.min(DAYS, Math.max(1, rawDay(start, today)));
 }
 
-/** 주소의 s가 날짜 꼴이면 그것이 이기고, 아니면 이 기기에 적어 둔 시작일, 둘 다 없으면 null(시작 쪽) */
+/** 주소에 s가 있으면 그 값만 본다(날짜 꼴이 아니면 시작 쪽). s가 없을 때만 이 기기에 적어 둔 시작일을 쓰고, 그것도 없으면 null(시작 쪽) */
 export function resolveStart(param, stored) {
   const fromUrl = parseStart(param);
   if (fromUrl) return { start: fromUrl, from: 'url' };
+  if (param !== null && param !== undefined) return { start: null, from: null };
   const fromStore = parseStart(stored);
   if (fromStore) return { start: fromStore, from: 'store' };
   return { start: null, from: null };
@@ -81,6 +82,8 @@ export function pageFor(search, stored, today) {
   const q = new URLSearchParams(search || '');
   const { start, from } = resolveStart(q.get('s'), stored);
   if (!start) return { name: 'start' };
+  // 앱 안에서 복사해 온 주소(시작일 없는 cal=1)는 이 기기에 하던 과정이 있어도 새로 시작하는 쪽을 연다
+  if (q.get('cal') === '1' && from === 'store') return { name: 'start', anew: true };
   // 1일째 쪽의 「달력에 7일 알림 넣기」는 시작일을 지닌 채 시작 쪽을 다시 연다
   if (q.get('cal') === '1') return { name: 'start', start };
   const current = dayOf(start, today);
@@ -298,6 +301,27 @@ export function taskFromSearch(search) {
   return { task, role: ROLE_IDS.includes(role) ? role : null, title: TASK_TITLES[task] };
 }
 
+/** 일 이름이 「내 일 하나」의 일과 같으면 그 열쇠를 돌려준다. 손님이 직접 적은 이름은 null이라 주소에 실리지 않는다 */
+export function entryOf(title) {
+  const task = Object.keys(TASK_TITLES).find((k) => TASK_TITLES[k] === title);
+  return task ? { task, role: null, title } : null;
+}
+
+/** 달력 단추가 있는 시작 쪽 주소. 앱 안에서 복사해 다른 브라우저로 옮길 때 쓴다. 하던 과정의 달력 넣기(keep)면 그 시작일을, 들고 온 일이 있으면 그 열쇠를 지닌다 */
+export function startUrl(base, { keep = null, entry = null } = {}) {
+  const u = new URL(PAGE, base);
+  u.search = '';
+  u.hash = '';
+  if (keep) u.searchParams.set('s', keep);
+  u.searchParams.set('cal', '1');
+  if (entry?.role) u.searchParams.set('role', entry.role);
+  if (entry) u.searchParams.set('task', entry.task);
+  return u.href;
+}
+
+/** 4일의 홍보 글용 요청문을 쓸 일인가. 「홍보 글」, 「홍보 문구 쓰기」처럼 글을 쓰는 일로 끝날 때만이고 「홍보비 정산」은 아니다. 일 이름을 비워 둔 사람에게도 홍보 글용을 보인다 */
+export const isPromoTask = (task) => !task || /홍보\s*(용\s*)?(글|문구|게시글|게시물|포스팅)\s*(쓰기|짓기|작성|작성하기|만들기|올리기|초안|초안 쓰기)?$/.test(task.trim());
+
 /* ── 이 기기에 두는 것 ───────────────────────────────────── */
 export const PATHS = Object.freeze(['scheduled', 'calendar']);
 export const ANSWERS = Object.freeze(['applied', 'not_yet']);
@@ -344,27 +368,78 @@ export function normalize(raw) {
   return s;
 }
 
-/** 저장이 막힌 브라우저(사생활 보호 창 등)에서도 던지지 않는다. ok가 false면 쪽을 연 동안만 기억한다 */
+/**
+ * 저장이 막힌 브라우저(사생활 보호 창 등)에서도 던지지 않는다. ok가 false면 쪽을 연 동안만 기억한다.
+ * key 한 칸에는 지금 과정을, `key:시작일` 칸에는 다른 시작일의 주소를 열어 잠시 비켜 둔 과정을 둔다.
+ * 손님이 비우고 새로 시작한 과정은 기록을 남기지 않고 비웠다는 표시(gone)만 둔다. 옛 알림이나 열어 둔 옛 탭이 그 과정을 되살리지 않게 한다.
+ * 달력 알림은 날마다 새 탭을 여니, 쓸 때는 늘 저장소의 최신 기록을 다시 읽어 그 위에 고친다(edit).
+ */
 export function makeStore(getStorage, key = STORE_KEY) {
   let ls = null;
   let ok = true;
-  let mem = null;
+  const mem = new Map();
   try {
     ls = getStorage();
     ls.setItem(`${key}:t`, '1');
     ls.removeItem(`${key}:t`);
   } catch { ok = false; ls = null; }
+  const read = (k) => {
+    try { return JSON.parse((!ok && mem.has(k) ? mem.get(k) : ls?.getItem(k)) ?? null); } catch { return null; }
+  };
+  const write = (k, state) => {
+    mem.set(k, JSON.stringify(state));
+    if (!ok) return;
+    try { ls.setItem(k, mem.get(k)); } catch { ok = false; }
+  };
+  const drop = (k) => {
+    mem.set(k, 'null');
+    if (!ok) return; // 앞선 저장이 막혔으면 기기에 남은 사본이 마지막 기록이다. 지우지 않는다
+    try { ls.removeItem(k); } catch { /* 지우지 못하면 둔다 */ }
+  };
+  const aside = (start) => `${key}:${start}`;
+  const load = () => normalize(read(key));
+  const save = (state) => write(key, state);
+  /** 그 시작일의 기록. 지금 과정이거나 비켜 둔 과정이면 돌려주고, 이 기기에 없으면 null */
+  const course = (start) => {
+    if (!start) return null;
+    const now = load();
+    if (now.s === start) return now;
+    const kept = normalize(read(aside(start)));
+    return kept.s === start ? kept : null;
+  };
+  /** 손님이 비우고 새로 시작한 과정의 시작일인지 */
+  const gone = (start) => load().s !== start && read(aside(start))?.gone === true;
   return {
     // 처음 시험 저장은 됐어도 본 저장이 다 차서 막히면 그때부터 쪽을 연 동안만 기억한다
     get ok() { return ok; },
-    load() {
-      if (!ok) return normalize(mem);
-      try { return normalize(JSON.parse(ls.getItem(key))); } catch { return fresh(); }
+    load,
+    save,
+    course,
+    gone,
+    /** 그 시작일의 과정만 비우고 아직 시작하지 않은 새 과정(일 이름만)을 둔다. 지금 과정이 다른 것이면 지우지 않고 비켜 둔다 */
+    clear(start, task = '') {
+      const now = load();
+      if (now.s && now.s !== start) write(aside(now.s), now);
+      write(aside(start), { gone: true });
+      save({ ...fresh(), task });
     },
-    save(state) {
-      mem = JSON.parse(JSON.stringify(state));
-      if (!ok) return;
-      try { ls.setItem(key, JSON.stringify(state)); } catch { ok = false; }
+    /** 그 시작일의 과정을 지금 과정으로 연다. 하던 다른 과정은 지우지 않고 비켜 둔다 */
+    open(start) {
+      const now = load();
+      if (now.s === start) return now;
+      const next = course(start) || { ...(now.s ? fresh() : now), s: start };
+      if (now.s) write(aside(now.s), now);
+      save(next);
+      drop(aside(start));
+      return next;
+    },
+    /** state와 같은 과정의 최신 기록에 change를 얹어 저장하고 돌려준다. 다른 탭에서 적은 칸은 그대로 남는다 */
+    edit(state, change) {
+      if (gone(state.s)) return change(state); // 다른 탭에서 비운 과정은 되살리지 않는다
+      const now = load();
+      const next = change(course(state.s) || state);
+      write(!now.s || now.s === state.s ? key : aside(state.s), next);
+      return next;
     },
   };
 }
@@ -374,9 +449,26 @@ export function timesOf(state) {
   return { before: state.d1.minutes, perWeek: state.d1.perWeek, runs: state.runs, hourly: state.d1.hourly ?? null };
 }
 
+/**
+ * 1일의 횟수와 시간, 한 시간의 값 가운데 바꾼 칸(put)만 고친다. 값이 undefined면 그 칸을 비운다.
+ * 계산한 절감 구간이 달라지면 앞 계산을 보고 고른 구간은 비워 다시 고르게 한다
+ */
+export function setTimes(state, put) {
+  const d1 = Object.fromEntries(Object.entries({ ...state.d1, ...put }).filter(([, v]) => v !== undefined));
+  const next = { ...state, d1 };
+  const calc = (s) => bandOf(weeklySaved(timesOf(s)));
+  return calc(next) === calc(state) ? next : { ...next, band: null };
+}
+
 /** 써 본 기록 한 칸을 보태거나(add) 지운다(drop). 평균이 바뀌니 골라 둔 절감 구간은 다시 고르게 비운다 */
 export const addRun = (state, { run, fix }) => (state.runs.length >= RUNS.max ? state : { ...state, runs: [...state.runs, { run, fix }], half: {}, band: null });
 export const dropRun = (state, i) => ({ ...state, runs: state.runs.filter((_, k) => k !== i), band: null });
+/** 화면에 보이던 목록(shown)에서 i번째를 지울 때 최신 기록(runs)의 자리. 다른 탭에서 이미 지워 같은 시간의 줄이 화면보다 적으면 -1(남은 줄을 지우지 않는다) */
+export const findRun = (runs, shown, i) => {
+  const same = (r) => r && r.run === shown[i].run && r.fix === shown[i].fix;
+  if (runs.filter(same).length < shown.filter(same).length) return -1;
+  return same(runs[i]) ? i : runs.findLastIndex(same);
+};
 
 export const timesComplete = (state) => weeklySaved(timesOf(state)) !== null;
 

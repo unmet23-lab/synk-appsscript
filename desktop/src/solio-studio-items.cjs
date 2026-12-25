@@ -4,6 +4,7 @@
 // 「레터링 케이크 1호(15cm)」를 「레터링 1호」라고 한다. 이름을 낱말로 나누고, 「케이크」와 그 가게의 모든 상품에 붙는 낱말은 있어도 없어도 되는 말로 본다.
 // 나머지 낱말이 이름의 차례대로 이어져 있으면 그 상품이다(item). 떨어져 있거나, 다른 상품의 낱말이 함께 있거나, 한 낱말로 줄여 불렀으면 확인을 받을 짐작이다(maybe).
 // 둘 이상으로 읽히면 고르지 않는다(many). 글에 적힌 이름이 상품보다 긴지(「화이트 초코 1호」)는 이름을 읽는 화면(solio-ask-read.mjs)이 마지막으로 견준다
+const {unknown}=require('./solio-studio-counts.cjs');
 const {spans}=require('./solio-day-words.cjs');
 const plain=s=>s.normalize('NFKC').toLowerCase().replace(/케[익잌잇]/g,'케이크').replace(/(?<=\d),(?=\d{3}(?!\d))/g,'').replace(/\d+\s*호(?=점|선)/g,' ')
   .replace(/(?<=\d)\s*(?:킬로(?:그램)?|키로(?:그램)?)/g,'kg').replace(/(?<=\d)\s*센[치티](?:미터)?/g,'cm').replace(/(?<=\d)\s*미터/g,'m');
@@ -84,7 +85,8 @@ function choose(rows,said,{exact=[]}={}){
   const spots=[...exact.filter(row=>!goods.some(g=>g.row===row&&g.need.some(w=>not.has(w)))).flatMap(row=>spot(goods.find(g=>g.row===row&&!g.short)||{row,parts:[],need:[],name:[]},letters(row),true)),
     ...live.filter(g=>g.need.every(seen)&&!(g.short&&clash(g))).flatMap(g=>phrases(g).flatMap(p=>spot(g,p,false))).filter(s=>s.g.need.length>1||next(s.end))];
   // 겹친 자리에서는 낱말을 더 많이 맞힌 상품이 이긴다(「화이트 초코 1호」와 「초코 1호」). 그다음은 긴 자리, 그대로 적힌 이름 차례다
-  const more=(a,b)=>a.g.parts.length>b.g.parts.length&&b.g.parts.every(w=>a.g.parts.includes(w));
+  // 낱말이 더 많은 상품이 먼저다. 짧은 이름이 그대로 적혔고 긴 이름에만 있는 말(「1호(15cm, 2~3인)」의 15cm)이 글에 없으면 그러지 않는다
+  const more=(a,b)=>a.g.parts.length>b.g.parts.length&&b.g.parts.every(w=>a.g.parts.includes(w))&&!(b.as&&!a.as&&!a.g.parts.some(w=>!b.g.parts.includes(w)&&seen(w)));
   const beats=(o,s)=>o.g.row!==s.g.row&&o.at<s.end&&o.end>s.at&&(more(o,s)||(!more(s,o)&&o.at<=s.at&&o.end>=s.end&&(o.end-o.at>s.end-s.at||(o.as&&!s.as))));
   const kept=spots.filter(s=>!spots.some(o=>beats(o,s)));
   // 이름 없이 크기만 말한 것(「명함 100장이랑 200장」의 200장)은 이어 말했거나 수가 붙었을 때만 또 하나의 상품이다
@@ -108,7 +110,11 @@ function choose(rows,said,{exact=[]}={}){
       words.some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w)+'|'+TWIN(regex(w)))))return {item:null,maybe:null,many:true};
     // 다른 상품의 낱말(「초코도 하나요」, 「2호는 얼마예요」)이 함께 있거나, 가격표에 없는 물건을 이어 말했거나, 낱말이 더 있을 뿐 똑같이 읽히는 상품(딸기 타르트 1호)이 있으면 확인을 받는다
     const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&heard(w)))||new RegExp(me+SOME+pad+MORE).test(text),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
-    const sure=!not.size&&!others&&!rival&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
+    // 모든 상품에 붙는 이름(「전단지」)을 규격에 바로 이어 부르지 않은 글에 모르는 말이 있으면 다른 물건일 수 있어 확인을 받는다(「명함 4,000장 단면」, 「지난번 전단지 잘 받았어요. 이번엔 명함 4,000장 단면이요」, 「전단지 가게죠? 명함 4,000장 단면이요」).
+    // 떨어져 있는 이름이 왜 나왔는지는 가리지 않는다. 앞 두 글자로 줄여 부른 것(「전단」)은 그 이름이다
+    const called=w=>{const name=w.slice(0,2);return mySpots.some(s=>text.slice(s.at,s.end).includes(name)||new RegExp(name+'[가-힣]{0,2}\\s*$').test(text.slice(0,s.at))||new RegExp('^\\s*'+name).test(text.slice(s.end)));};
+    const left=()=>mySpots.reduce((t,s)=>t.slice(0,s.at)+' '.repeat(s.end-s.at)+t.slice(s.end),text).replace(new RegExp(any,'g'),' '),stray=every.some(w=>w!=='케이크'&&!called(w))&&unknown(left());
+    const sure=!not.size&&!others&&!rival&&!stray&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
     return {item:sure?row:null,maybe:sure?null:row,many:false};
   }
   // 떨어져 있는 낱말도 본다: 「제일 큰 3호로 생크림 하나요」. 이름의 낱말이 하나는 있어야 하고(「1월 1일(금)」은 「가족사진 금~일」의 이름이 아니다), 크기가 여럿인 상품이면 크기도 있어야 한다

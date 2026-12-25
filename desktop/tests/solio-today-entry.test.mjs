@@ -415,6 +415,15 @@ test('「이번 주 안에 할 일」을 펼치면 펼친 줄과 그 아래까�
   } finally { holder.getBoundingClientRect = before; m.view.dispose(); }
 });
 
+test('일을 하는 단추는 같은 자리를 이어 누르신 것을 받지 않는다. 첫 누름에 화면이 바뀌면 둘째 누름은 다음 줄을 넘기거나 읽지 않으신 물음에 답한다', () => {
+  const m = mount(), hit = (c, detail) => { const n = m.sent.length; m.host.querySelector(`[data-c="${c}"]`).dispatchEvent(new m.window.MouseEvent('click', { bubbles: true, cancelable: true, detail })); return m.sent.length - n; };
+  for (const [scene, does, picks] of [[sceneOf({ check: { ...CHECK(), fixes: CONSENT }, queue: { ...QUEUE, later: [] }, ui: { sel: 'check:backup' } }), 'ok:', ['row:', 'week', 'no:']], [sceneOf({ ui: { sel: 'queue:replies' } }), 'act:', ['row:', 'fine', 'ask:']]]) {
+    const one = head => scene.controls.find(c => !c.off && c.id.startsWith(head)).id; m.view.render(scene);
+    assert.deepEqual([1, 2, 3, 0].map(d => hit(one(does), d)), [1, 0, 0, 1], does); // 0은 키보드다
+    for (const c of picks) assert.deepEqual([1, 2].map(d => hit(one(c), d)), [1, 1], c + ' 고르기와 닫기는 몇 번이든 받는다');
+  }
+});
+
 test('뷰의 누름은 열쇠만 보낸다: 단추는 c, 칸은 field, 키는 key', () => {
   const m = mount();
   const s = sceneOf({ ui: { sel: 'setup:canon' } });
