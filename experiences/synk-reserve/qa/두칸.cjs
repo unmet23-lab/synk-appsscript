@@ -199,10 +199,13 @@ const measure = () => {
     };
     const logo = nav.querySelector('.rs-logo'), mark = logo?.querySelector('img');
     const buttons = [...nav.querySelectorAll('.rs-langs button')], ib = img && box(img);
+    // 그림에서 두 이름이 있는 높이(168~515)가 칸에 다 들어오는지
+    const k = img && Math.max(img.clientWidth / 1080, img.clientHeight / 684), off = img && (684 * k - img.clientHeight) / 2;
+    const namesIn = !!img && 168 * k >= off && 515 * k - off <= img.clientHeight;
     out.nameCardPanel = {
       shown: visible(panel) && p.w > 0 && p.h > 0, box: p, bottom: p.b + scrollY,
       radius: getComputedStyle(panel).borderRadius, gapToTri: first ? box(first).y - p.b : null,
-      imgOk: visible(img) && img.complete && img.naturalWidth === 1080 && img.naturalHeight === 684 && ib.w > 0 && ib.h > 0 && inside(ib),
+      imgOk: visible(img) && img.complete && img.naturalWidth === 1080 && img.naturalHeight === 684 && ib.w > 0 && ib.h > 0 && inside(ib) && namesIn,
       imgWidth: ib?.w || 0, name: text('.rs-nc-k > span:first-child'), title: text('.rs-nc-t'), arrow: text('.rs-nc-k .arr'),
       navBelow: nb.y >= p.b && clickable(logo) && visible(mark) && mark.naturalWidth > 0,
       langBtnsClickable: buttons.length === 3 && buttons.every(clickable),

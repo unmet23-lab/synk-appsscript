@@ -283,6 +283,22 @@ test('이름 카드 칸은 머리말에서 로고 줄 바로 앞에 숨겨 두�
   assert.doesNotMatch(rules, /animation|gradient|text-decoration\s*:\s*[^;]*underline/i);
 });
 
+test('이름 카드 그림은 어느 폭에서도 한글 이름과 몽골어 이름을 자르지 않는다', () => {
+  // 그림(1080x684)에서 글자가 있는 높이는 168~515다. 폭에 맞춰 커지고 높이는 묶여 있어, 넓어질수록 위아래가 잘린다(태블릿 세로에서 이름이 반만 보였다)
+  const css = readLf('src/reserve.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const img = css.match(/\n\.rs-nc-img\s*\{([^{}]*)\}/)?.[1] || '';
+  const wide = css.match(/@media \(min-width: ([\d.]+)px\) \{\s*\.rs-nc \{[^{}]*display: grid;[\s\S]*?\.rs-nc-img \{([^{}]*)\}/);
+  assert.ok(wide, '넓은 화면에서 그림을 글 옆에 두는 규칙');
+  const px = (rule, key) => Number(rule.match(new RegExp(`(?:^|[\\s;])${key}:\\s*(\\d+)px`))?.[1]);
+  const cut = (w, h) => {
+    const k = Math.max(w / 1080, h / 684), off = (684 * k - h) / 2;
+    return Math.max(0, off - 168 * k, 515 * k - off - h);
+  };
+  assert.equal(cut(px(wide[2], 'width'), px(wide[2], 'height')), 0);
+  // 칸 바깥 여백 10px, 테두리 1px, 안쪽 여백 20px이 양쪽에 있다
+  for (let vw = 320; vw < Number(wide[1]); vw++) assert.equal(cut(vw - 62, px(img, 'height') - 2), 0, `폭 ${vw}px`);
+});
+
 test('이름 카드 칸과 띠는 들어온 곳, 언어와 쪽에 따라 하나만 보이거나 둘 다 숨는다', () => {
   for (const [from, mnPanel, mnRibbon] of [
     ['ig-synkmn', true, false], ['ig-reels', true, false], ['ig-', true, false],

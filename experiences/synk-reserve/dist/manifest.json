@@ -193,7 +193,7 @@
   },
   "reserve/index.html": {
     "bytes": 24869,
-    "sha256": "ded20c55507eac46c08435aeda9a33addfce4c3264cbcdcb7b3b7c3299e3da1c"
+    "sha256": "d832bac5d38cf97cd028fa61c1f3dc4d628a5990f539fbdfbad59902ac3d4324"
   },
   "reserve/og.jpg": {
     "bytes": 136173,
@@ -212,12 +212,12 @@
     "sha256": "1a5c668a9ff9d1a27b1c0070fe76d583798733892f4091e90ec76c6acf8fe2cf"
   },
   "reserve/reserve.css": {
-    "bytes": 66774,
-    "sha256": "a24f77b3f85fdc0cd5b2db76b98b9c1fe94eeaaa7e78c7436775a44bde8f23fd"
+    "bytes": 66995,
+    "sha256": "0872b99a24017e203d074b89983abc2e81db4d792ce022cac390d751f45314f3"
   },
   "reserve/solio/index.html": {
     "bytes": 6343,
-    "sha256": "be34dde066ce885d9bb2bd14972c12d23203afc57b68bf6ca3f63393fda2e0f5"
+    "sha256": "ee9cd83fe063336dba0266c915190e8e4220445e9d8d218587d70323c39ecec1"
   },
   "reserve/solio/og.jpg": {
     "bytes": 47136,

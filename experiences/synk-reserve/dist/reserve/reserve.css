@@ -817,9 +817,9 @@ html[data-page="solio"] .rs-tag{color:var(--ink)}
   border: 1px solid #e5e5e5;
 }
 
-@media (min-width: 900.02px) {
+/* 그림은 1080x684이고 두 이름은 그 가운데에만 있다. 폭만 넓어지면 위아래가 잘리므로 600px부터 그림을 300px로 묶고 글 옆에 둔다 */
+@media (min-width: 600px) {
   .rs-nc {
-    margin: 12px 12px 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto 1fr;
@@ -837,5 +837,11 @@ html[data-page="solio"] .rs-tag{color:var(--ink)}
     width: 300px;
     height: 190px;
     margin-top: 0;
+  }
+}
+
+@media (min-width: 900.02px) {
+  .rs-nc {
+    margin: 12px 12px 0;
   }
 }
