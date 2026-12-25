@@ -186,6 +186,9 @@ test('12-25 파일 맨 위에 잘못 적은 칸은 거부하되 걸린 줄은 �
     const x = 낱말.읽기(파일(t, 원));
     assert.deepEqual([x.ok, x.걸린줄], [false, [옮김]], JSON.stringify(원).slice(0, 80));
   }
+  // 계정 목록에 빈 값이 섞여도 남은 계정의 낱말은 안다.
+  const 섞임 = 낱말.읽기(파일(t, { version: 1, rows: [{ ...걸림, accountKeys: [null, ...걸림.accountKeys, ''] }] }));
+  assert.deepEqual([섞임.ok, 섞임.걸린줄], [false, [걸림]]);
   const 때 = new Date('2026-12-21T00:00:00Z');
   assert.equal(낱말.끝줄낼수있나(걸림, 때), true);
   for (const 남은 of ['lab-instagram', 'lab-facebook']) {

@@ -6789,6 +6789,10 @@ test('12-25 작업실 채널: 번호 주소에서는 핸들을 지어내지 않�
   const 둘 = [계정('a', 61500000000124, 'other'), 계정('b', 61500000000123, 'mine')];
   assert.equal(짓기(번호(61500000000123), 둘).handle, 'mine');
   assert.equal(짓기('https://www.facebook.com/61500000000123', 둘).handle, 'mine');
+  for (const 앞 of ['mobile', 'web', 'm']) {
+    const 바꿈 = (x) => ({ ...x, canonicalUrl: x.canonicalUrl.replace('www', 앞) });
+    assert.equal(짓기(번호(61500000000123).replace('www', 앞), 둘.map(바꿈)).handle, 'mine', 앞);
+  }
   const 빈주소 = 짓기('', [{ id: 'c', platform: 'facebook', name: 'x', handle: '', canonicalUrl: 'https://www.facebook.com/1311331138729740' }]);
   assert.deepEqual([빈주소.url, 빈주소.handle, 빈주소.accountUrl], ['', null, 'https://www.facebook.com/1311331138729740']);
 });
@@ -6818,4 +6822,19 @@ test('12-25 계정 낱말: 운영 작업실처럼 주소가 계정 칸이나 댓
       if (바람) assert.equal(report.items[0].reason, 바람, 이름);
     }
   }
+});
+
+test('12-25 계정 낱말: 댓글의 페이지 번호가 우리가 아는 다른 페이지면 채널에 남은 옛 핸들이나 주소로 비우지 않는다', (t) => {
+  const { repo, 파일 } = 낱말색인(t);
+  fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': { platform: 'facebook', handle: 'facebook.com/synkworld' }, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: '1311331138729740' } } }));
+  const idx = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+  const 몫 = (칸) => 검증.isAccountWordComment({ text: 'ТЕСТ' }, idx, { key: 'uuid', platform: 'facebook', ...칸 });
+  const 우리 = '1140051542527584', 캄보디아 = '1311331138729740';
+  for (const 칸 of [{ handle: 'synkworld' }, { handle: null, url: 'https://www.facebook.com/synkworld' }, { handle: null, url: `https://www.facebook.com/${우리}` }]) {
+    assert.equal(몫({ ...칸, pageId: 캄보디아 }), false, JSON.stringify(칸));
+    assert.equal(몫({ ...칸, pageId: 우리 }), true);
+    assert.equal(몫({ ...칸, pageId: null }), true);
+    assert.equal(몫({ ...칸, pageId: '999999999999999' }), true, '모르는 번호면 채널 정보로 본다');
+  }
+  assert.equal(몫({ handle: 'synklab.np', pageId: 우리 }), true);
 });

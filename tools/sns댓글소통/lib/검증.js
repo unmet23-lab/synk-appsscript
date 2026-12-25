@@ -465,11 +465,16 @@ function 계정채널열쇠들(account, 목록줄) {
 }
 
 /** 작업실 채널 { platform, handle, url, pageId } → 채널 열쇠들. 핸들이 비었거나 이름이 아닐 때만 주소로 찾는다 — 핸들이 맞는 채널에 옛 주소가
- *  남아 있어도 남의 낱말을 얹지 않는다. pageId는 수신함이 댓글마다 적은 메타 페이지 번호라 이름이 바뀌어도 맞다. */
-function 작업실채널열쇠들({ platform, handle, url, pageId } = {}) {
-  const 페북 = String(platform || '').trim().toLowerCase() === 'facebook';
-  return [...new Set([채널핸들열쇠(platform, handle) || 채널핸들열쇠(platform, url), 페북 ? 채널핸들열쇠(platform, pageId) : null].filter(Boolean))];
+ *  남아 있어도 남의 낱말을 얹지 않는다. pageId는 수신함이 댓글마다 적은 메타 페이지 번호라 이름이 바뀌어도 맞다. 우리가 아는 페이지(아는페이지)의
+ *  번호면 그것만 믿는다 — 채널을 다른 페이지로 다시 이은 뒤 계정에 남은 옛 핸들이나 주소로 남의 낱말을 얹지 않는다. */
+function 작업실채널열쇠들({ platform, handle, url, pageId } = {}, 아는페이지 = null) {
+  const 페이지 = String(platform || '').trim().toLowerCase() === 'facebook' ? 채널핸들열쇠(platform, pageId) : null;
+  if (페이지 && 아는페이지?.has(페이지)) return [페이지];
+  return [...new Set([채널핸들열쇠(platform, handle) || 채널핸들열쇠(platform, url), 페이지].filter(Boolean))];
 }
+
+/** 우리 계정 목록에서 번호로 아는 페이스북 페이지 열쇠 모두(facebook:id:<번호>). */
+const 아는페이지들 = (목록) => new Set(Object.entries(목록 || {}).flatMap(([k, v]) => 계정채널열쇠들(k, v)).filter((k) => k.startsWith('facebook:id:')));
 
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
 function postKeyOf(url) {
@@ -489,7 +494,7 @@ function postKeyOf(url) {
 }
 
 /**
- * DM 캠페인 목록 → { posts: Map<postKey, { keywords:Set, account, source }>, keywordsByAccount: Map<account, Set>, accountWords: Map<account, Set>, accountWordsError }.
+ * DM 캠페인 목록 → { posts: Map<postKey, { keywords:Set, account, source }>, keywordsByAccount: Map<account, Set>, accountWords: Map<account, Set>, pageKeys: Set<아는 페이스북 페이지 열쇠>, accountWordsError }.
  * 읽는 곳: docs/마케팅/<편>/게시/<판>/원고.json(dm.keyword) + 같은 편 게시결과.json(판 주소 · 게시물ID),
  *          ~/SYNK_보안/sns-dm-publications/**\/*.status.json(있으면 keyword · url · media_id),
  *          docs/마케팅/댓글DM_계정낱말.json(Meta 자동화가 계정 전체 댓글에 거는 낱말 — 걸려 있는 동안만 accountWords에 든다).
@@ -545,6 +550,7 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   // 계정 낱말은 게시물을 가리지 않는다. 끝줄이 꺼진 뒤에도 이미 나간 캡션에는 낱말 줄이 남으므로 끝줄 켜짐이 아니라 자동화가 걸려 있는 동안을 따른다.
   // 낱말 파일의 계정열쇠(lab-instagram)는 우리 계정 목록의 열쇠다. 작업실 채널은 제 id(UUID)를 쓰므로 계정 목록의 플랫폼과 핸들로도 적어 둔다.
   const accountWords = new Map();
+  let pageKeys = new Set();
   const 넣기 = (열쇠, ws) => { if (!열쇠) return; const s = accountWords.get(열쇠) || new Set(); for (const w of ws) s.add(w); accountWords.set(열쇠, s); };
   const 지정낱말 = accountWordsFile || process.env.SYNK_ACCOUNT_WORDS_FILE || null;
   const 낱말 = 계정낱말.읽기(지정낱말 || path.join(repoRoot, 'docs', '마케팅', '댓글DM_계정낱말.json'));
@@ -555,6 +561,7 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   if (낱말줄.length) {
     const 목록글 = JSON읽기(accountsFile || path.join(repoRoot, 'docs', '마케팅', 'sns-계정.json'));
     const 계정목록 = 목록글 && typeof 목록글.accounts === 'object' && 목록글.accounts ? 목록글.accounts : {};
+    pageKeys = 아는페이지들(계정목록);
     for (const r of 낱말줄) {
       // 줄에서 빠졌어도 같은 페이지에 이어진 계정이면 자동화가 답한다.
       for (const account of 계정낱말.페이지계정들(r.accountKeys)) {
@@ -575,7 +582,7 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
   const 까닭 = !낱말.ok && 낱말.까닭 !== '파일 없음' ? 낱말.까닭
     : !낱말.ok && 지정낱말 ? '지정한 계정 낱말 파일이 없다(옵션이나 SYNK_ACCOUNT_WORDS_FILE)'
     : 못이음.length ? `계정 목록에서 채널(플랫폼과 핸들)로 잇지 못한 켜진 계정: ${[...new Set(못이음)].join(', ')}` : null;
-  return { posts, keywordsByAccount, accountWords, accountWordsError: 까닭 };
+  return { posts, keywordsByAccount, accountWords, pageKeys, accountWordsError: 까닭 };
 }
 
 /** 게시물 본문이 댓글 키워드 자동 DM을 안내할 때 따옴표·낫표 속 키워드를 뽑는다(저장소 파일이 없어도 SYNK-talk 이중 답글 방지). */
@@ -625,7 +632,8 @@ function accountWordsFor(dmIndex, account) {
   const out = new Set();
   const m = dmIndex?.accountWords;
   if (!m || !account) return out;
-  const 열쇠들 = typeof account === 'string' ? [account] : [account.key, ...작업실채널열쇠들(account)];
+  const 채널열쇠들 = typeof account === 'string' ? [] : 작업실채널열쇠들(account, dmIndex.pageKeys);
+  const 열쇠들 = typeof account === 'string' ? [account] : dmIndex.pageKeys?.has(채널열쇠들[0]) ? 채널열쇠들 : [account.key, ...채널열쇠들];
   for (const k of 열쇠들) for (const w of (k && m.get(k)) || []) out.add(w);
   return out;
 }
@@ -1471,7 +1479,7 @@ function validateReplyOutput(output, ctx = {}) {
 
 module.exports = {
   normalize, maskPii, hasPii, PII_MASK, detectHardEscalation, URGENT_CATEGORIES, isSpam, classifySpam, SPAM_TYPES, TRIAGED_STATES,
-  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠, 계정채널열쇠들, 작업실채널열쇠들,
+  postKeyOf, loadDmCampaignIndex, extractCaptionDmKeywords, dmKeywordsFor, isDmOwnedComment, isAccountWordComment, isCampaignDmComment, accountWordsFor, 채널핸들열쇠, 계정채널열쇠들, 작업실채널열쇠들, 아는페이지들,
   handleKey, extractMentions, stripLeadingMention, isSelfComment, alreadyAnswered, alreadyTriaged, preFilterComment, commentLanguageAllowed, languageKey, 허용주소만인가,
   SLOP_PHRASES, ZERO_WIDTH_RE, hasNonHangulLetters, guessLanguage, scriptCounts, scriptMismatch, jaccard, tooSimilar, linkAllowed, unverifiedPromise, normalizeMoney, findUrls, checkReplyQuality, validateReplyOutput,
 };

@@ -151,6 +151,15 @@ test('받은편지함셈: 계정 목록의 플랫폼과 핸들로 채널을 잇�
   for (const 칸 of [{ url: 번호 }, { url: '', accountUrl: 'https://www.facebook.com/61500000000123' }]) {
     assert.deepEqual(m.받은편지함셈(조건, { 채널들: 채널들.map((c) => (c.id === 'c-fb' ? { ...c, handle: null, ...칸 } : c)), 행들, 계정: { ...계정, 'lab-facebook': { platform: 'facebook', handle: null, publicUrl: 번호 } }, 검증 }), 답);
   }
+  // 이름이 바뀌었거나 핸들과 주소가 비어도 댓글에 적힌 페이지 번호로 잇고, 옛 이름이 남은 채널의 다른 페이지 댓글은 세지 않는다.
+  const 번호행 = (n) => 행들.map((x) => (x?.channelId === 'c-fb' ? { ...x, sourceAccountId: n } : x));
+  const 계정2 = { ...계정, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: '1311331138729740' } };
+  for (const 칸 of [{ handle: 'synk.renamed' }, { handle: null }, { handle: null, accountUrl: 'https://www.facebook.com/synklab.np' }]) {
+    const 바뀐 = 채널들.map((c) => (c.id === 'c-fb' ? { ...c, ...칸 } : c));
+    assert.deepEqual(m.받은편지함셈(조건, { 채널들: 바뀐, 행들: 번호행('1140051542527584'), 계정: 계정2, 검증 }), 답, JSON.stringify(칸));
+    assert.deepEqual(m.받은편지함셈(조건, { 채널들: 바뀐, 행들: 번호행('1311331138729740'), 계정: 계정2, 검증 }).L0001, { 까닭: 'NO_CHANNEL' });
+  }
+  assert.deepEqual(m.받은편지함셈(조건, { 채널들, 행들: 번호행('1311331138729740'), 계정: 계정2, 검증 }).L0001.행.map((x) => x.플랫폼), ['instagram']);
   assert.deepEqual(m.대상({ accountKeys: ['lab-instagram'] }).플랫폼들, ['instagram', 'facebook']);
   assert.deepEqual(m.받은편지함셈([{ ...조건[0], accountKeys: ['없는-계정'] }], { 채널들, 행들, 계정, 검증 }).L0001, { 까닭: 'NO_CHANNEL' });
 });
