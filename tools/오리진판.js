@@ -60,6 +60,7 @@
  *   (다른 판 폴더면) <임시 폴더>/synk-origin-lease/<판 폴더 해시>.sqlite(시험 판끼리 섞이지 않게).
  * 크기: 작음은 바로 만든다. 중간은 만들기 전에 Fable 설계 검토 기록(적기 --설계검토)이 지금 설계를 본 것이어야 하고, 큼은 거기에 유호님 「보셨음:」까지 있어야 한다.
  * --원격(읽는 명령만): 저장소 뿌리에서 origin master를 받아(60초, 실패해도 계속) origin/master의 docs/오리진/판/을 읽는다.
+ *   다른 도구가 방금 받은 커밋이 있으면 옵션.원격커밋으로 넘겨 다시 받지 않는다(작업표).
  *   공용 작업본이 origin을 못 따라간 날에도 새 장을 놓치지 않게 하려는 것이다. git이 안 되면 이 사본의 판으로 읽고 첫 줄에 알린다.
  *   다음 --원격은 새로 받아 오지 못했는데 집을 장이 없으면 「집을 장 없음」 대신 「원격을 읽지 못했다 — 사본에서 다시 확인한다」를 찍고 종료 4로 끝난다
  *   (낡은 판이 비었다고 구현 회차가 스스로 끝나지 않게). 저장소 뿌리는 SYNK_ORIGIN_BOARD_GIT로 덮는다(시험이 실제 저장소의 원격을 건드리지 않게).
@@ -519,34 +520,49 @@ function git(뿌리, args, 한도 = 30000, 입력 = null) {
 
 const git됨 = (r) => !r.error && r.status === 0;
 
+/** 한 커밋의 파일들을 git 한 번으로 읽는다 → 경로 → 글(없거나 깨졌으면 null). git이 멈추면 null. 장마다 git을 띄우면 붐비는 PC에서 1분이 넘는다(12-25). */
+function 커밋글들(뿌리, sha, 경로들) {
+  const r = git(뿌리, ['cat-file', '--batch'], 60000, 경로들.map((p) => `${sha}:${p}\n`).join(''));
+  if (!git됨(r)) return null;
+  const 글들 = new Map();
+  let 자리 = 0;
+  for (const p of 경로들) {
+    const 끝 = r.stdout.indexOf(10, 자리);
+    if (끝 < 0) return null;
+    const 머리 = r.stdout.toString('utf8', 자리, 끝), 크기 = /^[0-9a-f]{40,64} blob (\d+)$/.exec(머리);
+    자리 = 끝 + 1;
+    if (크기) { 글들.set(p, r.stdout.toString('utf8', 자리, 자리 + Number(크기[1]))); 자리 += Number(크기[1]) + 1; }
+    else if (머리.endsWith(' missing')) 글들.set(p, null);
+    else return null;
+  }
+  return 글들;
+}
+
 /** origin/master의 판. 읽지 못하면 null(받아 오기 실패만으로는 null이 아니다 — 마지막으로 받은 origin/master를 읽는다). */
 function 원격판읽기(옵션 = {}) {
   const 뿌리 = 저장소뿌리(옵션);
   if (!fs.existsSync(뿌리)) return null;
-  const 받기 = git(뿌리, ['fetch', 'origin', 'master', '--quiet'], 원격받기MS);
+  const 받음 = 옵션.원격커밋 ? true : git됨(git(뿌리, ['fetch', 'origin', 'master', '--quiet'], 원격받기MS));
   // 읽는 사이에 origin/master가 움직여도 판과 수집함이 한 커밋의 것이게, 커밋을 먼저 정해 두고 그것만 읽는다.
-  const 커밋 = git(뿌리, ['rev-parse', '--verify', '--quiet', 'origin/master^{commit}']);
+  const 커밋 = git(뿌리, ['rev-parse', '--verify', '--quiet', `${옵션.원격커밋 || 'origin/master'}^{commit}`]);
   const sha = git됨(커밋) ? 커밋.stdout.toString('utf8').trim() : '';
   if (!/^[0-9a-f]{40,64}$/.test(sha)) return null;
-  const 목록 = git(뿌리, ['ls-tree', '-r', '-z', '--name-only', sha, '--', `${원격경로}/`]);
+  const 수집함경로 = 'docs/오리진/수집함', 수집함자리 = (이름) => `${수집함경로}/${이름}`;
+  const 목록 = git(뿌리, ['ls-tree', '-r', '-z', '--name-only', sha, '--', `${원격경로}/`, `${수집함경로}/`]);
   if (!git됨(목록)) return null;
-  const 경로들 = 목록.stdout.toString('utf8').split('\0')
-    .filter((p) => p && path.posix.dirname(p) === 원격경로 && 장파일인가(path.posix.basename(p)))
-    .sort();
-  const 장들 = [];
-  for (const p of 경로들) {
-    const 글 = git(뿌리, ['show', `${sha}:${p}`]);
-    if (!git됨(글)) return null;
-    장들.push(장풀기(글.stdout.toString('utf8'), `origin/master:${p}`));
-  }
-  const 받음 = git됨(받기);
+  const 있음 = 목록.stdout.toString('utf8').split('\0').filter(Boolean);
+  const 경로들 = 있음.filter((p) => path.posix.dirname(p) === 원격경로 && 장파일인가(path.posix.basename(p))).sort();
+  const 수집함들 = [...RSI.부서들.map((d) => [d, `${d}.jsonl`, '']), ['기각색인', '기각색인.json', null]];
+  const 글들 = 커밋글들(뿌리, sha, [...경로들, ...수집함들.map(([, 이름]) => 수집함자리(이름))]);
+  if (!글들 || 경로들.some((p) => 글들.get(p) === null)) return null;
+  const 장들 = 경로들.map((p) => 장풀기(글들.get(p), `origin/master:${p}`));
   // RSI 관문이 판과 같은 커밋의 수집함을 보게 한다(뒤처진 사본의 수집함으로 새 장을 잘못 빼지 않게).
-  // 파일이 없는 것만 빈 값이다. 그 밖의 읽기 실패는 안내와 수집함오류로 알린다(관문이 빈 수집함으로 잘못 판정하지 않게).
+  // 파일이 없는 것만 빈 값이다. 있는데 못 읽은 것은 안내와 수집함오류로 알린다(관문이 빈 수집함으로 잘못 판정하지 않게).
   const 수집함글 = {}, 수집함오류 = [];
-  for (const [열쇠, 이름, 없음] of [...RSI.부서들.map((d) => [d, `${d}.jsonl`, '']), ['기각색인', '기각색인.json', null]]) {
-    const 글 = git(뿌리, ['show', `${sha}:docs/오리진/수집함/${이름}`]);
-    수집함글[열쇠] = git됨(글) ? 글.stdout.toString('utf8') : 없음;
-    if (!git됨(글) && !/does not exist in|exists on disk, but not in/.test(String(글.stderr || ''))) 수집함오류.push(이름);
+  for (const [열쇠, 이름, 없음] of 수집함들) {
+    const 글 = 글들.get(수집함자리(이름));
+    수집함글[열쇠] = 글 ?? 없음;
+    if (글 === null && 있음.includes(수집함자리(이름))) 수집함오류.push(이름);
   }
   const 안내 = 받음 ? [] : ['원격에서 새로 받아 오지 못해 마지막으로 받은 origin/master로 봄'];
   if (수집함오류.length) 안내.push(`오류: 원격 수집함을 읽지 못함(${수집함오류.join(', ')})`);
