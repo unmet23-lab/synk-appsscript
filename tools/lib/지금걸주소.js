@@ -122,6 +122,11 @@ function 낱말끝줄({ brand, lang, 채널 }, 행, { 낱말파일, 지금, 게�
     return '';
   }
   if (!줄.captionOn) return '';
+  const 빠진 = 계정낱말.빠진계정들(줄.accountKeys);
+  if (빠진.length) {
+    알림?.(`계정 낱말 줄 ${줄.id}에 같은 페이지의 계정(${빠진.join(', ')})이 빠져 주소 줄로 냅니다.`);
+    return '';
+  }
   if (게시시각미정) {
     알림?.('게시 시각이 정해지지 않아 기한이 있는 낱말 줄 대신 주소 줄로 냅니다.');
     return '';

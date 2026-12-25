@@ -933,24 +933,61 @@ test('답장 칸은 운영 승인함에 올라온 글만 AI 초안이라 부르�
     note:'AI가 문의를 읽고 답장 초안을 써 운영 승인함에 올려 두었습니다.',at:draftAt,subject:'[SYNK] 교육 비용과 일정 답변드립니다'};
   const card={draftSource:'approval',draftSubject:'[SYNK] 교육 비용과 일정 답변드립니다',draftAt};
   assert.deepEqual(names(card),approval);
-  assert.deepEqual(names({...card,draftCount:2}),{...approval,note:'AI가 이 고객의 문의 2건에 함께 답하는 초안을 써 운영 승인함에 올려 두었습니다.'});
-  // 이미 승인해 곧 나갈 답장이면 여기서 또 보내지 않게 알린다
-  assert.deepEqual(names({...card,draftSending:true}),{...approval,note:'승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.'});
+  const both={...card,draftRows:[{id:'2',revision:1}]},sending='승인하신 답장이 곧 나갑니다. 여기서 고쳐 보내면 이 글만 나가고 승인하신 초안은 나가지 않습니다.';
+  assert.deepEqual(names(both),{...approval,note:'AI가 이 고객의 문의 2건에 함께 답하는 초안을 써 운영 승인함에 올려 두었습니다.'});
+  // 이미 승인해 곧 나갈 답장이면 그것을 알린다
+  assert.deepEqual(names({...card,draftSending:true}),{...approval,note:sending});
   // 견적 답장은 금액과 PDF를 운영 승인함에서 확인해야 나간다. 여기에는 기본 답장이 들어 있다는 것과 견적이 있는 자리를 알린다
   const quote={...basic,title:['기본 답장(견적 답장은 운영 승인함에 있습니다)'],marks:twice('견적은 운영 승인함에 있습니다'),untouched:twice('견적은 운영 승인함에 있습니다'),
     note:'견적 답장은 운영 승인함에서 금액을 확인하고 보내 주세요.',at:draftAt};
   assert.deepEqual(names({draftSource:'quote',draftAt}),quote);
   assert.match(names({draftSource:'quote',draftAt,draftReply:''}).note,/^견적 답장은 운영 승인함에/,'기본 답장이 비어도 견적이 있는 자리는 알린다');
-  assert.equal(names({draftSource:'saved',draftSending:true,draftAt}).note,'승인하신 답장이 곧 나갑니다. 여기서 또 보내면 고객이 두 통을 받습니다.','저장한 글이 있어도 알린다');
+  assert.equal(names({draftSource:'saved',draftSending:true,draftAt}).note,sending,'저장한 글이 있어도 알린다');
   // 휴대폰은 가운데 흐름의 기록 줄을 숨긴다. 보내기 전에 꼭 알아야 하는 셋(곧 나갈 답장, 여러 건에 함께 답하는 초안, 견적 자리)은 남긴다
   const kept=patch=>/<p class="v6-sys is-keep">/.test(f.run(`wsDraftNote(${JSON.stringify({...crm,...patch})})`));
-  assert.deepEqual([{...card,draftSending:true},{...card,draftCount:2},{draftSource:'quote',draftAt},card,{draftSource:'saved'},{draftSource:'basic'}].map(kept),[true,true,true,false,false,false]);
+  assert.deepEqual([{...card,draftSending:true},both,{draftSource:'quote',draftAt},card,{draftSource:'saved'},{draftSource:'basic'}].map(kept),[true,true,true,false,false,false]);
   assert.match(readFileSync(new URL('./public/workspace-client.css',import.meta.url),'utf8').replace(/\r\n/g,'\n'),/@media \(max-width:760px\)\{(?:(?!\n\}).)*\.v6-flow>\.v6-sys:not\(\.is-keep\)\{display:none\}/s);
   // 되돌리기는 단추 이름대로 칸에 그려 둔 글로 돌린다
   assert.match(homeSource,/field\.value=field\.defaultValue;wsOfficeSaveReply\(field\)/);
-  // 보내기 확인 창도 답장 칸 머리에 보인 제목을 쓴다
-  assert.match(homeSource,/const subject=own&&field\.dataset\.subject\|\|wsCrmSubject\(item\.crm\);/);
-  assert.match(homeSource,/crmOpenInquirySendModal\(row\.id\|\|id,\{row,body,subject\}\)/);
+});
+
+test('답장을 고쳐 쓰는 동안 새 초안이 와도 고친 글은 시작한 초안의 제목과 문의로 나가고, 칸에는 새 초안이 있다고 적으며, 되돌리면 새 초안을 쓴다',()=>{
+  const f=fixture();f.state.user={...f.state.user,role:'admin'};
+  const crm={id:'crm-inq:1',kind:'inquiry',customerName:'합성 고객',email:'made-up@example.test',message:'비용이 궁금합니다.',waitingSince:'2026-09-29T01:00:00.000Z',waitingHours:20,inquiryType:'아카데미',draftSource:'approval',draftAt:'2026-09-29T09:00:00.000Z'};
+  const plain=text=>text.replaceAll('&quot;','"').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&');
+  // 화면을 그리고, 기억한 글이 있으면 앱처럼 다시 채운다
+  const draw=patch=>{
+    f.context.picked={kind:'crm',key:'crm:crm-inq:1',title:'교육 문의',crm:{...crm,...patch}};f.run('wsFindItem=()=>picked');
+    const html=f.run('wsDetailBodyHtml(picked,null)'),[,attrs,text]=/<textarea id="ws-reply"([^>]*)>([^<]*)<\/textarea>/.exec(html),data=name=>plain(new RegExp(` data-${name}="([^"]*)"`).exec(attrs)[1]);
+    const mark={textContent:''},head={textContent:plain(/<span class="v6-to-s">(.*?)<\/span>/.exec(html)[1])},dock={dataset:{},querySelector:selector=>selector==='.v6-to-s'?head:{},querySelectorAll:()=>[mark]};
+    const field={value:plain(text),defaultValue:plain(text),dataset:{key:'crm:crm-inq:1',draft:data('draft'),subject:data('subject'),given:data('given')},closest:()=>dock};
+    f.nodes.set('ws-reply',field);f.run("{const saved=workspaceInbox.replies?.['crm:crm-inq:1'];if(typeof saved==='string')document.getElementById('ws-reply').value=saved;}wsV6DraftState()");
+    return {field,mark,head,write(value){field.value=value;f.run("wsOfficeSaveReply(document.getElementById('ws-reply'));wsV6DraftState()");},from:()=>JSON.parse(f.run("JSON.stringify(wsReplyFrom(document.getElementById('ws-reply')))"))};
+  };
+  const one={draftReply:'첫 초안 <글>',draftSubject:'[SYNK] 첫 제목',draftCard:{id:'act:1',fingerprint:'fp-1'},draftChecks:['인원을 확인해 주세요.']},two={draftReply:'새 초안',draftSubject:'[SYNK] 새 제목',draftCard:{id:'act:2',fingerprint:'fp-2'},draftRows:[{id:'9',revision:1}]};
+  const first=draw(one);
+  assert.deepEqual([first.mark.textContent,first.head.textContent],['AI 초안','[SYNK] 첫 제목']);
+  first.write('고친 글');
+  assert.equal(first.mark.textContent,'고친 초안');
+  const again=draw(two);
+  assert.deepEqual([again.field.value,again.mark.textContent,again.head.textContent],['고친 글','고친 초안, 새 초안 있음','[SYNK] 첫 제목'],'쓰던 글과 그 글에 맞는 제목이 남는다');
+  assert.deepEqual([again.from().subject,JSON.parse(again.from().given)],['[SYNK] 첫 제목',{checks:['인원을 확인해 주세요.'],card:one.draftCard}],'새 초안이 함께 답하는 문의는 이 글로 답한 것이 아니다');
+  again.write('조금 더 고친 글');assert.equal(again.from().subject,'[SYNK] 첫 제목');
+  // 되돌리기는 지금 칸에 그려 둔 새 초안으로 돌리고, 그 뒤에 고치면 새 초안에서 시작한 글이다
+  again.write('새 초안');
+  const fresh=draw(two);
+  assert.deepEqual([fresh.field.value,fresh.mark.textContent,fresh.head.textContent],['새 초안','AI 초안','[SYNK] 새 제목']);
+  fresh.write('새 초안을 고친 글');
+  assert.deepEqual([fresh.mark.textContent,JSON.parse(fresh.from().given)],['고친 초안',{checks:[],card:two.draftCard,together:two.draftRows}]);
+});
+
+test('승인함 초안에 딸린 확인할 것은 첫 화면의 흐름에 한 줄로 서고, 휴대폰에서도 남으며, 곧 나갈 답장과 기본 답장에는 보이지 않는다',()=>{
+  const f=fixture();f.state.user={...f.state.user,role:'admin'};
+  const crm={id:'crm-inq:1',kind:'inquiry',customerName:'합성 고객',email:'made-up@example.test',message:'비용이 궁금합니다.',waitingSince:'2026-09-29T01:00:00.000Z',waitingHours:20,inquiryType:'아카데미',
+    draftReply:'AI가 쓴 글',draftSource:'approval',draftSubject:'[SYNK] 답변드립니다',draftAt:'2026-09-29T09:00:00.000Z',draftChecks:['초안에 적힌 <80만원>은 정해 둔 값에 없어요.','교육 인원을 확인해 주세요.',' ']};
+  const line=patch=>{f.context.picked={kind:'crm',key:'crm:crm-inq:1',title:'교육 문의',crm:{...crm,...patch}};f.run('wsFindItem=()=>picked');return /<p class="([^"]*)">(?:(?!<\/p>).)*<b>보내기 전에 확인할 것<\/b>((?:(?!<\/span>).)*)<\/span><\/p>/s.exec(f.run('wsDetailBodyHtml(picked,null)'))?.slice(1);};
+  assert.deepEqual(line({}),['v6-sys is-keep','<br>초안에 적힌 &lt;80만원&gt;은 정해 둔 값에 없어요.<br>교육 인원을 확인해 주세요.']);
+  for(const patch of [{draftSending:true},{draftSource:'saved'},{draftSource:'basic'},{draftChecks:undefined},{draftChecks:[]},{draftChecks:'글'}])assert.equal(line(patch),undefined,JSON.stringify(patch));
 });
 
 test('the change-request box ignores a held Ctrl Enter and covered layers like the reply box, long notices wrap on a phone, and the row focus ring stands out',()=>{

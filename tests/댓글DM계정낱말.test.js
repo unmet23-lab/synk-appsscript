@@ -171,3 +171,21 @@ test('메타낱말들 — 낱말 그대로가 맨 앞이고 소문자 · 첫 글
   for (const 빠진 of [['ТЕСТ'], ['ТЕСТ', 'тест'], ['ТЕСТ', 'Тест']]) assert.notEqual(낱말.등록지문(줄()), 꼴지문(빠진, 줄()));
   assert.equal(낱말.등록지문(줄()), 낱말.등록지문({ ...줄(), captionLine: '다른 끝줄' }), '끝줄은 지문에 들지 않는다');
 });
+
+test('12-25 파일 맨 위에 잘못 적은 칸은 거부하되 성한 줄은 돌려주고, 같은 페이지의 계정이 빠지면 끝줄은 내지 않고 낱말은 계속 걸린 것으로 본다', (t) => {
+  const 걸림 = 줄({ approvedOn: '2026-12-18', automationOn: '2026-12-18', liveWord: 'ТЕСТ', liveCaptionLine: 줄().captionLine, captionOn: true, captionUntil: '2027-01-17' });
+  걸림.liveHash = 낱말.등록지문(걸림);
+  const r = 낱말.읽기(파일(t, { version: 1, captionOn: false, rows: [걸림] }));
+  assert.equal(r.ok, false);
+  assert.match(r.까닭, /맨 위에 모르는 칸\(captionOn\)/);
+  assert.deepEqual(r.성한줄, [걸림]);
+  assert.equal(낱말.읽기(파일(t, { version: 1, captionOn: false, rows: [{ ...걸림, word: '' }] })).성한줄, undefined);
+  const 때 = new Date('2026-12-21T00:00:00Z');
+  assert.equal(낱말.끝줄낼수있나(걸림, 때), true);
+  for (const 남은 of ['lab-instagram', 'lab-facebook']) {
+    const 빠짐 = { ...걸림, accountKeys: [남은] };
+    assert.equal(낱말.끝줄낼수있나(빠짐, 때), false, 남은);
+    for (const k of ['lab-instagram', 'lab-facebook']) assert.deepEqual(낱말.계정낱말들([빠짐], k), ['ТЕСТ'], `${남은}만 적힌 줄의 ${k}`);
+    assert.deepEqual(낱말.계정낱말들([빠짐], 'lab-youtube'), []);
+  }
+});

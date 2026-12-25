@@ -60,6 +60,17 @@ const RELAY_URL=/^https:\/\/script\.google\.com\/(?:a\/macros\/[a-z0-9.-]+|macro
 const EMAIL=/^[^\s@,;<>"'()[\]\\]+@[^\s@,;<>"'()[\]\\]+\.[^\s@,;<>"'()[\]\\]+$/;
 const FINAL=new Set(['sent','skipped','failed','unknown']);
 const CONFIG_CODES=new Set(['signature','no_key','clock','format']);
+// 중계 결과를 손님께 나갔는지로 가른다: sent(나갔다, 이미 나간 것도) / not_sent(확실히 나가지 않았다) / rejected(중계가 이 글을 거절했다) / maybe(나갔는지 모른다).
+// 영업 첫 연락(ops-approvals.mjs)과 문의 답장(crm-hub-actions.mjs)이 함께 쓴다
+export function mailOutcome(verdict){
+  const kind=verdict?.kind,code=String(verdict?.code||'');
+  if(kind==='sent')return 'sent';
+  if(kind==='off'||kind==='cap')return 'not_sent';
+  if(kind==='retry')return ['busy','relay_failed','http_429'].includes(code)?'not_sent':'maybe';
+  if(kind==='failed')return 'rejected';
+  if(kind==='broken')return CONFIG_CODES.has(code)?'not_sent':'maybe';
+  return 'maybe';
+}
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const clean=(value,max)=>String(value??'').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g,' ').replace(/\s+/g,' ').trim().slice(0,max).trim();
 const iso=ms=>new Date(ms).toISOString();
@@ -659,10 +670,17 @@ export function createPulseMailService({store,notificationsFor,clock=()=>new Dat
     if(verdict.kind==='broken')setConnection('broken',verdict.code,now().iso,null,c.relayGen||0);
     return verdict;
   }
+  // 답을 잃은 바로 보내기가 나갔는지 같은 열쇠로 중계에 묻는다. 보내지 않고 읽기만 한다: sent(나갔다) / none(나간 적 없다) / sending(보내다 끊겨 모른다) / ''(묻지 못했다)
+  async function sentState(id){
+    const c=config();if(!active(c))return '';
+    const at=now();let result=null;
+    try{result=await relayCall(c.relayUrl,signedRequest({op:'status',key:pulseMailRelayKey(id),ts:at.ms},keys(at.iso)));}catch{}
+    return result?.json?.status==='checked'&&['sent','none','sending'].includes(result.json.state)?result.json.state:'';
+  }
   // 소금 넣은 주소 해시(다시 열기 코드가 주소 원문 없이 같은 주소를 알아보게).
   function addressKey(email){const at=now();return recipientHash(String(email||''),keys(at.iso).salt);}
   // 비밀 소금 HMAC(다시 열기 코드 해시 — 코드 원문은 남기지 않는다).
   function secretHash(text){const at=now();return createHmac('sha256',Buffer.from(keys(at.iso).salt,'hex')).update(String(text)).digest('hex');}
   function stop(){stopped=true;return running||Promise.resolve();}
-  return {tick,settings,configure,ping,customerState,staffState,stop,receipt,sendDirect,addressKey,secretHash,active:()=>active(config()),fill:at=>fill(at||now().iso)};
+  return {tick,settings,configure,ping,customerState,staffState,stop,receipt,sendDirect,sentState,addressKey,secretHash,active:()=>active(config()),fill:at=>fill(at||now().iso)};
 }

@@ -21,7 +21,9 @@ import {existsSync} from 'node:fs';
 import {join} from 'node:path';
 
 import {isWorkspaceOwner} from './workspace-owner.mjs';
-import {checkQuote,quoteAmounts,quoteData,quoteGrants,shownMailHash} from './inquiry-quote.mjs';
+import {checkQuote,editedMailHash,editedReply,quoteAmounts,quoteData,quoteGrants,quoteHash,sentByHand,shownMailHash} from './inquiry-quote.mjs';
+import {textLanguage} from './inquiry-routing.mjs';
+import {mailOutcome} from './pulse-mail.mjs';
 import {quoteOutput,withQuoteLink} from './inquiry-quote-pdf.mjs';
 
 export const OPS_APPROVAL_KINDS=Object.freeze({snapshot:'opsApprovals',decisions:'opsApprovalDecisions',meta:'opsApprovalMeta',media:'opsApprovalMedia',
@@ -57,7 +59,7 @@ const META_KEYS=['account','episode','keyword','brand','stage','daysSinceSent','
 const MEDIA_KEYS=['id','kind','mimeType','byteSize','label'];
 const HANDOFF_KEYS=['job','applied24h','applied7d','already7d','conflict7d','rejected7d','pending','verdict','canDisableApp'];
 const HANDOFF_COUNTS=['applied24h','applied7d','already7d','conflict7d','rejected7d','pending'];
-const DECIDE_KEYS=['id','fingerprint','decision','choiceIndex','feedback','quoteAmounts','quoteProof'];
+const DECIDE_KEYS=['id','fingerprint','decision','choiceIndex','feedback','quoteAmounts','quoteProof','replyProof'];
 // 줄바꿈과 탭만 허용하고 다른 제어 문자와 글 방향 뒤집기 문자는 받지 않는다.
 const CONTROL=/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/;
 const ID_RE=/^[A-Za-z0-9._:/-]{1,80}$/;
@@ -251,7 +253,7 @@ function decideInput(input){
   if(input.decision==='choose'){if(!Number.isSafeInteger(input.choiceIndex))invalid('choiceIndex');choiceIndex=input.choiceIndex;}
   else if(input.choiceIndex!==undefined&&input.choiceIndex!==null)invalid('choiceIndex');
   const feedback=input.feedback===undefined||input.feedback===null?'':text(input.feedback,OPS_APPROVAL_LIMITS.feedback,'feedback').trim();
-  if((input.quoteProof!==undefined||input.quoteAmounts!==undefined)&&(!fingerprint.startsWith('iq4:')||input.decision!=='approve'))invalid('quoteAmounts');
+  if(['quoteProof','quoteAmounts','replyProof'].some(key=>input[key]!==undefined)&&(!fingerprint.startsWith('iq4:')||input.decision!=='approve'))invalid('quoteAmounts');
   return {id,fingerprint,decision:input.decision,choiceIndex,feedback};
 }
 
@@ -282,10 +284,13 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
 
   // 한 줄을 화면 꼴로 만든다. 아직 PC가 가져가지 않은 결정이 있으면 붙이고, PC가 받아 간 결정이 있으면 받았다고 표시한다.
   function viewItem(item,pending,acked){
-    const out={...item,pendingDecision:null,pcReceived:false};
+    const out={...item,pendingDecision:null,pcReceived:false},got=acked.find(entry=>entry.id===item.id&&entry.fingerprint===item.fingerprint);
     if(pending)out.pendingDecision={decisionId:pending.decisionId,decision:pending.decision,choiceIndex:pending.choiceIndex??null,
-      ...(pending.quoteAmounts?{quoteAmounts:pending.quoteAmounts}:{}),feedback:pending.feedback||'',decidedAt:pending.decidedAt,decidedBy:pending.decidedBy,canCancel:!pending.dispatchedAt};
-    else if(item.status==='pending'&&acked.some(entry=>entry.id===item.id&&entry.fingerprint===item.fingerprint))out.pcReceived=true;
+      ...(pending.quoteAmounts?{quoteAmounts:pending.quoteAmounts}:{}),...(pending.quoteReply?{quoteReply:pending.quoteReply}:{}),
+      feedback:pending.feedback||'',decidedAt:pending.decidedAt,decidedBy:pending.decidedBy,canCancel:!pending.dispatchedAt&&!pending.byHand};
+    else if(item.status==='pending'&&got)out.pcReceived=true;
+    // 사람이 직접 보낸 답장의 카드는 PC가 정리한 뒤에도 「건너뜀」과 갈라 보인다
+    if((pending||got)?.byHand)out.sentByHand=true;
     return out;
   }
   function viewItems(doc){
@@ -367,7 +372,8 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
   function workspace(user){
     admin(user);
     const doc=snapshotDoc(),hits=hitItems(user,doc),items=[...viewItems(doc),...hits.items];
-    const orphanedDecisions=orphansOf(doc).sort((a,b)=>String(a.decidedAt).localeCompare(String(b.decidedAt)))
+    // 사람이 직접 보내 닫은 결정은 되돌릴 것도 기다릴 것도 없어 이 목록에 싣지 않는다
+    const orphanedDecisions=orphansOf(doc).filter(entry=>!entry.byHand).sort((a,b)=>String(a.decidedAt).localeCompare(String(b.decidedAt)))
       .map(entry=>({decisionId:entry.decisionId,id:entry.id,kind:entry.kind,title:entry.title||entry.id,decidedAt:entry.decidedAt,canCancel:!entry.dispatchedAt}));
     const extra={hitFollowup:{enabled:!!hitFollowup,error:hits.error}};
     if(quoteAcceptances&&isWorkspaceOwner(store,user)){
@@ -513,7 +519,7 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
         for(const decisionId of snap.ackIds){
           if(known.has(decisionId))continue;
           const found=open.find(entry=>entry.decisionId===decisionId);
-          acked.push({decisionId,id:found?.id||null,fingerprint:found?.fingerprint||null,at:syncedAt});known.add(decisionId);
+          acked.push({decisionId,id:found?.id||null,fingerprint:found?.fingerprint||null,at:syncedAt,...(found?.byHand?{byHand:true}:{})});known.add(decisionId);
         }
         for(const entry of open)if(ack.has(entry.decisionId))store.remove(OPS_APPROVAL_KINDS.decisions,entry.id);
         store.put(OPS_APPROVAL_KINDS.meta,META_ID,{acked:acked.slice(-OPS_APPROVAL_LIMITS.ackKeep),updatedAt:syncedAt});
@@ -548,6 +554,8 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
           }
         }
         pruneOutreach(now);
+        // 고쳐 승인한 견적 글은 보낼 때만 쓴다. 보내지 못한 채 두 주가 지난 승인에서는 그 글을 지운다(보낸 견적은 inquiry-acceptance.mjs가 보낼 때 지운다)
+        for(const {reply,...grant} of store.all(quoteGrants))if(reply&&now-Date.parse(grant.dispatchedAt)>14*86400000)store.put(quoteGrants,grant.decisionId,grant);
         ({purgedDiskNames,purgeQueue}=pruneOrphanMedia(mediaIdsOf(snap.items),now));
       }
       // 이번 요청 판이 가리키지만 서버에 없거나 표식이 찍힌 파일(older 판이어도 알려 준다, GA4 · CA6).
@@ -581,7 +589,7 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
             // PC 수신 확인이 끝나면 원래 결정은 지워진다. 발송에 필요한 고정값은 결정 번호로 별도 보관한다.
             store.put(quoteGrants,entry.decisionId,{decisionId:entry.decisionId,decidedBy:entry.decidedBy,
               dispatchedAt:syncedAt,fingerprint:entry.fingerprint,quote:entry.quote,
-              amounts:entry.quoteAmounts,proof:entry.quoteProof,mailHash:entry.quoteMailHash});
+              amounts:entry.quoteAmounts,proof:entry.quoteProof,mailHash:entry.quoteMailHash,...(entry.quoteReply?{reply:entry.quoteReply}:{})});
           }
           const marked={...entry,dispatchedAt:syncedAt};store.put(OPS_APPROVAL_KINDS.decisions,entry.id,marked);return marked;
         });
@@ -610,7 +618,7 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
   async function quotePreview(user,input){
     admin(user);requireOwner(user);
     const keys=['id','fingerprint','quoteAmounts'];
-    exactKeys(input,keys,keys,'body');
+    exactKeys(input,[...keys,'replyBody'],keys,'body');
     const id=itemId(input.id,'id'),fp=fingerprintOf(input.fingerprint,'fingerprint');
     const current=()=>{
       const item=snapshotDoc()?.items.find(r=>r.id===id&&r.fingerprint===fp);
@@ -619,13 +627,21 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
       return item;
     };
     const item=current(),out=await quoteOutput(fp,item.meta.quote,input.quoteAmounts);
-    // 전용 주소가 실제로 들어가는 길이까지 승인 전에 검사한다.
-    const mailHash=shownMailHash(item.detail,withQuoteLink(out.appendix,'0'.repeat(64)));
+    // 전용 주소가 실제로 들어가는 길이까지 승인 전에 검사한다. 답장 글을 고쳤으면 실제로 나갈 고친 글로 본다.
+    const tail=withQuoteLink(out.appendix,'0'.repeat(64)),reply=editedReply(item.detail,input.replyBody,tail);
+    const mailHash=shownMailHash(item.detail,reply===null?tail:'');
+    if(reply!==null){
+      // 명세까지 합쳐서만 재면 다른 말로 적은 짧은 글도 명세의 말로 읽히므로 답장 글을 먼저 따로 잰다
+      const lang=item.meta.quote.lang,whole=textLanguage(reply+'\n\n'+out.appendix);
+      if(!['','review',lang].includes(textLanguage(reply))||!['review',lang].includes(whole))
+        throw opsApprovalError('답장 글을 견적서와 같은 말로 적어 주세요.',400,'SYNK_QUOTE_REPLY');
+      if(whole==='review')throw opsApprovalError('글에 다른 말이 섞였거나 짧아 어느 말인지 가리지 못했어요. 다른 말로 적은 문장을 빼거나 조금 더 풀어 적어 주세요.',400,'SYNK_QUOTE_REPLY');
+    }
     requireOwner(user);current();
     if(previews.size>=100)previews.delete(previews.keys().next().value);
-    previews.set(out.quoteProof,{id,fp,mailHash,user:user.id,amounts:out.quoteAmounts,expires:nowMs()+1800000});
+    previews.set(out.quoteProof,{id,fp,mailHash,reply,user:user.id,amounts:out.quoteAmounts,expires:nowMs()+1800000});
     return {ok:true,pdfBase64:out.pdf.toString('base64'),filename:'SYNK-Quote.pdf',appendix:out.appendix,
-      quoteAmounts:out.quoteAmounts,quoteProof:out.quoteProof};
+      quoteAmounts:out.quoteAmounts,quoteProof:out.quoteProof,...(reply===null?{}:{replyBody:reply,replyProof:quoteHash(reply)})};
   }
 
   function decide(user,input){
@@ -643,6 +659,8 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
       if(item.status!=='pending')throw opsApprovalError('이미 처리 중이거나 끝난 항목이에요.',409,'SYNK_OPS_NOT_PENDING');
       if(store.get(OPS_APPROVAL_KINDS.decisions,item.id))throw opsApprovalError('이미 결정한 항목이에요. 되돌린 뒤 다시 골라 주세요.',409,'SYNK_OPS_ALREADY_DECIDED');
       if(metaDoc().acked.some(entry=>entry.id===item.id&&entry.fingerprint===item.fingerprint))throw opsApprovalError('PC가 이미 결정을 받아 처리하고 있어요.',409,'SYNK_OPS_ALREADY_DECIDED');
+      // 「직접 보냄」은 메일이 실제로 나간 뒤 서버만 적는다(closeByHand)
+      if(item.kind==='inquiry-reply'&&want.feedback===sentByHand)invalid('feedback');
       if(want.decision==='choose'){
         if(item.kind!=='preview-approval')invalid('decision');
         const choices=Array.isArray(item.meta?.choices)?item.meta.choices:[];
@@ -663,8 +681,11 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
           entry.quoteMailHash=shownMailHash(item.detail);
           const view=previews.get(input.quoteProof);
           if(!view||view.mailHash!==entry.quoteMailHash||view.id!==item.id||view.fp!==item.fingerprint||view.user!==user.id||view.expires<=nowMs()||
-            view.amounts.some((amount,i)=>amount!==entry.quoteAmounts[i]))throw changedQuote();
+            view.amounts.some((amount,i)=>amount!==entry.quoteAmounts[i])||
+            input.replyProof!==(view.reply===null?undefined:quoteHash(view.reply)))throw changedQuote();
           entry.quoteProof=input.quoteProof;
+          // 미리보기에서 본 고친 답장 글. 견적의 지문과 증명은 처음 글로 재고, 보낼 때 이 글을 쓴다(crm-hub-actions.mjs prepareQuote)
+          if(view.reply!==null){entry.quoteReply=view.reply;entry.quoteMailHash=editedMailHash(entry.quoteMailHash,view.reply);}
           previews.delete(input.quoteProof);
         }
       }else if(input.quoteAmounts!==undefined||input.quoteProof!==undefined)invalid('quoteAmounts');
@@ -672,6 +693,22 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
       if(outreachApprove)putOutreachRecord(item,entry);
       const view=viewItem(item,entry,[]);
       return {ok:true,decision:{...view.pendingDecision,id:item.id,fingerprint:item.fingerprint}};
+    });
+  }
+
+  // 사람이 직접 보낸 답장(2026-12-25): 메일이 나간 뒤 문의 답장 보내기(crm-hub-actions.mjs)가 부른다. 화면이나 PC가 부르는 길은 없다.
+  // 그 카드를 「보내지 않기」로 닫되 까닭을 남겨, 같은 초안이 또 나가지 않고 PC가 처음 초안 곁에 실제로 나간 글을 적게 한다.
+  // 승인했지만 PC가 아직 받아 가지 않은 결정은 이 결정으로 바꾼다. PC가 이미 받아 간 결정은 PC가 발송 기록을 보고 스스로 멈춘다.
+  function closeByHand(user,{id,fingerprint}){
+    admin(user);
+    return store.transaction(()=>{
+      const item=snapshotDoc()?.items.find(entry=>entry.id===id&&entry.fingerprint===fingerprint);
+      if(!item||item.kind!=='inquiry-reply'||item.status!=='pending'||item.meta?.quote||item.meta?.test)return false;
+      const open=store.get(OPS_APPROVAL_KINDS.decisions,id);
+      if(open?.dispatchedAt||metaDoc().acked.some(entry=>entry.id===id&&entry.fingerprint===fingerprint))return false;
+      store.put(OPS_APPROVAL_KINDS.decisions,id,{decisionId:randomUUID(),id,kind:item.kind,title:item.title,fingerprint,decision:'reject',choiceIndex:null,
+        feedback:sentByHand,byHand:true,decidedAt:new Date(nowMs()).toISOString(),decidedBy:user.id});
+      return true;
     });
   }
 
@@ -713,16 +750,6 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
   const sha=value=>createHash('sha256').update(value,'utf8').digest('hex');
   const kstDay=ms=>new Date(ms+9*3600000).toISOString().slice(0,10);
   const OUTREACH_SEND_KEYS=['approvalId','fingerprint','key','to','subject','body','confirmSend'];
-  const RELAY_CONFIG_CODES=['signature','no_key','clock','format'];
-  function outreachOutcome(verdict){
-    const kind=verdict?.kind,code=String(verdict?.code||'');
-    if(kind==='sent')return 'sent';
-    if(kind==='off'||kind==='cap')return 'not_sent';
-    if(kind==='retry')return ['busy','relay_failed','http_429'].includes(code)?'not_sent':'maybe';
-    if(kind==='failed')return 'rejected';
-    if(kind==='broken')return RELAY_CONFIG_CODES.includes(code)?'not_sent':'maybe';
-    return 'maybe';
-  }
   async function sendOutreach(user,input){
     admin(user);
     exactKeys(input,OUTREACH_SEND_KEYS,OUTREACH_SEND_KEYS,'body');
@@ -782,7 +809,7 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
     let verdict;
     if(!pulseMail||typeof pulseMail.sendDirect!=='function')verdict={kind:'off',code:'off'};
     else{try{verdict=await pulseMail.sendDirect({key:input.key,to,subject,body});}catch{verdict={kind:'retry',code:'network'};}}
-    const outcome=outreachOutcome(verdict),code=String(verdict?.code||'').slice(0,40),answeredAt=new Date(nowMs()).toISOString();
+    const outcome=mailOutcome(verdict),code=String(verdict?.code||'').slice(0,40),answeredAt=new Date(nowMs()).toISOString();
     return store.transaction(()=>{
       const row=store.get(OPS_APPROVAL_KINDS.outreachSends,input.key)||{key:input.key,approvalId,stage:keyMatch[1],day,calledAt:at,attempts:1};
       // 이미 「보냄」으로 확정된 열쇠는 늦게 온 다른 응답이 덮지 않는다
@@ -824,6 +851,7 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
       if(found?.fingerprint?.startsWith('iq4:'))requireOwner(user);
       if(found&&found.decisionId===decisionId&&found.dispatchedAt)throw opsApprovalError('PC가 이미 결정을 받아 가서 되돌릴 수 없어요.',409,'SYNK_OPS_RECEIVED');
       if(!found||found.decisionId!==decisionId)throw opsApprovalError('되돌릴 결정이 없어요. 새로고침해 주세요.',409,'SYNK_OPS_NO_DECISION');
+      if(found.byHand)throw opsApprovalError('이미 보낸 답장이라 되돌릴 수 없어요.',409,'SYNK_OPS_SENT_BY_HAND');
       // 이 승인으로 보내기를 시작한 메일은 나갔을 수 있어 되돌리지 않는다(12-14 GPT GA4)
       const rec=outreachRecord(id);
       if(rec&&rec.decisionId===decisionId&&rec.usedKey)throw opsApprovalError('이미 보내기를 시작한 메일이라 되돌릴 수 없어요.',409,'SYNK_OPS_OUTREACH_SENDING');
@@ -839,5 +867,5 @@ export function createOpsApprovalsService({store,clock=()=>Date.now(),hitFollowu
     return {pending:countsOf(items).pending};
   }
 
-  return {workspace,badgeCount,sync,decide,decideBatch,sendOutreach,cancel,quotePreview,saveMedia,getMedia,pruneOrphanMedia,purgeMediaFiles,purgeMedia,confirmMediaPurged,scanHits,mediaDirectory:mediaDir};
+  return {workspace,badgeCount,sync,decide,decideBatch,sendOutreach,cancel,closeByHand,quotePreview,saveMedia,getMedia,pruneOrphanMedia,purgeMediaFiles,purgeMedia,confirmMediaPurged,scanHits,mediaDirectory:mediaDir};
 }
