@@ -51,39 +51,34 @@ const channelPattern = /크몽|탈잉|검로드|웝|\b(?:kmong|gumroad|whop|tali
 const bookId = /^(?:899460|ai-manual(?:-(?:ko|en|mn))?(?:-v1|-(?:12|24|52)w)?|vibe-coding)$/i;
 const book = /\b899460\b|실전\s*AI\b|바이브\s*코딩|\b(?:practical AI|vibe[ -]coding|AI[ -](?:& )?manual)\b/i;
 const uncertain = /취소|환불|거절|실패|보류|미결제|입금\s*전|대기|문의|요청|예정|추정|테스트|불명|미확인|확인\s*필요|[?？]|cancel|refund|chargeback|declined|failed|pending|unpaid|inquiry|test order|not paid|dispute/i;
-// 취소나 환불이 끝났다는 말을 읽는다. 막을 말을 하나씩 더하면 조건, 부정, 다른 서비스의 취소가 끝없이 새므로 거꾸로 한다. 문장이 처음부터 아래 아는 말로만
-// 이어지다가 「환불 완료」, 「취소되었습니다」처럼 맺을 때만 끝난 것으로 보고, 그 앞에 모르는 말이 끼면 주문이 살아 있는 것으로 둔다.
+// 취소나 환불이 끝났다는 말을 읽는다. 막을 말을 하나씩 더하면 조건, 부정, 다시 산 이야기, 다른 일의 취소가 끝없이 새므로 거꾸로 한다. 글을 문장부호마다 조각으로 나눠
+// 모든 조각이 처음부터 끝까지 아래 아는 말일 때만 끝난 것으로 본다. 앞이든 뒤든 모르는 말이 하나라도 남으면 주문이 살아 있는 것으로 둔다.
 // 끝난 취소를 놓치면 자리가 하나 덜 비는 데 그치지만, 살아 있는 주문의 자리를 풀면 지키지 못할 약속이 나간다.
-const undoneBefore = [ // 끝난 말 앞에 와도 되는 말: 누가, 왜, 무엇을, 언제, 어떻게
-  '(?:구매자|손님|고객|판매자|사장|크몽(?:\\s?(?:고객센터|운영팀))?)(?:님|\\s?측)?(?:이|가|은|는|께서|의|에서|에게|께)?', '(?:단순\\s?)?(?:요청|신청|사정|변심|동의|합의)(?:으로|로|에\\s?따라|대로)(?:\\s?인해)?',
-  '(?:취소|환불)\\s?(?:요청|신청)이\\s?(?:승인|수락|처리)(?:되어|돼)', '(?:\\d+시간\\s?(?:안에|동안|내에?)\\s?)?(?:답|답변|답장|응답)이\\s?없어서?',
-  '(?:해당\\s?|판매하신\\s?서비스의\\s?)?(?:주문|구매|결제|거래|판매|대금|금액|상태|건)(?:이|가|은|는|을|를|의)?', '(?:결제|구매|종료)(?:된|한)', '(?:안내|알림|메일|통지)(?:\\s?제목)?', '(?<!\\S)(?:이|가|은|는|을|를|의|도|에|(?:에\\s?)?대한)(?=\\s)', '(?:취소|환불)\\s?(?:및|와|과)',
-  '(?:오늘|어제|같은\\s?날|오전|오후|이미|방금|\\d+(?:월|일|시|분))에?', '(?:전액|모두|전부|자동|정상|최종|바로|즉시)(?:으로|적으로)?', ','].join('|');
-const undoneEnd = ['(?:완료|확정|종료|마무리|끝)(?:\\s?처리)?', '(?:(?:완료|확정|종료|마무리|정리|처리|승인)\\s?)*(?:(?:되었|됐|했|하였|하셨|해\\s?드렸)(?:습니다|다|음|어요|고|으며)|됨|함)',
-  '(?:끝났|마쳤)(?:습니다|다|음|어요|고|으며)|끝남|마침', '(?:(?:완료|종료|처리)\\s?)?(?:된|끝난)\\s?(?:크몽\\s?)?(?:주문|거래)',
-  '(?:(?:완료|확정|처리|승인)\\s?)*(?:되었|됐|했)다(?:는\\s?(?:크몽의?\\s?)?(?:안내|알림|메일|통지)|고\\s?(?:알려\\s?)?(?:옴|왔습니다|왔음))'].join('|');
-// 「취소되어 정산에서 빠짐」, 「환불이 모두 끝나 거래가 닫혔습니다」처럼 끝났다고 말한 뒤 이어지는 꼴
-const undoneOn = '(?:(?:(?:완료|확정|종료|처리|승인)\\s?)*(?:되어|돼|되었고|됐고|했고|되었으며|처리하고)|끝나)\\s(?!있)';
-const undoneCount = '(?:\\s?[1-9]\\d*)?\\s?건';
-const undoneSentence = new RegExp(`^(?:(?:${undoneBefore})\\s?)*(?:(?:취소|환불)(?:\\s?후|\\s?(?:요청|신청)이\\s?(?:승인|수락)되어)\\s?(?:주문|거래)|(?:취소|환불)(?:\\s?(?:처리|절차|건))?)(?:이|가|은|는|을|를|로|까지)?\\s?(?:(?:오늘|어제|이미|모두|전부|자동|정상|최종)(?:으로|적으로)?\\s?)*(?:(?:${undoneEnd})(?:\\s?(?:안내|알림|메일|통지))?(?:입니다|이\\s?(?:옴|왔습니다|왔음)|${undoneCount})?\\s?(?:,|$)|${undoneOn})`);
-// 한 줄이 「환불」 한 마디뿐이거나, 주문 상태 칸에 적힌 말
-const undoneBare = new RegExp(`^(?:(?:크몽|상태|주문|구매|결제|전액|자동)\\s?)*(?:취소|환불)(?:\\s?처리)?(?:${undoneCount})?$|^(?:cancell?ed|refunded|chargeback)$`, 'i');
-// 끝났다는 말을 뒤집거나 다른 일로 돌리는 말. 줄 어디에 있어도 자리를 지킨다.
-const undoneTwist = /않|아님|아니|아닙|일부|부분|다른|다시|이전|유지|진행\s?중|예정(?!액|일|금)|미확인|확인\s?(?:필요|요망|바람|부탁)|추정|오류|잘못|착오|번복|철회|복구|되살|거절|반려|보류|불가|실패|사칭|스팸|할\s?일/;
+const undoneBefore = [ // 「환불 완료」 앞에 와도 되는 말: 누가, 왜, 무엇을, 언제, 얼마나
+  '(?:구매자|손님|고객|판매자|크몽(?:\\s?(?:고객센터|운영팀))?)(?:님|\\s?측)?(?:이|가|은|는|께서|의|에서|에게)?', '(?:단순\\s?)?(?:요청|신청|사정|변심|합의)(?:으로|로|에\\s?따라)',
+  '(?:취소|환불)\\s?(?:요청|신청)이\\s?(?:승인|수락)되어', '\\d+시간\\s?(?:안에|동안)\\s?(?:답|답변|응답)이\\s?없어서?', '(?:해당\\s?)?(?:주문|구매|결제|거래|판매|결제\\s?금액|건)(?:이|가|은|는|을|를|의)?',
+  '이|가|은|는|을|를|의|에?\\s?대한', '오늘|어제|이미|방금', '(?:전액|모두|전부|자동|최종|즉시)(?:으로)?'].join('|');
+const undonePart = new RegExp(`^(?:(?:${undoneBefore})\\s?){0,8}(?:취소|환불)(?:\\s?(?:및|와|과|후)\\s?(?:전액\\s?)?(?:취소|환불))?(?:\\s?(?:처리|절차))?(?:이|가|은|는|을|를)?\\s?(?:(?:모두|전부|정상적으로|최종)\\s?)?` +
+  '(?:(?:(?:완료|확정|처리)\\s?)?(?:(?:되었|됐|했|하였|하셨|해\\s?드렸)(?:습니다|다|음|어요)|됨|함|(?:되었|됐)다는\\s?(?:안내|알림|메일))|(?:완료|확정)(?:\\s?(?:안내|알림|메일)|입니다)?|끝났습니다|끝남)$');
+// 곁에 있어도 뜻을 바꾸지 않는 조각: 제목, 「상태」 칸, 남은 일이 없다는 말
+const undoneBeside = new RegExp('^(?:크몽|(?:크몽\\s?)?(?:(?:주문|구매|판매|거래)\\s?)?(?:(?:취소|환불)\\s?)?(?:안내|알림|메일)|중요\\s?알림|(?:주문\\s?|거래\\s?)?상태|(?:추가\\s?(?:문의|조치)|(?:따로|더)\\s?하실\\s?일)(?:는|은)?\\s?(?:필요\\s?)?(?:없음|없습니다)|' +
+  '정산에서\\s?(?:빠짐|빠졌습니다|제외됨|제외되었습니다)|거래가\\s?(?:닫혔습니다|종료되었습니다))?$');
 const orderLabel = /(?:주문\s*(?:번\s*호|ID|#)|\b(?:order|sale|purchase)\s*(?:id\b|number\b|no\b\.?|#))[*`]*\s*[:：#=]?\s*[*`]*([^\s,;|)\]\/&]+)/gi;
 const orderValue = value => value.replace(/[.*`]+$/, '');
 // 「주문번호 ORD-1이」처럼 붙은 조사를 뗀다. 코드를 내주는 데는 쓰지 않고, 보류하거나 자리를 돌려줄 주문을 찾는 데만 쓴다.
 const looseId = value => /^[a-z0-9][\w-]*/i.exec(value)?.[0] ?? '';
 export function isUndone(text) {
-  // 주문번호, 상품, 구성, 금액은 어디에 끼어도 뜻을 바꾸지 않으므로 먼저 뺀다.
-  const said = text.replace(orderLabel, ' ').replace(/(?:취소|환불)\s*[(/·]\s*(?:취소|환불)\)?/g, '환불')
-    .replace(/(?:실전\s*AI|바이브\s*코딩)(?:\s*&\s*바이브\s*코딩)?(?:\s*(?:매뉴얼|전자책|책))?|매뉴얼|전자책|\b(?:STANDARD|DELUXE|PREMIUM)\b|환불\s*[액금](?!지)|[\d,]+\s*(?:원|KRW\b)/gi, ' ');
-  if (undoneTwist.test(said)) return false;
-  // 따옴표 안의 말은 메뉴나 서식 이름일 수 있으므로 떼어 읽지 않고, 쌍점과 괄호는 앞말과 이어 읽는다.
-  const tidy = part => part.replace(/[,:：|/()[\]]|\s[-–—]\s/g, ' , ').replace(/[\s*`•#.!「」『』"'“”‘’-]+/g, ' ').replace(/(?:^| )(?:, ?)+/g, ' , ').trim();
-  return said.split('\n').some(line => undoneBare.test(tidy(line).replace(/ ?, ?/g, ' ').trim())) ||
-    said.split(/[\n;]|(?<=[.!?？])\s/).some(part => undoneSentence.test(tidy(part)));
+  // 번호와 상품 이름은 뜻을 바꾸지 않으므로 뺀다. 번호에 붙은 말(「ORD-1말고」)은 남긴다. 구성과 금액은 한 번만 빼서 둘을 견주는 글을 거르고, 일부만 돌려준 환불도 「환불 완료」라고 적히므로 금액은 PREMIUM 값만 뺀다.
+  const said = text.replace(orderLabel, (_, value) => ' ' + value.slice(looseId(value).length)).replace(/상품\s*(?:번호|ID)\s*[:：#]?\s*\d+/gi, ' ')
+    .replace(/(?:실전\s*AI|바이브\s*코딩)(?:\s*&\s*바이브\s*코딩)?(?:\s*매뉴얼)?/gi, ' ').replace(/\b(?:STANDARD|DELUXE|PREMIUM)\b/i, ' ').replace(/(?<![\d,])199,?000\s*원/, ' ')
+    .replace(/(?:취소|환불)\s*[(/·]\s*(?:취소|환불)\)?/g, '환불')
+    // 「취소되어 정산에서 빠짐」, 「환불이 모두 끝나 거래가 닫혔습니다」, 「취소되었고 환불도…」처럼 이어지는 말은 두 조각이다.
+    .replace(/(취소|환불|완료)(?:되어|돼|되었고|됐고|되었으며)(?=[\s,])/g, '$1됨\n').replace(/끝나(?=\s)/g, '끝남\n');
+  const parts = said.split(/[\n;,:：|/()[\]]|[.!](?=\s|$)|\s[-–—]\s/).map(part => part.replace(/[\s*`•#「」『』"'“”‘’-]+/g, ' ').trim());
+  return parts.some(part => undonePart.test(part)) && parts.every(part => undonePart.test(part) || undoneBeside.test(part));
 }
+// 주문 상태 칸에 한 마디로 적힌 값. 메일 글의 「환불」 한 마디는 끝났는지 알 수 없어 자리를 풀지 않는다.
+const undoneStatus = /^\s*(?:취소|환불|cancell?ed|refunded|chargeback)\s*$/i;
 const hash = value => createHash('sha256').update(value).digest('hex');
 
 // 크몽 세 구성(2026-12-22). 메일 요약은 말을 바꿔 쓰므로 확실한 표시(제목 전체, 영문 대문자 이름)가 한 구성만 가리키고
@@ -187,6 +182,24 @@ function followingIds(tail) {
   return extra;
 }
 
+// 목록 한 칸, 표 한 줄, 번호 하나가 메일 하나다. 위의 작은 제목과 상위 목록, 아래로 이어지는 줄은 그 줄의 뜻을 바꿀 수 있어 함께 읽는다.
+const listMark = /^\s*(?:[-*•+|]|\d+[.)]|[①-⑳]|###)/;
+function noteAt(lines, i) {
+  const depth = line => line.search(/\S/), note = [lines[i]];
+  for (const line of lines.slice(i + 1)) {
+    if (line.match(orderLabel) || listMark.test(line) && depth(line) <= depth(lines[i])) break;
+    note.push(line);
+  }
+  let at = depth(lines[i]);
+  for (const line of lines.slice(1, i).reverse()) {
+    const title = /^\s*###/.test(line);
+    if (title || listMark.test(line) && depth(line) < at) note.push(line);
+    if (title) break;
+    if (listMark.test(line)) at = Math.min(at, depth(line));
+  }
+  return note.join('\n');
+}
+
 export function mailOrders(markdown, date) {
   const rows = [];
   for (const { start, lines } of mailSections(markdown)) {
@@ -207,10 +220,13 @@ export function mailOrders(markdown, date) {
         durations.length > 1 || moreNumbers.length || !/\d/.test(numbers[0]) || /^\d{4}-\d\d-\d\d$/.test(numbers[0])) {
       const keysOf = found => [...(sellers.size ? sellers : channels)].flatMap(seller => found.map(orderId => identity({ channel: seller, orderId: looseId(orderId) })?.key)).filter(Boolean);
       const blocked = keysOf([...numbers, ...moreNumbers]);
-      // 하루 요약은 한 절에 여러 메일을 한 줄씩 적는다. 끝난 취소는 그 줄이 가리키는 주문 하나에만 적용하고, 어느 주문인지 모르면 주문이 살아 있는 것으로 둔다.
-      const undone = (ids.length > 1 || lines.some(line => /^\s*[-*•]\s/.test(line)) ? lines : [text]).flatMap(note => {
+      // 하루 요약은 한 절에 여러 메일을 한 줄씩 적으므로 줄마다 읽는다. 제목에 판매처가 있고 주문번호가 하나뿐이며 목록이 아닌 글만 통째로 한 메일이다.
+      // 끝난 취소는 그 줄이 가리키는 주문 하나에만 적용하고, 어느 주문인지 모르면 주문이 살아 있는 것으로 둔다.
+      const single = ids.length === 1 && /^##\s/.test(lines[0]) && lines[0].match(channelPattern) && !lines.some(line => listMark.test(line));
+      const over = note => isUndone(note.replace(/https?:\/\/\S+/gi, ''));
+      const undone = (single ? [text] : lines).flatMap((note, i) => {
         const found = new Set([...note.matchAll(orderLabel)].flatMap(m => [looseId(m[1]), ...followingIds(note.slice(m.index + m[0].length))]));
-        return found.size === 1 && isUndone(note.replace(/https?:\/\/\S+/gi, '')) ? keysOf([...found]) : [];
+        return found.size === 1 && over(note) && (single || over(noteAt(lines, i))) ? keysOf([...found]) : [];
       });
       rows.push({ [mailLocation]: location, [blockedKeys]: blocked, [undoneKeys]: undone, cancelled: undone.length > 0 && blocked.every(key => undone.includes(key)) });
       continue;
@@ -365,7 +381,7 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
       const id = identity(row);
       for (const key of [...(id ? [id.key] : []), ...(row?.[blockedKeys] ?? [])]) {
         unique.set(key, null);
-        if (row.refunded || row.cancelled || row.canceled || row[undoneKeys]?.includes(key) || isUndone(String(row.status ?? ''))) book.free(key);
+        if (row.refunded || row.cancelled || row.canceled || row[undoneKeys]?.includes(key) || undoneStatus.test(row.status ?? '') || isUndone(String(row.status ?? ''))) book.free(key);
       }
       report.needsManualReview.push({ index: index + 1, ...row?.[mailLocation], reason: '판매처, 상품, 결제 상태 또는 주문 정보 확인' });
       continue;
