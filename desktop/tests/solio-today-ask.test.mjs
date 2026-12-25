@@ -363,6 +363,26 @@ test('요일에 따라 값이 다른 것은 아는데 그날의 값을 모르면
   assert.deepEqual([of('price'), h.see().tip], ['250000', '']);
 });
 
+test('추가금이 붙는 주문이면 가격을 비운 까닭을 말하고, 받는 날의 값과 다른 금액이면 만들기 전에 한 번 더 여쭌다', async t => {
+  const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '딸기 케이크 1호 42,000원;토퍼 추가금 5,000원' } } }), of = k => h.see().fields.find(f => f.key === k)?.value, why = '추가금이 붙는 주문이라 가격은 비워 두었습니다.';
+  await h.do('text', '26일 오후 3시에 딸기 케이크 1호 토퍼 올려 주세요'); await h.do('read');
+  assert.deepEqual([of('price'), h.see().tip.includes(why)], ['', true]);
+  h.fill({ price: '47,000' });
+  assert.ok(!h.see().tip.includes(why), '적고 나면 더 말하지 않는다');
+  // 손으로 적은 금액이 받는 날의 값과 다르면 여쭙고, 한 번 더 누르면 그대로 만든다
+  const own = rig(t, { canon: studioOf('가족사진 250,000원;주말 가족사진 300,000원') });
+  await own.do('text', '28일 오후 2시에 가족사진 예약할게요'); await own.do('read');
+  await own.do('fix'); own.fill({ item: '가족사진', date: '2026-12-26' }); await own.do('make');
+  assert.deepEqual([own.see().step, own.see().want], ['fill', 'price']);
+  assert.match(own.see().note, /^받는 날의 가격은 「주말 가족사진」 300,000원입니다\. 지금 적힌 250,000원으로 만들려면 한 번 더 눌러 주세요\./);
+  await own.do('make');
+  assert.match(own.see().draft.text, /12월 26일 토요일 오후 2시에 가족사진 가능합니다\. 금액은 250,000원입니다\./);
+  const fee = rig(t, { canon: studioOf('가족사진 250,000원;주말 추가금 50,000원') });
+  await fee.do('text', '28일 오후 2시에 가족사진 예약할게요'); await fee.do('read');
+  await fee.do('fix'); fee.fill({ item: '가족사진', date: '2026-12-26' }); await fee.do('make');
+  assert.equal(fee.see().note, '250,000원은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다. 지금 적힌 250,000원으로 만들려면 한 번 더 눌러 주세요.');
+});
+
 test('답을 기다리는 동안에는 글과 칸이 바뀌지 않는다. 예시를 읽는 사이 글을 쳐도 예시 그대로다', async t => {
   const h = rig(t, { change: { parse: async (v, h) => { if (h.typed) return null; h.typed = [h.ctl.handle('text', '진짜 문의')]; return null; }, preview: async (v, h) => { h.typed.push(h.ctl.handle('field:price', '1')); return null; } } });
   await h.do('sample');

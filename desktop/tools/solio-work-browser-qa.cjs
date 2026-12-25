@@ -577,7 +577,8 @@ async function hours(browser, o) {
     throw e;
   } finally { await v.context.close(); await w.context.close(); bare.done(); old.done(); }
 }
-/* 요일마다 값이 다른 가게: 받는 날을 고치면 그날의 값이 들어오고 커서는 그 칸에 남는다. 되는 시간을 고르다 값이 바뀌면 보시고 나서 만든다 */
+/* 요일마다 값이 다른 가게: 받는 날을 고치면 그날의 값이 들어오고 커서는 그 칸에 남는다. 까닭은 가격 칸 바로 아래에서 가려지지 않고 보인다.
+   되는 시간을 고르다 값이 바뀌면 보시고 나서 만들고, 손으로만 적은 견적도 그날의 값을 여쭙는다 */
 async function week(browser, o) {
   const s = shop('week', FOLDER, { identity: { industry: '사진관' }, essence: { products: '가족사진, 프로필', pricing: '가족사진 250,000원;주말 가족사진 300,000원;프로필 100,000원;영업시간: 09:00~18:00;최소 준비시간: 4시간;휴무일: 일요일' } });
   const v = await open(browser, s, o), see = () => Promise.all(['item', 'price', 'date'].map(k => v.at(`q:new|${k}`).inputValue())), price = x => v.page.waitForFunction(p => document.querySelector('[data-f="q:new|price"]').value === p, x), at = () => v.page.evaluate(() => document.activeElement.dataset.f);
@@ -589,7 +590,9 @@ async function week(browser, o) {
     await v.at('q:new|date').fill('2026-12-26');
     await price('300,000');
     assert.deepEqual([...await see(), await at()], ['주말 가족사진', '300,000', '2026-12-26', 'q:new|date']);
-    assert.match(await v.page.locator('.wk').innerText(), /가격은 가격표의 「주말 가족사진」 것을 넣었습니다/);
+    assert.match(await v.page.locator('[id="n-q:new|price"]').innerText(), /가격은 가격표의 「주말 가족사진」 것을 넣었습니다/);
+    // 날짜를 고치는 그 자리에서 까닭이 보인다. 화면 밖에 있거나 머리나 아래 단추에 가려지지 않는다
+    assert.ok(await v.page.evaluate(() => { const n = document.getElementById('n-q:new|price'), r = n.getBoundingClientRect(), hit = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return r.top >= 0 && r.bottom <= innerHeight && (hit === n || n.contains(hit)); }), '까닭이 가려졌다');
     await v.look('w1-weekend');
     await v.at('q:new|date').fill('2026-12-28');
     await price('250,000');
@@ -608,6 +611,14 @@ async function week(browser, o) {
     await v.click('견적 만들기');
     await v.page.waitForFunction(() => /아직 안 보낸 견적/.test(document.querySelector('.wk').innerText));
     await v.look('w4-made');
+    await v.page.evaluate(() => { window.room.hide(); window.room.show({ account: 'qa', target: { tab: 'orders', id: 'new', seq: 'w5' } }); });
+    for (const [k, x] of [['item', '가족사진'], ['date', '2026-12-26'], ['time', '14:00']]) await v.at(`q:new|${k}`).fill(x);
+    assert.deepEqual(await see(), ['가족사진', '250,000', '2026-12-26']);
+    await v.click('견적 만들기');
+    await v.page.waitForFunction(() => /받는 날의 가격은 가격표의 「주말 가족사진」 300,000원입니다/.test(document.querySelector('.wk').innerText));
+    await v.look('w5-ask');
+    await v.click('가격표대로 고치기');
+    await v.page.waitForFunction(() => /300,000원/.test(document.querySelector('.wk-detail').innerText) && !document.querySelector('[data-f="q:new|price"]'));
     console.log(`${o.width}x${o.height || 900} 요일마다 다른 값 통과`);
   } catch (e) {
     await v.page.screenshot({ path: path.join(out, `week-error-${o.width}.png`) }).catch(() => {});

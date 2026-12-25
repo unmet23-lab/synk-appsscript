@@ -3,6 +3,7 @@
    비워 둔 날짜(「토요일」), 시각(「4시」), 품목만 여기서 짐작한다. 짐작은 늘 고칠 수 있는 칸이나 읽은 내용으로 보여 드리고 확인을 받는다.
    날이나 시각이 둘 이상이면 고르지 않고 비워 둔다. 화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
 import { josa } from './solio-work-model.mjs';
+import { dayPrice } from './solio-day-price.mjs';
 
 export const ASK_FIELDS = Object.freeze(['item', 'price', 'count', 'date', 'time']);
 export const ASK_NAMES = Object.freeze({ item: '품목', price: '가격', count: '수량', date: '받는 날', time: '시각' });
@@ -276,25 +277,7 @@ function around(text, item) {
   }
   return names;
 }
-/* 요일마다 값을 따로 적은 상품(본체의 days)은 받는 날의 값으로 본다. 날을 읽지 못했으면 글에 적은 요일로 보고, 날짜가 정해진 공휴일은 따로 적은 값이 없으면 일요일과 같게 본다.
-   그날의 값을 모르거나 글에 적힌 날들의 값이 서로 다르면 price가 비고, 평소 값 그대로면 null이다 */
-const NAMED = { 주말: '60', 평일: '12345', 주중: '12345' }, FEAST = /공휴일|연휴|명절|설날|추석|크리스마스|성탄절|어린이날/, HOLIDAY = /^(?:01-01|03-01|05-05|06-06|08-15|10-03|10-09|12-25)$/;
-function dayRow(days, date, text) {
-  const on = d => days.filter(r => str(r?.on).includes(d)), feast = () => (on('h').length ? on('h') : on('0'));
-  const now = text.replace(/(?:지지난|지난|저번)\s*(?:주|번)?\s*(?:주말|[월화수목금토일](?:요일|욜))/g, ' '), d = date ? String(new Date(date).getUTCDay()) : '';
-  const each = d ? [HOLIDAY.test(date.slice(5)) && (on('h').length || !'06'.includes(d)) ? feast() : on(d)]
-    : [...[...now.matchAll(/주말|평일|주중|([월화수목금토일])(?:요일|욜)/g)].flatMap(([w, one]) => [...(one ? String((WEEK.indexOf(one) + 1) % 7) : NAMED[w])].map(on)), ...(FEAST.test(now) ? [feast()] : [])];
-  const got = new Map(each.map(rows => { const row = rows.length > 1 ? { item: '', price: null } : rows[0] || null; return [row ? `${row.item} ${row.price}` : '', row]; }));
-  return got.size > 1 ? { item: '', price: null } : [...got.values()][0] || null;
-}
-/* 받는 날(date)의 품목과 가격. week는 요일 값(days)과 평소 값(base)이다. 손님이 적지 않은 말(「주말」)을 짐작한 것이라 확인을 받고(open), 그날의 값을 모르면 가격만 비운다(apart).
-   사장님이 받는 날을 고쳤을 때도 이것으로 다시 고른다 */
-export function dayPrice(week, date, text = '') {
-  if (!week) return null;
-  const { days, base, way } = week, row = dayRow(days, date, text);
-  if (!row || (row.price && row.item === base.item && String(row.price) === base.price)) return { ...base, apart: false };
-  return row.price ? { item: way ? base.item : row.item, price: String(row.price), like: row.item, open: ['item', 'price'], apart: false } : { item: base.item, price: '', like: '', open: [...base.open, 'price'], apart: true };
-}
+export { dayPrice };
 export const andWords = names => (names.length === 2 ? `${josa(names[0], '과/와')} ${names[1]}` : names.join(', '));
 export const askTitle = blank => (blank.length ? `${andWords(blank.map(k => ASK_NAMES[k]))}만 알려 주세요` : '읽은 내용이 맞는지 봐 주세요');
 /* own은 사장님이 먼저 적어 둔 받는 날이다. 있으면 글의 날보다 앞선다 */
@@ -312,11 +295,11 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   if (!v.count && maybe.count) v.count = String(maybe.count);
   if (!v.time) v.time = timeGuess(text);
   // like는 가격을 빌려 온 가격표의 이름이다
-  const base = { item: v.item, price: v.price, like: way === 'front' && v.price ? listed : '', open: asks.filter(k => k === 'item' || k === 'price') }, week = !sample && way !== 'other' && list(note?.days).length ? { days: note.days, base, way: !!way } : null, to = dayPrice(week, own || v.date, text) || base;
+  const base = { item: v.item, price: v.price, like: way === 'front' && v.price ? listed : '', open: asks.filter(k => k === 'item' || k === 'price') }, week = !sample && way !== 'other' && list(note?.days).length ? { days: note.days, off: list(note.off), base, way: !!way } : null, to = dayPrice(week, own || v.date, own ? '' : text) || base;
   Object.assign(v, { item: to.item, price: to.price });
   asks = ASK_FIELDS.filter(k => asks.includes(k) || to.open.includes(k));
   const blank = asks.filter(k => !v[k]), guessed = ['item', 'count', 'date', 'time'].filter(k => v[k] && (k === 'item' ? asks.includes(k) : !f[k]) && (k !== 'count' || !!maybe.count));
-  return { values: v, asks, like: to.like, apart: !!to.apart, moved: to.price !== base.price, week, title: askTitle(blank), blank, guessed };
+  return { values: v, asks, like: to.like, apart: !!to.apart, plus: !!note?.plus && !!v.item && !v.price, moved: to.price !== base.price, week, title: askTitle(blank), blank, guessed };
 }
 /* 되풀이 주문의 견적은 다음 달이나 그다음 달 회차(cycle)의 것일 수 있다. 「25일」은 그 회차의 달에서 세고, 어느 주인지 알 수 없는 「토요일」이나 「내일」은 비워 둔다 */
 function dayIn(text, today, cycle) {
