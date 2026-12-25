@@ -725,6 +725,27 @@ ConvertTo-Json -InputObject $calls.ToArray() -Compress
         (self.root / 'upload.stop').unlink()
         self.assertEqual(run().returncode, 7); self.assertTrue(ran.exists())
 
+    def test_a_run_missed_overnight_waits_after_boot_and_is_not_skipped(self):
+        # 12-26: on 12-23 sixteen missed runs started together eight minutes after the laptop was switched on.
+        for up, item, wait in ((8 * 60, {'afterBootMinutes': 120}, 112 * 60), (120 * 60, {'afterBootMinutes': 120}, 0),
+                               (9e5, {'afterBootMinutes': 120}, 0), (60, {}, 0), (None, {'afterBootMinutes': 120}, 0)):
+            with self.subTest(up=up, item=item), patch.object(command, 'up_seconds', return_value=up):
+                self.assertEqual(command.after_boot_wait(item), wait)
+        if os.name == 'nt': self.assertGreater(command.up_seconds(), 0)
+        ran, marker, config = self.root / 'ran', self.root / 'upload.stop', self.root / 'config.json'
+        config.write_text(json.dumps({'components': [{'id': 'fixture', 'workingDirectory': str(self.root), 'maxRunHours': 1, 'afterBootMinutes': 20,
+            'command': [sys.executable, '-c', f'open({str(ran)!r}, "w").close(); raise SystemExit(7)']}]}), encoding='utf-8')
+        def run(sleep):
+            with patch.object(command, 'up_seconds', return_value=480), patch.object(command.time, 'sleep', side_effect=sleep) as slept, \
+                 patch.object(sys, 'argv', ['backup-command.py', '--config', str(config), '--id', 'fixture']):
+                return command.main(), [c.args[0] for c in slept.call_args_list if c.args[0] > 60]
+        self.assertEqual(run(lambda s: self.assertFalse(ran.exists())), (7, [720])); self.assertTrue(ran.exists())
+        trace = [json.loads(x) for x in (self.root / '상태' / '예약실행' / 'fixture.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([x['event'] for x in trace], ['after-boot-wait', 'start', 'end']); self.assertEqual(trace[0]['seconds'], 720)
+        # Moved to a hotspot while it was waiting: nothing is started.
+        ran.unlink(); self.assertEqual(run(lambda s: marker.write_text('', encoding='utf-8')), (0, [720])); self.assertFalse(ran.exists())
+        marker.unlink()
+
     def test_hotspot_stop_lifts_itself_only_on_another_wifi(self):
         config, marker = self.root / 'config.json', self.root / 'upload.stop'
         hotspot = json.dumps({'reason': 'hotspot', 'ssid': '유호의 S26 Ultra'}, ensure_ascii=False)

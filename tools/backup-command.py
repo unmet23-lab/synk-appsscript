@@ -10,6 +10,10 @@ so a run that was suspended by a closed lid is not cut short. The job does not e
 from outside: whether Task Scheduler's own limit counts sleep is not known here, and a run stretched by sleep should
 finish rather than be killed (10-20 12:01 run: 59.6 minutes on the clock, 46.4 of them asleep).
 Each start and end is one line in 상태/예약실행/<id>.jsonl next to the config (Task Scheduler history is off).
+
+An item with afterBootMinutes in the config waits until the PC has been up that long. On 2026-12-23 the laptop had hung
+overnight, and eight minutes after it was switched on sixteen missed runs started together: the restore bundle took 3.7
+hours and the media check 6.8. The run is held back, not skipped, so the day's backup is still made.
 """
 import argparse
 import ctypes
@@ -131,6 +135,19 @@ def stopped(config_path):
     return False
 
 
+def up_seconds():
+    """Seconds since the PC was started, time asleep included. None where it cannot be read."""
+    if os.name != 'nt': return None
+    k32 = ctypes.WinDLL('kernel32'); k32.GetTickCount64.restype = ctypes.c_ulonglong
+    return k32.GetTickCount64() / 1000
+
+
+def after_boot_wait(item):
+    """Seconds to hold this run back because the PC was only just started."""
+    minutes, up = item.get('afterBootMinutes') or 0, up_seconds()
+    return 0.0 if up is None else max(0.0, minutes * 60 - up)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, required=True)
@@ -143,6 +160,13 @@ def main():
     if stopped(args.config):
         trace(args.config, args.id, event='stopped-on-purpose', marker=STOP_MARKER)
         return 0
+    pause = after_boot_wait(item)
+    if pause:
+        trace(args.config, args.id, event='after-boot-wait', seconds=round(pause))
+        time.sleep(pause)
+        if stopped(args.config):  # the PC may have moved to a hotspot meanwhile
+            trace(args.config, args.id, event='stopped-on-purpose', marker=STOP_MARKER)
+            return 0
     flags = CREATE_NO_WINDOW if os.name == 'nt' else 0
     limit = item['maxRunHours'] * 3600
     job = None

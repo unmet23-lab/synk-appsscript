@@ -21,6 +21,7 @@ $python = Join-Path (Split-Path $pythonw -Parent) 'python.exe'
 $node = (Get-Command node -ErrorAction Stop).Source
 $configFile = Join-Path $root 'backup-health-config.json'
 $components = @(
+    # afterBootMinutes: 켠 지 이만큼 안 됐으면 감싸개(backup-command.py)가 기다린다. 밤에 굳었다 켠 날 놓친 회차가 한꺼번에 시작해 노트북이 눌리지 않게(12-26).
     # 10-21 유호님 결정: GitHub 커밋 백업은 우선순위 5로 올리고 45분 오프셋으로 시작. 2026-12-02 OneDrive 백업 제거.
     @{ id='github'; taskName='SYNK GitHub 커밋 백업'; receipt='github-backup-status.json'; maxAgeHours=6; maxRunHours=0.4; intervalMinutes=120; taskPriority=5; startOffsetMinutes=45; scope='비공개 커밋의 전용 ref, 공개 미게시 이력의 암호화 보존'; command=@($node,(Join-Path $PSScriptRoot 'GitHub백업.cjs'),'--apply'); workingDirectory=$repo },
     @{ id='server'; taskName=$dailyName; receipt='backup-status.json'; maxAgeHours=36; maxRunHours=6; dailyTime='04:20'; scope='서버·DB 암호화 사본'; command=@($python,'-X','utf8','-B',(Join-Path $root '매일백업.py')); workingDirectory=$root },
@@ -28,9 +29,9 @@ $components = @(
     @{ id='media'; taskName='SYNK 미디어 원본 백업'; receipt='media-backup-status.json'; maxAgeHours=72; maxRunHours=12; dailyTime='05:00'; scope='77yuhbs 20TB, 변경된 원본 새 버전 보존'; command=@($python,'-X','utf8','-B',(Join-Path $root '원본백업.py')); workingDirectory=$root },
     @{ id='archive'; taskName='SYNK 기존 Drive 보관 점검'; receipt='archive-audit-status.json'; maxAgeHours=192; maxRunHours=1; weeklyTime='14:00'; scope='unmet23 5TB 기존 보관 원본 무결성 확인'; command=@($python,'-X','utf8','-B',(Join-Path $root '기존보관점검.py')); workingDirectory=$root },
     # 3시간 주기, 회차 실행 한도 45분과 시작 여유 15분까지 성공 영수증을 기다린다.
-    @{ id='workmethod'; installedAt='2026-11-09T10:36:52+00:00'; taskName='SYNK 작업 방식 백업'; receipt='상태/복원꾸러미/작업방식.json'; maxAgeHours=4; maxRunHours=0.75; intervalMinutes=180; startOffsetMinutes=10; taskPriority=5; scope='메모·설정·스킬·문서를 비공개 GitHub와 두 드라이브로, 열쇠 암호문'; command=@($node,(Join-Path $PSScriptRoot '복원\작업방식.cjs')); workingDirectory=$repo },
+    @{ id='workmethod'; installedAt='2026-11-09T10:36:52+00:00'; taskName='SYNK 작업 방식 백업'; receipt='상태/복원꾸러미/작업방식.json'; maxAgeHours=4; maxRunHours=0.75; intervalMinutes=180; startOffsetMinutes=10; afterBootMinutes=20; taskPriority=5; scope='메모·설정·스킬·문서를 비공개 GitHub와 두 드라이브로, 열쇠 암호문'; command=@($node,(Join-Path $PSScriptRoot '복원\작업방식.cjs')); workingDirectory=$repo },
     # 비공개 문서·창고 장부·작업 기록·릴리스 계보·대화 기록을 암호문 증분으로. 첫 회는 약 65GB라 몇 시간 걸린다(조각마다 끝나 끊겨도 이어진다). 휴대폰 핫스팟에서는 쉰다.
-    @{ id='restorebundle'; installedAt='2026-11-09T10:36:52+00:00'; taskName='SYNK 복원 묶음 백업'; receipt='상태/복원꾸러미/묶음.json'; maxAgeHours=36; maxRunHours=12; dailyTime='02:00'; scope='비공개 문서·창고 장부·작업 기록·릴리스 계보·대화 기록 암호문 증분'; command=@($python,'-X','utf8','-B',(Join-Path $PSScriptRoot '복원\암호묶음.py'),'전부'); workingDirectory=$repo }
+    @{ id='restorebundle'; installedAt='2026-11-09T10:36:52+00:00'; taskName='SYNK 복원 묶음 백업'; receipt='상태/복원꾸러미/묶음.json'; maxAgeHours=36; maxRunHours=12; dailyTime='02:00'; afterBootMinutes=120; scope='비공개 문서·창고 장부·작업 기록·릴리스 계보·대화 기록 암호문 증분'; command=@($python,'-X','utf8','-B',(Join-Path $PSScriptRoot '복원\암호묶음.py'),'전부'); workingDirectory=$repo }
 )
 $auxiliaryTasks = @(
     @{ id='gitarchive'; component='github'; taskName='SYNK Git 암호문 백업'; maxRunHours=3; scope='Git 변경 직후 암호화 이력·보호 소스의 Drive 전송과 재검증'; command=@($python,'-X','utf8','-B',(Join-Path $root 'Git보관백업.py')); workingDirectory=$root }
