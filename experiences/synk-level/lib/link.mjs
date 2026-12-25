@@ -14,12 +14,15 @@ const text = (v) => typeof v === 'string' && v.length > 0;
 
 /**
  * 답은 { post, login, signedIn }
- *   post(where, body, { signal })  { status, data }를 돌려준다. 로그인하지 않았거나 로그인이 끝났으면 status가 401이다. 연결이 없으면 던진다
+ *   post(where, body, { signal, story })  { status, data, now }를 돌려준다. 로그인하지 않았거나 로그인이 끝났으면 status가 401이다. 연결이 없으면 던진다
+ *                now는 지금 이 탭에 있는 로그인의 번호다. 로그인이 없으면 0이고, 다른 로그인으로 바뀌면 달라진다. post.seat()으로 언제든 볼 수 있다
+ *                story는 여러 번에 나눠 보내는 이야기의 표(아무 객체)다. 같은 표로는 처음 보낸 로그인으로만 나가고, 그 로그인이 아니면 보내지 않고 401을 준다
  *   login()      로그인 화면으로 간다. 갈 수 없으면(연결이 없거나 저장이 막힘) false를 돌려주고 이 화면에 그대로 있는다
  *   signedIn()   이 탭에 로그인이 있는지. 서버에 묻지 않으니 이미 끝난 로그인일 수도 있다
  */
 export function createLink({ tab = () => globalThis.sessionStorage, fetcher = (...a) => globalThis.fetch(...a), base = () => globalThis.location.href, go = (url) => globalThis.location.assign(url), now = Date.now } = {}) {
-  let ready = null, renewing = null, leaving = null, left = 0;
+  let ready = null, renewing = null, leaving = null, left = 0, seen = null, count = 0;
+  const begun = new WeakMap();   // 이야기의 표 → 그 이야기를 처음 보낸 로그인의 번호
 
   async function load() {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), CONFIG_WAIT);
@@ -47,6 +50,13 @@ export function createLink({ tab = () => globalThis.sessionStorage, fetcher = (.
   // 그사이 로그아웃했거나 다른 계정으로 바뀐 칸은 건드리지 않는다
   const same = (old) => tab().getItem(LEVEL_SESSION) === old.raw;
   const drop = (old) => { if (same(old)) tab().removeItem(LEVEL_SESSION); return null; };
+  /** 이 탭의 로그인에 붙인 번호. 로그인이 없으면 0이고, 바뀔 때마다 하나씩 는다. 우리가 새 토큰으로 바꿔 적은 것은 같은 로그인이라 번호가 그대로다 */
+  function mark() {
+    const s = session();
+    if (s && s.raw !== seen) { seen = s.raw; count += 1; }
+    return s ? count : 0;
+  }
+  const out = () => ({ ...OUT, now: mark() });
 
   /** 새 토큰을 받는다 → 지금 쓸 세션이나 null(로그인이 끝남). 한꺼번에 여럿이 불러도 서버에는 한 번만 묻는다 */
   function renew(c, old) {
@@ -57,7 +67,11 @@ export function createLink({ tab = () => globalThis.sessionStorage, fetcher = (.
       try { next = await tokenRequest(c, { grant_type: 'refresh_token', client_id: c.clients.world.clientId, refresh_token: old.refresh_token }, fetcher); }
       catch (error) { if (error?.code === 'AUTH_REQUIRED') return drop(old); throw error; }
       // 표는 앞 세션의 것을 그대로 둔다(없었으면 없는 채로). 이 화면의 주소로 바꿔 적으면 /world/가 다른 서버의 로그인으로 보고 지운다
-      if (same(old)) tab().setItem(LEVEL_SESSION, JSON.stringify({ ...next, refresh_token: next.refresh_token || old.refresh_token, configKey: old.configKey }));
+      if (same(old)) {
+        mark();
+        tab().setItem(LEVEL_SESSION, JSON.stringify({ ...next, refresh_token: next.refresh_token || old.refresh_token, configKey: old.configKey }));
+        seen = tab().getItem(LEVEL_SESSION);
+      }
       return session(c);
     })().finally(() => { renewing = null; }));
   }
@@ -69,22 +83,27 @@ export function createLink({ tab = () => globalThis.sessionStorage, fetcher = (.
     return url.href;
   }
 
-  async function post(where, body, { signal } = {}) {
-    if (!session()) return OUT;
+  async function post(where, body, { signal, story = null } = {}) {
+    const mine = mark();   // 이 글을 쓴 사람의 로그인. 보내기 전에 바뀌었으면 보내지 않고, 답을 기다리는 사이 바뀌었으면 답을 넘기지 않는다
+    if (story && !begun.has(story)) begun.set(story, mine);
+    if (!mine || (story && begun.get(story) !== mine)) return out();
     const c = await config(), url = address(c, where), sent = JSON.stringify(body);
-    let s = session(c), renewed = false;
-    if (s && s.expires_at <= now() + EARLY) { s = await renew(c, s); renewed = true; }
-    while (s) {
+    let s = session(c), tried = false;
+    if (s && s.expires_at <= now() + EARLY) { s = await renew(c, s); tried = true; }
+    while (s && mark() === mine) {
       const response = await fetcher(url, {
         method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error', signal, body: sent,
         headers: { apikey: c.supabasePublishableKey, Authorization: `Bearer ${s.access_token}`, 'Content-Type': 'application/json', 'X-SYNK-Product': 'world', 'X-SYNK-Contract': '1', 'X-SYNK-App-Version': '1.0.0' },
       });
-      if (response.status !== 401) return { status: response.status, data: await response.json().catch(() => null) };
+      if (response.status !== 401) {
+        const data = await response.json().catch(() => null);
+        return mark() === mine ? { status: response.status, data, now: mine } : out();
+      }
       // 토큰이 거절되면 새로 받아 한 번만 다시 보낸다. 거절된 요청은 서버가 아무 일도 하지 않은 것이라 두 번 세지 않는다
-      s = renewed ? drop(s) : await renew(c, s);
-      renewed = true;
+      s = tried ? drop(s) : await renew(c, s);
+      tried = true;
     }
-    return OUT;
+    return out();
   }
 
   // 연결이 없을 때 읽어 둔 설정으로 떠나면 브라우저의 오류 화면이 뜬다. 그래서 떠날 때마다 설정을 새로 읽는다
@@ -105,5 +124,6 @@ export function createLink({ tab = () => globalThis.sessionStorage, fetcher = (.
     return leaving;
   }
 
+  post.seat = mark;
   return { post, login, signedIn: () => session() !== null };
 }
