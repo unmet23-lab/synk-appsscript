@@ -170,7 +170,7 @@ node --test --test-concurrency=4 "tests/자동화서버*.test.js"
 - 기본 섀도(`--초안만`, 워크스페이스 초안만)로 시작하고 실제 게시 스위치는 root만 쓸 수 있는 `/etc/synk-auto/sns-comment-mode`=`run` 또는 환경변수 `SYNK_SNS_COMMENT_MODE=run`일 때만 실제 답글(`--실행`은 UTC 72시간 이내 댓글만 오래된 순 FIFO 처리).
 - 무료 크레딧 키 순수 API만, 허용 22개 언어 자동, 미등록 명시 SNS 핸들은 fail-closed(`no_persona`), 최근 20건 다중 지문 반복 차단과 AI·고객센터 말투 금지, `lab-mn` 몽골어(키릴·로마자) 및 해외 5개국(`lab-vn`·`lab-jp`·`lab-uz`·`lab-br`·`lab-us`) 이름 요청은 `작업실예약.js`·워크스페이스 `nameRequestPost` 명시 메타 우선 판정 + 공용 `lib/이름답글.js`·`다국어이름한글.js` 무LLM 고정 문구(`mn` 30종 · 5개국 각 10종) 순환 답글 + 무작위 16-hex 익명 키(최대 5,000건 · `lang` 포함, `mn`은 5키 유지)를 `exports/name-queue/requests.json`으로 비차단 내보내기.
 - 워크스페이스 수신함 5분 수집(IG/FB 폭주 상향 `COLLECTION_LIMIT 300`·`SCAN_REQUESTS 50`·최대 300댓글, Threads/YouTube 보수 `160/40/200`), Meta 1-GET+1-POST 고속 답장(`POST /api/social/inbox/reply/quick`, IG/FB 쓰기 150/시간·읽기 450/시간, Threads/YouTube 60/200) 및 실시간 `X-App-Usage`/`X-Business-Use-Case-Usage`(IG 3종 포함) 동적 스로틀(`slow`/`pause`, 답글 쓰기 예산과 스팸 삭제·읽기 예산 분리) 연동.
-- 위험 댓글은 사람에게(비긴급 하루 5통 무음 상한, 긴급은 소리 알림·상한 우회), 채널당 IG/FB 회차 20건·시간당 150건·간격 1초(Threads/YouTube 회차 10건·시간당 60건·간격 1.5초)·작성자 24시간 2건, 정책 차단(또는 1시간 내 `COMMENT_UNAVAILABLE` 3회 연속) 시 24시간 정지.
+- 위험 댓글은 사람에게(비긴급 하루 5통 무음 상한, 긴급은 소리 알림·상한 우회), 채널당 IG 회차 20건·시간당 150건, FB 회차 4건·시간당 40건(12-25부터)·간격 1초(Threads/YouTube 회차 10건·시간당 60건·간격 1.5초)·작성자 24시간 2건, 정책 차단(또는 1시간 내 `COMMENT_UNAVAILABLE` 3회 연속) 시 24시간 정지.
 - 명백한 스팸·광고는 IG/FB `DELETE`·YouTube `setModerationStatus(rejected)`로 자동 삭제(채널당 시간당 30건 상한 · `POST /api/social/inbox/moderation/{delete,recheck}` · 워크스페이스 「광고 의심」/「스팸 삭제됨」 감사 필터·패널 · 자기/기답장/위험(`needs_human`)/Threads/정책잠금 보호 · 감사 원장 `socialModerationAttempts` · 끄기 `SYNK_SNS_SPAM_DELETE=off`).
 - 전체 끄기 `SYNK_SNS_COMMENT_AUTO=off`.
 
