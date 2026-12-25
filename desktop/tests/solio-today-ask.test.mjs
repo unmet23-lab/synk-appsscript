@@ -419,12 +419,14 @@ test('화면 글에는 가운뎃점과 줄표가 없다', async t => {
 test('「택배 말고 퀵으로」라서 바꿔 달라는 글일 수 있다고 안내할 때도, 넣지 않은 값의 알림이 함께 보인다', async t => {
   const h = rig(t, { canon: { identity: {}, essence: { products: '', pricing: '배너 35,000원;택배 3,500원;퀵 15,000원' } } }), { window, document } = createMiniWindow({ width: 768, height: 544 }), body = document.createElement('div');
   document.body.append(body);
-  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-  const view = createTodayAskView(body, m => h.do(m.do, m.value), document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true });
+  const mk = (tag, cls = '', text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }, shown = [];
+  const view = createTodayAskView(body, m => h.do(m.do, m.value), document, { mk, num: (n, text) => { n.textContent = text; return n; }, icon: () => mk('i'), reduced: () => true, reveal: (a, b, c, n) => shown.push(n.textContent) });
   for (const [text, want] of [['28일 오후 2시에 배너 하나요. 택배 말고 퀵으로 보내 주세요', '퀵 15,000원'], ['28일 오후 2시에 배너 하나요. 직접 가는 대신 택배로 받을게요', '택배 3,500원'], ['28일 오후 2시에 배너 하나요. 퀵으로 보내 주세요', '퀵 15,000원']]) {
-    await h.do('text', text); await h.do('read'); view.render(h.see(), { enter: true });
+    await h.do('text', text); await h.do('read'); shown.length = 0; view.render(h.see(), { enter: true });
     const seen = [...body.querySelectorAll('.d-note')].filter(n => !n.hidden).map(n => n.textContent).join(' ');
     assert.ok(seen.includes(want + '은 넣지 않았습니다'), text + ' → ' + seen);
+    // 낮은 창에서 굴려 보일 때도 안내와 알림을 함께 데려온다
+    assert.deepEqual([shown.some(x => x.includes(want + '은 넣지 않았습니다')), shown.some(x => x.includes('바꿔 달라는 글'))], [true, /말고|대신/.test(text)], text);
   }
   view.dispose();
   assert.deepEqual(window.__errors, []);
