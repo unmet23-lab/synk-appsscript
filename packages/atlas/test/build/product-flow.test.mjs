@@ -37,10 +37,11 @@ const ITEM_LITERAL = /\bitems\s*:\s*\{\s*levels\b/g;
 const MENTIONS = /\bFLOW_[A-Z_]+/;
 // 막기 밖에 두는 곳과 그 까닭. 까닭이 사라지면(새 Flow로 옮기면) 이 시험이 멈춘다 — 그때 내용을 막기에 맞게 고치고 여기서 뺀다.
 const EXCLUDED = {
-  // atlas-lab의 READING · NUMBERS는 지금 옛 엔진(learning-hub/atlas-learning.js가 싣는 옛 atlas/flow.js)의 Flow로 연다 — 옛 Flow에는
-  // 막기가 없다. 둘 다 문항 난도와 내용 · 도움 손잡이를 함께 두어 새 Flow에서는 정의할 때 던진다. 4-9에서 atlas-lab을 새 Flow로 옮기기
-  // 전에 고친다(단계 4 계획 §2 4-9 · §25-12의 15).
-  'atlas-lab/lab.js': text => /globalThis\.SynkLearning\b/.test(text),
+  // atlas-lab의 두 놀이(한 잔 · 한 컷, 12-25에 새로 지음)는 지금 옛 엔진(index.html이 /consult/core/flow.js로 싣는 옛 atlas/flow.js)의
+  // Flow로 연다 — 옛 Flow에는 막기가 없다. 둘 다 문항 난도와 빠르기 · 도움 손잡이를 함께 두어 새 Flow에서는 정의할 때 던진다(invalid
+  // knob peak). 4-9에서 atlas-lab을 새 Flow로 옮기기 전에 고친다(단계 4 계획 §2 4-9 · §25-12의 15).
+  'atlas-lab/cup.js': text => /globalThis\.SynkFlow\b/.test(text),
+  'atlas-lab/cut.js': text => /globalThis\.SynkFlow\b/.test(text),
 };
 // node에서 불러지지 않는 게임 모듈과 그 까닭(지금은 없다). 여기 든 모듈은 글자 맞추기로만 본다.
 const UNLOADABLE = {};
