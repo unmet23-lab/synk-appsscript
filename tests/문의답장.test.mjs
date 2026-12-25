@@ -4689,18 +4689,32 @@ test('13회차 GPT E3: 카드 밖 그 분의 다른 문의를 보내기 직전�
   assert.deepEqual([카드원장(p, 학생카드).state, 카드원장(p, 학생카드).result], ['failed', 'CHANGED']);
 });
 
-test('문의 답장 예약만 승인함을 한 번에 60초까지 기다리며 확인하지 못한 저장은 실패로 남긴다', async (t) => {
-  for (const [명령, 한도, 지연] of [['동기화', 60_000, false], ['동기화', 60_000, true], ['결정처리', undefined, false]]) {
+test('문의 답장은 승인함을 한 번에 3분까지 기다리며 확인하지 못한 저장은 실패로 남긴다', async (t) => {
+  // 승인 직후 띄운 결정 처리의 앞 동기화는 10초만 기다린다(메일이 늦어지지 않게)
+  for (const [명령, 한도, 지연] of [['동기화', [180_000, 180_000], false], ['동기화', [180_000, 180_000], true], ['결정처리', [10_000, 180_000], false], ['결정처리', [10_000, 180_000], true]]) {
     const p = 판(t), ws = 가짜작업실([]), 대기 = [];
     const 동기화 = async (옵션) => {
       대기.push(옵션.시간제한ms);
       return 지연 ? { ok: false, timeout: true } : { ok: true, first: { ok: true, stored: true }, fullItems: [] };
     };
     const r = await 실행(p, [명령, '--실행', '--json'], { ws, 운영자리시험: true, 워크스페이스동기화: 동기화, 경고: () => {} });
-    assert.deepEqual(대기, [한도, 한도]);
+    assert.deepEqual(대기, 한도);
     assert.equal(r.code, 지연 ? 1 : 0, r.글);
     assert.equal(JSON.parse(r.글).syncFailed, 지연 || undefined);
     assert.equal(ws.기록.sends.length, 0);
+  }
+  // 초안을 오래 쓴 회차는 초안 마감(27분)까지 남은 시간만, 적어도 1분을 기다린다. 예약이 끊는 30분의 30초 앞을 넘겨서는 기다리지 않는다
+  for (const [쓴분, 한도] of [[20, 180_000], [25, 120_000], [26.5, 60_000], [28, 60_000], [29, 30_000], [29.45, 10_000]]) {
+    const p = 판(t), 대기 = [];
+    let 시각 = 0;
+    const 동기화 = async (옵션) => {
+      대기.push(옵션.시간제한ms);
+      return { ok: true, first: { ok: true, stored: true }, fullItems: 항목들(p).filter((x) => x.status === 'pending').map((x) => `act:${x.token}`) };
+    };
+    const 쓰기 = async (맥락, o) => { 시각 += 쓴분 * 60_000; return 가짜초안쓰기()(맥락, o); };
+    const r = await 실행(p, ['동기화', '--실행', '--최대', '1'], { ws: 가짜작업실(고정행들()), 초안쓰기: 쓰기, 시계: () => 시각, 운영자리시험: true, 워크스페이스동기화: 동기화, 경고: () => {} });
+    assert.equal(r.code, 0, r.글);
+    assert.deepEqual(대기, [180_000, 한도, 한도], `초안에 ${쓴분}분`);
   }
 });
 
