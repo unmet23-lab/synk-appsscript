@@ -175,14 +175,24 @@ const validDay=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&n
 const validTime=s=>/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s);
 const minute=(date,time)=>Date.parse(date+'T'+time+':00Z')/60000;
 const oddQuantity=/(?:[-−–—~～∼〜‐―]\s*\d+|\d+[.,]\d+)\s*(?:개|판)|(?:개|판)\s*(?:반|에서|내지|또는|혹은|이?나\s*(?:\d|한|두|세|네|다섯))|(?:\d+|한|두|세|네|다섯)\s*(?:에서|내지|또는|혹은|이?나|[-−–—~～∼〜‐―])\s*(?:\d+|한|두|세|네|다섯)\s*(?:개|판)/;
-function calendar(f,today){
-  const d=/^(?:(\d{4})년 )?(\d{1,2})월 (\d{1,2})일$/.exec(f.date);
+// 날짜 바로 앞이나 뒤에 함께 적은 요일(「12/30(수)」, 「토요일 1/2」)
+function dayName(text,[,,m,d]){
+  const at='(?<!\\d)0?'+m+'\\s*(?:월|[./-])\\s*0?'+d+'(?!\\d)\\s*일?\\.?',found=new RegExp(at+'\\s*(?:\\(\\s*([월화수목금토일])(?:요일|욜)?\\s*\\)|([월화수목금토일])(?:요일|욜))|([월화수목금토일])(?:요일|욜)[\\s,]*'+at).exec(text);
+  return found&&(found[1]||found[2]||found[3]);
+}
+function calendar(f,today,text=''){
+  const d=/^(?:(\d{4})년 )?(\d{1,2})월 (\d{1,2})일$/.exec(f.date),week=d&&dayName(text,d);
   const t=/^(?:(오전|오후|아침|저녁|낮) )?(\d{1,2})시(?: (\d{1,2})분)?$/.exec(f.time);
-  const date=d?[d[1]||today.slice(0,4),pad(d[2]),pad(d[3])].join('-'):'';
+  let date=d?[d[1]||today.slice(0,4),pad(d[2]),pad(d[3])].join('-'):'',clash=false;
+  // 요일이 맞지 않으면 어느 쪽이 맞는지 알 수 없어 비운다. 연말에 적은 「1/2(토)」는 다음 해 달력으로 본다(접수 글의 해를 정하는 solio-studio-orders.cjs의 coming과 같다)
+  if(week&&validDay(date)){
+    const next=+date.slice(0,4)+1+date.slice(4),day=!d[1]&&date<today&&validDay(next)&&Date.parse(next)-Date.parse(today)<=183*86400000?next:date;
+    if('일월화수목금토'[new Date(day).getUTCDay()]!==week){date='';clash=true;}
+  }
   const hour=t&&(t[1]?Number(t[2])%12+(/저녁|오후|낮/.test(t[1])?12:0):+t[2]);
   const doubtful=t&&t[1]&&(+t[2]<1||+t[2]>12||/낮|저녁/.test(t[1])&&+t[2]>=10&&+t[2]!==12||
     /아침|저녁/.test(t[1])&&+t[2]===12);
-  return {date,time:t&&!doubtful?pad(hour)+':'+pad(t[3]||0):''};
+  return {date,clash,time:t&&!doubtful?pad(hour)+':'+pad(t[3]||0):''};
 }
 function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=canon.orderRules}={}){
   if(!note)return null;
@@ -213,9 +223,10 @@ function shopNote(note,text,{canon={},facts,tables={},today,nowHHmm,orderRules=c
   if(hints?.flavorReply&&(!f.flavor||!hints.flavorReply.includes(key(f.flavor.replace(/\s*케이크$/,'')))))
     warnings.push('회신에 적힌 종류를 가게 메뉴와 대조해 주세요.');
   if(f.flavor&&menus.length&&!menus.some(v=>flat(v)===flat(f.flavor)))warnings.push('가게 메뉴와 종류를 대조해 주세요.');
-  const {date,time}=calendar(f,today);
+  const {date,time,clash}=calendar(f,today,unquoted);
   if(f.time&&!validTime(time))warnings.push('오전과 오후를 확인해 주세요.');
-  if(f.date&&(!validDay(date)||date<today||date===today&&time&&time<=nowHHmm))
+  if(clash)warnings.push('적힌 날짜와 요일이 서로 다릅니다. 어느 날인지 확인해 주세요.');
+  else if(f.date&&(!validDay(date)||date<today||date===today&&time&&time<=nowHHmm))
     warnings.push('수령일이나 시각이 지났거나 불분명합니다. 연도와 시간을 다시 확인해 주세요.');
   const rules=[...lines(canon.products),...lines(canon.oneLiner),...priceLines(canon)];
   // plain: 콜론 없이 「레터링 추가금 3,000원」으로 적은 값도 읽는다

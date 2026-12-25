@@ -12,6 +12,17 @@ const END='(?=[^가-힣]|$|정도|짜리|쯤|',GOODS=[...THING,...SOME].join('|'
 const MEASURED=new RegExp('(?<![\\d.,/-])(\\d{1,3})\\s*([-./])\\s*(\\d{1,3})(?!건으로|대관|팀장|판교|마포|부천|통영)(?:([일월])(?!요일)|(?:\\s(?=명'+END+'까지|가족|모임|단체|기준|으로|[이은을만분용씩의])|인분|인용|(?:'+GOODS+'|'+SPANS+')\\s?(?:정도|쯤|짜리)))?(?:('+GOODS+')|'+SPANS+'))','g');
 // 주소의 번지(「주소는 망원동 12-3」, 「양화로 1-5 2층」)도 날짜가 아니다
 const SITE=/(?:(?<=(?:주소|배송지|배달지|받는\s?곳|보낼\s?곳)[^\n]{0,60})|(?<=[가-힣\d](?:로|길|동|리|가)\s{0,2})(?=[\d-]+\s*,?\s*(?:지하\s*)?(?:\d{1,4}\s*(?:층|호|동)|[가-힣a-z\d]{1,12}(?:아파트|빌딩|빌라|오피스텔|상가|타워|건물|주택|맨션|센터))))(?<![\d-])\d{1,4}-\d{1,4}(?!\d|\s*(?:일|에(?![가-힣])|까지|부터|날|쯤|오[전후]|아침|점심|저녁|\(|\d{1,2}\s*(?:시|:)))/gi;
+// 받는 때를 에둘러 말한 글은 비워 두고 여쭙는다. 「12/30 전에」와 「3시 전까지」는 그보다 앞이고, 「12/29-30 사이」와 「12/29, 30 중에」는 날이 둘이며, 「생일이 12/30이라 전날 찾을게요」의 받는 날은 적힌 날이 아니다.
+// 「12/20에 샀던 쿠키」의 날은 받는 날과 상관없는 지난 일이다
+const BEFORE=/^\s*(?:\(?[월화수목금토일](?:요일|욜)?\)?\s*)?(?:이전|전(?!\s+(?:직원|사원|학년|가족|매장|지점)))(?:에|까지|으?로|이?[요면나]|\s|$)/;
+const DAY='(?:3[01]|[12]\\d|0?[1-9])',SECOND=new RegExp('^\\s*(?:[-~～]\\s*'+DAY+'(?!\\d|\\s*(?:[:./,]\\s?\\d|시|분|번|만|천|원|%|호|'+GOODS+'|'+SPANS+'))|[,·/]\\s*'+DAY+'\\s*(?:중|사이))');
+const PART='(?:오전|오후|새벽|아침|점심|낮|저녁|밤)',AWAY=new RegExp('(?:전날|다음\\s?날|(?:하루|이틀)\\s*(?:전|뒤|후))(?:에|쯤)?\\s*(?:미리\\s*)?(?:'+PART+'(?:에)?\\s*)?(?:\\d{1,2}\\s*(?::\\s*\\d\\d|시(?:\\s*(?:반|\\d{1,2}\\s*분))?)\\s*(?:쯤|까지|에)*\\s*)?(?:찾|받|픽업|수령|가지러|갈게|갈\\s?수|가[서려면]|방문|배송|배달|도착|보내)');
+const BOUGHT=/^\s*(?:에|날)?\s*(?:샀|산\s|사\s?[갔간]|주문(?:했|한\s)|구[매입](?:했|한\s)|시[켰킨]|받았|받은|먹었|먹은|맞[췄춘])/,LAST=/(?:지난|저번)\s*(?:번|주|달)?(?:에)?\s*$/;
+// 가게가 여닫는 때를 물으며 적은 시각은 받을 시각이 아니다. 「오후 3시에서 4시 사이」는 앞의 시각에 맞춰 둔다
+const SHUTS=/^\s*(?:에|까지|부터|쯤)*\s*(?:문\s*[을도]?\s*[여열닫]|오픈|영업|마감|닫|여[시세나]|열)/,SPAN=/(?:시|분|반|:\d\d)\s*(?:에서|부터|[-~～])\s*$/;
+// 「저녁 6.30」은 6월 30일이 아니라 6시 30분이고, 「3시30에」의 30은 분이다. 「3시 30,000원」과 「3시 10-15명」의 수는 분이 아니다
+const DOTTED=new RegExp('('+PART+'(?:에)?[ \\t]*)((?:1[0-2]|0?[1-9])\\.[0-5][05])([ \\t]*[-~～][ \\t]*(?:'+PART+'[ \\t]*)?(?:1[0-2]|0?[1-9])\\.[0-5][05])?(?!\\d|\\.\\d|\\.?\\s*\\(?[월화수목금토일](?:요일|욜|\\)))(?:\\s*분)?','g');
+const MINUTES={십:10,십오:15,이십:20,삼십:30,사십:40,사십오:45,오십:50},BARE_MINUTE=new RegExp('(?<!\\d)(\\d{1,2}\\s*시)(?:([0-5][05])(?!\\d|[:.,]\\d|\\s*(?:[-~～]\\s*\\d+\\s*)?(?:분|번|만|천|원|%|호|'+GOODS+'|'+SPANS+'))|[ \\t]([0-5][05])(?=[ \\t]*(?:에|까지|쯤|정도|이?요|이?후|전|부터|으로|$|[\\n!?)]|[,.](?!\\d)|[-~～](?!\\s*\\d)|[-~～]\\s*\\d{1,2}\\s*(?:시|:))))','g');
 const labels={date:'수령일',time:'픽업 시각',flavor:'케이크 종류',size:'크기',count:'수량',lettering:'레터링 문구'};
 const cake=/케이크|케익|케잌|\bcakes?\b/i;
 const stop=/취소|환불|변경|알레르|알러지|수신\s*거부|연락.{0,8}(?:마세|마요|말아|말라|않)|필요\s*없|아니라|말고|거절|철회|배송|배달|재주문|주문.{0,8}(?:않|안\s*할)|이미\s*(?:결제|주문)|입금했|클레임|컴플레인|파손|예약\s*확정|재예약|불만/;
@@ -70,29 +81,41 @@ function extract(raw,subject=''){
   }
   const hours=['','한','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두'];
   text=text.replace(/(오전|오후|저녁|아침|낮)\s*(열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시(?!간)/g,
-    (_,period,n)=>period+' '+hours.indexOf(n)+'시');
+    (_,period,n)=>period+' '+hours.indexOf(n)+'시')
+    .replace(/시\s*(십오|이십|삼십|사십오|사십|오십|십)\s*분/g,(_,n)=>'시 '+MINUTES[n]+'분').replace(BARE_MINUTE,(_,h,near,far)=>h+' '+(near||far)+'분')
+    .replace(DOTTED,(_,part,a,b='')=>part+a.replace('.',':')+b.replace('.',':'));
   // Exclude ancillary items, prices and measures ("1.5L" is not January 5) before matching numeric dates and quantities.
   // "2개, 한 개에 42,000원 맞죠?" has one ordered quantity. Keep
   // the price question for owner review even when the menu is unambiguous.
   text=stripUnitQuestions(text,()=>{review=true;});
   text=text.replace(/(?:초|토퍼|봉투|포크|포장지|상자|박스)(?:도|는|를)?\s*(?:\d+|한|두|세|네|다섯)\s*개/g,' ')
+    .replace(/[별평]점\s*[:은는이]?\s*\d+(?:[.,]\d+)?|(?<![\d.,/-])[1-4]\/(?:[2-9]|10)(?=\s?(?:으?로|씩|만|정도)?\s?(?:줄[여이인]|잘라|자르|나눠|나누|덜))/g,' ')
+    // 「12/30만 되나요」의 30만은 돈이 아니다. 「1/2만 넣어 주세요」는 나눔일 수 있어 그대로 둔다
+    .replace(/(?<!\d)(20\d\d\s?[./-]\s?\d{1,2}\s?[./-]\s?\d{1,2}|(?:0?[5-9]|1[0-2])\/\d{1,2}|\d{1,2}\/(?:1[1-9]|2\d|3[01]))\s?만(?!\s?원)/g,'$1 ')
     .replace(/(?:예산|가격|금액|비용|단가)\s*[:은는]?\s*\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*\s*(?:만\s*원?|천\s*원|원|%|kg|cm|(?:mg|km|mm|ml|cc|oz|inch|[gml](?!\s*(?:사이즈|크기)))(?![a-z])|그[램람]|[키킬]로|리터|미터|센[치티]|인치)/gi,' ')
     .replace(SITE,' ').replace(MEASURED,(all,a,sign,b,near,goods)=>{if(near&&!(sign==='-'&&+b>+a&&(near==='일'?b-a<4:+b<13)))return all;if(near||goods)review=true;return ' ';})
     .replace(/(?<![\d-])\d{1,2}\s*[-~～/]\s*\d{1,2}\s*(?:사이즈|크기|호|개|판|시|인분|kg)/gi,()=>{review=true;return ' ';});
   text=text.replace(/(?<!\d)(?:(\d{4})\s*(?:년|[-./])\s*)?(\d{1,2})\s*(?:월\s*(?=\d{1,2}\s*일)|[-./])\s*(\d{1,2})(?!\d)\s*일?/g,
-    (_,y,m,d)=>{
-      const date=new Date(Date.UTC(Number(y||2000),+m-1,+d));
-      if(date.getUTCMonth()+1!==+m||date.getUTCDate()!==+d||y&&Number(y)<2000)review=true;
-      else put('date',(y?y+'년 ':'')+(+m)+'월 '+(+d)+'일');
+    (all,y,m,d,at,whole)=>{
+      const date=new Date(Date.UTC(Number(y||2000),+m-1,+d)),after=whole.slice(at+all.length,at+all.length+40);
+      if(date.getUTCMonth()+1!==+m||date.getUTCDate()!==+d||y&&Number(y)<2000||BOUGHT.test(after)||LAST.test(whole.slice(Math.max(0,at-12),at)))review=true;
+      else put('date',BEFORE.test(after)||SECOND.test(after)?null:(y?y+'년 ':'')+(+m)+'월 '+(+d)+'일');
       return ' ';
     });
+  if(fields.date&&AWAY.test(text))put('date',null);
+  const loose=[];
   text=text.replace(/(?<!\d)(오전|오후|저녁|낮|아침)?\s*(\d{1,2})(?:\s*시(?!간)(?:\s*(?:(\d{1,2})\s*분|(반)))?|:(\d\d)(?!\d))/g,
-    (_,period,h,m,half,clock)=>{
-      const min=half?30:Number(m||clock||0);
-      if(min>=60||+h>=24||period&&(+h<1||+h>12)||!period&&+h>=1&&+h<=12)review=true;
-      else put('time',(period?period+' ':'')+(+h)+'시'+(min?' '+min+'분':''));
+    (all,period,h,m,half,clock,at,whole)=>{
+      const min=half?30:Number(m||clock||0),after=whole.slice(at+all.length,at+all.length+16);
+      if(min>=60||+h>=24||period&&(+h<1||+h>12)||!period&&+h>=1&&+h<=12){
+        review=true;
+        if(!period&&min<60&&!SHUTS.test(after)&&!SPAN.test(whole.slice(Math.max(0,at-12),at)))loose.push(h%12*60+min);
+      }else put('time',BEFORE.test(after)?null:(period?period+' ':'')+(+h)+'시'+(min?' '+min+'분':''));
       return ' ';
     });
+  // 「오후 5시 행사인데 3시에 찾을게요」는 시각이 둘이다
+  const [,h=0,min=0]=/(\d+)시(?: (\d+)분)?$/.exec(fields.time||'')||[];
+  if(fields.time&&loose.some(t=>t!==h%12*60+ +min))put('time',null);
   if(/\d\s*일(?!정)|\d\s*월/.test(text))put('date',null);
   if(/오전|오후|낮\s|저녁|아침|[한두세네다섯여섯일곱여덟아홉열]\s*시|정오|\d\s*분/.test(text))put('time',null);
   // A bare "하나" can be an accessory. Only accept the explicit size and

@@ -70,10 +70,11 @@ function parse(ctx,raw,previous,cycleDate){
     change?'변경 요청입니다. 기존 주문을 골라 변경 전후를 대조하세요.':
     note?.review||goods.many||counts.length>1||plus?'모호한 조건이나 가격 질문이 있습니다. 고객이 적은 가격은 쓰지 않았습니다.':'잘린 문장과 고객의 마지막 요청을 원본에서 확인하세요.';
   const [match,y,m,d]=text.match(/\b(20\d\d)[./-](\d\d?)[./-](\d\d?)(?!\d)/)||[];
-  const iso=match?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'',noted=validDay(info?.date)?coming(info,ctx.today):'';
-  const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)];
+  // 위에서 읽고 비워 둔 날짜와 「10:30 전에」 같은 시각을 여기서 되살리지 않는다
+  const iso=match&&!info?[y,m.padStart(2,'0'),d.padStart(2,'0')].join('-'):'',noted=validDay(info?.date)?coming(info,ctx.today):'';
+  const times=[...text.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\s*(?:이전|전)(?:에|까지|으?로|이?[요면나]|\s|$))/g)];
   // 「3:30」은 새벽이 아니라 오후일 때가 많다. 여덟 시부터만 적힌 그대로 읽고, 그 앞은 비워 두어 확인을 받는다
-  const time=times.length===1&&+times[0][1]>7&&!/오전|오후/.test(text)?times[0][0].padStart(5,'0'):'';
+  const time=times.length===1&&+times[0][1]>7&&!/오전|오후|\d\s*시(?!간)/.test(text)?times[0][0].padStart(5,'0'):'';
   if(previous&&!stop){
     const scheduled=typeof cycleDate==='string'&&validDay(cycleDate);
     const {unsure,part,...read}=asks(text,{...previous.lines?.[0]||previous,date:scheduled?cycleDate:previous.date,time:previous.time,amount:previous.amount},{items:catalog(ctx),today:ctx.today,lines:previous.lines,plus:fees.length>0});
