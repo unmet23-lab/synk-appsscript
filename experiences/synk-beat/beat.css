@@ -35,11 +35,13 @@
 .b-front b { font-weight: 700; font-size: 15px }
 .b-front button:active b { transform: translateY(1px) }
 
-/* 제목 종이의 오른쪽 아래에 적힌 노래 이름들. 누르면 종이가 그 노래로 넘어간다 */
+/* 제목 종이에 적힌 노래 이름들. 누르면 종이가 그 노래로 넘어간다. 눕힌 화면에서는 오른쪽 아래, 세운 화면에서는 뜻 글과 부딪치지 않게 위쪽에 둔다 */
 .b-songs { position: absolute; left: 0; top: 0; transform: translate(var(--foot-x), var(--foot-y)) translate(-100%, -50%); display: flex; color: var(--ink); font-size: var(--foot-size); line-height: 1; white-space: nowrap; transition: opacity .2s }
 .beat[data-state='wait'] .b-songs { opacity: 0 }
 .b-songs button { min-height: 48px; padding: 0 0 0 .95em; font-weight: 550; opacity: .74 }
 .b-songs button[aria-pressed='true'] { font-weight: 800; opacity: 1 }
+.beat[data-tall='true'] .b-songs { transform: translate(var(--foot-left), max(var(--foot-top), calc(env(safe-area-inset-top) + 24px))) translate(0, -50%) }
+.beat[data-tall='true'] .b-songs button { padding: 0 1.05em 0 0 }
 
 /* 멈춤 */
 .b-back { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 15vh; outline: 0 }

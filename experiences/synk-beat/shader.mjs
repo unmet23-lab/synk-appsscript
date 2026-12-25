@@ -71,10 +71,10 @@ vec2 sheet(vec2 w, float layer, float lod, float grain) {
   float edge = textureLod(uSheet, vec3(uv + d, layer), 1.2).r - textureLod(uSheet, vec3(uv - d, layer), 1.2).r;
   if (g.w > 2.5) {  // 길게 부르는 글자는 테두리로 앉아, 누르고 있는 만큼 아래에서 잉크가 차오른다. 이때 g.x는 잉크가 닿은 높이다
     float line = g.x + (noise(vec2(uv.x * 52., g.x * 34.)) - .5) * .010, rim = textureLod(uSheet, vec3(uv, layer), 1.35 + lod).r;
-    return vec2(mix(smoothstep(.10, .40, rim) * (1. - smoothstep(.52, .86, rim)) * .8, sharp, smoothstep(-.0030, .0030, uv.y - line)), g.z * (edge * .20 - sharp * .085));
+    return vec2(mix(smoothstep(.10, .40, rim) * (1. - smoothstep(.52, .86, rim)) * .8, sharp, smoothstep(-.0030, .0030, uv.y - line)), g.z * (edge * .22 - sharp * .13));
   }
-  if (g.w > 1.5) { float rim = textureLod(uSheet, vec3(uv, layer), 1.35 + lod).r; return vec2(smoothstep(.10, .40, rim) * (1. - smoothstep(.52, .86, rim)) * g.x, g.z * (edge * .20 - sharp * .085)); }  // 놓친 글자는 테두리만 남는다
-  return vec2(ink, g.z * (edge * .20 - sharp * .085));
+  if (g.w > 1.5) { float rim = textureLod(uSheet, vec3(uv, layer), 1.35 + lod).r; return vec2(smoothstep(.10, .40, rim) * (1. - smoothstep(.52, .86, rim)) * g.x, g.z * (edge * .22 - sharp * .13)); }  // 놓친 글자는 테두리만 남는다
+  return vec2(ink, g.z * (edge * .22 - sharp * .13));
 }
 // 넘어가는 앞 종이의 아랫단. 당겨 올릴 때 가운데가 조금 처진다. 넘어가지 않을 때는 종이 아래에 있다
 float hem(float x) { return uRoll.z > .001 ? uRoll.z - .020 * sin(3.1416 * uRoll.z) * (1. - (2. * x - 1.) * (2. * x - 1.)) : -1.; }
@@ -112,7 +112,7 @@ void main() {
     col = mix(col, vec3((light * fibre + beam * .22) * mix(1., inked, .985) + fog * .45) * vec3(1., .998, .990), paper);
     // 노랑은 어둡게 꺼지면 갈색이 되니 빛으로 물들이지 않고 화면 값으로 바꾼다. 물든 끝은 젖은 종이처럼 고르지 않다
     float mine = uTone[int(behind > .5 ? uRoll.y : uRoll.x)], v = behind > .5 ? w.y : w.y - uRoll.z;
-    if (mine > .001) { float edge = mine > .999 ? 9. : mine * 1.12 - .06; if (abs(edge - v) < .07) edge += (noise(vec2(w.x * 7., mine * 4.)) - .5) * .085 + (noise(vec2(w.x * 31., mine * 11.)) - .5) * .026; dyed = paper * smoothstep(0., .010, edge - v) * smoothstep(.45, .92, uDim.x); dye = mix(mix(vec3(.992, .782, .098), vec3(1., .826, .165), smoothstep(.20, .85, light)) * (1. + (grain - .5) * .05) * (1. + k.y * .55) * mix(vec3(1.), vec3(.90, .84, .60), min(1., shade * 1.5)) + vec3(0., .07, .28) * lip, vec3(.050), clamp(k.x, 0., 1.) * .985); }
+    if (mine > .001) { float edge = mine > .999 ? 9. : mine * 1.12 - .06; if (abs(edge - v) < .07) edge += (noise(vec2(w.x * 7., mine * 4.)) - .5) * .085 + (noise(vec2(w.x * 31., mine * 11.)) - .5) * .026; dyed = paper * smoothstep(0., .010, edge - v) * smoothstep(.45, .92, uDim.x); dye = mix(vec3(.992, .782, .098), vec3(1., .826, .165), smoothstep(.20, .85, light)); dye = mix(mix(dye, vec3(.925, .690, .020), clamp(-k.y * 6.2, 0., 1.)), vec3(1., .925, .55), clamp(k.y * 3.2, 0., .8)); dye = mix(dye * (1. + (grain - .5) * .05) * mix(vec3(1.), vec3(.90, .84, .60), min(1., shade * 1.5)) + vec3(0., .07, .28) * lip, vec3(.050), clamp(k.x, 0., 1.) * .985); }
   }
   float burn = 0., thick = 1., wet = 0.; vec2 c = vec2((P.x - uCount.x) / uCount.z + .5, 1. - (P.y - uCount.y) / uCount.w), cx = clamp(dFdx(c), -.1, .1), cy = clamp(dFdy(c), -.1, .1);      // 기울기는 갈래 밖에서 잰다. 안에서 재면 기기에 따라 점선이 생긴다
   if (paper < .998 && tf < 1e5) {
@@ -120,7 +120,7 @@ void main() {
     // 젖은 바닥에 비친 글자
     if (P.y < uCam2.y) {
       float tr = (uCam2.y - P.y) / dir.y, rip = noise(P * vec2(1.7, .62)) - .5; vec2 wr = vec2((P.x + dir.x * tr) / uCam2.z + .5 + rip * .010, (-dir.z * tr - GAP) / uCam2.w + rip * .012);
-      float away = clamp(tr * length(dir) / 14., 0., 1.); float k = ghost(wr, 2.8 + away * 2.2); if (uSpot.w > .001) col += pool(wr, .42) * bare * .060 * (1. - .55 * away) * (.86 + .5 * rip); col *= mix(1., .42, clamp(k, 0., 1.) * bare * .9);
+      float away = clamp(tr * length(dir) / 14., 0., 1.); float k = ghost(wr, 2.8 + away * 2.2); if (uSpot.w > .001) col += pool(wr, .42) * bare * .060 * smoothstep(0., 2.2, uCam2.y - P.y) * (1. - .55 * away) * (.86 + .5 * rip); col *= mix(1., .42, clamp(k, 0., 1.) * bare * .9);
     }
     float inRoad = (1. - smoothstep(uRoad.y, uRoad.y + wide, abs(P.x))), half_ = uRoad.y, n = uRoad.x, lane = clamp(floor((P.x + half_) / (2. * half_) * n), 0., n - 1.);
     float near = clamp(1. - P.y / uCam2.y, 0., 1.), body = smoothstep(uDim.y - .5, uDim.y + .3, P.y) * step(P.y, uCam2.y + .2);
@@ -151,13 +151,13 @@ void main() {
 
 export const PAD_VERT = `#version 300 es
 in vec2 aAt; uniform vec4 uScreen, uFit, uAt, uBody, uCam, uLong; uniform float uFocal, uLean; out vec2 vAt; out vec3 vOn; out vec2 vTop;
-// uAt: 바닥 한가운데(css px), 한 단위의 css 길이, 떠오른 높이 / uBody: 몸의 너비(단위), 줄인 정도, 가로로 늘어난 정도, 세로로 늘어난 정도
+// uAt: 바닥 한가운데(css px), 한 단위의 css 길이, 떠오른 높이 / uBody: 몸의 너비(단위), 줄인 정도, 가로로 늘어난 정도, 세로로 늘어난 정도(긴 젤리는 두께를 음수로 준다)
 // uLong: 긴 젤리의 무대 x, 앞 끝과 뒤 끝의 자리, 윗면 한가운데의 높이. 앞 토막과 뒤 토막은 그대로 두고 윗면만 깊이를 따라 늘인다(aAt.y가 0에서 15까지의 줄이다)
 void main() {
   float half_ = uBody.x * .5 + .245, deep = 1.; vec2 p = vec2(aAt.x * half_, mix(-.80, .70, aAt.y * .5 + .5)), c; vOn = vec3(p, 0.); vTop = vec2(0.);
   if (uBody.w < 0.) {
     float s = clamp((aAt.y - 1.) / 13., 0., 1.), dy = mix(uLong.y, uLong.z, s) + uCam.y, k; deep = dy * uCam.w + uCam.x * uCam.z; k = uFocal / deep * uFit.z; p.y = aAt.y < .5 ? -.80 : aAt.y > 14.5 ? .70 : uLong.w;
-    c = uFit.xy + vec2(uLong.x * k, -(dy * uCam.z - uCam.x * uCam.w) * k) + vec2(p.x, -p.y) * k * uBody.y; vOn = vec3((c - uAt.xy) * vec2(1., -1.) / (uAt.z * uBody.y), s); vTop = vec2(p.x * uBody.y, (uLong.z - uLong.y) * s);
+    c = uFit.xy + vec2(uLong.x * k, -(dy * uCam.z - uCam.x * uCam.w) * k) + vec2(p.x * uBody.z, p.y * uBody.w + .16 * (uBody.w + 1.)) * k * uBody.y; vOn = vec3((c - uAt.xy) * vec2(1., -1.) / (uAt.z * uBody.y), s); vTop = vec2(p.x * uBody.y, (uLong.z - uLong.y) * s);
   } else c = uAt.xy + vec2(p.x * uBody.z + uLean * (p.y + .2), -(p.y * uBody.w + uAt.w)) * uAt.z * uBody.y;      // uLean: 바닥을 딛은 채 윗몸만 옆으로 기운다. 비친 모습은 거꾸로 기운다
   vAt = p;
   gl_Position = vec4(c.x / uScreen.x * 2. - 1., 1. - c.y / uScreen.y * 2., 0., 1.) * deep;      // 멀어지는 만큼 좁아지는 면 위에서 글자가 휘지 않게 깊이로 나눈다
