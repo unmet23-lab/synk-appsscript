@@ -140,3 +140,34 @@ rows.forEach((r) => r.addEventListener('click', () => {
   if (innerWidth <= 860) stage.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
 }));
 })();
+
+// 강사 줄: 누르면 그 자리에서 소개가 펼쳐지고 한 번에 한 사람만 열린다(한국어 ai-courses.js와 같다).
+// 위쪽 칸이 접히거나 펼쳐져도 누른 줄이 화면에서 튀지 않게 그 줄의 화면 위치를 지킨다.
+(() => {
+  if (typeof document === 'undefined') return;
+  const items = [...document.querySelectorAll('.ip-item')];
+  if (!items.length) return;
+  const set = (target) => items.forEach((it) => {
+    const open = it === target;
+    it.classList.toggle('is-open', open);
+    it.querySelector('.ip-row').setAttribute('aria-expanded', String(open));
+    it.querySelector('.ip-panel').hidden = !open;
+  });
+  const keep = (row, change) => {
+    const before = row.getBoundingClientRect().top;
+    change();
+    const after = row.getBoundingClientRect().top;
+    if (Math.abs(after - before) > 1) window.scrollBy(0, after - before);
+  };
+  items.forEach((it) => {
+    const row = it.querySelector('.ip-row');
+    row.addEventListener('click', () => keep(row, () => set(it.classList.contains('is-open') ? null : it)));
+  });
+  // 주소의 #ip-… 로 들어오거나 주소가 바뀌면 그 강사를 펼친다
+  const fromHash = () => {
+    const it = items.find((x) => '#' + x.id === location.hash);
+    if (it && !it.classList.contains('is-open')) keep(it.querySelector('.ip-row'), () => set(it));
+  };
+  fromHash();
+  window.addEventListener('hashchange', fromHash);
+})();
