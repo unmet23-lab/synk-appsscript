@@ -20,12 +20,13 @@ export const SITE_FACE = Object.freeze({
 const LOADING = '불러오는 중입니다.', LOST = '지금은 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.';
 
 /* bridge는 solio-std-bridge.mjs의 다리, onOpen은 다른 자리를 여는 일이다. show(회원, 열림)이 그 회원의 판을 세우고, 회원이 null이면 비운다. name은 본체의 답이 오기 전에 세울 이름이다.
-   calm은 줄이 새로 선 뒤 마우스로 누르신 「지우기」를 받지 않는 시간(ms)이다. 한 줄이 지워지면 다음 줄이 그 자리로 올라와, 두 번 누르신 손이 옆의 주소까지 지운다 */
+   calm은 서 있던 줄의 차례가 바뀐 뒤 마우스로 누르신 「지우기」를 받지 않는 시간(ms)이다. 한 줄이 지워지면 다음 줄이 그 자리로 올라와, 두 번 누르신 손이 옆의 주소까지 지운다.
+   방을 막 여셨거나 줄의 글만 바뀐 때에는 자리가 그대로라 기다리게 하지 않는다 */
 export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '', fixFull = fix, list: entries = null, limit = null, same = '', add = null, remove = null, calm = 500, doc = host?.ownerDocument, now = () => Date.now(), onOpen = () => {} } = {}) {
   if (!host || !bridge) return { show() { return Promise.resolve(); }, dispose() {} };
   const el = (tag, cls, text = '') => { const n = doc.createElement(tag); n.className = cls; n.textContent = text; return n; };
   const put = (n, text) => { if (n.textContent !== text) n.textContent = text; };
-  let owner = null, shown = false, gen = 0, seq = 0, reading = null, off = null, f = null, lost = '', busy = false, asking = false, drawn = '', drawnAt = 0, told = '', heard = false, stood = null, next = false; // next 하는 동안 또 누르신 「더하기」
+  let owner = null, shown = false, gen = 0, seq = 0, reading = null, off = null, f = null, lost = '', busy = false, asking = false, drawn = '', order = '', movedAt = -Infinity, told = '', heard = false, stood = null, next = false; // next 하는 동안 또 누르신 「더하기」
 
   /* 하는 동안에는 단추를 끄지 않고 받지 않는다. 껐다 켜면 키보드의 초점이 사라진다. 같은 자리를 이어 누르신 것(detail 2)도 받지 않는다. 그사이 화면이 바뀌어 다른 단추가 그 자리에 와 있다 */
   function button(cls, label, does, early = () => false) {
@@ -87,7 +88,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     for (const [k, v] of r.facts) facts.append(el('span', 'sfv-fact', `${k} ${v}`));
     const key = (b, name) => { b.dataset.k = `${r.key}:${name}`; return b; };
     li.append(main, facts, el('span', 'sfv-word', r.word));
-    if (r.can && remove) { const b = key(button('sfv-del', remove.label, () => drop(r.key, n), e => e.detail && performance.now() - drawnAt < calm), 'remove'); b.setAttribute('aria-label', `${r.name} ${remove.label}`); li.append(b); }
+    if (r.can && remove) { const b = key(button('sfv-del', remove.label, () => drop(r.key, n), e => e.detail && performance.now() - movedAt < calm), 'remove'); b.setAttribute('aria-label', `${r.name} ${remove.label}`); li.append(b); }
     for (const t of r.text) if (t) li.append(el('p', 'sfv-text', t));
     for (const a of r.acts) { const b = key(button('oss-ghost', a.label, () => (a.run.open ? onOpen(a.run.open) : act(a.run.std, () => tell(a.run.std)))), a.id); rest(b, a.busy || a.disabled); acts.append(b); }
     if (r.back) acts.append(key(button('oss-ghost', r.back, () => act({ do: 'undo' }, () => bridge.undo(id, r.mark), r.tone === 'idle' ? '다시 알려 드립니다.' : '')), 'back'));
@@ -121,7 +122,9 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
     const rows = rowsOf(), was = JSON.stringify(rows), at = list.contains(on) ? on.dataset.k : null, open = b => !b.hidden, go = n => n?.focus({ preventScroll: true });
     if (was !== drawn) {
       // 줄을 새로 세울 때는 보시던 단추에 초점을 돌려준다. 그 단추가 없어졌으면 그 줄의 다른 단추나 그 줄, 줄까지 없어졌으면 판의 큰 단추, 그것도 없으면 적는 칸이다. 지우기로는 보내지 않는다. Enter를 또 누르시면 지워진다
-      drawn = was; drawnAt = performance.now();
+      const keys = rows.map(r => r.key).join(' ');
+      if (order && keys !== order) movedAt = performance.now();
+      drawn = was; order = keys;
       list.setAttribute('aria-label', f?.name || name);
       list.replaceChildren(...rows.map(rowEl));
       if (at) { const all = [...list.querySelectorAll('[data-k]')], row = at.slice(0, at.lastIndexOf(':') + 1); go(all.find(b => b.dataset.k === at) || all.find(b => b.dataset.k.startsWith(row) && !b.classList.contains('sfv-del') && !b.classList.contains('sfv-row')) || all.find(b => b.dataset.k === row + 'row') || [startBtn, cureBtn].find(open) || inputs[0]); }
@@ -193,11 +196,13 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   async function send() {
     if (busy) { next = true; return; }
     if (addBtn.disabled) return;
-    const sent = inputs.map(i => i.value), input = Object.fromEntries(add.fields.map((x, n) => [x.key, x.clean(inputs[n].value)]).filter(([, v]) => v)), was = mineOf().length;
+    const g = gen, sent = inputs.map(i => i.value), input = Object.fromEntries(add.fields.map((x, n) => [x.key, x.clean(inputs[n].value)]).filter(([, v]) => v)), was = mineOf().length;
     if (!input[add.fields[0].key]) { speak(add.none); inputs[0].focus(); return; }
-    if (!(await act({ do: 'edit' }, () => bridge.edit(id, add.name, input, f.rev), add.said))) { if (owner) inputs[0].focus(); return; }
-    if (shown && mineOf().length === was) speak(add.same);
-    inputs.forEach((i, n) => { if (i.value === sent[n]) i.value = ''; }); // 더하는 사이 이어서 적으신 글은 그대로 둔다
+    for (const i of inputs) i.value = ''; // 누르신 순간 비운다. 저장하는 사이에 치신 다음 주소가 앞의 글 뒤에 붙지 않는다
+    if (await act({ do: 'edit' }, () => bridge.edit(id, add.name, input, f.rev), add.said)) { if (shown && mineOf().length === was) speak(add.same); return; }
+    if (g !== gen) return;
+    if (inputs.every(i => !i.value)) inputs.forEach((i, n) => { i.value = sent[n]; }); // 안 됐으면 적으신 글을 돌려드린다. 그사이 이어서 적으신 글이 있으면 그것을 둔다
+    inputs[0].focus();
   }
   /* 지운 뒤 초점은 같은 자리의 다음 줄로, 없으면 앞 줄로, 다 지우셨으면 적는 칸으로 간다. 그 줄의 「지우기」가 아니라 줄에 둔다. 이어서 치신 Enter가 옆의 주소까지 지우지 않는다 */
   async function drop(key, n) {
@@ -208,7 +213,7 @@ export function mountStdFace(host, bridge, { id, name = '', unit, empty, fix = '
   const onSubmit = e => { e.preventDefault(); void send(); };
   form.addEventListener('submit', onSubmit);
   function clear() {
-    gen++; owner = null; shown = false; f = null; lost = ''; busy = false; asking = false; drawn = ''; told = ''; heard = false; next = false;
+    gen++; owner = null; shown = false; f = null; lost = ''; busy = false; asking = false; drawn = ''; order = ''; told = ''; heard = false; next = false;
     off?.(); off = null;
     list.replaceChildren(); speak('');
     for (const i of inputs) i.value = '';

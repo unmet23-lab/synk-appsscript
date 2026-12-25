@@ -90,13 +90,16 @@ test('긴 주소를 붙여 넣으셔도 말없이 자르지 않는다. 온전히
 
 test('더하는 사이 이어서 적으신 다음 주소도 더하고, 같은 것을 두 번 누르신 것은 한 번으로 친다', async t => {
   const r = await room(t, { urls: [SHOP] }); await r.panel.show('a'); await r.still(); const enter = () => r.$('.sfv-add').dispatchEvent(new MiniEvent('submit', { bubbles: true, cancelable: true })), type = (url, label) => { r.field('url').value = url; r.field('label').value = label; };
-  r.hold.edit = gate(); type('one.example.com', '하나'); enter(); type('two.example.com', '둘'); enter(); assert.equal(r.rows().length, 1); r.hold.edit.open(); await until(() => r.rows().length === 3); await r.still();
+  r.hold.edit = gate(); type('one.example.com', '하나'); enter(); assert.deepEqual([r.field('url').value, r.field('label').value], ['', ''], '누르신 순간 비어야 다음 글이 앞의 글 뒤에 붙지 않는다'); type('two.example.com', '둘'); enter(); assert.equal(r.rows().length, 1); r.hold.edit.open(); await until(() => r.rows().length === 3); await r.still();
   assert.deepEqual([r.rows().map(x => x.name), r.field('url').value, r.field('label').value], [['내 가게', '하나', '둘'], '', '']);
   // 같은 주소를 잇달아 두 번 누르셨다. 적으실 것이 없다고 나무라지 않는다
   type('three.example.com', '셋'); enter(); enter(); await until(() => r.rows().length === 4); await r.still(); await wait(10); assert.deepEqual([r.rows().length, r.text('.sfv-live')], [4, '주소를 더했습니다. 바로 확인해 드립니다.']);
   // 이어서 적기만 하시고 누르지 않으셨으면 칸에 그대로 둔다. 앞의 것이 안 됐으면 이어서 하지 않고 까닭을 보인다
   type('four.example.com', '넷'); enter(); r.field('url').value = 'five.example.com'; await until(() => r.rows().length === 5); await r.still(); assert.deepEqual([r.field('url').value, r.field('label').value], ['five.example.com', '']);
+  type('localhost', '여섯'); enter(); await until(() => /다시 확인해 주세요/.test(r.text('.sfv-live'))); await r.still(); assert.deepEqual([r.field('url').value, r.field('label').value, r.focused()], ['localhost', '여섯', 'url'], '안 됐으면 적으신 글을 돌려드린다');
   type('localhost', ''); enter(); type('six.example.com', ''); enter(); await until(() => /다시 확인해 주세요/.test(r.text('.sfv-live'))); await r.still(); await wait(10); assert.deepEqual([r.rows().length, r.field('url').value], [5, 'six.example.com']); assert.match(r.text('.sfv-live'), /다시 확인해 주세요/);
+  // 저장하는 사이 다른 분이 로그인하셨으면 앞 분이 적으신 글을 돌려드리지 않는다
+  r.hold.edit = gate(); type('localhost', '앞 분의 이름'); enter(); await r.panel.show('b'); r.hold.edit.open(); await r.still(); await wait(10); assert.deepEqual([r.field('url').value, r.field('label').value], ['', '']);
 });
 
 test('주소에 응답 번호와 같은 숫자가 들어 있어도 서버의 답은 그 줄에 선다. 보안 연결이 없는 가게는 없다고 말한다', async t => {
@@ -139,11 +142,14 @@ test('지우기와 되돌리기: 초점이 다음 줄로 가고, 지운 것은 �
 });
 
 test('「지우기」를 두 번 누르셔도 그 주소 하나만 지워진다', async t => {
-  const r = await room(t, { urls: [SHOP, BLOG, 'https://book.example.com/'], calm: 60 }); await r.panel.show('a'); await r.still(); await wait(80);
-  const hit = (n, detail) => r.all('.sfv-del')[n].dispatchEvent(new MiniMouseEvent('click', { bubbles: true, cancelable: true, detail })), names = () => r.rows().map(x => x.name);
-  hit(0, 1); await until(() => names().length === 2); hit(0, 1); await r.still(); assert.deepEqual(names(), ['블로그', '예약'], '다음 줄이 손 밑으로 올라온 직후의 누름은 받지 않는다');
-  await wait(80); hit(0, 2); await r.still(); assert.deepEqual(names(), ['블로그', '예약'], '같은 자리를 이어 누르신 것이다'); hit(0, 1); await r.still(); assert.deepEqual(names(), ['예약'], '새로 누르신 것은 받는다');
-  hit(0, 0); await r.still(); assert.deepEqual(names(), [], '키보드로 누르신 것은 기다리게 하지 않는다');
+  const open = async calm => { const r = await room(t, { urls: [SHOP, BLOG, 'https://book.example.com/'], calm }); await r.panel.show('a'); await r.still(); return r; };
+  const hit = async (r, detail) => { r.all('.sfv-del')[0].dispatchEvent(new MiniMouseEvent('click', { bubbles: true, cancelable: true, detail })); await r.still(); return r.rows().map(x => x.name); };
+  const long = await open(1e6);
+  assert.deepEqual(await hit(long, 1), ['블로그', '예약'], '방을 막 여신 뒤의 첫 누름은 받는다'); assert.deepEqual(await hit(long, 1), ['블로그', '예약'], '다음 줄이 손 밑으로 올라온 직후의 누름은 받지 않는다');
+  assert.deepEqual(await hit(long, 0), ['예약'], '키보드로 누르신 것은 기다리게 하지 않는다');
+  const text = await open(1e6); await text.raw.turn('site-watch'); await text.still(); assert.equal(text.rows()[0].word, '괜찮음');
+  assert.equal((await hit(text, 2)).length, 3, '같은 자리를 이어 누르신 것이다'); assert.deepEqual(await hit(text, 1), ['블로그', '예약'], '줄의 글만 바뀐 직후에 새로 누르신 것은 받는다');
+  const short = await open(20); await hit(short, 1); await wait(60); assert.deepEqual(await hit(short, 1), ['예약'], '조금 뒤에 새로 누르신 것은 받는다');
 });
 
 test('저장 파일이 두 벌 다 깨졌을 때: 빈 목록이라 하지 않고, 새로 시작은 한 번 여쭌 뒤에 한다', async t => {
