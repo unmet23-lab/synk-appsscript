@@ -105,7 +105,7 @@ export function 인자파싱(argv) {
     else if (a === '--접두사') r.접두사 = 값();
     else if (a === '--최대파일MB') {
       const n = Number(값());
-      if (!Number.isInteger(n) || n < 1 || n > 10240) throw new Error('--최대파일MB는 1~10240 정수다');
+      if (!Number.isInteger(n) || n < 1 || n > 65536) throw new Error('--최대파일MB는 1~65536 정수다');
       r.최대파일MB = n;
     } else throw new Error(`모르는 인자: ${a}`);
   }

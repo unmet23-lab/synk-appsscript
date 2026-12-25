@@ -3,7 +3,7 @@
 #   powershell -File tools/복원/GCS백업예약설치.ps1 -Apply     「SYNK 2차 GCS 암호백업」을 매일 04:20(KST)에 숨김실행.py로 건다
 #   powershell -File tools/복원/GCS백업예약설치.ps1 -Remove    그 예약을 지운다
 # 운영 사본(%LOCALAPPDATA%\synk\ops\SYNK-appsscript)의 tools/복원/GCS백업.mjs를 돌린다. 같은 이름의 남의 예약은 덮지 않는다.
-# 버킷은 처음 한 번 node tools/복원/GCS백업.mjs --버킷준비로 만든다. 파일 한도는 기본 4096MB(실제 암호 조각 2.6~3.6GB를 담는다). 결과는 %LOCALAPPDATA%\synk\gcs-backup\latest.json에 남고 아침 점검이 읽는다.
+# 버킷은 처음 한 번 node tools/복원/GCS백업.mjs --버킷준비로 만든다. 파일 한도는 기본 16384MB다. 결과는 %LOCALAPPDATA%\synk\gcs-backup\latest.json에 남고 아침 점검이 읽는다.
 [CmdletBinding()]
 param([switch]$Apply, [switch]$Remove)
 $ErrorActionPreference = 'Stop'
@@ -24,7 +24,7 @@ $offset = [TimeZoneInfo]::Local.GetUtcOffset((Get-Date))
 $kst = [TimeSpan]::FromHours(9)
 $at = (Get-Date -Hour 4 -Minute 20 -Second 0).Add($offset - $kst)
 . (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\숨김실행찾기.ps1')
-# 최대 파일 4096MB(4GiB) 기본값으로 하루 몇 GB까지 올라갈 수 있어 한도를 넉넉히(3시간) 둔다.
+# 하루에 몇 GB에서 십몇 GB까지 올라갈 수 있어 한도를 넉넉히(3시간) 둔다. 16GB 조각 하나를 올리는 데 40분쯤 걸린다(12-25 속도로 셈함).
 $resolved = Resolve-SynkHiddenRunAction -RepoRoot $ops -ScriptPath $script -LimitSeconds 10800
 if ($resolved.Mode -eq 'python') {
     if (-not (Test-SynkHiddenRunRegularFile -Path $resolved.Execute)) { throw "pythonw.exe not found: $($resolved.Execute)" }
