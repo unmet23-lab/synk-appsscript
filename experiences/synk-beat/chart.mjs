@@ -2,7 +2,7 @@
 // 같은 곡, 같은 고름이면 늘 같은 악보가 나온다.
 
 /** 손: 이보다 가까운 글자는 젤리 하나에 함께 담는다(초). 한 젤리에 담는 글자 수의 위 끝도 함께 */
-export const HANDS = { slow: { gap: .40, most: 3, hold: 1.9 }, normal: { gap: .12, most: 1, hold: 1.5 }, fast: { gap: .09, most: 1, hold: 1.35 } };
+export const HANDS = { slow: { gap: .40, most: 3, hold: 1.6 }, normal: { gap: .12, most: 1, hold: 1.2 }, fast: { gap: .09, most: 1, hold: 1.1 } };
 /** 화면에 먼저 보이는 시간(초) */
 export const AHEAD = { slow: 2.1, normal: 1.65, fast: 1.3 };
 
@@ -114,7 +114,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   notes.sort((a, b) => a.t - b.t || (a.right === false) - (b.right === false)); notes.forEach((n, k) => { n.k = k; if (n.word === -1) n.word = null; });
   for (const p of pads) if (p.link && p.note && p.link.pad.note) { p.note.from = p.link.pad.note.k; p.note.jamo = p.link.jamo; p.note.said = p.link.said + p.note.text.slice(1); p.link.pad.note.next = p.note.k; }
   // 문을 여는 첫 글자 앞이 비면, 그 앞 마디부터 온 길을 「꾹」 누르고 있다가 첫 글자에 터뜨린다
-  for (const n of notes) if (n.kind === 'gate') { const s = syl[n.at[0] - 1], free = s ? s.t + Math.min(s.dur, .3) + .1 : 0, b = song.beats.map((t, i) => [t, i]).filter(([t]) => t > free && t < n.t - .95 && t > n.t - 2.5), bar = b.find(([, i]) => (i - song.lead) % 4 === 0) ?? b[0]; if (bar) n.charge = bar[0]; }
+  for (const n of notes) if (n.kind === 'gate') { const s = syl[n.at[0] - 1], free = s ? s.t + Math.min(s.dur, .3) + .1 : 0, b = song.beats.map((t, i) => [t, i]).filter(([t]) => t > free && t < n.t - .95 && t > n.t - 2.5), bar = b.find(([, i]) => (i - song.lead) % 4 === 0) ?? b[0]; if (bar) n.charge = bar[0]; for (const h of notes) if (h.kind === 'hold' && h.t < n.t && h.end > n.charge - .18) { h.end = n.charge - .18; if (h.end - h.t < beat) { h.kind = 'tap'; h.end = h.t; } } }      // 문을 누르기 전에 손이 비어야 한다
   const packed = groups.map((g) => ({ notes: g.notes.map((n) => n.k) }));
   const bars = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % 4 === 0);
   return {

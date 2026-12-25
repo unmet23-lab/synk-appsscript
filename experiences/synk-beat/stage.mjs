@@ -34,7 +34,7 @@ export async function createStage(canvas, { art, info, calm = false }) {
     if (views[name]) return views[name];
     const bmps = await Promise.all(PLATES.map((n) => picture(`${name}-${n}.webp`))), w = bmps[0].width, h = bmps[0].height, src = bmps.map((b) => { const t = gray(b); b.close(); return t; }), fbo = gl.createFramebuffer(), blank = src[12], packs = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 12, 10], [11, 11, 11, 11]].map((set) => {
       const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); sampler(gl.TEXTURE_2D, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-      gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(parts.pack); set.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, src[s] ?? blank); gl.uniform1i(at.pack[`u${i}`], i); }); gl.uniform2f(at.pack.uSize, w, h); gl.bindVertexArray(quad); draw(); return t;
+      gl.viewport(0, 0, w, h); gl.disable(gl.BLEND); gl.useProgram(parts.pack); set.forEach((s, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, src[s] ?? blank); gl.uniform1i(at.pack[`u${i}`], i); }); gl.uniform2f(at.pack.uSize, w, h); gl.bindVertexArray(quad); draw(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); sampler(gl.TEXTURE_2D, gl.LINEAR_MIPMAP_LINEAR); return t;
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fbo); src.forEach((t) => gl.deleteTexture(t)); views[name] = { packs, peak: PLATES.slice(0, 12).map((n) => info[name][n]) }; return views[name];
   }

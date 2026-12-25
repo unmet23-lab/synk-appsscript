@@ -11,7 +11,7 @@
 /* 노래가 얼마나 지났는지 */
 .b-run { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: #fff; transform: scaleX(0); transform-origin: 0 50%; opacity: .8; pointer-events: none; transition: background .16s }
 .b-pause { position: absolute; right: max(10px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 48px; height: 48px; opacity: 0; pointer-events: none; transition: opacity .3s }
-.beat[data-state='play'] .b-pause { opacity: .72; pointer-events: auto }
+.beat[data-state='play'] .b-pause { opacity: .72; pointer-events: auto; transition: opacity .3s .5s }
 .b-pause:hover { opacity: 1 !important }
 /* 밝은 종이에 놓이면 검게, 어두운 데 놓이면 희게 둔다. 색을 뒤집는 섞기는 회색 종이에서 사라지고 노란 종이에서 파래진다 */
 .beat[data-bar='ink'] { --bar: var(--ink) }

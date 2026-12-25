@@ -22,9 +22,9 @@ const OPEN = 20000;
 /** 소리의 길. 손맛 영상을 소리까지 다시 섞을 때도 같은 길을 쓴다. lid는 반주 위에 덮는 뚜껑이다 */
 export function wire(ctx, level = .92) {
   const out = ctx.createGain(), guard = ctx.createDynamicsCompressor(); guard.threshold.value = -5; guard.ratio.value = 9; guard.attack.value = .002; guard.release.value = .12; out.connect(guard); guard.connect(ctx.destination); out.gain.value = level;
-  const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; }, front = g(1, out), far = ctx.createBiquadFilter(), farOut = g(0, out), wet = ctx.createConvolver(), wetOut = g(0, out), backOut = g(1, out), lid = ctx.createBiquadFilter(), hands = g(db(-10), out), solo = g(1, out);
+  const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; }, front = g(1, out), far = ctx.createBiquadFilter(), farOut = g(0, out), wet = ctx.createConvolver(), wetOut = g(0, out), bed = g(1, out), backOut = g(1, bed), lid = ctx.createBiquadFilter(), hands = g(db(-10), out), solo = g(1, out);
   lid.type = 'lowpass'; lid.frequency.value = OPEN; lid.Q.value = .7; lid.connect(backOut); far.type = 'lowpass'; far.frequency.value = 850; far.Q.value = .4; far.connect(farOut); wet.normalize = true; wet.buffer = room(ctx); far.connect(wet); wet.connect(wetOut);
-  return { ctx, out, front, far, farOut, wetOut, backOut, lid, hands, solo };
+  return { ctx, out, front, far, farOut, wetOut, bed, backOut, lid, hands, solo };
 }
 /** 목소리의 자리. near 앞, half 숨 고르는 자리, far 멀리, gone 떼창(가수가 물러난다). 값: 앞, 멀리, 울림, 옮겨 가는 시간 */
 const PLACES = { near: [1, 0, 0, .006], half: [.62, .10, .10, .05], far: [0, .17, .34, .035], gone: [0, .05, .10, .12] };
@@ -33,6 +33,8 @@ const acts = {
   voice(m, buf, marks, t, { where, ramp }) { const v = PLACES[where], k = Math.max(.0015, (ramp ?? v[3]) / 3); [m.front, m.farOut, m.wetOut].forEach((n, i) => { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(v[i], t, k); }); },
   /** 반주를 눌러 덮거나 연다. to 헤르츠까지 seconds에 걸쳐, back초 뒤에 다시 열린다 */
   lid(m, buf, marks, t, { to = OPEN, seconds = .012, back = 0 }) { const f = m.lid.frequency; f.cancelScheduledValues(t); if (seconds > .1) { f.setValueAtTime(9000, t); f.exponentialRampToValueAtTime(to, t + seconds); } else f.setTargetAtTime(to, t, seconds / 3); if (back) f.setTargetAtTime(OPEN, t + back, .09); },
+  /** 치는 순간 반주가 살짝 비켜선다. 치는 소리를 더 키우지 않아도 손이 앞에 선다 */
+  duck(m, buf, marks, t, { by = .7, hold = .05 }) { const g = m.bed.gain; g.cancelScheduledValues(t); g.setTargetAtTime(by, t, .003); g.setTargetAtTime(1, t + hold, .045); },
   /** 떼창에서 글자 하나를 불러낸다 */
   sing(m, buf, marks, t, { a, b, gain }) { const s = m.ctx.createBufferSource(), g = m.ctx.createGain(), long = Math.max(.09, b - a); s.buffer = buf.voice; s.connect(g); g.connect(m.solo); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .006); g.gain.setValueAtTime(gain, t + long - .02); g.gain.linearRampToValueAtTime(0, t + long + .05); s.start(t, marks.voice + a - .012, long + .08); },
   touch(m, buf, marks, t, { at, rate, gain }) { const s = m.ctx.createBufferSource(), g = m.ctx.createGain(); s.buffer = buf.bits; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g); g.connect(m.hands); s.start(t, at[0], at[1]); },
@@ -72,9 +74,10 @@ export function createAudio({ song, base, foley, mute = false, keep = false, lat
   const lid = (o = {}) => { if (mix) run('lid', ctx.currentTime, o); };
   /** 손맛 소리 한 토막 */
   function touch(name, { gain = 1, rate: r = 1, late = 0, loose = .03 } = {}) { const m = foley?.marks?.[name]; if (!m || !buf?.bits || !ctx || ctx.state !== 'running') return; run('touch', ctx.currentTime + late, { at: m, rate: r * (1 + (Math.random() * 2 - 1) * loose), gain }); }
+  const duck = (by, hold) => { if (mix) run('duck', ctx.currentTime, { by, hold }); };
   const level = (to, k) => { if (mix) run('level', ctx.currentTime, { to, k }); };
   return {
-    ready, wake, play, stop, voice, sing, lid, touch, sync, at, log,
+    ready, wake, play, stop, voice, sing, lid, duck, touch, sync, at, log,
     /** 손이 닿은 때(event.timeStamp)를 노래의 자리로 */
     when: (stamp) => at(stamp > 1e12 ? stamp - performance.timeOrigin : stamp),
     pause() { if (state !== 'playing') return; state = 'paused'; return ctx.suspend?.(); },

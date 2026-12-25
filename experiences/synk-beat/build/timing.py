@@ -59,16 +59,22 @@ def drum_rise(x, sr):
 
 
 def beats(x, sr, guess):
-    """한 박마다의 시각. 앞쪽 70초에서 빠르기와 첫 자리를 찾고, 거기서부터 어긋남과 그 기울기를 함께 따라간다. AI가 만든 노래는 빠르기가 곡 안에서 천천히 흐른다(「초록」은 78초부터 111.06에서 111.74까지 빨라진다)"""
+    """한 박마다의 시각. 앞쪽 70초에서 빠르기와 첫 자리를 찾고, 거기서 얼마나 밀렸는지를 온 곡에서 한 번에 고른다. AI가 만든 노래는 빠르기가 곡 안에서 천천히 흐르고(「초록」은 78초부터 111.06에서 111.74까지, 「긴급회의」는 84초부터 109.0에서 109.4까지 빨라진다), 말만 있는 들머리에는 따라갈 박이 없어서 앞에서부터 한 걸음씩 따라가면 길을 잃는다"""
     f, t, z = spectrum(x, sr); env = lambda lo, hi: smooth(rise(10 * np.log10((z[(f >= lo) & (f < hi)] ** 2).sum(0) + 1e-6), 4), 3); band = {'kick': env(35, 120), 'snare': env(180, 1200), 'hat': env(5000, 14000)}
     v = band['kick'] / band['kick'].std() + band['snare'] / band['snare'].std() + .6 * band['hat'] / band['hat'].std(); v = np.maximum(v - np.median(v), 0); end = t[-1] - .6
     def comb(p, off, a, b): k = np.arange(np.ceil((a - off) / p), np.floor((b - off) / p) + 1); return np.interp(off + k * p, t, v).mean()
     best = max((comb(60 / b, o, 0, 70), b, o) for b in np.arange(guess - .5, guess + .5, .02) for o in np.arange(0, 60 / guess, .004))
     for w, st, fi in ((.024, .003, .001), (.004, .0005, .0005)): _, B, O = best; best = max((comb(60 / b, o, 0, 70), b, o) for b in np.arange(B - w, B + w, st) for o in np.arange(O - .012, O + .012, fi))
-    _, B, O = best; O %= 60 / B; p = 60 / B; k = np.arange(0, int((end - O) / p) + 1); q = O + k * p; lag = slope = 0.0; at = []
-    for c in np.arange(6, end - 3, 1.0):
-        pred = lag + slope; m = (q > c - 5) & (q < c + 5); e = max((np.interp(q[m] + pred + d + slope * (q[m] - c), t, v).mean() - (d / .03) ** 2 * .6, d) for d in np.arange(-.036, .0361, .0015))[1]; lag = pred + e * .75; slope += e * .22; at.append((c, lag))
-    at = np.array(at); b = q + np.interp(q, at[:, 0], at[:, 1])
+    _, B, O = best; O %= 60 / B; p = 60 / B; k = np.arange(0, int((end - O) / p) + 1); q = O + k * p; step = .002; L = np.arange(-600, 601) * step
+    s = np.array([np.interp(q + d, t, v) for d in L]).T; w = np.hanning(19)[1:-1]; s = np.apply_along_axis(lambda c: np.convolve(np.pad(c, 8, mode='edge'), w / w.sum(), 'valid'), 0, s); s = s / s.std(); s[int(np.argmin(abs(q - 35))), abs(L) > .1] = -1e9      # 박마다, 밀린 정도마다의 때림(둘레 열일곱 박을 함께 듣는다). 닻은 35초에 내린다
+    go = np.arange(-3, 4); cost = .30 * go ** 2; score = s[0].copy(); came = np.zeros(s.shape, int); wide = len(L)
+    for n in range(1, len(q)):                                 # 한 박에 6ms까지만 밀릴 수 있다
+        ways = np.full((len(go), wide), -1e9)
+        for a, g in enumerate(go): lo, hi = max(0, g), min(wide, wide + g); ways[a, lo:hi] = score[lo - g:hi - g] - cost[a]
+        came[n] = np.argmax(ways, 0); score = ways[came[n], np.arange(wide)] + s[n]
+    at = [int(np.argmax(score))]
+    for n in range(len(q) - 1, 0, -1): at.append(at[-1] - go[came[n][at[-1]]])
+    lag = L[np.array(at[::-1])]; w = np.hanning(27)[1:-1]; b = q + np.convolve(np.pad(lag, 12, mode='reflect', reflect_type='odd'), w / w.sum(), 'valid')
     for _ in range(2):                                         # 남은 어긋남을 한 번 더 재서 고르게 편다
         r = np.array([(c, max((np.interp(b[(b > c - 6) & (b < c + 6)] + e, t, v).mean() - (e / .05) ** 2, e) for e in np.arange(-.03, .0301, .001))[1]) for c in np.arange(4, end - 2, 4)]); w = np.hanning(7)[1:-1]; b = b + np.interp(b, r[:, 0], np.convolve(np.pad(r[:, 1], 2, mode='edge'), w / w.sum(), 'valid'))
     four = [sum(np.interp(b, t, band[n])[j::4].mean() / band[n].std() for n in ('kick', 'snare')) for j in range(4)]; return 60 / np.median(np.diff(b)), b, r, four
@@ -151,6 +157,7 @@ def main():
     lines = []; sec = None
     for l in open(os.path.join(q.곡, 'lyrics.txt'), encoding='utf-8').read().split('\n'):
         l = l.strip()
+        if l.startswith('#'): continue
         if l.startswith('['): sec = l[1:-1]
         elif l: lines.append((sec, l))
     rough = [(w['글'], w['시작']) for w in json.load(open(q.거친, encoding='utf-8'))]

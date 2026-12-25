@@ -12,6 +12,7 @@ def lines_of(folder):
     out, sec = {}, None
     for l in open(os.path.join(folder, 'lyrics.txt'), encoding='utf-8').read().split('\n'):
         l = l.strip()
+        if l.startswith('#'): continue
         if l.startswith('['): sec = l[1:-1]; out[sec] = []
         elif l: out[sec].append(l)
     return out
