@@ -4,6 +4,7 @@ const {renameSync} = require('./write-guard.cjs').fs;
 const path = require('node:path');
 const { randomUUID,createHash } = require('node:crypto');
 const { ID: MEMBER } = require('./site-visits.cjs');
+const { serviceNote } = require('./office-quote-draft.cjs');
 
 const {COLLECT_FEATURES} = require('./office-features.cjs');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,7 +64,7 @@ function baseTask(row) {
   if(row.quoteOrigin){
     const receipt=status==='completed'?row.mailReceipt:null;
     return {id,provider,departmentId,departmentName,prompt,previousId,status,reason,createdAt,updatedAt,mailSearch:true,
-      quoteSource:{...row.quoteOrigin},quoteOutcome:receipt?.quoteOutcome||null,answer:receipt?.draftText||''};
+      quoteSource:{...row.quoteOrigin},quoteOutcome:receipt?.quoteOutcome||null,quoteNote:receipt?.quoteOutcome==='draft'?serviceNote(receipt.draftText):'',answer:receipt?.draftText||''};
   }
   if(row.mailSearch){
     const {visibleReceipt,summary}=require('./office-mail.cjs');

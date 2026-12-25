@@ -348,11 +348,13 @@ test('첫 답을 받기 전에 멈추면 무료 심사를 쓰지 않았다고 �
   const t=await setup({hold:0});
   await t.s.act(t.a,'pick');
   await t.consent();
+  assert.equal(t.s.isBusy(),true,'심사가 도는 동안 앱을 저절로 끄지 않게 알린다');
   const busy=await waitBusy(t,b=>b.stage==='reading');
   assert.notEqual(busy.busy.answered,true);
   assert.deepEqual(await t.s.act(t.a,'stop'),{ok:true});
   const v=await t.idle();
   assert.deepEqual(v.notice,{code:'CANCELLED',counted:false});
+  assert.equal(t.s.isBusy(),false);
   assert.equal(t.server.used(),0);
   assert.deepEqual(v.free,{limit:3,used:0,left:3});
 });

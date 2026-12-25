@@ -125,6 +125,6 @@ test('dynamic tray entries use fixed catalog names and ordinary close responds i
   assert.deepEqual(tray.setApps(['messenger','messenger']),{ok:true,changed:true});assert.equal(menu.filter(item=>item.label==='SYNK Workspace').length,1);menu.find(item=>item.label==='SYNK Workspace').click();assert.deepEqual(actions,['messenger']);assert.equal(shows,0,'the tray row does not show the Platform window');assert.equal(created,0,'nor create it');
   const before=built;assert.deepEqual(tray.setApps(['messenger']),{ok:true,changed:false});assert.equal(built,before,'the same apps do not rebuild the menu');
   assert.equal(tray.setApps(['../cmd']).code,'INVALID_TRAY_APPS');assert.equal(tray.setApps(Array(6).fill('world')).code,'INVALID_TRAY_APPS');assert.equal(tray.setApps([{id:'world'}]).code,'INVALID_TRAY_APPS');
-  assert.deepEqual(tray.setApps([]),{ok:true,changed:true});assert.equal(menu.some(item=>item.label==='SYNK Workspace'),false);assert.deepEqual(menu.map(item=>item.label||item.type),['SYNK Platform 열기','separator','완전히 종료']);
+  assert.deepEqual(tray.setApps([]),{ok:true,changed:true});assert.equal(menu.some(item=>item.label==='SYNK Workspace'),false);assert.deepEqual(menu.map(item=>item.label||item.type),['솔리오 열기','separator','완전히 종료']);
   const event={preventDefault:()=>{}};window.emit('close',event);assert.equal(hides,1);hide=false;window.emit('close',event);assert.equal(hides,1);tray.dispose();
 });

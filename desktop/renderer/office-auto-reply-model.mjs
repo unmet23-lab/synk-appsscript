@@ -135,7 +135,7 @@ export function replyItem(d, snap) {
   const mailto = str(d.mailto?.url);
   return { id: d.id, channel: d.channel, where: page ? `${page.platform} ${page.label}`.trim() : d.channel === 'mail' ? '메일' : 'SNS 댓글',
     sender: str(d.sender) || '보낸 사람 모름', replyTo: str(d.replyTo), subject: str(d.subject), incoming: str(d.incomingText), reply: str(d.replyText), status: d.status, prevStatus: ['pending', 'approved', 'sent', 'failed'].includes(d.prevStatus) ? d.prevStatus : '', pageId: str(d.pageId), wasSent: d.wasSent === true || d.status === 'sent',
-    badge: replyStatus(d), warning: d.safetyWarning === true && d.status !== 'sent', when: replyWhen(d.at), at: Number(d.at) || 0,
+    badge: replyStatus(d), warning: d.safetyWarning === true && d.status !== 'sent', note: d.status === 'sent' ? '' : str(d.serviceNote), when: replyWhen(d.at), at: Number(d.at) || 0,
     mailto: /^mailto:/i.test(mailto) && d.delivery !== 'sending' && d.delivery !== 'uncertain' ? mailto : '', whole: d.mailto?.body !== false,
     delivered: d.delivery === 'sent', sentWhen: replyWhen(d.sentAt ?? NaN), sentProvider: REPLY_SEND_NAMES[d.sentProvider] || '', sentTo: str(d.sentTo),
     // 지금 공식 메일로 보내는 중인 답장(본체가 진행 중 발송으로 알려 준 것). 메일 앱 열기 · 고치기 · 정리를 막는다
