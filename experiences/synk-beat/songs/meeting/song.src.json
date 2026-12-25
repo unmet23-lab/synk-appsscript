@@ -16,8 +16,13 @@
   {"id": "chorus2", "light": 1, "gate": true},
   {"id": "bridge", "light": 0.3},
   {"id": "chorus3", "light": 1, "recall": 1},
+  {"id": "claps", "light": 1},
   {"id": "outro", "light": 0.4}
  ],
+ "gates": [{"line": 46, "find": "너다"}],
+ "claps": [{"before": "outro", "bar": 65, "hits": [0, 1, 2, 2.5, 3, 4, 5, 6, 6.5, 7], "ko": "짝 짝 짝짝짝 짝 짝 짝짝짝", "cut": [3], "en": "Applause breaks out in the meeting room", "mn": "Хурлын өрөөнд алга ташилт нижигнэнэ"}],
+ "finale": true,
+ "crowd": [{"from": 37.5, "to": 38.5, "gain": -12, "rise": 0.3, "fall": 0.9}, {"from": 64, "to": 67, "gain": -10.5}, {"from": 68, "to": 71, "gain": -7, "fall": 1.2}],
  "cuts": [
   "조금 떨며|웃으며",
   "밤 열두 시|내 마음에",

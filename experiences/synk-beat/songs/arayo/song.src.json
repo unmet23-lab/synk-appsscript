@@ -16,7 +16,7 @@
   {"id": "pre2", "light": 0.55},
   {"id": "chorus2", "light": 1, "gate": true},
   {"id": "bridge", "light": 0.3},
-  {"id": "chorus3", "light": 1, "recall": 1},
+  {"id": "chorus3", "light": 1, "recall": 1, "gate": true},
   {"id": "outro", "light": 1}
  ],
  "cuts": [

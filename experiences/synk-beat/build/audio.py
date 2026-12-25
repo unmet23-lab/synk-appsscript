@@ -1,11 +1,12 @@
 """떼어 낸 목소리와 반주를 게임이 트는 MP3 둘로 만든다. 맨 앞 0.1초에 짧은 표시음을, 0.3초부터 노래를 둔다. 게임은 표시음을 찾아 인코더가 앞에 붙인 빈 소리를 뺀다.
 
-python -X utf8 build/audio.py <곡 폴더> --목소리 <wav> --반주 <wav> [--말 <나레이션굽기가 낸 폴더>]
+python -X utf8 build/audio.py <곡 폴더> --목소리 <wav> --반주 <wav> [--말 <나레이션굽기가 낸 폴더>] [--박수 <박수.mp3>]
 
-song.src.json에서 둘을 읽는다. 둘 다 소리 파일에 구워 두므로 게임은 따로 할 일이 없다.
+song.src.json에서 셋을 읽는다. 모두 소리 파일에 구워 두므로 게임은 따로 할 일이 없다.
   skip  [[앞, 뒤], …] 앞 박에서 뒤 박으로 건너뛴다(손이 오래 노는 간주를 줄인다). 앞뒤 울림이 닮은 박을 고르고, 마디 수로 떨어지게 한다
   talk  말로 먼저 들려주고 노래로 받아 부르는 자리. 말은 반주에(늘 들린다) 얹고, 이어서 가수가 그 대목을 부르는 목소리를 후렴에서 옮겨 온다(친 만큼만 들린다).
         bar와 sing.bar는 건너뛴 뒤의 마디 번호(한 박은 .25), bed는 그동안 반주를 낮추는 만큼(dB)이다. 자리는 talk.json에 적는다
+  crowd [{from, to, gain}, …] 그 마디 동안 회의실의 박수를 반주 밑에 깐다. gain은 그 자리 반주보다 얼마나 작은지(dB)다
 말소리는 라디오에서 나오는 결로 만들고 그동안 반주에 뚜껑을 덮는다. 마른 말소리를 그냥 얹으면 안내 방송으로 들린다(이름을 가린 듣기에서 4점, 이 짜임은 8점, 2026-12-25).
 """
 import argparse, json, os, subprocess, tempfile, wave
@@ -82,6 +83,19 @@ def talk(voice, back, sr, src, notes, beats, lead, folder):
     return out
 
 
+def crowd(back, sr, src, beats, lead, path):
+    """여럿이 치는 박수를 두 귀에 다르게 펴서 깐다. 뜨는 것은 빠르게, 지는 것은 밴드가 멎는 만큼 빠르게"""
+    x, _ = load(path, sr); x = filt(x, sr, 420, 5600)[int(.62 * sr):int(4.15 * sr)]; n = int(.5 * sr); u = np.sin(np.linspace(0, np.pi / 2, n))
+    for q in src:
+        a, b = (np.interp(lead + 4 * q[k], np.arange(len(beats)), beats) for k in ('from', 'to')); long = int((b - a + .16) * sr); out = []
+        for turn in (0, len(x) // 2):
+            y = np.zeros(long + len(x) * 2); i = 0; z = np.roll(x, -turn); z[:n] *= u; z[-n:] *= u[::-1]
+            while i < long: y[i:i + len(z)] += z; i += len(z) - n
+            out.append(y[n:n + long] if long + n < len(y) else y[:long])
+        y = np.stack(out, 1); r, d = int(q.get('rise', .16) * sr), int(q.get('fall', .20) * sr); y[:r] *= np.linspace(0, 1, r)[:, None] ** 1.5; y[-d:] *= np.cos(np.linspace(0, np.pi / 2, d))[:, None] ** 2
+        bed_ = back[int(a * sr):int(b * sr)]; y *= np.sqrt((bed_ ** 2).mean()) * db(q['gain']) / np.sqrt((y ** 2).mean()); add(back, y.astype(np.float32), sr, a); print('박수', round(float(a), 2), '~', round(float(b), 2))
+
+
 def skip(x, sr, cuts):
     """앞 토막의 박에서 뒤 토막의 박으로 넘어간다. 길이는 꼭 (뒤 - 앞)만큼 준다"""
     for a, b in sorted(cuts, reverse=True):
@@ -99,10 +113,12 @@ def moved(t, cuts):
 
 
 def main():
-    p = argparse.ArgumentParser(); p.add_argument('곡'); p.add_argument('--목소리', required=True); p.add_argument('--반주', required=True); p.add_argument('--말'); q = p.parse_args(); out = {}; here = lambda f: os.path.join(q.곡, f)
+    p = argparse.ArgumentParser(); p.add_argument('곡'); p.add_argument('--목소리', required=True); p.add_argument('--반주', required=True); p.add_argument('--말'); p.add_argument('--박수'); q = p.parse_args(); out = {}; here = lambda f: os.path.join(q.곡, f)
     src = json.load(open(here('song.src.json'), encoding='utf-8')); time = json.load(open(here('timing.json'), encoding='utf-8')); voice, sr = load(q.목소리); back, sb = load(q.반주); assert sr == sb; cuts = src.get('skip', []); voice = skip(voice.mean(1, keepdims=True), sr, cuts).copy(); back = skip(back, sr, cuts).copy()
+    beats = [t for t in (moved(t, cuts) for t in time['beats']) if t is not None]
+    if src.get('crowd'): crowd(back, sr, src['crowd'], beats, time['lead'], q.박수)
     if src.get('talk'):
-        beats = [t for t in (moved(t, cuts) for t in time['beats']) if t is not None]; notes = [{**n, 't': moved(n['t'], cuts)} for n in time['notes']]
+        notes = [{**n, 't': moved(n['t'], cuts)} for n in time['notes']]
         json.dump(talk(voice, back, sr, src['talk'], notes, beats, time['lead'], q.말), open(here('talk.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     for name, x, rate in (('vocal', voice, '72k'), ('back', back, '128k')):
         head = np.zeros((int(round((MARK + LEAD) * sr)), x.shape[1]), np.float32); k = int(round(MARK * sr)); n = int(sr * .004); head[k:k + n] = (.458 * np.hanning(n) * np.sign(np.sin(np.arange(n) * 2 * np.pi * 1000 / sr)))[:, None]; y = (np.clip(np.concatenate([head, x]), -1, 32767 / 32768) * 32768).astype(np.int16)

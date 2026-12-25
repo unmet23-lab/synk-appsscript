@@ -15,7 +15,14 @@ const lines = [], notes = [], from = [], put = (t) => {
   const line = lines.length, spec = src.talk.find((x) => x.say === t.say); lines.push({ sec: spec.sec ?? 'talk', ko: t.words.join(' '), en: spec.en, mn: spec.mn, ...cutOf(t.words.join(' ')), talk: { at: t.at, end: t.end, heard: t.heard, pads: t.words.map((w) => w.replaceAll(' ', '').length) } });
   let word = 0, k = 0; for (const w of t.words) for (const part of w.split(' ')) { for (const ch of part) { notes.push([ch, ...t.notes[k++], line, word]); } word += 1; }
 };
+// ── 박수: 밴드만 달리는 자리에 손뼉을 친다. bar는 건너뛴 뒤의 마디 번호, hits는 거기서 몇 박 뒤인지. 노랫말이 아니므로 점수와 노랫말 한 장에는 세지 않는다 ──
+const beats = time.beats.map(when).filter((t) => t !== null), clap = (c) => {
+  const line = lines.length, when_ = c.hits.map((x) => { const i = time.lead + 4 * c.bar + x, k = Math.floor(i); return round(beats[k] + (beats[k + 1] - beats[k]) * (i - k)); }), chars = [...c.ko.replaceAll(' ', '')]; if (chars.length !== when_.length) bad.push(`박수 ${c.ko}: 글자와 치는 때의 수가 다르다`);
+  lines.push({ sec: c.sec ?? 'claps', ko: c.ko, en: c.en, mn: c.mn, cut: c.cut, talk: { at: round(when_[0] - 60 / time.bpm), end: when_[0], heard: [], pads: chars.map(() => 1), clap: true } });
+  let k = 0; c.ko.split(' ').forEach((w, word) => { for (const ch of w) notes.push([ch, when_[k++], .12, null, line, word]); });
+};
 time.lines.forEach((l, i) => {
+  if (!i || time.lines[i - 1].sec !== l.sec) for (const c of src.claps ?? []) if (c.before === l.sec) clap(c);
   if (!i || time.lines[i - 1].sec !== l.sec) for (const t of talk) if (src.talk.find((x) => x.say === t.say).before === l.sec) put(t);
   const line = lines.length, s = src.lines[i] ?? {}; lines.push({ sec: l.sec, ko: l.ko, en: s.en, mn: s.mn, ...(s.easy ? { easy: true } : {}), ...cutOf(l.ko) });
   // 치는 때는 16분 격자와 목소리가 솟는 때의 한가운데다. 어느 쪽에 맞춰 쳐도 20ms 안에 든다
@@ -38,9 +45,10 @@ const at = (line, find, ko) => {
 };
 const words = src.words.map(({ id, ko }) => ({ id, ko, at: [] })), asks = src.asks.map((a) => { const word = src.words.findIndex((w) => w.id === a.word), pos = at(a.line, a.find, a.ko); if (word < 0) bad.push(`${a.word}: 낱말 목록에 없다`); else words[word].at.push(...pos); if ([...a.wrong].length !== pos.length) bad.push(`${a.find}: 틀린 글자의 수가 다르다`); return { at: pos, wrong: a.wrong, word, level: a.level, how: a.how }; });
 for (const r of src.recall ?? []) { const word = src.words.findIndex((w) => w.id === r.word); if (word < 0) bad.push(`${r.word}: 낱말 목록에 없다`); else words[word].at.push(...at(r.line, r.find, r.find)); }
+const gates = (src.gates ?? []).map((g) => at(g.line, g.find, g.find)[0]);
 for (const ko of phrase.keys()) if (!lines.some((l) => l.ko === ko)) bad.push(`「${ko}」라는 줄이 없다`);
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
 
-const beats = time.beats.map(when).filter((t) => t !== null), song = { id: src.id, title: src.title, bpm: time.bpm, key, offset: beats[time.lead], beats, lead: time.lead, seconds: when(time.seconds), end: when(src.end ?? time.seconds - .5), audio, sections: src.sections, lines, notes, words, asks };
+const song = { id: src.id, title: src.title, bpm: time.bpm, key, offset: beats[time.lead], beats, lead: time.lead, seconds: when(time.seconds), end: when(src.end ?? time.seconds - .5), audio, sections: src.sections, ...(gates.length ? { gates } : {}), ...(src.finale ? { finale: notes.length - 1 } : {}), lines, notes, words, asks };
 fs.writeFileSync(path.join(dir, 'song.json'), JSON.stringify(song)); console.log(song.id, '글자', notes.length, '줄', lines.length, '갈리는 자리', asks.length, '끝', song.end, fs.statSync(path.join(dir, 'song.json')).size);
 fs.writeFileSync(path.join(dir, 'deck.json'), JSON.stringify({ id: src.id, app: src.app ?? 'level', grade: src.grade ?? 2, title: src.title, items: src.words }, null, 1));

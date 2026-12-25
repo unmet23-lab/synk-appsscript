@@ -63,13 +63,13 @@ for (const { id, song, own, decks } of songs) {
 
 for (const { id, song, own, decks } of songs) {
   test(`${id}: 후렴의 말은 노래보다 먼저 말로 들리고, 점수와 결과와 노랫말 한 장에는 세지 않는다`, () => {
-    const said = song.lines.map((l, i) => [l, i]).filter(([l]) => l.talk), bare = (s) => s.replace(/\s/g, ''); assert.ok(said.length, '말로 먼저 들려주는 줄이 없다');
+    const said = song.lines.map((l, i) => [l, i]).filter(([l]) => l.talk && !l.talk.clap), bare = (s) => s.replace(/\s/g, ''); assert.ok(said.length, '말로 먼저 들려주는 줄이 없다');
     for (const [l, i] of said) {
       const own_ = song.notes.filter((n) => n[4] === i), later = song.lines.findIndex((x, k) => k > i && !x.talk && bare(x.ko).includes(bare(l.ko)));
       assert.ok(later > 0, `「${l.ko}」가 뒤에 노래로 나오지 않는다`); assert.equal(own_.map((n) => n[0]).join(''), bare(l.ko)); assert.equal(l.talk.heard.length, own_.length);
       assert.ok(l.talk.at < l.talk.end && l.talk.end < own_[0][1] + .35, `「${l.ko}」를 다 듣기 전에 친다`);
     }
-    const c = chart(song, { lanes: 4 }), talk = c.notes.filter((n) => n.part === 'talk'), run = createRun(c); assert.ok(talk.length >= said.length * 2 && talk.length <= said.length * 4, `따라 치는 젤리 ${talk.length}`);
+    const c = chart(song, { lanes: 4 }), talk = c.notes.filter((n) => n.part === 'talk' && !n.clap), run = createRun(c); assert.ok(talk.length >= said.length * 2 && talk.length <= said.length * 4, `따라 치는 젤리 ${talk.length}`);
     const first = song.notes.find((n) => !song.lines[n[4]].talk && n[4] > said[0][1])[1]; for (const n of talk.filter((x) => x.t < first)) { run.advance(n.t - .01); run.press(n.lane, n.t); run.release?.(n.lane, n.t + .1); } const r = result(run, song, c, own, 20); assert.deepEqual(r.items, []); assert.equal(r.keep.full, 0);
   });
 
@@ -115,7 +115,7 @@ for (const { id, song, own, decks } of songs) {
   });
 
   test(`${id}: 후렴의 센박은 넓은 젤리라 어느 손으로나 칠 수 있고, 긴 젤리나 고르는 자리와 겹치지 않는다`, () => {
-    for (const way of ways) { const { notes } = chart(song, way), big = notes.filter((n) => n.big), name = JSON.stringify(way); assert.ok(big.length >= 4, `${name} ${big.length}`); for (const n of big) { assert.equal(n.span, 2); assert.equal((song.sections.find((s) => s.id === song.lines[n.line].sec).light ?? 0) >= 1, true); for (const m of notes) if (m !== n && Math.abs(m.t - n.t) < 6) assert.ok(!(m.kind === 'hold' && m.t < n.t && m.end > n.t - .05) && Math.abs(m.t - n.t) > .05, `${name} ${n.text}와 ${m.text}`); } }
+    for (const way of ways) { const { notes } = chart(song, way), big = notes.filter((n) => n.big && !n.finale), name = JSON.stringify(way); assert.ok(big.length >= 4, `${name} ${big.length}`); for (const n of big) { assert.equal(n.span, 2); assert.equal((song.sections.find((s) => s.id === song.lines[n.line].sec).light ?? 0) >= 1, true); for (const m of notes) if (m !== n && Math.abs(m.t - n.t) < 6) assert.ok(!(m.kind === 'hold' && m.t < n.t && m.end > n.t - .05) && Math.abs(m.t - n.t) > .05, `${name} ${n.text}와 ${m.text}`); } }
   });
 
   test(`${id}: 긴 음은 누른 만큼만 차오르고, 일찍 떼어도 부른 글자로 센다`, () => {
@@ -123,7 +123,35 @@ for (const { id, song, own, decks } of songs) {
     const i = n.at.at(-1), half = go((n.tail + n.end) / 2), all = go(null); assert.ok(Math.abs(half.sung.get(i).held - .5) < .01); assert.equal(all.sung.get(i).held, 1); assert.equal(go(n.end - .02).sung.get(i).held, 1); assert.equal(half.score().letters, all.score().letters); assert.equal(half.score().full, all.score().full);
   });
 
-  test(`${id}: 손이 오래 노는 자리가 없다`, () => { song.notes.forEach((n, i) => { if (i) assert.ok(n[1] - song.notes[i - 1][1] < 9, `${song.notes[i - 1][1]}초부터 ${n[1]}초까지 칠 것이 없다`); }); assert.ok(song.notes[0][1] < 10, '첫 글자가 10초 안에 온다'); });
+  test(`${id}: 손이 오래 노는 자리가 없다`, () => {
+    // 치거나, 누르고 있거나, 내가 부른 말이 아직 불리고 있거나, 말로 먼저 듣고 있는 때를 뺀 나머지가 4.5초를 넘지 않는다. 첫 글자도 그 안에 온다
+    for (const way of ways) { const { notes } = chart(song, way), busy = [...notes.map((n) => { const s = song.notes[n.at.at(-1)]; return [n.charge ?? n.t, Math.max(n.end, s[1] + s[2])]; }), ...song.lines.filter((l) => l.talk).map((l) => [l.talk.at, l.talk.end])].sort((a, b) => a[0] - b[0]); let free = 0; for (const [from, to] of busy) { assert.ok(from - free < 4.5, `${JSON.stringify(way)} ${free.toFixed(2)}초부터 ${from.toFixed(2)}초까지 할 일이 없다`); free = Math.max(free, to); } }
+  });
+
+  test(`${id}: 「꾹」 문은 누르고 있을 틈이 있고, 그 사이에 다른 것을 치지 않으며, 줄 가운데의 문은 앞말을 다 부른 뒤에 불을 끈다`, () => {
+    for (const way of ways) {
+      const { notes, tiles } = chart(song, way), name = JSON.stringify(way), doors = notes.filter((n) => n.kind === 'gate'); assert.equal(doors.length, song.sections.filter((s) => s.gate).length + (song.gates?.length ?? 0), name);
+      for (const g of doors) {
+        assert.equal(g.span, way.lanes); if (!g.charge) { const last = notes.filter((n) => n.t < g.t).at(-1); assert.ok(last.kind === 'hold' && g.t - last.end < .25, `${name} 「${g.text}」 문을 누를 틈이 없는데 앞말 「${last.text}」를 누르던 손도 아니다`); continue; }      // 앞말이 문턱까지 이어지면 그 말을 누르던 손이 그대로 터뜨린다
+        assert.ok(g.t - g.charge >= .95, `${name} 「${g.text}」 문을 누를 틈 ${(g.t - g.charge).toFixed(2)}초`);
+        for (const n of notes) if (n !== g) assert.ok(n.t < g.charge ? n.end < g.charge : n.t > g.t, `${name} 문을 누르는 동안 「${n.text}」를 친다`);
+        for (const s of tiles) assert.ok(s.to < g.charge || s.from >= g.t, `${name} 문을 누르는 자리에 고를 말이 떠 있다`);
+        const before = notes.filter((n) => n.line === g.line && n.t < g.t); if (before.length) assert.ok(g.arm > Math.max(...before.map((n) => n.t)), `${name} 앞말을 부르기 전에 불이 꺼진다`);
+      }
+    }
+  });
+
+  if (song.lines.some((l) => l.talk?.clap)) test(`${id}: 박수는 온 너비로 치고, 점수와 결과와 노랫말 한 장에는 세지 않는다`, () => {
+    const sung = song.notes.filter((n) => !song.lines[n[4]].talk).length;
+    for (const way of ways) {
+      const c = chart(song, way), claps = c.notes.filter((n) => n.clap), name = JSON.stringify(way); assert.ok(claps.length >= 5, name); for (const n of claps) { assert.equal(n.span, way.lanes); assert.equal(n.text, '짝'); assert.ok(song.beats.some((b, i) => Math.abs(n.t - b) < .02 || Math.abs(n.t - (b + (song.beats[i + 1] ?? b)) / 2) < .02), `${name} ${n.t}초의 박수가 박에서 벗어났다`); }
+      const go = (hit) => { const run = createRun(c); for (const n of claps) { run.advance(n.t - .01); if (hit) assert.equal(run.press(0, n.t).type, 'hit'); } return run.score(); }, on = go(true), off = go(false); assert.equal(on.letters, 0); assert.equal(on.full, off.full); assert.equal(on.all, sung);
+    }
+  });
+
+  if (song.finale !== undefined) test(`${id}: 마지막 글자는 밴드가 내려치는 자리에서 온 너비로 따로 친다`, () => {
+    assert.equal(song.finale, song.notes.length - 1); for (const way of ways) { const { notes } = chart(song, way), n = notes.at(-1); assert.ok(n.finale && n.big, JSON.stringify(way)); assert.equal(n.span, way.lanes); assert.deepEqual(n.at, [song.finale]); assert.equal(n.t, notes.reduce((a, b) => Math.max(a, b.t), 0)); }
+  });
 }
 
 test('놓친 글자는 빈자리로, 잘못 고른 글자는 그 글자로 남는다', () => {
