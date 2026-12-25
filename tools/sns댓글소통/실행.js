@@ -131,6 +131,11 @@ function 원장쓰기(stateDir, state) {
   fs.renameSync(tmp, file);
 }
 
+/** 기본 한도와 플랫폼에 따로 적은 한도 가운데 낮은 쪽. 따로 적은 값이 없거나 숫자가 아니면 기본 한도를 쓴다. */
+function 낮은한도(기본, 따로) {
+  return Number.isFinite(Number(따로)) ? Math.min(기본, Number(따로)) : 기본;
+}
+
 function 다듬기(state, now) {
   const 창 = (arr, ms) => (Array.isArray(arr) ? arr.filter((t) => now - Date.parse(t) < ms) : []);
   for (const [k, ch] of Object.entries(state.channels)) {
@@ -1432,9 +1437,11 @@ async function run(opts, deps = {}) {
         // GB3 · CB6: 높은 한도(20/150)는 Meta(Instagram · Facebook)만. Threads · YouTube는 10건/회 · 60건/시간 상한을 넘지 않는다.
         const isMetaThrottled = row.platform === 'instagram' || row.platform === 'facebook';
         const rawPerRun = Number.isFinite(Number(cfg.perRunPerChannel)) ? Number(cfg.perRunPerChannel) : 20;
-        const basePerRun = isMetaThrottled ? rawPerRun : Math.min(rawPerRun, 10);
+        // 플랫폼마다 더 낮게 묶을 한도는 정본 JSON의 platformLimits에 적는다(12-25). 페이스북은 여섯 시간에 748건쯤 답한 직후 페이지 활동이 두 번 막혔다.
+        const 플랫폼한도 = cfg.platformLimits?.[row.platform];
+        const basePerRun = 낮은한도(isMetaThrottled ? rawPerRun : Math.min(rawPerRun, 10), 플랫폼한도?.perRunPerChannel);
         const rawPerHour = Number.isFinite(Number(cfg.perChannelPerHour)) ? Number(cfg.perChannelPerHour) : 150;
-        const basePerHour = isMetaThrottled ? rawPerHour : Math.min(rawPerHour, 60);
+        const basePerHour = 낮은한도(isMetaThrottled ? rawPerHour : Math.min(rawPerHour, 60), 플랫폼한도?.perChannelPerHour);
         const effectivePerRun = channel?.throttleLevel === 'slow'
           ? (basePerRun > 0 ? Math.max(1, Math.floor(basePerRun / 2)) : 0)
           : basePerRun;

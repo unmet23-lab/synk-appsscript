@@ -45,6 +45,12 @@
     "recentRepliesWindow": 20,
     "perRunPerChannel": 20,
     "perChannelPerHour": 150,
+    "platformLimits": {
+      "facebook": {
+        "perRunPerChannel": 4,
+        "perChannelPerHour": 40
+      }
+    },
     "perChannelDeletePerHour": 30,
     "replyDelayMs": 1000,
     "perAuthorPer24h": 2,
