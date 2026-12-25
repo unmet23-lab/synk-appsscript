@@ -11,60 +11,45 @@ permissions:
   contents: read
 
 jobs:
-  iphone:
-    name: iphone26
-    runs-on: macos-15
-    timeout-minutes: 45
-    env:
-      MODE: ios
-      IOS: '26'
-      DEVICE: 'iPhone SE (3rd generation),iPhone 16e'
-      LIMIT_MIN: 28
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: 환경
-        run: |
-          sudo xcode-select -s /Applications/Xcode_26.3.app
-          sw_vers
-          xcodebuild -version
-          sudo safaridriver --enable
-          sudo mdutil -a -i off || true
-      - name: 점검
-        timeout-minutes: 38
-        run: node check.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: seoul-iphone26
-          path: out
-          retention-days: 7
-
-  fingers:
+  android:
     name: ${{ matrix.name }}
-    runs-on: macos-15-intel
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: finger18, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '' }
-          - { name: finger26, ios: '26', device: 'iPhone 17', xcode: '/Applications/Xcode_26.3.app' }
+          - { name: android-guest, gpu: guest, light: '', wrap: '' }
+          - { name: android-lava, gpu: lavapipe, light: '', wrap: '' }
+          - { name: android-host, gpu: host, light: '', wrap: 'xvfb-run -a' }
+          - { name: android-light, gpu: swangle_indirect, light: '1', wrap: '' }
     env:
-      IOS: ${{ matrix.ios }}
-      DEVICE: ${{ matrix.device }}
-      XCODE: ${{ matrix.xcode }}
-      TAGS: 'seoul'
+      MODE: android
+      APIS: '36 35 34'
+      GPU: ${{ matrix.gpu }}
+      HIDE: '1'
+      WRAP: ${{ matrix.wrap }}
+      LIMIT_MIN: 22
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: 색인 끄기
-        run: sudo mdutil -a -i off || true
-      - name: 손가락
-        timeout-minutes: 40
-        run: bash fingers/run.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 그래픽 준비
+        run: |
+          if [ -n "$WRAP" ] || [ "$GPU" = lavapipe ]; then sudo apt-get update -qq; sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers libegl1 > /dev/null; fi
+          if [ -n "${{ matrix.light }}" ]; then
+            sed -i "s/near: {}, grade: 0,/near: {}, grade: 3,/; s/^const FINE = .*/const FINE = { rays: 2, half: 1, wide: .5 };/" site/try/travel/day/r1/view/city.mjs
+            grep -n "grade: 3,\|^const FINE" site/try/travel/day/r1/view/city.mjs
+          fi
+      - name: 에뮬레이터 켜기
+        timeout-minutes: 20
+        run: bash android.sh
+      - name: 점검
+        timeout-minutes: 26
+        run: node check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
