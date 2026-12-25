@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import * as today from '../renderer/solio-today-oneclick.mjs';
 
 const { TODAY_GROUPS, TODAY_CHECKUP_STEPS, TODAY_PICK_ORDER, TODAY_ROW_NAME, TODAY_CTA, countWords, dateWords, openLabel, todayOfficeSteps, nameWord } = today;
@@ -11,7 +12,7 @@ const BANNED = /[·—]|Claude Code/;
 test('네 묶음과 줄 이름, 도는 차례가 묶음 차례와 같다', () => {
   assert.deepEqual(TODAY_GROUPS.map(g => [g.key, g.name, [...g.rows]]), [
     ['pc', 'PC와 파일', ['pc', 'backup', 'update']], ['ai', 'AI 도구', ['ai', 'runtime', 'rsi']],
-    ['work', '손님과 일', ['todo', 'sns']], ['biz', '사이트와 사업', ['site', 'biz']],
+    ['work', '손님과 일', ['todo', 'sns']], ['biz', '사이트와 사업', ['site-watch', 'site', 'biz']],
   ]);
   // 점검실 회차와 사무실 회차를 이어 붙이면 묶음 차례가 된다(rsi는 운영 계정에만 서므로 사무실 맨 앞이어도 AI 도구 묶음 끝이다)
   assert.deepEqual([...TODAY_CHECKUP_STEPS], ['pc', 'backup', 'update', 'ai', 'runtime']);
@@ -22,7 +23,9 @@ test('네 묶음과 줄 이름, 도는 차례가 묶음 차례와 같다', () =>
 });
 
 test('줄 이름은 묶음의 모든 줄에 있고, 직접 챙길 차례도 같은 열 줄이다', () => {
-  const rows = TODAY_GROUPS.flatMap(g => g.rows);
+  // 솔리오 표준의 기능(site-watch)은 카드가 제 이름을 말하고 제 줄을 세운다
+  const cards = createRequire(import.meta.url)('../src/cards/index.cjs').IDS, rows = TODAY_GROUPS.flatMap(g => g.rows).filter(key => !cards.includes(key));
+  assert.equal(rows.length, 10);
   assert.deepEqual(Object.keys(TODAY_ROW_NAME).sort(), [...rows].sort());
   assert.deepEqual([...TODAY_PICK_ORDER].sort(), [...rows].sort());
 });
@@ -36,7 +39,7 @@ test('단추 글 표(설계 3-2절)', () => {
   const cases = [
     [{ kind: 'aside', key: 'pc' }, 'PC 진단 보기'], [{ kind: 'room', key: 'backup' }, '백업 열기'], [{ kind: 'room', key: 'subs' }, '구독 보기'],
     [{ kind: 'room', key: 'workflows', tab: 'map' }, '협업 흐름 보기'], [{ kind: 'room', key: 'todo' }, '일감 보기'], [{ kind: 'room', key: 'health' }, 'SNS 상태 보기'],
-    [{ kind: 'room', key: 'visits' }, '사이트 보기'], [{ kind: 'room', key: 'rsi' }, '시스템 건강 보기'], [{ kind: 'room', key: 'bizplan' }, 'AI 심사 열기'],
+    [{ kind: 'room', key: 'visits' }, '방문자 보기'], [{ kind: 'room', key: 'rsi' }, '시스템 건강 보기'], [{ kind: 'room', key: 'bizplan' }, 'AI 심사 열기'],
     [{ kind: 'office-feature', feature: 'contests', deptId: 'd' }, '조사 결과 보기'], [{ kind: 'office-feature', feature: 'auto-reply', deptId: 'd' }, '답장 초안 보기'],
     [{ kind: 'aside', key: 'settings', focus: 'update' }, '새 판 보기'], [{ kind: 'room', key: 'unknown' }, '자세히 보기'], [null, ''],
   ];

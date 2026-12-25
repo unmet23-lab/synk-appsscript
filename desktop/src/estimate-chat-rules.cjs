@@ -22,7 +22,7 @@ function ruleStore(root,owner) {
   const dir=path.join(root,createHash('sha256').update(owner).digest('hex'));
   const file=path.join(dir,'order-rules.sqlite');
   const initial=()=>({revision:'0',...empty(),canUndo:false});
-  const view=r=>r?{revision:r.revision,...limits(r),canUndo:r.previous===1}:initial();
+  const view=r=>r?{revision:r.revision,...limits(r),canUndo:r.previous>0}:initial();
   function read(db) {
     return db.prepare('SELECT * FROM studio WHERE id=1').get();
   }
@@ -38,7 +38,10 @@ function ruleStore(root,owner) {
   }
   // seen: what the owner was looking at. The lead time can also be edited with the shop's opening hours, so it may differ from
   // the row here. Undo always returns to what was seen, and saving it unchanged adds no undo point.
+  // seen.blank: the opening hours had no lead time yet and this save fills it in. Kept as previous=2, because null here also stands
+  // for an explicit zero. An older build reads 2 as "nothing to undo".
   // also: writes the same value in a second place. It gets the new row while the transaction is still open and may return a promise.
+  // Its second argument is true when an undo returns to such a blank.
   // The row is committed only after that place has it, so a failure there leaves nothing half changed. Without a promise this stays synchronous.
   function change(action,input,valid,seen=null,also=null) {
     const save=action==='chatSave';
@@ -63,12 +66,12 @@ function ruleStore(root,owner) {
       const value=save?next:action==='chatClear'?empty():limits({leadHours:row.oldLead,freeLetters:row.oldLetters});
       const keep=save&&!equal(seen||curr,next),prior=keep?seen||curr:empty();
       db.prepare('INSERT OR REPLACE INTO studio VALUES(1,?,?,?,?,?,?)')
-        .run(randomUUID(),value.leadHours,value.freeLetters,Number(keep),prior.leadHours,prior.freeLetters);
+        .run(randomUUID(),value.leadHours,value.freeLetters,keep?seen?.blank?2:1:0,prior.leadHours,prior.freeLetters);
       const result=view(read(db));
       if(!valid())throw problem('AUTH_CHANGED');
       check(file);
       const commit=()=>{db.exec('COMMIT');operations?.invalidate();return result;};
-      const second=also?.(result);
+      const second=also?.(result,action==='chatUndo'&&row.previous===2);
       if(!second)return commit();
       // The second place checks the signed-in owner itself right before it writes. Once it has written, this row must follow.
       waiting=true;

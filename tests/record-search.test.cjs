@@ -111,9 +111,10 @@ test('record-search: 백틱 안 파이프 · 24,000자 출력 한도 · 150자 �
   }
 });
 
-test('record-search: --현재 Node 위임 및 tools/기록찾기.js 자동 위임', NEED_BIN, () => {
-  // Rust 직접 호출 시 --현재는 Node로 위임되어 동일 출력
-  const { js, rs } = runBoth(['--현재', '오리진', '--json']);
+test('record-search: --원문 Node 위임 및 tools/기록찾기.js 자동 위임', NEED_BIN, () => {
+  // Rust 직접 호출 시 --원문은 Node로 위임되어 동일 출력
+  const { js, rs } = runBoth(['--원문', 'docs/AI_운영원칙.md#비용과-권한']);
+  assert.equal(js.status, 0);
   assert.equal(rs.status, js.status);
   assert.equal(rs.stdout, js.stdout);
 

@@ -306,5 +306,7 @@ test('저장 뿌리 표의 제품마다 손 배선 서비스의 RAM 비우기가
   const body = main.slice(main.indexOf('function handWiredWipes(){'), main.indexOf('\n}', main.indexOf('function handWiredWipes(){')));
   const rows = [...body.matchAll(/row\('([a-z-]+)'/g)].map(m => m[1]);
   assert.equal(new Set(rows).size, rows.length);
-  assert.deepEqual([...rows].sort(), [...new Set(ROOTS.map(row => row.product).filter(Boolean).concat('pick'))].sort());
+  // 등록부의 제품(products/index.cjs)은 명세의 wipeVolatile이 맡는다
+  const registered = require('../src/products/index.cjs').map(m => m.key);
+  assert.deepEqual([...rows].sort(), [...new Set(ROOTS.map(row => row.product).filter(p => p && !registered.includes(p)).concat('pick'))].sort());
 });

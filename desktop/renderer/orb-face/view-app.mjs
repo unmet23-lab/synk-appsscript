@@ -74,7 +74,7 @@ export function installViewApp(core) {
     core.navUnder = solio && s.layer === 'app' && s.mode === 'app' ? room.places?.find(p => p.current)?.label || '' : '';
     core.syncSubnav();
     core.renderStatus(solio && s.layer === 'app' && s.mode === 'app' && !asideName && !todoOpen ? room.status || null : null);
-    // 방문자 분석을 볼 수 없는 회원의 방문자와 사이트 방: 방문자 글자리를 접고 사이트 생존 점검 패널만 선다(설계 0절 P1-11)
+    // 방문자 분석을 볼 수 없는 회원의 방문자와 사이트 방: 방문자 글자리를 접고 「내 사이트」 판만 선다(설계 0절 P1-11)
     app.visits.classList.toggle('vis-off', solio && !room.visits?.visible);
     // 방은 「SOLIO ⌄」 펼침의 방 목록으로 옮겼고 사무실은 머리의 젤리 홈이다(솔리오_첫화면_20261201, 결정 12-01 「첫 화면 가」). 오브제 줄은 세우지 않는다
     renderRail(s, [], prog);

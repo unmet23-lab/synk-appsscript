@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { 비밀빼기 } from './검수돌리기.mjs';
+import { 검수자환경 } from './검수돌리기.mjs';
 import { 공용뿌리 } from './검수사본.mjs';
 
 const require = createRequire(import.meta.url);
@@ -70,7 +70,7 @@ export function 눈띄우기(누가, { 자리, 지시문파일, 기록파일 }) 
   const 시작 = Date.now();
   return new Promise((끝) => {
     const 기록 = fs.openSync(기록파일, 'a');
-    const 자식 = spawn(process.execPath, 인자, { cwd: 자리, env: { SYNK_OPUS_LEASE_WAIT_SEC: '1200', ...비밀빼기() }, stdio: ['ignore', 기록, 기록], windowsHide: true, detached: process.platform !== 'win32' });
+    const 자식 = spawn(process.execPath, 인자, { cwd: 자리, env: { SYNK_OPUS_LEASE_WAIT_SEC: '1200', ...검수자환경(자리) }, stdio: ['ignore', 기록, 기록], windowsHide: true, detached: process.platform !== 'win32' });
     const 시계 = setTimeout(() => {
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(자식.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       else { try { process.kill(-자식.pid, 'SIGKILL'); } catch { /* 이미 끝났다 */ } }

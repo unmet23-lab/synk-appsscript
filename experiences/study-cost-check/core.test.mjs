@@ -837,10 +837,12 @@ test('[ui2 P1] 탭 복귀 자정 갱신, 조건부 장학금·TOPIK 대체 조�
   assert.equal(hasNextPublishedSchedule(wkuLang), true);
   assert.equal(hasNextPublishedSchedule(jbnu), false);
   for (const p of data.PROGRAMS.filter((x) => !x.example)) {
-    assert.equal(hasNextPublishedSchedule(p), p.id === 'wku-lang', p.id);
+    assert.equal(hasNextPublishedSchedule(p), ['wku-lang', 'jbnu-lang'].includes(p.id), p.id);
   }
   const jbnuLangClosed = evaluate({ track: 'language', topik: 0, fundsManwon: 800, region: 'local' }, { now: new Date('2026-12-26T00:00:00Z') }).programs.find((x) => x.id === 'jbnu-lang');
-  assert.match(windowText(jbnuLangClosed, 'ko'), /다음 학기 요강 대기/);
+  assert.match(windowText(jbnuLangClosed, 'ko'), /접수 상세 참고/, '학교가 여름학기 접수일을 이미 올렸다');
+  const jbnuUgClosed = evaluate({ track: 'undergraduate', topik: 0, fundsManwon: 1600, region: 'local' }, { now: new Date('2026-12-26T00:00:00Z') }).programs.find((x) => x.id === 'jbnu-ug');
+  assert.match(windowText(jbnuUgClosed, 'ko'), /다음 학기 요강 대기/);
   const rUg = evaluate({ track: 'undergraduate', topik: 0, fundsManwon: 1600, region: 'local' }, { now: new Date('2026-12-07T00:00:00Z') });
   const jjItem = rUg.programs.find((x) => x.id === 'jj-ug');
   assert.match(conditionTexts(jjItem, 'ko')[0].text, /대체 조건/);

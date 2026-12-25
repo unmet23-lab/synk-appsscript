@@ -315,7 +315,7 @@ function pulseInviteErrorMessage(code) {
     case 'SUITE_UNAVAILABLE':
       return '이 PC의 로그인 보관함을 확인하지 못했어요. 저장 공간을 확인한 뒤 다시 시도해 주세요.';
     case 'PULSE_APP_UNAVAILABLE':
-      return '이 환경에서는 PULSE 초대를 열 수 없어요. 설치된 SYNK Platform 앱에서 다시 시도해 주세요.';
+      return '이 환경에서는 PULSE 초대를 열 수 없어요. 설치된 솔리오 앱에서 다시 시도해 주세요.';
     case 'INVALID_INVITE_TOKEN':
       return '초대 링크 형식을 확인해 주세요.';
     case 'PULSE_APP_OPEN_FAILED':
@@ -369,7 +369,7 @@ function companyInviteErrorMessage(code, { isPulseLink = false } = {}) {
     case 'HANDOFF_UNAVAILABLE':
       return isPulseLink
         ? pulseInviteErrorMessage('PULSE_APP_UNAVAILABLE')
-        : '이 환경에서는 작업 공간 초대를 바로 열 수 없어요. 설치된 SYNK Platform 앱에서 다시 시도해 주세요.';
+        : '이 환경에서는 작업 공간 초대를 바로 열 수 없어요. 설치된 솔리오 앱에서 다시 시도해 주세요.';
     default:
       return isPulseLink
         ? pulseInviteErrorMessage('PULSE_APP_INVITE_FAILED')
@@ -507,7 +507,7 @@ function shiftPurposeErrorMessage(code) {
     case 'SUITE_UNAVAILABLE':
       return '이 PC의 로그인 보관함을 확인하지 못해 SHIFT 화면을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.';
     case 'PORTAL_PURPOSE_UNAVAILABLE':
-      return '이 환경에서는 SHIFT 화면을 바로 열 수 없어요. 설치된 SYNK Platform 앱에서 다시 시도해 주세요.';
+      return '이 환경에서는 SHIFT 화면을 바로 열 수 없어요. 설치된 솔리오 앱에서 다시 시도해 주세요.';
     case 'UNKNOWN_PORTAL_PURPOSE':
     case 'PORTAL_PURPOSE_OPEN_FAILED':
     default:

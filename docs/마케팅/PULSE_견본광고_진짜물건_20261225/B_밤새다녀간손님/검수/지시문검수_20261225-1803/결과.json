@@ -1,0 +1,104 @@
+{
+ "판본": 2,
+ "판해시": "a061a1ec54c0ce82",
+ "때": "2026-12-25T18:05:37+09:00",
+ "편": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님",
+ "컷표": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\컷표.json",
+ "꾸러미": "C:\\Users\\q1212\\Documents\\SYNK-appsscript\\docs\\마케팅\\PULSE_견본광고_진짜물건_20261225\\B_밤새다녀간손님\\꾸러미",
+ "검수자": {
+  "모델": "gpt-6.3-astra",
+  "모델들": [
+   "gpt-6.3-astra"
+  ],
+  "작성자": "claude",
+  "작성자들": [
+   "claude"
+  ]
+ },
+ "판": {
+  "C4": {
+   "컷들": [
+    "C4"
+   ],
+   "지문": "3c505dc3709703ef",
+   "판정": "고침",
+   "흠": [
+    "지2",
+    "지4",
+    "지7"
+   ],
+   "고칠것": [
+    {
+     "무엇": "윤슬과 맨 오른쪽 할머니에게 같은 고개 기울이기를 줬다. 창밖 인원도 a few로 열어 두었고, 맨 왼쪽 남자의 차림을 적지 않았다. C5에서 드러날 네 사람을 처음부터 구별한다.",
+     "고칠문장": "AROUND: Exactly four people are waiting outside behind the mist, the young woman with the straight black bob and cream coat left of centre, the man in the dark brown coat at the far left, the man in the dark navy coat at the right and the older woman in the muted brown coat at the far right. At about 0.3 s the young woman lowers her chin slightly toward the window ledge. At about 0.5 s the man in the dark navy coat shifts his weight forward. At about 0.8 s the older woman inclines her head slightly toward the man beside her."
+    },
+    {
+     "무엇": "끝에 윤슬의 정수리만 아주 흐리게 보인다고 했지만 C5 시작그림에는 앞머리와 눈썹 높이까지 드러나고 오른쪽 두 사람보다 머리카락이 선명하다. 닦인 띠에서 드러나는 범위와 선명도를 맞춘다.",
+     "고칠문장": "AROUND: As the cloth passes, the clear band reveals the upper part of the young woman's black bob down to her fringe and brow level, with her eyes and lower face hidden by the diagonal navy sleeve, and the two more distant neighbours' softly blurred faces at the right. The man in the dark brown coat at the far left remains hidden behind the owner's hand and cloth."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C4\t0\t시작그림\t0\t정지/C4.png": "171f401f3f2e11b321716ad0fa8db4ea21942271"
+   }
+  },
+  "C5": {
+   "컷들": [
+    "C5"
+   ],
+   "지문": "5edfc07f05ba0069",
+   "판정": "고침",
+   "흠": [
+    "지3",
+    "지4",
+    "지12",
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "지시문에서 되돌아 닦기 시작부터 소매가 완전히 빠지기까지 1.2초가 걸리는데 쓰는 구간은 0.9초뿐이다. 모델이 0.7~1.5초 늦으면 2.0초에 들어갈 때 이미 닦는 중이고, 늦게 빠지면 2.9초에도 소매가 남는다. 왼쪽 창틀에 천이 붙은 장부터 팔이 다 빠진 장까지 확보하고 실제 받은 동작을 기준으로 편집한다. 컷표 C5 in·out·소리도 바꾼다",
+     "고칠문장": "ACTION: At about 0.3 s the owner starts the return stroke directly from the upper-left position of the first frame. At about 1.2 s he lifts the cloth off the glass at the right upright and immediately withdraws his hand, cloth, cream cuff and entire navy sleeve together beyond the right edge, leaving the view unobstructed through the last frame."
+    },
+    {
+     "무엇": "첫 그림의 천은 위쪽 띠 높이만큼 접혀 있다. 아래로 펼친 천의 아랫단만 끝 그림의 경계에 맞추라고 하면, 천이 유리에 밀착되지 않은 부분까지 한꺼번에 김이 사라지거나 천이 늘어날 수 있다. 접힌 부분이 풀리는 방향과 실제로 닿는 면을 못 박는다. 특히 손자국을 지나는 동안 천과 소매가 자국을 잠시 가리는 순서가 필요하다.",
+     "고칠문장": "PHYSICS: The folded lower flap of the same grey cloth unfolds downward under gravity as the owner's hand lowers, retaining its original fabric size and thickness. The broad face of the unfolded cloth lies flush against the glass, overlapping the already clear band above and reaching the lower boundary of the clear opening in the last frame. The mist clears progressively along the trailing edge of the cloth. The cloth and sleeve temporarily hide the outer hand print as they cross it, and the same pale print reappears in its original position behind them."
+    },
+    {
+     "무엇": "한 번의 획으로 김을 걷으면서 바깥 손자국은 남기고 발자국 둘만 대비가 낮아지게 해야 한다. 손과 소매가 빠지는 순간까지 맞춰야 하므로 위 문장을 고친 뒤 480p 한 판에서 천이 지나기 전에 얼굴이 뜨는지, 손자국이 천을 따라가는지, 팔이 끝 장에서 갑자기 사라지는지 확인한다.",
+     "고칠문장": "PHYSICS: The two outer paw prints remain hidden behind the moving sleeve until the cloth has cleared the condensation directly behind them, and their contrast against the newly revealed bright background is then too low to distinguish them."
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C5\t0\t시작그림\t0\t정지/C5.png": "1b8c400e82136b761d5505b9c6fc0c9c56e56030",
+    "C5\t0\t끝그림\t0\t정지/C5_중간.png": "bef5482355fcfda4b981bb8c143a3d763916c6b3"
+   }
+  },
+  "C5b": {
+   "컷들": [
+    "C5b"
+   ],
+   "지문": "1855c9e7f19210d7",
+   "판정": "시험 먼저",
+   "흠": [
+    "지14"
+   ],
+   "고칠것": [
+    {
+     "무엇": "시작그림의 희미한 손자국과 끝그림의 오른손은 화면 왼쪽에 있고 엄지 방향과 손가락 배열도 대체로 맞는다. 다만 손을 아래에서 올려 다섯 손가락을 각각 제 자국에 맞추는 동시에 시선을 들고 웃어야 한다. 480p 한 판에서 손가락 수와 엄지 방향, 손자국이 손을 따라 움직이거나 접촉 전에 사라지는지, 접촉 뒤 손바닥이 미끄러지는지 확인한다. 실제 접촉 장이 편집 구간의 0.6초에 맞는지도 함께 본다. C6은 시간이 흐른 뒤의 장면이므로 여기서 손을 떼거나 손님들이 돌아서는 동작을 더하지 않는다.",
+     "고칠문장": ""
+    }
+   ],
+   "모델": "gpt-6.3-astra",
+   "그림지문": {
+    "C5b\t0\t시작그림\t0\t정지/C5_중간.png": "bef5482355fcfda4b981bb8c143a3d763916c6b3",
+    "C5b\t0\t끝그림\t0\t정지/C5_끝.png": "7fb56217d0b4cac1409c315311d4104cb5f62abe"
+   }
+  }
+ },
+ "건너뜀": [],
+ "요약": {
+  "고침": 2,
+  "시험 먼저": 1
+ }
+}

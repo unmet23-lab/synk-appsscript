@@ -6,7 +6,7 @@ const { createNativeContent } = require('../src/native-content.cjs');
 const root = path.resolve(__dirname, '..'), port = Number(process.argv[2] || 4991);
 const content = createNativeContent({ appRoot: root });
 const fixture = fs.readFileSync(path.join(__dirname, 'orb-face-fixture.cjs'), 'utf8');
-const shim = `(()=>{const process={argv:[]};const require=()=>({contextBridge:{exposeInMainWorld:(k,v)=>{Object.defineProperty(window,k,{value:v,configurable:true});}}});\n${fixture}\n})();`;
+const shim = `(()=>{const process={argv:[]};const require=()=>({ipcRenderer:{invoke:async()=>({ok:false}),on(){},removeListener(){},send(){}},contextBridge:{exposeInMainWorld:(k,v)=>{Object.defineProperty(window,k,{value:v,configurable:true});}}});\n${fixture}\n})();`;
 const boot = `
 const B=String.fromCharCode(92),P=(...a)=>['C:','qa',...a].join(B);const MKT=P('문서','마케팅'),SHOP=P('코드','shop'),PLAN=P('문서','기획');
 const q=new URLSearchParams(location.search),tasking=q.get('tasking')!=='0';

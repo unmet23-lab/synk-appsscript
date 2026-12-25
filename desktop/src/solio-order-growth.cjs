@@ -3,7 +3,7 @@
 const {hash}=require('./solio-ops-sources.cjs');
 const {cakeShop}=require('./solio-cake-inquiry.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
-const {checkUrl}=require('./site-probe.cjs');
+const {checkUrl}=require('./site-check.cjs');
 const sign=(...values)=>hash(JSON.stringify(values));
 const topics=['가게 공지','숏폼','매장'];
 function link(address,channel){

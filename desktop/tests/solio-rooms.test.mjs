@@ -566,8 +566,11 @@ test('account room: places put this PC first without a sign-out, show six of sev
   assert.deepEqual([places.mid, places.val], ['이 PC, 기기 0, 기기 1 외 4곳', '7곳']);
   const rows = kinds(places.more, 'row');
   assert.equal(rows.length, SESSIONS_SHOWN);
-  assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', 'SYNK 플랫폼, 지금 쓰는 중', '', true]);
+  assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', '솔리오, 지금 쓰는 중', '', true]);
   assert.deepEqual([rows[1][1], rows[1][2], rows[1][4].slice(0, 3)], ['기기 0', 'SYNK LEVEL, 오늘 08:00에 사용', ['로그아웃시키기', 'revoke', 's0']]);
+  // 솔리오와 synk.im 계정 화면은 같은 이름으로 로그인하니, 이 PC가 아닌 줄은 둘 가운데 하나라고만 말한다
+  const web = accRow(accountRoom({ data: view({ sessions: [sess('s-now', { product: 'platform', current: true }), sess('s-web', { product: 'platform' })] }) }, accSt(), NOW, {}), 'places');
+  assert.equal(web.mid, '이 PC, 솔리오 또는 synk.im');
   assert.equal(actsOf(places.more).find(a => a[1] === 'sessions-all')[0], '1곳 더 보기');
   assert.equal(kinds(accRow(accountRoom({ data: view({ sessions: seven }), allSessions: true }, accSt(), NOW, {}), 'places').more, 'row').length, 7);
   const armed = accRow(accountRoom({ data: view() }, accSt({ armed: { key: 'places', act: 'revoke-all', at: NOW } }), NOW, {}), 'places');
@@ -640,13 +643,13 @@ const togs = row => row.more.filter(x => x[0] === 'tog');
 test('settings room: six rows, the first sentence from the update state, how it starts, and the version line at the bottom (설계 6.3)', () => {
   const r = setRoom();
   assert.deepEqual(r.rows.map(x => x.key), ['update', 'start', 'key', 'view', 'notice', 'draft']);
-  assert.deepEqual([r.say, r.then, r.foot], ['이 PC의 SYNK는 최신 판입니다.', '컴퓨터를 켤 때 함께 켜지 않습니다.', 'SYNK Platform 0.4.97, 시험판, Windows']);
+  assert.deepEqual([r.say, r.then, r.foot], ['이 PC의 SYNK는 최신 판입니다.', '컴퓨터를 켤 때 함께 켜지 않습니다.', '솔리오 0.4.97, 시험판, Windows']);
   assert.deepEqual(r.act, ['문제 알리기용 정보 복사', 'diag-copy', '']);
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true, startHidden: true }) }).then, '컴퓨터를 켜면 창 없이 함께 켜집니다.');
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true }) }).then, '컴퓨터를 켜면 창과 함께 켜집니다.');
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true, startHidden: true }, { tray: false }) }).then, '컴퓨터를 켜면 창과 함께 켜집니다.', 'without the tray it cannot start hidden');
   assert.equal(setRoom({ desktop: deskSnap({}, { launchAtLogin: false }) }).then, '', 'a build that cannot start at sign-in says nothing about it');
-  assert.equal(setRoom({ env: { ...WIN, mode: 'release' } }).foot, 'SYNK Platform 0.4.97, Windows');
+  assert.equal(setRoom({ env: { ...WIN, mode: 'release' } }).foot, '솔리오 0.4.97, Windows');
   assert.equal(setRoom({}, { roomNote: '버전과 연결 상태만 복사했습니다. 이름, 글, 파일 경로는 넣지 않았습니다.' }).foot, '버전과 연결 상태만 복사했습니다. 이름, 글, 파일 경로는 넣지 않았습니다.');
   assert.equal(setRoom({}, { busy: 'settings:diag-copy' }).act[2], 'off');
   assert.ok(!texts(r).some(t => /움직임/.test(t)), 'motion reduction is not offered (설계 검토 D6)');
@@ -663,6 +666,10 @@ test('settings room: update words keep the old rules for nine states, automatic 
   assert.match(updateWords({ state: 'ready', automatic: true, code: 'UPDATE_EXIT_CANCELLED' }, 'win32'), /^앱 끄기를 취소했습니다\./);
   assert.match(updateWords({ state: 'ready', code: 'UPDATE_MANUAL_INSTALL' }, 'darwin'), /Applications 폴더로 옮겨 주세요\.$/);
   assert.match(updateWords({ state: 'ready', ...v }, 'win32'), /앱을 끄고 설치 파일을 엽니다\.$/);
+  // 받아 두고 저절로 바꿀 때를 기다리는 판(waiting)은 언제 바뀌는지 말한다(2026-12-25). 그 판도 「앱 끄고 설치」로 지금 바꿀 수 있다
+  assert.equal(updateWords({ state: 'ready', waiting: true, ...v }, 'win32'), '새 판(v0.4.98)이 준비됐습니다. 앱을 쓰지 않을 때나 끌 때 저절로 바뀝니다. 지금 바꾸려면 「앱 끄고 설치」를 눌러 주세요.');
+  assert.match(updateWords({ state: 'ready', waiting: true, code: 'UPDATE_EXIT_CANCELLED' }, 'win32'), /^앱 끄기를 취소했습니다\./);
+  assert.equal(updateWords({ state: 'idle' }, 'win32'), '켤 때와 쓰는 동안 새 판을 저절로 확인합니다. 새 판은 받아 두었다가 앱을 쓰지 않을 때나 끌 때 바꿉니다.');
   assert.match(updateWords({ state: 'error', code: 'UPDATE_STORAGE_FAILED' }, 'win32'), /^설치 파일을 저장하지 못했습니다\./);
   assert.match(updateWords({ state: 'error', code: 'UPDATE_SAME_VERSION' }, 'win32'), /^지금 판과 올라온 설치 파일이 맞지 않습니다\./);
   assert.match(updateWords({ state: 'error', code: 'UPDATE_HASH_MISMATCH' }, 'win32'), /^받은 업데이트 파일이 온전하지 않습니다\./);
@@ -674,6 +681,7 @@ test('settings room: update words keep the old rules for nine states, automatic 
   assert.deepEqual(acts({ state: 'available', ...v }), [['지금 확인', 'update-check', ''], ['지금 업데이트', 'update-all', '']]);
   assert.deepEqual(acts({ state: 'available', ...v }, { ...WIN, platform: 'darwin' }), [['지금 확인', 'update-check', ''], ['지금 받기', 'update-all', '']]);
   assert.deepEqual(acts({ state: 'ready', ...v }), [['지금 확인', 'update-check', ''], ['앱 끄고 설치', 'update-all', '']]);
+  assert.deepEqual(acts({ state: 'ready', waiting: true, ...v }), [['지금 확인', 'update-check', ''], ['앱 끄고 설치', 'update-all', '']], 'the sentence names this button');
   assert.deepEqual(acts({ state: 'ready', ...v }, { ...WIN, platform: 'darwin' }), [['지금 확인', 'update-check', ''], ['설치 파일 열기', 'update-install', '']]);
   assert.deepEqual(acts({ state: 'ready', automatic: true, ...v }), [['지금 확인', 'update-check', 'off']], 'an automatic install shows no install button and waits');
   assert.deepEqual(acts({ state: 'disabled' }), []);

@@ -102,6 +102,15 @@ test('부서 줄: 네 부서와 한 번 쓴 부서에 「자동 답장 비서」
   assert.match(fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8'), /office-auto-reply\.css/);
 });
 
+test('화면: 배달한다고 쓴 초안에는 붉지 않은 안내가 뜨고, 배지와 단추는 그대로다. 보낸 글과 옛 초안에는 없다', async () => {
+  const shown = async patch => { const h = await opened({}, SNAP({ drafts: [D(2, patch)] })); return [h.host.querySelector('.ar-soft')?.textContent, h.host.querySelector('.ar-safety')?.textContent, h.host.querySelector('.ar-item .ar-badge').textContent]; };
+  const serviceNote = backend.SERVICE_NOTE;
+  assert.deepEqual(await shown({ serviceNote }), [serviceNote, undefined, '초안 준비됨']);
+  assert.deepEqual(await shown({ serviceNote, safetyWarning: true }), [serviceNote, M.REPLY_WARN, '주의 확인 필요']);
+  assert.equal((await shown({ serviceNote, status: 'sent' }))[0], undefined);
+  assert.equal((await shown({}))[0], undefined);
+});
+
 test('화면: 채널 탭의 대기 수, 요약 줄, 왼쪽 목록과 오른쪽 초안, J K로 옮기기', async () => {
   const h = await opened();
   assert.deepEqual([...h.host.querySelectorAll('.ar-tabs button')].map(b => b.textContent), ['메일과 메시지2', 'SNS 댓글1']);
