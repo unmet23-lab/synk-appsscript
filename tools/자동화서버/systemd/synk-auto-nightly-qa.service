@@ -1,4 +1,4 @@
-# 클라우드 야간 공개 화면 QA. KST 매일 03:30. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
+# 클라우드 야간 공개 화면 QA. KST 매일 01:20. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
 [Unit]
 Description=SYNK auto nightly-qa
 Wants=network-online.target
