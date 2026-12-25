@@ -73,6 +73,7 @@
 .note-box.crm-send-kept{flex-wrap:wrap;align-items:center;justify-content:space-between}
 .note-box.crm-send-older{flex-direction:column;align-items:stretch;gap:8px}
 .crm-send-older p{margin:0}
+.crm-send-older .crm-send-older-subject{color:var(--ws-ink);overflow-wrap:anywhere}
 .crm-send-older-text{max-height:168px;overflow:auto;padding:10px 12px;border:1px solid var(--ws-line-muted);border-radius:var(--ws-radius-sm);color:var(--ws-ink);white-space:pre-wrap;overflow-wrap:anywhere}
 .crm-send-older-foot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 form[data-crm-form="send-inquiry-reply"] :is(.note-box,.crm-check){word-break:keep-all}

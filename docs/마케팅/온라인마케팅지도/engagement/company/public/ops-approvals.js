@@ -452,6 +452,8 @@ function oaQuotePrune(){
       opsApprovals.quotes.delete(id);
       if(pending.decision==='reject')opsApprovals.quoteKept.set(id,draft);
     }
+    // 승인하신 답만 끊긴 사이 PC가 그 승인을 받아 갔다. 고친 글은 그 승인에 실려 나가니 보내지 않은 글로 남기지 않는다
+    else if(item&&!pending.decisionId&&oaQuoteKey(item)===draft.key&&oaSameText(draft.tried||'',draft.reply))opsApprovals.quotes.delete(id);
     else oaQuoteDrop(id);
   }
   // 보내지 않기를 누른 뒤 되돌리기 전에 새 초안이 오면 그 카드에서는 이어 쓸 수 없다. 고친 글은 새 초안이 온 때와 똑같이 남긴다
@@ -1074,6 +1076,8 @@ async function opsApprovalsDecide(item,decision,{choiceIndex,feedback}={}){
       // 승인이 실패한 미리보기는 다시 쓰지 않는다. 금액은 남기고 최종 확인부터 다시 한다.
       if(quoteDraft){
         quoteDraft.preview=null;
+        // 답이 끊긴 승인은 서버에 닿았을 수 있다. 다음에 읽은 카드로 가린다(oaQuotePrune)
+        if(!error?.status||error.status>=500)quoteDraft.tried=quoteDraft.reply;
         if(error?.status===409)quoteDraft.notice=OPS_APPROVALS_QUOTE_COPY.stale;
         opsApprovals.focus=`quote-title:${item.id}`;
       }

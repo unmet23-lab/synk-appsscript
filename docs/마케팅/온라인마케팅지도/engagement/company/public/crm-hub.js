@@ -751,6 +751,8 @@ function crmInquiryReplySubject(label) {
 // 처음 글이 그사이 바뀌었거나 같은 분의 다른 문의와 한 통으로 묶인 새 초안이 오면 새 글로 열고, 앞서 고치던 글은 창 안에 따로 보여 이어 쓰거나 지우게 한다.
 // 다른 분이 같은 브라우저로 들어오면 앞사람이 고치던 글을 보이지 않는다
 const crmSameSendFirst = (a, b) => ['id', 'who', 'subject', 'body'].every((key) => a[key] === b[key]);
+// 처음 글에서 고친 것만. 제목만 고쳤거나 본문만 고쳤을 수 있다
+const crmSendChanged = (edit) => Object.fromEntries(['subject', 'body'].map((key) => [key, edit[key].trim() && edit[key] !== edit.first[key] ? edit[key] : '']));
 const crmInquirySendEdit = (first) => crmHubState.inquirySendEdits.find((edit) => crmSameSendFirst(edit.first, first)) || null;
 function crmKeepInquirySendEdit(form) {
   const first = crmHubState.inquirySendFirst;
@@ -772,17 +774,20 @@ function crmResetInquirySend(target) {
   body.focus();
 }
 
-// 앞서 고치던 글로 이어 쓰거나(use) 지운다. 이어 써도 새 글은 「처음 글로 되돌리기」에 있고, 새 글도 고치던 중이었으면 두 글의 자리만 바꾼다
+// 앞서 고치던 제목과 글로 이어 쓰거나(use) 지운다. 이어 써도 새 글은 「처음 글로 되돌리기」에 있고, 새 글도 고치던 중이었으면 두 글의 자리만 바꾼다
 function crmUseOlderSendEdit(target, use) {
   const form = target.closest('form'), first = crmHubState.inquirySendFirst, box = target.closest('.crm-send-older');
-  const older = crmHubState.inquirySendEdits.find((edit) => edit.first.who === first?.who && edit.body === box?.querySelector('.crm-send-older-text')?.textContent && !crmSameSendFirst(edit.first, first));
+  const text = box?.querySelector('.crm-send-older-text')?.textContent;
+  const older = crmHubState.inquirySendEdits.find((edit) => edit.first.who === first?.who && !crmSameSendFirst(edit.first, first) && (crmSendChanged(edit).body || crmSendChanged(edit).subject) === text);
   if (!form || !older || first.id !== form.dataset.id) return;
-  const body = form.querySelector('[name="body"]'), text = older.body;
-  if (use && body.value.trim() && body.value !== first.body) older.body = body.value;
-  else crmHubState.inquirySendEdits = crmHubState.inquirySendEdits.filter((edit) => edit !== older);
+  for (const [key, mine] of Object.entries(crmSendChanged(older))) {
+    const field = form.querySelector(`[name="${key}"]`), now = field.value;
+    older[key] = use && mine && now.trim() && now !== first[key] ? now : older.first[key];
+    if (use && mine) field.value = mine;
+  }
+  if (!Object.values(crmSendChanged(older)).some(Boolean)) crmHubState.inquirySendEdits = crmHubState.inquirySendEdits.filter((edit) => edit !== older);
   box.remove();
   if (!use) return;
-  body.value = text;
   crmKeepInquirySendEdit(form);
   crmOpenInquirySendModal(first.id, crmHubState.inquirySendGiven);
   requestAnimationFrame(() => document.querySelector('form[data-crm-form="send-inquiry-reply"] [name="body"]')?.focus());
@@ -799,27 +804,28 @@ function crmOpenInquirySendModal(inquiryId, given = null) {
   // 사무실 답장 칸에서 열면 그 칸 머리에 보인 제목을 그대로 쓴다
   const defaultSubject = String(given?.subject || '').trim() || crmInquiryReplySubject(row.classification?.label);
   const checks = (Array.isArray(given?.checks) ? given.checks : []).filter((text) => typeof text === 'string' && text.trim());
-  const together = Array.isArray(given?.together) ? given.together : [];
+  // 글을 고치는 사이 다른 창이나 자동 답장이 먼저 답했을 수 있다. 적던 글은 잃지 않게 창은 열되, 한 통이 더 나간다고 알린다.
+  // 그때는 함께 답할 문의를 싣지 않는다. 답장 칸이 들고 있던 옛 목록을 실으면 서버가 그 문의에 답이 나갔다며 몇 번을 눌러도 막는다
+  const done = row.status === 'replied' ? ['이미 답한 문의예요', '지금 보내면 이 분께 메일이 한 통 더 나가요.'] : row.status === 'closed' ? ['이미 종결한 문의예요', '지금 보내도 이 분께 메일이 나가요.'] : null;
+  const together = !done && Array.isArray(given?.together) ? given.together : [];
   const first = { id: String(row.id), who: crmIdentity(), subject: defaultSubject, body: draft }, kept = crmInquirySendEdit(first);
   const edited = Boolean(kept) && (kept.subject !== first.subject || kept.body !== first.body);
   const ids = [first.id, ...together.map((r) => String(r.id))];
-  const older = crmHubState.inquirySendEdits.filter((edit) => edit !== kept && edit.first.who === first.who && ids.includes(edit.first.id) &&
-    edit.body.trim() && ![edit.first.body, (kept || first).body].includes(edit.body));
-  // 글을 고치는 사이 다른 창이나 자동 답장이 먼저 답했을 수 있다. 적던 글은 잃지 않게 창은 열되, 한 통이 더 나간다고 알린다
-  const done = row.status === 'replied' ? ['이미 답한 문의예요', '지금 보내면 이 분께 메일이 한 통 더 나가요.'] : row.status === 'closed' ? ['이미 종결한 문의예요', '지금 보내도 이 분께 메일이 나가요.'] : null;
+  const older = crmHubState.inquirySendEdits.filter((edit) => edit !== kept && edit.first.who === first.who && ids.includes(edit.first.id))
+    .map(crmSendChanged).filter((mine) => Object.keys(mine).some((key) => mine[key] && mine[key] !== (kept || first)[key]));
   crmHubState.inquirySendFirst = first;
   crmHubState.inquirySendGiven = { ...given, row, body: draft };
   modal('고객에게 메일 직접 보내기', `${escape(row.email || '')} 주소로 발송해요.`, `<form class="form-stack" data-crm-form="send-inquiry-reply" data-id="${escape(row.id)}" data-revision="${escape(String(row.revision))}" data-given="${escape(JSON.stringify({ card: given?.card, together }))}">
-    <div class="form-error" role="alert"></div>
     ${done ? `<div class="note-box"><div><strong>${done[0]}</strong><p>${done[1]}</p></div></div>` : ''}
     ${checks.length ? `<div class="note-box"><div><strong>보내기 전에 확인할 것</strong>${checks.map((text) => `<p>${escape(text)}</p>`).join('')}</div></div>` : ''}
     <label class="field">받는 이메일<input readonly value="${escape(row.email || '')}"></label>
-    ${older.map((edit) => `<div class="note-box crm-send-older"><strong>앞서 고치시던 글</strong><p>그 뒤에 처음 글이 바뀌어 따로 남겨 두었어요.</p><div class="crm-send-older-text">${escape(edit.body)}</div><div class="crm-send-older-foot"><button type="button" class="btn quiet" data-crm-action="inquiry-send-older-drop">지우기</button><button type="button" class="btn" data-crm-action="inquiry-send-older-use">이 글로 이어 쓰기</button></div></div>`).join('')}
+    ${older.map(({ subject, body }) => `<div class="note-box crm-send-older"><strong>앞서 고치시던 ${body ? '글' : '제목'}</strong><p>그 뒤에 처음 글이 바뀌어 따로 남겨 두었어요.</p>${body && subject ? `<p class="crm-send-older-subject">제목: ${escape(subject)}</p>` : ''}<div class="crm-send-older-text">${escape(body || subject)}</div><div class="crm-send-older-foot"><button type="button" class="btn quiet" data-crm-action="inquiry-send-older-drop">지우기</button><button type="button" class="btn" data-crm-action="inquiry-send-older-use">이 ${body ? '글로 이어 쓰기' : '제목으로 쓰기'}</button></div></div>`).join('')}
     ${edited ? `<div class="note-box crm-send-kept"><span>고치시던 글을 이어서 열었어요.</span><button type="button" class="btn quiet" data-crm-action="inquiry-send-first">처음 글로 되돌리기</button></div>` : ''}
     <label class="field">메일 제목<input name="subject" required maxlength="150" value="${escape((kept || first).subject)}"></label>
     <label class="field">답변 본문<textarea name="body" required maxlength="4000" rows="9">${escape((kept || first).body)}</textarea></label>
     ${together.length ? `<label class="crm-check"><input type="checkbox" name="together"${kept?.alone ? '' : ' checked'}><span>이 답장으로 이 분의 다른 문의 ${together.length}건에도 답했어요. 함께 답변 완료로 바꿀게요</span></label>` : ''}
     <label class="crm-check"><input type="checkbox" name="confirmSend" required><span>받는 주소와 답변 내용을 확인했고, 실제 고객에게 메일을 ${row.status === 'replied' ? '한 통 더 ' : ''}보낼게요</span></label>
+    <div class="form-error" role="alert"></div>
     <div class="modal-actions"><button type="button" class="btn" data-action="close-modal">취소</button><button type="submit" class="btn primary">메일 보내기</button></div>
   </form>`, true);
 }
@@ -1380,7 +1386,11 @@ document.addEventListener('submit', async event => {
   } catch (error) {
     if (error?.code === 'SESSION_CHANGED') return;
     const why = error.message || '저장하지 못했어요.';
-    if (errBox?.isConnected) errBox.textContent = why;
+    if (errBox?.isConnected) {
+      errBox.textContent = why;
+      // 휴대폰에서는 까닭이 화면 밖이나 창 머리 뒤에 있을 수 있다
+      errBox.scrollIntoView?.({ block: 'center' });
+    }
     // 보내는 동안 창을 닫았으면 오류 칸이 화면에 없다. 누구께 보내던 답장인지와 함께 알린다
     else notify(kind === 'send-inquiry-reply' ? `${form.querySelector('input[readonly]')?.value || '고객'} 님께 보내던 답장이에요. ${why}` : why);
   } finally {

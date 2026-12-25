@@ -224,6 +224,10 @@ export function createCrmActions({
     const { replyUnsure: before, ...meta } = readInquiryMeta(id) || {};
     store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: before?.key === key ? before.at : nowIso(), subject: subject.slice(0, 120) } });
   }
+  // 그 메일로 남긴 표시를 지운다. 아직 모르는 채로 다시 남길 때는 이번에도 함께 답한 문의(but)의 것만 둔다
+  function dropUnsure(key, but = []) {
+    for (const { replyUnsure, ...meta } of store.all(CRM_KINDS.inquiryMeta)) if (replyUnsure?.key === key && !but.includes(meta.id)) store.put(CRM_KINDS.inquiryMeta, meta.id, meta);
+  }
   // 중계의 답을 잃어 나갔는지 모르는 답장은 그 문의에 replyUnsure(열쇠, 때, 제목)로 남는다. 같은 글은 열쇠가 같아 다시 눌러도 한 통이지만, 다른 글이면 두 통이 될 수 있다
   // (고친 글이 나갔는지 모르는 채 승인함의 처음 초안을 승인하는 때). 그래서 이 분께 다른 글을 보내기 전에 중계에 묻는다. 나갔으면 그 문의를 답한 것으로 적고 멈추고,
   // 나가지 않았으면 표시를 지우고 보낸다. 아직 모르면 사람에게는 까닭을 알리고, PC가 보내는 답장은 중계가 꺼졌을 때처럼 나중에 다시 하게 한다(true)
@@ -235,7 +239,7 @@ export function createCrmActions({
       try { const got = websiteInquiries.get(user, id); row = got?.item || got; } catch { continue; /* 지운 문의 */ }
       if (normalizeEmail(row?.email || '') === lineKey) marks.set(unsure.key, [...(marks.get(unsure.key) || []), { id, row, unsure }]);
     }
-    // 한 통으로 여러 건에 답한 견적은 그 문의마다 같은 열쇠가 남아 있다
+    // 한 통으로 여러 건에 답했으면 그 문의마다 같은 열쇠가 남아 있다
     for (const rows of marks.values()) {
       const { unsure } = rows[0], state = await pulseMail.sentState?.(unsure.key);
       if (state === 'sent') {
@@ -252,10 +256,7 @@ export function createCrmActions({
         if (!byHand) return true;
         throw fail('앞서 누르신 답장이 나갔는지 아직 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.', 409, 'SYNK_INQUIRY_SENT_UNREADABLE');
       }
-      for (const { id } of rows) {
-        const { replyUnsure, ...meta } = readInquiryMeta(id) || {};
-        store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id });
-      }
+      dropUnsure(unsure.key);
     }
     return false;
   }
@@ -318,8 +319,10 @@ export function createCrmActions({
         return other?.status === 'replied' && other.revision !== revision && replySentMs(id) !== null;
       } catch { return false; /* 지운 문의 */ }
     };
-    if (line.relayedWhileWaiting() || (byHand && (input.together || []).some(sentMeanwhile))) {
-      throw fail('그사이 이 분께 다른 답장 메일을 보냈거나 보내는 중이었어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
+    const waited = line.relayedWhileWaiting();
+    if (waited || (byHand && (input.together || []).some(sentMeanwhile))) {
+      throw fail(waited ? '그사이 이 분께 다른 답장 메일을 보냈거나 보내는 중이었어요. 새로 불러온 뒤 다시 확인해 주세요.'
+        : '이 분의 다른 문의에 그사이 답장이 나갔어요. 나간 답장을 먼저 확인해 주세요. 그래도 보내시려면 「함께 답변 완료로 바꿀게요」를 끄고 다시 눌러 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
     }
     checkExpectSent(input.expectSent);
     checkExpectRevisions(user, input.expectRevisions, lineKey);
@@ -335,8 +338,24 @@ export function createCrmActions({
         message: '메일 중계가 아직 켜져 있지 않아요. 초안을 복사하거나 기본 메일 앱으로 보내 주세요.',
       };
     }
+    // 이미 나간 답장과 똑같은 글은 중계가 두 번 보내지 않는다. 「한 통 더」를 고르고 누르셨으니 보냈다고 하지 않고 까닭을 알린다
+    if (byHand && readInquiryMeta(inquiryId)?.replyKey === replyKey) {
+      throw fail('이 문의에 이미 나간 답장과 똑같은 글이라 한 통 더 보내지 않았어요. 다시 보내시려면 글을 조금 고쳐 주세요.', 409, 'SYNK_INQUIRY_SAME_REPLY');
+    }
     // 사람이 직접 보내는 답장이면 이 문의에 지금 이어진 초안을 먼저 찾아 둔다. 보내고 나면 문의 상태가 바뀌어 카드와 이어지지 않는다. PC가 보낸 카드는 PC가 스스로 끝낸다
     const linked = byHand ? openCardOf(user, inquiryId) : null;
+    // 창을 열 때 본 문의들만 함께 답한 것으로 친다. 그 뒤에 온 문의는 이 글이 답하지 않았으니 새 문의로 남아 다음 초안을 받는다
+    const shown = byHand ? input.card : undefined, sameCard = Boolean(shown && linked?.id === shown.id && linked.fingerprint === shown.fingerprint);
+    const others = byHand ? (input.together || []).filter((r) => r.id !== inquiryId) : [];
+    // 그사이 바뀐 문의와, 사람이 초안과 다른 답장을 따로 적어 둔 문의는 함께 답한 것으로 치지 않는다
+    const joins = ({ id, revision }, draft) => {
+      if (id === inquiryId) return false;
+      try {
+        const other = websiteInquiries.get(user, id), r = other?.item || other;
+        return Boolean(r) && revision === r.revision && normalizeEmail(r.email) === recipientEmail && !ownDraft(r, draft);
+      } catch { return false; /* 발송 이후 변경된 문의는 PC가 재조회해 대조한다. */ }
+    };
+    const joined = others.filter((r) => joins(r, sameCard ? linked.body : undefined)).map((r) => r.id);
     const invitation=prepared?startQuote(user,input,subject,recipientEmail,prepared):null;
     const key = invitation?.key ?? replyKey;
     let verdict;
@@ -374,7 +393,10 @@ export function createCrmActions({
     // 답을 잃었으면 이미 나갔는지 중계에 한 번 묻는다. 그래도 모르면 표시를 남기고 같은 글로만 다시 보내게 한다
     const unsure = !['sent', 'duplicate'].includes(verdict?.kind) && mailOutcome(verdict) === 'maybe';
     if (unsure && await pulseMail.sentState?.(key) !== 'sent') {
-      putUnsure(inquiryId, key, subject);
+      // 함께 답한 문의에도 같은 표시를 남긴다. 나간 것으로 밝혀지면 함께 답변 완료가 되어, 이미 답한 문의에 또 답하지 않는다
+      const ids = [inquiryId, ...joined];
+      dropUnsure(key, ids);
+      for (const id of ids) putUnsure(id, key, subject);
       throw fail(verdict?.kind === 'unknown' ? '메일을 보내던 중 끊겨 나갔는지 알 수 없어요. 회사 메일의 보낸 편지함을 확인해 주세요. 나가지 않았으면 10분 뒤에 글을 조금 고쳐 다시 보내 주세요.'
         : '메일이 나갔는지 확인하지 못했어요. 글을 고치지 말고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.', 502, 'MAIL_SEND_UNCONFIRMED');
     }
@@ -405,23 +427,18 @@ export function createCrmActions({
       // 동시 수정 충돌(409)이나 갱신 오류 시 다른 담당자의 변경을 덮어쓰지 않고 발송 완료 사실만 안전하게 알린다
       statusSyncPending = true;
     }
-    // 한 통으로 함께 답한 다른 문의도 답변 완료로 옮긴다. 그사이 바뀐 문의와, 사람이 초안과 다른 답장을 따로 적어 둔 문의는 그대로 둔다
+    // 한 통으로 함께 답한 다른 문의도 답변 완료로 옮긴다
     const moveTogether = (rows, draft) => rows.flatMap(({ id, revision }) => {
-      if (id === inquiryId) return [];
+      if (!joins({ id, revision }, draft)) return [];
       try {
-        const other = websiteInquiries.get(user, id), r = other?.item || other;
-        if (!r || revision !== r.revision || normalizeEmail(r.email) !== recipientEmail) return [];
-        if (ownDraft(r, draft)) return [];
         const moved = websiteInquiries.update(user, id, { revision, status: 'replied', replyDraft: body }, context);
         return moved?.item?.status === 'replied' ? [{ id, revision: moved.item.revision }] : [];
-      } catch { return []; /* 발송 이후 변경된 문의는 PC가 재조회해 대조한다. */ }
+      } catch { return []; }
     });
     const quoteMoved = prepared ? moveTogether(input.quoteApproval.rowIds.map((id) => ({ id, revision: input.expectRevisions[id] })), prepared.base) : [];
-    // 창을 열 때 본 문의들만 옮긴다. 그 뒤에 온 문의는 이 글이 답하지 않았으니 새 문의로 남아 다음 초안을 받는다
-    const shown = byHand ? input.card : undefined, sameCard = Boolean(shown && linked?.id === shown.id && linked.fingerprint === shown.fingerprint);
-    const others = byHand ? (input.together || []).filter((r) => r.id !== inquiryId) : [];
     const moved = moveTogether(others, sameCard ? linked.body : undefined);
     for (const { id } of moved) receipt(id);
+    dropUnsure(key);
     // 직접 답한 초안은 승인함에서 닫는다. 창을 연 뒤 다시 올라온 초안은 그 안의 문의에 모두 답했을 때만 닫고, 답하지 않은 문의가 남았으면 PC가 다음 회차에 남은 문의로 새로 쓴다.
     // 닫지 못해도 메일은 이미 나갔고, 남은 카드를 승인해도 PC가 보내기 전에 답변 완료인 문의를 보고 멈춘다
     const answered = new Set([inquiryId, ...moved.map((r) => r.id)]);

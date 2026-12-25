@@ -472,6 +472,22 @@ test('메일은 나갔는데 중계의 답을 잃으면 나갔는지 물어 마�
     f.ms += 11 * 60000;
     assert.notEqual((await probe()).data.code, 'SYNK_INQUIRY_SENT_UNREADABLE', '보낸 편지함을 보고 온 담당자는 다시 보낼 수 있다');
   }
+  {
+    // 함께 답한 문의에도 같은 표시가 남아, 나간 것으로 밝혀지면 함께 답변 완료가 된다. 「함께 답변 완료」를 끄고 다시 누르면 그 문의의 표시는 지운다
+    const f = await fixture(t, { relay: true });
+    await f.receive(...TWO);
+    const { item } = await f.card();
+    await f.sync(item);
+    const opened = (await f.open(item)).data, ids = [opened.inquiry.id, opened.together[0].id], marks = () => ids.map(id => Boolean(f.app.store.get('crmInquiryMeta', id)?.replyUnsure));
+    f.lost = 'all';
+    for (const [more, want] of [[{}, [true, true]], [{ together: undefined }, [true, false]], [{}, [true, true]]]) {
+      assert.equal((await f.answer(opened, more)).status, 502);
+      assert.deepEqual(marks(), want);
+    }
+    f.lost = '';
+    assert.equal((await f.send(await f.row(ids[0]), { body: DRAFT.body })).data.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
+    assert.deepEqual([(await f.row(ids[0])).status, (await f.row(ids[1])).status, f.mails.length, ...marks()], ['replied', 'replied', 1, false, false], '같은 문의에 두 번 답하지 않는다');
+  }
 });
 
 test('메일은 나가고 브라우저의 답만 끊겨 그대로 한 번 더 누르면 이미 나갔다고 알린다. 글을 고쳐 누른 것은 보내지 않고 새로 열게 한다', async t => {
@@ -485,6 +501,10 @@ test('메일은 나가고 브라우저의 답만 끊겨 그대로 한 번 더 �
   assert.deepEqual([status, data.ok, data.message, f.mails.length], [200, true, '앞서 누르신 답장이 이미 나갔어요. 한 통 더 보내지 않았어요.', 1]);
   const other = await f.answer(opened, { body: EDITED + ' 고맙습니다.' });
   assert.deepEqual([other.status, f.mails.length], [409, 1]);
+  // 이미 답한 문의를 새로 열어 똑같은 글을 한 통 더 보내려 하면 중계는 보내지 않는다. 보냈다고 하지 않고, 고친 글은 정말 한 통 더 나간다
+  const fresh = await f.row(opened.inquiry.id), same = await f.send(fresh);
+  assert.deepEqual([same.status, same.data.code, f.mails.length], [409, 'SYNK_INQUIRY_SAME_REPLY', 1]);
+  assert.deepEqual([(await f.send(fresh, { body: EDITED + ' 다시 보내 드려요.' })).status, f.mails.length], [200, 2]);
 });
 
 test('승인해 둔 초안도 PC가 받아 가기 전에 직접 보냈으면 다시 나가지 않게 바꾸고, PC가 받아 간 결정과 PC가 보낸 답장, 중계가 꺼진 때에는 카드를 건드리지 않는다', async t => {

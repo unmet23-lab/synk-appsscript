@@ -533,7 +533,7 @@ test('답장 보내기 창은 넘겨받은 확인할 것과 함께 답하는 다
   const renewed = open({ body: '다시 쓴 초안' });
   assert.equal(textOf(renewed), '다시 쓴 초안');
   // 앞서 고치던 글은 새 글을 고쳐도 덮이지 않고 창 안에 따로 남는다. 같은 분의 다른 문의와 묶인 새 초안에도 보인다
-  assert.deepEqual(olderOf(renewed), ['고친 &lt;글&gt;']);
+  assert.deepEqual(olderOf(renewed), ['고친 &lt;글&gt;']);assert.match(renewed, /제목: \[SYNK\] 고친 제목</);
   type('body', '새 글도 고침');
   const both = open({ body: '다시 쓴 초안' });
   assert.deepEqual([textOf(both), olderOf(both)], ['새 글도 고침', ['고친 &lt;글&gt;']]);
@@ -566,9 +566,21 @@ test('답장 보내기 창은 넘겨받은 확인할 것과 함께 답하는 다
   type('body', '또 고침');for (const fn of listeners.click || []) await fn({ target: button, preventDefault() {} });
   assert.equal(box(), undefined);
   fields.together.checked = true;type('together', 'on');assert.equal(box(), ' checked');
+  // 그사이 답한 문의면 한 통 더 나간다고 알리고, 옛 목록의 다른 문의는 함께 싣지 않는다(실으면 서버가 계속 막는다). 막힌 까닭은 누른 단추 바로 위에 보인다
+  const twice = open({ row: { ...row, status: 'replied' }, card, together: rows });
+  assert.match(twice, /메일이 한 통 더 나가요/);assert.doesNotMatch(twice, /name="together"/);assert.match(twice, /data-given="[^"]*&quot;together&quot;:\[\]/);
+  assert.match(twice, /<div class="form-error" role="alert"><\/div>\s*<div class="modal-actions">/);
   // 메일이 나간 뒤에는 남기지 않는다
   type('body', '보낼 글');assert.match(open({}), KEPT);
   await send(true);assert.doesNotMatch(open({}), KEPT);
+  // 제목만 고치고 닫았어도 새 초안이 오면 그 제목이 따로 남고, 이어 쓰면 제목만 옮긴다
+  const set = (subject, body) => { fields.subject.value = subject;fields.body.value = body; };
+  set('[SYNK] 답변드립니다', '초안 <글>');type('subject', '[SYNK] 제목만 고침');
+  const titled = open({ body: '다시 쓴 초안' });
+  assert.deepEqual(olderOf(titled), ['[SYNK] 제목만 고침']);assert.match(titled, /앞서 고치시던 제목/);
+  set('[SYNK] 답변드립니다', '다시 쓴 초안');
+  const used = await older('inquiry-send-older-use', '[SYNK] 제목만 고침');
+  assert.equal(textOf(used), '다시 쓴 초안');assert.match(used, /name="subject"[^>]*value="\[SYNK\] 제목만 고침"/);assert.deepEqual(olderOf(used), []);
 });
 
 test('crmNavBadgeCount honors urgentLoaded=true with zero count and crmAssistBarHtml scopes result to active itemKey', () => {

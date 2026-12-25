@@ -1550,11 +1550,12 @@ test('12-25 고친 견적을 승인한 답만 끊겨도 고친 글을 남은 글
   const quoteCard=(seed,text=first)=>{const quote={v:1,number:'SQ-0123456789AB',date:'2026-12-25',lang:'ko',binding:seed.repeat(64),lines:[{kind:'name',qty:3,people:0,minutes:0,amount:30000},{kind:'hotel',qty:0,people:8,minutes:75,amount:56780}]};
     return inquiry({id,title:'견적 답장 초안',summary:'',fingerprint:quoteFingerprint('iq3:'+seed.repeat(40),quote),meta:{quote},detail:`보낼 제목\n[SYNK] 요청하신 견적\n\n보낼 본문\n${text}\n${quoteBodyEnd}`});};
   const start=async(sentReply=edited)=>{
-    let card=quoteCard('a'),pending=null,lost=false;
+    let card=quoteCard('a'),pending=null,lost=false,taken=null;
     const c=client({reply:async(path,sent)=>{
       if(path==='/api/ops-approvals/quote-preview')return {ok:true,appendix:'견적 명세',filename:'SYNK-Quote.pdf',pdfBase64:'JVBERi0x',quoteProof:'a'.repeat(64),quoteAmounts:sent.quoteAmounts,...(sent.replyBody?{replyBody:sent.replyBody,replyProof:'b'.repeat(64)}:{})};
       if(path==='/api/ops-approvals/decide'){
         pending={decisionId:'99999999-9999-4999-8999-999999999999',decision:sent.decision,choiceIndex:null,feedback:sent.feedback||'',decidedAt:new Date().toISOString(),decidedBy:'u1',canCancel:true,...(sent.quoteAmounts?{quoteAmounts:sent.quoteAmounts,...(sentReply?{quoteReply:sentReply}:{})}:{})};
+        if(taken){card={...card,...taken};pending=null;}
         if(lost)throw gone();return {ok:true,decision:pending};
       }
       if(path==='/api/ops-approvals/cancel'){pending=null;return {ok:true,cancelled:true};}
@@ -1563,12 +1564,17 @@ test('12-25 고친 견적을 승인한 답만 끊겨도 고친 글을 남은 글
     const press=async oaAction=>{c.click({oaAction,oaId:id});for(let i=0;i<8;i++)await tick();},html=()=>c.run('opsApprovalsBody()');
     const amounts=()=>[...html().matchAll(/<input[^>]*data-oa-quote-input[^>]*>/g)].map(m=>/ value="([^"]*)"/.exec(m[0])[1]),box=()=>/<textarea[^>]*data-oa-quote-reply[^>]*>([^<]*)<\/textarea>/.exec(html())?.[1];
     await c.load();await press('quote-reply-open');c.input({oaQuoteReply:id,oaQuoteFingerprint:card.fingerprint},edited);
-    return {c,press,html,amounts,box,amount:(index,text)=>c.input({oaQuoteInput:id,oaQuoteIndex:String(index),oaQuoteFingerprint:card.fingerprint},text),set:next=>{if('lost' in next)lost=next.lost;if(next.card)card=next.card;}};
+    return {c,press,html,amounts,box,amount:(index,text)=>c.input({oaQuoteInput:id,oaQuoteIndex:String(index),oaQuoteFingerprint:card.fingerprint},text),set:next=>{if('lost' in next)lost=next.lost;if(next.card)card=next.card;if(next.taken)taken=next.taken;}};
   };
   {
     const f=await start();await f.press('quote-preview');f.set({lost:true});await f.press('quote-send');await f.c.load();
     assert.match(f.html(),/data-oa-action="cancel"/,'시험 전제: 답은 끊겼지만 승인은 남았다');assert.doesNotMatch(f.html(),/oa-quote-lost/);assert.ok(!f.c.notices.some(text=>/그사이 바뀌었어요/.test(text)),JSON.stringify(f.c.notices));
     f.set({lost:false});await f.press('cancel');assert.equal(f.box(),edited,'되돌리면 고친 글에서 이어 쓴다');
+  }
+  // 답이 끊긴 사이 PC가 그 승인을 받아 갔으면 서버에는 결정이 남아 있지 않다. 고친 글은 그 승인에 실려 나갔으니 남은 글이 아니다
+  for(const taken of [{pcReceived:true},{status:'executing'},{status:'done'}]){
+    const f=await start();await f.press('quote-preview');f.set({lost:true,taken});await f.press('quote-send');await f.c.load();
+    assert.doesNotMatch(f.html(),/oa-quote-lost/,JSON.stringify(taken));assert.ok(!f.c.notices.some(text=>/그사이 바뀌었어요/.test(text)),JSON.stringify(f.c.notices));
   }
   {
     // 다른 창에서 처음 글로 먼저 승인했으면 이 창에서 고치던 글은 나가지 않는다. 그 글은 남겨 둔다
