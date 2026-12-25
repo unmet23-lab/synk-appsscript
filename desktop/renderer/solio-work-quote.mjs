@@ -321,7 +321,7 @@ export const quoteActs = {
   makeQuote: c => make(c),
   makeSure: c => { const a = c.forms[formOf(c)]?.ask; return make(c, a?.warning ?? '', a?.agreed); },
   makeAnyway: c => { const a = c.forms[formOf(c)]?.ask; return make(c, null, [...(a?.agreed || []), ...(a?.agree || [])]); },
-  listPrice: c => { const f = c.forms[formOf(c)], a = f.ask; for (const x of a?.off || []) if (x.at === 'price') fields(c, { price: String(x.listed) }); else f.extras[x.at[1]].price = String(x.listed); f.ask = null; return make(c, null, a?.agreed); },
+  listPrice: c => { const f = c.forms[formOf(c)], a = f.ask; for (const x of a?.off || []) { const v = { price: String(x.listed), ...(x.dated ? { item: x.from } : {}) }; if (x.at === 'price') fields(c, v); else Object.assign(f.extras[x.at[1]], v); } f.ask = null; return make(c, null, a?.agreed); },
   // 그날의 값이 따로 있어 가격이 바뀌었으면 바로 만들지 않고 먼저 보시게 한다
   useSlot: (c, a) => {
     const form = formOf(c), was = c.forms[form]?.price;

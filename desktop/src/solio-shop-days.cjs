@@ -79,10 +79,12 @@ function rowsOn(days,date){
   const on=d=>narrow(days.filter(r=>r.on.includes(d))),d=String(weekday(date)),own=()=>on(d).filter(r=>![...'1234'].every(k=>r.on.includes(k)));
   return isOff(date)&&(on('h').length||d%6)?on('h').length?on('h'):own().length?own():on('0'):isOff(shift(date,1))&&on('e').length?on('e'):on(d);
 }
-/* 받는 날에 이 상품(row)의 값이 가격표에 따로 있으면 {item, price}, 얼마인지 모르면 price가 null이고, 평소 값 그대로면 null이다. 사장님이 「주말 가족사진」을 골랐으면 고른 대로 둔다 */
+/* 받는 날에 이 상품(row)의 값이 가격표에 따로 있으면 {item, price}, 얼마인지 모르면 price가 null이고, 평소 값 그대로면 null이다.
+   요일을 적은 상품(「주말 가족사진」)은 받는 날이 그날이면 고른 대로 두고, 아니면 받는 날의 값을 낸다. 목요일의 「숙박 평일」을 토요일로 옮기면 평일 값이 맞지 않는다. 그때는 이름도 함께 바뀌어야 해서 dated를 단다 */
 function onDate(week,row,date){
-  const g=week&&goodOf(week,row),rows=g&&!g.on?rowsOn(daysOf(week,row),date):[];
-  return !rows.length?null:rows.length>1||!rows[0].price?{item:'',price:null}:rows[0].price===row.price?null:{item:rows[0].item,price:rows[0].price};
+  const g=week&&goodOf(week,row),rows=g?rowsOn(daysOf(week,row),date):[],dated=g?.on?{dated:true}:{};
+  if(!rows.length||g.on&&rows.some(r=>r.item===row.item))return null;
+  return rows.length>1||!rows[0].price?{item:'',price:null,...dated}:rows[0].price===row.price?null:{item:rows[0].item,price:rows[0].price,...dated};
 }
 // 요일을 적은 줄(「주말할증」)인데 받는 날이 그날이 아닌가. 토요일 견적을 월요일로 옮기면 주말할증은 빠져야 한다
 function astray(week,row,date){

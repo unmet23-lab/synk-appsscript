@@ -695,11 +695,11 @@ export function missOf(v) {
   return v.rush && !(numOf(v.rate) > 0 && numOf(v.rate) <= 100) ? { at: 'rate', text: '급행료를 1에서 100 사이로 적어 주세요.' } : { at: '', text: '' };
 }
 export const quoteMiss = v => missOf(v).text;
-/* 가격표와 다른 가격. 칸의 자리와 가격표의 값을 낸다. 깎아 주기로 한 가격은 방금 정한 것이라 원래 가격만 견준다. day는 받는 날의 값이 평소와 다른 품목의 {그날의 이름, 그날의 값}이다(본체가 견적을 만들 때 알려 준다. 얼마인지 모르면 값이 null이다). 그 이름을 from에 싣는다.
+/* 가격표와 다른 가격. 칸의 자리와 가격표의 값을 낸다. 깎아 주기로 한 가격은 방금 정한 것이라 원래 가격만 견준다. day는 받는 날의 값이 평소와 다른 품목의 {그날의 이름, 그날의 값}이다(본체가 견적을 만들 때 알려 준다. 얼마인지 모르면 값이 null이다). 그 이름을 from에 싣고, 요일을 적은 상품(「숙박 평일」)이라 이름도 함께 바꿔야 하면 dated를 단다.
    「품목 더하기」에서 고른 더하는 돈(auto)은 품목처럼 견준다. 「비용 더하기」로 적은 것은 손으로 정한 값일 때가 많아, 본체가 받는 날의 값을 알려 준 줄만 견준다 */
 export const offList = (w, v, day = {}) => priced({ ...v, cut: false }).map((x, i) => {
   const at = x.fee ? feeOf(w, x.item) : catalogOf(w, x.item), to = at && Object.hasOwn(day, at.item) ? day[at.item] : null, mine = x.fee && !v.extras[i - 1].auto;
-  return { at: i ? `x${i - 1}.price` : 'price', item: x.item, price: x.price, listed: (to || (mine ? null : at))?.price ?? null, ...(to ? { from: to.item } : {}) };
+  return { at: i ? `x${i - 1}.price` : 'price', item: x.item, price: x.price, listed: (to || (mine ? null : at))?.price ?? null, ...(to ? { from: to.item, ...(to.dated ? { dated: true } : {}) } : {}) };
 }).filter(x => x.listed !== null && x.price !== null && x.price !== x.listed);
 /* 문의를 읽은 답을 칸에 넣는다. 손으로 적은 칸(touched)은 그대로 둔다. 새 문의에서 읽지 못한 칸은 비워 두고,
    조건을 바꾸는 글(was가 있음)에서 말하지 않은 칸은 지금 조건 그대로 둔다 */

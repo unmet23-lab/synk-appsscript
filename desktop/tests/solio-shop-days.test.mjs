@@ -98,7 +98,19 @@ test('견적을 만들 때 받는 날의 값과 한 번 더 견준다. 그날의
   assert.deepEqual(go(shop, { item: '가족사진', price: 250000, date: '2026-12-28' }), ['', null]);
   assert.deepEqual(go(shop, { item: '가족사진', price: 250000, date: day }), ['받는 날의 가격은 「주말 가족사진」 300,000원입니다.', { 가족사진: { item: '주말 가족사진', price: 300000 } }]);
   assert.deepEqual(go(shop, { item: '가족사진', price: 300000, date: day }), ['', { 가족사진: { item: '주말 가족사진', price: 300000 } }]);
-  assert.deepEqual(go(shop, { item: '주말 가족사진', price: 300000, date: '2026-12-28' }), ['', null], '고르신 이름은 그대로 둔다');
+  // 요일을 적은 상품은 그날이면 그대로 두고, 그날이 아니면 받는 날의 값을 여쭌다. 성탄절(금요일)은 주말 값을 받는 날이다
+  assert.deepEqual(go(shop, { item: '주말 가족사진', price: 300000, date: '2026-12-25' }), ['', null]);
+  assert.deepEqual(go(shop, { item: '주말 가족사진', price: 300000, date: '2026-12-28' }), ['받는 날의 가격은 「가족사진」 250,000원입니다.', { '주말 가족사진': { item: '가족사진', price: 250000, dated: true } }]);
+  const stay = '숙박 평일(월~목) 120,000원;숙박 금토 180,000원', nights = [['2026-12-28', '숙박 평일(월~목)', 120000], ['2026-12-31', '숙박 평일(월~목)', 120000], ['2026-12-26', '숙박 금토', 180000], ['2027-01-02', '숙박 금토', 180000]];
+  for (const [date, item, price] of nights) {
+    const [other, was] = item === '숙박 금토' ? ['숙박 평일(월~목)', 120000] : ['숙박 금토', 180000];
+    assert.deepEqual(go(stay, { item, price, date }), ['', null], date);
+    assert.deepEqual(go(stay, { item: other, price: was, date }), [`받는 날의 가격은 「${item}」 ${price.toLocaleString('en-US')}원입니다.`, { [other]: { item, price, dated: true } }], date);
+  }
+  // 그날의 값을 적어 두지 않았으면 까닭만 말한다. 손으로 정한 값이면 묻지 않는다
+  assert.deepEqual(go(stay, { item: '숙박 금토', price: 180000, date: '2026-12-27' }), ['가격표에 받는 날의 가격이 없습니다.', { '숙박 금토': { item: '', price: null } }]);
+  assert.deepEqual(go(stay, { item: '숙박 금토', price: 150000, date: '2026-12-27' })[0], '');
+  assert.deepEqual(go(stay, { item: '숙박 평일(월~목)', price: 120000, date: '2027-03-01' })[0], '가격표에 받는 날의 가격이 없습니다.', '월요일이라도 공휴일이면 평일 값인지 모른다');
   assert.deepEqual(go(shop, { item: '가족사진', price: 280000, date: '2026-12-28' }), ['등록 단가 250,000원과 다릅니다.', null]);
   assert.deepEqual(go(shop, { item: '가족사진', price: 300000, date: day, extras: [{ item: '액자', price: 30000, count: 1, fee: false }] })[0], '액자: 받는 날의 가격은 「주말 액자」 35,000원입니다.');
   // 얼마인지 모르는 날에는 평소 값 그대로일 때만 여쭙는다

@@ -397,9 +397,9 @@ function preview(ctx,store,v){
     const to=onDate(days,entry,date);
     // 여러 개면 값이 다르다고 적은 가게다. 손으로 고른 한 개 값이 그대로일 때만 여쭌다
     if(!to&&stepped(ctx.canon,rows,entry,count))return price===entry.price?won(price)+'은 평소 가격입니다. 이 수량이면 가격이 다르다고 적어 두셨습니다.':'';
-    if(to)day[name]={item:to.price?to.item:'',price:to.price};
+    if(to)day[name]={item:to.price?to.item:'',price:to.price,...(to.dated&&to.price?{dated:true}:{})};
     return !to?price===entry.price?'':'등록 단가 '+won(entry.price)+'과 다릅니다.':to.price?price===to.price?'':'받는 날의 가격은 「'+to.item+'」 '+won(to.price)+'입니다.':
-      price===entry.price?won(price)+'은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.':'';
+      price!==entry.price?'':to.dated?'가격표에 받는 날의 가격이 없습니다.':won(price)+'은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.';
   };
   // 더하는 돈도 받는 날의 값이 따로 있을 수 있다(「주말 출장비 50,000원」). 상품 목록에 없는 줄(「토퍼 추가금」)까지 이름이 있는 줄로 놓고 보아야, 「주말 토퍼 추가금」을 다른 줄의 주말 값으로 읽지 않는다.
   // 「품목 더하기」에서 고른 것(auto)은 품목처럼 견준다. 「비용 더하기」로 적은 것은 손으로 정한 값일 때가 많아, 가격표에 적힌 값(평소 값이나 다른 날의 값) 그대로인데 받는 날의 값이 다를 때만 여쭌다.

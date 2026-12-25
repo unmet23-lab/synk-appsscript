@@ -2457,6 +2457,21 @@ test('많이 사시면 깎아 드리기로 한 견적도 가격표와 맞지 않
   assert.deepEqual([n.date, n.lines.map(l => [l.item, l.price])], ['2026-12-26', [['가족사진', 230000], ['출장비', 50000]]]);
 });
 
+test('평일 숙박 견적을 토요일로 옮기면 금토 가격을 여쭙고, 고치면 이름도 함께 바뀐다', async t => {
+  const s = shop('stay', {}, WEEK('숙박 평일(월~목) 120,000원;숙박 금토 180,000원;바비큐 30,000원')), v = await mount(t, s), order = async () => (await s.studio('open')).model.orders[0];
+  await fillNew(v, { item: '숙박 평일(월~목)', date: '2026-12-30', time: '15:00' });
+  await v.click('견적 만들기');
+  const o = await order(), ed = f => `q:edit:${o.id}|${f}`;
+  assert.deepEqual([o.item, o.amount], ['숙박 평일(월~목)', 120000]);
+  await more(v, '조건 바꾸기');
+  await v.type(ed('date'), '2027-01-02');
+  await v.click('바뀐 견적 만들기');
+  assert.match(v.text(), /받는 날의 가격은 가격표의 「숙박 금토」 180,000원입니다\. 지금 적힌 120,000원이 맞나요\?/);
+  await v.click('가격표대로 고치기');
+  const n = await order();
+  assert.deepEqual([n.item, n.amount, n.date], ['숙박 금토', 180000, '2027-01-02']);
+});
+
 test('견적을 보낸 사이에 그날이 찼으면 확정하기 전에 까닭을 보이고, 그래도 받기로 하시면 한 번 더 눌러 확정한다', async t => {
   const s = shop('full', {}, RULED()), day = { date: '2026-12-26' }, a = await booked(s, day), b = await make(s, { ...day, time: '16:00' }), c = await make(s, { ...day, time: '17:00', terms: '예약금 10,000원 입금 뒤 제작' }), row = async o => (await rowsOf(s)).find(r => r.id === o.id);
   for (const o of [b, c]) await s.daily('ledger', { ...ref(o), op: 'sent' });
