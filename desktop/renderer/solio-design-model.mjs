@@ -288,7 +288,7 @@ export const PACK_TEXT = Object.freeze({
   }),
   compliance: Object.freeze({
     heading: '가상인물 광고 표시와 매체별 점검표',
-    desc: '가상인물 광고에 바로 쓸 수 있게 화면에 띄우는 표시와 붙여 넣는 문구, 매체별 점검표를 한 번에 만듭니다.',
+    desc: '가상인물 광고에 바로 쓸 수 있게 화면에 띄우는 표시와 붙여 넣는 문구, 메타, 유튜브, 네이버, 쿠팡 네 매체 점검표를 한 번에 만듭니다.',
     brandLabel: '고객사 브랜드 이름',
     channelsLabel: '광고 집행 매체',
     scopeLabel: 'AI 활용 범위',
@@ -302,7 +302,7 @@ export const PACK_TEXT = Object.freeze({
     previewTitle: '광고 표시 키트 미리보기',
     exportHtml: '인쇄용 문서 저장',
     exportMd: '문구와 점검표 글 파일 저장',
-    copySummary: '표시 문구 모두 복사',
+    copySummary: '문구와 점검표 모두 복사',
   }),
   localization: Object.freeze({
     heading: '해외몰과 수출을 바로 여는 영, 일, 중 다국어 현지화 팩',

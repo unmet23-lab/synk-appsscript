@@ -832,19 +832,20 @@ const SCREEN_BADGE = 'AI 가상인물';
 const CAPTION_NOTICE = 'AI를 기반으로 생성된 가상인물이 포함된 게시물입니다. 이 콘텐츠는 광고입니다.';
 const DISCLOSURE_LABEL = Object.freeze({minimal: '작은 글자', standard: '기본 이름표', detailed: '큰 이름표'});
 const DISCLOSURE_LINE = Object.freeze({screen: '화면에 띄우는 표시', caption: '캡션과 설명란 첫 줄', detail: '상세페이지 모델 옆 문구'});
-/* 언제 어디에 띄우는지(SCREEN_PLACE)는 형식과 상관없이 같고, 어떤 모습인지(SCREEN_HINT)만 형식마다 다르다 */
+/* 언제 어디에 두는지(SCREEN_PLACE, DETAIL_PLACE)는 형식과 상관없이 같고, 어떤 모습인지(SCREEN_HINT)만 형식마다 다르다 */
 const SCREEN_PLACE = '가상인물이 나오는 동안 얼굴 가까운 자리에 계속 띄우고, 프로필과 단추, 캡션이 겹치는 자리는 피합니다.';
+const DETAIL_PLACE = '모델 이미지 안에 「AI 가상인물」 표시를 넣고, 이미지 바로 옆에 안내 문구를 함께 붙입니다.';
 const SCREEN_HINT = Object.freeze({
-  minimal: '짙은 그림자를 받친 흰 글자로 「AI 가상인물」을 작게 띄웁니다. 붙여 넣는 문구도 한두 문장으로 짧게 만듭니다.',
-  standard: '짙은 바탕을 깐 이름표로 「AI 가상인물」을 띄워 어떤 배경에서도 읽히게 합니다. 붙여 넣는 문구는 기본 길이로 만듭니다.',
-  detailed: '짙은 바탕을 깐 「AI 가상인물」 이름표를 더 크게 띄웁니다. 상세페이지에 붙이는 안내문도 가장 자세하게 만듭니다.',
+  minimal: '짙은 그림자를 받친 흰 글자로 「AI 가상인물」을 휴대폰에서도 바로 읽히는 크기로 띄웁니다.',
+  standard: '짙은 바탕을 깐 이름표로 「AI 가상인물」을 휴대폰에서 한눈에 읽히는 크기로 띄워 어떤 배경에서도 잘 보이게 합니다.',
+  detailed: '짙은 바탕을 깐 「AI 가상인물」 이름표를 휴대폰에서도 단번에 알아볼 만큼 넉넉한 크기로 띄워 어떤 배경에서도 또렷하게 보이게 합니다.',
 });
 const DISCLOSURE_FOOT = '이 점검표는 광고 등록을 준비할 때 참고하는 실무 기준이며 법률 자문을 대신하지 않습니다. 광고를 올리기 직전에 각 매체의 최신 정책을 한 번 더 확인하시기 바랍니다.';
-/* 매체별로 올리기 전에 보는 네 항목. 식품과 화장품 점검을 켜면 그 매체의 한 항목과 모든 매체에 같은 한 항목(EXPERT_RULE)을 더한다.
+/* 매체별로 올리기 전에 보는 항목(네이버 다섯, 나머지 넷). 식품과 화장품 점검을 켜면 그 매체의 한 항목과 모든 매체에 같은 한 항목(EXPERT_RULE)을 더한다.
  * 확인한 메뉴 이름과 규정만 적고, 권고를 의무로 적지 않는다 */
-const EXPERT_RULE = 'AI라고 표시해도 금지되므로, 의사, 약사, 교수 같은 전문가가 추천하는 것으로 오인하게 하는 차림과 대사는 뺍니다.';
+const EXPERT_RULE = '식품과 화장품 광고에서는 AI라고 표시해도 금지되므로, 의사, 약사, 교수 같은 전문가가 추천하는 것으로 오인하게 하는 차림과 대사는 뺍니다.';
 const COMPLIANCE_MEDIA = Object.freeze([
-  {key: 'meta', label: '메타 인스타그램', match: /메타|인스타|페이스북|meta|instagram|facebook/i, items: [
+  {key: 'meta', label: '메타 인스타그램', match: /메타|인스타|페이스북|릴스|meta|instagram|facebook|reels/i, items: [
     '프로필과 단추, 캡션을 피해 인물이 나오는 동안 가까운 자리에 배경과 구분되는 색으로 「AI 가상인물」을 표시합니다.',
     '일반 게시물과 릴스는 인스타그램 앱에서 「AI 레이블 추가」를 켜고, 광고는 광고 관리자에 AI 사용 항목이 나오면 체크합니다.',
     '가상인물이 직접 써 본 듯한 대사와 자막 대신 확인된 제품 사실로 소개합니다.',
@@ -854,6 +855,7 @@ const COMPLIANCE_MEDIA = Object.freeze([
     'AI로 만든 대표 이미지 안에 AI 활용 문구나 아이콘은 넣고, 가격, 배송, 홍보 문구는 뺍니다.',
     '상세페이지 맨 아래가 아니라 모델 이미지나 영상 안, 또는 바로 옆에 「AI 가상인물」 표시를 넣습니다.',
     '의료기기, 건강기능식품, 유아식품, 신선식품, 의약외품은 AI 이미지를 쓸 수 있는지 먼저 확인합니다.',
+    'AI 표시를 했더라도 상품 종류와 상관없이, 의사나 약사 같은 전문가로 오인할 수 있는 가상인물 이미지와 직접 써 본 것처럼 적은 문구는 상품 페이지에서 뺍니다.',
     '최고, 최초, 1위 같은 표현은 객관적 근거 자료가 있을 때만 쓰고, 근거의 출처를 함께 적습니다.'],
   health: '기능성 화장품과 건강기능식품은 인정받은 기능성 문구만 쓰고, 표시광고 사전 심의가 필요한지 등록 전에 확인합니다.'},
   {key: 'youtube', label: '유튜브 쇼츠', match: /유튜브|쇼츠|youtube|shorts/i, items: [
@@ -878,7 +880,7 @@ const SHOT_VIDEO = '<svg viewBox="0 0 180 320" aria-hidden="true">' + SHOT_PERSO
   + '<path d="M152 250H168V262H161L156 266V262H152Z"/><path d="M152 285L168 279L163 293L160 287Z"/></g>'
   + '<g fill="#FFFFFF" fill-opacity=".5"><rect x="12" y="272" width="13" height="13" rx="4"/><rect x="30" y="276" width="44" height="5" rx="2.5"/><rect x="12" y="293" width="96" height="4.5" rx="2.2"/><rect x="12" y="302" width="66" height="4.5" rx="2.2"/></g></svg>';
 const SHOT_DETAIL = accent => '<svg viewBox="0 0 320 320" aria-hidden="true"><g transform="translate(-14 -122) scale(1.42)">' + SHOT_PERSON + '</g>'
-  + '<path fill="#000000" fill-opacity=".2" d="M0 292H320V320H0Z"/><path fill="' + accent + '" d="M240 214H284V286C284 290 281 292 277 292H247C243 292 240 290 240 286Z"/><path fill="' + accent + '" d="M249 199H275V211H249Z"/><path fill="#FFFFFF" fill-opacity=".9" d="M248 236H276V262H248Z"/></svg>';
+  + '<path fill="#000000" fill-opacity=".2" d="M0 292H320V320H0Z"/><g stroke="#FFFFFF" stroke-opacity=".45" stroke-width="1.5"><path fill="' + accent + '" d="M240 214H284V286C284 290 281 292 277 292H247C243 292 240 290 240 286Z"/><path fill="' + accent + '" d="M249 199H275V211H249Z"/></g><path fill="#FFFFFF" fill-opacity=".9" d="M248 236H276V262H248Z"/></svg>';
 /* 「 」로 묶은 메뉴 이름과 바로 붙는 조사가 두 줄로 갈라지지 않게 묶는다 */
 const keepNames = s => esc(s).replace(/「[^」]{1,24}」[가-힣]{0,3}/g, m => `<span class="k">${m}</span>`);
 function buildCompliance(inp, mat) {
@@ -891,7 +893,7 @@ function buildCompliance(inp, mat) {
   const simChecked = inp.certificate?.similarityChecked === true && sameBrand;
   const screenBadge = SCREEN_BADGE, captionNotice = CAPTION_NOTICE;
   /* 상세페이지에 붙이는 문구. 첫 문장은 그림 속 이미지 바로 아래에도 보여 준다 */
-  const [noticeLead, noticeRest] = style === 'minimal' ? [`이 이미지는 AI로 만들었으며, 모델은 ${josa(brand, '이', '가')} 만든 가상인물입니다.`, '제품을 사용하는 모습은 연출된 장면입니다.']
+  const [noticeLead, noticeRest] = style === 'minimal' ? ['이 이미지는 AI로 만들었으며, 모델은 가상인물입니다.', '제품을 사용하는 모습은 연출된 장면입니다.']
     : style === 'standard' ? ['모델 이미지와 광고 영상에는 AI로 만든 가상인물이 등장합니다.', '실제 인물이 아니며, 제품을 사용하는 모습은 연출된 장면입니다. 상품 구성과 사용법은 상세 설명을 기준으로 합니다.']
       : [`[AI 생성물 안내] ${josa(brand, '은', '는')} ${c.aiUsageScope}에 생성형 AI를 활용했습니다.`,
         `등장하는 모델은 실존 인물이 아닌 가상인물입니다.${simChecked ? ' 특정 실존 인물과 혼동되지 않도록 사전 유사도 점검을 마쳤습니다.' : ''} ` + '제품을 사용하는 모습은 연출된 장면이며, 상품의 색상과 질감은 화면 설정에 따라 실제와 조금 다를 수 있습니다. 상품 구성과 사용법은 상세 설명과 표시 사항을 기준으로 합니다. 궁금한 점은 고객센터로 문의해 주세요.'];
@@ -899,9 +901,10 @@ function buildCompliance(inp, mat) {
   const checklists = COMPLIANCE_MEDIA.map(m => ({key: m.key, label: m.label, inUse: m.match.test(c.adChannels), items: [...m.items, ...(c.hasHealthClaim ? [m.health, EXPERT_RULE] : [])]}));
   const raw = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${esc(brand)} 광고 표시 키트</title><style>
 *{box-sizing:border-box}
-body{margin:0;background:${dp.surface};color:${dp.ink};${PAGE_FONT(mat)};line-height:1.6;word-break:keep-all}
+body{margin:0;background:${dp.surface};color:${dp.ink};${PAGE_FONT(mat)};line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
 .doc{max-width:860px;margin:24px auto;background:#FFFFFF;border:1px solid #D9D6CF;padding:44px 48px}
 .top{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;border-bottom:1px solid ${dp.primary};padding-bottom:16px}
+.top>div{min-width:0}
 .kicker{margin:0;font-size:12px;letter-spacing:.12em;color:${dp.secondary}}
 h1{margin:6px 0 0;${HEAD_FONT(mat)};font-size:26px;color:${dp.primary}}
 .sub{margin:6px 0 0;font-size:13.5px;color:${dp.secondary}}
@@ -919,7 +922,7 @@ h2{font-size:15px;margin:30px 0 8px;color:${dp.primary}}
 .page{border:1px solid #D9D6CF;border-radius:8px;overflow:hidden}
 .d{aspect-ratio:1/1;background:radial-gradient(62% 56% at 36% 36%,rgba(255,255,255,.28),rgba(255,255,255,0)),linear-gradient(180deg,${dp.secondary} 0%,${dp.primary} 100%)}
 .lead{margin:0;padding:11px 14px;font-size:12.5px}
-.zone{position:absolute;left:0;right:0;bottom:0;height:35%;margin:0;padding:7px 12px;border-top:1px dashed rgba(255,255,255,.5);background:rgba(255,255,255,.07);color:rgba(255,255,255,.86);font-size:11px;line-height:1.4}
+.zone{position:absolute;left:0;right:0;bottom:0;height:35%;margin:0;padding:7px 22% 7px 12px;border-top:1px dashed rgba(255,255,255,.5);background:rgba(255,255,255,.07);color:#FFFFFF;font-size:11px;line-height:1.4;text-shadow:0 1px 3px rgba(0,0,0,.9)}
 .mark{position:absolute;margin:0;color:#FFFFFF;font-weight:600;line-height:1.35;white-space:nowrap}
 .v .mark{left:7%;bottom:71%;font-size:12px}
 .d .mark{left:56%;top:24%;font-size:14px}
@@ -935,14 +938,15 @@ h2{font-size:15px;margin:30px 0 8px;color:${dp.primary}}
 .m{border:1px solid #D9D6CF;border-radius:8px;padding:14px 16px}
 .m.on{border-color:${dp.primary}}
 .m h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:14px;color:${dp.primary}}
-.tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:3px;background:${dp.primary};color:${dp.onPrimary}}
+.tag{flex:none;font-size:11px;font-weight:600;white-space:nowrap;padding:2px 8px;border-radius:3px;background:${dp.primary};color:${dp.onPrimary}}
 .m ul{margin:0;padding:0;list-style:none}
 .m li{position:relative;padding:6px 0 6px 24px;font-size:13px;border-top:1px solid #EEECE7}
 .m li:first-child{border-top:0}
 .m li::before{content:"";position:absolute;left:0;top:10px;width:13px;height:13px;border:1.5px solid ${dp.secondary};border-radius:3px}
 .foot{margin-top:24px;font-size:12px;color:${dp.secondary}}
-@media (max-width:640px){.media,.shots{grid-template-columns:1fr}.shot .v{max-width:282px}.lines div{grid-template-columns:1fr;gap:2px}.doc{padding:28px 22px}}
-@media print{body{background:#FFFFFF}.doc{margin:0;border:0;max-width:none;padding:0}.m,.shots{break-inside:avoid}.frame,.tag,.mark,.zone{print-color-adjust:exact;-webkit-print-color-adjust:exact}.shots{width:78%}h2{margin-top:24px}.lines div{padding:9px 0}.check{break-before:page;margin-top:0}.m li{padding:4px 0 4px 22px;font-size:12px}.m li::before{top:7px}}
+@media (max-width:640px){.media,.shots{grid-template-columns:1fr}.shot .v{max-width:282px}.lines div{grid-template-columns:1fr;gap:2px}.doc{padding:28px 22px}.top{display:block}.no{margin-top:12px;text-align:left}}
+@media (max-width:360px){.s-detailed .d .mark{font-size:15px}}
+@media print{body{background:#FFFFFF;line-height:1.45}.doc{margin:0;border:0;max-width:none;padding:0}.m,.shots{break-inside:avoid}.frame,.tag,.mark,.zone{print-color-adjust:exact;-webkit-print-color-adjust:exact}.shots{width:70%;margin-top:12px}.s-detailed .d .mark{font-size:16px}.check{break-inside:avoid}h2{margin-top:18px;break-after:avoid}.lines div{padding:7px 0}.m{padding:11px 14px}.m li{padding:4px 0 4px 21px;font-size:11.5px}.m li::before{top:6px}.foot{margin-top:14px;break-before:avoid}}
 @page{size:A4;margin:16mm}
 </style></head><body><main class="doc">
 <header class="top"><div><p class="kicker">VIRTUAL MODEL DISCLOSURE</p><h1>${esc(brand)} 광고 표시 키트</h1><p class="sub">집행 매체: ${esc(c.adChannels)}</p><p class="sub">AI 활용 범위: ${esc(c.aiUsageScope)}</p></div><p class="no">표시 형식<b>${esc(styleLabel)}</b></p></header>
@@ -950,17 +954,17 @@ h2{font-size:15px;margin:30px 0 8px;color:${dp.primary}}
 <p class="hint">${keepNames(SCREEN_HINT[style])}</p>
 <div class="shots s-${style}">
 <figure class="shot"><div class="frame v">${SHOT_VIDEO}<p class="zone">단추와 캡션이 겹치는 자리</p><p class="mark">${esc(screenBadge)}</p></div><figcaption>${keepNames(SCREEN_PLACE)}</figcaption></figure>
-<figure class="shot"><div class="page"><div class="frame d">${SHOT_DETAIL(dp.accent)}<p class="mark">${esc(screenBadge)}</p></div><p class="lead">${esc(noticeLead)}</p></div><figcaption>${keepNames('모델 이미지 안에 「AI 가상인물」 표시를 넣고, 이미지 바로 옆에 안내 문구를 함께 붙입니다.')}</figcaption></figure>
+<figure class="shot"><div class="page"><div class="frame d">${SHOT_DETAIL(dp.accent)}<p class="mark">${esc(screenBadge)}</p></div><p class="lead">${esc(noticeLead)}</p></div><figcaption>${keepNames(DETAIL_PLACE)}</figcaption></figure>
 </div>
 <h2>그대로 붙여 넣는 표시 문구</h2>
 <dl class="lines"><div><dt>${DISCLOSURE_LINE.screen}</dt><dd>${esc(screenBadge)}</dd></div><div><dt>${DISCLOSURE_LINE.caption}</dt><dd>${esc(captionNotice)}</dd></div><div><dt>${DISCLOSURE_LINE.detail}</dt><dd>${esc(detailNotice)}</dd></div></dl>
-<h2 class="check">올리기 전 매체별 점검표</h2>
+<section class="check"><h2>올리기 전 매체별 점검표</h2>
 <div class="media">${checklists.map(m => `<section class="m${m.inUse ? ' on' : ''}"><h3>${esc(m.label)}${m.inUse ? '<span class="tag">집행 예정</span>' : ''}</h3><ul>${m.items.map(x => `<li>${keepNames(x)}</li>`).join('')}</ul></section>`).join('')}</div>
-<p class="foot">${DISCLOSURE_FOOT}</p>
+<p class="foot">${DISCLOSURE_FOOT}</p></section>
 </main></body></html>`;
   const html = H.sanitizeHomepageHtml(raw, {tidy: true});
-  const summary = [`${brand} 광고 표시 키트`, '', `${DISCLOSURE_LINE.screen}: ${screenBadge}`, SCREEN_PLACE, SCREEN_HINT[style], '', `${DISCLOSURE_LINE.caption}: ${captionNotice}`, '', `${DISCLOSURE_LINE.detail}: ${detailNotice}`, '',
-    ...checklists.flatMap(m => [`[${m.label}]${m.inUse ? ' 집행 예정' : ''}`, ...m.items.map(x => `- ${x}`), ''])].join('\n').trim();
+  const summary = [`${brand} 광고 표시 키트`, `표시 형식: ${styleLabel}`, '', `${DISCLOSURE_LINE.screen}: ${screenBadge}`, SCREEN_PLACE, SCREEN_HINT[style], '', `${DISCLOSURE_LINE.caption}: ${captionNotice}`, '', `${DISCLOSURE_LINE.detail}: ${detailNotice}`, DETAIL_PLACE, '',
+    ...checklists.flatMap(m => [`[${m.label}]${m.inUse ? ' 집행 예정' : ''}`, ...m.items.map(x => `- ${x}`), '']), DISCLOSURE_FOOT].join('\n');
   return {screenBadge, screenPlace: SCREEN_PLACE, screenHint: SCREEN_HINT[style], captionNotice, detailNotice, style, styleLabel, checklists, html, summary, healthIncluded: c.hasHealthClaim === true};
 }
 
@@ -1064,7 +1068,7 @@ function localeDraft(code, brand, noun, L) {
     storeTitle: `${brand}｜韩国品牌${noun.zh}，日常好物分享`,
     bullets: [`韩国品牌${brand}原创设计`, `核心亮点：${benefit}`, `价格与活动：${offer || '最新价格和套装内容请以商品页面为准'}`],
     cta: '先收藏起来，下单前再看看细节吧。',
-    culturalNote: '샤오홍슈는 광고 문구보다 직접 써 본 사람의 노트처럼 1인칭으로 쓰고 해시태그를 서너 개 붙이는 형식이 자연스럽습니다. 중국 광고법은 최고, 최초 같은 극단 표현을 금지하니 쓰지 않습니다.',
+    culturalNote: '샤오홍슈는 광고 문구보다 노트처럼 편하게 쓴 글에 해시태그를 서너 개 붙이는 형식이 자연스럽습니다. 다만 직접 써 본 사람의 말로 꾸미지 말고, 확인된 제품 사실과 쓰는 상황을 담습니다. 중국 광고법은 최고, 최초 같은 극단 표현을 금지하니 쓰지 않습니다.',
   };
   const n = noun.en, N = titleCase(noun.en);
   return {
@@ -1564,7 +1568,7 @@ function createDesignPack({root, llm = null, now = Date.now} = {}) {
         const c = pk.compliance;
         return {defaultName: '솔리오_광고표시키트_표시문구.md', name: 'Markdown', extensions: ['md'], text: [
           `# ${pk.inputs.compliance.brandName} 광고 표시 키트`, '', `집행 매체: ${pk.inputs.compliance.adChannels}`, `AI 활용 범위: ${pk.inputs.compliance.aiUsageScope}`, `표시 형식: ${c.styleLabel}`, '',
-          `## ${DISCLOSURE_LINE.screen}`, '', c.screenBadge, '', c.screenPlace, '', c.screenHint, '', `## ${DISCLOSURE_LINE.caption}`, '', c.captionNotice, '', `## ${DISCLOSURE_LINE.detail}`, '', c.detailNotice, '', '## 올리기 전 매체별 점검표', '',
+          `## ${DISCLOSURE_LINE.screen}`, '', c.screenBadge, '', c.screenPlace, '', c.screenHint, '', `## ${DISCLOSURE_LINE.caption}`, '', c.captionNotice, '', `## ${DISCLOSURE_LINE.detail}`, '', c.detailNotice, '', DETAIL_PLACE, '', '## 올리기 전 매체별 점검표', '',
           ...c.checklists.flatMap(m => [`### ${m.label}${m.inUse ? ' (집행 예정)' : ''}`, '', ...m.items.map(x => `- [ ] ${x}`), '']),
           DISCLOSURE_FOOT, ''].join('\n')};
       }

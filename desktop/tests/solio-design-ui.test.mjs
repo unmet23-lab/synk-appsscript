@@ -1485,11 +1485,11 @@ test('copy table 10종: the five new 브랜드 팩 modules stand exactly as the 
   });
   assert.deepEqual(PACK_TEXT.compliance, {
     heading: '가상인물 광고 표시와 매체별 점검표',
-    desc: '가상인물 광고에 바로 쓸 수 있게 화면에 띄우는 표시와 붙여 넣는 문구, 매체별 점검표를 한 번에 만듭니다.',
+    desc: '가상인물 광고에 바로 쓸 수 있게 화면에 띄우는 표시와 붙여 넣는 문구, 메타, 유튜브, 네이버, 쿠팡 네 매체 점검표를 한 번에 만듭니다.',
     brandLabel: '고객사 브랜드 이름', channelsLabel: '광고 집행 매체', scopeLabel: 'AI 활용 범위',
     styles: [{ key: 'minimal', label: '작은 글자' }, { key: 'standard', label: '기본 이름표' }, { key: 'detailed', label: '큰 이름표' }],
     healthLabel: '식품, 화장품, 건강기능식품 점검 항목 추가', healthDesc: '효능을 부풀린 표현을 빼고 근거를 확인하며, AI로 만든 의사나 약사가 추천하는 장면을 제외하는 항목을 매체별 점검표에 더합니다.',
-    previewTitle: '광고 표시 키트 미리보기', exportHtml: '인쇄용 문서 저장', exportMd: '문구와 점검표 글 파일 저장', copySummary: '표시 문구 모두 복사',
+    previewTitle: '광고 표시 키트 미리보기', exportHtml: '인쇄용 문서 저장', exportMd: '문구와 점검표 글 파일 저장', copySummary: '문구와 점검표 모두 복사',
   });
   assert.deepEqual(PACK_TEXT.localization, {
     heading: '해외몰과 수출을 바로 여는 영, 일, 중 다국어 현지화 팩',

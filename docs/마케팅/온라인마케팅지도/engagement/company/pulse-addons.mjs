@@ -55,7 +55,7 @@ export const ADDON_CATALOG=Object.freeze([
     id:'ai-compliance-kit',
     name:'가상인물 광고 표시 가이드',
     badge:'광고 표시',
-    summary:'인물 곁에 두는 「AI 가상인물」 표시 디자인, 바로 붙여 넣는 표시 문구, 메타와 유튜브, 네이버, 쿠팡 점검표를 함께 드려요.',
+    summary:'인물이 나오는 동안 곁에 두는 「AI 가상인물」 표시 디자인, 바로 붙여 넣는 표시 문구, 메타와 유튜브, 네이버, 쿠팡 점검표를 함께 드려요.',
     priceHint:'협의 안내',
   }),
   Object.freeze({
@@ -138,8 +138,10 @@ function amountOf(value){
 }
 
 export const addonsOf=studio=>object(studio?.addons)&&Array.isArray(studio.addons.requests)?studio.addons.requests:[];
-export const openAddonRequests=studio=>addonsOf(studio).filter(item=>ADDON_OPEN.includes(item?.status));
 const catalogById=id=>ADDON_CATALOG.find(item=>item.id===id)||null;
+// 요청에는 보낸 날의 상품 이름이 남는다. 지금 파는 상품이면 지금 이름으로 보여 주고, 목록에서 빠진 상품만 남은 이름을 쓴다(저장된 기록은 고치지 않는다).
+const namedNow=item=>{const name=catalogById(item?.addonId)?.name;return name&&name!==item.name?{...item,name}:item;};
+export const openAddonRequests=studio=>addonsOf(studio).filter(item=>ADDON_OPEN.includes(item?.status)).map(namedNow);
 const trail=(item,kind,by,at)=>[...(Array.isArray(item.trail)?item.trail:[]),{kind,at,by}].slice(-ADDON_LIMITS.trail);
 
 function find(studio,requestId){
@@ -244,7 +246,7 @@ export function addonRequestsView(studio,{staff=false}={}){
   // 카탈로그 밖 저장 요청(GA1·GA3)도 직원·고객 보기 모두 유지해 서버의 동시 4건·누적 20건 집계와 고객 화면 카운트가 어긋나지 않게 한다(고객 화면 카드는 ADDON_CATALOG 9종만 렌더).
   const list=addonsOf(studio).filter(item=>object(item)&&typeof item.id==='string'&&typeof item.addonId==='string'&&ADDON_STATUSES.includes(item.status));
   if(!list.length)return undefined;
-  const shown=item=>{const day=addonCheckDate(item);return {...structuredClone(item),...(day?{checkDate:day}:{})};};
+  const shown=item=>{const day=addonCheckDate(item);return {...structuredClone(namedNow(item)),...(day?{checkDate:day}:{})};};
   if(staff)return {requests:list.map(shown)};
   return {requests:list.map(item=>{
     const {updatedBy,...safe}=shown(item);

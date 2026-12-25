@@ -2581,7 +2581,7 @@ export default {
   "카카오톡 채널, 네이버 톡톡, 채널톡과 인스타 스토리에 바로 쓰는 12가지 상황 투명 스티커와 움직이는 GIF를 제작해 드려요.":"Transparent stickers and short animated GIFs for 12 daily moments across Kakao, Naver TalkTalk, ChannelTalk, and Instagram Stories.",
   "가상인물 광고 표시 가이드":"AI disclosure & launch kit",
   "광고 표시":"AI disclosure",
-  "인물 곁에 두는 「AI 가상인물」 표시 디자인, 바로 붙여 넣는 표시 문구, 메타와 유튜브, 네이버, 쿠팡 점검표를 함께 드려요.":"Get on-screen AI model labels, ready-to-paste disclosure copy for images and captions, and pre-publish checklists for Meta, YouTube, Naver, and Coupang.",
+  "인물이 나오는 동안 곁에 두는 「AI 가상인물」 표시 디자인, 바로 붙여 넣는 표시 문구, 메타와 유튜브, 네이버, 쿠팡 점검표를 함께 드려요.":"Get “AI-generated model” labels that stay near your virtual model while on screen, plus ready-to-paste disclosure copy. Checklists cover Meta, YouTube, and your sales channels, from Naver and Coupang to Amazon and TikTok.",
   "영, 일, 중 다국어 현지화 캠페인 팩":"EN, JP & ZH global localization campaign pack",
   "해외 진출":"Global expansion",
   "승인된 전속 모델이나 대표님 얼굴 그대로 영어, 일본어, 중국어 원어민 음성과 현지 문구, 해외몰 상세 카피까지 한 번에 확장해 드려요.":"Extend your approved brand model or founder face into native English, Japanese, and Chinese voiceovers, localized headlines, and store copy.",

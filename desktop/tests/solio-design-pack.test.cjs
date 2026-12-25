@@ -522,11 +522,11 @@ test('pack 10: canon and kit fill the five new modules with no AI (print kit SVG
   assert.equal(H.sanitizeHomepageHtml(st.html, {tidy: true}), st.html);
   assert.equal((st.html.match(/<li class="tile">/g) || []).length, 12);
   assert.equal((st.html.match(/<svg/g) || []).length, 12);
-  // 광고 표시: 화면 표시, 캡션 첫 줄, 모델 이미지 옆 문구, 네 매체 네 항목씩
+  // 광고 표시: 화면 표시, 캡션 첫 줄, 모델 이미지 옆 문구, 네 매체 점검 항목(네이버 다섯, 나머지 넷)
   const c = s.compliance;
   assert.deepEqual([c.screenBadge, c.captionNotice], ['AI 가상인물', 'AI를 기반으로 생성된 가상인물이 포함된 게시물입니다. 이 콘텐츠는 광고입니다.']);
-  assert.equal(c.detailNotice, '이 이미지는 AI로 만들었으며, 모델은 달빛 공방이 만든 가상인물입니다. 제품을 사용하는 모습은 연출된 장면입니다.');
-  assert.deepEqual(c.checklists.map(m => [m.label, m.items.length, m.inUse]), [['메타 인스타그램', 4, true], ['네이버 스마트스토어', 4, true], ['유튜브 쇼츠', 4, true], ['쿠팡 로켓', 4, true]]);
+  assert.equal(c.detailNotice, '이 이미지는 AI로 만들었으며, 모델은 가상인물입니다. 제품을 사용하는 모습은 연출된 장면입니다.');
+  assert.deepEqual(c.checklists.map(m => [m.label, m.items.length, m.inUse]), [['메타 인스타그램', 4, true], ['네이버 스마트스토어', 5, true], ['유튜브 쇼츠', 4, true], ['쿠팡 로켓', 4, true]]);
   assert.equal(H.sanitizeHomepageHtml(c.html, {tidy: true}), c.html);
   assert.ok(c.html.includes('s-minimal') && c.html.includes('법률 자문을 대신하지 않습니다'));
   // 다국어: 세 언어 모두, 로마자 브랜드 표기, 품목 낱말, 근거 없는 최상급 없음
@@ -585,7 +585,7 @@ test('pack 10: edits to shape, bleed, ink, speech, disclosure, health, language 
   assert.equal(c.ok, true);
   assert.ok(c.pack.compliance.detailNotice.startsWith('[AI 생성물 안내] 달빛 공방은 브랜드 전속 모델 이미지와 광고 영상 생성에 생성형 AI를 활용했습니다.'));
   assert.ok(c.pack.compliance.detailNotice.includes('사전 유사도 점검을 마쳤습니다'), '보증서 점검을 마친 경우에만 점검 사실을 적는다');
-  assert.deepEqual(c.pack.compliance.checklists.map(m => [m.items.length, m.inUse]), [[6, false], [6, false], [6, false], [6, true]]);
+  assert.deepEqual(c.pack.compliance.checklists.map(m => [m.items.length, m.inUse]), [[6, false], [7, false], [6, false], [6, true]]);
   assert.ok(c.pack.compliance.html.includes('s-detailed') && c.pack.compliance.html.includes('시험 성적서와 인증서 원본으로 확인'));
   assert.equal((await up('localization', {activeLang: 'ja', heroProduct: '오븐 접시'})).ok, true);
   const rb = await up('rulebook', {tuningIncluded: false, forbiddenLook: '보라색 조명'});
@@ -630,8 +630,17 @@ test('pack 10: the ad disclosure kit keeps the on-screen label up while the pers
     // 식품과 화장품 점검: 전문가 추천으로 오인하게 하는 연출은 네 매체 모두에서 막고, 끄면 나오지 않는다
     assert.deepEqual(c.checklists.map(m => m.items.filter(x => x.includes('의사, 약사, 교수')).length), health ? [1, 1, 1, 1] : [0, 0, 0, 0], style);
     assert.ok(!c.checklists.some(m => m.items.some(x => /체험 효과를 보여|개인에 따라 결과가/.test(x))), '써 본 적 없는 효과를 보여 주라고 권하지 않는다');
+    assert.deepEqual(c.checklists.map(m => m.items.filter(x => x.includes('직접 써 본')).length), [1, 1, 1, 1], '네 매체 모두 써 본 적 없는 경험처럼 쓰지 말라고 알린다');
+    assert.ok(c.checklists.find(m => m.key === 'naver').items.some(x => x.includes('상품 종류와 상관없이') && x.includes('의사나 약사 같은 전문가')), '네이버는 상품을 가리지 않고 전문가로 오인할 가상인물을 막는다');
+    // 복사한 글만 받아도 어떤 형식인지, 점검표가 참고용인지 안다. 표시는 작게 하라고 권하지 않는다
+    assert.ok(c.summary.includes(`표시 형식: ${c.styleLabel}`) && c.summary.endsWith('각 매체의 최신 정책을 한 번 더 확인하시기 바랍니다.') && !/작게/.test(all), style);
+    // 긴 상호와 매체를 적어도 휴대폰 폭에서 줄이 접히고, 점검표는 앞 쪽이 길어진 만큼 이어서 인쇄된다
+    assert.ok(c.html.includes('overflow-wrap:anywhere') && c.html.includes('.check{break-inside:avoid}') && !c.html.includes('break-before:page'), style);
   }
   for (const i of [0, 1, 2]) assert.equal(new Set(Object.values(seen).map(x => x[i])).size, 3, '세 형식은 이름과 모습, 붙여 넣는 문구가 서로 다르다');
+  const reels = await pack.update(WHO_A, {module: 'compliance', patch: {adChannels: '릴스, 쇼츠'}, canonBrief: CANON, brandKit: KIT, isCurrent: () => true});
+  assert.deepEqual(reels.pack.compliance.checklists.map(m => m.inUse), [true, false, true, false], '「릴스」와 「쇼츠」만 적어도 메타와 유튜브를 알아본다');
+  assert.ok(!/1인칭/.test(reels.pack.localization.langs.find(x => x.code === 'zh').culturalNote), '샤오홍슈 도움말도 써 본 사람인 척 쓰라고 권하지 않는다');
 });
 
 test('pack 10: bad values for the new modules are refused whole (bleed out of range, non-hex ink, unknown choices, non-boolean switches, extra keys) and secrets never land', async t => {
@@ -695,7 +704,7 @@ test('pack 10: exportArtifact sends all eighteen formats through saveText only, 
   assert.ok(md.indexOf('## 중국어 Xiaohongshu') < md.indexOf('## 영어 Amazon'), '주력 시장을 맨 앞에 둔다');
   assert.ok(md.includes('주력 시장: 중국어 Xiaohongshu'));
   const kit = read('compliance-md');
-  assert.ok(kit.includes('- [ ] ') && kit.includes('인물이 나오는 동안') && kit.includes('## 캡션과 설명란 첫 줄') && kit.includes('법률 자문을 대신하지 않습니다'));
+  assert.ok(kit.includes('- [ ] ') && kit.includes('인물이 나오는 동안') && kit.includes('## 캡션과 설명란 첫 줄') && kit.includes('이미지 바로 옆에 안내 문구를 함께 붙입니다.') && kit.includes('법률 자문을 대신하지 않습니다'));
   assert.ok(read('rulebook-md').includes('보장권 번호: SYNK-TUNE-2026-'));
   for (const f of EXPORT_FORMATS) assert.ok(!BANNED.test(read(f)), f);
   assert.deepEqual(await pack.exportArtifact(WHO_A, {format: 'goods-png', saveFile: s.saveFile}), {ok: false, code: 'VALUE'});
