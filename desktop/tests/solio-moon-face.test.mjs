@@ -177,3 +177,7 @@ test('녹음을 준비하다 어긋나면 켠 마이크를 끈다', async () => 
     await assert.rejects(openMic(win)); assert.equal(live, false, bad);
   }
 });
+test('성을 빼고 부른 손님도 그 약속을 찾고, 성만 부른 분은 성까지 적는다', () => {
+  const list = [ev('a', '이지은 상담', 23, 900)], one = read('지은 님 내일 3시에서 5시로 옮겨 줘', { today, names: ['이지은'] })[0]; assert.equal(oldOf(one, list).id, 'a'); assert.equal(twinOf(read('내일 지은 님 3시 상담', { today })[0], list).id, 'a');
+  assert.equal(parts('김 사장님이 내일 오신대')[0][4], '김 사장님 방문');
+});
