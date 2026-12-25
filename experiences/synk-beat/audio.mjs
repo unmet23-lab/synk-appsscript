@@ -22,8 +22,10 @@ const OPEN = 20000;
 /** 소리의 길. 손맛 영상을 소리까지 다시 섞을 때도 같은 길을 쓴다. lid는 반주 위에 덮는 뚜껑이다 */
 export function wire(ctx, level = .92) {
   const out = ctx.createGain(), guard = ctx.createDynamicsCompressor(); guard.threshold.value = -5; guard.ratio.value = 9; guard.attack.value = .002; guard.release.value = .12; out.connect(guard); guard.connect(ctx.destination); out.gain.value = level;
-  const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; }, front = g(1, out), far = ctx.createBiquadFilter(), farOut = g(0, out), wet = ctx.createConvolver(), wetOut = g(0, out), bed = g(1, out), backOut = g(1, bed), lid = ctx.createBiquadFilter(), hands = g(db(-10), out), solo = g(1, out);
-  lid.type = 'lowpass'; lid.frequency.value = OPEN; lid.Q.value = .7; lid.connect(backOut); far.type = 'lowpass'; far.frequency.value = 850; far.Q.value = .4; far.connect(farOut); wet.normalize = true; wet.buffer = room(ctx); far.connect(wet); wet.connect(wetOut);
+  const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; }, front = g(1, out), far = ctx.createBiquadFilter(), farOut = g(0, out), wet = ctx.createConvolver(), wetOut = g(0, out), bed = g(1, out), backOut = g(1, bed), lid = ctx.createBiquadFilter(), hands = g(db(-10), out), solo = g(1, out), air = ctx.createConvolver();
+  lid.type = 'lowpass'; lid.frequency.value = OPEN; lid.Q.value = .7; lid.connect(backOut); far.type = 'lowpass'; far.frequency.value = 850; far.Q.value = .4; far.connect(farOut); wet.normalize = true; wet.buffer = room(ctx); far.connect(wet); wet.connect(wetOut); 
+  // 치는 소리도 노래와 한 방에서 난다. 마른 소리를 그대로 얹으면 노래 위에 따로 떠 있고, 이보다 넓히면 빠른 글자에서 번진다
+  air.normalize = true; air.buffer = room(ctx, .6); hands.connect(air); air.connect(g(.30, out));
   return { ctx, out, front, far, farOut, wetOut, bed, backOut, lid, hands, solo };
 }
 /** 목소리의 자리. near 앞, half 숨 고르는 자리, far 멀리, gone 떼창(가수가 물러난다). 값: 앞, 멀리, 울림, 옮겨 가는 시간 */

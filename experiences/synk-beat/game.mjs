@@ -190,7 +190,7 @@ export async function mount(el, { deck = null, skin = 'level', lang = 'en', calm
   }
   async function showEnd(r, s) {
     if (gone) return; const box = $('.b-end'); box.hidden = false; box.innerHTML = `<div class="b-sheet"><canvas class="b-poster" width="1080" height="1920" role="img" aria-label="${song.title.ko}"></canvas><div class="b-side"><p class="b-sum">${T.sum(s.letters, s.all)}</p>${s.word === null ? '' : `<p class="b-sub">${T.knew(run.asked.filter((a) => a.right).length, run.asked.length)}</p>`}<div class="b-acts"><button type="button" class="b-jelly" data-do="again">${T.again}</button><button type="button" data-do="save">${T.save}</button><button type="button" data-do="leave">${T.done}</button></div></div></div>`;
-    await paintPoster($('.b-poster'), { song, sung: run.sung, score: s, grain: new URL('art/grain.webp', HERE) }); box.dataset.on = ''; live.textContent = T.sum(s.letters, s.all);
+    await paintPoster($('.b-poster'), { song, sung: run.sung, score: s, grain: new URL('art/grain.webp', HERE) }); if (gone || state !== 'end') return; turn({ key: 'end', rows: [], chars: [], words: [] }); box.dataset.on = ''; live.textContent = T.sum(s.letters, s.all);   // 마지막 줄의 종이는 넘어가고, 빈 종이 앞으로 포스터가 올라온다
   }
   /** 제목 종이. roll이면 앞 노래의 종이를 밀어 올리며 들어온다 */
   function title(roll = false) {
