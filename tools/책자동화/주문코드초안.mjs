@@ -67,16 +67,22 @@ const orderLabel = /(?:주문\s*(?:번\s*호|ID|#)|\b(?:order|sale|purchase)\s*(
 const orderValue = value => value.replace(/[.*`]+$/, '');
 // 「주문번호 ORD-1이」처럼 붙은 조사를 뗀다. 코드를 내주는 데는 쓰지 않고, 보류하거나 자리를 돌려줄 주문을 찾는 데만 쓴다.
 const looseId = value => /^[a-z0-9][\w-]*/i.exec(value)?.[0] ?? '';
-export function isUndone(text) {
+const partsOf = text => {
   // 번호와 상품 이름은 뜻을 바꾸지 않으므로 뺀다. 번호에 붙은 말(「ORD-1말고」)은 남긴다. 구성과 금액은 한 번만 빼서 둘을 견주는 글을 거르고, 일부만 돌려준 환불도 「환불 완료」라고 적히므로 금액은 PREMIUM 값만 뺀다.
   const said = text.replace(orderLabel, (_, value) => ' ' + value.slice(looseId(value).length)).replace(/상품\s*(?:번호|ID)\s*[:：#]?\s*\d+/gi, ' ')
     .replace(/(?:실전\s*AI|바이브\s*코딩)(?:\s*&\s*바이브\s*코딩)?(?:\s*매뉴얼)?/gi, ' ').replace(/\b(?:STANDARD|DELUXE|PREMIUM)\b/i, ' ').replace(/(?<![\d,])199,?000\s*원/, ' ')
     .replace(/(?:취소|환불)\s*[(/·]\s*(?:취소|환불)\)?/g, '환불')
     // 「취소되어 정산에서 빠짐」, 「환불이 모두 끝나 거래가 닫혔습니다」, 「취소되었고 환불도…」처럼 이어지는 말은 두 조각이다.
     .replace(/(취소|환불|완료)(?:되어|돼|되었고|됐고|되었으며)(?=[\s,])/g, '$1됨\n').replace(/끝나(?=\s)/g, '끝남\n');
-  const parts = said.split(/[\n;,:：|/()[\]]|[.!](?=\s|$)|\s[-–—]\s/).map(part => part.replace(/[\s*`•#「」『』"'“”‘’-]+/g, ' ').trim());
-  return parts.some(part => undonePart.test(part)) && parts.every(part => undonePart.test(part) || undoneBeside.test(part));
-}
+  return said.split(/[\n;,:：|/()[\]]|[.!](?=\s|$)|\s[-–—]\s/).map(part => part.replace(/[\s*`•#「」『』"'“”‘’-]+/g, ' ').trim());
+};
+const allKnown = part => text => {
+  const parts = partsOf(text);
+  return parts.some(x => part.test(x)) && parts.every(x => part.test(x) || undoneBeside.test(x));
+};
+export const isUndone = allKnown(undonePart);
+// 처음 산 때를 적은 줄. 같은 주문의 취소와 나란히 있어도 취소를 뒤집지 않는다.
+const isPaid = allKnown(/^(?:크몽(?:에서)?\s?)?(?:(?:새|신규|오늘|방금)\s?)?(?:주문|결제|구매|판매)(?:이|가)?\s?(?:(?:완료|확정|접수)(?:됨|되었습니다|됐습니다|했습니다)?|들어왔습니다|들어옴|되었습니다|됨)?$/);
 // 주문 상태 칸에 한 마디로 적힌 값. 메일 글의 「환불」 한 마디는 끝났는지 알 수 없어 자리를 풀지 않는다.
 const undoneStatus = /^\s*(?:취소|환불|cancell?ed|refunded|chargeback)\s*$/i;
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -224,9 +230,14 @@ export function mailOrders(markdown, date) {
       // 끝난 취소는 그 줄이 가리키는 주문 하나에만 적용하고, 어느 주문인지 모르면 주문이 살아 있는 것으로 둔다.
       const single = ids.length === 1 && /^##\s/.test(lines[0]) && lines[0].match(channelPattern) && !lines.some(line => listMark.test(line));
       const over = note => isUndone(note.replace(/https?:\/\/\S+/gi, ''));
-      const undone = (single ? [text] : lines).flatMap((note, i) => {
+      const said = (single ? [text] : lines).flatMap((note, i) => {
         const found = new Set([...note.matchAll(orderLabel)].flatMap(m => [looseId(m[1]), ...followingIds(note.slice(m.index + m[0].length))]));
-        return found.size === 1 && over(note) && (single || over(noteAt(lines, i))) ? keysOf([...found]) : [];
+        return found.size ? [{ keys: keysOf([...found]), paid: isPaid(note), gone: found.size === 1 && over(note) && (single || over(noteAt(lines, i))) }] : [];
+      });
+      // 한 절의 줄은 시각 차례가 아니라 중요한 차례로 적힌다. 그래서 같은 주문을 적은 줄이 여럿이면 처음 산 줄을 빼고 모두 끝난 취소일 때만 푼다.
+      const undone = blocked.filter(key => {
+        const mine = said.filter(x => x.keys.includes(key));
+        return mine.some(x => x.gone) && mine.every(x => x.gone || x.paid);
       });
       rows.push({ [mailLocation]: location, [blockedKeys]: blocked, [undoneKeys]: undone, cancelled: undone.length > 0 && blocked.every(key => undone.includes(key)) });
       continue;
@@ -366,7 +377,7 @@ export function draftFor(message, order) {
 async function processOrders(rows, ledgerFile, archive, today, execute, runner, repo) {
   const ledger = loadLedger(ledgerFile), book = seatBook(path.dirname(ledgerFile), execute);
   const report = { execute, newOrders: [], duplicateSkipped: 0, needsManualReview: [], notices: [], issued: 0, errors: [] };
-  const unique = new Map();
+  const unique = new Map(), gone = new Map();
   // PREMIUM이면 화면 공유 자리를 잡고, 구성을 모르면 이미 잡은 달이나 지금 빈 달만 본다.
   const seatOf = order => {
     const plan = order.plans ? planOf(order) : '';
@@ -381,12 +392,14 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
       const id = identity(row);
       for (const key of [...(id ? [id.key] : []), ...(row?.[blockedKeys] ?? [])]) {
         unique.set(key, null);
-        if (row.refunded || row.cancelled || row.canceled || row[undoneKeys]?.includes(key) || undoneStatus.test(row.status ?? '') || isUndone(String(row.status ?? ''))) book.free(key);
+        if (row[blockedKeys]) gone.set(key, row[undoneKeys].includes(key));
+        else if (row.refunded || row.cancelled || row.canceled || undoneStatus.test(row.status ?? '') || isUndone(String(row.status ?? ''))) book.free(key);
       }
       report.needsManualReview.push({ index: index + 1, ...row?.[mailLocation], reason: '판매처, 상품, 결제 상태 또는 주문 정보 확인' });
       continue;
     }
     const { key, lang, weeks } = order;
+    if (row[mailLocation]) gone.set(key, false);
     if (Object.hasOwn(ledger, key)) {
       report.duplicateSkipped++;
     } else if (unique.has(key)) {
@@ -401,6 +414,8 @@ async function processOrders(rows, ledgerFile, archive, today, execute, runner, 
       }
     } else unique.set(key, order);
   }
+  // 메일 요약의 절은 시각 차례로 쌓인다. 그 주문이 마지막으로 적힌 절에서도 끝난 취소일 때만 자리를 푼다.
+  for (const [key, over] of gone) if (over) book.free(key);
   for (const order of unique.values()) {
     if (!order) continue;
     const { channel, lang, weeks, key } = order;
