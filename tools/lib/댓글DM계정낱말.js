@@ -89,6 +89,9 @@ function 줄틀림(r, i) {
   if (링크들.length !== 1 || 링크들[0] !== r.link) return `${r.id}.dmText에는 link 하나만 있어야 한다`;
   if (r.lang !== 'ko' && /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(r.dmText + r.publicReply + r.captionLine)) return `${r.id}의 글에 한국어가 섞였다`;
   if (typeof r.publicReply !== 'string' || !r.publicReply.trim() || 글자수(r.publicReply) > 500 || /https?:\/\//i.test(r.publicReply) || 주소들(r.publicReply).length) return `${r.id}.publicReply가 틀렸다`;
+  // 공개 답글에 낱말이 들면 그 글이 다시 DM을 부르는 말이 된다. 서버도 그런 답글은 보내지 않는다.
+  const 낮춤 = (x) => x.normalize('NFKC').toLowerCase();
+  if ([r.word, r.liveWord].some((w) => !낱말틀림(w) && 낮춤(r.publicReply).includes(낮춤(w)))) return `${r.id}.publicReply에 DM을 부르는 낱말이 들었다`;
   if (typeof r.captionLine !== 'string' || !r.captionLine.trim() || r.captionLine !== r.captionLine.trim() || /[\r\n]/.test(r.captionLine) || 글자수(r.captionLine) > 200
     || /https?:\/\/|synk\.im/i.test(r.captionLine) || 주소들(r.captionLine).length || !r.captionLine.includes(r.word)) return `${r.id}.captionLine은 낱말이 든 주소 없는 한 줄이어야 한다`;
   for (const k of ['approvedOn', 'automationOn', 'automationOff', 'captionUntil']) if (!빈날짜또는날짜(r[k])) return `${r.id}.${k}는 null이나 YYYY-MM-DD여야 한다`;

@@ -6789,6 +6789,7 @@ test('12-25 작업실 채널: 번호 주소에서는 핸들을 지어내지 않�
   const 둘 = [계정('a', 61500000000124, 'other'), 계정('b', 61500000000123, 'mine')];
   assert.equal(짓기(번호(61500000000123), 둘).handle, 'mine');
   assert.equal(짓기('https://www.facebook.com/61500000000123', 둘).handle, 'mine');
+  for (const 길 of ['people/x', 'pages/y']) assert.equal(짓기(`https://www.facebook.com/${길}/61500000000123/?ref=a`, 둘).handle, 'mine', 길);
   for (const 앞 of ['mobile', 'web', 'm']) {
     const 바꿈 = (x) => ({ ...x, canonicalUrl: x.canonicalUrl.replace('www', 앞) });
     assert.equal(짓기(번호(61500000000123).replace('www', 앞), 둘.map(바꿈)).handle, 'mine', 앞);
@@ -6837,4 +6838,12 @@ test('12-25 계정 낱말: 댓글의 페이지 번호가 우리가 아는 다른
     assert.equal(몫({ ...칸, pageId: '999999999999999' }), true, '모르는 번호면 채널 정보로 본다');
   }
   assert.equal(몫({ handle: 'synklab.np', pageId: 우리 }), true);
+  // 공개 주소 칸에 다른 계정의 페이지 번호가 잘못 남아도 그 페이지까지 비우지 않고, 페이스북 줄이 빠져도 대응표의 페이지는 안다(까닭은 남긴다).
+  const 목록 = (fb) => fs.writeFileSync(path.join(path.dirname(파일), 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-instagram': { platform: 'instagram', handle: '@synk.mn' }, 'lab-facebook': fb, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: 캄보디아 } } }));
+  for (const [fb, 오류] of [[{ platform: 'facebook', handle: 'facebook.com/synkworld', publicUrl: `https://www.facebook.com/profile.php?id=${캄보디아}` }, false], [undefined, true], [{ platform: '', handle: null }, true]]) {
+    목록(fb);
+    const x = 검증.loadDmCampaignIndex({ repoRoot: repo, publicationsDir: null });
+    const 판정 = (pageId) => 검증.isAccountWordComment({ text: 'ТЕСТ' }, x, { key: 'uuid', platform: 'facebook', handle: null, pageId });
+    assert.deepEqual([판정(우리), 판정(캄보디아), Boolean(x.accountWordsError)], [true, false, 오류], JSON.stringify(fb));
+  }
 });

@@ -171,7 +171,8 @@ const 핸들of = (url) => {
 const 프로필정규 = (u) => {
   const s = String(u || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^(?:www|m|mobile|web)\./, '');
   // profile.php는 id가 페이지를 가른다. 쿼리를 떼면 서로 다른 페이지가 한 주소가 되어 남의 핸들을 가져온다.
-  const 번호 = /^facebook\.com\/profile\.php\/?\?(?:[^#]*&)?id=(\d+)/.exec(s);
+  // people/이름/번호와 pages/이름/번호도 같은 번호의 페이지다.
+  const 번호 = /^facebook\.com\/(?:profile\.php\/?\?(?:[^#]*&)?id=|(?:people|pages)\/[^/?#]+\/)(\d+)/.exec(s);
   return 번호 ? `facebook.com/${번호[1]}` : s.replace(/[?#].*$/, '').replace(/\/+$/, '');
 };
 /**

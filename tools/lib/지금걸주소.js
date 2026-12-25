@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 const 행동목록 = require('../사이트방문/핵심행동목록.json');
 const { 공개경로 } = require('../사이트방문/측정범위.js');
 const 계정낱말 = require('./댓글DM계정낱말.js');
+const { 계정대응 } = require('./메타페이지대응.js');
 
 const 기본파일 = path.join(__dirname, '../../docs/오리진/지금걸주소.json');
 const 허용주소 = new Set(Object.keys(행동목록).filter(공개경로).map(쪽 => 'https://synk.im' + 쪽));
@@ -129,7 +130,8 @@ function 낱말끝줄({ brand, lang, 채널 }, 행, { 계정, 낱말파일, 지�
   }
   // 이 캡션이 나갈 계정에 건 낱말이어야 DM이 간다. 계정을 고르지 않았으면 그 브랜드의 본 계정(lab-instagram)이다. 다른 나라 계정(lab-jp-instagram)은 다른 페이지다.
   const 나갈계정 = 계정 || `${brand}-${채널}`;
-  if (!줄.accountKeys.includes(나갈계정)) {
+  // 줄에 적혀 있어도 자동화를 걸 수 있는 페이지(메타 대응표)의 계정이 아니면 메타 등록이 되지 않는다.
+  if (!줄.accountKeys.includes(나갈계정) || !Object.hasOwn(계정대응, 나갈계정)) {
     알림?.(`계정 낱말 줄 ${줄.id}은 이 채널의 계정(${나갈계정})에 건 것이 아니어서 주소 줄로 냅니다.`);
     return '';
   }
@@ -438,7 +440,12 @@ function 남은낱말줄(본문, 선택, 옵션 = {}) {
     return 줄들.find(x => 후보꼴.has(꼴(x))) || (후보.기록없음 ? 끝줄기록없음 : null);
   }
   const 줄 = 계정낱말.판줄찾기(읽음.rows, 판);
-  if (!줄) return null;
+  if (!줄) {
+    // 자동화를 새 줄로 바꿔 이 판의 줄이 여럿이면 낱말 줄을 낼 수 없다. 어느 줄의 끝줄이든 원고에 남았으면 멈춘다.
+    const 판것 = r => r.captionFor.some(c => c.brand === 판.brand && c.channel === 판.channel && c.lang === 판.lang);
+    const 모든꼴 = new Set(읽음.rows.filter(판것).flatMap(r => [r.captionLine, r.liveCaptionLine, ...(r.retiredCaptionLines || [])]).filter(x => typeof x === 'string').map(꼴));
+    return 줄들.find(x => 모든꼴.has(꼴(x))) || null;
+  }
   // 지금 끝줄이나 물린 끝줄(retiredCaptionLines)과 문장부호 · 빈칸만 다른 줄은 어디에 있든 옛 낱말 줄이다(12-18 아스트라 재검수 GA3).
   // 낱말이 들어 있기만 한 본문 줄은 막지 않는다 — 몽골어 「тест」는 흔한 말이다(12-18 아스트라 셋째 판 GA1).
   const 지금꼴 = 꼴(줄.captionLine);

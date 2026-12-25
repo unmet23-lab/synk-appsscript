@@ -590,4 +590,16 @@ test('12-25 맨 위에 잘못 적은 끄기 설정이나 빠진 계정이 있으
   assert.equal(지금걸주소({ ...인스타몽골, 계정: 'lab-instagram' }, 옵션()).낱말, true);
   assert.equal(지금걸주소({ ...인스타몽골, 계정: 'lab-jp-instagram' }, 옵션()).낱말, undefined);
   assert.match(알림.at(-1), /lab-jp-instagram/);
+  // 줄에 덧적어도 메타 대응표에 없는 계정이면 자동화가 걸리지 않는다.
+  낱말쓰기({ ...줄, accountKeys: [...줄.accountKeys, 'lab-jp-instagram'] });
+  assert.equal(지금걸주소({ ...인스타몽골, 계정: 'lab-jp-instagram' }, 옵션()).낱말, undefined);
+  assert.equal(지금걸주소({ ...인스타몽골, 계정: 'lab-instagram' }, 옵션()).낱말, true);
+  // 자동화를 새 줄로 바꾸면 옛 줄이든 새 줄이든 원고에 남은 끝줄을 알아본다.
+  const 새끝 = 줄.captionLine.replace('ТЕСТ', 'ТОПИК');
+  const 새줄 = { ...줄, id: 'L0002', word: 'ТОПИК', liveWord: 'ТОПИК', captionLine: 새끝, liveCaptionLine: 새끝 };
+  for (const rows of [[{ ...줄, captionOn: false, automationOff: '2026-12-22' }, 새줄], [새줄, 줄]]) {
+    낱말쓰기(...rows);
+    assert.equal(남은낱말줄(`Сайн уу\n${줄.captionLine}`, 인스타몽골, 옵션()), 줄.captionLine);
+    assert.equal(남은낱말줄('Сайн уу\nТЕСТ өгсөн.', 인스타몽골, 옵션()), null);
+  }
 });

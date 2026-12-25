@@ -84,7 +84,7 @@ export function 받은편지함셈(조건들, { 채널들, 행들, 계정, 검�
   // 행마다 서버(실행.js 낱말계정)와 같은 채널 정보를 만든다. 페이지 번호는 채널이 아니라 댓글에 적혀 있다.
   const 채널정보 = (ch, r) => ({ platform: ch.platform, handle: ch.handle, url: ch.url || ch.accountUrl, pageId: r?.sourceAccountId });
   for (const c of 조건들) {
-    const 열쇠들 = 페이지계정들(c.accountKeys).map((k) => (Object.hasOwn(계정, k) ? 검증.계정채널열쇠들(k, 계정[k]) : []));
+    const 열쇠들 = 페이지계정들(c.accountKeys).map((k) => 검증.계정채널열쇠들(k, Object.hasOwn(계정, k) ? 계정[k] : null, 계정));
     const 모든열쇠 = new Set(열쇠들.flat());
     const 채널 = new Map();
     const 맞는열쇠 = (ch, r) => 검증.작업실채널열쇠들(채널정보(ch, r), 아는페이지).filter((k) => 모든열쇠.has(k));

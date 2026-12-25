@@ -457,11 +457,23 @@ function 채널핸들열쇠(platform, handle) {
 }
 
 /** 우리 계정 목록의 한 줄이 닿는 채널 열쇠 모두. 핸들이 없는 페이스북 페이지는 handle: null과 번호가 든 publicUrl로 적혀 있고,
- *  작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있어 있는 것 모두로 잇는다. */
-function 계정채널열쇠들(account, 목록줄) {
-  const 페북 = String(목록줄?.platform || '').trim().toLowerCase() === 'facebook';
-  const 번호들 = 페북 ? [목록줄.pageId, 목록줄.apiPageId, Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null] : [];
-  return [...new Set([목록줄?.handle, 목록줄?.publicUrl, ...번호들].map((x) => 채널핸들열쇠(목록줄?.platform, x)).filter(Boolean))];
+ *  작업실이 메타 페이지 번호(apiPageId, 자동화 대응표의 페이지)로 주소를 저장한 페이지도 있어 있는 것 모두로 잇는다.
+ *  다만 핸들, 공개 주소, pageId가 다른 계정의 확정 번호를 가리키면 잘못 적힌 것이라 뺀다(목록을 넘길 때). */
+function 계정채널열쇠들(account, 목록줄, 목록 = null) {
+  const 플랫폼 = 계정플랫폼(account, 목록줄);
+  const 확정 = 확정페이지들(account, 목록줄);
+  const 남의것 = new Set(Object.entries(목록 || {}).filter(([k]) => k !== account).flatMap(([k, v]) => 확정페이지들(k, v)));
+  const 적힌것 = [목록줄?.handle, 목록줄?.publicUrl, 플랫폼 === 'facebook' ? 목록줄?.pageId : null].map((x) => 채널핸들열쇠(플랫폼, x));
+  return [...new Set([...적힌것.filter((k) => k && !남의것.has(k)), ...확정])];
+}
+/** 목록 줄이 빠졌거나 플랫폼 칸이 비어도 자동화 대응표에 있는 페이스북 계정은 페이지를 안다. */
+function 계정플랫폼(account, 목록줄) {
+  return String(목록줄?.platform || '').trim().toLowerCase() || (Object.hasOwn(계정대응, account) && account.endsWith('-facebook') ? 'facebook' : '');
+}
+/** 메타가 준 페이지 번호로 확정된 열쇠. */
+function 확정페이지들(account, 목록줄) {
+  if (계정플랫폼(account, 목록줄) !== 'facebook') return [];
+  return [Object.hasOwn(계정대응, account) ? 계정대응[account].페이지 : null, 목록줄?.apiPageId].map((x) => 채널핸들열쇠('facebook', x)).filter(Boolean);
 }
 
 /** 작업실 채널 { platform, handle, url, pageId } → 채널 열쇠들. 핸들이 비었거나 이름이 아닐 때만 주소로 찾는다 — 핸들이 맞는 채널에 옛 주소가
@@ -474,7 +486,8 @@ function 작업실채널열쇠들({ platform, handle, url, pageId } = {}, 아는
 }
 
 /** 우리 계정 목록에서 번호로 아는 페이스북 페이지 열쇠 모두(facebook:id:<번호>). */
-const 아는페이지들 = (목록) => new Set(Object.entries(목록 || {}).flatMap(([k, v]) => 계정채널열쇠들(k, v)).filter((k) => k.startsWith('facebook:id:')));
+const 아는페이지들 = (목록) => new Set([...new Set([...Object.keys(목록 || {}), ...Object.keys(계정대응)])]
+  .flatMap((k) => 계정채널열쇠들(k, 목록?.[k], 목록)).filter((k) => k.startsWith('facebook:id:')));
 
 /** 인스타 · 페북 게시물 주소 → 짧은 코드(De7LyoyCl0v) 또는 정규화한 주소 */
 function postKeyOf(url) {
@@ -569,9 +582,9 @@ function loadDmCampaignIndex({ repoRoot = path.join(__dirname, '..', '..', '..')
         if (!ws.length) continue;
         넣기(account, ws);
         const 목록줄 = Object.hasOwn(계정목록, account) ? 계정목록[account] : null;
-        const 채널열쇠들 = 계정채널열쇠들(account, 목록줄);
+        const 채널열쇠들 = 계정채널열쇠들(account, 목록줄, 계정목록);
         for (const k of 채널열쇠들) 넣기(k, ws);
-        if (!채널열쇠들.length) 못이음.push(account);
+        if (!채널열쇠들.length || !목록줄?.platform) 못이음.push(account);
         const k = keywordsByAccount.get(account) || new Set();
         for (const w of ws) k.add(w);
         keywordsByAccount.set(account, k);
