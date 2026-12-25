@@ -121,7 +121,7 @@
     const cheer = (n) => {                                    // n번째 동전이 떨어지는 몸짓. 끝나면 그 수만큼 얹힌 그림이 남는다
       const v = joys[n - 1];
       joys.forEach((x) => { if (x !== v) { x.classList.remove('on'); x.pause(); } });
-      if (!v || still.matches || !src(v)) { settle(); return; }
+      if (!v || stopped || still.matches || !src(v)) { settle(); return; }
       purse.dataset.n = n - 1;
       v.currentTime = 0;
       v.play().catch(settle);
@@ -131,12 +131,13 @@
       v.addEventListener('ended', () => { if (calm && calm.readyState > 1) calm.currentTime = 0; settle(); });
       v.addEventListener('error', settle);
     });
+    onHold.push((on) => { if (on) settle(); });
     gets.forEach((b) => {
       b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => {
         const on = b.getAttribute('aria-pressed') !== 'true';
         b.setAttribute('aria-pressed', on);
-        $('span', b).textContent = on ? '받음' : '받았어요';
+        $('span', b).textContent = on ? '받음' : '입금 확인';
         const got = gets.filter((x) => x.getAttribute('aria-pressed') === 'true').map((x) => +x.dataset.won);
         to(got.reduce((n, x) => n + x, base), got.reduce((n, x) => n + Math.round(x / 11), tax0));   // 부가세는 앱과 같이 한 건마다 11로 나눠 반올림한다
         if (on) say.innerHTML = '<span class="l">받았어요!</span> <span class="l">장부에도 적어 두었어요.</span>'; else say.innerHTML = hello;
@@ -176,7 +177,7 @@
     };
     watch.addEventListener('timeupdate', light);
     watch.addEventListener('playing', () => night.classList.add('checking'));
-    watch.addEventListener('pause', () => night.classList.remove('checking'));
+    watch.addEventListener('pause', () => { night.classList.remove('checking'); word.classList.add('say-it'); });   // 등이 켜지는 도중에 멈춰도 말은 남는다
   }
 
   /* ── 준비하고 있는 방 ── */

@@ -448,7 +448,9 @@ test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가,
   assert.equal(svc.serviceType, 'AI Model Video & Brand Advertising');
   assert.deepEqual(svc.provider, { '@id': 'https://synk.im/#org' });
   assert.ok(svc.description);
-  assert.deepEqual(svc.offers.map((o) => [o.priceSpecification.minPrice, o.priceSpecification.priceCurrency]), [99000, 290000, 590000, 1290000, 2500000].map((p) => [p, 'KRW']));
+  // 앞의 네 상품은 정가(price)이고, 기업 홍보영상만 상담으로 정하는 시작가(minPrice)다
+  const won = [[99000], [290000], [590000], [1290000], [undefined, 2500000]].map(([price, from]) => [price, from, 'KRW']);
+  for (const r of ['/studio/', '/en/studio/']) assert.deepEqual(by(r, 'Service')[0].offers.map(({ priceSpecification: p }) => [p.price, p.minPrice, p.priceCurrency]), won, r);
   assert.equal(by('/en/studio/', 'FAQPage').length, 1);
   const [edu] = by('/en/ai/', 'EducationalOrganization');
   assert.equal(edu['@id'], 'https://synk.im/en/ai/#academy');
@@ -485,8 +487,6 @@ test('Wave 4B JSON-LD 계약: 영문 3쪽과 허브 3쪽의 @id, 이름, 정가,
 
 test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 사이에, 탭과 패널 번호와 aria가 짝을 이룬다', () => {
   for (const [r, id, before, after, prefix, n, cls] of [
-    ['/en/studio/', 'before-after', 'app', 'director', 'ba', 4, 'c4'],
-    ['/en/ai/', 'deep-cases', 'curriculum', 'book', 'dc', 3, 'c3'],
     ['/entertainment/artist/', 'follow-hub', 'idols', 'characters', 'ar', 3, 'c3'],
     ['/entertainment/contents/', 'series-hub', 'shorts', 'formats', 'ct', 4, 'c4'],
   ]) {
@@ -503,9 +503,18 @@ test('Wave 4B 구역 자리와 탭 계약: 새 구역이 정해진 두 구역 �
     assert.equal((sec.match(/class="ba-col before"/g) || []).length, n);
     assert.equal((sec.match(/class="ba-col after"/g) || []).length, n);
   }
-  const ai = page('/en/ai/');
-  assert.ok(ai.indexOf('id="instructors"') < ai.indexOf('id="to-solio"') && ai.indexOf('id="to-solio"') < ai.indexOf('id="ask"'));
-  assert.ok(sectionOf(ai, 'to-solio').includes('<div class="arch text-only c3" style="--c:3">'));
+  // 2026-12-25 광고 제작과 AI 활용 강의는 두 말이 같은 구역을 같은 차례로 놓고, 붙박이 차례의 줄마다 가는 구역이 있다
+  for (const [r, ids] of [['/studio/', ['app', 'faces', 'steps', 'room', 'director', 'works', 'rates', 'faq']],
+    ['/ai/', ['automation', 'agents', 'to-solio', 'curriculum', 'deep-cases', 'formats', 'instructors', 'book', 'ask', 'faq']]]) {
+    for (const pre of ['', '/en']) {
+      const s = page(pre + r);
+      assert.deepEqual([...s.matchAll(/<section\b[^>]*\sid="([^"]+)"/g)].map((m) => m[1]).filter((id) => ids.includes(id)), ids, pre + r);
+      const nav = s.match(/<div class="pnav"[\s\S]*?<\/nav>/)?.[0] || '';
+      const to = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+      assert.ok(to.length >= 7, pre + r + ' 붙박이 차례 ' + to.length);
+      for (const id of to) assert.ok(s.includes(`id="${id}"`), `${pre}${r} 차례의 #${id}`);
+    }
+  }
   const life = page('/entertainment/life/');
   assert.ok(life.indexOf('id="workplaces"') < life.indexOf('id="first-72h"') && life.indexOf('id="first-72h"') < life.indexOf('id="settle"'));
   const f72 = sectionOf(life, 'first-72h');
@@ -598,8 +607,8 @@ test('Wave 4B lando.css 해시: 스타일을 쓰는 모든 쪽에서 같은 ?v=�
   for (const slug of mn) assert.ok(linked.includes(path.join(dir, slug, 'index.html')), '유학 안내 스타일 누락: ' + (slug || '목록'));
   // 2026-12-22 홈 둘(/, /en/)은 전용 스타일(home-daynight.css)만 써서 137쪽에서 두 쪽이 빠진다
   // 2026-12-23 두 사업부 쪽(한영)과 솔리오 쪽도 전용 스타일(pages.css)로 옮겨 다섯 쪽이 더 빠진다
-  // 2026-12-25 한국어 광고 제작 쪽과 AI 활용 강의 쪽도 pages.css로 옮겨 두 쪽이 더 빠진다
-  assert.equal(linked.length, 128 + mn.length);
+  // 2026-12-25 광고 제작 쪽과 AI 활용 강의 쪽(한영)도 pages.css로 옮겨 네 쪽이 더 빠진다
+  assert.equal(linked.length, 126 + mn.length);
   for (const f of linked) assert.ok(fs.readFileSync(f, 'utf8').includes(`/assets/v13/lando.css?v=${h}"`), path.relative(PUBLIC, f));
 });
 
@@ -720,45 +729,23 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
       assert.doesNotMatch(page(pre + r), /dodam|opalin|kkenoni|도담|오팔린|시스루|See-Through|깨노니/i, pre + r);
     }
     const studio = page(pre + '/studio/');
-    if (!pre) {
-      // 2026-12-25 한국어 광고 제작 쪽은 수상작 둘을 크게, 두 그룹의 영상을 그 아래 작은 칸으로 두고 누르면 같은 쪽의 전체 보기 창이 열린다
+    {
+      // 2026-12-25 광고 제작 쪽은 수상작 둘을 크게, 두 그룹의 영상을 그 아래 작은 칸으로 두고 누르면 같은 쪽의 전체 보기 창이 열린다
       const wall = sectionOf(studio, 'works');
       const cards = [...wall.matchAll(/<a class="(?:cut tall|cut wide|mv)" id="work-([a-z]+)"[^>]*>/g)];
       assert.deepEqual(cards.map((m) => m[1]), ['jamkkan', 'bridge', 'noctin', 'rivet']);
       for (const [tag, id] of cards) {
         const at = (k) => tag.match(new RegExp(`\\s${k}="([^"]+)"`))?.[1] || '';
-        const name = { jamkkan: 'works-jamkkan-20261215', bridge: 'pulse-film-seoullo-169-ko-20261215' }[id] || `works-${id}-ep05-20261223`;
+        const name = { jamkkan: 'works-jamkkan-20261215', bridge: 'pulse-film-seoullo-169' + (pre ? '' : '-ko') + '-20261215' }[id] || `works-${id}-ep05-20261223`;
         assert.match(at('data-film'), new RegExp(`^https://cdn\\.synk\\.im/site/v1/studio/[0-9a-f]{16}/${name}\\.mp4$`), id);
         assert.equal(at('href'), at('data-film'), id + ': 스크립트가 없어도 영상이 열린다');
         assert.ok(at('data-title'), id);
         exists(at('data-still'));
       }
-      assert.match(wall, /<h3>대상<\/h3><p><b>잠깐<\/b>[^]*?숏츠 부문/);
-      assert.match(wall, /<h3>당선<\/h3><p><b>다리가 기억하는 것<\/b>/);
-      assert.match(wall, /<h3>선정<\/h3><p><b>문 밖에 서서<\/b>[^]*?2027년 공개/);
+      for (const re of pre ? [/<h3>Grand Prize<\/h3><p><b>Just a Moment<\/b>[^]*?Shorts/, /<h3>Winner<\/h3><p><b>What the Bridge Remembers<\/b>/, /<h3>Selected<\/h3><p><b>At the Door<\/b>[^]*?2027 release/]
+        : [/<h3>대상<\/h3><p><b>잠깐<\/b>[^]*?숏츠 부문/, /<h3>당선<\/h3><p><b>다리가 기억하는 것<\/b>/, /<h3>선정<\/h3><p><b>문 밖에 서서<\/b>[^]*?2027년 공개/]) assert.match(wall, re);
       assert.ok(/<script defer src="\/assets\/v13\/home-daynight\.js\?v=[0-9a-f]{12}"/.test(studio) && studio.includes('<dialog class="player"'), '전체 보기 창');
     }
-    const film = studio.match(/<figure class="film ps-film" id="work-bridge">[\s\S]*?<\/figure>/)?.[0] || '';
-    if (pre) assert.match(film.match(/<video\b[^>]*>/)?.[0] || '', new RegExp('class="wide"[^>]*src="' + seoullo(pre) + '"'));
-    // 세로 작품 셋은 수상작 먼저, 그다음 아이돌이고 쪽 안에서 바로 재생한다
-    const works = studio.match(/<div class="arch c3 ps-works"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
-    if (pre) assert.deepEqual([...works.matchAll(/<article id="work-([a-z]+)">/g)].map((m) => m[1]), ids, pre + '/studio/');
-    // 좁은 화면에서 옆으로 넘길 때 키보드 초점을 받으므로 역할과, 바깥 구역 제목과 다른 이름을 둔다
-    if (pre) assert.match(works, /^<div [^>]*role="region" aria-label="Award winners and artist films"/);
-    for (const id of pre ? ids : []) {
-      const video = works.match(new RegExp('<article id="work-' + id + '">[\\s\\S]*?(<video\\b[^>]*>)'))?.[1] || '';
-      assert.match(video, /\scontrols playsinline preload="none"\s/, pre + id);
-      // 두 그룹은 최신 공식 필름을, 수상작은 기존 영상을 쓴다
-      const file = id === 'jamkkan' ? 'works-jamkkan-20261215' : 'works-' + id + '-ep05-20261223';
-      assert.match(video, new RegExp('src="https://cdn\\.synk\\.im/site/v1/studio/[0-9a-f]{16}/' + file + '\\.mp4"'), pre + id);
-      const poster = video.match(/poster="([^"]+)"/)?.[1];
-      assert.equal(poster, '/assets/v13/img/works/works-' + id + '-poster.webp');
-      exists(poster);
-      assert.match(video, /aria-label="[^"]+"/, pre + id);
-    }
-    if (pre) assert.match(works.split('</article>')[0], /Grand Prize/);
-    // 하나를 재생하면 앞의 영상은 멈춘다
-    if (pre) assert.match(studio, /addEventListener\('play'[\s\S]*?classList\.add\('on'\)[\s\S]*?o\.pause\(\)/);
     // PULSE 목록과 회사 소개는 스튜디오의 그 작품으로 간다
     const pulse = page(pre + '/entertainment/marketing/');
     const list = pulse.match(/<div class="list">([\s\S]*?)<\/div>/)?.[1] || '';
@@ -768,7 +755,7 @@ test('대표 영상 자리는 수상작과 현역 아이돌의 최근 영상으�
     for (const m of (list + films).matchAll(/<img\b[^>]*src="(\/assets\/v13\/[^"]+)"/g)) exists(m[1]);
     // 공개 전인 선정작은 이력만 적는다.
     if (pre) {
-      for (const html of [studio, pulse]) assert.match(html, /<p class="ps-after">"At the Door"[^<]*2027[^<]*<\/p>/);
+      assert.match(pulse, /<p class="ps-after">"At the Door"[^<]*2027[^<]*<\/p>/);
     } else {
       assert.match(pulse, /<p class="ps-after">[^<]*「문 밖에 서서」[^<]*2027년[^<]*<\/p>/);
     }

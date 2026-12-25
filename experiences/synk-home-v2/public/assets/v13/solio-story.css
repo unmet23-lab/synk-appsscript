@@ -37,11 +37,11 @@
 .eg{position:absolute;z-index:3;right:calc(var(--pad) + 36px);bottom:28px;font-size:15px;font-weight:600;letter-spacing:-.02em;line-height:1.6}
 
 /* 1. 여섯 친구가 한 무대에 선다. 벽에 이 구역의 제목이 걸리고, 친구를 누르면 그 친구의 장면으로 간다 */
-.team{--H:max(min(var(--room),100vw/1.6),330px);position:relative;height:var(--H);overflow:hidden;background:#c3baad;color:#0a0a0a}
+.team{--H:max(min(var(--room),100vw/1.6),330px);position:relative;height:var(--H);overflow:hidden;overflow:clip;background:#c3baad;color:#0a0a0a}
 .team .set{position:absolute;left:-1.8%;right:-1.8%;bottom:-3.4%;aspect-ratio:1.6}
 .team .say{position:relative;z-index:2;display:flex;justify-content:space-between;gap:20px 40px;padding:min(7vh,60px) var(--pad) 0;pointer-events:none}
 .team .say a{pointer-events:auto}
-.team .ttl{font-size:min(6.9vw,12.6vh,(var(--H) - 29.2vw - 96px)/2.2);font-size:min(6.9vw,12.6svh,(var(--H) - 29.2vw - 96px)/2.2)}
+.team .ttl{font-size:min(6.9vw,12.6vh,(var(--H) - 29.2vw - 120px)/2.2);font-size:min(6.9vw,12.6svh,(var(--H) - 29.2vw - 120px)/2.2)}
 .team .say>div{width:min(33vw,460px);padding-top:min(1.1vw,18px)}
 .team .acts{margin-top:22px}
 .door{position:absolute;z-index:3;left:var(--x);top:var(--y);width:var(--w);height:var(--h)}
@@ -49,7 +49,7 @@
 .team .talk{padding:10px 18px 9px;font-size:28px}
 
 /* 2. 한 장면이 화면 하나를 채운다. --R은 그림의 비율, --V는 보이는 높이, --L은 그림 왼쪽 끝의 자리. 글은 그림 속 빈 벽에 선다 */
-.sc{--R:2.1;--k:.5;--V:max(var(--room),560px);--H:max(var(--V),100vw/var(--R));--W:calc(var(--H)*var(--R));--L:calc((100% - var(--W))*.5);position:relative;height:var(--V);overflow:hidden;background:#bdb4a7;color:#0a0a0a}
+.sc{--R:2.1;--k:.5;--V:max(var(--room),560px);--H:max(var(--V),100vw/var(--R));--W:calc(var(--H)*var(--R));--L:calc((100% - var(--W))*.5);position:relative;height:var(--V);overflow:hidden;overflow:clip;background:#bdb4a7;color:#0a0a0a}
 .sc .set{position:absolute;top:calc((var(--V) - var(--H))*var(--k));left:var(--L);width:var(--W);height:var(--H)}
 .sc .txt{position:absolute;z-index:2;top:0;bottom:14%;display:flex;align-items:center;container-type:inline-size}
 .sc .txt>div{width:100%}
@@ -138,7 +138,7 @@
 .mailbox[open]{animation:mb .3s}
 .mailbox::backdrop{animation:mb .3s}
 @keyframes mb{from{opacity:0}}
-.mailbox .in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px;align-content:center;max-width:1180px;min-height:100%;margin:0 auto;padding:84px var(--pad) 40px}
+.mailbox .in{display:grid;grid-template:auto auto auto/repeat(2,minmax(0,1fr));grid-auto-flow:column;gap:0 48px;align-content:center;max-width:1180px;min-height:100%;margin:0 auto;padding:84px var(--pad) 40px}
 .mailbox .came{align-self:end;padding-bottom:22px;font-size:20px;letter-spacing:-.03em;line-height:1.55;text-wrap:pretty}
 .mailbox .came b{display:block;font-weight:800}
 .mailbox article{display:flex;flex-direction:column;min-height:min(62vh,560px);padding:40px 42px 34px;background:#fff;color:#0a0a0a;transform-origin:0 0}
@@ -149,7 +149,7 @@
 .mailbox article .amt+p{margin-top:12px}
 .mailbox .sig{display:flex;align-items:center;gap:10px;margin-top:auto!important;padding-top:26px;font-weight:700}
 .mailbox .sig svg{width:22px;height:22px}
-.mailbox .note{grid-column:1/-1;padding-top:22px;font-size:17px;letter-spacing:-.02em;line-height:1.6}
+.mailbox .note{grid-area:3/1/auto/-1;padding-top:22px;font-size:17px;letter-spacing:-.02em;line-height:1.6}
 .mailbox .x{position:fixed;top:18px;right:calc(var(--pad) - 14px);width:52px;height:52px;color:#fff}
 .mailbox .x::before,.mailbox .x::after{content:'';position:absolute;left:13px;right:13px;top:25px;height:2px;background:currentColor;transform:rotate(45deg)}
 .mailbox .x::after{transform:rotate(-45deg)}
@@ -186,7 +186,21 @@
 .mine,.care{min-height:max(100vh - var(--nav),640px);min-height:max(100svh - var(--nav),640px)}
 
 /* 가로로 넓고 낮은 화면 */
-@media (max-height:780px) and (min-width:901px) and (orientation:landscape){
+@media (max-height:780px) and (min-width:1001px) and (orientation:landscape){
+  .mailbox .in{padding:56px var(--pad) 24px}
+  .mailbox .came{padding-bottom:16px;font-size:18px}
+  .mailbox article{min-height:0;padding:26px 34px 24px}
+  .mailbox article p{margin-top:14px;font-size:19px}
+  .mailbox article .amt{font-size:min(5vw,9.6svh)}
+  .mailbox .sig{padding-top:18px}
+  .mailbox .note{padding-top:14px;font-size:16px}
+  /* 말풍선이 설 자리를 비운다: 글과 단추를 위로 모은다 */
+  .team .say{padding-top:min(5.4vh,40px)}
+  .team .say>div{width:min(38vw,540px);padding-top:8px}
+  .team .lead{font-size:clamp(16px,1.35vw,19px);line-height:1.5}
+  .team .acts{margin-top:14px}
+  .team .cta{min-height:54px;font-size:20px}
+  .team .talk{font-size:25px;padding:8px 15px 7px}
   .purse .book{gap:14px;padding:min(5vh,40px) var(--pad) 26px}
   .purse .lead{margin-top:12px}
   .won{font-size:min(9.6vw,16.4svh);margin-bottom:4px}
@@ -198,6 +212,17 @@
   .sc.night .txt h2{font-size:min(4vw,7.6svh)}
   .four{margin-top:12px}
   .four>div{padding-top:8px}
+}
+
+/* 옆으로 긴 화면: 친구들 위에 남는 벽이 얇으니 제목을 한 줄로 세우고 단추는 그 오른쪽 끝, 안내는 바로 아래에 둔다 */
+@media (min-aspect-ratio:19/10) and (min-width:1181px){
+  .team{--H:max(min(var(--room),100vw/1.6),100vw/2.4)}
+  .team .say{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 32px;padding-top:min(5.4vh,44px)}
+  .team .say>div{display:contents}
+  .team .ttl{font-size:min(5vw,(var(--H)*1.034 - 31.5vw - 124px)/1.08)}
+  .team .ttl span{display:inline}
+  .team .lead{grid-area:2/1;font-size:clamp(16px,1.2vw,22px);line-height:1.5}
+  .team .acts{margin:0}
 }
 
 /* 눕힌 태블릿과 작은 화면 */
@@ -220,18 +245,20 @@
   .four dd{font-size:15px}
   .doors3 button{width:128px;height:108px}
 }
-@media (max-width:900px) and (orientation:landscape){
-  .tale .lead,.cap{font-size:15px}
-  .cta{min-height:46px;padding:0 18px;font-size:17px}
-  .acts{margin-top:14px}
-  .talk,.team .talk{padding:7px 13px 6px;font-size:22px}
-  .eg{font-size:12px;bottom:22px}
-  /* 납작한 화면에서는 단체 사진 위에 글이 설 벽이 없다. 흰 띠에 글을 먼저 두고, 사진 위쪽의 빈 벽은 그 뒤로 감춘다 */
+@media (max-width:1000px) and (orientation:landscape),(max-width:1180px) and (min-aspect-ratio:19/10){
+  /* 납작한 화면에서는 단체 사진 위에 글이 설 벽이 없다. 빈 벽을 잘라 내고, 글은 사진 아래의 흰 띠에 둔다 */
   .team{height:auto;background:#fff}
   .team .say{padding:26px var(--pad) 18px;background:#fff}
   .team .set{position:relative;left:0;right:0;bottom:0;margin-top:-24vw}
   .team .ttl{font-size:min(6.2vw,52px)}
   .team .say>div{width:44vw}
+}
+@media (max-width:1000px) and (orientation:landscape){
+  .tale .lead,.cap{font-size:15px}
+  .cta{min-height:46px;padding:0 18px;font-size:17px}
+  .acts{margin-top:14px}
+  .talk,.team .talk{padding:7px 13px 6px;font-size:22px}
+  .eg{font-size:12px;bottom:22px}
   .sc{--V:max(var(--room),100vw/2.3)}
   .sc .txt{bottom:6%}
   #bito .txt{bottom:10%}
@@ -346,10 +373,9 @@
   .tax b{font-size:9.6vw}
   .due{gap:8px}
   .due button{min-height:60px;padding:0 13px;font-size:18px;gap:6px}
-  .mailbox .in{grid-template-columns:1fr;gap:0;padding:70px var(--pad) 40px}
+  .mailbox .in{display:block;padding:70px var(--pad) 40px}
   .mailbox .came{font-size:17px;padding-bottom:16px}
   .mailbox .in>article:nth-of-type(1){margin-bottom:44px}
-  .mailbox .c2{order:0}
   .mailbox article{min-height:0;padding:26px 24px 24px}
   .mailbox article h3{font-size:27px}
   .mailbox article p{font-size:18px;margin-top:14px}
@@ -381,7 +407,16 @@
 
 /* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
 @media (max-width:560px),(max-width:1100px) and (orientation:portrait){
-  .big .ttl,.big .txt h2,.big .txt h2 span{white-space:normal}
+  .big .ttl,.big .txt h2,.big .txt h2 span,.big .purse h2,.big .purse h2 span{white-space:normal}
+  .big .due{grid-template-columns:1fr}
+  .big #solio-trial .sum{font-size:calc(min(17.4vw,150px)*1.2/var(--tz))}
+  .big .q-what .q-sum{font-size:calc(min(24vw,190px)*1.15/var(--tz))}
+  .big .get .os{font-size:calc(17.8vw*1.15/var(--tz))}
+  .big .q-kinds{flex-wrap:wrap;justify-content:flex-start;gap:0 20px;height:auto;padding-top:8px;padding-bottom:8px}
+  .big .q-kinds .q-w8{min-height:46px}
+  .big .won{font-size:calc(16.2vw/var(--tz))}
+  .big .tax b{font-size:calc(9.6vw/var(--tz))}
+  .big .talk,.big .team .talk{font-size:calc(clamp(23px,4.2vw,38px)/var(--tz))}
   .paints+.faces{grid-template-columns:repeat(3,minmax(0,1fr))}
   .big .faces button{white-space:normal;line-height:1.1}
   #solio-trial .sum{font-size:min(17.4vw,150px)}

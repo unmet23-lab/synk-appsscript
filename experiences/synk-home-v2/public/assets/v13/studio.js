@@ -4,7 +4,9 @@
   const root = document.documentElement, $ = (s, el = document) => el.querySelector(s), all = (s, el = document) => [...el.querySelectorAll(s)];
   const phone = matchMedia('(max-width:560px),(max-width:1100px) and (orientation:portrait)'), touch = matchMedia('(hover:none)');
   const halted = () => document.hidden || root.classList.contains('stopped') || root.classList.contains('watching');
-  const follow = [], tell = () => follow.forEach((f) => f());
+  // 멈춰 두었던 움직임을 다시 켜면(again) 손으로 고른 장면에서도 저절로 넘어가기가 이어진다
+  let was = root.classList.contains('stopped');
+  const follow = [], again = [], tell = () => { const now = root.classList.contains('stopped'); if (was && !now) again.forEach((f) => f()); was = now; follow.forEach((f) => f()); };
   new MutationObserver(tell).observe(root, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('visibilitychange', tell);
   // 화면 가운데를 지나는 구역만 움직인다
@@ -45,6 +47,7 @@
     set.forEach((b) => b.addEventListener('click', () => { auto = false; show(names.indexOf(b.dataset.go)); }));
     onStage(one, (on) => { here = on; if (!on) auto = true; run(); });
     phone.addEventListener('change', run);
+    again.push(() => { auto = true; });
     follow.push(run);
     if (!ready) addEventListener('load', () => { ready = true; run(); });
   }
@@ -104,6 +107,7 @@
     const look = (n) => { steps.dataset.look = n; set.forEach((b) => b.setAttribute('aria-pressed', +b.dataset.look === n)); run(); };
     set.forEach((b) => b.addEventListener('click', () => { auto = false; look(+b.dataset.look); }));
     onStage(steps, (on) => { here = on; run(); });
+    again.push(() => { auto = true; });
     follow.push(run);
   }
 
@@ -113,27 +117,54 @@
     const film = $('video', room), notes = all('[data-n]', room), track = $('.track i', room), tag = $('.tag', room), sound = $('.sound', room);
     // [의견이 걸린 장면의 시작, 고친 판으로 넘어가는 때, 장면의 끝]
     const span = [[0, 1.04, 2.06], [4.125, 5.5, 8.27], [10.33, 11.03, 15]];
-    let here = false, held = false;
+    const halt = () => root.classList.contains('stopped');
+    // here: 방이 화면 가운데에 있다. asked: 손님이 직접 켰다(방이 조금이라도 보이는 동안 이어진다). leg: 움직임을 멈춰 둔 손님에게는 고른 의견의 장면까지만 보인다
+    let here = false, asked = false, loud = false, leg = null, stood = halt(), pick = -1;
+    const voice = (on) => { loud = on; film.muted = !on; if (sound) { sound.setAttribute('aria-pressed', on); sound.textContent = on ? sound.dataset.on : sound.dataset.off; } };
+    const run = () => {
+      if (document.hidden || root.classList.contains('watching') || !(asked || (here && !halt()))) { film.pause(); return; }
+      load(film); film.muted = !loud;
+      film.play().catch((e) => { if (loud && e.name === 'NotAllowedError') { voice(false); film.play().catch(() => {}); } });
+    };
+    const quit = () => { asked = false; leg = null; voice(false); run(); };
+    const mark = (i) => notes.forEach((b, k) => b.classList.toggle('on', k === i));
     const paint = (t) => {
+      // 누른 의견은 영상이 그 장면에 닿기 전부터 켜 두고, 닿은 뒤부터 다시 영상을 따라간다
+      if (pick >= 0 && (t < span[pick][0] || t >= span[pick][2])) return;
+      pick = -1;
       const i = span.findIndex(([a, , c]) => t >= a && t < c), fresh = i < 0 || t >= span[i][1];
       film.classList.toggle('new', fresh);
       tag.textContent = i < 0 ? '' : fresh ? tag.dataset.new : tag.dataset.old;
-      notes.forEach((b, k) => { b.classList.toggle('on', k === i); b.classList.toggle('done', t >= span[k][1]); });
+      mark(i); notes.forEach((b, k) => b.classList.toggle('done', t >= span[k][1]));
       track.style.setProperty('--p', film.duration ? t / film.duration : 0);
+      if (leg && !film.seeking && (t < leg[0] - 0.1 || t > leg[1] - 0.05)) quit();
     };
     if (film.requestVideoFrameCallback) { const tick = (_, f) => { paint(f.mediaTime); film.requestVideoFrameCallback(tick); }; film.requestVideoFrameCallback(tick); } else film.addEventListener('timeupdate', () => paint(film.currentTime));
     for (const e of ['seeked', 'loadedmetadata']) film.addEventListener(e, () => paint(film.currentTime));
-    const run = () => { if (here && !halted()) play(film); else film.pause(); };
-    const mute = (off) => { film.muted = off; if (sound) { sound.setAttribute('aria-pressed', !off); sound.textContent = off ? sound.dataset.off : sound.dataset.on; } };
     notes.forEach((b, i) => b.addEventListener('click', () => {
-      load(film);
-      const go = () => { film.currentTime = span[i][0] + 0.02; film.play().catch(() => {}); };
-      if (i === 2) mute(false);
+      leg = null; asked = true; pick = i; mark(i);
+      if (i === 2) voice(true);
+      run();
+      // 자리를 옮긴 다음에 끝낼 때를 건다. 먼저 걸면 첫 장(0초)에서 바로 끝난 것으로 읽는다
+      const go = () => { film.currentTime = span[i][0] + 0.02; leg = halt() ? [span[i][0], Math.min(span[i][2], 14.8)] : null; run(); };
       if (film.readyState) go(); else film.addEventListener('loadedmetadata', go, { once: true });
     }));
-    if (sound) sound.addEventListener('click', () => mute(!film.muted));
-    onStage(room, (on) => { here = on; if (!on) mute(true); run(); });
-    follow.push(run);
+    if (sound) sound.addEventListener('click', () => {
+      if (loud) { if (halt()) quit(); else voice(false); return; }
+      asked = true; leg = null; voice(true); run();
+    });
+    onStage(room, (on) => { here = on; run(); });
+    // 소리 장치가 말을 듣지 않는 컴퓨터에서는 보던 자리에서 소리 없이 잇는다
+    film.addEventListener('error', () => {
+      if (!loud) return;
+      const t = film.currentTime;
+      voice(false); delete film.dataset.now;
+      film.addEventListener('loadedmetadata', () => { film.currentTime = t; }, { once: true });
+      run();
+    });
+    // 소리는 방이 화면에서 다 사라질 때 함께 꺼진다
+    onStage(room, (on) => { if (!on) quit(); }, '-44px 0px 0px 0px');
+    follow.push(() => { const h = halt(); if (h && !stood) quit(); else run(); stood = h; });
   }
 
   /* ── 7. 수상작 두 편이 보이는 동안 흐른다 ── */

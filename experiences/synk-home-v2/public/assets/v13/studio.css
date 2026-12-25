@@ -5,6 +5,7 @@ video[data-src].on,video[data-v].on{opacity:1}
 /* 구역 제목은 늘 두 줄이다: 가는 줄에서 굵은 줄로 */
 .ttl{font-weight:800;font-size:min(5.3vw,10.4vh);font-size:min(5.3vw,10.4svh);letter-spacing:-.06em;line-height:1.08;margin-left:-.04em}
 .ttl span{display:block;font-weight:300}
+.ttl i{font-style:normal}
 /* 화면 아래에 붙는 띠: 한 줄, 장면을 바꾸는 낱말, 단추 */
 .bar{flex:none;display:flex;align-items:center;gap:34px;min-height:96px;padding-left:var(--pad)}
 .bar>.fact{margin-right:auto;font-weight:500;text-wrap:balance}
@@ -63,6 +64,10 @@ video[data-src].on,video[data-v].on{opacity:1}
 .draft .pics{position:relative;overflow:hidden;background:#0a0a0a}
 .draft .pics img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0}
 .draft .pics .film{position:absolute;inset:0;overflow:hidden;opacity:0}
+.draft .pics .film img{opacity:1}
+/* 한 파일에 두 판이 나란히 들어 있는 영상. 틀의 두 배 폭으로 놓고 왼쪽(처음 판)과 오른쪽(고친 판)을 밀어 보인다 */
+.duo{position:absolute;top:0;left:0;width:calc(200% + 2px);height:100%;max-width:none;object-fit:cover}
+.duo.new{transform:translateX(-50%)}
 .draft .pics .on{opacity:1}
 .draft .pics::after{content:'';position:absolute;inset:auto 0 0;height:120px;background:linear-gradient(rgba(8,8,10,0),rgba(8,8,10,.7));pointer-events:none}
 .draft .ex{position:absolute;z-index:1;left:20px;bottom:14px;color:#fff;font-size:15px;font-weight:600}
@@ -135,7 +140,7 @@ video[data-src].on,video[data-v].on{opacity:1}
 .room .tag,.room .sound,.room .track{z-index:1}
 .room .tag{position:absolute;left:24px;top:24px;font-size:17px;font-weight:700;letter-spacing:-.02em}
 .room .sound{position:absolute;right:12px;top:8px;height:56px;padding:0 12px;font-size:17px;font-weight:700;letter-spacing:-.02em}
-.room .track{position:absolute;left:24px;right:24px;bottom:30px;height:44px}
+.room .track{position:absolute;left:24px;right:24px;bottom:12px;height:44px}
 .room .track::before,.room .track i{content:'';position:absolute;left:0;bottom:6px;width:100%;height:2px;background:#fff}
 .room .track::before{opacity:.4}
 .room .track i{transform:scaleX(var(--p,0));transform-origin:0 50%}
@@ -262,10 +267,24 @@ video[data-src].on,video[data-v].on{opacity:1}
   .mv{min-height:84px;gap:12px}
   .mv small{font-size:13px}
   .mv .play{font-size:15px}
+  /* 주소 칸과 단추가 한 줄에 서지 못하니 위아래로 쌓는다 */
+  .draft{--H:calc(100svh - var(--nav));grid-template-columns:40vw minmax(0,1fr)}
+  .draft .side{justify-content:flex-start;gap:16px;padding:24px var(--pad) 20px 26px}
+  .draft .url{flex-wrap:wrap}
+  .draft .url .at{flex:1 0 100%;min-height:46px;padding:0 14px;font-size:min(2.6vw,22px)}
+  .draft .url b{flex:1 0 100%;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:50px;padding:0 14px;font-size:19px}
+}
+@media (max-width:760px) and (orientation:landscape){
+  .cta{padding:4px 16px;gap:0}
+  .cta b{font-size:17px;gap:10px}
+  .cta small{font-size:12px;line-height:1.3}
+  .cta small span{display:block;margin:0}
 }
 @media (max-width:1000px) and (max-height:500px){
   .one .top{padding-top:12px}
 }
+/* 1,000px을 막 넘긴 화면에서는 두 그룹의 이름이 한 줄에 다 서지 못한다 */
+@media (min-width:1001px) and (max-width:1180px) and (orientation:landscape){.credits .by{display:block}}
 
 /* 휴대폰과 세로로 세운 태블릿 */
 @media (max-width:560px),(max-width:1100px) and (orientation:portrait){
@@ -327,6 +346,7 @@ video[data-src].on,video[data-v].on{opacity:1}
   .rowf a.on b{font-size:min(9vw,64px)}
   .rowf .book{display:flex;align-items:center;justify-content:center;flex-direction:row;font-size:14px;font-weight:700;letter-spacing:-.04em}
   .rowf .book::after{content:'';width:8px;height:8px;margin-left:6px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+  .rowf .book:lang(en){font-size:13px;line-height:1.15;letter-spacing:-.03em}.rowf .book:lang(en)::after{flex:none;width:7px;height:7px;margin-left:2px}
 
   .steps{height:auto}
   .steps .head{display:block;padding:34px var(--pad) 14px}
@@ -343,13 +363,14 @@ video[data-src].on,video[data-v].on{opacity:1}
 
   .room{grid-template-columns:1fr;min-height:0}
   .room .tv{order:0;aspect-ratio:4/5}
+  .room .scr img,.room .duo{object-position:50% 80%}
   .room .talk{display:contents}
   .room .ttl{order:-1;padding:34px var(--pad) 22px;margin-left:-.04em}
   .notes{order:1}
   .notes button{grid-template-columns:3em 1fr auto;min-height:74px;padding:10px 18px 10px var(--pad)}
   .notes b{font-size:min(5.4vw,38px)}
   .notes small{font-size:15px}
-  .also{order:2;grid-template-columns:1fr;margin:0;padding:22px var(--pad) 34px;font-size:15px}
+  .room .also{order:2;grid-template-columns:1fr;margin:0;padding:22px var(--pad) 34px;font-size:15px}
 
   .maker{grid-template-columns:1fr;min-height:0}
   .maker>img{aspect-ratio:1;height:auto;min-height:0}
@@ -380,6 +401,8 @@ video[data-src].on,video[data-v].on{opacity:1}
   .rates li small{grid-column:1/-1;font-size:15px}
   .rates li a::after{grid-area:1/2}
 }
+/* 휴대폰의 광고 방: 병의 뚜껑부터 광고 속 한마디까지 잘리지 않는 높이 */
+@media (max-width:560px){.room .tv{aspect-ratio:5/7}.room .scr img,.room .duo{object-position:50% 100%}}
 /* 주소창이 떠 있는 휴대폰처럼 낮은 화면에서는 설명 한 줄을 접어 두 사람의 자리를 지킨다 */
 @media (max-width:560px) and (max-height:760px){
   .one .bar>.fact{display:none}
@@ -391,10 +414,122 @@ video[data-src].on,video[data-v].on{opacity:1}
   .big .one h1{right:var(--pad);white-space:normal}
   .draft{grid-template-columns:minmax(0,1fr)}
   .big .draft .url b{white-space:normal}
+  .big .hon{grid-template-columns:1fr;gap:10px 0}
+  .big .hon h3,.big .prize .next h3{font-size:calc(min(17.4vw,132px)*1.1/var(--tz))}
+  .big .ttl,.big .faces .ttl{font-size:calc(min(12.4vw,92px)/var(--tz))}
+  .big .six p,.big .six li:first-child p{font-size:calc(min(3.9vw,26px)*1.1/var(--tz))}
+  .big .rates li a{grid-template-columns:minmax(0,1fr) auto}
+  .big .rates li b{white-space:normal;font-size:calc(min(11vw,80px)*1.15/var(--tz))}
 }
 /* 넓은 화면에서는 작은 글씨도 화면을 따라 자란다 */
 @media (min-width:1700px){
   .one .won,.room .tag,.room .sound,.notes small,.also,.rates li p,.rates li small,.qa .faq-a,.cut .play,.faces .cap .go{font-size:clamp(17px,1.05vw,24px)}
   .cta small,.one .cap,.draft .ex,.rowf p,.hon p{font-size:clamp(15px,.92vw,21px)}
   .thumbs span,.draft .url small,.mv small{font-size:clamp(14px,.86vw,19px)}
+}
+
+/* 영어: 낱말이 길어 큰 글자의 크기와 칸의 폭을 따로 맞춘다 */
+:lang(en) .ttl{letter-spacing:-.045em;word-spacing:.05em}
+:lang(en) :is(.bar>.fact b,.cta b,.draft .url b,.rowf b,.hon p b,.rates li strong,.one .cap b){letter-spacing:-.02em;word-spacing:.06em}
+:lang(en) .notes b{letter-spacing:-.03em;word-spacing:.04em}
+:lang(en) :is(.cells small,.also,.lead,.credits,.hon p,.mv small,.rates li p,.rates li small,.faq-a,.one .cap,.one .won,.seg button,.play,.six p,.thumbs span){letter-spacing:-.01em}
+:lang(en) .cells b{letter-spacing:-.035em}
+:lang(en) .hon h3{letter-spacing:-.05em;word-spacing:.08em}
+:lang(en) .one h1{letter-spacing:-.05em;word-spacing:.05em}
+:lang(en) .one h1 small{letter-spacing:-.03em}
+:lang(en) .rates li b{letter-spacing:-.05em}
+:lang(en) .rates li b i{margin:0 .16em 0 0;font-size:.42em;font-weight:500;letter-spacing:-.01em}
+@media (min-width:1101px),(min-width:561px) and (orientation:landscape){
+  :lang(en) .ttl{font-size:min(4.7vw,9.4vh);font-size:min(4.7vw,9.4svh)}
+  :lang(en) .one{--fs:min((77vw - var(--V)*.586 - var(--pad) - var(--gap))/5.55,(var(--V)*.83 - 104px)/3.98)}
+  :lang(en) .cells b{font-size:min(1.85vw,3.7vh);font-size:min(1.85vw,3.7svh)}
+  :lang(en) .faces .ttl{font-size:min(3.5vw,7.6vh);font-size:min(3.5vw,7.6svh)}
+  :lang(en) .six p{font-size:min(1.55vw,3vh)}
+  :lang(en) .six .dir div p{font-size:min(2.4vw,4.4vh)}
+  :lang(en) .notes b{font-size:min(2.15vw,4.2vh);font-size:min(2.15vw,4.2svh)}
+  :lang(en) .maker .lead{font-size:min(1.7vw,28px)}
+  :lang(en) .credits div{grid-template-columns:8.2em 1fr}
+  :lang(en) .credits .by{display:block}
+  :lang(en) .prize article .hon{grid-template-columns:1fr;gap:12px 0;align-content:end}
+  :lang(en) .hon h3{font-size:min(4.6vw,8.6vh);font-size:min(4.6vw,8.6svh)}
+  :lang(en) .prize .next h3{font-size:min(3.3vw,6.2vh);font-size:min(3.3vw,6.2svh)}
+  :lang(en) .rates .head{grid-template-columns:31vw 1fr}
+  :lang(en) .rates li a{grid-template-columns:31vw 1fr auto auto}
+  :lang(en) .rates li b{font-size:min(4.1vw,8.2vh);font-size:min(4.1vw,8.2svh)}
+  :lang(en) .rates li strong{font-size:min(1.8vw,29px)}
+}
+@media (max-width:560px),(max-width:1100px) and (orientation:portrait){
+  :lang(en) .ttl,:lang(en) .faces .ttl{font-size:min(10.4vw,80px)}
+  :lang(en) .one h1{font-size:min(14.4vw,94px)}
+  :lang(en) .one h1 small{font-size:min(5vw,34px)}
+  :lang(en) .cells b{font-size:min(4.1vw,30px)}
+  :lang(en) .hon h3,:lang(en) .prize .next h3{font-size:min(9.6vw,74px)}
+  :lang(en) .hon{grid-template-columns:1fr;gap:8px 0}
+  :lang(en) .credits div{grid-template-columns:6.4em 1fr}
+  :lang(en) .six p{font-size:min(3.5vw,24px)}
+  .big:lang(en) .one h1{font-size:calc(min(14.4vw,94px)*1.04/var(--tz))}
+  .big:lang(en) .one .bar .cta{flex-direction:column;align-items:stretch;justify-content:center;gap:4px;padding-top:12px;padding-bottom:12px}
+  .big:lang(en) .one .bar .cta b{justify-content:space-between}
+  .big:lang(en) .steps .seg button{font-size:calc(17px*1.08/var(--tz))}
+  .big:lang(en) .ttl,.big:lang(en) .faces .ttl{font-size:calc(min(10.4vw,80px)/var(--tz))}
+  .big:lang(en) .six p,.big:lang(en) .six li:first-child p{font-size:calc(min(3.5vw,24px)*1.1/var(--tz))}
+}
+/* 휴대폰의 영어: 단추 안의 값과 이름을 위아래로 세운다 */
+@media (max-width:440px){
+  :lang(en) .one .bar .cta{flex-direction:column;align-items:stretch;justify-content:center;gap:4px;padding-top:12px;padding-bottom:12px}
+  :lang(en) .one .bar .cta b{justify-content:space-between}
+}
+/* 좁은 가로 화면의 영어: 단추 아래 값과 여는 날을 두 줄로 세운다 */
+@media (min-width:561px) and (max-width:1360px) and (orientation:landscape){
+  :lang(en) .one .bar .cta{flex:none;min-width:0;padding:6px 28px;gap:1px}
+  :lang(en) .one .thumbs{flex:none}
+  :lang(en) .one .bar .cta b{font-size:min(2.05vw,26px)}
+  :lang(en) .one .bar .cta small{font-size:min(14px,1.35vw);line-height:1.3}
+  :lang(en) .one .bar .cta small span{display:block;margin:0}
+}
+@media (max-width:1000px) and (orientation:landscape){
+  :lang(en) .one .bar .cta{padding:4px 16px;gap:0}
+  :lang(en) .one .bar .cta b{font-size:17px}
+  :lang(en) .one .bar .cta small{font-size:12px}
+}
+/* 눕힌 휴대폰의 글자 크기: 화면 높이에 맞춰 줄던 이름들이 설명보다 작아지지 않게 한다 */
+@media (max-width:1000px) and (orientation:landscape){
+  .notes b,:lang(en) .notes b{font-size:clamp(16px,2.15vw,20px)}
+  .also{font-size:14px;gap:10px 20px}
+  .maker .lead,:lang(en) .maker .lead{font-size:15px;line-height:1.5}
+  .credits{font-size:14px}
+  .hon p b,:lang(en) .hon p b{font-size:16px}
+  .prize .next .hon p b,:lang(en) .prize .next .hon p b{font-size:14px}
+  .rates li strong,:lang(en) .rates li strong{font-size:17px}
+  .rates li p,.rates li small{font-size:14px}
+  .rates li a{padding-top:9px;padding-bottom:9px}
+  :lang(en) .rates li b i{font-size:13px}
+  .mv{padding-right:12px}
+}
+@media (max-width:760px) and (orientation:landscape){
+  .rowf p{padding:9px 10px 10px;gap:6px;font-size:13px}
+  .rowf b{font-size:17px}
+  :lang(en) .rowf p{display:block;padding:7px 10px 8px;line-height:1.3}
+  :lang(en) .rowf b{display:block}
+  .rates li a{grid-template-columns:25vw 1fr auto auto;gap:0 16px}
+  .rates .head{grid-template-columns:25vw 1fr;gap:0 16px}
+  :lang(en) .rates li a{grid-template-columns:28vw 1fr auto auto;gap:0 16px}
+  :lang(en) .rates .head{grid-template-columns:28vw 1fr;gap:0 16px}
+  :lang(en) .credits{font-size:13px}
+  :lang(en) .credits div{grid-template-columns:6.4em 1fr;gap:2px 10px}
+  :lang(en) .credits .go{gap:8px;white-space:normal}
+}
+/* 1,000px을 막 넘긴 가로 화면의 영어: 장면 단추를 줄여 초안 단추가 화면 안에 서게 한다 */
+@media (min-width:1001px) and (max-width:1180px) and (orientation:landscape){
+  :lang(en) .one .thumbs button{width:104px}
+  :lang(en) .one .bar .cta{padding:6px 22px}
+}
+/* 가장 작은 눕힌 휴대폰(폭 640px 이하) */
+@media (min-width:561px) and (max-width:640px) and (orientation:landscape){
+  .one .bar>.fact{padding-right:12px}
+  :lang(en) .one .bar>.fact{display:none}
+  .one .thumbs,:lang(en) .one .thumbs{flex:1}
+  .one .bar{padding-left:0}
+  .one .thumbs button{flex:1}
+  .credits .go{white-space:normal}
 }
