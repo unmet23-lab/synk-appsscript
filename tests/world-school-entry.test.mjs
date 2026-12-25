@@ -575,6 +575,17 @@ test('언어 · 소리: 앱 언어가 바뀌면 학교도, 앱 소리를 끄면 
   assert.equal(JSON.parse(storage.getItem(SCHOOL_PREFS_KEY + 'A')).sound, false);
 });
 
+test('학교에서 켜고 끄신 소리를 SYNK 앱들이 함께 쓰는 상자에 그때마다 알리고, 상자가 없으면 지금처럼 저장만 한다', async () => {
+  const w = world(), told = [];const host = await opened(w);
+  window.__synkWorldMe = {me: {pick: (...v) => told.push(v), seat: () => null}};
+  assert.equal(host.setSound(true).ok, true);
+  assert.equal(host.setSound(false).ok, true);
+  assert.deepEqual(told, [['sound', true], ['sound', false]]);
+  delete window.__synkWorldMe;
+  assert.equal(host.setSound(true).ok, true);
+  assert.equal(told.length, 2);
+});
+
 // 2화부터는 장면 이름이 scenes에 남지 않는다. 학교는 서울행 기록에 든 epDone(화를 마친 때)으로 2화를 본 것을 안다.
 const EP2 = Date.parse('2026-12-03T10:00:00Z');
 test('2화 마침: 학교로 넘기는 arrival에 epDone을 싣되, 회차 이름이고 값이 시각인 칸만 싣는다', async () => {

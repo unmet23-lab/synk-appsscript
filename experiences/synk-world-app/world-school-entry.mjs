@@ -693,7 +693,8 @@ export function createSchoolEntry({client,life,home={},worldUrl,launchGame,openL
   setSound(on){
    if(!same()||typeof on!=='boolean')return {error:true};
    const saved=writePrefs(owner(),{sound:on});
-   if(on&&saved.ok)try{setPref('sound',true);window.__synkWorldMe?.me.pick('sound',true);}catch{}
+   if(on&&saved.ok)try{setPref('sound',true);}catch{}
+   if(saved.ok)window.__synkWorldMe?.me.pick('sound',on); // 켜신 것도 끄신 것도 다른 SYNK 앱에 이어진다
    return saved;
   },
   markSeen(roomId){if(!same()||typeof roomId!=='string'||!ROOM_RE.test(roomId))return {error:true};const who=owner(),p=readPrefs(who);return p.seenPlaces.includes(roomId)?{ok:true}:writePrefs(who,{seenPlaces:[...p.seenPlaces,roomId]});},
