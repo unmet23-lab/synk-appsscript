@@ -382,6 +382,7 @@ function 목서버({ rows = [], channels = [], sendOutcome = () => 'sent', reche
       if (!a || a.status !== 'unknown') return res(409, { error: 'not unknown' });
       const out = recheckOutcome(a);
       if (out === 'sent') { a.status = 'sent'; a.remoteReplyId = `remote-${a.id}`; const row = s.rows.find((r) => r.id === a.inboxId); row.outboundSent = true; row.revision += 1; }
+      if (out === 'failed') { a.status = 'failed'; a.errorCode = 'REPLY_NOT_POSTED'; }
       return res(200, { attempt: a });
     }
     const m = /^\/api\/social\/inbox\/([^/]+)$/.exec(p);
@@ -4221,12 +4222,42 @@ test('12-25 묵은 이름 댓글: 한 편의 댓글이 다섯 번 잇따라 막�
   assert.equal(notices.filter((x) => /묵은 이름 댓글 답글을 멈췄어요/.test(x.text) && x.text.includes(막힌글)).length, 1, '막힌 편은 한 번만 알린다');
 });
 
-test('12-25 묵은 이름 댓글: 서버가 올리지 않았다고 한 잠깐의 오류로는 한 번뿐인 기회를 쓰지 않고, 세 번째에는 넘긴다', async (t) => {
-  for (const 오류 of [{ httpStatus: 502, body: { error: '메타 조회 실패', code: 'META_UNAVAILABLE', preAttempt: true } }, { httpStatus: 429, body: { error: '요청이 많아요.', code: 'META_RATE_LIMIT', preAttempt: true } }]) {
-    const d = 임시(t), 키 = 'facebook:lab-facebook:c1';
-    const 첫 = await 묵은돌림(t, [묵은행(1)], [묵은기록(1)], { d, 서버옵션: { sendOutcome: () => 오류 } });
+// 답을 못 받은 까닭 둘: 세 번 실패했거나, 결과를 모르는 채 끝났다(실패 횟수가 비어 있다)
+const 묵은까닭 = [{}, { status: 'unknown_unresolved', failures: undefined, errorCode: undefined, recheckAttempts: 6 }];
+
+test('12-25 묵은 이름 댓글: 결과를 모르던 댓글도 다시 실패하면 초안으로 바뀌지 않고, 잇따르면 멈춰 알리며, 새 허락에서 다시 열린다', async (t) => {
+  const 번호 = 여럿(9), d = 임시(t), notices = [], 보낸수 = [];
+  const 거절 = () => ({ httpStatus: 409, body: { error: '지금은 이 댓글에 답장할 수 없어요.' } });
+  let r;
+  for (const k of 여럿(5, 0)) {
+    r = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), k ? null : 번호.map((i) => 묵은기록(i, 묵은까닭[1])), { d, now: NOW + k * 300_000, notices, 서버옵션: { sendOutcome: 거절 } });
+    보낸수.push(r.서버.보낸수());
+    assert.ok(r.서버.rows.every((x) => !x.replyDraft && x.status === 'open'), '수신함에 초안을 남기지 않는다');
+  }
+  assert.deepEqual(보낸수, [2, 2, 2, 0, 0]);
+  assert.equal(notices.filter((x) => /묵은 이름 댓글 답글을 멈췄어요/.test(x.text)).length, 1);
+  assert.deepEqual([...new Set(Object.values(원장(d).items).map((it) => it.status))].sort(), ['failed', 'unknown_unresolved']);
+  const 새허락 = await 묵은돌림(t, 번호.map((i) => 묵은행(i)), null, { d, now: NOW + 3 * 3600_000, config: 묵은설정({ approvedAt: new Date(NOW + 2 * 3600_000).toISOString() }) });
+  assert.equal(새허락.보낸.length, 2);
+});
+
+test('12-25 묵은 이름 댓글: 올리다 끊긴 답글이 재확인에서 올라가지 않았으면 세 번째까지 다시 올리고, 올라갔으면 다시 올리지 않는다', async (t) => {
+  for (const 까닭 of 묵은까닭) for (const [재확인, 바람] of [['failed', [1, 1, 1, 0, 0]], ['sent', [1, 0, 0, 0, 0]]]) {
+    const d = 임시(t), 시도 = [];
+    const 서버 = 목서버({ quick: true, rows: [묵은행(1, { author: '', authorExternalId: null })], channels: [묵은페북], sendOutcome: () => 'unknown', recheckOutcome: () => 재확인 }); // 페이스북은 남의 작성자를 거의 알려 주지 않는다
+    for (const k of 여럿(5, 0)) 시도.push((await 묵은돌림(t, [], k ? null : [묵은기록(1, 까닭)], { d, now: NOW + k * 11 * 60_000, 서버 })).보낸.length);
+    assert.deepEqual(시도, 바람, `${까닭.status || 'failed'} ${재확인}`);
+    assert.equal(원장(d).items['facebook:lab-facebook:c1'].status, 재확인);
+  }
+});
+
+test('12-25 묵은 이름 댓글: 올라가지 않은 것이 분명한 잠깐의 오류로는 한 번뿐인 기회를 쓰지 않고, 세 번째에는 넘긴다', async (t) => {
+  const 오류들 = [{ httpStatus: 502, body: { error: '메타 조회 실패', code: 'META_UNAVAILABLE', preAttempt: true } }, { httpStatus: 429, body: { error: '요청이 많아요.', code: 'META_RATE_LIMIT', preAttempt: true } }, { status: 'failed', errorCode: 'META_RATE_LIMIT' }];
+  for (const 까닭 of 묵은까닭) for (const 오류 of 오류들) {
+    const d = 임시(t), 키 = 'facebook:lab-facebook:c1', 앞 = 묵은기록(1, 까닭);
+    const 첫 = await 묵은돌림(t, [묵은행(1)], [앞], { d, 서버옵션: { sendOutcome: () => 오류 } });
     assert.ok(첫.report.items.some((x) => x.action === 'defer' && x.reason === 'late_retry'), JSON.stringify(첫.report.items));
-    assert.deepEqual([원장(d).items[키].status, 원장(d).items[키].failures, 원장(d).items[키].lateNameReplyAt], ['failed', 3, undefined], '원래 기록 그대로');
+    assert.deepEqual([원장(d).items[키].status, 원장(d).items[키].failures, 원장(d).items[키].lateNameReplyAt], [앞.status, 앞.failures, undefined], '원래 기록 그대로');
     assert.equal((await 묵은돌림(t, [묵은행(1)], null, { d, now: NOW + 2 * 3600_000 })).보낸.length, 1, '다음 회차에 다시 답한다');
   }
   const e = 임시(t), 시도 = [];

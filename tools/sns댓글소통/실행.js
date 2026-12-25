@@ -170,6 +170,14 @@ function 늦은이름답글허락(config, channel, state, now) {
   return { 허락, 전, perRun: 값.perRun, posts: new Set([...글들.keys()].filter((x) => !멈춘글.includes(x))),
     멈춤: 멈춘글.map((x) => ({ 표: 표(x), 까닭: `이 게시물에서 답글이 ${늦은답글연속실패}번 잇따라 실패했어요`, 글: x, 주소: 글들.get(x) })) };
 }
+/** 재확인에서 올라가지 않은 것이 확인된 답글. 묵은 이름 답글은 끝난 댓글로 둔 채 세 번째까지만 다시 연다(12-25 검수) */
+function 재확인실패(it, errorCode) {
+  Object.assign(it, { status: 'failed', errorCode: errorCode || 'REPLY_NOT_POSTED', failures: (it.failures || 0) + 1 });
+  if (!it.lateNameReplyAt) return;
+  const 번 = (it.lateNameTries || 0) + 1;
+  it.failures = Math.max(it.failures, 실패재시도상한);
+  if (번 < 실패재시도상한) { it.lateNameTries = 번; delete it.lateNameReplyAt; }
+}
 // 한 번 허락에 댓글마다 한 번만 답해 본다
 const 늦은이름답글대상 = (row, entry, 허락) => Boolean(허락) && 늦은답글상태.has(entry.status) && !(Date.parse(entry.lateNameReplyAt) >= 허락.허락)
   && !row.parentExternalId && Date.parse(row.createdAt) < 허락.전 && 허락.posts.has(워크.postUrlKey(row.post?.url));
@@ -996,7 +1004,7 @@ async function run(opts, deps = {}) {
             await 보낸것확정(it, attempt.remoteReplyId);
             세기('recheck_sent');
           } else if (attempt?.status === 'failed') {
-            Object.assign(it, { status: 'failed', errorCode: attempt.errorCode || 'REPLY_NOT_POSTED', failures: (it.failures || 0) + 1 });
+            재확인실패(it, attempt.errorCode);
             세기('recheck_failed');
           } else { 모름 = true; 세기('recheck_still_unknown'); }
         } catch (e) {
@@ -1009,7 +1017,7 @@ async function run(opts, deps = {}) {
               att = (Array.isArray(ws?.replies?.attempts) ? ws.replies.attempts : []).find((a) => a && a.id === it.attemptId) || null;
             } catch { /* 모름으로 둔다 */ }
             if (att?.status === 'sent') { await 보낸것확정(it, att.remoteReplyId || null); 세기('recheck_sent'); } else if (att?.status === 'failed') {
-              Object.assign(it, { status: 'failed', errorCode: att.errorCode || 'REPLY_NOT_POSTED', failures: (it.failures || 0) + 1 });
+              재확인실패(it, att.errorCode);
               세기('recheck_failed');
             } else { 모름 = true; 세기('recheck_ambiguous'); }
           } else { 모름 = true; 세기('recheck_error'); }
@@ -1525,7 +1533,7 @@ async function run(opts, deps = {}) {
         ? 몽골날짜답글시도({ persona, row, rows, strippedText, 한국이름캐시, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona), config: cfg, keyHash: keyHashOf(key), 날짜게시물: 날짜게시물인가(row, rows, 날짜게시물캐시), 게시물캐시: 날짜게시물캐시 })
         : null;
       const 규칙결정 = 이름결정 || 날짜결정;
-      const 규칙정보 = 규칙결정 ? { source: 규칙결정.source, model: 이름모델(규칙결정), ...(늦은답글 ? { lateNameReplyAt: new Date(now).toISOString(), lateNamePost: 워크.postUrlKey(row.post?.url), lateNameTries: undefined } : {}) } : {};
+      const 규칙정보 = 규칙결정 ? { source: 규칙결정.source, model: 이름모델(규칙결정), ...(늦은답글 ? { lateNameReplyAt: new Date(now).toISOString(), lateNamePost: 워크.postUrlKey(row.post?.url), recheckAttempts: undefined } : {}) } : {};
       // GB5 — 채널 한도(회차 · 시간)에 걸린 댓글:
       //   ① 결정적 이름 요청(위험 아님)이거나 ② 이미 한 번 분류해 안전(deferred_safe)으로 적어 둔 댓글은 Claude 없이 바로 미룬다.
       //   그 밖의 새 댓글은 생성 예산 안에서 한 번만 분류한다 — 사전 분류가 못 잡은 위험(「이 영상 제가 만든 거랑 똑같네요」)은 바로 사람에게 올리고,
@@ -1679,13 +1687,15 @@ async function run(opts, deps = {}) {
           try { await notify(`[SNS 댓글 자동 답글] ${persona.personaName} 채널을 24시간 쉬어요(${알림까닭}). 워크스페이스 수신함에서 상태를 봐 주세요.`, { silent: true }); } catch { /* 다음 회차 */ }
         }
       }
-      // 서버가 올리지 않았다고 알려 준 잠깐의 오류(조회 5xx, 요청 한도)로는 묵은 댓글의 한 번을 쓰지 않는다. 세 번째까지 다음 회차에 다시 한다(12-25 검수)
-      if (늦은답글 && sendResult.preAttempt === true && (한도 || sendResult.httpStatus >= 500) && (entry.lateNameTries || 0) + 1 < 실패재시도상한) {
+      // 올라가지 않은 것이 분명한 잠깐의 오류(요청 한도, 조회 5xx)로는 묵은 댓글의 한 번을 쓰지 않는다. 세 번째까지 다음 회차에 다시 한다(12-25 검수)
+      if (늦은답글 && (한도 || (sendResult.preAttempt === true && sendResult.httpStatus >= 500)) && (entry.lateNameTries || 0) + 1 < 실패재시도상한) {
         state.items[key] = { ...entry, lateNameTries: (entry.lateNameTries || 0) + 1 };
         저장();
         보고('defer', 'late_retry'); continue;
       }
-      기록(key, row, persona, { status: 'failed', attemptId: sendResult.attemptId || null, errorCode: code || null, replyText: g.replyText, failures: (entry?.failures || 0) + 1, ...규칙정보 });
+      // 묵은 답글은 한 번 실패하면 끝난 댓글이다. 결과를 모르던 댓글은 실패 횟수가 비어 있어, 그대로 두면 다음 회차에 새 댓글처럼 다시 분류된다
+      const 실패수 = (entry?.failures || 0) + 1;
+      기록(key, row, persona, { status: 'failed', attemptId: sendResult.attemptId || null, errorCode: code || null, replyText: g.replyText, failures: 늦은답글 ? Math.max(실패수, 실패재시도상한) : 실패수, ...규칙정보, ...(늦은답글 ? { lateNameTries: undefined } : {}) });
       보고('failed', code || 'failed');
     }
 
