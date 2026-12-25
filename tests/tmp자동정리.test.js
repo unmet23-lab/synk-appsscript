@@ -421,7 +421,7 @@ test('남기던 최신 릴리스가 사라지면 대기를 한 번만 재고 보
   } finally { 방.치우기(); }
 });
 
-test('보호 참조 오류·검수 사슬·표식 변경은 127, 128, Node 재집계 모두 보류 후 복구된다', (t) => {
+test('보호 참조 오류·검수 묶음 교체·표식 변경은 127, 128, Node 재집계 모두 보류 후 복구된다', (t) => {
   for (const 방식 of ['node', 'go', 'node-fallback']) {
     const 방 = 방만들기('go-protection-one-pass');
     try {
@@ -435,8 +435,7 @@ test('보호 참조 오류·검수 사슬·표식 변경은 127, 128, Node 재�
       const 이전 = path.join(방.임시, '검수', '이전'), 지금 = path.join(방.임시, '검수', '지금');
       방.만들기('검수/이전', [['묶음.json', '{}']], 12);
       const 묶음 = path.join(지금, '묶음.json');
-      const 원래앞 = JSON.stringify({ 앞: { 폴더: 이전, 이름: '이전' } });
-      방.만들기('검수/지금', [['묶음.json', 원래앞]]);
+      방.만들기('검수/지금', [['묶음.json', '{}']]);
       for (let i = 3; i < (방식 === 'node' ? 127 : 128); i++) fs.mkdirSync(path.join(방.임시, String(i)));
       for (let i = 2; i < (방식 === 'node' ? 127 : 128); i++) fs.mkdirSync(path.join(방.임시, '검수', String(i)));
       const 경과 = [], 옵션 = 방.옵션({ 지금: Date.now(), 집계기록: (e) => 경과.push(e.방식), 묶음훑기: (ps) => 방식 === 'node-fallback' ? null : ps.map(목록도구.훑기) });
@@ -445,7 +444,7 @@ test('보호 참조 오류·검수 사슬·표식 변경은 127, 128, Node 재�
       const 평소 = 자동.고르기(옵션);
       assert.deepEqual(경과, [방식, 방식]);
       assert.equal(평소.멈춤, null);
-      assert.deepEqual(평소.옮길.map((x) => x.이름).sort(), ['a-source', 'old-b']);
+      assert.deepEqual(평소.옮길.map((x) => x.이름).sort(), ['a-source', 'old-b', '검수/이전']);
       const 복구확인 = () => {
         const 다음 = 자동.고르기(옵션);
         assert.equal(다음.멈춤, null);
@@ -457,7 +456,7 @@ test('보호 참조 오류·검수 사슬·표식 변경은 127, 128, Node 재�
         assert.equal(결과.목록.보호변경, true);
         assert.deepEqual(결과.옮길, []);
       };
-      // 읽어야 할 보호 본문 또는 앞고리만 공유 거부한다.
+      // 읽어야 할 보호 본문이나 최근 묶음의 기록만 공유 거부한다.
       for (const 대상 of [path.join(방.임시, 'keep', 'config.js'), 묶음]) {
         const 원래 = fs.readFileSync;
         const 가림 = t.mock.method(fs, 'readFileSync', (p, ...인자) => {
@@ -474,7 +473,6 @@ test('보호 참조 오류·검수 사슬·표식 변경은 127, 128, Node 재�
       for (const [시점, 변경, 복구] of [
         [path.join(방.임시, '보존_작업'), () => fs.writeFileSync(표식, ''), () => { fs.unlinkSync(표식); 옛날로(path.dirname(표식), 12); }],
         [방.대기, () => fs.writeFileSync(제외, 'old-b'), () => fs.writeFileSync(제외, '# 다시 주석')],
-        [방.대기, () => fs.writeFileSync(묶음, '{}'), () => fs.writeFileSync(묶음, 원래앞)],
         [방.대기, () => { fs.renameSync(이전, 잠시); fs.symlinkSync(다른곳, 이전, 윈도우 ? 'junction' : 'dir'); }, () => { fs.unlinkSync(이전); fs.renameSync(잠시, 이전); }],
       ]) {
         const 원래 = fs.readdirSync;
@@ -490,7 +488,7 @@ test('보호 참조 오류·검수 사슬·표식 변경은 127, 128, Node 재�
       const 무관 = t.mock.method(fs, 'readdirSync', (p, ...인자) => {
         if (p === 방.대기) {
           fs.writeFileSync(path.join(방.임시, 'keep', '_보존.txt'), '표식의 길이만 바뀜');
-          fs.writeFileSync(묶음, JSON.stringify({ 메모: '다른 기록', 앞: JSON.parse(원래앞).앞 }));
+          fs.writeFileSync(묶음, JSON.stringify({ 메모: '다른 기록', 앞: { 이름: '이전' } }));
           fs.writeFileSync(제외, '# 설명만 바뀜');
         }
         return 원래(p, ...인자);
@@ -615,8 +613,8 @@ test('첫 이동 전 개별 확인에서 처음 발견한 릴리스 소실로 �
   } finally { 방.치우기(); }
 });
 
-test('목록을 마친 뒤 등록한 보호 검사는 재선별 없이 현재 표식·제외 목록·검수 앞고리·실폴더 교체를 확인한다', () => {
-  for (const 종류 of ['표식', '제외 목록', '앞고리', '실폴더 교체']) {
+test('목록을 마친 뒤 등록한 보호 검사는 재선별 없이 현재 표식·제외 목록·실폴더 교체를 확인한다', () => {
+  for (const 종류 of ['표식', '제외 목록', '실폴더 교체']) {
     const 방 = 방만들기('go-last-check');
     try {
       방.만들기('old-a', [['old.txt', 'x']], 12);
@@ -629,7 +627,6 @@ test('목록을 마친 뒤 등록한 보호 검사는 재선별 없이 현재 �
       assert.equal(확인(), true);
       if (종류 === '표식') fs.writeFileSync(path.join(이전, '_보존.txt'), '');
       if (종류 === '제외 목록') fs.writeFileSync(path.join(방.임시, '_정리제외.txt'), 'old-a');
-      if (종류 === '앞고리') fs.writeFileSync(path.join(방.임시, '검수', '지금', '묶음.json'), JSON.stringify({ 앞: { 이름: '옛 검수' } }));
       if (종류 === '실폴더 교체') { fs.renameSync(이전, path.join(방.방, '옮긴 원래 폴더')); fs.mkdirSync(이전); }
       assert.equal(확인(), false, 종류);
     } finally { 방.치우기(); }
@@ -1403,25 +1400,24 @@ test('목록은 재기를 켜면 남기는 폴더 · 검수 묶음까지 모든 
   } finally { 방.치우기(); }
 });
 
-test('검수 모음의 옛 묶음 — 새 묶음의 사슬 · _보존 · 문서가 검수 ID로 적은 묶음과 그 사슬 · 배포 후보는 남기고, 옮긴 묶음은 제자리로 되돌릴 수 있다', () => {
+test('검수 모음의 옛 묶음 — _보존 · 문서가 검수 ID로 적은 묶음과 그 배포 후보는 남기고, 새 묶음이 앞으로 적은 옛 묶음은 옮기며, 옮긴 묶음은 제자리로 되돌릴 수 있다', () => {
   const 방 = 방만들기('bundle');
   try {
     방.만들기('검수/옛묶음', [['묶음.json', '{}'], ['화면/a.png', 'png']], 30);
     방.만들기('검수/사슬앞', [['묶음.json', '{}']], 30);
     방.만들기('검수/지키는묶음', [['묶음.json', '{}'], ['_보존.txt', 'x']], 30);
-    방.만들기('검수/처음검수-20261020', [['묶음.json', '{}']], 30);
-    방.만들기('검수/배포대기-20261101', [['묶음.json', JSON.stringify({ 앞: { 이름: '처음검수-20261020' }, 배포후보: '.tmp/후보-20261101/후보.json' })]], 30);
+    방.만들기('검수/배포대기-20261101', [['묶음.json', JSON.stringify({ 배포후보: '.tmp/후보-20261101/후보.json' })]], 30);
     방.만들기('후보-20261101', [['후보.json', JSON.stringify({ 앞판: '../후보-20261020/후보.json' })]], 30);
     방.만들기('후보-20261020', [['후보.json', '{}']], 30);
     방.만들기('검수/새묶음', [['묶음.json', JSON.stringify({ 앞: { 이름: '사슬앞' } })]]);
     방.문서('- **배포 대기:** 검수 ID 배포대기-20261101로 올린다. 배포대기-20261101-둘 은 다른 묶음.\n');
     const 고른 = 자동.고르기(방.옵션());
-    assert.deepEqual(고른.옮길.map((c) => [c.이름, c.까닭]), [['검수/옛묶음', ['옛묶음']]], '문서가 지킨 묶음의 앞 고리 · 배포 후보 · 그 앞 판까지 남는다');
+    assert.deepEqual(고른.옮길.map((c) => [c.이름, c.까닭]).sort(), [['검수/사슬앞', ['옛묶음']], ['검수/옛묶음', ['옛묶음']]], '문서가 지킨 묶음의 배포 후보와 그 앞 판까지 남는다');
     assert.deepEqual(고른.지킨, ['검수/배포대기-20261101']);
     const r = 자동.옮기기(고른.옮길, 방.옵션());
-    assert.deepEqual(r.옮김.map((x) => x.이름), ['검수/옛묶음']);
+    assert.deepEqual(r.옮김.map((x) => x.이름).sort(), ['검수/사슬앞', '검수/옛묶음']);
     assert.ok(fs.existsSync(path.join(방.대기, 오늘이름(), '검수', '옛묶음', '화면', 'a.png')));
-    assert.deepEqual(fs.readdirSync(path.join(방.임시, '검수')).sort(), ['배포대기-20261101', '사슬앞', '새묶음', '지키는묶음', '처음검수-20261020'].sort());
+    assert.deepEqual(fs.readdirSync(path.join(방.임시, '검수')).sort(), ['배포대기-20261101', '새묶음', '지키는묶음'].sort());
     // 모음이 아닌 폴더의 안쪽 · 위로 올라가는 이름은 받지 않는다
     assert.deepEqual(자동.옮기기([{ 이름: '새것/안', 까닭: [] }, { 이름: '검수/../밖', 까닭: [] }, { 이름: '검수/a/b', 까닭: [] }], 방.옵션()).남김.map((x) => x.이유), ['이름이 폴더 하나가 아님', '이름이 폴더 하나가 아님', '이름이 폴더 하나가 아님']);
     const 돌린 = 자동.되돌리기('검수/옛묶음', 방.옵션({ 실행: true }));

@@ -11,7 +11,7 @@ const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 짚은파일, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
 const { 눈띄우기, 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
 const { 눈고르기 } = await 불러오기('검수.mjs');
-const { 나가기전, 본판과같은가, 열린흠글, 차례로 } = await 불러오기('lib/검수기록.mjs');
+const { 나가기전, 배포전확인, 본판과같은가, 열린흠글, 지금기록, 차례로 } = await 불러오기('lib/검수기록.mjs');
 const { 검수자환경, 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
 
 test('바뀐 것의 성질로 깊이를 가른다', () => {
@@ -149,11 +149,13 @@ test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아�
   const 때 = new Date().toISOString(), 흠 = { 번호: 'G-1', 제목: '두 번 결제된다', 곳: 'experiences/shop/src/a.mjs:1', 판정: '이번에깨짐', 얼마나: '가끔', 상태: '열림' };
   const 적기 = (g) => 짓기(기록, { [`${g.이름}/기록.json`]: JSON.stringify({ 만든때: 때, 파일들: ['experiences/shop/src/a.mjs', 'experiences/shop/src/b.mjs'], 회차: [{ 때, 끝: git('rev-parse', 'HEAD'), 눈들: [] }], 지적: [흠], ...g }) });
   const 나감 = (...p) => 나가기전(작업, p.map((x) => path.join(작업, x)));
+  const 확인 = (이름, 까닭) => 배포전확인(작업, [path.join(작업, 'experiences/shop/dist/index.html')], { 이름, 까닭 }); // 배포 도구의 --검수 <이름>과 --검수없이 "<까닭>"
   assert.deepEqual(나감('experiences/shop/dist/index.html'), { 열림: [], 줄: '깨 보지 않고 나감' });
   적기({ 이름: 'shop-pay' });
   const 걸림 = 나감('experiences/shop/dist/index.html');
   assert.deepEqual(걸림.열림, [{ 이름: 'shop-pay', 번호: 'G-1', 제목: '두 번 결제된다' }], '검수한 것은 원천이고 나가는 것은 dist여도 같은 제품이면 안다');
   assert.match(열린흠글(걸림.열림), /넘김 shop-pay G-1 --까닭/);
+  for (const 답 of [확인(), 확인('shop-pay'), 확인('', '글자만 고침')]) assert.match(답.막힘, /두 번 결제된다/, '어느 깃발을 적어도 열린 흠이 그대로 나가면 멈춘다');
   assert.equal(나감('experiences/other/index.html').열림.length, 0, '다른 제품은 상관없다');
   // 깨끗한 사본에서 지어 저장소 밖 폴더에 둔 것도 폴더 이름으로 알아본다
   짓기(집, { '꺼낸판/experiences/shop/src/a.mjs': 'export const a = 1;\n', '꺼낸판/experiences/shop/src/b.mjs': 'export const b = 1;\n', '꺼낸판/experiences/shop/dist/index.html': '<p>1</p>\n' });
@@ -165,6 +167,15 @@ test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아�
   git('commit', '-qam', '고침');
   적기({ 이름: 'shop-pay', 지적: [{ ...흠, 상태: '고침' }], 닫음: { 때, 나무: git('rev-parse', 'HEAD^{tree}') } });
   assert.deepEqual(나감('experiences/shop/dist/index.html'), { 열림: [], 줄: '깨보기 shop-pay 닫힘' });
+  적기({ 이름: 'other-fix', 파일들: ['experiences/other/index.html'], 지적: [], 닫음: { 때, 나무: git('rev-parse', 'HEAD^{tree}') } });
+  for (const [이름, 까닭, 줄] of [
+    ['', '', '깨보기 shop-pay 닫힘'], ['shop-pay', '', '깨보기 shop-pay 닫힘'],
+    ['other-fix', '', '깨보기 shop-pay 닫힘(--검수 other-fix)'], // 이번에 나가는 파일을 본 기록이 아니면 그렇다는 것이 드러난다
+    ['', '글자만 고침', '깨보기 shop-pay 닫힘. 글자만 고침'],
+    ['', '깨보기 shop-pay 닫힘', '깨보기 shop-pay 닫힘'], // 미리 보기가 적어 준 줄을 그대로 옮긴 것
+    ['shop-none', '그냥 나간다', '깨보기 shop-pay 닫힘. 그냥 나간다'], // 둘 다 주면 까닭만 본다
+  ]) assert.deepEqual(확인(이름, 까닭), { 줄 });
+  for (const 이름 of ['shop-none', 'Shop-Pay-r2', path.join(집, '검수', 'shop-pay')]) assert.match(확인(이름).막힘, /이라는 검수 기록이 없다.*검수\.mjs 보기.*이번에 나가는 파일을 본 것: shop-pay 닫힘.*--검수없이 "<까닭>"/);
   const 같나 = (이름, 커밋) => 본판과같은가(작업, 이름, 커밋, ['experiences/shop/src/a.mjs']);
   assert.deepEqual([같나('SHOP-pay', 'HEAD'), 같나('shop-pay', 'HEAD~1'), 같나('shop-none', 'HEAD')], [true, false, false], '닫힌 검수가 본 판이 정말 올라간 판인지 견준다');
   // 닫은 뒤 다시 바뀐 것, 옆에 있는 깨진 기록, 글로만 찾은 지적, 줄끝이 다른 작업본
@@ -173,6 +184,8 @@ test('배포 도구는 확인된 흠이 그대로 나갈 때만 멈추고, 아�
   assert.equal(나감('experiences/shop/dist/index.html').줄, '깨보기 shop-pay 닫힌 뒤 또 바뀜');
   적기({ 이름: 'shop-pay--2', 지적: [{ ...흠, 판정: '읽어서찾음' }], 회차: [{ 때, 끝: git('rev-parse', 'HEAD~1'), 눈들: [] }] });
   assert.equal(나감('experiences/shop/dist/index.html').열림.length, 0, '배포는 깨지는 시험으로 확인한 흠만 멈춘다');
+  assert.deepEqual(['shop-pay', 'shop-pay--2', 'shop-pay--3', 'shop-none', 'Shop-pay', '../shop-pay', undefined].map((이름) => 지금기록(작업, 이름)?.이름 ?? null),
+    ['shop-pay--2', 'shop-pay--2', null, null, null, null, null], '이름만 적으면 이어진 것의 마지막이고, 이름이 될 수 없는 글은 없는 것이다');
   적기({ 이름: 'shop-pay--2', 회차: [{ 때, 끝: git('rev-parse', 'HEAD~1'), 눈들: [] }] });
   짓기(작업, { 'experiences/shop/src/a.mjs': 'export const a = 1;\r\n' });
   assert.deepEqual(나감('experiences/shop/src/a.mjs').열림.map((x) => x.이름), ['shop-pay--2'], '줄끝만 다른 것은 같은 글이다');

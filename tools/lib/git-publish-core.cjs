@@ -18,7 +18,6 @@ const 검사이력 = 있으면('./검사이력.js'); // 편 검사이력 함께 
 const { 조각만들기, 고름읽기, 조각얹기, 줄끝맞추기, 줄나누기, 줄잇기, 줄차이, 공용문서인가, 패치분류 } = require('./git-commit-core.cjs');
 const { 쌓기, 올릴판검사, 세판합치기, 검사멈춤이유 } = require('./git-commit-plan.cjs');
 const { replaceFile } = require('./backup-primitives.cjs');
-const 올림장부도구 = require('./올림장부.cjs');
 const 문서상한 = require('./문서상한.js');
 const 비코드도구 = 있으면('./비코드푸시.cjs'); // 비코드·영상 편 푸시는 로컬 관련 시험을 생략한다(12-20) — 공개 검사·짝 검사는 그대로
 const {
@@ -2469,14 +2468,6 @@ async function 올리기(옵션 = {}) {
             + '다시 올리면 그때의 상태로 다시 가르고, 못 맡기면 올리기 전에 모두 돈다', ...요약 };
         }
       }
-      // 올림 장부(tools/lib/올림장부.cjs, 11-12 — 내커밋 올리기와 같이 쓴다): push 직전에 이번에 올릴 커밋을 이 작업본 git 폴더에 적는다.
-      // 검수 합침 고리(`검수묶음.mjs 다시 --합침만`)가 앞 검수 뒤 이 세션이 따로 올린 커밋을 남의 커밋과 가르는 데 쓴다 — git에는 세션 표시가 없다.
-      // 못 적으면 올리지 않는다(적지 못한 채 올라가면 합침만이 남의 커밋으로 본다). 거절돼 다시 쌓으면 그 판도 다시 적는다(안 올라간 이름은 해가 없다).
-      try {
-        올림장부도구.적기(c.gitdir, git.글(['rev-list', '--reverse', `${O}..${계획.머리}`]).split('\n').filter(Boolean), { 바탕: B, 원격: c.원격, 가지: c.원격가지 });
-      } catch (e) {
-        return { 결과: '멈춤', 이유: `올림 장부를 적지 못해 아무것도 올리지 않았다 — ${e.message}`, ...요약 };
-      }
       if (이어 && (머리(c) !== B || git.글(['symbolic-ref','HEAD']) !== c.가지)) return { 결과: '멈춤', 이유: '작업 중 가지나 커밋이 바뀌었다' };
       if (c.고리.push직전) c.고리.push직전(차례);
       const p = git.돌리기(['push', '--porcelain', c.원격, `${계획.머리}:refs/heads/${c.원격가지}`], { 허용: null });
@@ -2657,10 +2648,10 @@ const 일꾼생략허용경로 = /^(?:docs|tools|tests|\.claude)\//;
 const 일꾼생략제외경로 = [
   /^docs\/마케팅\/온라인마케팅지도\/engagement\/company\//,
   /^docs\/_ops\/돈장부\.json$/,
-  /^tools\/(?:검수(?:묶음)?\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|관련시험\.js|ci넓은시험\.js|ci빨간불\.js|ci읽기대조\.cjs)$/,
-  /^tools\/lib\/(?:검수[^/]*\.mjs|PC백엔드후보\.mjs|GPT검수모델\.js|제미나이구독호출\.js|git-publish-core\.cjs|git-commit-core\.cjs|올림장부\.cjs|관련시험몰이\.cjs)$/,
+  /^tools\/(?:검수\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|관련시험\.js|ci넓은시험\.js|ci빨간불\.js|ci읽기대조\.cjs)$/,
+  /^tools\/lib\/(?:검수[^/]*\.mjs|GPT검수모델\.js|제미나이구독호출\.js|git-publish-core\.cjs|git-commit-core\.cjs|관련시험몰이\.cjs)$/,
   /^tools\/(?:company-messenger|company-release|conditional-qa|검수지시문)\//,
-  /^tests\/.*(?:conditional-qa|바로올리기|내커밋|배포판|올림장부|git-publish|company-release|company-messenger|검수|공개|운영사본|관련시험|ci넓은시험|ci빨간불|ci읽기대조|deploy|clasp)/i,
+  /^tests\/.*(?:conditional-qa|바로올리기|내커밋|배포판|git-publish|company-release|company-messenger|검수|공개|운영사본|관련시험|ci넓은시험|ci빨간불|ci읽기대조|deploy|clasp)/i,
   /^\.claude\/hooks\//,
   /(?:auth|secret|backup|migration|supabase|security|clasp)/i,
   /(?:인증|비밀|백업|보안|결제|돈)/,

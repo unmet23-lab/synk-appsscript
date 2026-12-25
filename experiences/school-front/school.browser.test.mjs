@@ -666,7 +666,7 @@ test('앱 안 실전 모의 줄: 이어 풀기 · 새 회 · 지난 결과가 �
   assert.equal(await f.$(kind==='resume'?'[data-act=fmNew]':'[data-act=fmResume]'),null,`${width} ${lang} ${kind}: 이어 풀기와 새 회 단추는 함께 서지 않는다`);
   assert.ok(await f.$('.k4-fm-past [data-act=fmPast]'),`${width} ${lang} ${kind}: 지난 결과 줄`);
   assert.deepEqual(await f.evaluate(look),[],`${width}×${height} ${lang} ${kind}`);
-  // SYNK_SHOTS=<폴더>면 검수 캡처 꼴(<폴더>/후/<폭>/<말>-keep4-<줄>.png · .txt)로 남긴다(검수묶음.mjs 준비 --캡처). 실전 모의 줄이 보이게 그 줄을 가운데로 둔다.
+  // SYNK_SHOTS=<폴더>면 검수 캡처 꼴(<폴더>/후/<폭>/<말>-keep4-<줄>.png · .txt)로 남긴다. 실전 모의 줄이 보이게 그 줄을 가운데로 둔다.
   if(process.env.SYNK_SHOTS){
    const dir=path.join(path.resolve(process.env.SYNK_SHOTS),'후',String(width));(await import('node:fs')).mkdirSync(dir,{recursive:true});
    await f.evaluate(()=>document.querySelector('.k4-fm, .k4-full')?.scrollIntoView({block:'center'}));await page.mouse.move(2,2);await wait(150);

@@ -10,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { REPO, 원도구, 도구, 속, 블롭id, sha, sha12, 글, 쓰기, 점검원문, 새공개본, 공개서버 } = require('./lib/공개판.cjs');
+const { REPO, 도구, 속, 블롭id, sha, sha12, 글, 쓰기, 점검원문, 새공개본, 공개서버 } = require('./lib/공개판.cjs');
 
 // ── 검사 ────────────────────────────────────────────────────────────────────────
 
@@ -281,21 +281,6 @@ test('도구 사본 = 배포 점검 목록(10-23 판): 샌 꼴은 잡고 공개�
   assert.deepEqual([...함수[0].matchAll(/\.match\(\/(.+?)\/i\)/g)].map((m) => m[1]), [풀기(사본.낱말), 풀기(사본.태그)]);
 });
 
-// ── 승인 ────────────────────────────────────────────────────────────────────────
-
-test('새 탭 로그인 복구의 직접 승인은 계획 번호가 같아도 다른 바이트와 점검 생략을 거절한다', () => {
-  const 후보 = { 계획: '6ad1aeff7057', 공개전점검: { 결과: '통과' }, 항목: [
-    { 경로: 'account/dist/platform.js', 종류: '바꿈', 모드: '100644', 버퍼: Buffer.from('다른 파일') },
-  ] };
-  const 승인 = 원도구._시험.포털복귀승인;
-  assert.match(승인(후보, {}).사유[0], /승인과 다르다/);
-  assert.equal(승인({ ...후보, 계획: '5bab6c45a6f8' }, {}).통과, false);
-  assert.equal(승인({ ...후보, 계획: 'e6e520999c5e' }, {}).통과, false);
-  assert.equal(승인({ ...후보, 계획: 'c03a9548f182' }, {}).통과, false);
-  assert.equal(승인({ ...후보, 공개전점검: { 결과: '건너뜀' } }, {}).통과, false);
-  assert.equal(승인(후보, { 원격주소: 'file:///tmp/repo' }).통과, false);
-});
-
 // ── 채우기 ───────────────────────────────────────────────────────────────────────
 
 test('채우기: 기본은 PATH 면접 영상 — 쿼리 없는 주소로 받고 HEAD로 x-cache를 적는다', async (t) => {
@@ -409,27 +394,14 @@ test('도구 사본(256자 넘는 base64)은 OneDrive 문서 백업 검토 목�
 // ── 관문 모듈 · 공용 작업본 ────────────────────────────────────────────────────────────
 
 test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master와 다르면 사본을 열기 전에 멈춘다 — 판정기 앞머리 git diff는 공개.js만 본다(2026-11-09)', async () => {
-  const 속 = 원도구._시험;
+  const 속 = 도구._시험;
   // 공개.js에서 따라가며 부르는 저장소 안 모듈은 다 목록에 있어야 한다 — 새 모듈을 부르면 여기서 걸려 목록(과 허용 줄의 설명)을 함께 본다.
-  // 검수자를 부르는 통로와 끝 stderr 안내(현장주입.js)는 --실행의 판정에 안 쓰여 뺀다.
-  // tools/lib/오픈AI키.mjs는 GPT 구독 몫이 다 찬 날 검수 도구가 GPT 검수자를 API 크레딧으로 부르는 통로다(12-02). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
-  // tools/lib/클로드구독계정.js는 Claude 검수자의 구독 10계정 순환 · 무료 API 크레딧 호출 통로다(12-03). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
-  // tools/lib/agy계정.js는 카본 검수자의 다중 agy 계정 순환 · 역할 차례 호출 통로다(12-07). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
-  // tools/lib/카본웹부르기.js는 카본 검수자를 Gemini Ultra 웹 줄로 부르는 통로다(12-16). 검수묶음.mjs의 「카본」 명령 안에서만 부르고, 확인 · 증명 판정은 이 모듈을 쓰지 않는다(웹 답의 모델 이름도 검수묶음.mjs 안 상수로 본다).
-  // tools/lib/고유학습포집.js(와 그 아래 원장스풀러.js)는 검수묶음.mjs를 직접 실행한 「확인」 명령만 통과한 고침을 학습 스풀에 남기는 Fail-Open 통로다(12-12).
-  // 공개.js는 검수묶음에서 검수확인 · 보이는이름만 가져오므로 확인 · 증명 판정은 이 모듈을 쓰지 않는다(관문모듈에 넣으면 이 모듈을 고치는 세션마다 공개가 멈춘다).
-  // tools/lib/검수고유진단.js(와 그 아래 판단모델연결.js·판단모델.js·cortex-common.cjs)도 검수묶음.mjs를 직접 실행한 「확인」·「집계」 명령만 통과한 사슬에 읽기 전용 Guard 자문을 덧붙이는 Fail-Open 통로다(12-17).
-  // desktop/src/claude-auth-lock.cjs는 Claude 검수자를 부를 때(CLAUDE단건부르기)만 계정 폴더 격리 · 활성 세션 잠금을 거는 통로다(f98d026 12-13). 확인 · 증명 판정은 이 모듈을 쓰지 않는다.
+  // 끝 stderr 안내(현장주입.js)는 --실행의 판정에 안 쓰여 뺀다.
   // desktop/tools/update-signing.cjs는 PC 앱 공개 도구가 피드에 서명할 때만 쓰는 모듈이다(12-16). 공개.js는 그 도구의 판 번호 줄 맞춤만 쓰고 서명 · 판정은 이 모듈을 거치지 않는다.
   // desktop/src/platform-update.cjs는 PC 앱 공개 도구가 판을 낼 때 피드 모양 검사(validateRelease)에만 쓴다(12-16). 공개.js의 판 번호 줄 맞춤과 피드 읽기(PC피드읽기)는 이 모듈을 거치지 않는다.
   //   그 도구는 이 모듈을 「있으면 저장소 자리, 없으면 공개 사본 자리」의 조건부 require로 부르므로 아래 따라가기가 그 꼴도 읽는다(교차 검수 GA5).
-  const 통로 = new Set(['tools/codex계정.js', 'desktop/src/ai-subscriptions.cjs', 'tools/lib/그록호출.js', 'tools/lib/제미나이구독호출.js', 'tools/lib/오픈AI키.mjs', 'tools/lib/클로드구독계정.js', 'tools/lib/agy계정.js', 'tools/lib/카본웹부르기.js', 'tools/현장주입.js', 'tools/lib/고유학습포집.js', 'tools/lib/검수고유진단.js', 'desktop/src/claude-auth-lock.cjs', 'desktop/tools/update-signing.cjs', 'desktop/src/platform-update.cjs']);
-  // 검수 준비·다시에서만 도는 개발 시험의 지연 호출 두 곳이다. 모듈 자체를 통로 목록에 넣지 않는다.
-  // 시험돌리기 밖에서 같은 모듈을 다시 부르면 원래의 관문 의존성 검사가 그대로 따라간다.
-  const { 시험돌리기 } = await import('../tools/검수묶음.mjs');
-  const 시험본문 = 시험돌리기.toString();
-  const 시험전용 = new Set(['./일꾼시험.js', './lib/관련시험몰이.cjs']);
-  const 확인한호출 = [], 조건부 = [];
+  const 통로 = new Set(['tools/현장주입.js', 'desktop/tools/update-signing.cjs', 'desktop/src/platform-update.cjs']);
+  const 조건부 = [];
   const 본 = new Set(), 줄 = ['tools/공개.js'];
   while (줄.length) {
     const 파일 = 줄.pop();
@@ -438,18 +410,9 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
     const 글 = fs.readFileSync(path.join(REPO, 파일), 'utf8');
     for (const m of 글.matchAll(/(?:require|import)\(\s*'(\.{1,2}\/[^']+)'\s*\)|from\s+'(\.{1,2}\/[^']+)'|require\(\s*fs\.existsSync\(\s*path\.join\(\s*__dirname\s*,\s*'(\.{1,2}\/[^']+)'\s*\)\s*\)\s*\?/g)) {
       if (m[3]) 조건부.push(`${파일} → ${m[3]}`);
-      if (파일 === 'tools/검수묶음.mjs' && 시험전용.has(m[1])) {
-        const 시작 = 글.indexOf(시험본문);
-        assert.notEqual(시작, -1, '실제 개발 시험 함수의 범위를 확인한다');
-        if (m.index >= 시작 && m.index + m[0].length <= 시작 + 시험본문.length && m[0].startsWith('require(')) {
-          확인한호출.push(m[1]);
-          continue;
-        }
-      }
       줄.push(path.posix.join(path.posix.dirname(파일), m[1] || m[2] || m[3]));
     }
   }
-  assert.deepEqual(확인한호출.sort(), [...시험전용].sort(), '개발 시험 전용 호출 두 곳만 구분한다');
   assert.deepEqual(조건부, ['desktop/tools/publish-platform-release.cjs → ../src/platform-update.cjs'], 'PC 앱 공개 도구의 조건부 require도 따라간다');
   본.delete('tools/공개.js');
   assert.deepEqual([...본].sort(), 속.관문모듈.filter((p) => !p.endsWith('.json')).sort(), '관문모듈과 실제로 따라가며 부르는 모듈이 같다');
@@ -461,8 +424,8 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
   assert.deepEqual(속.관문모듈다름((인자) => { 불림.push(인자); return { status: 0, stdout: 인자[0] === 'ls-tree' ? tracked : '' }; }), []);
   assert.deepEqual(불림[0].slice(0, 5), ['diff', '--name-only', '-z', 'origin/master', '--']);
   assert.deepEqual(불림[0].slice(5), 속.관문모듈.map((p) => `:/${p}`), '저장소 뿌리 기준으로 견준다');
-  assert.deepEqual(속.관문모듈다름(([cmd]) => ({ status: 0, stdout: cmd === 'ls-tree' ? tracked : 'tools/검수묶음.mjs\0tools/lib/검수증명.mjs\0' })), ['tools/검수묶음.mjs', 'tools/lib/검수증명.mjs']);
-  const localOnly = 'tools/lib/PC백엔드후보.mjs';
+  assert.deepEqual(속.관문모듈다름(([cmd]) => ({ status: 0, stdout: cmd === 'ls-tree' ? tracked : 'tools/공개전점검.js\0tools/lib/검수기록.mjs\0' })), ['tools/공개전점검.js', 'tools/lib/검수기록.mjs']);
+  const localOnly = 'tools/lib/검수판정.mjs';
   assert.deepEqual(속.관문모듈다름(([cmd]) => ({ status: 0, stdout: cmd === 'ls-tree' ? tracked.replace(localOnly + '\0', '') : '' })), [localOnly]);
 
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '공개-관문-'));
@@ -471,13 +434,13 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
     fs.writeFileSync(파일, 'x');
     const 사본 = path.join(방, '사본');
     const 입력 = { 항목: [`a.txt=${파일}`], 실행: true, 계획: 'abc', 메시지: 'x', 검수: 'y', 사본 };
-    const 다름 = await 원도구.올리기({ ...입력, _관문모듈다름: () => ['tools/검수묶음.mjs'] });
+    const 다름 = await 도구.올리기({ ...입력, _관문모듈다름: () => ['tools/lib/검수기록.mjs'] });
     assert.equal(다름.결과, '멈춤');
-    assert.match(다름.이유, /tools\/검수묶음\.mjs/);
+    assert.match(다름.이유, /tools\/lib\/검수기록\.mjs/);
     assert.match(다름.이유, /따라가기/, '뒤처졌을 때의 길을 함께 보인다');
     assert.ok(!fs.existsSync(사본), '멈출 때 사본(원격)을 건드리지 않는다');
     // 못 견주면 통과가 아니다(origin/master가 없는 곳 등)
-    const 못봄 = await 원도구.올리기({ ...입력, _관문모듈다름: () => 속.관문모듈다름(() => ({ status: 128, stderr: "fatal: bad revision 'origin/master'" })) });
+    const 못봄 = await 도구.올리기({ ...입력, _관문모듈다름: () => 속.관문모듈다름(() => ({ status: 128, stderr: "fatal: bad revision 'origin/master'" })) });
     assert.equal(못봄.결과, '멈춤');
     assert.match(못봄.이유, /견주지 못했다 — fatal: bad revision/);
     assert.ok(!fs.existsSync(사본));
@@ -487,7 +450,7 @@ test('관문 모듈: 진짜 공개는 검수 · 점검 모듈이 origin/master�
 });
 
 test('공용 작업본에서 상대 경로로 git에 없는 파일을 올리려 하면 멈추고, 추적 파일 · 공용 밖 · 절대 경로 · 세션 사본은 지나간다', (t) => {
-  const 속 = 원도구._시험;
+  const 속 = 도구._시험;
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-publish-common-'));
   const 앞자리 = process.cwd();
   t.after(() => { process.chdir(앞자리); fs.rmSync(방, { recursive: true, force: true, maxRetries: 5 }); });

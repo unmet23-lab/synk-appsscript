@@ -15,20 +15,14 @@ const 검수뿌리 = path.join(임시, '검수');
 for (const k of Object.keys(process.env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(k)) delete process.env[k];
 process.env.SYNK_ORIGIN_BOARD_DIR = path.join(임시, '기본판');
 process.env.SYNK_ORIGIN_BOARD_GIT = 저장소;
-process.env.SYNK_REVIEW_DIR = 검수뿌리;
-// 검수 도구의 확인은 가짜다. 꺼내 준 판의 src/a.txt가 검수본(v1)일 때만 지난다. 이름에 open이 든 묶음은 지적이 열려 있다고 함께 답한다.
-// moved가 든 묶음은 배포 후보 폴더가, ring이 든 묶음은 앞 고리가 치워져 확인이 멈춘다. 멈춘 답에는 열린 지적이 빠지고, 대조를 빼고 물으면 앞 고리가 없는 것만 다시 멈춘다.
+process.env.SYNK_REVIEW_HOME = 검수뿌리;
+// 검수 도구의 확인은 가짜다. 진짜처럼 저장소에서 불려야 하고, 이름에 open이 든 검수는 고치지 않은 흠을 표준 출력에 찍고 종료 2로 끝난다.
 const 가짜확인 = path.join(임시, '가짜확인.cjs');
 fs.writeFileSync(가짜확인, [
-  "const fs = require('node:fs'); const path = require('node:path');",
-  "const 이름 = process.argv[3], 대조없이 = process.argv.includes('--대조없이');",
-  "const 멈춤 = (파일) => { console.log(JSON.stringify({ 통과: false, 사유: [`ENOENT: no such file or directory, open 'C:\\\\x\\\\${파일}'`] })); process.exit(1); };",
-  "if (이름.includes('ring')) 멈춤('.tmp\\\\검수\\\\moved-r1\\\\묶음.json');",
-  "if (이름.includes('moved') && !대조없이) 멈춤('.tmp\\\\공개후보\\\\후보.json');",
-  "const 자리 = process.argv[process.argv.indexOf('--저장소') + 1];",
-  "const 맞나 = 대조없이 || fs.readFileSync(path.join(자리, 'src', 'a.txt'), 'utf8') === 'v1';",
-  "const 사유 = [...(이름.includes('open') ? ['GA1 P1 미해결'] : []), ...(맞나 ? [] : ['검수 뒤 파일 변경: src/a.txt', '바뀐 부분만 다시 검수한다: node tools/검수묶음.mjs 다시 <새 이름> --앞 x'])];",
-  "console.log(JSON.stringify({ 통과: !사유.length, 사유 })); process.exit(사유.length ? 1 : 0);",
+  "const 이름 = process.argv[3];",
+  "if (process.argv[2] !== '확인' || !require('node:fs').existsSync('.git')) { console.error('부른 꼴이 다르다'); process.exit(1); }",
+  "if (이름.includes('open')) { console.log(`${이름}: 닫은 뒤 답이 달라진 입력 1개\n   1 → 2\n${이름}: 고치지 않은 흠 1개\n   GA1. 저장이 안 된다`); process.exit(2); }",
+  "console.log(`${이름}: 닫혔고 쌓인 시험이 모두 초록이다`);",
 ].join('\n'));
 process.env.SYNK_ORIGIN_BOARD_REVIEW_CHECK = 가짜확인;
 
@@ -114,14 +108,10 @@ function 거절(폴더, id, 코드, 값) {
   assert.equal(읽기(폴더, id), 앞, '거절된 장의 파일이 바뀌었다');
   return 오류.message;
 }
-const 읽은답 = { 상태: '읽음', 차단증거: null, 원문: '{"findings":[]}' };
-const 한도답 = { 상태: '막힘', 차단증거: { 종류: '한도', 도구: 'codex', 원문: 'GPT quota — 몫이 남은 Pro 계정이 없다(모두 주간이나 5시간 100%) · 시험' }, 원문: '' };
-function 묶음(이름, 종류 = '백엔드', 답 = 읽은답, 경로들 = ['src/a.txt']) {
-  const 폴더 = path.join(검수뿌리, 이름);
-  fs.mkdirSync(폴더, { recursive: true });
-  fs.writeFileSync(path.join(폴더, '묶음.json'), JSON.stringify({ 이름, 종류, 정책: { 필수: ['GPT'] }, 파일: 경로들.map((v) => ({ 경로: v })), 묶음: [{ 이름: 'A' }] }));
-  fs.writeFileSync(path.join(폴더, 'GPT-A.json'), JSON.stringify(답));
-  return 이름;
+/** 검수 기록 하나를 적는다. 닫힌 것이 기본이다. */
+function 검수(이름, { 파일들 = ['src/a.txt'], 닫음 = { 때: '2026-12-10T00:00:00Z' } } = {}) {
+  fs.mkdirSync(path.join(검수뿌리, 이름), { recursive: true });
+  fs.writeFileSync(path.join(검수뿌리, 이름, '기록.json'), JSON.stringify({ 이름, 파일들, 회차: [], 지적: [], 닫음 }));
 }
 
 test('판 밖에서 끝난 장은 보류에서 바로 반영됨으로 닫히고, 다시 열어 고친 뒤에도 구현 회차의 근거를 묻지 않는다', (t) => {
@@ -217,7 +207,7 @@ test('올린 커밋이 이 장의 것임이 커밋 글, 이 장의 기록, 결�
   assert.match(거절(폴더, 남의일, 3, { 확인커밋: 커밋.뒤 }), /다른 장의 일이라고 적힌 커밋/);
   판.적기({ 폴더, id: 남의일, 누가: '개발 세션', 글: `함께 고쳐 올린 커밋 ${커밋.뒤.slice(0, 10)}`, 현재ms: 지금 });
   assert.equal(닫기(폴더, 남의일, { 확인커밋: 커밋.뒤, 미리: true }).미리, true);
-  // 올린 커밋 뒤에 이 장이 같은 파일을 또 고쳤으면 그 커밋으로 닫는다(검수 묶음이 없는 장도 같다)
+  // 올린 커밋 뒤에 이 장이 같은 파일을 또 고쳤으면 그 커밋으로 닫는다(검수를 묻지 않는 장도 같다)
   const 또 = '261208-ACADEMY-fixed-again';
   장쓰기(폴더, 또);
   assert.match(거절(폴더, 또, 3), new RegExp(`이 장\\(${또}\\)이 같은 파일을 고친 커밋이 있다\\(${커밋.뒤.slice(0, 10)}`));
@@ -238,24 +228,29 @@ test('올린 커밋이 이 장의 것임이 커밋 글, 이 장의 기록, 결�
   assert.equal(닫기(폴더, '261208-ALL-named-commit', { 확인커밋: 커밋.이름, 결과: 'https://synk.im/world/', 미리: true }).미리, true);
 });
 
-test('묶음을 묻는 장은 이 장의 묶음인지와 올린 커밋의 파일이 검수본과 같은지를 본다', (t) => {
+test('검수를 묻는 장은 이름으로 이 장의 검수인지를 보고, 기록이 없는 옛 검수는 까닭과 함께 이 장의 기록에 적혀 있어야 받는다', (t) => {
   const 폴더 = 임시판(t), id = '261208-ACADEMY-ledger-sum';
-  const 값 = { 검수: '첫 검수 통과', 검수자: '6.3 아스트라' };
-  // 맡기 전에 적힌 이름은 이번에 만든 결과의 묶음이 아니다
+  const 값 = { 검수: '첫 검수 통과', 검수자: 'GPT' }, 까닭 = '옛 검수로 끝까지 통과했다';
+  const 옛 = (이름) => ({ ...값, 검수묶음: 이름, 대조까닭: 까닭 });
+  // 맡기 전에 적힌 이름은 이번에 만든 결과의 검수가 아니다
   장쓰기(폴더, id, { 검수행: '백엔드', 기록: ['- 2026-12-08 09:00 기획: 기획됨 — 글: 설계 검토 묶음 counted-old', 맡은줄] });
-  for (const 이름 of ['counted-1210', 'counted-old', 'origin-261208-ACADEMY-other-a', 'origin-261208-ACADEMY-ledger-sum-a']) 묶음(이름);
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'counted-old' }), /이 장의 묶음인지 알 수 없다/);
-  판.적기({ 폴더, id, 누가: '개발 세션', 글: '검수 묶음 counted-1210b와 origin-261208-ACADEMY-other-a, 고친 파일 src/counted-1210.test.js와 qa/counted-1210', 현재ms: 지금 });
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'counted-1210' }), /적기 261208-ACADEMY-ledger-sum --글 "검수 묶음 counted-1210"/, '더 긴 이름이나 파일 경로의 일부는 적힌 것이 아니다');
-  거절(폴더, id, 3, { ...값, 검수묶음: 'origin-261208-ACADEMY-other-a' }); // 다른 장의 표준 이름은 적혀 있어도 받지 않는다
+  for (const 이름 of ['origin-261208-academy-other-a', 'origin-261208-academy-ledger-sum-a']) 검수(이름);
+  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'counted-old' }), /검수 「counted-old」의 기록이 없다\. 옛 검수 기록은 더 읽지 않는다\. --검수묶음에 새 검수 이름\(origin-261208-academy-ledger-sum-…\)을 적거나, .*--대조까닭으로 적는다/);
+  assert.match(거절(폴더, id, 3, 옛('counted-old')), /이 장의 검수인지 알 수 없다/);
+  판.적기({ 폴더, id, 누가: '개발 세션', 글: '검수 묶음 counted-1210b와 origin-261208-ACADEMY-other-b, 고친 파일 src/counted-1210.test.js와 qa/counted-1210', 현재ms: 지금 });
+  assert.match(거절(폴더, id, 3, 옛('counted-1210')), /적기 261208-ACADEMY-ledger-sum --글 "검수 묶음 counted-1210"/, '더 긴 이름이나 파일 경로의 일부는 적힌 것이 아니다');
+  // 다른 장의 표준 이름은 기록이 있어도, 이 장의 기록에 적혀 있어도 받지 않는다
+  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'origin-261208-ACADEMY-other-a' }), /이 장\(261208-ACADEMY-ledger-sum\)의 것이 아니다/);
+  assert.match(거절(폴더, id, 3, 옛('origin-261208-ACADEMY-other-b')), /이 장\(261208-ACADEMY-ledger-sum\)의 것이 아니다/);
   판.적기({ 폴더, id, 누가: '개발 세션', 글: '검수 답은 .tmp/검수/Counted-1210에 있다', 현재ms: 지금 });
-  닫기(폴더, id, { ...값, 검수묶음: 'counted-1210' });
-  assert.match(끝줄(폴더, id), new RegExp(`검수묶음 「counted-1210」 .*올린날 「2026-12-10」 글: .*\\(검수 확인은 올린 커밋 ${커밋.결과.slice(0, 10)}의 판으로, 그 뒤 같은 파일을 고친 다른 커밋 ${커밋.뒤.slice(0, 10)}\\)$`));
-  // 뒤에 고친 커밋이 이 장의 기록에 적혀 있으면 이 장의 고침이라 앞 커밋으로 닫지 못하고, 뒤 커밋으로는 검수본과 달라 닫지 못한다
-  const 또고친 = '261208-ACADEMY-ledger-again';
+  닫기(폴더, id, 옛('counted-1210'));
+  assert.match(끝줄(폴더, id), new RegExp(`검수묶음 「counted-1210」 .*올린날 「2026-12-10」 글: .*\\(올린 커밋 ${커밋.결과.slice(0, 10)}, 그 뒤 같은 파일을 고친 다른 커밋 ${커밋.뒤.slice(0, 10)}\\) \\(맞춰 볼 기록이 없는 옛 검수: counted-1210\\. 이 장의 검수로 본 까닭: ${까닭}\\)$`));
+  // 뒤에 고친 커밋이 이 장의 기록에 적혀 있으면 이 장의 고침이라, 새 검수든 옛 검수든 앞 커밋으로 닫지 못한다
+  const 또고친 = '261208-ACADEMY-ledger-again', 새이름 = 'origin-261208-academy-ledger-again-a';
+  검수(새이름);
   장쓰기(폴더, 또고친, { 검수행: '백엔드', 기록: [맡은줄, `- 2026-12-10 09:00 개발 세션: 적음 — 검수 묶음 counted-1210, ${커밋.결과.slice(0, 9)}에 올리고 ${커밋.뒤.slice(0, 9)}에서 고침`] });
-  assert.match(거절(폴더, 또고친, 3, { ...값, 검수묶음: 'counted-1210' }), new RegExp(`이 장\\(${또고친}\\)이 같은 파일을 고친 커밋이 있다\\(${커밋.뒤.slice(0, 10)}`));
-  assert.match(거절(폴더, 또고친, 3, { ...값, 검수묶음: 'counted-1210', 확인커밋: 커밋.뒤 }), /검수 뒤 파일 변경/);
+  for (const 더 of [옛('counted-1210'), { ...값, 검수묶음: 새이름 }]) assert.match(거절(폴더, 또고친, 3, 더), new RegExp(`이 장\\(${또고친}\\)이 같은 파일을 고친 커밋이 있다\\(${커밋.뒤.slice(0, 10)}`));
+  assert.equal(닫기(폴더, 또고친, { ...값, 검수묶음: 새이름, 확인커밋: 커밋.뒤, 미리: true }).미리, true);
 
   // 경로로 적혔으면 검수 폴더(.tmp/검수/<이름>)일 때만 묶음을 적은 것이다
   const 적힘 = (글) => {
@@ -274,35 +269,34 @@ test('묶음을 묻는 장은 이 장의 묶음인지와 올린 커밋의 파일
   }
   for (const 글 of ['작업 경로 src/미검수/counted-1210', 'qa/검수/counted-1210', 'counted-1210.json', 'old-counted-1210', '.tmp/검수/counted-1210-b/']) assert.equal(적힘(글), false, 글);
 
-  // 이 장의 이름이 든 표준 묶음은 기록에 없어도 된다. 표준 꼴이 아니면 이 장의 이름이 들어 있어도 기록에 적혀 있어야 하고, 맡은 줄에 적은 이름은 세지 않는다.
-  const 누구것 = (장id, 이름, 모든id) => 판.반영판정(장읽기(폴더, 장id), { 효력: { 검수: 값.검수 }, 준값: { ...값, 검수묶음: 이름 }, 확인하기: () => null, ...(모든id ? { 모든id } : {}) }).까닭;
+  // 새 검수는 이름만으로 이 장의 것임을 안다. 기록이 없는 옛 검수는 이 장의 이름이 들어 있어도 기록에 적혀 있어야 하고, 맡은 줄에 적은 이름은 세지 않는다.
+  const 누구것 = (장id, 이름, 더 = {}) => 판.반영판정(장읽기(폴더, 장id), { 효력: { 검수: 값.검수 }, 준값: { ...값, 검수묶음: 이름 }, 확인하기: () => null, ...더 }).까닭;
   장쓰기(폴더, id, { 검수행: '백엔드', 기록: ['- 2026-12-09 09:00 개발 세션: 보류 — 글: 판 밖에서 만든다: ledger-sum-1209 뒤를 잇는다'] });
-  묶음('ledger-sum-1209'); 묶음('origin-261208-ACADEMY-ledger-sum');
+  검수('origin-261208-academy-ledger-sum');
   assert.equal(누구것(id, 'origin-261208-ACADEMY-ledger-sum-a'), null);
-  assert.match(누구것(id, 'ledger-sum-1209'), /이 장의 묶음인지 알 수 없다/);
-  // 이름이 이 장의 이름으로 시작하는 다른 장이 판에 있으면 그 장의 묶음은 받지 않는다. 그런 장이 없으면 이 장의 묶음 이름이다.
+  assert.match(누구것(id, 'ledger-sum-1209', { 대조까닭: 까닭 }), /이 장의 검수인지 알 수 없다/);
+  // 이름이 이 장의 이름으로 시작하는 다른 장이 판에 있으면 그 장의 검수는 받지 않는다. 그런 장이 없으면 이 장의 검수 이름이다.
   const 짧은장 = '261208-ACADEMY-ledger';
   장쓰기(폴더, 짧은장, { 검수행: '백엔드' });
   for (const 이름 of ['origin-261208-ACADEMY-ledger-sum-a', 'origin-261208-ACADEMY-ledger-sum']) {
     assert.match(거절(폴더, 짧은장, 3, { ...값, 검수묶음: 이름 }), /이 장\(261208-ACADEMY-ledger\)의 것이 아니다/, 이름);
-    assert.equal(누구것(짧은장, 이름, [짧은장]), null, 이름);
+    assert.equal(누구것(짧은장, 이름, { 모든id: [짧은장] }), null, 이름);
   }
 
-  // 고객 화면과 백엔드 두 행이면 묶음도 둘이 있어야 한다
+  // 검수 하나가 고객 화면과 백엔드 두 행을 함께 덮는다
   const 둘 = '261208-ACADEMY-two-rows';
-  장쓰기(폴더, 둘, { 검수행: '고객 화면 + 백엔드', 재는값: ['- 측정 경로: /korean/idioms/', '- 14일 목표: 방문 20회 이상', '- 들어올 길: 숏폼 캡션의 주소', '- 핵심 행동: 세 문제를 끝내기'], 기록: [맡은줄, '- 2026-12-10 09:00 개발 세션: 적음 — 검수 묶음 rows-ui와 rows-be'] });
-  묶음('rows-ui', '화면'); 묶음('rows-be');
-  거절(폴더, 둘, 3, { ...값, 검수묶음: 'rows-be' });
-  닫기(폴더, 둘, { ...값, 검수묶음: 'rows-ui, rows-be' });
+  장쓰기(폴더, 둘, { 검수행: '고객 화면 + 백엔드', 재는값: ['- 측정 경로: /korean/idioms/', '- 14일 목표: 방문 20회 이상', '- 들어올 길: 숏폼 캡션의 주소', '- 핵심 행동: 세 문제를 끝내기'], 기록: [맡은줄] });
+  검수('origin-261208-academy-two-rows-a');
+  닫기(폴더, 둘, { ...값, 검수묶음: 'origin-261208-academy-two-rows-a' });
 });
 
-test('파일이 많아 경로를 명령줄에 다 실을 수 없는 묶음도 닫히고, 그 가운데 하나라도 덜 올라갔으면 거절한다', (t) => {
+test('파일이 많아 경로를 명령줄에 다 실을 수 없는 검수도 닫히고, 그 가운데 하나라도 덜 올라갔으면 거절한다', (t) => {
   const 폴더 = 임시판(t), id = '261208-ACADEMY-many-files';
-  const 값 = { 검수: '첫 검수 통과', 검수자: '6.3 아스트라', 검수묶음: 'many-1210' };
+  const 값 = { 검수: '첫 검수 통과', 검수자: 'GPT', 검수묶음: 'origin-261208-academy-many-files-a' };
   const 많은 = Array.from({ length: 700 }, (_, i) => `experiences/world-home/assets/avatar-textiles/많은 파일 ${String(i).padStart(4, '0')}.webp`);
   assert.ok(많은.join(' ').length > 32767);
-  묶음('many-1210', '백엔드', 읽은답, ['src/a.txt', ...많은]);
-  장쓰기(폴더, id, { 검수행: '백엔드', 기록: [맡은줄, '- 2026-12-10 09:00 개발 세션: 적음 — 검수 묶음 many-1210'] });
+  검수(값.검수묶음, { 파일들: ['src/a.txt', ...많은] });
+  장쓰기(폴더, id, { 검수행: '백엔드', 기록: [맡은줄] });
   const 끝파일 = path.join(저장소, 많은.at(-1));
   fs.mkdirSync(path.dirname(끝파일), { recursive: true });
   fs.writeFileSync(끝파일, '아직 올리지 않음');
@@ -311,33 +305,23 @@ test('파일이 많아 경로를 명령줄에 다 실을 수 없는 묶음도 �
   assert.match(끝줄(폴더, id), new RegExp(`그 뒤 같은 파일을 고친 다른 커밋 ${커밋.뒤.slice(0, 10)}`));
 });
 
-test('검수본과 맞춰 보지 못한 묶음은 검수 기록이 온전할 때만 까닭을 남기고 닫히고, 열린 지적과 읽은 검수자와 뒤 고침은 그대로 본다', (t) => {
-  const 폴더 = 임시판(t), id = '261208-ACADEMY-waived';
-  const 값 = { 검수: '고쳐서 통과(2회)', 검수자: '6.3 아스트라', 확인커밋: 커밋.뒤 };
-  const 기록 = [맡은줄, `- 2026-12-10 15:00 개발 세션: 적음 — ${커밋.결과.slice(0, 10)}, ${커밋.뒤.slice(0, 10)} 검수 묶음 waived-ok, waived-quota, waived-moved, waived-open, waived-moved-open, waived-ring`];
+test('기록이 없는 옛 검수는 까닭을 남기고 닫히고, 기록이 있는 검수의 흠과 이 장의 뒤 고침은 까닭을 줘도 그대로 본다', (t) => {
+  const 폴더 = 임시판(t), id = '261208-ACADEMY-waived', 새 = (끝) => `origin-261208-academy-waived-${끝}`;
+  const 값 = { 검수: '고쳐서 통과(2회)', 검수자: 'GPT', 확인커밋: 커밋.뒤 };
+  const 기록 = [맡은줄, `- 2026-12-10 15:00 개발 세션: 적음 — ${커밋.결과.slice(0, 10)}, ${커밋.뒤.slice(0, 10)} 검수 묶음 waived-ok, waived-moved`];
   장쓰기(폴더, id, { 검수행: '백엔드', 기록 });
-  for (const 이름 of ['waived-ok', 'waived-moved', 'waived-open', 'waived-moved-open', 'waived-ring']) 묶음(이름);
-  묶음('waived-quota', '백엔드', 한도답);
+  검수(새('ok')); 검수(새('open')); 검수(새('half'), { 닫음: null });
   assert.match(거절(폴더, id, 2, { ...값, 검수묶음: 'waived-ok', 대조까닭: ' ' }), /까닭을 적는다/);
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-quota', 대조까닭: '사본이 치워짐' }), /끝까지 읽은 검수자가 없다/);
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-ok' }), /검수 뒤 파일 변경: src\/a\.txt/);
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-moved' }), /ENOENT/);
-  // 검수본과 다르거나 파일이 치워졌다는 것 말고 다른 까닭이 섞였으면(열린 지적) 어느 차례로 오든 까닭을 줘도 닫지 않는다
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-open', 대조까닭: '까닭' }), /GA1 P1 미해결/);
-  // 후보 폴더가 없어 확인이 멈추면 그 답에는 열린 지적이 보이지 않는다. 대조를 빼고 다시 물어 드러난 것은 닫지 않는다.
-  assert.doesNotMatch(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-moved-open' }), /GA1/);
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-moved-open', 대조까닭: '까닭' }), /GA1 P1 미해결 \(대조를 빼고 본 검수 기록의 답이다/);
-  // 앞 고리나 검수 입력이 없어 기록을 끝까지 읽지 못하는 묶음은 까닭을 줘도 닫지 않는다
-  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-ring', 대조까닭: '까닭' }), /ENOENT.*묶음\.json.*대조를 빼고 본/);
-  const 없음 = "ENOENT: no such file or directory, open 'C:\\x\\moved-r1\\묶음.json'", 열림 = 'GA1 P1 미해결', 바뀜 = '검수 뒤 파일 변경: src/a.txt', 안내 = '바뀐 부분만 다시 검수한다: node 다시';
-  for (const 답 of [[열림], [없음, 열림], [열림, 없음], [바뀜, 열림], [열림, 바뀜, 안내], [`${없음} 그리고 다른 말`], [안내], ['']]) assert.equal(판.대조만안맞는글(답.join(' / ')), null, 답.join(' / '));
-  assert.equal(판.대조만안맞는글([없음, 바뀜, 안내, '검수 뒤 배포 후보 변경'].join(' / ')), '검수 뒤 바뀐 파일: src/a.txt, 검수 뒤 배포 후보 변경, 검수에 쓴 파일이 없음: moved-r1/묶음.json');
-  assert.equal(판.대조만안맞는글("ENOENT: no such file or directory, open 'C:/Users/O'Neil/.tmp/검수/moved-r1/묶음.json'"), '검수에 쓴 파일이 없음: moved-r1/묶음.json');
-  닫기(폴더, id, { ...값, 검수묶음: 'waived-ok, waived-moved', 대조까닭: '다른 장의 변경이 합쳐졌고 공개 후보는 치워짐' });
-  assert.ok(끝줄(폴더, id).endsWith(`(검수 확인은 올린 커밋 ${커밋.뒤.slice(0, 10)}의 판으로) (검수본과 맞춰 보지 못한 묶음: waived-ok(검수 뒤 바뀐 파일: src/a.txt), waived-moved(검수에 쓴 파일이 없음: 공개후보/후보.json). 이 장의 검수로 본 까닭: 다른 장의 변경이 합쳐졌고 공개 후보는 치워짐)`), 끝줄(폴더, id));
-  // 묶음이 확인을 지나면 까닭을 줘도 적지 않는다
-  장쓰기(폴더, '261208-ACADEMY-matched', { 검수행: '백엔드', 기록: [맡은줄, `- 2026-12-10 08:40 개발 세션: 적음 — ${커밋.결과.slice(0, 10)} 검수 묶음 waived-ok`] });
-  닫기(폴더, '261208-ACADEMY-matched', { ...값, 확인커밋: 커밋.결과, 검수묶음: 'waived-ok', 대조까닭: '쓸 일이 없는 까닭' });
+  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 'waived-ok' }), /옛 검수 기록은 더 읽지 않는다/);
+  // 기록이 있는 검수는 까닭을 줘도 닫혀 있고 확인을 지나야 한다. 거절 글은 달라진 답이 앞에 찍혀도 남은 흠부터 보인다
+  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: `waived-ok, ${새('open')}`, 대조까닭: '까닭' }), /「origin-261208-academy-waived-open」의 확인을 지나지 못했다: origin-261208-academy-waived-open: 고치지 않은 흠 1개 GA1\. 저장이 안 된다/);
+  assert.match(거절(폴더, id, 3, { ...값, 검수묶음: 새('half'), 대조까닭: '까닭' }), /아직 닫히지 않았다\. node tools\/검수\.mjs 깨보기 origin-261208-academy-waived-half/);
+  닫기(폴더, id, { ...값, 검수묶음: `waived-ok, waived-moved, ${새('ok')}`, 대조까닭: '옛 검수로 끝까지 통과했다' });
+  assert.ok(끝줄(폴더, id).endsWith(`(올린 커밋 ${커밋.뒤.slice(0, 10)}) (맞춰 볼 기록이 없는 옛 검수: waived-ok, waived-moved. 이 장의 검수로 본 까닭: 옛 검수로 끝까지 통과했다)`), 끝줄(폴더, id));
+  // 맞춰 볼 기록이 모두 있으면 까닭을 줘도 적지 않는다
+  검수('origin-261208-academy-matched-a');
+  장쓰기(폴더, '261208-ACADEMY-matched', { 검수행: '백엔드', 기록: [맡은줄] });
+  닫기(폴더, '261208-ACADEMY-matched', { ...값, 확인커밋: 커밋.결과, 검수묶음: 'origin-261208-academy-matched-a', 대조까닭: '쓸 일이 없는 까닭' });
   assert.ok(!끝줄(폴더, '261208-ACADEMY-matched').includes('쓸 일이 없는 까닭'));
   // 올린 커밋 뒤에 이 장이 같은 파일을 또 고쳤으면 까닭을 줘도 닫지 않는다
   const 또 = '261208-ACADEMY-fixed-again';
@@ -345,7 +329,7 @@ test('검수본과 맞춰 보지 못한 묶음은 검수 기록이 온전할 때
   const 이름붙은 = 거절(폴더, 또, 3, { ...값, 확인커밋: 커밋.결과, 검수묶음: 'waived-ok', 대조까닭: '까닭' });
   assert.equal(판.확인커밋뒤({ 저장소, 확인커밋: 커밋.결과 }, ['waived-ok'], id).까닭, null, '장을 주지 않는 판 안의 반영은 커밋 글의 id만 본다');
   assert.match(이름붙은, /이 장\(261208-ACADEMY-fixed-again\)이 같은 파일을 고친 커밋이 있다/);
-  // 검수 묶음을 묻지 않는 장에는 쓸 데가 없다
+  // 검수를 묻지 않는 장에는 쓸 데가 없다
   장쓰기(폴더, '261208-ALL-no-bundle');
   거절(폴더, '261208-ALL-no-bundle', 2, { 대조까닭: '까닭' });
 });
@@ -354,7 +338,7 @@ test('닫은 뒤 점검에 걸릴 장은 닫지 않고, --미리는 판정만 �
   const 폴더 = 임시판(t), id = '261208-ALL-bad-body';
   장쓰기(폴더, id, { 완료: ['완료한 일을 글로만 적었다.'] });
   assert.match(거절(폴더, id, 3), /닫은 뒤 점검에 걸리는 장이라 닫지 않았다.*완료 조건/);
-  // 커밋이나 묶음을 보기 전에, 빠진 값과 함께 알린다
+  // 커밋이나 검수를 보기 전에, 빠진 값과 함께 알린다
   assert.match(거절(폴더, id, 3, { 확인커밋: 'abcdef1234', 결과: undefined }), /더 있어야 한다: --결과.*장의 본문을 먼저 고친다: .*완료 조건/);
   장쓰기(폴더, id, { 완료: ['1. 글로 적은 조건'], 검수행: '' });
   assert.match(거절(폴더, id, 3, { 확인커밋: 'abcdef1234' }), /장의 본문을 먼저 고친다: .*검수 행/);

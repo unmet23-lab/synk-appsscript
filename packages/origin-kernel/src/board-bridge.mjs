@@ -36,8 +36,9 @@ export const SANCTUARY_PATTERNS = Object.freeze([
   /^tools\/(?:현장주입|워커검수루프)\.js$/i,
   /^tools\/lib\/(?:판단모델|워커기억주입|원장스풀러)\.js$/i,
   /^tools\/lib\/(?:cjs-readonly-resolver\.cjs|(?:esm-readonly-resolver|따뜻한사본풀)\.mjs)$/i,
-  /^tools\/(?:검수묶음\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i,
-  /^tools\/lib\/(?:검수증명\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i,
+  /^tools\/(?:검수\.mjs|공개\.js|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i,
+  /^tools\/검수지시문\//i,
+  /^tools\/lib\/(?:검수(?:기록|눈|돌리기|사본|채점|판정)\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i,
   /^docs\/오리진\/본질\.md$/i,
   /^docs\/(?:AI_운영원칙\.md|AI_계정과_크레딧\.md|_ops\/(?:관문_자동화\.md|결정\.md|돈장부\.json))$/i,
   /^(?:.+\/)?(?:AGENTS|CLAUDE|GEMINI)\.md$|^DESIGN\.md$/i,
@@ -53,7 +54,7 @@ export const SANCTUARY_PATTERNS = Object.freeze([
  * SANCTUARY_PATTERNS 각 줄이 걸리는 가장 깊은 고정 폴더다.
  */
 export const SANCTUARY_DIRS = Object.freeze([
-  'packages/synk-core', 'packages/origin-kernel', 'packages/motif/src', 'tools', 'tools/lib', 'docs', 'docs/오리진', 'docs/_ops',
+  'packages/synk-core', 'packages/origin-kernel', 'packages/motif/src', 'tools', 'tools/lib', 'tools/검수지시문', 'docs', 'docs/오리진', 'docs/_ops',
   '.github', '.claude', '.git', 'SYNK-talk/supabase/migrations', 'supabase/migrations', 'desktop/src',
 ]);
 

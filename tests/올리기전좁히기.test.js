@@ -11,6 +11,7 @@ const { execFileSync } = require('node:child_process');
 
 const 관련 = require('../tools/관련시험.js');
 const 좁 = require('../tools/lib/올리기전좁히기.cjs');
+const { 핵심승격경로인가 } = require('../tools/lib/핵심경로.cjs');
 const { 저장소이름 } = require('../tools/lib/윈도우CI덮음.cjs');
 
 const 흐름 = `name: syntax-check
@@ -317,17 +318,17 @@ test('관문인가 — 올리기와 시험 도구를 불러들일 때 함께 실
   const 뿌리폴더 = path.resolve(__dirname, '..');
   const 글 = `const path = require('node:path');
     for (const p of ['tools/바로올리기.js', 'tools/lib/git-publish-core.cjs', 'tools/관련시험.js', 'tools/일꾼시험.js', 'tools/lib/올리기전좁히기.cjs']) require(path.resolve(p));
-    const { 관문인가 } = require(path.resolve('tools/lib/올리기전좁히기.cjs'));
-    import(require('node:url').pathToFileURL(path.resolve('tools/lib/검수증명.mjs'))).then(({ 핵심승격경로인가 }) => {
-      // ESM은 require.cache에 없다 — 검수증명.mjs부터 정적 import를 따라간다
-      const esm = new Set([path.resolve('tools/lib/검수증명.mjs')]);
-      for (const f of esm) for (const m of require('node:fs').readFileSync(f, 'utf8').matchAll(/^(?:import|export)\\b(?:[^;'"]*\\bfrom)?\\s*['"](\\.[^'"]+)['"]/gm)) esm.add(path.resolve(path.dirname(f), m[1]));
-      const 모듈 = [...new Set([...Object.keys(require.cache), ...esm])].map((p) => path.relative(process.cwd(), p).replace(/\\\\/g, '/')).filter((p) => !p.startsWith('..') && !p.startsWith('.git/') && !p.includes('node_modules/'));
-      console.log(JSON.stringify({ 수: 모듈.length, esm: esm.size, 빠짐: 모듈.filter((p) => !관문인가(p) && !핵심승격경로인가(p)) }));
-    });`;
+    const 모듈 = Object.keys(require.cache).map((p) => path.relative(process.cwd(), p).replace(/\\\\/g, '/')).filter((p) => !p.startsWith('..') && !p.startsWith('.git/') && !p.includes('node_modules/'));
+    const { 관문인가 } = require(path.resolve('tools/lib/올리기전좁히기.cjs')), { 핵심승격경로인가 } = require(path.resolve('tools/lib/핵심경로.cjs'));
+    console.log(JSON.stringify({ 모듈, 빠짐: 모듈.filter((p) => !관문인가(p) && !핵심승격경로인가(p)) }));`;
   const r = JSON.parse(execFileSync(process.execPath, ['-e', 글], { cwd: 뿌리폴더, encoding: 'utf8', windowsHide: true }).trim().split('\n').at(-1));
-  assert.ok(r.수 > 10 && r.esm > 1, `불러들인 모듈 ${r.수} · ESM ${r.esm}`);
+  assert.ok(r.모듈.length > 10 && r.모듈.includes('tools/lib/핵심경로.cjs'), `불러들인 모듈 ${r.모듈.length}`);
   assert.deepEqual(r.빠짐, []);
+});
+
+test('핵심승격경로인가 — 로그인, 돈, 보안과 내보내는 관문은 들고, 시험과 보통 파일은 들지 않는다', () => {
+  for (const p of ['src/auth/login.js', 'atlas/engine.js', 'tools/payment.js', 'tools/GPT워커.js', 'tools/검수.mjs', 'tools/lib/검수판정.mjs', 'tools\\lib\\클로드키.js', './docs/_ops/돈장부.json', 'experiences/a/결제창.mjs']) assert.equal(핵심승격경로인가(p), true, p);
+  for (const p of ['tests/auth.test.js', 'tools/무엇.js', 'tools/lib/검수캡처.mjs', 'experiences/a/authors.mjs', '', null]) assert.equal(핵심승격경로인가(p), false, String(p));
 });
 
 test('관문인가 — 손님의 로그인과 돈을 다루는 서버와 계정 자리는 이름에 그런 낱말이 없어도 모두 돈다(12-20)', () => {

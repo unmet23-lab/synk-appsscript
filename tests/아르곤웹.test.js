@@ -298,42 +298,6 @@ test('일반 웹은 같은 대화의 완료 본문을 연속 세 번 확인한 �
   assert.equal(await 횟수({ text: 'Gemini의 응답' }), 13);
 });
 
-test('세 계정의 장기 서버 오류와 실제 대기 표를 가려낸다', (t) => {
-  const dir = 임시(), out = path.join(dir, '답.md');
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const 시작 = Date.parse('2026-12-19T01:00:00+09:00');
-  const 기록 = ['a', 'b', 'c'].map((k, i) => ({
-    줄: 'gemini-' + k, 시각: '2026-12-19 01:' + (i + 1) + '0:00', 풀린때: '2026-12-19 01:' + (i + 2) + '0:00',
-    까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다',
-  }));
-  function 확인(행들, 기준 = 시작) {
-    fs.writeFileSync(웹.풀린표시경로(out), JSON.stringify(행들));
-    return 웹.장기검수오류셋(out, 'gemini-c', 기준, 시작 + 41 * 60_000);
-  }
-  assert.ok(확인(기록));
-  assert.ok(!확인(기록.slice(1)));
-  assert.ok(!확인(기록, 시작 + 11 * 60_000));
-  for (const 변화 of [{ 줄: 'gemini-a' }, { 까닭: '빈 답' }, { 풀린때: '2026-12-19 01:24:59' }, { 풀린때: '2026-12-19 01:30:01' }]) {
-    assert.ok(!확인([기록[0], { ...기록[1], ...변화 }, 기록[2]]));
-  }
-  const 구간 = (초들) => 초들.map((초, i) => ({
-    ...기록[i], 풀린때: new Date(시작 + ((i + 1) * 600 + 초) * 1000).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }),
-  }));
-  assert.ok(확인(구간([300, 600, 600])));
-  assert.ok(!확인(구간([300, 599, 600]))); // 줄을 기다린 시간은 합산하지 않는다
-  assert.ok(!확인(구간([299, 600, 650])));
-  assert.ok(!확인(구간([300, 600, 661]))); // 현재 시각을 넘긴 기록
-  assert.ok(!확인(구간([300, 600, 600]).map((x, i) => i ? x : { ...x, 까닭: 'Gemini 오류 문구 「저는 그런 것을 하도록 프로그램되지 않았습니다」 — 대화는 끝났고 답이 없다' })));
-  fs.writeFileSync(웹.표시경로(out), '{}');
-  assert.ok(!확인(기록));
-  쓰기(dir, '1_나', 'wait=' + process.pid + '\n');
-  쓰기(dir, '2_수동', '');
-  assert.ok(!웹.다른자동대기('나', dir));
-  쓰기(dir, '3_다른일', 'wait=' + process.pid + '\n');
-  assert.ok(웹.다른자동대기('나', dir, Date.now() + 1000));
-  assert.ok(!웹.다른자동대기('나', dir, Date.now() + 100000));
-});
-
 test('원래 탭이 전송 중이어도 등록한 계정의 같은 저장 대화가 완료된 경우만 회수한다', async () => {
   const s = 페이지(), 번호 = 'ab'.repeat(12), url = 'https://gemini.google.com/u/2/app/abc123';
   const J = { 태스크: true, 태스크번호: 번호, 표식: '123abcde', 줄: 'gemini-b', 등록: [{ key: 'b' }] };
@@ -2471,8 +2435,7 @@ process.stdin.on('end', () => {
     if (J.upload) { try { fs.unlinkSync(J.upload.lock + '/' + J.upload.key + '.key'); fs.rmSync(J.upload.lock, { recursive: true, force: true }); } catch {} }
     const url = 'https://gemini.google.com/u/' + J.u + '/app/e0e0e0e0e0';
     console.error(JSON.stringify({ step: 'sent', url }));
-    const 기록 = path.join(process.env.FAKE_DIR, '장기오류.json');
-    fs.writeFileSync(J.unsentMark, fs.existsSync(기록) ? fs.readFileSync(기록) : JSON.stringify([{ 대화: url, 까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다' }]));
+    fs.writeFileSync(J.unsentMark, JSON.stringify([{ 대화: url, 까닭: 'Gemini 오류 문구 「오류가 발생했습니다.」 — 대화는 끝났고 답이 없다' }]));
     console.error(JSON.stringify({ step: 'gemini-error', url, 글: '오류가 발생했습니다.', record: J.unsentMark }));
     console.error(JSON.stringify({ step: 'fail', kind: 'Gemini오류', why: 'Gemini가 답 대신 오류 · 거절 문구를 냈다(「오류가 발생했습니다.」)', url, record: J.unsentMark }));
     process.exit(1);
@@ -2521,7 +2484,7 @@ const 여러줄시험 = (fn, 옵션) => {
 const 가짜차례한판 = async (fn, { 서버됨 = true, 환경 = {} } = {}) => {
   const dir = 임시();
   const 앞설정 = { ...웹.설정 };
-  const 앞환경 = Object.fromEntries(['SYNK_CHARYE_PY', 'SYNK_WEB_REVIEW_RETRY_SINCE', ...가짜환경].map((k) => [k, process.env[k]]));
+  const 앞환경 = Object.fromEntries(['SYNK_CHARYE_PY', ...가짜환경].map((k) => [k, process.env[k]]));
   const 원래로그 = console.log;
   const 찍힘 = [];
   fs.writeFileSync(path.join(dir, '차례.py'), 가짜차례py);
@@ -3389,29 +3352,6 @@ test('Gemini 오류 뒤 다시 보내기(11-13 · 12-07) — 서버 오류 문�
     const 옮긴 = fs.readdirSync(dir).filter((f) => f.startsWith('답1.md.옛-'));
     assert.deepEqual([fs.existsSync(j.out), 옮긴.map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))], [false, [옛글]]);
   }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md*' } });
-});
-
-test('큰 검수의 장기 서버 오류 세 번 뒤에 다른 표가 있을 때만 네 번째 전송을 양보하며 검수 성공으로 세지 않는다', async () => {
-  for (const 경쟁 of [true, false]) await 여러줄시험(async (dir, 찍힘, 본) => {
-    const j = 웹.작업만들기({ files: [쓰기(dir, '검수의뢰.txt', 'ㄱ'.repeat(40_000))], prompt: '질문 1', out: '답1.md' }, dir, '작업1');
-    const 시작 = Date.now() - 40 * 60_000;
-    const 때 = 분 => new Date(시작 + 분 * 60_000).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' });
-    process.env.SYNK_WEB_REVIEW_RETRY_SINCE = String(시작);
-    쓰기(dir, '장기오류.json', JSON.stringify(['b', 'c', 'a'].map((k, i) => ({
-      줄: 'gemini-' + k, 시각: 때(i * 12), 풀린때: 때(i * 12 + [348, 559, 815][i] / 60),
-      까닭: 'Gemini 오류 문구 「' + (i < 2 ? '요청을 처리하는 데 어려움이 있습니다. 대신 다른 것을 도와드릴까요?' : '오류가 발생했습니다.') + '」 — 대화는 끝났고 답이 없다',
-    }))));
-    if (경쟁) {
-      const q = path.join(dir, 'gemini.queue');
-      fs.mkdirSync(q);
-      쓰기(q, '1_argonweb-123456', 'wait=' + process.pid + '\n');
-    }
-    const code = await 웹.돌리기([j], { _: [], 파일: [], 이름: 'retry-test', 역할: '카본검수' }, '보내기');
-    assert.equal(code === 0, !경쟁, 찍힘.join('\n'));
-    assert.equal(본.ego().length, 경쟁 ? 1 : 2);
-    assert.equal(fs.existsSync(j.out), !경쟁);
-    assert.equal(찍힘.join('\n').includes('전송 차례를 양보'), 경쟁);
-  }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md', FAKE_LANE: 'a' } });
 });
 
 test('큰 일(12-17) — 글 100KB 넘는 일의 Gemini 오류 · 빈 답 · 사라짐은 일 탓이라 줄을 쉬게 하지 않고, 한도 · 화면 바뀜 · 작은 일은 그대로 쉰다', async () => {

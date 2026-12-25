@@ -81,11 +81,11 @@ const 보호금지규칙 = [
   { 이름: 'MCP·Git 설정(.mcp.json · .gitignore · .gitattributes)', 식: /^(?:\.mcp\.json|\.git(?:ignore|attributes))$/i },
   { 이름: '저장소 규칙 문서(AGENTS/CLAUDE/GEMINI/DESIGN.md)', 식: /^(?:.+\/)?(?:AGENTS|CLAUDE|GEMINI)\.md$|^DESIGN\.md$/i },
   { 이름: '운영·계정·관문·결정 정본 문서', 식: /^docs\/(?:AI_운영원칙\.md|AI_계정과_크레딧\.md|_ops\/(?:관문_자동화\.md|결정\.md|돈장부\.json))$/i },
-  { 이름: '검수·공개·올리기·워커 핵심 도구', 식: /^tools\/(?:공개\.js|검수(?:묶음)?\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i },
-  { 이름: '검수·올리기·인증·키 핵심 라이브러리', 식: /^tools\/검수지시문\/|^tools\/lib\/(?:검수(?:증명|기록|눈|돌리기|사본|생성물|채점|캡처|판정)\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i },
+  { 이름: '검수·공개·올리기·워커 핵심 도구', 식: /^tools\/(?:공개\.js|검수\.mjs|deploy-security-check\.js|배포판점검\.js|바로올리기\.js|내커밋올리기\.js|운영사본\.js|GPT워커\.js|codex계정\.js)$/i },
+  { 이름: '검수·올리기·인증·키 핵심 라이브러리', 식: /^tools\/검수지시문\/|^tools\/lib\/(?:검수(?:기록|눈|돌리기|사본|채점|캡처|판정)\.mjs|git-publish-core\.cjs|git-commit-core\.cjs|오픈AI키\.mjs|GPT검수모델\.js|클로드키\.js|클로드구독계정\.js|제미나이구독호출\.js)$/i },
   { 이름: '수집 서버 보호·설치 핵심', 식: /^tools\/수집서버\/(?:서버준비\.sh|설치\.mjs|lib\/(?:줄|부르기gpt)\.mjs)$/i },
   { 이름: '공용 구독 조회 모듈(desktop/src/ai-subscriptions.cjs)', 식: /^desktop\/src\/ai-subscriptions\.cjs$/i },
-  { 이름: '워커·정책 관문 시험', 식: /^tests\/(?:GPT워커\.test\.js|검수판11_이원화\.test\.mjs)$/i },
+  { 이름: '워커·정책 관문 시험', 식: /^tests\/(?:GPT워커\.test\.js|검수\.test\.mjs)$/i },
   { 이름: '회사 배포 임시 스크립트(.tmp/company-release-light/)', 식: /^\.tmp\/company-release-light\//i },
 ];
 
@@ -940,7 +940,7 @@ function 기본금지안내(허용경로 = null) {
     '[SYNK GPT 워커 작업 범위 안내]',
     '- 저장소 전체 파일 읽기와 백엔드·화면·UI·도구·테스트 안에서의 구현·리팩터링·모듈 분리가 허용된다.',
     '- 지시문에 확정 문구표가 주어지면 창작·의역·변형 없이 그대로 반영한다.',
-    '- 단, 핵심 운영·검수 관문·CI 보호 파일(AGENTS.md, GEMINI.md, DESIGN.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수.mjs, tools/검수묶음.mjs, tools/검수지시문/, tools/lib/검수*.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
+    '- 단, 핵심 운영·검수 관문·CI 보호 파일(AGENTS.md, GEMINI.md, DESIGN.md, docs/AI_운영원칙.md, docs/AI_계정과_크레딧.md, .github/, .claude/, tools/공개.js, tools/검수.mjs, tools/검수지시문/, tools/lib/검수*.mjs, tools/GPT워커.js, tools/codex계정.js 등)은 절대 수정하거나 새로 만들지 않는다.',
     '- 별도 지시가 없으면 `git commit`이나 `git push`를 하지 않는다.',
     '- `git stash`, `git reset`, `git restore`, `git checkout`으로 파일을 되돌리지 않는다. 받은 파일에는 다른 세션이 아직 커밋하지 않은 줄이 들어 있을 수 있고, 되돌리면 그 줄도 사라진다.',
   ];
