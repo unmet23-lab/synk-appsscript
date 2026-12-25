@@ -32,9 +32,9 @@
     // 화면 위쪽 셋에 하나를 지난 구역 가운데 마지막 것이 지금 자리다
     let at = -1;
     goal.forEach((g, k) => { if (g && g.getBoundingClientRect().top <= innerHeight * 0.34) at = k; });
-    // 차례에 이름이 없는 구역(data-alone)을 보는 동안에는 앞 이름을 굵게 두지 않는다
+    // 차례에 이름이 없는 구역(data-alone)과 바닥글을 보는 동안에는 앞 이름을 굵게 두지 않는다
     const on = top.find((r) => r.top <= innerHeight * 0.34 && r.bottom > innerHeight * 0.34);
-    if (on && 'alone' in parts[top.indexOf(on)].dataset) at = -1;
+    if (on) { const p = parts[top.indexOf(on)]; if ('alone' in p.dataset || p.tagName === 'FOOTER') at = -1; }
     links.forEach((a, k) => { if (k === at) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
   };
   const ask = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };

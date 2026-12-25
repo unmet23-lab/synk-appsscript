@@ -93,7 +93,7 @@ video.on{opacity:1}
 .all>summary .fact{margin-left:auto;font-size:15px;font-weight:500;letter-spacing:-.025em;text-align:right;text-wrap:balance}
 @media (hover:hover){.all>summary:hover b{font-weight:800}}
 .names{list-style:none;columns:3;column-gap:44px;padding:10px var(--pad) 44px}
-.names li{display:grid;grid-template-columns:4.2em 1fr;align-items:baseline;break-inside:avoid;padding:9px 0;font-size:clamp(16px,1.4vw,20px);font-weight:600;letter-spacing:-.04em;line-height:1.35}
+.names li{display:grid;grid-template-columns:calc(4.2em*var(--tz,1)) 1fr;align-items:baseline;break-inside:avoid;padding:9px 0;font-size:clamp(16px,1.4vw,20px);font-weight:600;letter-spacing:-.04em;line-height:1.35}
 .names time{font-family:var(--latin);font-weight:300;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 
 /* 3. 여섯 역할: 왼쪽은 역할 이름, 오른쪽은 실제 편 하나가 그 단계에서 남긴 것 */
@@ -101,14 +101,14 @@ video.on{opacity:1}
 .crew .say{display:flex;flex-direction:column;justify-content:space-between;gap:20px;padding:42px var(--pad) 18px;min-width:0}
 .crew h2{font-size:min(2.5vw,36px);font-weight:800;letter-spacing:-.055em;line-height:1.28}
 .crew h2 span{display:block;font-weight:300}
-.roles{display:grid}
+.roles{order:1;display:grid}
 .roles>div{grid-area:1/1;visibility:hidden}
 .crew[data-at="1"] [data-r="1"],.crew[data-at="2"] [data-r="2"],.crew[data-at="3"] [data-r="3"],.crew[data-at="4"] [data-r="4"],.crew[data-at="5"] [data-r="5"],.crew[data-at="6"] [data-r="6"]{visibility:visible}
 .roles h3{font-size:min(17vw,31vh);font-size:min(17vw,31svh);font-weight:800;letter-spacing:-.075em;line-height:1.05;margin-left:-.04em}
 .roles p{max-width:27em;min-height:8.4em;margin-top:18px;font-size:clamp(15px,1.4vw,20px);letter-spacing:-.025em;line-height:1.6}
 .roles p b{display:block;margin-bottom:8px;text-wrap:balance;font-size:clamp(22px,2.35vw,34px);font-weight:800;letter-spacing:-.055em;line-height:1.3}
 .roles .go{display:flex;font-weight:700}
-.crew .seg{--on:#fff;--off:#0a0a0a;margin-bottom:22px}
+.crew .seg{order:2;--on:#fff;--off:#0a0a0a;margin-bottom:22px}
 .crew .seg button:not(.pause){padding:0 4px;font-size:clamp(17px,1.5vw,21px)}
 .crew .pause{flex:none;margin:0 -15px 0 6px}
 .proof{position:relative;overflow:hidden;background:#0a0a0a}
@@ -154,8 +154,13 @@ video.on{opacity:1}
 .check>p span+span{visibility:hidden}
 .crew[data-at="4"] .check>p span{animation:off 0s 4.6s forwards}
 .crew[data-at="4"] .check>p span+span{animation-name:shown}
-/* 움직임 줄이기에서는 고친 그림이 바로 덮이니 이름표도 함께 바꾼다 */
-@media (prefers-reduced-motion:reduce){.crew[data-at="4"] .check>p span{visibility:hidden}.crew[data-at="4"] .check>p span+span{visibility:visible}}
+/* 움직임 줄이기에서는 처음 그림과 지적한 자리를 먼저 보이고(old), 잠시 뒤 고친 그림과 이름표로 한 번에 바꾼다 */
+@media (prefers-reduced-motion:reduce){
+  .crew[data-at="4"] .check>p span,.crew.old[data-at="4"] .check>p span+span{visibility:hidden}
+  .crew[data-at="4"] .check>p span+span,.crew.old[data-at="4"] .check>p span:first-child{visibility:visible}
+  .crew.old[data-at="4"] .fit i{opacity:1}
+  .crew.old[data-at="4"] .fit.new{clip-path:inset(0 0 100% 0)}
+}
 @keyframes off{to{visibility:hidden}}
 @keyframes shown{to{visibility:visible}}
 
@@ -204,7 +209,7 @@ video.on{opacity:1}
 .cur-out ul{list-style:none;margin-top:4px}
 .cur-out li{padding:6px 0;font-size:clamp(17px,1.62vw,26px);font-weight:600;letter-spacing:-.045em;line-height:1.4;text-wrap:balance}
 .cur-spec{grid-area:3/2;padding-top:2px}
-.cur-spec div{display:grid;grid-template-columns:4.6em 1fr;gap:12px;padding:0 0 9px;font-size:clamp(15px,1.15vw,18px);letter-spacing:-.025em;line-height:1.5}
+.cur-spec div{display:grid;grid-template-columns:calc(4.6em*var(--tz,1)) 1fr;gap:12px;padding:0 0 9px;font-size:clamp(15px,1.15vw,18px);letter-spacing:-.025em;line-height:1.5}
 .cur-spec dt{font-weight:500}
 .cur-spec dd{font-weight:700;text-wrap:balance}
 .cur-go{grid-area:4/1/5/3;display:flex;align-items:center;justify-content:space-between;min-height:68px;margin-top:20px;padding:0 clamp(16px,1.95vw,28px);background:#0a0a0a;color:#fff;font-size:clamp(16px,1.55vw,22px);font-weight:700;letter-spacing:-.045em;white-space:nowrap}
@@ -229,6 +234,7 @@ video.on{opacity:1}
 .tryit{background:var(--b);color:var(--a);padding-top:72px}
 .tryit .ttl{padding:0 var(--pad) 30px}
 .tryit .line b{font-size:min(5.7vw,10.6vh);font-size:min(5.7vw,10.6svh)}
+.tryit .line b small{font-size:.42em;font-weight:500;letter-spacing:-.01em;white-space:nowrap}
 .tryit .line .fact{font-size:clamp(14px,1.4vw,20px);text-wrap:balance}
 .tryit .more{border:0;margin-top:14px}
 
@@ -265,13 +271,13 @@ video.on{opacity:1}
 .ip-panel[hidden]{display:none}
 .ip-panel .ph{width:100%;height:auto;aspect-ratio:1;object-fit:cover;align-self:start;filter:grayscale(1)}
 .info{display:flex;flex-direction:column;justify-content:space-between;gap:26px;min-width:0}
-.info div{display:grid;grid-template-columns:5.6em 1fr;gap:20px;padding:0 0 14px;font-size:clamp(15px,1.3vw,19px);letter-spacing:-.03em;line-height:1.55}
+.info div{display:grid;grid-template-columns:calc(5.6em*var(--tz,1)) 1fr;gap:20px;padding:0 0 14px;font-size:clamp(15px,1.3vw,19px);letter-spacing:-.03em;line-height:1.55}
 .info dt{font-weight:300}
 .info dd{font-weight:600;text-wrap:pretty}
 .info dd a{display:inline-flex;align-items:center;gap:9px;margin-right:26px;font-weight:800}
 .info dd a::after{content:'';flex:none;width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
 .won{list-style:none}
-.won li{display:grid;grid-template-columns:4.7em 1fr;gap:0 14px;padding:0 0 3px}
+.won li{display:grid;grid-template-columns:calc(4.7em*var(--tz,1)) 1fr;gap:0 14px;padding:0 0 3px}
 .won b{font-weight:800}
 .won span{font-weight:500}
 .info .cta{align-self:flex-start;min-height:76px;background:#fff;color:#0a0a0a}
@@ -284,7 +290,7 @@ video.on{opacity:1}
 #ip-next .ip-panel{grid-template-columns:minmax(0,1fr)}
 #ip-jaeheon .ip-panel{grid-template-columns:min(17vw,260px) minmax(0,1fr)}
 #ip-next .info{max-width:52em}
-.ip .more{border-color:#fff}
+.ip .more{padding-top:14px;padding-bottom:14px;border-color:#fff}
 
 /* 9. 책 */
 .book{display:grid;grid-template-columns:1fr 1fr;min-height:max(calc(100vh - var(--nav)),600px);min-height:max(calc(100svh - var(--nav)),600px);background:#fff;color:#0a0a0a}
@@ -318,6 +324,8 @@ video.on{opacity:1}
 #hotel-team{max-width:46em;margin-top:44px;padding-top:30px;border-top:1px solid;font-size:17px;letter-spacing:-.02em;line-height:1.7}
 #hotel-team h3{font-weight:800}
 #hotel-team .go{font-weight:700}
+#hotel-team a.sf-btn.sf-link,#hotel-team a.sf-btn.sf-link:hover{min-height:44px;margin-bottom:14px;padding:0;border:0;border-radius:0;background:none;color:inherit}
+#hotel-team a.sf-btn.sf-link:hover{font-weight:800}
 
 /* 60초 진단을 마치고 온 손님에게 보이는 줄 */
 .diag-bar{display:flex;align-items:flex-start;gap:26px 48px;padding:34px var(--pad);background:#0a0a0a;color:#fff}
@@ -368,6 +376,8 @@ video.on{opacity:1}
   .ip-panel{gap:0 28px}
   .cur-stage{gap:0 26px;padding-left:28px}
 }
+/* 작은 노트북: 첫 칸의 긴 이름이 칸 밖으로 나가지 않게 두 줄로 둔다 */
+@media (min-width:1181px) and (max-width:1366px) and (orientation:landscape){:lang(ko) .six span{min-height:6em;white-space:normal;text-wrap:balance}}
 @media (max-width:1000px) and (orientation:landscape){
   .hall{--H:max(100svh,340px)}
   .front{top:22px}
@@ -509,7 +519,7 @@ video.on{opacity:1}
   .ip-panel,#ip-jaeheon .ip-panel{grid-template-columns:1fr 1fr;gap:22px 0;padding:6px var(--pad) 40px}
   .ip-panel .ph,.work{aspect-ratio:3/4}
   .info{order:1;grid-column:1/-1}
-  .info div{grid-template-columns:5em 1fr;gap:12px;font-size:16px;padding-bottom:10px}
+  .info div{grid-template-columns:calc(5em*var(--tz,1)) 1fr;gap:12px;font-size:16px;padding-bottom:10px}
   .info .cta{align-self:stretch;min-height:64px}
   .info .cta b{font-size:20px}
   .work .play{left:12px;bottom:12px;font-size:15px}
@@ -547,7 +557,8 @@ video.on{opacity:1}
   .info dd,.won span{min-width:0;overflow-wrap:anywhere}
   .big .screen .at b,.big .slot b{white-space:normal}
   .big .hall .bar .go,.big .hall .bar .cta b{font-size:calc(18px*1.06/var(--tz))}
-  .big .cur-go,.big .cta b{white-space:normal}
+  .big .cur-go,.big .cta b,.big .all>summary b{white-space:normal}
+  .big .cur-spec div{grid-template-columns:calc(4.6em*var(--tz,1)) minmax(0,1fr)}
   .big .deck button{font-size:calc(19px*1.12/var(--tz))}
   .big:lang(en) .deck button{font-size:calc(min(4.4vw,24px)*1.05/var(--tz))}
   .big .cur-row .t{font-size:calc(var(--fl)*1.08/var(--tz))}
@@ -574,7 +585,7 @@ video.on{opacity:1}
 :lang(en) .screen h1 span{display:block}
 :lang(en) .screen h1 span+span{font-weight:300}
 :lang(en) .screen .x{letter-spacing:-.05em!important}
-:lang(en) .names li{grid-template-columns:6.4em 1fr}
+:lang(en) .names li{grid-template-columns:calc(6.4em*var(--tz,1)) 1fr}
 @media (min-width:1101px),(min-width:561px) and (orientation:landscape){
   :lang(en) :is(.solo .pic,.tryit,.times) .ttl{font-size:min(4.7vw,9.4vh);font-size:min(4.7vw,9.4svh)}
   :lang(en) .screen h1{font-size:calc(13.4cqw/var(--tz,1))}
@@ -590,7 +601,7 @@ video.on{opacity:1}
   :lang(en) .roles h3{font-size:min(11vw,27vh);font-size:min(11vw,27svh);letter-spacing:-.065em}
   :lang(en) .crew .seg button:not(.pause){font-size:clamp(15px,1.25vw,19px)}
   :lang(en) .study{--fs:min(3.7vw,6.8vh);--fs:min(3.7vw,6.8svh);--fl:clamp(15px,1.5vw,25px)}
-  :lang(en) .cur-spec div{grid-template-columns:7.4em 1fr}
+  :lang(en) .cur-spec div{grid-template-columns:calc(7.4em*var(--tz,1)) 1fr}
   :lang(en) .tryit .line b{font-size:min(3.9vw,8vh);font-size:min(3.9vw,8svh)}
   :lang(en) .slot b{font-size:min(2.65vw,6vh);font-size:min(2.65vw,6svh)}
   :lang(en) .slot .d{font-size:clamp(14px,1.25vw,22px)}
@@ -599,8 +610,8 @@ video.on{opacity:1}
   :lang(en) .times .head .fact{max-width:34em;text-wrap:balance}
   :lang(en) .solo:not(.night) .bar p{max-width:42em;padding-right:var(--pad)}
   :lang(en) .ip .ttl{font-size:min(4.4vw,8vh);font-size:min(4.4vw,8svh)}
-  :lang(en) .info div{grid-template-columns:6.6em 1fr}
-  :lang(en) .won li{grid-template-columns:8.8em 1fr}
+  :lang(en) .info div{grid-template-columns:calc(6.6em*var(--tz,1)) 1fr}
+  :lang(en) .won li{grid-template-columns:calc(8.8em*var(--tz,1)) 1fr}
   :lang(en) .book .ttl{font-size:min(3.8vw,8.4vh);font-size:min(3.8vw,8.4svh)}
   :lang(en) .two .ttl{font-size:min(3.9vw,8vh);font-size:min(3.9vw,8svh)}
   :lang(en) :is(.how .line b,button.line#copyBtn){font-size:min(2.9vw,5.6vh);font-size:min(2.9vw,5.6svh)}
@@ -626,14 +637,14 @@ video.on{opacity:1}
   :lang(en) .cur-row .t{font-size:min(4vw,29px)}
   :lang(en) .cur-row{padding-left:10px}
   :lang(en) .cur-list .edge .cur-row{padding-left:var(--pad)}
-  :lang(en) .cur-spec div{grid-template-columns:8.4em 1fr}
+  :lang(en) .cur-spec div{grid-template-columns:calc(8.4em*var(--tz,1)) 1fr}
   :lang(en) .tryit .line b{font-size:min(7.4vw,58px)}
   :lang(en) .slot{grid-template-columns:minmax(0,1fr);gap:4px 0;min-height:128px}
   :lang(en) .slot b{font-size:min(6.6vw,50px);white-space:normal;text-wrap:balance}
   :lang(en) .slot .d,:lang(en) .slot .h{grid-area:auto}
   :lang(en) .slot .h{font-size:min(4.4vw,30px)}
   :lang(en) .ip .ip-row b{font-size:min(9vw,68px)}
-  :lang(en) .info div{grid-template-columns:6.6em 1fr}
+  :lang(en) .info div{grid-template-columns:calc(6.6em*var(--tz,1)) 1fr}
   :lang(en) .won li{grid-template-columns:1fr;padding-bottom:8px}
   :lang(en) .book .ttl{font-size:min(8.6vw,70px)}
   :lang(en) .two .ttl{font-size:min(8vw,66px)}
@@ -657,12 +668,15 @@ video.on{opacity:1}
   :lang(en) .hall .bar .cta{min-width:0;padding:8px 18px}
   :lang(en) .hall .bar .cta b{font-size:18px;gap:10px}
   :lang(en) .study .head .seg button{padding:0 14px;font-size:16px}
-  :lang(en) .cur-row .t{font-size:14px}
+  :lang(en) .cur-row{padding-left:16px}
+  :lang(en) .cur-row .t{font-size:min(14px,2vw)}
   :lang(en) .cur-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding-left:28px}
   :lang(en) .cur-stage>*{grid-area:auto!important}
   :lang(en) .all li{letter-spacing:-.03em}
   :lang(en) .qa .hd .go{white-space:normal}
 }
+@media (max-width:700px) and (orientation:landscape){.names{columns:2}}
+@media (max-width:1000px) and (orientation:landscape){.work .play{left:10px;right:6px;bottom:10px;font-size:13px}:lang(en) .won li{grid-template-columns:minmax(0,1fr);padding-bottom:7px}}
 /* 가장 작은 눕힌 휴대폰(폭 640px 이하): 제목과 고르기를 위아래로, 배우는 것과 안내를 한 줄로 세운다 */
 @media (min-width:561px) and (max-width:640px) and (orientation:landscape){
   .hall .bar .go{display:none}
@@ -679,3 +693,44 @@ video.on{opacity:1}
   :lang(en) .cur-row .t{font-size:12.5px}
   .slot,:lang(en) .slot{height:auto;min-height:76px;padding-top:8px;padding-bottom:8px}
 }
+/* 글자를 키워 둔 눕힌 휴대폰: 한 줄에 서야 하는 이름은 조금만 키운다 */
+@media (max-width:1000px) and (orientation:landscape){
+  .big .deck button{font-size:calc(20px*1.02/var(--tz))}
+  .big .hall .bar .go{font-size:calc(17px*1.02/var(--tz));white-space:nowrap}
+  .big .hall .bar .cta b{font-size:calc(22px*1.02/var(--tz));white-space:nowrap}
+  .big .solo .bar .cta{flex:none;min-width:0;padding:10px 24px}
+  .big .solo .bar .cta b{font-size:calc(22px*1.06/var(--tz))}
+  .big .cur-stage>*{min-width:0}
+  .big .cur-spec div{grid-template-columns:calc(4.6em*var(--tz,1)) minmax(0,1fr)}
+  .big:lang(en) .cur-spec div{grid-template-columns:calc(7.4em*var(--tz,1)) minmax(0,1fr)}
+  .big .tiles p{font-size:calc(14px*1.04/var(--tz))}
+  .big .info div{grid-template-columns:calc(5.6em*var(--tz,1)) minmax(0,1fr)}
+  .big .info dd :is(span,a),.big .info .cta b{white-space:normal}
+  .big .info,.big .won span{min-width:0}
+  .big:lang(en) .won li{grid-template-columns:minmax(0,1fr);padding-bottom:6px}
+  .big .times .head{display:block}
+  .big .times .head .fact{margin-top:10px}
+  .big .slot .h{font-size:calc(13px*1.1/var(--tz))}
+  .big:lang(en) .hall .deck button{font-size:calc(17px*1.02/var(--tz))}
+  .big:lang(en) .hall .bar .go{display:none}
+  .big:lang(en) .hall .bar .cta b{font-size:calc(18px*1.02/var(--tz))}
+}
+@media (min-width:561px) and (max-width:640px) and (orientation:landscape){.big:lang(en) .hall .deck button{font-size:calc(15px*1.02/var(--tz))}}
+/* 글자를 키워 둔 좁은 눕힌 휴대폰: 배우는 것과 안내를 한 줄로 세운다 */
+@media (max-width:1000px) and (orientation:landscape){
+  .big .names{columns:2}
+  .big .work .play{font-size:calc(13px*1.08/var(--tz))}
+  .big .all>summary{padding-top:12px;padding-bottom:12px}
+  .big .six{height:auto}
+  .big .six img{flex:none;height:84px}
+  .big .six time{font-size:calc(1.5em/var(--tz))}
+  .big .cur-row .t{font-size:calc(var(--fl)*1.02/var(--tz))}
+  .big:lang(en) .cur-row .t{font-size:calc(min(14px,2vw)*1.02/var(--tz))}
+  .big .study .head{display:block}
+  .big .study .head .seg{margin-top:16px}
+  .big .study .head .seg button{padding:0 14px;font-size:calc(16px*1.06/var(--tz))}
+  .big .cur-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:none;padding-left:28px}
+  .big .cur-stage>*{grid-area:auto!important}
+}
+/* 글자를 많이 키워 둔 가장 좁은 휴대폰의 영어: 과정 안내의 이름과 값을 위아래로 세운다 */
+@media (max-width:340px){.big:lang(en) .cur-spec div{grid-template-columns:minmax(0,1fr);gap:0}}

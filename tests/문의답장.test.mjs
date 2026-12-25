@@ -5101,7 +5101,7 @@ test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면�
     const { price, days, revisions } = 구성[id];
     assert.deepEqual(화면값[화면이름], id === 'corp' ? [`${price}만 원부터`, '기간과 수정은 협의'] : [`${price}만 원`, `${days}일, 수정 ${revisions}회`], `공개 화면과 앱의 값이 다르다: ${상품}`);
     assert.equal(`${price}만 원`, 사실값.replace('9만 9천', '9.9만'), `앱의 값이 바뀌었다: ${id}`);
-    assert.ok(광고.includes(`${상품} ${사실값}부터`), `${상품} ${사실값}`);
+    assert.ok(광고.includes(`${상품} ${사실값}${id === 'corp' ? '부터' : ','}`), `${상품} ${사실값}`);
     if (id !== 'corp') assert.ok(광고.includes(`${상품} ${구성[id].days}일`), `${상품} ${구성[id].days}일`);
   }
   assert.deepEqual([구성.photo.revisions, 구성.s15.revisions, 구성.s30.revisions, 구성.s60.revisions], [2, 2, 3, 3], '앱의 수정 횟수가 바뀌었다');
@@ -5163,7 +5163,7 @@ test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면�
     assert.match(지시, /네 상품을 사거나 맡기거나 묻는 말이 하나도 없으면 비슷한 낱말이 나와도 「지금파는것」의 상품과 값을 답에 쓰지 않는다/);
     assert.match(지시, /「화면과사실」이나 견적 응대 기준이 이 표와 다르게 말하면 그쪽을 따른다/);
     assert.match(지시, /링크는 「화면과사실」과 「지금파는것」에 적힌 synk\.im 주소만 쓴다/);
-    assert.ok(지시.includes('15초 세로 광고 29만 원부터'));
+    assert.ok(지시.includes('15초 세로 광고 29만 원,'));
   }
   // 값을 적은 줄에 synk.im 밖 주소, 전화번호, 메일이 없다(초안 검사가 거절하는 글을 모델에 주지 않게)
   for (const 글 of Object.values(상품들)) {

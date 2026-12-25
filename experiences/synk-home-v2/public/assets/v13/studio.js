@@ -11,12 +11,28 @@
   document.addEventListener('visibilitychange', tell);
   // 화면 가운데를 지나는 구역만 움직인다
   const onStage = (el, fn, margin = '-38% 0px -38% 0px') => new IntersectionObserver(([e]) => fn(e.isIntersecting), { rootMargin: margin }).observe(el);
+  // 차례 띠에 가려 다 사라지면 나간 것으로 친다. 띠의 높이는 화면을 따라 달라 그때그때 잰다
+  const onSight = (el, fn) => {
+    const nav = $('.pnav');
+    let io = null, high = -1;
+    const set = () => {
+      const h = nav ? Math.ceil(nav.getBoundingClientRect().height) : 0;
+      if (h === high) return;
+      high = h;
+      if (io) io.disconnect();
+      io = new IntersectionObserver(([e]) => fn(e.isIntersecting), { rootMargin: `-${h + 2}px 0px 0px 0px` });
+      io.observe(el);
+    };
+    set(); addEventListener('resize', set);
+  };
   const url = (v) => (phone.matches && v.dataset.vM) || v.dataset.v;
+  // 한 번 못 받은 영상은 다음에 틀 때 다시 받는다
   const load = (v) => {
-    if (v.dataset.now === url(v)) return;
+    if (v.dataset.now === url(v) && !v.error) return;
     v.dataset.now = url(v); v.classList.remove('on'); v.muted = true; v.preload = 'auto'; v.src = v.dataset.now;
   };
-  const play = (v) => { if (!v) return; load(v); v.play().catch(() => {}); };
+  // 멈추거나 다시 받느라 끊긴 것(AbortError)이 아니면 fail에 알린다
+  const play = (v, fail) => { if (!v) return; load(v); v.play().catch((e) => { if (fail && e.name !== 'AbortError') fail(); }); };
   all('video[data-v]').forEach((v) => v.addEventListener('playing', () => v.classList.add('on')));
 
   /* ── 1. 병은 그 자리에 서고 사람과 빛이 바뀐다 ── */
@@ -55,15 +71,20 @@
   /* ── 2. 주소 한 줄이 일곱 칸으로 채워진다 ── */
   const draft = $('.draft');
   if (draft) {
-    const cells = all('.cells button', draft), pics = all('.pics [data-p]', draft), line = $('.url', draft), typed = $('[data-type]', draft), full = typed.textContent, list = $('.cells', draft);
-    let at = 1, here = false, done = false, timers = [];
+    const cells = all('.cells [data-c]', draft), sound = $('.sound', draft), film = $('.film video', draft), pics = all('.pics [data-p]', draft), line = $('.url', draft), typed = $('[data-type]', draft), full = typed.textContent, list = $('.cells', draft);
+    let here = false, done = false, timers = [], loud = false, now = 1, stood = root.classList.contains('stopped');
+    // 「소리」 줄에서는 이 광고의 연주를 그 자리에서 들어 본다
+    const voice = (on) => { loud = on; film.muted = !on; sound.setAttribute('aria-pressed', on); sound.textContent = on ? sound.dataset.on : sound.dataset.off; };
+    // 영상의 on은 load()가 지웠다가 돌기 시작하면 다시 켜니, 고른 칸은 따로 적어 둔다
+    const chosen = (p) => p.dataset.p.split(' ').includes(String(now));
     const pick = (i) => {
-      at = i;
+      if (i !== 5) voice(false);
+      now = i;
       cells.forEach((c, k) => c.classList.toggle('on', k === i));
-      pics.forEach((p) => p.classList.toggle('on', p.dataset.p.split(' ').includes(String(i))));
+      pics.forEach((p) => p.classList.toggle('on', chosen(p)));
       run();
     };
-    const run = () => pics.forEach((p) => { if (p.tagName !== 'VIDEO') return; if (here && !halted() && p.classList.contains('on')) play(p); else p.pause(); });
+    const run = () => pics.forEach((p) => { if (p.tagName !== 'VIDEO') return; if (chosen(p) && (loud ? !document.hidden && !root.classList.contains('watching') : here && !halted())) play(p, () => { if (loud) { voice(false); run(); } }); else p.pause(); });
     const finish = () => { timers.forEach(clearTimeout); timers = []; done = true; typed.textContent = full; line.classList.remove('typing'); list.classList.remove('wait'); };
     const start = () => {
       done = true;
@@ -78,11 +99,15 @@
       const go = () => { if (timers.length) finish(); pick(i); };
       c.addEventListener('click', go);
       c.addEventListener('focus', () => { if (c.matches(':focus-visible')) go(); });
-      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !timers.length) go(); });
+      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !timers.length && !loud) go(); });
     });
+    sound.addEventListener('click', () => { const on = !loud; if (timers.length) finish(); if (on) { pick(5); load(film); } voice(on); run(); });
+    film.addEventListener('error', () => { if (loud) { voice(false); delete film.dataset.now; run(); } });
     pick(1);
     onStage(draft, (on) => { here = on; if (on && !done && !halted()) start(); run(); });
-    follow.push(() => { if (halted() && timers.length) { finish(); pick(1); } run(); });
+    // 소리는 이 구역이 화면에서 다 사라지거나 움직임을 멈출 때 함께 꺼진다
+    onSight(draft, (on) => { if (!on && loud) { voice(false); run(); } });
+    follow.push(() => { const h = root.classList.contains('stopped'); if (h && !stood) voice(false); stood = h; if (halted() && timers.length) { finish(); pick(1); } run(); });
   }
 
   /* ── 4. 열 명의 얼굴 ── */
@@ -124,7 +149,8 @@
     const run = () => {
       if (document.hidden || root.classList.contains('watching') || !(asked || (here && !halt()))) { film.pause(); return; }
       load(film); film.muted = !loud;
-      film.play().catch((e) => { if (loud && e.name === 'NotAllowedError') { voice(false); film.play().catch(() => {}); } });
+      // 소리를 켠 채로 틀지 못하면 까닭이 무엇이든 단추를 되돌리고 소리 없이 잇는다
+      film.play().catch((e) => { if (loud && e.name !== 'AbortError') { voice(false); film.play().catch(() => {}); } });
     };
     const quit = () => { asked = false; leg = null; voice(false); run(); };
     const mark = (i) => notes.forEach((b, k) => b.classList.toggle('on', k === i));
@@ -163,7 +189,7 @@
       run();
     });
     // 소리는 방이 화면에서 다 사라질 때 함께 꺼진다
-    onStage(room, (on) => { if (!on) quit(); }, '-44px 0px 0px 0px');
+    onSight(room, (on) => { if (!on) quit(); });
     follow.push(() => { const h = halt(); if (h && !stood) quit(); else run(); stood = h; });
   }
 

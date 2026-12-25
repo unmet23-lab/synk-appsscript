@@ -403,6 +403,8 @@
 @media (max-width:374px){.paints button{gap:6px;font-size:15px}.paints i{width:18px;height:18px}.due button{font-size:16px;padding:0 10px}.cta{font-size:17px;padding:0 16px}}
 /* 가장 좁은 휴대폰에서도 말풍선이 화면 안에 다 들어온다 */
 @media (max-width:340px){.talk,.team .talk{padding:8px 12px 6px;font-size:19px}}
+/* 화면 낭독기용 금액은 손으로 글을 골라 복사할 때 딸려 가지 않는다 */
+.q-vh[data-won]{-webkit-user-select:none;user-select:none}
 @media (prefers-reduced-motion:reduce){.js-talk .talk,.js-talk .talk.say-it{transition:none}.rooms picture,.sc .tint{transition:none}}
 
 /* 글자를 키워 둔 휴대폰에서도 큰 글씨가 잘리지 않게 한다. 한 줄에 다 서면 그대로 있고, 모자라면 줄을 바꾼다 */
@@ -429,4 +431,13 @@
 @media (min-width:1700px){
   .four dd,.mailbox .note{font-size:clamp(17px,1.05vw,24px)}
   .eg,.doors3 span{font-size:clamp(15px,.92vw,21px)}
+}
+/* 글자를 키워 둔 눕힌 휴대폰 */
+@media (max-width:1000px) and (orientation:landscape){
+  .big .cta{white-space:normal}
+  .big .tale .cta{font-size:calc(17px*1.1/var(--tz))}
+  .big .team .say{flex-wrap:wrap}
+  .big .team .say>div{width:min(100%,44vw)}
+  .big .sc.below .txt{grid-template-columns:minmax(0,1fr)}
+  .big .sc.below .txt>div{flex-wrap:wrap}
 }

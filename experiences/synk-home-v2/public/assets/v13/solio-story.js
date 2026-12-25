@@ -15,7 +15,7 @@
     const u = url(v);
     if (v.dataset.now === u) return !!u;
     v.dataset.now = u; v.classList.remove('on'); v.muted = true;
-    if (u) { v.preload = 'auto'; v.src = u; } else v.removeAttribute('src');
+    if (u) { v.preload = 'auto'; v.src = u; } else { v.pause(); v.removeAttribute('src'); v.load(); }   // 주소만 지우면 숨은 채로 계속 돈다
     return !!u;
   };
   const run = (v) => {
@@ -40,7 +40,8 @@
   /* ── 친구의 말풍선: 그 장면이 화면에 들어오면 한 번 톡 나온다 ── */
   document.documentElement.classList.add('js-talk');
   const once = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { once.unobserve(e.target); setTimeout(() => e.target.classList.add('say-it'), still.matches ? 0 : 260); } }), { rootMargin: '0px 0px -22% 0px' });
-  $$('.sc .talk,.purse .talk', tale).forEach((t) => once.observe(t));
+  // 밤 점검의 말은 영상이 네 등을 다 켠 뒤에 나온다(아래). 영상이 멈춰 있을 때만 여기서 보인다
+  $$('.sc .talk,.purse .talk', tale).forEach((t) => { if (stopped || !t.closest('#solio-night')) once.observe(t); });
 
   /* ── 단체 사진: 여섯이 돌아가며 한마디씩 한다. 가리킨 친구가 있으면 그 친구가 말한다 ── */
   const team = $('.team'), chat = team && $('.talk', team), doors = team ? $$('.door', team) : [];
@@ -75,14 +76,14 @@
   const mail = $('.mailbox');
   if (mail && mail.showModal) {
     const first = $('article', mail), spot = $('#mongle .hot');
-    let from = null, fly = null;
+    let from = null, fly = null, since = 0;
     const path = () => {
       const a = spot.getBoundingClientRect(), b = first.getBoundingClientRect();
       return a.width ? { transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})` } : { opacity: 0 };
     };
     const open = (b) => {
       from = b.closest('.set') ? $('.txt [data-letters]') : b;
-      mail.showModal();
+      mail.showModal(); since = performance.now();
       document.documentElement.classList.add('watching');
       loops.forEach(run);
       $('.x', mail).focus({ preventScroll: true });
@@ -98,7 +99,8 @@
     };
     $$('[data-letters]').forEach((b) => b.addEventListener('click', () => open(b)));
     $('.x', mail).addEventListener('click', () => mail.close());
-    mail.addEventListener('click', (e) => { if (!e.target.closest('article,.x,.came')) mail.close(); });
+    // 바탕을 누르면 닫는다. 편지를 두 번 빨리 눌러 연 손님의 둘째 누름은 닫는 것으로 치지 않는다
+    mail.addEventListener('click', (e) => { if (performance.now() - since > 500 && !e.target.closest('article,.x,.came,.note')) mail.close(); });
     mail.addEventListener('close', shut);
   }
 
@@ -153,13 +155,17 @@
     const pics = $$('.tint', moru), set = $$('.paints button', moru), now = { c: 'navy', f: 'serif' };
     const get = (p) => { if (p && !p.src) p.src = p.dataset.src; return p; };
     const ready = () => { if (!save) pics.forEach((p) => { const [c, f] = p.dataset.k.split('-'); if (c === now.c || f === now.f) get(p); }); };   // 다음에 누를 수 있는 그림만 미리 받는다
+    let good = { ...now };                                                       // 그림이 보이는 마지막 색과 글꼴
     const pick = (part) => {
       Object.assign(now, part);
-      const k = now.c + '-' + now.f, p = get(pics.find((x) => x.dataset.k === k));
-      set.forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === now.c || b.dataset.f === now.f));
+      const k = now.c + '-' + now.f, mine = { ...now }, p = get(pics.find((x) => x.dataset.k === k));
+      const press = () => set.forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === now.c || b.dataset.f === now.f));
+      press();
       moru.dataset.k = k;
-      const turn = () => { if (moru.dataset.k === k) { pics.forEach((x) => x.classList.toggle('on', x === p)); ready(); } };
-      if (p) p.decode().then(turn, turn); else turn();
+      const turn = () => { if (moru.dataset.k === k) { good = mine; pics.forEach((x) => x.classList.toggle('on', x === p)); ready(); } };
+      // 그림을 받지 못하면 보이던 간판과 단추로 되돌린다
+      const miss = () => { if (p.naturalWidth) turn(); else if (moru.dataset.k === k) { p.removeAttribute('src'); Object.assign(now, good); moru.dataset.k = now.c + '-' + now.f; press(); } };
+      if (p) p.decode().then(turn, miss); else turn();
     };
     $$('button[data-c]', moru).forEach((b) => b.addEventListener('click', () => pick({ c: b.dataset.c })));
     $$('button[data-f]', moru).forEach((b) => b.addEventListener('click', () => pick({ f: b.dataset.f })));
@@ -170,27 +176,33 @@
   const night = $('#solio-night'), watch = night && $('.loop', night);
   if (watch) {
     const four = $$('.four>div', night), at = JSON.parse(watch.dataset.lit || '[]'), word = $('.talk', night);
+    let round = false, before = 0;
     const light = () => {
       const k = watch.duration ? watch.currentTime / watch.duration : 1;
-      four.forEach((d, i) => { const [a, b] = at[i] || [2, 2]; d.classList.toggle('lit', a < b ? k >= a && k < b : k >= a || k < b); });
+      if (k < before - 0.5) round = true;                                        // 한 바퀴를 돌았다. 첫 바퀴의 첫머리는 앞 바퀴에서 이어진 불이 아니다
+      before = k;
+      four.forEach((d, i) => { const [a, b] = at[i] || [2, 2]; d.classList.toggle('lit', a < b ? k >= a && k < b : k >= a || (round && k < b)); });
       if (night.classList.contains('checking')) word.classList.toggle('say-it', four.every((d) => d.classList.contains('lit')));   // 네 등이 다 켜진 다음에만 말한다
     };
     watch.addEventListener('timeupdate', light);
     watch.addEventListener('playing', () => night.classList.add('checking'));
-    watch.addEventListener('pause', () => { night.classList.remove('checking'); word.classList.add('say-it'); });   // 등이 켜지는 도중에 멈춰도 말은 남는다
+    const rest = () => { night.classList.remove('checking'); word.classList.add('say-it'); };
+    watch.addEventListener('error', rest); onHold.push((on) => { if (on) rest(); });
+    watch.addEventListener('pause', rest);   // 등이 켜지는 도중에 멈춰도 말은 남는다
   }
 
   /* ── 준비하고 있는 방 ── */
   const next = $('.next');
   if (next) {
     const pics = $$('.rooms picture', next), set = $$('.doors3 button', next);
+    const press = (r) => { next.dataset.r = r; set.forEach((x) => x.setAttribute('aria-pressed', x.dataset.r === r)); };
     set.forEach((b) => b.addEventListener('click', () => {
       const p = pics.find((x) => x.dataset.r === b.dataset.r), i = $('img', p);
-      next.dataset.r = b.dataset.r;
-      set.forEach((x) => x.setAttribute('aria-pressed', x === b));
+      press(b.dataset.r);
       const turn = () => { if (next.dataset.r === b.dataset.r) pics.forEach((x) => { x.classList.toggle('on', x === p); }); };
       i.loading = 'eager';
-      i.decode().then(turn, turn);
+      // 새 방의 그림을 받지 못하면 보이던 방과 단추로 되돌린다
+      i.decode().then(turn, () => { if (i.naturalWidth) turn(); else if (next.dataset.r === b.dataset.r) press(pics.find((x) => x.classList.contains('on')).dataset.r); });
     }));
     new IntersectionObserver(([e], io) => { if (e.isIntersecting) { io.disconnect(); $$('img', next).forEach((i) => { i.loading = 'eager'; }); } }, { rootMargin: '30% 0px' }).observe(next);
   }

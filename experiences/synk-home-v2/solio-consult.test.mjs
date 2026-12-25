@@ -62,15 +62,15 @@ test('상담 신청은 2027년 1월 4일 0시부터 받고, 그날이 되면 시
     for (const [, code] of page.matchAll(/<script>([\s\S]*?)<\/script>/g)) if (code.includes('2027-01-04')) runInNewContext(code, { document, Date: Clock });
     return { hidden: later.filter((n) => n.hidden).map((n) => n.tag), left: notes.filter((n) => !n.gone).length, days: [...new Set(notes.map((n) => n.until))] };
   };
-  assert.deepEqual(run(html, '2027-01-03T23:59:59+09:00'), { hidden: ['p', 'div', 'a', 'form'], left: 4, days: [day] });
+  assert.deepEqual(run(html, '2027-01-03T23:59:59+09:00'), { hidden: ['p', 'div', 'a', 'form'], left: 5, days: [day] });
   assert.deepEqual(run(html, day), { hidden: [], left: 0, days: [day] });
   assert.deepEqual(run(en, '2027-01-03T23:59:59+09:00'), { hidden: [], left: 1, days: [day] });
   assert.deepEqual(run(en, day), { hidden: [], left: 0, days: [day] });
   // 시작일은 걷히는 자리에만 적는다
   assert.match(area('solio-consult'), /<div class="q-soon" data-until="[^"]+">[\s\S]*상담 신청은 2027년[\s\S]*1월 4일 월요일부터[\s\S]*href="#solio-trial"/);
-  assert.match(ask('other-work'), /<span data-until="[^"]+">[^<]*1월 4일 월요일부터[^<]*<\/span>/);
+  for (const id of ['other-work', 'setup-example']) assert.match(ask(id), /<span data-until="[^"]+">[^<]*1월 4일 월요일부터[^<]*<\/span>/, id);
   assert.match(html, /id="trial-complete"[\s\S]*?<p class="cw-complete-text" data-from>[\s\S]*?상담 칸에 적힙니다[\s\S]*?id="trial-use"[^>]* data-from>[\s\S]*?data-until="[^"]+">유료 맞춤 설정 상담 신청은 2027년[\s\S]*?href="#platform" data-until/, '체험을 마친 안내도 그날 전에는 숨은 상담 칸을 말하지 않는다');
-  assert.equal(count(html, '1월 4일'), 3);
+  assert.equal(count(html, '1월 4일'), 4);
   assert.match(en, /<p class="soon" data-until="[^"]+"[^>]*>.*January 4, 2027.*<\/p>/);
   assert.equal(count(en, 'January 4'), 1);
   for (const page of [html, en]) assert.doesNotMatch(page, /현재는 상담만|지금은 결제 없이|currently take inquiries/);
