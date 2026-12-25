@@ -113,6 +113,16 @@
       "cdnVerified": 10,
       "cdnFailed": 0,
       "note": "솔리오 첫 화면과 홈 솔리오 칸을 모루와 노야의 새 얼굴로 바꾼 영상(2026-12-24)"
+    },
+    "solio-noya-home-20261225": {
+      "count": 10,
+      "totalMB": 16.38,
+      "uploaded": 10,
+      "kept": 0,
+      "verified": 10,
+      "cdnVerified": 10,
+      "cdnFailed": 0,
+      "note": "솔리오 첫 화면과 홈 솔리오 칸의 노야를 홈페이지 사진의 모습으로 바꾸고, 되풀이될 때 친구들의 얼굴이 겹치던 이음매를 없앤 영상(2026-12-25)"
     }
   },
   "liveMedia": {
@@ -845,6 +855,96 @@
       "bytes": 766199,
       "sha256": "ab22cb54f6ca48cd9fc1058442975f04c4d5067385f43303a1a0ac1ec15699d9",
       "note": "홈 수상작 띠의 잠깐 무음 순환(2026-12-24)"
+    },
+    "assets/v13/video/home-office-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/c12a2903dc0e08d2/home-office-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/c12a2903dc0e08d2/home-office-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/c12a2903dc0e08d2/home-office-20261225b.mp4",
+      "bytes": 1828904,
+      "sha256": "c12a2903dc0e08d2cc218623ffc7c4951df6e6aae178860ebdc4b17c8ca04418",
+      "note": "홈 솔리오 칸 무음 순환(한국어, PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/home-office-en-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/7ac988cedc742631/home-office-en-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/7ac988cedc742631/home-office-en-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/7ac988cedc742631/home-office-en-20261225b.mp4",
+      "bytes": 1821680,
+      "sha256": "7ac988cedc742631874afa0b8a464f0cfc6b5cb21c398ac7119fccab0a49f8c2",
+      "note": "홈 솔리오 칸 무음 순환(영어, PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/home-office-en-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/48d20aaad55c69e8/home-office-en-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/48d20aaad55c69e8/home-office-en-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/48d20aaad55c69e8/home-office-en-m-20261225b.mp4",
+      "bytes": 669893,
+      "sha256": "48d20aaad55c69e8495aeddd7d461b0d9366b308fa017544583092934f9a6dc8",
+      "note": "홈 솔리오 칸 무음 순환(영어, 휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/home-office-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/0b6b3f5655ba4660/home-office-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/0b6b3f5655ba4660/home-office-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/0b6b3f5655ba4660/home-office-m-20261225b.mp4",
+      "bytes": 662915,
+      "sha256": "0b6b3f5655ba466086acb17f86a036dec78b0dc8f29745b00d84e761c18b50f6",
+      "note": "홈 솔리오 칸 무음 순환(한국어, 휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-dawn-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/9c15e225631fdd5b/solio-dawn-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/9c15e225631fdd5b/solio-dawn-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/9c15e225631fdd5b/solio-dawn-20261225b.mp4",
+      "bytes": 4426167,
+      "sha256": "9c15e225631fdd5b0ec8b4ee738add29e7f9565c21a0ed15c9b7e08970dcb51b",
+      "note": "솔리오 첫 화면의 아침(PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-dawn-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/330a1754f4d9c6e6/solio-dawn-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/330a1754f4d9c6e6/solio-dawn-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/330a1754f4d9c6e6/solio-dawn-m-20261225b.mp4",
+      "bytes": 2852816,
+      "sha256": "330a1754f4d9c6e676498bf022d80ac5905fe729cbecef9770eaa6c06885af86",
+      "note": "솔리오 첫 화면의 아침(휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-dawn-s-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/e813077ffa3c32e9/solio-dawn-s-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/e813077ffa3c32e9/solio-dawn-s-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/e813077ffa3c32e9/solio-dawn-s-20261225b.mp4",
+      "bytes": 2993553,
+      "sha256": "e813077ffa3c32e982dc8f3e8477e8bd60cee087714df6c40e39c35c9bca7bba",
+      "note": "솔리오 첫 화면의 아침(키 작은 화면), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-morning-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/3df15ecc3f79db5c/solio-morning-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/3df15ecc3f79db5c/solio-morning-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/3df15ecc3f79db5c/solio-morning-20261225b.mp4",
+      "bytes": 790792,
+      "sha256": "3df15ecc3f79db5c61b1cd9c10c8e28fb4d6e831537b1e9bee911c6db74b2304",
+      "note": "솔리오 첫 화면의 되풀이(PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-morning-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/92ffc881b0565d99/solio-morning-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/92ffc881b0565d99/solio-morning-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/92ffc881b0565d99/solio-morning-m-20261225b.mp4",
+      "bytes": 538144,
+      "sha256": "92ffc881b0565d99abec04b6ab6f71849b4b5fde24c77eed5d9649b51207500f",
+      "note": "솔리오 첫 화면의 되풀이(휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-morning-s-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/96d932beb9c79c87/solio-morning-s-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/96d932beb9c79c87/solio-morning-s-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/96d932beb9c79c87/solio-morning-s-20261225b.mp4",
+      "bytes": 587134,
+      "sha256": "96d932beb9c79c8755fc863a6c103a124a06e6b64f34f5f5b7f8d65173a0d3ed",
+      "note": "솔리오 첫 화면의 되풀이(키 작은 화면), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
     }
   },
   "archivedOrphans": [
