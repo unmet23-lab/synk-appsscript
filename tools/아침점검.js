@@ -233,14 +233,18 @@ const 성적표알림 = (x) => x?.id === 'marketing-play-scoreboard';
 // 12-24 AI 상담은 한국어 요약이 본문이라 자리가 남으면 긴 글로, 넘치는 날만 짧은 글로 싣는다.
 const 상담알림 = (x) => x?.id === 'ai-consult';
 const 날짜알림상한 = require('./남은일날짜.js').아침상한;
+// 12-25 멈춘 것을 알리는 줄도 여덟 자리를 쓰지 않는다. 뒤에 모이는 탓에 실패한 예약이 12-16부터 아침 글에서 거의 날마다 가려졌다.
+const 멈춤알림 = new Set(['gpt-app-task-stalls', 'gpt-app-task-watch', 'outcome-watch', 'sched-task-failures', 'gcs-backup-health', 'claude-sched-health']);
 function 보고항목(목록) {
   const 기회 = 목록.filter(x => 영업알림.has(x.id));
-  const 일반 = 목록.filter(x => !영업알림.has(x.id) && !날짜알림(x) && !성적표알림(x)).slice(0, 8);
+  const 멈춤 = [...멈춤알림].flatMap(id => 목록.filter(x => x.id === id));
+  // 둘을 더해 열두 줄까지면 영업과 날짜 칸이 모두 가득한 날에도 텔레그램 한도(4096자)를 넘지 않는다.
+  const 일반 = 목록.filter(x => !영업알림.has(x.id) && !멈춤알림.has(x.id) && !날짜알림(x) && !성적표알림(x)).slice(0, Math.min(8, 12 - 멈춤.length));
   const 날 = 목록.filter(날짜알림);
   // 날이 된 줄은 상한까지, 일주일 넘게 묵은 줄의 수(track-due-older)는 늘 맨 끝에 싣는다.
   const 날표시 = [...날.filter(x => x.id !== 'track-due-older').slice(0, 날짜알림상한), ...날.filter(x => x.id === 'track-due-older')];
-  // 이 단계에서 원래 우선 경보 여덟 개는 유지한다. 고객 문의와 영업 기회, 날이 된 남은 일은 별도다.
-  return [...기회, ...목록.filter(성적표알림).slice(0, 1), ...일반, ...날표시];
+  // 이 단계에서 원래 우선 경보 여덟 개는 유지한다. 고객 문의와 영업 기회, 멈춘 것, 날이 된 남은 일은 별도다.
+  return [...기회, ...목록.filter(성적표알림).slice(0, 1), ...멈춤, ...일반, ...날표시];
 }
 
 function 본문만들기(항목들, 되살림, 실적 = '') {

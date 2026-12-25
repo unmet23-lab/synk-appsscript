@@ -1364,6 +1364,23 @@ test('한 통이 길어지는 날에는 AI 상담 글만 짧은 것으로 바꿔
   assert.equal((가득.match(/^- 일반 /gm) || []).length, 8, '일반 경보 여덟 건이 밀려나지 않는다');
 });
 
+test('멈춘 것을 알리는 줄은 다른 줄에 밀리지 않고 앞에 오며, 모두 가득한 날에도 한 통 한도를 넘지 않는다(12-25)', () => {
+  const 줄 = (id, 더 = {}) => ({ id, needs_attention: true, title: `${id} 제목 ${'가'.repeat(100)}`, detail: '나'.repeat(240), ...더 });
+  const 일반 = Array.from({ length: 10 }, (_, i) => 줄(`g${i}`));
+  const 멈춤 = ['claude-sched-health', 'gcs-backup-health', 'sched-task-failures', 'outcome-watch', 'gpt-app-task-stalls'].map((id) => 줄(id));
+  const 차례 = (글) => [...글.matchAll(/^- (\S+) 제목/gm)].map((m) => m[1]);
+  const 앞에온다 = [...멈춤].reverse().map((x) => x.id);
+  const 본문 = 아침점검.본문만들기([...일반, ...멈춤], null);
+  assert.deepEqual(차례(본문), [...앞에온다, 'g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6']);
+  assert.match(본문, /그 밖에 3건 더 있어요\./);
+  assert.deepEqual(차례(아침점검.본문만들기([...일반, 멈춤[2]], null)), ['sched-task-failures', 'g0', 'g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7'], '하나만 멈춘 날은 여덟 줄이 그대로 남는다');
+  const 영업 = ['pulse-brief-radar', 'shift-b2b-lead-radar', 'inquiry-approval', 'cs-overdue', 'quote-follow', 'ai-consult'].map((id) => 줄(id, { title: '영업'.repeat(75), longDetail: '다'.repeat(600) }));
+  const 날 = Array.from({ length: 8 }, (_, i) => ({ id: i ? `t${i}` : 'track-due-older', kind: 'track_due', title: '남은 일'.repeat(40), detail: '라'.repeat(120) }));
+  const 가득 = 아침점검.본문만들기([...영업, { id: 'marketing-play-scoreboard', title: '월요일 성적표', detail: '길별 실적'.repeat(200) }, ...일반, ...멈춤, ...날], { 예약: '백업' }, '실적'.repeat(150));
+  assert.ok(가득.length <= 4096, String(가득.length));
+  assert.equal((가득.match(/^- (gpt-app-task-stalls|outcome-watch|sched-task-failures|gcs-backup-health|claude-sched-health) /gm) || []).length, 5);
+});
+
 test('첫 연락 묶음: 승인을 기다리는 카드가 있는 날에만 「오늘 보낼 것 N건」과 승인함 주소를 맨 앞에 싣고, 점검이 깨져도 아침 점검은 끝까지 간다(12-14)', async () => {
   const 환경 = 임시장환경('2026-12-08T00:00:00.000Z');
   try {

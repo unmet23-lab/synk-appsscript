@@ -637,6 +637,21 @@ test('같은 공고가 다른 id로 와도 한 장으로 합치고, 공식 주�
   assert.deepStrictEqual(r.find(x => x.id === 'b').같은공고, ['a']);
 });
 
+test('같은 공고로 묶을 때 마감이나 AI 허용을 모르는 글이 둘 다 아는 글을 가리지 않는다', () => {
+  const 주소 = 'https://vidu.example.com/', 확인됨 = { 주소, 그록: true, 자격: '됨' };
+  const 앎 = { id: '앎', 전체이름: 'Holiday Remix Challenge', 값: 'AI 영상', 마감: '2026-12-29', 주소 };
+  for (const 모름 of [{ 값: 'AI 영상', 마감: '' }, { 값: '영상', 마감: '2026-12-29' }, { 값: '기타 공모', 마감: '2027-01-10' }]) {
+    const r = 지도.중복합치기([{ id: '모름', 전체이름: 'Ad Challenge', ...확인됨, ...모름 }, { ...앎 }]);
+    assert.deepStrictEqual(r.map(x => [x.id, x.같은공고]), [['앎', ['모름']]]);
+  }
+});
+
+test('이름이 같고 마감이 하루 이틀 다르게 적힌 글은 한 장으로 묶어 이른 마감을 남긴다', () => {
+  const 글 = (id, 마감) => ({ id, 전체이름: 'Chicago AI Film Festival 2027', 값: 'AI 영상', 마감 });
+  const r = 지도.중복합치기([글('이틀', '2027-02-02'), 글('이른', '2027-01-31'), 글('사흘', '2027-02-03')]);
+  assert.deepStrictEqual(r.map(x => [x.id, x.같은공고]), [['이른', ['이틀']], ['사흘', undefined]]);
+});
+
 test('자격 판정이 공고 원문에서 읽은 마감을 지도 마감으로 쓰고, 늘어난 마감을 알린다', () => {
   const 통합 = { items: [{ id: 'x', title: 'AI 달인 꿀팁 챌린지', ai_video: { value: 'AI 영상' }, calendar_20261110: { end: '2026-11-20' } }] };
   const 판정 = { schema: 'synk-contest-eligibility-v1', items: { [자격열쇠('AI 달인 꿀팁 챌린지')]: { title: 'AI 달인 꿀팁 챌린지', status: '됨', 공고: { 마감: '2026-11-30 23:59', 주최종류: '공공' } } } };

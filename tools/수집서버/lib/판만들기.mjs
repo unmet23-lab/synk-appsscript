@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { sha256, 한줄, 여러줄, 서울날, 서울때, 누가이름, 하루 } from './바탕.mjs';
 import { 사이트 } from './근거확인.mjs';
 
-export const 판한도 = Object.freeze({ rows: 300, bytes: 1_450_000, filtered: 100, filteredSeats: 40, filteredDays: 7, expiredDays: 30 });
+export const 판한도 = Object.freeze({ rows: 300, bytes: 1_450_000, filtered: 100, filteredSeats: 40, decidedSeats: 100, filteredDays: 7, expiredDays: 30 });
 // 강사 모집(12-18): 줄 하나의 사실은 16개까지라 견주기가 읽는 지역 · 강의 방식을 앞에 둔다(뒤쪽 사실은 「확인 필요」 딱지에 밀려 빠질 수 있다).
 const 앞사실 = { contest: ['마감', 'AI 조항', '응모 자격', '제출물'], info: ['갈래'], content: ['갈래'], benchmark: [], lecturer: ['바뀐 점', '마감', '모집 분야', '지역', '강의 방식', '강사료', '지원 자격'] };
 // 카드의 칸 이름을 화면에서 달리 부르는 것(값이 「예 · 아니오」인 「영상」은 무엇이 예인지 보이게).
@@ -201,19 +201,23 @@ export function 판만들기(cards, { now, 못냄 = null }) {
   판단전.sort((a, b) => 앞뒤(a) - 앞뒤(b)
     || (앞뒤(a) === 0 ? a.deadline.localeCompare(b.deadline) : 앞뒤(a) === 2 ? b.deadline.localeCompare(a.deadline) : 시각(b.changedAt) - 시각(a.changedAt))
     || a.id.localeCompare(b.id));
-  판단함.sort((a, b) => 시각(b.decision.decidedAt) - 시각(a.decision.decidedAt) || a.id.localeCompare(b.id));
+  // 사람이 판단한 카드는 지워지지 않는다. 「안 씀」으로 치운 것과 마감이 지난 것까지 자리를 다 주면 치울수록 새 공고가 줄어 끝내 한 줄도 뜨지 않는다.
+  // 그래서 아직 쓸 것을 앞에 두고 자리도 백 줄까지만 먼저 뗀다(12-25 검수).
+  const 치운것 = (c) => c.decision.status === '안 씀' || 앞뒤(c) === 2;
+  판단함.sort((a, b) => 치운것(a) - 치운것(b) || 시각(b.decision.decidedAt) - 시각(a.decision.decidedAt) || a.id.localeCompare(b.id));
   // 자격 확인이 뺀 것을 앞에 둔다. 통과로 보이던 공고라, 다시 심사가 하루 이백 장씩 거르는 동안에도 왜 빠졌는지 볼 수 있어야 한다.
   걸러짐.sort((a, b) => (b.screen.by === '자격 확인') - (a.screen.by === '자격 확인') || 시각(b.screen.at) - 시각(a.screen.at) || a.id.localeCompare(b.id));
   지남.sort((a, b) => 시각(b.screen.at) - 시각(a.screen.at) || a.id.localeCompare(b.id));
   // 마감이 지난 판단 전 카드는 사람이 판단한 카드 뒤에 둔다: 120일 청소 전까지 쌓이는 지난 줄이 300줄을 채워 사람이 고른 줄을 밀어내지 않게.
   const 지난판단전 = 판단전.filter((c) => 앞뒤(c) === 2), 앞판단전 = 판단전.filter((c) => 앞뒤(c) !== 2);
   // 열린 공모만 육백 장이 넘어(12-25) 고른 공고는 다음 판에서 사라지고, 빠진 공고의 까닭은 한 줄도 보이지 않았다. 그 자리를 먼저 뗀다.
-  const 자리 = Math.max(0, 판한도.rows - 판단함.length - (못냄 ? Math.min(걸러짐.length, 판한도.filteredSeats) : 0));
+  const 먼저판단 = 판단함.slice(0, 판한도.decidedSeats), 남은판단 = 판단함.slice(판한도.decidedSeats);
+  const 자리 = 판한도.rows - 먼저판단.length - (못냄 ? Math.min(걸러짐.length, 판한도.filteredSeats) : 0);
   const 앞줄 = 앞판단전.slice(0, 자리), 지난줄 = 지난판단전.slice(0, 자리 - 앞줄.length);
   const rows = [];
   const 카드id = new Set(cards.map((c) => c.id)), 빌린id = new Set();
   let bytes = 64;
-  for (const c of [...앞줄, ...판단함, ...지난줄, ...걸러짐.slice(0, 판한도.filtered), ...지남]) {
+  for (const c of [...앞줄, ...먼저판단, ...지난줄, ...걸러짐.slice(0, 판한도.filtered), ...남은판단, ...지남]) {
     if (rows.length >= 판한도.rows) break;
     const row = 줄만들기(c);
     if (!row) continue;
