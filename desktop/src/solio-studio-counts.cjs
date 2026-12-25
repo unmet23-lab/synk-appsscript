@@ -335,4 +335,11 @@ function askedCount(raw,full=raw){
   return {count:null,maybe:one,counts:again?[first.n]:sure.map(h=>h.n),unclear:true};
 }
 
-module.exports={askedCount,mark,THING,SOME};
+/* 수와 때와 값, 주문하는 말과 조사를 걷고도 모르는 말이 남는가. 가격표의 이름 없이 규격만 맞은 글에 다른 물건의 이름이 있는지 볼 때 쓴다 */
+const JOINTS=re('(?<![가-힣])[으로만요랑은는이을를의도에고씩]{1,4}(?![가-힣])'),COUNTS=re(NUMBER+'\\s*'+ANY);
+function unknown(text){
+  const rest=[...KNOWN.flatMap(([,...finds])=>finds),COUNTS,LONE,EASY,JOINTS].reduce((t,find)=>t.replace(find,' '),text);
+  return /[가-힣A-Za-z]{2}/.test(rest);
+}
+
+module.exports={askedCount,unknown,mark,THING,SOME};

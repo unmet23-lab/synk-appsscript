@@ -211,7 +211,11 @@ test('가격 칸에 함께 적은 가게 조건은 건드리지 않고, 추가�
 
 test('이름이 다른 메뉴에 들어 있는 케이크도 제 값을 셈하고, 긴 메뉴일 수 있는 글에는 짧은 메뉴의 값을 넣지 않는다',()=>{
   const canon={products:'치즈 케이크, 바스크 치즈 케이크',pricing:'치즈 케이크 1호 42,000원;바스크 치즈 케이크 1호 45,500원'};
-  const amount=name=>{const text=name+' 1개 2027년 1월 20일 오후 3시에 픽업할게요. 레터링 없음';return shopNote(cakeNote(text),text,{canon,today:'2026-12-25',nowHHmm:'10:30'})?.amount;};
+  const amount=(name,shop=canon)=>{const text=name+' 1개 2027년 1월 20일 오후 3시에 픽업할게요. 레터링 없음';return shopNote(cakeNote(text),text,{canon:shop,today:'2026-12-25',nowHHmm:'10:30'})?.amount;};
   assert.equal(amount('치즈 케이크 1호'),42000);
   for(const name of ['바스크 치즈 케이크 1호','바스크 스타일 치즈 케이크 1호','치즈 케이크 1호 바스크로'])assert.notEqual(amount(name),42000,name);
+  // 「생딸기 케이크」의 「생」은 이름에 붙었을 때만 긴 메뉴다. 「생일」과 「선생님」, 「학생」의 생은 아니다
+  const fresh={products:'딸기 케이크, 생딸기 케이크',pricing:'딸기 케이크 1호 42,000원;생딸기 케이크 1호 45,500원'};
+  for(const name of ['딸기 케이크 1호','생일이라 딸기 케이크 1호','선생님 드릴 딸기 케이크 1호','학생 딸기 케이크 1호'])assert.equal(amount(name,fresh),42000,name);
+  for(const name of ['생딸기 케이크 1호','생 딸기 케이크 1호','딸기 케이크 1호 생 딸기로'])assert.notEqual(amount(name,fresh),42000,name);
 });

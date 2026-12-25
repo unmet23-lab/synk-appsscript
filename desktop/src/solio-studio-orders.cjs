@@ -37,11 +37,21 @@ function offers(ctx){
 }
 // 글에 상품의 이름이 적힌 자리. 이름 끝의 숫자에 숫자가 이어지면(「명함 500」과 「명함 5000장」) 그 이름이 아니다
 const spot=(name,flags='i')=>new RegExp((/^\d/.test(same(name))?'(?<!\\d|\\d[.,])':'')+[...same(name)].map(c=>c.replace(/[^\p{L}\p{N}]/u,'\\$&')).join('\\s*')+(/\d$/.test(same(name))?'(?!\\d|[.,]\\d)':''),flags);
-// 「택배로 부탁드려요」의 택배는 받는 방법이다. 가격표에 값이 적혀 있어도 시킨 물건으로 고르지 않고, 더하지 않은 값이라고 알린다(way).
-// 수를 붙여 말했으면(「택배 2건이요」) 그것도 시킨 물건이다. 다른 물건이 없는 글에서 값을 물었거나(「택배비 얼마예요」) 일을 맡겼으면(「설치 부탁드려요」) 짐작으로 채워 확인을 받는다. 그런 줄만 파는 가게는 모두 물건으로 읽는다
-const WAY=/^(?:일반|기본|당일|지방|제주|도서산간|서울|수도권|전국)?(택배|퀵|배송|배달|출장|설치|포장)(?:서비스|배송|발송)?(?:비용?|료|요금)?(?:\([^()]*\))?$/,by=name=>WAY.exec(same(name))?.[1],NO_WAY='(?!지|재|마차|의민족|소|(?:은|는|이|가|도)?\\s*(?:말고|대신|없이|필요\\s*없|안(?!내|전)))',COST='\\s*(?:서비스|배송|발송)?\\s*(?:비용?|료|요금)?\\s*(?:[은는이가도만]|이?랑|하고)?\\s*(?:얼마|가격|금액|요금|비용|궁금|알려|문의|어떻게|[?？])';
-// 글에 적힌 금액 가운데 가장 큰 것: 「5만원」, 「1만 5천 원」, 「50,000원」, 「5만 정도로」
-const paid=text=>Math.max(0,...[...text.matchAll(/(?<![\d.,])(?:(\d[\d,]*(?:\.\d+)?) ?만 ?)?(?:(\d) ?천 ?)?(\d[\d,]*)?(?: ?원(?!권)|(?<=[만천] ?)(?=(?:정도|어치|이하|이내|이상|선|까지|안쪽|에|으로|이면)))/g)].map(([,man='',chun='',won=''])=>man.replace(/,/g,'')*1e4+chun*1e3+won.replace(/,/g,'')*1));
+// 「택배로 부탁드려요」의 택배는 받는 방법이다. 가격표에 값이 적혀 있어도(「퀵 서울」, 「배달 5km 이내」처럼 곳과 거리로 나누어 적은 줄도) 시킨 물건으로 고르지 않고, 더하지 않은 값이라고 알린다(way).
+// 다른 물건이 없는 글에서만 시킨 물건일 수 있다. 수를 붙여 말했으면(「택배 2건이요」) 그것을 시킨 것이고, 값을 물었거나(「택배비 얼마예요」) 일을 맡겼으면(「설치 부탁드려요」) 짐작으로 채워 확인을 받는다. 그런 줄만 파는 가게는 모두 물건으로 읽는다
+const PLACE='서울|경기|인천|부산|대구|광주|대전|울산|세종|강원|충[북남청]|전[북남라]|경[북남상]|제주|수도권|지방|도서산간|전국|시내|시외|근거리|장거리|왕복|편도|일반|기본|당일|익일';
+const WAY=new RegExp('^(?:'+PLACE+')*(택배|퀵|배송|배달|출장|설치|포장)(?:서비스|배송|발송)?(?:비용?|료|요금)?(?:'+PLACE+'|\\d+(?:[~-]\\d+)?(?:km|키로|킬로)(?:이내|이하|미만|이상|초과|까지|당)?|\\([^()]*\\))*$'),by=name=>WAY.exec(same(name))?.[1];
+// 알리지 않을 말: 다른 낱말(「포장지」, 「배달의민족」)과 싫다고 한 방법(「택배 말고」, 「택배는 빼 주세요」, 「택배로 안 하고」). 「배달 안 되나요?」는 부탁이다
+const NO_WAY='(?!(?<=포장)(?:지(?!금)|재)|(?<=배달)의\\s*민족)(?!(?:서비스|배송|발송)?(?:비용?|료|요금)?(?:으?로|[은는이가도을를만])*\\s*(?:말[고구]|대신|없이|빼|아니(?!면)|제외|싫|보다|필요\\s*없|x(?![가-힣a-z\\d])|(?:받|하|원하)지\\s*않|안(?!내|전|\\s*[되돼될된됩]|[^.!?\\n]{0,12}(?:\\?|나요|까요|가요))))';
+const COST='\\s*(?:서비스|배송|발송)?\\s*(?:비용?|료|요금)?\\s*(?:[은는이가도만]|이?랑|하고)?\\s*(?:얼마|가격|금액|요금|비용|궁금|알려|문의|어떻게|[?？])';
+// 글에 적힌 금액 가운데 가장 큰 것: 「5만원」, 「1만 5천 원」, 「50,000원」, 「5만 정도로」, 「오만원」, 「₩50,000」. 배송비와 할인의 조건, 낼 돈으로 말한 금액(「3만원 이상이면 배송 무료인가요」, 「배송비 5,000원」, 「현금 5만원 내면」)은 주문한 값이 아니다
+const DIGIT='일이삼사오육칠팔구',spelled=word=>{let all=0,part=0,n=0;for(const c of word.replace(/ /g,''))if(DIGIT.includes(c))n=DIGIT.indexOf(c)+1;else if(c==='만'){all=(part+n||1)*1e4;part=n=0;}else{part+=(n||1)*{십:10,백:100,천:1000}[c];n=0;}return all+part+n;};
+const TERMS=/(?:(?:배송|배달|택배|퀵|출장|설치|포장)(?:서비스)? ?(?:비용?|료|요금|값)?[은는이가]?|할인|쿠폰|거스름돈|예약금|계약금|선금|잔금|추가금|현금(?:으로)?) ?$/,OVER=/^ ?(?:이상|넘(?!지)|초과|할인|쿠폰|상품권)/;
+const paid=text=>{
+  const said=text.replace(/[₩\\] ?(\d[\d,]*)(?! ?[\d만천원])/g,'$1원').replace(/(?<![가-힣\d])[일이삼사오육칠팔구십백천만]+(?: [일이삼사오육칠팔구십백천]+)?(?= ?원)/g,spelled);
+  const won=[...said.matchAll(/(?<![\d.,])(?:(\d[\d,]*(?:\.\d+)?) ?만 ?)?(?:(\d) ?천 ?)?(\d[\d,]*)?(?: ?원(?!권)|(?<=[만천] ?)(?=(?:정도|어치|이하|이내|이상|선|까지|안쪽|에|으로|이면)))/g)].filter(m=>!TERMS.test(said.slice(Math.max(0,m.index-12),m.index))&&!OVER.test(said.slice(m.index+m[0].length).slice(0,6)));
+  return Math.max(0,...won.map(([,man='',chun='',rest=''])=>man.replace(/,/g,'')*1e4+chun*1e3+rest.replace(/,/g,'')*1));
+};
 const isOffer=(row,name)=>same(row.item)===same(name)||!!row.raw&&same(row.raw)===same(name);
 // 12월에 받은 「1월 5일」은 다음 달이다. 연도를 적었거나 반년이 넘게 남는 날은 적힌 그대로 두고 사장님이 고친다
 function coming(info,today){
@@ -85,8 +95,10 @@ function parse(ctx,raw,previous,cycleDate){
   const whole=raw.normalize('NFKC').replace(/다름(?:이|도)?[ \t]*아니(?:라|고|오라)(?:요|,)?/g,' '),said=spoken(whole,ctx.today,ctx.nowHHmm).trim()||whole,text=previous?said:unstamped(said),note=cakeNote(text);
   // 날짜와 시각은 파는 물건과 상관없이 읽는다. 바꿔 달라는 답에는 물건 이름이 없을 때가 많다
   const info=shopNote(note||cakeNote(text,'케이크 주문'),text,ctx);
-  const sold=offers(ctx),numbered=row=>spot(row.item).test(text)&&countFor(text.replace(spot(row.item,'gi'),mark(0)),text,row).count!==null;
-  const things=sold.filter(row=>!by(row.item)||numbered(row)),alone=row=>by(row.item)&&new RegExp(by(row.item)+(/출장|설치|포장/.test(by(row.item))?'':COST)).test(text);
+  const sold=offers(ctx),ways=sold.filter(row=>by(row.item)),things=sold.filter(row=>!by(row.item));
+  // 「택배로 2개 보내 주세요」의 2개는 보낼 물건의 수다. 이름에 바로 붙은 수만 그것을 시킨 수로 센다
+  const numbered=row=>{const at=text.replace(new RegExp(spot(row.item).source+'(?!으?로)','gi'),mark(0));return at!==text&&countFor(at,text,row).count!==null;};
+  const alone=row=>{const word=by(row.item);return new RegExp(/출장|설치|포장/.test(word)?word+'(?!으?로)'+NO_WAY:'(?:'+spot(row.item).source+'|'+word+')'+COST,'i').test(text);};
   // 이름을 줄이거나 늘려 부른 상품까지 함께 본다
   const find=menu=>{
     let rest=same(text);
@@ -99,11 +111,17 @@ function parse(ctx,raw,previous,cycleDate){
   };
   const hit=({items,goods})=>items.length||goods.item||goods.maybe||goods.many;
   let found=find(things.length?things:sold);
-  if(!hit(found)&&sold.some(alone)){const other=find(sold.filter(row=>things.includes(row)||alone(row)));if(hit(other))found={...other,guess:true};}
+  // 바꿔 달라는 글에는 주문한 물건이 따로 있으니 받는 방법을 물건으로 찾지 않는다
+  if(!previous&&things.length)for(const pick of [numbered,alone]){
+    const rows=hit(found)?[]:ways.filter(pick),other=rows.length?find([...things,...rows]):null;
+    if(other&&hit(other))found={...other,guess:pick===alone};
+  }
   const {menu,items,rest,goods}=found;
   // 고치는 주문에 이미 들어 있는 값(「비용 더하기」로 적은 택배)은 넣지 않았다고 말하지 않는다
   const had=previous?[previous.item,...(previous.lines||[]).map(x=>x.item)].map(by):[];
-  const way=sold.filter(row=>!menu.includes(row)&&!had.includes(by(row.item))&&new RegExp(by(row.item)+NO_WAY).test(rest)).slice(0,3).map(({item,price})=>({item,price}));
+  // 찾은 물건의 이름(「포장 세트」)을 걷은 글에서 띄어 쓴 그대로 본다. 붙여 보면 「퀵 지금」이 「포장지」와 같은 꼴이 된다
+  const open=items.reduce((t,row)=>t.replace(spot(row.item,'gi'),' '),text);
+  const way=ways.filter(row=>!menu.includes(row)&&!had.includes(by(row.item))&&new RegExp(by(row.item)+NO_WAY,'i').test(open)).slice(0,3).map(({item,price})=>({item,price}));
   // 상품 이름에 든 숫자(증명사진 4장)는 수량이 아니다. 이름을 표시로 바꾼 글에서 세고, 그 표시에 바로 이어 적은 수만 확인 없이 받는다. 이름이 단위 낱말 하나(세트)면 바꿀 것이 없다
   const bare=t=>items.filter(row=>!UNIT.test(same(row.item))).reduce((t,row,i)=>t.replace(spot(row.item,'gi'),mark(i)),t);
   const change=/변경|바[꾸꿔]|대신|말고|수정|아니라/.test(text);

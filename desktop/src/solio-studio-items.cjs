@@ -4,6 +4,7 @@
 // 「레터링 케이크 1호(15cm)」를 「레터링 1호」라고 한다. 이름을 낱말로 나누고, 「케이크」와 그 가게의 모든 상품에 붙는 낱말은 있어도 없어도 되는 말로 본다.
 // 나머지 낱말이 이름의 차례대로 이어져 있으면 그 상품이다(item). 떨어져 있거나, 다른 상품의 낱말이 함께 있거나, 한 낱말로 줄여 불렀으면 확인을 받을 짐작이다(maybe).
 // 둘 이상으로 읽히면 고르지 않는다(many). 글에 적힌 이름이 상품보다 긴지(「화이트 초코 1호」)는 이름을 읽는 화면(solio-ask-read.mjs)이 마지막으로 견준다
+const {unknown}=require('./solio-studio-counts.cjs');
 const plain=s=>s.normalize('NFKC').toLowerCase().replace(/케[익잌잇]/g,'케이크').replace(/(?<=\d),(?=\d{3}(?!\d))/g,'').replace(/\d+\s*호(?=점|선)/g,' ')
   .replace(/(?<=\d)\s*(?:킬로(?:그램)?|키로(?:그램)?)/g,'kg').replace(/(?<=\d)\s*센[치티](?:미터)?/g,'cm').replace(/(?<=\d)\s*미터/g,'m');
 const flat=s=>plain(s).replace(/\s/g,'');
@@ -94,7 +95,9 @@ function choose(rows,said,{exact=[]}={}){
       words.some(w=>after(ONCE+pad+regex(w)+pad+ONCE))||kinds.some(w=>after('\\s{1,2}'+regex(w)+'|'+TWIN(regex(w)))))return {item:null,maybe:null,many:true};
     // 다른 상품의 낱말(「초코도 하나요」, 「2호는 얼마예요」)이 함께 있거나, 가격표에 없는 물건을 이어 말했거나, 낱말이 더 있을 뿐 똑같이 읽히는 상품(딸기 타르트 1호)이 있으면 확인을 받는다
     const others=goods.some(g=>g.row!==row&&g.need.some(w=>w.length>1&&heard(w)))||new RegExp(me+SOME+pad+MORE).test(text),rival=!as&&goods.some(g=>g.row!==row&&own.need.every(w=>g.parts.includes(w)));
-    const sure=!not.size&&!others&&!rival&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
+    // 모든 상품에 붙는 이름(「전단지」)을 빼고 부른 글에 모르는 말이 함께 있으면(「명함 4,000장 단면」, 「4,000장 단면 명함이요」) 다른 물건일 수 있어 확인을 받는다
+    const left=()=>mySpots.reduce((t,s)=>t.slice(0,s.at)+' '.repeat(s.end-s.at)+t.slice(s.end),text).replace(new RegExp(any,'g'),' '),stray=every.some(w=>w!=='케이크'&&!text.includes(w))&&unknown(left());
+    const sure=!not.size&&!others&&!rival&&!stray&&!own.short&&(as||(!clash(own)&&(own.need.length>1||flat(text).replace(/맛(?=케이크)/g,'').includes(flat(row.item.replace(/\s*[(\[][^()\[\]]*[)\]]/g,''))))));
     return {item:sure?row:null,maybe:sure?null:row,many:false};
   }
   // 떨어져 있는 낱말도 본다: 「제일 큰 3호로 생크림 하나요」. 이름의 낱말이 하나는 있어야 하고, 크기가 여럿인 상품이면 크기도 있어야 한다

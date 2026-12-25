@@ -236,19 +236,14 @@ const THING = /(?:상자|박스|케이스|봉투|쇼핑백|포장[지재]|리본
 const bulk = s => s.replace(/(?<=(?:^|\s)[대중소])(?:[자짜형품]|(?<=중)간)(?:\s?(?:사이즈|크기|[거걸것]))?(?=\s|$)|(?<=(?:^|\s)[초중고])(?:등(?:학[생교]|부)?|학[생교])(?=\s|$)|(?<=(?:^|\s)[남여])[자성]분?(?=\s|$)|(?<=(?:^|\s)[상중하특])급(?=\s|$)/g, '');
 const kind = (s, cake, brief = bulk) => brief(str(s).normalize('NFKC').toLowerCase().replace(/케[익잌]/g, '케이크')).replace(cake ? /케이크/g : /(?!)/g, ' ').replace(/\d+(?:\.\d+)?\s*(?:호|cm|센[치티]|인분|인용)(?:짜리|사이즈|크기|으?로)*|(?:맛|사이즈|크기)(?=\s|$)|(?<=[가-힣a-z\d])짜리(?=\s|$)/g, ' ').match(/[가-힣]+|[a-z]+|\d+[가-힣a-z]*/g) || [];
 const bare = s => str(s).normalize('NFKC').toLowerCase().replace(/\s/g, '');
-const swapped = (a, b, name, text) => {
-  const gone = a.filter(w => /^[가-힣]+$/.test(w) && !text.includes(w));
-  return gone.length > 0 && b.some(w => /^[가-힣]+$/.test(w) && !name.includes(w) && !EVENT.test(w) && !ALIKE.test(w));
-};
-function differs(item, said, text, sure = false) {
+function differs(item, said, text) {
   const cake = /케[이익잌]|\d\s*호/.test(item), a = kind(item, cake), b = kind(said, cake), x = a.join(''), at = b.join('').lastIndexOf(x);
   // 「200장 명함」처럼 차례만 바꾸어 말한 것은 같은 물건이다
   const y = [...a].sort().join('') === [...b].sort().join('') ? x : b.join('');
   if (!x || !y) return '';
   // 크기를 적지 않은 가격표(「딸기 케이크」)에 크기까지 말한 글(「딸기 케이크 2호」)이면 그 크기의 가격인지 여쭙는다
   if (x === y) return !SIZED.test(item) && SIZED.test(said) ? 'front' : '';
-  // 「전단지 4,000장 단면」으로 읽은 글이 「명함 4,000장 단면」이면 다른 물건이다. 빠진 이름(전단지) 자리에 다른 이름(명함)이 있을 때만 그렇게 보고, 본체도 짐작으로 고른 상품은 그대로 여쭙는다
-  if (at < 0) return a.every(w => b.includes(w)) ? 'front' : sure && swapped(a, b, x, bare(text)) ? 'other' : '';
+  if (at < 0) return a.every(w => b.includes(w)) ? 'front' : '';
   const rest = y.slice(at + x.length);
   if (!rest || ALIKE.test(rest)) return at && !EVENT.test(y.slice(0, at)) ? 'front' : '';
   return THING.test(rest) && !bare(text).includes(bare(item)) ? 'other' : 'front';
@@ -290,7 +285,7 @@ export function askRead(raw, note, today, sample = null, shot = false, own = '')
   // 카톡에서 옮겨 온 글은 본체가 보낸 사람과 보낸 시각을 걷어 둔 것(said)으로 본다
   const text = str(note?.said) || raw, named = str(note?.named) || text, told = list(note?.counts).length > 1 || list(note?.unread).includes('count');
   let f = isObj(note?.fields) ? note.fields : {}, maybe = isObj(note?.maybe) ? note.maybe : {};
-  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)] : [], sure = !!str(f.item), said = names.find(x => x && differs(listed, x, named, sure)) || '', way = differs(listed, said, named, sure) || (names.includes(null) ? 'pair' : '');
+  const listed = sample ? '' : str(f.item) || str(maybe.item), names = listed ? [itemGuess(named, shot), ...around(named, listed)] : [], said = names.find(x => x && differs(listed, x, named)) || '', way = differs(listed, said, named) || (names.includes(null) ? 'pair' : '');
   if (way) { maybe = { ...maybe, item: said || listed, price: way === 'other' ? null : f.price || maybe.price }; f = { ...f, item: '', price: null }; }
   const v = { item: str(f.item), price: f.price ? String(f.price) : '', count: f.count ? String(f.count) : told ? '' : '1', date: str(f.date) || dayGuess(text, today), time: str(f.time) };
   let asks = ASK_FIELDS.filter(k => !v[k]);
