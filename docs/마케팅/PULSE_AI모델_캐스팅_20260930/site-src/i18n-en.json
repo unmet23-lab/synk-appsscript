@@ -379,46 +379,50 @@
     "meta": {
       "name": "Meta & Instagram",
       "pos": "tr",
-      "ratio": "ENDING 9:16",
+      "ratio": "REELS 9:16",
       "list": [
-        "Place the minimal AI disclosure badge in the top-right safe margin above Reels captions",
-        "Enable the AI-generated content label in Ads Manager before launch",
-        "Focus ad captions on real usage experience and avoid unverified before/after claims"
+        "Keep the \"AI-generated model\" label close to the person in a contrasting color while they are on screen, clear of Reels buttons and captions",
+        "Turn on \"Add AI label\" in the Instagram app for organic posts and Reels",
+        "Enable the AI disclosure in Meta Ads Manager for paid ads when the option appears"
       ],
-      "notice": "The model featured in this campaign and product page is an AI-generated virtual talent. Individual results and experiences may vary."
+      "where": "First line of the caption",
+      "notice": "This is an ad. The person shown here is an AI-generated model."
     },
     "youtube": {
       "name": "YouTube Shorts",
       "pos": "tl",
-      "ratio": "ENDING 9:16",
+      "ratio": "SHORTS 9:16",
       "list": [
-        "Place the badge in the top-left corner clear of the Shorts subscribe and title overlay",
-        "Select Yes for Altered or Synthetic Content disclosure during upload",
-        "Keep the opening 3-second hook captions inside the central safe zone"
+        "Keep the \"AI-generated model\" label close to the person in a contrasting color while they are on screen, clear of the Shorts title and buttons",
+        "Set \"AI use\" to \"Yes\" under Attributes in YouTube Studio",
+        "Do not make the virtual model look like a doctor or pharmacist recommending the product"
       ],
-      "notice": "The talent appearing in this video is an AI-generated virtual model produced with full brand authorization."
+      "where": "First line of the description",
+      "notice": "This is an ad. The person in this video is an AI-generated model."
     },
     "amazon": {
       "name": "Amazon & D2C Store",
-      "pos": "tr",
-      "ratio": "ENDING 1:1",
+      "pos": "br",
+      "ratio": "PRODUCT PAGE 1:1",
       "list": [
-        "Keep the main listing photo pure white-background product only and place model cuts in secondary slots",
-        "Add the clean AI-model disclosure line in A+ content and product page footer",
-        "Remove medical cure or drug-claim wording to prevent listing suppression"
+        "Use a pure white background for the main image and show the product only, except for adult apparel, which is shown on a standing model",
+        "Add the \"contains-synthetic-performer\" metadata tag to images and videos before upload (in A+ Content Manager, checking \"AI-generated people\" at upload adds this tag)",
+        "Remove wording that suggests curing or treating a disease from non-drug products"
       ],
-      "notice": "Lifestyle model imagery on this page features an AI-generated brand model. Product packaging and dimensions reflect the actual item."
+      "where": "Beside the virtual model image",
+      "notice": "The person shown in this image is an AI-generated model."
     },
     "tiktok": {
       "name": "TikTok Ads",
-      "pos": "br",
-      "ratio": "ENDING 9:16",
+      "pos": "tl",
+      "ratio": "TIKTOK 9:16",
       "list": [
-        "Place the disclosure badge clear of the right-side action rail and bottom description area",
-        "Toggle the AI-generated content disclosure setting prior to publishing",
-        "Match sound-on opening hook timing within the first 1.5 seconds"
+        "Keep the \"AI-generated model\" label close to the person in a contrasting color while they are on screen, clear of TikTok buttons and captions",
+        "Turn on the \"This ad contains AI-generated content\" toggle in TikTok Ads Manager before submitting, as it cannot be changed later without replacing the creative",
+        "Replace lines suggesting the virtual model used the product with verified product facts"
       ],
-      "notice": "This advertisement features a brand-exclusive AI virtual model created under commercial license."
+      "where": "First line of the caption",
+      "notice": "This is an ad. The person in this video is an AI-generated model."
     }
   },
   "glb": {

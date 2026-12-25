@@ -18,6 +18,7 @@
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const { 페이지계정들, 빠진계정들 } = require('./메타페이지대응.js');
 
 const 기본파일 = path.join(__dirname, '..', '..', 'docs', '마케팅', '댓글DM_계정낱말.json');
 const 파일자리 = (파일) => 파일 || process.env.SYNK_ACCOUNT_WORDS_FILE || 기본파일;
@@ -136,7 +137,9 @@ function 판끝줄후보(파일, { brand, channel, lang } = {}) {
   return { 줄들: [...new Set(글들)], 기록없음 };
 }
 
-/** 파일 → { ok: true, rows } | { ok: false, 까닭 } */
+/** 파일 → { ok: true, rows } | { ok: false, 까닭, 성한줄? }
+ *  맨 위에 모르는 칸이 있으면 줄 안에 적을 끄기 설정을 잘못 둔 것일 수 있어 거부한다. 줄 자체는 성하므로 성한줄로 돌려준다
+ *  — 끝줄은 내지 않되, 메타에 걸려 있는 낱말의 댓글은 서버가 계속 DM 몫으로 비워 둔다. */
 function 읽기(파일) {
   const 자리 = 파일자리(파일);
   let 원;
@@ -149,16 +152,19 @@ function 읽기(파일) {
     if (틀림) return { ok: false, 까닭: 틀림 };
   }
   if (new Set(원.rows.map((r) => r.id)).size !== 원.rows.length) return { ok: false, 까닭: '같은 id가 둘이다' };
+  const 남는칸 = Object.keys(원).filter((k) => k !== 'version' && k !== 'rows');
+  if (남는칸.length) return { ok: false, 까닭: `파일 맨 위에 모르는 칸(${남는칸.join(', ')})`, 성한줄: 원.rows };
   return { ok: true, rows: 원.rows };
 }
 
 /** 자동화가 걸려 있는 동안인가(건 날이 있고 끈 날이 없다). 끝줄 켜짐과는 따로 본다. */
 const 자동화켜짐 = (r) => Boolean(r && r.automationOn && !r.automationOff);
 
-/** 이 계정열쇠에 지금 걸려 있는 낱말들 — 메타에 실제로 등록한 낱말(liveWord)이다. 두 글자 아래 낱말은 엉뚱한 댓글을 다 가리므로 뺀다. */
+/** 이 계정열쇠에 지금 걸려 있는 낱말들 — 메타에 실제로 등록한 낱말(liveWord)이다. 두 글자 아래 낱말은 엉뚱한 댓글을 다 가리므로 뺀다.
+ *  자동화는 페이지의 모든 채널에 걸리므로, 줄의 accountKeys에서 빠졌어도 같은 페이지의 계정이면 걸려 있는 것으로 본다. */
 function 계정낱말들(rows, 계정열쇠) {
   if (!계정열쇠) return [];
-  return rows.filter((r) => 자동화켜짐(r) && r.accountKeys.includes(계정열쇠) && typeof r.liveWord === 'string' && 글자수(낱말꼴(r.liveWord)) >= 2).map((r) => r.liveWord);
+  return rows.filter((r) => 자동화켜짐(r) && 페이지계정들(r.accountKeys).includes(계정열쇠) && typeof r.liveWord === 'string' && 글자수(낱말꼴(r.liveWord)) >= 2).map((r) => r.liveWord);
 }
 
 /** 캡션 판(brand · channel · lang)에 맞는 줄. 하나가 아니면 null(어느 줄을 낼지 모른다). */
@@ -167,11 +173,12 @@ function 판줄찾기(rows, { brand, channel, lang } = {}) {
   return 맞음.length === 1 ? 맞음[0] : null;
 }
 
-/** 끝줄 켜짐이고, 자동화가 걸려 있고, 메타에 등록한 낱말 · 문구가 지금 줄과 같고, 게시 예정 시각이 건 날부터 끝줄 끝나는 날 안인가. */
+/** 끝줄 켜짐이고, 같은 페이지의 계정열쇠가 다 있고, 자동화가 걸려 있고, 메타에 등록한 낱말 · 문구가 지금 줄과 같고, 게시 예정 시각이 건 날부터 끝줄 끝나는 날 안인가. */
 function 끝줄낼수있나(r, 지금) {
   if (!r || r.captionOn !== true || !자동화켜짐(r) || !r.captionUntil || r.word !== r.liveWord || r.liveHash !== 등록지문(r)
     || r.captionLine !== r.liveCaptionLine || 글자수(낱말꼴(r.word || '')) < 2) return false;
+  if (빠진계정들(r.accountKeys).length) return false;
   return 지금 instanceof Date && Number.isFinite(+지금) && +지금 >= 날시작(r.automationOn) && +지금 < 날끝(r.captionUntil);
 }
 
-module.exports = { 기본파일, 읽기, 판끝줄후보, 자동화켜짐, 계정낱말들, 판줄찾기, 끝줄낼수있나, 등록지문, 메타낱말들, 낱말꼴, 날시작, 날끝, 주소들, DM상한 };
+module.exports = { 기본파일, 읽기, 판끝줄후보, 자동화켜짐, 계정낱말들, 페이지계정들, 빠진계정들, 판줄찾기, 끝줄낼수있나, 등록지문, 메타낱말들, 낱말꼴, 날시작, 날끝, 주소들, DM상한 };

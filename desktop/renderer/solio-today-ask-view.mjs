@@ -103,7 +103,8 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     }
     if (now.total) { num(now.total, s.total); now.total.hidden = !s.total; }
     if (now.draft && now.draft.textContent !== s.draft.text) now.draft.textContent = s.draft.text;
-    setText(now.tip, s.tip); now.tip.hidden = !s.tip || !!s.note;
+    // 읽은 내용에 딸린 말(「퀵 15,000원은 넣지 않았습니다」)은 다른 안내가 떠도 가리지 않는다
+    setText(now.tip, s.tip); now.tip.hidden = !s.tip || (!!s.note && s.step !== 'fill');
     setText(now.note, s.note); now.note.hidden = !s.note;
     now.note.classList.toggle('fail', s.fail);
     now.note.setAttribute('role', s.fail ? 'alert' : 'status');
@@ -124,11 +125,11 @@ export function createTodayAskView(body, send, doc, { mk, num, icon, reduced = (
     if (!sc || !wrap) return;
     const to = (sc.want && wrap.querySelector(`[data-af="${sc.want}"]`)) || (sc.step === 'paste' ? now.area : now.go.disabled ? now.h : now.go);
     to?.focus?.({ preventScroll: true });
-    // 짐작해 채운 칸만 있으면 초점은 큰 단추에 두고, 누르기 전에 볼 그 칸들을 보인다
-    if (to?.dataset?.af) see(to); else if (to === now.go && now.form) see(now.form.firstChild);
+    // 짐작해 채운 칸만 있으면 초점은 큰 단추에 두고, 누르기 전에 볼 그 칸들을 보인다. 칸이 없어도 읽은 내용에 딸린 말(「택배 3,500원은 넣지 않았습니다」)은 단추 뒤에 두지 않는다
+    if (to?.dataset?.af) see(to); else if (to === now.go && sc.step === 'fill') see(now.form?.firstChild);
   }
-  /* 낮은 창에서는 칸과 까닭이 아래 단추 뒤에 있을 수 있어 카드 안에서 굴려 보인다. 짐작했거나 비워 둔 까닭은 칸 아래에 있으니 먼저 데려오고, 다 들어가지 않으면 칸이 먼저다 */
-  const see = n => { for (const x of [now?.tip?.hidden ? null : now?.tip, n?.closest?.('label') || n]) if (x) reveal(el, top, now?.bar, x); };
+  /* 낮은 창에서는 칸과 까닭이 아래 단추 뒤에 있을 수 있어 카드 안에서 굴려 보인다. 짐작했거나 비워 둔 까닭과 안내는 칸 아래에 있으니 먼저 데려오고, 다 들어가지 않으면 칸이 먼저다 */
+  const see = n => { for (const x of [now?.note?.hidden ? null : now?.note, now?.tip?.hidden ? null : now?.tip, n?.closest?.('label') || n]) if (x) reveal(el, top, now?.bar, x); };
   const tipNow = () => (now?.tip && !now.tip.hidden ? now.tip.textContent : '');
   function render(s, { enter = false } = {}) {
     sc = s;

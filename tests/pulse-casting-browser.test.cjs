@@ -11,6 +11,7 @@ const path = require('node:path');
 const os = require('node:os');
 const http = require('node:http');
 const { createQaRun } = require('./lib/pulse-qa-evidence.cjs');
+const 브랜드폰트 = require('../tools/lib/브랜드폰트.js');
 const ROOT = path.resolve(__dirname, '..');
 const REL = 'docs/마케팅/PULSE_AI모델_캐스팅_20260930';
 const DIR = path.join(ROOT, REL);
@@ -906,7 +907,7 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
         assert.equal(await page.locator('#bx-chat-say').innerText(), await stickers.nth(i).getAttribute('data-say'));
         assert.equal(await stickers.nth(i).getAttribute('aria-pressed'), 'true');
       }
-      // 컴플라이언스: 매체마다 배지 위치, 점검표, 고지 문구
+      // 가상인물 표시: 매체마다 견본의 표시 자리, 점검표, 넣을 문구와 그 자리
       await page.locator('#bxt-compliance').click();
       assert.deepEqual(await page.locator('#bespoke-extras [data-media]').evaluateAll(els => els.map(el => el.dataset.media)), ['meta', 'youtube', 'amazon', 'tiktok']);
       for (const k of ['meta', 'youtube', 'amazon', 'tiktok']) {
@@ -915,8 +916,15 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
         assert.equal(await page.locator('#bx-cp-name').innerText(), m.name + I.ui.checkSuffix, k);
         assert.equal(await page.locator('#bx-end').getAttribute('data-pos'), m.pos, k);
         assert.deepEqual(await page.locator('#bx-cp-list li').allInnerTexts(), m.list, k);
+        assert.equal(await page.locator('#bx-cp-where').innerText(), m.where, k);
         assert.equal(await page.locator('#bx-cp-notice').innerText(), m.notice, k);
       }
+      // 복사한 직후 매체를 바꾸면 새 문구 옆에 앞 매체의 「복사 완료」가 남지 않는다
+      const copyLabel = await page.locator('#bx-cp-copy').innerText();
+      await page.locator('#bx-cp-copy').click();
+      assert.notEqual(await page.locator('#bx-cp-copy').innerText(), copyLabel);
+      await page.locator('[data-media="meta"]').click();
+      assert.equal(await page.locator('#bx-cp-copy').innerText(), copyLabel);
       // 해외몰: 언어마다 카드 · 메모, 중국어는 음성 칸 숨김
       await page.locator('#bxt-global').click();
       for (const k of ['jp', 'zh', 'en']) {
@@ -941,6 +949,17 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
       await page.locator(`[data-sim-ind="${I.besInds[1]}"]`).click();
       assert.equal(await page.locator('#bes-sim-msg').innerText(), I.besNotes.mascot['1']);
       assert.deepEqual(await brokenImages(page), []);
+      // 한국어: 매체를 바꿔도 점검 셋과 넣을 자리가 따라온다. 끝 화면이나 상세페이지 맨 아래에 두라던 옛 안내(2026-06-01 전 기준)는 돌아오지 않는다
+      await page.goto(koUrl + '#bespoke');
+      await page.locator('#bespoke-extras .bx-tabs [role="tab"]').first().waitFor();
+      await page.locator('#bxt-compliance').click();
+      for (const k of ['meta', 'naver', 'youtube', 'coupang']) {
+        await page.locator(`[data-media="${k}"]`).click();
+        assert.equal(await page.locator('#bx-cp-list li').count(), 3, k);
+        assert.match(await page.locator('#bx-cp-where').innerText(), /넣는 문구$/, k);
+        assert.match(await page.locator('#bx-cp-notice').innerText(), /가상인물/, k);
+        assert.doesNotMatch(await page.locator('#bxp-compliance').innerText(), /ENDING|엔딩|하단 고지|AI 기본법|사용 경험 위주/, k);
+      }
     });
   });
 
@@ -1065,6 +1084,16 @@ test('PULSE: 영문 캐스팅북(/en/pulse/casting/) 실제 Chrome 회귀', { ti
       assert.ok(box && cta && box.x >= 0 && cta.x + cta.width <= 390 && box.x + box.width <= cta.x, u + ' 전환 링크와 섭외 문의가 화면 안에 나란히');
       assert.ok(box.height >= 38 && box.width >= 38, u + ' 전환 링크 누르기 크기');
       if (u === enUrl) await page.screenshot({ path: path.join(run.out, 'en-roster-mobile.png') });
+      // 여기만 진짜 글꼴과 진짜 로고 비율(1031×144)로 잰다. 시험 문서는 글꼴을 싣지 않아 PC마다 대신 쓰는 글꼴의 너비가 다르다
+      await page.addStyleTag({ content: 브랜드폰트.면() });
+      assert.ok(await page.evaluate(async () => { for (const w of [500, 600, 700]) await document.fonts.load(`${w} 13px "SUIT Variable"`, 'Inquire 섭외'); return document.fonts.check('600 13px "SUIT Variable"', 'Inquire 섭외'); }), 'SUIT 글꼴이 실렸다');
+      await page.locator('.hd-logo img').evaluate(img => new Promise(done => { img.onload = img.onerror = done; img.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1031" height="144"/>'); }));
+      for (const width of [360, 412]) { // 갤럭시와 픽셀에 흔한 너비
+        await page.setViewportSize({ width, height: 780 });
+        assert.equal(await overflow(page), 0, `${u} ${width}px 가로 넘침`);
+        assert.ok(await page.locator('.hd-cta').evaluate((e, w) => w - e.getBoundingClientRect().right, width) >= 12, `${u} ${width}px 섭외 문의 오른쪽 여백`);
+      }
+      await page.setViewportSize(phone.viewport);
       for (const hash of ['#m-F08', '#pkg', '#all']) {
         await page.goto(u + '?m' + hash);
         await page.waitForFunction(() => document.body.dataset.view !== 'roster');

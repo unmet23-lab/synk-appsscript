@@ -336,6 +336,15 @@ function askedCount(raw,full=raw){
   return {count:null,maybe:one,counts:again?[first.n]:sure.map(h=>h.n),unclear:true};
 }
 
+/* 수와 때와 값, 주문하는 말과 조사를 걷고도 모르는 말이 남는가. 가격표의 이름 없이 규격만 맞은 글에 다른 물건의 이름이 있는지 볼 때 쓴다.
+   문의에 흔한 말머리(CHAT)만 걷고, 모르는 말은 남겨 확인을 받는다 */
+const JOINTS=re('(?<![가-힣])[으로만요랑은는이을를의도에고씩]{1,4}(?![가-힣])'),COUNTS=re(NUMBER+'\\s*'+ANY);
+const CHAT=re('(?<![가-힣A-Za-z])(?:얼마|궁금|알려|인쇄|제작|출력|진행|의뢰|입금|결제|확인|연락|시안|파일|디자인|언제|며칠|어디|어떻게|빨리|급하|급해|직접|찾으러|보내|받을|받아|되죠|맞나|맞죠|있나|주시|지난번|저번|똑같|그대로|다시(?!마)|수고|오픈|했으면|좋겠)[가-힣]{0,6}(?![가-힣A-Za-z])');
+function unknown(text){
+  const rest=[...KNOWN.flatMap(([,...finds])=>finds),COUNTS,LONE,CHAT,EASY,JOINTS].reduce((t,find)=>t.replace(find,' '),text);
+  return /[가-힣A-Za-z]{2}|(?<![가-힣])[떡빵꽃책옷술컵](?![가-힣])/.test(rest);
+}
+
 // 양식에 답하며 붙인 번호(「1. 초코 케이크 2호 / 2. 12/30 / 3. 오후 3시」)를 뗀다. 그대로 두면 「2. 12/30」이 2월 12일이 되고, 번호까지 수로 센다.
 // 둘 넘게 차례로 이어진 번호이거나, 줄 앞의 번호 하나 뒤에 그 자체로 온전한 날짜나 시각, 수가 올 때만 번호로 본다. 「12. 30일」, 「12. 30. 3시」, 「1.5에」는 날짜라 그대로 둔다
 const DATED='(?:0?[1-9]|1[0-2])[./-](?:3[01]|[12]\\d|0?[1-9])(?![\\d./-]|\\s*(?:시|'+ANY+'))|(?:0?[1-9]|1[0-2]) ?월 ?\\d',FULL=DATED+'|\\d{1,4} ?(?:시|분|호|'+ANY+')';
@@ -353,4 +362,4 @@ function unlisted(text){
   return [...off].sort((a,b)=>b.index-a.index).reduce((t,m)=>t.slice(0,m.index)+t.slice(m.index+m[0].length),text);
 }
 
-module.exports={askedCount,mark,THING,SOME,unlisted};
+module.exports={askedCount,unknown,unlisted,mark,THING,SOME,PAST,BREAK:/[!?~\n]+|\.(?!\d)|(?<=[요다죠까네]) +/};
