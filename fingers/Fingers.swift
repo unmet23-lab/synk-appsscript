@@ -82,10 +82,6 @@ final class Fingers: XCTestCase {
     if bar.count == 4 { let y = bar[1] + bar[3] / 2, at = { (t: Double) in CGPoint(x: bar[0] + bar[2] * CGFloat(0.02 + 0.96 * (t - 360) / 1080), y: y) }; drag(at(m), at(m > 900 ? 600 : 1020), hold: 0.15); calmDown(); judge("노란 점을 끌면 시각이 바뀐다") { number("m") != m }; shot("03-ruler") }
     fresh(); p = number("paints"); rest(3); judge("가만히 두면 그리지 않는다") { number("paints") - p <= 1 }
 
-    // 두 손가락으로 벌려도 시각은 그대로다
-    m = number("m"); let table = safari.webViews.firstMatch; table.pinch(withScale: 1.8, velocity: 1); rest(2.5); fresh(); say("벌린 뒤 배율 \(text("scale"))"); judge("두 손가락으로 벌려도 시각은 그대로다") { number("m") == m }; shot("04-pinch")
-    table.pinch(withScale: 0.4, velocity: -1); rest(2.5); fresh(); say("오므린 뒤 배율 \(text("scale"))")
-
     // 묻고 짜기: 모두 손가락으로 누른다
     for i in 0..<16 {
       fresh(); if text("scene") == "day" { break }
@@ -113,6 +109,14 @@ final class Fingers: XCTestCase {
     // 눕히기
     XCUIDevice.shared.orientation = .landscapeLeft; rest(5); judge("눕히면 눕힌 꼴로 바뀐다") { text("form") == "flat" }; whole("눕힌 화면"); shot("12-flat")
     XCUIDevice.shared.orientation = .portrait; rest(5); judge("세우면 돌아온다") { text("form") == "tall" }; shot("13-up")
+    // 두 손가락으로 벌리고 오므린다. 커진 채로 갇히면 뒤의 일이 모두 막히니 맨 끝에 본다
+    fresh(); m = number("m"); let web = safari.webViews.firstMatch; web.pinch(withScale: 1.8, velocity: 1); rest(2.5); fresh(); say("벌린 뒤 배율 \(text("scale")) 창 \(text("win"))"); judge("두 손가락으로 벌려도 시각은 그대로다") { abs(number("m") - m) < 1 }; shot("14-pinch")
+    let words = web.staticTexts.allElementsBoundByIndex.filter { $0.frame.width > 120 && $0.frame.minY > 80 && $0.frame.maxY < safari.frame.height - 120 }
+    say("오므릴 글 \(words.count)개 \(words.prefix(3).map { "\($0.label.prefix(10)) \($0.frame)" })")
+    var spots: [(String, XCUIElement)] = [("쪽 전체", web)]; if let w = words.first { spots.append(("글 위", w)) }; let pic = web.images.firstMatch; if pic.exists { spots.append(("그림 위", pic)) }
+    for (name, e) in spots { fresh(); if number("scale") <= 1.02 { break }; for v in [-0.6, -2.0] { e.pinch(withScale: 0.35, velocity: CGFloat(v)); rest(2); fresh(); say("오므림 \(name) 빠르기 \(v) 뒤 배율 \(text("scale"))"); if number("scale") <= 1.02 { break } } }
+    judge("오므리면 제 크기로 돌아온다") { number("scale") <= 1.02 }; shot("15-unpinch")
+    if number("scale") > 1.02 { let c = safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)); c.doubleTap(); rest(2); fresh(); say("두 번 두드린 뒤 배율 \(text("scale"))"); drag(CGPoint(x: 40, y: 300), CGPoint(x: 180, y: 300)); rest(1.5); shot("16-moved") }
     fresh(); say("\(text("err").contains("Error") || (page()["err"] as? [Any])?.isEmpty == false ? "실패" : "통과") 오류가 없다 — \(text("err"))"); say("끝")
   }
 }
