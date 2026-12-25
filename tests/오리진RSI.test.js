@@ -407,15 +407,19 @@ test('점검 --원격은 뒤처진 사본이 아니라 origin/master의 수집�
   const cp = require('node:child_process');
   const 깃부름 = [];
   const 원래 = cp.spawnSync;
-  cp.spawnSync = (명령, a, o) => { if (명령 === 'git') 깃부름.push(a); return 원래(명령, a, o); };
+  cp.spawnSync = (명령, a, o) => { if (명령 === 'git') 깃부름.push({ a, 읽을것: String(o?.input || '').split('\n').filter(Boolean) }); return 원래(명령, a, o); };
   try {
     const 경로 = require.resolve('../tools/오리진판.js'), 앞모듈 = require.cache[경로];
     delete require.cache[경로];
     require('../tools/오리진판.js').원격판읽기({ 저장소: 사본 });
     require.cache[경로] = 앞모듈;
   } finally { cp.spawnSync = 원래; }
-  assert.equal(깃부름.filter((a) => a.includes('rev-parse')).length, 1);
-  for (const a of 깃부름.filter((x) => x.includes('show') || x.includes('ls-tree'))) assert.ok(a.some((x) => x.startsWith(읽은.sha)), a.join(' '));
+  assert.equal(깃부름.filter(({ a }) => a.includes('rev-parse')).length, 1);
+  assert.ok(깃부름.find(({ a }) => a.includes('ls-tree')).a.includes(읽은.sha));
+  // 장과 수집함 파일이 몇이든 git은 네 번(받기, 커밋 정하기, 목록, 한꺼번에 읽기)만 부른다
+  assert.equal(깃부름.length, 4, 깃부름.map(({ a }) => a.join(' ')).join('\n'));
+  const { 읽을것 } = 깃부름.find(({ a }) => a.includes('cat-file'));
+  assert.ok(읽을것.length > 2 && 읽을것.every((x) => x.startsWith(`${읽은.sha}:docs/오리진/`)), 읽을것.join(' '));
   // 원격의 기각색인도 같은 커밋에서 읽는다
   놓기(path.join(원격, 'docs/오리진/수집함/ACADEMY.jsonl'), '');
   놓기(path.join(원격, 'docs/오리진/수집함/기각색인.json'), JSON.stringify({ version: 1, ids: ['benchmark:good'], urlSha256: [] }));

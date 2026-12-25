@@ -4,7 +4,7 @@ import { SHOP, SOLIO_SEAT } from '../solio-places.mjs';
 import { TODAY_CHECKUP_STEPS, todayOfficeSteps } from '../solio-today-oneclick.mjs';
 import {
   TODAY_SCHEDULE_KEY, TODAY_SCHEDULE_TIMING, normalizeSchedule, shouldAutoRun, noteAutoStart, noteRunDone, justSaid, clockWords,
-  saveSettings, answerAsk, extraDue, noteExtraDone, EXTRA_TIMING,
+  saveSettings, answerAsk, extraDue, noteExtraDone, scheduleLevel, EXTRA_TIMING,
 } from '../solio-today-schedule.mjs';
 import { oneClickReady } from '../solio-backup-model.mjs';
 import { attachesOss } from '../office-oss-model.mjs';
@@ -57,9 +57,9 @@ export function installCheckup(core) {
     const call = key === 'card' ? () => api.status(account) : key === 'billing' || key === 'money' ? () => api.snapshot(account) : () => api.snapshot();
     return Promise.resolve().then(call).catch(() => null).then(r => {
       if (core.disposed || my !== x.seq || x.account !== account || extraAccount() !== account) return null;
-      // 사이트 목록이 손상됐다는 답(BROKEN)도 판으로 넣어 콕핏과 상세 화면이 「등록 전」으로 오해하지 않게 한다
-      if (r && typeof r === 'object' && (r.ok !== false || (key === 'site' && (r.code === 'BROKEN' || r.broken === true)) || ((key === 'bots' || key === 'calls') && r.code === 'STORAGE'))) { x.snap = r; x.got = 'ok'; if (key === 'calls') core.callsJournal(account, r); if (key === 'collect' && core.prog === SHOP) core.shopFeedRead(); core.render(); }
-      else if (r && ['SIGN_IN_REQUIRED', 'AUTH_CHANGED', 'NOT_ALLOWED', 'LOGIN'].includes(r.code)) { x.snap = null; x.got = r.code === 'NOT_ALLOWED' ? 'none' : 'failed'; core.render(); }
+      if (r && typeof r === 'object' && (r.ok !== false || ((key === 'bots' || key === 'calls') && r.code === 'STORAGE'))) { x.snap = r; x.got = 'ok'; if (key === 'std') void hoursSync(); if (key === 'calls') core.callsJournal(account, r); if (key === 'collect' && core.prog === SHOP) core.shopFeedRead(); core.render(); }
+      // 솔리오 표준의 판은 같은 회원의 토큰을 새로 받는 동안 거절돼도 지킨다. 로그인이 돌아오면 다시 읽는다
+      else if (r && ['SIGN_IN_REQUIRED', 'AUTH_CHANGED', 'NOT_ALLOWED', 'LOGIN'].includes(r.code)) { if (key !== 'std') x.snap = null; x.got = r.code === 'NOT_ALLOWED' ? 'none' : 'failed'; core.render(); }
       // 매출 장부는 여는 데 실패해도 UNAVAILABLE이고 까닭(message)이 함께 온다. 그때는 쓰지 않는 것이 아니라 읽지 못한 것이다
       else { const got = EXTRA_NONE.includes(r?.code) && !(key === 'money' && r.message) ? 'none' : x.snap ? 'ok' : 'failed'; if (x.got !== got) { x.got = got; core.render(); } }
       return r;
@@ -331,6 +331,8 @@ export function installCheckup(core) {
     core.refreshAgendaToday();
     if (!core.runOneclickSweep('checkup', { steps: TODAY_CHECKUP_STEPS, auto: auto === true })) { if (core.todayRun === run) core.todayRun = null; core.render(); return false; }
     run.checkupSeq = core.sweepSeqs.checkup;
+    // 솔리오 표준의 기능은 본체의 시계가 저마다 제때에 본다. 사람이 누른 점검이면 때를 기다리지 않고 함께 본다
+    if (!run.auto) void core.std?.turn('*');
     return true;
   }
   /* 한 회차가 끝나면(끝까지 돌았거나 버려졌거나) 오늘 회차의 다음 단계를 정한다 */
@@ -375,7 +377,33 @@ export function installCheckup(core) {
     }
     return core.sched.s;
   }
-  function schedSave() { if (core.sched.account && core.sched.s) writeStorage(storage, TODAY_SCHEDULE_KEY + core.sched.account, JSON.stringify(core.sched.s)); }
+  function schedSave() { if (core.sched.account && core.sched.s) writeStorage(storage, TODAY_SCHEDULE_KEY + core.sched.account, JSON.stringify(core.sched.s)); void hoursSync(); }
+  /* 점검 봇의 켬, 시각, 업무 강도를 본체의 시계에도 맞춘다(솔리오 표준의 숨은 카드 bot-hours). 창이 숨거나 다른 공간에 있어도 본체가 그때에 본다.
+     원본은 화면의 일정이고, 다를 때만 고쳐 적는다. 하지 못했으면 1분 시계(schedCheck)와 다음 읽기에서 다시 한다.
+     한 번 맞춘 계정에는 표시(HOURS_KEY)를 남긴다. 그런데 본체의 판이 처음(rev 0)이면 이 PC의 내 자료를 지우신 것이라 화면의 일정도 처음 값으로 돌린다 */
+  const HOURS_KEY = 'synk.solio.std.hours.';
+  const hours = { busy: false, done: '' };
+  async function hoursSync() {
+    const account = extraAccount();
+    if (!core.std || !account || core.disposed) return;
+    const want = () => { const s = schedOf(account); return { on: s.on, time: s.time, lv: scheduleLevel(s) }; };
+    const stamp = () => account + JSON.stringify(want());
+    if (hours.done === stamp() || hours.busy) return;
+    hours.busy = true;
+    try {
+      // 적는 사이에 또 바꾸셨거나 본체의 판이 달라졌으면 한 번 더 본다
+      for (let n = 0; n < 4 && hours.done !== stamp(); n++) {
+        const f = await core.std.look('bot-hours');
+        if (core.disposed || extraAccount() !== account || !f?.mine) return;
+        const row = f.mine.bots?.guard || null;
+        if (!row && f.rev === 0 && readStorage(storage, HOURS_KEY + account) === '1') { core.sched.s = normalizeSchedule(null, now()); schedSave(); }
+        const mine = want(), mark = stamp();
+        const ok = !!row && row.on === mine.on && row.time === mine.time && row.lv === mine.lv || (await core.std.edit('bot-hours', 'set', { bot: 'guard', ...mine }, f.rev))?.ok === true;
+        if (core.disposed || extraAccount() !== account) return;
+        if (ok) { hours.done = mark; writeStorage(storage, HOURS_KEY + account, '1'); }
+      }
+    } finally { hours.busy = false; }
+  }
   /* 끝까지 돈 회차를 적는다. 저절로 끝났고 읽지 못한 줄이 없으면 「오늘 솔리오가 끝낸 일」에 그 몫 한 번만 남긴다(Fable 설계 검토 A-4) */
   function schedRunDone(run) {
     if (!run || run.stage !== 'done' || typeof run.doneAt !== 'number') return;
@@ -403,6 +431,7 @@ export function installCheckup(core) {
     const state = core.machine.read();
     if (core.clientMode() !== 'app' || core.space !== 'solio' || !core.memberShown(state) || !state.accountKey) return false;
     const account = state.accountKey, t = now(), s = schedOf(account), firstrun = core.firstrunDue(state);
+    void hoursSync();
     if (!schedSettled(account, t)) return false;
     // 사람이 돌리는 회차나 더하는 회차가 있으면 끝난 뒤 다시 본다(조건 6)
     if (extraLive(core.todayRun, account) || extraLive(core.extraRun, account)) return false;
@@ -467,11 +496,11 @@ export function installCheckup(core) {
     },
   };
   /* ── 점검 봇의 더하는 회차(2026-12-17 사무실 설계 6-2) ──
-     업무 강도가 중이나 상이면 점검 봇의 일곱 줄(첫 묶음 다섯과 시스템 건강, 내 사이트)만 다시 읽는다. 오늘 회차(todayRun)를 쓰지 않으므로
+     업무 강도가 중이나 상이면 점검 봇의 여섯 줄(첫 묶음 다섯과 시스템 건강)만 다시 읽는다. 솔리오 표준의 기능은 본체의 시계가 같은 강도로 따로 본다. 오늘 회차(todayRun)를 쓰지 않으므로
      오늘 머리의 「마지막 점검」과 매일 점검 상태줄이 이 회차를 전체 점검처럼 말하지 않는다. 일정에는 extra만 적고 몫 장부와 last는 건드리지 않는다.
-     사무실 회차는 다시 읽는 두 줄만 돌고, 다른 줄(일감, SNS, 가게 업무)의 결과와 읽지 못함 표시는 앞 회차의 것을 그대로 둔다.
+     사무실 회차는 다시 읽는 한 줄만 돌고, 다른 줄(일감, SNS, 가게 업무)의 결과와 읽지 못함 표시는 앞 회차의 것을 그대로 둔다.
      회차 한 장: { id, account, stage: checkup · office · done · aborted, checkupSeq, officeSeq, officeSteps, startedAt, doneAt, read, unread, warn, prev } */
-  const EXTRA_OFFICE_STEPS = Object.freeze(['rsi', 'site']);
+  const EXTRA_OFFICE_STEPS = Object.freeze(['rsi']);
   function extraLive(r, account) { return !!r && r.account === account && (r.stage === 'checkup' || r.stage === 'office'); }
   function runExtraSweep(account) {
     const state = core.machine.read();
@@ -523,15 +552,12 @@ export function installCheckup(core) {
       run.stage = 'aborted'; run.doneAt = now(); core.render();
     }
   }
-  /* 끝까지 돈 더하는 회차를 일정과 사무실 일지에 적는다. 한 회차가 PC를 1분 넘게 붙잡았거나 바깥을 다섯 번 넘게 불렀으면 무겁다.
-     바깥 부름은 앱 새 판 묻기 한 번과 내 사이트 주소마다 한 번이다 */
+  /* 끝까지 돈 더하는 회차를 일정과 사무실 일지에 적는다. 한 회차가 PC를 1분 넘게 붙잡았으면 무겁다 */
   function extraDone(run) {
     run.stage = 'done'; run.doneAt = now();
     // 사무실 칸의 「마지막 최신화」는 모든 줄을 돈 회차의 때로 둔다. 앱을 켠 뒤 모든 줄을 돈 적이 없으면(앞 회차가 없으면) 비워 둔다(카본 검수 C2)
     if (run.officeSteps.length && core.sweeps.office.account === run.account && core.sweeps.office.extra === true) core.sweeps.office.lastRunAt = run.prev?.lastRunAt ?? null;
-    const sites = run.officeSteps.includes('site') && Array.isArray(core.extra.site.snap?.items) ? core.extra.site.snap.items.length : 0;
-    const heavy = run.doneAt - run.startedAt > EXTRA_TIMING.busy || 1 + sites > EXTRA_TIMING.calls;
-    core.sched.s = noteExtraDone(schedOf(run.account), { startedAt: run.startedAt, doneAt: run.doneAt, heavy });
+    core.sched.s = noteExtraDone(schedOf(run.account), { startedAt: run.startedAt, doneAt: run.doneAt, heavy: run.doneAt - run.startedAt > EXTRA_TIMING.busy });
     schedSave();
     core.officeNote(run.account, { b: 'guard', at: run.doneAt, k: run.read.length ? 'extra' : 'extra-fail', n: run.warn.length });
     core.render();
@@ -556,7 +582,7 @@ export function installCheckup(core) {
 
   // 다리를 잇고 하위 화면이나 조종기를 세우는 문장. 모든 조각의 이름이 실린 뒤 원래 차례로 돈다
   return function init() {
-    /* 점검실 · 사무실 원클릭이 더 읽는 판(2026-12-07): inspect(AI 도구와 PC 위생), site(내 사이트 생존 점검), card(명세와 영수증 대조), billing(결제 비서).
+    /* 점검실 · 사무실 원클릭이 더 읽는 판(2026-12-07): inspect(AI 도구와 PC 위생), std(솔리오 표준의 기능 모두), card(명세와 영수증 대조), billing(결제 비서).
        계정마다 따로 두고, 계정이 바뀌거나 로그아웃하면 바로 비운다. 읽기에 실패하면 앞 판을 지우지 않고, 로그인 거절이면 비운다 */
     // 정본 판(처음 설정의 「정본 비어 있음」)과 수집기 판(자료 모으기 꺼짐, 나라 없음). 수집기 판은 AI 직원 바뀜 알림이 오면 다시 읽는다(메뉴 정리 2단계 4-2절)
     core.canonReadApi = options.solioCanon && typeof options.solioCanon.snapshot === 'function' ? options.solioCanon : null;
@@ -569,7 +595,9 @@ export function installCheckup(core) {
     core.botsReadApi = options.solioBots && typeof options.solioBots.snapshot === 'function' ? options.solioBots : null;
     // 휴대폰 통화 읽기의 판(12-19 3판, 개발판). 상태와 수만 온다. 뒤 회차가 끝나거나 켜고 끄면 본체가 알린다(본체 solio-phone-calls.cjs)
     core.callsReadApi = options.solioCalls && typeof options.solioCalls.snapshot === 'function' ? options.solioCalls : null;
-    core.EXTRA_API = { inspect: core.inspectApi, site: core.siteProbeApi, card: core.cardApi, billing: core.billingApi, canon: core.canonReadApi, collect: core.collectReadApi, money: core.moneyApi, bots: core.botsReadApi, calls: core.callsReadApi };
-    core.extra = { inspect: freshExtra(), site: freshExtra(), card: freshExtra(), billing: freshExtra(), canon: freshExtra(), collect: freshExtra(), money: freshExtra(), bots: freshExtra(), calls: freshExtra() };
+    // 본체의 시각이 바뀌었다는 알림이 오면 이미 맞춘 뒤라도 다시 대 본다. 시각 파일이 깨져 본체가 비우고 새로 시작했을 때 쓰시던 값을 다시 적는 길이다
+    core.stdReadApi = core.std ? { snapshot: () => core.std.look('*'), onChanged: hear => core.std.onChanged(news => { if (!news?.ids?.length || news.ids.includes('bot-hours')) hours.done = ''; hear(news); }) } : null;
+    core.EXTRA_API = { inspect: core.inspectApi, std: core.stdReadApi, card: core.cardApi, billing: core.billingApi, canon: core.canonReadApi, collect: core.collectReadApi, money: core.moneyApi, bots: core.botsReadApi, calls: core.callsReadApi };
+    core.extra = { inspect: freshExtra(), std: freshExtra(), card: freshExtra(), billing: freshExtra(), canon: freshExtra(), collect: freshExtra(), money: freshExtra(), bots: freshExtra(), calls: freshExtra() };
   };
 }

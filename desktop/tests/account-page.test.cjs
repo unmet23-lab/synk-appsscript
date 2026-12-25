@@ -34,9 +34,19 @@ test('the screen reads accountView and identity, never the library-resetting loa
   const h=harness({replies:{accountView:accountView(),identity:identity()}}),page=await mount(h);page.show();await settle();
   assert.deepEqual(h.calls.map(row=>row.operation).sort(),['accountView','identity','townRecords']);
   const html=h.root.innerHTML;
-  for(const text of ['내 계정','합성 회원','member@synthetic.invalid','2026년 10월 1일','학생 · S-01','이메일·비밀번호','SYNK 플랫폼','이 PC','SYNK LEVEL','모두 로그아웃','학습 기록 연결','내려받기','지우기 요청…','비밀번호 바꾸기','Google 연결하기'])assert.ok(html.includes(text),text);
+  for(const text of ['내 계정','합성 회원','member@synthetic.invalid','2026년 10월 1일','학생 · S-01','이메일·비밀번호','솔리오','이 PC','SYNK LEVEL','모두 로그아웃','학습 기록 연결','내려받기','지우기 요청…','비밀번호 바꾸기','Google 연결하기'])assert.ok(html.includes(text),text);
   const sessions=html.slice(html.indexOf('ap-session'));assert.ok(sessions.indexOf('이 PC')>=0&&sessions.indexOf('이 PC')<sessions.indexOf('SYNK LEVEL'),'this PC comes first');assert.equal((html.match(/data-session=/g)||[]).length,2,'ended sessions are not listed');
   assert.ok(!html.includes('연결된 서비스'),'Workspace note only for accounts with Workspace');assert.ok(html.includes('문의할 때 쓰는 계정 번호'));
+});
+
+test('this PC is listed as 솔리오, and a login that may be the web page is not claimed to be the app',async()=>{
+  const {renderAccountPage,sessionRows}=await loaded,data=accountView();
+  data.sessions=[{id:'a',product:'platform',current:true,revoked:false,last_seen:'2026-12-25T00:00:00Z'},{id:'b',product:'platform',current:false,revoked:false,last_seen:'2026-12-24T00:00:00Z'},{id:'c',product:'world',current:false,revoked:false,last_seen:'2026-12-23T00:00:00Z'}];
+  const html=renderAccountPage({signedIn:true,native:true,auth:{},data,identity:identity(),loading:false});
+  assert.deepEqual([...html.matchAll(/ap-session"><div><h3>([^<]*)/g)].map(m=>m[1].trim()),['솔리오','솔리오 또는 synk.im','SYNK LEVEL']);
+  assert.ok(!/SYNK 플랫폼/.test(html));
+  // 웹 계정 화면이 함께 쓰는 줄은 웹의 이름 그대로다
+  assert.deepEqual(sessionRows(data).map(row=>row.name),['SYNK 플랫폼','SYNK 플랫폼','SYNK LEVEL']);
 });
 
 test('a saved name merges the profile, reports conflicts and drops replies after an account switch',async()=>{

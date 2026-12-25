@@ -52,16 +52,14 @@ test('허브: 사업 줄의 처음 설정은 내 가게 정보 비어 있음, �
   }
 });
 
-test('허브: 사이트 줄은 읽은 판에 주소가 없을 때만 「등록 전」이고, 접속 오류가 있고 확인 중이 아닐 때만 다시 확인할 수 있다', () => {
-  const site = probe => rowOf(officeOf({ siteProbe: probe }), 'site');
-  const err = { id: 'a', url: 'https://a.example', result: { status: 'error', reason: 'TIMEOUT' } };
-  assert.deepEqual(site({ ok: true, items: [] }).setup,
-    { word: '등록 전', title: '내 사이트 주소 등록하기', short: '잘 열리는지 점검할 때마다 봅니다', line: '주소를 적어 두면 사이트가 잘 열리는지 점검할 때마다 확인합니다', open: { kind: 'room', key: 'visits' }, label: '주소 등록하기' });
-  assert.equal(site(null).setup, undefined, '읽지 못한 판은 처음 설정이라 하지 않는다');
-  assert.equal(site({ ok: true, running: true, items: [] }).setup, undefined);
-  assert.equal(site({ ok: true, items: [err] }).fixable, 'recheck');
-  assert.equal(site({ ok: true, running: true, items: [err] }).fixable, undefined, '확인하는 중에는 다시 확인을 세우지 않는다');
-  assert.equal(site({ ok: true, items: [{ ...err, result: { status: 'error', reason: 'SSL_EXPIRED' } }] }).fixable, undefined, '인증서 문제는 다시 확인으로 풀리지 않는다');
+test('허브: 사이트 방문자 줄은 볼 계정에만 서고, 읽지 못함과 오래됨을 경고로 말한다. 사이트가 열리는지는 솔리오 표준의 「내 사이트」가 따로 말한다', () => {
+  const site = (visits, on = true) => rowOf(officeOf({ visitsOn: on, visits }), 'site'), says = r => [r.tone, r.word, r.line, r.unread];
+  assert.equal(site({ visible: true }, false), undefined, '볼 수 없는 계정에는 줄이 없다');
+  assert.deepEqual(says(site(null)), ['idle', '확인 전', '방문자 숫자를 아직 읽지 않았습니다', true]);
+  assert.deepEqual(says(site({ visible: true })), ['ok', '최신', '방문자 숫자 최신', false]);
+  assert.deepEqual(says(site({ visible: true, stale: true })), ['warn', '오래됨', '방문자 숫자를 새로 모으지 못했습니다', false]);
+  assert.deepEqual(says(site({ visible: true, stale: true, problem: 'UNREADABLE' })), ['warn', '읽지 못함', '방문자 숫자를 읽지 못했습니다', false]);
+  for (const v of [{ visible: true, stale: true }, { visible: true, problem: 'X' }]) assert.deepEqual([site(v).open, site(v).fixable, site(v).setup], [{ kind: 'room', key: 'visits' }, undefined, undefined]);
 });
 
 test('허브: 멈췄거나 꺼진 백업 줄의 단추는 「백업 상태 보기」다(다시 켜는 단추는 그 화면에 둔다)', () => {

@@ -98,19 +98,19 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
   const WORK = { id: 'work-0', kind: 'work', title: '거래처별 발주서', detail: '주문 표 2행에서 파일 1개를 준비했습니다.\n발주 요청서\n흙나라\n\n백자토  10 kg\n유약  2 통', blocked: false, draft: '', choices: [], canExport: true, label: '자료 저장' };
   const opsOf = (cards, folder = true) => ({ revision: '0'.repeat(23) + '1', asOf: ymd(0), month: ymd(0).slice(0, 7), source: folder ? '솔리오 사업 자료' : '', cards, notices: [], recipes: [], suggestion: null, message: '' });
   const CLEAN = { subs: subsOk, backup: backupSafe, inspect: 'clean', site: 'ok' };
-  // 어젯밤 점검이 남긴 판정(앱을 다시 켜도 남는 세 줄). 본체는 이 줄의 결과를 메모리에만 두므로, 아침에 켠 앱은 이것으로 선다
+  // 어젯밤 점검이 남긴 판정(앱을 다시 켜도 남는 두 줄). 본체는 이 줄의 결과를 메모리에만 두므로, 아침에 켠 앱은 이것으로 선다. 내 사이트는 솔리오 표준이 스스로 저장해 둔다
   const said = (tone, word, good, bad = [], more = {}) => ({ tone, word, bits: [...bad.map(text => ({ text, bad: true })), ...good.map(text => ({ text, bad: false }))], ...more });
-  const SEEN_OK = { pc: said('ok', '양호', ['보안 항목 양호', '시작 앱 정상', '비밀키 위생 양호, 저장소 2곳']), runtime: said('ok', '정상', ['Claude, Codex, Node.js, Git 정상']), site: said('ok', '정상', ['등록 주소 1곳', '평균 응답 180ms'], [], { value: '1/1' }) };
-  const SEEN_BUSY = { pc: said('warn', '확인 필요', ['시작 앱 정상'], ['보안 항목 1건 확인 필요']), runtime: said('warn', '재로그인', ['나머지 4개 정상'], ['Codex 재로그인 필요']), site: said('warn', '인증서 만료', ['등록 주소 2곳'], ['인증서 문제 1곳'], { value: '1/2' }) };
+  const SEEN_OK = { pc: said('ok', '양호', ['보안 항목 양호', '시작 앱 정상', '비밀키 위생 양호, 저장소 2곳']), runtime: said('ok', '정상', ['Claude, Codex, Node.js, Git 정상']) };
+  const SEEN_BUSY = { pc: said('warn', '확인 필요', ['시작 앱 정상'], ['보안 항목 1건 확인 필요']), runtime: said('warn', '재로그인', ['나머지 4개 정상'], ['Codex 재로그인 필요']) };
   const DAYS = {
     // 보통 날: 문의 둘, 잔금 안내, 납품과 이번 주 넷(증빙, 가게 안내, 발주서, 마감 사흘 남은 공고). 점검은 괜찮다
     usual: { config: { ...CLEAN, office: officeOf([QUOTE]), ops: opsOf([BALANCE, PAID, LEAD, DELIVERY, TAX, SHOP, FAQ, WORK]) }, pc: pc(false) },
     // 일이 많은 날: 위의 것에 끝내지 못한 일, 다시 로그인, 백업과 PC 경고가 겹친다
-    full: { config: { subs: subsRich, backup: noEngine, office: officeOf([QUOTE, FAILED]), ops: opsOf([BALANCE, PAID, LEAD, WAIT, DELIVERY, TAX, SHOP, FAQ, WORK]) }, pc: pc(true), seen: SEEN_BUSY },
+    full: { config: { subs: subsRich, backup: noEngine, site: 'busy', office: officeOf([QUOTE, FAILED]), ops: opsOf([BALANCE, PAID, LEAD, WAIT, DELIVERY, TAX, SHOP, FAQ, WORK]) }, pc: pc(true), seen: SEEN_BUSY },
     // 다 끝난 날
     done: { config: { ...CLEAN, office: officeOf([], { seat: false }), ops: opsOf([]) }, pc: pc(false) },
     // 첫날: 내 가게 정보가 비었고 업무 폴더가 없으며 처음 안내를 아직 마치지 않았다
-    first: { config: { ...CLEAN, office: officeOf([], { seat: false }), ops: opsOf([], false), canonEmpty: true }, pc: pc(false) },
+    first: { config: { ...CLEAN, site: 'none', office: officeOf([], { seat: false }), ops: opsOf([], false), canonEmpty: true }, pc: pc(false) },
   };
 
   /* ── 돕는 것 ── */
@@ -853,14 +853,14 @@ module.exports = async ({ open, boot, until, wait, capture, check, key, signedIn
     const p = await press(w, C('sweep'));
     const ran = await poll(() => look(w), v => v.phase === 'running', { timeout: 5000, every: 60, hold: 0 });
     const d = await idle(w);
-    // 같은 저장소를 쓰는 새 화면을 연다. 모형 본체도 처음부터 다시 떠서 점검 결과가 비어 있다
-    await boot(w, config, { fold: true });
+    // 같은 저장소를 쓰는 새 화면을 연다. 모형 본체도 처음부터 다시 떠서 점검 결과가 비어 있다. 솔리오 표준이 PC에 적어 둔 것은 다시 켜도 남으니 비우지 않는다(site를 주지 않음)
+    await boot(w, { ...config, site: undefined }, { fold: true });
     await w.js('window.__orbFixture.restore(' + JSON.stringify(signedIn('none')) + ')');
     const again = await until(w, s => s.mode === 'app' && s.ui === 'app', { timeout: 12000 });
     await w.js(pcNow);
     const a = await poll(() => look(w), x => x.today && x.rows.length > 0 && !/모으는 중|지금까지/.test(x.head[1]), { timeout: 15000, every: 120, hold: 800 });
     const key_ = v => v.rows.map(r => r.id + ' ' + r.title + ' ' + r.line);
-    const asked = (await w.js('window.__orbFixture.calls()')).filter(c => /^(pc-audit-run|inspect-run|site-run|backup-oneclick)/.test(c));
+    const asked = (await w.js('window.__orbFixture.calls()')).filter(c => /^(pc-audit-run|inspect-run|std-turn|backup-oneclick)/.test(c));
     check('today after the app restarts the warnings the last check found still stand on the list and the day is not called done',
       ok && p && ran.phase === 'running' && v0.rows.length === 0 && d.rows.length > 0 && again.ok && JSON.stringify(key_(a)) === JSON.stringify(key_(d)) && a.fine === d.fine && !/확인하지 못한/.test(a.fine) && a.head.join(' ') === d.head.join(' ') && asked.length === 0,
       { before: v0.rows, ran: { head: d.head, rows: key_(d), fine: d.fine }, after: { head: a.head, rows: key_(a), fine: a.fine, foot: a.foot }, asked });

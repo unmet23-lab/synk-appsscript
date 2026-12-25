@@ -205,7 +205,6 @@ export const EXTRA_TIMING = Object.freeze({
   high: 60 * 60_000,     // 상: 마지막 회차의 끝에서 이만큼마다
   slow: 3 * 60 * 60_000, // 부담을 재서 낮춘 상
   busy: 60_000,          // 한 회차가 PC를 이만큼 넘게 붙잡으면 무겁다
-  calls: 5,              // 한 회차에 바깥 부름이 이만큼을 넘으면 무겁다
 });
 /* 저장한 업무 강도(0 하, 1 중, 2 상). 칸이 없거나 모르는 값은 하 */
 export const scheduleLevel = s => (s?.lv === 1 || s?.lv === 2 ? s.lv : 0);

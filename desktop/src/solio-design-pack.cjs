@@ -1565,7 +1565,7 @@ function createDesignPack({root, llm = null, now = Date.now} = {}) {
     return saveText({saveFile, current: isCurrent}, art);
   }
 
-  return {snapshot, generate, update, exportArtifact};
+  return {snapshot, generate, update, exportArtifact, isBusy: () => running.size > 0};
 }
 
 module.exports = {createDesignPack, PACK_MODULES, EXPORT_FORMATS, AI_MODULES, ASPECTS, FIELDS, publicHttps, materialsOf, keyOf, josa, coerce,
