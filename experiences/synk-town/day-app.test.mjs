@@ -123,7 +123,7 @@ function createDocument() {
 
 // --- One scenario: a fresh store, server, window and app instance ------------------------------------
 let scenarios = 0;
-async function boot(t, { setup, faultsAtEntry = [] } = {}) {
+async function boot(t, { setup, faultsAtEntry = [], drawingHolds = 0 } = {}) {
   let clock = 0, offset = 0, uuid = 0, raf = null, painting = true;
   const store = createStore({ lifeEnabled: true, now: () => BASE + offset + Math.floor(clock) });
   // Another window prepares the town (a seat, an episode), then leaves it: the app's first pulse takes the lease.
@@ -162,12 +162,20 @@ async function boot(t, { setup, faultsAtEntry = [] } = {}) {
       }
       entry.status = status;
       try { const answer = JSON.parse(text); if (answer?.state) entry.revision = answer.state.revision; if (answer?.presence) entry.presence = answer.presence; } catch {}
+      if (entry.late) { entry.thrown = true; throw late(); }
       const gate = gates.find(g => !g.before && g.match(entry));
       if (gate) { entry.held = true; park(); await gate.opened; entry.held = false; }
       return new Response(text, { status, headers: { 'Content-Type': 'application/json' } });
     })();
     live.add(entry); run.finally(() => { live.delete(entry); park(); }).catch(() => {});
     return run;
+  }
+  /** drawingHolds: a drawing keeps the window this long, and an answer under way then is read past the account layer's deadline. */
+  const drawnWaiters = [];
+  function draw() {
+    if (renderer.painted >= renderer.requested) return;
+    for (const entry of live) entry.late = true;
+    clock += drawingHolds; renderer.painted = renderer.requested; for (const done of drawnWaiters.splice(0)) done();
   }
   /** Lets every request that is not held finish, and what its answer starts. */
   async function settle() {
@@ -190,7 +198,9 @@ async function boot(t, { setup, faultsAtEntry = [] } = {}) {
     setInterval: (fn, ms) => { intervals.push({ fn, ms, next: clock + ms }); return intervals.length; }, clearInterval: () => {},
     sessionStorage: new Map(), localStorage: { getItem: () => null, setItem() {} },
     __dayHarness: { renderer: () => ({
-      render() { return ++renderer.requested; }, stats: () => ({ ready: renderer.ready, renderedSerial: renderer.painted }),
+      render() { if (drawingHolds) setImmediate(draw); return ++renderer.requested; },
+      drawn: () => renderer.painted >= renderer.requested || !drawingHolds ? Promise.resolve() : new Promise(resolve => drawnWaiters.push(resolve)),
+      stats: () => ({ ready: renderer.ready, renderedSerial: renderer.painted }),
       setPlayerPose() { renderer.poses++; }, setResidents() {}, setLight() {}, setAppearance() {}, dispose() {}, prepareInitialAssets() {}, resize() {} }) },
   };
   globals.sessionStorage.getItem = key => globals.sessionStorage.get(key) ?? null;
@@ -401,6 +411,13 @@ const lateWords = '연결이 늦어지고 있어요. 잠시 뒤 다시 시도해
 const late = () => Object.assign(new Error(lateWords), { code: 'NETWORK_TIMEOUT' });
 const pulses = app => app.trace.requests.filter(isPulse).length;
 async function nextPulse(app) { const seen = pulses(app); for (let i = 0; i < 400 && pulses(app) === seen; i++) await app.run(100); assert.ok(pulses(app) > seen, 'the window pulses again'); await app.settle(); }
+test('늦은 답: 첫 그림이 창을 오래 붙잡는 느린 기기도 한 번에 들어온다 — 그리는 동안에는 아무것도 묻지 않는다', async t => {
+  const app = await boot(t, { drawingHolds: 15000 });
+  assert.deepEqual(app.trace.requests.filter(r => r.thrown), [], 'no answer waited behind a drawing');
+  assert.equal(app.metrics().connected, true);
+  assert.equal(app.walk().enabled, true, 'walking starts on the first try too');
+  assert.equal(byId(app, 'error').hidden, true);
+});
 test('늦은 답: 들어올 때 임대 답이 마감을 넘기면 말없이 다시 들어온다', async t => {
   const app = await boot(t, { faultsAtEntry: [{ match: isPulse, once: true, thrown: late() }] });
   assert.equal(pulses(app), 2, 'one late pulse, then entering again');

@@ -1179,9 +1179,11 @@ function frame(now) {
 async function load() {
   setBusy(true);
   // The window's first pulse records a visit that ended while it was away; the second read shows the town after it.
+  // Nothing is asked while the scene draws: its first drawings prepare the materials and hold a slow phone's window for
+  // seconds, so an answer that came meanwhile was read past the account layer's deadline and entering failed.
   try {
     for (let tries = 1; ; tries++) {
-      try { await queue(async () => { walk.discard(); accept(await request('state')); clearError(); await pulseNow(); accept(await request('state')); }); break; }
+      try { await queue(async () => { walk.discard(); accept(await request('state')); clearError(); await renderer?.drawn?.(); await pulseNow(); accept(await request('state')); await renderer?.drawn?.(); }); break; }
       catch (error) { if (!lateReply(error) || tries >= ENTRY_TRIES) throw error; }
     }
   } catch (error) { showError(error.message); }

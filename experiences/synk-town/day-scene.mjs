@@ -714,9 +714,17 @@ export function createDayScene(canvas, { onDestination = () => {}, onError = () 
     const overview = freeWalk && cameraMode === 'wide' && !stay;
     updateOcclusion(); focusShadow(); townLight.frame(now, camera, overview ? WALK_CENTER : freeWalk || stay ? actors.get('player').group.position : cameraTarget, overview ? WALK_REACH : 0);
     // Seated, no contact shading (the light pass): the still view is drawn plainly to save the battery (W7b).
-    rendering.render(cameraMode === 'wide' || !!stay); frameCount++; renderedSerial = requestedSerial; ready = true; dirty = false;
+    rendering.render(cameraMode === 'wide' || !!stay); frameCount++; renderedSerial = requestedSerial; ready = true; dirty = false; for (const done of drawnWaiters.splice(0)) done();
     const cpu = performance.now() - start; cpuTimes.push(cpu); if (lastMetricsAt && now - lastMetricsAt < 250) intervals.push(now - lastMetricsAt); lastMetricsAt = now; if (cpuTimes.length > 360) cpuTimes.shift(); if (intervals.length > 360) intervals.shift();
     if (stay ? motion && (moving || townLight.rainVisible?.()) : motion || freeWalk && playerMoving) schedule();
+  }
+  /** Resolves once the scene shows what it was last asked for, or right away when it cannot draw now. The wait is
+   * bounded: a frame that never comes must not keep the town from connecting. */
+  const drawnWaiters = [];
+  function drawn() {
+    if (renderedSerial >= requestedSerial || disposed || contextLost || !visible || document.hidden) return Promise.resolve();
+    let timer;
+    return Promise.race([new Promise(resolve => drawnWaiters.push(resolve)), new Promise(resolve => { timer = setTimeout(resolve, 10000); })]).finally(() => clearTimeout(timer));
   }
   // An account iframe waits for its first authoritative scene input. Rendering
   // the unused placeholder here can block the account response during shader
@@ -832,5 +840,5 @@ export function createDayScene(canvas, { onDestination = () => {}, onError = () 
     try { await Promise.race([initialAssets.catch(() => {}), new Promise(resolve => { timer = setTimeout(resolve, 5000); })]); }
     finally { clearTimeout(timer); }
   }
-  resize(); if (!deferInitialRender) render({ location: 'home' , player: { x: -6, z: 1.1 }, npcs: [] }); return { render, setPlayerPose, setResidents, setLight, setStay, shelteredAt, setAppearance, prepareInitialAssets, resize, stats: () => ({ ...stats(), light: townLight.stats() }), dispose, labelScreen, pointScreen, playerPoint };
+  resize(); if (!deferInitialRender) render({ location: 'home' , player: { x: -6, z: 1.1 }, npcs: [] }); return { render, setPlayerPose, setResidents, setLight, setStay, shelteredAt, setAppearance, prepareInitialAssets, drawn, resize, stats: () => ({ ...stats(), light: townLight.stats() }), dispose, labelScreen, pointScreen, playerPoint };
 }

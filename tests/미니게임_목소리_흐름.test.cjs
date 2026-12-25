@@ -46,8 +46,13 @@ function mockTypecast() {
   });
   return new Promise(r => m.server.listen(0, '127.0.0.1', () => { m.origin = 'http://127.0.0.1:' + m.server.address().port; r(m); }));
 }
+// 아무 번호나 고르면 함께 도는 다른 시험의 포트와 가끔 겹친다. 비어 있는 번호를 받아 쓴다.
+const freePort = () => new Promise((ok, no) => {
+  const probe = http.createServer(); probe.once('error', no);
+  probe.listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => ok(port)); });
+});
 async function startTool(env) {
-  const port = 20000 + Math.floor(Math.random() * 20000);
+  const port = await freePort();
   const child = spawn(process.execPath, [TOOL, '--port', String(port)], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   child.stdout.on('data', d => { out += d; }); child.stderr.on('data', d => { out += d; });
