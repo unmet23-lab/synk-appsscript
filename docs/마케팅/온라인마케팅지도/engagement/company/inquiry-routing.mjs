@@ -15,8 +15,10 @@ const requests = Object.entries(names).map(([lang,values]) => {
 const normalize = value => String(value??'').normalize('NFC').replace(/\r\n?|[\u2028\u2029\u0085\v\f]/gu,'\n').trim();
 const header = /^\[(?:SYNK 사전예약|AI 매뉴얼 시즌 1 사전예약|울란바토르 관심 등록[^\]]*|TOPIK 4급 온라인 반 관심 등록)\]$/;
 const fields = /^(?:관심|동의|이름|누가 적었나|학생 한국어|한국에 가려는 때|생각하는 유학|다니기 좋은 때|함께 등록|지금 급수|4급이 필요한 때|토요일 시간|값 의향|들어온 곳|다시 등록|전화|연락처|이메일)\s*[:：]/u;
+// 홈페이지가 SNS에서 온 분의 문의에 스스로 붙이는 출처 「[SYNK SNS 계정]」은 보낸 분의 말이 아니다. 그 영문이 「Үнэ хэд вэ?」처럼 짧은 글을 이겨 언어를 못 정하면 접수 메일과 답장이 함께 멈춘다.
+const origin=/\[SYNK SNS [^\]\n]{1,60}\]/gu;
 export function authoredMessage(row) {
-  const lines = normalize(row.message).split('\n').map(line=>line.trim());
+  const lines = normalize(normalize(row.message).replace(origin,'')).split('\n').map(line=>line.trim());
   const form=header.test(lines[0]);
   if(form)lines.shift();
   return lines.filter(line=>!/^>/.test(line)&&!(form&&fields.test(line)))
