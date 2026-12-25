@@ -9,7 +9,7 @@ import { 목록읽기, 회차담당 } from './목록.mjs';
 import { 모두가리기, 가리기 } from './가리기.mjs';
 import { 카드맞추기 } from './카드검사.mjs';
 import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기, 앞판정정채우기 } from './맞추기.mjs';
-import { 대표찾기, 겹침까닭인가, 겹침처리, 앞겹침잇기, 묶음살리기, 견줄줄, 재심사설정, 재심사기다림, 재심사감 } from './같은공고.mjs';
+import { 대표찾기, 겹침까닭인가, 겹침처리, 앞겹침잇기, 묶음살리기, 닮은카드, 견줄줄, 재심사설정, 재심사기다림, 재심사감 } from './같은공고.mjs';
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
 import { 전달자료, 조각크기 } from './예비판정.mjs';
@@ -374,20 +374,21 @@ export function 이미수집공모쓰기(뿌리, cards, now, 칸 = 'contest') {
 }
 
 /**
- * 판정에 함께 보일 견줄 카드: 살아 있는 카드와 사람이 「안 씀」으로 고른 카드(같은 공고가 제목만 달리 다시 들어와도 판정이 잇게) 최근 150장,
- * 그리고 이번 카드와 같은 안내 주소를 함께 쓰는 카드(related)는 150장 밖이거나 걸러졌어도 싣는다.
+ * 판정에 함께 보일 견줄 카드: 살아 있는 카드와 사람이 「안 씀」으로 고른 카드(같은 공고가 제목만 달리 다시 들어와도 판정이 잇게) 최근 150장과
+ * 그 밖에서 이번 카드와 제목이 닮은 것, 그리고 같은 안내 주소를 함께 쓰는 카드(related)는 걸러졌어도 싣는다.
  */
 function 견줄카드(cards, aliases, 이번) {
   const 이번id = new Set(이번.map((c) => c.id));
-  const 견줄 = Object.values(cards).filter((c) => !이번id.has(c.id) && (c.decision?.status === '안 씀' || !['filtered', 'expired'].includes(c.screen?.status)))
-    .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, 150);
+  const 산것 = Object.values(cards).filter((c) => !이번id.has(c.id) && (c.decision?.status === '안 씀' || !['filtered', 'expired'].includes(c.screen?.status)))
+    .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt));
+  const 견줄 = new Set([...산것.slice(0, 150), ...닮은카드(이번, 산것)]);
   for (const id of new Set(이번.flatMap((c) => c.related || []))) {
-    if (이번id.has(id) || !cards[id] || 견줄.includes(cards[id])) continue;
+    if (이번id.has(id) || !cards[id]) continue;
     // 이번 카드와 같다며 빠진 카드는 보이지 않는다. 보이면 이번 카드가 거꾸로 그 카드와 같다는 답을 받는다.
     if (이번id.has(대표찾기(cards, aliases, id).카드?.id)) continue;
-    견줄.push(cards[id]);
+    견줄.add(cards[id]);
   }
-  return 견줄.map((c) => 견줄줄(cards, aliases, c));
+  return [...견줄].map((c) => 견줄줄(cards, aliases, c));
 }
 
 /**

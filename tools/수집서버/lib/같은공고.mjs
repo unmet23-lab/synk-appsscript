@@ -110,6 +110,24 @@ export function 묶음살리기(cards, aliases, now, { 최근 = Infinity } = {})
   return 살림;
 }
 
+const 제목낱말 = (t) => new Set(String(t || '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []);
+
+/**
+ * 이번 카드마다 제목이 닮은 카드를 몇 장씩 고른다. 스무 장 넘는 제목에 나오는 낱말(공모전 · 2027)은 세지 않고, 드문 낱말이 겹칠수록 앞선다.
+ * 판정에는 최근에 본 150장만 보여, 오래된 카드를 되살리거나 다시 심사하면 이미 떠 있는 같은 공고를 모르고 또 통과시킨다
+ * (12-25에 되살릴 열여섯 장 가운데 열 장은 같은 공모가 다른 이름으로 떠 있었다).
+ */
+export function 닮은카드(이번, 후보, 몇장 = 3) {
+  const 낱말들 = 후보.map((c) => [c, 제목낱말(c.title)]), 나온수 = new Map(), 고름 = new Set();
+  for (const [, 낱말] of 낱말들) for (const w of 낱말) 나온수.set(w, (나온수.get(w) || 0) + 1);
+  for (const card of 이번) {
+    const 내낱말 = [...제목낱말(card.title)].filter((w) => 나온수.get(w) <= 20);
+    낱말들.map(([c, 낱말]) => [c, 내낱말.reduce((점, w) => 점 + (낱말.has(w) ? 1 / 나온수.get(w) : 0), 0)])
+      .filter(([, 점]) => 점 > 0).sort((a, b) => b[1] - a[1]).slice(0, 몇장).forEach(([c]) => 고름.add(c));
+  }
+  return [...고름];
+}
+
 /**
  * 판정에 보이는 견줄 카드 한 줄. 화면에서 이미 빠진 카드에는 filteredOut에 그 까닭을 적는다 — 판정이 빠진 카드와 같다는 까닭만으로
  * 새 카드를 거르지 않게(요청문/판정.md). 걸러졌어도 남은 카드로 이어지면(대표가 산 카드) 표시하지 않는다.

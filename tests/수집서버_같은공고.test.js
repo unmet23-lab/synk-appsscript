@@ -140,6 +140,34 @@ const 판정답 = (판정, 뿌리, batchId, now, results) => {
 };
 const 답한줄 = (id, verdict = 'pass', dupOf = null, reason = null) => ({ id, verdict, reason: reason || (verdict === 'pass' ? '조건에 맞아요.' : '같은 공고가 이미 있어요'), dupOf });
 
+test('닮은카드: 흔한 낱말만 같은 공고가 아니라 그 공고에만 나오는 낱말이 겹치는 카드를 고르고, 판정에는 오래된 것이어도 함께 보인다', async (t) => {
+  const { 닮은카드 } = await 부르기('lib/같은공고.mjs');
+  const { 선별돌리기 } = await 부르기('lib/선별.mjs');
+  const 판정 = await 부르기('lib/판정.mjs');
+  const 이름들 = (감, 후보) => 닮은카드([{ title: 감 }], 후보.map((title) => ({ title }))).map((c) => c.title);
+  const 흔한것 = Array.from({ length: 40 }, (_, i) => `제${i + 1}회 2027 AI 영상 공모전 기관${i}`);
+  assert.deepEqual(이름들('Berlin AI Film Festival (2nd Edition) 2027 공모전', [...흔한것, 'Berlin AI Film Festival — 제2회 (연장 마감)']), ['Berlin AI Film Festival — 제2회 (연장 마감)']);
+  assert.deepEqual(이름들('2026–27 스토리리그 AI 영상 예고편 공모전', [...흔한것, '2026–27 STORY LEAGUE Season 0 — AI 영상 예고편 공모전']), ['2026–27 STORY LEAGUE Season 0 — AI 영상 예고편 공모전']);
+  assert.deepEqual(이름들('2027 AI 영상 공모전', 흔한것), [], '두루 나오는 낱말만 같으면 닮은 것이 아니다');
+  assert.deepEqual(이름들('', [...흔한것, '']), []);
+
+  // 최근에 본 통과 카드 160장이 앞을 채워도, 한 달 전에 본 같은 공고가 판정에 함께 간다.
+  const { 내용해시 } = await 부르기('lib/맞추기.mjs');
+  const { 재심사설정 } = await 부르기('lib/같은공고.mjs');
+  const 산것 = (id, title, 날전) => 카드(id, { title, criteria: 재심사설정.contest.판, lastSeenAt: iso(지금 - 날전 * 864e5) });
+  const cards = 묶기(...Array.from({ length: 160 }, (_, i) => 산것(`c:새${i}`, 흔한것[i % 40], 1)),
+    산것('c:이미뜬것', 'Berlin AI Film Festival — 제2회 (연장 마감)', 30), 산것('c:상관없는것', '전국 어린이 그림 그리기 대회', 30),
+    카드('c:빠진1', { title: 'Berlin AI Film Festival (2nd Edition)', screen: 거름(), dupOf: 'c:빠진2' }, 2), 카드('c:빠진2', { title: 'BAIFF 2027', screen: 거름(), dupOf: 'c:빠진1' }));
+  for (const c of Object.values(cards)) { c.contentSha = 내용해시(c); c.judgedSha = c.contentSha; }
+  const 뿌리 = await 저장된판(t, cards);
+  await 선별돌리기({ 뿌리, 지금: () => 지금, 설정: { sections: ['contest'] }, 근거읽기, 못냄자리: path.join(뿌리, '없음.json') });
+  const 묶음 = 판정.기다리는묶음(뿌리).map((id) => 판정.묶음읽기(뿌리, id)).find((x) => x.cards.some((c) => c.id === 'c:빠진1'));
+  assert.ok(묶음, '되살린 공고가 판정에 간다');
+  const 보인것 = 묶음.live.map((c) => c.id);
+  assert.ok(보인것.includes('c:이미뜬것') && !보인것.includes('c:상관없는것'), '이름이 닮은 것만 더 싣는다');
+  assert.equal(new Set(보인것).size, 보인것.length, '같은 카드를 두 번 싣지 않는다');
+});
+
 test('판정이 서로를 같은 공고라고 답해도 한 장은 꼭 화면에 남고, 나중 바퀴에서 남은 카드마저 겹친다고 해도 지워지지 않는다', async (t) => {
   const { 선별돌리기 } = await 부르기('lib/선별.mjs');
   const { 대표찾기 } = await 부르기('lib/같은공고.mjs');
