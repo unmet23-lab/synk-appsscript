@@ -88,7 +88,7 @@ test('받아쓰기가 안 될 때의 까닭을 가려 준다',async t=>{
   assert.equal(wavOf(Buffer.alloc(2)).length,46);
 });
 test('화면과 본체 사이의 다리도 하루의 긴 말을 본체와 같은 길이까지 넘긴다',async t=>{
-  const f=seat(t);let bridge;const ipcRenderer={on(){},send(){},removeListener(){},invoke:async(ch,v)=>ch==='synk:solio-chief-moon'?f.moon.invoke(v):null};
+  const f=seat(t);let bridge;const ipcRenderer={on(){},send(){},removeListener(){},invoke:async(ch,v)=>ch==='synk:solio-moon'?f.moon.invoke(v):null};
   require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../src/preload.cjs'),'utf8'),{process:{argv:[]},require:()=>({ipcRenderer,webUtils:{},contextBridge:{exposeInMainWorld(k,v){if(k==='synkDesktop')bridge=v.solioMoon;}}})});
   const code=async n=>{const r=await bridge.write({day:'2026-12-22',say:'말'.repeat(n),letters:[]});return r.ok?'저장':r.code;};
   assert.equal(await code(4001),'저장');assert.equal(await code(12000),'저장');assert.equal(await code(12001),'LONG');

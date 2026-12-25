@@ -1445,7 +1445,7 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
       const v={action,compartment:'company'};
       for(const k of KEYS[action])if(input?.[k]!==undefined)v[k]=input[k];
       if(v.day!==undefined&&!/^\d{4}-\d\d-\d\d$/.test(String(v.day))||v.say!==undefined&&(typeof v.say!=='string'||v.say.length>60000)||v.letters!==undefined&&!Array.isArray(v.letters)||v.n!==undefined&&!Number.isSafeInteger(v.n))return solioInvalid();
-      return ipcRenderer.invoke('synk:solio-chief-moon',v);
+      return ipcRenderer.invoke('synk:solio-moon',v);
     };
     return Object.freeze(Object.fromEntries(Object.keys(KEYS).map(action=>[action,input=>go(action,input)])));
   })(),

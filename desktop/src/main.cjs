@@ -2376,7 +2376,7 @@ function createWindow(){
     // Solio Pick 8종: 모든 호출은 { compartmentId, scopeKind, projectId? }를 싣고, 값은 본체 호스트가 닫힌 꼴로 다시 거른다
     ...Object.fromEntries(Object.entries(SOLIO_PICK_CHANNELS).map(([action,name])=>['synk:solio-pick-'+name,input=>solioHostCall(solioPick,service=>service[action](input))])),
     'synk:solio-chief-agenda':input=>solioHostCall(solioAgenda,service=>service.invoke(input)),
-    'synk:solio-chief-moon':input=>solioHostCall(solioMoon,service=>service.invoke(input)),
+    'synk:solio-moon':input=>solioHostCall(solioMoon,service=>service.invoke(input)),
     'synk:solio-chief-snapshot':input=>solioHostCall(solioChief,service=>service.snapshot(input)),
     'synk:solio-chief-plan':input=>solioHostCall(solioChief,service=>service.plan(input)),
     'synk:solio-chief-approve-plan':input=>solioHostCall(solioChief,service=>service.approvePlan(input)),
