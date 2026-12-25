@@ -568,6 +568,9 @@ test('account room: places put this PC first without a sign-out, show six of sev
   assert.equal(rows.length, SESSIONS_SHOWN);
   assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', '솔리오, 지금 쓰는 중', '', true]);
   assert.deepEqual([rows[1][1], rows[1][2], rows[1][4].slice(0, 3)], ['기기 0', 'SYNK LEVEL, 오늘 08:00에 사용', ['로그아웃시키기', 'revoke', 's0']]);
+  // 솔리오와 synk.im 계정 화면은 같은 이름으로 로그인하니, 이 PC가 아닌 줄은 둘 가운데 하나라고만 말한다
+  const web = accRow(accountRoom({ data: view({ sessions: [sess('s-now', { product: 'platform', current: true }), sess('s-web', { product: 'platform' })] }) }, accSt(), NOW, {}), 'places');
+  assert.equal(web.mid, '이 PC, 솔리오 또는 synk.im');
   assert.equal(actsOf(places.more).find(a => a[1] === 'sessions-all')[0], '1곳 더 보기');
   assert.equal(kinds(accRow(accountRoom({ data: view({ sessions: seven }), allSessions: true }, accSt(), NOW, {}), 'places').more, 'row').length, 7);
   const armed = accRow(accountRoom({ data: view() }, accSt({ armed: { key: 'places', act: 'revoke-all', at: NOW } }), NOW, {}), 'places');

@@ -14,7 +14,7 @@
 // 줄의 watch가 참이면 화면이 그 줄을 열고 접을 때 알린다(계정 지우기 확인 묶음).
 import { ORDER, num, nameOf, planName, planKey, accountState, passesOf, passPlan, apiCreditPlan, apiCreditOf, apiCredits, API_CREDIT_SERVICES, flowCreditOf, flowCredits, officialPrice, costOf, billList, nextMonthlyBill, monthSummary, summaryOn, shownAnnual, serviceGroups, isUsedUp, isFamilyFree, monthlyBill, pickUsageTips, restWeeks, readAhead, DAY_MS } from './subscriptions-model.mjs';
 import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } from './solio-today.mjs';
-import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
+import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, appSessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
 import { timeWords } from './solio-today-schedule.mjs';
 import { REPORT_STYLES, PERMISSION_MODES, REPORT_EXAMPLES, PERMISSION_NOTES, TOUR_FEATURES, reportWord, permissionWord, isReportStyle, isPermissionMode, PREFS_DEFAULT } from './solio-feature-tour.mjs';
@@ -937,7 +937,7 @@ export function accountRoom(acc = {}, st = {}, now = Date.now(), ctx = {}) {
   const off = (key, act) => (st.busy === key + ':' + act ? 'off' : '');
   const name = String(account?.profile?.display_name || ctx.name || '').trim();
   const pending = pendingDeletion(data), deleting = account?.status === 'deletion-requested';
-  const sessions = sessionRows(data), n = sessions.length;
+  const sessions = appSessionRows(data), n = sessions.length;
   const due = pending ? Date.parse(pending.due_at || '') : NaN, dueText = Number.isFinite(due) ? md(due) + ' ' + hm(due) : '';
   const say = deleting ? '계정을 지워 달라고 요청했습니다.' : name ? name + ' 님으로 로그인했습니다.' : 'SYNK 회원으로 로그인했습니다.';
   const then = pending ? (dueText ? dueText + '까지는' : '7일 동안은') + ' 이 자리에서 취소할 수 있습니다.'
