@@ -213,6 +213,21 @@ function 무대(t) {
   return { 집, 저장소, 작업, g, 말, 기록 };
 }
 
+test('문서는 바뀐 글이 든 폴더의 바로 아래만 펴고, 안쪽 그림과 영상은 펴지 않는다', async (t) => {
+  const { 저장소, g } = 무대(t), { 사본닫기, 사본열기 } = await 불러오기('lib/검수사본.mjs');
+  짓기(저장소, Object.fromEntries(['tools/a.js', ...['안내.md', '옆 글.md', '그림/큰것.png', '_ops/결정.md', '_ops/보관/옛것.md', '화면/판.html', '화면/그림/곁.png', '편들/목록.md', '편들/이번/원고.md', '편들/이번/컷/1.png', '편들/남의 것/컷.png'].map((p) => `docs/${p}`)].map((p) => [p, p])));
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음');
+  const 커밋 = g(저장소, 'rev-parse', 'HEAD').trim();
+  const 편것 = (파일들) => {
+    const 자리 = 사본열기({ 뿌리: 저장소, 이름: 'docs-1', 커밋, 파일들: 파일들.map((p) => `docs/${p}`) }), 문서 = path.join(자리, 'docs');
+    return fs.readdirSync(문서, { recursive: true, withFileTypes: true }).filter((x) => x.isFile()).map((x) => path.relative(문서, path.join(x.parentPath, x.name)).replaceAll('\\', '/')).sort();
+  };
+  const 처음 = ['안내.md', '옆 글.md', '_ops/결정.md', '화면/판.html', '화면/그림/곁.png', '편들/이번/원고.md', '편들/이번/컷/1.png'];
+  assert.deepEqual(편것(['편들/이번/원고.md', '안내.md', '화면/판.html', '_ops/결정.md']), [...처음].sort(), '화면과 편 폴더는 곁의 그림까지 편다');
+  assert.deepEqual(편것(['_ops/보관/옛것.md', '편들/목록.md']), [...처음, '_ops/보관/옛것.md', '편들/목록.md'].sort(), '같은 사본을 다시 열어 더 꺼내도 앞서 편 것이 남는다');
+  사본닫기(path.join(process.env.SYNK_REVIEW_COPIES, 'docs-1'));
+});
+
 test('깨 보고, 고치고, 닫는다', async (t) => {
   const { 집, 저장소, 작업, g, 말, 기록: 읽기 } = 무대(t);
   짓기(저장소, { 'app/price.cjs': 'exports.total=(n,p)=>n*p;\n', 'app/package.json': '{}', 'tools/a.js': '', 'docs/긴 문서.md': '합계는 수량과 값을 곱한다', 'tax/세금.cjs': 'exports.세금=(x)=>x/10;\n', '.gitignore': 'node_modules\nout\n', 'node_modules/pkg/index.js': 'module.exports=7;' });
