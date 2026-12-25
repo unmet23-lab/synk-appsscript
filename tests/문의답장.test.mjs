@@ -5094,9 +5094,13 @@ test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면�
   const 앱 = 읽기('docs/마케팅/온라인마케팅지도/engagement/company/public/pulse-app/request-data.mjs');
   const 구성 = Object.fromEntries([...앱.matchAll(/^ {2}\{id:'(s15|s30|s60|corp|photo)',.*$/gm)].map((m) => [m[1], { price: Number(m[0].match(/price:([\d.]+)/)[1]), days: Number(m[0].match(/days:(\d+)/)?.[1]), revisions: Number(m[0].match(/revisions:(\d+)/)?.[1]) }]));
   assert.deepEqual(Object.keys(구성).sort(), ['corp', 'photo', 's15', 's30', 's60']);
-  for (const [id, 상품, 공개값, 사실값] of [['photo', '제품 광고 사진 5장', '9.9만원', '9만 9천 원'], ['s15', '15초 세로 광고', '29만원', '29만 원'], ['s30', '30초 광고와 편집본', '59만원', '59만 원'], ['s60', '브랜드 필름 60초 또는 시리즈 3편', '129만원', '129만 원'], ['corp', '기업 홍보영상', '250만원', '250만 원']]) {
-    assert.ok(스튜디오.includes(`<dt>${상품}</dt><dd><b>${공개값}</b>부터</dd>`), `공개 화면의 값이 바뀌었다: ${상품} ${공개값}`);
-    assert.equal(`${구성[id].price}만원`, 공개값, `앱의 값이 바뀌었다: ${id}`);
+  // 공개 화면의 값 구역은 상품마다 한 줄이다(값, 이름, 기간과 수정 횟수)
+  const 화면값 = Object.fromEntries([...스튜디오.matchAll(/<li><a href="[^"]+"><b>(.*?)<\/b><p><strong>([^<]+)<\/strong>[^<]*<\/p><small>([^<]+)<\/small><\/a><\/li>/g)].map((m) => [m[2], [m[1].replace(/<[^>]+>/g, ''), m[3]]]));
+  assert.equal(Object.keys(화면값).length, 5, '공개 화면의 상품 다섯');
+  for (const [id, 상품, 사실값, 화면이름 = 상품] of [['photo', '제품 광고 사진 5장', '9만 9천 원'], ['s15', '15초 세로 광고', '29만 원'], ['s30', '30초 광고와 편집본', '59만 원'], ['s60', '브랜드 필름 60초 또는 시리즈 3편', '129만 원', '브랜드 필름 60초 또는 30초 시리즈 3편'], ['corp', '기업 홍보영상', '250만 원']]) {
+    const { price, days, revisions } = 구성[id];
+    assert.deepEqual(화면값[화면이름], id === 'corp' ? [`${price}만 원부터`, '기간과 수정은 협의'] : [`${price}만 원`, `${days}일, 수정 ${revisions}회`], `공개 화면과 앱의 값이 다르다: ${상품}`);
+    assert.equal(`${price}만 원`, 사실값.replace('9만 9천', '9.9만'), `앱의 값이 바뀌었다: ${id}`);
     assert.ok(광고.includes(`${상품} ${사실값}부터`), `${상품} ${사실값}`);
     if (id !== 'corp') assert.ok(광고.includes(`${상품} ${구성[id].days}일`), `${상품} ${구성[id].days}일`);
   }

@@ -3,8 +3,8 @@
 //   필수 머리 태그와 스크립트, 방문 측정 태그(tools/lib/사이트방문범위.js의 counterInstallation), 바닥 기준일,
 //   내부 링크와 앵커, 확정문구표 문구, 구조화 데이터와 보이는 FAQ 1:1, llms.txt와 sitemap.xml, publish-platform-release.cjs planSite 실증(0.5.47 → 0.5.99 모의 매니페스트)
 //   experiences/ 원본으로 여는 영문 광고 견적 진단(/en/studio/fit/)의 파일, <h1>, 공개사본.mjs 실빌드 산출물, 라이브 200(--offline이면 건너뜀)
-// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘과 전용 짜임 다섯 쪽 320×568, 390×664, 1366×657, 844×390, 667×375, 1024×768, 820×1180에서
-//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈의 큰 글자와 칸마다 이어지는 링크, 멈춤 단추와 전체 보기 창, 전용 짜임 다섯 쪽의 동작과 자리표, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask, 6단계 투어. 캡처는 .tmp/v2-qa-shots/
+// 2단계(실제 Chrome/Chromium, playwright가 있으면 끝까지): 43쪽과 /en/studio/fit/ × 1440×900, 390×844 + 홈 둘과 전용 짜임 아홉 쪽 320×568, 390×664, 1366×657, 844×390, 667×375, 1024×768, 820×1180에서
+//   콘솔 오류, 페이지 오류, 깨진 그림, 가로 넘침, 홈의 큰 글자와 칸마다 이어지는 링크, 멈춤 단추와 전체 보기 창, 전용 짜임 아홉 쪽의 동작과 자리표, 휴대폰 메뉴, /ai/ 커리큘럼과 #ask. 캡처는 .tmp/v2-qa-shots/
 // 선택: --offline(라이브 링크 확인 건너뜀), --static(1단계만), --only=/,/en/(2단계에서 이 쪽들만 열어 봄. 올리기 전에는 빼고 돌린다)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -123,9 +123,11 @@ for (const f of textFiles) {
   const s = fs.readFileSync(f, 'utf8');
   if (/fonts\.googleapis|fonts\.gstatic|use\.typekit|cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.|fonts\.cdnfonts|@import\s/i.test(s)) { cdn++; fail(`${path.relative(PUBLIC, f)}: 외부 글꼴 또는 CDN 호출`); }
 }
-// 2026-12-23부터 두 사업부(한영)와 솔리오 쪽은 홈처럼 한 화면에 하나씩 크게 보이는 전용 짜임(pages.css)을 쓴다
-const STAGE = new Set(['/entertainment/', '/en/entertainment/', '/shift/', '/en/shift/', '/shift/solio/']);
-const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
+// 2026-12-23부터 두 사업부(한영)와 솔리오 쪽은, 2026-12-25부터 한국어 광고 제작 쪽과 AI 활용 강의 쪽도 홈처럼 한 화면에 하나씩 크게 보이는 전용 짜임(pages.css)을 쓴다
+const STAGE = new Set(['/entertainment/', '/en/entertainment/', '/shift/', '/en/shift/', '/shift/solio/', '/studio/', '/en/studio/', '/ai/', '/en/ai/']);
+// 전용 짜임 가운데 광고와 강의 쪽은 값과 일정을 묻는 첫 답을 펼쳐 둔다
+const FIRST_OPEN = new Set(['/studio/', '/en/studio/', '/ai/', '/en/ai/']);
+const SHEETS = ['lando.css', 'home-daynight.css', 'pages.css', 'studio.css', 'ai.css', 'solio-story.css'].map((name) => [name, fs.readFileSync(path.join(PUBLIC, 'assets/v13', name), 'utf8')]);
 for (const [name, css] of SHEETS) for (const [, u] of css.matchAll(/url\(([^)]+)\)/g)) {
   const p = u.replace(/['"]/g, '');
   if (!p.startsWith('/assets/v13/fonts/')) { cdn++; fail(`${name}: 글꼴 주소가 /assets/v13/fonts/ 밖 ${p}`); }
@@ -171,7 +173,7 @@ for (const [r, s] of Object.entries(html)) {
   need(r, counterInstallation(s) === 'installed', `방문 측정 태그 판정 ${counterInstallation(s)}(정확히 1회, type="module"만)`);
   need(r, count(s, /<script type="module" src="\/assets\/v10\/visit-count\.js\?v=37cff7e301e4"><\/script>/g) === 1, 'visit-count.js 태그 꼴');
   need(r, count(s, /<script type="module" src="\/social-conversion\.js\?v=07c3d1bb5c11"><\/script>/g) === 1, 'social-conversion.js');
-  need(r, count(s, /<script type="module" src="\/assets\/v12\/concierge-widget\.js\?v=20261208-solio"><\/script>/g) === (STAGE.has(r) ? 0 : 1), 'concierge-widget.js(전용 짜임 다섯 쪽에는 없음)');
+  need(r, count(s, /<script type="module" src="\/assets\/v12\/concierge-widget\.js\?v=20261208-solio"><\/script>/g) === (STAGE.has(r) ? 0 : 1), 'concierge-widget.js(전용 짜임에는 없음)');
   need(r, s.includes(CLARITY) && s.includes('"clarity","script","z67ez8kfp3"'), 'Clarity 스니펫');
   need(r, /<link rel="icon" href="\/assets\/v13\/img\/favicon\.svg" type="image\/svg\+xml">/.test(head) && head.includes('href="/assets/favicon-synk-20260919-32.png"'), '파비콘 둘');
   need(r, head.includes(`<link rel="canonical" href="https://synk.im${r}">`), 'canonical');
@@ -187,9 +189,9 @@ for (const [r, s] of Object.entries(html)) {
   const isHome = r === '/' || r === '/en/';      // 2026-12-22 홈은 만든 것만 크게 보여 주고, 기준일 줄과 접는 메뉴 단추를 두지 않는다
   need(r, isHome ? !s.includes('class="foot-bottom"') : footDate && footDate[1].replace(/-/g, '.') === footDate[2] && footDate[1] >= '2026-12-09', '바닥 foot-bottom 기준일');
   // 전용 짜임은 두 로고를 함께 두고 바탕에 맞춰 하나만 보인다. 첫 장면이 밝은 쪽은 어두운 로고가 앞에 온다
-  const logo = /^\/(?:shift\/motif|(?:en\/)?entertainment|shift\/solio)\/$/.test(r) ? 'dark' : 'white';
+  const logo = /^\/(?:shift\/motif|(?:en\/)?entertainment|shift\/solio|(?:en\/)?studio)\/$/.test(r) ? 'dark' : 'white';
   need(r, /<a class="logo" href="\/(en\/)?"><img [^>]*src="\/assets\/v13\/img\/synk-master-(white|dark)\.svg" alt="SYNK"/.exec(s)?.[2] === logo, '상단 로고');
-  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) !== (isHome || STAGE.has(r)) && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추(홈과 전용 짜임 다섯 쪽은 메뉴를 펼쳐 둔다)와 MN');
+  need(r, /<button class="menu" type="button" aria-expanded="false" aria-controls="gnb">/.test(s) !== (isHome || STAGE.has(r)) && s.includes('href="/reserve/?lang=mn&amp;from=synk-nav"'), '휴대폰 메뉴 단추(홈과 전용 짜임은 메뉴를 펼쳐 둔다)와 MN');
   const gnb = (s.match(/<nav id="gnb"[^>]*>[\s\S]*?<\/nav>/) || [''])[0];
   need(r, gnb && !/href="\/(?:en\/)?diagnosis\/"/.test(gnb), '상단 메뉴(gnb)에는 60초 진단 링크가 없어야 함');
   if (r === '/korean/' || r === '/en/korean/') need(r, s.includes(`src="/assets/v11/d/senior-taeo.webp?v=${taeoHash}"`), `권태오 사진 캐시 버전 ?v=${taeoHash}`);
@@ -233,7 +235,7 @@ for (const [r, pre] of [['/', ''], ['/en/', '/en']]) {
   // 글자 색이 바뀌는 때는 0초에서 시작해 차례대로 놓인다
   for (const [, raw] of s.matchAll(/data-cues='([^']+)'/g)) { const at = JSON.parse(raw).map((c) => c[0]); chk(at[0] === 0 && at.every((t, i) => !i || t > at[i - 1]), `글자 색 바뀌는 때 ${raw}`); }
   const end = (s.match(/<footer class="end">[\s\S]*?<\/footer>/) || [''])[0];
-  chk([...end.matchAll(/<a class="[kw] service" href="([^"]+)"/g)].map((m) => m[1]).join() === `${pre}/studio/,${pre}/ai/`, '끝 칸의 광고 제작과 AI 활용 강의 링크');
+  chk([...end.matchAll(/<a class="(?:[kw] )?service" href="([^"]+)"/g)].map((m) => m[1]).join() === `${pre}/studio/,${pre}/ai/`, '끝 칸의 광고 제작과 AI 활용 강의 링크');
   chk(count(end, /<li><b>[^<]+<\/b><span><b>[^<]+<\/b> [^<]+<\/span><\/li>/g) === 2, '작품 칸이 없는 수상과 선정 두 줄');
   chk(count(s, /<dialog class="player"/g) === 1 && /<button class="pause" type="button" hidden /.test(s), '전체 보기 창과 멈춤 단추');
   if (!bad) ok(`${r}: 여섯 구역 차례와 링크, 되풀이 영상 ${loops.length}개, 글자 색 차례, 끝 네 칸`);
@@ -386,7 +388,7 @@ const DEVIATE = new Map([
   // 홈은 공통 바닥 대신 끝 네 칸을 쓴다(2026-12-22)
   ...['/:무엇이든 물어보세요', '/:문의할 때의 개인정보 처리', '/en/:Ask us anything', '/en/:Privacy when you contact us'].map((k) => [k, '홈에는 공통 바닥이 없음']),
   // 두 사업부와 솔리오 쪽도 홈과 같은 끝 칸을 쓴다(2026-12-23). 진단은 첫 줄 링크로, 사전예약은 앱마다 따로 잇는다
-  ...[...STAGE].flatMap((r) => (r.startsWith('/en/') ? ['Ask us anything', 'Pre-order'] : ['무엇이든 물어보세요', '문의할 때의 개인정보 처리']).map((t) => [r + ':' + t, '전용 짜임 다섯 쪽에는 공통 바닥이 없음'])),
+  ...[...STAGE].flatMap((r) => (r.startsWith('/en/') ? ['Ask us anything', 'Pre-order'] : ['무엇이든 물어보세요', '문의할 때의 개인정보 처리']).map((t) => [r + ':' + t, '전용 짜임에는 공통 바닥이 없음'])),
   ['/shift/solio/:60초 맞춤 진단', '진단에서 넘어오는 쪽이라 되돌려 보내지 않는다'],
 ]);
 {
@@ -440,9 +442,9 @@ const DEVIATE = new Map([
       const t = JSON.stringify(rest);
       if (!org) org = t;
       chk(o['@id'] === 'https://synk.im/#org' && o.sameAs?.length === 27 && t === org, `${r}: Organization(#org)이 다른 쪽과 다름`);
-      // 창업자 쪽은 같은 @graph에 Person 전체가 있어 참조만, 나머지 쪽은 단독 파서에서도 비지 않게 종류와 이름을 함께 싣는다
-      const fullPerson = graph.some((n) => n['@type'] === 'Person' && n['@id'] === 'https://synk.im/#founder' && n.sameAs);
+      // 창업자 쪽은 같은 @graph에 이름을 적은 Person이 있어 참조만, 나머지 쪽은 단독 파서에서도 비지 않게 종류와 이름을 함께 싣는다
       const name = r.startsWith('/en/') ? 'Yuho Yang' : '양유호';
+      const fullPerson = graph.some((n) => n['@type'] === 'Person' && n['@id'] === 'https://synk.im/#founder' && n.name === name);
       chk(founder?.['@id'] === 'https://synk.im/#founder' && (fullPerson || (founder['@type'] === 'Person' && founder.name === name)),
         `${r}: Organization.founder가 #founder Person(${name})이 아님`);
     }
@@ -453,7 +455,7 @@ const DEVIATE = new Map([
     faqs++;
     const plain = (t) => decode(t.replace(/<[^>]+>/g, ''));
     chk(JSON.stringify(seen.map((m) => [plain(m[2]), plain(m[3])])) === JSON.stringify(page[0].mainEntity.map((q) => [q.name, q.acceptedAnswer.text])), `${r}: 보이는 FAQ와 FAQPage JSON-LD 글자가 다름`);
-    if (STAGE.has(r)) chk(seen.length && seen.every((m) => !m[1]), `${r}: 전용 짜임의 FAQ는 모두 접어 둔다`);
+    if (STAGE.has(r) && !FIRST_OPEN.has(r)) chk(seen.length && seen.every((m) => !m[1]), `${r}: 전용 짜임의 FAQ는 모두 접어 둔다`);
     else chk(seen.length && seen[0][1] && seen.slice(1).every((m) => !m[1]), `${r}: FAQ는 첫 항목만 펼쳐 둔다`);
   }
   // 2026-12-12 영문 아카데미 쪽이 안내 쪽이 되어 FAQ가 있는 쪽이 24곳에서 23곳이 되었다.
@@ -612,12 +614,16 @@ try {
   const measure = (page) => page.evaluate(() => {
     const de = document.documentElement;
     const shown = (el) => !!(el.offsetParent || el.getClientRects().length);
-    const broken = [...document.images].filter((i) => shown(i) && (!i.complete || !i.naturalWidth)).map((i) => i.getAttribute('src'));
+    // 아직 부르지 않은 그림(src 없음)은 고르면 그때 받는다
+    const broken = [...document.images].filter((i) => i.hasAttribute('src') && shown(i) && (!i.complete || !i.naturalWidth)).map((i) => i.getAttribute('src'));
     const lines = (el) => { if (!el) return -1; const lh = parseFloat(getComputedStyle(el).lineHeight); return Math.round(el.getBoundingClientRect().height / lh); };
     // .crowd: 휴대폰의 단체 사진은 양 끝 사람이 화면 가장자리에서 잘리는 구도다
+    // 넘침을 가린 칸 안에 화면보다 크게 깐 그림은 그 구도다. 그 안에서는 글이 화면 밖으로 나갔는지만 본다
+    const framed = (el) => { for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) if (/hidden|clip/.test(getComputedStyle(n).overflowX)) return n.getBoundingClientRect().right <= de.clientWidth + 1; return false; };
+    const words = (el) => [...el.childNodes].some((n) => { if (n.nodeType !== 3 || !n.textContent.trim()) return false; const g = document.createRange(); g.selectNodeContents(n); return g.getBoundingClientRect().right > de.clientWidth + 1; });
     const wide = [...document.querySelectorAll('body *')].filter((el) => {
       const b = el.getBoundingClientRect();
-      return b.width && b.right > de.clientWidth + 1 && !el.closest('.reel,.crowd,.foot .word,.end .mark,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,.ps-works,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
+      return b.width && !(framed(el) && !words(el)) && b.right > de.clientWidth + 1 && !el.closest('.reel,.crowd,.foot .word,.end .mark,.side.r,nav#gnb,.tour-tabs,.guide-table-wrap,.ps-works,[data-scroll-x],[aria-hidden="true"]') && getComputedStyle(el).visibility !== 'hidden';
     }).slice(0, 4).map((el) => el.tagName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''));
     const overlap = [...document.querySelectorAll('.hof-head')].flatMap((head) => {
       const h2 = head.querySelector('h2'), side = head.querySelector('.hof-side');
@@ -727,10 +733,10 @@ try {
     if (bad.length) bad.forEach((b) => fail(`${tag}: ${b}`));
     else ok(`${tag}${home ? ` (큰 글자와 첫 화면 글 자리, 끝 칸 링크, 철학 ${m.h1fs})` : ` (h1 ${m.h1}줄)${w <= 860 && !STAGE.has(r) ? ', 메뉴 열고 닫힘' : ''}`}`);
     const name = `${slug(r)}-${w}`;
-    if (h < 600) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
+    if (h < 600) await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`), timeout: 120000 });
     else {
-      await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
-      await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full.png`), fullPage: true });
+      await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`), timeout: 120000 });
+      await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full.png`), fullPage: true, timeout: 120000 });
     }
     await ctx.close();
   }
@@ -776,8 +782,8 @@ try {
     await ctx.close();
   }
 
-  // 2026-12-23 전용 짜임 다섯 쪽: 부르고, 뒤집고, 고르고, 셈하고, 펼치는 곳(움직임 줄이기를 켠 손님의 화면으로 본다)
-  for (const r of STAGE) for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
+  // 2026-12-23 전용 짜임: 부르고, 뒤집고, 고르고, 셈하고, 펼치는 곳(움직임 줄이기를 켠 손님의 화면으로 본다). 강의 쪽은 아래에서 따로 본다
+  for (const r of STAGE) if (!r.endsWith('/ai/')) for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
     const { ctx, page, errs } = await open(r, w, h);
     const bad = [], ko = !r.startsWith('/en/');
     const same = (got, want, name) => { if (got !== want) bad.push(`${name} 「${got}」, 「${want}」이어야 함`); };
@@ -802,6 +808,36 @@ try {
         same(await page.evaluate(() => document.activeElement?.dataset?.title), title, '닫은 뒤 초점');
       }
       same(await page.evaluate(() => location.pathname), r, '작품 창을 여닫은 뒤 주소');
+    } else if (r.endsWith('/studio/')) {
+      // 첫 화면: 보내신 사진이 아침 장면과 밤 장면이 된다
+      for (const at of ['photo', 'night', 'morning']) {
+        await page.click(`.one [data-go="${at}"]`);
+        same(await page.evaluate(() => [document.querySelector('.one').dataset.at, ...[...document.querySelectorAll('.one .w.on')].map((x) => x.dataset.w), ...[...document.querySelectorAll('.one [aria-pressed="true"]')].map((x) => x.dataset.go)].join()), [at, at, at].join(), '첫 화면의 장면');
+      }
+      // 무료 초안의 칸을 누르면 그 칸의 그림이 뜬다
+      for (const k of [2, 6]) {
+        await page.click(`.cells [data-c="${k}"]`);
+        same(await page.evaluate((k) => [...document.querySelectorAll('.pics .on')].map((x) => x.dataset.p.split(' ').includes(String(k))).join(), k), 'true', `초안 ${k + 1}번째 칸의 그림`);
+      }
+      // 미리 보기 세 단계와 의견 셋
+      for (const k of ['2', '3', '1']) {
+        await page.click(`.steps button[data-look="${k}"]`);
+        same(await page.evaluate(() => document.querySelector('.steps').dataset.look + [...document.querySelectorAll('.steps [aria-pressed="true"]')].map((x) => x.dataset.look).join()), k + k, '미리 보기 단계');
+      }
+      for (const n of ['1', '3']) { await page.click(`.notes [data-n="${n}"]`); same(await page.$$eval('.notes .on', (xs) => xs.map((x) => x.dataset.n).join()), n, '누른 의견'); }
+      // 누른 의견의 장면은 끝까지 보여 준 다음 스스로 멈춘다
+      await page.waitForFunction(() => document.querySelector('.room video').paused, null, { timeout: 20000 }).catch(() => bad.push('누른 의견의 장면이 멈추지 않음'));
+      same(await page.$$eval('.rowf a:not(.book)', (xs) => xs.length), 10, 'AI 모델 수');
+      // 작품 넷은 저마다 그 작품이 든 창을 열고, 닫으면 누른 칸으로 돌아온다
+      for (const id of ['work-jamkkan', 'work-bridge', 'work-noctin', 'work-rivet']) {
+        const title = await page.getAttribute('#' + id, 'data-title');
+        await page.click('#' + id);
+        same(await page.evaluate(() => `${document.querySelector('.player').open} ${document.querySelector('.player .name').textContent}`), `true ${title}`, '작품 창');
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.player').open, null, { timeout: 4000 }).catch(() => bad.push('작품 창이 닫히지 않음 ' + title));
+        same(await page.evaluate(() => document.activeElement?.id), id, '닫은 뒤 초점');
+      }
+      same(await page.$$eval('main video', (xs) => xs.filter((v) => !v.paused).length), 0, '움직임 줄이기에서 저절로 도는 영상');
     } else if (r.endsWith('/shift/')) {
       // 자판의 Shift 하나만 눌렀다 떼면 흑백이 바뀌고, 다시 누르면 돌아온다. Shift와 함께 누른 글자는 그 칸으로 간다
       const flipped = () => page.evaluate(() => document.documentElement.classList.contains('shifted'));
@@ -824,6 +860,28 @@ try {
         same(await text('#academy .stage .fact'), await row.getAttribute('data-f'), '교육 칸 한마디');
       }
     } else {
+      // 유료 맞춤 설정 상담은 2027년 1월 4일부터 받는다. 받기 시작한 뒤의 화면에서 상담 칸까지 이어지는지 본다(그 전의 안내는 solio-consult.test.mjs가 본다)
+      await page.clock.setFixedTime(new Date('2027-01-05T10:00:00+09:00'));
+      await page.reload({ waitUntil: 'load' });
+      // 여섯 친구의 하루: 문을 누르면 그 친구의 장면으로 가고, 답장이 펼쳐지고, 받은 돈과 부가세가 함께 세어지고, 색과 글꼴이 바뀐다
+      const doors = await page.$$eval('.team .door', (xs) => xs.map((x) => x.getAttribute('href')));
+      same(doors.length === 6 && (await page.evaluate((l) => l.every((d) => document.querySelector(d)), doors)), true, '친구 여섯의 링크');
+      await page.click('#mongle .txt [data-letters]');
+      same(await page.$eval('.mailbox', (x) => x.open), true, '답장 펼쳐 보기');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.mailbox').open, null, { timeout: 4000 }).catch(() => bad.push('편지 창이 닫히지 않음'));
+      const money = async () => `${await text('.purse .won')} ${await text('.purse [data-vat]')}`;
+      same(await money(), '138,000원 12,545원', '처음 받은 돈과 부가세');
+      await page.locator('.get1').nth(0).click(); same(await money(), '160,000원 14,545원', '22,000원을 받은 뒤');
+      await page.locator('.get1').nth(1).click(); same(await money(), '198,000원 18,000원', '38,000원까지 받은 뒤');
+      for (const [sel, want] of [['[data-c="red"]', 'red-serif'], ['[data-f="pen"]', 'red-pen'], ['[data-c="sage"]', 'sage-pen']]) {
+        await page.click('.paints ' + sel);
+        await page.waitForFunction((w) => { const x = document.querySelectorAll('.tint.on'); return x.length === 1 && x[0].dataset.k === w && x[0].naturalWidth; }, want, { timeout: 8000 }).catch(() => bad.push('모루의 그림이 바뀌지 않음 ' + want));
+      }
+      for (const k of ['bakery', 'base', 'walnut']) {
+        await page.click(`#next .doors3 button[data-r="${k}"]`);
+        await page.waitForFunction((w) => [...document.querySelectorAll('.rooms picture.on')].map((x) => x.dataset.r).join() === w, k, { timeout: 8000 }).catch(() => bad.push('준비하고 있는 방이 바뀌지 않음 ' + k));
+      }
       // 앱 화면: 세 낱말이 오늘, 사무실, 내 가게를 연다. 60초 진단도 이 단추들을 누른다
       for (const [id, view] of [['st-tab-2', 'office'], ['st-tab-3', 'shop'], ['st-tab-1', 'today']]) {
         await page.click('#' + id);
@@ -852,7 +910,7 @@ try {
       same(await page.locator('.q-with').isVisible(), true, '값을 고친 뒤 견적을 함께 보내는 줄');
     }
     bad.push(...errs);
-    if (bad.length) bad.forEach((b) => fail(`${r} 동작 ${w}: ${b}`)); else ok(`${r} ${w}: ${r.endsWith('/entertainment/') ? '이름 부르기, 작품 창 넷 여닫기' : r.endsWith('/shift/') ? 'Shift로 흑백, 글자 자판, 두 문장, 교육 칸' : '앱 화면 셋, 주문 체험, 상담 칸으로 넘긴 업무, 내 상품으로 바꾼 금액'}`);
+    if (bad.length) bad.forEach((b) => fail(`${r} 동작 ${w}: ${b}`)); else ok(`${r} ${w}: ${r.endsWith('/entertainment/') ? '이름 부르기, 작품 창 넷 여닫기' : r.endsWith('/shift/') ? 'Shift로 흑백, 글자 자판, 두 문장, 교육 칸' : r.endsWith('/studio/') ? '첫 화면 세 장면, 초안 칸, 미리 보기 세 단계, 의견, 작품 창 넷' : '앱 화면 셋, 주문 체험, 상담 칸으로 넘긴 업무, 내 상품으로 바꾼 금액'}`);
     await ctx.close();
   }
   // 손가락으로 누른 점에 그려진 사람이 불리고, 빈 자리를 누르면 모두 다시 선다(겹쳐 선 사진에서 네모 칸끼리 가리면 엉뚱한 사람이 불린다)
@@ -1089,6 +1147,20 @@ try {
     await ctx.close();
   }
 
+  // 강의 쪽(한영)에서 강의실 스크린 세 장, 하루의 자동화 여섯, 콘텐츠 한 편을 나눠 만드는 여섯 역할을 눌러 본다
+  const pressCourse = async (page, bad) => {
+    for (const k of ['2', '3', '1']) { await page.click(`.hall [data-go="${k}"]`); if ((await page.getAttribute('.hall', 'data-at')) !== k) bad.push('강의실 스크린이 바뀌지 않음 ' + k); }
+    for (const k of ['1', '4', '6']) {
+      await page.click(`.six button[data-k="${k}"]`);
+      const st = await page.evaluate((n) => { const b = document.querySelector(`.six button[data-k="${n}"]`); return [document.querySelector('.stage').dataset.k, b.getAttribute('aria-pressed'), document.querySelector('.stage time').textContent === b.querySelector('time').textContent].join(); }, k);
+      if (st !== `${k},true,true`) bad.push(`자동화 ${k} ${st}`);
+    }
+    await page.click('.stage .back');
+    if ((await page.getAttribute('.stage', 'data-k')) !== '0') bad.push('현재 시각으로 돌아오지 않음');
+    if ((await page.$$eval('#automation li time', (xs) => xs.length)) < 39) bad.push('하루 일정 목록이 줄어듦');
+    for (const k of ['3', '6', '1']) { await page.click(`#agents [data-go="${k}"]`); if ((await page.getAttribute('#agents', 'data-at')) !== k) bad.push('여섯 역할이 바뀌지 않음 ' + k); }
+  };
+
   // /ai/ 커리큘럼 필터와 상세, #ask 문의 연동
   for (const [w, h] of pick('/ai/', [[1440, 900], [390, 844]])) {
     const { ctx, page, errs } = await open('/ai/', w, h);
@@ -1098,6 +1170,7 @@ try {
     // 2026-12-12 학교 과정 둘(리터러시, 중고등 워크숍)과 학교 탭을 내려 6개 과정, 탭은 전체, 기업, 기관, 1인 사장님이다.
     if ((await visible()).length !== 6) bad.push('처음 과정 6개가 다 보이지 않음');
     if (await page.$('#cur-tab-school')) bad.push('내린 학교 탭이 남아 있음');
+    await pressCourse(page, bad);
     await page.click('#cur-tab-shop');
     const shop = await visible();
     if (shop.join() !== 'automation,maker,video,promo') bad.push('1인 사장님 거르기 결과 ' + shop.join());
@@ -1144,6 +1217,7 @@ try {
     const title = () => page.$eval('#curStageTitle', (e) => e.textContent);
     if ((await visible()).length !== 6) bad.push('처음 과정 6개가 다 보이지 않음');
     if (await page.$('#cur-tab-school')) bad.push('내린 학교 탭이 남아 있음');
+    await pressCourse(page, bad);
     await page.click('#cur-tab-shop');
     if ((await visible()).join() !== 'automation,maker,video,promo') bad.push('1인 사장님 거르기 결과 ' + (await visible()).join());
     if ((await title()) !== 'Intro to AI Work Automation') bad.push('1인 사장님 거르기 뒤 상세가 안 바뀜');
@@ -1159,33 +1233,6 @@ try {
     await ctx.close();
   }
 
-  // /studio/, /en/studio/ 6단계 투어
-  for (const [r, prefix] of [['/studio/', 'pt'], ['/en/studio/', 'pt']]) {
-    for (const [w, h] of pick(r, [[1440, 900], [390, 844]])) {
-      const { ctx, page, errs } = await open(r, w, h);
-      const bad = [];
-      const state = () => page.evaluate((p) => [...document.querySelectorAll(`[id^="${p}-panel-"]`)].map((x) => (x.hidden ? 0 : 1)).join('') + '|' + [...document.querySelectorAll(`[id^="${p}-tab-"]`)].map((t) => (t.getAttribute('aria-selected') === 'true' ? 1 : 0)).join(''), prefix);
-      if ((await state()) !== '100000|100000') bad.push('처음 상태 ' + (await state()));
-      await page.click(`#${prefix}-tab-4`);
-      if ((await state()) !== '000100|000100') bad.push('4단계 누른 뒤 ' + (await state()));
-      await page.focus(`#${prefix}-tab-4`);
-      await page.keyboard.press('ArrowRight');
-      if ((await state()) !== '000010|000010') bad.push('오른쪽 화살표 뒤 ' + (await state()));
-      await page.keyboard.press('End');
-      if ((await state()) !== '000001|000001') bad.push('End 뒤 ' + (await state()));
-      const img = await page.$eval(`#${prefix}-panel-6 img`, (i) => ({ ok: i.complete && i.naturalWidth > 0, src: i.currentSrc }));
-      if (!img.ok) bad.push('6단계 화면 그림이 안 뜸 ' + img.src);
-      if (r === '/studio/' || r === '/en/studio/') {
-        const v = await page.$eval('#work-bridge video', (x) => ({ poster: x.poster, src: x.currentSrc || x.src, controls: x.controls }));
-        if (!v.controls || !/pulse-film-seoullo-169(?:-ko)?-20261215\.mp4$/.test(v.src)) bad.push('대표작 영상 플레이어');
-      }
-      await page.$eval(`#${prefix}-tab-1`, (t) => t.scrollIntoView({ block: 'center' }));
-      if (w === 1440) await page.screenshot({ path: path.join(SHOT_DIR, `tour-${slug(r)}-1440.png`) });
-      bad.push(...errs);
-      if (bad.length) bad.forEach((b) => fail(`${r} 투어 ${w}: ${b}`)); else ok(`${r} ${w}: 6단계 투어 누름, 화살표, End 전환과 화면 그림`);
-      await ctx.close();
-    }
-  }
   // /en/studio/fit/ 영문 광고 견적 진단: 정적 <h1>(스크립트 없이), 고르기 첫 화면
   for (const [w, h] of pick(FIT_EN, [[1440, 900], [390, 844]])) {
     const bad = [];
@@ -1210,7 +1257,7 @@ try {
     if (first.h1.join('|') !== FIT_EN_H1) bad.push('화면 <h1> ' + JSON.stringify(first.h1));
     if (first.questions !== 4 || first.cats !== 4 || first.all !== 4) bad.push('첫 화면 물음과 선택지 ' + JSON.stringify(first));
     await page.screenshot({ path: path.join(SHOT_DIR, `${slug(FIT_EN)}-${w}-first.png`) });
-    await page.screenshot({ path: path.join(SHOT_DIR, `${slug(FIT_EN)}-${w}-full.png`), fullPage: true });
+    await page.screenshot({ path: path.join(SHOT_DIR, `${slug(FIT_EN)}-${w}-full.png`), fullPage: true, timeout: 120000 });
     bad.push(...errs);
     if (bad.length) bad.forEach((b) => fail(`${FIT_EN} ${w}×${h}: ${b}`)); else ok(`${FIT_EN} ${w}×${h}: HTTP 200, 오류 0건, 가로 넘침 0건, 정적 <h1>, 첫 물음 선택지 4개`);
     await ctx.close();
@@ -1229,8 +1276,8 @@ try {
       if (off.length) bad.push('첫 화면 밖 ' + off.join(', '));
     }
     const name = `idiom-${r.split('/').filter(Boolean).pop()}-${w}`;
-    await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`) });
-    await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full.png`), fullPage: true });
+    await page.screenshot({ path: path.join(SHOT_DIR, `${name}-first.png`), timeout: 120000 });
+    await page.screenshot({ path: path.join(SHOT_DIR, `${name}-full.png`), fullPage: true, timeout: 120000 });
     bad.push(...errs);
     if (bad.length) bad.forEach((b) => fail(`${r} ${w}: ${b}`)); else ok(`${r} ${w}: 오류 0건, 가로 넘침 0건${w === 390 && r !== IDIOM.routes[0] ? ', 첫 화면에 표제와 로마자와 뜻 둘' : ''}`);
     await ctx.close();
