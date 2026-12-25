@@ -95,6 +95,8 @@ function shareHours(store,h,save){
   }
   async function change(name,input,valid){
     const rules=read(),{revision,freeLetters}=rules,far=moved(rules),seen={leadHours:far?lead:rules.leadHours,freeLetters};
+    // 비어 있던 준비시간을 이번에 처음 채우면 적어 둔다. 0시간(바로 된다)과 달라서, 되돌릴 때 0으로 적으면 예전에 적어 둔 준비시간 줄까지 가린다. 영업시간을 아직 저장하지 않았을 때 채운 것도 같다
+    if(name==='chatSave'&&(own||seen).leadHours===null&&input?.leadHours!=null&&input.leadHours!==seen.leadHours)seen.blank=true;
     if(far&&input?.revision!==revision+mark(h))throw problem('STALE');
     if(far&&name==='chatUndo')throw problem('UNDO');
     // 준비시간을 고쳤을 때만 영업시간 파일에도 적는다. 공방 기준은 파일에 적힌 다음에야 확정되므로, 한쪽만 바뀐 채 남지 않는다(estimate-chat-rules.cjs의 also).
@@ -103,8 +105,9 @@ function shareHours(store,h,save){
     const put=(from,to)=>save(now=>{if(now?.leadHours!==from)throw problem('STALE');return {...now,leadHours:to};});
     let wrote=null;
     try{
-      return await store.change(name,far?{...input,revision}:input,valid,seen,next=>
-        !own||next.leadHours===seen.leadHours||next.leadHours===(own.leadHours||null)?null:put(own.leadHours,next.leadHours??0).then(saved=>{wrote=saved;}));
+      return await store.change(name,far?{...input,revision}:input,valid,seen,(next,blank)=>
+        !own||(blank?own.leadHours===null:next.leadHours===seen.leadHours||next.leadHours===(own.leadHours||null))?null:
+          put(own.leadHours,blank?null:next.leadHours??0).then(saved=>{wrote=saved;}));
     }catch(e){
       // 다른 창이 장부를 읽는 중이라 확정하지 못했으면, 먼저 적은 영업시간도 저장 전으로 되돌린다
       if(wrote)await put(wrote.leadHours,own.leadHours).catch(()=>{});
@@ -129,11 +132,12 @@ function shareHours(store,h,save){
       ask={...ask,hours:toSlots(now)};
     }
     const view=await store.book(ask,valid,ui);
-    if(!view?.planning||!now)return view;
+    if(!view?.planning||!now&&x.op!=='trySlot')return view;
     const shown={...view,revision:view.revision+mark(now)};
     if(view.planning.bad)return shown;
-    shown.planning={...view.planning,hours:usable(now)?toSlots(now):null};
-    if(x.op==='trySlot')shown.slot=slot(shown,x);
+    if(now)shown.planning={...view.planning,hours:usable(now)?toSlots(now):null};
+    // 시간표와 제작 시간만 보면 준비시간보다 이른 때도 된다고 답한다. 가게 업무처럼 저장한 준비시간도 함께 본다
+    if(x.op==='trySlot')shown.slot=slot(shown,x,(own?.leadHours??store.snapshot().leadHours??0)*60);
     return shown;
   }
   return {...store,snapshot,change,book};

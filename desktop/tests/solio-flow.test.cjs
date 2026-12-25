@@ -72,13 +72,14 @@ test('계약 변경은 별도 판이며 입금 이력 보존, 구판과 중복 �
   await run('check',next);await run('accept',next);
   await assert.rejects(run('accept',next));await assert.rejects(daily('deposit',{...id,amount:300000,due:''}));
   const r=ledger.view(ctx,state(),now).rows[0];
-  assert.equal(r.balance,1100000);assert.deepEqual(r.payments.map(p=>p.left),[120000,420000,560000]);
+  // 이미 다 받은 계약금은 닫힌 채고, 오른 돈은 중도금과 잔금에서 받는다
+  assert.equal(r.balance,1100000);assert.deepEqual(r.payments.map(p=>p.left),[0,420000,680000]);
   assert.equal(r.history.length,1);assert.equal(r.changes[0].after.date,'2026-12-27');
   assert.equal(state().daily.receipts.length,1);
   const v={...id,version:3};
   await daily('correct',{...v,reason:'확인',paid:200000,due:''});
   await daily('balance',{date:today,balance:0},'finance');
-  assert.deepEqual(finance.view(ctx,state()).flow.map(d=>d.delta),[200000,220000,420000,560000]);
+  assert.deepEqual(finance.view(ctx,state()).flow.map(d=>d.delta),[200000,100000,420000,680000]);
   await assert.rejects(daily('plan',{...v,plan:plan.toReversed()}));
   await assert.rejects(daily('plan',{...v,plan:plan.map(p=>({...p,rate:40}))}));
   assert.equal(flow.installments({confirmed:true,amount:101},{plan,paid:0})[2].left,41);

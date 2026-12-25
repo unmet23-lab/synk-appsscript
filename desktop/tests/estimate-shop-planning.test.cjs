@@ -302,7 +302,29 @@ test('제작 시간은 주문 전체에 한 번 적용하고 경계가 맞닿으
   ]);
   assert.deepEqual(v, original);
   assert.equal(slot(view(), request).ok, true);
-  assert.equal(slot(view(), {...request, time: '18:00'}).ok, true);
+});
+
+test('닫는 시각에는 받지 않는다. 대체 시간도 그 앞까지만 권하고, 정각에 이미 받은 주문이 있는 날은 그대로 쓴다', () => {
+  assert.deepEqual(['17:59', '18:00', '18:01'].map(time => slot(view(), {...request, time}).reasons), [[], ['hours'], ['hours']]);
+  const busy = slot(view([order(1, '17:45')]), {...request, time: '17:30', minutes: 10});
+  assert.deepEqual([busy.reasons, busy.choices[0]], [['busy'], {day: TOMORROW, time: '09:15', startTime: '09:05'}]);
+  assert.equal(slot(view([order(1, '18:00')]), {...request, time: '16:00'}).ok, true);
+});
+
+test('제작 시간이 짧아도 최소 준비시간보다 이른 때는 권하지 않는다', () => {
+  const ask = (time, lead) => slot(view(), {...request, time, minutes: 30}, lead);
+  assert.deepEqual([ask('15:00', 0).reasons, ask('15:00', 359).reasons, ask('15:00', 360).reasons], [[], [], ['lead']]);
+  assert.deepEqual(ask('15:00', 360).choices[0], {day: TODAY, time: '15:15', startTime: '14:45'});
+  assert.deepEqual(ask('15:00', 1440).choices.map(c => [c.day, c.time]), [[TOMORROW, '09:30'], [TOMORROW, '09:45'], [TOMORROW, '10:00']]);
+  assert.deepEqual(ask('09:10', 60).reasons, ['hours', 'past', 'lead']);
+  assert.deepEqual(ask('15:00', 200 * 60).choices, [], '이레 안에 준비할 수 없으면 대체 시간도 없다');
+});
+
+test('화면은 본체가 내는 까닭을 모두 안다. 하나라도 모르면 답을 통째로 버리기 때문이다', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const made = [...read('src/estimate-shop-planning.cjs').matchAll(/reasons\.push\('(\w+)'\)/g)].map(m => m[1]).sort();
+  const why = /const WHY = \{([\s\S]*?)\};/.exec(read('renderer/estimate/modules/shop/time-slots.js'))[1];
+  assert.deepEqual([...why.matchAll(/^\s*(\w+):/gm)].map(m => m[1]).sort(), made);
 });
 
 test('픽업일 한도는 완료분을 포함하고 취소분은 제외한다', () => {
