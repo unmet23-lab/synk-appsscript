@@ -99,7 +99,7 @@ function cash(d,id,date,delta){
 // 되돌리기: 주문 본문의 일곱 칸, 그 주문의 기록, 건드린 입금 줄을 앞 모습 그대로 쥔다.
 // 바꾼 조건을 확정하면 주문이 통째로 바뀌므로 앞 주문 전체(whole)를 쥔다.
 // 반대 금액을 새로 적으면 지난 날짜의 잔액이 틀어지므로 같은 줄을 앞 값으로 돌린다
-const HELD=['confirmed','change','cancelled','cancelledAt','leadMinutes','pending','serial'];
+const HELD=['confirmed','change','cancelled','cancelledAt','leadMinutes','agreed','pending','serial'];
 function capture(data,o,date='',whole=false){
   const d=data.daily,line=date?(d.receipts||[]).find(e=>e.id===o.id&&e.date===date):null;
   return {order:structuredClone(Object.fromEntries(HELD.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]))),...(whole?{whole:structuredClone(o)}:{}),

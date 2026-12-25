@@ -11,7 +11,7 @@ const 뿌리 = path.join(import.meta.dirname, '..');
 const 가져오기 = createRequire(import.meta.url);
 const 불러오기 = (p) => import(new URL(`../tools/${p}`, import.meta.url));
 const { 갈래정하기, 결과읽기, 다른관문, 막는가, 제품줄, 짚은파일, 판정하기, 한번더 } = await 불러오기('lib/검수판정.mjs');
-const { 눈띄우기, 막힌까닭, 띄울인자 } = await 불러오기('lib/검수눈.mjs');
+const { 눈띄우기, 막힌까닭, 띄울인자, 얼마나겪나 } = await 불러오기('lib/검수눈.mjs');
 const { 눈고르기 } = await 불러오기('검수.mjs');
 const { 나가기전, 배포전확인, 본판과같은가, 열린흠글, 지금기록, 차례로 } = await 불러오기('lib/검수기록.mjs');
 const { 검수자환경, 달라진답, 시험들, 표본답 } = await 불러오기('lib/검수돌리기.mjs');
@@ -329,6 +329,42 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
   assert.match(말.join('\n'), /앞 판에서는 깨지고 지금은 통과/);
   assert.equal(await 치기('치우기', 'one'), 0);
   assert.ok(!fs.existsSync(path.join(집, '기록/one')));
+});
+
+test('얼마나 겪을지는 다른 눈이 한 번 더 매기고, 드물다고 하면 닫는 데 걸리지 않는다', async (t) => {
+  const { 집, 저장소, 작업, g, 말, 기록 } = 무대(t);
+  짓기(저장소, { 'app/a.cjs': 'exports.a=()=>1;\n', 'app/package.json': '{}' });
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+  g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
+  짓기(작업, { 'app/a.cjs': 'exports.a=()=>2;\nexports.b=()=>0;\n' });
+  const { 실행 } = await 불러오기('검수.mjs'), 물은것 = [];
+  const 시험 = (글) => `const test=require('node:test');const assert=require('node:assert/strict');const m=require('../app/a.cjs');test('t',()=>assert.equal(${글}));`;
+  const 띄우기 = async (누가, { 자리 }) => {
+    const 것 = [['02-우연', 'm.b(),1', { title: '우연이 겹침', often: '가끔', scene: '전화가 오고 끊긴다' }]];
+    if (!자리.includes('only')) 것.push(['01-깨짐', 'm.a(),1', { title: '되던 일이 깨짐', often: '가끔' }], ['03-돈', 'm.b(),2', { title: '돈이 틀림', often: '가끔', irreversible: true }]);
+    짓기(자리, { ...Object.fromEntries(것.map(([이름, 글]) => [`재현/${이름}.test.cjs`, 시험(글)])), '재현/결과.json': JSON.stringify({ findings: 것.map(([repro, , f]) => ({ ...f, repro })) }) });
+    return { 됨: true, 까닭: '', 분: 1 };
+  };
+  const 치기 = (매기기, ...a) => 실행(['깨보기', ...a, '--배경', '값을 바꾼다'], { 띄우기, 매기기 });
+  console.log = (x) => 말.push(String(x));
+  process.chdir(작업);
+  assert.equal(await 치기(async (지적들) => { 물은것.push(...지적들.map((f) => f.제목)); return 지적들.map(() => '드묾'); }, 'rare'), 1);
+  assert.deepEqual(물은것, ['우연이 겹침'], '되던 일이 깨진 것과 되돌릴 수 없는 것은 묻지 않고 막는다');
+  assert.deepEqual([기록('rare').지적.map((f) => f.얼마나), 기록('rare').회차[0].막음], [['드묾', '가끔', '가끔'], 2]);
+  assert.match(말.join('\n'), /고치면 좋은 것 1개[\s\S]*우연이 겹침 {2}\[새 기능의 흠, 드묾\(찾은 눈은 가끔\)\]/);
+  assert.equal(await 치기(async () => [], 'silent'), 1);
+  assert.equal(기록('silent').회차[0].막음, 3, '답이 없으면 찾은 눈이 적은 대로 둔다');
+  말.length = 0;
+  assert.equal(await 치기(async () => ['드묾'], 'only'), 0, '모두 드물면 그 자리에서 닫는다');
+  assert.equal(await 실행(['확인', 'only']), 0);
+  assert.match(말.at(-1), /only: 닫혔다\. 드물어서 적어만 둔 흠 1개는 그대로 있다/, '깨지는 시험이 남았는데 모두 초록이라고 하지 않는다');
+
+  const 흠 = [{ 제목: '첫째', 장면: '비가 온다' }, { 제목: '둘째', 장면: '' }];
+  const 묻기 = async (md) => { const 글 = fs.readFileSync(md, 'utf8'); assert.match(글, /값을 바꾼다[\s\S]*1\. 첫째\n {3}장면: 비가 온다\n\n2\. 둘째\n/); return '```json\n{"often":{"2":"드묾","1":"흔함"},"endMarker":"끝"}\n```'; };
+  assert.deepEqual(await 얼마나겪나(흠, { 폴더: path.join(집, '물음'), 배경: '값을 바꾼다', 묻기 }), ['흔함', '드묾']);
+  for (const often of [['흔함', '드묾'], { 0: '드묾', 1: '가끔' }, { 1: '드묾' }, { 1: '드묾', 2: '모름' }, null]) assert.deepEqual(await 얼마나겪나(흠, { 폴더: path.join(집, '물음'), 묻기: async () => `\`\`\`json\n${JSON.stringify({ often })}\n\`\`\`` }), [], '번호가 밀리거나 빠진 답은 쓰지 않는다');
+  assert.deepEqual(await 얼마나겪나(흠, { 폴더: path.join(집, '물음'), 묻기: async () => { throw new Error('한도'); } }), []);
+  assert.deepEqual(await 얼마나겪나(흠, { 폴더: path.join(집, '물음/얼마나.md'), 묻기 }), [], '물을 글을 쓰지 못해도 검수는 이어진다');
 });
 
 test('막힌 눈, 도는 사이의 넘김, 되돌린 변경, 닫힌 이름을 다시 쓰는 일을 잃지 않는다', async (t) => {

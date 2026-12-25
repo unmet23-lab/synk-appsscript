@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { askNote, askRead, dayPrice } from '../renderer/solio-ask-read.mjs';
-import { applyParse, blankQuote, offList, ownPrice } from '../renderer/solio-work-model.mjs';
+import { applyParse, blankLine, blankQuote, nameLine, offList, ownPrice, quoteInput } from '../renderer/solio-work-model.mjs';
 const need = createRequire(import.meta.url), { daysIn } = need('../src/solio-day-words.cjs'), { restDays, weekOf } = need('../src/solio-shop-days.cjs'), orders = need('../src/solio-studio-orders.cjs');
 
 const TODAY = '2026-12-24';   // 목요일. 26일이 토요일, 28일이 월요일이다
@@ -113,6 +113,46 @@ test('견적을 만들 때 받는 날의 값과 한 번 더 견준다. 그날의
   const rest = orders.preview(ctx(`${shop};프로필 100,000원;영업시간: 09:00~18:00;최소 준비시간: 4시간;휴무일: 월요일`), { orders: [], rules: [] }, { item: '프로필', price: 100000, count: 1, date: '2026-12-28', time: '14:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: 60 });
   assert.equal(rest.options[0].date > '2026-12-28', true);
   assert.deepEqual(rest.others.map(x => x.item).sort(), ['가족사진', '액자']);
+});
+
+test('더하는 돈도 받는 날의 값이 가격표에 따로 있으면 여쭌다. 비용 더하기에 손으로 적은 금액은 가격표에 없는 값이면 묻지 않는다', () => {
+  const shop = '가족사진 250,000원;주말 가족사진 300,000원;출장비 30,000원;주말 출장비 50,000원;인원 추가 1인 20,000원;주말 인원 추가 1인 30,000원;앨범 추가금 40,000원;주말 앨범 추가금 45,000원;택배 수수료 3,500원';
+  const c = ctx(shop), w = { catalog: orders.offers(c), fees: orders.charges(c) }, day = '2026-12-26';
+  /* 「품목 더하기」(auto)나 「비용 더하기」로 이름을 고르고, 금액을 적었으면 그 금액으로. 본체의 말과 화면이 고쳐 줄 값을 함께 본다 */
+  const go = (name, date, fee, price) => {
+    const x = nameLine(w, blankLine(fee), name), v = { ...blankQuote(), item: '가족사진', price: date === day ? '300000' : '250000', count: '1', date, time: '14:00', leadMinutes: '60', extras: [price ? { ...x, price: String(price), own: true } : x] };
+    const o = orders.preview(c, { orders: [], rules: [], daily: {} }, quoteInput(v));
+    return [o.priceWarning, offList(w, v, o.day).map(r => [r.at, r.listed, r.from])];
+  };
+  for (const [name, called, price, on, more] of [['출장비', '출장비', 30000, '주말 출장비', 50000], ['인원 추가 1인', '인원 추가 1인', 20000, '주말 인원 추가 1인', 30000], ['앨범 추가금', '앨범 추가금', 40000, '주말 앨범 추가금', 45000]]) for (const fee of [false, true]) {
+    assert.deepEqual(go(name, day, fee), [`${called}: 받는 날의 가격은 「${on}」 ${more.toLocaleString('ko-KR')}원입니다.`, [['x0.price', more, on]]], `${name} ${fee}`);
+    assert.deepEqual(go(name, day, fee, more), ['', []], '그날의 값으로 고치면 지나간다');
+    assert.deepEqual(go(name, '2026-12-28', fee), ['', []], '평소 날에는 평소 값이다');
+    const typed = go(name, '2026-12-28', fee, price + 7000);
+    assert.deepEqual(typed, fee ? ['', []] : [`${called} 등록 단가 ${price.toLocaleString('ko-KR')}원과 다릅니다.`, [['x0.price', price, undefined]]], '품목 더하기에서 고른 것은 품목처럼 견준다');
+  }
+  assert.deepEqual(go('택배 수수료', day, true, 9000), ['', []]);
+  // 토요일 견적에 넣은 주말 출장비를 평일로 옮기면, 손으로 적은 줄이라도 가격표의 다른 날 값이라 여쭌다
+  assert.deepEqual(go('출장비', '2026-12-28', true, 50000), ['출장비: 받는 날의 가격은 「출장비」 30,000원입니다.', [['x0.price', 30000, '출장비']]]);
+  assert.deepEqual(go('출장비', '2026-12-28', true, 40000), ['', []], '가격표에 없는 값은 정하신 값이다');
+  // 요일을 적은 비용은 그날이 아니면 여쭌다. 성탄절(금요일)은 주말 값을 받는 날이라 묻지 않는다
+  for (const fee of [false, true]) {
+    assert.deepEqual(go('주말 출장비', '2026-12-28', fee), ['주말 출장비: 받는 날에는 붙지 않는 비용입니다.', []]);
+    assert.deepEqual(go('주말 출장비', day, fee), ['', []]);
+  }
+  const lift = ctx('가족사진 250,000원;주말할증 50,000원;평일 저녁 추가 10,000원'), lw = { catalog: orders.offers(lift), fees: orders.charges(lift) };
+  const say = (name, date) => orders.preview(lift, { orders: [], rules: [], daily: {} }, quoteInput({ ...blankQuote(), item: '가족사진', price: '250000', count: '1', date, time: '14:00', leadMinutes: '60', extras: [nameLine(lw, blankLine(true), name)] })).priceWarning.split('\n').filter(s => /붙지 않는/.test(s));
+  assert.deepEqual([say('주말할증', day), say('주말할증', '2026-12-25'), say('평일 저녁 추가', '2026-12-28'), say('주말할증', '2026-12-28'), say('평일 저녁 추가', day), say('평일 저녁 추가', '2026-12-25')], [[], [], [], ['주말할증: 받는 날에는 붙지 않는 비용입니다.'], ...Array(2).fill(['평일 저녁 추가: 받는 날에는 붙지 않는 비용입니다.'])]);
+  // 깎아 드리기로 한 견적은 그 조건만으로는 여쭙지 않고, 가격표와 맞지 않는 말은 그대로 여쭌다. 깎은 가격이 아니라 깎기 전 가격을 가격표와 견준다
+  const deal = (date, regular, extra) => {
+    const r = orders.preview(lift, { orders: [], rules: [], daily: {} }, { ...quoteInput({ ...blankQuote(), item: '가족사진', price: String(regular), count: '3', date, time: '14:00', leadMinutes: '60', extras: extra ? [nameLine(lw, blankLine(true), extra)] : [] }), price: regular - 20000, tier: { min: 3, regular, sale: regular - 20000 } });
+    return [r.asks, r.priceWarning.split('\n').at(-1).startsWith('3개 이상')];
+  };
+  assert.deepEqual([deal('2026-12-28', 250000), deal('2026-12-28', 240000), deal(day, 250000, '주말할증'), deal('2026-12-28', 250000, '주말할증')], [['', true], ['등록 단가 250,000원과 다릅니다.', true], ['250,000원은 평소 가격입니다. 받는 날은 요일 때문에 가격이 다를 수 있습니다.', true], ['주말할증: 받는 날에는 붙지 않는 비용입니다.', true]]);
+  // 「인원 추가」와 「인원 추가 1인」은 가격표의 한 줄이다
+  const both = names => orders.preview(c, { orders: [], rules: [], daily: {} }, quoteInput({ ...blankQuote(), item: '가족사진', price: '250000', count: '1', date: '2026-12-28', time: '14:00', leadMinutes: '60', extras: names.map((name, i) => nameLine(w, blankLine(i === 1), name)) }));
+  assert.throws(() => both(['인원 추가', '인원 추가 1인']), /가격표의 같은 비용이 두 줄입니다\(「인원 추가」, 「인원 추가 1인」\)\. 한 줄만 남겨 주세요\./);
+  assert.equal(both(['인원 추가', '출장비']).order.amount, 300000);
 });
 
 test('화면이 고른 그날의 값과 본체가 견주는 값은 한 해 어느 날이나 같다', () => {

@@ -223,7 +223,8 @@ export function createWorkRoom(host, { api, onAction = () => {}, doc = host.owne
   /* 한 화면에 칸이 둘 넘게 설 수 있다. 연 칸의 이름을 받아 그 칸으로 간다 */
   const panelOf = name => (name && root.querySelector(`[data-pan="${name}"]`)) || root.querySelector('[data-pan]');
   function showPanel(name) { panelOf(name)?.scrollIntoView?.({ block: 'nearest' }); }
-  function focusPanel(name) { const box = panelOf(name); (box?.querySelector('input,select,textarea') || box?.querySelector('.wk-go') || box?.querySelector('button'))?.focus?.(); showPanel(name); }
+  // 칸부터 보이게 하고 초점을 준다. 초점을 먼저 주면 노란 단추가 가운데로 오면서, 긴 칸의 첫 줄(무엇을 여쭙는지)이 위로 가려진다
+  function focusPanel(name) { const box = panelOf(name); showPanel(name); (box?.querySelector('input,select,textarea') || box?.querySelector('.wk-go') || box?.querySelector('button'))?.focus?.(); }
   const rowEls = () => [...root.querySelectorAll('[data-row]')];
   /* 조건을 바꾸거나 같은 조건으로 새로 적는 중이면 왼쪽에서는 그 주문의 줄이다 */
   const rowKey = () => c.sel.replace(QUOTE_SOURCE, '');

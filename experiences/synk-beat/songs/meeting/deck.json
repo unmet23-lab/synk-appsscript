@@ -1,0 +1,156 @@
+{
+ "id": "meeting",
+ "app": "level",
+ "grade": 4,
+ "title": {
+  "ko": "긴급회의",
+  "en": "Emergency Meeting",
+  "mn": "Яаралтай хурал"
+ },
+ "items": [
+  {
+   "id": "u13.w01",
+   "kind": "word",
+   "ko": "회의",
+   "mean": {
+    "mn": "хурал",
+    "en": "meeting"
+   }
+  },
+  {
+   "id": "u13.w02",
+   "kind": "word",
+   "ko": "참석",
+   "mean": {
+    "mn": "хурал, арга хэмжээнд очиж оролцох",
+    "en": "attending; being present at a meeting or an event"
+   }
+  },
+  {
+   "id": "u13.w03",
+   "kind": "word",
+   "ko": "의견",
+   "mean": {
+    "mn": "санал бодол",
+    "en": "opinion"
+   }
+  },
+  {
+   "id": "u13.w04",
+   "kind": "word",
+   "ko": "논의",
+   "mean": {
+    "mn": "хэлэлцэх; хэлэлцүүлэг",
+    "en": "discussion"
+   }
+  },
+  {
+   "id": "u13.w05",
+   "kind": "word",
+   "ko": "제안",
+   "mean": {
+    "mn": "санал болгох; санал",
+    "en": "suggestion, proposal"
+   }
+  },
+  {
+   "id": "u13.w06",
+   "kind": "word",
+   "ko": "결정",
+   "mean": {
+    "mn": "шийдвэр; шийдэх",
+    "en": "decision"
+   }
+  },
+  {
+   "id": "u13.w07",
+   "kind": "word",
+   "ko": "일정",
+   "mean": {
+    "mn": "хуваарь",
+    "en": "schedule"
+   }
+  },
+  {
+   "id": "u13.w08",
+   "kind": "word",
+   "ko": "진행",
+   "mean": {
+    "mn": "явуулах, явагдах; явц",
+    "en": "carrying something out; progress"
+   }
+  },
+  {
+   "id": "u13.w09",
+   "kind": "word",
+   "ko": "공지",
+   "mean": {
+    "mn": "зар, мэдэгдэл",
+    "en": "notice, announcement"
+   }
+  },
+  {
+   "id": "u13.w10",
+   "kind": "word",
+   "ko": "담당",
+   "mean": {
+    "mn": "хариуцах; хариуцсан хүн",
+    "en": "being in charge; the person in charge"
+   }
+  },
+  {
+   "id": "u13.w11",
+   "kind": "word",
+   "ko": "확인",
+   "mean": {
+    "mn": "шалгах, нягтлах",
+    "en": "checking, confirming"
+   }
+  },
+  {
+   "id": "u13.w13",
+   "kind": "word",
+   "ko": "회의실",
+   "mean": {
+    "mn": "хурлын өрөө",
+    "en": "meeting room"
+   }
+  },
+  {
+   "id": "u13.g01",
+   "kind": "form",
+   "ko": "-고자",
+   "mean": {
+    "mn": "-хын тулд, -хаар (албан ёсны хэлбэр)",
+    "en": "in order to; intend to (formal)"
+   }
+  },
+  {
+   "id": "u13.g02",
+   "kind": "form",
+   "ko": "-는 대로",
+   "mean": {
+    "mn": "-магц, -нгуут",
+    "en": "as soon as"
+   }
+  },
+  {
+   "id": "u13.g03",
+   "kind": "form",
+   "ko": "-으며",
+   "mean": {
+    "mn": "бөгөөд, ба (голдуу бичгийн хэлэнд)",
+    "en": "and (joining facts, mostly in writing)"
+   }
+  },
+  {
+   "id": "u13.g04",
+   "kind": "form",
+   "ko": "-는다",
+   "mean": {
+    "mn": "бичвэрт өгүүлбэр төгсгөх энгийн хэлбэр",
+    "en": "plain sentence ending used in writing"
+   }
+  }
+ ]
+}
