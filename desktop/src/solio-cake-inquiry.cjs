@@ -61,12 +61,13 @@ function extract(raw,subject=''){
   const hours=['','한','두','세','네','다섯','여섯','일곱','여덟','아홉','열','열한','열두'];
   text=text.replace(/(오전|오후|저녁|아침|낮)\s*(열한|열두|한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시(?!간)/g,
     (_,period,n)=>period+' '+hours.indexOf(n)+'시');
-  // Exclude ancillary items and prices before matching numeric dates and quantities.
+  // Exclude ancillary items, prices and measures ("1.5L" is not January 5) before matching numeric dates and quantities.
   // "2개, 한 개에 42,000원 맞죠?" has one ordered quantity. Keep
   // the price question for owner review even when the menu is unambiguous.
   text=stripUnitQuestions(text,()=>{review=true;});
   text=text.replace(/(?:초|토퍼|봉투|포크|포장지|상자|박스)(?:도|는|를)?\s*(?:\d+|한|두|세|네|다섯)\s*개/g,' ')
-    .replace(/(?:예산|가격|금액|비용|단가)\s*[:은는]?\s*\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*\s*(?:만\s*원?|천\s*원|원|%|kg|cm|그램)/gi,' ')
+    .replace(/(?:예산|가격|금액|비용|단가)\s*[:은는]?\s*\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*\s*(?:만\s*원?|천\s*원|원|%|kg|cm|(?:mg|km|mm|ml|cc|oz|inch|[gml](?!\s*(?:사이즈|크기)))(?![a-z])|그[램람]|[키킬]로|리터|미터|센[치티]|인치)/gi,' ')
+    .replace(/\d+\.\d+(?:배(?![송달부치])|병(?![원문])|팩|판(?!매)|잔(?![금치액])|점(?!심)|박스|상자|세트|인분|봉지?|조각)/g,' ')
     .replace(/(?<![\d-])\d{1,2}\s*[-~～/]\s*\d{1,2}\s*(?:사이즈|크기|호|개|판|시|인분|kg)/gi,()=>{review=true;return ' ';});
   text=text.replace(/(?<!\d)(?:(\d{4})\s*(?:년|[-./])\s*)?(\d{1,2})\s*(?:월\s*(?=\d{1,2}\s*일)|[-./])\s*(\d{1,2})(?!\d)\s*일?/g,
     (_,y,m,d)=>{
