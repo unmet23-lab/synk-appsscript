@@ -115,8 +115,10 @@ function slotBox(c, f) {
 /* 만들기 전에 정할 것: 그 시각이 안 되거나, 가격표와 다를 때 */
 function askBox(c, f) {
   const a = f.ask, slot = a.options[0], [one, two] = a.off, draft = slotText(a.options, a.draft, { today: c.w.today, first: !formOf(c).startsWith('q:edit:') });
+  // 가격표의 값이 함께 있는 줄은 표와 물음으로 보인다. 나머지 말(「받는 날에는 붙지 않는 비용입니다」)도 빠뜨리지 않고 그 아래에 둔다
+  const rest = one ? a.warning.split('\n').filter(s => !/(?:등록 단가 [\d,]+원과 다릅니다|받는 날의 가격은 「.*」 [\d,]+원입니다)\.$/.test(s)).join(' ') : '';
   if (!a.reason) return h('section', { key: 'sure', cls: 'warn', 'data-pan': 'ask' }, one && !two ? para(one.from ? `받는 날의 ${f.extras.length ? `「${one.item}」 ` : ''}가격은 가격표의 「${one.from}」 ${won(one.listed)}입니다. 지금 적힌 ${won(one.price)}이 맞나요?` : `가격표에는 ${f.extras.length ? `${josa(one.item, '이/가')} ` : ''}${won(one.listed)}으로 적혀 있습니다. 이 금액이 맞나요?`) : !one ? para(`${a.warning.replaceAll('\n', ' ')} 이대로 만들까요?`) : [para('가격표와 다른 가격이 있습니다. 이 금액이 맞나요?'), rowTable(a.off.map(x => [x.item, `${x.from ? `받는 날의 가격 「${x.from}」` : '가격표'} ${won(x.listed)}, 적은 값 ${won(x.price)}`]))],
-    acts(btn('이 금액으로 만들기', { do: 'makeSure' }, { go: true, key: 'go:sure' }), one ? btn('가격표대로 고치기', { do: 'listPrice' }) : null));
+    para(rest), acts(btn('이 금액으로 만들기', { do: 'makeSure' }, { go: true, key: 'go:sure' }), one ? btn('가격표대로 고치기', { do: 'listPrice' }) : null));
   return h('section', { key: 'slot', cls: 'warn', 'data-pan': 'ask' }, para(a.reason),
     a.agree.length ? [para('이미 약속하셨거나 맞출 수 있으면 이대로 만드셔도 됩니다.'), acts(btn('이대로 만들기', { do: 'makeAnyway' }, { key: 'b:anyway' }))] : null,
     a.options.length ? [h('h3', { cls: 'sec' }, '이때는 됩니다'), acts(a.options.map((o, i) => btn(`${dayKo(o.date, c.w.today)} ${o.time}`, { do: 'useSlot', date: o.date, time: o.time }, { go: !i, key: `s:${o.date}${o.time}` })))] : null,

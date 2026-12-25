@@ -2,7 +2,7 @@
 
 const {randomBytes}=require('node:crypto');
 const {validDay,minute,shopNote,savedRule,priceRows,eachOf,alike,feeNames,stepped}=require('./solio-order-shop.cjs');
-const {weekOf,daysFor,variesOf,restDays,onDate,sells}=require('./solio-shop-days.cjs');
+const {weekOf,daysFor,variesOf,restDays,onDate,astray,sells}=require('./solio-shop-days.cjs');
 const {dayOnly,apart,found,strict}=require('./solio-day-words.cjs');
 const {loads}=require('./solio-order-desk.cjs');
 const {cakeNote,stripUnitQuestions,BEFORE}=require('./solio-cake-inquiry.cjs');
@@ -99,10 +99,13 @@ const PLUS=/^(?:(?:야간|심야|새벽|아침|저녁|오전|오후|당일|급�
 const bareOf=name=>name.normalize('NFKC').replace(/\([^()]*\)/g,' '),backs=name=>BACK.test(bareOf(name))||[...name.normalize('NFKC').matchAll(/\(([^()]*)\)/g)].some(([,note])=>KIND.test(note.trim()));
 const isPlus=name=>{const text=bareOf(name);return !backs(name)&&PLUS.test(strict(found(text)).reduceRight((s,t)=>s.slice(0,t.at)+' '+s.slice(t.cut),text).replace(/\s+/g,' ').trim());};
 // 「인원 추가 1인」은 세는 말을 떼어 이름으로 삼고, 가격표에 적힌 이름은 raw에 둔다. 떼면 이름이 같아지는데 값이 다르면(「인원 추가 1인 20,000원」과 「인원 추가 30,000원」) 적힌 이름 그대로 따로 둔다.
-// 이름까지 같은데 값이 다르면 어느 것인지 몰라 값을 비운다(null). 그래도 더하는 돈인 것은 안다
+// 이름까지 같은데 값이 다르면 어느 것인지 몰라 값을 비운다(null). 그래도 더하는 돈인 것은 안다.
+// 상품 칸을 채운 가게의 「주말 추가 3,000원」은 그날 값이 달라진다는 말로도 읽혀 이름 없이 온다. 만들기 전에 여쭙는 것과 별개로, 고를 수는 있게 적힌 글(line)에서 찾는다
+const dayPlus=line=>{const m=/^(.{1,48}?)\s*:?\s*(\d{1,3}(?:,\d{3})+|\d{1,9})\s*원$/.exec(line);return m&&isPlus(m[1])?{item:m[1],price:Number(m[2].replace(/,/g,''))}:{};};
 function charges(ctx,sold=offers(ctx)){
   const rows=priceRows(ctx.canon),ways=waysOf(sold,rows),all=[];
-  for(const {item:raw,price} of rows){
+  for(const row of rows){
+    const {item:raw,price}=row.item?row:dayPlus(row.line);
     if(!raw||!clean(raw,48)||!number(price,1e9,1))continue;
     const way=ways.find(row=>isOffer(row,raw)),each=eachOf(raw,true),item=way?way.item:each&&each.per!=='시간'?each.name:raw;
     if(way||isPlus(item))all.push({item,price,raw});
@@ -404,6 +407,7 @@ function preview(ctx,store,v){
   const every=[...menu,...more],days=more.length?weekOf(ctx.canon,every):week;
   const feeOff=x=>{
     const due=dues.find(e=>isOffer(e,x.item)),row=due&&every.find(e=>isOffer(e,due.raw||due.item));
+    if(row&&astray(days,row,date))return '받는 날에는 붙지 않는 비용입니다.';
     if(!row||x.auto===true)return row?differs(row,x.price,x.count,due.item,every,days):'';
     const to=onDate(days,row,date),right=to?to.price:row.price,other=days?variesOf(days).find(v=>v.item===row.item)?.days||[]:[];
     if(!right||x.price===right||![row,...other].some(v=>v.price===x.price))return '';

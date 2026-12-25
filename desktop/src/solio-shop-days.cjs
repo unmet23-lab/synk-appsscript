@@ -84,10 +84,15 @@ function onDate(week,row,date){
   const g=week&&goodOf(week,row),rows=g&&!g.on?rowsOn(daysOf(week,row),date):[];
   return !rows.length?null:rows.length>1||!rows[0].price?{item:'',price:null}:rows[0].price===row.price?null:{item:rows[0].item,price:rows[0].price};
 }
+// 요일을 적은 줄(「주말할증」)인데 받는 날이 그날이 아닌가. 토요일 견적을 월요일로 옮기면 주말할증은 빠져야 한다
+function astray(week,row,date){
+  const g=week&&goodOf(week,row);
+  return !!g?.on&&!rowsOn([{on:g.on,item:row.item,price:row.price}],date).length;
+}
 // 그날 그 값으로 권해도 되는 상품인가
 function sells(week,row,date){
   const g=week&&goodOf(week,row);
   if(!g)return true;
   return g.on?rowsOn(daysOf(week,row),date).every(r=>r.item===row.item):!onDate(week,row,date);
 }
-module.exports={weekOf,daysFor,variesOf,restDays,onDate,sells};
+module.exports={weekOf,daysFor,variesOf,restDays,onDate,astray,sells};

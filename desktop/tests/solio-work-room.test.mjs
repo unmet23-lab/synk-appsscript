@@ -2413,6 +2413,26 @@ test('받는 날의 값이 따로 있는 출장비를 고르면 만들기 전에
   assert.deepEqual([o.amount, o.count, o.lines.map(l => [l.item, l.price, l.fee])], [350000, 1, [['가족사진', 300000, false], ['출장비', 50000, true]]]);
 });
 
+test('토요일 견적을 월요일로 옮기면 주말 값으로 넣은 비용을 모두 여쭙고, 하나도 말없이 남기지 않는다', async t => {
+  const s = shop('moved', {}, WEEK('가족사진 250,000원;출장비 30,000원;주말 출장비 50,000원;추가 보정 1장 10,000원;주말 추가 보정 1장 15,000원')), v = await mount(t, s), order = async () => (await s.studio('open')).model.orders[0];
+  await fillNew(v, { item: '가족사진', date: '2026-12-26', time: '14:00' });
+  for (const [i, name] of ['출장비', '주말 추가 보정 1장'].entries()) { await v.click('비용 더하기'); await v.type(`q:new|x${i}.item`, name); }
+  await v.click('견적 만들기');
+  await v.click('가격표대로 고치기');
+  const o = await order(), ed = f => `q:edit:${o.id}|${f}`;
+  assert.deepEqual([o.amount, o.count], [315000, 1]);
+  await more(v, '조건 바꾸기');
+  await v.type(ed('date'), '2026-12-28');
+  await v.click('바뀐 견적 만들기');
+  assert.match(v.text(), /받는 날의 「출장비」 가격은 가격표의 「출장비」 30,000원입니다\. 지금 적힌 50,000원이 맞나요\?주말 추가 보정 1장: 받는 날에는 붙지 않는 비용입니다\./);
+  await v.click('가격표대로 고치기');
+  assert.match(v.text(), /주말 추가 보정 1장: 받는 날에는 붙지 않는 비용입니다\. 이대로 만들까요\?/);
+  await v.click(v.at(ed('x1.item')).closest('fieldset').querySelector('button'));
+  await v.click('바뀐 견적 만들기');
+  const n = await order();
+  assert.deepEqual([n.date, n.amount, n.lines.map(l => [l.item, l.price])], ['2026-12-28', 280000, [['가족사진', 250000], ['출장비', 30000]]]);
+});
+
 test('견적을 보낸 사이에 그날이 찼으면 확정하기 전에 까닭을 보이고, 그래도 받기로 하시면 한 번 더 눌러 확정한다', async t => {
   const s = shop('full', {}, RULED()), day = { date: '2026-12-26' }, a = await booked(s, day), b = await make(s, { ...day, time: '16:00' }), c = await make(s, { ...day, time: '17:00', terms: '예약금 10,000원 입금 뒤 제작' }), row = async o => (await rowsOf(s)).find(r => r.id === o.id);
   for (const o of [b, c]) await s.daily('ledger', { ...ref(o), op: 'sent' });
