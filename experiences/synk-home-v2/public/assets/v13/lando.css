@@ -318,7 +318,7 @@ a.fig:hover img{opacity:.86}
 .foot .ask .go a,.foot .small a{transition:opacity .2s}
 .foot .ask .go a:hover,.foot .small a:hover{opacity:.6}
 .foot .small{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:36px;font-family:var(--kr);font-size:14px;color:#a8a8a8}
-.foot .word{font-family:var(--logo);font-weight:700;font-size:31vw;line-height:.8;letter-spacing:-.05em;margin:56px 0 -5vw -1.4vw;white-space:nowrap}
+.foot .word{font-family:var(--logo);font-weight:700;font-size:31vw;line-height:.8;letter-spacing:-.05em;margin:56px 0 -5vw -1.4vw;white-space:nowrap;pointer-events:none}
 
 /* ───────── 폭별 ───────── */
 @media (max-width:1180px){

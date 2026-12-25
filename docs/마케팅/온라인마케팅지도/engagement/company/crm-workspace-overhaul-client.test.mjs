@@ -459,6 +459,130 @@ test('workspaceToolsDrawer renders positive crmNavBadgeCount without ReferenceEr
   assert.match(vm.runInContext('contentWorkroomPage()', context), /data-staff-stories/);
 });
 
+test('답장 보내기 창은 넘겨받은 확인할 것과 함께 답하는 다른 문의 수를 보이고, 고른 때에만 함께 답변 완료로 바꾸며, 나가면 승인함도 다시 읽게 한다', async () => {
+  const { context, listeners, modals, notices, apiCalls } = makeBaseContext({
+    FormData: class { constructor(form) { this.form = form; } entries() { return Object.entries(this.form.fields)[Symbol.iterator](); } [Symbol.iterator]() { return this.entries(); } },
+    websiteInquiryState: { data: { items: [] } },
+    onApi: async path => { if (reply instanceof Error) throw reply; return path.endsWith('/send-reply') ? reply : {}; },
+  });
+  let refreshed = 0, reply = { ok: true, relayOff: false, sentAt: '2026-12-25T04:00:00.000Z', message: '고객에게 답변 메일을 보냈어요.' };
+  context.opsApprovalsReplySent = () => { refreshed++; };
+  vm.runInContext(readPublic('crm-hub.js'), context);
+  const row = { id: 'inq-7', email: 'made-up@example.test', revision: 4 };
+  const open = given => { vm.runInContext('crmOpenInquirySendModal', context)('inq-7', { row, subject: '[SYNK] 답변드립니다', body: '초안 <글>', ...given }); return modals.at(-1).body; };
+  const card = { id: 'act:1', fingerprint: 'fp-1' }, rows = [{ id: 'inq-8', revision: 1 }, { id: 'inq-9', revision: 3 }];
+  const full = open({ checks: ['80만원은 <정해 둔 값>에 없어요.', ' ', 3], card, together: rows });
+  assert.match(full, /<strong>보내기 전에 확인할 것<\/strong><p>80만원은 &lt;정해 둔 값&gt;에 없어요\.<\/p><\/div><\/div>/);
+  assert.match(full, /<textarea name="body"[^>]*>초안 &lt;글&gt;<\/textarea>/);
+  assert.match(full, /<input type="checkbox" name="together" checked><span>이 답장으로 이 분의 다른 문의 2건에도 답했어요\. 함께 답변 완료로 바꿀게요<\/span>/);
+  assert.match(full, /<input type="checkbox" name="confirmSend" required>/, '실제로 보낸다는 확인은 늘 직접 고른다');
+  for (const given of [{}, { checks: [], together: [] }, { checks: '글', together: 2 }]) assert.doesNotMatch(open(given), /확인할 것|name="together"/, JSON.stringify(given));
+  // 글을 고치는 사이 답이 먼저 나갔으면 한 통이 더 나간다고 알리고, 보낸다는 확인도 그렇게 적는다
+  const answered = open({ row: { ...row, status: 'replied' } });
+  assert.match(answered, /<strong>이미 답한 문의예요<\/strong><p>지금 보내면 이 분께 메일이 한 통 더 나가요\.<\/p>/);assert.match(answered, /메일을 한 통 더 보낼게요/);
+  assert.match(open({ row: { ...row, status: 'closed' } }), /이미 종결한 문의예요/);
+  for (const status of ['new', 'reviewing', undefined]) assert.doesNotMatch(open({ row: { ...row, status } }), /이미|한 통 더/);
+  // 창을 열 때 받은 카드와 문의 목록을 폼에 적어 두었다가 보낼 때 그대로 돌려준다
+  const given = / data-given="([^"]*)"/.exec(full)[1].replaceAll('&quot;', '"');
+  const send = async (together, more = {}) => {
+    const boxes = { confirmSend: { checked: true }, ...(together === undefined ? {} : { together: { checked: together } }) };
+    const form = { isConnected: true, ...more, dataset: { crmForm: 'send-inquiry-reply', id: row.id, revision: '4', given, ...more.dataset }, fields: { subject: '[SYNK] 답변드립니다', body: '고친 글' },
+      matches: () => true, closest: () => form, querySelector: selector => selector === 'input[readonly]' ? { value: row.email } : selector === '.form-error' ? more.error || null : boxes[/\[name="(\w+)"\]/.exec(selector)?.[1]] || null, querySelectorAll: () => [], reportValidity: () => true, checkValidity: () => true };
+    for (const fn of listeners.submit || []) await fn({ target: form, preventDefault() {}, submitter: null });
+    await new Promise(done => setImmediate(done));
+    return apiCalls.filter(call => call.path === '/api/website-inquiries/inq-7/send-reply').at(-1)?.body;
+  };
+  const base = { confirmSend: true, subject: '[SYNK] 답변드립니다', body: '고친 글', revision: 4 }, plainBody = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plainBody(await send(true)), { ...base, card, together: rows });
+  assert.deepEqual(plainBody(await send(false)), { ...base, card });
+  assert.deepEqual(plainBody(await send(undefined, { dataset: { given: '{"together":[]}' } })), base, '초안이 없던 답장에는 아무것도 싣지 않는다');
+  assert.equal(refreshed, 3);
+  assert.equal(notices.at(-1), '고객에게 답변 메일을 보냈어요.');
+
+  // 보내는 동안 창을 닫고 다른 분께 쓰고 있으면 그 창은 닫지 않는다
+  const closed = async open => { const before = modals.length; context.document.querySelector = () => open && { dataset: { id: open } }; await send(true); return modals.slice(before).filter(m => m.closed).length; };
+  assert.deepEqual([await closed('inq-9'), await closed(null), await closed('inq-7')], [0, 0, 1]);
+  context.document.querySelector = () => null;
+  // 보내지 못하면 창 안에 까닭을 적고, 창을 이미 닫았으면 누구께 보내던 답장인지와 함께 알린다
+  const done = reply, told = notices.length, error = { isConnected: true, textContent: '' };
+  reply = Object.assign(new Error('메일이 나갔는지 확인하지 못했어요.'), { status: 502 });
+  await send(true, { error });
+  assert.deepEqual([error.textContent, notices.length], ['메일이 나갔는지 확인하지 못했어요.', told]);
+  await send(true, { error: { isConnected: false }, isConnected: false });
+  assert.equal(notices.at(-1), 'made-up@example.test 님께 보내던 답장이에요. 메일이 나갔는지 확인하지 못했어요.');
+  // 인터넷이 끊기면 브라우저의 영어 오류 대신, 나갔는지 모른다는 것과 할 일을 알린다
+  reply = new TypeError('Failed to fetch');
+  await send(true, { error });
+  assert.equal(error.textContent, '연결이 끊겨 메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.');
+  reply = { ok: false, relayOff: true, message: '메일 중계가 꺼져 있어 직접 보내지 못했어요.' };
+  await send(true, { isConnected: false });
+  assert.equal(notices.at(-1), 'made-up@example.test 님께 보내던 답장이에요. 메일 중계가 꺼져 있어 직접 보내지 못했어요.');
+  reply = done;
+
+  // 고치던 글은 창을 실수로 닫아도 남아, 같은 답장을 다시 열면 이어서 쓴다
+  const fields = { subject: { name: 'subject', value: '[SYNK] 답변드립니다' }, body: { name: 'body', value: '초안 <글>', focus() { this.focused = true; } } };
+  const editing = { dataset: { crmForm: 'send-inquiry-reply', id: row.id }, querySelector: selector => fields[/\[name="(\w+)"\]/.exec(selector)?.[1]] || null };
+  const type = (name, value) => { fields[name].value = value; for (const fn of listeners.input || []) fn({ target: Object.assign(fields[name], { matches: () => false, closest: selector => selector.includes('send-inquiry-reply') ? editing : null }) }); };
+  const textOf = html => /<textarea name="body"[^>]*>([^<]*)<\/textarea>/.exec(html)[1], KEPT = /고치시던 글을 이어서 열었어요/;
+  assert.doesNotMatch(open({}), KEPT);
+  type('body', '고친 <글>');type('subject', '[SYNK] 고친 제목');
+  const again = open({ checks: ['80만원'] });
+  assert.match(again, KEPT);assert.equal(textOf(again), '고친 &lt;글&gt;');assert.match(again, /name="subject"[^>]*value="\[SYNK\] 고친 제목"/);assert.match(again, /확인할 것/);
+  // 처음 글이 바뀌었거나 다른 문의면 새 글로 연다. 다른 분이 들어와도 앞사람의 글을 보이지 않는다
+  const olderOf = html => [...html.matchAll(/<div class="crm-send-older-text">([^<]*)<\/div>/g)].map(m => m[1]);
+  const renewed = open({ body: '다시 쓴 초안' });
+  assert.equal(textOf(renewed), '다시 쓴 초안');
+  // 앞서 고치던 글은 새 글을 고쳐도 덮이지 않고 창 안에 따로 남는다. 같은 분의 다른 문의와 묶인 새 초안에도 보인다
+  assert.deepEqual(olderOf(renewed), ['고친 &lt;글&gt;']);assert.match(renewed, /제목: \[SYNK\] 고친 제목</);
+  type('body', '새 글도 고침');
+  const both = open({ body: '다시 쓴 초안' });
+  assert.deepEqual([textOf(both), olderOf(both)], ['새 글도 고침', ['고친 &lt;글&gt;']]);
+  assert.deepEqual(olderOf(open({ row: { ...row, id: 'inq-10' }, body: '묶은 초안', together: [{ id: 'inq-7', revision: 4 }] })).length, 2);
+  // 이어 쓰면 두 글이 자리만 바꾸고, 지우면 그 글만 사라진다
+  open({ body: '다시 쓴 초안' });fields.body.value = '새 글도 고침';
+  const older = async (crmAction, text) => { const box = { remove() {}, querySelector: () => ({ textContent: text }) }, press = { hasAttribute: () => false, dataset: { crmAction }, closest: selector => selector === 'form' ? editing : selector === '.crm-send-older' ? box : press };
+    for (const fn of listeners.click || []) await fn({ target: press, preventDefault() {} }); return modals.at(-1).body; };
+  const swapped = await older('inquiry-send-older-use', '고친 <글>');
+  assert.deepEqual([textOf(swapped), olderOf(swapped)], ['고친 &lt;글&gt;', ['새 글도 고침']]);assert.match(swapped, KEPT);
+  await older('inquiry-send-older-drop', '새 글도 고침');
+  assert.deepEqual(olderOf(open({ body: '다시 쓴 초안' })), []);
+  type('body', '다시 쓴 초안');open({});type('body', '고친 <글>');type('subject', '[SYNK] 고친 제목');
+  assert.doesNotMatch(open({ row: { ...row, id: 'inq-8' } }), KEPT);
+  const me = context.state.user;context.state.user = { ...me, id: 'someone-else' };
+  assert.doesNotMatch(open({}), KEPT);
+  context.state.user = me;
+  assert.match(open({}), KEPT);
+  // 처음 글로 되돌리면 기억도 지운다. 손으로 처음 글과 같게 고쳐도 고친 것이 없다
+  let removed = 0;const button = { hasAttribute: () => false, dataset: { crmAction: 'inquiry-send-first' }, closest: selector => selector === 'form' ? editing : selector === '.note-box' ? { remove() { removed++; } } : button };
+  for (const fn of listeners.click || []) await fn({ target: button, preventDefault() {} });
+  assert.deepEqual([fields.subject.value, fields.body.value, fields.body.focused, removed], ['[SYNK] 답변드립니다', '초안 <글>', true, 1]);
+  assert.doesNotMatch(open({}), KEPT);
+  type('body', '또 고침');type('body', '초안 <글>');assert.doesNotMatch(open({}), KEPT);
+  // 「함께 답변 완료」를 꺼 두고 창을 닫아도 꺼진 채 열린다. 글은 고치지 않았으니 이어서 열었다는 말은 없고, 글을 되돌려도 고른 것은 남는다
+  const box = () => /name="together"( checked)?>/.exec(open({ card, together: rows }))[1];
+  assert.equal(box(), ' checked');
+  fields.together = { name: 'together', checked: false };type('together', 'on');
+  assert.equal(box(), undefined);assert.doesNotMatch(open({ together: rows }), KEPT);
+  type('body', '또 고침');for (const fn of listeners.click || []) await fn({ target: button, preventDefault() {} });
+  assert.equal(box(), undefined);
+  fields.together.checked = true;type('together', 'on');assert.equal(box(), ' checked');
+  // 그사이 답한 문의면 한 통 더 나간다고 알리고, 옛 목록의 다른 문의는 함께 싣지 않는다(실으면 서버가 계속 막는다). 막힌 까닭은 누른 단추 바로 위에 보인다
+  const twice = open({ row: { ...row, status: 'replied' }, card, together: rows });
+  assert.match(twice, /메일이 한 통 더 나가요/);assert.doesNotMatch(twice, /name="together"/);assert.match(twice, /data-given="[^"]*&quot;together&quot;:\[\]/);
+  assert.match(twice, /<div class="form-error" role="alert"><\/div>\s*<div class="modal-actions">/);
+  // 메일이 나간 뒤에는 남기지 않는다
+  type('body', '보낼 글');assert.match(open({}), KEPT);
+  await send(true);assert.doesNotMatch(open({}), KEPT);
+  // 제목만 고치고 닫았어도 새 초안이 오면 그 제목이 따로 남고, 이어 쓰면 제목만 옮긴다
+  const set = (subject, body) => { fields.subject.value = subject;fields.body.value = body; };
+  set('[SYNK] 답변드립니다', '초안 <글>');type('subject', '[SYNK] 제목만 고침');
+  const titled = open({ body: '다시 쓴 초안' });
+  assert.deepEqual(olderOf(titled), ['[SYNK] 제목만 고침']);assert.match(titled, /앞서 고치시던 제목/);
+  set('[SYNK] 답변드립니다', '다시 쓴 초안');
+  const used = await older('inquiry-send-older-use', '[SYNK] 제목만 고침');
+  assert.equal(textOf(used), '다시 쓴 초안');assert.match(used, /name="subject"[^>]*value="\[SYNK\] 제목만 고침"/);assert.deepEqual(olderOf(used), []);
+});
+
 test('crmNavBadgeCount honors urgentLoaded=true with zero count and crmAssistBarHtml scopes result to active itemKey', () => {
   const { context } = makeBaseContext({
     websiteInquiryState: { selected: 'inq-1', data: { items: [] } },
