@@ -1576,6 +1576,11 @@ test('12-25 고친 견적을 승인한 답만 끊겨도 고친 글을 남은 글
     const f=await start();await f.press('quote-preview');f.set({lost:true,taken});await f.press('quote-send');await f.c.load();
     assert.doesNotMatch(f.html(),/oa-quote-lost/,JSON.stringify(taken));assert.ok(!f.c.notices.some(text=>/그사이 바뀌었어요/.test(text)),JSON.stringify(f.c.notices));
   }
+  // 승인이 서버에 닿지 못한 채 새 초안으로 바뀌었거나 다른 창에서 건너뛴 카드면 고친 글은 나가지 않았다. 목록 위에 남긴다
+  for(const taken of [{status:'superseded'},{status:'done_rejected'}]){
+    const f=await start();await f.press('quote-preview');f.set({lost:true,taken});await f.press('quote-send');await f.c.load();
+    assert.match(f.html(),/oa-quote-lost/,JSON.stringify(taken));assert.ok(f.c.notices.at(-1).includes('승인함 맨 위에 남겨 두었어요'));
+  }
   {
     // 다른 창에서 처음 글로 먼저 승인했으면 이 창에서 고치던 글은 나가지 않는다. 그 글은 남겨 둔다
     const f=await start('');await f.press('quote-preview');f.set({lost:true});await f.press('quote-send');await f.c.load();

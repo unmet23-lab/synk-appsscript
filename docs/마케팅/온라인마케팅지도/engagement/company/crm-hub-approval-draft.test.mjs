@@ -431,7 +431,7 @@ test('메일은 나갔는데 중계의 답을 잃으면 나갔는지 물어 마�
     const { status, data } = await f.send(row);
     assert.equal(status, 502);
     assert.match(data.error || data.message, /글을 고치지 말고 그대로 한 번 더 눌러 주세요/);
-    assert.ok(marked() && !JSON.stringify(marked()).includes('75만원'), '글은 남기지 않고 열쇠와 때, 제목만 남긴다');
+    assert.ok(marked() && !JSON.stringify(marked()).includes('75만원'), '글은 남기지 않고 열쇠와 때, 제목, 물음의 지문만 남긴다');
     const other = await f.send(row, { body: EDITED + ' ' + '덧붙인 말이에요.' });
     assert.deepEqual([other.status, other.data.code], [409, 'SYNK_INQUIRY_SENT_UNREADABLE'], '아직 모르는 동안 다른 글은 보내지 않는다');
     f.lost = '';
@@ -487,6 +487,34 @@ test('메일은 나갔는데 중계의 답을 잃으면 나갔는지 물어 마�
     f.lost = '';
     assert.equal((await f.send(await f.row(ids[0]), { body: DRAFT.body })).data.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
     assert.deepEqual([(await f.row(ids[0])).status, (await f.row(ids[1])).status, f.mails.length, ...marks()], ['replied', 'replied', 1, false, false], '같은 문의에 두 번 답하지 않는다');
+  }
+  {
+    // 모르는 사이 손님이 고쳐 물은 문의는 나간 메일이 답한 물음이 아니다. 발송 기록만 남고 답할 문의로 남는다. 담당자가 답 칸만 고친 문의는 함께 답변 완료가 된다
+    const f = await fixture(t, { relay: true });
+    await f.receive(...TWO);
+    const { item } = await f.card();
+    await f.sync(item);
+    const opened = (await f.open(item)).data, main = opened.inquiry, asked = await f.row(opened.together[0].id), form = TWO.find(row => row.message === asked.message);
+    f.lost = 'all';
+    assert.equal((await f.answer(opened)).status, 502);
+    f.lost = '';
+    await f.receive({ ...form, message: form.message + ' 두 번째 지점도 함께 받을 수 있을까요?', submittedAt: f.iso() });
+    await f.req(`/api/website-inquiries/${encodeURIComponent(main.id)}`, { revision: main.revision, status: 'reviewing' });
+    assert.equal((await f.send(await f.row(main.id), { body: DRAFT.body })).data.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
+    assert.deepEqual([(await f.row(main.id)).status, (await f.row(asked.id)).status, f.mails.length], ['replied', 'new', 1]);
+    assert.ok(f.app.store.get('crmInquiryMeta', asked.id).replySentAt, '고친 문의에도 앞서 메일이 나간 기록은 남는다');
+  }
+  for (const status of ['pending', 'executing']) {
+    // 승인하신 초안을 PC가 한 통으로 보낸 때도 그 카드가 함께 답하는 문의에 표시가 남는다. PC가 다시 확인하기 전에 다른 문의에 직접 답해도 두 통이 되지 않는다
+    const f = await fixture(t, { relay: true });
+    await f.receive(...TWO);
+    const { item, rowIds } = await f.card({ status });
+    await f.sync(item);
+    f.lost = 'all';
+    assert.equal((await f.send(await f.row(rowIds[0]), { body: DRAFT.body, expectSent: Object.fromEntries(rowIds.map(id => [id, null])) })).status, 502);
+    f.lost = '';
+    assert.equal((await f.send(await f.row(rowIds[1]))).data.code, 'SYNK_INQUIRY_SENT_MEANWHILE');
+    assert.deepEqual([...await Promise.all(rowIds.map(async id => (await f.row(id)).status)), f.mails.length], ['replied', 'replied', 1]);
   }
 });
 

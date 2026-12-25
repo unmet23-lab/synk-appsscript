@@ -18,6 +18,7 @@ const OPS_APPROVALS_STATUS={pending:['승인 대기','accent'],approved:['승인
   executing_reject:['건너뛰는 중','muted'],done:['완료','ok'],done_rejected:['건너뜀','muted'],failed:['실패','danger'],
   needs_reconciliation:['확인 필요','warn'],superseded:['새 요청으로 바뀜','muted']};
 const OPS_APPROVALS_ACTIVE=['approved','rejected','executing','executing_reject'];
+const OPS_APPROVALS_UNSENT=['superseded','rejected','executing_reject','done_rejected'];
 const OPS_APPROVALS_GROUP_ORDER={pending:0,waiting:1,active:2,done:3};
 const OPS_APPROVALS_STALE_MS=24*3600000;
 const OPS_APPROVALS_REFRESH_MS=60000;
@@ -452,8 +453,9 @@ function oaQuotePrune(){
       opsApprovals.quotes.delete(id);
       if(pending.decision==='reject')opsApprovals.quoteKept.set(id,draft);
     }
-    // 승인하신 답만 끊긴 사이 PC가 그 승인을 받아 갔다. 고친 글은 그 승인에 실려 나가니 보내지 않은 글로 남기지 않는다
-    else if(item&&!pending.decisionId&&oaQuoteKey(item)===draft.key&&oaSameText(draft.tried||'',draft.reply))opsApprovals.quotes.delete(id);
+    // 승인하신 답만 끊긴 사이 PC가 그 승인을 받아 갔다. 고친 글은 그 승인에 실려 나가니 보내지 않은 글로 남기지 않는다.
+    // 새 초안으로 바뀌었거나 건너뛴 카드는 승인이 닿지 못한 것이라 아래에서 고친 글을 남긴다
+    else if(item&&!pending.decisionId&&!OPS_APPROVALS_UNSENT.includes(item.status)&&oaQuoteKey(item)===draft.key&&oaSameText(draft.tried||'',draft.reply))opsApprovals.quotes.delete(id);
     else oaQuoteDrop(id);
   }
   // 보내지 않기를 누른 뒤 되돌리기 전에 새 초안이 오면 그 카드에서는 이어 쓸 수 없다. 고친 글은 새 초안이 온 때와 똑같이 남긴다

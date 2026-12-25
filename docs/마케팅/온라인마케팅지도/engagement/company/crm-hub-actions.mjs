@@ -220,9 +220,11 @@ export function createCrmActions({
     const { replyUnsure, ...meta } = readInquiryMeta(id) || {};
     store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replySentAt: at, replyDelivery: 'relay', replySubject: subject.slice(0, 120), replyKey: key, updatedAt: at });
   }
-  function putUnsure(id, key, subject) {
+  // 손님이 적은 물음의 지문. 글은 남기지 않고, 나갔는지 모르는 사이 물음이 바뀌었는지만 가른다
+  const askedOf = (row) => sha256([row.type, row.message].join('\0')).slice(0, 12);
+  function putUnsure(id, key, subject, asked) {
     const { replyUnsure: before, ...meta } = readInquiryMeta(id) || {};
-    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: before?.key === key ? before.at : nowIso(), subject: subject.slice(0, 120) } });
+    store.put(CRM_KINDS.inquiryMeta, id, { ...meta, id, replyUnsure: { key, at: before?.key === key ? before.at : nowIso(), subject: subject.slice(0, 120), asked } });
   }
   // 그 메일로 남긴 표시를 지운다. 아직 모르는 채로 다시 남길 때는 이번에도 함께 답한 문의(but)의 것만 둔다
   function dropUnsure(key, but = []) {
@@ -243,9 +245,10 @@ export function createCrmActions({
     for (const rows of marks.values()) {
       const { unsure } = rows[0], state = await pulseMail.sentState?.(unsure.key);
       if (state === 'sent') {
-        for (const { id, row } of rows) {
+        for (const { id, row, unsure: { asked } } of rows) {
           putReceipt(id, unsure.at, unsure.subject, unsure.key);
-          if (!['new', 'reviewing'].includes(row.status)) continue;
+          // 그사이 손님이 물음을 고쳤으면 나간 메일은 그 물음에 답한 것이 아니다. 발송 기록만 남기고 답할 문의로 둔다
+          if (!['new', 'reviewing'].includes(row.status) || asked !== askedOf(row)) continue;
           try { websiteInquiries.update(user, id, { revision: row.revision, status: 'replied' }, context); } catch { /* 그사이 고쳐진 문의의 상태는 덮지 않는다 */ }
         }
         throw fail('앞서 누르신 답장이 이미 나갔어요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_INQUIRY_SENT_MEANWHILE');
@@ -355,7 +358,11 @@ export function createCrmActions({
         return Boolean(r) && revision === r.revision && normalizeEmail(r.email) === recipientEmail && !ownDraft(r, draft);
       } catch { return false; /* 발송 이후 변경된 문의는 PC가 재조회해 대조한다. */ }
     };
-    const joined = others.filter((r) => joins(r, sameCard ? linked.body : undefined)).map((r) => r.id);
+    // PC가 보내는 답장은 함께 답한 문의를 PC가 옮긴다. 나갔는지 모르게 되면 그 문의들에도 표시가 있어야 하니 그 초안의 카드에서 찾는다
+    const pcCard = byHand || prepared ? null : openCardOf(user, inquiryId), pcRows = pcCard?.body.trim() === body.trim() ? pcCard.rows : [];
+    const joined = byHand ? others.filter((r) => joins(r, sameCard ? linked.body : undefined)).map((r) => r.id) : pcRows.filter((r) => joins(r, body)).map((r) => r.id);
+    // 이 메일이 답하는 물음은 보내기 앞에 적어 둔다. 보내는 사이 손님이 고친 물음을 답한 것으로 치지 않는다
+    const asked = new Map((prepared ? input.quoteApproval.rowIds : [inquiryId, ...joined]).map((id) => { const got = websiteInquiries.get(user, id); return [id, askedOf(got?.item || got)]; }));
     const invitation=prepared?startQuote(user,input,subject,recipientEmail,prepared):null;
     const key = invitation?.key ?? replyKey;
     let verdict;
@@ -375,7 +382,7 @@ export function createCrmActions({
       }
       if(prepared&&(verdict?.kind!=='sent'||verdict.code==='duplicate')){
         // PC는 나갔는지 모르는 견적을 다시 보내지 않는다. 담당자가 이 문의에 직접 답할 때 중계에 먼저 물어 두 통이 되지 않게 표시를 남긴다
-        for(const id of input.quoteApproval.rowIds)putUnsure(id,key,subject);
+        for(const id of input.quoteApproval.rowIds)putUnsure(id,key,subject,asked.get(id));
         throw fail('발송 여부를 확인하기 전에는 다시 보내지 않습니다.',502,'SYNK_QUOTE_UNCONFIRMED');
       }
     } finally {
@@ -396,7 +403,7 @@ export function createCrmActions({
       // 함께 답한 문의에도 같은 표시를 남긴다. 나간 것으로 밝혀지면 함께 답변 완료가 되어, 이미 답한 문의에 또 답하지 않는다
       const ids = [inquiryId, ...joined];
       dropUnsure(key, ids);
-      for (const id of ids) putUnsure(id, key, subject);
+      for (const id of ids) putUnsure(id, key, subject, asked.get(id));
       throw fail(verdict?.kind === 'unknown' ? '메일을 보내던 중 끊겨 나갔는지 알 수 없어요. 회사 메일의 보낸 편지함을 확인해 주세요. 나가지 않았으면 10분 뒤에 글을 조금 고쳐 다시 보내 주세요.'
         : '메일이 나갔는지 확인하지 못했어요. 글을 고치지 말고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.', 502, 'MAIL_SEND_UNCONFIRMED');
     }
