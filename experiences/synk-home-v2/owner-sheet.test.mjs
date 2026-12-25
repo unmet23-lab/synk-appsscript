@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { start } from './serve.mjs';
 import { FORM } from './public/shift/solio/ask.mjs';
-import { packSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
+import { packSheet, unpackSheet } from './public/ai/owners/sheet/shop-sheet.mjs';
 import { MARKER, bodyOf, check, fromKey, payloadOf, send } from './public/ai/owners/sheet/send.mjs';
 import { KEY, canKeep, deskTerms, forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, putSheet, saveSheet, wiped } from './public/ai/owners/sheet/store.mjs';
 import { profileFromSheet } from './public/ai/owners/desk/start.js';
@@ -128,7 +128,7 @@ test('화면', { timeout: 600000 }, async t => {
   t.after(async () => { await browser.close(); server.close(); });
   const origin = `http://127.0.0.1:${server.address().port}`;
 
-  async function visit(t, { width = 390, height = width > 900 ? 900 : 844, path = '', init, net = 'ok', touch = width < 900 } = {}) {
+  async function visit(t, { width = 390, height = width > 900 ? 900 : 844, path = '', init, net = 'ok', touch = width < 900, clock } = {}) {
     const c = await browser.newContext({ viewport: { width, height }, hasTouch: touch, reducedMotion: 'reduce', serviceWorkers: 'block', locale: 'ko-KR', permissions: ['clipboard-read', 'clipboard-write'] });
     const p = await c.newPage(), errors = [], sent = [];
     p.setDefaultTimeout(6500);
@@ -141,6 +141,7 @@ test('화면', { timeout: 600000 }, async t => {
       errors.push([q.method(), u.href]); return r.abort();
     });
     if (init) await p.addInitScript(init);
+    if (clock) await p.clock.setFixedTime(new Date(clock));
     await p.goto(`${origin}/ai/owners/sheet/${path}`);
     await p.waitForSelector('.cam.set', { state: 'attached' });
     t.after(async () => { await c.close(); assert.deepEqual(errors, []); });
@@ -168,7 +169,7 @@ test('화면', { timeout: 600000 }, async t => {
   const answer = async (p, id, press) => { await p.fill('#answer', SHOP[id]); if (press) await p.press('#answer', 'Enter'); else await p.click('[data-next]'); };
 
   await Promise.all([[1440, 900], [390, 844], [360, 640], [390, 460], [844, 390], [820, 1180]].map(([width, height]) => t.test(`여섯 줄을 적고 보내기까지 ${width}x${height}`, async t => {
-    const { p, sent } = await visit(t, { width, height, path: '?from=test' });
+    const { p, sent } = await visit(t, { width, height, path: '?from=test', clock: '2027-01-03T23:59:59+09:00' });
     await clear(p, '첫 화면');
     const stage = await p.locator('.cam').textContent(), ink = () => p.locator('.cam .ink').allInnerTexts().then(a => a.map(x => x.replace(/\s+/g, ' ')));
     assert.match(stage, /58,000원/);
@@ -201,10 +202,34 @@ test('화면', { timeout: 600000 }, async t => {
     await clear(p, '보낸 뒤');
     assert.deepEqual(sent.map(x => [x.get(FORM.email), x.get(FORM.body)]), [[EMAIL, bodyOf({ sheet: SHOP, from: 'test' })]]);
     assert.match(await p.locator('.v-sent').innerText(), new RegExp(EMAIL.replace('.', '\\.')));
+    assert.equal(await p.isVisible('[data-pulse]'), false, '새 광고 의뢰를 받기 전에는 의뢰서로 가는 줄이 없다');
     await p.reload(); await p.waitForSelector('.cam.set', { state: 'attached' });
     assert.equal(await p.locator('[data-start]').textContent(), '이어서 적기');
     assert.deepEqual((await p.evaluate(k => JSON.parse(localStorage.getItem(k)), KEY)).sheet, SHOP);
   })));
+
+  await Promise.all([[1440, 900], [390, 844], [360, 640], [390, 460], [844, 390], [820, 1180]].map(([width, height]) => t.test(`새 광고 의뢰를 받는 때부터는 보낸 한 장을 들고 의뢰서로 간다 ${width}x${height}`, async t => {
+    const kept = JSON.stringify(JSON.stringify({ v: 1, sheet: SHOP, at: 1 }));
+    const { p } = await visit(t, { width, height, clock: '2027-01-04T00:00:00+09:00', init: `if (!localStorage.getItem(${JSON.stringify(KEY)})) localStorage.setItem(${JSON.stringify(KEY)}, ${kept})` });
+    await p.click('.start .fire'); await p.click('[data-send]');
+    await p.fill('#email', EMAIL); await p.locator('#agree').check({ force: true }); await p.click('[data-fire]');
+    await p.waitForSelector('.v-sent:not([hidden])');
+    await p.waitForFunction(() => document.querySelector('[data-pulse]').href.includes('#sheet='));
+    await clear(p, '보낸 뒤');
+    const to = new URL(await p.getAttribute('[data-pulse]', 'href'));
+    assert.equal(to.origin + to.pathname + to.search, 'https://workspace.synk.im/pulse-app/?start=request');
+    assert.deepEqual(await unpackSheet(to.hash.slice('#sheet='.length)), SHOP);
+  })));
+
+  await t.test('업무실은 적은 한 장이 없는 분께만 적는 자리를 알린다', async t => {
+    const { p } = await visit(t, { width: 1440 });
+    await p.goto(`${origin}/ai/owners/desk/#profile`);
+    await p.click('a[data-sheet-go]'); await p.waitForSelector('.cam.set', { state: 'attached' });
+    assert.equal(new URL(p.url()).pathname + new URL(p.url()).search, '/ai/owners/sheet/?from=desk');
+    await p.fill('#first-name', SHOP.name); await p.waitForFunction(k => localStorage.getItem(k), KEY);
+    await p.goto(`${origin}/ai/owners/desk/#profile`); await p.waitForSelector('#prof-shop');
+    assert.deepEqual([await p.inputValue('#prof-shop'), await p.locator('[data-sheet-go]:visible').count()], [SHOP.name, 0]);
+  });
 
   await t.test('종이에 찍힌 글씨는 모두 함께 실은 명조로 그린다', async t => {
     const { p } = await visit(t, { width: 1440 });

@@ -93,6 +93,7 @@ function mountConvaiWidget(lang, { expand = true } = {}) {
   let widget = document.querySelector('elevenlabs-convai');
   if (!widget) {
     widget = document.createElement('elevenlabs-convai');
+    widget.id = 'synk-ask-window'; // 홈은 멈춤 단추를 가리지 않게 이 이름으로 숨긴다(assets/v13/home.css, home-daynight.css)
     widget.setAttribute('agent-id', AGENT_ID);
     widget.setAttribute('override-language', lang);
     widget.setAttribute('language', lang);

@@ -1,4 +1,4 @@
-//! `저장소찾기(cwd)`와 tools/lib/공용작업본.js `공용작업본(뿌리)`. git을 띄우지 않고 .git 파일과 commondir만 읽는다.
+//! `저장소찾기(cwd, 폴더)`, `저장소안경로(파일, cwd)`와 tools/lib/공용작업본.js `공용작업본(뿌리)`. git을 띄우지 않고 .git 파일과 commondir만 읽는다.
 
 use crate::js::js_trim;
 use regex::Regex;
@@ -30,10 +30,6 @@ pub fn resolve(p: &Path) -> Option<PathBuf> {
 
 fn exists(p: &Path) -> bool {
     fs::metadata(p).is_ok()
-}
-
-fn cards_dir(root: &Path) -> PathBuf {
-    root.join("docs").join("현장카드")
 }
 
 /// `공용작업본(뿌리)`
@@ -85,23 +81,34 @@ pub fn shared_root(start: &Path) -> PathBuf {
     }
 }
 
-/// `저장소찾기(cwd)`: 위로 올라가며 docs/현장카드를 찾고, .git을 만나면 공용 작업본에서 한 번 더 본다.
-pub fn find_repo(cwd: &str) -> Option<PathBuf> {
+/// `저장소찾기(cwd, 폴더)`: 위로 올라가며 docs/<폴더>를 찾고, .git을 만나면 공용 작업본에서 한 번 더 본다.
+pub fn find_repo(cwd: &str, folder: &str) -> Option<PathBuf> {
+    let has = |root: &Path| exists(&root.join("docs").join(folder));
     if cwd.is_empty() {
         return None;
     }
     let mut dir = resolve(Path::new(cwd))?;
     loop {
-        if exists(&cards_dir(&dir)) {
+        if has(&dir) {
             return Some(dir);
         }
         if exists(&dir.join(".git")) {
             let shared = shared_root(&dir);
-            return if exists(&cards_dir(&shared)) { Some(shared) } else { None };
+            return has(&shared).then_some(shared);
         }
         match dir.parent() {
             Some(up) if up != dir => dir = up.to_path_buf(),
             _ => return None,
         }
     }
+}
+
+/// `저장소안경로(파일, cwd)`: 저장소에서 잰 파일 경로. 저장소 밖이면 빈 글.
+pub fn path_in_repo(file: &str, cwd: &str) -> String {
+    if file.is_empty() {
+        return String::new();
+    }
+    let Some(full) = resolve(&Path::new(cwd).join(file)) else { return String::new() };
+    let repo = full.ancestors().skip(1).find(|dir| exists(&dir.join(".git")));
+    repo.and_then(|dir| full.strip_prefix(dir).ok()).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()
 }

@@ -3,7 +3,7 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
-use crate::{cache, repository::History, Result, DECISIONS, TRACK};
+use crate::{cache, repository::History, Result, DECISIONS, TRACKS};
 use git2::Oid;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::path::Path;
@@ -103,12 +103,14 @@ struct Decision {
     source: Source,
     date: String,
     text: String,
+    replaced: bool,
     tag: Option<String>,
     key: String,
 }
 
 #[derive(Serialize, Deserialize)]
 struct Track {
+    sheet: usize,
     source: Source,
     title: String,
     body: String,
@@ -173,7 +175,7 @@ fn decode_uri(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-fn paths(line: &str) -> Vec<String> {
+fn paths(line: &str, dir: &str) -> Vec<String> {
     let mut paths = Vec::new();
     for cap in re!(r"\]\(\s*<([^>]+)>\s*\)|\]\(\s*([^)\s]+)\s*\)").captures_iter(line) {
         let url = cap.get(1).or_else(|| cap.get(2)).unwrap().as_str();
@@ -182,7 +184,7 @@ fn paths(line: &str) -> Vec<String> {
         }
         let url = url.split('#').next().unwrap();
         let decoded = decode_uri(url);
-        let mut parts = vec!["docs", "_ops"];
+        let mut parts: Vec<&str> = dir.split('/').collect();
         for part in decoded.as_deref().unwrap_or(url).split('/') {
             match part {
                 "" | "." => {}
@@ -242,7 +244,16 @@ fn decision_cells(line: &str) -> Option<(&str, &str)> {
     Some((cells[0], cells.get(2).copied().unwrap_or("")))
 }
 
+// tools/결정.js --덮음 adds this mark to an older row later. Reading it as the tag or key would make that row look new.
+fn unmarked(text: &str) -> &str {
+    let end = re!(r"^\[[0-9]{4}-[0-9]{2}-[0-9]{2} 결정으로 바뀜\]\s*")
+        .find(text)
+        .map_or(0, |m| m.end());
+    &text[end..]
+}
+
 fn decision_key(day: &str, text: &str) -> String {
+    let text = unmarked(text);
     format!("{}|{}", day, text.chars().take(60).collect::<String>())
 }
 
@@ -250,14 +261,15 @@ fn parse_decisions(text: &str) -> Vec<Decision> {
     text.lines()
         .enumerate()
         .filter_map(|(i, line)| {
-            let (date, text) = decision_cells(line)?;
+            let (date, cell) = decision_cells(line)?;
+            let text = unmarked(cell);
             let tag = re!(r"^\[([^\]]+)\]")
                 .captures(text)
                 .map(|m| m[1].to_owned());
             let source = Source {
                 line: line.to_owned(),
                 number: i + 1,
-                paths: paths(line),
+                paths: paths(line, "docs/_ops"),
                 name: tag.as_deref().and_then(first_name),
             };
             Some(Decision {
@@ -265,31 +277,69 @@ fn parse_decisions(text: &str) -> Vec<Decision> {
                 key: decision_key(date, text),
                 date: date.to_owned(),
                 text: text.to_owned(),
+                replaced: text.len() < cell.len(),
                 tag,
             })
         })
         .collect()
 }
 
-fn parse_tracks(text: &str) -> Vec<Track> {
+/// The same rules as 줄제목 in tools/lib/트랙파일.js: skip a leading date, then take the bold text, the
+/// link label or the first sentence. An indented row counts only when it has a bold title.
+fn track_title(line: &str) -> Option<(String, &str)> {
+    let head = re!(
+        r"^\s*- (?:\[[ xX]\]\s+)?(?:(?:(?:20[0-9]{2}-)?[0-9]{2}-[0-9]{2}(?:~[0-9-]+)?|(?:20[0-9]{2}년\s*)?[0-9]{1,2}월\s*[0-9]{1,2}일)\s+)?"
+    )
+    .find(line)?;
+    let rest = &line[head.end()..];
+    let plain = |s: &str| {
+        re!(r"\[([^\]]*)\]\([^)]*\)")
+            .replace_all(s, "$1")
+            .into_owned()
+    };
+    if let Some(cap) = re!(r"^\*\*(.+?)\*\*").captures(rest) {
+        return Some((plain(&cap[1]), &rest[cap.get(0).unwrap().end()..]));
+    }
+    if line.starts_with(whitespace) {
+        return None;
+    }
+    if let Some(cap) = re!(r"^\[([^\]]+)\]\([^)]*\)").captures(rest) {
+        return Some((cap[1].to_owned(), &rest[cap.get(0).unwrap().end()..]));
+    }
+    let end = rest
+        .char_indices()
+        .map(|(i, c)| (i + c.len_utf8(), c))
+        .find(|&(end, c)| {
+            matches!(c, '.' | '。') && rest[end..].chars().next().is_none_or(whitespace)
+        })
+        .map_or(rest.len(), |(end, _)| end);
+    let title = plain(&rest[..end]);
+    let title = title
+        .strip_suffix(['.', '。'])
+        .unwrap_or(&title)
+        .trim_matches(whitespace);
+    (!title.is_empty()).then(|| (title.to_owned(), &rest[end..]))
+}
+
+fn parse_tracks(text: &str, sheet: usize) -> Vec<Track> {
+    let dir = TRACKS[sheet].rsplit_once('/').unwrap().0;
     let mut rows = Vec::new();
     let mut user_turn = false;
     for (i, line) in text.lines().enumerate() {
         if line.starts_with("## ") {
             user_turn = line.starts_with("## 1. 유호님 차례");
         }
-        if let Some(cap) = re!(r"^\s*- \*\*(.+?)\*\*").captures(line) {
-            let title = clean(&cap[1]);
+        if let Some((title, body)) = track_title(line) {
+            let title = clean(&title);
             let source = Source {
                 line: line.to_owned(),
                 number: i + 1,
                 name: first_name(&title),
-                paths: paths(line),
+                paths: paths(line, dir),
             };
-            let body = line[cap.get(0).unwrap().end()..]
-                .trim_start_matches(whitespace)
-                .to_owned();
+            let body = body.trim_start_matches(whitespace).to_owned();
             rows.push(Track {
+                sheet,
                 source,
                 title,
                 body,
@@ -320,7 +370,7 @@ fn cached_rows<T: Serialize + DeserializeOwned>(
     history: &History,
     id: Option<Oid>,
     kind: &str,
-    parse: fn(&str) -> Vec<T>,
+    parse: impl Fn(&str) -> Vec<T>,
 ) -> Result<Vec<T>> {
     let Some(id) = id else {
         return Ok(Vec::new());
@@ -344,13 +394,25 @@ impl Documents {
         outside: Option<Oid>,
     ) -> Result<Self> {
         let dec_id = |rev| history.document_oid(rev, DECISIONS);
-        let track_id = |rev| history.document_oid(rev, TRACK);
+        let track_ids = |rev| -> Result<Vec<Option<Oid>>> {
+            TRACKS
+                .iter()
+                .map(|path| history.document_oid(rev, path))
+                .collect()
+        };
         let decisions = |id| cached_rows(dir, history, id, "decisions", parse_decisions);
-        let tracks = |id| cached_rows(dir, history, id, "tracks", parse_tracks);
+        let tracks = |ids: &[Option<Oid>]| -> Result<Vec<Track>> {
+            let mut rows = Vec::new();
+            for (sheet, id) in ids.iter().enumerate() {
+                let parse = |text: &str| parse_tracks(text, sheet);
+                rows.extend(cached_rows(dir, history, *id, &format!("tracks{sheet}"), parse)?);
+            }
+            Ok(rows)
+        };
         let current_dec_id = dec_id(Some(head))?;
-        let current_track_id = track_id(Some(head))?;
+        let current_track_ids = track_ids(Some(head))?;
         let current = decisions(current_dec_id)?;
-        let current_tracks = tracks(current_track_id)?;
+        let current_tracks = tracks(&current_track_ids)?;
         let keys = |id| -> Result<HashSet<String>> {
             if id == current_dec_id {
                 Ok(current.iter().map(|r| r.key.clone()).collect())
@@ -358,10 +420,10 @@ impl Documents {
                 Ok(decisions(id)?.into_iter().map(|r| r.key).collect())
             }
         };
-        let (base_dec, base_track) = if base == Some(head) {
-            (current_dec_id, current_track_id)
+        let (base_dec, base_tracks) = if base == Some(head) {
+            (current_dec_id, current_track_ids.clone())
         } else {
-            (dec_id(base)?, track_id(base)?)
+            (dec_id(base)?, track_ids(base)?)
         };
         let outside_dec = if outside == base {
             base_dec
@@ -376,13 +438,13 @@ impl Documents {
         } else {
             Some(keys(outside_dec)?)
         };
-        let base_track_lines = if base_track == current_track_id {
+        let base_track_lines = if base_tracks == current_track_ids {
             current_tracks
                 .iter()
                 .map(|r| r.source.line.clone())
                 .collect()
         } else {
-            tracks(base_track)?
+            tracks(&base_tracks)?
                 .into_iter()
                 .map(|r| r.source.line)
                 .collect()
@@ -412,7 +474,7 @@ impl Documents {
         };
         Self {
             decisions: parse_decisions(decision_now),
-            tracks: parse_tracks(track_now),
+            tracks: parse_tracks(track_now, 0),
             base_keys: keys(decision_base),
             outside_keys: decision_outside_base.map(keys),
             base_track_lines: track_base
@@ -565,7 +627,8 @@ fn track_text(r: &Track) -> String {
     }
     shorten(
         &format!(
-            "트랙.md:{} {} · {}",
+            "{}:{} {} · {}",
+            &TRACKS[r.sheet]["docs/_ops/".len()..],
             r.source.number,
             shorten(&r.title, 100),
             parts.join(" · ")
@@ -586,10 +649,11 @@ fn decision_text(r: &Decision) -> String {
         .map(|s| format!("[{}] ", shorten(s, 45)))
         .unwrap_or_default();
     format!(
-        "{} {}{} (결정.md:{})",
+        "{} {}{} ({}결정.md:{})",
         &r.date[5..],
         tag,
         shorten(untagged(r), 60),
+        if r.replaced { "뒤 결정으로 바뀜, " } else { "" },
         r.source.number
     )
 }
@@ -804,8 +868,9 @@ impl Documents {
                 continue;
             }
             let finished = re!(r"남은 일\s*[:：]\s*없음\s*\.?\s*$").is_match(&r.source.line);
-            let score =
-                i32::from(which == 0) * 4 + i32::from(changed) * 2 - i32::from(finished) * 6;
+            let score = i32::from(which == 0) * 4 + i32::from(changed) * 2
+                - i32::from(finished) * 6
+                + i32::from(r.sheet == 0);
             tracks.push((r, score));
         }
         tracks.sort_by(|a, b| {
@@ -966,17 +1031,15 @@ impl Documents {
         let reference = user
             .first()
             .or(tracks.first())
-            .map(|r| format!("트랙.md:{}", r.source.number))
+            .map(|r| format!("{}:{}", TRACKS[r.sheet], r.source.number))
             .or_else(|| {
                 decisions
                     .first()
-                    .map(|r| format!("결정.md:{}", r.source.number))
+                    .map(|r| format!("{DECISIONS}:{}", r.source.number))
             });
         if body.chars < body.limit.saturating_sub(60) {
             if let Some(reference) = reference {
-                body.push(format!(
-                    "줄 전체: node tools/기록찾기.js --줄 docs/_ops/{reference}"
-                ));
+                body.push(format!("줄 전체: node tools/기록찾기.js --줄 {reference}"));
             }
         }
         if !outside.is_empty() {
@@ -1018,7 +1081,9 @@ mod tests {
         drop(repo);
         let history = History::open(&objects, &dir).unwrap();
         let parse = |data: &str| vec![data.to_string()];
-        let read = |id, parser| cached_rows(&dir, &history, Some(id), "sample", parser).unwrap();
+        let read = |id, parser: fn(&str) -> Vec<String>| {
+            cached_rows(&dir, &history, Some(id), "sample", parser).unwrap()
+        };
         assert_eq!(read(one, parse), ["first contents"]);
         assert_eq!(
             read(one, |_| panic!("reparsed a cached blob")),
