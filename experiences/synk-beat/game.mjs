@@ -2,7 +2,7 @@
 //   mount(el, { deck, skin, lang, calm, mute, best, onEnd, onLeave }) → { pause(), resume(), leave() }
 // 앱은 말 묶음(deck)과 옷(skin)을 주고, 게임은 판이 끝나면 onEnd(result)를 한 번 부른다. 약속은 experiences/synk-games/README.md에 있다.
 import { createAudio } from './audio.mjs';
-import { chart as makeChart, stack, AHEAD } from './chart.mjs';
+import { chart as makeChart, stack as pile, AHEAD } from './chart.mjs';
 import { createRun, result as makeResult } from './judge.mjs';
 import { createStage, setType } from './stage.mjs';
 import { ROAD } from './camera.mjs';
@@ -38,6 +38,7 @@ export async function mount(el, { deck = null, skin = 'level', lang = 'en', calm
   if (!stage) { root.dataset.state = 'none'; $('.b-front').textContent = T.noStage; return { pause() {}, resume() {}, leave() { root.remove(); onLeave(); } }; }
 
   // ── 고른 것 ──
+  const stack = (s) => (set.lanes === 2 ? s : pile(s));          // 두 줄의 젤리는 넓어서 긴 낱말도 한 줄로 앉는다
   const touch = matchMedia('(pointer: coarse)').matches, set = { lanes: options.lanes ?? store.get(touch ? 'lanes.touch' : 'lanes.key', touch ? 2 : 4), hand: options.hand ?? store.get('hand', 'normal'), word: options.word ?? store.get('word', 1), keep: store.get('keep', false), width: options.width ?? store.get('width', touch ? 'slow' : 'normal') };
   let chart, run, gateAt = new Map(), asked = new Map(), state = 'load', gone = false, raf = 0, t = -9, last = 0, W = 0, H = 0, began = 0, playedFrom = 0, tapped = [], counting = null, ended = false, pausedAt = 0, charge = null, dropAt = new Map(), lates = [], verdict = null, flood = null, filled = 0, broke = null, throbbed = 0;
   const flash = new Float32Array(7), lamp = [0, 0, 0, 0], hold = new Map(), light = { v: .5, s: .25, box: 0, call: 0, rest: 0, hush: 0, dim: 0, sky: 0, sway: 0, swing: 0, push: 0, full: 0 }, spot = { u: .5, v: .5, r: 2, on: 0 }, flies = [], hits = [], stamps = [], shots = [], hops = [], plucks = [], quakes = [], pointers = new Map(), idle = { press: 0, want: 0, v: 0, glow: 0 };

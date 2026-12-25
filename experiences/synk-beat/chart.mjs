@@ -2,7 +2,9 @@
 // 같은 곡, 같은 고름이면 늘 같은 악보가 나온다.
 
 /** 손: 이보다 가까운 글자는 젤리 하나에 함께 담는다(초). 한 젤리에 담는 글자 수의 위 끝도 함께 */
-export const HANDS = { slow: { gap: .40, most: 3, hold: 1.6 }, normal: { gap: .12, most: 1, hold: 1.2 }, fast: { gap: .09, most: 1, hold: 1.1 } };
+export const HANDS = { slow: { gap: .40, most: 3, hold: 1.6 }, normal: { gap: .11, most: 2, hold: 1.2 }, fast: { gap: .09, most: 2, hold: 1.1 } };
+/** 두 줄에서 젤리 하나에 담는 글자의 수. 느긋하면 낱말을 통째로, 보통은 두 글자씩(일정|을, 만나|고자, 찬성|한다) 담고, 빠르면 네 줄처럼 한 글자씩 친다 */
+const TWO = { slow: 5, normal: 2, fast: 0 };
 /** 화면에 먼저 보이는 시간(초) */
 export const AHEAD = { slow: 2.1, normal: 1.65, fast: 1.3 };
 
@@ -23,14 +25,14 @@ export function carry(a, b) {
 export const stack = (s) => { if (s.replace(/\s/g, '').length < 4) return s; if (s.includes(' ')) { const i = s.indexOf(' '); return `${s.slice(0, i)}\n${s.slice(i + 1)}`; } const m = Math.ceil(s.length / 2); return `${s.slice(0, m)}\n${s.slice(m)}`; };
 
 export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = [] } = {}) {
-  const rand = seeded(seed), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], words = lanes === 2;
+  const rand = seeded(seed), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], chunk = lanes === 2 ? TWO[hand] : 0;
   const syl = song.notes.map(([ko, t, dur, midi, line, w], i) => ({ i, ko, t, dur, midi, line, w }));
   const partOf = song.lines.map((l) => { if (l.talk) return 'talk'; const s = song.sections.find((x) => x.id === l.sec); return s.recall !== undefined && word >= s.recall && !l.easy ? 'recall' : 'all'; });
   // 갈리는 자리. 약한 말이 든 자리는 한 단계 먼저 나온다
   const weakSet = new Set(weak), asks = new Map();
   for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall') asks.set(a.at[0], a); }
-  // 고를 글자에 같은 낱말의 글자가 0.18초 안으로 붙어 있으면 함께 담는다(정을|상을, 부른|부르). 고르자마자 다음 글자까지 치기는 어렵다. 두 줄은 이미 낱말을 통째로 담고, 빠른 손은 하나씩 다 친다
-  if (!words && hand !== 'fast') for (const [head, a] of [...asks]) {
+  // 고를 글자에 같은 낱말의 글자가 0.18초 안으로 붙어 있으면 함께 담는다(정을|상을, 부른|부르). 고르자마자 다음 글자까지 치기는 어렵다. 두 줄은 아래에서 덩어리째 묻고, 빠른 손은 하나씩 다 친다
+  if (!chunk && hand !== 'fast') for (const [head, a] of [...asks]) {
     const at = [...a.at], wrong = [...a.wrong], taken = new Set([...asks.values()].filter((x) => x !== a).flatMap((x) => x.at)), near = (i, j) => syl[i] && syl[j] && syl[i].line === syl[j].line && syl[i].w === syl[j].w && syl[j].t - syl[i].t < .18;
     if (near(at[0] - 1, at[0]) && !taken.has(at[0] - 1)) { at.unshift(at[0] - 1); wrong.unshift(syl[at[0]].ko); } if (at.length < 3 && near(at.at(-1), at.at(-1) + 1) && !taken.has(at.at(-1) + 1)) { at.push(at.at(-1) + 1); wrong.push(syl[at.at(-1)].ko); }
     if (at.length > a.at.length) { asks.delete(head); asks.set(at[0], { ...a, at, wrong: wrong.join('') }); }
@@ -44,11 +46,14 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   for (let i = 0; i < syl.length;) {
     const s = syl[i], ask = asks.get(i), prev = pads.at(-1);
     if (partOf[s.line] === 'talk') { for (const n of song.lines[s.line].talk.pads) { pads.push({ t: syl[i].t, at: Array.from({ length: n }, (_, k) => i + k), line: s.line }); i += n; } continue; }   // 말로 먼저 익히는 줄은 낱말 하나가 한 박이다
-    if (words && !ask) {                                                  // 두 줄은 낱말 하나가 젤리 하나
-      let j = i + 1; while (j < syl.length && syl[j].line === s.line && syl[j].w === s.w && j - i < 5) j += 1;
-      const near = prev && prev.line === s.line && s.t - prev.t < .42 && prev.at.length + (j - i) <= 5 && !prev.ask, at = Array.from({ length: j - i }, (_, k) => i + k);
-      const inner = at.find((k) => k !== i && asks.has(k)); if (inner !== undefined) { const a = asks.get(inner); pads.push({ t: s.t, at, line: s.line, ask: a, whole: true }); }
-      else if (near) prev.at.push(...at); else pads.push({ t: s.t, at, line: s.line });
+    if (chunk) {                                                          // 두 줄은 낱말이나 두 글자가 젤리 하나. 고를 글자가 들었으면 덩어리째 묻는다
+      // 두 글자씩은 낱말의 첫 글자부터 맞춰 끊는다. 홀로 남은 글자가 앞이나 다음 낱말에 바짝 붙으면 앞 덩어리에 함께 담는다(일정을|비운, 좋아|한다고|말하)
+      const same = (k) => k < syl.length && syl[k].line === s.line && syl[k].w === s.w, gap = (k) => (syl[k]?.line === s.line ? syl[k].t - syl[k - 1].t : 9), nth = (k) => { let n = 0; while (k - n > 0 && syl[k - n - 1].line === s.line && syl[k - n - 1].w === s.w) n += 1; return n; };
+      let j = i + 1; if (hand === 'slow') while (same(j) && j - i < chunk) j += 1;
+      else { if (same(j) && gap(j) < .42 && (nth(j) % 2 || gap(j) < .18)) j += 1; if (same(j) && !same(j + 1) && gap(j) < .42 && (gap(j) < .18 || gap(j + 1) < .24)) j += 1; }
+      const inner = syl.slice(i, j).find((x) => asks.has(x.i)), a = inner && asks.get(inner.i); if (a) j = Math.max(j, a.at.at(-1) + 1);
+      const at = Array.from({ length: j - i }, (_, k) => i + k), near = prev && prev.line === s.line && !prev.ask && s.t - prev.t < (hand === 'slow' ? .42 : .24) && prev.at.length + at.length <= 5;
+      if (a) pads.push({ t: s.t, at, line: s.line, ask: a, whole: true }); else if (near) prev.at.push(...at); else pads.push({ t: s.t, at, line: s.line });
       i = j; continue;
     }
     if (ask) { pads.push({ t: s.t, at: [...ask.at], line: s.line, ask }); i += ask.at.length; continue; }
@@ -84,7 +89,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   for (const [line, list] of byLine) {
     if (partOf[line] === 'talk') continue;
     list.forEach((p, i) => {
-      const prev = list[i - 1]; p.kind = p.ask ? 'ask' : gates.has(p) ? 'gate' : sung(p, list[i + 1]) - p.t >= H.hold * beat ? 'hold' : 'tap'; if (words || !prev || partOf[line] === 'recall' || p.kind === 'ask' || prev.kind !== 'tap' || p.t - prev.t > .62) return;
+      const prev = list[i - 1]; p.kind = p.ask ? 'ask' : gates.has(p) ? 'gate' : sung(p, list[i + 1]) - syl[p.at.at(-1)].t >= H.hold * beat ? 'hold' : 'tap'; if (lanes === 2 || !prev || partOf[line] === 'recall' || p.kind === 'ask' || prev.kind !== 'tap' || p.t - prev.t > .62) return;
       const a = syl[prev.at.at(-1)], b = syl[p.at[0]], over = a.w === b.w ? carry(a.ko, b.ko) : null; if (over) p.link = { ...over, pad: prev };
     });
     place(list).forEach((l, i) => { list[i].lane = l; }); for (const p of list) if (p.link && Math.abs(p.link.pad.lane - p.lane) !== 1) p.link = null;
@@ -97,12 +102,12 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   const heads = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % 4 === 0), loud = (p) => song.sections.find((s) => s.id === song.lines[p.line].sec).light >= 1 && heads.some((b) => Math.abs(b - p.t) < .075), pair = (l) => (lanes === 7 ? (l === 3 ? null : l < 3 ? 1 : 4) : l < 2 ? 0 : 2);
 
   // ── 노트로 적는다 ──
-  const notes = [], groups = [], tiles = [], textOf = (at) => at.map((i) => syl[i].ko).join('');
+  const notes = [], groups = [], tiles = [], textOf = (at) => at.map((i) => syl[i].ko).join(''), spaced = (at) => at.map((k, j) => (j && syl[k].w !== syl[at[j - 1]].w ? ' ' : '') + syl[k].ko).join('');
   for (const [line, list] of byLine) {
     if (partOf[line] === 'recall') continue;
-    if (partOf[line] === 'talk') { const span = Math.floor(lanes / 2); list.forEach((p, i) => { notes.push({ t: p.t, end: p.t, lane: i % 2 ? lanes - span : 0, span, text: textOf(p.at), label: p.at.map((k, j) => (j && syl[k].w !== syl[k - 1].w ? ' ' : '') + syl[k].ko).join(''), at: p.at, line, kind: 'tap', part: 'talk', shown: p.t - ahead, how: null, word: null }); }); continue; }
+    if (partOf[line] === 'talk') { const span = Math.floor(lanes / 2); list.forEach((p, i) => { notes.push({ t: p.t, end: p.t, lane: i % 2 ? lanes - span : 0, span, text: textOf(p.at), label: spaced(p.at), at: p.at, line, kind: 'tap', part: 'talk', shown: p.t - ahead, how: null, word: null }); }); continue; }
     list.forEach((p, i) => {
-      const next = list[i + 1], end = sung(p, next), base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
+      const next = list[i + 1], end = sung(p, next), base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), ...(syl[p.at[0]].w !== syl[p.at.at(-1)].w ? { label: spaced(p.at) } : {}), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
       if (!p.ask) { p.note = { ...base, kind: p.kind, ...(p.kind === 'gate' ? { lane: 0, span: lanes } : p.kind === 'hold' ? { end } : lanes > 2 && p.kind === 'tap' && !p.link && !(next?.link) && loud(p) && pair(p.lane) !== null ? { lane: pair(p.lane), span: 2, big: true } : {}) }; notes.push(p.note); return; }
       const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, other = away(p, list[i - 1], next), swap = rand() < .5;
       const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: swap ? other : p.lane }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: swap ? p.lane : other };
@@ -117,7 +122,7 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
       const prev = calls.at(-1); if (!prev || (syl[p.at[0]].w !== prev.w && p.t - prev.t >= .42)) { calls.push({ t: p.t, at: [...p.at], w: syl[p.at.at(-1)].w, rest: [] }); continue; }
       const near = prev.rest.at(-1) ?? prev; prev.w = syl[p.at.at(-1)].w; if (p.t - near.t < .2) near.at.push(...p.at); else prev.rest.push({ t: p.t, at: [...p.at] });
     }
-    for (const c of calls) { c.all = [...c.at, ...c.rest.flatMap((r) => r.at)]; c.text = c.all.map((k, j) => (j && syl[k].w !== syl[k - 1].w ? ' ' : '') + syl[k].ko).join(''); } return [line, calls];
+    for (const c of calls) { c.all = [...c.at, ...c.rest.flatMap((r) => r.at)]; c.text = spaced(c.all); } return [line, calls];
   });
   const others = [...new Set(called.flatMap(([, calls]) => calls.map((c) => c.text)))];
   for (const [line, calls] of called) {
@@ -136,7 +141,9 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   notes.sort((a, b) => a.t - b.t || (a.right === false) - (b.right === false)); notes.forEach((n, k) => { n.k = k; if (n.word === -1) n.word = null; }); for (const n of notes) if (n.lead) { n.follow = n.lead.k; delete n.lead; }
   for (const p of pads) if (p.link && p.note && p.link.pad.note) { p.note.from = p.link.pad.note.k; p.note.jamo = p.link.jamo; p.note.said = p.link.said + p.note.text.slice(1); p.link.pad.note.next = p.note.k; }
   // 문을 여는 첫 글자 앞이 비면, 그 앞 마디부터 온 길을 「꾹」 누르고 있다가 첫 글자에 터뜨린다
-  for (const n of notes) if (n.kind === 'gate') { const s = syl[n.at[0] - 1], free = s ? s.t + Math.min(s.dur, .3) + .1 : 0, b = song.beats.map((t, i) => [t, i]).filter(([t]) => t > free && t < n.t - .95 && t > n.t - 2.5), bar = b.find(([, i]) => (i - song.lead) % 4 === 0) ?? b[0]; if (bar) n.charge = bar[0]; for (const h of notes) if (h.kind === 'hold' && h.t < n.t && h.end > n.charge - .18) { h.end = n.charge - .18; if (h.end - h.t < beat) { h.kind = 'tap'; h.end = h.t; } } }      // 문을 누르기 전에 손이 비어야 한다
+  const free = (until) => { for (const h of notes) if (h.kind === 'hold' && h.t < until && h.end > until - .18) { h.end = until - .18; if (h.end - h.t < beat) { h.kind = 'tap'; h.end = h.t; } } };      // 문을 누르거나 떼창 젤리가 떠오르기 전에 손이 비어야 한다
+  for (const s of tiles) free(s.from);
+  for (const n of notes) if (n.kind === 'gate') { const s = syl[n.at[0] - 1], done = s ? s.t + Math.min(s.dur, .3) + .1 : 0, b = song.beats.map((t, i) => [t, i]).filter(([t]) => t > done && t < n.t - .95 && t > n.t - 2.5), bar = b.find(([, i]) => (i - song.lead) % 4 === 0) ?? b[0]; if (bar) { n.charge = bar[0]; free(n.charge); } }
   const packed = groups.map((g) => ({ notes: g.notes.map((n) => n.k) }));
   const bars = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % 4 === 0);
   return {
