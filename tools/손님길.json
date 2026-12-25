@@ -32,7 +32,7 @@
         { "이름": "신청서 보내기", "적기": { "#o1-biz": 1, "#o1-task": "매주 견적서를 씁니다", "#o1-sched": 1, "#email": "walk@example.com" }, "누름": ["#o1-confirm", "#clean-check", "#consent", "#submit-btn"], "보냄": true }] },
     { "이름": "솔리오 소개와 내려받기", "사는길": true, "주소": { "ko": "https://synk.im/shift/solio/" },
       "걸음들": [{ "이름": "웹 체험 답장 보기", "누름": ["button[data-d='1']", "#trial-reply"], "나와": "#trial-reply" },
-        { "이름": "상담 신청하기", "적기": { "#ask-email": "walk@example.com", "#ask-memo": "시험" }, "누름": ["label:has-text('개인정보 수집')", "button.q-fire"], "보냄": true }] },
+        { "이름": "상담 신청하기", "부터": "2027-01-04T00:00:00+09:00", "적기": { "#ask-email": "walk@example.com", "#ask-memo": "시험" }, "누름": ["label:has-text('개인정보 수집')", "button.q-fire"], "보냄": true }] },
     { "이름": "LAB 모의시험", "사는길": true, "한글내용": true, "주소": { "ko": "https://synk.im/korean/topik-mock/", "en": ["https://synk.im/korean/topik-mock/", "[data-key=lang-en]"], "mn": ["https://synk.im/korean/topik-mock/", "[data-key=lang-mn]"] },
       "걸음들": [{ "이름": "TOPIK I 읽기 고르기", "누름": ["[data-key$='topik-i']", "[data-key$='-reading']"], "나와": "[data-key=start]" },
         { "이름": "시험 열기", "누름": "[data-key=start]", "나와": "[data-key=guide-go]" }, { "이름": "안내 넘기기", "누름": "[data-key=guide-go]", "나와": "[data-key=ready-go]" },
