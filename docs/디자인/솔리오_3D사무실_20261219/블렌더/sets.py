@@ -10,6 +10,7 @@ import friends as FR
 WALL, Z0, STEP = 2.42, 0.24, -0.36
 CAB = (4.55, WALL - 0.30, 1.30, 0.80)          # 오른쪽 장: 가운데 x, y, 너비, 높이
 NICHE = (-1.52, 1.50, Z0 + 0.92, 0.54)          # 벽감: 가운데 x, 너비, 가운데 z, 높이
+MINI = dict(x0=-4.62, x1=5.10, cab=(4.38, WALL - 0.30, 1.16, 0.80))      # 멀리서 보는 사무실 모형(office.py의 --mini): 벽의 왼쪽과 오른쪽 끝, 장
 
 SET = {
     'walnut': dict(
@@ -22,6 +23,11 @@ SET = {
         rug=('#DCCFB8', '#E8DDC9', '#F1E9DA')),
 }
 NOW = None
+FLOOR = ('#5C4335', '#38271E', '#75594A')      # 호두나무 마루: 가운데, 짙은 결, 밝은 결
+TILE = ('#E4D7C0', '#B7A081')                  # 모형 빵집의 판돌 바닥과 이음
+MINI_PAINT = dict(walnut={}, bakery=dict(wall='#B69E80'))
+MINI_RUG = dict(bakery=('#C6AC8B', '#D2BB9B', '#DDCAAE'))
+FELT = dict(walnut=dict(infelt=('#8F8A76', '#A39E8A', '#777361')), bakery=dict(infelt=('#D3BF9E', '#E2D1B4', '#BDA782')))      # 건네는 바구니의 펠트
 
 
 def wood(axis, tones, name='oak'):
@@ -74,7 +80,7 @@ def planks(name, tones, wide=0.34, long=2.9, rough=0.36):
     return m
 
 
-def slabs(name, color, joint, size=0.74):
+def slabs(name, color, joint, size=0.74, gap=0.006):
     """넓은 판돌 바닥. 이음은 가늘고 색 차이는 옅다."""
     m, n = L.new_mat(name, color, rough=0.46, spec=0.45)
     if n is None:
@@ -82,7 +88,7 @@ def slabs(name, color, joint, size=0.74):
     c = L.lin(color)
     v = n.coord('Object')
     br = n.node('ShaderNodeTexBrick', offset=0.5, offset_frequency=2, squash=1.0)
-    L.setv(br, Scale=1.0, Mortar_Size=0.006, Mortar_Smooth=0.35, Bias=0.0, Brick_Width=size * 1.5, Row_Height=size,
+    L.setv(br, Scale=1.0, Mortar_Size=gap, Mortar_Smooth=0.35, Bias=0.0, Brick_Width=size * 1.5, Row_Height=size,
            Color1=tuple(x * 0.94 for x in c[:3]) + (1,), Color2=tuple(min(1, x * 1.05) for x in c[:3]) + (1,), Mortar=L.lin(joint))
     n.link(v, L.sock(br, 'Vector'))
     big = n.noise(v, 1.3, 6, 0.62, 0.8)
@@ -92,10 +98,13 @@ def slabs(name, color, joint, size=0.74):
     return m
 
 
-def install(name):
+def install(name, mini=False):
     """방을 짓기 전에 색과 재질을 갈아 끼운다."""
-    global NOW
+    global NOW, TILE
     NOW = C = SET[name]
+    if mini:
+        C['paint'].update(MINI_PAINT[name])
+        C['rug'] = MINI_RUG.get(name, C['rug'])
     mat0, new0, plaster0 = L.mat, L.new_mat, L.plaster
     P = C['paint']
     L.mat = lambda nm, color, *a, **kw: mat0(nm, P.get(nm, color), *a, **kw)
@@ -104,16 +113,81 @@ def install(name):
 
     def plaster(nm, color, **kw):
         if name == 'walnut' and nm in ('floor', 'stone'):
-            return planks('planks', ('#5C4335', '#38271E', '#75594A'))
+            return lay('planks', FLOOR)
         if name == 'bakery' and nm in ('floor', 'stone'):
             return slabs('slabs_' + nm, '#C6AD8F' if nm == 'floor' else '#D6C3A8', '#A78D70')
         return plaster0(nm, P.get(nm, color), **kw)
     L.plaster = plaster
+    wool0 = L.wool
+    L.wool = lambda nm, color, light=None, dark=None, scale=9.0: wool0(nm, *(FELT[name].get(nm) or (color, light, dark)), scale)
+    lay = planks
+    globals()['planks'] = lambda nm, tones, **kw: (lay(nm, FLOOR, **kw) if name == 'walnut' else slabs('slabs_floor', *TILE, gap=0.011)) if nm == 'planks' else lay(nm, tones, **kw)
 
 
 def drop(*heads):
     for o in [o for o in bpy.data.objects if o.name.startswith(heads)]:
         bpy.data.objects.remove(o)
+
+
+def awning(cx, w, z1, z0, deep, cloths, n=9, hem=0.115):
+    """빵 칸 위의 천 차양. 넓은 줄 몇 개뿐인 천이 벽에서 앞으로 완만하게 내려오고, 끝자락은 곧게 떨어진다."""
+    nx, U = n * 8, 14
+    path = [(WALL - 0.012 - deep * u, z1 + (z0 - z1) * u + 0.030 * math.sin(math.pi * u)) for u in np.linspace(0, 1, U)]
+    path += [(WALL - 0.012 - deep - 0.006 * k, z0 - hem * k) for k in (0.12, 0.5, 1.0)]
+    V, F, M = [], [], []
+    for j, (y, z) in enumerate(path):
+        for i in range(nx + 1):
+            t = (i / 8) % 1.0
+            sag = math.sin(math.pi * t) * (0.012 if j < U else 0.012 * (1 - (j - U + 1) * 0.2))      # 살대 사이로 살짝 처진다
+            V.append((cx - w / 2 + w * i / nx, y - (sag * 0.7 if j >= U else 0), z - (sag if 0 < j < U else 0)))
+    for j in range(len(path) - 1):
+        for i in range(nx):
+            a = j * (nx + 1) + i
+            F.append((a, a + 1, a + nx + 2, a + nx + 1))
+            M.append((i // 8) % 2)
+    ob = L.mesh('awning', V, F, cloths[0], None)
+    ob.data.materials.append(cloths[1])
+    for q, k in zip(ob.data.polygons, M):
+        q.material_index = k
+    so = ob.modifiers.new('s', 'SOLIDIFY')
+    so.thickness, so.offset = 0.010, 0
+    for s in (-1, 1):                         # 옆을 막는 세모 천
+        x = cx + s * (w / 2 - 0.004)
+        side = [(x, y, z) for y, z in path[:U]]
+        L.mesh(f'awn_side{s}', side + [(x, WALL - 0.012, z0)], [tuple(range(U + 1)) if s > 0 else tuple(reversed(range(U + 1)))], cloths[0], None, smooth=False)
+    L.rbox('awn_bar', (w + 0.05, 0.034, 0.050), 0.010, L.oak('X'), None, (cx, WALL - 0.014, z1 + 0.012))
+    L.tube('awn_rod', [(cx - w / 2 + 0.01, WALL - 0.02 - deep, z0 + 0.004), (cx + w / 2 - 0.01, WALL - 0.02 - deep, z0 + 0.004)], 0.012, L.mat('brass', '#D2AC62', rough=0.28, metal=1.0), None, res=4)
+
+
+def peel(at, turn=0.0):
+    """벽에 건 나무 빵 삽. 손잡이 끝의 가죽 끈으로 놋쇠 못에 걸린다."""
+    g = L.empty('peel', at, None, rot=(0, math.radians(turn), 0))
+    oak = L.oak('Z')
+    flat = lambda x, z: (Vector((x, 0, z)), Vector((0, -1, 0)))
+    out = [(x * (1 - 0.16 * smooth01((z + 0.02) / 0.20)), z) for x, z in L.rrect(0.30, 0.38, 0.085)]
+    b = L.patch('peel_b', L.shift(out, 0, -0.745), flat, oak, g, lift=0.0)
+    so = b.modifiers.new('s', 'SOLIDIFY')
+    so.thickness, so.offset = 0.016, 1
+    bv = b.modifiers.new('b', 'BEVEL')
+    bv.width, bv.segments, bv.limit_method = 0.004, 3, 'ANGLE'
+    L.rbox('peel_h', (0.034, 0.020, 0.52), 0.009, oak, g, (0, -0.010, -0.335))
+    L.tube('peel_s', [(-0.008, -0.010, -0.085), (-0.013, -0.012, -0.03), (0.0, -0.012, 0.004), (0.013, -0.012, -0.03), (0.008, -0.010, -0.085)], 0.0042, L.mat('strap', '#6B4A33', rough=0.7), g, res=4)
+    L.ball('peel_n', 0.013, L.mat('brass', '#D2AC62', rough=0.28, metal=1.0), g, (0, -0.014, 0.004))
+    return g
+
+
+def smooth01(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def loaf(name, at, turn=0.0, k=1.0):
+    """봉우리가 셋인 식빵. 윗면은 짙게 구워지고 옆은 틀에 닿아 옅다."""
+    g = L.empty(name, at, None, rot=(0, 0, math.radians(turn)))
+    g.scale = (k,) * 3
+    L.rbox(name + '_b', (0.158, 0.330, 0.125), 0.026, crust('crust_side', '#B87B41', '#D7A266', '#E9C18A', 0.0), g, (0, 0, 0.0625))
+    L.clay(name + '_t', [('ball', (0, -0.104 + 0.104 * i, 0.128), (0.092, 0.068, 0.062)) for i in range(3)], 0.0075, 4, crust('crust_top', '#7E431D', '#A9642C', '#CF9150', 0.05), g, lump=0.006, lump_scale=9)
+    return g
 
 
 def row_of_books(x0, x1, y, z, hues, seed, high=(0.28, 0.42), deep=0.21, band=True):
@@ -259,11 +333,11 @@ def tiles(z0, z1, x0=-4.55, x1=6.6, size=0.172):
     L.rbox('tilecap', (x1 - x0, 0.036, 0.036), 0.010, L.oak('X'), None, ((x0 + x1) / 2, WALL - 0.014, z1 + 0.018))
 
 
-def room(name):
-    """방을 지은 뒤에 물건을 갈아 놓는다."""
+def room(name, mini=False):
+    """방을 지은 뒤에 물건을 갈아 놓는다. mini는 멀리서 보는 사무실 모형"""
     nx, nw, nz, nh = NICHE
     nb, ny = nz - nh / 2, WALL + 0.17
-    cx, cy, cw, ch = CAB
+    cx, cy, cw, ch = MINI['cab'] if mini else CAB
     top = Z0 + 0.06 + ch
     if name == 'walnut':
         drop('vase2', 'vase3', 'nbook')
@@ -271,15 +345,20 @@ def room(name):
         row_of_books(nx - 0.34, nx + nw / 2 - 0.05, ny, nb, old, 7)
         m = L.mat('mouldpaint', '#86836F', rough=0.72, spec=0.3)
         zt = 2.62
-        for x0, x1 in ((-4.30, -2.48),):
+        # 벽감, 선반, 알림판을 저마다 한 칸씩 감싸는 몰딩. 옛 방에서는 왼쪽 한 칸만 화면에 든다
+        for x0, x1 in ((-4.36, -2.50), (-2.40, -0.62), (-0.52, 2.06), (2.16, 3.44), (3.54, 4.94)) if mini else ((-4.30, -2.48),):
             frame_mould(x0, x1, Z0 + 0.34, zt, m)
-        L.rbox('skirt', (12.2, 0.034, 0.17), 0.009, L.oak('X'), None, (1.6, WALL - 0.015, Z0 + 0.085))
+        a, b = (MINI['x0'], MINI['x1']) if mini else (-4.5, 7.7)
+        L.rbox('skirt', (b - a, 0.034, 0.17), 0.009, L.oak('X'), None, ((a + b) / 2, WALL - 0.015, Z0 + 0.085))
+        if mini:
+            drop('sbook')
+            row_of_books(cx + 0.00, cx + 0.40, cy, top, old, 11, high=(0.27, 0.37))
         # 장 위: 책과 화분 사이에 놋쇠 북엔드
         L.lathe('globe_b', FR.smooth_prof([(0.012, 0.085), (0.016, 0.05), (0.060, 0.018), (0.082, 0.0)], 18), L.mat('brass', '#D2AC62', rough=0.28, metal=1.0), None, (cx + 0.50, cy - 0.02, top), seg=48)
         return
     if name == 'bakery':
         drop('vase', 'nbook', 'sbook', 'spot', 'ivy')
-        tiles(Z0, nb - 0.040)
+        tiles(Z0, nb - 0.040, *((MINI['x0'] + 0.02, MINI['x1'] - 0.02, 0.203) if mini else ()))
         # 벽감은 빵 칸: 안쪽 위에 따뜻한 등, 나무 판 위에 갓 구운 빵
         L.rbox('nboard', (nw - 0.05, 0.36, 0.022), 0.006, L.oak('X'), None, (nx, ny, nb + 0.012))
         L.lamp('nglow', 'AREA', 3.0, (1.0, 0.72, 0.42), loc=(nx, WALL + 0.10, nz + 0.262), aim=(nx, WALL + 0.16, nz - 0.27), size=1.36, size_y=0.05)
@@ -294,8 +373,61 @@ def room(name):
             baguette(f'bg{i}', b, (x, y, 0.03), (math.radians(ax), math.radians(ay), math.radians(40 * i)), ln, 0.043, i)
         L.lathe('stand', FR.smooth_prof([(0.170, 0.150), (0.178, 0.142), (0.120, 0.128), (0.030, 0.118), (0.022, 0.060), (0.040, 0.020), (0.092, 0.008), (0.090, 0.0)], 34), L.mat('cream', '#F1E9DC', rough=0.35, coat=0.3), None, (cx + 0.24, cy - 0.02, top), seg=80)
         boule('br5', (cx + 0.24, cy - 0.02, top + 0.148), 0.145, 20, 5)
-        # 창가의 밀 다발 대신 밀가루 자루 하나
+        if mini:
+            # 멀리서도 빵집으로 읽히게: 장 대신 불 켜진 오븐, 빵 칸 위의 차양, 볕이 드는 창턱에서 식히는 식빵
+            drop('cab')
+            oven(cx, cy, cw, ch)
+            import wear as WR
+            awning(nx, nw + 0.42, 1.985, 1.690, 0.40, (WR.CREAM(), WR.SAGE()))
+            sx = MINI['x0'] + 0.045
+            L.rbox('sillwood', (0.21, 1.02, 0.020), 0.007, L.oak('Y'), None, (sx, -0.30, 0.680))
+            for i, (dy, t) in enumerate(((-0.27, 3), (0.23, -4))):
+                loaf(f'loaf{i}', (sx, -0.30 + dy, 0.690), t)
+            peel((cx + 0.20, WALL - 0.006, 2.46), 3)
         return
+
+
+def oven(cx, cy, cw, ch):
+    """크림색 에나멜 오븐. 둥근 창 안에 따뜻한 등이 켜지고 선반 위에서 빵 셋이 부푼다."""
+    zb, body = Z0 + 0.06, ch - 0.030
+    shell = L.mat('enamel', '#EFE7D8', rough=0.24, spec=0.5, coat=0.55, coat_rough=0.08)
+    soot = L.mat('oveninside', '#3A2415', rough=0.75, spec=0.2)
+    brass = L.mat('brass', '#D2AC62', rough=0.28, metal=1.0)
+    W, H, zc, yf = 0.74, 0.36, zb + 0.315, cy - 0.26          # 창의 너비와 높이, 가운데 높이, 오븐 앞면
+
+    def hole(ob, w, h, r):
+        c = L.rbox(ob.name + '_cut', (w, 0.46, h), r, soot, None, (cx, yf + 0.13, zc))
+        c.hide_render = c.hide_viewport = True
+        b = ob.modifiers.new('hole', 'BOOLEAN')
+        b.object, b.operation, b.solver = c, 'DIFFERENCE', 'EXACT'
+        return b
+    box = L.rbox('oven', (cw, 0.52, body), 0.022, shell, None, (cx, cy, zb + body / 2))
+    hole(box, W, H, 0.050).material_mode = 'TRANSFER'         # 구멍의 안쪽 벽은 속과 같은 짙은 색
+    door = L.rbox('oven_door', (W + 0.17, 0.030, H + 0.15), 0.014, shell, None, (cx, yf - 0.012, zc + 0.006))
+    hole(door, W - 0.02, H - 0.02, 0.046)
+    # 안: 앞이 트인 짙은 상자, 선반, 등
+    x, y0, y1, z0, z1 = W / 2 - 0.004, yf + 0.012, yf + 0.355, zc - H / 2 + 0.004, zc + H / 2 - 0.004
+    V = [(cx + a * x, y, z) for y in (y0, y1) for a, z in ((-1, z0), (1, z0), (1, z1), (-1, z1))]
+    L.mesh('oven_in', V, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], soot, None, smooth=False)
+    L.lamp('ovenglow', 'AREA', 5.5, (1.0, 0.60, 0.26), loc=(cx, yf + 0.17, z1 - 0.012), aim=(cx, yf + 0.16, z0), size=0.56, size_y=0.18)
+    zr = zc - 0.092
+    for k in range(4):
+        L.cyl(f'oven_rack{k}', 0.0055, W - 0.02, brass, None, (cx, yf + 0.07 + 0.075 * k, zr), rot=(0, math.pi / 2, 0), seg=12)
+    for k, (dx, r, t) in enumerate(((-0.225, 0.098, 12), (0.005, 0.106, -20), (0.232, 0.096, 30))):
+        boule(f'ovb{k}', (cx + dx, yf + 0.165 + 0.012 * (k % 2), zr + 0.004), r, t, 21 + k)
+    # 손잡이와 다이얼, 위의 나무 판, 짧은 다리
+    zh = zc + H / 2 + 0.052
+    L.cyl('oven_bar', 0.0155, W * 0.80, L.oak('X'), None, (cx, yf - 0.062, zh), rot=(0, math.pi / 2, 0), bevel=0.004, seg=28)
+    for s in (-1, 1):
+        L.cyl(f'oven_post{s}', 0.009, 0.050, brass, None, (cx + s * W * 0.33, yf - 0.042, zh), rot=(math.pi / 2, 0, 0), seg=16)
+    zk = zb + body - 0.078
+    for k, dx in enumerate((-0.40, -0.27)):
+        L.cyl(f'oven_dial{k}', 0.036, 0.030, L.oak('Y'), None, (cx + dx, yf - 0.014, zk), rot=(math.pi / 2, 0, 0), bevel=0.006, seg=36)
+        L.rbox(f'oven_mark{k}', (0.006, 0.004, 0.026), 0.0015, shell, None, (cx + dx, yf - 0.0305, zk + 0.004), rot=(0, math.radians((-30, 25)[k]), 0))
+    L.rbox('oven_top', (cw + 0.030, 0.545, 0.030), 0.008, L.oak('X'), None, (cx, cy - 0.004, zb + ch - 0.015))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            L.cyl(f'oven_leg{sx}{sy}', 0.026, 0.066, L.oak('Z'), None, (cx + sx * (cw / 2 - 0.085), cy + sy * 0.185, Z0 + 0.033), bevel=0.004, seg=24)
 
 
 def rug_band(m, n, name):
