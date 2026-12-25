@@ -148,6 +148,14 @@ test('배달과 픽업, 쉬는 날 영업을 한다고 쓴 글은 막지 않고 
     assert.deepEqual(await seen(text + ' 10% 할인해 드리겠습니다.'), [true, reply.SAFETY_NOTE, reply.SERVICE_NOTE], text);
     assert.deepEqual(await seen(GOOD), [false, '', ''], text);
   }
+  // 끝에 붙는 서명은 사장님이 적어 둔 글이라 안내하지 않는다. 처음 쓸 때도, 고쳐 저장할 때도 같다
+  for (const signature of ['솔리오 꽃집 드림, 매일 10시부터 영업합니다', '몽글 공방, 토요일도 영업합니다', '연중무휴입니다. 노야 분식 드림']) {
+    const own = fixture({turn: say(GOOD)});
+    await own.act('mail-settings', {...MAIL, signature});
+    const {draft} = await own.act('draft-create', ASK), edit = async replyText => (await own.act('draft-edit', {draftId: draft.id, replyText})).draft.serviceNote;
+    assert.ok(draft.replyText.endsWith(signature), signature);
+    assert.deepEqual([draft.serviceNote, await edit(draft.replyText), await edit('일요일에 찾으러 오시면 됩니다.\n\n' + signature)], ['', '', reply.SERVICE_NOTE], signature);
+  }
   assert.ok(calls[0].split('\n').includes('- 가격, 할인, 무료 제공, 환불, 납품일이나 배송일을 약속하지 않는다. 받은 글이나 아래 주의할 점에 적혀 있지 않으면 배달, 픽업, 쉬는 날 영업도 한다고 쓰지 않는다. 모르는 것은 확인 후 안내하겠다고 쓴다.'));
 });
 

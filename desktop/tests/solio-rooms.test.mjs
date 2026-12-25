@@ -566,7 +566,7 @@ test('account room: places put this PC first without a sign-out, show six of sev
   assert.deepEqual([places.mid, places.val], ['이 PC, 기기 0, 기기 1 외 4곳', '7곳']);
   const rows = kinds(places.more, 'row');
   assert.equal(rows.length, SESSIONS_SHOWN);
-  assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', 'SYNK 플랫폼, 지금 쓰는 중', '', true]);
+  assert.deepEqual([rows[0][1], rows[0][2], rows[0][4], rows[0][5]], ['이 PC', '솔리오, 지금 쓰는 중', '', true]);
   assert.deepEqual([rows[1][1], rows[1][2], rows[1][4].slice(0, 3)], ['기기 0', 'SYNK LEVEL, 오늘 08:00에 사용', ['로그아웃시키기', 'revoke', 's0']]);
   assert.equal(actsOf(places.more).find(a => a[1] === 'sessions-all')[0], '1곳 더 보기');
   assert.equal(kinds(accRow(accountRoom({ data: view({ sessions: seven }), allSessions: true }, accSt(), NOW, {}), 'places').more, 'row').length, 7);
@@ -640,13 +640,13 @@ const togs = row => row.more.filter(x => x[0] === 'tog');
 test('settings room: six rows, the first sentence from the update state, how it starts, and the version line at the bottom (설계 6.3)', () => {
   const r = setRoom();
   assert.deepEqual(r.rows.map(x => x.key), ['update', 'start', 'key', 'view', 'notice', 'draft']);
-  assert.deepEqual([r.say, r.then, r.foot], ['이 PC의 SYNK는 최신 판입니다.', '컴퓨터를 켤 때 함께 켜지 않습니다.', 'SYNK Platform 0.4.97, 시험판, Windows']);
+  assert.deepEqual([r.say, r.then, r.foot], ['이 PC의 SYNK는 최신 판입니다.', '컴퓨터를 켤 때 함께 켜지 않습니다.', '솔리오 0.4.97, 시험판, Windows']);
   assert.deepEqual(r.act, ['문제 알리기용 정보 복사', 'diag-copy', '']);
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true, startHidden: true }) }).then, '컴퓨터를 켜면 창 없이 함께 켜집니다.');
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true }) }).then, '컴퓨터를 켜면 창과 함께 켜집니다.');
   assert.equal(setRoom({ desktop: deskSnap({ launchAtLogin: true, startHidden: true }, { tray: false }) }).then, '컴퓨터를 켜면 창과 함께 켜집니다.', 'without the tray it cannot start hidden');
   assert.equal(setRoom({ desktop: deskSnap({}, { launchAtLogin: false }) }).then, '', 'a build that cannot start at sign-in says nothing about it');
-  assert.equal(setRoom({ env: { ...WIN, mode: 'release' } }).foot, 'SYNK Platform 0.4.97, Windows');
+  assert.equal(setRoom({ env: { ...WIN, mode: 'release' } }).foot, '솔리오 0.4.97, Windows');
   assert.equal(setRoom({}, { roomNote: '버전과 연결 상태만 복사했습니다. 이름, 글, 파일 경로는 넣지 않았습니다.' }).foot, '버전과 연결 상태만 복사했습니다. 이름, 글, 파일 경로는 넣지 않았습니다.');
   assert.equal(setRoom({}, { busy: 'settings:diag-copy' }).act[2], 'off');
   assert.ok(!texts(r).some(t => /움직임/.test(t)), 'motion reduction is not offered (설계 검토 D6)');

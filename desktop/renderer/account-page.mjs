@@ -7,7 +7,7 @@
 // what was shown and any reply still on its way. SYNK TOWN's 「마을 기록」 card (town-records-card.mjs) sits under the records:
 // what the town keeps of the person, taken out or cleared with the person's own rights commands even without entering the town.
 import { createTownRecords, restoreTownFocus, townExport } from './town-records-card.mjs';
-const PRODUCT_NAMES = Object.freeze({ platform: 'SYNK 플랫폼', world: 'SYNK LEVEL', messenger: 'SYNK Workspace' });
+const PRODUCT_NAMES = Object.freeze({ platform: '솔리오', world: 'SYNK LEVEL', messenger: 'SYNK Workspace' });
 const ROLE_NAMES = Object.freeze({ student: '학생', teacher: '강사', director: '원장', reviewer: '검수 담당' });
 const PROVIDER_NAMES = Object.freeze({ email: '이메일·비밀번호', google: 'Google' });
 export const NAME_MAX = 60;

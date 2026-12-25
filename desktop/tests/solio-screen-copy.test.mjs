@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 const RENDERER = new URL('../renderer/', import.meta.url);
 const read = name => readFileSync(new URL(name, RENDERER), 'utf8').replace(/\r\n/g, '\n');
@@ -15,10 +16,11 @@ const pages = name => { const dir = FOLDER[name] || name + '/', url = new URL(di
 const SCREENS = ['billing-assistant-view', 'card-reconciliation', 'orb-face-view', 'orb-rooms', 'pc-fit-model', 'revenue-business', 'revenue-view', 'solio-backup-model', 'solio-bizplan-view',
   'solio-books', 'solio-brief', 'solio-byok', 'solio-feedback', 'solio-mentor-room', 'solio-mentor-view', 'solio-queue', 'solio-rooms', 'solio-today', 'subscriptions-model'];
 
-/* 파일에서 한글이 든 글자만 뽑는다. 주석은 화면 글이 아니니 먼저 걷고, 템플릿 안의 식(${…})은 비운다 */
+// 주석은 화면 글이 아니니 먼저 걷는다
+const bare = source => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;,{}()])\/\/.*$/gm, '$1');
+/* 파일에서 한글이 든 글자만 뽑는다. 템플릿 안의 식(${…})은 비운다 */
 function literals(source) {
-  const bare = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[\s;,{}()])\/\/.*$/gm, '$1');
-  return [/'([^'\n]*[가-힣][^'\n]*)'/g, /"([^"\n]*[가-힣][^"\n]*)"/g, /`([^`]*[가-힣][^`]*)`/g].flatMap(re => [...bare.matchAll(re)].map(m => m[1].replace(/\$\{[^{}]*\}/g, '')));
+  return [/'([^'\n]*[가-힣][^'\n]*)'/g, /"([^"\n]*[가-힣][^"\n]*)"/g, /`([^`]*[가-힣][^`]*)`/g].flatMap(re => [...bare(source).matchAll(re)].map(m => m[1].replace(/\$\{[^{}]*\}/g, '')));
 }
 
 test('the literal scan sees banned marks in every kind of quote, and never in a comment', () => {
@@ -36,6 +38,10 @@ test('the earlier rooms speak in plain sentences: no middle dots or dashes on sc
 
 // 앱 이름은 「솔리오」다. 옛 이름은 설치된 앱의 신원(catalog.cjs의 제품 이름, 저장 폴더, 실행 파일)에만 남기고 사람이 읽는 글에는 쓰지 않는다
 test('the app calls itself 솔리오 in what people read', () => {
+  // 화면 폴더는 한글 없이 이름만 적은 글까지 통째로 본다
+  const screens = readdirSync(RENDERER, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile() && /\.(?:mjs|js|html)$/.test(entry.name));
+  assert.ok(screens.length > 100, '화면 파일을 읽었다');
+  assert.deepEqual(screens.filter(entry => /SYNK (?:Platform|플랫폼)/.test(bare(readFileSync(join(entry.parentPath, entry.name), 'utf8')))).map(entry => entry.name), []);
   for (const file of ['account-page.mjs', 'launcher.mjs', 'portal-host.mjs', 'startup-update.mjs', '../src/auth-service.cjs', '../src/connection-content.cjs']) {
     const texts = literals(read(file));
     assert.ok(texts.length > 3, file + ': 화면 글을 뽑았다');

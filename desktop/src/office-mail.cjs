@@ -7,7 +7,7 @@ const oauth=require('./office-mail-oauth.cjs');
 const {searchMailbox,sourceUrl,combinePlan,reviewMissingMailboxes,searchScope}=require('./office-mail-api.cjs');
 const {createMailVault,readMailClients}=require('./office-mail-vault.cjs');
 const quotes=require('./office-quote-providers.cjs');
-const {ungrounded,promisedService,acknowledgement}=require('./office-quote-draft.cjs');
+const {ungrounded,acknowledgement}=require('./office-quote-draft.cjs');
 const same=(a,b)=>!!a&&!!b&&a.synk_user_id===b.synk_user_id&&a.sessionGeneration===b.sessionGeneration;
 const problem=error=>({ok:false,code:typeof error?.code==='string'&&/^(MAIL_|CANCELLED|AUTH_CHANGED|NOT_ALLOWED)/.test(error.code)?error.code:'MAIL_NETWORK'});
 const AUTOMATED=/(?:^|[._+-])(?:(?:no|do[._-]?not)[._-]?reply|mailer[._-]?daemon|postmaster(?![a-z]))/i;
@@ -204,7 +204,7 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
         await checkpoint();
         if(typeof draftText!=='string'||draftText.length>2800||draftText!==''&&!draftText.trim())throw fail('MAIL_PLAN');
         if(draftText){
-          if(ungrounded(draftText,currentSource.subject+' '+currentSource.evidence)||promisedService(draftText))draftText=acknowledgement(currentSource.evidence);
+          if(ungrounded(draftText,currentSource.subject+' '+currentSource.evidence))draftText=acknowledgement(currentSource.evidence);
           if(await recheck())quoteOutcome='draft';
         }
       }

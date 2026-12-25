@@ -28,7 +28,7 @@ export const CODE_SAY = Object.freeze({
   INVALID_CODE: '코드를 띄어쓰기나 줄바꿈 없이 그대로 붙여 넣어 주세요.',
   NODE_REQUIRED: 'Higgsfield CLI는 Node.js가 있어야 설치됩니다. 먼저 「Node.js 받기」로 설치해 주세요.',
   SIGN_IN_REQUIRED: 'SYNK ID로 로그인한 뒤 쓸 수 있습니다.',
-  LAUNCHER_ONLY: 'SYNK Platform PC 앱에서 쓸 수 있습니다.',
+  LAUNCHER_ONLY: '솔리오 PC 앱에서 쓸 수 있습니다.',
   LABEL_REQUIRED: '서비스 이름을 넣어 주세요.',
   TOO_MANY_ROWS: '구독은 200개까지 넣을 수 있습니다.',
   INSTALLER_FAILED: '설치 창을 열지 못했습니다. 명령을 복사해 PowerShell에 붙여 넣어 주세요.',
@@ -1135,7 +1135,7 @@ export function updateWords(u, platform) {
     case 'ready':
       if (u.code === 'UPDATE_EXIT_CANCELLED') return '앱 끄기를 취소했습니다. 쓰던 글을 저장한 뒤 다시 설치해 주세요.';
       if (auto) return '새 판' + ver + '이 준비됐습니다. 쓰던 글이 있는지 확인한 뒤 바꾸고 다시 엽니다.';
-      if (platform === 'darwin') return u.code === 'UPDATE_MANUAL_INSTALL' ? '설치 파일을 열었습니다. 쓰던 글을 저장하고 SYNK Platform을 끈 뒤, 열린 창의 앱을 Applications 폴더로 옮겨 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 파일을 연 뒤 쓰던 글을 저장하고 SYNK Platform을 꺼 주세요. 열린 창의 앱을 Applications 폴더로 옮기면 설치됩니다.';
+      if (platform === 'darwin') return u.code === 'UPDATE_MANUAL_INSTALL' ? '설치 파일을 열었습니다. 쓰던 글을 저장하고 솔리오를 끈 뒤, 열린 창의 앱을 Applications 폴더로 옮겨 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 파일을 연 뒤 쓰던 글을 저장하고 솔리오를 꺼 주세요. 열린 창의 앱을 Applications 폴더로 옮기면 설치됩니다.';
       return u.waiting === true ? '새 판' + ver + '이 준비됐습니다. 앱을 쓰지 않을 때나 끌 때 저절로 바뀝니다. 지금 바꾸려면 「' + UPDATE_BTN.appInstall + '」를 눌러 주세요.' : '새 판' + ver + ' 설치 파일이 준비됐습니다. 쓰던 글을 저장한 뒤 진행해 주세요. 앱을 끄고 설치 파일을 엽니다.';
     case 'opening': return auto ? '업데이트를 준비하고 있습니다. 앱이 꺼지면 설치하고, 끝나면 다시 열립니다.' : '설치를 준비하고 있습니다. 앱이 꺼지면 열린 설치 파일에서 이어서 진행해 주세요.';
     case 'error': {
@@ -1217,7 +1217,7 @@ export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
   const version = verOf(u.currentVersion) || verOf(env.version);
-  const foot = st.roomNote || ['SYNK Platform' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(', ');
+  const foot = st.roomNote || ['솔리오' + (version ? ' ' + version : ''), env.mode && env.mode !== 'release' ? '시험판' : '', OS_NAME[env.platform] || ''].filter(Boolean).join(', ');
   return { say: loading ? '설정을 불러오고 있습니다.' : updateHeadSay(u, bk, unified, env.platform || '', partialBkFail), then, rows, foot, act: ['문제 알리기용 정보 복사', 'diag-copy', st.busy === 'settings:diag-copy' ? 'off' : ''] };
 }
 /* ── 자동 백업 엔진의 새 판(설정 → 업데이트에 PC 앱과 함께 싣는다, 2026-12-06) ── */
