@@ -1,0 +1,31 @@
+@font-face{font-family:SUIT;src:url('/assets/launcher/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{--paper:#fff;--ink:#0b0b0c;--ink2:#6c6c72;--line:#dcdce0;--dock:168px}
+:root[data-dark]{--paper:#000;--ink:#f4f4f5;--ink2:#9a9aa1;--line:#2c2c30}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--paper);color:var(--ink);font:400 14px/1.5 SUIT,'Malgun Gothic',sans-serif;overflow:hidden;word-break:keep-all}
+main{height:100%;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr)}
+/* 그림 한 장은 3840x2160이고 모형은 그 가운데 (520,110)에서 (3340,1930)까지다. 그 자리가 화면에 꽉 차도록 맞춘다 */
+.stage{position:relative;justify-self:center;align-self:center;--w:min(calc((100vw - 48px)*1.3617),calc((100vh - var(--dock) - 40px)*2.1099));width:var(--w);aspect-ratio:16/9;translate:-.26% 2.78%}
+.stage img,.stage video{position:absolute;display:block}
+.stage .room{inset:0;width:100%;height:100%}
+.stage video{transition:opacity .16s linear}
+.stage video.in{opacity:0}
+.set{position:absolute;inset:0;opacity:0;transition:opacity .36s ease}
+.set.on{opacity:1}
+.spot{position:absolute;background:none;border:0;padding:0;cursor:pointer;border-radius:12px}
+.spot:focus-visible,.sets button:focus-visible,.part button:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+/* 그림의 네모는 보이는 모형보다 넓어 아래 단추 줄까지 내려온다. 단추 줄을 위에 둔다 */
+.dock{position:relative;z-index:1;padding:0 24px 22px;display:grid;justify-items:center;gap:12px}
+.part{display:flex;gap:22px}
+.part button{all:unset;cursor:pointer;color:var(--ink2);padding:2px 0;border-radius:4px}
+.part button[aria-checked=true]{color:var(--ink);font-weight:700}
+.sets{display:flex;gap:10px}
+.sets button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:96px auto;align-items:center;gap:12px;padding:8px 20px 8px 8px;border:1px solid var(--line);border-radius:10px;transition:border-color .16s ease}
+.sets button:hover{border-color:var(--ink2)}
+.sets button[aria-checked=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.sets img{width:96px;height:62px;object-fit:contain;display:block}
+.sets b{display:block;font-weight:600;font-size:15px;line-height:1.35}
+.sets span span{color:var(--ink2);font-size:13px}
+.say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-width:760px){:root{--dock:250px}.dock{padding:0 14px 18px}.sets{width:100%;flex-direction:column;gap:8px}.sets button{grid-template-columns:72px auto;padding:6px 14px 6px 6px}.sets img{width:72px;height:46px}}
+@media (prefers-reduced-motion:reduce){.set{transition:none}}
