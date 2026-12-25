@@ -434,7 +434,7 @@ function 도구쓰나(root, 시험) {
   let 찾기 = null;
   try { 찾기 = require('./관련시험.js').불러오는파일찾기(root); } catch { /* 시험 파일만 본다 */ }
   const 본 = new Set();
-  for (const t of 시험) {
+  for (const t of 시험.filter((p) => !p.startsWith('packages/atlas/'))) { // Atlas의 시험은 제 꾸러미에 깔린 것만 쓴다
     let 이어진 = [];
     try { 이어진 = (찾기 && 찾기(t)) || []; } catch { return true; }
     for (const p of [t, ...이어진]) {
@@ -446,6 +446,18 @@ function 도구쓰나(root, 시험) {
   return false;
 }
 
+/** 이 변경이 깰 수 있는 Atlas 꾸러미의 시험. syntax-check.yml이 꾸러미의 실행기(npm run check)로 돌아서 관련시험의 후보에 없다.
+ *  build 묶음은 게임과 문항 은행과 학습 지도를 읽고(은행은 tools/lib의 파일도 부른다) 다른 묶음에도 게임을 읽는 시험이 있어, 그쪽을 고친 변경에도 돈다.
+ *  이것을 안 돌던 12월 15일, 20일, 25일에 build를 깬 변경이 그대로 들어와 master의 검사가 29번 빨갰다. 맨 위 atlas/는 옛 엔진이고, 모든 묶음이 새 엔진과 맞대 본다.
+ *  unit은 tests/atlas-package.test.js가 돌고, properties는 합친 뒤 master의 검사가 본다. learners와 변형 시험은 CI에 없어, 두뇌를 고쳤으면 packages/atlas에서 npm run gate를 손으로 돌린다. */
+function 아틀라스시험(root, 경로들) {
+  const 볼 = 경로들.filter((p) => /\.(?:[cm]?js|json|html)$/.test(p)), 엔진 = 볼.some((p) => /^(?:packages\/)?atlas\//.test(p));
+  if (!엔진 && !볼.some((p) => /^(?:experiences|strata|tools\/lib)\//.test(p))) return [];
+  const 무늬 = (...묶음) => ['--', ...묶음.map((m) => `packages/atlas/test/${m}/*.test.mjs`)];
+  const 나머지 = 무늬('record', 'coach', 'flow'), 고른 = 엔진 ? ['ls-files', ...나머지] : ['grep', '--cached', '-l', 'experiences', ...나머지]; // grep은 없으면 1로 끝난다
+  return [['ls-files', ...무늬('build')], 고른].flatMap((인자) => git(root, 인자, { 허용: [0, 1] }).split('\n').filter(Boolean));
+}
+
 /** 이번 변경에 돌 시험과 갖출 꾸러미를 정한다. */
 function 시험계획({ root, 머리, 바뀐, 몫 = 혼자 }) { // → { 전체: 이어진 시험 모두, 시험: 그 가운데 이 대의 몫, … }
   const 경로들 = 바뀐.map((x) => x.경로);
@@ -455,7 +467,7 @@ function 시험계획({ root, 머리, 바뀐, 몫 = 혼자 }) { // → { 전체:
   if (고름.code === 'PARSE_ERROR') return { 전체: [], 시험: [], 간접: [], 짝, 설치: ['.'], 몫, 못고름: (고름.errors || []).slice(0, 3).map(String).join(' / ') || '까닭 모름' };
   const 간접 = new Set(고름.간접 || []);
   const 모두 = 경로들.some(관문인가); // 올리기 · 시험 · 배포 관문을 바꾸면 PC에서처럼 몇 다리 건너 이어진 시험까지 돈다
-  const 전체 = 모두 ? 고름.시험 : 고름.시험.filter((t) => !간접.has(t));
+  const 전체 = [...(모두 ? 고름.시험 : 고름.시험.filter((t) => !간접.has(t))), ...아틀라스시험(root, 경로들)];
   // 깔 것은 제 몫이 아니라 전체에 맞춘다. 합친 판에서는 어느 대든 양쪽에 다 이어진 시험을 모두 다시 본다
   const 설치 = new Set(['.']);
   if (전체.length) for (const p of require('./일꾼시험.js').격리설치폴더(root, 머리, 전체, process.env)) 설치.add(p);
@@ -473,8 +485,8 @@ function 몫읽기(글) {
 }
 /** 여러 대 가운데 이 대가 볼 시험. 파일 이름으로 갈라서, 대마다 본 목록이 조금 달라도 한 파일은 늘 같은 대의 몫이다. */
 const 내몫 = (시험, 몫) => 시험.filter((p) => parseInt(crypto.createHash('sha1').update(p).digest('hex').slice(0, 8), 16) % 몫.수 === 몫.차례 - 1);
-/** wide-tests.yml이 도는 시험인가. syntax-check.yml은 tests/*.test.js만 돈다. */
-const 넓은시험인가 = (p) => !/^tests\/[^/]+\.test\.js$/.test(p);
+/** wide-tests.yml이 도는 시험인가. syntax-check.yml은 tests/*.test.js와 Atlas 꾸러미의 시험을 돈다. */
+const 넓은시험인가 = (p) => !/^(?:tests\/[^/]+\.test\.js$|packages\/atlas\/)/.test(p);
 
 /** 시간이 다 돼 멈춘 판에서 먼저 볼 파일. node는 결과를 파일 이름 차례로 적으니, 마지막에 적힌 파일이나 바로 다음 파일이 붙잡고 있던 것이다. */
 function 멈춘자리(tap, root, 파일들) {
@@ -568,8 +580,8 @@ function 합친판(root, 바탕, 머리) {
 function 함께볼시험(root, 내것, 사이, 고르기 = require('./관련시험.js').고르기) {
   const 내 = 고르기({ root, 바뀐: 내것 }), 남 = 고르기({ root, 바뀐: 사이 });
   if ([내, 남].some((x) => x.code === 'PARSE_ERROR')) throw new 멈춤('합친 판에서 이어진 시험을 고르지 못했다. 최신을 받아 다시 보낸다');
-  const 간접 = new Set(내.간접 || []), 남것 = new Set(남.시험);
-  return 내.시험.filter((t) => !간접.has(t) && 남것.has(t));
+  const 간접 = new Set(내.간접 || []), 남것 = new Set([...남.시험, ...아틀라스시험(root, 사이)]);
+  return [...내.시험.filter((t) => !간접.has(t)), ...아틀라스시험(root, 내것)].filter((t) => 남것.has(t));
 }
 
 /** 시험을 돌리고, 깨진 것은 다시 돌린 뒤 바탕과 견줘 이번 변경이 깨뜨린 것만 막음에 남긴다 → 시험돌리기의 결과 + { 막음, 흔들림, 전부터 } */
@@ -1083,7 +1095,7 @@ async function main(argv = process.argv.slice(2)) {
   return 끝;
 }
 
-module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
+module.exports = { 이름다듬기, 돌리기, 열쇠찾기, 안전검사, 문법, html문법, 문법검사, 바뀐파일, 더한줄읽기, 내용들, 후보짓기, 보내기, 옛줄, 새실패가리기, 시험돌리기, 도구쓰나, 시험계획, 몫읽기, 내몫, 넓은시험인가, 펼치기, 시험한도초, 코드검사, 합친판, 함께볼시험, 화면에닿나, 화면들, 지운주소, 결함열쇠, 화면견주기,
   합치기한번, 합치기, 마저합치기, 실행찾기, 결과까지, 부를검사, 작업기록, 커밋확인, 파이썬목록, 인자읽기, main, 멈춤, 자리앞, 본가지, git, gh, 받기, 저장소이름, 짧게 };
 
 if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e instanceof 멈춤 ? e.message : e.stack || e.message); process.exitCode = e.코드 || 1; });
