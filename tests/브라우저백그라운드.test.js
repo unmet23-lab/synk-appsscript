@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 const { startBrowser, asideRunning, prepareEgo, startEgoService } = require('../tools/lib/브라우저시작.cjs');
 const { 작업탭그리기 } = require('../tools/lib/작업탭.cjs');
-const { ensureAsideReady } = require('../tools/네이버클립/lib/설정.js');
+const { ensureAsideReady, isAsideProfileConnected, waitAsideProfile } = require('../tools/네이버클립/lib/설정.js');
 
 test('일반 작업은 공용 창 복원, 앞세우기, 다른 탭 활성화를 요청하지 않는다', () => {
   for (const relative of ['아르곤웹.mjs', '아르곤스튜디오.mjs', '수요스캔/카본조사/보내기.mjs',
@@ -104,6 +104,43 @@ test('꺼진 Aside만 기존 프로필로 한 번 시작한다', async () => {
   const { calls, options } = fakeAside([false, true], false);
   assert.deepEqual(await ensureAsideReady(options), { alreadyRunning: false, started: true });
   assert.deepEqual(calls, ['inspect', 'prepare', [process.execPath, ['--profile-directory=Default']], 'wait']);
+});
+
+test('데몬이 답해도 그 프로필이 붙을 때까지 기다리고, 끝내 안 붙으면 까닭을 밝혀 그만둔다', async () => {
+  let clock = 0;
+  const calls = [];
+  const options = (answers) => ({
+    waitMs: 20000, now: () => clock, pause: async (ms) => { calls.push(ms); clock += ms; },
+    ensure: async ({ waitMs, prepare }) => { assert.equal(prepare, null); calls.push(['준비', waitMs]); },
+    connected: async (account) => { assert.equal(account, 'u0:me'); return answers.length > 1 ? answers.shift() : answers[0]; },
+  });
+  await waitAsideProfile('u0:me', options([false, false, true]));
+  assert.deepEqual(calls, [['준비', 20000], 5000, 5000]);
+  calls.length = 0;
+  await assert.rejects(waitAsideProfile('u0:me', options([false])), { code: 'ASIDE_PROFILE_OFFLINE' });
+  assert.deepEqual(calls, [['준비', 20000], 5000, 5000, 5000, 5000]);
+  // 물을 수 없을 때(조회 실패, 답 꼴이 바뀜)는 기다려 보되 막지는 않는다
+  calls.length = 0;
+  await waitAsideProfile('u0:me', options([null]));
+  assert.deepEqual(calls, [['준비', 20000], 5000, 5000, 5000, 5000]);
+  // 데몬부터 안 뜨면 프로필을 묻지 않고 그 까닭을 그대로 넘긴다
+  await assert.rejects(waitAsideProfile('u0:me', { ...options([true]), connected: assert.fail,
+    ensure: async () => { throw new Error('답하지 않았습니다'); } }), /답하지 않았습니다/);
+});
+
+test('프로필이 붙었는지는 계정에 적힌 그 프로필로만 본다', async () => {
+  const profiles = [{ profileId: 'other', connected: true }, { profileId: 'me', connected: false }];
+  const asked = [];
+  const execute = async (...args) => { asked.push(args); return { stdout: JSON.stringify({ host: 'local', profiles }) }; };
+  assert.equal(await isAsideProfileConnected('u0:me', { execute }), false);
+  assert.deepEqual(asked[0].slice(0, 2), ['aside', ['host', 'profiles', '--account', 'u0:me', '--json']]);
+  profiles[1].connected = true;
+  assert.equal(await isAsideProfileConnected('u0:me', { execute }), true);
+  assert.equal(await isAsideProfileConnected('u0:none', { execute }), null);
+  assert.equal(await isAsideProfileConnected('u0:me', { execute: async () => { throw new Error('시간 초과'); } }), null);
+  for (const stdout of ['깨진 글', '{}', '{"profiles":[{"profileId":"me","status":"connected"}]}']) {
+    assert.equal(await isAsideProfileConnected('u0:me', { execute: async () => ({ stdout }) }), null, stdout);
+  }
 });
 
 test('일반 브라우저 준비는 네이버 전용 프로필 정리를 하지 않는다', async () => {
