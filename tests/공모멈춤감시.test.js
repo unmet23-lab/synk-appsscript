@@ -144,7 +144,7 @@ test('명령줄 --급한공고알림: 한 통 보내고 알린 단계를 적어,
     const 앞 = process.env.SYNK_TG_DRYRUN_DIR;
     process.env.SYNK_TG_DRYRUN_DIR = 보낸곳;
     const 찍음 = []; const 원래 = console.log; console.log = (s) => 찍음.push(String(s));
-    try { return { code: 감시.main(['--급한공고알림', '--보관함', 폴더, '--지금', '2026-11-23T06:00:00+09:00']), out: 찍음.join('\n') }; }
+    try { return { code: 감시.main(['--급한공고알림', '--보관함', 폴더, '--지금', '2026-11-23T09:17:00+09:00']), out: 찍음.join('\n') }; }
     finally { console.log = 원래; if (앞 === undefined) delete process.env.SYNK_TG_DRYRUN_DIR; else process.env.SYNK_TG_DRYRUN_DIR = 앞; }
   };
   const 첫 = 돌림();
@@ -160,6 +160,110 @@ test('명령줄 --급한공고알림: 한 통 보내고 알린 단계를 적어,
   const 둘째 = 돌림();
   assert.match(둘째.out, /"보냄":0/);
   assert.strictEqual(fs.readdirSync(보낸곳).length, 1);
+});
+
+test('급한 공고는 하루 한 통: 아침 9시 뒤 첫 회차에 모두 보내고, 다음 날 낮 12시 전에 닫히는 새 공고만 한 번 더 보낸다', () => {
+  const 때 = (글) => new Date(`2026-12-26T${글}:00+09:00`);
+  const 공고 = (id, 마감) => ({ id, 마감시각: new Date(마감).toISOString() });
+  const 먼 = 공고('먼', '2026-12-28T18:00:00+09:00'), 급 = 공고('급', '2026-12-27T11:59:00+09:00');
+  const 앞날 = { sessions: { 급한공고통: { 아침: '2026-12-25', 덧: '2026-12-25' } } };
+  assert.deepStrictEqual(감시.오늘보낼것([먼, 급], 앞날, 때('00:05')), { 보낼: [], 칸: null }, '밤에는 보내지 않는다');
+  assert.deepStrictEqual(감시.오늘보낼것([먼, 급], 앞날, 때('08:35')).보낼, []);
+  assert.deepStrictEqual(감시.오늘보낼것([먼, 급], 앞날, 때('09:05')), { 보낼: [먼, 급], 칸: { 아침: '2026-12-26' } });
+  assert.deepStrictEqual(감시.오늘보낼것([], 앞날, 때('09:05')), { 보낼: [], 칸: { 아침: '2026-12-26' } }, '보낼 것이 없어도 그날 아침 몫은 끝난 것이다');
+  const 아침뒤 = { sessions: { 급한공고통: { 아침: '2026-12-26', 덧: '2026-12-25' } } };
+  assert.deepStrictEqual(감시.오늘보낼것([먼], 아침뒤, 때('14:05')), { 보낼: [], 칸: null }, '다음 날 아침 통에 실어도 늦지 않다');
+  assert.deepStrictEqual(감시.오늘보낼것([먼, 급], 아침뒤, 때('14:05')), { 보낼: [급], 칸: { 덧: '2026-12-26' } });
+  const 두통뒤 = { sessions: { 급한공고통: { 아침: '2026-12-26', 덧: '2026-12-26' } } };
+  assert.deepStrictEqual(감시.오늘보낼것([급], 두통뒤, 때('20:05')), { 보낼: [], 칸: null }, '하루에 두 통을 넘지 않는다');
+});
+
+/** 명령줄을 시험 보관함에서 돌린다 → { code, r(찍은 JSON), 통수() } */
+function 명령판(t, 이름, 파일들) {
+  const 폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 이름 + '-'));
+  t.after(() => fs.rmSync(폴더, { recursive: true, force: true }));
+  const 쓰기 = (파일, 값) => { fs.mkdirSync(path.dirname(path.join(폴더, 파일)), { recursive: true }); fs.writeFileSync(path.join(폴더, 파일), typeof 값 === 'string' ? 값 : JSON.stringify(값)); };
+  for (const [파일, 값] of Object.entries(파일들)) 쓰기(파일, 값);
+  const 보낸곳 = path.join(폴더, '텔레그램');
+  const 돌림 = (지금, ...인자) => {
+    const 앞 = process.env.SYNK_TG_DRYRUN_DIR;
+    process.env.SYNK_TG_DRYRUN_DIR = 보낸곳;
+    const 찍음 = []; const 원래 = console.log; console.log = (s) => 찍음.push(String(s));
+    try { const code = 감시.main([...인자, '--보관함', 폴더, '--지금', 지금]); return { code, r: JSON.parse(찍음.join('\n')) }; }
+    finally { console.log = 원래; if (앞 === undefined) delete process.env.SYNK_TG_DRYRUN_DIR; else process.env.SYNK_TG_DRYRUN_DIR = 앞; }
+  };
+  const 통들 = () => (fs.existsSync(보낸곳) && fs.statSync(보낸곳).isDirectory() ? fs.readdirSync(보낸곳).map((n) => fs.readFileSync(path.join(보낸곳, n), 'utf8')) : []);
+  return { 폴더, 쓰기, 돌림, 통들, 보낸곳, 상태: () => JSON.parse(fs.readFileSync(path.join(폴더, '멈춤감시.json'), 'utf8')).sessions };
+}
+const 영상공고 = (id, end) => ({ id, title: `${id} AI 영상 공모전`, calendar_20261110: { end }, ai_video: { value: 'AI 영상' }, latest_review: { url: `https://example.org/${id}` } });
+
+test('명령줄 --알림회차: 낮에 찾은 공고는 다음 날 아침 통에 싣고, 보내지 못한 아침 통은 다음 회차가 다시 보낸다', (t) => {
+  const 판 = 명령판(t, '공모하루한통', { '신청현황.json': { items: [] }, '통합목록.json': { items: [영상공고('가', '2026-12-28')] } });
+  assert.strictEqual(판.돌림('2026-12-26T00:05:00+09:00', '--알림회차').r.급한공고.보냄, 0);
+  // 보낼 자리가 파일이라 텔레그램이 실패한다
+  fs.writeFileSync(판.보낸곳, '막힘');
+  const 실패 = 판.돌림('2026-12-26T09:05:00+09:00', '--알림회차');
+  assert.strictEqual(실패.code, 1);
+  assert.ok(실패.r.급한공고.오류);
+  fs.rmSync(판.보낸곳);
+  assert.strictEqual(판.돌림('2026-12-26T09:35:00+09:00', '--알림회차').r.급한공고.보냄, 1);
+  판.쓰기('통합목록.json', { items: [영상공고('가', '2026-12-28'), 영상공고('나', '2026-12-29')] });
+  assert.deepStrictEqual(판.돌림('2026-12-26T14:05:00+09:00', '--알림회차').r.급한공고, { 보냄: 0, 기다림: 1 });
+  assert.strictEqual(판.돌림('2026-12-27T00:05:00+09:00', '--알림회차').r.급한공고.보냄, 0, '자정에 새 단계에 들어도 아침까지 기다린다');
+  assert.strictEqual(판.돌림('2026-12-27T09:05:00+09:00', '--알림회차').r.급한공고.보냄, 1);
+  assert.strictEqual(판.통들().length, 2);
+  assert.match(판.통들()[1], /나 AI 영상 공모전/);
+});
+
+test('서버가 알림을 맡은 동안 PC는 같은 공모를 알리지 않고, 맡은 세션 글과 새로 확인한 누락만 낸다', (t) => {
+  const 판 = 명령판(t, '공모서버맡음', {
+    '신청현황.json': { items: [{ id: 'g', name: '광명역 공모', stage: '준비 중', deadline: '2026-12-27T18:00', owner_session: B }] },
+    '통합목록.json': { items: [영상공고('가', '2026-12-28')] },
+    '멈춤감시_서버.json': { schema: 'synk-contest-alerted/v1', at: '2026-12-26T19:05:00+09:00', sessions: {} },
+  });
+  const 볼 = 판.돌림('2026-12-26T19:17:00+09:00').r;
+  assert.deepStrictEqual([볼.알림맡음, 볼.급한공고, 볼.접수여유, 볼.세션글대기.length], ['서버', [], [], 1]);
+  assert.deepStrictEqual(판.돌림('2026-12-26T19:17:00+09:00', '--급한공고알림').r, { 보냄: 0, 맡음: '서버' });
+  const 첫 = 판.돌림('2026-12-26T19:17:00+09:00', '--접수여유알림').r;
+  assert.deepStrictEqual([첫.보냄, 첫.세션글.map((x) => x.session_id)], [0, [B]], '세션 글은 서버 기록을 기다리지 않는다');
+  assert.deepStrictEqual(판.돌림('2026-12-26T19:18:00+09:00', '--접수여유알림').r.세션글, []);
+  assert.strictEqual(판.통들().length, 0);
+  // 접수점검은 PC에만 있으므로 새로 확인한 누락은 PC가 보낸다
+  const 이름 = require('node:crypto').createHash('sha256').update('g').digest('hex') + '.json';
+  판.쓰기(path.join('접수점검', 이름), { id: 'g', deadline: '2026-12-27T18:00', checkedAt: '2026-12-26T19:10:00+09:00', items: [{ field: '동의서', status: '누락' }] });
+  assert.strictEqual(판.돌림('2026-12-26T19:20:00+09:00').r.접수여유.length, 1);
+  assert.strictEqual(판.돌림('2026-12-26T19:20:00+09:00', '--접수여유알림').r.보냄, 1);
+  assert.match(판.통들()[0], /동의서 누락/);
+  assert.strictEqual(판.돌림('2026-12-26T19:21:00+09:00', '--접수여유알림').r.보냄, 0);
+});
+
+test('서버 알림이 세 시간 넘게 멈추면 PC가 대신 보내고, 서버가 이미 알린 단계는 건너뛴다', (t) => {
+  const 판 = 명령판(t, '공모서버멈춤', {
+    '신청현황.json': { items: [
+      { id: 'g', name: '알린 접수', stage: '준비 중', deadline: '2026-12-27T18:00' },
+      { id: 'h', name: '안 알린 접수', stage: '준비 중', deadline: '2026-12-27T17:00' },
+    ] },
+    '통합목록.json': { items: [영상공고('가', '2026-12-28'), 영상공고('나', '2026-12-28')] },
+    '멈춤감시_서버.json': { schema: 'synk-contest-alerted/v1', at: '2026-12-26T16:35:00+09:00', sessions: {
+      '급한공고:가': { 알린단계: '3일', 알린때: '2026-12-26T00:05:00.000Z' }, '접수:g': { 알린단계: '24시간', 알린때: '2026-12-26T09:05:00.000Z' },
+      급한공고통: { 아침: '2026-12-25' },
+    } },
+  });
+  const 볼 = 판.돌림('2026-12-26T19:40:00+09:00').r;
+  assert.strictEqual(볼.알림맡음, '이 PC');
+  assert.deepStrictEqual([볼.급한공고.length, 볼.접수여유.length], [1, 1]);
+  const 급 = 판.돌림('2026-12-26T19:40:00+09:00', '--급한공고알림').r;
+  assert.deepStrictEqual(급.공고, ['나 AI 영상 공모전 (3일 안쪽)']);
+  assert.deepStrictEqual(판.돌림('2026-12-26T19:40:00+09:00', '--접수여유알림').r.공모, ['안 알린 접수 (24시간 안쪽)']);
+  // 서버가 그날 아침 통을 이미 보냈으면 PC도 그날은 기다린다
+  판.쓰기('통합목록.json', { items: [영상공고('다', '2026-12-29')] });
+  판.쓰기('멈춤감시_서버.json', { schema: 'synk-contest-alerted/v1', at: '2026-12-27T10:05:00+09:00', sessions: { 급한공고통: { 아침: '2026-12-27' } } });
+  assert.deepStrictEqual(판.돌림('2026-12-27T14:00:00+09:00', '--급한공고알림').r, { 보냄: 0, 기다림: 1 });
+  // 기록이 깨지거나 시각이 터무니없으면 서버가 맡은 것으로 보지 않는다
+  for (const 기록 of ['{', { at: '2027-12-27T10:05:00+09:00', sessions: {} }, { sessions: {} }]) {
+    판.쓰기('멈춤감시_서버.json', 기록);
+    assert.strictEqual(감시.서버기록(판.폴더, new Date('2026-12-27T14:00:00+09:00')).맡음, false);
+  }
 });
 
 test('접수 여유: 마감 24시간 · 6시간 · 2시간 안쪽에 접수 준비 기록이 없으면 단계마다 한 번씩 낸다', () => {

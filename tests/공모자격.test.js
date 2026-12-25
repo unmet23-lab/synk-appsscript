@@ -394,6 +394,21 @@ test('카본 실패(retry) 공고의 확인 시각은 처음 실패 때 지금 -
   assert.strictEqual(v.checkedAt, 지금2.toISOString());
 });
 
+test('보는 차례: 처음 보는 공고, 카본이 답하지 못한 공고, 마감 7일 안쪽, 다시 볼 「확인 필요」 순이다(12-25)', async () => {
+  const dir = 폴더();
+  const 지금 = new Date('2026-12-25T00:00:00Z');
+  const 옛 = (날) => new Date(+지금 - 날 * 864e5 - 1000).toISOString();
+  const 판정 = { 곧닫힘: { status: '됨', checkedAt: 옛(2), 공고: { 마감: '2026-12-28' } }, 답없음: { status: '확인 필요', retry: true, checkedAt: 옛(7) }, 다시볼것: { status: '확인 필요', checkedAt: 옛(9) } };
+  fs.writeFileSync(path.join(dir, '자격판정.json'), JSON.stringify({ schema: 'synk-contest-eligibility-v1',
+    items: Object.fromEntries(Object.entries(판정).map(([이름, v]) => [자격.열쇠(이름 + ' 공모'), { title: 이름 + ' 공모', reason: '앞 회차', by: '카본', ...v }])) }));
+  const 물은 = [];
+  await 자격.자격확인(dir, ['다시볼것', '곧닫힘', '답없음', '새로봄'].map((이름, i) => ({ 제목: 이름 + ' 공모', 주소: 'https://ex.kr/' + i, 마감: '2027-01-20' })), {
+    fetchPage: async () => ({ 됨: true, 글: '<p>응모자격: 전국 누구나</p>' }), budgetMs: 600000, 지금, batchSize: 1, concurrency: 1,
+    carbon: async (x) => { 물은.push(/"id":"([^"]+)"/.exec(x.prompt)[1]); return 됨답(x); },
+  });
+  assert.deepStrictEqual(물은, ['새로봄', '답없음', '곧닫힘', '다시볼것'].map((이름) => 자격.열쇠(이름 + ' 공모')));
+});
+
 test('앞서 정한 「안 됨」 · 「됨」은 카본 실패(retry)로 「확인 필요」가 되지 않고 확인 시각도 그대로다(12-08 GA1)', async () => {
   const dir = 폴더();
   const 옛때 = '2026-11-20T00:00:00.000Z';

@@ -1,6 +1,7 @@
 // 판 만들기(설계 6-8): 칸의 카드를 워크스페이스 줄(버전 2 판)로 바꾸고 300줄 · 1.5MB 안으로 자른다.
 // 자르는 순서: 판단 전 · 통과 카드(마감 가까운 순, 없으면 새것) → 판단한 카드 → 걸러짐(7일, 100줄까지) → 지남(30일).
 // 줄 칸은 COLLECTED.md 1판 칸(take 다섯 칸 필수, 수집 카드의 whyUs를 gain에) + 2판 칸(summary · foundBy · deadline · screen · group, 사실마다 source · check).
+import fs from 'node:fs';
 import { sha256, 한줄, 여러줄, 서울날, 서울때, 누가이름, 하루 } from './바탕.mjs';
 import { 사이트 } from './근거확인.mjs';
 
@@ -139,14 +140,54 @@ export function 줄만들기(card) {
 }
 
 const 시각 = (v) => Date.parse(v || 0) || 0;
+
+/** 견주는 제목 꼴: 자격 확인(tools/lib/contest-eligibility.cjs의 정규)과 같은 셈이다. 한쪽만 고치면 맞지 않는다(시험이 둘을 견준다). */
+export const 견줄제목 = (t) => String(t || '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+export const 못냄꼴 = 'synk-contest-ineligible/v1';
+export const 기본못냄자리 = () => process.env.SYNK_CONTEST_INELIGIBLE || '/srv/synk-ops/contest-share/자격안됨.json';
+/**
+ * 자동화 서버의 자격 확인이 공고 글을 근거로 「신청할 수 없다」고 본 공고를 읽는다(2026-12-25) → { 제목: Map, 조각: [] }.
+ * 자격 확인은 원문을 읽고 답하는데 그 결과가 이 화면에 오는 길이 없어, 이미 못 내는 것으로 확인한 공고가 통과로 남아 있었다.
+ * 파일이 없거나 꼴이 틀리면 빈 목록이다(자격 확인이 멈춰도 화면은 그대로 나가게).
+ */
+export function 못냄읽기(file = 기본못냄자리()) {
+  const out = { 제목: new Map(), 조각: [] };
+  let v;
+  try { v = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return out; }
+  if (v?.schema !== 못냄꼴 || !Array.isArray(v.items)) return out;
+  for (const x of v.items) {
+    const 제목 = 견줄제목(x?.title), at = 시각(x?.checkedAt);
+    if (!제목 || !at) continue;
+    if (x.manual === true) {
+      if (제목.length >= 4) out.조각.push([제목, { reason: '직접 확인해서 뺀 공고예요.', at: new Date(at).toISOString() }]);
+      continue;
+    }
+    const quote = 한줄(x.quote, 150);
+    if (quote) out.제목.set(제목, { reason: `신청할 수 없는 공고예요. 공고 글: 「${quote}」`, at: new Date(at).toISOString() });
+  }
+  return out;
+}
+
+/** 이 제목이 못 내는 공고인가 → { reason, at } | null. 제목 전체가 같을 때만 맞춘다(앞부분만 같은 다른 부문을 숨기지 않게). 사람이 뺀 것은 적어 둔 제목 조각이 들어 있으면 맞는다. */
+export function 못냄찾기(못냄, title) {
+  if (!못냄) return null;
+  const 제목 = 견줄제목(title);
+  if (!제목) return null;
+  return 못냄.조각.find(([조각]) => 제목.includes(조각))?.[1] || 못냄.제목.get(제목) || null;
+}
 // 워크스페이스 줄 id 꼴(collected.mjs itemId: 200자 한 줄, 빈칸만은 안 됨, 제어 문자 · 짝 없는 대리 문자 없음).
 const 줄id인가 = (v) => typeof v === 'string' && v.length <= 200 && Boolean(v.trim()) && !/[\u0000-\u0008\u000a-\u001f\u007f]/.test(v) && v.isWellFormed();
 
-/** 칸의 카드들 → { rows, contentHash }. */
-export function 판만들기(cards, { now }) {
+/**
+ * 칸의 카드들 → { rows, contentHash }. 못냄(못냄읽기)에 든 공모는 화면에만 걸러짐으로 보인다. 카드에 적힌 판정은 바꾸지 않아
+ * 자격 확인이 답을 바꾸면 저절로 돌아오고, 사람이 고른 카드는 그대로 둔다.
+ */
+export function 판만들기(cards, { now, 못냄 = null }) {
   const 오늘 = 서울날(now);
   const 판단전 = [], 판단함 = [], 걸러짐 = [], 지남 = [];
-  for (const c of cards) {
+  for (const 원본 of cards) {
+    const 막힘 = 못냄 && 원본.section === 'contest' && !원본.decision && !['filtered', 'expired'].includes(원본.screen?.status) ? 못냄찾기(못냄, 원본.title) : null;
+    const c = 막힘 ? { ...원본, screen: { status: 'filtered', reason: 막힘.reason, by: '자격 확인', at: 막힘.at } } : 원본;
     const st = c.screen?.status || 'pending';
     if (c.decision) 판단함.push(c);
     else if (st === 'filtered') { if (now - 시각(c.screen.at) <= 판한도.filteredDays * 하루) 걸러짐.push(c); }

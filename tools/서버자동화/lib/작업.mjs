@@ -608,16 +608,84 @@ const 헤르메스없음 = (c) => path.join(c.p.state, 'no-hermes');
  * 자격 확인(synk-argon-ultra)은 exports에 직접 쓰지 않고, synk-ops인 contest-map · contest-alert가 베낀다.
  */
 function 자격내보내기(c) {
-  return 원자복사(path.join(c.p.contest, '자격판정.json'), path.join(c.p.exports, 'contest', '자격판정.json'), 0o640);
+  const exported = 원자복사(path.join(c.p.contest, '자격판정.json'), path.join(c.p.exports, 'contest', '자격판정.json'), 0o640);
+  // 화면에 넘기는 일이 실패해도 알림과 지도는 그대로 나간다. 실패는 로그에 남고, 화면은 앞서 받은 목록을 그대로 쓴다.
+  try { 못냄내보내기(c); } catch (e) { c.log(`신청할 수 없는 공고 목록을 화면에 넘기지 못했다: ${e?.code || e?.message || e}`); }
+  return exported;
+}
+
+/**
+ * 자격판정 → 수집 서버 화면이 뺄 공고 목록. 공고 제목과 공고 글에서 딴 구절만 싣는다. 까닭 글에는 신청자의 조건이 드러나므로 싣지 않는다.
+ * 사람이 넣은 판정이 자동 판정보다 앞선다(contest-eligibility.cjs의 판정찾기와 같은 규칙).
+ */
+export function 못냄목록(판정) {
+  const 견줄 = (t) => String(t || '').normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  const 줄들 = Object.entries(판정?.items && typeof 판정.items === 'object' ? 판정.items : {}).filter(([, v]) => v && typeof v === 'object');
+  const 수동 = 줄들.filter(([k, v]) => v.by === '수동' && k.length >= 4);
+  return 줄들.flatMap(([, v]) => {
+    if (v.status !== '안 됨' || typeof v.title !== 'string' || !Number.isFinite(Date.parse(v.checkedAt || ''))) return [];
+    const 칸 = { title: v.title, checkedAt: v.checkedAt };
+    if (v.by === '수동') return [{ ...칸, manual: true }];
+    if (typeof v.quote !== 'string' || !v.quote.trim() || 수동.some(([k]) => 견줄(v.title).includes(k))) return [];
+    return [{ ...칸, quote: v.quote.trim() }];
+  });
+}
+
+function 못냄내보내기(c) {
+  const 판정 = JSON읽기(path.join(c.p.contest, '자격판정.json'), null);
+  if (!판정) return;
+  원자JSON(path.join(c.p.contestShare, '자격안됨.json'), { schema: 'synk-contest-ineligible/v1', generatedAt: new Date(c.now()).toISOString(), items: 못냄목록(판정) }, 0o640);
+}
+
+/**
+ * PC가 올려 둔 신청 장부(inbox-pc/신청현황.json)를 contest/로 옮긴다 → 지금 쓰는 장부의 지문 | null(받은 것이 없거나 꼴이 틀림).
+ * 설치할 때 넣은 장부는 그날에 멈춰, 이미 낸 공모까지 급하다고 알렸다(2026-12-25). 접수 준비가 끝났다는 PC의 기록(ready)도 함께 온다.
+ */
+function 장부받기(c) {
+  let 글;
+  try { 글 = fs.readFileSync(path.join(c.p.inboxPc, '신청현황.json')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  let 짐 = null;
+  try { 짐 = JSON.parse(글.toString('utf8')); } catch { /* 아래에서 거른다 */ }
+  if (짐?.schema !== 'synk-contest-ledger/v1' || !Array.isArray(짐.ledger?.items) || !짐.ledger.items.length) {
+    c.log('PC가 올린 신청 장부의 꼴이 틀려 앞 장부를 그대로 쓴다');
+    return null;
+  }
+  const 자리 = path.join(c.p.contest, '신청현황.json');
+  if (JSON.stringify(JSON읽기(자리, null)) !== JSON.stringify(짐.ledger)) {
+    원자쓰기(자리, JSON.stringify(짐.ledger, null, 2) + '\n', 0o640);
+    c.log(`신청 장부를 PC 것으로 맞췄다(${짐.ledger.items.length}건)`);
+  }
+  const 상태자리 = path.join(c.p.contest, '멈춤감시.json');
+  const 상태 = JSON읽기(상태자리, null) || { schema: 'synk-contest-stall-v1', sessions: {} };
+  let 바뀜 = false;
+  for (const [id, 때] of Object.entries(짐.ready && typeof 짐.ready === 'object' ? 짐.ready : {})) {
+    const 칸 = (상태.sessions ||= {})[`접수:${id}`] ||= {};
+    if (!칸.준비끝 && Number.isFinite(Date.parse(때))) { 칸.준비끝 = 때; 바뀜 = true; }
+  }
+  if (바뀜) 원자JSON(상태자리, 상태, 0o640);
+  return crypto.createHash('sha256').update(글).digest('hex');
+}
+
+/** 서버가 알린 단계와 지금 쓰는 장부의 지문을 PC에 넘긴다. 이 기록이 세 시간 넘게 묵으면 PC가 대신 알린다(tools/공모멈춤감시.js 서버기록). */
+function 알린기록내보내기(c, ledger) {
+  const 상태 = JSON읽기(path.join(c.p.contest, '멈춤감시.json'), null);
+  const sessions = Object.fromEntries(Object.entries(상태?.sessions || {}).filter(([k]) => /^(급한공고|접수):|^급한공고통$/.test(k)));
+  원자JSON(path.join(c.p.exports, 'contest', '멈춤감시.json'), { schema: 'synk-contest-alerted/v1', at: new Date(c.now()).toISOString(), ledger, sessions }, 0o640);
 }
 
 async function contestAlert(c) {
   const m = 보고서합침(c);
+  // 장부를 못 맞춰도 알림은 앞 장부로 보내고, 회차는 실패로 남겨 상태 점검에 걸리게 한다(장부가 묵는 것을 다시 모르고 지나지 않게).
+  let 장부 = null, 장부오류 = null;
+  try { 장부 = 장부받기(c); } catch (e) { 장부오류 = String(e?.code || e?.message || e).slice(0, 200); }
   const r = await 노드(c, 'tools/공모멈춤감시.js', ['--알림회차', '--보관함', c.p.contest], {
     env: { SYNK_TELEGRAM_ENV: 자격(c, 'telegram.env'), SYNK_HERMES_HOME: 헤르메스없음(c) }, timeoutMs: 8 * 60_000,
   });
   const exported = 자격내보내기(c);
-  return 결과로(r, { reports: m, exported });
+  // 보내지 못한 회차는 기록의 시각을 새로 적지 않는다. 그런 회차가 세 시간 이어지면 PC가 맡는다.
+  if (r.code === 0) 알린기록내보내기(c, 장부);
+  if (r.code === 0 && 장부오류) return 실패로(r, `신청 장부를 맞추지 못했다: ${장부오류}`, { reports: m });
+  return 결과로(r, { reports: m, exported, ledger: 장부 ? 장부.slice(0, 12) : null });
 }
 
 async function contestElig(c) {
