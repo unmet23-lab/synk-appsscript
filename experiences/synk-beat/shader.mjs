@@ -148,7 +148,7 @@ void main() {
   }
   col *= uDim.x;
   vec3 e = mix(srgb(tone(col)), dye, dyed); e += (hash(gl_FragCoord.xy + fract(uScreen.w) * 61.) - .5) / 160.;
-  outColor = vec4(gold(e, burn * uDim.x, thick, wet), 1.);
+  outColor = vec4(gold(e, burn * uDim.x, thick, wet), paper);      // 투명도 칸에는 종이의 자리를 적는다. 젤리가 그 위에 제 자리를 더하고, 날아가는 글자가 읽는다
 }`;
 
 export const PAD_VERT = `#version 300 es
@@ -209,11 +209,12 @@ in vec2 aAt; uniform vec4 uScreen, uAt, uTilt; out vec2 vAt;
 uniform float uBlur;
 void main() { vAt = vec2(aAt.x, aAt.y > 0. ? 1. : -1. - uBlur * 2.); vec2 p = vec2(aAt.x, vAt.y) * uAt.zw; p = vec2(p.x * uTilt.x - p.y * uTilt.y, p.x * uTilt.y + p.y * uTilt.x); p.y *= uTilt.z; vec2 c = uAt.xy + vec2(p.x, -p.y); gl_Position = vec4(c.x / uScreen.x * 2. - 1., 1. - c.y / uScreen.y * 2., 0., 1.); }`;
 export const FLY_FRAG = `${COMMON}
-in vec2 vAt; out vec4 outColor; uniform sampler2D uLabel; uniform vec4 uWord, uTint; uniform float uBlur, uHollow;
+in vec2 vAt; out vec4 outColor; uniform sampler2D uLabel; uniform vec4 uWord, uTint; uniform float uBlur, uHollow, uFlat;
 // uBlur: 글자 높이의 몇 배만큼 꼬리가 남나. 글자는 또렷하고, 지나온 자리에만 옅은 꼬리가 진다. uHollow: 길게 부르는 글자는 날아가는 동안 속이 비어 테두리로 앉는다
 void main() {
   vec2 uv = mix(uWord.xy, uWord.zw, vec2(vAt.x, -vAt.y) * .5 + .5); float c = smoothstep(.22, .78, texture(uLabel, uv).r) * step(uv.y, uWord.w), d = (uWord.w - uWord.y) * uBlur, trail = 0., all = 0.;
   if (uHollow > 0.) { float rim = uv.y < uWord.w ? textureLod(uLabel, uv, 1.2).r : 0.; c = mix(c, smoothstep(.10, .40, rim) * (1. - smoothstep(.52, .86, rim)), uHollow); }
-  if (uBlur > .02) { for (int i = 1; i <= 12; i++) { float q = (float(i) - .5 + hash(gl_FragCoord.xy)) / 12., k = (1. - q) * (1. - q); vec2 p = uv - vec2(0., d * q); all += k; trail += p.y > uWord.y && p.y < uWord.w ? textureLod(uLabel, p, 2.2).r * k : 0.; } c = max(c, trail / all * .50); }
-  outColor = vec4(uTint.rgb, 1.) * c * uTint.a;
+  if (uBlur > .02) { for (int i = 1; i <= 12; i++) { float q = (float(i) - .5 + hash(gl_FragCoord.xy)) / 12., k = (1. - q) * (1. - q); vec2 p = uv - vec2(0., d * q); all += k; trail += p.y > uWord.y && p.y < uWord.w ? textureLod(uLabel, p, 2.2).r * k : 0.; } trail *= .50 / all; }
+  // 판정의 글자(uFlat 1)는 제 색으로 얹는다. 날아가는 글자의 꼬리는 희게 둔다. 노란 꼬리는 어두워지며 갈색이 된다
+  outColor = uFlat > .5 ? vec4(uTint.rgb, 1.) * c * uTint.a : vec4(mix(vec3(trail), uTint.rgb, c), c) * uTint.a;
 }`;

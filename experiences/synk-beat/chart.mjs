@@ -1,5 +1,5 @@
 // 노랫말 한 곡을 손이 칠 젤리로 바꾼다. 손의 어려움(얼마나 촘촘한지)과 말의 어려움(무엇을 알아야 하는지)을 따로 고른다.
-// 같은 곡, 같은 고름이면 늘 같은 악보가 나온다.
+// 같은 곡, 같은 고름이면 글자가 오는 줄은 늘 같다. 고를 답이 놓이는 쪽만 판(seed)마다 다르다. 그래야 자리가 아니라 말을 외운다.
 
 /** 손: 이보다 가까운 같은 낱말의 글자는 젤리 하나에 함께 담는다(초). hold보다 길게 부르는 글자는 긴 젤리가 된다(박) */
 export const HANDS = { slow: { gap: .11, hold: 1.6 }, normal: { gap: .11, hold: 1.2 }, fast: { gap: .09, hold: 1.1 } };
@@ -9,6 +9,8 @@ const CHUNK = (lanes, hand) => (lanes === 2 ? { slow: 5, normal: 2, fast: 0 } : 
 export const AHEAD = { slow: 2.1, normal: 1.65, fast: 1.3 };
 
 const seeded = (seed) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
+/** 답을 놓을 쪽(0 왼쪽, 1 오른쪽). 네 번에 두 번씩 나와, 한쪽만 누르거나 번갈아 눌러서는 반을 넘지 못한다 */
+const evenly = (rand) => { let bag = []; return () => { if (!bag.length) { bag = [0, 0, 1, 1]; for (let i = 3; i > 0; i -= 1) { const j = Math.floor(rand() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } } return bag.pop(); }; };
 
 // ── 받침이 다음 글자로 넘어가는 말 ──
 const FINALS = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'], FIRSTS = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'];
@@ -25,12 +27,12 @@ export function carry(a, b) {
 export const stack = (s) => { if (s.replace(/\s/g, '').length < 4) return s; if (s.includes(' ')) { const i = s.indexOf(' '); return `${s.slice(0, i)}\n${s.slice(i + 1)}`; } const m = Math.ceil(s.length / 2); return `${s.slice(0, m)}\n${s.slice(m)}`; };
 
 export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, weak = [] } = {}) {
-  const rand = seeded(seed), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], chunk = CHUNK(lanes, hand);
+  const rand = seeded(7), coin = seeded(seed * 7919 + 13), sideOfAsk = evenly(coin), sideOfCall = evenly(coin), beat = 60 / song.bpm, H = HANDS[hand], ahead = AHEAD[hand], chunk = CHUNK(lanes, hand);
   const syl = song.notes.map(([ko, t, dur, midi, line, w], i) => ({ i, ko, t, dur, midi, line, w }));
   const partOf = song.lines.map((l) => { if (l.talk) return 'talk'; const s = song.sections.find((x) => x.id === l.sec); return s.recall !== undefined && word >= s.recall && !l.easy ? 'recall' : 'all'; });
-  // 갈리는 자리. 약한 말이 든 자리는 한 단계 먼저 나온다
+  // 갈리는 자리. 약한 말이 든 자리는 한 단계 먼저 나온다. 보고 치기(0)는 아무것도 묻지 않는다
   const weakSet = new Set(weak), asks = new Map();
-  for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall') asks.set(a.at[0], a); }
+  if (word > 0) for (const a of song.asks ?? []) { const lv = a.level - (weakSet.has(song.words[a.word]?.id) ? 1 : 0); if (word >= lv && partOf[syl[a.at[0]].line] !== 'recall') asks.set(a.at[0], a); }
   // 고를 글자에 같은 낱말의 글자가 0.18초 안으로 붙어 있으면 함께 담는다(정을|상을, 부른|부르). 고르자마자 다음 글자까지 치기는 어렵다. 두 줄은 아래에서 덩어리째 묻고, 빠른 손은 하나씩 다 친다
   if (!chunk && hand !== 'fast') for (const [head, a] of [...asks]) {
     const at = [...a.at], wrong = [...a.wrong], taken = new Set([...asks.values()].filter((x) => x !== a).flatMap((x) => x.at)), near = (i, j) => syl[i] && syl[j] && syl[i].line === syl[j].line && syl[i].w === syl[j].w && syl[j].t - syl[i].t < .18;
@@ -116,8 +118,8 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
     list.forEach((p, i) => {
       const next = list[i + 1]; if (!p.ask) { plain(p, next, line); return; }
       const base = { t: p.t, end: p.t, lane: p.lane, span: 1, text: textOf(p.at), ...(syl[p.at[0]].w !== syl[p.at.at(-1)].w ? { label: spaced(p.at) } : {}), at: p.at, line, kind: 'tap', part: 'all', shown: p.t - ahead, how: null, word: null };
-      const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, other = away(p, list[i - 1], next), swap = rand() < .5;
-      const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: swap ? other : p.lane }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: swap ? p.lane : other };
+      const g = groups.length, a = p.ask, wrongText = p.whole ? p.at.map((k) => (a.at.includes(k) ? a.wrong[a.at.indexOf(k)] : syl[k].ko)).join('') : a.wrong, sides = [p.lane, away(p, list[i - 1], next)].sort((x, y) => x - y), at = sideOfAsk();
+      const right = { ...base, part: 'choose', group: g, right: true, how: a.how, word: a.word, lane: sides[at] }, wrong = { ...base, part: 'choose', group: g, right: false, how: a.how, word: a.word, text: wrongText, lane: sides[1 - at] };
       groups.push({ notes: [right, wrong] }); notes.push(right, wrong);
     });
   }
@@ -129,7 +131,9 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
       if (open !== null && syl[p.at[0]].w > open) { const w = syl[p.at[0]].w; shouts.set(w, [...(shouts.get(w) ?? []), ...p.at]); return; }      // 문을 연 줄은 남은 말도 온 너비로 내어 준다. 터뜨리자마자 고르라고 하면 읽을 틈이 없다
       const prev = calls.at(-1), door = gates.has(p), end = sung(p, list[i + 1]), long = p.kind === 'hold' ? { kind: 'hold', end, tail: Math.min(syl[p.at.at(-1)].t, end - .1) } : null;
       if (!prev || door || (syl[p.at[0]].w !== prev.w && p.t - prev.t >= .42)) { const drawl = long && !door && p.at.length > 1 && long.tail - p.t >= .28; /* 끝을 길게 끄는 말은 고른 뒤에 마지막 글자를 누르고 있는다 */ calls.push({ t: p.t, at: drawl ? p.at.slice(0, -1) : [...p.at], w: syl[p.at.at(-1)].w, rest: drawl ? [{ t: long.tail, at: [p.at.at(-1)], long }] : [], door }); return; }
-      const near = prev.rest.at(-1) ?? prev; prev.w = syl[p.at.at(-1)].w; if (p.t - near.t < .2) { near.at.push(...p.at); if (near !== prev) near.long = long; } else prev.rest.push({ t: p.t, at: [...p.at], long });
+      const near = prev.rest.at(-1) ?? prev, back = near === prev ? null : prev.rest.at(-2) ?? prev, w = syl[p.at[0]].w; prev.w = syl[p.at.at(-1)].w; if (p.t - near.t >= .2) prev.rest.push({ t: p.t, at: [...p.at], long });
+      else if (back && syl[near.at[0]].w !== w && syl[back.at.at(-1)].w === syl[near.at[0]].w) { back.at.push(...near.at); Object.assign(near, { t: p.t, at: [...p.at], long }); }      // 낱말 사이를 넘어 담으면 없는 말이 된다(이밝). 앞 글자를 제 낱말로 돌려보낸다(날이|밝|는)
+      else { near.at.push(...p.at); if (near !== prev) near.long = long; }
     });
     for (const c of calls) { c.all = [...c.at, ...c.rest.flatMap((r) => r.at)]; c.text = spaced(c.all); }
     // 문으로 여는 말은 고르지 않는다. 「꾹」 모았다가 그 말을 통째로 터뜨린다
@@ -144,8 +148,8 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
       // 되풀이되는 말은 젤리 하나로 두고, 남는 자리는 그 줄의 다른 말, 다음은 다른 줄의 말로 채운다. 네 젤리가 모두 「알아요」면 아무거나 쳐도 맞는다
       const set = calls.slice(i, i + slots.length), text = [...new Set(set.map((c) => c.text))], near = [...new Set(calls.map((c) => c.text))].filter((x) => !text.includes(x)), far = others.filter((x) => !text.includes(x) && !near.includes(x)), pick = (list) => list.splice(Math.floor(rand() * list.length), 1)[0];
       while (text.length < slots.length) text.push(near.length ? pick(near) : far.length ? pick(far) : '');
-      const order = text.map((x) => [rand(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); if (order.length > 1 && order.join('|') === text.join('|')) order.reverse();
-      tiles.push({ from: i ? calls[i - 1].t + .10 : Math.max(calls[0].t - 1.5, ...given.filter((t) => t < calls[0].t).map((t) => t + .10)), to: set.at(-1).t, text: order, lanes: slots });
+      const order = text.length > 2 ? text.map((x) => [coin(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]) : sideOfCall() ? [...text].reverse() : [...text];
+      tiles.push({ from: i ? calls[i - 1].t + .10 : Math.max(calls[0].t - 1.5, ...given.filter((t) => t < calls[0].t).map((t) => t + .10)), to: set.at(-1).t, text: order, lanes: slots, after: i > 0 });
       for (const c of set) {
         const lead = { t: c.t, end: c.t, lane: 0, span: lanes, text: c.text, at: c.at, line, kind: 'call', part: 'recall', shown: c.t - ahead, how: 'make', word: (song.words ?? []).findIndex((x) => c.all.some((k) => x.at?.includes(k))), set: tiles.length - 1 }; notes.push(lead);
         for (const r of c.rest) notes.push({ t: r.t, end: r.t, lane: 0, span: lanes, text: textOf(r.at), at: r.at, line, kind: 'tap', part: 'all', shown: r.t - ahead, how: null, word: null, lead, ...r.long });
@@ -155,16 +159,18 @@ export function chart(song, { lanes = 4, hand = 'normal', word = 1, seed = 7, we
   notes.sort((a, b) => a.t - b.t || (a.right === false) - (b.right === false)); notes.forEach((n, k) => { n.k = k; if (n.word === -1) n.word = null; }); for (const n of notes) if (n.lead) { n.follow = n.lead.k; delete n.lead; }
   for (const p of pads) if (p.link && p.note && p.link.pad.note) { p.note.from = p.link.pad.note.k; p.note.jamo = p.link.jamo; p.note.said = p.link.said + p.note.text.slice(1); p.link.pad.note.next = p.note.k; }
   // 문을 여는 첫 글자 앞이 비면, 그 앞 마디부터 온 길을 「꾹」 누르고 있다가 첫 글자에 터뜨린다
-  const free = (until) => { for (const h of notes) if (h.kind === 'hold' && h.t < until && h.end > until - .18) { h.end = until - .18; if (h.end - h.t < beat) { h.kind = 'tap'; h.end = h.t; } } };      // 문을 누르거나 떼창 젤리가 떠오르기 전에 손이 비어야 한다
+  const trim = (h, end) => { if (h.end <= end) return; if (end - h.t < beat) { h.kind = 'tap'; h.end = h.t; delete h.tail; } else { h.end = end; h.tail = Math.min(h.tail, end - .1); } };
+  const free = (until) => { for (const h of notes) if (h.kind === 'hold' && h.t < until) trim(h, until - .18); };      // 문을 누르거나 떼창 젤리가 떠오르기 전에 손이 비어야 한다
   for (const s of tiles) free(s.from); for (const n of notes) if (n.big) free(n.t + .06);      // 넓은 젤리가 누르고 있는 긴 젤리 위로 겹쳐 오지 않게 한다
   for (const n of notes) if (n.kind === 'gate') { const s = syl[n.at[0] - 1], done = s ? s.t + Math.min(s.dur, .3) + .1 : 0, b = song.beats.map((t, i) => [t, i]).filter(([t]) => t > done && t < n.t - .95 && t > n.t - 2.5), bar = b.find(([, i]) => (i - song.lead) % 4 === 0) ?? b[0]; if (bar) { n.charge = bar[0]; free(n.charge); } if (s?.line === n.line) n.arm = (n.charge ?? n.t) - .30; /* 줄 가운데의 문은 앞말을 다 부른 뒤에야 불을 끈다 */ }
+  for (const h of notes) if (h.kind === 'hold') { const next = notes.find((n) => n.t > h.t && n.lane < h.lane + h.span && h.lane < n.lane + n.span); if (next) trim(h, next.t - .1); }      // 노랫말의 줄이 바뀌어도 같은 자리의 다음 글자를 칠 손은 비어 있어야 한다
   const packed = groups.map((g) => ({ notes: g.notes.map((n) => n.k) }));
   const bars = song.beats.filter((_, i) => i >= song.lead && (i - song.lead) % 4 === 0);
   return {
     lanes, hand, word, ahead, notes, groups: packed, tiles, bars, syl, wordShare: .65,
     /** 아무거나 눌렀을 때 남는 몫이 없게 빼는 크기. 둘 가운데 하나면 1, 넷 가운데 하나면 1/3 */
     guess: (n) => (n.part === 'recall' ? 1 / Math.max(1, slots.length - 1) : 1),
-    /** 지금 손 밑에 놓인 떼창 글자들 */
+    /** 그때쯤 손 밑에 놓이는 떼창의 말. 아직 답하지 않은 말까지 헤아려 고르는 것은 judge.mjs의 calling이다 */
     tileAt: (t) => tiles.find((s) => t >= s.from && t <= s.to + .13) ?? null,
   };
 }
@@ -175,7 +181,19 @@ export function paging(song, notes = []) {
   const turnAt = lineAt.map((l, i) => { const p = lineAt[i - 1], held = notes.filter((n) => n.kind === 'hold' && n.line === i - 1).map((n) => n.end + .06); if (!p) return -9; const late = Math.max(p.last + .17, l.from - .26); return song.lines[i].talk?.clap ? late /* 박수의 종이는 앞말을 다 누리고 나서 넘어온다 */ : Math.min(Math.max(p.last + .42, ...held), late); }), again = song.lines.map((l, li) => !l.talk && song.lines.slice(0, li).some((x) => x.ko === l.ko && !x.talk));
   return { lineAt, turnAt, again };
 }
-/** 다시 만난 줄의 뜻이 드러나는 때. 고를 글자를 고르고 줄의 반이 지난 뒤지만, 종이가 넘어가기 1초 전보다 늦지 않는다 */
 /** 앱에서 이미 배운 말(known)로 된 줄인지. 고를 것이 있는 줄은 고를 말로, 모두 치는 줄은 그 줄에 든 말 모두로 본다 */
 export const learnt = (song, notes, known = []) => { const has = new Set(known), knows = (w) => has.has(song.words[w]?.id); return song.lines.map((l, li) => { const ask = notes.filter((n) => n.line === li && n.right && n.word !== null).map((n) => n.word), mine = ask.length ? ask : l.has ?? []; return mine.length > 0 && mine.every(knows); }); };
-export const tellAt = (notes, { lineAt, turnAt }, li) => { const l = lineAt[li]; return Math.max(l.first, Math.min((turnAt[li + 1] ?? l.last + 1) - 1, Math.max((l.first + l.last) / 2, ...notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t + .12)))); };
+/** 다시 만난 줄의 뜻이 드러나는 때. 고를 글자를 다 고르고 줄의 반이 지난 뒤다. 답하기 전에 드러내면 제힘으로 맞혀도 도움받은 답이 된다. 고르자마자 종이가 넘어가는 줄은 읽을 틈이 없으니 저절로는 드러내지 않는다(Infinity) */
+export const tellAt = (notes, { lineAt, turnAt }, li) => { const l = lineAt[li], turn = turnAt[li + 1] ?? l.last + 1, asks = notes.filter((n) => n.line === li && n.part === 'choose').map((n) => n.t + .12), soon = Math.max(l.first, ...asks); return asks.length && turn - soon < .9 ? Infinity : Math.max(soon, Math.min(turn - 1, (l.first + l.last) / 2)); };
+/** 가수가 물러나 있는 때(떼창). 앞말이 다 불리면 물러나고, 떼창의 마지막 글자가 그치거나 모두 치는 글자가 다시 오면 돌아온다. ramp는 물러나는 데 걸리는 시간이다 */
+export function solos(song, notes) {
+  const out = [], end = (n) => { const x = song.notes[n.at.at(-1)]; return x[1] + x[2]; }; let prev = null, open = false;
+  for (const n of notes) {
+    if (n.right === false || n.part === 'talk') continue; const mine = n.part === 'recall' || n.follow !== undefined;
+    if (mine && open) out.at(-1).to = end(n) + .05;
+    else if (mine) { const from = Math.max(n.t - .30, Math.min(n.t - .03, prev ? end(prev) : 0)); out.push({ from, to: end(n) + .05, ramp: Math.min(.12, n.t - from) }); }
+    else if (open) out.at(-1).to = Math.min(out.at(-1).to, n.t - .02);
+    open = mine; prev = n;
+  }
+  return out;
+}

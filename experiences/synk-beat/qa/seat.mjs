@@ -1,6 +1,6 @@
 // 앱처럼 앉히고 나가 본다(약속은 experiences/synk-games/README.md). 서버(dev.mjs)를 먼저 띄운다: node qa/seat.mjs [포트=5541]
 //   같은 자리에 되풀이해 앉혀도 남는 것이 없는지, 앉는 도중에 나가거나 받다가 끊겨도 넘어지지 않는지, 느린 휴대폰에서 첫 그림이 4초 안에 서는지 본다.
-import { createRequire } from 'node:module'; import path from 'node:path'; import { say as wordsOf } from '../words.mjs';
+import { createRequire } from 'node:module'; import path from 'node:path'; import { say as wordsOf } from '../words.mjs'; import { checkResult } from '../../synk-games/deck.mjs'; import { readFileSync } from 'node:fs';
 const port = Number(process.argv[2] ?? 5541), HOME = `http://127.0.0.1:${port}/`, find = () => { for (const d of [import.meta.dirname, 'C:/Users/q1212/Documents/SYNK-appsscript']) { try { return createRequire(path.join(d, 'x.js'))('playwright'); } catch { /* 다음 자리 */ } } throw new Error('playwright가 없다'); };
 const wrong = [], say = (name, ok, more = '') => { console.log(ok ? '맞음' : '틀림', name, more); if (!ok) wrong.push(name); };
 const PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>@font-face{font-family:SUIT;src:url(/fonts/SUIT.woff2);font-weight:100 900}@font-face{font-family:'Inter Tight';src:url(/fonts/InterTight.woff2);font-weight:100 900}html,body{height:100%;margin:0;background:#050505}#seat{position:fixed;inset:0;visibility:hidden}</style>`;
@@ -16,14 +16,14 @@ async function app({ width = 390, height = 844 } = {}) {
     globalThis.left = async () => { await new Promise((r) => { setTimeout(r, 120); }); const was = kept.frames; await new Promise((r) => { setTimeout(r, 200); }); return { sounds: kept.sounds.filter((x) => x.state !== 'closed').length, boards: [...kept.boards].filter((x) => !x.isContextLost()).length, ears: kept.ears, frames: kept.frames - was, nodes: document.querySelectorAll('.beat').length }; };
     /** 앱이 하듯 앉힌다: 감춘 자리에 앉히고, 다 서면 보인다 */
     globalThis.sit = async (o = {}, { early = 0 } = {}) => {
-      const { mount } = await import('/game.mjs'), el = document.createElement('div'); el.id = 'seat'; document.body.append(el); const got = { end: null, left: 0 }, coming = mount(el, { skin: 'level', lang: 'mn', ...o, onEnd: (r) => { got.end = r; }, onLeave: () => { got.left += 1; } });
+      const { mount } = await import('/game.mjs'), el = document.createElement('div'); el.id = 'seat'; document.body.append(el); const got = { ends: [], left: 0 }, coming = mount(el, { skin: 'level', lang: 'mn', ...o, onEnd: (r) => { got.ends.push(r); }, onLeave: () => { got.left += 1; } });
       if (early !== 0) { await new Promise((r) => { setTimeout(r, early); }); el.remove(); }
       try { got.api = await coming; } catch (e) { got.error = String(e); } el.style.visibility = 'visible'; got.el = el; return globalThis.now = got;
     };
   });
   await page.route('**/app.html', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: PAGE })); return { context, page, errors, open: () => page.goto(`${HOME}app.html`) };
 }
-const none = (x) => Object.values(x).every((n) => n === 0), deck = 'fetch("/synk-games/decks/level-u13.json").then((r) => r.json())';
+const none = (x) => Object.values(x).every((n) => n === 0), words = JSON.parse(readFileSync(new URL('../../synk-games/decks/level-u13.json', import.meta.url), 'utf8')), deck = 'fetch("/synk-games/decks/level-u13.json").then((r) => r.json())';
 async function again() {
   const a = await app(); await a.open(); const out = await a.page.evaluate(`(async () => { const deck = await ${deck}, tall = []; for (let k = 0; k < 12; k += 1) { const g = await sit({ deck, song: 'meeting', options: { skipCount: true, from: 14 } }); g.api.inside.begin(); await g.api.inside.audio.ready; await new Promise((r) => { setTimeout(r, k % 3 ? 500 : 60); }); if (k % 4 === 1) g.api.pause(); g.api.leave(); g.api.leave(); tall.push(g.left); g.el.remove(); } return { left: await left(), tall }; })()`);
   say('열두 번 앉혔다 나가도 남는 것이 없다', none(out.left) && !a.errors.length, JSON.stringify(out.left) + a.errors.join(' ')); say('나가기는 한 번만 알린다', out.tall.every((n) => n === 1)); await a.context.close();
@@ -40,9 +40,12 @@ async function broken() {
 }
 async function end() {
   for (const [name, onward] of [['하루 공부에 앉은 판은 큰 단추가 다음 공부로 간다', 'Үргэлжлүүлэх'], ['놀러 온 판은 다시 하기가 크다', null]]) {
-    const a = await app(); await a.open(); await a.page.evaluate(`(async () => { const deck = await ${deck}; await sit({ deck, song: 'meeting', onward: ${JSON.stringify(onward)}, options: { skipCount: true, from: 140 } }); const { inside } = now.api; inside.begin(); while (inside.state !== 'play') await new Promise((r) => { setTimeout(r, 50); }); await new Promise((r) => { setTimeout(r, 400); }); inside.finish(); })()`);
+    const a = await app(); await a.open(); await a.page.$eval('body', () => { kept.ears = 0; }); /* 화면 도구가 쪽 안에 붙이는 듣개는 세지 않는다 */ await a.page.evaluate(`(async () => { const deck = await ${deck}; await sit({ deck, song: 'meeting', onward: ${JSON.stringify(onward)}, options: { skipCount: true, from: 140 } }); const { inside } = now.api; inside.begin(); while (inside.state !== 'play') await new Promise((r) => { setTimeout(r, 50); }); await new Promise((r) => { setTimeout(r, 400); }); inside.finish(); })()`);
     await a.page.waitForSelector('.b-end[data-on] .b-jelly', { timeout: 20_000 }); await a.page.waitForTimeout(1400); const text = (await a.page.textContent('.b-end .b-jelly')).trim(), small = await a.page.$$eval('.b-acts button:not(.b-jelly)', (l) => l.map((b) => b.textContent.trim())), first = await a.page.$eval('.b-end .b-jelly', (b) => { const p = b.getBoundingClientRect(); return Math.abs(p.left + p.width / 2 - innerWidth / 2) < 3; });
-    if (process.argv[3]) await a.page.screenshot({ path: path.resolve(process.argv[3], onward ? 'end-onward.png' : 'end-play.png') }); await a.page.click('.b-end .b-jelly'); await a.page.waitForTimeout(300); const after = await a.page.evaluate(() => ({ left: now.left, state: document.querySelector('.beat')?.dataset.state ?? null, end: now.end?.items?.length >= 0, keep: now.end?.keep?.ink?.length }));
+    if (process.argv[3]) await a.page.screenshot({ path: path.resolve(process.argv[3], onward ? 'end-onward.png' : 'end-play.png') });
+    const band = await a.page.evaluate(() => { const { audio } = now.api.inside, on = () => audio.encore?.(performance.now()) !== null; return [on(), now.api.inside.state]; }); say('  판이 끝나도 밴드는 이어 연주한다', band[0] && band[1] === 'end', band.join(' ')); if (!onward) say('  앱이 멈추면 그 연주도 그친다', await a.page.evaluate(() => { now.api.pause(); return (now.api.inside.audio.encore?.(performance.now()) ?? null) === null; }));
+    const told = () => a.page.evaluate(() => now.ends), before = await told();
+    await a.page.click('.b-end .b-jelly'); await a.page.waitForTimeout(300); const after = await a.page.evaluate(() => ({ left: now.left, state: document.querySelector('.beat')?.dataset.state ?? null, ink: now.ends[0]?.keep?.ink?.length })), all = await told(), bad = all.flatMap((r) => checkResult(r, words)); say('  결과는 판이 끝날 때 꼭 한 번, 약속한 꼴로 알린다', before.length === 1 && all.length === 1 && !bad.length, `누르기 전 ${before.length}, 누른 뒤 ${all.length} ${bad.join(' ')}`); if (onward) { const rest = await a.page.evaluate(() => globalThis.left()); say('  연주가 흐르는 채로 나가도 남는 것이 없다', none(rest), JSON.stringify(rest)); }
     say(name, onward ? text === onward && after.left === 1 && after.state === null : text !== '' && after.left === 0 && after.state !== 'end', `「${text}」 곁에 ${small.join(', ')} ${JSON.stringify(after)}`); say('  큰 단추가 가운데에 선다', first); if (a.errors.length) say('  오류 없음', false, a.errors.join(' ')); await a.context.close();
   }
 }

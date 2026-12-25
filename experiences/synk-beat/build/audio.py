@@ -69,7 +69,9 @@ def talk(voice, back, sr, src, notes, beats, lead, folder):
     """말하고, 그 끝말이 박마다 멀어지며 메아리치는 사이에 가수가 들어온다"""
     out, song = [], voice[:, 0].copy()
     for q in src:
-        x, _ = load(os.path.join(folder, q['say'] + '.wav'), sr); said = json.load(open(os.path.join(folder, q['say'] + '.json'), encoding='utf-8'))['words']; i = lead + int(4 * q['bar']); beat = (beats[i + 8] - beats[i]) / 8; start = beats[i] + q.get('late', 0) * beat - onset(x, sr); end = start + said[-1]['end']; low = q.get('bed', 0)
+        x, _ = load(os.path.join(folder, q['say'] + '.wav'), sr); told = json.load(open(os.path.join(folder, q['say'] + '.json'), encoding='utf-8')); said = told['words']; bare = lambda s: ''.join(c for c in s if c.isalnum())
+        assert bare(told['text']) == bare(''.join(w['text'] for w in said)) == bare(''.join(q['words'])), f"{q['say']}: 녹음한 말은 「{told['text']}」인데 노래에는 「{' '.join(q['words'])}」라고 적혀 있다. 말소리를 다시 굽거나 적은 말을 고친다"
+        i = lead + int(4 * q['bar']); beat = (beats[i + 8] - beats[i]) / 8; start = beats[i] + q.get('late', 0) * beat - onset(x, sr); end = start + said[-1]['end']; low = q.get('bed', 0)
         y, at, sung = lift(song, sr, notes, beats, lead, q['sing']['line'], ''.join(q['words']).replace(' ', ''), lead + int(4 * q['sing']['bar'])); assert at > end - .1, f"{q['say']}: 말이 끝나기 전에 노래가 들어온다"; add(voice, y[:, None] * db(-2 - low / 2), sr, at)
         if low: bed(back, sr, start, at + len(y) / sr, low)
         around = back[int(start * sr):int(end * sr)]; loud = np.sqrt((around ** 2).mean()) * db(-1.8 - low / 3); s = press(filt(x, sr, 240, 4600), sr); s = np.tanh(s / level(s) * .55); s *= loud / level(s); under(back, sr, start + .10, end - .05, 1500); add(back, hall(s, sr, .20, .28), sr, start)

@@ -4,10 +4,11 @@ python -X utf8 build/timing.py <곡 폴더> --목소리 <wav> --반주 <wav> --�
 
 1) 반주의 때림에 일정한 박 격자를 맞춘다(빠르기와 첫 박).
 2) 목소리에서 홀소리가 솟는 자리를 찾는다. 노래에서 박으로 들리는 곳은 닿소리의 시작이 아니라 홀소리가 솟는 자리다.
-3) 위스퍼가 준 거친 자리에서 시작해 이 노래의 목소리로 배운 정렬기(align.py)가 글자마다의 자리를 고른다. 곡 폴더의 hand.txt에 눈으로 읽어 적은 줄은 그 16분 자리를 쓰고, 둘 다 가장 가까운 솟는 때로 다듬는다. 모든 줄을 손으로 적었으면 --거친과 --귀는 없어도 된다.
+3) 위스퍼가 준 거친 자리에서 시작해 이 노래의 목소리로 배운 정렬기(align.py)가 글자마다의 자리를 고른다. 곡 폴더의 hand.txt에 눈으로 읽어 적은 줄은 그 16분 자리를 쓰고, 둘 다 가장 가까운 솟는 때로 다듬는다. 모든 줄을 손으로 적었으면 --거친과 --귀, 곡 폴더의 cuts.json은 없어도 된다.
 4) 곡 폴더에 timing.json(글자, 시각, 길이, 높이, 격자와의 차이)을 적는다. --그림을 주면 소리 그림 위에 고른 자리를 그어 준다.
 """
-import argparse, json, os, re, sys, wave
+import argparse, hashlib, json, os, re, sys, wave
+from itertools import groupby
 import numpy as np
 from scipy.signal import stft
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -92,6 +93,17 @@ def peaks(v, floor):
     i = np.flatnonzero((v[1:-1] > v[:-2]) & (v[1:-1] >= v[2:]) & (v[1:-1] > floor)) + 1; return i
 
 
+def known(path, x, sr, guess):
+    """박은 재는 데 오래 걸려 반주 곁에 적어 둔다(<반주>.beats.npz). 같은 이름이라도 소리나 어림 빠르기가 바뀌면 다시 잰다"""
+    keep = path + '.beats.npz'; mark = hashlib.sha1(x.tobytes() + f'{sr} {guess}'.encode()).hexdigest(); old = {}
+    if os.path.exists(keep):
+        with np.load(keep) as z: old = dict(z)
+    # 표시(e)를 적기 전에 잰 저장본은 지금 반주보다 나중에 썼고 빠르기도 맞을 때만 믿는다
+    same = str(old['e']) == mark if 'e' in old else bool(old) and os.path.exists(path) and os.path.getmtime(keep) >= os.path.getmtime(path) and abs(float(old['a']) - guess) < 1
+    if not same: old = dict(zip('abcde', (*beats(x, sr, guess), mark))); np.savez(keep, **old)
+    return float(old['a']), old['b'], old['c'], old['d']
+
+
 def pitch(x, sr):
     import parselmouth
     p = parselmouth.Sound(x.astype(np.float64), sr).to_pitch_ac(time_step=.01, pitch_floor=110, pitch_ceiling=900, voicing_threshold=.35)
@@ -167,9 +179,8 @@ def learn(q, chars, lines, segs, at, ph, heads, beat, nears, tc, cue, r_, fix, q
 
 def main():
     p = argparse.ArgumentParser(); p.add_argument('곡'); p.add_argument('--목소리', required=True); p.add_argument('--반주', required=True); p.add_argument('--거친'); p.add_argument('--빠르기', type=float, required=True); p.add_argument('--그림'); p.add_argument('--볼', default=''); p.add_argument('--귀')
-    q = p.parse_args(); vx, sr = read(q.목소리); bx, bsr = read(q.반주); keep = q.반주 + '.beats.npz'
-    if not os.path.exists(keep): np.savez(keep, **dict(zip('abcd', beats(bx, bsr, q.빠르기))))    # 박은 오래 걸려 한 번만 잰다
-    bpm, beat, lag, four = (np.load(keep)[k_] for k_ in 'abcd'); bpm = float(bpm); lead = int(np.argmax(four)); six = 60 / bpm / 4
+    q = p.parse_args(); vx, sr = read(q.목소리); bx, bsr = read(q.반주)
+    bpm, beat, lag, four = known(q.반주, bx, bsr, q.빠르기); lead = int(np.argmax(four)); six = 60 / bpm / 4
     print(f'빠르기 {bpm:.3f}, 첫 박 {beat[0]:.4f}초, 마디의 첫 박은 {lead}번째(점수 {[round(float(x), 2) for x in four]}), 흐름(ms)', [round(float(d) * 1000) for _, d in lag[::4]])
     grid_t = np.concatenate([beat[:-1, None] + np.diff(beat)[:, None] * np.arange(4) / 4]).ravel()
     def near(s): k = int(np.argmin(abs(grid_t - s))); return grid_t[k], k
@@ -179,13 +190,21 @@ def main():
         if l.startswith('#'): continue
         if l.startswith('['): sec = l[1:-1]
         elif l: lines.append((sec, l))
-    chars = [(si, li, wi, c) for li, (si, l) in enumerate(lines) for wi, w in enumerate(l.split()) for c in w]; hand = read_hand(os.path.join(q.곡, 'hand.txt'), lines); own = [k_ - next(j for j in range(k_ + 1) if chars[j][1] == li) for k_, (_, li, _, _) in enumerate(chars)]; place = lambda g_: float(np.interp(g_ + lead * 4, np.arange(len(grid_t)), grid_t))
-    if len(hand) == len(lines): rough = [(c, place(hand[li][own[k_]][0])) for k_, (_, li, _, c) in enumerate(chars)]
+    chars = [(si, li, wi, c) for li, (si, l) in enumerate(lines) for wi, w in enumerate(l.split()) for c in w]; hand = read_hand(os.path.join(q.곡, 'hand.txt'), lines); own = [k_ - next(j for j in range(k_ + 1) if chars[j][1] == li) for k_, (_, li, _, _) in enumerate(chars)]; place = lambda g_: float(np.interp(g_ + lead * 4, np.arange(len(grid_t)), grid_t)); whole = len(hand) == len(lines)
+    if whole: rough = [(c, place(hand[li][own[k_]][0])) for k_, (_, li, _, c) in enumerate(chars)]
     else: rough = [(w['글'], w['시작']) for w in json.load(open(q.거친, encoding='utf-8'))]
     assert [c for *_, c in chars] == [c for c, _ in rough], '정렬 결과의 글자가 노랫말과 다르다'
-    t, v, loud = voice_rise(vx, sr); at = [r for _, r in rough]; cuts = json.load(open(os.path.join(q.곡, 'cuts.json'), encoding='utf-8')); segs = []; heads = set(); ph = []; k = 0
-    for c in cuts:                                             # 토막의 첫 글자는 위스퍼가 토막 처음에 붙여 버려 믿을 수 없다
-        words = [w for sec_, l in lines if sec_ in c['sec'] for w in l.split()]; segs.append({'from': c['from'] - .3, 'to': c['to'] + .2, 'words': words}); heads.add(k); at[k] = at[k + 1] - .25; k += sum(map(len, words)); ph += phones(words)
+    t, v, loud = voice_rise(vx, sr); at = [r for _, r in rough]; cut_ = os.path.join(q.곡, 'cuts.json'); segs = []; heads = set(); ph = []; k = 0
+    if whole: cuts = []; tokens = [[w for _, l in g for w in l.split()] for _, g in groupby(lines, key=lambda l: l[0])]      # 받아쓰기를 쓰지 않으니 구간마다 한 토막이면 된다
+    elif os.path.exists(cut_): cuts = json.load(open(cut_, encoding='utf-8')); tokens = [[w for s, l in lines if s in c['sec'] for w in l.split()] for c in cuts]
+    else: sys.exit(f'{cut_}이 없다. 받아쓰기로 재려면 토막마다 구간과 앞뒤 초를 적는다: [{{"sec": ["verse1"], "from": 18.8, "to": 36.4}}, …]. 모든 줄을 hand.txt에 적었으면 없어도 된다')
+    for i, words in enumerate(tokens):
+        n = sum(map(len, words)); heads.add(k); ph += phones(words)
+        if cuts:
+            c = cuts[i]; segs.append({'from': c['from'] - .3, 'to': c['to'] + .2, 'words': words})
+            if chars[k][1] not in hand: at[k] = at[k + 1] - .25 if n > 1 else float(np.clip(at[k], c['from'], c['to'] - .1))      # 토막의 첫 글자는 위스퍼가 토막 처음에 붙여 버려 믿을 수 없다
+        k += n
+    assert k == len(chars), f'cuts.json의 구간이 노랫말의 구간과 다르다(글자 {k}와 {len(chars)})'
     nears = lambda s_: grid_t[np.clip(np.searchsorted(grid_t, np.asarray(s_) - np.median(np.diff(grid_t)) / 2), 0, len(grid_t) - 1)]
     f_, tc, z_ = spectrum(vx, sr, .012); cue = cues(tc, z_, f_, t, v); r_ = lambda s_: np.interp(s_, t, v); quiet = lambda *_: None
     fix = {}

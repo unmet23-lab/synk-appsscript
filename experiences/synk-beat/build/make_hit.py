@@ -4,9 +4,11 @@
 tone은 나무 막대를 말랑한 채로 치는 소리(659.26Hz)다. 게임이 그 글자가 불리는 음의 한 옥타브 위로 옮겨 조약돌과 함께 낸다. 조약돌만 두면 노래와 따로 노는 딱 소리로 들린다
 (이름을 가리고 두 번 들려줘 손맛과 어울림이 조약돌만은 7·5와 7·5, 둘을 함께 내면 8·8과 9·7).
 """
-import json, os, sys, wave
+import os, sys
 import numpy as np
-SR = 44100; ART = sys.argv[1]; ONE = sys.argv[sys.argv.index('--하나씩') + 1] if '--하나씩' in sys.argv else None; rng = np.random.default_rng(3)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from foley import SR, drop, load, pcm, put, save, write
+ART = sys.argv[1]; ONE = sys.argv[sys.argv.index('--하나씩') + 1] if '--하나씩' in sys.argv else None; rng = np.random.default_rng(3)
 span = lambda ms: int(ms * SR / 1000)
 unit = lambda x: x / (np.abs(x).max() + 1e-9)
 
@@ -26,20 +28,13 @@ def rub(lo, hi, tau, ms=80, rise=.25):
     t = np.arange(span(ms)) / SR; return unit(band(rng.normal(size=span(ms)), lo, hi) * np.exp(-t / tau) * np.minimum(1, t / (rise / 1000)))
 
 
-def write(path, x):
-    with wave.open(path, 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes())
-
-
-with wave.open(os.path.join(ART, 'foley.wav')) as w: old = np.frombuffer(w.readframes(w.getnframes()), np.int16) / 32768
-marks = json.load(open(os.path.join(ART, 'foley.json')))
-if 'hit' in marks: old = old[:int(marks.pop('hit')[0] * SR)]
-marks.pop('tone', None)
-stone = unit(old[int(marks['stamp'][0] * SR):int(sum(marks['stamp']) * SR)])
+old, marks = load(ART); old = drop(old, marks, 'hit', 'tone')
+stone = unit(old[int(marks['stamp'][0] * SR):int(sum(marks['stamp']) * SR)] / 32768)
 parts = [(ring(612, .020, rise=.3), .80), (ring(1490, .0085, rise=.2, turn=.6), .62), (ring(2810, .0045, rise=.12, turn=1.1), .50), (ring(4550, .0022, rise=.08), .34), (rub(1800, 7000, .0022), .42), (rub(700, 2600, .010), .22), (band(stone, 90, 500), .45)]
 y = np.zeros(max(len(p) for p, _ in parts))
 for p, g in parts: y[:len(p)] += p * g
 y = np.tanh(unit(y) * .95 * 1.25) / np.tanh(1.25); k = span(30); y[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2; y = unit(y) * .94
 bar = sum(p * ring(659.26 * r, tau, 500, 1.1, turn) for r, p, tau, turn in ((1, 1, .16, 0), (2.0, .06, .096, .4), (3.98, .30, .036, .3), (9.9, .12, .009, 1.0))); bar = unit(unit(bar) + .30 * unit(band(rng.normal(size=len(bar)), 180, 900)) * np.exp(-np.arange(len(bar)) / SR / .007)) * .94; bar[-span(60):] *= np.cos(np.linspace(0, np.pi / 2, span(60))) ** 2
-gap = np.zeros(span(20)); marks['hit'] = [round(len(old) / SR, 4), round(len(y) / SR, 4)]; marks['tone'] = [round((len(old) + len(y) + len(gap)) / SR, 4), round(len(bar) / SR, 4)]; write(os.path.join(ART, 'foley.wav'), np.concatenate([old, y, gap, bar, gap])); json.dump(marks, open(os.path.join(ART, 'foley.json'), 'w'))
-if ONE: os.makedirs(ONE, exist_ok=True); write(os.path.join(ONE, 'hit.wav'), np.concatenate([np.zeros(span(300))] + [z for r in (1, 1.12, .89) for z in (np.interp(np.arange(int(len(y) / r)) * r, np.arange(len(y)), y) * .75, np.zeros(span(520)))]))
+save(ART, put(put(old, marks, 'hit', y, .02), marks, 'tone', bar, .02), marks)
+if ONE: os.makedirs(ONE, exist_ok=True); write(os.path.join(ONE, 'hit.wav'), pcm(np.concatenate([np.zeros(span(300))] + [z for r in (1, 1.12, .89) for z in (np.interp(np.arange(int(len(y) / r)) * r, np.arange(len(y)), y) * .75, np.zeros(span(520)))])))
 print(marks)

@@ -12,6 +12,9 @@ FIRST = ['k', 'K', 'n', 't', 'T', 'l', 'm', 'p', 'P', 's', 's', '', 'j', 'J', 'C
 MID = ['a', 'e', 'ya', 'e', 'v', 'e', 'yv', 'e', 'o', 'wa', 'we', 'we', 'yo', 'u', 'wv', 'we', 'wi', 'yu', 'U', 'Ui', 'i']
 LAST = ['', 'q', 'q', 'q', 'N', 'N', 'N', 'q', 'L', 'q', 'M', 'L', 'L', 'L', 'q', 'L', 'M', 'q', 'q', 'q', 'q', 'G', 'q', 'q', 'q', 'q', 'q', 'q']
 
+# 받침 뒤에 홀소리가 올 때 남는 끝소리와 넘어가는 첫소리. 키는 받침의 차례(ㄱ 1 … ㅎ 27)다. ㅇ(21)은 넘어가지 않고 ㅎ은 사라진다
+OVER = {1: ('', 'k'), 2: ('', 'K'), 3: ('q', 's'), 4: ('', 'n'), 5: ('N', 'j'), 6: ('', 'n'), 7: ('', 't'), 8: ('', 'l'), 9: ('L', 'k'), 10: ('L', 'm'), 11: ('L', 'p'), 12: ('L', 's'), 13: ('L', 'H'), 14: ('L', 'F'), 15: ('', 'l'), 16: ('', 'm'), 17: ('', 'p'), 18: ('q', 's'), 19: ('', 's'), 20: ('', 's'), 22: ('', 'j'), 23: ('', 'C'), 24: ('', 'X'), 25: ('', 'H'), 26: ('', 'F'), 27: ('', '')}
+
 
 def phones(words):
     """낱말들을 소리로. 받침 뒤에 홀소리가 오면 받침이 넘어간다. 답: 글자마다 [첫소리, 미끄럼, 홀소리, 끝소리]"""
@@ -20,8 +23,8 @@ def phones(words):
         c = [((ord(x) - 0xAC00) // 588, (ord(x) - 0xAC00) % 588 // 28, (ord(x) - 0xAC00) % 28) for x in w]; got = []
         for i, (a, b, d) in enumerate(c):
             v = MID[b]; glide = v[0] if len(v) > 1 and v[0] in 'yw' else ''; core = v[-1] if v != 'Ui' else 'U'; got.append([FIRST[a], glide, core, LAST[d]])
-        for i in range(len(c) - 1):                             # 이어 소리 내기: 밥을 → 바블
-            if c[i + 1][0] == 11 and c[i][2] and got[i][3] != 'G': got[i + 1][0] = {'N': 'n', 'M': 'm', 'L': 'l', 'q': 't'}[got[i][3]] if c[i][2] not in (19, 20, 22, 23, 1) else {19: 's', 20: 's', 22: 'j', 23: 'C', 1: 'k'}[c[i][2]]; got[i][3] = ''
+        for i in range(len(c) - 1):                             # 이어 소리 내기: 밥을 → 바블, 앞에 → 아페, 좋은 → 조은, 같이 → 가치
+            if c[i + 1][0] == 11 and c[i][2] in OVER: stay, go = OVER[c[i][2]]; got[i][3] = stay; got[i + 1][0] = {'t': 'j', 'H': 'C'}.get(go, go) if c[i + 1][1] == 20 else go
         out += got
     return out
 

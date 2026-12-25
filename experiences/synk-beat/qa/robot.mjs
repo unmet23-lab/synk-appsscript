@@ -11,9 +11,9 @@ export function simulate(chart, run, { know = 1, sd = .016, late = .004, miss = 
   }
   acts.sort((a, b) => a.t - b.t);
   for (const a of acts) {
-    run.advance(a.t); if (a.up) { run.release(a.lane, a.t); continue; } let { lane } = a; const tile = chart.tileAt(a.t);
-    if (a.n?.part === 'recall') { if (!tile) continue; lane = tile.lanes[a.blind ? Math.floor(r() * tile.lanes.length) : Math.max(0, tile.text.indexOf(a.n.text))]; }
-    run.press(lane, a.t, tile ? tile.text[tile.lanes.indexOf(lane)] : null); if (a.any) run.release(lane, a.t + .03);
+    run.advance(a.t); if (a.up) { run.release(a.lane, a.t); continue; } let { lane } = a;
+    if (a.n?.part === 'recall') { const tile = chart.tiles[a.n.set]; lane = tile.lanes[a.blind ? Math.floor(r() * tile.lanes.length) : Math.max(0, tile.text.indexOf(a.n.text))]; }
+    run.press(lane, a.t); if (a.any) run.release(lane, a.t + .03);
   }
   run.advance(chart.notes.at(-1).end + 3); return run.score();
 }
@@ -21,13 +21,13 @@ export function sit(game, { know = 1, sd = .016, late = .004, miss = 0, seed = 1
   const g = game.inside, r = seeded(seed), bell = () => (r() + r() + r() + r() + r() + r() - 3) / .7071, done = new Set();
   const tick = () => {
     if (g.state === 'end') return; setTimeout(tick, 40); if (g.state !== 'play') return; const now = performance.now(), t = g.audio.at(now), { chart } = g;
-    for (const n of chart.notes) if (n.charge !== undefined && !done.has(n.k) && n.charge > t - .1 && n.charge < t + .12) { done.add(n.k); if (r() < miss || skip.some(([a, b]) => n.t >= a && n.t <= b)) continue; setTimeout(() => { g.strike(n.lane, performance.now()); setTimeout(() => g.lift(n.lane, performance.now()), (n.t - n.charge + .06) * 1000); }, Math.max(0, (n.charge + bell() * sd - t) * 1000)); }
+    for (const n of chart.notes) if (n.charge !== undefined && !done.has(n.k) && n.charge > t - .1 && n.charge < t + .12 && n.charge <= until) { done.add(n.k); if (r() < miss || skip.some(([a, b]) => n.t >= a && n.t <= b)) continue; setTimeout(() => { g.strike(n.lane, performance.now()); setTimeout(() => g.lift(n.lane, performance.now()), (n.t - n.charge + .06) * 1000); }, Math.max(0, (n.charge + bell() * sd - t) * 1000)); }
     for (const n of chart.notes) {
       if (n.t < t - .02 || done.has(n.k)) continue; if (n.t > t + .12 || n.t > until) break; done.add(n.k); if (n.right === false) continue;
       let lane = n.lane, text = n.text; if (n.part === 'choose' && r() > know) { const w = chart.notes[chart.groups[n.group].notes[r() < .5 ? 0 : 1]]; lane = w.lane; }
       const s = Math.max(-.11, Math.min(.11, bell() * sd + late)), wait = Math.max(0, (n.t + s - t) * 1000), gone = r() < miss || skip.some(([a, b]) => n.t >= a && n.t <= b); if (gone) continue;
       setTimeout(() => {
-        const at = performance.now(); if (n.part === 'recall') { const tile = chart.tileAt(g.audio.at(at)); if (!tile) return; let i = tile.text.indexOf(n.text); if (r() > know) i = Math.floor(r() * tile.lanes.length); lane = tile.lanes[Math.max(0, i)]; }
+        const at = performance.now(); if (n.part === 'recall') { const tile = chart.tiles[n.set]; let i = tile.text.indexOf(n.text); if (r() > know) i = Math.floor(r() * tile.lanes.length); lane = tile.lanes[Math.max(0, i)]; }
         g.strike(lane, at); setTimeout(() => g.lift(lane, performance.now()), n.kind === 'hold' ? Math.max(60, (n.end - n.t) * 1000) : 70);
       }, wait);
     }

@@ -10,17 +10,30 @@ export const poured = (n, t) => Math.min(1, Math.max(0, (t - n.tail) / (n.end - 
 /** seen(n): 그 물음의 뜻이 답하기 전부터 보이고 있었는지. 떼창은 뜻을 보고 말을 떠올리는 일이라 도움으로 치지 않는다 */
 export function createRun(chart, { width = 'normal', seen = () => false } = {}) {
   const win = WINDOWS[width], { notes } = chart, done = new Array(notes.length).fill(null), held = new Map(), sung = new Map(), asked = [];
-  let head = 0, streak = 0, best = 0;
+  let head = 0, streak = 0, best = 0, wide = null;
   const reach = win[2], covers = (n, lane) => lane >= n.lane && lane < n.lane + n.span;
   const settle = (k, what) => { done[k] = what; const g = notes[k].group; if (g !== undefined) for (const j of chart.groups[g].notes) done[j] ??= { type: 'gone' }; };
   /** 떼창에서 말을 못 고르면 그 말의 남은 글자도 불리지 않는다 */
   const lost = (n) => n.follow !== undefined && done[n.follow]?.type !== 'hit';
-  /** 글자마다 잉크를 남긴다. 잘못 고른 글자는 그 글자가 옅게 찍힌다 */
-  const print = (n, ink, wrong = null) => { n.at.forEach((i, j) => sung.set(i, { ink, wrong: wrong ? wrong[j] ?? null : null })); };
+  /** 글자마다 잉크를 남긴다. 잘못 고른 글자는 그 글자가 옅게 찍힌다(bad). 떼창에서 틀린 말은 글자 수가 달라 찍을 자리가 없으니 빈자리로 둔다 */
+  const print = (n, ink, wrong = null) => { n.at.forEach((i, j) => sung.set(i, wrong === null ? { ink, wrong: null } : n.part === 'recall' || !wrong[j] ? { ink: 0, wrong: null, bad: true } : { ink, wrong: wrong[j], bad: true })); };
+  /** 그 말을 물을 때 이 줄에 놓인 말. 아무 말도 놓이지 않은 줄이면 null */
+  const tileOf = (n, lane) => { const s = chart.tiles[n.set]; return s.text[s.lanes.indexOf(lane)] || null; };
+  /** 지금 손 밑에 놓일 떼창의 말. 아직 답할 수 있는 말이면 그 말이고, 답했거나 때가 지났으면 다음 말이다. 화면에 뜬 젤리와 판정이 늘 같은 말을 본다 */
+  function calling(t) {
+    let pick = null;
+    for (let k = head; k < notes.length; k += 1) {
+      const n = notes[k]; if (n.part !== 'recall' || done[k] || t > n.t + reach) continue;
+      if (pick) return Math.abs(t - n.t) < t - pick.t ? n : pick; if (t - n.t <= win[1]) return n; pick = n;
+    }
+    return pick;
+  }
   const answer = (n, right, t) => { if (n.part === 'choose' || n.part === 'recall') asked.push({ word: n.word, at: n.at, right, how: n.how, helped: n.part === 'choose' && !!seen(n), ms: Math.max(0, Math.round((t - n.shown) * 1000)) }); };
 
-  /** 줄을 눌렀다. 답: { type: 'hit'|'wrong'|'empty', k, grade, late(초, 빠르면 음수) } */
+  /** 줄을 눌렀다. 떼창에서 고른 말은 그 말을 물을 때 이 줄에 놓인 말이다(letter로 따로 알려 줄 수도 있다). 답: { type: 'hit'|'wrong'|'empty', k, grade, late(초, 빠르면 음수) } */
   function press(lane, t, letter = null) {
+    // 넓은 젤리를 두 엄지로 함께 누르면 둘째 손가락도 그 젤리의 것이다. 다음 글자를 미리 친 것으로 세지 않는다
+    if (wide && t >= wide.t && t - wide.t < .06 && lane !== wide.lane && covers(wide.n, lane)) return { type: 'empty', lane, double: true };
     let pick = -1;
     for (let k = head; k < notes.length && notes[k].t <= t + reach; k += 1) {
       const n = notes[k]; if (done[k] || t > n.t + reach || !covers(n, lane) || (n.follow !== undefined && !done[n.follow])) continue;
@@ -30,10 +43,11 @@ export function createRun(chart, { width = 'normal', seen = () => false } = {}) 
     if (pick < 0) return { type: 'empty', lane };
     if (lost(notes[pick])) { settle(pick, { type: 'gone' }); print(notes[pick], 0); return { type: 'empty', lane }; }
     const n = notes[pick], late = t - n.t, off = Math.abs(late), grade = off <= win[0] ? 0 : off <= win[1] ? 1 : 2;
-    const right = n.part === 'recall' ? letter === n.text : n.right !== false;
+    const call = n.part === 'recall', said = call ? letter ?? tileOf(n, lane) : n.text; if (call && !said) return { type: 'empty', lane };
+    const right = call ? said === n.text : n.right !== false; wide = n.span > 1 ? { n, lane, t } : null;
     if (!right) {
-      const wrong = n.part === 'recall' ? letter : n.text; settle(pick, { type: 'wrong' }); print(n, INK[2] * .7, wrong); answer(n, false, t); streak = 0;
-      return { type: 'wrong', k: pick, lane, late, text: wrong };
+      settle(pick, { type: 'wrong' }); print(n, INK[2] * .7, said); answer(n, false, t); streak = 0;
+      return { type: 'wrong', k: pick, lane, late, text: said };
     }
     settle(pick, { type: 'hit', grade, late, lane }); print(n, INK[grade]); answer(n, true, t); streak += 1; best = Math.max(best, streak);
     if (n.kind === 'hold') { held.set(lane, pick); sung.get(n.at.at(-1)).held = 0; }                 // held: 길게 부르는 마지막 글자를 어디까지 눌렀는지(0에서 1). 종이의 글자가 그만큼 차오른다. 점수에는 넣지 않는다
@@ -63,12 +77,12 @@ export function createRun(chart, { width = 'normal', seen = () => false } = {}) 
     let hand = 0, handAll = 0, word = 0, wordAll = 0, letters = 0;
     for (const n of notes) {
       if (n.right === false || n.part === 'talk') continue;
-      for (const i of n.at) { const s = sung.get(i), ink = !s ? 0 : s.wrong ? -chart.guess(n) : s.ink; if (ink > 0) letters += 1; if (n.part === 'all') { hand += Math.max(0, ink); handAll += 1; } else { word += ink; wordAll += 1; } }
+      for (const i of n.at) { const s = sung.get(i), ink = !s ? 0 : s.bad ? -chart.guess(n) : s.ink; if (ink > 0) letters += 1; if (n.part === 'all') { hand += Math.max(0, ink); handAll += 1; } else { word += ink; wordAll += 1; } }
     }
     const share = wordAll ? chart.wordShare : 0, h = handAll ? hand / handAll : 1, w = wordAll ? Math.max(0, word / wordAll) : 0;
     return { full: h * (1 - share) + w * share, hand: h, word: wordAll ? w : null, letters, all: handAll + wordAll, best };
   }
-  return { press, release, advance, score, done, sung, asked, held, get streak() { return streak; }, get head() { return head; }, get over() { return head >= notes.length; } };
+  return { press, release, advance, calling, score, done, sung, asked, held, get streak() { return streak; }, get head() { return head; }, get over() { return head >= notes.length; } };
 }
 
 /** 앱에 돌려줄 결과. 말을 몰랐다면 할 수 없었던 순간만 담는다. first는 이 판의 첫 답이면서 뜻을 보지 않고 답한 것이다 */
