@@ -96,12 +96,12 @@
       later(base + cells.length * 620 + 900, () => { finish(); pick(1); });
     };
     cells.forEach((c, i) => {
-      const go = () => { if (timers.length) finish(); pick(i); };
+      const go = () => { finish(); pick(i); };                 // 시연이 시작되기 전에 골라도, 뒤늦게 시작해 고른 것을 지우지 않는다
       c.addEventListener('click', go);
       c.addEventListener('focus', () => { if (c.matches(':focus-visible')) go(); });
-      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !timers.length && !loud) go(); });
+      c.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !timers.length && !loud) pick(i); });
     });
-    sound.addEventListener('click', () => { const on = !loud; if (timers.length) finish(); if (on) { pick(5); load(film); } voice(on); run(); });
+    sound.addEventListener('click', () => { const on = !loud; finish(); if (on) { pick(5); load(film); } voice(on); run(); });
     film.addEventListener('error', () => { if (loud) { voice(false); delete film.dataset.now; run(); } });
     pick(1);
     onStage(draft, (on) => { here = on; if (on && !done && !halted()) start(); run(); });
