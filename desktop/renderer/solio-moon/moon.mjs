@@ -10,6 +10,12 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + 
 const lonOf = m => clamp((m / 60 - 14.5) / 8.5 * .85, -.95, .95), minOf = l => clamp(Math.round((l / .85 * 8.5 + 14.5) * 2) * 30, 360, 1380);
 const spring = (x, k, z = 1) => ({ x, to: x, v: 0, k, c: 2 * Math.sqrt(k) * z }), step = (s, dt) => { s.v += (s.k * (s.to - s.x) - s.c * s.v) * dt; s.x += s.v * dt; };
 const el = (tag, cls, more = {}) => Object.assign(document.createElement(tag), { className: cls, ...more });
+const WRITING = [['받아 적고 있어요.']];
+/* 말을 넘기고 기다리는 동안의 글. 받아쓰기 파일을 다 받은 뒤에는 받아 적는 중이라고 바꿔 알린다(99%에 멈춘 듯 보이지 않게). 바꿀 것이 없으면 null이다 */
+export function waiting({ state, percent }, was) {
+  if (state === 'getting') return { act: `${percent}%`, ...(was === 'getting' ? {} : { words: ['처음 한 번만 ', ['받아쓰기를 준비하고 있어요.']] }) };
+  return state === 'writing' && was === 'getting' ? { act: '', words: WRITING } : null;
+}
 const FAILS = { MIC_OFF: ['마이크가 꺼져 있어요. ', ['글로 치시면 그대로 새겨져요.']], MIC_NONE: ['마이크를 찾지 못했어요. ', ['글로 치시면 그대로 새겨져요.']], VOICE_EMPTY: ['잘 듣지 못했어요. ', ['달을 톡 건드리고 한 번 더 말씀해 주세요.']],
   VOICE_OFFLINE: ['받아쓰기를 준비하다가 인터넷이 끊겼어요. ', ['달을 톡 건드리면 이어서 해요.']], VOICE_SPACE: ['이 PC에 빈자리가 모자라 받아 적지 못했어요. ', ['글로 치시면 새겨져요.']], VOICE_SETUP: ['이 PC에서는 아직 받아 적지 못해요. ', ['글로 치시면 그대로 새겨져요.']] };
 /* 적어 두지 못한 까닭. 앞의 둘은 말을 고쳐야 적힌다 */
@@ -108,8 +114,8 @@ export function createMoon({ host, port, sound = () => true, calm = false, onClo
   }
   /* 다 들었다. 받아 적는 동안 들은 결이 달에서 숨 쉰다. 처음 한 번은 받아쓰기를 준비하느라 오래 걸린다 */
   async function write(again) {
-    const my = S.run, mine = ear; ear = null; S.pcm = null; mode('write'); snd.press(); snd.scratch(0); M.size.to = 1; tell({ words: [['받아 적고 있어요.']] }); let shown = ''; const poll = setInterval(async () => {
-      const s = await port.ear(); if (!alive(my, 'write') || s.state !== 'getting') return; const a = `${s.percent}%`; if (!shown) tell({ words: ['처음 한 번만 ', ['받아쓰기를 준비하고 있어요.']], act: a }); else act.textContent = a; shown = a;
+    const my = S.run, mine = ear; ear = null; S.pcm = null; mode('write'); snd.press(); snd.scratch(0); M.size.to = 1; tell({ words: WRITING }); let was = ''; const poll = setInterval(async () => {
+      const s = await port.ear(); if (!alive(my, 'write')) return; const w = waiting(s, was); if (!w) return; was = s.state; if (w.words) tell(w); else act.textContent = w.act;
     }, 700);
     let r, pcm = again; try { pcm ??= await mine.stop(); r = await port.hear(pcm); } catch { r = { ok: false, code: 'VOICE_EMPTY' }; } clearInterval(poll); if (!alive(my, 'write')) return;
     if (r.code === 'VOICE_OFFLINE') { S.pcm = pcm; mode('retry'); P.heat = 0; snd.no(); tell({ words: FAILS.VOICE_OFFLINE, act: '한 말은 그대로 있어요.' }); return; } if (!r.ok) { oops(r.code); return; }

@@ -5,6 +5,7 @@ import { read, oldOf, twinOf, leftOf, namesOf, tired, freeOn, letter, clock, jos
 import { createMoonPort } from '../renderer/solio-moon/host.mjs';
 import { heard } from '../renderer/solio-moon/heard.mjs';
 import { openMic } from '../renderer/solio-moon/mic.mjs';
+import { waiting } from '../renderer/solio-moon/moon.mjs';
 import { createNight } from '../renderer/solio-moon/night.mjs';
 import { syllables, cut, carve, WIDE } from '../renderer/solio-moon/globe.mjs';
 
@@ -234,4 +235,10 @@ test('창구: 받아 적은 글은 일정의 이름으로 다듬어 건넨다', 
   const d = desk([ev('a', '다온상점 미팅', 25, 840)]), moon = { open: async () => ({ ok: true, today: '2026-12-22', days: [], letters: [], tonight: [], mic: true }) }; let r = { ok: true, text: '다운 상점 미팅 취소됐어' };
   const port = createMoonPort({ moon: { ...moon, hear: async () => r }, chief: { agenda: d.agenda }, copy: async () => true, now: () => at(22, 1170) }); await port.open();
   assert.deepEqual(await port.hear(new ArrayBuffer(2)), { ok: true, text: '다온상점 미팅 취소됐어' }); r = { ok: false, code: 'VOICE_EMPTY' }; assert.deepEqual(await port.hear(new ArrayBuffer(2)), r);
+});
+test('받아쓰기 파일을 다 받으면 받아 적는 중이라고 바꿔 알린다', () => {
+  const lines = []; let was = '';
+  for (const s of [{ state: 'ready', percent: 0 }, { state: 'getting', percent: 0 }, { state: 'getting', percent: 99 }, { state: 'writing', percent: 99 }, { state: 'writing', percent: 99 }, { state: 'idle', percent: 0 }]) { const w = waiting(s, was); if (w) { was = s.state; lines.push([w.words?.flat().join('') ?? '', w.act]); } }
+  assert.deepEqual(lines, [['처음 한 번만 받아쓰기를 준비하고 있어요.', '0%'], ['', '99%'], ['받아 적고 있어요.', '']]);
+  assert.equal(waiting({ state: 'writing', percent: 0 }, ''), null);    // 이미 받아 둔 뒤에는 처음 글 그대로다
 });
