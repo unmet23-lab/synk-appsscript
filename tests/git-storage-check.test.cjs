@@ -447,6 +447,33 @@ function traced(f) {
   return { env: { GIT_TRACE: file }, calls: () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '') };
 }
 
+test('partial clone range check fetches new and moved files together, and one by one only without an origin', async t => {
+  const f = fixture(t, { maxBlobBytes: 4096, maxTotalBytes: 100000 });
+  for (let i = 0; i < 3; i++) f.write(`old/${i}.txt`, `kept source ${i}\n`);
+  f.git(['add', '--', 'old']);
+  f.git(['commit', '-q', '-m', 'three files']);
+  const base = f.git(['rev-parse', 'HEAD']);
+  f.git(['mv', 'old', 'moved']);
+  for (let i = 0; i < 3; i++) f.write(`new/${i}.txt`, `new source ${i}\n`);
+  f.git(['add', '--', 'new']);
+  f.git(['commit', '-q', '-m', 'move a folder and add three files']);
+  f.git(['config', 'uploadpack.allowFilter', 'true']);
+  f.git(['config', 'uploadpack.allowAnySHA1InWant', 'true']);
+  async function fetches(remote) {
+    const clone = path.join(f.root, `partial-${remote}`), trace = traced(f);
+    execFileSync('git', ['-c', 'protocol.file.allow=always', 'clone', '-q', '-o', remote, '--no-local', '--no-checkout', '--filter=blob:none',
+      pathToFileURL(f.root).href, clone], { env: f.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const result = await checkRepository({ base, head: 'HEAD', allowLazyFetch: true }, clone, { ...f.env, ...trace.env });
+    assert.equal(result.ok, true);
+    assert.equal(result.newBlobs, 3);
+    const named = spawnSync('git', ['-C', clone, 'config', '--name-only', '--get-regexp', '^remote\\.'], { env: f.env, encoding: 'utf8', windowsHide: true });
+    assert.ok(named.stdout.trim().split(/\r?\n/).every(key => key.startsWith(`remote.${remote}.`)), named.stdout);
+    return (trace.calls().match(/built-in: git fetch/g) || []).length;
+  }
+  assert.equal(await fetches('origin'), 2, 'the policy file, then the six files together');
+  assert.ok(await fetches('upstream') >= 7, 'the policy file and each file');
+});
+
 test('below the size limits the verdict matches the whole-history walk without running it', async t => {
   const f = fixture(t, { maxBlobBytes: 64, maxTotalBytes: 10000 }, { 'notes/old.md': 'first version\n', 'assets/runtime.png': 'existing bytes' });
   f.write('notes/old.md', 'second version\n');

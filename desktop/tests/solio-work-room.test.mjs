@@ -185,6 +185,95 @@ test('품목을 먼저 적고 글을 붙여도, 추가금이 붙는 주문이거
   }
 });
 
+test('다 읽지 못한 가격표의 새 견적: 찾은 값과 가격표를 함께 보이고, 품목을 고치면 앞 품목의 값은 비우고 되돌리면 되살린다', async t => {
+  const TEES = '단체 티셔츠 12,000원/장, 후드티 3만원/장, 맨투맨 25,000원부터, 30장 이상 10% 할인', s = shop('sheet', {}, { identity: { industry: '인쇄' }, essence: { products: '단체 티셔츠, 후드티, 맨투맨', pricing: `${TEES};영업시간: 09:00~18:00;최소 준비시간: 4시간` } });
+  const v = await mount(t, s), price = () => v.at('q:new|price').value, paper = () => v.root.querySelector('.wk-paper'), bold = () => [...paper().querySelectorAll('b')].map(b => b.textContent).join(' '), why = () => v.root.querySelector('[id="n-q:new|price"]')?.textContent || '';
+  assert.match(v.text(), /가격표를 넣어 두면 가격이 저절로 들어갑니다/);
+  await v.type('q:new|text', '단체 티셔츠 10장 1월 5일 오후 2시까지 될까요?', true);
+  await v.until(() => price() === '12,000', '또렷이 적힌 값을 넣는다');
+  assert.deepEqual([paper().querySelector('.wk-txt').textContent, bold()], [TEES, '단체 티셔츠'], '적으신 글 그대로 보이고 지금 품목의 낱말만 굵다');
+  assert.match(v.text(), /한 장 가격/);
+  assert.doesNotMatch(v.text(), /가격표를 넣어 두면/, '가격표가 보이는데 넣어 두라고 말하지 않는다');
+  await v.type('q:new|item', '맨투맨');
+  assert.deepEqual([price(), bold(), why()], ['', '맨투맨', ''], '앞 품목의 값을 다른 품목의 값으로 남기지 않는다');
+  await v.type('q:new|item', '단체티셔츠');
+  assert.deepEqual([price(), why()], ['12,000', '가격은 가격표의 「단체 티셔츠」 것을 넣었습니다.']);
+  // 되돌린 품목은 손으로 적은 것이 아니라 읽은 것이다. 받은 글의 수량만 고치셔도 찾아 넣은 값이 남는다
+  await v.type('q:new|text', '단체 티셔츠 12장 1월 5일 오후 2시까지 될까요?', true);
+  await v.until(() => v.at('q:new|count').value === '12', '고친 글을 다시 읽는다');
+  assert.deepEqual([v.at('q:new|item').value, price()], ['단체 티셔츠', '12,000']);
+  // 받은 글을 지우신 뒤에도 찾아 넣은 값은 그 품목의 것이다
+  await v.type('q:new|text', '', true);
+  await v.type('q:new|item', '맨투맨');
+  assert.equal(price(), '', '글을 지워도 앞 품목의 값을 다른 품목의 값으로 남기지 않는다');
+  await v.type('q:new|item', '단체 티셔츠');
+  assert.equal(price(), '12,000');
+  await v.type('q:new|text', '단체 티셔츠 10장 1월 5일 오후 2시까지 될까요?', true);
+  await v.until(() => paper(), '글을 다시 붙이면 가격표도 다시 보인다');
+  await v.type('q:new|price', '11,000');
+  await v.type('q:new|item', '후드티');
+  assert.deepEqual([price(), bold()], ['11,000', '후드티'], '손으로 적은 값은 품목을 고쳐도 그대로고 가격표도 곁에 남는다');
+  await v.click('견적 만들기');
+  assert.deepEqual((await s.studio('open')).model.orders.map(o => [o.item, o.price, o.count]), [['후드티', 11000, 10]]);
+  assert.match(v.text(), /후드티 10장/, '다 읽지 못한 가격표라도 적어 두신 세는 말을 따른다');
+});
+
+test('새 견적의 가격표와 찾아 넣은 값: 취소 글을 비워도, 적은 값을 지워도, 업무 폴더를 바꿔도 엉뚱한 품목이나 앞 가게의 값이 남지 않는다', async t => {
+  const TEES = '단체 티셔츠 12,000원/장, 후드티 3만원부터, 30장 이상 10% 할인', ASK = '단체 티셔츠 10장 1월 5일 오후 2시까지 될까요?', canon = { identity: { industry: '인쇄' }, essence: { products: '단체 티셔츠, 후드티', pricing: TEES } }, s = shop('sheet-2', FOLDER, canon);
+  await s.run({ action: 'connect' });
+  const v = await mount(t, s), price = () => v.at('q:new|price').value, paper = () => v.root.querySelector('.wk-paper .wk-txt')?.textContent || '';
+  await v.type('q:new|text', ASK, true);
+  await v.until(() => price() === '12,000', '또렷이 적힌 값을 넣는다');
+  // 취소하는 글로 바꿔 붙였다가 비우면, 앞 글에서 찾은 값은 그 품목과 함께 움직인다
+  await v.type('q:new|text', '주문 취소할게요', true);
+  await v.until(() => v.btn('글을 비우고 직접 적기'), '취소로 보이는 글을 알린다');
+  await v.click('글을 비우고 직접 적기');
+  await v.type('q:new|item', '후드티');
+  assert.equal(price(), '', '취소한 티셔츠의 값을 후드티의 값으로 남기지 않는다');
+  // 값을 손으로 적은 뒤 글을 다시 읽어도, 적은 값을 지우면 가격표가 다시 보인다
+  await v.type('q:new|item', '단체 티셔츠');
+  await v.type('q:new|price', '10,500');
+  await v.type('q:new|text', ASK.replace('10장', '20장'), true);
+  await v.until(() => v.at('q:new|count').value === '20', '글을 다시 읽는다');
+  assert.equal(price(), '10,500');
+  await v.type('q:new|price', '');
+  assert.equal(paper(), TEES);
+  // 업무 폴더를 바꾸면 앞 가게의 가격표도, 되살릴 값도 없다
+  await v.type('q:new|item', '');
+  await v.type('q:new|text', ASK, true);
+  await v.until(() => price() === '12,000', '지운 칸에는 다시 찾은 값을 넣는다');
+  v.room.show({ account: 'qa-owner', target: { tab: 'data', id: 'folder', seq: 1 } });
+  s.move('둘째 가게 자료');
+  canon.essence = { products: '명함', pricing: '명함 2만원' };
+  await v.click('다른 폴더로 바꾸기');
+  await v.until(() => /둘째 가게 자료/.test(v.text()), '새 업무 폴더를 연다');
+  v.room.show({ account: 'qa-owner', target: { tab: 'orders', id: 'new', seq: 2 } });
+  assert.deepEqual([paper(), price()], ['', '']);
+  await v.type('q:new|item', '기타');
+  await v.type('q:new|item', '단체 티셔츠');
+  assert.equal(price(), '', '앞 가게에서 찾은 값을 되살리지 않는다');
+});
+
+test('수량을 늘려 값이 맞는지 여쭐 때는, 다 읽은 가격표라도 적어 두신 글을 곁에 보인다', async t => {
+  const pricing = '티셔츠 1장 12,000원\n30장 이상 10% 할인', open = async name => { const v = await mount(t, shop(name, {}, { identity: { industry: '인쇄' }, essence: { products: '티셔츠', pricing } })); return [v, () => v.root.querySelector('.wk-paper .wk-txt')?.textContent || '']; }, [v, paper] = await open('sheet-3');
+  await v.type('q:new|text', '티셔츠 10장 1월 5일 오후 2시까지 될까요?', true);
+  await v.until(() => v.at('q:new|price').value === '12,000', '다 읽은 가격표의 값을 넣는다');
+  assert.equal(paper(), '', '값이 또렷할 때는 가격표를 펼치지 않는다');
+  await v.type('q:new|count', '40');
+  await v.click('견적 만들기');
+  await v.until(() => v.btn('이 금액으로 만들기'), '30장부터 다른 값이라 한 번 여쭌다');
+  assert.equal(paper(), pricing);
+  // 받은 글 없이 손으로만 적은 견적에서도 같다
+  const [hand, sheet] = await open('sheet-4');
+  for (const [name, value] of [['item', '티셔츠'], ['count', '40'], ['date', '2027-01-05'], ['time', '14:00']]) await hand.type(`q:new|${name}`, value);
+  assert.deepEqual([hand.at('q:new|price').value, sheet()], ['12,000', '']);
+  await hand.click('견적 만들기');
+  await hand.until(() => hand.btn('이 금액으로 만들기'), '손으로 적은 수량도 한 번 여쭌다');
+  assert.equal(sheet(), pricing);
+  await hand.click('이 금액으로 만들기');
+  assert.equal(sheet(), '', '그 금액으로 만드신 뒤에는 접는다');
+});
+
 test('손으로만 적은 견적도 만들기 전에 받는 날의 값과 견주어 여쭙고, 누르면 그날의 값으로 고친다', async t => {
   const fill = async (v, price) => { await v.type('q:new|item', '가족사진'); await v.type('q:new|date', '2026-12-26'); await v.type('q:new|time', '14:00'); if (price) await v.type('q:new|price', price); await v.click('견적 만들기'); }, orders = async s => (await s.studio('open')).model.orders.map(o => [o.item, o.price]);
   const s = shop('net', {}, WEEK()), v = await mount(t, s);

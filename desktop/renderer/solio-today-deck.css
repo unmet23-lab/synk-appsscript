@@ -179,6 +179,10 @@
 #portal-entry .room-list .tk-num{position:relative;display:block}
 #portal-entry .room-list .tk-num input{padding-right:38px;font-family:var(--tl-num)}
 #portal-entry .room-list .tk-num i{position:absolute;top:0;right:14px;font-size:15px;font-style:normal;line-height:46px;color:var(--td-mute);pointer-events:none}
+#portal-entry .room-list .tk-sheet .d-lb{margin-top:16px}
+#portal-entry .room-list .tk-paper{max-height:146px;overflow-y:auto;margin-top:6px;font-size:14.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--td-mute);user-select:text;outline:none}
+#portal-entry .room-list .tk-paper b{font-weight:700;color:var(--td-ink)}
+#portal-entry .room-list .tk-paper:focus-visible{outline:2px solid var(--td-ink);outline-offset:4px}
 #portal-entry .room-list .tk-total{margin:14px 0 0;font-size:17px;font-weight:800;letter-spacing:-.03em;text-align:right}
 #portal-entry .room-list .tk-rest{order:1;display:flex;justify-content:center;gap:2px}
 
@@ -299,7 +303,7 @@
   #portal-entry .room-list .tk-text{height:116px;margin-top:14px}
   #portal-entry .room-list .tk .d-wrap:has(.tk-form)>.d-h{order:-3}
   #portal-entry .room-list .tk .tk-form{order:-2}
-  #portal-entry .room-list .tk .tk-form~:is(.tk-total,.d-note){order:-1}
+  #portal-entry .room-list .tk .tk-form~:is(.tk-sheet,.tk-total,.d-note){order:-1}
 }
 /* ── 아주 낮은 판(높이 420px 이하, 가장 작은 창에서 150%로 키운 때): 카드가 자리를 더 쓰고, 글이 설 자리를 먼저 남긴다 ── */
 @container tl (max-height:420px) and (min-aspect-ratio:1/1){
