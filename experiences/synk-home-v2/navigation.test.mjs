@@ -353,10 +353,13 @@ test('홈페이지 이동 준비', async t => {
         await page.route('**/*', route => {
           const request = route.request(), url = new URL(request.url());
           if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
+          // 글꼴도 내준다: 막으면 깃허브의 리눅스에서는 더 넓은 대체 글꼴로 영어 제목이 한 줄 더 접힌다
+          if (url.origin === origin && url.pathname.endsWith('.woff2')) return route.fulfill({ contentType: 'font/woff2', body: fs.readFileSync(new URL(url.pathname.slice(1), root)) });
           if (url.origin !== origin || !url.pathname.endsWith('.css')) return route.abort();
           return route.fulfill({ contentType: 'text/css', body: source(url.pathname.slice(1)) });
         });
         await page.goto(origin + start, { waitUntil: 'load' });
+        await page.evaluate(() => document.fonts.ready.then(() => {}));
         const gap = await page.evaluate(path => {
           const box = q => document.querySelector(q).getBoundingClientRect();
           if (path.includes('studio')) {
