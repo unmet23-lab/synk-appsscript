@@ -1,4 +1,4 @@
-// 방의 뼈대. 세 방이 한 벌을 나눠 쓴다. 이름과 칸은 방에 들어설 때 껍데기(room/shell.mjs)가 채운다.
+// 방의 뼈대. 모든 방이 한 벌을 나눠 쓴다. 이름과 칸은 방에 들어설 때 껍데기(room/shell.mjs)가 채운다.
 import { RATING_LABELS, UI_COPY, UX_COPY } from '../core/index.mjs';
 import { ASSETS, ICON, NEW_COPY, esc } from '../ui/dom.mjs';
 

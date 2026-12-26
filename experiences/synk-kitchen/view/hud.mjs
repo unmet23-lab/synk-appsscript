@@ -1,5 +1,9 @@
 // 화면 위의 글: 손님의 말, 낱말의 뜻, 나가기와 소리. 그림은 모두 view/scene.mjs가 그린다.
-import { breaks } from './breaks.mjs';
+import { stack } from './breaks.mjs';
+import { isWide } from './wide.mjs';
+
+/** 밤의 가로 화면에서 줄과 줄 사이(글자 크기의 몇 배) */
+const LEAD = 1.32;
 
 const CSS = `
 .kt{position:absolute;inset:0;overflow:hidden;background:#04060d;color:#fff;font-family:"SUIT Variable","SUIT",sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none;overscroll-behavior:none}
@@ -41,9 +45,9 @@ export class Hud {
     this.words = []; this.t = 0; this.until = 0;
   }
 
-  /** 화면 크기에 맞춘다. 세로 화면은 두 전구 사이, 가로 화면은 손님의 오른쪽 어두운 골목이 글자리다 */
-  size(w, h, { left = 0.17, right = 0.17, top = null, tall = 9e9 } = {}) {
-    const wide = this.wide = w / h > 0.8, fs = this.ink ? (wide ? Math.min(48, h * 0.052, w * 0.031) : Math.min(36, w * 0.082)) : wide ? Math.min(46, h * 0.048) : Math.min(30, w * 0.0725); this.fs = fs; this.tall = tall; this.box = [w * left, w * (1 - right)]; const r = this.root.style; r.setProperty('--fs', fs.toFixed(1) + 'px'); r.setProperty('--say', (top ?? h * 0.042).toFixed(0) + 'px'); r.setProperty('--l', (w * left).toFixed(0) + 'px'); r.setProperty('--r', (w * right).toFixed(0) + 'px'); this.root.classList.toggle('wide', wide); if (this.words.length) this.fit();
+  /** 화면 크기에 맞춘다. 세로 그림은 두 전구 사이, 가로 그림은 손님의 오른쪽 어두운 골목이 글자리다. wide는 지금 서 있는 그림이다. 창을 막 돌려 새 그림이 오는 동안에는 창의 꼴과 다르다 */
+  size(w, h, { wide = isWide(w, h), left = 0.17, right = 0.17, top = null, tall = 9e9, seat = w } = {}) {
+    this.wide = wide; const fs = this.ink ? (wide ? Math.min(48, h * 0.052, w * 0.031) : Math.min(Math.max(36, h * 0.040), seat * 0.082)) : wide ? Math.min(46, h * 0.048, w * 0.034) : Math.min(Math.max(30, h * 0.035), seat * 0.0725); this.fs = fs; this.tall = this.ink || !wide ? tall : (top ?? h * 0.042) + 2 * LEAD * fs - 10; this.box = [w * left, w * (1 - right)]; const r = this.root.style; r.setProperty('--fs', fs.toFixed(1) + 'px'); r.setProperty('--say', (top ?? h * 0.042).toFixed(0) + 'px'); r.setProperty('--l', (w * left).toFixed(0) + 'px'); r.setProperty('--r', (w * right).toFixed(0) + 'px'); this.root.classList.toggle('wide', wide); if (this.words.length) this.fit();
   }
   /** 글줄의 아래 끝(px). 무대가 이만큼은 비워 둔다 */
   get foot() { const s = getComputedStyle(this.say_); return parseFloat(s.top) + this.fs * 1.24; }
@@ -60,18 +64,17 @@ export class Hud {
   }
   /** 팻말로 말하는 손님: 화면 글은 비우고 읽어 주는 기기에만 알린다. 손님을 누르면 그때 글로 띄운다 */
   quiet(text) { this.hide(); this.live.textContent = text; }
-  /** 한 줄에 들도록 글자 크기를 맞춘다. 모두 한 줄에 들면 문장을 나누지 않는다 */
+  /** 밤의 세로 화면은 글이 한 줄에 들도록 크기를 맞춘다. 모두 한 줄에 들면 문장을 나누지 않는다 */
   fit() {
-    if (this.ink) return this.fitInk();
-    const L = this.lines, room = this.box[1] - this.box[0]; this.say_.style.fontSize = ''; for (const l of L) l.el.hidden = false; const w = (l) => l.el.offsetWidth, gap = this.fs * 0.26, wide = (B) => B.reduce((a, l) => a + w(l), 0) + gap * (B.length - 1), some = L.filter((l) => !l.hello), body = (this.wide ? L.length < 3 : wide(L) <= room * 1.06) || !some.length ? L : some, sum = wide(body);
-    this.body = body; this.joined = !this.wide && sum <= room * 1.12; const widest = Math.max(...L.map(w)), k = this.wide ? 1 : Math.min(1, room / (this.joined ? sum : widest)); this.say_.style.fontSize = `${(this.fs * Math.max(0.74, k)).toFixed(1)}px`; this.say_.style.marginTop = this.wide && body.length > 2 ? `${((2 - body.length) * this.fs * 1.32).toFixed(0)}px` : ''; this.show(this.now ?? 0);          // 가로 화면은 두 줄까지가 그릇 위다. 더 길면 위로 올린다
+    const { say_: S, lines: L, fs } = this, room = this.box[1] - this.box[0]; S.style.fontSize = `${fs.toFixed(1)}px`; S.style.marginTop = ''; for (const l of L) { l.el.hidden = false; for (const b of l.el.querySelectorAll('br')) b.remove(); } if (this.ink || this.wide) return this.fitRows(room);
+    const w = (l) => l.el.offsetWidth, gap = fs * 0.26, wide = (B) => B.reduce((a, l) => a + w(l), 0) + gap * (B.length - 1), some = L.filter((l) => !l.hello), body = wide(L) <= room * 1.06 || !some.length ? L : some, sum = wide(body);
+    this.body = body; this.joined = sum <= room * 1.12; S.style.fontSize = `${(fs * Math.max(0.74, Math.min(1, room / (this.joined ? sum : Math.max(...L.map(w)))))).toFixed(1)}px`; this.show(this.now ?? 0);
   }
-  /** 흰 부엌의 글은 크게 여러 줄로 선다. 말의 토막에서 꺾고, 자리에 넘치거나 한 덩이가 갈라지겠으면 글자를 조금 줄인다 */
-  fitInk() {
-    const { say_: S, lines: L, fs } = this, room = this.box[1] - this.box[0]; S.style.fontSize = `${fs.toFixed(1)}px`; S.style.marginTop = ''; for (const l of L) { l.el.hidden = false; for (const b of l.el.querySelectorAll('br')) b.remove(); }
-    const M = L.map((l) => { const B = [...l.el.children], w = B.map((b) => b.offsetWidth); return { B, p: B.map((b) => b.textContent), w, gap: B.length > 1 ? (l.el.offsetWidth - w.reduce((a, x) => a + x, 0)) / (B.length - 1) : 0 }; }); let best = null;
-    for (let i = 0; i < 9; i++) { const k = 0.94 ** i, R = M.map((m) => breaks(m.p, m.w.map((x) => x * k), m.gap * k, room)), over = Math.max(...R.map((r) => r.at.length + 1)) * fs * k * 1.20 > this.tall + 1, c = R.reduce((a, r) => a + r.c, 0) + 0.9 * i * R.length + (over ? 1e4 : 0); if (!best || c < best.c) best = { R, k, c }; }
-    S.style.fontSize = `${(fs * best.k).toFixed(1)}px`; M.forEach((m, j) => { for (const i of best.R[j].at) m.B[i].before(document.createElement('br')); }); this.body = L; this.joined = false; this.show(this.now ?? 0);
+  /** 가로 화면과 흰 부엌의 글은 크게 여러 줄로 선다. 말의 토막에서 꺾고, 자리에 넘치거나 한 덩이가 갈라지겠으면 글자를 조금 줄인다. 밤의 가로 화면은 문장을 함께 세우는데, 두 줄까지가 그릇 위라 더 길면 위로 올린다 */
+  fitRows(room) {
+    const { say_: S, lines: L, fs, ink } = this, some = L.filter((l) => !l.hello), body = this.body = ink || L.length < 3 || !some.length ? L : some; this.joined = false;
+    const M = body.map((l) => { const B = [...l.el.children], w = B.map((b) => b.offsetWidth); return { B, p: B.map((b) => b.textContent), w, gap: B.length > 1 ? (l.el.offsetWidth - w.reduce((a, x) => a + x, 0)) / (B.length - 1) : 0 }; }), { R, k, rows } = stack(M, { fs, room, tall: this.tall, lead: ink ? 1.20 : LEAD, together: !ink });
+    S.style.fontSize = `${(fs * k).toFixed(1)}px`; if (!ink && rows > 2) S.style.marginTop = `${Math.min(0, (2 - rows * k) * fs * LEAD).toFixed(0)}px`; M.forEach((m, j) => { for (const i of R[j].at) m.B[i].before(document.createElement('br')); }); this.show(this.now ?? 0);
   }
   show(i) { this.now = i; const L = this.lines, one = !this.ink && this.wide || (this.joined && this.body.includes(L[i])); L.forEach((l, j) => { l.el.hidden = !(j === i || (one && this.body.includes(l) && this.body.includes(L[i]))); }); }
   hide() { if (this.say_.classList.contains('on')) this.say_.className = 'kt-say on gone'; this.hideGloss(); }

@@ -35,7 +35,7 @@ node experiences/synk-hangul/dev.mjs 5575
 | `app/yard.mjs` | 몽글, 가방, 달, 등, 창문, 항아리, 간판, 기와. 무엇을 눌러도 저마다 대답한다 |
 | `app/letters.mjs`, `board.mjs` | 쥐는 글자와 자수틀, 줄에 거는 말 조각 |
 | `app/stage.mjs`, `gl.mjs`, `art.mjs`, `layout.mjs` | 무대, 그리는 판, 그림 올리고 내리기, 화면마다의 자리 |
-| `art/`, `sound/` | 구운 그림과 소리. `art.json`과 `*.json`이 자리표다. 배경음악 `night.mp3`는 창고의 「따뜻_118」을 `sound/cut-music.py`가 끊김 없는 고리로 자른 것이다 |
+| `art/`, `sound/` | 구운 그림과 소리. `art.json`과 `*.json`이 자리표다. `sound/talk/`에는 문장마다 녹음이 하나씩 있고, 파일 이름은 `lines.mjs`의 `idOf`가 문장에서 만든다. 배경음악 `night.mp3`는 창고의 「따뜻_118」을 `sound/cut-music.py`가 끊김 없는 고리로 자른 것이다 |
 | `fonts/` | 화면에 뜨는 글자만 남긴 글꼴 둘. 글을 바꿔 새 글자가 생기면 시험이 알려 주고, `python -X utf8 experiences/synk-hangul/fonts/make.py`로 다시 만든다 |
 | `blender/` | 그림을 굽는 스크립트. 줄은 `../synk-games/bake.mjs`가 세운다 |
 | `qa/`, `tests/` | 눌러 보고 찍는 도구, 화면 없이 도는 시험 |
@@ -54,7 +54,17 @@ node experiences/synk-hangul/dev.mjs 5575
    ```
 
 3. `words.mjs`에 한 줄, `lines.mjs`에 짝, `gags.mjs`의 `PRANK`에 그 물건이 거는 장난을 적는다. 시험이 빈 짝과 없는 움직임, 빠진 장난, 틀린 조사를 잡는다.
-4. 이름 소리는 `sound/plan.mjs`가 계획을 내고 `tools/나레이션굽기.mjs`가 굽는다. 유료이니 먼저 미리보기로 글자 수를 본다. 말끝이 올라가 묻는 말로 들리면 다시 사지 말고 `sound/mend-voice.py`로 고친 다음 `sound/cut-voice.py`로 묶는다.
+4. 이름 소리와 문장 소리는 `sound/plan.mjs`가 계획을 내고 `tools/나레이션굽기.mjs`가 굽는다. 유료이니 먼저 미리보기로 글자 수를 보고 유호님께 여쭌다. 말끝이 올라가 묻는 말로 들리면 다시 사지 말고 `sound/mend-voice.py`로 고친다. 고친 것과 손대지 않은 것이 나갈 폴더 하나에 다 모이니 묶을 때는 그 폴더만 준다. 이름 소리와 친구의 말은 `sound/cut-voice.py`가 저마다 한 장으로 묶고, 문장은 `sound/pack-talk.py`가 문장마다 작은 파일 하나(`sound/talk/`)로 다듬는다. 녹음이 하나라도 없으면 아무것도 고치지 않고 멈춘다. 두 도구는 파일을 지우지 않는다. 말 표에서 빠진 문장의 소리가 남으면 이름을 알려 주니 보고 손으로 지운다.
+
+   ```powershell
+   python -X utf8 experiences/synk-hangul/sound/mend-voice.py 문장 .tmp/synk-hangul/voice/talk .tmp/synk-hangul/voice/mended .tmp/synk-hangul/voice/talk.json
+   ```
+
+   ```powershell
+   python -X utf8 experiences/synk-hangul/sound/pack-talk.py .tmp/synk-hangul/voice/talk.json .tmp/synk-hangul/voice/mended experiences/synk-hangul/sound
+   ```
+
+5. 앱은 문장을 한꺼번에 받지 않는다. 곧 말할 문장은 말하기 전에 `sound.ready(문장)`으로 불러 둔다. 새 장면을 지으면 그 장면에서 다음에 나올 문장을 이렇게 불러 두고, `tests/이어짐.test.mjs`의 미리 받는 시험에 그 장면을 더한다.
 
 ## 확인
 

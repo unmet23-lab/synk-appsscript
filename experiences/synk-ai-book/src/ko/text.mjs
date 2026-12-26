@@ -85,7 +85,7 @@ export const UI = Object.freeze({
   heroAlt: '산호색 표지의 책과 52쪽, 53쪽이 펼쳐진 같은 책',
   skip: '본문으로 바로 가기',
   navLabel: '이 쪽에서 보기', navPeek: '책 속', navWeekly: '매주 업데이트', navToc: '목차와 폴더', navFaq: '자주 묻는 질문', navBuy: '가격과 구매',
-  spec: [['형식', '전자책 PDF 84쪽'], ['함께 받는 것', 'AI 작업 폴더 11종'], ['업데이트', null]],
+  spec: [['형식', '전자책 PDF 84쪽'], ['함께 받는 것', '파일 11개가 든 AI 작업 폴더'], ['업데이트', null]],
   pageAlt: '책 {쪽}쪽. 「큰 글자로 읽기」를 누르면 같은 내용을 글로 읽을 수 있습니다.',
   pagePre: '미리보기', pageOf: '/ {수}쪽', prev: '앞쪽 보기', next: '다음 쪽 보기', readText: '큰 글자로 읽기', readPage: '책 모양으로 보기',
   week: '{년}년 {월}월 {일}일', copied: '복사했습니다', copyFail: '글을 길게 눌러 복사해 주세요',

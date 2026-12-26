@@ -2,7 +2,7 @@
 import { Camera, GL, VERT_FULL } from './gl.mjs';
 import { GROUPS, Lights, mixer } from './light.mjs';
 import { Post } from './post.mjs';
-import { grab } from '../net.mjs';
+import { grab, spoil } from '../net.mjs';
 
 const HEAD = '#version 300 es\nprecision highp float;\n';
 const VS_FIT = `${HEAD}in vec2 p; out vec2 uv; uniform vec4 uBox, uFit; void main(){ uv = p; vec2 n = mix(uBox.xy, uBox.zw, p)*2. - 1.; gl_Position = vec4(n*uFit.xy + uFit.zw, 0., 1.); }`;
@@ -10,11 +10,15 @@ const VS_FIT = `${HEAD}in vec2 p; out vec2 uv; uniform vec4 uBox, uFit; void mai
 export const RIM = `uniform vec3 cE, cR, cU, cF; uniform vec2 cK; uniform vec4 cRim; uniform float cOn;
 float clearOfRim(vec2 q){ if (cOn < .5) return 1.; vec2 n = q*2. - 1.; vec3 d = cF + cR*n.x*cK.x + cU*n.y*cK.y; float t = (cRim.z - cE.z)/d.z; float r = length((cE + d*t).xy - cRim.xy), a = fwidth(r)*.75 + 1e-5; return smoothstep(cRim.w - a, cRim.w + a, r); }`;
 const DEC = 'vec3 dec(sampler2D t, vec2 u, float m){ return pow(texture(t, u).rgb, vec3(2.4))*m; }';
-const FS_BG = `${HEAD}in vec2 uv; out vec4 o; uniform sampler2D uA; uniform float uM, uK, uTall; uniform vec2 uShift; ${DEC} void main(){ o = vec4(dec(uA, vec2(uv.x, uv.y*uTall) + uShift, uM)*uK, 1.); }`;
-const FS_FG = `${HEAD}in vec2 uv; out vec4 o; uniform sampler2D uA, uB, uC, uD, uAl; uniform vec4 uM, uK; uniform float uTo, uFront; uniform vec4 uCrop; ${DEC}
+/** 판 밖에 비치는 것이 판의 가장자리에서 얼마나 안쪽까지인가(옆, 아래). 통이 서기 바로 전까지다. 더 들어가면 창 옆에 커다란 가짜 냄비와 통이 선다 */
+export const DEEP = [0.075, 0.040];
+// 창이 구운 판보다 넓으면 판 밖을 이어 그린다: 가장자리 조금 안쪽을 되비추어 길게 늘이고, 더 멀리는 그 자리의 빛깔이 이어진다. 멀어질수록 어둡게 한다. 위쪽은 맨 윗줄이 그대로 이어진다(천막의 줄무늬)
+const MORE = `uniform float uDark; vec2 more(vec2 u){ const vec2 D = vec2(${DEEP.map((x) => x.toFixed(3))}); vec2 a = max(-u, 0.), k = D*(1. - exp(-a*vec2(.30, .15)/D)); float b = max(u.x - 1., 0.); return max(u, 0.) + k - vec2(b + D.x*(1. - exp(-b*.30/D.x)), 0.)*step(1., u.x); } float dusk(vec2 u){ vec2 d = max(max(-u, u - vec2(1., 1.12)), 0.); return mix(1., uDark, smoothstep(0., .42, d.x + d.y)); }`;
+const FS_BG = `${HEAD}in vec2 uv; out vec4 o; uniform sampler2D uA; uniform float uM, uK, uTall; uniform vec2 uShift, uSpan; ${DEC} ${MORE} void main(){ vec2 u = vec2(mix(uSpan.x, uSpan.y, uv.x), uv.y*uTall); o = vec4(dec(uA, more(u) + uShift, uM)*uK*dusk(vec2(u.x, .5)), 1.); }`;
+const FS_FG = `${HEAD}in vec2 uv; out vec4 o; uniform sampler2D uA, uB, uC, uD, uAl; uniform vec4 uM, uK; uniform float uTo, uFront; uniform vec4 uCrop; ${DEC} ${MORE}
 void main(){
-  vec2 u = uCrop.xy + uv*uCrop.zw; vec3 c = dec(uA, u, uM.x)*uK.x; if (uK.y > .002) c += dec(uB, u, uM.y)*uK.y*(1. + uFront*smoothstep(.40, .20, u.y)); if (uK.z > .002) c += dec(uC, u, uM.z)*uK.z; if (uK.w > .002) c += dec(uD, u, uM.w)*uK.w;
-  float a = u.y < 1. - uTo ? 1. : texture(uAl, vec2(u.x, (u.y - (1. - uTo))/uTo)).r; o = vec4(c, a);
+  vec2 w = uCrop.xy + uv*uCrop.zw, u = more(w); vec3 c = dec(uA, u, uM.x)*uK.x; if (uK.y > .002) c += dec(uB, u, uM.y)*uK.y*(1. + uFront*smoothstep(.40, .20, u.y)); if (uK.z > .002) c += dec(uC, u, uM.z)*uK.z; if (uK.w > .002) c += dec(uD, u, uM.w)*uK.w;
+  float a = u.y < 1. - uTo ? 1. : texture(uAl, vec2(u.x, (u.y - (1. - uTo))/uTo)).r; o = vec4(c*dusk(w), a);
 }`;
 // 작은 조각(손잡이, 뚜껑, 도마): 왼쪽 절반이 색, 오른쪽 절반이 가림. 여러 장이면 위에서 아래로 쌓여 있다
 const FS_SPR = `${HEAD}in vec2 uv; out vec4 o; uniform sampler2D uA, uB, uC; uniform vec3 uM, uK; uniform float uI, uN, uFade; uniform vec4 uBox; ${DEC} ${RIM}
@@ -43,7 +47,7 @@ void main(){ vec2 q = uv*2. - 1.; float a = leaf(q), b = leaf((q - vec2(.03, -.5
 const VS_QUAD = `${HEAD}in vec2 p; out vec2 uv; out vec3 vW; uniform mat4 uVP; uniform vec4 uFit; uniform vec3 uO, uX, uY; void main(){ uv = p; vec2 q = p*2. - 1.; vW = uO + uX*q.x + uY*q.y; vec4 w = uVP*vec4(vW, 1.); w.xy = w.xy*uFit.xy + uFit.zw*w.w; gl_Position = w; }`;
 
 /** 그림을 색 바꿈 없이 화소 그대로 푼다 */
-export const loadBitmap = async (url, get = grab, tries = 4) => { const open = async () => createImageBitmap(await get(url, 'blob', tries), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); return open().catch((e) => { if (e.name !== 'InvalidStateError') throw e; return open(); }); };          // 깨져서 온 그림은 한 번 더 받는다
+export const loadBitmap = async (url, get = grab, tries = 4) => { const open = async () => createImageBitmap(await get(url, 'blob', tries), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'flipY' }); return open().catch((e) => { if (e.name !== 'InvalidStateError') throw e; spoil(url); return open(); }); };          // 깨져서 온 그림은 한 번 더 받는다
 
 /** 판 하나를 이루는 그림의 이름. want는 없으면 안 되는 것, extra는 없어도 서는 것 */
 export function platesOf(s) {
@@ -51,6 +55,9 @@ export function platesOf(s) {
   if (s.knobS) for (const g in s.knobS) extra.push('knob_' + g); if (s.flameS) extra.push('flames'); if (s.lidS) for (const n in s.lidS) for (const g in s.lidS[n]) extra.push(`lid_${n}_${g}`);
   for (const n of ['bowl', 'cup', 'board', 'spot']) if (s[n + 'S']) for (const g in s[n + 'S']) extra.push(`${n}_${g}`); return { want, extra };
 }
+
+/** 밤의 판 밖이 끝에서 얼마나 남는가 */
+const DARK = 0.10;
 
 export class Stage {
   constructor(canvas, day = false, get = grab) {
@@ -73,7 +80,7 @@ export class Stage {
   }
 
   use(key) {
-    this.key = key; this.wide = key.endsWith('l'); this.s = this.sets[key]; this.white = this.s.skin === 'level'; this.front = this.white ? 0 : this.wide ? 0.12 : 0.45; this.bgTall = 1.3; this.cam = this.s.cam; this.lights = this.s.lights; this.panKey = null; const c = this.cam, P = this.s.pan;
+    const was = this.lights; this.key = key; this.wide = key.endsWith('l'); this.s = this.sets[key]; this.white = this.s.skin === 'level'; this.front = this.white ? 0 : this.wide ? 0.12 : 0.45; this.bgTall = 1.3; this.cam = this.s.cam; this.lights = this.s.lights; if (was) { this.lights.k = was.k; this.lights.bulbK = was.bulbK; } this.panKey = null; const c = this.cam, P = this.s.pan;
     // 흰 부엌: 냄비의 왼쪽 위에 긴 창 하나가 비치도록, 되비친 눈길이 닿는 자리에 창을 둔다
     if ((this.lights.day = this.white)) { const S = [P.x - 0.17, P.y + 0.20, P.floor + 0.085], D = S.map((x, i) => x - c.pos[i]), t = (2.4 - S[2]) / -D[2]; this.lights.win = [S[0] + D[0] * t, S[1] + D[1] * t, 0.40, 0.13]; }
     this.rim = { cE: c.pos, cR: c.r, cU: c.u, cF: c.f, cK: [c.aspect / c.k, 1 / c.k], cRim: [P.x, P.y, P.floor + P.h + 0.006, P.top + 0.014], cOn: 1 };
@@ -88,7 +95,8 @@ export class Stage {
     const sx = (k * a) / view, sy = k; let ox = 0, oy = 0;
     const lo = (keep[1] * 2 - 1) * sy, hi = (keep[3] * 2 - 1) * sy; if (lo < -1) oy = -1 - lo; if (hi + oy > 1) oy = 1 - hi; if (sy >= 1) oy = Math.max(1 - sy, Math.min(sy - 1, oy));
     const l = (keep[0] * 2 - 1) * sx, r = (keep[2] * 2 - 1) * sx; if (l < -1) ox = -1 - l; if (r + ox > 1) ox = 1 - r; if (sx >= 1) ox = Math.max(1 - sx, Math.min(sx - 1, ox));
-    this.base = [sx, sy, ox, oy - 2 * down / h]; this.fit = [...this.base]; this.w = w; this.h = h; this.dpr = dpr; return this.fit;
+    const low = oy - 2 * down / h, E = this.edge = [((-1 - ox) / sx + 1) / 2, ((-1 - low) / sy + 1) / 2, ((1 - ox) / sx + 1) / 2, ((1 - low) / sy + 1) / 2]; this.over = Math.max(0, -E[0], E[2] - 1); this.out = 1 + this.over * 2;          // edge: 창의 네 끝이 판의 어디인가. over: 판 밖으로 옆에 남은 너비(판의 너비가 1), out: 창이 판보다 몇 배 넓은가
+    this.base = [sx, sy, ox, low]; this.fit = [...this.base]; this.w = w; this.h = h; this.dpr = dpr; return this.fit;
   }
 
   /** 화면이 다가간다. k 배로, 세상 자리 at을 붙들고 */
@@ -101,6 +109,8 @@ export class Stage {
   /** 화면 CSS 자리 → 구운 판의 자리(0~1) */
   toPlate(x, y) { const f = this.fit; return [((x / this.w * 2 - 1 - f[2]) / f[0] + 1) / 2, ((1 - y / this.h * 2 - f[3]) / f[1] + 1) / 2]; }
   toPlateOf(p) { return this.cam.project(p); }
+  /** 판의 높이(0 아래, 1 위) → 화면 CSS 높이 */
+  rowY(v) { return (1 - ((v * 2 - 1) * this.fit[1] + this.fit[3])) * 0.5 * this.h; }
   onPlane(x, y, z) { return this.cam.onPlane(...this.toPlate(x, y), z); }
   /** 그 자리에서 길이 1이 화면에서 몇 px인가 */
   px(p) { return this.cam.scaleAt(p) * this.fit[1] * this.h; }
@@ -109,14 +119,17 @@ export class Stage {
 
   ks() { const k = this.lights.k; return GROUPS.map((g) => k[g]); }
 
-  drawBack() { const { G, s, pr, fit } = this, { gl } = G; gl.disable(gl.BLEND); G.blit(pr.bg, { uA: s.T.bg_night, uM: s.max.bg_night, uK: this.white ? this.lights.k.bulbs * 0.62 + this.lights.k.night * 0.38 : this.lights.k.night, uTall: this.bgTall, uBox: [0, s.bgBottom ?? 0.55, 1, (s.bgBottom ?? 0.55) + (1 - (s.bgBottom ?? 0.55)) * this.bgTall], uFit: fit, uShift: this.shift }); }
+  drawBack() { const { G, s, pr, fit } = this, { gl } = G, E = this.reach(), low = s.bgBottom ?? 0.55, tall = Math.max(this.bgTall, (E[3] - low) / (1 - low)); gl.disable(gl.BLEND); G.blit(pr.bg, { uA: s.T.bg_night, uM: s.max.bg_night, uK: this.white ? this.lights.k.bulbs * 0.62 + this.lights.k.night * 0.38 : this.lights.k.night, uTall: tall, uDark: this.white ? 1 : DARK, uSpan: [E[0], E[2]], uBox: [E[0], low, E[2], low + (1 - low) * tall], uFit: fit, uShift: this.shift }); }
 
-  drawFront() { const { G, s, pr, fit } = this, { gl } = G, T = s.T, m = s.max; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); G.blit(pr.fg, { uA: T.fg_night, uB: T.fg_bulbs, uC: T.fg_flame, uD: T.fg_fire, uAl: T.fg_alpha, uM: [m.fg_night, m.fg_bulbs, m.fg_flame, m.fg_fire], uK: this.ks(), uTo: s.alphaTo, uFront: this.front, uCrop: [0, 0, 1, 1.12], uBox: [0, 0, 1, 1.12], uFit: fit }); }
+  /** 그림을 그릴 네모: 판과 창을 모두 덮는다 */
+  reach() { const E = this.edge; return [Math.min(0, E[0]), Math.min(0, E[1]), Math.max(1, E[2]), Math.max(1.12, E[3])]; }
+
+  drawFront() { const { G, s, pr, fit } = this, { gl } = G, T = s.T, m = s.max, E = this.reach(); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); G.blit(pr.fg, { uA: T.fg_night, uB: T.fg_bulbs, uC: T.fg_flame, uD: T.fg_fire, uAl: T.fg_alpha, uM: [m.fg_night, m.fg_bulbs, m.fg_flame, m.fg_fire], uK: this.ks(), uTo: s.alphaTo, uFront: this.front, uDark: this.white ? 1 : DARK, uCrop: [E[0], E[1], E[2] - E[0], E[3] - E[1]], uBox: E, uFit: fit }); }
 
   /** 냄비 둘레의 판만 작은 그림판에 풀어 둔다. 맑은 국물 밑으로 바닥이 비쳐 보이는 데 쓴다 */
   panPlate(box) {
     const { G, s, pr } = this, { gl } = G, key = this.ks().map((x) => x.toFixed(2)).join() + this.key; this.pan ??= G.target(512, 320, { format: 'rgba16f' }); this.panBox = [box[0], box[1], box[2] - box[0], box[3] - box[1]]; if (this.panKey === key) return this.pan; this.panKey = key;
-    const T = s.T, m = s.max; G.to(this.pan); gl.disable(gl.BLEND); G.blit(pr.fg, { uA: T.fg_night, uB: T.fg_bulbs, uC: T.fg_flame, uD: T.fg_fire, uAl: T.fg_alpha, uM: [m.fg_night, m.fg_bulbs, m.fg_flame, m.fg_fire], uK: this.ks(), uTo: s.alphaTo, uFront: 0, uCrop: this.panBox, uBox: [0, 0, 1, 1], uFit: [1, 1, 0, 0] }); return this.pan;
+    const T = s.T, m = s.max; G.to(this.pan); gl.disable(gl.BLEND); G.blit(pr.fg, { uA: T.fg_night, uB: T.fg_bulbs, uC: T.fg_flame, uD: T.fg_fire, uAl: T.fg_alpha, uM: [m.fg_night, m.fg_bulbs, m.fg_flame, m.fg_fire], uK: this.ks(), uTo: s.alphaTo, uFront: 0, uDark: 1, uCrop: this.panBox, uBox: [0, 0, 1, 1], uFit: [1, 1, 0, 0] }); return this.pan;
   }
 
   /** 구운 작은 조각 하나. shift는 판 위에서 옮긴 만큼 */

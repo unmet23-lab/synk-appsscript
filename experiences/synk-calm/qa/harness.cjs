@@ -1,6 +1,7 @@
 // 시험 하나를 진짜 크롬에서 돌린다. 저장소 뿌리를 이 PC 안(127.0.0.1)에서만 여는 작은 서버도 함께 띄웠다가 끝나면 닫는다.
 // 모두 한 번에 돌리려면 node qa/verify-calm.mjs
 //   node qa/harness.cjs hands curtain keys …        손으로 하는 일(토막 이름은 hands.cjs)
+//   node qa/harness.cjs pane phone sound …          유리창에서 하는 일(토막 이름은 pane.cjs)
 //   node qa/harness.cjs layout home curtain …       마흔 가지 크기에서 겹침과 넘침
 //   node qa/harness.cjs contrast pc-home ph-noya …  그림 위 글의 밝기 차이
 // 그림은 OUT(없으면 시스템 임시 폴더의 synk-calm-shots)에 남는다. 흠이 있으면 끝 코드 1
@@ -70,7 +71,7 @@ const LEVERS = () => {
     if (net) await pg.route(...net);
     await pg.goto(`${base}index.html${query}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
     const direct = /[?&](?:room|mode|view)=/.test(query);
-    await pg.waitForFunction((into) => window.__synkCalmDebug && (into ? window.__synkCalmDebug.shell.ready && !document.querySelector('.cover') : document.querySelector('.calm').classList.contains('is-lit')), direct, { timeout: 30000 });
+    await pg.waitForFunction((into) => window.__synkCalmDebug && (into ? document.querySelector('.calm').dataset.ready === 'true' && !document.querySelector('.cover') : document.querySelector('.calm').classList.contains('is-lit')), direct, { timeout: 30000 });
     return pg;
   };
   const test = require(path.join(__dirname, `${name}.cjs`));

@@ -1,13 +1,16 @@
-// SYNK Calm. 방 하나에 커튼, 가야금, 자는 고양이가 있다. 누르고, 쓸고, 쓰다듬는 손의 빠르기에서 지금 숨을 읽고 그 숨에서 출발해 조금씩 길어지게 이끈다.
+// SYNK Calm. 방 하나에 커튼, 서린 창, 가야금, 자는 고양이가 있다. 커튼과 가야금과 고양이에서는 손의 빠르기에서 지금 숨을 읽고 그 숨에서 출발해 조금씩 길어지게 이끈다.
+// 서린 창에서는 숨을 이끌지 않는다. 적으면 김이 걷히고 적은 말은 남지 않는다.
 //   core/   숨의 차례표, 소리 장치, 세션, 저장, 문구     home/   첫 화면
-//   room/   방의 껍데기(고르기, 읽기, 이끌기, 끝)        rooms/  세 방의 그림과 손의 대답
-//   sound/  세 방의 소리                                 sheets/ 소리, 기록, 근거 시트
-//   ui/     메뉴, 기기, 뒤로 가기                        qa/     시험(node qa/verify-calm.mjs)
+//   room/   방의 껍데기 둘. shell은 고르기, 읽기, 이끌기, 끝을 함께 쓰는 방, own은 스스로 흐르는 방
+//   rooms/  네 방의 그림과 손의 대답                     sound/  네 방의 소리
+//   sheets/ 소리, 기록, 근거, 도움 전화 시트             ui/     메뉴, 기기, 뒤로 가기
+//   qa/     시험(node qa/verify-calm.mjs)
 import {
   PROTOCOLS, createCalmStorage, createSessionEngine, createSoundEngine, detectPlatformContext, getProtocol, getRoom, roomOfScene, sceneOfHour,
 } from './core/index.mjs';
 import { homeMarkup, mountHome } from './home/home.mjs';
 import { roomMarkup } from './room/markup.mjs';
+import { createOwn } from './room/own.mjs';
 import { createShell } from './room/shell.mjs';
 import { mountSheets, sheetsMarkup } from './sheets/sheets.mjs';
 import { createMenus } from './ui/menu.mjs';
@@ -69,7 +72,7 @@ export function mountCalm(root) {
   app.paint = (color = app.tint) => {
     app.tint = color;
     const dark = root.classList.contains('is-direct') && root.dataset.ready !== 'true'; // 주소로 바로 들어온 방은 검은 데서 빛이 든다
-    let ends = app.view === 'home' ? [app.home.light, BLACK] : Array(2).fill(dark ? BLACK : color);
+    let ends = app.view === 'home' ? [app.home.light, BLACK] : dark ? [BLACK, BLACK] : Array.isArray(color) ? color : [color, color]; // 위와 아래의 빛깔이 다른 방은 둘을 준다
     if (app.sheets?.open) ends = [app.sheets.low ? shade(ends[0]) : SHEET, SHEET];
     if (rims.length && rims.every((rim, i) => rim.dataset.color === ends[i])) return;
     if (bar) [bar.content] = ends;
@@ -99,7 +102,8 @@ export function mountCalm(root) {
   app.menus = createMenus(app, { room: { btn: $('moreBtn'), menu: $('moreMenu'), onOpen: guide } });
   app.device = createDevice(app);
   app.shell = createShell(app);
-  const { shell } = app;
+  app.own = createOwn(app);
+  const { shell, own } = app;
 
   // ---------------------------------------------------------------- 화면 바꾸기: home 첫 화면, room 고르기, session 이끄는 숨, done 끝
   app.setView = (next) => {
@@ -128,15 +132,25 @@ export function mountCalm(root) {
    */
   app.enter = async (id, { scene = null, length = null, grow = false, bare = false, start = false } = {}) => {
     app.sheets.close({ restoreFocus: false });
-    const kept = storage.getPrefs();
-    const which = scene || kept.scene[id] || getRoom(id).best || sceneOfHour(new Date().getHours());
+    const room = getRoom(id);
     const cover = bare ? null : app.home.open(id, grow && app.view === 'home', shell.snap());
-    const opened = shell.enter(id, { scene: which, length: length ?? kept.length[which] ?? null, grown: !bare });
+    $('room').setAttribute('aria-label', room.own ? room.name : '숨 고르기');
+    let opened;
+    if (room.own) {
+      shell.clear();
+      opened = own.enter(id, { grown: !bare });
+    } else {
+      own.clear();
+      const kept = storage.getPrefs();
+      const which = scene || kept.scene[id] || room.best || sceneOfHour(new Date().getHours());
+      opened = shell.enter(id, { scene: which, length: length ?? kept.length[which] ?? null, grown: !bare });
+    }
     if (!(await opened)) return false;
     await cover?.covered;
     if (app.view === 'home') return false; // 자라는 동안 되돌아갔다
     cover?.reveal();
-    if (start) shell.begin();
+    if (room.own && keyed()) own.focus();
+    else if (start && !room.own) shell.begin();
     else (keyed() ? $('scenes').querySelector('[aria-checked="true"]') : $('room'))?.focus({ preventScroll: true });
     return true;
   };
@@ -146,6 +160,7 @@ export function mountCalm(root) {
     const { step } = shell.S;
     app.sheets.close({ restoreFocus: false });
     app.setView('home');
+    own.leave();
     shell.leave();
     app.home.back(root.dataset.room, step);
     prime(400);
@@ -153,10 +168,11 @@ export function mountCalm(root) {
   /** 한 단계 되돌아간다. 숨을 쉬는 중이거나 끝 화면이면 그 방의 고르는 화면으로, 고르는 화면이면 첫 화면으로. to가 0이면 어디서든 첫 화면까지 */
   app.goBack = (to = 1) => { if (app.view !== 'home' && (!shell.back() || !to)) app.goHome(); };
 
-  /** 저장한 소리를 고르면 섞은 소리가 바뀐다. 아직 숨을 시작하지 않았으면 그 장면으로도 간다 */
+  /** 저장한 소리를 고르면 섞은 소리가 바뀐다. 아직 숨을 시작하지 않았으면 그 장면으로도 간다. 숨을 이끌지 않는 방에서는 화음과 이어폰 주파수만 그 장면의 것이 된다 */
   app.applyPreset = (preset) => {
     session.applyPreset(preset);
     if (app.view === 'home') app.enter(roomOfScene(preset.protocolId), { scene: preset.protocolId });
+    else if (own.active) session.selectMode(preset.protocolId);
     else shell.choose(preset.protocolId);
   };
   app.mute = (on) => {
@@ -171,7 +187,7 @@ export function mountCalm(root) {
   $('backBtn').addEventListener('click', () => { if (app.view === 'session' || app.view === 'done') app.goBack(); else app.goHome(); });
   function guide() {
     const { protocol, nsdrEnabled } = session.getState();
-    $('guideBtn').hidden = !protocol.guided;
+    $('guideBtn').hidden = !protocol.guided || own.active;
     $('guideBtn').setAttribute('aria-checked', String(nsdrEnabled));
   }
   $('guideBtn').addEventListener('click', () => {
@@ -197,7 +213,7 @@ export function mountCalm(root) {
   let chores = null;
   function prime(ms) {
     clearTimeout(priming);
-    chores ||= [() => app.home.stock(), () => sound.prime(), ...shell.chores()];
+    chores ||= [() => app.home.stock(), () => sound.prime(), ...shell.chores(), ...own.chores()];
     const next = async () => {
       if (app.view !== 'home' || !chores.length) return;
       await chores.shift()();
@@ -230,6 +246,7 @@ export function mountCalm(root) {
     clearInterval(unseen);
     unseen = document.hidden ? setInterval(shell.unseen, 1000) : 0;
     shell.seen(!document.hidden);
+    own.seen(!document.hidden);
     if (document.hidden) shell.unseen();
   });
 
@@ -239,7 +256,7 @@ export function mountCalm(root) {
     if (e.key === 'Escape' && (app.menus.open || app.sheets.open)) { if (app.menus.open) app.menus.hide({ restoreFocus: true }); else app.sheets.close(); return; }
     if (app.menus.open || app.sheets.open || app.view === 'home') return;
     if (e.key === 'f' || e.key === 'F') { e.preventDefault(); app.device.toggleFull(); return; }
-    shell.key(e);
+    (own.active ? own : shell).key(e);
   });
 
   // ---------------------------------------------------------------- 처음 화면
@@ -247,15 +264,15 @@ export function mountCalm(root) {
   $('room').setAttribute('aria-hidden', 'true');
   app.paint(BLACK);
   app.home.dress();
-  const direct = way ? app.enter(way, { scene, bare: true, start: wanted === 'session' }).then((ok) => { if (ok && wanted === 'done') shell.sample(); }) : null;
-  if (query.get('drawer')) Promise.resolve(direct).then(() => app.sheets.show(query.get('drawer')));
+  const direct = way ? app.enter(way, { scene, bare: true, start: wanted === 'session' }).then((ok) => { if (ok && wanted === 'done' && !own.active) shell.sample(); return ok; }) : null;
+  if (query.get('drawer')) Promise.resolve(direct).then((ok) => { if (ok !== false) app.sheets.show(query.get('drawer')); }); // 여는 사이에 나간 방의 시트는 열지 않는다
   app.back = createBack(app);
 
   window.__synkCalmDebug = {
-    app, session, sound, storage, shell,
+    app, session, sound, storage, shell, own,
     getView: () => app.view, getStep: () => shell.S.step, getOpenDrawer: () => app.sheets.open, isMenuOpen: () => Boolean(app.menus.open),
     getState: () => session.getState(), getTelemetry: () => sound.getTelemetry(), getAnalytics: () => session.getAnalytics(), getPresets: () => session.getPresets(),
     getFrameCount: () => shell.frames,
   };
-  return { destroy() { clearInterval(unseen); clearTimeout(priming); app.device.letSleep(); shell.destroy(); session.destroy(); sound.destroy(); } };
+  return { destroy() { clearInterval(unseen); clearTimeout(priming); app.device.letSleep(); own.clear(); shell.destroy(); session.destroy(); sound.destroy(); } };
 }

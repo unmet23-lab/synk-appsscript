@@ -22,7 +22,7 @@
 .org{display:grid;grid-template-columns:1fr 1fr;margin-top:clamp(48px,5vw,80px);border-top:1px solid var(--hl)}
 .org-div{display:flex;flex-direction:column;padding:32px clamp(24px,3vw,48px) 0 0}
 .org-div+.org-div{border-left:1px solid var(--hl);padding:32px 0 0 clamp(24px,3vw,48px)}
-.org-h{font-family:var(--kr);font-size:clamp(28px,2.8vw,44px);font-weight:800;line-height:1.12;letter-spacing:-.045em}
+.org-h{font-family:var(--kr);font-size:calc(clamp(28px,2.8vw,44px)/var(--tz,1));font-weight:800;line-height:1.12;letter-spacing:-.045em}
 :lang(en) .org-h{font-family:var(--mix)}
 .org-h a{transition:color .2s}
 .org-h i{font-style:normal;display:inline-block;transition:transform .3s var(--ease)}
@@ -85,7 +85,7 @@
   .awards .rows.cv p{grid-column:1 / -1}
   .films{grid-template-columns:1fr}
   .films>li:nth-child(n+2){margin-top:40px}
-  .ct-mail{font-size:min(11.6vw,56px)}
+  .ct-mail{font-size:calc(min(11.6vw,56px)/var(--tz,1))}
 }
 @media (prefers-reduced-motion:reduce){
   .films img,.org-h i,.org-list i{transition:none}
@@ -94,3 +94,6 @@
 /* 영문 쪽: 본문 칸의 라틴 글자는 Inter Tight로 그린다(DESIGN.md 글자 역할). 굵은 큰 제목은 낱말 사이를 조금 띄운다 */
 :lang(en) main{--kr:var(--mix);font-family:var(--mix)}
 :lang(en) main :is(h1,h2,h3){word-spacing:.05em}
+/* 글씨를 키운 휴대폰에서도 큰 제목이 화면 안에 선다(배율 --tz는 textscale.js가 잰다) */
+html[style*="--tz"] .hof-head h2{font-size:calc(min(12.4vw,64px)/var(--tz))}
+html[style*="--tz"]:lang(en) .hof-head h2{font-size:calc(42px/var(--tz))}

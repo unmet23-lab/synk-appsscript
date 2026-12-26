@@ -81,7 +81,7 @@ test('the account page shows 맞춤 정보 with 내 성향 right after the profi
 });
 
 test('디자인실 intro uses the confirmed copy, is frozen, has no middle dot or dash, and is reachable by route and search',()=>{
-  assert.equal(SOLIO.summary,'혼자 하는 사업에 필요한 도구를 한곳에 모아요. 지금은 디자인실과 사업계획서 정본, AI 구독 관리를 쓸 수 있고, 백업과 복구는 준비하고 있어요.');
+  assert.equal(SOLIO.summary,'혼자 하는 사업에 필요한 도구를 한곳에 모아요. 지금은 오늘 할 일과 사무실, 내 가게를 쓸 수 있고, 백업과 복구는 준비하고 있어요.');
   assert.equal(SOLIO_DESIGN.id,'design');assert.equal(SOLIO_DESIGN.name,'디자인실');
   assert.equal(SOLIO_DESIGN.kicker,'사업계획서 정본과 시안 제작');
   assert.equal(SOLIO_DESIGN.statusLabel,'PC 앱 회원 무료');assert.equal(SOLIO_DESIGN.homeStatus,'PC 앱에서 써요');

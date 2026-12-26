@@ -9,6 +9,7 @@ export function createDevice(app) {
   const { session } = app;
   let lock = null;
   let asking = false; // 답을 기다리는 동안 멈췄다 이어 가도 두 번 묻지 않는다
+  let watched = false; // 손을 대지 않고 바라보는 방이 켜 두었다
   let refused = false; // 막힌 곳에서는 되풀이해 묻지 않는다. 다시 시작하거나 화면이 다시 보일 때 한 번 더 묻는다
   let mediaFor = null;
   let mediaCount = 0;
@@ -16,13 +17,14 @@ export function createDevice(app) {
   let mediaAt = 0;
 
   const running = () => app.view === 'session' && session.getState().status === SESSION_STATUS.RUNNING;
+  const wanted = () => running() || watched;
 
   async function keepAwake() {
     if (lock || asking || refused || document.hidden || !('wakeLock' in navigator)) return;
     asking = true;
     try {
       const got = await navigator.wakeLock.request('screen');
-      if (!running()) { got.release().catch(() => {}); return; }
+      if (!wanted()) { got.release().catch(() => {}); return; }
       lock = got;
       got.addEventListener('release', () => { if (lock === got) lock = null; });
     } catch (_) { refused = true; } finally { asking = false; }
@@ -76,7 +78,7 @@ export function createDevice(app) {
   }
   document.addEventListener('visibilitychange', () => {
     refused = false;
-    if (document.hidden) syncMedia(session.getState(), true); else if (running()) keepAwake();
+    if (document.hidden) syncMedia(session.getState(), true); else if (wanted()) keepAwake();
   });
 
   const canFull = Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
@@ -90,7 +92,13 @@ export function createDevice(app) {
   fullBtn.addEventListener('click', () => { toggleFull(); app.menus.hide({ restoreFocus: true }); });
 
   return {
-    sync(state) { if (running()) keepAwake(); else letSleep(); syncMedia(state); },
+    sync(state) { if (wanted()) keepAwake(); else letSleep(); syncMedia(state); },
+    /** 숨을 쉬지 않아도 화면을 켜 둔다 */
+    stay(on) {
+      if (on === watched) return;
+      watched = on;
+      if (wanted()) keepAwake(); else letSleep();
+    },
     toggleFull, letSleep,
     buzz(ms = 8) { try { navigator.vibrate?.(ms); } catch (_) { /* 진동이 없는 기기 */ } },
   };

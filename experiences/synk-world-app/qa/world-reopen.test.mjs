@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import STRINGS from '../../brand-opening/world-strings.mjs';
 const source=fs.readFileSync(new URL('../world-bootstrap.js',import.meta.url),'utf8');
-function page({store=new Map(),storage=true,onLine=true,search='',saved=null,languages=['ko-KR']}={}){
+function page({store=new Map(),storage=true,shut=false,onLine=true,search='',saved=null,languages=['ko-KR']}={}){
  const on={doc:{},win:{}},timers=new Map();let next=1,reloads=0;
  const element=tag=>({tag,children:[],classes:[],classList:{add(name){}},listeners:{},append(...items){this.children.push(...items);},addEventListener(type,fn){this.listeners[type]=fn;}});
  const line=element('p');line.textContent='불러오고 있어요.';
@@ -17,8 +17,10 @@ function page({store=new Map(),storage=true,onLine=true,search='',saved=null,lan
   navigator:{onLine,languages},location:{search,reload(){reloads++;}},localStorage:{getItem:()=>saved},
   sessionStorage:{getItem(key){if(!storage)throw Error('막힘');return store.get(key)??null;},setItem(key,value){if(!storage)throw Error('막힘');store.set(key,value);},removeItem(key){store.delete(key);}},
   setTimeout(fn,ms){timers.set(next,{fn,ms});return next++;},clearTimeout(id){timers.delete(id);}};
- vm.runInNewContext(source,context);
- return {store,line,box,open:context.window.__synkWorldOpen,button:()=>box.children[0]||null,cover:()=>cover,reloads:()=>reloads,win:on.win,
+ // 쿠키와 사이트 데이터를 모두 막은 브라우저: 칸을 부르기만 해도 던진다. 속성은 실제 브라우저처럼 다시 정할 수 있다.
+ if(shut)for(const name of ['localStorage','sessionStorage'])Object.defineProperty(context,name,{configurable:true,get(){throw Error('막힘');}});
+ vm.createContext(context);vm.runInContext(source,context);
+ return {store,line,box,js:code=>vm.runInContext(code,context),memoryOnly:context.window.__synkMemoryOnly,open:context.window.__synkWorldOpen,button:()=>box.children[0]||null,cover:()=>cover,reloads:()=>reloads,win:on.win,
   fail:(src='https://synk.im/world/app-shell.mjs?v=1',type='module')=>on.doc.error({target:{tagName:'SCRIPT',type,src}}),
   waits:()=>[...timers.values()].map(item=>item.ms),run(ms){for(const [id,item] of [...timers])if(item.ms===ms){timers.delete(id);item.fn();}}};
 }
@@ -41,6 +43,13 @@ test('실패 신호 없이는 움직이지 않고, 껍데기가 아닌 스크립
 });
 test('인터넷이 끊겼거나 표시를 남길 수 없으면 스스로 다시 열지 않고 바로 단추를 보인다',()=>{
  for(const options of [{onLine:false},{storage:false}]){const p=page(options);p.fail();assert.ok(p.button());p.run(1200);assert.equal(p.reloads(),0);}
+});
+test('저장을 모두 막은 브라우저에서는 창이 열린 동안만 쓰는 칸을 대신 두고, 저장이 되는 브라우저는 건드리지 않는다',()=>{
+ const p=page({shut:true});assert.equal(p.memoryOnly,true);
+ assert.equal(p.js(`(()=>{const out=[];for(const s of [localStorage,sessionStorage]){out.push(s.getItem('a'),s.length);s.setItem('a',1);s.setItem('b','둘');out.push(s.getItem('a'),s.length,s.key(1),s.key(9));s.removeItem('a');out.push(s.getItem('a'),Object.keys(s).length);s.clear();out.push(s.length);}return JSON.stringify(out);})()`),
+  JSON.stringify([null,0,'1',2,'b',null,null,0,0,null,0,'1',2,'b',null,null,0,0]));
+ p.fail();assert.ok(p.button(),'대신 둔 칸의 표시는 다시 열면 사라지니 스스로 다시 열지 않는다');p.run(1200);assert.equal(p.reloads(),0);
+ const store=new Map(),open=page({store});assert.equal(open.memoryOnly,false);open.js("sessionStorage.setItem('a','그대로')");assert.equal(store.get('a'),'그대로');
 });
 test('기다리는 사이 떠난 학생을 붙잡지 않고, 되돌아온 문서에는 단추를 보인다',()=>{
  const p=page();p.open.miss();p.win.pagehide();p.run(1200);assert.equal(p.reloads(),0);
