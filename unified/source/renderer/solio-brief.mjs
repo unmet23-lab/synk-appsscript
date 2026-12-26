@@ -501,12 +501,13 @@ function boardRow(a, g, prices, now) {
    계정은 여전히 「못 읽음」으로 센다(unread). 실제로 읽은 주간 값이 없거나 읽은 때가 지금보다 뒤이거나 주간 초기화 때가 지났거나 일주일보다 멀면 null을 돌려 「읽지 못했습니다」로 둔다 */
 /* 읽은 때가 지금보다 뒤인 값은 읽지 않은 것으로 본다. PC 시계를 뒤로 돌리면 「내일」 읽은 값이 마지막 값처럼 보였다(PC 0.6.4 검수 GA3).
    판정은 계정 줄, 「오늘은 이 계정부터」와 같은 subscriptions-model의 readAhead 하나다(0.6.5 검수 F1) */
+/* 저장된 사용량을 읽은 계정(live.email)과 줄의 계정이 같은가. 메일 없이 읽힌 값은 같다고 보지 않는다 */
+const sameMail = row => { const by = row.live?.email, mail = row.email; return typeof by === 'string' && !!by && typeof mail === 'string' && by.toLowerCase() === mail.toLowerCase(); };
 function staleRow(a, base, now) {
   // 원본 live.weekly만 쓴다. lastGauge는 다 쓴 때(usedUpAt)나 앞 초기화 일정으로 보충될 수 있어, 읽지 않은 「주간 100%」나 어림 초기화 때가 섞인다(12-16 GPT 6.3 검수 P1-2)
   // 그 값을 읽은 계정(live.email)이 지금 줄의 계정과 같을 때만 쓴다. 메일 없이 읽혔거나 옛 판에서 저장된 값, 다른 계정의 값은
   // 새 계정의 사용량으로 보이면 안 된다(12-16 GPT 6.3 재검수 P1-1)
-  const by = a.row.live?.email, mail = a.row.email;
-  if (typeof by !== 'string' || !by || typeof mail !== 'string' || by.toLowerCase() !== mail.toLowerCase()) return null;
+  if (!sameMail(a.row)) return null;
   const at = num(a.row.live?.readAt), week = a.row.live?.weekly, p = week?.usedPercent, end = week?.resetsAt;
   if (!at || readAhead(at, now) || typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100) return null;
   if (typeof end !== 'number' || !Number.isFinite(end) || end <= now || end - now > 7 * DAY_MS) return null;
@@ -520,6 +521,8 @@ function awayRow(a, now) {
   const base = { id: a.row.id, name: a.name || '이름 없는 계정' }, at = num(a.row.live?.readAt), week = a.g?.weekly;
   if (!at || readAhead(at, now) || !week) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중, 아직 읽지 않음' };
   if (week.guess) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중, 그 뒤 주간 초기화됨' };
+  // staleRow처럼 그 값을 읽은 계정이 이 줄의 계정과 같을 때만 쓴다. 다른 계정의 사용량이 이 계정의 것으로 보이면 안 된다
+  if (!sameMail(a.row)) return { ...base, away: true, tone: 'idle', bar: null, pct: '', note: '다른 계정 로그인 중, 아직 읽지 않음' };
   return { ...base, away: true, tone: 'away', bar: 100 - week.left, pct: (100 - week.left) + '%', note: '다른 계정 로그인 중, ' + monthDay(at) + ' 값' };
 }
 /* 서비스 머리의 붉은 말. serviceFacts의 판정 하나만 읽는다(설계 검토 4) */

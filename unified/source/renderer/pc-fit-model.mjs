@@ -165,11 +165,13 @@ export function pcRoom(snap = null, st = {}, now = Date.now()) {
   const f = st.features && typeof st.features === 'object' ? st.features : {};
   // 다른 방의 일이 도는 동안에도 「다시 진단」은 흐리게 둔다. 「다시 재는 중」은 이 판의 일일 때만 쓴다(카본 A3)
   const busy = st.busy === 'pc:pc-again' || snap?.reading === true;
-  const act = ['다시 진단', 'pc-again', flags((busy || !!st.busy) && 'off')];
+  // 로그인하지 않았으면 본체가 재지 않는다(signIn). 눌러도 재지 않을 「다시 진단」은 두지 않는다
+  const act = snap?.signIn === true ? null : ['다시 진단', 'pc-again', flags((busy || !!st.busy) && 'off')];
   if (snap && snap.ok === true && snap.available === false) return { say: '이 PC는 아직 진단하지 않습니다.', then: 'Windows PC에서만 잽니다.', rows: [], foot: '', act: null };
   const p = snap?.ok === true ? snap.profile : null;
   if (!p) {
     const failed = snap && snap.ok === false;
+    if (!failed && snap?.signIn === true) return { say: '로그인하면 이 PC의 사양을 잽니다.', then: '잰 값은 이 PC 밖으로 보내지 않고, PC를 바꾸지 않습니다.', rows: [], foot: st.roomNote || '', act };
     return { say: failed ? '이 PC의 사양을 읽지 못했습니다.' : '이 PC의 사양을 읽고 있습니다.', then: failed ? '잠시 뒤 「다시 진단」을 눌러 주세요.' : '이 PC 밖으로 보내지 않습니다. 몇 초면 끝나고 PC를 바꾸지 않습니다.', rows: [], foot: st.roomNote || '', act };
   }
   const sum = pcSummary(p), change = changedWords(st.changedShown || snap.changed);
@@ -191,7 +193,7 @@ export function pcSettingsRow(snap = null, st = {}, features = null) {
   const p = snap?.ok === true ? snap.profile : null, cores = coresOf(p), mem = memOf(p), n = shownDrives(p).length;
   const mid = p ? [cores ? `논리 코어 ${cores}개` : '', mem != null ? `메모리 ${mem}GB` : '', n ? `드라이브 ${countWord(n)}` : ''].filter(Boolean).join(', ') || '읽지 못한 값이 있습니다'
     // 첫 진단이 도는 동안(본체 reading · 다시 재기 누름)은 「아직 재지 않았습니다」가 아니라 읽는 중이다(PC 0.5.10 공개 후보 카본 F1)
-    : snap && snap.ok === false ? '읽지 못했습니다' : snap?.ok === true && !snap.reading && st.busy !== 'pc:pc-again' ? '아직 재지 않았습니다' : '읽는 중입니다';
+    : snap && snap.ok === false ? '읽지 못했습니다' : snap?.signIn === true ? '로그인하면 잽니다' : snap?.ok === true && !snap.reading && st.busy !== 'pc:pc-again' ? '아직 재지 않았습니다' : '읽는 중입니다';
   const val = Array.isArray(snap?.changed) && snap.changed.length ? '바뀜' : '';
   return { key: 'pc', nm: '이 PC', mid, val, when: '', label: rowLabel(['이 PC', mid, val]), more: [
     ['note', fits ? '솔리오가 이 PC를 어떻게 보고 기능마다 무엇을 맞췄는지 한 장에 모았습니다. 이 PC 밖으로 보내지 않습니다.' : '솔리오가 잰 이 PC의 사양을 한 장에 모았습니다. 이 PC 밖으로 보내지 않습니다.'],

@@ -59,11 +59,11 @@
       "asarSHA256": "dfb167708db8cbe60ccfc532fc4192e14c0c3ad8c13c3c12b0c98718245b1d1a"
     }
   ],
-  "version": "0.6.44",
-  "releaseId": "platform-preview-0.6.44",
-  "buildId": "20261226.7",
+  "version": "0.6.45",
+  "releaseId": "platform-preview-0.6.45",
+  "buildId": "20261227.1",
   "electronVersion": "44.10.0",
-  "sourceHash": "40822c4bb4ea3695f7bdd18c302cd5597d118a18577ec5963a8267b543c5a4b0",
+  "sourceHash": "62fa45c49b65da828d51d1c9c525d1d9582ad6b7d03e8daae28b645ee8d90903",
   "sourceFiles": [
     {
       "path": "assets/bizplan/desk.jpg",
@@ -2802,8 +2802,8 @@
     },
     {
       "path": "renderer/pc-fit-model.mjs",
-      "bytes": 18295,
-      "sha256": "17ed70eb010ebe0be03f1735fe98201b955036337693147387a5dec09aa790c8"
+      "bytes": 18747,
+      "sha256": "414444820d0bedeb94c2a95fb3e6568c6e985cb1ea9eded0251fa55f069cc27e"
     },
     {
       "path": "renderer/personalization.mjs",
@@ -3002,8 +3002,8 @@
     },
     {
       "path": "renderer/solio-brief.mjs",
-      "bytes": 80299,
-      "sha256": "e76b63281906bb09c3e3eb78971ce15d663fd72e4ef969956741f590b304578b"
+      "bytes": 80804,
+      "sha256": "df80bc86cbcd9b7bfb70a39ba23df4c587dd3b8037b576b64ee22b6125356d86"
     },
     {
       "path": "renderer/solio-byok.mjs",
@@ -3207,8 +3207,8 @@
     },
     {
       "path": "renderer/solio-lobby.css",
-      "bytes": 24343,
-      "sha256": "4a3c3156a28c1a42913874077a2ab1a1760d925a6782e31a17b0386c44dd2b89"
+      "bytes": 24380,
+      "sha256": "367eda104f7dce2a2c455b43ca45cdc25f431096f7a2093d93a1e7db32fb6b9d"
     },
     {
       "path": "renderer/solio-mentor-model.mjs",
@@ -3527,13 +3527,13 @@
     },
     {
       "path": "renderer/solio-tax-book-view.mjs",
-      "bytes": 49895,
-      "sha256": "5ee99922df3c05ec8b43e197de0a2d5c36480dc2cb993799db162f11cc1bac84"
+      "bytes": 51223,
+      "sha256": "ec7edad67c9350435ab63ae7b364f7d314da3bc7c9aaf238b94ea1a337ecf048"
     },
     {
       "path": "renderer/solio-tax-ctl.mjs",
-      "bytes": 39498,
-      "sha256": "8d7b4c53141abb1bf5c3be29579a4f6c94cbe1ac805d7e03dce43d1d3b3b05f3"
+      "bytes": 40066,
+      "sha256": "9b2c6a4af6cc4fe257b1a198825b1586ceac5b8bc442df7f14d446d496f604a9"
     },
     {
       "path": "renderer/solio-tax-once.mjs",
@@ -3542,8 +3542,8 @@
     },
     {
       "path": "renderer/solio-tax-part.mjs",
-      "bytes": 14401,
-      "sha256": "b6a6b356c7a3ba3aaedf7341cd68965aaaac55c7a6c6632a036b27d9db827698"
+      "bytes": 14955,
+      "sha256": "9308cf33f19061e137af87167abb53da7eb1cca6785ee8e55412183ba6c38821"
     },
     {
       "path": "renderer/solio-tax-today.mjs",
@@ -3656,9 +3656,14 @@
       "sha256": "d2168210e3441efcac5ef8b5112a39efdc3e1e2b3b684f098b02b297c2a3c9ef"
     },
     {
+      "path": "renderer/solio-wage-report.mjs",
+      "bytes": 30026,
+      "sha256": "fb0a0a6632ad1c542a3811ac0601a20c41b61f0f3c683b2fc8c9ef4cb18a4631"
+    },
+    {
       "path": "renderer/solio-wage.mjs",
-      "bytes": 68214,
-      "sha256": "439392b6285f7dff81cdd8333e853e9c8da6ca90253172b85b544cf382083a0d"
+      "bytes": 73324,
+      "sha256": "deb69de804533ee0f08062691359fa1b9143ab4148b573a6ec48c4711040200e"
     },
     {
       "path": "renderer/solio-work-after.mjs",
@@ -4472,8 +4477,8 @@
     },
     {
       "path": "src/main.cjs",
-      "bytes": 271029,
-      "sha256": "b86fdacabef41d3504652c3e78c5344f9455b3f084d3bb0eb564280a7ec31c76"
+      "bytes": 271176,
+      "sha256": "4938a224501efb840504170129e33a07660845dc18535f34bf83e579bc260889"
     },
     {
       "path": "src/messenger-teacher.cjs",
@@ -5387,8 +5392,8 @@
     },
     {
       "path": "src/solio-ask-lines.cjs",
-      "bytes": 450154,
-      "sha256": "07e74e4f6c6134b1f5b09f818ff75d2180ad5c4ad9cdad3eebdf50e8111bc08a"
+      "bytes": 453273,
+      "sha256": "d0836f2d19dd7325717273418aec814e683cdffcebc657e5a7e8bf7252019f27"
     },
     {
       "path": "src/solio-backup-host.cjs",
@@ -5737,8 +5742,8 @@
     },
     {
       "path": "src/solio-income-books.cjs",
-      "bytes": 23545,
-      "sha256": "2cdd54ef4413a5ed7c8d7fe8d544462502c119a175ef9aacfc44b6453c71b370"
+      "bytes": 23688,
+      "sha256": "9b6f49b55607174cdc61b6722ffe83bb001c67c85509c8533bf3023506784ccc"
     },
     {
       "path": "src/solio-income-tax.cjs",
@@ -6327,8 +6332,8 @@
     },
     {
       "path": "src/solio-tax-pack.cjs",
-      "bytes": 9247,
-      "sha256": "fba68328e3a89be93ab977a80cfdc9612748255f0212391a3180040ae8f102ed"
+      "bytes": 9397,
+      "sha256": "cbf7e263433029d5316c16afd112243d9b5366e13dcd3e02fef06ed15b34f630"
     },
     {
       "path": "src/solio-tax-papers.cjs",
@@ -6337,8 +6342,8 @@
     },
     {
       "path": "src/solio-tax-part.cjs",
-      "bytes": 16330,
-      "sha256": "d437548f853e2537a5535d193f0b95650781dc3cfb6a97cbaa25beaa46a69e73"
+      "bytes": 16681,
+      "sha256": "a2e40bdaff6d08f1cb6c6117a887f73b4675b396ef45d87ffeeb2356b2b0632d"
     },
     {
       "path": "src/solio-tax-reach.cjs",
@@ -6401,19 +6406,29 @@
       "sha256": "cc07c9937dd7338a5d080703f4627450235a32115891da8df1ff8d175000b491"
     },
     {
+      "path": "src/solio-wage-bills.cjs",
+      "bytes": 19131,
+      "sha256": "02bfd4ee290b90954c1a95c070c477bfb8d8db42c7b3097a2a96c55b48b21567"
+    },
+    {
       "path": "src/solio-wage-calc.cjs",
-      "bytes": 39306,
-      "sha256": "687dbdf3464b1d9c22a86e973c3009990e092deb5ed093870cd343e882fea52f"
+      "bytes": 44224,
+      "sha256": "9957bb0ec887511ba93723fb8af38ea6e222b699a41de038b1460654f75b3303"
     },
     {
       "path": "src/solio-wage-rates.cjs",
-      "bytes": 9353,
-      "sha256": "cd5b6f7be7c2aacbcc365acaee3cbfee6407b0c19cbbb09562c299f4673e9410"
+      "bytes": 10797,
+      "sha256": "b0eb9be893a8454d4fbe0b95f522defad9f31c76b7190985d3ce3483e9e0fa15"
+    },
+    {
+      "path": "src/solio-wage-report.cjs",
+      "bytes": 16700,
+      "sha256": "59de34e178e121c695300428af89f11abc7f70632dfa7a2ba04bcb750fd7ef64"
     },
     {
       "path": "src/solio-wage.cjs",
-      "bytes": 96857,
-      "sha256": "fbfb80528d230284ec89f509acef932fb77e8e6e565fc3b6d1179afbbd8fed2e"
+      "bytes": 100907,
+      "sha256": "0bee218bf911ba2fa093298666a3e662c606643b279c8457011db05fca46ff86"
     },
     {
       "path": "src/solio-when-text.cjs",

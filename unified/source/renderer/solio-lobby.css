@@ -56,8 +56,8 @@
 /* ── 로그인: 목에 거는 사원증 ── */
 #portal-entry [data-layer="ask"]{color:var(--lobby-ink);--lan:clamp(118px,24vh,236px)}
 #portal-entry [data-layer="ask"] .lobby-word{position:absolute;left:clamp(24px,4vw,64px);bottom:-.2em;margin:0;font:300 clamp(110px,min(23vh,21.9vw - 105px),214px)/1 'Solio Display','Noto Serif Display',Georgia,serif;letter-spacing:-.045em;color:var(--lobby-ink);pointer-events:none;white-space:nowrap}
-#portal-entry [data-layer="ask"] .ask-in{top:0;bottom:0;transform:translateX(-50%);justify-content:flex-start;padding-top:var(--lan);padding-left:24px;padding-right:24px;width:min(440px,100% - 8px);overflow-y:auto;scrollbar-width:thin}
-/* 묶음은 어느 높이에서나 스크롤된다(오류 · 안내 글이 붙으면 낮은 창에서 넘친다, Fable c). 양옆 24px 여백은 사원증 그림자가 잘리지 않게 둔다 */
+#portal-entry [data-layer="ask"] .ask-in{top:0;bottom:0;transform:translateX(-50%);justify-content:flex-start;padding:var(--lan) 24px 16px;width:min(440px,100% - 8px);overflow-y:auto;scrollbar-width:thin}
+/* 묶음은 어느 높이에서나 스크롤된다(오류 · 안내 글이 붙으면 낮은 창에서 넘친다, Fable c). 양옆 24px 여백은 사원증 그림자가, 아래 16px은 끝까지 내렸을 때 초대 칸의 초점 테가 잘리지 않게 둔다 */
 #portal-entry [data-layer="ask"] .lanyard{position:absolute;top:0;left:50%;width:2px;height:var(--lan);pointer-events:none}
 #portal-entry [data-layer="ask"] .lanyard i{position:absolute;bottom:4px;width:15px;height:calc(var(--lan) * 1.08);background:var(--lobby-ink);border-radius:2px;transform-origin:50% 100%}
 #portal-entry [data-layer="ask"] .lanyard i:first-child{left:-26px;transform:rotate(-17deg)}

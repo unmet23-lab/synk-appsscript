@@ -44,7 +44,8 @@ const word = y => y.slice(0, 4) + (y.endsWith('Y') ? '_한해' : y.endsWith('H2'
 /* 간편장부: 국세청 양식의 칸 차례 그대로. kinds: 과세 유형. 일반과세자인 동안의 거래만 부가세를 나눠 적는다.
    종합소득세의 계산과 함께 드릴 때는 그 계산에 맞춘다(모두 거래 id의 모음). off: 비용에 넣지 않은 지출, assets: 해마다 나눠 넣어 고정자산 칸에 적을 장비, taxes: 비용으로 넣은 간이과세자의 부가세 */
 function simpleBook(entries, year, kinds, {off = new Set(), assets = new Set(), taxes = new Set()} = {}) {
-  const list = live(entries).filter(e => e.date.startsWith(year + '-') && !off.has(e.id) && (e.io !== 'tax' || taxes.has(e.id))), rows = [];
+  // 금액이 0원인 줄은 비용이 이미 다른 줄에 든 출금이다(solio-tax-part.cjs의 spends)
+  const list = live(entries).filter(e => e.date.startsWith(year + '-') && !(e.part && !e.g) && !off.has(e.id) && (e.io !== 'tax' || taxes.has(e.id))), rows = [];
   const total = {a: 0, b: 0, c: 0, d: 0, e: 0, f: 0};
   for (const e of list) {
     const inn = e.io === 'in', asset = assets.has(e.id), tax = e.io === 'tax', g = tax ? e.g : net(e, kindAt(kinds, e.date) !== 'normal'), v = e.g - g, cost = !inn && !asset;
@@ -58,7 +59,7 @@ function simpleBook(entries, year, kinds, {off = new Set(), assets = new Set(), 
 
 /* 세무사님께 드릴 것: 매출과 지출, 부가세 계산, 받은 파일 원본. 개인 돈으로 정하신 거래는 넣지 않는다. originals: [[이름, Buffer]] */
 function vatPack(entries, p, opts, originals, date) {
-  const list = within(entries, p).filter(e => !e.own), v = vatOf(entries, p, opts), w = word(p.key), say = e => (e.hold || e.open ? `아직 정하지 않음${e.ded && v.kind !== 'free' ? ', 뺀 부가세를 도로 더함' : ''}` : e.ded ? (v.kind === 'free' ? '면세사업자라 빼지 않음' : v.kind === 'simple' ? '공급대가의 0.5%를 뺌' : '공제') : e.why || '');
+  const list = within(entries, p).filter(e => !e.own && !(e.part && !e.g)), v = vatOf(entries, p, opts), w = word(p.key), say = e => (e.hold || e.open ? `아직 정하지 않음${e.ded && v.kind !== 'free' ? ', 뺀 부가세를 도로 더함' : ''}` : e.ded ? (v.kind === 'free' ? '면세사업자라 빼지 않음' : v.kind === 'simple' ? '공급대가의 0.5%를 뺌' : '공제') : e.why || '');
   // 정하시기 전에도 부가세 계산에 드는 것은 원래 산 것을 찾지 못한 취소 줄뿐이다. 세금이 줄지 않게 도로 더해 두었으니, 표의 세액 합이 계산과 맞도록 그렇게 적는다
   // 간이과세자와 면세사업자는 받은 돈에서 세액을 나눠 적지 않는다
   const vatIn = e => (e.io === 'in' && v.kind !== 'normal' ? 0 : e.vat);

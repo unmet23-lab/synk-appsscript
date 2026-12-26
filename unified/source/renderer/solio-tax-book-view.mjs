@@ -33,7 +33,7 @@ export function vatCell(r, free, simple = false) {
   return [r.open ? '정하기 전' : r.why || '없음', false];
 }
 // 나간 돈은 앞에 빼기를 붙인다. 지출을 취소해 돌아온 돈은 빼기 없이 적는다
-const signed = r => num(r.io === 'in' || (r.io === 'move' && /입금|돌려받은|매출/.test(r.cat + r.why)) ? r.g : -r.g);
+const signed = r => num(r.io === 'in' || (r.io === 'move' && /입금|돌려받은|매출/.test(r.cat + r.why)) ? r.g : 0 - r.g);
 
 const halfOf = d => d.slice(0, 4) + (d.slice(5, 7) < '07' ? 1 : 2);
 /* 겹친 파일에 적힌 값이 장부에 센 값과 다르면 그 파일의 값을 함께 보인다 */
@@ -73,8 +73,15 @@ function detailOf(r, d, names = () => '', told = { text: '', acts: [] }) {
     vat, cat: !r.own && !moved ? { value: r.cat, options: [...new Set([r.cat, ...cats])] } : null, mine: !!r.mine, acts: told.acts };
 }
 
-/* 적다가 다른 거래를 보러 가셨던 글(v)은 다시 여실 때 그대로 채운다 */
-const bookForm = (f, today, rate) => { const x = blankForm(f, today, rate); return x && f.v ? { ...x, fields: x.fields.map(y => (typeof f.v[y.key] === 'string' ? { ...y, value: f.v[y.key], ...(y.key === 'sort' && f.v.mine ? { mine: true } : {}) } : y)) } : x; };
+/* 적으시던 글(v)을 칸에 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다. was: 그 칸만 손대지 않으셨으면 섰을 값. 적힌 것이 이와 다르면 손대신 칸이다.
+   갈래는 고르신 것에 맞춰 칸을 지으며 그 고르신 것을 value로 되돌려 준다. 그것을 was로 보면 손대지 않으신 칸이 되니, 그 칸을 뺀 것으로 한 번 더 지어(make) 본다 */
+export const filled = (fields, v, make) => (v ? fields.map(x => {
+  if (typeof v[x.key] !== 'string' || x.options && !x.options.some(([o]) => o === v[x.key])) return x;
+  const { [x.key]: value, ...rest } = v, bare = make?.(rest)?.find(y => y?.key === x.key) || x;
+  return { ...x, value, was: bare.value || '', ...(x.key === 'sort' && v.mine ? { mine: true } : {}) };
+}) : fields);
+/* 적다가 다른 거래를 보러 가셨던 글은 다시 여실 때 그대로 채운다 */
+const bookForm = (f, today, rate) => { const x = blankForm(f, today, rate); return x && { ...x, fields: filled(x.fields, f.v) }; };
 /* 보수 금액 아래의 한 줄: 얼마를 떼고 얼마를 보내는지 */
 const payTell = (v, rate) => { const n = amountOf(v.pay), w = wageOf(n, v.sort === 'keep' || v.sort === 'care' ? 3 : rate, v.sort); return !n ? '' : v.sort === 'care' && !w.all ? `뗄 소득세가 1,000원이 안 돼 ${won(n)}을 그대로 보냅니다.` : `세금 ${won(w.all)}을 떼고 ${won(w.send)}을 보냅니다.`; };
 /* 적으신 일의 이름으로 미리 골라 두는 종류. 직접 고르신 뒤(mine)에는 바꾸지 않는다 */
@@ -204,8 +211,8 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     if (d.mine) out.push(btn('lnk', 'dropMine', '이 거래 지우기', { id: d.id }));
     return out;
   }
-  /* 적는 칸마다 무엇으로 지었는지(이름, 고를 것, 날의 끝과 끝). 적힌 값은 뺀다 */
-  const made = new WeakMap();
+  /* 적는 칸마다 무엇으로 지었는지(이름, 고를 것, 날의 끝과 끝). 적힌 값은 뺀다. given: 손대지 않으셨으면 섰을 값. 지금 적힌 것과 다르면 손대신 칸이다 */
+  const made = new WeakMap(), given = new WeakMap(), fits = (el, v) => el.tagName !== 'SELECT' || [...el.children].some(o => o.value === v), give = (el, { value = '', was = value }) => given.set(el, fits(el, was) ? was : '');
   function formNodes(f) {
     const box = mk(doc, 'form', 'tb-form'), out = [mk(doc, 'h2', '', f.title), mk(doc, 'p', 'ex', f.lead), box];
     box.noValidate = true;
@@ -213,10 +220,10 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
       const lab = mk(doc, 'label', x.unit ? 'unit' : ''), el = mk(doc, x.options ? 'select' : 'input');
       if (x.options) for (const [v, t] of x.options) { const o = mk(doc, 'option', '', t); o.value = v; el.append(o); }
       else { el.type = x.date ? 'date' : 'text'; if (x.date) { el.setAttribute('max', x.max); el.setAttribute('min', x.min || FIRST_DAY); } else { if (x.max) el.setAttribute('maxlength', String(x.max)); el.setAttribute('placeholder', x.hint || ''); } el.setAttribute('autocomplete', 'off'); if (x.num) el.setAttribute('inputmode', 'numeric'); }
-      el.dataset.k = x.key; el.value = x.value || ''; if (x.mine) el.dataset.mine = '1';
+      el.dataset.k = x.key; el.value = x.value || ''; give(el, x); if (x.mine) el.dataset.mine = '1';
       lab.append(mk(doc, 'span', '', x.label), el);
       if (x.unit) lab.append(mk(doc, 'span', 'u', x.unit));
-      made.set(lab, JSON.stringify({ ...x, value: '', mine: '' })); box.append(lab);
+      made.set(lab, JSON.stringify({ ...x, value: '', mine: '', was: undefined })); box.append(lab);
     }
     if (f.tell) { const p = mk(doc, 'p', 'ex calc'); p.setAttribute('aria-live', 'polite'); made.set(p, 'calc'); box.append(p); }
     const fail = mk(doc, 'p', 'fail', f.fail); fail.setAttribute('role', 'alert'); fail.hidden = !f.fail;
@@ -236,7 +243,7 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
   /* 적던 칸의 글 */
   /* 적으신 것. mine: 일의 종류를 직접 고르셨다. 그 뒤로는 적으신 글로 짐작하지 않는다 */
   const boxes = () => [...side.querySelectorAll('[data-k]')], typedIn = () => ({ ...Object.fromEntries(boxes().map(x => [x.dataset.k, x.value])), ...(boxes().some(x => x.dataset.mine) ? { mine: true } : {}) });
-  const draft = () => (scene?.form ? { draft: typedIn() } : {});
+  const draft = () => (scene?.form ? { draft: typedIn() } : {}), touched = () => boxes().filter(x => x.value !== given.get(x)).map(x => x.dataset.k);
   const under = on => { for (const n of [head, months, mid, pane, foot]) if (on) n.setAttribute('inert', ''); else n.removeAttribute('inert'); };
   function paintSide(s) {
     const a = doc.activeElement, inside = !!a && side.contains(a), opener = last.form;
@@ -250,10 +257,10 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     if (key === last.side) { const p = side.querySelector('.fail'); if (p && s.form) { p.textContent = s.form.fail; p.hidden = !s.form.fail; } home(); return; }
     const was = last.side, shown = narrow && s.sheet && !last.sheet, id = s.form ? `form:${s.form.kind}:${s.form.id || ''}` : s.detail?.id || '', at = side.scrollTop, hold = inside ? a.dataset?.b || (a.dataset?.cat ? 'cat' : a.dataset?.k ? 'k:' + a.dataset.k : '') : '';
     last.side = key; last.sheet = narrow && !!s.sheet;
-    // 창 크기가 바뀌어 칸을 다시 지어도 적던 글은 남긴다
-    const typed = s.form && id === last.sideId ? typedIn() : null;
+    // 창 크기가 바뀌어 칸을 다시 지어도 적던 글은 남긴다. 손대지 않으신 칸은 그사이 「오늘」에서 바뀐 값을 따른다. 옛 값이 남으면 그대로 저장하실 때 방금 정하신 것이 되돌아간다
+    const typed = s.form && id === last.sideId ? typedIn() : null, hand = typed && touched();
     if (typed && side.querySelector('.tb-form')) refit(formNodes(s.form)); else side.replaceChildren(...(s.form ? formNodes(s.form) : s.detail ? detailNodes(s.detail) : []));
-    if (typed) for (const x of boxes()) { const v = typed[x.dataset.k]; if (v !== undefined && v !== x.value && (x.tagName !== 'SELECT' || [...x.children].some(o => o.value === v))) x.value = v; if (x.dataset.k === 'sort' && typed.mine) x.dataset.mine = '1'; }
+    if (typed) for (const x of boxes()) { const k = x.dataset.k, f = s.form.fields.find(f => f.key === k) || {}, v = hand.includes(k) ? typed[k] : f.value || ''; give(x, f); if (v !== x.value && fits(x, v)) x.value = v; if (k === 'sort' && typed.mine) x.dataset.mine = '1'; }
     tellNow();
     if (id !== last.sideId || shown) { side.scrollTop = 0; if (was && s.form) side.querySelector('input, select')?.focus(); else if (narrow && s.sheet) side.querySelector('button')?.focus({ preventScroll: true }); } else { side.scrollTop = at; const to = !hold ? null : hold === 'cat' ? side.querySelector('.cat') : hold.startsWith('k:') ? boxes().find(x => x.dataset.k === hold.slice(2)) : [...side.querySelectorAll('[data-b]')].find(n => n.dataset.b === hold); if (to && to !== doc.activeElement) to.focus({ preventScroll: true }); }
     last.sideId = id;
@@ -350,7 +357,7 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
   };
   const onContext = e => { const r = rowAt(e.target); if (!r) return; e.preventDefault(); if (!narrow) send({ act: 'sel', id: r.id, ...draft() }); openMenu(r, e.clientX, e.clientY); };
   const onInput = e => { if (e.target === q) { if (!composing) send({ act: 'q', value: q.value }); return; } if (e.target?.dataset?.field && pane.contains(e.target)) { if (!e.isComposing) send({ act: 'field', key: e.target.dataset.field, value: String(e.target.value ?? '') }); return; } const k = e.target?.dataset?.k, sort = k === 'work' ? side.querySelector('[data-k="sort"]') : null; if (sort && !sort.dataset.mine) sort.value = sortOf(e.target.value); if (k) tellNow(); };
-  const onChange = e => { const x = e.target; if (x?.dataset?.k === 'sort') { x.dataset.mine = '1'; tellNow(); return; } if (x?.dataset?.k) { tellNow(); if (scene?.form?.live && (x.tagName === 'SELECT' || x.type === 'date')) send({ act: 'typing', values: typedIn() }); return; } if (e.target?.dataset?.cat) send({ act: 'cat', id: e.target.dataset.cat, value: e.target.value }); };
+  const onChange = e => { const x = e.target; if (x?.dataset?.k === 'sort') { x.dataset.mine = '1'; tellNow(); return; } if (x?.dataset?.k) { tellNow(); if (scene?.form?.live && (x.tagName === 'SELECT' || x.type === 'date')) send({ act: 'typing', values: typedIn(), hand: touched() }); return; } if (e.target?.dataset?.cat) send({ act: 'cat', id: e.target.dataset.cat, value: e.target.value }); };
   const onSubmit = e => { e.preventDefault(); if (!scene?.form || scene.busy) return; send({ act: 'save', kind: scene.form.kind, values: typedIn() }); };
   const step = n => { const at = rowsNow.findIndex(r => r.id === scene.sel), to = Math.max(0, Math.min(rowsNow.length - 1, at < 0 ? 0 : at + n)); if (!rowsNow.length) return; bring(to); send({ act: 'sel', id: rowsNow[to].id, ...draft() }); };
   const onKey = e => {
