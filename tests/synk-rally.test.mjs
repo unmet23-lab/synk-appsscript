@@ -95,9 +95,16 @@ test('소리를 끄면 말이 글로 나오고, 읽은 것으로 적는다', () 
   const r = hand(0.5, { taught: () => true, quiet: () => true }); assert.ok(r.seen.every((s) => s.show && !s.mean)); assert.ok(r.log.every((q) => q.how === 'read' && q.first)); assert.ok(hand(0.5, { taught: () => true }).log.every((q) => q.how === 'hear'));
 });
 
+/** 소리판의 대역. 값을 돌리는 손(AudioParam)은 시험마다 준다 */
+const board = (t, turn = () => {}) => {
+  const was = globalThis.AudioParam; t.after(() => { globalThis.AudioParam = was; }); globalThis.AudioParam = class { setTargetAtTime(...a) { turn(a); } cancelScheduledValues() {} setValueAtTime() {} linearRampToValueAtTime() {} };
+  const ctx = { sampleRate: 32000, destination: {}, state: 'running', createBuffer: (_, n) => ({ getChannelData: () => new Float32Array(n) }) }; for (const type of ['Gain', 'BufferSource', 'BiquadFilter', 'DynamicsCompressor', 'WaveShaper', 'Convolver', 'StereoPanner']) ctx[`create${type}`] = () => ({ context: ctx, connect: (n) => n, disconnect() {}, start() {}, stop() {}, ...Object.fromEntries(['gain', 'pan', 'frequency', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release', 'Q'].map((k) => [k, new AudioParam()])) }); return ctx;
+};
+test('소리가 나는 채로 나가면 뚝 끊지 않고 천천히 줄인다. 판을 다시 펼 때는 바로 거둔다', async (t) => {
+  let turns = []; const ctx = board(t, (a) => turns.push(a)); for (const { sound } of [felt, await at('level/skin.mjs')]) for (const [tau, want] of [[0.2, 0.2], [undefined, 0.015]]) { const S = sound(ctx, { vm: voice, sm: json('assets/sfx.json') }, { now: () => 5 }); turns = []; S.end(tau); S.end(tau); assert.deepEqual(turns, [[0, 5, want]]); }
+});
 test('소리를 끈 판에서는 머뭇거려도 다시 불러 준 것이 되지 않는다. 소리가 나는 판에서는 다시 부른 뒤의 답이 도움을 받은 것이다', (t) => {
-  const was = globalThis.AudioParam; t.after(() => { globalThis.AudioParam = was; }); globalThis.AudioParam = class { setTargetAtTime() {} cancelScheduledValues() {} setValueAtTime() {} linearRampToValueAtTime() {} };          // 소리판만 대역이고, 언제 무엇을 말할지는 게임이 정한다
-  const ctx = { sampleRate: 32000, destination: {}, state: 'running', createBuffer: (_, n) => ({ getChannelData: () => new Float32Array(n) }) }; for (const type of ['Gain', 'BufferSource', 'BiquadFilter', 'DynamicsCompressor', 'WaveShaper', 'Convolver', 'StereoPanner']) ctx[`create${type}`] = () => ({ context: ctx, connect: (n) => n, disconnect() {}, start() {}, stop() {}, ...Object.fromEntries(['gain', 'pan', 'frequency', 'playbackRate', 'threshold', 'knee', 'ratio', 'attack', 'release', 'Q'].map((k) => [k, new AudioParam()])) });
+  const ctx = board(t);          // 소리판만 대역이고, 언제 무엇을 말할지는 게임이 정한다
   for (const id of ['L', 'fast']) for (const still of [true, false]) { const g = deal(one(id), { hand: 'easy' }), S = felt.sound(ctx, { vm: voice, sm: json('assets/sfx.json') }, { mute: still, now: () => g.t }), log = play(g, coach({ [id]: 3 }, { quiet: () => still }), () => (g.talk && g.t > g.talk.at + 2.4 ? (id === 'L' ? { x: -0.7 } : { x: 0, y: 1 }) : {}), () => { if (g.talk) g.talk.still = still; S.step(g, TICK, g.events); }); S.end(); assert.deepEqual([log[0].right, log[0].first, log[0].how], [true, still, still ? 'read' : 'hear'], `${id} ${still ? '소리를 끔' : '소리가 남'}`); }
 });
 

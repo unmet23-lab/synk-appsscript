@@ -27,6 +27,13 @@ test('몸통을 받다가 끊기면 다시 받고, 없는 파일은 한 번만 �
 test('게임을 나가면 다시 받기를 그만둔다', async () => {
   const off = new AbortController(), n = weak(99, { 'a.json': {} }); try { const job = grab('http://x/a.json', 'json', 99, off.signal); setTimeout(() => off.abort(), 50); await assert.rejects(job); const k = n['a.json']; await new Promise((ok) => setTimeout(ok, 900)); assert.equal(n['a.json'], k); } finally { globalThis.fetch = real; }
 });
+test('소리가 나는 채로 나가면 천천히 줄이고 닫는다. 자고 있던 소리판은 바로 닫는다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [state, now, later] of [['running', 0, 1], ['suspended', 1, 1]]) {
+    let shut = 0; const s = new Sound({ base: 'http://x' }), turns = []; s.ctx = { state, currentTime: 3, close() { shut += 1; } }; s.master = { gain: { cancelScheduledValues() {}, setTargetAtTime: (...a) => turns.push(a) } };
+    s.close(); s.close(); assert.deepEqual([s.ctx, shut, turns.length], [null, now, now ? 0 : 1]); s.setMute(true); s.play('tap'); t.mock.timers.tick(900); assert.equal(shut, later);
+  }
+});
 test('소리 하나를 끝내 못 받아도 자리를 비워 두어 다음에 다시 받는다', async () => {
   try { weak(0, {}); const s = new Sound({ base: 'http://x' }); await s.fetch(['snd/a.mp3']); assert.equal(s.raw.has('snd/a.mp3'), false); weak(0, { 'snd/a.mp3': 'x' }); await s.fetch(['snd/a.mp3']); assert.equal(s.raw.get('snd/a.mp3').byteLength, 1); } finally { globalThis.fetch = real; }
 });

@@ -45,35 +45,37 @@ export async function warm({ deck = null, song: pick = null } = {}) {
   } catch { /* 목록이나 악보를 못 받았으면 앉힐 때 다시 받는다 */ } await first;
 }
 
-/** 연 것을 놓는 일들. 앉히면서 하나씩 쌓고, 나갈 때나 앉히다 넘어졌을 때 거꾸로 모두 놓는다 */
+/** 연 것을 놓는 일들. 앉히면서 하나씩 쌓고, 나갈 때나 앉히다 넘어졌을 때 거꾸로 모두 놓는다. 화면에 남는 것(shown)은 따로 쌓아 맨 나중에 걷는다 */
 const empty = (bin) => { while (bin.length) { try { bin.pop()(); } catch { /* 이미 놓았다 */ } } };
-export async function mount(el, options) { const bin = []; try { return await seat(el, bin, options); } catch (e) { empty(bin); throw e; } }
+/** 나간다고 앱에 알린다. 앱이 약속을 돌려주면 마지막 그림을 그때까지(길어야 1.5초) 세워 두었다가 걷고, 아니면 바로 걷는다 */
+const bow = (tell, clear) => { let till, late; const done = () => { clearTimeout(late); clear(); }; try { till = tell(); } finally { if (till?.then) Promise.race([till, new Promise((r) => { late = setTimeout(r, 1500); })]).then(done, done); else clear(); } };
+export async function mount(el, options) { const bin = [], shown = []; try { return await seat(el, bin, shown, options); } catch (e) { empty(bin); empty(shown); throw e; } }
 
-async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, song: pick = null, options = {} } = {}) {
+async function seat(el, bin, shown, { deck = null, skin = 'level', lang = 'en', calm = false, mute = false, best = null, onward = null, onEnd = () => {}, onLeave = () => {}, song: pick = null, options = {} } = {}) {
   const T = say(lang), still = calm || matchMedia('(prefers-reduced-motion: reduce)').matches, at0 = el.getBoundingClientRect(), arrived = gather(at0.width || innerWidth, at0.height || innerHeight);
   // ── 겉 ──
   const root = document.createElement('div'); root.className = `beat beat-${skin}`; root.dataset.state = 'load'; root.lang = lang; if (!options.alone) root.dataset.app = '';
   root.innerHTML = `<canvas class="b-stage"></canvas><i class="b-run"></i><button class="b-pause" type="button" aria-label="${T.pause}"><i></i></button>${options.alone ? '' : `<button class="b-close" type="button" data-do="leave" aria-label="${T.leave}"><i></i></button>`}<div class="b-keys" aria-hidden="true"></div><p class="b-hint" hidden></p><p class="b-mean" aria-hidden="true"></p><div class="b-front"></div><div class="b-songs" role="group" aria-label="${T.songs}" hidden></div><div class="b-back" hidden></div><div class="b-end" hidden></div><p class="b-live" aria-live="polite"></p>`;
   const [list, info, marks] = await Promise.all([...[['songs/index.json', 0], ['art/stage.json', 'jelly', 'tall', 'wide'], ['art/foley.json', 'hit']].map(([x, ...need]) => json(new URL(x, HERE), ...need)), dress()]);
-  el.append(root); bin.push(() => root.remove()); const $ = (s) => root.querySelector(s), live = $('.b-live'); let canvas = $('.b-stage');
+  el.append(root); shown.push(() => root.remove()); const $ = (s) => root.querySelector(s), live = $('.b-live'); let canvas = $('.b-stage');
   // 묶음을 받으면 그 묶음의 노래만 튼다. 받지 않으면(혼자 열 때) 제목 종이에서 노래를 고른다
   const given = deck, songs = given ? list.filter((s) => s.decks.includes(given.id)) : list, first = songFor(list, given, pick);
   let song, chars, wordsOf, wordIndex, lineAt, sectionOf, turnAt, peekAt = [], beside = [], again, knows = [], audio, raf = 0, busy = false, gone = false;
   const later = (f, ms) => { const id = setTimeout(f, ms); timers.add(id); return id; }, timers = new Set(); bin.push(() => audio?.close(), () => { gone = true; cancelAnimationFrame(raf); timers.forEach(clearTimeout); });
-  function leave() { if (gone) return; empty(bin); onLeave(); }
+  function leave() { if (gone) return; empty(bin); root.inert = true; bow(onLeave, () => empty(shown)); }
   /** 노래 하나를 들인다. 노래에 매인 값은 모두 여기서만 바뀐다 */
   async function take(id, wait = null) {
     const folder = new URL(`songs/${id}/`, HERE), got = await Promise.all([json(new URL('song.json', folder), 'notes', 'lines', 'beats'), given ?? json(new URL('deck.json', folder), 'items')]); if (gone) return;
     [song, deck] = got; chars = song.notes.map((n) => n[0]); wordIndex = song.notes.map((n) => n[5]); sectionOf = song.lines.map((l) => song.sections.find((x) => x.id === l.sec));
     wordsOf = song.lines.map((_, li) => { const m = new Map(); song.notes.forEach((n, i) => { if (n[4] === li) { if (!m.has(n[5])) m.set(n[5], []); m.get(n[5]).push(i); } }); return [...m.values()]; });
     ({ lineAt, turnAt, again } = paging(song)); peekAt = []; beside = [];
-    const old = audio, mine = audio = createAudio({ song, base: folder, foley: { url: new URL('art/foley.wav', HERE), marks }, mute, latency: options.offset ?? 0, log: options.log ?? null, ctx: old?.ctx ?? null, held: old?.held ?? false, wait }); if (old) { old.untaste(); later(() => old.part(), 400); }
+    const old = audio, mine = audio = createAudio({ song, base: folder, foley: { url: new URL('art/foley.wav', HERE), marks }, mute, latency: options.offset ?? 0, log: options.log ?? null, ctx: old?.ctx ?? null, held: old?.held ?? null, wait }); if (old) { old.untaste(); later(() => old.part(), 400); }
     mine.ready.catch(() => {});      // 못 받은 것은 시작을 누를 때 다시 받는다
     if (wait) arrived.then(() => { if (!gone && root.dataset.state !== 'none') for (const x of [song.audio.back, song.audio.vocal]) keep(new URL(x, folder)); });      // 그림이 다 왔으면 무대를 짓는 사이에 노래를 받아 둔다. 그림과 함께 받으면 좁은 길에서 그림이 밀린다
   }
   let rise; const risen = new Promise((r) => { rise = r; }), taken = take(first.id, risen); taken.catch(() => {});        // 악보와 무대를 나란히 받는다. 노래는 첫 그림이 선 뒤에 푼다
   await Promise.all([document.fonts?.load?.('800 100px "SUIT"', '한글'), document.fonts?.load?.('700 100px "Inter Tight"', 'A1Ө')].map((p) => p?.catch?.(() => {})));
-  const raise = () => createStage(canvas, { art: new URL('art/', HERE), info, calm: still }); let stage = await raise(), lost = false; bin.push(() => stage?.close());
+  const raise = () => createStage(canvas, { art: new URL('art/', HERE), info, calm: still }); let stage = null, lost = false; shown.push(() => { if (stage) stage.close(); else canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); }); stage = await raise();          // 무대를 짓다 넘어졌어도 연 그림판은 놓는다
   if (!stage) { root.dataset.state = 'none'; $('.b-front').textContent = T.noStage; root.addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) leave(); }); return { pause() {}, resume() {}, leave }; }
 
   // ── 고른 것 ──
@@ -268,10 +270,10 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     state = root.dataset.state = 'play'; ended = false; lates.length = 0; meant = [0, 0, 0, 0]; unsay(); alone = false; build(); for (const n of chart.notes) if (n.t < from) { run.done[n.k] = { type: 'gone' }; } audio.keep = set.keep; audio.unfade(); audio.play(Math.max(-.2, from - (from ? 2.2 : 1.1)), .10); t = from - 3; began = performance.now(); playedFrom = from; page = look.line = -1; toLine(lineOf(from ? from - 2.2 : -1)); if (lost || document.hidden) pause();
   }
   /** 앱이나 가려진 화면이 부른다. 제목의 맛보기와 끝의 이어지는 연주는 그 자리에서 그치고, 노래를 기다리거나 여덟 박을 세던 중이면 제목으로 돌아간다 */
-  function pause() { if (state === 'title') audio.untaste(); if (state === 'end') audio.stop(); if (state === 'wait' || state === 'count') { title(); return; } if (state !== 'play') return; drop(); for (const lane of [...run.held.keys()]) run.release(lane, t); hold.clear(); /* 누르던 긴 음은 멈춘 데까지만 불린 것이다 */ state = root.dataset.state = 'pause'; pausedAt = t; restAt = performance.now(); audio.pause(); const b = $('.b-back'); b.hidden = false; b.innerHTML = `<div class="b-menu"><button type="button" class="b-jelly" data-do="resume" data-word="계속">${T.resume}</button><button type="button" data-do="again">${T.again}</button><button type="button" data-do="keep" aria-pressed="${set.keep}">${T.keep}</button><button type="button" data-do="tune">${T.tune}</button><button type="button" data-do="leave">${T.leave}</button></div>`; b.tabIndex = -1; b.focus({ preventScroll: true }); }
+  function pause() { if (gone) return; if (state === 'title') audio.untaste(); if (state === 'end') audio.stop(); if (state === 'wait' || state === 'count') { title(); return; } if (state !== 'play') return; drop(); for (const lane of [...run.held.keys()]) run.release(lane, t); hold.clear(); /* 누르던 긴 음은 멈춘 데까지만 불린 것이다 */ state = root.dataset.state = 'pause'; pausedAt = t; restAt = performance.now(); audio.pause(); const b = $('.b-back'); b.hidden = false; b.innerHTML = `<div class="b-menu"><button type="button" class="b-jelly" data-do="resume" data-word="계속">${T.resume}</button><button type="button" data-do="again">${T.again}</button><button type="button" data-do="keep" aria-pressed="${set.keep}">${T.keep}</button><button type="button" data-do="tune">${T.tune}</button><button type="button" data-do="leave">${T.leave}</button></div>`; b.tabIndex = -1; b.focus({ preventScroll: true }); }
   /** 멈춘 데서 두 박쯤 뒤로 가 다시 잇는다. 이미 지난 노트는 그대로 둔다 */
   async function resume() {
-    if (state !== 'pause' || lost || waking) return; waking = true; $('.b-back').hidden = true; await audio.resume(); waking = false; if (gone || state !== 'pause') return;
+    if (gone || state !== 'pause' || lost || waking) return; waking = true; $('.b-back').hidden = true; await audio.resume(); waking = false; if (gone || state !== 'pause') return;
     if (document.hidden) { audio.pause(); $('.b-back').hidden = false; return; }
     state = root.dataset.state = 'play'; began += performance.now() - restAt; alone = false; laid = []; unsay(); const back = Math.max(-.2, pausedAt - 1.7), li = lineOf(back); for (const n of chart.notes) if (n.told !== undefined && n.charge > back && !run.done[n.k]) { meant[3] -= n.told; delete n.told; } /* 되감겨 다시 만날 「꾹」에는 뜻도 다시 붙고, 처음 두 번에서 빠진다. 이미 연 문은 다시 오지 않으니 그대로 센다 */ if (li !== page) { stage.roll.peek = 0; toLine(li, true); } audio.play(back, .06); audio.voice('half');
   }
@@ -344,7 +346,7 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     if (state === 'play') {
       audio.sync(now); t = audio.at(now); { const x = fed(), s = gaps.find((g) => x >= g.from && x < g.to); if (!!s !== alone) { alone = !!s; audio.voice(s ? 'gone' : 'half', s ? s.ramp : null); } }      // 떼창에서는 가수가 물러난다. 맞힌 말만 불린다
       if (charge && t >= charge.n.t) open(charge.n.t); glide(); const was = run.streak; for (const e of run.advance(t)) if (e.type === 'held') { hold.delete(e.lane); if (e.full) { flash[e.lane] = 1; audio.touch('squish', { gain: .3, rate: 1.25 }); audio.touch('seal', { gain: .34, rate: 1.22, loose: .01 }); light.swing += 12; } seep(chart.notes[e.k], now); } else if (e.type === 'miss') { const n = chart.notes[e.k]; help(n.line); if (n.part !== 'recall') sings('far'); lose(n); light.v *= .72; if (was >= 8) audio.lid({ to: 700, seconds: .03, back: .30 }); snap(was); } const end_ = chart.notes.at(-1); if (t > Math.min(song.end ?? song.seconds - .5, Math.max(end_.t, end_.end) + 60 / song.bpm)) finish(); /* 마지막 글자를 부르고 한 박이면 판을 맺는다. 빈 길을 보며 기다리게 하지 않는다 */ }
-    draw(now, dt); ahead();
+    if (gone) return; /* 결과를 받은 앱이 그 자리에서 나갔다 */ draw(now, dt); ahead();
   }
   function draw(now, dt) {
     const k = (rate) => 1 - Math.exp(-dt * rate), playing = state === 'play' || state === 'pause', beatLong = 60 / song.bpm, heard = state === 'title' ? audio.tasting() : state === 'end' ? audio.encore(now) : null, party = heard !== null, bye = state === 'end' ? clamp(1 - (now - light.ending) / 320) : 1, call = playing ? run.calling(t) : null, set_of = call && chart.tiles[call.set], tile = set_of && (set_of.after || t >= set_of.from) ? set_of : null /* 지금 손 밑에 놓인 떼창의 말 */;      // party: 제목에서 후렴이 흘러나오거나, 끝에서 밴드가 이어 연주하는 동안. bye: 판이 끝나며 치는 선과 이어친 수가 물러난다
@@ -474,11 +476,12 @@ async function seat(el, bin, { deck = null, skin = 'level', lang = 'en', calm = 
     const slow = later(() => { if (state === 'play') pause(); }, 160); for (let rest = 400; ; rest = Math.min(4000, rest * 2)) { try { await stage.resize(W, H); break; } catch (e) { if (was === undefined) throw e; await new Promise((done) => later(done, rest)); if (sizing !== mine) break; } } clearTimeout(slow); if (gone || sizing !== mine) return; sizing = null;
     root.dataset.tall = stage.frame.tall; layout(); const now = [topOf(), stage.meaning()]; if (was === undefined) { hung = now; return; } if (was !== stage.frame.tall || now.some((x, i) => Math.abs(x - hung[i]) > .012)) { hung = now; rehang(); }
     if (!lost) draw(last, 0); /* 크기를 바꾸면 그림판이 지워지는데, 크기가 바뀐 것은 이번 장을 그린 뒤에야 안다. 새 자리에 다 앉힌 다음 그 자리에서 다시 그려야 까만 장이 나가지 않는다 */ };
-  const box = new ResizeObserver(sized); root.addEventListener('pointerdown', down, { passive: false }); root.addEventListener('pointermove', move); root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up); root.addEventListener('click', click); root.addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('keydown', key); addEventListener('keyup', keyUp); document.addEventListener('visibilitychange', hide);
-  bin.push(() => { box.disconnect(); removeEventListener('keydown', key); removeEventListener('keyup', keyUp); document.removeEventListener('visibilitychange', hide); });
+  const box = new ResizeObserver(sized), ears = [[root, 'pointerdown', down], [root, 'pointermove', move], [root, 'pointerup', up], [root, 'pointercancel', up], [root, 'click', click], [root, 'contextmenu', (e) => e.preventDefault()], [globalThis, 'keydown', key], [globalThis, 'keyup', keyUp], [document, 'visibilitychange', hide]]; for (const [who, type, f] of ears) who.addEventListener(type, f, { passive: false });
+  bin.push(() => { box.disconnect(); stage.still(); for (const [who, type, f] of ears) who.removeEventListener(type, f); });      // 손을 댄 채 나갔으면 뒤늦게 떼는 손도 듣지 않는다
 
-  await taken; await sized(); watch(); box.observe(root); build(); title(); last = performance.now(); raf = requestAnimationFrame(frame);
+  const api = { pause, resume, leave, /** 시험과 로봇이 들여다보는 자리 */ inside: { get chart() { return chart; }, get run() { return run; }, get t() { return t; }, get state() { return state; }, get audio() { return audio; }, get song() { return song; }, get stage() { return stage; }, set, strike, lift, finish, begin, change } };
+  await taken; await sized(); if (gone) return api; watch(); box.observe(root); build(); title(); last = performance.now(); raf = requestAnimationFrame(frame);
   // 첫 그림이 다 그려져 화면에 선 뒤에 돌려준다. 앱은 그때 게임을 보인다. 가려진 탭에서는 장이 넘어가지 않으니 오래 기다리지 않는다
-  await new Promise((done) => { const late = setTimeout(done, 700); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(late); done(); })); }); if (!gone) stage.cost(); rise();
-  return { pause, resume, leave, /** 시험과 로봇이 들여다보는 자리 */ inside: { get chart() { return chart; }, get run() { return run; }, get t() { return t; }, get state() { return state; }, get audio() { return audio; }, get song() { return song; }, get stage() { return stage; }, set, strike, lift, finish, begin, change } };
+  await new Promise((done) => { let shot = 0; const end = () => { clearTimeout(late); cancelAnimationFrame(shot); done(); }, late = setTimeout(end, 700); shot = requestAnimationFrame(() => { shot = requestAnimationFrame(end); }); bin.push(end); }); if (gone) return api; stage.cost(); rise();
+  return api;
 }

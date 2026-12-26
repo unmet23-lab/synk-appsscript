@@ -76,6 +76,6 @@ test('손님은 팻말의 글꼴만 기다리고, 벽에만 쓰는 큰 글꼴은
   assert.match(game, /pen = \(\) => \(hand \?\?= level \? Promise\.resolve\(\) : face\('KT Pen', 'pen', \{\}\)\)/); assert.equal(game.match(/'moru' \? pen\(\) : null/g).length, 2); assert.match(game, /Promise\.race\(\[naming\(\), late\]\), Promise\.race\(\[inks\(\), late\]\)/);
 });
 test('그림판을 잃고 다시 열 때도 앱이 건넨 것을 하나도 빠뜨리지 않는다', () => {
-  const given = /export async function mount\(el, \{ (.*) \} = \{\}\)/.exec(game)[1].split(/, (?=\w+ = )/).map((s) => /^\w+/.exec(s)[0]), again = /const revive = async[\s\S]*?await mount\(el, \{ (.*?) \}\); return;/.exec(game)[1]; assert.ok(given.includes('me') && given.length > 12, given.join(' '));
+  const given = /async function sit\(el, undo, \{ (.*) \} = \{\}\)/.exec(game)[1].split(/, (?=\w+ = )/).map((s) => /^\w+/.exec(s)[0]), again = /async function revive\(\)[\s\S]*?await mount\(el, \{ (.*?) \}\); return;/.exec(game)[1]; assert.ok(given.includes('me') && given.length > 12, given.join(' '));
   for (const k of given) assert.match(again, new RegExp(`(?:^|, )${k}(?:,|:|$)`), k);
 });
