@@ -650,10 +650,12 @@ test('합친 뒤: 그 변경으로 떠야 할 검사를 부르고, 합쳐진 확
 test('합치기: 워크플로 파일은 GitHub가 못 합치면 통과로 끝내고 보낸 PC에 맡긴다. 그 파일이 master 쪽에만 있으면 git으로 마저 합친다', (t) => {
   const { root, 커밋, 바탕 } = 저장소(t);
   앞환경(t);
-  const 부르기 = (인자) => (/\/(?:refs\/heads\/master|merges)$/.test(인자[3]) ? { ok: false, 상태: 403, out: '', 오류: 'Resource not accessible by integration' } : { ok: true, 상태: 200, out: '[]' });
+  const 부름 = [];
+  const 막힘 = (오류) => (인자) => { 부름.push(인자[3]); return /\/(?:refs\/heads\/master|merges)$/.test(인자[3]) ? { ok: false, 상태: 403, out: '', 오류 } : { ok: true, 상태: 200, out: '[]' }; };
+  const 부르기 = 막힘('gh: Resource not accessible by integration (HTTP 403)');
   const 코드 = 커밋('코드', { 'z.js': 'let z;\n' }), 겹침 = 커밋('겹침', { 'a.js': 'const a = 5;\n' });
   git(root, 'checkout', '-q', '-B', 'flow', 바탕);
-  const 흐름 = 커밋('흐름', { '.github/workflows/x.yml': 'on: push\n', 'a.js': 'const a = 9;\n' });
+  const 흐름 = 커밋('흐름', { '.github/workflows/x.yml': 'on:\n  push:\n  workflow_dispatch:\n', 'a.js': 'const a = 9;\n' });
   assert.equal(조용히(() => 문지기.합치기({ root, 바탕, 머리: 흐름, 이름: 'n', 부르기 })), 0);
   // 보낸 PC는 강제로 밀지 않고 얹고, 다 된 뒤 다시 부르면 이미 합쳐졌다고 한다
   assert.equal(조용히(() => 문지기.마저합치기(root, 흐름, '흐름')), 0);
@@ -661,7 +663,12 @@ test('합치기: 워크플로 파일은 GitHub가 못 합치면 통과로 끝내
   assert.equal(지금(), 흐름);
   assert.equal(조용히(() => 문지기.마저합치기(root, 흐름, '흐름')), 0);
   // 그사이 master의 워크플로 파일이 바뀌면, 그 파일을 안 건드린 변경도 GitHub는 403으로 막는다(12-26에 셋이 한꺼번에 걸렸다). master를 첫 부모로 묶어 git으로 올린다
+  git(root, 'checkout', '-q', '--detach', 바탕); // GitHub에서는 보낼 때의 master를 펴 둔 자리에서 돈다
+  assert.equal(조용히(() => 문지기.합치기({ root, 바탕, 머리: 코드, 이름: 'n', 부르기: 막힘('gh: API rate limit exceeded for installation ID 1 (HTTP 403)') })), 1);
+  assert.equal(지금(), 흐름, '호출 한도에 걸린 403이면 이어서 부를 시험도 못 부르니 master를 그대로 둔다');
+  부름.length = 0;
   assert.equal(조용히(() => 문지기.합치기({ root, 바탕, 머리: 코드, 이름: 'n', 부르기 })), 0);
+  assert.deepEqual(부름.filter((x) => x.includes('dispatches')).map((x) => x.split('/workflows/')[1]), ['x.yml/dispatches'], '이어서 부를 시험은 합친 판의 규칙으로 고른다');
   const 합친 = 지금();
   git(root, 'fetch', '-q', 'origin', 'master');
   assert.equal(git(root, 'log', '-1', '--format=%P', 합친), `${흐름} ${코드}`);

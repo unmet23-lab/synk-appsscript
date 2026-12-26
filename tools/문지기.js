@@ -813,8 +813,9 @@ async function 보내기({ root, 내, 이름, 제목, 기다림 = false, 합치�
   return 끝;
 }
 
-/** 확인을 통과한 커밋을 git으로 master에 얹는다. 강제로 밀지 않는다 → { 합침 } · { 충돌 } · {}(네 번 안에 못 올림) */
+/** 확인을 통과한 커밋을 git으로 master에 얹는다. 강제로 밀지 않는다 → { 합침 } · { 충돌 } · { 까닭 }(네 번 안에 못 올림) */
 function 깃으로합치기(root, 커밋, 제목, env) {
+  let 까닭 = '';
   for (let i = 0; i < 4; i++) {
     const 바탕 = 받기(root);
     const r = 후보짓기(root, 바탕, 커밋, 제목, env);
@@ -822,9 +823,11 @@ function 깃으로합치기(root, 커밋, 제목, env) {
     if (r.충돌) return { 충돌: r.충돌 };
     const p = 돌리기('git', ['push', '-q', 'origin', `${r.커밋}:refs/heads/${본가지}`], { cwd: root, 허용: null, timeout: 300000 });
     if (p.status === 0) return { 합침: r.커밋 };
-    console.log(`  master가 그사이 움직여 다시 얹는다(${String(p.stderr).trim().split('\n')[0].slice(0, 160)})`);
+    const 줄들 = String(p.stderr).split('\n').map((l) => l.trim()).filter(Boolean);
+    까닭 = (줄들.find((l) => l.startsWith('!')) || 줄들[0] || '').slice(0, 240); // 첫 줄은 「To 주소」라 까닭이 아니다
+    console.log(`  master가 그사이 움직여 다시 얹는다(${까닭})`);
   }
-  return {};
+  return { 까닭 };
 }
 
 /** 확인을 통과한 커밋이 아직 master에 없으면(워크플로 파일) 이 PC가 합친다. */
@@ -928,12 +931,13 @@ function 커밋확인(root, 바탕, 머리) {
   if (바탕 === 머리 || !조상인가(root, 바탕, 머리)) throw new 멈춤(`확인할 커밋이 견줄 커밋 위에 얹혀 있지 않다: ${머리}`, 2);
 }
 
-/** 합친 뒤 불러야 할 검사 — 그 변경을 손으로 push했다면 떴을 워크플로. 경로 규칙을 모르면 부른다. */
-function 부를검사(root, 경로들) {
+/** 합친 뒤 불러야 할 검사 — 그 변경을 손으로 push했다면 떴을 워크플로. 경로 규칙을 모르면 부른다. 판을 주면 그 커밋의 워크플로를 읽는다. */
+function 부를검사(root, 경로들, 판 = null) {
   const { 푸시필터, 걸리나 } = require('./원격ci.js');
-  const 폴더 = path.join(root, '.github/workflows');
-  return fs.readdirSync(폴더).filter((f) => /\.ya?ml$/.test(f)).filter((f) => {
-    const 글 = fs.readFileSync(path.join(폴더, f), 'utf8'), 필터 = 푸시필터(글);
+  const 폴더 = '.github/workflows/';
+  const 이름들 = 판 ? git(root, ['ls-tree', '-z', '--name-only', 판, 폴더]).split('\0').map((p) => p.slice(폴더.length)) : fs.readdirSync(path.join(root, 폴더));
+  return 이름들.filter((f) => /\.ya?ml$/.test(f)).filter((f) => {
+    const 글 = 판 ? git(root, ['show', `${판}:${폴더}${f}`]) : fs.readFileSync(path.join(root, 폴더, f), 'utf8'), 필터 = 푸시필터(글);
     return 필터.종류 !== '없음' && 걸리나(필터, 경로들) !== false && /^ +workflow_dispatch:/m.test(글);
   }).sort();
 }
@@ -955,10 +959,13 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
   const api = (방법, 길, 몸) => 부르기(['api', '-X', 방법, 길, ...(몸 ? ['--input', '-'] : [])], { input: 몸 ? JSON.stringify(몸) : undefined });
   const 경로들 = 바뀐파일(root, 바탕, 머리).map((x) => x.경로);
   const 흐름파일 = 경로들.some((p) => p.startsWith('.github/workflows/'));
-  let r = 합치기한번({ 저장소, 머리, 이름, api });
-  if (r.권한 && !흐름파일) {
-    const 깃 = 깃으로합치기(root, 머리, 이름, 문지기이름());
-    r = 깃.합침 ? { 합침: 깃.합침, 그대로: false } : { 못함: 깃.충돌 ? 겹침글 : r.못함 };
+  let r = 합치기한번({ 저장소, 머리, 이름, api }), 판 = null;
+  // 호출 한도에 걸린 403은 여기 들지 않는다. 그때 올리면 master만 바뀌고, 이어서 부를 전체 시험은 못 부른다
+  if (!흐름파일 && /not accessible by integration|workflow/i.test(r.못함)) {
+    let 깃;
+    try { 깃 = 깃으로합치기(root, 머리, 이름, 문지기이름()); } catch (e) { 깃 = { 까닭: e.message }; }
+    판 = 깃.합침; // 워크플로 파일이 바뀐 때이니 이어서 부를 검사도 합친 판의 규칙으로 고른다
+    r = 판 ? { 합침: 판, 그대로: 판 === 머리 } : { 못함: 깃.충돌 ? 겹침글 : `합치지 못했다: ${깃.까닭}` };
   }
   if (r.못함) {
     if (흐름파일 && r.권한) {
@@ -970,7 +977,7 @@ function 합치기({ root, 바탕, 머리, 이름, 부르기 = gh, 쉼ms = 3000 
     console.log(`  ✗ ${r.못함}`);
     return 1;
   }
-  const 부름 = 부를검사(root, 경로들);
+  const 부름 = 부를검사(root, 경로들, 판);
   let 못부름 = 부름;
   for (let i = 0; 못부름.length && i < 3; i++) {
     if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 쉼ms);
