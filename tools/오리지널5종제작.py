@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""SYNK 오리지널 5종 3D 숏폼 통합 제작 도구 (바이블 v1.2 정본 목소리 고정).
+"""SYNK 오리지널 6종 3D 숏폼 통합 제작 도구 (바이블 v1.2 정본 목소리 고정).
 
 한계 잣대
-1. 오리지널 5종 단편의 대사 굽기, 효과음과 BGM 믹싱, 한·영 자막과 커버, 영상 제출과 60fps 보정을 한 CLI로 되풀이한다.
+1. 오리지널 6종 단편의 대사 굽기, 효과음과 BGM 믹싱, 한·영 자막과 커버, 영상 제출과 60fps 보정을 한 CLI로 되풀이한다.
 2. 대외 글에 AI 도구 이름, 가운뎃점, 줄표가 있거나 목소리가 BGM보다 13 dB 넘게 크지 않으면 바로 실패한다.
 3. 외부 API와 FFmpeg, NumPy, Pillow는 실제로 만들 때만 부른다. 검증과 순수 함수는 표준 라이브러리만 쓴다.
 
@@ -84,6 +84,11 @@ VOICES = {
         "kr": "비토", "en": "BITO", "provider": "typecast", "model": "ssfm-v30",
         "voice_id": "tc_660645fb8db3e2c06ff7070b", "target_lufs": -26, "preset": "smart", "tempo": 1.0,
         "ping": True, "color": "#7FD4FF",
+    },
+    "moru": {
+        "kr": "모루", "en": "MORU", "provider": "elevenlabs", "model": "eleven_v4",
+        "voice_id": "t2zWZYsCOBrT1IoVhmQP", "speed": 1.0, "stability": 0.5,
+        "similarity_boost": 0.75, "style": 0.0, "ping": False, "color": "#C4B5F5",
     },
 }
 TYPECAST_PRESETS = ("normal", "happy", "sad", "angry", "whisper", "toneup", "tonedown", "smart")
@@ -1723,7 +1728,7 @@ def cmd_validate(args: argparse.Namespace) -> dict:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="SYNK 오리지널 5종 숏폼 통합 제작 도구")
+    parser = argparse.ArgumentParser(description="SYNK 오리지널 6종 숏폼 통합 제작 도구")
     commands = parser.add_subparsers(dest="command", required=True)
 
     def add(name: str, handler, text: str, needs_folder: bool = True) -> argparse.ArgumentParser:

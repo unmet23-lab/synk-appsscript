@@ -1084,7 +1084,7 @@
         "threshold": 0.35,
         "checkedAt": null,
         "method": null,
-        "note": "2026-12-20 새로 더한 캐릭터. 목소리를 아직 정하지 않았다"
+        "note": "2026-12-20 새로 더한 캐릭터. 목소리(에드가)는 2026-12-27에 정했고, 닮은 목소리가 있는지는 아직 재지 않았다"
       },
       "loraRights": {
         "required": false,

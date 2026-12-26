@@ -39,6 +39,7 @@ const 확정보이스표 = {
   noya: { provider: 'elevenlabs', voiceId: 'gnWujHp24oqX3I03lRbU', dspProfile: 'noya_velvet' },
   yuzu: { provider: 'typecast', voiceId: 'tc_65c47f4f7e237f1cb0a80380', dspProfile: 'typecast_clean' },
   bito: { provider: 'typecast', voiceId: 'tc_660645fb8db3e2c06ff7070b', dspProfile: 'helmet_visor' },
+  moru: { provider: 'elevenlabs', voiceId: 't2zWZYsCOBrT1IoVhmQP', dspProfile: 'moru_plain' },
 };
 
 function 텍스트모으기(node, acc = []) {
@@ -80,26 +81,27 @@ function wav측정(파일경로) {
   throw new Error(`WAV data 청크가 없다: ${파일경로}`);
 }
 
-test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 존재하고 5종 규격·자산 경로가 완전하다', () => {
+test('오리지널 6종 캐릭터시트 정본 JSON과 상세 바이블 MD가 존재하고 6종 규격·자산 경로가 완전하다', () => {
   const 시트 = JSON.parse(fs.readFileSync(시트경로, 'utf8'));
   const 바이블 = fs.readFileSync(바이블경로, 'utf8');
   const 가이드 = fs.readFileSync(가이드경로, 'utf8');
 
   assert.equal(시트.schemaVersion, '1.2');
   assert.equal(시트.dspTool, 'tools/캐릭터음성후처리.py');
-  assert.deepEqual(시트.characters.map((c) => c.id), ['mongle', 'solio', 'noya', 'yuzu', 'bito']);
-  assert.equal(시트.worldview.fiveLineRule.length, 5);
-  assert.equal(시트.relationships.length, 10);
+  assert.deepEqual(시트.characters.map((c) => c.id), ['mongle', 'solio', 'noya', 'yuzu', 'bito', 'moru']);
+  assert.deepEqual(시트.worldview.fiveLineRule.map((r) => r.id), 시트.characters.map((c) => c.id));
+  assert.equal(시트.relationships.length, 15);
   assert.equal(시트.storyEngine.beats.length, 5);
   assert.equal(시트.storyEngine.episodes.length, 7);
   const 박자요약 = 시트.storyEngine.beats.map((b) => b.step.replace(/^\d+박\s+/, '')).join(' → ');
   assert.ok(시트.storyEngine.name.includes(박자요약), `storyEngine.name이 하위 beats(${박자요약})와 불일치: ${시트.storyEngine.name}`);
 
-  // 5종 전체 C(5,2)=10쌍 관계도가 빠짐없이 중복 없이 채워지고 호칭 규칙과 2인 화자 샘플 대사를 갖춰야 한다
+  // 6종 전체 C(6,2)=15쌍 관계도가 빠짐없이 중복 없이 채워지고 호칭 규칙과 2인 화자 샘플 대사를 갖춰야 한다
   const 이름표 = Object.fromEntries(시트.characters.map((c) => [c.id, c.name]));
   const 캐릭터집합 = new Set(Object.keys(이름표));
   const 쌍중복검사 = new Set();
   const 관계도솔리오발화 = [];
+  const 관계도모루발화 = [];
   const 관계도대사집합 = new Set();
   for (const rel of 시트.relationships) {
     assert.ok(Array.isArray(rel.ids) && rel.ids.length === 2, `관계도 ids 누락: ${rel.pair}`);
@@ -124,10 +126,11 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
       실제화자.add(m[1]);
       관계도대사집합.add(m[2].trim());
       if (m[1] === '솔리오') 관계도솔리오발화.push(m[2].trim());
+      if (m[1] === '모루') 관계도모루발화.push(m[2].trim());
     }
     assert.equal(실제화자.size, 2, `관계도 샘플에 두 캐릭터가 모두 말해야 한다: ${rel.pair}`);
   }
-  assert.equal(쌍중복검사.size, 10);
+  assert.equal(쌍중복검사.size, 15);
 
   // 에피소드 번호 연속성(EP.01~EP.07) 및 효과음 ID 실존 교차 검증
   const 등록효과음 = new Set(시트.characters.flatMap((c) => c.soundDesign.sfx.map((s) => s.id)));
@@ -161,12 +164,20 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
     assert.ok(문장수 <= 2, `솔리오 대사가 2문장 규칙 초과(${출처}, ${문장수}문장): ${문구}`);
   }
 
+  // 모루는 '저'로만 말하고, 머뭇거림(…)은 한 대사에 한 번만 쓰며, 늘 해요체로 맺는다(바이블 IP06 문장 규칙)
+  function 모루문법검사(문구, 출처) {
+    assert.ok((문구.match(/…/g) || []).length <= 1, `모루 대사의 말줄임표는 한 번까지(${출처}): ${문구}`);
+    assert.ok(!/(?<![가-힣])(?:나|내|난|너|네가)(?![가-힣])/.test(문구), `모루는 자기를 '저'로 부른다(${출처}): ${문구}`);
+    assert.match(문구, /요[.!?]$/, `모루 대사는 해요체로 끝난다(${출처})`);
+  }
+
   const 금지표현검사표 = {
     mongle: ['안 돼', '싫어', '틀렸어'],
     solio: ['대충', '아무거나', '글쎄요', 'ㅋㅋ'],
     noya: ['우와!', '최고야!!', '대박!!', '시끄러워'],
     yuzu: ['빨리!', '당장', '밤새우자'],
     bito: ['어차피 안 돼', '나중에 볼래', '귀찮아'],
+    moru: ['싫어요', '귀찮아요', '빨리'],
   };
 
   const 보이스중복검사 = new Set();
@@ -175,7 +186,9 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
     assert.ok(기대, `알 수 없는 캐릭터 ${c.id}`);
     assert.equal(c.layers.contradictions.length, 3);
     assert.equal(c.speech.grammarRules.length, 4);
-    assert.equal(c.soundDesign.sfx.length, 3);
+    // 모루(2026-12-27)는 비언어 효과음을 아직 만들지 않았다. 만들면 이 줄과 바이블의 「아직 없다」를 함께 고친다.
+    assert.equal(c.soundDesign.sfx.length, c.id === 'moru' ? 0 : 3);
+    if (c.id === 'moru') 모루문법검사(c.oneLiner, 'moru.oneLiner');
     assert.ok(c.speech.dialogueBank && typeof c.speech.dialogueBank === 'object', `${c.id} 상황별 대사 은행 누락`);
     assert.deepEqual(Object.keys(c.speech.dialogueBank), 필수대사상황, `${c.id} 대사 은행 키 목록 불일치`);
     assert.ok(!c.speech.interjections.includes(',,'), `${c.id} interjections 이중 쉼표 금지: ${c.speech.interjections}`);
@@ -190,6 +203,7 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
       assert.ok(typeof 대사 === 'string' && 대사.trim().length >= 8, `${c.id} 대사 은행 '${상황}' 누락`);
       assert.ok(!관계도대사집합.has(대사.trim()), `${c.id} '${상황}' 대사가 관계도 샘플과 100% 중복됨: ${대사}`);
       if (c.id === 'solio') 솔리오문법검사(대사, `solio.dialogueBank.${상황}`);
+      if (c.id === 'moru') 모루문법검사(대사, `moru.dialogueBank.${상황}`);
       if (c.id === 'bito') assert.ok(!대사.includes('오!'), `비토 '${상황}' 대사에 옛 감탄사 '오!' 잔존: ${대사}`);
       for (const 금지 of 금지표현검사표[c.id]) {
         assert.ok(!대사.includes(금지), `${c.id} '${상황}' 대사 금지어('${금지}') 검출: ${대사}`);
@@ -209,7 +223,7 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
       assert.equal(c.assets.sheets[i].path, 자산.오리지널경로(c.id, 시트종류목록[i]));
       assert.ok(fs.statSync(path.join(루트, c.assets.sheets[i].path)).size > 0, `${c.id} 시트 누락: ${c.assets.sheets[i].path}`);
     }
-    // 6표정 정본 사전(expressionCanon) 5종 x 6종 = 30종 완전성·경로 유일성·방어 복사 검증
+    // 6표정 정본 사전(expressionCanon) 6종 x 6종 = 36종 완전성·경로 유일성·방어 복사 검증
     assert.ok(Array.isArray(c.expressionCanon) && c.expressionCanon.length === 6, `${c.id} 6표정 정본 누락`);
     const 컷키집합 = new Set();
     const 컷경로집합 = new Set();
@@ -237,7 +251,7 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
     assert.equal(v.voiceId, 기대.voiceId);
     assert.equal(v.dspProfile, 기대.dspProfile);
     assert.ok(!기존점유보이스.has(v.voiceId), `${c.id} 보이스가 기존 아이돌/가이드와 중복됨: ${v.voiceId}`);
-    assert.ok(!보이스중복검사.has(v.voiceId), `오리지널 5종 안에서 보이스 ID 중복: ${v.voiceId}`);
+    assert.ok(!보이스중복검사.has(v.voiceId), `오리지널 6종 안에서 보이스 ID 중복: ${v.voiceId}`);
     보이스중복검사.add(v.voiceId);
 
     if (v.provider === 'typecast') {
@@ -274,7 +288,8 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
   for (const 구문구 of ['시큰둥하지만 정이 깊은 도도한 관찰자', '쉽고 다정한 존댓말', '낮고 부드러운 느린 문장']) {
     assert.ok(!가이드.includes(구문구), `가이드.md에 개편 전 구버전 문구 잔존: ${구문구}`);
   }
-  assert.ok(가이드.includes('10쌍 전체 관계도') && 가이드.includes('상황별 대사 은행 30선'), '가이드.md에 v1.1 개편 요약 누락');
+  for (const 발화 of 관계도모루발화) 모루문법검사(발화, 'relationships.sample');
+  assert.ok(가이드.includes('15쌍 전체 관계도') && 가이드.includes('상황별 대사 은행 36선'), '가이드.md에 v1.1 개편 요약 누락');
 
   // 문서와 JSON 전체(최상위 메타·worldview·characters·relationships·storyEngine)에 가운뎃점·줄표가 없어야 한다
   assert.ok(!바이블.includes('·'), '캐릭터바이블_상세.md에 가운뎃점(·)이 남아 있다');
@@ -287,7 +302,7 @@ test('오리지널 5종 캐릭터시트 정본 JSON과 상세 바이블 MD가 �
   }
 });
 
-test('마스코트자산 오리지널목소리정보 창구가 5종을 안전하게 반환하고 원본을 보호한다', () => {
+test('마스코트자산 오리지널목소리정보 창구가 6종을 안전하게 반환하고 원본을 보호한다', () => {
   assert.equal(자산.오리지널바이블, 'docs/캐릭터/오리지널5종_화보_20261208/캐릭터바이블_상세.md');
   assert.equal(자산.오리지널시트, 'docs/캐릭터/오리지널5종_화보_20261208/캐릭터시트_정본.json');
   assert.equal(자산.오리지널사운드폴더, 'docs/캐릭터/오리지널5종_화보_20261208/사운드');
@@ -342,7 +357,7 @@ function 합성스테레오한쪽클립WAV(파일경로) {
   fs.writeFileSync(파일경로, buf);
 }
 
-test('캐릭터음성후처리.py가 5종 출력 파형, 리미터 무클리핑, 원음 보호, 스테레오 클립 탐지, NaN 차단을 실제 검증한다', (t) => {
+test('캐릭터음성후처리.py가 6종 출력 파형, 리미터 무클리핑, 원음 보호, 스테레오 클립 탐지, NaN 차단을 실제 검증한다', (t) => {
   const py = process.env.SYNK_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   const chkPy = spawnSync(py, ['-c', 'import numpy'], { encoding: 'utf8' });
   const chkFf = spawnSync(process.env.SYNK_FFMPEG_EXE || 'ffmpeg', ['-version'], { encoding: 'utf8' });
@@ -352,7 +367,7 @@ test('캐릭터음성후처리.py가 5종 출력 파형, 리미터 무클리핑,
   }
 
   const listOut = JSON.parse(execFileSync(py, [후처리도구, '--목록'], { encoding: 'utf8' }));
-  assert.deepEqual(Object.keys(listOut), ['mongle', 'solio', 'noya', 'yuzu', 'bito']);
+  assert.deepEqual(Object.keys(listOut), ['mongle', 'solio', 'noya', 'yuzu', 'bito', 'moru']);
   assert.equal(listOut.solio.name, '솔리오', 'UTF-8 한글 출력이 깨지지 않아야 한다');
   assert.equal(listOut.bito.name, '비토');
 
@@ -450,6 +465,45 @@ test('캐릭터음성후처리.py가 5종 출력 파형, 리미터 무클리핑,
 
     const badGainNan = spawnSync(py, [후처리도구, '--캐릭터', '몽글', '--입력', cleanIn, '--출력', mongWav, '--증폭', 'nan'], { encoding: 'utf8' });
     assert.notEqual(badGainNan.status, 0, '--증폭 nan은 차단되어야 한다');
+
+    // 5. 모루: 크기만 맞춘다. 한 줄 안의 큰 말과 속삭임의 비율이 그대로고, 앞뒤 정적만 빠지고, 짧은 말도 터지지 않는다
+    const 구간세기 = (파일, 시작, 끝) => {
+      const pcm = 파일.subarray(44 + Math.round(시작 * 48000) * 2, 44 + Math.round(끝 * 48000) * 2);
+      let 합 = 0;
+      for (let i = 0; i < pcm.length; i += 2) 합 += (pcm.readInt16LE(i) / 32768) ** 2;
+      return Math.sqrt(합 / (pcm.length / 2));
+    };
+    const 모루원음만들기 = (파일, 마디들) => {
+      const 표본 = 마디들.flatMap(([초, 세기]) => Array.from({ length: Math.round(초 * 48000) }, (_, i) => Math.round(Math.sin(2 * Math.PI * 180 * i / 48000) * 세기 * 32767)));
+      const buf = Buffer.alloc(44 + 표본.length * 2);
+      합성WAV만들기(파일, { 길이초: 표본.length / 48000 });
+      fs.readFileSync(파일).copy(buf, 0, 0, 44);
+      표본.forEach((v, i) => buf.writeInt16LE(v, 44 + i * 2));
+      fs.writeFileSync(파일, buf);
+    };
+    const 모루돌리기 = (이름, 마디들) => {
+      const 원음 = path.join(tmp, `${이름}_in.wav`), 결과 = path.join(tmp, `${이름}_out.wav`);
+      모루원음만들기(원음, 마디들);
+      const 보고 = JSON.parse(execFileSync(py, [후처리도구, '--캐릭터', '모루', '--입력', 원음, '--출력', 결과], { encoding: 'utf8' }));
+      const 파일 = fs.readFileSync(결과), 자리 = 파일.indexOf('data') + 8;
+      return { 보고, 파일: Buffer.concat([Buffer.alloc(44), 파일.subarray(자리)]), 잰값: wav측정(결과) };
+    };
+    const 긴말 = 모루돌리기('moru', [[0.8, 0], [1.5, 0.08], [1.5, 0.02], [0.8, 0]]);
+    assert.equal(긴말.보고.dsp, 'moru_plain');
+    assert.equal(긴말.잰값.clips, 0);
+    assert.ok(Math.abs(긴말.잰값.samples / 48000 - 3.2) < 0.06, `앞 0.05초와 뒤 0.15초만 남기고 정적을 깎는다: ${긴말.잰값.samples / 48000}초`);
+    const 큰말 = 구간세기(긴말.파일, 0.3, 1.3), 속삭임 = 구간세기(긴말.파일, 1.8, 2.8);
+    assert.ok(Math.abs(큰말 / 속삭임 - 4) < 0.05, `큰 말과 속삭임의 비율(4배)이 그대로여야 한다: ${큰말 / 속삭임}`);
+    assert.ok(큰말 > 0.08 * 1.2, '작은 원음은 키운다');
+    const 짧은말 = 모루돌리기('moru_short', [[0.25, 0.08]]), 보통말 = 모루돌리기('moru_mid', [[2, 0.08]]);
+    const 짧은크기 = 구간세기(짧은말.파일, 0.05, 0.2), 보통크기 = 구간세기(보통말.파일, 0.5, 1.5);
+    assert.ok(Math.abs(20 * Math.log10(짧은크기 / 보통크기)) < 1.5, `0.4초가 안 되는 말도 같은 크기로 맞춘다: ${짧은크기} vs ${보통크기}`);
+    assert.equal(짧은말.잰값.clips, 0);
+    const 모루작은원음 = path.join(tmp, 'moru_quiet.wav');
+    fs.writeFileSync(모루작은원음, beforeQuietBytes);
+    const 모루거절 = spawnSync(py, [후처리도구, '--캐릭터', '모루', '--입력', 모루작은원음, '--출력', 모루작은원음, '--덮어쓰기'], { encoding: 'utf8' });
+    assert.notEqual(모루거절.status, 0, '너무 작은 원음은 잡음을 키우지 않고 멈춘다');
+    assert.ok(fs.readFileSync(모루작은원음).equals(beforeQuietBytes), '멈출 때 원음이 그대로 남는다');
 
     const badChar = spawnSync(py, [후처리도구, '--캐릭터', '카피바라', '--입력', cleanIn, '--출력', noyaOut], { encoding: 'utf8' });
     assert.notEqual(badChar.status, 0);

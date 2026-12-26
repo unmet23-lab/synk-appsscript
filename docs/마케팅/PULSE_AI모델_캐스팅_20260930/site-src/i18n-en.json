@@ -266,6 +266,7 @@
       "name": "YUZU",
       "en": "YUZU",
       "src": "img/yuzu-studio-169.webp",
+      "video": "video/char-yuzu-3d.mp4",
       "label": "Green-leafed pale lemon ribbed-knit hooded sprite Yuzu on a sunlit studio plinth"
     },
     {
@@ -273,6 +274,7 @@
       "name": "BITO",
       "en": "BITO",
       "src": "img/bito-studio-169.webp",
+      "video": "video/char-bito-3d.mp4",
       "label": "White-helmeted sky-blue padded little astronaut character Bito on a sunlit studio plinth"
     },
     {
@@ -280,6 +282,7 @@
       "name": "MORU",
       "en": "MORU",
       "src": "img/moru-studio-169.webp",
+      "video": "video/char-moru-3d.mp4",
       "label": "Wavy-banged white fluffy character Moru on a sunlit studio plinth"
     }
   ],

@@ -6,7 +6,7 @@
 //       [--줄 a01,b01] 그 줄만 산다 · [--판 natural,fun] 그 판만 · [--최대 3000] 한 번에 살 글자 상한(넘으면 멈춤)
 //       [--목소리 tc_…[:이름]] 모든 줄의 목소리를 이것으로(판·줄·배역 단위 목소리도 덮음) · [--출력 폴더] [--src기준 폴더] [--ts 파일] 계획 파일의 값을 덮는다
 //       [--키파일 파일] [--일레븐키파일 파일] [--json]
-//   voice, character, role 또는 --목소리에 mongle/solio/noya/yuzu/bito나 한글명을 쓰면 정본 음성과 효과를 쓴다.
+//   voice, character, role 또는 --목소리에 mongle/solio/noya/yuzu/bito/moru나 한글명을 쓰면 정본 음성과 효과를 쓴다.
 //   연속 대사의 첫 줄에만 기동음을 넣는다. 줄의 ping으로 바꾸거나 줄 또는 계획의 dsp:false로 효과를 끈다.
 //   ElevenLabs 키는 ELEVENLABS_API_KEY 또는 ~/SYNK_보안/elevenlabs.txt에서 읽고 원음은 elevenlabs-cache에 둔다.
 //   node tools/나레이션굽기.mjs --잔량                      Typecast 남은 크레딧만 읽는다(굽지 않음, 반영은 늦다)
@@ -73,7 +73,7 @@ function pickVoice(v) {
   if (!v) return null;
   const [id, name] = typeof v === 'string' ? v.split(':') : [v.character || v.캐릭터 || v.id || v.voice_id, v.name || v.이름];
   if (T.VOICE_ID.test(id || '')) return { id, name: name || (typeof v === 'string' ? id : v.id), provider: 'typecast', character: null };
-  if (!isOriginal(id)) throw Error('목소리 id 모양이 아닙니다(tc_… 24자리 또는 오리지널 5종 mongle/solio/noya/yuzu/bito): ' + JSON.stringify(v));
+  if (!isOriginal(id)) throw Error('목소리 id 모양이 아닙니다(tc_… 24자리 또는 오리지널 6종 mongle/solio/noya/yuzu/bito/moru): ' + JSON.stringify(v));
   const info = assets.오리지널목소리정보(id.trim().toLowerCase()); // r2 CA6: ' Solio ' 같은 입력도 정본 키로 찾는다
   return { id: info.voice.voiceId, name: name || info.이름, provider: info.voice.provider, character: info.id, canonVoice: info.voice };
 }

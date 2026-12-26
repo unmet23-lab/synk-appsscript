@@ -118,9 +118,9 @@ async function tool(args, env) {
 }
 const filesUnder = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? filesUnder(path.join(dir, e.name)) : [path.join(dir, e.name)]) : [];
 
-test('오리지널 다섯 목소리와 한글 배역은 정본의 합성 설정을 그대로 쓴다', () => {
-  const names = ['몽글', '솔리오', '노야', '유주', '비토'];
-  const ids = ['mongle', 'solio', 'noya', 'yuzu', 'bito'];
+test('오리지널 여섯 목소리와 한글 배역은 정본의 합성 설정을 그대로 쓴다', () => {
+  const names = ['몽글', '솔리오', '노야', '유주', '비토', '모루'];
+  const ids = ['mongle', 'solio', 'noya', 'yuzu', 'bito', 'moru'];
   const w = workspace({ voice: VOICE, lines: ids.flatMap((id, i) => [
     { id, voice: id, text: '첫 인사' }, { id: names[i], role: names[i], text: '첫 인사' },
   ]) });
@@ -173,7 +173,7 @@ test('강제 목소리, 줄 캐릭터, 목소리, 배역과 기본값 순서로 
     assert.deepEqual(l.voice, { id: VOICE, name: '강제', provider: 'typecast', character: null });
     assert.equal(l.character, null);
   }
-  assert.throws(() => loadPlan(w.planFile, { voice: '미등록' }), /목소리 id 모양이 아닙니다.*오리지널 5종/);
+  assert.throws(() => loadPlan(w.planFile, { voice: '미등록' }), /목소리 id 모양이 아닙니다.*오리지널 6종 .*moru/);
   const bad = workspace({ voice: '노야', lines: [{ id: 'x', text: 'x', lang: ' ', tempo: 3, speed: 0.9, smart: true }] });
   const errors = loadPlan(bad.planFile).problems.join('\n');
   for (const pattern of [/lang/, /tempo/, /speed 감속/]) assert.match(errors, pattern);
@@ -298,8 +298,8 @@ test('r2 CA2: --일레븐키파일을 명시하면 ELEVENLABS_API_KEY가 함께 
   assert.throws(() => readElevenKey({ explicit: path.join(w.dir, 'missing.txt'), env }), /키 파일이 없습니다/);
 });
 
-test('두 가짜 서버에서 다섯 목소리를 굽고 기동음과 낱말을 확인한 뒤 키 없이 캐시만으로 다시 굽는다',
-  { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 180000 }, async (t) => {
+test('두 가짜 서버에서 여섯 목소리를 굽고 기동음과 낱말을 확인한 뒤 키 없이 캐시만으로 다시 굽는다',
+  { skip: !hasFfmpeg && 'ffmpeg 없음', timeout: 300000 }, async (t) => {
     const tc = await mockTypecast(), el = await mockEleven();
     t.after(() => { tc.server.close(); el.server.close(); });
     const w = workspace({ lines: [
@@ -310,12 +310,13 @@ test('두 가짜 서버에서 다섯 목소리를 굽고 기동음과 낱말을 
       { id: 'y', voice: { 캐릭터: '유주' }, text: '유주 차례' },
       { id: 'b1', role: 'bito', text: '첫 인사' },
       { id: 'b2', role: '비토', text: '둘째 인사' },
+      { id: 'u', role: '모루', text: '모루 차례' },
     ] });
     const env = fakeEnv(w, tc, el);
     const elKey = path.join(w.dir, 'eleven-key.txt');
     fs.writeFileSync(elKey, '# 주석\nold-key\n\n' + EL_KEY + '\n  # 끝\n');
     const lines = loadPlan(w.planFile).versions[0].lines;
-    const tcLines = [lines[0], lines[4], lines[5], lines[6]], elLines = lines.slice(1, 4);
+    const tcLines = [lines[0], lines[4], lines[5], lines[6]], elLines = [...lines.slice(1, 4), lines[7]];
     tc.plan = 1000 + tcLines.reduce((sum, l) => sum + l.chars, 0);
     const total = lines.reduce((sum, l) => sum + l.chars, 0);
     const capped = await tool([w.planFile, '--굽기', '--최대', String(total - 1)], env);
@@ -324,7 +325,7 @@ test('두 가짜 서버에서 다섯 목소리를 굽고 기동음과 낱말을 
     const first = await tool([w.planFile, '--굽기', '--키파일', w.key, '--일레븐키파일', elKey, '--json'], env);
     assert.equal(first.code, 0, first.out);
     const { purchase } = JSON.parse(first.out);
-    assert.deepEqual([purchase.bought, purchase.chars, tc.subs], [7, total, 2]);
+    assert.deepEqual([purchase.bought, purchase.chars, tc.subs], [8, total, 2]);
     assert.deepEqual(tc.bodies, tcLines.map((l) => l.req));
     assert.deepEqual(el.requests, elLines.map(({ req }) => ({
       url: '/v1/text-to-speech/' + req.voice_id + '/with-timestamps?output_format=pcm_48000',
@@ -343,7 +344,7 @@ test('두 가짜 서버에서 다섯 목소리를 굽고 기동음과 낱말을 
       const wav = path.join(elCache, l.voice.id, l.key + '.wav');
       assert.deepEqual(fs.readFileSync(wav), Buffer.from(toneWav(l.text, 0.3, 48000).audio, 'base64'));
     }
-    const profiles = ['typecast_clean', 'glass_jarvis', 'glass_jarvis', 'noya_velvet', 'typecast_clean', 'helmet_visor', 'helmet_visor'];
+    const profiles = ['typecast_clean', 'glass_jarvis', 'glass_jarvis', 'noya_velvet', 'typecast_clean', 'helmet_visor', 'helmet_visor', 'moru_plain'];
     for (const [i, l] of lines.entries()) {
       const output = path.join(w.dir, 'vo', l.id);
       const meta = JSON.parse(fs.readFileSync(output + '.json', 'utf8'));
@@ -365,7 +366,7 @@ test('두 가짜 서버에서 다섯 목소리를 굽고 기동음과 낱말을 
     const second = await tool([w.planFile, '--굽기', '--json'], env);
     assert.equal(second.code, 0, second.out);
     assert.equal(JSON.parse(second.out).purchase.bought, 0);
-    assert.deepEqual([tc.subs, tc.tts, el.requests.length], [2, 4, 3]);
+    assert.deepEqual([tc.subs, tc.tts, el.requests.length], [2, 4, 4]);
     for (const secret of [KEY, EL_KEY]) {
       assert.ok(!(first.out + second.out + capped.out).includes(secret));
       for (const f of filesUnder(w.dir)) assert.ok(!fs.readFileSync(f).includes(secret), f);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SYNK 오리지널 캐릭터 5종 확정 음성 후처리 도구 (2026-12-09 유호님 확정).
+"""SYNK 오리지널 캐릭터 6종 확정 음성 후처리 도구 (2026-12-09 유호님 확정, 모루는 2026-12-27).
 
 각 캐릭터의 원음 TTS 파일(WAV/MP3)을 정본 사운드 규격으로 일관되게 후처리한다.
 - solio  : 준 교관(ElevenLabs v4) 원음 -> 글래스 자비스 AI (4탭 유리구체 공명 + 크리스탈 기동음)
@@ -7,6 +7,7 @@
 - mongle : 소진(Typecast -26 LUFS) 원음 -> 무클리핑 선형 증폭(+9dB) + 부드러운 리미터(-1 dBFS)
 - yuzu   : 새론(Typecast -26 LUFS) 원음 -> 무클리핑 선형 증폭(+9dB) + 부드러운 리미터(-1 dBFS)
 - noya   : 휴린(ElevenLabs v4, speed 1.06) 원음 -> -17 LUFS 벨벳 마스터링 (선택 가속 >= 1.0, 감속 차단)
+- moru   : 에드가(ElevenLabs v4) 원음 -> 줄 전체를 한 배율로 -17 LUFS (압축, 울림, 기동음 없음)
 
 사용 예:
   python tools/캐릭터음성후처리.py --캐릭터 솔리오 --입력 raw.wav --출력 solio_line01.mp3
@@ -21,6 +22,7 @@ import argparse
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -51,6 +53,8 @@ ALIASES = {
     "유주": "yuzu",
     "bito": "bito",
     "비토": "bito",
+    "moru": "moru",
+    "모루": "moru",
 }
 
 PROFILES = {
@@ -84,6 +88,12 @@ PROFILES = {
         "dsp": "helmet_visor",
         "summary": "우주 헬멧 바이저 무전 (260~6400Hz 헬멧 EQ + 4ms 바이저 공명 + 8비트 픽셀 2음 기동음)",
     },
+    "moru": {
+        "name": "모루",
+        "en": "MORU",
+        "dsp": "moru_plain",
+        "summary": "ElevenLabs v4 에드가 원음을 줄 전체 한 배율로 -17 LUFS (머뭇거림과 속삭임의 크기 차이 보존)",
+    },
 }
 
 
@@ -91,7 +101,7 @@ def normalize_character(raw: str) -> str:
     key = (raw or "").strip().lower()
     if key in ALIASES:
         return ALIASES[key]
-    raise ValueError(f"알 수 없는 캐릭터입니다: {raw!r} (지원: mongle/몽글, solio/솔리오, noya/노야, yuzu/유주, bito/비토)")
+    raise ValueError(f"알 수 없는 캐릭터입니다: {raw!r} (지원: mongle/몽글, solio/솔리오, noya/노야, yuzu/유주, bito/비토, moru/모루)")
 
 
 def clip_warning(raw_clips: int) -> str | None:
@@ -303,10 +313,56 @@ def process_noya_velvet(in_path: Path, out_path: Path, tmp_dir: Path, tempo: flo
     return {"character": "noya", "dsp": "noya_velvet", "tempo": tempo, "rawClippedSamples": raw_clips}
 
 
+def trim_quiet_ends(x: np.ndarray, sr: int) -> np.ndarray:
+    """앞뒤 조용한 자리만 깎는다. 첫소리 앞 0.05초와 말끝 0.15초는 숨으로 남긴다."""
+    win = int(0.02 * sr)
+    total = np.concatenate(([0.0], np.cumsum(np.abs(np.pad(x, win // 2)))))
+    env = (total[win:] - total[:-win])[: len(x)] / win
+    loud = np.where(env > max(float(env.max(initial=0.0)) * 0.02, 0.0015))[0]
+    if len(loud) == 0:
+        raise ValueError("원음이 비어 있거나 너무 작아 출력을 만들지 않았습니다.")
+    return x[max(0, loud[0] - int(0.05 * sr)): loud[-1] + int(0.15 * sr)]
+
+
+def integrated_lufs(x: np.ndarray, sr: int, tmp_dir: Path) -> float:
+    """통합 음량(LUFS). 0.4초가 안 되는 짧은 말은 재지지 않으므로 3초가 될 때까지 이어 붙여 잰다."""
+    pcm = tmp_dir / "lufs.f32"
+    np.tile(x, max(1, math.ceil(3 * sr / len(x)))).astype("<f4").tofile(pcm)
+    proc = subprocess.run(
+        [FFMPEG, "-hide_banner", "-nostats", "-f", "f32le", "-ar", str(sr), "-ac", "1", "-i", str(pcm),
+         "-af", "ebur128", "-f", "null", "-"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    found = re.findall(r"\bI:\s*(-?[\d.]+) LUFS", proc.stderr)
+    if proc.returncode != 0 or not found:
+        raise RuntimeError(f"음량을 재지 못했습니다: {proc.stderr.strip()[-300:]}")
+    return float(found[-1])
+
+
+def process_moru_plain(in_path: Path, out_path: Path, tmp_dir: Path) -> dict:
+    """유호님이 듣고 고르신 소리(2026-12-27)는 원음의 크기만 맞춘 것이다. 줄 안의 크고 작음을 건드리지 않는다."""
+    sr, x, raw_clips = read_mono_48k(in_path, tmp_dir)
+    y = trim_quiet_ends(x, sr)
+    gain_db = -17.0 - integrated_lufs(y, sr, tmp_dir)
+    if gain_db > 24.0:
+        raise ValueError(f"원음이 너무 작아 {gain_db:.1f} dB를 키워야 합니다. 원음을 다시 구우세요.")
+    y = y * 10.0 ** (gain_db / 20.0)
+    if float(np.max(np.abs(y))) > 0.89:
+        y = np.tanh(y / 0.89) * 0.89
+    stage_wav = tmp_dir / "moru_stage.wav"
+    with wave.open(str(stage_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(np.round(y * 32767.0).astype("<i2").tobytes())
+    export_final(stage_wav, out_path, tmp_dir, "anull")
+    return {"character": "moru", "dsp": "moru_plain", "gainDb": round(gain_db, 2), "rawClippedSamples": raw_clips}
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="SYNK 오리지널 5종 정본 음성 후처리 도구")
+    parser = argparse.ArgumentParser(description="SYNK 오리지널 6종 정본 음성 후처리 도구")
     parser.add_argument("--목록", action="store_true", help="지원하는 캐릭터와 후처리 규격을 출력")
-    parser.add_argument("--캐릭터", "-c", help="캐릭터 id 또는 한글명 (mongle/solio/noya/yuzu/bito)")
+    parser.add_argument("--캐릭터", "-c", help="캐릭터 id 또는 한글명 (mongle/solio/noya/yuzu/bito/moru)")
     parser.add_argument("--입력", "-i", help="원음 파일 경로 (.wav 또는 .mp3)")
     parser.add_argument("--출력", "-o", help="출력 파일 경로 (.wav 또는 .mp3)")
     parser.add_argument("--기동음없음", action="store_true", help="솔리오/비토 연속 대사 컷에서 앞 기동음을 생략")
@@ -339,6 +395,8 @@ def main(argv: list[str] | None = None) -> int:
             result = process_bito_visor(in_path, out_path, tmp_dir, include_ping=not args.기동음없음)
         elif char_id in ("mongle", "yuzu"):
             result = process_typecast_clean(char_id, in_path, out_path, tmp_dir, gain_db=args.증폭)
+        elif char_id == "moru":
+            result = process_moru_plain(in_path, out_path, tmp_dir)
         else:
             result = process_noya_velvet(in_path, out_path, tmp_dir, tempo=args.배속)
 

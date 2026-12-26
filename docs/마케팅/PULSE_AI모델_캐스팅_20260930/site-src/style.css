@@ -1019,7 +1019,7 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
 .ft-l{font-family:var(--lat);letter-spacing:.08em}
 .lb{width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);border:0;background:#fff;color:var(--ink)}
 .lb::backdrop{background:#fff}
-.lb[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.lb[open]{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 .lb-top{display:flex;align-items:center;gap:16px;padding:14px var(--pad);border-bottom:1px solid var(--hair);font-size:14px}
 .lb-top .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
 .lb-body{position:relative;display:flex;align-items:center;justify-content:center;min-height:0;padding:16px}
@@ -1118,6 +1118,10 @@ textarea:focus{outline:2px solid var(--ink);outline-offset:0}
   .mb-acts{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .mb-acts .btn{width:100%;padding:0 10px;font-size:13px;min-height:42px}
   .btn{white-space:normal;text-align:center}
+  /* 크게 보기 머리줄: 제목을 두 줄까지 접어 닫기 단추가 화면 안에 남게 한다 */
+  .lb-top{gap:8px}
+  .lb-top .t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;word-break:keep-all;font-size:13px;line-height:1.35}
+  .lb-top .vw-count{min-width:52px}
 }
 @media (max-width:390px){
   .hd{gap:8px}
