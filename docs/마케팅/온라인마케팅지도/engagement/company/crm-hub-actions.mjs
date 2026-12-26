@@ -4,6 +4,7 @@ import { checkBaseReply, checkQuoteText, editedMailHash, quoteBinding, quoteGran
 import { openInvitation, confirmInvitation } from './inquiry-acceptance.mjs';
 import { quoteOutput } from './inquiry-quote-pdf.mjs';
 import { inquirySendIssue, mailOutcome } from './pulse-mail.mjs';
+import { rightsRow } from './inquiry-routing.mjs';
 import {
   CRM_KINDS, DAY_MS, CRM_ID_RE, fail, sha256, plain, kstDay, cleanText, oneLine, normalizeEmail,
   inquiryCustomerName,
@@ -191,6 +192,25 @@ export function createCrmActions({
 
   // 사람이 초안과 다른 답장을 따로 적어 둔 문의
   const ownDraft = (row, draft) => Boolean(row.draftEdited && row.replyDraft?.trim() && row.replyDraft !== row.classification?.draft && row.replyDraft !== draft);
+  // 「이대로 보내기」(input.asIs)는 문의를 다시 열어 보지 않고 누른다. 초안을 올린 뒤 그 분 쪽에서 달라진 것이 있으면 그 까닭을 돌려준다(없으면 null, 2026-12-26).
+  // PC 도구가 보내기 직전에 하던 확인(tools/문의답장/실행.mjs 결정회차)과 같은 잣대다: 지난 글까지 하나라도 권리 요청으로 보이거나, 문의가 더 들어왔거나, 다른 답장이 나갔다
+  const NEWS = {
+    unread: ['이 분의 지난 문의를 읽지 못했어요.', '문의 접수에서 직접 확인해 주세요.'],
+    rights: ['이 분이 개인정보를 지워 달라거나 메일을 그만 보내라고 하신 글이 있어요.', '문의 접수에서 직접 확인해 주세요.'],
+    newer: ['이 초안을 쓴 뒤 이 분이 문의를 더 남기셨어요.', '문의 접수에서 새 글을 읽고 고쳐서 보내시거나, 새 글까지 담은 초안을 기다려 주세요.'],
+    replied: ['이 초안을 쓴 뒤 이 분께 다른 답장이 나갔어요.', '문의 접수에서 나간 답장을 먼저 확인해 주세요.'],
+  };
+  function newsSince(user, { rows, at }, lineKey) {
+    let items = null;
+    try { items = websiteInquiries.workspace(user)?.items; } catch { items = null; }
+    if (!Array.isArray(items)) return NEWS.unread;
+    const theirs = items.filter((r) => r && normalizeEmail(r.email || '') === lineKey), inCard = new Set(rows.map((r) => r.id)), since = Date.parse(at);
+    const before = (time) => Date.parse(time) <= since;
+    if (theirs.some(rightsRow)) return NEWS.rights;
+    if (theirs.some((r) => !inCard.has(r.id) && ['consultation', 'vendor'].includes(r.routing?.kind) && !(before(r.importedAt || r.createdAt) && before(r.submittedAt || r.createdAt)))) return NEWS.newer;
+    const sent = theirs.map((r) => replySentMs(r.id));
+    return sent.includes(undefined) ? NEWS.unread : sent.some((ms) => ms !== null && !(ms <= since)) ? NEWS.replied : null;
+  }
   // 승인함의 답장 초안을 고쳐서 보낼 창에 넣을 것(2026-12-25). 카드에는 주소도 문의 번호도 없어 지문으로 이은 문의를 함께 돌려준다.
   // 한 통으로 여러 건에 답하는 초안이면 PC 도구처럼 초안과 같은 말로 온 문의 가운데 따로 적어 둔 답장이 없는 가장 나중 것으로 보낸다.
   // 말이 다른 문의(캐스팅북이 넣어 준 영어 기본 문장)로 보내면 중계에 닿기 전에 멈춘다. 창은 이 카드와 나머지 문의들을 들고 있다가 보낼 때 돌려준다
@@ -204,7 +224,8 @@ export function createCrmActions({
     rows.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id));
     const fits = rows.filter((row) => !inquirySendIssue(store, { key: `inquiry-reply:${row.id}:`, to: row.email, body: card.body }));
     const inquiry = fits.find((row) => !ownDraft(row, card.body)) || fits[0] || rows[0];
-    return { inquiry, subject: card.subject, body: card.body, checks: card.checks, card: { id: card.id, fingerprint: card.fingerprint },
+    const news = newsSince(user, card, normalizeEmail(inquiry.email || ''));
+    return { inquiry, subject: card.subject, body: card.body, checks: news ? [news[0] + ' 문의 접수에서 먼저 읽어 주세요.', ...card.checks] : card.checks, card: { id: card.id, fingerprint: card.fingerprint },
       together: rows.filter((row) => row !== inquiry).map(({ id: rowId, revision }) => ({ id: rowId, revision })) };
   }
   // 사람이 직접 답하는 문의에 승인함 초안이 올라와 있으면 그 카드. 찾지 못해도 답장은 보낸다
@@ -349,6 +370,11 @@ export function createCrmActions({
     const linked = byHand ? openCardOf(user, inquiryId) : null;
     // 창을 열 때 본 문의들만 함께 답한 것으로 친다. 그 뒤에 온 문의는 이 글이 답하지 않았으니 새 문의로 남아 다음 초안을 받는다
     const shown = byHand ? input.card : undefined, sameCard = Boolean(shown && linked?.id === shown.id && linked.fingerprint === shown.fingerprint);
+    if (byHand && input.asIs === true) {
+      const news = sameCard ? newsSince(user, linked, lineKey) : null;
+      if (news) throw fail('보내지 않았어요. ' + news.join(' '), 409, 'SYNK_REPLY_CARD_NEWS');
+      if (!sameCard) throw fail('이 초안을 쓴 뒤 문의가 바뀌었거나 이미 답한 문의예요. 새로 불러온 뒤 다시 확인해 주세요.', 409, 'SYNK_REPLY_CARD_CHANGED');
+    }
     const others = byHand ? (input.together || []).filter((r) => r.id !== inquiryId) : [];
     // 그사이 바뀐 문의와, 사람이 초안과 다른 답장을 따로 적어 둔 문의는 함께 답한 것으로 치지 않는다
     const joins = ({ id, revision }, draft) => {

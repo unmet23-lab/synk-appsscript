@@ -1651,7 +1651,7 @@ test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안
     assert.doesNotMatch(c.sentByHand.body, /9999|hidden@|볼드/, '이 PC의 답장 기록에는 이름과 연락처를 남기지 않는다');
     const 끝난 = 항목들(p).find((x) => x.token === 학생카드.token);
     assert.equal(끝난.status, 'done_rejected');
-    assert.match(동기.액션항목(끝난).meta.resultSummary, /직접 보내신 답장이에요/);
+    assert.equal(동기.액션항목(끝난).meta.resultSummary, '직접 보내신 답장이에요. 이 초안은 보내지 않고 닫았어요.');
     // 함께 답하지 않은 문의가 남았으면 새 초안을 쓰고, 그 초안은 실제로 나간 글을 지난 답으로 읽는다
     const 앞 = 쓴.length;
     await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기(쓴), now: 지금 + 50 * 60_000 });
@@ -1671,7 +1671,17 @@ test('직접 보내신 답장: 서버가 「직접 보냄」으로 닫은 초안
     assert.match(r.글, /직접 보내신 답장 1건의 초안을 닫았어요\. 나간 글을 읽지 못해 처음 초안 곁에 적지 못했어요\./, 막힘);
     const c = 원장읽기(p.dir).cards[업체카드.fingerprint];
     assert.deepEqual([c.state, c.sentByHand], ['rejected', undefined], 막힘);
-    assert.equal(항목들(p).find((x) => x.token === 업체카드.token).status, 'done_rejected', 막힘);
+    const 닫힌 = 항목들(p).find((x) => x.token === 업체카드.token);
+    assert.deepEqual([닫힌.status, 동기.액션항목(닫힌).meta.resultSummary], ['done_rejected', '직접 보내신 답장이에요. 이 초안은 닫았어요.'], 막힘);
+  }
+  // 「이대로 보내기」로 초안이 그대로 나갔으면 그대로 나갔다고 적는다. 보내지 않았다고 적으면 한 번 더 보내게 된다(12-26)
+  {
+    const p = 판(t), ws = 가짜작업실(고정행들());
+    await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기() });
+    const 카드 = 항목들(p).find((x) => 원장읽기(p.dir).cards[x.fingerprint].rowIds.includes('a2')), { subject, body } = 원장읽기(p.dir).cards[카드.fingerprint].draft;
+    직접보냄(p, ws, 카드, 'a2', { subject, body }, 지금 + 30 * 60_000);
+    await 실행(p, ['결정처리', '--실행'], { ws, now: 지금 + 40 * 60_000 });
+    assert.equal(동기.액션항목(항목들(p).find((x) => x.token === 카드.token)).meta.resultSummary, '이 초안을 그대로 보내셨어요.');
   }
   // 그냥 보내지 않기로 하신 카드에는 적지 않는다. 그 뒤에 온 다른 메일을 그 초안을 고친 글로 잘못 잇지 않게 한다
   {

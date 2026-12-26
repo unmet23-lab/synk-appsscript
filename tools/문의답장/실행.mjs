@@ -735,7 +735,8 @@ export async function 초안회차({ ws, items, 액션, 액션옵션 = {}, dir, 
  * 사람이 초안을 고쳐 직접 보낸 답장이면 실제로 나간 글을 처음 초안 곁(c.sentByHand)에 적는다(2026-12-25). 처음 초안(c.draft)은 덮지 않는다.
  * 카드를 쓴 뒤부터 서버가 카드를 닫은 때(닫은때)까지의 발송 기록 가운데 가장 나중 것이 그 메일이다. 그 뒤에 나간 메일은 이 초안을 고친 글이 아니다.
  * 답 칸은 서버가 답변 완료로 바꾸며 나간 글로 갈아 둔 문의의 것만 읽는다. 상태를 바꾸지 못한 문의의 답 칸에는 다른 사람이 적던 글이 있을 수 있다.
- * 이 원장에는 이름을 적지 않으니 그 분이 남긴 모든 문의에서 찾은 이름과 연락처를 가려 적는다 → 적었는가(못 적어도 답장은 나갔고 카드는 닫혔다)
+ * 이 원장에는 이름을 적지 않으니 그 분이 남긴 모든 문의에서 찾은 이름과 연락처를 가려 적는다 → 나간 글이 초안 그대로면 '그대로', 고친 글이면 '고침',
+ * 적지 못했으면 ''(못 적어도 답장은 나갔고 카드는 닫혔다)
  */
 async function 나간글적기(c, ws, 닫은때) {
   try {
@@ -744,12 +745,12 @@ async function 나간글적기(c, ws, 닫은때) {
     const 끝 = Date.parse(닫은때 || '');
     const 나간 = 그분.filter((r) => (c.rowIds || []).includes(r.id) && ['replied', 'closed'].includes(r.status) && String(r.replyDraft || '').trim()
       && 기록.has(r.id) && !(기록.get(r.id).at > 끝) && 남의발송(c, r, 기록)).sort((가, 나) => 기록.get(나.id).at - 기록.get(가.id).at)[0];
-    if (!나간) return false;
+    if (!나간) return '';
     const { at, subject } = 기록.get(나간.id);
     const 가림글 = (s, 최대) => 손님글다듬기(s, 최대, 손님이름들(그분)).trim();
     c.sentByHand = { at: new Date(at).toISOString(), subject: 가림글(subject, 200), body: 가림글(나간.replyDraft, 6000) };
-    return true;
-  } catch { return false; }
+    return c.sentByHand.subject === 가림글(c.draft?.subject, 200) && c.sentByHand.body === 가림글(c.draft?.body, 6000) ? '그대로' : '고침';
+  } catch { return ''; }
 }
 
 /** 결정 회차 → { sent, rejected, skipped, failed, retry, reconciled }. 거절을 먼저 정리하고, 앞 회차가 남긴 일을 맞춘 뒤 승인을 보낸다 */
@@ -773,11 +774,11 @@ export async function 결정회차({ ws, 액션, 액션옵션 = {}, dir, now = D
       if (판.상태) 판적용(원장, it.fingerprint, c, 직접 ? { ...판, 거절기록: false } : 판, now);
     }
     저장();
-    const 적음 = 직접 && c?.refId === it.refId && await 나간글적기(c, ws, it.decidedAt);
+    const 적음 = 직접 && c?.refId === it.refId ? await 나간글적기(c, ws, it.decidedAt) : '';
     if (적음) 저장();
     await 액션.실행완료(it.token, { execId: 클레임.execId, status: 'done_rejected', summary: JSON.stringify({ code: 'REJECTED' }),
-      replyText: 직접 ? '직접 보내신 답장이에요. 이 초안은 보내지 않고 닫았어요.' : '보내지 않았어요. 같은 문의로는 다시 묻지 않고, 새 문의가 오면 새 초안을 올릴게요.', ...액션옵션 });
-    out.rejected.push({ ref: 짧게(it.refId), ...(직접 ? { byHand: true, kept: 적음 } : {}) });
+      replyText: 적음 === '그대로' ? '이 초안을 그대로 보내셨어요.' : 직접 ? '직접 보내신 답장이에요. ' + (적음 ? '이 초안은 보내지 않고 닫았어요.' : '이 초안은 닫았어요.') : '보내지 않았어요. 같은 문의로는 다시 묻지 않고, 새 문의가 오면 새 초안을 올릴게요.', ...액션옵션 });
+    out.rejected.push({ ref: 짧게(it.refId), ...(직접 ? { byHand: true, kept: Boolean(적음) } : {}) });
   }
 
   // 앞 회차가 남긴 일을 맞추며 다른 초안이 새로 적힌 함께 답한 문의를 찾으면 그 수를 둔다(승인함 결과 글이 없는 복구 길이라 회차를 실패로 알린다, 12-14 Fable 설계 검토 4-3)

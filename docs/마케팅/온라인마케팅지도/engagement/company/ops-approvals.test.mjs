@@ -2142,7 +2142,7 @@ test('12-26 문의 답장의 「이대로 보내기」는 고치지 않은 초�
   let c=await start();const refreshed=[];c.context.crmInvalidateCache=()=>refreshed.push('crm');c.context.wsOfficeReplySent=id=>refreshed.push(id);c.context.wiLoad=()=>refreshed.push('wi');
   await press(c);
   assert.deepEqual(went(c),['/api/crm/reply-card','/api/website-inquiries/row-1/send-reply']);
-  assert.deepEqual(c.calls.find(call=>call[0].endsWith('/send-reply'))[1],{confirmSend:true,subject:card.subject,body:card.body,revision:3,card:card.card,together:card.together});
+  assert.deepEqual(c.calls.find(call=>call[0].endsWith('/send-reply'))[1],{confirmSend:true,asIs:true,subject:card.subject,body:card.body,revision:3,card:card.card,together:card.together});
   assert.equal(c.notices.at(-1),sent.message);assert.deepEqual(refreshed,['crm','row-1','wi']);
   assert.equal(c.calls.at(-1)[0],'/api/ops-approvals','카드를 닫은 목록을 다시 읽는다');
   assert.doesNotMatch(c.run('opsApprovalsBody()'),/aria-busy="true"/);
@@ -2159,9 +2159,18 @@ test('12-26 문의 답장의 「이대로 보내기」는 고치지 않은 초�
   assert.deepEqual(went(c),['/api/crm/reply-card']);assert.equal(c.notices.at(-1),read.message);
   read=new TypeError('Failed to fetch');c=await start();await press(c);
   assert.deepEqual(went(c),['/api/crm/reply-card']);assert.match(c.notices.at(-1),/보내지 않았어요/);
+  // 서버가 이 카드를 문의와 잇지 못했으면 나간 것이 없다. 문의를 다시 읽고 보내거나 멈추는 PC에 예전처럼 맡긴다
+  read=Object.assign(new Error('이 초안을 쓴 뒤 문의가 바뀌었거나 이미 답한 문의예요.'),{status:409,code:'SYNK_REPLY_CARD_CHANGED'});c=await start();await press(c);
+  assert.deepEqual(went(c),['/api/crm/reply-card','/api/ops-approvals/decide']);
+  // 보내기 직전에 서버가 멈췄으면 결정도 남기지 않고 그 까닭을 보인다
+  read=null;send=Object.assign(new Error('보내지 않았어요. 이 초안을 쓴 뒤 이 분이 문의를 더 남기셨어요.'),{status:409,code:'SYNK_REPLY_CARD_NEWS'});c=await start();await press(c);
+  assert.equal(went(c).includes('/api/ops-approvals/decide'),false);assert.equal(c.notices.at(-1),send.message);send=null;
   // 읽는 사이 다른 사람으로 로그인했으면 그 사람 이름으로 보내지 않는다. 기다리는 동안 다시 눌러도 한 번이다
   read=null;let go;wait=new Promise(done=>{go=done;});c=await start();
-  await press(c);await press(c);c.context.state.user={id:'u2',role:'admin'};go();for(let i=0;i<8;i++)await tick();
+  await press(c);await press(c);
+  // 앞 답장이 나가는 동안 누른 다른 카드는 말없이 버리지 않고 알린다
+  const told=c.notices.length;await press(c,item().id);assert.deepEqual(c.notices.slice(told),['앞에서 누르신 것을 처리하고 있어요. 끝나면 다시 눌러 주세요.']);
+  c.context.state.user={id:'u2',role:'admin'};go();for(let i=0;i<8;i++)await tick();
   assert.deepEqual(went(c),['/api/crm/reply-card']);wait=null;
   // 다른 종류의 카드와 시험 카드는 예전 그대로 결정만 남긴다
   c=await start();await press(c,item().id);assert.deepEqual(went(c),['/api/ops-approvals/decide']);

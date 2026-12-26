@@ -593,7 +593,7 @@ test('12-26 이대로 보내기: 고치지 않은 초안도 서버가 바로 보
   const press = async (f, item) => {
     const opened = await f.open(item);
     if (opened.status !== 200) return opened;
-    return f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body });
+    return f.answer(opened.data, { subject: opened.data.subject, body: opened.data.body, asIs: true });
   };
   {
     const f = await fixture(t, { relay: true });
@@ -640,4 +640,44 @@ test('12-26 이대로 보내기: 고치지 않은 초안도 서버가 바로 보
     // PC에 맡긴 뒤 다시 누르면 막힌다
     assert.equal((await press(f, item)).data.code, 'SYNK_REPLY_CARD_SENDING');
   }
+});
+
+test('12-26 이대로 보내기: 초안을 올린 뒤 그 분이 지워 달라거나 문의를 더 남겼거나 다른 답장이 나갔으면 보내지 않고 까닭을 말하며, 고쳐서 보내기 창은 그 까닭부터 보인다', async t => {
+  const f = await fixture(t, { relay: true }), 분 = i => `made-up-${i}@example.test`, 물음 = '직원 열 명의 AI 교육 비용이 궁금합니다.';
+  // [초안을 올린 뒤 온 글(없으면 null), 나가야 하는 통수, 까닭]
+  const 표 = [
+    ['제 개인정보를 모두 삭제해 주세요.', 0, /개인정보를 지워 달라거나 메일을 그만 보내라고/],
+    ['더 이상 메일 보내지 마세요.', 0, /개인정보를 지워 달라거나 메일을 그만 보내라고/],
+    ['Please stop emailing me.', 0, /개인정보를 지워 달라거나 메일을 그만 보내라고/],
+    ['아까 드린 교육 문의는 취소할게요. 다른 곳으로 정했어요.', 0, /문의를 더 남기셨어요/],
+    ['[SYNK 사전예약]\n관심: 솔리오\n들어온 곳: app-reserve · 화면 언어 한국어', 1],
+    [null, 1],
+  ];
+  await f.receive(...표.map((_, i) => ({ id: 'a' + i, email: 분(i), message: 물음 })), { id: 'z', email: SCHOOL, message: '학교에서 한국어 수업을 열 수 있을까요?', hoursAgo: 60 });
+  // 이 학교에는 초안을 쓰기 전에 이미 한 번 답했다. 그 답장은 뒤의 초안을 막지 않는다
+  const school = await f.find('학교에서');
+  assert.equal((await f.send(school, { body: DRAFT.body })).status, 200);
+  await f.receive({ id: 'y', email: SCHOOL, message: 물음 });
+  const cards = [];
+  for (const email of [...표.map((_, i) => 분(i)), SCHOOL]) cards.push((await f.card({ email })).item);
+  await f.sync(...cards);
+  await f.receive(...표.flatMap(([message], i) => message ? [{ id: 'b' + i, email: 분(i), ...(message.startsWith('[') ? { type: RELEASE } : {}), message, hoursAgo: 0 }] : []));
+  const press = async item => { const opened = (await f.open(item)).data; return { opened, sent: await f.answer(opened, { subject: opened.subject, body: opened.body, asIs: true }) }; };
+  for (const [i, [message, mails, why]] of 표.entries()) {
+    const { opened, sent } = await press(cards[i]);
+    assert.equal(f.mails.filter(mail => mail.to === 분(i)).length, mails, message || '더 온 글이 없다');
+    if (!why) { assert.deepEqual([sent.status, opened.checks], [200, [...DRAFT.check]], message || ''); continue; }
+    assert.deepEqual([sent.status, sent.data.code], [409, 'SYNK_REPLY_CARD_NEWS'], message);
+    assert.match(sent.data.error, why); assert.match(opened.checks[0], why); assert.equal(opened.checks.length, DRAFT.check.length + 1);
+    assert.equal((await f.shown(cards[i])).status, 'pending', '카드는 그대로 남아 고쳐서 보낼 수 있다');
+  }
+  // 새 글을 읽은 담당자가 창에서 보내는 것은 막지 않는다
+  assert.equal((await f.answer((await f.open(cards[3])).data)).status, 200);
+  assert.equal(f.mails.filter(mail => mail.to === 분(3)).length, 1);
+  // 초안을 올린 뒤 이 학교에 다른 답장이 나갔으면 멈춘다. 그 전에 나간 답장은 막지 않는다
+  const again = await f.row(school.id);
+  assert.equal((await f.send(again, { body: DRAFT.body.replace('80만원', '90만원') })).status, 200);
+  const late = await press(cards.at(-1));
+  assert.deepEqual([late.sent.status, late.sent.data.code], [409, 'SYNK_REPLY_CARD_NEWS']); assert.match(late.sent.data.error, /다른 답장이 나갔어요/);
+  assert.equal(f.mails.filter(mail => mail.to === SCHOOL).length, 2);
 });

@@ -18,7 +18,7 @@ export const 상세모습 = (s) => 가림모듈().상세모습(s);
 export const 종류 = 'inquiry-reply';
 export const 승인글 = '이대로 보내기';
 export const 거절글 = '보내지 않기';
-import {inquiryLanguage,replyProblem,internalCheck,registrationQuestion,inquiryKind,isShopSheet,sheetRightsRequest} from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs';
+import {inquiryLanguage,replyProblem,internalCheck,registrationQuestion,inquiryKind,isShopSheet,rightsRequest,rightsRow,stopContact} from '../../docs/마케팅/온라인마케팅지도/engagement/company/inquiry-routing.mjs';
 export const 화면글최대 = 4500;
 export const 본문최대 = 3000;
 export const 제목머리 = '[SYNK] ';
@@ -60,53 +60,11 @@ const 시험행인가 = (row) => internalCheck(row||{});
 export const 세가지표시 = '[오늘 세 가지]';
 export const 세가지행인가 = (row) => isShopSheet(row?.message);
 
-// 권리 요청(개인정보 삭제, 열람, 동의 철회, 수신 거부)으로 보이는 글. 문의 접수 분류기(website-inquiry-service.mjs rightsHint)는 한국어만 보므로
-// 영어, 몽골어, 러시아어를 더한 넓은 거름을 한 번 더 건다. 잘못 걸려도 사람이 맡을 뿐이다
-const 권리식들 = Object.freeze([
-  [/(?:정보|연락처|이메일|메일|전화|번호|이름|주소|동의|계정|회원|등록|기록)/u, /(?:삭제|지워|지우|철회|파기|열람|탈퇴|수신\s*거부|정정|수정|사본|내려받)/u],
-  // 하는 말은 줄기로 본다(deleted, removed, withdrawn, corrected처럼 꼴이 바뀐 말과 수동태도 잡게, 12-14 GPT GE1).
-  // 「correct」는 고친다는 말의 꼴만 보고 부사 correctly는 보지 않는다(「does not play correctly」, 11회차 GPT). 「access」는 내 정보를 볼 때만 본다
-  // (「access more information about the course」 같은 말을 잡지 않게)
-  [/\b(?:data|information|info|personal|consent|details|registrations?|profiles?|records?)\b/i,
-    /\b(?:delet\w*|eras\w*|withdr[ae]w\w*|remov\w*|access\w*(?=\W+(?:\w+\W+){0,2}?(?:my|our)\b)|cop(?:y|ies|ied|ying)|export\w*|correct(?:s|ed|ing|ion|ions)?|rectif\w*)\b/i],
-  [/(?:мэдээл|имэйл|и-мэйл|бүртгэл|дугаар|утас|хаяг|нэр|зөвшөөр)/iu, /(?:устга|арилга|цуцла|татгалз|засуул|засах|харуул|хуулбар)/iu],
-  [/(?:данн|информац|почт|аккаунт|соглас|регистрац|телефон|номер|адрес|имя)/iu, /(?:удали|удален|удалит|отозв|отпис|стере|исправ|доступ|копи)/iu],
-]);
-// 메일 주소, 계정, 전화, 이름 같은 연락 자리는 「내」 것을 지우거나 고치라는 말이 가까이(네 낱말 안) 있을 때만 권리 요청으로 본다. 같은 글에 낱말이
-// 따로 있기만 한 기능 문의(「access my account」, 「the video does not play correctly on my phone」)는 자동 초안 대상으로 둔다(11회차 GPT)
-const 영어연락자리식 = /\b(?:delet\w*|eras\w*|withdr[ae]w\w*|remov\w*|correct(?:s|ed|ing|ion|ions)?|rectif\w*)\W+(?:\w+\W+){0,4}?(?:my|our)\s+(?:e-?mail|account|phone|number|address|name|contact)|\b(?:my|our)\s+(?:e-?mail|account|phone|number|address|name|contact)\w*\W+(?:\w+\W+){0,4}?(?:delet\w*|eras\w*|withdr[ae]w\w*|remov\w*|correct(?:s|ed|ing|ion|ions)?|rectif\w*)\b/i;
-// 수신 중단 말(12-13 GPT GB10): 대상 낱말(정보, 이메일 등)이 없어도 이 말만으로 권리 요청으로 본다. 목록 밖 표현은 승인하실 때 맥락으로 거른다(한계).
-// 「stop sending emails to this address」처럼 me가 없는 말과 unsubscribed, opted out 같은 꼴도 잡는다(11회차 GPT)
-export const 수신중단식 = /\b(?:remove me from|take me off|stop (?:e-?mailing|sending|contacting|messaging|texting|mailing)\b|(?:do not|don'?t|never) (?:e-?mail|contact|message|text|send) me|no (?:more|further) (?:e-?mails?|messages?|newsletters?)|take my (?:e-?mail(?: address)?|address|name|details|number) off|(?:no longer|do not|don'?t) (?:want|wish) to hear from|unsubscrib\w*|opt(?:ed|ing|s)?[- ]?out\b|(?:don'?t|do not|no longer) (?:want|wish) to (?:receive|get) (?:any )?(?:more )?(?:e-?mails?|messages?|newsletters?))\b|수신\s*거부|(?:이메일|메일|문자|연락)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:그만|보내지\s*(?:마|말)|하지\s*(?:마|말)|사절)|(?:이메일|메일|문자|연락|소식)\s*(?:은|을|를|도)?\s*(?:더\s*(?:이상|는)\s*)?(?:받고\s*싶지\s*않|받기\s*싫|안\s*받고\s*싶|받지\s*않겠)|그만\s*(?:보내|연락)|жагсаалтаас\s+хас|битгий\s+(?:илгээ|холбогд|бич)|отпи[сш]|не\s+(?:пишите|присылайте|отправляйте)\s+мне|удалите\s+меня/iu;
-// 홈페이지가 미리 채우는 호텔 견적 첫 두 줄에서 요금 정정만 업무 동작이다.
-// 원문과 별도 권리 판정은 보존하고, 뒤에 적은 요청과 '정보' 등의 대상은 그대로 검사한다.
-const 호텔기본문장 = [
-  ["[호텔 프런트 교육 견적] 호텔 한 지점 프런트팀의 미니바 요금 정정과 공항버스 안내 두 실습 유료 교육에 대한 무료 견적을 요청합니다. 교육 진행은 2027년 2월부터 희망하며, 직원과 고객 정보는 본문에 적지 않고 아래에 예산과 희망 구매 시기만 남깁니다.", '미니바 요금 정정', '미니바 요금'],
-  ["[Hotel front desk training quote] I would like a free quote for paid front desk training for one hotel branch covering two practice exercises in minibar billing corrections and airport bus guidance from February 2027 onward. I am leaving out staff and guest details and sharing only our budget and purchase timing below.", 'minibar billing corrections', 'minibar billing'],
-];
-function 권리행동글(text) {
-  const start = text.trimStart();
-  for (const [prefix, action, label] of 호텔기본문장) {
-    if (start === prefix || start.startsWith(prefix+' ')) return text.replace(action, label);
-  }
-  return text;
-}
-export const 권리요청의심 = (message) => {
-  // 줄바꿈과 겹친 빈칸은 한 칸으로 본다(「stop emailing⏎me」도 한 줄로 쓴 것과 같게, 12-13 GPT GD5).
-  // 휴대폰이 넣는 둥근 작은따옴표(don’t)는 곧은 따옴표로 본다(12-13 카본 D4)
-  // 글자는 NFC로 맞춘다(자모로 풀어 쓴 「개인정보」도 같은 말로 읽게, 이름 찾기와 모델 입력과 같은 꼴, 12회차 GPT)
-  const 글 = String(message || '').normalize('NFC').replace(/\s+/gu, ' ').replace(/[‘’ʼ]/gu, "'");
-  return /\b(?:GDPR|CCPA|unsubscribe|opt[- ]?out|right to be forgotten)\b|개인\s*정보|personal\s+data|хувийн\s+мэдээлэл|персональн/iu.test(글)
-    || 수신중단식.test(글)
-    || 영어연락자리식.test(글)
-    || 권리식들.some(([무엇, 하기]) => 무엇.test(글) && 하기.test(권리행동글(글)));
-};
-// 가게 한 장에는 「가게 이름」 줄과 운영 조건의 「당일 취소」, 「수정 2회」가 늘 함께 있어 위의 낱말 거름과 문의 접수의 확인 대기(rightsHint)에 거의 다 걸린다.
-// 그래서 이 글에서는 우리에게 내 정보를 지워 달라거나 메일을 그만 보내라고 하는 문장만 권리 요청으로 본다(2026-12-24, 규칙은 inquiry-routing.mjs의 sheetRightsRequest). 가게가 제 손님께 두는 규정
-// (「늦은 밤 연락은 사절」, 「개인정보는 예약이 끝나면 지웁니다」)은 넘긴다. 놓친 말은 초안 지시 13번과 승인하는 사람이 한 번 더 본다
-/** 개인정보 요청(확정 또는 확인 대기)이거나 그렇게 보이는 행. 이런 행이 하나라도 있는 분께는 자동 초안을 쓰지 않고 그 글을 모델에 넘기지 않는다 */
-export const 권리행인가 = (row) => row?.classification?.category === 'privacy'
-  || (세가지행인가(row) ? sheetRightsRequest(row?.message) : Boolean(row?.classification?.reviewNeeded) || 권리요청의심(row?.message));
+// 권리 요청(개인정보 삭제, 열람, 동의 철회, 수신 거부)으로 보이는 글과, 그런 글이거나 확인 대기인 행. 규칙은 회사 서버와 함께 쓰는 inquiry-routing.mjs에 있다.
+// 회사 서버의 「이대로 보내기」도 보내기 직전에 같은 잣대로 본다(2026-12-26). 이런 행이 하나라도 있는 분께는 자동 초안을 쓰지 않고 그 글을 모델에 넘기지 않는다
+export const 수신중단식 = stopContact;
+export const 권리요청의심 = rightsRequest;
+export const 권리행인가 = rightsRow;
 
 // 사전예약 등록(앱 출시 소식, AI 매뉴얼 시즌 1)은 이메일만 모으고 답장하지 않는다(12-14 유호님 「단순한 사전예약 이메일 수집만 하고 따로 답변은 하지마.
 // 앞으로 사전예약 문의가 많이와도 똑같이 대응 해」). 서버가 대기 명단으로 세지 않은 등록(양식이 다르거나 다시 낸 등록)과 문의 유형이 달라 첫 줄 표식만 맞는

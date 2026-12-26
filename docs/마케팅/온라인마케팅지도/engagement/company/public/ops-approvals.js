@@ -279,6 +279,7 @@ const OPS_APPROVALS_DETAIL_TITLE={'reels-dm':'보낼 DM과 공개 답글','auto-
 // 종류마다 판이 단추 글을 보내지 않았을 때 쓰는 기본 단추 글
 const OPS_APPROVALS_DEFAULT_LABELS={'hit-followup':['3편 기획 대기열에 올리기','이번엔 제외'],'inquiry-reply':['이대로 보내기','보내지 않기'],'sales-outreach':['이대로 보내기','건너뛰기']};
 // 고칠 점 한 줄을 받는 종류: 시안 승인(다시 요청)과 영업 첫 연락(고칠 점). 영업 첫 연락은 PC가 그 한 줄로 글을 다시 써서 새 카드로 올린다.
+const OPS_APPROVALS_ONE_AT_A_TIME=['approve','edit','reject','choose','cancel','feedback-send','quote-preview','quote-send'];
 const OPS_APPROVALS_FEEDBACK_KINDS=['preview-approval','sales-outreach'];
 // 묶음 날(YYYY-MM-DD)을 「12월 15일」로 보인다
 function oaDay(value){const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(String(value||''));return m?`${Number(m[2])}월 ${Number(m[3])}일`:String(value||'');}
@@ -1028,25 +1029,26 @@ async function opsApprovalsEditReply(item){
   crmOpenInquirySendModal(card.inquiry.id,{row:card.inquiry,subject:card.subject,body:card.body,checks:card.checks,card:card.card,together:card.together});
 }
 // 이대로 보내기(2026-12-26): 초안을 고치지 않은 채 「고쳐서 보내기」와 같은 서버 길로 바로 보낸다. 결정을 남기지 않으니 PC가 뒤에 또 보낼 것이 없고, 나가면 서버가 이 카드를 닫는다.
-// 중계가 꺼져 아무것도 나가지 않았다고 서버가 답한 때만 예전처럼 결정을 남겨 PC가 뒤에 보내게 한다. 나갔는지 모를 때 결정을 남기면 두 통이 될 수 있어 남기지 않는다
+// 중계가 꺼졌거나 서버가 이 카드를 문의와 잇지 못해 아무것도 나가지 않은 때만 예전처럼 결정을 남겨 PC가 문의를 다시 읽고 보내게 한다. 나갔는지 모를 때 결정을 남기면 두 통이 될 수 있어 남기지 않는다
 async function opsApprovalsSendReply(item){
   if(opsApprovals.busy)return;
   const user=opsApprovals.userId,switched=()=>{opsApprovalsIdentity();return user!==opsApprovals.userId;};
-  let id='',result=null,problem='';
+  let id='',result=null,problem='',toPc=false;
   opsApprovals.busy=item.id;opsApprovals.busyKey=`approve:${item.id}`;opsApprovalsPaint();
   try{
     const card=oaObj(await api(`/api/crm/reply-card?id=${encodeURIComponent(item.id)}&fingerprint=${encodeURIComponent(item.fingerprint)}`));
     if(switched())return;
     id=String(oaObj(card.inquiry).id||'');
-    if(id)result=oaObj(await api(`/api/website-inquiries/${encodeURIComponent(id)}/send-reply`,{confirmSend:true,subject:card.subject,body:card.body,revision:card.inquiry.revision,card:card.card,together:card.together}));
+    if(id)result=oaObj(await api(`/api/website-inquiries/${encodeURIComponent(id)}/send-reply`,{confirmSend:true,asIs:true,subject:card.subject,body:card.body,revision:card.inquiry.revision,card:card.card,together:card.together}));
     else problem='이 초안과 이어진 문의를 찾지 못해 보내지 않았어요. 새로고침한 뒤 다시 눌러 주세요.';
   }catch(error){
+    toPc=!id&&error?.code==='SYNK_REPLY_CARD_CHANGED';
     problem=error?.status&&error.message||(id?'연결이 끊겨 메일이 나갔는지 확인하지 못했어요. 인터넷 연결을 확인하고 그대로 한 번 더 눌러 주세요. 이미 나간 메일은 다시 나가지 않아요.'
       :'초안을 불러오지 못해 보내지 않았어요. 인터넷 연결을 확인하고 다시 눌러 주세요.');
   }
   if(switched())return;
   opsApprovals.busy='';opsApprovals.busyKey='';opsApprovals.focus=`approve:${item.id}`;
-  if(!problem&&result?.relayOff===true){void opsApprovalsDecide(item,'approve');return;}
+  if(toPc||!problem&&result?.relayOff===true){void opsApprovalsDecide(item,'approve');return;}
   opsApprovalsPaint();
   notify(problem||result.message||'고객에게 답변 메일을 보냈어요.');
   if(!problem){
@@ -1182,6 +1184,8 @@ document.addEventListener('click',event=>{
     if(opsApprovals.expanded.has(item.id))opsApprovals.expanded.delete(item.id);else opsApprovals.expanded.add(item.id);
     opsApprovals.focus=`toggle:${item.id}`;if(!oaPatchCard(item,'detail'))opsApprovalsPaint();return;
   }
+  // 답장 메일이 나가는 몇 초 동안 다른 카드를 누르면 말없이 버리지 않고 알린다
+  if(opsApprovals.busy&&opsApprovals.busy!==item.id&&OPS_APPROVALS_ONE_AT_A_TIME.includes(action)){notify('앞에서 누르신 것을 처리하고 있어요. 끝나면 다시 눌러 주세요.');return;}
   if(action==='cancel'){void opsApprovalsCancel(item);return;}
   if(action==='zoom'){oaZoom(item,button.dataset.oaMedia);return;}
   if(oaGroup(item)!=='pending')return;
