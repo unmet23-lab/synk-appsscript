@@ -134,6 +134,9 @@ test('하루 세 문제로 가는 단추는 쪽마다 꼭 하나이고 이웃 �
     assert.equal(go.length, 1, `${r}: /korean/idioms/ 링크 ${go.length}개`);
     assert.match(go[0][0], /class="btn"/);
     assert.match(html, />Try today's 3 idiom questions </);
+    // 문제의 보기가 한국어라, 영어로만 읽는 손님께는 그 사실을 미리 알리고 영어로 열리는 길을 하나 더 둔다
+    assert.match(html, /The answers to choose from are in Korean\./);
+    assert.equal([...html.matchAll(/<a class="btn ghost" href="\/level\/\?lang=en">/g)].length, 1, `${r}: 4급 안내로 가는 단추`);
   }
   for (const e of entries) {
     const near = read(e.route).match(/<div class="idiom-near">[\s\S]*?<\/div>/)[0];
