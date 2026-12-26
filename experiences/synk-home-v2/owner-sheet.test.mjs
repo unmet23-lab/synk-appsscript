@@ -119,6 +119,11 @@ test('업무실은 「확인 필요」라고 적은 말을 칸에는 그대로 �
   const sure = sureProfile(prof);
   assert.deepEqual([sure.shop, sure.service, sure.price, sure.hours, sure.rules, sure.industry], ['한올 수선', '바지 기장, 지퍼 갈기', '기장 5,000원', '9시~19시, 일요일 쉼', '맡긴 옷은 한 달 안에 찾아 주세요', '기타']);
   assert.equal(sureProfile({ ...prof, price: '확인 필요, 장부에서 찾기' }).price, '', '모르는 것뿐이면 빈칸으로 읽는다');
+  // 표시만 따로 적으면 바로 앞의 말이 모르는 것이다. 시간과 규칙으로 나누면서 표시와 떨어지지 않는다
+  for (const [terms, hours, rules, knownHours, knownRules] of [
+    ['9시~19시, 확인 필요\n예약 필수', '', '9시~19시, 확인 필요\n예약 필수', '', '예약 필수'], ['9시~19시\n확인 필요', '', '9시~19시\n확인 필요', '', ''], ['확인 필요, 사장님께 묻기\n9시~19시', '', '확인 필요, 사장님께 묻기\n9시~19시', '', ''],
+    ['9시~19시, 일요일은 확인 필요', '9시~19시', '일요일은 확인 필요', '9시~19시', ''], ['영업시간: 9시~19시\n쉬는 날: 확인 필요\n주차: 2대', '9시~19시, 쉬는 날: 확인 필요', '주차: 2대', '9시~19시', '주차: 2대'],
+  ]) { const cut = profileFromSheet({ terms }), seen = sureProfile(cut); assert.deepEqual([cut.hours, cut.rules, seen.hours, seen.rules], [hours, rules, knownHours, knownRules], terms); }
   // 모두 아는 가게의 글은 빈칸과 줄바꿈까지 한 글자도 달라지지 않는다
   const known = { ...prof, service: ' 꽃다발,  화분 ', price: '꽃다발 45,000원\n', rules: '확인 필요 없음\n\n당일 수령은 세 시간 전 예약 ' };
   assert.deepEqual(sureProfile(known), known);

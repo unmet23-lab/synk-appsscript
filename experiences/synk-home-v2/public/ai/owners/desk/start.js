@@ -1198,19 +1198,23 @@ function splitHours(row) {
 /** 한 줄 칸으로 가는 글은 줄바꿈이 사라져 앞뒤 낱말이 붙는다. 쉼표로 잇는다 */
 const oneRow = (s) => String(s || '').split('\n').map((r) => r.replace(/^\s*[-•*·]\s+/, '').replace(/[\s,，、/]+$/, '').trim()).filter(Boolean)
   .reduce((a, r) => (a ? a + (/[.!?]$/.test(a) ? ' ' : ', ') + r : r), '');
-export function profileFromSheet(sheet) {
-  const prof = sheetTo('desk', sheet);
+/** 운영 조건을 영업시간, 위치, 규칙으로 나눈다 */
+function splitTerms(terms) {
   const hours = [], region = [];
-  let rows = (prof.rules || '').split('\n');
+  let rows = (terms || '').split('\n');
   // 그 이름으로 시작하는 줄을 제 칸으로 보낸다
   const pick = (name, to) => { rows = rows.filter((row) => { const m = name.exec(row); if (m) to.push(m[1]); return !m; }); };
   pick(/^영업\s*시간\s*[:：]\s*(\S.*)$/u, hours);
   pick(/^위치\s*[:：]\s*(\S.*)$/u, region);
   if (hours.length) pick(/^((?:쉬는\s*날|휴무일?|영업일)\s*[:：]\s*\S.*)$/u, hours);
   else rows = rows.map((row) => { const [open, rest] = splitHours(row); if (open) hours.push(open); return rest; });
-  prof.rules = rows.filter(Boolean).join('\n');
-  prof.hours = hours.join(', ');
-  prof.region = region.join(', ');
+  return { rules: rows.filter(Boolean).join('\n'), hours: hours.join(', '), region: region.join(', ') };
+}
+export function profileFromSheet(sheet) {
+  const prof = sheetTo('desk', sheet), terms = prof.rules || '', sure = (s) => sureSheet({ terms: s }).terms || '';
+  Object.assign(prof, splitTerms(terms));
+  // 「9시~19시, 확인 필요」를 나누면 표시가 규칙 칸으로 떨어져 9시~19시가 아는 시간처럼 선다. 나눈 칸이 확인이 끝난 말만 나눈 것과 다르면 나누지 않는다
+  if (sure(terms) !== terms) { const known = splitTerms(sure(terms)); if (['hours', 'region'].some((k) => sure(prof[k]) !== known[k])) Object.assign(prof, { hours: '', region: '', rules: terms }); }
   for (const k of ['shop', 'service']) if (prof[k]) prof[k] = oneRow(prof[k]);
   return prof;
 }
