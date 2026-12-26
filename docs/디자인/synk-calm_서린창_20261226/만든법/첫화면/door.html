@@ -17,7 +17,7 @@ window.open_ = async ({ w, h, art, dpr }) => {
   const get = c.getContext.bind(c); c.getContext = (kind, o) => get(kind, { ...o, preserveDrawingBuffer: true });
   pane = new Pane(c); await pane.build(); await pane.load(art);
   pane.fit(w, h, art, fillOut(w, h, NIGHT[art]), 3);
-  pane.step(1 / 60, { ...AIR, fill: true }); for (let i = 0; i < 4; i += 1) pane.step(1 / 60, AIR);
+  for (let i = 0; i < 5; i += 1) pane.step(1 / 60, AIR); // 새로 맞춘 창은 하얗게 서려 있다
 };
 const show = (shut, time, snow = 1) => pane.draw({ light: 1, shut, sway: [0, 0], snow, time });
 window.blank = () => { pane.write([]); show(1, 3, 0); };

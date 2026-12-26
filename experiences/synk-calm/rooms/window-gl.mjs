@@ -28,7 +28,7 @@ void main() {
 
 // 한 걸음: 닦이고, 밀려난 물이 가에 모이고, 입김이 서리고, 위에서부터 걷힌다
 const STEP_FS = HEAD + `
-uniform sampler2D uState, uHand, uNoise; uniform vec2 uSize; uniform float uDt, uFront, uFill; uniform vec4 uBreath;
+uniform sampler2D uState, uHand, uNoise; uniform vec2 uSize; uniform float uDt, uFront; uniform vec4 uBreath;
 const float BAND = .36;
 void main() {
   vec2 p = vec2(uv.x, 1. - uv.y) * uSize, e = 1. / vec2(textureSize(uState, 0));
@@ -45,7 +45,7 @@ void main() {
   fog += (1. - fog) * (1. - exp(-uDt * m)); film *= exp(-uDt * m * 1.1); wet *= exp(-uDt * m);
   float y = p.y / uSize.y + (big - .5) * .20 + (mid - .5) * .018, keep = smoothstep(uFront - BAND, uFront, y);
   fog = min(fog, keep); film *= exp(-uDt / mix(1.5, 26., keep));
-  o = uFill > .5 ? vec4(1., 0., 0., 1.) : vec4(fog, film, wet, 1.);
+  o = vec4(fog, film, wet, 1.);
 }`;
 
 // 김 너머로 부옇게 번진 밤. 불 켜진 창은 사진에 담긴 것보다 훨씬 밝은 빛이라 번질 때 그만큼 키운다
@@ -170,7 +170,7 @@ export const warm = () => { dust ||= noise(); };
 export class Pane {
   constructor(canvas) {
     const gl = openGL(canvas);
-    Object.assign(this, { gl, canvas, pics: {}, art: null, w: 0, h: 0 });
+    Object.assign(this, { gl, canvas, pics: {}, asked: {}, art: null, w: 0, h: 0 });
     if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) { closeGL(gl); throw new Error('김을 셈할 수 없는 그림 장치입니다'); }
   }
 
@@ -197,7 +197,7 @@ export class Pane {
     gl.bindVertexArray(this.strokes);
     buffer(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     feed(0, 2);
-    this.segments = buffer(new Float32Array(MOST * 6), gl.DYNAMIC_DRAW);
+    this.segments = buffer(MOST * 24, gl.DYNAMIC_DRAW);
     feed(1, 4, 24, 0, 1);
     feed(2, 2, 24, 16, 1);
     gl.bindVertexArray(null);
@@ -232,12 +232,22 @@ export class Pane {
     this.gl.deleteFramebuffer(sheet.f);
   }
 
-  /** 밤 사진 한 장(ph 세로, pc 가로) */
-  async load(art) {
-    if (this.pics[art]) return;
+  /** 밤 사진 한 장(ph 세로, pc 가로). 창을 잇달아 돌리면 같은 그림을 두 번 청하기도 한다. 하나를 못 받아도 다른 것이 왔거나 오는 중이면 그것을 쓴다 */
+  load(art) {
+    if (this.pics[art]) return Promise.resolve();
+    const mine = this.take(art).catch((error) => {
+      if (this.pics[art]) return undefined;
+      if (this.asked[art] !== mine) return this.asked[art];
+      throw error;
+    });
+    this.asked[art] = mine;
+    return mine;
+  }
+
+  async take(art) {
     const image = await picture(`./assets/window/${art}.webp`);
     const { gl } = this;
-    if (gl.isContextLost()) return;
+    if (this.pics[art] || gl.isContextLost()) return;
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -263,6 +273,7 @@ export class Pane {
     for (const sheet of [old, this.next, this.touch, this.words, this.near, this.far]) this.discard(sheet);
     const line = () => this.sheet(sw, sh, gl.R8, gl.RED, gl.UNSIGNED_BYTE);
     Object.assign(this, { now, next, touch: line(), words: line() });
+    if (!old) this.forget(1);
     const { size, bell, lamp } = NIGHTS[art];
     const q = clamp(lamp * z / 61, 0.75, 3.4); // 불빛이 화면에 크게 보일수록 그만큼 넓게 번진다. 화면이 커도 같은 빛으로 보인다
     this.near = this.sheet(Math.ceil(w / 4 / q), Math.ceil(h / 4 / q));
@@ -341,8 +352,22 @@ export class Pane {
   /** 처음부터 적혀 있는 한마디 */
   write(list) { this.rub(this.words, list); }
 
-  /** 시간을 dt만큼 넘긴다. hand는 문지른 토막들, front는 걷힌 데까지(0 위, 1 아래), breath는 입김의 x, y, 반지름, 세기, fill은 통째로 다시 서림 */
-  step(dt, { hand, front, breath, fill = false }) {
+  /** 손끝이 남긴 것을 그림 장치에서 모두 지운다. 번갈아 쓰는 판 둘과 문지르던 판, 토막을 담던 자리까지다. fog는 남길 김(1 하얗게 서린 창, 0 다 걷힌 밤) */
+  forget(fog) {
+    const { gl, now, next, touch } = this;
+    if (!now) return;
+    for (const [sheet, r] of [[now, fog], [next, fog], [touch, 0]]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.f);
+      gl.clearColor(r, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.segments);
+    gl.bufferData(gl.ARRAY_BUFFER, MOST * 24, gl.DYNAMIC_DRAW);
+    this.rubbed = false;
+  }
+
+  /** 시간을 dt만큼 넘긴다. hand는 문지른 토막들, front는 걷힌 데까지(0 위, 1 아래), breath는 입김의 x, y, 반지름, 세기 */
+  step(dt, { hand, front, breath }) {
     const { gl } = this;
     if (hand.length || this.rubbed) this.rub(this.touch, hand);
     this.rubbed = hand.length > 0;
@@ -354,7 +379,6 @@ export class Pane {
     gl.uniform1f(u.uDt, dt);
     gl.uniform1f(u.uFront, front);
     gl.uniform4f(u.uBreath, ...breath);
-    gl.uniform1f(u.uFill, fill ? 1 : 0);
     this.fill();
     [this.now, this.next] = [this.next, this.now];
   }

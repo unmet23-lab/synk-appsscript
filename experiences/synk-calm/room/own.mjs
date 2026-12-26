@@ -1,6 +1,7 @@
 // 숨을 이끌지 않는 방의 껍데기. 방은 빈 칸 하나를 받아 되풀이와 손끝과 글을 스스로 갖고, 여기서는 들고 나기와 소리와 위 줄만 맡는다.
 // 방(rooms/)이 내놓는 것: id, edge(화면 위아래 끝의 빛깔), ear, shaders, warm(), prepare(), voice(소리 장치, 나갈 곳), open(칸, 도구)
 //   open은 곧바로 { ready, leave, close, see, key, focus, flat }을 돌려준다. ready는 첫 장을 그린 때를 알리는 약속이고, 나머지는 여기서 때에 맞춰 부른다
+import { DEFAULT_LAYERS } from '../core/index.mjs';
 import { frost } from '../rooms/window.mjs';
 import { pause, rehearse } from '../rooms/gl.mjs';
 import { hang, readView } from '../rooms/seats.mjs';
@@ -97,7 +98,9 @@ export function createOwn(app) {
     await shown();
     if (mine !== visit) return false;
     const { protocol, mix } = session.getState();
-    sound.enter(kind.voice, protocol, mix);
+    // 주소로 바로 열린 방은 손이 닿기 전까지 조용하다. 소리를 그냥 내주는 브라우저에서도 골라 둔 곁 소리는 첫 손길부터 난다
+    sound.enter(kind.voice, protocol, grown ? mix : { ...mix, binauralEnabled: false, layers: { ...DEFAULT_LAYERS, breathWave: mix.layers.breathWave } });
+    if (!grown) for (const name of ['pointerdown', 'keydown']) window.addEventListener(name, () => { if (mine === visit) sound.setMix(session.getState().mix); }, { capture: true, once: true });
     if (document.hidden) sound.rest(0); // 여는 사이에 다른 앱으로 갔다
     await pause();
     if (mine !== visit) return false;

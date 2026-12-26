@@ -45,7 +45,7 @@ class Frost {
     this.hands = new Map(); // 지금 창에 닿아 있는 손끝들. 떼면 곧바로 잊는다
     this.S = {
       t: 0, now: 0, // 처음 그린 뒤, 그리고 창이 다 드러난 뒤 흐른 초
-      light: tools.grown ? 1 : 0, shut: 1, fill: true,
+      light: tools.grown ? 1 : 0, shut: 1,
       used: false, wrote: false, went: 0, rest: 0, clear: 0, quiet: 0, gaze: 0, again: false, mist: 0, // used는 적거나 입김을 불어 처음 글이 덮였는지, went는 적은 길이
       breath: null, blown: false, wet: [], drips: [], trail: [], dripped: 0, drawn: [],
       bell: false, turn: [0, 0], lean: [0, 0], sway: [0, 0], greeted: false, tried: false, deaf: false, begged: 0,
@@ -80,7 +80,7 @@ class Frost {
     });
     c.addEventListener('pointerup', (e) => this.lift(e.pointerId));
     for (const name of ['pointercancel', 'lostpointercapture']) c.addEventListener(name, (e) => this.lift(e.pointerId, true));
-    for (const name of ['contextmenu', 'touchstart', 'touchmove', 'dragstart', 'selectstart']) c.addEventListener(name, (e) => e.preventDefault(), { passive: false });
+    for (const name of ['contextmenu', 'dragstart', 'selectstart']) c.addEventListener(name, (e) => e.preventDefault()); // touchstart는 막지 않는다. 막으면 아이폰에서 화면 왼쪽 끝을 밀어 뒤로 갈 수 없다. 밀림과 확대는 touch-action이 막는다
     c.addEventListener('webglcontextlost', (e) => {
       if (c !== this.canvas || this.over) return; // 방을 나오며 스스로 놓은 그림판
       e.preventDefault();
@@ -98,7 +98,7 @@ class Frost {
     await pane.build();
     if (this.over) { pane.destroy(); return; }
     await this.fit();
-    if (this.over) return;
+    if (this.over || pane !== this.pane) return;
     this.step(1e-4);
     this.draw();
     this.held = false;
@@ -116,6 +116,7 @@ class Frost {
     this.lostAt = performance.now();
     this.held = true;
     this.free();
+    this.pane = null; // 옛 그림판을 맞추던 일이 뒤늦게 끝나도 쓰지 않는다
     try {
       if (often) throw new Error('그림 장치가 잇달아 끊겼습니다');
       await pause(250);
@@ -129,7 +130,7 @@ class Frost {
   async fit() {
     const { pane, canvas, tools } = this;
     const view = readView(tools.root);
-    try { await pane.load(artOf(view)); } catch (error) { if (artOf(readView(tools.root)) === artOf(view)) throw error; } // 그사이 돌려서 쓰지 않게 된 그림이면 괜찮다
+    try { await pane.load(artOf(view)); } catch (error) { if (pane === this.pane && artOf(readView(tools.root)) === artOf(view)) throw error; } // 그사이 돌려서 쓰지 않게 된 그림이거나 그림판이 바뀌었으면 괜찮다
     if (this.over || pane !== this.pane) return;
     const { w, h, phone } = readView(tools.root);
     if (w !== view.w || h !== view.h) { await this.fit(); return; } // 받는 사이에 창이 또 바뀌었다
@@ -176,6 +177,7 @@ class Frost {
     if (h.way === 'breath') { // 대고 있던 손끝을 움직이면 입김을 멈추고 그 자리부터 적는다
       if (Math.hypot(x - h.x, y - h.y) < (S.breath?.t > 1.2 ? 34 : 14)) return;
       if (S.breath?.id === id) this.hush();
+      S.went += Math.hypot(x - h.x, y - h.y); // 여기서 바로 떼어도 자국 하나는 남는다. 적은 것으로 친다
       Object.assign(h, { way: 'write', x, y, mx: x, my: y, low: [x, y], far: 0 });
       this.begin();
       return;
@@ -228,6 +230,8 @@ class Frost {
     tools.buzz(6);
     tools.claim();
     if (S.breath && !S.breath.end) { this.hands.delete(S.breath.id); this.hush(); } // 다른 손끝이 적기 시작했다. 불고 있던 것은 휴대폰을 쥔 엄지다
+    for (const h of this.hands.values()) if (h.way === 'touch') h.grip = true; // 아직 불지 않은 엄지도 여기서 가려 둔다. 짧은 획은 다음 장이 오기 전에 끝난다
+    if (S.mist) { S.mist = 0; this.pane.forget(1); } // 앞의 글을 덮던 중이면 먼저 다 덮는다. 새 획까지 덮이지 않는다
     if (S.clear > 26) S.again = true; // 김이 거의 걷힌 데는 적어도 보이지 않는다
     S.used = S.wrote = true;
     S.quiet = 0;
@@ -294,9 +298,9 @@ class Frost {
     }
     this.weep(dt);
     let breath = this.breathe(dt);
-    if (S.mist > 0) { // 창 전체에 한꺼번에 서린다. 끝에는 남은 테두리까지 지운다
+    const misting = S.mist > 0;
+    if (misting) { // 창 전체에 한꺼번에 서린다
       S.mist = Math.max(0, S.mist - dt);
-      S.fill = !S.mist;
       breath = [this.w / 2, this.h / 2, (this.w + this.h) * 9, 5 / MIST_SEC];
     }
     S.rest = this.hands.size ? 0 : S.rest + dt;
@@ -304,9 +308,9 @@ class Frost {
     const wait = S.went ? 1.2 : S.clear ? 0 : S.blown ? 24 : Infinity;
     if (!this.hands.size && S.rest > wait && !S.breath && S.clear < END) S.clear = Math.min(END, S.clear + dt);
     const front = S.breath || !S.clear ? -0.6 : along(CLEAR, S.clear);
-    pane.step(dt, { hand: S.drawn, front, breath, fill: S.fill });
+    pane.step(dt, { hand: S.drawn, front, breath });
     S.drawn.length = 0;
-    S.fill = false;
+    if (misting && !S.mist) pane.forget(1); // 끝에는 남은 테두리까지 지운다
     // 풍경은 김이 걷혀 드러날 때 바람 한 자락에 흔들리며 한 번 운다
     if (!S.bell && S.clear && front > (pane.bell[1] + pane.bell[2] * 0.6) / this.h + 0.25) { S.bell = true; this.ring(0.055, 1); }
     this.swing(dt);
@@ -468,25 +472,28 @@ class Frost {
   /** 적은 자국을 지우고 처음처럼 하얗게 서린 창으로 돌린다. soft면 단번에 바뀌지 않고 하얗게 덮이며 사라진다 */
   wipe(soft = false) {
     this.free();
-    Object.assign(this.S, { fill: !soft, mist: soft ? MIST_SEC : 0, clear: 0, went: 0, gaze: 0, again: false, bell: false, shut: this.S.used ? 1 : this.S.shut, breath: null, blown: false, wet: [], drips: [], trail: [], dripped: 0, drawn: [] });
+    if (!soft) this.pane?.forget(1);
+    Object.assign(this.S, { mist: soft ? MIST_SEC : 0, clear: 0, went: 0, gaze: 0, again: false, bell: false, shut: this.S.used ? 1 : this.S.shut, breath: null, blown: false, wet: [], drips: [], trail: [], dripped: 0, drawn: [] });
   }
 
-  /** 다른 앱으로 가면 적은 자국을 곧바로 지운다. 다 걷힌 밤이면 그대로 둔다. soft는 창이 아직 보이는 채 간 때다 */
+  /** 다른 앱으로 가면 적은 자국을 곧바로 지운다. 다 걷힌 밤이면 밤은 두고 남은 물자국만 지운다. soft는 창이 아직 보이는 채 간 때다 */
   see(yes, soft = false) {
     if (yes) { this.before = 0; return; }
     this.free();
-    if (!this.raf || this.held || !this.S.wrote || this.S.clear >= END) return;
-    this.wipe(soft);
-    if (soft) return;
-    for (let i = 0; i < 2; i += 1) this.step(1e-4); // 그림판 둘을 번갈아 쓴다. 두 번 넘겨야 뒤에 있던 장의 자국까지 사라진다
-    this.draw();
+    const { S } = this;
+    if (!this.raf || this.held || !S.wrote) return;
+    if (S.clear < END) this.wipe(soft); else { this.pane.forget(0); Object.assign(S, { wet: [], drips: [], trail: [], drawn: [] }); }
+    if (!soft) this.draw();
   }
 
-  /** 그리지 못하는 기기. 멈춘 그림은 껍데기가 깔고 여기서는 까닭과 도움 단추만 남긴다 */
+  /** 그리지 못하는 기기. 멈춘 그림은 껍데기가 깔고 여기서는 까닭과 도움 단추만 남긴다. 적던 그림판은 놓아 자국도 남기지 않는다 */
   flat() {
     this.held = true;
+    clearTimeout(this.waiting);
     this.free();
     this.canvas?.remove();
+    this.pane?.destroy();
+    this.canvas = this.pane = null;
     this.tools.awake(false);
     this.say(HINT.flat);
   }

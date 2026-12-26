@@ -264,8 +264,8 @@ export function mountCalm(root) {
   $('room').setAttribute('aria-hidden', 'true');
   app.paint(BLACK);
   app.home.dress();
-  const direct = way ? app.enter(way, { scene, bare: true, start: wanted === 'session' }).then((ok) => { if (ok && wanted === 'done' && !own.active) shell.sample(); }) : null;
-  if (query.get('drawer')) Promise.resolve(direct).then(() => app.sheets.show(query.get('drawer')));
+  const direct = way ? app.enter(way, { scene, bare: true, start: wanted === 'session' }).then((ok) => { if (ok && wanted === 'done' && !own.active) shell.sample(); return ok; }) : null;
+  if (query.get('drawer')) Promise.resolve(direct).then((ok) => { if (ok !== false) app.sheets.show(query.get('drawer')); }); // 여는 사이에 나간 방의 시트는 열지 않는다
   app.back = createBack(app);
 
   window.__synkCalmDebug = {

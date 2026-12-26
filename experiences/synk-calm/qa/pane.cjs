@@ -390,6 +390,15 @@ const parts = {
       tones.push(...await S(free, () => window.__tones.slice(-2).map((o) => Math.round(o.frequency.value))));
     }
     ok('저장한 소리를 고르면 이어폰 주파수도 그 장면의 것이 된다', tones.join() === '136,139,170,184' && (await where(free)) === 'room - - idle 1', tones.join());
+    await free.goto(`${base}index.html?room=window`, { waitUntil: 'domcontentloaded' });
+    await settled(free);
+    await (await free.context().newCDPSession(free)).send('Runtime.evaluate', { expression: 'window.__synkCalmDebug.shell.stir()', userGesture: true });
+    await till(free, () => window.__synkCalmDebug.sound.on, null, 4000);
+    const beds = () => S(free, () => { const t = window.__synkCalmDebug.getTelemetry(); return [t.contextState, ...t.beds, t.binaural].join(); });
+    const calm = await beds();
+    await (await finger(free)).tap(0.5, 0.7);
+    await nap(free, 300);
+    ok('주소로 바로 열면 골라 둔 빗소리와 이어폰 주파수도 첫 손길부터 난다', calm === 'running,false' && (await beds()) === 'running,rain,true', `${calm} → ${await beds()}`);
     await free.context().close();
 
     const away = await open('', 1440, 900, { net: ['**/assets/window/*.webp', async (r) => { await new Promise((k) => { setTimeout(k, 2500); }); await r.continue().catch(() => {}); }] });
@@ -413,7 +422,7 @@ const parts = {
   },
 
   // 그림을 그리지 못하는 기기, 도중에 끊긴 그림 장치, 늦거나 오지 않는 그림
-  async broken({ open, out }) {
+  async broken({ open, out, base }) {
     const pg = await open('', ...PHONE.slice(0, 2), { ...PHONE[2], quiet: /WebGL|그림|webgl/i, init: () => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/.test(kind) ? null : real.call(this, kind, ...a); }; } });
     await pg.tap('.way.window strong');
     await settled(pg);
@@ -487,6 +496,29 @@ const parts = {
     ok('나갔다 다시 들어온 창은 앞서 부른 그림이 실패해도 그대로다', (await sound()) === 'false,1,ph', await sound());
     await turned.context().close();
 
+    // 창을 잇달아 고치면 같은 그림을 두 번 청한다. 뒤의 것이 먼저 오고 앞의 것이 실패한다
+    let older = null;
+    const twice = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], quiet: /그림|webp|image|decode|Failed to fetch/i, net: ['**/assets/window/pc.webp', (r) => { if (older) return r.continue(); older = () => r.abort().catch(() => {}); return undefined; }] });
+    await twice.setViewportSize({ width: 844, height: 390 });
+    for (let i = 0; !older && i < 60; i += 1) await nap(twice, 50);
+    await twice.setViewportSize({ width: 844, height: 342 });
+    const drawn = await till(twice, () => { const { room } = window.__synkCalmDebug.own; return room.pane?.art === 'pc' && room.h === 342; });
+    await older();
+    await nap(twice, 500);
+    ok('먼저 청한 그림이 뒤늦게 실패해도 이미 뜬 가로 창은 그대로다', drawn && await S(twice, () => !window.__synkCalmDebug.own.flat && document.querySelectorAll('.own canvas').length === 1), drawn);
+    await twice.context().close();
+
+    const bare = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], quiet: /그림|webp|image|decode|Failed to fetch/i, net: ['**/assets/window/pc.webp', (r) => r.abort()] });
+    const wrote = await finger(bare);
+    await wrote.line([0.2, 0.5], [0.8, 0.5], 300);
+    await wrote.up();
+    await bare.setViewportSize({ width: 844, height: 390 });
+    ok('적던 창이 멈춘 그림이 되면 적은 자국이 든 그림판도 놓는다', await till(bare, () => { const { own } = window.__synkCalmDebug; return own.flat && !own.room.pane && !document.querySelector('.own canvas'); }));
+    await S(bare, () => { window.__hide(true); window.__hide(false); });
+    await bare.tap('.own .help');
+    ok('그래도 도움 전화는 열린다', await till(bare, () => window.__synkCalmDebug.getOpenDrawer() === 'near', null, 4000), await where(bare));
+    await bare.context().close();
+
     const late = await open('', 1440, 900, { net: ['**/assets/window/*.webp', async (r) => { await new Promise((k) => { setTimeout(k, 2500); }); await r.continue().catch(() => {}); }] });
     await late.click('.way.window strong');
     await nap(late, 1500);
@@ -499,6 +531,11 @@ const parts = {
     await settled(late, 'curtain');
     await nap(late, 2500);
     ok('늦게 열린 창이 다른 방에 놓이지 않는다', waiting && (await S(late, () => [document.querySelector('.calm').dataset.room, document.querySelectorAll('#stage canvas').length, document.querySelectorAll('.own').length].join())) === 'curtain,1,0', await where(late));
+    await late.goto(`${base}index.html?room=window&drawer=near`, { waitUntil: 'domcontentloaded' });
+    await till(late, () => window.__synkCalmDebug?.getView() === 'room');
+    await S(late, () => window.__synkCalmDebug.app.goHome());
+    await nap(late, 3400);
+    ok('여는 사이에 나가면 주소가 부른 도움 전화도 열리지 않는다', (await where(late)).startsWith('home -'), await where(late));
     await late.context().close();
   },
 
@@ -511,6 +548,16 @@ const parts = {
     const stroke = async (x, y, dx, n = 24) => { await point('pointerdown', 1, x, y); for (let i = 1; i <= n; i += 1) { await point('pointermove', 1, x + dx * i / n, y); await nap(pg, 16); } await point('pointerup', 1, x + dx, y); };
     const blank = () => S(pg, () => { window.__hide(true); window.__hide(false); });
     await nap(pg, 1200);
+    const seized = await S(pg, () => {
+      const c = document.querySelector('.own canvas');
+      return ['touchstart', 'touchmove'].filter((type) => {
+        const at = [new Touch({ identifier: 9, target: c, clientX: 2, clientY: 300 })];
+        const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: at, targetTouches: at, changedTouches: at });
+        c.dispatchEvent(e);
+        return e.defaultPrevented;
+      });
+    });
+    ok('손이 닿은 것을 붙들지 않는다(붙들면 아이폰에서 화면 왼쪽 끝을 밀어 뒤로 갈 수 없다)', !seized.length, seized);
     await stroke(190, 560, 7, 2);
     await nap(pg, 200);
     ok('처음 톡 건드린 손이 조금 미끄러져도 적은 것이 되지 않고 안내가 남는다', !(await state(pg)).wrote && await told(pg, HINT.hand), await state(pg));
@@ -550,6 +597,52 @@ const parts = {
     const stayed = [await state(pg), await fog(pg, 0.5, 340 / 844)];
     ok('엄지가 먼저 얹혀 있어도 적기 시작하면 입김이 멎고 글이 남는다', blew && !stayed[0].breath && stayed[1] < 0.2, stayed);
     await point('pointerup', 2, 14, 700);
+
+    /** 다음 장이 그려지기 전에 끝나는 손길. all은 [종류, 손, x, y]의 묶음 */
+    const flash = (all) => S(pg, (list) => { const c = document.querySelector('.own canvas'); for (const [type, id, x, y] of list) c.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: 'touch', clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 })); }, all);
+    await blank();
+    await point('pointerdown', 2, 14, 700);
+    await nap(pg, 130);
+    await flash([['pointerdown', 1, 100, 300], ['pointermove', 1, 160, 300], ['pointerup', 1, 160, 300]]);
+    await nap(pg, 2600);
+    ok('엄지를 얹은 채 아주 빠르게 그은 획도 걷힌다', (await state(pg)).clear > 0.2 && !(await state(pg)).breath, await state(pg));
+    await point('pointerup', 2, 14, 700);
+    await blank();
+    await point('pointerdown', 1, 110, 410);
+    await till(pg, () => Boolean(window.__synkCalmDebug.own.room.S.breath));
+    await flash([['pointermove', 1, 210, 410], ['pointerup', 1, 210, 410]]);
+    await nap(pg, 2800);
+    ok('입김을 불던 손을 한 번 옮겨 찍은 자국도 곧 걷힌다', (await state(pg)).clear > 0.2, await state(pg));
+
+    /** 그림 장치에 남은 것: 판 둘에서 가장 옅은 김과 가장 짙은 물자국, 토막을 담던 자리의 가장 큰 수 */
+    const left = () => S(pg, () => {
+      const { gl, now, next, segments } = window.__synkCalmDebug.own.room.pane;
+      const sheets = [now, next].flatMap(({ f, w, h }) => {
+        const out = new Float32Array(w * h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, out);
+        let [mist, water] = [1, 0];
+        for (let i = 0; i < out.length; i += 4) { mist = Math.min(mist, out[i]); water = Math.max(water, out[i + 1], out[i + 2]); }
+        return [mist, water];
+      });
+      gl.bindBuffer(gl.ARRAY_BUFFER, segments);
+      const list = new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4);
+      gl.getBufferSubData(gl.ARRAY_BUFFER, 0, list);
+      return [...sheets, list.reduce((a, v) => Math.max(a, Math.abs(v)), 0)].map((v) => Math.round(v * 10000) / 10000).join();
+    });
+    await blank();
+    await stroke(100, 420, 190);
+    const full = await left();
+    await S(pg, () => window.__hide(true));
+    const none = await left();
+    await S(pg, () => window.__hide(false));
+    ok('다른 앱으로 가면 획의 자리를 담던 곳까지 비운다', full !== none && none === '1,0,1,0,0', `${full} → ${none}`);
+    await stroke(100, 420, 190);
+    await run(pg, 42);
+    await S(pg, () => window.__hide(true));
+    const night = await left();
+    await S(pg, () => window.__hide(false));
+    ok('다 걷힌 밤에 다녀와도 밤은 그대로이고 물자국까지 사라진다', night === '0,0,0,0,0' && (await state(pg)).clear === 38, `${night} ${(await state(pg)).clear}`);
     await pg.context().close();
 
     const first = await open('?room=window', ...PHONE.slice(0, 2), { ...PHONE[2], init: SPY });
@@ -592,6 +685,21 @@ const parts = {
     await nap(pc, 1700);
     ok('돌아오느라 누른 것은 점으로 남지 않고 창도 그대로다', (await fog(pc, 0.5, 0.4)) > 0.98 && (await state(pc)).clear === 0, await state(pc));
     ok('쉬는 동안에는 화면을 천천히 그린다', await till(pc, () => window.__synkCalmDebug.own.room.pacing.still === true, null, 5000));
+    const quick = await S(pc, () => {
+      const { room } = window.__synkCalmDebug.own;
+      const go = (n) => { for (let i = 0; i < n; i += 1) room.step(1 / 60); };
+      const send = (type, x, y) => room.canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', clientX: x, clientY: y, button: 0 }));
+      const line = (y) => { send('pointerdown', 400, y); for (const x of [460, 520, 580]) { send('pointermove', x, y); go(1); } send('pointerup', 580, y); go(1); };
+      line(300);
+      window.dispatchEvent(new Event('blur'));
+      go(8);
+      line(600);
+      go(28);
+      const { gl, now } = room.pane;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, now.f);
+      return [300, 600].map((y) => { const v = new Float32Array(4); gl.readPixels(Math.floor(500 / room.w * now.w), Math.floor((1 - y / room.h) * now.h), 1, 1, gl.RGBA, gl.FLOAT, v); return Math.round(v[0] * 1000) / 1000; });
+    });
+    ok('곧바로 돌아와 적으면 앞의 글만 덮이고 새 획은 남는다', quick[0] > 0.98 && quick[1] < 0.2, quick.join());
     await pc.context().close();
   },
 
