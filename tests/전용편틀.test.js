@@ -37,6 +37,7 @@ const 시험잠금 = 임시('시험잠금');
 process.env.SYNK_TEMPLATE_LOCK_DIR = 시험잠금;
 const 부품없음 = () => 임시('부품'); // 빈 부품 자리 — 진짜 부품 자리에 손대지 않는다
 const 판시각들 = (준비) => 준비.판.map((p) => p.시각);
+const 카드안내 = '페이스북 본문과 틱톡 첫 댓글은 이름 카드 줄로(docs/마케팅/기획장부/LAB.md 「이름 편의 첫 댓글」)';
 const 걸림 = (bundle) => 검사.slotTimeFindings(bundle, 묶음.plates(bundle)).map((f) => `${f.level}:${f.code}:${f.where}`);
 const 시각바꾸기 = (dir, 바꾸기) => {
   const f = path.join(dir, '게시', '준비.json');
@@ -102,6 +103,7 @@ test('손글씨이름 — --실행: remotion 사본 · config 주입 · .gitigno
   const 편 = path.join(뿌리, 'LAB_손글씨이름_바트조리그_mn_20261208');
   const r = 편세우기({ 편폴더: 편, 이름: 'Батзориг', 슬롯: '2026-12-10', 실행: true, 잠금폴더: 시험잠금, 기준건너뜀: true, 부품자리: 부품없음() });
   assert.equal(r.한글, '바트조리그');
+  assert.ok(r.남은일.includes(카드안내));
   for (const 안 of 틀파일들) assert.ok(fs.existsSync(path.join(편, 'remotion', ...안.split('/'))), 안);
   for (const 글꼴 of ['SUIT-Variable.woff2', 'InterTight-Medium.ttf', 'InterTight-SemiBold.ttf', 'InterTight-Bold.ttf', 'DMMono-Medium.ttf']) {
     assert.ok(fs.statSync(path.join(편, 'remotion', 'public', 'fonts', 글꼴)).size > 1000, 글꼴);
@@ -1214,6 +1216,70 @@ function 댓글시험계정표() {
 
 const 참기본 = (마케팅) => ({ 계정표: 댓글시험계정표(), 마케팅폴더: 마케팅, 잠금폴더: 시험잠금, 기준건너뜀: true });
 
+// 실제 원장에서 닫힌 칸도 미리 보기가 성공해야 안내 유무를 검사할 수 있다.
+// CLI 자식에서만 계정표 파일을 읽을 때 이번 편 계정들의 시험용 시간표를 돌려준다.
+const 시험시간표로더 = `data:text/javascript,${encodeURIComponent(`
+  import fs from 'node:fs';
+  import { 계정표파일 } from ${JSON.stringify(pathToFileURL(손글씨틀).href)};
+  const 읽기 = fs.readFileSync;
+  fs.readFileSync = (파일, ...옵션) => 파일 === 계정표파일 ? process.env.TEST_SNS_ACCOUNTS : 읽기(파일, ...옵션);
+`)}`;
+
+function 카드안내미리보기(틀, 편세우기, 편폴더, 옵션, 표시, 계정표) {
+  const 마케팅폴더 = path.dirname(편폴더);
+  const 편 = path.basename(편폴더);
+  const 안내만 = (줄들) => 줄들.filter((줄) => 줄.includes('페이스북 본문과 틱톡 첫 댓글은 이름 카드 줄로'));
+  const 결과 = 편세우기({ 편폴더, 마케팅폴더, 계정표, ...옵션 });
+  assert.equal(결과.실행, false, 편);
+  assert.deepEqual(안내만(결과.남은일), 표시 ? [카드안내] : [], 편);
+  assert.equal(fs.existsSync(편폴더), false, 편);
+
+  const 인자 = Object.entries(옵션).flatMap(([키, 값]) => [`--${키}`, 값]);
+  const 명령 = [틀, 편폴더, '--마케팅폴더', 마케팅폴더, ...인자];
+  const env = { ...process.env };
+  if (계정표) {
+    const accounts = Object.fromEntries(결과.준비.판.map(({ 계정 }) => [계정, 계정표[계정]]));
+    env.TEST_SNS_ACCOUNTS = JSON.stringify({ accounts });
+    명령.unshift('--import', 시험시간표로더);
+  }
+  const cli = spawnSync(process.execPath, 명령, { encoding: 'utf8', env });
+  assert.ifError(cli.error);
+  assert.equal(cli.status, 0, `${편} ${cli.stderr}`);
+  assert.match(cli.stdout, /^미리 보기/, 편);
+  assert.deepEqual(안내만(cli.stdout.split(/\r?\n/)), 표시 ? [`  - ${카드안내}`] : [], 편);
+  assert.equal(fs.existsSync(편폴더), false, 편);
+}
+
+test('손글씨이름 미리 보기에서 몽골어 세 변주에만 이름 카드를 안내한다(함수와 CLI)', async () => {
+  const { 편세우기 } = await 들이기(손글씨틀);
+  const 마케팅 = 임시('손카드');
+  const 세이름 = {
+    mn: 'Номин,Хулан,Амина', vi: 'Anh,Bảo,Chi', ja: 'Suzuki,Tsubasa,Sakura',
+    uz: 'Aziz,Bekzod,Dilnoza', 'pt-BR': 'Eliza,Eva,Alice', en: 'Abigail,Alexander,Amelia',
+  };
+  for (const [언어, 이름들] of Object.entries(세이름)) {
+    for (const 변주 of ['단독', 'TOP3', '뜻풀이']) {
+      const 편폴더 = path.join(마케팅, `LAB_손글씨이름_${변주}_${언어}_20261215`);
+      const 입력 = 변주 === 'TOP3' ? { 이름들 } : { 이름: 이름들.split(',')[0] };
+      카드안내미리보기(손글씨틀, 편세우기, 편폴더, { 언어, 변주, ...입력 }, 언어 === 'mn');
+    }
+  }
+});
+
+test('참여그래픽 미리 보기에서 몽골어 생일한국이름에만 이름 카드를 안내한다(함수와 CLI)', async () => {
+  const { 편세우기, 포맷표 } = await 들이기(참여틀);
+  const 마케팅 = 임시('참여카드');
+  const 계정표 = 댓글시험계정표();
+  for (const 언어 of ['mn', 'vi', 'ja', 'uz', 'pt-BR', 'en']) {
+    const 포맷들 = 언어 === 'mn' ? ['생일한국이름', '댓글한줄한글', '3초발음퀴즈', '댓글사연풀이', '참여한글퀴즈'] : ['생일한국이름'];
+    for (const 포맷 of 포맷들) {
+      const 편폴더 = path.join(마케팅, `LAB_${포맷표[포맷]}_${포맷}_${언어}_20261215`);
+      const 표시 = 언어 === 'mn' && 포맷 === '생일한국이름';
+      카드안내미리보기(참여틀, 편세우기, 편폴더, { 언어, 포맷 }, 표시, 표시 ? undefined : 계정표);
+    }
+  }
+});
+
 test('참여그래픽틀은 실제 원장에서 댓글참여와 해외 참여그래픽을 칸 없음으로 막는다', async () => {
   const { 편세우기, 편틀오류 } = await 들이기(참여틀);
   const 마케팅폴더 = 임시('참여폐지');
@@ -1237,6 +1303,7 @@ test('참여그래픽틀은 실제 원장의 몽골 금요일 낮 칸에 생일�
   assert.equal(fs.existsSync(path.join(마케팅폴더, 'LAB_참여그래픽_mn_20261222')), false);
   const 첫 = 세움('LAB_참여그래픽_mn_20261222');
   assert.deepEqual([첫.포맷, 첫.슬롯], ['생일한국이름', '2026-12-25'], '12-25부터 열린 첫 금요일');
+  assert.ok(첫.남은일.includes(카드안내));
   const 준비 = JSON.parse(fs.readFileSync(path.join(마케팅폴더, 'LAB_참여그래픽_mn_20261222', '게시', '준비.json'), 'utf8'));
   assert.ok(준비.판.length === 4 && 준비.판.every((p) => p.시각 === '2026-12-25T13:00:00+09:00'), JSON.stringify(준비.판.map((p) => p.시각)));
   const 둘 = 세움('LAB_참여그래픽_mn_20261229');

@@ -26,8 +26,14 @@ const FFMPEG = which('ffmpeg'), FFPROBE = which('ffprobe');
 const HAVE_FF = !!(FFMPEG && FFPROBE);
 const NEED = {skip: !HAVE_FF ? 'FFmpeg가 없는 PC' : false};
 const NEED_WIN = {skip: !HAVE_FF ? 'FFmpeg가 없는 PC' : !WIN ? 'Windows 전용 잠금' : false};
-let SHARED_FF = null;
-const sharedFf = () => SHARED_FF ??= R.createFfmpeg({ffmpegPath: FFMPEG, ffprobePath: FFPROBE, pins: {ffmpeg: sha(fs.readFileSync(FFMPEG)), ffprobe: sha(fs.readFileSync(FFPROBE))}, licenses: ['GPL', 'LGPL']});
+let SHARED_FF = null, FF_SAID = '';
+const sharedFf = () => {
+  if (SHARED_FF) return SHARED_FF;
+  const real = R.createFfmpeg({ffmpegPath: FFMPEG, ffprobePath: FFPROBE, pins: {ffmpeg: sha(fs.readFileSync(FFMPEG)), ffprobe: sha(fs.readFileSync(FFPROBE))}, licenses: ['GPL', 'LGPL']});
+  // 손님에게 주는 답에는 FFmpeg가 적은 까닭이 없다(RENDER_FAILED뿐). 시험이 어쩌다 깨졌을 때 볼 수 있게 마지막 것을 적어 둔다
+  const noting = fn => (...a) => fn(...a).catch(e => { FF_SAID = `${e?.code || ''} ${String(e?.stderr || e?.message || '').slice(-300)}`; throw e; });
+  return SHARED_FF = {...real, ffmpeg: noting(real.ffmpeg), ffprobe: noting(real.ffprobe)};
+};
 const deferred = () => { let resolve; const p = new Promise(r => { resolve = r; }); return {p, resolve}; };
 const tick = () => new Promise(r => setTimeout(r, 30));
 /* ISO 19566-5 JUMBF 상자(4바이트 big-endian 길이 + 형) · CBOR 빌더 */
@@ -148,8 +154,9 @@ async function planOk(h, over = {}) {
 }
 async function makeVideo(h, over = {}) {
   const p = await planOk(h, over);
+  FF_SAID = '';
   const r = await h.call('render', {storeId: over.storeId || h.storeId, runId: p.runId});
-  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 400));
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 400) + (r.ok ? '' : ` · FFmpeg: ${FF_SAID}`));
   return {runId: p.runId, version: r.version, manifest: r.manifest};
 }
 const runRow = (h, runId, storeId = h.storeId) => h.index(storeId).runs.find(r => r.runId === runId);
