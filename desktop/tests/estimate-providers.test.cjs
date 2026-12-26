@@ -3,10 +3,10 @@
 // 네이버 IMAP과 Outlook Graph 공급자 시험. 실제 서버에 접속하지 않고 지어낸 자료만 쓴다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { EventEmitter } = require('node:events');
 const naver = require('../src/estimate-naver.cjs');
 const outlook = require('../src/estimate-outlook.cjs');
 const { inspectThread } = require('../src/estimate-domain.cjs');
+const { fakeImap } = require('./fixtures/fake-mail.cjs');
 
 const USER = 'solio.sample';
 const ADDRESS = USER + '@naver.com';
@@ -252,78 +252,6 @@ function sampleMailbox() {
       { raw: mutf7('휴지통'), attrs: [], uidvalidity: 41, messages: [{ uid: 5, raw: trash, date: '05-Nov-2026 09:00:00 +0900' }] },
     ],
   };
-}
-
-function fakeImap(model, { secure = true, chunk = 7, before } = {}) {
-  const log = [];
-  let connections = 0;
-  const folderOf = raw => model.folders.find(f => f.raw === raw && !f.attrs.includes('\\Noselect'));
-  const unquote = s => s.replace(/^"|"$/g, '').replace(/\\(.)/g, '$1');
-  async function connect({ host, port, servername }) {
-    assert.equal(host, 'imap.naver.com'); assert.equal(port, 993); assert.equal(servername, 'imap.naver.com');
-    connections++;
-    const sock = new EventEmitter();
-    sock.encrypted = secure; sock.authorized = secure; sock.getProtocol = () => secure ? 'TLSv1.3' : null; sock.destroyed = false;
-    let pending = '';
-    const send = data => {
-      const buf = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
-      for (let i = 0; i < buf.length; i += chunk) { const part = buf.subarray(i, i + chunk); setImmediate(() => { if (!sock.destroyed) sock.emit('data', part); }); }
-    };
-    sock.destroy = () => { if (sock.destroyed) return; sock.destroyed = true; setImmediate(() => sock.emit('close')); };
-    sock.write = data => {
-      pending += data;
-      let at;
-      while ((at = pending.indexOf('\r\n')) >= 0) { const line = pending.slice(0, at); pending = pending.slice(at + 2); handle(line); }
-    };
-    let selected = null;
-    function handle(line) {
-      log.push(line);
-      const space = line.indexOf(' '), tag = line.slice(0, space), cmd = line.slice(space + 1);
-      before?.({ cmd, model, sock });
-      if (sock.destroyed) return;
-      const done = (text = 'OK done') => send(tag + ' ' + text + '\r\n');
-      if (cmd === 'CAPABILITY') { send('* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n'); return done(); }
-      if (cmd.startsWith('LOGIN ')) {
-        const [, user, pass] = /^LOGIN ("(?:[^"\\]|\\.)*") ("(?:[^"\\]|\\.)*")$/.exec(cmd) || [];
-        return user && unquote(user) === model.user && unquote(pass) === model.password ? done() : done('NO [AUTHENTICATIONFAILED] Invalid ' + (pass || ''));
-      }
-      if (cmd === 'LIST "" "*"') {
-        for (const f of model.folders) send('* LIST (' + f.attrs.join(' ') + ') "/" "' + f.raw + '"\r\n');
-        return done();
-      }
-      if (cmd.startsWith('EXAMINE ')) {
-        const f = folderOf(unquote(cmd.slice(8)));
-        if (!f || f.fail) return done('NO cannot open');
-        selected = f;
-        const uidnext = Math.max(0, ...f.messages.map(m => m.uid), f.top || 0) + 1;
-        send('* FLAGS (\\Seen \\Draft)\r\n* ' + f.messages.length + ' EXISTS\r\n* OK [UIDVALIDITY ' + f.uidvalidity + '] ok\r\n* OK [UIDNEXT ' + uidnext + '] next\r\n');
-        return done('OK [READ-ONLY] EXAMINE done');
-      }
-      if (cmd.startsWith('UID SEARCH ')) {
-        const m = /^UID SEARCH UID (\d+):(\d+)(?: UNDELETED)?$/.exec(cmd);
-        const uids = selected.messages.filter(x=>!cmd.includes('UNDELETED') || !(x.flags||[]).some(flag=>flag.toUpperCase()==='\\DELETED'))
-          .map(x => x.uid).filter(u => !m || (u >= Number(m[1]) && u <= Number(m[2])));
-        send('* SEARCH' + uids.map(u => ' ' + u).join('') + '\r\n');
-        return done();
-      }
-      if (cmd.startsWith('UID FETCH ')) {
-        const m = /^UID FETCH ([\d,]+) \(UID FLAGS INTERNALDATE RFC822\.SIZE BODYSTRUCTURE BODY\.PEEK\[\]<0\.(\d+)>\)$/.exec(cmd);
-        assert.ok(m, '예상한 조회 명령');
-        const wanted = new Set(m[1].split(',').map(Number));
-        selected.messages.forEach((msg, i) => {
-          if (!wanted.has(msg.uid)) return;
-          const part = msg.raw.subarray(0, Number(m[2]));
-          send(Buffer.concat([Buffer.from('* ' + (i + 1) + ' FETCH (UID ' + msg.uid + ' FLAGS (' + (msg.flags || []).join(' ') + ') INTERNALDATE "' + msg.date + '" RFC822.SIZE ' + msg.raw.length + ' BODY[]<0> {' + part.length + '}\r\n'), part, Buffer.from(')\r\n')]));
-        });
-        return done();
-      }
-      if (cmd === 'LOGOUT') { send('* BYE bye\r\n'); done(); setImmediate(() => sock.destroy()); return; }
-      done('BAD unknown');
-    }
-    setImmediate(() => send('* OK IMAP ready\r\n'));
-    return sock;
-  }
-  return { connect, log, get connections() { return connections; } };
 }
 
 function staging() {
@@ -1107,4 +1035,22 @@ test('Gmail은 Googlemail 별칭을 같은 To·Cc 수신자로 확인하되 회�
   assert.equal(direct.status, 'reply');
   assert.equal(classify('studio.test@example.test', 'other@example.test', 'studiotest+estimate@example.test').status, 'reply');
   assert.equal(classify('studio.test@example.test', 'other@example.test', 'studio.test@example.test').status, 'review');
+});
+
+test('Gmail과 Outlook도 답장 받을 분의 이름을 읽는다. 부호로 적힌 이름은 풀고, 분명하지 않으면 비운다', () => {
+  const { fromThread } = require('../src/estimate-gmail.cjs'), { envelopeOf } = require('../src/estimate-outbox.cjs');
+  const text = '30초 제품 영상 3편 견적을 부탁드립니다.', coded = '=?UTF-8?B?' + Buffer.from('주문 담당').toString('base64') + '?=';
+  const gmail = back => fromThread({ id: 'fixture', label: 'studio@example.test' }, { id: 'thread', messages: [{ id: 'incoming', internalDate: '1', labelIds: ['INBOX'], payload: {
+    mimeType: 'text/plain', body: { data: Buffer.from(text).toString('base64url'), size: Buffer.byteLength(text) },
+    headers: [{ name: 'From', value: 'Buyer <buyer@example.com>' }, { name: 'To', value: 'studio@example.test' }, { name: 'Subject', value: '영상 견적' }, { name: 'Message-ID', value: '<g1@example.com>' }, ...(back ? [{ name: 'Reply-To', value: back }] : [])],
+  } }] }).replyTo;
+  for (const [back, name] of [[coded + ' <order@example.com>', '주문 담당'], ['주문 담당 <order@example.com>', '주문 담당'], ['Order Desk <order@example.com>', 'Order Desk'], ['order@example.com', ''], ['=?UTF-8?B?/////w==?= <order@example.com>', '']])
+    assert.deepEqual((({ address, name }) => [address, name])(gmail(back)), ['order@example.com', name], back);
+  assert.deepEqual((({ address, name }) => [address, name])(gmail('')), ['buyer@example.com', 'Buyer']);
+  const mail = replyTo => outlook.outlookMessage({ boxId: 'fixture', folder: { id: 'F-inbox', role: 'inbox' }, me: 'studio@example.test', item: { id: 'M1', conversationId: 'C1', subject: '영상 견적', bodyPreview: text, uniqueBody: { contentType: 'text', content: text }, isDraft: false, hasAttachments: false,
+    receivedDateTime: '2026-11-01T00:00:00Z', from: { emailAddress: { name: 'Buyer', address: 'buyer@example.com' } }, sender: { emailAddress: { name: 'Buyer', address: 'buyer@example.com' } }, toRecipients: [{ emailAddress: { address: 'studio@example.test' } }], ccRecipients: [], internetMessageId: '<o1@example.com>', replyTo } });
+  const person = (name, address) => ({ emailAddress: { name, address } });
+  assert.equal(envelopeOf(mail([person('주문 담당', 'order@example.com')]), 'studio@example.test').name, '주문 담당');
+  assert.equal(envelopeOf(mail([]), 'studio@example.test').name, 'Buyer');
+  assert.equal(envelopeOf(mail([person('A', 'a@example.com'), person('B', 'b@example.com')]), 'studio@example.test'), null, '답장 받을 분이 둘이면 고르지 않는다');
 });

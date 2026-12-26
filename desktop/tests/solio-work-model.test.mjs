@@ -50,6 +50,30 @@ test('주문은 네 묶음으로 서고, 줄에는 지금 할 일과 남은 돈�
   assert.deepEqual([M.orderGroups(w, { q: '단골a' }), M.orderGroups(w, { q: '12월 26일' }), M.orderGroups(w, { q: '치즈' }), M.orderGroups(w, { q: '없는 말' })].map(gs => gs.flatMap(g => g.rows.map(r => r.key)).join(' ')), ['b1', 'b2', 'x:M1', '']);
   assert.equal(M.orderName(row('wait', { count: 3 })), '딸기 케이크 1호 3개');
 });
+test('받는 날을 앞둔 주문은 지금 할 일에 서고 확인 글부터 권한다. 답이 오면 확인, 바꾸기, 취소가 그 자리에 있다', () => {
+  const can = Object.values(M.NEEDS), see = (over, how) => {
+    const w = work([row('booked', { id: 'e', date: '2026-12-23', time: '14:00', paid: 20000, eve: 'ask', draft: '확인 글', can, ...over })]), r = M.rowOf(w, 'e'), p = M.orderPlan(r, w, how), l = M.orderLine(r, today), say = xs => xs.map(b => b.label);
+    return { p, line: [M.groupOf(r), l.sub, l.tone], said: [p.kicker, p.lead], go: p.go?.label, side: say(p.side), answer: say(p.answer), more: say(p.more), when: M.orderTable(r, w)[0] };
+  };
+  const ask = see({}), sent = see({}, { copied: true });
+  assert.deepEqual(ask.line, ['now', '확인 글 보내기, 내일 14:00', 'ask']);
+  assert.deepEqual(ask.said, ['내일 건넬 주문', '내일 14:00에 건넬 주문입니다. 약속을 잊지 않으시게 아래 글을 보내 주세요.']);
+  assert.deepEqual([ask.go, ask.side, ask.answer, ask.p.draft], ['확인 글 복사', ['이미 확인했어요', '받은 돈 적기'], ['바꿔 달래요', '취소해 달래요'], { label: '보낼 확인 글', text: '확인 글' }]);
+  assert.deepEqual([sent.go, sent.side[0]], ['확인했어요', '글 다시 복사'], '복사한 뒤에는 확인했는지를 묻는다');
+  assert.ok(ask.more.includes('미리 건넸어요') && !ask.more.includes('조건 바꾸기'), ask.more.join(', '));
+  // 확인한 주문은 건넬 예정으로 돌아가고, 확인했다는 것이 남는다
+  const done = see({ eve: 'done', draft: '', paid: 42000 });
+  assert.deepEqual([done.line, done.said[1], done.p.draft, done.answer, done.when], [['booked', '내일 14:00', ''], '약속을 한 번 더 확인한 주문입니다. 돈은 다 받으셨습니다. 받는 날에 건네면 됩니다.', null, ['바꿔 달래요', '취소해 달래요'], ['받는 날', '내일 14:00, 손님과 확인함']]);
+  // 받은 돈을 적을 주문은 돈이 먼저고 확인 글은 「더 하기」에 있다
+  const paid = see({ step: 'paid', paid: null });
+  assert.deepEqual([paid.line, paid.go, paid.more.filter(x => /확인/.test(x))], [['now', '받은 돈 적기, 내일 14:00', 'ask'], '42,000원 다 받았어요', ['확인 글 복사', '약속을 확인했어요']]);
+  assert.match(see({ paid: null }).said[1], /받은 돈을 적으면 남은 금액도 글에 들어갑니다\.$/);
+  const none = see({ eve: '', draft: '' });
+  assert.deepEqual([none.line, none.answer, none.when[1]], [['booked', '내일 14:00', ''], [], '내일 14:00']);
+  // 지금 할 일 안에서는 받은 돈을 적는 일 다음이고, 답이 없는 견적보다 먼저다
+  const w = work([row('unsent', { id: 'u' }), row('quiet', { id: 'q' }), row('booked', { id: 'e', paid: 0, eve: 'ask' }), row('paid', { id: 'p' }), row('booked', { id: 'b', paid: 0 })]);
+  assert.deepEqual(M.orderGroups(w).map(g => `${g.key}: ${g.rows.map(r => r.id).join(' ')}`), ['now: p e q u', 'booked: b']);
+});
 test('건넨 뒤에 남은 돈: 받을 날이 남았으면 기다리는 줄로, 그날이 됐거나 안 정했으면 지금 할 일로 선다', () => {
   const gave = { delivered: true, confirmed: true, date: '2026-12-20', done: '2026-12-21', paid: 20000 }, can = Object.values(M.NEEDS), jobs = [{ id: 'g', draft: '남은 금액을 여쭙니다.', checked: [] }];
   const see = (step, over) => { const w = work([row(step, { id: 'g', ...gave, can, ...over })], { daily: { growth: { jobs } } }), r = M.rowOf(w, 'g'), p = M.orderPlan(r, w); return { w, r, p, group: M.groupOf(r), line: M.orderLine(r, today).sub, said: [p.kicker, p.lead], go: p.go?.label, side: p.side.map(b => b.label) }; };
@@ -445,7 +469,8 @@ test('실제 본체의 걸음마다 화면이 세운 단추는 하나도 거절�
   const go = (f, to) => { const days = f.days = Math.max(f.days || 0, to); f.at = now + days * day; f.ctx.today = M.addDay(today, days); };
   const read = f => { const w = M.readWork(service.view(f.ctx, f.doc, f.at)), r = M.allRows(w)[0]; return { w, r, o: r && M.orderOf(w, r.id) }; };
   const key = r => ({ id: r.id, version: r.version }), asked = r => ({ id: r.id, version: r.amend?.version ?? r.version }), book = (f, input) => run(f, 'daily', { section: 'ledger', input: { ...input, ...yes } }), grow = (f, input) => run(f, 'daily', { section: 'growth', input });
-  const make = async () => { const f = { doc: {}, at: now, ctx: { today, nowHHmm: '09:00', state: {}, tables: {}, canon: {} } }; await run(f, 'issue', { ...M.quoteInput({ ...M.blankQuote(), item: '머그컵', price: '15000', count: '2', date: '2026-12-24', time: '14:00' }, null), ...yes, checkedDifference: '', replace: false }); await book(f, { op: 'customer', code: '단골', memo: '', edit: false }); return f; };
+  // 낮 12시로 둔다. 받는 날 하루 앞의 확인 글이 그때부터 선다
+  const make = async () => { const f = { doc: {}, at: now, ctx: { today, nowHHmm: '12:00', state: {}, tables: {}, canon: {} } }; await run(f, 'issue', { ...M.quoteInput({ ...M.blankQuote(), item: '머그컵', price: '15000', count: '2', date: '2026-12-24', time: '14:00' }, null), ...yes, checkedDifference: '', replace: false }); await book(f, { op: 'customer', code: '단골', memo: '', edit: false }); return f; };
   // 메일로 보냈고 메일로 답이 온 견적
   const heard = async () => { const f = await make(), o = Object.values(f.doc.studio.shops)[0].orders[0]; o.issuedAt = now - 3 * day; f.ctx.sentLinks = new Map([[makeLink(o), { time: now - 3 * day + 1000, answered: true, reply: '이대로 부탁드립니다.', jobs: [], all: [] }]]); return f; };
   const answer = o => `솔리오 조건 확인 ${o.id} ${o.version}판\n${createHash('sha256').update(makeLink(o).split('#')[1]).digest('hex').slice(0, 32)}`, next = (f, not) => [1, 2].map(n => M.addDay(f.ctx.today, n)).find(d => d !== not);
@@ -454,7 +479,7 @@ test('실제 본체의 걸음마다 화면이 세운 단추는 하나도 거절�
   const later = (act, form) => (f, b, { r, o }) => book(f, { ...key(r), ...S.ASK_MORE[act](r, form(f, r, o), { today: f.ctx.today, o, base: '' }) }), code = (kind, f) => S.refOf(kind, f.ctx.today, f.at + (f.turn = (f.turn || 0) + 1));
   const issue = (f, v, o, more) => run(f, 'issue', { ...M.quoteInput({ ...v, count: String(M.numOf(v.count) + 1), date: M.addDay(f.ctx.today, 3) }, o), ...yes, checkedDifference: '', ...more });
   const press = {
-    copyQuote: async (f, b, { r }) => assert.ok((await run(f, 'link', asked(r))).link), copyFollow: (f, b, { r }) => assert.ok(r.draft), sent: ask('sent'), follow: ask('follow'),
+    copyQuote: async (f, b, { r }) => assert.ok((await run(f, 'link', asked(r))).link), copyFollow: (f, b, { r }) => assert.ok(r.draft), copyEve: (f, b, { r }) => assert.ok(r.draft), sent: ask('sent'), follow: ask('follow'), eve: ask('eve'),
     agree: (f, b, { r }) => run(f, 'accept', { ...asked(r), manual: true, ...yes }), answer: (f, b, x) => press.agree(f, b, x), reply: (f, b, { r, w }) => run(f, 'accept', { ...asked(r), reply: answer(M.askedOf(r, w)), ...yes }),
     edit: (f, b, { o }) => issue(f, M.quoteFrom(o.pending || o), o, { replace: !!o.confirmed, ...(o.confirmed ? { amend: true, ...(o.pending ? { over: o.pending.version } : {}) } : {}) }), drop: (f, b, { r }) => run(f, 'remove', { ...asked(r), discard: true, ...yes }), again: (f, b, { r, o }) => issue(f, M.quoteFrom(o), null, { replace: false, repeat: key(r) }),
     decline: ask('decline'), cancel: ask('cancel', () => ({ back: '0' })), pay: ask('pay'), payPart: ask('payPart', f => ({ add: '1,000', on: f.ctx.today, due: M.addDay(f.ctx.today, 1) })), unpaid: ask('unpaid', (f, r) => ({ due: next(f, r.due) })), fix: ask('fix', (f, r) => ({ paid: String([5000, 4000, 0].find(n => n <= r.amount && n !== r.paid)), why: '잘못 적음' })), plan: ask('plan', (f, r) => M.planStart(r, f.ctx.today)),
@@ -482,7 +507,7 @@ test('실제 본체의 걸음마다 화면이 세운 단추는 하나도 거절�
       const paid = r.paid === null ? '' : r.paid === 0 ? 0 : r.paid < r.amount ? 'part' : 'all';
       // 일부를 건넸거나 환불한 주문은 그 처지로만 묶는다. 앞서 지나온 길마다 되풀이하지 않는다
       const pieces = [r.parts.length > 0, !!r.closed, r.returns.length > 0];
-      const state = JSON.stringify(pieces.some(Boolean) ? [p.step, paid, !!r.delivered, !!r.payments.length, r.returnable.length > 0, ...pieces] : [p.step, !!r.confirmed, paid, !!r.due, !!r.code, !!r.sentAt, r.follow || '', !!r.delivered, !!r.expense, !!at.ctx.sentLinks, at.days, !!r.amend, !!r.payments.length, r.rework ? M.billedOf(r).count - (r.billed || 0) > 0 : null]);
+      const state = JSON.stringify(pieces.some(Boolean) ? [p.step, paid, !!r.delivered, !!r.payments.length, r.returnable.length > 0, r.eve, ...pieces] : [p.step, r.eve, !!r.confirmed, paid, !!r.due, !!r.code, !!r.sentAt, r.follow || '', !!r.delivered, !!r.expense, !!at.ctx.sentLinks, at.days, !!r.amend, !!r.payments.length, r.rework ? M.billedOf(r).count - (r.billed || 0) > 0 : null]);
       if (!days) { from.known = grown.has(state); grown.add(state); }
       if (seen.has(state)) continue;
       seen.add(state);
@@ -492,13 +517,13 @@ test('실제 본체의 걸음마다 화면이 세운 단추는 하나도 거절�
         await assert.doesNotReject(async () => press[b.act](f, b, p), `${p.step}에서 「${b.label}」`);
         pressed.add(b.act);
         // 새 견적은 다른 주문이고, 지운 주문은 따라갈 것이 없다
-        if (!['again', 'remove', 'copyQuote', 'copyFollow', 'delay', 'bill', 'phone'].includes(b.act)) ahead.push(f);
+        if (!['again', 'remove', 'copyQuote', 'copyFollow', 'copyEve', 'delay', 'bill', 'phone'].includes(b.act)) ahead.push(f);
       }
     }
     front = ahead;
   }
   assert.deepEqual([...pressed, 'together'].sort(), Object.keys(M.NEEDS).sort(), '모든 단추를 한 번은 눌러 보았다. 한 번에 받은 돈은 같은 손님의 주문이 둘 이상일 때만 서서 따로 본다');
-  assert.deepEqual([...texts].sort(), ['남은 돈을 알려 드릴 글', '남은 돈을 여쭐 글', '다시 연락할 글', '보낼 견적 글'], '세운 글은 비어 있지 않다');
+  assert.deepEqual([...texts].sort(), ['남은 돈을 알려 드릴 글', '남은 돈을 여쭐 글', '다시 연락할 글', '보낼 견적 글', '보낼 확인 글'], '세운 글은 비어 있지 않다');
   assert.deepEqual([...steps].sort(), ['amend', 'booked', 'done', 'due', 'due(건넨 뒤)', 'heard', 'hold', 'late', 'off', 'over', 'owing(건넨 뒤)', 'paid', 'paid(건넨 뒤)', 'quiet', 'today', 'unsent', 'wait'], '바꿔 달라는 주문은 회신 글로만 생긴다');
   const walk = async (f, stops, first = null) => {
     const said = [];

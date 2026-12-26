@@ -295,12 +295,14 @@ function quoteCard(q, current, linkedThread) {
     var box = el('div', 'd-draft');
     box.appendChild(el('div', 'd-txt', q.replyDraft));
     var bar = el('div', 'd-bar');
-    bar.appendChild(el('span', 'd-hint', current ? '견적을 담은 답장 초안입니다. 메일함에서 보내 주세요.' : '그때 만든 답장 초안입니다.'));
-    var copyBtn = el('button', current ? 'btn s go' : 'btn s', '답장 복사');
+    var sends = Boolean(current && linkedThread && !isDemoMode() && getThreadBucket(linkedThread) === 'action' && linkedThread.sentQuoteReply !== true);
+    bar.appendChild(el('span', 'd-hint', sends ? '견적을 담은 답장입니다. 솔리오의 「오늘」에서 보냅니다.' : current ? '견적을 담은 답장입니다.' : '그때 만든 답장 초안입니다.'));
+    var copyBtn = el('button', current && !sends ? 'btn s go' : 'btn s', '답장 복사');
     copyBtn.type = 'button';
     copyBtn.setAttribute('data-fk', 'qcopy:' + q.id);
     copyBtn.addEventListener('click', function () { copyText(q.replyDraft, copyBtn, '답장 초안을 복사했습니다.'); });
     bar.appendChild(copyBtn);
+    if (sends) bar.appendChild(todayButton(linkedThread.id, 'btn s go'));
     box.appendChild(bar);
     card.appendChild(box);
   }

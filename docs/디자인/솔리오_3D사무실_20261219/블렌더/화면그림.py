@@ -1,34 +1,37 @@
 """작은 모형 사무실의 화면이 쓰는 멈춘 그림을 만든다.
 
-python 화면그림.py <나갈 폴더> <벌> <방.png> [친구 폴더]    room_<벌>.webp. 친구 폴더를 주면 고를 때 보이는 작은 그림 set_<벌>.webp도(저녁 방은 고르는 그림이 없으니 <벌>_eve만 주고 비워 둔다)
+python 화면그림.py <나갈 폴더> <벌> <방.png> [친구 폴더 --그늘 <표.npz>]    room_<벌>.webp. 친구 폴더를 주면 고를 때 보이는 작은 그림 set_<벌>.webp도(저녁 방은 고르는 그림이 없으니 <벌>_eve만 주고 비워 둔다)
 python 화면그림.py <나갈 폴더> --자리 <친구 폴더>            layout.json(친구마다 그림의 자리와 누르는 자리)
 
-작은 그림은 방에 친구들의 첫 장을 뒤에서 앞 차례로 얹고 모형만 남겨 자른 것이다.
+작은 그림은 방에 친구들의 첫 장을 뒤에서 앞 차례로 얹고 모형만 남겨 자른 것이다. 영상을 묶을 때와 같은 표를 줘야 그림자의 진하기가 앱과 같다.
 """
 import glob, json, os, sys
 import cv2
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from 묶기_모형 import BOX, clean, edges, membrane
+from 묶기_모형 import BOX, Shade, clean, edges, membrane, settle, wipe
 
 ORDER = ('mongle', 'yuzu', 'moru', 'noya', 'bito', 'solio')      # 뒤에서 앞. 유주의 긴 그림자가 모루의 몸 위로 오지 않게 유주가 먼저다
 MODEL = (520, 110, 3340, 1930)                                  # 3840 그림에서 모형이 차지하는 자리
 
 
-def first(d, c, pose='work', at=0):
+def first(d, c, pose='work', at=0, tab=''):
     x0, y0, x1, y1 = json.load(open(f'{d}/{c}/crop.json'))['crop']
-    a = np.asarray(Image.open(sorted(glob.glob(f'{d}/{c}/{pose}/*.png'))[at]).convert('RGBA'), np.float32) / 255
-    if (y1 - y0) - a.shape[0] == 1:
-        a = np.concatenate([a[:1], a])
-    return (x0, y0, x1, y1), clean(a, membrane(*edges(a[..., 3])))      # 곱해 둔 색과 알파
+    raw = np.asarray(Image.open(sorted(glob.glob(f'{d}/{c}/{pose}/*.png'))[at]).convert('RGBA'))
+    if (y1 - y0) - raw.shape[0] == 1:
+        raw = np.concatenate([raw[:1], raw])
+    a = raw.astype(np.float32) / 255
+    A = wipe(a) if tab else a[..., 3]
+    H = membrane(*edges(A))
+    return (x0, y0, x1, y1), settle(raw, A, H, Shade(tab, (x0, y0, x1, y1))) if tab else clean(a, H)      # 곱해 둔 색과 알파
 
 
-def stack(room, d):
+def stack(room, d, tab):
     im = np.asarray(Image.open(room).convert('RGBA'), np.float32) / 255
     out = np.dstack([im[..., :3] * im[..., 3:], im[..., 3]])
     for c in ORDER:
-        (x0, y0, x1, y1), p = first(d, c)
+        (x0, y0, x1, y1), p = first(d, c, tab=tab)
         s = out[y0:y1, x0:x1]
         out[y0:y1, x0:x1] = p + s * (1 - p[..., 3:])
     return out
@@ -76,9 +79,11 @@ if __name__ == '__main__':
         print('자리', box, body)
     else:
         name, room, *d = sys.argv[2:5]
+        if d and sys.argv[5:6] != ['--그늘']:
+            sys.exit('친구 폴더를 주면 --그늘 <표.npz>도 준다. 표는 굽기.sh shade로 만든다')
         im, eve = Image.open(room).convert('RGBA'), name.endswith('_eve')          # 어두운 방은 뭉개진 결과 띠가 더 잘 보여 품질을 올려 담는다
         (calm(im) if eve else im).save(f'{out}/room_{name}.webp', quality=94 if eve else 88, alpha_quality=95, method=6)
         if d:
-            t = straight(stack(room, d[0])).crop(MODEL)
+            t = straight(stack(room, d[0], sys.argv[6])).crop(MODEL)
             t.resize((640, round(640 * t.height / t.width)), Image.LANCZOS).save(f'{out}/set_{name}.webp', quality=86, method=6)
         print(*[f'{k}_{name} {os.path.getsize(f"{out}/{k}_{name}.webp") // 1024}KB' for k in ('room', 'set')[:1 + len(d)]])

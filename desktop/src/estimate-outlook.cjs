@@ -16,8 +16,8 @@ const PAGE = 50;
 const WELL_KNOWN = ['inbox', 'sentitems', 'drafts', 'deleteditems', 'junkemail', 'outbox', 'archive', 'searchfolders', 'syncissues', 'conversationhistory'];
 const SKIP_TREES = ['searchfolders', 'syncissues', 'conversationhistory'];
 const FOLDER_SELECT = 'id,displayName,parentFolderId,childFolderCount';
-const SELECT_FULL = 'id,parentFolderId,conversationId,subject,bodyPreview,uniqueBody,isDraft,hasAttachments,receivedDateTime,sentDateTime,createdDateTime,lastModifiedDateTime,from,sender,toRecipients,ccRecipients,internetMessageId,internetMessageHeaders,webLink';
-const SELECT_BASIC = 'id,parentFolderId,conversationId,subject,bodyPreview,isDraft,hasAttachments,receivedDateTime,sentDateTime,createdDateTime,lastModifiedDateTime,from,sender,toRecipients,ccRecipients,internetMessageId,webLink';
+const SELECT_FULL = 'id,parentFolderId,conversationId,subject,bodyPreview,uniqueBody,isDraft,hasAttachments,receivedDateTime,sentDateTime,createdDateTime,lastModifiedDateTime,from,sender,replyTo,toRecipients,ccRecipients,internetMessageId,internetMessageHeaders,webLink';
+const SELECT_BASIC = 'id,parentFolderId,conversationId,subject,bodyPreview,isDraft,hasAttachments,receivedDateTime,sentDateTime,createdDateTime,lastModifiedDateTime,from,sender,replyTo,toRecipients,ccRecipients,internetMessageId,webLink';
 const ALLOWED_QUERY = new Set(['$select', '$top', '$skip', '$skiptoken', '$deltatoken', 'includeHiddenFolders']);
 
 const hash = (...parts) => createHash('sha256').update(parts.map(String).join('\0')).digest('hex').slice(0, 40);
@@ -268,14 +268,15 @@ function outlookMessage({ boxId, folder, item, me,identities=[me] }) {
   const unverifiedSent = !draft && folder.role === 'sent' && !verifiedSender;
   if (unverifiedSent) uncertain = '보낸 편지함에서 발신자를 확인하기 어려워요.';
   else if (!outgoing && !draft && usesMemberAddress) uncertain = '보낸 사람이 내 주소지만 보낸 편지함 밖에 있어 직접 확인이 필요해요.';
-  const from = item.from?.emailAddress;
-  const senderName = typeof from?.name === 'string' && typeof from.address === 'string'
-    ? headerDisplayName('"' + from.name + '" <' + from.address + '>') : '';
+  const nameOf = who => typeof who?.name === 'string' && typeof who.address === 'string'
+    ? headerDisplayName('"' + who.name + '" <' + who.address + '>') : '';
+  const senderName = nameOf(item.from?.emailAddress), back = Array.isArray(item.replyTo) ? item.replyTo : [];
   return {
     id: hash(boxId, 'outlook', folder.id, item.id),
     evidenceId:hash(boxId,'outlook-message',item.id), originalUrl:originalMessageUrl(item.webLink), originalRef:{id:item.id,folderId:folder.id},
     possibleSelf:!outgoing&&!draft&&usesMemberAddress, receivedByMember,
     messageId:item.internetMessageId,from:fromAddress,to:item.toRecipients?.length===1?addressOf(item.toRecipients[0]):'',
+    replyTo:back.map(addressOf).join(', '), replyName:back.length===1?nameOf(back[0]?.emailAddress):'',
     directionUncertain:!draft && !outgoing && (usesMemberAddress || unverifiedSent),
     threadId: hash(boxId, 'outlook-thread', typeof item.conversationId === 'string' && item.conversationId ? item.conversationId : 'message:' + item.id),
     at, senderName, subject: textValue(String(item.subject || ''), 500), text, bodySource:unique === null ? 'snippet' : contentType==='html' ? 'html' : 'plain',

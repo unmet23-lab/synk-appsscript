@@ -6,8 +6,22 @@ function applyIncomingData(raw, order) {
     lastSnapshotSequence = raw.snapshotSequence;
   } else if (lastSnapshotSequence || order < lastAppliedOrder) return;
   lastAppliedOrder = Math.max(lastAppliedOrder, order);
+  var opening = !state.loaded;
   state.data = normalizeData(raw);
   state.loaded = true;
+  // 다시 이은 메일함이 이어졌다. 연결 폼에 남은 그 주소와 비밀번호를 비운다
+  if (state.connectForm.again && !againBox()) {
+    state.connectForm.again = '';
+    state.connectForm.address = '';
+    state.connectForm.password = '';
+  }
+  // 끊긴 메일함이 있으면 창을 열 때 그 메일함부터 보인다. 다시 잇기 전에는 새 문의가 들어오지 않는다
+  var cut = opening && !isDemoMode() ? state.data.boxes.find(boxCut) : null;
+  if (cut) {
+    state.activeTab = 'connections';
+    state.selectedBoxId = cut.id;
+    syncTabVisibility();
+  }
   syncOriginalContext();
   renderDataRegions();
 }
@@ -368,6 +382,7 @@ function openConnect() {
   } else {
     state.selectedBoxId = null;
     state.confirmDisconnectBoxId = null;
+    leaveAgain();
     switchTab('connections');
     renderBoxesList();
     setSheet(true);
@@ -455,7 +470,7 @@ function renderFoot() {
         var last = 0;
         boxes.forEach(function (b) { var ms = toMs(b.completedAt); if (ms > last) last = ms; });
         left.appendChild(el('span', '', last ? '마지막 확인 ' + fmtWhen(last) : '아직 전체 확인 전'));
-        var bad = boxes.filter(function (b) { return /^(error|failed)$/i.test(String(b.phase || '').trim()); }).length;
+        var bad = boxes.filter(boxBad).length;
         if (bad) left.appendChild(el('span', 'late', '점검 필요 ' + bad + '곳'));
       }
     }
