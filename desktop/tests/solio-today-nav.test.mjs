@@ -594,12 +594,20 @@ test('앱을 켜 둔 채 낮 12시나 날이 바뀌는 때를 지나면 가게�
   assert.deepEqual([await go(23, 0, 2), await go(23, 0, 3), await go(23, 11)], [[5, 1], [5, 1], [5, 1]]);
 });
 test('저절로 다시 읽을 때 업무 폴더가 잠시 끊겨 주문이 빠진 답이면 서 있던 줄을 지키고 1분 뒤에 다시 읽는다. 로그인이 풀렸거나 계정이 바뀌었다는 답이면 거둔다', async t => {
-  const x = workBridge(), { h, go } = await daylong(t, x), full = x.data;
+  const x = workBridge(), full = x.data;
+  full.cards[1].choices = [{ id: 'sent', label: '직접 연락했어요' }];
+  const { h, go } = await daylong(t, x);
   x.data = { ...full, revision: 'r2', orders: null, cards: [] };
   assert.deepEqual([await go(22, 12), await go(22, 12, 0, 30), await go(22, 12, 1)], [[2, 2], [2, 2], [3, 2]]);
+  // 그사이 서 있던 줄을 누르셔서 지금 자료로 바뀌어도, 폴더가 돌아올 때까지 다시 읽는 것은 멈추지 않는다
+  x.api.run = async () => ({ ok: false, code: 'STALE', message: '자료가 바뀌었습니다.' });
+  tap(h, 'row:ops:b1'); assert.equal(tap(h, 'act:ops:b1:ch0'), true); await settle();
+  assert.deepEqual([x.reads, opsRows(h).length], [4, 0]);
+  x.data = full;
+  assert.deepEqual([await go(22, 12, 2), await go(22, 12, 3)], [[5, 2], [5, 2]]);
   x.data = { ...full, revision: 'r3', orders: 0, cards: [] };
-  assert.deepEqual([await go(22, 12, 2), await go(22, 12, 3)], [[4, 0], [4, 0]], '주문이 정말 없는 것은 그대로 받는다');
-  let day = 23, reads = 4;
+  assert.deepEqual([await go(23, 0), await go(23, 0, 1)], [[6, 0], [6, 0]], '주문이 정말 없는 것은 그대로 받는다');
+  let day = 24, reads = 6;
   for (const code of ['SIGN_IN_REQUIRED', 'AUTH_CHANGED']) {
     x.data = full; x.answer = null;
     assert.deepEqual(await go(day, 0), [++reads, 2]);

@@ -12,9 +12,9 @@ export function installOpsAgenda(core) {
   const OPS_OUT = Object.freeze([...OPS_NONE, 'SIGN_IN_REQUIRED', 'AUTH_CHANGED']);
   let opsKey = null;
   core.opsGen = 0;
-  /* 가게의 카드는 날과 낮 12시에 맞춰 선다(오늘 건네기, 받는 날을 앞둔 확인 글). 앱을 켜 둔 채 그때를 지나면 저절로 한 번 다시 읽는다.
-     그때 읽지 못하면 서 있던 목록을 그대로 두고 1분 뒤에 다시 읽는다. half는 마지막으로 읽은 반나절, turnAt은 저절로 다시 읽은 때다.
-     열거나 누르셔서 읽다 실패한 것은 half만 적어 두고, 다시 누르시거나 다음 반나절이 될 때까지 기다린다 */
+  /* 가게의 카드는 날과 낮 12시에 맞춰 선다(오늘 건네기, 받는 날을 앞둔 확인 글). 앱을 켜 둔 채 그때를 지나면 저절로 다시 읽고, 온전히 읽을 때까지 1분마다 다시 읽는다.
+     저절로 읽다 못 읽으면 서 있던 목록을 그대로 둔다. half는 마지막으로 읽은 반나절, turnAt은 저절로 다시 읽은 때다.
+     그 반나절에 처음 열거나 누르셔서 읽다 실패한 것은 half만 적어 두고, 다시 누르시거나 다음 반나절이 될 때까지 기다린다 */
   const TURN_RETRY_MS = 60000;
   const halfDay = () => { const d = new Date(now()); return `${d.toDateString()} ${d.getHours() < 12 ? '오전' : '오후'}`; };
   let half = '', turnAt = 0;
@@ -37,6 +37,7 @@ export function installOpsAgenda(core) {
     opsKey = nextKey;
     core.opsData = null;
     core.opsStatus = 'idle';
+    half = '';
     core.workTarget = null;
   }
 
@@ -47,7 +48,8 @@ export function installOpsAgenda(core) {
     if (opsKey !== key) resetOps(key);
     if (!force && core.opsStatus !== 'idle') return;
     const gen = ++core.opsGen, at = halfDay();
-    if (!turn) half = at;
+    // 앞 반나절의 목록이 서 있으면 온전히 읽은 뒤에 적는다. 그사이 누르셔서 읽은 것도 같다
+    if (!half) half = at;
     core.opsStatus = 'loading';
     const opsSkip = {};
     const opsOk = () => gen === core.opsGen && opsAllowed() && String(core.machine.read().accountKey || '') === key;
@@ -56,9 +58,9 @@ export function installOpsAgenda(core) {
       .then((res) => {
         if (res === opsSkip || !opsOk()) return;
         const got = res && res.ok && res.data && typeof res.data === 'object' ? res.data : null;
-        // 업무 폴더가 끊기면 본체는 가게의 주문을 뺀 답을 준다(orders가 비어 있다). 저절로 읽은 것이면 아직 다 읽은 것이 아니라 1분 뒤에 다시 읽고, 주문이 서 있던 목록은 지킨다
-        const lost = turn && !!got && got.orders == null;
-        if (got && !(lost && core.opsData?.orders != null)) {
+        // 업무 폴더가 끊기면 본체는 가게의 주문을 뺀 답을 준다(orders가 비어 있다). 온전히 읽은 것이 아니고, 저절로 읽은 것이면 주문이 서 있던 목록을 지킨다
+        const lost = !!got && got.orders == null;
+        if (got && !(lost && turn && core.opsData?.orders != null)) {
           core.opsData = got;
           core.opsStatus = 'ready';
           if (!lost) half = at;

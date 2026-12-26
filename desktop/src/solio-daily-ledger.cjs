@@ -5,7 +5,7 @@ const cycle=require('./solio-daily-cycle.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
 const {hash,localDay}=require('./solio-ops-sources.cjs');
 const {whenKo}=require('./solio-when-text.cjs');
-const {contact,payAsk,payFirst,closedDays,calls,counter}=require('./solio-studio-orders.cjs');
+const {contact,payAsk,payFirst,closedDays,sayGoods}=require('./solio-studio-orders.cjs');
 const {record,worth,archived,installments,replan,dueOf,goods,title}=require('./solio-studio-flow.cjs');
 const {hourly}=require('./solio-daily-advisor.cjs');
 const {makeLink}=require('./solio-studio-confirm.cjs');
@@ -56,16 +56,16 @@ function eveOf(ctx,o,r,shut){
   if(from>today||!shut(today)&&!(nowHHmm>=NOON))return '';
   return localDay(new Date(at))===today?'':'ask';
 }
-// 손님께 보낼 확인 글. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이고, 하루 뒤에 읽으실 수도 있어 「내일」이라고 하지 않고 날과 요일로 적는다. per는 그 상품을 세는 말이고, call은 옛 가격표의 「티셔츠 1벌」이 이름으로 남은 주문을 「티셔츠」로 부른다(「티셔츠 5벌」).
+// 손님께 보낼 확인 글. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이고, 하루 뒤에 읽으실 수도 있어 「내일」이라고 하지 않고 날과 요일로 적는다. say는 품목과 수를 부르는 말이다(sayGoods)
 // 돈은 그날까지 받을 것만 말한다. 받은 돈을 아직 적지 않았으면 얼마가 남았는지 모르고, 받는 날 뒤에 받기로 한 돈은 이 글에서 여쭐 것이 아니다
-function eveNote(o,r,kept,payments,per,call){
+function eveNote(o,r,kept,payments,say){
   const {date,time}=visit(o,r),left=kept.filter(g=>g.left>0),many=left.length>1,rest=r.parts?.length?'앞서 드리고 남은 ':'';
-  const say=g=>call(g.item)+(g.left>1?' '+g.left.toLocaleString('ko-KR')+per(g.item):'');
+  const said=left.map(g=>say(g.item,g.left));
   const owed=Number.isSafeInteger(r.paid)?worth(o,r)-r.paid:0;
   const by=payments.length?payments.filter(p=>p.date<=date).reduce((n,p)=>n+p.left,0):r.due>date?0:owed;
   return ['안녕하세요, 약속한 날이 다가와 한 번 더 확인드립니다.',
-    whenKo(date,time)+', '+(!many?rest+say(left[0])+'입니다.':rest?rest+'것입니다.':'아래 내용입니다.'),
-    ...(many?left.map(say):[]),
+    whenKo(date,time)+', '+(!many?rest+said[0]+'입니다.':rest?rest+'것입니다.':'아래 내용입니다.'),
+    ...(many?said:[]),
     owed>0&&by>0?(by<owed?'그날까지 보내 주실 금액은 ':r.paid?'남은 금액은 ':'금액은 ')+by.toLocaleString('ko-KR')+'원입니다.':'',
     '그대로 준비해도 괜찮을까요? 바뀐 점이 있으면 편하게 말씀해 주세요.'].filter(Boolean).join('\n');
 }
@@ -211,9 +211,9 @@ function seen(ctx,o,r,now){
 const endOf=(o,r,step)=>step==='done'?r.done||'':step==='off'?localDay(new Date(o.cancelledAt||0)):step==='over'?localDay(new Date(o.expires)):'';
 function view(ctx,data,now){
   const shut=shutDays(ctx);
-  let count=null;
-  // 상품을 세는 말은 확인 글이 있을 때만 가격표에서 읽는다
-  const per=item=>(count??=counter(ctx))(item);
+  let words=null;
+  // 품목과 수를 부르는 말은 확인 글이 있을 때만 가격표에서 읽는다
+  const say=(item,n)=>(words??=sayGoods(ctx))(item,n);
   const rows=data.orders.map(o=>{
     const r=seen(ctx,o,record(data,o),now),code=r.code||'',pending=!r.answered&&!r.alone&&follow(o,r,now),p=o.pending;
     // 바꾼 조건도 메일로 보냈으면 보낸 것과 온 답을 원문에서 안다
@@ -236,7 +236,7 @@ function view(ctx,data,now){
       amend:p?{version:p.version,item:title(p),amount:p.amount,expires:p.expires,change:!!p.change,payAsk:payAsk(p.terms),payFirst:payFirst(p.terms),
         mail:!!next.mail,answered:!!next.answered,reply:next.reply||'',unread:!!next.unread,job:next.job||''}:null,
       draft:pending?'안녕하세요. 보내드린 '+title(o)+' 견적을 확인하셨을까요? '+whenKo(o.date,o.time)+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':
-        eve==='ask'?eveNote(o,r,kept,payments,per,calls(ctx)):told&&ctx.dailyLeads?.get(told.job)?.answer||''};
+        eve==='ask'?eveNote(o,r,kept,payments,say):told&&ctx.dailyLeads?.get(told.job)?.answer||''};
   });
   const external=[];
   for(const [key,o] of Object.entries(ctx.state)){

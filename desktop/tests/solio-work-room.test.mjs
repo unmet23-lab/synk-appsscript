@@ -1661,6 +1661,25 @@ test('글 복사의 답이 늦게 오면, 그사이 연 다른 주문에서는 �
   await v.click('39,000원 다 받았어요');
   await answer(4, true);
   assert.deepEqual([hand(), /되돌리기/.test(v.toast()), told()], ['', true, true]);
+  // 다시 복사하시면 그 말은 사라진다
+  await v.click('확인 글 복사');
+  await answer(5, true);
+  assert.deepEqual([/손님께 보내 주세요/.test(v.toast()), told()], [true, false]);
+});
+test('견적 글에 넣을 주소를 받아 오는 사이 다른 주문을 열면, 복사하지 않고 다시 복사해 달라고 한다', async t => {
+  const s = shop('quote-late'), a = await make(s);
+  await make(s, { item: '치즈 케이크 1호', price: 39000, time: '16:00' });
+  let go = null;
+  const wrap = api => ({ ...api, run: async x => { const r = await api.run(x); if (/"cmd":"link"/.test(x.payload || '')) await new Promise(done => { go = done; }); return r; } });
+  const v = await mount(t, s, { wrap, target: { tab: 'orders', id: a.id, seq: 1 } }), ask = async () => { go = null; v.btn('견적 글 복사').click(); await v.until(() => go, '주소를 받아 오지 않는다'); }, answer = async () => { go(); await pause(0); await v.idle(); };
+  await ask();
+  v.row('치즈').click();
+  await answer();
+  assert.deepEqual([/치즈/.test(v.head()), v.copied.length, !!v.root.querySelector('[data-hand]'), v.toast(), /보낼 글을 다시 복사해 주세요/.test(v.say())], [true, 0, false, '', true]);
+  await v.click(v.row('딸기'));
+  await ask();
+  await answer();
+  assert.deepEqual([v.copied.length, /딸기 케이크/.test(v.copied[0]), /손님께 보내 주세요/.test(v.toast()), /다시 복사해 주세요/.test(v.say())], [1, true, true, false]);
 });
 
 test('받은 돈을 적을 주문은 돈이 먼저이고 확인 글은 「더 하기」에 있다. 거기서 복사해도 복사했다고 말한다', async t => {

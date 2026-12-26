@@ -314,11 +314,11 @@ export const ordersActs = {
   ...Object.fromEntries(Object.entries(phoneActs).map(([name, fn]) => [name, with_(fn)])),
   logAll: with_((c, r) => { c.form(at(r, 'log')).all = true; c.draw(); }),
   copyQuote: with_(async (c, r) => {
-    const w = c.w;
+    const w = c.w, at = c.here();
     if (!askedOf(r, w)) return;
     await c.run(async () => {
       const { response } = await c.studio('link', ask(r), { look: look(r) });
-      if (await c.copy(askText(r, w, response.link), still(r))) { c.s.copied = mark(r); c.toast(`${r.amend ? '바꾼 견적 글' : '견적 글'}을 복사했습니다. 손님께 보내 주세요.`); }
+      if (await c.copy(askText(r, w, response.link), still(r), at)) { c.s.copied = mark(r); c.toast(`${r.amend ? '바꾼 견적 글' : '견적 글'}을 복사했습니다. 손님께 보내 주세요.`); }
     }, '');
   }),
   copyFollow: with_(copyDraft),

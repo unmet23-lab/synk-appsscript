@@ -121,8 +121,19 @@ function charges(ctx,sold=offers(ctx)){
   return [...out.values()];
 }
 // 그 상품을 세는 말. 「1벌 35,000원」으로 적었으면 벌이고, 사람은 명으로 센다. 적지 않은 상품은 개다
-const counter=ctx=>{const menu=[...offers(ctx),...units(ctx)];return item=>{const per=menu.find(row=>isOffer(row,item))?.per||'';return per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';};},unitOf=(ctx,item)=>counter(ctx)(item);
+const perWord=per=>per==='인'?'명':/^(?:ea|pcs|갠)$/i.test(per)?'개':per||'개';
+const counter=ctx=>{const menu=[...offers(ctx),...units(ctx)];return item=>perWord(menu.find(row=>isOffer(row,item))?.per);},unitOf=(ctx,item)=>counter(ctx)(item);
 const isOffer=(row,name)=>same(row.item)===same(name)||!!row.raw&&same(row.raw)===same(name);
+// 손님께 보내는 글에서 부르는 품목과 수. 이름 끝의 「1개」는 세는 말이라 수를 한 번만 말한다(「수제 쿠키 1개」 다섯은 「수제 쿠키 5개」). 옛 주문에도, 낱개와 묶음을 함께 파는 가게의 새 주문에도 그런 이름이 있다.
+// 다만 「디너 1부」와 「디너 2부」를 함께 팔면 1은 차례이고, 「증명사진 1장」 넷을 「4장」이라고 하면 가격표의 다른 상품으로 들린다. 그런 이름과 시간은 적힌 그대로 부른다
+const sayGoods=ctx=>{
+  const menu=offers(ctx),per=counter(ctx),bare=s=>same(s).replace(/[()]/g,'');
+  return (item,n)=>{
+    if(n<2)return item;
+    const one=eachOf(item),own=one&&one.per!=='시간'&&![2,n].some(k=>menu.some(row=>bare(row.item)===bare(one.name+k+one.per)));
+    return (own?one.name:item)+' '+n.toLocaleString('ko-KR')+(own?perWord(one.per):per(item));
+  };
+};
 // 앞 판에서 만든 주문과 급행료, 재료표에는 가격표에 적힌 이름(「수제 쿠키 1개」)이 남아 있다. 견줄 때만 지금 부르는 이름(「수제 쿠키」)으로 맞춘다. 저장된 주문의 이름은 손님께 보낸 확인 링크에도 들어 있어 고치지 않는다
 // 화면 하나를 그릴 때 여러 표가 부르므로, 가격표가 그대로면 앞에 읽은 것을 쓴다
 const CALLED=new WeakMap();
@@ -608,4 +619,4 @@ function modify(ctx,store,action,v,now,proposal=false){
   }
   return {reply};
 }
-module.exports={parse,preview,modify,proposals,catalog,offers,units,charges,counter,unitOf,calls,availability,settings,closedDays,contact,payAsk,payFirst};
+module.exports={parse,preview,modify,proposals,catalog,offers,units,charges,counter,unitOf,sayGoods,calls,availability,settings,closedDays,contact,payAsk,payFirst};
