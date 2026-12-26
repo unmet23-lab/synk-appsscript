@@ -46,8 +46,7 @@ void main(){
 // 번지는 양념: r 고추장의 진하기, g 우러난 정도, b 거품과 기름
 const FS_DYE = `${HEAD}
 in vec2 uv; out vec4 o; uniform sampler2D uS, uVel; uniform float uDt, uRm, uRw, uDiff, uMix; uniform vec2 uPx; uniform vec4 uAdd[4], uFoam[4]; uniform vec3 uAvg; uniform float uBoil, uTime;
-float hh(vec2 p){ uvec2 q = uvec2(ivec2(p + 64.))*uvec2(1597334673u, 3812015801u); return float((q.x ^ q.y)*1597334673u)*(1./4294967295.); }
-float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(hh(i), hh(i + vec2(1,0)), f.x), mix(hh(i + vec2(0,1)), hh(i + vec2(1,1)), f.x), f.y); }
+uniform sampler2D uGrid; float nn(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uGrid, (i + f*f*(3. - 2.*f) + 64.5)/256., 0.).r; }
 void main(){
   vec2 q = (uv*2. - 1.)*uRm; vec2 v = texture(uVel, uv).xy; vec2 b = uv - v*uDt/(2.*uRm); vec2 bq = (b*2. - 1.)*uRm; float br = length(bq); if (br > uRw) b = (bq/br*uRw/uRm)*.5 + .5;
   vec4 s = texture(uS, b); vec4 a = (texture(uS, b + vec2(uPx.x, 0.)) + texture(uS, b - vec2(uPx.x, 0.)) + texture(uS, b + vec2(0., uPx.y)) + texture(uS, b - vec2(0., uPx.y)))*.25;
@@ -95,8 +94,7 @@ float rimAt(vec3 w){ if (cOn < .5) return 1.; vec3 d = w - cE; float t = (cRim.z
 uniform sampler2D uSurf, uSolid, uSkin, uPlate, uDye, uFlake; uniform vec3 uC; uniform vec3 uCamR, uCamU, uCamF; uniform float uCamK, uAsp;
 uniform vec2 uMir; uniform float uBare, uRm, uRt, uRb, uRimH, uMaxH, uLv, uThick, uCook, uGrain, uTime, uSpec, uResid, uFade, uPlateOn, uResY; uniform vec2 uTx; uniform vec3 uFloorC; uniform vec4 uPlateBox;
 ${LIGHT}
-float hash(vec2 p){ uvec2 q = uvec2(ivec2(p))*uvec2(1597334673u, 3812015801u); return float((q.x ^ q.y)*1597334673u)*(1./4294967295.); }
-float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y); }
+uniform sampler2D uGrid; float n2(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uGrid, (i + f*f*(3. - 2.*f) + .5)/256., 0.).r; }
 float fbm(vec2 p){ return n2(p)*.55 + n2(p*2.03 + 7.1)*.28 + n2(p*4.1 + 3.7)*.17; }
 float h3(vec3 p){ uvec3 q = uvec3(ivec3(p))*uvec3(1597334673u, 3812015801u, 2798796415u); return float((q.x ^ q.y ^ q.z)*1597334673u)*(1./4294967295.); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3. - 2.*f); return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -170,13 +168,9 @@ void main(){
   float aa = fwidth(r0)*.8 + 1e-5, edge = smoothstep(uRt + aa, uRt - aa, r0)*clearOfRim(vUv); if (edge <= 0.) discard;
   // 테 높이에서 바닥까지 내려가며 겉면이나 벽을 찾는다. 테보다 높이 드러난 재료는 모형이 따로 그린다
   float tA = (min(uRimH, uMaxH) - E.z)/D.z, tB = (-.002 - E.z)/D.z, hitT = -1.; bool wall = false;
-  const int N = 22; float dt = (tB - tA)/float(N), t = tA;
-  for (int i = 0; i <= N; i++){
-    vec3 p = E + D*t; float d1 = p.z - surf(p.xy).r, d2 = wallR(p.z) - length(p.xy);
-    if (min(d1, d2) < 0.){ float lo = i == 0 ? t : t - dt, hi = t; for (int j = 0; j < 5; j++){ float m = (lo + hi)*.5; vec3 pm = E + D*m; float dm = min(pm.z - surf(pm.xy).r, wallR(pm.z) - length(pm.xy)); if (dm < 0.) hi = m; else lo = m; }
-      hitT = hi; vec3 ph = E + D*hi; wall = (wallR(ph.z) - length(ph.xy)) < (ph.z - surf(ph.xy).r); break; }
-    t += dt;
-  }
+  const int N = 22; float dt = (tB - tA)/float(N), t = tA, lo = -1.;
+  for (int i = 0; i <= N; i++){ vec3 q = E + D*t; if (min(q.z - surf(q.xy).r, wallR(q.z) - length(q.xy)) < 0.){ lo = i == 0 ? t : t - dt; hitT = t; break; } t += dt; }
+  if (hitT > 0.){ for (int j = 0; j < 5; j++){ float m = (lo + hitT)*.5; vec3 q = E + D*m; if (min(q.z - surf(q.xy).r, wallR(q.z) - length(q.xy)) < 0.) hitT = m; else lo = m; } vec3 q = E + D*hitT; wall = (wallR(q.z) - length(q.xy)) < (q.z - surf(q.xy).r); }
   if (hitT < 0.) hitT = tB;
   vec3 p = E + D*hitT, v = -D; vec2 u = toUv(p.xy);
   if (wall){
@@ -281,6 +275,10 @@ export class Flow {
   pack() { const { n, u, v, out } = this; for (let k = 0; k < n * n; k++) { out[k * 4] = u[k]; out[k * 4 + 1] = v[k]; } return out; }
 }
 
+/** 소음의 칸마다의 값을 적은 그림. 가로세로 256칸이고 이어 붙는다. 셰이더에서 칸마다 셈하면 윈도의 크롬이 그 셈을 다 펼쳐 짓느라 첫 손님이 아홉 초를 기다린다 */
+export const gridOf = (G) => (G.grid ??= G.texture(256, 256, { format: 'r8', wrap: 'repeat', data: grid() }));
+export function grid() { const d = new Uint8Array(65536), at = (i) => ((i + 128) & 255) - 128; for (let k = 0; k < 65536; k++) d[k] = Math.round((Math.imul(Math.imul(at(k & 255), 1597334673) ^ Math.imul(at(k >> 8), 3812015801), 1597334673) >>> 0) / 4294967295 * 255); return d; }
+
 export class Pot {
   /** geo: 가운데 {x,y,floor}, 바닥 반지름 base, 테 반지름 top, 벽 높이 h. plate가 있으면 바닥은 구운 판에서 비쳐 보인다 */
   constructor(G, geo, { size = 1024, sim = 320, dye = 288 } = {}) {
@@ -316,11 +314,11 @@ export class Pot {
       this.acc -= 1; const d = new Float32Array(32); this.drops.splice(0, 8).forEach((x, i) => d.set(x, i * 4));
       G.to(this.wave.dst); G.blit(S.wave, { uS: this.wave.src, uPx: px, uDamp: damp, uC: c, uBack: 0.012, uVisc: 0.10 + 0.55 * visc, uRm: this.Rm, uRw: this.Rw, uT: this.t, uRoll: this.boil * 0.0015 * (1 - 0.45 * visc), uDrop: d }); this.wave.swap();
     }
-    const moving = this.flow.step(Math.min(dt, 0.033), 1.1 + 2.6 * visc);
+    const moving = this.flow.step(Math.min(dt, 0.05), 1.1 + 2.6 * visc);
     if (moving) { gl.bindTexture(gl.TEXTURE_2D, this.vel.tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 44, 44, gl.RGBA, gl.FLOAT, this.flow.pack()); }
     if (moving || this.adds.length || this.boil > 0 || this.mix > 0) {
       const a = new Float32Array(16), fo = new Float32Array(16); this.adds.splice(0, 4).forEach((x, i) => a.set(x, i * 4)); this.foams.splice(0, 4).forEach((x, i) => fo.set(x, i * 4));
-      G.to(this.dye.dst); G.blit(S.dye, { uS: this.dye.src, uVel: this.vel, uDt: Math.min(dt, 0.033), uRm: this.Rm, uRw: this.Rw, uDiff: 0.05 + 0.45 * this.boil, uPx: [1 / this.dyeN, 1 / this.dyeN], uMix: this.mix, uAvg: this.avg, uAdd: a, uFoam: fo, uBoil: this.boil, uTime: this.t }); this.dye.swap();
+      G.to(this.dye.dst); G.blit(S.dye, { uS: this.dye.src, uVel: this.vel, uGrid: gridOf(G), uDt: Math.min(dt, 0.05), uRm: this.Rm, uRw: this.Rw, uDiff: 0.05 + 0.45 * this.boil, uPx: [1 / this.dyeN, 1 / this.dyeN], uMix: this.mix, uAvg: this.avg, uAdd: a, uFoam: fo, uBoil: this.boil, uTime: this.t }); this.dye.swap();
     }
     this.driftFlakes(dt);
     // 거품: 크고 적게. 한 번에 아홉을 넘기지 않는다
@@ -358,7 +356,7 @@ export class Pot {
   /** 카메라에서 본 모습을 지금 그림판에 얹는다. */
   draw(cam, fit, light, { plate = null, plateBox = [0, 0, 1, 1], floorColor = [0.5, 0.5, 0.5], grain = 1, rim = null, resY = 1600, mirror = [1, 0.62], spec = 1 } = {}) {
     if (!this.live) return; const { G, S, geo } = this, { gl } = G; if (this.level <= 0 && !this.pieces.length && this.resid <= 0) return;
-    const box = this.bounds(cam), all = { ...light, ...(rim ?? { cOn: 0 }), uFit: fit, uSurf: this.surf, uSolid: this.solid.texs[0], uSkin: this.solid.texs[1], uDye: this.dye.src, uFlake: this.flk, uPlate: plate ?? this.white, uPlateOn: plate ? 1 : 0, uPlateBox: plateBox, uC: [geo.x, geo.y, geo.floor], uCamR: cam.r, uCamU: cam.u, uCamF: cam.f, uCamK: cam.k, uAsp: cam.aspect,
+    const box = this.bounds(cam), all = { ...light, ...(rim ?? { cOn: 0 }), uFit: fit, uSurf: this.surf, uSolid: this.solid.texs[0], uSkin: this.solid.texs[1], uDye: this.dye.src, uGrid: gridOf(G), uFlake: this.flk, uPlate: plate ?? this.white, uPlateOn: plate ? 1 : 0, uPlateBox: plateBox, uC: [geo.x, geo.y, geo.floor], uCamR: cam.r, uCamU: cam.u, uCamF: cam.f, uCamK: cam.k, uAsp: cam.aspect,
       uRm: this.Rm, uRt: geo.top, uRb: geo.base, uRimH: geo.h, uMaxH: this.maxH, uLv: this.level, uThick: this.thick, uCook: this.cook, uGrain: grain, uTime: this.t, uBare: this.level > 0.001 ? Math.max(0, Math.min(1, 1 - (this.avg[0] * (this.mixed ?? 1) - 0.02) / 0.10)) : 0, uResid: this.resid, uFade: this.fade, uResY: resY, uMir: mirror, uTx: [2 * this.Rm / this.size, 2 * this.Rm / this.size], uFloorC: floorColor, uRing: this.ringBuf(), uSpec: spec };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST); G.use(S.view, { ...all, uBox: box }); gl.bindVertexArray(G.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     if (!this.pieces.length) return; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); G.use(S.piece, { ...all, uVP: cam.vp });

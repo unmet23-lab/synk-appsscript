@@ -87,7 +87,7 @@ function suit() { hand.most = [0.084 / shape.sx, 0.061 / shape.sy]; }
 
 function begin() {
   Object.assign(s, { t: 0, step: 'hold', at: 0, moved: 0, quiet: 0, ease: 0.04, whole: 0, stirred: 0, rings: 0, chime: 0 });
-  water.reset(); knock = new Knock();
+  water.reset(); knock = new Knock(); hand.rest();         // 지금 든 자세를 반듯한 자리로 새로 잡는다. 처음부터를 다른 자세로 누르기도 한다
   water.tilt(0.055, 0.020);                 // 방금 두 손에 건네받은 물처럼 한 번 출렁이고 가라앉는다
   carve('hold');
   $('again').classList.remove('on'); $('again').hidden = true;
@@ -161,7 +161,7 @@ async function wake() {
   keepOn();
   const answer = await said, heard = muted || (await sound.flows() && !sound.broke);
   asking = false; awake = heard && answer !== 'again'; late = answer === 'late';
-  if (!heard) mark(false);
+  if (!heard) hush(false);                                 // 단추만 되돌리면 소리 장치가 뒤늦게 깨어났을 때 꺼짐인데도 물소리가 난다
   if (!awake) { touched = false; hint(0); }
   if (answer !== 'again' && s.way === 'tilt' && !await until(() => hand.kind === 'tilt', answer === 'denied' || late ? 0 : 1200)) take('touch');
 }
@@ -183,22 +183,23 @@ function mark(on) {
   $('sound').setAttribute('aria-pressed', String(on)); $('sound').setAttribute('aria-label', on ? '소리 끄기' : '소리 켜기');
 }
 /** 단추는 손끝을 뗀 그 순간에 듣는다. 화면을 휙 민 바로 다음의 톡을 click으로 알려 주지 않는 브라우저가 있다.
- *  뒤따르는 click은 같은 손길이니 버린다. 소리 장치를 여느라 화면이 붙들리면 1초를 넘겨 오기도 해서, 때를 재지 않고 이미 들은 손길인지를 기억한다 */
+ *  뒤따르는 click은 같은 손길이니 버린다. 소리 장치를 여느라 화면이 붙들리면 1초를 넘겨 오기도 해서, 때를 재지 않고 이미 들은 손길인지를 기억한다.
+ *  글쇠나 화면 읽기가 누른 click은 손길이 아니라서 detail이 0이다. 언제 와도 듣는다 */
 function press(el, act) {
   let heard = false;
-  for (const n of ['pointerdown', 'keydown']) el.addEventListener(n, () => { heard = false; });   // 새로 누른 것은 바로 뒤라도 듣는다
+  el.addEventListener('pointerdown', () => { heard = false; });   // 새로 누른 것은 바로 뒤라도 듣는다
   el.addEventListener('pointerup', (e) => {
-    const r = el.getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;   // 누른 채 밖으로 나가서 떼면 그만둔 것이다
     if (e.pointerType === 'mouse') return;
+    const r = el.getBoundingClientRect(), out = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;   // 누른 채 밖으로 나가서 떼면 그만둔 것이다. 가장자리에서 조금만 나가면 그래도 click이 온다
     heard = true; if (!out) act();
   });
-  el.addEventListener('click', () => { const same = heard; heard = false; if (!same) act(); });
+  el.addEventListener('click', (e) => { const same = heard && e.detail !== 0; heard = false; if (!same) act(); });
 }
 /** 두 손으로 들고만 있으면 손끝이 닿지 않아 화면이 저절로 꺼진다. 그러지 않게 붙든다 */
 function keepOn() { navigator.wakeLock?.request('screen').catch(() => { /* 못 붙들면 기기의 설정을 따른다 */ }); }
 function away() {                                          // 다른 앱에 다녀올 때
   if (document.hidden) { sound.ac?.suspend(); return; }
-  before = 0;
+  before = 0; pic.stale = true;                            // 다녀오는 사이 기기가 바닥 그림을 거둬 갔을 수 있다
   if (calm.dataset.sound === 'on') sound.ac?.resume();
   if (awake) keepOn();
 }
@@ -257,7 +258,7 @@ async function open() {
   $('sound').disabled = false;                             // 다 받기 전에는 눌러도 들을 수 없으니 단추도 그때 보인다
   // 시험이 시간을 직접 넘길 수 있게 한다: __물.hold() 뒤에 __물.run(초, 기울기를 주는 함수)
   window.__물 = {
-    s, hand, sound, begin, wake, get water() { return water; }, LOOK, draw,
+    s, hand, sound, begin, wake, get water() { return water; }, get pic() { return pic; }, LOOK, draw,
     hold() { held = true; }, words: () => Math.max(slots.a.fade, slots.b.fade),
     run(sec, tilt) { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { if (tilt) { const [x, y] = tilt(i / 60); hand.kind = 'test'; hand.point = [x / 0.19, y / 0.15]; } step(1 / 60); } draw(); return { step: s.step, t: s.t, stir: water.stir }; },
   };

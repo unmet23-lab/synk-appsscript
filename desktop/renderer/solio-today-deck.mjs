@@ -67,7 +67,7 @@ const KIND = Object.freeze([
   [/^queue:replies$/, 'reply'], [/^queue:accounts$/, 'account'], [/^ops:day-hand-/, 'hand'], [/^ops:day-(?:change|reply)-/, 'heard'], [/^ops:day-money-|^ops:money-/, 'paid'],
   [/^ops:tax-files$/, 'files'], [/^ops:tax-asks$/, 'asks'], [/^ops:tax-(?:vat|file)$/, 'vat'], [/^ops:tax-pay-/, 'pay'], [/^ops:tax-income-/, 'income'],
   [/^ops:tax-receipt-/, 'slip'], [/^ops:tax-wage-pay-/, 'wage'], [/^ops:tax-wage-/, 'staff'], [/^ops:tax-bill-list$/, 'bill'], [/^ops:tax-bill-cash$/, 'cashbill'], [/^ops:tax-bill-due-/, 'owed'],
-  [/^ops:tax-year-hold-/, 'taxed'], [/^ops:tax-year-pre-/, 'pre'], [/^ops:tax-year-shop-/, 'report'], [/^ops:tax-year-short$/, 'short'],
+  [/^ops:tax-year-hold-/, 'taxed'], [/^ops:tax-year-pre-/, 'pre'], [/^ops:tax-year-shop-/, 'report'], [/^ops:tax-year-short$/, 'short'], [/^ops:tax-year-rest-/, 'rest'],
   [/^ops:day-quiet-/, 'quiet'], [/^ops:day-send-/, 'send'], [/^ops:day-cash-/, 'cash'], [/^ops:day-job-/, 'job'], [/^ops:sales-balance-/, 'due'], [/^ops:sales-wait-/, 'slot'],
   [/^collect:/, 'found'], [/^check:/, 'look'], [/^setup:/, 'setup'],
 ]);
@@ -97,6 +97,7 @@ const GIVE = Object.freeze({
   pre: { money: () => '미리 낼 세금을 챙겨 두었어요.' },
   report: { money: () => '신고에 적을 숫자를 세어 두었어요.' },
   short: { money: () => '통장이 빠듯해질 날을 미리 보았어요.' },
+  rest: { money: () => '남은 세금이 있는지 같이 봐요.' },
   job: { guard: () => '오늘 하실 일을 챙겨 두었습니다.' },
   account: { guard: () => '다시 로그인할 곳이 있습니다.' },
   found: { grant: () => '삐빅! 새 공고 찾았어!', mkt: () => '음… 볼 만한 게 있더라.' },

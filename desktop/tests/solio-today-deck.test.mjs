@@ -803,6 +803,6 @@ test('친구의 말과 머리 글에는 가운뎃점과 줄표가 없고, 여섯
   for (const s of all) { assert.ok(typeof s === 'string' && s.trim(), '빈 말'); assert.doesNotMatch(s, /[·ㆍ・—–]/, s); }
   assert.deepEqual(['queue:replies', 'ops:day-hand-1', 'ops:sales-wait-S1', 'collect:x', 'setup:canon', '모르는 줄'].map(kindOf), ['reply', 'hand', 'slot', 'found', 'setup', '']);
   // 가게 장부의 갈래. 앞글자가 겹치는 줄(급여를 보내는 줄과 직원 일로 챙길 줄)도 제 말을 갖는다
-  assert.deepEqual(['ops:tax-receipt-check', 'ops:tax-wage-pay-s12026-11', 'ops:tax-wage-ins-2026-11', 'ops:tax-bill-list', 'ops:tax-bill-cash', 'ops:tax-bill-due-1a', 'ops:tax-year-hold-2026-12', 'ops:tax-year-pre-2026-11', 'ops:tax-year-shop-2026', 'ops:tax-year-short', 'ops:tax-income-file'].map(kindOf),
-    ['slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'income']);
+  assert.deepEqual(['ops:tax-receipt-check', 'ops:tax-wage-pay-s12026-11', 'ops:tax-wage-ins-2026-11', 'ops:tax-bill-list', 'ops:tax-bill-cash', 'ops:tax-bill-due-1a', 'ops:tax-year-hold-2026-12', 'ops:tax-year-pre-2026-11', 'ops:tax-year-shop-2026', 'ops:tax-year-short', 'ops:tax-year-rest-2026', 'ops:tax-income-file'].map(kindOf),
+    ['slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'rest', 'income']);
 });

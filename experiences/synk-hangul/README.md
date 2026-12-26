@@ -43,7 +43,7 @@ node experiences/synk-hangul/dev.mjs 5575
 ## 말 하나를 늘리는 법
 
 1. `blender/things.py`에 그 물건의 꼴을 함수 하나로 적는다. 덩이에서 물건이 되는 일곱 장은 함께 쓰는 틀이 만든다.
-2. 굽고 묶는다. 뒤 것은 앞 것이 끝난 다음에 돌린다. 둘을 한꺼번에 묶으면 자리표 하나가 덮인다.
+2. 굽고 묶는다. 뒤 것은 앞 것이 끝난 다음에 돌린다. 둘을 한꺼번에 묶으면 자리표 하나가 덮인다. 묶을 때 「틀에 잘림」이 나오면 그 물건이 굽는 틀 밖으로 나간 것이니 틀을 넓혀 다시 굽는다.
 
    ```powershell
    node experiences/synk-games/bake.mjs experiences/synk-hangul/blender/things.py -- 귤 300 420 64 .tmp/synk-hangul/out/th

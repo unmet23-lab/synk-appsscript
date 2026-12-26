@@ -97,6 +97,8 @@ function run(file, args, options = {}) {
     throw error;
   }
 }
+// 영수증에는 고정 코드만 적는다. gh가 종료값 0으로 엉뚱한 글을 내면 JSON 해석 오류의 문구에 그 글 앞부분이 들어 있다(12-26).
+const fixedCode = (error, fallback) => /^[A-Z][A-Z0-9_]{2,80}$/.test(error.message) ? error.message : fallback;
 function reader(repo) {
   const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' };
   return (args, input) => run('git', ['--no-pager', '--no-optional-locks', '-c', 'core.quotepath=false',
@@ -159,7 +161,7 @@ function inspectNewObjects(git, sha, known, policy = storagePolicy()) {
   }
   return { ok: violations.length === 0, newBlobs: blobs.length, bytes, violations };
 }
-function inspectRepository(repo, { apply = false, github = null, git = reader(repo), onProgress = () => {} } = {}) {
+function inspectRepository(repo, { apply = false, github = null, git = reader(repo), onProgress = () => {}, onRemote = () => {} } = {}) {
   const result = { name: path.basename(repo), path: repo, status: 'checking', checkedAt: new Date().toISOString(), refs: [] };
   const localIdentity = localRepositoryIdentity(git);
   // 확인한 주소를 그대로 들고 묻고 올린다. origin이라는 이름으로 부르면, 다시 하려고 기다리는 사이 다른 작업이 주소를 바꿨을 때
@@ -183,6 +185,7 @@ function inspectRepository(repo, { apply = false, github = null, git = reader(re
     if (!localRefs.some(row => row.sha === match[1])) localRefs.push({ sha: match[1], ref: 'refs/detached-worktree/' + match[1] });
   const known = knownCommits(git, remoteRefs);
   if (!known.length && remoteRefs.length) throw new Error('REMOTE_HISTORY_NOT_AVAILABLE_LOCALLY');
+  onRemote({ refs: remoteRefs, tips: known }); // 이 회차의 묶기와 확인도 여기서 본 것으로 판단한다(Git보관묶음.cjs의 readRemote)
   const missing = new Set(git(['rev-list', '--stdin'], revisionInput([...new Set(localRefs.map(row => row.sha))], known))
     .toString('utf8').split(/\s+/).filter(Boolean));
   result.localRefs = localRefs.length;
@@ -208,6 +211,7 @@ function inspectRepository(repo, { apply = false, github = null, git = reader(re
       row.status = 'remote-verified';
       row.verifiedAt = new Date().toISOString();
       known.push(sha);
+      if (!existing) remoteRefs.push({ sha, ref: row.targetRef });
     } catch (error) { row.status = 'failed'; row.code = error.message; }
     onProgress();
   }
@@ -220,7 +224,7 @@ function inspectRepository(repo, { apply = false, github = null, git = reader(re
 // 영수증을 몇 초마다 다시 쓰는 긴 단계(묶음·보호 소스)가 그 한 번으로 통째로 실패하지 않게 조금씩 기다리며 다시 바꾼다(10-19).
 // 묶음 보존 확인은 Git보관묶음.archiveCoverage 하나가 한다(10-20): Drive 검증을 마친 묶음 사슬에서 닿는 머리는 보존된 것이다
 // (그 머리를 담은 묶음이든, 새 가지 이름이 이미 묶은 커밋을 가리키든 — 10-19의 「마지막 묶음 머리」 판정을 넓힌 것).
-async function reconcileEncryptedArchives(report, state, apply) {
+async function reconcileEncryptedArchives(report, state, apply, seen = new Map()) {
   const archive = require('./Git보관묶음.cjs'), vault = path.dirname(state);
   const candidates = report.repositories.filter(repo => archive.archiveRefs(repo).length);
   if (!candidates.length) return;
@@ -228,14 +232,14 @@ async function reconcileEncryptedArchives(report, state, apply) {
   const heartbeat = setInterval(progress, 15000);
   const checkedArchives = [];
   try {
-    if (apply) { atomicJson(state, report); await archive.main(['--vault', vault, '--state', state]); }
+    if (apply) { atomicJson(state, report); await archive.main(['--vault', vault, '--state', state], seen); }
     for (const repo of candidates) {
       let coverage;
       try {
-        coverage = await archive.archiveCoverage(repo, vault);
+        coverage = await archive.archiveCoverage(repo, vault, { remote: seen.get(repo.name) });
         checkedArchives.push(...coverage.checked);
       } catch (error) {
-        const code = /^[A-Z][A-Z0-9_]{2,80}$/.test(error.message) ? error.message : 'GIT_ARCHIVE_VERIFY_FAILED';
+        const code = fixedCode(error, 'GIT_ARCHIVE_VERIFY_FAILED');
         coverage = { rows: new Map(archive.archiveRefs(repo).map(row => [row.sha, { ok: false, code }])) };
       }
       for (const row of archive.archiveRefs(repo)) {
@@ -322,11 +326,11 @@ function deferNewSinceApply(report, lastApply) {
   }
   return deferred;
 }
+const TRANSFER_WAITING = new Set(['GIT_ARCHIVE_AWAITING_DRIVE', 'GIT_ARCHIVE_DRIVE_VERIFICATION_NOT_CURRENT']);
 function onlyArchiveTransferPending(report) {
-  const accepted = new Set(['GIT_ARCHIVE_AWAITING_DRIVE', 'GIT_ARCHIVE_DRIVE_VERIFICATION_NOT_CURRENT']);
   return report.repositories.length > 0 && !report.repositories.some(repo => repo.status === 'failed') &&
     ['started', 'running'].includes(report.archiveTransfer?.status) && report.archiveTransfer.active === true &&
-    report.archiveTransfer.enabled === true && report.issues.length > 0 && report.issues.every(issue => accepted.has(issue.code));
+    report.archiveTransfer.enabled === true && report.issues.length > 0 && report.issues.every(issue => TRANSFER_WAITING.has(issue.code));
 }
 function oneDriveBackupEnabled(vault) {
   try {
@@ -352,19 +356,20 @@ async function main(argv = process.argv.slice(2)) {
   const previous = fs.existsSync(state) ? JSON.parse(fs.readFileSync(state, 'utf8')) : {};
   const report = { schemaVersion: 1, component: 'github', mode: apply ? 'apply' : 'check',
     pid: process.pid, startedAt: new Date().toISOString(), checkedAt: new Date().toISOString(), status: 'running',
-    lastSuccessAt: previous.lastSuccessAt || null, lastApply: previous.lastApply || null, repositories: [], issues: [] };
+    lastSuccessAt: previous.lastSuccessAt || null, lastFailure: previous.lastFailure || null,
+    lastCheckFailure: previous.lastCheckFailure || null, lastApply: previous.lastApply || null, repositories: [], issues: [] }, seen = new Map();
   atomicJson(state, report);
   const repos = fs.readdirSync(parent, { withFileTypes: true }).filter(entry => entry.isDirectory() &&
     !entry.isSymbolicLink() && fs.existsSync(path.join(parent, entry.name, '.git'))).map(entry => path.join(parent, entry.name));
   for (const repo of repos) {
-    try { report.repositories.push(inspectRepository(repo, { apply, onProgress() {
+    try { report.repositories.push(inspectRepository(repo, { apply, onRemote: remote => seen.set(path.basename(repo), remote), onProgress() {
       report.heartbeatAt = report.checkedAt = new Date().toISOString(); atomicJson(state, report);
     } })); }
-    catch (error) { report.repositories.push({ name: path.basename(repo), path: repo, status: 'failed', code: error.message }); }
+    catch (error) { report.repositories.push({ name: path.basename(repo), path: repo, status: 'failed', code: fixedCode(error, 'GITHUB_REPOSITORY_CHECK_FAILED') }); }
     report.heartbeatAt = report.checkedAt = new Date().toISOString();
     atomicJson(state, report);
   }
-  await reconcileEncryptedArchives(report, state, apply);
+  await reconcileEncryptedArchives(report, state, apply, seen);
   if (apply) report.lastApply = { at: report.startedAt,
     heads: Object.fromEntries(report.repositories.map(repo => [repo.name, (repo.refs || []).map(row => row.sha)])) };
   else report.awaitingNextApply = deferNewSinceApply(report, report.lastApply);
@@ -397,6 +402,10 @@ async function main(argv = process.argv.slice(2)) {
   }
   report.finishedAt = new Date().toISOString();
   if (report.status === 'success') report.lastSuccessAt = report.finishedAt;
+  // 뒤이은 확인이 몇 분 안에 이 영수증을 새로 써서 12-25에 까닭을 잘못 짚었다. 실패한 까닭은 정기 회차와 확인마다 하나씩 이어 둔다.
+  // Drive를 기다릴 뿐인 줄은 뒤로 보낸다. 서른 줄이 넘는 날도 있어 앞에서 자르면 정작 까닭이 빠진다(12-26).
+  else if (report.status !== 'pending') report[apply ? 'lastFailure' : 'lastCheckFailure'] = { at: report.finishedAt, mode: report.mode,
+    issues: [...report.issues].sort((a, b) => TRANSFER_WAITING.has(a.code) - TRANSFER_WAITING.has(b.code)).slice(0, 20) };
   atomicJson(state, report);
   console.log(JSON.stringify({ component: report.component, status: report.status, state,
     repositories: report.repositories.map(row => ({ name: row.name, status: row.status, unpublishedCommits: row.unpublishedCommits,

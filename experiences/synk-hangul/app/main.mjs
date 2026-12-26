@@ -12,7 +12,7 @@ import { createCaptions } from './captions.mjs';
 import { createMenu } from './menu.mjs';
 import { createYard } from './yard.mjs';
 import { drawTable } from './table.mjs';
-import { layout, fit, toWorld, toScreen, glView, STAGE } from './layout.mjs';
+import { layout, fit, wordSeat, toWorld, glView } from './layout.mjs';
 import { join, KEYS } from './hangul.mjs';
 import { known } from './words.mjs';
 import { spring, clamp } from './motion.mjs';
@@ -40,7 +40,7 @@ async function open() {
   size();
   // ── 자막: 배우는 사람의 말. 브라우저가 몽골어면 몽골어, 아니면 영어 ──
   const lang = at.get('lang') ?? ((navigator.languages ?? [navigator.language]).some((q) => /^mn/i.test(q ?? '')) ? 'mn' : 'en'), captions = createCaptions(canvas.parentElement, { lang, again: (key) => { sound.open(true); if (/^[a-z]-/.test(key)) sound.say(key, { from: 'say' }); else if (key.length === 1) sound.say(key); else sound.speak(key); } });
-  const seatWords = () => { const r = canvas.getBoundingClientRect(), box = canvas.parentElement.getBoundingClientRect(), [x, y] = toScreen(v, v.side ? STAGE : v.left + v.w / 2, v.words - (story.now?.drawTable ? (v.side ? 0.07 : 0.11) : 0)); captions.place(r.left - box.left + x, r.top - box.top + y - (v.side && H < 560 ? (H < 430 ? 20 : 14) : 0), v.side ? Math.min(W * 0.5, 620) : W - 24); root.style.setProperty('--ko', `${v.side ? Math.max(H < 560 ? 13 : 22, Math.round(v.k * 0.092)) : clamp(Math.round(v.k * 0.1), 18, 34)}px`); };
+  const seatWords = () => { const r = canvas.getBoundingClientRect(), box = canvas.parentElement.getBoundingClientRect(), { ko, x, y } = wordSeat(v, H, Boolean(story.now?.drawTable)); captions.place(r.left - box.left + x, r.top - box.top + y, v.side ? Math.min(W * 0.5, 620) : W - 24); root.style.setProperty('--ko', `${ko}px`); };
   // 글자가 틀에 앉을 때: 폭신한 낮은 소리는 휴대폰 스피커에서 거의 안 들린다. 올이 스치는 높은 소리와 나무 틀이 울리는 음을 옅게 얹고, 첫소리에서 받침으로 갈수록 음이 올라간다
   const RING = { a: 523.25, v: 659.25, b: 783.99 }, story = {}, on = {
     pick: (l, from) => { story.now?.foresee?.(l.ch); sound.play('pick'); sound.play('peg', { late: 0.02, gain: from === 'line' ? 1.5 : 0.8 }); stage.tufts(l.at[0], l.at[1], from === 'line' ? 4 : 6); },

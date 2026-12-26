@@ -127,6 +127,9 @@ def sheet(src, art, names, out, q, maxw=2048, pad=6, shrink=1.0):
         fr = []
         for i in range(n):
             on = al[i] > 0.012
+            cut = [d for d, e in (('왼쪽', al[i][:, 0]), ('오른쪽', al[i][:, -1]), ('위', al[i][0]), ('아래', al[i][-1])) if (e > 0.35).sum() > 4]
+            if cut and not px:                             # 굽는 틀이 좁으면 물건이 곧게 잘린다. 틀을 넓혀 다시 굽는다
+                print('틀에 잘림:', name, i, ' '.join(cut))
             ys, xs = np.where(on.any(1))[0], np.where(on.any(0))[0]
             y0, y1, x0, x1 = max(0, ys[0] - 3), min(H, ys[-1] + 4), max(0, xs[0] - 3), min(W, xs[-1] + 4)
             s = np.s_[y0:y1, x0:x1]

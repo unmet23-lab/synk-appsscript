@@ -198,7 +198,7 @@
 #portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .a{grid-area:1/2;font-size:15.5px}
 #portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .s{grid-area:2/1}
 #portal-entry .room-ledger [data-narrow="1"] :where(.tb-l) .tr .v{grid-area:2/2}
-#portal-entry .room-ledger [data-narrow="1"] .tb-d{position:absolute;inset:0;z-index:7;padding:10px 16px 40px;border-left:0;background:var(--tb-bg)}
+#portal-entry .room-ledger [data-narrow="1"] .tb-d{position:absolute;inset:0;z-index:7;padding:10px 16px 136px;border-left:0;background:var(--tb-bg)}
 #portal-entry .room-ledger .tb button.tb-back{height:44px;margin-bottom:10px;font-size:15px;font-weight:600;color:var(--pl-mute)}
 #portal-entry .room-ledger .tb button.tb-back::before{content:'';display:inline-block;width:7px;height:7px;margin-right:8px;border:solid currentColor;border-width:0 0 1.6px 1.6px;rotate:45deg}
 #portal-entry .room-ledger [data-narrow="1"] .tb-foot{flex-wrap:wrap;gap:1px 12px;padding:7px 16px}

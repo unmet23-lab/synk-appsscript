@@ -72,6 +72,7 @@ try {
   hold(38, 0); sh('settings put system user_rotation 0'); await sleep(8);
   for (let i = 0; i < 60; i++) { r = await look(); if (r.step === 'whole') break; await sleep(4); }
   log(r); shot('10_끝'); judge(r.step === 'whole', '가만히 두면 달이 온전해진다', `${r.step} ${r.stir}`);
+  judge(r.floor?.[0] === 0, '바닥에 칠이 빠진 자리가 없다', JSON.stringify(r.floor));
   judge(!r.err.length, '콘솔에 탈이 없다', r.err.join(' / '));
 } catch (e) { bad++; log('탈   멈춤', e.message); shot('탈'); }
 log(bad ? `탈 ${bad}` : '모두 좋음'); process.exit(bad ? 1 : 0);

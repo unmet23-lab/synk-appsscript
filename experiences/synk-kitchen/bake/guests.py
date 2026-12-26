@@ -1,5 +1,5 @@
 # 손님을 부분으로 나눠 굽는다: 몸, 얼굴 없는 머리, 눈 모양마다의 얼굴 조각, 잎이나 귀, 팔. 앱이 이어 붙여 움직인다.
-#   node experiences/synk-games/bake.mjs <이 파일> -- <나갈 폴더> --who yuzu [--spp 160] [--scale 1] [--hair 1] [--only head,face_joy] [--lib <noya2.py가 있는 폴더>]
+#   node experiences/synk-games/bake.mjs <이 파일> -- <나갈 폴더> --who yuzu [--spp 160] [--scale 1] [--hair 1] [--only head,face_joy] [노야만: --neck 19,10,0 --tint 0.50,0.62,1.02 --try]
 import os, sys, time, math, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
@@ -59,18 +59,25 @@ if who == 'solio':
     soft = L.lamp('soft', 'AREA', 15, (1.0, 0.87, 0.69), loc=(-1.27, 2.02, 2.10), aim=(0, 1.62, 0.61), size=1.05)
     soft.visible_camera = soft.visible_diffuse = False
     lit.g['bulbs'].append(('lamp', soft, soft.data.energy))
-# 노야의 꼬리: 엉덩이 뒤에서 나와 어깨 옆으로 솟았다가 끝이 바깥으로 말린다(크림색 끝이 선반 위로 보인다)
-TAIL = [(0.270, 0.345, 0.100, 0.040), (0.385, 0.330, 0.150, 0.040), (0.470, 0.290, 0.290, 0.038), (0.500, 0.260, 0.460, 0.036), (0.470, 0.245, 0.620, 0.0345), (0.424, 0.240, 0.760, 0.0330),
-        (0.430, 0.235, 0.890, 0.0315), (0.494, 0.230, 0.975, 0.0290), (0.562, 0.225, 0.972, 0.0240), (0.592, 0.222, 0.915, 0.0130)]
+# 노야의 꼬리: 엉덩이 뒤에서 나와 몸 옆으로 솟고, 크림색 끝이 몸 쪽으로 도톰하게 말린다(선반 위로 보인다)
+TAIL = [(0.10, 0.205, 0.075, 0.050), (0.215, 0.300, 0.085, 0.0600), (0.350, 0.300, 0.140, 0.0625), (0.450, 0.255, 0.260, 0.0630), (0.495, 0.220, 0.400, 0.0630), (0.505, 0.205, 0.530, 0.0640),
+        (0.512, 0.200, 0.640, 0.0670), (0.530, 0.195, 0.740, 0.0690), (0.532, 0.190, 0.830, 0.0660), (0.492, 0.185, 0.898, 0.0585), (0.430, 0.182, 0.905, 0.0480), (0.396, 0.180, 0.862, 0.0350)]
 if WH:
     f = WH.phone()
     f.root.location, f.root.scale = SEAT[:3], (SEAT[3],) * 3
 elif who == 'noya':
-    if opt('--lib'):
-        sys.path.append(opt('--lib'))
-    import noya2 as NY          # 12-25에 유호님이 고르신 날렵한 노야
+    import noya2 as NY          # 12-25에 유호님이 고르신, 홈페이지에 있는 노야
     NY.HAIR = FR.HAIR
-    f = NY.noya(None, SEAT[:3], SEAT[3], tail=TAIL, nap=False)
+    NY.rest, NY.napping = lambda: TAIL, lambda *a, **k: []          # 자는 몸은 쓰지 않는다
+    # 카메라가 27도쯤 위에서 내려다본다. 홈페이지 사진의 얼굴이 같은 각으로 보이게 고개를 그만큼 든다
+    UP, TO, SIDE_ = (float(v) for v in opt('--neck', '19,10,0').split(','))
+    NY.TOWARD = Matrix.Rotation(R(TO), 3, 'Z') @ Matrix.Rotation(R(-UP), 3, 'X') @ Matrix.Rotation(R(-SIDE_), 3, 'Y')
+    k = tuple(float(v) for v in opt('--tint', '0.50,0.62,1.02').split(','))          # 노란 전구 밑에서도 홈페이지의 남색으로 보이게 털을 푸르고 깊게 한다
+    NY.FELT = {a: NY.tint(c, k) for a, c in NY.FELT.items()}
+    NY.SHEEN = (NY.SHEEN[0], '#9AA6EE', NY.SHEEN[2])
+    NY.IRIS, NY.SUNK = (0.92, 0.74, 0.42), 1.25          # 눈은 레몬빛으로 뜨지 않게 호박빛을 깊게
+    f = NY.noya(None, SEAT[:3], SEAT[3])
+    f.show('chic')
 else:
     f = FR.MAKE[who](None, SEAT[:3], SEAT[3])
 
@@ -159,10 +166,11 @@ if os.path.exists(mp):
 
 
 ledge = bpy.data.objects['ledge']
+GLOW = []          # 스스로 빛나는 것(소켓, 세기). 가게 불빛 장에만 담는다
 
 
-def shoot(name, show, groups=('base',), pad=0.012, pivot=None, box=None, extra=None, cut=(), on=False):
-    """show에 든 것만 눈에 보이게 하고 그 둘레만 굽는다. 나머지는 그늘을 드리운다. cut에 든 것은 앞을 가린 만큼 도려낸다."""
+def shoot(name, show, groups=('base',), pad=0.012, pivot=None, box=None, extra=None, cut=(), on=False, veil=()):
+    """show에 든 것만 눈에 보이게 하고 그 둘레만 굽는다. 나머지는 그늘을 드리운다. cut에 든 것은 앞을 가린 만큼 도려낸다. veil에 든 것은 가게 불빛 장에서 그늘도 되비침도 주지 않는다."""
     if only and name not in only:
         return
     allv = [o for o in tree(f.root) if o.type in ('MESH', 'CURVE', 'CURVES')]
@@ -195,8 +203,14 @@ def shoot(name, show, groups=('base',), pad=0.012, pivot=None, box=None, extra=N
     r.image_settings.color_depth = '16'
     for g in groups:
         lit.only(*(('night', 'bulbs') if g == 'base' else (g,)))
+        for sk, v in GLOW:
+            sk.default_value = v if g == 'base' else 0.0
+        for o in veil:
+            o.visible_shadow = o.visible_diffuse = g != 'base'
         r.filepath = os.path.join(out, f'{who}_{name}_{g}.exr')
         bpy.ops.render.render(write_still=True)
+    for o in veil:
+        o.visible_shadow = o.visible_diffuse = True
     m = dict(box=box, groups=list(groups))
     if pivot is not None:
         m['pivot'] = uv(pivot)
@@ -218,6 +232,12 @@ def ball_of(ob, c, rx, rz, y=0.0):
 def box_of(ob, x, y, z0, z1):
     P = [uv(world(ob, (a, y, b))) for a in (-x, x) for b in (z0, z1)]
     return (min(p[0] for p in P), min(p[1] for p in P), max(p[0] for p in P), max(p[1] for p in P))
+
+
+def spot(ob, P, pad=0.006):
+    """점들을 모두 담는 화면의 네모"""
+    Q = [uv(world(ob, p)) for p in P]
+    return (min(q[0] for q in Q) - pad, min(q[1] for q in Q) - pad * 0.46, max(q[0] for q in Q) + pad, max(q[1] for q in Q) + pad * 0.46)
 
 
 def away(*obs):
@@ -313,15 +333,148 @@ elif who == 'solio':
     META.update(map=dict(warm='calm', joy='joy', wow='alert', droop='sleep', line='focus', wink='joy'), blink='sleep', float=1)
     heads(tree(f.root) - set().union(*[tree(g) for g in f.eyes.values()]), world(f.body, (0, 0, -0.30)), ball_of(f.body, (0, 0, 0), 0.475, 0.475), box_of(f.body, 0.235, -0.45, -0.085, 0.155), 'calm')
 elif who == 'noya':
-    f.head.rotation_euler = (R(-12), R(-7), 0)
-    eyes = set().union(*[tree(g) for g in f.eyes.values()])
-    tail = tree(*f.parts['tail'])
-    head = tree(f.head) - eyes
+    if '--try' in A:
+        shoot('all', tree(f.root))
+        raise SystemExit
+    # 몸과 머리가 한 겉면이다. 머리를 둘러싼 공 모양으로 목을 갈라, 머리 장은 목을 따라 서서히 옅어지고 몸 장은 턱 밑까지 이어진다.
+    # 겹친 자리의 빛이 같아 가만히 있을 때는 한 장과 똑같고, 고개를 까딱여도 이음매가 보이지 않는다
+    K, BALLS = SEAT[3], f.parts['balls']
+    mid, axis = world(f.body, NY.HEAD), world(f.body, (0.026, 0.016, 0.640))
+    IN, OUT, STUB = 0.268 * K, 0.345 * K, 0.232 * K          # 머리 장이 또렷한 데까지, 다 옅어지는 데, 몸 장이 시작되는 데
+
+    def split(h):
+        """털을 뿌리 자리로 넷(머리, 목, 몸, 목 뒤편)으로 나눈다. 안 보이는 털 수백 올을 빛이 뚫고 가다 까맣게 막히거나, 투명해진 목 너머로 뒤편이 비치지 않게 한다"""
+        p, n, steps = L.ROOT[h.name]
+        co = np.empty(len(h.data.points) * 3, np.float32)
+        h.data.position_data.foreach_get('vector', co)
+        r = np.empty(len(h.data.points), np.float32)
+        h.data.attributes['radius'].data.foreach_get('value', r)
+        co, r = co.reshape(-1, steps, 3), r.reshape(-1, steps)
+        d = np.linalg.norm(p - np.array(NY.HEAD), axis=1)
+        side = np.hypot(p[:, 0] - 0.026, p[:, 1] - 0.016)
+        face_ = (p[:, 2] > NY.HEAD.z - 0.09) | (d < 0.212) | ((p[:, 2] > 0.52) & (side > np.interp(p[:, 2], (0.52, 0.66), (0.245, 0.190))))
+        eye_ = np.array(f.body.matrix_world.inverted() @ cam.location) - p
+        away_ = (n * eye_).sum(1) / np.linalg.norm(eye_, axis=1) < -0.30
+        zone = np.where(face_, 0, np.where(d < 0.372, np.where(away_, 3, 1), 2))
+        res = []
+        for z in range(4):
+            k = zone == z
+            cu = bpy.data.hair_curves.new(f'{h.name}_{z}')
+            cu.add_curves([steps] * int(k.sum()))
+            cu.position_data.foreach_set('vector', co[k].ravel())
+            (cu.attributes.get('radius') or cu.attributes.new('radius', 'FLOAT', 'POINT')).data.foreach_set('value', r[k].ravel())
+            cu.materials.append(h.data.materials[0])
+            o = bpy.data.objects.new(f'{h.name}_{z}', cu)
+            L.link(o, h.parent)
+            res.append(o)
+        bpy.data.objects.remove(h)
+        return res
+    coat = [split(h) for h in f.parts['fur']]
+    top, neck, low = ({c[z] for c in coat} for z in range(3))
+    MODE = []
+    for nm in ('noya_felt', 'noya_yarn', 'noya_lint'):          # 눈에만 비치게 한다. 그늘과 되비침은 그대로다
+        nt = bpy.data.materials['MAT-' + nm].node_tree
+        o = next(q for q in nt.nodes if q.type == 'OUTPUT_MATERIAL')
+        last = o.inputs['Surface'].links[0].from_socket
+
+        def M(op, a, b=None, clamp=False):
+            q = nt.nodes.new('ShaderNodeMath')
+            q.operation, q.use_clamp = op, clamp
+            for sk, v in zip(q.inputs, (a, b)):
+                if v is None:
+                    continue
+                if isinstance(v, (int, float)):
+                    sk.default_value = v
+                else:
+                    nt.links.new(v, sk)
+            return q.outputs[0]
+        geo, away_, sep = nt.nodes.new('ShaderNodeNewGeometry'), nt.nodes.new('ShaderNodeVectorMath'), nt.nodes.new('ShaderNodeSeparateXYZ')
+        away_.operation = 'DISTANCE'
+        away_.inputs[1].default_value = mid
+        nt.links.new(geo.outputs['Position'], away_.inputs[0])
+        nt.links.new(geo.outputs['Position'], sep.inputs[0])
+        d, high = away_.outputs['Value'], M('GREATER_THAN', sep.outputs['Z'], mid.z)
+        ramp = nt.nodes.new('ShaderNodeMapRange')
+        ramp.interpolation_type = 'SMOOTHERSTEP'
+        for k, v in (('From Min', IN), ('From Max', OUT), ('To Min', 1.0), ('To Max', 0.0)):
+            ramp.inputs[k].default_value = v
+        nt.links.new(d, ramp.inputs['Value'])
+        mode = nt.nodes.new('ShaderNodeValue')
+        mode.outputs[0].default_value = 0.0
+        MODE.append(mode)
+        head_ = M('MULTIPLY', M('MAXIMUM', ramp.outputs['Result'], high), M('SUBTRACT', 1.0, geo.outputs['Backfacing']))          # 투명해진 앞면 너머로 안쪽이 비치지 않게
+        flat, side = nt.nodes.new('ShaderNodeCombineXYZ'), nt.nodes.new('ShaderNodeVectorMath')          # 목의 한가운데에서 옆으로 잰 거리. 뺨과 귀 조각이 몸 장에 남지 않게 한다
+        side.operation = 'DISTANCE'
+        side.inputs[1].default_value = (axis.x, axis.y, 0.0)
+        for ax in 'XY':
+            nt.links.new(sep.outputs[ax], flat.inputs[ax])
+        nt.links.new(flat.outputs[0], side.inputs[0])
+        wide, low_ = nt.nodes.new('ShaderNodeMapRange'), axis.z - 0.12 * K          # 목은 위로 갈수록 가늘다
+        for k, v in (('From Min', low_), ('From Max', axis.z + 0.02 * K), ('To Min', 0.245 * K), ('To Max', 0.190 * K)):
+            wide.inputs[k].default_value = v
+        nt.links.new(sep.outputs['Z'], wide.inputs['Value'])
+        cheek = M('MULTIPLY', M('GREATER_THAN', side.outputs['Value'], wide.outputs['Result']), M('GREATER_THAN', sep.outputs['Z'], low_))
+        nape = M('GREATER_THAN', sep.outputs['Z'], mid.z - 0.10 * K)
+        body_ = M('SUBTRACT', 1.0, M('MAXIMUM', M('MAXIMUM', nape, cheek), M('LESS_THAN', d, STUB)))
+        see = M('ADD', M('MULTIPLY', M('COMPARE', mode.outputs[0], 1.0), head_), M('MULTIPLY', M('COMPARE', mode.outputs[0], 2.0), body_), True)
+        see = M('ADD', see, M('COMPARE', mode.outputs[0], 0.0), True)
+        cam_ = nt.nodes.new('ShaderNodeLightPath').outputs['Is Camera Ray']
+        mx, tr = nt.nodes.new('ShaderNodeMixShader'), nt.nodes.new('ShaderNodeBsdfTransparent')
+        nt.links.new(M('MULTIPLY', cam_, M('SUBTRACT', 1.0, see)), mx.inputs[0])
+        # 몸 장에서 갈라진 목 안쪽은 턱 밑의 그늘진 털색으로 채운다. 고개를 까딱일 때 까만 구멍이 비치지 않는다
+        ins, shade = nt.nodes.new('ShaderNodeMixShader'), nt.nodes.new('ShaderNodeEmission')
+        shade.inputs['Color'].default_value, shade.inputs['Strength'].default_value = (0.46, 0.44, 1.0, 1.0), 0.062
+        nt.links.new(M('MULTIPLY', M('MULTIPLY', cam_, geo.outputs['Backfacing']), M('COMPARE', mode.outputs[0], 2.0)), ins.inputs[0])
+        nt.links.new(last, ins.inputs[1])
+        nt.links.new(shade.outputs[0], ins.inputs[2])
+        nt.links.new(ins.outputs[0], mx.inputs[1])
+        nt.links.new(tr.outputs[0], mx.inputs[2])
+        nt.links.new(mx.outputs[0], o.inputs['Surface'])
+    L.scene().cycles.transparent_max_bounces = 64
+    for m in bpy.data.materials:
+        if m.name.startswith('MAT-noya_iris'):
+            nt, b = m.node_tree, next(q for q in m.node_tree.nodes if q.type == 'BSDF_PRINCIPLED')
+            q, sk = nt.nodes.new('ShaderNodeMath'), b.inputs['Emission Strength']
+            q.operation = 'MULTIPLY'
+            nt.links.new(sk.links[0].from_socket, q.inputs[0])
+            nt.links.new(q.outputs[0], sk)
+            GLOW.append((q.inputs[1], 1.0))
+        elif m.name == 'MAT-noya_shine':
+            e = next(q for q in m.node_tree.nodes if q.type == 'EMISSION').inputs['Strength']
+            GLOW.append((e, e.default_value))
+
+    def part(v):
+        for m in MODE:
+            m.outputs[0].default_value = v
     META.update(map=dict(warm='chic', joy='sleep', wow='alert', droop='sleep', line='chic', wink='chic'), blink='sleep')
-    face('chic')
-    shoot('tail', tail, pivot=world(f.body, (0.480, 0.26, 0.400)))
-    shoot('body', tree(f.root) - tree(f.head) - tail)
-    heads(head, world(f.body, (0.0, -0.01, 0.80)), ball_of(f.head, (0, 0, 0.075), 0.22, 0.17), box_of(f.head, 0.245, -0.16, -0.065, 0.165), 'chic')
+    tail = tree(*f.parts['tail'])
+    skin = lambda k: tree(f.eyes[k])
+    pivot = world(f.body, (0.022, 0.016, 0.640))
+    veil = {o for o in bpy.data.objects if o.type == 'MESH' and o not in tree(f.root)}          # 조리대와 통. 붉은 고추장 빛이 가슴에 얼룩지고 그늘이 각지게 지지 않게 한다
+    shoot('tail', tail, pivot=world(f.body, (0.470, 0.25, 0.300)), veil=veil)
+    part(2.0)
+    trunk = dict(box=spot(f.body, [(x, y, z) for x in (-0.36, 0.36) for y in (-0.36, 0.36) for z in (0.0, 0.76)]))
+    hide_ = {o for o in skin('chic') if o.type == 'MESH'}
+    shoot('body', hide_ | neck | low, **trunk)
+    shoot('body_open', hide_ | neck | low, veil=veil, **trunk)
+    META['open'] = 0.90          # 조리대의 그늘은 아랫배에 조금만 남긴다
+    META['mend'] = 0.30          # 묶을 때 목 속의 까만 자리를 둘레의 털빛으로 메운다
+    META.update(tuck=1, ruddy=1.6, seat=-0.13)          # 목이 길어 머리도 늘 조리대 뒤에 있고, 털이 짙어 매울 때 붉은빛을 더 얹는다. 꼬리가 오른쪽으로 나와 있으니 조금 왼쪽에 앉는다
+    part(1.0)
+    HM = NY.lean()
+    at = lambda q: NY.HEAD + HM @ Vector(q)
+    whole = spot(f.body, [at((x, y, z)) for x in (-0.30, 0.30) for y in (-0.24, 0.22) for z in (-0.20, 0.36)] + [(x, y, 0.56) for x in (-0.22, 0.24) for y in (-0.22, 0.24)])
+    eyes_ = spot(f.body, [at((s * NY.EYE[0] + a, NY.EYE[1] - 0.05, NY.EYE[2] + b)) for s in (-1, 1) for a in (-0.128, 0.128) for b in (-0.128, 0.128)])
+    c, e, t, b = uv(world(f.body, at((0, 0, 0)))), uv(world(f.body, at((NY.AX, 0, 0)))), uv(world(f.body, at((0, 0, NY.UPZ)))), uv(world(f.body, at((0, 0, -NY.DNZ))))
+    ball = dict(ball=[c[0], (t[1] + b[1]) / 2, abs(e[0] - c[0]) * 1.06, abs(t[1] - b[1]) / 2 * 1.04])
+    show = lambda k: skin(k) | tree(BALLS[k]) | top | neck
+    f.show('chic')
+    shoot('head', show('chic'), ('base', 'fire'), pivot=pivot, extra=ball, box=whole, veil=veil)
+    META['faces'] = list(f.eyes)
+    for k in f.eyes:
+        f.show(k)
+        shoot('face_' + k, show(k), box=eyes_, veil=veil)
+    f.show('chic')
 elif who == 'bito':
     f.head.rotation_euler = (R(1) - R(21), R(-5), 0)
     eyes = set().union(*[tree(g) for g in f.eyes.values()])
