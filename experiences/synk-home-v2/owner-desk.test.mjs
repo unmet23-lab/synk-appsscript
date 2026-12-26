@@ -547,38 +547,59 @@ test('사장님 업무실', {timeout:200000}, async t => {
     assert.match(result,/배달은 어렵습니다/);
   });
 
-  await t.test('단추를 두 번 눌러도 막 연 창이 닫히거나 고른 답과 채운 예시가 사라지지 않는다',async t=>{
+  await t.test('단추를 두 번 눌러도 둘째 누름은 그 자리에 방금 온 다른 것에 닿지 않는다',async t=>{
     for(const width of [390,1440]){
-      const p=await visit(t,width);
-      const twice=async sel=>{
+      const p=await visit(t,width),open=sel=>p.locator(sel).isVisible();
+      const twice=async(sel,low=.5)=>{
+        await p.waitForTimeout(620); // 앞에서 누른 것과 따로
         const at=p.locator(sel);await at.scrollIntoViewIfNeeded();
-        const b=await at.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
-        await p.mouse.click(x,y);await p.waitForTimeout(200);await p.mouse.click(x,y);await p.waitForTimeout(150);
+        const b=await at.boundingBox(),x=b.x+b.width/2,y=b.y+b.height*low;
+        await p.mouse.click(x,y);await p.waitForTimeout(200);await p.mouse.click(x,y);await p.waitForTimeout(100);
       };
       await twice('#btn-search');
-      assert.ok(await p.locator('#search-modal').isVisible(),width+' 업무 찾기');
-      assert.equal(await p.evaluate(()=>document.activeElement.id),'search-input','둘째 누름이 적을 칸의 초점을 뺏지 않는다');
-      await p.waitForTimeout(500);await p.mouse.click(4,4);
-      assert.ok(await p.locator('#search-modal').isHidden(),'바탕을 따로 누르면 그대로 닫힌다');
+      assert.ok(await open('#search-modal'),width+' 업무 찾기');
+      assert.equal(await p.evaluate(()=>document.activeElement.id),'search-input','적을 칸의 초점이 남는다');
+      await p.mouse.click(4,4);
+      assert.equal(await open('#search-modal'),false,'다른 자리의 바탕은 곧바로 눌러도 닫힌다');
       await twice('#btn-storage');
-      assert.ok(await p.locator('#confirm-modal').isVisible(),width+' 이 기기에 저장');
+      assert.ok(await open('#confirm-modal'),width+' 이 기기에 저장');
       await p.keyboard.press('Escape');
       if(width===390){
         await twice('#btn-menu');
-        assert.ok(await p.locator('#sidebar.is-open').isVisible(),'업무 목록');
-        await p.waitForTimeout(500);await p.locator('#btn-drawer-close').click();
+        assert.ok(await open('#sidebar.is-open'),'업무 목록');
+        await p.waitForTimeout(620);await p.locator('#btn-drawer-close').click();
       }
+      const form=p.locator('#home-form select'),read=()=>form.evaluateAll(all=>all.map(n=>n.value));
+      for(let i=0;i<await form.count();i++)await form.nth(i).selectOption({index:1});
+      const mine=await read();
+      await twice('#home-submit',.85); // 결과가 뜨며 단추가 조금 올라가 그 자리에 「예시 채우기」가 온다
+      assert.deepEqual(await read(),mine,width+' 고른 답이 예시로 바뀌거나 지워지지 않는다');
+      assert.ok(await open('.today-plan'),width+' 맞춤 업무 3가지 보기');
       await twice('#home-sample');
-      assert.ok(await p.locator('.today-plan').isVisible(),width+' 예시 채우기');
-      await p.locator('#home-clear').click();
-      const answers=p.locator('#home-form select');
-      for(let i=0;i<await answers.count();i++)await answers.nth(i).selectOption({index:1});
-      await twice('#home-submit');
-      assert.ok(await p.locator('.today-plan').isVisible(),width+' 맞춤 업무 3가지 보기');
-      assert.ok(await answers.first().inputValue(),'고른 답이 남는다');
-      await p.locator('#home-reset-ans').click();
-      assert.equal(await answers.first().inputValue(),'','다시 진단은 누르는 대로 듣는다');
+      assert.ok(await open('.today-plan'),width+' 예시 채우기');
+      assert.equal((await read())[0],'꽃집');
     }
+  });
+
+  await t.test('지우거나 버리는 물음은 두 번 누르기나 Enter 두 번에 저절로 넘어가지 않는다',async t=>{
+    const key='synk_owners_desk_v1',broken='{"v":1,"rev":7,"state":';
+    const p=await visit(t,1440,'home',`localStorage.setItem('${key}','${broken}')`);
+    const kept=()=>p.evaluate(k=>localStorage.getItem(k),key),title=()=>p.locator('#confirm-title').innerText();
+    await p.locator('#btn-storage').click();await p.waitForTimeout(620);
+    const b=await p.locator('#btn-confirm-ok').boundingBox(),at=[b.x+b.width/2,b.y+b.height/2];
+    await p.mouse.click(...at);await p.waitForTimeout(200);await p.mouse.click(...at);
+    assert.match(await title(),/읽을 수 없는 저장본/);
+    assert.equal(await kept(),broken,'버릴지 읽고 고를 때까지 원래 저장본이 남는다');
+    await p.waitForTimeout(620);await p.mouse.click(...at);
+    await p.waitForFunction(([k,was])=>localStorage.getItem(k)!==was,[key,broken]);
+    const saved=await kept();
+    await p.locator('#btn-reset').focus();await p.keyboard.press('Enter');await p.keyboard.press('Enter');
+    assert.match(await title(),/초기화/);
+    assert.ok(await p.locator('#confirm-modal').isVisible());assert.equal(await kept(),saved);
+    await p.keyboard.press('Shift+Tab');
+    assert.equal(await p.evaluate(()=>document.activeElement.id),'btn-confirm-ok','초점이 창 밖으로 나가지 않는다');
+    await p.keyboard.press('Enter');
+    await p.waitForFunction(k=>localStorage.getItem(k)===null,key);
   });
 
 });

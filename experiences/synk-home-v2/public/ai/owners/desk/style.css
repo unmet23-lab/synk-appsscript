@@ -390,7 +390,8 @@ body {
   min-height: 0;
 }
 
-.workspace:focus {
+.workspace:focus,
+.modal-title:focus {
   outline: none;
 }
 

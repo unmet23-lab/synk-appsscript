@@ -1,4 +1,5 @@
 import { home, profile, care, sureProfile } from './start.js?v=20261226a';
+import { dropSecondPress } from '../sheet/press.mjs?v=20261226a';
 import { order, leads, quote, cash } from './trade.js?v=20261216c';
 import { promo, site } from './create.js';
 import { grants, reviews, guide } from './study.js';
@@ -80,7 +81,6 @@ let toastTimer = 0;
 let ctxTargetPageId = 'home';
 let confirmResolver = null;
 let lastFocusEl = null;
-let openedAt = 0;
 let searchResults = [...PAGES];
 let searchIndex = 0;
 
@@ -574,13 +574,14 @@ async function pushCurrentDraft() {
   }
 }
 
-function openConfirm({ title, desc, okLabel }) {
-  rememberOpener();
+/** 지우거나 버리는 물음은 초점을 제목에 둔다. 여는 단추에서 Enter를 두 번 눌러도 읽기 전에 지워지지 않는다. safe: 잃을 것이 없는 물음 */
+function openConfirm({ title, desc, okLabel, safe = false }) {
+  lastFocusEl = document.activeElement;
   dom.confirmTitle.textContent = title;
   dom.confirmDesc.textContent = desc;
   dom.btnConfirmOk.textContent = okLabel;
   dom.confirmModal.hidden = false;
-  dom.btnConfirmOk.focus();
+  (safe ? dom.btnConfirmOk : dom.confirmTitle).focus();
   return new Promise((resolve) => {
     confirmResolver = resolve;
   });
@@ -600,7 +601,8 @@ async function toggleStorageMode() {
     const ok = await openConfirm({
       title: '개인 기기에서 저장 켜기',
       desc: '공용 컴퓨터가 아닌 개인 기기일 때만 켜 주세요. 작성한 가게 정보와 문의, 수입과 지출 자료를 이 브라우저에 보관합니다.',
-      okLabel: '개인 기기에 저장'
+      okLabel: '개인 기기에 저장',
+      safe: true
     });
     if (!ok) return;
 
@@ -700,7 +702,7 @@ async function resetAllData() {
 }
 
 function openManualCopy(text) {
-  rememberOpener();
+  lastFocusEl = document.activeElement;
   dom.copyArea.value = text;
   dom.copyModal.hidden = false;
   dom.copyArea.focus();
@@ -1172,7 +1174,7 @@ function handleBackAction() {
 }
 
 function openDrawer() {
-  rememberOpener();
+  lastFocusEl = document.activeElement;
   dom.sidebar.classList.add('is-open');
   dom.drawerBackdrop.hidden = false;
   dom.btnMenu.setAttribute('aria-expanded', 'true');
@@ -1184,19 +1186,6 @@ function closeDrawer() {
   dom.sidebar.classList.remove('is-open');
   dom.drawerBackdrop.hidden = true;
   dom.btnMenu.setAttribute('aria-expanded', 'false');
-}
-
-function rememberOpener() {
-  lastFocusEl = document.activeElement;
-  openedAt = performance.now();
-}
-
-// 여는 단추를 두 번 누르면 둘째 누름이 막 열린 창의 바탕에 닿는다. 그 누름은 초점을 뺏지도 창을 닫지도 않는다.
-function closeOnBackdrop(layer, close) {
-  layer.addEventListener('mousedown', (e) => { if (e.target === layer) e.preventDefault(); });
-  layer.addEventListener('click', (e) => {
-    if (e.target === layer && performance.now() - openedAt > 600) close();
-  });
 }
 
 function restoreFocus() {
@@ -1278,7 +1267,7 @@ function renderSearchOptions(query) {
 function openSearchModal() {
   hideContextMenu();
   closeDrawer();
-  rememberOpener();
+  lastFocusEl = document.activeElement;
   dom.searchModal.hidden = false;
   dom.searchInput.setAttribute('aria-expanded', 'true');
   dom.searchInput.value = '';
@@ -1378,7 +1367,7 @@ function trapModalTab(e, container) {
   if (focusables.length === 0) return;
   const first = focusables[0];
   const last = focusables[focusables.length - 1];
-  if (e.shiftKey && document.activeElement === first) {
+  if (e.shiftKey && !focusables.slice(1).includes(document.activeElement)) {
     e.preventDefault();
     last.focus();
   } else if (!e.shiftKey && document.activeElement === last) {
@@ -1394,6 +1383,7 @@ function isEditableTarget(el) {
 }
 
 function bindEvents() {
+  dropSecondPress();
   document.addEventListener('submit', (e) => {
     e.preventDefault();
   }, true);
@@ -1457,7 +1447,7 @@ function bindEvents() {
     restoreFocus();
   });
 
-  closeOnBackdrop(dom.drawerBackdrop, () => {
+  dom.drawerBackdrop.addEventListener('click', () => {
     closeDrawer();
     restoreFocus();
   });
@@ -1504,16 +1494,22 @@ function bindEvents() {
 
   dom.btnConfirmCancel.addEventListener('click', () => closeConfirm(false));
   dom.btnConfirmOk.addEventListener('click', () => closeConfirm(true));
-  closeOnBackdrop(dom.confirmModal, () => closeConfirm(false));
+  dom.confirmModal.addEventListener('click', (e) => {
+    if (e.target === dom.confirmModal) closeConfirm(false);
+  });
 
   dom.btnCopySelect.addEventListener('click', () => {
     dom.copyArea.focus();
     dom.copyArea.select();
   });
   dom.btnCopyClose.addEventListener('click', closeManualCopy);
-  closeOnBackdrop(dom.copyModal, closeManualCopy);
+  dom.copyModal.addEventListener('click', (e) => {
+    if (e.target === dom.copyModal) closeManualCopy();
+  });
 
-  closeOnBackdrop(dom.searchModal, closeSearchModal);
+  dom.searchModal.addEventListener('click', (e) => {
+    if (e.target === dom.searchModal) closeSearchModal();
+  });
 
   dom.searchInput.addEventListener('input', () => {
     searchIndex = 0;
