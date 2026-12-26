@@ -212,6 +212,11 @@ test('권유 스위치는 들어가는 길 셋(Day 마침 권유, 첫 화면의 
   assert.doesNotMatch(read('week-account.mjs'), /INVITE_ON/, '계정 모듈은 스위치를 보지 않는다(길은 week.mjs가 연다)');
 });
 
+test('설정에서 말을 바꾸고 그 자리에서 로그인을 눌러도 바꾼 말로 로그인 화면이 열린다(로그인 화면은 <html lang>을 따른다)', () => {
+  const week = read('week.mjs'), settings = week.slice(week.indexOf('function settings()'));
+  assert.match(settings.slice(0, settings.indexOf('const p = paper(')), /const draw = \(\) => \{[\s\S]*document\.documentElement\.lang = el\.lang = lang\(\);/, '설정 판을 그릴 때마다 화면 말을 맞춘다');
+});
+
 test('로그인한 화면의 빠진 길과 겹친 판을 막는다 — 빈 첫 화면의 설정, 안내 중 다른 탭 로그아웃, 지우기 확인, 판 뒤 사진 막기, 내림, 로그아웃 때 확인 닫기, Enter 기본 단추(GPT 화면 GB3 · GB4 · GB6 · GB7 · GB8 · GB11 · GB12)', () => {
   const week = read('week.mjs'), css = read('week.css'), acc = read('week-account.mjs');
   // GB3: 로그인한 채 진도가 없는 첫 화면에도 설정 단추가 있다(로그아웃 길). 진도가 있는 홈처럼 그때 언어는 설정에서 바꾼다(휴대폰 폭에 셋이 들지 않는다)

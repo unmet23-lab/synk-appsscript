@@ -1,20 +1,8 @@
-// 계정 화면의 영어 판(2026-11-28). 계정 화면에는 언어 틀이 없어서, 화면에 그려진 한국어 글을 사전에 맞는 것만 영어로 바꿔 보인다.
-// 범위는 웹 입구 · 내 홈 · SYNK ID 로그인/가입/비밀번호 찾기의 첫 화면에 보이는 글이다. 사전에 없는 글(드문 오류 안내 등)은 한국어로 남는다.
-// 글만 바꾼다. 주소 · 단추의 동작 · 보내는 값은 건드리지 않고, 사용자가 적은 글(입력 칸 · 이름)은 바꾸지 않는다.
-// 언어는 ① 주소의 ?lang=en|ko ② 이 브라우저에 남긴 고름 ③ synk.im 영어 쪽(/en/…)에서 넘어옴 순으로 정하고, 없으면 한국어다.
-const KEY = 'synk.account.lang';
-
-export function accountLanguage(win = globalThis) {
-  try {
-    const asked = new URLSearchParams(win.location?.search || '').get('lang');
-    if (asked === 'en' || asked === 'ko') { try { win.localStorage?.setItem(KEY, asked); } catch { /* 저장을 막은 브라우저에서는 이번 화면에만 쓴다 */ } return asked; }
-    let saved = null; try { saved = win.localStorage?.getItem(KEY); } catch { saved = null; }
-    if (saved === 'en' || saved === 'ko') return saved;
-    const from = win.document?.referrer;
-    if (from) { const url = new URL(from); if (url.origin === win.location.origin && /^\/en(\/|$)/.test(url.pathname)) { try { win.localStorage?.setItem(KEY, 'en'); } catch { /* 위와 같다 */ } return 'en'; } }
-  } catch { /* 주소를 못 읽으면 한국어 */ }
-  return 'ko';
-}
+// 플랫폼 홈(platform.html)의 영어 판(2026-11-28). 화면에 그려진 한국어 글 가운데 사전에 맞는 것만 영어로 바꿔 보인다(바꾸는 틀은 overlay.mjs).
+// 사전에 없는 글(드문 오류 안내 등)은 한국어로 남는다. SYNK ID 로그인 화면의 글은 세 말로 sign-in-words.mjs에 있다.
+import { accountLanguage } from './account-language.mjs';
+import { startOverlay } from './overlay.mjs';
+export { accountLanguage };
 
 // 언어 고르기(「한국어 / English」): 지금 주소에 ?lang=만 바꿔 다시 연다. 고름은 이 브라우저에 남아 SYNK ID 화면에도 이어진다.
 export function mountLanguageLinks(hosts, { doc = globalThis.document, win = globalThis } = {}) {
@@ -61,30 +49,10 @@ const WORDS = new Map(Object.entries({
   '새로 로그인': 'Sign in again', '다른 계정으로 로그인': 'Use another account', '로그인 취소': 'Cancel sign-in', '저장된 로그인 다시 확인': 'Check saved sign-in again',
   '입장 방법': 'Ways in', '초대코드': 'Invite code', 'Google 계정으로 바로 들어가요.': 'Go straight in with your Google account.', 'Google이나 이메일로 들어가요.': 'Go in with Google or email.', '이메일과 비밀번호는 다음 화면에서 적어요.': 'You enter your email and password on the next screen.', '받은 초대코드나 링크로 들어가요.': 'Go in with the invite code or link you received.',
   '로그인을 확인하고 있어요.': 'Checking your sign-in.', '들어가고 있어요.': 'Going in.', '어서 오세요.': 'Welcome.', '내 홈으로 가요.': 'Taking you home.', '로그인 설정 확인 필요': 'Sign-in setup needed',
-  // SYNK ID 양식
-  'SYNK ID 처음 화면': 'SYNK ID start', '이메일로 로그인해요.': 'Sign in with email.', '이메일과 비밀번호로 로그인해요. 처음이면 아래 「가입하기」를 눌러 주세요.': 'Sign in with your email and password. New here? Choose “Sign up” below.',
-  'Google로 로그인': 'Sign in with Google', '이메일로 로그인': 'Sign in with email', '지금은 Google 로그인을 쓸 수 없어요. 이메일로 로그인해 주세요.': 'Google sign-in is not available right now. Please sign in with email.',
-  '이메일': 'Email', '비밀번호': 'Password', '보기': 'Show', '가리기': 'Hide', '비밀번호 보기': 'Show password', '비밀번호를 잊었어요': 'Forgot password', '로그인': 'Sign in', '처음이세요?': 'New here?', '가입하기': 'Sign up',
-  'SYNK 홈': 'SYNK home', '개인정보 처리 안내': 'Privacy notice', '문의 hello@synk.im': 'Contact hello@synk.im', '로그인 방법': 'Sign-in method', '가입 방법': 'Sign-up method', '최근 사용': 'Last used',
-  '이메일로 가입해요.': 'Sign up with email.', '이메일과 비밀번호로 가입해요. 비밀번호는 8자 이상이에요.': 'Sign up with your email and a password of at least 8 characters.', 'Google로 가입': 'Sign up with Google', '이메일로 가입': 'Sign up with email',
-  '지금은 Google로 가입할 수 없어요. 이메일로 가입해 주세요.': 'Google sign-up is not available right now. Please sign up with email.', '만 14세 이상이에요': 'I am 14 or older', '(필수)': '(required)', '(선택)': '(optional)',
-  '학습 기록을 계정에 저장할게요': 'Save my learning records to my account', '선택하면 연습 기록·도움 방식·화면 설정·게임 난도를 계정에 저장해요. 언제든 저장을 끄거나 삭제를 요청할 수 있어요.': 'If you choose this, practice records, help style, display settings and game difficulty are saved to your account. You can turn it off or ask for deletion at any time.',
-  '학습 기록 저장 안내': 'About saving learning records',
-  '저장하면 연습 기록, 직접 고른 도움 방식과 화면 설정, 게임마다 맞춰진 난도가 계정에 남아 어느 기기와 SYNK 앱에서든 이어져요. 나이·성별이나 성격은 짐작해 저장하지 않아요. 계정 화면에서 언제든 끄고, 내려받고, 삭제를 요청할 수 있어요.': 'When saved, your practice records, the help style and display settings you chose, and the difficulty tuned for each game stay in your account and carry over to any device and SYNK app. We do not guess or store your age, gender or personality. You can turn it off, download it or ask for deletion from the account screen at any time.',
-  '가입하면 이메일과 비밀번호(암호화해 보관)를 로그인과 SYNK 서비스 제공에 쓰고, 계정 삭제 요청을 처리할 때까지 보관해요. 자세한 내용은': 'When you sign up, your email and password (stored encrypted) are used for sign-in and SYNK services and kept until your account deletion request is handled. See the',
-  '에 있어요.': ' for details.', '이미 계정이 있나요?': 'Already have an account?', '로그인하기': 'Sign in',
-  '비밀번호를 다시 정해요.': 'Reset your password.', '가입한 이메일로 새 비밀번호를 정하는 링크를 보내 드려요. Google로 가입했다면 비밀번호가 필요 없어요 — 아래 「로그인하기」로 돌아가 「Google로 로그인」을 눌러 주세요.': 'We will send a link to set a new password to the email you signed up with. If you signed up with Google you do not need a password — go back to “Sign in” below and choose “Sign in with Google”.',
-  '재설정 메일 보내기': 'Send reset email', '비밀번호가 생각났나요?': 'Remembered your password?',
-  // 제품 연결 화면
-  'SYNK ID로 로그인하고 기록을 이어 가요.': 'Sign in with SYNK ID and pick up where you left off.', '로그인하면 내 소속과 이용 권한, 로그인한 기기를 볼 수 있어요.': 'Sign in to see your membership, access and signed-in devices.',
-  'SYNK ID로 로그인하면 이 화면으로 돌아와요.': 'After you sign in with SYNK ID you come back to this screen.', '기본 학습': 'Basic learning', 'SYNK LEVEL로 돌아가기': 'Back to SYNK LEVEL', '로그인과 학습 기록 연결은 따로 정해요.': 'Sign-in and linking learning records are chosen separately.',
-  'SYNK 내 홈': 'SYNK home', 'SYNK ID 로그인 상태': 'SYNK ID sign-in status',
-  // SYNK HANGUL 365가 빌린 WORLD 클라이언트의 갈래(계정 잇기 설계 D2 · D3)
-  '로그인을 마치면 SYNK HANGUL 365로 돌아가요.': 'When you finish signing in, you go back to SYNK HANGUL 365.',
-  'SYNK HANGUL 365로 돌아가려면 SYNK ID로 다시 로그인해 주세요.': 'To go back to SYNK HANGUL 365, sign in with SYNK ID again.',
+  // 플랫폼과 로그인 화면이 함께 쓰는 낱말. 영어는 sign-in-words.mjs와 같아야 한다(시험이 견준다). 뒤의 넷은 로그인 화면의 내 계정 구역에서 전부터 영어로 보이던 글이다
+  '이메일': 'Email', '보기': 'Show', '로그인': 'Sign in', '로그인하기': 'Sign in', 'SYNK ID 로그인 상태': 'SYNK ID sign-in status',
+  '로그인 방법': 'Sign-in method', '비밀번호': 'Password', '재설정 메일 보내기': 'Send reset email', 'SYNK 홈': 'SYNK home',
 }));
-// 포털의 「SYNK ID로 다시 로그인」 길이 부르는 단추 이름(portal.mjs reauthService)
-const REAUTH_BUTTON = { 'SYNK ID로 다시 로그인': 'Sign in again with SYNK ID', 'SYNK ID로 이어서 하기': 'Continue with SYNK ID', 'SYNK ID로 로그인': 'Sign in with SYNK ID' };
 const PLACE = { '웹': 'the web', 'PC 앱': 'the PC app' }, THEME = { '낮': 'light', '밤': 'dark', '기기 설정': 'system' };
 const RULES = [
   [/^(.+) 님$/, (_, name) => name],
@@ -95,13 +63,8 @@ const RULES = [
   [/^화면 테마: (낮|밤|기기 설정)\. 누르면 (낮|밤|기기 설정)\(으\)로 바꿔요$/, (_, now, next) => `Theme: ${THEME[now]}. Press to switch to ${THEME[next]}`],
   [/^화면 테마: (낮|밤|기기 설정)$/, (_, now) => `Theme: ${THEME[now]}`],
   [/^(.+) · SYNK 플랫폼$/, (_, page) => `${WORDS.get(page) || page} · SYNK Platform`],
-  // 포털의 다시 로그인 길 — 앞의 이름은 그 길을 부른 서비스다(Workspace, SYNK HANGUL 365, 등록된 제품 이름)
-  [/^(.+)에서 다시 확인을 요청했어요\. SYNK ID로 한 번 더 로그인해 주세요\.$/, (_, name) => `${name} asked to confirm it is you. Sign in with SYNK ID once more.`],
-  [/^(.+)에서 다시 확인을 요청했어요\. 로그인 화면으로 옮기고 있어요…$/, (_, name) => `${name} asked to confirm it is you. Taking you to sign-in…`],
-  [/^이 브라우저에서 로그아웃하지 못해 다시 로그인을 시작하지 못했어요\. (.+)로 돌아가 「(.+)」(?:을|를) 한 번 더 눌러 주세요\.$/,
-    (_, name, button) => `This browser could not sign out, so signing in again did not start. Go back to ${name} and press “${REAUTH_BUTTON[button] || button}” once more.`],
 ];
-const HANGUL = /[가-힣]/, ATTRS = ['aria-label', 'placeholder', 'title', 'alt'];
+const HANGUL = /[가-힣]/;
 
 export function englishFor(text) {
   if (typeof text !== 'string' || !HANGUL.test(text)) return null;
@@ -111,26 +74,4 @@ export function englishFor(text) {
   return null;
 }
 
-export function startEnglishOverlay(doc = globalThis.document) {
-  if (!doc?.body || doc.documentElement.dataset.accountEnglish === 'true') return;
-  doc.documentElement.dataset.accountEnglish = 'true'; doc.documentElement.lang = 'en';
-  const skip = node => { const el = node.nodeType === 1 ? node : node.parentElement; return !el || !!el.closest('script,style,textarea,[contenteditable="true"],[data-keep-language]'); };
-  const text = node => { if (skip(node)) return; const next = englishFor(node.nodeValue); if (next !== null) { const raw = node.nodeValue; node.nodeValue = (/^\s/.test(raw) ? ' ' : '') + next + (/\s$/.test(raw) ? ' ' : ''); } };
-  const attrs = el => { if (skip(el)) return; for (const name of ATTRS) { const next = englishFor(el.getAttribute(name)); if (next !== null) el.setAttribute(name, next); } };
-  const sweep = root => {
-    if (root.nodeType === 3) return text(root);
-    if (root.nodeType !== 1) return;
-    attrs(root); for (const el of root.querySelectorAll('[aria-label],[placeholder],[title],[alt]')) attrs(el);
-    const walker = doc.createTreeWalker(root, 4); for (let node; (node = walker.nextNode());) text(node);
-  };
-  const title = () => { const next = englishFor(doc.title); if (next !== null) doc.title = next; };
-  sweep(doc.body); title();
-  new MutationObserver(records => {
-    for (const record of records) {
-      if (record.type === 'characterData') text(record.target);
-      else if (record.type === 'attributes') attrs(record.target);
-      else for (const node of record.addedNodes) sweep(node);
-    }
-    title();
-  }).observe(doc.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
-}
+export const startEnglishOverlay = (doc = globalThis.document) => startOverlay({ doc, lang: 'en', find: englishFor });

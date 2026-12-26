@@ -143,7 +143,7 @@ test('계정이 바뀐 뒤 늦게 온 답은 버린다: 처리기는 still로 �
 test('복사한 지 0.6초 동안 보냈어요는 흐리고 누름도 받지 않으며, 지나면 화면이 저절로 풀린다', async () => {
   const h = rig({ cards: [quote('q1', '한가람'), quote('q2', '정다온')], run: { queue: () => ({ ok: true, copied: true, note: '초안을 복사했습니다.' }) } });
   h.c('act:queue:quote:q1:copy'); await tick();
-  assert.deepEqual([h.scene.detail.note, h.acts().at(-2)], ['초안을 복사했습니다.', 'queue:quote:q1:sent:off']);
+  assert.deepEqual([h.scene.detail.note, h.scene.detail.told, h.acts().at(-2)], ['초안을 복사했습니다.', true, 'queue:quote:q1:sent:off']);
   h.now += 200; h.c('act:queue:quote:q1:sent');
   assert.deepEqual([h.scene.detail.cur, h.done], ['queue:quote:q1', {}]);
   const before = h.renders;

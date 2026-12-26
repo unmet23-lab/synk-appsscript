@@ -1,6 +1,8 @@
 import { mountPortal } from './portal.mjs';
 import { createAccountView } from './account-view.mjs';
 import { readConfig } from './core.mjs';
+import { speakSignIn } from './sign-in-words.mjs';
+speakSignIn({ sorry: '요청을 마치지 못했어요. 입력 내용을 확인하고 다시 시도해 주세요.', accountEnglish: true });
 // Explicit, separately built fixture. Real entry points never import this module.
 const params = new URL(location.href).searchParams;
 // ?device: the connect card for an app on this PC (a loopback arrival address) with the signed-in account named.

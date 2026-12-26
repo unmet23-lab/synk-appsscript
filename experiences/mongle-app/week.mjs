@@ -1569,6 +1569,7 @@ function settings() {
     // 다시 그려도 보던 자리를 지킨다. 처음 그릴 때만 맨 위에서 연다(Fable 화면 F1)
     const top = drawn ? $('#over .page')?.scrollTop ?? 0 : 0;
     drawn = true;
+    document.documentElement.lang = el.lang = lang(); // 여기서 말을 바꾸면 곧 이 화면의 말이다. 로그인 화면도 이 말로 열린다
     const T = t();
     const seg = (name, value, list) => `<p class="body" style="margin:26px 0 8px;font-weight:700">${esc(name)}</p><div class="two" style="grid-template-columns:repeat(${list.length},1fr)">${list.map(([k, v, label]) => `<button class="go ghost" data-k="${k}" data-v="${v}" aria-pressed="${value === v}" style="min-height:52px;padding:0 12px;font-size:16px;line-height:1.15;${value === v ? 'background:#000!important;color:#fff' : ''}">${esc(label)}</button>`).join('')}</div>`;
     // 튜터는 얼굴로 고르고, 고른 튜터가 제 말투로 한마디 한다
