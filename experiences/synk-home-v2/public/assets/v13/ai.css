@@ -228,7 +228,8 @@ video.on{opacity:1}
 .cur-steps .cur-min{font-size:22px;font-weight:300;letter-spacing:-.05em;line-height:1.1}
 .cur-prep{padding:0 0 34px;font-size:17px;letter-spacing:-.025em;line-height:1.6}
 .cur-prep b{margin-right:14px;font-weight:800}
-.ex{padding:14px var(--pad) 26px;font-size:14px;letter-spacing:-.015em;line-height:1.7}
+/* 화면에 붙어 내려오는 책상 사진이 안내 줄을 덮지 않게 앞에 세운다 */
+.ex{position:relative;z-index:1;background:#fff;padding:14px var(--pad) 26px;font-size:14px;letter-spacing:-.015em;line-height:1.7}
 
 /* 6. 3분 실습 */
 .tryit{background:var(--b);color:var(--a);padding-top:72px}
@@ -577,8 +578,9 @@ video.on{opacity:1}
 
 /* 영어: 낱말이 길어 큰 글자의 크기와 칸의 폭을 따로 맞춘다 */
 :lang(en) .ttl{letter-spacing:-.045em;word-spacing:.08em}
-:lang(en) :is(.crew h2,.cap b,.names li,.six span,.roles p b,.solo .bar p,.cur-row .t,.cur-worry,.cur-out li,.cur-go,.slot .d,.slot .h,.book dt,.full>p,.tiles .sum,.ask-ctx,.all>summary b,.cta b,.hall .bar .go,.w8,.seg button){letter-spacing:-.025em;word-spacing:.04em}
+:lang(en) :is(.cur-more summary,.crew h2,.cap b,.names li,.six span,.roles p b,.solo .bar p,.cur-row .t,.cur-worry,.cur-out li,.cur-go,.slot .d,.slot .h,.book dt,.full>p,.tiles .sum,.ask-ctx,.all>summary b,.cta b,.hall .bar .go,.w8,.seg button){letter-spacing:-.025em;word-spacing:.04em}
 :lang(en) :is(.roles p,.screen .s>p,.cur-spec div,.cur-steps li,.cur-prep,.info div,.book dd,.go2,.how p,.fact,.ex,#hotel-team,.more p,.bars p,.fit i b,.cap .back,.cur-row .tm){letter-spacing:-.01em}
+:lang(en) :is(.cur-steps .cur-min,.six time){letter-spacing:-.03em}
 :lang(en) .roles p b{letter-spacing:-.03em}
 :lang(en) :is(.tryit .line b,.ip .ip-row b,.how .line b,button.line#copyBtn,.ask .fold>summary.line b,.slot b){letter-spacing:-.045em;word-spacing:.05em}
 :lang(en) .screen h1{letter-spacing:-.05em;word-spacing:.1em}
@@ -625,7 +627,11 @@ video.on{opacity:1}
   :lang(en) .deck{gap:0 18px}
   :lang(en) .deck button{font-size:min(4.4vw,24px)}
   :lang(en) .stage .ttl{font-size:min(8.4vw,68px)}
-  :lang(en) .cap b{font-size:min(4.8vw,34px)}
+  /* 영어는 일의 이름이 길어 한 줄을 다 쓴다. 단추는 큰 시각과 같은 줄의 오른쪽에 두고 그 뒤를 조금 더 어둡게 받친다 */
+  :lang(en) .cap{right:var(--pad);grid-template-columns:1fr auto}
+  :lang(en) .cap b{grid-column:1/-1;font-size:min(4.8vw,34px)}
+  :lang(en) .cap .back{position:static;grid-area:1/2;align-self:end;min-height:44px}
+  :lang(en) .stage[data-k="0"]::after{background:linear-gradient(rgba(5,7,10,.88),rgba(5,7,10,.5) 36%,rgba(5,7,10,0) 56%,rgba(5,7,10,.7) 82%,rgba(5,7,10,.82))}
   :lang(en) .crew h2{font-size:min(4.9vw,38px)}
   :lang(en) .roles h3{font-size:min(18.4vw,140px)}
   :lang(en) .crew .seg{display:grid;grid-template-columns:repeat(3,1fr) auto}
@@ -734,5 +740,6 @@ video.on{opacity:1}
 }
 /* 글자를 많이 키워 둔 가장 좁은 휴대폰의 영어: 과정 안내의 이름과 값을 위아래로 세운다 */
 @media (max-width:340px){.big:lang(en) .cur-spec div{grid-template-columns:minmax(0,1fr);gap:0}}
+@media (max-width:343px){.won li{grid-template-columns:minmax(0,1fr);padding-bottom:7px}}
 /* 영어는 글이 길어, 편성과 강사 아래 안내를 두 줄로 접어 링크 셋을 한 줄에 세운다. 창이 좁아 줄이 바뀌면 오른쪽에 맞춘다 */
 @media (min-width:1001px) and (orientation:landscape){:lang(en) :is(#formats,#instructors) .more{justify-content:flex-end}:lang(en) :is(#formats,#instructors) .more p{flex-basis:22em}}

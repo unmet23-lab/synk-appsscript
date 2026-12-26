@@ -199,12 +199,14 @@ test('홈페이지 이동 준비', async t => {
   });
 
   await t.test('강의 쪽 「회사의 하루」는 재생을 불러야 영상을 받는 아이폰에서도 시작해 하루를 한 바퀴 돈다', async t => {
-    for (const start of ['/ai/', '/en/ai/']) {
+    // 낮, 자정 바로 앞, 자정 바로 뒤. 마지막 것은 그림을 처음 한 번씩 받지 못한다
+    for (const [start, minute, broken] of [['/ai/', 735, false], ['/en/ai/', 1435, false], ['/ai/', 5, true]]) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
       page.setDefaultTimeout(20000);
       t.after(() => page.close());
       // 가짜 영상: 재생을 부르기 전에는 아무것도 받지 않고, 자리를 옮기는 사이에 앞 장(0.04초)이 한 번 스치고, 끝에 닿으면 되풀이하지 않고 멎는다
-      await page.addInitScript(() => {
+      await page.addInitScript(minute => {
+        Date.now = () => Date.UTC(2026, 11, 26, -9, minute);
         const V = HTMLVideoElement.prototype, S = new WeakMap(), of = v => S.get(v) || (S.set(v, { t: 0, paused: true, ready: 0, seeking: false, rate: 1, calls: [] }), S.get(v));
         const put = (name, get, set) => Object.defineProperty(V, name, { configurable: true, get() { return get(of(this)); }, set(x) { set && set(of(this), x, this); } });
         const frame = (v, t) => { const s = of(v), c = s.calls; s.calls = []; c.forEach(f => f(0, { mediaTime: t })); };
@@ -223,11 +225,13 @@ test('홈페이지 이동 준비', async t => {
           return new Promise(ok => setTimeout(() => { s.ready = 4; ok(); }, 60));
         };
         window.seenTimes = [];
-      });
+      }, minute);
+      const asked = new Set();
       await page.route('**/*', route => {
         const request = route.request(), url = new URL(request.url());
         if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
         const css = url.pathname.endsWith('.css');
+        if (broken && url.pathname.endsWith('.webp') && !asked.has(url.pathname)) { asked.add(url.pathname); return route.fulfill({ status: 503, headers: { 'Cache-Control': 'no-store' } }); }
         if (/\/a[-\d]*day\/|\.webp$/.test(url.pathname) && url.origin !== origin) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>' });
         if (url.origin !== origin || !(css || url.pathname === '/assets/v13/ai.js')) return route.abort();
         return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
@@ -236,13 +240,42 @@ test('홈페이지 이동 준비', async t => {
       await page.evaluate(() => {
         const clock = document.querySelector('.wall .cap time'), film = document.querySelector('.wall .sky video');
         new MutationObserver(() => { if (film.classList.contains('on')) window.seenTimes.push(clock.textContent); }).observe(clock, { childList: true, characterData: true, subtree: true });
+        new MutationObserver(() => { if (film.classList.contains('on')) window.firstSlot ??= document.querySelector('.wall input').value; }).observe(film, { attributes: true, attributeFilter: ['class'] });
         document.querySelector('.wall').scrollIntoView({ block: 'center', behavior: 'instant' });
       });
       // 영상이 드러났다가, 하루를 다 돌고 지금 시각의 그림으로 돌아온다
       await page.waitForFunction(() => document.querySelector('.wall .sky video').classList.contains('on'));
-      await page.waitForFunction(() => !document.querySelector('.wall .sky video').classList.contains('on') && document.querySelector('.wall .sky video').paused);
+      await page.waitForFunction(() => document.querySelector('.wall .sky video').paused && document.querySelector('.wall .sky img.now').naturalWidth > 0 && !document.querySelector('.wall .sky video').classList.contains('on'));
+      assert.equal(+(await page.evaluate(() => window.firstSlot)), Math.floor(minute / 10), `${start}: 지금 시각의 칸에서 떠나지 않았다`);
+      assert.equal(await page.evaluate(() => document.querySelector('.wall .cap time').textContent), String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0'), `${start}: 지금 시각으로 돌아오지 않았다`);
       const hours = new Set((await page.evaluate(() => window.seenTimes)).map(x => +x.slice(0, 2)));
       assert.ok(hours.size >= 20, `${start}: 하루의 스물네 시간 가운데 ${hours.size}시간만 지나갔다`);
+    }
+  });
+
+  await t.test('강의 쪽의 붙어 내려오는 사진은 안내 줄을 덮지 않고, 영어 휴대폰의 「지금으로」는 긴 이름과 다른 줄에 선다', async t => {
+    for (const [start, width, height] of [['/ai/', 1440, 900], ['/en/ai/', 1440, 900], ['/en/ai/', 390, 844]]) {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+      t.after(() => page.close());
+      await page.route('**/*', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (request.isNavigationRequest()) return route.fulfill({ contentType: 'text/html', body: source(url.pathname.slice(1) + 'index.html') });
+        const css = url.pathname.endsWith('.css');
+        if (url.origin !== origin || !(css || url.pathname === '/assets/v13/ai.js')) return route.abort();
+        return route.fulfill({ contentType: css ? 'text/css' : 'text/javascript', body: source(url.pathname.slice(1)) });
+      });
+      await page.goto(origin + start, { waitUntil: 'load' });
+      const seen = await page.evaluate(() => {
+        const note = document.querySelector('#curriculum .ex');
+        note.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const box = note.getBoundingClientRect(), top = document.elementFromPoint(box.left + 60, box.top + box.height / 2);
+        const bar = document.querySelector('.wall input');
+        bar.value = 6; bar.dispatchEvent(new Event('input', { bubbles: true }));
+        const name = document.querySelector('.wall .cap b').getBoundingClientRect(), back = document.querySelector('.wall .back').getBoundingClientRect();
+        return { note: top === note, apart: back.height > 0 && (back.bottom <= name.top + 1 || back.left >= name.right) };
+      });
+      assert.ok(seen.note, `${start} ${width}: 안내 줄이 사진에 가려졌다`);
+      assert.ok(seen.apart, `${start} ${width}: 단추가 일의 이름과 겹친다`);
     }
   });
 });
