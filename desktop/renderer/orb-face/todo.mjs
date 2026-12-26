@@ -573,8 +573,10 @@ export function installTodo(core) {
     }
     const api = core.getOpsApi(), action = o.choose ? 'choose' : o.make ? 'export' : o.connect ? 'connect' : o.create ? 'setup' : '';
     if (!action || !api || typeof api.run !== 'function' || !core.opsAllowed() || typeof core.opsData?.revision !== 'string') return { ok: false, note: OPS_NOTE.fail };
-    const input = { action, revision: core.opsData.revision, ...(o.choose ? { id: o.id, choice: o.choose } : o.make ? { id: o.id } : {}) };
-    return Promise.resolve().then(() => api.run(input)).catch(() => null).then(res => {
+    const input = revision => ({ action, revision, ...(o.choose ? { id: o.id, choice: o.choose } : o.make ? { id: o.id } : {}) });
+    // 메일함을 읽는 동의와 폴더 연결은 보신 판 그대로일 때만 한다. 그사이 메일함이 달라졌을 수 있다
+    const asked = (o.choose || o.make) && !/^(?:order|web)-/.test(o.id) ? core.opsAsk(o.id, input, still) : Promise.resolve().then(() => api.run(input(core.opsData.revision))).catch(() => null);
+    return asked.then(res => {
       if (!still()) return { stale: true };
       if (res?.ok === true && res.data && typeof res.data === 'object') {
         // 먼저 시작한 읽기가 늦게 와도 이 답을 덮지 못하게 세대를 올린다
@@ -588,7 +590,7 @@ export function installTodo(core) {
         return o.choose ? { ok: true, say: '가게 업무에 적었습니다.' } : { ok: true, gone: true, say: '업무 폴더를 연결했습니다.' };
       }
       if (res?.code === 'CANCELLED') return { stale: true };
-      if (res?.code === 'STALE') { core.requestOpsSnapshot(true); return { ok: false, note: OPS_NOTE.stale }; }
+      if (res?.code === 'STALE') { if (!res.reread) core.requestOpsSnapshot(true); return { ok: false, note: OPS_NOTE.stale }; }
       // 까닭은 본체가 안다. 가게 업무 방처럼 그 글을 그대로 보이고, 빈 폴더를 골랐을 때만 이 줄의 단추로 다음 일을 일러 준다
       const why = typeof res?.message === 'string' ? res.message.trim() : '';
       return { ok: false, note: o.connect && res?.code === 'EMPTY' ? OPS_NOTE.empty : why || OPS_NOTE.fail };

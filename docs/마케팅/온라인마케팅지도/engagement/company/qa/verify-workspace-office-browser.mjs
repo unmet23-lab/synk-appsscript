@@ -31,6 +31,8 @@ await 화면시험({분:8},async()=>{
    overflowX:document.documentElement.scrollWidth>Math.ceil(window.visualViewport?.width||window.innerWidth)};
  });
  const scene=async(name,wait=450)=>{await page.waitForTimeout(wait);await page.screenshot({path:join(output,name+'.png')});return state();};
+ // 줄 한가운데에는 마우스를 올리면 단추가 뜬다. 사람처럼 제목 쪽을 누른다
+ const ROW={position:{x:60,y:20}};
  const row=key=>page.locator(`#ws-inbox-body .ws-row[data-key="${key}"]`);
  const backgroundRender=()=>page.evaluate(()=>{workspaceRepaint.background=true;try{render();}finally{workspaceRepaint.background=false;}});
  try{
@@ -59,18 +61,18 @@ await 화면시험({분:8},async()=>{
   await context.route(/\/messenger\/api\/messages\/mm1\/task/,route=>{chatDone=true;return json(route,{ok:true});});
   const card=(id,kind,title,badge)=>({key:`collected:${kind}:${id}`,source:'collected',kind,id,title,summary:'시험용 수집 자료입니다.',detail:'',badge,href:`/?tab=research&section=${kind}`,okLabel:'써 볼 것',noLabel:'안 씀',multiChoice:false,payload:{section:kind,id},decide:{method:'POST',url:`/api/collected/${kind}/decision`,ok:{id,status:'써 볼 것',expectedDecidedAt:null},no:{id,status:'안 씀',expectedDecidedAt:null}}});
   await context.route(/\/api\/ops-quick-decisions$/,route=>json(route,{totalRemaining:2,hasMore:false,partial:false,bySource:{opsApprovals:0,tipShares:0,collected:2,rsiHealth:0},items:[card('d1','design','주간 보기의 고정 머리줄','디자인 참고'),card('d2','contest','청년 창업 지원사업 2차 모집','공모전과 지원사업')]}));
-  await page.goto(fixture.base+'/?tab=home');await page.waitForFunction(()=>typeof workspaceInbox!=='undefined'&&workspaceInbox.sel==='qd',null,{timeout:15000});
+  await page.goto(fixture.base+'/?tab=home');await page.waitForFunction(()=>typeof workspaceInbox!=='undefined'&&workspaceInbox.sel==='crm:c1',null,{timeout:15000});
 
   let s=await scene('01-1440-first');
-  check('처음 고름이 내 차례 첫 줄(결재)',s.sel==='qd'&&s.detailKey==='qd',`${s.sel} ${s.detailKey}`);
-  check('줄 순서: 결재, 급한 일, 답을 기다리는 사람',s.rows[0]==='qd'&&s.rows.includes('crm:c1')&&s.rows.includes('chat:t1'),s.rows.join(','));
-  check('한 줄만 tabindex 0',s.tabbable.length===1&&s.tabbable[0]==='qd',s.tabbable.join(','));
+  check('처음 고름이 내 차례 첫 줄(급한 손님)',s.sel==='crm:c1'&&s.detailKey==='crm:c1',`${s.sel} ${s.detailKey}`);
+  check('줄 순서: 급한 일, 답을 기다리는 사람, 결재',s.rows[0]==='crm:c1'&&s.rows.includes('chat:t1')&&s.rows.indexOf('chat:t1')<s.rows.indexOf('qd'),s.rows.join(','));
+  check('한 줄만 tabindex 0',s.tabbable.length===1&&s.tabbable[0]==='crm:c1',s.tabbable.join(','));
   check('늦은 일이 상태줄에 보임',/늦은 일 [1-9]/.test(s.status),s.status);
-  await row('qd').focus();await page.keyboard.press('j');s=await scene('02-1440-j');
+  await row('crm:c1').focus();await page.keyboard.press('j');s=await scene('02-1440-j');
   check('J가 다음 줄을 고르고 초점도 옮김',s.sel===s.rows[1]&&s.active.includes(`[${s.rows[1]}]`)&&s.detailKey===s.sel,`${s.sel} ${s.active}`);
-  await page.keyboard.press('k');s=await state();check('K가 위 줄로',s.sel==='qd',s.sel);
+  await page.keyboard.press('k');s=await state();check('K가 위 줄로',s.sel==='crm:c1',s.sel);
   await page.keyboard.press('ArrowDown');await page.keyboard.press('ArrowDown');s=await state();check('줄 위 화살표 아래 두 번',s.sel===s.rows[2],s.sel);
-  await row('crm:c1').click({button:'right'});s=await scene('03-1440-menu');
+  await row('crm:c1').click({button:'right',...ROW});s=await scene('03-1440-menu');
   check('오른쪽 클릭이 먼저 고르고 메뉴를 엶',s.sel==='crm:c1'&&/열기/.test(s.menu)&&/나중에/.test(s.menu)&&/답하기/.test(s.menu),`${s.sel} | ${s.menu}`);
   await page.keyboard.press('j');s=await state();check('메뉴가 열린 동안 J가 먹지 않음',s.sel==='crm:c1',s.sel);
   await page.keyboard.press('Escape');s=await state();check('Esc가 메뉴를 닫고 줄로 초점',!s.menu&&s.active.includes('[crm:c1]'),s.active);
@@ -78,7 +80,7 @@ await 화면시험({분:8},async()=>{
   check('H가 미루고 다음 줄을 고르며 되돌리기 알림',s.skipped==='crm:c1'&&s.sel!=='crm:c1'&&/나중에 볼 일로 옮겼습니다/.test(s.toast),`${s.skipped} ${s.sel} ${s.toast}`);
   check('미룬 일이 맨 뒤 띠로',s.rows.at(-1)==='crm:c1',s.rows.join(','));
   await page.locator('.ws-toast button').click();s=await state();check('되돌리기가 제자리로',!s.skipped&&s.sel==='crm:c1',`${s.skipped} ${s.sel}`);
-  await row('client:w1').click();await page.locator('[data-action="ws-client-note"]').click();
+  await row('client:w1').click(ROW);await page.locator('[data-action="ws-client-note"]').click();
   await page.locator('#ws-client-note').fill('두 번째 장면 자막을 빼 주세요');
   await page.evaluate(()=>{workspaceTurn.clients.data={...workspaceTurn.clients.data,items:workspaceTurn.clients.data.items.map(x=>x.id==='w1'?{...x,text:x.text+' (한 번 더 보냄)'}:x)};workspaceTurnPaint();});
   s=await scene('05-1440-keep');check('바깥 그리기가 적던 글을 지키고 한 줄을 더함',s.note==='두 번째 장면 자막을 빼 주세요'&&s.keep,`${s.note} ${s.keep}`);
@@ -87,15 +89,15 @@ await 화면시험({분:8},async()=>{
   check('수정 요청 칸에서 초점이 떠난 뒤 전체 그리기가 와도 적던 글이 남음',s.note==='두 번째 장면 자막을 빼 주세요',String(s.note));
   await page.locator('#ws-client-note').press('Escape');s=await state();check('글이 있으면 Esc가 폼을 닫지 않음',s.noteFor==='client:w1',s.noteFor);
   await page.locator('[data-action="ws-client-note-cancel"]').click();s=await state();check('그만두기가 폼을 닫음',!s.noteFor&&s.note===null,`${s.noteFor} ${s.note}`);
-  await row('chat:t1').click();const before=(await state()).rows;
+  await row('chat:t1').click(ROW);const before=(await state()).rows;
   await page.keyboard.press('Control+Enter');s=await scene('06-1440-done',1500);const at=before.indexOf('chat:t1');
   check('Ctrl Enter 처리 뒤 같은 자리의 다음 일',!s.rows.includes('chat:t1')&&s.sel===s.rows[Math.min(at,s.rows.length-1)],`${s.sel} ${s.rows.join(',')}`);
-  await row('qd').click();await page.waitForTimeout(300);
+  await row('qd').click(ROW);await page.waitForTimeout(300);
   const marked=await page.evaluate(()=>{const n=document.querySelector('#ws-inbox-detail [data-qd-root]');if(n)n.__live=true;return Boolean(n);});
   await backgroundRender();const kept=await page.evaluate(()=>document.querySelector('#ws-inbox-detail [data-qd-root]')?.__live===true);
   check('배경 전체 그리기가 살아 있는 결재판을 옮겨 둠',marked&&kept,`${marked} ${kept}`);
   await page.locator('.ws-rz[data-rz="list"]').focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight');
-  const w=await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--ws-list-w').trim());check('손잡이 화살표로 목록 폭 +32',w==='392px',w);
+  const w=await page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--ws-list-w').trim());check('손잡이 화살표로 목록 폭 +32(기본 340)',w==='372px',w);
   await page.keyboard.press('Enter');
   // 결재 바로가기(운영 승인함 줄)와 갈래 단추에 초점을 둔 채 바깥에서 수가 바뀌어도 초점이 그 단추에 남는다
   await page.evaluate(()=>{window.__opsCount=opsApprovalsPendingCount;window.__opsN=2;opsApprovalsPendingCount=()=>window.__opsN;workspaceTurnPaint();});
@@ -112,7 +114,7 @@ await 화면시험({분:8},async()=>{
   await page.evaluate(()=>{workspaceTurn.crm.data=window.__crm;workspaceTurnPaint();});
   for(const theme of ['paper','night']){
    await page.evaluate(t=>{window.SynkLobbyTheme.set(t);},theme);
-   await row('crm:c1').click();await scene(`07-1440-${theme}-crm`);
+   await row('crm:c1').click(ROW);await scene(`07-1440-${theme}-crm`);
    if(theme==='night'){
     const toastAt=await page.evaluate(async()=>{wsOfficeToast('알림 자리 확인',{label:'되돌리기',run:()=>{}});notify('앱 알림 자리 확인');await new Promise(r=>setTimeout(r,250));const r=e=>{const b=document.querySelector(e)?.getBoundingClientRect();return b?{l:b.left,t:b.top,r:b.right,b:b.bottom}:null;};const out={toast:r('.ws-toast'),app:r('#toast'),dock:r('.ws-dock'),status:r('.ws-statusbar')};wsOfficeToastHide();document.getElementById('toast')?.classList.remove('visible','show');return out;});
     const meet=(a,b)=>a&&b&&a.l<b.r&&b.l<a.r&&a.t<b.b&&b.t<a.b;
@@ -124,12 +126,12 @@ await 화면시험({분:8},async()=>{
    check(`${theme} 1440 속성은 오른쪽 칸 한 곳에만(자세히 위 띠는 숨김)`,once[0]==='none'&&once[1]!=='none',once.join(' '));
    const keysText=await page.evaluate(()=>(document.querySelector('[data-ws-status-keys]')?.textContent||'').replace(/\s+/g,' ').trim());
    check(`${theme} 1440 상태줄 글쇠 안내가 고른 일의 단추 이름 그대로`,/메일 보내기/.test(keysText)&&/답장 복사/.test(keysText)&&/나중에/.test(keysText)&&!/답하기|처리|김하린/.test(keysText),keysText);
-   await row('qd').click();await scene(`08-1440-${theme}-qd`);
+   await row('qd').click(ROW);await scene(`08-1440-${theme}-qd`);
    const fold=await page.evaluate(()=>({props:getComputedStyle(document.getElementById('ws-inbox-props')).display,right:Math.round(document.getElementById('ws-inbox-detail').getBoundingClientRect().right),width:innerWidth}));
    check(`${theme} 1440 결재판은 빈 속성 칸을 접고 자세히가 끝까지`,fold.props==='none'&&fold.right>=fold.width-1,JSON.stringify(fold));
   }
   // 자세히 아래 고정 칸(시안 셋째 판): 답장 칸과 주 단추가 자세히 칸 맨 아래 끝까지, 오른쪽 칸은 속성 관련 기록, 목록 줄은 받은 때와 남긴 말
-  await row('crm:c1').click();await page.waitForTimeout(300);
+  await row('crm:c1').click(ROW);await page.waitForTimeout(300);
   const dockWide=await page.evaluate(()=>{const dock=document.querySelector('#ws-inbox-detail .ws-dock'),col=document.getElementById('ws-inbox-detail'),reply=document.getElementById('ws-reply'),send=dock?.querySelector('[data-action="ws-crm-send"]');if(!dock||!col||!send)return null;const d=dock.getBoundingClientRect(),c=col.getBoundingClientRect(),b=send.getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return {gap:Math.round(c.bottom-d.bottom),left:Math.round(d.left-c.left),right:Math.round(c.right-d.right),reply:reply?.value||'',send:send.innerText.replace(/\s+/g,' ').trim(),sendRight:Math.round(d.right-b.right),hit:Boolean(hit&&send.contains(hit))};});
   check('1440 답장 칸과 단추가 자세히 칸 맨 아래에 붙음',Boolean(dockWide)&&dockWide.gap===0&&dockWide.left===0&&dockWide.right<=12&&dockWide.hit,JSON.stringify(dockWide));
   check('1440 답장 칸에 AI 초안, 주 단추는 받는 사람 이름과 오른쪽 끝',/견적을 내일 오전까지/.test(dockWide?.reply||'')&&dockWide?.send==='김하린 님께 메일 보내기'&&dockWide.sendRight>=0&&dockWide.sendRight<=44,JSON.stringify(dockWide));
@@ -147,7 +149,7 @@ await 화면시험({분:8},async()=>{
   await page.evaluate(()=>workspaceTurnPaint());await backgroundRender();
   let kept2=await page.evaluate(()=>({v:document.getElementById('ws-reply')?.value||'',keep:Boolean(document.querySelector('[data-ws-keep]'))}));
   check('바깥 그리기와 배경 전체 그리기가 고쳐 쓴 답장을 지킴',kept2.v.startsWith('김하린 님, 견적을')&&!kept2.keep,JSON.stringify(kept2));
-  await row('crm:c2').click();await row('crm:c1').click();await page.waitForTimeout(200);
+  await row('crm:c2').click(ROW);await row('crm:c1').click(ROW);await page.waitForTimeout(200);
   kept2=await page.evaluate(()=>document.getElementById('ws-reply')?.value||'');
   check('다른 일을 보고 돌아와도 고쳐 쓴 답장이 남음',kept2.startsWith('김하린 님, 견적을'),kept2);
   await page.locator('#ws-reply').focus();await page.keyboard.press('Control+Enter');
@@ -160,11 +162,11 @@ await 화면시험({분:8},async()=>{
   // 흰 판과 검정 판 모두에서 잰다(카본 K2)
   for(const theme of ['night','paper']){
    await page.evaluate(t=>{window.SynkLobbyTheme.set(t);},theme);
-   await row('crm:c1').click();await page.waitForTimeout(250);
+   await row('crm:c1').click(ROW);await page.waitForTimeout(250);
    const chip=await page.evaluate(()=>{const b=document.querySelector('#ws-inbox-detail .ws-dock [data-action="ws-crm-send"]'),c=document.querySelector('#ws-inbox-detail .ws-dock [data-action="ws-crm-copy"]');if(!b||!c)return null;const s=getComputedStyle(b,'::after'),t=getComputedStyle(c,'::after');return {send:b.dataset.kbd,copy:c.dataset.kbd,sendAfter:s.content,copyAfter:t.content,shown:s.display,color:s.color,bg:window.__effBg(b,'::after'),copyColor:t.color,copyBg:window.__effBg(c,'::after'),name:b.textContent.replace(/\s+/g,' ').trim()};});
    check(`고정 칸 단추에 글쇠 표(Ctrl Enter, R)가 단추 이름과 섞이지 않고 4.5:1로 보임(${theme==='night'?'검정':'흰'} 판)`,Boolean(chip)&&chip.send==='Ctrl Enter'&&chip.copy==='R'&&!/^(none|normal)$/.test(chip.sendAfter)&&chip.shown!=='none'&&chip.name==='김하린 님께 메일 보내기'&&contrast(chip.color,chip.bg)>=4.5&&contrast(chip.copyColor,chip.copyBg)>=4.5,JSON.stringify(chip));
   }
-  await page.evaluate(()=>{window.SynkLobbyTheme.set('night');});await row('crm:c1').click();await page.waitForTimeout(250);
+  await page.evaluate(()=>{window.SynkLobbyTheme.set('night');});await row('crm:c1').click(ROW);await page.waitForTimeout(250);
   const sideLink=page.locator('#ws-side a.ws-side-link[href]').first();
   if(await sideLink.count()){
    await sideLink.focus();await page.keyboard.press('Control+Enter');await page.waitForTimeout(400);
@@ -172,17 +174,17 @@ await 화면시험({분:8},async()=>{
    for(const extra of context.pages())if(extra!==page)await extra.close();
    check('링크에 초점을 둔 Ctrl Enter는 주 단추를 누르지 않음(새 탭 열기는 링크 몫)',!linkKey.form&&sendPosts===0&&linkKey.sel==='crm:c1',JSON.stringify({...linkKey,sendPosts}));
   }else check('링크에 초점을 둔 Ctrl Enter 확인(사이드바 링크)',false,'링크 없음');
-  await row('crm:c1').click({button:'right'});await page.waitForTimeout(150);
+  await row('crm:c1').click({button:'right',...ROW});await page.waitForTimeout(150);
   await page.keyboard.press('Control+KeyH');await page.waitForTimeout(200);s=await state();
   for(const extra of context.pages())if(extra!==page)await extra.close();
   check('메뉴가 열린 동안 Ctrl 글쇠는 브라우저 몫(메뉴만 닫고 나중에를 하지 않음)',!s.menu&&!s.skipped&&s.sel==='crm:c1',`${s.menu} | ${s.skipped} | ${s.sel}`);
-  await row('qd').click();await page.waitForTimeout(300);
+  await row('qd').click(ROW);await page.waitForTimeout(300);
   const qdGone=await page.evaluate(()=>{const keep={data:qdState.data,error:qdState.error};const read=()=>{const d=document.querySelector('#ws-inbox-detail-body .ws-dempty');return {sel:workspaceInbox.sel,title:d?.querySelector('h2')?.textContent||'',retry:d?.querySelector('[data-action="ws-turn-retry"]')?.dataset.group||''};};
    qdState.data=null;qdState.error=null;workspaceTurnPaint();const loading=read();
    qdState.error=new Error('결재 자료 시험 실패');workspaceTurnPaint();const failed=read();
    qdState.data=keep.data;qdState.error=keep.error;workspaceTurnPaint();return {loading,failed,back:Boolean(document.querySelector('#ws-inbox-detail [data-qd-root]'))};});
   check('결재 줄을 고른 채 결재 자료를 읽는 중이면 읽는 중, 못 읽으면 다시 읽기(빠졌다고 하지 않음)',qdGone.loading.sel==='qd'&&qdGone.loading.title==='결재할 안건을 확인하는 중입니다'&&qdGone.failed.title==='다시 불러오지 못했습니다'&&qdGone.failed.retry==='qd'&&qdGone.back,JSON.stringify(qdGone));
-  await row('crm:c1').click();
+  await row('crm:c1').click(ROW);
   for(const [vw,vh] of [[1280,800],[1180,820],[1100,800],[960,720],[800,700],[761,700]]){
    await page.setViewportSize({width:vw,height:vh});s=await scene(`10-${vw}`,350);check(`${vw} 가로 넘침 없음`,!s.overflowX);
    if(vw===1180){const mix=await page.evaluate(()=>{const said=document.querySelector('#ws-inbox-detail .ws-said-t'),hist=document.querySelector('#ws-inbox-detail .ws-hist-inline .ws-hist-x');if(!said||!hist)return null;const a=getComputedStyle(said),b=getComputedStyle(hist);return {said:[a.color,a.fontSize],hist:[b.color,b.fontSize]};});
@@ -231,7 +233,7 @@ await 화면시험({분:8},async()=>{
   await page.keyboard.press('Escape');await page.waitForTimeout(250);
   if(await page.evaluate(()=>document.getElementById('ws-tools-toggle')?.getAttribute('aria-expanded')==='true'))await page.locator('#ws-tools-scrim').click();
   await page.waitForTimeout(200);
-  await row('crm:c2').click();s=await scene('21-390-detail');check('휴대폰 줄 누르면 자세히와 기록 한 칸',s.detailOpen==='open'&&s.hist==='crm:c2',`${s.detailOpen} ${s.hist}`);
+  await row('crm:c2').click(ROW);s=await scene('21-390-detail');check('휴대폰 줄 누르면 자세히와 기록 한 칸',s.detailOpen==='open'&&s.hist==='crm:c2',`${s.detailOpen} ${s.hist}`);
   const note=await page.evaluate(()=>document.querySelector('#ws-inbox-detail .ws-said.is-note .ws-said-h')?.textContent||'');
   check('휴대폰 유학 상담 자세히는 자동 알림 이름과 때를 단다',/상담 알림/.test(note)&&/\d+:\d{2}/.test(note),note);
   const histPhone=await page.evaluate(()=>{const h=document.querySelector('#ws-inbox-detail .ws-hist-inline');return h&&getComputedStyle(h).display!=='none'?h.textContent.replace(/\s+/g,' ').trim():'';});
@@ -246,7 +248,7 @@ await 화면시험({분:8},async()=>{
   const tabBack=await page.evaluate(()=>getComputedStyle(document.querySelector('.ws-tabbar')).display);check('목록으로 돌아오면 아래 탭이 다시 보임',tabBack!=='none',tabBack);
   await page.setViewportSize({width:1440,height:900});s=await scene('24-back-1440');check('넓게 돌아오면 고른 일 그대로',s.sel===phoneSel&&s.detailKey===phoneSel,`${s.sel} ${s.detailKey}`);
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);
-  await row('crm:c1').click();s=await scene('25-390-inquiry');
+  await row('crm:c1').click(ROW);s=await scene('25-390-inquiry');
   const dock=await page.evaluate(()=>{const acts=document.querySelector('#ws-inbox-detail .ws-dock>.ws-acts'),tab=document.querySelector('.ws-tabbar'),btn=acts?.querySelector('.ws-btn-primary');if(!acts||!tab||!btn)return null;const a=acts.getBoundingClientRect(),b=btn.getBoundingClientRect(),end=acts.lastElementChild.getBoundingClientRect(),first=acts.firstElementChild.getBoundingClientRect(),hit=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);return {pos:getComputedStyle(acts).position,tab:getComputedStyle(tab).display,bottom:Math.round(innerHeight-a.bottom),start:Math.round(first.left),end:Math.round(innerWidth-end.right),label:btn.innerText.replace(/\s+/g,' ').trim(),hit:Boolean(hit&&btn.contains(hit)),said:document.querySelector('#ws-inbox-detail .ws-said-h')?.textContent||''};});
   check('휴대폰 자세히는 아래 탭을 숨기고 단추 줄이 맨 아래에서 양끝까지 채움(주 단추는 짧은 이름)',Boolean(dock)&&dock.pos==='fixed'&&dock.tab==='none'&&dock.bottom===0&&dock.start===16&&dock.end===16&&dock.hit&&dock.label==='메일 보내기',JSON.stringify(dock));
   check('휴대폰 고객 문의 자세히에 보낸 사람과 받은 때',/김하린/.test(dock?.said||'')&&/\d+:\d{2}/.test(dock?.said||''),JSON.stringify(dock));

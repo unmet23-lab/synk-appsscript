@@ -6,6 +6,7 @@
 import { LINES, cleanSheet, countLines, packSheet, readSheetText, sheetText, unpackSheet } from './shop-sheet.mjs';
 import { KEY, canKeep, forgetSheet, fromDesk, heldSheet, holdSheet, loadSheet, mergeSheet, putSheet, sameSheet, wiped } from './store.mjs';
 import { NEED, check, fromKey, send, snsFrom } from './send.mjs';
+import { dropSecondPress } from './press.mjs';
 
 const $ = (s, root = document) => root.querySelector(s), $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -25,6 +26,8 @@ const from = fromKey(location.search), sns = snsFrom(window);
 const kept = loadSheet();
 /* before: 붙여서 바뀐 줄 { id: { was, now } }, left: 붙인 글에서 어느 줄에도 넣지 않은 글, lost: 다른 화면을 보는 사이에 보내지 못했다, saved: 이 기기에 남았다 */
 const S = { view: 'open', at: 0, sheet: kept?.sheet ?? (wiped() ? null : fromDesk()) ?? {}, sent: kept?.sent ?? null, got: null, left: [], picked: {}, before: null, look: 'strip', email: '', typed: false, lost: false, saved: canKeep() };
+
+dropSecondPress(() => `${S.view} ${S.at}`);
 
 /* ---- 무대: 종이 위의 글 ---- */
 const tent = $('.ob-tent'), card = [...tent.childNodes];
