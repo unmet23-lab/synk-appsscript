@@ -29,7 +29,8 @@ export const soundBody = () => `
       <button type="submit" class="key solid" id="presetSaveBtn"><span data-label="${esc(UX_COPY.presetSave)}">${esc(UX_COPY.presetSave)}</span></button>
     </form>
     <div class="preset-list" id="presetList"></div>
-  </section>`;
+  </section>
+  <p class="part part-hint">${esc(UX_COPY.soundCredit)}</p>`;
 
 export function mountSound(app) {
   const { root, session } = app;

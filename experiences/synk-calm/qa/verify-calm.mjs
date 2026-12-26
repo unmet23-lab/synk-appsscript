@@ -61,7 +61,7 @@ const ok = (name, pass, more = '') => { if (!pass) bad += 1; console.log(`${pass
     for (const k of ['', '-s', '-l']) refs.add(`assets/strings/${p}${k}.webp`);
     for (const k of ['', '-move', '-part', '-face', '-who']) refs.add(`assets/noya/${p}${k}.webp`);
   }
-  for (const f of ['curtain/wind.mp3', 'strings/lines.json', 'noya/pile.webp', 'noya/comb.webp', 'noya/purr.mp3']) refs.add(`assets/${f}`);
+  for (const f of ['curtain/wind.mp3', 'strings/lines.json', 'strings/plucks.mp3', 'noya/pile.webp', 'noya/comb.webp', 'noya/purr.mp3']) refs.add(`assets/${f}`);
   const missing = [...refs].filter((f) => !existsSync(path.join(APP, f)));
   ok('부르는 파일이 모두 있다', !missing.length, missing.join() || `${refs.size}개`);
   const spare = ['assets', 'assets/brand', 'assets/fonts', 'assets/home', 'assets/curtain', 'assets/strings', 'assets/noya'].flatMap((d) => readdirSync(path.join(APP, d), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `${d}/${f.name}`)).filter((f) => !refs.has(f));

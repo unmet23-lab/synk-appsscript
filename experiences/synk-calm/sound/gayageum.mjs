@@ -1,63 +1,64 @@
 // 가야금 소리 한 벌. 뜯은 음, 손끝이 줄을 스치는 소리, 숨이 차면 열리는 옅은 울림.
+// 뜯은 음은 국립국악원의 산조가야금 녹음이다(국악기 디지털 음원, 공공누리 제1유형). 열두 줄을 여리게, 보통으로, 세게 뜯은 서른여섯 음이 한 파일에 이어져 있다.
 import { Parts, baked, seeded } from './parts.mjs';
 import { pluckWave } from './pluck.mjs';
+import { decode, once } from './take.mjs';
 
 const RATE = 32000;
-const KEEP = 48; // 조율 두 벌. 넷을 다 쥐고 있으면 휴대폰의 자리를 많이 먹는다
-const kept = new Map(); // 지어 둔 음. 뒤에 있는 것이 요즘 쓴 것이다
+const OPEN = [98, 130.81, 146.83, 196, 220, 261.63, 293.66, 329.63, 392, 440, 523.25, 587.33]; // 녹음한 열두 줄의 음
+const LONG = [ // 음마다의 길이(초). 여리게, 보통으로, 세게
+  [3.52, 4.44, 3.21, 3.76, 2.47, 2.62, 2.2, 2.02, 2.13, 1.89, 1.05, 1.38],
+  [3.33, 3.32, 3.82, 3.65, 2.84, 2.8, 2.96, 2.14, 1.89, 1.95, 1.05, 1.11],
+  [2.76, 3.16, 3.47, 3.75, 3.08, 2.52, 2.77, 1.88, 1.97, 1.75, 0.86, 1.33],
+];
+const REST = 0.12; // 음 앞마다 둔 빈 자리(초)
+const FIRST = 0.12216; // 첫 음이 처음으로 커지는 때(초)
 
-// 같은 줄도 뜯는 자리가 조금만 달라지면 소리가 달라진다. 줄마다 둘씩 지어 번갈아 쓴다
-const keyOf = (f, turn) => f.toFixed(2) + turn;
-const recipe = (f, i, turn) => [RATE, f, { secs: 5.2 - i * 0.16, seed: 11 + i * 7 + turn * 101, kind: { spot: turn ? 0.142 : 0.108 } }];
-
-function put(key, b) {
-  kept.delete(key);
-  kept.set(key, b);
-  while (kept.size > KEEP) kept.delete(kept.keys().next().value);
-  return b;
-}
-function keep(key, wave) {
+const hold = (wave) => {
   const b = new AudioBuffer({ length: wave.length, sampleRate: RATE });
   b.copyToChannel(wave, 0);
-  return put(key, b);
+  return b;
+};
+/** 이어진 녹음을 음마다 떼어 낸다. 푸는 기기마다 맨 앞에 붙는 빈 자리가 달라서 첫 음이 커지는 곳을 찾아 자리를 맞춘다 */
+async function part(url) {
+  const x = (await decode(url, 1, RATE)).getChannelData(0);
+  const up = x.findIndex((v) => Math.abs(v) > 0.1);
+  if (up < 0) throw new Error('소리가 비어 있습니다');
+  let from = Math.max(0, up - Math.round((FIRST - REST) * RATE));
+  return LONG.map((row) => row.map((secs) => {
+    const n = Math.round(secs * RATE);
+    const b = hold(x.subarray(from, from + n));
+    from += n + Math.round(REST * RATE);
+    return b;
+  }));
 }
+const takes = once(new URL('../assets/strings/plucks.mp3', import.meta.url), part);
 
-// 음 하나를 짓는 데 몇십 분의 1초가 걸린다. 화면이 멈칫하지 않게 다른 일꾼에게 맡기고, 못 맡기는 기기에서는 틈틈이 짓는다
-let asked = new Map(); // 짓고 있는 음
+// 녹음이 오기 전에 손이 먼저 닿으면 셈으로 지은 소리가 대답한다. 음 하나를 짓는 데 몇십 분의 1초가 걸려서 화면이 멈칫하지 않게 다른 일꾼에게 맡긴다
+const spare = [];
 let helper = null;
-let alone = false; // 일꾼을 부를 수 없는 기기
-const done = (key, wave) => { asked.delete(key); if (!kept.has(key)) keep(key, wave); };
+let built = false; // 한 번만 맡긴다. 일꾼을 못 부르는 기기에서는 뜯을 때 하나씩 짓는다
+const recipe = (i) => [RATE, OPEN[i], { secs: 5.2 - i * 0.16, seed: 11 + i * 7 }];
 function dismiss() {
   helper?.terminate();
   helper = null;
 }
 function build() {
-  const jobs = [...asked];
-  if (!alone) {
-    try {
-      helper = new Worker(new URL('./pluck-worker.mjs', import.meta.url), { type: 'module' });
-      helper.onmessage = ({ data: { key, wave } }) => { done(key, wave); if (!asked.size) dismiss(); };
-      helper.onerror = () => { alone = true; dismiss(); build(); };
-      for (const [key, job] of jobs) helper.postMessage({ key, job });
-      return;
-    } catch (_) { alone = true; }
-  }
-  jobs.forEach(([key, job], n) => setTimeout(() => { if (asked.get(key) === job) done(key, pluckWave(...job)); }, 30 + n * 70));
+  if (built) return;
+  built = true;
+  try {
+    helper = new Worker(new URL('./pluck-worker.mjs', import.meta.url), { type: 'module' });
+    helper.onmessage = ({ data: { i, wave } }) => { spare[i] ||= hold(wave); if (i === OPEN.length - 1) dismiss(); };
+    helper.onerror = dismiss;
+    OPEN.forEach((_, i) => helper.postMessage({ i, job: recipe(i) }));
+  } catch (_) { helper = null; }
 }
 
-/** 조율 하나의 음을 미리 짓는다. 다른 조율로 넘어갔거나 다 지어 둔 조율로 돌아왔으면 앞에 짓던 것은 그만둔다 */
-export function prepare(notes) {
-  const jobs = new Map();
-  for (const turn of [0, 1]) {
-    notes.forEach((f, i) => {
-      const key = keyOf(f, turn);
-      if (kept.has(key)) put(key, kept.get(key)); else jobs.set(key, asked.get(key) ?? recipe(f, i, turn));
-    });
-  }
-  if (jobs.size && [...jobs.keys()].every((key) => asked.has(key))) return; // 이미 짓고 있다
-  dismiss();
-  asked = jobs;
-  if (jobs.size) build();
+/** 녹음을 받는다. 오기 전까지 쓸 소리도 함께 짓다가, 녹음이 오면 그만둔다 */
+export function prepare() {
+  const asked = takes();
+  if (!takes.got) build();
+  return asked.then(() => { dismiss(); spare.length = 0; });
 }
 
 /** 마루가 있는 조용한 방 */
@@ -84,7 +85,6 @@ export class StringSound extends Parts {
   constructor(ac, out) {
     super(ac, out, 1.25);
     this.live = [];
-    this.turn = [];
     this.room = this.space(echo(ac), 0.42);
     this.dry = this.gain(1);
     this.dry.connect(this.out);
@@ -113,21 +113,22 @@ export class StringSound extends Parts {
       return [this.tone(i ? 'sine' : 'triangle', v), this.tone('sine', v, 6 + i * 2)];
     });
     this.led.push(this.pad.gain, this.lp.frequency);
+    this.ready = prepare();
   }
 
   setNotes(notes) {
     const first = !this.notes;
     this.notes = notes;
-    prepare(notes);
     const base = [notes[1] / (notes[1] > 160 ? 2 : 1), notes[3], notes[5]];
     this.tones.forEach((pair, i) => { for (const o of pair) { if (first) o.frequency.value = base[i]; else o.frequency.setTargetAtTime(base[i], this.now, 0.5); } });
   }
 
-  buffer(i) {
-    const turn = this.turn[i] = this.turn[i] ? 0 : 1;
-    const f = this.notes[i];
-    // 아직 짓는 중이면 다른 자리에서 뜯은 같은 음을 쓰고, 그것도 없으면 지금 짓는다
-    return kept.get(keyOf(f, turn)) || kept.get(keyOf(f, 1 - turn)) || keep(keyOf(f, turn), pluckWave(...recipe(f, i, turn)));
+  /** 세기에 맞는 녹음. 고르는 세기를 조금씩 흔들어서 같은 줄을 되풀이해 뜯어도 똑같이 들리지 않는다 */
+  clip(i, level) {
+    const got = takes.got;
+    if (!got) return spare[i] ||= hold(pluckWave(...recipe(i)));
+    const force = level * (0.88 + 0.24 * Math.random());
+    return got[force < 0.27 ? 0 : force < 0.68 ? 1 : 2][i];
   }
 
   /**
@@ -148,14 +149,12 @@ export class StringSound extends Parts {
     const v = this.gain(level ** 1.25 * (1.12 - i * 0.022));
     const p = this.pan(Math.max(-0.7, Math.min(0.7, (x - 0.5) * 0.8 + (i - 5.5) * 0.035)));
     const wet = this.gain(0.46);
-    const top = (2600 + 8200 * level) * (0.86 + 0.28 * Math.random());
+    const top = (2100 + 4200 * level) * (0.86 + 0.28 * Math.random());
     const off = 1 + (Math.random() - 0.5) * 0.0036;
-    s.buffer = this.buffer(i);
+    s.buffer = this.clip(i, level);
+    s.playbackRate.value = off * this.notes[i] / OPEN[i];
     lp.frequency.setValueAtTime(top, t);
     lp.frequency.setTargetAtTime(top * 0.7, t + 0.05, 0.5);
-    // 세게 당긴 줄은 놓이는 순간 음이 살짝 높다가 제자리로 내려앉는다
-    s.playbackRate.setValueAtTime(off * (1.006 + 0.02 * level), t);
-    s.playbackRate.setTargetAtTime(off, t + 0.004, 0.085);
     // 왼손으로 줄을 누르면 음이 올라가기만 한다. 그래서 떠는 소리는 제 음에서 위로 물결친다
     if (sway && s.detune) {
       const o = ac.createOscillator();

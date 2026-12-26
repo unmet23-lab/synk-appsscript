@@ -155,6 +155,7 @@ export const UX_COPY = deepFreeze({
   presetSave: '저장하기',
   presetEmpty: '저장한 소리 조합이 아직 없습니다.',
   presetFailed: '이 브라우저에 저장하지 못했습니다.',
+  soundCredit: '가야금 소리는 국립국악원이 공공누리 제1유형으로 나눈 산조가야금 녹음(국악기 디지털 음원, 2018)을 다듬어 썼습니다. www.gugak.go.kr',
   doneQuestion: '지금 머리가 얼마나 차분해졌나요',
   bestComboLabel: '가장 잘 맞은 조합',
   bestComboEmpty: '30초 넘게 숨을 이어 간 뒤 끝 화면에서 답을 고르면, 평균이 가장 높은 장면과 방이 여기에 남습니다.',
