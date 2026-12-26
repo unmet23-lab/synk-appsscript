@@ -154,7 +154,8 @@ function due(data,now,zone,company){
   const out=[];
   function add(key,kind){if(!Object.hasOwn(data.attempts,key))out.push({key,kind});}
   for(const e of data.events){
-    if(e.cancelled||e.sync==='conflict'||e.end<=now)continue;
+    // 거절하셨거나 이미 마쳤다고 적은 약속은 울리지 않는다
+    if(e.cancelled||e.declined||e.result==='completed'||e.sync==='conflict'||e.end<=now)continue;
     const leave=interval(e).start;
     if(now>=leave&&now<Math.min(e.before?e.start:e.end,leave+15*MINUTE))add('leave:'+e.id+':'+leave,e.before?'departure':'start');
     // 나설 시각을 적지 않은 약속은 시작할 때만 울리면 늦다. 30분 앞에 한 번 먼저 알린다

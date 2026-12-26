@@ -274,3 +274,12 @@ test('나설 시각을 적지 않은 약속은 30분 앞에 한 번 먼저 알�
   assert.deepEqual(await kinds('10:00'),['morning','soon','start']);
   assert.doesNotMatch(JSON.stringify(f.notes),/치과/);
 });
+test('거절하셨거나 이미 마쳤다고 적은 약속은 울리지 않는다',async t=>{
+  for(const result of ['declined','completed']){
+    const f=fixture(t),start=on('2027-01-14','10:00');
+    assert.equal((await f.run('save',{...said,title:'다온상점 미팅',start},await f.run('list'))).ok,true);
+    const l=await f.run('list');assert.equal((await f.run('result',{id:l.events[0].id,result},l)).ok,true);
+    for(const h of ['09:31','10:00']){f.setTime(on('2027-01-14',h));await f.tick();}
+    assert.deepEqual(f.notes.map(n=>n.kind),[],result);
+  }
+});
