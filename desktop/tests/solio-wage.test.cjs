@@ -133,6 +133,11 @@ test('앞으로 보낼 급여: 오늘이 든 달에서 석 달 뒤의 말일까�
   // 그날이 와서 보내실 때의 금액과 꼭 같다
   const plan = (await x.wage()).ahead; assert.deepEqual(plan.map(q => q.day), ['2027-01-10', '2027-01-10', '2027-02-10', '2027-02-10', '2027-03-10', '2027-03-10']); for (const q of plan) { x.to(q.day); const p = (await x.wage()).pays.find(p => p.id === `${q.who}.${q.month}`); assert.equal(p.slip.send, q.g, JSON.stringify(q)); await good(x, 'sent', {id: p.id, date: q.day}); }
 });
+test('2000년보다 먼저 들어오신 분도 적으실 수 있고, 급여는 다른 분과 똑같이 선다', async t => {
+  const x = seat(t), {id} = await good(x, 'staff', {...MONTHLY, start: '1998-03-02'}), w = await x.wage(), y = seat(t); await good(y, 'staff', MONTHLY); const p = one(w.pays), q = one((await y.wage()).pays);
+  assert.equal(w.staff[0].start, '1998-03-02'); assert.deepEqual([p.month, p.day, p.slip.g, p.slip.send], [q.month, q.day, q.slip.g, q.slip.send]); assert.deepEqual([w.years, w.ahead.length], [[], (await y.wage()).ahead.length]);
+  await deny(x, 'staff', {...MONTHLY, id, start: '1969-12-31'}, /다시/); await deny(x, 'staff', {...MONTHLY, id, start: '1998-02-30'}, /다시/);
+});
 test('그만두신 분: 마지막 급여는 14일 안에 서고, 그 뒤로는 서지 않는다', async t => {
   const x = seat(t), {id} = await good(x, 'staff', MONTHLY); await good(x, 'sent', {id: id + '.2026-11', date: '2026-12-08'});
   const r = await good(x, 'staff', {...MONTHLY, id, end: '2026-12-15'}); assert.equal(r.next, ''); x.to('2026-12-23');

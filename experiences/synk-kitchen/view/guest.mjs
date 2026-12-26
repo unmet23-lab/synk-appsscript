@@ -35,9 +35,11 @@ export class Spring {
 /** 손님을 그리는 셰이더 */
 export const guestProgram = (G) => (G.guestProgram ??= G.program(VS, FS));
 
+/** 손님 하나를 이루는 파일 */
+export const filesOf = (who) => ['.json', '.webp', '_a.webp', '_f.webp'].map((t) => who + t);
 /** 손님 그림을 받아 둔다 */
 export async function loadGuest(G, base, who, get = grab, tries = 4) {
-  const [s, c, a, f] = await Promise.all([get(`${base}/${who}.json`, 'json', tries), ...['', '_a', '_f'].map((t) => loadBitmap(`${base}/${who}${t}.webp`, get, tries))]);
+  const [s, c, a, f] = await Promise.all(filesOf(who).map((f, i) => (i ? loadBitmap(`${base}/${f}`, get, tries) : get(`${base}/${f}`, 'json', tries))));
   const up = (b, one) => { const t = G.image(b, { flip: false, one }); b.close?.(); return t; }; return { ...s, lens: new Camera(s.cam), T: { c: up(c), a: up(a, true), f: up(f) } };
 }
 

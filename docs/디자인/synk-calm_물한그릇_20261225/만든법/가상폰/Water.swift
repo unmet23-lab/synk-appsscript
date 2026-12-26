@@ -56,9 +56,17 @@ final class Fingers: XCTestCase {
     fresh(); say(brief()); judge("기울이면 글이 풀린다") { text("step") != "hold" }
     judge("물이 벽에 닿는 소리가 난다") { number("played") > 0 }
     until(120) { text("step") == "whole" }; rest(4); shot("5-whole"); say(brief()); judge("손을 떼면 달이 온전해진다") { text("step") == "whole" }
+    for (name, want) in [("소리 끄기", "off"), ("소리 켜기", "on")] {       // 손끝을 뗀 때와 뒤따르는 click을 둘 다 들으면 도로 뒤집힌다
+      let b = safari.webViews.descendants(matching: .any)[name].firstMatch, small = safari.frame.height < 700    // 켜고 끄는 단추는 buttons에 들지 않는다
+      let found = b.waitForExistence(timeout: 20)
+      guard found || small else { say("참고 \(name) 단추를 찾지 못했다"); break }
+      if found { b.tap() } else { say("참고 \(name) 단추를 이름으로 찾지 못해 자리를 짚는다"); spot(0.807, 0.078).tap() }
+      rest(3); judge("\(name) 단추를 누르면 한 번만 듣는다") { text("sound") == want }; say("받은 click \(text("clicks"))")
+    }
     XCUIDevice.shared.orientation = .landscapeLeft; rest(6); shot("6-side"); fresh(); say(brief())
     XCUIDevice.shared.orientation = .portrait; rest(4)
     XCUIDevice.shared.press(.home); rest(6); safari.activate(); rest(4); judge("다른 앱에 갔다 와도 소리가 돌아온다") { text("audio") == "running" }; shot("7-back")
+    say(brief()); say("\(until(12) { ((page()["floor"] as? [NSNumber])?.first?.intValue ?? 1) == 0 } ? "좋음" : "탈  ") 바닥에 칠이 빠진 자리가 없다")
     judge("콘솔에 탈이 없다 \(text("err"))") { (page()["err"] as? [Any])?.isEmpty ?? false }
   }
 }

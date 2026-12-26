@@ -324,7 +324,7 @@ ${V.signedIn ? '' : `<p class="note">${esc(t('more.store'))}</p>`}</div>`;
 }
 
 // ── 물어보기의 「공식 자료에서 찾기」(evidence.mjs의 결과를 그린다). 쓴 글은 이 탭 메모리에만 있고 밖으로 보내지 않는다 ──
-/** ev: { asked: [findEvidence 결과], cur }. 맨 위 한 문장과 그 근거만 펼치고, 다른 근거는 접은 한 줄로 둔다. */
+/** ev: { asked: [findEvidence 결과], cur }. 맨 위 한 문장(서류를 물었으면 서류 목록)과 그 근거만 펼치고, 다른 근거는 접은 한 줄로 둔다. */
 export function evidenceHtml(V, ev) {
   const { t } = V, r = ev?.asked?.[ev.cur ?? 0] || null;
   const form = `<form class="askbox" data-form="ev" role="search"><label class="sr-only" for="ev-q">${esc(t('q.label'))}</label><input type="search" id="ev-q" name="q" autocomplete="off" enterkeyhint="search" maxlength="300" placeholder="${esc(t('q.place'))}" value="${esc(r?.q || '')}"><button type="submit" class="go" aria-label="${esc(t('q.send'))}">${ico('search')}</button></form>`;
@@ -339,8 +339,9 @@ export function evidenceHtml(V, ev) {
       return `<p class="who">${esc(h.title)}${h.checked ? `, ${esc(t('checked', { date: V.T.md(h.checked) }))}` : ''}</p>${src || app ? `<p class="go">${src}${app}</p>` : ''}`;
     };
     const gloss = (s) => (/TOPIK/.test(s) ? `<p class="note gloss">${esc(t('q.topik'))}</p>` : '');
+    const said = (h) => (h.papers ? `<dl class="dl">${h.papers.map((g) => `<div><dt class="ln">${esc(g.when)}</dt>${g.names.map((n) => `<dd>${esc(n)}</dd>`).join('')}</div>`).join('')}</dl>` : `<p class="ln">${esc(h.line)}</p>`);
     const [first, ...rest] = r.hits;
-    const lead = first ? `<div class="lead-hit"><small>${esc(t(first.program ? 'q.inGuide' : 'q.inNotice'))}</small><p class="ln">${esc(first.line)}</p>${gloss(first.line)}${meta(first, true)}</div>` : `<p class="miss">${esc(t('q.none'))}</p>`;
+    const lead = first ? `<div class="lead-hit"><small>${esc(t(first.program ? 'q.inGuide' : 'q.inNotice'))}</small>${said(first)}${gloss(first.line)}${meta(first, true)}</div>` : `<p class="miss">${esc(t('q.none'))}</p>`;
     const more = rest.length ? `<details class="more-hits" data-fold="ev-more"><summary>${ico('chev')}<span>${esc(t('q.more', { n: rest.length }))}</span></summary><ol class="hits">${rest.map((h) => `<li><p class="ln">${esc(h.line)}</p>${meta(h, false)}</li>`).join('')}</ol></details>` : '';
     answer = `<article class="ans" aria-label="${esc(t('q.count', { n: r.hits.length }))}">${lead}${more}<p class="note">${esc(t('q.promise'))}</p><p class="note">${esc(t('q.ai'))}</p></article>`;
   }

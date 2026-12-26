@@ -53,7 +53,7 @@ export function walker(units) {
       assert.equal(await kind(page), step.kind, `${id} ${i + 1}째`);
       await each(step, i, '앞');
       if (step.kind === 'ask') { await answer(page, step, !wrong(i)); await each(step, i, '뒤'); }
-      if (step.kind === 'hear') for (let k = 0; k < 2; k += 1) { await page.locator('.play').click(); await page.waitForFunction((n) => !document.querySelector('.play').dataset.on && document.querySelector('.study .fine').textContent !== n, await page.locator('.study .fine').innerText()); }
+      if (step.kind === 'hear') for (let k = 0; k < 2; k += 1) { const was = await page.locator('.study .fine').innerText(); await page.locator('.play').click(); await page.waitForFunction((n) => { const play = document.querySelector('.play'), left = document.querySelector('.study .fine'); return play && left && !play.dataset.on && left.textContent !== n; }, was); }
       if (step.kind === 'write') {
         if (step.task.kind === 'gap') for (const [n, gap] of step.task.gaps.entries()) await page.locator('.slot textarea').nth(n).fill(gap.models[0]);
         else await page.fill('.writer textarea', step.task.models[0]);

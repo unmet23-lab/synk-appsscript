@@ -1,0 +1,54 @@
+# 공모 목록 보기: 모음 사이트 열두 곳의 목록을 열어 새로 올라온 글을 state/에 담는다(docs/설계_수집_한차원_20261225.md 8절).
+# 코드만 돈다(AI 없음). 판 올리기 토큰은 보지 못한다. 담은 글은 gpt 줄의 contest-read-gpt가 읽는다.
+[Unit]
+Description=SYNK collect contest lists
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/synk-collect/config.json
+ConditionPathExists=!/etc/synk-collect/off
+ConditionPathExists=!/etc/synk-collect/off.install
+ConditionFileIsExecutable=/opt/synk-collect/bin/node
+
+[Service]
+Type=oneshot
+User=synk-collect
+Group=synk-collect
+SupplementaryGroups=synk-collect-lanes
+WorkingDirectory=/opt/synk-collect/app/tools/수집서버
+Environment=HOME=/var/lib/synk-collect
+Environment=TZ=Asia/Seoul
+Environment=LANG=C.UTF-8
+Environment=SYNK_COLLECT_ROOT=/srv/synk-collect
+Environment=SYNK_COLLECT_CONFIG=/etc/synk-collect/config.json
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY META_API_KEY
+UMask=0027
+ExecStart=/opt/synk-collect/bin/node /opt/synk-collect/app/tools/수집서버/bin/목록보기.mjs
+TimeoutStartSec=12min
+TimeoutStopSec=60s
+KillMode=control-group
+Restart=no
+Slice=synk-collect.slice
+MemoryMax=400M
+MemorySwapMax=0
+TasksMax=64
+Nice=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/srv/synk-collect/state /var/lib/synk-collect
+InaccessiblePaths=-/srv/synk-auto/data/ledger-spool -/srv/synk-auto/data/ledger-spool-collect -/srv/synk-auto/data/ledger-spool-agent -/srv/synk-auto/data/ledger-spool-ops -/srv/synk-auto/data/ledger-spool-argon -/srv/synk-auto/data/ledger-spool-mail
+InaccessiblePaths=-/etc/synk-collect/push.token -/run/credentials -/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-collect-muse -/var/lib/synk-argon-77yuhbs -/var/lib/synk-argon-unmet25 -/var/lib/synk-argon-yuhobuilds -/var/lib/synk-argon-unmet23 -/var/lib/synk-argon-unmet29 -/var/lib/synk-argon-77unmet

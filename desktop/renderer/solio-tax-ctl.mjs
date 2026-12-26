@@ -2,7 +2,7 @@
    오늘 목록의 줄(todayRows), 장부 자리(bookScene), 내 가게의 두 구역(shopSections)을 한 곳에서 낸다.
    api: 다리의 solioTax({ snapshot, ledger, act, drop, onChanged }), account(): 지금 계정 열쇠, openBook(): 장부 자리로 가기, openDay(줄의 열쇠): 오늘 목록의 그 줄로 가기, copy(text): 복사 */
 import { taxRows, mapCols, mapNow, payNow, sentOn, amountOf, toward, halfWord, dueWord, won, dueShort, RATE_KO, bornWord, bornOptions } from './solio-tax-today.mjs';
-import { buildBook } from './solio-tax-book-view.mjs';
+import { buildBook, FIRST_DAY } from './solio-tax-book-view.mjs';
 import { PARTS, createFront, named } from './solio-tax-part.mjs';
 import { onlyOnce } from './solio-tax-once.mjs';
 
@@ -294,7 +294,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
     return { names: front.nameOf, lost, tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
       page: cur ? { ...front.drawn('page:' + cur.key, cur.view, b.note, b.going), label: cur.label } : null,
       // 적으시던 글을 그대로 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다
-      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
+      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: f.fields.filter(Boolean).map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key] } : x)) } : null,
       told: r => { const l = front.told(r, s.snap); return { text: l.map(x => x.text).filter(Boolean).join(' '), acts: l.flatMap((x, i) => x.acts.map(a => { const id = put(`told:${i}:${a.id}`, a); return { id, label: a.label, off: a.disabled === true || b.going.includes(id) }; })) }; } };
   }
   function bookScene() {
@@ -350,7 +350,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       case 'year': if (!s.lost && msg.year === (b.year || s.data?.year)) return true; Object.assign(b, { year: str(msg.year), month: '', from: '', to: '', sel: '', sheet: false }); s.dirty = true; s.lost = false; break;
       case 'q': b.q = str(msg.value).slice(0, 60); break;
       case 'same': Object.assign(b, { page: '', q: str(msg.name).slice(0, 60), filter: 'all', month: '', from: '', to: '', sheet: false }); break;
-      case 'sel': b.sel = str(msg.id); if (b.form && isObj(msg.draft)) b.draft = { kind: b.form.kind, id: b.form.id || '', v: msg.draft }; b.form = null; if (msg.open && b.narrow) b.sheet = true; break;
+      case 'sel': b.sel = str(msg.id); if (b.form && isObj(msg.draft)) b.draft = { kind: b.form.kind, id: b.form.id || '', v: msg.draft, of: b.form }; b.form = null; if (msg.open && b.narrow) b.sheet = true; break;
       case 'back': b.sheet = false; b.form = null; break;
       case 'size': if (b.narrow === narrow) return true; Object.assign(b, { narrow, sheet: false }); break;
       case 'retry': s.lost = false; s.dirty = true; break;
@@ -368,7 +368,12 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
       case 'export': void bookAsk(s, { do: 'export', year: s.data?.year || '' }, r => (r.opened ? `「${r.file}」을 만들고 폴더를 열었습니다.` : `「${r.file}」을 만들었습니다. 폴더는 열지 못했습니다.`)); return true;
       case 'undo': { const u = b.undo; if (!u) return false; if (b.kept?.undo === u) b.kept = null; b.undo = null; b.toast = null; void bookAsk(s, u, '되돌렸습니다.'); return true; }
       case 'save': {
-        const v = isObj(msg.values) ? msg.values : {}, at = front.of(msg.kind), pay = msg.kind === 'pay', raw = pay ? v.pay : v.g;
+        const v = isObj(msg.values) ? msg.values : {}, at = front.of(msg.kind), pay = msg.kind === 'pay', raw = pay ? v.pay : v.g, open = b.form;
+        // 연도를 「98」처럼 두 자리로 치시면 0098년이 된다. 고르실 수 있는 첫 해를 말해 드린다
+        const early = (bookScene()?.form?.fields || []).find(x => x.date && str(v[x.key]) && v[x.key] < (x.min || FIRST_DAY));
+        if (open && early) { open.fail = `「${early.label.replace(/ \(.*$/, '')}」의 연도를 확인해 주세요. ${Number((early.min || FIRST_DAY).slice(0, 4))}년부터 적으실 수 있습니다.`; break; }
+        // 답이 오기 전에 칸을 닫고 다른 칸을 여셨으면, 새로 적으시던 것은 그대로 둔다
+        const closed = () => { if (b.draft?.of === open) b.draft = null; if (b.form !== open) return false; b.form = null; b.draft = null; return true; }, refused = r => { if (b.form && b.form === open) { b.form.fail = str(r.message) || KO; b.toast = null; } };
         if (at) {
           if (b.form?.kind !== msg.kind) return false;
           const got = front.take(at, v, s.snap, b.form.id || '');
@@ -376,7 +381,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
           const { tell, ...input } = got.input, to = front.of(input.do);
           void bookAsk(s, input, r => str(to && front.say(to, got.input, r).say), 'save').then(r => {
             if (!r || st !== s) return;
-            if (r.ok === true) { b.form = null; b.draft = null; if (at.part.page) Object.assign(b, { page: at.part.key, note: null, sel: '', sheet: false }); } else if (b.form) { b.form.fail = str(r.message) || KO; b.toast = null; }
+            if (r.ok !== true) refused(r); else if (closed() && at.part.page) Object.assign(b, { page: at.part.key, note: null, sel: '', sheet: false });
             draw();
           });
           return true;
@@ -384,7 +389,7 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
         if (b.form && str(raw).trim() && !amountOf(raw)) { b.form.fail = NUM_KO; break; }
         void bookAsk(s, pay ? { do: 'payNew', name: str(v.name), work: str(v.work), pay: amountOf(v.pay), keep: v.sort === 'care' ? 'care' : v.sort === 'keep' } : { do: 'add', io: str(v.io), date: str(v.date), name: str(v.name), g: amountOf(v.g) }, pay ? '오늘 목록에 올렸습니다. 보낼 글도 준비해 두었습니다.' : '장부에 적었습니다.', 'save').then(r => {
           if (!r || st !== s) return;
-          if (r.ok === true) { b.form = null; b.draft = null; if (!pay) { Object.assign(b, { sel: r.id, filter: 'all', q: '', month: '', from: '', to: '', year: str(v.date).slice(0, 4) }); if (b.year !== s.data?.year) s.dirty = true; } } else if (b.form) { b.form.fail = str(r.message) || KO; b.toast = null; }
+          if (r.ok !== true) refused(r); else if (closed() && !pay) { Object.assign(b, { sel: r.id, filter: 'all', q: '', month: '', from: '', to: '', year: str(v.date).slice(0, 4) }); if (b.year !== s.data?.year) s.dirty = true; }
           draw();
         });
         return true;

@@ -37,9 +37,9 @@ function 바꾼글(a, b, 글 = 준비글()) {
 
 // 서버 준비 스크립트가 켜고 끄는 단위(이 목록이 바뀌면 시험도 함께 바꾼다).
 const 기대 = {
-  TIMERS: ['synk-collect-lane@gpt.timer', 'synk-collect-lane@grok.timer', 'synk-collect-lane@docs.timer', 'synk-collect-lane@muse.timer', 'synk-collect-screen.timer', 'synk-collect-push.timer'],
+  TIMERS: ['synk-collect-lane@gpt.timer', 'synk-collect-lane@grok.timer', 'synk-collect-lane@docs.timer', 'synk-collect-lane@muse.timer', 'synk-collect-screen.timer', 'synk-collect-push.timer', 'synk-collect-list.timer'],
   PATHS: ['synk-collect-screen.path'],
-  SERVICES: ['synk-collect-lane@gpt.service', 'synk-collect-lane@grok.service', 'synk-collect-lane@docs.service', 'synk-collect-lane@muse.service', 'synk-collect-screen.service', 'synk-collect-push.service'],
+  SERVICES: ['synk-collect-lane@gpt.service', 'synk-collect-lane@grok.service', 'synk-collect-lane@docs.service', 'synk-collect-lane@muse.service', 'synk-collect-screen.service', 'synk-collect-push.service', 'synk-collect-list.service'],
 };
 const 깨우개 = [...기대.TIMERS, ...기대.PATHS];
 
@@ -719,8 +719,8 @@ function 단위문제(dir, 글) {
   }
   const 화면 = 유효('synk-collect-screen.service');
   if (화면 && !경로들(화면.칸.Service?.InaccessiblePaths).includes('/run/credentials')) 문제.push('synk-collect-screen.service: /run/credentials가 막혀 있지 않다');
-  // 선별 · 올리기는 줄 HOME(로그인 자리)을 하나도 보지 못한다.
-  for (const s of ['synk-collect-screen.service', 'synk-collect-push.service']) {
+  // 선별 · 올리기 · 목록 보기는 줄 HOME(로그인 자리)을 하나도 보지 못한다.
+  for (const s of ['synk-collect-screen.service', 'synk-collect-push.service', 'synk-collect-list.service']) {
     const u = 유효(s);
     if (!u) continue;
     for (const 줄 of 줄들) if (!경로들(u.칸.Service?.InaccessiblePaths).some((x) => 덮나(x, 줄홈[줄]))) 문제.push(`${s}: ${줄} HOME이 막혀 있지 않다`);
@@ -763,7 +763,7 @@ function 단위문제(dir, 글) {
 
 // ---------- 올릴 파일 · 묶음 ----------
 
-// 올릴 파일 시험용 작은 나무: 입구 셋, 서버가 읽는 자료(목록 · 스키마 · 카드 규칙 · 판정 틀, 일의 요청문, 조건표), 단위, 입구가 부르는
+// 올릴 파일 시험용 작은 나무: 입구 넷, 서버가 읽는 자료(목록 · 스키마 · 카드 규칙 · 판정 틀, 일의 요청문, 조건표), 단위, 입구가 부르는
 // tools 안 코드, PC 전용 파일과 README, 부르지 않는 코드. 실을 파일 목록을 돌려준다.
 const 나무쓰기 = (뿌리, rel, 글 = '') => { const f = path.join(뿌리, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 글); };
 function 작은나무(뿌리) {
@@ -774,6 +774,7 @@ function 작은나무(뿌리) {
   for (const f of 판단파일) 나무쓰기(뿌리, f, fs.readFileSync(path.join(REPO, f)));
   수('bin/선별.mjs', "import 목록 from '../목록.json' with { type: 'json' };\n");
   수('bin/올리기.mjs', 'export {};\n');
+  수('bin/목록보기.mjs', 'export {};\n');
   수('lib/a.mjs', "import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nconst g = require('../../lib/grok-contests.cjs');\nexport const a = 1;\n");
   나무쓰기(뿌리, 'tools/lib/grok-contests.cjs', "const x = require('./공개쪽읽기.js');\n");
   나무쓰기(뿌리, 'tools/lib/공개쪽읽기.js', 'module.exports = {};\n');
@@ -786,7 +787,7 @@ function 작은나무(뿌리) {
   수('systemd/synk-collect-lane@gpt.service.d/10-lane.conf', '[Service]\n');
   for (const f of ['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', 'README.md']) 수(f, '#');
   return [...판단파일, 'tools/lib/grok-contests.cjs', 'tools/lib/공개쪽읽기.js', ...[
-    'bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs', 'lib/a.mjs', '목록.json', '카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md',
+    'bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs', 'bin/목록보기.mjs', 'lib/a.mjs', '목록.json', '카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md',
     '요청문/contest-x.md', ...조건표칸.map((s) => `조건표/${s}.md`), 'systemd/synk-collect-lane@.service', 'systemd/synk-collect-lane@gpt.service.d/10-lane.conf',
   ].map((f) => `tools/수집서버/${f}`)].sort();
 }
@@ -795,7 +796,7 @@ const 조건표칸 = ['contest', 'content', 'info', 'benchmark', 'lecturer'];
 const 남은사본 = ['config.json', '운영설정.json', 'lib/운영설정.json', 'bin/운영설정.json', '요청문/옛설정.json', '요청문/메모.md', '조건표/옛설정.json', 'systemd/운영설정.json', 'systemd/synk-collect-lane@gpt.service.d/운영설정.json', 'lib/안씀.mjs'];
 const 설정사본글 = '{"docs":{"contest-gemini":"DOC_private_0000000001"}}';
 
-test('올릴 파일: 정한 목록(입구 셋 · 서버가 읽는 자료 · 일마다 요청문 · 칸마다 조건표 · 단위)과 입구가 상대 경로로 부르는 tools 안 코드만 싣는다. PC 전용 파일 · README · 부르지 않는 코드는 싣지 않는다', async () => {
+test('올릴 파일: 정한 목록(입구 넷 · 서버가 읽는 자료 · 일마다 요청문 · 칸마다 조건표 · 단위)과 입구가 상대 경로로 부르는 tools 안 코드만 싣는다. PC 전용 파일 · README · 부르지 않는 코드는 싣지 않는다', async () => {
   const { collectFiles } = await 설치();
   const tmp = 임시('install');
   try {
@@ -813,7 +814,7 @@ test('올릴 파일(GN1): 작업본에 남은 운영 설정 사본이나 목록 
     assert.deepEqual(collectFiles(tmp), 기대목록, '목록 밖 파일은 설정 꼴 이름이 아니어도 싣지 않는다');
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   const 실제 = collectFiles(REPO);
-  for (const f of ['bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs', '목록.json', '카드스키마.json', '요청문/판정.md', 'systemd/synk-collect-lane@.service', 'systemd/synk-collect-lane@muse.service.d/10-lane.conf']) {
+  for (const f of ['bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs', 'bin/목록보기.mjs', '목록.json', '카드스키마.json', '요청문/판정.md', 'systemd/synk-collect-lane@.service', 'systemd/synk-collect-lane@muse.service.d/10-lane.conf']) {
     assert.ok(실제.includes(`tools/수집서버/${f}`), f);
   }
   assert.deepEqual(실제.filter((f) => /\/(README\.md|설치\.mjs|서버준비\.sh|받기\.cjs|받기예약\.ps1)$|config\.json$|운영설정/i.test(f)), [], 'PC 전용 파일 · 설정은 싣지 않는다');
@@ -956,7 +957,7 @@ test('단위 검사 자체: drop-in으로 토큰 자격을 받거나 · 편지�
   assert.match(바꿔봄((d) => 바꿈(d, 'synk-collect-lane@.service', 'UnsetEnvironment=OPENAI_API_KEY ', 'UnsetEnvironment=OLD_OPENAI_API_KEY ')), /lane@gpt\.service: OPENAI_API_KEY를 지우지 않는다/);
   assert.match(바꿔봄((d) => 덧붙임(d, 'synk-collect-lane@grok.service.d/10-lane.conf', 'UnsetEnvironment=')), /lane@grok\.service: XAI_API_KEY를 지우지 않는다/);
   assert.match(바꿔봄((d) => fs.rmSync(path.join(d, 'synk-collect-push.timer'))), /synk-collect-push\.timer 단위 파일이 없다[\s\S]*synk-collect-push\.service를 깨우는 타이머 · 경로가 없다/);
-  assert.match(바꿔봄((d, 글) => 글.replace(' synk-collect-push.timer)', ')')), /TIMERS가 기대와 다르다/);
+  assert.match(바꿔봄((d, 글) => 글.replace(' synk-collect-list.timer)', ')')), /TIMERS가 기대와 다르다/);
   assert.match(바꿔봄((d) => 바꿈(d, 'synk-collect-push.service', 'ConditionPathExists=!/etc/synk-collect/off.install', '# 지움')), /push\.service: !\/etc\/synk-collect\/off\.install 조건이 없다/);
   assert.match(바꿔봄((d) => 바꿈(d, 'synk-collect-lane@docs.service.d/10-lane.conf', 'User=synk-argon-ultra', '# 지움')), /lane@docs\.service: 실행 사용자가 없다/);
   // muse 줄: 유료 키를 지우지 않거나, 다른 줄 · 선별이 muse HOME을 보거나, muse가 남의 사용자로 돌거나 도구 자리를 모르면 걸린다.
