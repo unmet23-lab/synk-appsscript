@@ -52,7 +52,7 @@ async function open() {
   const letters = createLetters({ view: v, on, known });
   const yard = createYard({ clock, stage, sound, art, letters }), first = createFirst({ clock, stage, letters, sound, yard }), play = createPlay({ clock, stage, letters, sound, captions, art, yard, keep }); play.off = true; story.now = first; seatWords();
   const deck = { clock, stage, sound, captions, art, acts: play.acts }, particle = createParticle(deck), tail = createTail(deck); let board = null; const desk = spring(0, 1.7, 0.86);      // desk 0이면 자수틀이, 1이면 문장판이 앞에 있다
-  const menu = createMenu({ host: canvas.parentElement, canvas, stage, art, sound, lang, on: { open: () => captions.hide(), take: (w) => { if (story.now === play) play.take(w); }, go: (scene) => go(scene) } }); menu.made = play.made; menu.place(v);
+  const menu = createMenu({ host: canvas.parentElement, canvas, stage, art, sound, lang, on: { open: () => { captions.hide(); sound.hush('say'); }, take: (w) => { if (story.now === play) play.take(w); }, go: (scene) => go(scene) } }); menu.made = play.made; menu.place(v);
   /** 줄 수가 바뀌면 화면을 다시 짠다 */
   const setRows = (n) => { if (rows === n) return; rows = n; size(); letters.relayout(v); seatWords(); menu.place(v); };
 
@@ -66,7 +66,7 @@ async function open() {
   addEventListener('resize', () => { size(); if (!play.off) { play.hang(v, true); } letters.relayout(v); if (!play.off) play.place(v); if (story.now?.drawTable) story.now.place(v); seatWords(); menu.place(v); });
 
   // ── 그림을 받는 대로 ──
-  const has = (n) => art.map.sheets[n]; await Promise.all([art.plate(`street-${v.plate}`), ...Object.keys(art.map.shades ?? {}).map((n) => art.shade(n)), ...['hand', 'letters', 'mongle', 'bag', 'first-a', 'wisp'].filter(has).map((n) => art.sheet(n)), draw.ready]); size(); sound.load().then(() => sound.tape('night')).catch(() => {}).then(() => sound.book('talk')).catch(() => {});      // 첫 그림이 온 다음에 소리를 받는다
+  const has = (n) => art.map.sheets[n]; await Promise.all([art.plate(`street-${v.plate}`), ...Object.keys(art.map.shades ?? {}).map((n) => art.shade(n)), ...['hand', 'letters', 'mongle', 'bag', 'first-a', 'wisp'].filter(has).map((n) => art.sheet(n)), draw.ready]); size(); sound.book('talk').catch(() => {}); sound.load().then(() => sound.tape('night')).catch(() => {});      // 첫 그림이 온 다음에 소리를 받는다
   const from = at.get('from') ?? (keep.get('first') ? 'play' : 'fire'), soon = [...(/^(play|particle|tail)$/.test(from) ? ['first-e', 'lump', 't-bal'] : ['first-b', 'first-c', 'first-d', 'first-e', 'lump']), 'mouth', 'icons', 'shadow', 'ui', 'flower', 't-gam'].filter(has);
   (async () => { for (const n of soon) await art.sheet(n).catch(() => {}); for (const n of Object.keys(art.map.sheets).filter((k) => !soon.includes(k) && k !== (v.side ? 'cloth-t' : 'cloth-w')).sort((a, b) => /^g-/.test(b) - /^g-/.test(a))) await art.warm(n).catch(() => {}); })();      // 곧 쓸 그림은 차례대로 올리고, 나머지는 파일만 받아 둔다. 이 화면의 꼴에 안 쓰는 천은 창을 돌려 열 때 받는다
 
