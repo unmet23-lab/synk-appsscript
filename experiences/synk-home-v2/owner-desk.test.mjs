@@ -297,7 +297,10 @@ test('사장님 업무실', {timeout:200000}, async t => {
   await t.test('「확인 필요」라고 적은 말은 답장과 파일, 주문 답장, 홈페이지에 싣지 않고 어느 칸인지 알린다',async t=>{
     const p=await visit(t,1440,'profile');
     for(const [id,v] of [['shop','한올 수선'],['hours','9시~19시, 일요일은 확인 필요'],['service','바지 기장, 지퍼 갈기(값 확인 필요)'],['price','기장 5,000원, 지퍼 확인 필요'],['rules','환불: 확인 필요, 장부에서 찾기\n주차는 가게 앞 한 대']]) await p.locator('#prof-'+id).fill(v);
+    assert.equal(await p.locator('#prof-unsure').isVisible(),false);
     await p.locator('#prof-save').click();
+    assert.match(await p.locator('#prof-unsure').innerText(),/^영업시간과 휴무일, 주요 상품과 서비스, 대표 가격 안내, 예약과 배송 및 매장 규칙 칸에 「확인 필요」라고 적어 둔 내용은 .*빼 두었습니다/,'저장만 하고 견적으로 가셔도 빠지는 칸을 아신다');
+    assert.equal(await p.locator('#prof-unsure').evaluate(el=>{ const b=el.getBoundingClientRect(); return document.elementFromPoint(b.left+b.width/2,b.bottom-3)===el; }),true,'스크롤하지 않아도 알림이 다 보인다');
     await p.locator('#prof-inquiry').fill('지퍼 얼마예요? 환불도 되나요?');
     await p.locator('#prof-run').click();
     const draft=await p.locator('#prof-draft-text').innerText(), gaps=await p.locator('#prof-out ul').innerText();
@@ -310,6 +313,8 @@ test('사장님 업무실', {timeout:200000}, async t => {
     assert.doesNotMatch((await receive(p,p.locator('#prof-dl-store'))).bytes.toString(),/확인 ?필요|장부/);
     await p.locator('#prof-inquiry').fill('기장 얼마예요?'); await p.locator('#prof-run').click();
     assert.equal((await p.locator('#prof-draft-text').innerText()).split('\n\n').length,3,'아는 것만 물으셨으면 덧붙이지 않는다');
+    await p.locator('#prof-inquiry').fill('기장 값은요?'); await p.locator('#prof-run').click();
+    assert.match(await p.locator('#prof-draft-text').innerText(),/대표 가격 기준은 기장 5,000원입니다/,'「값」이라고 물어도 값을 답한다');
     await jump(p,'order');
     for(const [id,v] of [['item','바지 기장'],['cap','10'],['conf','2'],['req','3'],['cutoff','18:00'],['inquired','10:00']]) await p.locator('#ord-'+id).fill(v);
     await p.locator('.desk-root button.primary').first().click();
@@ -319,6 +324,13 @@ test('사장님 업무실', {timeout:200000}, async t => {
     assert.deepEqual([await p.locator('#s-hours').inputValue(),await p.locator('#s-intro').inputValue()],['9시~19시','바지 기장, 지퍼 갈기']);
     await jump(p,'profile');
     assert.equal(await p.locator('#prof-price').inputValue(),'기장 5,000원, 지퍼 확인 필요','칸에는 적은 그대로 남는다');
+    await p.locator('#prof-save').click(); await p.locator('#prof-unsure').waitFor();
+    await p.locator('#prof-inquiry').fill('주차 되나요?'); assert.equal(await p.locator('#prof-unsure').isVisible(),true,'문의를 적는 동안에는 그대로 둔다');
+    for(const [id,v] of [['hours','9시~19시'],['service','바지 기장, 지퍼 갈기'],['price','기장 5,000원, 지퍼 8,000원'],['rules','주차는 가게 앞 한 대']]) await p.locator('#prof-'+id).fill(v);
+    assert.equal(await p.locator('#prof-unsure').isVisible(),false,'칸을 고치면 알림을 거둔다');
+    await p.locator('#prof-save').click();
+    await p.getByText('가게 정보를 저장했습니다.').last().waitFor();
+    assert.equal(await p.locator('#prof-unsure').isVisible(),false,'모르는 것이 없으면 알리지 않는다');
   });
   await t.test('개인 기기 저장 선택과 새로고침, 원문 제외, 되돌리기와 초기화',async t=>{
     const p=await visit(t,1440,'profile');
