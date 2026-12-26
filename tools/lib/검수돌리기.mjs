@@ -72,6 +72,8 @@ export function 시험환경(자리, env = process.env) {
     GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*',
     PLAYWRIGHT_BROWSERS_PATH: env.PLAYWRIGHT_BROWSERS_PATH || path.join(원앱, 'ms-playwright'),
     PYTHONUSERBASE: env.PYTHONUSERBASE || path.join(env.APPDATA || path.join(원집, '.local'), 'Python') });
+  // agy는 로그인이 없는 집에서 불리면 유호님 화면에 구글 로그인 창을 연다(12-25). 시험에서는 아예 찾지 못하게 한다
+  for (const k of Object.keys(새).filter((x) => /^path$/i.test(x))) 새[k] = 새[k].split(path.delimiter).filter((d) => !fs.existsSync(path.join(d, 'agy.exe'))).join(path.delimiter);
   return 새;
 }
 
@@ -105,14 +107,19 @@ export function 시험하나(자리, 시험파일, { 제한ms = 180_000, env = �
 }
 
 const 바쁨 = /\b(?:ETIMEDOUT|EAGAIN|ENOMEM|EMFILE|ENOBUFS)\b/;
-/** 여러 파일을 넷씩 → Map(파일 → 상태). 컴퓨터가 바빠 못 돈 것은 하나씩 다시 돌리고, 그래도 안 되면 흠이 아니라 못 부른 것으로 센다. */
+/** 시간을 넘긴 것은 컴퓨터가 바빠 늦었는지 정말 멈췄는지 이것만으로는 모른다. */
+const 늦음 = (r) => r.상태 === '안끝남' || /\btest timed out after \d+ms/.test(r.글);
+/**
+ * 여러 파일을 넷씩 → Map(파일 → 상태). 컴퓨터가 바빠 못 돈 것과 시간을 넘긴 것은 하나씩 다시 돌린다.
+ * 다시 돌려도 못 돌면 흠이 아니라 못 부른 것으로 세고, 혼자서도 시간을 넘기면 정말 멈춘 것이라 그대로 둔다.
+ */
 export async function 시험들(자리, 파일들, { 동시 = 4, ...나머지 } = {}) {
   const 결과 = new Map(), 줄 = [...파일들];
   await Promise.all(Array.from({ length: Math.min(동시, 줄.length) }, async () => {
     for (let f = 줄.shift(); f; f = 줄.shift()) 결과.set(f, await 시험하나(자리, f, 나머지));
   }));
   for (const [f, r] of 결과) {
-    if (!바쁨.test(r.글)) continue;
+    if (!바쁨.test(r.글) && !늦음(r)) continue;
     const 다시 = await 시험하나(자리, f, 나머지);
     결과.set(f, 바쁨.test(다시.글) ? { 상태: '못부름', 글: `컴퓨터가 바빠 돌리지 못했다. 조금 뒤 다시 친다: ${다시.글}` } : 다시);
   }

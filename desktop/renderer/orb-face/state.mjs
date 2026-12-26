@@ -195,7 +195,7 @@ export function installState(core) {
   /* 워크플로우 방 안 계기판 자리(12-02). boardSent는 마지막으로 보낸 자리, boardScene은 마지막으로 그린 장면이다(창 크기가 바뀌면 그 장면으로 자리를 다시 잰다) */
   core.boardSent = ''; core.boardScene = null; core.doorScene = null;
   /* Ctrl+K 팔레트나 커뮤니티 방이 화면 위에 서 있으면 네이티브 화면(워크플로우 계기판, 백업 엔진)을 내린다. 네이티브 화면은 DOM 위에 그려져 덮개를 가린다(GPT 검수 GA3) */
-  const nativeCovered = () => { try { return view?.coversNative?.() === true; } catch { return false; } };
+  const nativeCovered = () => { try { return core.moonUp?.() === true || view?.coversNative?.() === true; } catch { return false; } };
   /* 설정 방의 PC 쪽 다리(설계 1.3절 표). 없는 칸은 그 줄을 세우지 않는다. 옛 설정 화면으로 가는 길은 이제 없다(설계 9.2) */
   const roomPart = (name, keys) => { const v = core.roomOptions[name]; return v && typeof v === 'object' && keys.every(k => typeof v[k] === 'function') ? v : null; };
 
@@ -256,7 +256,7 @@ export function installState(core) {
        ledgerFrom: 장부를 연 자리. 「‹ 오늘」이나 「‹ 내 가게」로 돌아간다 */
     core.ledgerFrom = 'oneclick';
     core.taxCtl = createTaxCtl({ api: options.solioTax && typeof options.solioTax.snapshot === 'function' ? options.solioTax : null,
-      account: () => core.extraAccount() || '', render: () => core.render(), now, setTimer, clearTimer, copy: text => { void view?.copyText?.(text); }, openBook: () => core.roomGo(LEDGER) === true });
+      account: () => core.extraAccount() || '', render: () => core.render(), now, setTimer, clearTimer, copy: text => { void view?.copyText?.(text); }, openBook: () => core.roomGo(LEDGER) === true, openDay: row => core.listCtl.select(row) && core.roomGo('oneclick') === true });
     core.taxCtl.start();
     /* 내 가게의 맡기기(3단계 설계 10장). 의뢰와 맡아 둔 크레딧은 회사 서버가, 요청 번호는 본체(solio-hand.cjs)가, 펼침과 확인 기다림은 이 조종기가 쥔다.
        요청서는 내 가게 정보로 짓고(handCanon), 오늘 목록의 맡기기 줄은 요금제 돈 줄과 함께 낸다.

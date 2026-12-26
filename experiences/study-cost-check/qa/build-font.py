@@ -40,6 +40,7 @@ INTER_RANGES = [
 def hangul_chars():
     files = [SCREEN / n for n in ("index.html", "app.js", "core.mjs", "i18n.mjs", "share-card.mjs")]
     files += [Path(p) for p in glob.glob(str(REPO / "experiences/path-app/*.mjs"))]
+    files.append(REPO / "experiences/play-common/me/ask.mjs")  # 알려 주신 것으로 골라 둔 까닭과 함께 쓰기 줄
     chars = set()
     for f in files:
         text = f.read_text(encoding="utf-8")

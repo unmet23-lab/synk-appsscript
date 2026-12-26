@@ -23,6 +23,9 @@
  * - 12-22: 페이스북 예약이 표지를 못 넣고 걸린 편을 빠질 때마다 한 번 싣는다(tools/lib/게시표지점검.js).
  * - 12-25: GPT 앱(Codex) 예약이 사용량, 요금제, 로그인 때문에 빈손으로 끝나고 있으면 몇 개가 왜 멈췄는지 맨 앞에 싣는다(tools/클로드예약/회차조회.js).
  *
+ * - 12-26: 현장 노트 닫기는 한 통을 보낸 뒤에 한다. PC가 붐빈 아침에 이 정리가 origin을 따라잡느라 13분을 붙잡아, 14분 한도에 한 통까지 끊겼다.
+ *   정리가 멈춘 까닭은 다음 날 한 통에 싣는다(field-note-archive.json).
+ *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
  */
@@ -907,7 +910,33 @@ async function cs미응답조회({ url, token, fetchImpl } = {}) {
   }
 }
 
+const 노트이관파일 = (점검방) => path.join(점검방, 'field-note-archive.json');
+// 예약 한도는 14분이다. 이 시각을 넘기면 새 시도를 시작하지 않고 다음 날로 넘긴다.
+const 이관마감MS = 7 * 60_000;
+
+/** 30일 지난 미참조 현장 노트 절을 지난기록으로 옮겨 올린다. 멈춘 까닭만 남기고, 성공과 건너뜀은 알리지 않는다. */
+async function 노트이관하기(옵션, now, 시작) {
+  let r;
+  try {
+    r = await (옵션.fieldNoteArchiveFn || 현장노트닫기.올려닫기)({ 실행: true, 오늘: kst날짜(now), 최소: 1, 마감: 시작 + 이관마감MS });
+  } catch (e) {
+    r = { 멈춤: String(e?.message || e).slice(0, 200) };
+  }
+  const 멈춤 = r?.멈춤 && r.멈춤 !== '다른 회차가 돌고 있다' ? r.멈춤 : null;
+  try { JSON쓰기(노트이관파일(옵션.점검방 || 기본점검방()), { at: now.toISOString(), 멈춤 }); } catch { /* 적지 못하면 다음 날 알리지 못할 뿐이다 */ }
+  return r?.올림?.결과 === '올림' ? Number(r.옮긴총수) || 0 : 0;
+}
+
+/** 한 통을 먼저 보내고, 급하지 않은 정리는 그 뒤에 한다. */
 async function 실행(옵션 = {}) {
+  const 시작 = Date.now();
+  const now = 옵션.now ? new Date(옵션.now) : new Date();
+  const 요약 = await 점검하고보내기({ ...옵션, now });
+  if (옵션.dryRun || 옵션.skipFieldNoteArchive === true) return 요약;
+  return { ...요약, archivedNotes: await 노트이관하기(옵션, now, 시작) };
+}
+
+async function 점검하고보내기(옵션 = {}) {
   const now = 옵션.now ? new Date(옵션.now) : new Date();
   const dryRun = Boolean(옵션.dryRun);
   const 점검방 = 옵션.점검방 || 기본점검방();
@@ -936,20 +965,7 @@ async function 실행(옵션 = {}) {
     } catch { /* 임시 폴더 정리 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
-  // 1-c. 30일 지난 미참조 현장 노트 절을 지난기록으로 (마른실행 제외) — 한 절이라도 있으면 커밋·올림, 성공·건너뜀은 알리지 않는다
-  let 노트이관 = null;
-  let archivedNotes = 0;
-  if (!dryRun && 옵션.skipFieldNoteArchive !== true) {
-    const 이관인자 = { 실행: true, 오늘: kst날짜(now), 최소: 1 };
-    try {
-      노트이관 = 옵션.fieldNoteArchiveFn ? await 옵션.fieldNoteArchiveFn(이관인자) : await 현장노트닫기.올려닫기(이관인자);
-      if (노트이관?.올림?.결과 === '올림') archivedNotes = Number(노트이관.옮긴총수) || 0;
-    } catch (e) {
-      노트이관 = { 멈춤: String(e?.message || e).slice(0, 200) };
-    }
-  }
-
-  // 1-d. 워크플로우 계기판 스냅샷을 워크스페이스에 하루 한 번 올린다 (마른실행 제외).
+  // 1-c. 워크플로우 계기판 스냅샷을 워크스페이스에 하루 한 번 올린다 (마른실행 제외).
   // 시험에서는 주입한 함수가 있을 때만 부른다(실제 서버로 보내지 않게). 결과는 요약에만 남기고 성공·건너뜀·실패 모두 알리지 않는다.
   let workflowBoardSync;
   if (!dryRun && 옵션.skipWorkflowBoardSync !== true && (옵션.workflowBoardSyncFn || !process.env.NODE_TEST_CONTEXT)) {
@@ -1097,15 +1113,16 @@ async function 실행(옵션 = {}) {
     }
   } catch { /* 문서 건강 점검 실패가 백업·SNS 아침 점검을 막지 않게 한다 */ }
 
-  // 현장 노트 자동 이관이 멈췄을 때만 1줄 (다른 회차가 돌고 있는 것은 알리지 않는다)
-  if (노트이관?.멈춤 && 노트이관.멈춤 !== '다른 회차가 돌고 있다') {
+  // 현장 노트 자동 이관이 지난번에 멈췄을 때만 1줄. 이관은 한 통을 보낸 뒤에 돌아 그 결과가 다음 날 실린다.
+  const 지난이관 = JSON읽기(노트이관파일(점검방));
+  if (지난이관?.멈춤) {
     수집이벤트.push({
       id: 'field-note-archive',
       kind: 'doc_health',
       needs_attention: true,
       notify: true,
       title: '현장 노트 자동 이관이 멈춤',
-      detail: `${노트이관.멈춤} · node tools/현장노트닫기.js --올리기 로 확인해 주세요`,
+      detail: `${지난이관.멈춤} · node tools/현장노트닫기.js --올리기 로 확인해 주세요`,
     });
   }
 
@@ -1693,7 +1710,7 @@ async function 실행(옵션 = {}) {
     dryRun,
     revived: 되살림?.예약 ? { task: 되살림.예약, result: 되살림.결과 } : null,
     sweptTemp: 임시정리.지움,
-    archivedNotes,
+    archivedNotes: 0,
     workflowBoardSync,
     sovereign,
     ...(sovereignTaste && { sovereignTaste }),

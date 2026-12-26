@@ -1,0 +1,74 @@
+name: water-phone-check
+
+# 시험용 가지에만 있는 흐름이다. 비밀값을 쓰지 않고 저장소에 쓰지 않는다.
+on:
+  push:
+    branches:
+      - 'claude/water-phone-check-*'
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '' }
+          - { name: iphone26, on: macos-26, ios: '26', device: 'iPhone 17', xcode: '' }
+          - { name: iphone27, on: xcode-27, ios: '27', device: 'iPhone 17', xcode: '/Applications/Xcode_27.2.app' }
+    env:
+      IOS: ${{ matrix.ios }}
+      DEVICE: ${{ matrix.device }}
+      XCODE: ${{ matrix.xcode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 색인 끄기
+        run: sudo mdutil -a -i off || true
+      - name: 손가락
+        timeout-minutes: 44
+        run: bash fingers/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: water-${{ matrix.name }}
+          path: out
+          retention-days: 7
+
+  android:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android, gpu: swangle_indirect }
+    env:
+      APIS: '36'
+      GPU: ${{ matrix.gpu }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 에뮬레이터 켜기
+        timeout-minutes: 25
+        run: bash android.sh
+      - name: 점검
+        timeout-minutes: 26
+        run: node android.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: water-${{ matrix.name }}
+          path: out
+          retention-days: 7

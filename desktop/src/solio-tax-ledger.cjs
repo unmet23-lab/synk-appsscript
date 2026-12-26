@@ -8,6 +8,7 @@ const {isCo, isBack, near} = require('./solio-tax-words.cjs');
 const {papers, extras, entry, amountsOf} = require('./solio-tax-papers.cjs');
 const {sortSlips, sales} = require('./solio-tax-sales.cjs');
 const {selfPairs, selfMoves, deposit, deposits, attach} = require('./solio-tax-bank.cjs');
+const {isBill, payable, payees} = require('./solio-tax-dues.cjs');
 const {ASKS, ONCE, Answers, answer, asking, markOf, fieldOf, onceOnly, placeRule, usesRule, settleAll, scopeOf} = require('./solio-tax-answers.cjs');
 const {byDay, Days, taxOf, counts, tallyOf} = require('./solio-tax-vat.cjs');
 
@@ -44,6 +45,9 @@ function* ground(raws, boss) {
     const i = n + j;
     if (b.dir === 'in') { tie(ties, bills, i, b.g, b.date, 120, 60); if (isBack(b)) tie(ties, undone, i, b.g, b.date, 60, 30); } else { tie(ties, ii, i, b.g, b.date, 120, 60); tie(ties, biz, i, b.g, b.date, 3, 3); }
   });
+  // 금액이 다른 대금까지 맞추는 출금은 받는 곳의 계산서를 모두 한 묶음에 둔다
+  const billAt = new Map(docs.filter(([e]) => isBill(e))), dueTo = payees([...billAt.keys()]), tied = new Set();
+  if (billAt.size) bank.forEach((b, j) => { if (payable(b)) for (const s of dueTo(b).shops) { const [first] = s.es, at = billAt.get(first); ties.join(n + j, at); if (!tied.has(s)) { tied.add(s); for (const e of s.es) ties.join(billAt.get(e), at); } } });
   /* 매출 줄 하나와 닿는 계산서와 입금 */
   const reach = (t, r, i, g) => { tie(t, bills, i, g, r.date, 14, 14); if (r.kind === 'cash') tie(t, came, i, g, r.date, 5, 5); };
   yield;
@@ -53,7 +57,9 @@ function* ground(raws, boss) {
   for (const [e, i] of docs) if (e.of) ties.join(i, docAt.get(e.of));
   for (const [to, from] of slips.heirs) for (const id of from) ties.join(slipAt.get(to), slipAt.get(id));
   for (const [a, l] of pairs) for (const x of l) ties.join(bankAt.get(a.id), bankAt.get(x.id));
-  return {raws, boss, list, bank, slips, pairs, bizMonths, ties, docAt, bankAt, slipAt, went, reach, cardRows: bank.filter(deposit), made: new Map()};
+  // 계좌마다 통장 자료가 있는 첫날과 끝날
+  const spans = new Map(); for (const b of bank) { const s = spans.get(b.acct); if (!s) spans.set(b.acct, [b.date, b.date]); else { if (b.date < s[0]) s[0] = b.date; if (b.date > s[1]) s[1] = b.date; } }
+  return {raws, boss, list, bank, slips, pairs, bizMonths, spans, ties, docAt, bankAt, slipAt, went, reach, cardRows: bank.filter(deposit), made: new Map()};
 }
 
 /* 매출과 카드사 입금까지 맞춘 뒤의 묶음(parts). 여기까지 닿는 답은 몇 되지 않아, 그 답이 그대로면 앞의 것(was)을 그대로 쓴다 */
@@ -117,13 +123,15 @@ function solve(F, part, A, {kinds, me}) {
     if (sale) { c.sale = copy.get(sale); if (sale.free && !e.free) Object.assign(c, {free: true, vat: 0, why: '면세'}); }
   }
   const months = base.bizMonths, hasBiz = m => months.has(m) || months.has(monthShift(m, -1));
-  if (part.bank.length || (part.es.length > 1 && part.es[0].raws[0]?.kind === 'io')) attach({list, bank: part.bank, pairs: part.pairs}, A, {copies: S.copies, kinds, me, hasBiz});
+  if (part.bank.length || (part.es.length > 1 && part.es[0].raws[0]?.kind === 'io')) attach({list, bank: part.bank, pairs: part.pairs}, A, {copies: S.copies, kinds, me, hasBiz, spans: base.spans});
   // 세액이 0원인데 면세라는 말이 없는 매출은 부가세가 든 금액으로 세고 여쭙는다. 같은 매출인지부터 여쭌 것은 세는 매출로 정하신 다음에 여쭙는다
   for (const e of list) if (e.slip && !e.free && e.raws[0].zero && e.raws[0].vat === undefined && kindAt(kinds, e.date) !== 'free') {
     if (A.counted(e) || (e.ask === 'dup' && A.said(e.id, 'dup', e.twin) === 'other')) Object.assign(e, {ask: 'zero', group: 'z:' + e.raws[0].kind, twin: undefined});
     // 면세로 파신 것이라고 이미 답하셨으면, 같은 매출인지 새로 여쭙는 동안에도 그 답을 그대로 쓴다
     else if (A.said(e.id, 'zero') === 'free') Object.assign(e, {free: true, vat: 0});
   }
+  // 이미 매출로 센 세금계산서를 나눠 받은 돈으로 보이는 입금은 「가게 매출인가요」 대신 같은 매출인지 여쭙는다. 「가게 매출」이라고 답하시면 두 번 세게 된다. 견준 세금계산서가 달라지면 다시 여쭙는다
+  for (const e of list) { const bills = e.ask === 'in' ? A.splits.get(e.id) : null; if (bills) Object.assign(e, {ask: 'split', group: 'n:' + e.group.slice(2), bills, twin: bills.join('+')}); }
   return {out: settleAll(list, A, kinds), rules: [...A.seen]};
 }
 
@@ -144,7 +152,7 @@ const ASK_WORDS = {car: n => `주유소와 차 정비 ${n}건`, food: n => `식�
 function titleOf(es) {
   const type = es[0].ask, n = es.length, label = type === 'car' && es.every(e => /주유|충전|오일|칼텍스|에너지/i.test(e.name)) ? `주유소 ${n}건` : ASK_WORDS[type]?.(n, es) || `${es[0].name} ${n}건`;
   if (type === 'tax') return `${Number(es[0].date.slice(5, 7))}월 ${es[0].name}`;
-  return type === 'in' || (type === 'dup' && es[0].raws[0]?.kind === 'bank' && !es[0].group.startsWith('c:')) ? label.replace(/ (\d+건)$/, ' 입금 $1') : label;
+  return type === 'in' || type === 'split' || (type === 'dup' && es[0].raws[0]?.kind === 'bank' && !es[0].group.startsWith('c:')) ? label.replace(/ (\d+건)$/, ' 입금 $1') : label;
 }
 
 /* entries: 거래 전부(날짜순), days: 날마다 더한 값. 한 번 세운 장부는 바뀌지 않는다. 자료나 답이 바뀌면 open이 앞의 장부에서 달라진 것만 다시 센 새 장부를 준다 */
@@ -211,7 +219,7 @@ class Ledger {
       const es = scopeOf(all, last(key)), q = ASKS[es[0].ask], picks = new Set(es.map(e => e.pick || '')), pick = picks.size === 1 ? [...picks][0] : '';
       // 지금 고른 답은 그대로 두고 한 갈래만 바꿔 본다. 아직 아무것도 고르지 않으셨으면 정하시기 전이 곧 지금이다
       const before = es.some(e => e.pick) ? this.due(p, terms, yield* this.trying(es, undefined)) : now, best = pick === q.good ? now : this.due(p, terms, yield* this.trying(es, q.good));
-      out.push({key, mark: markOf(es), type: es[0].ask, title: titleOf(es), n: es.length, sum: sum(es, e => e.g), names: new Set(es.map(e => e.name)).size, why: q.why, a: q.a, b: q.b, good: q.good, pick, save: Math.max(0, before - best), ids: es.map(e => e.id), open: es.some(e => e.open), last: es.at(-1).date, ...(es[0].ask === 'twice' ? {files: [...new Set([...es.map(e => e.raws[0].file || ''), ...es.flatMap(e => e.mates || [])])]} : {})});
+      out.push({key, mark: markOf(es), type: es[0].ask, title: titleOf(es), n: es.length, sum: sum(es, e => e.g), names: new Set(es.map(e => e.name)).size, why: q.why, a: q.a, b: q.b, good: q.good, pick, save: Math.max(0, before - best), ids: es.map(e => e.id), open: es.some(e => e.open), last: es.at(-1).date, ...(es[0].ask === 'twice' ? {files: [...new Set([...es.map(e => e.raws[0].file || ''), ...es.flatMap(e => e.mates || [])])]} : es[0].ask === 'split' ? {bills: [...new Set(es.flatMap(e => e.bills))]} : {})});
       yield;
     }
     return out.sort((a, b) => b.save - a.save || b.sum - a.sum || (a.key < b.key ? -1 : 1));
@@ -250,17 +258,17 @@ class Ledger {
 }
 
 /* 자료와 답으로 장부를 세운다. was: 앞의 장부. 읽은 줄(raws)이 같은 목록이면 달라진 답과 손으로 적은 것이 닿는 묶음만 다시 센다.
-   raws: 읽은 줄 전부. pays: 프리랜서에게 보낸 것. spends: 갈래가 더한 나간 돈. mails: 메일로 온 결제. manual: 손으로 적은 것. choices: Map(줄이나 거래의 열쇠 → {own, cat, ans, dup, zero}), rules: Map(갈래나 곳 → 같은 꼴). me: {boss, name}, kinds: 과세 유형 */
-function* raise({raws = [], pays = [], spends = [], mails = [], manual = [], choices = new Map(), rules = new Map(), me = {}, kinds = 'normal'} = {}, was = null) {
+   raws: 읽은 줄 전부. pays: 프리랜서에게 보낸 것. spends: 갈래가 더한 나간 돈. mails: 메일로 온 결제. manual: 손으로 적은 것. choices: Map(줄이나 거래의 열쇠 → {own, cat, ans, dup, split, zero}), rules: Map(갈래나 곳 → 같은 꼴). splits: Map(입금 → 그 돈으로 받은 세금계산서들). me: {boss, name}, kinds: 과세 유형 */
+function* raise({raws = [], pays = [], spends = [], mails = [], manual = [], choices = new Map(), rules = new Map(), splits = new Map(), me = {}, kinds = 'normal'} = {}, was = null) {
   const boss = me.boss || '', base = was && was.F.base.raws === raws && was.F.base.boss === boss ? was.F.base : yield* ground(raws, boss), given = {pays, spends, mails, manual}, ways = {kinds, me: {boss}};
-  const A = new Answers({choices, rules, heirs: base.slips.heirs});
+  const A = new Answers({choices, rules, splits, heirs: base.slips.heirs});
   if (was?.F.base !== base) {
     const F = yield* frame(base, {...extras(base, given), given}, A, null), cells = [];
     for (const p of F.parts) { cells.push(solve(F, p, A, ways)); if (!(cells.length % 200)) yield; }
     const body = cells.flatMap(c => c.out).sort(order); yield;
     return new Ledger({F, A, cells, ways, body, days: new Days(byDay(body)), tried: new Map()});
   }
-  const more = eq(was.F.more.given, given) ? was.F.more : {...extras(base, given), given}, all = !eq(was.ways, ways), ids = changes(was.A.choices, choices), keys = new Set(changes(was.A.rules, rules));
+  const more = eq(was.F.more.given, given) ? was.F.more : {...extras(base, given), given}, all = !eq(was.ways, ways), ids = [...changes(was.A.choices, choices), ...changes(was.A.splits, splits)], keys = new Set(changes(was.A.rules, rules));
   const {F, cells, gone, fresh} = yield* was.step(A, ids, keys, {more, ways, all}), out = new Set([...gone].flatMap(c => c.out)), added = fresh.flatMap(c => c.out).sort(order);
   // 미리 세어 둔 것 가운데 이번에 바뀐 규칙을 찾아본 것은 버린다. 닿은 묶음이 바뀐 것은 쓸 때 가려낸다. 바탕까지 달라졌던 것(whole)은 아무것도 바뀌지 않았을 때만 남긴다
   const still = !ids.length && !keys.size, tried = new Map(all || F !== was.F ? [] : [...was.tried].filter(([, t]) => (still || !t.whole) && ![...keys].some(k => t.rules.has(k))));

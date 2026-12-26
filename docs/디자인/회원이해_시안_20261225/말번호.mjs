@@ -1,6 +1,6 @@
 // 새 게임이 받는 말 묶음(experiences/synk-games/decks)의 말에 공통 번호를 붙인다: node 말번호.mjs
 // 번호의 원본은 packages/atlas/map(낱말 w, 문형 G와 S, 낱자)과 strata/topik-ii.units.json(3, 4급 낱말)이다.
-// 묶음의 자기 번호(u13.w01)는 그대로 두고, 앱끼리 주고받을 때만 이 번호(ko.word.w0355)를 쓴다.
+// 묶음의 자기 번호(u13.w01)는 그대로 두고, 앱끼리 주고받을 때만 이 번호(ko.word.w0355)를 쓴다. 맞춘 표는 앱들이 함께 읽는 experiences/play-common/word-ids.json에 적는다.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 const root = new URL('../../../', import.meta.url), json = (p) => JSON.parse(readFileSync(new URL(p, root), 'utf8'));
@@ -41,7 +41,7 @@ export function number(decks) {
 if (process.argv[1]?.endsWith('말번호.mjs')) {
   const dir = new URL('experiences/synk-games/decks/', root);
   const out = number(readdirSync(dir).filter((f) => f.endsWith('.json')).sort().map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8'))));
-  writeFileSync(new URL('말번호.json', import.meta.url), `${JSON.stringify(out, null, 1)}\n`);
+  writeFileSync(new URL('experiences/play-common/word-ids.json', root), `${JSON.stringify(out, null, 1)}\n`);
   for (const [id, c] of Object.entries(out.count)) console.log(id, Object.entries(c).filter(([, [, all]]) => all).map(([k, [ok, all]]) => `${{ word: '낱말', form: '문형', letter: '낱자' }[k]} ${ok}/${all}`).join(', '), '번호 없음', (out.none[id] ?? []).length);
   console.log('뜻을 골라야 하는 말', Object.values(out.ask).map((x) => x.ko).join(' '), '| 별명', Object.keys(out.alias).length);
 }

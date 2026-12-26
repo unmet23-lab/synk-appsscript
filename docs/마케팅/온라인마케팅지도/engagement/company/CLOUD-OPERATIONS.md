@@ -480,7 +480,7 @@ HA 쉬기를 유지했다. 감시기 정지 뒤 5분 관측 321건에서 실패�
 
 12:45 KST 운영 대조는 관리·등록 71개, API 연결과 수집 기록 42개, 외부 관측 27개, 미등록·미매칭 0개다. 원래 미등록 31개를 모두 등록했고 기존 계정 속성을 보존했다. 자료 1,185건과 Windows 예약 첫 실행 19건을 합쳐 외부 관측 1,204건이 저장됐다. 기존 09:00·21:00 API 수집을 유지하면서 09:20·21:20 Windows 수집과 09:40·21:40 Codex 보완 수집을 활성화했다. 마지막 자체 점검 세션 정리 후 12:45:18 KST에 원격 쓰기 차례를 반환했다. 플랫폼별 제한은 [검증 기록](WORKSPACE_QA.md#external-metrics-20261114)과 [계정 성과 계약](ACCOUNT-METRICS.md)을 따른다.
 
-원본은 .tmp/company-social69-release-20261115의 deployment와 ha-rest-operation-logs에 있다. 완료 기록용 ha-rest에는 검증한 원본을 그대로 보존했다. 실제 자료와 입력 영수증은 공개 저장소 밖 account-metrics-connect-20261114 폴더에 있다.
+원본은 .tmp/company-social69-release-20261115의 deployment와 ha-rest-operation-logs에 있다. 완료 기록용 ha-rest에는 검증한 원본을 그대로 보존했다. 실제 자료와 입력 영수증은 공개 저장소 밖 보관함의 `채널통계원본_20261114` 폴더에 있다(옛 `account-metrics-connect-20261114` 폴더에서 2026년 12월 25일에 옮겼다).
 
 <a id="social66-20261114"></a>
 ## 빈 YouTube 채널 오류 수정과 전체 재수집 — 회사 이미지 판 66 (2026-11-14 운영 반영)

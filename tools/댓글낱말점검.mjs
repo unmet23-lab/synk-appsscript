@@ -29,6 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const 여기 = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
+const { 페이지계정들 } = require('./lib/메타페이지대응.js');
 const 시간ms = 3_600_000, 하루ms = 24 * 시간ms;
 const 서버명령 = 'sudo -n /opt/synk-auto/bin/node /srv/synk-auto/repo/tools/댓글낱말원장.cjs';
 
@@ -47,7 +48,8 @@ export const 열나흘끝 = (줄) => 세기시작(줄) + 14 * 하루ms;
 
 /** 줄의 계정열쇠가 닿는 페르소나와 플랫폼. 원장 항목은 계정열쇠가 아니라 이 둘을 담는다. */
 export function 대상(줄, { 페르소나 = require('../docs/마케팅/댓글소통_페르소나.json'), 계정 = require('../docs/마케팅/sns-계정.json') } = {}) {
-  const 열쇠 = 줄?.accountKeys || [];
+  // 자동화는 페이지의 모든 채널에 걸린다. 줄에서 빠진 계정도 서버와 같이 함께 본다.
+  const 열쇠 = 페이지계정들(줄?.accountKeys || []);
   // 계정열쇠마다 (페르소나, 플랫폼) 짝을 만든다 — 합집합으로 풀면 고르지 않은 계정의 다른 플랫폼 기록이 섞인다(12-19 아스트라 GA4).
   const 짝들 = [];
   for (const k of 열쇠) {
@@ -75,22 +77,33 @@ async function 서버읽기(조건) {
 }
 
 /** 작업실 받은편지함 행에서 줄마다 낱말 댓글만 골라 {플랫폼, 때, 서버답글}로 낸다(글 · 사람 · id는 내지 않는다).
- *  채널은 서버 거르기(검증.js loadDmCampaignIndex)와 같이 계정 목록의 플랫폼과 핸들로 잇고, 낱말 판정도 서버의 isAccountWordComment를 그대로 쓴다.
+ *  채널은 서버 거르기(검증.js)와 같은 열쇠(핸들, 주소, 페이지 번호)로 잇고, 낱말 판정도 서버의 isAccountWordComment를 그대로 쓴다.
  *  계정열쇠 하나라도 채널로 잇지 못하면 그 줄은 0건이 아니라 못 읽음(NO_CHANNEL)이다. */
 export function 받은편지함셈(조건들, { 채널들, 행들, 계정, 검증, 공식핸들 = [] }) {
-  const 답 = {};
+  const 답 = {}, 아는페이지 = 검증.아는페이지들(계정);
+  // 행마다 서버(실행.js 낱말계정)와 같은 채널 정보를 만든다. 페이지 번호는 채널이 아니라 댓글에 적혀 있다.
+  const 채널정보 = (ch, r) => ({ platform: ch.platform, handle: ch.handle, url: ch.url || ch.accountUrl, pageId: r?.sourceAccountId });
   for (const c of 조건들) {
-    const 열쇠들 = c.accountKeys.map((k) => (Object.hasOwn(계정, k) ? 검증.채널핸들열쇠(계정[k]?.platform, 계정[k]?.handle) : null));
+    const 열쇠들 = 페이지계정들(c.accountKeys).map((k) => 검증.계정채널열쇠들(k, Object.hasOwn(계정, k) ? 계정[k] : null, 계정));
+    const 모든열쇠 = new Set(열쇠들.flat());
     const 채널 = new Map();
+    const 맞는열쇠 = (ch, r) => 검증.작업실채널열쇠들(채널정보(ch, r), 아는페이지).filter((k) => 모든열쇠.has(k));
+    const 채널행 = new Map(채널들.map((ch) => [ch.id, []]));
+    for (const r of 행들) if (r) 채널행.get(r.channelId)?.push(r);
+    const 내행 = [];
     for (const ch of 채널들) {
-      const k = 검증.채널핸들열쇠(ch.platform, ch.handle);
-      if (k && 열쇠들.includes(k)) 채널.set(ch.id, { platform: ch.platform, handle: ch.handle, 열쇠: k, 핸들들: [ch.handle, ch.name].filter(Boolean) });
+      const 맞음 = new Set(맞는열쇠(ch));
+      for (const r of 채널행.get(ch.id)) {
+        const ks = 맞는열쇠(ch, r);
+        if (ks.length) 내행.push(r);
+        for (const k of ks) 맞음.add(k);
+      }
+      if (맞음.size) 채널.set(ch.id, { ...ch, 열쇠들: [...맞음], 핸들들: [ch.handle, ch.name].filter(Boolean) });
     }
-    const 이은 = new Set([...채널.values()].map((x) => x.열쇠));
-    if (!열쇠들.length || 열쇠들.some((k) => !k || !이은.has(k))) { 답[c.id] = { 까닭: 'NO_CHANNEL' }; continue; }
+    const 이은 = new Set([...채널.values()].flatMap((x) => x.열쇠들));
+    if (!열쇠들.length || 열쇠들.some((ks) => !ks.some((k) => 이은.has(k)))) { 답[c.id] = { 까닭: 'NO_CHANNEL' }; continue; }
     // 우리 계정 글은 서버 댓글 소통과 같은 판정(isSelfComment: 작성자 id가 없으면 채널 · 공식 핸들 대조)으로 가린다(12-19 아스트라 GA5).
     const 우리글 = (r, ch) => 검증.isSelfComment(r, { channelHandles: ch.핸들들, officialHandles: 공식핸들 });
-    const 내행 = 행들.filter((r) => r && 채널.has(r.channelId));
     // 이은 채널에 행이 하나도 없으면 받은편지함 꼴이 바뀌었거나 비어 온 것이다 — 0건으로 읽지 않는다(12-19 아스트라 GA4).
     if (!내행.length) { 답[c.id] = { 까닭: 'NO_ROWS' }; continue; }
     // 낱말 댓글마다 우리 계정 답글 수: 메타 자동 답글과 서버 답글이 함께 달렸는지(둘 이상) 본다(12-19 아스트라 GA2).
@@ -100,14 +113,14 @@ export function 받은편지함셈(조건들, { 채널들, 행들, 계정, 검�
       const k = `${r.channelId}\u0000${r.parentExternalId}`;
       우리답글.set(k, (우리답글.get(k) || 0) + 1);
     }
-    const 색인 = { accountWords: new Map(열쇠들.map((k) => [k, new Set(c.낱말들)])) };
+    const 색인 = { pageKeys: 아는페이지, accountWords: new Map([...모든열쇠].map((k) => [k, new Set(c.낱말들)])) };
     const 행 = [];
     for (const r of 내행) {
       const ch = 채널.get(r.channelId);
       if (r.parentExternalId || 우리글(r, ch)) continue;
       const 때 = typeof r.createdAt === 'string' ? Date.parse(r.createdAt) : NaN;
       if (!(때 >= c.since)) continue;
-      if (!검증.isAccountWordComment(r, 색인, { platform: ch.platform, handle: ch.handle })) continue;
+      if (!검증.isAccountWordComment(r, 색인, 채널정보(ch, r))) continue;
       행.push({ 플랫폼: ch.platform, 때, 서버답글: r.outboundSent === true, 우리답글: 우리답글.get(`${r.channelId}\u0000${r.externalId}`) || 0 });
     }
     답[c.id] = { 행 };

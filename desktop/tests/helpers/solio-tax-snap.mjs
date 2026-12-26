@@ -2,7 +2,7 @@
 export const snap = (more = {}) => ({ ok: true, today: '2026-12-19', on: true, kind: { type: 'normal', known: true, rate: 0, corp: false, no: '1234567891', name: '달빛사진관' },
   now: half(), filing: null, need: '', showVat: true, cover: false, span: 6, talk: true, year: null, reading: null, last: null, unknown: [], doubts: [], tally: { total: 412, merged: 96, calc: 6, entries: 322 },
   pair: { date: '2026-10-13', name: '가족사진', g: 220000, from: [{ kind: 'card', name: '카드 매출', g: 220000 }, { kind: 'bank', name: '카드사 입금', g: 216700 }] },
-  have: ['io', 'ii', 'card', 'cash', 'biz', 'bank'].map(kind => ({ kind, n: 0, from: '', to: '' })), left: 9000000, watch: false, rule: true, mail: { to: '', name: '' }, ack: null, wageMonths: [{ month: '2026-12', rate: 3, due: '2027-01-11' }, { month: '2026-11', rate: 3, due: '2026-12-10' }, { month: '2026-10', rate: 3, due: '2026-11-10' }], pays: [], taxes: [], names: [], ...more });
+  have: ['io', 'ii', 'card', 'cash', 'biz', 'bank'].map(kind => ({ kind, n: 0, from: '', to: '' })), left: 9000000, watch: false, rule: true, mail: { to: '', name: '' }, ack: null, wageMonths: [{ month: '2026-12', rate: 3, due: '2027-01-11' }, { month: '2026-11', rate: 3, due: '2026-12-10' }, { month: '2026-10', rate: 3, due: '2026-11-10' }], pays: [], names: [], ...more });
 export const ask = (key, more = {}) => ({ key, type: 'food', title: '식당과 카페 7건', n: 7, sum: 184000, names: 5, why: '직원과 먹은 것만 부가세를 빼 줍니다.', a: ['staff', '직원 식사'], b: ['own', '내 식사'], good: 'staff', pick: '', save: 16720, ids: [], open: true, last: '2026-12-01', ...more });
 export function half(more = {}) {
   return { key: '2026H2', from: '2026-07-01', to: '2026-12-31', deadline: '2027-01-25', n: 322, start: 2316000, last: '2026-12-18', cards: '2026-11', open: 12,

@@ -831,19 +831,16 @@ test('회차 마감: 마감이 가까우면 새 묶음을 시작하지 않고, �
   시각 = 0;
   r = await 실행(p, ['동기화', '--실행'], { ws, 초안쓰기: 가짜초안쓰기(쓴), 시계: () => 시각 });
   assert.equal(쓴.length, 2);
-  // 시간부족으로 멈춘 묶음은 실패 횟수를 늘리지 않고 20분만 쉰다
+  // 앞 묶음이 시간을 써서 모자란 회차에 시작했다가 시간부족으로 멈춘 묶음은 실패 횟수를 늘리지 않고, 멈춘 때부터 20분만 쉰다(GPT GC10)
   const q = 판(t);
-  await 실행(q, ['동기화', '--실행', '--최대', '1'], { ws: 가짜작업실(고정행들()), 초안쓰기: async () => ({ ok: false, problems: ['이번 회차 시간이 모자라 다음 회차에 이어 써요'], 시간부족: true }), 시계: () => 0 });
-  const g = Object.values(원장읽기(q.dir).groups)[0];
-  assert.deepEqual([g.state, g.failures, Date.parse(g.nextTryAt) - 지금], ['draft-failed', 0, 20 * 60_000]);
-  // 쉬는 시각은 멈춘 때부터 잰다: 모델을 25분 기다리다 멈췄으면 회차 시작부터 45분 뒤다(GPT GC10)
-  {
-    const q2 = 판(t);
-    let 벽 = 0;
-    await 실행(q2, ['동기화', '--실행', '--최대', '1'], { ws: 가짜작업실(고정행들()), 초안쓰기: async () => { 벽 += 25 * 60_000; return { ok: false, problems: ['시간이 모자라요'], 시간부족: true }; }, 시계: () => 벽 });
-    const g2 = Object.values(원장읽기(q2.dir).groups)[0];
-    assert.equal(Date.parse(g2.nextTryAt) - 지금, 45 * 60_000);
-  }
+  let 벽 = 0; let 순번 = 0;
+  await 실행(q, ['동기화', '--실행'], { ws: 가짜작업실(고정행들()), 초안쓰기: async (맥락) => {
+    if (++순번 === 1) { 벽 += 10 * 60_000; return 가짜초안쓰기()(맥락); }
+    벽 += 16 * 60_000; return { ok: false, problems: ['이번 회차 시간이 모자라 다음 회차에 이어 써요'], 시간부족: true };
+  }, 시계: () => 벽 });
+  assert.equal(순번, 2);
+  const g = Object.values(원장읽기(q.dir).groups).find((x) => x.state === 'draft-failed');
+  assert.deepEqual([g.failures, g.modelFailures, Date.parse(g.nextTryAt) - 지금], [0, 0, 46 * 60_000]);
   // 카드에 올리기 전 검사(이름 든 초안)에 걸린 묶음도 실패로 세어 쉬게 한다(회차마다 모델을 다시 부르지 않게)
   const w = 판(t);
   const 이름든 = [];
@@ -856,6 +853,44 @@ test('회차 마감: 마감이 가까우면 새 묶음을 시작하지 않고, �
   assert.match(학생원장.lastError, /손님 이름이 있다/);
   await 실행(w, ['동기화', '--실행'], { ws: 가짜작업실(고정행들()), 초안쓰기: 이름초안 });
   assert.equal(이름든.length, 2, '쉬는 동안 다시 쓰지 않는다');
+});
+
+test('모델이 답하지 못한 초안은 두 번까지 바로 다음 회차에 다시 쓰고, 그 뒤로는 길게 쉰다', async (t) => {
+  // 붐비는 PC에서 모델 부르기가 한도에 걸린 것도 글 탓의 실패와 같이 세어, 첫 손님의 초안이 두 시간 밀릴 수 있었다(12-26).
+  // 예약처럼 30분마다 회차를 돌려, 12분을 기다리다 멈춘 묶음도 다음 회차를 건너뛰지 않는지 본다. 회차를 통째로 받고도 시간이 모자란 것은 모델이 늦은 것이라 함께 센다
+  for (const [못함, 분들] of [[{ modelError: true }, 12], [{ 검사못함: true }, 24], [{ 시간부족: true }, 26]]) {
+    const p = 판(t);
+    const 쓴회차 = [];
+    for (let 회차 = 0; 회차 <= 210; 회차 += 30) {
+      let 벽 = 0;
+      await 실행(p, ['동기화', '--실행'], { ws: 가짜작업실(고정행들().filter((r) => r.id === 'b1')), 초안쓰기: async () => { 쓴회차.push(회차); 벽 += 분들 * 60_000; return { ok: false, problems: ['초안을 받지 못했어요(Error)'], attempts: 1, ...못함 }; }, 시계: () => 벽, now: 지금 + 회차 * 60_000 });
+    }
+    assert.deepEqual(쓴회차, [0, 30, 60, 210], JSON.stringify(못함));
+  }
+});
+
+test('초안 실패는 모델 탓과 글 탓을 따로 세어 쉰다', async (t) => {
+  for (const [순서, 바람] of [['모모글', [20, 20, 120]], ['글모', [120, 20]], ['글글모', [120, 240, 20]], ['글모모모', [120, 20, 20, 120]]]) {
+    const p = 판(t);
+    const 쉼들 = [];
+    let now = 지금;
+    for (const 탓 of 순서) {
+      await 실행(p, ['동기화', '--실행'], { ws: 가짜작업실(고정행들().filter((r) => r.id === 'b1')), 초안쓰기: async () => ({ ok: false, problems: ['x'], attempts: 1, ...(탓 === '모' ? { modelError: true } : {}) }), 시계: () => 0, now });
+      const g = Object.values(원장읽기(p.dir).groups)[0];
+      쉼들.push((Date.parse(g.nextTryAt) - now) / 60_000);
+      now = Date.parse(g.nextTryAt) + 1;
+    }
+    assert.deepEqual(쉼들, 바람, 순서);
+  }
+});
+
+test('몽골어 답장은 모델을 한 번에 12분까지 기다리고, 한국어와 영어는 예전 한도 그대로다', async (t) => {
+  const p = 판(t);
+  const 한도 = [];
+  await 실행(p, ['동기화', '--실행'], { ws: 가짜작업실(고정행들()), 초안쓰기: async (맥락, o) => { 한도.push([맥락.답장말짐작, o.한번한도ms]); return 가짜초안쓰기()(맥락); }, 시계: () => 0 });
+  assert.equal(한도.length, 2);
+  assert.ok(한도.some(([말]) => 말 === 'mn') && 한도.some(([말]) => 말 !== 'mn'), JSON.stringify(한도));
+  for (const [말, ms] of 한도) assert.equal(ms, ['ko', 'en'].includes(말) ? undefined : 12 * 60_000, 말);
 });
 
 test('시험 회차: 기능 점검 문의 하나로 카드를 올리고, 승인해도 메일을 보내지 않으며 문의 상태도 그대로 둔다', async (t) => {
@@ -4689,18 +4724,32 @@ test('13회차 GPT E3: 카드 밖 그 분의 다른 문의를 보내기 직전�
   assert.deepEqual([카드원장(p, 학생카드).state, 카드원장(p, 학생카드).result], ['failed', 'CHANGED']);
 });
 
-test('문의 답장 예약만 승인함을 한 번에 60초까지 기다리며 확인하지 못한 저장은 실패로 남긴다', async (t) => {
-  for (const [명령, 한도, 지연] of [['동기화', 60_000, false], ['동기화', 60_000, true], ['결정처리', undefined, false]]) {
+test('문의 답장은 승인함을 한 번에 3분까지 기다리며 확인하지 못한 저장은 실패로 남긴다', async (t) => {
+  // 승인 직후 띄운 결정 처리의 앞 동기화는 10초만 기다린다(메일이 늦어지지 않게)
+  for (const [명령, 한도, 지연] of [['동기화', [180_000, 180_000], false], ['동기화', [180_000, 180_000], true], ['결정처리', [10_000, 180_000], false], ['결정처리', [10_000, 180_000], true]]) {
     const p = 판(t), ws = 가짜작업실([]), 대기 = [];
     const 동기화 = async (옵션) => {
       대기.push(옵션.시간제한ms);
       return 지연 ? { ok: false, timeout: true } : { ok: true, first: { ok: true, stored: true }, fullItems: [] };
     };
     const r = await 실행(p, [명령, '--실행', '--json'], { ws, 운영자리시험: true, 워크스페이스동기화: 동기화, 경고: () => {} });
-    assert.deepEqual(대기, [한도, 한도]);
+    assert.deepEqual(대기, 한도);
     assert.equal(r.code, 지연 ? 1 : 0, r.글);
     assert.equal(JSON.parse(r.글).syncFailed, 지연 || undefined);
     assert.equal(ws.기록.sends.length, 0);
+  }
+  // 초안을 오래 쓴 회차는 초안 마감(27분)까지 남은 시간만, 적어도 1분을 기다린다. 예약이 끊는 30분의 30초 앞을 넘겨서는 기다리지 않는다
+  for (const [쓴분, 한도] of [[20, 180_000], [25, 120_000], [26.5, 60_000], [28, 60_000], [29, 30_000], [29.45, 10_000]]) {
+    const p = 판(t), 대기 = [];
+    let 시각 = 0;
+    const 동기화 = async (옵션) => {
+      대기.push(옵션.시간제한ms);
+      return { ok: true, first: { ok: true, stored: true }, fullItems: 항목들(p).filter((x) => x.status === 'pending').map((x) => `act:${x.token}`) };
+    };
+    const 쓰기 = async (맥락, o) => { 시각 += 쓴분 * 60_000; return 가짜초안쓰기()(맥락, o); };
+    const r = await 실행(p, ['동기화', '--실행', '--최대', '1'], { ws: 가짜작업실(고정행들()), 초안쓰기: 쓰기, 시계: () => 시각, 운영자리시험: true, 워크스페이스동기화: 동기화, 경고: () => {} });
+    assert.equal(r.code, 0, r.글);
+    assert.deepEqual(대기, [180_000, 한도, 한도], `초안에 ${쓴분}분`);
   }
 });
 
@@ -5225,15 +5274,15 @@ test('파는 네 상품의 값, 기간, 수정 횟수, 환불은 공개 화면�
   // 공개 화면의 값 구역은 상품마다 한 줄이다(값, 이름, 기간과 수정 횟수)
   const 화면값 = Object.fromEntries([...스튜디오.matchAll(/<li><a href="[^"]+"><b>(.*?)<\/b><p><strong>([^<]+)<\/strong>[^<]*<\/p><small>([^<]+)<\/small><\/a><\/li>/g)].map((m) => [m[2], [m[1].replace(/<[^>]+>/g, ''), m[3]]]));
   assert.equal(Object.keys(화면값).length, 5, '공개 화면의 상품 다섯');
-  for (const [id, 상품, 사실값, 화면이름 = 상품] of [['photo', '제품 광고 사진 5장', '9만 9천 원'], ['s15', '15초 세로 광고', '29만 원'], ['s30', '30초 광고와 편집본', '59만 원'], ['s60', '브랜드 필름 60초 또는 시리즈 3편', '129만 원', '브랜드 필름 60초 또는 30초 시리즈 3편'], ['corp', '기업 홍보영상', '250만 원']]) {
+  for (const [id, 상품, 사실값] of [['photo', '제품 광고 사진 5장', '9만 9천 원'], ['s15', '15초 세로 광고', '29만 원'], ['s30', '30초 광고와 편집본', '59만 원'], ['s60', '브랜드 필름 60초 또는 30초 시리즈 3편', '129만 원'], ['corp', '기업 홍보영상', '250만 원']]) {
     const { price, days, revisions } = 구성[id];
-    assert.deepEqual(화면값[화면이름], id === 'corp' ? [`${price}만 원부터`, '기간과 수정은 협의'] : [`${price}만 원`, `${days}일, 수정 ${revisions}회`], `공개 화면과 앱의 값이 다르다: ${상품}`);
+    assert.deepEqual(화면값[상품], id === 'corp' ? [`${price}만 원부터`, '기간과 수정은 협의'] : [`${price}만 원`, `${days}일, 수정 ${revisions}회`], `공개 화면과 앱의 값이 다르다: ${상품}`);
     assert.equal(`${price}만 원`, 사실값.replace('9만 9천', '9.9만'), `앱의 값이 바뀌었다: ${id}`);
     assert.ok(광고.includes(`${상품} ${사실값}${id === 'corp' ? '부터' : ','}`), `${상품} ${사실값}`);
     if (id !== 'corp') assert.ok(광고.includes(`${상품} ${구성[id].days}일`), `${상품} ${구성[id].days}일`);
   }
   assert.deepEqual([구성.photo.revisions, 구성.s15.revisions, 구성.s30.revisions, 구성.s60.revisions], [2, 2, 3, 3], '앱의 수정 횟수가 바뀌었다');
-  assert.match(광고, /수정은 제품 광고 사진과 15초 세로 광고가 2회, 30초 광고와 편집본, 브랜드 필름 60초, 시리즈 3편이 3회/);
+  assert.match(광고, /수정은 제품 광고 사진과 15초 세로 광고가 2회, 30초 광고와 편집본, 브랜드 필름 60초, 30초 시리즈 3편이 3회/);
   assert.match(광고, /영상은 글 콘티까지 값을 받지 않고, 결제한 뒤 장면 이미지를 확정하기 전에 그만두면 전액/);
   assert.match(광고, /사진은 첫 장까지 값을 받지 않고, 첫 장을 승인하기 전에 그만두면 결제했더라도 전액/);
   // 결제하는 곳과 증빙은 원문 다섯 줄을 따른다. 카드 가맹이 열려 원문이 바뀌면 여기서 걸리니 초안의 사실도 함께 고친다

@@ -113,6 +113,26 @@
       "cdnVerified": 10,
       "cdnFailed": 0,
       "note": "솔리오 첫 화면과 홈 솔리오 칸을 모루와 노야의 새 얼굴로 바꾼 영상(2026-12-24)"
+    },
+    "solio-noya-home-20261225": {
+      "count": 10,
+      "totalMB": 16.38,
+      "uploaded": 10,
+      "kept": 0,
+      "verified": 10,
+      "cdnVerified": 10,
+      "cdnFailed": 0,
+      "note": "솔리오 첫 화면과 홈 솔리오 칸의 노야를 홈페이지 사진의 모습으로 바꾸고, 되풀이될 때 친구들의 얼굴이 겹치던 이음매를 없앤 영상(2026-12-25)"
+    },
+    "detail-pages-20261225": {
+      "count": 317,
+      "totalMB": 53.53,
+      "uploaded": 317,
+      "kept": 0,
+      "verified": 317,
+      "cdnVerified": 317,
+      "cdnFailed": 0,
+      "note": "광고 제작, AI 활용 강의, 솔리오 상세 페이지의 영상 29개와 강의실 하루 그림 288장(site/v1/detail/day/). 원본은 D:/SYNK_tmp/detail-pages-20261225/(2026-12-25)"
     }
   },
   "liveMedia": {
@@ -845,6 +865,366 @@
       "bytes": 766199,
       "sha256": "ab22cb54f6ca48cd9fc1058442975f04c4d5067385f43303a1a0ac1ec15699d9",
       "note": "홈 수상작 띠의 잠깐 무음 순환(2026-12-24)"
+    },
+    "assets/v13/video/home-office-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/c12a2903dc0e08d2/home-office-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/c12a2903dc0e08d2/home-office-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/c12a2903dc0e08d2/home-office-20261225b.mp4",
+      "bytes": 1828904,
+      "sha256": "c12a2903dc0e08d2cc218623ffc7c4951df6e6aae178860ebdc4b17c8ca04418",
+      "note": "홈 솔리오 칸 무음 순환(한국어, PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/home-office-en-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/7ac988cedc742631/home-office-en-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/7ac988cedc742631/home-office-en-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/7ac988cedc742631/home-office-en-20261225b.mp4",
+      "bytes": 1821680,
+      "sha256": "7ac988cedc742631874afa0b8a464f0cfc6b5cb21c398ac7119fccab0a49f8c2",
+      "note": "홈 솔리오 칸 무음 순환(영어, PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/home-office-en-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/48d20aaad55c69e8/home-office-en-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/48d20aaad55c69e8/home-office-en-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/48d20aaad55c69e8/home-office-en-m-20261225b.mp4",
+      "bytes": 669893,
+      "sha256": "48d20aaad55c69e8495aeddd7d461b0d9366b308fa017544583092934f9a6dc8",
+      "note": "홈 솔리오 칸 무음 순환(영어, 휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/home-office-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/0b6b3f5655ba4660/home-office-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/0b6b3f5655ba4660/home-office-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/0b6b3f5655ba4660/home-office-m-20261225b.mp4",
+      "bytes": 662915,
+      "sha256": "0b6b3f5655ba466086acb17f86a036dec78b0dc8f29745b00d84e761c18b50f6",
+      "note": "홈 솔리오 칸 무음 순환(한국어, 휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-dawn-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/9c15e225631fdd5b/solio-dawn-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/9c15e225631fdd5b/solio-dawn-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/9c15e225631fdd5b/solio-dawn-20261225b.mp4",
+      "bytes": 4426167,
+      "sha256": "9c15e225631fdd5b0ec8b4ee738add29e7f9565c21a0ed15c9b7e08970dcb51b",
+      "note": "솔리오 첫 화면의 아침(PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-dawn-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/330a1754f4d9c6e6/solio-dawn-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/330a1754f4d9c6e6/solio-dawn-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/330a1754f4d9c6e6/solio-dawn-m-20261225b.mp4",
+      "bytes": 2852816,
+      "sha256": "330a1754f4d9c6e676498bf022d80ac5905fe729cbecef9770eaa6c06885af86",
+      "note": "솔리오 첫 화면의 아침(휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-dawn-s-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/e813077ffa3c32e9/solio-dawn-s-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/e813077ffa3c32e9/solio-dawn-s-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/e813077ffa3c32e9/solio-dawn-s-20261225b.mp4",
+      "bytes": 2993553,
+      "sha256": "e813077ffa3c32e982dc8f3e8477e8bd60cee087714df6c40e39c35c9bca7bba",
+      "note": "솔리오 첫 화면의 아침(키 작은 화면), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-morning-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/3df15ecc3f79db5c/solio-morning-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/3df15ecc3f79db5c/solio-morning-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/3df15ecc3f79db5c/solio-morning-20261225b.mp4",
+      "bytes": 790792,
+      "sha256": "3df15ecc3f79db5c61b1cd9c10c8e28fb4d6e831537b1e9bee911c6db74b2304",
+      "note": "솔리오 첫 화면의 되풀이(PC), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-morning-m-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/92ffc881b0565d99/solio-morning-m-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/92ffc881b0565d99/solio-morning-m-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/92ffc881b0565d99/solio-morning-m-20261225b.mp4",
+      "bytes": 538144,
+      "sha256": "92ffc881b0565d99abec04b6ab6f71849b4b5fde24c77eed5d9649b51207500f",
+      "note": "솔리오 첫 화면의 되풀이(휴대폰), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "assets/v13/video/solio-morning-s-20261225b.mp4": {
+      "group": "solio-noya-home-20261225",
+      "object": "site/v1/home/96d932beb9c79c87/solio-morning-s-20261225b.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/home/96d932beb9c79c87/solio-morning-s-20261225b.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/home/96d932beb9c79c87/solio-morning-s-20261225b.mp4",
+      "bytes": 587134,
+      "sha256": "96d932beb9c79c8755fc863a6c103a124a06e6b64f34f5f5b7f8d65173a0d3ed",
+      "note": "솔리오 첫 화면의 되풀이(키 작은 화면), 노야를 홈페이지 사진의 모습으로(2026-12-25)"
+    },
+    "site/v1/detail/ai/closed.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/ai/b6f9bdf23c0d9e73/closed.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/ai/b6f9bdf23c0d9e73/closed.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/ai/b6f9bdf23c0d9e73/closed.mp4",
+      "bytes": 1399489,
+      "sha256": "b6f9bdf23c0d9e73302604e82bbb2c37ccb4668d88a2367f686ac0b5c26ce2f9",
+      "note": "AI 활용 강의, AI 활용 강의(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/ai/try.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/ai/feba98abf901a819/try.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/ai/feba98abf901a819/try.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/ai/feba98abf901a819/try.mp4",
+      "bytes": 872102,
+      "sha256": "feba98abf901a81902082247e69baa076612291bad52a00ea43b666cb7d7fcae",
+      "note": "AI 활용 강의, AI 활용 강의(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/day/t.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/day/1568a375d81103ad/t.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/day/1568a375d81103ad/t.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/day/1568a375d81103ad/t.mp4",
+      "bytes": 863702,
+      "sha256": "1568a375d81103ad50891a6bf7ef2827bc71df6b1ba8f3f48d76a9ef4bf55f4f",
+      "note": "AI 활용 강의, AI 활용 강의(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/day/w.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/day/6ac7c976b079a202/w.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/day/6ac7c976b079a202/w.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/day/6ac7c976b079a202/w.mp4",
+      "bytes": 1843085,
+      "sha256": "6ac7c976b079a2025cdec8d22844e6234d265c876603d6318cf6205b6f8d0483",
+      "note": "AI 활용 강의, AI 활용 강의(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/day/w-054.webp": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/day/7e19c74d4d52dc1f/w-054.webp",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/day/7e19c74d4d52dc1f/w-054.webp",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/day/7e19c74d4d52dc1f/w-054.webp",
+      "bytes": 149880,
+      "sha256": "7e19c74d4d52dc1f79f081cead584dbad9e1e06b37d692ab6ed692158fa6b30b",
+      "note": "AI 활용 강의, AI 활용 강의(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story/mongle.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story/11d1f61def44646e/mongle.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story/11d1f61def44646e/mongle.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story/11d1f61def44646e/mongle.mp4",
+      "bytes": 1284845,
+      "sha256": "11d1f61def44646e80e38ad75e061247f1a3070e9c1837fa92f40c0024c97f62",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story/yuzu.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story/1bcea9eeb6a429d8/yuzu.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story/1bcea9eeb6a429d8/yuzu.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story/1bcea9eeb6a429d8/yuzu.mp4",
+      "bytes": 1323826,
+      "sha256": "1bcea9eeb6a429d83391ac890d5fe8581560c03d47e7900d6782a67324cf14f2",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story/moru.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story/83b09616a1445d43/moru.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story/83b09616a1445d43/moru.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story/83b09616a1445d43/moru.mp4",
+      "bytes": 668581,
+      "sha256": "83b09616a1445d43ea4532f5762dbec13a270c0a88bc93698167e7051b00ecab",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story/yuzu-c2.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story/96e83dc50f9aea70/yuzu-c2.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story/96e83dc50f9aea70/yuzu-c2.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story/96e83dc50f9aea70/yuzu-c2.mp4",
+      "bytes": 886254,
+      "sha256": "96e83dc50f9aea70ddba3b2fafe8f2f83c6a6266abc6f6a0a873544eadbe2c1a",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story/yuzu-c1.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story/aaa2c379181fb491/yuzu-c1.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story/aaa2c379181fb491/yuzu-c1.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story/aaa2c379181fb491/yuzu-c1.mp4",
+      "bytes": 888125,
+      "sha256": "aaa2c379181fb491d0f65bb0b6a6d882c2eaa40f119fa5805af2a6e503938c24",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story/bito.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story/df4f2f19c9fb7de6/bito.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story/df4f2f19c9fb7de6/bito.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story/df4f2f19c9fb7de6/bito.mp4",
+      "bytes": 385353,
+      "sha256": "df4f2f19c9fb7de640ba528c970fcb7df059431fa26793fc0ca755a5a5713d4a",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story3/team.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story3/543600db1c7dc1c0/team.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story3/543600db1c7dc1c0/team.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story3/543600db1c7dc1c0/team.mp4",
+      "bytes": 1401066,
+      "sha256": "543600db1c7dc1c0358af17e5771b07e1cc62014f16a6f4d44bea89081107a0c",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story3/noya.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story3/6097e030486f2af2/noya.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story3/6097e030486f2af2/noya.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story3/6097e030486f2af2/noya.mp4",
+      "bytes": 755492,
+      "sha256": "6097e030486f2af22cf6fa4f29c224a284de85a623ef1c71289d9b34ceb6e751",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story3/solio.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story3/8138273d6c37db7c/solio.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story3/8138273d6c37db7c/solio.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story3/8138273d6c37db7c/solio.mp4",
+      "bytes": 996464,
+      "sha256": "8138273d6c37db7c7a75e9f554f898ef3d99abee88e1f3aa28e2df6e82dca228",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story3/solio-m.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story3/9afc2e883f1785b0/solio-m.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story3/9afc2e883f1785b0/solio-m.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story3/9afc2e883f1785b0/solio-m.mp4",
+      "bytes": 468291,
+      "sha256": "9afc2e883f1785b057d92223c3e46490326517acd78161b4dae172ba0ed38414",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/story3/noya-m.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/story3/ff541531fe377f9c/noya-m.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/story3/ff541531fe377f9c/noya-m.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/story3/ff541531fe377f9c/noya-m.mp4",
+      "bytes": 459280,
+      "sha256": "ff541531fe377f9c8c61f2f1b0eec340740d60089b8b5baef0b242d713ae5517",
+      "note": "솔리오 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/s2.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/0a19d8c7b7c4cbca/s2.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/0a19d8c7b7c4cbca/s2.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/0a19d8c7b7c4cbca/s2.mp4",
+      "bytes": 267414,
+      "sha256": "0a19d8c7b7c4cbcacc1b184d6f3e65c030b087bdd1fe9ae7d16872586371c0c9",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/s1.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/11d3a43c273f7754/s1.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/11d3a43c273f7754/s1.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/11d3a43c273f7754/s1.mp4",
+      "bytes": 125182,
+      "sha256": "11d3a43c273f775484d248bd64a4479ace2a5def3d4ea563ae98cf7cfaee44d6",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/duet-morning.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/25bee52a79747e8a/duet-morning.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/25bee52a79747e8a/duet-morning.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/25bee52a79747e8a/duet-morning.mp4",
+      "bytes": 2093933,
+      "sha256": "25bee52a79747e8aa0ae1126fb8e9986f0613db28ddc6175af6d17f476e48328",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/duet-night-m.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/2a905d4ab799d897/duet-night-m.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/2a905d4ab799d897/duet-night-m.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/2a905d4ab799d897/duet-night-m.mp4",
+      "bytes": 331270,
+      "sha256": "2a905d4ab799d897e8faa35bc904cb91f6caa9eabba2f33c15b5a376ef1e42ab",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/s5-en.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/38d85af89db8ff2a/s5-en.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/38d85af89db8ff2a/s5-en.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/38d85af89db8ff2a/s5-en.mp4",
+      "bytes": 321705,
+      "sha256": "38d85af89db8ff2a5b4253d8e910f24eaa4e3d42fa08afa443bfa1ff89eb6ec8",
+      "note": "광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/s4.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/3f14f2b0b1db49a9/s4.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/3f14f2b0b1db49a9/s4.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/3f14f2b0b1db49a9/s4.mp4",
+      "bytes": 193270,
+      "sha256": "3f14f2b0b1db49a923f71f3229bf3ae9047285b5b50371230faaeaafe01bcbdd",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/duet-night.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/4df3303690eeb62d/duet-night.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/4df3303690eeb62d/duet-night.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/4df3303690eeb62d/duet-night.mp4",
+      "bytes": 530209,
+      "sha256": "4df3303690eeb62d692d9f9dcff4e671ba1b8b3c74d419181334c005fc33d79b",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/works-jamkkan-loop.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/9415137f709f3e11/works-jamkkan-loop.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/9415137f709f3e11/works-jamkkan-loop.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/9415137f709f3e11/works-jamkkan-loop.mp4",
+      "bytes": 1351456,
+      "sha256": "9415137f709f3e11db90818aeaf9c36672e866c3c2725cdeb3616cb686f5dfb5",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/s3.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/9a7e551e89a17d1e/s3.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/9a7e551e89a17d1e/s3.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/9a7e551e89a17d1e/s3.mp4",
+      "bytes": 237850,
+      "sha256": "9a7e551e89a17d1eb6611c4cedd4fb20b1736d9f8b1e926b0aadf925ac3ca864",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/s5.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/a6ebe21128129b90/s5.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/a6ebe21128129b90/s5.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/a6ebe21128129b90/s5.mp4",
+      "bytes": 318493,
+      "sha256": "a6ebe21128129b908e4e4e05f3777956746c5b2f29b5114d0589af355eea2091",
+      "note": "광고 제작 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/ondo-room.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/b167bf2b96e91aae/ondo-room.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/b167bf2b96e91aae/ondo-room.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/b167bf2b96e91aae/ondo-room.mp4",
+      "bytes": 3145173,
+      "sha256": "b167bf2b96e91aaedc6492a2d6599dfb7d6bcddfc7314581be300e516ac69587",
+      "note": "광고 제작 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/s6.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/c6f5ef8e9312d249/s6.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/c6f5ef8e9312d249/s6.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/c6f5ef8e9312d249/s6.mp4",
+      "bytes": 65330,
+      "sha256": "c6f5ef8e9312d249b8817da4f1fd83fa563c85e8b2e35187dcd7bb0113784356",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/duet-morning-m.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/c907e8e8432f0411/duet-morning-m.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/c907e8e8432f0411/duet-morning-m.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/c907e8e8432f0411/duet-morning-m.mp4",
+      "bytes": 910755,
+      "sha256": "c907e8e8432f04110a6d42e4390ba4751b2ba5ba00df7f41c9d13e582f9f41db",
+      "note": "광고 제작, 광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
+    },
+    "site/v1/detail/studio/ondo-room-en.mp4": {
+      "group": "detail-pages",
+      "object": "site/v1/detail/studio/e8f08f7c73d70c69/ondo-room-en.mp4",
+      "cdnUrl": "https://cdn.synk.im/site/v1/detail/studio/e8f08f7c73d70c69/ondo-room-en.mp4",
+      "gcsUrl": "https://storage.googleapis.com/synk-cdn-media-unmet25/site/v1/detail/studio/e8f08f7c73d70c69/ondo-room-en.mp4",
+      "bytes": 3147468,
+      "sha256": "e8f08f7c73d70c6994cfbaea7b1d8a55eb10912fcb3990e1b60db0d566f3724d",
+      "note": "광고 제작(영어) 상세 페이지의 장면(2026-12-25)"
     }
   },
   "archivedOrphans": [

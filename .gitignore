@@ -9,6 +9,21 @@
 **/.clasprc.json
 secrets/
 
+# 열쇠 파일(12-26). 공개 저장소라 이름만 보고 막는다. 시험용 공개 열쇠처럼 꼭 올릴 것은 그 파일 하나만 !로 푼다
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+id_rsa*
+id_ed25519*
+service-account*.json
+credentials.json
+token.json
+
 .claude/launch.json
 
 로그인.txt
@@ -223,6 +238,8 @@ docs/_ops/마스코트_Drive이관_20260910/transfer/
 # 솔리오 사무실 3D 보기가 앱 안에서 트는 친구 영상(26개, 4.4MB). 파일마다 tools/git-storage-policy.json의 예외에 해시로 적는다.
 !/desktop/assets/office3d/*.webm
 !/desktop/assets/office-mini/*.webm
+# SYNK Calm 첫 화면의 방에서 도는 짧은 영상(여섯 개, 3.9MB). 파일마다 tools/git-storage-policy.json의 예외에 해시로 적는다.
+!/experiences/synk-calm/assets/home/*.mp4
 # Baked Town district set lists: they point at GLBs kept in the originals warehouse (10-18).
 experiences/synk-town/assets/district/*.json
 # 머무는 모드의 SYNK 음악 앱 파일(W7b): 원곡은 창고, 앱 파일은 공개 사이트에만 — tools/town-music-build.mjs가 만든다.

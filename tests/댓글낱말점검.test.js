@@ -47,11 +47,11 @@ test('대상은 계정열쇠가 닿는 페르소나와 플랫폼이고, 이름�
   assert.deepEqual([...d.플랫폼들].sort(), ['facebook', 'instagram']);
   assert.deepEqual([...d.짝들].sort(), ['lab-mn|facebook', 'lab-mn|instagram']);
   assert.equal(d.핸들, '@synk.mn');
-  // 계정열쇠마다 짝을 지킨다 — 인스타그램 열쇠만 준 줄은 같은 페르소나의 페이스북 기록을 세지 않는다(12-19 아스트라 GA4)
-  assert.deepEqual(m.대상(줄({ accountKeys: ['lab-instagram'] })).짝들, ['lab-mn|instagram']);
-  const 인스타만 = await 돌려(m, { 지금: 시('2026-12-21T00:00:00Z'), 낱말: 낱말틀([줄({ accountKeys: ['lab-instagram'] })]),
+  // 자동화는 페이지 전체에 걸린다 — 인스타그램 열쇠만 적힌 줄도 같은 페이지의 페이스북까지 센다(12-25, 서버 거르기와 같은 규칙)
+  assert.deepEqual(m.대상(줄({ accountKeys: ['lab-instagram'] })).짝들, ['lab-mn|instagram', 'lab-mn|facebook']);
+  const 한쪽만 = await 돌려(m, { 지금: 시('2026-12-21T00:00:00Z'), 낱말: 낱말틀([줄({ accountKeys: ['lab-instagram'] })]),
     읽기: async () => [행('낱말', '2026-12-20T05:00:00Z', 'facebook'), 행('낱말', '2026-12-19T05:00:00Z')] });
-  assert.equal(인스타만.셈들[0].셈.모두, 1);
+  assert.equal(한쪽만.셈들[0].셈.모두, 2);
   // 페르소나 둘이 플랫폼을 하나씩 맡으면, A의 페이스북 기록은 합집합(A·B × 인스타·페북)으로는 들어가도 짝으로는 빠진다(12-19 아스트라 r2 GA3)
   const 둘 = m.대상(줄({ accountKeys: ['a-ig', 'b-fb'] }), {
     페르소나: { personas: [{ id: 'A', match: { accountIds: ['a-ig'] } }, { id: 'B', match: { accountIds: ['b-fb'] } }] },
@@ -145,6 +145,22 @@ test('받은편지함셈: 계정 목록의 플랫폼과 핸들로 채널을 잇�
   assert.deepEqual(m.받은편지함셈(조건, { 채널들, 행들: [r({ channelId: 'c-yb' })], 계정, 검증 }).L0001, { 까닭: 'NO_ROWS' });
   // 계정열쇠 하나라도 채널로 잇지 못하면 0건이 아니라 못 읽음이다
   assert.deepEqual(m.받은편지함셈(조건, { 채널들: 채널들.filter((c) => c.id !== 'c-fb'), 행들, 계정, 검증 }).L0001, { 까닭: 'NO_CHANNEL' });
+  // 12-25: 줄에서 빠진 같은 페이지의 계정도, 핸들 없이 번호 주소만 있는 페이지도 서버와 같은 채널로 잇는다.
+  assert.deepEqual(m.받은편지함셈([{ ...조건[0], accountKeys: ['lab-instagram'] }], { 채널들, 행들, 계정, 검증 }), 답);
+  const 번호 = 'https://www.facebook.com/profile.php?id=61500000000123';
+  for (const 칸 of [{ url: 번호 }, { url: '', accountUrl: 'https://www.facebook.com/61500000000123' }]) {
+    assert.deepEqual(m.받은편지함셈(조건, { 채널들: 채널들.map((c) => (c.id === 'c-fb' ? { ...c, handle: null, ...칸 } : c)), 행들, 계정: { ...계정, 'lab-facebook': { platform: 'facebook', handle: null, publicUrl: 번호 } }, 검증 }), 답);
+  }
+  // 이름이 바뀌었거나 핸들과 주소가 비어도 댓글에 적힌 페이지 번호로 잇고, 옛 이름이 남은 채널의 다른 페이지 댓글은 세지 않는다.
+  const 번호행 = (n) => 행들.map((x) => (x?.channelId === 'c-fb' ? { ...x, sourceAccountId: n } : x));
+  const 계정2 = { ...계정, 'lab-kh-facebook': { platform: 'facebook', handle: null, apiPageId: '1311331138729740' } };
+  for (const 칸 of [{ handle: 'synk.renamed' }, { handle: null }, { handle: null, accountUrl: 'https://www.facebook.com/synklab.np' }]) {
+    const 바뀐 = 채널들.map((c) => (c.id === 'c-fb' ? { ...c, ...칸 } : c));
+    assert.deepEqual(m.받은편지함셈(조건, { 채널들: 바뀐, 행들: 번호행('1140051542527584'), 계정: 계정2, 검증 }), 답, JSON.stringify(칸));
+    assert.deepEqual(m.받은편지함셈(조건, { 채널들: 바뀐, 행들: 번호행('1311331138729740'), 계정: 계정2, 검증 }).L0001, { 까닭: 'NO_CHANNEL' });
+  }
+  assert.deepEqual(m.받은편지함셈(조건, { 채널들, 행들: 번호행('1311331138729740'), 계정: 계정2, 검증 }).L0001.행.map((x) => x.플랫폼), ['instagram']);
+  assert.deepEqual(m.대상({ accountKeys: ['lab-instagram'] }).플랫폼들, ['instagram', 'facebook']);
   assert.deepEqual(m.받은편지함셈([{ ...조건[0], accountKeys: ['없는-계정'] }], { 채널들, 행들, 계정, 검증 }).L0001, { 까닭: 'NO_CHANNEL' });
 });
 

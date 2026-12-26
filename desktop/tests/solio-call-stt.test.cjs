@@ -118,6 +118,21 @@ test('꺼지거나 계정이 바뀌면 받기를 멈추고 조각은 남긴다. 
   assert.equal(await createKit({dir: file, kit: kitOf(), tries: 1, request: s.request}).prepare(), 'setup');
 });
 
+test('읽기만 하는 폴더는 다른 판이 들어 있어도 지우거나 새로 받지 않는다', async () => {
+  const dir = temp(), s = server(), ask = () => createKit({dir, kit: kitOf(), request: s.request, keep: true});
+  fs.writeFileSync(path.join(dir, 'run.exe'), '다른 판');
+  assert.equal(await ask().prepare(), 'setup');
+  await ask().clear();
+  assert.equal(fs.readFileSync(path.join(dir, 'run.exe'), 'utf8'), '다른 판');
+  assert.deepEqual(fs.readdirSync(dir), ['run.exe']);
+  for (const [name, b] of Object.entries(BODY)) fs.writeFileSync(path.join(dir, name), b);
+  assert.equal(await ask().prepare(), 'ready');
+  const none = path.join(dir, '없는 곳');
+  assert.equal(await createKit({dir: none, kit: kitOf(), request: s.request, keep: true}).prepare(), 'setup');
+  assert.equal(fs.existsSync(none), false);
+  assert.equal(s.asked.length, 0);
+});
+
 test('받기 직전에 꺼지면 요청을 하나도 보내지 않고, 다른 주소로 넘어가기 전에 꺼지면 그 주소에 닿지 않는다', async () => {
   let alive = true;
   const s = server();
@@ -266,4 +281,15 @@ test('준비 확인: 지원하지 않는 PC와 동봉한 FFmpeg가 다르면 받
     assert.deepEqual(await maker({prepare, ffmpeg}).t.ready(), {why: 'setup'});
   assert.equal(asked, 0);
   assert.deepEqual(await maker({prepare}).t.ready(), {why: 'offline'});
+});
+test('저녁달에 대고 한 말: 통화의 길이와 물음 가리기를 거치지 않고 글을 그대로 주며, 소리는 표준 입력으로만 넘긴다', async () => {
+  const {seen, t} = maker({run: {out: '오늘 딸기가 달았다.\n내일 세 시에 병원 가야 해.\n'}});
+  assert.equal(await t.dictate(wav(3)), '오늘 딸기가 달았다. 내일 세 시에 병원 가야 해.');
+  assert.equal(seen.length, 1, 'FFmpeg를 거치지 않는다');
+  assert.ok(seen[0].bin.endsWith('whisper-cli.exe'));
+  assert.equal(seen[0].args[seen[0].args.indexOf('-t') + 1], String(Math.max(Math.min(os.availableParallelism(), Math.max(2, Math.min(4, Math.floor(os.availableParallelism() / 2)))), Math.min(8, Math.floor(os.availableParallelism() / 2)))), '기다리는 사람을 위해 갈래를 늘린다');
+  assert.equal(seen[0].args.at(-1), '-');
+  assert.equal(seen[0].proc.input.length, wav(3).length);
+  await assert.rejects(maker({run: {code: 1}}).t.dictate(wav(3)), {code: 'STT_FAILED'});
+  await assert.rejects(maker({run: {hang: true}}).t.dictate(wav(3), {alive: () => false}), {code: 'STT_CANCELLED'});
 });

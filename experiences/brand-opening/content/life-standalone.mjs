@@ -28126,10 +28126,14 @@ function createWorldEducation({
     const map = positionRowMap();
     const reason = values.primaryReason || values.reasons?.[0] || "";
     const scoped = progress2.status().scoped, consentName = t2(scoped ? "goal.consent.account" : "goal.consent.device");
-    const now = Date.now(), examDate = typeof values.examDate === "string" ? values.examDate : "", month = examDate.slice(0, 7), day = examDate.length > 7 ? String(Number(examDate.slice(8))) : "";
+    const me = target.__synkWorldMe?.me ?? null;
+    let known = position?.exam && !values.examDate ? me?.seat("\uC2DC\uD5D8\uC77C") ?? null : null;
+    const now = Date.now(), examDate = typeof values.examDate === "string" ? values.examDate : known?.value || "", month = examDate.slice(0, 7), day = examDate.length > 7 ? String(Number(examDate.slice(8))) : "";
     const past = position?.exam && examDate ? position.exam.examPhase(examDate, now).phase === "past" : false;
+    const monthName = (value) => formatDate2(Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5)) - 1, 15) - KST2, { year: "numeric", month: "long" });
     const months = examMonths(now);
-    if (month && !months.some(([value]) => value === month)) months.unshift([month, formatDate2(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 15) - KST2, { year: "numeric", month: "long" })]);
+    if (month && !months.some(([value]) => value === month)) months.unshift([month, monthName(month)]);
+    const knownHtml = (seat) => `${escape3(seat.why(currentLang2()))} <button type="button" class="quiet-button">${escape3(me.words(currentLang2()).undo)}</button>`;
     const gradeOptions = [...EXAM_GRADES2.topik1, ...EXAM_GRADES2.topik2].map((n2) => [String(n2), t2("goal.exam.grade.n", { n: n2 })]);
     const gradeType = (n2) => EXAM_GRADES2.topik1.includes(Number(n2)) ? "topik1" : "topik2";
     const speakingOffer = speakingCall("available") === true, speakingRow = speakingOffer ? `<label class="study-consent study-speaking" data-study-speaking${["topik1", "topik2"].includes(values.examType) ? "" : " hidden"}><input type="checkbox" name="speakingExam" ${speakingChosen() ? "checked" : ""}><span><strong>${t2("goal.exam.speaking")}</strong><small>${t2("goal.exam.speakingNote")}</small></span></label>` : "";
@@ -28137,7 +28141,7 @@ function createWorldEducation({
     <fieldset class="study-group"><legend>${t2("goal.exam.type")}</legend><div class="study-pills study-wrap">${radios("examType", EXAM_TYPES2.map((id) => [id, t2(`goal.exam.type.${id}`)]), values.examType || "")}</div></fieldset>
     <fieldset class="study-group" data-study-grade${["topik1", "topik2"].includes(values.examType) ? "" : " hidden"}><legend>${t2("goal.exam.grade")}</legend><div class="study-pills study-wrap">${radios("targetGrade", [["", t2("goal.exam.none")], ...gradeOptions], values.targetGrade ? String(values.targetGrade) : "", (id) => id && gradeType(id) !== values.examType ? ` data-grade-type="${gradeType(id)}" hidden` : id ? ` data-grade-type="${gradeType(id)}"` : "")}</div></fieldset>
     ${speakingRow}
-    <fieldset class="study-group"><legend>${t2("goal.exam.date")}</legend><div class="study-date"><select name="examMonth" aria-label="${escape3(t2("goal.exam.month"))}"><option value="">${t2("goal.exam.none")}</option>${months.map(([value, label]) => `<option value="${value}"${value === month ? " selected" : ""}>${escape3(label)}</option>`).join("")}</select><select name="examDay" aria-label="${escape3(t2("goal.exam.day"))}"><option value="">${t2("goal.exam.dayUnknown")}</option>${Array.from({ length: 31 }, (_, i) => String(i + 1)).map((n2) => `<option value="${n2}"${n2 === day ? " selected" : ""}>${escape3(t2("goal.exam.day.n", { n: n2 }))}</option>`).join("")}</select></div><p class="study-exam-hint">${t2("goal.exam.dateNote")}</p></fieldset>
+    <fieldset class="study-group"><legend>${t2("goal.exam.date")}</legend><div class="study-date"><select name="examMonth" aria-label="${escape3(t2("goal.exam.month"))}"><option value="">${t2("goal.exam.none")}</option>${months.map(([value, label]) => `<option value="${value}"${value === month ? " selected" : ""}>${escape3(label)}</option>`).join("")}</select><select name="examDay" aria-label="${escape3(t2("goal.exam.day"))}"><option value="">${t2("goal.exam.dayUnknown")}</option>${Array.from({ length: 31 }, (_, i) => String(i + 1)).map((n2) => `<option value="${n2}"${n2 === day ? " selected" : ""}>${escape3(t2("goal.exam.day.n", { n: n2 }))}</option>`).join("")}</select></div><p class="study-exam-hint">${t2("goal.exam.dateNote")}</p>${me ? `<p class="study-exam-hint" data-study-known${known ? "" : " hidden"}>${known ? knownHtml(known) : ""}</p>` : ""}</fieldset>
     <fieldset class="study-group"><legend>${t2("goal.exam.mode")}</legend><div class="study-pills study-wrap">${radios("examMode", EXAM_MODES2.map((id) => [id, t2(`goal.exam.mode.${id}`)]), values.examMode || "")}</div></fieldset>
     <fieldset class="study-group"><legend>${t2("goal.exam.weekly")}</legend><div class="study-pills study-wrap">${radios("weeklyMinutes", [["", t2("goal.exam.none")], ...EXAM_WEEKLY.map((n2) => [n2, t2(`goal.exam.weekly.${n2}`)])], values.weeklyMinutes ? String(values.weeklyMinutes) : "")}</div></fieldset>
    </section>` : "";
@@ -28190,10 +28194,60 @@ function createWorldEducation({
         }
       }
     };
+    const knownLine = form.querySelector("[data-study-known]");
+    let touched = false;
+    knownLine?.addEventListener("click", (event) => {
+      if (!event.target.closest("button")) return;
+      touched = true;
+      known.undo();
+      form.elements.examMonth.value = form.elements.examDay.value = "";
+      knownLine.hidden = true;
+      sync();
+      form.elements.examMonth.focus();
+    });
+    const blank2 = () => form.isConnected && !!exam && form.elements.reason.value === "exam" && !form.elements.examMonth.value && !form.elements.examDay.value;
+    const put = (seat) => {
+      known = seat;
+      touched = false;
+      const value = seat?.value.slice(0, 7) || "", monthBox = form.elements.examMonth;
+      if (value && ![...monthBox.options].some((option) => option.value === value)) monthBox.insertAdjacentHTML("beforeend", `<option value="${value}">${escape3(monthName(value))}</option>`);
+      monthBox.value = value;
+      sync();
+      form.elements.examDay.value = seat ? String(Number(seat.value.slice(8))) : "";
+      if (seat) knownLine.innerHTML = knownHtml(seat);
+      knownLine.hidden = !seat;
+    };
+    const offer = () => {
+      if (blank2()) me?.invite?.({ lang: currentLang2, foot: "set", slots: { "\uC2DC\uD5D8\uC77C": blank2 }, done() {
+        const seat = blank2() ? me.seat("\uC2DC\uD5D8\uC77C") : null;
+        if (seat) put(seat);
+      } });
+    };
+    const renew = () => {
+      if (!known || touched) return;
+      const seat = me.seat("\uC2DC\uD5D8\uC77C");
+      if (seat?.value !== known.value) put(seat);
+    };
+    const page = target.document, back = () => {
+      if (!form.isConnected) page.removeEventListener("visibilitychange", back);
+      else if (!page.hidden) renew();
+    };
+    if (me) page.addEventListener?.("visibilitychange", back);
     form.addEventListener("change", (event) => {
-      if (["reason", "examType", "examMonth"].includes(event.target?.name)) sync();
+      const name = event.target?.name;
+      if (["reason", "examType", "examMonth"].includes(name)) sync();
+      if (["examMonth", "examDay"].includes(name)) {
+        touched = true;
+        if (knownLine) knownLine.hidden = true;
+      }
+      if (name === "reason") offer();
     });
     sync();
+    offer();
+    const tell = (reason2, date) => {
+      if (reason2 !== (stored.primaryReason || stored.reasons?.[0] || "")) me?.pick("aim", reason2 || null);
+      if (date !== (stored.examDate ?? null) || reason2 === "exam" && known && date !== known.value) me?.pick("exam", date?.length === 10 ? date : null);
+    };
     const valid = () => {
       check3();
       if (progress2 !== getProgress() || !form.isConnected) throw Error("\uC124\uC815\uC744 \uB2E4\uC2DC \uC5F4\uC5B4 \uC8FC\uC138\uC694.");
@@ -28257,10 +28311,13 @@ function createWorldEducation({
         form.elements.consent?.focus?.();
         return;
       }
+      renew();
       const reason2 = form.elements.reason.value, minutes2 = Number(form.elements.minutes.value);
+      const chosen = examValues(reason2);
       void run(
         () => {
-          progress2.updateLearningProfile({ consent: true, expectedRevision: revision2, values: { reasons: reason2 ? [reason2] : null, primaryReason: reason2 || null, goal: null, support: form.elements.support.value, explanation: form.elements.explanation.value, ...examValues(reason2) }, today: { ...minutes2 ? { minutes: minutes2 } : {}, audio: form.elements.audio.value } });
+          progress2.updateLearningProfile({ consent: true, expectedRevision: revision2, values: { reasons: reason2 ? [reason2] : null, primaryReason: reason2 || null, goal: null, support: form.elements.support.value, explanation: form.elements.explanation.value, ...chosen }, today: { ...minutes2 ? { minutes: minutes2 } : {}, audio: form.elements.audio.value } });
+          tell(reason2, chosen.examDate);
           return () => saveSpeaking(reason2);
         },
         // 주소로 연 창의 「저장하고 시작하기」: 시험을 고른 채 저장했으면 이번 주 계획, 학생이 이유를 시험 밖으로 바꿨으면 첫 실행처럼 다음 연습.
@@ -28283,6 +28340,7 @@ function createWorldEducation({
     });
     form.querySelectorAll("[data-study-clear]").forEach((button) => button.addEventListener("click", () => void run(() => {
       progress2.clearLearningProfile({ mode: button.dataset.studyClear, expectedRevision: revision2 });
+      if (button.dataset.studyClear === "delete") tell("", null);
       return () => {
         if (button.dataset.studyClear === "delete" && speakingChosen()) speakingCall("choose", owner, false);
       };

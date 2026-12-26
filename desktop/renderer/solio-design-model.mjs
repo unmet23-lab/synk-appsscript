@@ -164,7 +164,7 @@ export const PACK_TEXT = Object.freeze({
     Object.freeze({ key: 'ambassador', label: 'QR 앰배서더' }),
     Object.freeze({ key: 'goods', label: '실물 굿즈 키트' }),
     Object.freeze({ key: 'stickers', label: 'CS 스티커 12종' }),
-    Object.freeze({ key: 'compliance', label: '광고 안심 키트' }),
+    Object.freeze({ key: 'compliance', label: '광고 표시 키트' }),
     Object.freeze({ key: 'localization', label: '다국어 해외몰' }),
     Object.freeze({ key: 'rulebook', label: '운영 룰북' }),
   ]),
@@ -287,22 +287,22 @@ export const PACK_TEXT = Object.freeze({
     copyAll: '전체 응대 복사',
   }),
   compliance: Object.freeze({
-    heading: '2026 AI 기본법과 매체 심의 대응 광고 안심 키트',
-    desc: '광고 감도를 해치지 않는 미니멀 AI 표시 엔딩과 상세페이지 고지 문구, 메타와 네이버, 유튜브, 쿠팡 심사 체크리스트를 함께 준비합니다.',
+    heading: '가상인물 광고 표시와 매체별 점검표',
+    desc: '가상인물 광고에 바로 쓸 수 있게 화면에 띄우는 표시와 붙여 넣는 문구, 메타, 유튜브, 네이버, 쿠팡 네 매체 점검표를 한 번에 만듭니다.',
     brandLabel: '고객사 브랜드 이름',
     channelsLabel: '광고 집행 매체',
     scopeLabel: 'AI 활용 범위',
     styles: Object.freeze([
-      Object.freeze({ key: 'minimal', label: '초미니멀 엔딩' }),
-      Object.freeze({ key: 'standard', label: '표준 고지' }),
-      Object.freeze({ key: 'detailed', label: '상세페이지 풀 고지' }),
+      Object.freeze({ key: 'minimal', label: '작은 글자' }),
+      Object.freeze({ key: 'standard', label: '기본 이름표' }),
+      Object.freeze({ key: 'detailed', label: '큰 이름표' }),
     ]),
-    healthLabel: '기능성, 화장품, 건강식품 심의 항목 포함',
-    healthDesc: '효능 과장 금지와 실증 근거 확인 기준을 매체별 점검표에 함께 넣습니다.',
-    previewTitle: '광고 안심 키트 미리보기',
-    exportHtml: '안심 키트 HTML 저장',
-    exportMd: '고지 문구와 점검표 저장',
-    copySummary: '고지 문구 복사',
+    healthLabel: '식품, 화장품, 건강기능식품 점검 항목 추가',
+    healthDesc: '효능을 부풀린 표현을 빼고 근거를 확인하며, AI로 만든 의사나 약사가 추천하는 장면을 제외하는 항목을 매체별 점검표에 더합니다.',
+    previewTitle: '광고 표시 키트 미리보기',
+    exportHtml: '인쇄용 문서 저장',
+    exportMd: '문구와 점검표 글 파일 저장',
+    copySummary: '문구와 점검표 모두 복사',
   }),
   localization: Object.freeze({
     heading: '해외몰과 수출을 바로 여는 영, 일, 중 다국어 현지화 팩',
@@ -344,8 +344,9 @@ export const PACK_MICRO = Object.freeze({
   locBullets: '핵심 장점 3가지',
   locCta: '행동 유도 문구',
   locNote: '현지화 포인트',
-  endingBadge: '영상 엔딩 표시',
-  detailNotice: '상세페이지 고지',
+  screenBadge: '화면에 띄우는 표시',
+  captionNotice: '캡션과 설명란 첫 줄',
+  detailNotice: '상세페이지 모델 옆 문구',
 });
 
 export const BIZPLAN_LINK_TEXT = Object.freeze({ canon: '내 가게 정보 고치기', review: '파일 심사' });
@@ -1187,7 +1188,7 @@ function stickersPart(pk, ui, snap) {
 function compliancePart(pk, ui, snap) {
   const T = PACK_TEXT.compliance;
   return { heading: T.heading, desc: T.desc, previewTitle: T.previewTitle, html: str(pk?.compliance?.html), choice: choicePart(snap, ui, 'compliance'),
-    endingLabel: PACK_MICRO.endingBadge, endingBadge: cleanUi(pk?.compliance?.endingBadge), noticeLabel: PACK_MICRO.detailNotice, detailNotice: cleanUi(pk?.compliance?.detailNotice),
+    lines: ['screenBadge', 'captionNotice', 'detailNotice'].map(key => ({ key, label: PACK_MICRO[key], text: cleanUi(pk?.compliance?.[key]), note: key === 'screenBadge' ? cleanUi(pk?.compliance?.screenPlace) : '' })),
     copyLabel: T.copySummary, exports: packExports([[T.exportHtml, 'compliance-html'], [T.exportMd, 'compliance-md']]) };
 }
 function localizationPart(pk, ui, snap) {

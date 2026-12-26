@@ -124,7 +124,7 @@ test('솔리오 안내(12-07, 갈래는 12-22): 3급부터는 SYNK LEVEL, 그 �
     assert.equal(A.guideOn(q, 'main'), app ? false : Boolean(C.GUIDE.on), q);
   }
   const whyKeys = new Set();
-  for (const lv of ['t0', 't1', 't3', 't4']) for (const pl of ['kr', 'soon', 'out']) whyKeys.add(A.guideWhyKey(A.guidePick(lv), lv, pl));
+  for (const lv of ['t0', 't1', 't3', 't4']) for (const pl of ['kr', 'soon', 'out', '']) whyKeys.add(A.guideWhyKey(A.guidePick(lv), lv, pl));
   for (const l of C.LANGS) {
     const g = C.GUIDE[l];
     assert.ok(g, l);

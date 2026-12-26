@@ -1168,12 +1168,12 @@ async function run(opts, deps = {}) {
     const 최근답글 = (channelId) => Object.values(state.items)
       .filter((it) => it.channelId === channelId && it.replyText && ['sent', 'hold'].includes(it.status))
       .sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt))).slice(0, cfg.recentRepliesWindow || 20).map((it) => it.replyText);
-    const 낱말계정 = (channel) => ({ key: channel.accountId, platform: channel.platform, handle: channel.handle, url: channel.url });
+    const 낱말계정 = (channel, row) => ({ key: channel.accountId, platform: channel.platform, handle: channel.handle, url: channel.url || channel.accountUrl, pageId: row.sourceAccountId });
     const 키워드들 = (row, channel, persona) => {
       const s = new Set(검증.dmKeywordsFor(row, dmIndex));
       for (const id of [channel.accountId, ...(persona?.match?.accountIds || [])].filter(Boolean)) for (const k of dmIndex.keywordsByAccount?.get(id) || []) s.add(k);
       // 작업실 채널은 제 id를 쓰므로, 댓글을 거를 때와 같은 채널 정보로도 계정 낱말을 찾는다.
-      for (const k of 검증.accountWordsFor(dmIndex, 낱말계정(channel))) s.add(k);
+      for (const k of 검증.accountWordsFor(dmIndex, 낱말계정(channel, row))) s.add(k);
       return [...s];
     };
     // extra: 에스컬레이션 후속 추천 답장은 { skipSystem1Triage: true }로 같은 댓글의 선트리아지를 다시 부르지 않는다.
@@ -1408,7 +1408,7 @@ async function run(opts, deps = {}) {
       const 답장검사 = g => child?.ok ? 대댓글답장검사(g, row, {
         persona, config: cfg, recentReplies: 최근답글(row.channelId), dmKeywords: 키워드들(row, channel, persona),
       }) : g;
-      const pre = 검증.preFilterComment(row, { allowChildReply: child?.ok === true, channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, account: 낱말계정(channel), ledgerEntry: 늦은답글 ? null : entry, now, maxAgeHours: 늦은답글 ? 24 * 365 : opts.hours, allowedLinks: persona.allowedLinks || [] });
+      const pre = 검증.preFilterComment(row, { allowChildReply: child?.ok === true, channelHandles: [channel.handle, channel.name].filter(Boolean), officialHandles: doc.officialHandles || [], dmIndex, account: 낱말계정(channel, row), ledgerEntry: 늦은답글 ? null : entry, now, maxAgeHours: 늦은답글 ? 24 * 365 : opts.hours, allowedLinks: persona.allowedLinks || [] });
       if (pre.reason === 'nested_reply' && child?.reason) {
         pre.reason = child.reason;
         if (child.reason === 'empty_mention_only') pre.action = 'ignore';

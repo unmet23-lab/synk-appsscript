@@ -171,18 +171,8 @@ const FEAST=/(?:명절|연휴|(?<![가-힣])설날?|추석)(?:에는?|엔|은|�
 // 「평일 10만원, 금요일 12만원」의 금요일은 12만원이다. 화면의 solio-day-price.mjs와 같은 규칙이다
 const narrow=rows=>rows.filter(r=>!rows.some(o=>o.on.length<r.on.length&&[...o.on].every(d=>r.on.includes(d))));
 
-// 쉬는 날: 장부의 공휴일 표에, 2026년부터 온 국민이 쉬는 노동절과 제헌절의 대체공휴일을 더한다
-const MORE=['05-01','07-17'],weekday=day=>new Date(day).getUTCDay(),weekend=day=>weekday(day)%6===0,OFF=new Map();
-function holidays(year){
-  if(!OFF.has(year)){
-    const off=new Set(offDays(year));
-    for(const d of MORE){let day=year+'-'+d;off.add(day);if(weekend(day)){do day=shift(day,1);while(weekend(day)||off.has(day));off.add(day);}}
-    OFF.set(year,off);
-  }
-  return OFF.get(year);
-}
-// 화면에는 올해부터 세 해 치를 준다. 돌잔치나 예식 촬영은 해를 넘겨 예약하기도 한다
-const isOff=day=>holidays(day.slice(0,4)).has(day),restDays=today=>/^\d{4}-/.test(today||'')?[0,1,2].flatMap(n=>[...holidays(String(+today.slice(0,4)+n))]).sort():[];
+// 쉬는 날은 장부의 공휴일 표를 본다(solio-tax-days.cjs의 offDays). 화면에는 올해부터 세 해 치를 준다. 돌잔치나 예식 촬영은 해를 넘겨 예약하기도 한다
+const weekday=day=>new Date(day).getUTCDay(),isOff=day=>offDays(day.slice(0,4)).has(day),restDays=today=>/^\d{4}-/.test(today||'')?[0,1,2].flatMap(n=>[...offDays(String(+today.slice(0,4)+n))]).sort():[];
 
 /* ── 한 줄에 적은 요일 값 ── */
 // 붙여 적은 요일(「토, 일」, 「평일(월~목)」)을 한 덩이로 본 자리

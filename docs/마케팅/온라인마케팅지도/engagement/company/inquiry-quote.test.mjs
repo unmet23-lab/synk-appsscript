@@ -30,7 +30,9 @@ function fixture(t,{lang='ko',onSend,only=false,existing=null,sentState}={}){
   const q=quoteData({v:1,number:'SQ-123456789012',date:'2026-12-15',lang,binding:quoteBinding(email,subject,body,rows),lines:lines.slice(0,rows.length)});
   const fingerprint=quoteFingerprint(base,q),id='inquiry-reply:xyz';
   const item={id,fingerprint,kind:'inquiry-reply',title:'견적',detail:'보낼 제목\n'+subject+'\n\n보낼 본문\n'+body+'\n'+quoteBodyEnd,status:'pending',meta:{quote:q}};
-  const sync=(over={})=>board.sync(pc,{version:1,generatedAt:new Date().toISOString(),channel:'workspace',items:[item],...over});
+  // PC처럼 직전 판보다 적어도 1ms 늦은 시각을 보낸다. 빠른 기계가 같은 ms에 두 번 보내면 서버는 앞의 판으로 보고 정리를 건너뛴다
+  let stamped=0;
+  const sync=(over={})=>board.sync(pc,{version:1,generatedAt:new Date(stamped=Math.max(Date.now(),stamped+1)).toISOString(),channel:'workspace',items:[item],...over});
   sync();
   const preview=(amounts,actor=user)=>board.quotePreview(actor,{id,fingerprint,quoteAmounts:amounts});
   const decide=(out,actor=user)=>board.decide(actor,{id,fingerprint,decision:'approve',quoteAmounts:out.quoteAmounts,quoteProof:out.quoteProof}).decision;

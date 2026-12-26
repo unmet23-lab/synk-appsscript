@@ -6,7 +6,7 @@ import calendarRaw from '../play-common/topik-calendar.json' with { type: 'json'
 import { readTopikCalendar, TOPIK_HOME } from '../play-common/topik-calendar.mjs';
 import { chromeIntentOf, inAppOf, isAndroid } from '../mongle-app/lib/inapp.mjs';
 import { button, go, h, icon, onward, quiet, quietLink } from './dom.mjs';
-import { chooseLang, around, dayLong, dayOf, LANG_KEY, LANG_NAMES, LANG_SHORT, LANGS, nth, stepName, t } from './copy.mjs';
+import { chooseLang, around, dayLong, dayOf, glue, LANG_KEY, LANG_NAMES, LANG_SHORT, LANGS, nth, stepName, t } from './copy.mjs';
 import { atCheck, linkOf, MARK, merge, readHash } from './lib/carry.mjs';
 import { answer, begin, canResume, loseSound, readSet, where } from './lib/check.mjs';
 import { createReporter } from './lib/level-action.mjs';
@@ -14,22 +14,23 @@ import { choicesOf, COURSE, localDay, today } from './lib/plan.mjs';
 import { createPlayer } from './lib/player.mjs';
 import { PARTS, readPoint, scoreOf } from './lib/score.mjs';
 import { across, cover, frame, LOOK, RIM, TIP, road } from './lib/stage.mjs';
-import { homeOf, KEY, openStore } from './lib/store.mjs';
+import { homeOf, KEY, keptPlan, openStore } from './lib/store.mjs';
 import { openBlanks, splitAfter } from './lib/text.mjs';
 import { courseOf, readWeeks } from './lib/weeks.mjs';
 
-/* global __SHOTS__, __CHECK__, __HELLO__, __WEEKS__, __UNITS__, __OPEN__ */ // 묶을 때 들어오는 지문 붙은 주소와 열두 주의 상태, 열린 단원이 있는지(tools/build-synk-level.mjs)
+/* global __SHOTS__, __CHECK__, __HELLO__, __WEEKS__, __UNITS__, __OPEN__, __THINGS__ */ // 묶을 때 들어오는 지문 붙은 주소와 열두 주의 상태, 열린 단원이 있는지, 그 단원의 말마다의 공통 번호(tools/build-synk-level.mjs)
 
 const $ = (id) => document.getElementById(id);
 const app = $('app'), stage = $('stage'), back = $('back'), sky = $('sky'), pane = $('pane'), body = $('body'), dock = $('dock'), dialog = $('dialog'), toast = $('toast');
 const wide = matchMedia('(min-width: 900px)');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const still = matchMedia('(prefers-reduced-motion: reduce)'), calm = { get matches() { return still.matches || me?.calm() === true; } }; // 다른 SYNK 앱에서 움직임을 줄이셨으면 여기서도 줄인다
 const EASE = 'cubic-bezier(.22,1,.36,1)';
 const UA = navigator.userAgent;
 // 사파리는 7일 동안 열지 않은 쪽의 기록을 지운다. 아이폰과 아이패드의 모든 브라우저와 맥의 사파리가 그렇다. 아이패드의 사파리는 제 이름을 맥이라고 적는다
 const FORGETS = /iP(hone|ad|od)/.test(UA) || /Macintosh.*Version\/.*Safari\//.test(UA);
 
 const store = openStore();
+const me = globalThis.SynkMe?.start('level'); // SYNK 앱들이 함께 쓰는 상자(play-common/me). 못 받았으면 이 앱의 기록만으로 지금처럼 연다
 const report = createReporter(store);
 const player = createPlayer();
 const calendar = readTopikCalendar(calendarRaw);
@@ -38,12 +39,13 @@ const keep = { get(k) { try { return localStorage.getItem(k); } catch { return n
 
 const saved = store.get();
 const ui = {
-  lang: chooseLang({ search: location.search, saved: keep.get(LANG_KEY), nav: navigator.language }),
+  lang: chooseLang({ search: location.search, saved: me?.lang() ?? keep.get(LANG_KEY), nav: navigator.language }),
   view: null, season: null, number: null, flat: false, rise: false, // flat: 사진을 물리고 흰 바탕에 글만 둔 화면인지. rise: 그 흰 바탕이 사진 위의 제목 아래에서 시작해, 밀면 사진을 덮고 올라오는지
   exam: saved.scores?.exam ?? 2, points: { 1: {}, 2: {} }, ibt: false, settle: 0,
   set: null, setState: 'idle', run: saved.check, choice: null, swapped: false, heard: false, sound: true, stay: false, how: false,
 };
 if (saved.scores) for (const part of PARTS[saved.scores.exam]) ui.points[saved.scores.exam][part] = saved.scores[part];
+ui.told = JSON.stringify(ui.points[ui.exam]); // 함께 쓰는 상자에 이미 남긴 점수. 다시 보시기만 했는데 새로 알려 주신 것처럼 적지 않는다
 const T = (id, vars) => t(ui.lang, id, vars);
 if (!keep.get(LANG_KEY) && LANGS.includes(new URLSearchParams(location.search).get('lang'))) keep.set(LANG_KEY, ui.lang); // 몽골어 링크로 처음 온 사람은 다음에 주소만 치고 들어와도 몽골어다
 
@@ -137,6 +139,25 @@ async function season(name) {
   if (first || calm.matches) return clear();
   fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 900, easing: 'ease-in-out' }).finished.then(clear, () => {});
 }
+
+// ── 다른 SYNK 앱에서 알려 주신 것 ──
+const blank = () => { const { seat: placed, check: going, done, now } = store.get(); return !(placed || going || done.length || now); };
+/** 이 앱의 기록이 아직 없을 때 골라 두는 시작할 곳. 누르시기 전에는 기록에 적지 않는다 */
+const given = () => (blank() ? me?.seat('시작 자리') ?? null : null);
+/** 골라 둔 까닭 한 줄과 되돌리기. 달라진 그 자리 곁에 둔다 */
+const because = (hint, then) => h('p', { class: 'fine because' }, h('span', {}, glue(ui.lang, hint.why(ui.lang))), ' ', h('button', { type: 'button', class: 'link', onclick: () => { hint.undo(); then(); } }, me.words(ui.lang).undo));
+/** 알려 주신 것으로 지금 이 화면이 달라진다면 여기서도 쓸지 한 번만 여쭌다. 화면이 다 선 뒤에, 다른 창이 떠 있지 않을 때 묻는다. 카드가 늦게 떠도 그새 화면이 바뀌었으면 내지 않는다 */
+function wonder(slots, then) {
+  const { drawn } = ui, same = () => ui.drawn === drawn && !dialog.open;
+  clearTimeout(ui.wonderLater);
+  if (me && me.sharing() === null) ui.wonderLater = setTimeout(() => me.invite({
+    slots: Object.fromEntries(Object.entries(slots).map(([name, fits]) => [name, (v) => same() && fits(v)])), lang: () => ui.lang, foot: 'menu',
+    done: (yes) => { if (yes) (same() ? then : again)(); },
+  }), 700);
+}
+const again = () => { draw(); place(); };
+/** 지금 화면을 다시 그린다. 그새 다른 창에서 기록을 지우시거나 함께 쓰기를 끄셔서 이 화면에 설 까닭이 없어졌으면, 설 수 있는 화면으로 간다 */
+const renew = () => { if (allowed(ui.view) === ui.view) again(); else show(ui.view); };
 
 // ── 하늘의 글 ──
 const skyNote = h('p', { class: 'vh', role: 'status' });
@@ -232,7 +253,7 @@ function allowed(view, fresh = false) {
   if (!fresh && (view === 'plan' ? !(chosen || placed) : view === 'today' && !(chosen || placed || done.length || now))) return 'ask';
   if (view === 'sound' && !ui.set) return 'check';
   if (view === 'quiz' && !(ui.set && ui.run && !where(ui.set, ui.run).over)) return 'check';
-  if (view === 'seat' && !store.get().seat) return 'ask';
+  if (view === 'seat' && !(placed || given())) return 'ask';
   if (view === 'study' && !lesson?.running()) return allowed('today');
   if (view === 'today' && !units.length) return store.get().plan ? 'plan' : 'ask';
   return view in VIEWS ? view : 'ask';
@@ -297,6 +318,7 @@ function hold(was) {
 /** 지금 화면을 다시 그린다(말을 바꾸거나 값이 바뀌었을 때) */
 function draw() {
   const was = document.activeElement;
+  ui.drawn = (ui.drawn ?? 0) + 1;
   const made = VIEWS[ui.view]();
   ui.flat = Boolean(made.flat); ui.rise = Boolean(made.rise);
   app.toggleAttribute('data-read', ui.flat); app.toggleAttribute('data-rise', ui.rise);
@@ -320,11 +342,11 @@ function drawTop() {
 }
 function turnTo(code) {
   if (code === ui.lang) return;
-  ui.lang = code; keep.set(LANG_KEY, code);
+  ui.lang = code; keep.set(LANG_KEY, code); me?.pick('lang', code);
   const url = new URL(location.href);
   if (url.searchParams.has('lang')) { url.searchParams.delete('lang'); history.replaceState(history.state, '', url.pathname + url.search); }
   player.stop();
-  dress(); draw(); place();
+  dress(); renew();
   if (dialog.open) openMenu(); // 메뉴에서 바꿨으면 메뉴의 글도 바꾼다
 }
 function dress() {
@@ -351,8 +373,12 @@ function ask() {
   season('winter');
   question(T('ask_h'), T('ask_p'), T('ask_lab'));
   flags.forEach((x, i) => { x.firstChild.textContent = T(i ? 'mark_goal' : 'mark_now').replace(/\u00a0/g, ' '); });
-  const rows = [['ask_score', () => goTo('score')], ['ask_check', () => { loadSet(); goTo('check'); }], ['ask_zero', () => { save({ seat: { at: 0, from: 'zero', when: Date.now() } }); goTo('seat'); }]];
-  return { body: rows.map(([id, onclick]) => h('button', { type: 'button', class: 'pick', onclick }, h('div', {}, h('b', {}, T(id)), h('span', {}, T(`${id}_s`))), id === 'ask_zero' ? null : figure(T(`${id}_n`)), icon('next'))) };
+  const reads = ui.reads ? null : me?.seat('한글부터 묻기'); // 방금 여기서 누르신 답으로는 줄을 거두지 않는다. 잘못 누르고 돌아오셨을 수 있다
+  const rows = [['ask_score', () => goTo('score')], ['ask_check', () => { me?.pick('script', true); ui.reads = true; loadSet(); goTo('check'); }], ['ask_zero', () => { me?.pick('script', false); save({ seat: { at: 0, from: 'zero', when: Date.now() } }); goTo('seat'); }]].slice(0, reads?.value === true ? 2 : 3);
+  return {
+    fill: () => wonder({ '시작 자리': blank, '한글부터 묻기': (v) => v === true }, () => { if (given()) goTo('seat', { replace: true }); else again(); }),
+    body: [...rows.map(([id, onclick]) => h('button', { type: 'button', class: 'pick', onclick }, h('div', {}, h('b', {}, T(id)), h('span', {}, T(`${id}_s`))), id === 'ask_zero' ? null : figure(T(`${id}_n`)), icon('next'))), reads?.value === true ? because(reads, again) : null],
+  };
 }
 /** 걸리는 시간과 하루 분량. 숫자만 크게(30 초, 60 분) */
 function figure(text) {
@@ -445,10 +471,10 @@ function refresh() {
   const to = ui.ibt && !r.complete ? 'ibt' : r.goto; // 인터넷시험이라고 펼쳐 두면 말한 대로 10분 확인으로 보낸다. 점수를 다 넣으면 그 점수의 길로 간다
   const act = {
     ibt: () => [button(T('go_check'), () => { loadSet(); goTo('check'); })],
-    plan: () => [button(T('go_plan'), () => { settle(); goTo('plan'); })],
-    check: () => [button(T('go_check'), () => { settle(); loadSet(); goTo('check'); })],
-    seat: () => [button(T('go_seat'), () => { settle(); goTo('seat'); })],
-    expiry: () => [go(T('r2_done_btn'), PLACES.expiry()), quiet(onward(T('r2_again')), () => { settle(); goTo('plan'); })],
+    plan: () => [button(T('go_plan'), () => { settle(true); goTo('plan'); })],
+    check: () => [button(T('go_check'), () => { settle(true); loadSet(); goTo('check'); })],
+    seat: () => [button(T('go_seat'), () => { settle(true); goTo('seat'); })],
+    expiry: () => [go(T('r2_done_btn'), PLACES.expiry()), quiet(onward(T('r2_again')), () => { settle(true); goTo('plan'); })],
   }[to]?.() ?? [button(T('next'), null, { disabled: true })];
   const slot = dock.firstElementChild, name = `${to}:${ui.lang}`;
   if (slot && slot.dataset.name !== name) { slot.dataset.name = name; slot.replaceChildren(...act); }
@@ -462,31 +488,36 @@ function refresh() {
   save({ scores: { exam: ui.exam, ...points } });
   clearTimeout(ui.settle);
   // 잠깐 멈추면 받은 자리로 본다. 「5」를 치고 「52」로 가는 사이의 셈은 세지 않는다
-  if (r.complete) ui.settle = setTimeout(settle, 1500);
+  if (r.complete) ui.settle = setTimeout(() => settle(), 1500);
 }
-function settle() {
+/** 넣으신 점수로 시작할 곳을 정한다. 이미 정한 점수면 단추를 누르실 때(pressed)만 다시 정한다. 잠깐 멈추시거나 창을 닫으실 때마다 다시 정하면, 그새 다른 창에서 고르신 자리를 덮는다 */
+function settle(pressed = false) {
   clearTimeout(ui.settle);
   if (ui.view !== 'score') return; // 그새 돌아가 다른 자리를 골랐으면 덮지 않는다
-  const r = result();
-  if (r.seat && store.get().seat?.at !== r.seat) save({ seat: { at: r.seat, from: `score${r.exam}`, when: Date.now() } });
+  const r = result(), told = JSON.stringify(ui.points[ui.exam]), fresh = told !== ui.told;
+  if (r.complete && fresh) { ui.told = told; me?.pick('grade', r.level); if (r.weakest) me?.pick('weak', r.weakest); }
+  if (r.seat && (fresh || pressed) && store.get().seat?.at !== r.seat) save({ seat: { at: r.seat, from: `score${r.exam}`, when: Date.now() } });
 }
 
 // ── 3. 시험 고르기 ──
 function plan() {
-  const course = courseOf(weeks, today()), now = localDay(), { done, plan: kept } = store.get();
+  const course = courseOf(weeks, today()), now = localDay(), { done, plan: noted, now: going } = store.get();
+  const begun = Boolean(done.length || going), kept = keptPlan(store.get());
   // 한국 날짜는 여는 날을 지킬 때만 쓴다. 열린 뒤에는 사는 곳의 날짜로 센다. 한국 날짜로 세면 몽골에서는 밤 11시부터 하루를 덜 센다
   const { start, list, pick } = choicesOf({ now, opens: course.open ? now : course.from, rounds: calendar?.pbt ?? [], left: COURSE.blocks - done.length });
   // 고른 시험은 사람이 다른 시험을 누를 때만 바꾼다. 하루 90분으로도 모자라게 가까워졌어도(tight) 하던 분량 그대로 둔다. 이미 접수한 시험일 수 있다. 다른 시험을 눌러 본 뒤에도 그 칸으로 돌아올 수 있다
   if (list.some((r) => r.round === kept?.round && !r.fits)) ui.tight = kept;
   const rows = list.map((r) => (r.fits || r.round !== ui.tight?.round ? r : { ...r, tight: true, blocks: ui.tight.blocks, minutes: ui.tight.blocks * COURSE.minutes }));
-  const held = rows.find((r) => r.round === kept?.round), picked = held ?? rows.find((r) => r.round === pick);
+  const held = rows.find((r) => r.round === kept?.round), best = rows.find((r) => r.round === pick), hint = kept ? null : me?.seat('볼 시험'), mine = hint && rows.find((r) => r.fits && r.exam === hint.value); // mine은 다른 앱에서 정하신 시험 날에 맞춘 것
+  const picked = held ?? mine ?? best;
   const top = head(T('plan_h'));
   if (!picked) {
     question(T('plan_h'));
     return { body: [head(), h('p', { class: 'lead' }, T('plan_none'))], dock: [go(T('plan_none_btn'), TOPIK_HOME, { target: '_blank', rel: 'noopener' }), quietLink(T('plan_mock'), PLACES.mock())] };
   }
-  const choose = (r) => save({ plan: { round: r.round, start, blocks: r.blocks, at: Date.now() } });
-  if (!kept || (held && held.blocks !== kept.blocks)) choose(picked); // 처음 온 사람에게는 권하는 시험을 적어 두고, 고른 시험이 있으면 남은 날에 맞춰 분량만 고친다
+  const choose = (r, more) => save({ plan: { round: r.round, start, blocks: r.blocks, at: Date.now(), ...more } });
+  // 처음 온 사람에게는 권하는 시험을 적어 두고, 고른 시험이 있으면 남은 날에 맞춰 분량만 고친다. 골라만 둔 것은 그렇게 표시해, 새로 고치셔도 까닭과 되돌리기가 남는다
+  if (kept ? held && held.blocks !== kept.blocks : !(mine && noted?.round === mine.round && noted.blocks === mine.blocks)) choose(picked, mine ? { given: true } : {});
   // 고른 시험이 지났으면(over) 지났다고 말하고 다음 시험을 가리켜 둔다. 사람이 고르거나 공부로 갈 때 적는다
   const last = kept && !held ? examOf(kept.round) : null, over = Boolean(kept) && !held && !(last >= now);
   // 시험 날에는 아직 지난 것이 아니다. 오늘이 시험 날이라고 말하고, 다음 시험은 사람이 고를 때만 적는다
@@ -494,21 +525,24 @@ function plan() {
   season(seasonOf(picked.exam));
   list.forEach((r) => fetchSeason(seasonOf(r.exam)));
   number({ label: T('plan_until', { date: dayOf(picked.exam, ui.lang) }), ...around(ui.lang, 'plan_big', 'min', picked.minutes) });
-  const pickOne = (r) => { choose(r); slide(draw); body.querySelector('[aria-checked=true]')?.focus({ preventScroll: true }); };
+  const move = () => { slide(draw); body.querySelector('[aria-checked=true]')?.focus({ preventScroll: true }); }, { at } = store.get().plan;
   const exams = jelly(T('plan_h'), rows.indexOf(picked), rows.map((r) => ({
-    class: 'exam', disabled: !r.fits && !r.tight, 'data-focus': r === picked, onclick: () => pickOne(r),
+    class: 'exam', disabled: !r.fits && !r.tight, 'data-focus': r === picked, onclick: () => { me?.pick('exam', r.exam); choose(r); move(); },
     'aria-label': `${dayLong(r.exam, ui.lang)}, ${T('round', { n: nth(ui.lang, r.round), year: r.exam.slice(0, 4) })}, ${r.fits ? T('plan_min', { min: r.minutes }) : T('plan_late')}`,
     kids: [h('b', {}, dayOf(r.exam, ui.lang)), r.fits ? figure(T('plan_min_s', { min: r.minutes })) : h('span', {}, T('plan_late_s'))],
   })), 'exams');
   // 열두 주 가운데 어디까지 열렸는지. 여는 날이 지났는데 아직 못 연 때는 아무 말도 하지 않는다
   const rest = COURSE.weeks - course.open - course.soon, row = (n, name, says, on) => (n ? h('p', { class: on ? 'when on' : 'when' }, h('span', {}, T(name, { n })), ' ', h('b', {}, says)) : null);
+  // 처음 시작하실 때는 가리켜 둔 시험 날로 정하신 것이다. 그날을 다른 앱도 안다. 다른 앱에서 온 날이면 이미 안다
+  const begin = () => { if (over || mine) choose(picked); if ((over || !begun) && !mine) me?.pick('exam', picked.exam); goTo('today'); };
   const says = course.open || course.opens ? h('div', { class: 'course' }, h('h3', {}, T('plan_course')),
     row(course.open, 'wk_first', T('plan_open_now'), true),
     row(course.soon, course.open ? 'wk_next' : 'wk_first', course.opens ? T('plan_open_soon', { date: dayOf(course.opens, ui.lang) }) : '', !course.open),
     row(rest, 'wk_rest', T('plan_rest'), false)) : null;
   return {
-    body: [top, note ? h('p', { class: 'fine tight' }, note) : null, exams, h('button', { type: 'button', class: 'link', 'aria-haspopup': 'dialog', onclick: () => openBasis(picked, start) }, T('plan_info_h'), icon('next')), says],
-    dock: course.open ? [button(T(done.length || store.get().now ? 'plan_go' : 'plan_start'), () => { if (over) choose(picked); goTo('today'); }), quietLink(T('plan_mock'), PLACES.mock())]
+    fill: () => { if (!kept) wonder({ '볼 시험': (v) => rows.some((r) => r.fits && r !== picked && r.exam === v) }, () => { if (store.get().plan?.at === at) store.set({ plan: null }); again(); }); },
+    body: [top, note ? h('p', { class: 'fine tight' }, note) : null, exams, mine ? because(hint, move) : null, h('button', { type: 'button', class: 'link', 'aria-haspopup': 'dialog', onclick: () => openBasis(picked, start) }, T('plan_info_h'), icon('next')), says],
+    dock: course.open ? [button(T(begun ? 'plan_go' : 'plan_start'), begin), quietLink(T('plan_mock'), PLACES.mock())]
       : [go(T('plan_notify'), PLACES.reserve('level-plan', 'world')), quietLink(T('plan_mock'), PLACES.mock())],
   };
 }
@@ -629,26 +663,27 @@ function next(choice) {
 // ── 6. 시작할 곳 ──
 const SEATS = [0, 1, 2, 3, 4];
 function seat() {
-  const { at, unheard } = store.get().seat, course = courseOf(weeks, today());
+  const hint = given(), { at, unheard } = store.get().seat ?? { at: hint.value }, course = courseOf(weeks, today());
   season('winter');
   if (at === 5) number({ label: T('seat_h'), value: T('seat_big5') });
   else if (at === 0) number({ label: T('seat_h'), value: T('lv0') });
   else level(T('seat_h'), at);
   const soon = !course.open && course.opens ? { date: dayOf(course.opens, ui.lang) } : null;
   const text = (at === 3 || at === 4) && soon ? T(`seat_${at}_soon`, soon) : T(`seat_${at}`);
-  const move = (to) => { save({ seat: { at: to, from: 'pick', when: Date.now() } }); draw(); body.querySelector('[aria-checked=true]')?.focus({ preventScroll: true }); };
+  const sit = (to) => save({ seat: { at: to, from: 'pick', when: Date.now() } }), move = (to) => { sit(to); draw(); body.querySelector('[aria-checked=true]')?.focus({ preventScroll: true }); };
+  const start = () => { if (hint) sit(at); goTo('today'); }; // 골라 둔 자리에서 공부를 시작하시면 그 자리로 정하신 것이다
   const mock1 = (kind) => go(T('seat_mock1'), PLACES.mock(), { class: kind }), mock2 = (kind) => (kind ? go(T('seat_mock2'), PLACES.mock(), { class: kind }) : quietLink(T('seat_mock2'), PLACES.mock()));
   const MAIN = 'btn', name = ui.lang === 'mn'; // 이름을 한글로 만드는 쪽은 몽골어로만 되어 있다
   const docks = {
     0: () => (name ? [go(T('seat_card'), PLACES.card()), quietLink(T('seat_notify'), PLACES.reserve('level-hangul', 'mongle'))] : [go(T('seat_notify'), PLACES.reserve('level-hangul', 'mongle'))]),
     1: () => [go(T('seat_notify'), PLACES.reserve('level-hangul', 'mongle')), name ? quietLink(T('seat_card'), PLACES.card()) : null],
     2: () => [mock1(MAIN), quietLink(T('seat_notify'), PLACES.reserve('level-hangul', 'mongle'))],
-    3: () => (course.open ? [button(T('seat_try4'), () => goTo('today')), mock2()] : [mock2(MAIN), quiet(onward(T('go_plan')), () => goTo('plan'))]),
-    4: () => [button(T('go_plan'), () => goTo('plan')), course.open ? quiet(onward(T('seat_try4')), () => goTo('today')) : mock2()],
+    3: () => (course.open ? [button(T('seat_try4'), start), mock2()] : [mock2(MAIN), quiet(onward(T('go_plan')), () => goTo('plan'))]),
+    4: () => [button(T('go_plan'), () => goTo('plan')), course.open ? quiet(onward(T('seat_try4')), start) : mock2()],
     5: () => [mock2(MAIN)],
   };
   return {
-    body: [head(text.split('\n')[0]), h('p', { class: 'fine' }, text.split('\n')[1]), unheard ? h('p', { class: 'fine' }, T('seat_listen', { n: unheard })) : null,
+    body: [head(text.split('\n')[0]), h('p', { class: 'fine' }, text.split('\n')[1]), hint ? because(hint, () => goTo('ask', { replace: true })) : null, unheard ? h('p', { class: 'fine' }, T('seat_listen', { n: unheard })) : null,
       h('div', { class: 'stairs', role: 'radiogroup', 'aria-label': T('seat_h') }, SEATS.map((k) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === at), vars: { '--k': k }, onclick: () => k !== at && move(k) }, h('i', {}), h('span', {}, k ? stepName(ui.lang, k) : T('lv0'))))),
       h('p', { class: 'fine' }, T('seat_move'))],
     dock: docks[at](),
@@ -669,7 +704,7 @@ async function bring() {
     const [made, helper, ...data] = await Promise.all([__OPEN__ ? import('./study.mjs') : null, __TEACHER__ ? import('./teach.mjs').catch(() => null) : null, ...units.map(unitFile)]); // 선생님 조각을 못 받아도 공부는 한다
     lesson = made.createStudy({
       teach: helper ? (tools) => helper.createTeach({ ...tools, plan: __TEACHER__, link: __TEACHER_LINK__ }) : null,
-      ui, T, store, player, calm, wide, EASE, body, dock, sky, save, offer, say, season, seasonOf, fetchSeason, question, speak, lay, number, jelly, slide, draw, show, swap, grow, goTo, goBack, playRow, paperLine, examOf,
+      ui, T, store, player, calm, wide, EASE, body, dock, sky, did: (act, more) => me?.did({ act, ...more }), quiet: () => me?.quiet() === true, things: __THINGS__, save, offer, say, season, seasonOf, fetchSeason, question, speak, lay, number, jelly, slide, draw, show, swap, grow, goTo, goBack, playRow, paperLine, examOf,
       units: data, weekOf: (unit) => weeks.find((w) => w.unit === unit)?.week,
       openDialog: open, shut: () => dialog.close(), notify: () => go(T('plan_notify'), PLACES.reserve('level-plan', 'world')), mock: () => quietLink(T('plan_mock'), PLACES.mock()), writing: (label) => h('a', { class: 'link', href: PLACES.writing(), target: '_blank', rel: 'noopener' }, label, icon('next')),
     });
@@ -715,7 +750,15 @@ function openMenu() {
     h('a', { class: 'row', href: '/privacy/' }, T('menu_privacy'), icon('next')),
     h('p', { class: 'fine' }, T(store.kept ? 'saved_here' : 'not_saved')),
     FORGETS && store.kept ? h('p', { class: 'fine' }, T('ios_week')) : null,
+    sharing(),
   ]);
+}
+/** 다른 SYNK 앱에서 알려 주신 것을 함께 쓸지 켜고 끄는 줄. 여쭈어 답하신 뒤에만 보인다 */
+function sharing() {
+  const on = me?.sharing() ?? null;
+  if (on === null) return null;
+  const say = me.words(ui.lang);
+  return h('p', { class: 'fine because' }, h('span', {}, glue(ui.lang, on ? say.on : say.off)), ' ', h('button', { type: 'button', class: 'link', onclick: () => { me.share(!on); show(ui.view); openMenu(); } }, on ? say.stop : say.join));
 }
 function carryLink() {
   const url = new URL(location.pathname, location.href);
@@ -758,8 +801,8 @@ function offer() {
 }
 function openReset() {
   open(T('menu_reset'), [h('p', { class: 'lead' }, T('reset_ask')), h('div', { class: 'acts' }, button(T('reset_yes'), () => {
-    store.clear(); keep.drop(OFFER_KEY); lesson?.forget();
-    Object.assign(ui, { exam: 2, points: { 1: {}, 2: {} }, tight: null, offered: null, run: null, choice: null, heard: false, ibt: false });
+    store.clear(); keep.drop(OFFER_KEY); lesson?.forget(); me?.forget();
+    Object.assign(ui, { exam: 2, points: { 1: {}, 2: {} }, told: null, reads: false, tight: null, offered: null, run: null, choice: null, heard: false, ibt: false });
     shut(); goTo('ask');
   }), quiet(T('reset_no'), shut))], { mid: true });
 }
@@ -787,7 +830,7 @@ addEventListener('keydown', (e) => {
   if (arrows(e)) return;
   if (ui.view === 'study' || ui.view === 'today') { if (lesson?.key(e)) e.preventDefault(); return; } // 오늘 화면에는 뒤로 단추가 없다. Esc를 눌러도 그대로 있는다
   if (e.key === 'Escape' && ui.view !== 'ask') { goBack(); return; }
-  if (ui.view === 'ask' && n >= 1 && n <= 3) { e.preventDefault(); body.querySelectorAll('.pick')[n - 1].click(); return; }
+  if (ui.view === 'ask' && n >= 1 && n <= 3) { e.preventDefault(); body.querySelectorAll('.pick')[n - 1]?.click(); return; }
   if (ui.view === 'plan' && n >= 1 && n <= 3) { const el = body.querySelectorAll('.exam')[n - 1]; if (el && !el.disabled) el.click(); return; }
   if (ui.view === 'quiz' && n >= 1 && n <= 4) { mark(n - 1); return; }
   if (ui.view === 'quiz' && e.key === 'Enter' && !e.target.closest?.('a, button:not(.choice)')) { e.preventDefault(); const go = $('next'); if (!go.disabled) go.click(); return; }
@@ -821,7 +864,7 @@ function fit() {
 window.visualViewport?.addEventListener('resize', fit);
 window.visualViewport?.addEventListener('scroll', fit);
 addEventListener('resize', fit);
-wide.addEventListener('change', () => { player.stop(); const name = ui.season; ui.season = null; back.replaceChildren(); spot = null; season(name); draw(); place(); });
+wide.addEventListener('change', () => { player.stop(); const name = ui.season; ui.season = null; back.replaceChildren(); spot = null; season(name); renew(); });
 const sizes = new ResizeObserver(() => place());
 sizes.observe(app); sizes.observe(pane);
 
@@ -835,7 +878,7 @@ addEventListener('popstate', (e) => {
 });
 addEventListener('hashchange', () => { receive(); });
 addEventListener('offline', () => say(T(store.kept ? 'offline' : 'offline_open')));
-addEventListener('pagehide', () => { player.stop(); lesson?.save(); });
+addEventListener('pagehide', () => { player.stop(); lesson?.save(); settle(); }); // 점수를 다 넣고 바로 만료일로 가셔도 급수가 남는다
 // 휴대폰은 탭을 며칠씩 켜 둔다. 다시 보일 때 날이 바뀌었거나 다른 창에서 공부했으면 기록을 다시 읽고 오늘과 시험 화면을 새로 그린다. 공부하는 중에는 기록만 읽는다
 let day = localDay();
 function wake() {
@@ -843,15 +886,18 @@ function wake() {
   if (fresh && ui.view !== 'quiz') ui.run = store.get().check;
   if (!fresh && now === day) return;
   day = now;
-  if (allowed(ui.view) !== ui.view) show(ui.view); // 다른 창에서 기록을 지워 이 화면에 설 까닭이 없어졌다
-  else if (ui.view === 'today' || ui.view === 'plan') { draw(); place(); }
+  if (allowed(ui.view) !== ui.view || ui.view === 'today' || ui.view === 'plan') renew();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) lesson?.save(); else wake(); });
 addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
-addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) wake(); });
+addEventListener('storage', (e) => {
+  if (e.key === KEY || e.key === null) wake();
+  else if (allowed(ui.view) !== ui.view) { show(ui.view); ui.turned = 0; } // 다른 창에서 함께 쓰기를 끄셨으면 골라만 둔 자리에서 물음으로 돌아간다. 이 창을 누르신 것이 아니라 두 번 두드림을 막지 않는다
+});
 
-const home = () => homeOf(store.get(), units.length > 0);
+const home = () => { const at = homeOf(store.get(), units.length > 0); return at === 'ask' && given() ? 'seat' : at; };
 dress(); fit();
+if (result().complete) me?.tell({ grade: result().level, weak: result().weakest }); // 전에 넣으신 점수. 함께 쓰는 상자가 아직 모를 때만 적힌다
 const from = allowed(history.state?.view ?? home()); // 하던 공부를 새로 고치면 오늘 화면부터 선다. 되돌아갈 자리에도 그 화면을 적는다
 ui.at = history.state?.i ?? 0;
 history.replaceState({ view: from, i: ui.at }, '', location.href);
