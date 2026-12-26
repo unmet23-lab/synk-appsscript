@@ -19,11 +19,12 @@ xcrun simctl spawn "$UDID" log stream --style compact --predicate 'subsystem == 
 xcrun simctl openurl "$UDID" "http://127.0.0.1:8123/water/" || true
 for i in $(seq 1 14); do sleep 15; L=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ "$i" -ge 4 ] && [ "$L" -lt 8 ] && break; done; echo "기다림 끝 $(uptime)"
 xcrun simctl io "$UDID" screenshot "$SHARE/0-open.png" || true
-# 시험 도구가 사파리에 붙지 못하고 40분 넘게 멈춰 있기도 한다. 15분 만에 끊고 다시 한다(맥에는 timeout이 없다). 기기까지 함께 멎었으면 다시 해도 안 되니 회차를 새로 올린다
+# 시험 도구가 사파리에 붙지 못하고 40분 넘게 멈춰 있기도 한다. 18분 만에 끊고 다시 한다(맥에는 timeout이 없다). 기기까지 함께 멎었으면 다시 해도 안 되니 회차를 새로 올린다
 for try in 1 2 3; do
-  TEST_RUNNER_SHARE="$SHARE" perl -e 'alarm shift; exec @ARGV' 900 xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$UDID" -derivedDataPath dd > "../out/test.txt" 2>&1; echo "${try}번째 끝 코드 $? $(uptime)"
+  TEST_RUNNER_SHARE="$SHARE" perl -e 'alarm shift; exec @ARGV' 1100 xcodebuild test-without-building -xctestrun "$RUN" -destination "id=$UDID" -derivedDataPath dd > "../out/test.txt" 2>&1; echo "${try}번째 끝 코드 $? $(uptime)"
   [ -s "$SHARE/hand.log" ] && break; sleep 20
 done
 cat "$SHARE/hand.log" 2>/dev/null || tail -40 ../out/test.txt
 cp "$SHARE"/* ../out/ 2>/dev/null || true
+grep -q "끝까지 보았다" "$SHARE/hand.log" 2>/dev/null || { echo "탈   시험이 중간에 끊겼다"; exit 1; }      # 도구가 도중에 멈추면 앞에 적힌 「좋음」만 남는다
 grep -q "^.*탈  " "$SHARE/hand.log" && exit 1 || exit 0
