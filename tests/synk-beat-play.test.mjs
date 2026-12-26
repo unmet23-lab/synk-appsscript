@@ -18,18 +18,18 @@ for (const k of ['createGain', 'createDynamicsCompressor', 'createConvolver', 'c
 
 /** 휴대폰 한 대. open으로 노래를 앉히고, to로 노래의 그 때까지 흘려보낸다 */
 function phone(t, { width = 390, height = 844 } = {}) {
-  let serial = 0, glyph = null, resized = null, foley = null, touch = true, root = null; const box = { width, height, top: 0, left: 0 }, timers = new Map(), frames = new Map(), events = {}, games = [];
+  let serial = 0, glyph = null, resized = null, foley = null, touch = true, root = null, blind = false; const box = { width, height, top: 0, left: 0 }, timers = new Map(), frames = new Map(), events = {}, games = [];
   const gl = fake({ LINK_STATUS: 1, getProgramParameter: (_, what) => (what === 1 ? true : 0), isContextLost: () => false, texSubImage2D: (...a) => { if (a.at(-1) instanceof Float32Array) glyph = a.at(-1); } }), pen = fake({ getImageData: () => ({ data: [] }), measureText: (s) => ({ actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 2, width: s.length * 30 }) });
-  const parts = {}, element = () => fake({ classList: { contains: () => false }, children: [], dataset: {}, style: { setProperty(k, v) { this[k] = v; } }, addEventListener: (k, f) => { events[k] = f; }, getBoundingClientRect: () => box, getContext: (k) => (k === 'webgl2' ? gl : pen), querySelector: (k) => (parts[k] ??= element()) });
+  const parts = {}, element = () => fake({ classList: { contains: () => false }, children: [], dataset: {}, style: { setProperty(k, v) { this[k] = v; } }, addEventListener: (k, f) => { events[k] = f; }, getBoundingClientRect: () => box, getContext: (k) => (k !== 'webgl2' ? pen : blind ? null : gl), querySelector: (k) => (parts[k] ??= element()) });
   const world = {
     AudioContext: Board, OfflineAudioContext: Board, devicePixelRatio: 1, localStorage: { getItem: () => null, setItem: noop }, document: { createElement: (k) => { const made = element(); if (k === 'div') root = made; return made; }, querySelector: () => true, addEventListener: noop, removeEventListener: noop, hidden: false }, matchMedia: (q) => ({ matches: touch && q.includes('coarse') }), addEventListener: noop, removeEventListener: noop, ResizeObserver: class { constructor(f) { resized = f; } observe() {} disconnect() {} }, createImageBitmap: async () => ({ width: 1, height: 1, close: noop }),
-    fetch: async (url) => { if (String(url).endsWith('foley.wav')) await foley; const bytes = () => readFileSync(new URL(url)); return { ok: true, json: async () => JSON.parse(bytes()), blob: async () => new Blob([bytes()]), arrayBuffer: noop }; }, innerWidth: width, innerHeight: height, requestAnimationFrame: (f) => { frames.set(serial += 1, f); return serial; }, cancelAnimationFrame: (id) => frames.delete(id), setTimeout: (f, ms = 0) => { timers.set(serial += 1, { f, at: now + ms }); return serial; }, clearTimeout: (id) => timers.delete(id),
+    fetch: async (url) => { if (String(url).endsWith('foley.wav')) await foley; const bytes = () => readFileSync(new URL(url)); return { ok: true, headers: new Headers({ 'content-length': statSync(new URL(url)).size }), json: async () => JSON.parse(bytes()), blob: async () => new Blob([bytes()]), arrayBuffer: noop }; }, innerWidth: width, innerHeight: height, requestAnimationFrame: (f) => { frames.set(serial += 1, f); return serial; }, cancelAnimationFrame: (id) => frames.delete(id), setTimeout: (f, ms = 0) => { timers.set(serial += 1, { f, at: now + ms }); return serial; }, clearTimeout: (id) => timers.delete(id),
   };
   const was = Object.keys(world).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]); for (const [k, value] of Object.entries(world)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true }); Object.defineProperty(performance, 'now', { value: () => now, configurable: true });
   t.after(() => { for (const g of games) g.leave(); for (const [k, d] of was) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; } delete performance.now; });
   const tick = (ms = 16) => { now += ms; for (const [id, { at, f }] of [...timers]) if (at <= now && timers.delete(id)) f(); for (const [id, f] of [...frames]) if (frames.delete(id)) f(now); }, settle = () => new Promise((done) => { setImmediate(done); });
   return {
-    tick, settle, parts, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
+    tick, settle, parts, get root() { return root; }, /** 다음에 앉힐 화면의 크기. 글쇠로 치는 컴퓨터면 key가 참이다 */ size(w, h, key = false) { Object.assign(box, { width: w, height: h }); touch = !key; }, set foley(p) { foley = p; }, /** 3D 그림판이 없는 기기 */ set blind(v) { blind = v; }, click: (dataset) => events.click({ target: { closest: () => ({ dataset, classList: { contains: () => false }, setAttribute: noop }) } }),
     async resize(w, h) { Object.assign(box, { width: w, height: h }); await resized(); tick(); }, tapPaper: () => events.pointerdown({ target: { closest: () => null }, preventDefault: noop, clientX: 180, clientY: 70, timeStamp: now, pointerId: 2 }),
     async open(id, { deck = null, lang = 'mn', onEnd, ...options } = {}) {
       const { mount } = await import('../experiences/synk-beat/game.mjs'), coming = mount(element(), { song: id, lang, deck, onEnd, options: { skipCount: true, lanes: 2, word: 1, hand: 'normal', seed: 7, ...options } }); let sat = false; coming.then(() => { sat = true; }, () => { sat = true; }); for (let k = 0; k < 2000 && !sat; k += 1) { await settle(); tick(); } assert.ok(sat, `${id}이 앉지 않는다`);
@@ -120,9 +120,27 @@ test('효과음이 늦게 와도 처음 누른 단추는 한 번 소리 나고, 
 
 for (const [side, width, height] of [['tall', 390, 844], ['wide', 844, 390]]) test(`고르는 화면에서 미리 받은 파일은 앉힐 때 다시 받지 않는다. 못 받은 것만 그때 받는다(${side})`, async (t) => {
   const p = phone(t, { width, height }), deck = read('synk-games/decks/level-u13.json'), home = new URL('../experiences/synk-beat/', import.meta.url), { warm } = await import('../experiences/synk-beat/game.mjs'), open = globalThis.fetch, asked = []; let lost = /jelly/; globalThis.fetch = async (url, how) => { const x = String(url).slice(home.href.length); asked.push(x); if (lost?.test(x)) throw new Error('끊김'); return open(url, how); };
-  await warm({ deck, skin: 'level', lang: 'mn', song: 'meeting' }); const early = asked.splice(0), size = early.reduce((a, x) => a + statSync(new URL(x, home)).size, 0); assert.ok(size < 5e6, `${size}바이트를 받는다`); assert.ok(early.includes(`art/${side}-key.webp`) && !early.some((x) => x.endsWith('.mp3')), early.join(' '));
-  lost = null; const { game } = await p.open('meeting', { deck }); assert.deepEqual(asked.filter((x) => !x.endsWith('.mp3')), ['art/jelly.webp']); game.leave();
+  await warm({ deck, skin: 'level', lang: 'mn', song: 'meeting' }); const early = asked.splice(0), size = early.reduce((a, x) => a + statSync(new URL(x, home)).size, 0); assert.ok(size < 5e6, `${size}바이트를 받는다`); assert.ok(early.includes(`art/${side}-key.webp`) && early.includes('songs/meeting/back.mp3'), early.join(' '));
+  lost = null; const { game } = await p.open('meeting', { deck }); assert.deepEqual(asked, ['art/jelly.webp']); game.leave();
   lost = /./; await warm({ deck }); lost = null; const again = await p.open('meeting', { deck }); assert.equal(again.a.song.id, 'meeting'); again.game.leave();
+});
+
+test('노래는 첫 그림에 드는 것이 다 온 뒤에 한 번만 받는다. 고르는 화면에서는 모두 합쳐 5MB를 넘기지 않는다', async (t) => {
+  const p = phone(t), { warm, mount } = await import('../experiences/synk-beat/game.mjs'), open = globalThis.fetch, asked = [], took = [], songs = (list) => list.filter((x) => x.endsWith('.mp3')).sort(), idle = async () => { for (let k = 0; k < 30; k += 1) await p.settle(); }; let size = 0, hold = null, go = null;
+  globalThis.fetch = async (url, how) => { const x = String(url).split('/synk-beat/')[1]; asked.push(x); if (x.endsWith('-box.webp')) await hold; const r = await open(url, how), body = (k) => async () => { took.push(x); size += Number(r.headers.get('content-length')); return r[k](); }; return { ...r, json: body('json'), blob: body('blob'), arrayBuffer: body('arrayBuffer') }; };
+  for (const { id, decks } of read('synk-beat/songs/index.json')) for (const way of ['바로 앉힌다', '누르는 순간 부른다', '머문 뒤 앉힌다']) {
+    const deck = decks.length ? read(`synk-games/decks/${decks[0]}.json`) : null, both = ['back', 'vocal'].map((x) => `songs/${id}/${x}.mp3`), name = `${id} ${way}`; asked.length = took.length = size = 0; hold = new Promise((r) => { go = r; });
+    const early = way.startsWith('바로') ? null : warm({ deck, song: id }), coming = way.startsWith('머문') ? null : p.open(id, { deck }); await idle(); assert.deepEqual(songs(asked), [], `${name}: 그림이 덜 왔는데 노래를 받는다`);
+    go(); await early; if (!coming) { assert.ok(size < 5e6, `${name}: ${size}바이트를 받는다`); if (deck) assert.deepEqual(songs(took), both, name); }
+    const { a, game } = await (coming ?? p.open(id, { deck })); await a.audio.ready; assert.deepEqual(songs(took), both, `${name}: 노래를 받은 수`); game.leave();
+  }
+  p.blind = true; hold = null; asked.length = 0; const none = await mount(globalThis.document.createElement('div'), { song: 'meeting' }); await idle(); assert.deepEqual(songs(asked), [], '그릴 수 없는 기기에서 노래를 받는다'); none.leave();
+});
+
+test('앉히는 쪽이 받고 있는 파일은 미리 받는 쪽이 또 받지 않는다', async (t) => {
+  const was = globalThis.fetch, { grab, keep } = await import('../experiences/synk-beat/grab.mjs'), url = 'http://127.0.0.1/노래.mp3', text = (r) => r.text(); let n = 0, go = null; t.after(() => { globalThis.fetch = was; }); globalThis.fetch = async () => { n += 1; await new Promise((r) => { go = r; }); return new Response('노래'); }; const settle = () => new Promise((r) => { setImmediate(r); });
+  const one = grab(url, text); await settle(); assert.equal(await keep(url), null); go(); assert.equal(await one, '노래'); assert.equal(n, 1);
+  const two = keep(url); await settle(); const three = grab(url, text); assert.equal(await keep(url), null); go(); assert.equal(await (await two).text(), '노래'); assert.equal(await three, '노래'); assert.equal(n, 2);      // 미리 받던 것은 앉히는 쪽이 이어받는다
 });
 
 test('미리 받은 것이 읽히지 않으면 새로 받아 앉는다. 옷은 한 번만 받아 한 번만 입힌다', async (t) => {
