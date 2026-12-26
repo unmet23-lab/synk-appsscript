@@ -1,5 +1,5 @@
 // 재현 시험을 돌려 「왜 빨간가」까지 읽는다. 검수자와 tools/검수.mjs가 같은 눈으로 보도록 둘 다 이 파일을 쓴다.
-//   node 검수돌리기.mjs <시험 파일…>       파일마다 상태 한 줄
+//   node 검수돌리기.mjs <시험 파일…>       파일마다 상태 한 줄. 사본에 없는 폴더를 부르면 알아서 꺼내 다시 돌린다
 //   node 검수돌리기.mjs --표본 <표본 파일>  { 이름: () => 답 } 표를 돌려 답을 JSON으로. 두 판의 답을 견주는 데 쓴다
 //   node 검수돌리기.mjs --꺼내기 <폴더…>    사본에 없는 폴더를 꺼낸다
 //   node 검수돌리기.mjs --대본 <대본> [인자…]  시험이 아닌 대본을 시험과 같은 막힌 환경에서 돌린다
@@ -62,7 +62,7 @@ export function 시험읽기({ 사건들, 오류글 = '', 종료 = 0, 시간초�
 
 export const 비밀빼기 = (env = process.env) => Object.fromEntries(Object.entries(env).filter(([k]) => !/KEY|TOKEN|SECRET|PASSW|COOKIE|CREDENTIAL|NODE_TEST_CONTEXT|^GIT_/i.test(k)));
 
-/** 시험이 실제 사용자 자료나 비밀값에 닿지 않게 집 폴더를 사본 안으로 돌리고, 비밀 이름의 환경 변수를 뺀다. */
+/** 시험이 실제 사용자 자료나 비밀값에 닿지 않게 집 폴더를 버리는 자리로 돌리고, 비밀 이름의 환경 변수를 뺀다. */
 export function 시험환경(자리, env = process.env, 집 = path.join(자리, '검수자료', '집')) {
   const 새 = 비밀빼기(env);
   fs.mkdirSync(집, { recursive: true });
@@ -88,14 +88,17 @@ function 끄기(자식) {
 /** 리포터가 낸 줄만 고른다. 제품이 화면에 찍은 글이나 JSON이 앞에 붙어 있어도 가려낸다. */
 const 사건읽기 = (줄) => { const i = 줄.indexOf('{"type":"test:'); try { return i < 0 ? [] : [JSON.parse(줄.slice(i))]; } catch { return []; } };
 
+const 검수사본인가 = (자리) => fs.existsSync(path.join(자리, '.git', 'synk-review.json'));
 /**
  * 시험 하나가 쓰고 버리는 집 → { env, 고른글, 치우기 }. 함께 도는 시험이나 앞 판이 남긴 상태, 검수자의 샌드박스 계정이 잠가 둔 폴더에 걸려 엉뚱하게 깨지지 않게 한다.
  * 만든 계정이 바로 치우므로, 다른 계정은 열지도 지우지도 못하는 폴더가 사본에 쌓이지 않는다. 집 이름의 꼬리는 부를 때마다 달라서, 두 판의 글을 견줄 수 있게 나온 글에서 뺀다.
+ * 집은 사본 옆에 둔다. 사본 안에 두면 「자료는 저장소 밖에만 둔다」를 지키는 제품이 모두 깨진다. GPT의 울타리는 사본 밖에 쓰지 못하므로 그때만 안에 둔다.
  */
 function 새집(자리, env) {
-  const 자료 = path.join(자리, '검수자료');
+  const 자료 = path.join(자리, '검수자료'), 짓기 = (곳) => fs.mkdtempSync(path.join(곳, '집-'));
   fs.mkdirSync(자료, { recursive: true });
-  const 집 = fs.mkdtempSync(path.join(자료, '집-')), 꼬리 = path.basename(집).slice(1); // 영문과 숫자뿐이라 파일 주소로 바꿔 적어도 그대로 있다
+  let 집; try { 집 = 짓기(검수사본인가(자리) ? path.dirname(자리) : 자료); } catch { 집 = 짓기(자료); }
+  const 꼬리 = path.basename(집).slice(1); // 영문과 숫자뿐이라 파일 주소로 바꿔 적어도 그대로 있다
   return { env: 시험환경(자리, env, 집), 고른글: (글) => 글.replaceAll(꼬리, ''), 치우기: () => { try { fs.rmSync(집, { recursive: true, force: true }); } catch { /* 아직 쥐고 있는 프로그램이 있다. 사본을 닫을 때 치운다 */ } } };
 }
 
@@ -112,9 +115,48 @@ export function 시험하나(자리, 시험파일, { 제한ms = 180_000, env: �
     자식.on('error', (e) => { clearTimeout(시계); 끝({ 상태: '시험잘못', 글: e.message }); });
     자식.on('close', (종료) => {
       clearTimeout(시계);
-      끝(시험읽기({ 사건들: 고른글(글).split('\n').flatMap(사건읽기), 오류글: 고른글(오류글), 종료, 시간초과, 시험파일 }));
+      const 사건들 = 고른글(글).split('\n').flatMap(사건읽기), r = 시험읽기({ 사건들, 오류글: 고른글(오류글), 종료, 시간초과, 시험파일 });
+      끝(r.상태 === '초록' ? r : { ...r, 온글: [...사건들.map((e) => e.오류?.글), 고른글(오류글)].join('\n') });
     });
   }).finally(치우기);
+}
+
+const 사본깃 = (자리, 인자, { 색인, input } = {}) => spawnSync('git', ['-c', 'safe.directory=*', '-c', 'core.sparseCheckout=false', ...인자], { cwd: 자리, input, env: { ...비밀빼기(), ...(색인 && { GIT_INDEX_FILE: 색인 }) }, encoding: 'utf8', windowsHide: true, maxBuffer: 1 << 28 });
+/** 그 파일과 함께 꺼낼 폴더. 앱은 통째로 꺼내고, 문서와 앱들 사이에 놓인 파일은 그 폴더 바로 아래만 꺼낸다(docs는 4GB, experiences는 1GB가 넘는다). */
+const 함께꺼낼 = (p) => { const 토막 = p.split('/'), 깊이 = { docs: Infinity, experiences: 2 }[토막[0]] || 1; return 토막.length > 깊이 ? 토막.slice(0, 깊이).join('/') : `${토막.slice(0, -1).join('/')}/*`; };
+/**
+ * 깨진 글에 적힌 파일 가운데 그 판에는 있는데 사본에만 없는 것 → 꺼낼 폴더들.
+ * 어떤 꼴로 적었든 몇 번을 거쳐 읽든, 못 찾은 자리는 깨진 글에 적힌다. 그 판에 정말 있는 것만 남기므로 넉넉히 모아도 된다.
+ */
+function 빠진곳(자리, 글) {
+  const 앞 = `${자리.replace(/\\/g, '/')}/`, 후보 = new Set();
+  const 온 = 글.replace(/\\+/g, '/').replace(/(?:%[\dA-F]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
+  for (const 꼴 of [/'(.{1,300}?)'(?![\p{L}\p{N}])/gu, /"(.{1,300}?)"/g, /([^\s'"`(),]{1,300})/g]) for (const [, 글] of 온.matchAll(꼴)) {
+    const p = 글.slice(글.includes(앞) ? 글.indexOf(앞) + 앞.length : 0); // 뒤에 붙은 줄 번호, 마침표, 조사를 뗀 것도 함께 본다
+    if (p.includes('/')) for (const x of [p, p.replace(/[^\p{L}\p{N}]+$/u, ''), p.replace(/^(.*\.[a-z\d]{1,8}).*$/i, '$1')]) 후보.add(x);
+  }
+  for (const [, 대상, 곳] of 온.matchAll(/Cannot find module '(\.[^\n']*)'\s+Require stack:\s+- ([^\n]+)/g)) 후보.add(`${path.posix.dirname(곳.trim().replace(앞, ''))}/${대상}`);
+  const 볼것 = [...후보].map((p) => path.posix.normalize(p).replace(/\/$/, '')).filter((p) => !/^(?:\.|\.\..*|\/.*|\w+:.*)$/.test(p)), 꼬리 = ['', '.js', '.json', '/index.js'];
+  if (!볼것.length) return [];
+  const 꼴 = 사본깃(자리, ['cat-file', '--batch-check=%(objecttype)'], { input: 볼것.flatMap((p) => 꼬리.map((x) => `HEAD:${p}${x}\n`)).join('') }).stdout.split('\n');
+  return [...new Set(볼것.flatMap((p, i) => {
+    const j = 꼬리.findIndex((_, k) => /^(?:blob|tree)$/.test(꼴[i * 꼬리.length + k])), 진짜 = p + 꼬리[j];
+    return j < 0 || fs.existsSync(path.join(자리, 진짜)) ? [] : [함께꺼낼(꼴[i * 꼬리.length + j] === 'tree' ? `${진짜}/x` : 진짜)];
+  }))];
+}
+/** 사본에 없는 폴더를 꺼낸다(끝이 별표면 바로 아래 파일만) → [폴더, 막힌 까닭]들. 이미 있는 파일은 덮지 않는다. GPT의 울타리는 .git에 쓰지 못해 git sparse-checkout이 막히므로 색인을 밖에 둔다. 적어 둔 이름은 도구가 같은 폴더를 제 판으로 맞출 때 쓴다. */
+function 폴더꺼내기(자리, 폴더들) {
+  const 색인 = path.join(자리, '검수자료', `색인-${process.pid}`);
+  for (const d of ['검수자료', '재현']) fs.mkdirSync(path.join(자리, d), { recursive: true });
+  const 답 = 폴더들.map((d) => {
+    const 곳 = d.replace(/\/\*$/, ''), 읽은 = [['read-tree', '--empty'], ['read-tree', `--prefix=${곳}/`, `HEAD:${곳}`], ['ls-files', '-z']].map((a) => 사본깃(자리, a, { 색인 }));
+    const 없는것 = 읽은[2].stdout.split('\0').filter((p) => p && (곳 === d || !p.slice(곳.length + 1).includes('/')) && !fs.existsSync(path.join(자리, p)));
+    const 막힘 = [...읽은, 사본깃(자리, ['checkout-index', '-q', '-z', '--stdin'], { 색인, input: 없는것.join('\0') })].find((r) => r.status);
+    if (!막힘) fs.appendFileSync(path.join(자리, '재현', '꺼낸폴더.txt'), `${d}\n`);
+    return [d, 막힘 && `못 꺼냄 ${d}: ${(막힘.stderr || 막힘.error?.message || '').trim()}`];
+  });
+  fs.rmSync(색인, { force: true });
+  return 답;
 }
 
 const 바쁨 = /\b(?:ETIMEDOUT|EAGAIN|ENOMEM|EMFILE|ENOBUFS)\b/;
@@ -123,16 +165,28 @@ const 늦음 = (r) => r.상태 === '안끝남' || /\btest timed out after \d+ms/
 /**
  * 여러 파일을 넷씩 → Map(파일 → 상태). 컴퓨터가 바빠 못 돈 것과 시간을 넘긴 것은 하나씩 다시 돌린다.
  * 다시 돌려도 못 돌면 흠이 아니라 못 부른 것으로 세고, 혼자서도 시간을 넘기면 정말 멈춘 것이라 그대로 둔다.
+ * 검수 사본에서는 사본에 없는 폴더를 부르다 깨진 시험만, 그 폴더를 꺼내 다시 돌린다. 꺼내지 못하면 흠도 고친 증거도 아니므로 못 부른 것으로 센다.
  */
 export async function 시험들(자리, 파일들, { 동시 = 4, ...나머지 } = {}) {
-  const 결과 = new Map(), 줄 = [...파일들];
-  await Promise.all(Array.from({ length: Math.min(동시, 줄.length) }, async () => {
-    for (let f = 줄.shift(); f; f = 줄.shift()) 결과.set(f, await 시험하나(자리, f, 나머지));
-  }));
+  const 결과 = new Map(), 꺼낸 = new Map(), 사본 = 검수사본인가(자리);
+  const 돌기 = async (줄) => {
+    for (let 번 = 0; 줄.length; 번++) {
+      await Promise.all(Array.from({ length: Math.min(동시, 줄.length) }, async () => {
+        for (let f = 줄.shift(); f; f = 줄.shift()) 결과.set(f, await 시험하나(자리, f, 나머지));
+      }));
+      const 없는것 = 사본 ? [...결과].map(([f, r]) => [f, 빠진곳(자리, r.온글 || '')]) : [];
+      if (번 === 20) for (const d of 없는것.flatMap(([, d]) => d)) if (!꺼낸.has(d)) 꺼낸.set(d, `사본에 없는 폴더를 스무 번 꺼냈는데도 더 부른다: ${d}`); // 저장소를 통째로 훑는 시험이다
+      for (const [f, d] of 없는것) { const 막힘 = d.map((x) => 꺼낸.get(x)).find(Boolean); if (막힘) 결과.set(f, { 상태: '못부름', 글: 막힘 }); }
+      줄 = 없는것.filter(([, d]) => d.some((x) => !꺼낸.has(x))).map(([f]) => f);
+      for (const [d, 막힘] of 폴더꺼내기(자리, [...new Set(없는것.flatMap(([, d]) => d))].filter((d) => !꺼낸.has(d)))) 꺼낸.set(d, 막힘);
+    }
+  };
+  await 돌기([...파일들]);
   for (const [f, r] of 결과) {
     if (!바쁨.test(r.글) && !늦음(r)) continue;
-    const 다시 = await 시험하나(자리, f, 나머지);
-    결과.set(f, 바쁨.test(다시.글) ? { 상태: '못부름', 글: `컴퓨터가 바빠 돌리지 못했다. 조금 뒤 다시 친다: ${다시.글}` } : 다시);
+    await 돌기([f]);
+    const 다시 = 결과.get(f);
+    if (바쁨.test(다시.글)) 결과.set(f, { 상태: '못부름', 글: `컴퓨터가 바빠 돌리지 못했다. 조금 뒤 다시 친다: ${다시.글}` });
   }
   return 결과;
 }
@@ -146,19 +200,7 @@ export function 표본답(자리, 표본파일, { 제한ms = 60_000 } = {}) {
 /** 두 답에서 달라진 것 [{ 이름, 전, 뒤 }]. 한쪽에만 있는 이름은 견주지 않는다. */
 export const 달라진답 = (전, 뒤) => !전 || !뒤 ? [] : Object.keys(뒤).filter((k) => k in 전 && 전[k] !== 뒤[k]).map((k) => ({ 이름: k, 전: 전[k], 뒤: 뒤[k] }));
 
-/** 검수자가 부를 폴더를 꺼낸다. GPT의 울타리는 .git에 쓰지 못해 git sparse-checkout이 막히므로 색인을 밖에 둔다. 적어 둔 이름은 도구가 같은 폴더를 제 판으로 맞출 때 쓴다. */
-function 폴더꺼내기(폴더들) {
-  const 색인 = path.resolve('검수자료', `색인-${process.pid}`);
-  const git = (...a) => spawnSync('git', ['-c', 'safe.directory=*', '-c', 'core.sparseCheckout=false', ...a], { env: { ...process.env, GIT_INDEX_FILE: 색인 }, encoding: 'utf8', windowsHide: true });
-  for (const d of 폴더들) {
-    const r = [['read-tree', '--empty'], ['read-tree', `--prefix=${d}/`, `HEAD:${d}`], ['checkout-index', '-q', '-a', '-f']].map((a) => git(...a)).find((x) => x.status);
-    if (!r) fs.appendFileSync(path.join('재현', '꺼낸폴더.txt'), `${d}\n`);
-    console.log(r ? `못 꺼냄 ${d}: ${(r.stderr || r.error?.message || '').trim()}` : `꺼냄 ${d}`);
-  }
-  fs.rmSync(색인, { force: true });
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--꺼내기') 폴더꺼내기(process.argv.slice(3).map((d) => 슬래시(d).replace(/^\/+|\/+$/g, '')));
+if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--꺼내기') console.log(폴더꺼내기(process.cwd(), process.argv.slice(3).map((d) => 슬래시(d).replace(/^\/+|\/+$/g, ''))).map(([d, 막힘]) => 막힘 || `꺼냄 ${d}`).join('\n'));
 else if (process.argv[1] && path.resolve(process.argv[1]) === 나 && process.argv[2] === '--표본') {
   const 답 = {};
   for (const [이름, 부르기] of Object.entries((await import(pathToFileURL(path.resolve(process.argv[3])).href)).default)) {

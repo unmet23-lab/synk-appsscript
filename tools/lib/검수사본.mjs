@@ -74,14 +74,14 @@ const 안전한자리 = (자리) => { if (path.dirname(path.resolve(자리)) !==
 /** 이 도구가 만든 사본이라는 표식. 꾸러미와 앱을 찾을 원본 자리도 적어 둔다. */
 const 표식 = (자리) => path.join(자리, '.git', 'synk-review.json'), 버림꼴 = /\.버림-\d+-\d+$/;
 const 원본들 = (자리) => { try { return JSON.parse(fs.readFileSync(표식(자리), 'utf8')).뿌리들; } catch { return null; } };
-export const 우리사본인가 = (자리) => 버림꼴.test(자리) || Boolean(원본들(자리));
+export const 우리사본인가 = (자리) => 버림꼴.test(자리) || path.basename(자리).startsWith('집-') || Boolean(원본들(자리)); // 집은 시험이 끊겨 남은 것이다(검수돌리기.mjs)
 
 /** 그 파일이 든 앱의 뿌리. package.json이 있는 가장 가까운 폴더이고, 없으면 저장소의 큰 갈래다.
- * 문서 더미는 통째로 펴면 4GB가 넘으므로, 얕은 자리의 글은 그 폴더 바로 아래 파일만 꺼낸다(끝에 별표). */
+ * docs는 통째로 펴면 4GB, experiences는 1GB가 넘으므로, 그 바로 아래 파일과 얕은 자리의 글은 그 폴더 바로 아래만 꺼낸다(끝에 별표). */
 export function 앱뿌리(뿌리들, 파일) {
   for (let d = path.posix.dirname(파일); d !== '.'; d = path.posix.dirname(d)) if (뿌리들.some((r) => fs.existsSync(path.join(r, d, 'package.json')))) return d;
   const 토막 = 파일.split('/').slice(0, -1);
-  if (토막[0] === 'docs' && 토막.length < 3 && /\.(?:md|txt|csv|jsonl?)$/i.test(파일)) return `${토막.join('/')}/*`;
+  if (/^(?:docs|experiences)$/.test(토막.join('/')) || (토막[0] === 'docs' && 토막.length < 3 && /\.(?:md|txt|csv|jsonl?)$/i.test(파일))) return `${토막.join('/')}/*`;
   return 토막.slice(0, 토막[0] === 'docs' ? 3 : 토막[0] === 'experiences' ? 2 : 1).join('/');
 }
 
@@ -103,31 +103,22 @@ function 들이기(자리, 폴더들) {
   git(자리, ['read-tree', '-mu', 'HEAD']);
 }
 
-/**
- * 바뀐 코드가 글자로 적어 부르는 곳 가운데 사본에 없는 파일. 상대 경로는 부르는 꼴(require, import, new URL, createRequire)을 가리지 않고 닿는 파일까지 따라간다.
- * 시험은 path.join(뿌리, 'docs', '표.json')처럼 저장소 뿌리에서 적은 것도 본다. 폴더를 적었으면 그 앱을 꺼내되, docs/마케팅 같은 큰 갈래째는 4GB가 딸려 오므로 뺀다.
- */
+/** 바뀐 파일에서 상대 경로로 닿는 곳 가운데 사본에 없는 파일 */
 function 빠진파일(자리, 커밋, 파일들) {
-  const 본 = new Set(), 줄 = 파일들.filter((p) => /\.[cm]?[jt]sx?$/.test(p)), 시험 = new Set(줄.filter((p) => /\.test\.[cm]?[jt]s$/.test(p))), 빠짐 = new Set();
+  const 본 = new Set(), 줄 = 파일들.filter((p) => /\.[cm]?[jt]sx?$/.test(p)), 빠짐 = new Set();
   while (줄.length && 본.size < 400) {
     const p = 줄.shift();
     if (본.has(p)) continue;
     본.add(p);
     let 글; try { 글 = fs.readFileSync(path.join(자리, p), 'utf8'); } catch { continue; }
-    for (const [, 대상] of 글.matchAll(/(?:\(|from|import)\s*['"`](\.\.?\/[^'"`\n]+)['"`]/g)) {
+    for (const [, 대상] of 글.matchAll(/(?:require\(|from|import\(|import)\s*['"](\.\.?\/[^'"]+)['"]/g)) {
       const 곳 = path.posix.normalize(path.posix.join(path.posix.dirname(p), 대상));
       if (곳.startsWith('..')) continue;
-      const 후보 = ['', '.js', '.cjs', '.mjs', '.ts', '.json', '/index.js'].map((x) => 곳 + x), 있음 = 후보.find((x) => fs.statSync(path.join(자리, x), { throwIfNoEntry: false })?.isFile());
-      if (있음) 줄.push(있음); else 후보.forEach((x) => 빠짐.add(x));
-    }
-    if (시험.has(p)) for (const [적힌] of 글.matchAll(/(['"`])[^'"`\n$]+\1(?:\s*,\s*(['"`])[^'"`\n$]+\2)*/g)) {
-      const 토막 = [...적힌.matchAll(/(['"`])([^'"`\n$]+)\1/g)].map((m) => m[2]);
-      for (const x of [토막.join('/'), ...토막]) 빠짐.add(path.posix.normalize(x).replace(/^(?:\.\.\/)+/, ''));
+      const 있음 = ['', '.js', '.cjs', '.mjs', '.ts', '.json', '/index.js'].map((x) => 곳 + x).find((x) => fs.statSync(path.join(자리, x), { throwIfNoEntry: false })?.isFile());
+      if (있음) 줄.push(있음); else 빠짐.add(곳);
     }
   }
-  const 곳들 = [...빠짐].map((p) => p.replace(/\/$/, '')).filter((p) => p.includes('/') && !fs.existsSync(path.join(자리, p)));
-  const 꼴 = 곳들.length ? git(자리, ['cat-file', '--batch-check=%(objecttype)'], { input: 곳들.map((p) => `${커밋}:${p}\n`).join('') }).split('\n') : [];
-  return 곳들.flatMap((p, i) => (꼴[i] === 'blob' ? [p] : 꼴[i] === 'tree' && p.split('/').length > (p.startsWith('docs/') ? 2 : 1) ? [`${p}/x`] : []));
+  return 목록(빠짐.size ? git(자리, ['ls-tree', '-r', '--name-only', '-z', 커밋, '--', ...빠짐]) : '');
 }
 
 /** 폴더 안의 것. 검수자의 샌드박스 계정이 만든 폴더 가운데는 그 계정만 열 수 있는 것이 있다. 지우기도 그 안에는 못 들어가므로 빈 것으로 본다. */

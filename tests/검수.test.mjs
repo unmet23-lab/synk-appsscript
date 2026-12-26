@@ -284,7 +284,7 @@ test('시험은 로그인 창을 여는 명령줄 도구를 찾지 못한다', a
 
 test('문서는 바뀐 글이 든 폴더의 바로 아래만 펴고, 안쪽 그림과 영상은 펴지 않는다', async (t) => {
   const { 저장소, g } = 무대(t), { 사본닫기, 사본열기, 앱뿌리 } = await 불러오기('lib/검수사본.mjs');
-  assert.deepEqual(['docs/안내.md', 'docs/시안.html'].map((p) => 앱뿌리([저장소], p)), ['docs/*', 'docs'], '얕은 자리라도 화면이면 곁의 그림까지 편다');
+  assert.deepEqual(['docs/안내.md', 'docs/시안.html', 'docs/화면/판.html', 'experiences/값.json'].map((p) => 앱뿌리([저장소], p)), ['docs/*', 'docs/*', 'docs/화면', 'experiences/*'], '화면은 곁의 그림까지 펴되, 갈래를 통째로 펴지는 않는다');
   짓기(저장소, Object.fromEntries(['tools/a.js', ...['안내.md', '옆 글.md', '그림/큰것.png', '_ops/결정.md', '_ops/보관/옛것.md', '화면/판.html', '화면/그림/곁.png', '편들/목록.md', '편들/이번/원고.md', '편들/이번/컷/1.png', '편들/남의 것/컷.png'].map((p) => `docs/${p}`)].map((p) => [p, p])));
   g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음');
   const 커밋 = g(저장소, 'rev-parse', 'HEAD').trim();
@@ -390,26 +390,61 @@ test('깨 보고, 고치고, 닫는다', async (t) => {
   assert.ok(!fs.existsSync(path.join(집, '기록/one')));
 });
 
-test('함께 낸 시험이 부르는 곳은 어떤 꼴로 적었든 사본에 함께 꺼내 닫고, 통과하지 못했거나 앞 판에서 깨지지 않았으면 까닭을 말한 뒤 검수자를 부른다', async (t) => {
-  const { 저장소, 작업, g, 말 } = 무대(t);
-  const 제품 = (철, 곱) => `import {readFileSync} from 'node:fs';\nexport const 값=()=>Number(readFileSync(new URL('../${철}/값.json',import.meta.url),'utf8'))*${곱};\n`;
-  짓기(저장소, { 'app/a.mjs': 제품('가을', 1), 'app/package.json': '{}', '가을/값.json': '5', '겨울/값.json': '5', 'tax/세금.js': "module.exports=require('./율.cjs');\n", 'tax/율.cjs': 'module.exports=10;\n', 'docs/표/이번/글.html': '12', 'experiences/놀이/점수.txt': '3' });
+test('사본에 없는 폴더를 부르다 깨진 시험만, 어떤 꼴로 적었든 그 폴더를 꺼내 다시 돌린다', async (t) => {
+  const { 저장소, g } = 무대(t), { 사본맞추기, 사본열기 } = await 불러오기('lib/검수사본.mjs');
+  const 표 = [ // [시험이 하는 일, 닿는 파일들, 상태, 돈 번]
+    ["t('불러온 모듈이 또 다른 폴더를 부른다',()=>같다(createRequire(import.meta.url)(path.join('..','가','a'))));", { '가/a.js': "module.exports=require('../나/b');", '나/b.json': '5' }, '초록', 3],
+    ["t('있나 보는 것이 먼저 깨진다',()=>assert.ok(fs.existsSync(\"다/one's.txt\")));t('읽는다',()=>같다(읽기(\"다/one's.txt\")));", { "다/one's.txt": '5' }, '초록', 2],
+    ["t('문서 한 장',()=>같다(읽기('docs/표.html')));", { 'docs/표.html': '5', 'docs/마케팅/영상.mp4': '' }, '초록', 2],
+    ["t('앱들 사이에 놓인 파일',()=>같다(읽기('experiences/값.json')));", { 'experiences/값.json': '5', 'experiences/딴앱/큰것.bin': '' }, '초록', 2],
+    ["t('자리만 적고 깨진다',()=>assert.ok(fs.existsSync('라/표.json'),'라/표.json이 비었다'));", { '라/표.json': '5' }, '초록', 2],
+    ["t('폴더만 적고 깨진다',()=>assert.ok(fs.existsSync('바/_원고'),'원고방(바/_원고)에 원고가 0벌이다'));", { '바/_원고/하나.md': '' }, '초록', 2],
+    ["t('집은 저장소 밖이다',()=>assert.ok(path.relative(process.cwd(),os.tmpdir()).startsWith('..')));", {}, '초록', 1],
+    ["t('제품이 지운 파일',()=>{fs.rmSync('마/표.json',{force:true});assert.ok(fs.existsSync('마/표.json'),'마/표.json을 지웠다');});", { '마/표.json': '5' }, '어긋남', 2],
+    ["t('그 판에도 없는 파일',()=>읽기('산출물/a.json'));", {}, '못부름', 1],
+    ["t('사본과 상관없이 깨진다',()=>같다(4));", {}, '어긋남', 1],
+  ];
+  const 머리 = "import t from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {createRequire} from 'node:module';\nconst 읽기=(p)=>Number(fs.readFileSync(path.join(import.meta.dirname,'..',p),'utf8')),같다=(x)=>assert.equal(x,5);fs.appendFileSync(import.meta.filename+'.돈번','1');\n";
+  const 시험파일들 = 표.map((_, i) => `tests/${i}.test.mjs`);
+  표.forEach(([할일, 파일들], i) => 짓기(저장소, { [시험파일들[i]]: 머리 + 할일, ...파일들 }));
+  g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음');
+  const 커밋 = () => g(저장소, 'rev-parse', 'HEAD').trim(), 자리 = 사본열기({ 뿌리: 저장소, 이름: 'need-1', 커밋: 커밋(), 파일들: 시험파일들 }), 있나 = (p) => fs.existsSync(path.join(자리, p));
+  const 나온 = await 시험들(자리, 시험파일들);
+  assert.deepEqual(시험파일들.map((p) => [나온.get(p).상태, fs.statSync(path.join(자리, `${p}.돈번`)).size]), 표.map(([, , 상태, 번]) => [상태, 번]));
+  assert.deepEqual(['docs/마케팅', 'experiences/딴앱'].map(있나), [false, false], '파일 하나를 부른다고 큰 갈래를 통째로 펴지 않는다');
+  assert.deepEqual(fs.readdirSync(path.dirname(자리)), ['need-1'], '쓰고 버린 집은 남지 않는다');
+  const 짓기원래 = fs.mkdtempSync, 집시험 = 시험파일들[6];
+  t.mock.method(fs, 'mkdtempSync', (p) => { if (path.dirname(p) === path.dirname(자리)) throw new Error('EPERM'); return 짓기원래(p); });
+  assert.equal((await 시험들(자리, [집시험])).get(집시험).상태, '어긋남', '사본 밖에 못 쓰는 울타리에서는 사본 안의 집에서 돈다');
+  t.mock.restoreAll();
+  짓기(저장소, { '나/b.json': '6' }); fs.rmSync(path.join(저장소, '라'), { recursive: true }); g(저장소, 'commit', '-qam', '값이 바뀌고 표가 없어진 판');
+  사본맞추기(자리, 커밋());
+  assert.deepEqual([...(await 시험들(자리, [0, 4].map((i) => 시험파일들[i]))).values()].map((r) => r.상태), ['어긋남', '어긋남'], '앞 판에서 꺼낸 것이 다음 판에 남지 않는다');
+  fs.rmSync(path.join(저장소, '가'), { recursive: true });
+  assert.equal((await 시험들(저장소, 시험파일들.slice(0, 1))).get(시험파일들[0]).상태, '못부름'); assert.ok(!fs.existsSync(path.join(저장소, '가')), '사본이 아닌 곳에는 아무것도 꺼내지 않는다');
+});
+
+test('작은 고침은 함께 낸 시험이 앞 판에서 깨지고 지금 통과할 때만 검수자 없이 닫고, 못 닫으면 까닭을 말한다', async (t) => {
+  const { 저장소, 작업, g, 말, 기록 } = 무대(t);
+  const 제품 = (철, 곱) => `import {readFileSync} from 'node:fs';import path from 'node:path';\nexport const 값=()=>Number(readFileSync(path.join(import.meta.dirname,'../${철}/값.json'),'utf8'))*${곱};\n`;
+  짓기(저장소, { 'app/a.mjs': 제품('가을', 1), 'app/package.json': '{}', '가을/값.json': '5', '겨울/값.json': '5' });
   g(저장소, 'add', '-A'); g(저장소, 'commit', '-qm', '처음'); g(저장소, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
   g(저장소, 'worktree', 'add', '-q', '-b', 'fix', 작업);
-  const 시험 = (바람) => `import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import path from 'node:path';import {createRequire} from 'node:module';import {값} from './a.mjs';
-const 세금=createRequire(import.meta.url)('../tax/세금'),글=readFileSync(new URL('../docs/표/이번/글.html',import.meta.url),'utf8'),점수=readFileSync(path.join(import.meta.dirname, '..', 'experiences', '놀이', '점수.txt'),'utf8');
-test('t',()=>assert.deepEqual([값(),세금,글,점수],[${바람},10,'12','3']));`;
-  const { 실행 } = await 불러오기('검수.mjs');
-  let 부름 = 0;
-  const 치기 = (이름, 철, 곱, 바람) => { 짓기(작업, { 'app/a.mjs': 제품(철, 곱), 'app/a.test.mjs': 시험(바람) }); 말.length = 0; return 실행(['깨보기', 이름, '--배경', '값을 바꾼다'], { 띄우기: async () => { 부름 += 1; return { 됨: false, 까닭: '한도', 분: 0 }; } }); };
+  const { 실행 } = await 불러오기('검수.mjs'), 시험 = (바람) => `import t from 'node:test';import assert from 'node:assert/strict';import {값} from '${바람 === 5 ? '../app' : '.'}/a.mjs';\nt('값',()=>assert.equal(값(),${바람}));\n`;
+  const 부른것 = [];
+  const 치기 = (이름, 철, 곱, 바람) => {
+    짓기(작업, { 'app/a.mjs': 제품(철, 곱), 'app/a.test.mjs': 시험(바람).replace('../app', '.') }); 말.length = 0;
+    return 실행(['깨보기', 이름, '--배경', '값을 바꾼다'], { 띄우기: async (누가, { 자리 }) => { 부른것.push(이름); 짓기(자리, { '재현/01.test.mjs': 시험(5), '재현/결과.json': JSON.stringify({ promise: '값', findings: [{ title: '값이 달라졌다', often: '가끔', repro: '01.test.mjs' }] }) }); return { 됨: true, 까닭: '', 분: 1 }; } });
+  };
   console.log = (x) => 말.push(String(x));
   process.chdir(작업);
-  assert.deepEqual([await 치기('small', '겨울', 2, 10), 부름], [0, 0], 말.join('\n'));
+  assert.deepEqual([await 치기('small', '겨울', 2, 10), 부른것], [0, []], 말.join('\n'));
   assert.match(말.join('\n'), /앞 판에서는 깨지고 지금은 통과한다: app\/a\.test\.mjs/);
-  await assert.rejects(() => 치기('same', '겨울', 1, 5), /검수자가 모두 막혔다/); // 앞 판이 읽는 폴더가 사본에 없어 깨진 것을 고친 것으로 세지 않는다
-  assert.match(말.join('\n'), /앞 판에서 깨지지 않아 .*app\/a\.test\.mjs 초록/);
-  await assert.rejects(() => 치기('bad', '겨울', 1, 6), /검수자가 모두 막혔다/);
+  await 치기('same', '겨울', 1, 5);
+  assert.match(말.join('\n'), /앞 판에서 깨지지 않아 .*app\/a\.test\.mjs 초록/, '앞 판이 읽는 폴더가 사본에 없어 깨진 것을 고친 것으로 세지 않는다');
+  await 치기('bad', '겨울', 3, 10);
   assert.match(말.join('\n'), /통과하지 못해 검수자를 부른다: app\/a\.test\.mjs 어긋남\(/);
+  assert.deepEqual([부른것, 기록('bad').지적.map((f) => f.판정)], [['same', 'bad'], ['이번에깨짐']], '앞 판에서 되던 일은 앞 판이 다른 폴더를 읽어도 이번에 깨뜨린 것이다');
 });
 
 test('얼마나 겪을지는 다른 눈이 한 번 더 매기고, 드물다고 하면 닫는 데 걸리지 않는다', async (t) => {
