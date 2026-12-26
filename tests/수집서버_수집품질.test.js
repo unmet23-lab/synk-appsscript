@@ -26,3 +26,12 @@ test('한국 자정 전 회차를 유지하고 수신 대기와 지연을 구분
   assert.ok(검사('01:20').some(x=>x.회차.endsWith('2026-12-20T17:00')));
   assert.equal(검사('02:30').filter(x=>x.회차.endsWith('T01:00')&&x.상태==='미수신').length,2);
 });
+test('쉬게 한 조사는 미수신으로 적지 않고, 대신 찾지 말라고 한 줄씩 적는다',t=>{
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'synk-q-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const 쉼=require('../tools/수집서버/목록.json').jobs.filter(j=>j.who==='gemini'&&['content','info'].includes(j.section));
+  const 검사=ms=>점검({수요뿌리:dir,path뿌리:dir},Date.parse(쉼[0].pausedFrom)+ms);
+  assert.deepEqual(검사(86400000).map(x=>x.회차),쉼.map(j=>j.id));
+  assert.ok(검사(86400000).every(x=>/^쉬는 조사.*대신 찾지 않는다/.test(x.상태)));
+  assert.ok(검사(3600000).some(x=>x.상태==='미수신'),'쉬기 전에 받지 못한 회차는 하루 동안 그대로 보인다');
+});

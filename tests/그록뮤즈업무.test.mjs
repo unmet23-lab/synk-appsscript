@@ -37,8 +37,11 @@ test('확인된 출처만 인계한다. 해외 조사와 겹치는 출처를 표
   write(path.join(root,day),'결과.json',dailyRow);
   write(path.join(dir,'.tmp','레이더',day),'서버_pulse-briefs-grok-0400.json',
     {schema:'synk-collect-radar/v1',finder:'muse',job:'pulse-briefs-grok',answer:{cards:[{url},{url}]}});
+  write(path.join(dir,'.tmp','레이더',day),'서버_engine-news-grok-0620.json',
+    {schema:'synk-collect-radar/v1',finder:'grok',job:'engine-news-grok',answer:{cards:[{url:url+'/engine'}]}});
   const r=radar(dir,day);
   assert.equal(r.result.해외영상.오늘새출처,1);
+  assert.deepEqual([Object.keys(r.result),r.seen.has(key(url+'/engine'))],[['해외영상','해외기업'],true],'쉬는 엔진 소식은 집계하지 않고 앞서 찾은 출처만 겹침으로 막는다');
   const x=handoff(root,day,r.seen);
   assert.equal(x.ranked.length,1);
   assert.equal(x.ranked[0].row.방식,'양식 배포');
