@@ -156,12 +156,13 @@
   .scr:not([data-p=today-3],[data-p=today-4]) button:active{background:rgba(10,10,10,.08)}
   .app .pick{position:static}
   .app .pick .fact{min-height:4.5em}
-  .order{--W:80vw}
+  /* 케이크는 금액과 수량 단추가 한 화면에 함께 보이는 크기로 줄어든다. 328px과 42.3vw는 그 위아래 글이 쓰는 높이다 */
+  .order{--W:clamp(60vw,100svh - 328px - 42.3vw,80vw)}
   .order[data-n="2"]{--k:.66}
   .order[data-n="3"]{--k:.57}
   .order[data-n="4"]{--k:.53}
   .order[data-n="5"]{--k:.44}
-  .show{height:auto;min-height:0;padding-bottom:calc(80vw + 12px)}
+  .show{height:auto;min-height:0;padding-bottom:calc(var(--W) + 10px)}
   [data-n="2"] i:nth-child(n+2){--x:-34%;--y:-33%;z-index:-1}
   [data-n="3"] i:nth-child(n+2){--x:-43%}
   [data-n="3"] i:nth-child(n+3){--x:-21.5%;--y:-41%;z-index:-1}

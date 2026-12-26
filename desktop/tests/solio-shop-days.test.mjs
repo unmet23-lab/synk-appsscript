@@ -209,6 +209,19 @@ test('단가를 올린 뒤에 앞 견적을 값이 없는 날로 옮기면 앞 �
   } finally { s.done(); }
 });
 
+test('여러 개 값을 적은 가게의 단체 견적도 값이 다른 날로 옮기면 여쭙고, 값이 같은 날로 옮기거나 새로 정한 값은 묻지 않는다', async () => {
+  const s = open('group-move', {}, { identity: { industry: '공방' }, essence: { products: '체험', pricing: '체험 1인 30,000원;주말 체험 1인 40,000원;10인 이상 10% 할인;영업시간: 09:00~18:00;최소 준비시간: 1시간' } });
+  try {
+    const v = { price: 27000, count: 12, time: '14:00', terms: '', image: '', rush: false, rate: 0, leadMinutes: 60, source: '직접 접수' }, say = async more => (await s.studio('preview', { ...v, ...more })).response.asks;
+    const make = async more => { const was = new Set((await s.studio('open')).model.orders.map(o => o.id)), { id, version } = (await s.studio('issue', { ...v, ...more, approved: true, checkedDifference: await say(more) })).model.orders.find(o => !was.has(o.id)); return { ...more, id, version }; };
+    // 2026-12-28은 월요일, 2027-01-02는 토요일이다. 27,000원은 평일에, 36,000원은 주말에 열 사람부터 받는 값이다
+    const mon = await make({ item: '체험', date: '2026-12-28' }), sat = await make({ item: '주말 체험', price: 36000, date: '2027-01-02' }), told = (item, price) => `받는 날의 가격은 「${item}」 ${price}원입니다.`;
+    assert.deepEqual([await say({ ...mon, date: '2027-01-02' }), await say({ ...mon, date: '2026-12-29' }), await say({ ...mon, date: '2027-01-02', price: 36000 })], [told('주말 체험', '40,000'), '', '']);
+    assert.deepEqual([await say({ ...sat, date: '2027-01-04' }), await say({ ...sat, date: '2027-01-03' })], [told('체험', '30,000'), '']);
+    assert.equal(await say({ item: '체험', price: 36000, date: '2027-01-02' }), '');
+  } finally { s.done(); }
+});
+
 test('요일을 적은 상품도 화면이 고르는 그날의 상품과 본체가 알려 주는 상품이 한 해 어느 날이나 같다', () => {
   for (const [shop, name] of [['가족사진 250,000원;주말 가족사진 300,000원;화요일 가족사진 200,000원', '주말 가족사진'], ['가족사진 250,000원;토요일 가족사진 300,000원;화요일 가족사진 200,000원', '화요일 가족사진'], ['숙박 평일(월~목) 120,000원;숙박 금토 180,000원', '숙박 금토'], ['숙박 평일(월~목) 120,000원;숙박 주말 180,000원', '숙박 주말'], ['평일(월~목) 숙박 120,000원;금토(공휴일 제외) 숙박 180,000원', '금토(공휴일 제외) 숙박'], ['숙박 120,000원;금토(공휴일 제외) 숙박 180,000원', '금토(공휴일 제외) 숙박'], ['토요일 가족사진 300,000원;일요일 가족사진 320,000원;화요일 가족사진 200,000원', '토요일 가족사진']]) {
     const c = card(shop, `${name} 예약할게요`), n = ctx(shop), { price } = orders.offers(n).find(x => x.item === name), wrong = [];
