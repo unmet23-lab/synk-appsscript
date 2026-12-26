@@ -288,7 +288,8 @@ test('근거 찾기(한, 영): 드문 낱말이 걸린 요강 줄을 확인일�
   const find = (q, lang = 'ko', target = null) => findEvidence(q, { lang, programs: REAL, rules: RULES, target, now: NOW });
   const ko = find('졸업증명서에 아포스티유가 필요해요?');
   assert.ok(ko.hits.length > 0 && ko.hits.length <= 4);
-  for (const h of ko.hits) { assert.match(h.line, /아포스티유/); assert.ok(h.checked && h.src, '확인일과 원문'); }
+  for (const h of ko.hits) { assert.match(`${h.line} ${h.title}`, /아포스티유/); // 화면은 줄과 제목을 함께 보인다
+    assert.ok(h.checked && h.src, '확인일과 원문'); }
   const en = find('Do I need an apostille on my diploma?', 'en');
   assert.ok(en.hits.length > 0);
   for (const h of en.hits) assert.doesNotMatch(`${h.line} ${h.title}`, /[\uac00-\ud7a3]/, '영어 줄');
