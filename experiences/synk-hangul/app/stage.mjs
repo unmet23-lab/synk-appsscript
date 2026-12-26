@@ -53,7 +53,7 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
     T.toss = (to, down, { h = 0.35, s = 0.5, size = null, spin = 0, z = null, rest = 0 } = {}) => new Promise((done) => { T.path?.done?.(false); T.unseat(); const from = T.y.x + T.lift; T.path = { a: [T.x.x, from], b: [to, down], h, s, n: 1, t: 0, spin, size: size === null ? null : [T.size.x, size], air: true, z: z ?? Math.min(T.y.x, down), rest, done }; T.y.jump(from); T.lift = 0; });
     /** 제 크기 그대로 뒤쪽으로 폴짝 뛰어 가방 입에 닿으면, 가늘고 길어지며 쏙 빨려 들어간다. late만큼 뒤에 뛴다 */
     T.tuck = ([x, y], { late = 0, spin = 0 } = {}) => new Promise((done) => {
-      T.path?.done?.(false); T.path = null; T.hopping?.done?.(false); T.hopping = null; T.unseat(); const f = T.frame(), z = T.size.to, up = T.y.x + T.lift, far = Math.hypot(x - T.x.x, y - up); T.y.jump(up); T.lift = 0; T.z = 0.12;
+      T.path?.done?.(false); T.path = null; T.hopping?.done?.(false); T.hopping = null; T.unseat(); const f = T.frame(), z = T.size.to, up = T.y.x + T.lift, far = Math.hypot(x - T.x.x, y - up); T.y.jump(up); T.lift = 0;
       T.slip = { t: -late, a: [T.x.x, up], b: [x, y], fly: 0.28 + 0.18 * far, sink: 0.20, h: 0.24 + 0.24 * far, thin: f ? Math.min(1, 0.23 / ((f[5] - f[4]) * z)) : 1, tall: f ? f[7] * z * 1.16 : 0.5, spin, done };
     });
     /** 다른 물건 위(안)에 자리를 잡는다. at은 그 물건 그림의 좌표, front면 앞에 그린다 */
@@ -75,7 +75,7 @@ export function createStage(art, { sound = () => {}, calm = () => false } = {}) 
         if (f < (p.last ?? 0) && !p.air) { T.sq.kick(-4.5); if (!p.quiet) sound('step'); } p.last = f; if (k >= 1) { T.path = null; T.lift = 0; T.turn = p.rest ?? 0; if (!p.air) T.sq.kick(-4.5); p.done(true); }
       }
       if (T.slip && (T.slip.t += dt) > 0) {
-        const q = T.slip, f = clamp(q.t / q.fly), d = clamp((q.t - q.fly) / q.sink), k = smooth(0.60, 1, f); T.x.jump(mix(q.a[0], q.b[0], f)); T.y.jump(mix(q.a[1], q.b[1], f) - q.tall * d * d); T.lift = q.h * 4 * f * (1 - f); T.turn = f < 0.72 ? q.spin * TAU * f / 0.72 : 0; T.slim = [mix(1, q.thin, k), mix(1, 1.16, k)]; if (f >= 1) T.dip = q.b[1]; if (d >= 1) { T.slip = null; q.done(true); }
+        const q = T.slip, f = clamp(q.t / q.fly), d = clamp((q.t - q.fly) / q.sink), k = smooth(0.60, 1, f); T.z = 0.12; T.x.jump(mix(q.a[0], q.b[0], f)); T.y.jump(mix(q.a[1], q.b[1], f) - q.tall * d * d); T.lift = q.h * 4 * f * (1 - f); T.turn = f < 0.72 ? q.spin * TAU * f / 0.72 : 0; T.slim = [mix(1, q.thin, k), mix(1, 1.16, k)]; if (f >= 1) T.dip = q.b[1]; if (d >= 1) { T.slip = null; q.done(true); }
       }
       if (T.on) { const { b, at } = T.on, k = b.size.x * b.grow.x * (1 + clamp(b.sq.x * 0.032, -0.2, 0.2)); T.x.jump(b.x.x + (at[0] - STAGE) * b.size.x * b.face + b.lean.x * at[1]); T.y.jump(b.y.x + b.lift + at[1] * k); }
       if (T.hopping) { const h = T.hopping; h.t += dt; const k = h.t / h.s; if (k >= 1) { T.hopping = null; T.lift = 0; if (h.spin) T.turn = 0; T.sq.kick(-7 * Math.sqrt(h.h / 0.12)); h.done(true); } else { T.lift = h.h * 4 * k * (1 - k); if (h.spin) T.turn = h.spin * TAU * k; } }

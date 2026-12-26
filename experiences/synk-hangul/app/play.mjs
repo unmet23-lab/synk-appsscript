@@ -144,10 +144,10 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   /** 하던 일이 겉모습을 바꿔 놓은 물건(식은 국, 탄 옷, 물이 된 눈)은 옆에 두지 않고 가방에 넣는다 */
   const spent = (T) => T.word && (T.paint || T.tint || T.cold || !T.set);
   const swap = () => { for (const T of [...side]) if (spent(T)) { T.cold = false; stash(T); } };
-  /** 먹히거나 걸쳐 없어진 것. 틀에 그 말이 그대로 있으면 글자들이 환해지고, 거기서 날아오른 불티가 닿은 자리에 다시 돋는다. 옆에 섰던 것은 틀에 없는 말이라 가방으로 돌아간다 */
+  /** 먹히거나 걸쳐 없어진 것. 빈자리를 한 박자 보인 다음, 틀에 그 말이 그대로 있으면 글자들이 환해지고 거기서 날아오른 불티가 닿은 자리에 다시 돋는다. 옆에 섰던 것은 틀에 없는 말이라 가방으로 돌아간다 */
   function sprout(T) {
-    const w = T.word; if (T !== C) { P.bagged = [w, ...P.bagged.filter((o) => o !== w)]; drop(T); lineUp(); return; } K.regrow(T); rest(T, w); T.hidden = true; letters.cheer(0.8); sound.play('ember', { gain: 0.7 });
-    stage.ember([letters.hoop.x, letters.hoop.y + letters.hoop.D * 0.42], [T.home[0], T.home[1] + 0.10], 0.46).then(() => { if (P.off || T.word !== w || !T.hidden || !stage.things.includes(T)) return; T.hidden = false; T.grow.jump(0.05); T.grow.hz = 2.6; T.grow.to = 1; T.kick(-5); sound.play('pop', { rate: 1.2, gain: 0.6 }); stage.sparks(T.x.x, T.y.x + 0.08, 7, { up: 0.6, wide: 0.5, life: 0.6, col: [6, 4.2, 1.4], r: 0.008 }); });
+    const w = T.word; if (T !== C) { P.bagged = [w, ...P.bagged.filter((o) => o !== w)]; drop(T); lineUp(); return; } K.regrow(T); rest(T, w); T.hidden = true; const gone = () => P.off || T.word !== w || !T.hidden || !stage.things.includes(T);
+    clock.wait(0.55).then(() => { if (gone()) return null; letters.cheer(0.8); sound.play('ember', { gain: 0.7 }); return stage.ember([letters.hoop.x, letters.hoop.y + letters.hoop.D * 0.42], [T.home[0], T.home[1] + 0.10], 0.46); }).then(() => { if (gone()) return; T.hidden = false; T.grow.jump(0.05); T.grow.hz = 2.6; T.grow.to = 1; T.kick(-5); sound.play('pop', { rate: 1.2, gain: 0.6 }); stage.sparks(T.x.x, T.y.x + 0.08, 7, { up: 0.6, wide: 0.5, life: 0.6, col: [6, 4.2, 1.4], r: 0.008 }); });
   }
   /** 장난을 마친 물건을 제자리로 돌려보낸다. gone이면 먹히거나 걸쳐 없어진 것이다 */
   const back = (T, gone) => { if (!stage.things.includes(T) || !T.word) return; T.mouth = null; if (gone) sprout(T); else settle(T); }; K.back = (T) => back(T, true);

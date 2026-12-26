@@ -102,3 +102,10 @@ test('가방에 넣는 것은 작아지지 않고 제 크기로 뛰어 가방 �
   const all = ['감', '돌', '말'].map((w, i) => { const q = P.fresh([0.7, -0.15, 0.7]); P.rest(q, w); q.x.jump(0.3 + i * 0.2); return q; }), ends = []; all.forEach((q) => P.stash(q)); await g.run(3, () => { for (const q of all) if (!S.things.includes(q) && !ends.some((e) => e[0] === q)) ends.push([q, g.clock.t]); return ends.length === 3; }); assert.equal(ends.length, 3); assert.ok(ends[1][1] - ends[0][1] > 0.05 && ends[2][1] - ends[1][1] > 0.05, ends.map((e) => e[1].toFixed(2)).join(' '));
   await g.run(1); const last = P.fresh([0.7, -0.15, 0.7]); P.rest(last, '감'); P.stash(last); await g.run(0.25); P.leave(); await g.run(2); assert.ok(!S.things.some((q) => q !== P.thing && q.set));
 });
+
+test('먹힌 것은 빈자리를 한 박자 보인 뒤에 글자에서 다시 돋고, 그 사이에는 다음 일이 시작되지 않는다', async () => {
+  for (const w of ['감', '밥', '솜', '알']) {
+    const g = await alley(), P = g.play; P.more(['ㅅ']); await g.run(1.5); await g.make(w); assert.equal(P.thing.word, w); await g.run(12, () => !P.going); const T = P.thing; P.prank(T, g.stage.M); assert.ok(await g.run(9, () => T.hidden), `${w}이 먹히지 않았다`); const t0 = g.clock.t; let early = false; assert.ok(await g.run(6, () => { early ||= T.hidden && (Boolean(P.busy) || !P.gags.busy); return !T.hidden; }), `${w}이 다시 돋지 않았다`);
+    assert.ok(g.clock.t - t0 > 0.9, `${w}: 빈자리가 ${(g.clock.t - t0).toFixed(2)}초`); assert.ok(!early, `${w}: 빈자리인데 다음 일이 시작됐다`); await g.run(3); assert.ok(T.word !== w || (!T.hidden && T.grow.x > 0.8), w);
+  }
+});
