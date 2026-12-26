@@ -98,3 +98,8 @@ test('미리 받아 둔 문장은 다시 받지 않고, 너무 늦게 닿은 문
   await ears(async (S, ear) => { ear.net = async () => false; S.speak('소가 무를 먹어요'); await ear.rest(); assert.equal(ear.out.length, 0); ear.asked.length = 0; ear.net = async () => true; S.speak('소가 무를 먹어요'); await ear.rest(); assert.equal(ear.asked.length, 1); assert.equal(ear.out.length, 1); });
   await ears(async (S, ear) => { ear.net = async (url, how) => how?.cache === 'reload'; S.speak('소가 무를 먹어요'); await ear.rest(); assert.equal(ear.out.length, 1, '브라우저가 간직한 실패를 건너뛰고 서버에 다시 묻는다'); });
 });
+
+test('느린 기기에서 촘촘함을 낮추는 일은 그 장을 그리기 전에 한다: 그린 뒤에 크기를 바꾸면 지워진 까만 장이 화면에 나간다', () => {
+  const src = fs.readFileSync(new URL('../app/main.mjs', import.meta.url), 'utf8'), frame = src.slice(src.indexOf('function frame('), src.indexOf('requestAnimationFrame(frame)')), shrink = frame.lastIndexOf('size()'), paint = frame.indexOf('stage.draw(');
+  assert.ok(shrink > 0 && paint > 0, '한 장을 그리는 고리를 찾지 못했다'); assert.ok(shrink < paint, '다 그린 다음에 그림판의 크기를 바꾼다');
+});
