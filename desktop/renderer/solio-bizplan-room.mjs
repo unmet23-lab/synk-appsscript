@@ -57,6 +57,7 @@ export function noticeText(n, free = null) {
     case 'CONSENT_CHANGED': return '동의하시는 사이 놓은 파일이 바뀌었습니다. 아래 새 목록을 보시고 다시 동의해 주세요. 보낸 것은 없습니다.';
     // 누름이 본체에 닿지 못했다. 보낸 것이 없으니 다시 놓으면 된다
     case 'VALUE': case 'NOT_AVAILABLE': return '심사를 시작하지 못했습니다. 계획서를 다시 놓아 주세요. 보낸 것은 없습니다.';
+    case 'CONSENT_SAVE': return '동의하신 것을 이 PC에 저장하지 못해 심사를 시작하지 않았습니다. 저장 공간이 남아 있는지 보시고 다시 눌러 주세요. 보낸 것은 없습니다.';
     case 'FREE_USED_UP': return '';
     case 'JUDGES_FAILED': return used ? `심사위원이 답을 주지 못해 결과를 내지 못했습니다. ${tail()}` : '심사위원이 답을 주지 못해 심사로 세지 않았습니다. 무료 심사는 그대로입니다.';
     default: return `${reasonText(n.code, { provider: 'claude' }).replace(/다시 읽기로 다시 할 수 있습니다\.$/, '다시 놓으면 다시 심사합니다.')} ${tail('무료 심사는 쓰지 않았습니다.')}`;
@@ -126,7 +127,8 @@ export function solioBizplanScene(snap, ui = {}) {
   }
   const empty = emptyScene(snap, base);
   // 동의가 없거나, 함께 보내는 회사 자료가 지난 동의 때와 달라졌으면(reconsent) 목록 전부를 다시 보이고 묻는다(사람 멘토 설계 2.2 1번)
-  if (snap.pending && (!snap.consent || snap.pending.reconsent)) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free, empty.notice) };
+  // 동의하셨지만 서버에 닿지 못해 시작하지 못한 목록(agreed)도 그 창에 둔다. 창이 닫히면 까닭이 뒤쪽 화면에만 남고 파일을 다시 놓아야 한다(2026-12-26)
+  if (snap.pending && (!snap.consent || snap.pending.reconsent || snap.pending.agreed)) return { ...empty, crumb: { name: snap.pending.plan.name, when: '' }, consent: consentScene(snap.pending, free, snap.notice?.code === 'NETWORK' ? empty.notice.replace('다시 놓아', '다시 눌러') : empty.notice) };
   const n = snap.notice;
   // 못 읽는 형식(옛 Word)만 이 장면이다. 암호가 걸린 .docx 같은 PLAN_LOCKED는 놓는 자리 아래 알림으로 말한다(검수 B4)
   const lockedNames = n?.code === 'PLAN_LOCKED' ? (n.names || []).filter(x => LOCKED_EXT.has(extOf(x))) : [];
@@ -241,7 +243,11 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
   function armPoll() { if (poll) clearTimer(poll); poll = null; if (opened && snap?.busy) poll = setTimer(() => { poll = null; void load(); }, 2000); }
   async function act(action, arg) {
     // 멈추기는 언제나 듣는다. 고르기 · 동의 부름은 본체가 표를 여는 동안(길면 20초) 끝나지 않는데, 화면은 이미 심사 중 장면과 멈추기를 보인다(검수 F4)
-    if (action === 'stop' && ui.acting) { await call('act', 'stop'); await load(); return; }
+    // 그만두기도 그렇다. 동의를 누른 뒤 본체가 원본을 다시 읽는 사이에 눌러도 바로 창을 닫고 보내지 않는다(2026-12-26)
+    if (['stop', 'cancel'].includes(action) && ui.acting) {
+      if (action === 'cancel' && snap) { gen++; snap = { ...snap, pending: null, notice: null }; ui.said = ui.live = ''; changed(); }
+      await call('act', action); await load(); return;
+    }
     if (ui.acting && !['settings', 'settings-close', 'preview', 'human', 'board', 'focus', 'past', 'back'].includes(action)) return;
     switch (action) {
       case 'settings': ui.settings = true; changed(); return;
@@ -256,7 +262,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     }
     const map = { pick: ['pick'], consent: ['consent'], cancel: ['cancel'], stop: ['stop'], revoke: ['revoke'], save: ['save'], open: ['open'], reveal: ['reveal'], rescore: ['rescore'], dismiss: ['dismiss'] };
     let res;
-    ui.said = '';
+    ui.said = ui.live = '';
     ui.acting = action; changed();
     try {
       if (action === 'choose') { const [key, kind] = String(arg || '').split('|'); res = await call('act', 'choose', { key, kind }); }
@@ -267,7 +273,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     } finally { ui.acting = null; }
     if (action === 'save' && res?.ok) { ui.back = false; ui.live = '고친 파일을 만들었습니다.'; }
     if (['pick', 'rescore'].includes(action)) { ui.back = false; ui.past = false; ui.preview = false; }
-    if (res && res.ok === false && !['CANCELLED'].includes(res.code)) {
+    if (res && res.ok === false && res.code !== 'CANCELLED' && action !== 'cancel') {
       ui.live = noticeText({ code: res.code }) || '';
       // 본체가 알림을 남기지 않는 동작(받기 · 열기 · 폴더에서 보기 · 고르기)은 까닭을 눈에 보이는 알림 줄에도 둔다(검수 F3)
       if (['save', 'open', 'reveal', 'choose'].includes(action)) ui.said = actText(res.code, action);
@@ -282,7 +288,7 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     // 화면이 받은 FileList는 앱의 다리를 건너면 빈 값이 된다. 배열로 펴서 건넨다(2026-12-26)
     const given = [...files || []];
     let res;
-    ui.acting = 'drop'; ui.back = false; ui.past = false; ui.said = ''; changed();
+    ui.acting = 'drop'; ui.back = false; ui.past = false; ui.said = ui.live = ''; changed();
     try { res = await call('dropFiles', given); } finally { ui.acting = null; }
     await load();
     tell(res);
@@ -304,7 +310,10 @@ export function createSolioBizplanRoom({ api = null, changed = () => {}, setTime
     refresh: load, act, drop,
     get snap() { return snap; },
     get ui() { return { ...ui }; },
-    scene() { const sc = solioBizplanScene(snap, ui), said = ui.said && 'notice' in sc; return { ...sc, ...(said ? { notice: ui.said } : {}), ...(said && sc.consent ? { consent: { ...sc.consent, why: ui.said } } : {}), acting: ui.acting, live: ui.live }; },
+    scene() {
+      const sc = solioBizplanScene(snap, ui), said = ui.said && 'notice' in sc, why = sc.consent ? (said ? ui.said : sc.consent.why) : '';
+      return { ...sc, ...(said ? { notice: ui.said } : {}), ...(sc.consent ? { consent: { ...sc.consent, why } } : {}), acting: ui.acting, live: (ui.live && why) || ui.live };
+    },
     humanItems: () => bizplanHumanItems(snap?.view),
   };
 }

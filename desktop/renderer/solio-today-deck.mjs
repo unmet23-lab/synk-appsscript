@@ -285,11 +285,12 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
   }
   /* 앞 차례에서 그 카드까지 가운데 아직 남은 것의 수. 그 카드가 없어졌으면 그 자리에 이어 설 카드의 차례다 */
   const past = (was, id, left) => was.slice(0, was.indexOf(id) + 1).filter(x => left.includes(x)).length;
-  /* 카드 더미의 차례. 한 장씩 보는 동안에는 보던 차례를 지키고, 새로 온 일은 지금 카드 바로 뒤에 끼운다(보던 카드의 번호가 뛰지 않게). 그 밖에는 목록의 차례다 */
-  function pile(was, ids) {
+  /* 카드 더미의 차례. 한 장씩 보는 동안에는 보던 차례를 지키고, 새로 온 일은 지금 카드 바로 뒤에 끼운다(보던 카드의 번호가 뛰지 않게). 그 밖에는 목록의 차례다.
+     누구에게나 서는 「처음 넣기」 카드(last)는 늦게 와도 맨 뒤에 선다 */
+  function pile(was, ids, last = null) {
     if (st.mode !== 'go' || !was.length) return ids;
-    const kept = was.filter(id => ids.includes(id)), at = past(was, st.cur, ids);
-    return [...kept.slice(0, at), ...ids.filter(id => !was.includes(id)), ...kept.slice(at)];
+    const kept = was.filter(id => ids.includes(id)), at = past(was, st.cur, ids), come = ids.filter(id => !was.includes(id)), end = id => last?.has(id) === true;
+    return [...kept.slice(0, at), ...come.filter(id => !end(id)), ...kept.slice(at), ...come.filter(end)];
   }
   /* 끝낸 카드 다음에 내밀 카드: 그 자리에 이어 선 것, 없으면 맨 앞에 남은 것 */
   const nextOf = (was, id, left) => left[past(was, id, left)] || left[0] || null;
@@ -369,7 +370,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     sync();
     if (disposed || !st.account || !today) return { today, deck: null };
     for (const x of st.settled.splice(0)) if (dayOf(x.at) === dayOf(now())) finish({ item: x.item });
-    const rows = lined(today, extra.starting), was = st.order, ids = pile(was, rows.map(r => r.id)), n = rows.length;
+    const rows = lined(today, extra.starting), was = st.order, ids = pile(was, rows.map(r => r.id), extra.starting), n = rows.length;
     const got = Number.isSafeInteger(extra.got) ? extra.got : null, loading = extra.loading === true, failed = (today.foot?.failed || 0) > 0;
     // 끝까지 돈 점검이 있으면 그날로 자물쇠가 놓인다
     if (Number.isFinite(extra.checked) && extra.checked > 0 && !keeps().at.safe) { keeps().at.safe = dayOf(extra.checked); saveKeeps(); }
@@ -421,7 +422,7 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     const running = today.phase === 'running', idle = !n && !st.cheer, boot = st.mode === 'boot';
     // 앱을 막 켰다. 여러 곳을 다 읽을 때까지 잠깐 기다렸다가 함께 인사한다
     // 처음 켠 날: 가게 정보가 비어 있고 직접 하실 일도 해낸 일도 없다(누구에게나 서는 「처음 넣기」는 세지 않는다). 가게 정보부터 적는 대신 받은 문의 하나를 먼저 넣어 보게 한다
-    const newcomer = (boot || st.late) && !!ask && !extra.web && !today.bands.now?.rows?.some(r => !extra.starting?.has(r.id)) && rows.some(r => r.id === 'setup:canon') && ask.due(extra.firsts);
+    const blank = (boot || st.late) && !!ask && !extra.web && !today.bands.now?.rows?.some(r => !extra.starting?.has(r.id)) && ask.due(extra.firsts), newcomer = blank && rows.some(r => r.id === 'setup:canon');
     const limit = boot && newcomer && !st.askable ? BOOT_FIRST_MS : BOOT_MS, first = newcomer && st.askable, early = loading && boot && (!n || now() - st.since < limit);
     let phase;
     // 저절로 도는 점검은 준비된 카드를 기다리게 하지 않는다. 카드는 바로 내밀고 점검은 아래 상태줄이 말한다.
@@ -434,8 +435,8 @@ export function createTodayDeckCtl({ now = Date.now, store = null, setTimer = nu
     else {
       if (st.mode === 'rest') startHello(d.hi ? 'new' : 'day', rows);
       else if (st.mode === 'wait') startHello(d.hi ? 'check' : 'day', rows);
-      else if (st.mode === 'boot') { startHello(first ? 'first' : d.hi ? 'again' : 'day', rows); st.late = newcomer && !first; }
-      // 가게 본체가 인사보다 늦게 섰다. 아직 아무것도 누르지 않았으면 첫날의 인사로 바꾼다
+      else if (st.mode === 'boot') { startHello(first ? 'first' : d.hi ? 'again' : 'day', rows); st.late = !first && (newcomer || (blank && loading)); }
+      // 가게 본체나 가게 정보가 인사보다 늦게 섰다. 아직 아무것도 누르지 않았으면 첫날의 인사로 바꾼다
       else if (st.mode === 'hello' && st.late && first) startHello('first', rows);
       else if (st.mode === 'hello' && st.kind !== 'first' && addBeats(rows)) { if (reduced()) st.beat = st.beats.length; else if (st.timer == null) after(HELLO_BEAT_MS, tick); }
       phase = st.mode === 'hello' ? 'hello' : st.cheer ? 'cheer' : 'card';

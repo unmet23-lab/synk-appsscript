@@ -241,6 +241,101 @@ test('실제 길: 계획서를 끌어 놓고 「동의하고 심사받기」를 
   room.close();
 });
 
+/* 「동의하고 심사받기」를 누른 뒤 본체가 원본을 다시 읽고 동의를 적는 사이에도 창에는 「그만두기」가 떠 있다. 어느 때에 눌러도 계획서는 나가지 않고,
+   방금 누른 동의도 남지 않는다(남으면 다음에 놓을 때 묻지 않고 보낸다). 그 앞에 하신 동의는 그대로다(2026-12-26) */
+const real=require('node:fs/promises');
+const roomOf=async(t,api=bridgeOf(t))=>{const {createSolioBizplanRoom}=await import('../renderer/solio-bizplan-room.mjs');const room=createSolioBizplanRoom({api,setTimer:()=>0,clearTimer:()=>{}});room.open();await room.refresh();return room;};
+const savedConsent=async t=>{const f=await t.consentFile();return f?JSON.parse(await fs.readFile(f,'utf8')):null;};
+test('그만두기: 동의를 누른 뒤 어느 때에 눌러도 계획서를 보내지 않고, 방금 한 동의는 거두고 앞서 한 동의는 그대로 둔다', async () => {
+  // 원본을 다시 읽을 때, 동의를 적을 때, 적은 뒤 한 번 더 읽을 때
+  for(const [when,nth] of [['계획서.md',1],['.consent.json',1],['계획서.md',2]])for(const before of [false,true]){
+    let hook=null,seen=0;
+    const io={...real,open:async(p,...rest)=>{if(hook&&path.basename(p).startsWith(when)&&++seen===nth){const h=hook;hook=null;h();await new Promise(r=>setTimeout(r,30));}return real.open(p,...rest);}};
+    const t=await setup({io}),room=await roomOf(t),name=`${when} ${nth}번째${before?', 앞서 한 동의가 있다':''}`;
+    if(before){await t.s.act(t.a,'drop',{paths:[t.plan]});await t.consent();await t.idle();}
+    const had=await savedConsent(t),sent=starts(t);
+    await room.drop([new DroppedFile(t.plan),new DroppedFile(t.ledger)]);
+    assert.ok(room.scene().consent,name);
+    let cancel=null;
+    hook=()=>{cancel=room.act('cancel');assert.equal(room.scene().consent,undefined,name+': 누르는 순간 창이 닫힌다');};
+    await room.act('consent');await cancel;await t.idle();await room.refresh();
+    assert.equal(hook,null,name+': 그 사이에 눌렀다');
+    assert.equal(starts(t),sent,name+': 심사를 열지 않는다');
+    assert.doesNotMatch(allPrompts(t),/300만 원/,name);
+    assert.deepEqual(await savedConsent(t),had,name);
+    const sc=room.scene();
+    assert.deepEqual([sc.consent,sc.notice,sc.live],[undefined,'',''],name+': 조용히 돌아간다');
+    // 같은 파일을 다시 놓으면 다시 여쭙는다
+    await room.drop([new DroppedFile(t.plan),new DroppedFile(t.ledger)]);
+    assert.ok(room.scene().consent,name);
+    assert.equal(starts(t),sent,name);
+    room.close();
+  }
+});
+test('그만두기: 심사가 막 시작된 뒤에 눌렸으면 멈추기로 듣고, 방금 한 동의도 거둔다', async () => {
+  const t=await setup();let open=null;
+  t.server.start=(chars,{signal}={})=>{t.server.calls.push(['start',chars]);return new Promise((resolve,reject)=>{open=resolve;signal.addEventListener('abort',()=>reject(Object.assign(new Error('x'),{code:'CANCELLED'})),{once:true});});};
+  await t.s.act(t.a,'drop',{paths:[t.plan]});
+  const going=t.consent();
+  while(!open)await new Promise(r=>setTimeout(r,5));
+  assert.deepEqual(await t.s.act(t.a,'cancel'),{ok:true});
+  assert.deepEqual(await Promise.race([going,new Promise(r=>setTimeout(r,3000,'멈추지 않았다'))]),{ok:false,code:'CANCELLED'});
+  const v=await t.idle();
+  assert.deepEqual([turns(t),v.pending,v.consent,v.notice],[0,null,null,{code:'CANCELLED',counted:false}]);
+});
+
+/* 동의는 적었는데 심사를 시작하지 못했다. 창을 닫으면 까닭이 뒤쪽 화면에만 남고 파일도 다시 놓아야 한다. 창을 그대로 두고 그 안에서 말한다 */
+test('시작하지 못한 심사: 동의 창이 그대로 서서 까닭을 말하고, 거기서 다시 누르면 시작한다. 그만두면 방금 한 동의도 거둔다', async () => {
+  for(const [code,say] of [['NETWORK',/인터넷 연결을 본 뒤 다시 눌러 주세요/],['LOGIN',/로그인이 풀려/],['DAILY_LIMIT',/내일 다시 놓아 주세요/],['NOT_CONFIGURED',/아직 열지 못했습니다/]]){
+    const t=await setup(),room=await roomOf(t),open=t.server.start;
+    t.server.start=async()=>{throw Object.assign(new Error(code),{code});};
+    await room.drop([new DroppedFile(t.plan)]);await room.act('consent');await room.refresh();
+    assert.match(room.scene().consent?.why||'',say,code);
+    assert.equal(turns(t),0);
+    if(code==='LOGIN'){
+      await room.act('cancel');await room.refresh();
+      assert.deepEqual([room.scene().consent,room.scene().notice,await savedConsent(t)],[undefined,'',null]);
+    }else{
+      t.server.start=open;
+      await room.act('consent');await t.idle();await room.refresh();
+      assert.deepEqual([starts(t),room.scene().kind],[1,'result'],code);
+    }
+    room.close();
+  }
+  // 지난 동의로 묻지 않고 시작한 심사가 막히면 창을 새로 띄우지 않고 놓는 자리에서 말한다
+  const t=await setup(),room=await roomOf(t),open=t.server.start;
+  await room.drop([new DroppedFile(t.plan)]);await room.act('consent');await t.idle();await room.refresh();
+  t.server.start=async()=>{throw Object.assign(new Error('NETWORK'),{code:'NETWORK'});};
+  await room.drop([new DroppedFile(t.plan)]);await room.refresh();
+  assert.deepEqual([room.scene().consent,/다시 놓아 주세요/.test(room.scene().notice)],[undefined,true]);
+  room.close();
+});
+test('시작하지 못한 심사: 무료를 다 썼거나 사장님이 멈추셨으면 동의 창을 다시 띄우지 않는다', async () => {
+  const used=await setup(),a=await roomOf(used);
+  used.server.start=async()=>{throw Object.assign(new Error('x'),{code:'FREE_USED_UP'});};
+  await a.drop([new DroppedFile(used.plan)]);await a.act('consent');await a.refresh();
+  assert.deepEqual([a.scene().kind,a.scene().consent],['used-up',undefined]);
+  a.close();
+  const t=await setup(),b=await roomOf(t);let open=false;
+  t.server.start=(chars,{signal}={})=>new Promise((resolve,reject)=>{open=true;signal.addEventListener('abort',()=>reject(Object.assign(new Error('x'),{code:'CANCELLED'})),{once:true});});
+  await b.drop([new DroppedFile(t.plan)]);
+  const going=b.act('consent');
+  while(!open)await new Promise(r=>setTimeout(r,5));
+  await b.act('stop');await going;await b.refresh();
+  assert.deepEqual([b.scene().kind,b.scene().consent,b.scene().notice],['empty',undefined,'심사를 멈췄습니다. 무료 심사는 쓰지 않았습니다.']);
+  b.close();
+});
+test('동의를 이 PC에 적지 못하면 저장하지 못했다고 말하고 심사를 시작하지 않는다', async () => {
+  for(const code of ['ENOSPC','EACCES','EPERM','EROFS','EIO','EBUSY']){
+    const io={...real,open:async(p,...rest)=>{if(path.basename(p).startsWith('.consent.json'))throw Object.assign(new Error(code),{code});return real.open(p,...rest);}};
+    const t=await setup({io}),room=await roomOf(t);
+    await room.drop([new DroppedFile(t.plan)]);await room.act('consent');
+    assert.equal(room.scene().consent?.why,'동의하신 것을 이 PC에 저장하지 못해 심사를 시작하지 않았습니다. 저장 공간이 남아 있는지 보시고 다시 눌러 주세요. 보낸 것은 없습니다.',code);
+    assert.equal(starts(t),0);
+    room.close();
+  }
+});
+
 test('실제 IPC 길: main.cjs의 solioBizplanArgs가 동의 지문(dataSignature)을 건네고, 틀린 꼴은 막는다(3차 검수 CB2)', () => {
   const solioBizplanArgs=argsOfMain();
   const sig='a'.repeat(64);
@@ -293,7 +388,7 @@ test('consent.json을 쓰는 사이 다른 놓기가 기다리는 목록을 바�
   assert.deepEqual(await t.s.act(t.a,'drop',{paths:[t.plan,t.ledger]}),{ok:true,ask:'consent',reconsent:true});
   const sig=(await t.s.snapshot(t.a)).pending.dataSignature;
   hook=async()=>{await t.s.act(t.a,'cancel');};
-  assert.deepEqual(await t.s.act(t.a,'consent',{dataSignature:sig}),{ok:false,code:'STALE_CONSENT'});
+  assert.deepEqual(await t.s.act(t.a,'consent',{dataSignature:sig}),{ok:false,code:'CANCELLED'},'그만둔 것을 목록이 바뀌었다고 하지 않는다');
   assert.equal(starts(t),0);
 });
 

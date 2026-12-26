@@ -631,6 +631,32 @@ test('누구에게나 서는 「처음 넣기」 카드만 있으면 첫인사�
   assert.equal(rig({ now: [FILES], setup: [CANON], ask: askCtl(), starting, firsts: { quote: '2026-12-08' } }).deck.hello.go, '하나씩 보기');
 });
 
+test('가게 정보나 장부가 늦게 와도 첫날의 차례는 같다: 아직 누르기 전이면 첫인사로 바꾸고, 「처음 넣기」 카드는 보던 차례의 맨 뒤에 선다', () => {
+  const FILES = row('ops:tax-files', 'money', '홈택스와 통장 파일 넣기'), starting = new Set([FILES.id]), FOLDER = row('setup:ops-folder', 'work', '업무 폴더 고르기');
+  // 장부가 먼저 오고 가게 정보가 보통 날의 기다림보다 늦었다
+  const h = rig({ now: [FILES], ask: askCtl(), starting, loading: true });
+  h.pass(BOOT_MS + 40);
+  assert.deepEqual([h.deck.phase, h.deck.hello.go], ['hello', '하나씩 보기']);
+  h.setup = [CANON]; h.extra.loading = false; h.draw();
+  assert.deepEqual([h.deck.phase, h.deck.hello.go, h.deck.head.l1], ['hello', '첫 문의 넣어 보기', '반갑습니다.']);
+  // 누른 뒤에 왔거나, 쓰던 분이거나, 늦게 온 것이 할 일이면 보던 인사 그대로다
+  const busy = rig({ now: [FILES], ask: askCtl(), starting, loading: true });
+  busy.pass(BOOT_MS + 40); busy.skipHello(); busy.setup = [CANON]; busy.extra.loading = false; busy.draw();
+  assert.equal(busy.deck.phase, 'card');
+  for (const [more, extra] of [[{ setup: [CANON] }, { firsts: { quote: '2026-12-08' } }], [{ setup: [CANON], now: [FILES, HAND] }, {}], [{}, {}]]) {
+    const o = rig({ now: [FILES], ask: askCtl(), starting, loading: true, ...extra });
+    o.pass(BOOT_MS + 40); Object.assign(o, more); o.extra.loading = false; o.draw();
+    assert.equal(o.deck.hello.go, '하나씩 보기');
+  }
+  // 카드를 보는 중에 장부가 왔다. 다른 새 일은 보던 카드 바로 뒤에 끼지만, 「처음 넣기」는 맨 뒤다
+  const d = rig({ setup: [CANON, FOLDER], ask: askCtl(), starting });
+  d.do('start'); d.ctl.askLater(); d.draw();
+  assert.equal(d.deck.card.id, CANON.id);
+  d.now = [HAND, FILES]; d.draw();
+  const seen = [d.deck.card.id]; for (let i = 0; i < 3; i++) { d.do('next'); seen.push(d.deck.card.id); }
+  assert.deepEqual(seen, [CANON.id, HAND.id, FOLDER.id, FILES.id]);
+});
+
 /* ── 보기와 기억 ── */
 test('보기는 한 장씩이 처음이고 계정마다 기억한다. 이번 주 할 일은 목록에서 펼친다', () => {
   const store = memStore(), h = rig({ now: [HAND], store });

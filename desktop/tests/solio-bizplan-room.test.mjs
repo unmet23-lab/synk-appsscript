@@ -283,11 +283,15 @@ test('방: 동의나 놓기가 까닭 없이 막히면 그 자리에서 말하�
   assert.equal(room.scene().consent.why, '심사를 시작하지 못했습니다. 계획서를 다시 놓아 주세요. 보낸 것은 없습니다.');
   assert.equal(room.scene().live, room.scene().consent.why, '화면을 읽어 주는 이에게도 간다');
   await room.act('cancel');
-  assert.equal(room.scene().consent.why, '', '다른 것을 누르면 걷힌다');
+  assert.deepEqual([room.scene().consent.why, room.scene().live], ['', ''], '다른 것을 누르면 걷힌다. 화면을 읽어 주는 글도 함께 걷힌다');
   // 놓은 파일을 다리가 읽지 못했다: 본체는 모르는 일이라 알림이 없다
   box.snap = { ok: true, free: null, view: {} }; box.code = 'PLAN_FORMAT';
   await room.drop(['x']);
   assert.match(room.scene().notice, /^계획서는 Word\(\.docx\), 한글/);
+  // 다시 놓으면 앞의 까닭은 그 자리에서 걷힌다
+  const again = room.drop(['x']);
+  assert.deepEqual([room.scene().notice, room.scene().live], ['', '']);
+  await again;
   // 결과를 보던 때도 같다
   box.snap = { ok: true, free: null, view: view() };
   await room.drop(['x']);
