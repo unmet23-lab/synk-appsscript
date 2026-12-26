@@ -311,8 +311,8 @@ function page(s, ui, x) {
 }
 /* 장부에서 고르신 거래가 급여에서 온 것일 때. 오래전에 보내신 급여도 여기서 명세서를 만들고 거두실 수 있다 */
 function told(r, s, x) {
-  const id = r.refs[0] || '', ins = id.startsWith('ins.') && (r.g === 0 ? '급여에서 떼어 두신 직원 몫으로 내신 4대보험료입니다.' : '직원 4대보험료 가운데 비용으로 세는 몫입니다.'), back = id.startsWith('back.') && '보험료 지원이 정해져 직원에게 돌려 드린 돈입니다.';
-  if (!id || ins || back) return { text: ins || back || '직원 급여에 적으신 것입니다.', acts: [x.open('page', '급여 보기', { page: true })] };
+  const id = r.refs[0] || '', ins = id.startsWith('ins.') && (r.g === 0 ? '급여에서 떼어 두신 직원 몫으로 내신 4대보험료입니다.' : '직원 4대보험료 가운데 비용으로 세는 몫입니다.');
+  if (!id || ins || id.startsWith('back.')) return { text: ins || '직원 급여에 적으신 것입니다.', acts: [x.open('page', '급여 보기', { page: true })] };
   return { text: '직원 급여에 적으신 것입니다.', acts: [x.act('file', '명세서 파일 만들기', 'do', { do: 'file', id, date: r.date }), x.act('back', '보내지 않은 것으로 고치기', 'do', { do: 'back', id })] };
 }
 
@@ -387,11 +387,11 @@ export const part = {
   forms: { staff: { label: '직원 적기', form, take } },
   fields: { ...Object.fromEntries(LIVE.map(k => [k, (v, s, id) => ({ do: 'draft', id, k, v: v.slice(0, 60) })])), date: (v, s, id) => (id.includes('.') ? null : { do: 'draft', id, k: 'date', v }) },
   say: {
-    staff: (p, r) => (r.fresh ? `${r.name}님을 적었습니다.${lowSay(r) || (r.late ? ' 월급날이 지난 급여부터 오늘 목록에 준비해 두었습니다.' : r.next ? ` ${dayKo(r.next)} 월급날에 맞춰 보낼 금액을 준비해 두겠습니다.` : '')}` : `${r.name}님 정보를 고쳤습니다.${backSay(r)}${lowSay(r)}`),
+    staff: (p, r) => (r.fresh ? `${r.name}님을 적었습니다.${lowSay(r) || (r.late ? ' 월급날이 지난 급여부터 오늘 목록에 준비해 두었습니다.' : r.next ? ` ${dayKo(r.next)} 월급날에 맞춰 보낼 금액을 준비해 두겠습니다.` : '')}` : `${r.name}님 정보를 고쳤습니다.${r.back ? ' ' + backSay(r) : ''}${lowSay(r)}`),
     daily: (p, r) => `${r.name}님 일당을 오늘 목록에 올렸습니다.${lowSay(r)}`,
-    sent: (p, r) => `${r.name}님 급여를 ${r.none ? '보낸 돈 없이 ' : ''}장부에 적었습니다.${r.tax ? ` 뗀 세금 ${won(r.tax)}은 낼 때가 되면 알려 드립니다.` : ''}`, sentEach: (p, r) => `${r.n}명의 월급을 장부에 적었습니다. 급여명세서는 아래 「보낸 급여」에서 만드실 수 있습니다.`, sentAll: (p, r) => `${r.name}님 급여 ${r.n}달 치를 장부에 적었습니다.`, off: (p, r) => `${r.name}님은 이번 달에 일하지 않은 것으로 넘겼습니다.`, back: (p, r) => `${r.name}님 급여를 아직 보내지 않은 것으로 고쳤습니다.`,
+    sent: (p, r) => `${r.name}님 급여를 ${r.none ? '보낸 돈 없이 ' : ''}장부에 적었습니다.${r.tax ? ` 뗀 세금 ${won(r.tax)}은 낼 때 알려 드립니다.` : ''}`, sentEach: (p, r) => `${r.n}명의 월급을 장부에 적었습니다. 급여명세서는 아래 「보낸 급여」에서 만드실 수 있습니다.`, sentAll: (p, r) => `${r.name}님 급여 ${r.n}달 치를 장부에 적었습니다.`, off: (p, r) => `${r.name}님은 이번 달에 일하지 않은 것으로 넘겼습니다.`, back: (p, r) => `${r.name}님 급여를 아직 보내지 않은 것으로 고쳤습니다.`,
     remove: (p, r) => `${r.name}님을 지웠습니다.`, drop: (p, r) => `${r.name}님 일당을 지웠습니다.`, crew: () => '직원 수에 맞춰 다시 계산했습니다.', long: () => '다시 계산했습니다.', enrolled: () => '다시 계산했습니다.', edge: () => '다시 계산했습니다.', cover: () => '다시 계산했습니다.', raise: p => `${won(p.pay)}으로 고쳐 다시 계산했습니다.`, rise: (p, r) => `${r.n}명의 급여를 ${mon(p.month)}부터 최저임금에 맞췄습니다.`,
-    insured: () => '4대보험료를 냈다고 적었습니다.', insuredAll: (p, r) => `보험료 ${monthsKo(r.n)}를 냈다고 적었습니다.`, filedAll: (p, r) => `서류 ${r.n}장을 냈다고 적었습니다.`, filed: p => (!p.id.startsWith('work:') ? '지급명세서를 냈다고 적었습니다.' : p.tax ? '근로내용 확인신고서를 냈다고 적었습니다. 그달 일당 지급명세서도 함께 낸 것으로 적었습니다.' : '근로내용 확인신고서를 냈다고 적었습니다.'), file: (p, r) => `「${r.file}」을 만들었습니다.`, levy: (p, r) => (r.opened ? '' : { ok: false, note: '누리집을 열지 못했습니다. 브라우저에서 사회보험통합징수포털을 찾아 열어 주세요.' }),
+    insured: () => '4대보험료를 냈다고 적었습니다.', insuredAll: (p, r) => `보험료 ${monthsKo(r.n)}를 냈다고 적었습니다.`, filedAll: (p, r) => `서류 ${r.n}장을 냈다고 적었습니다.`, filed: p => (!p.id.startsWith('work:') ? '지급명세서를 냈다고 적었습니다.' : p.tax ? '근로내용 확인신고서와 그달 일당 지급명세서를 냈다고 적었습니다.' : '근로내용 확인신고서를 냈다고 적었습니다.'), file: (p, r) => `「${r.file}」을 만들었습니다.`, levy: (p, r) => (r.opened ? '' : { ok: false, note: '누리집을 열지 못했습니다. 브라우저에서 사회보험통합징수포털을 찾아 열어 주세요.' }),
     comwel: (p, r) => (r.opened ? '' : { ok: false, note: '누리집을 열지 못했습니다. 브라우저에서 고용산재보험 토탈서비스를 찾아 열어 주세요.' }),
     ...reportSay,
   },

@@ -394,10 +394,10 @@ test('거래를 고르셨을 때의 말과, 동작이 된 뒤의 말', () => {
   // 오래전에 보내신 급여와 일당도 여기서 명세서를 만들고 거두실 수 있다
   assert.deepEqual([told('s1.2026-11'), told('d9', '2026-07-31'), told('ins.2026-11'), told('ins.2026-11.nphieiwc.2'), told('')], [['직원 급여에 적으신 것입니다.', OWN], ['직원 급여에 적으신 것입니다.', OWN], ['직원 4대보험료 가운데 비용으로 세는 몫입니다.', ['급여 보기']], ['직원 4대보험료 가운데 비용으로 세는 몫입니다.', ['급여 보기']], ['직원 급여에 적으신 것입니다.', ['급여 보기']]]); assert.equal(part.told({ refs: ['d9'], date: '2026-07-31' }, s, x).acts[0].run.tax.date, '2026-07-31');
   // 모두 직원 몫인 고지서의 비용은 0원이다. 따로 돌려 드린 보험료에는 명세서가 없다
-  assert.deepEqual([told('ins.2026-11.np.2', undefined, 0), told('back.s1.2026-11')], [['급여에서 떼어 두신 직원 몫으로 내신 4대보험료입니다.', ['급여 보기']], ['보험료 지원이 정해져 직원에게 돌려 드린 돈입니다.', ['급여 보기']]]);
-  const { say } = part; assert.equal(say.staff({}, { name: '김가상', fresh: true, next: '2026-12-10' }), '김가상님을 적었습니다. 12월 10일 월급날에 맞춰 보낼 금액을 준비해 두겠습니다.'); assert.equal(say.staff({}, { name: '김가상', fresh: true, next: '2026-08-10', late: true }), '김가상님을 적었습니다. 월급날이 지난 급여부터 오늘 목록에 준비해 두었습니다.'); assert.equal(say.staff({}, { name: '김가상', fresh: false, low: { min: 10320, now: 10000 } }), '김가상님 정보를 고쳤습니다. 다만 한 시간에 10,000원이라 최저임금 10,320원보다 낮습니다.'); assert.equal(say.sent({}, { name: '김가상', tax: 39160 }), '김가상님 급여를 장부에 적었습니다. 뗀 세금 39,160원은 낼 때가 되면 알려 드립니다.'); assert.equal(say.sent({}, { name: '박알바', none: true, tax: 0 }), '박알바님 급여를 보낸 돈 없이 장부에 적었습니다.');
+  assert.deepEqual([told('ins.2026-11.np.2', undefined, 0), told('back.s1.2026-11')], [['급여에서 떼어 두신 직원 몫으로 내신 4대보험료입니다.', ['급여 보기']], ['직원 급여에 적으신 것입니다.', ['급여 보기']]]);
+  const { say } = part; assert.equal(say.staff({}, { name: '김가상', fresh: true, next: '2026-12-10' }), '김가상님을 적었습니다. 12월 10일 월급날에 맞춰 보낼 금액을 준비해 두겠습니다.'); assert.equal(say.staff({}, { name: '김가상', fresh: true, next: '2026-08-10', late: true }), '김가상님을 적었습니다. 월급날이 지난 급여부터 오늘 목록에 준비해 두었습니다.'); assert.equal(say.staff({}, { name: '김가상', fresh: false, low: { min: 10320, now: 10000 } }), '김가상님 정보를 고쳤습니다. 다만 한 시간에 10,000원이라 최저임금 10,320원보다 낮습니다.'); assert.equal(say.sent({}, { name: '김가상', tax: 39160 }), '김가상님 급여를 장부에 적었습니다. 뗀 세금 39,160원은 낼 때 알려 드립니다.'); assert.equal(say.sent({}, { name: '박알바', none: true, tax: 0 }), '박알바님 급여를 보낸 돈 없이 장부에 적었습니다.');
   assert.deepEqual([say.sentEach({}, { n: 7 }), say.insuredAll({}, { n: 4 }), say.insuredAll({}, { n: 14 }), say.filedAll({}, { n: 3 })], ['7명의 월급을 장부에 적었습니다. 급여명세서는 아래 「보낸 급여」에서 만드실 수 있습니다.', '보험료 넉 달 치를 냈다고 적었습니다.', '보험료 14달 치를 냈다고 적었습니다.', '서류 3장을 냈다고 적었습니다.']);
-  assert.deepEqual([say.levy({}, { opened: false }).ok, say.comwel({}, { opened: false }).ok, say.comwel({}, { opened: true })], [false, false, '']); assert.deepEqual([{ id: 'staff:2026-12' }, { id: 'work:2026-12' }, { id: 'work:2026-12', tax: true }].map(p => say.filed(p)), ['지급명세서를 냈다고 적었습니다.', '근로내용 확인신고서를 냈다고 적었습니다.', '근로내용 확인신고서를 냈다고 적었습니다. 그달 일당 지급명세서도 함께 낸 것으로 적었습니다.']);
+  assert.deepEqual([say.levy({}, { opened: false }).ok, say.comwel({}, { opened: false }).ok, say.comwel({}, { opened: true })], [false, false, '']); assert.deepEqual([{ id: 'staff:2026-12' }, { id: 'work:2026-12' }, { id: 'work:2026-12', tax: true }].map(p => say.filed(p)), ['지급명세서를 냈다고 적었습니다.', '근로내용 확인신고서를 냈다고 적었습니다.', '근로내용 확인신고서와 그달 일당 지급명세서를 냈다고 적었습니다.']);
   // 본체의 동작마다 말이 있고, 없는 동작의 말은 없다. 적으시는 동안의 둘(draft, keep)과 확인만 하시는 것(known)이 조용하다
   assert.deepEqual(Object.keys(TAKES).filter(k => !Object.hasOwn(say, k)).sort(), ['draft', 'keep', 'known']); for (const k of [...Object.keys(say), ...part.pass]) assert.ok(Object.hasOwn(TAKES, k), k); for (const f of Object.values(part.fields)) asks(f('8시간', s, 's1.2026-11'));
 });
@@ -520,14 +520,14 @@ test('직원 정보에서 보험료 지원을 켜고 끈다: 지원받을 수 �
   const s = snapOf({ today: '2026-12-16', staff: [joiner()], told: JOINED }), v = Object.fromEntries(F.form(s, {}, 's1').fields.map(q => [q.key, q.value ?? ''])), take = more => F.take({ ...v, ...more }, s, 's1'); for (const more of [{}, { aided: '2026-12' }]) asks(take(more)); assert.deepEqual([take({}).aided, take({ aided: '2026-12' }).aided], ['', '2026-12']);
 });
 test('신고와 지원을 적은 뒤의 말', () => {
-  const { say } = part, one = { n: 1, name: '김가상' }, two = { n: 2, name: '김가상' }, WAIT = ' 정해질 때쯤 다시 여쭙겠습니다.';
+  const { say } = part, one = { n: 1, name: '김가상' }, two = { n: 2, name: '김가상' }, WAIT = ' 정해질 때쯤 여쭙겠습니다.';
   assert.deepEqual([say.reported({ kind: 'join', list: [], aid: true }, { ...one, asked: 1 }), say.reported({ kind: 'join', list: [] }, { ...two, asked: 0 }), say.reported({ kind: 'quit', list: [] }, one), say.reported({ kind: 'brief', list: [] }, two), say.reported({ kind: 'total', list: ['2026'] }, { n: 1 })], ['김가상님의 가입 신고와 지원 신청을 적었습니다.' + WAIT, '2명의 가입을 신고했다고 적었습니다.', '김가상님의 퇴사를 신고했다고 적었습니다.', '2명의 근로내용을 신고했다고 적었습니다.', '2026년 보수총액을 신고했다고 적었습니다.']);
   // 이미 신청해 둔 가게에 새로 오신 분은 공단이 함께 본다. 신청했다고 말하지 않는다
   assert.equal(say.reported({ kind: 'join', list: [] }, { ...one, asked: 1, auto: true }), '김가상님의 가입 신고를 적었습니다. 지원은' + WAIT); assert.deepEqual([say.repaid({}, { ...one, back: 119970 }), say.repaid({}, { ...two, back: 223930 })], ['김가상님께 보험료 119,970원을 돌려 드렸다고 적었습니다.', '2명께 보험료 223,930원을 돌려 드렸다고 적었습니다.']);
   assert.deepEqual([say.aid({ on: true }, two), say.aid({ on: false }, one)], ['2명의 보험료 지원 신청을 적었습니다.' + WAIT, { say: '김가상님은 보험료 지원을 받지 않는 것으로 적었습니다.', pass: true }]);
   assert.equal(say.staff({}, { name: '김가상', back: 103960, month: '2026-12' }), '김가상님 정보를 고쳤습니다. 더 떼신 103,960원은 12월 급여에 더했습니다.');
-  // 더 보내실 급여가 없으면 더했다고 하지 않는다
-  assert.deepEqual([say.aided({ on: true }, { name: '김가상', back: 9600, month: '2027-01' }), say.aided({ on: true }, { name: '김가상', back: 9600 }), say.aided({ on: true }, { name: '김가상' }), say.aided({ on: false }, { name: '김가상' })], ['김가상님을 지원받는 분으로 적었습니다. 더 떼신 9,600원은 1월 급여에 더했습니다.', '김가상님을 지원받는 분으로 적었습니다. 더 떼신 9,600원은 따로 돌려 드려 주세요.', '김가상님을 지원받는 분으로 적었습니다.', { say: '김가상님은 지원 없이 계산합니다.', pass: true }]); assert.deepEqual([say.social({}, { opened: true }), say.social({}, { opened: false }).ok], ['', false]);
+  // 더 보내실 급여가 없으면 더했다고 하지 않는다. 좁은 화면의 알림은 두 줄에서 잘리니, 돌려 드릴 돈이 있으면 그 말만 한다
+  assert.deepEqual([say.aided({ on: true }, { name: '김가상', back: 9600, month: '2027-01' }), say.aided({ on: true }, { name: '김가상', back: 9600 }), say.aided({ on: true }, { name: '김가상' }), say.aided({ on: false }, { name: '김가상' })], ['더 떼신 9,600원은 김가상님 1월 급여에 더했습니다.', '더 떼신 9,600원은 김가상님께 따로 돌려 드려 주세요.', '김가상님을 지원받는 분으로 적었습니다.', { say: '김가상님은 지원 없이 계산합니다.', pass: true }]); assert.deepEqual([say.social({}, { opened: true }), say.social({}, { opened: false }).ok], ['', false]);
 });
 
 test('진짜 화면에서: 새 직원의 가입 신고와 지원 신청을 적고, 정해지면 더 떼신 금액을 다음 급여에 더한다', async t => {
@@ -542,7 +542,7 @@ test('진짜 화면에서: 새 직원의 가입 신고와 지원 신청을 적�
   let r = await press('join', 'one1'); assert.equal(r.say, '이가명님의 가입을 신고했다고 적었습니다.'); assert.deepEqual([row('join').title, row('join').detail.blocks.find(b => b.title === '함께 신청하실 보험료 지원').side, row('aid')], ['김가상님 4대보험 가입 신고하기', '김가상님, 이가명님', undefined]); for (const v of rows()) paint(v.id); await ctl.act(r.undo); assert.equal(row('join').title, '직원 2명 4대보험 가입 신고하기');
   r = await press('join', 'both'); assert.match(r.say, /^2명의 가입 신고와 지원 신청을 적었습니다\./); assert.deepEqual(rows().map(v => v.id), []);
   await to('2026-12-28'); assert.equal(row('answer').title, '직원 2명 보험료 지원, 정해졌나요'); paint(row('answer').id); r = await press('answer', 'no1'); assert.equal(r.say, '이가명님은 지원 없이 계산합니다.');
-  await to('2027-01-08'); assert.equal((await press('pay-', 'sent')).ok, true); r = await press('answer', 'yes'); assert.equal(r.say, '김가상님을 지원받는 분으로 적었습니다. 더 떼신 9,600원은 1월 급여에 더했습니다.');
+  await to('2027-01-08'); assert.equal((await press('pay-', 'sent')).ok, true); r = await press('answer', 'yes'); assert.equal(r.say, '더 떼신 9,600원은 김가상님 1월 급여에 더했습니다.');
   await to('2027-02-05'); const pay = rows().find(v => /^김가상님 1월 급여/.test(v.title)); paint(pay.id); assert.ok(block(pay, 'table').rows.some(q => q[0] === '돌려 드리는 보험료' && q[1] === '9,600원')); assert.deepEqual([...ctl.faults()], []);
 });
 test('진짜 화면에서: 적고, 시간을 고치고, 카카오톡으로 보내고, 보냈다고 적는다', async t => {

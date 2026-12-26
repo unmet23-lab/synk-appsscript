@@ -146,14 +146,14 @@ export function reportRows(s, x) {
 }
 
 /* 동작이 된 뒤의 말. 좁은 화면의 알림은 두 줄까지라 짧게 말한다 */
-const who = r => (r.n > 1 ? `${r.n}명` : `${r.name}님`), WAIT = '정해질 때쯤 다시 여쭙겠습니다.';
-/* 지원이 정해져 돌려 드릴 돈. 다음 급여가 있으면 거기에 더해 두었다 */
-export const backSay = r => (r.back ? ` 더 떼신 ${won(r.back)}은 ${r.month ? `${monthOf(r.month)}월 급여에 더했습니다.` : '따로 돌려 드려 주세요.'}` : '');
+const who = r => (r.n > 1 ? `${r.n}명` : `${r.name}님`), WAIT = '정해질 때쯤 여쭙겠습니다.';
+/* 지원이 정해져 돌려 드릴 돈. 다음 급여가 있으면 거기에 더해 두었다. 앞에서 누구인지 말하지 않았으면 이름(name)을 준다 */
+export const backSay = (r, name = '') => (r.back ? `더 떼신 ${won(r.back)}은 ${r.month ? `${name && `${name}님 `}${monthOf(r.month)}월 급여에 더했습니다.` : `${name && `${name}님께 `}따로 돌려 드려 주세요.`}` : '');
 export const reportSay = {
   reported: (p, r) => (p.kind === 'total' ? `${yearKo(p.list[0])} 보수총액을 신고했다고 적었습니다.` : p.kind === 'quit' ? `${who(r)}의 퇴사를 신고했다고 적었습니다.` : p.kind === 'brief' ? `${who(r)}의 근로내용을 신고했다고 적었습니다.`
     : r.auto ? `${who(r)}의 가입 신고를 적었습니다. 지원은 ${WAIT}` : r.asked ? `${who(r)}의 가입 신고와 지원 신청을 적었습니다. ${WAIT}` : `${who(r)}의 가입을 신고했다고 적었습니다.`),
   aid: (p, r) => (p.on ? `${who(r)}의 보험료 지원 신청을 적었습니다. ${WAIT}` : { say: `${who(r)}은 보험료 지원을 받지 않는 것으로 적었습니다.`, pass: true }),
-  aided: (p, r) => (p.on ? `${r.name}님을 지원받는 분으로 적었습니다.${backSay(r)}` : { say: `${r.name}님은 지원 없이 계산합니다.`, pass: true }),
+  aided: (p, r) => (p.on ? backSay(r, r.name) || `${r.name}님을 지원받는 분으로 적었습니다.` : { say: `${r.name}님은 지원 없이 계산합니다.`, pass: true }),
   repaid: (p, r) => `${who(r)}께 보험료 ${won(r.back)}을 돌려 드렸다고 적었습니다.`,
   social: (p, r) => (r.opened ? '' : { ok: false, note: '누리집을 열지 못했습니다. 브라우저에서 4대사회보험 정보연계센터를 찾아 열어 주세요.' }),
 };
