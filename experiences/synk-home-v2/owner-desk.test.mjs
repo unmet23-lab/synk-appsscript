@@ -592,6 +592,11 @@ test('사장님 업무실', {timeout:200000}, async t => {
     assert.ok(b.y+5-(a.y+a.height-3)<28,'두 자리가 손가락 하나 폭 안이다');
     await p.mouse.click(a.x+40,a.y+a.height-3);await p.waitForTimeout(100);await p.mouse.click(a.x+40,b.y+5);
     assert.equal(await p.evaluate(()=>document.activeElement.id),'p-product');
+    const leads=await visit(t,390,'leads',null,true),open=leads.locator('[data-action=toggle-csv]');await open.scrollIntoViewIfNeeded();
+    const o=await open.boundingBox(),same=[o.x+o.width/2,o.y+o.height/2];
+    await leads.mouse.click(...same);assert.ok(await leads.locator('[data-role=csv-panel]').isVisible());
+    await leads.waitForTimeout(150);await leads.mouse.click(...same);
+    assert.equal(await leads.locator('[data-role=csv-panel]').isVisible(),false,'이름만 바뀌는 같은 단추는 거듭 눌러도 그대로 듣는다');
   });
 
   await t.test('지우거나 버리는 물음은 두 번 누르기나 Enter 두 번에 저절로 넘어가지 않는다',async t=>{
