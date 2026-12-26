@@ -6,6 +6,7 @@ export const GOAL = { inn: 4.2, out: 6.3 };          // 닿을 숨(초). 지금 
 export const FIRST = { inn: 2.1, out: 2.5 };         // 손에서 숨을 읽지 못했을 때 출발하는 숨
 const MOST = { inn: 8, out: 12 };                    // 이보다 길게는 이끌지 않는다
 const LEAST = 0.7;                                   // 이보다 빨리 돌아선 손은 숨이 아니라 놀이로 본다(초)
+const BRISK = 1.8;                                   // 다녀오는 데 이만큼도 안 걸리면 역시 놀이다(초). 그릇의 물을 재미로 찰랑이면 이쯤 빠르다. 숨으로 따라가면 글이 1초에 한 번 넘게 바뀐다
 const LOST = 5;                                      // 읽는 동안 손이 이만큼 꼼짝하지 않으면 멈춘 것이다. 물이 먼저 간다(초). 느린 숨은 오래 걸려도 손이 조금씩 간다
 const LONG = 12;                                     // 읽는 동안 이만큼 지나도 숨이 갈리지 않으면(줄곧 흔들거나 한쪽으로만 가면) 물이 먼저 간다(초)
 const HEAR = 2.2;                                    // 물이 먼저 돌아섰을 때 함께 오던 손이 듣고 따라 돌아설 틈(초). 숨이 이보다 짧아도 물이 혼자 또 돌아서지 않는다
@@ -14,7 +15,7 @@ const GUESS = 4.2;                                   // 맨 처음 들숨은 얼
 
 /** 손이 가던 쪽에서 돌아선 때를 읽는다. 권하는 글대로 앞뒤로 읽고 몸 쪽이 들숨이다. 손이 뚜렷이 옆으로만 오가면 옆으로 읽고, 그때는 처음 기울인 쪽이 들숨이다 */
 export class Swing {
-  constructor(need = 0.020) { Object.assign(this, { need, across: true, ax: 0, ay: -1, xx: 0, yy: 0, sx: null, sy: null, lx: 0, ly: 0, p: 0, v: 0, fast: 0, far: 0, was: 0, dir: 0, size: 0.10, t: 0, left: 0, since: 0, took: 0, went: 0, began: 0, seen: 0, peak: 0, mark: 0, idle: 0 }); }
+  constructor(need = 0.020) { Object.assign(this, { need, across: true, ax: 0, ay: -1, xx: 0, yy: 0, sx: null, sy: null, lx: 0, ly: 0, p: 0, v: 0, fast: 0, far: 0, was: 0, dir: 0, size: 0.10, t: 0, left: 0, since: 0, took: 0, last: 0, went: 0, began: 0, seen: 0, peak: 0, mark: 0, idle: 0 }); }
 
   /** 기운 정도(라디안)를 받아, 돌아섰으면 새로 가는 쪽(들숨 1, 날숨 -1)을, 아니면 0을 돌려준다. since는 정말 돌아선 때가 몇 초 전인지다 */
   read(x, y, dt) {
@@ -45,8 +46,8 @@ export class Swing {
     this.size += (Math.abs(this.far - this.was) - this.size) * 0.5;
     return this.turn(-this.dir);
   }
-  /** took과 went는 앞에서 돌아선 때부터 이번에 돌아선 때까지 걸린 초와 옮겨 간 폭이다. 맨 처음 움직인 것은 폭을 가리지 않는다 */
-  turn(dir) { this.went = this.dir ? Math.abs(this.far - this.was) : 1; this.was = this.far; this.far = this.p; this.dir = dir; this.peak = 0; this.seen = this.t; this.since = this.t - this.left; this.took = this.left - this.began; this.began = this.left; return dir; }
+  /** took과 went는 앞에서 돌아선 때부터 이번에 돌아선 때까지 걸린 초와 옮겨 간 폭이고, last는 그 앞의 것이 걸린 초다. 맨 처음 움직인 것은 폭을 가리지 않는다 */
+  turn(dir) { this.went = this.dir ? Math.abs(this.far - this.was) : 1; this.was = this.far; this.far = this.p; this.dir = dir; this.peak = 0; this.seen = this.t; this.since = this.t - this.left; this.last = this.took; this.took = this.left - this.began; this.began = this.left; return dir; }
 
   /** 손이 아직 그쪽(1 들숨, -1 날숨)으로 뚜렷이 가고 있나. 끝에 다다라 느려진 것은 다 간 것으로 본다 */
   going(way) { return this.dir === way && this.v * way > Math.max(0.018, this.peak * 0.3) && (this.p - this.was) * way > SMALL * 0.6; }
@@ -68,7 +69,7 @@ const ease = (k) => 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, k))),
 export class Breath {
   /** total: 이끄는 길이(초), patience: 손을 기다려 보는 시간(초) */
   constructor({ total = 100, goal = GOAL, first = FIRST, patience = 9 } = {}) {
-    Object.assign(this, { total, goal, first, patience, step: 'wait', t: 0, u: 0, rising: false, by: '', len: 0, amount: 0, from: 0, inn: 0, gone: 0, stood: 0, led: 0, guided: false, along: false, both: true, list: [], joined: 0, turns: 0, natural: null, plan: { ...first }, swing: new Swing() });
+    Object.assign(this, { total, goal, first, patience, step: 'wait', t: 0, u: 0, rising: false, by: '', len: 0, amount: 0, from: 0, inn: 0, gone: 0, stood: 0, led: 0, guided: false, along: false, both: true, self: 0, list: [], joined: 0, turns: 0, natural: null, plan: { ...first }, swing: new Swing() });
   }
 
   /** 지금까지 온전히 쉰 숨의 수 */
@@ -77,8 +78,13 @@ export class Breath {
   get k() { return this.len ? Math.min(1, this.u / this.len) : 0; }
   /** 손이 함께 가고 있나. 가만히 듣기만 하는 손이면 물이 조금 더 크게 숨 쉬어 보인다 */
   get held() { return this.swing.dir !== 0 && this.swing.idle < 4; }
-  /** 한 숨의 길이(초). 처음 읽은 것과, 손이 함께 간 마지막 숨. 끝의 두 숨을 물이 혼자 쉬었으면 읽은 것이 없으니 말하지 않는다 */
-  get grew() { const b = this.list.slice(-2).reverse().find((v) => v.mine); return this.natural && b ? { from: this.natural.inn + this.natural.out, to: b.inn + b.out } : null; }
+  /** 한 숨의 길이(초). 처음 읽은 것과, 손이 함께 간 마지막 숨. 끝의 두 숨을 물이 혼자 쉬었으면 읽은 것이 없으니 말하지 않는다.
+   *  처음에 까딱이며 놀다가 곧 제 힘으로 훨씬 길게 쉰 손이면 그것이 지금 숨이다. 논 것에서부터 길어졌다고 말하지 않는다 */
+  get grew() {
+    const b = this.list.slice(-2).reverse().find((v) => v.mine); if (!this.natural || !b) return null;
+    const read = this.natural.inn + this.natural.out, calm = this.list.slice(0, 5).filter((v) => v.mine && v.own > read * 1.3).map((v) => v.inn + v.out);      // 물을 따라 1할씩 늘린 손은 다섯째 숨에도 1.3배에 못 미친다
+    return { from: Math.max(read, ...calm), to: b.inn + b.out };
+  }
   /** 이끄는 동안 손도 함께 오갔나 */
   get together() { return this.turns > 3 && this.joined / this.turns > 0.6; }
 
@@ -94,9 +100,9 @@ export class Breath {
     } else {
       this.u += dt; this.gone += dt; if (this.step === 'lead') this.led += dt;
       const way = this.rising ? 1 : -1, back = Math.abs(swing.p - swing.was) / swing.size, since = swing.t - swing.began, at = this.u - since;      // 손이 정말 돌아선 때(at, 이 숨의 몇 초째)와 거기서 되짚어 온 만큼(back)
-      const against = swing.dir === -way && swing.took > LEAST && swing.went > SMALL;      // 물이 다 오기 전에 손이 먼저 돌아섰다. 너무 빨리 돌아선 손은 놀이이고, 아주 조금 오간 손은 가만히 든 것이다
+      const against = swing.dir === -way && swing.took > LEAST && swing.took + Math.max(swing.took, swing.last) > BRISK && swing.went > SMALL;      // 물이 다 오기 전에 손이 먼저 돌아섰다. 너무 빨리 오간 손은 놀이이고, 아주 조금 오간 손은 가만히 든 것이다. 빨리 들이쉬고 길게 내쉬는 숨은 둘을 합쳐 보므로 놓치지 않는다
       if (this.step === 'read') {
-        if ((against && at > LEAST) || (swing.dir === -way && since > LEAST && Math.abs(swing.p - swing.was) > SMALL)) news = this.flip(!this.rising, 'hand', since);      // 뒤의 것: 앞의 손짓은 짧게 스친 것이었고(소리 단추에 다녀온 마우스처럼) 지금은 반대쪽으로 뚜렷이 가고 있다
+        if ((against && at > LEAST) || (swing.dir === -way && swing.left - swing.began > BRISK / 2 && Math.abs(swing.p - swing.was) > SMALL)) news = this.flip(!this.rising, 'hand', since);      // 뒤의 것: 앞의 손짓은 짧게 스친 것이었고(소리 단추에 다녀온 마우스처럼) 지금은 반대쪽으로 뚜렷이 가고 있다
         else if (turned === way) { this.u = ago; this.from = this.amount; }        // 잘게 흔들다가 다시 그쪽으로 간다. 앞의 손짓은 버리고 숨은 여기서부터 센다
         else if (swing.idle > LOST || this.gone > LONG) { this.step = 'lead'; news = this.flip(!this.rising, 'water', 0); }
       } else if (against && at > Math.max(0.8, this.len * 0.3) && (at > this.len * 0.7 || back > 0.35)) news = this.flip(!this.rising, 'hand', since);      // 숨이 한창일 때 돌아선 것은 뚜렷해야(폭의 3분의 1 넘게 되짚어 와야) 듣는다. 손이 조금 떨린 것일 수 있다
@@ -118,9 +124,9 @@ export class Breath {
       if (this.guided) { this.turns++; if (mine) this.joined++; this.grow(this.rising ? 'inn' : 'out', took, own); }      // 읽다가 손이 멈춰 물이 넘겨받은 숨은 이끈 것으로 치지 않는다. 멈춰 있던 동안이 숨의 길이가 되어 버린다
       this.along = mine;
       const blip = this.step === 'read' && took < LEAST;   // 짧게 스친 것은 숨으로 적지 않는다
-      if (this.rising) { this.inn = blip ? 0 : took; this.both = mine; }
+      if (this.rising) { this.inn = blip ? 0 : took; this.both = mine; this.self = own; }
       else {
-        if (this.inn && !blip) this.list.push({ inn: this.inn, out: took, mine: this.both && mine });      // mine은 들숨과 날숨을 모두 손이 함께 갔나
+        if (this.inn && !blip) this.list.push({ inn: this.inn, out: took, mine: this.both && mine, own: this.self + own });      // mine은 들숨과 날숨을 모두 손이 함께 갔나, own은 그 가운데 손이 제 힘으로 간 시간
         if (this.step === 'read') this.know();
         else if (this.led >= this.total - (this.plan.inn + this.plan.out) * 0.5) { this.step = 'over'; this.amount = 0; return { over: true }; }
       }
@@ -132,7 +138,7 @@ export class Breath {
 
   /** 두 숨을 읽었으면 지금 숨으로 삼고 거기서부터 이끈다. 숨이라기에 너무 빠른 손짓은 세지 않는다 */
   know() {
-    const ok = this.list.filter((b) => b.inn + b.out > 1.8).slice(-2);
+    const ok = this.list.filter((b) => b.inn + b.out > BRISK).slice(-2);
     if (ok.length < 2 && this.t < 22) return;
     const mid = (key) => ok.reduce((s, b) => s + b[key], 0) / ok.length;
     if (ok.length) this.natural = { inn: Math.min(MOST.inn, mid('inn')), out: Math.min(MOST.out, mid('out')) };

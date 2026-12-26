@@ -72,6 +72,30 @@ test('장난치듯 빠르게 흔드는 손은 숨으로 읽지 않는다. 여러
     assert.equal(b.step, 'over'); assert.equal(b.natural, null, `${half}초마다: ${JSON.stringify(b.natural)}`); assert.equal(b.grew, null); assert.ok(log.length < 40, `갈린 숨 ${log.length}번`);
   }
 });
+test('그릇의 물을 찰랑이며 노는 손에서는 글이 깜빡이지 않고, 숨을 쉬기 시작하면 바로 함께 간다', () => {
+  for (const half of [0.5, 0.6, 0.65, 0.7, 0.75, 0.8]) for (const wide of [0.12, 0.25]) for (const [inn, out] of [[1.8, 2.3], [3, 4]]) {
+    const b = new Breath(), end = Math.ceil(3 / half) * 2 * half, round = (k) => 0.5 - 0.5 * Math.cos(Math.PI * k); let news = 0, off = 0, all = 0;
+    for (let t = 0; t < end + 20; t += DT) {
+      const u = (t - end) % (inn + out), p = wide * (t < end ? round(t / half) : u < inn ? round(u / inn) : 1 - round((u - inn) / out)), e = b.read(0, -p, DT);
+      if (t < end) news += e ? 1 : 0; else { all++; if (b.rising !== u < inn) off++; }
+    }
+    assert.ok(news <= 2, `한 획 ${half}초, 폭 ${wide}: 노는 ${end.toFixed(0)}초 동안 글이 ${news}번 바뀌었다`);
+    assert.ok(off / all < 0.25, `한 획 ${half}초, 폭 ${wide}, ${inn}/${out}초 숨: 숨을 시작한 뒤 어긋난 몫 ${(off / all).toFixed(2)}`);
+    assert.ok(b.natural && b.natural.inn + b.natural.out > (inn + out) * 0.6, `읽은 숨 ${JSON.stringify(b.natural)}`);
+  }
+});
+test('처음에 까딱이며 놀았어도, 길어졌다는 말은 제 숨으로 돌아온 뒤의 숨부터 센다', () => {
+  for (const half of [0.9, 1.0, 1.2]) for (const n of [4, 6]) {
+    const own = follower({ inn: 2.2, out: 2.8 }); let calm = null;
+    const { b } = play({ hand: (t, now, s) => {
+      if (t < 1 + n * half) return [t < 1 ? 0 : Math.floor((t - 1) / half) % 2 ? -1 : 1, half * 0.95];
+      calm ??= t; if (t < calm + 15) { const u = (t - calm) % 5; return u < 2.2 ? [1, 2.1] : [-1, 2.7]; }
+      return own(t, now, s);
+    } });
+    assert.ok(b.grew && b.grew.from > 4.4 && b.grew.from < 5.8, `한 획 ${half}초로 ${n}번 논 뒤: ${JSON.stringify(b.grew)}`);
+  }
+  const { b } = play({ hand: follower() }); assert.ok(Math.abs(b.grew.from - 4.7) < 0.3, `놀지 않고 따라온 손은 처음 읽은 숨부터 센다: ${JSON.stringify(b.grew)}`);
+});
 test('처음에 크게 기울이고 그 뒤로 작게 기울여도 숨을 읽어 끝까지 간다', () => {
   for (const [large, small] of [[0.32, 0.06], [0.40, 0.06], [0.50, 0.08]]) {
     const b = new Breath(); let t = 0;
