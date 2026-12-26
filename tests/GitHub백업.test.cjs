@@ -34,9 +34,12 @@ test('private history is pinned and remotely verified without altering HEAD, ind
   const f = fixture(t), sha = f.commit('source.js', 'module.exports = 7;\n');
   fs.writeFileSync(path.join(f.repo, 'README.md'), '# concurrent unsaved working state\n');
   const index = fs.readFileSync(path.join(f.repo, '.git', 'index'));
-  const result = inspectRepository(f.repo, { apply: true, git: f.git, github: f.info });
+  let remote;
+  const result = inspectRepository(f.repo, { apply: true, git: f.git, github: f.info, onRemote: value => { remote = value; } });
   assert.equal(result.status, 'success');
   assert.equal(result.refs[0].status, 'remote-verified');
+  // 방금 올린 ref도 이 회차의 묶기와 확인이 보는 목록에 든다(12-26).
+  assert.deepEqual([remote.refs.at(-1), remote.tips.at(-1)], [{ sha, ref: PREFIX + sha }, sha]);
   assert.match(f.g(['ls-remote', '--refs', 'origin', PREFIX + sha]).toString(), new RegExp('^' + sha));
   assert.match(f.g(['ls-remote', '--refs', 'origin', 'refs/heads/special-default']).toString(), new RegExp('^' + f.base));
   assert.equal(f.g(['rev-parse', 'HEAD']).toString().trim(), sha);

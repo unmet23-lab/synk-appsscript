@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { read, oldOf, twinOf, leftOf, namesOf, tired, freeOn, letter, clock, josa, call, atOf, iso, minuteOf } from '../renderer/solio-moon/read.mjs';
 import { createMoonPort } from '../renderer/solio-moon/host.mjs';
+import { heard } from '../renderer/solio-moon/heard.mjs';
 import { openMic } from '../renderer/solio-moon/mic.mjs';
 import { createNight } from '../renderer/solio-moon/night.mjs';
 import { syllables, cut, carve, WIDE } from '../renderer/solio-moon/globe.mjs';
@@ -180,4 +181,57 @@ test('녹음을 준비하다 어긋나면 켠 마이크를 끈다', async () => 
 test('성을 빼고 부른 손님도 그 약속을 찾고, 성만 부른 분은 성까지 적는다', () => {
   const list = [ev('a', '이지은 상담', 23, 900)], one = read('지은 님 내일 3시에서 5시로 옮겨 줘', { today, names: ['이지은'] })[0]; assert.equal(oldOf(one, list).id, 'a'); assert.equal(twinOf(read('내일 지은 님 3시 상담', { today })[0], list).id, 'a');
   assert.equal(parts('김 사장님이 내일 오신대')[0][4], '김 사장님 방문');
+});
+/* 아래 글은 12-26에 진짜 받아쓰기(whisper.cpp 1.9.6, small-q5_1)가 적은 그대로다 */
+test('받아 적은 글: 일정에 있는 이름으로 바로잡고, 모르는 이름은 들은 대로 둔다', () => {
+  const names = ['한빛 유치원', '다온상점', '이지은', '김하늘'];
+  assert.equal(heard('다운 상점 미팅 취소됐어.', names), '다온상점 미팅 취소됐어.');
+  assert.equal(heard('한 및 유치원 배달을 내시로 옮겨줘.', names), '한빛 유치원 배달을 네 시로 옮겨줘.');
+  assert.equal(heard('이지훈 님이 내일 말고 토요일 11시에 온대.', names), '이지은 님이 내일 말고 토요일 11시에 온대.');
+  for (const t of ['내일 3시에 이지훈 님 상담 있어.', '내일 3시에 이지훈 님 상담 취소됐어.']) assert.equal(heard(t, [...names, '이지훈']), t);
+  for (const t of ['내일 3시에 이지훈 님 상담 있어.', '하늘이 맑았다.', '내일 상점가에 간다.', '새한빛 유치원에서 전화가 왔다.']) assert.equal(heard(t, names), t);
+  assert.equal(heard('다운상점 미팅 취소됐어.'), '다운상점 미팅 취소됐어.');
+  /* 있던 약속을 두고 하는 말이면 두 소리까지 다른 이름도 그 이름이다. 새로 잡는 말이면 들은 대로 둔다 */
+  assert.equal(heard('다음 상점 사장님이 금요일 말고 다음 주 화요일에 보제', names), '다온상점 사장님이 금요일 말고 다음 주 화요일에 보재');
+  assert.equal(heard('내일 다음 상점 미팅 있어', names), '내일 다음 상점 미팅 있어');
+});
+test('받아 적은 글: 이어 말한 문장을 나누고, 소리가 같은 말끝과 시각을 바로잡는다', () => {
+  const names = ['한빛 유치원', '다온상점', '이지은', '김하늘'], after = t => parts(heard(t, names), names);
+  assert.deepEqual(after('다운상점 사장님이 금요일 말고 다음 주 화요일에 보제 단가는 좀 깎아달라 하고 오늘 진짜 힘들었다'), [['cal', '다온상점', '2026-12-29', '', '다온상점 미팅'], ['note', '다온상점', '', '', ''], ['day', '', '', '', '']]);
+  assert.deepEqual(after('내일 2시에 치과 가야 해 밀가루 주문도 넣어야 하고'), [['cal', '', '2026-12-23', '오후 2시', '치과'], ['day', '', '', '', '']]);
+  assert.deepEqual(after('김하늘 님 상담을 목요일 2시로 옮겨서 견과류 알러지가 있대'), [['cal', '김하늘', '2026-12-24', '오후 2시', '김하늘 상담'], ['note', '김하늘', '', '', '']]);
+  assert.deepEqual(after('수요일 오후 내 시판에 이지은님 케이크 찾으러 온대. 초는 8개 넣어 달래.')[0], ['cal', '이지은', '2026-12-23', '오후 4시 30분', '이지은 찾아가기']);
+  assert.deepEqual(after('김하늘 님 상담을 목요일 2시로 옮겨서 견과류 알러지 있대 오늘 힘들었어').map(p => p[0]), ['cal', 'note', 'day']);
+  assert.equal(after('한빛 유치원 원장님이 다음 주 금요일로 미루제 인원도 20명으로 늘었대')[0][2], '2027-01-01');
+  for (const t of ['내일 케이크를 만들어야 해서 일찍 나왔다', '손님이 있어 보여서 기다렸다', '오늘은 다 했다 하고 문을 닫았다', '내 시간이 없었다', '문을 닫아야 해', '오늘 차 한대 빌려야 해', '축하제 준비', '손님이 왔다 갔다 했다', '있다 없다 말이 많았다']) assert.equal(heard(t), t);
+});
+test('받아 적은 글: 다른 약속이나 물건을 바꾸는 말은 새 손님의 이름을 건드리지 않고, 비슷한 이름이 둘이면 가까운 쪽만 고른다', () => {
+  const names = ['한빛 유치원', '다온상점', '이지은', '김하늘'];
+  for (const t of ['다온상점 미팅 취소됐어 내일 3시에 이지훈 님 상담 있어', '내일 3시에 이지훈 님 상담 있어 한빛 유치원 배달은 취소됐어', '내일 이지훈 님이 딸기 대신 초코 케이크 찾으러 온대', '이지훈 님은 내일 4시에 견과류 말고 과일 넣은 케이크 찾으러 온대', '내일 한별 유치원 배달 있어', '이지훈 님이 과일 대신 초코 케이크를 찾으러 온대', '내일 3시 이지훈 님 상담 있어, 다온상점 미팅은 취소됐어']) { const s = heard(t, names); assert.ok(/이지훈|한별/.test(s) && !/이지은/.test(s), s); }
+  for (const two of [['이지훈', '이지은'], ['이지은', '이지훈']]) assert.equal(heard('내일 3시 이지윤 님 상담을 5시로 옮겨 줘', two), '내일 3시 이지은 님 상담을 5시로 옮겨 줘');
+  assert.equal(heard('내일 3시 다운 상점 미팅을 5시로 옮겨 줘', ['다온상점', '다온 상점']).replace(/ /g, ''), '내일3시다온상점미팅을5시로옮겨줘');
+  /* 두 이름과 똑같이 가까우면 가릴 수 없으니 들은 대로 둔다 */
+  assert.equal(heard('이지안 님 상담을 5시로 옮겨 줘', ['이지은', '이지완']), '이지안 님 상담을 5시로 옮겨 줘');
+});
+test('받아 적은 글: 정하지 않은 일과 바로 취소한 일을 약속으로 만들지 않는다', () => {
+  const names = ['이지은', '김하늘'], cal = t => read(heard(t, names), { today, names }).filter(p => p.kind === 'cal').length;
+  for (const t of ['내일 이지은 님 상담을 3시로 옮겨서 될지 모르겠어', '이지은 님 상담을 목요일로 미뤄서 괜찮을지 모르겠어', '내일 이지은 님 상담을 3시로 옮겨서 진행할 수 있을까?', '내일 3시에 상담 예약했다 취소했어', '목요일 2시에 병원 예약했다 바로 취소했어', '내일 11시에 상담 예약했다 취소됐어', '내일 3시 김하늘 님 상담 예약했어 못 간대', '내일 3시 김하늘 님 상담 예약했어 안 할 거래', '내일 이지은 님 상담을 3시로 옮겨서 만날 수도 있대', '내일 3시에 상담을 하재 근데 아직 미정이야', '내일 3시에 이지은 님이 오신대요 확정은 아니래요']) assert.equal(cal(t), 0, t);
+  for (const t of ['내일 이지은 님 상담을 3시로 옮겼어', '이지은 님 상담을 목요일 2시로 옮겨서 견과류 알러지가 있대', '내일 3시에 상담 예약했다', '내일 3시에 상담 예약했다 오늘은 힘들었어']) assert.equal(cal(t), 1, t);
+  assert.equal(heard('내일 2시에 치과 예약했어 못 가면 어떡하지'), '내일 2시에 치과 예약했어. 못 가면 어떡하지');
+});
+test('사장님 본인이나 식구의 알러지는 앞 손님에게 붙지 않는다', () => {
+  const who = t => read('내일 3시 이지은 님 상담 있어. ' + t, { today, names: ['이지은'] }).filter(p => p.kind === 'note').length;
+  for (const t of ['나는 꽃가루 알러지가 있어.', '저는 우유 알러지가 있어요.', '우리 아이는 계란 알러지가 있어.', '우리 직원은 복숭아 알러지가 있어.']) assert.equal(who(t), 0, t);
+  for (const t of ['다른 손님은 견과류 알러지가 있대.', '다음 손님은 우유 알러지가 있어.', '다른 분은 땅콩 알러지가 있대.']) assert.equal(who(t), 0, t);
+  for (const t of ['견과류 알러지가 있대.', '이지은 님은 우유 알러지가 있대.', '이지은 님이 우리 직원한테 알레르기가 있다고 말했대.', '우리 직원이 이지은 님의 견과류 알레르기를 알려 줬어.', '나도 몰랐는데 견과류 알러지가 있대.']) assert.equal(who(t), 1, t);
+});
+test('답장: 알러지가 없다는 말에는 챙기겠다고 쓰지 않는다', () => {
+  const says = note => /알레르기도 꼭/.test(letter({ who: '이지은', title: '이지은 상담', start: at(23, 900), note }));
+  for (const t of ['우유 알러지 없대', '알러지가 전혀 없대', '음식 알러지 없이 다 드신대', '계란 알러지가 아니래', '알러지 있냐고 물었더니 없대']) assert.equal(says(t), false, t);
+  for (const t of ['우유 알러지가 있대', '우유 알러지는 없고 견과류 알러지가 있대', '알러지가 있어서 우유 없이 해 달래']) assert.equal(says(t), true, t);
+});
+test('창구: 받아 적은 글은 일정의 이름으로 다듬어 건넨다', async () => {
+  const d = desk([ev('a', '다온상점 미팅', 25, 840)]), moon = { open: async () => ({ ok: true, today: '2026-12-22', days: [], letters: [], tonight: [], mic: true }) }; let r = { ok: true, text: '다운 상점 미팅 취소됐어' };
+  const port = createMoonPort({ moon: { ...moon, hear: async () => r }, chief: { agenda: d.agenda }, copy: async () => true, now: () => at(22, 1170) }); await port.open();
+  assert.deepEqual(await port.hear(new ArrayBuffer(2)), { ok: true, text: '다온상점 미팅 취소됐어' }); r = { ok: false, code: 'VOICE_EMPTY' }; assert.deepEqual(await port.hear(new ArrayBuffer(2)), r);
 });

@@ -33,8 +33,10 @@ export class Heap {
     return h;
   }
 
-  step(dt, { boil = 0, keep = null, want = null } = {}) {
-    const { pot, items, R } = this, f = pot.flow, n = items.length, visc = pot.thick, soup = this.f === 1; dt = Math.max(0, Math.min(dt, 0.033)); if (!dt) return; this.t = (this.t ?? 0) + dt;
+  /** 한 장이 길면 짧은 걸음으로 나눈다. 느린 화면에서도 같은 빠르기로 떠다닌다 */
+  step(dt, o = {}) { dt = Math.max(0, Math.min(dt, 0.1)); const n = Math.ceil(dt * 50); for (let i = 0; i < n; i++) this.walk(dt / n, o); }
+  walk(dt, { boil = 0, keep = null, want = null } = {}) {
+    const { pot, items, R } = this, f = pot.flow, n = items.length, visc = pot.thick, soup = this.f === 1; this.t = (this.t ?? 0) + dt;
     for (let i = 0; i < n; i++) {
       const p = items[i], k = p.k, c = Math.cos(p.a), s = Math.sin(p.a); let fx = 0, fy = 0, tq = 0; p.born += dt;
       // 국물의 흐름에 실린다

@@ -127,7 +127,7 @@ export function createTodayAskCtl({ now = Date.now, store = null, render = () =>
       stop(`${o.reason} ${agree.length ? '이미 약속하셨거나 맞출 수 있으면 한 번 더 눌러 주세요. 아니면 ' : ''}받는 날이나 시각을 바꿔 주세요.`, 'time');
       return;
     }
-    if (o.priceWarning && s.sure !== o.priceWarning) { s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'price'); s.sure = o.priceWarning; stop(`${/평소 가격|받는 날의 가격/.test(o.priceWarning) ? '' : '가격표와 다른 금액입니다. '}${o.priceWarning} 지금 적힌 ${won(input.price)}으로 만들려면 한 번 더 눌러 주세요.`, 'price'); return; }
+    if (o.priceWarning && s.sure !== o.priceWarning) { s.asks = ASK_FIELDS.filter(k => s.asks.includes(k) || k === 'price'); s.sure = o.priceWarning; stop(`${/평소 가격|받는 날/.test(o.priceWarning) ? '' : '가격표와 다른 금액입니다. '}${o.priceWarning} 지금 적힌 ${won(input.price)}으로 만들려면 한 번 더 눌러 주세요.`, 'price'); return; }
     if (s.sample) { Object.assign(s, { busy: '', step: 'made', order: { ...o.order, sample: true } }); render(); return; }
     const seen = await send('open', {});
     if (!alive(s)) return;

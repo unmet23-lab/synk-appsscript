@@ -118,8 +118,10 @@ export const byId = (id) => ALL.find((o) => o.id === id);
 
 /** 오늘 밤의 손님들. SYNK LEVEL 묶음이면 전화로 받는 포장 주문이고, 낮은 묶음에는 이름과 개수만 나온다. 지난번에 남긴 것(best)이 있으면 아직 안 해 본 밤으로 이어 간다 */
 export function nightFor(deck, best) {
-  const at = Math.max(0, Math.floor(Number(best?.night)) || 0), sets = deck?.app === 'level' ? [CALLS] : /^hangul-w[1-4]$/.test(deck?.id ?? '') ? EASY : NIGHTS, find = finder(deck), weak = new Set(deck?.weak ?? []), done = best?.menu && new Set(best.menu);
-  const load = (o) => { const ids = new Set(), add = (want, beats) => want.forEach((w, i) => { const x = wordsOf(w, toldBy(o.who, beats, i)); for (const ko of [...x.item, ...x.amount]) { const id = find(ko)?.id; if (weak.has(id)) ids.add(id); } }); add(o.want, o.say.beats); if (o.after) add(o.after.want, [later(o)]); return ids.size; };
+  const at = Math.max(0, Math.floor(Number(best?.night)) || 0), sets = deck?.app === 'level' ? [CALLS] : /^hangul-w[1-4]$/.test(deck?.id ?? '') ? EASY : NIGHTS, find = finder(deck), weak = new Set(deck?.weak ?? []), done = Array.isArray(best?.menu) && new Set(best.menu);
+  const load = (o) => { const ids = new Set(), add = (want, beats) => want.forEach((w, i) => { const x = wordsOf(w, toldBy(o.who, beats, i)); for (const ko of [...x.item, ...x.amount]) { const id = find(ko)?.id; if (weak.has(id)) ids.add(id); } }); add(o.want, o.say.beats); if (o.after) add(o.after.want, [later(o)]);
+    // 「사람 수대로」 「두 배로」 「따로」처럼 양을 재거나 담는 법을 이르는 말도 그 말을 정말로 하는 손님을 찾는다
+    const text = ' ' + [...o.say.beats, ...(o.after ? [later(o)] : [])].map((b) => LINES[o.who][b.line]).join(' '); for (const w of deck?.items ?? []) if (weak.has(w.id) && w.ko && text.includes(' ' + w.ko)) ids.add(w.id); return ids.size; };
   // 세 밤을 다 해 본 뒤에는 차례로 다시 돌고, 약한 말이 있으면 그 말이 가장 많은 밤을 고른다
   const fresh = done ? sets.findIndex((s) => !s.every((o) => done.has(o.id))) : at < sets.length ? at : -1; let orders = sets[fresh < 0 ? at % sets.length : fresh]; if (weak.size && fresh < 0) { const n = sets.map((s) => s.reduce((a, o) => a + load(o), 0)), top = Math.max(...n); if (n[at % sets.length] < top) orders = sets[n.indexOf(top)]; }
   // 첫 손님은 그대로 두어 손이 먼저 풀리게 하고, 그다음부터 약한 말이 많은 손님이 앞선다

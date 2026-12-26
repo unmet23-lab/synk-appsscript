@@ -35,3 +35,11 @@ for (let i = 0; i < 120; i++) one(40, 0);
 view.screen.orientation.angle = 90;
 for (let i = 0; i < 60; i++) one(0, -40 + 25 * Math.max(0, 1 - i / 5));
 const rest = Math.hypot(turned.rawX, turned.rawY) / RAD; console.log(`25도 남기고 화면이 돌아간 뒤 1초: 물에 남은 기울기 ${rest.toFixed(1)}도(6도 안쪽이어야 한다) ${rest < 6 ? '좋음' : '탈'}`);
+// 움직일 때만 신호를 주는 기기: 든 채로 「처음부터」를 누르고 3.5초 뒤에 10도 기울이면, 열 번 온 신호만으로도 알아들어야 한다
+const quiet = new Hand(el, { DeviceOrientationEvent: {}, addEventListener() {}, screen: { orientation: { angle: 0 } } }); T = 1000;
+const wait = (n) => { for (let i = 0; i < n; i++) { T += 1000 / 60; quiet.read(1 / 60); } }, send = (b) => { quiet.tilt({ beta: b, gamma: 0, timeStamp: T }); wait(1); };
+for (let i = 0; i < 30; i++) send(35 + i % 2 * 0.2);
+send(47); quiet.rest(); wait(210); const before = Math.hypot(quiet.rawX, quiet.rawY) / RAD;
+for (let i = 1; i <= 10; i++) send(47 + i);
+wait(20); const after = Math.hypot(quiet.rawX, quiet.rawY) / RAD;
+console.log(`신호가 뜸한 기기에서 처음부터: 가만히 ${before.toFixed(1)}도, 10도 기울인 뒤 ${after.toFixed(1)}도(1도 안쪽에서 7도 넘게 바뀌어야 한다) ${before < 1 && after > 7 ? '좋음' : '탈'}`);

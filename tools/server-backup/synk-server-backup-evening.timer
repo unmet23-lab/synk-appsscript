@@ -1,0 +1,11 @@
+[Unit]
+Description=SYNK evening copy of Supabase, twelve hours after the morning backup
+
+[Timer]
+OnCalendar=*-*-* 19:10:00 Asia/Seoul
+RandomizedDelaySec=120
+Persistent=true
+Unit=synk-server-backup-evening.service
+
+[Install]
+WantedBy=timers.target

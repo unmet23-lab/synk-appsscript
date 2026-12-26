@@ -22,8 +22,8 @@ export function createMenu({ host, canvas, stage, art, sound, lang = 'en', on = 
 
   /** 화면이 바뀌면 단추와 천의 자리를 다시 잡는다 */
   Q.place = (view) => {
-    v = view; const r = canvas.getBoundingClientRect(), h = host.getBoundingClientRect(); off = [r.left - h.left, r.top - h.top]; const d = Math.max(0.20, 40 / v.k), right = v.left + v.w * (r.width < h.width - 2 ? 0.925 : 1) - 0.055 - d / 2, y = v.top - 0.045 - d / 2, tap = Math.max(d, 44 / v.k);
-    for (const [i, q] of [snd, map].entries()) { q.x = right - i * (d + 0.05); q.at = y; q.d = d; pin(q.b, q.x, q.at, tap, tap); } if (Q.open) build(Q.open);
+    v = view; const r = canvas.getBoundingClientRect(), h = host.getBoundingClientRect(); off = [r.left - h.left, r.top - h.top]; const d = Math.max(0.20, 40 / v.k), right = v.left + v.w * (r.width < h.width - 2 ? 0.925 : 1) - 0.055 - d / 2, y = v.top - 0.045 - d / 2, tap = Math.max(d, 44 / v.k), tall = v.side && y - d / 2 < 1.62;      // 넓고 낮은 화면에서는 두 단추를 위아래로 놓아 「옷」 간판을 가리지 않는다
+    for (const [i, q] of [snd, map].entries()) { q.x = right - (tall ? 0 : i * (d + 0.05)); q.at = y - (tall ? i * (d + 0.05) : 0); q.d = d; pin(q.b, q.x, q.at, tap, tap); } if (Q.open) build(Q.open);
   };
   /** 천에 놓일 것들의 자리 */
   function build(kind) {

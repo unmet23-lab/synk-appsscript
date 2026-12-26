@@ -57,13 +57,13 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   // ── 물건 ──
   function fresh(at = home) { const T = stage.createThing(at[0], at[1]); T.home = [...at]; T.size.jump(at[2]); T.hidden = true; stage.things.push(T); return T; }
   function drop(T) { T.clear(); T.hidden = true; T.word = null; stage.things = stage.things.filter((o) => o !== T); side = side.filter((o) => o !== T); }
-  function rest(T, w) { const W = WORDS[w]; T.word = w; T.bites = null; if (W.set === 'fire' || W.set === 'water') T.play(W.set, { loop: true }); else T.show(W.set, w === '눈' && !T.awake ? 2 : 0); T.mid = W.mid ?? [STAGE, 0.42]; T.open = false; }
+  function rest(T, w) { const W = WORDS[w]; T.word = w; T.half = false; T.bites = null; if (W.set === 'fire' || W.set === 'water') T.play(W.set, { loop: true }); else T.show(W.set, w === '눈' && !T.awake ? 2 : 0); T.mid = W.mid ?? [STAGE, 0.42]; T.open = false; }
   /** 제자리로 돌려보낸다. 벌어진 일의 흔적(탄 자국, 걸친 옷)은 남는다 */
   /** 옆자리에서 화면 밖으로 나가지 않게 제 너비만큼 들여놓는다 */
   const fitHome = (T) => { const i = side.indexOf(T); if (i < 0 || !T.word) return; const [x, y, s] = slots[Math.min(i, slots.length - 1)], z = T.size.to, e = (T.size.to = s * (WORDS[T.word].size ?? 1) * T.big, T.ext()); T.size.to = z; T.home = [clamp(x, K.edge[0] - e[0], K.edge[1] - e[1]), y, s]; };
   function settle(T) {
     if (T.held) return; fitHome(T); if (known(T.word) && T.grow.to < 0.75) { T.grow.hz = 1.3; T.grow.to = 1; } T.z = T.dip = null;      // 밟히거나 눌리거나 녹다가 끊긴 것은 제 키로 돌아온다
-    T.string = false; T.jaw = T.mouth = null; T.turn = 0; T.face = 1; const [x, y] = T.home, far = Math.hypot(x - T.x.x, y - T.y.x - T.lift); T.size.to = base(T); if (T.word && !T.set) rest(T, T.word);
+    T.string = false; T.jaw = T.mouth = null; T.turn = 0; T.face = 1; const [x, y] = T.home, far = Math.hypot(x - T.x.x, y - T.y.x - T.lift); T.size.to = base(T); if (T.word && (!T.set || T.half)) rest(T, T.word);
     if (far < 0.04 && !T.on) return; T.toss(x, y, { h: 0.12 + far * 0.22, s: 0.30 + far * 0.13, size: base(T) }).then((ok) => { if (ok) { T.kick(-5); sound.play('step'); } });
   }
   /** 줄에 걸린 글자들과, 그것만으로 만들 수 있는 말 */
@@ -87,7 +87,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   const recall = () => { C.path?.done?.(false); C.path = null; C.unseat(); C.turn = C.lift = 0; C.x.to = C.home[0]; C.y.to = C.home[1]; };
   /** 앞 물건이 덩이로 뭉쳤다가 새 물건으로 펴진다. 까닭이 몸으로 보이는 짝은 따로 지은 변신을 쓴다 */
   async function morph(T, from, to, live) {
-    const special = from && TURNS[`${from}${to}`]; T.big = 1; T.awake = T.cold = false; T.bites = null; T.look = null; T.size.to = T.home[2] * (WORDS[to].size ?? 1); T.mid = [STAGE, 0.42]; T.hidden = false;
+    const special = from && TURNS[`${from}${to}`]; T.half = true; T.big = 1; T.awake = T.cold = false; T.bites = null; T.look = null; T.size.to = T.home[2] * (WORDS[to].size ?? 1); T.mid = [STAGE, 0.42]; T.hidden = false;
     if (special) { sound.play('surge', { gain: 0.6 }); T.grow.to = 1; await live(T.play(special[0], { from: special[1], to: special[2], onFrame: special[0] === 'door_bear' ? doorBear(stage, sound, T) : null })); } else {
       if (from) { const [s, a, b] = born(from); if (art.where(s)) { sound.play('stretch', { rate: 1.3, gain: 0.5 }); await live(T.play(s, { from: b, to: a, rate: 2.6 })); } else { T.grow.hz = 5; T.grow.to = 0.3; await live(clock.wait(0.14)); T.grow.hz = 1.3; } }
       const [s, a, b] = born(to); T.grow.to = 1; T.grow.kick(1.2); sound.play('pop', { gain: 0.5, rate: 0.85 }); if (art.where(s)) await live(T.play(s, { from: a, to: b })); else { rest(T, to); T.grow.jump(0.2); T.grow.to = 1; await live(clock.wait(0.30)); }
@@ -109,11 +109,10 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   }
 
   // ── 가방 ──
-  /** 작아져서 골목 앞을 깡충깡충 뛰어가 가방 뒤로 쏙 들어간다. 그동안에는 말이 없어 손에 잡히지도, 짝이 되지도 않는다 */
+  /** 제 크기 그대로 폴짝 뛰어 가방 입으로 쏙 빨려 들어가고, 가방이 볼록해진다. 그동안에는 말이 없어 손에 잡히지도, 짝이 되지도 않는다 */
   function stash(T) {
     const w = T.word; side = side.filter((o) => o !== T); loosen(T); if (!w) { drop(T); return; } P.bagged = [w, ...P.bagged.filter((o) => o !== w)]; if (T.hidden || !T.set) { drop(T); return; }
-    T.word = null; T.big = 1; T.string = false; T.z = T.dip = null; T.face = 1; T.turn = 0; T.size.to = 0.40 * (WORDS[w].size ?? 1); T.size.kick(4); T.kick(-7); sound.play('pop', { gain: 0.4, rate: 1.5 }); const x = bag.x + (T.x.x < bag.x ? -0.24 : 0.26), n = clamp(Math.round(Math.abs(T.x.x - x) / 0.24), 2, 7);
-    T.move(x, bag.y - 0.16, { h: 0.10, s: 0.15, n, quiet: true }).then(() => T.toss(bag.x + 0.01, bag.y + 0.10, { h: 0.34, s: 0.30, size: 0.10, z: bag.y + 0.01 })).then(() => { bag.q.kick(-9); sound.play('plop', { gain: 0.6, rate: 1.15 }); stage.steam(bag.x, bag.y + 0.28, 2, { size: 0.12, spread: 0.04, rise: 0.2, life: 0.7 }); drop(T); });
+    T.big = 1; T.size.to = base(T); T.word = null; T.string = false; T.z = T.dip = T.jaw = T.mouth = null; T.face = 1; T.turn = 0; T.kick(-7); sound.play('pop', { gain: 0.4, rate: 1.5 }); stage.pack(T, WORDS[w].round ? (T.x.x < bag.x ? -1 : 1) : 0).then(() => drop(T));
   }
   /** 몽글이 가방에서 하나 꺼내 던져 놓는다 */
   async function bring(w, live = (p) => p) {
@@ -127,10 +126,14 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   function sweep() { for (const T of [...side]) if (!T.word) drop(T); }
   /** 가방에서 나오다 끊긴 것, 장난에 가려진 채 끊긴 것은 도로 가방에 넣는다 */
   const lostOnes = () => { for (const T of [...side]) if (T.word && (T.hidden || !T.set)) { P.bagged = [T.word, ...P.bagged.filter((o) => o !== T.word)]; drop(T); } };
+  /** 말을 만든 값: 간판이 켜지고 새 낱자가 들어온다. 그림이 다 펴진 다음에 치르지만, 펴지는 중에 다음 글자를 놓아도 떼이지 않는다 */
+  let owe = null; const pay = () => { const f = owe; owe = null; if (!P.off) f?.(); };
   /** 하던 일을 끊고 흔적을 거둔다. 글자가 바뀌어 가운데 것을 곧 새로 차릴 참이면(own) 그것은 부른 쪽에 맡긴다 */
-  function halt(own = false) { free(); shop.halt(); gags.stop(); lostOnes(); lump.quiet(C); mime.quiet(C); letters.loose = null; unroll(); bag.roll = 0; if (busy) { const { m, A, B } = busy; busy = null; acts.stop(m, A, B); } acts.done(); sweep(); while (side.length > slots.length) stash(side.at(-1)); stage.dark.to = 0; stage.stars.to = 0; stage.snow = 0; if (dusk) { dusk = P.night = false; C.hidden = !C.set; C.grow.to = 1; } if (!P.asks.on) M.walk(-0.615, 0.03); if (!own) mend(); }
+  function halt(own = false) { pay(); pair = false; free(); shop.halt(); gags.stop(); lostOnes(); lump.quiet(C); mime.quiet(C); letters.loose = null; unroll(); bag.roll = 0; if (busy) { const { m, A, B } = busy; busy = null; acts.stop(m, A, B); } acts.done(); sweep(); while (side.length > slots.length) stash(side.at(-1)); stage.dark.to = 0; stage.stars.to = 0; stage.snow = 0; if (dusk) { dusk = P.night = false; C.hidden = !C.set; C.grow.to = 1; } if (!P.asks.on) M.walk(-0.615, 0.03); if (!own) mend(); }
   /** 말이 덩이로 풀리다가 다른 손짓에 끊겼으면 마저 풀어 놓는다. 틀에 글자가 있으면 그 글자를 말하는 덩이가, 없으면 빈자리가 남는다 */
-  function mend() { if (P.off || C.word || C.pic || known(letters.word())) return; if (!count(letters.parts())) { C.clear(); C.hidden = true; return; } if (C.set === 'dung') return; recall(); C.bare(); lump.wake(C); shape(); C.hidden = false; }
+  function mend() {
+    if (P.off) return; if (C.word && C.half) { recall(); C.bare(); rest(C, C.word); C.size.to = base(C); C.grow.hz = 1.6; C.grow.to = 1; C.hidden = false; C.kick(-7); return; } if (C.word || C.pic || known(letters.word())) return; if (!count(letters.parts())) { C.clear(); C.hidden = true; return; } if (C.set === 'dung') return; const { load } = C; recall(); C.bare(); C.load = load; lump.wake(C); shape(); C.hidden = false;
+  }
   /** 골목을 꽉 채운 것에 밀려 몽글이 벽에 납작하게 끼인다. 풀려나면 펴진다 */
   let stuck = false;
   const squeeze = () => { stuck = true; M.walk(Math.max(-0.86, K.edge[0] + 0.13), 0.02); M.fat.to = 0.50; M.flat.to = 1.20; M.flat.kick(5); M.feel('wow'); says('m-gasp', { late: 0.10 }); for (const T of side) T.hop(0.20, 0.36); }, free = () => { if (!stuck) return; stuck = false; M.fat.to = M.flat.to = 1; M.fat.kick(5); M.walk(-0.615, 0.03); };
@@ -141,15 +144,15 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   /** 하던 일이 겉모습을 바꿔 놓은 물건(식은 국, 탄 옷, 물이 된 눈)은 옆에 두지 않고 가방에 넣는다 */
   const spent = (T) => T.word && (T.paint || T.tint || T.cold || !T.set);
   const swap = () => { for (const T of [...side]) if (spent(T)) { T.cold = false; stash(T); } };
-  /** 먹히거나 걸쳐 없어진 것. 틀에 그 말이 그대로 있으면 글자들이 환해지고, 거기서 날아오른 불티가 닿은 자리에 다시 돋는다. 옆에 섰던 것은 틀에 없는 말이라 가방으로 돌아간다 */
+  /** 먹히거나 걸쳐 없어진 것. 빈자리를 한 박자 보인 다음, 틀에 그 말이 그대로 있으면 글자들이 환해지고 거기서 날아오른 불티가 닿은 자리에 다시 돋는다. 옆에 섰던 것은 틀에 없는 말이라 가방으로 돌아간다 */
   function sprout(T) {
-    const w = T.word; if (T !== C) { P.bagged = [w, ...P.bagged.filter((o) => o !== w)]; drop(T); lineUp(); return; } K.regrow(T); rest(T, w); T.hidden = true; letters.cheer(0.8); sound.play('ember', { gain: 0.7 });
-    stage.ember([letters.hoop.x, letters.hoop.y + letters.hoop.D * 0.42], [T.home[0], T.home[1] + 0.10], 0.46).then(() => { if (P.off || T.word !== w || !T.hidden || !stage.things.includes(T)) return; T.hidden = false; T.grow.jump(0.05); T.grow.hz = 2.6; T.grow.to = 1; T.kick(-5); sound.play('pop', { rate: 1.2, gain: 0.6 }); stage.sparks(T.x.x, T.y.x + 0.08, 7, { up: 0.6, wide: 0.5, life: 0.6, col: [6, 4.2, 1.4], r: 0.008 }); });
+    const w = T.word; if (T !== C) { P.bagged = [w, ...P.bagged.filter((o) => o !== w)]; drop(T); lineUp(); return; } K.regrow(T); rest(T, w); T.hidden = true; const gone = () => P.off || T.word !== w || !T.hidden || !stage.things.includes(T);
+    clock.wait(0.55).then(() => { if (gone()) return null; letters.cheer(0.8); sound.play('ember', { gain: 0.7 }); return stage.ember([letters.hoop.x, letters.hoop.y + letters.hoop.D * 0.42], [T.home[0], T.home[1] + 0.10], 0.46); }).then(() => { if (gone()) return; T.hidden = false; T.grow.jump(0.05); T.grow.hz = 2.6; T.grow.to = 1; T.kick(-5); sound.play('pop', { rate: 1.2, gain: 0.6 }); stage.sparks(T.x.x, T.y.x + 0.08, 7, { up: 0.6, wide: 0.5, life: 0.6, col: [6, 4.2, 1.4], r: 0.008 }); });
   }
   /** 장난을 마친 물건을 제자리로 돌려보낸다. gone이면 먹히거나 걸쳐 없어진 것이다 */
   const back = (T, gone) => { if (!stage.things.includes(T) || !T.word) return; T.mouth = null; if (gone) sprout(T); else settle(T); }; K.back = (T) => back(T, true);
   /** 물건을 친구에게 보내 장난을 벌인다 */
-  P.prank = (T, A) => { think(null); T.big = 1; P.log.push({ t: clock.t, prank: T.word, who: A.set }); return gags.play(T, A, back); };
+  P.prank = (T, A, gone = null) => { think(null); T.big = 1; P.log.push({ t: clock.t, prank: T.word, who: A.set }); return gags.play(T, A, gone ? (X, eaten) => { if (eaten) gone(); back(X, eaten); } : back); };
   /** 첫 닿소리마다 양모의 빛깔이 다르고, 홀소리마다 몸의 꼴이 다르다. ㅏ는 옆으로 벌어지고 ㅗ는 위로 솟고 ㅜ는 아래로 가라앉아, 말할 때의 입과 같은 쪽으로 움직인다 */
   const dye = (p) => { const c = DYE[p.a]; C.paint = c ? [...c, 0.55] : null; C.fat.to = WIDE[p.v] ?? 0; }, tall = (p) => LUMP[count(p)] * (TALL[p.v] ?? 1);
   /** 작은 그림 하나를 긴 변이 size가 되게 걸친다. 밑동이 붙은 자리에 온다 */
@@ -159,7 +162,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   /** 말이 안 되는 글자의 덩이는 바로 앞에 만들었던 것을 머리에 이고 있다. 무엇이 바뀌어 이렇게 되었는지 보이고, 노래하는 동안 함께 들썩인다 */
   const carry = () => { if (!C.load || C.set !== 'dung' || C.deco.some((d) => d.kind === 'load')) return; const u = unit(C.load, 0.30); if (u) C.wear({ kind: 'load', ...u, at: [STAGE, 0.50] }); };
   /** 덩이의 크기와 키와 폭과 빛깔을 지금 틀에 놓인 글자에 맞춘다. 가방에 들어가느라 작아졌거나 목이 늘어났다가 끊겨도 여기서 돌아온다 */
-  const shape = (T = C) => { T.size.to = base(T); if (T.pic) return; const p = letters.parts(); dye(p); T.grow.hz = 2.8; T.grow.to = tall(p); carry(); };
+  const shape = (T = C, top = true) => { T.size.to = base(T); if (T.pic) return; const p = letters.parts(); dye(p); T.grow.hz = 2.8; T.grow.to = tall(p); if (top) carry(); };
   /** 말이 되기 전: 글자가 모일수록 덩이가 자라고, 놓은 글자를 제 입으로 말한다. 셋을 채웠는데 말이 아니면 그 글자로 노래한다 */
   async function grope(parts, how) {
     const n = count(parts), ch = parts.a && parts.v ? join(parts.a, parts.v, parts.b ?? '') : null, was = C.set === 'dung', had = C.word ?? C.pic, at = C.pic && /_in$/.test(C.set ?? '') ? C.i : null, load = had ? (WORDS[had]?.set ?? SCENES[had][0]) : C.load; nearly(parts); const me = turn += 1, live = (p) => hold(p, me); halt(true); C.word = C.pic = null; C.big = 1; side.forEach(settle); captions?.hide(); heat();
@@ -179,19 +182,21 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   }
   async function create(word) {
     const me = turn += 1, live = (p) => hold(p, me), from = C.word ?? C.pic, first = !made.has(word), late = owed; halt(true); C.bare(); C.word = last = word; C.pic = null; C.tale = new Set(); C.hidden = false; letters.cheer(); calls = 0; slept = false; heat(); swap(); for (const T of [...side]) if (T.met > 1) stash(T); side.forEach(settle); if (!P.asks.on) owed += 1; recall(); C.grow.hz = 1.6;
-    P.log.push({ t: clock.t, make: word, first }); made.add(word); keep.put('made', JSON.stringify([...made])); P.on.made?.(word, first); P.asks.made();
-    captions?.line([[word, WORDS[word].mn, WORDS[word].en]], { key: word }); M.feel(from ? 'wow' : 'look'); await morph(C, from, word, live);
-    greet(C); shine(word); if (first) { I.hill1.kick(1.6); I.hill2.kick(2.2); M.feel('joy'); M.jump(0.08, 1); P.more(); } else M.feel('look');
+    P.log.push({ t: clock.t, make: word, first }); made.add(word); keep.put('made', JSON.stringify([...made])); P.on.made?.(word, first); P.asks.made(); owe = () => { shine(word); if (first) P.more(); };
+    if (word === '곰') art.want('bear_hug'); captions?.line([[word, WORDS[word].mn, WORDS[word].en]], { key: word }); M.feel(from ? 'wow' : 'look'); await morph(C, from, word, live);
+    greet(C); pay(); if (first) { I.hill1.kick(1.6); I.hill2.kick(2.2); M.feel('joy'); M.jump(0.08, 1); } else M.feel('look');
     const mate = P.asks.on || side.length ? null : partner(word); if (mate) art.want(WORDS[mate].set); await live(clock.wait(first ? 0.75 : 0.5)); if (P.asks.on) { await P.asks.judge(C, live); await live(feast(live)); return; } if (await live(feast(live))) { await live(clock.wait(0.4)); tease(); if (P.asks.due()) P.asks.enter(); return; } if (P.asks.due(1)) { P.asks.enter(); return; }
     // 옆에 선 것이 있으면 곧바로 만난다. 혼자면 장난부터 건다. 앞말이 아무도 못 만나고 지나갔으면(빨리 노는 사람) 이번에는 바로 만나게 한다
     await live(quiet()); if (!side.length && !late && (!pranked.has(word) || letters.rnd() < 0.34)) { pranked.add(word); await live(P.prank(C, M)); await live(clock.wait(0.35)); }
     await meetNext(live, 0, mate); tease(); if (P.asks.due()) { await live(clock.wait(0.9)); P.asks.enter(); }
   }
-  /** 간판의 「국」과 「밥」이 둘 다 켜졌는데 몽글이 아직 한 그릇을 못 먹었는가 */
-  const starved = () => !shop.fed && !P.asks.on && stage.signs.국.to > 0 && stage.signs.밥.to > 0;
+  /** 국과 밥을 둘 다 만들었는데 몽글이 아직 한 그릇을 못 먹었는가 */
+  const starved = () => !shop.fed && !P.asks.on && made.has('국') && made.has('밥');
+  /** 손님이 화면을 벗어났는가 */
+  const alone = () => { const G = stage.guest; return G.hidden || G.x > K.edge[1] + 0.28 || G.x < K.edge[0] - 0.28; };
   /** 국과 밥이 만나 국밥이 되고, 국밥집이 열리고, 몽글이 그 국밥을 먹는다. 빨리 노는 사람이 도중에 다음 글자를 놓았으면 새 말 뒤에 이어진다: 문이 아직이면 처음부터, 문은 열렸는데 못 먹었으면 들어가서 먹는다 */
   async function feast(live) {
-    if (!starved()) return false; const s = stage.signs, t0 = clock.t; await live(clock.until(() => s.국.to === 1 && s.밥.to === 1)); await live(clock.wait(0.30)); await live(clock.until(() => stage.guest.hidden || clock.t - t0 > 3)); await live(quiet()); if (!starved()) return false;      // 부탁이 막 끝났으면 손님이 떠난 다음에
+    if (!starved()) return false; const s = stage.signs, t0 = clock.t; for (const w of ['국', '밥']) if (s[w].to === 0) shine(w); await live(clock.until(() => s.국.to === 1 && s.밥.to === 1)); await live(clock.wait(0.30)); await live(clock.until(() => alone() || clock.t - t0 > 12)); await live(quiet()); if (!starved()) return false;      // 부탁이 막 끝났으면 손님이 떠난 다음에
     if (shop.open) await live(shop.eat(live)); else { const soup = await live(mingle(live)); await live(shop.opening(live, soup)); } idle = 0; return true;
   }
   /** 간판의 그 글자가 반짝 하고 그릇 하나를 뚝 떨어뜨린다. 둘째 그릇(over)은 자리로 내려오지 않고 간판 앞에서 부풀었다가 국으로 곧장 뛰어든다 */
@@ -200,10 +205,12 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
     stage.signs[o].kick(11); sound.play('pop', { rate: 1.2 }); stage.sparks(x, y0, 10, { up: 0.3, wide: 0.5, life: 0.6 }); M.feel('up'); if (over) { T.z = -0.3; T.size.to = base(T) * 0.62; await live(clock.wait(0.26)); return T; }
     await live(T.toss(T.home[0], T.home[1], { h: 0.05, s: 0.46, size: base(T), z: T.home[1] - 0.05 })); T.kick(-10); sound.play('dish'); await live(clock.wait(0.14)); return T;
   }
+  /** 두 그릇이 함께 내려오는 동안에는 자리가 하나뿐인 화면에서도 둘이 나란히 있다 */
+  let pair = false;
   /** 국과 밥이 만난다. 가운데에 선 것이 국이나 밥이면 짝만 내려오고, 다른 말이면 두 그릇이 다 내려온다. 국밥이 된 그릇을 돌려준다 */
   async function mingle(live) {
-    const o = { 국: '밥', 밥: '국' }[C.word], mate = (w) => side.find((q) => q.word === w); if (o) { const T = mate(o) ?? await live(serve(o, live)); await live(encounter(C, T)); return [T, C].find((q) => q.word === '국') ?? null; }
-    const soup = mate('국') ?? await live(serve('국', live)), rice = mate('밥') ?? await live(serve('밥', live, true)); await live(encounter(rice, soup)); return soup.word === '국' ? soup : null;
+    const o = { 국: '밥', 밥: '국' }[C.word], mate = (w) => side.find((q) => q.word === w); if (o) { const T = mate(o) ?? await live(serve(o, live)); await live(quiet()); await live(encounter(C, T)); return [T, C].find((q) => q.word === '국') ?? null; }
+    const soup = mate('국') ?? await live(serve('국', live)), rice = mate('밥') ?? await live(serve('밥', live, pair = true)); await live(quiet()); await live(encounter(rice, soup)); pair = false; return soup.word === '국' ? soup : null;
   }
   /** 문을 누르면 또 먹으러 간다 */
   P.dine = () => { if (P.off || shop.inside) return; if (P.asks.on) { shop.door.kick(-5); sound.play('shut', { gain: 0.6 }); return; } const me = turn += 1, live = (p) => hold(p, me); halt(); if (C.word) settle(C); side.forEach(settle); idle = 0; follow(shop.eat(live).then(() => { idle = 0; })); };
@@ -228,7 +235,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
     if (lost) { C.word = w; C.bare(); C.big = 1; C.x.jump(C.home[0]); C.y.jump(C.home[1]); C.grow.jump(0.1); await morph(C, null, w, live); greet(C); } else {
       const [s, i] = [C.set, C.i]; C.bare(); C.show(s, i); rest(C, w); C.big = z; settle(C); C.size.to = base(C); C.size.kick(z > 1 ? 3 : -4); C.kick(z > 1 ? 9 : -9);
       if (calls === last) { sound.play('pop', { rate: 0.6 }); sound.play('thud', { rate: 0.8 }); sound.play('surge', { rate: 1.8, gain: 0.5 }); stage.steam(C.x.x, C.y.x + 0.6, 16, { size: 0.62, spread: 0.55 }); stage.tufts(C.x.x, C.y.x + 0.7, 26, [0.95, 0.88, 0.80], false, 3.4, 0.4); stage.flash.kick(4); bag.q.kick(60); M.feel('wow'); tumble(); C.hop(0.55, 0.62, 1); }
-      else if (calls) { sound.play('stretch', { rate: 1.1 - calls * 0.17 }); sound.play('thud', { rate: 1.3 - calls * 0.23, gain: 0.3 + calls * 0.23, late: 0.08 }); M.feel(calls > 1 ? 'cower' : 'wow'); bag.q.kick(calls * 14); if (calls === last - 1) squeeze(); else if (calls > 1) { M.jump(0.05, 1, 0.24, -0.03); for (const T of side) T.hop(0.06 * calls, 0.28); } } else { greet(C); M.feel('front'); if (!C.hopping) C.hop(0.08, 0.3); }
+      else if (calls) { sound.play('stretch', { rate: 1.1 - calls * 0.17 }); sound.play('thud', { rate: 1.3 - calls * 0.23, gain: 0.3 + calls * 0.23, late: 0.08 }); M.feel(calls > 1 ? 'cower' : 'wow'); bag.q.kick(calls * 14); if (calls === last - 1) squeeze(); else if (calls > 1) { stuck = true; M.jump(0.05, 1, 0.24, -0.03); for (const T of side) T.hop(0.06 * calls, 0.28); } } else { greet(C); M.feel('front'); if (!C.hopping) C.hop(0.08, 0.3); }
     }
     await live(clock.wait(0.55)); if (P.asks.on) { C.big = 1; C.size.to = base(C); free(); await P.asks.judge(C, live); return; } await live(clock.wait(1.5)); await live(quiet()); free(); if (C.big !== 1) { C.big = 1; C.size.to = base(C); C.kick(-6); sound.play('stretch', { rate: 1.3, gain: 0.5 }); calls = 0; await live(clock.wait(0.5)); } next += 1; await meetNext(live, next);
   }
@@ -278,7 +285,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   P.take = async (w) => {
     if (P.off || !known(w)) return; const me = turn += 1, live = (p) => hold(p, me); idle = 0; halt(); if (C.word) settle(C); side.forEach(settle); sound.say(w, { late: 0.12 }); if (made.has(w)) captions?.line([[w, WORDS[w].mn, WORDS[w].en]], { key: w }); P.log.push({ t: clock.t, take: w, has: made.has(w) });
     if (P.asks.on || !made.has(w)) { if (letters.word() === w) return; P.more(split(w).filter(Boolean)); seek = goal = w; think(w); M.feel('up'); sound.play('pop', { late: 0.05, gain: 0.5 }); await live(clock.wait(0.9)); if (M.mood === 'up') M.feel('look'); await live(clock.wait(0.4)); idle = 0; hint(); return; }
-    const near = C.word === w ? C : side.find((T) => T.word === w); if (near) { poke(near); return; } const T = await live(bring(w, live)); await live(clock.wait(0.30)); await live(quiet()); if (T?.word && C.word) await live(encounter(C, T)); idle = 0;
+    const near = C.word === w ? C : side.find((T) => T.word === w); if (near) { poke(near); return; } const T = await live(bring(w, live)); await live(clock.wait(0.30)); await live(quiet()); if (T?.word && C.word) { if (C.tale?.has(w)) greet(T); else await live(encounter(C, T)); } idle = 0;
   };
 
   /** 새 글자가 도르래를 타고 들어온다: 새 말 넷이면 ㅅ, 여덟이면 ㄷ */
@@ -334,7 +341,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
     const l = letters.held; if (rolling && !letters.hoop.hold && Math.abs(letters.hoop.turn.v) < 0.6 && Math.abs(letters.hoop.turn.x - letters.hoop.base) < 0.03) land(); lump.step(dt, C, { hand: l ? { x: l.at[0], y: l.at[1], pull: l.pull ?? 0, near: Math.hypot(l.at[0] - letters.hoop.x, l.at[1] - letters.hoop.y) < letters.hoop.D * 0.9 } : null, hot: letters.hot ? letters.list.filter((o) => o.state === 'line' && letters.hot[o.ch] >= 2).slice(0, 5).map((o) => o.at) : [] });
     if (P.going || busy || gags.busy || held || l || letters.hoop.hold) wave = 0; else { wave += dt; if (wave > 3.6 * Math.min(4, 1 + nags * 0.6)) { wave = 0; nags += 1; tease(); } }      // 같은 귀띔은 되풀이할수록 뜸해진다
     if (held?.T?.held) { const { T } = held, e = 1 - Math.exp(-dt * 20), tx = held.x + held.dx, ty = Math.max(-0.2, held.y + held.dy), x0 = T.x.x; T.x.jump(mix(T.x.x, tx, e)); T.y.jump(mix(T.y.x, ty, e)); T.lean.to = clamp((x0 - T.x.x) / Math.max(dt, 0.004) * 0.10, -0.25, 0.25); }
-    if (P.going || busy || gags.busy || shop.inside || P.asks.judging || held || letters.held || letters.hoop.hold) idle = 0; else idle += dt; if (idle > 2.2 && C.word && !seek && starved()) { idle = 0; const me = turn += 1; follow(feast((p) => hold(p, me))); } if (idle > 2.2 && C.word && !seek && P.asks.due()) { idle = 0; P.asks.enter(); } if (idle > (seek ? 2.0 : C.word ? (P.asks.on ? 3.6 : shop.open ? 4.2 : 2.8) : 2.6)) { idle = 0; hint(); } if (aim && !seek && (aimT -= dt) <= 0) think(null);
+    if (P.going || busy || gags.busy || shop.inside || P.asks.judging || held || letters.held || letters.hoop.hold) idle = 0; else idle += dt; if (idle > 2.2 && !seek && starved()) { idle = 0; const me = turn += 1; follow(feast((p) => hold(p, me))); } if (idle > 2.2 && C.word && !seek && P.asks.due()) { idle = 0; P.asks.enter(); } if (idle > (seek ? 2.0 : C.word ? (P.asks.on ? 3.6 : shop.open ? 4.2 : 2.8) : 2.6)) { idle = 0; hint(); } if (aim && !seek && (aimT -= dt) <= 0) think(null);
     dripT += dt; if (dripT > 0.34) { dripT = 0; for (const T of stage.things) { if (T.hidden || !T.word) continue; if (T.hot > 0) { T.hot -= 0.34; const q = K.top(T); stage.steam(q[0], q[1] + 0.02, 1, { size: 0.18, spread: 0.06, rise: 0.42 }); } if (T.wet > 0) { T.wet -= 0.34; const q = K.mid(T); stage.drops(q[0] + (letters.rnd() - 0.5) * 0.24, q[1], 1, { up: 0.05, wide: 0.1 }); } } }
     // 눈이 있는 물건은 이따금 깜박인다
     if (!busy) for (const T of stage.things) if (T.word && ['mal', 'so', 'nun', 'bear'].includes(T.set) && !T.seq && (T.set !== 'nun' || T.awake)) { T.wink = (T.wink ?? 2) - dt; if (T.wink < 0) { T.i = 1; if (T.wink < -0.14) { T.i = 0; T.wink = 1.8 + letters.rnd() * 3; } } }
@@ -344,7 +351,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   /** 화면이 바뀌면 물건의 자리도 다시 잡는다 */
   P.place = (v) => {
     P.view = v;    const right = v.left + v.w; edge = [v.left + 0.1, right - 0.1]; home = v.side ? [STAGE, 0, 1] : [0.15, 0, 0.92]; slots = v.side ? [[1.04, -0.11, 0.94], [1.78, -0.05, 0.88], [2.44, -0.11, 0.84]].filter(([x]) => x < right - 0.30) : [[Math.min(0.72, right - 0.27), -0.16, 0.76]]; K.edge = [v.left + 0.03, right - 0.03]; C.home = [...home]; C.x.to = home[0]; C.y.to = home[1]; C.size.to = base(C);
-    P.guestX = v.side ? 1.02 : Math.min(0.72, right - 0.31); if (side.length > slots.length && busy) { turn += 1; halt(); } while (side.length > slots.length) stash(side.at(-1)); lineUp(); P.asks.place(v);
+    P.guestX = v.side ? 1.02 : Math.min(0.72, right - 0.31); const room = slots.length + (pair ? 1 : 0); if (side.length > room && busy) { turn += 1; halt(); } while (side.length > room) stash(side.at(-1)); lineUp(); P.asks.place(v);
   };
   /** 낱자를 줄에 건다. 이미 걸린 것은 줄만 옮긴다. 처음에는 아홉이고 ㅅ과 ㄷ은 나중에 들어온다 */
   P.have = new Set(JAMO.filter((ch) => !LATER.some(([c]) => c === ch))); P.more();
@@ -355,7 +362,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
   };
   /** 첫 1분에서 이어 오면 몽글이 공을 뻥 차 옆자리로 보내고, 바로 열면 공이 옆에 놓여 있다 */
   P.begin = async (v, { fresh: cold = false, bare = false } = {}) => {
-    P.off = false; for (const w of ['불', '물', '문', '곰', '공']) made.add(w); letters.hoop.free = true; letters.locked = false; letters.want = []; letters.loose = null; bag.on = true; for (const w of Object.keys(SIGNS)) if (made.has(w) && (cold || w !== '공')) stage.signs[w].to = 1; else if (made.has(w)) clock.wait(1.6).then(() => shine(w)); I.lamp.to = 1; I.hill1.to = 0.8; I.hill2.to = 0.9; I.win.to = 1; stage.stitch.to = 0; M.hidden = false;
+    P.off = false; for (const w of ['불', '물', '문', '곰', '공']) made.add(w); letters.hoop.free = true; letters.locked = false; letters.want = []; letters.loose = null; bag.on = true; for (const w of Object.keys(SIGNS)) if (made.has(w) && (cold || w !== '공')) stage.signs[w].to = 1; else { stage.signs[w].to = 0; if (made.has(w)) clock.wait(1.6).then(() => shine(w)); } I.lamp.to = 1; I.hill1.to = 0.8; I.hill2.to = 0.9; I.win.to = 1; stage.stitch.to = 0; M.hidden = false;
     shop.restore(); C = stage.thing; C.bare(); C.home = [...home]; P.place(v); const me = turn += 1, live = (p) => hold(p, me);
     if (cold) { for (const s of ['a', 'v', 'b']) if (letters.slots[s]) letters.remove(letters.slots[s]); C.word = '공'; rest(C, '공'); C.grow.jump(1); side = [C]; C.home = [...slots[0]]; fitHome(C); C.x.jump(C.home[0]); C.y.jump(C.home[1]); C.size.jump(base(C)); C = fresh(); stage.thing = C; P.hang(v, true); M.stand(-0.615); M.feel('front'); await live(clock.wait(0.4)); } else {
       C.word = '공'; M.feel('front'); clock.wait(1.12).then(() => { if (!P.off && P.view) P.hang(P.view); });      // 기다리지 못하고 글자에 손을 대 흐름이 끊겨도 글자 아홉은 다 걸린다
@@ -366,7 +373,7 @@ export function createPlay({ clock, stage, letters, sound, captions, art, yard, 
     const lack = lacking(), w = lack && can(lack) ? lack : LEAD.find((o) => !made.has(o) && can(o)) ?? '발', [a, b] = split(w), free = () => !letters.held && !letters.locked && !P.off; captions?.talk('뭐 만들까?', 'Юу хийх вэ?', 'What shall we make?', { key: 'm-what', stay: 2.6 }); says('m-what', { late: 0.05 }); goal = w; idle = -3; clock.wait(1.5).then(() => { if (!P.off && !P.asks.on && !C.word) hungry(); }); await live(clock.wait(0.7)); const on = (ch) => letters.list.some((l) => l.ch === ch && l.state === 'line' && l.born <= 0); await live(clock.until(() => on(a) && on(b))); if (!free() || count(letters.parts())) return; letters.send(a); await clock.wait(0.62); if (!free() || letters.parts().v || C.word) return; letters.send(b);
   };
   /** 자리를 떠난다: 하던 일을 멈추고 만든 것을 치운다 */
-  P.leave = () => { P.off = true; turn += 1; shop.leave(); letters.heat(null); letters.wave = null; seek = goal = null; think(null); letters.want = []; letters.loose = null; halt(); P.asks.leave(); M.deco = []; M.stand(-0.615); captions?.hide(); for (const T of [...stage.things]) if (T !== C) drop(T); C.clear(); C.hidden = true; side = []; sound.loop('fire', 0, 0.3); sound.loop('water', 0, 0.3); P.f = P.wet = 0; I.moon.to = 0.42; letters.refill = false; };
+  P.leave = () => { P.off = true; owe = null; pair = false; turn += 1; shop.leave(); letters.heat(null); letters.wave = null; seek = goal = null; think(null); letters.want = []; letters.loose = null; halt(); P.asks.leave(); M.deco = []; M.stand(-0.615); captions?.hide(); for (const T of [...stage.things]) if (T !== C) drop(T); C.clear(); C.hidden = true; side = []; sound.loop('fire', 0, 0.3); sound.loop('water', 0, 0.3); P.f = P.wet = 0; I.moon.to = 0.42; letters.refill = false; };
   const shop = P.shop = createShop({ clock, stage, sound, captions, art, says, P, keep });
   P.asks = createAsks({ clock, stage, letters, sound, captions, art, P, K, says }); P.think = think; P.encounter = encounter; P.gags = gags; P.lump = lump; P.heat = heat; P.stash = stash; P.fresh = fresh; P.rest = rest; P.settle = settle; P.create = create; P.drop = drop;
   /** 시험: 두 물건을 바로 세워 놓고 만나게 한다 */

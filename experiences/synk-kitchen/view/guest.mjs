@@ -7,7 +7,7 @@ const HEAD = '#version 300 es\nprecision highp float;\n';
 const VS = `${HEAD}in vec2 p; out vec2 q; out vec2 vP; uniform vec4 uBox, uFit; uniform mat3 uA; uniform float uAsp;
 void main(){ q = mix(uBox.xy, uBox.zw, p); vec2 w = (uA*vec3(q.x*uAsp, q.y, 1.)).xy; w.x /= uAsp; vP = w; gl_Position = vec4((w*2. - 1.)*uFit.xy + uFit.zw, 0., 1.); }`;
 // 얼굴은 머리와 한 번에 그린다. 고개를 돌리면 얼굴 자리만 살짝 밀려 둥근 머리가 도는 것처럼 보인다
-const FS = `${HEAD}in vec2 q; in vec2 vP; out vec4 o; ${RIM} uniform sampler2D uC, uAl, uF; uniform vec4 uBox, uRect, uFaceBox, uFaceA, uFaceB, uBall; uniform vec2 uLook, uPx, uHot; uniform sampler2D uInk; uniform float uHasInk; uniform vec2 uI0, uI1, uI2; uniform float uMix, uHasFace, uMax, uMaxF, uKb, uKf, uFade, uRed, uChar;
+const FS = `${HEAD}in vec2 q; in vec2 vP; out vec4 o; ${RIM} uniform sampler2D uC, uAl, uF; uniform vec4 uBox, uRect, uFaceBox, uFaceA, uFaceB, uBall; uniform vec2 uLook, uPx, uHot; uniform sampler2D uInk; uniform float uHasInk; uniform vec2 uI0, uI1, uI2; uniform float uMix, uHasFace, uMax, uMaxF, uKb, uKf, uFade, uRed, uChar, uRuddy;
 vec3 dec(sampler2D t, vec2 u, float m){ return pow(texture(t, u).rgb, vec3(2.4))*m; }
 vec2 at(vec4 r, vec4 b, vec2 s){ vec2 t = clamp((s - b.xy)/(b.zw - b.xy), vec2(.5)/r.zw, 1. - vec2(.5)/r.zw); vec2 u = vec2(r.x + t.x*r.z, r.y + (1. - t.y)*r.w)*uPx; return vec2(u.x, 1. - u.y); }
 void main(){
@@ -18,7 +18,7 @@ void main(){
   vec3 fire = uKf > .002 ? dec(uF, u, uMaxF)*uKf : vec3(0.);
   if (uHasInk > .5){ vec2 d = q - uI0, t = vec2(dot(d, uI1), dot(d, uI2)); if (t.x > 0. && t.x < 1. && t.y > 0. && t.y < 1.) c *= mix(vec3(1.), vec3(.055, .045, .05), texture(uInk, t).a*.94); }          // 팻말에 쓴 글씨
   // 매운 기운: 아래에서 위로 새빨개진다
-  float r = uRed*smoothstep(uHot.x + uHot.y + .03, uHot.x + uHot.y - .03, q.y); c *= mix(vec3(1.), vec3(1.28, .24, .13), r); c *= 1. - uChar*.86;
+  float r = uRed*smoothstep(uHot.x + uHot.y + .03, uHot.x + uHot.y - .03, q.y); float l = dot(c, vec3(.3, .4, .3)); c = c*mix(vec3(1.), vec3(1.28, .24, .13), r) + l*exp(-l*9.)*vec3(3.1, .30, .10)*uRuddy*r; c *= 1. - uChar*.86;          // 짙은 털은 곱하기만으로는 붉어지지 않아 조금 얹는다
   o = vec4(c*uKb + fire, a)*uFade*clearOfRim(vP);
 }`;
 
@@ -29,7 +29,7 @@ const PALM = { yuzu: ['hold_r', 0.44, 0.50], bito: ['hold_r', 0.38, 0.43], moru:
 export class Spring {
   constructor(x = 0, k = 170, c = 16) { this.x = x; this.v = 0; this.to = x; this.k = k; this.c = c; }
   step(dt) { const n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; for (let i = 0; i < n; i++) { this.v += ((this.to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h; } return this.x; }
-  kick(v) { this.v += v; }
+  kick(v) { this.v += v * (this.soft ?? 1); }
 }
 
 /** 손님을 그리는 셰이더 */
@@ -38,15 +38,17 @@ export const guestProgram = (G) => (G.guestProgram ??= G.program(VS, FS));
 /** 손님 그림을 받아 둔다 */
 export async function loadGuest(G, base, who, get = grab, tries = 4) {
   const [s, c, a, f] = await Promise.all([get(`${base}/${who}.json`, 'json', tries), ...['', '_a', '_f'].map((t) => loadBitmap(`${base}/${who}${t}.webp`, get, tries))]);
-  const up = (b) => { const t = G.image(b, { flip: false }); b.close?.(); return t; }; return { ...s, lens: new Camera(s.cam), T: { c: up(c), a: up(a), f: up(f) } };
+  const up = (b, one) => { const t = G.image(b, { flip: false, one }); b.close?.(); return t; }; return { ...s, lens: new Camera(s.cam), T: { c: up(c), a: up(a, true), f: up(f) } };
 }
 
 export class Guest {
-  constructor(stage, set) {
+  constructor(stage, set, calm = false) {
     this.st = stage; this.s = set; const { G } = stage; this.pr = guestProgram(G); this.t = 0;
     this.rise = new Spring(0, 120, 13); this.y = new Spring(0, 220, 13); this.x = new Spring(0, 90, 13); this.tilt = new Spring(0, 130, 11); this.dip = new Spring(0, 90, 13); this.sink = new Spring(0, 60, 12); this.squash = new Spring(0, 320, 13); this.leaf = new Spring(0, 95, 6.5); this.fat = new Spring(0, 120, 9);
     this.lx = new Spring(0, 90, 15); this.ly = new Spring(0, 90, 15); this.armL = { pose: 'rest', k: new Spring(1, 260, 17) }; this.armR = { pose: 'rest', k: new Spring(1, 260, 17) }; this.hands = new Spring(0, 240, 15);
     this.faceA = this.faceB = this.first = this.faceOf('warm') ?? set.faces[0]; this.blinkIn = 3; this.signK = new Spring(0, 150, 15); this.mix = 0; this.red = new Spring(0, 14, 7.4); this.char = 0; this.lift = new Spring(0, 130, 13); this.still = !!set.still; this.on = false; this.fade = 1; this.warmth = 1; this.vox = 0; this.talk = null; this.lean = new Spring(0, 70, 12); this.eyes = [0, 0]; this.gaze = [0, 0]; this.gazeIn = 1.6;
+    // 움직임 줄이기: 뛰고 까딱이고 흔들리는 세기를 셋에 하나로 낮춘다
+    this.soft = calm ? 0.35 : 1; for (const k of ['y', 'tilt', 'dip', 'squash', 'leaf']) this[k].soft = this.soft;
   }
 
   /** 눈 이름은 손님마다 다르다(구슬 눈, 불빛 눈, 네모 점 눈). 뜻으로 부르면 그 손님의 눈을 찾아 준다 */
@@ -68,7 +70,7 @@ export class Guest {
   /** 말 대신 팻말을 든다(모루). 글이 없으면 내린다 */
   sign(text) { if (!this.s.parts.sign) return; if (!text) { this.signK.to = 0; this.arms('rest', 'rest'); return; } const { G } = this.st, c = (this.ink ??= Object.assign(document.createElement('canvas'), { width: 640, height: 300 })), x = c.getContext('2d'), font = (n) => `${n}px "KT Pen","SUIT Variable",sans-serif`; x.clearRect(0, 0, 640, 300); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#000';
     const W = text.split(' '), size = (L) => { let n = 168; x.font = font(n); const w = Math.max(...L.map((l) => x.measureText(l).width)); return Math.min(n, n * 590 / w, 268 / L.length); }; let best = [text]; for (let i = 1; i < W.length; i++) { const L = [W.slice(0, i).join(' '), W.slice(i).join(' ')]; if (size(L) > size(best)) best = L; } const n = size(best); x.font = font(n);
-    best.forEach((l, i) => { x.save(); x.translate(320, 150 + (i - (best.length - 1) / 2) * n * 0.94); x.rotate((i % 2 ? 1 : -1) * 0.012); x.fillText(l, 0, 0); x.lineWidth = n * 0.018; x.strokeText(l, 0, 0); x.restore(); }); const old = this.inkT; this.inkT = G.image(c, { flip: false, mips: true }); if (old) G.gl.deleteTexture(old.tex ?? old); this.signK.to = 1; if (this.signK.x > 0.4) this.signK.kick(-3); this.arms('sign', 'sign'); }
+    best.forEach((l, i) => { x.save(); x.translate(320, 150 + (i - (best.length - 1) / 2) * n * 0.94); x.rotate((i % 2 ? 1 : -1) * 0.012); x.fillText(l, 0, 0); x.lineWidth = n * 0.018; x.strokeText(l, 0, 0); x.restore(); }); const old = this.st.inkT; this.inkT = this.st.inkT = G.image(c, { flip: false, mips: true }); if (old) G.gl.deleteTexture(old.tex ?? old); this.signK.to = 1; if (this.signK.x > 0.4) this.signK.kick(-3); this.arms('sign', 'sign'); }
   hop(k = 1) { this.y.kick(0.30 * k); this.squash.kick(2.4 * k); this.leaf.kick(-8 * k); }
   nod(k = 1) { this.dip.kick(0.75 * k); this.leaf.kick(5.5 * k); this.squash.kick(-1.1 * k); }
 
@@ -84,7 +86,7 @@ export class Guest {
     for (const k of ['rise', 'y', 'x', 'tilt', 'dip', 'sink', 'squash', 'fat', 'lx', 'ly', 'hands', 'red']) this[k].step(dt); this.armL.k.step(dt); this.armR.k.step(dt);
     if (this.y.x < 0) { this.y.x = 0; if (this.y.v < -0.10) this.squash.kick(-this.y.v * -9); this.y.v *= -0.18; } this.y.to = 0;
     // 잎은 머리를 뒤따라 흔들린다
-    this.leaf.v += ((pv - this.y.v - this.rise.v * 0.4) * -14 - this.tilt.v * 2.2) * 1; this.leaf.to = (this.leafUp ?? 0) + Math.sin(t * 1.3) * 0.02 + Math.sin(t * 2.9 + 1) * 0.012; this.leaf.step(dt);
+    this.leaf.v += ((pv - this.y.v - this.rise.v * 0.4) * -14 - this.tilt.v * 2.2 * dt * 60) * this.soft; this.leaf.to = (this.leafUp ?? 0) + Math.sin(t * 1.3) * 0.02 + Math.sin(t * 2.9 + 1) * 0.012; this.leaf.step(dt);
   }
 
   mat(px, py, rot, sx, sy, dx, dy) { const a = this.asp, x = px * a, y = py, c = Math.cos(rot), s = Math.sin(rot), A = c * sx, B = -s * sy, C = s * sx, D = c * sy; return new Float32Array([A, C, 0, B, D, 0, x - A * x - B * y + dx * a, y - C * x - D * y + dy, 1]); }
@@ -102,7 +104,7 @@ export class Guest {
     // p 구도의 자리 → 지금 구도의 자리. 가로는 비율을 맞춰 셈한다
     const k = b.k, T = new Float32Array([k, 0, 0, 0, k, 0, b.q[0] * a2 - k * b.p[0] * a1, b.q[1] - k * b.p[1], 1]), A = Guest.mul(T, m), L = st.lights.k, lit = L.bulbs / (s.light[1] || 1.5) * 0.92 + L.night / (s.light[0] || 0.45) * 0.08, red = this.red.x;
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const f = name === 'head', FA = s.parts['face_' + this.faceA], FB = s.parts['face_' + this.faceB];
-    G.use(pr, { ...(o.rim ? st.rim : { cOn: 0 }), uC: s.T.c, uAl: s.T.a, uF: s.T.f, uPx: [1 / s.w, 1 / s.h], uBox: p.box, uRect: p.rect, uA: A, uAsp: a1, uFit: [st.fit[0], st.fit[1], st.fit[2], st.fit[3]], uMax: s.max, uMaxF: s.fire, uKb: lit * (o.lit ?? 1) * this.warmth, uKf: p.fire ? L.fire : L.fire * 0.0, uFade: this.fade, uHasFace: f ? 1 : 0, uLook: [this.lx.x, this.ly.x], uMix: this.mix * this.mix * (3 - 2 * this.mix), uRed: Math.min(1, red * 1.25), uHot: [s.parts.head.box[1] - 0.03, red * (s.parts.head.box[3] - s.parts.head.box[1] + 0.10)], uChar: this.char,
+    G.use(pr, { ...(o.rim ? st.rim : { cOn: 0 }), uC: s.T.c, uAl: s.T.a, uF: s.T.f, uPx: [1 / s.w, 1 / s.h], uBox: p.box, uRect: p.rect, uA: A, uAsp: a1, uFit: [st.fit[0], st.fit[1], st.fit[2], st.fit[3]], uMax: s.max, uMaxF: s.fire, uKb: lit * (o.lit ?? 1) * this.warmth, uKf: p.fire ? L.fire : L.fire * 0.0, uFade: this.fade, uHasFace: f ? 1 : 0, uLook: [this.lx.x, this.ly.x], uMix: this.mix * this.mix * (3 - 2 * this.mix), uRed: Math.min(1, red * 1.25), uHot: [s.parts.head.box[1] - 0.03, red * (s.parts.head.box[3] - s.parts.head.box[1] + 0.10)], uChar: this.char, uRuddy: s.ruddy ?? 0,
       ...(f && { uFaceBox: FA.box, uFaceA: FA.rect, uFaceB: FB.rect, uBall: p.ball }), uHasInk: name === 'sign' && this.inkT ? 1 : 0, ...(name === 'sign' && this.inkT ? this.inkBox(p.quad) : { uInk: s.T.c }) });
     // 화면 비율이 다른 구도: 세로 줄은 그대로, 가로는 판의 비율로 나눈다
     G.set(pr, 'uAsp', a1); const B = new Float32Array(A); B[0] *= a1 / a2; B[3] *= a1 / a2; B[6] *= a1 / a2; G.set(pr, 'uA', B); gl.bindVertexArray(G.quad); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -125,12 +127,12 @@ export class Guest {
 
   /** 전화기: 몸통은 제자리에서 떨고, 수화기는 들리면 조금 떠서 말마다 까딱인다 */
   phone() {
-    this.place(); const s = this.s.parts, t = this.t, k = this.shake ?? 0, sq = Math.max(-0.10, Math.min(0.10, this.squash.x * 0.05)), hp = s.head.pivot, lp = s.leaf.pivot, b = Math.sin(t * 71) * k, foot = [hp[0], s.head.box[1]];
+    this.place(); const s = this.s.parts, t = this.t, k = this.shake ?? 0, sq = Math.max(-0.10, Math.min(0.10, this.squash.x * 0.05)), hp = s.head.pivot, lp = s.leaf.pivot, b = Math.sin(t * 71) * k * this.soft, foot = [hp[0], s.head.box[1]];
     const head = this.mat(foot[0], foot[1], b * 0.006, 1 - sq * 0.5, 1 + sq, b * 0.0010, this.y.x), up = this.lift.x, leaf = Guest.mul(head, this.mat(lp[0], lp[1], this.leaf.x * 0.35 + b * 0.030 - up * 0.13, 1, 1, up * 0.004, up * (0.0155 + 0.0012 * Math.sin(t * 2.1) + this.vox * 0.0042) + Math.abs(b) * 0.0028)); return { body: head, head, leaf };
   }
 
-  /** 다 올라와 앉았는가. 그때부터 머리는 선반과 팔의 앞에 온다 */
-  get seated() { return !this.s.behind && this.rise.to > 0.5 && this.rise.x > 0.93 && !this.handsAt; }
+  /** 다 올라와 앉았는가. 그때부터 머리는 선반과 팔의 앞에 온다. 목이 긴 손님(tuck)의 머리는 늘 선반 뒤에 있다 */
+  get seated() { return !this.s.behind && !this.s.tuck && this.rise.to > 0.5 && this.rise.x > 0.93 && !this.handsAt; }
   drawBehind() { if (!this.on || this.still) return; const m = this.m = this.mats(), T = this.s.parts.tail; if (T) this.part('tail', Guest.mul(m.body, this.mat(T.pivot[0], T.pivot[1], 0.055 * Math.sin(this.t * 1.15) + 0.028 * Math.sin(this.t * 2.7 + 1) + this.leaf.x * 0.22, 1, 1, 0, 0))); this.part('body', m.body); this.before = this.seated; if (!this.before) this.drawHead(); }
   drawHead() { const m = this.m; this.part('leaf', m.leaf); this.part('head', m.head); }
 

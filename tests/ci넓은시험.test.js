@@ -192,6 +192,36 @@ test('자산받기 — 출시 목록의 해시·크기와 맞을 때만 놓고, 
   } finally { fs.rmSync(방, { recursive: true, force: true }); }
 });
 
+test('자산받기 — 원본 서버가 잠깐 못 주면 쉬었다 다시 묻고, 없는 파일은 한 번만 묻는다', async () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ci넓은시험-'));
+  try {
+    const 바이트 = Buffer.from('glTF 가짜'), 해시 = require('node:crypto').createHash('sha256').update(바이트).digest('hex');
+    const 목록 = path.join(방, 'experiences/korean-racing/qa/package-manifest.json');
+    fs.mkdirSync(path.dirname(목록), { recursive: true });
+    fs.writeFileSync(목록, JSON.stringify({ files: ['assets/car.glb', 'assets/coastal-rocks-v6.glb'].map((path) => ({ path, bytes: 바이트.length, sha256: 해시 })) }));
+    const 돌리기 = async (답들) => {
+      const 쉰 = [], 부른 = [];
+      const 받기 = async (url) => {
+        부른.push(url.split('/').pop());
+        const 답 = 답들.shift() ?? 200;
+        if (typeof 답 !== 'number') throw 답;
+        return { ok: 답 === 200, status: 답, arrayBuffer: async () => 바이트 };
+      };
+      const 줄들 = await 넓은.공개자산받기('experiences', { root: 방, 받기, 쉬기: async (ms) => { 쉰.push(ms); } });
+      return { 줄들, 쉰, 부른 };
+    };
+    const 없음 = await 돌리기([404, 503, 503, 503, 503]);
+    assert.match(없음.줄들[0], /^✗ 못 받음 — .*car\.glb: HTTP 404/);
+    assert.match(없음.줄들[1], /^✗ 못 받음 — .*coastal-rocks-v6\.glb: HTTP 503/, '끝내 못 주면 그대로 알린다');
+    assert.deepEqual(없음.부른, ['car.glb', ...Array(4).fill('coastal-rocks-v6.glb')]);
+    assert.deepEqual(없음.쉰, [5000, 10000, 15000]);
+    const 잠깐 = await 돌리기([503, new TypeError('fetch failed'), 429]);
+    assert.match(잠깐.줄들[0], /^받음 — .*car\.glb/);
+    assert.match(잠깐.줄들[1], /^받음 — .*coastal-rocks-v6\.glb/);
+    assert.deepEqual(잠깐.부른, [...Array(4).fill('car.glb'), 'coastal-rocks-v6.glb']);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
 test('자산받기 — WORLD git 밖 자산은 한 벌이 다 맞을 때만 놓고, 하나라도 다르면 한 벌째 놓지 않는다', async () => {
   const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ci넓은시험-'));
   try {
