@@ -540,6 +540,28 @@ test('소리가 앱 밖에서 멎으면 숨도 함께 멈추고, 다시 나면 �
   sound.destroy();
 });
 
+test('재운 장치가 멎고도 상태만 running으로 남으면, 이어 할 때 한 번 더 재웠다 켠다', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { engine, ctx } = inRoom();
+  // 진짜로 나고 있는지(alive)와 앱에 알리는 상태(state)가 어긋나는 기기. 첫 번째 잠은 알리지 않는다
+  let alive = true;
+  let told = 0;
+  const calls = [];
+  ctx.suspend = () => { calls.push('재움'); alive = false; told += 1; if (told > 1) ctx.go('suspended'); return Promise.resolve(); };
+  ctx.resume = () => { calls.push('켬'); if (ctx.state !== 'running') { alive = true; ctx.go('running'); } return Promise.resolve(); };
+  engine.start(P('reset'));
+  engine.pause();
+  t.mock.timers.tick(400);
+  assert.deepEqual([calls, alive, ctx.state], [['재움'], false, 'running']);
+  engine.resume();
+  assert.deepEqual([alive, ctx.state], [true, 'running'], calls.join(' '));
+  // 되살아난 뒤에는 손이 닿을 때마다 다시 재우지 않는다
+  const n = calls.length;
+  engine.wake();
+  assert.equal(calls.length, n);
+  engine.destroy();
+});
+
 test('쪽이 얼어 소리가 서 있던 동안은 숨에 넣지 않는다', () => {
   let session = null;
   let wall = 0;
