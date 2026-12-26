@@ -294,6 +294,32 @@ test('사장님 업무실', {timeout:200000}, async t => {
     assert.equal(await p.locator('#prof-shop').inputValue(),'테스트 꽃집');
     assert.equal(await p.locator('#prof-inquiry').inputValue(),'');
   });
+  await t.test('「확인 필요」라고 적은 말은 답장과 파일, 주문 답장, 홈페이지에 싣지 않고 어느 칸인지 알린다',async t=>{
+    const p=await visit(t,1440,'profile');
+    for(const [id,v] of [['shop','한올 수선'],['hours','9시~19시, 일요일은 확인 필요'],['service','바지 기장, 지퍼 갈기(값 확인 필요)'],['price','기장 5,000원, 지퍼 확인 필요'],['rules','환불: 확인 필요, 장부에서 찾기\n주차는 가게 앞 한 대']]) await p.locator('#prof-'+id).fill(v);
+    await p.locator('#prof-save').click();
+    await p.locator('#prof-inquiry').fill('지퍼 얼마예요? 환불도 되나요?');
+    await p.locator('#prof-run').click();
+    const draft=await p.locator('#prof-draft-text').innerText(), gaps=await p.locator('#prof-out ul').innerText();
+    await p.locator('#prof-ai').getByRole('button',{name:'요청문 복사',exact:true}).click();
+    const ask=await p.evaluate(()=>navigator.clipboard.readText());
+    assert.match(draft,/기장 5,000원입니다/); assert.match(draft,/주차는 가게 앞 한 대/); assert.match(draft,/확인해서|확인한 뒤|확인하는 대로|확인 후/);
+    assert.doesNotMatch(draft,/확인 ?필요|장부|환불:/);
+    assert.match(gaps,/영업시간과 휴무일, 주요 상품과 서비스, 대표 가격 안내, 예약과 배송 및 매장 규칙/);
+    assert.match(ask,/대표 가격 기장 5,000원/); assert.doesNotMatch(ask.split('[점검에서 확인된 빠진 항목]')[0],/확인 ?필요|장부/);
+    assert.doesNotMatch((await receive(p,p.locator('#prof-dl-store'))).bytes.toString(),/확인 ?필요|장부/);
+    await p.locator('#prof-inquiry').fill('기장 얼마예요?'); await p.locator('#prof-run').click();
+    assert.equal((await p.locator('#prof-draft-text').innerText()).split('\n\n').length,3,'아는 것만 물으셨으면 덧붙이지 않는다');
+    await jump(p,'order');
+    for(const [id,v] of [['item','바지 기장'],['cap','10'],['conf','2'],['req','3'],['cutoff','18:00'],['inquired','10:00']]) await p.locator('#ord-'+id).fill(v);
+    await p.locator('.desk-root button.primary').first().click();
+    const reply=await p.locator('.desk-root').innerText();
+    assert.match(reply,/영업시간은 9시~19시입니다/); assert.match(reply,/주차는 가게 앞 한 대/); assert.doesNotMatch(reply,/확인 ?필요|장부/);
+    await jump(p,'site'); await p.locator('#s-load-profile').click();
+    assert.deepEqual([await p.locator('#s-hours').inputValue(),await p.locator('#s-intro').inputValue()],['9시~19시','바지 기장, 지퍼 갈기']);
+    await jump(p,'profile');
+    assert.equal(await p.locator('#prof-price').inputValue(),'기장 5,000원, 지퍼 확인 필요','칸에는 적은 그대로 남는다');
+  });
   await t.test('개인 기기 저장 선택과 새로고침, 원문 제외, 되돌리기와 초기화',async t=>{
     const p=await visit(t,1440,'profile');
     await p.locator('#btn-storage').click();
