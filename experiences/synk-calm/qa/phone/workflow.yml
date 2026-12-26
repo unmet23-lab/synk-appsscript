@@ -22,6 +22,9 @@ jobs:
           - { name: curtain18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'home bars curtain lock' }
           - { name: strings18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'strings away back sheet' }
           - { name: noya18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'noya wide direct:noya direct:curtain' }
+          - { name: window18, on: macos-15-intel, ios: '18', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'home window direct:window' }
+          - { name: window26, on: macos-26, ios: '26', device: 'iPhone 17', xcode: '', plan: 'home window direct:window' }
+          - { name: window27, on: xcode-27, ios: '27', device: 'iPhone 17', xcode: '/Applications/Xcode_27.2.app', plan: 'home window direct:window' }
           - { name: rooms26, on: macos-26, ios: '26', device: 'iPhone 17', xcode: '', plan: 'home bars curtain strings noya' }
           - { name: outside26, on: macos-26, ios: '26', device: 'iPhone SE (3rd generation)', xcode: '', plan: 'home lock away back sheet wide direct:strings' }
           - { name: rooms27, on: xcode-27, ios: '27', device: 'iPhone 17', xcode: '/Applications/Xcode_27.2.app', plan: 'home bars curtain strings noya' }
@@ -58,6 +61,7 @@ jobs:
         include:
           # 가상 휴대폰의 그림 장치마다 WebGL2를 다루는 것이 다르다. swangle_indirect만 화면에 올리고, 기본값(swiftshader_indirect)은 WebGL을 꺼도 기기째 굳는다
           - { name: android, gpu: swangle_indirect, flags: '', flat: '', only: '첫 화면,curtain,strings,noya,오류' }
+          - { name: androidpane, gpu: swangle_indirect, flags: '', flat: '', only: '첫 화면,유리창,오류' }
           - { name: androidout, gpu: swangle_indirect, flags: '', flat: '', only: '장면과 소리,눕히기,다른 앱과 전원 단추,뒤로 가기,오류' }
           - { name: androidflat, gpu: swangle_indirect, flags: '--disable-3d-apis', flat: '1', only: '' }
     env:
