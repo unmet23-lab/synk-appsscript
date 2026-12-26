@@ -80,18 +80,18 @@ test('srt를 「초s  말」 줄로 바꾸고 빈 블록은 건너뛴다', () =>
   assert.deepEqual(srtToLines(srt), ['0.1s  제가 나눠 드린 도구가, 디스크를 썼어요.', '64.5s  둘째 줄']);
 });
 
-test('질문에 장면 그림 전부 · 말 · 시청자 · 아홉 물음이 들어간다(10-28 재미 · 3초 · 저장/공유 · 같아 보이나)', () => {
+test('질문에 장면 그림 전부 · 말 · 시청자가 들어가고, 재미 점수(6번)는 synkbrief와 yuhobuilds에 묻지 않으며, 지난 편을 주지 않으면 9번이 없다(12-26)', () => {
   const prompt = buildPrompt({ brand: 'synkbrief', sheets: ['C:/a/정지컷_01.jpg', 'C:/a/정지컷_02.jpg'], speech: 'C:/a/말.txt' });
   assert.match(prompt, /AI 도구를 가끔 쓰는 30대 한국인 직장인/);
   assert.match(prompt, /그림 2장.*C:\/a\/정지컷_01\.jpg · C:\/a\/정지컷_02\.jpg/);
   assert.match(prompt, /C:\/a\/말\.txt/);
   assert.match(prompt, /휴대폰에서 보는 크기/);
   assert.match(prompt, /0~3초는 0\.5초마다/);
-  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) assert.match(prompt, new RegExp(`^${n}\\. `, 'm'));
-  assert.match(prompt, /^6\. 재미 점수 1~5/m);
+  for (const n of [1, 2, 3, 4, 5, 7, 8]) assert.match(prompt, new RegExp(`^${n}\\. `, 'm'));
+  for (const brand of ['synkbrief', 'yuhobuilds']) assert.doesNotMatch(buildPrompt({ brand, sheets: ['s1.jpg'], speech: 'm.txt' }), /^[69]\. /m, brand);
+  for (const brand of ['lab-en', 'lab-mn', 'pulse', '공모전']) assert.match(buildPrompt({ brand, sheets: ['s1.jpg'], speech: 'm.txt' }), /^6\. 재미 점수 1~5/m, brand);
   assert.match(prompt, /^7\. 처음 3초.*「넘김」 또는 「계속 봄」/m);
   assert.match(prompt, /^8\. 저장하거나.*「안 함」/m);
-  assert.match(prompt, /^9\. \(비교용 묶음 없음/m, '지난 편이 없으면 9번은 비교 못 함');
   assert.match(prompt, /다른 파일·폴더·인터넷은 보지 마라/);
   // 옛 꼴(그림 하나 sheet)도 받는다
   assert.match(buildPrompt({ brand: 'lab-en', sheet: 'C:/a/x.jpg', speech: 'b' }), /그림 1장.*C:\/a\/x\.jpg/);
@@ -112,7 +112,7 @@ test('사람이 나오는 브랜드만 10번 — 같은 사람이 장면마다 �
   for (const brand of ['synkbrief', 'yuhobuilds', 'pulse']) {
     const p = buildPrompt({ brand, sheets: ['s1.jpg'], speech: 'm.txt' });
     assert.match(p, /^10\. 같은 사람인데 장면마다 다른 사람처럼 보인 자리 — 누가, 몇 초와 몇 초 사이에서.*없으면 「없음」/m, brand);
-    assert.ok(p.indexOf('\n9. ') < p.indexOf('\n10. '), '10번은 9번 뒤');
+    assert.ok(p.indexOf('\n8. ') > 0 && p.indexOf('\n8. ') < p.indexOf('\n10. '), '10번은 8번 뒤(지난 편을 주지 않으면 9번이 없다)');
   }
   for (const brand of ['lab-en', 'lab-mn', 'lab-cn', 'lab-mm']) assert.doesNotMatch(buildPrompt({ brand, sheets: ['s1.jpg'], speech: 'm.txt' }), /^10\. /m, brand);
   // 지난 편 묶음이 있으면 10번도 이 영상만 보고 답한다
@@ -184,8 +184,8 @@ test('--틀 퀴즈: 9번은 지난 퀴즈끼리 무대 · 주제 · 표정 · �
   assert.match(prompt, /^9\. 비교용 묶음\(같은 계정의 지난 퀴즈 편\)과 견주어 .*「같아 보임」 또는 「달라 보임」.*무대 · 주제 · 마스코트 표정 · 색 · 구도 가운데/m);
   assert.match(prompt, /^9\. .*퀴즈 꼴.*머리 띠.*점수 칸.*몽글.*같은 퀴즈로 치지 않는다/m);
   assert.doesNotMatch(prompt, /^9\. .*끝 카드 가운데/m);
-  // 지난 편이 없으면 퀴즈 틀이어도 비교 못 함
-  assert.match(buildPrompt({ brand: 'lab-mn', sheets: ['s1.jpg'], speech: 'm.txt', 틀: '퀴즈' }), /^9\. \(비교용 묶음 없음/m);
+  // 지난 편을 주지 않으면 퀴즈 틀이어도 9번을 묻지 않는다
+  assert.doesNotMatch(buildPrompt({ brand: 'lab-mn', sheets: ['s1.jpg'], speech: 'm.txt', 틀: '퀴즈' }), /^9\. /m);
 });
 
 test('브랜드마다 시청자가 있고, 모르는 브랜드는 멈춘다 · 본 계정으로 지난 편을 찾는다', () => {

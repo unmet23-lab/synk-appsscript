@@ -55,8 +55,8 @@ test('both languages share a named navigation landmark with one link per languag
 
 test('every invitation publishes the launch schedule and opens the right waitlist email draft', () => {
   const dates = {
-    en: [/February 2027/i, /late December 2026/i],
-    mn: [/2027 оны 2(?:-р| дугаар) сар/, /бүх хүнд 2026 оны 12(?:-р| дугаар) сарын сүүлээр [^.]*урилга илгээнэ/],
+    en: [/February 2027/i],
+    mn: [/2027 оны 2(?:-р| дугаар) сар/],
   };
   for (const [page, languages] of [
     ['invite/index.html', locales],

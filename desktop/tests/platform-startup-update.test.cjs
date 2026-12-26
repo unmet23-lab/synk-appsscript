@@ -19,15 +19,21 @@ test('installing startup window blocks manual close but normal application quit 
   const context={app,startupWindow,handoffCover:null,quittingRequested:false};vm.createContext(context);vm.runInContext(line,context);app.emit('before-quit');assert.equal(context.quittingRequested,true);assert.equal(nativeWindow.closable,true);startupWindow.publish({state});assert.equal(nativeWindow.closable,true,'late installing event cannot relock normal quit');startupWindow.cancelQuit();assert.equal(nativeWindow.closable,false,'cancelled quit restores manual close protection');app.emit('before-quit');nativeWindow.close();assert.equal(closes,1);
   startupWindow.publish({state:'checking'});assert.equal(nativeWindow.closable,true);startupWindow.dispose();assert.doesNotThrow(()=>startupWindow.prepareForQuit());assert.equal(handlers.size,0);
 });
-function fixture({carrying,platform='win32',check={ok:true,state:'available'},download={ok:true,state:'ready'},install={ok:true,state:'opening'},recoveryCode=null,hidden=false,initialError=null,earlyOpenMs=0,setTimer,clearTimer,keepDeferred=false}={}){
+function fixture({carrying,downloaded=true,platform='win32',check={ok:true,state:'available'},download={ok:true,state:'ready'},install={ok:true,state:'opening'},recoveryCode=null,hidden=false,initialError=null,earlyOpenMs=0,setTimer,clearTimer,keepDeferred=false}={}){
   let value={currentVersion:'0.4.4',latestVersion:'0.4.5',progress:0,state:'idle'},proceeds=0,cancels=0;const calls=[],changes=[];
-  const updater={snapshot:()=>value,checkForUpdate:async()=>{calls.push('check');const next=typeof check==='function'?await check():check;value={...value,...next};return value;},downloadUpdate:async()=>{calls.push('download');value={...value,...download};return value;},installUpdate:async options=>{calls.push(['install',options]);value={...value,...install};return value;},start:options=>calls.push(['periodic',options]),cancelPending:()=>cancels++};
+  const updater={hasDownloaded:async()=>downloaded,snapshot:()=>value,checkForUpdate:async()=>{calls.push('check');const next=typeof check==='function'?await check():check;value={...value,...next};return value;},downloadUpdate:async()=>{calls.push('download');value={...value,...download};return value;},installUpdate:async options=>{calls.push(['install',options]);value={...value,...install};return value;},start:options=>calls.push(['periodic',options]),cancelPending:()=>cancels++};
   const silent=[];const gate=createStartupUpdateGate({updater,platform,recoveryCode,hidden,initialError,keepDeferred,earlyOpenMs,...(carrying?{carrying}:{}),...(setTimer?{setTimer,clearTimer}:{}),onSilentFailure:value=>silent.push(value),onChange:state=>changes.push(state),proceed:()=>proceeds++});
   return {gate,updater,calls,changes,silent,get proceeds(){return proceeds;},get cancels(){return cancels;},setState:next=>{value={...value,...next};gate.observe(value);}};
 }
 test('new Windows version checks, downloads and requests automatic guarded install before main initialization',async()=>{
   const f=fixture();await f.gate.start();assert.deepEqual(f.calls,['check','download',['install',{automatic:true}]]);assert.equal(f.proceeds,0);assert.equal(f.gate.snapshot().state,'installing');assert.equal(f.gate.snapshot().canOpenCurrent,false);assert.equal(f.gate.isBlocking(),true);
   assert.equal(f.gate.openCurrent().code,'UPDATE_BUSY');await f.gate.start();assert.equal(f.calls.length,3);
+});
+test('a new version that is not downloaded yet never keeps the person waiting: the current version opens and the transfer goes on behind',async()=>{
+  for(const options of [{},{hidden:true},{platform:'darwin'}]){
+    const f=fixture({downloaded:false,...options});let behind=0;f.updater.checkInBackground=()=>{behind++;return Promise.resolve();};await f.gate.start();
+    assert.deepEqual(f.calls,['check',['periodic',{check:false}]]);assert.equal(f.proceeds,1);assert.equal(behind,1);assert.equal(f.gate.isBlocking(),false);assert.equal(f.changes.some(value=>value.state==='downloading'),false);
+  }
 });
 test('current version releases main exactly once and schedules six-hour checks without a duplicate startup request',async()=>{
   const f=fixture({check:{ok:true,state:'current'}});await f.gate.start();await f.gate.start();f.gate.openCurrent();assert.equal(f.proceeds,1);assert.deepEqual(f.calls,['check',['periodic',{check:false}]]);assert.equal(f.gate.isBlocking(),false);

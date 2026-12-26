@@ -22,6 +22,8 @@ const path = require('path');
 
 const 판 = 1;
 const { 한국날 } = require('./방문셈.js');
+// 카드가 화면에 뜬 때 세므로 저장한 수가 아니다
+const 행동이름 = { name_hangul_card_save: '카드를 만든 수' };
 
 function 요약자리() {
   if (process.env.SYNK_SITE_VISITS_SUMMARY) return process.env.SYNK_SITE_VISITS_SUMMARY;
@@ -48,7 +50,7 @@ function 행동보기글(s, 쪽, 요청날) {
   if (!화면) return `${쪽} 이 요약의 방문 측정 범위 밖입니다.${낡음}`;
   if (!행) return `${날} ${쪽} 이 날짜의 핵심 행동 측정 자료가 없습니다.${낡음}`;
   const 비율글 = 행.전환율 == null ? '계산 안 함' : `${Math.round(행.전환율 * 1000) / 10}%`;
-  const 행동들 = Object.entries(행.행동별 || {}).map(([이름, 수]) => `${이름} ${수}건`).join(', ');
+  const 행동들 = Object.entries(행.행동별 || {}).map(([이름, 수]) => `${행동이름[이름] ? `${행동이름[이름]} ` : ''}${이름} ${수}건`).join(', ');
   const 행동글 = 행.핵심행동 == null ? '미측정' : `${행.핵심행동}건 (${행동들})`;
   const 초과 = 행.한도초과 ? ` (급증 의심, 한도 초과 ${행.한도초과}건)` : '';
   const 시간 = new Date(받은때 + 540 * 60000).toISOString().slice(11, 19);

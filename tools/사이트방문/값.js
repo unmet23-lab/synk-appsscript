@@ -1,7 +1,7 @@
 'use strict';
 /**
  * synk.im 방문 기록이 보내는 값의 목록(2026-11-17).
- * 사이트 쪽의 세기 코드(SYNK-website site-v10/visit-count.js)가 보내는 글과 한 글자도 다르면 안 된다.
+ * 사이트 쪽의 세기 코드(synk-policy의 assets/v10/visit-count.js)가 보내는 글과 한 글자도 다르면 안 된다.
  * 사이트 쪽을 고치면 이 목록과 시험(tests/사이트방문.test.js 「값 목록」)을 같이 고친다.
  * 설계: docs/마케팅/사이트방문_분석/설계.md 1절.
  */

@@ -104,6 +104,7 @@ function unclosedContainer(prefix) {
 /**
  * L0 편성 판정 — 목록의 l0Runner를 부른다. 돌려줌: { ran, completed, verdict?, reason, diag?, base }. 실행기가 없거나(옛 작업본 · 시험) 실패하면 ran/completed 거짓.
  * workDir(--작업폴더)가 있으면 그 폴더를 기준으로 판정하고, 없으면 공용 작업본(mainRepo)이다.
+ * 10분까지 기다린다. 바쁜 PC에서는 SNS 최종 확인의 볼 편을 세는 데만 2분을 넘긴다(12-26). 그래도 못 끝내면 워커 경로로 간다.
  */
 function runL0Gate({ task, repoRoot, mainRepo, workDir = null, nodeBin, env, spawnSyncImpl }) {
   if (!task || typeof task.l0Runner !== 'string' || !task.l0Runner) return { ran: false, completed: false, reason: 'no_l0_runner' };
@@ -111,7 +112,7 @@ function runL0Gate({ task, repoRoot, mainRepo, workDir = null, nodeBin, env, spa
   const runner = path.join(repoRoot, task.l0Runner);
   if (!fs.existsSync(runner)) return { ran: false, completed: false, reason: 'l0_runner_missing' };
   const base = workDir ? path.resolve(workDir) : mainRepo;
-  const r = runSync(spawnSyncImpl, nodeBin, [runner, '--작업', task.id, '--저장소', base, '--json'], { cwd: base, env, timeout: 120_000 });
+  const r = runSync(spawnSyncImpl, nodeBin, [runner, '--작업', task.id, '--저장소', base, '--json'], { cwd: base, env, timeout: 600_000 });
   const verdict = parseL0Verdict(r.stdout);
   if (r.status === 0 && verdict && verdict.완결 === true && verdict.판정 === 'l0_completed') return { ran: true, completed: true, verdict, reason: verdict.까닭 || 'l0_completed', base };
   // 완결이 아니면 까닭과 진단 요약을 남긴다(타임아웃 · 예외 · 깨진 출력 · 에스컬레이션)
