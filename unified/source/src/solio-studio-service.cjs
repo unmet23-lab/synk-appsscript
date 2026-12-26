@@ -215,7 +215,8 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
       ensure(order&&!order.cancelled&&!order.confirmed&&!order.change&&order.expires>now,'최신 조건으로 링크를 다시 발급하세요.');
       const check=orders.availability(ctx,flow.schedule(data),order);
       ensure(!check.reason,check.reason);
-      ensure((check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
+      // 준비시간이 모자란 것을 알고 만든 견적은 가게의 준비시간이 더 늘어도 그대로다
+      ensure(check.passed.includes('lead')||(check.leadMinutes||0)<=(order.leadMinutes||0),'준비시간이 늘었습니다. 새 견적을 발급하세요.');
       return {link:makeLink(order)};
     }else if(['issue','rule','check','accept','remove'].includes(cmd)){
       const old=value.id&&data.orders.find(o=>o.id===value.id),{source}=old||{},booked=old?.confirmed?old.confirmedAt||old.issuedAt:now;
@@ -224,6 +225,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
       const gone=cmd==='remove'&&value.discard!==true,lost=gone||cmd==='accept'&&old?.pending||cmd==='issue'&&!old?.confirmed;
       const firsts=old&&lost?hold(data,ledger.view(ctx,data,now).rows,old.id,gone):null;
       const change=flow.amendment(orders,ctx,data,cmd,value,now);
+      if(change?.ask)return change;
       if(change){
         // 확정한 주문의 바꾼 조건(변경안). 답을 적은 일과 바꾸지 않기로 한 일은 바로 되돌릴 수 있다
         Object.assign(result,change);
@@ -231,6 +233,7 @@ async function handle({current,doc,payload,now,guard,verify,save,savePlan,saveHo
       }else{
         ledger.before(data,cmd,value);
         Object.assign(result,orders.modify(ctx,data,cmd,value,now));
+        if(result.ask)return result;
         if(prior&&cmd==='accept')ledger.keep(data,old,'accept',prior,now);
         // 다시 보내는 견적도 처음에 어디서 온 주문인지는 그대로다
         ledger.after(data,cmd,{...value,source:source??value.source},now,ctx);
@@ -355,7 +358,7 @@ function view(ctx,doc,now=Date.now()){
   else try{lesson=training(ctx,data.lessons).view;}catch{notice='업무 폴더의 표 이름과 열을 확인하세요.';}
   const seen=withGrowth(ctx,data,views(ctx,data,now));
   seen.ledger.usage=usage(doc);
-  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),
+  return {shop:shopKey(doc),elsewhere:elsewhere(doc),hours:hoursOf(ctx),daily:seen,orders:data.orders,rules:data.rules.map(r=>({...r,item:call(r.item)})),proposals:orders.proposals(data,ctx),catalog:orders.offers(ctx),fees:orders.charges(ctx),
     ...reports,report,options,training:lesson,notice};
 }
 module.exports={attach,handle,view,brief,adopt,leave,shopOf:shopKey,schemas:{...schemas,...setup.schemas},guide:{...guide,...setup.guide}};

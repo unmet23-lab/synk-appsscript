@@ -69,6 +69,13 @@ function dues(result){
       ...(unsure.has(i.ref)?{doubt:unsure.get(i.ref)}:{}),...(back.has(i.ref)?{left:back.get(i.ref).left}:{}),...(twice(i)?{twice:true}:{}),deal:deal?{token:deal.token,canReceive:deal.canReceive&&deal.remaining===i.amount&&!twice(i)&&!unsure.has(i.ref)}:null};
   }).sort((a,b)=>a.due.localeCompare(b.due)||a.ref.localeCompare(b.ref));
 }
+/* 아직 못 받은 건을 기한이 먼 것까지 모두 준다. due에는 알림 날수 안의 것만 있다. 세금 장부가 못 받은 세금계산서와 같은 일인지 본다(renderer/solio-tax-once.mjs).
+   mark는 과세 유형, 달마다 나갈 돈, 예정 지출이 바뀌면 달라지는 표다. 둘 가운데 하나라도 달라지면 세금 장부를 다시 읽는다(renderer/solio-tax-ctl.mjs) */
+function owing(result){
+  const back=result.issues.filter(i=>i.kind==='reopened'&&i.left&&i.due).map(({ref,currency,left,due,on,sale})=>({ref,currency,amount:left,due,on,sale}));
+  return [...(result.waiting||[]),...back].filter(r=>r.currency==='KRW').sort((a,b)=>a.due.localeCompare(b.due)||a.ref.localeCompare(b.ref));
+}
+const markOf=result=>[result.taxKind,result.costs].join('|');
 /* 장부에 다 받은 것으로 적힌 건. 가게 업무의 정산 카드는 장부를 모르므로, 이미 낸 손님께 잔금을 재촉하지 않게 함께 준다 */
 const PAID_MAX=200;
 function paid(result){
@@ -162,11 +169,11 @@ async function readOnce(run,rest){
   let broken=lost(cur)||lost(last);
   // 매출 폴더에 읽지 못한 파일이 있으면 어느 금액도 맞는지 알 수 없다. 무엇을 고쳐야 하는지만 알린다
   const files=cur.scan?.errors||[];
-  if(files.length)return {ok:true,today,broken,unread:files.slice(0,NEXT_MAX).map(String),unreadCount:files.length,due:[],dueMore:0,receipts:null,ahead:null,close:null,vat:null};
+  if(files.length)return {ok:true,today,broken,unread:files.slice(0,NEXT_MAX).map(String),unreadCount:files.length,mark:markOf(cur),due:[],dueMore:0,receipts:null,ahead:null,close:null,vat:null};
   const all=dues(cur),months=[];
   if(!broken&&season)for(const m of season.months){if(rest)await breathe();months.push(book(run,m));}
   broken=broken||months.some(lost);
-  return {ok:true,today,broken,due:all.slice(0,DUE_MAX),dueMore:Math.max(0,all.length-DUE_MAX),paid:paid(cur),
+  return {ok:true,today,broken,due:all.slice(0,DUE_MAX),dueMore:Math.max(0,all.length-DUE_MAX),paid:paid(cur),owing:owing(cur),mark:markOf(cur),
     receipts:broken?null:(last&&receipts(last))||receipts(cur),ahead:broken?null:ahead(cur),close:broken||!last?null:closing(last),
     vat:broken?null:months.length?vatSum(season,months):resting(today,cur.taxKind)};
 }

@@ -6,7 +6,7 @@ const {NO_COMPARTMENT} = require('./write-guard.cjs');
 
 const given = args => { for (const value of [args[0], args[0]?.compartment, args[0]?.compartmentId]) if (value === 'personal' || value === 'company') return value; return null; };
 const SCOPES = Object.freeze([
-  [/^synk:solio-chief-/, 'chief', given],
+  [/^synk:solio-(?:chief-|moon$)/, 'chief', given],
   [/^synk:solio-shortform-/, 'shortform', 'company'],
   [/^synk:solio-pick-/, 'pick', given],
   [/^synk:solio-motif-/, 'motif', given],

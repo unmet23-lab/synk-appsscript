@@ -2,15 +2,17 @@
    buildBook은 DOM이 없는 장면이고, createTaxBookView는 그리기와 누름만 맡는다. 무엇을 할지는 조정기(solio-tax-ctl.mjs)가 정한다.
    갈래(solio-tax-part.mjs)가 판을 주면 왼쪽 맨 위에 볼 것이 서고, 판은 거래 표의 자리에 오늘 목록의 자세히와 같은 조각으로 선다.
    거래는 만 줄이 넘을 수 있어 보이는 줄만 그린다. 화면 글에는 가운뎃점과 줄표를 쓰지 않는다 */
-import { FILE_KO, won, dayKo, monthOf, wageOf, wageHint, wagePct, amountOf, toward } from './solio-tax-today.mjs';
+import { FILE_KO, won, dayKo, monthOf, dueWord, wageOf, wageHint, wagePct, amountOf, toward } from './solio-tax-today.mjs';
 import { createBlocks } from './solio-today-list-view.mjs';
 
 const num = n => (Math.round(Number(n) || 0) + 0).toLocaleString('ko-KR').replace('-', '−');
 export const FILTERS = Object.freeze([['all', '모두'], ['in', '매출'], ['out', '가게 지출'], ['ded', '부가세 빼 주는 것'], ['ask', '확인할 것'], ['own', '개인']]);
 /* 낼 부가세의 막대에서만 오는 거름 */
+/* 날짜 칸이 따로 정하지 않았을 때 고르실 수 있는 첫 날 */
+export const FIRST_DAY = '2015-01-01';
 export const HIDDEN = Object.freeze({ slip: '카드와 현금영수증 매출', tax: '미리 낸 부가세', ruled: '앞서 정하신 대로 적은 것' });
 /* 개인 돈인지와는 다른 물음 */
-const ASIDE = ['dup', 'twice', 'zero'];
+const ASIDE = ['dup', 'split', 'twice', 'zero'];
 const MATCH = Object.freeze({
   all: () => true, in: r => r.io === 'in' && !r.own, out: r => r.io === 'out' && !r.own, ded: r => r.ded, ask: r => r.open, own: r => r.own,
   slip: r => r.io === 'in' && !r.own && !!r.slip, tax: r => !!r.prepaid, ruled: r => !!r.ruled,
@@ -39,18 +41,23 @@ const twinOf = (x, base) => [x.date !== base?.date ? dayKo(x.date) : '', x.g !==
 /* 세지 않은 까닭(why)을 풀어 쓴 말 */
 const WHY = Object.freeze({
   '내 계좌끼리': '사장님 계좌끼리 옮긴 돈이라 매출과 지출에서 뺐습니다.', '이미 적은 카드 매출': '이미 적은 카드 매출이 통장에 들어온 것이라 매출로 두 번 세지 않았습니다.',
-  '다른 파일에 이미 적은 매출': '다른 파일에 있는 같은 매출이라 한 번만 셌습니다.', '이미 적은 매출': '세금계산서나 현금영수증으로 이미 적은 매출이라 두 번 세지 않았습니다.',
+  '다른 파일에 이미 적은 매출': '다른 파일에 있는 같은 매출이라 한 번만 셌습니다.', '이미 적은 매출': '세금계산서나 현금영수증으로 이미 적은 매출이라 두 번 세지 않았습니다.', '세금계산서로 적은 매출': '세금계산서로 이미 적은 매출을 나눠 받은 돈이라 두 번 세지 않았습니다.',
   '건별로 이미 적은 매출': '합쳐서 적은 자료와 건별 자료에 함께 있어 한쪽만 셌습니다.', '더 큰 합계에 든 매출': '합쳐서 적은 자료가 더 커서 그쪽만 셌습니다. 이 거래도 거기에 들어 있습니다.',
   '카드 내역에 이미 적은 지출': '카드 내역으로 이미 적은 지출의 카드값이라 두 번 세지 않았습니다.', '건별로 이미 적은 지출': '건별로 이미 적은 지출이라 달마다 합친 금액은 세지 않았습니다.',
-  '다른 합계와 겹칠 수 있어 큰 쪽만 셈': '같은 달의 지출을 합친 자료가 여럿이라 금액이 가장 큰 것만 셌습니다.', '취소한 결제': '세금계산서로 이미 센 지출을 결제했다가 취소한 것이라 세지 않았습니다.',
+  '계산서로 이미 적은 지출': '세금계산서로 이미 적은 지출의 대금이라 두 번 세지 않았습니다.', '다른 합계와 겹칠 수 있어 큰 쪽만 셈': '같은 달의 지출을 합친 자료가 여럿이라 금액이 가장 큰 것만 셌습니다.', '취소한 결제': '세금계산서로 이미 센 지출을 결제했다가 취소한 것이라 세지 않았습니다.',
+  '돌려받을 보증금': '나중에 돌려받으실 보증금이라 쓴 돈으로 세지 않았습니다.',
   '카드 내역이 오면 적을 지출': '카드값입니다. 사업용 카드 내역을 넣으시면 무엇에 썼는지 하나씩 적습니다.',
 });
 const UNSEEN = '읽은 금액 확인 전';
+/* 통장에서 나간 돈을 맞춰 본 계산서. 아니면 사장님이 바로 아래에서 바로잡으신다 */
+const duesOf = v => `${v.date === v.to ? `${dayKo(v.date)}에` : `${dayKo(v.date)}부터 ${dayKo(v.to)}까지`} 끊은 ${v.name}${v.many ? ' 등' : ''}의 세금계산서 ${v.n > 1 ? `${num(v.n)}장` : won(v.g)}`;
 /* 고른 거래의 자세히 */
 function detailOf(r, d, names = () => '', told = { text: '', acts: [] }) {
   const free = d.kind === 'free', simple = d.kind === 'simple', moved = r.io === 'move' || r.io === 'tax', bank = r.raws.find(x => x.kind === 'bank');
   const raws = r.raws.map((x, i) => ({ ...(x.fid && r.raws.findIndex(y => y.fid === x.fid) === i ? { fid: x.fid, file: x.file } : {}), name: kindKo(x, names), text: [x.file || (x.part ? `${dayKo(x.date)} ${x.name}` : ''), x.line ? `${num(x.line)}번째 줄` : '', x.twin ? (t => (t ? `이 파일에는 ${t}${toward(t)} 적혀 있습니다` : '같은 거래'))(twinOf(x, r.raws.slice(0, i).findLast(y => !y.twin))) : x.kind === 'bank' && r.got && !r.wait ? `${won(r.got)} ${r.pay || r.part ? '보냄' : '들어옴'}` : ''].filter(Boolean).join(', ') }));
   const from = r.part ? [r.say, told.text, bank ? '통장에서 나간 것까지 맞췄습니다.' : ''].filter(Boolean).join(' ') : r.calc ? CALC[r.calc] || '솔리오가 계산해 적었습니다.' : r.mine ? '직접 적으신 거래입니다.' : r.pay ? `세금${/%$/.test(r.why || '') ? ` ${r.why}를` : '을'} 떼고 ${won(r.got)}을 보낸 보수입니다.${bank ? ' 통장에서 나간 것까지 맞췄습니다.' : ''}`
+    : r.cut ? `통장에서 나간 ${won(r.g + r.cut)} 가운데 ${won(r.cut)}은 ${r.dues ? `${duesOf(r.dues)}의 대금으로 보았습니다.` : '세금계산서로 이미 적은 지출의 대금입니다.'} 남은 ${won(r.g)}만 ${r.open ? '따로 여쭙니다' : '셌습니다'}.`
+    : r.dues ? `${duesOf(r.dues)}의 대금으로 보아 두 번 세지 않았습니다.`
     : r.wait ? '카드 매출 자료가 아직 없어 통장에 들어온 돈으로 먼저 적었습니다. 자료가 오면 맞춰 봅니다.'
       : WHY[r.why]
         || (r.why === UNSEEN ? `처음 보는 모양의 파일에서 읽었습니다. 오늘 목록에서 읽은 금액이 맞다고 하시기 전에는 ${r.io === 'in' ? '부가세가 다 든 매출로 셉니다.' : r.io === 'move' ? '취소한 금액을 매출에서 빼지 않습니다.' : '부가세를 빼지 않습니다.'}`
@@ -62,6 +69,7 @@ function detailOf(r, d, names = () => '', told = { text: '', acts: [] }) {
   return { id: r.id, kicker: `${dayKo(r.date)}, ${r.own ? '개인' : r.cat}`, name: r.name, note: r.note, amount: signed(r), raws, more: r.many, from,
     ask: q ? { title: r.ruled ? '앞서 정하신 대로 적은 것' : r.pick ? '정하신 것' : '정해 주실 것', why: q.why, a: q.a, b: q.b, pick: r.pick, group: r.group, mark: r.mark, n: r.n || 1, only: !!r.only } : null,
     own: (!q || ASIDE.includes(q.type)) && !moved ? { a: ['shop', '가게'], b: ['own', '개인'], pick: r.own ? 'own' : 'shop' } : null,
+    due: r.dues || r.apart ? { a: ['due', '계산서 대금'], b: ['apart', '따로 쓴 돈'], pick: r.apart ? 'apart' : 'due' } : null,
     vat, cat: !r.own && !moved ? { value: r.cat, options: [...new Set([r.cat, ...cats])] } : null, mine: !!r.mine, acts: told.acts };
 }
 
@@ -92,7 +100,7 @@ export function buildBook({ data = null, snap = null, ui, state = 'ready', more 
   // 한 해의 일부만 보는 중이면 그 기간을 달 줄에 눌린 것으로 세운다. 누르면 한 해로 돌아간다
   const half = span && !(span[0].endsWith('01-01') && span[1].endsWith('12-31')) ? { label: `${monthOf(span[0])}월부터 ${monthOf(span[1])}월`, left: num(data.months.filter(m => m.m >= span[0].slice(0, 7) && m.m <= span[1].slice(0, 7)).reduce((a, m) => a + m.left, 0)) } : null;
   const chosen = list.find(r => r.id === ui.sel) || null, cur = chosen || (ui.narrow ? null : list[0] || null), asks = data.rows.filter(MATCH.ask).length;
-  const now = snap?.filing || snap?.now, vatOn = now && !free && snap.on;
+  const now = snap?.filing || snap?.now, vatOn = now && !free && snap.on && now.n > 0;
   const shown = [...FILTERS.filter(([k]) => !(free && k === 'ded')), ...(HIDDEN[filter] ? [[filter, HIDDEN[filter]]] : [])];
   const sum = list.reduce((a, r) => (r.own || r.hold || r.io === 'move' || r.io === 'tax' ? a : { i: a.i + (r.io === 'in' ? r.g : 0), o: a.o + (r.io === 'out' ? r.g : 0) }), { i: 0, o: 0 });
   const lost = more?.lost?.length ? `${more.lost.join(', ')} 자료를 읽지 못해 빼고 셌습니다` : '';
@@ -103,7 +111,7 @@ export function buildBook({ data = null, snap = null, ui, state = 'ready', more 
     rows: list, free, simple: data.kind === 'simple', sel: cur?.id || '', picked: !!chosen, none: list.length ? '' : ui.q.trim() ? `「${ui.q.trim()}」에 맞는 거래가 없습니다.` : data.rows.length ? '여기에 맞는 거래가 없습니다.' : '아직 적은 거래가 없습니다. 홈택스와 은행에서 받은 파일을 오늘 목록에 넣으시면 여기에 채워집니다.',
     detail: form || page ? null : cur ? detailOf(cur, data, names, more?.told(cur)) : null, sheet: !!ui.narrow && (ui.sheet === true && !!chosen && !page || !!form), form,
     // 좁은 판에서는 금액부터 보인다. 건수는 금액이 없을 때만 적는다
-    foot: { left: page ? lost : [...(lost ? [lost] : []), ...(ui.narrow && (sum.i || sum.o) ? [] : [`거래 ${num(list.length)}건`]), ...(sum.i ? [`들어온 돈 ${won(sum.i)}`] : []), ...(sum.o ? [`나간 돈 ${won(sum.o)}`] : [])].join(', '), right: vatOn ? { label: `${monthOf(now.deadline)}월에 낼 부가세 예상`, n: now.vat.due } : null } };
+    foot: { left: page ? lost : [...(lost ? [lost] : []), ...(ui.narrow && (sum.i || sum.o) ? [] : [`거래 ${num(list.length)}건`]), ...(sum.i ? [`들어온 돈 ${won(sum.i)}`] : []), ...(sum.o ? [`나간 돈 ${won(sum.o)}`] : [])].join(', '), right: vatOn ? { label: `${dueWord(now)} 예상`, n: now.vat.due } : null } };
 }
 
 /* ── 그리기 ── */
@@ -118,9 +126,9 @@ function numbers(doc, el, text) {
   for (const part of String(text ?? '').split(/([-−]?\d[\d,.]*)/)) if (part) el.append(/^[-−]?\d/.test(part) ? mk(doc, 'span', 'tb-nm', part) : doc.createTextNode(part));
   return el;
 }
-const ROW_H = 42, ROW_H_NARROW = 62, NARROW = 1000;
+const ROW_H = 42, ROW_H_NARROW = 62, NARROW = 1000, PEEK = 40;
 
-/* send(msg): { act: 'filter' | 'month' | 'year' | 'q' | 'sel' | 'back' | 'pick' | 'own' | 'cat' | 'same' | 'dropFile' | 'export' | 'form' | 'typing' | 'close' | 'save' | 'dropMine' | 'undo' | 'retry' | 'size' | 'view' | 'run' | 'tool' | 'field', … } */
+/* send(msg): { act: 'filter' | 'month' | 'year' | 'q' | 'sel' | 'back' | 'pick' | 'own' | 'apart' | 'cat' | 'same' | 'dropFile' | 'export' | 'form' | 'typing' | 'close' | 'save' | 'dropMine' | 'undo' | 'retry' | 'size' | 'view' | 'run' | 'tool' | 'field', … } */
 export function createTaxBookView(host, send, doc, { reduced = () => false } = {}) {
   if (!host || !doc) return { render() {}, clear() {}, title() { return null; }, dispose() {} };
   host.replaceChildren();
@@ -184,6 +192,7 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     out.push(numbers(doc, mk(doc, 'p', 'ex'), d.from + (d.more ? ` 그 밖에 ${num(d.more)}줄이 더 있습니다.` : '')));
     for (const a of d.acts) { const b = btn('lnk told', 'run', a.label, { id: a.id }); b.disabled = a.off; out.push(b); }
     if (d.ask) out.push(h3(d.ask.title), numbers(doc, mk(doc, 'p', 'ex'), d.ask.why + (d.ask.only ? (d.ask.n > 1 ? ' 취소한 거래까지 함께 바꾸고, 같은 물음의 다른 거래는 그대로 둡니다.' : ' 이 거래만 바꿉니다.') : d.ask.n > 1 ? ` 같은 거래 ${num(d.ask.n)}건을 함께 정합니다.` : '')), two(d.ask.title, d.ask.a, d.ask.b, d.ask.pick, 'pick', { group: d.ask.group, mark: d.ask.mark, id: d.id }));
+    if (d.due) out.push(h3('어떤 돈인가요'), two('어떤 돈인가요', d.due.a, d.due.b, d.due.pick, 'apart', { id: d.id }));
     if (d.own) out.push(h3('누구 돈인가요'), two('누구 돈인가요', d.own.a, d.own.b, d.own.pick, 'own', { id: d.id }));
     if (d.vat) out.push(h3('부가세'), numbers(doc, mk(doc, 'p', 'ex'), d.vat));
     if (d.cat) {
@@ -195,23 +204,32 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     if (d.mine) out.push(btn('lnk', 'dropMine', '이 거래 지우기', { id: d.id }));
     return out;
   }
+  /* 적는 칸마다 무엇으로 지었는지(이름, 고를 것, 날의 끝과 끝). 적힌 값은 뺀다 */
+  const made = new WeakMap();
   function formNodes(f) {
     const box = mk(doc, 'form', 'tb-form'), out = [mk(doc, 'h2', '', f.title), mk(doc, 'p', 'ex', f.lead), box];
     box.noValidate = true;
     for (const x of f.fields) {
       const lab = mk(doc, 'label', x.unit ? 'unit' : ''), el = mk(doc, x.options ? 'select' : 'input');
       if (x.options) for (const [v, t] of x.options) { const o = mk(doc, 'option', '', t); o.value = v; el.append(o); }
-      else { el.type = x.date ? 'date' : 'text'; if (x.date) { el.setAttribute('max', x.max); el.setAttribute('min', '2015-01-01'); } else { if (x.max) el.setAttribute('maxlength', String(x.max)); el.setAttribute('placeholder', x.hint || ''); } el.setAttribute('autocomplete', 'off'); if (x.num) el.setAttribute('inputmode', 'numeric'); }
+      else { el.type = x.date ? 'date' : 'text'; if (x.date) { el.setAttribute('max', x.max); el.setAttribute('min', x.min || FIRST_DAY); } else { if (x.max) el.setAttribute('maxlength', String(x.max)); el.setAttribute('placeholder', x.hint || ''); } el.setAttribute('autocomplete', 'off'); if (x.num) el.setAttribute('inputmode', 'numeric'); }
       el.dataset.k = x.key; el.value = x.value || ''; if (x.mine) el.dataset.mine = '1';
       lab.append(mk(doc, 'span', '', x.label), el);
       if (x.unit) lab.append(mk(doc, 'span', 'u', x.unit));
-      box.append(lab);
+      made.set(lab, JSON.stringify({ ...x, value: '', mine: '' })); box.append(lab);
     }
-    if (f.tell) { const p = mk(doc, 'p', 'ex calc'); p.setAttribute('aria-live', 'polite'); box.append(p); }
+    if (f.tell) { const p = mk(doc, 'p', 'ex calc'); p.setAttribute('aria-live', 'polite'); made.set(p, 'calc'); box.append(p); }
     const fail = mk(doc, 'p', 'fail', f.fail); fail.setAttribute('role', 'alert'); fail.hidden = !f.fail;
     const bs = mk(doc, 'div', 'bs'), go = mk(doc, 'button', 'btn go', f.go); go.type = 'submit';
-    bs.append(go, btn('btn', 'close', '그만두기')); box.append(fail, bs);
+    bs.append(go, btn('btn', 'close', f.stop || '그만두기')); made.set(bs, JSON.stringify([f.go, f.stop])); box.append(fail, bs);
     return out;
+  }
+  /* 열려 있는 칸을 다시 지을 때는 달라진 것만 새로 놓는다. 날짜를 글쇠로 치시는 동안 그 칸이 새로 지어지면 치시던 자리를 잃어, 1998을 치셔도 0098년이 된다 */
+  function refit([title, lead, next]) {
+    const box = side.querySelector('.tb-form'), [was, ex] = side.children; let at = box.firstChild; was.replaceWith(title); ex.replaceWith(lead);
+    const drop = to => { while (at !== to) { const gone = at; at = at.nextSibling; gone.remove(); } };
+    for (const n of [...next.children]) { let same = made.has(n) ? at : null; while (same && made.get(same) !== made.get(n)) same = same.nextSibling; if (same) { drop(same); at = same.nextSibling; } else box.insertBefore(n, at); }
+    drop(null);
   }
   /* 적으시는 동안 칸 아래에 서는 셈 한 줄 */
   const tellNow = () => { const p = side.querySelector('.calc'); if (!p) return; let text = ''; try { text = scene?.form?.tell?.(typedIn()) || ''; } catch { /* 셈을 못 해도 적으시는 칸은 그대로 둔다 */ } p.replaceChildren(); numbers(doc, p, text); };
@@ -234,10 +252,10 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     last.side = key; last.sheet = narrow && !!s.sheet;
     // 창 크기가 바뀌어 칸을 다시 지어도 적던 글은 남긴다
     const typed = s.form && id === last.sideId ? typedIn() : null;
-    side.replaceChildren(...(s.form ? formNodes(s.form) : s.detail ? detailNodes(s.detail) : []));
-    if (typed) for (const x of boxes()) { const v = typed[x.dataset.k]; if (v !== undefined && (x.tagName !== 'SELECT' || [...x.children].some(o => o.value === v))) x.value = v; if (x.dataset.k === 'sort' && typed.mine) x.dataset.mine = '1'; }
+    if (typed && side.querySelector('.tb-form')) refit(formNodes(s.form)); else side.replaceChildren(...(s.form ? formNodes(s.form) : s.detail ? detailNodes(s.detail) : []));
+    if (typed) for (const x of boxes()) { const v = typed[x.dataset.k]; if (v !== undefined && v !== x.value && (x.tagName !== 'SELECT' || [...x.children].some(o => o.value === v))) x.value = v; if (x.dataset.k === 'sort' && typed.mine) x.dataset.mine = '1'; }
     tellNow();
-    if (id !== last.sideId || shown) { side.scrollTop = 0; if (was && s.form) side.querySelector('input, select')?.focus(); else if (narrow && s.sheet) side.querySelector('button')?.focus({ preventScroll: true }); } else { side.scrollTop = at; if (hold) (hold === 'cat' ? side.querySelector('.cat') : hold.startsWith('k:') ? boxes().find(x => x.dataset.k === hold.slice(2)) : [...side.querySelectorAll('[data-b]')].find(n => n.dataset.b === hold))?.focus({ preventScroll: true }); }
+    if (id !== last.sideId || shown) { side.scrollTop = 0; if (was && s.form) side.querySelector('input, select')?.focus(); else if (narrow && s.sheet) side.querySelector('button')?.focus({ preventScroll: true }); } else { side.scrollTop = at; const to = !hold ? null : hold === 'cat' ? side.querySelector('.cat') : hold.startsWith('k:') ? boxes().find(x => x.dataset.k === hold.slice(2)) : [...side.querySelectorAll('[data-b]')].find(n => n.dataset.b === hold); if (to && to !== doc.activeElement) to.focus({ preventScroll: true }); }
     last.sideId = id;
     home();
   }
@@ -259,7 +277,7 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     const key = JSON.stringify([page ? null : m, page ? null : years, year, views, tools]);
     if (key === last.months) return;
     last.months = key;
-    const a = doc.activeElement, hold = a && months.contains(a) ? a.dataset?.b : '', at = months.scrollTop, left = months.querySelector('.lane')?.scrollLeft || 0, out = [], nav = views.length ? mk(doc, 'div', 'tb-v') : null;
+    const a = doc.activeElement, hold = a && months.contains(a) ? a.dataset?.b : '', at = months.scrollTop, left = months.querySelector('.lane')?.scrollLeft || 0, slid = months.querySelector('.tb-v')?.scrollLeft || 0, out = [], nav = views.length ? mk(doc, 'div', 'tb-v') : null;
     if (nav) { nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', '볼 것'); for (const v of views) { const b = btn('vw', 'view', v.label, { key: v.key }); b.setAttribute('aria-pressed', String(v.on)); nav.append(b); } }
     // 판을 보는 동안에는 달을 세우지 않는다. 달은 거래를 거르는 것이다
     if (!page) {
@@ -278,9 +296,16 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
     ex.append(...(pack ? [pack] : tools.map(t => toolBtn('btn', t))), btn('btn', 'export', '간편장부로 내보내기'));
     // 좁은 판에서는 달만 옆으로 밀리고 단추 셋은 그 아래에 늘 보인다
     const lane = mk(doc, 'div', 'lane'); lane.append(...out);
-    months.replaceChildren(...(nav ? [nav] : []), ...(out.length ? [lane] : []), ex); months.scrollTop = at; lane.scrollLeft = left;
+    months.replaceChildren(...(nav ? [nav] : []), ...(out.length ? [lane] : []), ex); months.scrollTop = at; lane.scrollLeft = left; if (nav) { nav.scrollLeft = slid; showView(); }
     if (hold) [...months.querySelectorAll('[data-b]')].find(n => n.dataset.b === hold)?.focus({ preventScroll: true });
   }
+  /* 좁은 창에서는 볼 것이 옆으로 밀린다. 고르신 것이 늘 다 보이고, 그 옆에 더 있으면 그것도 조금 보이게 맞춘다 */
+  function showView() {
+    const nav = narrow ? months.querySelector('.tb-v') : null, on = nav?.querySelector('[aria-pressed="true"]'); if (!on || !(nav.scrollWidth > nav.clientWidth)) return;
+    const a = nav.getBoundingClientRect(), b = on.getBoundingClientRect(), x = b.left - a.left + nav.scrollLeft; nav.scrollLeft = Math.max(0, Math.min(Math.max(nav.scrollLeft, x + b.width + PEEK - nav.clientWidth), x - PEEK));
+  }
+  /* 마우스의 휠로도 옆으로 밀 수 있게 한다. 밀대가 보이지 않는 줄이라 그러지 않으면 가려진 것에 닿지 못한다 */
+  const onWheel = e => { const n = narrow && !e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.target?.closest?.('.tb-v, .lane') : null, was = n?.scrollLeft; if (!n) return; n.scrollLeft += e.deltaY; if (n.scrollLeft !== was) e.preventDefault(); };
   function paintFoot(f) {
     const key = JSON.stringify(f);
     if (key === last.foot) return;
@@ -296,7 +321,7 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
   function shutMenu(back = false) { if (menu.hidden) return; const from = menuFrom; menu.hidden = true; menuRow = null; menuFrom = null; from?.setAttribute('aria-expanded', 'false'); if (back) (from?.isConnected !== false && from || scroll).focus({ preventScroll: true }); }
   function openMenu(r, x, y) {
     menuRow = r.id;
-    const items = [...(r.io === 'in' || r.io === 'out' ? (r.ask && !ASIDE.includes(r.ask) ? [] : [['own', r.own ? '가게 돈으로 되돌리기' : '개인 돈으로 빼기', { id: r.id, value: r.own ? 'shop' : 'own' }]]) : []), ['same', '같은 이름만 모아 보기', { name: r.name }]];
+    const items = [...(r.io === 'in' || r.io === 'out' ? (r.ask && !ASIDE.includes(r.ask) ? [] : [['own', r.own ? '가게 돈으로 되돌리기' : '개인 돈으로 빼기', { id: r.id, value: r.own ? 'shop' : 'own' }]]) : []), ...(r.dues || r.apart ? [['apart', r.apart ? '계산서 대금으로 되돌리기' : '따로 쓴 돈으로 세기', { id: r.id, value: r.apart ? 'due' : 'apart' }]] : []), ['same', '같은 이름만 모아 보기', { name: r.name }]];
     showMenu(items.map(([act, label, data]) => btn('', act, label, data)), x, y);
   }
   /* 「적기」에 든 것. 단추의 바로 위에 펼친다 */
@@ -349,9 +374,9 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
   const onSlash = e => { if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || host.hidden || head.hidden || q.closest('[inert]') || e.target?.closest?.('input,textarea,select,[contenteditable="true"]') || [...doc.querySelectorAll('dialog[open],[aria-modal="true"]')].some(n => n.getClientRects?.().length)) return; e.preventDefault(); shutMenu(); q.focus(); q.select?.(); };
   const onScroll = () => paintRows();
   const onDown = e => { if (!menu.hidden && !menu.contains(e.target)) shutMenu(); };
-  const on = [[root, 'click', onClick], [root, 'contextmenu', onContext], [root, 'input', onInput], [root, 'change', onChange], [root, 'submit', onSubmit], [root, 'keydown', onKey], [pane, 'compositionend', e => onInput({ target: e.target, isComposing: false })], [q, 'compositionstart', () => { composing = true; }], [q, 'compositionend', () => { composing = false; send({ act: 'q', value: q.value }); }], [scroll, 'scroll', onScroll], [doc, 'keydown', onSlash], [doc, 'pointerdown', onDown]];
+  const on = [[root, 'click', onClick], [root, 'contextmenu', onContext], [root, 'input', onInput], [root, 'change', onChange], [root, 'submit', onSubmit], [root, 'keydown', onKey], [pane, 'compositionend', e => onInput({ target: e.target, isComposing: false })], [q, 'compositionstart', () => { composing = true; }], [q, 'compositionend', () => { composing = false; send({ act: 'q', value: q.value }); }], [scroll, 'scroll', onScroll], [root, 'wheel', onWheel], [doc, 'keydown', onSlash], [doc, 'pointerdown', onDown]];
   for (const [t, k, fn] of on) t.addEventListener(k, fn);
-  function measure() { if (host.hidden) return; const w = root.clientWidth || win?.innerWidth || 1440, n = w <= NARROW; if (n !== narrow) { narrow = n; root.dataset.narrow = n ? '1' : ''; drawn = ''; last.side = ''; if (scene) { paintRows(true); paintSide(scene); } send({ act: 'size', narrow: n }); } else if (scene && !host.hidden) paintRows(); }
+  function measure() { if (host.hidden) return; const w = root.clientWidth || win?.innerWidth || 1440, n = w <= NARROW; if (n !== narrow) { narrow = n; root.dataset.narrow = n ? '1' : ''; drawn = ''; last.side = ''; if (scene) { paintRows(true); paintSide(scene); } send({ act: 'size', narrow: n }); } else if (scene && !host.hidden) paintRows(); showView(); }
   const ro = typeof win?.ResizeObserver === 'function' ? new win.ResizeObserver(() => measure()) : null;
   ro?.observe(root);
 
@@ -365,7 +390,9 @@ export function createTaxBookView(host, send, doc, { reduced = () => false } = {
       if (s.narrow !== narrow) { const n = narrow; void Promise.resolve().then(() => send({ act: 'size', narrow: n })); }
       const ready = s.state === 'ready' && !!s.rows, came = ready && !wait.hidden && doc.activeElement === h1, page = !!s.page;
       wait.hidden = ready;
-      for (const n of [months, side, foot]) n.hidden = !ready;
+      // 아래 줄에 적을 것이 없으면(새 기간의 자료가 아직 없거나 면세 가게의 판) 빈 띠를 세우지 않는다
+      const bare = !s.foot?.left && !s.foot?.right; foot.hidden = !ready || bare; root.dataset.bare = ready && bare ? '1' : '';
+      for (const n of [months, side]) n.hidden = !ready;
       for (const n of [head, mid]) n.hidden = !ready || page;
       pane.hidden = !ready || !page; root.dataset.parts = ready && s.views.length ? '1' : ''; root.dataset.page = ready && page ? '1' : '';
       if (!ready) { rowsNow = []; last = {}; drawn = ''; shutMenu(); wait.replaceChildren(mk(doc, 'p', '', s.say), ...(s.state === 'failed' ? [btn('btn', 'retry', '다시 열기')] : [])); wait.setAttribute('role', 'status'); return; }
