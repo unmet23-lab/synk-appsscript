@@ -138,6 +138,88 @@ test('수업 활동지의 이름, 묻는 말, 보기는 양식과 글자까지 �
   assert.deepEqual(줄, LINES.slice(0, 16).map(l => [l.label, l.ask, l.eg]));
 });
 
+/* 활동지를 사진으로 찍어 옮긴 글. 아래 꼴은 2026-12-26에 채운 활동지 사진 두 장씩을 여러 AI와 휴대폰 글자 인식에 넣어 받은 글에서 땄다 */
+const 읽기 = 글 => { const 남은 = [], 읽은 = readSheetText(글, 남은); return { 읽은, 남은 }; };
+const 답 = { name: '한땀 수선집', type: '옷 고쳐 주는 동네 수선집', goods: '바지 기장, 허리 줄이기\n지퍼 갈기', price: '바지 6,000원, 허리 9,000원\n지퍼 12,000원부터', worry: '너무 짧아질까 봐\n얼마나 걸리는지', terms: '월~토 10시에서 19시, 일요일 쉼\n맡기고 이틀 뒤 찾기' };
+const 열여섯 = LINES.slice(0, 16), 한줄 = id => (답[id] ?? '').replace(/\n/g, ' / ');
+/** 활동지 원고에서 눈에 보이는 글만. 손으로 적는 자리에는 적은 답을 넣고, 사람이 옮길 때처럼 번호가 바뀌면 한 줄을 띈다 */
+function 종이(적은 = {}) {
+  let i = -1;
+  return readFileSync(new URL('../docs/SHIFT/수업상자_20261224/_src_활동지.html', import.meta.url), 'utf8').replace(/^.*<body>/s, '')
+    .replace(/<svg.*?<\/svg>/gs, 'SYNK').replace(/<div class="쓰">.*?<\/div>/gs, () => `\n${적은[IDS[++i]] ?? ''}\n`)
+    .replace(/<b class="번">/g, '\n¶').replace(/<q>/g, '「').replace(/<\/q>/g, '」').replace(/&nbsp;/g, ' ').replace(/<em>|<\/(?:p|div|h\d|b|small|em|header|footer)>/g, '\n').replace(/<\/span>/g, ' ').replace(/<[^>]+>/g, '')
+    .split('\n').map(줄 => 줄.trim()).filter(Boolean).join('\n').replace(/¶/g, '\n');
+}
+
+test('활동지에 인쇄된 글은 답으로도 남은 글로도 읽지 않는다', () => {
+  // 활동지의 문장을 바꾸거나 더했는데 shop-sheet.mjs의 PRINTED가 옛 문장이면 여기서 그 문장이 남는다
+  assert.deepEqual(읽기(종이()), { 읽은: {}, 남은: [] });
+  assert.deepEqual(읽기(`${종이()}\n${종이()}`), { 읽은: {}, 남은: [] }, '두 번 붙여도');
+  assert.deepEqual(읽기(종이(답)), { 읽은: 답, 남은: [] });
+  // 물음만 있고 번호와 이름이 없는 글, 사진에서 한두 글자가 틀린 글
+  assert.deepEqual(읽기(열여섯.map(l => `${l.ask}\n${l.eg}\n${답[l.id] ?? ''}`).join('\n')).읽은, 답);
+  assert.deepEqual(읽기(종이(답).replace('검색할 때 치는', '검색할 떄 치는').replace('추가 비용은', '추가 비옹은').replace('3번은 비워 두었다가', '3변은 비워 두었다가').replace('제철 과일 1호', '제절 과일 1호')), { 읽은: 답, 남은: [] });
+});
+
+test('활동지를 표나 목록으로 정리해 준 글에서도 적은 답만 읽는다', () => {
+  const 납작 = Object.fromEntries(Object.keys(답).map(id => [id, 한줄(id)])), 빈칸 = ['(빈칸)', '(비어 있음)', '*(미기재)*', '(적힌 내용 없음)', '-', ''];
+  const 표 = (줄, 머리) => [`| ${머리.join(' | ')} |`, `|${머리.map(() => '---').join('|')}|`, ...줄.map(칸 => `| ${칸.join(' | ')} |`)].join('\n');
+  const 뒷말 = '\n\n**아직 채우지 않은 곳**\n- **빈칸:** 3, 6, 8번입니다. 3번은 16번까지 채운 뒤 맨 마지막에 적으시면 됩니다.\n- **그 밖의 칸:** 적은 날도 비어 있습니다.';
+  const 꼴 = {
+    '물음 없는 표': 표(열여섯.map((l, i) => [i + 1, l.label, 한줄(l.id) || 빈칸[i % 6]]), ['번호', '항목', '적은 내용']) + 뒷말,
+    '물음 있는 표': `### 1. 우리 가게 한 장 (1번~16번)\n* **적은 날**: *(미기재)*\n\n${표(열여섯.map((l, i) => [`**${i + 1}**`, `**${l.label}**`, l.ask, 한줄(l.id) || 빈칸[i % 6]]), ['번호', '항목', '질문 안내', '작성 내용'])}${뒷말}`,
+    '목록': `## 앞면\n\n${열여섯.map((l, i) => `- **${i + 1}. ${l.label}${i === 3 ? '(하는 일)' : ''}:** ${한줄(l.id) || 빈칸[i % 6]}`).join('\n')}${뒷말}`,
+    '물음과 보기를 이름표로 가른 글': 열여섯.map((l, i) => `${i + 1}. ${l.label}\n- 질문: ${l.ask}\n- 보기: ${l.eg}\n- 손글씨: ${한줄(l.id) || 빈칸[i % 6]}`).join('\n\n') + 뒷말,
+    '앞뒤를 제목으로 가른 목록': `회색 글씨는 연두지붕 케이크 공방의 보기라서 뺐습니다.\n\n${[열여섯.slice(0, 9), 열여섯.slice(9)].map((쪽, k) => `**${k ? '뒷' : '앞'}면**\n\n${쪽.map((l, i) => `${k * 9 + i + 1}. **${l.label}**: ${한줄(l.id) || '(빈칸)'}`).join('\n')}`).join('\n\n')}`,
+    '칸마다 줄이 바뀐 표': ['번호', '항목', '적은 내용', ...열여섯.flatMap((l, i) => [String(i + 1), l.label, 한줄(l.id) || '(빈칸)'])].join('\n'),
+    '제목과 문단으로 띄어 적고 빈칸은 말하지 않은 글': `두 장을 읽었습니다.\n\n${열여섯.map((l, i) => `### ${i + 1}. ${l.label}\n\n${l.ask}\n\n${l.eg}${답[l.id] ? `\n\n**${한줄(l.id)}**` : ''}`).join('\n\n')}`,
+    '줄을 띄지 않고 답에 이름표를 붙인 글': `사진의 글을 옮겼습니다.\n${열여섯.map((l, i) => `${i + 1} ${l.label}\n${l.ask}\n${l.eg}${답[l.id] ? `\n답: ${한줄(l.id)}` : ''}`).join('\n')}`,
+    '번호만': `**앞.jpg**\n\n${열여섯.map((l, i) => `${i + 1}. ${한줄(l.id) || 빈칸[i % 5]}`).join('\n')}\n\n**손님에게 바로 보낼 답장 셋**\n\n- **첫째**\n  - 손님 문자: 바지 밑단 얼마예요?`,
+    '빈 번호를 건너뛴 글': 열여섯.map((l, i) => 답[l.id] && `* **${i + 1}**: ${한줄(l.id)}`).filter(Boolean).join('\n'),
+  };
+  for (const [이름, 글] of Object.entries(꼴)) assert.deepEqual(읽기(글).읽은, 납작, 이름);
+  assert.deepEqual(읽기(꼴['번호만']).남은, ['손님 문자: 바지 밑단 얼마예요?'], '답장 칸은 어느 줄에도 넣지 않는다');
+  assert.deepEqual(읽기(꼴['앞뒤를 제목으로 가른 목록']).남은, ['회색 글씨는 연두지붕 케이크 공방의 보기라서 뺐습니다.'], '옮긴 쪽의 말은 인쇄된 글이 들어 있어도 자르지 않는다');
+});
+
+test('번호만 붙은 글은 활동지로 볼 까닭이 있을 때만 읽는다', () => {
+  const 적은 = ['한땀 수선집', '옷 고쳐 주는 동네 수선집', '아끼던 옷을 다시 입게', '바지 기장, 지퍼 갈기', '바지 6,000원', '교복 산 학생', '너무 짧아질까 봐', '핀을 꽂아 맞춘다', '8년째', '입어 보기', '시장 골목 간판', '네 해 놓을게요', '깨끗한 흰 벽', '최저가', '역 앞 세탁소', '월~토 10시에서 19시'];
+  const 번호 = (글, 처음 = 0) => 글.map((줄, i) => `${처음 + i + 1}. ${줄}`).join('\n');
+  assert.deepEqual(읽기(번호(적은)).읽은, Object.fromEntries(적은.map((줄, i) => [IDS[i], 줄])), '다섯째에만 금액이 있다');
+  assert.deepEqual(읽기(번호(적은.slice(9), 9)).읽은, Object.fromEntries(적은.slice(9).map((줄, i) => [IDS[9 + i], 줄])), '뒤쪽만 옮긴 글');
+  assert.deepEqual(읽기(`${번호(적은.slice(9), 9)}\n손님 문자: 토요일도 해요?\n내 답장: 네, 열어요.`), { 읽은: Object.fromEntries(적은.slice(9).map((줄, i) => [IDS[9 + i], 줄])), 남은: ['손님 문자: 토요일도 해요?', '내 답장: 네, 열어요.'] });
+  // 번호를 붙인 상품 목록은 가게 이름이나 하는 일로 읽지 않는다
+  const 상품 = '아메리카노 라떼 모카 녹차 홍차 케이크 쿠키 빵 잼 우유 주스 물 차 떡 죽 국'.split(' ');
+  assert.deepEqual(읽기(번호(상품)).읽은, {}); assert.equal(읽기(번호(상품.map(줄 => `${줄} 4,000원`))).읽은.name, undefined);
+});
+
+test('어느 줄의 답인지 알 수 없는 활동지 글은 아무 칸에도 넣지 않고 남은 글로 돌려준다', () => {
+  // 휴대폰의 글자 인식은 왼쪽 인쇄 글을 먼저 다 적고 오른쪽 답을 몰아 준다. 줄마다 한 칸씩 띄거나 한 번도 띄지 않는다
+  const 인쇄 = i => [`${i + 1} ${LINES[i].label}`, LINES[i].ask, LINES[i].eg], 적은 = Object.values(답);
+  for (const 사이 of ['\n\n', '\n']) {
+    const 몰아 = [...[0, 1, 2, 3, 4].flatMap(인쇄), ...적은.slice(0, 4), ...[5, 6].flatMap(인쇄), 적은[4], ...[7, 8].flatMap(인쇄)].join(사이);
+    assert.deepEqual(읽기(몰아).읽은, {}, 사이.length === 2 ? '띄어 적은 글' : '붙여 적은 글');
+    assert.deepEqual(읽기(몰아).남은.join('\n'), 적은.slice(0, 5).join('\n'));
+  }
+});
+
+test('활동지가 아닌 글은 전처럼 읽는다', () => {
+  assert.deepEqual(readSheetText(`${TITLE}\n\n이름: 봄날\n파는 것:\n  1. 커트\n  2. 펌\n  3. 염색\n  4. 매직\n  5. 클리닉\n  6. 두피`), { name: '봄날', goods: '1. 커트\n2. 펌\n3. 염색\n4. 매직\n5. 클리닉\n6. 두피' });
+  const 조건 = { terms: ['월요일 휴무', '이틀 전 예약', '반려동물 안 됨', '현금과 카드', '주차 두 대'].map((줄, i) => `${i + 1}. ${줄}`).join('\n') };
+  assert.deepEqual(readSheetText(sheetText(조건)), 조건);
+  assert.deepEqual(readSheetText('| 메뉴 | 가격 |\n|---|---|\n| 아메리카노 | 4,000원 |\n| 라떼 | 4,500원 |'), { goods: '아메리카노 4,000원\n라떼 4,500원' });
+  assert.deepEqual(readSheetText('이름: 봄날꽃집\n값: (빈칸)\n\n**뒷면**\n\n말투: 네, 됩니다'), { name: '봄날꽃집', tone: '네, 됩니다' }, '빈칸이라고 적은 칸에 아랫줄의 제목을 넣지 않는다');
+  // 물음 하나를 통째로 답에 옮겨 적은 가게와, 보기와 같은 말을 답으로 적은 가게
+  assert.deepEqual(읽기(`11 알게 되는 길\n${LINES[10].ask}\n${LINES[10].eg}\n${LINES[10].eg}`).읽은, { way: LINES[10].eg });
+});
+
+test('아주 긴 글을 붙여도 멈추지 않는다', () => {
+  const 물음 = LINES[0].ask, 시작 = performance.now();
+  for (const 글 of ['(', '* ', '| ', '보기', ' ', '1 ', '\n', '「', '가'].map(말 => `${물음}${말.repeat(Math.floor(38000 / 말.length))}x${물음}`)) readSheetText(글, []);
+  for (let i = 0; i < 20; i++) readSheetText(종이(답), []);
+  assert.ok(performance.now() - 시작 < 4000, `${Math.round(performance.now() - 시작)}밀리초`);
+});
+
 test('주소에 싣고 다시 읽는다', async () => {
   const 코드 = await packSheet(보기);
   assert.match(코드, /^b[A-Za-z0-9_-]+$/);
