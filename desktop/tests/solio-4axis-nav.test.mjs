@@ -311,7 +311,7 @@ test('화면이 자리 셋을 잇는다: 머리 탭, 오늘 한 목록, 더 보�
   assert.ok(src.includes('app.seg.hidden = !g;'), '장면에 축이 없으면(자리 셋) 머리의 옛 탭 줄이 숨는다');
   assert.match(src, /data-orb-act="settings-toggle" data-settings-btn aria-expanded="false"/, '설정 곁방은 그대로 쓴다(머리에서는 숨고 더 보기가 연다)');
   assert.match(src, /data-orb-act="palette-open" data-palette-btn/);
-  assert.ok(src.includes("createTodayListView(ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => reduced() });"), '오늘의 모든 누름은 조정기 하나로 간다');
+  assert.ok(src.includes("createTodayListView(ocEl, msg => { onAction('today-list', msg); }, doc, { reduced: () => reduced(), writer: createReplyView });"), '오늘의 모든 누름은 조정기 하나로 간다');
   assert.ok(src.includes("const back = button('subnav-back', '', { 'data-orb-act': 'subnav', 'data-orb-arg': nav.back.key });"), '돌아가는 곳은 장면이 정한다');
   assert.match(src, /data-office-subnav/);
   assert.match(src, /data-command-palette/);

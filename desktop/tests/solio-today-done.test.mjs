@@ -246,13 +246,17 @@ const ROOMS = [
   ['업무 폴더를 골랐다', 'setup:ops-folder', { setup: setup({ opsNoFolder: true }) }, { setup: setup({ opsNoFolder: false }) }, true],
   ['가게 정보를 채웠다', 'setup:canon', { check: CHECK(BIZ), setup: setup({ canon: canon('') }) }, { check: CHECK(['biz', 'ok']), setup: setup({ canon: canon('망원동 케이크 가게') }) }, true],
   ['가게 정보를 비워 둔 채 줄만 빠졌다', 'setup:canon', { check: CHECK(BIZ), setup: setup({ canon: canon('') }) }, { check: CHECK(['biz', 'ok']), setup: setup({ canon: canon('') }) }, false],
+  ['메일 문의 먼저 읽어 두기를 켰다', 'setup:mail', { setup: setup({ mailOff: true }) }, { setup: setup({}) }, true, { on: true }],
+  ['메일 문의를 켜지 못한 채 줄만 빠졌다', 'setup:mail', { setup: setup({ mailOff: true }) }, { setup: setup({}) }, false, { on: false }],
 ];
-for (const [name, card, was, next, fine] of ROOMS) test(`다른 방에 다녀왔더니 ${name}. ${fine ? '끝낸 것이다' : '끝냈다고 하지 않는다'}`, async t => {
+for (const [name, card, was, next, fine, mail] of ROOMS) test(`다른 방에 다녀왔더니 ${name}. ${fine ? '끝낸 것이다' : '끝냈다고 하지 않는다'}`, async t => {
   const h = await rig(t, async h => { h.src = was; await CHORE(h); });
   h.go(card);
   const title = h.today.bands.now.rows.concat(h.today.bands.setup.rows).find(r => r.id === card).title;
   h.core.todayHandle({ act: 'c', id: 'act:' + h.today.detail.acts[0].id });
-  await h.away(() => { h.src = next; });
+  // 메일 줄은 가게 자료의 mail에서 서고 빠지므로 둘을 함께 바꾼다
+  const read = h.s.api.snapshot, put = data => ({ ...data, mail: { reading: false, ...mail } });
+  await h.away(() => { h.src = next; if (mail) { h.core.opsData = put(h.core.opsData); h.s.api.snapshot = async () => { const r = await read(); return { ...r, data: put(r.data) }; }; } });
   assert.ok(![...h.today.bands.now.rows, ...h.today.bands.setup.rows].some(r => r.id === card), '줄은 없어졌다');
   assert.deepEqual([h.deck.phase, h.deck.cheer?.title || '', h.done()], fine ? ['cheer', title, [title]] : ['card', '', []]);
   h.rest();

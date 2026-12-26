@@ -65,12 +65,14 @@ function inbox(estimate){
     const id=digest('case',t.boxId,t.id);
     const body=String(t.evidence||t.request||'').slice(0,1000);
     const box=data.boxes?.find(b=>b.id===t.boxId);
-    const paused=!!(box&&box.phase!=='complete');
+    // 끝까지 읽은 적이 없는 메일함(unread)이면 카드를 멈춘다. 읽은 뒤에 연결이 끊겼으면(problem) 답이 더 왔는지 알 수 없어 주문은 멈추고,
+    // 답장은 보내기 전에 새로 훑어 보므로 그대로 보인다(solio-reply-ready.cjs). 새 메일을 다시 확인하는 동안에는 둘 다 멈추지 않는다
+    const unread=!!(box&&!(box.settled??box.phase==='complete')),paused=unread||!!box?.problem;
     const allowed=!paused&&t.status==='reply'&&(!t.repliedSinceRequest||t.orderFields&&t.orderMail?.supplement===true)&&!t.sentQuoteReply&&!t.needsReceiptReview&&t.reading?.complete===true&&
       !t.activityId&&!t.orderMail?.blocked&&!refused.test(body);
     const date=day(t.lastAt);
     const ref='M'+id.slice(0,12);
-    return {t,ref,proof:t.orderMail,closed:data.closedAt,allowed,paused,
+    return {t,ref,proof:t.orderMail,closed:data.closedAt,allowed,paused,unread,
       row:allowed&&date&&body&&!data.closedAt ? {문의번호:'inbox-'+id.slice(0,24),건번호:ref,고객:ref,날짜:date,방향:'수신',내용:body,동의:''}:null};
   });
 }
