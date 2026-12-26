@@ -457,7 +457,7 @@ const askName = title => title.replace(/(문의|연락)에 (?:답하기|답변�
 /* 가게 업무의 줄(2026-12-22): 본체(src/solio-daily-brief.cjs)가 종류마다 하나씩 낸 카드이고, 여는 자리(open)가 있는 것이 이것이다. 첫 줄은 설명, 나머지 줄은 「이름  값」이다.
    끝내는 일은 그 방에서 하고, 끝나면 카드가 없어져 줄도 빠진다. 넘긴 줄은 카드 번호에 날짜가 있어 다음 날 남아 있으면 다시 선다.
    주문의 줄은 넘긴 날에도 새 주문이나 새 답이 더해지면 다시 선다(지문 뒤에 붙는 주문 번호) */
-const WORK_RANK = Object.freeze({ hand: 107, change: 118, reply: 119, money: 205, quiet: 206, send: 207, cash: 208, job: 209, people: 390 });
+const WORK_RANK = Object.freeze({ hand: 107, change: 118, reply: 119, eve: 204, money: 205, quiet: 206, send: 207, cash: 208, job: 209, people: 390 });
 function fromWork(c, at) {
   // 손님께 먼저 연락하는 일은 오늘이 아니라 이번 주의 일이다. 넘기면 그 주에는 다시 서지 않는다(번호가 주마다 바뀐다)
   const name = /^day-([a-z]+)-/.exec(c.id)?.[1], week = name === 'people';
@@ -483,7 +483,7 @@ function fromWorkPack(c, today, at) {
 function packItem(p, jobs, ui) {
   const base = { ...p.row }, one = jobs.length === 1 ? jobs[0] : null, cur = jobs.find(j => j.key === ui.ask || j.key === ui.sel) || jobs[0];
   if (one) return { ...base, owner: one.key, title: one.title, line: one.lead, fp: one.fp, detail: { kind: 'card', head: one.title, lead: one.lead, table: one.table, draft: one.draft, facts: [], note: '', acts: one.acts } };
-  const title = cutTitle(p.many(jobs.length));
+  const title = cutTitle(p.many(jobs.length, jobs));
   return { ...base, title, line: jobs.map(j => j.who).slice(0, 2).join(', '), fp: fpOf(...jobs.map(j => j.fp)),
     detail: { kind: 'reply', head: title, lead: p.lead, cur: cur.key, more: p.more, unit: p.unit,
       asks: jobs.map(j => ({ id: j.key, key: j.key, who: j.who, title: j.title, when: j.when, said: '', lead: j.lead, table: j.table, facts: [], draft: j.draft?.text || '', label: j.draft?.label || '', note: '', fail: false, fp: j.fp, acts: j.acts })) } };

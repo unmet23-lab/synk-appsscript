@@ -187,7 +187,7 @@ test('끝냈다는 소식에는 누른 단추가 실제로 한 일이 함께 간
   assert.deepEqual([none.finished, none.calls.filter(([n]) => n === 'passed').length, none.scene.toast.text], [0, 1, '계획서 없이 시작합니다.']);
   // 가게 장부에 적는 일과 매출 장부의 돈
   const book = input => howOf({ label: '', run: { ops: { work: { section: 'ledger', input } } } });
-  assert.deepEqual([{ op: 'sent' }, { op: 'deliver', rest: true }, { op: 'deposit' }, { op: 'payment' }, { op: 'follow', result: 'done' }, { op: 'follow', result: 'skip' }, { op: 'complete' }].map(book), ['sent', 'hand', 'paid', 'paid', 'again', 'left', '']);
+  assert.deepEqual([{ op: 'sent' }, { op: 'deliver', rest: true }, { op: 'deposit' }, { op: 'payment' }, { op: 'follow', result: 'done' }, { op: 'follow', result: 'skip' }, { op: 'eve' }, { op: 'complete' }].map(book), ['sent', 'hand', 'paid', 'paid', 'again', 'left', 'eve', '']);
   assert.deepEqual([{ label: '받았어요', run: { ops: { money: {} } } }, { label: '이대로 두기', run: { ops: { money: {} } } }, { run: { ops: { mark: 'seen' } } }, { run: { fix: {} } }, {}, null].map(howOf), ['paid', '', 'seen', '', '', '']);
 });
 

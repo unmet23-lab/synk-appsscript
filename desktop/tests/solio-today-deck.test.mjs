@@ -791,10 +791,10 @@ test('저장된 기록이 깨졌어도 새로 시작한다', () => {
 });
 
 test('친구의 말과 머리 글에는 가운뎃점과 줄표가 없고, 여섯 친구 모두 어느 때나 할 말이 있다', () => {
-  const kinds = ['reply', 'hand', 'heard', 'quiet', 'send', 'slot', 'paid', 'due', 'cash', 'job', 'account', 'found', 'look', 'setup', 'slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'income', ''], all = [];
+  const kinds = ['reply', 'hand', 'eve', 'heard', 'quiet', 'send', 'slot', 'paid', 'due', 'cash', 'job', 'account', 'found', 'look', 'setup', 'slip', 'wage', 'staff', 'bill', 'cashbill', 'owed', 'taxed', 'pre', 'report', 'short', 'income', ''], all = [];
   for (const b of BOT_ORDER) {
     for (const k of kinds) all.push(giveSay(b, k, 1), giveSay(b, k, 3));
-    for (let i = 0; i < 4; i++) for (const o of [{}, { paid: true }, { last: true }, { how: 'sent' }, { how: 'hand' }, { how: 'hand', paid: true }, { how: 'again' }, { how: 'book' }]) all.push(cheerSay(b, i, o));
+    for (let i = 0; i < 4; i++) for (const o of [{}, { paid: true }, { last: true }, { how: 'sent' }, { how: 'hand' }, { how: 'hand', paid: true }, { how: 'again' }, { how: 'eve' }, { how: 'book' }]) all.push(cheerSay(b, i, o));
     for (const s of ['off', 'done']) all.push(firstSay(b, s));
     for (let i = 0; i < 2; i++) for (const o of [{}, { night: true }, { state: 'off' }, { week: 2, kind: 'found' }, { first: true }]) all.push(pokeSay(b, i, o));
   }

@@ -8,6 +8,7 @@ const ledger=require('../src/solio-daily-ledger.cjs');
 const {brief,purse}=require('../src/solio-daily-brief.cjs');
 const service=require('../src/solio-studio-service.cjs');
 const growth=require('../src/solio-daily-growth.cjs');
+const {marks}=require('../src/solio-daily-marks.cjs');
 const finance=require('../src/solio-daily-finance.cjs');
 const {makeLink}=require('../src/solio-studio-confirm.cjs');
 const {createOps}=require('../src/solio-ops-host.cjs');
@@ -61,6 +62,101 @@ test('확정한 주문은 받은 돈, 잔금 날, 건네는 날을 차례대로 
   h.ctx.today='2026-12-24';assert.equal(h.step(),'due');
   h.edit('deposit',{...yes,amount:20000,due:''});
   assert.equal(h.step(),'done');
+});
+const HELLO='안녕하세요, 약속한 날이 다가와 한 번 더 확인드립니다.',ASK='그대로 준비해도 괜찮을까요? 바뀐 점이 있으면 편하게 말씀해 주세요.';
+test('받는 날 하루 앞 낮부터 확인 글을 보낼 때가 된다. 확인했다고 적으면 끝나고, 날이나 시각을 옮기면 다시 묻는다',()=>{
+  const f=fixture({confirmed:true,confirmedAt:now-2*day}),at=(on,hhmm)=>{Object.assign(f.ctx,{today:on,nowHHmm:hhmm});const r=f.row();return [r.eve,r.can.includes('eve'),!!r.draft];};
+  const none=['',false,false],ask=['ask',true,true],done=['done',false,false],check=()=>f.edit('eve',yes,now+day);
+  assert.deepEqual([at('2026-12-22','23:59'),at('2026-12-23','11:59')],[none,none]);
+  assert.throws(check,/최신 주문/,'아직 때가 아니면 적지 않는다');
+  assert.deepEqual(at('2026-12-23','12:00'),ask);
+  assert.equal(f.step(),'paid','지금 할 일의 걸음은 바꾸지 않는다');
+  assert.throws(()=>f.edit('eve'),/최신 주문/);
+  check();
+  assert.deepEqual(at('2026-12-23','12:01'),done);
+  assert.throws(check,/최신 주문/,'두 번 적지 않는다');
+  f.undo();
+  assert.deepEqual(at('2026-12-23','12:02'),ask,'되돌리면 다시 묻는다');
+  check();f.o.time='16:00';
+  assert.deepEqual(at('2026-12-23','13:00'),ask,'확인한 것은 앞의 시각이다');
+  check();f.o.date='2026-12-25';
+  assert.deepEqual([at('2026-12-23','14:00'),at('2026-12-24','14:00')],[none,ask]);
+  assert.deepEqual([at('2026-12-25','09:00'),at('2026-12-26','14:00')],[none,none],'그날이 되면 건네는 일이 맡는다');
+  assert.throws(check,/최신 주문/);
+  // 시계를 모르면 앞당겨 묻지 않는다
+  assert.deepEqual(at('2026-12-24',undefined),none);
+  // 견적과 취소한 주문, 바꾸는 조건이 있는 주문, 건넨 주문은 묻지 않는다
+  for(const over of [{confirmed:false},{cancelled:true,confirmed:false},{pending:{version:2,item:'머그컵',count:3,price:15000,amount:45000,date:'2026-12-24',time:'14:00',terms:'',expires:now+6*day}}]){
+    const g=fixture({confirmed:true,confirmedAt:now-2*day,...over});Object.assign(g.ctx,{today:'2026-12-23',nowHHmm:'15:00'});
+    assert.equal(g.row().eve,'',JSON.stringify(Object.keys(over)));
+  }
+  const g=fixture({confirmed:true,confirmedAt:now-2*day});Object.assign(g.ctx,{today:'2026-12-23',nowHHmm:'15:00'});
+  g.edit('deliver',{...yes,date:'2026-12-23'});assert.equal(g.row().eve,'');
+});
+test('오늘 막 정한 약속은 오늘 다시 묻지 않고, 하루 앞이 쉬는 날이면 그 앞의 여는 날부터 묻는다',()=>{
+  const eve=(over,canon,on,hhmm)=>{const f=fixture({confirmed:true,confirmedAt:now-2*day,...over});Object.assign(f.ctx,{today:on,nowHHmm:hhmm,canon});return f.row().eve;};
+  const noon=Date.UTC(2026,11,23,3);
+  assert.deepEqual([eve({confirmedAt:noon},{},'2026-12-23','15:00'),eve({confirmedAt:undefined,issuedAt:noon},{},'2026-12-23','15:00'),eve({confirmedAt:noon-day},{},'2026-12-23','15:00')],['','','ask']);
+  // 조건을 바꿔 다시 확정한 주문은 처음 확정한 때가 그대로 남는다. 바꾼 때를 함께 본다
+  const again=at=>{const f=fixture({confirmed:true,confirmedAt:now-2*day});f.data.daily.records={[id]:{version,eve:'2026-12-24 11:00',changes:[{at}]}};Object.assign(f.ctx,{today:'2026-12-23',nowHHmm:'15:00'});return f.row().eve;};
+  assert.deepEqual([again(noon),again(noon-day)],['','ask']);
+  // 받는 날은 목요일이다. 수요일에 쉬면 화요일 낮부터, 화요일도 쉬면 월요일 낮부터 묻는다
+  const shut=pricing=>['2026-12-21 13:00','2026-12-22 11:00','2026-12-22 13:00','2026-12-23 09:00'].map(s=>eve({},{pricing},...s.split(' ')));
+  assert.deepEqual(shut('휴무일: 수요일'),['','','ask','ask']);
+  assert.deepEqual(shut('휴무일: 화요일, 2026-12-23'),['ask','ask','ask','ask']);
+  assert.deepEqual(shut('휴무일: 연중무휴'),['','','','']);
+  assert.deepEqual(shut('휴무일: 그때그때 다름'),['','','',''],'쉬는 날을 읽지 못하면 하루 앞만 본다');
+});
+test('확인 글에는 날과 시각, 품목과 수량, 그날까지 받을 돈만 든다',()=>{
+  const say=(over={},act=()=>{},canon={})=>{
+    const f=fixture({confirmed:true,confirmedAt:now-2*day,...over});f.ctx.canon=canon;act(f);
+    Object.assign(f.ctx,{today:'2026-12-23',nowHHmm:'13:00'});
+    const text=f.row().draft.split('\n');
+    assert.deepEqual([text[0],text.at(-1)],[HELLO,ASK]);
+    return text.slice(1,-1);
+  },when='12월 24일 목요일 오후 2시, ',pay=(paid,due='')=>f=>f.edit('payment',{...yes,paid,due});
+  assert.deepEqual(say(),[when+'머그컵 2개입니다.'],'받은 돈을 아직 적지 않았으면 돈을 말하지 않는다');
+  assert.deepEqual([say({},pay(0)),say({},pay(10000)),say({},pay(30000))].map(x=>x.slice(1)),[['금액은 30,000원입니다.'],['남은 금액은 20,000원입니다.'],[]]);
+  assert.deepEqual([say({},pay(10000,'2026-12-24')),say({},pay(10000,'2026-12-25'))].map(x=>x.slice(1)),[['남은 금액은 20,000원입니다.'],[]],'받는 날 뒤에 받기로 한 돈은 꺼내지 않는다');
+  const plan=(...days)=>f=>{f.edit('payment',{...yes,paid:9000,due:''});f.edit('plan',{...yes,plan:days.map((date,i)=>({rate:[30,30,40][i],date}))});};
+  assert.deepEqual(say({},plan('2026-12-20','2026-12-24','2026-12-30')).slice(1),['그날까지 보내 주실 금액은 9,000원입니다.']);
+  assert.deepEqual(say({},plan('2026-12-20','2026-12-22','2026-12-24')).slice(1),['남은 금액은 21,000원입니다.']);
+  assert.deepEqual(say({},plan('2026-12-20','2026-12-26','2026-12-30')).slice(1),[]);
+  const lines=[{item:'머그컵',price:15000,count:2},{item:'접시',price:8000,count:1},{item:'배달',price:5000,count:1,fee:true}];
+  assert.deepEqual(say({lines,count:3,amount:43000}),[when+'아래 내용입니다.','머그컵 2개','접시']);
+  assert.deepEqual(say({item:'티셔츠',count:30,time:'11:30'},()=>{},{pricing:'티셔츠 1벌 15,000원'}),['12월 24일 목요일 오전 11시 30분, 티셔츠 30벌입니다.']);
+});
+test('일부를 먼저 건넨 주문은 남은 것으로 여쭙고, 남은 약속을 오늘 옮겼으면 오늘은 묻지 않는다',()=>{
+  const f=fixture({confirmed:true,confirmedAt:now-2*day}),at=(on,hhmm='13:00')=>{Object.assign(f.ctx,{today:on,nowHHmm:hhmm});return f.row();};
+  f.edit('part',{...yes,date:today,qty:[1],nextDate:'2026-12-23',nextTime:'15:00'});
+  assert.equal(at(today).eve,'','오늘 건네며 남은 날을 정했다');
+  f.edit('visit',{...yes,nextDate:'2026-12-24',nextTime:'15:30',reason:'손님 부탁'});
+  const r=at('2026-12-23');
+  assert.deepEqual([r.eve,r.draft.split('\n')[1]],['ask','12월 24일 목요일 오후 3시 30분, 앞서 드리고 남은 머그컵입니다.']);
+  f.edit('eve',yes);assert.equal(at('2026-12-23').eve,'done');
+  f.edit('visit',{...yes,nextDate:'2026-12-24',nextTime:'17:00',reason:'손님 부탁'},now+day);
+  assert.equal(at('2026-12-23').eve,'','방금 다시 정한 약속이다');
+  f.edit('visit',{...yes,nextDate:'2026-12-26',nextTime:'17:00',reason:'손님 부탁'},now+day);
+  assert.equal(at('2026-12-25').eve,'ask');
+});
+test('확인할 주문은 오늘 줄 하나로 모인다. 돈을 적을 주문도 함께 서고, 끝낸 것은 셈에 남는다',()=>{
+  const f=fixture({confirmed:true,confirmedAt:now-2*day}),b={...f.o,id:'b1234567890abcde',item:'접시',time:'11:00'},c={...f.o,id:'c1234567890abcde',item:'그릇',date:'2026-12-28'};
+  f.data.orders.push(b,c);f.data.daily.customers=[{code:'단골',memo:''}];
+  f.edit('link',{code:'단골'});
+  Object.assign(f.ctx,{today:'2026-12-23',nowHHmm:'13:00'});
+  const cards=()=>brief({ledger:ledger.view(f.ctx,f.data,now),finance:finance.view(f.ctx,f.data),routine:{jobs:[]},growth:{people:[]}}),eve=()=>cards().find(x=>x.id.startsWith('day-eve-'));
+  const first=eve();
+  assert.deepEqual([first.id,first.kind,first.title,first.ids,first.open],['day-eve-20261223','delivery','곧 건넬 주문 2건 확인 글 보내기',[b.id,id],{tab:'orders',id:b.id}]);
+  assert.deepEqual(first.jobs.map(j=>[j.id,j.step,j.code,j.draft.includes(j.item)]),[[b.id,'paid',undefined,true],[id,'paid','단골',true]]);
+  assert.equal(cards().filter(x=>x.ids?.includes(id)).length,2,'받은 돈을 적는 줄은 그대로 선다');
+  assert.doesNotMatch(first.title+first.detail,/[·—]|내일/);
+  ledger.modify(f.ctx,f.data,{op:'eve',id:b.id,version,...yes},now);
+  assert.equal(eve().title,'머그컵 확인 글 보내기');
+  f.edit('eve',yes,now+day);
+  assert.equal(eve(),undefined);
+  const did=()=>marks(f.data,ledger.view(f.ctx,f.data,now).rows,f.ctx.today).did;
+  assert.deepEqual([did()['eve:'+id],did()['eve:'+c.id]],[1,undefined]);
+  f.undo();assert.equal(did()['eve:'+id],undefined,'되돌리면 셈도 돌아온다');
 });
 test('메일로 보낸 견적은 보낸 때를 저절로 알고, 답이 왔으면 재촉하지 않고 그 답부터 보게 한다',()=>{
   const f=fixture({issuedAt:now-3*day,expires:now+day}),link=makeLink(f.o),mail={time:now-3*day+1000,answered:false,jobs:[],all:[]};

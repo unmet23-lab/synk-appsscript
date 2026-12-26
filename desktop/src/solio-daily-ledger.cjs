@@ -5,7 +5,7 @@ const cycle=require('./solio-daily-cycle.cjs');
 const {validDay}=require('./solio-order-shop.cjs');
 const {hash,localDay}=require('./solio-ops-sources.cjs');
 const {whenKo}=require('./solio-when-text.cjs');
-const {contact,payAsk,payFirst}=require('./solio-studio-orders.cjs');
+const {contact,payAsk,payFirst,settings,counter}=require('./solio-studio-orders.cjs');
 const {record,worth,archived,installments,replan,dueOf,goods,title}=require('./solio-studio-flow.cjs');
 const {hourly}=require('./solio-daily-advisor.cjs');
 const {makeLink}=require('./solio-studio-confirm.cjs');
@@ -32,6 +32,39 @@ function follow(o,r,now){
 const moneyOf=(o,r,today)=>!Number.isSafeInteger(r.paid)?'paid':r.paid<worth(o,r)&&dueOf(o,r)&&dueOf(o,r)<=today?'due':'';
 // 일부를 먼저 건넨 주문은 남은 것을 건네기로 한 때를 본다
 const visit=(o,r)=>({date:r.nextVisit?.date||o.date,time:r.nextVisit?.time||o.time});
+// 약속을 잊고 안 오시는 손님이 없게, 받는 날 하루 앞 낮부터 확인 글을 보낼 때(ask)가 된다. 이미 확인한 약속이면 done이다(2026-12-26).
+// 그 하루 앞에 가게가 쉬면 그 앞의 여는 날부터 선다. 오늘 막 정한 약속(오늘 확정했거나, 바꾼 조건으로 다시 확정했거나, 남은 것을 건넬 날을 정했다)은 그날 다시 묻지 않는다.
+// 확인한 약속은 그 날과 시각으로 적어 두므로(r.eve), 뒤에 날이나 시각을 옮기면 저절로 다시 묻는다
+const NOON='12:00',dayBefore=d=>new Date(Date.parse(d)-day).toISOString().slice(0,10);
+function shutDays(ctx){
+  let days=[];
+  // 쉬는 날을 적지 않았거나 읽지 못하면 하루 앞만 본다
+  try{days=settings(ctx).days;}catch{}
+  return d=>days.includes(d)||days.includes('일월화수목금토'[new Date(d).getUTCDay()]+'요일');
+}
+function eveOf(ctx,o,r,shut){
+  const {today,nowHHmm}=ctx,{date,time}=visit(o,r);
+  if(!o.confirmed||o.cancelled||o.pending||r.proposal||r.delivered||date<=today)return '';
+  if(r.eve===date+' '+time)return 'done';
+  let from=dayBefore(date);
+  for(let n=0;n<14&&shut(from);n++)from=dayBefore(from);
+  if(today<from||today===from&&!(nowHHmm>=NOON))return '';
+  const made=[{at:o.confirmedAt||o.issuedAt},...(r.changes||[]),...(r.residualChanges||[]),...(r.partEdits||[]).filter(e=>e.op==='visit')].map(e=>localDay(new Date(e.at)));
+  return made.includes(today)||r.parts?.at(-1)?.date===today?'':'ask';
+}
+// 손님께 보낼 확인 글. 물건을 파는 가게도 예약을 받는 가게도 그대로 보낼 수 있는 말이고, 하루 뒤에 읽으실 수도 있어 「내일」이라고 하지 않고 날과 요일로 적는다. per는 그 상품을 세는 말이다.
+// 돈은 그날까지 받을 것만 말한다. 받은 돈을 아직 적지 않았으면 얼마가 남았는지 모르고, 받는 날 뒤에 받기로 한 돈은 이 글에서 여쭐 것이 아니다
+function eveNote(o,r,kept,payments,per){
+  const {date,time}=visit(o,r),left=kept.filter(g=>g.left>0),many=left.length>1,rest=r.parts?.length?'앞서 드리고 남은 ':'';
+  const say=g=>g.item+(g.left>1?' '+g.left.toLocaleString('ko-KR')+per(g.item):'');
+  const owed=Number.isSafeInteger(r.paid)?worth(o,r)-r.paid:0;
+  const by=payments.length?payments.filter(p=>p.date<=date).reduce((n,p)=>n+p.left,0):r.due>date?0:owed;
+  return ['안녕하세요, 약속한 날이 다가와 한 번 더 확인드립니다.',
+    whenKo(date,time)+', '+(!many?rest+say(left[0])+'입니다.':rest?rest+'것입니다.':'아래 내용입니다.'),
+    ...(many?left.map(say):[]),
+    owed>0&&by>0?(by<owed?'그날까지 보내 주실 금액은 ':r.paid?'남은 금액은 ':'금액은 ')+by.toLocaleString('ko-KR')+'원입니다.':'',
+    '그대로 준비해도 괜찮을까요? 바뀐 점이 있으면 편하게 말씀해 주세요.'].filter(Boolean).join('\n');
+}
 // 주문마다 지금 할 일 하나. status와 같은 차례로 보고, 가게 업무 방과 오늘 줄이 이 답만 쓴다.
 // paid는 받은 돈을 아직 적지 않은 것(null)이다. 0원은 적은 것이라 잔금 예정일을 본다.
 // 건넨 뒤 받을 날이 아직이면 owing, 그날이 됐거나 정하지 않았으면 due다. heard는 메일로 답이 온 견적이다.
@@ -173,6 +206,10 @@ function seen(ctx,o,r,now){
 // 이 견적이 끝난 날. 건넸거나 취소했거나 답할 기한이 지났다. 아직 진행 중이면 비운다
 const endOf=(o,r,step)=>step==='done'?r.done||'':step==='off'?localDay(new Date(o.cancelledAt||0)):step==='over'?localDay(new Date(o.expires)):'';
 function view(ctx,data,now){
+  const shut=shutDays(ctx);
+  let count=null;
+  // 상품을 세는 말은 확인 글이 있을 때만 가격표에서 읽는다
+  const per=item=>(count??=counter(ctx))(item);
   const rows=data.orders.map(o=>{
     const r=seen(ctx,o,record(data,o),now),code=r.code||'',pending=!r.answered&&!r.alone&&follow(o,r,now),p=o.pending;
     // 바꾼 조건도 메일로 보냈으면 보낸 것과 온 답을 원문에서 안다
@@ -183,10 +220,11 @@ function view(ctx,data,now){
     // waits는 답을 기다리기만 하고 이 줄이 스스로 재촉하지 않는 대화다. 다시 연락해도 되는지는 그 대화의 문의 줄이 묻는다
     const waits=(step==='wait'&&!r.follow?r.jobs:live&&step!=='amend'&&!next.answered?next.jobs:null)||[];
     // amount는 지금 받을 돈이고 original은 처음 견적이다. 일부를 돌려주거나 남은 것을 하지 않기로 하면 둘이 달라진다
-    const net=worth(o,r),due=o.confirmed&&Number.isSafeInteger(r.paid)?net-r.paid:null,can=actsOf(o,r,now),kept=o.confirmed?fulfill.goods(o,r):[];
+    const net=worth(o,r),due=o.confirmed&&Number.isSafeInteger(r.paid)?net-r.paid:null,can=actsOf(o,r,now),kept=o.confirmed?fulfill.goods(o,r):[],eve=eveOf(ctx,o,r,shut);
+    if(eve==='ask')can.push('eve');
     return {id:o.id,version:o.version,item:title(o),...visit(o,r),amount:net,original:o.amount,source:o.source||'직접 접수',
       goods:kept,left:r.nextVisit?kept.reduce((n,g)=>n+g.left,0):null,parts:r.parts||[],closed:r.closed||null,returns:r.returns||[],returnable:can.includes('refundPart')?fulfill.returnable(o,r):[],
-      state:status(o,r,now),step,money:step==='amend'?moneyOf(o,r,ctx.today):'',ended:endOf(o,r,step),can,count:o.count,kinds:goods(o).length,sentAt:r.sentAt,follow:r.follow,pending,code,
+      state:status(o,r,now),step,eve,money:step==='amend'?moneyOf(o,r,ctx.today):'',ended:endOf(o,r,step),can,count:o.count,kinds:goods(o).length,sentAt:r.sentAt,follow:r.follow,pending,code,
       ...cycle.view(ctx,data,o,r),
       expense:r.expense,hourly:hourly(net,cycle.expense(r)),channel:r.channel,mail:r.mail,answered:r.answered,reply:r.reply||'',unread:!!r.unread,alone:!!r.alone,job:r.job||'',done:r.done,history:r.history||[],
       due:dueOf(o,r),payments,claim:claimOf(o,r,payments,ctx.today),paid:r.paid??null,refunded:r.refunded??null,balance:due,delivered:!!r.delivered,confirmed:!!o.confirmed,payAsk:payAsk(o.terms),payFirst:payFirst(o.terms),
@@ -194,7 +232,7 @@ function view(ctx,data,now){
       amend:p?{version:p.version,item:title(p),amount:p.amount,expires:p.expires,change:!!p.change,payAsk:payAsk(p.terms),payFirst:payFirst(p.terms),
         mail:!!next.mail,answered:!!next.answered,reply:next.reply||'',unread:!!next.unread,job:next.job||''}:null,
       draft:pending?'안녕하세요. 보내드린 '+title(o)+' 견적을 확인하셨을까요? '+whenKo(o.date,o.time)+' 일정으로 진행을 원하시면 가능 여부를 다시 확인해 드릴게요.':
-        told&&ctx.dailyLeads?.get(told.job)?.answer||''};
+        eve==='ask'?eveNote(o,r,kept,payments,per):told&&ctx.dailyLeads?.get(told.job)?.answer||''};
   });
   const external=[];
   for(const [key,o] of Object.entries(ctx.state)){
@@ -280,6 +318,10 @@ function modify(ctx,data,v,now){
   }else if(v.op==='follow'){
     check(!proof.answered&&follow(o,proof,now)&&['skip','done'].includes(v.result)&&v.approved===true);
     r.follow=v.result;r.followAsked=proof.asked||0;
+  }else if(v.op==='eve'){
+    check(eveOf(ctx,o,r,shutDays(ctx))==='ask'&&v.approved===true);
+    const {date,time}=visit(o,r);
+    r.eve=date+' '+time;
   }else if(v.op==='cancel'){
     check(!o.pending,'바꾸는 중인 조건이 있습니다. 변경안을 먼저 정한 뒤 취소해 주세요.');
     check(!r.parts?.length&&!r.returns?.length,'일부를 건넨 주문입니다. 남은 것을 하지 않기로 한 것으로 적어 주세요.');

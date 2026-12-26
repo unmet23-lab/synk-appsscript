@@ -3,13 +3,18 @@
 import { SETUP_ROOMS, SHOP, LEDGER, WORK } from '../solio-places.mjs';
 
 export function installOpsAgenda(core) {
-  const { options, setTimer } = core;
+  const { options, setTimer, now } = core;
 
   // idle, loading, ready, error(읽지 못함), off(이 계정이나 이 판에 없음)
   core.opsStatus = 'idle';
   const OPS_NONE = Object.freeze(['LAUNCHER_ONLY', 'NOT_AVAILABLE', 'UNAVAILABLE', 'NOT_ALLOWED']);
   let opsKey = null;
   core.opsGen = 0;
+  /* 가게의 카드는 날과 낮 12시에 맞춰 선다(오늘 건네기, 받는 날을 앞둔 확인 글). 앱을 켜 둔 채 그때를 지나면 저절로 한 번 다시 읽는다.
+     그때 읽지 못하면 서 있던 목록을 그대로 두고 1분 뒤에 다시 읽는다. half는 지금 판을 읽은 반나절이고 turnAt은 저절로 다시 읽은 때다 */
+  const TURN_RETRY_MS = 60000;
+  const halfDay = () => { const d = new Date(now()); return `${d.toDateString()} ${d.getHours() < 12 ? '오전' : '오후'}`; };
+  let half = '', turnAt = 0;
   /* 가게 업무(2026-12-22, solio-work-room.mjs). 읽고 적는 일은 방과 본체가 하고, 이 조종기는 연 자리와 열 곳만 쥔다.
      workFrom: 방을 연 자리. 「‹ 오늘」이나 「‹ 내 가게」로 돌아간다. workTarget: 오늘의 줄이나 찾기가 열어 달라고 한 탭과 줄. 같은 부탁(seq)은 방이 한 번만 받는다 */
   core.workFrom = 'oneclick'; core.workTarget = null;
@@ -32,13 +37,13 @@ export function installOpsAgenda(core) {
     core.workTarget = null;
   }
 
-  function requestOpsSnapshot(force = false) {
+  function requestOpsSnapshot(force = false, turn = false) {
     const api = getOpsApi();
     if (!api || !opsAllowed()) return;
     const key = String(core.machine.read().accountKey || '');
     if (opsKey !== key) resetOps(key);
     if (!force && core.opsStatus !== 'idle') return;
-    const gen = ++core.opsGen;
+    const gen = ++core.opsGen, at = halfDay();
     core.opsStatus = 'loading';
     const opsSkip = {};
     const opsOk = () => gen === core.opsGen && opsAllowed() && String(core.machine.read().accountKey || '') === key;
@@ -49,6 +54,9 @@ export function installOpsAgenda(core) {
         if (res && res.ok && res.data && typeof res.data === 'object') {
           core.opsData = res.data;
           core.opsStatus = 'ready';
+          half = at;
+        } else if (turn && core.opsData && !OPS_NONE.includes(res?.code)) {
+          core.opsStatus = 'ready';
         } else {
           // 이 계정이나 이 판에 없다는 답이면 쓰지 않는 원천이고, 그 밖의 실패는 읽지 못한 원천이다(한 목록 설계 3-3)
           core.opsData = null;
@@ -58,6 +66,7 @@ export function installOpsAgenda(core) {
       })
       .catch(() => {
         if (gen !== core.opsGen || !opsAllowed() || String(core.machine.read().accountKey || '') !== key) return;
+        if (turn && core.opsData) { core.opsStatus = 'ready'; return; }
         core.opsData = null;
         core.opsStatus = 'error';
         core.render();
@@ -74,6 +83,7 @@ export function installOpsAgenda(core) {
     const key = String(core.machine.read().accountKey || '');
     if (opsKey !== key) resetOps(key);
     if (shown && core.opsStatus === 'idle') requestOpsSnapshot(false);
+    else if (shown && core.opsStatus === 'ready' && half !== halfDay() && now() - turnAt >= TURN_RETRY_MS) { turnAt = now(); requestOpsSnapshot(true, true); }
   }
 
   function refreshOps() {

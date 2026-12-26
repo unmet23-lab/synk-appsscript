@@ -227,6 +227,8 @@ const PANELS = {
 const memoOf = (f, r) => { const fresh = f.who === '+' && !!f.code.trim(); return { fresh, code: fresh ? f.code.trim() : f.who, who: fresh || (f.who !== '+' && f.who !== (r.code || '')), from: f.from.trim() !== (r.channel || ''), at: f.from.trim() }; };
 
 /* ── 누른 일 ── */
+/* 본체가 써 둔 글(다시 연락할 글, 확인 글)을 복사한다 */
+const copyDraft = async (c, r) => { if (await c.copy(r.draft)) { c.s.copied = mark(r); c.draw(); } };
 const key = r => ({ id: r.id, version: r.version });
 /* 손님의 답과 주소는 손님이 보고 있는 견적의 판으로 주고받는다. 조건을 바꾸는 중이면 바꾼 견적의 것이다 */
 const ask = r => ({ id: r.id, version: r.amend?.version ?? r.version });
@@ -315,9 +317,11 @@ export const ordersActs = {
       if (await c.copy(askText(r, w, response.link))) { c.s.copied = mark(r); c.toast(`${r.amend ? '바꾼 견적 글' : '견적 글'}을 복사했습니다. 손님께 보내 주세요.`); }
     }, '');
   }),
-  copyFollow: with_(async (c, r) => { if (await c.copy(r.draft)) { c.s.copied = mark(r); c.draw(); } }),
+  copyFollow: with_(copyDraft),
+  copyEve: with_(copyDraft),
   sent: with_((c, r) => put(c, r, 'sent', {}, '보냈다고 적었습니다. 이틀 동안 답이 없으면 알려 드립니다.')),
   follow: with_((c, r, a) => put(c, r, 'follow', a, a.result === 'done' ? '다시 연락했다고 적었습니다.' : '이 견적은 더 재촉하지 않습니다.')),
+  eve: with_((c, r) => put(c, r, 'eve', {}, '약속을 확인했다고 적었습니다.')),
   agree: with_((c, r) => { const p = plan(c, r); return p.payAsk || p.excess ? c.open('agree') : confirm(c, r); }),
   together: with_((c, r) => collectFor(c, r.code)),
   drop: with_((c, r) => finish(c, r, c.run(() => c.studio('remove', { ...ask(r), discard: true, approved: true }, { look: look(r) }), '바꾸지 않기로 했습니다. 앞서 약속한 조건 그대로입니다.'))),

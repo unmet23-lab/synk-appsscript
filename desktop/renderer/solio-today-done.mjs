@@ -10,9 +10,9 @@ const str = v => (typeof v === 'string' ? v : '');
 const list = v => (Array.isArray(v) ? v : []);
 /* 카드의 이름마다, 그 일이 끝났다고 볼 셈. 앞의 것이 카드가 부탁한 일이고 뒤의 것은 다른 길로 끝낸 것이다(답이 없던 견적을 확정했다).
    여기에 없는 카드(이번 주에 챙길 손님)는 끝냈는지 장부가 모른다 */
-const ENDS = Object.freeze({ hand: ['hand', 'money'], money: ['money'], quiet: ['quiet', 'book', 'send'], send: ['send', 'book'], change: ['send', 'book'], reply: ['book', 'send'], job: ['job'], cash: ['cash'] });
+const ENDS = Object.freeze({ hand: ['hand', 'money'], money: ['money'], eve: ['eve', 'book', 'hand'], quiet: ['quiet', 'book', 'send'], send: ['send', 'book'], change: ['send', 'book'], reply: ['book', 'send'], job: ['job'], cash: ['cash'] });
 /* 셈마다 무엇을 했다고 말할지(solio-today-deck.mjs의 how) */
-const HOW = Object.freeze({ hand: 'hand', money: 'paid', book: 'book', send: 'sent', quiet: 'again' });
+const HOW = Object.freeze({ hand: 'hand', money: 'paid', book: 'book', send: 'sent', quiet: 'again', eve: 'eve' });
 
 /* 지금 카드에 서 있는 가게 일들: 열쇠 → { item: 줄, id: 주문이나 일의 번호, name: 카드의 이름, who: 부르는 이름, bot }.
    열쇠는 오늘 목록에서 그 일의 임자(owner)와 같다. 한 장이 여러 주문을 묶었으면 주문마다 하나씩이다 */

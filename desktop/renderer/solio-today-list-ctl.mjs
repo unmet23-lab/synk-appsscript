@@ -34,7 +34,7 @@ const str = v => (typeof v === 'string' ? v : '');
 const idsOf = sc => { const b = sc?.bands || {}; return [...(b.setup?.rows || []), ...(b.now?.rows || []), ...(b.week?.rows || [])].map(r => r.id); };
 /* 누른 단추가 실제로 한 일. 한 장씩 보기의 친구는 이것으로만 「보냈다」, 「건넸다」라고 말한다(solio-today-deck.mjs의 how).
    모르는 단추는 비워 두고, 그때는 두루 쓰는 말로 기뻐한다. 고르기(choose)는 본체가 준 이름으로만 안다: 「직접 연락했어요」는 보낸 것이고 「이 연락은 처리했어요」는 무엇을 했는지 모른다 */
-const DID_OP = Object.freeze({ sent: 'sent', deliver: 'hand', deposit: 'paid', payment: 'paid' });
+const DID_OP = Object.freeze({ sent: 'sent', deliver: 'hand', deposit: 'paid', payment: 'paid', eve: 'eve' });
 export function howOf(a) {
   const r = isObj(a?.run) ? a.run : {}, o = isObj(r.ops) ? r.ops : {}, w = isObj(o.work?.input) ? o.work.input : null, label = str(a?.label);
   if (isObj(r.queue)) return r.queue.kind !== 'mark' ? '' : str(r.queue.key).startsWith('quote:') ? 'sent' : /봤|확인했/.test(label) ? 'seen' : '';

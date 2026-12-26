@@ -9,6 +9,7 @@ import { officeState } from '../renderer/office-model.mjs';
 import { buildCommandPalette } from '../renderer/solio-oneclick-hub.mjs';
 import { INBOX_KEY } from '../renderer/solio-inbox.mjs';
 import { FIRSTRUN_KEY } from '../renderer/solio-firstrun.mjs';
+import { TODAY_SCHEDULE_KEY } from '../renderer/solio-today-schedule.mjs';
 import { snap as taxSnap } from './helpers/solio-tax-snap.mjs';
 
 const ACCOUNT = '40000000-0000-4000-8000-000000000004';
@@ -560,6 +561,24 @@ const workBridge = (seed = {}) => {
   return x;
 };
 const at = h => [h.room().prog, h.room().subnav?.back.key ?? null, h.room().subnav?.here ?? null];
+
+test('앱을 켜 둔 채 낮 12시나 날이 바뀌는 때를 지나면 가게의 줄을 저절로 한 번 다시 읽는다. 읽지 못하면 서 있던 줄을 그대로 두고 1분 뒤에 다시 읽는다', async t => {
+  const clock = { at: new Date(2026, 11, 22, 9).getTime() }, beats = new Set(), x = workBridge();
+  // 저절로 도는 점검도 끝나면 다시 읽는다. 여기서는 꺼 두고 시계만 본다
+  const off = { [TODAY_SCHEDULE_KEY + ACCOUNT]: JSON.stringify({ v: 2, on: false, time: '09:00', picked: true, since: clock.at - 3 * D }) };
+  const h = await enter(t, { productBridges: { solioOps: x.api } }, { storage: greeted(off), now: () => clock.at, setInterval: fn => { beats.add(fn); return fn; }, clearInterval: fn => { beats.delete(fn); } });
+  const go = async (day, hour, min = 0, sec = 0) => { clock.at = new Date(2026, 11, day, hour, min, sec).getTime(); for (const f of [...beats]) f(); await settle(18); return [x.reads, opsRows(h).length]; };
+  assert.deepEqual([x.reads, opsRows(h).length, beats.size > 0], [1, 2, true]);
+  assert.deepEqual([await go(22, 10), await go(22, 11, 59)], [[1, 2], [1, 2]]);
+  x.data = { ...x.data, revision: 'r2', cards: [owed('b1')] };
+  assert.deepEqual([await go(22, 12), await go(22, 12, 1), await go(22, 23, 59)], [[2, 1], [2, 1], [2, 1]], '낮에 선 줄이 그 자리에서 바뀌고, 저녁까지 다시 읽지 않는다');
+  x.answer = { ok: false };
+  assert.deepEqual([await go(23, 0), await go(23, 0, 0, 30), h.room().today.foot.failLine], [[3, 1], [3, 1], ''], '읽지 못해도 서 있던 줄은 그대로다');
+  x.answer = { get ok() { throw new Error('끊김'); } };
+  assert.deepEqual(await go(23, 0, 1), [4, 1]);
+  x.answer = null;
+  assert.deepEqual([await go(23, 0, 2), await go(23, 0, 3), await go(23, 11)], [[5, 1], [5, 1], [5, 1]]);
+});
 
 test('가게 업무: 오늘의 줄은 그 탭의 그 주문을 골라 열고 「‹ 오늘」로 돌아오며, 같은 줄을 다시 눌러도 새 부탁으로 간다', async t => {
   const x = workBridge();

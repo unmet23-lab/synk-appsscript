@@ -64,7 +64,7 @@ const LOCAL_KEEPS = Object.freeze(['reply', 'post', 'safe']);
 /* ── 친구가 카드를 내밀 때의 말(친구의 말버릇, 캐릭터 정본) ──
    무엇을 준비했는지는 줄의 열쇠로 안다. 알아보지 못한 줄에는 그 친구의 두루 쓰는 말을 쓴다 */
 const KIND = Object.freeze([
-  [/^queue:replies$/, 'reply'], [/^queue:accounts$/, 'account'], [/^ops:day-hand-/, 'hand'], [/^ops:day-(?:change|reply)-/, 'heard'], [/^ops:day-money-|^ops:money-/, 'paid'],
+  [/^queue:replies$/, 'reply'], [/^queue:accounts$/, 'account'], [/^ops:day-hand-/, 'hand'], [/^ops:day-eve-/, 'eve'], [/^ops:day-(?:change|reply)-/, 'heard'], [/^ops:day-money-|^ops:money-/, 'paid'],
   [/^ops:tax-files$/, 'files'], [/^ops:tax-asks$/, 'asks'], [/^ops:tax-(?:vat|file)$/, 'vat'], [/^ops:tax-pay-/, 'pay'], [/^ops:tax-income-/, 'income'],
   [/^ops:tax-receipt-/, 'slip'], [/^ops:tax-wage-pay-/, 'wage'], [/^ops:tax-wage-/, 'staff'], [/^ops:tax-bill-list$/, 'bill'], [/^ops:tax-bill-cash$/, 'cashbill'], [/^ops:tax-bill-due-/, 'owed'],
   [/^ops:tax-year-hold-/, 'taxed'], [/^ops:tax-year-pre-/, 'pre'], [/^ops:tax-year-shop-/, 'report'], [/^ops:tax-year-short$/, 'short'], [/^ops:tax-year-rest-/, 'rest'],
@@ -75,6 +75,7 @@ export const kindOf = id => KIND.find(([re]) => re.test(str(id)))?.[1] || '';
 const GIVE = Object.freeze({
   reply: { guest: n => (n > 1 ? `문의 ${n}건, 답장 써 뒀어!` : '문의가 왔어! 답장 써 뒀어!') },
   hand: { guest: () => '건넬 주문 챙겨 뒀어!' },
+  eve: { guest: () => '곧 건넬 주문, 확인 글 써 뒀어!' },
   heard: { guest: () => '손님한테 답이 왔어!' },
   quiet: { guest: () => '답이 없는 손님이 있어. 같이 연락해 보자!' },
   send: { guest: () => '견적 다 만들어 뒀어! 보내기만 하면 돼!' },
@@ -141,6 +142,7 @@ const CHEER_DID = Object.freeze({
   sent: ['보냈다! 최고야!', '응! 이제 손님도 안심이야!', '우와, 답장 하나 끝!'],
   hand: ['건넸다! 손님이 좋아하겠다!', '우와, 무사히 건넸다!'],
   again: ['다시 연락했다! 답이 오면 좋겠다!', '응! 잊지 않고 챙겼다!'],
+  eve: ['약속 확인 끝! 든든하다!', '응! 이제 안 잊으실 거야!'],
   book: ['예약 확정! 우와!', '손님이 하기로 했다! 최고야!'],
 });
 /* 받은 돈이 늘었을 때. 몽글은 건네며 받았을 때만 함께 말한다 */
@@ -190,7 +192,7 @@ export function helloHead(kind, n, now = Date.now()) {
 const lined = sc => { const b = sc?.bands || {}; return [...(b.now?.rows || []), ...(b.setup?.rows || [])]; };
 const botOfRow = r => (isBot(r?.friend?.bot) ? r.friend.bot : 'guard');
 /* 품목이나 손님을 아는 일을 끝냈을 때 그 일의 이름. how는 누른 단추나 가게 장부가 말한, 실제로 한 일이다 */
-const DID = Object.freeze({ sent: ' 견적 보내기', again: ' 다시 연락하기', hand: ' 건네기', paid: ' 받은 돈 적기', book: ' 예약 확정하기', left: ' 그대로 두기' });
+const DID = Object.freeze({ sent: ' 견적 보내기', again: ' 다시 연락하기', eve: ' 확인 글 보내기', hand: ' 건네기', paid: ' 받은 돈 적기', book: ' 예약 확정하기', left: ' 그대로 두기' });
 const didOf = (who, kind, how = '') => {
   const w = flat(who);
   if (kind === 'account') return w.endsWith('기') ? w : `${w} 확인하기`;   // 계정 줄의 이름은 이미 할 일이다
