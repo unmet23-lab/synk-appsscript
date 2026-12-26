@@ -123,6 +123,16 @@ test('적는 칸을 열어 두신 동안 고르는 칸의 값이 다른 곳에�
   o.ctl.book({ act: 'typing', values: { way: 'slip', name: '전등', g: '' }, hand: ['name'] }); await later('buy'); assert.deepEqual(keys(), ['way=buy', 'name=전등', 'g=', 'got=']);
   type(k('way'), 'slip', 'change'); await later('buy'); assert.deepEqual(keys(), ['way=slip', 'name=전등', 'g='], '직접 고르신 것은 그대로다');
 });
+test('고르신 것에 맞춰 짓는 칸이 고르신 것을 value로 되돌려 주어도, 다른 칸을 바꾸실 때 그 고르심이 남는다', async t => {
+  const o = await open(t), k = key => o.$(`.tb-d [data-k="${key}"]`), type = (n, v, ev = 'input') => { n.value = v; n.dispatchEvent(new o.window.Event(ev, { bubbles: true })); }, keys = () => o.$$('.tb-d [data-k]').map(n => n.dataset.k + '=' + n.value); let way = 'buy'; await o.add();
+  // 급여의 「드리는 방법」이 이렇게 짓는다. 고르신 것을 처음부터 서 있던 값으로 보면, 「월급」을 고르고 들어온 날을 고르실 때 「시급」으로 되돌아가 적으신 월급이 사라진다
+  const { add } = o.part.forms, was = add.form; add.form = (s, v, id) => { const now = v.way ?? way, f = was(s, { ...v, way: now }, id); return { ...f, fields: [...f.fields.map(x => (x?.key === 'way' ? { ...x, value: now } : x)), { key: 'on', label: '사신 날', date: true, max: '2026-12-19' }] }; };
+  const later = async v => { way = v; o.x.tax.accountChanged(); await o.ctl.read(); o.draw(); };
+  await o.ctl.act({ ui: 'book', form: 'demo.add', id: 'n1' }); await o.until(() => o.scene().form); o.draw(); type(k('way'), 'slip', 'change'); type(k('g'), '70000');
+  for (const d of ['2026-12-01', '2026-12-02']) { type(k('on'), d, 'change'); assert.deepEqual(keys(), ['way=slip', 'name=', 'g=70000', 'on=' + d]); }
+  // 도로 돌려놓으신 칸은 손대지 않으신 칸이라, 다른 곳에서 바뀌면 그 값을 따른다
+  type(k('way'), 'buy', 'change'); type(k('on'), '2026-12-03', 'change'); assert.deepEqual(keys(), ['way=buy', 'name=', 'g=70000', 'got=', 'on=2026-12-03']); await later('slip'); assert.deepEqual(keys(), ['way=slip', 'name=', 'g=70000', 'on=2026-12-03']);
+});
 test('앞의 답이 늦게 와도 그 사이에 새로 여신 칸과 적으시던 글은 그대로다', async t => {
   const o = await open(t), k = key => o.$(`.tb-d [data-k="${key}"]`), type = (n, v, ev = 'input') => { n.value = v; n.dispatchEvent(new o.window.Event(ev, { bubbles: true })); }, real = o.x.tax.act, write = (name, g) => { o.press('적기'); o.press('비품 적기'); type(k('name'), name); type(k('g'), g); }; let go = null; o.x.tax.act = v => new Promise(done => { go = () => done(real.call(o.x.tax, v)); });
   write('조명', '12000'); o.save('적기'); o.press('그만두기'); write('테이블', '34000'); type(k('way'), 'slip', 'change'); go(); await o.until(() => o.scene().toast?.text === '「조명」을 적었습니다.');

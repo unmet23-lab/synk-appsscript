@@ -289,13 +289,13 @@ export function createTaxCtl({ api = null, account = () => '', render = () => {}
   }
   /* 갈래가 장부에 세우는 것: 볼 것, 판, 「적기」, 적는 칸, 거래에 설 말. 단추의 부탁은 found에만 두고 장면에는 열쇠만 싣는다 */
   function moreOf(s) {
-    const b = s.book, lost = front.lost(s.snap), pages = front.pages({ ...s.snap, lost }, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, f = at?.part.forms?.[at.what]?.form ? front.form(at, s.snap, b.form) : null;
+    const b = s.book, lost = front.lost(s.snap), pages = front.pages({ ...s.snap, lost }, s.ui), cur = pages.find(p => p.key === b.page) || null, at = b.form ? front.of(b.form.kind) : null, make = v => front.form(at, s.snap, { ...b.form, v }), f = at?.part.forms?.[at.what]?.form ? make(b.form.v) : null;
     s.found = new Map();
     const put = (id, a) => { s.found.set(id, a.run.tax); return id; };
     if (cur) for (const a of cur.view.acts) if (a) put(`page:${cur.key}:${a.id}`, a);
     return { names: front.nameOf, lost, tools: front.tools(), views: pages.length ? [{ key: '', label: '거래', on: !cur }, ...pages.map(p => ({ key: p.key, label: p.label, on: p === cur }))] : [],
       page: cur ? { ...front.drawn('page:' + cur.key, cur.view, b.note, b.going), label: cur.label } : null,
-      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: filled(f.fields.filter(Boolean), b.form.v) } : null,
+      form: f ? { kind: b.form.kind, id: b.form.id || '', live: true, title: f.title, lead: f.lead || '', go: f.go, stop: f.stop, fail: b.form.fail, tell: f.tell, fields: filled(f.fields.filter(Boolean), b.form.v, v => make(v)?.fields) } : null,
       told: r => { const l = front.told(r, s.snap); return { text: l.map(x => x.text).filter(Boolean).join(' '), acts: l.flatMap((x, i) => x.acts.map(a => { const id = put(`told:${i}:${a.id}`, a); return { id, label: a.label, off: a.disabled === true || b.going.includes(id) }; })) }; } };
   }
   function bookScene() {

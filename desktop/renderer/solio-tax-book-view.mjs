@@ -73,8 +73,13 @@ function detailOf(r, d, names = () => '', told = { text: '', acts: [] }) {
     vat, cat: !r.own && !moved ? { value: r.cat, options: [...new Set([r.cat, ...cats])] } : null, mine: !!r.mine, acts: told.acts };
 }
 
-/* 적으시던 글(v)을 칸에 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다. was: 채우지 않았으면 섰을 지금의 값. 적힌 것이 이와 다르면 손대신 칸이다 */
-export const filled = (fields, v) => (v ? fields.map(x => (typeof v[x.key] === 'string' && (!x.options || x.options.some(([o]) => o === v[x.key])) ? { ...x, value: v[x.key], was: x.value || '', ...(x.key === 'sort' && v.mine ? { mine: true } : {}) } : x)) : fields);
+/* 적으시던 글(v)을 칸에 채운다. 고르는 칸이 바뀌어 없어진 값은 처음 값으로 둔다. was: 그 칸만 손대지 않으셨으면 섰을 값. 적힌 것이 이와 다르면 손대신 칸이다.
+   갈래는 고르신 것에 맞춰 칸을 지으며 그 고르신 것을 value로 되돌려 준다. 그것을 was로 보면 손대지 않으신 칸이 되니, 그 칸을 뺀 것으로 한 번 더 지어(make) 본다 */
+export const filled = (fields, v, make) => (v ? fields.map(x => {
+  if (typeof v[x.key] !== 'string' || x.options && !x.options.some(([o]) => o === v[x.key])) return x;
+  const { [x.key]: value, ...rest } = v, bare = make?.(rest)?.find(y => y?.key === x.key) || x;
+  return { ...x, value, was: bare.value || '', ...(x.key === 'sort' && v.mine ? { mine: true } : {}) };
+}) : fields);
 /* 적다가 다른 거래를 보러 가셨던 글은 다시 여실 때 그대로 채운다 */
 const bookForm = (f, today, rate) => { const x = blankForm(f, today, rate); return x && { ...x, fields: filled(x.fields, f.v) }; };
 /* 보수 금액 아래의 한 줄: 얼마를 떼고 얼마를 보내는지 */
