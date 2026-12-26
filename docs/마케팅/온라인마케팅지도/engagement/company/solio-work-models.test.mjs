@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { modelKeys, modelRequest, usageOf, usedTokens, holdTokens, requestBytes, readAnswer, connectionFailure, httpFailure } from './solio-work-models.mjs';
 
-const schema = { type: 'object' }, job = { system: 's', user: 'u', schema, out: 50, effort: { luna: 'low', haiku: 'medium' } };
+const schema = { type: 'object' }, job = { system: 's', user: 'u', schema, out: 50, effort: { luna: 'low', haiku: 'medium', sonnet: 'low' } };
 const luna = { input_tokens: 100, input_tokens_details: { cached_tokens: 20, cache_write_tokens: 4 }, output_tokens: 5 };
 const haiku = { input_tokens: 76, cache_creation_input_tokens: 4, cache_read_input_tokens: 20, output_tokens: 5 };
 const deep = { prompt_cache_hit_tokens: 20, prompt_cache_miss_tokens: 76, completion_tokens: 5 };
@@ -52,7 +52,23 @@ test('haiku는 지정한 머리글과 출력 설정만 보내며 거절과 길�
   }
 });
 
-test('세 모델의 사용량을 같은 네 칸에 옮긴다', () => {
+test('sonnet은 haiku와 모델 이름, 생각 세기만 다르게 보내고 쓴 양을 스무 배로 센다', () => {
+  const small = modelRequest('haiku', 'k', job), big = modelRequest('sonnet', 'k', job);
+  assert.deepEqual(big, { ...small, body: { ...small.body, model: 'claude-sonnet-5-6', output_config: { ...small.body.output_config, effort: 'low' } } });
+  const env = { SOLIO_WORK_ANTHROPIC_API_KEY: 'a', SOLIO_WORK_OPENAI_API_KEY: 'b' };
+  assert.deepEqual(modelKeys('sonnet', env), modelKeys('haiku', env));
+  const used = usageOf('sonnet', haiku);
+  assert.deepEqual(used, usageOf('haiku', haiku));
+  assert.deepEqual([usedTokens('haiku', 0, used), usedTokens('sonnet', 0, used)], [108, 2160]);
+  assert.equal(holdTokens('sonnet', 0, 11, 4), 50675);
+  assert.equal(readAnswer('sonnet', { stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{"a":1}' }] }).value.a, 1);
+  // 답이 정한 꼴에 끝내 맞지 않으면 글이 와도 쓰지 않는다. 읽은 사용량은 남긴다.
+  assert.deepEqual(readAnswer('sonnet', { stop_reason: 'schema_enforcement_failed', content: [{ type: 'text', text: '{}' }], usage: { input_tokens: 9, output_tokens: 1 } }),
+    { kind: 'provider', usage: { in: 9, cw: 0, cr: 0, out: 1 } });
+  assert.equal(httpFailure('sonnet', 400, { error: { message: 'Your credit balance is too low.' } }).kind, 'key');
+});
+
+test('모델마다 다른 사용량을 같은 네 칸에 옮긴다', () => {
   const expected = { in: 76, cw: 4, cr: 20, out: 5 };
   assert.deepEqual(usageOf('luna', luna), expected);
   assert.deepEqual(usageOf('luna', { ...luna, input_tokens_details: { cached_tokens: 20 }, cache_write_tokens: 4 }), expected);
@@ -94,7 +110,7 @@ test('deepseek의 배수는 한국 평일 시각을 따르고 1분 안에 값이
 
 test('잡는 양은 보내는 본문 전부를 캐시 쓰기로 세고 답 상한을 다 쓴 양보다 적지 않다', () => {
   const at = stamp('09:59') + 30000;
-  for (const model of ['luna', 'deepseek', 'haiku']) {
+  for (const model of ['luna', 'deepseek', 'haiku', 'sonnet']) {
     for (const system of ['s', '가'.repeat(3000), 'a"\\\n'.repeat(500)]) {
       const big = { ...job, system, user: '나'.repeat(1000) };
       const bytes = requestBytes(model, big);

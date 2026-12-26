@@ -26,14 +26,14 @@ const NOTE = Object.freeze({ said: SAID, warning: '', stop: null, change: false,
 const PICKED = { lines: [{ n: 1, count: 2 }], rules: [{ n: 4, times: 2 }], date: '2027-01-09', human: false };
 
 /* 앱의 통신을 회사 서버의 손잡이로 바로 잇는다. 앱이 보낸 글(app)과 모델이 받은 글(model)을 모두 적어 둔다 */
-function wire({ live, reply = PICKED, status = 200 } = {}) {
+function wire({ live, everyone = live, reply = PICKED, status = 200 } = {}) {
   const app = [], model = [], rows = new Map(), logs = [];
   const store = { get: (k, id) => structuredClone(rows.get(k + id) ?? null), put: (k, id, v) => rows.set(k + id, structuredClone(v)), transaction: fn => fn() };
   const handler = createSolioWork({
     store, pack, now: () => Date.parse('2027-01-05T10:00:00+09:00'), identity: async () => 'aaaa1111-1111-4111-8111-111111111111', log: event => logs.push(event),
     env: { SOLIO_WORK_OPEN: 'open-to-every-synk-member', SOLIO_WORK_PACK_KEY: KEY, SOLIO_WORK_ANTHROPIC_API_KEY: 'test-only' },
     body: async req => req.input, send: (res, code, value) => { res.done = { status: code, text: JSON.stringify(value) }; res.writableEnded = true; },
-    ...(live === undefined ? {} : { read: { live } }),
+    ...(live === undefined ? {} : { read: { live, everyone } }),
     fetchImpl: async (url, init) => {
       model.push(init.body);
       return { ok: status === 200, status, json: async () => (status === 200 ? { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply) }], usage: { input_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 2 } } : { error: { type: 'api_error' } }) };
@@ -50,8 +50,9 @@ function wire({ live, reply = PICKED, status = 200 } = {}) {
 
 test('기본은 꺼짐이고, 꺼져 있으면 손님 글이 PC를 떠나지 않으며 받은 그대로 돌려준다', async () => {
   assert.equal(SOLIO_READ.live, false);
-  for (const live of [undefined, false]) {
-    const s = wire({ live });
+  // live만 켜면 시험 계정에서만 열린다. 이 계정은 거기에 없다
+  for (const on of [{}, { live: false }, { live: true, everyone: false }]) {
+    const s = wire(on);
     assert.ok(await s.read() === NOTE);
     assert.deepEqual(s.app.map(x => JSON.parse(x)), [{ version: 1, op: 'status', level: 1 }]);
     assert.deepEqual(s.model, []);
