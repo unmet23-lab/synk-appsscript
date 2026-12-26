@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const { 이번push새파일 } = require('./_git밖.js');
 
 const workflow = fs.readFileSync(path.join(__dirname, '../.github/workflows/wide-tests.yml'), 'utf8').replace(/\r\n/g, '\n');
@@ -330,6 +331,38 @@ test('the wide main checkout fetches only the contents it checks out', () => {
   assert.match(main, /\n {10}filter: blob:none\n/);
   assert.match(main, /^ {10}fetch-depth: 1\n/);
   assert.match(main, /\n {10}sparse-checkout-cone-mode: false\n/);
+});
+
+// 받던 연결이 멈추면 git은 스스로 놓지 않는다. 12-25부터 이틀에 넓은 시험이 세 번 40분씩, 기록 검사가 한 번 10분을 서 있다 「취소」로 끝났다.
+test('저장소를 통째로 받는 검사 넷은 멈춘 연결을 2분 뒤 놓고, 못 받은 파일을 한 번 더 받아 잇는다', t => {
+  const 놓기 = "        env: { GIT_HTTP_LOW_SPEED_LIMIT: '1000', GIT_HTTP_LOW_SPEED_TIME: '120' }\n";
+  const 대본들 = ['wide-tests', 'syntax-check', 'records-check', 'conditional-qa'].map(이름 => {
+    const 글 = fs.readFileSync(path.join(__dirname, `../.github/workflows/${이름}.yml`), 'utf8').replace(/\r\n/g, '\n');
+    const m = 글.match(/^      - uses: actions\/checkout@v5\n        with:\n(?: {10}.*\n)+((?: {8}\S.*\n)+)(?: {6}#.*\n)*      - name: fetch the files again after a stalled download\n((?: {8}\S.*\n)+)/m);
+    assert.ok(m, 이름);
+    assert.equal(m[1], `        id: files\n        continue-on-error: true\n${놓기}`, 이름);
+    assert.ok(m[2].startsWith(`        if: steps.files.outcome == 'failure'\n${놓기}`), 이름);
+    return m[2].match(/^        run: (.+)$/m)[1];
+  });
+  assert.equal(new Set(대본들).size, 1);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-stalled-checkout-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const 원격 = path.join(root, 'remote'), 사본 = path.join(root, 'copy'), env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GITHUB_REF_NAME: 'work' };
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  for (const 곳 of [원격, 사본]) { fs.mkdirSync(곳); git(곳, 'init', '-q', '-b', 'work'); }
+  for (const 값 of ['uploadpack.allowFilter', 'uploadpack.allowAnySHA1InWant']) git(원격, 'config', 값, 'true');
+  fs.writeFileSync(path.join(원격, '받을것.txt'), '받았다\n');
+  git(원격, 'add', '.');
+  git(원격, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
+  // actions/checkout이 하는 차례 그대로: 커밋만 먼저 받고, 펼치면서 파일의 내용을 받는다. 그 둘째 받기가 끊긴다.
+  git(사본, 'remote', 'add', 'origin', pathToFileURL(원격).href);
+  git(사본, 'fetch', '-q', '--no-tags', '--filter=blob:none', '--depth=1', 'origin', '+work:refs/remotes/origin/work');
+  assert.throws(() => git(사본, '-c', 'remote.origin.uploadpack=false', 'checkout', '--force', '-B', 'work', 'refs/remotes/origin/work'), /promisor remote/);
+  assert.equal(fs.existsSync(path.join(사본, '받을것.txt')), false);
+  const r = spawnSync(bash, ['-e', '-c', 대본들[0]], { cwd: 사본, env, encoding: 'utf8', windowsHide: true });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.readFileSync(path.join(사본, '받을것.txt'), 'utf8').trim(), '받았다');
+  assert.deepEqual([git(사본, 'symbolic-ref', 'HEAD'), git(사본, 'rev-parse', 'HEAD'), git(사본, 'status', '--porcelain')], ['refs/heads/work', git(원격, 'rev-parse', 'HEAD'), '']);
 });
 
 test('wide sparse checkout excludes only intended production PNGs and episode media and keeps source, tests and common inputs in the Git index', t => {
