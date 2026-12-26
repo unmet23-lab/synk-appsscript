@@ -396,8 +396,8 @@ test('효과음이 첫 누름보다 늦게 와도 맡긴 소리는 오는 대로
 
 test('화면 글은 세 말에 모두 있다', () => {
   const keys = Object.keys(say('ko')).sort(); for (const l of ['en', 'mn']) { assert.deepEqual(Object.keys(say(l)).filter((k) => k !== 'mean').sort(), keys, l); for (const k of keys) assert.ok(typeof say(l)[k] === 'function' ? say(l)[k](3, 4).includes('3') : say(l)[k].trim(), `${l} ${k}`); }
-  // 딱, 빨라, 늦어의 뜻은 한국어를 배우는 화면에만 붙는다
-  assert.equal(say('ko').mean, undefined); for (const l of ['en', 'mn']) assert.equal(say(l).mean.filter((x) => x.trim()).length, 3, l);
+  // 딱, 빨라, 늦어, 꾹의 뜻은 한국어를 배우는 화면에만 붙는다
+  assert.equal(say('ko').mean, undefined); for (const l of ['en', 'mn']) assert.equal(say(l).mean.filter((x) => x.trim()).length, 4, l);
   for (const l of ['ko', 'en', 'mn']) assert.equal(new Set([2, 4, 7].map((n) => say(l).lanes(n)).filter(Boolean)).size, 3, l);
 });
 
