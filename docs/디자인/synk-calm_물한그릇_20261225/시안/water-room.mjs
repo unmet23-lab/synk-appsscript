@@ -28,7 +28,7 @@ let shape, water, pic, hand, core = null, dpr = 1, best = 1, grain = 1;   // bes
 const sound = new Sound(); let knock;
 const slots = { a: { fade: 0, loose: 0, want: 0, name: '' }, b: { fade: 0, loose: 0, want: 0, name: '' } };
 let front = 'a';
-const s = { t: 0, step: 'dark', at: 0, moved: 0, quiet: 0, ease: 0.04, dawn: 0, whole: 0, run: 0, runX: 0, runY: 0, stirred: 0, rings: 0, chime: 0, way: matchMedia('(pointer: coarse)').matches ? 'tilt' : 'mouse' };
+const s = { t: 0, step: 'dark', at: 0, moved: 0, quiet: 0, ease: 0.04, dawn: 0, whole: 0, run: 0, runX: 0, runY: 0, rough: 0, stirred: 0, rings: 0, chime: 0, way: matchMedia('(pointer: coarse)').matches ? 'tilt' : 'mouse' };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** 바닥에 새길 글 한 벌을 지금 화면의 크기로 그린다 */
@@ -123,6 +123,7 @@ function step(dt) {
   const busy = Math.min(1, water.stir / 0.30);             // 잔물결은 물이 쏠리면 바로 일고 천천히 잔다
   s.run += (busy - s.run) * (1 - Math.exp(-dt / (busy > s.run ? 0.12 : 0.70)));
   for (const [k, f] of [['runX', Math.abs(water.flowX)], ['runY', Math.abs(water.flowY)]]) s[k] += (f - s[k]) * (1 - Math.exp(-dt / (f > s[k] ? 0.12 : 0.70)));   // 어느 쪽으로 쏠렸는지. 물마루는 그쪽을 보고 선다
+  s.rough = Math.max(smooth(0.35, 0.80, water.stir), s.rough > 0.01 ? s.rough * Math.exp(-dt / 0.7) : 0);   // 물은 끝에서 되돌아설 때 잠깐 느려지지만 물낯은 바로 그때 가장 가파르다. 거칠었던 것을 잠깐 기억해야 빛의 끝이 칼로 자른 듯 서지 않는다
   for (const h of knock.read(water, dt)) buzz(h.speed);
   sound.follow(knock.runs, s.dawn);
   if (s.chime > 0 && (s.chime -= dt) <= 0) { sound.bell(s.rings - 1); buzz(0.25); }
@@ -138,7 +139,7 @@ function step(dt) {
 /** 고요해졌다. 구름이 걷히며 달빛이 먼저 들고, 그 빛을 따라 맑은 음이 난다 */
 function ring() { s.stirred = 0; s.rings++; s.chime = 0.7; }
 function draw() {
-  pic.draw({ dawn: s.dawn, lean: [hand.rawX, hand.rawY], fade: [slots.a.fade, slots.b.fade], loose: [slots.a.loose, slots.b.loose], run: [s.runX, s.runY].map((r) => s.run * r / (Math.hypot(s.runX, s.runY) + 1e-6)), time: s.t, rough: smooth(0.45, 0.95, water.stir) });
+  pic.draw({ dawn: s.dawn, lean: [hand.rawX, hand.rawY], fade: [slots.a.fade, slots.b.fade], loose: [slots.a.loose, slots.b.loose], run: [s.runX, s.runY].map((r) => s.run * r / (Math.hypot(s.runX, s.runY) + 1e-6)), time: s.t, rough: s.rough });
 }
 /** 안드로이드에서는 물이 벽에 닿을 때 손에도 톡 전한다. 아이폰 웹에는 진동이 없어 소리가 대신한다 */
 function buzz(speed) {
