@@ -662,7 +662,7 @@ test('예전 LIFE 주소와 작품별 바로가기가 한영 화면에서 알맞
       assert.equal(targets.get(name), artist + '#' + id);
       assert.ok(page(artist).includes('id="' + id + '"'));
     }
-    assert.equal(targets.get(base === '/' ? 'SYNK LEVEL' : 'SYNK LEVEL'), base === '/' ? '/world/' : '/world/?lang=en');
+    assert.equal(targets.get('SYNK LEVEL'), base === '/' ? '/level/' : '/level/?lang=en');
     assert.ok(page(base + 'entertainment/marketing/').includes('href="' + base + 'pulse/casting/"'));
   }
 });
